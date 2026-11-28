@@ -13,7 +13,7 @@ import { kasaSubesi, subeAdi } from '../lib/sube';
 import { ESKI_KURULUM_YOLU } from '@shared/eski-adlar';
 import { yeniAdlarla } from '@shared/pos-env';
 import { personeliSakla } from '../services/ilk-personel';
-import { kasaAlani, kasaSurumu, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
+import { kasaAlani, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
 
 /**
  * Şube kurulumu (ladmin › Ayarlar › Şubeler): ana yönetici şubeyi ekleyince şubeye özel kurucu (AsilPOS-Kur.cmd) üretilir,
@@ -151,7 +151,7 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
     const yeni = yeniKasa();
     const anahtarli = yeni && personelAlinir();
     const kasa = yeni ? await kasaAlani({ acikAnahtar: anahtarli }) : null;
-    const istek = kasa ? { kod: code.kod, surum: kasa.surum ?? kasaSurumu(), kimlik: kasa.kimlik, ...(kasa.acikAnahtar ? { acikAnahtar: kasa.acikAnahtar } : {}) } : { kod: code.kod, surum: process.env.npm_package_version ?? null };
+    const istek = kasa ? { kod: code.kod, surum: kasa.surum ?? null, kimlik: kasa.kimlik, ...(kasa.acikAnahtar ? { acikAnahtar: kasa.acikAnahtar } : {}) } : { kod: code.kod, surum: process.env.npm_package_version ?? null };
     try {
       // Yeni yol; ad değişikliğinden önceki panel onu tanımaz (404, panelin kendi JSON yanıtı değil): eski yol yeniden
       // denenir. Panelin kendi 404'ü (`ok: false`: kod ya da şube yok) kalıcı yanıttır, yeniden denenmez: kod o anda
