@@ -21,7 +21,7 @@ import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 export const KONTROL_SURUM = 1;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -38,11 +38,13 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'secenek.duzenle': 'Seçenek grubuna ekleme',
   'gun.sonu': 'Gün sonu (Z)',
   'urun.gorsel': 'Ürün görseli',
+  'urun.duzenle': 'Kasa ürününü düzenleme',
+  'urun.kaldir': 'Kasa ürününü satıştan kaldırma',
 };
 
 /**
  * Uzaktan üyesinin rolü: `sahip` ortamdaki (ASILPOS_UYE_EPOSTA) ya da parolalı giriş, her şeyi yapar ve panele kimin
- * gireceğini belirler; `yonetici` patron olmayan personeli, menünün Tükendi'sini ve servis modunu yönetir; `izleyici`
+ * gireceğini belirler; `yonetici` patron olmayan personeli, menüyü (Tükendi, kasa ürünü) ve servis modunu yönetir; `izleyici`
  * yalnız görür (bugünkü salt okunur görünüm). Kasadaki `patron.panel` yetkisinden ayrıdır: o, kasadaki ekranı açar
  */
 export const UYE_ROLLERI = ['sahip', 'yonetici', 'izleyici'] as const;
@@ -53,7 +55,7 @@ export type DavetRolu = (typeof DAVET_ROLLERI)[number];
 export const UYE_ROL_ETIKET: Record<UyeRolu, string> = { sahip: 'Sahip', yonetici: 'Yönetici', izleyici: 'Yalnız görür' };
 export const UYE_ROL_ACIKLAMA: Record<UyeRolu, string> = {
   sahip: 'Her şeyi görür ve yönetir; panele kimin gireceğini belirler',
-  yonetici: 'Görür; personeli (patron hariç), Tükendi’yi ve servis modunu yönetir',
+  yonetici: 'Görür; personeli (patron hariç), menüyü ve servis modunu yönetir',
   izleyici: 'Yalnız görür; değişiklik yapamaz',
 };
 
@@ -115,6 +117,26 @@ export interface UrunEkle {
   gruplar: string[];
 }
 /**
+ * Yalnız kasada satılan ürünü (sitede olmayan, kasada "Yerel ürün") düzenler: yalnız değişen alanlar. Fiyat kuruş, KDV
+ * dahil; `fiyatL` null ise tek boy. Kasa yönetim ekranının ucuyla uygular; siteden gelen ürünün adı, fiyatı, KDV'si ve
+ * kategorisi sitenindir (kasa 409 `synced_field`). Açık adisyondaki kalem eski fiyatıyla kalır (satış anında dondurulur)
+ */
+export interface UrunDuzenle {
+  id: string;
+  ad?: string;
+  kategori?: string;
+  fiyat?: number;
+  fiyatL?: number | null;
+  kdv?: number;
+}
+/**
+ * Yalnız kasada satılan ürünü satıştan kaldırır. Silmez: kasada gizlenir ve satışa kapanır; geçmiş satışlar ve raporlar
+ * değişmez, Kasada gizli › Göster ve Satışta ile geri gelir. Siteden gelen ürüne uygulanmaz (kasa 409 `synced_field`)
+ */
+export interface UrunKaldir {
+  id: string;
+}
+/**
  * Var olan seçenek grubuna yalnız ekleme: yeni seçenekler ve gruba bağlanacak ürünler (var olan seçenek ve bağlar
  * olduğu gibi kalır). "Bardak: Cam, Karton" grubuna "Yenilebilir bardak +₺80" ve bütün içecekler gibi
  */
@@ -152,6 +174,8 @@ export interface KomutVerileri {
   'secenek.duzenle': SecenekDuzenle;
   'gun.sonu': GunSonu;
   'urun.gorsel': UrunGorsel;
+  'urun.duzenle': UrunDuzenle;
+  'urun.kaldir': UrunKaldir;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -366,6 +390,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const ad = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
 const isRole = (v: unknown): v is Role => typeof v === 'string' && (ROLES as readonly string[]).includes(v);
 const isPct = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100;
+/** Kasa ürününün fiyatı: kuruş, tam sayı, 0-100.000 ₺ (`urun.ekle` ve `urun.duzenle`) */
+export const URUN_FIYAT_EN_COK = 10_000_000;
+const isFiyat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= URUN_FIYAT_EN_COK;
+const KDV_ORANLARI: readonly unknown[] = [0, 10, 20];
 
 export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | { ok: false; hata: string };
 
@@ -491,10 +519,42 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       const name = ad(veri.ad);
       if (name.length < 1 || name.length > 80) return { ok: false, hata: 'Ürün adı 1-80 karakter olmalı' };
       if (typeof veri.kategori !== 'string' || !ID_RE.test(veri.kategori)) return { ok: false, hata: 'Kategori anlaşılamadı' };
-      if (!Number.isInteger(veri.fiyat) || (veri.fiyat as number) < 0 || (veri.fiyat as number) > 10_000_000) return { ok: false, hata: 'Fiyat kuruş olarak tam sayı olmalı' };
-      if (![0, 10, 20].includes(veri.kdv as number)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
+      if (!isFiyat(veri.fiyat)) return { ok: false, hata: 'Fiyat kuruş olarak tam sayı olmalı' };
+      if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
       if (!Array.isArray(veri.gruplar) || veri.gruplar.length > 20 || veri.gruplar.some((g) => typeof g !== 'string' || !ID_RE.test(g))) return { ok: false, hata: 'Seçenek grupları anlaşılamadı' };
       return { ok: true, tur: t, veri: { ad: name, kategori: veri.kategori, fiyat: veri.fiyat as number, kdv: veri.kdv as number, gruplar: [...new Set(veri.gruplar as string[])] } };
+    }
+    case 'urun.duzenle': {
+      if (typeof veri.id !== 'string' || !ID_RE.test(veri.id)) return { ok: false, hata: 'Ürün anlaşılamadı' };
+      // Alan sırası sabit (id, ad, kategori, fiyat, fiyatL, kdv): imza metni iki tarafta aynı çıkar
+      const out: UrunDuzenle = { id: veri.id };
+      if (veri.ad !== undefined) {
+        const name = ad(veri.ad);
+        if (name.length < 1 || name.length > 80) return { ok: false, hata: 'Ürün adı 1-80 karakter olmalı' };
+        out.ad = name;
+      }
+      if (veri.kategori !== undefined) {
+        if (typeof veri.kategori !== 'string' || !ID_RE.test(veri.kategori)) return { ok: false, hata: 'Kategori anlaşılamadı' };
+        out.kategori = veri.kategori;
+      }
+      if (veri.fiyat !== undefined) {
+        if (!isFiyat(veri.fiyat)) return { ok: false, hata: 'Fiyat kuruş olarak tam sayı olmalı' };
+        out.fiyat = veri.fiyat;
+      }
+      if (veri.fiyatL !== undefined) {
+        if (veri.fiyatL !== null && !isFiyat(veri.fiyatL)) return { ok: false, hata: 'L fiyatı kuruş olarak tam sayı olmalı' };
+        out.fiyatL = veri.fiyatL;
+      }
+      if (veri.kdv !== undefined) {
+        if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
+        out.kdv = veri.kdv as number;
+      }
+      if (Object.keys(out).length === 1) return { ok: false, hata: 'Değişiklik yok' };
+      return { ok: true, tur: t, veri: out };
+    }
+    case 'urun.kaldir': {
+      if (typeof veri.id !== 'string' || !ID_RE.test(veri.id)) return { ok: false, hata: 'Ürün anlaşılamadı' };
+      return { ok: true, tur: t, veri: { id: veri.id } };
     }
   }
 }
@@ -528,12 +588,24 @@ export interface OzetAdlari {
   personel?: Record<string, string>;
   urun?: Record<string, string>;
   secenek?: Record<string, string>;
+  /** Kategori adları (ürün düzenlemede); bulut bilmez, kasa verir */
+  kategori?: Record<string, string>;
+  /**
+   * Ürünün düzenlemeden önceki değerleri: yalnız kasa bilir (bulutun özeti yeni değeri yazar, kasanınki "400 → 450 ₺").
+   * `kategori` kategorinin kimliği
+   */
+  urunOnce?: Record<string, { fiyat: number; fiyatL: number | null; kdv: number; kategori: string }>;
 }
 
 /** Özetteki ürün ya da seçenek adı: boşluklar teke iner, en çok 60 karakter (bulut, kasa ve arayüz aynı kuralla) */
 export const ozetAdi = (v: string) => v.trim().replace(/\s+/g, ' ').slice(0, 60);
 /** Seçeneğin özetteki adı: aynı ad başka grupta da olabilir ("Büyük"), grubun adıyla */
 export const secenekOzetAdi = (secenek: string, grup: string) => `${secenek} (${grup})`;
+
+/** Özetteki tutar: kuruştan lira, gereksiz kuruşsuz ("400", "450,5") */
+const lira = (k: number) => (k / 100).toLocaleString('tr-TR');
+/** "eski → yeni"; eski bilinmiyorsa ya da aynıysa yalnız yeni */
+const degisim = (eski: string | undefined, yeni: string) => (eski === undefined || eski === yeni ? yeni : `${eski} → ${yeni}`);
 
 /** Geçmişte görünen kısa metin ("PIN değişikliği: Ayşe"); gizli değer içermez */
 export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], adlar: OzetAdlari = {}): string {
@@ -585,8 +657,24 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'urun.ekle': {
       const v = veri as UrunEkle;
-      return `Ürün ekle: ${v.ad} (${(v.fiyat / 100).toLocaleString('tr-TR')} ₺)`;
+      return `Ürün ekle: ${v.ad} (${lira(v.fiyat)} ₺)`;
     }
+    case 'urun.duzenle': {
+      // "Ürün düzenle: Karaoke saati (fiyat 400 → 450 ₺)": eski değer yalnız kasanın özetinde (adlar.urunOnce)
+      const v = veri as UrunDuzenle;
+      const once = adlar.urunOnce?.[v.id];
+      const kategori = (id: string | undefined) => (id === undefined ? undefined : adlar.kategori?.[id]);
+      const parts = [
+        v.ad !== undefined && `ad “${v.ad}”`,
+        v.kategori !== undefined && `kategori ${degisim(kategori(once?.kategori), kategori(v.kategori) ?? 'değişti')}`,
+        v.fiyat !== undefined && `fiyat ${degisim(once && lira(once.fiyat), lira(v.fiyat))} ₺`,
+        v.fiyatL !== undefined && (v.fiyatL === null ? 'tek boy' : `L ${degisim(once?.fiyatL != null ? lira(once.fiyatL) : undefined, lira(v.fiyatL))} ₺`),
+        v.kdv !== undefined && `KDV ${degisim(once && `%${once.kdv}`, `%${v.kdv}`)}`,
+      ].filter(Boolean);
+      return `Ürün düzenle: ${adlar.urun?.[v.id] ?? 'ürün'} (${parts.join(', ')})`;
+    }
+    case 'urun.kaldir':
+      return `Satıştan kaldır: ${adlar.urun?.[(veri as UrunKaldir).id] ?? 'ürün'}`;
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;
       return `Seçenek grubu: ${v.ad} (${v.ogeler.map((o) => o.ad).join(', ')}; ${v.urunler.length} ürün)`;

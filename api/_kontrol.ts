@@ -34,6 +34,7 @@ import {
   type KomutKaydi,
   komutOzeti,
   type KomutSonucu,
+  type KomutTuru,
   type KomutYaniti,
   KONTROL_SURUM,
   type KontrolDurumu,
@@ -387,6 +388,12 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
 
 // ─── Komutlar ────────────────────────────────────────────────────────────────
 
+/**
+ * Özetinde ürün ya da seçeneğin adını taşıyan komutlar: ad istekten gelir (doğrulanmaz, yalnız bekleyen satırın metni);
+ * arayüz bekleyen satırı bu adla eşler (src/pages/kontrol/yardimci.ts)
+ */
+const ADLI_TURLER: ReadonlySet<KomutTuru> = new Set<KomutTuru>(['urun.satis', 'urun.gorunum', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'secenek.satis']);
+
 async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   if (ben.rol === 'izleyici') return fail(403, 'Yalnız görme yetkiniz var; değişiklik yapamazsınız', 'remote_readonly');
   const body = await govde(req);
@@ -438,7 +445,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // sonuçla kendi adını gönderir ve geçmişe o yazılır)
   const adlar: OzetAdlari = { personel: adHaritasi([...kisi].map(([pid, p]): [string, string] => [pid, String(p.ad)])) };
   const ad = typeof body.ad === 'string' ? ozetAdi(body.ad) : '';
-  if (ad && veri.id && (d.tur === 'urun.satis' || d.tur === 'urun.gorunum' || d.tur === 'urun.gorsel' || d.tur === 'secenek.satis')) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[veri.id, ad]]);
+  if (ad && veri.id && ADLI_TURLER.has(d.tur)) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[veri.id, ad]]);
   const temel = { id: `k_${randomBytes(18).toString('base64url')}`, tur: d.tur, veri: d.veri, at: now, kim, kurulum: id, rol: ben.rol };
   // İmza kasanın şu an kullandığı anahtarla (son özetindeki açık anahtar imzası hangisiyle tutuyorsa; anahtar değişiminde
   // önceki değer olabilir), özet imzasızsa şimdiki anahtarla

@@ -11,9 +11,12 @@ import {
   type KontrolPaneli,
   ozetAdi,
   secenekOzetAdi,
+  URUN_FIYAT_EN_COK,
+  type UrunDuzenle,
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
+import { parseTL } from '@shared/money';
 import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { fmtDateTime } from '@shared/time';
@@ -224,6 +227,86 @@ export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
     .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', satista: p.active, site: !p.active && p.soldOutBy === 'site' }));
 }
+
+/** Yalnız kasada satılan ürün (sitede olmayan; kasada "Yerel ürün"): Uzaktan'da adı, fiyatı ve KDV'si değişir, kaldırılır */
+export interface KasaUrunu {
+  id: string;
+  ad: string;
+  kategoriId: string;
+  kategori: string;
+  /** Kuruş, KDV dahil */
+  fiyat: number;
+  /** L boyunun fiyatı; null tek boy */
+  fiyatL: number | null;
+  kdv: number;
+  satista: boolean;
+  /** Hizmet ürünü (karaoke, etkinlik ücreti) */
+  hizmet: boolean;
+}
+
+/**
+ * Kasa ürünleri: sitede olmayan (siteden gelenin adı ve fiyatı siteden gelir, panelden değişir), kasada görünen ürünler;
+ * kategori ve ürün sırasıyla. Hizmet ürünleri de (karaoke, etkinlik ücreti: fiyatı en çok bunlarda değişir); kasada gizli
+ * olan (saatlik oda ürünü gibi) listelenmez, Kasada gizli'de durur
+ */
+export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>): KasaUrunu[] {
+  const kat = new Map(boot.categories.map((c) => [c.id, c]));
+  return boot.products
+    .filter((p) => !p.extSource && !p.hidden)
+    .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService }));
+}
+
+/**
+ * Kasa ürünlerinde bekleyen düzenleme ve kaldırma (`kasa-urun:<id>`). Bulut özeti istekteki adla kurar ("Ürün düzenle:
+ * Karaoke saati (…", "Satıştan kaldır: Karaoke saati"); aynı kuralla eşlenir. Tükendi'nin satırına (`urun:<id>`) karışmaz
+ */
+export function kasaUrunuBekleyen(bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet'>[], urunler: Pick<KasaUrunu, 'id' | 'ad'>[]): Set<string> {
+  const out = new Set<string>();
+  for (const u of urunler) {
+    const adlar = { urun: { [u.id]: ozetAdi(u.ad) } };
+    const duzenle = komutOzeti('urun.duzenle', { id: u.id }, adlar).slice(0, -1);
+    const kaldir = komutOzeti('urun.kaldir', { id: u.id }, adlar);
+    if (bekleyen.some((k) => (k.tur === 'urun.duzenle' && k.ozet.startsWith(duzenle)) || (k.tur === 'urun.kaldir' && k.ozet === kaldir))) out.add(u.id);
+  }
+  return out;
+}
+
+/** Fiyat alanının ilk değeri: kuruştan lira, binlik ayracı yok ("450", "450,5"); parseTL geri çevirir */
+export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 100).replace('.', ','));
+
+/**
+ * Kasa ürünü formunun denetimi ve gönderilecek değişiklik (yalnız değişen alanlar, kuruş). `hata` alanın altında; ikisi
+ * de yoksa değişiklik yok
+ */
+export function urunDuzenlemesi(
+  u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>,
+  f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number },
+): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
+  const ad = temizAd(f.ad);
+  if (!ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
+  if (ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
+  const fiyat = parseTL(f.fiyat);
+  if (fiyat == null || fiyat <= 0) return { hata: { alan: 'fiyat', metin: 'Fiyatı yazın (ör. 250 ya da 250,50)' }, veri: null };
+  if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${URUN_FIYAT_EN_COK / 100} ₺` }, veri: null };
+  const fiyatL = f.fiyatL.trim() ? parseTL(f.fiyatL) : null;
+  if (f.fiyatL.trim() && (fiyatL == null || fiyatL <= 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
+  if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${URUN_FIYAT_EN_COK / 100} ₺` }, veri: null };
+  const veri: UrunDuzenle = { id: u.id };
+  if (ad !== u.ad) veri.ad = ad;
+  if (f.kategori && f.kategori !== u.kategoriId) veri.kategori = f.kategori;
+  if (fiyat !== u.fiyat) veri.fiyat = fiyat;
+  if (fiyatL !== u.fiyatL) veri.fiyatL = fiyatL;
+  if (f.kdv !== u.kdv) veri.kdv = f.kdv;
+  return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
+}
+
+/**
+ * Pencerede değişikliğin kasaya ne zaman geçeceği: kasa çevrimiçiyse en geç 5 dakika (nabız; komuttan sonra 10 dakika
+ * dakikada bir), değilse kasa açılınca (24 saat içinde)
+ */
+export const gecisMetni = (cevrimici: boolean) =>
+  cevrimici ? 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer' : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer (${KOMUT_OMRU_MS / 3_600_000} saat içinde)`;
 
 export interface SecenekGrubu {
   id: string;

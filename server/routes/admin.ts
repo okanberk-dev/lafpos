@@ -249,6 +249,10 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
     throw conflict('Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (laffogato yönetim paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir', 'synced_field');
   }
+  // Kategori yazmadan önce denetlenir (uzaktan `urun.duzenle` kasada olmayan kimlik gönderebilir): veritabanı kısıtına kalmaz
+  if (input.categoryId !== undefined && input.categoryId !== p.categoryId && !db.select({ id: schema.categories.id }).from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) {
+    throw notFound('Kategori');
+  }
   // Görsel de sitenin: menü eşitlemesi siteden gelen ürünün görselini her seferinde yeniden yazar, kasada verilen görsel
   // (uzaktan `urun.gorsel`) "Uygulandı" deyip sonraki eşitlemede siliniyordu. Yönetim ekranı görsel göndermez (inceleme,
   // 23 Kas 2026)
@@ -272,6 +276,7 @@ adminRoutes.patch('/products/:id', async (c) => {
     tx((t) => {
       t.update(schema.products).set({ ...patch, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
+      auditProductEdit(t, fx, user, p, input);
       if (site) {
         dropSiteSoldOut(t, p.extId);
         fx.audit(t, {
@@ -283,28 +288,85 @@ adminRoutes.patch('/products/:id', async (c) => {
         });
       }
     });
-    fx.flush();
+    // Olay işlem bittikten sonra (AGENTS kural 5): ekranlar yeni fiyatı ve adı denetim kaydıyla birlikte görür
+    fx.emit({ topic: 'menu', kind: site ? 'product.available' : 'product.updated', byUserId: user.id }).flush();
     return site;
   };
   const site = refill && !p.active ? await reopenWithSite(p, user.name, save) : save(null);
-  if (input.price !== undefined && input.price !== p.price) {
-    changed('menu', 'product.updated', user.id, { action: 'menu.price', message: `${user.name} ${p.name} fiyatını değiştirdi` });
-  } else changed('menu', site ? 'product.available' : 'product.updated', user.id);
   return c.json({ ok: true, ...(site ? { site } : {}) });
 });
 
-/** Yerel ürünü kaldırır: hiç satılmadıysa siler, satıldıysa gizler (geçmiş raporlar bozulmasın) */
+/**
+ * Kasa ürününün ad, kategori, fiyat ve KDV değişikliği denetim kaydına, ürün yazımıyla aynı işlemde (AGENTS kural 4 ve 5;
+ * yazım düşerse kayıt da yok): fiyat eski → yeni, L boyu dahil ("Karaoke saati fiyatını değiştirdi: ₺400,00 → ₺450,00").
+ * Fiyat ya da KDV değiştiyse `menu.price`, yalnız ad ya da kategori değiştiyse `menu.product`. Siteden gelen ürünün bu
+ * alanları kasada değişmez (409 `synced_field`; siteden gelen fiyat "menü senkronu" kaydıyla). Uzaktan'dan gelende kişi
+ * "Uzaktan (e-posta)" (remoteActor). Kayıt yeni fiyatı adisyona taşımaz: açık adisyondaki kalem eklendiği fiyatla kalır
+ */
+function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number }) {
+  const nextL = input.priceL !== undefined ? (input.priceL ?? null) : p.priceL;
+  const price = input.price !== undefined && input.price !== p.price ? input.price : null;
+  const sizeL = nextL !== p.priceL;
+  const kdv = input.kdvRate !== undefined && input.kdvRate !== p.kdvRate ? input.kdvRate : null;
+  const name = input.name !== undefined && input.name !== p.name ? input.name : null;
+  const categoryId = input.categoryId !== undefined && input.categoryId !== p.categoryId ? input.categoryId : null;
+  if (price === null && !sizeL && kdv === null && name === null && categoryId === null) return;
+  const sized = p.priceL != null || nextL != null;
+  const money = (k: number | null) => (k == null ? 'yok' : tl(k));
+  const catName = (id: string) => t.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, id)).get()?.name ?? 'bilinmeyen kategori';
+  const prices = [price !== null && `${sized ? 'M ' : ''}${tl(p.price)} → ${tl(price)}`, sizeL && `L ${money(p.priceL)} → ${money(nextL)}`].filter((x): x is string => !!x);
+  const others = [
+    kdv !== null && `KDV %${p.kdvRate} → %${kdv}`,
+    name !== null && `ad “${p.name}” → “${name}”`,
+    categoryId !== null && `kategori ${catName(p.categoryId)} → ${catName(categoryId)}`,
+  ].filter((x): x is string => !!x);
+  const verb = prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
+  const from: Record<string, unknown> = {};
+  const to: Record<string, unknown> = {};
+  if (price !== null) [from.price, to.price] = [p.price, price];
+  if (sizeL) [from.priceL, to.priceL] = [p.priceL, nextL];
+  if (kdv !== null) [from.kdvRate, to.kdvRate] = [p.kdvRate, kdv];
+  if (name !== null) [from.name, to.name] = [p.name, name];
+  if (categoryId !== null) [from.categoryId, to.categoryId] = [p.categoryId, categoryId];
+  fx.audit(t, {
+    userId: user.id,
+    action: prices.length || kdv !== null ? 'menu.price' : 'menu.product',
+    entity: 'product',
+    entityId: p.id,
+    message: `${user.name} ${p.name} ${verb}: ${[...prices, ...others].join('; ')}`,
+    data: { from, to },
+  });
+}
+
+/**
+ * Yerel ürünü kaldırır: hiç satılmadıysa siler, satıldıysa gizler ve satışa kapatır (geçmiş raporlar bozulmasın). Uzaktan'dan
+ * (`urun.kaldir`) hiç silmez: satılmamış ürün de gizlenip satışa kapanır, Kasada gizli › Göster ve Satışta ile geri gelir
+ * (yanlış dokunuş telefondan geri alınabilsin). Yazım ve denetim kaydı tek işlemde, olay sonra
+ */
 adminRoutes.delete('/products/:id', (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   const p = db.select().from(schema.products).where(eq(schema.products.id, c.req.param('id'))).get();
   if (!p) throw notFound('Ürün');
-  if (p.extSource) throw conflict('Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın');
-  const sold = db.select({ n: sql<number>`count(*)` }).from(schema.orderItems).where(eq(schema.orderItems.productId, p.id)).get();
-  if ((sold?.n ?? 0) > 0) db.update(schema.products).set({ hidden: true, active: false }).where(eq(schema.products.id, p.id)).run();
-  else db.delete(schema.products).where(eq(schema.products.id, p.id)).run();
-  changed('menu', 'product.deleted', user.id, { action: 'menu.product_delete', message: `${user.name} ${p.name} ürününü kaldırdı` });
-  return c.json({ ok: true });
+  if (p.extSource) throw conflict('Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın', 'synced_field');
+  const remote = user.id === 'uzaktan';
+  const fx = new Effects();
+  const hidden = tx((t) => {
+    const sold = t.select({ n: sql<number>`count(*)` }).from(schema.orderItems).where(eq(schema.orderItems.productId, p.id)).get();
+    const keep = (sold?.n ?? 0) > 0 || remote;
+    if (keep) t.update(schema.products).set({ hidden: true, active: false, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
+    else t.delete(schema.products).where(eq(schema.products.id, p.id)).run();
+    fx.audit(t, {
+      userId: user.id,
+      action: 'menu.product_delete',
+      entity: 'product',
+      entityId: p.id,
+      message: `${user.name} ${p.name} ürününü kaldırdı${keep ? ': satıştan çıktı, kasada gizli (geçmiş satışlar ve raporlar değişmez)' : ': hiç satılmamıştı, silindi'}`,
+    });
+    return keep;
+  });
+  fx.emit({ topic: 'menu', kind: 'product.deleted', byUserId: user.id }).flush();
+  return c.json({ ok: true, deleted: !hidden });
 });
 
 adminRoutes.put('/products/:id/groups', async (c) => {

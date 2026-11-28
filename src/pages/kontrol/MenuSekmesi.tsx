@@ -6,12 +6,13 @@ import { Card, EmptyState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { MenuDuzeni } from './MenuDuzeni';
 import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
-import { satisGorunumu, secenekGruplari, urunSatirlari } from './yardimci';
+import { kasaCevrimici, satisGorunumu, secenekGruplari, urunSatirlari } from './yardimci';
 
 type Liste = 'urun' | 'secenek';
 
@@ -20,8 +21,9 @@ type Liste = 'urun' | 'secenek';
  * açılış verisinden; anahtar `urun.satis` ya da `secenek.satis` komutu koyar, adı özet için istekle gider. Bekleyen
  * istek ve kasada uygulanıp özete henüz yansımamış işlem satırda görünür (yardimci.ts `satisGorunumu`)
  */
-export function MenuSekmesi({ genel, neden, bekleyen, uygulanan, gonder }: SekmeProps) {
+export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }: SekmeProps) {
   const boot = useBoot();
+  const now = useTick(30_000);
   const [liste, setListe] = useState<Liste>('urun');
   const [q, setQ] = useState('');
   const [kategori, setKategori] = useState('');
@@ -191,7 +193,7 @@ export function MenuSekmesi({ genel, neden, bekleyen, uygulanan, gonder }: Sekme
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} />
+    <MenuDuzeni neden={neden} gonder={gonder} bekleyenler={panel.bekleyen} cevrimici={kasaCevrimici(panel.kasa?.sonGorulme, now)} />
     </div>
   );
 }

@@ -1,30 +1,51 @@
-import { EyeOff, ListPlus, PackagePlus, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { parseTL, tl } from '@shared/money';
+import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, Store, Trash2 } from 'lucide-react';
+import { type FormEvent, useId, useMemo, useState } from 'react';
+import type { KontrolGecmisi, UrunDuzenle } from '@shared/kontrol';
+import { parseTL, tl, tlShort } from '@shared/money';
 import { Button } from '@/components/ui/Button';
+import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { cn } from '@/lib/cn';
 import { fold } from '@/lib/shell';
+import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
-import { NEDEN, type SekmeProps } from './ortak';
+import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
+import { fiyatGirdisi, gecisMetni, type KasaUrunu, kasaUrunleri, kasaUrunuBekleyen, urunDuzenlemesi } from './yardimci';
 
 type Pencere = 'urun' | 'grup' | 'oge' | null;
 type Oge = { ad: string; fiyat: string };
 
+/** Kasa ürünü bu sayıdan çoksa listenin üstünde arama */
+const ARAMA_ESIGI = 8;
+const BEKLIYOR_IPUCU = 'İstek kasaya ulaşınca uygulanır; iptal Geçmiş’te';
+
 /**
  * Menüyü uzaktan düzenleme (sahibin isteği, 22 Kas 2026): ürün ekle (`urun.ekle`), yeni seçenek grubu (`secenek.grubu`),
  * var olan gruba seçenek ve ürün ekle (`secenek.duzenle`), kasada gizli ürünleri göster (`urun.gorunum`). Görünür ürünü
- * gizlemek satırdaki "Gizle" düğmesiyle (MenuSekmesi). Komutlar kasada kendi yönetim ucuyla uygulanır
+ * gizlemek satırdaki "Gizle" düğmesiyle (MenuSekmesi). Yalnız kasada satılan ürünün adı, fiyatı, KDV'si ve kategorisi
+ * (`urun.duzenle`) değişir, ürün satıştan kalkar (`urun.kaldir`; silinmez, Kasada gizli'den geri gelir; 29 Kas 2026).
+ * Siteden gelen ürünün adı ve fiyatı siteden gelir: düğmesi yok, nedeni yazılı (kasa da reddeder). Komutlar kasada kendi
+ * yönetim ucuyla uygulanır
  */
-export function MenuDuzeni({ neden, gonder }: Pick<SekmeProps, 'neden' | 'gonder'>) {
+export function MenuDuzeni({ neden, gonder, bekleyenler, cevrimici }: Pick<SekmeProps, 'neden' | 'gonder'> & { bekleyenler: KontrolGecmisi[]; cevrimici: boolean }) {
   const boot = useBoot();
   const [pencere, setPencere] = useState<Pencere>(null);
   const [mesgul, setMesgul] = useState(false);
+  const [duzenlenen, setDuzenlenen] = useState<KasaUrunu | null>(null);
+  const [kaldirilan, setKaldirilan] = useState<string | null>(null);
+  const [q, setQ] = useState('');
   const gizli = boot.products.filter((p) => p.hidden && !p.isService);
   const kategoriler = useMemo(() => [...boot.categories].sort((a, b) => a.sort - b.sort), [boot.categories]);
+  const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);
+  const bekleyenUrun = useMemo(() => kasaUrunuBekleyen(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
+  const k = fold(q.trim());
+  const gorunenKasaUrunu = kasaUrunu.filter((u) => !k || fold(u.ad).includes(k));
+  const duzenleNeden = neden('urun.duzenle');
+  const kaldirNeden = neden('urun.kaldir');
   // Sitenin sabit grupları (süt, şurup, shot) kasada değişmez: kasa reddeder, nedeni Geçmiş'te yazar
   const gruplar = boot.optionGroups;
   const kapali = neden('urun.ekle') ?? neden('secenek.grubu');
@@ -42,8 +63,41 @@ export function MenuDuzeni({ neden, gonder }: Pick<SekmeProps, 'neden' | 'gonder
     }
   };
 
+  const duzenle = async (veri: UrunDuzenle, ad: string) => {
+    setMesgul(true);
+    try {
+      // Sıraya alındığını gonder duyurur (kasa çevrimdışıysa uyarıyla)
+      await gonder({ tur: 'urun.duzenle', veri, ad });
+      setDuzenlenen(null);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setMesgul(false);
+    }
+  };
+
+  const kaldir = async (u: KasaUrunu) => {
+    const ok = await confirmDialog({
+      title: `${u.ad} satıştan kaldırılsın mı`,
+      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez. Geri almak için bu kartta Kasada gizli › Göster, sonra Menü’de Satışta. ${gecisMetni(cevrimici)}`,
+      confirmLabel: 'Satıştan kaldır',
+    });
+    if (!ok) return;
+    setKaldirilan(u.id);
+    try {
+      await gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setKaldirilan(null);
+    }
+  };
+
+  // Kartın üstündeki neden (ürün ekleme kapalı) satırlarda yinelenmez; yalnız bu işleme özgü olan (kasa sürümü) yazılır
+  const satirNedeni = [duzenleNeden, kaldirNeden].find((n) => n && n !== kapali);
+
   return (
-    <Card title="Menüyü düzenle" subtitle="Kasaya uzaktan ürün ve seçenek ekleyin; istek bir sonraki nabızda (en geç 5 dk) uygulanır">
+    <Card title="Menüyü düzenle" subtitle="Kasaya uzaktan ürün ve seçenek ekleyin, kasa ürününün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır">
       {kapali && <p className={`border-b border-[var(--admin-divider)] px-5 py-2.5 ${NEDEN}`}>{kapali}</p>}
       <div className="flex flex-wrap gap-2 px-5 py-4 max-sm:[&>*]:grow">
         <Button icon={<PackagePlus className="size-4" />} disabled={!!kapali} onClick={() => setPencere('urun')}>
@@ -56,6 +110,61 @@ export function MenuDuzeni({ neden, gonder }: Pick<SekmeProps, 'neden' | 'gonder
           Gruba seçenek ekle
         </Button>
       </div>
+      <section aria-labelledby="kasa-urunleri" className="border-t border-[var(--admin-divider)]">
+        <h4 id="kasa-urunleri" className="flex items-center gap-2 bg-surface-2 px-5 py-1.5 text-[13px] font-semibold text-ink">
+          <Store aria-hidden="true" className="size-3.5 text-muted" />
+          Yalnız kasada satılanlar ({kasaUrunu.length})
+        </h4>
+        <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NOT)}>
+          Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerin adı ve fiyatı siteden gelir; panelden değiştirilir
+        </p>
+        {satirNedeni && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{satirNedeni}</p>}
+        {kasaUrunu.length > ARAMA_ESIGI && (
+          <div className="border-b border-[var(--admin-divider)] px-5 py-3">
+            <SearchInput value={q} onChange={setQ} label="Kasa ürünü ara" placeholder="Kasa ürünü ara" />
+          </div>
+        )}
+        {kasaUrunu.length === 0 ? (
+          <p className={cn('px-5 py-3', NOT)}>Kasada yalnız siteden gelen ürünler var. Yalnız kasada satılacak ürünü (karaoke, etkinlik ücreti) Ürün ekle ile açın</p>
+        ) : gorunenKasaUrunu.length === 0 ? (
+          <p className={cn('px-5 py-3', NOT)}>“{q.trim()}” ile eşleşen kasa ürünü yok</p>
+        ) : (
+          <ul>
+            {gorunenKasaUrunu.map((u) => {
+              const bekliyor = bekleyenUrun.has(u.id);
+              return (
+                <li key={u.id} className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')} title={bekliyor ? BEKLIYOR_IPUCU : undefined}>
+                  <div className="min-w-0 flex-[1_1_12rem]">
+                    <span className="block truncate font-medium">{u.ad}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                      <span className="tabular text-muted">{joinMeta([u.fiyatL == null ? tlShort(u.fiyat) : `M ${tlShort(u.fiyat)} · L ${tlShort(u.fiyatL)}`, u.kategori, `KDV %${u.kdv}`])}</span>
+                      {!u.satista && <span className="font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
+                      {bekliyor && <BekliyorRozeti />}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" icon={<Pencil className="size-4" />} disabled={!!duzenleNeden || bekliyor || kaldirilan === u.id} title={duzenleNeden ?? undefined} onClick={() => setDuzenlenen(u)} aria-label={`Düzenle: ${u.ad}`}>
+                      Düzenle
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="dangerOutline"
+                      icon={<PackageMinus className="size-4" />}
+                      loading={kaldirilan === u.id}
+                      disabled={!!kaldirNeden || bekliyor}
+                      title={kaldirNeden ?? undefined}
+                      onClick={() => void kaldir(u)}
+                      aria-label={`Kaldır: ${u.ad}`}
+                    >
+                      Kaldır
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
       {gizli.length > 0 && (
         <section aria-label="Kasada gizli ürünler" className="border-t border-[var(--admin-divider)]">
           <h4 className="flex items-center gap-2 bg-surface-2 px-5 py-1.5 text-[13px] font-semibold text-ink">
@@ -76,6 +185,7 @@ export function MenuDuzeni({ neden, gonder }: Pick<SekmeProps, 'neden' | 'gonder
         </section>
       )}
       <UrunEkle open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
+      {duzenlenen && <UrunDuzenlePenceresi key={duzenlenen.id} urun={duzenlenen} kategoriler={kategoriler} cevrimici={cevrimici} bekle={mesgul} onClose={() => setDuzenlenen(null)} onSave={(veri) => void duzenle(veri, duzenlenen.ad)} />}
       <GrupPenceresi
         open={pencere === 'grup' || pencere === 'oge'}
         yeni={pencere === 'grup'}
@@ -121,7 +231,7 @@ function UrunEkle({
       open={open}
       onClose={onClose}
       title="Ürün ekle"
-      subtitle="Kasada yerel ürün olarak açılır; stoktan düşmesi için ladmin'de aynı adla reçete gerekir"
+      subtitle="Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için ladmin'de aynı adla reçete gerekir"
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button onClick={onClose}>Vazgeç</Button>
@@ -159,6 +269,83 @@ function UrunEkle({
         </div>
         {hata && <p role="alert" className="text-[13px] font-medium text-[var(--admin-danger-ink)]">{hata}</p>}
       </div>
+    </Modal>
+  );
+}
+
+/**
+ * Kasa ürününü düzenle: ad, kategori, fiyat, L fiyatı (boşsa tek boy) ve KDV; yalnız değişen alanlar kuruş olarak gider
+ * (`urunDuzenlemesi`). Kasa yönetim ekranının kuralıyla uygular; fiyat değişikliği kasanın denetim kaydına eski → yeni
+ */
+function UrunDuzenlePenceresi({
+  urun,
+  kategoriler,
+  cevrimici,
+  bekle,
+  onClose,
+  onSave,
+}: {
+  urun: KasaUrunu;
+  kategoriler: { id: string; name: string }[];
+  cevrimici: boolean;
+  bekle: boolean;
+  onClose: () => void;
+  onSave: (veri: UrunDuzenle) => void;
+}) {
+  const formId = useId();
+  const [ad, setAd] = useState(urun.ad);
+  const [kategori, setKategori] = useState(urun.kategoriId);
+  const [fiyat, setFiyat] = useState(fiyatGirdisi(urun.fiyat));
+  const [fiyatL, setFiyatL] = useState(fiyatGirdisi(urun.fiyatL));
+  const [kdv, setKdv] = useState(urun.kdv);
+  const [alanHatasi, setAlanHatasi] = useState<{ alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (bekle) return;
+    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv });
+    setAlanHatasi(r.hata);
+    if (r.hata) return setHata(null);
+    if (!r.veri) return setHata('Değişiklik yok');
+    setHata(null);
+    onSave(r.veri);
+  };
+  const alanin = (alan: 'ad' | 'fiyat' | 'fiyatL') => (alanHatasi?.alan === alan ? alanHatasi.metin : null);
+  return (
+    <Modal open onClose={onClose} title="Ürünü düzenle" subtitle={`${urun.ad} · yalnız bu kasada satılır`} footer={<FormAlti formId={formId} bekle={bekle} etiket="Kasaya gönder" onClose={onClose} />}>
+      <form id={formId} onSubmit={submit} noValidate className="px-5 py-4 sm:px-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Ürün adı" required error={alanin('ad')} className="sm:col-span-2">
+            <Input value={ad} maxLength={80} onChange={(e) => setAd(e.target.value)} />
+          </Field>
+          <Field label="Kategori">
+            <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
+              {!kategoriler.some((c) => c.id === urun.kategoriId) && <option value={urun.kategoriId}>{urun.kategori}</option>}
+              {kategoriler.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="KDV" hint="fiyata dahil">
+            <Select value={String(kdv)} onChange={(e) => setKdv(Number(e.target.value))}>
+              {![0, 10, 20].includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
+              <option value="10">%10</option>
+              <option value="20">%20</option>
+              <option value="0">%0</option>
+            </Select>
+          </Field>
+          <Field label="Fiyat (₺)" required error={alanin('fiyat')}>
+            <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
+          </Field>
+          <Field label="L fiyatı (₺)" hint="boşsa tek boy" error={alanin('fiyatL')}>
+            <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder="Tek boy" />
+          </Field>
+        </div>
+        <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>
+        <FormHatasi hata={hata} />
+      </form>
     </Modal>
   );
 }
