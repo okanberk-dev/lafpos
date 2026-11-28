@@ -230,7 +230,7 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     expect(m).toBe(true);
     const { WATCHER_VERSION } = await load('kurulum-yenile.mjs');
     expect(new RegExp('^\\$BekciSurumu = (\\d+)', 'm').exec(ps1)?.[1]).toBe(String(WATCHER_VERSION));
-    expect(WATCHER_VERSION).toBe(8);
+    expect(WATCHER_VERSION).toBe(9);
   });
 });
 
@@ -415,6 +415,55 @@ describe('kasa programı: hızlı ve markalı açılış, günlük, çöken penc
     expect(ci.match(/-BekciSurum \$\{WATCHER_VERSION\}/g)).toHaveLength(2);
     // Başarısızlıkta kasa programının günlüğü de yazılır
     expect(between(ci, 'function fail(msg) {', '\n}\n')).toContain('tail(KASA_GUNLUGU)');
+  });
+});
+
+/**
+ * "Kurulumu yap" fiş yazıcısını da bulur (28 Kasım 2026, bekçi sürümü 9): yazıcı listesi eskiden yalnız kasa kısayolu
+ * açılırken bildiriliyordu, kasa açıkken takılan yazıcı bayat listede görünmüyordu. Bekçi her turda kayıt defterinden
+ * ucuz bir imza okur; değişince (ve sunucu cevap verirken) Send-Printers'la yeniden bildirir. Gerçek Windows'ta ci-kurulum D8
+ */
+describe('kasa bekçisi: kasa açıkken takılan yazıcı (bekçi sürümü 9)', () => {
+  const ps1 = read(`${K}kasa-yazici.ps1`);
+  const bekci = between(ps1, 'if ($Bekci) {', 'if ($Ac) {');
+
+  it('imza kayıt defterinden (yerel yazıcılar ve kapıları, kullanıcının ağ yazıcısı bağlantıları); yavaş sorgu yok', () => {
+    const imza = between(ps1, 'function Get-YaziciImzasi', '\n}\n');
+    expect(imza).toContain("[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Print\\Printers')");
+    expect(imza).toContain("$kapi = [string]$k.GetValue('Port')");
+    expect(imza).toContain("[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Printers\\Connections')");
+    // Sıra bağımsız: aynı yazıcılar aynı imza
+    expect(imza).toContain('[Array]::Sort($dizi, [System.StringComparer]::OrdinalIgnoreCase)');
+    expect(imza).not.toMatch(/Get-CimInstance|Get-WmiObject|Get-Printer\b|Win32_Printer/);
+    // Win32_Printer sorgusu tek yerde kalır (Send-Printers)
+    expect(ps1.match(/Get-CimInstance -ClassName Win32_Printer/g)).toHaveLength(1);
+  });
+
+  it('ilk turda yalnız not edilir; değişince ve sunucu cevap verirken yeniden bildirilir; hata bekçiyi durdurmaz', () => {
+    expect(bekci).toContain('$yaziciImzasi = $null');
+    const tur = between(bekci, '$imza = Get-YaziciImzasi', '# Kasa bilgisayari modu, kullanici bolumu');
+    expect(tur).toContain('if ($null -eq $yaziciImzasi) {\n        $yaziciImzasi = $imza\n      }');
+    expect(tur).toContain('} elseif ($imza -ne $yaziciImzasi -and (Test-Server $displayBase)) {');
+    const bildir = tur.indexOf('Send-Printers $displayBase');
+    expect(tur.indexOf("Write-Log 'yazicilar degisti: yeniden bildiriliyor'")).toBeLessThan(bildir);
+    expect(tur.indexOf('$yaziciImzasi = $imza', bildir)).toBeGreaterThan(bildir);
+    // Okunamazsa aynı hata bir kez yazılır, tur sürer
+    expect(tur).toMatch(/\} catch \{\n\s+\$m = 'yazici listesi okunamadi: '/);
+    expect(tur).toContain('if ($m -ne $yaziciHata) { Write-Log $m }');
+    // Pencere ve müşteri ekranı kararlarından sonra, bekçinin uykusundan önce (tur 15 sn)
+    expect(bekci.indexOf('$imza = Get-YaziciImzasi')).toBeGreaterThan(bekci.indexOf("$m = 'bekci turu hatasi: '"));
+    expect(bekci.indexOf('$imza = Get-YaziciImzasi')).toBeLessThan(bekci.indexOf('Start-Sleep -Seconds 15'));
+  });
+
+  it('Windows CI: kasa açıkken eklenen yazıcı yalnız bekçiyle Yönetim’e gelir (D8)', () => {
+    const ci = read(`${K}ci-kurulum.mjs`);
+    const d8 = between(ci, "step('D8.", '// ─── E.');
+    expect(d8).toContain("Add-Printer -Name '${DENEME_YAZICI}' -DriverName $d.Name -PortName 'FILE:'");
+    expect(d8).toContain("await until('bekçi kasa açıkken eklenen yazıcıyı bildirmedi'");
+    expect(d8).toContain('/ bekci\\[\\d+\\] yazicilar degisti: yeniden bildiriliyor/');
+    expect(d8).toContain("Remove-Printer -Name '${DENEME_YAZICI}'");
+    // Kısayol bu adımda çalışmaz (bildirimi o yapmış olmasın)
+    expect(d8).not.toContain('kasaAc(');
   });
 });
 

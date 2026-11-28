@@ -804,6 +804,28 @@ if (kasaGunlugu().includes('kasa bilgisayari modu: ')) fail('kasa bekçisi mod k
 if (tumSunucuGunlugu().includes('[kasa bilgisayarı]')) fail('sunucu bekçisi mod kapalıyken kasa bilgisayarı modunu çalıştırdı');
 console.log('  mod kapalı; güç planı, kayıt değerleri ve ağ kartları baştakiyle aynı; iki bekçi de betiği çalıştırmadı');
 
+step('D8. Kasa açıkken eklenen yazıcıyı bekçi yarım dakikada bildirir (Yazarkasa POS › Kurulumu yap görsün; bekçi sürümü 9)');
+// Kasa penceresi D6'nın sonundan beri açık, bekçi D3'ten beri yeni sürüm: kısayol çalışmadan yalnız bekçi bildirebilir.
+// Yazıcı bilgisayardaki herhangi bir sürücüyle ve FILE: kapısıyla eklenir (kâğıda basmaz); runner'da yazdırma hizmeti
+// yoksa adım uyarıyla geçilir (bekçinin kaydı okuyamaması değil, CI ortamı)
+const DENEME_YAZICI = 'AsilPOS CI Yazici';
+const yaziciKomut = (komut) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', komut], { encoding: 'utf8', timeout: 120_000 });
+const yaziciVar = async () => (await yonetim('GET', '/admin/yazici')).printers.some((p) => p.name === DENEME_YAZICI);
+if (await yaziciVar()) fail(`deneme yazıcısı daha eklenmeden listede: ${DENEME_YAZICI}`);
+const tYazici = Date.now();
+const ekleD8 = yaziciKomut(
+  `$ErrorActionPreference = 'Stop'; $d = Get-PrinterDriver | Select-Object -First 1; if (-not $d) { throw 'yazici surucusu yok' }; Add-Printer -Name '${DENEME_YAZICI}' -DriverName $d.Name -PortName 'FILE:'`,
+);
+if (ekleD8.status !== 0) {
+  console.log(`::warning title=Deneme yazıcısı eklenemedi::${`${ekleD8.stderr ?? ''}${ekleD8.stdout ?? ''}`.trim().replace(/\s+/g, ' ').slice(0, 300)}`);
+} else {
+  await until('bekçi kasa açıkken eklenen yazıcıyı bildirmedi', async () => ((await yaziciVar()) ? true : null), 120_000, 3000);
+  if (!/ bekci\[\d+\] yazicilar degisti: yeniden bildiriliyor/.test(kasaGunlugu())) fail(`yazıcıyı bekçi bildirmedi (günlükte yok):\n${tail(KASA_GUNLUGU, 30)}`);
+  console.log(`  eklenen yazıcı ${Math.round((Date.now() - tYazici) / 1000)} sn içinde Yönetim'de`);
+  const silD8 = yaziciKomut(`Remove-Printer -Name '${DENEME_YAZICI}'`);
+  if (silD8.status !== 0) console.log(`::warning title=Deneme yazıcısı silinemedi::${`${silD8.stderr ?? ''}`.trim().slice(0, 200)}`);
+}
+
 // ─── E. Bozuk derleme, bekçinin kendini yenilemesi ──────────────────────────
 
 const b2 = b1 + 100;

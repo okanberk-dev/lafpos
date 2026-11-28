@@ -10,7 +10,7 @@
 #            kapanir), musteri ekrani, yazicilar. Yazici sorgusu 15 sn'ye kadar surebilir: pencereyi bekletmez. Sunucu 90
 #            sn'de acilmazsa pencere acilmaz: bekci sunucu gelince acar (hata sayfasi kalmaz).
 #   -Bekci   Arka plan bekcisi: kisayolun istedigi kasa penceresini sunucu gelince acar, musteri ekranini kasa penceresi
-#            aciktayken acik tutar (tek bekci). Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
+#            aciktayken acik tutar (tek bekci); kasa acikken takilan ya da cikarilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
 #            (sahibin istegi, 28 Kas 2026: kapatinca kapansin, ben acinca acilsin). Pencere COKERSE (tarayici sureci hatayla
 #            ya da zorla biterse) yeniden acar (28 Kas 2026; Get-KasaKapanis). Diskteki betik degisirse (otomatik guncelleme)
 #            yenisiyle yeniden baslar: yeni surum oturum kapanmayi beklemez.
@@ -267,8 +267,9 @@ function Stop-TemporaryDisplayWatcher($surecler = $null) {
 # InPrivate olmayan tam ekran pencerede, diskteki betik degisince bekci yenisiyle yeniden baslar; 6 (28 Kas 2026): kapanan
 # kasa penceresini yeniden acmaz (yalniz kisayolun istegiyle acar), kasa penceresi kapaninca musteri ekranini da kapatir;
 # 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar;
-# 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu)
-$BekciSurumu = 8
+# 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu); 9 (28 Kas 2026): kasa
+# acikken takilan ya da cikarilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap)
+$BekciSurumu = 9
 $BekciKisayolu = 'AsilPOS Kasa Bekcisi.lnk'
 $EskiAd = 'LafPOS' # eski-ad: ad degisikliginden onceki kisayol ve menu adi
 $EskiBekciKisayolu = $EskiAd + ' Kasa Bekcisi.lnk'
@@ -824,8 +825,38 @@ function Remove-UserPrepShortcut {
   }
 }
 
+# Bilgisayardaki yazicilarin imzasi (bekci surumu 9): yerel yazicilar (adi ve kapisi) ve bu kullanicinin ag yazicisi
+# baglantilari, kayit defterinden. Okumasi milisaniyeler surer (Win32_Printer sorgusu 15 sn'ye kadar): bekci her turda
+# okur, degisince Send-Printers yeniden bildirir. Okunamazsa hata bekci turuna gider (gunluge bir kez yazilir)
+function Get-YaziciImzasi {
+  $parcalar = New-Object System.Collections.Generic.List[string]
+  $yerel = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Print\Printers')
+  if ($yerel) {
+    try {
+      foreach ($ad in $yerel.GetSubKeyNames()) {
+        $kapi = ''
+        $k = $yerel.OpenSubKey($ad)
+        if ($k) {
+          try { $kapi = [string]$k.GetValue('Port') } finally { $k.Close() }
+        }
+        $parcalar.Add($ad + '|' + $kapi)
+      }
+    } finally { $yerel.Close() }
+  }
+  $baglantilar = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Printers\Connections')
+  if ($baglantilar) {
+    try {
+      foreach ($ad in $baglantilar.GetSubKeyNames()) { $parcalar.Add('baglanti|' + $ad) }
+    } finally { $baglantilar.Close() }
+  }
+  $dizi = $parcalar.ToArray()
+  [Array]::Sort($dizi, [System.StringComparer]::OrdinalIgnoreCase)
+  return ($dizi -join '/')
+}
+
 # Yazicilar: bilgisayardaki yazicilar AsilPOS'a bildirilir, AsilPOS'un sectigi fis yazicisi varsayilan yapilir. Yazici
-# listesi bir kez sorulur (28 Kas 2026; Win32_Printer sorgusu 15 sn'ye kadar surebilir, eskiden iki kez soruluyordu)
+# listesi bir kez sorulur (28 Kas 2026; Win32_Printer sorgusu 15 sn'ye kadar surebilir, eskiden iki kez soruluyordu).
+# Kasa kisayolu acilirken ve bekci yazici listesi degisince (kasa acikken takilan yazici) cagirir
 function Send-Printers([string]$base) {
   try {
     $yazicilar = @(Get-CimInstance -ClassName Win32_Printer -OperationTimeoutSec 15)
@@ -879,6 +910,9 @@ if ($Bekci) {
   $cokmeler = @()
   $cokmeOne = $false
   $sonHata = ''
+  # Yazicilarin son imzasi (Get-YaziciImzasi): ilk turda yalniz not edilir (kasa kisayolu acilirken zaten bildirdi)
+  $yaziciImzasi = $null
+  $yaziciHata = ''
   while ($true) {
     try {
       $surecler = @(Get-TarayiciSurecleri)
@@ -942,6 +976,24 @@ if ($Bekci) {
       $m = 'bekci turu hatasi: ' + (($_.Exception.Message -replace '[\r\n]+', ' ').Trim())
       if ($m -ne $sonHata) { Write-Log $m }
       $sonHata = $m
+    }
+    # Yazicilar (bekci surumu 9): kasa acikken takilan ya da cikarilan yazici yarim dakika icinde AsilPOS'a gider
+    # (Yonetim > Yazarkasa POS > Kurulumu yap ve Ayarlar > Fis yazicisi onu gorur). Imza her turda okunur; degisince ve
+    # sunucu cevap veriyorsa yeniden bildirilir. Sunucu yoksa imza eski kalir: sonraki turda yeniden denenir
+    try {
+      $imza = Get-YaziciImzasi
+      if ($null -eq $yaziciImzasi) {
+        $yaziciImzasi = $imza
+      } elseif ($imza -ne $yaziciImzasi -and (Test-Server $displayBase)) {
+        Write-Log 'yazicilar degisti: yeniden bildiriliyor'
+        Send-Printers $displayBase
+        $yaziciImzasi = $imza
+      }
+      $yaziciHata = ''
+    } catch {
+      $m = 'yazici listesi okunamadi: ' + (($_.Exception.Message -replace '[\r\n]+', ' ').Trim())
+      if ($m -ne $yaziciHata) { Write-Log $m }
+      $yaziciHata = $m
     }
     # Kasa bilgisayari modu, kullanici bolumu: ilk turda ve dakikada bir (kendi hatasini kendisi yazar)
     if ($tur % 4 -eq 0) { Sync-BilgisayarModu $displayBase }
