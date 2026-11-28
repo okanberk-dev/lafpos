@@ -11,6 +11,8 @@ export const DAY_CLOSE_STEPS: { title: string; detail: string }[] = [
   { title: 'Açık adisyon kalmasın', detail: 'Masalar ekranında açık hesap varsa ödemesini alın; ödenmeyecekse “Ödenmez” ya da müşterinin açık hesabına yazın.' },
   { title: 'Banka POS’unun gün sonunu alın', detail: 'Kart cihazından gün sonu (Z) slibini alın; slipteki toplamı aşağıda “Kredi kartı” satırına girin.' },
   { title: 'Yemek kartı cihazlarının gün sonunu alın', detail: 'Multinet, Pluxee ve diğerlerinin slip toplamlarını kendi satırlarına girin (o gün yoksa boş bırakın).' },
+  // Sayımdan önce (28 Kasım 2026): girilmeyen gider beklenen nakitte kalır, sayılan çekmece eksik görünür
+  { title: 'Gün içindeki harcama ve teslimleri girin', detail: 'Kasadan çıkıp girilmemiş masraf ya da teslim varsa gün sonu penceresindeki “Harcama ekle” ve “Teslim ekle” ile girin; girilmeyen gider sayımda eksik gibi görünür.' },
   { title: 'Çekmecedeki nakdi sayın', detail: 'Banknot ve bozuk paraları sayıp girin. Fark çıkarsa nedenini “Not”a yazın (ör. bozuk para verildi).' },
   { title: '“Günü kapat”a basın', detail: 'Ayrıntılı Z raporu ekranda açılır (özeti üstte); Yazdır’a basıp çıktıyı sliplerle birlikte kasaya koyun.' },
   { title: 'Bilgisayarı kapatmayın', detail: 'Kasa bilgisayarını en az 10 dakika açık ve internete bağlı bırakın: güncellemeler gün sonundan sonra kendiliğinden kurulur.' },
