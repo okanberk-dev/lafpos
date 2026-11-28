@@ -276,7 +276,8 @@ export async function acilisGiris(
   const kasa = await kasaAlani({ acikAnahtar: false });
   let r: Awaited<ReturnType<typeof panelPost>>;
   try {
-    r = await panelPost(adres, ACILIS_YOLLARI.giris, { eposta: input.eposta.trim(), parola: input.parola, ...(input.kod ? { kod: input.kod.trim() } : {}), kasa }, true);
+    // İmza yalnız kasanın bildiği panele (ekrandan yazılan başka adrese imzalı istek gitmez)
+    r = await panelPost(adres, ACILIS_YOLLARI.giris, { eposta: input.eposta.trim(), parola: input.parola, ...(input.kod ? { kod: input.kod.trim() } : {}), kasa }, !ozel);
   } catch {
     sonAg = true;
     if (!ozel) yoklama = { adres, durum: 'ag', at: now };
@@ -334,7 +335,7 @@ export async function acilisBagla(user: AuthUser, input: { sube: string }, now =
   const kasa = await kasaAlani({ acikAnahtar: alinir });
   let r: Awaited<ReturnType<typeof panelPost>>;
   try {
-    r = await panelPost(o.adres, ACILIS_YOLLARI.bagla, { belirtec: o.belirtec, sube: satir.id, kasa }, true);
+    r = await panelPost(o.adres, ACILIS_YOLLARI.bagla, { belirtec: o.belirtec, sube: satir.id, kasa }, o.adres === panelAdresi());
   } catch {
     sonAg = true;
     throw agHatasi();
