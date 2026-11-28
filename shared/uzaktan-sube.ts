@@ -1,0 +1,104 @@
+/**
+ * AsilPOS Uzaktan'da şube seçimi ve "Tümü" (docs/07-UZAKTAN-ERISIM.md §4 "Şube seçimi"; sahibin isteği, 29 Kasım 2026: iki
+ * şubenin kasası canlıda). Bulut (api/uzaktan.ts) ve arayüz (src/lib/remote.ts, src/pages/patron/TumuPaneli.tsx) aynı
+ * kuralı kullanır. Tarayıcıda da çalışır: Node'a özgü modül yok.
+ *
+ * Toplam yeni hesap kuralı değildir: her şubenin kendi patron panelindeki rakamların (kasanın hesapladığı ciro, adisyon,
+ * açık hesap; kuruş) toplamıdır. Ortalama adisyon kasadaki kuralla (`server/services/reports.ts` patron: ciro / adisyon,
+ * yuvarlanmış) toplamlardan. Kör kasa ve maliyet alanları buraya hiç girmez (yalnız patron panelinin herkese açık üç rakamı).
+ */
+
+/** "Tümü" seçimi: dükkân başlığında (`x-laf-dukkan`) ve adreste (`?sube=tumu`). Kurulum kimliği kalıbına uymaz (24 onaltılık) */
+export const TUMU = 'tumu';
+
+/** Gün açıkken kasa en geç 5 dakikada bir iter: 10 dakikadır veri yoksa rakamlar eski (src/lib/remote.ts REMOTE_STALE_MS ile aynı) */
+export const SUBE_ESKI_MS = 10 * 60_000;
+/** Gün kapalıyken de kasa 15 dakikada bir iter: yarım saattir hiç veri yoksa kasa çevrimdışı */
+export const SUBE_CEVRIMDISI_MS = 30 * 60_000;
+
+/**
+ * Bulutun kasa itmesinden çıkardığı küçük özet (sürüm kaydında `s`; api/uzaktan.ts storeSnapshot). Patron panelinin
+ * rakamları olduğu gibi: `t` rakamların iş günü, `n` ciro, `r` adisyon, `oc` açık adisyon, `ot` açık adisyonların tutarı
+ */
+export interface SubeRakamlari {
+  t: string;
+  n: number;
+  r: number;
+  oc: number;
+  ot: number;
+}
+
+const tamSayi = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const TARIH_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Kasanın patron özetinden şubenin rakamları; biçim tutmazsa (eski ya da bozuk özet) null: şube toplama girmez */
+export function subeRakamlari(patron: unknown): SubeRakamlari | null {
+  if (!patron || typeof patron !== 'object') return null;
+  const p = patron as { date?: unknown; netSales?: unknown; orders?: unknown; open?: { count?: unknown; total?: unknown } | null };
+  if (typeof p.date !== 'string' || !TARIH_RE.test(p.date) || !tamSayi(p.netSales) || !tamSayi(p.orders)) return null;
+  const count = p.open?.count;
+  const total = p.open?.total;
+  return { t: p.date, n: p.netSales, r: p.orders, oc: tamSayi(count) ? count : 0, ot: tamSayi(total) ? total : 0 };
+}
+
+/** `GET /api/uzaktan/tumu` satırı: bir şube (dükkân) */
+export interface TumuSube {
+  /** Dükkân kimliği (Merkez kurulum kimliği; Merkez'e bağlı olmayan eski kasa `default`) */
+  id: string;
+  /** Merkez'deki ad, yoksa kasanın bildirdiği şube adı */
+  ad: string | null;
+  /** Kasanın son itmesi (nabız dahil) */
+  at: number;
+  /** Gün açık mı (son itmede) */
+  gunAcik: boolean;
+  /** Patron panelinin rakamları; özet eski biçimdeyse ya da hiç gelmediyse null */
+  rakam: SubeRakamlari | null;
+  /** Merkez'in bildiği son nabız, kurulu sürüm ve derleme; Merkez'de kayıt yoksa null */
+  sonGorulme: number | null;
+  surum: string | null;
+  build: number | null;
+}
+
+/** Şubenin toplamdaki yeri: `dahil` toplamda; `baska-gun` rakamları başka iş gününün; `veri-yok` rakam gelmedi */
+export type TumuDahil = 'dahil' | 'baska-gun' | 'veri-yok';
+
+export interface TumuYaniti {
+  /** Toplamın iş günü: şubelerin rakam günlerinin en yenisi; hiç rakam yoksa null */
+  tarih: string | null;
+  toplam: { ciro: number; adisyon: number; ortalama: number; acikAdet: number; acikTutar: number };
+  /** Toplama giren şubeler (kimlik) */
+  dahil: string[];
+  subeler: (TumuSube & { dahil: TumuDahil })[];
+}
+
+/**
+ * Şubelerin toplamı. Yalnız aynı iş gününün rakamları toplanır: en yeni gün toplamın günüdür, başka günde kalan şube
+ * (gece kapanmış ve bugün açılmamış, ya da günlerdir çevrimdışı kasa) toplama girmez, satırında söylenir. Eski veri
+ * (çevrimdışı kasa, aynı gün) toplamda kalır, satırı işaretlenir (`subeDurumu`): toplam hangi şubeleri içerdiğini söyler.
+ * Kuruş tam sayı; ortalama kasadaki kuralla (ciro / adisyon, yuvarlanmış)
+ */
+export function tumuToplami(subeler: TumuSube[]): TumuYaniti {
+  const tarih = subeler.reduce<string | null>((max, s) => (s.rakam && (max == null || s.rakam.t > max) ? s.rakam.t : max), null);
+  const rows = subeler.map((s) => ({ ...s, dahil: (!s.rakam ? 'veri-yok' : s.rakam.t === tarih ? 'dahil' : 'baska-gun') as TumuDahil }));
+  const ic = rows.filter((s) => s.dahil === 'dahil');
+  const sum = (f: (r: SubeRakamlari) => number) => ic.reduce((a, s) => a + f(s.rakam!), 0);
+  const ciro = sum((r) => r.n);
+  const adisyon = sum((r) => r.r);
+  return {
+    tarih,
+    toplam: { ciro, adisyon, ortalama: adisyon > 0 ? Math.round(ciro / adisyon) : 0, acikAdet: sum((r) => r.oc), acikTutar: sum((r) => r.ot) },
+    dahil: ic.map((s) => s.id),
+    subeler: rows,
+  };
+}
+
+/** Şubenin bağlantısı (ekranın kendi saatiyle): `canli`; `eski` gün açık ama 10 dakikadır veri yok; `cevrimdisi` yarım saattir hiç */
+export type SubeBaglantisi = 'canli' | 'eski' | 'cevrimdisi';
+export function subeDurumu(s: Pick<TumuSube, 'at' | 'gunAcik'>, now: number): SubeBaglantisi {
+  const age = now - s.at;
+  if (age > SUBE_CEVRIMDISI_MS) return 'cevrimdisi';
+  return s.gunAcik && age > SUBE_ESKI_MS ? 'eski' : 'canli';
+}
+
+/** Seçicide ve başlıkta şubenin adı: ad yoksa kimliğin başı ("Şube 3f2a") */
+export const subeEtiketiOf = (s: { id: string; ad: string | null }) => s.ad?.trim() || `Şube ${s.id.slice(0, 4)}`;

@@ -251,6 +251,9 @@ describe('Uzaktan yönetim: kasa', () => {
     const alarmOnce = (await audits('uzaktan.imza')).length;
     const sonuclar = await uygula(yanlisAnahtar, veriDegisti, kisiDegisti, imzasiz, baskaSube, rolDegisti, rolsuz);
     for (const s of sonuclar) expect(s).toMatchObject({ durum: 'reddedildi', mesaj: expect.stringMatching(/^İmza tutmadı/) });
+    // Başka şubenin kasasına giden komut nedenini açık söyler (iki şube, 29 Kasım 2026); ötekiler eski iletiyle
+    expect(sonuclar[4]!.mesaj).toMatch(/başka bir şubenin kasası için/);
+    expect(sonuclar[0]!.mesaj).not.toMatch(/başka bir şubenin/);
     expect((await settings()).serviceMode).toBe('masa');
     expect((await h.ok<{ products: { id: string; active: boolean }[] }>('kasa', 'GET', '/bootstrap')).products.find((p) => p.id === latte.id)!.active).toBe(true);
     const alarmlar = await audits('uzaktan.imza');
