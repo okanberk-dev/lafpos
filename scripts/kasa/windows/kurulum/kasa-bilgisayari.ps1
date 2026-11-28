@@ -51,6 +51,26 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# 32 bit PowerShell'de (kurulum dosyasinin kaldiricisi 32 bit: nsExec SysWOW64'teki PowerShell'i acar) HKLM\SOFTWARE
+# WOW6432Node'a yonlenir; geri alma Windows Update saatlerini ve kilit ekranini yanlis yere yazardi (Windows CI, 28 Kas 2026).
+# Betik ayni parametrelerle 64 bit PowerShell'de (Sysnative) yeniden calisir
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+  $ps64 = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+  if ([System.IO.File]::Exists($ps64)) {
+    $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+    foreach ($k in @($PSBoundParameters.Keys)) {
+      $v = $PSBoundParameters[$k]
+      if ($v -is [System.Management.Automation.SwitchParameter]) {
+        if ($v.IsPresent) { $a += ('-' + $k) }
+      } elseif ([string]$v) {
+        $a += @(('-' + $k), [string]$v)
+      }
+    }
+    & $ps64 @a
+    exit $LASTEXITCODE
+  }
+}
+
 # Sabit oge listesi (shared/kasa-bilgisayari.ts MAKINE_OGELERI ve KULLANICI_OGELERI ile ayni sirada)
 $MAKINE = @('guc', 'ag', 'etkinSaatler', 'kenarKaydirma', 'kilitEkrani')
 $KULLANICI = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye')
@@ -521,6 +541,14 @@ function Restore-Guc($deger) {
 # Ag kartlari: "guc tasarrufu icin bilgisayarin bu aygiti kapatmasina izin ver". -NoRestart: kart yeniden baslatilmaz
 # (kafede tablet ve yazarkasa baglantisi o an kopmasin); ayar bilgisayar yeniden acilinca tam gecer
 
+# Ayar nesnenin ozelligi olarak degisir ve nesne geri verilir (Set-NetAdapterPowerManagement'in bu ayar icin dogrudan
+# parametresi her Windows'ta yok: Windows CI'da "AllowComputerToTurnOffDevice parametresi bulunamadi")
+function Set-AgGucTasarrufu([string]$ad, [string]$deger) {
+  $pm = Get-NetAdapterPowerManagement -Name $ad -ErrorAction Stop
+  $pm.AllowComputerToTurnOffDevice = $deger
+  Set-NetAdapterPowerManagement -InputObject $pm -NoRestart -ErrorAction Stop
+}
+
 function Get-AgKartlari {
   $out = @()
   foreach ($k in @(Get-NetAdapter -Physical -ErrorAction Stop)) {
@@ -539,7 +567,7 @@ function Set-Ag($deger) {
     if ([string]$x.deger -ne 'Enabled' -and [string]$x.deger -ne 'Disabled') { continue }
     $destekli++
     $simdi = [string](Get-NetAdapterPowerManagement -Name ([string]$x.ad) -ErrorAction Stop).AllowComputerToTurnOffDevice
-    if ($simdi -eq 'Enabled') { Set-NetAdapterPowerManagement -Name ([string]$x.ad) -AllowComputerToTurnOffDevice Disabled -NoRestart -ErrorAction Stop }
+    if ($simdi -eq 'Enabled') { Set-AgGucTasarrufu ([string]$x.ad) 'Disabled' }
   }
   if (-not $destekli) { throw (Tr 'A{g} kartlar{i} bu ayar{i} desteklemiyor') }
 }
@@ -550,7 +578,7 @@ function Restore-Ag($deger) {
     $kart = Get-NetAdapter -Name ([string]$x.ad) -ErrorAction SilentlyContinue
     if (-not $kart) { continue }
     $simdi = [string](Get-NetAdapterPowerManagement -Name ([string]$x.ad) -ErrorAction Stop).AllowComputerToTurnOffDevice
-    if ($simdi -eq 'Disabled') { Set-NetAdapterPowerManagement -Name ([string]$x.ad) -AllowComputerToTurnOffDevice Enabled -NoRestart -ErrorAction Stop }
+    if ($simdi -eq 'Disabled') { Set-AgGucTasarrufu ([string]$x.ad) 'Enabled' }
   }
 }
 

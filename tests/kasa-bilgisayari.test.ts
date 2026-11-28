@@ -465,7 +465,13 @@ describe('betik: kasa-bilgisayari.ps1', () => {
     const geri = between(ps1, 'function Restore-Guc', '\n}\n');
     expect(geri.indexOf("Invoke-Powercfg @('/setactive', $hedef)")).toBeLessThan(geri.indexOf("Invoke-Powercfg @('/delete', $PLAN)"));
     // Ağ kartı yeniden başlatılmaz (kafede bağlantı o an kopmasın)
-    expect(ps1).toContain('-AllowComputerToTurnOffDevice Disabled -NoRestart');
+    expect(between(ps1, 'function Set-AgGucTasarrufu', '\n}\n')).toContain('Set-NetAdapterPowerManagement -InputObject $pm -NoRestart -ErrorAction Stop');
+    // 32 bit PowerShell'de (kurulum dosyasının 32 bit kaldırıcısı) kayıt defteri WOW6432Node'a yönlenir: betik 64 bit
+    // PowerShell'de yeniden çalışır, öğeler ondan önce hiç işlenmez (Windows CI, 28 Kas 2026)
+    const yonlen = ps1.indexOf('if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {');
+    expect(yonlen).toBeGreaterThan(0);
+    expect(yonlen).toBeLessThan(ps1.indexOf('$MAKINE = @('));
+    expect(ps1).toContain("$ps64 = Join-Path $env:WINDIR 'Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe'");
     // Duvar kâğıdı bu bilgisayarda çizilir (System.Drawing), dış kaynak yok; renkler DESIGN.md'nin marka rayı ve karosu
     const gorsel = between(ps1, 'function New-AsilPosGorseli', '\n}\n');
     for (const t of ['(Get-Renk 11 100 73)', '(Get-Renk 9 90 66)', '(Get-Renk 7 74 55)', 'Get-Renk 35 135 106 110', '(Get-Renk 251 246 241)', '(Get-Renk 232 200 119)', "$g.DrawString('AsilPOS'"]) expect(gorsel, t).toContain(t);
