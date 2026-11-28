@@ -1,0 +1,67 @@
+import { Layers } from 'lucide-react';
+import { lazy, type ReactNode, Suspense } from 'react';
+import { useLocation } from 'react-router';
+import { subeEtiketiOf } from '@shared/uzaktan-sube';
+import { Button } from '@/components/ui/Button';
+import { EmptyState, FLOAT_CARD, PageLoading } from '@/components/ui/misc';
+import { Stage } from '@/components/ui/Stage';
+import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from '@/lib/download';
+import { useRemoteShops } from '@/lib/remote';
+import { useChooseShop } from './RemoteShopPicker';
+
+const TumuPaneli = lazy(() => import('@/pages/patron/TumuPaneli'));
+
+/** Tek şubeyi gösteren ekranların adı ("Tümü"de şube seçtirirken başlıkta) */
+function ekranAdi(pathname: string): string {
+  if (pathname.startsWith(KONTROL_PATH)) return 'Uzaktan yönetim';
+  if (pathname.startsWith('/masalar')) return 'Masalar';
+  if (pathname.startsWith('/mutfak')) return 'Bar ekranı';
+  if (pathname.startsWith('/raporlar')) return 'Raporlar';
+  if (pathname.startsWith('/adisyon')) return 'Adisyon';
+  return 'Bu ekran';
+}
+
+/**
+ * Uzakta "Tümü" seçiliyken kabuğun içeriği (src/components/AppShell.tsx; öteki durumda null, ekran olduğu gibi): patron
+ * paneli şubelerin toplamı (TumuPaneli), Merkez ve İndir zaten şubeden bağımsız, tek şubelik ekranlar (masalar, bar,
+ * raporlar, adisyon, uzaktan yönetim) şube seçtirir. Uzaktan yönetimde neden yazılır: "Tümü"de kasaya işlem gitmez
+ */
+export function useTumuGate(): ReactNode | null {
+  const { tumu } = useRemoteShops();
+  const { pathname } = useLocation();
+  if (!tumu) return null;
+  if (pathname === '/patron' || pathname === '/') {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <TumuPaneli />
+      </Suspense>
+    );
+  }
+  if (pathname.startsWith(MERKEZ_PATH) || pathname.startsWith(DOWNLOAD_PATH)) return null;
+  return <SubeSecin ekran={ekranAdi(pathname)} yonetim={pathname.startsWith(KONTROL_PATH)} />;
+}
+
+function SubeSecin({ ekran, yonetim }: { ekran: string; yonetim: boolean }) {
+  const { shops } = useRemoteShops();
+  const choose = useChooseShop();
+  return (
+    <Stage name={ekran} leafLabel={ekran} float>
+      <div className="lp-leaf-pad grid grid-cols-[minmax(0,1fr)]">
+        <EmptyState className={FLOAT_CARD} icon={<Layers />} title={yonetim ? 'Yönetmek için şube seçin' : `${ekran} tek şubeyi gösterir`}>
+          <span className="block">
+            {yonetim
+              ? 'Tümü seçiliyken kasaya işlem gönderilmez: her işlem yalnız seçtiğiniz şubenin kasasına gider. Yöneteceğiniz şubeyi seçin'
+              : 'Tümü seçili. Bakmak istediğiniz şubeyi seçin; şubelerin toplamı Patron panelinde'}
+          </span>
+          <span className="mt-4 flex flex-wrap justify-center gap-2">
+            {shops.map((s) => (
+              <Button key={s.id} variant="secondary" size="lg" onClick={() => choose(s.id)}>
+                {subeEtiketiOf(s)}
+              </Button>
+            ))}
+          </span>
+        </EmptyState>
+      </div>
+    </Stage>
+  );
+}

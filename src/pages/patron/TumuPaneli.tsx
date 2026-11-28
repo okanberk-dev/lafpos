@@ -1,0 +1,157 @@
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, RotateCcw } from 'lucide-react';
+import { tl, tlShort } from '@shared/money';
+import { fmtDateLong, fmtElapsed } from '@shared/time';
+import { type SubeBaglantisi, subeDurumu, subeEtiketiOf, type TumuYaniti } from '@shared/uzaktan-sube';
+import { useChooseShop } from '@/components/RemoteShopPicker';
+import { Button } from '@/components/ui/Button';
+import { Badge, ErrorState, Notice, Skeleton } from '@/components/ui/misc';
+import { Stage } from '@/components/ui/Stage';
+import { get } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { useTick } from '@/lib/hooks';
+import { fmtClock, remotePollMs } from '@/lib/remote';
+import { HeroNumber, KpiTile } from './KeelPanel';
+import { GROUP, ROW_BUTTON } from './TodayStats';
+
+/** "Tümü"nün sorgusu: şubeden bağımsız değil (şube değişince sıfırlanır); değişmeyen toplam 304 */
+export const tumuQuery = { queryKey: ['uzaktan', 'tumu'], queryFn: () => get<TumuYaniti>('/uzaktan/tumu') };
+
+const BAG_ETIKET: Record<SubeBaglantisi, string> = { canli: 'Canlı', eski: 'Veri eski', cevrimdisi: 'Çevrimdışı' };
+
+/**
+ * AsilPOS Uzaktan › Patron paneli, "Tümü" seçiliyken (sahibin isteği, 29 Kasım 2026): bütün şubelerin bugünkü cirosu,
+ * adisyonu, ortalaması ve açık hesabı; altında şube şube kırılım (ciro ve payı, adisyon, gün açık mı, son veri, sürüm).
+ * Toplam şubelerin kendi rakamlarının toplamıdır (shared/uzaktan-sube.ts `tumuToplami`, bulutta hesaplanır): başka günde
+ * kalan ya da rakamı gelmeyen şube toplama girmez, satırında ve toplamın altında söylenir; eski veriyle toplamda kalan
+ * şube işaretlenir. Şubeye dokununca o şubenin kendi paneli açılır. Kör kasa ve maliyet yok (yalnız üç rakam)
+ */
+export default function TumuPaneli() {
+  const now = useTick(30_000);
+  const choose = useChooseShop();
+  const q = useQuery({ ...tumuQuery, refetchInterval: (s) => remotePollMs(s.state.data ? s.state.data.subeler.some((x) => x.gunAcik) : undefined) });
+
+  if (q.isPending) {
+    return (
+      <Stage name="Tümü" leafLabel="Tümü" float>
+        <div role="status" aria-label="Şubelerin rakamları yükleniyor…" className="grid gap-3 px-1 pb-8 pt-1 md:px-2 md:pt-2">
+          <Skeleton className="h-[236px] rounded-[var(--r-group)]" />
+          <Skeleton className="h-[180px] rounded-[var(--r-group)]" />
+        </div>
+      </Stage>
+    );
+  }
+  if (q.isError && !q.data) {
+    return (
+      <div className="grid h-full place-items-center p-6">
+        <ErrorState title="Şubelerin rakamları alınamadı" error={q.error} retrying={q.isFetching} onRetry={() => void q.refetch()} />
+      </div>
+    );
+  }
+  const t = q.data!;
+  const clock = Math.max(now, Date.now());
+  const rows = t.subeler.map((s) => ({ ...s, bag: subeDurumu(s, clock) }));
+  const icinde = rows.filter((s) => s.dahil === 'dahil');
+  const disinda = rows.filter((s) => s.dahil !== 'dahil');
+  const eskiIcinde = icinde.filter((s) => s.bag !== 'canli');
+  const sonVeri = rows.reduce((m, s) => Math.max(m, s.at), 0);
+  const label = (s: { id: string; ad: string | null }) => subeEtiketiOf(s);
+  const retry = q.isError && (
+    <Button size="sm" icon={<RotateCcw className="size-4" />} loading={q.isFetching} onClick={() => void q.refetch()}>
+      Yeniden dene
+    </Button>
+  );
+  const tiles = [
+    { id: 'fis', label: 'Fiş sayısı', value: t.toplam.adisyon.toLocaleString('tr-TR') },
+    { id: 'sepet', label: 'Ortalama sepet', value: t.toplam.adisyon > 0 ? tlShort(t.toplam.ortalama) : '—' },
+    { id: 'acik', label: t.toplam.acikAdet > 0 ? `Açık hesap · ${t.toplam.acikAdet}` : 'Açık hesap', value: t.toplam.acikAdet > 0 ? tlShort(t.toplam.acikTutar) : '—' },
+    { id: 'sube', label: 'Toplamdaki şube', value: `${icinde.length}/${rows.length}` },
+  ];
+
+  return (
+    <Stage name={<span className="sr-only">Tümü: şubelerin toplamı</span>} actions={retry} leafLabel="Tümü" float>
+      <div className="grid gap-3 px-1 pb-8 pt-1 md:px-2 md:pt-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+        <section aria-label="Bugünkü ciro, bütün şubeler" className="k-hero">
+          <p className="tabular flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium uppercase leading-5 tracking-[0.06em] text-muted">
+            <span aria-hidden="true" className={cn('inline-block size-2 shrink-0 rounded-full', eskiIcinde.length || q.isError ? 'bg-[var(--admin-warning)]' : 'bg-[var(--admin-success)]')} />
+            <span>Tümü · {rows.length} şube</span>
+            {t.tarih && (
+              <>
+                <span aria-hidden="true" className="text-[var(--k-faint)]">
+                  ·
+                </span>
+                <span className="normal-case tracking-normal">{fmtDateLong(t.tarih)}</span>
+              </>
+            )}
+            {sonVeri > 0 && <span className="normal-case tracking-normal">· son veri {fmtClock(sonVeri)}</span>}
+          </p>
+          <h2 className="mt-2 font-headline text-[clamp(1.25rem,1rem+1vw,1.75rem)] font-normal leading-tight tracking-[-0.02em] text-ink">Bugünkü ciro</h2>
+          <div className="@container mt-1 min-w-0">
+            <HeroNumber k={t.toplam.ciro} label="Bütün şubelerin bugünkü cirosu" />
+          </div>
+          {/* Toplam hangi şubeleri içeriyor: adla, dışarıda kalan nedeniyle */}
+          <p className="mt-2 text-[13px] leading-5 text-muted">
+            {icinde.length ? `Toplamda: ${icinde.map(label).join(', ')}` : 'Bugün için hiçbir şubeden rakam gelmedi'}
+            {disinda.length > 0 && `. Toplamda yok: ${disinda.map((s) => `${label(s)} (${s.dahil === 'baska-gun' ? 'bugünün verisi yok' : 'rakam gelmedi'})`).join(', ')}`}
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2 xl:grid-cols-4">
+            {tiles.map((x) => (
+              <KpiTile key={x.id} value={x.value} label={x.label} />
+            ))}
+          </div>
+        </section>
+
+        <div className="grid min-w-0 gap-3">
+          {eskiIcinde.length > 0 && (
+            <Notice tone="warn" role="status" title="Bazı şubelerden güncel veri gelmiyor">
+              {eskiIcinde.map((s) => `${label(s)}: son veri ${fmtClock(s.at)}`).join(' · ')}. Bu şubelerin rakamları o saattekidir; toplamda kalır, bağlantı gelince kendiliğinden tazelenir
+            </Notice>
+          )}
+          <section aria-label="Şubeler" className={cn(GROUP, 'px-5 pb-2 pt-4')}>
+            <header className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-1.5">
+              <h3 className="text-sm font-semibold leading-5 tracking-normal text-ink-2">Şubeler</h3>
+              <p className="text-[13px] leading-5 text-muted">Dokununca şubenin paneli</p>
+            </header>
+            <ul className="divide-y divide-[var(--admin-divider)]">
+              {rows.map((s) => {
+                const pay = s.dahil === 'dahil' && t.toplam.ciro > 0 && s.rakam ? Math.round((s.rakam.n / t.toplam.ciro) * 100) : null;
+                const meta = [
+                  s.gunAcik ? 'Gün açık' : 'Gün kapalı',
+                  s.rakam && s.dahil === 'dahil' ? `${s.rakam.r.toLocaleString('tr-TR')} adisyon` : null,
+                  s.dahil === 'baska-gun' && s.rakam ? `rakamlar ${fmtDateLong(s.rakam.t)}` : null,
+                  s.surum ? `sürüm ${s.surum}` : null,
+                  s.bag === 'canli' ? `son veri ${fmtClock(s.at)}` : `son veri ${fmtElapsed(s.at, clock)} önce`,
+                ].filter(Boolean);
+                return (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => choose(s.id)} className={cn(ROW_BUTTON, 'min-h-16 items-start')} aria-label={`${label(s)} şubesinin panelini aç`}>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="truncate text-[15px] font-semibold leading-5 text-ink">{label(s)}</span>
+                          <Badge tone={s.bag === 'canli' ? 'success' : s.bag === 'eski' ? 'warning' : 'neutral'} dot>
+                            {BAG_ETIKET[s.bag]}
+                          </Badge>
+                        </span>
+                        <span className="mt-1 block text-xs leading-4 text-muted">{meta.join(' · ')}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2 pt-0.5">
+                        <span className="text-right">
+                          <span className="tabular block whitespace-nowrap text-[15px] font-semibold leading-5 text-ink">
+                            {s.dahil === 'dahil' && s.rakam ? tl(s.rakam.n) : s.dahil === 'baska-gun' ? 'Bugün veri yok' : 'Rakam gelmedi'}
+                          </span>
+                          {pay != null && <span className="tabular block text-xs leading-4 text-muted">%{pay}</span>}
+                        </span>
+                        <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <p className="px-1 text-xs leading-4 text-muted">Uzaktan yönetim, masalar, bar ve raporlar tek şubeyi gösterir: üstteki şeritten şube seçin</p>
+        </div>
+      </div>
+    </Stage>
+  );
+}
