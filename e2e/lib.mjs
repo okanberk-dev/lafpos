@@ -179,11 +179,15 @@ export async function openContext(browser, viewport, token) {
   return { context, page, problems };
 }
 
-/** Yükleme göstergeleri kaybolana dek bekler (SSE bağlantısı açık kaldığı için ağ sessizliği beklenmez) */
+/**
+ * Yükleme göstergeleri kaybolana dek bekler (SSE bağlantısı açık kaldığı için ağ sessizliği beklenmez): açılış ekranı
+ * (index.html `#acilis`, uygulama hazır olunca kalkar) ve kabuktaki çark
+ */
 export async function settle(page) {
   await page.waitForLoadState('load');
   await page
     .waitForFunction(() => {
+      if (document.getElementById('acilis')) return false;
       const main = document.querySelector('main') ?? document.querySelector('#root > *');
       if (!main) return false;
       const text = document.body.innerText;

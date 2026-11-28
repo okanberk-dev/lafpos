@@ -331,6 +331,33 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   uygulama ikonunun kendisi. Yazı tipine bağlı değil, Didot'u olmayan Windows ve Android'de de aynı. Karo uygulama
   ikonunun oranında: logo karonun yüksekliğinin yarısı, köşe kenarın %22'si (arayüzün köşe ölçeğinden bağımsız; `TILE`,
   `src/components/LafMark.tsx`).
+- **Açılış ekranı** (28 Kasım 2026, sahibin isteği: "lafpos.laffogato.net'e girerken 'AsilPOS yükleniyor' diyor; orayı
+  estetik ve yenilikçi şekilde aç"; `index.html` `#acilis`, `src/lib/acilis.ts`, `src/components/Acilis.tsx`). Kasa
+  penceresinde, Uzaktan'da ve demoda **tek** açılış: zeminde ortada uygulama ikonu (L'Af karosu, `--brand-tile`), altında
+  "AsilPOS" (sistemin yazısı, 22 px / 600), ince **ilerleme çizgisi** (160 px, 3 px; ev yeşili, gecede açık ev yeşili)
+  ve **durum satırı** (13 px soluk). Marka optik ortada: alttaki blok hata hâlinin yerini önceden ayırır, durumlar
+  arasında karo kıpırdamaz.
+  - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
+    bekletmez (`vite.config.ts` `acilisBicemi`), ekran biçem yerine oturmadan kalkmaz. Zemin ilk karede uygulamanın
+    zemini (iki temada; tema kararı uygulamanınkiyle aynı, tarayıcı çubuğu da); içerik **140 ms sonra** belirir: kasada
+    hızlı açılışta yalnız zemin görünür, titreme yok. Zorla bekletme yok: uygulama hazır olunca ekran 220 ms'de söner,
+    sönerken altındaki ekrana dokunulur. Yerleşim kayması yok (ekran sabit, uygulamanın üstünde).
+  - **Tek açılış anı** (~1 sn, bir kez; yalnız saydamlık ve konum, betik çalışırken de akar): karo belirir, pirinç
+    çekirdek yukarıdan yerine düşer (affogato'nun dökülen espressosu), ad yükselir, çizgi ve satır gelir; çizginin
+    üstünden yumuşak bir ışık geçer. Hareket azaltmada hiçbiri yok, durağan hâli aynı.
+  - **Durum satırı gerçek aşama** (`acilisAsama`): "Uygulama yükleniyor" (betik), "Kafeye bağlanılıyor" (Uzaktan
+    kurulumu), "Demo kasa hazırlanıyor", "Oturum açılıyor", "Menü ve masalar alınıyor" (Uzaktan'da "Kafenin son durumu
+    alınıyor"), "Ekran hazırlanıyor" (ilk ekranın parçası ve verisi); çizgi aşamayla dolar, geri gitmez. Bekleten her
+    yer (`AcilisBekle`, ilk açılışta `PageLoading`) ekranı tutar; sonuncusu kalkınca söner. Ekran bir kez kalkar:
+    sonraki beklemeler kendi göstergesini çizer, girişten sonra açılış verisi beklenirken aynı ekran (geç belirir).
+  - **Yavaş ve hata:** 8 sn'de amber noktalı "Bağlantı yavaş, bekleniyor", 20 sn'de kenarlı "Yeniden dene" (sayfayı
+    yeniler). Betik ya da biçem yüklenemezse "AsilPOS açılamadı" ve "Program dosyaları yüklenemedi; …" ile mürekkep
+    "Yeniden dene" (44 px). Açılış verisi gelmezse aynı ekranda "Sunucuya bağlanılamadı", Yeniden dene ve (Uzaktan'da
+    parola soran girişte) Çıkış; demo açılamazsa "Demo açılamadı". Uzaktan'da kafe bağlanmadıysa İndir açılır (değişmedi).
+  - **Erişilebilirlik:** ekran okuyucuya tek durum bölgesi ("AsilPOS açılıyor", yavaşta "Bağlantı yavaş, bekleniyor"),
+    görünen satırlar gizli; hata uyarı bölgesinde. Yazılar rem (büyütülünce taşmaz, ekran kayar, ortalama kırpmaz),
+    alçak ekranda karo küçülür. Renkler iki temada AA, çizgi ve odak 3:1 (`tests/acilis-ekrani.test.ts`). e2e açılışı
+    bekletilen, yavaş, hatalı ve yüklenemeyen hâlleriyle her boyutta tarar (`e2e/run.mjs` `acilisEkrani`).
 - **Giriş ekranı** (pano): açık gri zeminde solda ev yeşilinin degradesinde **marka kartı** (köşe 22; L'Af karosu,
   işletmenin adı, 112 px saat, tarih ve ekip), sağda beyaz PIN kartı (köşe 22, yumuşak gölge): "Hoş geldiniz", PIN
   noktaları, açık gri yumuşak tuşlar (köşe 18, kalın rakam) ve ev yeşili "Giriş" tuşu ok halkasıyla. Telefonda marka ve
@@ -501,7 +528,8 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
 - **Boş, yükleniyor, hata:** `EmptyState` (kart içinde `compact`, sayfada varsayılan, bar ve çağrı ekranında
   `large`; başlık ekranın sözüyle, "Liste boş" değil), `Skeleton` / `ListSkeleton` (ilk yüklemede), `ErrorState`
   (boş durumla aynı ölçek ve üç boy: kart içinde `compact`, sayfada varsayılan, tam ekranda ve bar ekranında `large`;
-  yeniden dene ile). Yüklenirken ya da hata varken "yok" yazılmaz.
+  yeniden dene ile). Yüklenirken ya da hata varken "yok" yazılmaz. Uygulamanın açılışı (oturum, açılış verisi, ilk
+  ekran) çarkla değil açılış ekranıyla beklenir (§3 "Açılış ekranı"); `PageLoading` ilk açılışta onu tutar.
 - **Onay ve metin isteme:** tarayıcının `confirm()` / `prompt()` pencereleri yok; `confirmDialog` /
   `promptDialog` (`src/components/ui/Confirm.tsx`) eylemi adlandıran düğmeyle, yıkıcı eylemde kırmızı. Para ya da
   kayıt değiştiren her düğme istek sürerken kilitlidir (`loading`), ikinci dokunuş gitmez. Pencere ve hızlı bakış
