@@ -319,6 +319,18 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
     expect(rule).not.toMatch(/gradient|box-shadow/);
   });
 
+  it('seçili satır üstüne gelinince de seçili zeminde kalır: açık zeminde beyaz yazı olmaz (sahibin bildirimi, 28 Kasım 2026)', () => {
+    // Sütun düzenindeki hover kuralı seçili kuralla aynı ağırlıkta ve ondan sonra gelir: zemini ezerse seçilinin yazısı
+    // (açık temada beyaz) hover zemininde kaybolur. Dokunmatikte dokunulan satırda hover kalır: Yönetim'in alt menüsünde
+    // açık sayfanın satırı, adisyonda seçili kategori görünmez olurdu
+    const hover = css.indexOf('    :where(.lp-menu-col) .lp-menu-item:hover {');
+    const fix = css.indexOf("    :where(.lp-menu-col) .lp-menu-item:is([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']):hover {");
+    expect(hover).toBeGreaterThan(-1);
+    expect(fix).toBeGreaterThan(hover);
+    const rule = css.slice(fix, css.indexOf('}', fix));
+    expect(rule).toMatch(/background: var\(--menu-active-bg\);\s*color: var\(--menu-active-ink\);/);
+  });
+
   it('adisyonun kategorileri yönetimin alt menüsüyle tek bileşen; yerleşim ve ızgara belirteçlerle (operatör, 20 Kas 2026)', () => {
     // "espresso based vs. kısmı da ekteki gibi olabilir, componentleri bir yap farklı olmasın; layoutları gridleri de belirle"
     const panel = src('pages/order/ProductPanel.tsx');

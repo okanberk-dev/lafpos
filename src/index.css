@@ -1776,6 +1776,15 @@ html[class~='dark'] {
     :where(.lp-menu-col) .lp-menu-item:hover {
       background: var(--menu-hover);
     }
+    /*
+     * Seçili satır üstüne gelinince de seçili kalır. Üstteki kural seçili kuralla aynı ağırlıkta ve ondan sonra geldiği
+     * için zemini açık renge çeviriyor, yazı ise seçilinin beyazında kalıyordu: açık zeminde beyaz yazı, satır kayboluyordu.
+     * Dokunmatik ekranda dokunulan satırda "üstünde" durumu kaldığı için açık sayfanın satırı hep görünmezdi
+     */
+    :where(.lp-menu-col) .lp-menu-item:is([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']):hover {
+      background: var(--menu-active-bg);
+      color: var(--menu-active-ink);
+    }
     :where(.lp-menu-col) .lp-menu-item > span:not(.n) {
       min-width: 0;
       overflow: hidden;
