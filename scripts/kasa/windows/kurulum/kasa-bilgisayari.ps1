@@ -466,14 +466,16 @@ function Test-Plan([string]$guid) {
   return ([string]$r.cikti).ToLowerInvariant().Contains($guid)
 }
 
-# Prizdeyken (AC) degerler. Ilk dordu olmazsa oge uygulanamadi; otekiler bu bilgisayarda yoksa (masaustunde kapak) nota
+# Prizdeyken (AC) degerler. Ekran ve uyku olmazsa oge uygulanamadi
 $GUC_TEMEL = @(
   @('SUB_VIDEO', 'VIDEOIDLE'),
-  @('SUB_SLEEP', 'STANDBYIDLE'),
-  @('SUB_SLEEP', 'HIBERNATEIDLE'),
-  @('SUB_DISK', 'DISKIDLE')
+  @('SUB_SLEEP', 'STANDBYIDLE')
 )
+# Hazirda bekletme ve disk, USB secici askiya alma, kapak, uyaninca parola: bilgisayarda yoksa (hazirda bekletmesiz,
+# kapaksiz) zaten olmaz; not dusulur
 $GUC_EK = @(
+  @('SUB_SLEEP', 'HIBERNATEIDLE'),
+  @('SUB_DISK', 'DISKIDLE'),
   @('2a737441-1930-4402-8d77-b2bebba308a3', '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'),
   @('SUB_BUTTONS', 'LIDACTION'),
   @('SUB_NONE', 'CONSOLELOCK')
@@ -594,18 +596,20 @@ function Restore-Oge([string]$oge, $deger) {
     'guc' { Restore-Guc $deger; return }
     'ag' { Restore-Ag $deger; return }
   }
-  foreach ($r in @($deger.kayitlar)) { Restore-RegDeger $r }
+  # Once Windows'a bildirilir (SystemParametersInfo kayit degerini kendisi de yazar), sonra saklanan degerler aynen yerine
+  # konur: degeri hic olmayan ayar yine olmaz
   if ($oge -eq 'duvarKagidi') {
     $eski = ''
     foreach ($r in @($deger.kayitlar)) { if ([string]$r.ad -eq 'Wallpaper' -and $r.var -eq $true) { $eski = [string]$r.deger } }
     [void](Send-Spi 0x14 0 $eski)
-    if ([System.IO.File]::Exists($DuvarKagidi)) { [System.IO.File]::Delete($DuvarKagidi) }
   }
   if ($oge -eq 'ekranKoruyucu') {
     $acik = 0
     foreach ($r in @($deger.kayitlar)) { if ([string]$r.ad -eq 'ScreenSaveActive' -and [string]$r.deger -eq '1') { $acik = 1 } }
     [void](Send-Spi 0x11 $acik $null)
   }
+  foreach ($r in @($deger.kayitlar)) { Restore-RegDeger $r }
+  if ($oge -eq 'duvarKagidi' -and [System.IO.File]::Exists($DuvarKagidi)) { [System.IO.File]::Delete($DuvarKagidi) }
   if ($oge -eq 'kilitEkrani' -and [System.IO.File]::Exists($KilitGorseli)) { [System.IO.File]::Delete($KilitGorseli) }
 }
 
@@ -647,7 +651,7 @@ function Invoke-Bolum([string]$bolum, [string[]]$liste, [string]$oncekiYolu, [st
     if ($sonuc.neden) { $satir = $satir + ': ' + $sonuc.neden }
     Write-Output $satir
   }
-  Save-Onceki $oncekiYolu $onceki
+  # Saklanan onceki degerler yalniz degisince yazildi (yukarida): ikinci uygulama dosyaya hic dokunmaz
   Write-Json $durumYolu $durum
   Write-Output ('TAMAM ' + $bolum + ' ' + $islem + ': ' + $sayac.uygulandi + ' uygulandi, ' + $sayac.uygulanamadi + ' uygulanamadi, ' + $sayac['geri-alinamadi'] + ' geri alinamadi')
 }

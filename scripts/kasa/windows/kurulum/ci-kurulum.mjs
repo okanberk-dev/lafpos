@@ -23,6 +23,11 @@
 //      çalışmayı sürdürür (28 Kasım şikâyeti: "Kurulum yarıda kaldı: The process cannot access the file...").
 //      Gün açıkken sessiz kurulum dosyası ve sessiz siteden kurulum kurmadan çıkar. Kurulum dosyasının güncelleme isteği
 //      (guncelleme\istek.json) bekçiye ulaşır; otomatik güncelleme kapalıyken yok sayılır.
+//   G. Kasa bilgisayarı modu (kasa-bilgisayari.ps1): bütün .ps1 dosyaları Windows PowerShell 5.1'in ayrıştırıcısından
+//      geçer; önceki sürümden güncelleme hiçbir Windows değerine dokunmaz (Marina: mod kapalı, bekçiler betiği çalıştırmaz);
+//      -Uygula güç planını, kayıt değerlerini, duvar kâğıdını ve durum dosyalarını yazar, ikinci -Uygula saklanan önceki
+//      değerleri değiştirmez, -GeriAl baştaki dökümü geri getirir. Temiz kurulum modu açar (işaret, iki bekçi uygular),
+//      üstüne kurulum açmaz; Yönetim'deki "Eski hâline döndür" ve iki kaldırıcı değerleri kurulumdan önceki hâline döndürür.
 // Ekran görüntüleri dist/ci-ekran'a (iş akışı yükler). Başarısızlıkta sunucu ve bekçi günlüğünün sonu, vekilin son
 // kayıtları ve süreçler yazılır.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -63,6 +68,16 @@ const MENU = join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Wi
 /** Kasa programının günlüğü (kasa-yazici.ps1; oturumdaki kullanıcının, kasa profillerinin klasöründe) */
 const KASA_GUNLUGU = join(process.env.LOCALAPPDATA ?? '', 'LafPOS', 'logs', 'kasa-programi.log'); // eski-ad: profil klasörü
 const KASA_KISAYOLU = join(MENU, 'AsilPOS Kasa.lnk');
+/** Kasa bilgisayarı modu: makine bölümünün dosyaları veri klasöründe, kullanıcı bölümününkiler oturumdaki kullanıcıda */
+const MOD = join(HOME, 'bilgisayar-modu');
+const MOD_DURUM = join(MOD, 'durum.json');
+const MOD_ONCEKI = join(MOD, 'onceki.json');
+const KULLANICI_MOD = join(process.env.LOCALAPPDATA ?? '', 'LafPOS'); // eski-ad: kasa profillerinin klasörü
+const KULLANICI_DURUM = join(KULLANICI_MOD, 'bilgisayar-modu-durum.json');
+const KULLANICI_ONCEKI = join(KULLANICI_MOD, 'bilgisayar-modu.json');
+const DUVAR_KAGIDI = join(KULLANICI_MOD, 'asilpos-duvar-kagidi.png');
+/** kasa-bilgisayari.ps1'in "AsilPOS Kasa" güç planının sabit kimliği */
+const ASILPOS_PLANI = 'c0a1a5f0-a51f-40b5-9a5e-6e5241505053';
 
 const step = (s) => console.log(`\n▸ ${s}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -455,6 +470,70 @@ function kurulumOncesi(ad) {
   return { isaret, build: installedBuild(), pids: sunucuSurecleri().map((p) => p.pid).sort((a, b) => a - b), yedek: guncellemeYedekleri() };
 }
 
+/** Yönetim ucu patron girişiyle; güncelleme ya da kurulum sırasında kopan bağlantı yeniden denenir */
+async function yonetim(method, path, body) {
+  for (let deneme = 1; ; deneme++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/api${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${await login()}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      if (!r.ok) fail(`${method} ${path}: ${r.status} ${await r.text()}`);
+      return await r.json();
+    } catch (e) {
+      if (deneme >= 30) fail(`${method} ${path}: sunucuya ulaşılamadı (${e.cause?.code ?? e.message})`);
+      await sleep(2000);
+    }
+  }
+}
+
+/** Kurulu kasa-bilgisayari.ps1'i bu oturumun kullanıcısı (yönetici) olarak çalıştırır: iki bölüm birden (kaldırıcılar gibi) */
+function modBetigi(args) {
+  const betik = join(INSTALL, 'app', 'kasa-bilgisayari.ps1');
+  if (!existsSync(betik)) fail(`kasa bilgisayarı betiği yok: ${betik}`);
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik, ...args], { encoding: 'utf8', timeout: 300_000 });
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+  if (out) console.log(out.split(/\r?\n/).map((l) => `  ${l}`).join('\n'));
+  if (r.status !== 0) fail(`kasa-bilgisayari.ps1 ${args.join(' ')} ${r.status} koduyla bitti`);
+  return out;
+}
+
+/** İki döküm (kasa bilgisayarı modunun dokunduğu her değer; ci-windows.ps1 bilgisayar-dokum) aynı olmalı */
+function dokumAyni(a, b, label) {
+  const fark = [];
+  if (a.aktifPlan !== b.aktifPlan) fark.push(`etkin güç planı ${a.aktifPlan} → ${b.aktifPlan}`);
+  if (JSON.stringify(a.planlar) !== JSON.stringify(b.planlar)) fark.push(`güç planları ${a.planlar} → ${b.planlar}`);
+  for (const k of new Set([...Object.keys(a.kayit ?? {}), ...Object.keys(b.kayit ?? {})])) if (a.kayit?.[k] !== b.kayit?.[k]) fark.push(`${k}: ${a.kayit?.[k]} → ${b.kayit?.[k]}`);
+  if (JSON.stringify(a.ag) !== JSON.stringify(b.ag)) fark.push(`ağ kartları ${JSON.stringify(a.ag)} → ${JSON.stringify(b.ag)}`);
+  if (fark.length) fail(`${label}: Windows değerleri baştakiyle aynı değil:\n  ${fark.join('\n  ')}`);
+}
+
+/** PNG'nin eni ve boyu (IHDR); PNG değilse null */
+function pngBoyu(f) {
+  const b = readFileSync(f);
+  if (b.length < 24 || b.toString('latin1', 1, 4) !== 'PNG') return null;
+  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+}
+
+/** Sunucu günlüğünün tamamı (dönen dosyalar dahil) ve yeni kurulum işaretinin alındığı satırlar (açtı ya da yok saydı) */
+const tumSunucuGunlugu = () =>
+  ['sunucu.log.3', 'sunucu.log.2', 'sunucu.log.1', 'sunucu.log']
+    .map((f) => {
+      try {
+        return readFileSync(join(HOME, 'logs', f), 'utf8');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+const isaretSatirlari = () => tumSunucuGunlugu().split(/\r?\n/).filter((l) => l.includes('[kasa bilgisayarı] yeni kurulum')).length;
+/** Bölümün durum dosyası verilen isteğin uygulamasını (ya da geri almasını) söylüyor mu */
+const bolumBitti = (f, islem, istek, oge) => {
+  const d = readJson(f);
+  return d?.islem === islem && (istek == null || String(d.istek) === String(istek)) && (!oge || d.ogeler?.[oge]?.durum === (islem === 'uygula' ? 'uygulandi' : 'kapali')) ? d : null;
+};
+
 // ─── 0. Ortam ────────────────────────────────────────────────────────────────
 
 step('Ortam');
@@ -462,6 +541,20 @@ const ortam = ps('on');
 const masaustu = ortam.oturum > 0;
 console.log(`  oturum ${ortam.oturum} (${masaustu ? 'masaüstü var: pencere ve öne getirme denenir' : 'etkileşimsiz: öne getirme atlanır'}), bu derleme ${BU_DERLEME}`);
 if (!existsSync(ONCEKI_EXE)) fail(`önceki sürümün kurulum dosyası yok: ${ONCEKI_EXE} (iş akışı GitHub'daki son sürümü indirir)`);
+
+step('0b. Windows PowerShell 5.1 ayrıştırıcısı: depodaki ve kurulum paketindeki bütün .ps1 dosyaları hatasız');
+for (const kok of [join(ROOT, 'scripts', 'kasa', 'windows'), join(ROOT, 'dist', 'windows', 'stage')]) {
+  const r = ps('ayristir', ['-Klasor', kok]);
+  if (!r?.dosyalar?.length) fail(`${kok}: .ps1 bulunamadı`);
+  if (!String(r.surum).startsWith('5.1')) fail(`ayrıştırıcı Windows PowerShell 5.1 değil: ${r.surum}`);
+  const bozuk = r.dosyalar.filter((f) => f.hata?.length);
+  if (bozuk.length) fail(`PowerShell 5.1 ayrıştıramadı: ${JSON.stringify(bozuk, null, 2)}`);
+  console.log(`  ${relative(ROOT, kok)}: ${r.dosyalar.length} dosya (${r.dosyalar.map((f) => f.dosya).join(', ')})`);
+}
+if (!ps('ayristir', ['-Klasor', join(ROOT, 'dist', 'windows', 'stage')]).dosyalar.some((f) => f.dosya.endsWith('kasa-bilgisayari.ps1'))) fail('kasa-bilgisayari.ps1 kurulum paketinde yok');
+// Kasa bilgisayarı modunun dokunduğu değerlerin baştaki hâli: güncelleme bunlara dokunmamalı (D7), geri alma buna dönmeli
+const dokum0 = ps('bilgisayar-dokum');
+console.log(`  baştaki güç planı ${dokum0.aktifPlan}; ${Object.keys(dokum0.kayit).length} kayıt değeri, ${Object.keys(dokum0.ag).length} ağ kartı`);
 
 // ─── A. Önceki sürüm ────────────────────────────────────────────────────────
 
@@ -700,6 +793,17 @@ const tChrome = Date.now();
 kasaAc();
 await waitSayfa(tChrome, () => true, 'kasa kısayolu pencereyi Chrome ile açmadı', 120_000);
 
+step('D7. Güncellemeyle kasa bilgisayarı modu kendiliğinden açılmaz (Marina): hiçbir Windows değeri değişmedi');
+// Önceki sürümden bu derlemeye otomatik güncelleme, yeni kasa bekçisi (D3'ten beri çalışıyor, dakikada bir sorar) ve sunucu
+// bekçisi: mod kapalı, işaret yok, iki bekçi de betiği hiç çalıştırmadı
+const modD7 = await yonetim('GET', '/admin/kasa-bilgisayari');
+if (modD7.destek !== true || modD7.acik !== false || modD7.yeniKurulum != null || modD7.degisti != null) fail(`güncellemeden sonra kasa bilgisayarı modu beklenmedik: ${JSON.stringify(modD7)}`);
+for (const f of [MOD_ONCEKI, MOD_DURUM, join(MOD, 'istek.json'), join(MOD, 'yeni-kurulum.json'), KULLANICI_ONCEKI, KULLANICI_DURUM, DUVAR_KAGIDI]) if (existsSync(f)) fail(`güncellemeden sonra ${f} var`);
+dokumAyni(dokum0, ps('bilgisayar-dokum'), 'güncellemeden sonra');
+if (kasaGunlugu().includes('kasa bilgisayari modu: ')) fail('kasa bekçisi mod kapalıyken kasa bilgisayarı betiğini çalıştırdı');
+if (tumSunucuGunlugu().includes('[kasa bilgisayarı]')) fail('sunucu bekçisi mod kapalıyken kasa bilgisayarı modunu çalıştırdı');
+console.log('  mod kapalı; güç planı, kayıt değerleri ve ağ kartları baştakiyle aynı; iki bekçi de betiği çalıştırmadı');
+
 // ─── E. Bozuk derleme, bekçinin kendini yenilemesi ──────────────────────────
 
 const b2 = b1 + 100;
@@ -777,6 +881,72 @@ await kurmadi('eski derlemeli kurulum dosyası', onceE3);
 rmSync(onceE3.isaret, { force: true });
 console.log(`  ${kodE3} koduyla çıktı; derleme ${b3}, sunucu ve görev yerinde`);
 
+// ─── G. Kasa bilgisayarı modu: uygula, ikinci uygulama, geri al (kurulu betik, yönetici) ─
+
+step('G1. Kasa bilgisayarı modu -Uygula (iki bölüm, bütün öğeler): güç planı, kayıt değerleri, duvar kâğıdı, durum dosyaları');
+// Mod Yönetim'de kapalı: kasa bekçisi bu kullanıcıda uygulananı geri alırdı (doğru davranış). Deneme sürerken karışmasın
+// diye kasa penceresi ve bekçi kapanır (F1 de kapatır)
+ps('kapat');
+ps('bekci-kapat');
+const dokumG = ps('bilgisayar-dokum');
+dokumAyni(dokum0, dokumG, 'A-E boyunca (güncellemeler, kasa programı)');
+modBetigi(['-Uygula']);
+const planG1 = ps('guc-plan');
+console.log(`  etkin güç planı: ${planG1.ad} ${planG1.guid} · prizdeyken ${JSON.stringify(planG1.ac)}`);
+if (planG1.guid !== ASILPOS_PLANI || planG1.ad !== 'AsilPOS Kasa') fail(`etkin güç planı AsilPOS Kasa değil: ${JSON.stringify(planG1)}`);
+if (planG1.ac.VIDEOIDLE !== 0 || planG1.ac.STANDBYIDLE !== 0) fail(`prizdeyken ekran ya da uyku kapanıyor: ${JSON.stringify(planG1.ac)}`);
+for (const [ad, v] of Object.entries(planG1.ac)) if (v !== null && v !== 0) fail(`${ad} prizdeyken ${v} sn, beklenen 0 (hiç)`);
+const kayitG1 = ps('bilgisayar-dokum').kayit;
+const beklenenG1 = {
+  'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings\\SmartActiveHoursState': 'DWord:0',
+  'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings\\ActiveHoursStart': 'DWord:7',
+  'HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings\\ActiveHoursEnd': 'DWord:1',
+  'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\EdgeUI\\AllowEdgeSwipe': 'DWord:0',
+  'HKCU:\\Control Panel\\Desktop\\Wallpaper': `String:${DUVAR_KAGIDI}`,
+  'HKCU:\\Control Panel\\Desktop\\WallpaperStyle': 'String:10',
+  'HKCU:\\Control Panel\\Desktop\\ScreenSaveActive': 'String:0',
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize\\StartupDelayInMSec': 'DWord:0',
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications\\ToastEnabled': 'DWord:0',
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement\\ScoobeSystemSettingEnabled': 'DWord:0',
+  'HKCU:\\Software\\Microsoft\\TabletTip\\1.7\\EnableDesktopModeAutoInvoke': 'DWord:1',
+  'HKCU:\\Software\\Microsoft\\TabletTip\\1.7\\TouchKeyboardTapInvoke': 'DWord:1',
+};
+for (const [k, v] of Object.entries(beklenenG1)) if (kayitG1[k] !== v) fail(`${k}: ${kayitG1[k]}, beklenen ${v}`);
+const durumG1 = { makine: readJson(MOD_DURUM), kullanici: readJson(KULLANICI_DURUM) };
+for (const o of ['guc', 'etkinSaatler', 'kenarKaydirma']) if (durumG1.makine?.ogeler?.[o]?.durum !== 'uygulandi') fail(`makine öğesi ${o}: ${JSON.stringify(durumG1.makine?.ogeler?.[o])}`);
+for (const o of ['ag', 'kilitEkrani']) {
+  const d = durumG1.makine?.ogeler?.[o];
+  if (!['uygulandi', 'uygulanamadi'].includes(d?.durum)) fail(`makine öğesi ${o}: ${JSON.stringify(d)}`);
+  console.log(`  ${o}: ${d.durum}${d.neden ? ` (${d.neden})` : ''}`);
+}
+for (const o of ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye']) {
+  if (durumG1.kullanici?.ogeler?.[o]?.durum !== 'uygulandi') fail(`kullanıcı öğesi ${o}: ${JSON.stringify(durumG1.kullanici?.ogeler?.[o])}`);
+}
+const pngG1 = existsSync(DUVAR_KAGIDI) ? pngBoyu(DUVAR_KAGIDI) : null;
+if (!pngG1 || pngG1.w < 640 || pngG1.h < 480) fail(`duvar kâğıdı PNG değil ya da küçük: ${JSON.stringify(pngG1)}`);
+for (const f of [MOD_ONCEKI, KULLANICI_ONCEKI]) if (!existsSync(f)) fail(`önceki değerler saklanmadı: ${f}`);
+if (readJson(MOD_ONCEKI)?.ogeler?.guc?.deger?.plan !== dokumG.aktifPlan) fail(`saklanan önceki güç planı ${JSON.stringify(readJson(MOD_ONCEKI)?.ogeler?.guc)}, beklenen ${dokumG.aktifPlan}`);
+console.log(`  duvar kâğıdı ${pngG1.w}x${pngG1.h}${durumG1.kullanici.ogeler.duvarKagidi.not ? ` (${durumG1.kullanici.ogeler.duvarKagidi.not})` : ''}; durum ve önceki değer dosyaları yazıldı`);
+ekran('kasa-bilgisayari-duvar-kagidi');
+
+step('G2. İkinci -Uygula saklanan önceki değerleri değiştirmez');
+const oncekiG1 = [readFileSync(MOD_ONCEKI), readFileSync(KULLANICI_ONCEKI)];
+modBetigi(['-Uygula']);
+const oncekiG2 = [readFileSync(MOD_ONCEKI), readFileSync(KULLANICI_ONCEKI)];
+if (!oncekiG1[0].equals(oncekiG2[0]) || !oncekiG1[1].equals(oncekiG2[1])) fail('ikinci uygulama saklanan önceki değerleri değiştirdi');
+if (ps('guc-plan').guid !== ASILPOS_PLANI) fail('ikinci uygulamadan sonra etkin plan AsilPOS Kasa değil');
+console.log('  önceki değer dosyaları bayt bayt aynı; plan yerinde');
+
+step('G3. -GeriAl: değerler baştaki dökümle aynı; saklanan önceki değerler ve duvar kâğıdı silinir');
+modBetigi(['-GeriAl']);
+dokumAyni(dokumG, ps('bilgisayar-dokum'), 'geri almadan sonra');
+for (const f of [MOD_ONCEKI, KULLANICI_ONCEKI, DUVAR_KAGIDI]) if (existsSync(f)) fail(`geri almadan sonra ${f} kaldı`);
+for (const f of [MOD_DURUM, KULLANICI_DURUM]) {
+  const d = readJson(f);
+  if (d?.islem !== 'geri-al' || Object.values(d.ogeler ?? {}).some((o) => o.durum !== 'kapali')) fail(`geri almadan sonra durum: ${JSON.stringify(d)}`);
+}
+console.log(`  güç planı ${dokumG.aktifPlan}, AsilPOS planı silindi; kayıt değerleri ve ağ kartları baştakiyle aynı`);
+
 // ─── F. Kaldırma; kurulum dosyası ve siteden kurulum aynı programı kurar ────
 
 step('F1. Kafedeki kaldırıcı (önceki sürümün Kaldir.exe\'si) iz bırakmaz; veriler kalır');
@@ -789,6 +959,10 @@ checkUninstalled('önceki sürümün kaldırıcısı');
 step(`F2. Bu derlemenin kurulum dosyası (derleme ${BU_DERLEME})`);
 // Kanal ve otomatik güncelleme kapalı: karşılaştırma sürerken başka sürüm kurulmasın
 setEnv(['ASILPOS_GUNCELLEME_KANAL', 'ASILPOS_GUNCELLEME'], ['ASILPOS_GUNCELLEME=kapali']);
+// Kasa bilgisayarı modu: kurulumdan önceki değerler (temiz kurulum modu açar; iki kaldırıcı ve "Eski hâline döndür" buna döndürür)
+const dokumF2 = ps('bilgisayar-dokum');
+dokumAyni(dokumG, dokumF2, 'kaldırmadan sonra');
+const isaretF1 = isaretSatirlari();
 kur(BU_EXE);
 await until(
   `derleme ${BU_DERLEME} açılmadı`,
@@ -804,6 +978,16 @@ if (existsSync(join(INSTALL, 'kurulum.gecici'))) fail('kurulum.gecici kaldı');
 // Kurulumun güncelleme isteği bekçiye ulaştı (biçimi ve anı geçerli); otomatik güncelleme kapalı olduğu için yok sayıldı
 await until('kurulumun güncelleme isteği bekçiye ulaşmadı', () => (!existsSync(ISTEK) && sunucuGunlugu().includes('kurulumun güncelleme isteği yok sayıldı') ? true : null), 60_000);
 console.log('  kurulumun güncelleme isteği bekçiye ulaştı (otomatik güncelleme kapalı: yok sayıldı)');
+step('F2c. Temiz kurulum kasa bilgisayarı modunu açar: işaret alınır, sunucu bekçisi makine bölümünü uygular');
+// Program klasörü yoktu (F1): kurulum yeni-kurulum işaretini bıraktı; sunucu açılışta aldı (ayar yoktu, kasanın geçmişi yok)
+await until('yeni kurulumun işareti alınmadı', () => (isaretSatirlari() === isaretF1 + 1 && tumSunucuGunlugu().includes('[kasa bilgisayarı] yeni kurulum: mod açık başladı') ? true : null), 60_000);
+if (existsSync(join(MOD, 'yeni-kurulum.json'))) fail('yeni kurulum işareti alınınca silinmedi');
+const modF2 = await yonetim('GET', '/admin/kasa-bilgisayari');
+if (!modF2.acik || !modF2.yeniKurulum || !modF2.degisti) fail(`temiz kurulumdan sonra mod açık değil: ${JSON.stringify(modF2)}`);
+await until('sunucu bekçisi makine bölümünü uygulamadı', () => bolumBitti(MOD_DURUM, 'uygula', modF2.degisti, 'guc'), 180_000);
+if (ps('guc-plan').guid !== ASILPOS_PLANI) fail('temiz kurulumdan sonra etkin plan AsilPOS Kasa değil');
+const isaretF2 = isaretSatirlari();
+console.log(`  mod açık başladı (${new Date(modF2.yeniKurulum).toISOString()}); makine bölümü uygulandı`);
 const exeDurum = snapshot();
 step('F2b. Kurulum dosyası çalışan kurulumun üzerine (elle güncelleme): kasa penceresi açıkken, sunucu çalışırken');
 const tF2 = Date.now();
@@ -824,11 +1008,25 @@ if (!readdirSync(join(HOME, 'backups')).some((f) => f.startsWith('lafpos-guncell
 if (kasaSurecleri()[0]?.pid !== pencereF2[0]?.pid) console.log('  (kasa penceresi yeniden açıldı)');
 checkLinks(ps('kisayollar'), 'elle güncelleme');
 console.log('  yan klasörden yer değiştirdi, veritabanı kopyalandı, sunucu açıldı');
-// Bu sürümün kaldırıcısı kasa penceresini ve bekçiyi de kapatır
+// Üstüne kurulum kasa bilgisayarı modu işareti bırakmaz (yalnız ilk kurulum)
+await sleep(5000);
+if (isaretSatirlari() !== isaretF2) fail('üstüne kurulum yeni kurulum işareti bıraktı');
+// Kasa bekçisi (F2b'de açıldı, dakikada bir sorar) kullanıcı bölümünü uygular ve bildirir
+await until('kasa bekçisi kullanıcı bölümünü uygulamadı', () => bolumBitti(KULLANICI_DURUM, 'uygula', modF2.degisti, 'duvarKagidi'), 180_000);
+await until(
+  'kasa bekçisi kullanıcı bölümünü sunucuya bildirmedi',
+  async () => ((await yonetim('GET', '/admin/kasa-bilgisayari')).ogeler.find((o) => o.id === 'duvarKagidi')?.durum === 'uygulandi' ? true : null),
+  120_000,
+);
+console.log('  üstüne kurulum işaret bırakmadı; kasa bekçisi kullanıcı bölümünü uyguladı ve bildirdi');
+// Bu sürümün kaldırıcısı kasa penceresini ve bekçiyi de kapatır; kasa bilgisayarı modunu önceki hâline döndürür
 kaldir();
 await sleep(3000);
 if (kasaSurecleri().length || bekciler().length) fail(`kaldırıcı kasa penceresini ya da bekçiyi kapatmadı: ${JSON.stringify(ps('surecler'))}`);
 checkUninstalled('bu sürümün kaldırıcısı');
+dokumAyni(dokumF2, ps('bilgisayar-dokum'), 'kurulum dosyasının kaldırıcısından sonra');
+for (const f of [MOD_ONCEKI, KULLANICI_ONCEKI, DUVAR_KAGIDI]) if (existsSync(f)) fail(`kaldırmadan sonra ${f} kaldı`);
+console.log('  kaldırıcı kasa bilgisayarı modunu geri aldı: değerler kurulumdan öncekiyle aynı');
 
 step('F3. Siteden kurulum (AsilPOS-Kur.cmd, yerel kanaldan, aynı derleme)');
 kanal(BU_DERLEME, null);
@@ -865,6 +1063,10 @@ await until(
 );
 await until('siteden kurulum: kısayollar yenilenmedi', () => (marker()?.build === BU_DERLEME && marker()?.ok === true ? marker() : null), 120_000);
 checkLinks(ps('kisayollar'), 'siteden kurulum');
+// Temiz siteden kurulum da işaret bırakır; ayar (F2'den beri açık) zaten var: sunucu yok sayar
+await until('siteden kurulumun yeni kurulum işareti alınmadı', () => (isaretSatirlari() === isaretF2 + 1 ? true : null), 60_000);
+if (!tumSunucuGunlugu().includes('[kasa bilgisayarı] yeni kurulum işareti yok sayıldı: ayar zaten var')) fail('siteden kurulumun işareti beklenmedik biçimde işlendi');
+const isaretF3 = isaretSatirlari();
 const webDurum = snapshot();
 compareInstalls(exeDurum, webDurum);
 console.log(`  aynı: ${webDurum.kisayollar.length} kısayol, görev (${webDurum.gorev.length} karakter), güvenlik duvarı, Uygulamalar kaydı, ${webDurum.agac.kok.length} kök dosya, ${webDurum.agac.dosyalar.length} program dosyası`);
@@ -966,9 +1168,36 @@ const f6 = await siteden();
 if (f6.status !== 0) fail(`gün açıkken sessiz siteden kurulum ${f6.status} koduyla bitti${f6.hata ? ` (${f6.hata})` : ''}`);
 await kurmadi('gün açıkken siteden kurulum', onceF6);
 console.log('  siteden kurulum kurmadan çıktı; sunucu ve görev yerinde');
+if (isaretSatirlari() !== isaretF3) fail('çalışan kasanın üzerine siteden kurulum yeni kurulum işareti bıraktı');
+
+step('F7. Kasa bilgisayarı modu: Yönetim\'de Eski hâline döndür, yeniden aç; siteden kurulumun kaldırıcısı geri alır');
+// Mod F2'den beri açık: siteden kurulumlardan sonra sunucu bekçisi yeni derlemede bir kez yeniden uyguladı, kasa bekçisi de
+if (!bekciler().length) kasaAc();
+await until('makine bölümü yeniden uygulanmadı', () => bolumBitti(MOD_DURUM, 'uygula', null, 'guc'), 180_000);
+await until('kullanıcı bölümü yeniden uygulanmadı', () => bolumBitti(KULLANICI_DURUM, 'uygula', null, 'duvarKagidi'), 180_000);
+const geri = await yonetim('PUT', '/admin/kasa-bilgisayari', { acik: false });
+if (geri.acik !== false) fail(`Eski hâline döndür modu kapatmadı: ${JSON.stringify(geri)}`);
+await until('Eski hâline döndür: makine bölümü geri alınmadı', () => bolumBitti(MOD_DURUM, 'geri-al', geri.degisti, 'guc'), 180_000);
+await until('Eski hâline döndür: kullanıcı bölümü geri alınmadı', () => bolumBitti(KULLANICI_DURUM, 'geri-al', geri.degisti, 'duvarKagidi'), 180_000);
+dokumAyni(dokumF2, ps('bilgisayar-dokum'), 'Yönetim\'den eski hâline döndürdükten sonra');
+const denetim = await yonetim('GET', '/admin/audit?limit=50');
+if (!denetim.some((a) => a.action === 'ayar.kasa_bilgisayari' && /eski hâline döndürdü/.test(a.message))) fail('Eski hâline döndür denetim kaydına düşmedi');
+console.log('  Eski hâline döndür: iki bekçi geri aldı, değerler kurulumdan öncekiyle aynı, denetim kaydında');
+const ac = await yonetim('PUT', '/admin/kasa-bilgisayari', { acik: true });
+await until('yeniden açılan mod: makine bölümü uygulanmadı', () => bolumBitti(MOD_DURUM, 'uygula', ac.degisti, 'guc'), 180_000);
+await until('yeniden açılan mod: kullanıcı bölümü uygulanmadı', () => bolumBitti(KULLANICI_DURUM, 'uygula', ac.degisti, 'duvarKagidi'), 180_000);
+const kaldirici = join(INSTALL, 'LafPOS-Kaldir.ps1'); // eski-ad: siteden kurulumun kaldırıcısı
+if (!existsSync(kaldirici)) fail(`siteden kurulumun kaldırıcısı yok: ${kaldirici}`);
+const rK = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', kaldirici, '-Sessiz'], { stdio: 'inherit', timeout: 300_000 });
+if (rK.status !== 0) fail(`siteden kurulumun kaldırıcısı ${rK.status} koduyla bitti`);
+await sleep(3000);
+if (taskExists()) fail('siteden kurulumun kaldırıcısı görevi silmedi');
+dokumAyni(dokumF2, ps('bilgisayar-dokum'), 'siteden kurulumun kaldırıcısından sonra');
+for (const f of [MOD_ONCEKI, KULLANICI_ONCEKI, DUVAR_KAGIDI]) if (existsSync(f)) fail(`siteden kurulumun kaldırıcısından sonra ${f} kaldı`);
+console.log('  siteden kurulumun kaldırıcısı modu geri aldı; değerler kurulumdan öncekiyle aynı');
 
 kanalSunucusu.closeAllConnections?.();
 kanalSunucusu.close();
 await vekil.close();
-console.log('\n✓ Gerçek Windows: önceki sürümden güncelleme, ilk açılış yeni sürümle, kasa programı (tek pencere, bekçi, Edge), geri dönüş, eski kurulum dosyasının kurmaması, kaldırma, iki kurulumun eşitliği, çalışan kasada siteden kurulum ve gün açıkken kurmama tamam');
+console.log('\n✓ Gerçek Windows: önceki sürümden güncelleme, ilk açılış yeni sürümle, kasa programı (tek pencere, bekçi, Edge), geri dönüş, eski kurulum dosyasının kurmaması, kaldırma, iki kurulumun eşitliği, çalışan kasada siteden kurulum, gün açıkken kurmama ve kasa bilgisayarı modu (uygula, geri al, iki kaldırıcı) tamam');
 process.exit(0);

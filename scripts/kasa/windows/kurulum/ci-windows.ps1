@@ -17,6 +17,12 @@
 #   not-defteri  Not Defteri'ni acip one getirir (one getirme denemesi icin)
 #   ekran        ekranin goruntusunu -Dosya'ya yazar
 #   politika     Edge ve Chrome politikalari (HKLM ve HKCU): InPrivate'i zorlayan ya da cikista veriyi silen ayar var mi
+#   ayristir     -Klasor'deki butun .ps1 dosyalari Windows PowerShell 5.1'in ayristiricisindan: dosya ve hatalari (UTF-8 okunur;
+#                ASCII dosyada 5.1'in okuyusuyla ayni, BOM'lu ve siteden kurulumun UTF-8 govdesinde de calistirildigi gibi)
+#   bilgisayar-dokum  kasa bilgisayari modunun dokundugu her deger (kasa-bilgisayari.ps1): etkin guc plani ve plan listesi,
+#                sabit kayit defteri degerleri (tur:deger ya da yok), ag kartlarinin guc tasarrufu. -GeriAl sonrasi baslangictakiyle
+#                ayni olmali
+#   guc-plan     etkin guc planinin kimligi, adi ve prizdeyken ekran, uyku, hazirda bekletme, disk degerleri (sn; yoksa null)
 # Yalniz ASCII (Windows PowerShell 5.1).
 param([Parameter(Mandatory = $true)][string]$Islem, [string]$Kisayol = '', [string]$Dosya = '', [string]$Klasor = '', [string]$Profil = 'chrome', [switch]$Duzgun)
 $ErrorActionPreference = 'Stop'
@@ -231,6 +237,65 @@ switch ($Islem) {
       $o[$k] = $d
     }
     Json $o
+  }
+  'ayristir' {
+    $out = @()
+    foreach ($f in @(Get-ChildItem -LiteralPath $Klasor -Recurse -File -Filter '*.ps1' | Sort-Object FullName)) {
+      $metin = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+      $tok = $null
+      $err = $null
+      [void][System.Management.Automation.Language.Parser]::ParseInput($metin, [ref]$tok, [ref]$err)
+      $out += , ([ordered]@{ dosya = $f.FullName.Substring($Klasor.Length).TrimStart('\'); hata = @($err | ForEach-Object { [string]$_.Extent.StartLineNumber + ': ' + $_.Message }) })
+    }
+    Json ([ordered]@{ surum = $PSVersionTable.PSVersion.ToString(); dosyalar = $out })
+  }
+  'bilgisayar-dokum' {
+    $pc = Join-Path $env:SystemRoot 'System32\powercfg.exe'
+    $guidRe = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+    $o = [ordered]@{}
+    $o.aktifPlan = ([regex]::Match((Native $pc @('/getactivescheme')).cikti, $guidRe)).Value.ToLowerInvariant()
+    $o.planlar = @([regex]::Matches((Native $pc @('/list')).cikti, $guidRe) | ForEach-Object { $_.Value.ToLowerInvariant() } | Sort-Object -Unique)
+    $liste = @(
+      @('HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings', @('SmartActiveHoursState', 'ActiveHoursStart', 'ActiveHoursEnd')),
+      @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\EdgeUI', @('AllowEdgeSwipe')),
+      @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP', @('LockScreenImagePath', 'LockScreenImageUrl', 'LockScreenImageStatus')),
+      @('HKCU:\Control Panel\Desktop', @('Wallpaper', 'WallpaperStyle', 'TileWallpaper', 'ScreenSaveActive')),
+      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers', @('BackgroundType')),
+      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', @('StartupDelayInMSec', 'WaitForIdleState')),
+      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications', @('ToastEnabled')),
+      @('HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', @('ScoobeSystemSettingEnabled')),
+      @('HKCU:\Software\Microsoft\TabletTip\1.7', @('EnableDesktopModeAutoInvoke', 'TouchKeyboardTapInvoke'))
+    )
+    $k = [ordered]@{}
+    foreach ($x in $liste) {
+      foreach ($ad in $x[1]) {
+        $v = 'yok'
+        if (Test-Path -LiteralPath $x[0]) {
+          $it = Get-Item -LiteralPath $x[0]
+          if ($it.GetValueNames() -contains $ad) { $v = [string]$it.GetValueKind($ad) + ':' + [string]$it.GetValue($ad, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+        }
+        $k[$x[0] + '\' + $ad] = $v
+      }
+    }
+    $o.kayit = $k
+    $ag = [ordered]@{}
+    try {
+      foreach ($n in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $ag[[string]$n.Name] = [string](Get-NetAdapterPowerManagement -Name $n.Name -ErrorAction SilentlyContinue).AllowComputerToTurnOffDevice }
+    } catch { $ag['hata'] = $_.Exception.Message }
+    $o.ag = $ag
+    Json $o
+  }
+  'guc-plan' {
+    $pc = Join-Path $env:SystemRoot 'System32\powercfg.exe'
+    $m = [regex]::Match((Native $pc @('/getactivescheme')).cikti, '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*\((.*)\)')
+    $guid = $m.Groups[1].Value.ToLowerInvariant()
+    $ac = [ordered]@{}
+    foreach ($a in @(@('SUB_VIDEO', 'VIDEOIDLE'), @('SUB_SLEEP', 'STANDBYIDLE'), @('SUB_SLEEP', 'HIBERNATEIDLE'), @('SUB_DISK', 'DISKIDLE'))) {
+      $q = Native $pc @('/query', $guid, $a[0], $a[1])
+      $h = [regex]::Matches([string]$q.cikti, '0x([0-9a-fA-F]{8})')
+      if ($q.kod -eq 0 -and $h.Count -ge 2) { $ac[$a[1]] = [Convert]::ToInt64($h[$h.Count - 2].Groups[1].Value, 16) } else { $ac[$a[1]] = $null }
+    }
+    Json ([ordered]@{ guid = $guid; ad = $m.Groups[2].Value.Trim(); ac = $ac })
   }
   default { throw ('bilinmeyen islem: ' + $Islem) }
 }
