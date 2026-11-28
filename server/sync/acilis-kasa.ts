@@ -56,15 +56,19 @@ function gercekGunVar(): boolean {
 
 /**
  * Kapının yerel koşulları (ağ yok): kasa gerçek kullanıma geçmemiş ya da doğrulaması bekliyor (bu kaydı yalnız yeni
- * akış yazar); eski kasa işareti yazılı değil; gerçek gün yok; şube kilitli değil (lafmaliyet bir gün kabul etmemiş);
+ * akış yazar); eski kasa işareti yazılı değil; gerçek gün yok (doğrulaması bekleyen kasada bu koşul aranmaz: şube
+ * bağlanana dek hatırlatma sürer); şube kilitli değil (lafmaliyet bir gün kabul etmemiş);
  * tarayıcı demosu değil. Zaten gerçek kullanımda olan kasa (Marina) en az birini bozar: yeni akışın hiçbir parçası
  * devreye girmez. Panelin açılış ucunun yanıt vermesi ayrı koşuldur (ladmin-acilis.ts)
  */
 export function yeniKasa(): boolean {
   if (tarayiciDemosu()) return false;
-  if (getSettings().liveSince != null && dogrulama()?.bekliyor !== true) return false;
+  // Doğrulaması sonraya bırakılmış kasa (internet yoktu): gerçek kullanıma geçse ve gerçek günü olsa da kapı açık kalır;
+  // şerit hatırlatmayı sürdürür, kasa ladmin girişiyle şubesine bağlanabilir. Bu kaydı yalnız yeni akış yazar (Marina'da yok)
+  const bekliyor = dogrulama()?.bekliyor === true;
+  if (getSettings().liveSince != null && !bekliyor) return false;
   if (getSyncState<{ yazildi?: unknown }>(ESKI_KASA_DENETIMI)?.yazildi === true) return false;
-  if (gercekGunVar()) return false;
+  if (!bekliyor && gercekGunVar()) return false;
   return !branchLocked();
 }
 

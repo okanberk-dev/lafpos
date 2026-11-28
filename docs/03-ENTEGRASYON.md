@@ -1491,7 +1491,8 @@ ve `DenemeCard.tsx`.
 
 **Kapı.** Yeni akış yalnız şu koşulların hepsi doğruysa devrededir: kasa gerçek kullanıma geçmemiş (`liveSince` yok) ya
 da doğrulaması "bekliyor" (bu kaydı yalnız yeni akış yazar); şube kilitli değil (lafmaliyet bir gün kabul etmemiş);
-gerçek gün yok (`trainingDay = false` kapanmış gün); eski kasa işareti yazılı değil (`sube.eskiKasaDenetimi.yazildi`);
+gerçek gün yok (`trainingDay = false` kapanmış gün; doğrulaması "bekliyor" olan kasada bu koşul aranmaz, şube
+bağlanana dek hatırlatma sürer); eski kasa işareti yazılı değil (`sube.eskiKasaDenetimi.yazildi`);
 tarayıcı demosu değil; panelin açılış ucu yanıt veriyor. Panel, pencere açılınca (`GET /api/admin/acilis`, patronun
 işlemi; zamanlayıcı yok) bir kez yoklanır: giriş ucuna boş gövde gider, panel 400 `gecersiz` (kendi JSON'u) dönerse
 "var", JSON'u olmayan 404 (eski panel) ya da başka yanıt "yok", ağ hatası ve 5xx "ağ". Yoklamanın sonucu bellekte 2

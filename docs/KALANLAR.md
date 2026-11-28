@@ -277,9 +277,8 @@ PAVO_SERIAL=<cihazın seri numarası>
    sunucu yarıda kalan kurulumdan sonra başlatıcıyla, kurulumu çalıştıran kullanıcı olarak açılır (SYSTEM değil);
    oturum kapanınca durur. Görev yokken çalışan sunucu kafede beklenmiyor.
 7. **Kasa açılışının kalanları (28 Kasım 2026):** (a) İnternet yokken sonraya bırakılan doğrulama, ilk gerçek gün
-   kapanınca kapıyla birlikte kalkar (gerçek günü olan kasa "gerçek kullanımda" sayılır, sahibin kuralı): kasa o zamana dek
-   bağlanmadıysa şubeyi yeni kurulum bağlantısı ya da Bağlantı bilgileri verir. Sahip isterse "bekliyor"daki kasada gerçek
-   gün koşulu kaldırılabilir (Marina'da bu kayıt hiç yok). (b) Teslim onayı panele gidemezse yalnız sunucu açılışında bir
+   kapandıktan sonra da hatırlatılır: şerit kalır, kasa ladmin girişiyle şubesine bağlanabilir (bu kaydı yalnız yeni akış
+   yazar; Marina'da yok). Canlıya geçtikten sonra bağlanan kasaya ilk personel inmez; PIN'ler kasada verilir. (b) Teslim onayı panele gidemezse yalnız sunucu açılışında bir
    kez yeniden denenir; panel onaysız mührü 24 saatte zaten siler. (c) Gerçek Windows kasasında ve canlı panelle uçtan uca
    denenmedi; e2e yalnız pencerenin durumlarını tarar (sahte yanıtla).
 8. **ladmin'de eski günlerin "Kime"si:** lafmaliyet#144 birleşti (25 Kasım 2026). Ondan önce gelmiş alıcılı bir gün

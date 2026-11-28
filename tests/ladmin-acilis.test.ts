@@ -248,6 +248,23 @@ describe('internet yokken sonraya bırakma, şerit ve canlıdan sonra bağlama',
     expect(await h.ok('patron', 'GET', '/admin/acilis')).toMatchObject({ gerekli: true, adim: 'bekliyor', canli: true });
   });
 
+  it('sonraya bırakılan doğrulama ilk gerçek günden sonra da hatırlatılır: şerit ve bağlama yolu kalır', async () => {
+    // Bağlanmadan gerçek gün kapatan kasa şubesiz ve hatırlatmasız kalmasın (bu kaydı yalnız yeni akış yazar)
+    const { db, schema } = await mod();
+    const { eq } = await import('drizzle-orm');
+    const { yeniKasa } = await import('../server/sync/acilis-kasa');
+    const GUN = 'acilis-gercek-gun';
+    const dun = Date.now() - 24 * 60 * 60_000;
+    db.insert(schema.businessDays).values({ id: GUN, date: '2026-11-20', zNo: 9001, openedAt: dun, closedAt: dun + 60_000, trainingDay: false }).run();
+    try {
+      expect(yeniKasa()).toBe(true);
+      expect((await h.ok<BootstrapDTO>('patron', 'GET', '/bootstrap')).integrations.acilisBekliyor).toBe(true);
+      expect(await h.ok('patron', 'GET', '/admin/acilis')).toMatchObject({ gerekli: true, adim: 'bekliyor', canli: true });
+    } finally {
+      db.delete(schema.businessDays).where(eq(schema.businessDays.id, GUN)).run();
+    }
+  });
+
   it('internet gelince bağlanır: şube, bağlantılar yazılır, şerit kalkar; canlı kasaya ilk personel inmez', async () => {
     panel.mod = 'yeni';
     panel.subeler = [sube('tuzla', 'Tuzla'), sube('marina', 'Marina', true)];
