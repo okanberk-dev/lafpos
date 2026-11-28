@@ -96,6 +96,7 @@ const ACTION_LABEL: Record<string, string> = {
   'menu.product_delete': 'Ürün silme',
   'menu.product_groups': 'Seçenek grubu bağı',
   'menu.sync': 'Menü eşitleme',
+  'method.collect_via': 'Yemek kartı tahsilat yolu',
   'okc.apply_failed': 'Yazarkasa işlenemedi',
   'okc.credit_limit': 'Açık hesap sınırı',
   'okc.eod': 'Cihaz gün sonu (banka)',

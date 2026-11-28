@@ -148,6 +148,11 @@ export interface PaymentMethodDTO {
   zField: 'cash' | 'card' | 'meal_card' | 'online' | 'other';
   channel: string | null;
   color: string;
+  /**
+   * Tahsilat yolu (shared/yemek-karti.ts `tahsilatYolu`, sunucu varsayılanı uygulanmış): yemek kartında `harici` cihaz
+   * dışında (telefon uygulaması), öteki türlerde hep `cihaz`. Eski sunucuda yok
+   */
+  collectVia?: 'cihaz' | 'harici';
 }
 
 export interface HappyHourDTO {

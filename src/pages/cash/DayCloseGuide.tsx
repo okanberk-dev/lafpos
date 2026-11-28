@@ -10,7 +10,13 @@ import { cn } from '@/lib/cn';
 export const DAY_CLOSE_STEPS: { title: string; detail: string }[] = [
   { title: 'Açık adisyon kalmasın', detail: 'Masalar ekranında açık hesap varsa ödemesini alın; ödenmeyecekse “Ödenmez” ya da müşterinin açık hesabına yazın.' },
   { title: 'Banka POS’unun gün sonunu alın', detail: 'Kart cihazından gün sonu (Z) slibini alın; slipteki toplamı aşağıda “Kredi kartı” satırına girin.' },
-  { title: 'Yemek kartı cihazlarının gün sonunu alın', detail: 'Multinet, Pluxee ve diğerlerinin slip toplamlarını kendi satırlarına girin (o gün yoksa boş bırakın).' },
+  // İki yol (29 Kasım 2026): yemek kartı yazarkasa POS'tan da telefondaki üye işyeri uygulamasından da alınabilir
+  // (Yönetim › Ödeme türleri › Tahsilat yolu); satır hangisi olduğunu söyler ("Slip" ya da "Telefondaki uygulamanın toplamı")
+  {
+    title: 'Yemek kartlarının gün toplamını alın',
+    detail:
+      'Telefondan alınanlarda (Multinet, Pluxee ve diğerlerinin üye işyeri uygulaması) uygulamadaki günün toplamını, POS cihazından alınanlarda gün sonu slibindeki toplamı kendi satırına girin (o gün yoksa boş bırakın).',
+  },
   // Sayımdan önce (28 Kasım 2026): girilmeyen gider beklenen nakitte kalır, sayılan çekmece eksik görünür
   { title: 'Gün içindeki harcama ve teslimleri girin', detail: 'Kasadan çıkıp girilmemiş masraf ya da teslim varsa gün sonu penceresindeki “Harcama ekle” ve “Teslim ekle” ile girin; girilmeyen gider sayımda eksik gibi görünür.' },
   { title: 'Çekmecedeki nakdi sayın', detail: 'Banknot ve bozuk paraları sayıp girin. Fark çıkarsa nedenini “Not”a yazın (ör. bozuk para verildi).' },
