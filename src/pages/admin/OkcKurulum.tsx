@@ -3,7 +3,7 @@ import { AlertTriangle, Cable, CheckCircle2, Circle, Loader2, MinusCircle, Print
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { fmtDateTime } from '@shared/time';
-import { TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
+import { type ExternalMealPlan, TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/misc';
@@ -303,22 +303,29 @@ export function PavoQuickSetup({ serial: initial, className }: { serial?: string
 
 /**
  * Yemek kartları cihazda: her yemek kartı ödeme türünün cihazdaki karşılığı. Token'da yemek kartı uygulaması (operatör;
- * kanalı bilinen kart kendiliğinden), Pavo'da cihazın ödeme aracı (cihazın listesinden; eşlenmeyen kart cihaza gitmez)
+ * kanalı bilinen kart kendiliğinden), Pavo'da cihazın ödeme aracı (cihazın listesinden; eşlenmeyen kart cihaza gitmez).
+ * Cihaz dışında (telefondan) alınan kartın eşlemesi kullanılmaz ama silinmez: satırı yolu ve fişin nasıl kesileceğini
+ * söyler; tür POS'a geri alınınca eşleme hemen geçerli olur (docs/04-YAZARKASA.md §10)
  */
 export function MealCardMap({
   provider,
   operatorMethods,
   pavoMediatorMethods,
   mediators,
+  external = {},
 }: {
   provider: 'tokenkablo' | 'tokenx' | 'pavo';
   operatorMethods: Record<string, string>;
   pavoMediatorMethods: Record<string, string>;
   mediators: { id: number | null; name: string | null }[];
+  /** Sunucunun kararı (`okcStatus` › `mealExternal`): cihaz dışı tür → fiş cihazdan işlem başlatmadan mı kesilir */
+  external?: Record<string, ExternalMealPlan>;
 }) {
   const boot = useBoot();
   const qc = useQueryClient();
   const meal = boot.paymentMethods.filter((m) => m.kind === 'yemek');
+  const offDevice = new Set(meal.filter((m) => m.collectVia === 'harici').map((m) => m.id));
+  const onDevice = meal.filter((m) => !offDevice.has(m.id));
   const pavo = provider === 'pavo';
   const current = pavo ? pavoMediatorMethods : operatorMethods;
   // Ödeme türü → cihazdaki no (elle eşleme; Token'da yoksa kanalından)
@@ -346,9 +353,12 @@ export function MealCardMap({
   const save = async () => {
     if (saving) return;
     const next: Record<string, string> = {};
-    for (const [methodId, no] of Object.entries(sel)) if (no) next[no] = methodId;
+    // Cihaz dışı türün saklı eşlemesi olduğu gibi kalır (ekranda seçilmez; kanaldan varsayılan da eklenmez)
+    for (const [no, methodId] of Object.entries(current)) if (offDevice.has(methodId)) next[no] = methodId;
+    const kept = Object.keys(next).length;
+    for (const [methodId, no] of Object.entries(sel)) if (no && !offDevice.has(methodId)) next[no] = methodId;
     // Aynı cihaz no'su iki karta verilmez
-    if (Object.keys(next).length !== Object.values(sel).filter(Boolean).length) return toast.err('Aynı cihaz karşılığı iki yemek kartına verilemez');
+    if (Object.keys(next).length !== kept + Object.entries(sel).filter(([id, no]) => no && !offDevice.has(id)).length) return toast.err('Aynı cihaz karşılığı iki yemek kartına verilemez');
     setSaving(true);
     try {
       const out = await put('/okc/settings', pavo ? { pavoMediatorMethods: next } : { operatorMethods: { ...Object.fromEntries(Object.entries(operatorMethods).filter(([, id]) => !meal.some((m) => m.id === id))), ...next } });
@@ -372,11 +382,19 @@ export function MealCardMap({
       }
       bodyClassName="space-y-4"
     >
-      {pavo && !options.length ? (
-        <p className="text-sm text-muted">Cihazın ödeme araçları henüz okunmadı: Pavo kartında “Bağlantıyı dene”ye basın</p>
-      ) : (
-        <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
-          {meal.map((m) => (
+      {pavo && !options.length && onDevice.length > 0 && <p className="text-sm text-muted">Cihazın ödeme araçları henüz okunmadı: Pavo kartında “Bağlantıyı dene”ye basın</p>}
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+        {meal.map((m) => {
+          if (offDevice.has(m.id)) {
+            const saved = Object.entries(current).find(([, id]) => id === m.id)?.[0] ?? null;
+            const savedLabel = saved == null ? null : pavo ? (options.find((o) => o.value === saved)?.label ?? `Araç ${saved}`) : (TOKEN_PAYMENT_APPS[Number(saved)] ?? saved);
+            // Token'da eşlemesiz kart POS'ta kanalından gider (Multinet 1002...)
+            const op = !pavo && m.channel ? TOKEN_MEAL_OPERATORS[m.channel] : undefined;
+            const fallback = op != null && TOKEN_PAYMENT_APPS[op] ? `${TOKEN_PAYMENT_APPS[op]} (komisyon kanalından)` : null;
+            return <OffDeviceMeal key={m.id} name={m.name} plan={external[m.id]} saved={savedLabel ?? fallback} />;
+          }
+          if (pavo && !options.length) return null;
+          return (
             <Field key={m.id} label={m.name}>
               <Select
                 value={sel[m.id] ?? ''}
@@ -393,10 +411,10 @@ export function MealCardMap({
                 ))}
               </Select>
             </Field>
-          ))}
-        </div>
-      )}
-      {(!pavo || options.length > 0) && (
+          );
+        })}
+      </div>
+      {(!pavo || options.length > 0) && onDevice.length > 0 && (
         <div className="flex border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:flex-1">
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} disabled={saving || !dirty} onClick={() => void save()}>
             Eşlemeyi kaydet
@@ -404,5 +422,25 @@ export function MealCardMap({
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Cihaz dışında (telefondan) alınan yemek kartının satırı: eşleme seçilmez. Fiş cihazdan işlem başlatmadan
+ * kesilebiliyorsa onu, kesilemiyorsa nedenini söyler; saklı eşleme (POS'a geri alınınca geçerli) görünür
+ */
+function OffDeviceMeal({ name, plan, saved }: { name: string; plan: ExternalMealPlan | undefined; saved: string | null }) {
+  return (
+    <div className="rounded-xl border border-[var(--admin-border)] px-3 py-2.5 text-sm">
+      <p className="font-medium text-[var(--admin-text)]">{name}</p>
+      <p className="mt-0.5 text-[13px] font-medium text-ink-2">Cihaz dışında alınıyor: eşleme kullanılmıyor</p>
+      {plan && <p className="mt-1 text-pretty text-xs leading-5 text-muted">{plan.send ? 'Kasada seçilince fiş yazarkasadan yemek kartı bilgi fişi olarak çıkar; cihazda kart işlemi başlamaz' : plan.reason}</p>}
+      <p className="mt-1 text-xs leading-5 text-muted">
+        {saved ? `Saklı eşleme: ${saved} (POS’a geri alınınca geçerli)` : 'Saklı eşleme yok'} ·{' '}
+        <Link to="/yonetim/odeme" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+          Ödeme türlerinden değiştirin
+        </Link>
+      </p>
+    </div>
   );
 }

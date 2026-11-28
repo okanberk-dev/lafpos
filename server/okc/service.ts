@@ -96,6 +96,19 @@ export function okcStatus(user?: AuthUser) {
     tokenx: tokenxProvider.status() as { configured: boolean; terminalId: string | null; branchId: string | null; webhookUrl: string | null; webhookSecret: boolean },
     pavo: { ...pavoProvider.status(), eod: eod ? eodFor(user ?? null, eod) : null, mediators: getSyncState<{ id: number | null; name: string | null }[]>('pavo.mediators') ?? [] },
     tokenKablo: { ...tokenKabloProvider.status(), setup: getSyncState<unknown>('tokenkablo.kurulum'), held: s.okcProvider === 'tokenkablo' ? null : getSyncState<string>('tokenkablo.held') },
+    /**
+     * Cihaz dışında alınan yemek kartları (tahsilat yolu `harici`) ve bu kurulumda yazarkasaya nasıl gittikleri: fiş
+     * cihazdan işlem başlatmadan mı kesilir, yoksa ödeme AsilPOS'a mı yazılır (nedeniyle). Yazarkasa POS › Yemek kartları
+     */
+    mealExternal: Object.fromEntries(
+      db
+        .select()
+        .from(schema.paymentMethods)
+        .where(eq(schema.paymentMethods.kind, 'yemek'))
+        .all()
+        .filter((m) => tahsilatYolu(m) === 'harici')
+        .map((m) => [m.id, externalMealPlanFor(m)]),
+    ),
     lastError: getSyncState<{ message: string; at: number }>('okc.lastError'),
     /** Son hata cihazın başka programla eşleştiği (73/74): ekranda doğrudan "Yeniden eşleştir" */
     pairingLost: !!getSyncState<{ message: string }>('okc.lastError')?.message?.includes(PAIRING_LOST_MESSAGE),
