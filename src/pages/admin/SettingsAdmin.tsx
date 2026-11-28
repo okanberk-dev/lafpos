@@ -194,8 +194,10 @@ export default function SettingsAdmin() {
   // `acceptedBranch`: lafmaliyet'in kabul ettiği şube (şu anki kimlik değil; ona dönmek onay istemez)
   const branchLock = useQuery({
     queryKey: ['sync', 'branch-lock'],
-    queryFn: () => get<{ locked: boolean; branchId: string | null; acceptedBranch: string | null; ladmin?: { sube: { id: string; ad: string } } }>('/admin/settings/branch-lock'),
+    queryFn: () => get<{ locked: boolean; branchId: string | null; acceptedBranch: string | null }>('/admin/settings/branch-lock'),
   });
+  // Kasa açılışında Yönetim konsolundan bağlanan kasa (docs/03-ENTEGRASYON.md §4d): şube elle değişmez (sunucu da 409)
+  const ladmin = (branchLock.data as { ladmin?: { sube: { id: string; ad: string } } } | undefined)?.ladmin ?? null;
   const [s, setS] = useState<Settings | null>(null);
   const [modeBusy, setModeBusy] = useState<ServiceMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -540,13 +542,15 @@ export default function SettingsAdmin() {
               <div>
                 <Field
                   label="Şube kimliği"
-                  hint="Bu kasanın şubesi: gün sonu lafmaliyet'te bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. ladmin'in kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                  hint={
+                    ladmin
+                      ? `Yönetim konsolundan bağlandı: ${ladmin.sube.ad}. Değiştirmek için Yönetim konsolu`
+                      : "Bu kasanın şubesi: gün sonu lafmaliyet'te bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. ladmin'in kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                  }
                   error={branchError}
                 >
                   <Input
-                    // Kasa açılışında Yönetim konsolundan bağlanan kasa: şube elle değişmez (sunucu da 409 döner)
-                    readOnly={!!branchLock.data?.ladmin}
-                    aria-readonly={!!branchLock.data?.ladmin || undefined}
+                    readOnly={!!ladmin}
                     value={s.branchId ?? ''}
                     // Şubesiz kasada alan boşaltılırsa yine şubesiz (kayıt göndermez); şubesi olanda boş kimlik hata
                     onChange={(e) => {
@@ -556,7 +560,7 @@ export default function SettingsAdmin() {
                     placeholder="marina"
                     autoCapitalize="none"
                     spellCheck={false}
-                    aria-describedby={branchLock.data?.ladmin ? 'branch-ladmin-info' : branchLock.data?.locked ? 'branch-lock-info' : undefined}
+                    aria-describedby={branchLock.data?.locked ? 'branch-lock-info' : undefined}
                     className="sm:max-w-60"
                   />
                 </Field>
@@ -565,14 +569,8 @@ export default function SettingsAdmin() {
                     <span>{SUBE_YOK_METNI}</span>
                   </p>
                 )}
-                {branchLock.data?.ladmin && (
-                  <p id="branch-ladmin-info" className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
-                    <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-                    <span>Yönetim konsolundan bağlandı: {branchLock.data.ladmin.sube.ad}. Değiştirmek için Yönetim konsolu</span>
-                  </p>
-                )}
                 {/* lafmaliyet bir günü kabul ettiyse: yanlış değişiklik sonraki günleri başka şubeye yazar. Kayıtta onay sorulur */}
-                {!branchLock.data?.ladmin && branchLock.data?.locked && (
+                {branchLock.data?.locked && (
                   <p id="branch-lock-info" className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
                     <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                     <span>
