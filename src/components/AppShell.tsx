@@ -1,6 +1,7 @@
 import { Expand, Lock, LogOut, MoreHorizontal, RotateCw, Search, Shrink, SlidersHorizontal, SquarePlus, WifiOff } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
+import { DOGRULAMA_BEKLIYOR } from '@shared/acilis';
 import { ROLE_LABELS } from '@shared/permissions';
 import { fmtTime } from '@shared/time';
 import { useAuth, useCan } from '@/lib/auth';
@@ -40,6 +41,8 @@ import { Button, IconButton, TOP_BTN } from './ui/Button';
 
 /** "Denemeyi bitir" penceresi yalnız patron basınca yüklenir (yönetim kodu kasa ekranının paketine girmez) */
 const DenemeFinish = lazy(() => import('./admin/DenemeCard').then((m) => ({ default: m.DenemeFinishLauncher })));
+/** "ladmin doğrulaması bekliyor" şeridinin "Bağla"sı: giriş ve şube penceresi, yalnız basınca yüklenir */
+const AcilisBagla = lazy(() => import('./admin/AcilisAdimlari').then((m) => ({ default: m.AcilisBaglaLauncher })));
 
 function useClock() {
   const [now, setNow] = useState(Date.now());
@@ -91,6 +94,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const me = useAuth((s) => s.me)!;
   const [finishing, setFinishing] = useState(false);
   const closeFinish = useCallback(() => setFinishing(false), []);
+  const [binding, setBinding] = useState(false);
+  const closeBinding = useCallback(() => setBinding(false), []);
   const logout = useAuth((s) => s.logout);
   const live = useLive((s) => s.status);
   const { theme, setTheme } = useTheme();
@@ -578,6 +583,29 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                 Geçişi tamamla
               </Button>
             </div>
+          )}
+          {/*
+           * Yeni kasada ladmin doğrulaması internet yokken sonraya bırakıldı (docs/03-ENTEGRASYON.md §4d): yalnız patrona,
+           * yalnız o durumda. "Bağla" giriş ve şube penceresini açar; bağlanınca şerit kalkar. Canlı kasada (Marina) alan yok
+           */}
+          {!DEMO && !REMOTE && !boot.integrations.deneme && boot.integrations.acilisBekliyor && me.role === 'patron' && (
+            <div
+              role="note"
+              className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-4 py-1.5 text-center text-[13px] font-medium leading-5 text-ink md:rounded-xl md:border dark:border-[var(--admin-border)] dark:bg-surface dark:text-ink-2"
+            >
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden="true" className="hidden size-1.5 shrink-0 rounded-full bg-[var(--admin-warning)] dark:inline-block" />
+                {DOGRULAMA_BEKLIYOR}: kasa şubesine bağlanmadı
+              </span>
+              <Button size="sm" variant="soft" onClick={() => setBinding(true)}>
+                Bağla
+              </Button>
+            </div>
+          )}
+          {binding && (
+            <Suspense fallback={null}>
+              <AcilisBagla onClose={closeBinding} />
+            </Suspense>
           )}
           {finishing && (
             <Suspense fallback={null}>
