@@ -2,17 +2,23 @@
 # Kurulum dosyasıyla (AsilPOS-Kurulum.exe) kurulan bilgisayarda Kaldir.exe aynı işi yapar; ad değişikliğinden önceki
 # kurulum dosyasıyla kurulup kendiliğinden güncellenen bilgisayarda eski Kaldir.exe'nin yerine bu çalışır
 # (kisayollar.ps1). Veriler ve yedekler (C:\ProgramData\LafPOS) silinmez. Windows PowerShell 5.1 ile uyumlu kalır
-# (tests/web-kurucu.test.ts).
+# (tests/web-kurucu.test.ts). Kasa bilgisayarı modu (docs/05-KASA-BILGISAYARI.md §10) önce önceki hâline döner.
+# -Sessiz: soru sormaz, Enter beklemez (Windows CI; Uygulamalar listesi bunu vermez, kaldırma sorar).
+param([switch]$Sessiz)
 
 $ErrorActionPreference = 'Continue'
 $kimlik = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $kimlik.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  Start-Process powershell.exe -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'))
+  $ek = @()
+  if ($Sessiz) { $ek = @('-Sessiz') }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"')) + $ek)
   exit
 }
 
-$cevap = Read-Host 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)'
-if ($cevap -notmatch '^\s*[eEyY]') { exit }
+if (-not $Sessiz) {
+  $cevap = Read-Host 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)'
+  if ($cevap -notmatch '^\s*[eEyY]') { exit }
+}
 
 $kur = Split-Path -Parent $PSCommandPath
 $veri = Join-Path $env:ProgramData 'LafPOS' # eski-ad: kurulu kasanın veri klasörü
@@ -27,6 +33,15 @@ Get-CimInstance -ClassName Win32_Process | Where-Object { $_.ProcessId -ne $PID 
 & (Join-Path $sys 'schtasks.exe') /Delete /TN $gorev /F 2>&1 | Out-Null
 Start-Sleep -Seconds 2
 & (Join-Path $sys 'netsh.exe') advfirewall firewall delete rule ('name=' + $gorev) 2>&1 | Out-Null
+
+# Kasa bilgisayarı modu önceki hâline döner (güç planı, ağ kartı, Windows Update saatleri, kilit ekranı; bu kullanıcının
+# duvar kâğıdı, ekran koruyucusu, bildirimleri...): uygulama silinmeden önce, bekçiler durduktan sonra. Uygulanmadıysa
+# betik bir şey yapmaz
+$modBetigi = Join-Path $kur 'app\kasa-bilgisayari.ps1'
+if (Test-Path -LiteralPath $modBetigi) {
+  Write-Host 'Kasa bilgisayarı modu geri alınıyor'
+  & (Join-Path $sys 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $modBetigi -GeriAl -Veri $veri 2>&1 | ForEach-Object { Write-Host ('  ' + $_) }
+}
 
 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'AsilPOS Kasa.lnk') -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'AsilPOS Kasa.lnk') -Force -ErrorAction SilentlyContinue
@@ -49,4 +64,4 @@ if (-not (Get-ChildItem -LiteralPath $kur -Force -ErrorAction SilentlyContinue))
 Remove-Item -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\LafPOS' -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ('AsilPOS kaldırıldı. Veriler ve yedekler silinmedi: ' + $veri)
-[void](Read-Host 'Pencereyi kapatmak için Enter tuşuna basın')
+if (-not $Sessiz) { [void](Read-Host 'Pencereyi kapatmak için Enter tuşuna basın') }

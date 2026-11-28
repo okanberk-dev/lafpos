@@ -14,8 +14,8 @@ import { shellFiles } from './web-kurucu.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, '../../../..');
-/** Bekçiyle pakete giren betikler: bekçi, ayar kuralları, güncelleyici ve arşiv yardımcıları */
-export const KASA_SCRIPTS = ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs'];
+/** Bekçiyle pakete giren betikler: bekçi, ayar kuralları, güncelleyici, arşiv yardımcıları, kasa bilgisayarı modu */
+export const KASA_SCRIPTS = ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs', 'bilgisayar-modu.mjs'];
 /**
  * Güncellemeyle gelen, app\'ten çalışan PowerShell betikleri: kaynak (bu klasöre göre) → app\ içindeki adı (CRLF
  * yazılır). Kasa kısayolunun kendisi (AsilPOS-Kasa.bat) kök dosyalarla app\kok\'ten gelir
@@ -24,6 +24,8 @@ export const KASA_LAUNCHER = [
   ['kasa-yazici.ps1', 'kasa-yazici.ps1'],
   ['kasa-hazirla.ps1', 'kasa-hazirla.ps1'],
   ['kisayollar.ps1', 'kisayollar.ps1'],
+  // Kasa bilgisayarı modu (bekci.mjs makine bölümünü, kasa-yazici.ps1 kullanıcı bölümünü çalıştırır; iki kaldırıcı geri alır)
+  ['kasa-bilgisayari.ps1', 'kasa-bilgisayari.ps1'],
 ];
 /** better-sqlite3 ve yükledikleri: yalnız JavaScript (derleme klasörleri ve kaynak yok) */
 const SQLITE_MODULES = ['better-sqlite3', 'bindings', 'file-uri-to-path'];

@@ -15,6 +15,8 @@ import { backupNamed, backupNow } from '../jobs';
 import { type AppEnv, assertNotLocked, type AuthUser, can, clearFailures, clientKey, hashPin, isValidPin, recordFailure, recordPinChoice, requirePermission, sessionsChanged } from '../lib/auth';
 import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash } from '../services/deneme';
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
+import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
+import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
 import { installedVersion, pendingUpdateRequest, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
@@ -1227,6 +1229,8 @@ adminRoutes.put('/settings', async (c) => {
   // Şube değişti: eski şubenin devri, personel listesi ve platform anahtarları bırakılır, yenisininkiler beklemeden çekilir;
   // şube retiyle ya da şubesizken bekleyen günler hemen gider (beklenmez; çekim olmazsa kayıt yine başarılı)
   if (patronChanged.includes('branchId')) subeDegisti(prev.branchId);
+  // Kapanış saati Windows Update'in çalışma saatlerini belirler: kasa bilgisayarı modu açıksa bekçiye yeni saatler gider
+  if (input.closingTime !== undefined && !sameSetting(input.closingTime, prev.closingTime)) kapanisSaatiDegisti(user.id);
   return c.json(getSettings());
 });
 
@@ -1297,6 +1301,31 @@ adminRoutes.post('/kasa-bakim', async (c) => {
   fx.emit({ topic: 'settings', kind: 'kasa.bakim', byUserId: user.id });
   fx.flush();
   return c.json({ kasaBakim: r?.until ?? null });
+});
+
+/**
+ * Kasa bilgisayarı modu (Ayarlar ve yedek kartı; lib/kasa-bilgisayari.ts). `destek`: yalnız Windows kurulumunda (bekçi);
+ * değilse kart görünmez, yazma 409. Yazma tek ana anahtar (`acik`) ve sabit öğe listesinin bayrakları: listede olmayan öğe
+ * 422. `acik: false` "Eski hâline döndür": bekçiler uyguladıklarını önceki değerlerine döndürür. Denetim kaydına yazılır
+ */
+const kasaBilgisayariShape = z
+  .object({
+    acik: z.boolean(),
+    ogeler: z.object(Object.fromEntries(KASA_BILGISAYARI_OGELERI.map((o) => [o, z.boolean().optional()])) as Record<KasaBilgisayariOgesi, z.ZodOptional<z.ZodBoolean>>).strict().optional(),
+  })
+  .strict();
+
+adminRoutes.get('/kasa-bilgisayari', (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  return c.json(kasaBilgisayariGorunumu());
+});
+
+adminRoutes.put('/kasa-bilgisayari', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  const input = await body(c, kasaBilgisayariShape);
+  if (!kasaBilgisayariDestekli()) throw new HttpError(409, 'Kasa bilgisayarı modu yalnız Windows kurulumunda var; bu sunucuda desteklenmiyor', 'not_installed');
+  return c.json(kasaBilgisayariniDegistir(input, user));
 });
 
 /**

@@ -74,6 +74,39 @@ const pending = state('@tz', 'bekleyen', async (page) => {
   for (let i = 0; i < 5; i++) await card.click({ timeout: 5000 });
 });
 
+/**
+ * Kasa bilgisayarı modu kartı (Yönetim › Ayarlar ve yedek): yalnız Windows kurulumunda (bekçi) görünür. e2e sunucusu
+ * bekçisiz: kartın verisi sayfada taklit edilir (sunucuya yazma gitmez); uygulandı, bekliyor, uygulanamadı ve kapalı
+ * satırları, son açılış süresi ve otomatik oturum yönergesi birlikte taranır
+ */
+const OGE = (id, bolum, ad, aciklama, durum, neden = null) => ({ id, bolum, ad, aciklama, istenen: durum !== 'kapali', durum, neden, at: '2026-11-28T09:00:00.000+03:00' });
+const KASA_BILGISAYARI_ORNEK = {
+  destek: true,
+  acik: true,
+  yeniKurulum: Date.parse('2026-11-28T08:00:00+03:00'),
+  degisti: Date.parse('2026-11-28T08:00:00+03:00'),
+  sonAcilis: { ms: 4200, at: Date.parse('2026-11-28T09:00:00+03:00') },
+  ogeler: [
+    OGE('guc', 'makine', 'Güç planı: AsilPOS Kasa', 'Prizdeyken ekran, uyku, hazırda bekletme ve disk kapanmaz; USB uykuya geçmez, kapak kapanınca bir şey olmaz, uyanınca parola sorulmaz', 'uygulandi'),
+    OGE('ag', 'makine', 'Ağ kartı uyumaz', 'Windows ağ kartını kapatıp tablet ve yazarkasa bağlantısını koparmaz', 'uygulanamadi', 'Ağ kartları bu ayarı desteklemiyor'),
+    OGE('etkinSaatler', 'makine', 'Windows Update çalışma saatleri', 'Kafe açıkken güncelleme için yeniden başlatmaz', 'uygulandi'),
+    OGE('kenarKaydirma', 'makine', 'Kenardan kaydırma kapalı', 'Dokunmatik ekranın kenarından kaydırınca Windows menüleri açılmaz', 'bekliyor'),
+    OGE('kilitEkrani', 'makine', 'Kilit ekranı AsilPOS', 'Kilit ekranında AsilPOS görseli; Windows Home sürümünde ayarlanamayabilir', 'uygulanamadi', 'Windows Home (Core) kilit ekranı görselinin ayarlanmasını desteklemiyor'),
+    OGE('duvarKagidi', 'kullanici', 'AsilPOS duvar kâğıdı', 'Masaüstünde AsilPOS simgesi ve şubenin adı', 'uygulandi'),
+    OGE('ekranKoruyucu', 'kullanici', 'Ekran koruyucu kapalı', 'Kasa boşta beklerken ekran koruyucu açılmaz', 'uygulandi'),
+    OGE('baslangicGecikmesi', 'kullanici', 'Açılışta bekleme yok', 'Oturum açılınca Windows başlangıç programlarını bekletmez', 'uygulandi'),
+    OGE('bildirimler', 'kullanici', 'Windows bildirimleri kapalı', 'Köşedeki bildirimler kasanın önüne çıkmaz', 'kapali'),
+    OGE('dokunmatikKlavye', 'kullanici', 'Dokunmatik klavye', 'Fiziksel klavye takılı değilken ekran klavyesi açılır', 'uygulandi'),
+  ],
+};
+const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (page) => {
+  await page.route('**/api/admin/kasa-bilgisayari', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: KASA_BILGISAYARI_ORNEK }) : route.abort()));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const baslik = page.getByRole('heading', { name: 'Kasa bilgisayarı modu', exact: true });
+  await baslik.waitFor({ timeout: 8000 });
+  await baslik.scrollIntoViewIfNeeded();
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -347,6 +380,7 @@ const ROUTES = {
     '/yonetim/baglanti-bilgileri',
     '/yonetim/ag',
     '/yonetim/ayarlar',
+    kasaBilgisayari,
     '/yonetim/denetim',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',

@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Permission, Role, RoleMatrix } from '@shared/permissions';
 import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shared/platforms';
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
+import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 
@@ -164,6 +165,13 @@ export interface PrivateSettings {
    * denemede ya da bu işaretten önce kurulmuş. Yazıldıktan sonra deneme verisi silme bir daha çalışmaz
    */
   liveSince: number | null;
+  /**
+   * Kasa bilgisayarı modu (Yönetim › Ayarlar ve yedek; server/lib/kasa-bilgisayari.ts): Windows'un güç, duvar kâğıdı,
+   * bildirim gibi ayarları tek anahtarla AsilPOS'a göre. Varsayılan KAPALI: var olan kasada (Marina) güncellemeyle hiçbir
+   * Windows ayarı kendiliğinden değişmez. Yeni kurulum (kurulum dosyası ya da siteden kurulum, program klasörü yokken)
+   * işaret bırakır, sunucu açılışta modu açar (`yeniKurulumIsaretiniAl`). Öğe bayrakları ana anahtar kapalıyken de saklanır
+   */
+  kasaBilgisayari: { acik: boolean; ogeler: Record<KasaBilgisayariOgesi, boolean> };
 }
 
 export const PRIVATE_DEFAULTS: PrivateSettings = {
@@ -195,6 +203,7 @@ export const PRIVATE_DEFAULTS: PrivateSettings = {
   branchId: null,
   platforms: PLATFORM_DEFAULTS,
   liveSince: null,
+  kasaBilgisayari: { acik: false, ogeler: Object.fromEntries(KASA_BILGISAYARI_OGELERI.map((o) => [o, true])) as Record<KasaBilgisayariOgesi, boolean> },
 };
 
 export type AllSettings = PublicSettings & PrivateSettings;

@@ -16,6 +16,7 @@ import { SUBE_YOK_METNI } from '@shared/sube';
 import { CloudBackupCard } from '@/components/admin/CloudBackupCard';
 import { UpdateCard } from '@/components/admin/UpdateCard';
 import { PrinterCard } from '@/components/admin/PrinterCard';
+import { KasaBilgisayariCard } from '@/components/admin/KasaBilgisayariCard';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
@@ -756,6 +757,8 @@ export default function SettingsAdmin() {
       {!REMOTE && <PrinterCard />}
       {!REMOTE && <CloudBackupCard />}
       {!REMOTE && <UpdateCard />}
+      {/* Kasa bilgisayarı modu: yalnız Windows kurulumunda görünür (kart kendisi gizlenir) */}
+      {!REMOTE && <KasaBilgisayariCard />}
       {dirty && (
         // Kaydet şeridi zeminde yüzen kart (kartların hizasında, köşe 18, hafif kalkık gölge): kenara taşan negatif pay
         // yok, telefonda kabın 8 px payını aşmaz. Ev çubuğu payını telefonda altındaki sekme çubuğu (AppShell) alır

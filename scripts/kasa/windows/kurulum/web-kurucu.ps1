@@ -314,6 +314,9 @@ function Indir([string]$Url, [string]$Hedef, [string]$Sha, [string]$Ad) {
   throw ($Ad + ' indirilemedi ya da doğrulanamadı. İnternet bağlantısını kontrol edip dosyayı yeniden çalıştırın.')
 }
 
+# Kasa bilgisayarı modu yalnız daha önce kurulu olmayan bilgisayarda açık başlar: program klasörü henüz yoksa ilk kurulum
+# (asilpos.nsi ile aynı kural). Üstüne kurulum ve onarım ilk kurulum sayılmaz
+$IlkKurulum = -not (Test-Path -LiteralPath $Kur)
 try {
   if (-not (Test-Path -LiteralPath $Kur)) { New-Item -ItemType Directory -Path $Kur | Out-Null }
   Sil $Gecici
@@ -458,6 +461,15 @@ try {
     $kodJson = '{"adres":"' + $KurulumAdresi + '","kod":"' + $KurulumKodu + '"}'
     [IO.File]::WriteAllText((Join-Path $Veri 'kurulum-kodu.json'), $kodJson, (New-Object Text.UTF8Encoding($false)))
     Write-Host 'Şube kurulum kodu kaydedildi: kasa açılınca şubesine kendiliğinden bağlanır.'
+  }
+
+  # Kasa bilgisayarı modu (docs/05-KASA-BILGISAYARI.md §10): yalnız ilk kurulumda modu açan işaret; sunucu açılışta alır,
+  # ayar zaten varsa ya da kasanın geçmişi varsa yok sayar. Üstüne kurulum işaret bırakmaz: var olan kasada (Marina)
+  # hiçbir Windows ayarı kendiliğinden değişmez
+  if ($IlkKurulum) {
+    $modKlasoru = Join-Path $Veri 'bilgisayar-modu'
+    if (-not (Test-Path -LiteralPath $modKlasoru)) { New-Item -ItemType Directory -Path $modKlasoru | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $modKlasoru 'yeni-kurulum.json'), '{"by":"siteden-kurulum"}', (New-Object Text.UTF8Encoding($false)))
   }
 
   Adim 'Sunucu görevi, güvenlik duvarı ve kısayollar'

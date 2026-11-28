@@ -142,7 +142,7 @@ describe('bekçi sunucuya iki adı da verir', () => {
     mkdirSync(join(app, 'server'), { recursive: true });
     mkdirSync(home, { recursive: true });
     writeFileSync(join(app, 'package.json'), JSON.stringify({ build: 1_795_100_000 }));
-    for (const f of ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs']) copyFileSync(new URL(`scripts/kasa/windows/kurulum/${f}`, root), join(app, f));
+    for (const f of ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs', 'bilgisayar-modu.mjs']) copyFileSync(new URL(`scripts/kasa/windows/kurulum/${f}`, root), join(app, f));
     writeFileSync(join(home, 'ayarlar.env'), `${E('SESSION_HOURS')}=13\r\nASILPOS_PUBLIC_URL=https://p.example\r\n`);
     const ad = (k: string) => [`ASILPOS_${k}`, E(k)];
     const keys = [...ad('SESSION_HOURS'), ...ad('PUBLIC_URL'), ...ad('DATA_DIR'), ...ad('STDIN_CONTROL'), ...ad('AYAR_DOSYASI')];

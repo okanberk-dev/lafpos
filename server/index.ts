@@ -5,6 +5,7 @@ import { runMigrations, sqlite } from './db/client';
 import { seedIfEmpty } from './db/seed';
 import { upgradeRoleSets, upgradeStoredSettings } from './lib/settings';
 import { eskiKasaSubesiniYaz } from './lib/sube';
+import { yeniKurulumIsaretiniAl } from './lib/kasa-bilgisayari';
 import { env } from './env';
 import { upgradeOptionProfiles } from './sync/option-profile';
 import { startJobs, stopJobs } from './jobs';
@@ -22,6 +23,10 @@ upgradeStoredSettings();
 upgradeOptionProfiles();
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
+// Kasa bilgisayarı modu: yeni kurulumun işareti (program klasörü yokken kurulan bilgisayar) modu açar; üstüne kurulum ve
+// güncelleme işaret bırakmaz, var olan kasada (Marina) mod kapalı kalır (lib/kasa-bilgisayari.ts)
+const yeniKurulum = yeniKurulumIsaretiniAl();
+if (yeniKurulum) console.log(yeniKurulum);
 // lafmaliyet anahtarı değiştiyse (ladmin'in yeni kurulum bağlantısı, Bağlantı bilgileri): şube retiyle bekleyen günler hemen
 const yenidenDenenen = lafmaliyetBaglantisiDegisti();
 if (yenidenDenenen) console.log(`lafmaliyet bağlantısı değişti: şube retiyle bekleyen ${yenidenDenenen} gün yeniden gönderilecek`);

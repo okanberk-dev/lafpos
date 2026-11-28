@@ -7,6 +7,7 @@ import { env } from './env';
 import { type AppEnv, authMiddleware, can, clientKey } from './lib/auth';
 import { escposRaster, printerAddress, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw } from './lib/escpos';
 import { kasaBakim } from './lib/kasa-bakim';
+import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
 import { body, constraintError, HttpError } from './lib/http';
 import { adminRoutes } from './routes/admin';
@@ -94,6 +95,30 @@ export function createApp() {
     const b = kasaBakim();
     // `active` sunucunun saatiyle: bekçi kendi saatini karşılaştırmaz
     return c.json({ until: b?.until ?? null, active: !!b });
+  });
+
+  // Kasa bekçisinin kasa bilgisayarı modu sorusu (app\kasa-yazici.ps1, oturumdaki kullanıcı; lib/kasa-bilgisayari.ts):
+  // kullanıcı bölümünde uygulanacak sabit öğeler, isteğin numarası ve duvar kâğıdının alt satırı. Oturumsuz; yalnız bu
+  // bilgisayardan. Windows kurulumu değilse `destek: false`. JSON ASCII (PowerShell 5.1 karakter kümesini UTF-8 okumayabilir)
+  app.get('/api/kasa/bilgisayar-modu', (c) => {
+    if (!isLoopback(clientKey(c))) return c.json({ error: 'Yalnız bu bilgisayardan', code: 'forbidden' }, 403);
+    return c.body(asciiJson(kasaBekcisiIstegi()), 200, { 'content-type': 'application/json; charset=utf-8' });
+  });
+
+  // Kasa bekçisinin bildirimi: kullanıcı bölümünün durumu ve kasa programının son açılış süresi. Oturumsuz; yalnız bu
+  // bilgisayardan; gövde küçük (sabit öğeler), fazlası okunmaz
+  app.post('/api/kasa/bilgisayar-durumu', async (c) => {
+    if (!isLoopback(clientKey(c))) return c.json({ error: 'Yalnız bu bilgisayardan', code: 'forbidden' }, 403);
+    if (!kasaBilgisayariDestekli()) return c.json({ error: 'Kasa bilgisayarı modu bu sunucuda desteklenmiyor', code: 'not_installed' }, 409);
+    if (Number(c.req.header('content-length') ?? 0) > 16_384) return c.json({ error: 'Bildirim çok büyük', code: 'too_large' }, 413);
+    let raw: unknown = null;
+    try {
+      const text = await c.req.text();
+      raw = text.length > 16_384 ? null : JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch {
+      raw = null;
+    }
+    return c.json({ ok: true, ...kasaBekcisiBildirimi(raw) });
   });
 
   // Kasa kısayolunun yazıcı betiği (app\kasa-yazici.ps1, oturumdaki kullanıcı): bilgisayardaki yazıcıları bildirir, yanıtta

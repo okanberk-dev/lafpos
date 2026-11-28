@@ -140,6 +140,14 @@ Son güncelleme: 28 Kasım 2026.
   Panelin açılış ucu yoksa (eski panel) de bugünkü gibi. Ladmin'le bağlanan kasada Şube kimliği elle değişmez. Kurulum
   kodu da kimlik ve açık anahtar gönderir, ilk personeli aynı yolla alır. `docs/03-ENTEGRASYON.md` §4d.
 
+- **28 Kasım 2026: kasa bilgisayarı modu.** Sahibin isteği: "PC'yi doğrudan AsilPOS sürümüne geçir; ana masaüstü
+  ekranını AsilPOS için düzenle, sistemi güzelleştir, estetikleştir, hızlandır." Yönetim › Ayarlar ve yedek › Kasa
+  bilgisayarı modu: tek anahtar ve öğe başına anahtar; güç planı "AsilPOS Kasa", ağ kartı, Windows Update saatleri, kenar
+  kaydırma, kilit ekranı (sunucu bekçisi, SYSTEM) ve AsilPOS duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi,
+  bildirimler, dokunmatik klavye (kasa bekçisi). Önceki değerler bir kez saklanır; "Eski hâline döndür" ve iki kaldırıcı
+  geri koyar. Yeni kurulumda açık, var olan kurulumda (Marina) kapalı: güncelleme Windows ayarına dokunmaz. Windows CI
+  uygula, ikinci uygula, geri al, temiz kurulum ve iki kaldırıcıyı dener (`docs/05-KASA-BILGISAYARI.md` §10).
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
@@ -175,6 +183,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internet
 - **Telefon bildirimi:** Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" (iPhone'da önce Ana Ekrana
   Ekle); Yönetim › Ağ › "Deneme bildirimi gönder".
 - **Bulut yedeği:** ilk gün sonundan sonra Ayarlar ve yedek › Bulut yedeği'nde "Son yedek" dolmalı.
+- **Kasa bilgisayarı modu (28 Kasım 2026):** Marina'da kendiliğinden kapalı kalır; sahip isterse Yönetim › Ayarlar ve
+  yedek › Kasa bilgisayarı modu'ndan açar. Açılınca bakılacak: duvar kâğıdı ve kilit ekranı gerçek ekranda nasıl görünüyor
+  (Windows Home'da kilit ekranı "Uygulanamadı" der), kartta öğeler bir dakika içinde "Uygulandı", ağ kartı ayarı yeniden
+  başlatmadan sonra Aygıt Yöneticisi'nde işaretsiz, "Eski hâline döndür" eski duvar kâğıdını geri getiriyor. Marina
+  bu sürümden önceki kurulum dosyasıyla kurulduysa kaldırıcısı (`Kaldir.exe`) modu bilmez: kaldırmadan önce "Eski hâline
+  döndür".
 
 Kafedeki bağlantı satırları (Yönetim › Bağlantı bilgileri'ne yapıştırılır). **Anahtarlar 21 Kasım 2026'da yenilendi:**
 Vercel kayıtlarında kasanın 20 Kasım'daki istekleri siteden ve lafmaliyet'ten 401 almıştı (kasadaki anahtarlar

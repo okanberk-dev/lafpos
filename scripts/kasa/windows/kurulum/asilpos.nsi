@@ -78,6 +78,8 @@ Var ESKI_APP ; app → app.eski
 Var ESKI_NODE ; node → node.eski
 Var YENI_APP ; kurulum.gecici\app → app
 Var YENI_NODE ; kurulum.gecici\node → node
+; İlk kurulum: program klasörü kurulumdan önce yoktu (kasa bilgisayarı modu yalnız o zaman açık başlar)
+Var ILK
 
 ; Paket iki klasör (derle.mjs): yuk\ (app\ ve node\, yan klasöre açılır) ve kok\ (kurulum klasörünün kök dosyaları)
 !define MUI_ICON "${STAGE}${SEP}kok${SEP}asilpos.ico"
@@ -124,6 +126,12 @@ Function .onInit
   StrCpy $ESKI_NODE 0
   StrCpy $YENI_APP 0
   StrCpy $YENI_NODE 0
+  ; Kasa bilgisayarı modu yalnız daha önce kurulu olmayan bilgisayarda açık başlar: program klasörü henüz yoksa ilk kurulum.
+  ; Üstüne kurulum ve onarım ilk kurulum sayılmaz (klasör var)
+  StrCpy $ILK 0
+  ${IfNot} ${FileExists} "$INSTDIR\*.*"
+    StrCpy $ILK 1
+  ${EndIf}
 
   ; Aynı anda tek kurulum: kurulum dosyası ya da siteden kurulum, ikisi de kurulum.gecici'yi baştan siler ve aynı
   ; klasörleri taşır. Kilit bu süreç bitince bırakılır; sahibi kapanmış kilit devralınır. Kilit hiç kurulamazsa (Windows
@@ -446,6 +454,20 @@ Section "-Kisayollar ve sunucu" SecSon
     MessageBox MB_ICONEXCLAMATION "Kısayollar yazılamadı (kod $0). Başlat menüsündekiler AsilPOS açılınca yeniden denenir; masaüstü ve Başlangıç için kurulumu yeniden çalıştırın." /SD IDOK
   ${EndIf}
 
+  ; Kasa bilgisayarı modu (Yönetim › Ayarlar ve yedek; docs/05-KASA-BILGISAYARI.md §10): yalnız ilk kurulumda modu açan
+  ; işaret. Sunucu açılışta alır ve siler; ayar zaten varsa ya da kasanın geçmişi varsa yok sayar. Üstüne kurulum ve
+  ; güncelleme işaret bırakmaz: var olan kasada (Marina) hiçbir Windows ayarı kendiliğinden değişmez
+  ${If} $ILK == 1
+    CreateDirectory "$DATA\bilgisayar-modu"
+    ClearErrors
+    FileOpen $9 "$DATA\bilgisayar-modu\yeni-kurulum.json" w
+    ${IfNot} ${Errors}
+      FileWrite $9 '{"by":"kurulum"}'
+      FileClose $9
+      DetailPrint "Kasa bilgisayarı modu açık başlayacak (yeni kurulum)"
+    ${EndIf}
+  ${EndIf}
+
   ; Kurulum yeni sürümü de alsın: sunucu açılmadan önce güncelleme isteği yazılır ("Şimdi güncelle"nin dosyası, aynı biçim:
   ; {at, by, simdi}). Bekçi açılışta alır, kanala hemen sorar (iki dakika beklemez); daha yeni sürüm varsa indirir ve
   ; yalnız gün kapalıyken kurar (simdi hep false: gün açıkken kurdurmaz). ayarlar.env'de otomatik güncelleme kapalıysa
@@ -502,6 +524,15 @@ Section "Uninstall"
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Delete /TN "${TASK}" /F'
   Sleep 2000
   !insertmacro Run '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="${FIREWALL}"'
+
+  ; Kasa bilgisayarı modu önceki hâline döner (güç planı, ağ kartı, Windows Update saatleri, kilit ekranı; bu kullanıcının
+  ; duvar kâğıdı, ekran koruyucusu, bildirimleri...): uygulama silinmeden önce, bekçiler durduktan sonra. Uygulanmadıysa
+  ; betik bir şey yapmaz. Veriler ve kullanıcının dosyaları silinmez
+  ${If} ${FileExists} "$INSTDIR\app\kasa-bilgisayari.ps1"
+    DetailPrint "Kasa bilgisayarı modu geri alınıyor"
+    nsExec::ExecToLog '"${PS}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\app\kasa-bilgisayari.ps1" -GeriAl -Veri "$DATA"'
+    Pop $0
+  ${EndIf}
 
   Delete "$DESKTOP\AsilPOS Kasa.lnk"
   Delete "$SMSTARTUP\AsilPOS Kasa.lnk"
