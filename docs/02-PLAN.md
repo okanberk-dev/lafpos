@@ -434,6 +434,19 @@ eskisi gibi reddedilir. Açık kalan: satırda geri verilecek kalem indirimi yok
 kalmamışsa adisyon indiriminin 1-2 kuruşluk yuvarlaması yine fazla ödeme sayılır; kapatmak adisyon düzeyinde bir
 yuvarlama alanı ister. Testler `tests/kalem-odeme-bolme.test.ts` (sql.js ile de) ve `tests/order-calc.test.ts`.
 
+**Gün sonu penceresinden gider** (28 Kasım 2026, sahibin isteği: unutulan gider için pencereyi kapatıp Kasa'ya dönmek
+gerekiyordu): ayrıntılı gün sonu penceresinin "Kayda geçecekler" bölümünde karoların altında günün kasa hareketleri
+(`MovementList`, Kasa sayfasıyla aynı satır: ne, tür, kime, kategori, kim, saat, tutar) ve `kasa.hareket` yetkisi
+olana "Harcama ekle" ile "Teslim ekle". Düğmeler şeridin hareket penceresini gün sonu penceresinin üstünde açar: aynı
+pencere ve aynı kayıt (`POST /cash/movements`; yetki, denetim kaydı ve açık gün kuralı sunucuda, ikinci yol yok). Gün
+sonu penceresi kapanmaz; sayım ve not sayfanın durumunda kalır, kayıttan sonra gün yeniden çekilir ve karolar, beklenen
+nakit ve sayım farkı yeni hareketle hesaplanır. Hareket Z'ye ve lafmaliyet gövdesine var olan yoldan girer
+(`cashMoves`, `z.cashOut`, `z.handedOver`; sözleşme değişmedi); gün kapandıktan sonra 409 `day_closed`. Kör kasada
+ekleme çalışır, pencere ciro ve beklenen nakit göstermez, sunucu özet göndermez (hareketin kendi tutarı Kasa
+sayfasındaki gibi görünür). Gün sonu rehberine sayımdan önce "Gün içindeki harcama ve teslimleri girin" adımı (7 adım).
+Testler `tests/gun-sonu-gider.test.ts` (sql.js ile de); e2e taramasında `harcama-ekle` durumu (kasiyer ve patron),
+akışta kör kasiyerin teslimi ve müdürün sayımdan sonra harcaması, kapanış ve Z.
+
 Açık: ESC/POS ağ yazıcısına doğrudan basım (şimdilik tarayıcıdan 80 mm), yemek platformlarının canlı
 bağlantısı, kasada damga (laffogato M2M), gerçek cihazla (iPhone, Android, fiş yazıcısı, ÖKC) kurulum turu,
 kurulum dosyasının gerçek Windows'ta ilk turu (`docs/05-KASA-BILGISAYARI.md` §2 sonundaki liste), kurulum
