@@ -160,6 +160,14 @@ Son güncelleme: 28 Kasım 2026.
   hâli; uygulamanın biçemi ilk çizimi bekletmez (`DESIGN.md` §3 "Açılış ekranı"). Windows'un açılış penceresi (yeşil
   degrade, `kasa-yazici.ps1`) ayrı: iki ekranın geçişi gerçek kasada bir kez görülmeli.
 
+- **28 Kasım 2026: giderler gün sonu penceresinden de girilir.** Ayrıntılı gün sonu penceresinde karoların altında
+  günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle" (`kasa.hareket`); Kasa'nın hareket penceresi gün sonu
+  penceresinin üstünde açılır, kayıt aynı uç. Girilen sayım silinmez, beklenen nakit ve fark yenilenir; Z ve ladmin
+  gövdesi var olan yoldan (`cashMoves`, sözleşme aynı). Rehberde sayımdan önce "Gün içindeki harcama ve teslimleri
+  girin" adımı. Kör kasada ekleme çalışır, rakam görünmez (`tests/gun-sonu-gider.test.ts`, `docs/02-PLAN.md`). Basılı
+  rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) bu sürümle yeniden basılmalı: depoda üreticisi yok, adımlar
+  `src/pages/cash/DayCloseGuide.tsx` `DAY_CLOSE_STEPS`'te.
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
