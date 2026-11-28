@@ -1560,11 +1560,12 @@ async function withStats(shop: string, snap: Snapshot, stamp?: number): Promise<
 }
 
 /**
- * Seçicide görünen dükkânlar: özeti hâlâ duran (son itmesi özetin ömründen yeni). Merkez'e bağlanmadan önceki `default`
- * özeti ya da kaldırılan kasa yedi gün sonra listeden kendiliğinden düşer
+ * Seçicide görünen dükkânlar: özeti hâlâ duran (özetin son yazımı ya da süre uzatması, `w`, özetin ömründen yeni; eski
+ * kayıtta kasanın son itmesi). Merkez'e bağlanmadan önceki `default` özeti ya da kaldırılan kasa yedi gün sonra listeden
+ * kendiliğinden düşer
  */
 export function liveShops(vs: Versions, now = Date.now()): string[] {
-  return Object.keys(vs.map).filter((id) => now - vs.map[id]!.at <= SNAPSHOT_TTL_S * 1000);
+  return Object.keys(vs.map).filter((id) => now - (vs.map[id]!.w || vs.map[id]!.at) <= SNAPSHOT_TTL_S * 1000);
 }
 
 /** Merkez'deki kayıt ve nabız (ad, son görülme, sürüm): tek MGET; okunamayan alan null */
