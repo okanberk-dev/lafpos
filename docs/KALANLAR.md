@@ -169,8 +169,10 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internet
   yazıcısı'nda listelenmeli ve "Fiş buradan" yazmalı; "Deneme fişi yazdır" kasa bilgisayarında basılınca kâğıt çıkmalı.
   28 Kasım 2026'dan beri: Yazarkasa POS › "Kurulumu yap"ın son adımı "Fiş yazıcısı" yazıcıyı adıyla göstermeli, adımın
   altındaki "Deneme fişi yazdır" kâğıt çıkarmalı (kodda ve CI'da denendi, gerçek kâğıt çıkışı yalnız kafede görülür).
-  Kasa açıkken yazıcıyı çıkarıp takın: yarım dakika içinde Ayarlar ve yedek › Fiş yazıcısı'nda "Son bildirim" yenilenmeli
-  ve kasa programının günlüğünde `yazicilar degisti: yeniden bildiriliyor` olmalı (bekçi sürümü 9). Windows CI bunu
+  Kasa açıkken bilgisayara yeni bir yazıcı kurulunca (Windows'un yazıcı listesine eklenince) yarım dakika içinde Ayarlar
+  ve yedek › Fiş yazıcısı'nda görünmeli, "Son bildirim" yenilenmeli ve kasa programının günlüğünde `yazicilar degisti:
+  yeniden bildiriliyor` olmalı (bekçi sürümü 9). Zaten kurulu yazıcıyı aynı girişe çıkarıp takmak listeyi değiştirmez
+  (Windows yazıcı kaydını tutar): "Son bildirim" yenilenmez, bu beklenen durumdur. Windows CI bunu
   yönetici hesabında dener; kafedeki standart kullanıcı hesabında yazıcı kaydı okunamazsa günlükte bir kez `yazici
   listesi okunamadi` yazar, liste eskisi gibi kasa açılırken yenilenir.
 - **Şimdi güncelle:** bu sürümden sonraki ilk yayında Ayarlar ve yedek › Sürüm ve güncelleme › "Şimdi güncelle";

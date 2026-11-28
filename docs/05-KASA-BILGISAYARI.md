@@ -359,7 +359,8 @@ kapıları, kullanıcının `HKCU\Printers\Connections` ağ yazıcısı bağlant
 eder (kısayol zaten bildirdi); imza değişince ve sunucu cevap verirken `Send-Printers` listeyi yeniden bildirir ve
 seçilen fiş yazıcısını varsayılan yapar (kısayoldaki adımın aynısı; 15 sn'ye kadar süren Win32_Printer sorgusu yalnız
 o zaman). Windows yazıcıyı ekledikten sonra yarım dakika içinde Ayarlar ve yedek › Fiş yazıcısı'nda ve "Kurulumu yap"ta
-görünür; günlükte `yazicilar degisti: yeniden bildiriliyor`. Kayıt okunamazsa (izin) aynı hata günlüğe bir kez yazılır,
+görünür; günlükte `yazicilar degisti: yeniden bildiriliyor`. Zaten kurulu yazıcıyı çıkarıp takmak imzayı değiştirmez
+(Windows yazıcı kaydını tutar): liste yenilenmez, gerek de yoktur. Kayıt okunamazsa (izin) aynı hata günlüğe bir kez yazılır,
 bekçi sürer, liste kısayol açılırken yenilenir. Yeni betik güncellemeyle gelir, bekçi kendini yeniler (sürüm 5'ten
 beri). Windows CI kasa açıkken bir yazıcı ekleyip bekçinin bildirdiğini dener (`ci-kurulum.mjs` D8; testler
 `tests/masaustu-programi.test.ts`).

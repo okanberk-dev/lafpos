@@ -10,7 +10,7 @@
 #            kapanir), musteri ekrani, yazicilar. Yazici sorgusu 15 sn'ye kadar surebilir: pencereyi bekletmez. Sunucu 90
 #            sn'de acilmazsa pencere acilmaz: bekci sunucu gelince acar (hata sayfasi kalmaz).
 #   -Bekci   Arka plan bekcisi: kisayolun istedigi kasa penceresini sunucu gelince acar, musteri ekranini kasa penceresi
-#            aciktayken acik tutar (tek bekci); kasa acikken takilan ya da cikarilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
+#            aciktayken acik tutar (tek bekci); kasa acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
 #            (sahibin istegi, 28 Kas 2026: kapatinca kapansin, ben acinca acilsin). Pencere COKERSE (tarayici sureci hatayla
 #            ya da zorla biterse) yeniden acar (28 Kas 2026; Get-KasaKapanis). Diskteki betik degisirse (otomatik guncelleme)
 #            yenisiyle yeniden baslar: yeni surum oturum kapanmayi beklemez.
@@ -268,7 +268,7 @@ function Stop-TemporaryDisplayWatcher($surecler = $null) {
 # kasa penceresini yeniden acmaz (yalniz kisayolun istegiyle acar), kasa penceresi kapaninca musteri ekranini da kapatir;
 # 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar;
 # 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu); 9 (28 Kas 2026): kasa
-# acikken takilan ya da cikarilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap)
+# acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap)
 $BekciSurumu = 9
 $BekciKisayolu = 'AsilPOS Kasa Bekcisi.lnk'
 $EskiAd = 'LafPOS' # eski-ad: ad degisikliginden onceki kisayol ve menu adi
@@ -977,7 +977,8 @@ if ($Bekci) {
       if ($m -ne $sonHata) { Write-Log $m }
       $sonHata = $m
     }
-    # Yazicilar (bekci surumu 9): kasa acikken takilan ya da cikarilan yazici yarim dakika icinde AsilPOS'a gider
+    # Yazicilar (bekci surumu 9): kasa acikken Windows'a eklenen ya da kaldirilan yazici yarim dakika icinde AsilPOS'a
+    # gider; kurulu yaziciyi cikarip takmak imzayi degistirmez (Windows yazici kaydini tutar), yeniden bildirilmez
     # (Yonetim > Yazarkasa POS > Kurulumu yap ve Ayarlar > Fis yazicisi onu gorur). Imza her turda okunur; degisince ve
     # sunucu cevap veriyorsa yeniden bildirilir. Sunucu yoksa imza eski kalir: sonraki turda yeniden denenir
     try {

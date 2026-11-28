@@ -124,7 +124,7 @@ function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
       </span>
       <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
         {d?.reportedAt ? `Yazıcı listesi kasa bilgisayarından gelir, son bildirim ${fmtDateTime(d.reportedAt)}. ` : 'Kasa bilgisayarı henüz yazıcı bildirmedi. '}
-        Liste AsilPOS Kasa açılırken, kasa açıkken de yazıcı takılıp çıkarılınca yarım dakika içinde yenilenir. Az önce takılan yazıcı görünmüyorsa AsilPOS Kasa’yı kapatıp açın,
+        Liste AsilPOS Kasa açılırken, kasa açıkken de bilgisayara yeni yazıcı kurulunca yarım dakika içinde yenilenir. Az önce takılan yazıcı görünmüyorsa AsilPOS Kasa’yı kapatıp açın,
         sonra yeniden “Kurulumu yap”a basın. Deneme fişini kasa bilgisayarında basın
       </span>
     </span>

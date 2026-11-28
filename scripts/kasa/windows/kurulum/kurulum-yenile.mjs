@@ -62,7 +62,8 @@ export const MENU = { yeni: 'AsilPOS', eski: 'LafPOS' }; // eski-ad
  * çöken kasa penceresini yeniden açar, kullanıcının kapattığını açmaz (sürecin çıkış kodu ve profilin exit_type'ı);
  * kararlarını kasa programının günlüğüne yazar. 8 (28 Kas 2026): kasa bilgisayarı modunun kullanıcı bölümünü uygular
  * (duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi, bildirimler, dokunmatik klavye; kasa-bilgisayari.ps1). 9 (28 Kas
- * 2026): kasa açıkken takılan ya da çıkarılan yazıcıyı yarım dakika içinde yeniden bildirir ("Kurulumu yap" görsün)
+ * 2026): kasa açıkken Windows'a eklenen ya da kaldırılan yazıcıyı yarım dakika içinde yeniden bildirir ("Kurulumu yap"
+ * görsün)
  */
 export const WATCHER_VERSION = 9;
 /** Kurulumların isteğe bağlı kısayol grupları: masaüstündeki kasa ve oturum açılınca kasa (bekçisiyle) */

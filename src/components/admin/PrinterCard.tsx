@@ -15,7 +15,7 @@ import { toast } from '@/lib/toast';
 
 /**
  * Yönetim › Ayarlar ve yedek › Fiş yazıcısı (Windows kurulumu; server/lib/yazici.ts). Kasa ekranı açılırken kısayol
- * bilgisayardaki yazıcıları bildirir (kasa açıkken yazıcı takılıp çıkarılınca bekçi de); burada biri seçilir (ya da tek
+ * bilgisayardaki yazıcıları bildirir (kasa açıkken Windows'a yazıcı eklenip kaldırılınca bekçi de); burada biri seçilir (ya da tek
  * fiş yazıcısı kendiliğinden seçilir) ve Windows'un varsayılan yazıcısı yapılır. Chrome'un sessiz yazdırması fişi, Z'yi
  * ve X'i ona basar
  */
