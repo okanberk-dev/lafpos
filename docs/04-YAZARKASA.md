@@ -327,6 +327,9 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    ara" ve "Bağlantıyı dene" hangisinin açık olduğunu söyler.
 3. **Eşleştir** (cihazda onay ekranı açılır, kasiyer onaylar; AsilPOS en çok 2 dk bekler), **Bağlantıyı dene** (cihaz
    yanıt veriyor mu, eşleştirme geçerli mi, cihazdaki ödeme araçları). Testler: `tests/pavo-panel.test.ts`.
+   Tek düğmeyle de olur: **Pavo’yu kur** (seri no, isteğe bağlı adres; `POST /api/okc/pavo/kur`) adımları sırayla yapar:
+   Cihazı ağda bul, Adres ve seri no, Eşleştirme, Bağlantı ve ödeme araçları, sonra **Fiş yazıcısı** (§9.2 adım 6; 28
+   Kasım 2026). Yazıcı adımı yazarkasa adımları yarım kalsa da değerlendirilir ve kurulumun sonucunu değiştirmez.
 4. İlk satışı küçük tutarla deneyin: cihaz gerçek e-Arşiv belgesi keser. "Cihazın son yanıtları" (yönetim
    sayfasının altında) yanıtın alanlarını gösterir; tanınmayan biçim orada görünür.
 5. **Gün sonu (banka)** kartı: "Gün kapanınca cihazda gün sonu al" varsayılan açık; AsilPOS gün sonundan hemen sonra
@@ -573,7 +576,7 @@ Dokümanı, Banka / Yemek Uygulamaları, Sık Sorulan Sorular). Kod: köprü `se
 ### 9.2 Kurulum (tek düğme)
 
 Kasa bilgisayarına AsilPOS'u kurmak yeter; gerisini Yönetim › Yazarkasa POS › Token kablolu › **Kurulumu yap** yapar
-(`POST /api/okc/token-kablo/kur`, arka planda; adımlar kartta canlı). Kasa sunucusu SYSTEM olarak çalıştığı için
+(`POST /api/okc/token-kablo/kur`, arka planda; adımlar kartta canlı; son adım fiş yazıcısı). Kasa sunucusu SYSTEM olarak çalıştığı için
 (Görev Zamanlayıcı, `asilpos.nsi`) kurulumlar onay penceresi açmadan sessiz yapılır; dosyalar
 `C:\ProgramData\LafPOS\token-kablo`'da:
 
@@ -604,6 +607,32 @@ Kasa bilgisayarına AsilPOS'u kurmak yeter; gerisini Yönetim › Yazarkasa POS 
    ekranında; X30TR'de Satış Uygulamaları › "TokenX Connect Uygulaması (Kablolu)" açık ("Sepet bekleniyor"), ADB kapalı,
    cihazdaki izin sorusu onaylı.
 5. **Kısımlar, yemek kartları ve bağlantı** (§9.1); patron bastıysa bağlantı her durumda Token kabloluya geçer.
+6. **Fiş yazıcısı** (28 Kasım 2026, sahibin isteği: "Kurulumu yap fiş yazıcısını da bulsun ve oradan denenebilsin"; Pavo’yu
+   kur'un da son adımı). Kasa programının son bildirdiği yazıcı listesinden (`server/lib/yazici.ts` `printerSetupStep`,
+   seçim kuralı `pickReceiptPrinter`, docs/05-KASA-BILGISAYARI.md §3 "Fiş yazıcısı"):
+   - tek fiş yazıcısı: **tamam**, "POS-80C · kendiliğinden seçildi" (Ayarlar'dan seçildiyse "· seçildi");
+   - birden çok yazıcı: kullanılacak belliyse (seçilen ya da adından fiş yazıcısı olduğu anlaşılan) **tamam** ve sayısı
+     ("· bilgisayarda 2 yazıcı var"); belli değilse **uyarı** ("fişin çıkacağı seçilmedi"). Adımın altındaki
+     **Yazıcıyı değiştir** (seçilmediyse "Yazıcıyı seç") Ayarlar ve yedek › Fiş yazıcısı kartına götürür
+     (`/yonetim/ayarlar#fis-yazicisi`);
+   - yazıcı görünmüyor (hiç bildirilmedi ya da yalnız PDF, XPS, OneNote, faks): **uyarı**, "Yazıcı görünmüyor: USB
+     kablosunu ve Windows sürücüsünü kontrol edin, sonra AsilPOS Kasa’yı kapatıp açın".
+
+   Uyarı hata değildir: yazarkasa adımları bittiyse kart yine "Kurulum tamamlandı" der, `ok` yalnız yazarkasa
+   adımlarından gelir (yazıcısız kasada Token ve Pavo kurulumu bugünkü gibi tamamlanır). Adım yazarkasa adımları yarım
+   kalsa da değerlendirilir (anında, diske ya da ağa gitmez). Adımın altında **Deneme fişi yazdır**: Ayarlar ve yedek ›
+   Fiş yazıcısı'ndakiyle aynı iş (ortak `useTestReceipt`, `src/lib/deneme-fisi.tsx`); basılınca karşılama sihirbazının
+   Fiş adımı tamamlanır (`POST /api/admin/yazici/deneme`). Adım koşu anının sonucudur; liste o andan beri değiştiyse
+   altında şimdiki yazıcı da yazılır ("Şu an fiş … yazıcısından çıkar").
+
+   **Liste ne zaman yenilenir:** yazıcıları sunucu (SYSTEM) göremez, kasa programı (oturumdaki kullanıcı) bildirir.
+   28 Kasım 2026'ya kadar yalnız AsilPOS Kasa kısayolu açılırken bildiriliyordu: kasa açıkken takılan yazıcı bayat
+   listede görünmüyor, "Kurulumu yap" onu bulamıyordu. Bekçi sürümü 9'dan beri kasa bekçisi her turda (15 sn) yazıcı
+   listesinin imzasını kayıt defterinden okur ve değişince yeniden bildirir: Windows sürücüyü kurup yazıcıyı ekledikten
+   sonra yarım dakika içinde listede. Adımın altındaki not bunu ve son bildirimin zamanını söyler; görünmüyorsa AsilPOS
+   Kasa kapatılıp açılır, sonra yeniden "Kurulumu yap"a basılır. Testler: `tests/yazici.test.ts` (adımın üç durumu,
+   Pavo’yu kur), `tests/token-kablo.test.ts` (Token kablolu koşusu: yazıcı yokken koşu düşmez), e2e
+   `/yonetim/yazarkasa#kurulum-yazici`. Gerçek kâğıt çıkışı yalnız kafede görülür.
 
 Kurulum sürerken kasa yeniden başlarsa (güncelleme) kayıtlı koşu açılışta "yarım kaldı" diye kapatılır; yoksa kart
 "Kurulum sürüyor"da kalır ve düğmeye basılamazdı (`closeStaleSetup`).

@@ -1,11 +1,20 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OrderDTO } from '@shared/types';
 import { deviceRoute, type DeviceRouteInput } from '@shared/odeme-fisi';
 import { KOPRU_PS1 } from '../server/okc/token-kablo-kopru';
 import { type BridgeProcess, commandLine, parseBridgeLine, parseFiscalInfo, TokenKablo, wireBasket } from '../server/okc/token-kablo';
+import { NO_PRINTER_HINT } from '../server/lib/yazici';
 import { type Harness, startApp } from './harness';
+
+// "Kurulumu yap" testte indirme yapmaz: Visual C++ ve Token kütüphanesi kurulu sayılır (gerçek kurulum Windows'ta,
+// token-surucu.yml); gerisi (köprü, cihaz, ayar, fiş yazıcısı) sahte köprüyle gerçek yoldan
+vi.mock('../server/okc/token-kablo-kurulum', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/okc/token-kablo-kurulum')>()),
+  ensureVcRuntime: async () => false,
+  ensureDll: async () => false,
+}));
 
 /**
  * Token kablolu (TokenX Connect Wire): köprünün satır protokolü, cihaz durumu, sepet ve sonuç; sahte köprüyle uçtan uca
@@ -359,5 +368,45 @@ describe('akış (sahte köprü)', () => {
     expect(r.json.error).toContain('Windows');
     kablo.configure({ supported: true });
     expect((await h.call('patron', 'PUT', '/okc/settings', { mode: 'liste' })).status).toBe(409);
+  });
+
+  type Run = { running: boolean; ok: boolean | null; steps: { key: string; label: string; status: string; detail: string | null }[] };
+  /** "Kurulumu yap"a basar, koşu bitene dek bekler (arka planda; durum sorgusunda) */
+  const kur = async (): Promise<Run> => {
+    await h.ok('patron', 'POST', '/okc/token-kablo/kur');
+    let run: Run | null = null;
+    for (let i = 0; i < 200; i++) {
+      run = (await h.ok<{ tokenKablo: { setup: Run | null } }>('patron', 'GET', '/okc/status')).tokenKablo.setup;
+      if (run && !run.running) return run;
+      await wait(10);
+    }
+    throw new Error(`kurulum bitmedi: ${JSON.stringify(run)}`);
+  };
+
+  it('Kurulumu yap: yazarkasa adımlarından sonra Fiş yazıcısı; yazıcı yoksa kurulum yine tamamlanır, adım uyarı verir', async () => {
+    const { setSyncState } = await import('../server/lib/settings');
+    fake.plug('AT00099999');
+    await until(() => kablo.connected);
+    setSyncState('kasa.yazicilar', { at: Date.now(), printers: [] });
+    const run = await kur();
+    expect(run.steps.map((x) => x.key)).toEqual(['vc', 'dll', 'kopru', 'cihaz', 'ayar', 'yazici']);
+    // Yazarkasa adımları ve sonucu bugünkü gibi; yazıcı yokluğu kurulumu düşürmez
+    expect(run.ok).toBe(true);
+    expect(run.steps.slice(0, 5).map((x) => x.status)).toEqual(['atlandi', 'atlandi', 'tamam', 'tamam', 'tamam']);
+    expect(run.steps.at(-1)).toEqual({ key: 'yazici', label: 'Fiş yazıcısı', status: 'uyari', detail: NO_PRINTER_HINT });
+    expect((await h.ok<{ provider: string }>('patron', 'GET', '/okc/status')).provider).toBe('tokenkablo');
+  });
+
+  it('Kurulumu yap: tek fiş yazıcısı kendiliğinden seçilir; birden çoksa seçilen söylenir', async () => {
+    const { setSyncState } = await import('../server/lib/settings');
+    const yazici = (Name: string, PortName = 'USB001') => ({ name: Name, port: PortName, driver: null, isDefault: false, offline: false });
+    setSyncState('kasa.yazicilar', { at: Date.now(), printers: [yazici('Microsoft Print to PDF', 'PORTPROMPT:'), yazici('POS-80C')] });
+    expect((await kur()).steps.at(-1)).toMatchObject({ status: 'tamam', detail: 'POS-80C · kendiliğinden seçildi' });
+    setSyncState('kasa.yazicilar', { at: Date.now(), printers: [yazici('POS-80C'), yazici('HP LaserJet')] });
+    await h.ok('patron', 'PUT', '/admin/yazici', { name: 'HP LaserJet' });
+    const run = await kur();
+    expect(run.ok).toBe(true);
+    expect(run.steps.at(-1)).toMatchObject({ status: 'tamam', detail: 'HP LaserJet · seçildi · bilgisayarda 2 yazıcı var' });
+    await h.ok('patron', 'PUT', '/admin/yazici', { name: null });
   });
 });
