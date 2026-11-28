@@ -154,6 +154,11 @@ Son güncelleme: 28 Kasım 2026.
   Kasa bekçisi (sürüm 9) kasa açıkken takılan yazıcıyı yarım dakika içinde yeniden bildirir (eskiden yalnız kasa
   kısayolu açılırken). Karşılama sihirbazında yazarkasa adımı Token kablolu kurulu ve çalışırken, Fiş adımı deneme fişi
   basılınca da tamamlanır (`docs/04-YAZARKASA.md` §9.2 adım 6, `docs/05-KASA-BILGISAYARI.md` §3).
+- **28 Kasım 2026: açılış ekranı yenilendi** (sahibin isteği: "lafpos.laffogato.net'e girerken 'AsilPOS yükleniyor'
+  diyor; orayı estetik ve yenilikçi şekilde aç"). Kasa, Uzaktan ve demo tek açılış ekranında: karo, ad, aşamaya bağlı
+  ilerleme çizgisi ve durum satırı; 8 sn'de yavaş, 20 sn'de Yeniden dene, yüklenemezse ve sunucuya bağlanılamazsa hata
+  hâli; uygulamanın biçemi ilk çizimi bekletmez (`DESIGN.md` §3 "Açılış ekranı"). Windows'un açılış penceresi (yeşil
+  degrade, `kasa-yazici.ps1`) ayrı: iki ekranın geçişi gerçek kasada bir kez görülmeli.
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 

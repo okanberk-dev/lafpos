@@ -38,9 +38,11 @@ const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : nul
  * Varsayılan görünümde olmayan durum (seçili masa, açık pencere, ikinci sekme): adres açılır, `act` sayfayı o duruma
  * getirir, sonra aynı denetimler koşar (taşma, 44 px, konsol). Görüntü `…-<adres>-<ad>.png`; `--routes=` adresle
  * (adresin bütün durumları) ya da `adres#ad` ile seçer. Rapor sekmesi adreste değil cihazda saklanır
- * (`reports.key`): sekmeye basılır, aynı bağlamda sonraki ekranlar etkilenmesin diye durum adresinden sonra gelir
+ * (`reports.key`): sekmeye basılır, aynı bağlamda sonraki ekranlar etkilenmesin diye durum adresinden sonra gelir.
+ * `opts.settle: false`: durumdan sonra yüklemenin bitmesi beklenmez (açılış ekranı bilerek açık kalır); `opts.allow`:
+ * durumun kendi kurduğu hatalar (bilerek düşürülen istek ve konsoldaki karşılığı) sorun sayılmaz
  */
-const state = (path, name, act) => ({ path, name, act });
+const state = (path, name, act, opts = {}) => ({ path, name, act, ...opts });
 
 /**
  * Ayrıntılı gün sonu penceresi (sahibin isteği, 25 Kasım 2026): kapanış bildiriminin "Gün sonu al"ı gibi adresle açılır
@@ -253,6 +255,76 @@ const acilisStates = [
   }),
 ];
 
+/**
+ * Açılış ekranı (DESIGN.md §3 "Açılış ekranı"): açılış verisi beklenirken ("Menü ve masalar alınıyor"), sunucuya
+ * bağlanılamayınca (React'teki eşi, Yeniden dene), program dosyası yüklenemeyince (index.html'in kendi hata hâli) ve
+ * yavaş bağlantıda (8 sn'de "Bağlantı yavaş, bekleniyor", 20 sn'de Yeniden dene; saat sahte, beklenmez). İstekler
+ * sayfada bekletilir ya da düşürülür, sunucuya dokunulmaz. Listenin sonunda: sahte saat bağlamın kalanında durur
+ */
+const acilisHazirla = async (page, kur) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await kur?.();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+};
+// Açılış verisi bir kez hiç yanıtlanmaz: açılış ekranı o aşamada kalır. Her yakalama sayılı (`times`): sonraki durumun
+// ilk açılışına sızmaz
+const acilisVeriBekler = (page) => page.route('**/api/bootstrap', () => {}, { times: 1 });
+// Denetimler açılış ekranı tam görününce: içerik 140 ms sonra belirir (giriş hareketi bitmeden yazı saydam sayılır)
+const acilisGorunur = (page, sel) =>
+  page.waitForFunction((s) => {
+    const el = document.querySelector(s);
+    return !!el && [el, ...el.querySelectorAll('.acilis-marka, .acilis-ad, .acilis-alt')].every((e) => getComputedStyle(e).opacity === '1');
+  }, sel, { timeout: 5000 });
+const acilisEkrani = [
+  state(
+    '/masalar',
+    'acilis',
+    async (page) => {
+      await acilisHazirla(page, () => acilisVeriBekler(page));
+      await page.locator('#acilis[data-asama="veri"]').waitFor({ timeout: 8000 });
+      await acilisGorunur(page, '#acilis');
+    },
+    { settle: false },
+  ),
+  state(
+    '/masalar',
+    'acilis-hata',
+    async (page) => {
+      // İlk istek ve sorgunun tek yeniden denemesi
+      await acilisHazirla(page, () => page.route('**/api/bootstrap', (route) => route.fulfill({ status: 503, json: { error: 'Sunucu yanıt vermiyor' } }), { times: 2 }));
+      await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 8000 });
+      await acilisGorunur(page, '.acilis--sayfa');
+    },
+    { allow: /\b503\b/ },
+  ),
+  state(
+    '/masalar',
+    'acilis-yuklenemedi',
+    async (page) => {
+      await acilisHazirla(page, () => page.route('**/assets/index-*.js', (route) => route.abort(), { times: 1 }));
+      await page.locator('#acilis[data-durum="hata"]').getByRole('alert').filter({ hasText: 'AsilPOS açılamadı' }).waitFor({ timeout: 8000 });
+      await acilisGorunur(page, '#acilis');
+    },
+    { settle: false, allow: /ERR_FAILED/ },
+  ),
+  state(
+    '/masalar',
+    'acilis-yavas',
+    async (page) => {
+      await page.clock.install();
+      await acilisHazirla(page, () => acilisVeriBekler(page));
+      await page.locator('#acilis[data-asama="veri"]').waitFor({ timeout: 8000 });
+      await page.clock.runFor(21_000);
+      await page.locator('#acilis[data-yavas="2"]').waitFor({ timeout: 5000 });
+      await page.clock.runFor(1000);
+      await acilisGorunur(page, '#acilis');
+      // Yavaş satırı saydamlıkla gelir (0,4 sn; hareket azaltmada hemen)
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#acilis .acilis-yavas')).opacity === '1', null, { timeout: 5000 });
+    },
+    { settle: false },
+  ),
+];
+
 const ROUTES = {
   giris: ['/giris'],
   patron: [
@@ -426,6 +498,7 @@ const ROUTES = {
     }),
     state('/yardim', 'arama', (page) => page.getByRole('searchbox', { name: 'Sorularda ara' }).fill('yazıcı', { timeout: 5000 })),
     ...acilisStates,
+    ...acilisEkrani,
   ],
   garson: [
     '/masalar',
@@ -458,6 +531,7 @@ const ROUTES = {
     '/cihaz',
     '/yardim',
     closingReminder,
+    ...acilisEkrani,
   ],
   bar: ['/mutfak', state('/mutfak', 'hazir', (page) => page.getByRole('tab', { name: /^Hazır/ }).click({ timeout: 5000 })), state('/mutfak', 'gecmis', (page) => page.getByRole('tab', { name: /^Geçmiş/ }).click({ timeout: 5000 })), barLight],
 };
@@ -498,7 +572,7 @@ async function sweep(server, api, seed, browser) {
         if (extra) {
           try {
             await extra.act(page);
-            await settle(page);
+            if (extra.settle !== false) await settle(page);
           } catch (e) {
             problems.push(`durum kurulamadı (${extra.name}): ${String(e?.message ?? e).split('\n')[0]}`);
           }
@@ -529,7 +603,7 @@ async function sweep(server, api, seed, browser) {
         }
         await page.screenshot({ path: join(outDir, `${viewport}-${role}-${slug(route)}${extra ? `-${extra.name}` : ''}.png`) });
         pages++;
-        for (const p of problems) failures.push(`${where}: ${p}`);
+        for (const p of problems) if (!extra?.allow?.test(p)) failures.push(`${where}: ${p}`);
       }
       await context.close();
     }
