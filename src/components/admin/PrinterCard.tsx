@@ -1,36 +1,36 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Printer } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Field';
 import { ErrorState, Skeleton } from '@/components/ui/misc';
-import { errorMessage, get, put } from '@/lib/api';
+import { errorMessage, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { printNow, TestReceipt } from '@/lib/print';
+import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, type PrinterView, useTestReceipt } from '@/lib/deneme-fisi';
 import { toast } from '@/lib/toast';
-
-interface PrinterView {
-  reportedAt: number | null;
-  printers: { name: string; port: string | null; driver: string | null; isDefault: boolean; offline: boolean }[];
-  chosen: string | null;
-  effective: string | null;
-  auto: boolean;
-}
-
-const VIRTUAL = /pdf|xps|onenote|fax|faks|send to|document writer|anydesk|teamviewer|microsoft print/i;
 
 /**
  * Yönetim › Ayarlar ve yedek › Fiş yazıcısı (Windows kurulumu; server/lib/yazici.ts). Kasa ekranı açılırken kısayol
- * bilgisayardaki yazıcıları bildirir; burada biri seçilir (ya da tek fiş yazıcısı kendiliğinden seçilir) ve kasa ekranı
- * açılırken Windows'un varsayılan yazıcısı yapılır. Chrome'un sessiz yazdırması fişi, Z'yi ve X'i ona basar
+ * bilgisayardaki yazıcıları bildirir (kasa açıkken yazıcı takılıp çıkarılınca bekçi de); burada biri seçilir (ya da tek
+ * fiş yazıcısı kendiliğinden seçilir) ve Windows'un varsayılan yazıcısı yapılır. Chrome'un sessiz yazdırması fişi, Z'yi
+ * ve X'i ona basar
  */
 export function PrinterCard() {
   const qc = useQueryClient();
   const boot = useBoot();
-  const q = useQuery({ queryKey: ['admin', 'yazici'], queryFn: () => get<PrinterView>('/admin/yazici') });
+  const q = useQuery(printerQuery);
+  const test = useTestReceipt();
+  const { hash } = useLocation();
+  const loaded = !!q.data;
+  // "Yazıcıyı değiştir"le gelince kart görünür olur (sayfa ayarların başında açılır)
+  useEffect(() => {
+    if (!loaded || hash !== `#${PRINTER_CARD_ID}`) return;
+    document.getElementById(PRINTER_CARD_ID)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [loaded, hash]);
   const [saving, setSaving] = useState<string | null>(null);
   const [savingOpt, setSavingOpt] = useState(false);
   const d = q.data;
@@ -63,21 +63,13 @@ export function PrinterCard() {
       setSaving(null);
     }
   };
-  /** Deneme fişi de ayardaki yoldan: doğrudan basılamadıysa söylenir (tarayıcıdan basıldı) */
-  const testPrint = async () => {
-    try {
-      const how = await printNow(<TestReceipt boot={boot} printer={d?.effective ?? null} />);
-      if (how === 'direct') toast.ok('Deneme fişi yazıcıya doğrudan gönderildi');
-      else if (boot.settings.receiptDirect) toast.warn('Yazıcıya doğrudan ulaşılamadı; fiş tarayıcıdan basıldı. Yazıcının ağ adresini ve açık olduğunu kontrol edin');
-    } catch (e) {
-      toast.err(errorMessage(e));
-    }
-  };
-  const real = (d?.printers ?? []).filter((p) => !VIRTUAL.test(`${p.name} ${p.driver ?? ''} ${p.port ?? ''}`));
+  const real = (d?.printers ?? []).filter((p) => !isVirtualPrinter(p));
   const others = (d?.printers ?? []).filter((p) => !real.includes(p));
 
   return (
     <Card
+      id={PRINTER_CARD_ID}
+      className="scroll-mt-24"
       title="Fiş yazıcısı"
       subtitle="Kablolu (USB) ya da ağdaki yazıcı; fiş, Z ve X önizlemesiz buradan çıkar"
       actions={d ? <Badge tone={d.effective ? 'success' : 'warning'} dot>{d.effective ? (d.auto ? 'Kendiliğinden seçildi' : 'Seçildi') : 'Seçilmedi'}</Badge> : undefined}
@@ -134,7 +126,7 @@ export function PrinterCard() {
             </>
           )}
           <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-3 max-sm:[&>*]:grow">
-            <Button icon={<Printer className="size-4" />} onClick={() => void testPrint()}>
+            <Button icon={<Printer className="size-4" />} loading={test.busy} onClick={() => void test.print(d.effective)}>
               Deneme fişi yazdır
             </Button>
             {d.chosen && (

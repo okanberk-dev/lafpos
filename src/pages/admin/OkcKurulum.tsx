@@ -1,14 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Cable, CheckCircle2, Circle, Loader2, MinusCircle, RotateCw, Save, Wand2, XCircle } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Cable, CheckCircle2, Circle, Loader2, MinusCircle, Printer, RotateCw, Save, Wand2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { fmtDateTime } from '@shared/time';
 import { TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/misc';
 import { Badge, Card, DefRow } from '@/components/admin/ui';
 import { errorMessage, post, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, useTestReceipt } from '@/lib/deneme-fisi';
+import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 
 /**
@@ -17,7 +21,8 @@ import { toast } from '@/lib/toast';
  * Ayrıntı: docs/04-YAZARKASA.md §8.6, §9.
  */
 
-export type StepStatus = 'bekliyor' | 'suruyor' | 'tamam' | 'atlandi' | 'hata';
+/** `uyari`: adım bitti ama dikkat ister (fiş yazıcısı görünmüyor); kurulumu düşürmez */
+export type StepStatus = 'bekliyor' | 'suruyor' | 'tamam' | 'atlandi' | 'hata' | 'uyari';
 export interface SetupRun {
   device: 'tokenkablo' | 'pavo';
   running: boolean;
@@ -51,7 +56,10 @@ const PHASE: Record<KabloPhase, { label: string; tone: 'success' | 'warning' | '
   hata: { label: 'Hata', tone: 'danger' },
 };
 
-/** Kurulum adımları: durum simgesi, ad, ayrıntı (hata kırmızı); sıra listeyle söylenir */
+/**
+ * Kurulum adımları: durum simgesi, ad, ayrıntı (hata kırmızı, uyarı kehribar simgeli); sıra listeyle söylenir. Fiş
+ * yazıcısı adımı bitince altında deneme fişi ve yazıcı seçimi (`PrinterStepActions`)
+ */
 export function SetupSteps({ run }: { run: SetupRun }) {
   return (
     <ol className="space-y-2" aria-live="polite">
@@ -60,6 +68,8 @@ export function SetupSteps({ run }: { run: SetupRun }) {
           <span className="mt-0.5 shrink-0">
             {st.status === 'tamam' ? (
               <CheckCircle2 aria-label="Tamam" className="size-4 text-[var(--admin-success)]" />
+            ) : st.status === 'uyari' ? (
+              <AlertTriangle aria-label="Uyarı" className="size-4 text-[var(--admin-warning)]" />
             ) : st.status === 'hata' ? (
               <XCircle aria-label="Hata" className="size-4 text-[var(--admin-danger-ink)]" />
             ) : st.status === 'suruyor' ? (
@@ -74,10 +84,50 @@ export function SetupSteps({ run }: { run: SetupRun }) {
             <span className={cn('font-medium', st.status === 'bekliyor' ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-text)]')}>{st.label}</span>
             {st.status === 'atlandi' && <span className="text-[var(--admin-text-mute)]"> · gerekmedi</span>}
             {st.detail && <span className={cn('block text-[13px] [overflow-wrap:anywhere]', st.status === 'hata' ? 'text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-soft)]')}>{st.detail}</span>}
+            {st.key === 'yazici' && (st.status === 'tamam' || st.status === 'uyari') && !REMOTE && <PrinterStepActions step={st} />}
           </span>
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * Fiş yazıcısı adımının altı: deneme fişi (Ayarlar ve yedek › Fiş yazıcısı'ndakiyle aynı, `useTestReceipt`), birden
+ * çok yazıcı varsa "Yazıcıyı değiştir" (o karta götürür) ve listenin ne zaman yenilendiği. Adım koşu anının sonucudur;
+ * yazıcı listesi o andan beri değiştiyse şimdiki durum da yazılır
+ */
+function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
+  const q = useQuery(printerQuery);
+  const test = useTestReceipt();
+  const d = q.data;
+  const real = (d?.printers ?? []).filter((p) => !isVirtualPrinter(p));
+  const effective = d?.effective ?? null;
+  // Koşudan sonra değişti mi: adımda başka yazıcı ya da uyarı varken şimdi yazıcı belli, ya da tersi
+  const changed = !!d && (effective ? step.status !== 'tamam' || !step.detail?.startsWith(`${effective} · `) : step.status === 'tamam');
+  return (
+    <span className="mt-2 block space-y-2">
+      {changed && (
+        <span className="block text-[13px] text-[var(--admin-text)] [overflow-wrap:anywhere]">
+          {effective ? `Şu an fiş ${effective} yazıcısından çıkar` : 'Şu an fişin çıkacağı yazıcı belli değil'}
+        </span>
+      )}
+      <span className="flex flex-wrap gap-2 max-sm:[&>*]:grow">
+        <Button size="sm" icon={<Printer className="size-4" />} loading={test.busy} onClick={() => void test.print(effective)}>
+          Deneme fişi yazdır
+        </Button>
+        {real.length > 1 && (
+          <Link to={`/yonetim/ayarlar#${PRINTER_CARD_ID}`} className={buttonClass('ghost', 'sm')}>
+            {effective ? 'Yazıcıyı değiştir' : 'Yazıcıyı seç'}
+          </Link>
+        )}
+      </span>
+      <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
+        {d?.reportedAt ? `Yazıcı listesi kasa bilgisayarından gelir, son bildirim ${fmtDateTime(d.reportedAt)}. ` : 'Kasa bilgisayarı henüz yazıcı bildirmedi. '}
+        Liste AsilPOS Kasa açılırken, kasa açıkken de yazıcı takılıp çıkarılınca yarım dakika içinde yenilenir. Az önce takılan yazıcı görünmüyorsa AsilPOS Kasa’yı kapatıp açın,
+        sonra yeniden “Kurulumu yap”a basın. Deneme fişini kasa bilgisayarında basın
+      </span>
+    </span>
   );
 }
 
