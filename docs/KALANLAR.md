@@ -147,6 +147,13 @@ Son güncelleme: 28 Kasım 2026.
   bildirimler, dokunmatik klavye (kasa bekçisi). Önceki değerler bir kez saklanır; "Eski hâline döndür" ve iki kaldırıcı
   geri koyar. Yeni kurulumda açık, var olan kurulumda (Marina) kapalı: güncelleme Windows ayarına dokunmaz. Windows CI
   uygula, ikinci uygula, geri al, temiz kurulum ve iki kaldırıcıyı dener (`docs/05-KASA-BILGISAYARI.md` §10).
+- **28 Kasım 2026: "Kurulumu yap" fiş yazıcısını da bulur, deneme fişi oradan basılır.** Sahibin isteği. Yönetim ›
+  Yazarkasa POS'ta Token kablolu ve Pavo kurulumunun son adımı **Fiş yazıcısı**: tek yazıcı "POS-80C · kendiliğinden
+  seçildi", birden çoksa seçilen ve "Yazıcıyı değiştir" (Ayarlar ve yedek › Fiş yazıcısı), yazıcı yoksa uyarı (hata
+  değil; yazarkasa kurulumu yine tamamlanır). Adımın altında "Deneme fişi yazdır" (Ayarlar'dakiyle aynı ortak kanca).
+  Kasa bekçisi (sürüm 9) kasa açıkken takılan yazıcıyı yarım dakika içinde yeniden bildirir (eskiden yalnız kasa
+  kısayolu açılırken). Karşılama sihirbazında yazarkasa adımı Token kablolu kurulu ve çalışırken, Fiş adımı deneme fişi
+  basılınca da tamamlanır (`docs/04-YAZARKASA.md` §9.2 adım 6, `docs/05-KASA-BILGISAYARI.md` §3).
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
@@ -160,6 +167,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internet
   deneme satışı ve "Cihazın son yanıtları". Ağda aramanın gerçek N86'yı bulduğu ilk kurulumda görülür.
 - **Fiş yazıcısı:** yazıcı USB ile takılı ve sürücüsü kurulu; kasa ekranını kapatıp açınca Ayarlar ve yedek › Fiş
   yazıcısı'nda listelenmeli ve "Fiş buradan" yazmalı; "Deneme fişi yazdır" kasa bilgisayarında basılınca kâğıt çıkmalı.
+  28 Kasım 2026'dan beri: Yazarkasa POS › "Kurulumu yap"ın son adımı "Fiş yazıcısı" yazıcıyı adıyla göstermeli, adımın
+  altındaki "Deneme fişi yazdır" kâğıt çıkarmalı (kodda ve CI'da denendi, gerçek kâğıt çıkışı yalnız kafede görülür).
+  Kasa açıkken yazıcıyı çıkarıp takın: yarım dakika içinde Ayarlar ve yedek › Fiş yazıcısı'nda "Son bildirim" yenilenmeli
+  ve kasa programının günlüğünde `yazicilar degisti: yeniden bildiriliyor` olmalı (bekçi sürümü 9). Windows CI bunu
+  yönetici hesabında dener; kafedeki standart kullanıcı hesabında yazıcı kaydı okunamazsa günlükte bir kez `yazici
+  listesi okunamadi` yazar, liste eskisi gibi kasa açılırken yenilenir.
 - **Şimdi güncelle:** bu sürümden sonraki ilk yayında Ayarlar ve yedek › Sürüm ve güncelleme › "Şimdi güncelle";
   gün kapalıyken bir dakika içinde kurulup "Yeni sürüm kuruldu · Yenile" demeli.
 - **Sorusuz kurulum dosyası (28 Kasım 2026):** ilk gerçek Windows'ta pencereli kurulumda Windows'un izin sorusundan

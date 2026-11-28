@@ -350,6 +350,26 @@ kez). Yazıcı adımı hata verirse kasa programının günlüğüne yazılıp g
 yeniden yazar (`kurulum-yenile.mjs`). Chrome bir yazıcıya elle
 basıldıysa "son kullanılan"ı hatırlayabilir: yazdırma önizlemesini kapatan Chrome ayarını açmayın.
 
+**Kasa açıkken takılan yazıcı (28 Kasım 2026; bekçi sürümü 9).** Yazıcıları yalnız oturumdaki kullanıcının süreci
+görür (sunucu SYSTEM olarak çalışır, kullanıcının varsayılan yazıcısını da ayarlayamaz). Liste eskiden yalnız AsilPOS Kasa
+kısayolu açılırken bildiriliyordu: kasa açıkken takılan yazıcı bayat listede görünmüyor, Yazarkasa POS › "Kurulumu yap"
+onu bulamıyordu. Artık kasa bekçisi (`app\kasa-yazici.ps1 -Bekci`) her turda (15 sn) yazıcı listesinin imzasını kayıt
+defterinden okur (`Get-YaziciImzasi`: `HKLM\SYSTEM\CurrentControlSet\Control\Print\Printers` altındaki yazıcılar ve
+kapıları, kullanıcının `HKCU\Printers\Connections` ağ yazıcısı bağlantıları; milisaniyeler sürer). İlk turda yalnız not
+eder (kısayol zaten bildirdi); imza değişince ve sunucu cevap verirken `Send-Printers` listeyi yeniden bildirir ve
+seçilen fiş yazıcısını varsayılan yapar (kısayoldaki adımın aynısı; 15 sn'ye kadar süren Win32_Printer sorgusu yalnız
+o zaman). Windows yazıcıyı ekledikten sonra yarım dakika içinde Ayarlar ve yedek › Fiş yazıcısı'nda ve "Kurulumu yap"ta
+görünür; günlükte `yazicilar degisti: yeniden bildiriliyor`. Kayıt okunamazsa (izin) aynı hata günlüğe bir kez yazılır,
+bekçi sürer, liste kısayol açılırken yenilenir. Yeni betik güncellemeyle gelir, bekçi kendini yeniler (sürüm 5'ten
+beri). Windows CI kasa açıkken bir yazıcı ekleyip bekçinin bildirdiğini dener (`ci-kurulum.mjs` D8; testler
+`tests/masaustu-programi.test.ts`).
+
+**"Kurulumu yap"ta Fiş yazıcısı adımı (28 Kasım 2026).** Yönetim › Yazarkasa POS'ta Token kablolu ve Pavo kurulumunun son
+adımı yazıcıyı bu listeden bulur: tek yazıcı "kendiliğinden seçildi", birden çoksa seçilen (ve "Yazıcıyı değiştir", bu
+karta götürür), yazıcı yoksa uyarı (hata değil; yazarkasa kurulumu yine tamamlanır). Adımın altındaki "Deneme fişi
+yazdır" bu karttakiyle aynıdır (`src/lib/deneme-fisi.tsx`); deneme fişi basılınca karşılama sihirbazının Fiş adımı da
+tamamlanır. Ayrıntı: `docs/04-YAZARKASA.md` §9.2 adım 6.
+
 **Fişin düzeni** (`src/lib/print.tsx`, `src/index.css` `.rc-*`): adisyon, X/Z ve deneme fişi aynı düzende. Başlıkta
 işletme adı, fiş üstü, adres, telefon ve Merkez'den gelen şube (dükkân adı ve şube kodu), kalın çizgiler arasında fişin
 adı; sonra yer ve adisyon no, tarih, garson. Kalemler adet, ad (uzun ad kesilmez, alta kayar) ve tutar sütununda;
@@ -873,7 +893,7 @@ iki saat ve şubenin adı (base64, yalnız duvar kâğıdına yazılır).
   isteğinin kalıbı); bekçi (`bekci.mjs`, `bilgisayar-modu.mjs`) 2 sn'de bir bakar, alır, siler, doğrular ve betiği çalıştırır.
   Son istek `istenen.json`'da kalır: her yeni derlemeden sonra bir kez yeniden uygulanır. Durum `bilgisayar-modu\durum.json`
   (sunucu okur).
-- Kullanıcı bölümü: kasa bekçisi (sürüm 8) ilk turda ve dakikada bir `GET /api/kasa/bilgisayar-modu`'ya sorar (oturumsuz,
+- Kullanıcı bölümü: kasa bekçisi (sürüm 8'den beri) ilk turda ve dakikada bir `GET /api/kasa/bilgisayar-modu`'ya sorar (oturumsuz,
   yalnız bu bilgisayardan; yerel ağ ve Tailscale 403; yanıt ASCII JSON). İstek ya da kurulu derleme son uygulanandan
   farklıysa betiği gizli çalıştırır (en çok 2 dakika), durum dosyasını ve kasa programının son açılış süresini
   (günlükteki "acilis: … toplam N ms" satırı) `POST /api/kasa/bilgisayar-durumu` ile bildirir. Kartta "Son açılış süresi".
