@@ -266,8 +266,9 @@ function Stop-TemporaryDisplayWatcher($surecler = $null) {
 # 4: bakim arasinda (Yonetim > Ag > Bu bilgisayar) kasa penceresi yeniden acilmaz; 5: program (27 Kas 2026): Edge
 # InPrivate olmayan tam ekran pencerede, diskteki betik degisince bekci yenisiyle yeniden baslar; 6 (28 Kas 2026): kapanan
 # kasa penceresini yeniden acmaz (yalniz kisayolun istegiyle acar), kasa penceresi kapaninca musteri ekranini da kapatir;
-# 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar
-$BekciSurumu = 7
+# 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar;
+# 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu)
+$BekciSurumu = 8
 $BekciKisayolu = 'AsilPOS Kasa Bekcisi.lnk'
 $EskiAd = 'LafPOS' # eski-ad: ad degisikliginden onceki kisayol ve menu adi
 $EskiBekciKisayolu = $EskiAd + ' Kasa Bekcisi.lnk'
@@ -703,6 +704,108 @@ function Start-WatcherIfNeeded($surecler = $null) {
   } catch { Write-Hata 'bekci' $_ }
 }
 
+# Kasa bilgisayari modu, kullanici bolumu (28 Kas 2026; bekci surumu 8; docs/05-KASA-BILGISAYARI.md). Bekci ilk turda ve
+# dakikada bir sunucuya sorar (GET /api/kasa/bilgisayar-modu, yalniz bu bilgisayardan): uygulanacak sabit ogeler, istegin
+# numarasi ve subenin adi. Istek ya da kurulu derleme son uygulanandan farkliysa app\kasa-bilgisayari.ps1 -Bolum Kullanici
+# gizli calisir (en cok 2 dakika). Mod kapaliyken yalniz bu kullanicida daha once uygulanan geri alinir; hic uygulanmamissa
+# (Marina) betik hic calismaz, Windows'a dokunulmaz. Betigin durum dosyasi ve kasa programinin son acilisi (gunlukteki
+# "acilis: ... toplam N ms" satiri) degisince sunucuya bildirilir (POST /api/kasa/bilgisayar-durumu). Ayni hata bir kez yazilir
+$BilgisayarDurumu = Join-Path $env:LOCALAPPDATA 'LafPOS\bilgisayar-modu-durum.json' # eski-ad: kasa profilleriyle ayni klasor
+$BilgisayarOnceki = Join-Path $env:LOCALAPPDATA 'LafPOS\bilgisayar-modu.json' # eski-ad: kasa profilleriyle ayni klasor
+$KullaniciOgeleri = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye')
+$script:BilgisayarBildirilen = ''
+$script:BilgisayarHata = ''
+
+# Kasa programinin son acilisi (yalniz kisayolla yeni acilan pencere; one getirme sayilmaz): gunlugun son 64 KB'i
+function Get-SonAcilis {
+  $fs = $null
+  try {
+    if (-not [System.IO.File]::Exists($Gunluk)) { return $null }
+    $fs = New-Object System.IO.FileStream($Gunluk, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    $bas = [Math]::Max([long]0, $fs.Length - 65536)
+    [void]$fs.Seek($bas, [System.IO.SeekOrigin]::Begin)
+    $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+    $satirlar = $sr.ReadToEnd() -split "`r?`n"
+    for ($i = $satirlar.Count - 1; $i -ge 0; $i--) {
+      $m = [regex]::Match($satirlar[$i], '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) ac\[\d+\] acilis: .*; toplam (\d+) ms$')
+      if ($m.Success) { return @{ at = $m.Groups[1].Value; ms = [long]$m.Groups[2].Value } }
+    }
+  } catch {
+    Write-Hata 'son acilis' $_
+  } finally {
+    if ($fs) { $fs.Dispose() }
+  }
+  return $null
+}
+
+function Sync-BilgisayarModu([string]$base) {
+  try {
+    $m = Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 -Uri ($base + '/api/kasa/bilgisayar-modu')
+    if (-not $m.destek) { return }
+    $derleme = [string](Get-KuruluDerleme)
+    $istek = ''
+    if ($m.istek) { $istek = [string][long]$m.istek }
+    $durum = $null
+    if ([System.IO.File]::Exists($BilgisayarDurumu)) { $durum = ConvertFrom-Json ([System.IO.File]::ReadAllText($BilgisayarDurumu, [System.Text.Encoding]::UTF8)) }
+    $son = ''
+    if ($durum) { $son = [string]$durum.istek + '/' + [string]$durum.derleme }
+    $betik = Join-Path $PSScriptRoot 'kasa-bilgisayari.ps1'
+    $uygulanmis = [System.IO.File]::Exists($BilgisayarOnceki)
+    if (($m.acik -or $uygulanmis) -and $son -ne ($istek + '/' + $derleme) -and [System.IO.File]::Exists($betik)) {
+      $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $betik + '"'))
+      $ne = 'eski haline donduruluyor'
+      if ($m.acik) {
+        $ogeler = @(@($m.ogeler) | Where-Object { $KullaniciOgeleri -ccontains [string]$_ })
+        $liste = 'yok'
+        if ($ogeler.Count) { $liste = $ogeler -join ',' }
+        $a += @('-Uygula', '-Bolum', 'Kullanici', '-Ogeler', $liste)
+        $sube = [string]$m.sube
+        if ($sube) { $a += @('-SubeB64', [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($sube))) }
+        $ne = 'uygulaniyor (' + $liste + ')'
+      } else {
+        $a += @('-GeriAl', '-Bolum', 'Kullanici')
+      }
+      if ($istek) { $a += @('-Istek', $istek) }
+      if ($derleme) { $a += @('-Derleme', $derleme) }
+      Write-Log ('kasa bilgisayari modu: ' + $ne)
+      $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $a -WindowStyle Hidden -WorkingDirectory $KurulumKlasoru -PassThru
+      if ($p.WaitForExit(120000)) {
+        Write-Log ('kasa bilgisayari modu: betik bitti (kod ' + $p.ExitCode + ')')
+      } else {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        Write-Log 'kasa bilgisayari modu: betik 2 dakikada bitmedi, durduruldu'
+      }
+    }
+    # Bildirim: durum dosyasi (betigin yazdigi JSON) ve son acilis; yalniz degisince
+    $durumMetni = 'null'
+    $durumAni = ''
+    if ([System.IO.File]::Exists($BilgisayarDurumu)) {
+      $durumMetni = [System.IO.File]::ReadAllText($BilgisayarDurumu, [System.Text.Encoding]::UTF8).Trim()
+      $durumAni = [string](ConvertFrom-Json $durumMetni).at
+    }
+    $acilis = Get-SonAcilis
+    $acilisMetni = 'null'
+    $acilisAni = ''
+    if ($acilis) {
+      $acilisMetni = '{"ms":' + $acilis.ms + ',"at":"' + $acilis.at + '"}'
+      $acilisAni = $acilis.at
+    }
+    $imza = $durumAni + '|' + $acilisAni
+    if ($imza -ne '|' -and $imza -ne $script:BilgisayarBildirilen) {
+      $metin = '{"kullanici":' + $durumMetni + ',"acilis":' + $acilisMetni + '}'
+      $veri = [System.Text.Encoding]::UTF8.GetBytes($metin)
+      [void](Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 -Method Post -Uri ($base + '/api/kasa/bilgisayar-durumu') -ContentType 'application/json; charset=utf-8' -Body $veri)
+      $script:BilgisayarBildirilen = $imza
+    }
+    $script:BilgisayarHata = ''
+  } catch {
+    $h = ''
+    try { $h = [string]$_.Exception.Message } catch { $h = 'bilinmeyen' }
+    if ($h -ne $script:BilgisayarHata) { Write-Hata 'kasa bilgisayari modu' $_ }
+    $script:BilgisayarHata = $h
+  }
+}
+
 # Kullanici Baslat menusundeki eski "Kasa hazirligi" kisayolu (28 Kas 2026, sahibin istegi: kasa acilirken eski kasa
 # programi sorusu cikmasin). Kasa programi eskiden her acilista bu simgesiz kisayolu yazar ve haftada bir eski kasa
 # programi uyarisini acardi; ikisi de kalkti. Eski kurulumlarda kalan kisayol (eski adli menu klasorundeki de) silinir,
@@ -840,6 +943,8 @@ if ($Bekci) {
       if ($m -ne $sonHata) { Write-Log $m }
       $sonHata = $m
     }
+    # Kasa bilgisayari modu, kullanici bolumu: ilk turda ve dakikada bir (kendi hatasini kendisi yazar)
+    if ($tur % 4 -eq 0) { Sync-BilgisayarModu $displayBase }
     $tur++
     Start-Sleep -Seconds 15
     # Kendini yenileme (27 Kas 2026): otomatik guncelleme app\'i degistirince bu betigin diskteki hali degisir. Bekci

@@ -18,6 +18,7 @@ import { HEAP_MAX_MB, HEAP_MIN_MB, heapLimitMb, validHeapSetting } from './ayarl
 import { applyPendingRestore, recoverMissingDb } from './geri-yukle.mjs';
 import { channelUrls, createUpdater, readInstalled, updateMode } from './guncelle.mjs';
 import { refreshInstall } from './kurulum-yenile.mjs';
+import { createComputerMode } from './bilgisayar-modu.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 /** Kurulum klasörü (app\, node\, baslat.cmd). Çalışma klasörü burası: güncelleme app\ klasörünün adını değiştirir,
@@ -295,6 +296,20 @@ watchFile(REQUEST_FILE, { interval: 2000 }, (cur) => {
   if (cur.mtimeMs) takeRequest();
 });
 
+/**
+ * Kasa bilgisayarı modunun makine bölümü (bilgisayar-modu.mjs; Yönetim › Ayarlar ve yedek): sunucu değişiklikte
+ * bilgisayar-modu\istek.json yazar, bekçi 2 sn'de bir bakar ve app\kasa-bilgisayari.ps1'i sabit öğe listesiyle çalıştırır;
+ * açılışta yeni derlemede bir kez yeniden uygular. Mod hiç açılmamışsa (Marina) betik hiç çalışmaz. Güncellemenin deneme
+ * bekçisi ve paket denemesi dokunmaz
+ */
+const computerMode =
+  updater && process.env.ASILPOS_PAKET_DENEME !== '1' ? createComputerMode({ home: HOME, appDir: APP, build: readInstalled(APP).build, log }) : null;
+if (computerMode) {
+  watchFile(computerMode.paths.istek, { interval: 2000 }, (cur) => {
+    if (cur.mtimeMs && !stopping) computerMode.take()?.catch((e) => log(`[kasa bilgisayarı] istek işlenemedi: ${e instanceof Error ? e.message : e}`));
+  });
+}
+
 
 log(`[bekçi] AsilPOS başlıyor (Node ${process.versions.node}, veri: ${HOME})`);
 start();
@@ -316,3 +331,9 @@ if (updater && process.env.ASILPOS_PAKET_DENEME !== '1') {
 }
 // Bekçi kapalıyken yazılmış taze istek (ör. kullanıcı bastı, bilgisayar yeniden başladı) açılışta işlenir
 takeRequest();
+// Kasa bilgisayarı modu: bekleyen istek ya da yeni derlemede son istenenin bir kez yeniden uygulanması
+try {
+  computerMode?.start()?.catch((e) => log(`[kasa bilgisayarı] uygulanamadı: ${e instanceof Error ? e.message : e}`));
+} catch (e) {
+  log(`[kasa bilgisayarı] başlatılamadı: ${e instanceof Error ? e.message : e}`);
+}

@@ -48,7 +48,7 @@ function install() {
 async function runWatchdog(extra: Record<string, string>, prepare?: (t: ReturnType<typeof install>) => void) {
   const t = install();
   prepare?.(t);
-  for (const f of ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs']) {
+  for (const f of ['bekci.mjs', 'ayarlar.mjs', 'guncelle.mjs', 'arsiv.mjs', 'geri-yukle.mjs', 'kurulum-yenile.mjs', 'bilgisayar-modu.mjs']) {
     copyFileSync(new URL(`scripts/kasa/windows/kurulum/${f}`, root), join(t.app, f));
   }
   mkdirSync(join(t.app, 'server'));
