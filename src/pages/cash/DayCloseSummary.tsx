@@ -4,17 +4,31 @@ import { tl } from '@shared/money';
 import { handoverByRecipient } from '@shared/teslim';
 import { fmtTime } from '@shared/time';
 import type { ShiftCountDTO, ZSummary } from '@shared/types';
+import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { signedTL } from './CashCount';
-import type { Movement } from './CashPage';
+import { type DayCloseMove, MOVE_ADD, MOVE_ICON, type Movement, MovementList } from './Movements';
 
 /**
  * Ayrıntılı gün sonu (sahibin isteği, 25 Kasım 2026: "detaylı alındığını belli etsin, basit ve anlaşılır olsun").
  * `DayCloseSummary` gün sonu penceresinin başında neyin kayda geçeceğini bir bakışta söyler; `DayCloseDone` gün
  * kapanınca sonucun özetidir (ayrıntılı Z raporu altında). Kör kasada ciro ve beklenen nakit yok: `summary` null gelir,
- * yalnız kasiyerin zaten gördüğü kasa hareketleri yazılır.
+ * yalnız kasiyerin zaten gördüğü kasa hareketleri yazılır. `onAdd` (yalnız `kasa.hareket` yetkisi olana) gün sonunda
+ * unutulan harcama ve teslimi pencere kapanmadan ekletir (`MovesBlock`).
  */
-export function DayCloseSummary({ summary, movements, shiftCounts, lafmaliyet }: { summary: ZSummary | null; movements: Movement[]; shiftCounts: ShiftCountDTO[]; lafmaliyet: boolean }) {
+export function DayCloseSummary({
+  summary,
+  movements,
+  shiftCounts,
+  lafmaliyet,
+  onAdd,
+}: {
+  summary: ZSummary | null;
+  movements: Movement[];
+  shiftCounts: ShiftCountDTO[];
+  lafmaliyet: boolean;
+  onAdd?: (kind: DayCloseMove) => void;
+}) {
   const id = useId();
   const sum = (kind: Movement['kind']) => movements.filter((m) => m.kind === kind).reduce((a, m) => a + m.amount, 0);
   const count = (kind: Movement['kind']) => movements.filter((m) => m.kind === kind).length;
@@ -47,7 +61,51 @@ export function DayCloseSummary({ summary, movements, shiftCounts, lafmaliyet }:
         {summary && <Tile label="Beklenen nakit" value={tl(summary.expectedCash)} />}
         {shiftCounts.length > 0 && <Tile label="Vardiya devri" value={String(shiftCounts.length)} />}
       </dl>
+      <MovesBlock movements={movements} onAdd={onAdd} />
       {handover.length > 0 && <HandoverList rows={handover} />}
+    </section>
+  );
+}
+
+/** Ekle düğmesi telefonda iki eşit sütuna sığar: dar telefonda ikon düşer, etiket gerekirse iki satıra iner */
+const ADD_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
+
+/**
+ * Günün kasa hareketleri, karoların hemen altında (sahibin isteği, 28 Kasım 2026: gün sonunda unutulan gider için
+ * pencereyi kapatıp Kasa'ya dönmek gerekiyordu). "Harcama ekle" ve "Teslim ekle" Kasa sayfasının hareket penceresini bu
+ * pencerenin üstünde açar: aynı pencere, aynı kayıt (`POST /cash/movements`, yetki ve denetim sunucuda). Kayıttan sonra
+ * gün yeniden çekilir; karolar, beklenen nakit ve sayım farkı yeni hareketle hesaplanır, girilen sayım ve not yerinde
+ * kalır. Satırlar Kasa sayfasındakiyle aynı (`MovementList`): kim, ne, kime, saat ve tutar
+ */
+function MovesBlock({ movements, onAdd }: { movements: Movement[]; onAdd?: (kind: DayCloseMove) => void }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="mt-2 rounded-[var(--r-tile)] bg-surface">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <h4 id={id} className="text-sm font-semibold text-ink">
+            Kasa hareketleri
+          </h4>
+          <p className="text-pretty text-xs text-muted">{onAdd ? 'Unutulan harcama ya da teslimi sayımdan önce ekleyin' : 'Gün içinde girilen harcama, teslim ve girişler'}</p>
+        </div>
+        {onAdd && (
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            {(['harcama', 'teslim'] as const).map((k) => {
+              const Icon = MOVE_ICON[k];
+              return (
+                <Button key={k} size="sm" wrap icon={<Icon className="size-4" />} className={ADD_BTN} onClick={() => onAdd(k)}>
+                  {MOVE_ADD[k]}
+                </Button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {movements.length > 0 ? (
+        <MovementList movements={movements} className="border-t border-[var(--admin-divider)]" rowClassName="px-3" />
+      ) : (
+        <p className="border-t border-[var(--admin-divider)] px-3 py-3 text-sm text-muted">Bugün kasa hareketi girilmedi</p>
+      )}
     </section>
   );
 }

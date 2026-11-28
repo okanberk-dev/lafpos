@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, Receipt, Wallet } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, Receipt } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
@@ -29,24 +29,11 @@ import { ZView } from './ZView';
 import { DayCloseGuide } from './DayCloseGuide';
 import { DayCloseDone, DayCloseSummary } from './DayCloseSummary';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
+import { MOVE_ICON, MOVE_LABEL, type MoveKind, type Movement, MovementList } from './Movements';
 
 /** Kasa hareketi düğmesi: telefonda üç eşit sütuna sığar */
 const MOVE_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
 
-type MoveKind = 'harcama' | 'teslim' | 'giris';
-export interface Movement {
-  id: string;
-  kind: MoveKind;
-  amount: number;
-  description: string;
-  userName: string | null;
-  createdAt: number;
-  /** Harcamanın lafmaliyet gider kategorisi (yazıldığı andaki adı) */
-  categoryName?: string | null;
-  /** Teslimde parayı alan (kullanıcıysa kimliği; adı yazıldığı anki hâliyle); eski teslimde ve eski sunucuda yok */
-  recipientUserId?: string | null;
-  recipientName?: string | null;
-}
 /**
  * Teslim penceresinde "Kime" seçimi: patron ya da müdür hesabı, Banka ya da elle yazılan ad ("Başka"). null: seçilmedi
  */
@@ -96,8 +83,6 @@ interface DayDetail {
 }
 
 const MOVE_KINDS: MoveKind[] = ['harcama', 'teslim', 'giris'];
-const MOVE_LABEL: Record<MoveKind, string> = { harcama: 'Harcama', teslim: 'Teslim', giris: 'Kasaya giriş' };
-const MOVE_ICON = { harcama: ArrowUpFromLine, teslim: Wallet, giris: ArrowDownToLine } satisfies Record<MoveKind, unknown>;
 const MOVE_HINT: Record<MoveKind, string> = { harcama: 'Kasadan nakit çıkan masraf', teslim: 'Kasadan çıkıp birine ya da bankaya verilen nakit', giris: 'Kasaya eklenen nakit (bozuk para gibi)' };
 const MOVE_SAVE: Record<MoveKind, string> = { harcama: 'Harcamayı kaydet', teslim: 'Teslimi kaydet', giris: 'Girişi kaydet' };
 
@@ -853,8 +838,10 @@ export default function CashPage() {
         }
       >
         <div className="space-y-4 p-5">
-          {/* Kayda geçecekler: ayrıntılı gün sonunun neyi kaydettiği bir bakışta (kör kasada ciro ve beklenen nakit yok) */}
-          <DayCloseSummary summary={summary} movements={movements} shiftCounts={shiftCounts} lafmaliyet={ladminPush} />
+          {/* Kayda geçecekler: ayrıntılı gün sonunun neyi kaydettiği bir bakışta (kör kasada ciro ve beklenen nakit yok).
+              "Harcama ekle" ve "Teslim ekle" şeridin hareket penceresini bu pencerenin üstünde açar (aynı kayıt); bu
+              pencere kapanmaz, sayım (`count`) ve not burada durur, kayıttan sonraki `refresh` beklenen nakdi yeniler */}
+          <DayCloseSummary summary={summary} movements={movements} shiftCounts={shiftCounts} lafmaliyet={ladminPush} onAdd={day && can('kasa.hareket') ? openMove : undefined} />
           {/* Ekibin her akşam aynı sırayla yaptığı adımlar (sahibin istediği gün sonu rehberi) */}
           <DayCloseGuide />
           {counted && <CashCount summary={summary} value={count} onChange={setCount} />}
@@ -919,10 +906,7 @@ function CashActivity({ movements, counts, past }: { movements: Movement[]; coun
   );
 }
 
-/**
- * Kasa hareketleri: paranın neye gittiği (açıklama) ilk satırda, türü, kim ve saat altında; yön işarette ve renkte
- * (giriş artı ve yeşil, çıkan eksi). Tür durum değildir: renkli rozet yok, düğmesindeki ikonla yazılır.
- */
+/** Kasa hareketleri kartı (satırları `MovementList`, gün sonu penceresiyle ortak) */
 function MovementsCard({ movements, past }: { movements: Movement[]; past?: boolean }) {
   return (
     <Card title="Kasa hareketleri">
@@ -931,34 +915,7 @@ function MovementsCard({ movements, past }: { movements: Movement[]; past?: bool
           {past ? undefined : 'Harcama, teslim ve kasaya giriş burada listelenir'}
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-[var(--admin-divider)]">
-          {movements.map((m) => {
-            const Icon = MOVE_ICON[m.kind];
-            return (
-              <li key={m.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{m.description || MOVE_LABEL[m.kind]}</span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
-                    {m.description && (
-                      <>
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-2">
-                          <Icon aria-hidden="true" className="size-3.5" />
-                          {MOVE_LABEL[m.kind]}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                      </>
-                    )}
-                    <span className="min-w-0 max-w-full truncate">{joinMeta([m.kind === 'teslim' && m.recipientName ? `Kime: ${m.recipientName}` : null, m.categoryName, m.userName, fmtTime(m.createdAt)])}</span>
-                  </span>
-                </span>
-                <span className={cn('tabular shrink-0 text-right font-semibold', m.kind === 'giris' ? 'text-success-ink' : 'text-ink')}>
-                  {m.kind === 'giris' ? '+' : '−'}
-                  {tl(m.amount)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <MovementList movements={movements} />
       )}
     </Card>
   );
