@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parsePrinters, pickReceiptPrinter, type WinPrinter } from '../server/lib/yazici';
+import { NO_PRINTER_HINT, parsePrinters, pickReceiptPrinter, printerSetupStep, type WinPrinter } from '../server/lib/yazici';
+import { type FakePavo, startFakePavo } from './fake-pavo';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -45,6 +46,31 @@ describe('fiş yazıcısının seçimi', () => {
     expect(ps1).toContain('/api/kasa/yazicilar');
     expect(ps1).toContain('SetDefaultPrinter');
     expect(readFileSync(join(root, 'scripts/kasa/windows/kurulum/paket.mjs'), 'utf8')).toMatch(/\['kasa-yazici\.ps1', 'kasa-yazici\.ps1'\]/);
+  });
+});
+
+describe('Kurulumu yap: Fiş yazıcısı adımı (Yazarkasa POS, Token kablolu ve Pavo)', () => {
+  const pdf = p('Microsoft Print to PDF', { port: 'PORTPROMPT:' });
+
+  it('tek fiş yazıcısı bulunur ve kendiliğinden seçilir', () => {
+    expect(printerSetupStep([pdf, p('OneNote (Desktop)'), p('POS-80C')], null)).toEqual({ status: 'tamam', detail: 'POS-80C · kendiliğinden seçildi' });
+  });
+
+  it('yazıcı görünmüyorsa (hiç bildirilmedi ya da yalnız PDF, XPS) uyarı: hata değil, ne yapılacağını söyler', () => {
+    for (const list of [[], [pdf, p('Microsoft XPS Document Writer')]]) {
+      expect(printerSetupStep(list, null)).toEqual({ status: 'uyari', detail: NO_PRINTER_HINT });
+    }
+    expect(NO_PRINTER_HINT).toBe('Yazıcı görünmüyor: USB kablosunu ve Windows sürücüsünü kontrol edin, sonra AsilPOS Kasa’yı kapatıp açın');
+  });
+
+  it('birden çok yazıcı: seçileni ya da adından anlaşılanı söyler, sayısını da; kararsızsa seçim ister (uyarı)', () => {
+    const list = [pdf, p('HP LaserJet'), p('XP-80 Thermal')];
+    expect(printerSetupStep(list, null)).toEqual({ status: 'tamam', detail: 'XP-80 Thermal · kendiliğinden seçildi · bilgisayarda 2 yazıcı var' });
+    expect(printerSetupStep(list, 'HP LaserJet')).toEqual({ status: 'tamam', detail: 'HP LaserJet · seçildi · bilgisayarda 2 yazıcı var' });
+    const kararsiz = printerSetupStep([p('HP LaserJet'), p('Canon Ofis')], null);
+    expect(kararsiz.status).toBe('uyari');
+    expect(kararsiz.detail).toContain('2 yazıcı var');
+    expect(kararsiz.detail).toContain('Yazıcıyı seç');
   });
 });
 
@@ -96,5 +122,43 @@ describe('uçlar', () => {
     await h.ok('patron', 'PUT', '/admin/yazici', { name: 'KASA' });
     expect(await (await fromAddr('127.0.0.1', { printers: [{ Name: 'Microsoft Print to PDF' }, { Name: 'OneNote' }] })).json()).toEqual({ name: 'KASA' });
     expect((await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective).toBe('KASA');
+  });
+
+  it('deneme fişi bildirimi yalnız ayar yetkisiyle; nasıl basıldığı geçerli olmalı', async () => {
+    expect((await h.call('garson', 'POST', '/admin/yazici/deneme', { how: 'browser' })).status).toBe(403);
+    expect((await h.call('patron', 'POST', '/admin/yazici/deneme', { how: 'kagit' })).status).toBe(422);
+    expect(await h.ok('mudur', 'POST', '/admin/yazici/deneme', { how: 'direct' })).toEqual({ ok: true });
+    const { getSyncState } = await import('../server/lib/settings');
+    expect(getSyncState<{ at: number; how: string }>('kasa.denemeFisi')).toMatchObject({ at: expect.any(Number), how: 'direct' });
+  });
+
+  type Run = { device: string; running: boolean; ok: boolean | null; steps: { key: string; status: string; detail: string | null }[] };
+  let device: FakePavo | null = null;
+  afterAll(async () => {
+    await device?.close();
+  });
+
+  it('Pavo’yu kur: yazarkasa adımlarından sonra Fiş yazıcısı; yazarkasa düşse de yazıcıya bakılır, sonucu değişmez', async () => {
+    const { setSyncState } = await import('../server/lib/settings');
+    // Cihaz yok (bağlantı reddedilir): yazarkasa kurulumu yarım kalır, yazıcı adımı yine değerlendirilir
+    const bad = await h.ok<{ run: Run }>('patron', 'POST', '/okc/pavo/kur', { serial: 'PAV860000001', address: 'http://127.0.0.1:9' });
+    expect(bad.run.ok).toBe(false);
+    expect(bad.run.steps.map((x) => x.key)).toEqual(['bul', 'kaydet', 'eslestir', 'dene', 'yazici']);
+    expect(bad.run.steps.find((x) => x.key === 'eslestir')?.status).toBe('hata');
+    expect(bad.run.steps.find((x) => x.key === 'dene')?.status).toBe('atlandi');
+    expect(bad.run.steps.at(-1)).toEqual({ key: 'yazici', label: 'Fiş yazıcısı', status: 'tamam', detail: 'KASA · seçildi' });
+    // Gerçek cihaz, yazıcı hiç bildirilmemiş: kurulum tamamlanır, yazıcı adımı uyarı verir
+    device = await startFakePavo();
+    await h.ok('patron', 'PUT', '/admin/yazici', { name: null });
+    setSyncState('kasa.yazicilar', { at: Date.now(), printers: [] });
+    const run = (await h.ok<{ run: Run }>('patron', 'POST', '/okc/pavo/kur', { serial: device.serial, address: device.url })).run;
+    expect(run.ok).toBe(true);
+    expect(run.steps.filter((x) => x.key !== 'yazici').every((x) => x.status === 'tamam' || x.status === 'atlandi')).toBe(true);
+    expect(run.steps.at(-1)).toMatchObject({ key: 'yazici', status: 'uyari', detail: NO_PRINTER_HINT });
+    // Kasa programı tek fiş yazıcısını bildirdi: yeniden kurulumda adım tamam
+    setSyncState('kasa.yazicilar', { at: Date.now(), printers: [p('Microsoft Print to PDF', { port: 'PORTPROMPT:' }), p('POS-80C')] });
+    const again = (await h.ok<{ run: Run }>('patron', 'POST', '/okc/pavo/kur', { serial: device.serial, address: device.url })).run;
+    expect(again.ok).toBe(true);
+    expect(again.steps.at(-1)).toMatchObject({ status: 'tamam', detail: 'POS-80C · kendiliğinden seçildi' });
   });
 });

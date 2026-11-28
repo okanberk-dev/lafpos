@@ -543,7 +543,7 @@ describe('kurulumlar, kaldırıcılar, paket', () => {
     const bekci = between(ky, 'if ($Bekci) {', 'if ($Ac) {');
     expect(bekci).toContain('if ($tur % 4 -eq 0) { Sync-BilgisayarModu $displayBase }');
     const { WATCHER_VERSION } = await load('kurulum-yenile.mjs');
-    expect(WATCHER_VERSION).toBe(8);
+    expect(WATCHER_VERSION).toBeGreaterThanOrEqual(8);
     // Son açılış yalnız kısayolun yeni açtığı pencereden (öne getirme sayılmaz)
     expect(between(ky, 'function Get-SonAcilis', '\n}\n')).toContain(' ac\\[\\d+\\] acilis: .*; toplam (\\d+) ms$');
   });

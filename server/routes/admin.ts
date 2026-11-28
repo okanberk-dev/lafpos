@@ -20,7 +20,7 @@ import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kas
 import { installedVersion, pendingUpdateRequest, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
-import { pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from '../lib/yazici';
+import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
 import { checkConnValue, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
 import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query } from '../lib/http';
@@ -1542,6 +1542,22 @@ adminRoutes.put('/yazici', async (c) => {
   });
   fx.flush();
   return c.json(printerView());
+});
+
+/**
+ * Deneme fişi basıldı (Ayarlar ve yedek › Fiş yazıcısı ya da Yazarkasa POS › Kurulumu yap; arayüz yazdırma komutu
+ * yazıcıya gidince bildirir). Karşılama sihirbazının Fiş adımını tamamlar (services/kurulum.ts); para ya da fişle ilgisi
+ * yok, denetim kaydına yazılmaz
+ */
+adminRoutes.post('/yazici/deneme', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  const input = await body(c, z.object({ how: z.enum(['direct', 'browser']) }));
+  setSyncState(TEST_PRINT_KEY, { at: Date.now(), how: input.how, userId: user.id });
+  const fx = new Effects();
+  fx.emit({ topic: 'settings', kind: 'ayar.yazici', byUserId: user.id });
+  fx.flush();
+  return c.json({ ok: true });
 });
 
 // ─── Bağlantı bilgileri: ayarlar dosyasındaki dış sistem adresleri ve anahtarları (lib/ayar-dosyasi.ts) ──────────

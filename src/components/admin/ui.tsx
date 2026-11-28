@@ -141,6 +141,7 @@ export function PageHeader({ title, description, actions, children }: { title: R
  * dar sütuna ezilmez
  */
 export function Card({
+  id,
   title,
   subtitle,
   actions,
@@ -150,6 +151,8 @@ export function Card({
   flush,
   divided,
 }: {
+  /** Adres işareti (`#id`) için */
+  id?: string;
   title?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
@@ -160,7 +163,7 @@ export function Card({
   divided?: boolean;
 }) {
   return (
-    <section className={cn(CARD, 'min-w-0', className)}>
+    <section id={id} className={cn(CARD, 'min-w-0', className)}>
       {(title || actions) && (
         <header className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5', divided && 'border-b border-[var(--admin-divider)] pb-3')}>
           <div className="min-w-0 flex-[1_1_9rem]">
