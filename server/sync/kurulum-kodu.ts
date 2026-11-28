@@ -12,6 +12,8 @@ import { merkezKapaliUyarisi } from './merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
 import { ESKI_KURULUM_YOLU } from '@shared/eski-adlar';
 import { yeniAdlarla } from '@shared/pos-env';
+import { personeliSakla } from '../services/ilk-personel';
+import { kasaAlani, kasaSurumu, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
 
 /**
  * Şube kurulumu (ladmin › Ayarlar › Şubeler): ana yönetici şubeyi ekleyince şubeye özel kurucu (AsilPOS-Kur.cmd) üretilir,
@@ -144,6 +146,12 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
       return save({ ok: false, sube: null, at: now, hata: 'Kurulum kodu dosyası okunamadı; ladmin’den yeni indirme bağlantısı alın', kalici: true });
     }
     let res: Response;
+    // Yeni kasa kendini tanıtır (isteğe bağlı alanlar; eski panel yok sayar): kimlik ve gerçek kullanım başlamadıysa
+    // açık anahtar (ilk personelin PIN'leri onunla şifreli gelir; docs/03-ENTEGRASYON.md §4d). Canlı kasanın isteği bugünkü gibi
+    const yeni = yeniKasa();
+    const anahtarli = yeni && personelAlinir();
+    const kasa = yeni ? await kasaAlani({ acikAnahtar: anahtarli }) : null;
+    const istek = kasa ? { kod: code.kod, surum: kasa.surum ?? kasaSurumu(), kimlik: kasa.kimlik, ...(kasa.acikAnahtar ? { acikAnahtar: kasa.acikAnahtar } : {}) } : { kod: code.kod, surum: process.env.npm_package_version ?? null };
     try {
       // Yeni yol; ad değişikliğinden önceki panel onu tanımaz (404, panelin kendi JSON yanıtı değil): eski yol yeniden
       // denenir. Panelin kendi 404'ü (`ok: false`: kod ya da şube yok) kalıcı yanıttır, yeniden denenmez: kod o anda
@@ -152,7 +160,7 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
         (opts.fetchImpl ?? fetch)(new URL(yol, code.adres), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ kod: code.kod, surum: process.env.npm_package_version ?? null }),
+          body: JSON.stringify(istek),
           signal: AbortSignal.timeout(15_000),
         });
       res = await post(KURULUM_YOLU);
@@ -168,6 +176,9 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
     }
     const answer = res.ok ? readRedeemAnswer(json) : null;
     if (!answer) return save({ ok: false, sube: null, at: now, hata: `ladmin yanıtı anlaşılmadı (HTTP ${res.status}); yeniden denenecek` });
+    // İlk personel (yalnız açık anahtar gönderildiyse gelir): bağlantılar yazılmadan önce saklanır ve teslim edilir,
+    // ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır
+    if (anahtarli) await ilkPersoneliAl(json?.personel, answer, code.adres, now);
     return apply(answer, now, retire);
   } finally {
     running = false;
@@ -177,6 +188,34 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
 function save(d: KurulumDurumu): KurulumDurumu {
   setSyncState(STATE, d);
   return d;
+}
+
+/**
+ * Panelin yanıtındaki ilk personel (kurulum kodu ve ladmin girişiyle bağlama aynı yol): PIN'ler çözülür, denetlenir,
+ * özetlenir ve yalnız özet saklanır (services/ilk-personel.ts); panele şubenin yeni anahtarıyla teslim onayı gider,
+ * gidemezse sonraki açılışta yeniden denenir. Alan yoksa hiçbir şey yapılmaz. Döner: kasanın atladığı kişiler
+ */
+export async function ilkPersoneliAl(
+  raw: unknown,
+  answer: { sube: { id: string; ad: string }; edits: Record<string, string> },
+  adres: string,
+  now = Date.now(),
+): Promise<{ rol: 'patron' | 'mudur' | 'kasiyer'; ad: string; neden: string }[]> {
+  const cozulen = await personeliCoz(raw);
+  if (!cozulen) return [];
+  if (cozulen.kisi.length) personeliSakla(answer.sube, cozulen.kisi, now);
+  const secret = answer.edits.LAFMALIYET_SYNC_SECRET ?? '';
+  const teslim = await teslimGonder(answer.edits.LAFMALIYET_URL ?? adres, secret);
+  if (!teslim) setSyncState(TESLIM_KEY, { at: now, sube: answer.sube.id });
+  return cozulen.atlanan;
+}
+
+/**
+ * Şube kimliği ve bağlantılar yazılır; şube kilitliyse (lafmaliyet gün kabul etti) ve farklıysa kimlik değişmez. ladmin
+ * girişiyle bağlama da (server/sync/ladmin-acilis.ts) bunu kullanır (kod dosyası yok: `retire` boş)
+ */
+export function kurulumuUygula(answer: { sube: { id: string; ad: string }; edits: Record<string, string> }, now: number, retire: () => void = () => {}): KurulumDurumu {
+  return apply(answer, now, retire);
 }
 
 /** Şube kimliği ve bağlantılar yazılır; şube kilitliyse (lafmaliyet gün kabul etti) ve farklıysa kimlik değişmez */

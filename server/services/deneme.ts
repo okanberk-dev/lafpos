@@ -2,11 +2,14 @@ import { and, eq, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-
 import { businessDate } from '@shared/time';
 import type { DayRangeDTO, DenemeStatusDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
-import { DEMO_USERS } from '../db/seed';
 import { type AuthUser, hashPin } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { conflict, HttpError } from '../lib/http';
 import { getSettings, trainingMode, updateSettings } from '../lib/settings';
+import { isSamplePin, isSamplePinHash } from '../lib/ornek-pin';
+import { dogrulama } from '../sync/acilis-kasa';
+import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-personel';
+import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
 
@@ -23,13 +26,8 @@ import { getOpenDay } from './orders';
  * `markRemovedDays`): bulutta eski deneme raporları kalmaz.
  */
 
-/** Örnek PIN'lerin özetleri (anahtar `env.secret`'a bağlı olduğundan çalışma anında hesaplanır) */
-let sampleHashes: Set<string> | null = null;
-export function isSamplePinHash(pinHash: string): boolean {
-  sampleHashes ??= new Set(DEMO_USERS.map((u) => hashPin(u.pin)));
-  return sampleHashes.has(pinHash);
-}
-export const isSamplePin = (pin: string) => isSamplePinHash(hashPin(pin));
+// Örnek PIN'lerin denetimi ortak modülde (ilk personel de kullanır); eski içe aktarmalar buradan sürer
+export { isSamplePin, isSamplePinHash } from '../lib/ornek-pin';
 
 /** Silinen deneme kayıtlarının sayısı (onay penceresi ve denetim kaydı) */
 function countRows(t: Tx | DB) {
@@ -137,6 +135,8 @@ export function denemeStatus(user: AuthUser): DenemeStatusDTO {
   const fd = finalizeDays(db);
   const sample = samplePinUsers(db);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
+  // ladmin'den gelen ilk personel (yalnız yeni kasada, kasa açılışında): ad ve rol, PIN yok. Yoksa alan hiç yok
+  const ilk = s.liveSince == null ? bekleyenOzet() : null;
   return {
     deneme: trainingMode(s),
     liveSince: s.liveSince,
@@ -148,8 +148,10 @@ export function denemeStatus(user: AuthUser): DenemeStatusDTO {
     provenRealDays: fd.earlyReal ? fd.keptReal : 0,
     counts: countRows(db),
     samplePinUsers: sample.filter((u) => u.id !== user.id).map((u) => ({ id: u.id, name: u.name, role: u.role })),
-    mustChangeOwnPin: !!me && isSamplePinHash(me.pinHash),
+    // Bekleyen patron PIN'i işlenecekse yeni PIN zorunlu değil (patron yazarsa o geçer)
+    mustChangeOwnPin: !!me && isSamplePinHash(me.pinHash) && !(ilk && bekleyenPatronGecer(db, user.id)),
     okcProvider: s.okcProvider,
+    ...(ilk ? { ilkPersonel: ilk } : {}),
   };
 }
 
@@ -178,7 +180,7 @@ export function checkFinish(user: AuthUser, input: FinishInput) {
   if (getSettings().liveSince != null) return { already: true as const };
   assertCanFinish(db, user);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
-  const needPin = !!me && isSamplePinHash(me.pinHash);
+  const needPin = !!me && isSamplePinHash(me.pinHash) && !bekleyenPatronGecer(db, user.id);
   if (needPin && !input.newPin) throw new HttpError(422, 'PIN’iniz hâlâ örnek PIN: gerçek kullanım için yeni PIN’inizi yazın', 'new_pin_required');
   if (input.newPin) {
     if (!/^\d{4,6}$/.test(input.newPin)) throw new HttpError(422, 'Yeni PIN 4-6 haneli rakam olmalı', 'pin_invalid');
@@ -202,6 +204,15 @@ export interface FinishResult {
   backup: string | null;
   deleted: DenemeCounts | null;
   closedUsers: string[];
+  /** ladmin'den gelen ilk personelin sonucu: işlenen ve atlanan kişiler (PIN yok). Bekleyen personel yoksa alan yok */
+  ilkPersonel?: IlkPersonelOzetiDTO;
+}
+
+/** Denetim kaydının sonuna kasa açılışının durumu: ladmin'le doğrulanmış şube ya da sonraya bırakılmış doğrulama */
+function acilisNotu(): string {
+  const d = dogrulama();
+  if (d?.sube) return `; şube ${d.sube.ad} ladmin'den doğrulandı${d.kisi ? ` (${d.kisi})` : ''}`;
+  return d?.bekliyor ? '; ladmin doğrulaması bekliyor (internet yoktu)' : '';
 }
 
 /**
@@ -247,6 +258,8 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     if (input.newPin) {
       t.update(schema.users).set({ pinHash: hashPin(input.newPin) }).where(eq(schema.users.id, user.id)).run();
     }
+    // ladmin'den gelen ilk personel (denetim kaydı silindikten sonra; örnek PIN'li hesaplar kapanmadan önce)
+    const ilk = ilkPersoneliUygula(t, user, input.newPin, fx);
     const others = samplePinUsers(t).filter((u) => u.id !== user.id);
     if (others.length) {
       const ids = others.map((u) => u.id);
@@ -265,10 +278,10 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
       userId: user.id,
       action: 'deneme.bitir',
       severity: 'uyari',
-      message: `${user.name} denemeyi bitirdi, gerçek kullanım başladı: ${deleted.orders} deneme adisyonu, ${deleted.days} gün, ${deleted.payments} ödeme silindi; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}`,
+      message: `${user.name} denemeyi bitirdi, gerçek kullanım başladı: ${deleted.orders} deneme adisyonu, ${deleted.days} gün, ${deleted.payments} ödeme silindi; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`,
       data: { deleted, backup, closedUsers, okcProvider: s.okcProvider === 'simulator' ? 'kapali' : s.okcProvider, remoteDays: removedDates.length },
     });
-    return { already: false, backup, deleted, closedUsers };
+    return { already: false, backup, deleted, closedUsers, ...(ilk ? { ilkPersonel: ilk } : {}) };
   });
   if (!result.already) {
     for (const topic of ['orders', 'tables', 'kitchen', 'cash', 'settings', 'users', 'reservations', 'customers', 'delivery', 'okc', 'sync'] as const) fx.emit({ topic, kind: 'deneme.bitti', byUserId: user.id });
@@ -367,6 +380,7 @@ function finalizeLive(t: Tx, user: AuthUser, input: FinishInput, backup: string,
   const realGone = input.purgeReal && fd.earlyReal ? fd.earlyReal : [];
   const { counts: purged, removedDates } = purgeDays(t, [...fd.trial, ...realGone], realGone.length);
   if (input.newPin) t.update(schema.users).set({ pinHash: hashPin(input.newPin) }).where(eq(schema.users.id, user.id)).run();
+  const ilk = ilkPersoneliUygula(t, user, input.newPin, fx);
   const others = samplePinUsers(t).filter((u) => u.id !== user.id);
   if (others.length) {
     const ids = others.map((u) => u.id);
@@ -385,8 +399,8 @@ function finalizeLive(t: Tx, user: AuthUser, input: FinishInput, backup: string,
     userId: user.id,
     action: 'deneme.bitir',
     severity: 'uyari',
-    message: `${user.name} gerçek kullanıma geçişi tamamladı: ${what}; ${days} gerçek gün kaldı, yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}`,
+    message: `${user.name} gerçek kullanıma geçişi tamamladı: ${what}; ${days} gerçek gün kaldı, yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`,
     data: { finalize: true, purged, realDaysLeft: days, backup, closedUsers, remoteDays: removedDates.length },
   });
-  return { already: false, finalized: true, purged, backup, deleted: null, closedUsers };
+  return { already: false, finalized: true, purged, backup, deleted: null, closedUsers, ...(ilk ? { ilkPersonel: ilk } : {}) };
 }

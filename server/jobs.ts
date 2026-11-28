@@ -14,6 +14,7 @@ import { autoEodExpected, deviceEndOfDay, recoverDeviceEod, resumePolling } from
 import { kablo } from './okc/token-kablo';
 import { syncTokenKablo } from './okc/token-kablo-servis';
 import { redeemInstallCode } from './sync/kurulum-kodu';
+import { teslimYinele } from './sync/acilis-kasa';
 import { applyPendingConnections, connectionsTick, PULL_MS } from './sync/baglanti-dagitim';
 import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
@@ -363,6 +364,8 @@ export function startJobs() {
   const kurulum = () => void redeemInstallCode().catch((e) => console.error('[kurulum] şube kodu', e));
   timers.push(setTimeout(kurulum, 3_000));
   timers.push(setInterval(kurulum, 5 * 60_000));
+  // Kasa açılışı: ilk personelin teslim onayı panele gidemediyse açılışta bir kez (kayıt yoksa istek yok)
+  timers.push(setTimeout(() => void teslimYinele().catch(() => null), 20_000));
   // Uzaktan ve site bağlantısı ladmin'den: değişen anahtar bekletilir, gün kapanınca yazılır (baglanti-dagitim.ts)
   timers.push(setTimeout(() => void connectionsTick(), 45_000));
   timers.push(setInterval(() => void connectionsTick(), PULL_MS));
