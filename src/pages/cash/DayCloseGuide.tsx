@@ -8,7 +8,12 @@ import { cn } from '@/lib/cn';
  * üretilir: adımlar değişirse ikisi de buradan değişir
  */
 export const DAY_CLOSE_STEPS: { title: string; detail: string }[] = [
-  { title: 'Açık adisyon kalmasın', detail: 'Masalar ekranında açık hesap varsa ödemesini alın; ödenmeyecekse “Ödenmez” ya da müşterinin açık hesabına yazın.' },
+  // Pencerenin başındaki liste (29 Kasım 2026): satırdan adisyon açılır, "Hepsini kapat" onayla topluca kapatır
+  {
+    title: 'Açık adisyon kalmasın',
+    detail:
+      'Açık adisyonlar bu pencerenin başında listelenir: dokunup açın, ödemesini alın; ödenmeyecekse “Ödenmez” ya da müşterinin açık hesabına yazın. Kalanları “Hepsini kapat” ile onaylayıp kapatın (boşlar silinir, ürünlüler iptal ya da ödenmez olur).',
+  },
   { title: 'Banka POS’unun gün sonunu alın', detail: 'Kart cihazından gün sonu (Z) slibini alın; slipteki toplamı aşağıda “Kredi kartı” satırına girin.' },
   { title: 'Yemek kartı cihazlarının gün sonunu alın', detail: 'Multinet, Pluxee ve diğerlerinin slip toplamlarını kendi satırlarına girin (o gün yoksa boş bırakın).' },
   // Sayımdan önce (28 Kasım 2026): girilmeyen gider beklenen nakitte kalır, sayılan çekmece eksik görünür

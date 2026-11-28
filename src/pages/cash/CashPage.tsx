@@ -18,6 +18,7 @@ import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { closeDayBody, countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
+import { resetDayCloseDraft, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { type OpeningSuggestion, openingSourceText } from '@/lib/lafmaliyet';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -30,6 +31,7 @@ import { DayCloseGuide } from './DayCloseGuide';
 import { DayCloseDone, DayCloseSummary } from './DayCloseSummary';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
 import { MOVE_ICON, MOVE_LABEL, type MoveKind, type Movement, MovementList } from './Movements';
+import { OPEN_CHECKS_ID, OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
 
 /** Kasa hareketi düğmesi: telefonda üç eşit sütuna sığar */
 const MOVE_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
@@ -152,10 +154,31 @@ export default function CashPage() {
     next.delete('gunsonu');
     setParams(next, { replace: true });
   }, [askClose, askedAt, current.data, current.dataUpdatedAt, current.errorUpdatedAt, current.isFetching, can, params, setParams]);
+  // Taslak yalnız kendi gününde kullanılır: gün başka cihazda kapandıysa ya da yeni gün açıldıysa boşalır
+  const draftDayId = current.data ? (current.data.day?.id ?? null) : undefined;
+  useEffect(() => {
+    if (draftDayId !== undefined && useDayCloseDraft.getState().dayId !== draftDayId) resetDayCloseDraft(draftDayId);
+  }, [draftDayId]);
+  // Gün sonu penceresinden bir açık adisyona gidildiyse (`OpenChecks`) dönünce pencere yeniden açılır: adisyonun "Gün
+  // sonuna dön"ü (/kasa?gunsonu=1) gibi tarayıcının geri tuşu da. Bir kez; yarım saat sonra düşer
+  useEffect(() => {
+    const d = current.data;
+    if (!d?.day || !(d.summary || d.blind) || !can('kasa.gun')) return;
+    if (takeDayCloseResume()) {
+      setTab('bugun');
+      setSelected(null);
+      setClosing(true);
+    }
+  }, [current.data, can]);
   const [handover, setHandover] = useState(false);
-  const [count, setCount] = useState<CountResult>(emptyCount());
-  const [counted, setCounted] = useState(true);
-  const [note, setNote] = useState('');
+  // Gün sonu penceresinin sayımı, "Sayımı sonra gireceğim" ve notu sayfanın dışında (`dayCloseDraft`): pencereden bir
+  // açık adisyona gidip dönünce kaldığı yerden sürer
+  const count = useDayCloseDraft((s) => s.count);
+  const setCount = (v: CountResult) => useDayCloseDraft.setState({ count: v });
+  const counted = useDayCloseDraft((s) => s.counted);
+  const setCounted = (v: boolean) => useDayCloseDraft.setState({ counted: v });
+  const note = useDayCloseDraft((s) => s.note);
+  const setNote = (v: string) => useDayCloseDraft.setState({ note: v });
   const [zResult, setZResult] = useState<DayDetail | null>(null);
   // Föy düzeltmenin kendi sayımı ve notu: gün sonu penceresinin yarım kalan sayımına karışmaz
   const [fillFor, setFillFor] = useState<DayDetail | null>(null);
@@ -305,7 +328,7 @@ export default function CashPage() {
       const body = closeDayBody(count, !counted, note);
       const res = await post<{ day: BusinessDayDTO; summary: ZSummary | null; lafmaliyet: Record<string, unknown> | null; blind?: boolean }>('/cash/day/close', body);
       setClosing(false);
-      setCount(emptyCount());
+      resetDayCloseDraft();
       // Sonuç penceresi günün hareketlerini de gösterir (kayda ne geçti, teslim kime)
       if (res.summary) setZResult({ day: res.day, summary: res.summary, lafmaliyet: res.lafmaliyet ?? {}, movements, shiftCounts });
       else
@@ -316,7 +339,14 @@ export default function CashPage() {
         );
       refresh();
     } catch (e) {
-      toast.err(errorMessage(e));
+      // Açık adisyon kaldı (bu arada açılan ya da listede elle kapatılacak olan): liste yenilenir, pencere başına kayar
+      if (e instanceof ApiError && e.code === 'open_orders') {
+        void qc.invalidateQueries({ queryKey: OPEN_CHECKS_KEY });
+        toast.warn('Açık adisyon var; pencerenin başındaki listeden kapatın');
+        const list = document.getElementById(OPEN_CHECKS_ID);
+        list?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        list?.focus({ preventScroll: true });
+      } else toast.err(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -841,6 +871,9 @@ export default function CashPage() {
           {/* Kayda geçecekler: ayrıntılı gün sonunun neyi kaydettiği bir bakışta (kör kasada ciro ve beklenen nakit yok).
               "Harcama ekle" ve "Teslim ekle" şeridin hareket penceresini bu pencerenin üstünde açar (aynı kayıt); bu
               pencere kapanmaz, sayım (`count`) ve not burada durur, kayıttan sonraki `refresh` beklenen nakdi yeniler */}
+          {/* Gün sonunu tutan açık adisyonlar en başta (sahibin isteği, 29 Kasım 2026): dokununca adisyon açılır, "Hepsini
+              kapat" onayla topluca kapatır; yoksa bölüm görünmez */}
+          {day && <OpenChecks dayId={day.id} />}
           <DayCloseSummary summary={summary} movements={movements} shiftCounts={shiftCounts} lafmaliyet={ladminPush} onAdd={day && can('kasa.hareket') ? openMove : undefined} />
           {/* Ekibin her akşam aynı sırayla yaptığı adımlar (sahibin istediği gün sonu rehberi) */}
           <DayCloseGuide />
