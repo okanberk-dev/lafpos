@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlaskConical, KeyRound, Rocket } from 'lucide-react';
+import { Check, FlaskConical, KeyRound, Rocket } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { type AcilisDurumDTO, DOGRULAMA_BEKLIYOR, ILK_PERSONEL_ETIKETI, type IlkPersonelOzetiDTO } from '@shared/acilis';
 import type { DayRangeDTO, DenemeStatusDTO } from '@shared/types';
+import { ACILIS_KEY, type AcikDurum, AdimFooter, adimBasligi, GirisAdimi, type Kimlik, SubeAdimi, useAcilis } from './AcilisAdimlari';
 import { Button } from '@/components/ui/Button';
 import { Field, Toggle } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
-import { errorMessage, get, post } from '@/lib/api';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { toast } from '@/lib/toast';
 import { Badge, Card } from './ui';
@@ -130,13 +132,101 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
   return d && !blocked ? <FinishDialog status={d} onClose={onClose} /> : null;
 }
 
+/**
+ * "Denemeyi bitir" penceresi. Yeni kasada (kapı açık; docs/03-ENTEGRASYON.md §4d) önce asıl yöneticinin ladmin girişi
+ * (1) ve şube (2), sonra bugünkü PIN ve açılış adımı (3; başlıkta şubenin adı). Kapı kapalıysa (canlı kasa, eski panel,
+ * yarım geçiş) pencere bugünkü gibi yalnız 3. adımdır. Tek pencere: adım değişince başlık ve alt şerit değişir
+ */
 function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: () => void }) {
+  const qc = useQueryClient();
+  // Yarım geçişte (gerçek gün var) kapı hep kapalı: sorulmaz, pencere bugünkü gibi
+  const acilis = useAcilis(!status.finalizeOnly);
+  const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
+  const [kimlik, setKimlik] = useState<Kimlik>({ eposta: '', parola: '' });
+  const [girise, setGirise] = useState<{ ikiAdim: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // 3. adımın başlığı ve alt yazısı adımın içinden (silinecek gün seçimi, bitince sonuç)
+  const [pinBaslik, setPinBaslik] = useState<{ title: string | null; subtitle: string } | null>(null);
+  const set = (n: AcilisDurumDTO) => {
+    setGirise(null);
+    qc.setQueryData(ACILIS_KEY, n);
+    // Bağlanınca ilk personel ve PIN zorunluluğu değişir
+    if (n.gerekli && n.adim === 'hazir') void qc.invalidateQueries({ queryKey: ['admin', 'deneme'] });
+  };
+  const yukleniyor = !status.finalizeOnly && acilis.isPending;
+  const acik = !status.finalizeOnly && acilis.data?.gerekli ? acilis.data : null;
+  const adim = yukleniyor ? 'yukleniyor' : acik && (girise || acik.adim === 'giris') ? 'giris' : acik?.adim === 'sube' ? 'sube' : 'pin';
+  const pinBasligi = status.finalizeOnly ? 'Gerçek kullanıma geçişi tamamla' : acik?.adim === 'hazir' && acik.sube ? `Gerçek kullanıma başla · ${acik.sube.ad}` : 'Gerçek kullanıma başla';
+  const baslik =
+    adim === 'giris' || adim === 'sube'
+      ? adimBasligi({ ...acik!, adim }, 3)
+      : adim === 'yukleniyor'
+        ? { title: 'Gerçek kullanıma başla', subtitle: 'Kasanın durumu soruluyor' }
+        : { title: pinBaslik?.title ?? pinBasligi, subtitle: pinBaslik?.subtitle ?? 'Bu işlem geri alınmaz; öncesinde yedek alınır' };
+  return (
+    <Modal open persistent onClose={() => !busy && onClose()} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
+      {adim === 'yukleniyor' ? (
+        <div className="grid gap-3 px-5 py-4 sm:px-6" aria-busy="true">
+          <div className="skeleton h-5 w-2/3 rounded-md" />
+          <div className="skeleton h-11 rounded-[var(--r-control)]" />
+          <div className="skeleton h-11 rounded-[var(--r-control)]" />
+        </div>
+      ) : adim === 'giris' ? (
+        <GirisAdimi key={girise?.ikiAdim ? 'kod' : 'giris'} durum={acik!} kimlik={kimlik} setKimlik={setKimlik} onDurum={set} onClose={onClose} footerEl={footerEl} ikiAdimBaslangic={girise?.ikiAdim} />
+      ) : adim === 'sube' ? (
+        <SubeAdimi durum={acik!} kimlik={kimlik} onDurum={set} onGiris={(ikiAdim) => setGirise({ ikiAdim })} onClose={onClose} footerEl={footerEl} />
+      ) : (
+        <PinAdimi
+          status={status}
+          acik={acik}
+          onClose={onClose}
+          footerEl={footerEl}
+          onBusy={setBusy}
+          onBaslik={setPinBaslik}
+          onBagla={() => setGirise({ ikiAdim: false })}
+          onLadminGerekli={() => void qc.invalidateQueries({ queryKey: ACILIS_KEY })}
+        />
+      )}
+    </Modal>
+  );
+}
+
+/** Adım 3 (kapı kapalıyken tek adım): bugünkü PIN ve açılış; bağlanan şube, ilk personel ve sonraya bırakılmış doğrulama */
+function PinAdimi({
+  status,
+  acik,
+  onClose,
+  footerEl,
+  onBusy,
+  onBaslik,
+  onBagla,
+  onLadminGerekli,
+}: {
+  status: DenemeStatusDTO;
+  acik: AcikDurum | null;
+  onClose: () => void;
+  footerEl: HTMLElement | null;
+  onBusy: (b: boolean) => void;
+  onBaslik: (b: { title: string | null; subtitle: string }) => void;
+  onBagla: () => void;
+  onLadminGerekli: () => void;
+}) {
   const qc = useQueryClient();
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newPin2, setNewPin2] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (b: boolean) => {
+    setBusyState(b);
+    onBusy(b);
+  };
   const [tried, setTried] = useState(false);
+  // ladmin'den gelen ilk personel: bitince sonuç pencerede (işlenen ve atlanan kişiler)
+  const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);
+  const ilk = status.ilkPersonel ?? (acik?.adim === 'hazir' ? acik.ilkPersonel : undefined) ?? null;
+  const patronGelir = !!ilk?.some((k) => k.rol === 'patron');
+  // Bekleyen patron PIN'i geçer; patron isterse kendi yeni PIN'ini yazar (o geçer)
+  const [kendiPin, setKendiPin] = useState(false);
   const early = status.finalizeOnly ? status.earlyRealDays : null;
   // Gerçek görünen günleri silmek bilinçli bir seçim: varsayılan işaretsiz (dün kapanmış ilk gerçek gün ertesi sabah silinmesin)
   const [purgeReal, setPurgeReal] = useState(false);
@@ -149,7 +239,8 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
       ? { days: trial.days + early.days, from: [trial.from, early.from].filter(Boolean).sort()[0] ?? null, to: [trial.to, early.to].filter(Boolean).sort().at(-1) ?? null }
       : trial;
   const needNew = status.mustChangeOwnPin;
-  const newError = !needNew && !newPin ? null : !/^\d{4,6}$/.test(newPin) ? 'Yeni PIN 4–6 hane rakam' : newPin === pin ? 'Yeni PIN eskisinden farklı olmalı' : null;
+  const showNew = needNew || kendiPin;
+  const newError = !showNew || (!needNew && !newPin) ? null : !/^\d{4,6}$/.test(newPin) ? 'Yeni PIN 4–6 hane rakam' : newPin === pin ? 'Yeni PIN eskisinden farklı olmalı' : null;
   const repeatError = newPin && newPin2 !== newPin ? 'İki PIN aynı değil' : null;
   const pinError = /^\d{4,6}$/.test(pin) ? null : 'Şu anki PIN’inizi yazın';
 
@@ -158,38 +249,87 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
     if (pinError || newError || repeatError) return;
     setBusy(true);
     try {
-      const r = await post<{ already: boolean; finalized?: boolean; purged?: { days: number }; backup: string | null; closedUsers: string[] }>('/admin/deneme/bitir', { pin, ...(newPin ? { newPin } : {}), ...(finalize && early && purgeReal ? { purgeReal: true } : {}) });
+      const r = await post<{ already: boolean; finalized?: boolean; purged?: { days: number }; backup: string | null; closedUsers: string[]; ilkPersonel?: IlkPersonelOzetiDTO }>('/admin/deneme/bitir', {
+        pin,
+        ...(showNew && newPin ? { newPin } : {}),
+        ...(finalize && early && purgeReal ? { purgeReal: true } : {}),
+      });
       const done = r.finalized ? (r.purged?.days ? `Geçiş tamamlandı: ${n(r.purged.days)} deneme günü silindi` : 'Geçiş tamamlandı') : 'Gerçek kullanım başladı';
       if (r.already) toast.info('Gerçek kullanım zaten başlamış; hiçbir şey silinmedi');
       else toast.ok(r.closedUsers.length ? `${done}. Örnek PIN’li hesaplar kapatıldı: ${r.closedUsers.join(', ')}` : done);
-      onClose();
+      // İlk personel işlendiyse pencere kim geçti, kim atlandı söyler; yoksa bugünkü gibi kapanır
+      if (r.ilkPersonel) setSonuc(r.ilkPersonel);
+      else onClose();
       void qc.invalidateQueries();
     } catch (e) {
       toast.err(errorMessage(e));
+      // Kasa arada ladmin istedi (yeni kasa): pencere giriş adımına döner
+      if (e instanceof ApiError && e.code === 'ladmin_gerekli') onLadminGerekli();
     } finally {
       setBusy(false);
     }
   };
 
+  const restarting = acik?.adim === 'hazir' && acik.yenidenBasliyor;
+  const altYazi = `${acik?.adim === 'hazir' ? 'Adım 3 / 3 · ' : ''}${finalize && gone && gone.days === 0 ? 'Hiçbir kayıt silinmez; öncesinde yedek alınır' : 'Bu işlem geri alınmaz; öncesinde yedek alınır'}`;
+  useEffect(() => {
+    onBaslik(sonuc ? { title: 'Gerçek kullanım başladı', subtitle: 'Yönetim konsolundan gelen ilk personel' } : { title: null, subtitle: altYazi });
+  }, [sonuc, altYazi, onBaslik]);
+  if (sonuc) return <IlkPersonelSonucu sonuc={sonuc} footerEl={footerEl} onClose={onClose} />;
   return (
-    <Modal
-      open
-      persistent
-      onClose={() => !busy && onClose()}
-      title={finalize ? 'Gerçek kullanıma geçişi tamamla' : 'Gerçek kullanıma başla'}
-      subtitle={finalize && gone && gone.days === 0 ? 'Hiçbir kayıt silinmez; öncesinde yedek alınır' : 'Bu işlem geri alınmaz; öncesinde yedek alınır'}
-      footer={
+    <>
+      <AdimFooter el={footerEl}>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={onClose}>
             Vazgeç
           </Button>
-          <Button variant="danger" loading={busy} icon={<Rocket className="size-4" />} onClick={() => void submit()}>
+          <Button variant="danger" loading={busy} disabled={restarting} icon={<Rocket className="size-4" />} onClick={() => void submit()}>
             {finalize ? 'Geçişi tamamla' : 'Denemeyi bitir'}
           </Button>
         </div>
-      }
-    >
-      <div className="grid gap-4 text-sm">
+      </AdimFooter>
+      <div className="grid gap-4 px-5 py-4 text-sm sm:px-6">
+        {acik?.adim === 'hazir' && acik.sube && (
+          <Notice tone="success" icon={<Check />} title={`Şube bağlandı: ${acik.sube.ad}`}>
+            {acik.kisi ? `${acik.kisi} hesabıyla. ` : ''}Bağlantı bilgileri kasaya yazıldı.
+          </Notice>
+        )}
+        {restarting && (
+          <Notice tone="info" role="status" title="AsilPOS yeni bağlantılarla yeniden başlıyor">
+            Birkaç saniye sürer; bitince düğme açılır
+          </Notice>
+        )}
+        {acik?.adim === 'bekliyor' && (
+          <Notice
+            tone="warn"
+            title={`${DOGRULAMA_BEKLIYOR.charAt(0).toUpperCase()}${DOGRULAMA_BEKLIYOR.slice(1)}`}
+            action={
+              <Button size="sm" variant="soft" onClick={onBagla}>
+                Şimdi bağla
+              </Button>
+            }
+          >
+            İnternet yokken sonraya bıraktınız. Kasa açılır; internet gelince üstteki şeritten şubeye bağlayın
+          </Notice>
+        )}
+        {ilk && ilk.length > 0 && (
+          <section>
+            <h3 className="font-semibold">Yönetim konsolundan gelen ilk personel</h3>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
+              {ilk.map((k) => (
+                <li key={k.rol}>
+                  {ILK_PERSONEL_ETIKETI[k.rol]}: <b className="font-semibold text-ink">{k.ad}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[13px] text-muted">PIN’leri Yönetim konsolunda girildiği gibi geçerli olur; kasada PIN’i elle değiştirilmiş hesap korunur.</p>
+          </section>
+        )}
+        {acik?.adim === 'hazir' && acik.ilkPersonelAtlanan && acik.ilkPersonelAtlanan.length > 0 && (
+          <Notice tone="warn" title="Kasaya inmeyen kişiler">
+            {acik.ilkPersonelAtlanan.map((a) => `${ILK_PERSONEL_ETIKETI[a.rol]} (${a.ad}): ${a.neden}`).join('. ')}. PIN’lerini Yönetim › Personel’den verin
+          </Notice>
+        )}
         {finalize ? (
           <>
             <section>
@@ -270,8 +410,11 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
             Herkesin bildiği PIN gerçek kullanımda kalamaz: yeni PIN’inizi seçin
           </Notice>
         )}
+        {!needNew && patronGelir && status.liveSince == null && (
+          <Toggle block checked={kendiPin} onChange={setKendiPin} label="Kendi yeni PIN’imi seçeceğim" hint="Seçmezseniz PIN’iniz Yönetim konsolunda Patron için girilen PIN olur" />
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
-          {needNew && (
+          {showNew && (
             <>
               <Field label="Yeni PIN’iniz" hint="4–6 hane" error={(tried || newPin.length >= 4) && newError ? newError : null}>
                 <PasswordInput value={newPin} onChange={(e) => setNewPin(digits(e.target.value))} inputMode="numeric" autoComplete="new-password" wide showLabel="PIN’i göster" hideLabel="PIN’i gizle" />
@@ -290,6 +433,47 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
           Deneme kayıtları yalnız yedekte kalır; gerekirse yedekten geri dönülebilir.
         </p>
       </div>
-    </Modal>
+    </>
+  );
+}
+
+/** Bitince ilk personelin sonucu: kim yeni PIN'iyle girer, kim atlandı (nedeniyle; PIN yok) */
+function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOzetiDTO; footerEl: HTMLElement | null; onClose: () => void }) {
+  return (
+    <>
+      <AdimFooter el={footerEl}>
+        <div className="flex justify-end">
+          <Button variant="primary" onClick={onClose}>
+            Tamam
+          </Button>
+        </div>
+      </AdimFooter>
+      <div className="grid gap-4 px-5 py-4 text-sm sm:px-6" role="status">
+        {sonuc.islenen.length > 0 && (
+          <section>
+            <h3 className="font-semibold">Yeni PIN’iyle girenler</h3>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
+              {sonuc.islenen.map((k) => (
+                <li key={k.rol}>
+                  {ILK_PERSONEL_ETIKETI[k.rol]}: <b className="font-semibold text-ink">{k.ad}</b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {sonuc.atlanan.length > 0 && (
+          <section>
+            <h3 className="font-semibold">Atlananlar</h3>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
+              {sonuc.atlanan.map((k) => (
+                <li key={k.rol}>
+                  {ILK_PERSONEL_ETIKETI[k.rol]} ({k.ad}): {k.neden}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
   );
 }

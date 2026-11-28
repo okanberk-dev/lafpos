@@ -28,6 +28,8 @@ import { auditForViewer, seesCommission } from '../delivery/commission';
 import { cloudState } from '../sync/cloud';
 import { subeDegisti } from '../sync/sube-degisti';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
+import { ladminBagli } from '../sync/acilis-kasa';
+import { acilisBagla, acilisDurumu, acilisErtele, acilisGiris, ertelenebilir, ladminGerekli } from '../sync/ladmin-acilis';
 import { siteKaraokePrice } from '../sync/laffogato-karaoke';
 import { acceptedBranch, branchLocked, reservedPosName } from '../sync/lafmaliyet';
 import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_MS } from '../sync/lafmaliyet-personel';
@@ -1036,7 +1038,9 @@ adminRoutes.get('/settings/z', (c) => {
 adminRoutes.get('/settings/branch-lock', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
   const locked = branchLocked();
-  return c.json({ locked, branchId: getSettings().branchId, acceptedBranch: locked ? acceptedBranch() : null });
+  // `ladmin`: kasa açılışında Yönetim konsolundan bağlanan şube (alan elle değişmez); bağlanmamış kasada alan yok
+  const bagli = ladminBagli();
+  return c.json({ locked, branchId: getSettings().branchId, acceptedBranch: locked ? acceptedBranch() : null, ...(bagli ? { ladmin: { sube: bagli } } : {}) });
 });
 
 const settingsShape = patchOf(
@@ -1143,6 +1147,12 @@ adminRoutes.put('/settings', async (c) => {
   const patronChanged = PATRON_SETTINGS.filter((k) => sent0[k] !== undefined && !sameSetting(sent0[k], was0[k]));
   if (patronChanged.length && user.role !== 'patron') {
     throw new HttpError(403, `${patronChanged.map(settingLabel).join(', ')} yalnız patron değiştirir`, 'patron_only');
+  }
+  // Kasa açılışında ladmin hesabıyla şubeye bağlanan kasa (docs/03-ENTEGRASYON.md §4d): şube elle değişmez, kurulu
+  // şubeye geçiş yalnız Yönetim konsolundan ("Kasayı serbest bırak"). Bağlanmamış kasada (Marina) kural bugünkü gibi
+  const bagli = patronChanged.includes('branchId') ? ladminBagli() : null;
+  if (bagli) {
+    throw new HttpError(409, `Bu kasa Yönetim konsolundan ${bagli.ad} şubesine bağlandı; şube kimliği elle değiştirilemez. Değiştirmek için Yönetim konsolu`, 'branch_managed');
   }
   // Şube kimliği lafmaliyet bir günü kabul ettikten sonra kilitli: yanlış değişiklik sonraki günleri başka şubeye
   // yazdırır (ya da 409 wrong_branch ile biriktirir). Patron ayrıca onaylarsa değişir (Yönetim › Ayarlar'da onay adımı).
@@ -1550,6 +1560,36 @@ adminRoutes.put('/baglanti', async (c) => {
   return c.json({ ...baglantiView(), changed: Object.keys(edits) });
 });
 
+// ─── Kasa açılışı: ladmin girişi ve şube seçimi (sync/ladmin-acilis.ts, docs/03-ENTEGRASYON.md §4d) ─────────────
+
+/** Yalnız patron (Denemeyi bitir'le aynı); yazan uçlar onay kilidindeyken (çok hatalı PIN) çalışmaz */
+function acilisPatronu(c: Context<AppEnv>, write = false): AuthUser {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (user.role !== 'patron') throw new HttpError(403, 'Kasa açılışını yalnız patron yapar', 'patron_only');
+  if (write) assertNotLocked('onay', clientKey(c), user.id);
+  return user;
+}
+
+adminRoutes.get('/acilis', async (c) => c.json(await acilisDurumu(acilisPatronu(c))));
+
+adminRoutes.post('/acilis/giris', async (c) => {
+  const user = acilisPatronu(c, true);
+  const input = await body(
+    c,
+    z.object({ eposta: z.string().trim().min(3).max(200), parola: z.string().min(1).max(200), kod: z.string().trim().max(64).optional(), adres: z.string().trim().max(300).optional() }),
+  );
+  return c.json(await acilisGiris(user, { eposta: input.eposta, parola: input.parola, kod: input.kod || undefined, adres: input.adres || undefined }));
+});
+
+adminRoutes.post('/acilis/bagla', async (c) => {
+  const user = acilisPatronu(c, true);
+  const input = await body(c, z.object({ sube: z.string().trim().regex(/^[a-z][a-z0-9-]{1,23}$/) }));
+  return c.json(await acilisBagla(user, input));
+});
+
+adminRoutes.post('/acilis/ertele', (c) => c.json(acilisErtele(acilisPatronu(c, true))));
+
 // ─── Deneme modu: "Denemeyi bitir, gerçek kullanıma başla" (services/deneme.ts) ──────────────────────────────
 
 adminRoutes.get('/deneme', (c) => {
@@ -1580,6 +1620,11 @@ adminRoutes.post('/deneme/bitir', async (c) => {
   const newPin = input.newPin || undefined;
   const purgeReal = input.purgeReal === true;
   if (checkFinish(user, { newPin, purgeReal }).already) return c.json({ already: true, backup: null, deleted: null, closedUsers: [] });
+  // Yeni kasa (kapı açık): önce ladmin girişi ve şube (ya da internet yokken "Sonraya bırak"). Ağa çıkmaz; kapı
+  // kapalıysa (canlı kasa, eski panel, yoklama yok) bugünkü gibi
+  if (ladminGerekli()) {
+    throw new HttpError(409, 'Önce Yönetim konsolundaki asıl yönetici hesabıyla girip şubeyi seçin', 'ladmin_gerekli', { ertelenebilir: ertelenebilir() });
+  }
   let backup: string;
   try {
     backup = await backupNamed('deneme-oncesi');

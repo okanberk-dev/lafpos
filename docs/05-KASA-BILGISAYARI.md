@@ -157,9 +157,10 @@ bilgileri › Şube kurulumu ve Entegrasyon bunu söyler, hata vermez. Kapanan g
 hemen gider. Kurulum kodu olmadan elle kurulan kasada şubeyi patron Yönetim › Ayarlar ve yedek › Şube kimliği'ne yazar.
 Çok şubeli sürümden önce kurulmuş kasa (geçmişi olan, şube satırı olmayan) bu sürümdeki ilk açılışında `marina`'yı
 kalıcı yazar ve Marina'nın kasası olarak sürer; bu denetim veritabanı başına bir kez yapılır, yeni kasanın deneme günleri
-ve sonraki açılışları onu Marina yapmaz. Bugünkü panel tek AsilPOS şubesinin gününü alır: ikinci şubenin günleri
-`wrong_branch` ile kasada bekler, günde bir yeniden denenir; panel şubeyi kasanın anahtarından tanıyınca kendiliğinden,
-kasa yeni anahtarla (aynı şubenin yeni kurulum bağlantısı) açılınca hemen gider. Ayrıntı `docs/03-ENTEGRASYON.md` §4c.
+ve sonraki açılışları onu Marina yapmaz. Panel çok şubelidir ve şubeyi kasanın anahtarından tanır: her şubenin kasası
+kendi kurulum bağlantısıyla (ya da kasa açılışında asıl yöneticinin girişiyle) kendi anahtarını alır. Yanlış şubeyle
+gelen gün `wrong_branch` ile kasada bekler, günde bir ve kasa yeni anahtarla açılınca hemen yeniden denenir. Ayrıntı
+`docs/03-ENTEGRASYON.md` §4c.
 
 ### İlk açılış: deneme modu, sonra gerçek kullanım
 
@@ -179,7 +180,29 @@ Deneme bitince patron: her ekranın üstündeki deneme şeridinde **Denemeyi bit
 önce gün sonunu ister) ya da Yönetim › Ayarlar ve yedek › Deneme modu › **Denemeyi bitir, gerçek kullanıma başla**;
 ikisi aynı pencereyi açar.
 Yalnız patron görür ve çalıştırır; kendi PIN'iyle onaylar. Açık gün varken (önce gün sonu) ve deneme dışında kapanmış
-gerçek gün varken çalışmaz. Sırasıyla:
+gerçek gün varken çalışmaz.
+
+**Yeni kasada önce asıl yönetici ve şube (28 Kasım 2026; `docs/03-ENTEGRASYON.md` §4d).** Pencere önce kasanın durumunu
+sorar. Kasa yeniyse (gerçek gün yok, şube kilitli değil, eski kasa değil) ve panelin kasa açılışı varsa üç adım olur:
+
+1. **Asıl yönetici girişi:** Yönetim konsolundaki asıl yöneticinin e-postası ve parolası; hesapta iki adımlı açıksa
+   doğrulama kodu. Yalnız asıl yönetici açar; başka yöneticinin hesabı, yanlış parola, kilit ve süre pencerede okunur
+   cümleyle söylenir. Panelin adresi gerekirse pencereden değiştirilir.
+2. **Şube:** tek seçilebilir şube varsa liste çıkmaz, "<Şube> açılacak" onayı gelir; birden çoksa liste (kurulu şube
+   gri ve seçilemez: "Kurulu: değiştirmek için Yönetim konsolu"); hiç yoksa nedenleriyle liste ve **Yenile**. Bağlanınca
+   şubenin bağlantı bilgileri ve Yönetim konsolunda girilen ilk personel (Patron, Müdür, Barista) kasaya iner; AsilPOS
+   birkaç saniyede yeniden başlar, pencere kaldığı yerden sürer.
+3. **PIN ve açılış** (aşağıdaki adımlar; başlıkta şubenin adı). İlk personelin PIN'leri bu işlemde geçerli olur:
+   Patron'unki patronun hesabına, Müdür ve Barista'nınki örnek PIN'li Müdür ve Kasa hesaplarına. Patron isterse kendi
+   yeni PIN'ini yazar (o geçer). Deneme sırasında PIN'i elle değiştirilmiş hesap korunur; PIN'i başka hesaptakiyle aynı
+   kişi atlanır. Pencere kimin geçtiğini, kimin atlandığını söyler.
+
+İnternet yoksa açılış engellenmez: **Sonraya bırak** ile deneme biter, kabukta patrona "ladmin doğrulaması bekliyor"
+şeridi kalır; internet gelince şeridin **Bağla**sı giriş ve şube adımlarını açar. Kasa ladmin hesabıyla bağlandıktan sonra
+Ayarlar'daki Şube kimliği elle değişmez; bilgisayar değişecekse Yönetim konsolunda "Kasayı serbest bırak". Zaten gerçek
+kullanımdaki kasada (Marina) ve panelin bu özelliği olmayan sürümünde pencere bugünkü gibidir.
+
+Sırasıyla:
 
 1. Veritabanının yedeği alınır: `backups\lafpos-deneme-oncesi-<an>.db` (günlük yedeklerin döngüsüne girmez,
    silinmez). Yedek alınamazsa hiçbir şey silinmez.

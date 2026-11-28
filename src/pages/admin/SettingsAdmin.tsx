@@ -196,6 +196,8 @@ export default function SettingsAdmin() {
     queryKey: ['sync', 'branch-lock'],
     queryFn: () => get<{ locked: boolean; branchId: string | null; acceptedBranch: string | null }>('/admin/settings/branch-lock'),
   });
+  // Kasa açılışında Yönetim konsolundan bağlanan kasa (docs/03-ENTEGRASYON.md §4d): şube elle değişmez (sunucu da 409)
+  const ladmin = (branchLock.data as { ladmin?: { sube: { id: string; ad: string } } } | undefined)?.ladmin ?? null;
   const [s, setS] = useState<Settings | null>(null);
   const [modeBusy, setModeBusy] = useState<ServiceMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -540,10 +542,15 @@ export default function SettingsAdmin() {
               <div>
                 <Field
                   label="Şube kimliği"
-                  hint="Bu kasanın şubesi: gün sonu lafmaliyet'te bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. ladmin'in kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                  hint={
+                    ladmin
+                      ? `Yönetim konsolundan bağlandı: ${ladmin.sube.ad}. Değiştirmek için Yönetim konsolu`
+                      : "Bu kasanın şubesi: gün sonu lafmaliyet'te bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. ladmin'in kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                  }
                   error={branchError}
                 >
                   <Input
+                    readOnly={!!ladmin}
                     value={s.branchId ?? ''}
                     // Şubesiz kasada alan boşaltılırsa yine şubesiz (kayıt göndermez); şubesi olanda boş kimlik hata
                     onChange={(e) => {
