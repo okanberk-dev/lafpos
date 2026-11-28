@@ -162,6 +162,11 @@ Son güncelleme: 28 Kasım 2026.
   girin" adımı. Kör kasada ekleme çalışır, rakam görünmez (`tests/gun-sonu-gider.test.ts`, `docs/02-PLAN.md`). Basılı
   rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) bu sürümle yeniden basılmalı: depoda üreticisi yok, adımlar
   `src/pages/cash/DayCloseGuide.tsx` `DAY_CLOSE_STEPS`'te.
+- **28 Kasım 2026: seçili menü satırı üstüne gelinince kaybolmaz.** Sahibin bildirimi (Tuzla kasası, dokunmatik): Yönetim'in
+  alt menüsünde açık sayfanın satırı (ve adisyonda seçili kategori) üstüne gelinince görünmüyordu. Sütun düzenindeki
+  hover kuralı zemini açık renge çeviriyor, yazı seçilinin beyazında kalıyordu; dokunmatikte dokunulan satırda hover
+  kaldığı için satır hep kayıptı. Seçili satır artık üstüne gelinince de seçili zeminde (`src/index.css`
+  `.lp-menu-col .lp-menu-item`; test `tests/design-tokens.test.ts`).
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
