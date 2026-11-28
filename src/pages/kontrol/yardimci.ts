@@ -272,6 +272,9 @@ export function kasaUrunuBekleyen(bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet'>
   return out;
 }
 
+/** Kasa ürününün en yüksek fiyatı, ekranda ("100.000") */
+const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
+
 /** Fiyat alanının ilk değeri: kuruştan lira, binlik ayracı yok ("450", "450,5"); parseTL geri çevirir */
 export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 100).replace('.', ','));
 
@@ -288,10 +291,10 @@ export function urunDuzenlemesi(
   if (ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
   const fiyat = parseTL(f.fiyat);
   if (fiyat == null || fiyat <= 0) return { hata: { alan: 'fiyat', metin: 'Fiyatı yazın (ör. 250 ya da 250,50)' }, veri: null };
-  if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${URUN_FIYAT_EN_COK / 100} ₺` }, veri: null };
+  if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${EN_COK_TL} ₺` }, veri: null };
   const fiyatL = f.fiyatL.trim() ? parseTL(f.fiyatL) : null;
   if (f.fiyatL.trim() && (fiyatL == null || fiyatL <= 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
-  if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${URUN_FIYAT_EN_COK / 100} ₺` }, veri: null };
+  if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${EN_COK_TL} ₺` }, veri: null };
   const veri: UrunDuzenle = { id: u.id };
   if (ad !== u.ad) veri.ad = ad;
   if (f.kategori && f.kategori !== u.kategoriId) veri.kategori = f.kategori;

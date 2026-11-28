@@ -333,6 +333,39 @@ describe('uzaktan yönetim: kasanın özeti, doğrulama ve sınırlar', () => {
     expect(Object.keys(queueOf())).toHaveLength(0);
   });
 
+  it('kasa ürünü düzenle ve kaldır: türü bilmeyen (eski) kasaya gitmez; yönetici gönderir, izleyici gönderemez; özet istekteki adla', async () => {
+    const yeniTurler = ['urun.duzenle', 'urun.kaldir'] as const;
+    await sifirla(durumOrnek({ turler: KOMUT_TURLERI.filter((t) => !(yeniTurler as readonly string[]).includes(t)) }));
+    for (const [tur, veri] of [
+      ['urun.duzenle', { id: 'u1', fiyat: 45000 }],
+      ['urun.kaldir', { id: 'u1' }],
+    ] as const) {
+      const r = await komut(sahip, tur, veri, { ad: 'Karaoke saati' });
+      expect([r.status, r.body.code, r.body.error], tur).toEqual([409, 'kasa_eski', 'Kasa güncel değil: önce Merkez’den güncelleme gönderin']);
+    }
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    await sifirla();
+    const ro = await komut(izleyici, 'urun.duzenle', { id: 'u1', fiyat: 45000 });
+    expect([ro.status, ro.body.code]).toEqual([403, 'remote_readonly']);
+    expect((await komut(izleyici, 'urun.kaldir', { id: 'u1' })).body.code).toBe('remote_readonly');
+    const duz = await komut(yonetici, 'urun.duzenle', { id: 'u1', fiyat: 45000, fazla: 1 }, { ad: 'Karaoke  saati' });
+    expect(duz.status).toBe(200);
+    expect(duz.body.komut).toMatchObject({ tur: 'urun.duzenle', ozet: 'Ürün düzenle: Karaoke saati (fiyat 450 ₺)', kim: 'mudur@ornek.test', durum: 'bekliyor' });
+    const kal = await komut(sahip, 'urun.kaldir', { id: 'u1' }, { ad: 'Karaoke saati' });
+    expect(kal.body.komut).toMatchObject({ tur: 'urun.kaldir', ozet: 'Satıştan kaldır: Karaoke saati', kim: OWNER });
+    // Kuyruktaki veri doğrulanmış (fazla alan düşer), üyenin rolüyle imzalı
+    const kayitlar = Object.values(queueOf()).map((r) => JSON.parse(r) as KomutKaydi);
+    const kayit = kayitlar.find((k) => k.tur === 'urun.duzenle')!;
+    expect(kayit).toMatchObject({ veri: { id: 'u1', fiyat: 45000 }, rol: 'yonetici' });
+    expect(kayit.imza).toBe(createHmac('sha256', SECRET).update(imzaMetni(kayit)).digest('base64url'));
+    // Bozuk veri 400: değişiklik yok, kuruş olmayan fiyat
+    expect((await komut(sahip, 'urun.duzenle', { id: 'u1' })).body.error).toBe('Değişiklik yok');
+    const kesir = await komut(sahip, 'urun.duzenle', { id: 'u1', fiyat: 450.5 });
+    expect([kesir.status, kesir.body.error]).toEqual([400, 'Fiyat kuruş olarak tam sayı olmalı']);
+    expect(kayitlar).toHaveLength(2);
+    await sifirla();
+  });
+
   it('bilinmeyen tür ve bozuk veri 400; açık PIN kuyruğa girmez', async () => {
     const unknown = await komut(sahip, 'personel.sil', { id: 'p_kasa' });
     expect([unknown.status, unknown.body.error]).toEqual([400, 'Bilinmeyen işlem']);

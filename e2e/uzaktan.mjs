@@ -33,6 +33,36 @@ export const REMOTE_ROUTES = [
   '/indir',
 ];
 
+/**
+ * Uzaktan yönetimin pencereleri: örnek görünümde işlem düğmeleri kapalı olduğundan panelin verisi bağlı bir kasanınki
+ * gibi döner (örnek yanıt, `demo` kapalı; kasa çevrimiçi, sahip). İşlem gönderilmez: pencere açılır, taranır, kapanır
+ */
+export const REMOTE_STATES = [
+  {
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'kasa-urunu-duzenle',
+    run: async (page) => {
+      await page.getByRole('button', { name: /^Düzenle: / }).first().click({ timeout: 10_000 });
+      await page.getByRole('dialog', { name: 'Ürünü düzenle' }).waitFor({ timeout: 5000 });
+    },
+  },
+  {
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'kasa-urunu-kaldir',
+    run: async (page) => {
+      await page.getByRole('button', { name: /^Kaldır: / }).first().click({ timeout: 10_000 });
+      await page.getByRole('dialog', { name: /satıştan kaldırılsın mı$/ }).waitFor({ timeout: 5000 });
+    },
+  },
+];
+
+/** Bağlı kasa gibi: örnek panelin `demo` işareti kalkar (yalnız REMOTE_STATES taranırken) */
+async function connectedPanel(route) {
+  const res = await route.fetch();
+  const panel = await res.json();
+  await route.fulfill({ response: res, json: { ...panel, demo: false } });
+}
+
 /** Üyelik akışının örnek üyesi (gerçek kimse değil) ve sahte Redis'in adresi */
 const MEMBER = { email: 'uye@ornek.test', password: 'ornek-parola-2026', invite: 'ORNK-2026-DAVT' };
 const REDIS_URL = 'https://redis.e2e';
@@ -288,6 +318,33 @@ export async function runRemote(browser) {
           pages++;
           for (const p of problems) failures.push(`${where(route)}: ${p}`);
         }
+        // Pencereler (bağlı kasa gibi): düğmeye basılır, pencere taranır, Escape ile kapanır
+        await context.route('**/api/kontrol/durum', connectedPanel);
+        for (const state of REMOTE_STATES) {
+          problems.length = 0;
+          const name = `${state.route} › ${state.name}`;
+          try {
+            await page.evaluate((to) => {
+              history.pushState(null, '', '/indir');
+              dispatchEvent(new PopStateEvent('popstate'));
+              history.pushState(null, '', to);
+              dispatchEvent(new PopStateEvent('popstate'));
+            }, state.route);
+            await settle(page);
+            await state.run(page);
+            await settle(page);
+            await check(page, viewport, problems);
+            await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-${state.name}.png`) });
+            pages++;
+            await page.keyboard.press('Escape');
+            await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
+          } catch (e) {
+            problems.push(String(e?.message ?? e).split('\n')[0]);
+            await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-${viewport}-${state.name}.png`) }).catch(() => null);
+          }
+          for (const p of problems) failures.push(`${where(name)}: ${p}`);
+        }
+        await context.unroute('**/api/kontrol/durum', connectedPanel);
         // Kafeden veri gelmemiş: kabuk açılamaz, İndir kabuksuz açılır
         problems.length = 0;
         await context.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeden henüz veri gelmedi', code: 'no_snapshot' }) }));
