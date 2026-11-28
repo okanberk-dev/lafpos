@@ -38,11 +38,15 @@ describe('Merkez dükkân penceresi (bulgu 30)', () => {
   });
 });
 
-describe('dükkân seçici (bulgu 29)', () => {
-  it('bilgisayar ve tablet başlığında da var (telefonun üst şeridi dışında)', () => {
+describe('dükkân seçici (bulgu 29; şube şeridi, 29 Kas 2026)', () => {
+  it('her boyda ve her ekranda görünür: üst çubuğa (yalnız sekmeli ekranda görünür) bağlı değil, içeriğin üstünde tek şerit', () => {
     const shell = src('src/components/AppShell.tsx');
-    expect(shell.match(/<RemoteShopPicker \/>/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(shell).toMatch(/\{REMOTE && <RemoteShopPicker \/>\}\s*\{healthPill\}/);
+    expect(shell.match(/<RemoteShopBar \/>/g)?.length).toBe(1);
+    // Üst çubuğun içinde değil: <header ... hasTabs && 'md:flex'> kapanmadan önce şerit yok
+    const header = shell.slice(shell.indexOf("hasTabs && 'md:flex'"), shell.indexOf('</header>', shell.indexOf("hasTabs && 'md:flex'")));
+    expect(header).not.toMatch(/RemoteShop/);
+    expect(shell).toMatch(/<LicenseStrip \/>[\s\S]{0,200}\{REMOTE && <RemoteShopBar \/>\}/);
+    expect(shell).not.toMatch(/RemoteShopPicker \/>/);
   });
 });
 
