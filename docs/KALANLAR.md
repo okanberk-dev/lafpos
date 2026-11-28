@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 28 Kasım 2026.
+Son güncelleme: 29 Kasım 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -167,6 +167,14 @@ Son güncelleme: 28 Kasım 2026.
   hover kuralı zemini açık renge çeviriyor, yazı seçilinin beyazında kalıyordu; dokunmatikte dokunulan satırda hover
   kaldığı için satır hep kayıptı. Seçili satır artık üstüne gelinince de seçili zeminde (`src/index.css`
   `.lp-menu-col .lp-menu-item`; test `tests/design-tokens.test.ts`).
+- **29 Kasım 2026: yemek kartı cihaz dışında (telefon uygulaması).** Sahibin isteği: "Yemek kartları iki şube için de
+  telden alınıyor, POS'tan değil; sonradan kolayca POS'a geçebileyim." Yönetim › Ödeme türleri'nde yemek kartı başına
+  **Tahsilat yolu** (POS cihazı / Telefon); yemek kartında varsayılan telefon, güncellenen kasada da. Telefondan alınan
+  yemek kartında yazarkasada kart işlemi başlamaz: Token kabloluda kartın uygulaması cihazda yoksa cihaz yemek kartı
+  fişini işlem başlatmadan keser (Token'ın belgesi), yüklüyse ya da Pavo'da ödeme AsilPOS'a yazılır, fiş cihazdan ayrıca
+  kesilir. Gün sonunda satır "Telefondaki uygulamanın toplamı" der. Z ve ladmin paketi değişmedi
+  (`docs/04-YAZARKASA.md` §10). **Kafede bakılacak:** Marina'da ilk telefon yemek kartı satışı (§10.1); basılı gün sonu
+  rehberi yeniden basılmalı (adım "Yemek kartlarının gün toplamını alın").
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
