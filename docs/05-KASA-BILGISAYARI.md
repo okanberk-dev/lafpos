@@ -33,7 +33,7 @@ yapar:
 | Sunucu | Görev Zamanlayıcı'da "LafPOS Sunucu": Windows açılınca SYSTEM olarak, kimse oturum açmasa da; süre sınırı yok, pilde de çalışır. Görev bekçiyi başlatıcıdan açar (`baslat.cmd`, çalışma klasörü kurulum klasörü): otomatik güncelleme bekçiyi 75 koduyla kapatınca başlatıcı onu yeni sürümle yeniden açar, güncelleme Node'u da değiştirdiyse önce `node.yeni`'yi `node`'un yerine koyar. Bekçi (`app\bekci.mjs`) düşen sunucuyu 1-30 sn içinde yeniden başlatır; bekçi düşerse görevin beş dakikalık güvence tetiği yeniden açar. Sunucunun JavaScript belleği sınırlı (`--max-old-space-size`): varsayılan bilgisayarın belleğinin dörtte biri, en az 1024, en çok 4096 MB (8 GB'lık bilgisayarda 2048). Bir sızıntı kasa bilgisayarının belleğini bitirmez, sınıra varan sunucu düşer ve bekçi yeniden açar; taban, uzun dönem raporunun (bir yıl, iki dönem birden) sığması için. Gerekirse `ayarlar.env`'de `ASILPOS_MAX_HEAP_MB` (256-4096; örnek dosyada açıklamalı, yorumlu satır); bekçi seçilen sınırı günlüğe yazar |
 | Güvenlik duvarı | TCP 4000 yalnız kafenin ağına ve Tailscale'e (`100.64.0.0/10`) açık |
 | Kısayollar | Masaüstünde ve Başlangıç'ta "AsilPOS Kasa" (her kurulumda; Başlangıç'ta yanında kasa bekçisi); Başlat › AsilPOS: kasa, tarayıcıda aç, ayarlar, sunucuyu yeniden başlat, sunucu günlüğü, kurulum notları, kaldır. "AsilPOS Kasa" kasa programını konsolsuz açar (§3). Liste tek yerde (`kurulum-yenile.mjs` `shortcutSpec`): kurulum dosyası, siteden kurulum ve güncelleme aynı betikle yazar (§9) |
-| Güç | "Prizdeyken uyku kapalı" (her kurulumda): uyku, hazırda bekletme ve USB'nin seçmeli askıya alınması prizdeyken kapanır (`powercfg`; uyuyan bilgisayara tablet bağlanamaz, uyuyan USB'deki fiş yazıcısı ve dokunmatik ekran kopar). Ağ kartının güç tasarrufu elle kapatılır: Aygıt Yöneticisi › Ağ bağdaştırıcıları › kart › Güç Yönetimi › "Güç tasarrufu için bilgisayarın bu aygıtı kapatmasına izin ver" işaretsiz (BENIOKU'da da yazar) |
+| Güç | "Prizdeyken uyku kapalı" (her kurulumda): uyku, hazırda bekletme ve USB'nin seçmeli askıya alınması prizdeyken kapanır (`powercfg`; uyuyan bilgisayara tablet bağlanamaz, uyuyan USB'deki fiş yazıcısı ve dokunmatik ekran kopar). Ağ kartının güç tasarrufu elle kapatılır: Aygıt Yöneticisi › Ağ bağdaştırıcıları › kart › Güç Yönetimi › "Güç tasarrufu için bilgisayarın bu aygıtı kapatmasına izin ver" işaretsiz (BENIOKU'da da yazar). Yeni kurulumda kasa bilgisayarı modu açık başlar ve bunları da yapar (§10) |
 
 - **Ayarlar** (site, lafmaliyet, AsilPOS Uzaktan, Token ve paket platformu anahtarları): programın içinden,
   **Yönetim › Bağlantı bilgileri** (aşağıda). Dosyanın kendisi `C:\ProgramData\LafPOS\ayarlar.env`; Başlat › AsilPOS ›
@@ -812,3 +812,78 @@ simgesi, görev çubuğu kimliği; Windows 11'de WebView2 hep var) yapılabilir;
 dosyanın Akıllı Uygulama Denetimi'ne takılması ve derlemenin nerede yapılacağı önce CI'da denenmeli. Uygulama klasörünün
 dışında (`app\` güncellemede taşınır) ve eski bekçiyi kapatarak çalışmalı.
 
+
+## 10. Kasa bilgisayarı modu (28 Kasım 2026)
+
+Sahibin isteği: _"PC'yi doğrudan AsilPOS sürümüne geçir; ana masaüstü ekranını AsilPOS için düzenle, sistemi güzelleştir,
+estetikleştir, hızlandır."_ Kurulan Windows bilgisayarı tek anahtarla bir kasa bilgisayarı gibi görünür ve davranır:
+**Yönetim › Ayarlar ve yedek › Kasa bilgisayarı modu** (`ayar.yonet`). Kart yalnız Windows kurulumunda (bekçi) görünür;
+Mac'te, git ile çalışan sunucuda ve tarayıcı demosunda yoktur, uçlar "desteklenmiyor" der.
+
+**Ne değişir.** Liste sabittir (`shared/kasa-bilgisayari.ts`, betikte `$MAKINE` ve `$KULLANICI`); her öğe kartta ayrı
+açılıp kapanır, durumu "Uygulandı", "Bekliyor" ya da "Uygulanamadı: neden" olur. Uygulanamayan öğe ötekileri durdurmaz.
+
+| Öğe | Ne yapar | Kim uygular |
+|---|---|---|
+| Güç planı | Etkin planın kopyası "AsilPOS Kasa" (sabit kimlikli): prizdeyken ekran ve uyku hiç kapanmaz; hazırda bekletme, disk, USB seçici askıya alma, kapak ve uyanınca parola da kapalı (bilgisayarda yoksa not düşer) | Sunucu bekçisi (SYSTEM) |
+| Ağ kartı | "Güç tasarrufu için bu aygıtı kapatmaya izin ver" kapalı; kart yeniden başlatılmaz (kafede bağlantı o an kopmasın), bilgisayar yeniden açılınca tam geçer | Sunucu bekçisi |
+| Windows Update çalışma saatleri | 07:00 ile kapanış saatinden (Yönetim › Ayarlar) bir saat sonrası arası; kapanış saati yoksa 07:00 ile 01:00 (Windows en çok 18 saat kabul eder). Kapanış saati değişince yeniden uygulanır | Sunucu bekçisi |
+| Kenardan kaydırma | Dokunmatik ekranda kenardan kaydırma kapalı (ilke) | Sunucu bekçisi |
+| Kilit ekranı | AsilPOS görseli (PersonalizationCSP); Windows Home'da "Uygulanamadı" | Sunucu bekçisi |
+| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: marka rayının degradesi, ortada yumuşak ışık, yuvarlak köşeli AsilPOS simgesi ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok) | Kasa bekçisi (oturumdaki kullanıcı) |
+| Ekran koruyucu | Kapalı | Kasa bekçisi |
+| Açılışta bekleme | Oturum açılınca Windows'un Başlangıç gecikmesi kalkar (kasa ekranı daha erken açılır; Windows 11'de etkisi sınırlı olabilir) | Kasa bekçisi |
+| Bildirimler | Windows bildirimleri ve güncellemeden sonraki tam ekran tanıtım kapalı | Kasa bekçisi |
+| Dokunmatik klavye | Fiziksel klavye yokken yazı alanına dokununca ekran klavyesi açılır | Kasa bekçisi |
+
+**Yapılmayanlar:** otomatik oturum (kartta yalnız kısa yönerge: netplwiz; parola Windows'un kendi penceresine girilir,
+AsilPOS görmez ve saklamaz), görev çubuğuna ya da Başlat'a sabitleme, hızlı başlangıcı kapatma, herhangi bir programı
+kaldırma. Kullanıcının dosyalarına ve öteki programlara dokunulmaz.
+
+**Nasıl çalışır.** Betik `app\kasa-bilgisayari.ps1` (güncellemeyle gelir; ASCII, Windows PowerShell 5.1): `-Uygula`,
+`-GeriAl`, `-Durum`, `-Bolum Makine|Kullanici|Hepsi`, `-Ogeler` (yalnız sabit adlar; bilinmeyen ad varsa hiçbir şey
+yapmadan çıkar). Soru sormaz, pencere açmaz, yönetici izni (UAC) istemez: makine bölümünü SYSTEM olarak çalışan sunucu
+bekçisi, kullanıcı bölümünü kasa bekçisi çalıştırır. Sunucudan betiğe komut ya da yol gitmez; giden yalnız öğe adları,
+iki saat ve şubenin adı (base64, yalnız duvar kâğıdına yazılır).
+
+- Makine bölümü: Yönetim'deki değişiklikte sunucu veri klasörüne `bilgisayar-modu\istek.json` yazar (güncelleme
+  isteğinin kalıbı); bekçi (`bekci.mjs`, `bilgisayar-modu.mjs`) 2 sn'de bir bakar, alır, siler, doğrular ve betiği çalıştırır.
+  Son istek `istenen.json`'da kalır: her yeni derlemeden sonra bir kez yeniden uygulanır. Durum `bilgisayar-modu\durum.json`
+  (sunucu okur).
+- Kullanıcı bölümü: kasa bekçisi (sürüm 8) ilk turda ve dakikada bir `GET /api/kasa/bilgisayar-modu`'ya sorar (oturumsuz,
+  yalnız bu bilgisayardan; yerel ağ ve Tailscale 403; yanıt ASCII JSON). İstek ya da kurulu derleme son uygulanandan
+  farklıysa betiği gizli çalıştırır (en çok 2 dakika), durum dosyasını ve kasa programının son açılış süresini
+  (günlükteki "acilis: … toplam N ms" satırı) `POST /api/kasa/bilgisayar-durumu` ile bildirir. Kartta "Son açılış süresi".
+- Önceki değerler ilk uygulamada bir kez saklanır, değiştirmeden önce diske yazılır; ikinci uygulama saklananın üstüne
+  yazmaz (dosyaya hiç dokunmaz): `C:\ProgramData\LafPOS\bilgisayar-modu\onceki.json` (makine) ve
+  kasa profillerinin klasöründe `bilgisayar-modu.json` (kullanıcı). Durum dosyası hangi öğenin ne zaman uygulandığını ve hatasını
+  yazar.
+
+**Nasıl geri alınır.** Kartta ana anahtarı kapatmak ya da **Eski hâline döndür**: iki bekçi uyguladıklarını saklanan
+önceki değerlerine döndürür (güç planı: önceki plan etkinleşir, "AsilPOS Kasa" silinir; duvar kâğıdının yolu ve stili,
+kayıt değerleri, ağ kartları), saklananı ve duvar kâğıdı dosyasını siler. Bir öğeyi kapatmak yalnız onu geri alır. İki
+kaldırıcı da (kurulum dosyasının `Kaldir.exe`'si ve siteden kurulumun `LafPOS-Kaldir.ps1`'i) uygulamayı silmeden önce
+`-GeriAl` çalıştırır; kaldırmayı çalıştıran Windows kullanıcısının ayarları ve bilgisayarın ayarları döner. Değişiklik
+denetim kaydına yazılır (`ayar.kasa_bilgisayari`).
+
+**Ne zaman açık başlar.** Varsayılan **kapalı**: var olan kasada (Marina) güncellemeyle hiçbir Windows ayarı
+kendiliğinden değişmez; mod yalnız Yönetim'den açılınca uygulanır (iki bekçi de mod hiç açılmamışsa betiği hiç
+çalıştırmaz). Yeni kurulumda açık başlar: kurulum dosyası ve siteden kurulum yalnız program klasörü kurulumdan önce
+yokken veri klasörüne `bilgisayar-modu\yeni-kurulum.json` işaretini bırakır; üstüne kurulum ve güncelleme bırakmaz. Sunucu
+açılışta işareti alır ve siler; ayar zaten varsa ya da kasanın geçmişi varsa (iş günü, lafmaliyet'e gün, gerçek kullanım)
+yok sayar: kaldırılıp yeniden kurulan eski kasa kapalı kalır. Kart hangisi olduğunu söyler.
+
+**Denendi (Windows CI, `ci-kurulum.mjs`):** 0b bütün `.ps1` dosyaları (depo ve kurulum paketi) PowerShell 5.1
+ayrıştırıcısından geçer; D7 önceki sürümden güncellemeden ve yeni bekçilerden sonra mod kapalı, değerler baştaki dökümle
+aynı; G1 `-Uygula` sonrası etkin plan "AsilPOS Kasa" ve prizdeyken 0, kayıt değerleri, duvar kâğıdı PNG'si ve yolu, durum
+dosyaları; G2 ikinci `-Uygula` önceki değer dosyalarını bayt bayt değiştirmez; G3 `-GeriAl` sonrası değerler baştakiyle
+aynı; F2c temiz kurulum modu açar ve bekçi makine bölümünü uygular, F2b üstüne kurulum işaret bırakmaz, kasa bekçisi
+kullanıcı bölümünü uygulayıp bildirir, kurulum dosyasının kaldırıcısı geri alır; F3 temiz siteden kurulum da işaret
+bırakır; F7 Yönetim'den "Eski hâline döndür" iki bölümü geri alır, yeniden açılır, siteden kurulumun kaldırıcısı geri
+alır. Testler `tests/kasa-bilgisayari.test.ts`.
+
+**CI'ın göremediği, ilk gerçek kasada bakılacaklar:** duvar kâğıdının ve kilit ekranının gerçek ekranda görünüşü,
+Windows Home'da kilit ekranı ("Uygulanamadı" beklenir), Windows 11'de Başlangıç gecikmesinin ve kenar kaydırmanın etkisi,
+dokunmatik klavye, ağ kartı ayarının yeniden başlatmadan sonra geçtiği. Bu sürümden önceki kurulum dosyasıyla kurulmuş
+kasanın kaldırıcısı (`Kaldir.exe`) modu bilmez: o kasada kaldırmadan önce Yönetim'den "Eski hâline döndür" (ya da kurulum
+dosyası yeniden çalıştırılınca yeni kaldırıcı gelir).

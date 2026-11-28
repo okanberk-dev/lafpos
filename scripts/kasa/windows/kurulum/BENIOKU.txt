@@ -19,11 +19,23 @@ NE KURULDU
 - Giriş ekranındaki örnek PIN'ler (Patron 1897, Müdür 2468, Kasa 1111, Garson 2222, Bar 3333) herkesçe
   bilinir. Canlıya geçmeden Yönetim › Personel'den değiştirin.
 - Fiş yazıcısını (80 mm) Windows'ta varsayılan yazıcı yapın.
-- Güç ayarlarında "ekranı kapatma: hiçbir zaman" seçin; otomatik oturum açma isteğe bağlı.
-- Ağ kartının güç tasarrufunu kapatın, yoksa Windows boşta kartı kapatır ve tabletler bir an bağlantıyı
-  kaybeder: Aygıt Yöneticisi › Ağ bağdaştırıcıları › (Ethernet ya da Wi-Fi kartı) › Özellikler › Güç Yönetimi
-  › "Güç tasarrufu için bilgisayarın bu aygıtı kapatmasına izin ver" işaretini kaldırın. Kurulum prizdeyken
-  uykuyu, hazırda bekletmeyi ve USB aygıtlarının (yazıcı, dokunmatik ekran) askıya alınmasını zaten kapatır.
+- Yeni kurulumda kasa bilgisayarı modu açık başlar (aşağıda): ekran ve uyku, ağ kartının güç tasarrufu,
+  bildirimler ve duvar kâğıdı kendiliğinden ayarlanır. Mod kapalıysa güç ayarlarında "ekranı kapatma: hiçbir
+  zaman" seçin ve ağ kartının güç tasarrufunu kapatın (Aygıt Yöneticisi › Ağ bağdaştırıcıları › kart ›
+  Özellikler › Güç Yönetimi › "Güç tasarrufu için bilgisayarın bu aygıtı kapatmasına izin ver" işaretsiz);
+  yoksa Windows boşta kartı kapatır ve tabletler bir an bağlantıyı kaybeder. Kurulum prizdeyken uykuyu,
+  hazırda bekletmeyi ve USB aygıtlarının (yazıcı, dokunmatik ekran) askıya alınmasını zaten kapatır.
+- Otomatik oturum açma isteğe bağlı: Başlat › netplwiz; "Kullanıcılar bu bilgisayarı kullanmak için..."
+  kutusunun işaretini kaldırıp parolayı Windows'un penceresine girin. AsilPOS parolanızı saklamaz.
+
+KASA BİLGİSAYARI MODU
+- Yönetim › Ayarlar ve yedek › Kasa bilgisayarı modu: tek anahtar. Açıkken bu bilgisayarda AsilPOS duvar
+  kâğıdı (şubenin adıyla) ve kilit ekranı, "AsilPOS Kasa" güç planı (prizdeyken ekran ve uyku kapanmaz), ağ
+  kartı uyumaz, Windows Update kafe açıkken yeniden başlatmaz, ekran koruyucu ve Windows bildirimleri kapalı,
+  açılışta bekleme yok, dokunmatik ekranda kenardan kaydırma kapalı, klavye yokken ekran klavyesi gelir.
+- Her öğe ayrı kapatılabilir. "Eski hâline döndür" her şeyi moddan önceki değerine döndürür; kaldırma da
+  döndürür. Dosyalarınıza ve öteki programlara dokunulmaz.
+- Yeni kurulumda açık, güncellenen kurulumda kapalı başlar: güncelleme Windows ayarlarına kendiliğinden dokunmaz.
 
 TABLET VE TELEFONLAR (kafenin ağında)
 - Adres: http://<bu bilgisayarın IP adresi>:4000
@@ -77,7 +89,8 @@ KURULUM AÇILMIYORSA
   dosyalar engellenir; kapatmak ya da imzalı sürüm beklemek gerekir.
 
 KALDIRMA
-- Ayarlar › Uygulamalar › AsilPOS › Kaldır. Veriler ve yedekler silinmez.
+- Ayarlar › Uygulamalar › AsilPOS › Kaldır. Veriler ve yedekler silinmez. Kasa bilgisayarı modunun değiştirdiği
+  Windows ayarları önce eski hâline döner.
 
 DAHA ÖNCE GIT İLE KURDUYSANIZ
 - git ile kurulum (kur.ps1) yalnız geliştirici içindir; kafede bu kurulum kullanılır.
