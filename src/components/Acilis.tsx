@@ -1,0 +1,119 @@
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { type AcilisAsamasi, ASAMA_ORANI, acilisAcik, asamaMetni, kapatmayiPlanla, useAcilisTut, YAVAS_MS, YENIDEN_DENE_MS } from '@/lib/acilis';
+import { cn } from '@/lib/cn';
+import { BEAN, LETTERS } from './LafMark';
+
+/**
+ * Açılış ekranının React'teki eşi (DESIGN.md §3 "Açılış ekranı"): index.html'deki `#acilis` ile aynı yapı ve sınıflar
+ * (biçemi index.html'de, satır içi). İki yerde çizilir:
+ * - Açılışın hatası (sunucuya bağlanılamadı, demo açılamadı): index.html'in ekranı açıkken çizildiyse giriş hareketi
+ *   olmadan onun yerini alır; ekran söner, marka yerinde kalır, ilerleme çizgisinin yerinde ne olduğu ve eylemler.
+ * - Açılış ekranı kalktıktan sonra açılış verisi yeniden beklenirken (girişten sonra, Uzaktan'da çıkıp girince):
+ *   aynı ekran, hızlı yanıtta hiç belirmeden (`acilis--gec`).
+ * Uygulamanın temasını izler (`html.dark`); index.html'in ekranı ilk karenin kararını (`data-acilis`).
+ */
+
+/** Karo, harfler ve ayrı çizilen çekirdek (açılışta yerine düşer): uygulama ikonunun kendisi */
+function AcilisMarka() {
+  return (
+    <div className="acilis-marka" aria-hidden="true">
+      <svg className="acilis-harf" viewBox="0 0 1035.2 846" focusable="false">
+        <path fillRule="evenodd" fill="#fbf6f1" d={LETTERS} />
+      </svg>
+      <svg className="acilis-cekirdek" viewBox="0 0 1035.2 846" focusable="false">
+        <path fillRule="evenodd" fill="#e8c877" d={BEAN} />
+      </svg>
+    </div>
+  );
+}
+
+export interface AcilisHatasi {
+  /** Ne oldu (başlık, sonda nokta yok) */
+  baslik: string;
+  /** Neden ve ne yapılacağı */
+  metin: ReactNode;
+  /** Yeniden dene (ana eylem) ve varsa ikinci eylem */
+  eylem: ReactNode;
+}
+
+export function AcilisEkrani({ asama, hata }: { asama?: AcilisAsamasi; hata?: AcilisHatasi }) {
+  const [devral] = useState(acilisAcik);
+  const [yavas, setYavas] = useState<0 | 1 | 2>(0);
+  useEffect(() => {
+    if (hata) return;
+    const a = setTimeout(() => setYavas(1), YAVAS_MS);
+    const b = setTimeout(() => setYavas(2), YENIDEN_DENE_MS);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [hata]);
+  // Bu ekran bekleyen değil: index.html'in ekranı açıksa söner, bu ekran yerinde görünür
+  useEffect(() => kapatmayiPlanla(), []);
+  return (
+    <div
+      className={cn('acilis acilis--sayfa', devral ? 'acilis--hemen' : 'acilis--gec')}
+      data-durum={hata ? 'hata' : 'yukleniyor'}
+      data-asama={asama}
+      data-yavas={yavas || undefined}
+      style={{ '--acilis-oran': asama ? ASAMA_ORANI[asama] : 0.3 } as CSSProperties}
+    >
+      <div className="acilis-govde">
+        <AcilisMarka />
+        <p className="acilis-ad">AsilPOS</p>
+        <div className="acilis-alt">
+          {hata ? (
+            <div className="acilis-sorun">
+              <div className="acilis-uyari" role="alert">
+                <p className="acilis-baslik">{hata.baslik}</p>
+                <div className="acilis-metin">{hata.metin}</div>
+              </div>
+              <div className="acilis-eylem">{hata.eylem}</div>
+            </div>
+          ) : (
+            <>
+              <div className="acilis-cizgi" aria-hidden="true">
+                <span />
+              </div>
+              <p className="acilis-asama" aria-hidden="true">
+                {asama ? asamaMetni(asama) : 'Uygulama yükleniyor'}
+              </p>
+              <p className="acilis-yavas" aria-hidden="true">
+                Bağlantı yavaş, bekleniyor
+              </p>
+              {yavas === 2 && (
+                <div className="acilis-sorun">
+                  <Button variant="secondary" size="lg" onClick={() => window.location.reload()}>
+                    Yeniden dene
+                  </Button>
+                </div>
+              )}
+              <p className="acilis-sr" role="status">
+                {yavas ? 'Bağlantı yavaş, bekleniyor' : 'AsilPOS açılıyor'}
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Açılışı bekleten yer (oturum, açılış verisi, Uzaktan'ın kurulumu): index.html'in açılış ekranı duruyorsa onu tutar ve
+ * aşamasını yazar, kendisi bir şey çizmez; ekran çoktan kalktıysa (girişten sonra) aynı ekranı çizer
+ */
+export function AcilisBekle({ asama }: { asama: AcilisAsamasi }) {
+  if (useAcilisTut(asama)) return null;
+  return <AcilisEkrani asama={asama} />;
+}
+
+/**
+ * Uygulamanın kökünde: ilk çizimde açılışı bekleten yoksa (müşteri ve çağrı ekranı hemen çizilir) açılış ekranı kalkar.
+ * Bekleyen varsa sonuncusu kalkınca kendiliğinden kalkar (src/lib/acilis.ts)
+ */
+export function AcilisGozcu() {
+  useEffect(() => kapatmayiPlanla(), []);
+  return null;
+}

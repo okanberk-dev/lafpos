@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Info, Loader2, RotateCcw, WifiOff } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { useAcilisTut } from '@/lib/acilis';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Illustration, type IllustrationName } from '../Illustration';
@@ -150,8 +151,11 @@ export function Spinner({ className }: { className?: string }) {
 /**
  * Sayfa yükleniyor: yerel sunucuda çoğu istek 20-50 ms sürer, gösterge `delay` (ms, varsayılan 300) dolmadan
  * görünmez (yanıp sönmesin). Öğe hemen DOM'dadır; yalnız görünürlüğü gecikir. Metin "…" ile biter.
+ * İlk açılışta (index.html'in açılış ekranı duruyorken) ekranı tutar ve bir şey çizmez: ilk ekranın parçası ve verisi
+ * gelene dek marka ekranı kalır, kabukta çark görünmez (src/lib/acilis.ts)
  */
 export function PageLoading({ label = 'Yükleniyor…', delay = 300 }: { label?: string; delay?: number }) {
+  if (useAcilisTut('ekran')) return null;
   return (
     <div role="status" className="grid h-full min-h-40 place-items-center text-muted">
       <div className={cn('flex items-center gap-2 text-sm', delay > 0 && 'animate-delayed')} style={delay > 0 ? ({ '--delay': `${delay}ms` } as CSSProperties) : undefined}>
