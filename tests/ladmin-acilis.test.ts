@@ -54,6 +54,19 @@ describe('kapı', () => {
     expect(panel.calls).toHaveLength(0);
   });
 
+  it('tarayıcı demosu: akış atlanır, dışarı istek gitmez', async () => {
+    const g = globalThis as { document?: unknown };
+    g.document = {};
+    try {
+      expect(await h.ok('patron', 'GET', '/admin/acilis')).toEqual({ gerekli: false });
+      expect(await h.ok('patron', 'POST', '/admin/acilis/giris', { eposta: ASIL.eposta, parola: ASIL.parola })).toEqual({ gerekli: false });
+      expect((await h.ok<BootstrapDTO>('patron', 'GET', '/bootstrap')).integrations.acilisBekliyor).toBeUndefined();
+    } finally {
+      delete g.document;
+    }
+    expect(panel.calls).toHaveLength(0);
+  });
+
   it('eski panel (panelin JSON’u olmayan 404): yeni akış yok, "Denemeyi bitir" ladmin istemez', async () => {
     panel.mod = 'eski';
     expect(await h.ok('patron', 'GET', '/admin/acilis')).toEqual({ gerekli: false });

@@ -656,13 +656,14 @@ gün (eğitim günü) hiç gitmez, kurulum modu sonra kapansa da (§4.3).
 **Şube (`sube`, 4 Kasım 2026; 21 Kasım 2026'da güncellendi).** lafmaliyet ciroyu şubeye göre ayırır (lafmaliyet
 `docs/SUBE.md`). Paket, kasanın şubesinin kimliğini taşır: Yönetim › Ayarlar'daki `branchId`, lafmaliyet'teki
 kimliğin aynısı (harfle başlar, küçük harf / rakam / tire, 2-24 karakter). 27 Kasım 2026'dan beri yeni kurulum şubesiz
-açılır, şubeyi ladmin kurulumu verir; eski kasa `marina` ile sürer ve şube seçilmemiş kasa gün göndermez (§4c). **Sahibin kararı (21 Kasım
-2026): ilk AsilPOS kasası Marina'da, Tuzla ModPOS'ta kalır.** lafmaliyet'te AsilPOS'un şubesi tek sabittir
-(`ASILPOS_BRANCH_ID = "marina"`): gün o şubeye yazılır, geçiş günü yalnız o şubenin kasasınındır, kilit ve Z denetimi
-(gün, şube) başına. Paketin `sube`'si bundan başkaysa gün yazılmaz: 409 `wrong_branch` (kasa bunu kalıcı hata sayar ve
-"Şube'yi düzeltip yeniden gönderin" der). Marina'nın ModPOS'u da yedek olarak çekilmeye devam eder (şubenin kasa
-kaynağı lafmaliyet'te ModPOS kalır): geçiş gününden önce o sayılır, sonra AsilPOS'un günü; ModPOS'unki saklanır ama
-hesaba girmez. Tuzla da AsilPOS'a geçince lafmaliyet'te AsilPOS'un şubesi listeye döner (ayrı iş).
+açılır, şubeyi ladmin kurulumu ya da kasa açılışı (§4d) verir; eski kasa `marina` ile sürer ve şube seçilmemiş kasa gün
+göndermez (§4c). **Sahibin kararı (21 Kasım 2026): ilk AsilPOS kasası Marina'da, Tuzla ModPOS'ta kalır.** 27 Kasım
+2026'dan beri panel çok şubelidir (lafmaliyet `docs/ASILPOS.md` › Şubeler): her fiziksel şubenin kendi kasası, anahtarı
+ve geçiş günü vardır; panel günü kasanın imza anahtarının şubesine yazar, kilit ve Z denetimi (gün, şube) başına.
+Paketin `sube`'si anahtarın şubesi değilse gün yazılmaz: 409 `{ error: "wrong_branch", sube, expected }`; kasa günü
+park etmez, günde bir ve şubesi ya da anahtarı değişince hemen yeniden dener (§4c). Kasası ModPOS olan şubenin
+AsilPOS'tan gelen günü saklanır, hesaba girmez. Marina'nın kasa kaynağı panelde AsilPOS'tur (göç 0099); ModPOS dönemi
+(13-21 Kasım 2026) saklanan föyden sayılır.
 
 **Şube kilidi (23 Kasım 2026).** lafmaliyet bu kasanın bir gününü kabul ettikten (200) sonra şube kimliği kilitlidir:
 yanlış değişiklik sonraki günleri başka şubeye yazdırır ya da 409 `wrong_branch` ile biriktirir. `PUT
@@ -1410,14 +1411,19 @@ GET <Uzaktan adresi>/api/health   (oturumsuz)
 silinirse kasalar kesilir). Sağlıktaki `onceki: true` bütün kasalar uyguladıktan sonra da duruyorsa `_ONCEKI` unutulmuştur.
 Eski Uzaktan (bu alanlardan önceki sürüm) ikisini de göndermez: başlıksız 2xx ve alansız sağlık "bilinmiyor" sayılır.
 
-**Sınır:** lafmaliyet bugün tek AsilPOS şubesinin gününü alır (§4 "Şube"); Marina AsilPOS'tayken ikinci şubenin kasası
-kurulur ve çalışır ama gün sonu `wrong_branch` ile kasada bekler, günde bir yeniden denenir (§4c). Panel şubeyi kasanın
-anahtarından tanıyınca (ladmin B1) bekleyen günler kendiliğinden gider.
+**Çok şube:** panel şubeyi kasanın anahtarından tanır (§4 "Şube"): her şubenin kasası kendi kurulum koduyla (ya da kasa
+açılışında ladmin girişiyle, §4d) kendi anahtarını alır. Yanlış şubeyle gelen gün `wrong_branch` ile kasada bekler,
+günde bir yeniden denenir (§4c).
+
+**Kurulum kodunun eklemeleri (28 Kasım 2026, §4d).** İstek `{ kod, surum }` olduğu gibi kalır; yeni kasa (gerçek
+kullanımda olmayan, §4d "Kapı") ek olarak üst düzeyde `kimlik` ve gerçek kullanım başlamadıysa `acikAnahtar` gönderir.
+Panel başarıda şubenin kasa kaydını yazar; açık anahtar geldiyse ve şubenin ilk personeli ayarlıysa 200 yanıtına
+`personel` girer (§4d "İlk personel"). Eski panel bilinmeyen alanı yok sayar; canlı kasanın isteği bugünküyle aynı.
 
 ## 4c. Çok şubeli kasa (27 Kasım 2026)
 
 Sahibin kararı (26–27 Kasım 2026): her fiziksel şubenin kendi AsilPOS kasası olabilir. Panel (ladmin) şubeyi kasanın
-kendi imza anahtarından tanır (panelin işi "B1", sonra); bugün yalnız Marina'nın kasası var. Kasanın tarafı
+kendi imza anahtarından tanır (lafmaliyet `docs/ASILPOS.md` › Şubeler, göç 0099). Kasanın tarafı
 `server/lib/sube.ts` ve `server/sync/sube-degisti.ts`'te; ekranın ortak metni `shared/sube.ts` `SUBE_YOK_METNI`.
 
 - **Şubesiz yeni kurulum.** Yeni kurulum şube kimliği olmadan açılır (`branchId: null`; eskiden varsayılan `marina`).
@@ -1473,6 +1479,89 @@ kendi imza anahtarından tanır (panelin işi "B1", sonra); bugün yalnız Marin
   zaten denetlenir). Site deposunda: yeni şubenin sitenin şube listesine eklenmesi (`SITE_SUBELER_ENV`,
   `shared/eski-adlar.ts`) ve herkese açık menünün şubeye göre ayrılması.
 
+## 4d. Kasa açılışı: ladmin girişi ve şube seçimi (28 Kasım 2026)
+
+Sahibin isteği: yeni şubenin bilgisayarına kurulan kasa deneme modundan çıkarken asıl yöneticinin e-postasını ve
+parolasını sorsun, birden fazla şube varsa şube seçtirsin; **kurulu şubeye geçiş olmasın** (bilgisayar değişikliği yalnız
+Yönetim konsolundan, asıl yöneticinin "Kasayı serbest bırak" işlemiyle). Panelin sözleşmesi lafmaliyet `docs/ASILPOS.md`
+› "Kasa açılışı" (üç uç; kasadan devralma yok). Kasa tarafı `server/sync/ladmin-acilis.ts` (giriş, bağlama, erteleme,
+kapı), `server/sync/acilis-kasa.ts` (yerel koşullar, kasanın kimliği, ilk personelin çözülmesi, teslim),
+`server/services/ilk-personel.ts` (ilk personelin hesaplara yazılması), pencere `src/components/admin/AcilisAdimlari.tsx`
+ve `DenemeCard.tsx`.
+
+**Kapı.** Yeni akış yalnız şu koşulların hepsi doğruysa devrededir: kasa gerçek kullanıma geçmemiş (`liveSince` yok) ya
+da doğrulaması "bekliyor" (bu kaydı yalnız yeni akış yazar); şube kilitli değil (lafmaliyet bir gün kabul etmemiş);
+gerçek gün yok (`trainingDay = false` kapanmış gün); eski kasa işareti yazılı değil (`sube.eskiKasaDenetimi.yazildi`);
+tarayıcı demosu değil; panelin açılış ucu yanıt veriyor. Panel, pencere açılınca (`GET /api/admin/acilis`, patronun
+işlemi; zamanlayıcı yok) bir kez yoklanır: giriş ucuna boş gövde gider, panel 400 `gecersiz` (kendi JSON'u) dönerse
+"var", JSON'u olmayan 404 (eski panel) ya da başka yanıt "yok", ağ hatası ve 5xx "ağ". Yoklamanın sonucu bellekte 2
+dakika durur. Kapı kapalıysa uçlar `{ gerekli: false }` döner, ağa çıkmaz; "Denemeyi bitir", "Geçişi tamamla",
+açılış verisi ve Ayarlar bugünkü gibidir. Zaten gerçek kullanımda olan kasa (Marina) en az iki koşulu bozar (gerçek
+kullanım, şube kilidi, gerçek gün; eski kasa işareti): `tests/acilis-marina.test.ts` dört hâli ayrı ayrı sınar (sıfır
+ağ çağrısı, yanıtların alanları bugünküyle aynı). "Denemeyi bitir" ağa hiç çıkmaz: pencerenin yoklamasını okur; yoklama
+yoksa (eski arayüz, doğrudan API) bugünkü gibi biter.
+
+**Uçlar** (yalnız patron, `ayar.yonet`; yazan uçlar PIN onay kilidindeyken çalışmaz):
+
+```
+GET  /api/admin/acilis        → { gerekli: false } | { gerekli: true, adim: "giris"|"sube"|"hazir"|"bekliyor", adres,
+                                ertelenebilir, agHatasi, kisi, subeler, sube, yenidenBasliyor, canli, ilkPersonel? }
+POST /api/admin/acilis/giris  { eposta, parola, kod?, adres? } → adim "sube" | { ikiAdim: true, mesaj }
+POST /api/admin/acilis/bagla  { sube }                          → adim "hazir"
+POST /api/admin/acilis/ertele                                   → adim "bekliyor" (yalnız son deneme ağ hatasıyla bittiyse)
+POST /api/admin/deneme/bitir  (var olan uç) kapı açık ve doğrulama yoksa 409 ladmin_gerekli { ertelenebilir }
+```
+
+- **Adres:** `LAFMALIYET_URL`, yoksa kurulum kodu dosyasındaki adres (kullanılmış dosyada da), yoksa yerleşik
+  `https://ladmin.laffogato.net` (`shared/baglanti.ts` `VARSAYILAN_PANEL_ADRESI`). Pencereden değiştirilebilir (https;
+  yerel ağda http; yönetim konsolunun adresi olamaz); değiştirilen adres yalnız giriş ve bağlamada kullanılır.
+- **Kasanın kimliği** (`kasa: { kimlik, surum?, acikAnahtar? }`): Merkez kurulum kimliği (`merkez.kimlik.id`), yoksa
+  bir kez üretilip `sync_state` `kasa.kimlik`'te tutulan kimlik. `acikAnahtar` Uzaktan yönetimin RSA-OAEP anahtar çiftinin
+  açık yarısıdır (`server/sync/kontrol.ts`); yalnız bağlamada ve gerçek kullanım başlamadıysa gider.
+- **İmza:** kasa bir şubenin anahtarını taşıyorsa (`LAFMALIYET_SYNC_SECRET`) giriş ve bağlama bugünkü imzayla da
+  imzalanır; panel "bu kasa" der. Bu kasanın şubesi listede varsa yalnız o seçilebilir (kasa başka şubeye taşınmaz).
+- **Belirteç** yalnız sunucunun belleğinde, kasa oturumuna (PIN girişi) bağlı, 15 dakika; pencereye dönmez. Parola
+  yalnız istekte ve pencerenin belleğinde (iki adımlı kod sorulursa yeniden gönderilir). Parola, belirteç ve düz PIN
+  günlüğe, denetim kaydına, `sync_state`'e ve ayarlar dosyasına yazılmaz (testli).
+- **Bağlama:** panelin 200 yanıtı kurulum kodunun yanıtıyla aynı biçimdedir; `readRedeemAnswer` ve kurulum kodunun
+  yazma yolu (`kurulumuUygula`: şube kimliği, ayarlar dosyası, denetim, `subeDegisti`) kullanılır. Önce doğrulama kaydı
+  (`sync_state` `acilis.dogrulama` = `{ sube: { id, ad }, at, kisi }`) ve ilk personelin özetleri yazılır, sonra
+  bağlantılar: ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır, pencere kaldığı adımdan (`hazir`) sürer ve
+  yeniden başlama bitene dek "Denemeyi bitir"i kilitli tutar. Kurulu şube her zaman 409: satır griye döner ("Kurulu:
+  değiştirmek için Yönetim konsolu"), kasa bağlanmaz.
+- **Hata cümleleri:** panelin kodları kasada okunur cümleye çevrilir (kasa 401 dönmez, oturum düşmez): yanlış parola
+  422 `ladmin_hatali`, iki adımlı kod 422 `ladmin_kod_hatali`, kilit 429 `ladmin_kilitli` (panelin süresiyle), IP sınırı
+  429 `ladmin_cok_deneme`, asıl yönetici değil 403 `ladmin_asil_degil`, iki adımlı kurulmalı 403
+  `ladmin_iki_adim_kurulmali`, oturum doldu 409 `ladmin_oturum_doldu`, zaten kurulu 409 `ladmin_zaten_kurulu`, şube
+  hazır değil ya da kapalı 409 `ladmin_sube_secilemez`, panel hatası 502, ağ hatası 503 `ladmin_ulasilamadi`
+  (`ertelenebilir`).
+- **İnternet yokken:** açılış engellenmez. Son deneme ağ hatasıyla bittiyse "Sonraya bırak" doğrulamayı
+  `{ bekliyor: true, at, kisi }` yazar; "Denemeyi bitir" geçer, kabukta patrona "ladmin doğrulaması bekliyor" şeridi kalır
+  (açılış verisinde `integrations.acilisBekliyor`, yalnız o durumda). Şeridin "Bağla"sı giriş ve şube adımını açar;
+  bağlanınca şerit kalkar. Kapı kapanırsa (ilk gerçek gün kapandı, panel eski çıktı) şerit de kalkar.
+- **Şube kimliği:** ladmin'le bağlanan kasada Yönetim › Ayarlar › Şube kimliği elle değişmez (409 `branch_managed`,
+  "Değiştirmek için Yönetim konsolu"; `GET /api/admin/settings/branch-lock` `ladmin: { sube }`). Bağlanmamış kasada
+  (Marina) bugünkü kural.
+
+**İlk personel.** Panel bağlama (ya da kurulum kodu) yanıtına isteğe bağlı `personel: [{ rol: "patron"|"mudur"|"kasiyer",
+ad, pin }]` koyar; `pin` kasanın açık anahtarıyla RSA-OAEP (SHA-256) şifreli, base64. Kasa her PIN'i çözer, kuralları
+yeniden denetler (4-6 rakam, örnek PIN değil, tek rakamın tekrarı değil, üçü farklı; ad en çok 40 karakter), hemen
+kendi PIN özetiyle özetler ve yalnız özeti tutar (`sync_state` `acilis.personel`). Sonra panele şubenin yeni anahtarıyla
+imzalı teslim onayı gider (`POST /api/asilpos/acilis/teslim`, `{ "tamam": true }`); gidemezse `acilis.teslim` kalır,
+sunucu sonraki açılışta bir kez yeniden dener (kayıt yoksa istek yok). Uygulama anı "Denemeyi bitir" ya da "Geçişi
+tamamla"nın işlemidir, denetim kaydı silindikten sonra ve örnek PIN'li hesaplar kapanmadan önce: Patron işlemi yapan
+patron hesabına, Müdür örnek PIN'li Müdür satırına, Barista örnek PIN'li Kasa (`kasiyer`) satırına yazılır (ad ve PIN;
+hesap açık kalır, eski oturumu kapanır). O rolde örnek PIN'li satır kalmadıysa kasadaki geçerli, panelinki atlanır;
+PIN başka bir hesabın PIN'iyle aynıysa kişi atlanır (kimde olduğu söylenmez); pencere atlananları nedenleriyle
+gösterir. Bekleyen patron PIN'i işlenecekse yeni PIN zorunlu değil; patron yeni PIN yazarsa o geçer. Garson ve Bar ekranı
+bugünkü gibi kapanır. Denetime `personel.ilk`: "ladmin'den ilk personel işlendi: Patron (ad), Müdür (ad), Barista (ad)"
+(PIN, özet ve şifreli metin yok). Gerçek kullanımdan sonra bağlanan kasaya personel inmez (açık anahtar gitmez).
+
+**Testler:** `tests/ladmin-acilis.test.ts` (sahte panel: kapı, eski panel, giriş hataları, iki adımlı, şube listesi,
+kurulu şube, belirtecin süresi ve oturumu, internet yokken erteleme ve şerit, canlıdan sonra bağlama, imza, Şube kimliği
+kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski panel), `tests/ilk-personel.test.ts`
+(kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).
@@ -1519,7 +1608,8 @@ kendi imza anahtarından tanır (panelin işi "B1", sonra); bugün yalnız Marin
 | Birleşti | lafpos#173 + laffogato#301 (şube fiyatı) | Şubenin satış fiyatı imzalı okumadan, fiyat anında (`nextPriceAt`) tek eşitleme, imzalı okuma yoksa fiyat korunur (§2 "Şube fiyatı"); gün sonunda `lines[].listPrices` (§4) |
 | Birleşti | lafmaliyet#137 (LM-5, şube fiyatı) | lafmaliyet'in şube fiyatı yazımı (Fiyatlar'da şube ve geçerlilik) ve gün sonunun `lines[].listPrices`'ı ("Eski fiyattan satılanlar"); AsilPOS'un `listPrices`'lı sürümünden önce gelen günlerde rapor "Bilinmiyor" der |
 | Birleşti | lafpos#176, #177 + lafmaliyet#144 (teslimin alıcısı) | `cashMoves[].recipient` (§4 "Faz 3 alanları", §4.7): AsilPOS teslimde alıcıyı zorunlu tutar ve gönderir (birleşti); lafmaliyet alanı okur, AsilPOS teslim satırının "Kime"si (`cash_outs.store`) yapar, gün görünümünde teslimi kişi kişi döker, altın kopyası yeni (#144, birleşti). Okumayan sürüm alanı atar, gün reddedilmez |
-| Bu dal | cok-sube-kasa (B2, kasa) | Çok şubeli kasa (§4c): şubesiz yeni kurulum, eski kasa `marina`, şubeye bağlı senkronun beklemesi, devirde `?sube` ve yankı denetimi, `wrong_branch` günde bir; panelin şubeyi anahtardan tanıması lafmaliyet B1'de (sonra) |
+| Birleşti | cok-sube-kasa (B2, kasa) + lafmaliyet (çok şube, göç 0099) | Çok şubeli kasa (§4c): şubesiz yeni kurulum, eski kasa `marina`, şubeye bağlı senkronun beklemesi, devirde `?sube` ve yankı denetimi, `wrong_branch` günde bir; panel şubeyi kasanın anahtarından tanır |
+| Bu dal | acilis-ladmin-girisi (K5, kasa) + lafmaliyet P-B2 | Kasa açılışı (§4d): yeni kasada ladmin girişi, şube seçimi, ilk personel; kurulu şube seçilemez |
 | Faz 2 | laffogato F2 + asilpos L5 | Kasada ödenen site siparişinin adisyona aktarılması (bugün §8'deki personel yordamı; `paidAtTill` ile AsilPOS onu bara düşürmez) |
 | Faz 2 | laffogato | Kasada damga (M2M) ucu |
 
