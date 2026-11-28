@@ -165,6 +165,59 @@ const barLight = state('/mutfak', 'acik-tema', async (page) => {
   }
 });
 
+/**
+ * Kasa açılışı (docs/03-ENTEGRASYON.md §4d): yeni kasada "Denemeyi bitir"in asıl yönetici girişi, şube seçimi (seçilebilir
+ * iki şube ve kurulu, gri Marina), bağlanmış şubeyle PIN adımı (başlıkta şube, ilk personel) ve internet yokken sonraya
+ * bırakılmış doğrulamanın şeridi ile giriş penceresi. Sunucuya dokunulmaz, panele gidilmez: açılış durumu ve açık gün
+ * sayfada değiştirilir. Listenin sonunda: yönlendirmeler bağlamın kalanında durur
+ */
+const acilisDurum = (adim, extra = {}) => ({ gerekli: true, adim, adres: 'https://ladmin.laffogato.net', ertelenebilir: false, agHatasi: null, kisi: null, subeler: null, sube: null, yenidenBasliyor: false, canli: false, ...extra });
+const acilisSube = (id, ad, kurulu = false) => ({ id, ad, durum: kurulu ? 'kurulu' : 'bos', sonGun: kurulu ? '2026-11-27' : null, buKasa: false, secilebilir: !kurulu, neden: kurulu ? 'Kurulu: değiştirmek için Yönetim konsolu' : null });
+const acilisState = (name, durum, title) =>
+  state('/yonetim/ayarlar', name, async (page) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.route('**/api/admin/deneme', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), dayOpen: false } });
+    });
+    await page.route('**/api/admin/acilis', (route) => route.fulfill({ json: durum }));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByRole('note').getByRole('button', { name: 'Denemeyi bitir', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('dialog', { name: title }).waitFor({ timeout: 8000 });
+  });
+const acilisStates = [
+  acilisState('acilis-giris', acilisDurum('giris'), 'Asıl yönetici girişi'),
+  acilisState('acilis-sube', acilisDurum('sube', { kisi: 'Okan', subeler: [acilisSube('tuzla', 'Tuzla'), acilisSube('kadikoy', 'Kadıköy'), acilisSube('marina', 'Marina', true)] }), 'Hangi şube açılacak'),
+  acilisState(
+    'acilis-hazir',
+    acilisDurum('hazir', {
+      kisi: 'Okan',
+      sube: { id: 'tuzla', ad: 'Tuzla' },
+      ilkPersonel: [
+        { rol: 'patron', ad: 'Ayşe Kaya' },
+        { rol: 'mudur', ad: 'Mehmet Demir' },
+        { rol: 'kasiyer', ad: 'Zeynep Ak' },
+      ],
+    }),
+    'Gerçek kullanıma başla · Tuzla',
+  ),
+  state('/yonetim/ayarlar', 'acilis-serit', async (page) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.route('**/api/bootstrap', async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.integrations = { ...json.integrations, deneme: false, acilisBekliyor: true };
+      await route.fulfill({ response: res, json });
+    });
+    await page.route('**/api/admin/acilis', (route) => route.fulfill({ json: acilisDurum('bekliyor', { canli: true }) }));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByRole('note').getByRole('button', { name: 'Bağla', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('dialog', { name: 'Asıl yönetici girişi' }).waitFor({ timeout: 8000 });
+  }),
+];
+
 const ROUTES = {
   giris: ['/giris'],
   patron: [
@@ -336,6 +389,7 @@ const ROUTES = {
       await page.getByRole('region', { name: 'Gün sonunu (Z) nasıl alırım?' }).waitFor({ timeout: 5000 });
     }),
     state('/yardim', 'arama', (page) => page.getByRole('searchbox', { name: 'Sorularda ara' }).fill('yazıcı', { timeout: 5000 })),
+    ...acilisStates,
   ],
   garson: [
     '/masalar',

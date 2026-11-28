@@ -211,8 +211,14 @@ function imzaTutar(k: { id: string; tur: KomutTuru; veri: KomutVerisi; at: numbe
   return gelen.length === beklenen.length && timingSafeEqual(gelen, beklenen);
 }
 
-/** Tarayıcının kasanın açık anahtarıyla şifrelediği PIN; çözülemezse null */
-function pinCoz(sifreli: string): string | null {
+/**
+ * Kasanın açık anahtarı (SPKI DER, base64). ladmin'in kasa açılışı ilk personelin PIN'lerini bununla şifreler
+ * (server/sync/acilis-kasa.ts); aynı çift, Uzaktan yönetimin PIN'i gibi çözülür
+ */
+export const kasaAcikAnahtari = (): string => anahtar().pub;
+
+/** Tarayıcının (ya da ladmin'in) kasanın açık anahtarıyla şifrelediği PIN; çözülemezse null. Sonuç hiçbir yere yazılmaz */
+export function pinCoz(sifreli: string): string | null {
   try {
     return privateDecrypt({ key: anahtar().priv, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(sifreli, 'base64')).toString('utf8');
   } catch {

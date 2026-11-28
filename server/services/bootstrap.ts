@@ -9,6 +9,7 @@ import { siteKaraokeOn } from '../sync/laffogato-karaoke';
 import { localStampsOn, siteSigned } from '../sync/laffogato-link';
 import { merkezBranch } from '../sync/merkez';
 import { subeAdi } from '../lib/sube';
+import { acilisBekliyor } from '../sync/acilis-kasa';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
@@ -157,6 +158,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       // Şimdi kapanan gün eğitim günü mü (lafmaliyet'e gitmez): canlı kullanım başladıysa eğitim cihazında da gider
       trainingDay: trainingDayNow(),
       goLivePending: !trainingMode() && getSettings().liveSince == null,
+      // Yalnız yeni kasada, ladmin doğrulaması sonraya bırakıldıysa (canlı kasada alan hiç yok)
+      ...(acilisBekliyor() ? { acilisBekliyor: true } : {}),
     },
     serverTime: Date.now(),
   };

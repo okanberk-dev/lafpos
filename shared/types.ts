@@ -344,6 +344,11 @@ export interface BootstrapDTO {
      * değişince deneme sessizce kapanıyordu. Patron "Geçişi tamamla" ile bitirir (kayıt silinmez)
      */
     goLivePending?: boolean;
+    /**
+     * Yeni kasada ladmin doğrulaması internet yokken sonraya bırakıldı (docs/03-ENTEGRASYON.md §4d): kabukta patrona
+     * "ladmin doğrulaması bekliyor" şeridi. Yalnız o durumda alan var
+     */
+    acilisBekliyor?: boolean;
   };
   serverTime: number;
 }
@@ -384,6 +389,11 @@ export interface DenemeStatusDTO {
   /** Patronun kendi PIN'i örnek PIN: bitirirken yeni PIN zorunlu */
   mustChangeOwnPin: boolean;
   okcProvider: 'kapali' | 'tokenx' | 'tokenkablo' | 'pavo' | 'simulator';
+  /**
+   * ladmin'den (kasa açılışı) gelen ve "Denemeyi bitir"de işlenecek ilk personel: rol ve ad, PIN yok. Yalnız bekleyen
+   * personel varsa (yeni kasa; docs/03-ENTEGRASYON.md §4d)
+   */
+  ilkPersonel?: { rol: 'patron' | 'mudur' | 'kasiyer'; ad: string }[];
 }
 
 export interface OrderItemDTO {

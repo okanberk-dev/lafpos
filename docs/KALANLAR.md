@@ -131,6 +131,15 @@ Son güncelleme: 28 Kasım 2026.
   derlemeli kurulum dosyası daha yeni kurulumun üzerine kurmadan çıkar; gün açıkken iki kurulum da kurmadan çıkar;
   kurulumun isteği bekçiye ulaşır; görev karşılaştırması boş geçmez (`docs/05-KASA-BILGISAYARI.md` §9 "Sorusuz kurulum").
 
+- **28 Kasım 2026: yeni kasa gerçek kullanıma geçerken ladmin girişi ve şube seçimi ister (K5).** "Denemeyi bitir"de
+  yeni kasa önce asıl yöneticinin Yönetim konsolu hesabıyla girer (iki adımlı kod dahil), şubesini seçer (tek şubede
+  onay, kurulu şube gri ve seçilemez: "Kurulu: değiştirmek için Yönetim konsolu"), bağlantı bilgileri ve ilk personel
+  (Patron, Müdür, Barista) kasaya iner; sonra bugünkü PIN adımı. İnternet yoksa sonraya bırakılır, kabukta "ladmin
+  doğrulaması bekliyor" şeridi. Kapı yalnız yeni kasada açılır: gerçek kullanımdaki kasa (Marina), şubesi kilitli ya da
+  gerçek günü olan kasa, eski kasa ve tarayıcı demosu bugünkü gibi, ağ çağrısı yok (`tests/acilis-marina.test.ts`).
+  Panelin açılış ucu yoksa (eski panel) de bugünkü gibi. Ladmin'le bağlanan kasada Şube kimliği elle değişmez. Kurulum
+  kodu da kimlik ve açık anahtar gönderir, ilk personeli aynı yolla alır. `docs/03-ENTEGRASYON.md` §4d.
+
 - **28 Kasım 2026: kasa bilgisayarı modu.** Sahibin isteği: "PC'yi doğrudan AsilPOS sürümüne geçir; ana masaüstü
   ekranını AsilPOS için düzenle, sistemi güzelleştir, estetikleştir, hızlandır." Yönetim › Ayarlar ve yedek › Kasa
   bilgisayarı modu: tek anahtar ve öğe başına anahtar; güç planı "AsilPOS Kasa", ağ kartı, Windows Update saatleri, kenar
@@ -217,11 +226,11 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 - **Personel mesaisi:** 4 Kasım 2026'da sahibin kararıyla kaldırıldı (`docs/02-PLAN.md` "Mesai kaldırıldı"). Yeniden
   istenirse eski tasarım ve tablo (`time_entries`) duruyor; yalnız vardiya kasa sayımı kullanılıyor.
-- **Marina şubesi (karar verildi, 21 Kasım 2026):** önce Marina AsilPOS'a geçer, Tuzla ModPOS'ta kalır. AsilPOS'un
-  varsayılan şubesi `marina`; lafmaliyet'te AsilPOS'un şubesi Marina (`ASILPOS_BRANCH_ID`), başka şubeye ayarlı kasanın
-  günü reddedilir. Marina'nın ModPOS'u yedek olarak çekilmeye devam eder (lafmaliyet'te şubenin kasa kaynağı ModPOS
-  kalır); geçiş gününden sonra sayılan AsilPOS'un günüdür. Marina'da AsilPOS kurulup denenince lafmaliyet'te geçiş günü
-  seçilir. Tuzla da geçecekse lafmaliyet'te AsilPOS'un şubesi listeye döner (ayrı iş).
+- **Marina şubesi (karar verildi, 21 Kasım 2026):** önce Marina AsilPOS'a geçer, Tuzla ModPOS'ta kalır. Eski kasa
+  `marina` ile sürer; panel 27 Kasım'dan beri çok şubeli, şubeyi kasanın anahtarından tanır, başka şubenin anahtarıyla
+  gelen gün reddedilir (`wrong_branch`). Marina'nın kasa kaynağı panelde AsilPOS (göç 0099). Tuzla da geçecekse
+  Yönetim konsolunda kasa programı AsilPOS yapılır ya da şube "Bilgisayara kur" ile hazırlanır; yeni kasa açılışta
+  şubeyi kendisi seçer (`docs/03-ENTEGRASYON.md` §4d).
 - **Stok ve reçete düşümü:** lafmaliyet'in tasarımı aylık sayım ve dönemsel FIFO (`docs/STOK-DEGERLEME.md`); satıştan
   anlık düşüm yok. Kritik stok uyarısı isteniyorsa önce lafmaliyet'te anlık stok tasarımı gerekir.
 - **Merkez için iki aşamalı giriş:** üye girişi davet kodu, parola ve deneme sınırıyla korunuyor. Telefonda doğrulama
@@ -281,7 +290,12 @@ PAVO_SERIAL=<cihazın seri numarası>
    `app.eski`'yi geri koyar, kendini siler); kurulum sonunda silinir. `baslat.cmd`'ye dokunmaz. (c) Görev yokken durdurulan
    sunucu yarıda kalan kurulumdan sonra başlatıcıyla, kurulumu çalıştıran kullanıcı olarak açılır (SYSTEM değil);
    oturum kapanınca durur. Görev yokken çalışan sunucu kafede beklenmiyor.
-7. **ladmin'de eski günlerin "Kime"si:** lafmaliyet#144 birleşti (25 Kasım 2026). Ondan önce gelmiş alıcılı bir gün
+7. **Kasa açılışının kalanları (28 Kasım 2026):** (a) İnternet yokken sonraya bırakılan doğrulama, ilk gerçek gün
+   kapandıktan sonra da hatırlatılır: şerit kalır, kasa ladmin girişiyle şubesine bağlanabilir (bu kaydı yalnız yeni akış
+   yazar; Marina'da yok). Canlıya geçtikten sonra bağlanan kasaya ilk personel inmez; PIN'ler kasada verilir. (b) Teslim onayı panele gidemezse yalnız sunucu açılışında bir
+   kez yeniden denenir; panel onaysız mührü 24 saatte zaten siler. (c) Gerçek Windows kasasında ve canlı panelle uçtan uca
+   denenmedi; e2e yalnız pencerenin durumlarını tarar (sahte yanıtla).
+8. **ladmin'de eski günlerin "Kime"si:** lafmaliyet#144 birleşti (25 Kasım 2026). Ondan önce gelmiş alıcılı bir gün
    varsa ladmin "Kime"yi yeniden gönderimde doldurur (`planAsilposRecipientFill`); gerekirse Kasa › Geçmiş günler › Z ›
    "Gönder".
 

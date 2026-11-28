@@ -55,6 +55,12 @@ export const SUBE_ONCEKI_RE = /^ASILPOS_CLOUD_SECRET_([A-Z0-9]{1,32})_ONCEKI$/;
 export const DUKKAN_KANIT_BASLIGI = 'x-laf-dukkan-kanit';
 export const dukkanKanitMetni = (dukkan: string, sube: string) => `asilpos-dukkan-sube\n${dukkan}\n${sube}`;
 
+/**
+ * Panelin (ladmin) yerleşik adresi: kasada LAFMALIYET_URL ve kurulum kodu dosyası yokken kasa açılışı bu adrese gider
+ * (server/sync/ladmin-acilis.ts; pencerede değiştirilebilir). Bağlantı bilgileri'ndeki adres alanının örneği de bu
+ */
+export const VARSAYILAN_PANEL_ADRESI = 'https://ladmin.laffogato.net';
+
 export interface ConnField {
   key: string;
   label: string;
@@ -85,7 +91,7 @@ export const CONN_GROUPS: ConnGroup[] = [
     title: 'lafmaliyet',
     desc: 'Gün sonu, ürün satış listesi ve maliyetler maliyet paneline gider',
     fields: [
-      { key: 'LAFMALIYET_URL', label: 'Adres', kind: 'url', placeholder: 'https://ladmin.laffogato.net', originOnly: true },
+      { key: 'LAFMALIYET_URL', label: 'Adres', kind: 'url', placeholder: VARSAYILAN_PANEL_ADRESI, originOnly: true },
       { key: 'LAFMALIYET_SYNC_SECRET', label: 'Anahtar', kind: 'secret', minLength: 32, hint: `Paneldeki ${PANEL_ANAHTAR_METNI} ile aynı, en az 32 karakter` },
     ],
   },
