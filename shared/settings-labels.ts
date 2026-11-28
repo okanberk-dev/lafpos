@@ -50,6 +50,7 @@ export const SETTING_LABEL: Record<string, string> = {
   zNoStart: 'İlk Z numarası',
   customerDisplay: 'Müşteri ekranı',
   remoteControl: 'Uzaktan yönetim',
+  kasaBilgisayari: 'Kasa bilgisayarı modu',
 };
 
 /** Ayarın Türkçe adı; adı yazılmamış ayar kod adıyla (yalnız haritanın kendi anahtarları: "toString" ad sayılmaz) */
