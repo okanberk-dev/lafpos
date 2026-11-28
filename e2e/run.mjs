@@ -136,6 +136,41 @@ const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (pag
   await baslik.scrollIntoViewIfNeeded();
 });
 
+/**
+ * Yazarkasa POS › Kurulumu yap'ın sonucu, Fiş yazıcısı adımıyla (28 Kasım 2026): e2e sunucusu Windows'ta değil, kurulum
+ * koşmaz; Token kablolu kartının son koşusu ve kasa programının bildirdiği yazıcılar sayfada taklit edilir (sunucuya
+ * yazma gitmez). İki yazıcı var, hiçbiri seçilmedi: adım uyarı simgeli, altında "Deneme fişi yazdır", "Yazıcıyı seç" ve
+ * listenin ne zaman yenilendiği
+ */
+const KURULUM_ADIMLARI = [
+  ['vc', 'Visual C++ çalışma kitaplığı', 'atlandi', null],
+  ['dll', 'Token kütüphanesi', 'atlandi', null],
+  ['kopru', 'Token köprüsü', 'tamam', 'Çalışıyor'],
+  ['cihaz', 'Cihaz kabloyla bağlı', 'tamam', '300TR · AT00012345'],
+  ['ayar', 'Kısımlar, yemek kartları ve bağlantı', 'tamam', 'Ayarlar zaten uygun'],
+  ['yazici', 'Fiş yazıcısı', 'uyari', 'Bilgisayarda 2 yazıcı var ve fişin çıkacağı seçilmedi: “Yazıcıyı seç”e basın'],
+].map(([key, label, status, detail]) => ({ key, label, status, detail }));
+const yazarkasaKurulum = state('/yonetim/yazarkasa', 'kurulum-yazici', async (page) => {
+  const at = Date.parse('2026-11-28T09:00:00+03:00');
+  await page.route('**/api/okc/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.tokenKablo = { ...json.tokenKablo, setup: { device: 'tokenkablo', running: false, ok: true, startedAt: at, finishedAt: at + 4000, steps: KURULUM_ADIMLARI } };
+    await route.fulfill({ response: res, json });
+  });
+  const yazici = (name, port) => ({ name, port, driver: null, isDefault: false, offline: false });
+  await page.route('**/api/admin/yazici', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { reportedAt: at, printers: [yazici('HP LaserJet Pro M404', 'USB001'), yazici('Canon Ofis', '192.168.1.40'), yazici('Microsoft Print to PDF', 'PORTPROMPT:')], chosen: null, effective: null, auto: false } })
+      : route.abort(),
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const deneme = page.getByRole('button', { name: 'Deneme fişi yazdır', exact: true });
+  await deneme.waitFor({ timeout: 8000 });
+  await page.getByRole('link', { name: 'Yazıcıyı seç', exact: true }).waitFor({ timeout: 5000 });
+  await deneme.scrollIntoViewIfNeeded();
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -405,6 +440,7 @@ const ROUTES = {
     '/yonetim/roller',
     '/yonetim/odeme',
     '/yonetim/yazarkasa',
+    yazarkasaKurulum,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     '/yonetim/baglanti-bilgileri',
