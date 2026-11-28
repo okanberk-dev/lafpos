@@ -1395,6 +1395,109 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // Sahibin isteği (28 Kasım 2026): gün sonu penceresi kapanmadan unutulan gider girilir. Hareket penceresi gün sonu
+      // penceresinin üstünde açılır (aynı kayıt); girilen sayım silinmez, fark yeni beklenen nakde göre yeniden hesaplanır.
+      // Günü kapatır (Z'de satır), sonra yeniden açar: sonraki akışlar açık günle sürer
+      'Gün sonu penceresinden gider: kör kasiyer teslim ekler (rakam yok); müdür sayımı girer, harcamayı ekler, sayım durur, fark yenilenir, Z\'de satır',
+      async () => {
+        const tlText = (k) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(k / 100);
+        const closeDialog = (page) => page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+        // Kör kasiyer (telefon): teslimi pencereden ekler; ne pencerede ne yanıtlarda beklenen nakit var
+        await withPage(ctx, 'telefon', 'kasa', async (page) => {
+          await go(ctx, page, '/kasa?gunsonu=1');
+          const close = closeDialog(page);
+          await close.waitFor({ timeout: 8000 });
+          await close.getByRole('heading', { name: 'Kasa hareketleri', exact: true }).waitFor();
+          await close.getByRole('button', { name: 'Gün içindeki harcama ve teslimleri girin', exact: false }).waitFor();
+          const day = page.waitForResponse((r) => r.url().endsWith('/api/cash/day') && r.request().method() === 'GET', { timeout: 8000 });
+          await close.getByRole('button', { name: 'Teslim ekle', exact: true }).click();
+          const dialog = page.getByRole('dialog', { name: 'Teslim', exact: true });
+          await dialog.waitFor({ timeout: 5000 });
+          for (const d of '250') await dialog.getByRole('button', { name: d, exact: true }).click();
+          await dialog.getByRole('button', { name: 'Banka', exact: true }).click();
+          await dialog.getByRole('textbox', { name: /^Açıklama/ }).fill('Gün sonu teslimi (e2e)');
+          await dialog.getByRole('button', { name: 'Teslimi kaydet', exact: true }).click();
+          await dialog.waitFor({ state: 'detached', timeout: 8000 });
+          const blindDay = await (await day).json();
+          assert(blindDay.blind === true && blindDay.summary === null, `kör kasaya özet gitti: ${JSON.stringify(blindDay.summary)}`);
+          await close.getByText('Gün sonu teslimi (e2e)', { exact: true }).waitFor({ timeout: 8000 });
+          assert(await close.isVisible(), 'gider eklenince gün sonu penceresi kapandı');
+          for (const t of ['Beklenen nakit', 'Beklenen', 'Fark', 'Net ciro']) assert(!(await close.getByText(t, { exact: true }).count()), `kör kasada "${t}" göründü`);
+          const small = await smallTargets(page);
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/telefon-kasa-gun-sonu-teslim-eklendi.png` });
+          await close.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+          await close.waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const teslim = (await api.call('mudur', 'GET', '/cash/day')).movements.find((m) => m.description === 'Gün sonu teslimi (e2e)');
+        assert(teslim?.kind === 'teslim' && teslim.amount === 25000 && teslim.recipientName === 'Banka', `teslim: ${JSON.stringify(teslim)}`);
+
+        // Müdür (tablet, rakam görür): gün sonu açık adisyon bırakmaz
+        for (const o of await api.call('mudur', 'GET', '/orders')) {
+          if (o.source === 'pos') await api.call('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Uçtan uca test' });
+        }
+        const open = await api.call('mudur', 'GET', '/cash/day');
+        const dayId = open.day.id;
+        const exp0 = open.summary.expectedCash;
+        // Çekmece sayıldı: unutulan ₺80 fiş çekmecede yok, henüz girilmedi
+        const counted = exp0 - 8000;
+        const typed = (counted / 100).toFixed(2).replace('.', ',');
+        await withPage(ctx, 'tablet', 'mudur', async (page) => {
+          await go(ctx, page, '/kasa?gunsonu=1');
+          const close = closeDialog(page);
+          await close.waitFor({ timeout: 8000 });
+          await close.getByText('Beklenen nakit', { exact: true }).locator('xpath=..').getByText(tlText(exp0), { exact: true }).waitFor();
+          await close.getByRole('button', { name: 'Toplam tutar', exact: true }).click();
+          const field = close.getByRole('textbox', { name: 'Çekmecedeki nakit' });
+          await field.fill(typed);
+          await close.getByText('Kasada eksik', { exact: true }).waitFor();
+          await close.getByText(`−${tlText(8000)}`, { exact: true }).first().waitFor();
+          // Unutulan harcama pencereden: hareket penceresi üstte, gün sonu penceresi altta açık kalır
+          await close.getByRole('button', { name: 'Harcama ekle', exact: true }).click();
+          const dialog = page.getByRole('dialog', { name: 'Harcama', exact: true });
+          await dialog.waitFor({ timeout: 5000 });
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-gun-sonu-harcama-ekle.png` });
+          for (const d of '80') await dialog.getByRole('button', { name: d, exact: true }).click();
+          await dialog.getByRole('textbox', { name: /^Açıklama/ }).fill('Unutulan fiş: temizlik (e2e)');
+          await dialog.getByRole('button', { name: 'Harcamayı kaydet', exact: true }).click();
+          await dialog.waitFor({ state: 'detached', timeout: 8000 });
+          // Sayım yerinde, fark yeni beklenen nakde göre; karo ve liste yenilendi
+          await close.getByText('Kasa tuttu', { exact: true }).waitFor({ timeout: 8000 });
+          assert((await field.inputValue()) === typed, `sayım silindi: ${await field.inputValue()}`);
+          // "Beklenen nakit" karosu (dt'nin kardeşi dd) yeni tutarı gösterir
+          await close.getByText('Beklenen nakit', { exact: true }).locator('xpath=..').getByText(tlText(exp0 - 8000), { exact: true }).waitFor();
+          await close.getByText('Unutulan fiş: temizlik (e2e)', { exact: true }).waitFor();
+          const small = await smallTargets(page);
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-gun-sonu-harcama-eklendi.png` });
+          // Günü kapat: Z'de harcama satırı, fark yok
+          await close.getByRole('button', { name: 'Günü kapat', exact: true }).click();
+          const done = page.getByRole('dialog', { name: /^Ayrıntılı gün sonu alındı · Z/ });
+          await done.waitFor({ timeout: 8000 });
+          await done.getByText('Unutulan fiş: temizlik (e2e)', { exact: true }).waitFor();
+          await done.getByText('Tuttu', { exact: true }).first().waitFor();
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-gun-sonu-z-harcama.png` });
+        });
+        const z = await api.call('mudur', 'GET', `/cash/days/${dayId}`);
+        assert(z.day.closedAt && z.summary.cashDiff === 0 && z.summary.expectedCash === exp0 - 8000 && z.summary.countedCash === counted, `Z: ${JSON.stringify({ diff: z.summary.cashDiff, expected: z.summary.expectedCash, counted: z.summary.countedCash })}`);
+        assert(z.movements.some((m) => m.kind === 'harcama' && m.amount === 8000 && m.description === 'Unutulan fiş: temizlik (e2e)'), 'Z\'de harcama satırı yok');
+        const body = await api.call('mudur', 'GET', `/sync/lafmaliyet/gun/${dayId}`);
+        assert(body.cashMoves.some((m) => m.kind === 'harcama' && m.amount === 80 && m.description === 'Unutulan fiş: temizlik (e2e)'), 'ladmin gövdesinde harcama satırı yok');
+        // Kapalı güne gider yazılmaz; gün sonraki akışlar için yeniden açılır
+        const late = await fetch(`${ctx.server.base}/api/cash/movements`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${api.tokens.kasa}` },
+          body: JSON.stringify({ kind: 'harcama', amount: 1000, description: 'Geç kalan fiş' }),
+        });
+        assert(late.status === 409, `kapalı güne gider yazıldı: ${late.status}`);
+        await api.call('mudur', 'POST', `/cash/days/${dayId}/reopen`, { reason: 'Uçtan uca test: gün sonu penceresinden gider' });
+      },
+    ],
+    [
       // Günü kapattığı için en sonda
       'Tablette kasiyer: gece gün sonundan sonra günü müdürün PIN onayıyla yeniden açar',
       async () => {

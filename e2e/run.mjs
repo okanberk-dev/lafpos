@@ -49,6 +49,35 @@ const state = (path, name, act) => ({ path, name, act });
 const dayCloseDialog = state('/kasa?gunsonu=1', 'pencere', (page) => page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ }).waitFor({ timeout: 8000 }));
 
 /**
+ * Gün sonu penceresinden gider (sahibin isteği, 28 Kasım 2026): "Harcama ekle" şeridin hareket penceresini gün sonu
+ * penceresinin üstünde açar (kaydedilmez). Günün listesi dolu taransın diye sunucu başına bir kez uzun açıklamalı bir
+ * harcama ve alıcılı bir teslim yazılır; pencere yeniden açılır. Kör kasada (kasiyer) ve rakam görende (patron)
+ */
+const dayCloseExpense = state('/kasa?gunsonu=1', 'harcama-ekle', async (page) => {
+  const close = page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+  await close.waitFor({ timeout: 8000 });
+  const wrote = await page.evaluate(async () => {
+    const call = async (method, path, body) => {
+      const res = await fetch(`/api${path}`, { method, headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+      return res.json();
+    };
+    const desc = 'Market: buz, süt ve temizlik malzemesi (fiş 4471, akşam vardiyası)';
+    if ((await call('GET', '/cash/day')).movements.some((m) => m.description === desc)) return false;
+    await call('POST', '/cash/movements', { kind: 'harcama', amount: 18_750, description: desc });
+    await call('POST', '/cash/movements', { kind: 'teslim', amount: 50_000, description: 'Akşam teslimi', recipientName: 'Banka' });
+    return true;
+  });
+  if (wrote) {
+    await page.goto(new URL('/kasa?gunsonu=1', page.url()).href, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await close.waitFor({ timeout: 8000 });
+  }
+  await close.getByRole('button', { name: 'Harcama ekle', exact: true }).click({ timeout: 5000 });
+  await page.getByRole('dialog', { name: 'Harcama' }).waitFor({ timeout: 5000 });
+});
+
+/**
  * Kapanış saati hatırlatması (sağ altta "Gün sonu al" kartı): sunucuya dokunmadan bootstrap'ın kapanış saati 10 dakika
  * sonraya çekilir. Listenin sonunda: yönlendirme bağlamın kalanında da durur
  */
@@ -308,6 +337,7 @@ const ROUTES = {
     }),
     '/kasa',
     dayCloseDialog,
+    dayCloseExpense,
     '/cihaz',
     '/musteriler',
     '/rezervasyon',
@@ -413,6 +443,7 @@ const ROUTES = {
       await page.getByRole('group', { name: 'Kime' }).waitFor({ timeout: 5000 });
     }),
     dayCloseDialog,
+    dayCloseExpense,
     '/masalar',
     '/satis',
     '@s2',
