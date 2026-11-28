@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { afterDayClose, afterDeviceEod } from '../sync/bildirim';
+import { afterDayClose, afterDeviceEod, afterLoss, lossOf } from '../sync/bildirim';
 import { staleDayMessage } from '@shared/time';
 import { z } from 'zod';
 import { asc, eq } from 'drizzle-orm';
 import type { ShiftCountDTO } from '@shared/types';
 import { db, schema } from '../db/client';
-import { type AppEnv, type AuthUser, actorFrom, can, requirePermission, seesCashNumbers } from '../lib/auth';
-import { body, kurus, query } from '../lib/http';
+import type { BulkCloseResultDTO } from '@shared/types';
+import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, seesCashNumbers } from '../lib/auth';
+import { bad, body, HttpError, kurus, query } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
 import {
   addCashMovement,
@@ -33,7 +34,8 @@ import { autoEodExpected, deviceEndOfDay } from '../okc/service';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
 import { expectedOpening } from '../services/devir';
 import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
-import { getOpenDay } from '../services/orders';
+import { getOpenDay, requireOpenDay } from '../services/orders';
+import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
 import { write } from './pos';
 
 export const cashRoutes = new Hono<AppEnv>();
@@ -188,6 +190,82 @@ cashRoutes.post('/day/close', async (c) => {
     .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e));
   if (!seesNumbers(c.get('user'))) return c.json({ day: dayToDTO(db, day), summary: null, lafmaliyet: null, blind: true });
   return c.json({ day: dayToDTO(db, day), summary: summaryFor(c.get('user'), day.summary), lafmaliyet: day.summary ? lafmaliyetZ(day, day.summary) : null, blind: false });
+});
+
+/**
+ * Gün sonunu tutan açık adisyonlar (gün sonu penceresinin listesi; sahibin isteği, 29 Kasım 2026): ad, kalem sayısı,
+ * açılış ve toplu kapatmaya girmeyenin nedeni. Kör kasada tutar alanı hiç gelmez. Gün sonu yetkisi (`kasa.gun`) ister
+ */
+cashRoutes.get('/open-orders', (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'kasa.gun');
+  return c.json(openChecksFor(db, user));
+});
+
+/**
+ * Açık adisyonları topluca kapatır (gün sonu penceresinin "Hepsini kapat"ı). İkinci bir kapatma yolu değildir: her
+ * adisyon kendi veritabanı işleminde var olan servisle kapanır (boş olan nedensiz iptal, ürünlü olan `mode` ile iptal
+ * ya da ödenmez; `closeOpenCheck`) ve denetim kaydına tek tek yazılır, büyük iptal ve ikram bildirimi tek tek gider.
+ * Gün sonu (`kasa.gun`) ve sipariş (`siparis.al`) yetkisi doğrudan; iptal (`siparis.iptal`) ya da ödenmez
+ * (`siparis.odenmez`) yetkisi yoksa yetkili PIN'i, hiçbir adisyona dokunmadan önce bir kez sorulur. `orders` listenin
+ * gördüğü sürümle gelir: arada değişen, ödenen, yazarkasaya giden ya da başka cihazda açılan adisyon atlanır ve nedeni
+ * döner; kapananlar kapalı kalır. Kör kasada yanıtta tutar yok
+ */
+cashRoutes.post('/open-orders/close', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'kasa.gun');
+  requirePermission(user, 'siparis.al');
+  const input = await body(
+    c,
+    z.object({
+      mode: z.enum(['iptal', 'odenmez']),
+      reason: z.string().max(200).default(''),
+      person: z.object({ kind: z.enum(['user', 'customer']), id: z.string().min(1).max(64) }).nullish(),
+      orders: z.array(z.object({ id: z.string().min(1).max(40), updatedAt: z.number().int() })).min(1).max(300),
+      approverPin: z.string().max(6).nullish(),
+    }),
+  );
+  requireOpenDay(db);
+  const actor = actorFrom(c, input.approverPin);
+  const reason = input.reason.trim();
+  const ids = [...new Set(input.orders.map((o) => o.id))];
+  const seen = new Map(input.orders.map((o) => [o.id, o.updatedAt]));
+  const now = openChecksById(db, user, ids);
+  // Kapanacak ürünlü adisyon varsa yetki, neden ve kişi önce: PIN ya da eksik alan yarıda sorulup bir kısmı kapanmış
+  // kalmasın. Listeden sonra değişmiş olan zaten atlanır (`changed`), ona neden sorulmaz
+  if ([...now.values()].some((o) => !o.manual && !o.empty && seen.get(o.id) === o.updatedAt)) {
+    if (input.mode === 'iptal') need(actor, 'siparis.iptal', 'Adisyonları iptal etmek yetkili onayı gerektirir');
+    else need(actor, 'siparis.odenmez', 'Adisyonları ödenmez kapatmak yetkili onayı gerektirir');
+    if (!reason) throw bad(input.mode === 'iptal' ? 'İptal nedeni yazılmalı' : 'Ödenmez nedeni yazılmalı', 'reason_required');
+    if (input.mode === 'odenmez' && !input.person) throw bad('Ödenmez kayıtlı bir kişiye yazılır: personel ya da müşteri seçin', 'person_required');
+  }
+  const blind = !seesCashNumbers(user);
+  const res: BulkCloseResultDTO = { closed: [], skipped: [], alreadyClosed: 0 };
+  for (const id of ids) {
+    const check = now.get(id);
+    if (!check) {
+      res.alreadyClosed++;
+      continue;
+    }
+    const loss = input.mode === 'odenmez' ? 'ikram' : 'iptal';
+    const before = lossOf(loss, id).value;
+    try {
+      const how = write((t, fx) => closeOpenCheck(t, actor, fx, { id, updatedAt: seen.get(id)!, mode: input.mode, reason, person: input.person }));
+      res.closed.push({ id, no: check.no, label: check.label, how });
+      // Büyük iptal ya da ödenmez patronun telefonuna (eşik Yönetim'de), tek adisyondaki gibi
+      if (how !== 'silindi') afterLoss(loss, id, before, actor.user.id);
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      if (e.code === 'order_closed') {
+        res.alreadyClosed++;
+        continue;
+      }
+      // Kör kasada tutarlı ret iletisi (ör. "Ödenecek ₺… kaldı") genel metne iner
+      const reasonText = blind && /₺/.test(e.message) ? 'Kapatılamadı; adisyonu açıp bakın' : e.message;
+      res.skipped.push({ id, no: check.no, label: check.label, code: e.code ?? 'error', reason: reasonText });
+    }
+  }
+  return c.json(res);
 });
 
 cashRoutes.post('/days/:id/reopen', async (c) => {
