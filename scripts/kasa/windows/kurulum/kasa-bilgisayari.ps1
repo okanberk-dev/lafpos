@@ -579,7 +579,7 @@ function Set-Oge([string]$oge, $deger) {
     }
     'duvarKagidi' {
       $ilke = Get-RegDeger 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\System' 'Wallpaper'
-      if ($ilke.var) { throw (Tr 'Duvar k{a}{g}{i}d{i} Windows ilkesiyle sabitlenmi{s}') }
+      if ($ilke.var) { throw (Tr 'Duvar ka{g}{i}d{i} Windows ilkesiyle sabitlenmi{s}') }
       $boy = Get-EkranBoyu $true
       New-AsilPosGorseli $DuvarKagidi $boy[0] $boy[1] $Sube
     }
