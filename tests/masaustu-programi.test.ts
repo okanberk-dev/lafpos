@@ -956,6 +956,11 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     // Güncelleme kanalı baştan yerel (kurulumun isteği sitenin kanalına gitmesin), önceki sürüm kurulmadan önce
     expect(ci.indexOf('writeFileSync(ENV_FILE, ')).toBeLessThan(ci.indexOf('kur(ONCEKI_EXE);'));
+    // Önceki sürüm (modu bilen son sürüm) kafedeki gibi var olan program klasörüne kurulur: ilk kurulum sayılmaz, kasa
+    // bilgisayarı modu kapalı kalır (D7); klasör baştaki dökümden sonra açılır
+    expect(ci.indexOf('mkdirSync(INSTALL, { recursive: true });')).toBeGreaterThan(ci.indexOf("const dokum0 = ps('bilgisayar-dokum');"));
+    expect(ci.indexOf('mkdirSync(INSTALL, { recursive: true });')).toBeLessThan(ci.indexOf('kur(ONCEKI_EXE);'));
+    expect(read(`${K}asilpos.nsi`)).toContain('${IfNot} ${FileExists} "$INSTDIR\\*.*"\n    StrCpy $ILK 1');
     expect(ci).toContain("ASILPOS_GUNCELLEME_KANAL=http://127.0.0.1:${KANAL_PORT}/guncelleme/surum.json\\r\\n`);\nkur(ONCEKI_EXE);");
     // Kurmadan çıkışta: kurulu derleme, sunucunun süreçleri ve sağlığı, app\ işareti aynı; yeni kopya ve yan klasör yok
     const kurmadi = between(ci, 'async function kurmadi(', '\n}\n');

@@ -564,6 +564,11 @@ step('A. Önceki sürüm (kafede kurulu olan): sessiz kurulum');
 // daha yeni bir derleme varsa (main'de koşu) deneme o sürüme geçerdi. Ayar dosyası kurulumun örneğiyle başlar (kurulum
 // yalnız dosya yoksa örneği koyar)
 mkdirSync(HOME, { recursive: true });
+// Kafedeki kasa (Marina) kasa bilgisayarı modundan önce kurulmuştu: program klasörü vardı, kurulum "ilk kurulum" işaretini
+// bırakmadı, mod kapalı. GitHub'daki son sürüm 28 Kasım 2026'dan (#202) beri modu bilir; boş bilgisayara kurulunca ilk
+// kurulum sayıp modu açar (asilpos.nsi `$ILK`: program klasörü yoksa) ve D7 kafedeki yolu denemez olur. Klasör önceden
+// açılır: önceki sürüm kafedeki gibi var olan klasöre kurulur (klasördeki app ve node'a bakan adımlar boş klasörü atlar)
+mkdirSync(INSTALL, { recursive: true });
 const ornek = join(ROOT, 'dist', 'windows', 'stage', 'kok', 'ayarlar.env.ornek');
 writeFileSync(ENV_FILE, `${existsSync(ornek) ? readFileSync(ornek, 'utf8').replace(/(\r?\n)+$/, '') : ''}\r\nASILPOS_GUNCELLEME_KANAL=http://127.0.0.1:${KANAL_PORT}/guncelleme/surum.json\r\n`);
 kur(ONCEKI_EXE);
