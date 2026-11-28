@@ -3,14 +3,18 @@ import { db, schema } from '../db/client';
 import { DEMO_USERS } from '../db/seed';
 import { hashPin } from '../lib/auth';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
+import { TEST_PRINT_KEY } from '../lib/yazici';
 import { pavoProvider } from '../okc/providers/pavo';
+import { kablo } from '../okc/token-kablo';
 
 /**
  * Karşılama sihirbazı (Yönetim › Genel bakış): yeni kurulumun adımları ve her birinin durumu, veritabanından. Kart
  * bütün adımlar bitince ya da patron "Gizle" deyince kaybolur. Adım tamamlanmış sayılır:
  * - menü: siteden gelmiş en az bir ürün; masa: en az bir masa (oda hariç); personel: örnek PIN'le açık hesap kalmadı
- *   ve patrondan başka biri var; fiş: en az bir hesap yazdırıldı; Pavo: yazarkasa Pavo ve eşleşti (yazarkasa
- *   kullanılmıyorsa "Kapalı" seçilince geçilir); deneme satışı: kapanmış bir adisyon; gerçek kullanım: başlangıç yazıldı (`liveSince`)
+ *   ve patrondan başka biri var; fiş: en az bir hesap ya da deneme fişi yazdırıldı (Ayarlar ve yedek › Fiş yazıcısı,
+ *   Yazarkasa POS › Kurulumu yap); yazarkasa: Pavo seçili ve eşleşti, ya da Token kablolu seçili ve kurulu (cihaz şu an
+ *   bağlı ya da son "Kurulumu yap" tamamlandı; yazarkasa kullanılmıyorsa "Kapalı" seçilince geçilir); deneme satışı:
+ *   kapanmış bir adisyon; gerçek kullanım: başlangıç yazıldı (`liveSince`)
  */
 export interface SetupStep {
   key: 'menu' | 'masa' | 'personel' | 'fis' | 'pavo' | 'deneme' | 'gercek';
@@ -27,9 +31,13 @@ export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
   const users = db.select({ pinHash: schema.users.pinHash, active: schema.users.active, role: schema.users.role }).from(schema.users).all().filter((u) => u.active);
   const sample = new Set(DEMO_USERS.map((u) => hashPin(u.pin)));
   const withSample = users.filter((u) => sample.has(u.pinHash)).length;
-  const printed = db.select({ id: schema.orders.id }).from(schema.orders).where(isNotNull(schema.orders.billPrintedAt)).limit(1).all().length > 0;
+  const billPrinted = db.select({ id: schema.orders.id }).from(schema.orders).where(isNotNull(schema.orders.billPrintedAt)).limit(1).all().length > 0;
+  const testPrinted = getSyncState<{ at: number }>(TEST_PRINT_KEY)?.at != null;
   const sales = db.select({ status: schema.orders.status, source: schema.orders.source }).from(schema.orders).all().some((o) => o.status === 'kapali' && o.source === 'pos');
   const pavoPaired = s.okcProvider === 'pavo' && (pavoProvider.status() as { paired?: boolean }).paired === true;
+  // Token kablolu kurulu ve çalışır: cihaz şu an bağlı ya da son "Kurulumu yap" tamamlandı (kablo gece çıkarılınca adım
+  // geri düşmesin)
+  const kabloReady = s.okcProvider === 'tokenkablo' && (kablo.connected || getSyncState<{ ok: boolean | null }>(TOKEN_SETUP_KEY)?.ok === true);
   const steps: SetupStep[] = [
     { key: 'menu', title: 'Menü siteden geldi', detail: fromSite ? `${fromSite} ürün siteden` : 'Site bağlanınca menü ve fiyatlar kendiliğinden gelir', done: fromSite > 0, to: '/yonetim/menu' },
     { key: 'masa', title: 'Masa planı', detail: tables ? `${tables} masa` : 'Bölümleri ve masaları ekleyin', done: tables > 0, to: '/yonetim/masa-plani' },
@@ -40,12 +48,28 @@ export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
       done: withSample === 0 && users.length > 1,
       to: '/yonetim/personel',
     },
-    { key: 'fis', title: 'Fiş yazdırma', detail: printed ? 'Hesap yazdırıldı' : 'Bir adisyonda Hesap yazdır ile deneyin', done: printed, to: '/masalar' },
     {
+      key: 'fis',
+      title: 'Fiş yazdırma',
+      detail: billPrinted ? 'Hesap yazdırıldı' : testPrinted ? 'Deneme fişi yazdırıldı' : 'Bir adisyonda Hesap yazdır ile ya da Ayarlar ve yedek › Fiş yazıcısı’ndan deneyin',
+      done: billPrinted || testPrinted,
+      to: '/masalar',
+    },
+    {
+      // Anahtar eski adıyla kalır (arayüz ve testler); adım Pavo ve Token kablolunun ikisini de tanır
       key: 'pavo',
-      title: 'Yazarkasa (Pavo)',
-      detail: s.okcProvider === 'kapali' ? 'Kullanılmıyor' : pavoPaired ? 'Eşleşti' : 'Yazarkasa POS › Pavo › Eşleştir',
-      done: s.okcProvider === 'kapali' || pavoPaired,
+      title: 'Yazarkasa',
+      detail:
+        s.okcProvider === 'kapali'
+          ? 'Kullanılmıyor'
+          : pavoPaired
+            ? 'Pavo eşleşti'
+            : kabloReady
+              ? `Token kablolu kuruldu${kablo.connected && kablo.state.model ? ` · ${kablo.state.model}` : ''}`
+              : s.okcProvider === 'pavo'
+                ? 'Yazarkasa POS › Pavo › Eşleştir'
+                : 'Yazarkasa POS › Kurulumu yap',
+      done: s.okcProvider === 'kapali' || pavoPaired || kabloReady,
       to: '/yonetim/yazarkasa',
     },
     { key: 'deneme', title: 'Deneme satışı', detail: sales ? 'Satış yapıldı' : 'Küçük bir satış yapıp ödemesini alın', done: sales, to: '/' },
@@ -62,5 +86,7 @@ export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
 }
 
 const HIDDEN = 'kurulum.gizli';
+/** Token kablolu "Kurulumu yap"ın son koşusu (okc/token-kablo-servis.ts `SETUP_KEY`) */
+const TOKEN_SETUP_KEY = 'tokenkablo.kurulum';
 /** Patron kartı gizler ya da yeniden açar */
 export const setSetupHidden = (hidden: boolean) => setSyncState(HIDDEN, hidden);

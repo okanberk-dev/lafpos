@@ -15,13 +15,15 @@ import { driverInstalled, ensureDll, ensureVcRuntime, installDriver } from './to
 import { pavoMealMap } from '@shared/yemek-karti';
 import type { TokenxSale } from './tokenx';
 import { kabloPlan, kabloWantedFor, type KabloSettings as Settings } from './token-kablo-plan';
+import { PRINTERS_KEY, printerSetupStep, type WinPrinter } from '../lib/yazici';
 
 export { kabloPlan };
 
 /**
  * Token kablolunun AsilPOS'a bağlandığı yer: köprüyü açar ya da kapatır, kablo takılınca kurulumu kendiliğinden yapar
  * (kısımlar, yemek kartları, gerekirse bağlantıyı Token kabloluya geçirir), cihazdan gelen satış sonucunu adisyona işler
- * ve Yönetim › Yazarkasa POS › "Kurulumu yap" düğmesini çalıştırır (Pavo için de). Ayrıntı: docs/04-YAZARKASA.md §9.
+ * ve Yönetim › Yazarkasa POS › "Kurulumu yap" düğmesini çalıştırır (Pavo için de; ikisinin sonunda Fiş yazıcısı adımı).
+ * Ayrıntı: docs/04-YAZARKASA.md §3 ve §9.
  */
 
 /** Bu kurulumda köprü çalışmalı mı (ayarlardan; ayrıntı `token-kablo-plan.ts`) */
@@ -125,7 +127,8 @@ export function syncTokenKablo() {
 
 // ─── Kurulumu yap (tek düğme) ───────────────────────────────────────────────
 
-export type StepStatus = 'bekliyor' | 'suruyor' | 'tamam' | 'atlandi' | 'hata';
+/** `uyari`: adım bitti ama dikkat ister (fiş yazıcısı görünmüyor); koşuyu düşürmez, `ok`'u değiştirmez */
+export type StepStatus = 'bekliyor' | 'suruyor' | 'tamam' | 'atlandi' | 'hata' | 'uyari';
 export interface SetupStep {
   key: string;
   label: string;
@@ -172,6 +175,19 @@ class Steps {
     } catch (e) {
       this.set(key, 'hata', e instanceof Error ? e.message : String(e));
       return false;
+    }
+  }
+  /**
+   * Fiş yazıcısı adımı (yazarkasa adımlarından sonra, onlar düşse de): kasa programının son bildirdiği listeden
+   * (`lib/yazici.ts`). Yazıcı yoksa ya da seçilmediyse uyarı; koşunun sonucu yalnız yazarkasa adımlarından
+   */
+  printer() {
+    try {
+      const seen = getSyncState<{ printers: WinPrinter[] }>(PRINTERS_KEY);
+      const out = printerSetupStep(seen?.printers ?? [], getSettings().receiptPrinter);
+      this.set('yazici', out.status, out.detail);
+    } catch (e) {
+      this.set('yazici', 'uyari', `Yazıcı bilgisi okunamadı (${e instanceof Error ? e.message : String(e)})`);
     }
   }
   finish(ok: boolean) {
@@ -229,7 +245,8 @@ let setupRunning: Promise<SetupRun> | null = null;
 
 /**
  * Token kablolu kurulumu: Visual C++ (x86), Token kütüphanesi, köprü, cihaz (gerekirse Token'ın sürücüsü), kısımlar ve
- * yemek kartları, bağlantıyı Token kabloluya geçirme. Arka planda sürer; adımlar `okcStatus().tokenKablo.setup`'ta
+ * yemek kartları, bağlantıyı Token kabloluya geçirme; sonra fiş yazıcısı (uyarı verebilir, sonucu değiştirmez). Arka
+ * planda sürer; adımlar `okcStatus().tokenKablo.setup`'ta
  */
 export function startTokenKabloSetup(actor: Actor): SetupRun {
   if (!kablo.supported) throw conflict('Kablolu Token kurulumu yalnız Windows kasa bilgisayarında yapılır (AsilPOS’u kasa bilgisayarına kurun)', 'okc_windows');
@@ -246,12 +263,14 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
       ['kopru', 'Token köprüsü'],
       ['cihaz', 'Cihaz kabloyla bağlı'],
       ['ayar', 'Kısımlar, yemek kartları ve bağlantı'],
+      ['yazici', 'Fiş yazıcısı'],
     ],
     SETUP_KEY,
   );
-  const job = (async () => {
-    if (!(await st.step('vc', async () => ((await ensureVcRuntime()) ? 'Kuruldu' : false)))) return st.finish(false);
-    if (!(await st.step('dll', async () => ((await ensureDll()) ? 'İndirildi ve doğrulandı' : false)))) return st.finish(false);
+  /** Yazarkasa adımları; sonuç koşunun sonucu (fiş yazıcısı adımı onu değiştirmez) */
+  const device = async (): Promise<boolean> => {
+    if (!(await st.step('vc', async () => ((await ensureVcRuntime()) ? 'Kuruldu' : false)))) return false;
+    if (!(await st.step('dll', async () => ((await ensureDll()) ? 'İndirildi ve doğrulandı' : false)))) return false;
     const started = await st.step('kopru', async () => {
       const state = kablo.running && kablo.state.phase !== 'kurulum' ? kablo.state : kablo.restart();
       // Köprü açılıp "hazır" diyene dek (kütüphane derlenir, birkaç saniye)
@@ -259,7 +278,7 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
       if (kablo.state.phase === 'kurulum' || kablo.state.phase === 'hata' || kablo.state.phase === 'desteklenmiyor') throw new Error(kablo.state.message ?? 'Köprü başlamadı');
       return 'Çalışıyor';
     });
-    if (!started) return st.finish(false);
+    if (!started) return false;
     const found = await st.step('cihaz', async () => {
       if (await waitConnected(20_000)) return `${kablo.state.model ?? 'Token'} · ${kablo.state.fiscalId ?? ''}`.trim();
       // Cihaz görünmüyor: Token'ın sürücüleri (bir kez) kurulur, köprü yeniden başlar
@@ -276,14 +295,18 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
       }
       throw new Error(`Cihaz görünmüyor. ${CABLE_HINT}. Sonra yeniden “Kurulumu yap”a basın; kablo takılınca AsilPOS kendiliğinden de bağlanır`);
     });
-    if (!found) return st.finish(false);
-    const ok = await st.step('ayar', async () => {
+    if (!found) return false;
+    return st.step('ayar', async () => {
       // Patron bastıysa bağlantı her durumda geçer (yönetimden seçmekle aynı); diğer yetkili yalnız kapalı ya da eğitim
       // cihazından (gün açık değilken) geçirir
       const out = kabloConnected(kablo.state, actor.user.id, actor.user.role === 'patron');
       if (out.held && getSettings().okcProvider !== 'tokenkablo') throw new Error(out.held);
       return out.applied.length ? out.applied.join('; ') : 'Ayarlar zaten uygun';
     });
+  };
+  const job = (async () => {
+    const ok = await device();
+    st.printer();
     return st.finish(ok);
   })()
     .catch((e) => {
@@ -299,8 +322,9 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
 
 /**
  * Pavo kurulumu (tek düğme): cihazı ağda bulur (adres verilmediyse), kaydeder, bağlantıyı Pavo'ya geçirir, eşleştirir
- * (cihazdaki onayı bekler, en çok 2 dk), bağlantıyı dener ve yemek kartı ödeme araçlarını adıyla eşler. Seri numarası
- * cihazdan okunamaz (Pavo'nun REST'i vermez): bir kez yazılır
+ * (cihazdaki onayı bekler, en çok 2 dk), bağlantıyı dener ve yemek kartı ödeme araçlarını adıyla eşler; sonra fiş
+ * yazıcısına bakar (uyarı verebilir, sonucu değiştirmez). Seri numarası cihazdan okunamaz (Pavo'nun REST'i vermez): bir
+ * kez yazılır
  */
 export async function runPavoSetup(actor: Actor, input: { serial: string; address?: string | null }): Promise<SetupRun> {
   const s = getSettings();
@@ -312,9 +336,18 @@ export async function runPavoSetup(actor: Actor, input: { serial: string; addres
       ['kaydet', 'Adres ve seri no'],
       ['eslestir', 'Eşleştirme (cihazda onaylayın)'],
       ['dene', 'Bağlantı ve ödeme araçları'],
+      ['yazici', 'Fiş yazıcısı'],
     ],
     null,
   );
+  const ok = await pavoDevice(actor, st, s, input);
+  // Fiş yazıcısı (yazarkasa adımları düşse de); koşunun sonucu yalnız yazarkasa adımlarından
+  st.printer();
+  return st.finish(ok);
+}
+
+/** Pavo kurulumunun yazarkasa adımları (bul, kaydet, eşleştir, dene); sonuç koşunun sonucu */
+async function pavoDevice(actor: Actor, st: Steps, s: AllSettings, input: { serial: string; address?: string | null }): Promise<boolean> {
   let address = input.address?.trim() || null;
   if (
     !(await st.step('bul', async () => {
@@ -333,7 +366,7 @@ export async function runPavoSetup(actor: Actor, input: { serial: string; addres
       return pick.url;
     }))
   )
-    return st.finish(false);
+    return false;
   if (
     !(await st.step('kaydet', async () => {
       const waiting = db
@@ -347,10 +380,10 @@ export async function runPavoSetup(actor: Actor, input: { serial: string; addres
       return null;
     }))
   )
-    return st.finish(false);
+    return false;
   if (!(await st.step('eslestir', async () => ((pavoProvider.status() as { paired?: boolean }).paired ? false : (await pairDevice(actor), 'Eşleştirildi')))))
-    return st.finish(false);
-  const ok = await st.step('dene', async () => {
+    return false;
+  return st.step('dene', async () => {
     const out = (await pavoProvider.test!()) as { ping: { ok: boolean; message: string | null }; paired: boolean; pairingHint: string | null; mediators: { id: number | null; name: string | null }[] };
     if (!out.ping.ok) throw new Error(`Cihaz yanıtı: ${out.ping.message ?? 'hata'}`);
     if (!out.paired) throw new Error(out.pairingHint ?? 'Eşleştirme gerekli');
@@ -370,7 +403,6 @@ export async function runPavoSetup(actor: Actor, input: { serial: string; addres
     }
     return `Cihaz yanıt veriyor · ${out.mediators.length} ödeme aracı${added.length ? ` · ${added.length} yemek kartı eşlendi` : ''}`;
   });
-  return st.finish(ok);
 }
 
 /** Bağlantıyı değiştirir (kurulum düğmeleri): yönetimdeki seçimle aynı kayıt */

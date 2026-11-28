@@ -39,6 +39,29 @@ export function pickReceiptPrinter(printers: WinPrinter[], chosen: string | null
   return { name: null, auto: false };
 }
 
+/** Yazıcı hiç görünmüyorsa "Kurulumu yap"ın söylediği (yazarkasa kurulumunu düşürmez, uyarıdır) */
+export const NO_PRINTER_HINT = 'Yazıcı görünmüyor: USB kablosunu ve Windows sürücüsünü kontrol edin, sonra AsilPOS Kasa’yı kapatıp açın';
+
+/**
+ * "Kurulumu yap"ın Fiş yazıcısı adımı (saf; Yönetim › Yazarkasa POS, Token kablolu ve Pavo). Kasa programının son
+ * bildirdiği listeden: kullanılacak yazıcı belliyse tamam ("<ad> · kendiliğinden seçildi" ya da "· seçildi", birden çok
+ * yazıcı varsa sayısı); belli değilse uyarı (birden çok yazıcı var ve hiçbiri seçilmedi, ya da hiç yazıcı yok). Uyarı
+ * hata değildir: yazarkasa kurulumu yine tamamlanır
+ */
+export function printerSetupStep(printers: WinPrinter[], chosen: string | null): { status: 'tamam' | 'uyari'; detail: string } {
+  const real = printers.filter((p) => !isVirtualPrinter(p));
+  const pick = pickReceiptPrinter(printers, chosen);
+  if (pick.name) {
+    const more = real.length > 1 ? ` · bilgisayarda ${real.length} yazıcı var` : '';
+    return { status: 'tamam', detail: `${pick.name} · ${pick.auto ? 'kendiliğinden seçildi' : 'seçildi'}${more}` };
+  }
+  if (real.length > 1) return { status: 'uyari', detail: `Bilgisayarda ${real.length} yazıcı var ve fişin çıkacağı seçilmedi: “Yazıcıyı seç”e basın` };
+  return { status: 'uyari', detail: NO_PRINTER_HINT };
+}
+
+/** Son deneme fişi (Yönetim › Ayarlar ve yedek › Fiş yazıcısı ya da "Kurulumu yap"): karşılama sihirbazının Fiş adımı */
+export const TEST_PRINT_KEY = 'kasa.denemeFisi';
+
 /** Kasa betiğinin gönderdiği listeyi okur: Get-CimInstance Win32_Printer alanları (tek yazıcıda nesne, çokta dizi) */
 export function parsePrinters(input: unknown): WinPrinter[] {
   const list = Array.isArray(input) ? input : input && typeof input === 'object' ? [input] : [];
