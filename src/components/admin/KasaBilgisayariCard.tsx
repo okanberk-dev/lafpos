@@ -28,11 +28,12 @@ function OgeSatiri({ o, acik, kayit, onChange }: { o: KasaBilgisayariOgeView; ac
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-1.5 py-2.5">
       <Toggle block className="min-w-0 flex-[1_1_16rem]" checked={o.istenen} disabled={!acik || kayit} onChange={(v) => onChange(o.id, v)} label={o.ad} hint={o.aciklama} />
-      <span className="flex min-w-0 flex-col items-end gap-1 max-sm:w-full max-sm:items-start max-sm:pl-[58px]">
+      {/* Durum sütunu sabit genişlikte: anahtarlar satırdan satıra aynı hizada kalır; telefonda alta iner */}
+      <span className="flex min-w-0 flex-col items-end gap-1 sm:w-44 sm:shrink-0 max-sm:w-full max-sm:items-start max-sm:pl-[58px]">
         <Badge tone={d.tone} dot>
           {d.label}
         </Badge>
-        {o.neden && <span className="max-w-[18rem] text-right text-xs leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere] max-sm:text-left">{o.neden}</span>}
+        {o.neden && <span className="text-right text-xs leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere] max-sm:text-left">{o.neden}</span>}
       </span>
     </li>
   );
