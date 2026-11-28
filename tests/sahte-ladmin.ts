@@ -52,6 +52,8 @@ export interface SahtePanel {
   belirtecler: Map<string, string>;
   /** Bugüne dek verilen bütün belirteçler (sızıntı denetimi) */
   verilen: string[];
+  /** Kasaya giden şifreli PIN metinleri (sızıntı denetimi) */
+  sifreli: string[];
   calls: Call[];
   teslimler: number;
   fetch: typeof fetch;
@@ -76,6 +78,7 @@ export function sahteLadmin(init: Partial<SahtePanel> = {}): SahtePanel {
     anahtar: 'k'.repeat(44),
     belirtecler: new Map(),
     verilen: [],
+    sifreli: [],
     calls: [],
     teslimler: 0,
     fetch: (async () => new Response(null)) as typeof fetch,
@@ -124,6 +127,7 @@ export function sahteLadmin(init: Partial<SahtePanel> = {}): SahtePanel {
       if (!s) return hata(404, 'sube_yok', 'Şube bulunamadı');
       if (s.kasa.durum === 'kurulu' && !s.buKasa) return hata(409, 'zaten_kurulu', `${s.ad} şubesinde kurulu bir kasa var.`, { sube: { id: s.id, ad: s.ad }, kasa: { sonGun: s.kasa.sonGun } });
       const personel = p.personel && kasa.acikAnahtar ? p.personel.map((x) => ({ rol: x.rol, ad: x.ad, pin: pinSifrele(x.pin, kasa.acikAnahtar!) })) : null;
+      for (const x of personel ?? []) p.sifreli.push(x.pin);
       return json(200, {
         ok: true,
         sube: { id: s.id, ad: s.ad },
