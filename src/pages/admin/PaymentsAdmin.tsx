@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import type { PaymentMethodDTO } from '@shared/types';
-import { TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
+import type { TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field';
@@ -51,8 +51,14 @@ function KindTile({ kind, color, off, small }: { kind: Method['kind']; color: st
  * uzun adı çekmece ve bildirim söyler
  */
 const VIA_SHORT: { value: TahsilatYolu; label: string }[] = [
-  { value: 'cihaz', label: 'POS cihazı' },
+  { value: 'cihaz', label: 'POS' },
   { value: 'harici', label: 'Telefon' },
+];
+
+/** Çekmecede: segment çekmecenin genişliğine sığsın diye kısa; uzun adı (TAHSILAT_YOLU_LABEL) denetim kaydı yazar */
+const VIA_LONG: { value: TahsilatYolu; label: string }[] = [
+  { value: 'cihaz', label: 'POS cihazından' },
+  { value: 'harici', label: 'Telefon uygulamasından' },
 ];
 
 /** Çekmecenin bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır (Ürünler'deki gibi) */
@@ -139,21 +145,24 @@ export default function PaymentsAdmin() {
         </span>
       ),
     },
-    { key: 'z', header: 'lafmaliyet alanı', cell: (m) => ZFIELD[m.zField] },
+    // Tablette (alt menü kartıyla dar sahne) tahsilat yoluna yer açmak için yalnız geniş ekranda; alan çekmecede ve
+    // telefonun satır kartında (türden farklıysa) görünür
+    { key: 'z', header: 'lafmaliyet alanı', cell: (m) => ZFIELD[m.zField], hideBelow: 'xl' },
     { key: 'kanal', header: 'Komisyon kanalı', cell: (m) => (m.channel ? channelName(m.channel) : <span className="text-[var(--admin-text-mute)]">Yok</span>) },
     {
       key: 'yol',
       header: 'Tahsilat yolu',
       cell: (m) =>
         m.kind === 'yemek' ? (
-          <Segmented label={`${m.name} tahsilat yolu`} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA_SHORT} />
+          // Segment sütunda daralmaz (kendi kaydırıcısında "Telefon" gizlenirdi): sütun ona göre genişler
+          <Segmented label={`${m.name} tahsilat yolu`} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA_SHORT} className="max-w-none shrink-0 overflow-visible" />
         ) : (
           <span className="text-[var(--admin-text-mute)]">—</span>
         ),
       hideOnPhone: true,
     },
-    // İç sıra numarası: tablette adlara yer açmak için yalnız geniş ekranda
-    { key: 'sira', header: 'Sıra', align: 'right', cell: (m) => <span className="tabular-nums">{m.sort}</span>, hideOnPhone: true, hideBelow: 'lg' },
+    // İç sıra numarası: tablette adlara ve tahsilat yoluna yer açmak için yalnız geniş ekranda
+    { key: 'sira', header: 'Sıra', align: 'right', cell: (m) => <span className="tabular-nums">{m.sort}</span>, hideOnPhone: true, hideBelow: 'xl' },
     { key: 'durum', header: 'Durum', cell: (m) => <Badge tone={m.active ? 'success' : 'neutral'} dot>{m.active ? 'Etkin' : 'Kapalı'}</Badge> },
   ];
 
@@ -296,7 +305,7 @@ export default function PaymentsAdmin() {
                   label="Tahsilat yolu"
                   value={edit.collectVia}
                   onChange={(collectVia) => setEdit({ ...edit, collectVia })}
-                  options={(['cihaz', 'harici'] as const).map((v) => ({ value: v, label: TAHSILAT_YOLU_LABEL[v] }))}
+                  options={VIA_LONG}
                 />
                 <p className="text-pretty text-xs leading-5 text-[var(--admin-text-mute)]">
                   {edit.collectVia === 'harici'
