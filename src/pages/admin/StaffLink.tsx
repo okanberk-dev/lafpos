@@ -85,7 +85,7 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
     setBusy(true);
     try {
       await patch(`/admin/users/${user.id}`, { staffRef });
-      toast.ok(staffRef ? `${user.name} lafmaliyet personeline bağlandı` : `${user.name} için lafmaliyet bağlantısı kaldırıldı`);
+      toast.ok(staffRef ? `${user.name} Asil panelindeki personele bağlandı` : `${user.name} için Asil paneli personel bağlantısı kaldırıldı`);
       setConfirming(false);
       setChosen(null);
       setPicking(!staffRef);
@@ -100,9 +100,9 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
   return (
     <section aria-labelledby="kisi-ladmin" className="mt-6 border-t border-[var(--admin-divider)] pt-5">
       <h3 id="kisi-ladmin" className={SECTION_TITLE}>
-        lafmaliyet personeli
+        Asil panelindeki personel
       </h3>
-      <p className="mt-1 text-[13px] text-[var(--admin-text-mute)]">Yemek kartı ve çalıştığı günler için ladmin’deki personel kaydı. lafmaliyet’e yalnız kayıt numarası gider, ad gitmez</p>
+      <p className="mt-1 text-[13px] text-[var(--admin-text-mute)]">Yemek kartı ve çalıştığı günler için Asil yönetim panelindeki personel kaydı. Asil yönetim paneline yalnız kayıt numarası gider, ad gitmez</p>
 
       {user.staffRef && (
         // Bağlı kayıt: ad ve hesap tam okunur (dar ekranda kesilmez), eylemler altta
@@ -113,8 +113,8 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
               <span className="block font-medium">{linked ? linked.name : `Kayıt ${user.staffRef}`}</span>
               <span className="block text-xs text-[var(--admin-text-mute)]">{linked && list.data ? `${accountText(linked, list.data.sube)} · ${user.staffRef}` : user.staffRef}</span>
             </span>
-            {list.data && !linked && <Badge tone="warning">ladmin’de bulunamadı</Badge>}
-            {linked && !linked.active && <Badge tone="warning">ladmin’de pasif</Badge>}
+            {list.data && !linked && <Badge tone="warning">Asil yönetim panelinde bulunamadı</Badge>}
+            {linked && !linked.active && <Badge tone="warning">Asil yönetim panelinde pasif</Badge>}
           </div>
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             {configured && !picking && (
@@ -130,30 +130,30 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
         </div>
       )}
       {user.staffRef && list.data && !linked && (
-        <p className="mt-2 text-[13px] text-[var(--admin-text-mute)]">Kayıt lafmaliyet’te silinmiş ya da başka şubeye taşınmış olabilir: lafmaliyet bu kişinin günlerini saymaz. Bağlantıyı kaldırıp doğru kayda yeniden bağlayın</p>
+        <p className="mt-2 text-[13px] text-[var(--admin-text-mute)]">Kayıt Asil yönetim panelinde silinmiş ya da başka şubeye taşınmış olabilir: Asil yönetim paneli bu kişinin günlerini saymaz. Bağlantıyı kaldırıp doğru kayda yeniden bağlayın</p>
       )}
 
       {!configured ? (
         <Notice tone="info" className="mt-3">
-          lafmaliyet bağlantısı tanımlı değil (Yönetim › Bağlantı bilgileri): kişi bağlantı kurulunca bağlanır
+          Asil yönetim paneli bağlantısı tanımlı değil (Yönetim › Bağlantı bilgileri): kişi bağlantı kurulunca bağlanır
         </Notice>
       ) : (
         picking && (
           <div className="mt-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[13px] font-medium text-[var(--admin-text-soft)]">{list.data ? `${branchName(list.data.sube)} personeli: ${user.name} hangisi?` : 'ladmin personeli'}</p>
+              <p className="text-[13px] font-medium text-[var(--admin-text-soft)]">{list.data ? `${branchName(list.data.sube)} personeli: ${user.name} hangisi?` : 'Asil panelindeki personel'}</p>
               <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={refreshing} onClick={() => void refresh()}>
                 Listeyi yenile
               </Button>
             </div>
             {list.isPending ? (
-              <p className="text-sm text-[var(--admin-text-mute)]">ladmin personel listesi alınıyor…</p>
+              <p className="text-sm text-[var(--admin-text-mute)]">Asil panelinin personel listesi alınıyor…</p>
             ) : list.isError ? (
-              <ErrorState compact title="ladmin personel listesi alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+              <ErrorState compact title="Asil panelinin personel listesi alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
             ) : candidates.length === 0 ? (
-              <Notice tone="info">ladmin’de bu şubenin personeli yok. Kayıtlar ladmin Maaşlar’da şubesiyle eklenince burada görünür</Notice>
+              <Notice tone="info">Asil yönetim panelinde bu şubenin personeli yok. Kayıtlar Asil yönetim panelinin Maaşlar ekranında şubesiyle eklenince burada görünür</Notice>
             ) : (
-              <div role="radiogroup" aria-label={`${user.name} için ladmin personeli`} className="divide-y divide-[var(--admin-divider)] overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)]">
+              <div role="radiogroup" aria-label={`${user.name} için Asil panelindeki personel`} className="divide-y divide-[var(--admin-divider)] overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)]">
                 {candidates.map((c) => {
                   const takenBy = c.linkedUserId && c.linkedUserId !== user.id ? (names.get(c.linkedUserId) ?? 'başka bir kişi') : null;
                   const current = c.ref === user.staffRef;
@@ -183,7 +183,7 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
                       {current ? (
                         <Badge>Şu an bağlı</Badge>
                       ) : !c.active ? (
-                        <Badge>ladmin’de pasif</Badge>
+                        <Badge>Asil yönetim panelinde pasif</Badge>
                       ) : takenBy ? (
                         <Badge>Bağlı: {takenBy}</Badge>
                       ) : (
@@ -279,7 +279,7 @@ function ConfirmLink({
             <dd className="font-medium">{asilpos}</dd>
           </div>
           <div className="rounded-[var(--r-tile)] border border-[var(--admin-border)] px-3 py-2.5">
-            <dt className="text-xs text-[var(--admin-text-mute)]">ladmin ({refText})</dt>
+            <dt className="text-xs text-[var(--admin-text-mute)]">Asil paneli ({refText})</dt>
             <dd className="font-medium">{ladmin}</dd>
           </div>
         </dl>
@@ -288,7 +288,7 @@ function ConfirmLink({
             <Notice tone="warn">{why}. Yanlış kişiye bağlanırsa yemek kartı ve günler başkasına yazılır</Notice>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--r-tile)] border border-[var(--admin-border)] px-3 py-2 text-sm">
               <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-              <span>Eminim: bu kişi ladmin’deki {sureName}</span>
+              <span>Eminim: bu kişi Asil yönetim panelindeki {sureName}</span>
             </label>
           </>
         )}

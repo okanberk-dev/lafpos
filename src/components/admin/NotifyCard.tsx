@@ -77,7 +77,7 @@ export function NotifyCard() {
             hint={closingTime ? `kapanışa 30 dakika kala gün hâlâ açıksa (kapanış ${closingTime}); gün başına bir kez` : "Ayarlar ve yedek › Gün sonu ve Z'de kapanış saati girilince çalışır"}
             disabled={!s.enabled}
           />
-          <p className="text-[13px] text-muted">Gün sonu lafmaliyet'e gitmezse (gövde kurulamadı ya da reddedildi) her zaman bildirilir</p>
+          <p className="text-[13px] text-muted">Gün sonu Asil yönetim paneline gitmezse (gövde kurulamadı ya da reddedildi) her zaman bildirilir</p>
           <div>
             <Button variant="secondary" loading={test.isPending} disabled={!d?.ready || !s.enabled} onClick={() => test.mutate()}>
               Deneme bildirimi gönder

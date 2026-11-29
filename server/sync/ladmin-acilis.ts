@@ -356,7 +356,7 @@ export async function acilisBagla(user: AuthUser, input: { sube: string }, now =
       severity: 'uyari',
       entity: 'settings',
       entityId: 'branchId',
-      message: `Kasa ladmin hesabıyla ${answer.sube.ad} şubesine bağlandı (${o.kisi})`,
+      message: `Kasa Yönetim konsolu hesabıyla ${answer.sube.ad} şubesine bağlandı (${o.kisi})`,
       data: { sube: answer.sube.id, keys: Object.keys(answer.edits) },
     });
     fx.flush();
@@ -403,7 +403,7 @@ export function acilisErtele(user: AuthUser, now = Date.now()): AcilisDurumDTO {
   if (!sonAg) throw new HttpError(409, 'Yalnız Yönetim konsoluna ulaşılamıyorsa sonraya bırakılabilir; önce giriş yapmayı deneyin', 'ertele_olmaz');
   setSyncState(DOGRULAMA_KEY, { bekliyor: true, at: now, kisi: user.name } satisfies AcilisDogrulama);
   const fx = new Effects();
-  fx.audit(db, { userId: user.id, action: 'acilis.ertele', severity: 'uyari', message: 'ladmin doğrulaması sonraya bırakıldı: Yönetim konsoluna ulaşılamadı (internet yok)' });
+  fx.audit(db, { userId: user.id, action: 'acilis.ertele', severity: 'uyari', message: 'Yönetim konsolu doğrulaması sonraya bırakıldı: Yönetim konsoluna ulaşılamadı (internet yok)' });
   fx.flush();
   return durumOf(user, 'bekliyor');
 }

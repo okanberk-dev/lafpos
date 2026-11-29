@@ -98,7 +98,7 @@ export async function runStaffLink(browser) {
         try {
           await page.goto(`${server.base}/yonetim/personel?kisi=${kasa.id}`, { waitUntil: 'domcontentloaded' });
           await settle(page);
-          const group = page.getByRole('radiogroup', { name: 'Kasa için ladmin personeli' });
+          const group = page.getByRole('radiogroup', { name: 'Kasa için Asil panelindeki personel' });
           await group.waitFor({ timeout: 8000 });
           if ((await group.getByRole('radio', { checked: true }).count()) !== 0) throw new Error('bir aday önceden seçili');
           const choose = page.getByRole('button', { name: 'Kişi seçin', exact: true });
@@ -148,7 +148,7 @@ export async function runStaffLink(browser) {
       try {
         await page.goto(`${server.base}/yonetim/entegrasyon`, { waitUntil: 'domcontentloaded' });
         await settle(page);
-        await page.getByText(/lafmaliyet 1 personelin gününü saydı; başka şubenin kaydı: s:99/).first().waitFor({ timeout: 8000 });
+        await page.getByText(/Asil yönetim paneli 1 personelin gününü saydı; başka şubenin kaydı: s:99/).first().waitFor({ timeout: 8000 });
         await check(page, problems, 'telefon', 'entegrasyon');
       } finally {
         await context.close();
@@ -174,7 +174,7 @@ export async function runStaffLink(browser) {
         await dialog.getByRole('button', { name: /^Garson/ }).click({ timeout: 5000 });
         await dialog.getByRole('button', { name: 'Kaydet', exact: true }).click({ timeout: 5000 });
         await card.getByText('Elle düzeltildi', { exact: true }).waitFor({ timeout: 8000 });
-        await card.getByText('lafmaliyet’e bağlı değil', { exact: true }).first().waitFor({ timeout: 5000 });
+        await card.getByText('Asil yönetim paneline bağlı değil', { exact: true }).first().waitFor({ timeout: 5000 });
         await check(page, problems, 'telefon', 'calisanlar');
       } finally {
         await context.close();

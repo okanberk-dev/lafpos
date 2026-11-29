@@ -232,6 +232,18 @@ Son güncelleme: 29 Kasım 2026 (akşam).
   formunda. Pavo'da %0/%1'li ürün önceden uyarılır; POS'tan alınan yemek kartının uygulaması cihazda yoksa sepet gitmez
   (`docs/04-YAZARKASA.md` §9.4, §8.2).
 
+- **30 Kasım 2026: ekranlarda "lafmaliyet" ve "ladmin" yerine Asil yönetim paneli yazar** (menü yönetimi planı M-A2,
+  lafmaliyet `docs/planlar/menu-yonetimi.md` §9). Sahibin sözü: program başka firmalara da satılacak. Kasa, AsilPOS
+  Uzaktan, SSS, telefon bildirimleri, sunucunun ileti ve denetim metinleri ve kurulum notu (BENIOKU) "Asil yönetim
+  paneli" der, dar yerde "Asil paneli": kenar çubuğu "Site ve Asil paneli" (sayfa başlığı "Site ve Asil yönetim
+  paneli"), Raporlar sekmesi "Asil paneline aktarım" (günün panele gidip gitmediğini gösterir), "Asil panelindeki
+  personel", "Gün sonu Asil yönetim paneline gitmedi". Kasa açılışının hesabı "Yönetim konsolu" ("Yönetim konsolu
+  doğrulaması bekliyor"); sitenin kendi paneli "sitenin paneli", site kartları "Site · menü". "AP" kısaltması
+  kullanılmaz. Değişmeyenler: ortam değişkenleri (`LAFMALIYET_*`), kod adları, `sync_state` anahtarları, bildirim türü ve
+  SSS kimliği `lafmaliyet`, denetim türleri `sync.lafmaliyet_*`, alan adı; günlük satırları. Koruma: e2e taraması
+  görünen yazıda (`code` hariç; adres ve `LAFMALIYET_URL` gibi kimlikler sayılmaz) eski adı hata sayar
+  (`e2e/lib.mjs` `oldNameTexts`), birim testi yetki, ayar ve SSS metinlerini denetler (`tests/asil-paneli-adi.test.ts`).
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.

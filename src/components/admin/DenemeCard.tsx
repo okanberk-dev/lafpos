@@ -52,7 +52,7 @@ export function DenemeCard() {
     >
       <div className="grid gap-3 text-sm">
         <p className="text-ink-2">
-          Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: lafmaliyet’e gitmez, yazarkasa eğitim simülatöründedir, giriş ekranında örnek PIN’ler durur. Denemeniz bitince
+          Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, yazarkasa eğitim simülatöründedir, giriş ekranında örnek PIN’ler durur. Denemeniz bitince
           aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz (menü, personel, masalar, ayarlar) kalır.
         </p>
         <p className="tabular text-[13px] text-muted">
@@ -338,7 +338,7 @@ function PinAdimi({
                 {gone && gone.days > 0 ? (
                   <>
                     <b className="tabular font-semibold text-ink">{rangeText(gone)}</b> silinir: o günlerin adisyonları, ödemeleri, kasa hareketleri, vardiya sayımları, yazarkasa fişleri ve
-                    Z raporları. AsilPOS raporlarında görünmezler; lafmaliyet’e gönderilmiş bir gün orada kalır.
+                    Z raporları. AsilPOS raporlarında görünmezler; Asil yönetim paneline gönderilmiş bir gün orada kalır.
                   </>
                 ) : (
                   'Silinecek deneme günü yok.'
@@ -352,7 +352,7 @@ function PinAdimi({
                 checked={purgeReal}
                 onChange={setPurgeReal}
                 label="Bugünden önceki gerçek görünen günler de denemeydi, onları da sil"
-                hint={`${rangeText(early)} gerçek kaydedilmiş görünüyor ama Pavo fişi yok, lafmaliyet’e de gitmemiş. Yalnız bu günlerde gerçek satış yapmadıysanız işaretleyin${status.provenRealDays ? `. Pavo fişli ya da lafmaliyet’e gitmiş ${n(status.provenRealDays)} gün silinmez` : ''}`}
+                hint={`${rangeText(early)} gerçek kaydedilmiş görünüyor ama Pavo fişi yok, Asil yönetim paneline de gitmemiş. Yalnız bu günlerde gerçek satış yapmadıysanız işaretleyin${status.provenRealDays ? `. Pavo fişli ya da Asil yönetim paneline gitmiş ${n(status.provenRealDays)} gün silinmez` : ''}`}
               />
             )}
             <section>
@@ -395,7 +395,7 @@ function PinAdimi({
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
             <li>Önce veritabanının yedeği alınır (Yedek listesinde “deneme-oncesi” adıyla durur, silinmez)</li>
             {status.okcProvider === 'simulator' && <li>Yazarkasa eğitim simülatöründen “Kapalı”ya geçer; Pavo’yu Yönetim › Yazarkasa POS’tan seçin</li>}
-            <li>Satışlar bundan sonra gerçektir ve gün sonları lafmaliyet’e gider; Z numarası baştan (ya da İlk Z numarasından) başlar</li>
+            <li>Satışlar bundan sonra gerçektir ve gün sonları Asil yönetim paneline gider; Z numarası baştan (ya da İlk Z numarasından) başlar</li>
             {status.samplePinUsers.length > 0 && (
               <li>
                 Örnek PIN’iyle duran hesaplar kapatılır: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b>. Personel’den yeni PIN verip açabilirsiniz

@@ -145,7 +145,7 @@ export function ilkPersoneliUygula(t: Tx, user: AuthUser, newPin: string | undef
     userId: user.id,
     action: 'personel.ilk',
     entity: 'users',
-    message: `ladmin'den ilk personel işlendi: ${islenen || 'kimse'}${atlanan ? `; atlanan: ${atlanan}` : ''}`,
+    message: `Asil yönetim panelinden ilk personel işlendi: ${islenen || 'kimse'}${atlanan ? `; atlanan: ${atlanan}` : ''}`,
     data: { islenen: ozet.islenen, atlanan: ozet.atlanan.map((a) => ({ rol: a.rol, ad: a.ad })), sube: p.sube?.id ?? null },
   });
   return ozet;

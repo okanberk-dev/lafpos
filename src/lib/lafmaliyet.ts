@@ -36,15 +36,15 @@ export function staffAnswerText(a: DayAnswer, issues: StaffIssues | null | undef
   if (!a.staff) return null;
   const who = (list: { ref: string; name: string | null }[]) => list.map((p) => (p.name ? `${p.name} (${p.ref})` : p.ref)).join(', ');
   const parts = [
-    issues?.unknown.length ? `lafmaliyet'te bulunamadı: ${who(issues.unknown)}` : null,
+    issues?.unknown.length ? `Asil yönetim panelinde bulunamadı: ${who(issues.unknown)}` : null,
     issues?.otherBranch.length ? `başka şubenin kaydı: ${who(issues.otherBranch)}` : null,
   ].filter((x): x is string => !!x);
   const day = dayLabel(a.date);
-  if (!parts.length) return { tone: 'ok', text: `${day}: lafmaliyet ${a.staff.counted.length} personelin gününü saydı`, detail: null };
+  if (!parts.length) return { tone: 'ok', text: `${day}: Asil yönetim paneli ${a.staff.counted.length} personelin gününü saydı`, detail: null };
   return {
     tone: 'warn',
-    text: `${day}: lafmaliyet ${a.staff.counted.length} personelin gününü saydı; ${parts.join('; ')}`,
-    detail: "Bulunamayan kişi Yönetim › Personel'de yeniden bağlanır; başka şubenin kaydı ladmin Maaşlar'da şubesi düzeltilince sayılır",
+    text: `${day}: Asil yönetim paneli ${a.staff.counted.length} personelin gününü saydı; ${parts.join('; ')}`,
+    detail: "Bulunamayan kişi Yönetim › Personel'de yeniden bağlanır; başka şubenin kaydı Asil yönetim panelinin Maaşlar ekranında şubesi düzeltilince sayılır",
   };
 }
 
@@ -67,9 +67,9 @@ export interface OpeningSuggestion {
 export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminSource' | 'fromDate'>): string {
   const day = fmtDateLong(o.fromDate);
   if (o.source === ACILIS_KASA) return `${day} gün sonu sayımı`;
-  if (o.ladminSource === 'kasa_raporu') return `${day} devri, lafmaliyet kasa raporundan`;
-  if (o.ladminSource === TEL_KAYNAK) return `${day} gün sonu sayımı, lafmaliyet'ten`;
-  return `${day} devri, lafmaliyet'ten`;
+  if (o.ladminSource === 'kasa_raporu') return `${day} devri, Asil yönetim panelinin kasa raporundan`;
+  if (o.ladminSource === TEL_KAYNAK) return `${day} gün sonu sayımı, Asil yönetim panelinden`;
+  return `${day} devri, Asil yönetim panelinden`;
 }
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
@@ -83,23 +83,23 @@ export const dayLabel = (date: string) => dayFmt.format(new Date(`${date}T12:00:
 export function answerText(a: DayAnswer): { tone: 'ok' | 'idle'; text: string } {
   const day = dayLabel(a.date);
   if (a.counted === true) {
-    return { tone: 'ok', text: a.switchDay ? `${day} lafmaliyet'te sayılıyor (geçiş günü ${dayLabel(a.switchDay)})` : `${day} lafmaliyet'te sayılıyor` };
+    return { tone: 'ok', text: a.switchDay ? `${day} Asil yönetim panelinde sayılıyor (geçiş günü ${dayLabel(a.switchDay)})` : `${day} Asil yönetim panelinde sayılıyor` };
   }
   if (a.counted === false) {
     return {
       tone: 'idle',
       text: a.switchDay
-        ? `lafmaliyet ${day} gününü saymıyor (geçiş günü ${dayLabel(a.switchDay)}): deneme olarak saklandı, hesaplara girmez`
-        : `lafmaliyet ${day} gününü saymıyor: geçiş günü seçilmedi, AsilPOS henüz asıl kasa sayılmıyor. Gün deneme olarak saklandı, hesaplara girmez`,
+        ? `Asil yönetim paneli ${day} gününü saymıyor (geçiş günü ${dayLabel(a.switchDay)}): deneme olarak saklandı, hesaplara girmez`
+        : `Asil yönetim paneli ${day} gününü saymıyor: geçiş günü seçilmedi, AsilPOS henüz asıl kasa sayılmıyor. Gün deneme olarak saklandı, hesaplara girmez`,
     };
   }
-  return { tone: 'idle', text: `${day} lafmaliyet'e gönderildi (lafmaliyet geçiş gününü bildirmedi)` };
+  return { tone: 'idle', text: `${day} Asil yönetim paneline gönderildi (panel geçiş gününü bildirmedi)` };
 }
 
 /** "Gönder" sonrası kısa bildirim */
 export function pushToast(a: DayAnswer | null | undefined): string {
-  if (a?.counted === false) return `Gün lafmaliyet'e gönderildi; deneme olarak saklandı (${a.switchDay ? `geçiş günü ${dayLabel(a.switchDay)}` : 'geçiş günü seçilmedi'})`;
-  return "Gün lafmaliyet'e gönderildi";
+  if (a?.counted === false) return `Gün Asil yönetim paneline gönderildi; deneme olarak saklandı (${a.switchDay ? `geçiş günü ${dayLabel(a.switchDay)}` : 'geçiş günü seçilmedi'})`;
+  return "Gün Asil yönetim paneline gönderildi";
 }
 
 /**

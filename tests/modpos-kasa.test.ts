@@ -242,7 +242,7 @@ describe('ModPOS dönemi lafmaliyet\'ten (GET /api/panel/pos/modpos-gunler)', ()
     await expect(pullModposNow({ id: null }, t0 + 6 * 60_000)).rejects.toThrow(/"tuzla" şubesinin/);
     // lafmaliyet'in şube retleri (CONTRACT §5.1): biçimi bozuk şube 400, başka şube 409; ikisi de ne yapılacağını söyler
     ladminAnswer = () => Response.json({ error: 'invalid', field: 'sube' }, { status: 400 });
-    await expect(pullModposNow({ id: null }, t0 + 12 * 60_000)).rejects.toThrow(/şube kimliği \("marina"\) lafmaliyet'in beklediği biçimde değil/);
+    await expect(pullModposNow({ id: null }, t0 + 12 * 60_000)).rejects.toThrow(/şube kimliği \("marina"\) Asil yönetim panelinin beklediği biçimde değil/);
     ladminAnswer = () => Response.json({ error: 'wrong_branch', sube: 'marina', expected: 'tuzla' }, { status: 409 });
     await expect(pullModposNow({ id: null }, t0 + 18 * 60_000)).rejects.toThrow(/başka bir şubeye bağlı/);
     expect(modposState()!.gunler).toEqual(before);

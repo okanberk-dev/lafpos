@@ -828,7 +828,7 @@ const configured = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= MI
 export const lafmaliyetConfigured = configured;
 
 export const TRAINING_MESSAGE =
-  "Kurulum modunda lafmaliyet'e gün gönderilmez: örnek PIN'ler açık (Yönetim › Ayarlar › Kurulum modu) ya da yazarkasa eğitim simülatöründe (Yönetim › Yazarkasa POS)";
+  "Kurulum modunda Asil yönetim paneline gün gönderilmez: örnek PIN'ler açık (Yönetim › Ayarlar › Kurulum modu) ya da yazarkasa eğitim simülatöründe (Yönetim › Yazarkasa POS)";
 
 /**
  * lafmaliyet'e yalnız kurulum modu dışında kapanan gün gider. Kurulum modunda kapanan gün (eğitim günü) kurulum modu
@@ -839,11 +839,11 @@ export const realDay = (d: { trainingDay: boolean | null }) => d.trainingDay ===
 
 function trainingDayMessage(d: { trainingDay: boolean | null }) {
   return d.trainingDay
-    ? "Bu gün kurulum modunda kapandı (eğitim günü); lafmaliyet'e gönderilmez. Satışlar elle aktarılır (Raporlar › lafmaliyet aktarımı)"
-    : "Bu gün eğitim günü işareti tutulmadan önce kapandı (AsilPOS o zaman canlıda değildi); lafmaliyet'e gönderilmez";
+    ? "Bu gün kurulum modunda kapandı (eğitim günü); Asil yönetim paneline gönderilmez. Satışlar elle aktarılır (Raporlar › Asil paneline aktarım)"
+    : "Bu gün eğitim günü işareti tutulmadan önce kapandı (AsilPOS o zaman canlıda değildi); Asil yönetim paneline gönderilmez";
 }
 
-const notConfigured = () => conflict('lafmaliyet bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
+const notConfigured = () => conflict('Asil yönetim paneli bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
 
 /**
  * Günün paketini giden kutusuna koyar (aynı günün bekleyen paketi varsa yerine geçer). Bağlantı yoksa, kurulum
@@ -984,22 +984,22 @@ export function httpErrorText(status: number, json: unknown): string {
   const code = (json as { error?: unknown } | null)?.error;
   if (status === 401) return `HTTP 401${detail}: imza kabul edilmedi. AsilPOS'taki LAFMALIYET_SYNC_SECRET paneldeki ${PANEL_ANAHTAR_METNI} ile aynı mı, kasa bilgisayarının saati doğru mu (±5 dk)`;
   // 503 yalnız gövdesi not_configured ise "anahtar yok"; başkası (bakım, barındırma hatası) geçici sayılır
-  if (status === 503 && code === 'not_configured') return `HTTP 503${detail}: lafmaliyet'te ${PANEL_ANAHTAR_METNI} tanımlı değil, bağlantı panelde kapalı`;
-  if (status === 503 || status === 502 || status === 504) return `HTTP ${status}${detail}: lafmaliyet şu an yanıt vermiyor (bakım ya da sunucu hatası)`;
-  if (status === 404 || status === 405) return `HTTP ${status}${detail}: adreste lafmaliyet yok. Yönetim › Bağlantı bilgileri › lafmaliyet adresi https://ladmin.laffogato.net olmalı`;
+  if (status === 503 && code === 'not_configured') return `HTTP 503${detail}: Asil yönetim panelinde ${PANEL_ANAHTAR_METNI} tanımlı değil, bağlantı panelde kapalı`;
+  if (status === 503 || status === 502 || status === 504) return `HTTP ${status}${detail}: Asil yönetim paneli şu an yanıt vermiyor (bakım ya da sunucu hatası)`;
+  if (status === 404 || status === 405) return `HTTP ${status}${detail}: adreste Asil yönetim paneli yok. Yönetim › Bağlantı bilgileri’nde Asil yönetim panelinin adresini kontrol edin`;
   return `HTTP ${status}${detail}`;
 }
 
 /** Yanıt hiç gelmediyse (internet yok, ad çözülemedi, zaman aşımı) Türkçe neden; değilse hatanın kendi metni */
 export function networkErrorText(e: unknown): string {
-  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'lafmaliyet zamanında yanıt vermedi';
+  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'Asil yönetim paneli zamanında yanıt vermedi';
   if (isNetworkError(e)) {
     const code = String((e as { cause?: { code?: unknown } }).cause?.code ?? (e as { code?: unknown }).code ?? '');
     const why = code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'adres bulunamadı (internet ya da adres yazımı)' : 'bağlantı kurulamadı (internet)';
-    return `lafmaliyet'e ulaşılamadı: ${why}${code ? ` [${code}]` : ''}`;
+    return `Asil yönetim paneline ulaşılamadı: ${why}${code ? ` [${code}]` : ''}`;
   }
   const m = e instanceof Error ? e.message : String(e);
-  return m === 'fetch failed' ? "lafmaliyet'e ulaşılamadı" : m;
+  return m === 'fetch failed' ? "Asil yönetim paneline ulaşılamadı" : m;
 }
 
 /**
@@ -1010,16 +1010,16 @@ export function pushErrorText(status: number, json: unknown, payload: unknown): 
   const detail = errorDetail(json);
   if (isWrongBranch(status, json)) {
     const b = json as { sube?: unknown; expected?: unknown };
-    return `lafmaliyet bu kasanın gün sonunu almıyor: bu kasa "${String(b.sube)}" şubesine ayarlı, lafmaliyet yalnız "${String(b.expected)}" şubesini alıyor. Bu kasa "${String(b.expected)}" şubesininse Yönetim › Ayarlar ve yedek › Şube kimliği'ni düzeltin; "${String(b.sube)}" şubesininse ladmin'de bu şubenin kurulum bağlantısıyla kendi anahtarını alın. Gün günde bir kendiliğinden yeniden denenir; şube ya da anahtar düzelince hemen gider`;
+    return `Asil yönetim paneli bu kasanın gün sonunu almıyor: bu kasa "${String(b.sube)}" şubesine ayarlı, Asil yönetim paneli yalnız "${String(b.expected)}" şubesini alıyor. Bu kasa "${String(b.expected)}" şubesininse Yönetim › Ayarlar ve yedek › Şube kimliği'ni düzeltin; "${String(b.sube)}" şubesininse Asil yönetim panelinde bu şubenin kurulum bağlantısıyla kendi anahtarını alın. Gün günde bir kendiliğinden yeniden denenir; şube ya da anahtar düzelince hemen gider`;
   }
   if (status === 409) {
     const body = (json && typeof json === 'object' ? json : {}) as { zNo?: unknown };
     const sent = (payload as { z?: { zNo?: unknown } } | null)?.z?.zNo;
-    const known = typeof body.zNo === 'number' ? `lafmaliyet'te bu güne Z ${body.zNo} kayıtlı, gönderilen Z ${typeof sent === 'number' ? sent : '?'}. ` : '';
-    return `lafmaliyet reddetti: HTTP 409${detail}. ${known}Kendiliğinden yeniden denenmez: lafmaliyet Ayarlar › AsilPOS (kasa)'da günün kaydı silinince ${RESEND} ile yeniden gönderin`;
+    const known = typeof body.zNo === 'number' ? `Asil yönetim panelinde bu güne Z ${body.zNo} kayıtlı, gönderilen Z ${typeof sent === 'number' ? sent : '?'}. ` : '';
+    return `Asil yönetim paneli reddetti: HTTP 409${detail}. ${known}Kendiliğinden yeniden denenmez: Asil yönetim paneli › Ayarlar › AsilPOS (kasa)'da günün kaydı silinince ${RESEND} ile yeniden gönderin`;
   }
   // 400/413/422: gövde sözleşmeye uymadı ya da çok büyük; AsilPOS'un ya da panelin sürüm farkı, kullanıcının düzelteceği bir şey yok
-  if (PERMANENT.has(status)) return `lafmaliyet reddetti: HTTP ${status}${detail}. Kendiliğinden yeniden denenmez; AsilPOS'u ve lafmaliyet'i güncelleyip ${RESEND} ile yeniden gönderin, sürerse destekle görüşün`;
+  if (PERMANENT.has(status)) return `Asil yönetim paneli reddetti: HTTP ${status}${detail}. Kendiliğinden yeniden denenmez; AsilPOS'u ve Asil yönetim panelini güncelleyip ${RESEND} ile yeniden gönderin, sürerse destekle görüşün`;
   return httpErrorText(status, json);
 }
 
@@ -1069,17 +1069,17 @@ export function pushRejectNotice(status: number, json: unknown, payload: unknown
   const date = dateOf(payload);
   const zNo = (payload as { z?: { zNo?: unknown } } | null)?.z?.zNo;
   const day = date ? `${fmtDateShort(date)}: ` : '';
-  const title = `lafmaliyet gün sonunu reddetti${typeof zNo === 'number' ? ` (Z ${zNo})` : ''}`;
+  const title = `Asil yönetim paneli gün sonunu reddetti${typeof zNo === 'number' ? ` (Z ${zNo})` : ''}`;
   const j = (json && typeof json === 'object' ? json : {}) as { error?: unknown; field?: unknown; zNo?: unknown; sube?: unknown; expected?: unknown };
   if (isWrongBranch(status, json)) {
-    return { title, body: `${day}kasa "${clip(String(j.sube), 24)}" şubesinde, lafmaliyet "${clip(String(j.expected), 24)}" bekliyor. Şube kimliğini ya da ladmin'deki anahtarı düzeltin (günde bir denenir) ya da ${RESEND} ile yeniden gönderin` };
+    return { title, body: `${day}kasa "${clip(String(j.sube), 24)}" şubesinde, panel "${clip(String(j.expected), 24)}" bekliyor. Şube kimliğini ya da paneldeki anahtarı düzeltin (günde bir denenir) ya da ${RESEND} ile yeniden gönderin` };
   }
   if (status === 409) {
     const known = typeof j.zNo === 'number' ? `Z ${j.zNo}` : 'başka bir Z';
-    return { title, body: `${day}lafmaliyet'te bu güne ${known} kayıtlı (HTTP 409). lafmaliyet'te günün kaydı silinince ${RESEND} ile yeniden gönderin` };
+    return { title, body: `${day}Panelde bu güne ${known} kayıtlı (HTTP 409). Panelde günün kaydı silinince ${RESEND} ile yeniden gönderin` };
   }
   const code = [j.error, j.field].filter((x): x is string => typeof x === 'string' && x.length > 0).join(': ');
-  return { title, body: `${day}gövde kabul edilmedi (HTTP ${status}${code ? `, ${clip(code, 48)}` : ''}). AsilPOS'u ve lafmaliyet'i güncelleyip ${RESEND} ile yeniden gönderin` };
+  return { title, body: `${day}gövde kabul edilmedi (HTTP ${status}${code ? `, ${clip(code, 48)}` : ''}). AsilPOS'u ve paneli güncelleyip ${RESEND} ile yeniden gönderin` };
 }
 
 /**
@@ -1098,7 +1098,7 @@ function parkedAlarm(payload: unknown, status: number, json: unknown, text: stri
       severity: 'alarm',
       entity: 'day',
       entityId: day?.id ?? null,
-      message: `${date ? fmtDateShort(date) : 'Gün'}${typeof zNo === 'number' ? ` (Z ${zNo})` : ''} gün sonu lafmaliyet'e gitmedi: ${text}`,
+      message: `${date ? fmtDateShort(date) : 'Gün'}${typeof zNo === 'number' ? ` (Z ${zNo})` : ''} gün sonu Asil yönetim paneline gitmedi: ${text}`,
       data: { date, zNo: typeof zNo === 'number' ? zNo : null, status, error: (json as { error?: unknown } | null)?.error ?? null },
     });
     fx.flush();
@@ -1128,12 +1128,12 @@ function dayPrepFailed(dayId: string, err: unknown) {
       severity: 'alarm',
       entity: 'day',
       entityId: dayId,
-      message: `${label} gün sonu lafmaliyet'e gitmedi: gövde kurulamadı (${clip(reason, 300)}). Gün kapandı; ${RESEND} ile yeniden deneyin, sürerse destekle görüşün`,
+      message: `${label} gün sonu Asil yönetim paneline gitmedi: gövde kurulamadı (${clip(reason, 300)}). Gün kapandı; ${RESEND} ile yeniden deneyin, sürerse destekle görüşün`,
       data: { date: day?.date ?? null, zNo: day?.zNo ?? null, error: clip(reason, 500) },
     });
     fx.flush();
     alarmNotice(
-      `Gün sonu lafmaliyet'e gitmedi${day ? ` (Z ${day.zNo})` : ''}`,
+      `Gün sonu Asil yönetim paneline gitmedi${day ? ` (Z ${day.zNo})` : ''}`,
       `${day ? `${fmtDateShort(day.date)}: ` : ''}gün kapandı ama gövde kurulamadı (${clip(reason, 60)}). ${RESEND} ile yeniden deneyin, sürerse destekle görüşün`,
     );
   } catch (e) {
@@ -1244,7 +1244,7 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       // 200 yalnız lafmaliyet'in kendi yanıtıysa gönderildi sayılır (`ok` ve aynı gün): araya giren bir sayfa (giriş,
       // bakım, başka site) günü "gitti" diye işaretletmez
       const reply = (json && typeof json === 'object' ? json : {}) as { ok?: unknown; date?: unknown };
-      if (reply.ok !== true || reply.date !== date) throw new Error("Adresten lafmaliyet yanıtı gelmedi (HTTP 200, beklenen gövde yok). Yönetim › Bağlantı bilgileri › lafmaliyet adresi https://ladmin.laffogato.net olmalı");
+      if (reply.ok !== true || reply.date !== date) throw new Error("Adresten Asil yönetim paneli yanıtı gelmedi (HTTP 200, beklenen gövde yok). Yönetim › Bağlantı bilgileri’nde Asil yönetim panelinin adresini kontrol edin");
       const answer = readDayAnswer(json, date);
       const now = Date.now();
       tx((t) => {
@@ -1328,7 +1328,7 @@ export async function pushDayNow(dayId: string) {
   if (!row?.sentAt) {
     // Kalıcı ret (400/409/413/422) yeniden denenmez: metni zaten ne yapılacağını söyler
     const parked = !!row && row.nextAttemptAt - Date.now() > 86400_000;
-    throw new HttpError(502, `lafmaliyet'e gönderilemedi: ${row?.lastError ?? 'sırası gelmedi'}${parked ? '' : '. Giden kutusunda bekliyor, sonra tekrar denenecek'}`, 'lafmaliyet_push');
+    throw new HttpError(502, `Asil yönetim paneline gönderilemedi: ${row?.lastError ?? 'sırası gelmedi'}${parked ? '' : '. Giden kutusunda bekliyor, sonra tekrar denenecek'}`, 'lafmaliyet_push');
   }
   return { ...total, answer: (row.response as DayAnswer | null) ?? null };
 }
@@ -1487,7 +1487,7 @@ export function backfillDays(input: { from: string; to: string }, actor: { id: s
     fx.audit(t, {
       userId: actor.id,
       action: 'sync.lafmaliyet_backfill',
-      message: `lafmaliyet'e geçmiş günler kuyruğa alındı: ${days.length} gün (${input.from} ile ${input.to} arası)`,
+      message: `Asil yönetim paneline geçmiş günler kuyruğa alındı: ${days.length} gün (${input.from} ile ${input.to} arası)`,
       data: { from: input.from, to: input.to, days: days.map((d) => d.date) },
     });
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.backfill' });
@@ -1515,7 +1515,7 @@ function subeli(path: string): URL {
 /** 409 `wrong_branch` metni (devir): lafmaliyet bu kasanın anahtarını başka şubenin sayıyor */
 function wrongBranchText(json: unknown, sube: string): string {
   const expected = String((json as { expected?: unknown } | null)?.expected ?? '?');
-  return `lafmaliyet bu kasayı "${expected}" şubesinin sayıyor, kasa "${sube}" şubesine ayarlı: Yönetim › Ayarlar ve yedek › Şube kimliği ya da ladmin'deki şube anahtarı düzeltilmeli`;
+  return `Asil yönetim paneli bu kasayı "${expected}" şubesinin sayıyor, kasa "${sube}" şubesine ayarlı: Yönetim › Ayarlar ve yedek › Şube kimliği ya da Asil yönetim panelindeki şube anahtarı düzeltilmeli`;
 }
 
 /** `GET /api/panel/pos/urunler` gövdesi (docs/03-ENTEGRASYON.md §4.1); bozuksa önceki maliyetler kalır */
@@ -1549,7 +1549,7 @@ function costsFailed(message: string): never {
  * boşalır (eski rakam kalmasın). Gövde okunamazsa önceki maliyetler olduğu gibi kalır, hata Entegrasyon'da görünür.
  */
 export async function pullCosts() {
-  if (!configured()) throw conflict('lafmaliyet bağlantısı tanımlı değil', 'not_configured');
+  if (!configured()) throw conflict('Asil yönetim paneli bağlantısı tanımlı değil', 'not_configured');
   let res: { status: number; json: unknown };
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', subeli('/api/panel/pos/urunler'));
@@ -1560,7 +1560,7 @@ export async function pullCosts() {
   const parsed = costsBody.safeParse(res.json);
   if (!parsed.success) {
     const where = parsed.error.issues[0]?.path.join('.') || 'gövde';
-    costsFailed(`Maliyetler okunamadı: lafmaliyet'in yanıtı beklenen biçimde değil (${where}); önceki maliyetler kaldı`);
+    costsFailed(`Maliyetler okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil (${where}); önceki maliyetler kaldı`);
   }
   const map: Record<string, number> = {};
   for (const i of parsed.data.items) if (i.costMinor > 0) map[`${i.siteMenuId}:${i.slot}`] = Math.round(i.costMinor);
@@ -1632,7 +1632,7 @@ export const LADMIN_LAZY_MIN_MS = 5 * 60_000;
 
 /** Eski lafmaliyet (uç yok) 404 döner: adres yanlış değildir, bu uç henüz yok */
 export function lazyErrorText(status: number, json: unknown): string {
-  return status === 404 ? "HTTP 404: lafmaliyet bu ucu henüz sunmuyor (eski sürüm)" : httpErrorText(status, json);
+  return status === 404 ? "HTTP 404: Asil yönetim paneli bu ucu henüz sunmuyor (eski sürüm)" : httpErrorText(status, json);
 }
 
 /**
@@ -1697,8 +1697,8 @@ async function pullDevir(date: string, sube: string) {
   if (isWrongBranch(res.status, res.json)) return fail(`Devir alınamadı: ${wrongBranchText(res.json, sube)}`);
   if (res.status !== 200) return fail(`Devir alınamadı (${lazyErrorText(res.status, res.json)})`);
   const parsed = devirBody.safeParse(res.json);
-  if (!parsed.success || parsed.data.date !== date) return fail("Devir okunamadı: lafmaliyet'in yanıtı beklenen biçimde değil; önceki değer kaldı");
-  if (parsed.data.sube !== undefined && parsed.data.sube !== sube) return fail(`Devir alınmadı: lafmaliyet "${parsed.data.sube}" şubesinin devrini gönderdi, bu kasa "${sube}"; önceki değer kaldı`);
+  if (!parsed.success || parsed.data.date !== date) return fail("Devir okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil; önceki değer kaldı");
+  if (parsed.data.sube !== undefined && parsed.data.sube !== sube) return fail(`Devir alınmadı: Asil yönetim paneli "${parsed.data.sube}" şubesinin devrini gönderdi, bu kasa "${sube}"; önceki değer kaldı`);
   if (!mine()) return;
   const value = parsed.data.nextOpening ? { amount: kurusOf(parsed.data.nextOpening.amount), source: parsed.data.nextOpening.source } : null;
   const before = state();
@@ -1770,7 +1770,7 @@ async function pullExpenseCategories() {
   }
   if (res.status !== 200) return fail(`Gider kategorileri alınamadı (${lazyErrorText(res.status, res.json)})`);
   const parsed = categoriesBody.safeParse(res.json);
-  if (!parsed.success) return fail("Gider kategorileri okunamadı: lafmaliyet'in yanıtı beklenen biçimde değil; son liste kaldı");
+  if (!parsed.success) return fail("Gider kategorileri okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil; son liste kaldı");
   const items = parsed.data.items.map((i) => ({ id: i.id, name: i.name, section: i.section ?? null }));
   const before = categoriesState()!;
   setSyncState('lafmaliyet.expenseCategories', { ...before, at: Date.now(), items, lastError: null, lastErrorAt: null } satisfies CategoriesState);

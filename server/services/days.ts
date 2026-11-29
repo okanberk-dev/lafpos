@@ -170,7 +170,7 @@ export function addCashMovement(
   if (input.categoryId != null) {
     if (input.kind !== 'harcama') throw bad('Kategori yalnız harcamaya seçilir', 'category_not_allowed');
     category = categories.find((c) => c.id === input.categoryId) ?? null;
-    if (!category) throw new HttpError(422, 'Seçilen kategori lafmaliyet’in listesinde yok; listeyi yenileyip yeniden seçin', 'invalid_category');
+    if (!category) throw new HttpError(422, 'Seçilen kategori Asil yönetim panelinin listesinde yok; listeyi yenileyip yeniden seçin', 'invalid_category');
   }
   // Teslimde paranın kime verildiği zorunlu (sahibin isteği): kullanıcıya teslimde kimliği ve o anki adı, "Banka" ya da
   // elle yazılan alıcıda yalnız ad. Harcama ve girişte alıcı olmaz

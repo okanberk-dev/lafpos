@@ -448,6 +448,30 @@ export async function overflowReport(page) {
   });
 }
 
+/**
+ * Görünen metinde panelin eski adları (plan M-A2, 30 Kas 2026): ürünün adı "Asil yönetim paneli", dar yerde "Asil
+ * paneli"; program başka işletmelere de satılır. Yazılar, aria-label ve title taranır; `code` öğeleri (ortam
+ * değişkeni adları), adres (https://ladmin…) ve LAFMALIYET_URL gibi kimlikler sayılmaz
+ */
+export async function oldNameTexts(page) {
+  return page.evaluate(() => {
+    const rx = /(?<![\w./@-])(lafmaliyet|ladmin)(?![\w-]|\.\w)/i;
+    const skip = (el) => !el || !!el.closest('code, script, style, noscript, [hidden]');
+    const out = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? '';
+      if (!rx.test(text) || skip(node.parentElement)) continue;
+      out.add(text.trim().replace(/\s+/g, ' ').slice(0, 80));
+    }
+    for (const el of document.querySelectorAll('[aria-label], [title]')) {
+      if (skip(el)) continue;
+      for (const v of [el.getAttribute('aria-label'), el.getAttribute('title')]) if (v && rx.test(v)) out.add(v.slice(0, 80));
+    }
+    return [...out].slice(0, 6);
+  });
+}
+
 /** Ekrandaki etkileşimli öğelerden 44 px'ten küçük olanlar (AGENTS.md kural 8) */
 export async function smallTargets(page, min = 44) {
   return page.evaluate((min) => {

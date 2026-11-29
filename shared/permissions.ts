@@ -43,7 +43,7 @@ export const PERMISSIONS = {
   'stok.yonet': 'Stok, reçete, sayım ve zayi',
   'ayar.yonet': 'Masa planı, yazıcı ve genel ayarlar',
   'personel.yonet': 'Personel ve yetkiler',
-  'senkron.yonet': 'laffogato / lafmaliyet bağlantısı',
+  'senkron.yonet': 'Site ve Asil yönetim paneli bağlantısı',
   'patron.panel': 'Patron paneli ve uyarılar',
 } as const;
 

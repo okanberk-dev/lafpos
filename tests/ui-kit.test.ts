@@ -429,7 +429,7 @@ describe('ayarlar taslağı', () => {
       /if \(branchChange && patron && branchLock\.data\?\.locked && branchChange\.to !== accepted\) \{[\s\S]*?await confirmDialog\([\s\S]*?if \(!ok\) return;\s*rest\.confirmBranchChange = true;/,
     );
     expect(save).toMatch(/“\$\{accepted\}” şubesine kaydetti/);
-    expect(src).toMatch(/lafmaliyet bu kasanın günlerini “\$\{branchLock\.data\.acceptedBranch\}” şubesine kaydetti/);
+    expect(src).toMatch(/Asil yönetim paneli bu kasanın günlerini “\$\{branchLock\.data\.acceptedBranch\}” şubesine kaydetti/);
     expect(save.indexOf('confirmDialog')).toBeLessThan(save.indexOf("put<Settings>('/admin/settings'"));
     // Kilit sayfa açıkken konduysa sunucunun 409'u notu getirir (sonraki Kaydet onay sorar)
     expect(save).toMatch(/e\.code === 'branch_locked'\) void branchLock\.refetch\(\)/);

@@ -7,7 +7,7 @@
 
 /** Şube seçilmeden bekleyen işlerin metni (Entegrasyon, Bağlantı bilgileri, Ayarlar; hata kodu `no_branch`) */
 export const SUBE_YOK_METNI =
-  "Şube seçilmedi: gün sonu, devir, personel listesi, site ve platform anahtarları şube belli olunca başlar. Kasa şubesini ladmin'in kurulum bağlantısından kendiliğinden alır; elle kurulan kasada patron Yönetim › Ayarlar ve yedek › Şube kimliği'ne yazar";
+  "Şube seçilmedi: gün sonu, devir, personel listesi, site ve platform anahtarları şube belli olunca başlar. Kasa şubesini Asil yönetim panelinin kurulum bağlantısından kendiliğinden alır; elle kurulan kasada patron Yönetim › Ayarlar ve yedek › Şube kimliği'ne yazar";
 
 /** Şube kimliğinden okunur ad (kurulumdan ad gelmediyse): 'marina' → 'Marina', 'tuzla-2' → 'Tuzla 2' */
 export function subeAdiOf(id: string | null | undefined): string | null {

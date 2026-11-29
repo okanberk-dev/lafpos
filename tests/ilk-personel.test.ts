@@ -219,8 +219,8 @@ describe('ladmin girişiyle bağlanıp "Denemeyi bitir"', () => {
     expect(getSyncState('acilis.personel')).toBeNull();
     const audit = db.select().from(schema.auditLog).all();
     const satir = audit.find((a) => a.action === 'personel.ilk')!;
-    expect(satir.message).toBe("ladmin'den ilk personel işlendi: Patron (Ayşe Kaya), Müdür (Mehmet Demir), Barista (Zeynep Ak)");
-    expect(audit.find((a) => a.action === 'deneme.bitir')!.message).toContain("şube Tuzla ladmin'den doğrulandı");
+    expect(satir.message).toBe("Asil yönetim panelinden ilk personel işlendi: Patron (Ayşe Kaya), Müdür (Mehmet Demir), Barista (Zeynep Ak)");
+    expect(audit.find((a) => a.action === 'deneme.bitir')!.message).toContain("şube Tuzla Yönetim konsolundan doğrulandı");
     const dump = [JSON.stringify(audit), JSON.stringify(db.select().from(schema.syncState).all()), readFileSync(envFile, 'utf8'), logs.join('\n')].join('\n');
     for (const pin of ['590417', '731942', '864203']) {
       expect(dump, pin).not.toMatch(new RegExp(`(^|[^0-9a-fA-F])${pin}([^0-9a-fA-F]|$)`));

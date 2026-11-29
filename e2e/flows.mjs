@@ -509,7 +509,7 @@ export async function runFlows(ctx) {
         }),
     ],
     [
-      'Bilgisayarda patron: Bağlantı bilgileri’nde lafmaliyet adresini ve anahtarını kaydeder; anahtar ekrana geri gelmez',
+      'Bilgisayarda patron: Bağlantı bilgileri’nde Asil yönetim panelinin adresini ve anahtarını kaydeder; anahtar ekrana geri gelmez',
       () =>
         withPage(ctx, 'bilgisayar', 'patron', async (page) => {
           await go(ctx, page, '/yonetim/baglanti-bilgileri');

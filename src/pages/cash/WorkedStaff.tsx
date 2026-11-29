@@ -52,7 +52,7 @@ export function WorkedStaffCard({ dayId, worked, editable, onSaved }: { dayId: s
           {people.map((p) => (
             <li key={p.id} className="flex items-center gap-1.5 rounded-[var(--r-chip)] border border-[var(--admin-border)] bg-surface-2 px-3 py-1.5 text-sm">
               <span className="font-medium">{p.name}</span>
-              {anyLinked && !p.linked && <Badge>lafmaliyet’e bağlı değil</Badge>}
+              {anyLinked && !p.linked && <Badge>Asil yönetim paneline bağlı değil</Badge>}
             </li>
           ))}
         </ul>
@@ -111,7 +111,7 @@ function WorkedEditor({ dayId, worked, onClose, onSaved }: { dayId: string; work
             </Chip>
           ))}
         </div>
-        <Notice tone="info">Kaydedince gün lafmaliyet’e yeniden gider; lafmaliyet yemek kartı günlerini yalnız personeline bağlı kişilerde sayar (Yönetim › Personel)</Notice>
+        <Notice tone="info">Kaydedince gün Asil yönetim paneline yeniden gider; Asil yönetim paneli yemek kartı günlerini yalnız personeline bağlı kişilerde sayar (Yönetim › Personel)</Notice>
       </div>
     </Modal>
   );

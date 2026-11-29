@@ -12,7 +12,7 @@ export const SUBE_YOK_ACILIS = 'Yönetim konsolunda Şubeler ve kasalar’dan ş
 /** Giriş adımının notu */
 export const YALNIZ_ASIL_ACAR = 'Yalnız asıl yönetici açar';
 /** Kabuktaki şeridin sözü (yalnız doğrulama bekliyorsa) */
-export const DOGRULAMA_BEKLIYOR = 'ladmin doğrulaması bekliyor';
+export const DOGRULAMA_BEKLIYOR = 'Yönetim konsolu doğrulaması bekliyor';
 
 /** İlk personelin rolleri (ladmin › Şube ekleme › İlk personel): Patron, Müdür, Barista (kasada `kasiyer`) */
 export const ILK_PERSONEL_ROLLERI = ['patron', 'mudur', 'kasiyer'] as const;
