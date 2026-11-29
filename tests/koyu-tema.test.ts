@@ -162,13 +162,14 @@ describe('koyu tema: gece', () => {
   it('AsilPOS Keel (DESIGN.md §0): ray kartın yüzeyi, seçili ekran ve ana eylem ters dolgu; marka açık temanın turuncusu, bordo yok', () => {
     for (const t of ['rail-text', 'rail-soft', 'rail-mute']) expect(contrast(get(t), get('rail')), `${t} / ray`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(get('rail-active-ink'), get('rail-active-bg')), 'seçili karo').toBeGreaterThanOrEqual(4.5);
-    expect(contrast(get('rail-active-ink'), get('rail-active-icon')), 'seçili karonun ikonu').toBeGreaterThanOrEqual(3);
+    expect(contrast(get('rail-active-icon'), get('rail-active-bg')), 'seçili karonun ikonu').toBeGreaterThanOrEqual(3);
     const house = light['admin-primary']!;
-    // Ray kartla aynı yüzey (sade yan menü); ana eylem ve seçili karo gecede açık dolgu (beyaz ve kâğıt beyazı), üstünde
-    // mürekkep
+    // Ray kartla aynı yüzey (sade yan menü); seçili ekran rayda bir ton açık koyu karo (beyaz yazı, turuncu ikon). Ana
+    // eylem ve seçili sekme gecede açık dolgu (beyaz ve kâğıt beyazı), üstünde mürekkep
     expect(get('rail')).toBe(get('admin-surface'));
-    expect(get('rail-active-bg')).toBe(get('menu-active-bg'));
-    for (const n of ['admin-ink-fill', 'rail-active-bg']) {
+    expect(contrast(get('rail-active-bg'), get('rail')), 'seçili karo raydan seçilir').toBeGreaterThanOrEqual(1.25);
+    expect(luminance(get('rail-active-bg')), 'seçili karo koyu').toBeLessThan(0.05);
+    for (const n of ['admin-ink-fill', 'menu-active-bg']) {
       expect(chroma(get(n)), `${n} nötr`).toBeLessThan(0.03);
       expect(luminance(get(n)), `${n} açık`).toBeGreaterThan(0.8);
     }
@@ -229,12 +230,14 @@ describe('koyu tema: gece', () => {
     expect(success).not.toMatch(/dark:[\w:-]*bg-success-\d/);
   });
 
-  it('açık temanın kimliği yerinde (beyaz zemin, mürekkep, marka turuncusu: DESIGN.md §0)', () => {
-    expect(light['admin-bg']).toBe('#ffffff');
+  it('açık temanın kimliği yerinde (sis beyazı zemin, beyaz kart, mürekkep, marka turuncusu: DESIGN.md §0)', () => {
+    expect(light['admin-bg']).toBe('#fcfcfa');
     expect(light['admin-surface']).toBe('#ffffff');
     expect(light['admin-primary']).toBe('#ff5a1f');
     expect(light['admin-text']).toBe('#0d1012');
     expect(light['admin-ink-fill']).toBe('#0d1012');
-    expect(light['rail']).toBe('#ffffff');
+    // Ray iki temada aynı mürekkep panel
+    expect(light['rail']).toBe('#0d1012');
+    for (const t of ['rail', 'rail-text', 'rail-soft', 'rail-active-bg', 'rail-active-ink', 'rail-active-icon']) expect(light[t], t).toBe(get(t));
   });
 });

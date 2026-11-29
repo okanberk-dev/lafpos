@@ -75,6 +75,15 @@ describe('AsilPOS Keel belirteçleri', () => {
     });
   }
 
+  it('değişim hapı iki yönde eş ağırlıkta: artış da düşüş de yumuşak zeminde kendi yazı tonuyla (sabit renk yok)', () => {
+    for (const f of ['../src/components/ui/misc.tsx', '../src/pages/patron/TodayStats.tsx']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      expect(src, f).toContain("'bg-[var(--k-mint-soft)] text-[var(--k-mint-ink)]'");
+      expect(src, f).toContain("'bg-[var(--k-neg-soft)] text-[var(--k-neg-ink)]'");
+      expect(src, f).not.toContain('text-[#0b3d22]');
+    }
+  });
+
   it('belge (DESIGN.md §0) belirteç dosyasıyla aynı değerleri söyler', () => {
     const doc = readFileSync(new URL('../DESIGN.md', import.meta.url), 'utf8');
     const section = doc.slice(doc.indexOf('## 0. AsilPOS Keel'), doc.indexOf('## 1. İlkeler'));

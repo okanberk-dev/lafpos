@@ -132,17 +132,19 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     });
   }
 
-  it('kasa ekranlarının kimliği (29 Kas 2026): beyaz zemin, mürekkep, marka turuncusu; gecede aynı turuncu', () => {
-    expect(posLight('bg')).toBe('#ffffff');
+  it('kasa ekranlarının kimliği (29 Kas 2026): sis beyazı zemin, mürekkep, marka turuncusu; gecede aynı turuncu', () => {
+    expect(posLight('bg')).toBe('#fcfcfa');
     expect(posLight('primary')).toBe('#ff5a1f');
     expect(posLight('ink')).toBe('#0d1012');
     expect(posDark('bg')).toBe('#050607');
     expect(posDark('primary')).toBe('#ff5a1f');
   });
 
-  it('AsilPOS paleti (DESIGN.md §0 "Renk sistemi"; 29 Kas 2026): beyaz zemin ve kart, mürekkep eylem, turuncu vurgu, canlı durum renkleri', () => {
-    // Üst çubuk ve sahne tek zeminde; zemin de kart da beyaz (kart saç teliyle ayrılır), ikincil yüzey sis, kuyu kâğıt
-    expect(adminLight('admin-bg')).toBe('#ffffff');
+  it('AsilPOS paleti (DESIGN.md §0 "Renk sistemi"; 29 Kas 2026): sis beyazı zemin, beyaz kart, mürekkep eylem, turuncu vurgu, canlı durum renkleri', () => {
+    // Üst çubuk ve sahne tek zeminde; zemin sis beyazı (sahibin seçimi: "mist, noktasız"), kart beyaz (tonla ve saç teliyle
+    // ayrılır), ikincil yüzey sis, kuyu kâğıt
+    expect(adminLight('admin-bg')).toBe('#fcfcfa');
+    expect(contrast(adminLight('admin-bg'), adminLight('admin-surface')), 'kart zeminden bir ton açık').toBeGreaterThan(1.02);
     expect(adminLight('admin-stage')).toBe(adminLight('admin-bg'));
     expect(adminLight('admin-surface')).toBe('#ffffff');
     expect(adminLight('admin-surface-2')).toBe('#fafaf7');
@@ -158,8 +160,9 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     expect(adminLight('admin-ink-fill')).toBe('#0d1012');
     expect(adminLight('ok-ring')).toBe('#ff5a1f');
     expect(posDark('admin-ink-fill')).toBe('#ffffff');
-    // Sade yan menü (AsilPOS Keel, 22 Kas 2026): ray kartla aynı beyaz yüzey, degrade yok
-    expect(css).toMatch(/--rail-bg:\s*#ffffff;/);
+    // Yan menü iki temada mürekkep panel (sahibin seçimi, 29 Kas 2026: "koyu menü"); degrade yok
+    expect(css.match(/--rail-bg:\s*#0d1012;/g)?.length).toBe(2);
+    expect(css).not.toMatch(/--rail-bg:\s*#ffffff;/);
     // Zamanı daralan: markanın turuncusu (yazı tonu); ahududu tehlikenin pembe kırmızısıyla karışıyordu
     expect(adminLight('admin-signal')).toBe(adminLight('admin-primary-ink'));
     expect(posDark('admin-signal')).toBe(posDark('admin-primary-ink'));
@@ -373,7 +376,8 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
 
   it('marka rayı (pano, operatör 20 Kas 2026: "menüsüne kadar 1:1"): ev yeşili degrade, ikon üstte kısa ad altta, seçili beyaz karo', () => {
     const shell = src('components/AppShell.tsx');
-    expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail">');
+    // Ray gece belirteçleriyle çizilir (açık temada da): içindeki nokta, rozet ve avatar koyu yüzeyin tonlarını alır
+    expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail dark">');
     expect(shell).toMatch(/className="lp-rail-item">\s*<span aria-hidden="true" className="lp-rail-icon">\s*<n\.icon \/>/);
     expect(shell).toContain('<span className="lp-rail-label">{n.label}</span>');
     // Menüde olmayan ekranın yeri de seçili görünür (adisyonun geldiği ekran, Eğitim cihazında Kasa)
@@ -389,6 +393,9 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
       // Rayın yazısı degradenin en açık durağında da okunur
       for (const t of ['rail-text', 'rail-soft', 'rail-mute']) expect(contrast(get(t), get('rail')), `${name} ${t}/ray`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(get('rail-active-ink'), get('rail-active-bg')), `${name} seçili karo`).toBeGreaterThanOrEqual(4.5);
+      // Seçimin vurgusu ikonda (rayda ve sekmede turuncu): kendi karosunda grafik nesnesi, 3:1
+      expect(contrast(get('rail-active-icon'), get('rail-active-bg')), `${name} seçili karonun ikonu`).toBeGreaterThanOrEqual(3);
+      expect(contrast(get('menu-active-icon'), get('menu-active-bg')), `${name} seçili sekmenin ikonu`).toBeGreaterThanOrEqual(3);
       expect(contrast(get('menu-active-ink'), get('menu-active-bg')), `${name} seçili sekme`).toBeGreaterThanOrEqual(4.5);
       // Sekme şeridi ve başlık satırı zeminde: soluk yazı ve sayı da okunur
       for (const text of ['admin-text-soft', 'admin-text-mute']) expect(contrast(get(text), get('admin-stage')), `${name} ${text}/zemin`).toBeGreaterThanOrEqual(4.5);

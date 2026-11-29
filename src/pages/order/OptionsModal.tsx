@@ -38,8 +38,14 @@ const allergenLabel = (key: string) => ALLERGEN_LABEL[key] ?? key.replace(/_/g, 
 
 type Picks = Record<string, number>; // itemId -> adet (tek seçimde 1)
 
-// Seçenek ve hızlı not çipleri aynı dilde: 10 px köşe, seçilince mürekkep kenar (Keel `.k-picked`); sarı durum rengidir, seçim rengi değil
-const CHIP = 'min-h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors duration-150 pointer-fine:min-h-10';
+// Seçenek çipleri eş genişlikte ızgarada (29 Kas 2026, sahibin isteği: "seçenek seçme daha estetik"): sütunlar gruplar
+// arasında alt alta hizalı, ad solda, ek ücret sağda; dokunmatikte 48 px, farede 44. Seçilince mürekkep kenar (Keel
+// `.k-picked`); sarı durum rengidir, seçim rengi değil
+const GRID = 'grid grid-cols-2 gap-2 sm:grid-cols-3';
+const CHIP = 'flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-1.5 text-left text-sm font-medium leading-tight transition-colors duration-150 pointer-fine:min-h-11';
+// Hızlı not serbest metne eklenen kısa söz: seçenekten ayrışsın diye yuvarlak hap, içeriği kadar geniş
+const NOTE = 'min-h-11 rounded-full border px-4 text-sm font-medium transition-colors duration-150 pointer-fine:min-h-10';
+const HEAD = 'mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[15px] font-semibold text-ink';
 const CHIP_ON = 'k-picked';
 const CHIP_OFF = 'border-line bg-surface text-ink hover:border-[var(--admin-border-field)] active:bg-press';
 // Kasada tükenen seçenek: gri, seçilemez, yanında "Tükendi" (Tükenen ürünler › Seçenekler)
@@ -151,7 +157,7 @@ export function OptionsModal({
         </div>
       }
     >
-      <div className="space-y-5 p-5">
+      <div className="space-y-6 p-5">
         {/* Alerjen bilgisi gösterilmek zorunda ve personel okur: pencerenin ilk satırı, anahtar değil ad */}
         {product.allergens?.length ? (
           <p className="text-[13px] text-ink-2">
@@ -160,17 +166,17 @@ export function OptionsModal({
         ) : null}
         {product.priceL != null && (
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-ink-2">Boy</h3>
-            <div className="grid grid-cols-2 gap-2">
+            <h3 className={HEAD}>Boy</h3>
+            <div className={GRID}>
               {(['M', 'L'] as const).map((s) => (
                 <button
                   key={s}
                   aria-pressed={size === s}
                   onClick={() => setSize(s)}
-                  className={cn('rounded-xl border p-3 text-left transition-colors duration-150', size === s ? 'k-picked' : 'border-line bg-surface hover:border-[var(--admin-border-field)] active:bg-press')}
+                  className={cn(CHIP, size === s ? CHIP_ON : CHIP_OFF)}
                 >
-                  <div className="font-semibold">{boot.settings.sizeLabels[s]}</div>
-                  <div className="tabular text-sm text-muted">{tlShort(s === 'L' ? product.priceL! : product.price)}</div>
+                  <span className="min-w-0 break-words">{boot.settings.sizeLabels[s]}</span>
+                  <span className={cn('tabular shrink-0', size === s ? 'text-ink-2' : 'text-muted')}>{tlShort(s === 'L' ? product.priceL! : product.price)}</span>
                 </button>
               ))}
             </div>
@@ -183,7 +189,7 @@ export function OptionsModal({
           const full = g.kind === 'multi' && g.items.filter((i) => picks[i.id]).length >= g.maxSelect;
           return (
             <section key={g.id}>
-              <h3 className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink-2">
+              <h3 className={HEAD}>
                 {g.name}
                 {g.required && g.kind !== 'counter' && <Badge>Zorunlu</Badge>}
                 {g.kind === 'multi' && g.maxSelect < g.items.length && <span className="text-xs font-medium text-muted">en çok {g.maxSelect}</span>}
@@ -217,7 +223,7 @@ export function OptionsModal({
                   })}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                <div className={GRID}>
                   {g.items.map((i) => {
                     const on = !!picks[i.id];
                     // Seçiliyken tükenen (başka kasa işaretledi ya da sepetteki satır düzenleniyor) bırakılabilsin diye yalnız
@@ -231,11 +237,11 @@ export function OptionsModal({
                         onClick={() => (g.kind === 'single' ? setPicks(pickSingle(g, picks, i.id)) : setCount(i.id, on ? 0 : 1))}
                         className={cn(CHIP, i.soldOut ? cn(CHIP_SOLD, on && 'border-[var(--k-select)] active:bg-press') : on ? CHIP_ON : CHIP_OFF, full && !on && !i.soldOut && 'cursor-not-allowed opacity-50')}
                       >
-                        {i.name}
+                        <span className="min-w-0 break-words">{i.name}</span>
                         {i.soldOut ? (
-                          <span className={SOLD_BADGE}>Tükendi</span>
+                          <span className={cn(SOLD_BADGE, 'ml-0 shrink-0')}>Tükendi</span>
                         ) : (
-                          i.price > 0 && <span className={cn('tabular ml-1', on ? 'text-ink-2' : 'text-muted')}>+{tlCompact(i.price)}</span>
+                          i.price > 0 && <span className={cn('tabular shrink-0', on ? 'text-ink-2' : 'text-muted')}>+{tlCompact(i.price)}</span>
                         )}
                       </button>
                     );
@@ -247,14 +253,14 @@ export function OptionsModal({
         })}
 
         <section>
-          <h3 className="mb-2 text-sm font-semibold text-ink-2">Not</h3>
+          <h3 className={HEAD}>Not</h3>
           <div className="mb-2 flex flex-wrap gap-2">
             {QUICK_NOTES.map((n) => (
               <button
                 key={n}
                 aria-pressed={note.includes(n)}
                 onClick={() => setNote(note.includes(n) ? note.replace(n, '').replace(/\s*·\s*$/, '').replace(/^\s*·\s*/, '').trim() : note ? `${note} · ${n}` : n)}
-                className={cn(CHIP, note.includes(n) ? CHIP_ON : CHIP_OFF)}
+                className={cn(NOTE, note.includes(n) ? CHIP_ON : CHIP_OFF)}
               >
                 {n}
               </button>
@@ -264,7 +270,7 @@ export function OptionsModal({
         </section>
         {priceOpen ? (
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-ink-2">Birim fiyat</h3>
+            <h3 className={HEAD}>Birim fiyat</h3>
             <Input
               value={priceText}
               onChange={(e) => setPriceText(e.target.value.replace(/[^\d.,]/g, '').slice(0, 9))}

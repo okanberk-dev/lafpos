@@ -77,16 +77,22 @@ export function SizeTag({ children, className }: { children?: ReactNode; classNa
 }
 
 /**
- * Baş harf avatarı (personel, kabuk, giriş ekranı): kişinin renginde daire, adın ilk iki harfi; harf beyaz ya
- * da gece mürekkebi, hangisi o zeminde okunursa (`initialsInk`). Boy `className`'den ('size-7 text-[11px]',
- * 'size-11 text-sm'); `children` üstüne biner (durum noktası). Süstür: adı yanındaki yazı söyler
+ * Baş harf avatarı (personel, kabuk, giriş ekranı): adın ilk iki harfi, kişinin renginin yumuşak tonunda dairede
+ * (sahibin isteği, 29 Kas 2026: "daha minimalist"): zemin rengin %16'sı (yüzeyle karışık), harf rengin koyusu (gecede
+ * açığı; kendi zemininde 4.5:1'in üstünde), ince kenar aynı tonda. Dolu renkli daire yok: ekranda tek dolu renk turuncu
+ * kalır. Boy `className`'den ('size-7 text-[11px]', 'size-11 text-sm'); `children` üstüne biner (durum noktası).
+ * Süstür: adı yanındaki yazı söyler
  */
 export function Avatar({ name, color, className, children }: { name: string; color: string; className?: string; children?: ReactNode }) {
   return (
     <span
       aria-hidden="true"
-      className={cn('relative grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset ring-black/5 dark:ring-white/15', className)}
-      style={{ background: color, color: initialsInk(color) }}
+      className={cn('relative grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold', className)}
+      style={{
+        background: `color-mix(in oklab, ${color} 16%, var(--admin-surface))`,
+        color: `color-mix(in oklab, ${color} 45%, var(--admin-text))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${color} 28%, transparent)`,
+      }}
     >
       {name.slice(0, 2).toLocaleUpperCase('tr-TR')}
       {children}
@@ -95,7 +101,7 @@ export function Avatar({ name, color, className, children }: { name: string; col
 }
 
 /**
- * Değişim hapı (Keel; patron panelinin karoları, raporların ve Genel bakış'ın KPI kartları): artış dolu yeşil, düşüş
+ * Değişim hapı (Keel; patron panelinin karoları, raporların ve Genel bakış'ın KPI kartları): artış yumuşak yeşil, düşüş
  * yumuşak kırmızı, değişmeyen kuyu; yön okla ve ekran okuyucuya yazıyla (renk tek başına değil)
  */
 export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat'; children: ReactNode; className?: string }) {
@@ -104,7 +110,7 @@ export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat
     <span
       className={cn(
         'tabular inline-flex h-[22px] shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 text-[11.5px] font-medium leading-none',
-        dir === 'up' ? 'bg-[var(--k-mint)] text-[#0b3d22]' : dir === 'down' ? 'bg-[var(--k-neg-soft)] text-[var(--k-neg-ink)]' : 'bg-[var(--k-well-2)] text-[var(--k-ink-2)]',
+        dir === 'up' ? 'bg-[var(--k-mint-soft)] text-[var(--k-mint-ink)]' : dir === 'down' ? 'bg-[var(--k-neg-soft)] text-[var(--k-neg-ink)]' : 'bg-[var(--k-well-2)] text-[var(--k-ink-2)]',
         className,
       )}
     >

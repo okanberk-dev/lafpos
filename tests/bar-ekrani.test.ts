@@ -46,7 +46,7 @@ describe('bar ekranı: ızgara ve düzen', () => {
   it('sayaç hücresi geçerli tanım listesi; tablet dikeyde etiket sığar (ikon yalnız geniş ekranda)', () => {
     const count = page.slice(page.indexOf('function Count('));
     // dt ve dd hücrenin doğrudan çocukları: araya sarmalayıcı div yok
-    expect(count).toMatch(/<div className="relative min-w-0 border-l[^"]*">\s*<dt /);
+    expect(count).toMatch(/<div className=\{cn\('relative min-w-0 border-l[^']*'[^}]*\)\}>\s*<dt /);
     expect(count).not.toContain('<div className="min-w-0">');
     expect(count).toMatch(/<\/dt>\s*<dd /);
     // İkon dt'nin içinde, ekran okuyucudan gizli, lg altında gizli; dar hücrede yatay boşluk az

@@ -5,7 +5,7 @@
     <!-- Tarayıcı çeviri önermesin: müşteri ekranında "Google Translate" balonu açılıyor, çevrilen kasa ekranı da yanlış okunur -->
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#fcfcfa" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -33,11 +33,12 @@
         box-sizing: border-box;
       }
       .acilis {
-        --a-zemin: #ffffff;
+        --a-zemin: #fcfcfa;
         --a-murekkep: #0d1012;
         --a-govde: #3b423e;
         --a-soluk: #5b6560;
         --a-iz: rgb(13 16 18 / 0.09);
+        --a-hale: rgb(255 90 31 / 0.09);
         --a-dolgu: #e64a12;
         --a-isik: rgb(255 255 255 / 0.75);
         --a-uyari: #8a5a00;
@@ -69,6 +70,7 @@
         --a-govde: #bcbfbc;
         --a-soluk: #9aa59f;
         --a-iz: rgb(255 255 255 / 0.11);
+        --a-hale: rgb(255 90 31 / 0.14);
         --a-dolgu: #ff5a1f;
         --a-isik: rgb(255 255 255 / 0.4);
         --a-uyari: #f5c542;
@@ -87,6 +89,7 @@
           --a-govde: #bcbfbc;
           --a-soluk: #9aa59f;
           --a-iz: rgb(255 255 255 / 0.11);
+          --a-hale: rgb(255 90 31 / 0.14);
           --a-dolgu: #ff5a1f;
           --a-isik: rgb(255 255 255 / 0.4);
           --a-uyari: #f5c542;
@@ -99,6 +102,14 @@
           color-scheme: dark;
         }
       }
+      /* Derinlik: üstte çok hafif turuncu hale (giriş ekranındaki ışıltının sakini); içerik üstünde kalır */
+      .acilis::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(60% 46% at 50% 0%, var(--a-hale), transparent 72%);
+        pointer-events: none;
+      }
       .acilis--sayfa {
         position: relative;
         inset: auto;
@@ -110,6 +121,7 @@
         pointer-events: none;
       }
       .acilis-govde {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;

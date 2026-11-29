@@ -125,12 +125,35 @@ export function RemoteLoginPage() {
   if (setup.isPending || (auto && !error)) return <AcilisBekle asama={setup.isPending ? 'kurulum' : 'oturum'} />;
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-bg p-3 sm:p-6">
-      <form onSubmit={submit} noValidate className="w-full max-w-sm rounded-3xl border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
-        <LafTile size="lg" />
+    // Kasanın PIN girişiyle aynı dil (29 Kas 2026, sahibin isteği: "daha hoş bir giriş ekranı"): zeminde solda ters kart
+    // (marka, ne görüleceği), sağda giriş kartı; telefonda marka ince bir şerit olarak kartın üstünde
+    <div className="flex min-h-full items-center justify-center bg-bg p-3 sm:p-6 lg:p-10">
+      <div className="grid w-full max-w-md items-stretch gap-3 lg:min-h-[560px] lg:max-w-4xl lg:grid-cols-[1fr_minmax(380px,430px)] lg:gap-5">
+        <section className="relative isolate flex items-center gap-4 overflow-hidden rounded-[var(--r-card)] k-inverse px-4 py-3.5 shadow-[var(--shadow-lift)] [--band-muted:var(--k-inv-mute)] [--band-text:var(--k-on-select)] sm:px-5 lg:h-full lg:flex-col lg:items-stretch lg:justify-between lg:rounded-[var(--r-stage)] lg:p-9">
+          {/* Süs: sağ üstte yumuşak turuncu ışıltı ve ince halkalar (kasanın girişindeki derinlik); yazının altında kalır */}
+          <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-28 -z-10 size-[380px] rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--k-accent)_30%,transparent),transparent)]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 hidden size-[420px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_8%,transparent)] lg:block" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -left-40 -z-10 hidden size-[560px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_5%,transparent)] lg:block" />
+          <div className="flex items-center gap-3">
+            <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />
+            <span className="min-w-0">
+              <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">AsilPOS</span>
+              <span className="block text-xs text-[var(--band-muted)]">Uzaktan</span>
+            </span>
+          </div>
+          <p className="hidden max-w-[14ch] text-balance font-headline text-[44px] font-light leading-[1.05] tracking-[-0.04em] lg:block">Kafeniz, bulunduğunuz yerden</p>
+          <ul className="hidden space-y-2.5 text-sm font-medium text-[var(--band-text)] lg:block">
+            {['Canlı ciro, masalar ve bar', 'Raporlar ve gün sonu', 'Menü, ekip ve kasa ayarları'].map((t) => (
+              <li key={t} className="flex items-center gap-2.5">
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--k-accent)]" />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </section>
+      <form onSubmit={submit} noValidate className="flex flex-col justify-center rounded-[var(--r-card)] border border-transparent bg-surface p-5 text-ink shadow-[var(--shadow-leaf)] sm:p-7 lg:rounded-[var(--r-stage)] dark:border-[var(--admin-border)]">
         {/* Sitenin üye girişi: girişten sonra canlı görünüm ve İndir (Windows programı) açılır */}
-        <p className="mt-4 text-sm font-semibold text-muted">AsilPOS Uzaktan</p>
-        <h1 className="mt-0.5 text-xl font-bold sm:text-[22px]">{creating ? 'Üyeliği oluştur' : 'Üye girişi'}</h1>
+        <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{creating ? 'Üyeliği oluştur' : 'Üye girişi'}</h1>
         <p className="mt-1 text-pretty text-sm text-muted">
           {creating
             ? 'İlk giriş: e-postanızı ve size verilen davet kodunu yazın, bir parola belirleyin. Sonraki girişlerde yalnız e-posta ve parola sorulur'
@@ -254,6 +277,7 @@ export function RemoteLoginPage() {
           </>
         )}
       </form>
+      </div>
     </div>
   );
 }

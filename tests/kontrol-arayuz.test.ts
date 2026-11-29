@@ -248,7 +248,7 @@ describe('menü satırları ve kişiler', () => {
     ],
     products: [
       { id: 'p3', categoryId: 'c2', name: 'Tiramisu', shortName: null, sort: 1, active: true, soldOutBy: null, hidden: false, isService: false, optionGroupIds: [] },
-      { id: 'p1', categoryId: 'c1', name: 'Latte', shortName: 'Latte', sort: 2, active: false, soldOutBy: 'site', hidden: false, isService: false, optionGroupIds: ['g1'] },
+      { id: 'p1', categoryId: 'c1', name: 'Latte', shortName: 'Latte', price: 19500, priceL: 21000, sort: 2, active: false, soldOutBy: 'site', hidden: false, isService: false, optionGroupIds: ['g1'] },
       { id: 'p2', categoryId: 'c1', name: 'Americano', shortName: null, sort: 1, active: true, soldOutBy: null, hidden: false, isService: false, optionGroupIds: [] },
       { id: 'p4', categoryId: 'c1', name: 'Gizli', shortName: null, sort: 0, active: true, soldOutBy: null, hidden: true, isService: false, optionGroupIds: ['g2'] },
       { id: 'p5', categoryId: 'c1', name: 'Servis', shortName: null, sort: 0, active: true, soldOutBy: null, hidden: false, isService: true, optionGroupIds: [] },
@@ -268,6 +268,8 @@ describe('menü satırları ve kişiler', () => {
   it('gizli ve hizmet kalemi yok; kategori ve ürün sırasıyla; sitenin kapattığı ayrı', () => {
     expect(urunSatirlari(boot).map((u) => u.id)).toEqual(['p2', 'p1', 'p3']);
     expect(urunSatirlari(boot).find((u) => u.id === 'p1')).toMatchObject({ satista: false, site: true, kategori: 'Kahveler' });
+    // Fiyat satırda görünür (uzaktan yönetimde ürünün fiyatı; iki boylu üründe ikisi de)
+    expect(urunSatirlari(boot).find((u) => u.id === 'p1')).toMatchObject({ fiyat: 19500, fiyatL: 21000 });
   });
   it('seçenekler satılan ürüne bağlı gruplarda; "hiçbiri" listelenmez; özetteki ad grubun adıyla', () => {
     const g = secenekGruplari(boot);
