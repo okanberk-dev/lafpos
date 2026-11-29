@@ -606,7 +606,7 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
 - **Sayfalar:** Genel bakış (KPI şeridi: net ciro geçen haftanın aynı günü aynı saatine göre, adisyon,
   açık adisyon, indirim ve ikram, online sipariş; saatlik grafik; en çok satanlar; dikkat isteyenler;
   sistem sağlığı), Ürünler, Seçenekler, Masa planı, Ödeme türleri, Personel ve yetki, Yazarkasa, Site
-  ve lafmaliyet, Ağ ve uzaktan erişim (yerel adres ve Tailscale karekodu), Ayarlar, Denetim kaydı (zaman çizelgesi),
+  ve Asil paneli, Ağ ve uzaktan erişim (yerel adres ve Tailscale karekodu), Ayarlar, Denetim kaydı (zaman çizelgesi),
   Raporlar (dönem segmenti, rapor sekmeleri, önceki dönemle KPI şeridi).
 
 ### AsilPOS'un eklemeleri (Innex ve Area Board kitine göre)
@@ -622,7 +622,7 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
    ve sığmayan ikincil sütunlar gizlenir.
 5. **Derin bağlantı:** hızlı bakış adresle açılır (`?urun=`, `?kisi=`); geri tuşu çekmeceyi kapatır, komut
    paleti doğrudan kayda götürür.
-6. **Sistem sağlığı kartı** (Innex §3 fikir 5): site menüsü, online sipariş, lafmaliyet, yazarkasa ve
+6. **Sistem sağlığı kartı** (Innex §3 fikir 5): site menüsü, online sipariş, Asil yönetim paneli, yazarkasa ve
    yedeğin durumu tek yerde.
 
 ## 5. Ortak bileşenler ve etkileşim (28 Ekim 2026, 17 Kasım 2026'da kitin diline geçti)

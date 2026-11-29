@@ -211,8 +211,8 @@ export interface FinishResult {
 /** Denetim kaydının sonuna kasa açılışının durumu: ladmin'le doğrulanmış şube ya da sonraya bırakılmış doğrulama */
 function acilisNotu(): string {
   const d = dogrulama();
-  if (d?.sube) return `; şube ${d.sube.ad} ladmin'den doğrulandı${d.kisi ? ` (${d.kisi})` : ''}`;
-  return d?.bekliyor ? '; ladmin doğrulaması bekliyor (internet yoktu)' : '';
+  if (d?.sube) return `; şube ${d.sube.ad} Yönetim konsolundan doğrulandı${d.kisi ? ` (${d.kisi})` : ''}`;
+  return d?.bekliyor ? '; Yönetim konsolu doğrulaması bekliyor (internet yoktu)' : '';
 }
 
 /**

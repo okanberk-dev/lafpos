@@ -337,15 +337,15 @@ describe('lafmaliyet geçişi', () => {
   it('ekran metinleri: geçiş günü, deneme, eşleşmeyenler, eski maliyet', () => {
     expect(answerText({ date: '2026-11-03', at: 0, counted: false, switchDay: '2026-11-10' })).toEqual({
       tone: 'idle',
-      text: "lafmaliyet 3 Kasım gününü saymıyor (geçiş günü 10 Kasım): deneme olarak saklandı, hesaplara girmez",
+      text: "Asil yönetim paneli 3 Kasım gününü saymıyor (geçiş günü 10 Kasım): deneme olarak saklandı, hesaplara girmez",
     });
     expect(answerText({ date: '2026-11-03', at: 0, counted: false, switchDay: null }).text).toBe(
-      'lafmaliyet 3 Kasım gününü saymıyor: geçiş günü seçilmedi, AsilPOS henüz asıl kasa sayılmıyor. Gün deneme olarak saklandı, hesaplara girmez',
+      'Asil yönetim paneli 3 Kasım gününü saymıyor: geçiş günü seçilmedi, AsilPOS henüz asıl kasa sayılmıyor. Gün deneme olarak saklandı, hesaplara girmez',
     );
-    expect(answerText({ date: '2026-11-12', at: 0, counted: true, switchDay: '2026-11-10' })).toEqual({ tone: 'ok', text: "12 Kasım lafmaliyet'te sayılıyor (geçiş günü 10 Kasım)" });
+    expect(answerText({ date: '2026-11-12', at: 0, counted: true, switchDay: '2026-11-10' })).toEqual({ tone: 'ok', text: "12 Kasım Asil yönetim panelinde sayılıyor (geçiş günü 10 Kasım)" });
     expect(answerText({ date: '2026-11-12', at: 0 }).text).toMatch(/geçiş gününü bildirmedi/);
     expect(pushToast({ date: '2026-11-03', at: 0, counted: false, switchDay: null })).toMatch(/deneme/);
-    expect(pushToast(null)).toBe("Gün lafmaliyet'e gönderildi");
+    expect(pushToast(null)).toBe("Gün Asil yönetim paneline gönderildi");
     expect(unmatchedText(['A', 'B'])).toBe('A, B');
     expect(unmatchedText(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('A, B, C, D, E ve 2 ad daha');
     // lafmaliyet en çok 50 ad gönderir: gerçek sayı lines - matched

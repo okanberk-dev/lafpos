@@ -165,7 +165,7 @@ export function applyPendingConnections(now = Date.now()): boolean {
     severity: 'uyari',
     entity: 'settings',
     entityId: 'connections',
-    message: `Bağlantı bilgileri ladmin'den güncellendi (gün kapalıyken): ${Object.keys(pending.edits).join(', ')}`,
+    message: `Bağlantı bilgileri Asil yönetim panelinden güncellendi (gün kapalıyken): ${Object.keys(pending.edits).join(', ')}`,
     data: { keys: Object.keys(pending.edits), surum: pending.surum },
   });
   fx.emit({ topic: 'settings', kind: 'settings.updated' });
@@ -185,7 +185,7 @@ let sonElleSoru = 0;
  */
 export async function paneldenSimdiAl(opts: SoruSecenekleri = {}): Promise<void> {
   const now = opts.now ?? Date.now();
-  if (!panelBagli()) throw new HttpError(409, `${PANEL_ADI} bu kasaya bağlı değil: lafmaliyet adresi ve anahtarı Bağlantı bilgileri’nde tanımlı, şube seçili olmalı`, 'panel_bagli_degil');
+  if (!panelBagli()) throw new HttpError(409, `${PANEL_ADI} bu kasaya bağlı değil: Asil yönetim paneli adresi ve anahtarı Bağlantı bilgileri’nde tanımlı, şube seçili olmalı`, 'panel_bagli_degil');
   const kalan = sonElleSoru + PANELDEN_AL_ARALIK_MS - now;
   if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
   sonElleSoru = now;

@@ -58,7 +58,7 @@ const REPORTS: { key: ReportKey; label: string; hint: string; perm?: 'rapor.mali
   { key: 'kayip', label: 'İptal ve indirim', hint: 'İptal, ikram, zayi, indirim, ödeme iptali' },
   { key: 'happy', label: 'Happy hour', hint: 'İndirimli satılan kalemler' },
   { key: 'personel', label: 'Personel', hint: 'Satış, iptal, ikram', perm: 'rapor.maliyet' },
-  { key: 'aktarim', label: 'lafmaliyet aktarımı', hint: 'Satışlar listesi' },
+  { key: 'aktarim', label: 'Asil paneline aktarım', hint: 'Satışlar listesi' },
 ];
 
 /** Eski sürümde kaydedilmiş sekme anahtarları: birleşen sekmeler yeni yerine açılır */
@@ -951,7 +951,7 @@ function ProductsReport({
                 )}
                 {withCost && rows.length > 0 && (
                   <p className="border-t border-[var(--admin-divider)] px-4 py-3 text-xs text-muted sm:px-5">
-                    Brüt kâr: KDV hariç ciro − lafmaliyet reçete maliyeti (maliyeti girilmemiş üründe —). Maliyetler gün sonunda günde bir kendiliğinden, Yönetim › Site ve lafmaliyet’ten elle çekilir
+                    Brüt kâr: KDV hariç ciro − Asil yönetim panelindeki reçete maliyeti (maliyeti girilmemiş üründe —). Maliyetler gün sonunda günde bir kendiliğinden, Yönetim › Site ve Asil paneli bölümünden elle çekilir
                     {stale && <span className="block font-medium text-[var(--admin-warning)]">{stale}</span>}
                   </p>
                 )}
@@ -1910,10 +1910,10 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
   const setup = SETUP && SETUP.perm.some((p) => can(p)) ? SETUP : null;
   return (
     <Card
-      title="lafmaliyet aktarımı"
+      title="Asil paneline aktarım"
       subtitle={
         <>
-          Seçili dönemin ürün satış listesi, lafmaliyet’in <span className="font-medium text-[var(--admin-text-soft)]">Satışlar</span> ekranının okuduğu biçimde iner
+          Seçili dönemin ürün satış listesi, Asil yönetim panelinin <span className="font-medium text-[var(--admin-text-soft)]">Satışlar</span> ekranının okuduğu biçimde iner
         </>
       }
     >
@@ -1935,7 +1935,7 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
         </dl>
         {linked && (
           <Notice tone="warn">
-            lafmaliyet bağlantısı kurulu: günler gün sonunda kendiliğinden gidiyor. Bu liste yalnız bağlantı yokken ya da lafmaliyet’teki geçiş gününden önceki aylar için; geçiş gününden sonraki günleri Satışlar’a yüklemeyin, aynı satış iki kez sayılır
+            Asil yönetim paneli bağlantısı kurulu: günler gün sonunda kendiliğinden gidiyor. Bu liste yalnız bağlantı yokken ya da Asil yönetim panelindeki geçiş gününden önceki aylar için; geçiş gününden sonraki günleri Satışlar’a yüklemeyin, aynı satış iki kez sayılır
           </Notice>
         )}
         {/* Dönem düğmenin adında kalır (ekran okuyucu), görünürde yukarıdaki satırda: uzun dönem adı telefonda düğmeyi
@@ -1945,7 +1945,7 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
         </Button>
         {!linked && (
           <p className="text-xs text-muted">
-            lafmaliyet bağlantısı kurulunca günlük Z ve satış verisi gün sonunda kendiliğinden gider
+            Asil yönetim paneli bağlantısı kurulunca günlük Z ve satış verisi gün sonunda kendiliğinden gider
             {setup && (
               <>
                 ; bağlantı{' '}

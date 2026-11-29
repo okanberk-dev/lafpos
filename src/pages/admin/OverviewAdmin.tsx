@@ -49,7 +49,7 @@ interface SyncStatus {
  * kayıt bekliyor", dönünce "Bekleyenler gönderildi")
  */
 function internetRow(n: SyncStatus['internet']) {
-  const parts = [n.pending.lafmaliyet ? `lafmaliyet ${n.pending.lafmaliyet} gün` : '', n.pending.site ? `site ${n.pending.site}` : '', n.pending.cloud ? 'Uzaktan özeti' : '', n.pending.reports ? `Uzaktan raporu ${n.pending.reports} gün` : ''].filter(Boolean).join(' · ');
+  const parts = [n.pending.lafmaliyet ? `Asil paneli ${n.pending.lafmaliyet} gün` : '', n.pending.site ? `site ${n.pending.site}` : '', n.pending.cloud ? 'Uzaktan özeti' : '', n.pending.reports ? `Uzaktan raporu ${n.pending.reports} gün` : ''].filter(Boolean).join(' · ');
   const base = { key: 'internet', icon: <Wifi className="size-4" />, label: 'İnternet' };
   if (n.state === 'yok') {
     return { ...base, tone: 'warning' as Tone, state: n.pending.total ? `Yok · ${n.pending.total} kayıt bekliyor` : 'Yok', detail: `${n.since ? `${fmtTime(n.since)}’den beri` : 'Bağlantı yok'}; satış sürer${parts ? `. Bekleyen: ${parts}` : ''}` };
@@ -160,7 +160,7 @@ export default function OverviewAdmin() {
   for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: a.message, detail: fmtTime(a.at), to: audit });
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
-  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: `lafmaliyet’e gönderilemeyen ${s.lafmaliyet.failing} gün`, detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
+  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: `Asil yönetim paneline gönderilemeyen ${s.lafmaliyet.failing} gün`, detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
   if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: `Siteye bildirilemeyen Satışta bilgisi: ${s.online.soldOutPush.pending} ürün`, detail: s.online.soldOutPush.lastError ?? 'Yeniden denenecek', to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: `Sitenin reddettiği Satışta bilgisi: ${s.online.soldOutPush.rejected} ürün`, detail: 'Yeniden denenmeyecek; ürün AsilPOS’ta açılınca ya da site aynı duruma gelince kalkar', to: integration });
   // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
@@ -208,7 +208,7 @@ export default function OverviewAdmin() {
           key: 'lafmaliyet',
           icon: <PlugZap className="size-4" />,
           to: integration,
-          label: 'lafmaliyet',
+          label: 'Asil paneli',
           tone: !s.lafmaliyet.configured ? 'neutral' : s.lafmaliyet.failing ? 'danger' : s.lafmaliyet.pending || s.lafmaliyet.training ? 'info' : 'success',
           state: !s.lafmaliyet.configured
             ? 'Kurulmadı'
@@ -221,7 +221,7 @@ export default function OverviewAdmin() {
                   : 'Güncel',
           detail: !s.lafmaliyet.configured
             ? 'Gün sonu gitmiyor; elle aktarım'
-            : (s.lafmaliyet.lastError ?? (s.lafmaliyet.training ? 'Kurulum modunda gün lafmaliyet’e gitmez' : `Son başarılı gönderim ${ago(s.lafmaliyet.push?.lastSuccessAt)}`)),
+            : (s.lafmaliyet.lastError ?? (s.lafmaliyet.training ? 'Kurulum modunda gün Asil yönetim paneline gitmez' : `Son başarılı gönderim ${ago(s.lafmaliyet.push?.lastSuccessAt)}`)),
         },
         ...(s.cloud.configured
           ? [

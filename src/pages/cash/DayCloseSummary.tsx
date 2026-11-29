@@ -44,7 +44,7 @@ export function DayCloseSummary({
             Kayda geçecekler
           </h3>
           <p className="text-pretty text-xs leading-5 text-muted">
-            Ayrıntılı Z raporu: satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım{lafmaliyet ? '. Gün sonunda ladmin’e (lafmaliyet) de gider' : ''}
+            Ayrıntılı Z raporu: satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım{lafmaliyet ? '. Gün sonunda Asil yönetim paneline de gider' : ''}
           </p>
         </div>
       </div>
@@ -122,7 +122,7 @@ export function DayCloseDone({ summary, closedAt, lafmaliyet }: { summary: ZSumm
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">Ayrıntılı gün sonu kaydedildi{closedAt ? ` · ${fmtTime(closedAt)}` : ''}</p>
           <p className="text-pretty text-xs leading-5 text-muted">
-            Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım aşağıdaki Z raporunda.{lafmaliyet ? ' ladmin’e (lafmaliyet) gönderiliyor.' : ''} Z fişi için Yazdır’a basın
+            Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım aşağıdaki Z raporunda.{lafmaliyet ? ' Asil yönetim paneline gönderiliyor.' : ''} Z fişi için Yazdır’a basın
           </p>
         </div>
       </div>

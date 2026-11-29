@@ -241,7 +241,7 @@ describe('internet yokken sonraya bırakma, şerit ve canlıdan sonra bağlama',
     const { db, schema, getSettings } = await mod();
     expect(getSettings().liveSince).not.toBeNull();
     const audit = db.select().from(schema.auditLog).all().find((a) => a.action === 'deneme.bitir')!;
-    expect(audit.message).toContain('ladmin doğrulaması bekliyor');
+    expect(audit.message).toContain('Yönetim konsolu doğrulaması bekliyor');
     const boot = await h.ok<BootstrapDTO>('patron', 'GET', '/bootstrap');
     expect(boot.integrations.acilisBekliyor).toBe(true);
     // İnternet hâlâ yok: pencere girişi gösterir (canlı kasa), sonraya bırakılmış kayıt durur

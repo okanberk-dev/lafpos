@@ -37,7 +37,7 @@ export const SETTING_LABEL: Record<string, string> = {
   demoMode: 'Kurulum modu',
   menuAutoSync: 'Otomatik menü eşitleme',
   onlineOrdersSync: 'Online sipariş çekme',
-  posSizeSuffix: 'lafmaliyet boy ekleri',
+  posSizeSuffix: 'Asil paneli boy ekleri',
   alertDiscountPct: 'İndirim uyarısı',
   alertCashDiffKurus: 'Kasa farkı alarmı',
   backupKeep: 'Yedek süresi',

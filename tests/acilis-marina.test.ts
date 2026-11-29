@@ -72,7 +72,7 @@ async function kapiKapali(who: string) {
 async function bitirKaydi() {
   const { db, schema } = await mod();
   const a = db.select().from(schema.auditLog).all().filter((r) => r.action === 'deneme.bitir').at(-1)!;
-  expect(a.message).not.toContain('ladmin');
+  expect(a.message).not.toMatch(/ladmin|Yönetim konsolu|doğrula/);
   expect(db.select().from(schema.auditLog).all().some((r) => r.action === 'personel.ilk')).toBe(false);
 }
 

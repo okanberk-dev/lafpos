@@ -28,7 +28,7 @@ export const COMP_DONE_TOAST: Record<CompKind, string> = { ikram: 'Adisyon ikram
 export function compCloseSubtitle(kind: CompKind, total: string): string {
   if (kind === 'ikram') return `${total} ücret alınmadan kapanır; ikram raporuna ve patron paneline düşer`;
   if (kind === 'odenmez') return `${total} ciro dışı kapanır; seçilen kişinin adına ödenmez olarak raporda ve Z'de ayrı görünür`;
-  return `${total} ciro dışı kapanır; zayi olarak raporda, Z'de ve lafmaliyet'e giden listede ayrı görünür`;
+  return `${total} ciro dışı kapanır; zayi olarak raporda, Z'de ve Asil yönetim paneline giden listede ayrı görünür`;
 }
 
 /** İkram kendi yetkisiyle; ödenmez ve zayi aynı, daha dar yetkiyle (`siparis.odenmez`) */

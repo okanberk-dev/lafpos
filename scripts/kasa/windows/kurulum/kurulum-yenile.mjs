@@ -97,7 +97,7 @@ export function shortcutSpec(installDir, systemRoot = 'C:\\Windows') {
   const eskiKasa = `${MENU.eski} Kasa.lnk`;
   return [
     { ...kasaLink, klasor: 'CommonPrograms', ad: 'AsilPOS\\AsilPOS Kasa.lnk' },
-    { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\AsilPOS ayarları.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' ayarlar'), aciklama: 'Site, lafmaliyet ve yazarkasa ayarları', pencere: 7 },
+    { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\AsilPOS ayarları.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' ayarlar'), aciklama: 'Site, Asil yönetim paneli ve yazarkasa ayarları', pencere: 7 },
     { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\Sunucuyu yeniden başlat.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' yeniden-baslat'), aciklama: '', pencere: 7 },
     { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\Sunucu günlüğü.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' gunluk'), aciklama: '', pencere: 7 },
     { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\Kasa hazırlığı.lnk', hedef: ps, arguman: psFile('app\\kasa-hazirla.ps1'), aciklama: 'Ekran, Windows Update, ağ kartı, otomatik oturum', pencere: 7 },

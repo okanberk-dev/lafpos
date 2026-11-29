@@ -192,7 +192,7 @@ export default function IntegrationAdmin() {
       void qc.invalidateQueries({ queryKey: ['sync'] });
     }
   };
-  const header = <PageHeader title="Site ve lafmaliyet" description="Ürünler siteden gelir, satış ve Z lafmaliyet’e gider" />;
+  const header = <PageHeader title="Site ve Asil yönetim paneli" description="Ürünler siteden gelir, satış ve Z Asil yönetim paneline gider" />;
   if (!data.data)
     return (
       <div className="space-y-4">
@@ -221,7 +221,7 @@ export default function IntegrationAdmin() {
     <div className="space-y-4">
       {header}
       {/* Adres kartın alt başlığında (telefonda başlığa sıkışmaz); sağlığı durum satırları söyler */}
-      <Card title="laffogato · menü" subtitle={s.menu.linked ? address(boot.integrations.laffogatoUrl) : undefined} actions={<StateBadge h={state.menu} />}>
+      <Card title="Site · menü" subtitle={s.menu.linked ? address(boot.integrations.laffogatoUrl) : undefined} actions={<StateBadge h={state.menu} />}>
         <div className="space-y-2">
           {s.menu.linked ? (
             <>
@@ -242,7 +242,7 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
-      <Card title="laffogato · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
+      <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
             {/* Anahtarın varlığı bağlantının çalıştığını söylemez: ilk başarılı çekime dek sakin. Çekim kapalıysa (anahtar
@@ -314,14 +314,14 @@ export default function IntegrationAdmin() {
       <LafmaliyetCard s={s.lafmaliyet} modpos={s.modpos} badge={<StateBadge h={state.lafmaliyet} />} canSync={canSync} canCost={can('rapor.maliyet')} run={run} busy={busy} />
       <SetupNotes>
         <p>
-          Kasa bilgisayarının ayarları: site için <code className={CODE}>LAFFOGATO_URL</code> ve <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, lafmaliyet için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa o sisteme hiç istek gitmez.
+          Kasa bilgisayarının ayarları: site için <code className={CODE}>LAFFOGATO_URL</code> ve <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa o sisteme hiç istek gitmez.
         </p>
         <p>
           Karaoke rezervasyonları sitede <code className={CODE}>{SITE_ANAHTAR_ENV}</code> tanımlıysa ve anahtar aynıysa açılır. Masa QR kodları sitenin <code className={CODE}>PUT /api/panel/tables</code> ucuna gider.
         </p>
         <p>Menü ETag ile sorulur; CDN’deki kopya eskiyince istek sitenin veritabanını uyandırır.</p>
         <p>
-          Açılış adımları ve sözleşme: <code className={CODE}>docs/03-ENTEGRASYON.md</code> (lafmaliyet §8).
+          Açılış adımları ve sözleşme: <code className={CODE}>docs/03-ENTEGRASYON.md</code> (Asil yönetim paneli §8).
         </p>
       </SetupNotes>
     </div>
@@ -380,7 +380,7 @@ function ModposSection({ m, canSync, run, busy }: { m: ModposStatus; canSync: bo
           ? 'ModPOS dönemi henüz çekilmedi; günde bir kez kendiliğinden çekilir'
           : m.days
             ? `${m.days} ModPOS günü (${range})${m.products ? `, dönemin ${m.products} satırlık ürün listesi` : ''}; son çekim ${fmtDateTime(m.pulledAt)}`
-            : `lafmaliyet’te bu şubenin ModPOS günü yok; son çekim ${fmtDateTime(m.pulledAt)}`}
+            : `Asil yönetim panelinde bu şubenin ModPOS günü yok; son çekim ${fmtDateTime(m.pulledAt)}`}
         {error && <span className={ERR}>Son deneme: {error}</span>}
       </Status>
       <p className="text-xs text-muted">AsilPOS’tan önceki günler indirim, ödenmez, KDV ve Z numarasıyla Raporlar’da ve Uzaktan’da “ModPOS” etiketiyle görünür; iş gününe ve Z’ye girmez</p>
@@ -442,11 +442,11 @@ function LafmaliyetCard({
 
   return (
     // Adres alt başlıkta; bağlantının sağlığını giden kutusu satırı söyler (adresin tanımlı olması "bağlı" demek değil)
-    <Card title="lafmaliyet · günlük satış, Z ve maliyet" subtitle={s.configured ? address(s.url) : undefined} actions={badge}>
+    <Card title="Asil yönetim paneli · günlük satış, Z ve maliyet" subtitle={s.configured ? address(s.url) : undefined} actions={badge}>
       <div className="space-y-2">
         {!s.configured ? (
           <Status idle>
-            {s.url ? `lafmaliyet bağlantısı yarım: adres var (${s.url}), anahtar eksik ya da kısa.` : 'lafmaliyet bağlantısı kurulmadı.'} Gün sonu gitmez; satış listesi ve Z elle aktarılır (Raporlar › lafmaliyet aktarımı, Kasa › Z)
+            {s.url ? `Asil yönetim paneli bağlantısı yarım: adres var (${s.url}), anahtar eksik ya da kısa.` : 'Asil yönetim paneli bağlantısı kurulmadı.'} Gün sonu gitmez; satış listesi ve Z elle aktarılır (Raporlar › Asil paneline aktarım, Kasa › Z)
           </Status>
         ) : (
           <>
@@ -454,7 +454,7 @@ function LafmaliyetCard({
               {s.branch === null && <Status idle>{SUBE_YOK_METNI}</Status>}
               {s.training && (
                 <Status idle>
-                  Kurulum modu: günler lafmaliyet’e gönderilmez (örnek PIN’ler açık ya da yazarkasa eğitim simülatöründe). Bu modda kapanan gün eğitim günüdür, kurulum modu kapansa da hiç gitmez.{canCost ? ' Bağlantıyı denemek için “Maliyetleri çek” yeterli.' : ''} Gerçek ilk gün kurulum modu kapandıktan sonra açılıp kapanınca gider
+                  Kurulum modu: günler Asil yönetim paneline gönderilmez (örnek PIN’ler açık ya da yazarkasa eğitim simülatöründe). Bu modda kapanan gün eğitim günüdür, kurulum modu kapansa da hiç gitmez.{canCost ? ' Bağlantıyı denemek için “Maliyetleri çek” yeterli.' : ''} Gerçek ilk gün kurulum modu kapandıktan sonra açılıp kapanınca gider
                 </Status>
               )}
               <Status ok={!s.failing} idle={!!s.pending && !s.failing} error={!!s.failing}>
@@ -472,8 +472,8 @@ function LafmaliyetCard({
               )}
               {s.answer && unmatched > 0 && (
                 <Status>
-                  lafmaliyet’te eşleşmeyen {unmatched} ürün ({dayLabel(s.answer.date)}){s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched)}` : ''}
-                  <span className={DETAIL}>lafmaliyet Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır</span>
+                  Asil yönetim panelinde eşleşmeyen {unmatched} ürün ({dayLabel(s.answer.date)}){s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched)}` : ''}
+                  <span className={DETAIL}>Asil yönetim paneli › Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır</span>
                 </Status>
               )}
               {staff && (
@@ -488,9 +488,9 @@ function LafmaliyetCard({
               <h3 className={SECTION_TITLE}>Geçmiş günler</h3>
               <p className="text-xs text-muted">
                 {!s.backfill.from
-                  ? 'lafmaliyet’in geçiş günü henüz bilinmiyor (seçilmedi ya da hiç gün gönderilmedi). Bağlantı sonradan kurulduysa gönderilecek aralığı seçin'
+                  ? 'Asil yönetim panelinin geçiş günü henüz bilinmiyor (seçilmedi ya da hiç gün gönderilmedi). Bağlantı sonradan kurulduysa gönderilecek aralığı seçin'
                   : s.backfill.from > s.backfill.to
-                    ? `lafmaliyet’teki geçiş günü ${dayLabel(s.backfill.from)}: o güne kadar gönderilecek geçmiş gün yok`
+                    ? `Asil yönetim panelindeki geçiş günü ${dayLabel(s.backfill.from)}: o güne kadar gönderilecek geçmiş gün yok`
                     : s.backfill.unsent
                       ? `Geçiş günü ${dayLabel(s.backfill.from)}: o günden düne kadar gönderilmemiş ${s.backfill.unsent} kapanmış gün var`
                       : `Geçiş günü ${dayLabel(s.backfill.from)}: o günden bu yana gönderilmemiş kapanmış gün yok`}

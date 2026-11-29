@@ -72,20 +72,20 @@ async function fetchStaff(sube: string): Promise<LadminStaffList> {
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   } catch (e) {
-    throw unavailable(`ladmin personel listesi alınamadı: ${networkErrorText(e)}`);
+    throw unavailable(`Asil panelinin personel listesi alınamadı: ${networkErrorText(e)}`);
   }
   if (res.status === 409 && (res.json as { error?: unknown } | null)?.error === 'wrong_branch') {
     const expected = String((res.json as { expected?: unknown }).expected ?? '?');
     throw new HttpError(
       409,
-      `lafmaliyet bu kasanın şubesini ("${sube}") değil "${expected}" şubesini bekliyor: Yönetim › Ayarlar ve yedek › Şube kimliği doğru mu`,
+      `Asil yönetim paneli bu kasanın şubesini ("${sube}") değil "${expected}" şubesini bekliyor: Yönetim › Ayarlar ve yedek › Şube kimliği doğru mu`,
       'wrong_branch',
     );
   }
-  if (res.status !== 200) throw unavailable(`ladmin personel listesi alınamadı (${lazyErrorText(res.status, res.json)})`);
+  if (res.status !== 200) throw unavailable(`Asil panelinin personel listesi alınamadı (${lazyErrorText(res.status, res.json)})`);
   const parsed = staffBody.safeParse(res.json);
   // Başka şubenin listesi bu kasanın personeli değildir: bağlanmaz
-  if (!parsed.success || parsed.data.sube !== sube) throw unavailable("ladmin personel listesi okunamadı: lafmaliyet'in yanıtı beklenen biçimde değil");
+  if (!parsed.success || parsed.data.sube !== sube) throw unavailable("Asil panelinin personel listesi okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil");
   return { at: Date.now(), sube, items: parsed.data.items.map((i) => ({ ref: i.ref, name: i.name, active: i.active, account: i.account ?? null })) };
 }
 
@@ -95,7 +95,7 @@ async function fetchStaff(sube: string): Promise<LadminStaffList> {
  * lafmaliyet başka şube bekliyorsa 409 `wrong_branch`, şube seçilmediyse 409 `no_branch`. Hata önbelleği silmez ama kullanılmaz: bağlama taze liste ister
  */
 export async function ladminStaff(opts: { maxAgeMs?: number } = {}): Promise<LadminStaffList> {
-  if (!lafmaliyetConfigured()) throw new HttpError(503, 'lafmaliyet bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
+  if (!lafmaliyetConfigured()) throw new HttpError(503, 'Asil yönetim paneli bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
   // Liste şubenindir: şube seçilmemiş yeni kasa sormaz (409 `no_branch`, metin ne yapılacağını söyler)
   const sube = subeGerekli();
   const maxAge = opts.maxAgeMs ?? STAFF_CACHE_MS;
@@ -129,13 +129,13 @@ export function linkedUsers(): Map<string, { id: string; name: string }> {
 export async function assertLinkable(ref: string, userId: string) {
   const list = await ladminStaff();
   const item = list.items.find((i) => i.ref === ref);
-  if (!item) throw new HttpError(422, `Bu kayıt lafmaliyet'in "${list.sube}" personel listesinde yok; listeyi yenileyip yeniden seçin`, 'staff_ref_unknown');
-  if (!item.active) throw new HttpError(422, "Bu kayıt lafmaliyet'te etkin değil; etkin bir personel seçin", 'staff_ref_inactive');
+  if (!item) throw new HttpError(422, `Bu kayıt Asil yönetim panelinin "${list.sube}" personel listesinde yok; listeyi yenileyip yeniden seçin`, 'staff_ref_unknown');
+  if (!item.active) throw new HttpError(422, "Bu kayıt Asil yönetim panelinde etkin değil; etkin bir personel seçin", 'staff_ref_inactive');
   assertRefFree(ref, userId);
 }
 
 /** Kayıt başka bir AsilPOS kullanıcısına bağlıysa 409 `staff_ref_taken` (yazmadan hemen önce yeniden bakılır) */
 export function assertRefFree(ref: string, userId: string) {
   const other = linkedUsers().get(ref);
-  if (other && other.id !== userId) throw new HttpError(409, `Bu lafmaliyet personeli zaten ${other.name} hesabına bağlı; önce oradaki bağlantıyı kaldırın`, 'staff_ref_taken');
+  if (other && other.id !== userId) throw new HttpError(409, `Bu Asil panelindeki personel zaten ${other.name} hesabına bağlı; önce oradaki bağlantıyı kaldırın`, 'staff_ref_taken');
 }

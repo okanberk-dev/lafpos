@@ -160,7 +160,7 @@ describe('gün sonu: lafmaliyet gövdesi kurulamazsa', () => {
     expect(alarms[0]!.message).toContain(RESEND);
     // Patrona: lafmaliyet bildirimi ve kasa farkı (afterDayClose çalıştı)
     const lm = await until(() => notices.find((n) => n.kind === 'lafmaliyet'), 'lafmaliyet bildirimi');
-    expect(lm.title).toBe(`Gün sonu lafmaliyet'e gitmedi (Z ${day.zNo})`);
+    expect(lm.title).toBe(`Gün sonu Asil yönetim paneline gitmedi (Z ${day.zNo})`);
     expect(lm.body).toContain(RESEND);
     expect(lm.body.length).toBeLessThanOrEqual(240);
     await until(() => notices.find((n) => n.kind === 'kasa-farki'), 'kasa farkı bildirimi');
@@ -210,8 +210,8 @@ describe('lafmaliyet kalıcı reddederse', () => {
       const rejectedBefore = (await audits('sync.lafmaliyet_rejected')).length;
       const day = (await h.ok<{ day: Day }>('kasa', 'POST', '/cash/day/close', { countedCash: null })).day;
       const first = await until(() => notices.find((n) => n.kind === 'lafmaliyet'), 'ret bildirimi');
-      expect(first.title).toBe(`lafmaliyet gün sonunu reddetti (Z ${day.zNo})`);
-      expect(first.body).toContain("lafmaliyet'te bu güne Z 7 kayıtlı");
+      expect(first.title).toBe(`Asil yönetim paneli gün sonunu reddetti (Z ${day.zNo})`);
+      expect(first.body).toContain("Panelde bu güne Z 7 kayıtlı");
       expect(first.body).toContain(RESEND);
       expect(first.body.length).toBeLessThanOrEqual(240);
       // Kayıt park edildi; denetim kaydında tam metin

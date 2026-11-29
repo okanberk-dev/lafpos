@@ -143,7 +143,7 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
     const code = readKodFile(readFileSync(file, 'utf8'));
     if (!code) {
       retire();
-      return save({ ok: false, sube: null, at: now, hata: 'Kurulum kodu dosyası okunamadı; ladmin’den yeni indirme bağlantısı alın', kalici: true });
+      return save({ ok: false, sube: null, at: now, hata: 'Kurulum kodu dosyası okunamadı; Asil yönetim panelinden yeni indirme bağlantısı alın', kalici: true });
     }
     let res: Response;
     // Yeni kasa kendini tanıtır (isteğe bağlı alanlar; eski panel yok sayar): kimlik ve gerçek kullanım başlamadıysa
@@ -166,16 +166,16 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
       res = await post(KURULUM_YOLU);
       if (res.status === 404 && !(await panelYaniti(res))) res = await post(ESKI_KURULUM_YOLU);
     } catch (e) {
-      return save({ ok: false, sube: null, at: now, hata: `ladmin’e ulaşılamadı (${e instanceof Error ? e.message : String(e)}); internet gelince yeniden denenir` });
+      return save({ ok: false, sube: null, at: now, hata: `Asil yönetim paneline ulaşılamadı (${e instanceof Error ? e.message : String(e)}); internet gelince yeniden denenir` });
     }
     const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (res.status === 404 || res.status === 410) {
       retire();
       const why = typeof json?.error === 'string' ? json.error : 'Kurulum kodu geçersiz';
-      return save({ ok: false, sube: null, at: now, hata: `${why}. ladmin › Şubeler’den yeni indirme bağlantısı alın`, kalici: true });
+      return save({ ok: false, sube: null, at: now, hata: `${why}. Asil yönetim paneli › Şubeler’den yeni indirme bağlantısı alın`, kalici: true });
     }
     const answer = res.ok ? readRedeemAnswer(json) : null;
-    if (!answer) return save({ ok: false, sube: null, at: now, hata: `ladmin yanıtı anlaşılmadı (HTTP ${res.status}); yeniden denenecek` });
+    if (!answer) return save({ ok: false, sube: null, at: now, hata: `Asil yönetim paneli yanıtı anlaşılmadı (HTTP ${res.status}); yeniden denenecek` });
     // İlk personel (yalnız açık anahtar gönderildiyse gelir): bağlantılar yazılmadan önce saklanır ve teslim edilir,
     // ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır
     if (anahtarli) await ilkPersoneliAl(json?.personel, answer, code.adres, now);
@@ -234,8 +234,8 @@ function apply(answer: { sube: { id: string; ad: string }; edits: Record<string,
     entity: 'settings',
     entityId: 'branchId',
     message: locked
-      ? `ladmin kurulumu ${answer.sube.ad} (${answer.sube.id}) şubesini verdi ama şube kimliği kilitli (${before}); değişmedi`
-      : `Kasa ladmin’den kuruldu: şube ${answer.sube.ad} (${answer.sube.id})${written.length ? `; bağlantılar: ${written.join(', ')}` : ''}`,
+      ? `Asil yönetim paneli kurulumu ${answer.sube.ad} (${answer.sube.id}) şubesini verdi ama şube kimliği kilitli (${before}); değişmedi`
+      : `Kasa Asil yönetim panelinden kuruldu: şube ${answer.sube.ad} (${answer.sube.id})${written.length ? `; bağlantılar: ${written.join(', ')}` : ''}`,
     data: { from: before, to: locked ? before : answer.sube.id, keys: written },
   });
   fx.emit({ topic: 'settings', kind: 'settings.updated' });

@@ -88,7 +88,7 @@ export interface ConnGroup {
 export const CONN_GROUPS: ConnGroup[] = [
   {
     id: 'lafmaliyet',
-    title: 'lafmaliyet',
+    title: 'Asil yönetim paneli',
     desc: 'Gün sonu, ürün satış listesi ve maliyetler maliyet paneline gider',
     fields: [
       { key: 'LAFMALIYET_URL', label: 'Adres', kind: 'url', placeholder: VARSAYILAN_PANEL_ADRESI, originOnly: true },
@@ -114,7 +114,7 @@ export const CONN_GROUPS: ConnGroup[] = [
   },
   {
     id: 'site',
-    title: 'Site (laffogato)',
+    title: 'Site',
     desc: 'Menü ve fiyatlar, online siparişler, Tükendi, karaoke rezervasyonları. Deneme bittikten sonra açın; adres boşken siteye hiç bağlanılmaz',
     fields: [
       { key: 'LAFFOGATO_URL', label: 'Adres', kind: 'url', placeholder: 'https://laffogato.net', originOnly: true },

@@ -147,7 +147,7 @@ export default function PaymentsAdmin() {
     },
     // Tablette (alt menü kartıyla dar sahne) tahsilat yoluna yer açmak için yalnız geniş ekranda; alan çekmecede ve
     // telefonun satır kartında (türden farklıysa) görünür
-    { key: 'z', header: 'lafmaliyet alanı', cell: (m) => ZFIELD[m.zField], hideBelow: 'xl' },
+    { key: 'z', header: 'Asil paneli alanı', cell: (m) => ZFIELD[m.zField], hideBelow: 'xl' },
     { key: 'kanal', header: 'Komisyon kanalı', cell: (m) => (m.channel ? channelName(m.channel) : <span className="text-[var(--admin-text-mute)]">Yok</span>) },
     {
       key: 'yol',
@@ -172,7 +172,7 @@ export default function PaymentsAdmin() {
     <>
       <PageHeader
         title="Ödeme türleri"
-        description="Her tür lafmaliyet Kasa raporunda bir alana ve varsa komisyon kanalına bağlanır"
+        description="Her tür, Asil yönetim panelinin Kasa raporunda bir alana ve varsa komisyon kanalına bağlanır"
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>
             Tür ekle
@@ -199,7 +199,7 @@ export default function PaymentsAdmin() {
               {!m.active && <Badge>Kapalı</Badge>}
               <span>
                 {joinMeta([
-                  ZFIELD[m.zField] !== KIND[m.kind] && `lafmaliyet: ${ZFIELD[m.zField]}`,
+                  ZFIELD[m.zField] !== KIND[m.kind] && `Asil paneli: ${ZFIELD[m.zField]}`,
                   m.channel && `Komisyon: ${channelName(m.channel)}`,
                   m.kind === 'yemek' && (m.collectVia === 'harici' ? 'Telefondan alınıyor' : 'POS cihazından'),
                 ])}
@@ -235,7 +235,7 @@ export default function PaymentsAdmin() {
         onClose={() => setEdit(null)}
         label="Ödeme türü"
         title={edit?.id ? edit.name.trim() || 'Ödeme türü' : 'Yeni ödeme türü'}
-        subtitle="Kasada ödeme düğmesi, Z’de bir satır, lafmaliyet’te bir alan"
+        subtitle="Kasada ödeme düğmesi, Z’de bir satır, Asil yönetim panelinde bir alan"
         footer={
           <>
             {edit && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label="Etkin" />}
@@ -316,10 +316,10 @@ export default function PaymentsAdmin() {
             )}
             <section aria-labelledby="odeme-rapor" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">
               <h3 id="odeme-rapor" className={SECTION_TITLE}>
-                lafmaliyet Kasa raporu
+                Asil yönetim panelinin Kasa raporu
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="lafmaliyet alanı">
+                <Field label="Asil paneli alanı">
                   <Select value={edit.zField} onChange={(e) => setEdit({ ...edit, zField: e.target.value as Method['zField'] })}>
                     {Object.entries(ZFIELD).map(([k, v]) => (
                       <option key={k} value={k} disabled={(edit.kind === 'nakit') !== (k === 'cash')}>

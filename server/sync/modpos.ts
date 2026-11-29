@@ -170,7 +170,7 @@ export interface ModposPullResult {
  * kaydı. Aynı anda ikinci çekim beklemez, ilkinin sonucunu alır
  */
 export function pullModposDays(now = Date.now(), actor?: { id: string | null }): Promise<ModposPullResult> {
-  if (!configured()) throw conflict('lafmaliyet bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
+  if (!configured()) throw conflict('Asil yönetim paneli bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
   running ??= pull(now, actor).finally(() => {
     running = null;
   });
@@ -185,21 +185,21 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
   } catch (e) {
     saveFailure(now, `ModPOS dönemi alınamadı: ${networkErrorText(e)}`);
   }
-  if (res.status === 400 && (res.json as { field?: unknown } | null)?.field === 'sube') saveFailure(now, `ModPOS dönemi alınamadı: bu kasanın şube kimliği ("${sube}") lafmaliyet'in beklediği biçimde değil (küçük harf, rakam ve tire; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
-  if (res.status === 409) saveFailure(now, `ModPOS dönemi alınamadı: lafmaliyet bu kasayı başka bir şubeye bağlı görüyor (şube kimliği "${sube}"; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
-  if (res.status === 404) saveFailure(now, `ModPOS dönemi alınamadı (HTTP 404): lafmaliyet bu ucu henüz sunmuyor ya da adres yanlış; lafmaliyet güncellenince yeniden çekin`);
+  if (res.status === 400 && (res.json as { field?: unknown } | null)?.field === 'sube') saveFailure(now, `ModPOS dönemi alınamadı: bu kasanın şube kimliği ("${sube}") Asil yönetim panelinin beklediği biçimde değil (küçük harf, rakam ve tire; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
+  if (res.status === 409) saveFailure(now, `ModPOS dönemi alınamadı: Asil yönetim paneli bu kasayı başka bir şubeye bağlı görüyor (şube kimliği "${sube}"; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
+  if (res.status === 404) saveFailure(now, `ModPOS dönemi alınamadı (HTTP 404): Asil yönetim paneli bu ucu henüz sunmuyor ya da adres yanlış; Asil yönetim paneli güncellenince yeniden çekin`);
   if (res.status !== 200) saveFailure(now, `ModPOS dönemi alınamadı (${httpErrorText(res.status, res.json)})`);
   const parsed = modposBody.safeParse(res.json);
   if (!parsed.success) {
     const where = parsed.error.issues[0]?.path.join('.') || 'gövde';
-    saveFailure(now, `ModPOS dönemi okunamadı: lafmaliyet'in yanıtı beklenen biçimde değil (${where}); önceki günler kaldı`);
+    saveFailure(now, `ModPOS dönemi okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil (${where}); önceki günler kaldı`);
   }
-  if (parsed.data.sube !== sube) saveFailure(now, `ModPOS dönemi alınamadı: lafmaliyet "${parsed.data.sube}" şubesinin günlerini gönderdi, bu kasa "${sube}"`);
+  if (parsed.data.sube !== sube) saveFailure(now, `ModPOS dönemi alınamadı: Asil yönetim paneli "${parsed.data.sube}" şubesinin günlerini gönderdi, bu kasa "${sube}"`);
   const days = parsed.data.days.flatMap((d) => {
     const one = modposDay.safeParse(d);
     return one.success ? [one.data] : [];
   });
-  if (parsed.data.days.length && !days.length) saveFailure(now, `ModPOS dönemi okunamadı: lafmaliyet'in günleri beklenen biçimde değil (days.0); önceki günler kaldı`);
+  if (parsed.data.days.length && !days.length) saveFailure(now, `ModPOS dönemi okunamadı: Asil yönetim panelinin günleri beklenen biçimde değil (days.0); önceki günler kaldı`);
   const products = modposProducts.safeParse(parsed.data.urunler);
   const { gunler, urunler } = modposDays({ switchDay: parsed.data.switchDay, days, urunler: products.success ? products.data : null }, businessDate(now));
   const prev = modposState();
@@ -225,7 +225,7 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
       fx.audit(t, {
         userId: actor.id,
         action: 'sync.lafmaliyet_modpos',
-        message: `lafmaliyet'ten ModPOS dönemi çekildi: ${gunler.length} gün${gunler.length ? ` (${gunler[0]!.date} ile ${gunler.at(-1)!.date} arası)` : ''}`,
+        message: `Asil yönetim panelinden ModPOS dönemi çekildi: ${gunler.length} gün${gunler.length ? ` (${gunler[0]!.date} ile ${gunler.at(-1)!.date} arası)` : ''}`,
         data: { days: gunler.length, changed },
       });
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.modpos' });
@@ -255,7 +255,7 @@ export async function modposTick(now = Date.now()): Promise<'off' | 'skip' | 'ok
 
 /** Yönetim › Entegrasyon › "ModPOS dönemini çek": son denemeden 5 dakika geçmediyse 429 */
 export function pullModposNow(actor: { id: string | null }, now = Date.now()) {
-  if (!configured()) throw conflict('lafmaliyet bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
+  if (!configured()) throw conflict('Asil yönetim paneli bağlantısı tanımlı değil (LAFMALIYET_URL, LAFMALIYET_SYNC_SECRET)', 'not_configured');
   subeGerekli();
   const checked = modposState()?.checkedAt ?? 0;
   if (checked && now - checked < MODPOS_MIN_MS) {

@@ -482,9 +482,9 @@ describe('yeniden sayım lafmaliyet\'e gidince', () => {
 describe('açılış önerisinin kaynağı (Günü aç kartı)', () => {
   it('kasa raporu yalnız lafmaliyet kasa raporundan hesapladıysa anılır', () => {
     const fromDate = '2026-11-22';
-    expect(openingSourceText({ source: 'lafmaliyet', ladminSource: 'kasa_raporu', fromDate })).toMatch(/^22 Kasım 2026 Pazar devri, lafmaliyet kasa raporundan$/);
-    expect(openingSourceText({ source: 'lafmaliyet', ladminSource: TEL_KAYNAK, fromDate })).toMatch(/^22 Kasım 2026 Pazar gün sonu sayımı, lafmaliyet'ten$/);
-    expect(openingSourceText({ source: 'lafmaliyet', fromDate })).toMatch(/^22 Kasım 2026 Pazar devri, lafmaliyet'ten$/);
+    expect(openingSourceText({ source: 'lafmaliyet', ladminSource: 'kasa_raporu', fromDate })).toMatch(/^22 Kasım 2026 Pazar devri, Asil yönetim panelinin kasa raporundan$/);
+    expect(openingSourceText({ source: 'lafmaliyet', ladminSource: TEL_KAYNAK, fromDate })).toMatch(/^22 Kasım 2026 Pazar gün sonu sayımı, Asil yönetim panelinden$/);
+    expect(openingSourceText({ source: 'lafmaliyet', fromDate })).toMatch(/^22 Kasım 2026 Pazar devri, Asil yönetim panelinden$/);
     expect(openingSourceText({ source: ACILIS_KASA, fromDate })).toMatch(/^22 Kasım 2026 Pazar gün sonu sayımı$/);
   });
 });

@@ -24,7 +24,7 @@ import { runFlows } from './flows.mjs';
 import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
-import { apiClient, launchBrowser, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
+import { apiClient, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -621,7 +621,7 @@ const ROUTES = {
       ['kayip', 'İptal ve indirim'],
       ['happy', 'Happy hour'],
       ['personel', 'Personel'],
-      ['aktarim', 'lafmaliyet aktarımı'],
+      ['aktarim', 'Asil paneline aktarım'],
     ].map(([name, label]) => state('/raporlar', name, (page) => page.getByRole('tab', { name: label, exact: true }).click({ timeout: 5000 }))),
     '/yonetim',
     '/yonetim/genel',
@@ -649,7 +649,7 @@ const ROUTES = {
     state('/yonetim/personel', 'kisi', async (page) => {
       // Telefonda tablo gizli, satır kartı görünür: görünen ilk "Kasa"
       await page.locator('main >> text="Kasa" >> visible=true').first().click({ timeout: 5000 });
-      await page.getByRole('heading', { name: 'lafmaliyet personeli', exact: true }).waitFor({ timeout: 5000 });
+      await page.getByRole('heading', { name: 'Asil panelindeki personel', exact: true }).waitFor({ timeout: 5000 });
     }),
     '/yonetim/roller',
     '/yonetim/odeme',
@@ -779,6 +779,8 @@ async function sweep(server, api, seed, browser) {
         const overflow = await overflowReport(page);
         if (overflow.page > 1) problems.push(`sayfa ${overflow.page} px yatay taşıyor`);
         for (const o of overflow.items) problems.push(`${o.kind ?? 'taşan öğe'}: ${o.text} (sol ${o.left}, sağ ${o.right})`);
+        // Panelin eski adı görünen metinde geçmez: "Asil yönetim paneli" (lib.mjs oldNameTexts)
+        for (const t of await oldNameTexts(page)) problems.push(`eski ad görünüyor (lafmaliyet/ladmin yerine Asil yönetim paneli): "${t}"`);
         if (SWEEP_VIEWPORTS[viewport].hasTouch) {
           const small = await smallTargets(page);
           if (small.length) (strictTargets ? problems : warnings).push(...small.map((s) => `${where}: küçük hedef ${s}`).slice(0, strictTargets ? 0 : 50));

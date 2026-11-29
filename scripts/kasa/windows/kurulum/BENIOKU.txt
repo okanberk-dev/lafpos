@@ -52,7 +52,7 @@ DIŞARIDAN (İNTERNETTEN) CANLI ERİŞİM
   patron paneli kafedeki ekranlarla aynı anda güncellenir.
 - AsilPOS'u modemden port açarak internete açmayın.
 
-AYARLAR (site, lafmaliyet, yazarkasa POS)
+AYARLAR (site, Asil yönetim paneli, yazarkasa POS)
 - Başlat › AsilPOS › AsilPOS ayarları: ayarlar.env Not Defteri'nde açılır. Kaydedin (Ctrl+S); sunucu birkaç
   saniye içinde yeni ayarlarla kendiliğinden yeniden başlar.
 - Sunucu günlüğü: Başlat › AsilPOS › Sunucu günlüğü.
@@ -79,7 +79,7 @@ KURULUM DOSYASI NE SORAR
 - Yarıda kalırsa eski sürüm yerine döner ve sunucu yeniden açılır; veriler yerinde.
 
 İNTERNET YOKKEN
-- Kasa, masalar, ödeme ve yazarkasa internetsiz çalışır. lafmaliyet'e, siteye ve AsilPOS Uzaktan'a
+- Kasa, masalar, ödeme ve yazarkasa internetsiz çalışır. Asil yönetim paneline, siteye ve AsilPOS Uzaktan'a
   gidecek kayıtlar bekler ("İnternet yok · N kayıt bekliyor"); internet gelince bir kez gönderilir
   ("Bekleyenler gönderildi").
 

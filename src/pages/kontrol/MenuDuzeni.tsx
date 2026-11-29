@@ -267,7 +267,7 @@ function UrunEkle({
       open={open}
       onClose={onClose}
       title="Ürün ekle"
-      subtitle="Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için ladmin'de aynı adla reçete gerekir"
+      subtitle="Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir"
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button onClick={onClose}>Vazgeç</Button>

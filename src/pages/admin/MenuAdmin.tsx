@@ -78,7 +78,7 @@ function ProductMark({ name, color }: { name: string; color: string }) {
 /** Boş hücre: tire değil, kitin soluk uzun çizgisi */
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
 function ProductSource({ p }: { p: ProductDTO }) {
-  const text = [p.extSource ? 'Siteden' : 'Yerel', p.shortName && `kısa: ${p.shortName}`, p.posName && `lafmaliyet: ${p.posName}`].filter(Boolean).join(' · ');
+  const text = [p.extSource ? 'Siteden' : 'Yerel', p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
   return (
     <span className="block truncate text-xs text-[var(--admin-text-mute)]" title={text}>
       {text}
@@ -406,7 +406,7 @@ export default function MenuAdmin() {
                 )
               }
             >
-              {siteUrl ? 'Ürünler laffogato panelinde eklenir; eşitleyince buraya gelir' : 'Site bağlantısı kurulmadı. Yalnız kafede satılan hizmetler için yerel ürün ekleyin'}
+              {siteUrl ? 'Ürünler sitenin panelinde eklenir; eşitleyince buraya gelir' : 'Site bağlantısı kurulmadı. Yalnız kafede satılan hizmetler için yerel ürün ekleyin'}
             </EmptyState>
           ) : (
             <EmptyState art="arama" title={q.trim() ? `“${q.trim()}” ile eşleşen ürün yok` : 'Bu süzgeçte ürün yok'} action={<Button onClick={clearFilters}>Süzgeci temizle</Button>}>
@@ -418,7 +418,7 @@ export default function MenuAdmin() {
 
       <div className="mt-4">
         <SetupNotes summary="Menü nasıl çalışır">
-          <p>Ürünler tek yerde, laffogato panelinde eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
+          <p>Ürünler tek yerde, sitenin panelinde eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
           <p>Yerel ürün yalnız kafede satılan hizmetler içindir (karaoke, etkinlik ücreti gibi).</p>
           <p>
             Site bağlantısı (<code className={CODE}>LAFFOGATO_URL</code>) yoksa sitede eklenen ürün kasaya gelmez. Ayrıntı: <code className={CODE}>docs/06-TEK-SISTEM.md</code>
@@ -701,7 +701,7 @@ function ProductDrawer({
             )}
             <ActionRow icon={<Star />} hue="amber" label={product.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle'} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? 'Sık kullanılandan çıktı' : 'Sık kullanılana eklendi')} />
             <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? 'POS’ta göster' : 'POS’ta gizle'} value={product.hidden ? 'şu an gizli' : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
-            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value="laffogato panelinde" />}
+            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value="Sitenin panelinde" />}
           </ActionRows>
         </div>
       )}
@@ -752,7 +752,7 @@ function ProductDrawer({
           <Field label="Kısa ad" hint="düğme ve fişte">
             <Input value={f.shortName} onChange={(e) => setF({ ...f, shortName: e.target.value })} />
           </Field>
-          <Field label="lafmaliyet adı" hint={product?.priceL != null || (!synced && f.priceL) ? 'boy eki eklenir' : 'boşsa AD BOY'}>
+          <Field label="Asil paneli adı" hint={product?.priceL != null || (!synced && f.priceL) ? 'boy eki eklenir' : 'boşsa AD BOY'}>
             <Input value={f.posName} onChange={(e) => setF({ ...f, posName: e.target.value })} placeholder="Ör. LATTE" spellCheck={false} />
           </Field>
           {/* İpucu yok: boş seçenek zaten "Kategoriden" der. Uzun ipucu alanın altına inip satırı yanındaki Günlük

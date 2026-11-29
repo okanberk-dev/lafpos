@@ -256,7 +256,7 @@ export default function CashPage() {
     try {
       const res = await withApproval((pin) => post(`/cash/days/${id}/reopen`, { reason: reopenReason, approverPin: pin }));
       if (res === null) return;
-      toast.ok('Gün yeniden açıldı; kapatınca Z raporu ve lafmaliyet kaydı güncellenir');
+      toast.ok('Gün yeniden açıldı; kapatınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir');
       setReopenReason('');
       refresh();
     } catch (e) {
@@ -503,7 +503,7 @@ export default function CashPage() {
                   <Button variant="primary" size="lg" block loading={busy} onClick={() => reopen(closedDay.id)}>
                     Günü yeniden aç
                   </Button>
-                  <p className="text-xs text-muted">Yetkili onayı gerekir. Gün yeniden kapanınca Z raporu ve lafmaliyet’teki kayıt güncellenir</p>
+                  <p className="text-xs text-muted">Yetkili onayı gerekir. Gün yeniden kapanınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir</p>
                 </div>
               ) : (
                 <p className="text-sm text-muted">Günü yeniden açma yetkiniz yok. Kasiyer, müdür ya da patron açabilir</p>
@@ -839,7 +839,7 @@ export default function CashPage() {
             {moveKind ? MOVE_SAVE[moveKind] : 'Kaydet'}
           </Button>
           {/* Harcama ve teslim lafmaliyet'in "Kasadan çıkanlar"ına satır satır gider (gün sonu paketiyle) */}
-          {ladminPush && moveKind !== 'giris' && <p className="text-center text-xs text-muted">Gün sonunda ladmin’e (lafmaliyet) satır satır gider</p>}
+          {ladminPush && moveKind !== 'giris' && <p className="text-center text-xs text-muted">Gün sonunda Asil yönetim paneline satır satır gider</p>}
         </div>
       </Modal>
 

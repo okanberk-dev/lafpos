@@ -152,13 +152,13 @@ function assertPosNameFree(self: Pick<ProductRow, 'name' | 'posName' | 'priceL' 
     const own =
       (r.siteId !== null && extOf(self) === r.siteId) ||
       (r.feeProduct && !!self.id && posNameKey(db.select({ posName: schema.products.posName }).from(schema.products).where(eq(schema.products.id, self.id)).get()?.posName ?? '') === m.key);
-    if (!own) throw conflict(`"${m.name}" lafmaliyet adını kasa kendi satırı için kullanıyor (servis ücreti, platform ücreti ya da ek); başka bir ad yazın`, 'pos_name_reserved');
+    if (!own) throw conflict(`"${m.name}" Asil paneli adını kasa kendi satırı için kullanıyor (servis ücreti, platform ücreti ya da ek); başka bir ad yazın`, 'pos_name_reserved');
   }
   const others = db.select().from(schema.products).all().filter((p) => p.id !== self.id);
   for (const o of others) {
     for (const n of posNamesOf(o, suffix)) {
       const hit = mine.find((m) => m.key === posNameKey(n.name) && m.row !== rowKey(o, n.size));
-      if (hit) throw conflict(`"${hit.name}" lafmaliyet adı ${o.name}${n.size === 'TEK' ? '' : ` (${n.size})`} ürününde kullanılıyor; başka bir ad yazın`, 'pos_name_taken');
+      if (hit) throw conflict(`"${hit.name}" Asil paneli adı ${o.name}${n.size === 'TEK' ? '' : ` (${n.size})`} ürününde kullanılıyor; başka bir ad yazın`, 'pos_name_taken');
     }
   }
 }
@@ -251,13 +251,13 @@ adminRoutes.patch('/products/:id', async (c) => {
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   const synced = p.extSource === 'laffogato';
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
-    throw conflict('Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (laffogato yönetim paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir', 'synced_field');
+    throw conflict('Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (sitenin paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir', 'synced_field');
   }
   // Görsel de sitenin: menü eşitlemesi siteden gelen ürünün görselini her seferinde yeniden yazar, kasada verilen görsel
   // (uzaktan `urun.gorsel`) "Uygulandı" deyip sonraki eşitlemede siliniyordu. Yönetim ekranı görsel göndermez (inceleme,
   // 23 Kas 2026)
   if (synced && input.image !== undefined) {
-    throw conflict('Bu ürünün görseli siteden gelir: sitede değiştirin (laffogato yönetim paneli). Kasada görsel yalnız sitede olmayan ürüne verilir', 'synced_field');
+    throw conflict('Bu ürünün görseli siteden gelir: sitede değiştirin (sitenin paneli). Kasada görsel yalnız sitede olmayan ürüne verilir', 'synced_field');
   }
   const suffix = getSettings().posSizeSuffix;
   // Ad değişince panelin (lafmaliyet) satış satırı korunur: yerel ürünün satırı adla eşleşir, lafmaliyet adı boşken ad
@@ -974,7 +974,7 @@ adminRoutes.patch('/users/:id', async (c) => {
       active: z.boolean().optional(),
       // lafmaliyet personel kaydı (`s:<staff.id>`); null bağlantıyı kaldırır. Bağlamak taze liste ister (internet yokken
       // 503), kaldırmak istemez (docs/03-ENTEGRASYON.md §4.8)
-      staffRef: z.string().regex(STAFF_REF, 'lafmaliyet personel kimliği s:<sayı> biçiminde olmalı').nullable().optional(),
+      staffRef: z.string().regex(STAFF_REF, 'Asil paneli personel kimliği s:<sayı> biçiminde olmalı').nullable().optional(),
     }),
   );
   const target = db.select().from(schema.users).where(eq(schema.users.id, c.req.param('id'))).get();
@@ -1024,10 +1024,10 @@ adminRoutes.patch('/users/:id', async (c) => {
     // Bağlantı ayrı denetim satırı: AsilPOS adı ve kimlik, ladmin'deki ad yazılmaz (KVKK; ad yalnız seçicide görünür)
     if (link) {
       const message = !link.staffRef
-        ? `${user.name}, ${target.name} hesabının lafmaliyet personel bağlantısını kaldırdı (${link.previous})`
+        ? `${user.name}, ${target.name} hesabının Asil paneli personel bağlantısını kaldırdı (${link.previous})`
         : link.previous
-          ? `${user.name}, ${target.name} hesabının lafmaliyet personel bağlantısını değiştirdi: ${link.previous} → ${link.staffRef}`
-          : `${user.name}, ${target.name} hesabını lafmaliyet personeline bağladı (${link.staffRef})`;
+          ? `${user.name}, ${target.name} hesabının Asil paneli personel bağlantısını değiştirdi: ${link.previous} → ${link.staffRef}`
+          : `${user.name}, ${target.name} hesabını Asil panelindeki personele bağladı (${link.staffRef})`;
       fx.audit(t, { userId: user.id, action: 'user.staff_link', severity: link.previous ? 'uyari' : 'info', entity: 'user', entityId: target.id, message, data: { staffRef: link.staffRef, previous: link.previous } });
     }
   });
@@ -1060,7 +1060,7 @@ const methodShape = z.object({
  * kasada nakit alınan paranın beklenen nakde de girmesini sağlar.
  */
 function assertCashPair(kind: string, zField: string) {
-  if ((kind === 'nakit') !== (zField === 'cash')) throw bad('Nakit türü yalnız lafmaliyet\'in Nakit alanına bağlanır; Nakit alanına da yalnız nakit türü', 'cash_pair');
+  if ((kind === 'nakit') !== (zField === 'cash')) throw bad('Nakit türü yalnız Asil yönetim panelinin Nakit alanına bağlanır; Nakit alanına da yalnız nakit türü', 'cash_pair');
 }
 
 /** Tahsilat yolu varsayılanı uygulanmış satır: yemek kartında boşsa cihaz dışı, öteki türlerde hep cihaz */
@@ -1262,7 +1262,7 @@ adminRoutes.put('/settings', async (c) => {
   if (branchLock && confirmBranchChange !== true) {
     throw new HttpError(
       409,
-      `Şube kimliği kilitli: lafmaliyet bu kasanın günlerini ${accepted ? `"${accepted}" şubesine kaydetti` : 'kabul etti'}. "${String(input.branchId)}" yapmak patronun ayrıca onayını ister; sonraki günler o şubeye gider`,
+      `Şube kimliği kilitli: Asil yönetim paneli bu kasanın günlerini ${accepted ? `"${accepted}" şubesine kaydetti` : 'kabul etti'}. "${String(input.branchId)}" yapmak patronun ayrıca onayını ister; sonraki günler o şubeye gider`,
       'branch_locked',
     );
   }
@@ -1305,7 +1305,7 @@ adminRoutes.put('/settings', async (c) => {
         severity: 'uyari',
         entity: 'settings',
         entityId: k,
-        message: `${user.name} ${settingLabel(k)} ayarını değiştirdi: ${show(was0[k])} → ${show(sent0[k])}${k === 'branchId' && branchLock ? " (kilitliydi: lafmaliyet'e gün gönderilmişti, patron onayladı)" : ''}`,
+        message: `${user.name} ${settingLabel(k)} ayarını değiştirdi: ${show(was0[k])} → ${show(sent0[k])}${k === 'branchId' && branchLock ? " (kilitliydi: Asil yönetim paneline gün gönderilmişti, patron onayladı)" : ''}`,
         data: { from: was0[k] ?? null, to: sent0[k] ?? null, ...(k === 'branchId' && branchLock ? { locked: true } : {}) },
       });
     }

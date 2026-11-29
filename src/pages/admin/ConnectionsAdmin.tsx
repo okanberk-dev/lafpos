@@ -324,7 +324,7 @@ function KurulumCard({ k }: { k: KurulumView }) {
   return (
     <Card
       title="Şube kurulumu"
-      subtitle="ladmin’in şubeye özel kurulum bağlantısı: şube ve bağlantılar kendiliğinden gelir"
+      subtitle="Asil yönetim panelinin şubeye özel kurulum bağlantısı: şube ve bağlantılar kendiliğinden gelir"
       actions={
         <Badge tone={badge.tone} dot>
           {badge.text}
@@ -335,7 +335,7 @@ function KurulumCard({ k }: { k: KurulumView }) {
       <p data-kurulum-sube>{k.sube ? `Şube: ${k.subeAdi ?? k.sube} (${k.sube})` : SUBE_YOK_METNI}</p>
       {d?.ok && d.sube && (
         <p className="text-[var(--admin-text-soft)]" data-kurulum-durum>
-          ladmin’den kuruldu: {d.sube.ad} ({d.sube.id}) · {fmtDateTime(d.at)}
+          Asil yönetim panelinden kuruldu: {d.sube.ad} ({d.sube.id}) · {fmtDateTime(d.at)}
         </p>
       )}
       {d && !d.ok && (
@@ -346,8 +346,8 @@ function KurulumCard({ k }: { k: KurulumView }) {
           </span>
         </Notice>
       )}
-      {!d && k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Kurulum kodu ladmin’e verilmeyi bekliyor: AsilPOS açılınca ve 5 dakikada bir denenir</p>}
-      {!d && !k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Bu kasa ladmin’in kurulum bağlantısıyla kurulmadı; şube Ayarlar ve yedek › Şube kimliği’nden</p>}
+      {!d && k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Kurulum kodu Asil yönetim paneline verilmeyi bekliyor: AsilPOS açılınca ve 5 dakikada bir denenir</p>}
+      {!d && !k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Bu kasa Asil yönetim panelinin kurulum bağlantısıyla kurulmadı; şube Ayarlar ve yedek › Şube kimliği’nden</p>}
       {k.merkezUyarisi && (
         <Notice tone="warn" title="Merkez kapalı" className="text-[13px]">
           {k.merkezUyarisi}
@@ -489,7 +489,7 @@ export default function ConnectionsAdmin() {
       setPullUntil(Date.now() + 30_000);
     }
   };
-  const header = <PageHeader title="Bağlantı bilgileri" description="lafmaliyet, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları" />;
+  const header = <PageHeader title="Bağlantı bilgileri" description="Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları" />;
 
   if (!d)
     return (

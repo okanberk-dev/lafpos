@@ -311,7 +311,7 @@ export default function SettingsAdmin() {
     if (branchChange && patron && branchLock.data?.locked && branchChange.to !== accepted) {
       const ok = await confirmDialog({
         title: 'Şube kimliği değişsin mi',
-        body: `lafmaliyet bu kasanın günlerini ${accepted ? `“${accepted}” şubesine kaydetti` : 'kabul etti'}. Kaydederseniz bundan sonraki günler “${branchChange.to}” şubesine gider; gönderilmiş günler yerinde kalır`,
+        body: `Asil yönetim paneli bu kasanın günlerini ${accepted ? `“${accepted}” şubesine kaydetti` : 'kabul etti'}. Kaydederseniz bundan sonraki günler “${branchChange.to}” şubesine gider; gönderilmiş günler yerinde kalır`,
         confirmLabel: 'Şube kimliğini değiştir',
         tone: 'danger',
       });
@@ -462,10 +462,10 @@ export default function SettingsAdmin() {
                 <Field label="L boy adı">
                   <Input value={s.sizeLabels.L} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, L: e.target.value } })} />
                 </Field>
-                <Field label="lafmaliyet’te M eki">
+                <Field label="Asil panelinde M eki">
                   <Input value={s.posSizeSuffix.M} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, M: e.target.value } })} />
                 </Field>
-                <Field label="lafmaliyet’te L eki">
+                <Field label="Asil panelinde L eki">
                   <Input value={s.posSizeSuffix.L} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, L: e.target.value } })} />
                 </Field>
               </div>
@@ -546,7 +546,7 @@ export default function SettingsAdmin() {
                   hint={
                     ladmin
                       ? `Yönetim konsolundan bağlandı: ${ladmin.sube.ad}. Değiştirmek için Yönetim konsolu`
-                      : "Bu kasanın şubesi: gün sonu lafmaliyet'te bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. ladmin'in kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                      : "Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
                   }
                   error={branchError}
                 >
@@ -576,12 +576,12 @@ export default function SettingsAdmin() {
                     <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                     <span>
                       {branchLock.data.acceptedBranch
-                        ? `Kilitli: lafmaliyet bu kasanın günlerini “${branchLock.data.acceptedBranch}” şubesine kaydetti${
+                        ? `Kilitli: Asil yönetim paneli bu kasanın günlerini “${branchLock.data.acceptedBranch}” şubesine kaydetti${
                             branchLock.data.acceptedBranch !== branchLock.data.branchId
                               ? `; kayıtlı kimlik şu an “${branchLock.data.branchId}”. O şubeye dönmek onay istemez, başka kimlik patronun ayrıca onayını ister`
                               : '. Değiştirmek patronun ayrıca onayını ister'
                           }`
-                        : 'Kilitli: lafmaliyet bu kasanın günlerini kabul etti. Değiştirmek patronun ayrıca onayını ister'}
+                        : 'Kilitli: Asil yönetim paneli bu kasanın günlerini kabul etti. Değiştirmek patronun ayrıca onayını ister'}
                     </span>
                   </p>
                 )}

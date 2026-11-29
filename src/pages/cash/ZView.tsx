@@ -224,7 +224,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
 
       {lafmaliyet && (
         <Card
-          title="lafmaliyet raporu"
+          title="Asil yönetim paneli raporu"
           actions={
             // Telefonda düğmeler yalnız ikon (başlık kırpılmasın); ad ekran okuyucuda kalır
             <div className="flex gap-1.5">
@@ -251,11 +251,11 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             ))}
           </div>
           <p className="px-4 pb-3 text-xs text-muted">
-            Alanlar lafmaliyet’teki Kasa raporu formuyla aynı sırada. “Kopyala” ile alıp forma yapıştırabilirsiniz;{' '}
+            Alanlar Asil yönetim panelindeki Kasa raporu formuyla aynı sırada. “Kopyala” ile alıp forma yapıştırabilirsiniz;{' '}
             {trainingDay
               ? day.trainingDay
-                ? 'bu gün kurulum modunda kapandı (eğitim günü), lafmaliyet’e kendiliğinden gitmez'
-                : 'bu gün eğitim işareti tutulmadan önce kapandı, lafmaliyet’e kendiliğinden gitmez'
+                ? 'bu gün kurulum modunda kapandı (eğitim günü), Asil yönetim paneline kendiliğinden gitmez'
+                : 'bu gün eğitim işareti tutulmadan önce kapandı, Asil yönetim paneline kendiliğinden gitmez'
               : 'bağlantı kurulunca kendiliğinden gider'}
           </p>
         </Card>

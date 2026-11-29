@@ -88,7 +88,7 @@ const ENTRIES: Entry[] = [
     show: any('kasa.gun'),
     question: 'Gün sonundan sonra müşteri geldi, ne yapmalıyım?',
     answer: () =>
-      'Gece 05:00’e kadarki satışlar aynı güne yazılır. Z alındıysa [[Kasa]] ekranında nedenini yazıp [[Günü yeniden aç]]’a basın; yetkili onayı ister, Z numarası değişmez. Gün yeniden kapanınca Z raporu ve lafmaliyet’teki kayıt güncellenir.',
+      'Gece 05:00’e kadarki satışlar aynı güne yazılır. Z alındıysa [[Kasa]] ekranında nedenini yazıp [[Günü yeniden aç]]’a basın; yetkili onayı ister, Z numarası değişmez. Gün yeniden kapanınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir.',
   },
   {
     id: 'pavo-gun-sonu',
@@ -126,7 +126,7 @@ const ENTRIES: Entry[] = [
     show: any('kasa.hareket'),
     question: 'Kasadan para çıkınca ya da kasaya para girince ne yapmalıyım?',
     answer: (c) =>
-      `[[Kasa]] ekranında masraf için [[Harcama]], patrona ya da bankaya verilen nakit için [[Teslim]], bozuk para gibi eklenen nakit için [[Kasaya giriş]]’e basın; tutarı ve açıklamayı yazın. Teslimde paranın kime verildiğini [[Kime]]’den seçin (Banka ya da Başka da olur); Z raporu teslimi kişi kişi döker. Gün sonunda unutulan harcama ve teslim, pencere kapanmadan gün sonu penceresindeki [[Harcama ekle]] ve [[Teslim ekle]] ile de girilir. Her hareket denetim kaydına yazılır${seesCash(c) ? ', beklenen nakde işlenir' : ''} ve gün sonunda ladmin’e (lafmaliyet) satır satır gider.`,
+      `[[Kasa]] ekranında masraf için [[Harcama]], patrona ya da bankaya verilen nakit için [[Teslim]], bozuk para gibi eklenen nakit için [[Kasaya giriş]]’e basın; tutarı ve açıklamayı yazın. Teslimde paranın kime verildiğini [[Kime]]’den seçin (Banka ya da Başka da olur); Z raporu teslimi kişi kişi döker. Gün sonunda unutulan harcama ve teslim, pencere kapanmadan gün sonu penceresindeki [[Harcama ekle]] ve [[Teslim ekle]] ile de girilir. Her hareket denetim kaydına yazılır${seesCash(c) ? ', beklenen nakde işlenir' : ''} ve gün sonunda Asil yönetim paneline satır satır gider.`,
   },
 
   // ——— Satış ve ödeme
@@ -228,7 +228,7 @@ const ENTRIES: Entry[] = [
     show: any('siparis.al', 'paket.yonet'),
     question: 'Siteden gelen online siparişte ödeme alınır mı?',
     answer: () =>
-      'Hayır. Sitedeki sipariş sitede ödenmiştir: [[Sitede ödendi]] yazar, kasada tahsil edilmez ve lafmaliyet’in satış listesine girmez. Gelince zil çalar ve üstte şerit çıkar; [[Gördüm]] bu cihazdaki zili susturur, sipariş [[Siparişler › Online]]’da durur.',
+      'Hayır. Sitedeki sipariş sitede ödenmiştir: [[Sitede ödendi]] yazar, kasada tahsil edilmez ve Asil yönetim panelinin satış listesine girmez. Gelince zil çalar ve üstte şerit çıkar; [[Gördüm]] bu cihazdaki zili susturur, sipariş [[Siparişler › Online]]’da durur.',
   },
   {
     id: 'platform',
@@ -254,7 +254,7 @@ const ENTRIES: Entry[] = [
     show: all,
     question: 'İnternet giderse satış durur mu?',
     answer: () =>
-      'Hayır. Kasa kendi bilgisayarında çalışır: satış, masa, ödeme ve Pavo internetsiz sürer. Dışarı gidecek kayıtlar (lafmaliyet gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
+      'Hayır. Kasa kendi bilgisayarında çalışır: satış, masa, ödeme ve Pavo internetsiz sürer. Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
   },
   {
     id: 'yazarkasa',
@@ -306,16 +306,16 @@ const ENTRIES: Entry[] = [
     show: any('rapor.maliyet'),
     question: 'Ürünlerin maliyeti ve kârı nerede?',
     answer: () =>
-      '[[Raporlar › Ürünler]]’deki [[Brüt kâr]] sütununda ve patron panelinin en çok satanlarında. Maliyetler lafmaliyet’teki reçetelerden gelir; reçetesi girilmemiş üründe kâr yazmaz. Bu rakamları yalnız maliyet yetkisi olanlar görür.',
+      '[[Raporlar › Ürünler]]’deki [[Brüt kâr]] sütununda ve patron panelinin en çok satanlarında. Maliyetler Asil yönetim panelindeki reçetelerden gelir; reçetesi girilmemiş üründe kâr yazmaz. Bu rakamları yalnız maliyet yetkisi olanlar görür.',
   },
   {
     id: 'lafmaliyet',
     group: 'ekip',
     show: any('rapor.gor', 'senkron.yonet'),
-    question: 'lafmaliyet’e ne gider?',
+    question: 'Asil yönetim paneline ne gider?',
     answer: (c) =>
       `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider. Sitede ödenmiş online siparişler satış listesine girmez. İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
-        c.can('senkron.yonet') || c.can('ayar.yonet') ? 'Gönderimin durumu [[Yönetim › Site ve lafmaliyet]]’te.' : 'Satış listesi [[Raporlar › lafmaliyet aktarımı]]’nda.'
+        c.can('senkron.yonet') || c.can('ayar.yonet') ? 'Gönderimin durumu [[Yönetim › Site ve Asil paneli]]’nde.' : 'Satış listesi [[Raporlar › Asil paneline aktarım]]’da.'
       }`,
   },
   {

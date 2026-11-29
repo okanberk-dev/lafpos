@@ -125,7 +125,7 @@ describe('gün sonu gönderimi', () => {
       const { row, day } = await m.sendOnce(d.id);
       expect(row.sentAt).toBeNull();
       expect(day.exportedAt).toBeNull();
-      expect(row.lastError).toContain('Adresten lafmaliyet yanıtı gelmedi');
+      expect(row.lastError).toContain('Adresten Asil yönetim paneli yanıtı gelmedi');
       // Kalıcı değil: bir yıl park edilmez
       expect(row.nextAttemptAt - Date.now()).toBeLessThan(86400_000);
     }
@@ -147,12 +147,12 @@ describe('gün sonu gönderimi', () => {
   it('hata metinleri: 404 yanlış adres, gövdesiz 503 geçici, not_configured 503 anahtar yok, 401 imza; wrong_branch şubeyi söyler', async () => {
     const m = await mod();
     const cases: [Reply, string][] = [
-      [{ status: 404, body: null }, 'adreste lafmaliyet yok'],
-      [{ status: 503, body: null }, 'lafmaliyet şu an yanıt vermiyor'],
-      [{ status: 503, body: { error: 'not_configured' } }, `lafmaliyet'te ${PANEL_ANAHTAR_METNI} tanımlı değil`],
+      [{ status: 404, body: null }, 'adreste Asil yönetim paneli yok'],
+      [{ status: 503, body: null }, 'Asil yönetim paneli şu an yanıt vermiyor'],
+      [{ status: 503, body: { error: 'not_configured' } }, `Asil yönetim panelinde ${PANEL_ANAHTAR_METNI} tanımlı değil`],
       [{ status: 401, body: { error: 'unauthorized' } }, 'kasa bilgisayarının saati doğru mu (±5 dk)'],
-      [{ status: 409, body: { error: 'wrong_branch', sube: 'tuzla', expected: 'marina' } }, 'bu kasa "tuzla" şubesine ayarlı, lafmaliyet yalnız "marina" şubesini alıyor'],
-      [{ status: 400, body: { error: 'invalid', field: 'lines.0.qty' } }, "AsilPOS'u ve lafmaliyet'i güncelleyip"],
+      [{ status: 409, body: { error: 'wrong_branch', sube: 'tuzla', expected: 'marina' } }, 'bu kasa "tuzla" şubesine ayarlı, Asil yönetim paneli yalnız "marina" şubesini alıyor'],
+      [{ status: 400, body: { error: 'invalid', field: 'lines.0.qty' } }, "AsilPOS'u ve Asil yönetim panelini güncelleyip"],
     ];
     for (const [reply, text] of cases) {
       replies.push(reply);
@@ -168,11 +168,11 @@ describe('gün sonu gönderimi', () => {
   it('ağ hatası Türkçe: "fetch failed" yazılmaz', async () => {
     const { networkErrorText } = await import('../server/sync/lafmaliyet');
     const refused = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
-    expect(networkErrorText(refused)).toBe("lafmaliyet'e ulaşılamadı: bağlantı kurulamadı (internet) [ECONNREFUSED]");
+    expect(networkErrorText(refused)).toBe("Asil yönetim paneline ulaşılamadı: bağlantı kurulamadı (internet) [ECONNREFUSED]");
     const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
     expect(networkErrorText(dns)).toContain('adres bulunamadı');
-    expect(networkErrorText(new DOMException('aborted', 'TimeoutError'))).toBe('lafmaliyet zamanında yanıt vermedi');
-    expect(networkErrorText(new TypeError('fetch failed'))).toMatch(/^lafmaliyet'e ulaşılamadı/);
+    expect(networkErrorText(new DOMException('aborted', 'TimeoutError'))).toBe('Asil yönetim paneli zamanında yanıt vermedi');
+    expect(networkErrorText(new TypeError('fetch failed'))).toMatch(/^Asil yönetim paneline ulaşılamadı/);
     expect(networkErrorText(new Error('beklenmeyen'))).toBe('beklenmeyen');
   });
 
