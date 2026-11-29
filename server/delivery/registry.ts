@@ -3,6 +3,7 @@ import { env } from '../env';
 import { configFrom } from '../env-config';
 import { platformVars } from '../lib/platform-anahtar';
 import { getSyncState, setSyncState } from '../lib/settings';
+import { kasaSubesi } from '../lib/sube';
 import type { PlatformAdapter } from './adapter';
 import { getirAdapter } from './getir';
 import { trendyolAdapter } from './trendyol';
@@ -13,6 +14,15 @@ import { yemeksepetiAdapter } from './yemeksepeti';
  * yalnız kendi gelen kutusunu ister (docs/PAKET-PLATFORMLARI.md). Eski kimlik zararsızdır: girişe dek sipariş alınmaz
  */
 const GETIR_RESTAURANT_KEY = 'platform.getir.restaurant';
+/** Yemeksepeti POS kimliğinin AsilPOS Uzaktan'daki son kaydı (kimlik değişince eskisi bırakılır) */
+const YEMEKSEPETI_KAYIT_KEY = 'platform.yemeksepeti.kayit';
+const yemeksepetiKayitHafizasi = {
+  load: () => {
+    const v = getSyncState<{ remoteId?: unknown; at?: unknown }>(YEMEKSEPETI_KAYIT_KEY);
+    return v && typeof v.remoteId === 'string' && v.remoteId && typeof v.at === 'number' ? { remoteId: v.remoteId, at: v.at } : null;
+  },
+  save: (v: { remoteId: string; at: number } | null) => setSyncState(YEMEKSEPETI_KAYIT_KEY, v),
+};
 
 /**
  * Gerçek bağdaştırıcılar: anahtarları `.env`'den (server/env-config.ts) okur; Trendyol ve Yemeksepeti'nin anahtarları
@@ -43,7 +53,7 @@ const adapters: Partial<Record<PlatformId, PlatformAdapter>> = {
 export function rebuildCloudAdapters(platforms: readonly ('trendyol' | 'yemeksepeti')[] = ['trendyol', 'yemeksepeti']) {
   const c = configFrom(platformVars());
   if (platforms.includes('trendyol')) adapters.trendyol = trendyolAdapter(c.trendyol);
-  if (platforms.includes('yemeksepeti')) adapters.yemeksepeti = yemeksepetiAdapter({ ...c.yemeksepeti, cloudUrl: env.cloudUrl, cloudSecret: env.cloudSecret });
+  if (platforms.includes('yemeksepeti')) adapters.yemeksepeti = yemeksepetiAdapter({ ...c.yemeksepeti, cloudUrl: env.cloudUrl, cloudSecret: env.cloudSecret, kayitHafizasi: yemeksepetiKayitHafizasi, sube: kasaSubesi });
 }
 rebuildCloudAdapters();
 

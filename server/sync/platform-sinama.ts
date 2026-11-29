@@ -4,6 +4,7 @@ import { PANEL_ADI, PANEL_PLATFORMLARI, PANEL_SURUMU, type PanelGorunumu, type P
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { PlatformHttpError } from '../delivery/adapter';
 import { adapterFor } from '../delivery/registry';
+import { YemeksepetiKayitError, YemeksepetiMerkezError } from '../delivery/yemeksepeti';
 import { platformSettings, setPlatformModeBySystem } from '../delivery/service';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -96,6 +97,8 @@ export function panelSilindi(t: Tx, fx: Effects, platform: PanelPlatform) {
 
 /** Platformun yanıtı → sabit sonuç kodu (hata metni hiçbir yere taşınmaz) */
 export function sinamaKodu(e: unknown): Exclude<SinamaSonucu, 'ok' | 'bekliyor' | 'eksik'> {
+  if (e instanceof YemeksepetiMerkezError) return 'merkez';
+  if (e instanceof YemeksepetiKayitError) return 'kayit';
   if (!(e instanceof PlatformHttpError)) return 'hata';
   if (e.status === 401 || e.status === 403) return 'yetki';
   // 0: bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx: platform ayakta değil; 429: istek sınırı (yoklama da aynı
@@ -123,6 +126,8 @@ const SONUC_METNI: Record<Exclude<SinamaSonucu, 'bekliyor'>, string> = {
   ag: 'platforma ulaşılamadı, yeniden denenecek',
   eksik: 'zorunlu bilgi eksik',
   hata: 'platform beklenmeyen bir yanıt verdi',
+  merkez: 'entegratör bilgileri AsilPOS Uzaktan’da tanımlı değil',
+  kayit: 'POS kimliği başka şubeye kayıtlı',
 };
 
 /**
@@ -152,7 +157,7 @@ function sonucuIsle(platform: PanelPlatform, iz: string, sonuc: Exclude<SinamaSo
     if (sonuc !== s.sonuc) {
       fx.audit(t, {
         action: 'ayar.platform-sinama',
-        severity: sonuc === 'yetki' || sonuc === 'eksik' || sonuc === 'hata' ? 'uyari' : 'info',
+        severity: sonuc === 'yetki' || sonuc === 'eksik' || sonuc === 'hata' || sonuc === 'kayit' ? 'uyari' : 'info',
         entity: 'platform',
         entityId: platform,
         message: `${PLATFORM_LABEL[platform]} bağlantısı sınandı: ${SONUC_METNI[sonuc]}`,
@@ -212,7 +217,8 @@ async function tur(opts: { zorla?: boolean; now?: number }) {
         k.platformlar[p] = { ...s, canli: true };
         changed = true;
       }
-      if (opts.zorla || s.sonuc === 'ag' || s.sonuc === 'bekliyor') sinanacak.push([p, iz]);
+      // `merkez`: entegratörün bilgileri Uzaktan'a girilince sahip bir şey yapmadan sınama geçsin diye her turda yeniden
+      if (opts.zorla || s.sonuc === 'ag' || s.sonuc === 'bekliyor' || s.sonuc === 'merkez') sinanacak.push([p, iz]);
     }
     if (changed) yaz(t, k);
     return changed;

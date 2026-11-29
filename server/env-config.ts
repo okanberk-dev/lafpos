@@ -50,15 +50,15 @@ export function configFrom(vars: Record<string, string | undefined>) {
 
     /**
      * Yemeksepeti (Delivery Hero POS middleware): siparişler AsilPOS Uzaktan aktarıcısına (Vercel) iter, kasa oradan çeker
-     * (ASILPOS_CLOUD_URL ve ASILPOS_CLOUD_SECRET de gerekir); kabul, ret ve aşama kasadan middleware'e
+     * (ASILPOS_CLOUD_URL ve ASILPOS_CLOUD_SECRET de gerekir); kabul, ret ve aşama kasadan Uzaktan üzerinden middleware'e.
+     * Entegratörün kullanıcı adı, parolası ve plugin anahtarı yalnız Uzaktan'da durur (çok restoranlı yapı, 29 Kasım
+     * 2026); kasada eski YEMEKSEPETI_MW_URL / _USERNAME / _PASSWORD satırları okunmaz
      */
     yemeksepeti: {
-      /** Delivery Hero'nun verdiği middleware adresi (ör. https://integration-middleware.stg.restaurant-partners.com) */
-      mwUrl: (vars.YEMEKSEPETI_MW_URL ?? '').trim().replace(/\/+$/, ''),
-      username: (vars.YEMEKSEPETI_USERNAME ?? '').trim(),
-      password: (vars.YEMEKSEPETI_PASSWORD ?? '').trim(),
-      /** Restoranın Delivery Hero'daki POS kimliği (remoteId); aktarıcı yalnız bunu kabul eder */
+      /** Restoranın Delivery Hero'daki POS kimliği (remoteId); Asil yönetim panelinde üretilir */
       remoteId: (vars.YEMEKSEPETI_REMOTE_ID ?? '').trim(),
+      /** Yemeksepeti restoran kodu (ör. a83x); isteğe bağlı, bilgi için */
+      restoranKodu: (vars.YEMEKSEPETI_RESTORAN_KODU ?? '').trim(),
     },
     /**
      * Getir Yemek (GetirFood API): Getir'in verdiği uygulama anahtarı ve restoran anahtarı; siparişler AsilPOS Uzaktan

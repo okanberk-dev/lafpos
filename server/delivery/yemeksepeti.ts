@@ -1,27 +1,39 @@
 import { tl } from '@shared/money';
 import { PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload } from '@shared/platforms';
+import { trustedCallback, YS_REMOTE_ID, type YsSinama } from '@shared/yemeksepeti-mw';
 import { kafeFetch } from '../lib/kafe-anahtari';
 import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
+export { trustedCallback };
+
 /**
- * Yemeksepeti (Delivery Hero POS middleware) bağdaştırıcısı. Platform siparişi kasaya değil herkese açık bir adrese
- * iter: AsilPOS Uzaktan (Vercel, api/uzaktan.ts `yemeksepeti/*`) siparişi JWT ile doğrulayıp Redis'teki gelen kutusuna
- * koyar ve `remoteOrderId` ile hemen yanıtlar; kasa gelen kutusunu imzalı olarak 20 saniyede bir çeker, işler ve
- * siler. Kabul, ret ve aşamalar kasadan middleware'e gider (`POST /v2/login` jetonuyla; sipariş gövdesindeki
- * `callbackUrls` varsa o adreslere). Belgeler: calisma/arastirma/paket-platformlari/yemeksepeti-dh/*.yaml
- * (calisma-notlari dalı): plugin.yaml (bize gelenler), mw.yaml ve shared.yaml (bizim gönderdiklerimiz).
+ * Yemeksepeti (Delivery Hero POS middleware) bağdaştırıcısı. Platform siparişi kasaya değil herkese açık tek bir adrese
+ * iter: AsilPOS Uzaktan (Vercel, api/uzaktan.ts `yemeksepeti/*`) siparişi JWT ile doğrulayıp restoranın Redis'teki gelen
+ * kutusuna koyar ve `remoteOrderId` ile hemen yanıtlar; kasa gelen kutusunu imzalı olarak 20 saniyede bir çeker, işler
+ * ve siler.
+ *
+ * Çok restoranlı yapı (29 Kasım 2026): Delivery Hero kullanıcı adını, parolayı ve plugin anahtarını restorana değil
+ * entegratöre (NextGen Yazılım) verir; üçü yalnız AsilPOS Uzaktan'ın ortamında durur, kasaya hiç gelmez. Kasanın tek
+ * Yemeksepeti bilgisi restoranın POS kimliğidir (remoteId; Asil yönetim panelinden gelir). Kasa kimliği Uzaktan'a
+ * kaydeder (`POST /api/yemeksepeti/kayit`); kabul, ret ve aşamaları Uzaktan'a imzalı olarak verir, Uzaktan entegratörün
+ * jetonuyla middleware'e iletir (`POST /api/yemeksepeti/mw/durum`; sipariş gövdesindeki `callbackUrls` varsa o
+ * adreslere). Belgeler: Delivery Hero "POS Plugin API" (bize gelenler) ve "POS Middleware API" (bizim gönderdiklerimiz).
  */
 
 export interface YemeksepetiConfig {
-  mwUrl: string;
-  username: string;
-  password: string;
+  /** Restoranın POS kimliği (remoteId) */
   remoteId: string;
+  /** Yemeksepeti restoran kodu (ör. a83x; isteğe bağlı, kayda bilgi olarak gider) */
+  restoranKodu?: string;
   cloudUrl: string;
   cloudSecret: string;
+  /** Son kaydedilen POS kimliği (kimlik değişince ya da silinince eskisi Uzaktan'da bırakılır); registry sync_state'te tutar */
+  kayitHafizasi?: { load(): { remoteId: string; at: number } | null; save(v: { remoteId: string; at: number } | null): void };
+  /** Kasanın şubesi (kayıt ve middleware istekleri şubeyle imzalı sorguda) */
+  sube?: () => string | null;
 }
 
-export const yemeksepetiConfigured = (c: YemeksepetiConfig) => !!(c.mwUrl && c.username && c.password && c.remoteId && c.cloudUrl && c.cloudSecret.length >= 32);
+export const yemeksepetiConfigured = (c: YemeksepetiConfig) => !!(c.remoteId && YS_REMOTE_ID.test(c.remoteId) && c.cloudUrl && c.cloudSecret.length >= 32);
 
 // ─── Delivery Hero sipariş gövdesi (plugin.yaml / pluginOrder.yaml; alanlar isteğe bağlı okunur) ────────────────
 
@@ -293,76 +305,104 @@ export const DH_REJECT_REASONS: Record<string, string> = {
 };
 export const DH_REJECT_OTHER = 'TOO_BUSY';
 
-// ─── Middleware istemcisi ───────────────────────────────────────────────────
+// ─── Middleware (AsilPOS Uzaktan üzerinden) ──────────────────────────────────
 
 export class YemeksepetiHttpError extends PlatformHttpError {}
 
-async function request(url: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<{ status: number; json: unknown }> {
-  const ctrl = new AbortController();
-  const timeoutMs = init.timeoutMs ?? 8000;
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...init, signal: ctrl.signal }).catch((e) => {
-      throw networkError(e, timeoutMs);
-    });
-    const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs);
-    });
-    let json: unknown = null;
-    try {
-      json = raw ? JSON.parse(raw) : null;
-    } catch {
-      json = raw;
-    }
-    return { status: res.status, json };
-  } finally {
-    clearTimeout(timer);
+/** Uzaktan'da entegratörün bilgileri eksik (sistemi kuranın işi; bağlantı sınamasında `merkez`) */
+export class YemeksepetiMerkezError extends YemeksepetiHttpError {
+  constructor() {
+    super(503, "Yemeksepeti entegratör bilgileri AsilPOS Uzaktan'da tanımlı değil");
+  }
+}
+
+/** POS kimliği başka şubeye kayıtlı (bağlantı sınamasında `kayit`) */
+export class YemeksepetiKayitError extends YemeksepetiHttpError {
+  constructor() {
+    super(409, 'Bu POS kimliği başka şubeye kayıtlı');
   }
 }
 
 function explain(status: number, json: unknown): string {
-  const msg = json && typeof json === 'object' ? ((json as { message?: string }).message ?? (json as { code?: string }).code) : typeof json === 'string' ? json.slice(0, 120) : null;
+  const o = json && typeof json === 'object' ? (json as { message?: string; code?: string; error?: string }) : null;
+  const msg = o ? (o.message ?? o.error ?? o.code) : typeof json === 'string' ? json.slice(0, 120) : null;
   const why = status === 401 || status === 403 ? 'kimlik reddedildi' : status === 409 ? 'sipariş bu durumda değil' : status === 404 ? 'sipariş bulunamadı' : `HTTP ${status}`;
   return msg ? `${why}: ${msg}` : why;
 }
 
-/** Jeton: `POST /v2/login` (client_credentials); süresi dolmadan yenilenir, 401'de bir kez yeniden alınır */
-export class YemeksepetiClient {
-  private token: { value: string; expiresAt: number } | null = null;
+/** Uzaktan'ın Yemeksepeti adresi; şube ve restoran imzalı sorguda */
+function cloudUrlFor(c: YemeksepetiConfig, path: string, restoran = false): URL {
+  const url = new URL(`${c.cloudUrl}/api/yemeksepeti/${path}`);
+  const sube = c.sube?.();
+  if (sube) url.searchParams.set('sube', sube);
+  if (restoran && c.remoteId) url.searchParams.set('restoran', c.remoteId);
+  return url;
+}
+
+/** Kaydın yenilenme aralığı: Uzaktan'da 30 gün tutulur, kasa günde bir yeniler */
+export const YS_KAYIT_YENILE_MS = 24 * 3600_000;
+
+/**
+ * Uzaktan üzerinden middleware: kayıt, bağlantı sınaması ve durum bildirimi. Entegratörün jetonu Uzaktan'da kalır; kasa
+ * yalnız kafe anahtarıyla imzalar
+ */
+export class YemeksepetiRelay {
+  /** Bu süreçte kaydedilen kimlik ve anı (sync_state'teki kayıtla birlikte) */
+  private kayitli: { remoteId: string; at: number } | null = null;
   constructor(private readonly c: YemeksepetiConfig) {}
 
-  private async login(timeoutMs?: number): Promise<string> {
-    const body = new URLSearchParams({ username: this.c.username, password: this.c.password, grant_type: 'client_credentials' });
-    const { status, json } = await request(`${this.c.mwUrl}/v2/login`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), timeoutMs });
-    const out = json as { access_token?: string; expires_in?: number } | null;
-    if (status !== 200 || !out?.access_token) throw new YemeksepetiHttpError(status, `giriş olmadı (${explain(status, json)})`);
-    this.token = { value: out.access_token, expiresAt: Date.now() + Math.max(60, (out.expires_in ?? 1800) - 60) * 1000 };
-    return this.token.value;
-  }
-
-  private async bearer(fresh = false): Promise<string> {
-    if (!fresh && this.token && this.token.expiresAt > Date.now()) return this.token.value;
-    return this.login();
-  }
-
-  /** Middleware'e JSON gönderir; 401'de jetonu yenileyip bir kez daha dener */
-  async post(url: string, body: unknown): Promise<unknown> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const token = await this.bearer(attempt > 0);
-      const { status, json } = await request(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-      if (status >= 200 && status < 300) return json;
-      if (status === 401 && attempt === 0) continue;
-      throw new YemeksepetiHttpError(status, explain(status, json));
-    }
-    throw new YemeksepetiHttpError(401, 'kimlik reddedildi');
+  /**
+   * POS kimliğini Uzaktan'a kaydeder (gerekirse): kimlik değiştiyse, hiç kaydedilmediyse ya da son kayıt bir günden
+   * eskiyse. Kimlik silindiyse eskisi bırakılır. Hata fırlatır (kayıt olmadan sipariş gelmez); 409 başka şubeye kayıtlı
+   */
+  async register(now = Date.now(), force = false): Promise<void> {
+    if (!this.c.cloudUrl || this.c.cloudSecret.length < 32) return;
+    const prev = this.kayitli ?? this.c.kayitHafizasi?.load() ?? null;
+    const remoteId = YS_REMOTE_ID.test(this.c.remoteId) ? this.c.remoteId : '';
+    if (!force && prev && prev.remoteId === remoteId && now - prev.at < YS_KAYIT_YENILE_MS) return;
+    if (!remoteId && !prev?.remoteId) return;
+    const onceki = prev?.remoteId && prev.remoteId !== remoteId ? prev.remoteId : undefined;
+    const { status, json } = await kafeFetch(this.c.cloudSecret, 'POST', cloudUrlFor(this.c, 'kayit'), { ...(remoteId ? { remoteId } : {}), ...(this.c.restoranKodu ? { kod: this.c.restoranKodu } : {}), ...(onceki ? { onceki } : {}) }).catch((e) => {
+      throw networkError(e, 8000);
+    });
+    if (status === 409) throw new YemeksepetiKayitError();
+    if (status !== 200) throw new YemeksepetiHttpError(status, `POS kimliği AsilPOS Uzaktan'a kaydedilemedi (${explain(status, json)})`);
+    const next = remoteId ? { remoteId, at: now } : null;
+    this.kayitli = next ?? { remoteId: '', at: now };
+    this.c.kayitHafizasi?.save(next);
   }
 
   /**
-   * Bağlantı sınaması: yalnız giriş isteği (`POST /v2/login`), her seferinde yeniden. Jeton alır; siparişe, gelen
-   * kutusuna ve restoranın açık/kapalı durumuna dokunmaz (kabul ve ret çağrılarından önce zaten yapılan istek)
+   * Siparişin geri çağrı adresine bildirim (Uzaktan iletir): Uzaktan'ın yanıtı `{ durum, yanit }` (middleware'in durum
+   * kodu). Middleware 2xx değilse ya da Uzaktan reddederse `YemeksepetiHttpError`
+   */
+  async post(url: string, token: string, body: Record<string, unknown>): Promise<void> {
+    const { status, json } = await kafeFetch(this.c.cloudSecret, 'POST', cloudUrlFor(this.c, 'mw/durum'), { remoteId: this.c.remoteId, token, url, govde: body }).catch((e) => {
+      throw networkError(e, 8000);
+    });
+    if (status === 503 && (json as { code?: unknown } | null)?.code === 'merkez') throw new YemeksepetiMerkezError();
+    if (status !== 200) throw new YemeksepetiHttpError(status, explain(status, json));
+    const r = json as { durum?: unknown; yanit?: unknown } | null;
+    const durum = typeof r?.durum === 'number' ? r.durum : 502;
+    if (durum < 200 || durum >= 300) throw new YemeksepetiHttpError(durum, explain(durum, r?.yanit));
+  }
+
+  /**
+   * Bağlantı sınaması: kayıt (gerekirse) ve Uzaktan'ın entegratör bilgileriyle `POST /v2/login`'i. Siparişe ve gelen
+   * kutusuna dokunmaz. Geçmezse `PlatformHttpError` (401 bilgiler reddedildi, 503 ulaşılamadı) ya da merkez/kayıt hatası
    */
   async probe(timeoutMs?: number): Promise<void> {
-    await this.login(timeoutMs);
+    await this.register(Date.now(), true);
+    const { status, json } = await kafeFetch(this.c.cloudSecret, 'POST', cloudUrlFor(this.c, 'mw/sina', true), {}, timeoutMs).catch((e) => {
+      throw networkError(e, timeoutMs ?? 8000);
+    });
+    if (status !== 200) throw new YemeksepetiHttpError(status === 401 ? 502 : status, `AsilPOS Uzaktan sınamayı yapamadı (${explain(status, json)})`);
+    const sonuc = (json as { sonuc?: YsSinama } | null)?.sonuc;
+    if (sonuc === 'ok') return;
+    if (sonuc === 'merkez') throw new YemeksepetiMerkezError();
+    if (sonuc === 'kayit') throw new YemeksepetiKayitError();
+    if (sonuc === 'yetki') throw new YemeksepetiHttpError(401, 'Delivery Hero entegratör bilgilerini kabul etmedi');
+    throw new YemeksepetiHttpError(503, "Yemeksepeti middleware'ine ulaşılamadı");
   }
 }
 
@@ -417,53 +457,25 @@ export function acceptanceTime(courier: PlatformCourier, prepMinutes: number, ti
   return new Date(wanted && wanted > ready ? wanted : ready).toISOString();
 }
 
-/**
- * Geri çağrı adresi yalnız middleware ile aynı alan adındaysa (ve aynı şemayla) kullanılır: gelen kutusundaki adres
- * restoranın jetonunu başka bir sunucuya taşımasın
- */
-export function trustedCallback(url: string | undefined, mwUrl: string): string | null {
-  if (!url) return null;
-  let u: URL;
-  let mw: URL;
-  try {
-    u = new URL(url);
-    mw = new URL(mwUrl);
-  } catch {
-    return null;
-  }
-  if (u.username || u.password) return null;
-  if (u.protocol !== mw.protocol || (u.protocol !== 'https:' && u.hostname !== mw.hostname)) return null;
-  if (u.hostname === mw.hostname) return u.toString();
-  // IP adresinde yalnız tam eşleşme; alan adında kayıtlı kök (".com.tr" gibi iki etiketli uzantıda son üç etiket)
-  if (/^[\d.]+$/.test(mw.hostname) || mw.hostname.includes(':')) return null;
-  const labels = mw.hostname.split('.');
-  const twoLevel = labels.length >= 3 && SECOND_LEVEL.has(labels.at(-2)!);
-  const base = labels.slice(twoLevel ? -3 : -2).join('.');
-  return labels.length >= (twoLevel ? 3 : 2) && u.hostname.endsWith(`.${base}`) ? u.toString() : null;
-}
-/** "com.tr", "co.uk" gibi iki etiketli uzantıların ikinci etiketi: kök bir etiket daha içeri alınır */
-const SECOND_LEVEL = new Set(['com', 'co', 'net', 'org', 'gov', 'edu', 'gen', 'biz', 'info', 'web', 'av', 'bel', 'pol', 'k12', 'tv', 'name', 'tel', 'ac', 'or', 'ne', 'go']);
-
-const untrusted = (what: string) => new YemeksepetiHttpError(400, `${what} adresi middleware alan adında değil; güvenilmedi`);
-
-export function yemeksepetiAdapter(c: YemeksepetiConfig, client = new YemeksepetiClient(c)): PlatformAdapter {
-  const cb = (d: Data, key: keyof NonNullable<Data['callbackUrls']>, what: string): string | null => {
-    const raw = d.callbackUrls?.[key];
-    if (!raw) return null;
-    const ok = trustedCallback(raw, c.mwUrl);
-    if (!ok) throw untrusted(what);
-    return ok;
-  };
+export function yemeksepetiAdapter(c: YemeksepetiConfig, client = new YemeksepetiRelay(c)): PlatformAdapter {
+  // Adresin middleware alan adında olduğunu Uzaktan denetler (entegratörün middleware adresi yalnız orada); kasa
+  // yalnız adresin var olup olmadığına bakar (yoksa o bildirim gönderilmez)
+  const cb = (d: Data, key: keyof NonNullable<Data['callbackUrls']>): string | null => d.callbackUrls?.[key] || null;
+  const tokenOf = (order: PlatformOrderPayload) => dataOf(order).token ?? order.externalId;
   return {
     platform: 'yemeksepeti',
     label: PLATFORM_LABEL.yemeksepeti,
     configured: () => yemeksepetiConfigured(c),
     /**
-     * Bağlantı sınaması: middleware'e giriş (kullanıcı adı ve parolayı Yemeksepeti doğrular). Restoranın POS kimliği
-     * bu istekle sınanmaz (giriş onu sormaz); aktarıcıya (AsilPOS Uzaktan) da gidilmez, o yoklamada görünür
+     * Bağlantı sınaması: POS kimliğinin kaydı ve Uzaktan'ın entegratör bilgileriyle middleware girişi
+     * (`POST /v2/login`). Siparişe ve gelen kutusuna dokunmaz
      */
     probe: (timeoutMs) => client.probe(timeoutMs),
+    /** POS kimliğini Uzaktan'a kaydeder (değiştiyse ya da bir günden eskiyse; bağlantı turunda ve yoklamada) */
+    register: () => client.register(),
     async poll(_since, now) {
+      // Kayıt olmadan Delivery Hero'nun siparişi bu restorana yönlendirilmez; kaydın hatası yoklamayı durdurmaz
+      await client.register().catch(() => undefined);
       const items = await fetchInbox(c);
       const orders: PlatformOrderPayload[] = [];
       const cancelled: string[] = [];
@@ -478,7 +490,7 @@ export function yemeksepetiAdapter(c: YemeksepetiConfig, client = new Yemeksepet
         // Başka restoranın kimliği: atlanır ve kutuda bırakılır ama bildirilir (yanlış ayarda siparişler sessizce kaybolmasın)
         if (item.remoteId && c.remoteId && item.remoteId !== c.remoteId) {
           foreign.add(item.id);
-          invalid.push({ externalId: token, error: `başka restoranın kimliği (${item.remoteId}); bu kasanın YEMEKSEPETI_REMOTE_ID'si ${c.remoteId}, kayıt gelen kutusunda o restorana bırakıldı` });
+          invalid.push({ externalId: token, error: `başka restoranın kimliği (${item.remoteId}); bu kasanın POS kimliği ${c.remoteId}, kayıt gelen kutusunda o restorana bırakıldı` });
           continue;
         }
         if (item.kind === 'order') {
@@ -497,38 +509,38 @@ export function yemeksepetiAdapter(c: YemeksepetiConfig, client = new Yemeksepet
     },
     async accept(order, prepMinutes) {
       const d = dataOf(order);
-      const url = cb(d, 'orderAcceptedUrl', 'Kabul');
+      const url = cb(d, 'orderAcceptedUrl');
       // Geri çağrı adresi yok: dolaylı akış, sipariş tablette kabul edildi; platforma gönderilecek bir şey yok
       if (!url) return;
-      await client.post(url, { status: 'order_accepted', acceptanceTime: acceptanceTime(order.courier, prepMinutes, d.times), remoteOrderId: d.token ?? order.externalId });
+      await client.post(url, tokenOf(order), { status: 'order_accepted', acceptanceTime: acceptanceTime(order.courier, prepMinutes, d.times), remoteOrderId: tokenOf(order) });
     },
     async reject(order, reason, opts) {
       const d = dataOf(order);
-      const url = cb(d, 'orderRejectedUrl', 'Ret');
+      const url = cb(d, 'orderRejectedUrl');
       if (!url) throw new YemeksepetiHttpError(409, 'sipariş Yemeksepeti tabletinde kabul edildi; ret ve iptal tabletten yapılır');
       // Kabulden sonra kasadan iptal: neden kodları kurye ve teslim olaylarına özgü (belge), kasanın iptali karşılamaz
       if (opts?.afterAccept) throw new YemeksepetiHttpError(409, 'kabul edilmiş siparişin iptali kasadan gönderilmez; Yemeksepeti uygulamasından iptal edin');
       let code = d.test ? 'TEST_ORDER' : (DH_REJECT_REASONS[reason] ?? DH_REJECT_OTHER);
       // Adres dışı yalnız kendi kuryemizde geçerli (belge: Vendor Delivery)
       if (code === 'OUTSIDE_DELIVERY_AREA' && order.courier !== 'restoran') code = DH_REJECT_OTHER;
-      await client.post(url, { status: 'order_rejected', reason: code, message: reason });
+      await client.post(url, tokenOf(order), { status: 'order_rejected', reason: code, message: reason });
     },
     async notify(order, status: PlatformNotify, courier) {
       const d = dataOf(order);
       if (courier === 'platform') {
         // Yemeksepeti kuryesi: yalnız "hazır" (preparation-completed), o da adres verildiyse; alma ve teslimi platform yazar
         if (status !== 'hazir') return false;
-        const url = cb(d, 'orderPreparedUrl', 'Hazır');
+        const url = cb(d, 'orderPreparedUrl');
         if (!url) return false;
-        await client.post(url, {});
+        await client.post(url, tokenOf(order), {});
         return true;
       }
       // Kendi kuryemiz ve gel-al: "alındı" bir kez, yolda adımında (teslime doğrudan geçilse de aşama turu yoldan
       // geçer); adres yoksa gönderilmez (belge: "If the URL is not present, you should skip it")
       if (status !== 'yolda') return false;
-      const url = cb(d, 'orderPickedUpUrl', 'Alındı');
+      const url = cb(d, 'orderPickedUpUrl');
       if (!url) return false;
-      await client.post(url, { status: 'order_picked_up' });
+      await client.post(url, tokenOf(order), { status: 'order_picked_up' });
       return true;
     },
   };

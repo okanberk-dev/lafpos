@@ -18,9 +18,11 @@ export type PanelPlatform = (typeof PANEL_PLATFORMLARI)[number];
 /**
  * Bağlantı sınamasının sonucu (kasada saklanan): `ok` platform bilgileri kabul etti; `bekliyor` henüz sınanmadı; `yetki`
  * platform bilgileri reddetti (401/403); `ag` platforma ulaşılamadı (ağ, zaman aşımı, 5xx; sonraki bağlantı sorusunda
- * yeniden denenir); `eksik` zorunlu alan eksik (bağdaştırıcı yapılandırılmış değil, istek atılmaz); `hata` başka hata
+ * yeniden denenir); `eksik` zorunlu alan eksik (bağdaştırıcı yapılandırılmış değil, istek atılmaz); `hata` başka hata;
+ * `merkez` (Yemeksepeti) entegratörün bilgileri AsilPOS Uzaktan'da tanımlı değil (sahibin değil, sistemi kuranın işi);
+ * `kayit` (Yemeksepeti) restoranın POS kimliği başka şubeye kayıtlı
  */
-export const SINAMA_SONUCLARI = ['ok', 'bekliyor', 'yetki', 'ag', 'eksik', 'hata'] as const;
+export const SINAMA_SONUCLARI = ['ok', 'bekliyor', 'yetki', 'ag', 'eksik', 'hata', 'merkez', 'kayit'] as const;
 export type SinamaSonucu = (typeof SINAMA_SONUCLARI)[number];
 
 /** Panele giden ve kasada gösterilen sonuç: sınamanınkiler ve `elle` (sınama geçmişti, platform kasada elle kapatıldı) */
@@ -47,7 +49,7 @@ export interface PanelGorunumu {
 /** Panele giden raporun bir öğesi: `<platform>:<mod>:<sonuc>` (yalnız sabit kodlar) */
 export const pdurumOgesi = (platform: PanelPlatform, mod: PlatformMode, sonuc: PanelSonuc) => `${platform}:${mod}:${sonuc}`;
 /** Panelin öğeyi doğruladığı desen (iki taraf aynı deseni kullanır) */
-export const PDURUM_OGESI = /^(trendyol|yemeksepeti):(kapali|deneme|canli):(ok|bekliyor|yetki|ag|eksik|hata|elle)$/;
+export const PDURUM_OGESI = /^(trendyol|yemeksepeti):(kapali|deneme|canli):(ok|bekliyor|yetki|ag|eksik|hata|merkez|kayit|elle)$/;
 /** Panelin değer özeti (`platform.surum`, sorguda `psurum`) */
 export const PANEL_SURUMU = /^[0-9a-f]{16}$/;
 
@@ -76,14 +78,20 @@ export function panelDurumMetni(platform: PanelPlatform, mod: PlatformMode, sonu
     case 'bekliyor':
       return { metin: 'Bağlantı sınanıyor', ton: 'bilgi' };
     case 'yetki':
-      return { metin: `${PLATFORM_LABEL[platform]} bu bilgileri kabul etmedi: ${PANEL_ADI}ndeki değerleri kontrol edin`, ton: 'hata' };
+      return platform === 'yemeksepeti'
+        ? { metin: "Delivery Hero entegratör bilgilerini kabul etmedi: AsilPOS Uzaktan'daki Yemeksepeti bilgileri kontrol edilmeli (sistemi kuranın işi)", ton: 'hata' }
+        : { metin: `${PLATFORM_LABEL[platform]} bu bilgileri kabul etmedi: ${PANEL_ADI}ndeki değerleri kontrol edin`, ton: 'hata' };
+    case 'merkez':
+      return { metin: "Yemeksepeti entegratör bilgileri AsilPOS Uzaktan'da henüz tanımlı değil (sistemi kuranın işi); tanımlanınca kendiliğinden sınanır", ton: 'uyari' };
+    case 'kayit':
+      return { metin: `Bu POS kimliği başka bir şubeye kayıtlı: ${PANEL_ADI}nde bu şube için yeni kimlik üretin`, ton: 'hata' };
     case 'ag':
       return { metin: `${YONELME[platform]} ulaşılamadı; 10 dakikada bir yeniden denenir`, ton: 'uyari' };
     case 'eksik':
       return {
         metin:
           platform === 'yemeksepeti'
-            ? `Zorunlu bilgi eksik: ${PANEL_ADI}nde bütün alanları doldurun (Yemeksepeti için AsilPOS Uzaktan da kurulu olmalı)`
+            ? `POS kimliği eksik: ${PANEL_ADI}nde Yemeksepeti için POS kimliği üretin (AsilPOS Uzaktan da kurulu olmalı)`
             : `Zorunlu bilgi eksik: ${PANEL_ADI}nde bütün alanları doldurun`,
         ton: 'hata',
       };

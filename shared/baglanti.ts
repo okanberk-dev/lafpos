@@ -141,12 +141,10 @@ export const CONN_GROUPS: ConnGroup[] = [
   {
     id: 'yemeksepeti',
     title: 'Yemeksepeti',
-    desc: 'Delivery Hero’nun verdiği bilgiler; AsilPOS Uzaktan da tanımlı olmalı',
+    desc: 'Restoranın POS kimliği Asil yönetim panelinde üretilir; entegratörün bilgileri AsilPOS Uzaktan’da (merkezde) durur',
     fields: [
-      { key: 'YEMEKSEPETI_MW_URL', label: 'Middleware adresi', kind: 'url' },
-      { key: 'YEMEKSEPETI_USERNAME', label: 'Kullanıcı adı', kind: 'text' },
-      { key: 'YEMEKSEPETI_PASSWORD', label: 'Parola', kind: 'secret' },
-      { key: 'YEMEKSEPETI_REMOTE_ID', label: 'Restoranın POS kimliği', kind: 'text' },
+      { key: 'YEMEKSEPETI_REMOTE_ID', label: 'POS kimliği (remoteId)', kind: 'text' },
+      { key: 'YEMEKSEPETI_RESTORAN_KODU', label: 'Yemeksepeti restoran kodu', kind: 'text', hint: 'Ör. a83x; bilgi için', optional: true },
     ],
   },
   {
@@ -184,7 +182,7 @@ export const connField = (key: string): ConnField | undefined => BY_KEY.get(key)
  */
 export const CLOUD_KEY_GROUPS = [
   { id: 'trendyol', label: 'Trendyol', keys: ['TRENDYOL_SUPPLIER_ID', 'TRENDYOL_API_KEY', 'TRENDYOL_API_SECRET', 'TRENDYOL_EXECUTOR_EMAIL'] },
-  { id: 'yemeksepeti', label: 'Yemeksepeti', keys: ['YEMEKSEPETI_MW_URL', 'YEMEKSEPETI_USERNAME', 'YEMEKSEPETI_PASSWORD', 'YEMEKSEPETI_REMOTE_ID'] },
+  { id: 'yemeksepeti', label: 'Yemeksepeti', keys: ['YEMEKSEPETI_REMOTE_ID', 'YEMEKSEPETI_RESTORAN_KODU'] },
 ] as const;
 export const CLOUD_KEYS: readonly string[] = CLOUD_KEY_GROUPS.flatMap((g) => g.keys);
 

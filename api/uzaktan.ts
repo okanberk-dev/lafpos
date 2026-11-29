@@ -32,6 +32,7 @@ import { CSV_TYPES, type CsvType, csvRows, toCsv } from '../shared/report-csv.js
 import { CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 
@@ -682,7 +683,7 @@ async function inboxPush(item: Record<string, unknown>, key: string, maxAgeMs?: 
  * restoranınınkiler), başka restoranın listesine dokunmaz. `maxAgeMs` verilmişse süresi geçmiş kayıt verilmez, silinir.
  * Yol bu ikisinden değilse null
  */
-async function inboxRoutes(req: Request, url: URL, path: string, prefix: string, lists: (kafe: Kafe) => readonly string[] | Response, maxAgeMs?: number): Promise<Response | null> {
+async function inboxRoutes(req: Request, url: URL, path: string, prefix: string, lists: (kafe: Kafe) => readonly string[] | Response | Promise<readonly string[] | Response>, maxAgeMs?: number): Promise<Response | null> {
   if (path !== `${prefix}/inbox` && path !== `${prefix}/inbox/ack`) return null;
   if (!secret() || secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
   const body = await req.text();
@@ -690,7 +691,7 @@ async function inboxRoutes(req: Request, url: URL, path: string, prefix: string,
   if (kafe instanceof Response) return kafe;
   // Kasanın restoranının listeleri (eski kasada ortak listeyle bütün restoranlarınki): çekim ve silme aynı listelerde.
   // Kendi anahtarı olan şubenin restoranı yalnız o şubenin imzasıyla (api/_kafe.ts)
-  const keys = lists(kafe);
+  const keys = await lists(kafe);
   if (keys instanceof Response) return keys;
   if (path === `${prefix}/inbox` && req.method === 'GET') {
     const items: unknown[] = [];
@@ -743,15 +744,324 @@ async function inboxRoutes(req: Request, url: URL, path: string, prefix: string,
   return fail(404, 'Yok', 'not_found');
 }
 
+// ─── Yemeksepeti: merkezi plugin (entegratörün bilgileri burada, restoranın POS kimliği kayıtta) ──────────────────
+
+/**
+ * Delivery Hero kullanıcı adını, parolayı ve plugin anahtarını (Secret) restorana değil entegratöre (NextGen Yazılım)
+ * verir. Üçü ve middleware adresi yalnız bu projenin ortamında durur: YEMEKSEPETI_MW_URL, YEMEKSEPETI_USERNAME,
+ * YEMEKSEPETI_PASSWORD, YEMEKSEPETI_PLUGIN_SECRET (isteğe bağlı YEMEKSEPETI_CHAIN_CODE: açık/kapalı için zincir kodu).
+ * Hiçbiri kasaya, panele, Redis'e ya da günlüğe gitmez (shared/yemeksepeti-mw.ts).
+ *
+ * Restoranın (şubenin) tek bilgisi POS kimliğidir (remoteId): sahip onu Asil yönetim panelinde Şube ayarları › Paket
+ * servis bağlantıları › Yemeksepeti'de üretir, kasa 10 dakikalık bağlantı sorusuyla alır ve buraya kafe anahtarıyla imzalı
+ * olarak kaydeder (`POST /api/yemeksepeti/kayit?sube=`). Kayıt remoteId → şube eşlemesidir: Delivery Hero'nun siparişi
+ * o restoranın gelen kutusuna girer, yalnız o şubenin kasası çeker. Kayıt yalnız aynı şubenin kasasınca değiştirilir
+ * (başka şubenin kimliği alınamaz: 409). Ortamdaki eski `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` adları da eşleme sayılır.
+ */
+const YS_KAYIT = `${REDIS_ONEKI}ys:kayit:r:`;
+/** Kayıt süresi: kasa en geç günde bir yeniler; kasa kapalı kalsa da bir ay tutulur */
+const YS_KAYIT_TTL_S = 30 * 86400;
+const ysOzet = (v: string, n = 16) => createHash('sha256').update(v, 'utf8').digest('hex').slice(0, n);
+const ysKayitKey = (remoteId: string) => YS_KAYIT + ysOzet(remoteId);
+
+interface YsKayit {
+  remoteId: string;
+  sube: string;
+  /** Yemeksepeti restoran kodu (ör. a83x); bilgi için */
+  kod: string | null;
+  at: number;
+}
+
+/** Kayıt okuması bir dakika bellekte (kasanın 20 saniyelik çekimi her seferinde Redis'e gitmesin; Upstash bütçesi) */
+const ysKayitCache = new Map<string, { at: number; value: YsKayit | null }>();
+async function ysKayitOku(remoteId: string, fresh = false): Promise<YsKayit | null> {
+  const hit = ysKayitCache.get(remoteId);
+  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value;
+  const raw = (await redis('GET', ysKayitKey(remoteId))) as string | null;
+  let value: YsKayit | null = null;
+  try {
+    const v = raw ? (JSON.parse(raw) as YsKayit) : null;
+    value = v && typeof v.sube === 'string' ? v : null;
+  } catch {
+    value = null;
+  }
+  ysKayitCache.set(remoteId, { at: Date.now(), value });
+  return value;
+}
+
+/** Restoranın şubesi: ortamdaki eski ad ya da kayıt; ikisi de yoksa null (bilinmeyen restoran) */
+async function ysRestoranSubesi(remoteId: string): Promise<{ sube: string | null; bilinen: boolean }> {
+  if (yemeksepetiRemoteIds().has(remoteId)) return { sube: restoranSubesi(YS_SUBE_RE, remoteId), bilinen: true };
+  const k = await ysKayitOku(remoteId);
+  return k ? { sube: k.sube, bilinen: true } : { sube: null, bilinen: false };
+}
+
+/** Entegratörün bilgileri (ortam); biri eksikse null */
+function ysMerkez(): { mwUrl: string; username: string; password: string } | null {
+  const mwUrl = env('YEMEKSEPETI_MW_URL').replace(/\/+$/, '');
+  const username = env('YEMEKSEPETI_USERNAME');
+  const password = env('YEMEKSEPETI_PASSWORD');
+  if (!/^https?:\/\//.test(mwUrl) || !username || !password) return null;
+  return { mwUrl, username, password };
+}
+
+/**
+ * Kasanın kaydı: `{ remoteId?, kod?, onceki? }` (gövde imzalı; şube sorguda). `remoteId` bu şubeye bağlanır (aynı değer
+ * yeniden gelirse süre uzar), `onceki` (şubenin bıraktığı eski kimlik) bu şubeninse silinir. Yanıt değer taşımaz
+ */
+async function ysKayit(req: Request, url: URL): Promise<Response> {
+  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (req.method !== 'POST') return fail(405, 'Yalnız POST', 'method_not_allowed');
+  const body = await req.text();
+  const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
+  if (kafe instanceof Response) return kafe;
+  const sube = subeEtiketi(url.searchParams.get('sube'));
+  if (!sube) return fail(400, 'Şube yok', 'bad_branch');
+  const red = subeErisimi(kafe, sube, secret());
+  if (red) return red;
+  let p: { remoteId?: unknown; kod?: unknown; onceki?: unknown };
+  try {
+    p = JSON.parse(body) as typeof p;
+  } catch {
+    return fail(400, 'Gövde okunamadı', 'bad_body');
+  }
+  const remoteId = typeof p?.remoteId === 'string' ? p.remoteId.trim() : '';
+  const kod = typeof p?.kod === 'string' && YS_RESTORAN_KODU.test(p.kod.trim()) ? p.kod.trim() : null;
+  const onceki = typeof p?.onceki === 'string' ? p.onceki.trim() : '';
+  if (remoteId && !YS_REMOTE_ID.test(remoteId)) return fail(400, 'POS kimliği geçersiz', 'bad_remote_id');
+  if (remoteId) {
+    const envSube = yemeksepetiRemoteIds().has(remoteId) ? restoranSubesi(YS_SUBE_RE, remoteId) : null;
+    const prev = await ysKayitOku(remoteId, true);
+    if ((envSube && envSube !== sube) || (prev && prev.sube !== sube)) {
+      ysLog({ yon: 'kasa', uc: 'kayit', remoteId, sube, durum: 409 });
+      return fail(409, 'Bu POS kimliği başka şubeye kayıtlı', 'remote_id_taken');
+    }
+    const rec: YsKayit = { remoteId, sube, kod, at: Date.now() };
+    await redis('SET', ysKayitKey(remoteId), JSON.stringify(rec), 'EX', YS_KAYIT_TTL_S);
+    ysKayitCache.set(remoteId, { at: Date.now(), value: rec });
+  }
+  if (onceki && onceki !== remoteId && YS_REMOTE_ID.test(onceki)) {
+    const old = await ysKayitOku(onceki, true);
+    if (old && old.sube === sube) {
+      await redis('DEL', ysKayitKey(onceki));
+      ysKayitCache.delete(onceki);
+    }
+  }
+  ysLog({ yon: 'kasa', uc: 'kayit', remoteId: remoteId || null, sube, durum: 200, neden: onceki ? 'onceki-birakildi' : undefined });
+  return json({ ok: true, kayitli: !!remoteId });
+}
+
+// ─── Yemeksepeti: middleware istemcisi (entegratörün jetonu) ─────────────────
+
+/** Middleware jetonu (`POST /v2/login`): işlev örneğinin belleğinde; süresi dolmadan ya da 401'de yenilenir */
+let ysJeton: { value: string; expiresAt: number; user: string } | null = null;
+const YS_MW_TIMEOUT_MS = 8000;
+
+/** Middleware'e istek; ağ hatası ya da zaman aşımında `status: 0` */
+async function ysMwFetch(url: string, init: RequestInit, timeoutMs = YS_MW_TIMEOUT_MS): Promise<{ status: number; json: unknown }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const raw = await res.text();
+    let body: unknown = null;
+    try {
+      body = raw ? JSON.parse(raw) : null;
+    } catch {
+      body = raw.slice(0, 200);
+    }
+    return { status: res.status, json: body };
+  } catch {
+    return { status: 0, json: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Giriş: 200 ve jeton gelirse jeton, yoksa durum kodu (401/403 bilgiler reddedildi, 0 ulaşılamadı) */
+async function ysLogin(m: NonNullable<ReturnType<typeof ysMerkez>>, timeoutMs?: number): Promise<{ token: string } | { status: number }> {
+  const t0 = Date.now();
+  const body = new URLSearchParams({ username: m.username, password: m.password, grant_type: 'client_credentials' });
+  const r = await ysMwFetch(`${m.mwUrl}/v2/login`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() }, timeoutMs);
+  const out = r.json as { access_token?: unknown; expires_in?: unknown } | null;
+  ysLog({ yon: 'giden', uc: 'login', durum: r.status, ms: Date.now() - t0 });
+  if (r.status !== 200 || typeof out?.access_token !== 'string' || !out.access_token) return { status: r.status === 200 ? 502 : r.status };
+  const ttl = typeof out.expires_in === 'number' && out.expires_in > 0 ? out.expires_in : 1800;
+  ysJeton = { value: out.access_token, expiresAt: Date.now() + Math.max(60, ttl - 60) * 1000, user: m.username };
+  return { token: out.access_token };
+}
+
+/** Jetonlu istek; 401'de jeton yenilenip bir kez daha denenir. Giriş olmazsa girişin durum kodu döner */
+async function ysMwCall(m: NonNullable<ReturnType<typeof ysMerkez>>, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let token = attempt === 0 && ysJeton && ysJeton.user === m.username && ysJeton.expiresAt > Date.now() ? ysJeton.value : null;
+    if (!token) {
+      const l = await ysLogin(m);
+      if (!('token' in l)) return { status: l.status, json: { code: 'LOGIN_FAILED' } };
+      token = l.token;
+    }
+    const r = await ysMwFetch(url, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    if (r.status === 401 && attempt === 0) {
+      ysJeton = null;
+      continue;
+    }
+    return r;
+  }
+  return { status: 401, json: null };
+}
+
+/** Middleware yanıtının kasaya giden kısmı: yalnız `code`, `message` (kısa) ve `currentState` */
+function ysYanit(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const k of ['code', 'message', 'currentState'] as const) if (typeof o[k] === 'string') out[k] = (o[k] as string).slice(0, 200);
+  return Object.keys(out).length ? out : null;
+}
+
+/** Kasanın imzalı isteği ve şubesi (sorguda `sube`, imza o şubeye erişebilmeli) */
+async function ysKasa(req: Request, url: URL): Promise<{ body: string; sube: string; kafe: Kafe } | Response> {
+  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (req.method !== 'POST') return fail(405, 'Yalnız POST', 'method_not_allowed');
+  const body = await req.text();
+  const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
+  if (kafe instanceof Response) return kafe;
+  const sube = subeEtiketi(url.searchParams.get('sube'));
+  if (!sube) return fail(400, 'Şube yok', 'bad_branch');
+  const red = subeErisimi(kafe, sube, secret());
+  if (red) return red;
+  return { body, sube, kafe };
+}
+
+/**
+ * Kasanın middleware işleri (`/api/yemeksepeti/mw/*`, imzalı):
+ * - `sina?restoran=`: bağlantı sınaması (entegratörün bilgileriyle `POST /v2/login`, her seferinde yeniden; siparişe
+ *   dokunmaz). Yanıt `{ sonuc }` (shared/yemeksepeti-mw.ts `YS_SINAMA`).
+ * - `durum`: `{ remoteId, token, url, govde }` siparişin geri çağrı adresine (kabul, ret, alındı, hazır). Adres
+ *   middleware'in alan adında ve siparişin belirtecini taşımalı; sipariş bu restorana gelmiş ve restoran kasanın şubesine
+ *   kayıtlı olmalı. Yanıt `{ durum, yanit }` (middleware'in durum kodu ve kısa yanıtı); middleware'e ulaşılamazsa 502.
+ * - `acik`: `{ remoteId, islem: 'oku' | 'yaz', govde?, chainCode? }` restoranın Yemeksepeti'ndeki açık/kapalı durumu
+ *   (`/v2/chains/{chainCode}/remoteVendors/{remoteId}/availability`; zincir kodu gövdede ya da YEMEKSEPETI_CHAIN_CODE).
+ */
+async function ysMw(req: Request, url: URL, path: string): Promise<Response> {
+  const k = await ysKasa(req, url);
+  if (k instanceof Response) return k;
+  const m = ysMerkez();
+  const t0 = Date.now();
+  if (path === 'yemeksepeti/mw/sina') {
+    const restoran = (url.searchParams.get('restoran') ?? '').trim();
+    if (restoran) {
+      const r = await ysRestoranSubesi(restoran);
+      if (r.bilinen && r.sube && r.sube !== k.sube) return json({ sonuc: 'kayit' satisfies YsSinama });
+    }
+    if (!m || !env('YEMEKSEPETI_PLUGIN_SECRET')) return json({ sonuc: 'merkez' satisfies YsSinama });
+    const l = await ysLogin(m, 5000);
+    const sonuc: YsSinama = 'token' in l ? 'ok' : l.status === 401 || l.status === 403 ? 'yetki' : l.status === 0 || l.status === 408 || l.status === 429 || l.status >= 500 ? 'ag' : 'yetki';
+    ysLog({ yon: 'kasa', uc: 'sina', remoteId: restoran || null, sube: k.sube, durum: 200, neden: sonuc, ms: Date.now() - t0 });
+    return json({ sonuc });
+  }
+  let p: { remoteId?: unknown; token?: unknown; url?: unknown; govde?: unknown; islem?: unknown; chainCode?: unknown };
+  try {
+    p = JSON.parse(k.body) as typeof p;
+  } catch {
+    return fail(400, 'Gövde okunamadı', 'bad_body');
+  }
+  const remoteId = typeof p?.remoteId === 'string' ? p.remoteId.trim() : '';
+  if (!YS_REMOTE_ID.test(remoteId)) return fail(400, 'POS kimliği geçersiz', 'bad_remote_id');
+  const r = await ysRestoranSubesi(remoteId);
+  if (!r.bilinen || (r.sube && r.sube !== k.sube)) return fail(403, 'Bu POS kimliği bu şubeye kayıtlı değil', 'remote_id_not_yours');
+  if (!m) return fail(503, "Yemeksepeti entegratör bilgileri AsilPOS Uzaktan'da tanımlı değil", 'merkez');
+  if (path === 'yemeksepeti/mw/durum') {
+    const token = typeof p.token === 'string' ? p.token : '';
+    if (!token || token.length > INBOX_TOKEN_MAX) return fail(400, 'Sipariş belirteci yok', 'bad_body');
+    // Sipariş bu restorana gelmiş olmalı (belirteç → restoran, Dispatch Order'da yazılır)
+    const geldi = (await redis('GET', ysTokenKey(token))) as string | null;
+    if (geldi !== remoteId) return fail(404, 'Sipariş bu restorana gelmedi', 'order_not_found');
+    const target = trustedCallback(typeof p.url === 'string' ? p.url : undefined, m.mwUrl);
+    let path2 = '';
+    try {
+      path2 = target ? decodeURIComponent(new URL(target).pathname) : '';
+    } catch {
+      path2 = '';
+    }
+    if (!target || !path2.includes(token)) return fail(400, 'Geri çağrı adresi middleware alan adında değil; güvenilmedi', 'untrusted_callback');
+    const govde = p.govde && typeof p.govde === 'object' && !Array.isArray(p.govde) ? (p.govde as Record<string, unknown>) : {};
+    const st = typeof govde.status === 'string' ? govde.status : 'order_prepared';
+    if (!(YS_DURUMLARI as readonly string[]).includes(st) || JSON.stringify(govde).length > 4096) return fail(400, 'Durum gövdesi geçersiz', 'bad_body');
+    const res = await ysMwCall(m, 'POST', target, govde);
+    ysLog({ yon: 'giden', uc: st, remoteId, sube: k.sube, tok: token, durum: res.status, ms: Date.now() - t0 });
+    if (res.status === 0) return fail(502, "Yemeksepeti middleware'ine ulaşılamadı", 'mw_unreachable');
+    return json({ durum: res.status, yanit: ysYanit(res.json) });
+  }
+  if (path === 'yemeksepeti/mw/acik') {
+    const chain = (typeof p.chainCode === 'string' && p.chainCode.trim()) || env('YEMEKSEPETI_CHAIN_CODE');
+    if (!chain || !/^[A-Za-z0-9_-]{1,64}$/.test(chain)) return fail(400, 'Zincir kodu (chainCode) tanımlı değil', 'no_chain_code');
+    const target = `${m.mwUrl}/v2/chains/${encodeURIComponent(chain)}/remoteVendors/${encodeURIComponent(remoteId)}/availability`;
+    const yaz = p.islem === 'yaz';
+    const govde = yaz && p.govde && typeof p.govde === 'object' && !Array.isArray(p.govde) ? p.govde : undefined;
+    if (yaz && (!govde || JSON.stringify(govde).length > 2048)) return fail(400, 'Durum gövdesi geçersiz', 'bad_body');
+    const res = await ysMwCall(m, yaz ? 'PUT' : 'GET', target, govde);
+    ysLog({ yon: 'giden', uc: yaz ? 'availability-yaz' : 'availability-oku', remoteId, sube: k.sube, durum: res.status, ms: Date.now() - t0 });
+    if (res.status === 0) return fail(502, "Yemeksepeti middleware'ine ulaşılamadı", 'mw_unreachable');
+    // Okumada liste (platform başına durum) olduğu gibi döner; yalnız bilinen alanlar
+    const yanit = Array.isArray(res.json)
+      ? res.json.slice(0, 20).map((x) => {
+          const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+          return Object.fromEntries(['availabilityState', 'availabilityStates', 'changeable', 'closedReason', 'closingMinutes', 'closingReasons', 'platformKey', 'platformRestaurantId', 'platformType'].filter((f) => f in o).map((f) => [f, o[f]]));
+        })
+      : ysYanit(res.json);
+    return json({ durum: res.status, yanit });
+  }
+  return fail(404, 'Yok', 'not_found');
+}
+
 // ─── Yemeksepeti aktarıcısı: Delivery Hero POS plugin uçları ────────────────
 
 /**
- * Delivery Hero siparişi buraya iter (plugin.yaml `POST /order/{remoteId}` ve
- * `PUT /remoteId/{remoteId}/remoteOrder/{remoteOrderId}/posOrderStatus`); istek `service: middleware` iddialı, bize
- * verilen anahtarla imzalı bir JWT taşır. Sipariş `remoteOrderId` (= sipariş belirteci) ile saniyeler içinde
- * onaylanır. Kabul ve ret kasadan middleware'e gider (server/delivery/yemeksepeti.ts).
+ * Delivery Hero bu adrese iter (plugin.yaml; temel adres `https://<Uzaktan>/api/yemeksepeti`, bütün restoranlar için tek):
+ * - `POST /order/{remoteId}` (Dispatch Order): istek `service: middleware` iddialı, entegratöre verilen anahtarla
+ *   (YEMEKSEPETI_PLUGIN_SECRET) imzalı bir JWT taşır. remoteId kayıtlı değilse 400 (`MENU_ACCOUNT_SETTINGS`) ve günlük.
+ *   Sipariş hızlıca denetlenir, restoranın gelen kutusuna konur ve `remoteOrderId` (= sipariş belirteci) ile saniyeler
+ *   içinde onaylanır; ağır iş (ürün eşleştirme, adisyon, fiş) kasada. Aynı belirteç yeniden gelirse (Delivery Hero
+ *   429/5xx ve zaman aşımında 10 kez dek, 30 sn–4 dk arayla yeniden dener) kutuya ikinci kez girmez, aynı yanıt döner.
+ *   Bilinmeyen alanlar olduğu gibi taşınır, kasa okumaz.
+ * - `PUT /remoteId/{remoteId}/remoteOrder/{remoteOrderId}/posOrderStatus` (Update Order Status): iptal kutuya girer
+ *   (kasa siparişi iptal eder); öteki durumlar günlüğe yazılır ve onaylanır.
+ * - `PUT /remoteId/{remoteId}/availability` (Update Vendor Availability): restoranın Yemeksepeti'ndeki açık/kapalı
+ *   durumu; son durum (`timestamp`'i daha yeni olan) saklanır ve günlüğe yazılır.
+ * - `GET /menuimport/{remoteId}` (Trigger Menu Import): şimdilik kayıt ve günlük; 202.
+ * - `POST /katalog/...` (Status of a Catalog Import; katalog gönderiminde verilecek geri çağrı adresi): kayıt ve günlük; 200.
+ *
+ * Dolaylı akış (Indirect Flow): sipariş restoranın Yemeksepeti tabletinde kabul edilir, middleware yalnız kabul edilmiş
+ * siparişi gönderir (geri çağrı adreslerinde kabul ve ret yok). Doğrudan akışta kabul ve ret kasadan bu sunucu üzerinden
+ * middleware'e gider (`mw/durum`); plugin uçları iki akışta da aynıdır.
+ *
+ * Yanıt kodları belgeye uygun: JWT yok ya da geçersiz 401; bozuk istek 400 (siparişte `reason`/`message`); Redis
+ * ulaşılamıyorsa ya da kutu doluysa 503 (Delivery Hero yeniden dener; tablette kabul edilmiş sipariş kaybolmaz).
  */
 const YS_LISTS: InboxLists = { status: `${REDIS_ONEKI}ys:status`, inbox: `${REDIS_ONEKI}ys:inbox` };
+/** Sipariş belirtecinin kaydı: belirteç özeti → restoran (tekrar koruması ve kasanın durum bildiriminin denetimi) */
+const YS_TOKEN = `${REDIS_ONEKI}ys:tok:`;
+const YS_TOKEN_TTL_S = 3 * 86400;
+const ysTokenKey = (token: string) => YS_TOKEN + ysOzet(token, 24);
+/** Restoranın son açık/kapalı bildirimi, son menü isteği ve son katalog durumu */
+const ysDurumKey = (remoteId: string, ne: 'acik' | 'menu' | 'katalog') => `${REDIS_ONEKI}ys:${ne}:r:${ysOzet(remoteId)}`;
+const YS_DURUM_TTL_S = 30 * 86400;
+const YS_AVAILABILITY_MAX_BYTES = 16 * 1024;
+
+/**
+ * Günlük satırı (Vercel günlüğü): yalnız yön, uç, restoranın kimliği, şube, durum kodu ve sabit kodlar. Sipariş belirteci
+ * kısaltılmış özetiyle (`tok`); müşteri adı, telefon, adres, tutar, JWT, kullanıcı adı ve parola hiç yazılmaz
+ */
+export function ysLog(o: { yon: 'gelen' | 'giden' | 'kasa'; uc: string; remoteId?: string | null; durum: number; tok?: string; neden?: string; sube?: string | null; ms?: number }) {
+  const satir: Record<string, unknown> = { yon: o.yon, uc: o.uc, durum: o.durum };
+  if (o.remoteId) satir.remoteId = o.remoteId.slice(0, 64);
+  if (o.sube) satir.sube = o.sube;
+  if (o.tok) satir.tok = ysOzet(o.tok, 10);
+  if (o.neden) satir.neden = o.neden.slice(0, 64);
+  if (o.ms != null) satir.ms = o.ms;
+  console.log(`[yemeksepeti] ${JSON.stringify(satir)}`);
+}
 
 /** Delivery Hero'nun JWT'si: HS512 (ya da HS256), `service: middleware` iddiası, süresi varsa geçmemiş */
 export function verifyMiddlewareJwt(secret: string, authorization: string | null, nowMs = Date.now()): boolean {
@@ -776,51 +1086,122 @@ export function verifyMiddlewareJwt(secret: string, authorization: string | null
 }
 
 /**
- * Aktarıcının kabul ettiği restoranlar: öneksiz eski `YEMEKSEPETI_REMOTE_ID` ve her şubenin
- * `YEMEKSEPETI_<ŞUBE>_REMOTE_ID`'si (platform anahtarları şubeye göre; sahip `YEMEKSEPETI_MARINA_REMOTE_ID` girer). Boşlar
- * atılır; hiçbiri yoksa süzgeç yok (her remoteId kabul, kayıt ortak listeye). Tanımlı her restoranın kendi gelen kutusu
- * var (`pushLists`); kasa kimliğini aynı ortam değişkeninden alır (`GET /api/uzaktan/anahtarlar?sube=`)
+ * Ortamdaki eski restoran eşlemesi: öneksiz `YEMEKSEPETI_REMOTE_ID` ve her şubenin `YEMEKSEPETI_<ŞUBE>_REMOTE_ID`'si.
+ * Yeni restoranlar ortama değil kayda girer (`ysKayit`); ikisi birlikte "bilinen restoranlar"dır
  */
 export const yemeksepetiRemoteIds = (): Set<string> => envIds('YEMEKSEPETI_REMOTE_ID', YS_SUBE_RE);
 const YS_SUBE_RE = /^YEMEKSEPETI_([A-Z0-9]{1,32})_REMOTE_ID$/;
 
+/**
+ * Kasanın çektiği listeler: sorguda restoran varsa yalnız onun iki listesi (restoranın şubesine erişebilen imzayla);
+ * sorgusuz eski kasa ortak listelerle ortamdaki restoranlarınkini görür (bugünkü davranış)
+ */
+async function ysPullLists(kafe: Kafe, restoran: string | null): Promise<string[] | Response> {
+  if (restoran == null) return inboxListsFor(kafe, YS_LISTS, yemeksepetiRemoteIds(), null, YS_SUBE_RE);
+  const { sube } = await ysRestoranSubesi(restoran);
+  const red = subeErisimi(kafe, sube, secret());
+  if (red) return red;
+  const own = restaurantLists(YS_LISTS, restoran);
+  return [own.status, own.inbox];
+}
+
+/** Açık/kapalı bildirimi: belgeye göre kapanışlardan biri başlamış ve bitmemişse kapalı */
+export function ysKapali(closures: unknown, now = Date.now()): boolean {
+  if (!Array.isArray(closures)) return false;
+  return closures.some((c) => {
+    if (!c || typeof c !== 'object') return false;
+    const start = Date.parse(String((c as { start?: unknown }).start ?? ''));
+    const endRaw = (c as { end?: unknown }).end;
+    const end = endRaw == null || endRaw === '' ? null : Date.parse(String(endRaw));
+    return Number.isFinite(start) && start <= now && (end == null || !Number.isFinite(end) || end > now);
+  });
+}
+
 async function yemeksepeti(req: Request, url: URL, path: string): Promise<Response> {
-  const pluginSecret = env('YEMEKSEPETI_PLUGIN_SECRET');
-  const wantRemote = yemeksepetiRemoteIds();
-  const now = Date.now();
+  if (path === 'yemeksepeti/kayit') return ysKayit(req, url).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
+  if (path.startsWith('yemeksepeti/mw/')) return ysMw(req, url, path).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
   // Kasanın çekimi ve silmesi: kafe anahtarıyla imzalı (ASILPOS_CLOUD_SECRET ya da şubenin kendi anahtarı, api/_kafe.ts)
-  const inbox = await inboxRoutes(req, url, path, 'yemeksepeti', (kafe) => inboxListsFor(kafe, YS_LISTS, wantRemote, restoranOf(url), YS_SUBE_RE));
+  const inbox = await inboxRoutes(req, url, path, 'yemeksepeti', (kafe) => ysPullLists(kafe, restoranOf(url)));
   if (inbox) return inbox;
-  // Delivery Hero'nun itmesi: JWT
-  if (!pluginSecret) return fail(503, 'Yemeksepeti aktarıcısı kurulmamış (YEMEKSEPETI_PLUGIN_SECRET)', 'not_configured');
-  if (!verifyMiddlewareJwt(pluginSecret, req.headers.get('authorization'), now)) return json({ reason: 'TECHNICAL_PROBLEM', message: 'Unauthorized' }, 401);
+  const uc = path.replace(/^yemeksepeti\//, '').split('/')[0] ?? '';
+  // Delivery Hero'nun itmesi: JWT (entegratörün anahtarı)
+  const pluginSecret = env('YEMEKSEPETI_PLUGIN_SECRET');
+  if (!pluginSecret) {
+    ysLog({ yon: 'gelen', uc, durum: 503, neden: 'anahtar-yok' });
+    return fail(503, 'Yemeksepeti aktarıcısı kurulmamış (YEMEKSEPETI_PLUGIN_SECRET)', 'not_configured');
+  }
+  if (!verifyMiddlewareJwt(pluginSecret, req.headers.get('authorization'), Date.now())) {
+    ysLog({ yon: 'gelen', uc, durum: 401, neden: 'jwt' });
+    return json({ reason: 'TECHNICAL_PROBLEM', message: 'Unauthorized' }, 401);
+  }
+  try {
+    return await ysPlugin(req, url, path, uc, Date.now());
+  } catch {
+    // Redis ya da beklenmeyen hata: 503 (yeniden denenir); hata metni günlüğe girmez (gövde parçası taşıyabilir)
+    ysLog({ yon: 'gelen', uc, durum: 503, neden: 'hata' });
+    return json({ reason: 'TECHNICAL_PROBLEM', message: 'temporarily-unavailable' }, 503);
+  }
+}
+
+const ysDecode = (v: string) => {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+};
+
+async function ysPlugin(req: Request, url: URL, path: string, uc: string, now: number): Promise<Response> {
   const order = /^yemeksepeti\/order\/([^/]+)$/.exec(path);
   if (order && req.method === 'POST') {
-    const remoteId = decodeURIComponent(order[1]!);
-    if (wantRemote.size && !wantRemote.has(remoteId)) return json({ reason: 'MENU_ACCOUNT_SETTINGS', message: 'Unknown remoteId' }, 400);
+    const remoteId = ysDecode(order[1]!);
+    const ret = (status: number, message: string, reason = 'TECHNICAL_PROBLEM', tok?: string) => {
+      ysLog({ yon: 'gelen', uc, remoteId, durum: status, neden: message, tok });
+      return json({ reason, message }, status);
+    };
+    if (!(await ysRestoranSubesi(remoteId)).bilinen) return ret(400, 'Unknown remoteId', 'MENU_ACCOUNT_SETTINGS');
     const body = await req.text();
-    if (body.length > INBOX_ORDER_MAX_BYTES) return json({ reason: 'TECHNICAL_PROBLEM', message: 'payload-limit-exceeded' }, 400);
+    if (body.length > INBOX_ORDER_MAX_BYTES) return ret(400, 'payload-limit-exceeded');
     let dh: { token?: unknown };
     try {
       dh = JSON.parse(body) as { token?: unknown };
     } catch {
-      return json({ reason: 'TECHNICAL_PROBLEM', message: 'json-not-readable' }, 400);
+      return ret(400, 'json-not-readable');
     }
-    if (typeof dh.token !== 'string' || !dh.token || dh.token.length > INBOX_TOKEN_MAX) return json({ reason: 'TECHNICAL_PROBLEM', message: 'order-validation-error: token' }, 400);
-    if (!(await inboxPush({ id: randomBytes(9).toString('base64url'), kind: 'order', remoteId, receivedAt: now, order: dh }, pushLists(YS_LISTS, wantRemote, remoteId).inbox))) {
-      return json({ reason: 'TECHNICAL_PROBLEM', message: 'inbox-full' }, 503);
+    if (!dh || typeof dh !== 'object' || typeof dh.token !== 'string' || !dh.token || dh.token.length > INBOX_TOKEN_MAX) return ret(400, 'order-validation-error: token');
+    const token = dh.token;
+    const ack = () => json({ remoteResponse: { remoteOrderId: token } });
+    // Tekrar koruması: belirteç kutuya girdiyse yeniden girmez (kasa da belirteçle tekilleştirir)
+    const tokKey = ysTokenKey(token);
+    const fresh = (await redis('SET', tokKey, remoteId, 'NX', 'EX', YS_TOKEN_TTL_S)) === 'OK';
+    if (!fresh) {
+      ysLog({ yon: 'gelen', uc, remoteId, durum: 200, neden: 'tekrar', tok: token });
+      return ack();
     }
+    let pushed = false;
+    try {
+      pushed = await inboxPush({ id: randomBytes(9).toString('base64url'), kind: 'order', remoteId, receivedAt: now, order: dh }, restaurantLists(YS_LISTS, remoteId).inbox);
+    } finally {
+      // Kutuya girmediyse işaret kalkar: yeniden deneme kutuya koyabilsin
+      if (!pushed) await redis('DEL', tokKey).catch(() => undefined);
+    }
+    if (!pushed) return ret(503, 'inbox-full', 'TECHNICAL_PROBLEM', token);
+    ysLog({ yon: 'gelen', uc, remoteId, durum: 200, tok: token, ms: Date.now() - now });
     // remoteOrderId: siparişin kasadaki kimliği olarak belirtecin kendisi (tekil); durum bildirimleri bununla gelir
-    return json({ remoteResponse: { remoteOrderId: dh.token } });
+    return ack();
   }
   const status = /^yemeksepeti\/remoteId\/([^/]+)\/remoteOrder\/([^/]+)\/posOrderStatus$/.exec(path);
   if (status && (req.method === 'PUT' || req.method === 'POST')) {
-    const remoteId = decodeURIComponent(status[1]!);
-    const remoteOrderId = decodeURIComponent(status[2]!);
+    const remoteId = ysDecode(status[1]!);
+    const remoteOrderId = ysDecode(status[2]!);
     if (remoteOrderId.length > INBOX_TOKEN_MAX) return fail(400, 'remoteOrderId', 'bad_body');
-    if (wantRemote.size && !wantRemote.has(remoteId)) return fail(404, 'Unknown remoteId', 'not_found');
+    if (!(await ysRestoranSubesi(remoteId)).bilinen) {
+      ysLog({ yon: 'gelen', uc: 'posOrderStatus', remoteId, durum: 404, neden: 'Unknown remoteId' });
+      return fail(404, 'Unknown remoteId', 'not_found');
+    }
     const text = await req.text();
-    if (text.length > INBOX_STATUS_MAX_BYTES) return fail(400, 'payload-limit-exceeded', 'bad_body');
+    // Ürün değişikliği bildirimi siparişin tamamını taşır: sipariş sınırı; ötekiler küçük
+    if (text.length > INBOX_ORDER_MAX_BYTES || (text.length > INBOX_STATUS_MAX_BYTES && !text.includes('PRODUCT_ORDER_MODIFICATION_SUCCESSFUL'))) return fail(400, 'payload-limit-exceeded', 'bad_body');
     let dh: { status?: unknown; message?: unknown };
     try {
       dh = JSON.parse(text) as { status?: unknown; message?: unknown };
@@ -828,12 +1209,85 @@ async function yemeksepeti(req: Request, url: URL, path: string): Promise<Respon
       return fail(400, 'json-not-readable', 'bad_body');
     }
     if (!dh || typeof dh.status !== 'string') return fail(400, 'status', 'bad_body');
+    ysLog({ yon: 'gelen', uc: 'posOrderStatus', remoteId, durum: 200, neden: dh.status.slice(0, 40), tok: remoteOrderId });
     // Kasa yalnız iptali kullanır; ötekiler (kurye geldi, alındı, uyarılar) kutuyu doldurmasın
     if (dh.status !== 'ORDER_CANCELLED') return json({ ok: true });
     const item = { id: randomBytes(9).toString('base64url'), kind: 'status', remoteId, receivedAt: now, remoteOrderId, status: dh.status, message: typeof dh.message === 'string' ? dh.message.slice(0, 500) : '' };
-    if (!(await inboxPush(item, pushLists(YS_LISTS, wantRemote, remoteId).status))) return fail(503, 'inbox-full', 'inbox_full');
+    if (!(await inboxPush(item, restaurantLists(YS_LISTS, remoteId).status))) return fail(503, 'inbox-full', 'inbox_full');
     return json({ ok: true });
   }
+  const availability = /^yemeksepeti\/remoteId\/([^/]+)\/availability$/.exec(path);
+  if (availability && (req.method === 'PUT' || req.method === 'POST')) {
+    const remoteId = ysDecode(availability[1]!);
+    if (!(await ysRestoranSubesi(remoteId)).bilinen) {
+      ysLog({ yon: 'gelen', uc: 'availability', remoteId, durum: 404, neden: 'Unknown remoteId' });
+      return fail(404, 'Unknown remoteId', 'not_found');
+    }
+    const text = await req.text();
+    if (text.length > YS_AVAILABILITY_MAX_BYTES) return fail(400, 'payload-limit-exceeded', 'bad_body');
+    let dh: { timestamp?: unknown; closures?: unknown };
+    try {
+      dh = JSON.parse(text) as typeof dh;
+    } catch {
+      return fail(400, 'json-not-readable', 'bad_body');
+    }
+    const at = Date.parse(typeof dh?.timestamp === 'string' ? dh.timestamp : '');
+    if (!Number.isFinite(at)) return fail(400, 'timestamp', 'bad_body');
+    const key = ysDurumKey(remoteId, 'acik');
+    const prev = (await redis('GET', key)) as string | null;
+    let prevAt = 0;
+    try {
+      prevAt = prev ? Number((JSON.parse(prev) as { at?: unknown }).at) || 0 : 0;
+    } catch {
+      prevAt = 0;
+    }
+    // Daha eski zaman damgalı bildirim yok sayılır (belge: "ordering anchor"); yine 200
+    if (at < prevAt) {
+      ysLog({ yon: 'gelen', uc: 'availability', remoteId, durum: 200, neden: 'eski' });
+      return new Response(null, { status: 200 });
+    }
+    const closures = Array.isArray(dh.closures) ? dh.closures.slice(0, 20) : [];
+    const reasons = closures.map((c) => (c && typeof c === 'object' ? String((c as { reason?: unknown }).reason ?? '') : '')).filter((r) => /^[A-Z_]{1,40}$/.test(r));
+    const kapali = ysKapali(closures, Date.now());
+    await redis('SET', key, JSON.stringify({ at, kapali, reasons, closures, receivedAt: now }), 'EX', YS_DURUM_TTL_S);
+    ysLog({ yon: 'gelen', uc: 'availability', remoteId, durum: 200, neden: kapali ? `kapali:${reasons.join('+') || '-'}` : 'acik' });
+    return new Response(null, { status: 200 });
+  }
+  const menu = /^yemeksepeti\/menuimport\/([^/]+)$/.exec(path);
+  if (menu && req.method === 'GET') {
+    const remoteId = ysDecode(menu[1]!);
+    if (!(await ysRestoranSubesi(remoteId)).bilinen) {
+      ysLog({ yon: 'gelen', uc: 'menuimport', remoteId, durum: 404, neden: 'Unknown remoteId' });
+      return fail(404, 'Unknown remoteId', 'not_found');
+    }
+    const vendorCode = (url.searchParams.get('vendorCode') ?? '').slice(0, 100);
+    const menuImportId = (url.searchParams.get('menuImportId') ?? '').slice(0, 100);
+    await redis('SET', ysDurumKey(remoteId, 'menu'), JSON.stringify({ vendorCode, menuImportId, at: now }), 'EX', YS_DURUM_TTL_S);
+    // Menü gönderimi henüz yok: istek kaydedilir, menü Yemeksepeti'nin panelinden yönetilir
+    ysLog({ yon: 'gelen', uc: 'menuimport', remoteId, durum: 202 });
+    return new Response(null, { status: 202 });
+  }
+  if (/^yemeksepeti\/katalog(\/|$)/.test(path) && req.method === 'POST') {
+    const text = (await req.text()).slice(0, 64 * 1024);
+    let dh: { catalogImportId?: unknown; status?: unknown; details?: unknown };
+    try {
+      dh = JSON.parse(text) as typeof dh;
+    } catch {
+      dh = {};
+    }
+    const st = typeof dh?.status === 'string' && /^[a-z_]{1,30}$/.test(dh.status) ? dh.status : '-';
+    const details = Array.isArray(dh?.details) ? dh.details : [];
+    for (const d of details.slice(0, 20)) {
+      const rid = d && typeof d === 'object' ? (d as { posVendorId?: unknown }).posVendorId : null;
+      const dst = d && typeof d === 'object' ? (d as { status?: unknown }).status : null;
+      if (typeof rid === 'string' && YS_REMOTE_ID.test(rid)) {
+        await redis('SET', ysDurumKey(rid, 'katalog'), JSON.stringify({ catalogImportId: String(dh.catalogImportId ?? '').slice(0, 100), status: typeof dst === 'string' ? dst.slice(0, 30) : st, at: now }), 'EX', YS_DURUM_TTL_S);
+      }
+    }
+    ysLog({ yon: 'gelen', uc: 'katalog', durum: 200, neden: st });
+    return new Response(null, { status: 200 });
+  }
+  ysLog({ yon: 'gelen', uc, durum: 404, neden: req.method });
   return fail(404, 'Yok', 'not_found');
 }
 
