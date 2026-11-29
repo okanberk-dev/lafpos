@@ -208,6 +208,51 @@ const yazarkasaKurulum = state('/yonetim/yazarkasa', 'kurulum-yazici', async (pa
   await deneme.scrollIntoViewIfNeeded();
 });
 
+/**
+ * KDV oranı → cihazdaki kısım kartı, Token kablolu ve cihazda %20 kısmı yokken (Tuzla, 29 Kasım 2026): cihazın
+ * kısımları, menünün oranları ve uyarı; "Cihazdan yeniden oku" ile "Kurulumu yap" kartın dibinde. Durum taklit edilir
+ * (cihaz yok), sunucuda bir şey değişmez
+ */
+const yazarkasaKisim = state('/yonetim/yazarkasa', 'kdv-kisim', async (page) => {
+  const at = Date.parse('2026-11-29T09:00:00+03:00');
+  await page.route('**/api/okc/status', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const sections = [
+      { sectionNo: 1, name: 'GIDA', taxPercent: 1000, rate: 10 },
+      { sectionNo: 4, name: 'SU', taxPercent: 100, rate: 1 },
+    ];
+    const issue = {
+      rate: 20,
+      products: 3,
+      sample: ['Karaoke kişi başı', 'Etkinlik ücreti', 'Karaoke odası'],
+      service: false,
+      section: null,
+      sectionName: null,
+      state: 'cihazda_yok',
+      message: "Cihazda %20 KDV'li kısım yok: 3 ürün (Karaoke kişi başı, Etkinlik ücreti, Karaoke odası) yazarkasaya gönderilemez. Token yetkili servisine %20 KDV'li kısım tanımlatın; tanımlanınca kasa kendiliğinden eşler (o zamana dek bu hesapları AsilPOS’ta alıp fişi cihazdan elle kesin)",
+    };
+    json.provider = 'tokenkablo';
+    json.mode = 'anlik';
+    json.sectionMap = { 1: 4, 10: 1 };
+    json.tokenKablo = { ...json.tokenKablo, phase: 'bagli', message: null, fiscalId: 'AT00012345', model: '300TR', sections, paymentApps: [67, 1002], connectedAt: at, setup: null, held: null };
+    json.kisim = {
+      provider: 'tokenkablo',
+      source: 'kablo',
+      readAt: at,
+      sections,
+      rates: [{ rate: 10, products: 40, sample: ['Türk Kahvesi', 'Latte', 'Çay'], service: true, section: 1, sectionName: 'GIDA', state: 'tamam', message: null }, issue],
+      issues: [issue],
+    };
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const oku = page.getByRole('button', { name: 'Cihazdan yeniden oku', exact: true });
+  await oku.waitFor({ timeout: 8000 });
+  await page.getByText("Cihazda %20 KDV'li kısım yok", { exact: false }).first().waitFor({ timeout: 5000 });
+  await oku.scrollIntoViewIfNeeded();
+});
+
 /** Telefonda adisyon ürünlerle açılır; hesap ve Öde şeridi alttaki sepet çubuğundan (tablet ve bilgisayarda yan yana) */
 const checkTab = async (page) => {
   const bar = page.getByRole('button', { name: /^Sepet: / });
@@ -555,6 +600,7 @@ const ROUTES = {
     }),
     '/yonetim/yazarkasa',
     yazarkasaKurulum,
+    yazarkasaKisim,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     '/yonetim/baglanti-bilgileri',

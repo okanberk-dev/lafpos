@@ -28,7 +28,7 @@ import {
   verifyDeviceEod,
   webhookUrl,
 } from '../okc/service';
-import { kabloWanted, runPavoSetup, startTokenKabloSetup, syncTokenKablo } from '../okc/token-kablo-servis';
+import { kabloWanted, rereadSections, runPavoSetup, startTokenKabloSetup, syncTokenKablo } from '../okc/token-kablo-servis';
 import { kablo } from '../okc/token-kablo';
 import { claimStoreCopy, pendingStoreCopies, storeCopyPrinted } from '../okc/store-copy';
 import { getOrderDTO } from '../services/orders';
@@ -119,6 +119,16 @@ okcRoutes.post('/token-kablo/kur', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
   startTokenKabloSetup(actorFrom(c));
   return c.json(okcStatus(c.get('user')));
+});
+
+/**
+ * Token: cihazın KDV kısımlarını şimdi okur ve eşlemeyi kurar (Yönetim › Yazarkasa POS › "KDV oranı → cihazdaki kısım"
+ * kartı); servis kısım tanımladıktan sonra beklemeden eşlemek için
+ */
+okcRoutes.post('/kisimlar/oku', async (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  const out = await rereadSections(actorFrom(c));
+  return c.json({ ...out, status: okcStatus(c.get('user')) });
 });
 
 /** Token kablolu köprüsünü yeniden başlatır (cihaz takılı ama görünmüyorsa) */

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Cable, CheckCircle2, Circle, Loader2, MinusCircle, Printer, RotateCw, Save, Wand2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { kisimYazisi } from '@shared/okc-kisim';
 import { fmtDateTime } from '@shared/time';
 import { type ExternalMealPlan, TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -185,7 +186,7 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
           </DefRow>
           {status.sections.length > 0 && (
             <DefRow label="Kısımlar">
-              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => `${x.sectionNo} ${x.name} %${x.taxPercent / 100}`).join(' · ')}</span>
+              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => kisimYazisi(x)).join(' · ')}</span>
             </DefRow>
           )}
           {apps.length > 0 && (

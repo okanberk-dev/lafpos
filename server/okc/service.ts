@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { allocate, tl } from '@shared/money';
-import type { OrderTotals } from '@shared/order-calc';
+import { type OrderTotals, SERVICE_KDV_RATE } from '@shared/order-calc';
 import type { ZSummary } from '@shared/types';
 import { db, schema, tx } from '../db/client';
 import { env } from '../env';
@@ -13,7 +13,9 @@ import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updat
 import { orderItems, orderPayments } from '../services/dto';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
-import { basketByRate, buildBasket, clampPayments, type MethodKind } from './basket';
+import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
+import { healSectionMap, kisimDurumu, knownSections, rememberCloudSections, unmappedRates } from './kisim';
+import { kisimYokMesaji } from '@shared/okc-kisim';
 import { batchesOf, cardBasis } from './card-basis';
 import { type FiscalProvider, type FiscalResult, providerFor } from './providers';
 import type { FiscalBasket, PendingReceipt } from './providers/types';
@@ -37,7 +39,7 @@ import {
   usePavoStore,
 } from './providers/pavo';
 import { tokenKabloProvider } from './providers/tokenkablo';
-import { KabloError } from './token-kablo';
+import { kablo, KabloError } from './token-kablo';
 import { pavoMediatorFor, tahsilatYolu, TOKEN_MEAL_OPERATORS, tokenOperatorFor } from '@shared/yemek-karti';
 import { externalMealPlanFor } from './yemek-harici';
 import { findPavo } from './pavo-bul';
@@ -109,6 +111,8 @@ export function okcStatus(user?: AuthUser) {
         .filter((m) => tahsilatYolu(m) === 'harici')
         .map((m) => [m.id, externalMealPlanFor(m)]),
     ),
+    /** KDV oranları ve cihazdaki kısımlar: menünün her oranının cihazda karşılığı (yönetimin uyarısı, Genel bakış) */
+    kisim: kisimDurumu(s),
     lastError: getSyncState<{ message: string; at: number }>('okc.lastError'),
     /** Son hata cihazın başka programla eşleştiği (73/74): ekranda doğrudan "Yeniden eşleştir" */
     pairingLost: !!getSyncState<{ message: string }>('okc.lastError')?.message?.includes(PAIRING_LOST_MESSAGE),
@@ -177,7 +181,14 @@ function publish(orderId: string, kind: string, message?: string, byUserId?: str
  * ekranı (fiş yazıcısı var, müşteri ve işyeri nüshasından en az birinin ayarı açık; her kâğıt kendi ayarıyla basılır);
  * cihaz ödeyince nüsha sunucuda bekler, bir kasa ekranı tam bir kez basar (`store-copy.ts`)
  */
-export async function sendOrderToDevice(actor: Actor, orderId: string, selection: { itemId: string; qty: number }[] | null, opts: { storeCopy?: boolean; odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string } = {}): Promise<ReceiptDTO> {
+export async function sendOrderToDevice(
+  actor: Actor,
+  orderId: string,
+  selection: { itemId: string; qty: number }[] | null,
+  opts: { storeCopy?: boolean; odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string } = {},
+  /** İç: kısım eşlemesi cihazdan onarıldı, gönderim baştan (bütün denetimlerle) bir kez daha */
+  healed = false,
+): Promise<ReceiptDTO> {
   needDirect(actor, 'odeme.al');
   const s = getSettings();
   if (s.okcProvider === 'kapali') throw conflict('Yazarkasa POS bağlantısı kapalı (Yönetim › Yazarkasa POS)', 'okc_off');
@@ -240,6 +251,21 @@ export async function sendOrderToDevice(actor: Actor, orderId: string, selection
   if (external && !external.send) throw conflict(external.reason, 'okc_meal_external');
 
   const items = orderItems(db, orderId);
+  // Token: sepetin oranlarından cihazda eşlenmemiş (ya da cihazın bildirdiği kısımla çelişen) varsa önce cihazdan
+  // kısımlar okunur (en sık 60 sn'de bir), oranı tutan kısım eşlemeye yazılır ve gönderim baştan yapılır. Tutan kısım
+  // yoksa sepet yazılmadan reddedilir: ileti cihazdaki kısımları sayar (docs/04-YAZARKASA.md §9.4)
+  if (!healed && (s.okcProvider === 'tokenkablo' || s.okcProvider === 'tokenx')) {
+    const going = items.filter((i) => {
+      const unpaid = i.qty - i.paidQty;
+      return unpaid > 0 && (!selection?.length || selection.some((x) => x.itemId === i.id && x.qty > 0));
+    });
+    const wanted = basketRates(going, !selection?.length && (order.totals?.service ?? 0) > 0 ? SERVICE_KDV_RATE : null);
+    if (unmappedRates(wanted, s.okcSectionMap, knownSections(s)?.sections ?? null).length) {
+      const heal = await healSectionMap(wanted, actor.user.id);
+      if (heal.missing.length) throw bad(heal.message!, 'okc_kisim');
+      return sendOrderToDevice(actor, orderId, selection, opts, true);
+    }
+  }
   const table = order.tableId ? db.select().from(schema.tables).where(eq(schema.tables.id, order.tableId)).get() : null;
   const section = table ? db.select().from(schema.sections).where(eq(schema.sections.id, table.sectionId)).get() : null;
   const basketId = randomUUID();
@@ -279,12 +305,24 @@ export async function sendOrderToDevice(actor: Actor, orderId: string, selection
     else if (s.okcProvider === 'tokenkablo' && s.okcTokenOdemeSecili && opts.odeme) {
       const method = opts.methodId ? db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get() : null;
       const operatorId = opts.odeme === 'yemek' && method ? tokenOperatorFor(method.id, method.channel, s.okcOperatorMethods) : null;
+      // POS'tan alınan yemek kartının uygulaması cihazda yoksa cihaz kartı çekmeden yalnız fiş keserdi (Token'ın "ÖKC
+      // dışında alınan yemek kartı" yolu, §10): para alınmadan ödendi sayılmasın, sepet gitmeden söylenir
+      const apps = kablo.connected ? kablo.state.paymentApps : [];
+      if (operatorId != null && apps.length && !apps.includes(operatorId)) {
+        throw new Error(
+          `${method?.name ?? 'Bu yemek kartı'} uygulaması cihazda yüklü değil: gönderilirse cihaz kartı çekmeden fiş keser. Kartı telefondaki uygulamadan alın (Yönetim › Ödeme türleri › tahsilat yolu “Telefon uygulamasından”) ya da Token’a uygulamayı yükletin`,
+        );
+      }
       const type = opts.odeme === 'nakit' ? 1 : opts.odeme === 'kart' ? 3 : 7;
       built = { ...built, basket: { ...built.basket, paymentItems: [{ amount: built.amount, type, ...(operatorId != null ? { operatorId } : {}) }] } };
     }
     // Cihazın kabul etmeyeceği sepet (Pavo'da %0 KDV'li kalem gibi) kayıt yazılmadan reddedilir
     provider.validate?.(built.basket);
   } catch (e) {
+    if (e instanceof KisimEksikError) {
+      const token = s.okcProvider === 'tokenkablo' || s.okcProvider === 'tokenx';
+      throw bad(kisimYokMesaji(e.rate, token ? (knownSections(s)?.sections ?? null) : null, { device: token ? 'token' : 'egitim' }), 'okc_kisim');
+    }
     throw bad(e instanceof Error ? e.message : String(e), 'okc_basket');
   }
   const remaining = order.total - order.paid;
@@ -971,6 +1009,9 @@ export async function testProvider() {
   if (!provider?.test) throw conflict('Bu sağlayıcı için bağlantı denemesi yok', 'okc_no_test');
   if (!provider.configured()) throw conflict(provider.notConfigured, 'okc_not_configured');
   const out = await provider.test().catch(deviceError);
+  // Token bulut: okunan kısımlar saklanır (yönetimin kısım listesi ve satıştaki onarım bunları bilir)
+  const sections = (out as { sections?: unknown } | null)?.sections;
+  if (provider.id === 'tokenx' && Array.isArray(sections)) rememberCloudSections(sections);
   // Pavo: cihaz yanıt verdi ve eşleştirme tutuyor; Token: deneme hatasız bitti
   const pavoOut = out as { ping?: { ok?: boolean }; paired?: boolean; mediators?: { id: number | null; name: string | null }[] } | null;
   // Pavo'nun ödeme araçları saklanır: yemek kartı eşlemesi ekranı listeyi buradan gösterir

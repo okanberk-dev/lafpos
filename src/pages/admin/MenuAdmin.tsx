@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { netMarginPct, parseTL, tl } from '@shared/money';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
+import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -18,6 +19,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
+import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 
 interface AdminMenu {
@@ -572,6 +574,8 @@ function ProductDrawer({
   const can = useCan();
   const fine = useFinePointer();
   const synced = !!product?.extSource;
+  // Yazarkasanın alamayacağı KDV oranı formda söylenir (cihazda kısmı yok, Pavo grubu yok, eski oran); kaydı engellemez
+  const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet'), staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
   const [tried, setTried] = useState(false);
@@ -678,6 +682,7 @@ function ProductDrawer({
               </div>
               {/* Site ürününde KDV formda yok (sitede değişir): oran burada okunur */}
               <div className="text-xs text-[var(--admin-text-mute)]">%{product.kdvRate} KDV dahil</div>
+              {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{oranUyarisi(product.kdvRate, okc.data?.kisim)}</div>}
               {/* Maliyet KDV hariç (lafmaliyet): marj KDV hariç fiyattan, M / tek boy fiyatıyla (maliyet M'nin; L'nin
                   maliyeti ayrı tutulmaz). Raporlar › Ürünler'in brüt kârıyla aynı kural */}
               {can('rapor.maliyet') && product.cost != null && (
@@ -736,6 +741,11 @@ function ProductDrawer({
               <Field label="L fiyatı (₺)" hint="boşsa tek boy">
                 <Input value={f.priceL} onChange={(e) => setF({ ...f, priceL: e.target.value })} inputMode="decimal" />
               </Field>
+              {oranUyarisi(f.kdvRate, okc.data?.kisim) && (
+                <Notice tone="warn" className="text-[13px] sm:col-span-2 [overflow-wrap:anywhere]">
+                  {oranUyarisi(f.kdvRate, okc.data?.kisim)}
+                </Notice>
+              )}
               <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label="Hizmet ürünü" hint="Karaoke, etkinlik ücreti gibi" className="sm:col-span-2" />
             </>
           )}

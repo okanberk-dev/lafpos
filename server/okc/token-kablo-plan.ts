@@ -1,5 +1,6 @@
 import type { AllSettings } from '../lib/settings';
 import { tokenMealMap } from '@shared/yemek-karti';
+import { kisimOrani } from '@shared/okc-kisim';
 import { autoSectionMap } from './basket';
 import type { TokenxSection } from './tokenx';
 
@@ -49,7 +50,7 @@ export function kabloPlan(
     const next: Record<string, number> = {};
     for (const [rate, no] of Object.entries(s.okcSectionMap)) {
       const sec = device.sections.find((x) => x.sectionNo === no);
-      if (sec && Math.round(sec.taxPercent / 100) === Number(rate)) next[rate] = no;
+      if (sec && kisimOrani(sec.taxPercent) === Number(rate)) next[rate] = no;
     }
     for (const [rate, no] of Object.entries(auto)) if (!(rate in next)) next[rate] = no;
     if (JSON.stringify(next) !== JSON.stringify(s.okcSectionMap)) sectionMap = next;

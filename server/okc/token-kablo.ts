@@ -108,7 +108,8 @@ export function parseFiscalInfo(json: string | null | undefined): { sections: To
   for (const raw of Array.isArray(o.sections) ? o.sections : []) {
     const x = raw as Record<string, unknown>;
     const sectionNo = Number(x.sectionNo);
-    const taxPercent = Number(x.taxPercent);
+    // Oran ham kalır (Token: oran × 100); okuyan her yer `kisimOrani` ile çevirir. Ondalıklı dizge ("20.00") sayıya döner
+    const taxPercent = typeof x.taxPercent === 'string' ? Number(x.taxPercent.trim().replace(',', '.')) : Number(x.taxPercent);
     if (!Number.isInteger(sectionNo) || !Number.isFinite(taxPercent)) continue;
     sections.push({ sectionNo, taxPercent, name: typeof x.name === 'string' ? x.name.trim().slice(0, 40) : `Kısım ${sectionNo}` });
   }
@@ -439,6 +440,18 @@ export class TokenKablo extends EventEmitter {
     const model: TokenModel | null = index === '0' ? 'X30TR' : index === '1' ? '300TR' : id?.startsWith('AV') ? 'X30TR' : id?.startsWith('AT') ? '300TR' : null;
     this.set({ phase: 'bagli', message: null, model, sections: info.sections, paymentApps: info.paymentApps, connectedAt: Date.now() });
     this.emit('connected', this.state);
+  }
+
+  /**
+   * Bağlı cihazın kısımlarını ve ödeme uygulamalarını yeniden okur (satışta eşlenmemiş oran, "Cihazdan yeniden oku").
+   * Okunamazsa `null`; durum değişmez (son bilinen kısımlar kalır)
+   */
+  async refreshSections(timeoutMs = 15_000): Promise<TokenxSection[] | null> {
+    if (!this.connected) return null;
+    const info = parseFiscalInfo(await this.call('fiscal', null, timeoutMs).catch(() => null));
+    if (!info || !this.connected) return null;
+    this.set({ sections: info.sections, paymentApps: info.paymentApps });
+    return info.sections;
   }
 
   /** Köprüye komut; yanıt gelmezse `timeoutMs` sonra belirsiz hata */
