@@ -59,7 +59,7 @@ export function KiyasDokum({
   const live = mode === 'live';
   return (
     <Modal open={open} onClose={onClose} size="xl" title="Kıyas dökümü" subtitle={live ? `Bugün ${fmtTime(now)} itibarıyla; kıyas günleri aynı saate kadar` : 'Gün sonu tutarlarıyla'}>
-      {/* AsilPOS Keel: soğuk gri zemin, kenarsız beyaz kartlar, bugün ters (mürekkep) kartta, nane vurgu */}
+      {/* AsilPOS Keel: beyaz zemin, saç telli beyaz kartlar, bugün ters (mürekkep) kartta, turuncu vurgu */}
       <div className="space-y-4 bg-[var(--admin-bg)] p-4 sm:p-5">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <section aria-label="Bugün" className="k-inverse flex flex-col justify-between rounded-[var(--r-card)] px-5 py-5">

@@ -232,7 +232,7 @@ function KitchenScreen() {
           <h1 className={cn('min-w-0 truncate font-headline text-xl font-bold tracking-[-0.03em]', view === 'aktif' && 'max-sm:sr-only')}>Bar ve mutfak</h1>
           <div className="flex-1" />
           {view === 'aktif' && (
-            // Renk dili: bekliyor nötr, hazırlanıyor mavi, hazır yeşil; amber yalnız zaman (gecikme, planlı saat)
+            // Renk dili: bekliyor nötr, hazırlanıyor mavi, hazır yeşil; sarı yalnız zaman (gecikme, planlı saat)
             // En dar telefonda (320 px) iki sayaç ve iki düğme tek satıra sığmaz: sayaçlar alt alta iner, düğmeler taşmaz
             <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-1 whitespace-nowrap text-[13px] font-medium max-sm:order-first sm:hidden">
               <span className={cn('tabular inline-flex min-h-6 items-center rounded-full bg-surface-3 px-2.5 md:min-h-7 md:px-3', counts.waiting > 0 ? 'text-ink' : 'text-muted')}>{counts.waiting} bekliyor</span>
@@ -430,7 +430,7 @@ function KitchenScreen() {
             const head = t.platform ? { call: null, label: platformCode || t.label, showNo: false } : ticketHead(t, mode);
             const late = history || readyView || cancelled ? 'ok' : level;
             const making = live.some((i) => i.status === 'hazirlaniyor');
-            // Durum çizgisi: gri bekliyor, mavi hazırlanıyor, yeşil hazır, amber ve kırmızı gecikme (iptal kırmızı, geçmiş sakin)
+            // Durum çizgisi: gri bekliyor, mavi hazırlanıyor, yeşil hazır, sarı ve kırmızı gecikme (iptal kırmızı, geçmiş sakin)
             const accent = cancelled
               ? 'bg-[var(--admin-danger)]'
               : history
@@ -456,7 +456,7 @@ function KitchenScreen() {
             const back = history ? undoStep(live) : null;
             const canUndo = !!back && (back.status === 'hazir' || canBar);
             return (
-              // Fiş: başlık nötr; gecikince süre rozeti ve kenar renklenir (amber uyarı, kırmızı alarm). Alarm 1-2 m'den
+              // Fiş: başlık nötr; gecikince süre rozeti ve kenar renklenir (sarı uyarı, kırmızı alarm). Alarm 1-2 m'den
               // de görünsün: kırmızı halka, başlık zemini ve dolu süre rozeti (koyuda yumuşak halka zeminde kayboluyordu)
               <article
                 key={t.key}
@@ -704,7 +704,7 @@ const FOOT = 'h-11 flex-1 text-[15px] pointer-coarse:h-12';
 /** Fiş başlığının sağındaki durum hapı (süre, hazır olalı, iptal): uzaktan okunur, 15-17 px */
 const PILL = 'tabular inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[15px] font-semibold md:min-h-8 md:text-[17px]';
 
-/** Not (fişin ya da kalemin): renk yerine biçimle ayrılır, gri çip ve konuşma ikonu; amber zamana ayrılmış */
+/** Not (fişin ya da kalemin): renk yerine biçimle ayrılır, gri çip ve konuşma ikonu; sarı zamana ayrılmış */
 function NoteChip({ children }: { children: React.ReactNode }) {
   return (
     <span className="inline-flex max-w-full items-start gap-1 rounded-lg bg-surface-3 px-1.5 py-0.5 font-medium text-ink">

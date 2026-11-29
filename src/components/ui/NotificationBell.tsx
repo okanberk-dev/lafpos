@@ -21,7 +21,7 @@ import { BELL_BADGE, BELL_CIRCLE, BELL_FILL, BELL_MAX, BELL_RING, type BellTone,
  * - Sayı artınca (yeni sipariş, masa çağrısı) ve şerit ilk belirdiğinde bir kez sallanır, dil (tokmak) gecikerek izler;
  *   azalınca sallanmaz. Hareket azaltmada hiç sallanmaz, rozetin rakamı dönmeden değişir.
  * - Rozetin rakamı patron panelinin kayan sayacıyla döner (AnimatedCounter); 99'dan çoğu "99+".
- * - Renkler Keel belirteçlerinden (ahududu, mor; rozet mürekkep); rare-ui'nin iOS renkleri ve logosu yok.
+ * - Renkler Keel belirteçlerinden (turuncu, mor; rozet mürekkep); rare-ui'nin iOS renkleri ve logosu yok.
  * - Ad: tek başına "Bildirimler, N okunmamış"; şeritte `label={false}` (şeridin yazısı zaten söyler, iki kez okunmaz).
  * Hareket kütüphanesi yalnız bu parçada: InboxBell tembel yükler, satış ekranının ana paketine girmez.
  */

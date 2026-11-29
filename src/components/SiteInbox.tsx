@@ -5,7 +5,9 @@ import { useLocation, useNavigate } from 'react-router';
 import { type OnlineAlertDTO, type SiteAlertsDTO, type TableCallDTO, tableCallReasonText } from '@shared/site-alerts';
 import { fmtAgo, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 import { InboxBell } from '@/components/ui/InboxBell';
+import { strip, STRIP_META, STRIP_TITLE, stripAction } from '@/components/ui/inboxStrip';
 import { Modal } from '@/components/ui/Modal';
 import { useAlertPrefs } from '@/lib/alertPrefs';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
@@ -237,29 +239,28 @@ export function SiteInbox() {
     <button
       type="button"
       onClick={() => void unlockAudio()}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-violet-ink transition-colors duration-150 hover:bg-hover active:bg-press"
+      className="group inline-flex min-h-11 shrink-0 items-center"
     >
-      <VolumeX aria-hidden="true" className="size-4" />
-      <span className="max-sm:hidden">Sesi açmak için dokunun</span>
-      <span className="sm:hidden">Sesi aç</span>
+      <span className={cn(stripAction('violet'), 'gap-1.5 bg-transparent')}>
+        <VolumeX aria-hidden="true" className="size-4" />
+        <span className="max-sm:hidden">Sesi açmak için dokunun</span>
+        <span className="sm:hidden">Sesi aç</span>
+      </span>
     </button>
   );
 
   return (
     <>
-      {/* Şerit (platform şeridinin kardeşi): online siparişin rengi mor (Masalar ve Siparişler'de olduğu gibi), başında
-          dolu mor dairede zil (yeni çağrı ya da sipariş gelince sallanır, rozetin rakamı döner); dokununca liste, sağda "Gördüm". Telefonda tam genişlik, tablet ve bilgisayarda sahnenin üstünde hap */}
-      <div
-        role="region"
-        aria-label="Sitenin uyarıları"
-        className="flex min-h-11 w-full shrink-0 items-center gap-1 border-b border-violet-line bg-violet-soft py-0.5 pl-3 pr-1.5 text-sm text-ink md:w-auto md:rounded-[1.25rem] md:border md:pl-2"
-      >
+      {/* Şerit (platform şeridinin kardeşi, inboxStrip.ts): online siparişin rengi mor (Masalar ve Siparişler'de olduğu
+          gibi), kartın yüzeyinde çok hafif mor yıkama, başında dolu mor dairede zil (yeni çağrı ya da sipariş gelince
+          sallanır, rozetin rakamı döner); dokununca liste, sağda "Gördüm" hapı. Telefonda kenardan içeride kart */}
+      <div role="region" aria-label="Sitenin uyarıları" className={cn(strip('violet'), 'gap-1 py-0 pr-1')}>
         {firstCall ? (
-          <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 hover:brightness-[0.98] active:brightness-95">
+          <button type="button" onClick={() => setOpen(true)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 active:brightness-95">
             <InboxBell count={total} tone="violet" />
-            <span className="min-w-0 flex-1 truncate font-semibold text-violet-ink">
+            <span className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
               {callsTitle(calls.length)}
-              <span className="font-normal text-ink-2">
+              <span className={STRIP_META}>
                 {' '}
                 · {firstCall.label} · {tableCallReasonText(firstCall.reason)}
                 {/* Bekleyen online sipariş de varsa listede: şerit onu da söyler */}
@@ -268,11 +269,11 @@ export function SiteInbox() {
             </span>
           </button>
         ) : first ? (
-          <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 hover:brightness-[0.98] active:brightness-95">
+          <button type="button" onClick={() => setOpen(true)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 active:brightness-95">
             <InboxBell count={total} tone="violet" />
-            <span className="min-w-0 flex-1 truncate font-semibold text-violet-ink">
+            <span className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
               {pendingTitle(pending.length)}
-              <span className="font-normal text-ink-2">
+              <span className={STRIP_META}>
                 {' '}
                 · #{first.no}
                 {first.label ? ` · ${first.label}` : ''}
@@ -280,7 +281,7 @@ export function SiteInbox() {
             </span>
           </button>
         ) : (
-          <span className="min-w-0 flex-1 truncate font-semibold text-violet-ink">Tarayıcının sesi kapalı; uyarı çalamadı</span>
+          <span className={cn('min-w-0 flex-1 truncate pl-1', STRIP_TITLE)}>Tarayıcının sesi kapalı; uyarı çalamadı</span>
         )}
         {unlockChip}
         {firstCall ? (
@@ -288,17 +289,17 @@ export function SiteInbox() {
             type="button"
             disabled={answering === firstCall.id}
             onClick={() => void answer(firstCall)}
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 font-semibold text-violet-ink underline underline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-press disabled:cursor-progress"
+            className="group inline-flex min-h-11 shrink-0 items-center px-0.5 disabled:cursor-progress"
           >
-            Gördüm
+            <span className={stripAction('violet')}>Gördüm</span>
           </button>
         ) : first && (
           <button
             type="button"
             onClick={() => ack(pending.map((o) => onlineAckKey(o)))}
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 font-semibold text-violet-ink underline underline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-press"
+            className="group inline-flex min-h-11 shrink-0 items-center px-0.5"
           >
-            Gördüm
+            <span className={stripAction('violet')}>Gördüm</span>
           </button>
         )}
       </div>

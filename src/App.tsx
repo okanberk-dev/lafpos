@@ -122,7 +122,7 @@ function Authed() {
             role="note"
             className="rounded-none border-x-0 border-t-0 md:mb-2 md:rounded-xl md:border"
             action={
-              <a href="/demo/" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2 pointer-fine:min-h-0">
+              <a href="/demo/" className="inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-2 pointer-fine:min-h-0">
                 Kasa ekranını dene
               </a>
             }

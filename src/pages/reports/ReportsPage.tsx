@@ -1053,7 +1053,7 @@ function HourlyReport({ range, today, onExport, exporting }: { range: Range; tod
                 </div>
               </Card>
               <Card flush title="Pik saatler" subtitle="En çok ciro yapan saatler">
-                {/* Genel bakışın en çok satanlarıyla aynı satır: solda sıra dairesi (birinci dolu ev yeşili), saat ve altında
+                {/* Genel bakışın en çok satanlarıyla aynı satır: solda sıra dairesi (birinci dolu mürekkep), saat ve altında
                     adisyon sayısı, sağda tutar */}
                 <ol className="divide-y divide-[var(--admin-divider)] pb-1.5">
                   {h.peaks.map((p, i) => (
@@ -1236,7 +1236,7 @@ function PrepReport({ range, today }: { range: Range; today: string }) {
             </EmptyState>
           );
         const products = all ? p.products : p.products.slice(0, PREP_PRODUCTS);
-        // Süre durum değil, nötr; amber yalnız yavaşlığı söyleyen iki hücrede (zaman uyarısı)
+        // Süre durum değil, nötr; sarı yalnız yavaşlığı söyleyen iki hücrede (zaman uyarısı)
         const cells: KpiCell[] = [
           { key: 'ortalama', label: 'Ortalama', value: dur(p.overall.avg), reference: `${fmtN(p.overall.count)} kalem` },
           { key: 'ortanca', label: 'Ortanca', value: dur(p.overall.median), reference: 'Kalemlerin yarısı bundan kısa' },
@@ -1501,7 +1501,7 @@ function PlatformsReport({ range, today, onExport, exporting }: { range: Range; 
         const max = Math.max(1, ...d.platforms.map((p) => p.revenue));
         const showCost = withCost && d.commission != null;
         const commission: KpiCell = { key: 'komisyon', label: 'Komisyon', value: <KpiAmount value={d.commission ?? 0} />, reference: 'Bugünkü oranla tahmin' };
-        // Ciro yeşil, durumsuz sayılar nötr, bekleyen amber (zaman), kaçan pembe (kayıp)
+        // Ciro yeşil, durumsuz sayılar nötr, bekleyen sarı (zaman), kaçan pembe (kayıp)
         const cells: KpiCell[] = [
           { key: 'ciro', label: 'Platform cirosu', value: <KpiAmount value={d.revenue} />, reference: `Toplam ciroda pay %${d.share.toLocaleString('tr-TR')}` },
           { key: 'siparis', label: 'Sipariş', value: <KpiCount value={d.orders} />, reference: d.orders ? `Ortalama sepet ${tlShort(d.avgBasket)}` : 'Kapanan sipariş yok' },
@@ -1949,7 +1949,7 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
             {setup && (
               <>
                 ; bağlantı{' '}
-                <Link to={setup.to} className="font-medium text-[var(--admin-primary)] underline-offset-2 hover:underline">
+                <Link to={setup.to} className="font-medium text-[var(--admin-primary-ink)] underline-offset-2 hover:underline">
                   Yönetim › {setup.label}
                 </Link>
                 ’ten kurulur

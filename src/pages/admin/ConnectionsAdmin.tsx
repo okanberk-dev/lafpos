@@ -424,7 +424,7 @@ export default function ConnectionsAdmin() {
       )}
       {d.available && !patron && <Notice tone="info">Bilgileri yalnız patron değiştirir; burada tanımlı olup olmadıkları görünür</Notice>}
       <p className="text-sm text-muted">
-        Pavo cihazının adresi ve seri numarası <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">Yazarkasa POS</Link>’tan girilir. Gizli anahtarlar burada hiç gösterilmez; yalnız tanımlı olup olmadıkları
+        Pavo cihazının adresi ve seri numarası <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">Yazarkasa POS</Link>’tan girilir. Gizli anahtarlar burada hiç gösterilmez; yalnız tanımlı olup olmadıkları
       </p>
       {d.kurulum && <KurulumCard k={d.kurulum} />}
       {editable && <PasteCard onSaved={onSaved} />}

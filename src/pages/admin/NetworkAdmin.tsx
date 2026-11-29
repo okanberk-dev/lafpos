@@ -270,7 +270,7 @@ export default function NetworkAdmin() {
               <p className={HINT}>Bağlantı yalnız sizin Tailscale hesabınızdaki cihazlara açık ve şifreli</p>
             </Address>
           ) : (
-            // Adımlar numaralı dairede (açık nane; Yazarkasa'nın "Nasıl çalışır"ı gibi): sırayı liste söyler, daire göz için
+            // Adımlar numaralı dairede (yumuşak turuncu; Yazarkasa'nın "Nasıl çalışır"ı gibi): sırayı liste söyler, daire göz için
             <ol className="space-y-3 text-sm text-[var(--admin-text)]">
               {TAILSCALE_STEPS.map((step, i) => (
                 <li key={i} className="flex gap-3">

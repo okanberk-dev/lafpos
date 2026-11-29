@@ -268,7 +268,7 @@ menüsündeki ve Başlangıç'taki **AsilPOS Kasa** kısayolu konsolsuz PowerShe
 1. Kasa penceresi zaten açıksa **öne getirir** (küçültülmüşse açar): ikinci tıklama ikinci pencere açmaz. İki tıklama üst
    üste gelirse ikincisi beklemez.
 2. Açık değilse tam ekran markalı **açılış penceresi** görünür (28 Kasım 2026, sahibin isteği: "estetikleştir,
-   hızlandır"): ev yeşilinin degradesi (DESIGN.md marka rayının üç durağı), ortada AsilPOS simgesi, "AsilPOS açılıyor" ve
+   hızlandır"): gece degradesi (DESIGN.md §0 "Kasa bilgisayarının gecesi"), ortada AsilPOS simgesi, "AsilPOS açılıyor" ve
    "Kasa ekranı hazırlanıyor"; görev çubuğunda AsilPOS simgesiyle, kendi iş parçacığında (bekleme onu dondurmaz). Sıra:
    açılış penceresi, sunucu (en çok 90 sn), **kasa penceresi** (ekrana gelince açılış penceresi kapanır), sonra müşteri
    ekranı ve yazıcılar. Yazıcı sorgusu 15 sn'ye kadar sürebildiği için pencereyi artık bekletmez; ilk fişten önce biter
@@ -874,7 +874,7 @@ açılıp kapanır, durumu "Uygulandı", "Bekliyor" ya da "Uygulanamadı: neden"
 | Windows Update çalışma saatleri | 07:00 ile kapanış saatinden (Yönetim › Ayarlar) bir saat sonrası arası; kapanış saati yoksa 07:00 ile 01:00 (Windows en çok 18 saat kabul eder). Kapanış saati değişince yeniden uygulanır | Sunucu bekçisi |
 | Kenardan kaydırma | Dokunmatik ekranda kenardan kaydırma kapalı (ilke) | Sunucu bekçisi |
 | Kilit ekranı | AsilPOS görseli (PersonalizationCSP); Windows Home'da "Uygulanamadı" | Sunucu bekçisi |
-| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: marka rayının degradesi, ortada yumuşak ışık, yuvarlak köşeli AsilPOS simgesi ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok) | Kasa bekçisi (oturumdaki kullanıcı) |
+| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: ev yeşilinin degradesi (müşteriye de göründüğü için kafenin yeşilinde kalır), ortada yumuşak ışık, yuvarlak köşeli AsilPOS simgesi ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok) | Kasa bekçisi (oturumdaki kullanıcı) |
 | Ekran koruyucu | Kapalı | Kasa bekçisi |
 | Açılışta bekleme | Oturum açılınca Windows'un Başlangıç gecikmesi kalkar (kasa ekranı daha erken açılır; Windows 11'de etkisi sınırlı olabilir) | Kasa bekçisi |
 | Bildirimler | Windows bildirimleri ve güncellemeden sonraki tam ekran tanıtım kapalı | Kasa bekçisi |

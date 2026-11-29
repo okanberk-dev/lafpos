@@ -62,7 +62,7 @@ describe('zil: çizim', () => {
     const out = html(createElement(NotificationBell, { count: 3, tone: 'signal' }));
     expect(out).toContain('role="img"');
     expect(out).toContain('aria-label="Bildirimler, 3 okunmamış"');
-    expect(out).toContain('bg-[var(--admin-signal)]');
+    expect(out).toContain('bg-[var(--admin-primary)]');
     expect(out).toMatch(/>3</);
   });
   it('şeritte süs: şeridin yazısı söyler, zil ikinci kez okunmaz', () => {

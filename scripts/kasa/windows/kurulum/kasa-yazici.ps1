@@ -368,8 +368,8 @@ function Stop-CustomerDisplay {
   } catch { Write-Hata 'musteri ekranini kapatma' $_ }
 }
 
-# Acilis penceresi (kasa kisayolu, -Ac; 28 Kas 2026, sahibin istegi: "estetiklestir"): tam ekran, ev yesilinin degradesi
-# (DESIGN.md marka rayi #0B6449 > #095A42 > #074A37), ortada AsilPOS simgesi (asilpos.ico), "AsilPOS aciliyor" ve alt
+# Acilis penceresi (kasa kisayolu, -Ac; 28 Kas 2026, sahibin istegi: "estetiklestir"): tam ekran, gece degradesi
+# (DESIGN.md kasa bilgisayarinin gecesi #14181B > #0D1012 > #050607), ortada AsilPOS simgesi (asilpos.ico), "AsilPOS aciliyor" ve alt
 # satir. Gorev cubugunda AsilPOS simgesiyle gorunur, kasa penceresi ekrana gelince kapanir. Sunucu 20 sn'de gelmezse yazi
 # "Sunucu bekleniyor..." olur; Esc her an, 20 sn'den sonra ekrana dokunmak da pencereyi kapatir (kasiyer kilitlenmez;
 # kasa penceresi sunucu gelince yine acilir). Kendi is parcaciginda calisir (bekleme onu dondurmaz). Hata olursa pencere
@@ -399,7 +399,7 @@ function Start-Splash {
           $f.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
           $f.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
           $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $f.BackColor = [System.Drawing.Color]::FromArgb(9, 90, 66)
+          $f.BackColor = [System.Drawing.Color]::FromArgb(13, 16, 18)
           $f.ShowInTaskbar = $true
           $f.KeyPreview = $true
           # Titremeden cizim: cift tampon (ozellik korumali, yansimayla)
@@ -411,9 +411,9 @@ function Start-Splash {
           }
           $baslikYazi = New-Object System.Drawing.Font('Segoe UI Semibold', [single]26, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Point)
           $altYazi = New-Object System.Drawing.Font('Segoe UI', [single]13, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Point)
-          $beyaz = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 255, 255))
-          $acik = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(227, 242, 234))
-          $soluk = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(185, 227, 207))
+          $beyaz = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(238, 240, 236))
+          $acik = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(188, 191, 188))
+          $soluk = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(154, 165, 159))
           $orta = New-Object System.Drawing.StringFormat
           $orta.Alignment = [System.Drawing.StringAlignment]::Center
           $f.Add_Paint({
@@ -425,9 +425,9 @@ function Start-Splash {
                 if ($w -lt 2 -or $h -lt 2) { return }
                 $o = $g.DpiX / 96
                 $alan = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
-                $zemin = New-Object System.Drawing.Drawing2D.LinearGradientBrush($alan, [System.Drawing.Color]::FromArgb(11, 100, 73), [System.Drawing.Color]::FromArgb(7, 74, 55), [System.Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $zemin = New-Object System.Drawing.Drawing2D.LinearGradientBrush($alan, [System.Drawing.Color]::FromArgb(20, 24, 27), [System.Drawing.Color]::FromArgb(5, 6, 7), [System.Drawing.Drawing2D.LinearGradientMode]::Vertical)
                 $karisim = New-Object System.Drawing.Drawing2D.ColorBlend(3)
-                $karisim.Colors = [System.Drawing.Color[]]@([System.Drawing.Color]::FromArgb(11, 100, 73), [System.Drawing.Color]::FromArgb(9, 90, 66), [System.Drawing.Color]::FromArgb(7, 74, 55))
+                $karisim.Colors = [System.Drawing.Color[]]@([System.Drawing.Color]::FromArgb(20, 24, 27), [System.Drawing.Color]::FromArgb(13, 16, 18), [System.Drawing.Color]::FromArgb(5, 6, 7))
                 $karisim.Positions = [single[]]@(0, 0.5, 1)
                 $zemin.InterpolationColors = $karisim
                 $g.FillRectangle($zemin, $alan)

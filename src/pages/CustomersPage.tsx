@@ -227,9 +227,9 @@ export default function CustomersPage() {
   };
 
   return (
-    // Innex: gri zemin üstünde iki beyaz kart (liste ve kayıt), Masalar ekranıyla aynı iskelet. Telefon ve tablette biri
+    // Innex: zeminde iki beyaz kart (liste ve kayıt), Masalar ekranıyla aynı iskelet. Telefon ve tablette biri
     // görünür: liste ya da seçilen müşteri (geri düğmesiyle listeye dönülür); iki kaydırma alanı iç içe sıkışmaz
-    // Kitin sahnesi: gri sahnede iki yaprak (liste ve kayıt)
+    // Kitin sahnesi: sahnede iki yaprak (liste ve kayıt)
     <div className="lp-stage lg:flex-row lg:gap-4">
       <aside className={cn('lp-leaf flex min-h-0 flex-col overflow-hidden lg:w-[400px] lg:flex-none', selected ? 'max-lg:hidden' : 'flex-1')}>
         <div className="space-y-3 p-4 pb-3">
@@ -331,7 +331,7 @@ export default function CustomersPage() {
               </h2>
               {((stamps && c.stamps >= goal) || (can('cari.yonet') && c.balance > 0)) && (
                 <div className="flex gap-2 max-sm:order-last max-sm:mt-1 max-sm:w-full max-sm:[&>*]:flex-1">
-                  {/* Ödül pirinçte (damga kartının rengi; amber zamanındır): adisyonun Müşteri penceresiyle aynı düğme */}
+                  {/* Ödül pirinçte (damga kartının rengi; sarı zamanındır): adisyonun Müşteri penceresiyle aynı düğme */}
                   {stamps && c.stamps >= goal && (
                     <Button variant="gold" icon={<Gift className="size-4" />} loading={busy === 'redeem'} onClick={() => void redeem(c)}>
                       Hediye içecek
@@ -358,7 +358,7 @@ export default function CustomersPage() {
                   {(c.phone || c.email || c.birthday) && (
                     <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
                       {c.phone && (
-                        <a href={telHref(c.phone)} className="tabular inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-primary pointer-fine:min-h-0">
+                        <a href={telHref(c.phone)} className="tabular inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-primary-ink pointer-fine:min-h-0">
                           <Phone aria-hidden="true" className="size-3.5" />
                           {fmtPhone(c.phone)}
                         </a>

@@ -56,6 +56,8 @@ describe('kaynak taraması', () => {
         why: 'danger ve success dolu düğmeleri, beyaz yazı iki temada AA',
       },
       'src/pages/KitchenPage.tsx': { tokens: ['bg-danger-600'], why: 'bar ekranında alarm süre rozeti ve iptal edilen kalemin adedi, beyaz yazı' },
+      'src/components/PlatformInbox.tsx': { tokens: ['bg-danger-600'], why: 'platform şeridinin süre hapı son dakikada dolu kırmızı, beyaz yazı (iki temada AA)' },
+      'src/components/AppShell.tsx': { tokens: ['bg-danger-600'], why: 'üst çubuğun durum hapı bağlantı kopunca dolu kırmızı, beyaz yazı (iki temada AA)' },
       'src/pages/FloorPage.tsx': { tokens: ['bg-success-600'], why: 'masa kartında hazır rozeti, beyaz yazı' },
       'src/lib/toast.tsx': {
         tokens: ['[&_.toast-ic]:bg-success-300', '[&_.toast-ic]:bg-danger-300', '[&_.toast-ic]:bg-warn-300'],
@@ -69,6 +71,31 @@ describe('kaynak taraması', () => {
       const file = f.split('\\').join('/');
       const allowed = ALLOWED[file]?.tokens ?? [];
       for (const m of text.matchAll(RAW)) if (!allowed.includes(m[1])) bad.push(`${file}: ${m[1]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('turuncu yazı ayrı belirteçte', () => {
+  const sources = files('src')
+    .filter((f) => /\.tsx?$/.test(f))
+    .map((f) => ({ f: f.split('\\').join('/'), text: read(f) }));
+  /**
+   * Marka turuncusu (--admin-primary, `text-primary`) dolgu ve grafik nesnesidir: beyazda 3.1:1, yazıda AA altında kalır.
+   * Turuncu yazı ve bağlantı `text-primary-ink` / `text-[var(--admin-primary-ink)]` ile yazılır (DESIGN.md §0 "Renk
+   * sistemi"). Dönen çark gibi süs ikonu istisnadır: gerekçesiyle aşağıya eklenir.
+   */
+  it('text-primary ve text-[var(--admin-primary)] yazıda kullanılmaz', () => {
+    const ALLOWED: Record<string, { n: number; why: string }> = {
+      'src/components/UpdateOffer.tsx': { n: 1, why: 'dönen çark (süs ikonu, yanında yazı)' },
+      'src/pages/admin/OkcKurulum.tsx': { n: 1, why: 'dönen çark (adı "Sürüyor", yanında adımın yazısı)' },
+      'src/pages/DevicePage.tsx': { n: 1, why: 'eğitim cihazının fiş ikonu (süs, yanında başlık)' },
+    };
+    const RE = /(?:^|[\s'"`:])text-(?:primary(?![\w-])|\[var\(--admin-primary\)\])/g;
+    const bad: string[] = [];
+    for (const { f, text } of sources) {
+      const n = text.match(RE)?.length ?? 0;
+      if (n !== (ALLOWED[f]?.n ?? 0)) bad.push(`${f}: ${n}`);
     }
     expect(bad).toEqual([]);
   });

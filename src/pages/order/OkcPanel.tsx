@@ -187,7 +187,7 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
               {provider === 'simulator' && (
                 <>
                   {' · '}
-                  <Link to="/cihaz" className="font-semibold text-primary underline">
+                  <Link to="/cihaz" className="font-semibold text-primary-ink underline">
                     Eğitim cihazını aç
                   </Link>
                 </>

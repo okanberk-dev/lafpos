@@ -17,7 +17,7 @@ import { cn } from '@/lib/cn';
 import { isFinePointer } from '@/lib/hooks';
 
 /**
- * Alanın dört durumu (pano): dinlenme (alan kenarı 3:1, çok hafif gölge), odak (ev yeşili kenar ve 3 px açık nane
+ * Alanın dört durumu (pano): dinlenme (alan kenarı 3:1, çok hafif gölge), odak (turuncu kenar ve 3 px yumuşak turuncu
  * hâle), hatalı (`aria-invalid`: kırmızı kenar ve açık kırmızı hâle), devre dışı (soluk, zemin gri). Köşe 12; arama
  * alanı da 12. Hata `Field error` ile verilince alana kendiliğinden geçer.
  */
@@ -314,16 +314,16 @@ export function Toggle({
   block?: boolean;
 }) {
   const track = (
-    // Keel anahtarı (sahibin örneği, 26 Kas 2026): açıkken nane, kapalıyken gri (alan kenarı, 3:1); beyaz top yumuşak
-    // gölgeli, açıkken içinde koyu yeşil tik (durum yalnız renge kalmaz)
-    <span className={cn('relative mt-px h-[26px] w-[46px] shrink-0 rounded-full transition-colors duration-200', checked ? 'bg-[var(--k-mint)] group-hover:bg-[color-mix(in_oklab,var(--k-mint),var(--k-mint-ink)_12%)]' : 'bg-[var(--admin-border-field)] group-hover:bg-[var(--admin-text-mute)]')}>
+    // Keel anahtarı (sahibin örneği, 26 Kas 2026): açıkken marka turuncusu (etkin durum), kapalıyken gri (alan kenarı,
+    // 3:1); beyaz top yumuşak gölgeli, açıkken içinde mürekkep tik (durum yalnız renge kalmaz)
+    <span className={cn('relative mt-px h-[26px] w-[46px] shrink-0 rounded-full transition-colors duration-200', checked ? 'bg-[var(--admin-primary)] group-hover:bg-[var(--admin-primary-hover)]' : 'bg-[var(--admin-border-field)] group-hover:bg-[var(--admin-text-mute)]')}>
       <span
         className={cn(
-          'absolute left-[3px] top-[3px] grid size-5 place-items-center rounded-full bg-white shadow-[0_1px_3px_rgb(23_26_38/0.3)] transition-transform duration-200 ease-out motion-reduce:transition-none',
+          'absolute left-[3px] top-[3px] grid size-5 place-items-center rounded-full bg-white shadow-[0_1px_3px_rgb(13_16_18/0.3)] transition-transform duration-200 ease-out motion-reduce:transition-none',
           checked && 'translate-x-5',
         )}
       >
-        {checked && <Check aria-hidden="true" className="size-3 stroke-[3] text-[#0b5a34]" />}
+        {checked && <Check aria-hidden="true" className="size-3 stroke-[3] text-[var(--k-on-accent)]" />}
       </span>
     </span>
   );
@@ -430,7 +430,7 @@ export function Stepper({
 /**
  * Seçim çipi (kitin .chip'i): beyaz hap, ince kenar, üstüne gelince kenar mürekkep; seçili mürekkep dolgu, açık yazı.
  * `aria-pressed`; dokunmatikte 44, farede 36 px. İki aile aynı görünür, `ink` (hazır neden ya da süre: iptal, ikram,
- * hazırlık süresi) ayrıca tik taşır. Amber durum rengidir, seçim rengi değil (DESIGN §5: seçim mürekkep)
+ * hazırlık süresi) ayrıca tik taşır. Sarı durum rengidir, seçim rengi değil (DESIGN §5: seçim mürekkep)
  */
 export function Chip({
   on,

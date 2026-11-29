@@ -18,10 +18,10 @@ export const toast = {
   dismiss: (id: number) => useToasts.getState().leave(id),
 };
 
-// Mürekkep zeminde yeşil odak halkası 3:1'in altında kalır: halka krem (koyu temada yüzen yüzeyde yine yeşil)
+// Mürekkep zeminli bildirimde odak halkası beyaz (açık temada da gece zemininde durur); koyu temada yüzen yüzeyde turuncu
 const NIGHT_FOCUS = '[--focus:var(--admin-on-ink)] dark:[--focus:var(--admin-primary)]';
 const tones: Record<Tone, string> = {
-  // Dört ton da aynı mürekkep zeminli kart; durum rengi (yeşil, kırmızı, amber) yalnız ikon karosunda: açık karo, koyu
+  // Dört ton da aynı mürekkep zeminli kart; durum rengi (yeşil, kırmızı, sarı) yalnız ikon karosunda: açık karo, koyu
   // işaret (mürekkepte de gecede de karo kartın zemininden belirgin, işaret karoda 4.5:1 üstü). Bilgi renksiz. Koyu
   // temada mürekkep zeminde kaybolur: yüzen yüzey
   ok: `${NIGHT_FOCUS} bg-night text-white [&_.toast-ic]:bg-success-300 [&_.toast-ic]:text-night dark:border dark:border-[var(--admin-border-strong)] dark:bg-[var(--surface-raised)] dark:text-ink dark:[&_.toast-ic]:bg-[var(--admin-success)] dark:[&_.toast-ic]:text-[var(--admin-on-ink)]`,

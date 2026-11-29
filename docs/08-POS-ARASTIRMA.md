@@ -53,7 +53,7 @@ yönetim panelinin görsel dili.
 
 - Adisyon iki kart (ürünler | hesap); telefonda önce ürünler, altta Gönder ve tutarı yazan "Öde" şeridi; tezgâhta "Öde"
   kalemleri bara gönderip ödemeyi açıyor (`DESIGN.md` §3, `src/pages/order/OrderPage.tsx`).
-- Hesap kartında gönderilmemiş kalemler amber "Gönderilmedi" bloğunda; gönderilenlerde durum yazısı: Bara gitti,
+- Hesap kartında gönderilmemiş kalemler sarı "Gönderilmedi" bloğunda; gönderilenlerde durum yazısı: Bara gitti,
   Hazırlanıyor, Hazır, Teslim (`src/pages/order/CartPanel.tsx`).
 - Künye: tür, kişi (yalnız masada), garson, açılış saati, müşteri, not (`OrderPage.tsx`).
 - Ürün ızgarasında "Sık" kategorisi, arama ("/"), iki boylu üründe kartta M ve L düğmeleri, tükenen kart soluk

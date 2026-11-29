@@ -22,7 +22,7 @@ function AcilisMarka() {
         <path fillRule="evenodd" fill="#fbf6f1" d={LETTERS} />
       </svg>
       <svg className="acilis-cekirdek" viewBox="0 0 1035.2 846" focusable="false">
-        <path fillRule="evenodd" fill="#e8c877" d={BEAN} />
+        <path fillRule="evenodd" fill="#ff5a1f" d={BEAN} />
       </svg>
     </div>
   );

@@ -35,8 +35,8 @@ function twoSizes(boot: { products: { id: string; priceL: number | null }[] }, p
   return boot.products.find((p) => p.id === productId)?.priceL != null;
 }
 
-// Kalemin bardaki durumu, bar ekranıyla aynı dil: hazırlanıyor mavi, hazır yeşil (amber yalnız zamana); ikon ve yazı da var
-/** Grup başlığının noktası: barda kobalt (hazırlanıyor), hazır yeşil, teslim nötr, iptal kırmızı; Gönderilmedi amber */
+// Kalemin bardaki durumu, bar ekranıyla aynı dil: hazırlanıyor mavi, hazır yeşil (sarı yalnız zamana); ikon ve yazı da var
+/** Grup başlığının noktası: barda kobalt (hazırlanıyor), hazır yeşil, teslim nötr, iptal kırmızı; Gönderilmedi sarı */
 const GROUP_DOT: Record<CartGroupKey, string> = {
   odeme: 'bg-[var(--admin-warning)]',
   barda: 'bg-blue-ink',
@@ -54,7 +54,7 @@ const STATUS: Record<OrderItemDTO['status'], { label: string; cls: string }> = {
 
 /**
  * Ciro dışı kalemin işareti, ikonu İşlemler ve ödeme ekranındakiyle aynı: ücretsiz verilen (ikram, ödenmez) pirinç
- * (hediye ve ödülün, damga kartının rengi), zayi (kayıp) amber. Pembe yalnız masa planında "kısmen ödendi", kırmızı
+ * (hediye ve ödülün, damga kartının rengi), zayi (kayıp) sarı. Pembe yalnız masa planında "kısmen ödendi", kırmızı
  * iptal; burada kullanılmaz
  */
 const COMP_MARK: Record<CompKind, { Icon: typeof Gift; cls: string }> = {
@@ -141,8 +141,8 @@ export function CartPanel({
           </EmptyState>
         )}
         {pending.length > 0 && (
-          // Gönderilmemişler (bu cihazın sepeti) en üstte, öteki gruplarla aynı sade başlıkla: amber yalnız noktada
-          // (operatör 20 Kas 2026: "satış kısmını minimalist, temiz"; amber zemin ve dört ayrı uyarı kalktı)
+          // Gönderilmemişler (bu cihazın sepeti) en üstte, öteki gruplarla aynı sade başlıkla: sarı yalnız noktada
+          // (operatör 20 Kas 2026: "satış kısmını minimalist, temiz"; sarı zemin ve dört ayrı uyarı kalktı)
           <section ref={pendingRef} aria-label={CART_GROUP_LABEL.gonderilmedi}>
             <h3 className={groupHead}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-warning)]" />
@@ -208,7 +208,7 @@ export function CartPanel({
               <span className="tabular font-normal">· {g.items.reduce((a, i) => a + i.qty, 0)}</span>
               {/* Ödeme bekleyen: ödeme alınınca kendiliğinden bara gider; kasiyer isterse ödemeden gönderir */}
               {g.key === 'odeme' && order.status === 'acik' && !REMOTE && can('siparis.al') && (
-                <Button variant="ghost" size="sm" onClick={() => void sendHeldNow()} disabled={sendingHeld} aria-busy={sendingHeld || undefined} className="-my-2 ml-auto px-2.5 font-semibold text-primary hover:text-primary">
+                <Button variant="ghost" size="sm" onClick={() => void sendHeldNow()} disabled={sendingHeld} aria-busy={sendingHeld || undefined} className="-my-2 ml-auto px-2.5 font-semibold text-primary-ink hover:text-primary-ink">
                   Ödemeden gönder
                 </Button>
               )}

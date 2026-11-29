@@ -183,7 +183,7 @@ export default function FloorPage() {
                       {tlShort(o.total)}
                       {/* Sitede ödenen tutar tahsil edilecek gibi okunmasın: mor "Sitede ödendi" (seçim penceresiyle aynı söz) */}
                       {o.source === 'laffogato' && <span className="block font-sans text-xs font-medium text-violet-ink">Sitede ödendi</span>}
-                      {/* Hazırlanan mavi (bar ekranıyla aynı dil); amber yalnız zamana */}
+                      {/* Hazırlanan mavi (bar ekranıyla aynı dil); sarı yalnız zamana */}
                       {o.pendingKitchen > 0 && <span className="block font-sans text-xs font-medium text-blue-ink">{o.pendingKitchen} barda</span>}
                     </span>
                   )}
@@ -254,10 +254,10 @@ export default function FloorPage() {
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--admin-divider)] px-4 py-3.5 md:px-5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
             <h2 className="text-lg font-bold tracking-[-0.025em]">{section?.name ?? 'Masalar'}</h2>
-            {/* Bölümün özeti sade sayaçlarda: toplam, dolu (yeşil nokta), boş */}
+            {/* Bölümün özeti sade sayaçlarda: toplam, dolu (turuncu nokta), boş */}
             <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-2">
               <span className="tabular inline-flex h-6 items-center rounded-lg bg-surface-2 px-2 ring-1 ring-inset ring-[var(--admin-border)]">{tables.length} masa</span>
-              <span className="tabular inline-flex h-6 items-center gap-1.5 rounded-lg bg-[var(--admin-primary-soft)] px-2 text-[var(--admin-primary)]">
+              <span className="tabular inline-flex h-6 items-center gap-1.5 rounded-lg bg-[var(--admin-primary-soft)] px-2 text-[var(--admin-primary-ink)]">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-primary)]" />
                 {sectionBusy} dolu
               </span>
@@ -280,7 +280,7 @@ export default function FloorPage() {
           </div>
         )}
 
-        {/* Salonun zemini: plan görünümünde açık gri noktalı alan (masalar beyaz ve yeşil kartlar olarak üstünde ayrışır) */}
+        {/* Salonun zemini: plan görünümünde açık gri noktalı alan (masalar beyaz ve turuncu kartlar olarak üstünde ayrışır) */}
         <div
           // Liste: taban boyu sıfır (yüzde değil; bölümün en küçük boyu listenin tamamı olmasın), en az iki sıra görünür
           className={cn('p-4 md:px-5 md:pb-4', effectiveView === 'plan' && tables.length > 0 ? 'lp-floor [container-type:size] md:min-h-[var(--plan-min)] md:flex-1' : 'md:min-h-[17.5rem] md:flex-[1_1_0px] md:overflow-y-auto')}
@@ -331,8 +331,8 @@ export default function FloorPage() {
         <footer className="hidden shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-[var(--admin-divider)] px-5 py-3 text-xs text-muted sm:flex">
           <Legend className="border border-[var(--admin-border-strong)] bg-surface" label="Boş" />
           <Legend className="[background:var(--table-busy)]" label="Dolu" />
-          <Legend className="shadow-[inset_3px_0_0_var(--admin-signal)] [background:var(--table-busy)]" label="Hesap istendi" />
-          <Legend className="bg-[linear-gradient(90deg,#fff_50%,#0e7a5a_50%)] ring-1 ring-inset ring-[#0e7a5a]" label="Kısmen ödendi" />
+          <Legend className="shadow-[inset_2px_0_0_var(--table-busy-edge),inset_5px_0_0_var(--table-flag)] [background:var(--table-busy)]" label="Hesap istendi" />
+          <Legend className="shadow-[inset_0_-2px_0_var(--table-busy-edge),inset_0_-5px_0_var(--table-flag)] [background:var(--table-busy)]" label="Kısmen ödendi" />
           <Legend className="border border-violet-line bg-violet-soft" label="Online" />
           <Legend className="border border-[var(--admin-border-strong)] bg-surface" dot label="Rezerve" />
         </footer>
@@ -408,8 +408,8 @@ function Legend({ className, dot, label }: { className: string; dot?: boolean; l
 const CALL_SHORT: Record<string, string> = { waiter: 'Garson', water: 'Su', napkin: 'Peçete' };
 
 /**
- * Masa (kitin gemi kartı): boş masa kesikli kenarlı açık kart, dolu masa L'Affogato yeşilinin degradesinde (uzaktan bir
- * bakışta ayrılır), tutar kartın en büyük yazısı. Hesap istendi soldaki ahududu şerit ve "Hesap" hapı (kitin zamanı
+ * Masa (kitin gemi kartı): boş masa kesikli kenarlı açık kart, dolu masa marka turuncusunun degradesinde (uzaktan bir
+ * bakışta ayrılır), tutar kartın en büyük yazısı. Hesap istendi soldaki beyaz şerit ve beyaz "Hesap" hapı (kitin zamanı
  * daralan rengi), kısmen ödendi altta beyaz ilerleme çubuğu ve kalan tutar; yalnız sitede ödenmiş siparişi
  * olan masa mor. Bara gitmiş ve hazır kalemler küçük hap, hazır olan yeşil ve nabızlı. Masadan açık çağrı köşede mor
  * zil hapı (genişte sebebi: "Su"). Yuvarlak masada içerik ortada.
@@ -460,8 +460,8 @@ function TableTile({
   const tone = !busy ? 'free' : !pos.length ? 'online' : partial ? 'partial' : billed ? 'billed' : 'busy';
   const inked = tone === 'busy' || tone === 'billed' || tone === 'partial';
   const round = table.shape === 'round';
-  // Yeşil kartta ikincil yazı: beyazın %90'ı (degradenin en açık yerinde de 4.5:1'in üstünde)
-  const soft = inked ? 'text-white/90' : 'text-ink-2';
+  // Turuncu kartta ikincil yazı da beyaz (degradenin en açık durağında 4.5:1; saydamlık bunun altına indirirdi)
+  const soft = inked ? 'text-white' : 'text-ink-2';
   const elapsed = room ? `Oda ${fmtElapsed(room, now)}` : fmtAgo(openedAt, now);
 
   return (
@@ -474,12 +474,16 @@ function TableTile({
         plan ? '[container:tile/size]' : '@container',
         round ? 'rounded-[999px]' : 'rounded-2xl',
         // Boş masa (sade): beyaz kart, ince düz çerçeve ve çok hafif gölge; salonun noktalı zemininden ayrışır. Üstüne gelince
-        // çerçeve ev yeşili, kart kalkar
+        // çerçeve turuncu, kart kalkar
         tone === 'free' && 'border border-[var(--admin-border-strong)] bg-surface shadow-[var(--shadow-control)] hover:-translate-y-0.5 hover:border-[var(--admin-primary)] hover:shadow-[var(--shadow-card)] motion-reduce:hover:translate-y-0',
-        // Dolu masa L'Affogato yeşilinin degradesinde, beyaz yazı: uzaktan bir bakışta seçilir, salon canlı görünür
+        // Dolu masa marka turuncusunun derin degradesinde, beyaz yazı: uzaktan bir bakışta seçilir, salon canlı görünür
         inked && 'text-white shadow-[var(--shadow-lift)] [background:var(--table-busy)] hover:[background:var(--table-busy-hover)]',
-        // Hesap istendi: soldaki magenta şerit (yuvarlak masada halka); renk tek başına taşımaz, "Hesap" hapı da var
-        tone === 'billed' && (round ? 'ring-[3px] ring-[var(--admin-signal)]' : 'shadow-[inset_4px_0_0_var(--admin-signal),var(--shadow-lift)]'),
+        // Hesap istendi: soldaki beyaz şerit (yuvarlak masada iç halka), kenardan 3 px içeride: beyaz zeminde de gece
+        // zemininde de seçilir; renk tek başına taşımaz, "Hesap" hapı da var
+        tone === 'billed' &&
+          (round
+            ? 'shadow-[inset_0_0_0_3px_var(--table-busy-edge),inset_0_0_0_6px_var(--table-flag),var(--shadow-lift)]'
+            : 'shadow-[inset_3px_0_0_var(--table-busy-edge),inset_7px_0_0_var(--table-flag),var(--shadow-lift)]'),
         // Online (siteden gelen) sipariş her ekranda mor; kenarı öteki durumlar gibi kendi çizgi belirteci
         tone === 'online' && 'border border-violet-line bg-violet-soft hover:border-[var(--admin-hue-violet)]',
         className,
@@ -513,7 +517,7 @@ function TableTile({
             </span>
           )}
           {billed && (
-            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--admin-signal)] px-1.5 text-[11px] font-semibold text-[var(--admin-surface)]" title="Hesap istendi">
+            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--table-flag)] px-1.5 text-[11px] font-semibold text-[var(--table-flag-ink)]" title="Hesap istendi">
               <Receipt aria-hidden="true" className="size-3 shrink-0" />
               <span className="hidden @min-[7rem]:inline">Hesap</span>
               <span className="sr-only @min-[7rem]:hidden">Hesap istendi</span>
@@ -521,7 +525,7 @@ function TableTile({
           )}
           {/* Alçak kartta rozet satırına yer yok: hazır sayısı köşeye iner (bekleyen kalem adisyonda görünür) */}
           {ready > 0 && (
-            <span className="tabular hidden h-5 items-center gap-0.5 rounded-full bg-white px-1.5 text-[11px] font-semibold text-[#05432f] tile-mini:inline-flex" title={`${ready} kalem hazır`}>
+            <span className="tabular hidden h-5 items-center gap-0.5 rounded-full bg-white px-1.5 text-[11px] font-semibold text-[var(--table-ready-ink)] tile-mini:inline-flex" title={`${ready} kalem hazır`}>
               <Check aria-hidden="true" className="size-3 shrink-0" />
               {ready}
               <span className="sr-only"> hazır</span>
@@ -556,17 +560,17 @@ function TableTile({
           {(pending > 0 || ready > 0) && (
             <div className={cn('mt-1.5 flex gap-1 text-[11px] font-medium tile-mini:hidden', round && 'justify-center')}>
               {pending > 0 && (
-                <span className={cn('tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5', inked ? 'bg-white/15 text-white' : 'bg-surface text-ink-2 ring-1 ring-inset ring-blue-line')} title={`${pending} kalem barda`}>
+                <span className={cn('tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5', inked ? 'bg-[var(--table-chip)] text-white' : 'bg-surface text-ink-2 ring-1 ring-inset ring-blue-line')} title={`${pending} kalem barda`}>
                   <ChefHat className="size-3" />
                   {pending}
                 </span>
               )}
-              {/* Hazır: yeşil kartta beyaz hap, yeşil yazı ve nabız (kartın kendi yeşilinden ayrılır) */}
-              {ready > 0 && <span className="animate-ring animate-ring-sm motion-reduce:animate-none tabular whitespace-nowrap rounded-full bg-white px-2 py-0.5 font-semibold text-[#05432f]">{ready} hazır</span>}
+              {/* Hazır: turuncu kartta beyaz hap, koyu yeşil yazı ve nabız */}
+              {ready > 0 && <span className="animate-ring animate-ring-sm motion-reduce:animate-none tabular whitespace-nowrap rounded-full bg-white px-2 py-0.5 font-semibold text-[var(--table-ready-ink)]">{ready} hazır</span>}
             </div>
           )}
           {partial && !round && (
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1.5 bg-[var(--table-chip)]">
               <span className="block h-full bg-white" style={{ width: `${Math.round((paid / total) * 100)}%` }} />
             </span>
           )}

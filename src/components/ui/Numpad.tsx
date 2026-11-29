@@ -16,7 +16,7 @@ interface NumpadProps {
   size?: 'sm' | 'md' | 'lg';
   /**
    * Son hücrede birincil onay tuşu (giriş ekranı: "Giriş"). Verilince alt sıra "⌫ · 0 · onay" olur; "," ve "00"
-   * gösterilmez. Kitin ana düğmesi: mürekkep, sağda yeşil ok halkası. Devre dışıyken gri zemin ve soluk ama okunur yazı
+   * gösterilmez. Kitin ana düğmesi: mürekkep, sağda turuncu ok halkası. Devre dışıyken gri zemin ve soluk ama okunur yazı
    * (5.4:1), halka gri
    */
   confirm?: { label: string; disabled?: boolean; onPress: () => void };
@@ -41,7 +41,7 @@ export function Numpad({ onKey, decimal, doubleZero, className, size = 'lg', con
     onEnter: confirm ? () => !confirm.disabled && confirm.onPress() : onEnter,
   });
   return (
-    // Pano tuşları: açık gri yumuşak karo (köşe 18, kenarsız), rakam kalın; onay tuşu ev yeşili dolgu ve ok halkalı
+    // Pano tuşları: açık gri yumuşak karo (köşe 18, kenarsız), rakam kalın; onay tuşu mürekkep dolgu ve ok halkalı
     <div ref={root} data-numpad-enter="" className={cn('grid grid-cols-3 gap-2', className)}>
       {keys.map((k) => {
         if (k === 'ok' && confirm) {

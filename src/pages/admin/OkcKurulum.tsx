@@ -57,7 +57,7 @@ const PHASE: Record<KabloPhase, { label: string; tone: 'success' | 'warning' | '
 };
 
 /**
- * Kurulum adımları: durum simgesi, ad, ayrıntı (hata kırmızı, uyarı kehribar simgeli); sıra listeyle söylenir. Fiş
+ * Kurulum adımları: durum simgesi, ad, ayrıntı (hata kırmızı, uyarı sarı simgeli); sıra listeyle söylenir. Fiş
  * yazıcısı adımı bitince altında deneme fişi ve yazıcı seçimi (`PrinterStepActions`)
  */
 export function SetupSteps({ run }: { run: SetupRun }) {
@@ -437,7 +437,7 @@ function OffDeviceMeal({ name, plan, saved }: { name: string; plan: ExternalMeal
       {plan && <p className="mt-1 text-pretty text-xs leading-5 text-muted">{plan.send ? 'Kasada seçilince fiş yazarkasadan yemek kartı bilgi fişi olarak çıkar; cihazda kart işlemi başlamaz' : plan.reason}</p>}
       <p className="mt-1 text-xs leading-5 text-muted">
         {saved ? `Saklı eşleme: ${saved} (POS’a geri alınınca geçerli)` : 'Saklı eşleme yok'} ·{' '}
-        <Link to="/yonetim/odeme" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+        <Link to="/yonetim/odeme" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
           Ödeme türlerinden değiştirin
         </Link>
       </p>

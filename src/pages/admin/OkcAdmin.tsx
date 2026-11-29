@@ -316,7 +316,7 @@ function TokenSetup({ open }: { open?: boolean }) {
     <SetupNotes open={open}>
       <p>
         TokenX Connect bilgileri (kimlik ve sepet adresi, uygulama kimliği ve anahtarı, terminal, masada ödeme için şube, webhook anahtarı) Token’dan alınır ve{' '}
-        <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+        <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
           Yönetim › Bağlantı bilgileri
         </Link>
         ’ne yazılır; AsilPOS birkaç saniyede yeni bilgilerle açılır, sonra “Bağlantıyı dene”.
@@ -713,7 +713,7 @@ export default function OkcAdmin() {
         )}
         {s.provider === 'simulator' && (
           <p className="text-sm text-muted">
-            Gerçek cihaz bağlanana kadar akışı denemek ve personeli eğitmek için; sepetler <Link to="/cihaz" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">eğitim cihazı</Link> ekranında ödenir
+            Gerçek cihaz bağlanana kadar akışı denemek ve personeli eğitmek için; sepetler <Link to="/cihaz" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">eğitim cihazı</Link> ekranında ödenir
           </p>
         )}
         {(s.provider === 'pavo' || s.provider === 'tokenkablo') && (
@@ -1033,7 +1033,7 @@ export default function OkcAdmin() {
                   label={
                     <>
                       <span className="block">%{r} KDV</span>
-                      {/* Menüde olan oran ev yeşili noktalı: eşlenmesi gereken oranlar bir bakışta ayrılır */}
+                      {/* Menüde olan oran turuncu noktalı: eşlenmesi gereken oranlar bir bakışta ayrılır */}
                       <span className="flex items-center gap-1.5 text-xs font-normal text-muted">
                         <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', used ? 'bg-[var(--admin-primary)]' : 'bg-[var(--admin-border-field)]')} />
                         {used ? 'menüde var' : 'menüde yok'}
@@ -1056,7 +1056,7 @@ export default function OkcAdmin() {
         </Card>
       )}
 
-      {/* Dört adım numaralı karolarda (açık nane dairede sıra no): telefonda alt alta, genişte ikişer; sırayı liste söyler,
+      {/* Dört adım numaralı karolarda (yumuşak turuncu dairede sıra no): telefonda alt alta, genişte ikişer; sırayı liste söyler,
           daire yalnız göz için */}
       <Card title="Nasıl çalışır">
         <ol className="grid gap-3 sm:grid-cols-2">

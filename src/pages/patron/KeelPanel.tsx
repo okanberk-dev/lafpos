@@ -8,7 +8,7 @@ import { PAY_KINDS, payKind } from './TodayStats';
 /**
  * Patron panelinin Keel düzeni (DESIGN.md §0; sahibin isteği, 22 Kas 2026: "tasarımı patron panel için bununla birebir
  * aynı yap"). Kaynak pano: üstte etiket ve dev rakam (kuruş soluk) yanında mürekkep düğme; altında dört küçük karo
- * (rakam, köşede değişim hapı, altında etiket); ince çubuklu grafik kartı (gri bağlam, nane vurgu, yüzen değer çipleri,
+ * (rakam, köşede değişim hapı, altında etiket); ince çubuklu grafik kartı (gri bağlam, turuncu vurgu, yüzen değer çipleri,
  * hap eksen); sağda mini grafikli beyaz kart ve yarım halka göstergeli koyu kart. Rakamların hepsi panelin kendi
  * verisinden gelir; burada hesap yok, yalnız çizim
  */
@@ -67,7 +67,7 @@ function CardHead({ caption, value, label, pill }: { caption: string; value: Rea
 }
 
 /**
- * Kıyas kartının mini grafiği (Keel'in bloklu grafiği): bugün nane ve üstünde tutar hapı; dün, geçen hafta bugün ve
+ * Kıyas kartının mini grafiği (Keel'in bloklu grafiği): bugün turuncu ve üstünde tutar hapı; dün, geçen hafta bugün ve
  * geçen ay bugün gri bloklar. Veri yoksa blok kesik çizgili. Tutar ve yüzde hemen altındaki satırlarda yazıyla;
  * patron panelinde kıyas yalnız bu kartta (sahip: "iki defa kıyas olmasın", 22 Kas 2026)
  */
@@ -81,8 +81,8 @@ export function CompareBars({ today, items }: { today: number; items: { key: str
       <div className="grid h-[92px] items-end gap-1.5 border-b border-[var(--k-line)]" style={grid}>
         {cols.map((c) =>
           c.key === 'bugun' ? (
-            <div key={c.key} className="relative w-full rounded-t-[10px]" style={{ height: `${h(today)}%`, background: 'linear-gradient(180deg, var(--k-mint) 0%, color-mix(in oklab, var(--k-mint) 18%, transparent) 100%)' }}>
-              <span className="tabular absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[var(--k-mint)] px-2 py-0.5 text-[11px] font-semibold leading-4 text-[#0b3d22]">{tlShort(today)}</span>
+            <div key={c.key} className="relative w-full rounded-t-[10px]" style={{ height: `${h(today)}%`, background: 'linear-gradient(180deg, var(--k-chart-hi) 0%, color-mix(in oklab, var(--k-chart-hi) 18%, transparent) 100%)' }}>
+              <span className="tabular absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[var(--k-chart-hi)] px-2 py-0.5 text-[11px] font-semibold leading-4 text-[var(--k-on-accent)]">{tlShort(today)}</span>
             </div>
           ) : c.value == null ? (
             <div key={c.key} className="w-full rounded-t-[10px] border border-b-0 border-dashed border-[var(--k-line-strong)]" style={{ height: `${h(null)}%` }} />
@@ -166,7 +166,7 @@ export interface ThinHour {
 /**
  * İnce çubuklu grafik (Keel'in "Financial health score"u): her saat altı ince çubuk; 10 dakikalık gerçek dilimler
  * varsa (`bins`, saat başına altı değer) onlarla, yoksa saatin tutarıyla (şeritli sütun). Geçmiş gri, vurgulu aralık
- * nane: gün sürerken son iki saat, gün kapalıyken en yoğun saat. Değerler yüzen çiplerde ve hap eksende yazıyla;
+ * turuncu: gün sürerken son iki saat, gün kapalıyken en yoğun saat. Değerler yüzen çiplerde ve hap eksende yazıyla;
  * saat saat tablo kartın "Tablo" görünümünde
  */
 export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHour[]; bins?: number[] | null; nowIndex: number | null; emptyLabel: string }) {
@@ -200,7 +200,7 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
             const hour = Math.floor(c / STRIPES);
             const hi = hour >= hiFrom && hour <= hiTo;
             const future = now != null && hour > now;
-            return <span key={c} className="min-w-px flex-1 rounded-t-[1px]" style={{ height: `${v > 0 ? Math.max(3, (v / max) * 100) : 1.5}%`, background: hi ? 'var(--k-mint)' : 'var(--k-chart-bar)', opacity: future ? 0.35 : hi ? 1 : 0.9 }} />;
+            return <span key={c} className="min-w-px flex-1 rounded-t-[1px]" style={{ height: `${v > 0 ? Math.max(3, (v / max) * 100) : 1.5}%`, background: hi ? 'var(--k-chart-hi)' : 'var(--k-chart-bar)', opacity: future ? 0.35 : hi ? 1 : 0.9 }} />;
           })}
         </div>
         {chips.map((c) => (
@@ -217,7 +217,7 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
               key={h.title}
               className={cn(
                 'tabular absolute top-0 -translate-x-1/2 rounded-full px-2 text-[11px] font-medium leading-[22px]',
-                i >= hiFrom && i <= hiTo ? 'bg-[var(--k-mint)] text-[#0b3d22]' : now != null && i > now ? 'bg-surface text-muted ring-1 ring-inset ring-[var(--k-line)]' : 'bg-[var(--k-well-2)] text-ink-2',
+                i >= hiFrom && i <= hiTo ? 'bg-[var(--k-chart-hi)] text-[var(--k-on-accent)]' : now != null && i > now ? 'bg-surface text-muted ring-1 ring-inset ring-[var(--k-line)]' : 'bg-[var(--k-well-2)] text-ink-2',
               )}
               style={{ left: `${((i + 0.5) / hours.length) * 100}%` }}
             >

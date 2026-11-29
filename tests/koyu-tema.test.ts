@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Koyu tema "gece" (sahibin isteği, 22 Kas 2026: bordo yerine nötr, telefonun koyu gruplanmış listesi gibi). Değerler
- * src/index.css'in `.dark` bloğundan okunur; kontrast WCAG 2.2 göreli parlaklık formülüyle: okunan metin her yüzeyde
- * en az 4.5:1, kenar, ikon, odak halkası ve eylem dolgusu (arayüz öğesi) 3:1. Test düşerse değeri düzelt, eşiği gevşetme.
+ * Koyu tema "gece" (sahibin isteği, 29 Kas 2026: sitenin gece zemini ve turuncusu; 22 Kas 2026'dan beri bordo yok).
+ * Değerler src/index.css'in `.dark` bloğundan okunur; kontrast WCAG 2.2 göreli parlaklık formülüyle: okunan metin her
+ * yüzeyde en az 4.5:1, kenar, ikon, odak halkası ve eylem dolgusu (arayüz öğesi) 3:1. Test düşerse değeri düzelt, eşiği
+ * gevşetme.
  */
 const root = join(__dirname, '..');
 const css = readFileSync(join(root, 'src/index.css'), 'utf8');
@@ -55,10 +56,10 @@ const hueGap = (a: string, b: string) => {
 /** Metnin durduğu her yüzey: zemin, sahne, kart, kart içi alan, kuyu, yüzen yüzey, rozet zeminleri değil */
 const SURFACES = ['admin-bg', 'admin-stage', 'admin-surface', 'admin-surface-2', 'admin-panel', 'surface-raised'];
 /** Yüzeyde okunan metin ve durum yazıları */
-const TEXTS = ['admin-text', 'admin-text-soft', 'admin-text-mute', 'admin-primary', 'admin-danger-ink', 'admin-warning', 'admin-success', 'admin-info', 'admin-blue', 'admin-signal', 'admin-gold', 'admin-accent-ink', 'admin-bordo'];
+const TEXTS = ['admin-text', 'admin-text-soft', 'admin-text-mute', 'admin-primary-ink', 'admin-danger-ink', 'admin-warning', 'admin-success', 'admin-info', 'admin-blue', 'admin-signal', 'admin-gold', 'admin-accent-ink', 'admin-bordo'];
 /** Rozet ve etiketler: yazı kendi yumuşak zemininde, yumuşak zemin her yüzeyde */
 const BADGES: [string, string][] = [
-  ['admin-primary', 'admin-primary-soft'],
+  ['admin-primary-ink', 'admin-primary-soft'],
   ['admin-success', 'admin-success-soft'],
   ['admin-warning', 'admin-warning-soft'],
   ['admin-danger-ink', 'admin-danger-soft'],
@@ -83,25 +84,35 @@ const chroma = (hex: string) => {
 };
 
 describe('koyu tema: gece', () => {
-  it('nötr zemin: doygunluk çok düşük, zemin siyah, yüzeyler katman katman açılır', () => {
+  it('gece zemini: düşük doygunlukta soğuk ton (sıcak ya da bordo değil), zemin siyaha yakın, yüzeyler katman katman açılır', () => {
     const steps = ['admin-bg', 'admin-surface', 'admin-surface-2', 'admin-panel'].map(get);
-    // Renksiz gri: kanallar arası fark en çok 3/255 (bordo, yeşil ya da mavi tonu yok)
-    for (const n of ['admin-bg', 'admin-stage', 'admin-surface', 'admin-surface-2', 'admin-panel', 'surface-raised', 'admin-border', 'admin-border-strong', 'admin-divider', 'admin-border-field', 'band', 'band-2', 'band-line'])
-      expect(chroma(get(n)), `${n} doygunluğu`).toBeLessThanOrEqual(0.012);
+    // Sitenin gecesi: griye çok yakın soğuk ton. Kanallar arası fark en çok 10/255 ve kırmızı kanal hiçbir yüzeyde baskın
+    // değil (sıcak siyah, bordo ya da kahve tonu yok)
+    for (const n of ['admin-bg', 'admin-stage', 'admin-surface', 'admin-surface-2', 'admin-panel', 'surface-raised', 'admin-border', 'admin-border-strong', 'admin-divider', 'admin-border-field', 'band', 'band-2', 'band-line']) {
+      expect(chroma(get(n)), `${n} doygunluğu`).toBeLessThanOrEqual(0.04);
+      const [r, g, b] = channels(get(n)) as [number, number, number];
+      expect(r <= g && r <= b, `${n} soğuk ton`).toBe(true);
+    }
     expect(luminance(get('admin-bg'))).toBeLessThan(0.002);
-    // Her basamak bir öncekinden açık: kart kenarsız ve gölgesiz, tonla ayrılır
+    // Her basamak bir öncekinden açık
     for (let i = 1; i < steps.length; i++) expect(luminance(steps[i]!), `${steps[i]} > ${steps[i - 1]}`).toBeGreaterThan(luminance(steps[i - 1]!) * 1.15);
     expect(luminance(get('surface-raised'))).toBeGreaterThan(luminance(get('admin-panel')));
     expect(get('shadow-card')).toBe('none');
-    // Zemindeki kart (pano, bar ekranı) kenarsız: siyah zeminden yalnız tonla ayrılır
-    expect(css).toMatch(/\.dark :is\(\.lp-bare, \.lp-float\) \{\s*--card-line: transparent;/);
-    expect(contrast(get('admin-surface'), get('admin-bg')), 'kart zeminde seçilir').toBeGreaterThan(1.15);
+    // Kart zeminden tonla ayrılır ama fark az (kart #0D1012, zemin #050607: 1.06:1): zemindeki kartı (pano, bar ekranı)
+    // ince çizgi de çizer; çizgi hem zeminde hem kartın üstünde seçilir
+    expect(luminance(get('admin-surface'))).toBeGreaterThan(luminance(get('admin-bg')));
+    expect(css).toMatch(/\.dark :is\(\.lp-bare, \.lp-float\) \{\s*--card-line: var\(--k-card-line\);/);
+    const keel = readFileSync(join(root, 'src/styles/keel.css'), 'utf8');
+    const cardLine = keel.slice(keel.indexOf('\n.dark {')).match(/--k-card-line:\s*(#[0-9a-f]{6});/)?.[1];
+    expect(cardLine, 'gecede kart çizgisi').toBe(get('admin-border'));
+    expect(contrast(get('admin-border'), get('admin-bg')), 'kart çizgisi zeminde seçilir').toBeGreaterThanOrEqual(1.3);
+    expect(contrast(get('admin-border'), get('admin-surface')), 'çizgi kartın üstünde seçilir').toBeGreaterThanOrEqual(1.2);
   });
 
-  it('metin kırık beyaz ve nötr; ikincil ve soluk gri', () => {
+  it('metin kâğıt beyazı (saf beyaz değil); ikincil ve soluk adaçayı grisi', () => {
     expect(get('admin-text')).not.toBe('#ffffff');
     expect(luminance(get('admin-text'))).toBeGreaterThan(0.85);
-    for (const n of ['admin-text', 'admin-text-soft', 'admin-text-mute', 'band-text', 'band-muted']) expect(chroma(get(n)), `${n} doygunluğu`).toBeLessThanOrEqual(0.03);
+    for (const n of ['admin-text', 'admin-text-soft', 'admin-text-mute', 'band-text', 'band-muted']) expect(chroma(get(n)), `${n} doygunluğu`).toBeLessThanOrEqual(0.05);
     expect(luminance(get('admin-text'))).toBeGreaterThan(luminance(get('admin-text-soft')));
     expect(luminance(get('admin-text-soft'))).toBeGreaterThan(luminance(get('admin-text-mute')));
   });
@@ -125,12 +136,14 @@ describe('koyu tema: gece', () => {
 
   it('eylem dolguları: yazısı 4.5:1, dolgu yüzeyde 3:1; ok halkası seçilir', () => {
     expect(contrast(get('admin-on-ink'), get('admin-ink-fill')), 'ana eylem yazısı').toBeGreaterThanOrEqual(4.5);
-    expect(contrast(get('admin-on-primary'), get('admin-primary')), 'yeşil dolgu yazısı').toBeGreaterThanOrEqual(4.5);
+    // Turuncu dolgunun küçük yazısı mürekkep; beyaz yalnız iri ya da kalın etikette (WCAG iri metin, 3:1)
+    expect(contrast(get('admin-on-primary-small'), get('admin-primary')), 'turuncu dolgunun küçük yazısı').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get('admin-on-primary'), get('admin-primary')), 'turuncu dolgunun iri yazısı').toBeGreaterThanOrEqual(3);
     expect(contrast(get('chart-on-accent'), get('admin-chart-line')), 'grafik değer hapı').toBeGreaterThanOrEqual(4.5);
     expect(contrast(get('admin-gold-ink'), get('admin-gold-fill')), 'pirinç dolgu').toBeGreaterThanOrEqual(4.5);
     for (const s of SURFACES) {
       expect(contrast(get('admin-ink-fill'), get(s)), `ana eylem / ${s}`).toBeGreaterThanOrEqual(3);
-      expect(contrast(get('admin-primary'), get(s)), `yeşil dolgu / ${s}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(get('admin-primary'), get(s)), `turuncu dolgu / ${s}`).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(get('ok-ring'), get('admin-ink-fill')), 'halka düğmede').toBeGreaterThanOrEqual(3);
     expect(contrast(get('ok-arrow'), get('ok-ring')), 'ok halkada').toBeGreaterThanOrEqual(3);
@@ -146,40 +159,53 @@ describe('koyu tema: gece', () => {
     expect(contrast(get('focus'), get('admin-ink-fill')), 'odak / ana eylem').toBeGreaterThanOrEqual(3);
   });
 
-  it('AsilPOS Keel (DESIGN.md §0): ray nötr yüzey, seçili ekran ve ana eylem ters dolgu; bağlantı ve seçim ev yeşili, bordo yok', () => {
+  it('AsilPOS Keel (DESIGN.md §0): ray kartın yüzeyi, seçili ekran ve ana eylem ters dolgu; marka açık temanın turuncusu, bordo yok', () => {
     for (const t of ['rail-text', 'rail-soft', 'rail-mute']) expect(contrast(get(t), get('rail')), `${t} / ray`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(get('rail-active-ink'), get('rail-active-bg')), 'seçili karo').toBeGreaterThanOrEqual(4.5);
     expect(contrast(get('rail-active-ink'), get('rail-active-icon')), 'seçili karonun ikonu').toBeGreaterThanOrEqual(3);
     const house = light['admin-primary']!;
-    // Ray kartla aynı nötr yüzey (sade yan menü); ana eylem gecede açık dolgu, üstünde mürekkep
+    // Ray kartla aynı yüzey (sade yan menü); ana eylem ve seçili karo gecede açık dolgu (beyaz ve kâğıt beyazı), üstünde
+    // mürekkep
     expect(get('rail')).toBe(get('admin-surface'));
-    expect(get('admin-ink-fill')).toBe(get('rail-active-bg'));
-    expect(chroma(get('admin-ink-fill')), 'ana eylem nötr').toBeLessThan(0.03);
-    expect(hueGap(get('admin-primary'), house), 'bağlantı ve seçim ev yeşili').toBeLessThan(12);
-    // Bordo (ton 330-355°, doygun) hiçbir koyu belirteçte yok; ahududu sinyal ve gül (parlak pembe) bordo değildir
+    expect(get('rail-active-bg')).toBe(get('menu-active-bg'));
+    for (const n of ['admin-ink-fill', 'rail-active-bg']) {
+      expect(chroma(get(n)), `${n} nötr`).toBeLessThan(0.03);
+      expect(luminance(get(n)), `${n} açık`).toBeGreaterThan(0.8);
+    }
+    expect(get('admin-primary'), 'marka turuncusu iki temada aynı').toBe(house);
+    // Bordo (ton 330-355°, doygun, koyu) hiçbir koyu yüzeyde yok; tehlikenin ve gülün yumuşak hap zemini ile çizgisi
+    // (pembe kırmızının koyusu) yüzey değil rozettir
     for (const [name, value] of Object.entries(dark)) {
       for (const hex of value.match(/#[0-9a-f]{6}\b/gi) ?? []) {
         const wine = hue(hex) > 330 && hue(hex) < 355 && chroma(hex) > 0.05 && luminance(hex) < 0.08;
-        if (wine) expect(['admin-signal-soft', 'admin-hue-rose-soft', 'admin-signal-line', 'admin-rose-line'], `--${name}: ${hex} bordo`).toContain(name);
+        if (wine) expect(['admin-danger-soft', 'admin-danger-line', 'admin-hue-rose-soft', 'admin-rose-line'], `--${name}: ${hex} bordo`).toContain(name);
       }
     }
   });
 
-  it('durum renkleri anlam taşır: artış yeşil, düşüş mercan, uyarı kehribar, bilgi mavi', () => {
+  it('durum renkleri anlam taşır ve turuncuyla karışmaz: artış yeşil, düşüş pembe kırmızı, uyarı sarı, bilgi camgöbeği', () => {
+    const brand = get('admin-primary');
     const up = hue(get('admin-success'));
     expect(up > 120 && up < 160, `başarı yeşil ${up.toFixed(0)}°`).toBe(true);
+    // Tehlike pembeye kayan kırmızı (ton 335-360°): turuncudan (16°) en az 20° uzak, "sil" ile "onayla" karışmaz
     const danger = hue(get('admin-danger-ink'));
-    expect(danger < 15 || danger > 355, `tehlike mercan ${danger.toFixed(0)}°`).toBe(true);
-    // Mercan saf kırmızıdan yumuşak: kanalların en soluğu da açık
+    expect(danger > 335 && danger < 360, `tehlike pembe kırmızı ${danger.toFixed(0)}°`).toBe(true);
+    expect(hueGap(get('admin-danger-ink'), brand), 'tehlike turuncudan ayrı').toBeGreaterThanOrEqual(20);
+    // Saf kırmızıdan yumuşak: kanalların en soluğu da açık
     expect(Math.min(...channels(get('admin-danger-ink')))).toBeGreaterThan(0.35);
     expect(hueGap(get('admin-danger-soft'), get('admin-success-soft')), 'düşüş ve artış zemini ayrı').toBeGreaterThan(90);
-    const amber = hue(get('admin-warning'));
-    expect(amber > 30 && amber < 50, `uyarı kehribar ${amber.toFixed(0)}°`).toBe(true);
+    // Uyarı sarı (ton 38-55°): kehribar turuncuya yakındı
+    const warn = hue(get('admin-warning'));
+    expect(warn > 38 && warn < 55, `uyarı sarı ${warn.toFixed(0)}°`).toBe(true);
+    expect(hueGap(get('admin-warning'), brand), 'uyarı turuncudan ayrı').toBeGreaterThanOrEqual(20);
     const info = hue(get('admin-info'));
-    expect(info > 180 && info < 240, `bilgi mavi ${info.toFixed(0)}°`).toBe(true);
+    expect(info > 180 && info < 240, `bilgi camgöbeği ${info.toFixed(0)}°`).toBe(true);
+    // Açık temada da aynı ayrım
+    expect(hueGap(light['admin-danger']!, light['admin-primary']!), 'açıkta tehlike turuncudan ayrı').toBeGreaterThanOrEqual(20);
+    expect(hueGap(light['admin-warning']!, light['admin-primary']!), 'açıkta uyarı turuncudan ayrı').toBeGreaterThanOrEqual(20);
   });
 
-  it('tarayıcı çubuğu koyu zeminle aynı; müşteri ekranının gece paleti aynı nötr', () => {
+  it('tarayıcı çubuğu koyu zeminle aynı; müşteri ekranının gece paleti aynı gece', () => {
     expect(readFileSync(join(root, 'src/lib/theme.ts'), 'utf8')).toContain(`dark ? '${get('admin-bg')}'`);
     const display = readFileSync(join(root, 'src/components/display/CustomerDisplayView.tsx'), 'utf8');
     const gece = display.slice(display.indexOf('  gece: {'), display.indexOf('  porselen: {'));
@@ -203,12 +229,12 @@ describe('koyu tema: gece', () => {
     expect(success).not.toMatch(/dark:[\w:-]*bg-success-\d/);
   });
 
-  it('açık temanın kimliği yerinde (zemin ve mürekkep AsilPOS Keel: DESIGN.md §0)', () => {
-    expect(light['admin-bg']).toBe('#eceef1');
+  it('açık temanın kimliği yerinde (beyaz zemin, mürekkep, marka turuncusu: DESIGN.md §0)', () => {
+    expect(light['admin-bg']).toBe('#ffffff');
     expect(light['admin-surface']).toBe('#ffffff');
-    expect(light['admin-primary']).toBe('#0a6e52');
-    expect(light['admin-text']).toBe('#171a26');
-    expect(light['admin-ink-fill']).toBe('#171a26');
+    expect(light['admin-primary']).toBe('#ff5a1f');
+    expect(light['admin-text']).toBe('#0d1012');
+    expect(light['admin-ink-fill']).toBe('#0d1012');
     expect(light['rail']).toBe('#ffffff');
   });
 });

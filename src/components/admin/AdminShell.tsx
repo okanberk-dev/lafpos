@@ -156,16 +156,16 @@ export function AdminShell({ title, children }: { title: string; children: React
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--admin-text)]">
       {/* Telefonda (ana ekrandan açılınca) çentik ve saat başlığın üstünde kalır */}
-      <header className="flex min-h-16 shrink-0 items-center gap-1.5 bg-[var(--admin-bg)] px-2.5 pt-[env(safe-area-inset-top)] md:hidden">
+      <header className="flex min-h-16 shrink-0 items-center gap-2 bg-[var(--admin-bg)] pl-3 pr-2 pt-[env(safe-area-inset-top)] md:hidden">
         {back ? (
-          <Link to="/yonetim" aria-label="Yönetim listesi" className={cn(TOP_BTN, 'grid size-11 shrink-0 place-items-center')}>
+          <Link to="/yonetim" aria-label="Yönetim listesi" className={cn(TOP_BTN, 'lp-top-pill -ml-1 grid size-11 shrink-0 place-items-center rounded-full')}>
             <ChevronLeft className="size-5" />
           </Link>
         ) : (
-          <LafTile size="sm" className="ml-1.5" />
+          <LafTile size="md" />
         )}
-        <p className={cn('min-w-0 flex-1 truncate font-headline text-[17px] font-bold tracking-[-0.025em]', !back && 'pl-1')}>{current?.label ?? title}</p>
-        <button type="button" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'grid size-11 shrink-0 place-items-center')} aria-label="Ara ya da git">
+        <p className={cn('min-w-0 flex-1 truncate font-headline text-[18px] font-bold tracking-[-0.025em]', !back && 'pl-1')}>{current?.label ?? title}</p>
+        <button type="button" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill grid size-11 shrink-0 place-items-center rounded-full')} aria-label="Ara ya da git">
           <Search className="size-5 shrink-0" aria-hidden="true" />
         </button>
         {/* İnternet yokken bekleyen kayıtlar (kabuğun telefon şeridindeki rozet; her şey yolundayken boş) */}
@@ -181,9 +181,9 @@ export function AdminShell({ title, children }: { title: string; children: React
             <span className="sr-only">{live === 'canli' ? 'Canlı bağlantı' : 'Bağlanıyor…'}</span>
           )}
         </span>
-        {/* Kişi karosu: köşeli avatar (kabuğun üst çubuğuyla aynı) */}
-        <button type="button" onClick={() => setUserMenu(true)} aria-label={`${me.name} menüsü`} className="grid size-11 shrink-0 place-items-center rounded-[var(--r-segment)]">
-          <Avatar name={me.name} color={me.color} className="size-11 rounded-[var(--r-segment)] text-[13px]" />
+        {/* Kişi: yuvarlak avatar (kabuğun telefon şeridiyle aynı) */}
+        <button type="button" onClick={() => setUserMenu(true)} aria-label={`${me.name} menüsü`} className="grid size-11 shrink-0 place-items-center rounded-full">
+          <Avatar name={me.name} color={me.color} className="size-11 text-[13px]" />
         </button>
       </header>
       <Stage
