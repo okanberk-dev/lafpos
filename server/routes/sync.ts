@@ -163,7 +163,8 @@ syncRoutes.post('/menu/preview', async (c) => {
   if (!can(user, 'senkron.yonet')) requirePermission(user, 'menu.yonet');
   requireSiteLinked();
   try {
-    return c.json(await runMenuSync({ apply: false, force: true }));
+    // Elle: ETag'siz ve zamana bağlı adresle (`&m=`): CDN'in eski kopyası atlanır, sitede az önce açılan ürün de gelir
+    return c.json(await runMenuSync({ apply: false, force: true, fresh: String(Date.now()) }));
   } catch (e) {
     throw new HttpError(502, `Site menüsü alınamadı: ${e instanceof Error ? e.message : e}`, 'site_menu');
   }
@@ -174,7 +175,7 @@ syncRoutes.post('/menu/apply', async (c) => {
   if (!can(user, 'senkron.yonet')) requirePermission(user, 'menu.yonet');
   requireSiteLinked();
   try {
-    return c.json(await runMenuSync({ apply: true, force: true, userId: user.id, userName: user.name }));
+    return c.json(await runMenuSync({ apply: true, force: true, fresh: String(Date.now()), userId: user.id, userName: user.name }));
   } catch (e) {
     throw new HttpError(502, `Site menüsü uygulanamadı: ${e instanceof Error ? e.message : e}`, 'site_menu');
   }

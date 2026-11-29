@@ -766,6 +766,12 @@ let lastTick = 0;
 let pullSoon = false;
 let inflight: Promise<void> | null = null;
 
+/**
+ * Sinyalin son okunan menü işareti (yoksa null: eski site ya da henüz okunmadı). Değişince menü eşitlemesi herkese açık
+ * menüyü bu değerle (`&m=`) okur: CDN'in eski kopyası atlanır (server/jobs.ts `onSiteMenuChanged`)
+ */
+export const siteMenuMarker = () => lastMenuMarker;
+
 /** Testler için: zamanlayıcının belleğini sıfırlar */
 export function resetOnlineTimer() {
   lastVersion = null;
@@ -838,8 +844,10 @@ export function onlineOrdersTick(): Promise<void> {
           // Menü işareti (eski sitede yok): sitede ya da panelde fiyat / Satışta değişince 15 dk'lık yoklama beklenmez
           const menu = (json as { menu?: unknown } | null)?.menu;
           if (typeof menu === 'string' && menu) {
-            if (lastMenuMarker !== null && menu !== lastMenuMarker) new Effects().emit({ topic: 'sync', kind: 'site.menu.changed' }).flush();
+            const changed = lastMenuMarker !== null && menu !== lastMenuMarker;
+            // Önce yazılır: olay eşzamanlı dinlenir, zamanlayıcı yeni işareti okur (işarete bağlı adres, `siteMenuMarker`)
             lastMenuMarker = menu;
+            if (changed) new Effects().emit({ topic: 'sync', kind: 'site.menu.changed' }).flush();
           }
         }
         if (status === 404) versionSupported = false;
