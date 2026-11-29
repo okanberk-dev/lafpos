@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deviceRoute, type DeviceRouteInput, offDeviceLabel } from '@shared/odeme-fisi';
 import type { OrderDTO, PaymentMethodDTO } from '@shared/types';
 import { externalMealOperator, externalMealPlan, tahsilatYolu } from '@shared/yemek-karti';
-import { slipRows } from '@/lib/cashCount';
+import { slipRows } from '../src/lib/cashCount';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -75,7 +75,8 @@ describe('tahsilat yolu (saf)', () => {
   });
 
   it('gün sonu rehberinin yemek kartı adımı iki yolu da anlatır (basılı rehber aynı metinden)', async () => {
-    const { DAY_CLOSE_STEPS } = (await import('../src/pages/cash/DayCloseGuide')) as { DAY_CLOSE_STEPS: { title: string; detail: string }[] };
+    // Bileşen dosyası (tsx) yol dizgisiyle yüklenir: sunucu testlerinin tsconfig'i JSX derlemez (gun-sonu-gider.test.ts gibi)
+    const { DAY_CLOSE_STEPS } = (await import(/* @vite-ignore */ join(process.cwd(), 'src/pages/cash/DayCloseGuide.tsx'))) as { DAY_CLOSE_STEPS: { title: string; detail: string }[] };
     const step = DAY_CLOSE_STEPS.find((s) => s.title.includes('Yemek kart'))!;
     expect(step.detail).toMatch(/Telefondan alınanlarda/);
     expect(step.detail).toMatch(/uygulamadaki günün toplamını/);
