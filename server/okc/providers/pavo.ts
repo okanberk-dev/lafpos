@@ -1,3 +1,4 @@
+import { PAVO_KDV_ORANLARI } from '@shared/okc-kisim';
 import { parseTL } from '@shared/money';
 import type { MethodKind } from '../basket';
 import { describe, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
@@ -137,9 +138,10 @@ const tl = (kurus: number) => kurus / 100;
 
 /**
  * Cihazın bildiği KDV grupları. Belgede ve entegratör kodunda görülen yalnız `KDV10` ve `KDV20`; başka oranlı kalem
- * (%0, %1) cihaza gitmez, cihaz yanlış grupla belge kesmesin (grup listesi Pavo'dan istenecek, docs/04 §8.4)
+ * (%0, %1) cihaza gitmez, cihaz yanlış grupla belge kesmesin (grup listesi Pavo'dan istenecek, docs/04 §8.4). Menüde
+ * başka oranlı ürün varsa Yönetim › Yazarkasa POS ve Genel bakış önceden uyarır (`shared/okc-kisim.ts` `kisimRaporu`)
  */
-const PAVO_TAX_GROUPS = new Set(['KDV10', 'KDV20']);
+const PAVO_TAX_GROUPS = new Set(PAVO_KDV_ORANLARI.map((r) => `KDV${r}`));
 
 /**
  * AsilPOS sepetini Pavo satışına çevirir. Tutarlar TL ve KDV dahil. İndirim kaleme işlenir (ayrı indirim alanının

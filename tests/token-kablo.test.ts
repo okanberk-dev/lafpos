@@ -41,12 +41,17 @@ class FakeBridge extends EventEmitter implements BridgeProcess {
   basketReply: '1' | '0' | 'reject' = '1';
   index = '1';
   fiscal: string | null = FISCAL;
+  /** Cihazdan kısım okuma sayısı (satıştaki onarım en sık 60 sn'de bir okur) */
+  fiscalCalls = 0;
   stdin = {
     write: (s: string) => {
       for (const line of s.split('\n').filter(Boolean)) {
         const [id, cmd, b64] = line.split('\t');
         const body = b64 ? Buffer.from(b64, 'base64').toString('utf8') : null;
-        if (cmd === 'fiscal') this.res(id!, this.fiscal);
+        if (cmd === 'fiscal') {
+          this.fiscalCalls++;
+          this.res(id!, this.fiscal);
+        }
         else if (cmd === 'index') this.res(id!, this.index);
         else if (cmd === 'basket') {
           this.baskets.push(JSON.parse(body!) as Record<string, unknown>);
@@ -507,5 +512,127 @@ describe('akış (sahte köprü)', () => {
     expect(run.ok).toBe(true);
     expect(run.steps.at(-1)).toMatchObject({ status: 'tamam', detail: 'HP LaserJet · seçildi · bilgisayarda 2 yazıcı var' });
     await h.ok('patron', 'PUT', '/admin/yazici', { name: null });
+  });
+
+  // ─── KDV kısımları: satışta kendini onarma (docs/04-YAZARKASA.md §9.4; Tuzla Köşk, 29 Kasım 2026) ───
+  type KisimStatus = Status & { kisim: { sections: { sectionNo: number; rate: number | null }[] | null; issues: { rate: number; state: string; products: number; sample: string[]; message: string }[] } };
+  const fiscalOf = (sections: Record<string, unknown>[]) => JSON.stringify({ businessMode: 0, sections, paymentAppInfo: [67, 1002, 1004] });
+  const replug = async () => {
+    fake.unplug();
+    await until(() => !kablo.connected);
+    fake.plug('AT00099999');
+    await until(() => kablo.connected);
+    await wait(30);
+  };
+  const order20 = async () => {
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    return h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: product('Türk Kahvesi').id, qty: 1 }, { productId: product('Karaoke kişi başı').id, qty: 1 }] });
+  };
+
+  it('cihazda %20 kısmı yok: satış gönderilmez, ileti cihazın kısımlarını sayar; yönetim ve Genel bakış önceden uyarır', async () => {
+    const { kisimOkuma } = await import('../server/okc/kisim');
+    fake.fiscal = fiscalOf([
+      { sectionNo: 1, name: 'GIDA', taxPercent: 1000, type: 0 },
+      { sectionNo: 4, name: 'SU', taxPercent: 100, type: 0 },
+    ]);
+    await replug();
+    // Kablo takılınca plan %20'yi eşlemeden düşürür (cihazda yok): Tuzla'nın durumu
+    expect((await h.ok<Status>('patron', 'GET', '/okc/status')).sectionMap).toEqual({ '1': 4, '10': 1 });
+    kisimOkuma.lastAt = 0;
+    const o = await order20();
+    const before = { baskets: fake.baskets.length, fiscal: fake.fiscalCalls };
+    const r = await h.call<{ code: string; error: string }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'nakit', methodId: methods().find((m) => m.kind === 'nakit')!.id });
+    expect(r.status).toBe(400);
+    expect(r.json.code).toBe('okc_kisim');
+    expect(r.json.error).toBe(
+      "Cihazda %20 KDV'li kısım yok. Cihazdaki kısımlar: 1 · GIDA %10, 4 · SU %1. %20'li ürünü yazarkasadan geçirmek için Token yetkili servisine %20 KDV'li kısım tanımlatın; tanımlanınca kasa kendiliğinden eşler.",
+    );
+    // Önce cihaz bir kez okundu; sepet gitmedi, kaydı yazılmadı, adisyon kilitli değil
+    expect(fake.fiscalCalls).toBe(before.fiscal + 1);
+    expect(fake.baskets.length).toBe(before.baskets);
+    expect(await h.ok<unknown[]>('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).toEqual([]);
+    // Önceden uyarı: Yazarkasa POS kartı ve Genel bakış'ın dikkat listesi aynı veriyi okur
+    const st = await h.ok<KisimStatus>('patron', 'GET', '/okc/status');
+    expect(st.kisim.sections?.map((x) => [x.sectionNo, x.rate])).toEqual([
+      [1, 10],
+      [4, 1],
+    ]);
+    const issue = st.kisim.issues.find((x) => x.rate === 20)!;
+    expect(issue).toMatchObject({ state: 'cihazda_yok' });
+    expect(issue.products).toBeGreaterThanOrEqual(1);
+    expect(issue.sample).toContain('Karaoke kişi başı');
+    const sync = await h.ok<{ okc: KisimStatus }>('patron', 'GET', '/sync/status');
+    expect(sync.okc.kisim.issues.map((x) => x.rate)).toContain(20);
+  });
+
+  it('servis kısmı sonradan tanımladı: 60 sn içinde cihaz yeniden okunmaz; sonra okunur, eşlenir (ayara ve denetime) ve satış gider', async () => {
+    const { kisimOkuma } = await import('../server/okc/kisim');
+    fake.fiscal = fiscalOf([
+      { sectionNo: 1, name: 'GIDA', taxPercent: 1000, type: 0 },
+      { sectionNo: 3, name: 'ICECEK', taxPercent: 2000, type: 0 },
+      { sectionNo: 4, name: 'SU', taxPercent: 100, type: 0 },
+    ]);
+    const o = await order20();
+    const calls = fake.fiscalCalls;
+    // Az önce okundu: sınırın içinde son bilinen kısımlarla karar verilir, cihaza yeniden gidilmez
+    const early = await h.call<{ code: string }>('kasa', 'POST', `/okc/orders/${o.id}/send`, {});
+    expect(early.json.code).toBe('okc_kisim');
+    expect(fake.fiscalCalls).toBe(calls);
+    kisimOkuma.lastAt = Date.now() - 61_000;
+    const r = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, {});
+    expect(fake.fiscalCalls).toBe(calls + 1);
+    expect((await h.ok<Status>('patron', 'GET', '/okc/status')).sectionMap).toEqual({ '1': 4, '10': 1, '20': 3 });
+    const sent = fake.baskets.at(-1)! as { basketID: string; items: { name: string; sectionNo: number; taxPercent: number }[] };
+    expect(sent.basketID).toBe(r.receipt.id);
+    expect(sent.items.find((x) => x.name.startsWith('Karaoke'))).toMatchObject({ sectionNo: 3, taxPercent: 2000 });
+    const { db, schema } = await import('../server/db/client');
+    const row = db.select().from(schema.auditLog).all().find((x) => x.message === '%20 KDV → kısım 3, cihazın kısımlarından eşlendi');
+    expect(row).toMatchObject({ action: 'okc.settings', amount: null });
+    fake.sale({ basketID: r.receipt.id, status: -1, message: 'CANCELLED' });
+    await wait(50);
+    await h.ok('kasa', 'POST', `/okc/receipts/${r.receipt.id}/refresh`);
+  });
+
+  it('eşleme cihazdaki kısımla çelişiyorsa (elle yanlış girilmiş) sepet yanlış kısımla gitmez: cihazdaki doğru kısma eşlenir', async () => {
+    const { kisimOkuma } = await import('../server/okc/kisim');
+    await h.ok('patron', 'PUT', '/okc/settings', { sectionMap: { '1': 4, '10': 1, '20': 1 } });
+    kisimOkuma.lastAt = 0;
+    const o = await order20();
+    const r = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, {});
+    expect((fake.baskets.at(-1)!.items as { name: string; sectionNo: number }[]).find((x) => x.name.startsWith('Karaoke'))?.sectionNo).toBe(3);
+    expect((await h.ok<Status>('patron', 'GET', '/okc/status')).sectionMap['20']).toBe(3);
+    fake.sale({ basketID: r.receipt.id, status: -1, message: 'CANCELLED' });
+    await wait(50);
+    await h.ok('kasa', 'POST', `/okc/receipts/${r.receipt.id}/refresh`);
+  });
+
+  it('Cihazdan yeniden oku: kısımlar şimdi okunur, plan uygulanır (oran tam yüzde ya da ondalıklı dizge gelse de)', async () => {
+    fake.fiscal = fiscalOf([
+      { sectionNo: 1, name: 'GIDA', taxPercent: '10.00', type: 0 },
+      { sectionNo: 5, name: 'ICECEK', taxPercent: 20, type: 0 },
+      { sectionNo: 4, name: 'SU', taxPercent: 1, type: 0 },
+    ]);
+    const calls = fake.fiscalCalls;
+    const r = await h.ok<{ applied: string[]; status: KisimStatus }>('patron', 'POST', '/okc/kisimlar/oku');
+    expect(fake.fiscalCalls).toBe(calls + 1);
+    expect(r.status.sectionMap).toEqual({ '1': 4, '10': 1, '20': 5 });
+    expect(r.status.kisim.issues).toEqual([]);
+    expect((await h.call('kasa', 'POST', '/okc/kisimlar/oku')).status).toBe(403);
+    fake.fiscal = FISCAL;
+  });
+
+  it('POS’tan alınan yemek kartının uygulaması cihazda yoksa sepet gitmez (cihaz kartı çekmeden fiş keserdi)', async () => {
+    const setcard = meal('setcard');
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${setcard.id}`, { collectVia: 'cihaz' });
+    try {
+      const o = await newOrder(1);
+      const before = fake.baskets.length;
+      const r = await h.call<{ code: string; error: string }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: setcard.id });
+      expect(r.status).toBe(400);
+      expect(r.json.error).toContain('uygulaması cihazda yüklü değil');
+      expect(fake.baskets.length).toBe(before);
+    } finally {
+      await h.ok('patron', 'PATCH', `/admin/payment-methods/${setcard.id}`, { collectVia: 'harici' });
+    }
   });
 });

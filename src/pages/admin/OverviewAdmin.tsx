@@ -34,7 +34,14 @@ interface SyncStatus {
     sent: { at: number; count: number } | null;
   };
   cloud: { configured: boolean; url: string | null; lastSuccessAt?: number; lastError?: string | null };
-  okc: { provider: 'kapali' | 'simulator' | 'tokenx' | 'tokenkablo' | 'pavo'; mode: string; tokenx: { configured: boolean }; lastError: { message: string; at: number } | null };
+  okc: {
+    provider: 'kapali' | 'simulator' | 'tokenx' | 'tokenkablo' | 'pavo';
+    mode: string;
+    tokenx: { configured: boolean };
+    lastError: { message: string; at: number } | null;
+    /** Menünün cihazda karşılığı olmayan KDV oranları (yoksa eski sunucu) */
+    kisim?: { issues: { rate: number; state: string; message: string | null }[] };
+  };
 }
 
 /**
@@ -156,6 +163,12 @@ export default function OverviewAdmin() {
   if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: `lafmaliyet’e gönderilemeyen ${s.lafmaliyet.failing} gün`, detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
   if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: `Siteye bildirilemeyen Satışta bilgisi: ${s.online.soldOutPush.pending} ürün`, detail: s.online.soldOutPush.lastError ?? 'Yeniden denenecek', to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: `Sitenin reddettiği Satışta bilgisi: ${s.online.soldOutPush.rejected} ürün`, detail: 'Yeniden denenmeyecek; ürün AsilPOS’ta açılınca ya da site aynı duruma gelince kalkar', to: integration });
+  // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
+  if (s && s.okc.provider !== 'kapali') {
+    for (const k of s.okc.kisim?.issues ?? []) {
+      attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: `Yazarkasada %${k.rate} KDV karşılanmıyor`, detail: k.message ?? '', to: to('/yonetim/yazarkasa') });
+    }
+  }
   if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: 'Yazarkasa hatası', detail: `${s.okc.lastError.message} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
   if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: 'Gün kapalı', detail: 'Satış için kasadan gün açılmalı', to: can('kasa.gun') ? '/kasa' : undefined });
   // Uyarıların ilk altısı burada; fazlası denetim kaydında

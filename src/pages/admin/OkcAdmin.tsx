@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Landmark, Link2, Pencil, PlugZap, Printer, Radar, Save, ShieldCheck, Webhook, XCircle } from 'lucide-react';
+import { CheckCircle2, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateCw, Save, ShieldCheck, Wand2, Webhook, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl } from '@shared/money';
@@ -20,6 +20,7 @@ import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { MealCardMap, PavoQuickSetup, TokenKabloCard, type TokenKabloStatus } from './OkcKurulum';
 import type { ExternalMealPlan } from '@shared/yemek-karti';
+import { type KisimRaporu, kisimOrani, type OranDurumu } from '@shared/okc-kisim';
 
 interface PavoExchange {
   at: number;
@@ -92,6 +93,8 @@ interface OkcStatus {
   pairingLost: boolean;
   /** Cihaz dışında alınan yemek kartları ve fişin yolu (yoksa eski sunucu) */
   mealExternal?: Record<string, ExternalMealPlan>;
+  /** KDV oranları ve cihazdaki kısımlar (yoksa eski sunucu) */
+  kisim?: KisimRaporu;
 }
 interface TestResult {
   terminal: { terminalId?: string; branchId?: string; merchantId?: string; error?: string };
@@ -509,6 +512,73 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
   );
 }
 
+const ORAN_ROZET: Record<OranDurumu, { tone: 'success' | 'info' | 'warning' | 'danger'; label: string }> = {
+  tamam: { tone: 'success', label: 'Eşli' },
+  eslenecek: { tone: 'info', label: 'Satışta eşlenir' },
+  cihazda_yok: { tone: 'danger', label: 'Cihazda yok' },
+  eslesmiyor: { tone: 'warning', label: 'Cihazla çelişiyor' },
+  eslenmemis: { tone: 'warning', label: 'Eşlenmedi' },
+  pavo_yok: { tone: 'danger', label: 'Pavo almıyor' },
+};
+
+/**
+ * Cihazın bildirdiği kısımlar (no, ad, oran) ve menüde kullanılan her oranın durumu: cihazda karşılığı olmayan oran
+ * satıştan önce görülür (kaç ürün, ilk üçü, ne yapılacağı)
+ */
+function KisimDurumu({ kisim }: { kisim: KisimRaporu }) {
+  return (
+    <div className="space-y-3">
+      {kisim.issues.map((r) => (
+        <Notice key={r.rate} tone={r.state === 'cihazda_yok' ? 'danger' : 'warn'} title={`%${r.rate} KDV`} className="text-[13px] [overflow-wrap:anywhere]">
+          {r.message}
+        </Notice>
+      ))}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
+          <p className="text-xs font-medium text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
+            Cihazın bildirdiği kısımlar{kisim.readAt ? ` · ${fmtDateTime(kisim.readAt)}` : ''}
+          </p>
+          {kisim.sections ? (
+            <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+              {kisim.sections.map((x) => (
+                <li key={x.sectionNo} className="flex items-center gap-2.5 py-1.5 text-sm">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-[var(--r-chip)] bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">{x.sectionNo}</span>
+                  <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{x.name}</span>
+                  <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? `oran okunamadı (${x.taxPercent})` : `%${kisimOrani(x.taxPercent)}`}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-[var(--admin-text-soft)]">
+              {kisim.provider === 'simulator' ? 'Eğitim cihazı kısım bildirmez' : 'Henüz okunmadı: cihaz bağlıyken “Cihazdan yeniden oku”ya basın'}
+            </p>
+          )}
+        </div>
+        <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
+          <p className="text-xs font-medium text-[var(--admin-text-mute)]">Menüdeki oranlar</p>
+          {kisim.rates.length ? (
+            <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+              {kisim.rates.map((r) => (
+                <li key={r.rate} className="flex items-center gap-2.5 py-1.5 text-sm">
+                  <span className="w-10 shrink-0 font-semibold tabular-nums text-[var(--admin-text)]">%{r.rate}</span>
+                  <span className="min-w-0 flex-1 truncate text-[var(--admin-text-soft)]">
+                    {r.products ? `${r.products} ürün` : ''}
+                    {r.service ? `${r.products ? ' · ' : ''}servis ücreti` : ''}
+                    {r.section != null && r.state !== 'pavo_yok' ? ` · kısım ${r.section}${r.sectionName ? ` ${r.sectionName}` : ''}` : ''}
+                  </span>
+                  <Badge tone={ORAN_ROZET[r.state].tone}>{ORAN_ROZET[r.state].label}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-[var(--admin-text-soft)]">Menüde ürün yok</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function OkcAdmin() {
   const boot = useBoot();
   const qc = useQueryClient();
@@ -521,7 +591,7 @@ export default function OkcAdmin() {
   // Ayar kaydı (bağlantı, ödeme yeri, eşleme) ile Token'a giden istek (deneme, webhook) ayrı izlenir: bulut yanıt
   // vermezse deneme 10–40 sn sürer, o arada bağlantıyı kapatmak ya da eşlemeyi kaydetmek beklemez, dokunuş yutulmaz
   const [saving, setSaving] = useState<'map' | 'provider' | 'mode' | 'eod' | 'auto' | 'secili' | 'fis' | 'oto' | null>(null);
-  const [checking, setChecking] = useState<'test' | 'webhook' | 'pair' | null>(null);
+  const [checking, setChecking] = useState<'test' | 'webhook' | 'pair' | 'kisim' | 'kur' | null>(null);
   // Pavo'nun adresi ve seri no'su kayıtlıyken form kapalı durur; "Adresi değiştir" açar
   const [editDevice, setEditDevice] = useState(false);
 
@@ -562,6 +632,36 @@ export default function OkcAdmin() {
       toast.err(errorMessage(e));
     } finally {
       setChecking(null);
+    }
+  };
+  /** Token: cihazın kısımlarını şimdi okur ve eşlemeyi kurar (servis kısım tanımladıktan sonra) */
+  const rereadSections = async () => {
+    if (checking) return;
+    setChecking('kisim');
+    try {
+      const r = await post<{ applied: string[]; status: OkcStatus }>('/okc/kisimlar/oku');
+      qc.setQueryData(['okc', 'status'], r.status);
+      setMapDirty(false);
+      toast.ok(r.applied.length ? `Kısımlar okundu: ${r.applied.join('; ')}` : 'Kısımlar okundu; eşleme zaten uygun');
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setChecking(null);
+      void qc.invalidateQueries({ queryKey: ['okc'] });
+    }
+  };
+  /** Token kablolu: "Kurulumu yap" (Token kablolu kartındakiyle aynı iş; adımlar o kartta) */
+  const runSetup = async () => {
+    if (checking) return;
+    setChecking('kur');
+    try {
+      await post('/okc/token-kablo/kur');
+      toast.info('Kurulum başladı; adımlar Token kablolu kartında');
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setChecking(null);
+      void qc.invalidateQueries({ queryKey: ['okc'] });
     }
   };
   const runTest = async () => {
@@ -675,10 +775,13 @@ export default function OkcAdmin() {
     : [];
 
   // Menüde kullanılan oranlar (küçükten büyüğe) cihazda eşlenmeli: eşlenmeyen oranlı hesap kasada gönderilemez
-  const usedRates = [...new Set(boot.products.map((p) => String(p.kdvRate)))].filter((r) => r !== '0').sort((a, b) => Number(a) - Number(b));
+  // %0 da: kısmı yoksa o ürünlü hesap da gönderilemez (uyarı kartta). Eşlenmemiş oran kaydı engellemez: cihazda
+  // karşılığı olmayan orana kısım no yazmaya zorlamak yanlış KDV'li fişe götürürdü
+  const usedRates = [...new Set(boot.products.map((p) => String(p.kdvRate)))].sort((a, b) => Number(a) - Number(b));
   const rates = [...new Set([...RATES, ...usedRates])].sort((a, b) => Number(a) - Number(b));
   const missing = usedRates.filter((r) => !map[r]);
   const invalid = rates.filter((r) => map[r] && Number(map[r]) < 1);
+  const kisim = s.kisim;
 
   return (
     <div className="space-y-4">
@@ -988,7 +1091,7 @@ export default function OkcAdmin() {
                       <li key={x.sectionNo} className="flex items-center gap-2.5 py-1.5">
                         <span className="grid size-6 shrink-0 place-items-center rounded-[var(--r-chip)] bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">{x.sectionNo}</span>
                         <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{x.name}</span>
-                        <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">%{x.taxPercent / 100}</span>
+                        <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? `oran okunamadı (${x.taxPercent})` : `%${kisimOrani(x.taxPercent)}`}</span>
                       </li>
                     ))}
                   </ul>
@@ -1040,19 +1143,40 @@ export default function OkcAdmin() {
                       </span>
                     </>
                   }
-                  error={missing.includes(r) ? 'Kısım no gerekli' : invalid.includes(r) ? '1–99 arası' : null}
+                  error={invalid.includes(r) ? '1–99 arası' : missing.includes(r) ? 'Eşlenmedi' : null}
                 >
                   <Input value={map[r] ?? ''} onChange={(e) => editMap({ ...map, [r]: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" maxLength={2} placeholder="Kısım no" className="tabular" />
                 </Field>
               );
             })}
           </div>
+          {kisim && <KisimDurumu kisim={kisim} />}
           {/* Bağlantı ya da ödeme yeri kaydedilirken kapalı görünür (tıklama yutulmaz); Token denemesi sürerken kaydeder */}
-          <div className="flex border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:flex-1">
-            <Button variant="primary" icon={<Save className="size-4" />} loading={saving === 'map'} disabled={!!saving || !mapDirty || missing.length > 0 || invalid.length > 0} onClick={() => void saveMap()}>
+          <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
+            <Button variant="primary" icon={<Save className="size-4" />} loading={saving === 'map'} disabled={!!saving || !mapDirty || invalid.length > 0} onClick={() => void saveMap()}>
               Eşlemeyi kaydet
             </Button>
+            {(s.provider === 'tokenkablo' || s.provider === 'tokenx') && (
+              <Button icon={<RotateCw className="size-4" />} loading={checking === 'kisim'} disabled={!!checking || (s.provider === 'tokenkablo' && s.tokenKablo?.phase !== 'bagli')} onClick={() => void rereadSections()}>
+                Cihazdan yeniden oku
+              </Button>
+            )}
+            {s.provider === 'tokenkablo' && (
+              <Button icon={<Wand2 className="size-4" />} loading={checking === 'kur' || !!s.tokenKablo?.setup?.running} disabled={!!checking || !!s.tokenKablo?.setup?.running || s.tokenKablo?.phase === 'desteklenmiyor'} onClick={() => void runSetup()}>
+                Kurulumu yap
+              </Button>
+            )}
           </div>
+        </Card>
+      )}
+
+      {s.provider === 'pavo' && kisim && kisim.issues.length > 0 && (
+        <Card title="KDV oranları" subtitle="Pavo yalnız %10 ve %20 KDV grubunu kabul ediyor" bodyClassName="space-y-3">
+          {kisim.issues.map((r) => (
+            <Notice key={r.rate} tone="warn" title={`%${r.rate} KDV`} className="text-[13px] [overflow-wrap:anywhere]">
+              {r.message}
+            </Notice>
+          ))}
         </Card>
       )}
 

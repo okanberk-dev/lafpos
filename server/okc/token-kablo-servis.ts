@@ -10,7 +10,8 @@ import { pavoProvider } from './providers/pavo';
 import { applyResult, findPavoDevices, pairDevice, rememberPavoMediators, setPavoDevice } from './service';
 import { join } from 'node:path';
 import { env } from '../env';
-import { kablo, type KabloState, useKabloDir } from './token-kablo';
+import { kablo, type KabloState, notConnectedMessage, useKabloDir } from './token-kablo';
+import { healSectionMap, kisimDurumu, readSections } from './kisim';
 import { driverInstalled, ensureDll, ensureVcRuntime, installDriver } from './token-kablo-kurulum';
 import { pavoMealMap } from '@shared/yemek-karti';
 import type { TokenxSale } from './tokenx';
@@ -31,8 +32,11 @@ export function kabloWanted(s: Settings = getSettings(), supported = kablo.suppo
   return kabloWantedFor(s, supported);
 }
 
-/** Kablo takıldı: plan uygulanır, denetim kaydına yazılır, ekranlar yenilenir */
-export function kabloConnected(state: KabloState, actorId: string | null = null, force = false): { applied: string[]; held: string | null } {
+/**
+ * Kablo takıldı (ya da kısımlar "Cihazdan yeniden oku" ile okundu: `why` 'yeniden'): plan uygulanır, denetim kaydına
+ * yazılır, ekranlar yenilenir
+ */
+export function kabloConnected(state: KabloState, actorId: string | null = null, force = false, why: 'baglandi' | 'yeniden' = 'baglandi'): { applied: string[]; held: string | null } {
   const s = getSettings();
   const methods = db.select().from(schema.paymentMethods).all();
   const plan = kabloPlan(s, state, methods, !!getOpenDay(db), force);
@@ -65,14 +69,33 @@ export function kabloConnected(state: KabloState, actorId: string | null = null,
       severity: plan.provider ? 'uyari' : 'info',
       entity: 'settings',
       entityId: 'okc',
-      message: `Token cihazı kabloyla bağlandı (${state.model ?? 'model bilinmiyor'}${state.fiscalId ? ` · ${state.fiscalId}` : ''}); kendiliğinden ayarlandı: ${applied.join('; ')}`,
+      message: `${why === 'yeniden' ? 'Token cihazının kısımları yeniden okundu' : 'Token cihazı kabloyla bağlandı'} (${state.model ?? 'model bilinmiyor'}${state.fiscalId ? ` · ${state.fiscalId}` : ''}); kendiliğinden ayarlandı: ${applied.join('; ')}`,
       data: plan.provider ? { from: { provider: s.okcProvider, mode: s.okcMode }, to: { provider: plan.provider, mode: 'anlik' } } : undefined,
     });
     fx.emit({ topic: 'settings', kind: 'settings.updated' });
   });
-  fx.emit({ topic: 'okc', kind: 'okc.device', message: `Token cihazı bağlandı${state.model ? ` (${state.model})` : ''}` });
+  fx.emit({ topic: 'okc', kind: 'okc.device', message: why === 'yeniden' ? 'Token cihazının kısımları yeniden okundu' : `Token cihazı bağlandı${state.model ? ` (${state.model})` : ''}` });
   fx.flush();
   return { applied, held: plan.held };
+}
+
+/**
+ * Yönetim › Yazarkasa POS › "Cihazdan yeniden oku": cihazın kısımlarını şimdi okur ve eşlemeyi kurar. Kablolu: kablo
+ * takılınca yapılanın aynısı (`kabloPlan`; tutan eşleme kalır, olmayan ya da oranı tutmayan cihazdakiyle değişir).
+ * Token bulut: menünün eşlenmemiş ya da çelişen oranları cihazdaki kısma eşlenir
+ */
+export async function rereadSections(actor: Actor): Promise<{ applied: string[] }> {
+  const s = getSettings();
+  if (s.okcProvider !== 'tokenkablo' && s.okcProvider !== 'tokenx') throw conflict('Kısımlar yalnız Token cihazından okunur', 'okc_no_test');
+  if (s.okcProvider === 'tokenkablo' && !kablo.connected) throw conflict(notConnectedMessage(kablo.state), 'okc_not_configured');
+  const got = await readSections(true);
+  if (!got.read) throw new HttpError(502, `Cihazın kısımları okunamadı${got.reason ? ` (${got.reason})` : ''}: cihazı satış ekranına alıp yeniden deneyin`, 'okc_kisim_read');
+  if (s.okcProvider === 'tokenkablo') return { applied: kabloConnected(kablo.state, actor.user.id, false, 'yeniden').applied };
+  const heal = await healSectionMap(
+    kisimDurumu().rates.map((r) => r.rate),
+    actor.user.id,
+  );
+  return { applied: Object.entries(heal.mapped).map(([r, n]) => `%${r}→${n}`) };
 }
 
 /** Cihazdan gelen satış sonucu: bekleyen sepete işlenir (sorgu döngüsü de aynı sonucu okur; işlem tekrarlanmaz) */
@@ -298,7 +321,9 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
     if (!found) return false;
     return st.step('ayar', async () => {
       // Patron bastıysa bağlantı her durumda geçer (yönetimden seçmekle aynı); diğer yetkili yalnız kapalı ya da eğitim
-      // cihazından (gün açık değilken) geçirir
+      // cihazından (gün açık değilken) geçirir. Kısımlar yeniden okunur: cihaz önceden bağlıyken servisin sonradan
+      // tanımladığı kısım da eşlenir (okunamazsa bağlandığı andaki kısımlarla sürer)
+      await kablo.refreshSections().catch(() => null);
       const out = kabloConnected(kablo.state, actor.user.id, actor.user.role === 'patron');
       if (out.held && getSettings().okcProvider !== 'tokenkablo') throw new Error(out.held);
       return out.applied.length ? out.applied.join('; ') : 'Ayarlar zaten uygun';

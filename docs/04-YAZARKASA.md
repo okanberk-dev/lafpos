@@ -87,7 +87,8 @@ de açar.
 2. Yönetim › Yazarkasa POS: sağlayıcı **TokenX**, mod **Anlık** ya da **Liste**.
 3. **Bağlantıyı dene**: jeton alınır, terminal ve kısımlar okunur; hata Türkçe gösterilir (`STATUS_TEXT`).
 4. **KDV → kısım eşlemesi**: cihazdaki kısımlar okunup oranına göre otomatik eşlenir (`autoSectionMap`);
-   varsayılan `%1 → 3`, `%10 → 1`, `%20 → 2`. Cihazınızın kısım numaraları farklıysa buradan düzeltin.
+   varsayılan `%1 → 3`, `%10 → 1`, `%20 → 2`. Cihazınızın kısım numaraları farklıysa buradan düzeltin. Kart cihazın
+   kısımlarını ve menünün her oranının durumunu gösterir; satışta eşlenmemiş oran cihazdan onarılır (§9.4).
 5. **Sonuç bildirimi**: `ASILPOS_PUBLIC_URL` ve `TOKENX_WEBHOOK_SECRET` varsa "Webhook'u kaydet"
    (`POST /api/okc/webhook/register`); adres `…/api/public/okc/tokenx/webhook`. Yoksa AsilPOS sonucu
    kendisi sorar (anlık sepette 2,5 sn, listede 10 sn); sunucu yeniden başlarsa bekleyen sepetleri sormaya
@@ -267,6 +268,8 @@ Son hata Genel bakış › Sistem sağlığı'nda ve Yazarkasa sayfasında gör�
   `TOKENX_CLIENT_SECRET` ve moda göre terminal ya da şube kimliği gerekli.
 - **1106 terminal bulunamadı**: `TOKENX_TERMINAL_ID` yanlış ya da cihaz Token'da tanımlı değil.
 - **Toplam farkı**: kısım eşlemesindeki KDV oranı cihazdakiyle aynı olmalı.
+- **"Cihazda %20 KDV'li kısım yok"** (`okc_kisim`): cihazda o oranlı kısım tanımlı değil (ya da eski %18 oranıyla
+  kalmış). İleti cihazın kısımlarını sayar; Token yetkili servisi kısmı tanımlayınca kasa kendiliğinden eşler (§9.4).
 - **Sonuç gelmiyor**: webhook adresine dışarıdan erişilemiyorsa anahtarı kaldırın; AsilPOS yoklamaya döner.
 - **Yazarkasadan yanıt alınamadı** (`okc_unknown`): gönderim zaman aşımına uğradı, bağlantı koptu (yanıtın gövdesi
   okunurken kopması da) ya da Token durum kodu olmayan bir yanıt verdi (JSON olmayan 2xx, 5xx); sepet cihaza ulaşmış
@@ -358,7 +361,11 @@ kimliği eşleştirme ve sertifika izi); veritabanındaki ayarlarda durur, depoy
   Yemek kartı ve öteki türlerde ödeme bilgisi gönderilmez: kasiyer cihazda seçer. `KDV10` ve
   `KDV20` dışındaki oranlı kalem (%0, %1) cihaza gitmez: sepet kaydı yazılmadan "%0 KDV'li kalem Pavo'ya
   gönderilemez; ürünün KDV oranını düzeltin ya da hesabı kasadan alın" (400 `okc_basket`), adisyon kilitlenmez.
-  Cihazın başka grupları bilip bilmediği belgede yok (§8.4).
+  Cihazın başka grupları bilip bilmediği belgede yok (§8.4): `KDV1` ve `KDV0` tahminle eklenmez (yanlış grupla mali
+  belge kesilirdi). Bunun yerine önceden uyarı (29 Kasım 2026): menüde %0 ya da %1'li ürün varsa Yönetim › Yazarkasa
+  POS'ta "KDV oranları" kartı, Genel bakış'ın dikkat listesi ve Yönetim › Ürünler'in formu kaç ürünün (ilk üçü)
+  gönderilemeyeceğini söyler (`shared/okc-kisim.ts` `kisimRaporu`, durum `pavo_yok`). Grup listesi Pavo'dan gelince
+  `PAVO_KDV_ORANLARI`'na eklenir.
 - **Bekleme**: cihaz aynı anda tek istek işler; satış ekranı açıkken (yanıt gelene dek) sepet AsilPOS'ta "kilitli"
   görünür ve AsilPOS cihaza başka istek göndermez. Cihaz ilk 6 sn içinde reddederse (KDV grubu, eşleştirme) kasiyer
   hatayı hemen görür, sepet hataya düşer, adisyon kilitli kalmaz.
@@ -558,7 +565,8 @@ Dokümanı, Banka / Yemek Uygulamaları, Sık Sorulan Sorular). Kod: köprü `se
   Sonra kendiliğinden (`kabloPlan`, ayar `okcTokenKabloOto`, varsayılan açık):
   - **Bağlantı:** Kapalı'dan her zaman, eğitim cihazından gün açık değilken Token kabloluya geçer (açık eğitim gününe
     gerçek fiş karışmaz; neden kartta görünür). Pavo ya da Token bulut seçiliyse dokunulmaz.
-  - **KDV → kısım:** cihazda olmayan ya da oranı tutmayan kısım cihazdakiyle değişir, tutan kalır.
+  - **KDV → kısım:** cihazda olmayan ya da oranı tutmayan kısım cihazdakiyle değişir, tutan kalır. Oran
+    `kisimOrani` ile okunur; cihazda oranı tutan kısım yoksa o oran eşlemeden düşer (§9.4).
   - **Yemek kartı:** kanalı bilinen ödeme türleri cihazdaki uygulamasına eşlenir (Token'ın belgeli operatör no'ları:
     Edenred 1001, Multinet 1002, Setcard 1003, Pluxee/Sodexo 1004, TokenFlex 1005, Metropol 1006); elle eşleme korunur.
   - Değişen her şey denetim kaydına (`okc.settings`) yazılır.
@@ -652,6 +660,58 @@ Gün açıkken ve tezgâhta müşteri yokken: (1) kabloyu takın, kartta "Bağl�
 nakit satış: cihaz fişi kendiliğinden kesmeli, adisyon kapanmalı; (3) kart ve bir yemek kartıyla birer küçük satış:
 cihaz ilgili uygulamayı açmalı, yemek kartında bilgi fişi çıkmalı ve ödeme AsilPOS'ta o yemek kartına yazılmalı; (4)
 cihazda vazgeçin: adisyon açık kalmalı. Ham yanıt sepetin sonucunda saklanır (`fiscal_receipts.result.raw`).
+
+### 9.4 KDV kısımları ve satışta kendini onarma (29 Kasım 2026)
+
+**Neden:** Tuzla Köşk'te (Token kablolu) %20 KDV'li ürün satılırken "Cihazda %20 KDV kısmı eşlenmemiş" hatası geldi,
+%10'lular gitti. Eşleme yalnız iki yoldan boşalır: kablo takılınca plan (`kabloPlan`) cihazın bildirdiği kısımlarda
+oranı 20 olan kısım bulamadı, ya da elle silindi. %10 gittiğine göre ölçek doğru okunuyor (aynı ölçekte bildirilen
+%10 tutuyor); en olası neden cihazda %20 kısmının hiç tanımlı olmaması ya da eski %18 oranıyla kalması. Kart artık
+cihazın kısımlarını gösterir; hangisi olduğu oradan görülür.
+
+**Oranın okunması** (`shared/okc-kisim.ts` `kisimOrani`; autoSectionMap, kabloPlan, satıştaki onarım ve yönetim ekranı
+bunu kullanır, Pavo kullanmaz). Token'ın belgelediği biçim oran × 100 (`taxPercent` 1000 = %10, 2000 = %20, 100 =
+%1; §5). **Tahmin (belgede yok):** bazı cihazlar ya da yazılım sürümleri oranı tam yüzde (20) ya da ondalıklı dizge
+("20.00") bildirebilir; geçerli oranlarda (0, 1, 10, 20 ve eski 8, 18) iki küme 0 dışında ayrık olduğundan (100, 800,
+1000, 1800, 2000 ile 1, 8, 10, 18, 20) belirsizlik yoktur ve ikisi de kabul edilir. Başka her değer (37, 200, 0,2,
+"%20") `null`: o kısım hiçbir orana eşlenmez. Eski %18 kısım %20 sayılmaz (yanlış KDV'yle mali fiş kesilmez). Kablolu
+`getFiscalInfo` yanıtında kısmın durumu (`status`) okunmaz (Token'ın örneğinde yok); bulutun `status: 0`'ı kapalı
+kısımdır, eşlenmez.
+
+**Satışta kendini onarma** (`server/okc/kisim.ts` `healSectionMap`, gönderimin başında; Token kablolu ve Token bulut):
+sepetin oranlarından (iptal ve ikram dışı kalemler, bütün adisyonda servis ücreti) biri eşlenmemişse ya da eşli
+kısım cihazın bilinen kısımlarında yoksa veya oranı başkaysa:
+
+1. Cihazdan güncel kısımlar bir kez okunur (kablolu: köprünün `fiscal` komutu, `kablo.refreshSections`; bulut:
+   `/v1/fiscal-parameters`). **En sık 60 sn'de bir** (`kisimOkuma`); sınırın içinde son bilinen kısımlarla karar
+   verilir.
+2. Oranı tutan etkin kısım varsa eşlemeye yazılır (ayara kalıcı; denetim kaydına değersiz satır `okc.settings`:
+   "%20 KDV → kısım 3, cihazın kısımlarından eşlendi") ve gönderim bütün denetimleriyle baştan yapılır.
+3. Tutan kısım yoksa sepet **gönderilmez**, kaydı yazılmaz, adisyon kilitlenmez (400 `okc_kisim`). Kasiyer ödeme
+   penceresinin altında (cihaz hatasının yerinde; "Yeniden dene" ve "Başka yoldan aldım" yanında) şunu görür:
+   "Cihazda %20 KDV'li kısım yok. Cihazdaki kısımlar: 1 · GIDA %10, 4 · SU %1. %20'li ürünü yazarkasadan geçirmek
+   için Token yetkili servisine %20 KDV'li kısım tanımlatın; tanımlanınca kasa kendiliğinden eşler." Kısımlar
+   okunamadıysa nedeni ve "Cihazdan yeniden oku" söylenir. Eğitim cihazında eşleme yeri söylenir.
+
+**Önceden uyarı** (satıştan önce): Yönetim › Yazarkasa POS › "KDV oranı → cihazdaki kısım" kartı cihazın bildirdiği
+kısımları (no, ad, oran) ve menüde kullanılan her oranın durumunu gösterir (Eşli, Satışta eşlenir, Cihazda yok,
+Cihazla çelişiyor, Eşlenmedi); cihazda karşılığı olmayan oran için kaç ürün etkilendiği (ilk üç adı) ve ne yapılacağı
+yazar. Aynı uyarı Genel bakış'ın dikkat listesinde ve Yönetim › Ürünler formunda (seçilen oran cihazda yoksa, Pavo
+grubu yoksa ya da eski %8/%18 ise). Veri `okcStatus().kisim` (`kisimRaporu`). Eşlenmemiş oran kartta kaydı artık
+engellemez: cihazda karşılığı olmayan orana kısım no yazmaya zorlamak yanlış KDV'li fişe götürürdü.
+
+**Düğmeler** (kartın dibinde): **Cihazdan yeniden oku** (`POST /api/okc/kisimlar/oku`, `ayar.yonet`): kablolu ise
+kısımları şimdi okur ve kablo takılınca yapılanı uygular (`kabloConnected`, denetimde "kısımları yeniden okundu");
+bulutta menünün eşlenmemiş ya da çelişen oranlarını eşler. **Kurulumu yap** (Token kablolu kartındakiyle aynı; artık
+"Kısımlar" adımında kısımları da yeniden okur, servisin sonradan tanımladığı kısım da eşlenir).
+
+**Aynı türden ötekiler** (29 Kasım 2026 taraması): servis ücreti (`SERVICE_KDV_RATE` %10) sepetin oranlarına girer,
+kartta "servis ücreti" olarak sayılır; %0'lı ürün de bir orandır (cihazda %0 kısmı yoksa uyarılır); Token kablolu
+ödeme türü cihazda hazırken POS'tan alınan yemek kartının uygulaması cihazda yüklü değilse sepet gitmez (cihaz kartı
+çekmeden yalnız fiş keserdi, §10'daki yol): "… uygulaması cihazda yüklü değil" (400 `okc_basket`).
+Testler: `tests/kdv-kisim.test.ts` (yardımcı, plan, ileti, uyarının verisi), `tests/token-kablo.test.ts` (sahte
+köprüyle: kısım yok, 60 sn sınırı, servis tanımlayınca eşlenip satış, çelişen eşleme, yeniden oku, yemek kartı
+uygulaması), e2e `/yonetim/yazarkasa#kdv-kisim`.
 
 ## 10. Yemek kartı cihaz dışında (telefon uygulaması, 29 Kasım 2026)
 
