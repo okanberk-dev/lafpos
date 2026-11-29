@@ -80,16 +80,58 @@ function siteUnreachable(e: unknown): Error {
   return new Error(`Siteye ulaşılamadı (${why})`);
 }
 
-export async function fetchPublicMenu(force = false): Promise<{ status: 'degismedi' } | { status: 'yeni'; menu: SiteMenu; etag: string | null }> {
+/** Sitenin tanımadığı şube (400 `invalid_branch`): bu süreçte herkese açık menü şubesiz okunur, bugünkü gibi */
+let rejectedBranch: string | null = null;
+
+/** Testler için: sitenin reddettiği şubenin belleğini sıfırlar */
+export function resetPublicMenuBranch() {
+  rejectedBranch = null;
+}
+
+/**
+ * Herkese açık menünün şubesi (`?branch=`, laffogato 23 Kasım 2026): kasanın şubesi. Liste o şubenin Satışta'sıyla ve
+ * o an geçerli fiyatıyla gelir; ana şube (Tuzla) için yanıt şubesizle aynıdır. Şube seçilmemiş kasada ya da site bu
+ * şubeyi tanımıyorsa (sitenin `SITE_BRANCHES`'i; 400 `invalid_branch`) boş: şubesiz, ana şubenin listesi (bugünkü gibi).
+ * Şubeyi yok sayan eski site de ana şubenin listesini verir. docs/03-ENTEGRASYON.md §2.1
+ */
+export function publicMenuBranch(): string {
+  const b = siteBranch();
+  return b && b !== rejectedBranch ? b : '';
+}
+
+/** Sitenin işaretinden adrese giden değer: kısa ve tek satır (işaret sitenin özetidir; yalnız CDN'in anahtarını değiştirir) */
+const freshKey = (v: string | null | undefined) => (v ? v.slice(0, 64) : '');
+
+/**
+ * Herkese açık menü. Yoklama (`force` ve `fresh` yok) ETag'lidir; ETag yalnız aynı şubenin adresinden alınmışsa gönderilir
+ * (durum kaydında `etagBranch`; alanı olmayan eski kayıt şubesiz adresindir). `force`: ETag'siz. `fresh` (işarete bağlı
+ * adres, AGENTS.md kural 6): sitenin menü işareti değişince onun değeri, elle "Siteyle eşitle"de zaman; adrese `&m=` olarak
+ * eklenir ve ETag'siz okunur. Site `m`'yi yok sayar, yanıt aynıdır; CDN için yeni bir adrestir, eski kopyası atlanır ve
+ * istek sitenin o yazımla zaten uyanık veritabanından okunur (o işaret için bir kez). Dönen `branch` ETag'in adresinin şubesi
+ */
+export async function fetchPublicMenu(
+  opts: { force?: boolean; fresh?: string | null } = {},
+): Promise<{ status: 'degismedi' } | { status: 'yeni'; menu: SiteMenu; etag: string | null; branch: string }> {
   requireSiteLinked();
-  const prev = getSyncState<{ etag?: string }>('laffogato.menu');
+  const branch = publicMenuBranch();
+  const fresh = freshKey(opts.fresh);
+  const prev = getSyncState<{ etag?: string; etagBranch?: string }>('laffogato.menu');
   const headers: Record<string, string> = { accept: 'application/json', 'user-agent': SITE_ISTEMCI };
-  if (prev?.etag && !force) headers['if-none-match'] = prev.etag;
+  if (prev?.etag && !opts.force && !fresh && (prev.etagBranch ?? '') === branch) headers['if-none-match'] = prev.etag;
+  const url = new URL(`${env.laffogatoUrl}/api/mobile/v1/menu`);
+  if (branch) url.searchParams.set('branch', branch);
+  if (fresh) url.searchParams.set('m', fresh);
   let res: Response;
   try {
-    res = await fetch(`${env.laffogatoUrl}/api/mobile/v1/menu`, { headers, signal: AbortSignal.timeout(15000) });
+    res = await fetch(url.href, { headers, signal: AbortSignal.timeout(15000) });
   } catch (e) {
     throw siteUnreachable(e);
+  }
+  // Site bu şubeyi tanımıyor (`SITE_BRANCHES`'te yok): bu süreçte şubesiz, bugünkü gibi; bir kez yeniden
+  if (res.status === 400 && branch && ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error === 'invalid_branch') {
+    rejectedBranch = branch;
+    console.warn(`[senkron] site herkese açık menüde şubeyi tanımadı (${branch}); menü şubesiz okunuyor`);
+    return fetchPublicMenu(opts);
   }
   if (res.status === 304) return { status: 'degismedi' };
   if (!res.ok) throw new Error(`Site menüsü alınamadı (HTTP ${res.status})`);
@@ -101,7 +143,7 @@ export async function fetchPublicMenu(force = false): Promise<{ status: 'degisme
     throw isTimeout(e) ? siteUnreachable(e) : new Error('Site menüsü beklenen biçimde değil');
   }
   if (!Array.isArray(menu?.categories)) throw new Error('Site menüsü beklenen biçimde değil');
-  return { status: 'yeni', menu, etag: res.headers.get('etag') };
+  return { status: 'yeni', menu, etag: res.headers.get('etag'), branch };
 }
 
 /**
@@ -270,15 +312,21 @@ export function panelPrice(panel: PanelMenu | null, id: string): { price: number
 }
 
 /**
- * CDN'deki herkese açık liste bayat mı: panelde satışta olan bağlı kalem herkese açık listede yok (liste yalnız satıştaki
- * kalemleri verir; sitede yeniden açılan ürün CDN'de 2 dakikaya kadar görünmez). Kısa süre sonra bir kez ETag'siz
- * yeniden eşitlenir: ad, KDV ve görsel de taze listeden gelsin. Liste Tuzla'nın Satışta'sıdır: Marina'da Tuzla'da tükenen
- * ürün de "bayat" görünür (docs/03-ENTEGRASYON.md §2.1)
+ * CDN'deki herkese açık liste bayat mı; bayatsa eksik kalemlerin kimlikleri (sıralı), değilse boş. Liste yalnız satıştaki
+ * kalemleri verir ve CDN'de 2 dakikaya kadar eski kalabilir: panelde satışta olan bağlı kalem listede yok (sitede yeniden
+ * açılan ürün) ya da panelde menüde ve satışta olan, kasada henüz olmayan kalem listede yok (sitede yeni açılan ürün;
+ * yeni ürün yalnız herkese açık listeden oluşur). Kısa süre sonra bir kez ETag'siz yeniden eşitlenir: ad, KDV ve görsel
+ * de taze listeden gelsin, yeni ürün oluşsun (server/jobs.ts; aynı kimlikler için bir kez). Liste kasanın şubesinindir
+ * (`publicMenuBranch`); şubeyi yok sayan eski sitede Tuzla'nın: Marina'da Tuzla'da tükenen ürün de "bayat" görünür
+ * (docs/03-ENTEGRASYON.md §2.1)
  */
-export function cdnStale(local: { extId: string | null }[], menu: SiteMenu, panel: PanelMenu | null): boolean {
-  if (!panel) return false;
+export function cdnStale(local: { extId: string | null }[], menu: SiteMenu, panel: PanelMenu | null): string[] {
+  if (!panel) return [];
   const listed = new Set(siteItems(menu).map((i) => i.id));
-  return local.some((p) => !!p.extId && !listed.has(p.extId) && panel.get(p.extId)?.isActive === true);
+  const known = new Set(local.map((p) => p.extId).filter((id): id is string => !!id));
+  const stale = [...known].filter((id) => !listed.has(id) && panel.get(id)?.isActive === true);
+  for (const [id, i] of panel) if (!known.has(id) && !listed.has(id) && i.isActive === true && i.onMenu !== false) stale.push(id);
+  return stale.sort();
 }
 
 export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu | AvailabilityRule | null = null): MenuPreview {
@@ -303,7 +351,7 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
       if (!p.active && active) changes.push({ kind: 'geri', productId: p.id, extId: i.id, name: i.name, detail: 'Sitede yeniden satışta' });
       if (p.active && !active) changes.push({ kind: 'kalkti', productId: p.id, extId: i.id, name: i.name, detail: p.portionsLeft === 0 ? 'Porsiyon bitti' : 'Sitede Tükendi' });
     }
-    // İmzalı okuma alınamadı: herkese açık menünün fiyatı ana şubenin (Tuzla); bağlı ürünün son imzalı fiyatı kalır
+    // İmzalı okuma alınamadı: herkese açık menünün fiyatı bayat ya da (şubesiz) Tuzla'nın olabilir; son imzalı fiyat kalır
     if (!rule.keep && p.price !== i.priceMinor) changes.push({ kind: 'fiyat', productId: p.id, extId: i.id, name: i.name, detail: `${tl(p.price)} → ${tl(i.priceMinor)}` });
     if (!rule.keep && (p.priceL ?? null) !== (i.priceLargeMinor ?? null)) {
       changes.push({ kind: 'boy', productId: p.id, extId: i.id, name: i.name, detail: `L: ${p.priceL ? tl(p.priceL) : 'yok'} → ${i.priceLargeMinor ? tl(i.priceLargeMinor) : 'yok'}` });
@@ -377,8 +425,9 @@ function upsertOptionGroups(t: Tx | DB, menu: SiteMenu): string[] {
  * satışta olmayan bağlı ürün Tükendi yapılır (silinmez, geçmiş satışlar bozulmasın), porsiyonu biten ürünü site
  * açamaz. Tükendi'nin sahibi `soldOutBy`'a yazılır. `keep` ve `held` ürünlerin Satışta bilgisine dokunulmaz
  * (`AvailabilityRule`). `keep`'te (imzalı okuma alınamadı) var olan bağlı ürünün fiyatı da değişmez: herkese açık menü
- * ana şubenin (Tuzla) fiyatıdır, kasanın şubesinin fiyatı yalnız imzalı okumadadır (şube fiyatı, laffogato #301); yeni
- * ürün herkese açık listenin fiyatıyla oluşur, sonraki imzalı okuma düzeltir.
+ * CDN'de bayat olabilir, şubesiz okununca (şube yok, eski site) ana şubenin (Tuzla) fiyatıdır; kasanın şubesinin taze
+ * fiyatı imzalı okumadadır (şube fiyatı, laffogato #301). Yeni ürün herkese açık listenin fiyatıyla oluşur, sonraki imzalı
+ * okuma düzeltir.
  */
 export function applyMenu(
   t: Tx,
@@ -512,13 +561,20 @@ const CATEGORY_COLORS: Record<string, string> = {
   extras: '#7a6a5f',
 };
 
-export function recordMenuSync(result: { etag?: string | null; changes?: number; error?: string | null; prices?: { nextPriceAt: string | null; readAt: string; readLocalAt: string } }) {
+export function recordMenuSync(result: {
+  etag?: string | null;
+  /** ETag'in adresinin şubesi (`publicMenuBranch`; şubesiz ''): yoklama başka şubenin adresine onu göndermez */
+  etagBranch?: string;
+  changes?: number;
+  error?: string | null;
+  prices?: { nextPriceAt: string | null; readAt: string; readLocalAt: string };
+}) {
   const prev = getSyncState<Record<string, unknown>>('laffogato.menu') ?? {};
   setSyncState('laffogato.menu', {
     ...prev,
     // Şube fiyatının zamanı yalnız uygulanmış imzalı okumadan (jobs.ts bir sonraki ana eşitleme kurar)
     ...(result.prices ? { nextPriceAt: result.prices.nextPriceAt, priceReadAt: result.prices.readAt, priceReadLocalAt: result.prices.readLocalAt } : {}),
-    ...(result.etag !== undefined ? { etag: result.etag } : {}),
+    ...(result.etag !== undefined ? { etag: result.etag, etagBranch: result.etagBranch ?? '' } : {}),
     lastCheckAt: Date.now(),
     ...(result.error ? { lastError: result.error, lastErrorAt: Date.now() } : { lastError: null, lastSuccessAt: Date.now() }),
     ...(result.changes !== undefined ? { lastChanges: result.changes } : {}),

@@ -115,6 +115,24 @@ export interface FakeSite {
   dropped: string[];
   /** Herkese açık menü (ETag gövdeden üretilir, If-None-Match tutarsa 304) */
   menu: SiteMenuFixture;
+  /**
+   * Şubeli herkese açık menü (`?branch=`, laffogato 23 Kasım 2026): şube → o şubenin listesi (Satışta'sı ve fiyatı).
+   * Şubenin kaydı yoksa `menu` (ana şubenin listesi)
+   */
+  branchMenus: Map<string, SiteMenuFixture>;
+  /** Sitenin tanıdığı şubeler (`SITE_BRANCHES`): başka şube 400 `invalid_branch`; null: her şube */
+  menuBranches: string[] | null;
+  /** Şubeyi yok sayan eski site: `?branch=` ne olursa olsun `menu` */
+  legacyMenu: boolean;
+  /**
+   * CDN'deki eski kopya: `m`'siz adres (yoklama, zorunlu eşitleme) bunu alır; `m`'li adres CDN için yeni bir anahtardır,
+   * sitenin kendisine gider. null: CDN taze
+   */
+  cdnMenu: SiteMenuFixture | null;
+  /** Herkese açık menü istekleri: sorgu ("?branch=marina&m=menu-2") ve gönderilen ETag */
+  menuRequests: { search: string; ifNoneMatch: string | null }[];
+  /** İmzalı panel menüsüne fikstürün sonuna eklenen kalemler (sitede yeni açılan ürün) */
+  panelExtra: { id: string; isActive: boolean; priceMinor: number; priceMinorL: number }[];
   /** İmzalı panel menüsünde Satışta bilgisi: kimlik → isActive (fikstürde hepsi true) */
   panelActive: Map<string, boolean>;
   /** İmzalı panel menüsünde fiyat: kimlik → fiyat (yoksa fikstürdeki) */
@@ -190,6 +208,12 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     offline: false,
     dropped: [],
     menu: siteMenuFixture(),
+    branchMenus: new Map(),
+    menuBranches: null,
+    legacyMenu: false,
+    cdnMenu: null,
+    menuRequests: [],
+    panelExtra: [],
     panelActive: new Map(panelMenu.items.map((i) => [i.id, i.isActive])),
     panelPrices: new Map(),
     panelTop: {},
@@ -237,7 +261,12 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     };
 
     if (call === 'GET /api/mobile/v1/menu') {
-      const body = JSON.stringify(site.menu);
+      site.menuRequests.push({ search: url.search, ifNoneMatch: typeof req.headers['if-none-match'] === 'string' ? req.headers['if-none-match'] : null });
+      const branch = site.legacyMenu ? null : url.searchParams.get('branch');
+      if (branch && site.menuBranches && !site.menuBranches.includes(branch)) return send(400, { error: 'invalid_branch', message: 'Bu şubenin menüsü bulunamadı.' });
+      const truth = (branch ? site.branchMenus.get(branch) : undefined) ?? site.menu;
+      // Site `m`'yi yok sayar; CDN için yeni bir adrestir
+      const body = JSON.stringify(site.cdnMenu && !url.searchParams.has('m') ? site.cdnMenu : truth);
       const etag = `"${createHash('sha1').update(body).digest('hex').slice(0, 16)}"`;
       if (req.headers['if-none-match'] === etag) return send(304, undefined, { etag });
       res.writeHead(200, { 'content-type': 'application/json', etag });
@@ -327,7 +356,7 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
         ...branchField(),
         ...site.panelTop,
         version: site.panelMenuVersion,
-        items: panelMenu.items.map((i) => ({
+        items: [...panelMenu.items, ...site.panelExtra].map((i) => ({
           ...i,
           isActive: snapshot.get(i.id) ?? i.isActive,
           ...(site.panelOnMenu.size ? { onMenu: site.panelOnMenu.get(i.id) ?? true } : {}),

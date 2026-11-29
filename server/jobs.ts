@@ -22,7 +22,7 @@ import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
 import { modposTick } from './sync/modpos';
 import { siteLinked } from './sync/laffogato-link';
-import { onlineOrdersTick } from './sync/laffogato-orders';
+import { onlineOrdersTick, siteMenuMarker } from './sync/laffogato-orders';
 import { flushSiteOutbox } from './sync/site-outbox';
 import { runMenuSync } from './sync/menu-sync';
 import { type PriceTiming, priceInstant } from './sync/laffogato-menu';
@@ -50,7 +50,10 @@ const AFTER_WRITE_SYNC_MS = 5_000;
 export const MARKER_SYNC_MIN_MS = 60_000;
 /** AsilPOS'un kendi yazımından sonraki eşitleme, bu kadar yeni bir eşitleme varsa atlanır (sinyal onu zaten izler) */
 const RECENT_SYNC_MS = 20_000;
-/** CDN'deki herkese açık liste bayatsa (s-maxage=60 + swr=60) bir kez ETag'siz yeniden eşitleme */
+/**
+ * CDN'deki herkese açık liste bayatsa (s-maxage=60 + swr=60) bir kez ETag'siz yeniden eşitleme: sitede yeniden açılan
+ * ya da yeni açılan ürün listede henüz yokken (emniyet ağı; işarete bağlı adres CDN'i zaten atlar)
+ */
 export const CDN_REFRESH_MS = 2 * 60_000;
 /**
  * Şube fiyatı (laffogato #301, docs/03-ENTEGRASYON.md §2.1): sitenin söylediği bir sonraki fiyat anından bu kadar sonra
@@ -64,15 +67,27 @@ export const PRICE_SYNC_DELAY_MS = 5_000;
 export const PRICE_SYNC_HORIZON_MS = 24 * 3600_000;
 
 const timers: NodeJS.Timeout[] = [];
-/** Bekleyen tek menü eşitlemesi: yeni istek en erken olanla birleşir (zorunluluk ve gece izni toplanır) */
-let pendingSync: { at: number; force: boolean; anyTime: boolean; timer: NodeJS.Timeout } | null = null;
+/**
+ * Bekleyen tek menü eşitlemesi: yeni istek en erken olanla birleşir (zorunluluk ve gece izni toplanır). `marker`: sitenin
+ * değişen menü işareti; eşitleme herkese açık menüyü işarete bağlı adresle okur (en yeni işaret geçerli)
+ */
+let pendingSync: { at: number; force: boolean; anyTime: boolean; marker: string | null; timer: NodeJS.Timeout } | null = null;
 let lastSyncAt = 0;
 /** Son zorunlu (ETag'siz) zamanlanmış eşitleme: işaret ve fiyat anı eşitlemeleri arası en az `MARKER_SYNC_MIN_MS` */
 let lastMarkerSyncAt = 0;
-/** Gece (açık gün yokken) menü işareti değişti: gün açılınca bir kez ETag'siz eşitlenir */
+/** Gece (açık gün yokken) menü işareti değişti: gün açılınca bir kez ETag'siz eşitlenir (son işaretin adresiyle) */
 let menuDirty = false;
-/** CDN bayatlığı için yeniden eşitleme bir kez kuruldu: yine bayatsa 15 dakikalık yoklama bekler (döngü yok) */
-let cdnRetried = false;
+let menuDirtyMarker: string | null = null;
+/**
+ * Herkese açık menünün işarete bağlı adresle son okunduğu işaret: aynı işaret için ikinci istek yok (sinyal onu yalnız
+ * değişince bildirir; bu da ikinci bir bildirimi boşa çıkarır). Yalnız okuma başarılıysa yazılır
+ */
+let lastFreshMarker: string | null = null;
+/**
+ * CDN bayatlığı için yeniden eşitlemenin kurulduğu durum (eksik kalemlerin kimlikleri): aynı durum yine bayatsa 15
+ * dakikalık yoklama bekler (döngü yok); başka kalemler (sitede yeni açılan ürün) için bir kez daha kurulur
+ */
+let cdnRetriedFor: string | null = null;
 /**
  * Bu süreçte ETag'siz bir eşitleme yapıldı. Menü işareti ve fiyat anı bellekte ya da son okumada: kasa kapalıyken
  * (gece, güncelleme) yazılan şube fiyatını herkese açık menü göstermez (304, Tuzla'nın listesi değişmez), işaretin ilk
@@ -87,27 +102,31 @@ export function resetMenuScheduler() {
   lastSyncAt = 0;
   lastMarkerSyncAt = 0;
   menuDirty = false;
-  cdnRetried = false;
+  menuDirtyMarker = null;
+  lastFreshMarker = null;
+  cdnRetriedFor = null;
   processSynced = false;
 }
 
-/** Testler için: bekleyen eşitleme (an ve ETag'siz mi) */
-export const pendingMenuSync = () => (pendingSync ? { at: pendingSync.at, force: pendingSync.force } : null);
+/** Testler için: bekleyen eşitleme (an, ETag'siz mi, işarete bağlı adresin işareti) */
+export const pendingMenuSync = () => (pendingSync ? { at: pendingSync.at, force: pendingSync.force, marker: pendingSync.marker } : null);
 export const menuSyncDirty = () => menuDirty;
 
-function scheduleMenuSync(at: number, force: boolean, anyTime: boolean) {
+function scheduleMenuSync(at: number, force: boolean, anyTime: boolean, marker: string | null = null) {
   if (pendingSync) {
     if (pendingSync.at <= at) {
       pendingSync.force ||= force;
       pendingSync.anyTime ||= anyTime;
+      pendingSync.marker = marker ?? pendingSync.marker;
       return;
     }
     clearTimeout(pendingSync.timer);
     force ||= pendingSync.force;
     anyTime ||= pendingSync.anyTime;
+    marker ??= pendingSync.marker;
   }
   const timer = setTimeout(() => void runScheduledSync(), Math.max(0, at - Date.now()));
-  pendingSync = { at, force, anyTime, timer };
+  pendingSync = { at, force, anyTime, marker, timer };
 }
 
 /** Bekleyen eşitlemeyi çalıştırır (zamanlayıcı ya da test) */
@@ -120,35 +139,42 @@ export async function runScheduledSync() {
   // Gün bu arada kapandı: işaret eşitlemesi gün açılışına kalır
   if (!job.anyTime && !getOpenDay(db)) {
     if (job.force) menuDirty = true;
+    if (job.marker) menuDirtyMarker = job.marker;
     return;
   }
   lastSyncAt = now;
   if (job.force) lastMarkerSyncAt = now;
-  await menuTick({ anyTime: job.anyTime, force: job.force });
+  await menuTick({ anyTime: job.anyTime, force: job.force, marker: job.marker });
 }
 
 /**
  * Otomatik menü eşitlemesi. Site bağlantısı yoksa (LAFFOGATO_URL) siteye hiçbir istek gitmez: ne menü ne görsel.
  * Açık iş günü yokken (gece) atlanır, gün açılınca bir kez çeker. `anyTime`: AsilPOS'un siteye kendi Tükendi / Satışa
- * aç yazımından hemen sonra; site o an zaten uyanık, gece de çalışır.
+ * aç yazımından hemen sonra; site o an zaten uyanık, gece de çalışır. `marker`: sitenin değişen menü işareti; herkese
+ * açık menü işarete bağlı adresle, ETag'siz okunur (aynı işaret için bir kez; AGENTS.md kural 6)
  */
-export async function menuTick(opts: { anyTime?: boolean; force?: boolean } = {}) {
+export async function menuTick(opts: { anyTime?: boolean; force?: boolean; marker?: string | null } = {}) {
   if (!siteLinked() || !getSettings().menuAutoSync) return;
   if (!opts.anyTime && !getOpenDay(db)) return;
+  const marker = opts.marker && opts.marker !== lastFreshMarker ? opts.marker : null;
   // Şubenin fiyat anı son imzalı okumadan sonra geçti (gece, zamanlayıcı kaçtı ya da o eşitleme başaramadı): ETag'siz,
   // yoksa herkese açık menü 304 döner ve imzalı okuma yapılmazdı. En sık yoklama aralığında (15 dk), bütçe içinde
   // Süreç yeni başladı: kapalıyken yazılan şube fiyatı için bir kez ETag'siz (`processSynced`)
-  const force = opts.force || !processSynced || priceInstant(menuState(), Date.now()).due;
+  const force = !!marker || opts.force || !processSynced || priceInstant(menuState(), Date.now()).due;
   try {
-    // force: ETag'e bakılmaz (CDN'deki liste henüz eskiyse 304 dönerdi); fiyat ve Satışta imzalı panelden tazedir
-    const r = await runMenuSync({ apply: true, force });
+    // force: ETag'e bakılmaz (CDN'deki liste henüz eskiyse 304 dönerdi); fiyat ve Satışta imzalı panelden tazedir.
+    // İşaret: CDN'in eski kopyası da atlanır, sitede yeni açılan ürün bu eşitlemede oluşur
+    const r = await runMenuSync({ apply: true, force, fresh: marker });
     if (force) processSynced = true;
+    if (marker) lastFreshMarker = marker;
     if (r.status === 'uygulandi') console.log(`[senkron] site menüsü uygulandı: ${r.preview?.changes.length ?? 0} değişiklik`);
-    // CDN'deki liste bayat (sitede yeniden açılan ürün listede yok): bir kez, CDN yenilenince ETag'siz
-    if (r.cdnStale && !cdnRetried) {
-      cdnRetried = true;
+    // CDN'deki liste bayat (sitede yeniden ya da yeni açılan ürün listede yok): aynı kalemler için bir kez, CDN
+    // yenilenince ETag'siz
+    const staleKey = r.cdnStale ? (r.staleIds ?? []).join(',') : null;
+    if (staleKey !== null && staleKey !== cdnRetriedFor) {
+      cdnRetriedFor = staleKey;
       scheduleMenuSync(Date.now() + CDN_REFRESH_MS, true, false);
-    } else if (r.status === 'uygulandi' && !r.cdnStale) cdnRetried = false;
+    } else if (r.status === 'uygulandi' && staleKey === null) cdnRetriedFor = null;
   } catch (e) {
     console.warn('[senkron] site menüsü alınamadı:', e instanceof Error ? e.message : e);
   }
@@ -299,23 +325,29 @@ export function onSiteMenuWritten(now = Date.now()) {
 }
 
 /**
- * Sitenin menü işareti değişti (fiyat ya da Satışta sitede veya lafmaliyet panelinde): gün açıkken 1 sn sonra ETag'siz,
- * işaret eşitlemeleri arası en az 60 sn (art arda değişiklik sonda tek eşitleme). Gece eşitleme yok: gün açılınca bir kez
- * (`menuDirty`). Site her yayında (deploy) işaretleri yeniler; bu da gece istek doğurmaz.
+ * Sitenin menü işareti değişti (fiyat, Satışta ya da yeni ürün sitede veya lafmaliyet panelinde): gün açıkken 1 sn sonra
+ * ETag'siz ve işarete bağlı adresle (`marker`: CDN'in eski kopyası atlanır, yeni ürün bu eşitlemede gelir), işaret
+ * eşitlemeleri arası en az 60 sn (art arda değişiklik sonda tek eşitleme, en yeni işaretle). Aynı işaret ikinci kez
+ * eşitleme kurmaz. Gece eşitleme yok: gün açılınca bir kez (`menuDirty`). Site her yayında (deploy) işaretleri yeniler;
+ * bu da gece istek doğurmaz.
  */
-export function onSiteMenuChanged(now = Date.now()) {
+export function onSiteMenuChanged(now = Date.now(), marker: string | null = null) {
   if (!getOpenDay(db)) {
     menuDirty = true;
+    if (marker) menuDirtyMarker = marker;
     return;
   }
-  scheduleMenuSync(Math.max(now + 1_000, lastMarkerSyncAt + MARKER_SYNC_MIN_MS), true, false);
+  if (marker && marker === lastFreshMarker && !pendingSync) return;
+  scheduleMenuSync(Math.max(now + 1_000, lastMarkerSyncAt + MARKER_SYNC_MIN_MS), true, false, marker);
 }
 
-/** Gün açıldı: gece atlanan yoklama bir kez; gece menü işareti değiştiyse ETag'siz */
+/** Gün açıldı: gece atlanan yoklama bir kez; gece menü işareti değiştiyse ETag'siz, son işaretin adresiyle */
 export function onMenuDayOpened() {
   const force = menuDirty;
+  const marker = menuDirty ? menuDirtyMarker : null;
   menuDirty = false;
-  return menuTick({ force });
+  menuDirtyMarker = null;
+  return menuTick({ force, marker });
 }
 
 /** Paket platformları: kabul süresi geçen bekleyen sipariş platformda iptal olmuştur */
@@ -423,9 +455,9 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)
   if (e.topic === 'sync' && e.kind === 'site.menu.written') onSiteMenuWritten();
-  // Sitenin menü işareti değişti (fiyat ya da Satışta sitede veya lafmaliyet panelinde değişti): gün açıkken ETag'siz,
-  // en sık 60 sn'de bir; gece gün açılışına kalır
-  if (e.topic === 'sync' && e.kind === 'site.menu.changed') onSiteMenuChanged();
+  // Sitenin menü işareti değişti (fiyat, Satışta ya da yeni ürün sitede veya lafmaliyet panelinde): gün açıkken ETag'siz
+  // ve işarete bağlı adresle, en sık 60 sn'de bir; gece gün açılışına kalır
+  if (e.topic === 'sync' && e.kind === 'site.menu.changed') onSiteMenuChanged(Date.now(), siteMenuMarker());
   // Menü eşitlendi (elle "Siteyle eşitle" de): şubenin bir sonraki fiyat anına eşitleme kurulur
   if (e.topic === 'sync' && e.kind === 'menu.synced') schedulePriceSync();
   // Gün açıldı: gece atlanan menü yoklaması bir kez

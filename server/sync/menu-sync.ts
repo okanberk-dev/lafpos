@@ -16,14 +16,26 @@ function stations() {
  * Site menüsünü çeker; `apply` true ise uygular. Aynı anda tek senkron çalışır.
  * Otomatik senkron (zamanlayıcı) uygular ve değişiklikleri denetim kaydına yazar; elle senkron önce önizler.
  */
-export async function runMenuSync(opts: { apply: boolean; force?: boolean; userId?: string | null; userName?: string }): Promise<{
+export async function runMenuSync(opts: {
+  apply: boolean;
+  force?: boolean;
+  /**
+   * İşarete bağlı adres (`fetchPublicMenu`): sitenin değişen menü işareti ya da elle eşitlemede zaman. ETag'siz okunur,
+   * CDN'in eski kopyası atlanır (AGENTS.md kural 6)
+   */
+  fresh?: string | null;
+  userId?: string | null;
+  userName?: string;
+}): Promise<{
   status: 'degismedi' | 'onizleme' | 'uygulandi';
   preview?: MenuPreview;
   result?: { created: number; updated: number; deactivated: number; reactivated: number };
   /** İmzalı panel alınamadı: ad, KDV ve yeni ürünler uygulandı; Satışta bilgisi ve bağlı ürünlerin fiyatı değişmedi */
   warning?: string;
-  /** CDN'deki herkese açık liste bayat: ETag yazılmadı, çağıran kısa süre sonra bir kez ETag'siz yeniden eşitler */
+  /** CDN'deki herkese açık liste bayat: çağıran kısa süre sonra bir kez ETag'siz yeniden eşitler (aynı kalemler için bir kez) */
   cdnStale?: boolean;
+  /** Bayatlığın kalemleri (sitenin kimlikleri, sıralı): panelde satışta, listede yok; kasada olmayan yeni kalem dahil */
+  staleIds?: string[];
 }> {
   // Bağlantı yoksa (LAFFOGATO_URL) hiçbir istek gitmez; durum kaydına hata da yazılmaz, "kurulmadı" hata değildir
   requireSiteLinked();
@@ -31,7 +43,7 @@ export async function runMenuSync(opts: { apply: boolean; force?: boolean; userI
   const job = (async () => {
     try {
       // Herkese açık menü kilidin dışında (CDN, ETag): Tükendi dokunuşu bu isteği beklemez
-      const fetched = await fetchPublicMenu(opts.force);
+      const fetched = await fetchPublicMenu({ force: opts.force, fresh: opts.fresh });
       if (fetched.status === 'degismedi') {
         recordMenuSync({ changes: 0 });
         return { status: 'degismedi' as const };
@@ -39,8 +51,8 @@ export async function runMenuSync(opts: { apply: boolean; force?: boolean; userI
       // Panel okuması ile uygulama siteye Satışta yazımlarıyla aynı kilitte: istek yoldayken kasada basılan Tükendi,
       // yazımdan önceki panel görüntüsüyle geri alınmaz (server/sync/site-outbox.ts)
       return await withSiteMenuLock(async () => {
-        // Anahtar varken Satışta bilgisinin ve fiyatın taze kaynağı imzalı panel (CDN'deki liste bayat olabilir; kasanın
-        // şubesinin fiyatı yalnız oradadır, herkese açık liste Tuzla'nın). Alınamazsa ad, KDV ve yeni ürünler yine
+        // Anahtar varken Satışta bilgisinin ve fiyatın taze kaynağı imzalı panel (CDN'deki liste bayat olabilir; şubesiz
+        // ya da eski sitede herkese açık liste Tuzla'nın). Alınamazsa ad, KDV ve yeni ürünler yine
         // uygulanır, ürünlerin Satışta bilgisine ve bağlı ürünlerin fiyatına dokunulmaz (son imzalı fiyat kalır); hata
         // durum kaydına düşer (Entegrasyon) ve ETag yazılmaz, sonraki tur yeniden dener
         let read: PanelRead | null = null;
@@ -71,16 +83,17 @@ export async function runMenuSync(opts: { apply: boolean; force?: boolean; userI
           return r;
         });
         // ETag liste bayat görünse de yazılır: CDN yenilenince ETag değişir, sonraki yoklama taze listeyi alır (kısa süre
-        // sonra bir kez ETag'siz de eşitlenir). Herkese açık liste yalnız sitenin ana şubesinin (Tuzla) Satışta'sını
-        // gösterir: Marina'da satılan, Tuzla'da tükenen ürün listede yoktur ve "bayat" görünür; ETag yazılmasaydı her
-        // 15 dakikalık yoklama tam liste ve imzalı panel okuması isterdi (laffogato src/lib/mobile/menu.ts)
+        // sonra bir kez ETag'siz de eşitlenir). Şubeyi yok sayan eski sitede herkese açık liste ana şubenin (Tuzla)
+        // Satışta'sını gösterir: Marina'da satılan, Tuzla'da tükenen ürün listede yoktur ve "bayat" görünür; ETag
+        // yazılmasaydı her 15 dakikalık yoklama tam liste ve imzalı panel okuması isterdi (laffogato src/lib/mobile/menu.ts).
+        // ETag adresinin şubesiyle yazılır: yoklama onu yalnız aynı şubenin adresine gönderir (`m` yanıtı değiştirmez)
         // Şube fiyatının bir sonraki anı uygulanan imzalı okumadan (server/jobs.ts o ana bir eşitleme kurar)
         const prices = read ? { prices: { nextPriceAt: read.nextPriceAt, readAt: read.readAt, readLocalAt: read.readLocalAt } } : {};
-        recordMenuSync(warning ? { changes: preview.changes.length, error: warning } : { etag: fetched.etag, changes: preview.changes.length, ...prices });
+        recordMenuSync(warning ? { changes: preview.changes.length, error: warning } : { etag: fetched.etag, etagBranch: fetched.branch, changes: preview.changes.length, ...prices });
         fx.emit({ topic: 'menu', kind: 'menu.synced' });
         fx.emit({ topic: 'sync', kind: 'menu.synced' });
         fx.flush();
-        return { status: 'uygulandi' as const, preview, result, ...(warning ? { warning } : {}), ...(stale ? { cdnStale: true } : {}) };
+        return { status: 'uygulandi' as const, preview, result, ...(warning ? { warning } : {}), ...(stale.length ? { cdnStale: true, staleIds: stale } : {}) };
       });
     } catch (e) {
       recordMenuSync({ error: e instanceof Error ? e.message : String(e) });
