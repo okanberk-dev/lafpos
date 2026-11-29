@@ -57,6 +57,10 @@ describe('tahsilat yolu (saf)', () => {
     expect(deviceRoute({ ...base, provider: 'kapali', mealExternal: true })).toEqual({ on: false, send: false, reason: null });
   });
 
+  it('yazarkasa takılıp çıkınca kasa ekranı açılış verisini yeniler (cihaz dışı yemek kartının kararı cihazın uygulama listesine bağlı)', () => {
+    expect(readFileSync(join(process.cwd(), 'src/lib/live.ts'), 'utf8')).toMatch(/e\.topic === 'okc' && e\.kind === 'okc\.device'\) qc\.invalidateQueries\(\{ queryKey: \['bootstrap'\] \}\)/);
+  });
+
   it('gün sonu: telefondan alınan yemek kartının satırı uygulamanın toplamını sorar, öteki satırlar slip', () => {
     const methods: PaymentMethodDTO[] = [
       { id: 'n', name: 'Nakit', kind: 'nakit', zField: 'cash', channel: null, color: '#000000', collectVia: 'cihaz' },

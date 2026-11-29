@@ -660,8 +660,9 @@ POS'a yapınca geçebileyim." Yemek kartının parası kafede telefondaki üye i
 Edenred, Setcard, Metropol) alınıyor, yazarkasa POS'taki yemek kartı uygulamasından değil.
 
 **Ayar:** Yönetim › Ödeme türleri › her yemek kartı türünde **Tahsilat yolu**: "Yazarkasa POS cihazından" ya da "Cihaz
-dışında (telefon uygulaması)". Satırda iki seçenekli segment (telefonda eylem menüsünde "POS cihazından al" / "Telefondan
-al"), çekmecede de seçilir. Kayıt `payment_methods.collect_via` (göç `0027_tahsilat_yolu`, boş sütun); boşken yemek kartında
+dışında (telefon uygulaması)". Satırda iki seçenekli segment ("POS" / "Telefon", tek dokunuş; telefonda eylem menüsünde
+"POS cihazından al" / "Telefondan al"), çekmecede de seçilir ("POS cihazından" / "Telefon uygulamasından"). Kasa ekranı
+yazarkasa takılıp çıkınca açılış verisini yeniler (`okc.device` olayı): karar cihazın uygulama listesine bağlı. Kayıt `payment_methods.collect_via` (göç `0027_tahsilat_yolu`, boş sütun); boşken yemek kartında
 cihaz dışı (`shared/yemek-karti.ts` › `tahsilatYolu`): yeni kurulumda da güncellenen kurulumda da yemek kartları
 kendiliğinden cihaz dışıdır. Nakit, kredi kartı ve öteki türler hep "cihaz", bugünkü gibi (cihaz dışı yapılamaz: 400
 `collect_via_kind`). Değiştirmek `ayar.yonet` ister; değişiklik denetim kaydına `method.collect_via` (uyarı, eski → yeni)
