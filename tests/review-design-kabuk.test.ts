@@ -73,7 +73,8 @@ describe('uzaktan görünüm: "Çıkış" yalnız parola soran girişte', () => 
   it('kabuk, komut paleti ve açılış hatası kararı kurulumdan alır; sekmeye yazılan işaret yok (kaynak)', () => {
     expect(src('components/AppShell.tsx')).toMatch(/const remoteSignOut = useRemoteSignOut\(\);/);
     expect(src('components/CommandPalette.tsx')).toMatch(/if \(!REMOTE \|\| remoteSignOut\) \{/);
-    expect(src('App.tsx')).toMatch(/action=\{\s*remoteSignOut && \(\s*<Button size="md" variant="ghost" onClick=\{\(\) => void useAuth\.getState\(\)\.logout\(\)\}>/);
+    // Açılış hatası açılış ekranının hata hâlinde (AcilisEkrani): Yeniden dene ve yalnız kurulum izin verirse Çıkış
+    expect(src('App.tsx')).toMatch(/\{remoteSignOut && \(\s*<Button size="lg" variant="ghost" onClick=\{\(\) => void useAuth\.getState\(\)\.logout\(\)\}>/);
     expect(src('pages/RemoteLoginPage.tsx')).toMatch(/const auto = !!setup\.data && remoteAutoEnters\(setup\.data\);/);
     const walk = (dir: string): string[] =>
       readdirSync(join(__dirname, '../src', dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
