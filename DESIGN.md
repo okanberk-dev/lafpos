@@ -30,12 +30,19 @@
 > Yeşil kimlik kalktı: açık tema **beyaz zemin ve turuncu**, koyu tema sitenin **gece zemini ve turuncu**. Palet, roller
 > ve kurallar aşağıdaki "Renk sistemi"nde; bu belgenin aşağısında kalan "ev yeşili", "nane" ve eski onaltılık değerler
 > tarihçedir, geçerli olan bu bölümdür.
+>
+> **29 Kasım 2026, ince ayar** (sahibin seçimleri; kaynak "Bonanza renk raporu", üç karar iki görüntüyle soruldu):
+> zemin **sis beyazı, noktasız** (`#fcfcfa`; kartlar beyaz kalır), sol menü iki temada **mürekkep panel** (seçili ekran
+> bir ton açık karo, beyaz yazı, turuncu ikon), seçili olmayan sekme zeminde beyaz hap ve saç teli, seçili sekmenin
+> ikonu turuncu. Bar ekranında geciken fiş ince kırmızı çizgi, üstte şerit ve dolu kırmızı süre rozetiyle okunur (kalın
+> halka ve dolgu başlık yok: çok fiş gecikince ekran "kırmızı duvar" oluyordu); sayaç şeridinde her durum kendi renginde.
+> Uzaktan görünümün bağlantı noktası yeşil (bağlı = yeşil).
 
 ### İlkeler
 
 1. **Tek rakam konuşur.** Her ekranda bir kahraman rakam (bugünün cirosu, adisyon toplamı); gerisi onu açıklar. Rakam iri
    ve 500-600 ağırlıkta, sıkı aralıklı; kuruş ve ek bilgi soluk. Etiket küçük (13 px) ve soluk.
-2. **Kart gölgesizdir, saç teliyle ayrılır.** Açıkta zemin de kart da beyaz, gecede kart zeminden yalnız bir ton açık
+2. **Kart gölgesizdir, saç teliyle ayrılır.** Açıkta zemin sis beyazı, kart beyaz; gecede kart zeminden yalnız bir ton açık
    (1.06:1): kartı ince çizgi çizer (`--k-card-line`, `--card-line`), köşe 18 (operatör, 20 Kas 2026: "radiusu biraz
    azalt"; gecede 20). Kart içinde kart yok: iç gruplama kuyu (karo, köşe 14, `--k-well`, `--k-well-2`). Gölge yalnız yüzen
    yüzeyde (menü, pencere, telefonun alt doku).
@@ -55,7 +62,7 @@
 
 ### Renk sistemi (29 Kasım 2026)
 
-İki tema, tek kimlik: açıkta **beyaz zemin ve turuncu**, gecede sitenin **gece zemini ve turuncu**. Değerler
+İki tema, tek kimlik: açıkta **sis beyazı zemin, beyaz kart ve turuncu**, gecede sitenin **gece zemini ve turuncu**. Değerler
 `src/index.css` (`--admin-*`; `:root` açık, `.dark` gece) ve `src/styles/keel.css`'te (`--k-*`); oranlar WCAG 2.1 (metin
 4.5:1, iri metin ve arayüz öğesi 3:1) ve `tests/design-tokens.test.ts`, `tests/keel-tokens.test.ts`,
 `tests/koyu-tema.test.ts`'te sabit.
@@ -82,7 +89,7 @@
 | Uyarı | `#8a5a00` zemin `#fdf2d5` | `#f5c542` zemin `#2d2919` | Sarı: kehribar turuncuya yakındı |
 | Tehlike | `#d11a3f` zemin `#fbeaee` | `#ff5c7a` zemin `#341c23` | Pembeye kayan kırmızı: "sil" ile "onayla" karışmaz |
 | Zamanı daralan `--admin-signal*` | turuncu yazı ve yumuşak turuncu | aynı | Hesap istendi, onay bekleyen platform siparişi |
-| Durum mavisi / mor / pirinç | `#2459e0` / `#6d28d9` / `#765923` | `#8cb4ff` / `#c9b8ff` / `#f2c94c` | Hazırlanıyor / online sipariş / ödül |
+| Durum mavisi / mor / pirinç | `#2459e0` / `#6d28d9` / `#765923` | `#2fd6ff` / `#c9b8ff` / `#f2c94c` | Hazırlanıyor / online sipariş / ödül |
 | Dolu masa `--table-busy` | `linear-gradient(155deg, #d6410b → #c23a08 → #9f2f05)`, beyaz yazı | aynı | En açık durakta 4.5:1; işaretler beyaz hapta |
 | Marka karosu `--brand-tile` | gece degradesi `#2a2f33 → #0d1012 → #050607`, krem harf, turuncu çekirdek | bir ton açık | Uygulama ikonu (`public/favicon.svg`) |
 
@@ -113,7 +120,7 @@ Kurallar:
 
 | Rol | Açık | Gece | Not |
 | --- | --- | --- | --- |
-| Zemin `--k-canvas` | `#ffffff` | `#050607` | Beyaz; gecede sitenin gece siyahı |
+| Zemin `--k-canvas` | `#fcfcfa` | `#050607` | Sis beyazı, noktasız (sis `#fafaf7`'nin bir tık açığı: turuncu dolgu zeminde 3:1 kalır); gecede sitenin gece siyahı |
 | Kart `--k-surface` | `#ffffff` | `#0d1012` | Gölgesiz; saç teli `--k-card-line` (`#e9e9ea` / `#212828`) |
 | Kuyu `--k-well` / `--k-well-2` | `#fafaf7` / `#eef0ec` | `#181b1d` / `#212426` | Kart içi karo, basılı durum |
 | Mürekkep `--k-ink` / `--k-ink-2` | `#0d1012` / `#3b423e` | `#eef0ec` / `#bcbfbc` | Başlık ve rakam / gövde |
@@ -125,7 +132,7 @@ Kurallar:
 | Artış `--k-mint` / `-soft` / `-ink` | `#3ee08a` / `#e7f2ec` / `#0f7a45` | `#3ee08a` / `#142d23` / `#3ee08a` | Artış hapı, canlı nokta |
 | Düşüş `--k-neg-soft` / `-ink` | `#fbeaee` / `#d11a3f` | `#341c23` / `#ff5c7a` | Düşüş ve hata hapı |
 | Uyarı, bilgi | `--k-warn-*`, `--k-info-*` | aynı adlar | Yumuşak zeminli hap |
-| Sekme hapı `--k-tab-bg` | `#eef0ec` | `#0d1012` | Zeminde kâğıt tonu (gecede kart tonu); kart ve pencerede kuyu (`.k-on-card`, `[role=dialog]`) |
+| Sekme hapı `--k-tab-bg` | `#ffffff` | `#0d1012` | Zeminde beyaz hap ve saç teli (`--k-tab-line`; gecede kart tonu); kart ve pencerede kuyu, çizgisiz (`.k-on-card`, `[role=dialog]`) |
 | Segment `--k-seg-track` / `-thumb` / `-ink` | `rgb(13 16 18 / .06)` / `#ffffff` / `#535d58` | `rgb(255 255 255 / .08)` / `#2e3336` / `#9aa59f` | Saydam ray kartta ve zeminde görünür; seçilmeyen yazı rayda 4.5:1 |
 | Açılır liste `--k-pop` / `--k-pop-hover` | `#ffffff` / `#f4f4f2` | `#282c2e` / `#33383b` | Select'in açılan listesi |
 | Köşe | kart 18 · karo 14 · denetim 12 · sekme ve segment başparmağı 12 (ray 15) · hap | kart 20 | `--k-r-card/tile/control/pill`, `--r-segment` |
@@ -146,8 +153,9 @@ Ana eylem ve marka belirteçleri (`--admin-ink-fill`, `--rail-*`) yukarıdaki "R
   düğme (`soft`) yumuşak turuncu zeminde koyu turuncu yazı; yıkıcı eylem kırmızı yazı, onayla.
   Yükseklik 44 (telefon ve dokunmatik), köşe 12. Simge + kısa fiil.
 - **Sekme (sahibin örneği, 26 Kas 2026: "Overview · Customer · Analytics"):** görünümler arası gezinme (üst çubuğun
-  sekmeleri, raporun Ciro · Ürünler'i, yönetimin süzgeçleri, bölümler). Her sekme kendi hapı: zeminde kâğıt tonu (gecede
-  kart tonu), kart ve pencerede kuyu (`--k-tab-bg`), kenarsız, köşe 12, aralarında 6 px; seçili mürekkep dolgu ve beyaz yazı. Seçili yazı
+  sekmeleri, raporun Ciro · Ürünler'i, yönetimin süzgeçleri, bölümler). Her sekme kendi hapı: zeminde beyaz ve saç telli (gecede
+  kart tonu), kart ve pencerede kuyu (`--k-tab-bg`, `--k-tab-line`), köşe 12, aralarında 6 px; seçili mürekkep dolgu ve beyaz yazı,
+  ikonu turuncu (`--menu-active-icon`; gecede açık hapta turuncunun koyusu). Seçili yazı
   kalınlaşınca genişlik değişmez (`data-text`, `TabText`). Sınıf `.k-tab` (yönetimde `StatusTabs`, kasada `Tabs`,
   üst çubukta `.lp-menu-item`).
 - **Segment (sahibin örnekleri: "Monthly · Annually", "Hiring plan A · Conservative"):** aynı görünümde seçim (dönem,
@@ -234,7 +242,7 @@ Ana eylem ve marka belirteçleri (`--admin-ink-fill`, `--rail-*`) yukarıdaki "R
 
 ### Renk
 
-Palet, roller ve kurallar §0 "Renk sistemi"nde (29 Kasım 2026: beyaz zemin ve turuncu, gecede sitenin gece zemini ve
+Palet, roller ve kurallar §0 "Renk sistemi"nde (29 Kasım 2026: sis beyazı zemin ve turuncu, gecede sitenin gece zemini ve
 turuncu). Burada yalnız belirteçlerin nasıl bağlandığı durur:
 
 - Değer adları `--admin-*` (`:root` açık, `.dark` koyu); ortak adlar (`--bg`, `--ink`, `--primary`, `--focus`...) onlara
@@ -290,7 +298,8 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
 ## 3. Kasa ekranları (masalar, adisyon, bar, kasa, patron)
 
 - **Kabuk** (`src/components/AppShell.tsx`; panonun kabuğu, "menüsüne kadar 1:1"): tablette ve bilgisayarda (md+)
-  solda **tam boy marka rayı** (`.lp-rail`, 84 / 100 px, köşe 22, kart yüzeyi ve saç teli; başında L'Af karosu, ana
+  solda **tam boy marka rayı** (`.lp-rail dark`, 84 / 100 px, köşe 22; iki temada mürekkep panel, gece belirteçleriyle
+  çizilir; seçili ekran bir ton açık karo, beyaz yazı ve turuncu ikon; başında L'Af karosu, ana
   ekrana götürür), sağ sütunda 64 px **üst çubuk**: **ortada ekranın sekmeleri** (sayfanın `Stage menu`'sü buraya
   taşınır: Masalar'ın bölümleri, Siparişler'in görünümleri, Kasa'nın günleri; panonun ortalı sekmeleri, seçili mürekkep
   dolgu, beyaz yazı), sağda durum (canlı nokta, saat, Z; dokununca kasa; kopunca kırmızı, gün kapalıyken sarı hap),
@@ -484,7 +493,9 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   tek çerçevede, ince bölmeli (Bekliyor, Hazırlanıyor, Teslim bekliyor, Geciken; sıfırken gri; telefonda başlıkta hap
   sayaç). İkon kutusu yalnız geniş ekranda (lg); tablet dikeyde hücre etiket ve rakamdır, etiket kesilmez. Şerit veriye
   bağlı: bağlantı kopunca eski fişlerle birlikte kalır. Fişin üstünde 4 px durum çizgisi (gri bekliyor, mavi
-  hazırlanıyor, yeşil hazır, sarı ve kırmızı gecikme); başlıkta yer (masa, numara, çağrı) en büyük yazı, ikinci satırda
+  hazırlanıyor (gecede camgöbeği: `--admin-blue` gecede sitenin camgöbeği), yeşil hazır, sarı ve kırmızı gecikme); geciken fişte ayrıca ince renkli kenar, alarmda dolu kırmızı süre
+  rozeti ve başlıkta hafif kırmızı iz (halka ve dolgu başlık yok). Sayaç şeridinde her hücrenin altında durumun renginde
+  ince çizgi (sıfırken soluk), değer varken ikon kutusu aynı tonda; başlıkta yer (masa, numara, çağrı) en büyük yazı, ikinci satırda
   numara, garson ve gönderim saati, tahsil edilecek bir şey yoksa yeşil "Ödendi" (hesap kapanmış ya da tamamı ödenmiş,
   ya da fişin kalemleri seçilerek ödenmiş; tezgâh satışı ödeme alınınca düşer; "Ödemeden gönder" ile gidende yok,
   teslimde tahsil edilir). Ödeme ya da iade anında görünür ya da kalkar.

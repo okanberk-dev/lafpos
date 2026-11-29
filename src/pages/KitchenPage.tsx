@@ -430,7 +430,7 @@ function KitchenScreen() {
             const head = t.platform ? { call: null, label: platformCode || t.label, showNo: false } : ticketHead(t, mode);
             const late = history || readyView || cancelled ? 'ok' : level;
             const making = live.some((i) => i.status === 'hazirlaniyor');
-            // Durum çizgisi: gri bekliyor, mavi hazırlanıyor, yeşil hazır, sarı ve kırmızı gecikme (iptal kırmızı, geçmiş sakin)
+            // Durum çizgisi: gri bekliyor, mavi (gecede camgöbeği) hazırlanıyor, yeşil hazır, sarı ve kırmızı gecikme (iptal kırmızı, geçmiş sakin)
             const accent = cancelled
               ? 'bg-[var(--admin-danger)]'
               : history
@@ -456,17 +456,18 @@ function KitchenScreen() {
             const back = history ? undoStep(live) : null;
             const canUndo = !!back && (back.status === 'hazir' || canBar);
             return (
-              // Fiş: başlık nötr; gecikince süre rozeti ve kenar renklenir (sarı uyarı, kırmızı alarm). Alarm 1-2 m'den
-              // de görünsün: kırmızı halka, başlık zemini ve dolu süre rozeti (koyuda yumuşak halka zeminde kayboluyordu)
+              // Fiş: başlık nötr; gecikince üstteki şerit, ince kenar ve süre rozeti renklenir (sarı uyarı, kırmızı alarm).
+              // Alarmı dolu kırmızı süre rozeti ve şerit taşır; kalın halka ve dolgu başlık yok (29 Kas 2026, sahibin seçimi:
+              // çok fiş gecikince ekran "kırmızı duvar" oluyordu), başlıkta yalnız hafif bir kırmızı iz
               <article
                 key={t.key}
                 className={cn(
                   'flex flex-col overflow-hidden rounded-2xl border bg-surface',
-                  late === 'alarm' ? 'border-transparent ring-2 ring-[var(--admin-danger)]' : late === 'warn' ? 'border-[var(--admin-warning-line)] ring-1 ring-[var(--admin-warning-line)]' : 'border-line',
+                  late === 'alarm' ? 'border-[var(--admin-danger-line)]' : late === 'warn' ? 'border-[var(--admin-warning-line)]' : 'border-line',
                 )}
               >
                 <span aria-hidden="true" className={cn('h-1 shrink-0', accent)} />
-                <header className={cn('flex items-start gap-2 border-b border-[var(--admin-divider)] px-3 pb-2 pt-2', late === 'alarm' && 'bg-[var(--admin-danger-soft)]')}>
+                <header className={cn('flex items-start gap-2 border-b border-[var(--admin-divider)] px-3 pb-2 pt-2', late === 'alarm' && 'bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--admin-danger)_10%,transparent),transparent)]')}>
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
                       {/* Online (siteden gelen) her ekranda mor: kitin rozeti */}
@@ -520,7 +521,11 @@ function KitchenScreen() {
                     <span
                       className={cn(
                         PILL,
-                        history ? 'bg-surface-3 text-muted' : readyView ? 'bg-[var(--admin-success-soft)] text-[var(--admin-success)]' : late === 'alarm' ? 'bg-danger-600 text-white' : late === 'warn' ? 'bg-[var(--admin-warning-soft)] text-[var(--admin-warning)]' : 'bg-surface-3 text-ink-2',
+                        history ? 'bg-surface-3 text-muted' : readyView ? 'bg-[var(--admin-success-soft)] text-[var(--admin-success)]' : late === 'alarm'
+                              ? 'bg-[var(--admin-danger)] text-[var(--admin-on-ink)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--admin-danger)_16%,transparent)]'
+                              : late === 'warn'
+                                ? 'bg-[var(--admin-warning-soft)] text-[var(--admin-warning)]'
+                                : 'bg-surface-3 text-ink-2',
                       )}
                     >
                       {readyView ? <CheckCheck aria-hidden="true" className="size-4 md:size-[18px]" /> : <Clock aria-hidden="true" className="size-4 md:size-[18px]" />}
@@ -679,16 +684,25 @@ function ToolButton({ pressed, className, children, ...rest }: React.ButtonHTMLA
 const GRID = 'grid grid-cols-1 gap-3 @[38rem]:grid-cols-2 @[58rem]:grid-cols-3 @[80rem]:grid-cols-4 @[104rem]:grid-cols-5';
 
 /**
- * Sayaç şeridinin hücresi: etiket ve Gabarito rakam, sıfırken sakin gri. dt ve dd hücrenin doğrudan çocukları (geçerli
+ * Sayaç şeridinin hücresi: etiket ve Gabarito rakam, sıfırken sakin gri. Her durumun kendi rengi var (bekliyor gri,
+ * hazırlanıyor mavi (gecede camgöbeği), teslim yeşil, geciken sarı ya da kırmızı): hücrenin altında ince çizgi (sıfırken soluk) ve
+ * değer varken ikon kutusunda aynı tonun hafif zemini. dt ve dd hücrenin doğrudan çocukları (geçerli
  * tanım listesi: ekran okuyucu "Bekliyor, 3" diye eşler); ikon kutusu dt'nin içinde, yalnız geniş ekranda (tablet dikeyde
  * etiket sığsın)
  */
 function Count({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: 'neutral' | 'blue' | 'green' | 'amber' | 'red' }) {
   const color = { neutral: 'text-ink', blue: 'text-[var(--admin-blue)]', green: 'text-[var(--admin-success)]', amber: 'text-[var(--admin-warning)]', red: 'text-[var(--admin-danger-ink)]' }[tone];
+  const line = {
+    neutral: 'after:bg-[var(--admin-text-mute)]',
+    blue: 'after:bg-[var(--admin-blue)]',
+    green: 'after:bg-[var(--admin-success)]',
+    amber: 'after:bg-[var(--admin-warning)]',
+    red: 'after:bg-[var(--admin-danger)]',
+  }[tone];
   return (
-    <div className="relative min-w-0 border-l border-[var(--admin-divider)] px-3 py-3 first:border-l-0 lg:pl-16 lg:pr-4">
+    <div className={cn('relative min-w-0 border-l border-[var(--admin-divider)] px-3 py-3 first:border-l-0 lg:pl-16 lg:pr-4 after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:rounded-full', line, value === 0 && 'after:opacity-35')}>
       <dt className="truncate text-[13px] font-medium text-muted">
-        <span aria-hidden="true" className={cn('absolute left-4 top-1/2 hidden size-9 -translate-y-1/2 place-items-center rounded-xl bg-surface-3 lg:grid [&>svg]:size-[18px]', value > 0 ? color : 'text-muted')}>
+        <span aria-hidden="true" className={cn('absolute left-4 top-1/2 hidden size-9 -translate-y-1/2 place-items-center rounded-xl lg:grid [&>svg]:size-[18px]', value > 0 ? cn(color, 'bg-[color-mix(in_oklab,currentColor_14%,transparent)]') : 'bg-surface-3 text-muted')}>
           {icon}
         </span>
         {label}
