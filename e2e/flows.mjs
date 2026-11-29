@@ -514,7 +514,7 @@ export async function runFlows(ctx) {
         withPage(ctx, 'bilgisayar', 'patron', async (page) => {
           await go(ctx, page, '/yonetim/baglanti-bilgileri');
           // İç kart (dış yaprak da başlığı içerir: sonuncusu kart)
-          const card = page.locator('section', { has: page.getByRole('heading', { name: 'lafmaliyet', exact: true }) }).last();
+          const card = page.locator('section', { has: page.getByRole('heading', { name: 'Asil yönetim paneli', exact: true }) }).last();
           // Yol yazılmış adres ve kısa anahtar kaydedilmez; alanların altında neden yazar
           await card.locator('input[name=LAFMALIYET_URL]').fill('https://ladmin.e2e.example/api/pos/gun');
           await card.locator('input[name=LAFMALIYET_SYNC_SECRET]').fill('e2e-anahtar-kisa');
