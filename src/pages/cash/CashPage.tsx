@@ -618,7 +618,7 @@ export default function CashPage() {
                       Vardiya devri
                     </Button>
                   )}
-                  {/* Gün sonu rutin bir kapanıştır: birincil yeşil; kırmızı iptal ve alarma ayrılır */}
+                  {/* Gün sonu rutin bir kapanıştır: birincil mürekkep; kırmızı iptal ve alarma ayrılır */}
                   <Button variant="primary" icon={<Lock className="size-4" />} className="max-sm:hidden" onClick={() => setClosing(true)}>
                     Gün sonu (Z)
                   </Button>

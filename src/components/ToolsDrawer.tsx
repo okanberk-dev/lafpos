@@ -9,11 +9,11 @@ import { toast } from '@/lib/toast';
 import { Segmented } from './ui/Field';
 
 /**
- * Araçlar çekmecesi (gnbsite Area Board kitinin Tools çekmecesi; pano: marka rayının ev yeşili degradesinde): tam ekran,
+ * Araçlar çekmecesi (gnbsite Area Board kitinin Tools çekmecesi; pano: gece zeminli bantta): tam ekran,
  * yukarıdan perde gibi iner; satırlar ölçülü (18 px, büyük harf yok), üstüne gelince ve etkin ekranda sağda
- * küçük yeşil ok halkası belirir.
+ * küçük turuncu ok halkası belirir.
  * Ekranlar, bu cihaz (tema, tam ekran) ve oturum (kilitle). Escape ve Kapat kapatır, Tab çekmecede döner, kapanınca odak
- * açan düğmeye döner. Bantta odak halkası açık yeşil (ev yeşili gecede 3:1'in sınırında)
+ * açan düğmeye döner. Bantta odak halkası bantın turuncusu (`--band-accent`)
  */
 export function ToolsDrawer({ open, onClose, subtitle, children, foot }: { open: boolean; onClose: () => void; subtitle?: ReactNode; children: ReactNode; foot?: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -108,7 +108,7 @@ export function DrawerLabel({ children, hint }: { children: ReactNode; hint?: Re
   );
 }
 
-/** Satırın sağındaki yeşil ok halkası: üstüne gelince, odakta ve etkin ekranda belirir (kitin çekmece oku) */
+/** Satırın sağındaki turuncu ok halkası: üstüne gelince, odakta ve etkin ekranda belirir (kitin çekmece oku) */
 export function DrawerArrow() {
   return (
     <span
@@ -121,8 +121,8 @@ export function DrawerArrow() {
 }
 
 /**
- * Çekmecenin anahtar satırı: bütün satır dokunulur (`role="switch"`), sağda bantın renginde anahtar (açıkken açık nane
- * ray ve koyu yeşil top, kapalıyken yarı saydam ray)
+ * Çekmecenin anahtar satırı: bütün satır dokunulur (`role="switch"`), sağda bantın renginde anahtar (açıkken turuncu
+ * ray ve açık top, kapalıyken yarı saydam ray)
  */
 export function DrawerSwitch({ on, onChange, label, hint, style }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; hint?: ReactNode; style?: CSSProperties }) {
   return (

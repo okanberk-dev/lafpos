@@ -35,7 +35,7 @@ export function OnlineOrderBar({ order, act }: { order: OrderDTO; act: Act }) {
           <span className="inline-flex items-center gap-1 text-ink-2">
             <f.icon aria-hidden="true" className="size-3.5" /> {f.label}
           </span>
-          {/* Planlı saat zamandır: amber (bar ekranındaki planlı saatle aynı dil) */}
+          {/* Planlı saat zamandır: sarı (bar ekranındaki planlı saatle aynı dil) */}
           {order.scheduledFor && (
             <span className="tabular inline-flex items-center gap-1 font-medium text-warning-ink">
               <CalendarClock aria-hidden="true" className="size-3.5" />

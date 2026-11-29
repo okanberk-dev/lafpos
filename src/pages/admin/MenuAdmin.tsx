@@ -773,7 +773,7 @@ function ProductDrawer({
               .filter((g) => g.active)
               .map((g) => {
                 const on = f.groupIds.includes(g.id);
-                // Kitin seçim çipi (Seçenekler'deki gün ve kategori çipiyle aynı): kapsül, yeşil seçim
+                // Kitin seçim çipi (Seçenekler'deki gün ve kategori çipiyle aynı): kapsül, mürekkep seçim
                 return (
                   <Chip key={g.id} on={on} onClick={() => setF({ ...f, groupIds: on ? f.groupIds.filter((x) => x !== g.id) : [...f.groupIds, g.id] })}>
                     {g.name}

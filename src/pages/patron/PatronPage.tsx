@@ -257,7 +257,7 @@ export default function PatronPage() {
   const staleCosts = can('rapor.maliyet') ? staleCostsText(d.costsAt, d.now) : null;
   const sizeName = (size: string) => (size === 'M' || size === 'L' ? (sizeLabels?.[size] ?? size) : null);
 
-  // Selamlama (tablet ve bilgisayarda başlık satırı): günün saatine göre, ad ev yeşilinde
+  // Selamlama (tablet ve bilgisayarda başlık satırı): günün saatine göre
   const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d.now));
   const greeting = hourNow < 5 ? 'İyi geceler' : hourNow < 11 ? 'Günaydın' : hourNow < 17 ? 'İyi günler' : hourNow < 22 ? 'İyi akşamlar' : 'İyi geceler';
   const firstName = me.name.trim().split(/\s+/)[0] ?? me.name;
@@ -323,7 +323,7 @@ export default function PatronPage() {
           <div className="lp-patron-col" data-col="a">
             {/*
               * Keel düzeni (DESIGN.md §0): en üstte bugünün cirosu. Etiket, dev rakam (kuruş soluk), yanında mürekkep
-              * düğme; altında dört karo. Bilgisayarda zeminde kartsız, telefonda nane ışıklı kartta (Keel'in mobil kartı)
+              * düğme; altında dört karo. Bilgisayarda zeminde kartsız, telefonda turuncu ışıklı kartta (Keel'in mobil kartı)
               */}
             <section aria-label="Bugünkü ciro" className="k-hero" style={order(1)}>
               <p className="tabular flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium uppercase leading-5 tracking-[0.06em] text-muted">
@@ -591,7 +591,7 @@ export default function PatronPage() {
                   <button
                     type="button"
                     onClick={() => setAllAttention(true)}
-                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center rounded-[var(--r-tile)] px-2 text-left text-sm font-medium text-[var(--admin-primary)] transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2 active:bg-press"
+                    className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center rounded-[var(--r-tile)] px-2 text-left text-sm font-medium text-[var(--admin-primary-ink)] transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2 active:bg-press"
                   >
                     Tümünü göster ({attention.length})
                   </button>

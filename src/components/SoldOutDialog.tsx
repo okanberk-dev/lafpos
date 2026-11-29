@@ -127,7 +127,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
                     <span className="block truncate font-medium">{i.name}</span>
                     {i.soldOut && <span className="text-xs font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
                   </span>
-                  {/* Kırmızı durumu söyler (adın altındaki "Tükendi"), eylemi değil: işaretleme sakin, satışa açma yeşilin açık tonu */}
+                  {/* Kırmızı durumu söyler (adın altındaki "Tükendi"), eylemi değil: işaretleme sakin, satışa açma yumuşak turuncu */}
                   <Button variant={i.soldOut ? 'soft' : 'secondary'} loading={busy === i.id} disabled={!!busy && busy !== i.id} onClick={() => setOption(i.id, `${i.name} (${g.name})`, !i.soldOut)} className="shrink-0 text-sm font-semibold">
                     {i.soldOut ? 'Satışa aç' : 'Tükendi'}
                   </Button>

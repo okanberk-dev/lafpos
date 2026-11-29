@@ -475,7 +475,7 @@ export function PaymentModal({
             {tl(result.amount + result.tip)} · {result.method}
             {result.tip > 0 && ` · ${tl(result.tip)} bahşiş dahil`}
           </p>
-          {/* Para üstü kasiyerin ilk işi: en üstte, nötr kutuda mürekkep kenarla (amber zamanın rengidir) */}
+          {/* Para üstü kasiyerin ilk işi: en üstte, nötr kutuda mürekkep kenarla (sarı zamanın rengidir) */}
           {result.change == null && (
             <p role="status" className="mt-5 rounded-xl border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] p-3 text-sm font-medium text-ink">
               Para üstünü cihazın fişinden verin
@@ -1280,7 +1280,7 @@ function PayIcon({ kind, color, on, big }: { kind: PaymentMethodDTO['kind']; col
       className={cn('grid shrink-0 place-items-center rounded-lg transition-colors duration-150', big ? 'size-9 [&>svg]:size-[18px]' : 'size-7 [&>svg]:size-[15px]')}
       style={{
         background: on ? '#ffffff' : `color-mix(in oklab, ${color} var(--cat-bg, 16%), var(--surface))`,
-        color: on ? `color-mix(in oklab, ${color} 78%, #0f1513)` : `color-mix(in oklab, ${color} var(--cat-ink, 78%), var(--admin-text))`,
+        color: on ? `color-mix(in oklab, ${color} 78%, #0d1012)` : `color-mix(in oklab, ${color} var(--cat-ink, 78%), var(--admin-text))`,
       }}
     >
       <Icon className="stroke-2" />

@@ -11,7 +11,7 @@ import { topDialog, trapTab } from '@/lib/focus';
 
 /**
  * Yönetim paneli kiti: yerleşim Innex'ten (docs/ADMIN-INNEX.md §1.5), görünüm AsilPOS Pano (DESIGN.md §4-5: Inter, zeminde
- * yüzen beyaz kartlar, saç teli çerçeve, ev yeşili seçim ve ana eylem; köşe merdiveni kart 18, karo 12, denetim 10,
+ * beyaz zeminde saç telli beyaz kartlar, mürekkep seçim ve ana eylem; köşe merdiveni kart 18, karo 12, denetim 10,
  * rozet 6). Dokunmatikte her hedef 44 px, farede 36 px, "Sıkı görünüm"de 32 px. Telefonda (md altı) tablo satır kartına,
  * çekmece alt sayfaya döner.
  */
@@ -53,10 +53,10 @@ export const CODE = 'rounded bg-[var(--admin-surface-2)] px-1 py-px font-mono te
 
 export type Tone = 'neutral' | 'primary' | 'accent' | 'info' | 'success' | 'warning' | 'danger';
 
-/** Açık tonlu zemin (zaman çizelgesi dairesi): rozetle aynı eşleme, primary ev yeşili, accent yalnız online (mor) */
+/** Açık tonlu zemin (zaman çizelgesi dairesi): rozetle aynı eşleme, primary yumuşak turuncu, accent yalnız online (mor) */
 export const TONE_SOFT: Record<Tone, string> = {
   neutral: 'bg-[var(--admin-neutral-soft)] text-[var(--admin-text-soft)]',
-  primary: 'bg-[var(--admin-primary-soft)] text-[var(--admin-primary)]',
+  primary: 'bg-[var(--admin-primary-soft)] text-[var(--admin-primary-ink)]',
   accent: 'bg-[var(--admin-accent-soft)] text-[var(--admin-accent-ink)]',
   info: 'bg-[var(--admin-info-soft)] text-[var(--admin-info)]',
   success: 'bg-[var(--admin-success-soft)] text-[var(--admin-success)]',
@@ -88,7 +88,7 @@ export function Badge({ tone = 'neutral', dot, children, className, title }: { t
 
 /**
  * İkon kutusu (KPI hücresi, hızlı bakış satırı, bölüm listesi): varsayılan nötr taş; renk yalnız anlam taşıyınca
- * (hues.ts): mor online, mavi açık / dolu, yeşil ciro ve olumlu, pembe kayıp / iptal, amber gecikme ve bekleyen;
+ * (hues.ts): mor online, mavi açık / dolu, yeşil ciro ve olumlu, pembe kayıp / iptal, sarı gecikme ve bekleyen;
  * durumsuz sayı ve süre nötr
  */
 export function IconBox({ hue = 'neutral', children, size = 'md' }: { hue?: Hue; children: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
@@ -182,7 +182,7 @@ export interface KpiCell {
   key: string;
   label: string;
   value: ReactNode;
-  /** Değişim hapı (Keel KPill): artış dolu nane, düşüş yumuşak kırmızı; `text` yalnız tutar ("%12"), yön `good`dan */
+  /** Değişim hapı (Keel KPill): artış dolu yeşil, düşüş yumuşak kırmızı; `text` yalnız tutar ("%12"), yön `good`dan */
   delta?: { text: string; good: boolean } | null;
   /** Hiçbir rakam tek başına durmaz: dün, geçen hafta, toplam... */
   reference?: ReactNode;
@@ -478,8 +478,8 @@ const fromControl = (e: MouseEvent) => !!(e.target as HTMLElement).closest('butt
 
 /**
  * Innex tablosu: kart içinde, başlık satırı zeminsiz 12,5 px soluk, satır ayracı (--admin-divider), sağa yaslı sütun
- * tablo rakamıyla (tutar ve oranlar alt alta hizalı), son sütun yapışkan eylem, seçili satır açık nane ve solda ev
- * yeşili çizgi. Telefonda satır kartı: başlık ve rozet, altında ikincil satır, sağda eylem menüsü; seçili kart da aynı
+ * tablo rakamıyla (tutar ve oranlar alt alta hizalı), son sütun yapışkan eylem, seçili satır yumuşak turuncu ve solda 3 px
+ * turuncu çizgi. Telefonda satır kartı: başlık ve rozet, altında ikincil satır, sağda eylem menüsü; seçili kart da aynı
  * çizgiyi taşır, basılınca zemin bir ton koyulaşır (dokunmatikte üzerine gelme yok).
  */
 export function DataTable<T>({
@@ -555,7 +555,7 @@ export function DataTable<T>({
                     </td>
                   ))}
                   {actions && (
-                    <td className={cn('sticky right-0 px-2 text-right shadow-[-10px_0_10px_-10px_rgba(15,35,28,0.16)]', selected ? 'bg-[color-mix(in_oklab,var(--admin-primary-soft)_45%,var(--admin-surface))]' : 'bg-[var(--admin-surface)] group-hover:bg-[var(--hover-solid)]')}>{actions(r)}</td>
+                    <td className={cn('sticky right-0 px-2 text-right shadow-[-10px_0_10px_-10px_rgba(13,16,18,0.16)]', selected ? 'bg-[color-mix(in_oklab,var(--admin-primary-soft)_45%,var(--admin-surface))]' : 'bg-[var(--admin-surface)] group-hover:bg-[var(--hover-solid)]')}>{actions(r)}</td>
                   )}
                 </tr>
               );

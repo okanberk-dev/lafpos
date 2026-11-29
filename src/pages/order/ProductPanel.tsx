@@ -111,7 +111,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
 
   return (
     // Pano: solda alt menü kartında kategoriler (yönetimin alt menüsüyle tek bileşen: `.lp-subnav`, `.lp-menu-col`,
-    // `.lp-menu-item`; ikon, ad, sağda ürün sayısı; seçili açık nane), ortada ürün kartları zeminde; hesap sağdaki
+    // `.lp-menu-item`; ikon, ad, sağda ürün sayısı; seçili mürekkep dolgu), ortada ürün kartları zeminde; hesap sağdaki
     // yaprakta (OrderPage). Tablette ve telefonda kategoriler aynı sekme şeridi (üst çubuğun sekmeleriyle aynı)
     <div className="flex h-full min-h-0 gap-[var(--grid-gap)] bg-[var(--admin-stage)] md:bg-transparent">
       {/* Geniş ekran: alt menü kartı (genişlik --side-w), kategoriler alt alta, sığmazsa kart kendi içinde kayar */}
@@ -246,7 +246,7 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span aria-hidden="true" className="tabular shrink-0 text-[11px] font-semibold text-[var(--admin-primary)]">
+          <span aria-hidden="true" className="tabular shrink-0 text-[11px] font-semibold text-[var(--admin-primary-ink)]">
             {rank}
           </span>
           {/* Şerit sabit enli: uzun ad kısalır, tam hali ipucunda (erişilebilir ad düğmede) */}
@@ -263,7 +263,7 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
 /**
  * Kategori satırı (yönetimin alt menüsüyle tek bileşen, operatör 20 Kas 2026: "componentleri bir yap, farklı olmasın"):
  * `.lp-menu-item`: tek renk ikon (adından eşlenir, yoksa etiket), ad, sağda ürün sayısı; üstüne gelince çok açık gri,
- * seçili açık nane zeminde yeşil ve kalın. Geniş ekranda alt menü kartında alt alta, darda yatay sekme şeridinde
+ * seçili mürekkep dolguda beyaz yazı ve kalın. Geniş ekranda alt menü kartında alt alta, darda yatay sekme şeridinde
  * (`strip`: seçili sekme görünür alana kaydırılır)
  */
 function CategoryItem({ active, count, name, favorite, strip, onClick }: { active: boolean; count: number; name: string; favorite?: boolean; strip?: boolean; onClick: () => void }) {
@@ -353,7 +353,7 @@ function ProductTile({
                 // Görsel sabit: süs yakınlaşma yok; basılı durumu kartın kendi zemini verir
                 // Mutlak konum + kenar boşluğu sınırları: görsel kendi oranını korur, sahnenin içinde ortalanır (ızgara hücresinde
                 // max-h-full çözülmüyor, görsel taşıp kırpılıyordu)
-                className={cn('absolute inset-1.5 m-auto max-h-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)]', photo && 'rounded-[0.4rem] shadow-[0_1px_2px_rgb(15_35_28/0.12)]')}
+                className={cn('absolute inset-1.5 m-auto max-h-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)]', photo && 'rounded-[0.4rem] shadow-[0_1px_2px_rgb(13_16_18/0.12)]')}
               />
             ) : (
               <span className="text-xl font-semibold tracking-tight text-[var(--admin-border-field)]/80" style={hue ? { color: `color-mix(in oklab, ${hue} 55%, var(--surface-2))` } : undefined}>
@@ -365,7 +365,7 @@ function ProductTile({
         <span className={cn('flex flex-1 flex-col items-start gap-1 px-3 pb-2.5', withImage ? 'pt-2' : 'justify-between pt-2.5')}>
           {/* Seçenek düğmesi sağ üstte: ad onun altına girmesin */}
           <span className={cn('line-clamp-2 text-[14.5px] font-semibold leading-[1.25] tracking-[-0.01em]', !withImage && hasOptions && 'pr-7')}>{label}</span>
-          {/* Durum yalnız yazıyla (rozet kutusu yok): tükendi kırmızı, son porsiyon amber */}
+          {/* Durum yalnız yazıyla (rozet kutusu yok): tükendi kırmızı, son porsiyon sarı */}
           {soldOut ? (
             <span className="text-[11px] font-medium text-[var(--admin-danger-ink)]">Tükendi</span>
           ) : p.portionsLeft != null ? (
@@ -381,16 +381,16 @@ function ProductTile({
           onClick={() => onCustomize(p, tapSize)}
           aria-label={`${label} seçenekleri`}
           title="Seçenekler"
-          className="absolute right-0 top-0 grid size-11 place-items-center text-muted transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2 active:text-primary"
+          className="absolute right-0 top-0 grid size-11 place-items-center text-muted transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2 active:text-primary-ink"
         >
           {/* Seçenekler: zeminsiz soluk simge (fotoğrafın üstünde okunsun diye beyaz daire); dokunma alanı 44 px */}
-          <span className={cn('grid size-7 place-items-center rounded-full', withImage && 'bg-surface/90 shadow-[0_1px_3px_rgb(15_35_28/0.18)] backdrop-blur-sm')}>
+          <span className={cn('grid size-7 place-items-center rounded-full', withImage && 'bg-surface/90 shadow-[0_1px_3px_rgb(13_16_18/0.18)] backdrop-blur-sm')}>
             <SlidersHorizontal className="size-4" />
           </span>
         </button>
       )}
       {twoSizes && (
-        // İki boy kartın dibinde ikiye bölünmüş sade şerit: üstte saç teli, ortada ayraç; dokununca açık nane
+        // İki boy kartın dibinde ikiye bölünmüş sade şerit: üstte saç teli, ortada ayraç; dokununca zemin bir ton koyulaşır
         <div className="grid grid-cols-2 divide-x divide-[var(--admin-divider)] border-t border-[var(--admin-divider)]">
           <SizeButton disabled={soldOut} dialog={ask} label={boot.settings.sizeLabels.M} price={p.price} onClick={() => addSize('M')} />
           <SizeButton disabled={soldOut} dialog={ask} label={boot.settings.sizeLabels.L} price={p.priceL!} onClick={() => addSize('L')} />

@@ -1,8 +1,9 @@
 /*
- * AsilPOS Keel belirteçleri (DESIGN.md §0; 22 Kasım 2026). Ortak belirteç dosyası: web paneli (AsilPOS Uzaktan), telefon
- * görünümü ve kasa aynı değerleri buradan alır. Kaynak görsel dil: Behance "Keel: Fintech SaaS Dashboard" (soğuk açık
- * gri zemin, kenarsız beyaz kartlar, lacivert-siyah mürekkep, nane yeşili vurgu, iri ince rakam ve soluk kuruş).
- * Marka bizim: Keel'in nanesi yerine L'Affogato'nun ev yeşili ana eylemde, nane yalnız grafik vurgusu ve artış hapında.
+ * AsilPOS Keel belirteçleri (DESIGN.md §0; 22 Kasım 2026, renkler 29 Kasım 2026). Ortak belirteç dosyası: web paneli
+ * (AsilPOS Uzaktan), telefon görünümü ve kasa aynı değerleri buradan alır. Kaynak görsel dil: Behance "Keel: Fintech SaaS
+ * Dashboard" (kenarsız kartlar, mürekkep seçim ve ana eylem, iri ince rakam ve soluk kuruş). Renk AsilPOS'un: sitenin
+ * turuncusu ve gecesi (sahibin isteği, 29 Kas 2026: "sitenin renkleri uygulamada da kullanılsın"). Açıkta beyaz zemin ve
+ * beyaz kart, gecede gece siyahı zemin ve koyu kart; kart iki temada da saç teliyle ayrılır. Vurgu turuncu, artış yeşil.
  *
  * Kural: bileşene sabit renk, köşe ya da gölge yazılmaz; önce buradaki `--k-*` belirteci (ya da onu kullanan
  * `--admin-*` / Tailwind adı) kullanılır. Yeni bir ihtiyaç çıkarsa önce DESIGN.md §0 ve bu dosya güncellenir.
@@ -10,54 +11,68 @@
  */
 :root {
   /* Yüzeyler: zemin, kart, kart içi kuyu (karo), basılı/vurgulu kuyu */
-  --k-canvas: #eceef1;
+  --k-canvas: #ffffff;
   --k-surface: #ffffff;
-  --k-well: #f4f5f7;
-  --k-well-2: #e9ebef;
-  /* Mürekkep: başlık ve rakam, gövde, ikincil (etiket), soluk (kuruş, ek; yalnız süs ve iri yazı) */
-  --k-ink: #171a26;
-  --k-ink-2: #3b3f4c;
-  --k-mute: #666a78;
-  --k-faint: #828693;
-  /* Ayraç ve alan kenarı (kart kenarsızdır; ayraç yalnız satır arası ve alan) */
-  --k-line: #e3e5ea;
-  --k-line-strong: #c9ccd4;
+  --k-well: #fafaf7;
+  --k-well-2: #eef0ec;
+  /* Zemindeki kartın ve karonun saç teli: açıkta zemin de kart da beyaz, gecede ton farkı az; kartı çizgi ayırır */
+  --k-card-line: #e9e9ea;
+  /*
+   * Mürekkep: başlık ve rakam, gövde, ikincil (etiket), soluk (kuruş, ek; yalnız iri yazı: kartta ve kuyuda 3:1'in
+   * üstünde. Paletin siliği #9AA59F 2.5:1'de kalır, yalnız devre dışı ve süs içindir)
+   */
+  --k-ink: #0d1012;
+  --k-ink-2: #3b423e;
+  --k-mute: #5b6560;
+  --k-faint: #7f8682;
+  /* Ayraç ve alan kenarı (ayraç satır arası ve alan) */
+  --k-line: #e9e9ea;
+  --k-line-strong: #c5c6c6;
   /* Seçili durum (sekme, segment, alt menü): mürekkep dolgu, üstünde beyaz */
-  --k-select: #171a26;
+  --k-select: #0d1012;
   --k-on-select: #ffffff;
-  /* Vurgu: nane (grafik tepesi, artış hapı, canlı nokta) ve yumuşak zemini; üstündeki yazı koyu yeşil */
-  --k-mint: #4fdc86;
-  --k-mint-soft: #dbf7e5;
-  --k-mint-ink: #0b5a34;
+  /*
+   * Vurgu: marka turuncusu (grafik tepesi, vurgulu aralık, ışık, anahtar; dolgu ve grafik nesnesi, kartta 3.1:1). Yumuşak
+   * zemini ve üstündeki yazı (turuncu yazı açık yüzeyde bu tonla; marka tonu yazıda 3.1:1'de kalır)
+   */
+  --k-accent: #ff5a1f;
+  --k-accent-soft: #ffeee9;
+  --k-accent-ink: #bf3908;
+  /* Turuncu dolgunun üstündeki küçük yazı: mürekkep (6.1:1) */
+  --k-on-accent: #0d1012;
+  /* Artış: yeşil (artış hapı, canlı nokta) ve yumuşak zemini; dolu hapın üstündeki yazı koyu yeşil */
+  --k-mint: #3ee08a;
+  --k-mint-soft: #e7f2ec;
+  --k-mint-ink: #0f7a45;
   /* Düşüş ve hata hapı, uyarı hapı, bilgi hapı */
-  --k-neg-soft: #ffe2df;
-  --k-neg-ink: #b3261e;
-  --k-warn-soft: #fdefc8;
-  --k-warn-ink: #7a4b00;
-  --k-info-soft: #e1ebff;
-  --k-info-ink: #1d47b8;
-  /* Ödeme türleri (dağılım çubuğu ve gösterge): nakit, kart, yemek kartı, diğer */
-  --k-pay-nakit: #0a6e52;
-  --k-pay-kart: #2459e0;
-  --k-pay-yemek: #b45309;
-  --k-pay-diger: #7a7f8c;
-  /* Grafik: bağlam çubuğu (gri), vurgulu aralık (nane), değer hapı */
-  --k-chart-bar: #c9ccd4;
-  --k-chart-hi: #17a35c;
+  --k-neg-soft: #fbeaee;
+  --k-neg-ink: #d11a3f;
+  --k-warn-soft: #fdf2d5;
+  --k-warn-ink: #8a5a00;
+  --k-info-soft: #e7f1f3;
+  --k-info-ink: #0b6f8a;
+  /* Ödeme türleri (dağılım çubuğu ve gösterge): nakit yeşil, kart camgöbeği, yemek kartı sarı, diğer gri */
+  --k-pay-nakit: #0f7a45;
+  --k-pay-kart: #0b6f8a;
+  --k-pay-yemek: #b98900;
+  --k-pay-diger: #7f8682;
+  /* Grafik: bağlam çubuğu (gri), vurgulu aralık (marka turuncusu) */
+  --k-chart-bar: #c5c6c6;
+  --k-chart-hi: #ff5a1f;
   /*
    * Sekme ve segment (sahibin örnekleri, 26 Kas 2026). Sekme (görünümler arası: üst çubuk, raporun Ciro / Ürünler'i)
-   * zeminde ayrı beyaz hap, seçili mürekkep dolgu. Segment (aynı görünümde seçim: dönem, Saatlik / Birikimli) yumuşak
-   * gri ray, seçili beyaz başparmak ve hafif gölge; ray saydam mürekkep: kartta da zeminde de bir ton koyu görünür.
-   * Seçilmeyen yazı --k-seg-ink (ray zeminde de 4.5:1), seçili --k-ink
+   * zeminde ayrı kâğıt tonunda hap (zemin beyaz: beyaz hap seçilmezdi), seçili mürekkep dolgu. Segment (aynı görünümde
+   * seçim: dönem, Saatlik / Birikimli) yumuşak gri ray, seçili beyaz başparmak ve hafif gölge; ray saydam mürekkep: kartta
+   * da zeminde de bir ton koyu görünür. Seçilmeyen yazı --k-seg-ink (ray zeminde de 4.5:1), seçili --k-ink
    */
-  --k-tab-bg: #ffffff;
-  --k-seg-track: rgb(23 26 38 / 0.06);
+  --k-tab-bg: #eef0ec;
+  --k-seg-track: rgb(13 16 18 / 0.06);
   --k-seg-thumb: #ffffff;
-  --k-seg-ink: #535766;
-  --k-seg-shadow: 0 1px 2px rgb(23 26 38 / 0.1), 0 0 0 0.5px rgb(23 26 38 / 0.05);
+  --k-seg-ink: #535d58;
+  --k-seg-shadow: 0 1px 2px rgb(13 16 18 / 0.1), 0 0 0 0.5px rgb(13 16 18 / 0.05);
   /* Açılır liste (select ve menü): yüzen yüzey, satır üstünde kuyu, seçili satır mürekkep yazı ve tik */
   --k-pop: #ffffff;
-  --k-pop-hover: #f4f5f7;
+  --k-pop-hover: #f4f4f2;
   /* Köşeler: kart 18 (operatör, 20 Kas 2026: "radiusu biraz azalt"; gecede 20), karo 14, denetim 12, hap */
   --k-r-card: 1.125rem;
   --k-r-tile: 0.875rem;
@@ -71,46 +86,51 @@
   --k-num-kpi: 600 1.75rem/2.25rem var(--font-headline);
   --k-label: 400 0.8125rem/1.25rem var(--font-sans);
   --k-track-num: -0.035em;
-  /* Gölge: kart gölgesizdir (ton farkı); yüzen yüzey (menü, pencere, alt dok) tek yumuşak gölge */
-  --k-shadow-float: 0 16px 40px -18px rgb(23 26 38 / 0.28);
+  /* Gölge: kart gölgesizdir; yüzen yüzey (menü, pencere, alt dok) tek yumuşak gölge */
+  --k-shadow-float: 0 16px 40px -18px rgb(13 16 18 / 0.28);
 }
 
-/* Gece: aynı adlar, sıcak siyah zemin ve koyu gri katmanlar (DESIGN.md "Koyu tema: gece") */
+/* Gece: aynı adlar, sitenin gece zemini ve soğuk koyu katmanlar (DESIGN.md §0 "Renk sistemi") */
 .dark {
-  --k-canvas: #050302;
-  --k-surface: #1e1c1b;
-  --k-well: #262423;
-  --k-well-2: #2e2c2b;
-  --k-ink: #fbfaf9;
-  --k-ink-2: #d7d4d1;
-  --k-mute: #a3a09d;
-  --k-faint: #6f6c69;
-  --k-line: #2e2c2b;
-  --k-line-strong: #434140;
-  --k-select: #fbfaf9;
-  --k-on-select: #171a26;
-  --k-mint: #4ade80;
-  --k-mint-soft: #12301c;
-  --k-mint-ink: #86efac;
-  --k-neg-soft: #3d1a1b;
-  --k-neg-ink: #ff8a80;
-  --k-warn-soft: #33250b;
-  --k-warn-ink: #f7c768;
-  --k-info-soft: #1b2733;
-  --k-info-ink: #bce1ff;
-  --k-pay-nakit: #34d399;
-  --k-pay-kart: #8cb4ff;
-  --k-pay-yemek: #f7b93e;
-  --k-pay-diger: #8e8a86;
-  --k-chart-bar: #44413f;
-  --k-chart-hi: #bce1ff;
-  --k-tab-bg: #1e1c1b;
+  --k-canvas: #050607;
+  --k-surface: #0d1012;
+  --k-well: #181b1d;
+  --k-well-2: #212426;
+  --k-card-line: #212828;
+  --k-ink: #eef0ec;
+  --k-ink-2: #bcbfbc;
+  --k-mute: #9aa59f;
+  --k-faint: #6b756f;
+  --k-line: #212828;
+  --k-line-strong: #36403d;
+  --k-select: #eef0ec;
+  --k-on-select: #0d1012;
+  --k-accent: #ff5a1f;
+  --k-accent-soft: #341c14;
+  --k-accent-ink: #ff7a47;
+  --k-on-accent: #0d1012;
+  --k-mint: #3ee08a;
+  --k-mint-soft: #142d23;
+  --k-mint-ink: #3ee08a;
+  --k-neg-soft: #341c23;
+  --k-neg-ink: #ff5c7a;
+  --k-warn-soft: #2d2919;
+  --k-warn-ink: #f5c542;
+  --k-info-soft: #122c33;
+  --k-info-ink: #2fd6ff;
+  --k-pay-nakit: #3ee08a;
+  --k-pay-kart: #2fd6ff;
+  --k-pay-yemek: #f5c542;
+  --k-pay-diger: #7d8782;
+  --k-chart-bar: #36403d;
+  --k-chart-hi: #ff5a1f;
+  --k-tab-bg: #0d1012;
   --k-seg-track: rgb(255 255 255 / 0.08);
-  --k-seg-thumb: #3d3a38;
-  --k-seg-ink: #a3a09d;
+  --k-seg-thumb: #2e3336;
+  --k-seg-ink: #9aa59f;
   --k-seg-shadow: none;
-  --k-pop: #2c2a29;
-  --k-pop-hover: #383635;
+  --k-pop: #282c2e;
+  --k-pop-hover: #33383b;
   --k-r-card: 1.25rem;
   --k-shadow-float: 0 16px 40px -18px rgb(0 0 0 / 0.7);
 }
@@ -120,9 +140,10 @@
  * (bg-*, text-*) gerektiğinde üstüne yazar
  */
 @layer components {
-  /* Küçük karo: zeminde beyaz; kart içinde (telefonun ciro kartı) kuyu tonunda */
+  /* Küçük karo: zeminde saç telli kart; kart içinde (telefonun ciro kartı) kuyu tonunda */
   .k-tile {
     background: var(--k-surface);
+    box-shadow: inset 0 0 0 1px var(--k-card-line);
   }
   /* Kartın soluk yazısı (soru satırı, etiket, yüzde): ters kartta o zemine göre */
   .k-cap {
@@ -135,28 +156,28 @@
   .k-inverse {
     background: var(--k-select);
     color: var(--k-on-select);
-    --k-pay-nakit: #4fdc86;
-    --k-pay-kart: #8cb4ff;
-    --k-pay-yemek: #f7b93e;
-    --k-pay-diger: #9aa0ad;
-    --k-inv-mute: #a9adba;
+    --k-pay-nakit: #3ee08a;
+    --k-pay-kart: #2fd6ff;
+    --k-pay-yemek: #f5c542;
+    --k-pay-diger: #9aa59f;
+    --k-inv-mute: #a7b0ab;
     --k-inv-track: rgb(255 255 255 / 0.12);
   }
   .dark .k-inverse {
-    --k-pay-nakit: #0a8560;
-    --k-pay-kart: #2459e0;
-    --k-pay-yemek: #b45309;
-    --k-pay-diger: #6b6f7c;
-    --k-inv-mute: #5b5f6c;
-    --k-inv-track: rgb(23 26 38 / 0.1);
+    --k-pay-nakit: #0f7a45;
+    --k-pay-kart: #0b6f8a;
+    --k-pay-yemek: #8a5a00;
+    --k-pay-diger: #5b6560;
+    --k-inv-mute: #3b423e;
+    --k-inv-track: rgb(13 16 18 / 0.1);
   }
   .k-inverse .k-cap {
     color: var(--k-inv-mute);
   }
   /* Panodaki düğmeler ortak Button/IconButton'dan gelir (components/ui/Button.tsx); burada ayrı düğme sınıfı yok */
   /*
-   * Sekme (sahibin örneği: "Overview · Customer · Analytics"): görünümler arası gezinme. Her sekme kendi hapı (zeminde
-   * beyaz, kart ve pencere içinde kuyu tonu: --k-tab-bg), seçili mürekkep dolgu ve beyaz yazı. Ağırlık değişmez:
+   * Sekme (sahibin örneği: "Overview · Customer · Analytics"): görünümler arası gezinme. Her sekme kendi hapı (kâğıt
+   * tonunda; gecede kart tonu, kart ve pencere içinde kuyu: --k-tab-bg), seçili mürekkep dolgu ve beyaz yazı. Ağırlık değişmez:
    * seçilince genişlik oynamaz. Yükseklik ve iç pay bileşende (dokunmatikte 44 px)
    */
   .k-tab {
@@ -200,11 +221,11 @@
     user-select: none;
     pointer-events: none;
   }
-  /* Pencere, cam çubuk (bar ekranı) ve kart içindeki sekme: beyaz yüzeyde beyaz hap seçilmez, kuyu tonuna iner */
+  /* Pencere, cam çubuk (bar ekranı) ve kart içindeki sekme: gecede kartın üstünde kart tonundaki hap seçilmez, kuyuya iner */
   [role='dialog'],
   .lp-glass,
   .k-on-card {
-    --k-tab-bg: var(--k-well);
+    --k-tab-bg: var(--k-well-2);
   }
   /*
    * Seçim kartı ve çipi (servis modu, ödeme türü, seçenek, rol): seçili olan mürekkep kenarda (kenar + 1 px iç gölge:
@@ -345,8 +366,8 @@
     }
   }
   /*
-   * Ciro bloğu: bilgisayarda zeminde kartsız (Keel'in "Projected Cash"i); telefonda ve tablette beyaz kart, sağ altta
-   * nane ışığı (Keel'in mobil kartı), karolar kuyu tonunda
+   * Ciro bloğu: bilgisayarda zeminde kartsız (Keel'in "Projected Cash"i); telefonda ve tablette saç telli kart,
+   * sağ altta turuncu ışık (Keel'in mobil kartı), karolar kuyu tonunda
    */
   .k-hero {
     min-width: 0;
@@ -357,11 +378,13 @@
       padding: 18px 18px 18px;
       border-radius: var(--r-group);
       background:
-        radial-gradient(120% 90% at 100% 100%, color-mix(in oklab, var(--k-mint) 34%, transparent) 0%, transparent 62%),
+        radial-gradient(120% 90% at 100% 100%, color-mix(in oklab, var(--k-accent) 26%, transparent) 0%, transparent 62%),
         var(--k-surface);
+      box-shadow: inset 0 0 0 1px var(--k-card-line);
     }
     .k-hero .k-tile {
-      background: color-mix(in oklab, var(--k-well) 86%, transparent);
+      background: color-mix(in oklab, var(--k-well-2) 70%, transparent);
+      box-shadow: none;
     }
   }
 }

@@ -27,9 +27,9 @@ export interface LicenseInfo {
 export const licenseQuery = { queryKey: ['sync', 'lisans'], queryFn: () => get<LicenseInfo>('/sync/lisans'), refetchInterval: 5 * 60_000 };
 
 /**
- * Merkez lisansı (server/sync/merkez.ts): yalnız sorun varken, deneme modu şeridiyle aynı ince satır. Uyarıda amber
+ * Merkez lisansı (server/sync/merkez.ts): yalnız sorun varken, deneme modu şeridiyle aynı ince satır. Uyarıda sarı
  * ("Lisans pasif: 3 gün sonra yeni satış kapanacak"), kapalıyken kırmızı. Bitişe 14 günden az kalan etkin lisans da
- * amber, yalnız ayar yetkisi olana (personel bir şey yapamaz). Deneme süresi ve etkin lisans çizilmez (ferah kabuk);
+ * sarı, yalnız ayar yetkisi olana (personel bir şey yapamaz). Deneme süresi ve etkin lisans çizilmez (ferah kabuk);
  * ayrıntı Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme'de
  */
 export function LicenseStrip() {

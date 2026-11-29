@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, PackageCheck, Timer } from 'lucide-react';
+import { ArrowUpRight, Bike, PackageCheck, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { AUTO_SKIP_PREFIX, COURIER_LABEL, PLATFORM_LABEL, type PlatformLiveStatus, type PlatformOrderDTO, type PlatformSettings, type PlatformId, REJECT_REASONS } from '@shared/platforms';
 import { Button } from '@/components/ui/Button';
 import { InboxBell } from '@/components/ui/InboxBell';
+import { strip, STRIP_META, STRIP_TITLE, stripAction } from '@/components/ui/inboxStrip';
 import { Chip } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, Notice } from '@/components/ui/misc';
@@ -51,12 +52,24 @@ const URGENT_MS = 60_000;
 /**
  * Kabul süresinin geri sayımı: saatle karışmasın diye kum saati ve "kaldı" (şeritte "14:58" raydaki saat 14:14'ün
  * yanında saat sanılıyordu); son dakikada kırmızı. `short`: telefonun dar şeridinde "kaldı" yalnız ekran okuyucuya
- * (saat orada yok; asıl ileti "onay bekliyor" kırpılmasın)
+ * (saat orada yok; asıl ileti "onay bekliyor" kırpılmasın). `chip`: şeritteki süre hapı (kartın yüzeyinde beyaz hap,
+ * kum saati turuncu; son dakikada dolu kırmızı hap, beyaz yazı: değişim yalnız yazı rengine kalmaz)
  */
-function Countdown({ expiresAt, now, calm = 'text-ink-2', short, className }: { expiresAt: number; now: number; calm?: string; short?: boolean; className?: string }) {
+function Countdown({ expiresAt, now, calm = 'text-ink-2', short, chip, className }: { expiresAt: number; now: number; calm?: string; short?: boolean; chip?: boolean; className?: string }) {
+  const urgent = expiresAt - now < URGENT_MS;
   return (
-    <span className={cn('tabular inline-flex shrink-0 items-center gap-1 font-semibold', expiresAt - now < URGENT_MS ? 'text-danger-ink' : calm, className)}>
-      <Timer aria-hidden="true" className="size-4" />
+    <span
+      className={cn(
+        'tabular inline-flex shrink-0 items-center gap-1 font-semibold',
+        chip
+          ? cn('h-8 rounded-full px-2.5 text-[13px] transition-colors duration-150', urgent ? 'bg-danger-600 text-white' : 'bg-surface text-ink ring-1 ring-inset ring-[var(--admin-border)]')
+          : urgent
+            ? 'text-danger-ink'
+            : calm,
+        className,
+      )}
+    >
+      <Timer aria-hidden="true" className={cn('size-4', chip && !urgent && 'text-signal-ink')} />
       {left(expiresAt, now)}
       <span className={cn(short && 'max-sm:sr-only')}> kaldı</span>
     </span>
@@ -110,27 +123,26 @@ function PendingStrip({ waitingOrders, cancelOrders, settings }: { waitingOrders
   const waiting = waitingOrders.length;
   return (
     <>
-      {/* Şerit (kitin "N waiting in Review" hapı): zamanı daralan iş magenta yıkamada, başında dolu magenta dairede zil;
-          telefonda üst şeridin altında tam genişlik, tablet ve bilgisayarda sahnenin üstünde hap. Yazı mürekkepte, geri
-          sayım sağda */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex min-h-11 w-full shrink-0 items-center gap-2.5 border-b border-signal-line bg-signal-soft py-1.5 pl-3 pr-4 text-left text-sm text-ink transition-[filter] duration-150 hover:brightness-[0.98] active:brightness-95 md:w-auto md:rounded-[1.25rem] md:border md:pl-2"
-      >
+      {/* Şerit (inboxStrip.ts): zamanı daralan iş sakin bir bildirim kartında; kartın yüzeyinde çok hafif turuncu yıkama,
+          başında dolu turuncu dairede zil, başlık mürekkepte, ek bilgi soluk, sağda süre hapı ve "Gör". Telefonda üst
+          şeridin altında kenardan içeride kart, tablet ve bilgisayarda sahnenin üstünde. Şeridin tamamı tek düğme */}
+      <button type="button" onClick={() => setOpen(true)} className={cn('group transition-[border-color,filter] duration-150 hover:border-[var(--admin-signal-line)] active:brightness-[0.97]', strip('signal'))}>
         {/* Zil: yeni sipariş gelince sallanır, rozetin rakamı döner (bekleyen ve iptal edilen) */}
         <InboxBell count={pending.length} tone="signal" />
         {/* Telefonda ileti kısalmaz, alt satıra iner (şerit uzar); geniş ekranda tek satır, sığmayan ek bilgi kısalır */}
-        <span className="min-w-0 flex-1 font-semibold leading-tight text-signal-ink sm:truncate">
+        <span className={cn('min-w-0 flex-1 leading-tight sm:truncate', STRIP_TITLE)}>
           {waiting === 0 ? 'Platform iptal etti: kasadaki ödemeyi geri alın' : waiting === 1 ? 'Platform siparişi onay bekliyor' : `${waiting} platform siparişi onay bekliyor`}
-          {waiting > 0 && cancelOrders.length > 0 && <span className="font-normal"> · {cancelOrders.length} iptal: ödemeyi geri alın</span>}
-          <span className="font-normal text-ink-2 max-sm:hidden">
+          {waiting > 0 && cancelOrders.length > 0 && <span className={STRIP_META}> · {cancelOrders.length} iptal: ödemeyi geri alın</span>}
+          <span className={cn(STRIP_META, 'max-sm:hidden')}>
             {' '}
             · {PLATFORM_LABEL[first.platform]} {first.payload.code} · {tl(first.payload.customerTotal)}
           </span>
         </span>
-        {first.expiresAt && first.status === 'bekliyor' && !first.announced && !first.payload.preAccepted && <Countdown expiresAt={first.expiresAt} now={now} calm="text-signal-ink" short />}
-        <span className="shrink-0 font-semibold text-signal-ink underline underline-offset-2">Gör</span>
+        {first.expiresAt && first.status === 'bekliyor' && !first.announced && !first.payload.preAccepted && <Countdown expiresAt={first.expiresAt} now={now} short chip />}
+        <span className={cn(stripAction('signal'), 'max-[22.5rem]:hidden')}>
+          Gör
+          <ArrowUpRight aria-hidden="true" className="size-3.5 stroke-[2.25]" />
+        </span>
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={waiting && cancelOrders.length ? 'Platform siparişleri' : waiting ? 'Onay bekleyen platform siparişleri' : 'Platformun iptal ettiği siparişler'} size="md">
         <div className="space-y-3 p-4">

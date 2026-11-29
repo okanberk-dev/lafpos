@@ -10,7 +10,7 @@ import { passwordStrength, STRENGTH_LABELS, type StrengthLevel } from './passwor
  *   değeri de `value` özniteliğine yazılmaz (React denetimli alanda yazıyordu): değer yalnız alanın kendisinde.
  * - Gerçek `<input>` yerinde durur (saydam yazı): `name`, `id`, `autoComplete` aynı, parola yöneticisi ve form gönderimi
  *   bozulmaz. Tarayıcı kendisi doldurunca (otomatik doldurma) kendi noktaları görünür, kişi yazınca bu çizim devralır.
- * - Kitin alanıyla aynı görünüm (Field.tsx: kenar, odakta ev yeşili kenar ve nane hâle, hata kırmızı); 44 px dokunmatik
+ * - Kitin alanıyla aynı görünüm (Field.tsx: kenar, odakta turuncu kenar ve yumuşak turuncu hâle, hata kırmızı); 44 px dokunmatik
  *   hedef; renkler Keel belirteçlerinden (rare-ui'nin turuncusu yok).
  * - Hareket yalnız CSS ile (index.css `.pw-*`): satış ekranına hareket kütüphanesi inmez; hareket azaltmada hepsi anında.
  * - Güç çubuğu (`strength`) yalnız yeni şifre alanında: "Şifre gücü" ve "Zayıf / Orta / İyi / Güçlü".

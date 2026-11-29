@@ -244,13 +244,13 @@ describe('kasa programı: hızlı ve markalı açılış, günlük, çöken penc
   const ac = between(ps1, 'if ($Ac) {', '# Kipsiz:');
   const bekci = between(ps1, 'if ($Bekci) {', 'if ($Ac) {');
 
-  it('açılış penceresi tam ekran, ev yeşilinin degradesinde (DESIGN.md marka rayı), ortada simge ve "AsilPOS açılıyor"', () => {
+  it('açılış penceresi tam ekran, gece degradesinde (DESIGN.md kasa bilgisayarının gecesi), ortada simge ve "AsilPOS açılıyor"', () => {
     const splash = between(ps1, 'function Start-Splash', 'function Stop-Splash');
     for (const t of ['FormBorderStyle]::None', '$f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds', 'LinearGradientMode]::Vertical', '$g.DrawImage($resim', "$f.Icon = New-Object System.Drawing.Icon($ikon)"]) expect(splash, t).toContain(t);
-    // Renkler DESIGN.md'deki marka rayının üç durağı (#0B6449 → #095A42 → #074A37)
+    // Renkler DESIGN.md'deki kasa bilgisayarının gecesinin üç durağı (#14181B → #0D1012 → #050607)
     const design = read('DESIGN.md');
-    const ray = /\| Marka rayı \| `linear-gradient\(180deg, (#\w{6}) → (#\w{6}) → (#\w{6})\)`/.exec(design);
-    expect(ray, 'DESIGN.md marka rayı').not.toBeNull();
+    const ray = /\| Kasa bilgisayarının gecesi \| `linear-gradient\(180deg, (#\w{6}) → (#\w{6}) → (#\w{6})\)`/.exec(design);
+    expect(ray, 'DESIGN.md kasa bilgisayarının gecesi').not.toBeNull();
     const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ');
     expect(splash).toContain(`[System.Drawing.Color[]]@([System.Drawing.Color]::FromArgb(${rgb(ray![1]!)}), [System.Drawing.Color]::FromArgb(${rgb(ray![2]!)}), [System.Drawing.Color]::FromArgb(${rgb(ray![3]!)}))`);
     // Metinler: Türkçe harfler yer tutucuyla; 20 sn'de sunucu gelmezse "Sunucu bekleniyor...", kapatma yolu yazılır

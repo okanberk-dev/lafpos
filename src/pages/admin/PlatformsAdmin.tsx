@@ -33,7 +33,7 @@ import { toast } from '@/lib/toast';
 
 /** Anahtarların girildiği yer: Yönetim › Bağlantı bilgileri (ayarlar dosyasına yazılır, AsilPOS kendiliğinden yeniden başlar) */
 const KEYS_LINK = (
-  <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary)] underline underline-offset-2">
+  <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
     Yönetim › Bağlantı bilgileri
   </Link>
 );
@@ -69,7 +69,7 @@ const LIVE_NEEDS: Record<PlatformId, ReactNode> = {
 };
 
 /**
- * Son 12 saatteki kararın rozeti: kabul yeşil, platformun iptali kırmızı (kayıp), ret ve süresi dolan amber (elimizden
+ * Son 12 saatteki kararın rozeti: kabul yeşil, platformun iptali kırmızı (kayıp), ret ve süresi dolan sarı (elimizden
  * çıkan sipariş, dikkat), bekleyen bilgi
  */
 const STATUS_TONE: Record<PlatformOrderStatus, Tone> = { bekliyor: 'info', kabul: 'success', ret: 'warning', iptal: 'danger', suresi_doldu: 'warning' };
@@ -407,7 +407,7 @@ function PlatformCard({
                 beyaz kalır: içindeki ayar adlarının gri kutusu seçilir) */}
             {(settings.mode !== 'canli' || keysMissing) && (
               <details className="group text-xs">
-                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-[var(--r-chip)] text-[13px] font-medium text-[var(--admin-primary)] hover:underline hover:underline-offset-2 pointer-fine:min-h-8 [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-[var(--r-chip)] text-[13px] font-medium text-[var(--admin-primary-ink)] hover:underline hover:underline-offset-2 pointer-fine:min-h-8 [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
                   Gerçek bağlantı için ne gerekir
                 </summary>

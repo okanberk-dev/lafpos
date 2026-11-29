@@ -32,7 +32,7 @@ interface Reservation {
   note: string | null;
 }
 
-// Bekliyor nötr (barda bekleyen kalem gibi); amber yalnız zamanı söyler: saati 15 dakika geçen rezervasyon "Gecikti"
+// Bekliyor nötr (barda bekleyen kalem gibi); sarı yalnız zamanı söyler: saati 15 dakika geçen rezervasyon "Gecikti"
 const STATUS = { bekliyor: { label: 'Bekliyor', tone: 'neutral' }, geldi: { label: 'Geldi', tone: 'green' }, iptal: { label: 'İptal', tone: 'neutral' }, gelmedi: { label: 'Gelmedi', tone: 'red' } } as const;
 const LATE_MS = 15 * 60_000;
 /** İşaretlenen durumun bildirimi; "Geri al" rezervasyonu yeniden Bekliyor'a alır */
@@ -255,7 +255,7 @@ export default function ReservationsPage() {
                         <Clock aria-hidden="true" className="size-3.5" /> {r.time}–{fmtTime(start + r.durationMin * 60_000)}
                       </span>
                       {r.phone && (
-                        <a href={telHref(r.phone)} className="tabular inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-primary pointer-fine:min-h-0">
+                        <a href={telHref(r.phone)} className="tabular inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-primary-ink pointer-fine:min-h-0">
                           <Phone aria-hidden="true" className="size-3.5" /> {fmtPhone(r.phone)}
                         </a>
                       )}

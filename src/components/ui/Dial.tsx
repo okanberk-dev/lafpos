@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 /**
  * 24 saat kadranı (gnbsite Area Board kitinin Open Positions kadranı, `.kadran`): her saat bir çizgi, boyu o saatin
- * değerine göre; değeri olan saat mürekkep, olmayan kısa ve soluk, şimdiki saat yeşil ve ucunda halkalı nokta. 00 tepede,
+ * değerine göre; değeri olan saat mürekkep, olmayan kısa ve soluk, şimdiki saat turuncu ve ucunda halkalı nokta. 00 tepede,
  * 06 sağda, 12 altta, 18 solda. Ortada büyük sayı ve küçük etiketi. Açılışta çizgiler sırayla çizilir (hareket
  * azaltmada yok). Süs gibi durur ama bilgi taşır: aynı rakamlar sayfanın tablosunda da var; ekran okuyucuya `title`
  */

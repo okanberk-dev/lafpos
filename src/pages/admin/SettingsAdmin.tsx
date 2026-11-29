@@ -259,7 +259,7 @@ export default function SettingsAdmin() {
   const branchError = s.branchId === null || /^[a-z][a-z0-9-]{1,23}$/.test(s.branchId) ? null : 'Harfle başlamalı; küçük harf, rakam ve tire (en az 2 karakter)';
   const zError =
     s.zNoStart != null && s.zNoStart !== data.data?.zNoStart ? (s.zNoStart < 1 ? 'Z numarası 1 ya da daha büyük olmalı' : lastZ != null && s.zNoStart <= lastZ ? `Z numarası geri alınamaz; son Z ${lastZ}` : null) : null;
-  // Alarm uyarıdan önce gelirse amber hiç görünmez (bar ekranı önce alarma bakar): alanda hata, Kaydet göndermez
+  // Alarm uyarıdan önce gelirse sarı hiç görünmez (bar ekranı önce alarma bakar): alanda hata, Kaydet göndermez
   const kitchenError = s.kitchenAlarmMinutes <= s.kitchenWarnMinutes ? 'Alarm süresi uyarıdan uzun olmalı' : null;
 
   // Servis modu seçilince hemen uygulanır (yalnız bu alan gider): kasalar açılış verisiyle birlikte yenilenir
@@ -627,7 +627,7 @@ export default function SettingsAdmin() {
             </Group>
           </div>
         </Card>
-        {/* Eşik adı ne olacağını söyler (amber, kırmızı, uyarı, alarm); açıklamalar alanın altında, etiketler tek satır.
+        {/* Eşik adı ne olacağını söyler (sarı, kırmızı, uyarı, alarm); açıklamalar alanın altında, etiketler tek satır.
             Üç bölüm: bar ekranı ve fiş süreleri, karaoke odası, uyarılar */}
         <Card title={boot.integrations.localStamps ? 'Bar ekranı, karaoke, damga, uyarılar' : 'Bar ekranı, karaoke, uyarılar'}>
           <div className="grid gap-3">
@@ -641,7 +641,7 @@ export default function SettingsAdmin() {
               hint="kapalıyken sipariş bara gitmez, adisyonda “Kaydet” çıkar ve Bar menüden kalkar"
             />
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Bar fişi uyarısı (dk)" hint="bu süreyi geçen fiş ambere döner">
+              <Field label="Bar fişi uyarısı (dk)" hint="bu süreyi geçen fiş sarıya döner">
                 <NumberInput commitOnChange value={s.kitchenWarnMinutes} min={1} max={120} onCommit={(kitchenWarnMinutes) => set({ kitchenWarnMinutes })} />
               </Field>
               <Field label="Bar fişi alarmı (dk)" hint="bu süreyi geçen fiş kırmızıya döner" error={kitchenError}>
@@ -763,7 +763,7 @@ export default function SettingsAdmin() {
         // Kaydet şeridi zeminde yüzen kart (kartların hizasında, köşe 18, hafif kalkık gölge): kenara taşan negatif pay
         // yok, telefonda kabın 8 px payını aşmaz. Ev çubuğu payını telefonda altındaki sekme çubuğu (AppShell) alır
         <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
-          {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılıyordu. Amber nokta: kaydedilmemiş */}
+          {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılıyordu. Sarı nokta: kaydedilmemiş */}
           <span className="flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
             Kaydedilmemiş değişiklik

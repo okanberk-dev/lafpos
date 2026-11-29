@@ -285,7 +285,7 @@ export default function OrdersPage() {
                 {(o.deliveryAddress || o.deliveryPhone) && (
                   <div className="mt-2 rounded-xl bg-surface-2 p-2.5 text-sm">
                     {o.deliveryPhone && (
-                      <a href={telHref(o.deliveryPhone)} className="flex min-h-11 items-center gap-1.5 font-medium text-primary pointer-fine:min-h-0">
+                      <a href={telHref(o.deliveryPhone)} className="flex min-h-11 items-center gap-1.5 font-medium text-primary-ink pointer-fine:min-h-0">
                         <Phone className="size-3.5" /> {fmtPhone(o.deliveryPhone)}
                       </a>
                     )}

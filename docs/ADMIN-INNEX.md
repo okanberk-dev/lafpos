@@ -3,6 +3,7 @@
 > **17 Kasım 2026'dan beri:** görünüm ve yerleşim AsilPOS Sahne'dir (`DESIGN.md`: gnbsite'ın Area Board kiti
 > L'Affogato kimliğinde; sahne, yaprak, shadcn'in Sidebar'ı gibi sade yan menü). Bu tarif yalnız başlık şeridi, KPI
 > şeridi, tablo ve çekmece ölçüleri için okunur; aşağıdaki hex değerleri, Inter ve kenar çubuğu tarihsel kayıttır.
+> Renkler 29 Kasım 2026'dan beri `DESIGN.md` §0 "Renk sistemi"nde: beyaz zemin ve turuncu, gecede sitenin gecesi.
 >
 > **AsilPOS'ta:** yönetim paneli (`/yonetim/*`, `/raporlar`) bu tarifi 26 Ekim
 > 2026'dan beri izler (operatör: _"laffogato admindeki innex admin skills

@@ -303,7 +303,7 @@ export default function OverviewAdmin() {
               {d && (
                 <Card title="En çok satanlar" subtitle="Bugün, ciro sırasıyla" flush>
                   {d.top.length ? (
-                    // Patron'daki listeyle aynı satır: solda sıra dairesi (birinci dolu ev yeşili), ad ve boy, altında adet;
+                    // Patron'daki listeyle aynı satır: solda sıra dairesi (birinci dolu mürekkep), ad ve boy, altında adet;
                     // sağda tutar. Adet adın altında: telefonda ad kesilmez, genişte ad ile adet arasında boşluk kalmaz
                     <ol className="divide-y divide-[var(--admin-divider)] pb-1.5">
                       {d.top.slice(0, 6).map((p, i) => (
@@ -368,7 +368,7 @@ export default function OverviewAdmin() {
                     ))}
                   </ul>
                   {moreAlerts > 0 && (
-                    <Link to="/yonetim/denetim" className="flex min-h-11 items-center gap-1 border-t border-[var(--admin-divider)] px-4 text-[13px] font-medium text-[var(--admin-primary)] transition-colors hover:bg-hover focus-visible:-outline-offset-2 sm:px-5 pointer-fine:min-h-10">
+                    <Link to="/yonetim/denetim" className="flex min-h-11 items-center gap-1 border-t border-[var(--admin-divider)] px-4 text-[13px] font-medium text-[var(--admin-primary-ink)] transition-colors hover:bg-hover focus-visible:-outline-offset-2 sm:px-5 pointer-fine:min-h-10">
                       Denetim kaydında tümü ({moreAlerts})
                       <ChevronRight aria-hidden="true" className="size-4" />
                     </Link>

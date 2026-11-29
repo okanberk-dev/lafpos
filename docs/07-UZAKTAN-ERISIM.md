@@ -231,7 +231,7 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     silinirse (panelde "Kaydı sil" ya da Redis sıfırlandı; 404) kasa bir sonraki nabızda yeniden kaydolur.
   - **Lisans:** onaysız kurulum kuruluştan 14 gün deneme; aktif lisans bitiş gününün (Uzaktan'da "Son gün")
     sonuna (İstanbul) kadar, bitişsiz süresiz. Bitişe 14 gün kala yalnız uyarı ("Lisans … tarihinde bitiyor"; kasada
-    ayar yetkisi olana amber şerit, panelde "Yakında bitiyor"). Pasif ya da süresi dolmuşta önce uyarı (kasada amber
+    ayar yetkisi olana sarı şerit, panelde "Yakında bitiyor"). Pasif ya da süresi dolmuşta önce uyarı (kasada sarı
     şerit), 7 gün sonra yeni satış kapanır (adisyon açma, kalem ekleme, platform siparişi kabulü 403
     `license_blocked`; otomatik kabul "lisans kapalı" deyip siparişi bekletir); tahsilat, kalem taşıma, sitede ödenmiş
     online sipariş, kayıtlar ve raporlar her durumda açık. Kasa son yanıtı (`merkez.son`) saklar ve kendi saatiyle

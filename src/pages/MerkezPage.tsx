@@ -230,7 +230,7 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
       <button type="button" onClick={onOpen} disabled={readOnly} className="flex min-h-[64px] min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5 py-3 pr-5 text-left disabled:cursor-default">
         <span className="min-w-0 flex-[1_1_12rem] max-sm:basis-full">
           <span className="flex items-center gap-2">
-            <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', row.online ? 'bg-[var(--admin-primary)]' : 'bg-[var(--admin-border-strong,#c3cbc6)]')} />
+            <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', row.online ? 'bg-[var(--admin-success)]' : 'bg-[var(--admin-border-strong)]')} />
             <span className="truncate font-semibold">{row.ad || 'Adsız dükkân'}</span>
             {row.kod && <span className="shrink-0 text-[13px] font-medium text-muted">{row.kod}</span>}
           </span>

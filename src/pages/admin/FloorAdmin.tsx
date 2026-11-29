@@ -427,7 +427,7 @@ export default function FloorAdmin() {
               onKeyDown={(e) => onTileKey(e, t)}
               data-table-id={t.id}
               style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }}
-              // Karo kitin karo köşesinde (12); seçili masa açık nane zeminde yeşil kenarlı (yönetimin seçim dili), ötekiler
+              // Karo kitin karo köşesinde (12); seçili masa mürekkep kenarlı (yönetimin seçim dili), ötekiler
               // beyaz ve hafif gölgeyle noktalı zeminden kalkar. Geçiş yalnız renkte: sürüklerken yer anında izler
               className={cn(
                 // Adlı kap (tile): alçak karoda kişi sayısı çekilir, ad kalır (index.css tile-flat; küçük telefonda plan küçülür)
