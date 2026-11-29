@@ -3,7 +3,7 @@ import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type Mous
 import { createPortal } from 'react-dom';
 import { buttonClass, CloseButton } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
-import { fitFigure, KPill, Badge as KitBadge, EmptyState as KitEmptyState, RAIL_FADE, Skeleton, TabText, useRail } from '@/components/ui/misc';
+import { CardHeader, FLOAT_CARD, fitFigure, KPill, Badge as KitBadge, EmptyState as KitEmptyState, RAIL_FADE, Skeleton, TabText, useRail } from '@/components/ui/misc';
 import type { IllustrationName } from '@/components/Illustration';
 import { useStageHeader } from '@/components/ui/Stage';
 import { cn } from '@/lib/cn';
@@ -42,10 +42,10 @@ export const BTN = {
 export const ROW_ICON = `inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--r-btn)] text-[var(--admin-text-mute)] transition-colors hover:bg-[var(--admin-panel)] hover:text-[var(--admin-text)] pointer-fine:min-h-8 pointer-fine:min-w-8 ${FOCUS}`;
 
 /**
- * Kart (pano kartı; tablo ve form kabı): köşe 18, beyaz. Zeminde (pano yaprağı) kenarsız ve yumuşak gölgeli, beyaz
- * yaprağın içinde saç teli kenarlı ve gölgesiz (--card-line, --card-shadow; index.css)
+ * Kart (pano kartı; tablo ve form kabı): uygulamanın tek kartı (ui/misc.tsx FLOAT_CARD): köşe 18 (gecede 20), beyaz,
+ * saç teli, gölgesiz (--card-line, --card-shadow; index.css)
  */
-export const CARD = 'rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] shadow-[var(--card-shadow)]';
+export const CARD = FLOAT_CARD;
 export const LABEL = 'text-xs font-medium text-[var(--admin-text-mute)]';
 export const NUM = 'tabular-nums';
 /** Karakter karakter okunan ad (env değişkeni, klasör, adres): sistem eş genişlikli, gri kutu */
@@ -164,15 +164,7 @@ export function Card({
 }) {
   return (
     <section id={id} className={cn(CARD, 'min-w-0', className)}>
-      {(title || actions) && (
-        <header className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5', divided && 'border-b border-[var(--admin-divider)] pb-3')}>
-          <div className="min-w-0 flex-[1_1_9rem]">
-            {title && <h2 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-[13px] text-[var(--admin-text-mute)]">{subtitle}</p>}
-          </div>
-          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-        </header>
-      )}
+      {(title || actions) && <CardHeader as="h2" title={title} subtitle={subtitle} actions={actions} divided={divided} />}
       <div className={cn(flush ? (title || actions ? 'pt-3' : '') : 'p-4 sm:p-5 pointer-fine:[[data-density=compact]_&]:py-4', bodyClassName)}>{children}</div>
     </section>
   );

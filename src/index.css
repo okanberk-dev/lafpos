@@ -264,20 +264,20 @@
   /* Seçili sekmenin ikonu: marka turuncusu (mürekkep hapta 6.1:1) */
   --menu-active-icon: #ff5a1f;
   /*
-   * Marka rayı (geniş ekranın sol sütunu): iki temada da mürekkep panel (29 Kas 2026, sahibin seçimi: "koyu menü").
-   * Ray gece belirteçleriyle çizilir (AppShell'de `.lp-rail dark`: içindeki nokta, rozet ve avatar koyu yüzeyin
-   * tonlarını alır); buradaki değerler gecedekilerle aynıdır. Yazı adaçayı, seçili ekran bir ton açık karo, beyaz yazı
-   * ve turuncu ikon (tek vurgu)
+   * Marka rayı (geniş ekranın sol sütunu), açık tema: açık ve ferah (29 Kas 2026, sahibin isteği: "sidebar da açık renk
+   * bir şekilde olursa daha ferah olur açık temada"; aynı gün #216'nın "koyu menü"sünün yerine). Kartın yüzeyi (beyaz)
+   * ve saç teli, sis beyazı zeminde; yazı soluk mürekkep. Seçili ekran yumuşak turuncu karo (ağır mürekkep dolgu değil),
+   * mürekkep ve yarı kalın yazı, ikonu turuncunun koyusu (karoda 4.9:1). Gecede mürekkep panel kalır (.dark)
    */
-  --rail: #0d1012;
-  --rail-bg: #0d1012;
-  --rail-line: #212828;
-  --rail-text: #eef0ec;
-  --rail-soft: #9aa59f;
-  --rail-mute: #7d8782;
-  --rail-active-bg: #26292a;
-  --rail-active-ink: #ffffff;
-  --rail-active-icon: #ff5a1f;
+  --rail: #ffffff;
+  --rail-bg: #ffffff;
+  --rail-line: var(--k-card-line);
+  --rail-text: #0d1012;
+  --rail-soft: #535d58;
+  --rail-mute: #5b6560;
+  --rail-active-bg: #ffeee9;
+  --rail-active-ink: #0d1012;
+  --rail-active-icon: #bf3908;
   /* Kart: zemin sis, kart beyaz; kart saç teliyle de ayrılır, gölgesiz */
   --card-line: var(--admin-border);
   --card-shadow: none;
@@ -479,7 +479,7 @@ html[class~='dark'] {
   --admin-chart-line: #ff5a1f;
   --chart-soft: var(--k-chart-bar);
   --chart-on-accent: #0d1012;
-  /* Marka rayı gecede kartla aynı yüzey (açık temada da aynı mürekkep panel); yazı adaçayı, seçili karo bir ton açık,
+  /* Marka rayı gecede kartla aynı yüzey (mürekkep panel; açık temada açık ray); yazı adaçayı, seçili karo bir ton açık,
      beyaz yazı ve turuncu ikon */
   --rail: #0d1012;
   --rail-bg: #0d1012;
@@ -1040,8 +1040,9 @@ html[class~='dark'] {
  */
 @layer components {
   /*
-   * Marka rayı: kartla aynı yüzey ve saç teli (açıkta beyaz, gecede koyu), köşe kartın köşesi. Yazı
-   * mürekkep, seçili ekran mürekkep karo (gecede açık karo). Satır en az 56 px (dokunmatikte 44'ün üstünde); ray
+   * Marka rayı: kartla aynı yüzey ve saç teli (açıkta beyaz, gecede koyu), köşe kartın köşesi. Yazı soluk
+   * mürekkep (gecede adaçayı); seçili ekran açıkta yumuşak turuncu karo, gecede bir ton açık koyu karo; ikonu turuncu.
+   * Satır en az 56 px (dokunmatikte 44'ün üstünde); ray
    * sığmazsa kendi içinde kayar, dipteki Araçlar ve Kilitle yerinde kalır
    */
   .lp-rail {
@@ -1178,7 +1179,8 @@ html[class~='dark'] {
   .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon {
     background: transparent;
   }
-  /* Seçili ekranın ikonu marka turuncusu: rayda tek vurgu (karo #26292a üstünde 4.7:1) */
+  /* Seçili ekranın ikonu turuncu: rayda tek vurgu (açıkta yumuşak turuncu karoda koyu turuncu 4.9:1, gecede #26292a
+     karoda marka turuncusu 4.7:1) */
   .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon > svg {
     color: var(--rail-active-icon);
     stroke-width: 2.1;

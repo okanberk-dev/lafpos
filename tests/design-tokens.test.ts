@@ -160,9 +160,16 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     expect(adminLight('admin-ink-fill')).toBe('#0d1012');
     expect(adminLight('ok-ring')).toBe('#ff5a1f');
     expect(posDark('admin-ink-fill')).toBe('#ffffff');
-    // Yan menü iki temada mürekkep panel (sahibin seçimi, 29 Kas 2026: "koyu menü"); degrade yok
-    expect(css.match(/--rail-bg:\s*#0d1012;/g)?.length).toBe(2);
-    expect(css).not.toMatch(/--rail-bg:\s*#ffffff;/);
+    // Yan menü açık temada açık ve ferah (sahibin isteği, 29 Kas 2026: "sidebar da açık renk … daha ferah olur açık
+    // temada"): kartın beyazı, saç teli, seçili ekran yumuşak turuncu karo; gecede mürekkep panel kalır. Degrade yok
+    expect(adminLight('rail-bg')).toBe('#ffffff');
+    expect(adminLight('rail')).toBe(adminLight('admin-surface'));
+    expect(css).toMatch(/--rail-line:\s*var\(--k-card-line\);/);
+    expect(adminLight('rail-active-bg')).toBe(adminLight('admin-primary-soft'));
+    expect(adminLight('rail-active-ink')).toBe('#0d1012');
+    expect(adminLight('rail-active-icon')).toBe(adminLight('admin-primary-ink'));
+    expect(posDark('rail-bg')).toBe('#0d1012');
+    expect(css.match(/--rail-bg:\s*#0d1012;/g)?.length).toBe(1);
     // Zamanı daralan: markanın turuncusu (yazı tonu); ahududu tehlikenin pembe kırmızısıyla karışıyordu
     expect(adminLight('admin-signal')).toBe(adminLight('admin-primary-ink'));
     expect(posDark('admin-signal')).toBe(posDark('admin-primary-ink'));
@@ -374,10 +381,28 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
     expect(src('components/AppShell.tsx')).toContain('md:gap-[var(--shell-gap)] md:p-[var(--shell-gap)]');
   });
 
+  it('tek kart: Raporlar\'ın kartı her ekranda (29 Kas 2026, sahibin isteği: "raporlar sayfasındaki kart tasarımı site genelinde")', () => {
+    const misc = src('components/ui/misc.tsx');
+    const admin = src('components/admin/ui.tsx');
+    // Kap tek sınıf: yönetimin CARD'ı kasanın FLOAT_CARD'ı (köşe, saç teli, kartın yüzeyi, gölgesiz)
+    expect(misc).toContain("export const FLOAT_CARD = 'rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] shadow-[var(--card-shadow)]';");
+    expect(admin).toContain('export const CARD = FLOAT_CARD;');
+    // Başlık tek bileşen (CardHeader): çizgisiz, 16 px yarı kalın başlık, 13 px soluk açıklama; kasa kartı da onu kullanır
+    expect(misc).toContain("<header className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5', divided && 'border-b border-[var(--admin-divider)] pb-3', className)}>");
+    expect(misc).toContain('text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]');
+    expect(misc).toContain('<p className="mt-0.5 text-[13px] text-[var(--admin-text-mute)]">{subtitle}</p>');
+    expect(misc).toMatch(/export function Card\(\{[^)]*divided = false \}/);
+    expect(misc).toContain('<section className={cn(FLOAT_CARD, \'min-w-0\', className)}>');
+    expect(admin).toContain('<CardHeader as="h2" title={title} subtitle={subtitle} actions={actions} divided={divided} />');
+    // Eski kasa başlığı (56 px şerit ve altında çizgi) kalmadı
+    expect(misc).not.toContain('min-h-[56px]');
+  });
+
   it('marka rayı (pano, operatör 20 Kas 2026: "menüsüne kadar 1:1"): ev yeşili degrade, ikon üstte kısa ad altta, seçili beyaz karo', () => {
     const shell = src('components/AppShell.tsx');
-    // Ray gece belirteçleriyle çizilir (açık temada da): içindeki nokta, rozet ve avatar koyu yüzeyin tonlarını alır
-    expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail dark">');
+    // Ray temanın kendi belirteçleriyle çizilir: açıkta açık ray, gecede mürekkep panel (zorla gece yok)
+    expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail">');
+    expect(shell).not.toContain('lp-rail dark');
     expect(shell).toMatch(/className="lp-rail-item">\s*<span aria-hidden="true" className="lp-rail-icon">\s*<n\.icon \/>/);
     expect(shell).toContain('<span className="lp-rail-label">{n.label}</span>');
     // Menüde olmayan ekranın yeri de seçili görünür (adisyonun geldiği ekran, Eğitim cihazında Kasa)

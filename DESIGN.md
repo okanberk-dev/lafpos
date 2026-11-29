@@ -36,7 +36,32 @@
 > bir ton açık karo, beyaz yazı, turuncu ikon), seçili olmayan sekme zeminde beyaz hap ve saç teli, seçili sekmenin
 > ikonu turuncu. Bar ekranında geciken fiş ince kırmızı çizgi, üstte şerit ve dolu kırmızı süre rozetiyle okunur (kalın
 > halka ve dolgu başlık yok: çok fiş gecikince ekran "kırmızı duvar" oluyordu); sayaç şeridinde her durum kendi renginde.
-> Uzaktan görünümün bağlantı noktası yeşil (bağlı = yeşil).
+> Uzaktan görünümün bağlantı noktası yeşil (bağlı = yeşil). _(Sol menünün açık temadaki rengi aynı gün aşağıdaki
+> "kart ve menü" kararıyla değişti.)_
+>
+> **29 Kasım 2026, kart ve menü** (sahibin isteği: _"lafpos.laffogato.net'teki kart tasarımını da raporlar sayfasında
+> olan kart tasarımı olsun site genelinde lütfen, ayrıca sidebar da açık renk bir şekilde olursa daha ferah olur açık
+> temada"_): **tek kart**, Raporlar'ın kartı: beyaz, saç teli, köşe 18 (gecede 20), gölgesiz; başlık çizgisiz (16 px
+> yarı kalın, altında 13 px soluk açıklama, sağda eylemler), içerik başlığın hemen altında kendi payıyla. Kasanın ve
+> Uzaktan'ın kartı (`ui/misc.tsx` `Card`) ile yönetimin kartı (`admin/ui.tsx` `Card`) aynı kabı (`FLOAT_CARD` = `CARD`)
+> ve aynı başlığı (`CardHeader`) kullanır; eski kasa kartının 56 px başlık şeridi ve altındaki çizgi kalktı (çizgi
+> yalnız `divided` ile). Satış ekranı (adisyon, ürün karosu), bar ve müşteri ekranı kart değildir, değişmedi. **Sol
+> menü açık temada açık ve ferah:** kartın beyazı ve saç teli sis beyazı zeminde, yazı soluk mürekkep, seçili ekran
+> yumuşak turuncu karo (mürekkep ve yarı kalın yazı, ikon turuncunun koyusu); #216'nın "iki temada mürekkep panel"
+> kararı açık tema için geri çevrildi. Gecede mürekkep panel aynen kalır.
+>
+> **29 Kasım 2026, AsilPOS logosu, demo şeridi, Merkez** (sahibin isteği: _"Demo veriler yazan kısmı, arka planını vs.
+> de daha estetik güzel tasarla. En üstte 'Merkez: Dükkânlar ve Lisans' yazan kısmı da estetik tasarla … logoyu da
+> AsilPOS'un logosu yap"_): **AsilPOS logosu** asilpos.com'un işareti (nokta matrisli "A", turuncu çizgi; kaynak
+> `RiosenBeq/asilpos-site` `src/data/mark.ts`), tek bileşen `src/components/AsilPosLogo.tsx` (`AsilPosIsaret`,
+> gece karolu `AsilPosKaro`; noktalar `src/lib/imza.ts`, müşteri ekranı imzası da bunu çizer). Ürünün kendi yüzünde
+> (AsilPOS Uzaktan'ın rayı ve telefon şeridi, Uzaktan girişi, İndir, Merkez başlığı) L'Af karosunun yerinde; işletmenin
+> markası olan yerlerde (kasanın rayı, müşteri ve çağrı ekranı, fiş, uygulama simgesi ve açılış ekranı) L'Af kalır.
+> **Demo şeridi** (`DemoSerit`, Uzaktan'ın örnek verisi; tarayıcı demosunun şeridi de aynı dilde): camgöbeği uyarı
+> kutusu yerine kartın yüzeyi ve saç teli, yumuşak turuncu "Demo" hapı (canlı nokta), mürekkep "Örnek veriler", soluk
+> açıklama (telefonda gizli, tek satır), sağda "Kasa ekranını dene" (telefonda "Kasayı dene", 44 px). **Merkez:**
+> kısa ad "Merkez" (telefon şeridinde kesilmez), başlıkta AsilPOS karosu (telefonda şeritte), açıklama ve yanında büyük
+> sayılar: dükkân, çevrimiçi, son sürüm.
 >
 > **29 Kasım 2026, adisyon ve kişi:** baş harf avatarı yumuşak tonda (zemin kişinin renginin %16'sı, harf rengin koyusu,
 > ince kenar; dolu renkli daire yok). Seçenek penceresinde çipler eş genişlikte ızgarada (telefonda 2, genişte 3 sütun;
@@ -56,7 +81,8 @@
 3. **Mürekkep seçer ve yaptırır.** Seçili durum (sekme, alt menü, sol menüdeki ekran, seçim kartı) ve ana eylem (Öde,
    Kaydet, Bara gönder) mürekkep dolgu, beyaz yazı; ana eylemin ok halkası turuncu (Keel'in koyu düğmesi).
    İstisna segment (aynı görünümde seçim: dönem, Saatlik / Birikimli): gri ray, seçili beyaz başparmak (aşağıda).
-   Ekranda tek ana eylem. Sol menü (ray) kartın yüzeyinde ve sade; marka L'Af karosunda ve turuncu vurgularda.
+   Ekranda tek ana eylem. Sol menü (ray) kartın yüzeyinde ve sade; marka L'Af karosunda ve turuncu vurgularda. Raydaki
+   seçili ekran istisnadır (29 Kas 2026): açıkta yumuşak turuncu karo, gecede bir ton açık koyu karo; ikonu turuncu.
    Gecede dolgu tersine döner (açık dolgu, mürekkep yazı).
 4. **Renk yalnız anlam taşır.** Turuncu marka ve "şimdi" (vurgu, etkin durum, ilerleme, zamanı daralan iş); artış ve
    olumlu yeşil, düşüş ve tehlike pembeye kayan kırmızı, uyarı sarı, bilgi camgöbeği; hepsi yumuşak zeminli hap, yanında
@@ -90,7 +116,9 @@
 | Birincil yumuşak zemin / üzerine gelme / çizgi | `#ffeee9` / `#ffe5db` / `#ffcab7` | `#341c14` / `#472215` / `#8a3a1c` | Seçili satır, etiket, bilgi kutusu |
 | Odak halkası `--focus` | `#f04e14` | `#ff5a1f` | 2 px, 2 px boşlukla; her yüzeyde 3:1 |
 | Eylem dolgusu `--admin-ink-fill` / `--admin-on-ink` | `#0d1012` / `#ffffff` | `#ffffff` / `#0d1012` | Ana eylem; ok halkası `#ff5a1f`, oku `#0d1012` |
-| Seçili sekme `--menu-active-bg` / `-ink` | `#0d1012` / `#ffffff` | `#eef0ec` / `#0d1012` | Sekme, alt menü, raydaki ekran |
+| Seçili sekme `--menu-active-bg` / `-ink` | `#0d1012` / `#ffffff` | `#eef0ec` / `#0d1012` | Sekme, alt menü |
+| Sol menü (ray) `--rail-bg` / çizgi / yazı | `#ffffff` / `--k-card-line` / `#535d58` | `#0d1012` / `#212828` / `#9aa59f` | Açıkta açık ve ferah (29 Kas 2026), gecede mürekkep panel |
+| Raydaki seçili ekran `--rail-active-bg` / `-ink` / `-icon` | `#ffeee9` / `#0d1012` / `#bf3908` | `#26292a` / `#ffffff` / `#ff5a1f` | Yumuşak turuncu karo; ikon karoda 4.9:1 (gecede 4.7:1) |
 | Başarı | `#0f7a45` zemin `#e7f2ec` | `#3ee08a` zemin `#142d23` | Hazır, ödendi, bağlı, artış |
 | Bilgi | `#0b6f8a` zemin `#e7f1f3` | `#2fd6ff` zemin `#122c33` | |
 | Uyarı | `#8a5a00` zemin `#fdf2d5` | `#f5c542` zemin `#2d2919` | Sarı: kehribar turuncuya yakındı |
@@ -150,8 +178,13 @@ Ana eylem ve marka belirteçleri (`--admin-ink-fill`, `--rail-*`) yukarıdaki "R
 
 ### Bileşen kuralları
 
-- **Kart:** `bg-surface`, köşe `--k-r-card`, iç boşluk 20; başlık 14 px yarı kalın solda, sağda küçük meta ya da segment.
-  Başlığın altında içerik; alt eylemler kartın dibinde tek satır.
+- **Kart (29 Kas 2026: Raporlar'ın kartı her ekranda):** tek kap `FLOAT_CARD` (= yönetimin `CARD`): kartın yüzeyi, saç
+  teli `--card-line`, köşe `--r-card` (18; gecede 20), gölgesiz. Başlık `CardHeader`: çizgisiz, iç pay telefonda 16
+  (kasa kartında 20), genişte 20; başlık 16 px yarı kalın mürekkep, altında 13 px soluk açıklama, sağda segment, arama
+  ya da rozet dikeyde ortalı; sığmazsa eylem alt satıra iner, başlık kesilmez. İçerik başlığın hemen altında kendi
+  payıyla (satır listesi 12, gövde 20); başlığın altına çizgi yalnız `divided` ile. Alt eylemler kartın dibinde tek
+  satır. Kasa (`ui/misc.tsx` `Card`) ve yönetim (`admin/ui.tsx` `Card`) aynı bileşenleri kullanır: kart görünümü bir
+  yerde değişir.
 - **KPI kartı (sahibin örneği, 26 Kas 2026: "34 · Days of runway"):** zeminde beyaz kart (köşe 18; kartın içindeyse kuyu
   karo, köşe 14), ikonsuz. Üstte rakam (28-30 px / 500, sıkı aralık), değişim hapı sağ üst köşede (`KPill`: artış yumuşak
   yeşil, düşüş yumuşak kırmızı, iki yön eş ağırlıkta ve okla; 29 Kas 2026'ya dek artış dolu parlak yeşildi); altında 13 px soluk etiket, en altta 12 px açıklama. Şeridin kahraman rakamı tek koyu
@@ -305,8 +338,9 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
 ## 3. Kasa ekranları (masalar, adisyon, bar, kasa, patron)
 
 - **Kabuk** (`src/components/AppShell.tsx`; panonun kabuğu, "menüsüne kadar 1:1"): tablette ve bilgisayarda (md+)
-  solda **tam boy marka rayı** (`.lp-rail dark`, 84 / 100 px, köşe 22; iki temada mürekkep panel, gece belirteçleriyle
-  çizilir; seçili ekran bir ton açık karo, beyaz yazı ve turuncu ikon; başında L'Af karosu, ana
+  solda **tam boy marka rayı** (`.lp-rail`, 84 / 100 px, köşe kartın köşesi; açıkta beyaz ve saç telli, yazı soluk
+  mürekkep, seçili ekran yumuşak turuncu karo, mürekkep yazı ve koyu turuncu ikon; gecede mürekkep panel, seçili ekran
+  bir ton açık karo, beyaz yazı ve turuncu ikon (29 Kas 2026); başında L'Af karosu, ana
   ekrana götürür), sağ sütunda 64 px **üst çubuk**: **ortada ekranın sekmeleri** (sayfanın `Stage menu`'sü buraya
   taşınır: Masalar'ın bölümleri, Siparişler'in görünümleri, Kasa'nın günleri; panonun ortalı sekmeleri, seçili mürekkep
   dolgu, beyaz yazı), sağda durum (canlı nokta, saat, Z; dokununca kasa; kopunca kırmızı, gün kapalıyken sarı hap),

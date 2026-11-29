@@ -122,33 +122,44 @@ export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat
 }
 
 /**
- * Kasa kartı: başlık şeridi ve altında çizgi (`divided`, varsayılan; içerik çoğu zaman satır listesi). Çizgisiz
- * Innex başlığı için `divided={false}`: o zaman içerik kendi üst boşluğunu verir.
+ * Kartın kabı (uygulamanın tek kartı; 29 Kas 2026, sahibin isteği: "raporlar sayfasındaki kart tasarımı site genelinde"):
+ * köşe 18 (gecede 20), beyaz, saç teli (--card-line), gölgesiz (--card-shadow). Yönetimin `CARD`'ı da budur; pano
+ * yaprağında tek başına duran boş durum ve hata da bu kartta durur
  */
-export function Card({ children, className, title, subtitle, actions, divided = true }: { children: ReactNode; className?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; divided?: boolean }) {
+export const FLOAT_CARD = 'rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] shadow-[var(--card-shadow)]';
+
+/**
+ * Kartın başlığı (Raporlar'ın kartı): çizgisiz; başlık 16 px yarı kalın, altında 13 px soluk açıklama, sağda eylemler
+ * (segment, arama, rozet) dikeyde ortalı. İç pay telefonda 16, genişte 20; başlığın altında boşluk yok, içerik kendi
+ * payını verir (satır listesi 12, kartın gövdesi 16-20). `divided`: başlığın altına ince çizgi (yalnız gerçekten ayrı
+ * bir şerit gerekiyorsa). Başlık bloğunun taban genişliği 9rem: geniş eylem telefonda sığmazsa alt satıra iner, başlık
+ * kesilmez, sarar
+ */
+export function CardHeader({ title, subtitle, actions, divided, as: Title = 'h3', className }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; divided?: boolean; as?: 'h2' | 'h3'; className?: string }) {
   return (
-    // Pano kartı: köşe 18; zeminde kenarsız ve yumuşak gölgeli, beyaz yaprağın içinde saç teli kenarlı (--card-line)
-    <section className={cn('rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface shadow-[var(--card-shadow)]', className)}>
-      {(title || actions) && (
-        // Başlık ve eylemler (segment, rozet) yan yana; sığmazsa eylemler alt satıra iner, başlık kesilmez
-        <header className={cn('flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-2 px-5', divided ? 'border-b border-[var(--admin-divider)] py-3' : 'pb-1 pt-5')}>
-          <div className="min-w-0 flex-[1_1_9rem]">
-            <h3 className="truncate text-base font-semibold leading-6 tracking-[-0.015em]">{title}</h3>
-            {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
-          </div>
-          {actions}
-        </header>
-      )}
-      {children}
-    </section>
+    <header className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5', divided && 'border-b border-[var(--admin-divider)] pb-3', className)}>
+      <div className="min-w-0 flex-[1_1_9rem]">
+        {title && <Title className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{title}</Title>}
+        {subtitle && <p className="mt-0.5 text-[13px] text-[var(--admin-text-mute)]">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   );
 }
 
 /**
- * Pano kartının kabı (başlıksız): köşe 18, beyaz; zeminde (pano yaprağı) kenarsız ve yumuşak gölgeli, beyaz yaprağın
- * içinde saç teli kenarlı. Pano yaprağında tek başına duran boş durum ve hata da bu kartta durur
+ * Kasa kartı: Raporlar'ın kartı (FLOAT_CARD ve CardHeader; yönetimin `Card`'ıyla aynı görünüm). Başlığın altında
+ * çizgi yok; içerik (satır listesi, `p-5` gövde) kendi payını verir. Gövdeler her boyda 20 px pay verdiği için başlık
+ * da telefonda 20 px içeride (yazılar aynı hizada)
  */
-export const FLOAT_CARD = 'rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface shadow-[var(--card-shadow)]';
+export function Card({ children, className, title, subtitle, actions, divided = false }: { children: ReactNode; className?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; divided?: boolean }) {
+  return (
+    <section className={cn(FLOAT_CARD, 'min-w-0', className)}>
+      {(title || actions) && <CardHeader title={title} subtitle={subtitle} actions={actions} divided={divided} className="px-5 pt-5" />}
+      {children}
+    </section>
+  );
+}
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 aria-hidden="true" className={cn('size-5 animate-spin text-muted', className)} />;

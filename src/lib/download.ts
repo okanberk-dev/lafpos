@@ -27,7 +27,8 @@ export const MERKEZ_PATH = '/merkez';
 export const MERKEZ_NAV: NavItem = {
   to: MERKEZ_PATH,
   label: 'Merkez',
-  title: 'Merkez: dükkânlar ve lisans',
+  // Telefonun üst şeridinde ve sekme başlığında kısa ad: açıklama sayfanın başlığında (29 Kas 2026; uzun ad kesiliyordu)
+  title: 'Merkez',
   icon: Building2,
   perms: [],
   keywords: 'merkez dükkan şube lisans güncelleme gönder',

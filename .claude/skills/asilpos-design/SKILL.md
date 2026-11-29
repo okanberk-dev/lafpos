@@ -17,7 +17,7 @@ Her arayüz değişikliği bu listeye uyar. Uymayan bir ihtiyaç çıkarsa
 
 ## Kontrol listesi
 - [ ] **Hiyerarşi:** ekranda tek kahraman rakam; etiket 13 px soluk, rakam iri ve 500-600 ağırlık, kuruş soluk.
-- [ ] **Kart:** beyaz, gölgesiz, köşe 18 (gecede 20); zeminden saç teliyle ayrılır (`--k-card-line`; açıkta zemin de beyaz, gecede kart bir ton açık). Kart içinde kart yerine kuyu (karo, köşe 14).
+- [ ] **Kart:** Raporlar'ın kartı, her ekranda aynı bileşen (`Card`, `FLOAT_CARD` / `CARD`, `CardHeader`): beyaz, gölgesiz, köşe 18 (gecede 20); zeminden saç teliyle ayrılır (`--card-line`). Başlık çizgisiz (16 px yarı kalın, 13 px soluk açıklama); kendi kart başlığını yazma. Kart içinde kart yerine kuyu (karo, köşe 14).
 - [ ] **Seçili durum:** sekme, segment ve alt menüde mürekkep dolgu + beyaz yazı (`--k-select`; gecede açık dolgu, mürekkep yazı). Ana eylem de mürekkep dolgu, ok halkası turuncu; ekranda tek ana eylem.
 - [ ] **Renk yalnız anlam:** turuncu marka ve "şimdi" (ok halkası, etkin durum, ilerleme, grafik vurgusu, dolu masa, zamanı daralan iş; az kullanılır, yazıda `text-primary-ink`); artış ve olumlu yeşil, düşüş ve tehlike pembeye kayan kırmızı, uyarı sarı, bilgi camgöbeği; hepsi yumuşak zeminli hap. Renk tek başına bilgi taşımaz (ok, işaret, yazı).
 - [ ] **Grafik:** ızgarasız ya da çok soluk; gri bağlam çubukları, vurgulu aralık turuncu; değer hapı (turuncu, mürekkep yazı); eksen etiketi 12 px soluk.

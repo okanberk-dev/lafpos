@@ -25,6 +25,7 @@ import { useInstallOffer } from '@/lib/pwa';
 import { ClosingReminder } from './ClosingReminder';
 import { CommandPalette } from './CommandPalette';
 import { InternetBadge } from './InternetBadge';
+import { AsilPosKaro } from './AsilPosLogo';
 import { LafTile } from './LafMark';
 import { LicenseStrip } from './LicenseStrip';
 import { PlatformInbox } from './PlatformInbox';
@@ -375,7 +376,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
         // ve gün), sağda yuvarlak arama düğmesi ve kişinin yuvarlak avatarı (menüsünü açar). Altında ince çizgi yok: şerit
         // zeminle aynı yüzeyde, içerik hemen altında başlar
         <header className="flex min-h-16 items-center gap-2 bg-bg pb-2 pl-3 pr-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden">
-          <LafTile size="md" />
+          {/* Marka: kasada işletmenin L'Af karosu; AsilPOS Uzaktan ürünün kendisi, orada AsilPOS logosu (29 Kas 2026) */}
+          {REMOTE ? <AsilPosKaro size="md" title="AsilPOS" /> : <LafTile size="md" />}
           <div className="ml-1 min-w-0 flex-1">
             <p className="truncate font-headline text-[18px] font-bold leading-[1.375rem] tracking-[-0.025em]">{current?.title ?? EXTRA_TITLES[location.pathname] ?? ''}</p>
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
@@ -391,10 +393,10 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
       )}
       <div className="flex min-h-0 flex-1 md:gap-[var(--shell-gap)] md:p-[var(--shell-gap)] md:pb-[max(var(--shell-gap),env(safe-area-inset-bottom))]">
         {/* Tablet ve bilgisayar: marka rayı (panonun menüsü). Ekranlar ikon ve kısa adla; dipte Araçlar ve Kilitle */}
-        <nav aria-label="Ekranlar" className="lp-rail dark">
+        <nav aria-label="Ekranlar" className="lp-rail">
           {/* Marka karosu rayın başında (her ekranda aynı yerde; ana ekrana götürür) */}
-          <NavLink to="/" title="L'Affogato · AsilPOS" aria-label="Ana ekran" className="lp-rail-brand">
-            <LafTile size="md" />
+          <NavLink to="/" title={REMOTE ? 'AsilPOS Uzaktan' : "L'Affogato · AsilPOS"} aria-label="Ana ekran" className="lp-rail-brand">
+            {REMOTE ? <AsilPosKaro size="md" /> : <LafTile size="md" />}
           </NavLink>
           <div className="lp-rail-list">
             {items.map((n) => (
