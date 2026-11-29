@@ -553,6 +553,8 @@ function panelDurumu(raw: unknown, anahtarlar: (sube: string | undefined) => str
 }
 
 async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<KontrolPaneli | Response> {
+  // "Tümü": kasa yok, yalnız üyenin rolü (menü Merkez'i ona göre gösterir; ekran şube seçtirir, komut 409)
+  if (deps.secilen === TUMU) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
   // Panel de seçili kasanınki: birden çok kasada seçimsiz panel her yoklamada başka kasayı gösterirdi
   const id = await hedefKasa(deps, undefined);
   if (id instanceof Response) return id;

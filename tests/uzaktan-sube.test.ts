@@ -198,7 +198,10 @@ describe('iki şube: veri ayrı, komut yalnız seçilen kasaya', () => {
   it('"Tümü" seçiliyken komut yok; panel ile seçim farklıysa ret; bozuk hedef 400', async () => {
     expect((await servis(sahip, { shop: TUMU })).body.code).toBe('sube_secilmeli');
     expect((await servis(sahip, { hedef: TUMU })).body.code).toBe('sube_secilmeli');
-    expect((await call('GET', 'kontrol/durum', { token: sahip, shop: TUMU })).body.code).toBe('sube_secilmeli');
+    // Panel "Tümü"de kasasız: yalnız üyenin rolü (menü için), komut yok
+    const tumuPanel = await call<KontrolPaneli>('GET', 'kontrol/durum', { token: sahip, shop: TUMU });
+    expect(tumuPanel.status).toBe(200);
+    expect(tumuPanel.body).toEqual({ ben: { eposta: OWNER, rol: 'sahip' }, durum: null, bekleyen: [], gecmis: [], kasa: null });
     const res = await servis(sahip, { shop: B, hedef: A });
     expect([res.status, res.body.code]).toEqual([409, 'hedef_uyusmuyor']);
     expect((await servis(sahip, { hedef: 'default' })).status).toBe(400);
