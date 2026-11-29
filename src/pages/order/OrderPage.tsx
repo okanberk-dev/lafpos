@@ -67,7 +67,7 @@ import { GuestsModal, MoveModal, OrderDiscountModal, ReasonModal, TransferModal 
 import { useOrder } from './useOrder';
 import { REMOTE } from '@/lib/remote';
 import { openCounterSale } from '@/lib/counter';
-import { asksNumarator, callFor, callText, holdsUntilPaid, isCounterFirst, numaratorLabel } from '@shared/service-mode';
+import { asksNumarator, callFor, callText, holdsUntilPaid, isCounterFirst, numaratorLabel, showsTables } from '@shared/service-mode';
 import { useSetNavOrigin } from '@/lib/nav';
 import { useServiceMode } from '@/lib/serviceMode';
 import { NumaratorModal } from './NumaratorModal';
@@ -619,13 +619,15 @@ export default function OrderPage() {
     </div>
   );
 
-  // Hızlı işlemler, sakin bir sırada ve tek dokunuşla: Böl, İndirim, Taşı, Hesap yazdır, İşlemler. Garsonun birincil
+  // Hızlı işlemler, sakin bir sırada ve tek dokunuşla: Böl, İndirim, Taşı, Hesap yazdır, İşlemler. Self serviste Taşı
+  // şeritte yok (sahibin isteği, 29 Kas 2026: masa taşımak orada seyrek iş; İşlemler › "Masa taşı / birleştir"de durur).
+  // Garsonun birincil
   // eylemi hesabı yazdırmaksa burada yinelenmez; İşlemler telefonda başlıkta (ürünler görünümünde de erişilsin)
   const printIsPrimary = isOpen && !isOnline && !canPay && !zeroClose && !pending.length;
   const quickActions = [
     { key: 'bol', label: 'Böl', icon: <Split />, onClick: () => setDialog('bol'), show: editable && order.items.some((i) => !i.voided && i.qty - i.paidQty > 0) },
     { key: 'indirim', label: 'İndirim', icon: <Percent />, onClick: openDiscount, show: editable && (hasItems || pending.length > 0) },
-    { key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable },
+    { key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && showsTables(mode) },
     { key: 'yazdir', label: 'Hesap yazdır', icon: <Printer />, onClick: printBill, show: !isOnline && !REMOTE && hasItems && !printIsPrimary },
     { key: 'islemler', label: 'İşlemler', icon: <MoreHorizontal />, onClick: () => setDialog('menu'), show: !REMOTE, wideOnly: true },
   ].filter((q) => q.show);

@@ -209,8 +209,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
    * Satır dokunulmaz (44 px altı hedef olmasın): kasaya alt sekmeden gidilir. İnternet rozeti varsa düğmelerin yanında
    */
   const phoneStatus = REMOTE ? (
-    <span className="inline-flex items-center gap-1.5 text-[var(--admin-blue)]" title="Kafeden gelen canlı özet; 15 sn’de bir yenilenir">
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+    <span className="inline-flex items-center gap-1.5" title="Kafeden gelen canlı özet; 15 sn’de bir yenilenir">
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-success)]" />
       Uzaktan görünüm
     </span>
   ) : live === 'kopuk' ? (
@@ -242,7 +242,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
   const healthCalm = !lost && (REMOTE || !!boot.day);
   const healthDot = REMOTE ? (
-    <span aria-hidden="true" className="size-2 rounded-full bg-[var(--admin-blue)]" />
+    <span aria-hidden="true" className="size-2 rounded-full bg-[var(--admin-success)] shadow-[0_0_0_4px_var(--admin-success-soft)]" />
   ) : lost ? (
     <WifiOff aria-hidden="true" className="size-4" />
   ) : (
@@ -391,7 +391,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
       )}
       <div className="flex min-h-0 flex-1 md:gap-[var(--shell-gap)] md:p-[var(--shell-gap)] md:pb-[max(var(--shell-gap),env(safe-area-inset-bottom))]">
         {/* Tablet ve bilgisayar: marka rayı (panonun menüsü). Ekranlar ikon ve kısa adla; dipte Araçlar ve Kilitle */}
-        <nav aria-label="Ekranlar" className="lp-rail">
+        <nav aria-label="Ekranlar" className="lp-rail dark">
           {/* Marka karosu rayın başında (her ekranda aynı yerde; ana ekrana götürür) */}
           <NavLink to="/" title="L'Affogato · AsilPOS" aria-label="Ana ekran" className="lp-rail-brand">
             <LafTile size="md" />

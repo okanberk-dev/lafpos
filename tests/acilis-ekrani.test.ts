@@ -110,7 +110,7 @@ describe('index.html açılış ekranı', () => {
   it('zemin ilk karede uygulamanın zemini (iki tema); renkler iki temada okunur (AA), düğme 44 px', () => {
     const keel = read('src/styles/keel.css');
     const canvas = [...keel.matchAll(/--k-canvas: (#\w+);/g)].map((m) => m[1]);
-    expect(canvas).toEqual(['#ffffff', '#050607']);
+    expect(canvas).toEqual(['#fcfcfa', '#050607']);
     const acik = vars(rule('.acilis'));
     const koyu = vars(between(style, "html[data-acilis='koyu'] #acilis,\n      html.dark .acilis {", '}'));
     expect(acik['--a-zemin']).toBe(canvas[0]);

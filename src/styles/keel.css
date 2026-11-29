@@ -11,7 +11,7 @@
  */
 :root {
   /* Yüzeyler: zemin, kart, kart içi kuyu (karo), basılı/vurgulu kuyu */
-  --k-canvas: #ffffff;
+  --k-canvas: #fcfcfa;
   --k-surface: #ffffff;
   --k-well: #fafaf7;
   --k-well-2: #eef0ec;
@@ -40,7 +40,8 @@
   --k-accent-ink: #bf3908;
   /* Turuncu dolgunun üstündeki küçük yazı: mürekkep (6.1:1) */
   --k-on-accent: #0d1012;
-  /* Artış: yeşil (artış hapı, canlı nokta) ve yumuşak zemini; dolu hapın üstündeki yazı koyu yeşil */
+  /* Artış: yeşil (canlı nokta), yumuşak zemini ve yazısı. Artış hapı yumuşak zeminde koyu yeşil yazı (29 Kas 2026: dolu
+     parlak yeşil hap düşüşün yumuşak hapından ağır basıyordu; iki yön eş ağırlıkta) */
   --k-mint: #3ee08a;
   --k-mint-soft: #e7f2ec;
   --k-mint-ink: #0f7a45;
@@ -61,11 +62,12 @@
   --k-chart-hi: #ff5a1f;
   /*
    * Sekme ve segment (sahibin örnekleri, 26 Kas 2026). Sekme (görünümler arası: üst çubuk, raporun Ciro / Ürünler'i)
-   * zeminde ayrı kâğıt tonunda hap (zemin beyaz: beyaz hap seçilmezdi), seçili mürekkep dolgu. Segment (aynı görünümde
+   * zeminde beyaz hap ve saç teli (zemin sis beyazı; 29 Kas 2026), kart ve pencere içinde kâğıt tonunda kuyu, seçili mürekkep dolgu. Segment (aynı görünümde
    * seçim: dönem, Saatlik / Birikimli) yumuşak gri ray, seçili beyaz başparmak ve hafif gölge; ray saydam mürekkep: kartta
    * da zeminde de bir ton koyu görünür. Seçilmeyen yazı --k-seg-ink (ray zeminde de 4.5:1), seçili --k-ink
    */
-  --k-tab-bg: #eef0ec;
+  --k-tab-bg: #ffffff;
+  --k-tab-line: var(--k-card-line);
   --k-seg-track: rgb(13 16 18 / 0.06);
   --k-seg-thumb: #ffffff;
   --k-seg-ink: #535d58;
@@ -198,6 +200,10 @@
       color 150ms var(--ease-out),
       background-color 150ms var(--ease-out);
   }
+  /* Seçili olmayan sekme zeminde saç teliyle çizilir (beyaz hap sis zeminde tonla seçilmez); kart içinde çizgi kalkar */
+  .k-tab:not([aria-selected='true'], [aria-current='page'], [aria-pressed='true'], [data-on]) {
+    box-shadow: inset 0 0 0 1px var(--k-tab-line);
+  }
   .k-tab:hover {
     background: color-mix(in oklab, var(--k-tab-bg), var(--k-ink) 5%);
     color: var(--k-ink);
@@ -226,6 +232,7 @@
   .lp-glass,
   .k-on-card {
     --k-tab-bg: var(--k-well-2);
+    --k-tab-line: transparent;
   }
   /*
    * Seçim kartı ve çipi (servis modu, ödeme türü, seçenek, rol): seçili olan mürekkep kenarda (kenar + 1 px iç gölge:

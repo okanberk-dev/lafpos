@@ -167,6 +167,13 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
               }}
             />
           )}
+          {/* Aramada sonuçların başında tek satır: kaç ürün bulundu, ne arandı (kategori başlığının yerini tutar) */}
+          {q.trim() && list.length > 0 && (
+            <p role="status" className="col-span-full flex items-baseline gap-2 px-1 text-[13px] text-muted">
+              <span className="font-semibold text-ink">{list.length} ürün</span>
+              <span className="min-w-0 truncate">“{q.trim()}” araması</span>
+            </p>
+          )}
           {list.map((p) => (
             <ProductTile key={p.id} p={p} withImage={withImages} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
           ))}

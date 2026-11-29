@@ -216,6 +216,10 @@ export interface UrunSatiri {
   ad: string;
   kategoriId: string;
   kategori: string;
+  /** Satış fiyatı (kuruş, KDV dahil) */
+  fiyat: number;
+  /** Büyük boyun fiyatı; null tek boy */
+  fiyatL: number | null;
   satista: boolean;
   /** Sitenin kapattığı ürün ("Sitede satışta değil") */
   site: boolean;
@@ -227,7 +231,7 @@ export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'
   return boot.products
     .filter((p) => !p.hidden && !p.isService)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', satista: p.active, site: !p.active && p.soldOutBy === 'site' }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site' }));
 }
 
 /** Yalnız kasada satılan ürün (sitede olmayan; kasada "Yerel ürün"): Uzaktan'da adı, fiyatı ve KDV'si değişir, kaldırılır */
@@ -354,7 +358,8 @@ export interface SecenekGrubu {
   ad: string;
   /** Grubu kullanan ürünlerin kısa adları (iki "Şeker" grubu karışmasın) */
   kullanan: string[];
-  secenekler: { id: string; ad: string; ozetAdi: string; satista: boolean }[];
+  /** `fiyat`: seçeneğin ek ücreti (kuruş; 0 ücretsiz) */
+  secenekler: { id: string; ad: string; ozetAdi: string; fiyat: number; satista: boolean }[];
 }
 
 /** Kasada satılan bir ürüne bağlı gruplar; sitenin "hiçbiri" seçeneği (Şurup yok) tükenmez, listelenmez */
@@ -365,7 +370,7 @@ export function secenekGruplari(boot: Pick<BootstrapDTO, 'products' | 'optionGro
       id: g.id,
       ad: g.name,
       kullanan: satilan.filter((p) => p.optionGroupIds.includes(g.id)).map((p) => p.shortName?.trim() || p.name),
-      secenekler: g.items.filter((i) => i.code !== 'none').map((i) => ({ id: i.id, ad: i.name, ozetAdi: secenekOzetAdi(i.name, g.name), satista: !i.soldOut })),
+      secenekler: g.items.filter((i) => i.code !== 'none').map((i) => ({ id: i.id, ad: i.name, ozetAdi: secenekOzetAdi(i.name, g.name), fiyat: i.price, satista: !i.soldOut })),
     }))
     .filter((g) => g.kullanan.length > 0 && g.secenekler.length > 0);
 }
