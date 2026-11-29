@@ -12,6 +12,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
+import { useCart } from '@/lib/cart';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -99,6 +100,8 @@ export function OpenChecks({ dayId }: { dayId: string }) {
       );
       if (res === null) return false;
       setResult(res);
+      // Kapanan adisyonun bu cihazda gönderilmemiş satırları kalmasın (adisyon ekranının iptali gibi)
+      for (const c of res.closed) useCart.getState().clear(c.id);
       const done = res.closed.length + res.alreadyClosed;
       if (res.skipped.length) toast.warn(`${done} adisyon kapandı, ${res.skipped.length} adisyon kapanmadı; nedeni listede`);
       else toast.ok(done === 1 ? 'Açık adisyon kapandı' : `${done} açık adisyon kapandı`);
