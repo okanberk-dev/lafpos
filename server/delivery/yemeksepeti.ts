@@ -331,9 +331,9 @@ export class YemeksepetiClient {
   private token: { value: string; expiresAt: number } | null = null;
   constructor(private readonly c: YemeksepetiConfig) {}
 
-  private async login(): Promise<string> {
+  private async login(timeoutMs?: number): Promise<string> {
     const body = new URLSearchParams({ username: this.c.username, password: this.c.password, grant_type: 'client_credentials' });
-    const { status, json } = await request(`${this.c.mwUrl}/v2/login`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+    const { status, json } = await request(`${this.c.mwUrl}/v2/login`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), timeoutMs });
     const out = json as { access_token?: string; expires_in?: number } | null;
     if (status !== 200 || !out?.access_token) throw new YemeksepetiHttpError(status, `giriş olmadı (${explain(status, json)})`);
     this.token = { value: out.access_token, expiresAt: Date.now() + Math.max(60, (out.expires_in ?? 1800) - 60) * 1000 };
@@ -357,6 +357,13 @@ export class YemeksepetiClient {
     throw new YemeksepetiHttpError(401, 'kimlik reddedildi');
   }
 
+  /**
+   * Bağlantı sınaması: yalnız giriş isteği (`POST /v2/login`), her seferinde yeniden. Jeton alır; siparişe, gelen
+   * kutusuna ve restoranın açık/kapalı durumuna dokunmaz (kabul ve ret çağrılarından önce zaten yapılan istek)
+   */
+  async probe(timeoutMs?: number): Promise<void> {
+    await this.login(timeoutMs);
+  }
 }
 
 // ─── Aktarıcı (AsilPOS Uzaktan) ───────────────────────────────────────────────
@@ -451,6 +458,11 @@ export function yemeksepetiAdapter(c: YemeksepetiConfig, client = new Yemeksepet
     platform: 'yemeksepeti',
     label: PLATFORM_LABEL.yemeksepeti,
     configured: () => yemeksepetiConfigured(c),
+    /**
+     * Bağlantı sınaması: middleware'e giriş (kullanıcı adı ve parolayı Yemeksepeti doğrular). Restoranın POS kimliği
+     * bu istekle sınanmaz (giriş onu sormaz); aktarıcıya (AsilPOS Uzaktan) da gidilmez, o yoklamada görünür
+     */
+    probe: (timeoutMs) => client.probe(timeoutMs),
     async poll(_since, now) {
       const items = await fetchInbox(c);
       const orders: PlatformOrderPayload[] = [];

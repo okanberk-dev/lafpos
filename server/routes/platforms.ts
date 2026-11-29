@@ -20,6 +20,7 @@ import {
   savePlatformSettings,
   sendTestOrder,
 } from '../delivery/service';
+import { panelGorunumu } from '../sync/platform-sinama';
 
 /** Paket platformları: ayarlar, gelen siparişler, kabul / ret, deneme siparişi (shared/platforms.ts) */
 export const platformRoutes = new Hono<AppEnv>();
@@ -46,7 +47,8 @@ platformRoutes.get('/', (c) => {
   const all = platformSettings();
   const withCost = seesCommission(user);
   const settings = withCost ? all : (Object.fromEntries(PLATFORMS.map((p) => [p, withoutCommission(all[p])])) as Record<PlatformId, Omit<PlatformSettings, 'commissionPct'>>);
-  return c.json({ settings, orders: listPlatformOrders(db), live: liveStatus(), acceptors: autoAcceptors(db) });
+  // `panel`: anahtarı Asil yönetim panelinden gelen platformların sınama sonucu (sabit kod ve zaman; değer taşımaz)
+  return c.json({ settings, orders: listPlatformOrders(db), live: liveStatus(), acceptors: autoAcceptors(db), panel: panelGorunumu() });
 });
 
 function withoutCommission({ commissionPct: _, ...rest }: PlatformSettings): Omit<PlatformSettings, 'commissionPct'> {

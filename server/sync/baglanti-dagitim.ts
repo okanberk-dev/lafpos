@@ -4,12 +4,15 @@ import { db, schema } from '../db/client';
 import { env } from '../env';
 import { settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { Effects } from '../lib/effects';
+import { HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { kasaSubesi } from '../lib/sube';
 import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { envDegeri, yeniAdlarla } from '@shared/pos-env';
+import { PANEL_ADI } from '@shared/platform-panel';
 import { applyPanelKeys } from './platform-anahtar';
+import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
 /**
  * Kasanın Uzaktan ve site bağlantısı ladmin'den (docs/03-ENTEGRASYON.md §4b "Anahtar değişimi"): kasa 10 dakikada bir
@@ -21,7 +24,10 @@ import { applyPanelKeys } from './platform-anahtar';
  *
  * Aynı yanıtın `platform` bölümü (paket servis anahtarları, Asil yönetim panelinden; docs/03-ENTEGRASYON.md §4b) ayrı
  * yoldan gider: bekletilmez, ayarlar dosyasına yazılmaz, hemen uygulanır (server/sync/platform-anahtar.ts
- * `applyPanelKeys`). Yeni istek yok: platform anahtarları bu 10 dakikalık soruyla gelir.
+ * `applyPanelKeys`). Yeni istek yok: platform anahtarları bu 10 dakikalık soruyla gelir; kasanın raporu (`psurum`:
+ * uyguladığı panel sürümü, `pdurum`: platform başına mod ve sınama sonucu; yalnız sabit kodlar) aynı sorunun sorgusunda
+ * gider. Sorunun ardından bağlantı sınaması arka planda koşar (server/sync/platform-sinama.ts); sonucu bir sonraki
+ * soruyla raporlanır. Daha hızlısı: Yönetim › Bağlantı bilgileri › "Panelden şimdi al" (`paneldenSimdiAl`).
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -88,11 +94,18 @@ function panelPlatform(json: unknown, now?: number) {
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
+interface SoruSecenekleri {
+  fetchImpl?: typeof signedFetch;
+  now?: number;
+}
+
 /**
- * ladmin'e sorar; değişen bağlantıyı bekletir. lafmaliyet bağlantısı yoksa ya da şube seçilmediyse (yeni kasa, kurulum
- * bağlantısından önce) bir şey yapmaz: bağlantılar şubenindir
+ * Bağlantı sorusu (tek istek). lafmaliyet bağlantısı yoksa ya da şube seçilmediyse (yeni kasa, kurulum bağlantısından
+ * önce) sorulmaz, null: bağlantılar şubenindir. Sorguya kasanın raporu eklenir: `uygulanan` (bağlantı sürümü), `psurum`
+ * ve `pdurum` (paket servis anahtarları; kasa panelden değer almadıysa yok). İmza gönderilen adresin tamamını kapsar;
+ * eski panel bilmediği alanı okumaz
  */
-export async function pullConnections(opts: { fetchImpl?: typeof signedFetch; now?: number } = {}): Promise<Bekleyen | null> {
+async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unknown; applied: string } | null> {
   if (!env.lafmaliyetUrl || env.lafmaliyetToken.length < 32) return null;
   const sube = kasaSubesi();
   if (!sube) return null;
@@ -100,7 +113,24 @@ export async function pullConnections(opts: { fetchImpl?: typeof signedFetch; no
   url.searchParams.set('sube', sube);
   const applied = getSyncState<{ surum: string }>(UYGULANAN)?.surum ?? '';
   if (applied) url.searchParams.set('uygulanan', applied);
+  const rapor = panelRaporu();
+  if (rapor.psurum) url.searchParams.set('psurum', rapor.psurum);
+  if (rapor.pdurum) url.searchParams.set('pdurum', rapor.pdurum);
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
+  return { ...res, applied };
+}
+
+/**
+ * ladmin'e sorar; değişen bağlantıyı bekletir, paket servis anahtarlarını hemen uygular. lafmaliyet bağlantısı yoksa ya
+ * da şube seçilmediyse bir şey yapmaz
+ */
+export async function pullConnections(opts: SoruSecenekleri = {}): Promise<Bekleyen | null> {
+  const res = await sor(opts);
+  return res ? isle(res, opts) : null;
+}
+
+function isle(res: { status: number; json: unknown; applied: string }, opts: SoruSecenekleri): Bekleyen | null {
+  const { applied } = res;
   if (res.status !== 200) return bekleyenBaglanti();
   panelPlatform(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
@@ -143,14 +173,47 @@ export function applyPendingConnections(now = Date.now()): boolean {
   return true;
 }
 
+/** "Panelden şimdi al" en sık bu aralıkla (yeni düzenli istek değil: sahibin elle başlattığı tek soru) */
+export const PANELDEN_AL_ARALIK_MS = 30_000;
+let sonElleSoru = 0;
+
+/**
+ * Yönetim › Bağlantı bilgileri › "Panelden şimdi al": bağlantı sorusunu bir kez hemen yapar, paket servis anahtarlarını
+ * uygular ve panelden gelen platformların bağlantısını yeniden sınar (sonuç beklenir: ekran hemen gösterir). En sık 30
+ * saniyede bir (deneme başarısız olsa da sayılır). Bekleyen Uzaktan ve site anahtarları burada yazılmaz: onlar gün
+ * kapanınca, zamanlayıcının turunda (yazınca AsilPOS yeniden başlar). Hata iletileri değersizdir
+ */
+export async function paneldenSimdiAl(opts: SoruSecenekleri = {}): Promise<void> {
+  const now = opts.now ?? Date.now();
+  if (!panelBagli()) throw new HttpError(409, `${PANEL_ADI} bu kasaya bağlı değil: lafmaliyet adresi ve anahtarı Bağlantı bilgileri’nde tanımlı, şube seçili olmalı`, 'panel_bagli_degil');
+  const kalan = sonElleSoru + PANELDEN_AL_ARALIK_MS - now;
+  if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
+  sonElleSoru = now;
+  let res: Awaited<ReturnType<typeof sor>>;
+  try {
+    res = await sor(opts);
+  } catch {
+    // Hata nesnesi iletiye girmez (adres ya da yanıt parçası taşıyabilir)
+    throw new HttpError(502, `${PANEL_ADI}ne ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin`, 'panel_ulasilamadi');
+  }
+  if (!res || res.status !== 200) throw new HttpError(502, `${PANEL_ADI} yanıt vermedi${res ? ` (durum ${res.status})` : ''}; biraz sonra yeniden deneyin`, 'panel_yanit');
+  isle(res, opts);
+  await panelSinamaTuru({ zorla: true, now: opts.now });
+}
+
 let running = false;
-/** Zamanlayıcı: sor, gün kapalıysa uygula (hata kasayı durdurmaz) */
+/**
+ * Zamanlayıcı: sor, gün kapalıysa uygula (hata kasayı durdurmaz). Ardından paket servis bağlantı sınaması arka planda:
+ * beklenmez (satış ve gün sonu bu yoldan geçmez), soru yanıtsız kalsa da koşar (ulaşılamayan platform eldeki değerlerle
+ * yeniden denenir; panel kapalıyken de)
+ */
 export async function connectionsTick() {
   if (running) return;
   running = true;
   try {
     await pullConnections().catch((e) => console.error('[bağlantı] ladmin sorulamadı', e instanceof Error ? e.message : e));
     applyPendingConnections();
+    void panelSinamaTuru();
   } finally {
     running = false;
   }

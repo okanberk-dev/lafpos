@@ -203,11 +203,37 @@ Son güncelleme: 29 Kasım 2026.
   derin bağlantılar, açılış verisinde `branchId`; C3 (`ext_removed_at`), `homeBranch` ve Tükendi notu ayrı adımlar.
   **Canlıda bakılacak:** sitenin `SITE_BRANCHES`'inde kasanın şubesi yoksa kasa herkese açık menüyü şubesiz okur ve
   günlüğe "site herkese açık menüde şubeyi tanımadı" yazar.
+- **29 Kasım 2026: paket servis anahtarları Asil yönetim panelinden gelir, bağlantı kurulunca platform kendiliğinden
+  açılır.** Sahibin sözü: "ladmin üzerinden yazalım, bağlantı kursun, otomatik yansısın" ve "API'sini girer girmez
+  aktifleştir". Trendyol Go ve Yemeksepeti bilgileri panelde Şube ayarları › Paket servis bağlantıları'na girilir; kasa
+  10 dakikalık bağlantı sorusunun yanıtından alır (yeni düzenli istek yok), platforma tek ve yan etkisiz istekle sınar
+  (Trendyol Go: yoklamanın ilk isteği; Yemeksepeti: middleware'e giriş), sınama geçince platformu bir kez kendiliğinden
+  açar; kasada elle kapatılan platform aynı değerlerle yeniden açılmaz. Neden kasada Paket platformları'nda ve Bağlantı
+  bilgileri'nde yazar, panele `psurum` ve `pdurum` ile gider (yalnız sabit kodlar). Bağlantı bilgileri'nde "Panelden
+  şimdi al" (yalnız patron, en sık 30 sn). Eski kural ("modu açmak sahibin kararı") panelden gelen anahtar için
+  değişti; AsilPOS Uzaktan'dan (Vercel) gelen anahtar eskisi gibi platformu açmaz, kapatmak kasada her zaman mümkün.
+  `docs/03-ENTEGRASYON.md` §4b "Paket servis bağlantıları", `docs/PAKET-PLATFORMLARI.md` "Anahtarlar Asil yönetim
+  panelinden", `tests/platform-anahtar-panel.test.ts`. Panel payı: lafmaliyet #209 (panel önce yayına girer).
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
 
+- **Paket servis anahtarları panelden (29 Kasım 2026): ilk gerçek deneme Trendyol Go Yemek ile Tuzla'da.** Bugüne dek
+  yalnız sahte sunucuyla denendi; gerçek Trendyol'a hiç istek atılmadı. Sıra: Tuzla'nın kasası bu sürümde ve panel
+  payı yayında olmalı; panelde Tuzla › Şube ayarları › Paket servis bağlantıları'na Trendyol satıcı no, API anahtarı
+  ve gizli anahtar girilir; kasada Yönetim › Bağlantı bilgileri › Trendyol Go kartında "Panelden şimdi al"a basılır
+  (ya da 10 dakika beklenir). Bakılacaklar: (1) kart "Kaynak: Asil yönetim paneli" ve "Bağlantı sınandı, platform
+  açık" diyor mu; (2) Paket platformları'nda Trendyol Go Canlı ve rozet "Bağlı" oldu mu (ilk yoklama 20 saniyede);
+  (3) panelde şubenin kartı en geç 10 dakika sonra "Kasa aldı · bağlantı kuruldu, platform açık" diyor mu;
+  (4) Trendyol satıcı panelinden bir test siparişi kasaya düşüyor, zil çalıyor mu; (5) bilerek yanlış gizli anahtar
+  girilince kasa "Trendyol Go bu bilgileri kabul etmedi" diyor ve platform kapalı kalıyor mu (Trendyol'un yanlış
+  anahtara 401 mi başka kod mu döndüğü ilk kez burada görülecek; 401 ve 403 dışındaki kod "beklenmeyen yanıt" diye
+  görünür); (6) platform kasada kapatılınca 10 dakika sonra kendiliğinden açılmıyor mu. Yemeksepeti'nde sınama yalnız
+  kullanıcı adı ve parolayı doğrular: restoranın POS kimliği ve aktarıcı ilk gerçek siparişte görülür.
+  **Dikkat:** panel eski sürüme döndürülürse yanıtta `platform` bölümü olmaz; kasalar bunu "silindi" sayar, panelden
+  gelen değerleri bırakır ve başka değeri olmayan Canlı platformu kapatır (panel yeniden ileri alınınca kendiliğinden
+  açılır).
 - **İlk kurulum:** AsilPOS-Kurulum.exe (ya da sitede İndir) ile kurulum; Yönetim › Bağlantı bilgileri › "Hazır
   satırları yapıştır"a bağlantı satırları (aşağıda; "deneme bittikten sonra" notlu satırlar o an atlanır). Genel
   bakış'taki Kurulum kartı adımları sırayla gösterir. İlk gerçek Windows'ta bakılacak: kaydedince bekçinin sunucuyu

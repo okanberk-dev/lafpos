@@ -59,6 +59,8 @@ const ACTION_LABEL: Record<string, string> = {
   'auth.global_lock': 'Giriş kilidi',
   'auth.pin_lock': 'PIN kilidi',
   'ayar.baglanti': 'Bağlantı bilgileri',
+  'ayar.platform-anahtar': 'Platform anahtarı',
+  'ayar.platform-sinama': 'Platform bağlantı sınaması',
   'ayar.yazici': 'Fiş yazıcısı',
   'cash.giris': 'Kasaya giriş',
   'cash.harcama': 'Kasadan harcama',

@@ -165,6 +165,41 @@ const KASA_BILGISAYARI_ORNEK = {
     OGE('dokunmatikKlavye', 'kullanici', 'Dokunmatik klavye', 'Fiziksel klavye takılı değilken ekran klavyesi açılır', 'uygulandi'),
   ],
 };
+/**
+ * Paket servis anahtarları Asil yönetim panelinden (29 Kasım 2026): e2e sunucusu panele bağlı değil, platforma da
+ * gitmez; bağlantı sınamasının sonucu sayfada taklit edilir (sunucunun yanıtına yalnız `panel` eklenir, sunucuya yazma
+ * gitmez). En uzun cümleler (Yemeksepeti'nde eksik bilgi, Trendyol Go'da reddedilen bilgi) dar ekranda taşmamalı;
+ * "Panelden şimdi al" dokunmatikte 44 px olmalı
+ */
+const PANEL_ORNEK = () => {
+  const at = Date.parse('2026-11-29T15:42:00+03:00');
+  return { bagli: true, otomatik: true, platformlar: { trendyol: { mod: 'kapali', sonuc: 'yetki', at }, yemeksepeti: { mod: 'kapali', sonuc: 'eksik', at } } };
+};
+const platformPanelDurumu = state('/yonetim/platformlar', 'panel-durumu', async (page) => {
+  await page.route('**/api/platforms', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), panel: PANEL_ORNEK() } });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-panel-durum]').first().waitFor({ timeout: 8000 });
+});
+const baglantiPanelden = state('/yonetim/baglanti-bilgileri', 'panelden', async (page) => {
+  await page.route('**/api/admin/baglanti', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    const json = await res.json();
+    const panel = PANEL_ORNEK();
+    // Değerler panelden gelmiş gibi: kaynak satırı ve alanların "Panelden · tanımlı" yazısı
+    for (const g of json.groups) if (g.id in panel.platformlar) g.fields = g.fields.map((f) => ({ ...f, set: true, value: null, source: 'panel' }));
+    await route.fulfill({ response: res, json: { ...json, bulut: { ...json.bulut, panelAt: panel.platformlar.trendyol.at }, panel } });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const button = page.locator('[data-panelden-al]').first();
+  await button.waitFor({ timeout: 8000 });
+  await button.scrollIntoViewIfNeeded();
+});
+
 const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (page) => {
   await page.route('**/api/admin/kasa-bilgisayari', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: KASA_BILGISAYARI_ORNEK }) : route.abort()));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -557,7 +592,9 @@ const ROUTES = {
     yazarkasaKurulum,
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
+    platformPanelDurumu,
     '/yonetim/baglanti-bilgileri',
+    baglantiPanelden,
     '/yonetim/ag',
     '/yonetim/ayarlar',
     kasaBilgisayari,

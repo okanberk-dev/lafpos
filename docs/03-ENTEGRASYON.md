@@ -1431,6 +1431,99 @@ GET <Uzaktan adresi>/api/health   (oturumsuz)
 silinirse kasalar kesilir). Sağlıktaki `onceki: true` bütün kasalar uyguladıktan sonra da duruyorsa `_ONCEKI` unutulmuştur.
 Eski Uzaktan (bu alanlardan önceki sürüm) ikisini de göndermez: başlıksız 2xx ve alansız sağlık "bilinmiyor" sayılır.
 
+**Paket servis bağlantıları (29 Kasım 2026).** Sahibin isteği: _"ladmin üzerinden yazalım, bağlantı kursun, otomatik
+yansısın"_ ve _"API'sini girer girmez aktifleştir"_. Sahip Trendyol Go ve Yemeksepeti değerlerini panelde (Asil yönetim
+paneli) Şube ayarları › Paket servis bağlantıları'na girer; kasa onları **aynı 10 dakikalık bağlantı sorusunun**
+yanıtından alır, bağlantıyı sınar ve platformu kendiliğinden açar. Yeni düzenli istek yoktur. Kod:
+`server/sync/platform-anahtar.ts` (`applyPanelKeys`), `server/sync/platform-sinama.ts`, `shared/platform-panel.ts`;
+kasadaki anlatım `docs/PAKET-PLATFORMLARI.md` "Anahtarlar Asil yönetim panelinden".
+
+_Yanıt (panel → kasa):_ var olan yanıta bir bölüm eklenir.
+
+```
+200 { "ok": true, "surum": "…", "baglanti": { … },
+      "platform": { "sube": "tuzla", "surum": "<16 onaltılık>", "otomatik": true,
+                    "anahtarlar": { "TRENDYOL_SUPPLIER_ID": "…", "TRENDYOL_API_KEY": "…", "TRENDYOL_API_SECRET": "…",
+                                    "TRENDYOL_EXECUTOR_EMAIL": "…", "YEMEKSEPETI_MW_URL": "…", "YEMEKSEPETI_USERNAME": "…",
+                                    "YEMEKSEPETI_PASSWORD": "…", "YEMEKSEPETI_REMOTE_ID": "…" } } }
+```
+
+- `platform` yalnız imzadaki kasa anahtarının şubesinindir; şubede hiç kayıtlı değer yoksa bölüm hiç gitmez. Kasa `sube`
+  kendi şubesi değilse hiçbir şey uygulamaz (ikinci kilit); `anahtarlar` AsilPOS Uzaktan'ın süzgecinden geçer
+  (`cleanCloudKeys`: yalnız bu sekiz ad, dolu ve alanın kuralına uyan).
+- `surum` yalnız değerlerin özetidir (`otomatik` özete katılmaz).
+- `otomatik`: şubenin "Anahtar gelince platformu kendiliğinden aç" işareti (panelde şube başına, varsayılan açık). Alan
+  yoksa (eski panel) kasa `false` sayar: mod değişmez.
+- Öncelik platform başınadır: panelde değeri olan platformun bütün değerleri panelden gelir, AsilPOS Uzaktan'ınkiler o
+  platformda kullanılmaz; panelde değeri olmayan platform Uzaktan'daki ya da yerel değerlerle sürer.
+
+_Sorgu (kasa → panel):_ kasanın raporu, `sube` ve `uygulanan`'ın yanında iki alan.
+
+```
+GET …/api/panel/pos/baglanti?sube=tuzla&uygulanan=<sürüm>&psurum=<16 onaltılık>&pdurum=trendyol:canli:ok,yemeksepeti:kapali:yetki
+```
+
+- `psurum`: kasanın uyguladığı `platform.surum`. Kasa panelden değer almadıysa `psurum` da `pdurum` da gönderilmez
+  (eski panel bu alanları hiç görmez).
+- `pdurum`: yalnız değerleri panelden gelen platformlar, virgülle ayrılmış `<platform>:<mod>:<sonuc>`.
+  platform `trendyol` | `yemeksepeti`; mod `kapali` | `deneme` | `canli`; sonuc:
+
+  | Kod | Anlamı | Kasa yeniden dener mi |
+  | --- | --- | --- |
+  | `ok` | bağlantı sınandı, platform bilgileri kabul etti | hayır |
+  | `bekliyor` | henüz sınanmadı (değer bu soruda geldi; sonuç sonraki soruda) | evet, her soruda |
+  | `yetki` | platform bilgileri reddetti (401, 403) | yeni değer gelene dek hayır |
+  | `ag` | platforma ulaşılamadı (ağ, zaman aşımı, 408, 5xx, beklenen biçimde olmayan yanıt) | evet, her soruda (10 dk) |
+  | `eksik` | zorunlu alan eksik: bağlantı tanımlı değil, istek atılmadı (Yemeksepeti'nde AsilPOS Uzaktan'ın kurulu olmaması da) | yeni değer gelene dek hayır |
+  | `hata` | başka hata (400, 404, 429 gibi) | yeni değer gelene dek hayır |
+  | `elle` | sınama geçmişti, platform kasada elle kapatıldı; kendiliğinden yeniden açılmaz | hayır |
+
+- Sorguya değer, anahtar ya da serbest hata metni girmez: yalnız bu sabit kodlar. Panel `psurum`'u `^[0-9a-f]{16}$`,
+  `pdurum`'u en çok 200 karakter ve öğe başına `^(trendyol|yemeksepeti):(kapali|deneme|canli):(ok|bekliyor|yetki|ag|eksik|hata|elle)$`
+  ile doğrular; bozuk öğe yok sayılır, istek yine 200 döner.
+- İki yönde eski sürüm: imza gönderilen adresin tamamını kapsar (kasa yeni alanları da imzalar), eski panel bilmediği
+  alanı okumaz (yalnız `sube` ve `uygulanan`); eski kasa yanıttaki `platform`'u okumaz (`dagitimFarki` yalnız `ok`,
+  `surum`, `baglanti`).
+
+_Kasa davranışı:_
+
+1. **Uygulama.** Değerler yerel kopyaya (`platform-anahtarlari.json`, 0600; veritabanına ve yedeğe girmez) yazılır,
+   değişen platformun bağdaştırıcısı hemen yeniden kurulur; gün sonu beklenmez, sunucu yeniden başlamaz. Denetim kaydı
+   `ayar.platform-anahtar` (alan adları ve "kaynak: Asil yönetim paneli"; değer değil).
+2. **Sınama.** Bir platformun değerleri ilk kez gelince ya da değişince (o platformun değerlerinin parmak izi değişti)
+   kasa platforma **tek, yan etkisiz** istek atar (zaman aşımı 5 sn):
+   - Trendyol Go: yoklamanın ilk isteğinin aynısı, tek sayfa: `GET /integrator/order/meal/suppliers/{satıcı no}/packages`
+     (`packageStatuses=Created`, son 10 dakikanın değişiklik penceresi). Yalnız okur; dönen paket kasaya yazılmaz (onu
+     yoklama alır). Sınama geçtiyse yoklamanın isteği de geçer: aynı adres, aynı kimlik, aynı sorgu.
+   - Yemeksepeti: middleware'e giriş, `POST {middleware}/v2/login` (yanıtı 200, 401, 500 ya da 502). Jeton alır;
+     siparişe, gelen kutusuna ve restoranın açık/kapalı durumuna dokunmaz. Restoranın POS kimliği bu istekle sınanmaz
+     (giriş onu sormaz) ve aktarıcıya (AsilPOS Uzaktan) gidilmez: ikisi ilk siparişte ve yoklamada görünür.
+   - Var olan yoklama (`poll`) sınama için kullanılmaz: Trendyol Go'da iki ayrı liste okur ve sipariş kaydı açar,
+     Yemeksepeti'nde platforma değil aktarıcıya gider (platformun kimliğini sınamaz).
+   Parmak izi değer taşımayan kısa özettir (HMAC-SHA256'nın ilk 16 onaltılığı; anahtarı kasaya özgü, yalnız yerel
+   dosyada duran tuz). Durum `sync_state` `platform.panel`'dedir: parmak izi, sonuç kodu, zaman, iki işaret.
+3. **Kendiliğinden açma.** Sınama geçti, `otomatik` açık ve platform Kapalı ise mod Canlı olur (elle geçişin koşulları:
+   bağdaştırıcı var ve tanımlı; ayar, denetim kaydı ve olay tek işlemde). Denetim kaydı `platform.settings`, uyarı:
+   "Trendyol Go kendiliğinden açıldı: Asil yönetim panelinden anahtar geldi, bağlantı sınandı". Karar parmak izi başına
+   **bir kez** verilir: sahip kasada kapatırsa sonraki sorularda yeniden açılmaz (rapor `elle`). Yeniden açmak: kasada
+   elle açmak ya da panelde değeri değiştirip kaydetmek (değişen değer yeni denemedir). Deneme modundaki ya da zaten
+   Canlı olan platformun modu değişmez; `otomatik` kapalıyken de sınanır ve raporlanır, mod değişmez (işaret sonradan
+   açılsa da aynı değerlerle açılmaz).
+4. **Sınama geçmezse** mod değişmez; neden kasada Yönetim › Paket platformları'nda ve Bağlantı bilgileri'ndeki platform
+   kartında sade Türkçe görünür, panele `pdurum` ile gider. Sonuç değişince denetim kaydı `ayar.platform-sinama`
+   (sahibin düzeltmesi gerekenler uyarı); platformun hata metni saklanmaz.
+5. **Panelden silinince** kasa o platformda AsilPOS Uzaktan'daki ya da yerel değerlere döner. Kalan değerlerle bağlantı
+   tanımlı değilse ve platform Canlı ise Kapalı yapılır ("Trendyol Go kendiliğinden kapatıldı: anahtarlar Asil yönetim
+   panelinden silindi"). Değerler yeniden girilirse ilk kez gelmiş sayılır. Yanıtta `platform` bölümünün olmaması
+   "silindi" demektir: panel eski sürüme döndürülürse kasalar panelden gelen değerleri bırakır.
+6. **Panelden şimdi al.** Yönetim › Bağlantı bilgileri'nde Trendyol Go ve Yemeksepeti kartlarındaki düğme bağlantı
+   sorusunu bir kez hemen sorar, değerleri uygular ve panelden gelen platformları yeniden sınar (sonucu bekler, ekranda
+   gösterir): `POST /api/admin/baglanti/panelden-al`, yalnız patron, en sık 30 saniyede bir (429). Bekleyen Uzaktan ve
+   site anahtarlarını yazmaz (onlar gün kapanınca, zamanlayıcının turunda).
+7. **Satış etkilenmez.** Sınama bağlantı turunun ardından arka planda koşar; hata yutulur ve duruma yazılır. Kasa
+   internetsizken ya da panel 5xx verirken tur sessizce geçer; `ag` sonucu eldeki değerlerle sonraki turda yeniden
+   denenir (panel yanıt vermese de).
+
 **Çok şube:** panel şubeyi kasanın anahtarından tanır (§4 "Şube"): her şubenin kasası kendi kurulum koduyla (ya da kasa
 açılışında ladmin girişiyle, §4d) kendi anahtarını alır. Yanlış şubeyle gelen gün `wrong_branch` ile kasada bekler,
 günde bir yeniden denenir (§4c).
@@ -1597,6 +1690,7 @@ kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski
 | Karaoke rezervasyonları (§2.4) | `karaoke` işareti değişince ya da gün dönünce, gün açıkken en sık 5 dk ("Online siparişleri çek" kapalıyken de); oda kutusu açılınca ve sayaç dururken liste geride kaldıysa; elle (en sık 30 sn); gece yok; planda oda yoksa hiç | küçük okuma |
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
+| ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` alan gün günde bir | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |

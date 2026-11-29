@@ -105,6 +105,16 @@ ekran `src/pages/admin/ConnectionsAdmin.tsx`, testler `tests/baglanti.test.ts` (
   bekleyen kurulum kodu, son denemenin saati ve hatası (kalıcı hata: ladmin › Şubeler'den yeni bağlantı; geçici hata:
   kod durdukça 5 dakikada bir yeniden denenir) ve Merkez kapalıyken (`ASILPOS_MERKEZ_URL=0`) Marina dışındaki şubenin
   uyarısı. Görmek ayar yetkisiyle; kod ve anahtar gösterilmez (`docs/03-ENTEGRASYON.md` §4c).
+- **Paket servis anahtarları Asil yönetim panelinden** (29 Kasım 2026; `docs/PAKET-PLATFORMLARI.md` "Anahtarlar Asil
+  yönetim panelinden"): Trendyol Go ve Yemeksepeti bilgileri kasaya yazılmaz, panelde Şube ayarları › Paket servis
+  bağlantıları'na girilir. Platform kartı kaynağı söyler: **"Kaynak: Asil yönetim paneli · son alım SS:DD"** (alanlar
+  "Panelden · tanımlı" yazar; değer gösterilmez), altında bağlantı sınamasının sonucu sade bir cümleyle ("Bağlantı
+  sınandı, platform açık", "Trendyol Go bu bilgileri kabul etmedi: Asil yönetim panelindeki değerleri kontrol edin"…).
+  Panelde değeri olmayan platform eskisi gibi "Kaynak: bulut" ya da "Kaynak: yerel" der.
+- **Panelden şimdi al** (Trendyol Go ve Yemeksepeti kartlarında, yalnız patrona ve kasa panele bağlıyken görünür): kasa
+  panele 10 dakikada bir sorar; düğme soruyu bir kez hemen sorar, gelen anahtarı uygular, bağlantıyı sınar ve sonucu
+  bildirimde ve kartta gösterir. Sınama geçerse platform kendiliğinden açılır. En sık yarım dakikada bir (düğme o sürede
+  bekler; sunucu da 429 döner). Uç `POST /api/admin/baglanti/panelden-al`; testler `tests/platform-anahtar-panel.test.ts`.
 
 **Kurulum dosyasını derlemek** (macOS, Linux ya da Windows): `npm run kurulum:windows`; gereken NSIS
 (`brew install makensis`, `apt install nsis`; Windows'ta NSIS 3, PATH'te değilse `Program Files\NSIS`'te aranır,
