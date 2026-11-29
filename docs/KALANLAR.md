@@ -192,6 +192,17 @@ Son güncelleme: 29 Kasım 2026.
   kesilir. Gün sonunda satır "Telefondaki uygulamanın toplamı" der. Z ve ladmin paketi değişmedi
   (`docs/04-YAZARKASA.md` §10). **Kafede bakılacak:** Marina'da ilk telefon yemek kartı satışı (§10.1); basılı gün sonu
   rehberi yeniden basılmalı (adım "Yemek kartlarının gün toplamını alın").
+- **29 Kasım 2026: sitede açılan yeni ürün kasaya bir iki dakikada gelir** (menü yönetimi tasarımının A4 adımının
+  çekirdeği). Sahibin sözü: "ladmin'den ürün ekleyince yansımadı AsilPOS'a; … anlık yansısın". Yeni ürün yalnız herkese
+  açık listeden oluşur; CDN'deki liste eskiyse 15 dakikalık yoklamaya kalıyordu (1-17 dk). Herkese açık menü kasanın
+  şubesiyle (`?branch=`) okunur; sinyalin değişen `menu` işareti eşitlemeyi işarete bağlı adresle (`&m=<işaret>`,
+  ETag'siz) yaptırır, elle "Siteyle eşitle" `&m=<zaman>` ile; `cdnStale` yeni ürünü de sayar (2 dk sonra bir kez, aynı
+  kalemler için bir kez). Gün açıkken en geç ~1,5 dk. Kural 6'nın metni netleşti, yeni istisna yok
+  (`docs/03-ENTEGRASYON.md` §2 "Şube", §2.1, §5; `tests/menu-yeni-urun.test.ts`). Marina'da artık Tuzla'da tükenen ürün
+  "CDN bayat" sayılmaz. **Kalan (tasarımın A4'ü):** "Menüyü yenile" düğmesi (`POST /api/sync/menu/refresh`), panele
+  derin bağlantılar, açılış verisinde `branchId`; C3 (`ext_removed_at`), `homeBranch` ve Tükendi notu ayrı adımlar.
+  **Canlıda bakılacak:** sitenin `SITE_BRANCHES`'inde kasanın şubesi yoksa kasa herkese açık menüyü şubesiz okur ve
+  günlüğe "site herkese açık menüde şubeyi tanımadı" yazar.
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 

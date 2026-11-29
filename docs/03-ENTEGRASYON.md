@@ -60,12 +60,19 @@ kasa imzalı uçlara hiç gitmez, §4c; `server/sync/laffogato-link.ts`):
   düzeltme sitenin panelinde (Masalar › masa › Düzenle › Şube).
 - Karaoke odası Tuzla'dadır: başka şube adına site boş liste (`complete: true`) verir.
 - Fiyat sitenindir; AsilPOS yazamaz. 23 Kasım 2026'dan beri (laffogato #301) şubenin kendi satış fiyatı olabilir: imzalı
-  okumada fiyat kasanın şubesinde **şu an geçerli** fiyattır, herkese açık menü ise Tuzla'nın (ana şube) fiyatıdır.
-  Ayrıntı §2.1 "Şube fiyatı".
+  okumada fiyat kasanın şubesinde **şu an geçerli** fiyattır. Herkese açık menü şubesiz okunursa Tuzla'nın (ana şube)
+  fiyatıdır. Ayrıntı §2.1 "Şube fiyatı".
+- **Herkese açık menü de şubeyle** (29 Kasım 2026; site 23 Kasım'dan beri kabul eder): `GET /api/mobile/v1/menu?branch=<id>`
+  (anahtarsız uç, imza yok). Liste o şubenin Satışta / Tükendi'si ve o an geçerli fiyatıyla gelir; ana şube (Tuzla) için
+  yanıt şubesizle aynıdır. Şube seçilmemiş kasa şubesiz okur. Site şubeyi tanımıyorsa (`SITE_BRANCHES`'te yok; 400
+  `invalid_branch`) kasa o süreç boyunca şubesiz okur (bugünkü gibi; uyarı günlüğe). Şubeyi yok sayan eski site Tuzla'nın
+  listesini verir: davranış öncekiyle aynıdır. Ayrıntı §2.1.
 
 ### 2.1 Herkese açık menü
 
-`GET {LAFFOGATO_URL}/api/mobile/v1/menu` · `If-None-Match: <son ETag>` · anahtar gerekmez.
+`GET {LAFFOGATO_URL}/api/mobile/v1/menu?branch=<kasanın şubesi>` · `If-None-Match: <son ETag>` · anahtar gerekmez.
+Şube yoksa sorgusuz (§2 "Şube"). ETag durum kaydında adresinin şubesiyle tutulur (`laffogato.menu` `etagBranch`; alanı
+olmayan eski kayıt şubesiz adresindir): yoklama onu yalnız aynı şubenin adresine gönderir.
 
 - CDN'den gelir (`s-maxage=60, stale-while-revalidate=60`; 21 Kasım 2026'da sitenin kodundan doğrulandı). CDN'deki kopya eskiyince istek sitenin veritabanını
   okur (laffogato `listMenuItems`); Neon 5 dakika boşta kalınca uyuduğu için her ıska bir uyanmadır, gece
@@ -75,10 +82,18 @@ kasa imzalı uçlara hiç gitmez, §4c; `server/sync/laffogato-link.ts`):
   açılınca (ya da yeniden açılınca) bir kez. AsilPOS siteye kendi Satışta yazımını yaptıktan (Tükendi, Satışa aç,
   porsiyon) 5 saniye sonra bir kez: site o an zaten uyanık; bekleyen bir eşitleme varsa ya da son 20 saniyede
   eşitlendiyse bu eşitleme kurulmaz (işaret eşitlemesi onu kapsar). Ayrıca "Siteyle eşitle" düğmesi. **Sitede fiyat
-  ya da Satışta değişince** (sitenin menü formu ya da lafmaliyet panelinin yazımı) 20 saniyelik sipariş sürüm
-  sinyalindeki `menu` işareti değişir; AsilPOS gün açıkken 1 saniye sonra ETag'siz eşitler, **işaret eşitlemeleri arası
-  en az 60 saniye**: art arda düzenlemeler (lafmaliyet'ten 30 fiyat) sonda tek eşitlemede toplanır (`server/jobs.ts`
-  `MARKER_SYNC_MIN_MS`). **Gece** (açık gün yokken) işaret değişse de istek gitmez; gün açılınca bir kez ETag'siz.
+  ya da Satışta değişince, ya da yeni ürün açılınca** (sitenin menü formu ya da lafmaliyet panelinin yazımı) 20 saniyelik
+  sipariş sürüm sinyalindeki `menu` işareti değişir; AsilPOS gün açıkken 1 saniye sonra ETag'siz eşitler, **işaret
+  eşitlemeleri arası en az 60 saniye**: art arda düzenlemeler (lafmaliyet'ten 30 fiyat) sonda tek eşitlemede, en yeni
+  işaretle toplanır (`server/jobs.ts` `MARKER_SYNC_MIN_MS`). **İşarete bağlı adres** (29 Kasım 2026): bu eşitleme herkese
+  açık menüyü `?branch=<şube>&m=<işaretin değeri>` ile okur. Site `m`'yi yok sayar, yanıt aynıdır; CDN için yeni bir
+  adrestir, eski kopya atlanır ve istek sitenin o yazımla zaten uyanık veritabanından okunur. Sitede açılan yeni ürün
+  yalnız herkese açık listeden oluştuğu için CDN'deki eski liste onu 15 dakikalık yoklamaya bırakırdı (1-17 dk); şimdi
+  gün açıkken sinyal (≤ 20 sn) ve işaret eşitlemesiyle (≤ 60 sn) en geç ~1,5 dakikada gelir. Aynı işaret ikinci istek
+  doğurmaz. **Gece** (açık gün yokken) işaret değişse de istek gitmez; gün açılınca bir kez ETag'siz, son işaretin
+  adresiyle. Elle "Siteyle eşitle" (önizleme ve uygula) da ETag'siz ve zamana bağlı adresle (`&m=<zaman>`) okur. 15
+  dakikalık yoklama, gün açılışındaki yoklama, kendi Satışta yazımından sonraki eşitleme ve fiyat anı eşitlemesi `m`'siz
+  kalır.
   Sitenin her yayını (deploy) genel işaretleri yeniler (laffogato işaret anahtarı `VERCEL_DEPLOYMENT_ID` içerir):
   `karaoke` değişir (bir karaoke okuması); `version` ve `menu` şubenin özetidir (aşağıda "Sipariş sürüm sinyali"),
   içerik aynıysa değişmez, özet okunamadıysa genel işarete döner ve bir eşitleme olur (gece hiçbir şey). Eski site işareti göndermez:
@@ -88,12 +103,12 @@ kasa imzalı uçlara hiç gitmez, §4c; `server/sync/laffogato-link.ts`):
   ürünün (sitede Tükendi, ya da yeniden açıldı ama CDN henüz eski) fiyatı da panelden yazılır; önizleme bunu "fiyat" ve
   "boy" diye gösterir. Panel alınamazsa var olan bağlı ürünün fiyatı değişmez (son imzalı fiyat kalır, aşağıda "Şube
   fiyatı"); yalnız yeni ürün herkese açık menünün fiyatıyla oluşur, sonraki imzalı okuma düzeltir. Anahtar yoksa fiyat
-  herkese açık menünün (Tuzla'nın) fiyatıdır.
+  herkese açık menünün fiyatıdır (kasanın şubesinin; şubesiz ya da eski sitede Tuzla'nın).
 - **Şube fiyatı** (sahibin 23.11.2026 kararı 1; laffogato #301, laffogato `docs/PANEL-MENU.md` "Şube fiyatı"): köşkün
   paneli (lafmaliyet) bir kalemin Marina'daki satış fiyatını bir andan itibaren yazar. Marina adına imzalı okumada
   `priceMinor` / `priceMinorL` o an Marina'da geçerli fiyattır: kasa onu hiçbir değişiklik yapmadan alır (yanındaki
-  `basePriceMinor`, `basePriceMinorL`, `priceFrom` okunmaz). Herkese açık menü Tuzla'nın fiyatıdır; bu yüzden imzalı
-  okuma alınamazsa (saat kayması, anahtar, site hatası, tanınmayan biçim, başka şubenin listesi) **var olan bağlı
+  `basePriceMinor`, `basePriceMinorL`, `priceFrom` okunmaz). Herkese açık menü CDN'de bayat olabilir, şubesiz ya da eski
+  sitede Tuzla'nın fiyatıdır; bu yüzden imzalı okuma alınamazsa (saat kayması, anahtar, site hatası, tanınmayan biçim, başka şubenin listesi) **var olan bağlı
   ürünün M ve L fiyatı herkese açık menüden yazılmaz**, son imzalı fiyat kalır (`applyMenu` `keep`; önizleme de "fiyat"
   / "boy" göstermez). Ad, KDV, görsel ve yeni ürünler yine uygulanır. Eşitleme uyarısı ve Yönetim › Site ve
   lafmaliyet'teki hata "Satışta ve fiyat bilgisi alınamadı, ürünlerin Satışta durumu ve fiyatı değişmedi: …" der, ETag
@@ -115,13 +130,18 @@ kasa imzalı uçlara hiç gitmez, §4c; `server/sync/laffogato-link.ts`):
   ilk eşitleme (ilk yoklama ya da gün açılışı) bir kez ETag'siz olur (`processSynced`): menü işareti ve fiyat anı
   bellekte ya da son okumadadır, kasa kapalıyken yazılan şube fiyatını herkese açık menü göstermez. Bütçe: fiyat anı
   başına en çok bir, süreç başına bir imzalı okuma (AGENTS.md kural 6).
-- **CDN bayatlığı:** panelde satışta olan bağlı ürün herkese açık listede yoksa liste CDN'de eskidir (`cdnStale`):
-  2 dakika sonra (s-maxage + swr) **bir kez** ETag'siz yeniden eşitler, ad, KDV ve görsel de taze listeden gelsin. Yine
-  bayatsa 15 dakikalık yoklama bekler (döngü yok). ETag yine yazılır: CDN yenilenince ETag değişir, yoklama taze listeyi
-  alır. Herkese açık liste yalnız sitenin ana şubesinin (Tuzla) Satışta'sını gösterir (laffogato `src/lib/mobile/menu.ts`):
-  Tuzla'da tükenen, Marina'da satılan ürün listede yoktur ve "bayat" görünür; ETag yazılmasaydı her yoklama tam liste ve
-  imzalı panel okuması isterdi. Böyle bir ürünün adı, KDV'si ve görseli Tuzla'da satışa dönene dek yenilenmez; Tuzla'da
-  tükenmişken sitede açılan yeni ürün Marina'da o zamana dek oluşmaz (sitenin şubeli herkese açık menüsü yok).
+- **CDN bayatlığı (emniyet ağı):** panelde satışta olan bağlı ürün ya da panelde menüde ve satışta olup kasada henüz
+  olmayan kalem (sitede yeni açılan ürün) herkese açık listede yoksa liste CDN'de eskidir (`cdnStale`, eksik kalemlerin
+  kimlikleri): 2 dakika sonra (s-maxage + swr) **bir kez** ETag'siz yeniden eşitler; ad, KDV ve görsel de taze listeden
+  gelsin, yeni ürün oluşsun. Aynı kalemlerle yine bayatsa 15 dakikalık yoklama bekler (döngü yok); başka kalemler (bir
+  yeni ürün daha) bir kez daha kurar. İşarete bağlı adres CDN'i zaten atlar; ağ, işaretsiz zorunlu eşitlemeler (fiyat anı,
+  kasa yeniden başlayınca) ve sinyali kaçan değişiklik için. ETag yine yazılır: CDN yenilenince ETag değişir, yoklama
+  taze listeyi alır. Liste kasanın şubesinindir (`?branch=`): Marina'da Tuzla'da tükenen ürün artık "bayat" görünmez,
+  Tuzla'da tükenmişken açılan yeni ürün Marina'ya gelir. Yalnız Marina'da Tükendi olan yeni kalem Marina'nın listesinde
+  yoktur ve Marina'da Satışa açılana dek kasada oluşmaz (önceden Tükendi olarak oluşurdu); Marina'da Tükendi olan var olan
+  ürünün adı, KDV'si ve görseli de Marina'da satışa dönene dek yenilenmez (fiyatı panelden yenilenir). Şubeyi yok sayan
+  eski sitede liste Tuzla'nındır ve bugünkü durum sürer: Tuzla'da tükenen, Marina'da satılan ürün "bayat" görünür,
+  Tuzla'da tükenmişken açılan yeni ürün Marina'da Tuzla'da satışa dönene dek oluşmaz.
 - **Sessiz bayatlama uyarısı** (`menuStaleError`): gün açıkken, bağlantı ve otomatik eşitleme açıkken menü 40 dakikadır
   (iki yoklama ve pay; gün açılışından önce sayılmaz) başarıyla kontrol edilmediyse ve kayıtlı hata yoksa
   `GET /api/sync/status` bunu menünün hatası olarak verir: Site ve lafmaliyet "Hata" der, yönetim çubuğu sayar. Yoklama hiç
@@ -1569,7 +1589,7 @@ kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski
 
 | İş | Sıklık | Neon'a etkisi |
 | --- | --- | --- |
-| Herkese açık menü | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, gece yok (gün açılınca bir kez ETag'siz); CDN bayatsa 2 dk sonra bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; elle | CDN ıskasında okuma (uyanma) |
+| Herkese açık menü (`?branch=<şube>`) | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, işarete bağlı adresle (`&m=<işaret>`, ETag'siz, işaret başına bir kez), gece yok (gün açılınca bir kez ETag'siz, son işaretle); CDN bayatsa (yeni ürün dahil) 2 dk sonra bir kez, aynı kalemler için bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; elle (`&m=<zaman>`) | CDN ıskasında okuma (uyanma); işarete bağlı adres her zaman ıska ama veritabanı o yazımla uyanık |
 | İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez | küçük okuma |
 | Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için, gün açıkken ve planda oda varken | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
