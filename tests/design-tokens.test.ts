@@ -161,13 +161,17 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     expect(adminLight('ok-ring')).toBe('#ff5a1f');
     expect(posDark('admin-ink-fill')).toBe('#ffffff');
     // Yan menü açık temada açık ve ferah (sahibin isteği, 29 Kas 2026: "sidebar da açık renk … daha ferah olur açık
-    // temada"): kartın beyazı, saç teli, seçili ekran yumuşak turuncu karo; gecede mürekkep panel kalır. Degrade yok
+    // temada"): kartın beyazı, saç teli; gecede mürekkep panel kalır. Degrade yok. Seçili ekranda zemin yok (aynı gün:
+    // "tıklayınca işaretin rengini değiştir, arka planı öyle yapma"): ikon marka turuncusu, ad mürekkep (gecede beyaz)
     expect(adminLight('rail-bg')).toBe('#ffffff');
     expect(adminLight('rail')).toBe(adminLight('admin-surface'));
     expect(css).toMatch(/--rail-line:\s*var\(--k-card-line\);/);
-    expect(adminLight('rail-active-bg')).toBe(adminLight('admin-primary-soft'));
+    expect(css).not.toMatch(/--rail-active-bg:/);
     expect(adminLight('rail-active-ink')).toBe('#0d1012');
-    expect(adminLight('rail-active-icon')).toBe(adminLight('admin-primary-ink'));
+    expect(adminLight('rail-active-icon')).toBe('#ff5a1f');
+    expect(adminLight('rail-active-icon')).toBe(adminLight('admin-primary'));
+    expect(posDark('rail-active-ink')).toBe('#ffffff');
+    expect(posDark('rail-active-icon')).toBe('#ff5a1f');
     expect(posDark('rail-bg')).toBe('#0d1012');
     expect(css.match(/--rail-bg:\s*#0d1012;/g)?.length).toBe(1);
     // Zamanı daralan: markanın turuncusu (yazı tonu); ahududu tehlikenin pembe kırmızısıyla karışıyordu
@@ -398,7 +402,7 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
     expect(misc).not.toContain('min-h-[56px]');
   });
 
-  it('marka rayı (pano, operatör 20 Kas 2026: "menüsüne kadar 1:1"): ev yeşili degrade, ikon üstte kısa ad altta, seçili beyaz karo', () => {
+  it('marka rayı (pano, operatör 20 Kas 2026: "menüsüne kadar 1:1"): ikon üstte kısa ad altta, seçili ekran zeminsiz, turuncu ikon (29 Kas 2026)', () => {
     const shell = src('components/AppShell.tsx');
     // Ray temanın kendi belirteçleriyle çizilir: açıkta açık ray, gecede mürekkep panel (zorla gece yok)
     expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail">');
@@ -409,17 +413,33 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
     expect(shell).toContain('data-on={on(n.to, isAt(n.to)) || undefined}');
     const rail = css.slice(css.indexOf('    .lp-rail {\n      display: flex;'));
     expect(rail.slice(0, rail.indexOf('}'))).toMatch(/background: var\(--rail-bg\);/);
-    const on = css.slice(css.indexOf(".lp-rail-item:is([aria-current='page'], [data-on]) {"));
-    expect(on.slice(0, on.indexOf('}'))).toMatch(/background: var\(--rail-active-bg\);\s*color: var\(--rail-active-ink\);/);
+    // Seçili ekran zeminsiz (sahibin isteği, 29 Kas 2026): yalnız ad ve ikonun rengi değişir; üzerine gelince ve basınca
+    // da zemin yok (renk ve opaklık). Seçim aria-current'la da bildirilir (NavLink), odak halkası yerinde
+    const block = (sel: string) => {
+      const at = css.indexOf(`  ${sel} {\n`);
+      expect(at, sel).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf('}', at));
+    };
+    const on = block(".lp-rail-item:is([aria-current='page'], [data-on])");
+    expect(on).toMatch(/color: var\(--rail-active-ink\);\s*font-weight: 600;/);
+    expect(on).not.toMatch(/background|box-shadow/);
+    expect(block(".lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon > svg")).toMatch(/color: var\(--rail-active-icon\);/);
+    expect(block('.lp-rail-item:hover')).toMatch(/^\s*\.lp-rail-item:hover \{\s*color: var\(--rail-text\);\s*$/);
+    expect(block('.lp-rail-item:active')).toMatch(/^\s*\.lp-rail-item:active \{\s*opacity: 0\.64;\s*$/);
+    expect(block('.lp-rail-item')).toMatch(/background: transparent;/);
+    expect(block('.lp-rail-item:focus-visible')).toMatch(/outline: 2px solid var\(--k-ink\);/);
+    expect(css).not.toMatch(/\.lp-rail-item[^{]*\{[^}]*background: var\(/);
+    expect(css).not.toMatch(/\.lp-rail-icon[^{]*\{[^}]*background/);
+    expect(shell).toContain("aria-current={on(n.to, isAt(n.to)) ? 'page' : undefined}");
     for (const [name, get] of [
       ['açık', posLight],
       ['koyu', posDark],
     ] as const) {
       // Rayın yazısı degradenin en açık durağında da okunur
-      for (const t of ['rail-text', 'rail-soft', 'rail-mute']) expect(contrast(get(t), get('rail')), `${name} ${t}/ray`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('rail-active-ink'), get('rail-active-bg')), `${name} seçili karo`).toBeGreaterThanOrEqual(4.5);
-      // Seçimin vurgusu ikonda (rayda ve sekmede turuncu): kendi karosunda grafik nesnesi, 3:1
-      expect(contrast(get('rail-active-icon'), get('rail-active-bg')), `${name} seçili karonun ikonu`).toBeGreaterThanOrEqual(3);
+      for (const t of ['rail-text', 'rail-soft', 'rail-active-ink']) expect(contrast(get(t), get('rail')), `${name} ${t}/ray`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get('rail-mute'), get('rail')), `${name} rail-mute/ray`).toBeGreaterThanOrEqual(4.5);
+      // Seçimin vurgusu ikonda (rayda ve sekmede turuncu): zeminsiz, doğrudan rayda grafik nesnesi, 3:1
+      expect(contrast(get('rail-active-icon'), get('rail')), `${name} seçili ekranın ikonu`).toBeGreaterThanOrEqual(3);
       expect(contrast(get('menu-active-icon'), get('menu-active-bg')), `${name} seçili sekmenin ikonu`).toBeGreaterThanOrEqual(3);
       expect(contrast(get('menu-active-ink'), get('menu-active-bg')), `${name} seçili sekme`).toBeGreaterThanOrEqual(4.5);
       // Sekme şeridi ve başlık satırı zeminde: soluk yazı ve sayı da okunur

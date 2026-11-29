@@ -161,14 +161,16 @@ describe('koyu tema: gece', () => {
 
   it('AsilPOS Keel (DESIGN.md §0): ray kartın yüzeyi, seçili ekran ve ana eylem ters dolgu; marka açık temanın turuncusu, bordo yok', () => {
     for (const t of ['rail-text', 'rail-soft', 'rail-mute']) expect(contrast(get(t), get('rail')), `${t} / ray`).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(get('rail-active-ink'), get('rail-active-bg')), 'seçili karo').toBeGreaterThanOrEqual(4.5);
-    expect(contrast(get('rail-active-icon'), get('rail-active-bg')), 'seçili karonun ikonu').toBeGreaterThanOrEqual(3);
+    // Seçili ekran zeminsiz (29 Kas 2026): beyaz ad ve turuncu ikon doğrudan mürekkep rayda
+    expect(contrast(get('rail-active-ink'), get('rail')), 'seçili ekranın adı').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get('rail-active-icon'), get('rail')), 'seçili ekranın ikonu').toBeGreaterThanOrEqual(3);
+    expect(get('rail-active-ink')).toBe('#ffffff');
+    expect(get('rail-active-icon')).toBe('#ff5a1f');
+    expect(dark['rail-active-bg']).toBeUndefined();
     const house = light['admin-primary']!;
-    // Ray kartla aynı yüzey (sade yan menü); seçili ekran rayda bir ton açık koyu karo (beyaz yazı, turuncu ikon). Ana
-    // eylem ve seçili sekme gecede açık dolgu (beyaz ve kâğıt beyazı), üstünde mürekkep
+    // Ray kartla aynı yüzey (sade yan menü); seçili ekran zeminsiz (beyaz yazı, turuncu ikon). Ana eylem ve seçili sekme
+    // gecede açık dolgu (beyaz ve kâğıt beyazı), üstünde mürekkep
     expect(get('rail')).toBe(get('admin-surface'));
-    expect(contrast(get('rail-active-bg'), get('rail')), 'seçili karo raydan seçilir').toBeGreaterThanOrEqual(1.25);
-    expect(luminance(get('rail-active-bg')), 'seçili karo koyu').toBeLessThan(0.05);
     for (const n of ['admin-ink-fill', 'menu-active-bg']) {
       expect(chroma(get(n)), `${n} nötr`).toBeLessThan(0.03);
       expect(luminance(get(n)), `${n} açık`).toBeGreaterThan(0.8);
@@ -239,6 +241,11 @@ describe('koyu tema: gece', () => {
     // Ray açık temada açık (29 Kas 2026, sahibin isteği: "sidebar da açık renk … daha ferah"), gecede mürekkep panel
     expect(light['rail']).toBe('#ffffff');
     expect(get('rail')).toBe('#0d1012');
-    for (const t of ['rail', 'rail-text', 'rail-soft', 'rail-active-bg', 'rail-active-ink', 'rail-active-icon']) expect(light[t], t).not.toBe(get(t));
+    for (const t of ['rail', 'rail-text', 'rail-soft', 'rail-active-ink']) expect(light[t], t).not.toBe(get(t));
+    // Seçili ekranın ikonu iki temada da marka turuncusu, zeminsiz (29 Kas 2026: "işaretin rengini değiştir, arka planı
+    // öyle yapma")
+    expect(light['rail-active-icon']).toBe('#ff5a1f');
+    expect(get('rail-active-icon')).toBe(light['admin-primary']);
+    expect(light['rail-active-bg']).toBeUndefined();
   });
 });
