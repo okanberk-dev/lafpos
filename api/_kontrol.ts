@@ -34,6 +34,7 @@ import {
   type KomutKaydi,
   komutOzeti,
   type KomutSonucu,
+  type KomutTuru,
   type KomutYaniti,
   KONTROL_SURUM,
   type KontrolDurumu,
@@ -47,6 +48,7 @@ import {
   SAAT_PAYI_MS,
   SAATLIK_EN_COK,
   ozetAdi,
+  sahipNedeni,
   type SonucDurumu,
   type UyeRolu,
   uyeYapabilir,
@@ -423,6 +425,12 @@ async function hedefKasa(deps: KontrolDeps, govdeHedefi: unknown): Promise<strin
 
 // ─── Komutlar ────────────────────────────────────────────────────────────────
 
+/**
+ * Özetinde ürün ya da seçeneğin adını taşıyan komutlar: ad istekten gelir (doğrulanmaz, yalnız bekleyen satırın metni);
+ * arayüz bekleyen satırı bu adla eşler (src/pages/kontrol/yardimci.ts)
+ */
+const ADLI_TURLER: ReadonlySet<KomutTuru> = new Set<KomutTuru>(['urun.satis', 'urun.gorunum', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'secenek.satis']);
+
 async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   if (ben.rol === 'izleyici') return fail(403, 'Yalnız görme yetkiniz var; değişiklik yapamazsınız', 'remote_readonly');
   const body = await govde(req);
@@ -451,7 +459,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   }
   const hedefRoller = d.tur === 'personel.ekle' ? [veri.rol] : d.tur.startsWith('personel.') ? [hedef?.rol, veri.rol] : [];
   if (!uyeYapabilir(ben.rol, d.tur, hedefRoller)) {
-    return fail(403, d.tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirebilir' : d.tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : 'Patron hesabına yalnız sahip dokunabilir', 'not_allowed');
+    return fail(403, sahipNedeni(d.tur), 'not_allowed');
   }
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
@@ -475,7 +483,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // sonuçla kendi adını gönderir ve geçmişe o yazılır)
   const adlar: OzetAdlari = { personel: adHaritasi([...kisi].map(([pid, p]): [string, string] => [pid, String(p.ad)])) };
   const ad = typeof body.ad === 'string' ? ozetAdi(body.ad) : '';
-  if (ad && veri.id && (d.tur === 'urun.satis' || d.tur === 'urun.gorunum' || d.tur === 'urun.gorsel' || d.tur === 'secenek.satis')) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[veri.id, ad]]);
+  if (ad && veri.id && ADLI_TURLER.has(d.tur)) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[veri.id, ad]]);
   const temel = { id: `k_${randomBytes(18).toString('base64url')}`, tur: d.tur, veri: d.veri, at: now, kim, kurulum: id, rol: ben.rol };
   // İmza kasanın şu an kullandığı anahtarla (son özetindeki açık anahtar imzası hangisiyle tutuyorsa; anahtar değişiminde
   // önceki değer olabilir), özet imzasızsa şimdiki anahtarla

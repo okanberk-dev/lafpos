@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GUN_SONU_OMRU_MS,
+  KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_TURLERI,
   komutDogrula,
   komutOzeti,
@@ -23,6 +24,9 @@ import { KONTROL_HIZLI_MS, KONTROL_YAVAS_MS, komutGonder, kontrolYoklamaMs, pinS
 import {
   adHatasi,
   bekleyenHaritasi,
+  boyUyarisi,
+  fiyatGirdisi,
+  gecisMetni,
   genelNeden,
   gorulmeMetni,
   gunSonuNedeni,
@@ -30,6 +34,9 @@ import {
   iptalNedeni,
   islemNedeni,
   kasaCevrimici,
+  kasaUrunleri,
+  kasaUrunuBekleyen,
+  kasaUrunuUygulanan,
   kimEtiketi,
   ozetAdi,
   pinGirdisi,
@@ -41,6 +48,7 @@ import {
   sekmeSec,
   siraMetni,
   sonGirisMetni,
+  urunDuzenlemesi,
   urunSatirlari,
   uygulananHaritasi,
 } from '../src/pages/kontrol/yardimci';
@@ -290,6 +298,119 @@ describe('menü satırları ve kişiler', () => {
   });
 });
 
+describe('kasa ürünü: düzenle ve kaldır', () => {
+  const boot = {
+    categories: [
+      { id: 'c2', name: 'Etkinlik', sort: 2 },
+      { id: 'c1', name: 'Hizmet', sort: 1 },
+    ],
+    products: [
+      { id: 's1', categoryId: 'c1', name: 'Latte', price: 19000, priceL: 21000, kdvRate: 10, sort: 0, active: true, hidden: false, isService: false, extSource: 'laffogato', posName: null },
+      { id: 'k2', categoryId: 'c2', name: 'Etkinlik ücreti', price: 0, priceL: null, kdvRate: 20, sort: 1, active: false, hidden: false, isService: true, extSource: null, posName: null },
+      { id: 'k1', categoryId: 'c1', name: 'Karaoke saati', price: 40000, priceL: null, kdvRate: 20, sort: 3, active: true, hidden: false, isService: true, extSource: null, posName: null },
+      { id: 'k3', categoryId: 'c1', name: 'Yenilebilir bardak', price: 8050, priceL: 9000, kdvRate: 10, sort: 2, active: true, hidden: false, isService: false, extSource: null, posName: 'BARDAK' },
+      { id: 'k4', categoryId: 'c1', name: 'Karaoke odası', price: 100000, priceL: null, kdvRate: 20, sort: 0, active: true, hidden: true, isService: true, extSource: null, posName: 'KARAOKE ODASI' },
+    ],
+  } as unknown as BootstrapDTO;
+  const liste = kasaUrunleri(boot);
+
+  it('yalnız sitede olmayan ve kasada görünen ürünler (hizmet dahil); siteden gelen ve gizli yok; kategori ve ürün sırasıyla', () => {
+    expect(liste.map((u) => u.id)).toEqual(['k3', 'k1', 'k2']);
+    expect(liste[0]).toEqual({ id: 'k3', ad: 'Yenilebilir bardak', kategoriId: 'c1', kategori: 'Hizmet', fiyat: 8050, fiyatL: 9000, kdv: 10, satista: true, hizmet: false, posName: 'BARDAK' });
+    expect(liste.find((u) => u.id === 'k2')).toMatchObject({ satista: false, hizmet: true, kategori: 'Etkinlik' });
+  });
+
+  it('bekleyen düzenleme ve kaldırma ürünün satırına (adla) bağlanır; Tükendi isteği ve başka ürün bağlanmaz', () => {
+    const adlar = { urun: { k1: 'Karaoke saati', k3: 'Yenilebilir bardak' } };
+    const bekleyen = [
+      { tur: 'urun.duzenle' as const, ozet: komutOzeti('urun.duzenle', { id: 'k1', fiyat: 45000 }, adlar) },
+      { tur: 'urun.kaldir' as const, ozet: komutOzeti('urun.kaldir', { id: 'k3' }, adlar) },
+      { tur: 'urun.satis' as const, ozet: komutOzeti('urun.satis', { id: 'k2', satista: true }, { urun: { k2: 'Etkinlik ücreti' } }) },
+    ];
+    expect([...kasaUrunuBekleyen(bekleyen, liste)].sort()).toEqual(['k1', 'k3']);
+    // Ad önekiyle karışmaz ("Karaoke saati" ile "Karaoke saati 2")
+    expect([...kasaUrunuBekleyen([{ tur: 'urun.duzenle', ozet: komutOzeti('urun.duzenle', { id: 'x', fiyat: 1 }, { urun: { x: 'Karaoke saati 2' } }) }], liste)]).toEqual([]);
+    expect([...kasaUrunuBekleyen([{ tur: 'urun.kaldir', ozet: 'Satıştan kaldır: Karaoke saati 2' }], liste)]).toEqual([]);
+  });
+
+  it('form: yalnız değişen alanlar kuruş olarak gider; L boşsa tek boy; hatalar alanın altında', () => {
+    const u = liste[0]!;
+    const form = { ad: u.ad, kategori: u.kategoriId, fiyat: fiyatGirdisi(u.fiyat), fiyatL: fiyatGirdisi(u.fiyatL), kdv: u.kdv };
+    expect([form.fiyat, form.fiyatL, fiyatGirdisi(40000), fiyatGirdisi(null)]).toEqual(['80,5', '90', '400', '']);
+    expect(urunDuzenlemesi(u, form)).toEqual({ hata: null, veri: null });
+    expect(urunDuzenlemesi(u, { ...form, fiyat: '85', fiyatL: '' })).toEqual({ hata: null, veri: { id: 'k3', fiyat: 8500, fiyatL: null } });
+    expect(urunDuzenlemesi(u, { ...form, ad: '  Yenilebilir   kâse ', kategori: 'c2', kdv: 20, fiyat: '1.250,50' })).toEqual({ hata: null, veri: { id: 'k3', ad: 'Yenilebilir kâse', kategori: 'c2', fiyat: 125050, kdv: 20 } });
+    expect(urunDuzenlemesi(u, { ...form, ad: ' ' }).hata).toEqual({ alan: 'ad', metin: 'Ürün adını yazın' });
+    // ₺0 sözleşmede geçerli (bulut ve kasayla aynı kural)
+    expect(urunDuzenlemesi(u, { ...form, fiyat: '0' })).toEqual({ hata: null, veri: { id: 'k3', fiyat: 0 } });
+    expect(urunDuzenlemesi(u, { ...form, fiyat: 'abc' }).hata?.alan).toBe('fiyat');
+    expect(urunDuzenlemesi(u, { ...form, fiyat: '-5' }).hata?.alan).toBe('fiyat');
+    // Değişmeyen alan denetlenmez: fiyatı ₺0 olan hizmet ürününün adı fiyata dokunmadan düzelir
+    const ucretsiz = liste.find((x) => x.id === 'k2')!;
+    const f2 = { ad: 'Etkinlik ücreti (kapı)', kategori: ucretsiz.kategoriId, fiyat: fiyatGirdisi(ucretsiz.fiyat), fiyatL: '', kdv: ucretsiz.kdv };
+    expect(urunDuzenlemesi(ucretsiz, f2)).toEqual({ hata: null, veri: { id: 'k2', ad: 'Etkinlik ücreti (kapı)' } });
+    expect(urunDuzenlemesi(u, { ...form, fiyat: '100001' }).hata).toEqual({ alan: 'fiyat', metin: 'Fiyat en çok 100.000 ₺' });
+    expect(urunDuzenlemesi(u, { ...form, fiyatL: 'x' }).hata?.alan).toBe('fiyatL');
+    // Gönderilen veri sözleşmenin doğrulamasından geçer
+    const { veri } = urunDuzenlemesi(u, { ...form, fiyat: '99,99' });
+    expect(komutDogrula('urun.duzenle', veri)).toMatchObject({ ok: true, veri: { id: 'k3', fiyat: 9999 } });
+  });
+
+  it('eski kasada düğme kapalı ve nedeni yazılı; izleyiciye kapalı, yöneticiye açık; geçiş süresi kasanın durumuna göre', () => {
+    const eski = { ...DURUM, turler: KOMUT_TURLERI.filter((t) => t !== 'urun.duzenle' && t !== 'urun.kaldir') };
+    expect(islemNedeni(panel('sahip', { durum: eski }), 'urun.duzenle')).toBe('Kasanın sürümü bu işlemi bilmiyor: Merkez’den güncelleme gönderin');
+    expect(islemNedeni(panel('yonetici', { durum: eski }), 'urun.kaldir')).toBe('Kasanın sürümü bu işlemi bilmiyor: güncelleme için panelin sahibine haber verin');
+    expect(islemNedeni(panel('izleyici'), 'urun.duzenle')).toBe('Yalnız görme yetkiniz var');
+    // Yalnız sahip (fiyat hassas işlem): yöneticide düğme kapalı, nedeni bulut ve kasayla aynı
+    expect(islemNedeni(panel('yonetici'), 'urun.duzenle')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(islemNedeni(panel('yonetici'), 'urun.kaldir')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(islemNedeni(panel('sahip'), 'urun.duzenle')).toBeNull();
+    expect(islemNedeni(panel('sahip'), 'urun.kaldir')).toBeNull();
+    expect(gecisMetni(true)).toBe('Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer');
+    expect(gecisMetni(false)).toBe('Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer (24 saat içinde)');
+  });
+
+  it('büyük boy eklenip kaldırılınca paneldeki satış adının değişeceği söylenir; yalnız ad ya da fiyat değişiminde uyarı yok', () => {
+    const karaoke = liste.find((x) => x.id === 'k1')!;
+    expect(boyUyarisi(karaoke, { fiyatL: 50000 })).toBe('Büyük boy eklenince Asil yönetim panelinde satış adı “KARAOKE SAATİ MEDIUM” / “KARAOKE SAATİ LARGE” olur (şimdi “KARAOKE SAATİ”); reçeteyi panelde yeniden bağlayın');
+    // Adla birlikte: kasa satış adını eski adla sabitler, yeni satırlar eski adla
+    expect(boyUyarisi(karaoke, { fiyatL: 50000, ad: 'Karaoke 1 saat' })).toMatch(/satış adı “KARAOKE SAATİ MEDIUM” \/ “KARAOKE SAATİ LARGE” olur/);
+    const bardak = liste.find((x) => x.id === 'k3')!;
+    expect(boyUyarisi(bardak, { fiyatL: null })).toBe('Büyük boy kaldırılınca Asil yönetim panelinde satış adı “BARDAK” olur (şimdi “BARDAK MEDIUM” / “BARDAK LARGE”); reçeteyi panelde yeniden bağlayın');
+    expect(boyUyarisi(bardak, { fiyatL: 9500 })).toBeNull();
+    expect(boyUyarisi(karaoke, { ad: 'Karaoke 1 saat' })).toBeNull();
+    expect(boyUyarisi(karaoke, { fiyatL: null })).toBeNull();
+  });
+
+  it('kasada uygulanan düzenleme ve kaldırma, açılış verisi yenilenene dek satırda "Uygulandı"; reddedilen ve eski sayılmaz', () => {
+    const adlar = { urun: { k1: 'Karaoke saati', k3: 'Yenilebilir bardak', k2: 'Etkinlik ücreti' } };
+    const gecmis = [
+      { tur: 'urun.duzenle' as const, ozet: komutOzeti('urun.duzenle', { id: 'k1', fiyat: 45000 }, adlar), durum: 'uygulandi' as const, bitti: 200 },
+      { tur: 'urun.kaldir' as const, ozet: komutOzeti('urun.kaldir', { id: 'k3' }, adlar), durum: 'reddedildi' as const, bitti: 210 },
+      { tur: 'urun.kaldir' as const, ozet: komutOzeti('urun.kaldir', { id: 'k2' }, adlar), durum: 'uygulandi' as const, bitti: 90 },
+    ];
+    expect([...kasaUrunuUygulanan(gecmis, 100, liste)]).toEqual(['k1']);
+    expect([...kasaUrunuUygulanan(gecmis, 300, liste)]).toEqual([]);
+  });
+
+  it('ekranda düğmeler yalnız kasa ürünü listesinde; siteden gelen ürüne düğme yok, nedeni yazılı', () => {
+    const ekran = read('src/pages/kontrol/MenuDuzeni.tsx');
+    expect(ekran).toContain('const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);');
+    expect(ekran).toContain('Siteden gelen ürünlerin adı ve fiyatı siteden gelir; Asil yönetim panelinden değiştirilir');
+    // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
+    expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
+    expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);
+    // Büyük boy değişince gönderilmeden önce onay istenir
+    expect(ekran).toMatch(/const uyari = boyUyarisi\(urun, r\.veri\);\s+if \(uyari && !\(await confirmDialog\(/);
+    expect(ekran).toContain("gonder({ tur: 'urun.duzenle', veri, ad })");
+    expect(ekran).toContain("gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad })");
+    // Kaldırılan ürünün geri dönüşü tek düğme: görünür yap, sonra satışa aç (kasa sırayla uygular)
+    expect(ekran).toMatch(/gonder\(\{ tur: 'urun\.gorunum', veri: \{ id: p\.id, gorunur: true \}, ad: p\.name \}\);\s+await gonder\(\{ tur: 'urun\.satis', veri: \{ id: p\.id, satista: true \}, ad: p\.name \}\)/);
+    // Satış listesinin satırında (siteden gelen ürünler de orada) düzenleme yok
+    expect(read('src/pages/kontrol/MenuSekmesi.tsx')).not.toMatch(/urun\.(duzenle|kaldir)/);
+  });
+});
+
 describe('yoklama', () => {
   it('bekleyen varken ve kasa çevrimiçiyken 15 sn; yokken ya da kasa kapalıyken 60 sn (Redis bütçesi)', () => {
     const now = 10 * 86_400_000;
@@ -396,6 +517,8 @@ describe('ekran bağlantıları', () => {
   it('uzaktan e2e taramasında (telefon, tablet, bilgisayar, koyu; sekmeleriyle)', () => {
     const e2e = read('e2e/uzaktan.mjs');
     for (const s of ['', '?sekme=roller', '?sekme=menu', '?sekme=kasa', '?sekme=erisim', '?sekme=gecmis']) expect(e2e).toContain(`'/uzaktan-yonetim${s}'`);
+    // Kasa ürününün pencereleri (bağlı kasa gibi açılır; örnek görünümde düğmeler kapalı)
+    for (const s of ['kasa-urunu-duzenle', 'kasa-urunu-kaldir']) expect(e2e).toContain(`name: '${s}'`);
   });
   it('PIN ve gizli değer günlüğe ve tarayıcı depolamasına yazılmaz; renk yalnız belirteçten', () => {
     for (const { f, text } of kaynaklar) {

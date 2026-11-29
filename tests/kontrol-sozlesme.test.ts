@@ -9,12 +9,14 @@ import {
   durumGecerli,
   durumParmakIzi,
   imzaMetni,
+  KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_TURLERI,
   komutDogrula,
   komutOzeti,
   type KomutTuru,
   KONTROL_SURUM,
   type KontrolDurumu,
+  sahipNedeni,
   uyeYapabilir,
   UYE_ROLLERI,
 } from '@shared/kontrol';
@@ -111,6 +113,38 @@ describe('komutDogrula', () => {
     expect(ok('ayar.servis', { mod: 'self', fazla: 1 }).veri).toEqual({ mod: 'self' });
     expect(hata('ayar.servis', { mod: 'masa-servis' })).toBe('Servis modu anlaşılamadı');
   });
+
+  it('urun.duzenle: yalnız gönderilen alanlar, sabit sırayla; fiyat kuruş tam sayı 0-100.000 ₺, L null tek boy, KDV 0/10/20', () => {
+    const d = ok('urun.duzenle', { kdv: 20, fiyatL: null, fiyat: 45000, kategori: 'c1', ad: '  Karaoke   saati ', id: 'p1', fazla: 'x', gorsel: 'https://laffogato.net/x' });
+    expect(d.veri).toEqual({ id: 'p1', ad: 'Karaoke saati', kategori: 'c1', fiyat: 45000, fiyatL: null, kdv: 20 });
+    expect(Object.keys(d.veri)).toEqual(['id', 'ad', 'kategori', 'fiyat', 'fiyatL', 'kdv']);
+    // Başka sırayla gelen aynı veri aynı imza metnini verir; gönderilmeyen alan yazılmaz
+    expect(JSON.stringify(ok('urun.duzenle', { id: 'p1', ad: 'Karaoke saati', kategori: 'c1', fiyat: 45000, fiyatL: null, kdv: 20 }).veri)).toBe(JSON.stringify(d.veri));
+    expect(ok('urun.duzenle', { id: 'p1', fiyat: 0 }).veri).toEqual({ id: 'p1', fiyat: 0 });
+    expect(ok('urun.duzenle', { id: 'p1', fiyatL: 52500 }).veri).toEqual({ id: 'p1', fiyatL: 52500 });
+    expect(hata('urun.duzenle', { id: 'p1' })).toBe('Değişiklik yok');
+    expect(hata('urun.duzenle', { id: 'p/1', fiyat: 100 })).toBe('Ürün anlaşılamadı');
+    expect(hata('urun.duzenle', { id: 'p1', ad: '   ' })).toBe('Ürün adı 1-80 karakter olmalı');
+    expect(hata('urun.duzenle', { id: 'p1', ad: 'x'.repeat(81) })).toBe('Ürün adı 1-80 karakter olmalı');
+    expect(hata('urun.duzenle', { id: 'p1', kategori: 'c 1' })).toBe('Kategori anlaşılamadı');
+    for (const fiyat of [450.5, -1, 10_000_001, '45000', null]) expect(hata('urun.duzenle', { id: 'p1', fiyat })).toBe('Fiyat kuruş olarak tam sayı olmalı');
+    for (const fiyatL of [1.5, -100, '200']) expect(hata('urun.duzenle', { id: 'p1', fiyatL })).toBe('L fiyatı kuruş olarak tam sayı olmalı');
+    for (const kdv of [1, 18, '10', null]) expect(hata('urun.duzenle', { id: 'p1', kdv })).toBe('KDV 0, 10 ya da 20 olmalı');
+  });
+
+  it('urun.kaldir: yalnız kimlik', () => {
+    expect(ok('urun.kaldir', { id: 'p1', sil: true, ad: 'Karaoke saati' }).veri).toEqual({ id: 'p1' });
+    expect(hata('urun.kaldir', { id: '../p1' })).toBe('Ürün anlaşılamadı');
+    expect(hata('urun.kaldir', {})).toBe('Ürün anlaşılamadı');
+  });
+
+  it('yeni türler listenin sonunda: eski türlerin sırası ve adları değişmez', () => {
+    expect(KOMUT_TURLERI.slice(0, 13)).toEqual(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel']);
+    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir']);
+    // Yeni tür sözleşmenin sürümünü değiştirmez (imza metni v1 kalır; eski kasa bilmediği türü kendisi reddeder, bulut
+    // kasanın bildirdiği `turler`e bakar)
+    expect(KONTROL_SURUM).toBe(1);
+  });
 });
 
 describe('imzaMetni', () => {
@@ -129,6 +163,12 @@ describe('imzaMetni', () => {
     expect(imzaMetni({ ...k, rol: 'yonetici', tur: a.tur, veri: a.veri })).not.toBe(m);
     // Açık anahtarın imza metni kuruluma bağlı
     expect(anahtarImzaMetni('a1', 'MIIB')).not.toBe(anahtarImzaMetni('a2', 'MIIB'));
+    // Ürün düzenlemesinin metni doğrulanmış veriden: fiyat ve L değeri imzanın içinde
+    const u = ok('urun.duzenle', { fiyat: 45000, id: 'p1', fiyatL: null });
+    const mu = imzaMetni({ ...k, tur: u.tur, veri: u.veri });
+    expect(mu).toBe(`${KONTROL_IMZA_ONEKI}:v${KONTROL_SURUM}:abcdef0123456789abcdef01:k_abcdefghijklmnop:urun.duzenle:1795000000000:sahip@laffogato.net:sahip:{"id":"p1","fiyat":45000,"fiyatL":null}`);
+    expect(imzaMetni({ ...k, tur: u.tur, veri: { id: 'p1', fiyat: 4500, fiyatL: null } })).not.toBe(mu);
+    expect(imzaMetni({ ...k, tur: 'urun.kaldir', veri: { id: 'p1' } })).not.toBe(imzaMetni({ ...k, tur: 'urun.gorunum', veri: { id: 'p1', gorunur: false } }));
   });
 });
 
@@ -247,8 +287,18 @@ describe('uyeYapabilir', () => {
       ['urun.satis', [], true],
       ['secenek.satis', [], true],
       ['ayar.servis', [], true],
+      // Kasa ürününün fiyatı, KDV'si ve kaldırılması yalnız sahibin (fiyat hassas işlem)
+      ['urun.duzenle', [], false],
+      ['urun.kaldir', [], false],
+      ['urun.ekle', [], true],
+      ['urun.gorunum', [], true],
     ];
     for (const [tur, hedef, beklenen] of tablo) expect(uyeYapabilir('yonetici', tur, hedef), `${tur} ${hedef.join(',')}`).toBe(beklenen);
+    // Reddin nedeni bulut, kasa ve arayüzde aynı
+    expect(sahipNedeni('urun.duzenle')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(sahipNedeni('urun.kaldir')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(sahipNedeni('rol.yetki')).toBe('Rol yetkilerini yalnız sahip değiştirebilir');
+    expect(sahipNedeni('personel.pin')).toBe('Patron hesabına yalnız sahip dokunabilir');
     expect(UYE_ROLLERI).toEqual(['sahip', 'yonetici', 'izleyici']);
   });
 });
@@ -281,5 +331,20 @@ describe('komutOzeti', () => {
     }
     // Adı bilinmeyen kimlik yerine genel ad (kimlik metne girmez)
     expect(komutOzeti('personel.pin', { id: 'u9', pin: SIFRELI })).toBe('PIN değiştir: bilinmeyen personel');
+  });
+
+  it('kasa ürünü: bulut yeni değeri, kasa eski → yeni yazar ("fiyat 400 → 450 ₺"); kaldırma', () => {
+    const urun = { p1: 'Karaoke saati' };
+    const v = ok('urun.duzenle', { id: 'p1', fiyat: 45000, fiyatL: 52550, kdv: 20, kategori: 'c2', ad: 'Karaoke 1 saat' }).veri as never;
+    // Bulut: ürünün adı istekten, eski değer ve kategori adı yok
+    expect(komutOzeti('urun.duzenle', v, { urun })).toBe('Ürün düzenle: Karaoke saati (ad “Karaoke 1 saat”, kategori değişti, fiyat 450 ₺, L 525,5 ₺, KDV %20)');
+    // Kasa: uygulamadan önceki değerlerle
+    const once = { urun, kategori: { c1: 'Hizmet', c2: 'Etkinlik' }, urunOnce: { p1: { fiyat: 40000, fiyatL: null, kdv: 10, kategori: 'c1' } } };
+    expect(komutOzeti('urun.duzenle', v, once)).toBe('Ürün düzenle: Karaoke saati (ad “Karaoke 1 saat”, kategori Hizmet → Etkinlik, fiyat 400 → 450 ₺, L 525,5 ₺, KDV %10 → %20)');
+    expect(komutOzeti('urun.duzenle', { id: 'p1', fiyatL: null }, once)).toBe('Ürün düzenle: Karaoke saati (tek boy)');
+    expect(komutOzeti('urun.duzenle', { id: 'p1', fiyat: 40000 }, once)).toBe('Ürün düzenle: Karaoke saati (fiyat 400 ₺)');
+    expect(komutOzeti('urun.duzenle', { id: 'p9', fiyat: 100 })).toBe('Ürün düzenle: ürün (fiyat 1 ₺)');
+    expect(komutOzeti('urun.kaldir', { id: 'p1' }, { urun })).toBe('Satıştan kaldır: Karaoke saati');
+    expect(komutOzeti('urun.kaldir', { id: 'p9' })).toBe('Satıştan kaldır: ürün');
   });
 });

@@ -9,6 +9,18 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
 - lafpos.laffogato.net'te soldaki menüde **Uzaktan yönetim**: telefondan personel ekleme, rol ve indirim sınırı
   değiştirme, hesabı kapatma/açma, **kasa şifresini (PIN) değiştirme**, rollerin yetkileri, ürün ve seçeneklerde
   **Tükendi / Satışa aç**, **servis modu**. Patron panelinde de "Kasayı uzaktan yönet" kartı.
+- **Yalnız kasada satılan ürün** (sitede olmayan; karaoke, etkinlik ücreti): Menü › Menüyü düzenle › "Yalnız kasada
+  satılanlar"da **Düzenle** (ad, kategori, fiyat, L fiyatı, KDV; yalnız değişen alan gider) ve **Kaldır**. Kaldır silmez:
+  ürün kasada gizlenir ve satışa kapanır, geçmiş satışlar ve raporlar değişmez; aynı kartta Kasada gizli › **Geri koy**
+  (`urun.gorunum` ve `urun.satis`, sırayla) geri getirir. Siteden gelen ürünün adı ve fiyatı siteden gelir, Asil yönetim panelinden değişir: listede yok, kasa da
+  reddeder. Fiyat değişikliği kasanın denetim kaydına eski → yeni tutarla yazılır; açık adisyondaki kalem eklendiği
+  fiyatla kalır. **Yalnız sahip** yapar (fiyat hassas işlem): yönetici ve yalnız görür reddedilir, ekranda nedeni yazar.
+  Ad değişince Asil yönetim panelindeki satış adı (lafmaliyet adı) boşsa kasa onu eski adla sabitler: paneldeki reçete
+  eşleşmesi kopmaz. Büyük boy (L fiyatı) eklenip kaldırılınca satış adı boy ekiyle değişir; pencere göndermeden önce
+  söyler ve onay ister. Bilerek gizli hizmet ürünü (saatlik oda ücreti) listede yok, kasa da reddeder; kaldırılan hizmet
+  ürünü kasada Yönetim › Ürünler'den geri açılır. Kasa uyguladıktan sonra satır, liste yenilenene dek "Uygulandı; liste
+  birazdan yenilenir" der. Kasa bu sürümde değilse düğmeler kapalı ("Kasanın sürümü
+  bu işlemi bilmiyor"), bulut da göndermez.
 - Değişiklik kasaya en geç **5 dakika** içinde ulaşır (kasa zaten 5 dakikada bir Merkez'e uğruyor; yeni yoklama yok).
   Bir komut aldıktan sonra kasa 10 dakika boyunca dakikada bir uğrar: art arda değişiklikler beklemez. Ekranda her
   işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür; bekleyen işlem iptal edilebilir.
@@ -22,7 +34,8 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   "Şimdi güncelle" açılır); gönderilen sürüm yine gün kapanınca kurulur. Denetim kaydında "Uzaktan (e-posta) gün sonu
   aldı".
 - **Panele kim girer** (Uzaktan yönetim › Panel erişimi): Sahip (Vercel'deki e-postalar) e-posta ekler ve rol seçer:
-  **Yönetici** (personeli, Tükendi'yi ve servis modunu yönetir; patron hesabına ve rol yetkilerine dokunamaz) ya da
+  **Yönetici** (personeli, Tükendi'yi ve servis modunu yönetir; patron hesabına, rol yetkilerine, gün sonuna ve kasa
+  ürününün adına, fiyatına, KDV'sine ve kaldırılmasına dokunamaz) ya da
   **Yalnız görür**. Eklenen kişiye bir kez görünen **davet kodu** verilir (7 gün geçerli; kaybolursa satırdaki **Yeni kod**);
   kişi Üye girişi › **Davet kodum var** ile kodu yazıp kendi parolasını belirler. Kaldırılan kişinin oturumu en geç bir
   dakikada kapanır. Merkez ve bildirimler yalnız sahibe açık (menüde de yalnız sahipte). Bu, kasadaki "Patron paneli"
@@ -70,6 +83,8 @@ ekranındakiyle birebir aynıdır (ayrı iş kuralı yazılmaz):
 | `urun.gorunum` | `PATCH /api/admin/products/:id` `{ hidden }` (siteden gelen üründe de: kasa alanı) |
 | `urun.gorsel` | `PATCH /api/admin/products/:id` `{ image }` (yalnız `https://laffogato.net/` adresi ya da null). Yalnız kasaya özel üründe: siteden gelen ürünün görselini menü eşitlemesi her seferinde yeniden yazar, uç reddeder (409 `synced_field`, "görseli siteden gelir"). Panelde henüz düğmesi yok |
 | `urun.ekle` | `POST /api/admin/products` `{ categoryId, name, price, kdvRate, groupIds }` |
+| `urun.duzenle` | `PATCH /api/admin/products/:id` `{ name?, categoryId?, price?, priceL?, kdvRate? }` (yalnız değişenler; kuruş, KDV 0/10/20, `priceL: null` tek boy). Siteden gelen üründe 409 `synced_field`. Fiyat, L ve KDV değişikliği `menu.price`, ad ve kategori `menu.product` denetim kaydına eski → yeni, ürün yazımıyla aynı işlemde ("Uzaktan (e-posta) Karaoke saati fiyatını değiştirdi: ₺400,00 → ₺450,00"); kasanın Yönetim › Ürünler'i de aynı kaydı yazar. Kasada olmayan kategori 422 (`invalid_reference`), hiçbir şey yazılmaz. Ad değişince lafmaliyet adı (`posName`) boşsa eski etkin adla sabitlenir (aynı işlemde; kayıtta "panel satış adı korundu: X"), kasanın kendi düzenlemesinde de. Yalnız sahip; gizli hizmet ürününde kasa reddeder. Sonucun özeti eski değerle ("fiyat 400 → 450 ₺") |
+| `urun.kaldir` | `DELETE /api/admin/products/:id`. Uzaktan kimliğiyle hiç silmez: ürün gizlenir ve satışa kapanır (`hidden`, `active: false`), satılmamış olsa da; Kasada gizli › Geri koy ile döner. Kasanın kendi Kaldır'ı değişmedi (satılmamışı siler, satılmışı gizler). Siteden gelen üründe 409 `synced_field`. Denetim kaydı `menu.product_delete` aynı işlemde. Yalnız sahip; gizli hizmet ürününde kasa reddeder |
 | `gun.sonu` | `POST /api/cash/day/close` `{ countedCash: null, note }` (yalnız sahip ve kasa bağlıyken; kapanış sistem kapanışı gibi, `closedBy` boş; denetim kaydı `uzaktan` kimliği ve "Uzaktan (e-posta) gün sonu aldı"). `guncelle: true` ise Merkez'in "Şimdi güncelle"si (`requestUpdateNow`: hedef, gönderim, istek) bu gün sonuna bağlı yazılır (`guncelleKomut`): kasa güncellemeyi ancak gün sonu uygulanınca ister, reddedilirse ya da 30 dakikada gelmezse istek güncelleme başlatmadan kapanır |
 | `secenek.duzenle` | `PUT /api/admin/option-groups/:id` (grubun bugünkü seçenekleri ve bağları + yenileri; yalnız ekleme) |
 | `secenek.grubu` | `POST /api/admin/option-groups` `{ name, kind: 'single', required, maxSelect: 1, items, productIds }` |
@@ -161,4 +176,7 @@ tekrar ve alt sınır, süre, eski ya da günü değişmiş gün sonu, uzaktan g
 gün sonu uygulanınca, siteden gelen ürünün görseli, kapalı anahtar, yöneticinin kasadaki rol kapısı ve PIN sınırı, PIN
 çözülür ve yeni PIN'le giriş, son patron korunur, sonuç ve kasanın özeti, saat geri alınınca nabız, eski bulut),
 `tests/kontrol-arayuz.test.ts` (rol kapısı, kasa bağlı değil, gün sonu düğmesi ve duyurusu, güncelleme isteği gider,
-yoklama, son giriş, menü erişimi, davetlinin ilk girişi).
+yoklama, son giriş, menü erişimi, davetlinin ilk girişi, kasa ürünü listesi, formu ve bekleyen satırı),
+`tests/kontrol-kasa-urun.test.ts` (kasa ürünü düzenle ve kaldır: siteden gelen ürüne ret, denetim kaydı eski → yeni ve
+yazımla aynı işlemde, açık adisyon eski fiyatla, kaldırılan ürün silinmez, satış ekranından çıkar, raporda kalır ve geri
+gelir, eski kasa bilinmeyen işlemi reddeder). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`).

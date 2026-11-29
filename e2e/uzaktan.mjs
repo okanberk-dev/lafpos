@@ -34,6 +34,36 @@ export const REMOTE_ROUTES = [
 ];
 
 /**
+ * Uzaktan yönetimin pencereleri: örnek görünümde işlem düğmeleri kapalı olduğundan panelin verisi bağlı bir kasanınki
+ * gibi döner (örnek yanıt, `demo` kapalı; kasa çevrimiçi, sahip). İşlem gönderilmez: pencere açılır, taranır, kapanır
+ */
+export const REMOTE_STATES = [
+  {
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'kasa-urunu-duzenle',
+    run: async (page) => {
+      await page.getByRole('button', { name: /^Düzenle: / }).first().click({ timeout: 10_000 });
+      await page.getByRole('dialog', { name: 'Ürünü düzenle' }).waitFor({ timeout: 5000 });
+    },
+  },
+  {
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'kasa-urunu-kaldir',
+    run: async (page) => {
+      await page.getByRole('button', { name: /^Kaldır: / }).first().click({ timeout: 10_000 });
+      await page.getByRole('dialog', { name: /satıştan kaldırılsın mı$/ }).waitFor({ timeout: 5000 });
+    },
+  },
+];
+
+/** Bağlı kasa gibi: örnek panelin `demo` işareti kalkar (yalnız REMOTE_STATES taranırken) */
+async function connectedPanel(route) {
+  const res = await route.fetch();
+  const panel = await res.json();
+  await route.fulfill({ response: res, json: { ...panel, demo: false } });
+}
+
+/**
  * İki şube (sahibin canlı düzeni, 29 Kasım 2026; shared/uzaktan-sube.ts): şube şeridi, "Tümü" (biri çevrimdışı), tek şube
  * ve "Tümü"de şube isteyen ekranlar. Şube listesi ve Tümü'nün yanıtı bulutun örneği (uydurma rakamlar), ekranların geri
  * kalanı örnek gün. Seçim adresten okunur (`?sube=`); her durum sayfayı o adresle açar
@@ -368,6 +398,29 @@ export async function runRemote(browser) {
           pages++;
           for (const p of problems) failures.push(`${where(route)}: ${p}`);
         }
+        // Pencereler (bağlı kasa gibi): sayfa açılır, düğmeye basılır, pencere taranır, Escape ile kapanır
+        await context.route('**/api/kontrol/durum', connectedPanel);
+        for (const state of REMOTE_STATES) {
+          problems.length = 0;
+          const name = `${state.route} › ${state.name}`;
+          try {
+            // Sayfa yeniden açılır: panelin önbellekteki örnek verisi (15 sn taze) bağlı kasanınkine yenilensin
+            await page.goto(`${server.base}${state.route}${state.route.includes('?') ? '&' : '?'}uzaktan=1`, { waitUntil: 'domcontentloaded' });
+            await settle(page);
+            await state.run(page);
+            await settle(page);
+            await check(page, viewport, problems);
+            await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-${state.name}.png`) });
+            pages++;
+            await page.keyboard.press('Escape');
+            await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
+          } catch (e) {
+            problems.push(String(e?.message ?? e).split('\n')[0]);
+            await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-${viewport}-${state.name}.png`) }).catch(() => null);
+          }
+          for (const p of problems) failures.push(`${where(name)}: ${p}`);
+        }
+        await context.unroute('**/api/kontrol/durum', connectedPanel);
         // Kafeden veri gelmemiş: kabuk açılamaz, İndir kabuksuz açılır
         problems.length = 0;
         await context.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeden henüz veri gelmedi', code: 'no_snapshot' }) }));

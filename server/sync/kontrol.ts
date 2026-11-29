@@ -1,5 +1,5 @@
 import { constants, createHmac, generateKeyPairSync, privateDecrypt, timingSafeEqual } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import {
   anahtarImzaMetni,
   type AyarServis,
@@ -25,6 +25,7 @@ import {
   type PersonelPin,
   type RolYetki,
   SAAT_PAYI_MS,
+  sahipNedeni,
   type SecenekSatis,
   secenekOzetAdi,
   type SonucDurumu,
@@ -38,6 +39,8 @@ import {
   type GunSonu,
   type UrunGorsel,
   type UrunGorunum,
+  type UrunDuzenle,
+  type UrunKaldir,
 } from '@shared/kontrol';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
 import { serviceModeOf } from '@shared/service-mode';
@@ -237,9 +240,18 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
     if (tur === 'personel.duzenle' || tur === 'personel.pin') {
       const u = db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, id)).get();
       if (u) adlar.personel = { [id]: u.name };
-    } else if (tur === 'urun.satis' || tur === 'urun.gorunum' || tur === 'urun.gorsel') {
-      const p = db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, id)).get();
+    } else if (tur === 'urun.satis' || tur === 'urun.gorunum' || tur === 'urun.gorsel' || tur === 'urun.duzenle' || tur === 'urun.kaldir') {
+      const p = db.select().from(schema.products).where(eq(schema.products.id, id)).get();
       if (p) adlar.urun = { [id]: ozetAdi(p.name) };
+      // Düzenlemenin özeti eski değerle: "fiyat 400 → 450 ₺" (uygulamadan önce okunur)
+      if (p && tur === 'urun.duzenle') {
+        adlar.urunOnce = { [id]: { fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, kategori: p.categoryId } };
+        const yeni = (veri as UrunDuzenle).kategori;
+        if (yeni !== undefined) {
+          const kategoriler = db.select({ id: schema.categories.id, name: schema.categories.name }).from(schema.categories).where(inArray(schema.categories.id, [p.categoryId, yeni])).all();
+          adlar.kategori = Object.fromEntries(kategoriler.map((c) => [c.id, ozetAdi(c.name)]));
+        }
+      }
     } else if (tur === 'secenek.satis') {
       const o = db
         .select({ name: schema.optionItems.name, grup: schema.optionGroups.name })
@@ -253,6 +265,13 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
   return komutOzeti(tur, veri, adlar);
 }
 
+const GIZLI_HIZMET = 'Gizli hizmet ürünü (saatlik oda ücreti gibi) uzaktan değiştirilmez ve kaldırılmaz; kasada Yönetim › Ürünler’den düzenlenir';
+/** Kasada bilerek gizli tutulan hizmet ürünü (oda sayacının ürünü gibi) */
+function gizliHizmet(id: string): boolean {
+  const p = db.select({ isService: schema.products.isService, hidden: schema.products.hidden }).from(schema.products).where(eq(schema.products.id, id)).get();
+  return !!p && p.isService && p.hidden;
+}
+
 /** İşlemin dokunduğu personelin kasadaki rolü ve (eklemede, rol değişiminde) yeni rolü: rol kapısı bunlarla */
 function hedefRolleri(tur: KomutTuru, veri: KomutVerisi): (Role | undefined)[] {
   if (tur === 'personel.ekle') return [(veri as PersonelEkle).rol];
@@ -263,7 +282,7 @@ function hedefRolleri(tur: KomutTuru, veri: KomutVerisi): (Role | undefined)[] {
 }
 
 interface Istek {
-  method: 'POST' | 'PATCH' | 'PUT';
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   yol: string;
   govde: Record<string, unknown>;
 }
@@ -354,6 +373,21 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
         govde: { name: v.ad, kind: 'single', required: v.zorunlu, maxSelect: 1, items: v.ogeler.map((o) => ({ name: o.ad, price: o.fiyat, isDefault: o.varsayilan })), productIds: v.urunler },
       };
     }
+    case 'urun.duzenle': {
+      // Yönetim › Ürünler'in düzenleme ucu: siteden gelen üründe ad, fiyat, KDV ve kategori 409 `synced_field`; fiyat
+      // değişikliğinin denetim kaydı yazımla aynı işlemde, eski → yeni
+      const v = veri as UrunDuzenle;
+      const govde: Record<string, unknown> = {};
+      if (v.ad !== undefined) govde.name = v.ad;
+      if (v.kategori !== undefined) govde.categoryId = v.kategori;
+      if (v.fiyat !== undefined) govde.price = v.fiyat;
+      if (v.fiyatL !== undefined) govde.priceL = v.fiyatL;
+      if (v.kdv !== undefined) govde.kdvRate = v.kdv;
+      return { method: 'PATCH', yol: `/api/admin/products/${id(v)}`, govde };
+    }
+    case 'urun.kaldir':
+      // Yönetim › Ürünler'in Kaldır ucu; uzaktan kimlikle hiç silmez, gizler ve satışa kapatır (admin.ts)
+      return { method: 'DELETE', yol: `/api/admin/products/${id(veri as UrunKaldir)}`, govde: {} };
   }
 }
 
@@ -378,7 +412,7 @@ function kasa(): Promise<Kasa> {
  */
 async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek): Promise<{ ok: boolean; mesaj: string }> {
   const app = await kasa();
-  const req = new Request(`http://kasa.local${istek.yol}`, { method: istek.method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(istek.govde) });
+  const req = new Request(`http://kasa.local${istek.yol}`, { method: istek.method, headers: { 'content-type': 'application/json' }, body: istek.method === 'DELETE' ? undefined : JSON.stringify(istek.govde) });
   internalActors.set(req, remoteActor(kim, rol));
   try {
     const res = await app.fetch(req);
@@ -518,7 +552,10 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin
   // rolü şimdiki kayıttan; önceki komutlar sırayla uygulandığından aynı yanıttaki değişiklik de görülür
   if (uye === 'izleyici') return red('Yalnız görme yetkisi olan üye değişiklik yapamaz');
-  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri))) return red(d.tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirebilir' : d.tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : 'Patron hesabına yalnız sahip dokunabilir');
+  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri))) return red(sahipNedeni(d.tur));
+  // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
+  // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
+  if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);
   let pin: string | null = null;
   if (d.tur === 'personel.ekle' || d.tur === 'personel.pin') {
     pin = pinCoz((d.veri as PersonelEkle | PersonelPin).pin);
