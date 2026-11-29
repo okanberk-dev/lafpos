@@ -5,10 +5,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import { AcilisGozcu } from './components/Acilis';
 import { ConfirmHost } from './components/ui/Confirm';
-import { PageLoading } from './components/ui/misc';
 import { DemoFailed, DemoFrame } from './demo/DemoBar';
 import { ApprovalHost } from './lib/approval';
+import { acilisAsama } from './lib/acilis';
 import { DEMO, startDemo } from './lib/demo';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
@@ -77,6 +78,7 @@ function render() {
           ) : (
             <App />
           )}
+          <AcilisGozcu />
           <ApprovalHost />
           <ConfirmHost />
           <Toaster />
@@ -87,15 +89,16 @@ function render() {
   );
 }
 
+// Beklerken index.html'in açılış ekranı durur ve aşamayı söyler (src/lib/acilis.ts); kap boş kalır
 if (DEMO) {
   // Tarayıcı demosu: önce sayfanın içindeki AsilPOS sunucusu açılır (ilk açılışta örnek gün kurulur)
-  root.render(<PageLoading label="AsilPOS demosu hazırlanıyor…" delay={0} />);
+  acilisAsama('demo');
   startDemo().then(render, (e: unknown) => root.render(<DemoFailed error={e} />));
 } else if (REMOTE && !new URLSearchParams(window.location.search).has('uzaktan')) {
   // AsilPOS Uzaktan: kafe henüz bağlanmadıysa (yalnız örnek özet var) site tam etkileşimli demoyu açar. Kafe
   // bağlanınca uzaktan görünüm açılır; ?uzaktan=1 örnek özetle uzaktan görünümde kalır. Üyelik açıksa demoya
   // dönülmez: üye girişi görünür (program buradan indirilir), demo giriş ekranında bağlantı olarak durur
-  root.render(<PageLoading label="AsilPOS açılıyor…" />);
+  acilisAsama('kurulum');
   fetch('/api/uzaktan/kurulum')
     .then((r) => r.json() as Promise<{ demo?: boolean; member?: string }>)
     .then((s) => (s.demo && !s.member ? window.location.replace('/demo/') : render()), render);

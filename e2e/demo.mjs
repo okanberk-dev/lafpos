@@ -54,9 +54,9 @@ async function openDemo(browser, viewport, role = 'patron') {
   return { context, page, problems, watch };
 }
 
-/** Demo açılana dek bekler: ilk açılışta sql.js yüklenir, kurulum ve örnek gün işlenir */
+/** Demo açılana dek bekler (açılış ekranı "Demo kasa hazırlanıyor"): ilk açılışta sql.js yüklenir, kurulum ve örnek gün işlenir */
 async function ready(page) {
-  await page.getByText('AsilPOS demosu hazırlanıyor').waitFor({ state: 'detached', timeout: 20_000 });
+  await page.locator('#acilis').waitFor({ state: 'detached', timeout: 20_000 });
   await settle(page);
 }
 

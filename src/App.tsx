@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
-import { Button } from './components/ui/Button';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import type { Permission } from '@shared/permissions';
+import { AcilisBekle, AcilisEkrani } from './components/Acilis';
 import { AppShell } from './components/AppShell';
+import { Button } from './components/ui/Button';
 import { ADMIN_ROUTE_PERMS } from './components/admin/sections';
-import { ErrorState, Notice, PageLoading } from './components/ui/misc';
+import { Notice, PageLoading } from './components/ui/misc';
 import { ApiError, errorMessage } from './lib/api';
 import { useAuth, useCan } from './lib/auth';
 import { useBootQuery } from './lib/boot';
@@ -71,7 +72,7 @@ function Authed() {
     };
   }, [qc]);
 
-  if (boot.isLoading) return <PageLoading label="AsilPOS açılıyor…" />;
+  if (boot.isLoading) return <AcilisBekle asama="veri" />;
   // Uzaktan görünümde kafe henüz bağlanmadıysa (özet yok) üye doğrudan İndir'i görür: program buradan kurulur, kafe
   // bağlanınca canlı görünüm kendiliğinden açılır. İndir adresi başka bir açılış hatasında da kabuksuz açılır
   const noSnapshot = REMOTE && boot.error instanceof ApiError && boot.error.code === 'no_snapshot';
@@ -83,27 +84,27 @@ function Authed() {
     );
   }
   if (boot.isError || !boot.data) {
+    // Açılış ekranının hata hâli: marka yerinde, ne olduğu, Yeniden dene ve Çıkış. Uzaktan giriş parola sormadan
+    // giriyorsa Çıkış yok: aynı oturum hemen yeniden açılıp bu ekrana dönerdi, Yeniden dene yeter
     return (
-      <div className="grid h-full place-items-center p-6">
-        {/* Tam ekran durum: büyük boy, Yeniden dene ve Çıkış aynı boyda. Uzaktan giriş parola sormadan giriyorsa Çıkış
-            yok: aynı oturum hemen yeniden açılıp bu ekrana dönerdi, Yeniden dene yeter */}
-        <ErrorState
-          large
-          title="Sunucuya bağlanılamadı"
-          error={boot.error}
-          onRetry={() => void boot.refetch()}
-          retrying={boot.isFetching}
-          action={
-            remoteSignOut && (
-              <Button size="md" variant="ghost" onClick={() => void useAuth.getState().logout()}>
-                Çıkış
+      <AcilisEkrani
+        hata={{
+          baslik: 'Sunucuya bağlanılamadı',
+          metin: REMOTE ? errorMessage(boot.error) : 'Kafedeki AsilPOS bilgisayarının açık ve aynı ağda olduğundan emin olun',
+          eylem: (
+            <>
+              <Button variant="primary" size="lg" loading={boot.isFetching} onClick={() => void boot.refetch()}>
+                Yeniden dene
               </Button>
-            )
-          }
-        >
-          {REMOTE ? errorMessage(boot.error) : 'Kafedeki AsilPOS bilgisayarının açık ve aynı ağda olduğundan emin olun'}
-        </ErrorState>
-      </div>
+              {remoteSignOut && (
+                <Button size="lg" variant="ghost" onClick={() => void useAuth.getState().logout()}>
+                  Çıkış
+                </Button>
+              )}
+            </>
+          ),
+        }}
+      />
     );
   }
 
@@ -183,7 +184,7 @@ export function App() {
   if (!REMOTE && (location.pathname === '/cagri' || location.pathname === '/musteri-ekrani')) {
     return <Suspense fallback={<PageLoading />}>{location.pathname === '/cagri' ? <PickupBoardPage /> : <CustomerDisplayPage />}</Suspense>;
   }
-  if (!ready) return <PageLoading label="AsilPOS açılıyor…" />;
+  if (!ready) return <AcilisBekle asama="oturum" />;
   if (!me) {
     if (location.pathname !== '/giris') return <Navigate to="/giris" replace state={{ from: location.pathname }} />;
     return REMOTE ? <RemoteLoginPage /> : DEMO ? <DemoRolePicker /> : <LoginPage />;

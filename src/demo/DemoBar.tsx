@@ -5,10 +5,11 @@ import { useNavigate } from 'react-router';
 import { PLATFORM_LABEL, type PlatformId } from '@shared/platforms';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import type { BootstrapDTO } from '@shared/types';
+import { AcilisEkrani } from '@/components/Acilis';
 import { Button, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Select } from '@/components/ui/Field';
-import { Badge, ErrorState } from '@/components/ui/misc';
+import { Badge } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -196,17 +197,18 @@ export function DemoFailed({ error }: { error: unknown }) {
     });
     window.location.assign(appUrl('/'));
   };
+  // Açılış ekranının hata hâli: index.html'in ekranı söner, marka yerinde kalır
   return (
-    <div className="grid h-full place-items-center p-6">
-      <ErrorState
-        title="Demo açılamadı"
-        error={error}
-        action={
-          <Button variant="primary" loading={busy} onClick={() => void retry()}>
+    <AcilisEkrani
+      hata={{
+        baslik: 'Demo açılamadı',
+        metin: errorMessage(error),
+        eylem: (
+          <Button variant="primary" size="lg" loading={busy} onClick={() => void retry()}>
             Sıfırla ve yeniden dene
           </Button>
-        }
-      />
-    </div>
+        ),
+      }}
+    />
   );
 }
