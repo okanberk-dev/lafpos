@@ -491,8 +491,12 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
 - **Müşteriye dönük ekranlar** (kasa menüsü olmadan, otomatik kilit yok):
   - **Müşteri ekranı** `/musteri-ekrani` (iki ekranlı kasanın ikinci monitörü ya da müşteriye dönük tablet): boşta
     karşılama (L'Af, 800 ağırlıkta başlık, bayrak çizgisi, slogan; dönen duyurular, karekod, saat), adisyon açıkken
-    kalemler ve ters kartta büyük tutar, ödemeden sonra teşekkür (self serviste çağrı numarası; uzun kimlik,
-    "Masa WWWWWW", ekranla küçülen yazı ve kırılan kelimeyle telefonda da taşmaz). **Değiştirilebilir:** Yönetim ›
+    kalemler (saç telli kart; adet yuvarlakta, birden çok adet vurgu tonunda; boy ve seçenekler adın altında tek satır,
+    kuruş soluk, ikram vurgu tonlu hap) ve ters kartta hesap özeti: ortada büyük tutar, altında döküm kuyusu (indirim,
+    servis; kısmi ödemede toplam, ödenen ve dolan çubuk, başlık "Ödeme alınıyor", tutar "Kalan tutar"), en altta
+    karekod ve dönen duyuru (karekod yalnız yatay kapta; alçak ve dar dikey kapta şerit çizilmez). Ödemeden sonra
+    teşekkür: haleli onay imi, "Ödeme alındı" hapı (0 TL'de yazılmaz) ve self serviste bilet gibi çağrı numarası (uzun
+    kimlik, "Masa WWWWWW", ekranla küçülen yazı ve kırılan kelimeyle telefonda da taşmaz). **Değiştirilebilir:** Yönetim ›
     Müşteri ekranı'ndan tema (gece ve porselen uygulamanın iki temasının değerlerinde, ev yeşili kafenin kendi rengi; §0
     "Renk sistemi"), karşılama başlığı ve alt satırı, teşekkür başlığı, en çok 6
     duyuru, karekod adresi ve yazısı, saat ve seçenekler; sağda gerçek ekranın canlı önizlemesi (aynı bileşen,

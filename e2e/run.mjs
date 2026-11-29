@@ -522,6 +522,32 @@ const ROUTES = {
       await page.goto(new URL('/musteri-ekrani?ekran=e2e-uzun', page.url()).href, { waitUntil: 'domcontentloaded' });
       await page.getByText('Masa WWWWWW', { exact: true }).waitFor({ timeout: 5000 });
     }),
+    state('/musteri-ekrani', 'odeme', async (page) => {
+      // Sipariş görünümü en dolu hâliyle (uzun ad, indirim, servis, kısmi ödeme): tutar paneli hiçbir ekranda kesilmesin
+      await page.evaluate(async () => {
+        const res = await fetch('/api/display/e2e-odeme', {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'order',
+            label: 'Masa WWWWWW',
+            lines: [
+              { name: 'Latte', size: 'Büyük', qty: 2, options: 'Yulaf sütü, ekstra shot', total: 49000 },
+              { name: 'San Sebastian Cheesecake Frambuazlı', size: null, qty: 1, options: '', total: 29000 },
+              { name: 'Su', size: null, qty: 1, options: '', total: 0 },
+            ],
+            discount: 5000,
+            service: 7300,
+            total: 80300,
+            paid: 40000,
+            due: 40300,
+          }),
+        });
+        if (!res.ok) throw new Error(`PUT /display → ${res.status}`);
+      });
+      await page.goto(new URL('/musteri-ekrani?ekran=e2e-odeme', page.url()).href, { waitUntil: 'domcontentloaded' });
+      await page.getByText('Ödeme alınıyor', { exact: true }).waitFor({ timeout: 5000 });
+    }),
     '/kasa',
     dayCloseDialog,
     dayCloseExpense,
