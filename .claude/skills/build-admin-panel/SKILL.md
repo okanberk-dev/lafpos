@@ -12,7 +12,7 @@ description: Research, scope, build and verify a new AsilPOS admin area (a new s
 > AsilPOS yerel bir Hono sunucusu, SQLite (Drizzle) ve React SPA'dır.
 
 Görünümün kaynağı `DESIGN.md` (**AsilPOS Pano**, 20 Kasım 2026: finans panosunun ölçüleri AsilPOS kimliğinde; renkler 29
-Kasım 2026'dan beri §0 "Renk sistemi": Inter, beyaz zemin ve turuncu, gecede sitenin gecesi, saç teliyle ayrılan beyaz
+Kasım 2026'dan beri §0 "Renk sistemi": Inter, sis beyazı zemin ve turuncu, gecede sitenin gecesi, saç teliyle ayrılan beyaz
 kartlar (köşe 24), solda sade marka rayı, mürekkep ana eylem ve turuncu ok halkası, durum kobalt mavisi, zamanı daralan
 turuncu; yönetimde solda beyaz alt menü kartı) ve tablo, KPI
 şeridi ve çekmece ölçüleri için **Innex** tarifi (`docs/ADMIN-INNEX.md`). Renk ve yazı için tarifin hex değerleri değil `src/index.css`'teki
