@@ -98,8 +98,9 @@ export function panelSilindi(t: Tx, fx: Effects, platform: PanelPlatform) {
 export function sinamaKodu(e: unknown): Exclude<SinamaSonucu, 'ok' | 'bekliyor' | 'eksik'> {
   if (!(e instanceof PlatformHttpError)) return 'hata';
   if (e.status === 401 || e.status === 403) return 'yetki';
-  // 0: bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx: platform ayakta değil. Hepsi geçici sayılır
-  if (e.status === 0 || e.status === 408 || e.status >= 500) return 'ag';
+  // 0: bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx: platform ayakta değil; 429: istek sınırı (yoklama da aynı
+  // kimlikle soruyor). Hepsi geçici sayılır: sonraki turda (10 dk) yeniden denenir
+  if (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500) return 'ag';
   return 'hata';
 }
 

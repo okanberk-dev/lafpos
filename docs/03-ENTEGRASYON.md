@@ -1473,9 +1473,9 @@ GET …/api/panel/pos/baglanti?sube=tuzla&uygulanan=<sürüm>&psurum=<16 onaltı
   | `ok` | bağlantı sınandı, platform bilgileri kabul etti | hayır |
   | `bekliyor` | henüz sınanmadı (değer bu soruda geldi; sonuç sonraki soruda) | evet, her soruda |
   | `yetki` | platform bilgileri reddetti (401, 403) | yeni değer gelene dek hayır |
-  | `ag` | platforma ulaşılamadı (ağ, zaman aşımı, 408, 5xx, beklenen biçimde olmayan yanıt) | evet, her soruda (10 dk) |
+  | `ag` | platforma ulaşılamadı (ağ, zaman aşımı, 408, 429, 5xx, beklenen biçimde olmayan yanıt) | evet, her soruda (10 dk) |
   | `eksik` | zorunlu alan eksik: bağlantı tanımlı değil, istek atılmadı (Yemeksepeti'nde AsilPOS Uzaktan'ın kurulu olmaması da) | yeni değer gelene dek hayır |
-  | `hata` | başka hata (400, 404, 429 gibi) | yeni değer gelene dek hayır |
+  | `hata` | başka hata (400, 404 gibi) | yeni değer gelene dek hayır |
   | `elle` | sınama geçmişti, platform kasada elle kapatıldı; kendiliğinden yeniden açılmaz | hayır |
 
 - Sorguya değer, anahtar ya da serbest hata metni girmez: yalnız bu sabit kodlar. Panel `psurum`'u `^[0-9a-f]{16}$`,

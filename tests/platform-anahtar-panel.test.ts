@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -47,10 +47,12 @@ let platform: Record<string, unknown> | undefined;
 let panelStatus = 200;
 let panelOffline = false;
 /** Trendyol'un sınamaya yanıtı */
-let ty: 'ok' | 401 | 403 | 400 | 404 | 503 | 'ag' | 'zaman-asimi' | 'bicim' | 'bekle' = 'ok';
+let ty: 'ok' | 401 | 403 | 400 | 404 | 429 | 503 | 'ag' | 'zaman-asimi' | 'bicim' | 'bekle' = 'ok';
 let ys: 'ok' | 401 | 502 = 'ok';
 let release: (() => void) | null = null;
 const asked: URL[] = [];
+/** Panele giden isteklerin imza başlıkları (sorulanlarla aynı sırada) */
+const askedHeaders: Headers[] = [];
 const tyCalls: { method: string; url: URL; auth: string | null }[] = [];
 const ysCalls: { method: string; url: URL; body: string }[] = [];
 const unexpected: string[] = [];
@@ -65,6 +67,7 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   if (u.origin === PANEL) {
     if (panelOffline) throw new TypeError('fetch failed');
     asked.push(u);
+    askedHeaders.push(new Headers(init?.headers));
     return new Response(JSON.stringify(panelStatus === 200 ? panelAnswer() : { error: 'x' }), { status: panelStatus });
   }
   if (u.origin === TY_API) {
@@ -126,6 +129,7 @@ async function reset(opts: { uzaktan?: Record<string, string> } = {}) {
   updateSettings({ platforms: null } as never);
   db.delete(schema.syncState).where(eq(schema.syncState.key, 'platform.panel')).run();
   asked.length = 0;
+  askedHeaders.length = 0;
   tyCalls.length = 0;
   ysCalls.length = 0;
 }
@@ -340,7 +344,7 @@ describe('bağlantı sınaması ve kendiliğinden açma', () => {
     expect(await modeOf('trendyol')).toBe('canli');
   });
 
-  it.each([['ag'], ['zaman-asimi'], [503], ['bicim']] as const)('platforma ulaşılamazsa (%s) sonuç ag: her bağlantı turunda yeniden denenir, düzelince açılır', async (mode) => {
+  it.each([['ag'], ['zaman-asimi'], [503], [429], ['bicim']] as const)('platforma ulaşılamazsa (%s) sonuç ag: her bağlantı turunda yeniden denenir, düzelince açılır', async (mode) => {
     ty = mode;
     platform = fromPanel(TY);
     await tick();
@@ -567,6 +571,76 @@ describe('eski sürümlerle uyum', () => {
     const canon = canonicalString({ timestamp: 1, method: 'GET', url, body: '' });
     expect(canon).toContain('pdurum=trendyol%3Acanli%3Aok');
     expect(canon).toContain(`psurum=${SURUM}`);
+  });
+
+  it('panel imzayı yeni alanlarla doğrular: gönderilen adres panelin kuralıyla (ladmin src/lib/karaoke/signature.ts) yeniden kurulunca imza tutar', async () => {
+    platform = fromPanel(TY);
+    await tick();
+    await tick();
+    const i = asked.length - 1;
+    expect(asked[i]!.searchParams.get('pdurum')).toBe('trendyol:canli:ok');
+    // Panelin tarafı: isteğin adresi metinden yeniden okunur (Next `request.url`), sorgu anahtar ve değere göre sıralanıp
+    // kodlanır, boş gövdenin özeti eklenir; kasanın kodu kullanılmaz
+    const url = new URL(asked[i]!.href);
+    const ts = askedHeaders[i]!.get('x-laf-timestamp')!;
+    const query = [...url.searchParams.entries()]
+      .sort(([ak, av], [bk, bv]) => (ak < bk ? -1 : ak > bk ? 1 : av < bv ? -1 : av > bv ? 1 : 0))
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .join('&');
+    const canon = [ts, 'GET', url.pathname, query, createHash('sha256').update('', 'utf8').digest('hex')].join('\n');
+    expect(askedHeaders[i]!.get('x-laf-signature')).toBe(`v1=${createHmac('sha256', TOKEN).update(canon).digest('hex')}`);
+    // Sorgunun bir harfi değişse imza tutmaz (panel 401 döner): rapor imzanın içinde
+    const forged = new URL(url);
+    forged.searchParams.set('pdurum', 'trendyol:canli:elle');
+    const forgedQuery = [...forged.searchParams.entries()]
+      .sort(([ak], [bk]) => (ak < bk ? -1 : ak > bk ? 1 : 0))
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .join('&');
+    const forgedCanon = [ts, 'GET', forged.pathname, forgedQuery, createHash('sha256').update('', 'utf8').digest('hex')].join('\n');
+    expect(askedHeaders[i]!.get('x-laf-signature')).not.toBe(`v1=${createHmac('sha256', TOKEN).update(forgedCanon).digest('hex')}`);
+  });
+});
+
+describe('panelde değer yokken sıfır etki', () => {
+  it('canlıdaki kasa güncelleyince (Uzaktan’dan Canlı, Deneme) hiçbir mod değişmez; platforma istek, denetim satırı, yeni sorgu alanı yok', async () => {
+    const { env } = await import('../server/env');
+    const { db, schema } = await import('../server/db/client');
+    const { connectionsTick } = await import('../server/sync/baglanti-dagitim');
+    const { panelSinamaTuru } = await import('../server/sync/platform-sinama');
+    const { activeCloudEntries } = await import('../server/lib/platform-anahtar');
+    Object.assign(env, { cloudUrl: UZAK, cloudSecret: 'k'.repeat(40) });
+    try {
+      // Bugünkü canlı kasa: Trendyol Go AsilPOS Uzaktan'daki değerlerle Canlı, Yemeksepeti Deneme; panel bölümü göndermiyor
+      await reset({ uzaktan: { TRENDYOL_SUPPLIER_ID: '111111', TRENDYOL_API_KEY: UZAK_KEY, TRENDYOL_API_SECRET: UZAK_SECRET } });
+      expect((await h.call('patron', 'PUT', '/platforms/trendyol', { mode: 'canli' })).status).toBe(200);
+      await setMode('yemeksepeti', 'deneme');
+      const auditsBefore = (await audits()).length;
+      const eventsBefore = events.length;
+      // Güncellemeden sonraki turlar: geçerli yanıt, 5xx, ulaşılamayan panel, zorla sınama turu
+      await tick();
+      await connectionsTick();
+      await panelSinamaTuru();
+      panelStatus = 503;
+      await connectionsTick();
+      panelStatus = 200;
+      panelOffline = true;
+      await connectionsTick();
+      panelOffline = false;
+      await panelSinamaTuru({ zorla: true });
+      await tick();
+      expect(await modeOf('trendyol')).toBe('canli');
+      expect(await modeOf('yemeksepeti')).toBe('deneme');
+      expect(tyCalls).toHaveLength(0);
+      expect(ysCalls).toHaveLength(0);
+      expect(await audits()).toHaveLength(auditsBefore);
+      expect(events.slice(eventsBefore).filter((e) => e.kind === 'platform.settings' || e.kind === 'ayar.platform-anahtar')).toEqual([]);
+      for (const u of asked) expect([...u.searchParams.keys()]).toEqual(['sube']);
+      expect(db.select().from(schema.syncState).where(eq(schema.syncState.key, 'platform.panel')).get()).toBeUndefined();
+      expect(activeCloudEntries().TRENDYOL_API_KEY).toEqual({ value: UZAK_KEY, kaynak: 'bulut' });
+      expect((await view()).platformlar).toEqual({});
+    } finally {
+      Object.assign(env, { cloudUrl: '', cloudSecret: '' });
+    }
   });
 });
 
