@@ -1,5 +1,6 @@
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { tlCompact, tlShort } from '@shared/money';
 import { Button } from '@/components/ui/Button';
 import { SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
 import { Card, EmptyState } from '@/components/ui/misc';
@@ -150,6 +151,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
                           key={s.id}
                           ad={s.ad}
                           alt={null}
+                          fiyat={s.fiyat > 0 ? `+${tlCompact(s.fiyat)}` : null}
                           satista={d.satista}
                           bekliyor={d.bekliyor}
                           disabled={!!secenekNeden || d.bekliyor || mesgul === anahtar}
@@ -177,6 +179,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
                     key={u.id}
                     ad={u.ad}
                     alt={u.kategori}
+                    fiyat={u.fiyatL != null ? `${tlShort(u.fiyat)} / ${tlShort(u.fiyatL)}` : tlShort(u.fiyat)}
                     satista={d.satista}
                     site={u.site && !d.satista}
                     bekliyor={d.bekliyor}
@@ -198,10 +201,15 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
   );
 }
 
-/** Ürün ya da seçenek satırı: ad, kategori, kırmızı "Tükendi" durumu (yazıyla), Bekliyor rozeti ve Satışta anahtarı */
+/**
+ * Ürün ya da seçenek satırı: ad, kategori, kırmızı "Tükendi" durumu (yazıyla), Bekliyor rozeti, fiyat ve Satışta
+ * anahtarı. Fiyat (sahibin isteği, 29 Kas 2026: "uzaktan yönetimde fiyatlar da gözüksün") anahtarın solunda, rakamlar
+ * alt alta hizalı; iki boylu üründe "orta / büyük", seçenekte ek ücret
+ */
 function SatisSatiri({
   ad,
   alt,
+  fiyat,
   satista,
   site,
   bekliyor,
@@ -213,6 +221,7 @@ function SatisSatiri({
 }: {
   ad: string;
   alt: string | null;
+  fiyat?: string | null;
   satista: boolean;
   site?: boolean;
   bekliyor: boolean;
@@ -233,6 +242,7 @@ function SatisSatiri({
           {bekliyor && <BekliyorRozeti />}
         </span>
       </span>
+      {fiyat && <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>{fiyat}</span>}
       {onGizle && (
         <Button size="sm" variant="ghost" className="shrink-0" loading={gizleMesgul} onClick={onGizle} aria-label={`${ad}: kasada gizle`}>
           Gizle
