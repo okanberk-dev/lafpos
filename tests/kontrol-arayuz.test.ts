@@ -364,6 +364,8 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     expect(ekran).toContain('Siteden gelen ürünlerin adı ve fiyatı siteden gelir; panelden değiştirilir');
     expect(ekran).toContain("gonder({ tur: 'urun.duzenle', veri, ad })");
     expect(ekran).toContain("gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad })");
+    // Kaldırılan ürünün geri dönüşü tek düğme: görünür yap, sonra satışa aç (kasa sırayla uygular)
+    expect(ekran).toMatch(/gonder\(\{ tur: 'urun\.gorunum', veri: \{ id: p\.id, gorunur: true \}, ad: p\.name \}\);\s+await gonder\(\{ tur: 'urun\.satis', veri: \{ id: p\.id, satista: true \}, ad: p\.name \}\)/);
     // Satış listesinin satırında (siteden gelen ürünler de orada) düzenleme yok
     expect(read('src/pages/kontrol/MenuSekmesi.tsx')).not.toMatch(/urun\.(duzenle|kaldir)/);
   });

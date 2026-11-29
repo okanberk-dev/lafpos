@@ -22,6 +22,8 @@ type Oge = { ad: string; fiyat: string };
 /** Kasa ürünü bu sayıdan çoksa listenin üstünde arama */
 const ARAMA_ESIGI = 8;
 const BEKLIYOR_IPUCU = 'İstek kasaya ulaşınca uygulanır; iptal Geçmiş’te';
+/** Satıştan kaldırılmış kasa ürünü (`urun.kaldir`): sitede olmayan, gizli ve satışa kapalı */
+const kaldirildiMi = (p: { extSource: string | null; hidden: boolean; active: boolean }) => !p.extSource && p.hidden && !p.active;
 
 /**
  * Menüyü uzaktan düzenleme (sahibin isteği, 22 Kas 2026): ürün ekle (`urun.ekle`), yeni seçenek grubu (`secenek.grubu`),
@@ -38,7 +40,8 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, cevrimici }: Pick<Sekme
   const [duzenlenen, setDuzenlenen] = useState<KasaUrunu | null>(null);
   const [kaldirilan, setKaldirilan] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const gizli = boot.products.filter((p) => p.hidden && !p.isService);
+  // Gizli hizmet ürünü (saatlik oda ücreti) listelenmez; satıştan kaldırılmış kasa ürünü hizmet olsa da listelenir
+  const gizli = boot.products.filter((p) => p.hidden && (!p.isService || kaldirildiMi(p)));
   const kategoriler = useMemo(() => [...boot.categories].sort((a, b) => a.sort - b.sort), [boot.categories]);
   const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);
   const bekleyenUrun = useMemo(() => kasaUrunuBekleyen(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
@@ -79,7 +82,7 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, cevrimici }: Pick<Sekme
   const kaldir = async (u: KasaUrunu) => {
     const ok = await confirmDialog({
       title: `${u.ad} satıştan kaldırılsın mı`,
-      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez. Geri almak için bu kartta Kasada gizli › Göster, sonra Menü’de Satışta. ${gecisMetni(cevrimici)}`,
+      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez; bu kartta Kasada gizli › Geri koy ile geri gelir. ${gecisMetni(cevrimici)}`,
       confirmLabel: 'Satıştan kaldır',
     });
     if (!ok) return;
@@ -90,6 +93,18 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, cevrimici }: Pick<Sekme
       toast.err(errorMessage(e));
     } finally {
       setKaldirilan(null);
+    }
+  };
+
+  const geriKoy = async (p: { id: string; name: string }) => {
+    setMesgul(true);
+    try {
+      await gonder({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name });
+      await gonder({ tur: 'urun.satis', veri: { id: p.id, satista: true }, ad: p.name });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setMesgul(false);
     }
   };
 
@@ -172,15 +187,29 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, cevrimici }: Pick<Sekme
             Kasada gizli ({gizli.length})
           </h4>
           <ul className="divide-y divide-[var(--admin-divider)]">
-            {gizli.map((p) => (
-              <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                <span className="tabular text-sm text-muted">{tl(p.price)}</span>
-                <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum')} onClick={() => void gonderVe({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name }, `${p.name} kasada yeniden görünecek`)}>
-                  Göster
-                </Button>
-              </li>
-            ))}
+            {gizli.map((p) =>
+              kaldirildiMi(p) ? (
+                // Satıştan kaldırılmış kasa ürünü: görünür olur ve satışa açılır (iki istek, sırayla uygulanır)
+                <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="block text-xs text-muted">Satıştan kaldırıldı</span>
+                  </span>
+                  <span className="tabular text-sm text-muted">{tl(p.price)}</span>
+                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum') || !!neden('urun.satis')} onClick={() => void geriKoy(p)} aria-label={`Satışa geri koy: ${p.name}`}>
+                    Geri koy
+                  </Button>
+                </li>
+              ) : (
+                <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
+                  <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                  <span className="tabular text-sm text-muted">{tl(p.price)}</span>
+                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum')} onClick={() => void gonderVe({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name }, `${p.name} kasada yeniden görünecek`)}>
+                    Göster
+                  </Button>
+                </li>
+              ),
+            )}
           </ul>
         </section>
       )}

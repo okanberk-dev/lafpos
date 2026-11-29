@@ -318,18 +318,14 @@ export async function runRemote(browser) {
           pages++;
           for (const p of problems) failures.push(`${where(route)}: ${p}`);
         }
-        // Pencereler (bağlı kasa gibi): düğmeye basılır, pencere taranır, Escape ile kapanır
+        // Pencereler (bağlı kasa gibi): sayfa açılır, düğmeye basılır, pencere taranır, Escape ile kapanır
         await context.route('**/api/kontrol/durum', connectedPanel);
         for (const state of REMOTE_STATES) {
           problems.length = 0;
           const name = `${state.route} › ${state.name}`;
           try {
-            await page.evaluate((to) => {
-              history.pushState(null, '', '/indir');
-              dispatchEvent(new PopStateEvent('popstate'));
-              history.pushState(null, '', to);
-              dispatchEvent(new PopStateEvent('popstate'));
-            }, state.route);
+            // Sayfa yeniden açılır: panelin önbellekteki örnek verisi (15 sn taze) bağlı kasanınkine yenilensin
+            await page.goto(`${server.base}${state.route}${state.route.includes('?') ? '&' : '?'}uzaktan=1`, { waitUntil: 'domcontentloaded' });
             await settle(page);
             await state.run(page);
             await settle(page);

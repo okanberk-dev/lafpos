@@ -190,7 +190,7 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const yeni = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
     expect((await h.call<{ code: string }>('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: satilmis, qty: 1 }] })).json.code).toBe('sold_out');
     expect(await raporda()).toMatchObject({ qty: 1, revenue: 90000 });
-    // Geri alma: Kasada gizli › Göster, sonra Satışta
+    // Geri alma: Uzaktan'ın Kasada gizli › Geri koy'u iki istek gönderir (görünür yap, satışa aç)
     const [goster, sat] = await uygula(komut('urun.gorunum', { id: satilmamis, gorunur: true }), komut('urun.satis', { id: satilmamis, satista: true }));
     expect([goster!.durum, sat!.durum]).toEqual(['uygulandi', 'uygulandi']);
     expect(await urun(satilmamis)).toMatchObject({ hidden: false, active: true });

@@ -340,7 +340,7 @@ function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, inp
 
 /**
  * Yerel ürünü kaldırır: hiç satılmadıysa siler, satıldıysa gizler ve satışa kapatır (geçmiş raporlar bozulmasın). Uzaktan'dan
- * (`urun.kaldir`) hiç silmez: satılmamış ürün de gizlenip satışa kapanır, Kasada gizli › Göster ve Satışta ile geri gelir
+ * (`urun.kaldir`) hiç silmez: satılmamış ürün de gizlenip satışa kapanır, Uzaktan'da Kasada gizli › Geri koy ile geri gelir
  * (yanlış dokunuş telefondan geri alınabilsin). Yazım ve denetim kaydı tek işlemde, olay sonra
  */
 adminRoutes.delete('/products/:id', (c) => {

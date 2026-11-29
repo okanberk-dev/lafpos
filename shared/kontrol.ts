@@ -131,7 +131,7 @@ export interface UrunDuzenle {
 }
 /**
  * Yalnız kasada satılan ürünü satıştan kaldırır. Silmez: kasada gizlenir ve satışa kapanır; geçmiş satışlar ve raporlar
- * değişmez, Kasada gizli › Göster ve Satışta ile geri gelir. Siteden gelen ürüne uygulanmaz (kasa 409 `synced_field`)
+ * değişmez, Kasada gizli › Geri koy (`urun.gorunum` ve `urun.satis`) ile geri gelir. Siteden gelen ürüne uygulanmaz (kasa 409 `synced_field`)
  */
 export interface UrunKaldir {
   id: string;
