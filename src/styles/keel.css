@@ -40,7 +40,8 @@
   --k-accent-ink: #bf3908;
   /* Turuncu dolgunun üstündeki küçük yazı: mürekkep (6.1:1) */
   --k-on-accent: #0d1012;
-  /* Artış: yeşil (artış hapı, canlı nokta) ve yumuşak zemini; dolu hapın üstündeki yazı koyu yeşil */
+  /* Artış: yeşil (canlı nokta), yumuşak zemini ve yazısı. Artış hapı yumuşak zeminde koyu yeşil yazı (29 Kas 2026: dolu
+     parlak yeşil hap düşüşün yumuşak hapından ağır basıyordu; iki yön eş ağırlıkta) */
   --k-mint: #3ee08a;
   --k-mint-soft: #e7f2ec;
   --k-mint-ink: #0f7a45;

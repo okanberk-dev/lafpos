@@ -77,6 +77,9 @@ describe('ekranın kuralları (kaynak)', () => {
   it('hızlı işlemler: Böl, İndirim, Taşı, Hesap yazdır, İşlemler; İşlemler telefonda başlıkta', () => {
     for (const label of ["label: 'Böl'", "label: 'İndirim'", "label: 'Taşı'", "label: 'Hesap yazdır'", "label: 'İşlemler'"]) expect(page).toContain(label);
     expect(page).toMatch(/aria-label="Hızlı işlemler"/);
+    // Self serviste Taşı şeritte yok (masa taşımak orada seyrek iş); İşlemler menüsünde her modda durur
+    expect(page).toContain("{ key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && showsTables(mode) },");
+    expect(page).toContain("label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable },");
     expect(page).toMatch(/<div className="md:hidden">\s*<IconButton label="İşlemler"/);
   });
 

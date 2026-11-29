@@ -258,14 +258,15 @@ function Palette({ onClose }: { onClose: () => void }) {
                   data-index={i}
                   onPointerMove={() => setActive(i)}
                   onClick={() => r.run()}
-                  // Seçili satır panonun seçili sekmesi gibi: mürekkep dolgu, beyaz yazı; ikon küçük yumuşak karede
+                  // Seçili satır panonun seçili sekmesi gibi: mürekkep dolgu, beyaz yazı, turuncu ikon (kutusuz: ikon satırın
+                  // zemininde; önceden kutu yüzey, ikon satırın yazı rengindeydi ve iki temada da görünmüyordu)
                   className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 text-sm pointer-fine:min-h-10', i === active ? 'bg-[var(--menu-active-bg)] text-[var(--menu-active-ink)]' : 'text-ink-2')}
                 >
-                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg [&>svg]:size-4', i === active ? 'bg-surface text-[var(--menu-active-ink)]' : 'bg-surface-2 text-muted')} aria-hidden="true">
+                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg [&>svg]:size-4', i === active ? 'text-[var(--menu-active-icon)]' : 'bg-surface-2 text-muted')} aria-hidden="true">
                     {r.icon}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-medium">{r.label}</span>
-                  {r.hint && <span className="hidden max-w-[45%] truncate text-xs text-muted sm:block">{r.hint}</span>}
+                  {r.hint && <span className={cn('hidden max-w-[45%] truncate text-xs sm:block', i === active ? 'opacity-75' : 'text-muted')}>{r.hint}</span>}
                   {i === active && <CornerDownLeft className="size-3.5 shrink-0" aria-hidden="true" />}
                 </div>
               </li>

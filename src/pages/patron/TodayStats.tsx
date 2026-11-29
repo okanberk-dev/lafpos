@@ -71,10 +71,10 @@ export function Delta({ value, size = 'md' }: { value: number; size?: 'sm' | 'md
   return (
     <span
       className={cn(
-        // Keel'in değişim hapı: karolardaki `KPill` ile aynı ölçü ve renk (artış dolu yeşil, düşüş yumuşak kırmızı)
+        // Keel'in değişim hapı: karolardaki `KPill` ile aynı ölçü ve renk (artış yumuşak yeşil, düşüş yumuşak kırmızı; iki yön eş ağırlıkta)
         'tabular inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full font-medium leading-none',
         size === 'md' ? 'h-[22px] px-2 text-[11.5px]' : 'h-5 px-1.5 text-[11px]',
-        flat ? 'bg-[var(--k-well-2)] text-[var(--k-ink-2)]' : up ? 'bg-[var(--k-mint)] text-[#0b3d22]' : 'bg-[var(--k-neg-soft)] text-[var(--k-neg-ink)]',
+        flat ? 'bg-[var(--k-well-2)] text-[var(--k-ink-2)]' : up ? 'bg-[var(--k-mint-soft)] text-[var(--k-mint-ink)]' : 'bg-[var(--k-neg-soft)] text-[var(--k-neg-ink)]',
       )}
     >
       {!flat && <Arrow aria-hidden="true" className="size-3 stroke-[2.25]" />}

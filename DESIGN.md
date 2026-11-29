@@ -37,6 +37,13 @@
 > ikonu turuncu. Bar ekranında geciken fiş ince kırmızı çizgi, üstte şerit ve dolu kırmızı süre rozetiyle okunur (kalın
 > halka ve dolgu başlık yok: çok fiş gecikince ekran "kırmızı duvar" oluyordu); sayaç şeridinde her durum kendi renginde.
 > Uzaktan görünümün bağlantı noktası yeşil (bağlı = yeşil).
+>
+> **29 Kasım 2026, adisyon ve kişi:** baş harf avatarı yumuşak tonda (zemin kişinin renginin %16'sı, harf rengin koyusu,
+> ince kenar; dolu renkli daire yok). Seçenek penceresinde çipler eş genişlikte ızgarada (telefonda 2, genişte 3 sütun;
+> ad solda, ek ücret sağda; dokunmatikte 48 px), hızlı notlar yuvarlak hap. Ürün aramasında sonuçların başında "N ürün ·
+> “aranan” araması" satırı; komut paletinde seçili satırın ikonu turuncu. Değişim hapı (`KPill`) iki yönde yumuşak. Self
+> serviste hızlı işlemlerde Taşı yok (İşlemler › "Masa taşı / birleştir"). Uzaktan yönetim › Menü'de ürünün fiyatı (iki
+> boyluda "orta / büyük") ve seçeneğin ek ücreti satırda.
 
 ### İlkeler
 
@@ -146,8 +153,8 @@ Ana eylem ve marka belirteçleri (`--admin-ink-fill`, `--rail-*`) yukarıdaki "R
 - **Kart:** `bg-surface`, köşe `--k-r-card`, iç boşluk 20; başlık 14 px yarı kalın solda, sağda küçük meta ya da segment.
   Başlığın altında içerik; alt eylemler kartın dibinde tek satır.
 - **KPI kartı (sahibin örneği, 26 Kas 2026: "34 · Days of runway"):** zeminde beyaz kart (köşe 18; kartın içindeyse kuyu
-  karo, köşe 14), ikonsuz. Üstte rakam (28-30 px / 500, sıkı aralık), değişim hapı sağ üst köşede (`KPill`: artış dolu
-  yeşil, düşüş yumuşak kırmızı, okla); altında 13 px soluk etiket, en altta 12 px açıklama. Şeridin kahraman rakamı tek koyu
+  karo, köşe 14), ikonsuz. Üstte rakam (28-30 px / 500, sıkı aralık), değişim hapı sağ üst köşede (`KPill`: artış yumuşak
+  yeşil, düşüş yumuşak kırmızı, iki yön eş ağırlıkta ve okla; 29 Kas 2026'ya dek artış dolu parlak yeşildi); altında 13 px soluk etiket, en altta 12 px açıklama. Şeridin kahraman rakamı tek koyu
   kart (`inverse`, `.k-inverse`: raporların Ciro'su, Genel bakış'ın Net ciro'su). `KpiStrip` ve patronun `KpiTile`'ı.
 - **Düğme:** ana eylem mürekkep dolgu ve turuncu ok halkası (tek); ikincil beyaz/kuyu zeminde mürekkep yazı; yumuşak
   düğme (`soft`) yumuşak turuncu zeminde koyu turuncu yazı; yıkıcı eylem kırmızı yazı, onayla.
@@ -470,7 +477,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   - **Kalem işlemleri kalemden tek dokunuşta:** İkram et, Ödenmez yaz (kişi seçilir), Zayi yaz, Kaleme indirim, Taşı
     (taşıma penceresi kalem seçili açılır), Not ekle (bar fişi canlı görür, `PUT /orders/:id/items/:itemId/note`), en
     altta kırmızı İptal et.
-  - **Toplam** 28/700; altında hızlı işlemler sakin bir sırada, ikon ve kısa ad: Böl, İndirim, Taşı, Hesap
+  - **Toplam** 28/700; altında hızlı işlemler sakin bir sırada, ikon ve kısa ad: Böl, İndirim, Taşı (self serviste yalnız İşlemler'de), Hesap
     yazdır, İşlemler (İşlemler telefonda başlıkta). Tek birincil eylem mürekkep "Öde · ₺X" (gönderilmemiş varsa önce
     gönderir); gönderilmemiş kalem varken ikincil "Bara gönder (N)" ve geri alınabilir çöp kutusu. Ödeme alamayan rolde
     (garson) birincil eylem "Bara gönder (N)" ya da "Hesap yazdır" ve altında "Ödemeyi kasa alır".
