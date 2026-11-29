@@ -1444,13 +1444,14 @@ _Yanıt (panel → kasa):_ var olan yanıta bir bölüm eklenir.
 200 { "ok": true, "surum": "…", "baglanti": { … },
       "platform": { "sube": "tuzla", "surum": "<16 onaltılık>", "otomatik": true,
                     "anahtarlar": { "TRENDYOL_SUPPLIER_ID": "…", "TRENDYOL_API_KEY": "…", "TRENDYOL_API_SECRET": "…",
-                                    "TRENDYOL_EXECUTOR_EMAIL": "…", "YEMEKSEPETI_MW_URL": "…", "YEMEKSEPETI_USERNAME": "…",
-                                    "YEMEKSEPETI_PASSWORD": "…", "YEMEKSEPETI_REMOTE_ID": "…" } } }
+                                    "TRENDYOL_EXECUTOR_EMAIL": "…", "YEMEKSEPETI_REMOTE_ID": "…",
+                                    "YEMEKSEPETI_RESTORAN_KODU": "…" } } }
 ```
 
 - `platform` yalnız imzadaki kasa anahtarının şubesinindir; şubede hiç kayıtlı değer yoksa bölüm hiç gitmez. Kasa `sube`
   kendi şubesi değilse hiçbir şey uygulamaz (ikinci kilit); `anahtarlar` AsilPOS Uzaktan'ın süzgecinden geçer
-  (`cleanCloudKeys`: yalnız bu sekiz ad, dolu ve alanın kuralına uyan).
+  (`cleanCloudKeys`: yalnız bu altı ad, dolu ve alanın kuralına uyan; eski panelin gönderebileceği
+  `YEMEKSEPETI_MW_URL`, `_USERNAME`, `_PASSWORD` yok sayılır: entegratörün bilgileri yalnız AsilPOS Uzaktan'da).
 - `surum` yalnız değerlerin özetidir (`otomatik` özete katılmaz).
 - `otomatik`: şubenin "Anahtar gelince platformu kendiliğinden aç" işareti (panelde şube başına, varsayılan açık). Alan
   yoksa (eski panel) kasa `false` sayar: mod değişmez.
@@ -1473,6 +1474,8 @@ GET …/api/panel/pos/baglanti?sube=tuzla&uygulanan=<sürüm>&psurum=<16 onaltı
   | `ok` | bağlantı sınandı, platform bilgileri kabul etti | hayır |
   | `bekliyor` | henüz sınanmadı (değer bu soruda geldi; sonuç sonraki soruda) | evet, her soruda |
   | `yetki` | platform bilgileri reddetti (401, 403) | yeni değer gelene dek hayır |
+  | `merkez` | (Yemeksepeti) entegratörün bilgileri AsilPOS Uzaktan'da tanımlı değil | evet, her soruda |
+  | `kayit` | (Yemeksepeti) POS kimliği başka şubeye kayıtlı | yeni değer gelene dek hayır |
   | `ag` | platforma ulaşılamadı (ağ, zaman aşımı, 408, 429, 5xx, beklenen biçimde olmayan yanıt) | evet, her soruda (10 dk) |
   | `eksik` | zorunlu alan eksik: bağlantı tanımlı değil, istek atılmadı (Yemeksepeti'nde AsilPOS Uzaktan'ın kurulu olmaması da) | yeni değer gelene dek hayır |
   | `hata` | başka hata (400, 404 gibi) | yeni değer gelene dek hayır |

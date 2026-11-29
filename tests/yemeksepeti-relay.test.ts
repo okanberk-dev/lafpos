@@ -15,6 +15,30 @@ const store = new Map<string, string>();
 const lists = new Map<string, string[]>();
 let h: Harness;
 
+/** Sahte Delivery Hero middleware'i (Uzaktan'ın entegratör jetonuyla çağrıları) */
+const mw = { calls: [] as string[], bodies: [] as unknown[], logins: 0, tokens: new Set<string>(), status: [] as number[] };
+const MW_USER = 'nextgen-kullanici';
+const MW_PASS = 'nextgen-parola-gizli';
+async function fakeMw(url: string, init?: RequestInit): Promise<Response> {
+  const u = new URL(url);
+  const out = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } });
+  if (u.pathname === '/v2/login') {
+    mw.calls.push('login');
+    const f = new URLSearchParams(String(init?.body ?? ''));
+    if (f.get('username') !== MW_USER || f.get('password') !== MW_PASS || f.get('grant_type') !== 'client_credentials') return out(401, { code: 'POS_ERROR' });
+    const t = `mwjeton-${++mw.logins}`;
+    mw.tokens.add(t);
+    return out(200, { access_token: t, expires_in: 1800, token_type: 'bearer' });
+  }
+  const bearer = String((init?.headers as Record<string, string>)?.authorization ?? '').replace(/^Bearer /, '');
+  if (!mw.tokens.has(bearer)) return out(401, { code: 'AUTHORIZATION_ERROR' });
+  mw.calls.push(`${init?.method} ${u.pathname}`);
+  mw.bodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+  const forced = mw.status.shift();
+  if (forced) return out(forced, { code: 'INVALID_REQUEST', message: 'zorla' });
+  return out(200, u.pathname.endsWith('/availability') && init?.method === 'GET' ? [{ availabilityState: 'OPEN', changeable: true, platformKey: 'YS_TR', platformRestaurantId: 'a83x', secret: 'gitmemeli' }] : { message: 'Order status successfully changed.' });
+}
+
 /** Restoranın kendi listesi: adda kimliğin SHA-256 özetinin ilk 16 hanesi (api/uzaktan.ts restaurantLists) */
 const own = (list: 'inbox' | 'status', id: string) => `${REDIS_ONEKI}ys:${list}:r:${createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 16)}`;
 
@@ -30,12 +54,17 @@ beforeAll(async () => {
   Object.assign(process.env, { ASILPOS_CLOUD_SECRET: SECRET, YEMEKSEPETI_PLUGIN_SECRET: PLUGIN_SECRET, YEMEKSEPETI_REMOTE_ID: 'POS_1', ASILPOS_UZAKTAN_DEMO: '0', KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 't' });
   const realFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).startsWith('https://mw.test/')) return fakeMw(String(input), init);
     if (String(input) !== 'https://redis.test') return realFetch(input, init);
     const [cmd, key, ...rest] = JSON.parse(String(init!.body)) as (string | number)[];
     const k = String(key);
     let result: unknown = null;
     if (cmd === 'GET') result = store.get(k) ?? null;
-    if (cmd === 'SET') (store.set(k, String(rest[0])), (result = 'OK'));
+    if (cmd === 'SET') {
+      if (rest.includes('NX') && store.has(k)) result = null;
+      else (store.set(k, String(rest[0])), (result = 'OK'));
+    }
+    if (cmd === 'DEL') result = store.delete(k) ? 1 : 0;
     if (cmd === 'EXPIRE') result = 1;
     if (cmd === 'RPUSH') {
       const l = lists.get(k) ?? [];
@@ -225,20 +254,154 @@ describe('Yemeksepeti gelen kutusu şubeye ayrılır', () => {
     }
   });
 
-  it('ortamda restoran kimliği yoksa süzgeç yok ve kutu ortak (bugünkü davranış): her kasa ortak listeyi okur', async () => {
+  it('ortamda da kayıtta da olmayan restoran: sipariş 400 (MENU_ACCOUNT_SETTINGS), durum bildirimi 404; kutuya hiçbir şey girmez', async () => {
     lists.clear();
     const saved = process.env.YEMEKSEPETI_REMOTE_ID;
     delete process.env.YEMEKSEPETI_REMOTE_ID;
     try {
-      await push('POS_HERHANGI', 'tok-h');
-      expect(lists.get(`${REDIS_ONEKI}ys:inbox`)).toHaveLength(1);
-      expect(lists.get(`${REDIS_ONEKI}ys:status`)).toHaveLength(1);
-      expect((await pull('POS_HERHANGI')).total).toBe(2);
-      expect((await pull()).total).toBe(2);
-      const got = await pull('POS_HERHANGI');
-      expect(await ack(got.items.map((i) => i.id), 'POS_HERHANGI')).toMatchObject({ removed: 2 });
+      const { POST, PUT } = await api();
+      const res = await POST(req('yemeksepeti/order/POS_HERHANGI', { method: 'POST', body: JSON.stringify({ ...order, token: 'tok-h' }), headers: auth() }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ reason: 'MENU_ACCOUNT_SETTINGS', message: 'Unknown remoteId' });
+      expect((await PUT(req('yemeksepeti/remoteId/POS_HERHANGI/remoteOrder/tok-h/posOrderStatus', { method: 'PUT', body: JSON.stringify({ status: 'ORDER_CANCELLED' }), headers: auth() }))).status).toBe(404);
+      expect([...lists.values()].flat()).toHaveLength(0);
     } finally {
       process.env.YEMEKSEPETI_REMOTE_ID = saved;
+    }
+  });
+});
+
+describe('Yemeksepeti çok restoranlı yapı: POS kimliğinin kaydı ve merkezden middleware', () => {
+  const auth = () => ({ authorization: `Bearer ${jwt(PLUGIN_SECRET)}`, 'content-type': 'application/json' });
+  /** Kasanın imzalı POST'u (`yol` yemeksepeti/… ; sorgu `&` ile) */
+  async function kasa(yol: string, body: unknown, query: Record<string, string> = {}) {
+    const { signedHeaders } = await import('../server/lib/signature');
+    const { POST } = await api();
+    const q = new URLSearchParams(query).toString();
+    const url = new URL(`https://${VERCEL_ALANI}/api/${yol}${q ? `?${q}` : ''}`);
+    const raw = JSON.stringify(body);
+    return POST(req(`${yol}${q ? `&${q}` : ''}`, { method: 'POST', body: raw, headers: { ...signedHeaders(SECRET, 'POST', url, raw), 'content-type': 'application/json' } }));
+  }
+  const MERKEZ = { YEMEKSEPETI_MW_URL: 'https://mw.test', YEMEKSEPETI_USERNAME: MW_USER, YEMEKSEPETI_PASSWORD: MW_PASS };
+
+  it('kasa POS kimliğini şubesine kaydeder; başka şube alamaz (409); sipariş kayıtlı restoranın kutusuna girer; eski kimlik bırakılır', async () => {
+    lists.clear();
+    const r1 = await kasa('yemeksepeti/kayit', { remoteId: 'ASILPOS-TUZLA-K7M3QX', kod: 'a83x' }, { sube: 'tuzla' });
+    expect(r1.status).toBe(200);
+    expect(await r1.json()).toEqual({ ok: true, kayitli: true });
+    // Kayıtta ham kimlik anahtar adına girmez; değer yalnız şube ve kod taşır
+    const kayitKey = [...store.keys()].find((k) => k.includes('ys:kayit:'))!;
+    expect(kayitKey).not.toContain('ASILPOS-TUZLA');
+    expect(JSON.parse(store.get(kayitKey)!)).toMatchObject({ remoteId: 'ASILPOS-TUZLA-K7M3QX', sube: 'TUZLA', kod: 'a83x' });
+    expect((await kasa('yemeksepeti/kayit', { remoteId: 'ASILPOS-TUZLA-K7M3QX' }, { sube: 'marina' })).status).toBe(409);
+    expect((await kasa('yemeksepeti/kayit', { remoteId: 'bad id' }, { sube: 'tuzla' })).status).toBe(400);
+    expect((await kasa('yemeksepeti/kayit', { remoteId: 'X' }, {})).status).toBe(400);
+    const { POST } = await api();
+    const ok = await POST(req('yemeksepeti/order/ASILPOS-TUZLA-K7M3QX', { method: 'POST', body: JSON.stringify({ ...order, token: 'tok-kayit' }), headers: auth() }));
+    expect(ok.status).toBe(200);
+    expect(lists.get(own('inbox', 'ASILPOS-TUZLA-K7M3QX'))).toHaveLength(1);
+    // Kimlik değişti: yenisi kaydolur, eskisi (bu şubenin) bırakılır
+    expect((await kasa('yemeksepeti/kayit', { remoteId: 'ASILPOS-TUZLA-YENI01', onceki: 'ASILPOS-TUZLA-K7M3QX' }, { sube: 'tuzla' })).status).toBe(200);
+    expect([...store.keys()].filter((k) => k.includes('ys:kayit:'))).toHaveLength(1);
+  });
+
+  it('aynı sipariş belirteci yeniden gelirse (Delivery Hero yeniden denemesi) kutuya ikinci kez girmez, aynı yanıt döner', async () => {
+    lists.clear();
+    const { POST } = await api();
+    const body = JSON.stringify({ ...order, token: 'tok-tekrar' });
+    const a = await POST(req('yemeksepeti/order/POS_1', { method: 'POST', body, headers: auth() }));
+    const b = await POST(req('yemeksepeti/order/POS_1', { method: 'POST', body, headers: auth() }));
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await b.json()).toEqual({ remoteResponse: { remoteOrderId: 'tok-tekrar' } });
+    expect(lists.get(own('inbox', 'POS_1'))).toHaveLength(1);
+  });
+
+  it('sınama: entegratör bilgileri yoksa merkez, varsa /v2/login; yanlışsa yetki', async () => {
+    const sina = async () => ((await (await kasa('yemeksepeti/mw/sina', {}, { sube: 'tuzla', restoran: 'ASILPOS-TUZLA-YENI01' })).json()) as { sonuc: string }).sonuc;
+    expect(await sina()).toBe('merkez');
+    Object.assign(process.env, MERKEZ);
+    try {
+      expect(await sina()).toBe('ok');
+      process.env.YEMEKSEPETI_PASSWORD = 'yanlis';
+      expect(await sina()).toBe('yetki');
+      process.env.YEMEKSEPETI_PASSWORD = MW_PASS;
+      // Başka şubenin kimliğiyle sınama: kayit
+      expect(((await (await kasa('yemeksepeti/mw/sina', {}, { sube: 'marina', restoran: 'ASILPOS-TUZLA-YENI01' })).json()) as { sonuc: string }).sonuc).toBe('kayit');
+    } finally {
+      for (const k of Object.keys(MERKEZ)) delete process.env[k];
+    }
+  });
+
+  it('durum bildirimi merkezden: belirteç bu restorana gelmiş, adres middleware alan adında olmalı; jeton bir kez alınır, 401de yenilenir', async () => {
+    lists.clear();
+    const { POST } = await api();
+    expect((await POST(req('yemeksepeti/order/ASILPOS-TUZLA-YENI01', { method: 'POST', body: JSON.stringify({ ...order, token: 'tok-durum' }), headers: auth() }))).status).toBe(200);
+    const durum = (over: Record<string, unknown> = {}, sube = 'tuzla') =>
+      kasa('yemeksepeti/mw/durum', { remoteId: 'ASILPOS-TUZLA-YENI01', token: 'tok-durum', url: 'https://mw.test/v2/order/status/tok-durum', govde: { status: 'order_picked_up' }, ...over }, { sube });
+    // Entegratör bilgileri yok: 503 merkez
+    const yok = await durum();
+    expect([yok.status, ((await yok.json()) as { code: string }).code]).toEqual([503, 'merkez']);
+    Object.assign(process.env, MERKEZ);
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));
+    try {
+      // Sınamadan kalan jeton geçersiz olsun: ilk bildirim 401 alır, bir kez giriş yapılır
+      mw.calls.length = 0;
+      mw.tokens.clear();
+      const ok = await durum();
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toEqual({ durum: 200, yanit: { message: 'Order status successfully changed.' } });
+      expect(mw.calls).toEqual(['login', 'POST /v2/order/status/tok-durum']);
+      expect(mw.bodies.at(-1)).toEqual({ status: 'order_picked_up' });
+      // Jeton bellekte: ikinci bildirimde giriş yok; middleware jetonu tanımazsa bir kez yeniden giriş
+      expect((await durum({ url: 'https://mw.test/v2/orders/tok-durum/preparation-completed', govde: {} })).status).toBe(200);
+      expect(mw.calls.filter((c) => c === 'login')).toHaveLength(1);
+      mw.tokens.clear();
+      expect((await durum()).status).toBe(200);
+      expect(mw.calls.filter((c) => c === 'login')).toHaveLength(2);
+      // Middleware 409: kasaya durum kodu olarak gider
+      mw.status.push(409);
+      expect(await (await durum()).json()).toEqual({ durum: 409, yanit: { code: 'INVALID_REQUEST', message: 'zorla' } });
+      // Güvenilmeyen adres, belirteci taşımayan adres, başka restoranın siparişi, başka şube
+      expect((await durum({ url: 'https://kotu.example/v2/order/status/tok-durum' })).status).toBe(400);
+      expect((await durum({ url: 'https://mw.test/v2/order/status/baska' })).status).toBe(400);
+      expect((await durum({ token: 'tok-1' })).status).toBe(404);
+      expect((await durum({}, 'marina')).status).toBe(403);
+      expect((await durum({ govde: { status: 'order_teleported' } })).status).toBe(400);
+      // Günlük maskeli: kullanıcı adı, parola, jeton, ham belirteç ve müşteri bilgisi yok
+      const all = logs.join('\n');
+      expect(all).toContain('[yemeksepeti]');
+      for (const gizli of [MW_USER, MW_PASS, 'mwjeton', 'tok-durum', 'Latte', PLUGIN_SECRET]) expect(all).not.toContain(gizli);
+    } finally {
+      spy.mockRestore();
+      for (const k of Object.keys(MERKEZ)) delete process.env[k];
+    }
+  });
+
+  it('açık/kapalı: Delivery Hero bildirimi saklanır (eskisi yok sayılır); kasa zincir koduyla okur, yanıt süzülür', async () => {
+    const { PUT, GET, POST } = await api();
+    const put = (timestamp: string, closures: unknown[]) => PUT(req('yemeksepeti/remoteId/ASILPOS-TUZLA-YENI01/availability', { method: 'PUT', body: JSON.stringify({ timestamp, closures }), headers: auth() }));
+    const past = new Date(Date.now() - 60_000).toISOString();
+    expect((await put('2026-11-29T20:00:00Z', [{ reason: 'TOO_BUSY_KITCHEN', start: past, changeable: true }])).status).toBe(200);
+    const key = [...store.keys()].find((k) => k.includes('ys:acik:'))!;
+    expect(JSON.parse(store.get(key)!)).toMatchObject({ kapali: true, reasons: ['TOO_BUSY_KITCHEN'] });
+    expect((await put('2026-11-29T19:00:00Z', [])).status).toBe(200);
+    expect(JSON.parse(store.get(key)!)).toMatchObject({ kapali: true });
+    expect((await put('2026-11-29T21:00:00Z', [])).status).toBe(200);
+    expect(JSON.parse(store.get(key)!)).toMatchObject({ kapali: false });
+    expect((await PUT(req('yemeksepeti/remoteId/BILINMEYEN/availability', { method: 'PUT', body: JSON.stringify({ timestamp: past }), headers: auth() }))).status).toBe(404);
+    // Menü isteği ve katalog durumu: kayıt ve 202 / 200
+    expect((await GET(req('yemeksepeti/menuimport/ASILPOS-TUZLA-YENI01&vendorCode=a83x&menuImportId=M1', { headers: auth() }))).status).toBe(202);
+    expect((await POST(req('yemeksepeti/katalog/geri-cagri', { method: 'POST', body: JSON.stringify({ catalogImportId: 'C1', status: 'done', details: [{ posVendorId: 'ASILPOS-TUZLA-YENI01', status: 'done' }] }), headers: auth() }))).status).toBe(200);
+    expect((await POST(req('yemeksepeti/katalog/geri-cagri', { method: 'POST', body: '{}' }))).status).toBe(401);
+    // Kasanın okuması (zincir kodu ortamda)
+    Object.assign(process.env, MERKEZ, { YEMEKSEPETI_CHAIN_CODE: 'zincir1' });
+    try {
+      const r = await kasa('yemeksepeti/mw/acik', { remoteId: 'ASILPOS-TUZLA-YENI01', islem: 'oku' }, { sube: 'tuzla' });
+      expect(await r.json()).toEqual({ durum: 200, yanit: [{ availabilityState: 'OPEN', changeable: true, platformKey: 'YS_TR', platformRestaurantId: 'a83x' }] });
+      expect(mw.calls.at(-1)).toBe('GET /v2/chains/zincir1/remoteVendors/ASILPOS-TUZLA-YENI01/availability');
+    } finally {
+      for (const k of [...Object.keys(MERKEZ), 'YEMEKSEPETI_CHAIN_CODE']) delete process.env[k];
     }
   });
 });

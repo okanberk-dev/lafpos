@@ -484,7 +484,7 @@ describe('Yemeksepeti aktarıcısı: şubeli restoran kimlikleri', () => {
   const ids = () => asVercel(async () => [...api.yemeksepetiRemoteIds()].sort());
   const NAMES = ['YEMEKSEPETI_PLUGIN_SECRET', 'YEMEKSEPETI_REMOTE_ID', 'YEMEKSEPETI_MARINA_REMOTE_ID', 'YEMEKSEPETI_TUZLA_REMOTE_ID'];
 
-  it('süzgeç: öneksiz ad ve her şubenin YEMEKSEPETI_<ŞUBE>_REMOTE_ID’si; boşlar atılır, hiçbiri yoksa süzgeç yok', async () => {
+  it('süzgeç: öneksiz ad ve her şubenin YEMEKSEPETI_<ŞUBE>_REMOTE_ID’si; boşlar atılır, hiçbiri yoksa bilinmeyen restoran reddedilir', async () => {
     // Sahip yeni kurala göre yalnız şubeli adı girer: süzgeç onu tanır (eskiden öneksiz ad boş kalınca süzgeç boştu)
     Object.assign(vercel, { YEMEKSEPETI_PLUGIN_SECRET: PLUGIN, YEMEKSEPETI_MARINA_REMOTE_ID: 'POS_M', YEMEKSEPETI_TUZLA_REMOTE_ID: '   ', YEMEKSEPETI_REMOTE_ID: '' });
     try {
@@ -502,10 +502,11 @@ describe('Yemeksepeti aktarıcısı: şubeli restoran kimlikleri', () => {
       for (const id of ['POS_M', 'POS_T', 'POS_ESKI']) expect((await push(id)).status, id).toBe(200);
       expect((await push('BASKA')).status).toBe(400);
 
-      // Hiçbiri yok ya da hepsi boş: süzgeç yok (eski davranış)
+      // Hiçbiri yok ya da hepsi boş: restoran ortamda da kayıtta da yok, sipariş reddedilir (çok restoranlı yapı:
+      // bilinmeyen POS kimliği hiçbir kutuya girmez; restoranlar panelden kaydedilir)
       Object.assign(vercel, { YEMEKSEPETI_REMOTE_ID: ' ', YEMEKSEPETI_MARINA_REMOTE_ID: '', YEMEKSEPETI_TUZLA_REMOTE_ID: '' });
       expect(await ids()).toEqual([]);
-      expect((await push('BASKA')).status).toBe(200);
+      expect((await push('BASKA')).status).toBe(400);
     } finally {
       for (const k of NAMES) delete vercel[k];
     }

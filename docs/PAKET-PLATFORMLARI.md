@@ -150,12 +150,34 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
     sponsorluğu. İleri tarihli siparişin saati adisyona geçer ve platforma bildirilen saatle aynıdır (gel-alda alma,
     Yemeksepeti kuryesinde kuryenin alma, kendi kuryemizde teslim saati). Canlıya geçmeden Delivery Hero'nun test
     ortamında bir tur atılmalı (alanlar belgeden yazıldı).
-    Kafede `.env`: `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_REMOTE_ID` ve
-    AsilPOS Uzaktan'ın `ASILPOS_CLOUD_URL`, `ASILPOS_CLOUD_SECRET`'i. Vercel'de: `YEMEKSEPETI_PLUGIN_SECRET` (Delivery
-    Hero'nun verdiği JWT anahtarı), isteğe bağlı `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` (aktarıcı bunların hepsini ve eski
-    öneksiz `YEMEKSEPETI_REMOTE_ID`'yi kabul eder, her birinin kendi gelen kutusu olur, başka restoranın siparişi 400;
-    hiçbiri yoksa süzgeç yok, kutu ortak). Kurulum durumu `GET /api/uzaktan/kurulum`'da `yemeksepeti: true|false`
-    (değer asla).
+    **Çok restoranlı yapı (29 Kasım 2026):** Delivery Hero kullanıcı adını, parolayı ve plugin anahtarını (Secret)
+    restorana değil entegratöre (NextGen Yazılım) verir. Dördü yalnız Vercel'de (`lafpos` projesi, Production) durur:
+    `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_PLUGIN_SECRET`; isteğe bağlı
+    `YEMEKSEPETI_CHAIN_CODE` (açık/kapalı uçları için zincir kodu). Kasaya, panele, Redis'e ve günlüğe hiç gitmezler;
+    kasadaki eski `YEMEKSEPETI_MW_URL` / `_USERNAME` / `_PASSWORD` satırları okunmaz. Restoranın (şubenin) tek bilgisi
+    POS kimliğidir (`YEMEKSEPETI_REMOTE_ID`, isteğe bağlı `YEMEKSEPETI_RESTORAN_KODU`): Asil yönetim panelinde Şube
+    ayarları › Paket servis bağlantıları › Yemeksepeti'de üretilir, kasa 10 dakikalık bağlantı sorusuyla alır ve
+    Uzaktan'a imzalı olarak kaydeder (`POST /api/yemeksepeti/kayit?sube=`, gövde `{ remoteId, kod?, onceki? }`; kimlik
+    değişmedikçe günde bir yenilenir, kayıt 30 gün tutulur; başka şubenin kimliği 409). Kayıt remoteId → şube eşlemesidir:
+    sipariş o restoranın gelen kutusuna girer, yalnız o şubenin kasası çeker. Ortamda da kayıtta da olmayan remoteId'ye
+    sipariş 400 (`MENU_ACCOUNT_SETTINGS`), öteki uçlar 404; ortamdaki eski `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` adları da
+    eşleme sayılır.
+    Tek plugin adresi (bütün restoranlar için; Delivery Hero'ya verilir): `https://lafpos.laffogato.net/api/yemeksepeti`.
+    Uçlar: `POST /order/{remoteId}` (JWT `service: middleware`, HS512/HS256; belirtece göre tekrar koruması: Delivery
+    Hero'nun yeniden denemesi kutuya ikinci kez girmez, aynı `remoteOrderId` döner), `PUT /remoteId/{remoteId}/remoteOrder/{remoteOrderId}/posOrderStatus`
+    (iptal kutuya, ötekiler günlüğe), `PUT /remoteId/{remoteId}/availability` (son durum saklanır, eski zaman damgası yok
+    sayılır), `GET /menuimport/{remoteId}` (kayıt ve 202; menü gönderimi yok), `POST /katalog/...` (katalog geri çağrısı,
+    kayıt ve 200). Redis'e ulaşılamazsa ya da kutu doluysa 503: Delivery Hero 10 kez dek (30 sn–4 dk arayla) yeniden dener.
+    Kasa middleware'e doğrudan gitmez: kabul, ret, "hazır" ve "alındı" `POST /api/yemeksepeti/mw/durum` (imzalı;
+    `{ remoteId, token, url, govde }`) ile Uzaktan'a gider; Uzaktan adresin middleware alan adında olduğunu, belirteci
+    taşıdığını, siparişin bu restorana geldiğini ve restoranın kasanın şubesine kayıtlı olduğunu denetler, entegratörün
+    jetonuyla (`POST /v2/login`, bellekte, 401'de yenilenir) iletir, middleware'in durum kodunu döner. Bağlantı sınaması
+    `POST /api/yemeksepeti/mw/sina?restoran=` (giriş): `ok`, `yetki`, `ag`, `merkez` (entegratör bilgileri Vercel'de
+    eksik; her turda yeniden sınanır, girilince kendiliğinden açılır), `kayit` (kimlik başka şubede). Açık/kapalı:
+    `POST /api/yemeksepeti/mw/acik` (`islem: oku|yaz`; arayüze bağlı değil). Günlük satırları `[yemeksepeti] {…}`: yön,
+    uç, remoteId, şube, durum kodu, belirtecin kısa özeti; müşteri bilgisi, tutar, JWT, kullanıcı adı ve parola yok.
+    Kafede yalnız AsilPOS Uzaktan'ın `ASILPOS_CLOUD_URL`, `ASILPOS_CLOUD_SECRET`'i gerekir. Kurulum durumu
+    `GET /api/uzaktan/kurulum`'da `yemeksepeti: true|false` (değer asla).
   - **Getir Yemek** (GetirFood API; `server/delivery/getir.ts`, aktarıcı `api/uzaktan.ts` `getir/*`): Getir siparişi
     bizim verdiğimiz iki adrese iter; AsilPOS Uzaktan (Vercel) aktarıcıdır. Getir'e verilecek adresler: yeni sipariş
     `POST https://lafpos.vercel.app/api/getir/order`, iptal `POST https://lafpos.vercel.app/api/getir/cancel`; ikisinde
@@ -363,9 +385,9 @@ Sahibin adımları, Tuzla AsilPOS'a geçince (Marina'da Trendyol yok):
    `TRENDYOL_TUZLA_SUPPLIER_ID` (satıcı no; o olmadan Trendyol tanımlı sayılmaz), `TRENDYOL_TUZLA_API_KEY`,
    `TRENDYOL_TUZLA_API_SECRET`, `TRENDYOL_TUZLA_EXECUTOR_EMAIL` (panelde işlemi yapan kullanıcının e-postası). Satıcı no
    ve e-posta Vercel'de öneksiz adla (`TRENDYOL_SUPPLIER_ID`, `TRENDYOL_EXECUTOR_EMAIL`) zaten var: aynı değerleri şube
-   adıyla yeniden girin; eksik olan API Key ve API Secret. Yemeksepeti bilgileri gelince, şubesinin adıyla (Marina için):
-   `YEMEKSEPETI_MARINA_MW_URL`, `YEMEKSEPETI_MARINA_USERNAME`, `YEMEKSEPETI_MARINA_PASSWORD`,
-   `YEMEKSEPETI_MARINA_REMOTE_ID`. Sonra Deployments › son yayın › Redeploy (ortam yayınla geçer).
+   adıyla yeniden girin; eksik olan API Key ve API Secret. Yemeksepeti'nin entegratör bilgileri şubeye göre değil,
+   şubesiz girilir (yukarıda, "Çok restoranlı yapı"); şubenin POS kimliği panelden gelir. Sonra Deployments › son yayın
+   › Redeploy (ortam yayınla geçer).
 4. Öneksiz girilmiş eski değerleri (`TRENDYOL_SUPPLIER_ID`, `TRENDYOL_API_KEY`, `TRENDYOL_API_SECRET`,
    `TRENDYOL_EXECUTOR_EMAIL`, `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`,
    `YEMEKSEPETI_REMOTE_ID`) şube adıyla girdikten sonra silin: #86'dan beri **hiçbir kasaya gitmezler**, bir şubenin

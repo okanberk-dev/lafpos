@@ -1,7 +1,7 @@
 import { CLOUD_KEY_GROUPS, cleanCloudKeys, subeEtiketi } from '@shared/baglanti';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { tx } from '../db/client';
-import { rebuildCloudAdapters } from '../delivery/registry';
+import { adapterFor, rebuildCloudAdapters } from '../delivery/registry';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { activeCloudEntries, cloudKeys, currentSube, saveCloudKeys, setPullState } from '../lib/platform-anahtar';
@@ -171,6 +171,11 @@ export function startPlatformKeys(): ReturnType<typeof setTimeout>[] {
   // Veritabanı hazır olunca bir kez kurulur: modül yüklenirken şube ayarı henüz okunamamış olabilir (ilk kurulum)
   rebuildCloudAdapters();
   if (!env.cloudUrl || env.cloudSecret.length < 32) return [];
-  const tick = () => void pullPlatformKeys().catch(() => undefined);
+  // Çekimin ardından Yemeksepeti POS kimliğinin Uzaktan'daki kaydı (değişmediyse ve bir günden yeniyse istek yok)
+  const tick = () =>
+    void pullPlatformKeys()
+      .catch(() => undefined)
+      .then(() => adapterFor('yemeksepeti')?.register?.())
+      .catch(() => undefined);
   return [setTimeout(tick, 5_000), setInterval(tick, PLATFORM_KEYS_PULL_MS)];
 }

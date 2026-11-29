@@ -8,7 +8,8 @@ import { startApp, type Harness } from './harness';
 /**
  * Yemeksepeti canlı bağlantısı (kasa tarafı): aktarıcıdan çekme ve silme, Delivery Hero siparişi → tek biçim, kabul ve ret
  * middleware'e (geri çağrı adresleriyle, acceptanceTime), aşamalar (hazır → preparation-completed, alındı →
- * order_picked_up), platformun iptali, jeton yenileme. Sahte sunucular tests/fake-yemeksepeti.ts.
+ * order_picked_up), platformun iptali, jeton yenileme. Kasa middleware'e AsilPOS Uzaktan üzerinden gider (entegratörün
+ * bilgileri yalnız Uzaktan'da); sahte sunucular tests/fake-yemeksepeti.ts (Uzaktan ve middleware birlikte).
  */
 const CREDS = { username: 'pos-kullanici', password: 'pos-parola' };
 const CLOUD_SECRET = 'y'.repeat(40);
@@ -19,7 +20,7 @@ let seq = 0;
 
 beforeAll(async () => {
   fake = await startFakeYemeksepeti(CREDS);
-  h = await startApp({ YEMEKSEPETI_MW_URL: fake.url, YEMEKSEPETI_USERNAME: CREDS.username, YEMEKSEPETI_PASSWORD: CREDS.password, YEMEKSEPETI_REMOTE_ID: 'POS_1', ASILPOS_CLOUD_URL: fake.url, ASILPOS_CLOUD_SECRET: CLOUD_SECRET });
+  h = await startApp({ YEMEKSEPETI_REMOTE_ID: 'POS_1', ASILPOS_CLOUD_URL: fake.url, ASILPOS_CLOUD_SECRET: CLOUD_SECRET });
   live = await import('../server/delivery/live');
   await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
 });
@@ -105,6 +106,11 @@ describe('canlı bağlantı', () => {
     expect(r).toEqual({ created: 1, cancelled: 0 });
     expect(fake.acked).toContain(`in-${o.token}`);
     expect(fake.inbox).toHaveLength(0);
+    // POS kimliği yoklamadan önce Uzaktan'a bir kez kaydedildi (günde bir yenilenir; entegratör bilgisi gitmez)
+    expect(fake.kayitlar).toHaveLength(1);
+    expect(fake.kayitlar[0]).toMatchObject({ remoteId: 'POS_1' });
+    await live.pollPlatform('yemeksepeti');
+    expect(fake.kayitlar).toHaveLength(1);
     ext = o.token;
     const row = await byExt(ext);
     expect(row.status).toBe('bekliyor');
@@ -245,7 +251,9 @@ describe('canlı bağlantı', () => {
     const status = await h.ok<{ live: Record<string, { lastError: string | null; configured: boolean }> }>('kasa', 'GET', '/platforms');
     expect(status.live.yemeksepeti.lastError).toMatch(/yoklanamadı/);
     const { yemeksepetiConfigured } = await import('../server/delivery/yemeksepeti');
-    expect(yemeksepetiConfigured({ mwUrl: 'x', username: 'u', password: 'p', remoteId: 'r', cloudUrl: '', cloudSecret: '' })).toBe(false);
+    expect(yemeksepetiConfigured({ remoteId: 'POS_1', cloudUrl: '', cloudSecret: '' })).toBe(false);
+    expect(yemeksepetiConfigured({ remoteId: 'POS_1', cloudUrl: fake.url, cloudSecret: CLOUD_SECRET })).toBe(true);
+    expect(yemeksepetiConfigured({ remoteId: 'a b', cloudUrl: fake.url, cloudSecret: CLOUD_SECRET })).toBe(false);
     await h.ok('patron', 'PUT', '/platforms/yemeksepeti', { mode: 'kapali' });
   });
 });

@@ -79,6 +79,11 @@ export interface PlatformAdapter {
    * Go'da iki ayrı liste okur, Yemeksepeti'nde platforma değil aktarıcıya gider (platformun kimliğini sınamaz)
    */
   probe?(timeoutMs?: number): Promise<void>;
+  /**
+   * Restoranın platformdaki kaydı (yalnız Yemeksepeti: POS kimliği AsilPOS Uzaktan'a kaydedilir; değişmediyse ve bir
+   * günden yeni ise istek atmaz). 10 dakikalık anahtar turunda çağrılır; hata fırlatabilir, çağıran yutar
+   */
+  register?(): Promise<void>;
 }
 
 /**

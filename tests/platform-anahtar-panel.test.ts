@@ -31,10 +31,14 @@ const YS_USER = 'GIZLI-ys-kullanici';
 const YS_PASS = 'GIZLI-ys-parola-5e6f';
 const YS_REMOTE = 'GIZLI-ys-remote-77';
 const TUZLA_KEY = 'GIZLI-tuzla-anahtar-0p0p';
-const SECRETS = [TY_KEY, TY_SECRET, TY_KEY_2, UZAK_KEY, UZAK_SECRET, YS_USER, YS_PASS, YS_REMOTE, TUZLA_KEY];
+// POS kimliği (remoteId) sır değildir: panelde görünür, Uzaktan'a kaydedilir. Eski panelin gönderebileceği entegratör
+// bilgileri (kullanıcı adı, parola) kasada hiç kullanılmaz ve hiçbir yere geçmez
+const SECRETS = [TY_KEY, TY_SECRET, TY_KEY_2, UZAK_KEY, UZAK_SECRET, YS_USER, YS_PASS, TUZLA_KEY];
 
 const TY = { TRENDYOL_SUPPLIER_ID: '6734843', TRENDYOL_API_KEY: TY_KEY, TRENDYOL_API_SECRET: TY_SECRET };
-const YS = { YEMEKSEPETI_MW_URL: MW, YEMEKSEPETI_USERNAME: YS_USER, YEMEKSEPETI_PASSWORD: YS_PASS, YEMEKSEPETI_REMOTE_ID: YS_REMOTE };
+const YS = { YEMEKSEPETI_REMOTE_ID: YS_REMOTE, YEMEKSEPETI_RESTORAN_KODU: 'a83x' };
+/** Eski panelin gönderdiği (artık merkezde duran) entegratör bilgileri: kasa bunları yok sayar */
+const YS_ESKI = { YEMEKSEPETI_MW_URL: MW, YEMEKSEPETI_USERNAME: YS_USER, YEMEKSEPETI_PASSWORD: YS_PASS };
 const SURUM = '0123456789abcdef';
 const SURUM_2 = 'fedcba9876543210';
 
@@ -48,13 +52,16 @@ let panelStatus = 200;
 let panelOffline = false;
 /** Trendyol'un sınamaya yanıtı */
 let ty: 'ok' | 401 | 403 | 400 | 404 | 429 | 503 | 'ag' | 'zaman-asimi' | 'bicim' | 'bekle' = 'ok';
-let ys: 'ok' | 401 | 502 = 'ok';
+/** Uzaktan'ın Yemeksepeti sınamasına yanıtı (entegratörün girişi Uzaktan'da) */
+let ys: 'ok' | 401 | 502 | 'merkez' = 'ok';
 let release: (() => void) | null = null;
 const asked: URL[] = [];
 /** Panele giden isteklerin imza başlıkları (sorulanlarla aynı sırada) */
 const askedHeaders: Headers[] = [];
 const tyCalls: { method: string; url: URL; auth: string | null }[] = [];
 const ysCalls: { method: string; url: URL; body: string }[] = [];
+/** Kasanın Uzaktan'a POS kimliği kayıtları (gövdeler) */
+const ysKayit: { remoteId?: string; kod?: string; onceki?: string }[] = [];
 const unexpected: string[] = [];
 const logs: string[] = [];
 const events: LiveEvent[] = [];
@@ -79,10 +86,13 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     if (typeof ty === 'number') return new Response(JSON.stringify({ message: `platform dedi ki ${TY_KEY}` }), { status: ty });
     return new Response(JSON.stringify({ content: [{ id: 501, orderCode: 'A1', lines: [], totalPrice: 10 }], totalPages: 3 }), { status: 200 });
   }
-  if (u.origin === MW) {
+  if (u.origin === UZAK && u.pathname === '/api/yemeksepeti/kayit' && method === 'POST') {
+    ysKayit.push(JSON.parse(String(init?.body ?? '{}')));
+    return new Response(JSON.stringify({ ok: true, kayitli: true }), { status: 200 });
+  }
+  if (u.origin === UZAK && u.pathname === '/api/yemeksepeti/mw/sina' && method === 'POST') {
     ysCalls.push({ method, url: u, body: String(init?.body ?? '') });
-    if (ys !== 'ok') return new Response(JSON.stringify({ message: 'no' }), { status: ys });
-    return new Response(JSON.stringify({ access_token: 'jeton', expires_in: 1800 }), { status: 200 });
+    return new Response(JSON.stringify({ sonuc: ys === 'ok' ? 'ok' : ys === 401 ? 'yetki' : ys === 502 ? 'ag' : 'merkez' }), { status: 200 });
   }
   unexpected.push(`${method} ${u.origin}${u.pathname}`);
   throw new Error(`beklenmeyen istek: ${u.origin}`);
@@ -132,6 +142,7 @@ async function reset(opts: { uzaktan?: Record<string, string> } = {}) {
   askedHeaders.length = 0;
   tyCalls.length = 0;
   ysCalls.length = 0;
+  ysKayit.length = 0;
 }
 beforeEach(() => reset());
 
@@ -451,17 +462,19 @@ describe('bağlantı sınaması ve kendiliğinden açma', () => {
 });
 
 describe('Yemeksepeti', () => {
-  it('sınama yalnız giriş isteğidir: aktarıcıya ve sipariş uçlarına gidilmez; geçince açılır', async () => {
+  it('sınama Uzaktan üzerinden: POS kimliği kaydedilir, entegratörün girişi Uzaktan’da sınanır; middleware’e, aktarıcıya ve sipariş uçlarına gidilmez; geçince açılır', async () => {
     const { env } = await import('../server/env');
     Object.assign(env, { cloudUrl: UZAK, cloudSecret: 'k'.repeat(40) });
     try {
-      platform = fromPanel({ ...TY, ...YS });
+      // Eski panel entegratör bilgilerini de gönderse kasa onları kullanmaz (fakeFetch MW'ye giden isteği düşürür)
+      platform = fromPanel({ ...TY, ...YS, ...YS_ESKI });
       ys = 401;
       await tick();
+      expect(ysKayit).toEqual([{ remoteId: YS_REMOTE, kod: 'a83x' }]);
       expect(ysCalls).toHaveLength(1);
       expect(ysCalls[0]!.method).toBe('POST');
-      expect(ysCalls[0]!.url.href).toBe(`${MW}/v2/login`);
-      expect(new URLSearchParams(ysCalls[0]!.body).get('grant_type')).toBe('client_credentials');
+      expect(ysCalls[0]!.url.pathname).toBe('/api/yemeksepeti/mw/sina');
+      expect(ysCalls[0]!.url.searchParams.get('restoran')).toBe(YS_REMOTE);
       expect(await modeOf('trendyol')).toBe('canli');
       expect(await modeOf('yemeksepeti')).toBe('kapali');
       const r = await rapor();
@@ -470,14 +483,34 @@ describe('Yemeksepeti', () => {
       expect(r.pdurum!.length).toBeLessThanOrEqual(200);
       for (const item of r.pdurum!.split(',')) expect(item).toMatch(PDURUM_OGESI);
       expect(r.psurum).toMatch(PANEL_SURUMU);
-      // Parola düzeltildi (yeni değer): yeniden sınanır ve açılır
+      // Değer değişti (restoran kodu): yeniden sınanır ve açılır
       ys = 'ok';
-      platform = fromPanel({ ...TY, ...YS, YEMEKSEPETI_USERNAME: `${YS_USER}-2` }, { otomatik: true }, SURUM_2);
+      platform = fromPanel({ ...TY, ...YS, YEMEKSEPETI_RESTORAN_KODU: 'b99y' }, { otomatik: true }, SURUM_2);
       await tick();
       expect(ysCalls).toHaveLength(2);
       expect(tyCalls).toHaveLength(1);
       expect(await modeOf('yemeksepeti')).toBe('canli');
       expect((await rapor()).pdurum).toBe('trendyol:canli:ok,yemeksepeti:canli:ok');
+    } finally {
+      Object.assign(env, { cloudUrl: '', cloudSecret: '' });
+    }
+  });
+
+  it("entegratör bilgileri Uzaktan'da yoksa sonuç merkez: her turda yeniden sınanır, bilgiler girilince sahip bir şey yapmadan açılır", async () => {
+    const { env } = await import('../server/env');
+    Object.assign(env, { cloudUrl: UZAK, cloudSecret: 'k'.repeat(40) });
+    try {
+      ys = 'merkez';
+      platform = fromPanel(YS, { otomatik: true });
+      await tick();
+      expect((await rapor()).pdurum).toBe('yemeksepeti:kapali:merkez');
+      expect(panelDurumMetni('yemeksepeti', 'kapali', 'merkez').metin).toContain('AsilPOS Uzaktan');
+      await tick();
+      expect(ysCalls).toHaveLength(2);
+      ys = 'ok';
+      await tick();
+      expect(await modeOf('yemeksepeti')).toBe('canli');
+      expect((await rapor()).pdurum).toBe('yemeksepeti:canli:ok');
     } finally {
       Object.assign(env, { cloudUrl: '', cloudSecret: '' });
     }
@@ -778,7 +811,7 @@ describe('kasada neden görünür', () => {
     expect(panelDurumMetni('trendyol', 'kapali', 'elle').metin).toContain('kendiliğinden yeniden açılmaz');
     expect(panelDurumMetni('trendyol', 'kapali', 'ok', false).metin).toContain('kendiliğinden açma Asil yönetim panelinde kapalı');
     // Her sonuç ve mod için bir cümle var, başlık gibi noktasız
-    for (const sonuc of ['ok', 'bekliyor', 'yetki', 'ag', 'eksik', 'hata', 'elle'] as const) {
+    for (const sonuc of ['ok', 'bekliyor', 'yetki', 'ag', 'eksik', 'hata', 'merkez', 'kayit', 'elle'] as const) {
       for (const mod of ['kapali', 'deneme', 'canli'] as const) {
         const { metin } = panelDurumMetni('trendyol', mod, sonuc);
         expect(metin.length).toBeGreaterThan(10);
@@ -797,7 +830,7 @@ describe('değerler hiçbir yere sızmaz', () => {
       // Bütün yollar bir kez daha: geliş, ret, hata, değişim, silinme
       ty = 401;
       ys = 502;
-      platform = fromPanel({ ...TY, ...YS });
+      platform = fromPanel({ ...TY, ...YS, ...YS_ESKI });
       await tick();
       ty = 'ok';
       ys = 'ok';

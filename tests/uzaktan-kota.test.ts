@@ -246,7 +246,9 @@ describe('platform gelen kutusu: Upstash komutu', () => {
   }
 
   it('restoranın kasası bugünkü kadar komutla çeker (iki liste: 2 LRANGE + 2 LLEN), şube eklense de artmaz; yalnız sorgusuz eski kasa bütün listeleri okur', async () => {
-    // Bugünkü (ortamda restoran kimliği yok): ortak iki liste
+    // Ortamda olmayan (panelden kaydedilen) restoran: kaydı (şubesi) dakikada bir okunur, arada bellekten; listeler kendi iki listesi
+    await pull('POS_MARINA');
+    expect(cmds()).toEqual(['GET', 'LRANGE', 'LRANGE', 'LLEN', 'LLEN']);
     await pull('POS_MARINA');
     expect(cmds()).toEqual(['LRANGE', 'LRANGE', 'LLEN', 'LLEN']);
     Object.assign(process.env, IDS);
