@@ -27,8 +27,18 @@ export const EDITING_MS = 2 * 60_000;
 type OrderRow = typeof schema.orders.$inferSelect;
 
 const FISCAL_PENDING = new Set(['gonderildi', 'kilitli']);
-/** Cihazda fişi kesilmiş (ya da kesilmiş olabilir, sonucu işlenemedi) sepet */
-const FISCAL_CUT = new Set(['tamamlandi', 'hata']);
+
+/**
+ * Cihazda mali fişi kesilmiş sepet: tamamlanan (ödemesi sonradan iptal edilse de fiş cihazda durur) ya da belgesi olan
+ * `hata` (cihazda kesildi, AsilPOS'a tam işlenemedi: sonucu "ödendi", fiş ya da Z no yazılı; `fiscalHeldQty` ve okc
+ * servisinin `hasDocument`'ı aynı ölçütle). Belgesiz `hata` fiş kesilmemiş sepettir (kesin ret, "sepet cihaza
+ * ulaşmadı"): adisyon toplu kapatmaya girer, tek tek iptalde de engellenmez (inceleme, 29 Kasım 2026)
+ */
+function fiscalCut(f: { status: string; result: unknown; receiptNo: number | null; zNo: number | null }): boolean {
+  if (f.status === 'tamamlandi') return true;
+  if (f.status !== 'hata') return false;
+  return (f.result as { status?: string } | null)?.status === 'paid' || f.receiptNo != null || f.zNo != null;
+}
 
 const userNames = (t: Tx | DB) => new Map(t.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
 
@@ -59,9 +69,13 @@ function manualOf(t: Tx | DB, o: OrderRow, userId: string, names: Map<string, st
       ? { code: 'online', reason: `${name} siparişi, ödemesi platformda (online); iptali platformdan gelir` }
       : { code: 'platform', reason: `${name} siparişi; teslim edip ödemesini alın ya da platformdaki iptali bekleyin` };
   }
-  const fiscal = t.select({ status: schema.fiscalReceipts.status }).from(schema.fiscalReceipts).where(eq(schema.fiscalReceipts.orderId, o.id)).all();
+  const fiscal = t
+    .select({ status: schema.fiscalReceipts.status, result: schema.fiscalReceipts.result, receiptNo: schema.fiscalReceipts.receiptNo, zNo: schema.fiscalReceipts.zNo })
+    .from(schema.fiscalReceipts)
+    .where(eq(schema.fiscalReceipts.orderId, o.id))
+    .all();
   if (fiscal.some((f) => FISCAL_PENDING.has(f.status))) return { code: 'okc', reason: 'Sepeti yazarkasada bekliyor; cihazda ödeyin ya da sepeti iptal edin' };
-  if (fiscal.some((f) => FISCAL_CUT.has(f.status))) return { code: 'okc', reason: 'Yazarkasadan mali fişi kesildi; kalanını kasadan alın ya da fişi cihazdan iptal edin' };
+  if (fiscal.some(fiscalCut)) return { code: 'okc', reason: 'Yazarkasadan mali fişi kesildi; kalanını kasadan alın ya da fişi cihazdan iptal edin' };
   if (orderPayments(t, o.id).some((p) => !p.refundedAt)) return { code: 'paid', reason: 'Ödemesinin bir kısmı alındı; kalanını tahsil edin ya da alınan ödemeyi iptal edin' };
   const room = t.select({ id: schema.roomSessions.id }).from(schema.roomSessions).where(and(eq(schema.roomSessions.orderId, o.id), isNull(schema.roomSessions.endedAt))).get();
   if (room) return { code: 'room', reason: 'Oda sayacı çalışıyor; önce sayacı durdurun' };

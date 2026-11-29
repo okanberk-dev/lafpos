@@ -111,7 +111,7 @@ const dayCloseBulk = state('/kasa?gunsonu=1', 'hepsini-kapat', async (page) => {
     await close.waitFor({ timeout: 8000 });
   }
   await close.getByRole('button', { name: /^Hepsini kapat/ }).click({ timeout: 8000 });
-  await page.getByRole('dialog', { name: /açık adisyonu kapatmak istediğinize emin misiniz$/ }).waitFor({ timeout: 5000 });
+  await page.getByRole('dialog', { name: /açık adisyonu kapatmak istediğinize emin misiniz\?$/ }).waitFor({ timeout: 5000 });
 });
 
 /**

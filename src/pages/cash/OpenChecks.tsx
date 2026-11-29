@@ -324,7 +324,7 @@ function BulkConfirm({
       onClose={onClose}
       persistent={busy}
       size="md"
-      title={`${targets.length} açık adisyonu kapatmak istediğinize emin misiniz`}
+      title={`${targets.length} açık adisyonu kapatmak istediğinize emin misiniz?`}
       subtitle="Her adisyon tek tek kapanır ve denetim kaydına yazılır"
       footer={
         <div className="grid grid-cols-2 gap-2">

@@ -15,10 +15,10 @@ import { Stage } from '@/components/ui/Stage';
 import { cn } from '@/lib/cn';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
-import { useCan } from '@/lib/auth';
+import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { closeDayBody, countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
-import { resetDayCloseDraft, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
+import { keepDayCloseDraftFor, resetDayCloseDraft, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { type OpeningSuggestion, openingSourceText } from '@/lib/lafmaliyet';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -154,11 +154,13 @@ export default function CashPage() {
     next.delete('gunsonu');
     setParams(next, { replace: true });
   }, [askClose, askedAt, current.data, current.dataUpdatedAt, current.errorUpdatedAt, current.isFetching, can, params, setParams]);
-  // Taslak yalnız kendi gününde kullanılır: gün başka cihazda kapandıysa ya da yeni gün açıldıysa boşalır
+  // Taslak yalnız kendi gününde ve kendi kişisinde kullanılır: gün başka cihazda kapandıysa, yeni gün açıldıysa ya da
+  // oturumdaki kişi değiştiyse boşalır (çıkış ve kilitte zaten silinir: `dayCloseDraft`)
+  const meId = useAuth((s) => s.me?.id ?? null);
   const draftDayId = current.data ? (current.data.day?.id ?? null) : undefined;
   useEffect(() => {
-    if (draftDayId !== undefined && useDayCloseDraft.getState().dayId !== draftDayId) resetDayCloseDraft(draftDayId);
-  }, [draftDayId]);
+    if (draftDayId !== undefined) keepDayCloseDraftFor(draftDayId, meId);
+  }, [draftDayId, meId]);
   // Gün sonu penceresinden bir açık adisyona gidildiyse (`OpenChecks`) dönünce pencere yeniden açılır: adisyonun "Gün
   // sonuna dön"ü (/kasa?gunsonu=1) gibi tarayıcının geri tuşu da. Bir kez; yarım saat sonra düşer
   useEffect(() => {

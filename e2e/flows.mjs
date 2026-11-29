@@ -1477,7 +1477,7 @@ export async function runFlows(ctx) {
 
             // Hepsini kapat: boş silinir, ürünlü iptal (varsayılan); kasiyerin iptal yetkisi yok, müdürün PIN'i
             await list.getByRole('button', { name: /^Hepsini kapat/ }).click();
-            const confirm = page.getByRole('dialog', { name: '2 açık adisyonu kapatmak istediğinize emin misiniz', exact: true });
+            const confirm = page.getByRole('dialog', { name: '2 açık adisyonu kapatmak istediğinize emin misiniz?', exact: true });
             await confirm.waitFor({ timeout: 5000 });
             await confirm.getByText('1 boş adisyon silinir', { exact: true }).waitFor();
             assert((await confirm.getByRole('radio', { name: /^İptal et/ }).getAttribute('aria-checked')) === 'true', 'varsayılan biçim iptal değil');

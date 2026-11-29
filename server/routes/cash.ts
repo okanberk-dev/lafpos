@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { afterDayClose, afterDeviceEod, afterLoss, lossOf } from '../sync/bildirim';
 import { staleDayMessage } from '@shared/time';
 import { z } from 'zod';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { ShiftCountDTO } from '@shared/types';
 import { db, schema } from '../db/client';
 import type { BulkCloseResultDTO } from '@shared/types';
@@ -211,6 +211,15 @@ cashRoutes.get('/open-orders', (c) => {
  * gördüğü sürümle gelir: arada değişen, ödenen, yazarkasaya giden ya da başka cihazda açılan adisyon atlanır ve nedeni
  * döner; kapananlar kapalı kalır. Kör kasada yanıtta tutar yok
  */
+/** Adisyonun son iptal kaydının önemi (`/orders/:id/cancel`'ın bildirim kuralı) */
+const cancelSeverity = (orderId: string) =>
+  db
+    .select({ severity: schema.auditLog.severity })
+    .from(schema.auditLog)
+    .where(and(eq(schema.auditLog.orderId, orderId), eq(schema.auditLog.action, 'order.cancel')))
+    .orderBy(desc(schema.auditLog.at))
+    .get()?.severity;
+
 cashRoutes.post('/open-orders/close', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'kasa.gun');
@@ -252,8 +261,9 @@ cashRoutes.post('/open-orders/close', async (c) => {
     try {
       const how = write((t, fx) => closeOpenCheck(t, actor, fx, { id, updatedAt: seen.get(id)!, mode: input.mode, reason, person: input.person }));
       res.closed.push({ id, no: check.no, label: check.label, how });
-      // Büyük iptal ya da ödenmez patronun telefonuna (eşik Yönetim'de), tek adisyondaki gibi
-      if (how !== 'silindi') afterLoss(loss, id, before, actor.user.id);
+      // Büyük iptal ya da ödenmez patronun telefonuna (eşik Yönetim'de), tek adisyonun uçlarıyla aynı kural: ödenmez her
+      // zaman, iptal yalnız denetim kaydı `info` değilse (kişinin az önce girdiği, hazırlanmamış kalem bildirim değildir)
+      if (how === 'odenmez' || (how === 'iptal' && cancelSeverity(id) !== 'info')) afterLoss(loss, id, before, actor.user.id);
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
       if (e.code === 'order_closed') {
