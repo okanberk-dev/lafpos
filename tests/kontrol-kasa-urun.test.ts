@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru, type UyeRolu } from '@shared/kontrol';
+import { imzaMetni, KASA_URUNU_YALNIZ_SAHIP, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru, type UyeRolu } from '@shared/kontrol';
 import { tl } from '@shared/money';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
@@ -97,19 +97,23 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const id = await yerelUrun('Karaoke saati', 40000);
     const hedefKategori = h.boot.categories.find((c) => c.id !== urunAdi('Yenilebilir bardak').categoryId)!;
     const eskiKategori = h.boot.categories.find((c) => c.id === urunAdi('Yenilebilir bardak').categoryId)!;
-    const [r] = await uygula(komut('urun.duzenle', { id, fiyat: 45000, fiyatL: 52500, kdv: 20, ad: 'Karaoke  1 saat', kategori: hedefKategori.id }, { kim: YONETICI, rol: 'yonetici' }));
+    const [r] = await uygula(komut('urun.duzenle', { id, fiyat: 45000, fiyatL: 52500, kdv: 20, ad: 'Karaoke  1 saat', kategori: hedefKategori.id }));
     // Kasanın özeti eski değerle (bulutun özeti yalnız yeni değeri bilir)
     expect(r).toMatchObject({
       durum: 'uygulandi',
       ozet: `Ürün düzenle: Karaoke saati (ad “Karaoke 1 saat”, kategori ${eskiKategori.name} → ${hedefKategori.name}, fiyat 400 → 450 ₺, L 525 ₺, KDV %10 → %20)`,
     });
-    expect(await urun(id)).toMatchObject({ name: 'Karaoke 1 saat', price: 45000, priceL: 52500, kdvRate: 20, categoryId: hedefKategori.id });
+    // Panelin satış adı eski adla sabitlendi (lafmaliyet adı boştu): reçete eşleşmesi kopmaz
+    expect(await urun(id)).toMatchObject({ name: 'Karaoke 1 saat', price: 45000, priceL: 52500, kdvRate: 20, categoryId: hedefKategori.id, posName: 'KARAOKE SAATİ' });
     const [kayit] = await kayitlar('menu.price', id);
     expect(kayit).toMatchObject({
       userId: 'uzaktan',
       entity: 'product',
-      message: `Uzaktan (${YONETICI}) Karaoke saati fiyatını değiştirdi: M ${tl(40000)} → ${tl(45000)}; L yok → ${tl(52500)}; KDV %10 → %20; ad “Karaoke saati” → “Karaoke 1 saat”; kategori ${eskiKategori.name} → ${hedefKategori.name}`,
-      data: { from: { price: 40000, priceL: null, kdvRate: 10, name: 'Karaoke saati', categoryId: eskiKategori.id }, to: { price: 45000, priceL: 52500, kdvRate: 20, name: 'Karaoke 1 saat', categoryId: hedefKategori.id } },
+      message: `Uzaktan (${KIM}) Karaoke saati fiyatını değiştirdi: M ${tl(40000)} → ${tl(45000)}; L yok → ${tl(52500)}; KDV %10 → %20; ad “Karaoke saati” → “Karaoke 1 saat”; kategori ${eskiKategori.name} → ${hedefKategori.name}; panel satış adı korundu: KARAOKE SAATİ`,
+      data: {
+        from: { price: 40000, priceL: null, kdvRate: 10, name: 'Karaoke saati', categoryId: eskiKategori.id, posName: null },
+        to: { price: 45000, priceL: 52500, kdvRate: 20, name: 'Karaoke 1 saat', categoryId: hedefKategori.id, posName: 'KARAOKE SAATİ' },
+      },
     });
     // Tek boya dönüş ve yalnız ad: tek kayıt her biri; değişmeyen alan kayıt yazmaz
     const [tek, ad, ayni] = await uygula(komut('urun.duzenle', { id, fiyatL: null }), komut('urun.duzenle', { id, ad: 'Karaoke saati' }), komut('urun.duzenle', { id, fiyat: 45000 }));
@@ -178,13 +182,13 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const raporda = async () => (await h.ok<{ products: { name: string; qty: number; revenue: number }[] }>('patron', 'GET', '/reports/products')).products.find((p) => p.name === 'Doğum günü pastası');
     expect(await raporda()).toMatchObject({ qty: 1, revenue: 90000 });
 
-    const [a, b] = await uygula(komut('urun.kaldir', { id: satilmamis }, { kim: YONETICI, rol: 'yonetici' }), komut('urun.kaldir', { id: satilmis }));
+    const [a, b] = await uygula(komut('urun.kaldir', { id: satilmamis }), komut('urun.kaldir', { id: satilmis }));
     expect(a).toMatchObject({ durum: 'uygulandi', ozet: 'Satıştan kaldır: Kostüm kirası' });
     expect(b).toMatchObject({ durum: 'uygulandi', ozet: 'Satıştan kaldır: Doğum günü pastası' });
     for (const id of [satilmamis, satilmis]) expect(await urun(id)).toMatchObject({ hidden: true, active: false });
     expect((await kayitlar('menu.product_delete', satilmamis))[0]).toMatchObject({
       userId: 'uzaktan',
-      message: `Uzaktan (${YONETICI}) Kostüm kirası ürününü kaldırdı: satıştan çıktı, kasada gizli (geçmiş satışlar ve raporlar değişmez)`,
+      message: `Uzaktan (${KIM}) Kostüm kirası ürününü kaldırdı: satıştan çıktı, kasada gizli (geçmiş satışlar ve raporlar değişmez)`,
     });
     // Satış ekranı gizli ürünü göstermez, kasa satmaz; dünkü rapor aynı
     const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
@@ -211,6 +215,53 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const [r] = await uygula({ ...base, ozet: 'Bulutun özeti', imza });
     expect(r).toMatchObject({ durum: 'reddedildi', mesaj: 'Bilinmeyen işlem' });
     expect(await urun(urunAdi('Yenilebilir bardak').id)).toBeTruthy();
+  });
+
+  it('yalnız sahip: yöneticinin düzenleme ve kaldırması kasada da reddedilir, ürün değişmez', async () => {
+    const id = await yerelUrun('Nargile', 30000);
+    const [duz, kal] = await uygula(komut('urun.duzenle', { id, fiyat: 1 }, { kim: YONETICI, rol: 'yonetici' }), komut('urun.kaldir', { id }, { kim: YONETICI, rol: 'yonetici' }));
+    expect(duz).toMatchObject({ durum: 'reddedildi', mesaj: KASA_URUNU_YALNIZ_SAHIP });
+    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: KASA_URUNU_YALNIZ_SAHIP });
+    expect(await urun(id)).toMatchObject({ price: 30000, hidden: false, active: true });
+    expect(await kayitlar('menu.price', id)).toHaveLength(0);
+  });
+
+  it('bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz; kasanın kendi ekranı düzenler', async () => {
+    const oda = await yerelUrun('Oda saati', 100000, { isService: true, hidden: true });
+    const [duz, kal] = await uygula(komut('urun.duzenle', { id: oda, fiyat: 1 }), komut('urun.kaldir', { id: oda }));
+    const NEDEN = 'Gizli hizmet ürünü (saatlik oda ücreti gibi) uzaktan değiştirilmez ve kaldırılmaz; kasada Yönetim › Ürünler’den düzenlenir';
+    expect(duz).toMatchObject({ durum: 'reddedildi', mesaj: NEDEN });
+    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: NEDEN });
+    expect(await urun(oda)).toMatchObject({ price: 100000, hidden: true, active: true });
+    // Kasanın Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
+    await h.ok('patron', 'PATCH', `/admin/products/${oda}`, { price: 110000 });
+    expect((await urun(oda))!.price).toBe(110000);
+  });
+
+  it('ad değişince panelin satış satırı aynı kalır: gün paketinde yeniden adlandırmadan önceki ve sonraki satış tek satırda', async () => {
+    const id = await yerelUrun('Bilardo saati', 20000);
+    const nakit = h.boot.paymentMethods.find((m) => m.kind === 'nakit')!;
+    const sat = async () => {
+      const o = await tezgah(id);
+      await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: nakit.id, amount: o.total });
+    };
+    await sat();
+    const [r] = await uygula(komut('urun.duzenle', { id, ad: 'Bilardo (1 saat)' }));
+    expect(r!.durum).toBe('uygulandi');
+    expect(await urun(id)).toMatchObject({ name: 'Bilardo (1 saat)', posName: 'BİLARDO SAATİ' });
+    expect((await kayitlar('menu.product', id)).at(-1)!.message).toBe(`Uzaktan (${KIM}) Bilardo saati ürününü düzenledi: ad “Bilardo saati” → “Bilardo (1 saat)”; panel satış adı korundu: BİLARDO SAATİ`);
+    await sat();
+    const { buildDayPayload } = await import('../server/sync/lafmaliyet');
+    const gun = (await h.ok<{ day: { id: string } }>('kasa', 'GET', '/cash/day')).day;
+    const satirlar = (buildDayPayload(gun.id) as unknown as { lines: { posName: string; qty: number }[] }).lines.filter((l) => /^BİLARDO/.test(l.posName));
+    expect(satirlar).toEqual([expect.objectContaining({ posName: 'BİLARDO SAATİ', qty: 2 })]);
+    // lafmaliyet adı doluysa dokunulmaz; kasanın kendi düzenlemesi de aynı kuralla sabitler
+    const kendi = await yerelUrun('Dart', 5000, { posName: 'DART OYUNU' });
+    await h.ok('patron', 'PATCH', `/admin/products/${kendi}`, { name: 'Dart (tur)' });
+    expect(await urun(kendi)).toMatchObject({ name: 'Dart (tur)', posName: 'DART OYUNU' });
+    const kasada = await yerelUrun('Tavla', 5000);
+    await h.ok('patron', 'PATCH', `/admin/products/${kasada}`, { name: 'Tavla masası', posName: null });
+    expect(await urun(kasada)).toMatchObject({ name: 'Tavla masası', posName: 'TAVLA' });
   });
 
   it('izleyici ve imzası tutmayan komut uygulanmaz', async () => {

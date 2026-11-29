@@ -2,6 +2,7 @@ import {
   durumGecerli,
   type GecmisDurumu,
   GUN_SONU_OMRU_MS,
+  KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
   komutOzeti,
@@ -17,6 +18,7 @@ import {
   uyeYapabilir,
 } from '@shared/kontrol';
 import { parseTL } from '@shared/money';
+import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { fmtDateTime } from '@shared/time';
@@ -103,7 +105,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return 'Kasanın PIN anahtarı henüz gelmedi ya da doğrulanamadı; kasa bir sonraki bağlantısında yeniler';
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : 'Patron hesabına yalnız sahip dokunur';
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : 'Patron hesabına yalnız sahip dokunur';
   return null;
 }
 
@@ -242,19 +244,21 @@ export interface KasaUrunu {
   satista: boolean;
   /** Hizmet ürünü (karaoke, etkinlik ücreti) */
   hizmet: boolean;
+  /** Paneldeki (lafmaliyet) satış adı; boşsa addan */
+  posName: string | null;
 }
 
 /**
  * Kasa ürünleri: sitede olmayan (siteden gelenin adı ve fiyatı siteden gelir, panelden değişir), kasada görünen ürünler;
  * kategori ve ürün sırasıyla. Hizmet ürünleri de (karaoke, etkinlik ücreti: fiyatı en çok bunlarda değişir); kasada gizli
- * olan (saatlik oda ürünü gibi) listelenmez, Kasada gizli'de durur
+ * olan listelenmez (bilerek gizli hizmet ürünü, saatlik oda ücreti gibi, uzaktan hiç değişmez; kasa da reddeder)
  */
 export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>): KasaUrunu[] {
   const kat = new Map(boot.categories.map((c) => [c.id, c]));
   return boot.products
     .filter((p) => !p.extSource && !p.hidden)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName }));
 }
 
 /**
@@ -272,6 +276,18 @@ export function kasaUrunuBekleyen(bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet'>
   return out;
 }
 
+/**
+ * Kasada uygulanmış, açılış verisine henüz yansımamış düzenleme ve kaldırma: satır "Uygulandı; liste birazdan yenilenir"
+ * der. `sonra`: açılış verisinin anı (`serverTime`); kasanın özeti uygulamadan önceki adla kurulur, açılış verisi de o adı
+ * taşır. Yeni özet gelince kendiliğinden düşer
+ */
+export function kasaUrunuUygulanan(gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'durum' | 'bitti'>[], sonra: number, urunler: Pick<KasaUrunu, 'id' | 'ad'>[]): Set<string> {
+  return kasaUrunuBekleyen(
+    gecmis.filter((k) => k.durum === 'uygulandi' && k.bitti != null && k.bitti > sonra),
+    urunler,
+  );
+}
+
 /** Kasa ürününün en yüksek fiyatı, ekranda ("100.000") */
 const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
 
@@ -279,29 +295,51 @@ const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
 export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 100).replace('.', ','));
 
 /**
- * Kasa ürünü formunun denetimi ve gönderilecek değişiklik (yalnız değişen alanlar, kuruş). `hata` alanın altında; ikisi
- * de yoksa değişiklik yok
+ * Kasa ürünü formunun denetimi ve gönderilecek değişiklik (yalnız değişen alanlar, kuruş; sözleşmenin kuralı: 0-100.000 ₺,
+ * ₺0 da). Değişmeyen alan denetlenmez: fiyatı ₺0 olan hizmet ürününün adı fiyata dokunmadan düzelir. `hata` alanın
+ * altında; ikisi de yoksa değişiklik yok
  */
 export function urunDuzenlemesi(
   u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>,
   f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number },
 ): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
   const ad = temizAd(f.ad);
-  if (!ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
-  if (ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
-  const fiyat = parseTL(f.fiyat);
-  if (fiyat == null || fiyat <= 0) return { hata: { alan: 'fiyat', metin: 'Fiyatı yazın (ör. 250 ya da 250,50)' }, veri: null };
-  if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${EN_COK_TL} ₺` }, veri: null };
-  const fiyatL = f.fiyatL.trim() ? parseTL(f.fiyatL) : null;
-  if (f.fiyatL.trim() && (fiyatL == null || fiyatL <= 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
-  if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${EN_COK_TL} ₺` }, veri: null };
+  if (ad !== u.ad && !ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
+  if (ad !== u.ad && ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
+  const fiyat = f.fiyat.trim() === fiyatGirdisi(u.fiyat) ? u.fiyat : parseTL(f.fiyat);
+  if (fiyat !== u.fiyat) {
+    if (fiyat == null || fiyat < 0) return { hata: { alan: 'fiyat', metin: 'Fiyatı yazın (ör. 250 ya da 250,50; ücretsizse 0)' }, veri: null };
+    if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${EN_COK_TL} ₺` }, veri: null };
+  }
+  const fiyatL = !f.fiyatL.trim() ? null : f.fiyatL.trim() === fiyatGirdisi(u.fiyatL) ? u.fiyatL : parseTL(f.fiyatL);
+  if (fiyatL !== u.fiyatL) {
+    if (f.fiyatL.trim() && (fiyatL == null || fiyatL < 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
+    if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${EN_COK_TL} ₺` }, veri: null };
+  }
   const veri: UrunDuzenle = { id: u.id };
   if (ad !== u.ad) veri.ad = ad;
   if (f.kategori && f.kategori !== u.kategoriId) veri.kategori = f.kategori;
-  if (fiyat !== u.fiyat) veri.fiyat = fiyat;
+  if (fiyat != null && fiyat !== u.fiyat) veri.fiyat = fiyat;
   if (fiyatL !== u.fiyatL) veri.fiyatL = fiyatL;
   if (f.kdv !== u.kdv) veri.kdv = f.kdv;
   return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
+}
+
+/** Paneldeki satış adının boy ekleri (kasanın varsayılanı; ayar açılış verisinde yok) */
+const BOY_EKLERI = { M: 'MEDIUM', L: 'LARGE', TEK: '' } as const;
+const satirAdlari = (p: { name: string; posName: string | null; priceL: number | null }) => posNamesOf(p, BOY_EKLERI).map((n) => `“${n.name}”`).join(' / ');
+
+/**
+ * L boyu eklenip kaldırılınca paneldeki (Asil yönetim paneli) satış adı boy ekiyle kaçınılmaz olarak değişir; pencere
+ * kaydetmeden önce söyler ve onay ister. Ad değişince kasa satış adını eski adla sabitler (server/routes/admin.ts):
+ * yalnız ad değişiminde uyarı yok. Boy değişmiyorsa null
+ */
+export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri: Pick<UrunDuzenle, 'ad' | 'fiyatL'>): string | null {
+  if (veri.fiyatL === undefined || (veri.fiyatL == null) === (u.fiyatL == null)) return null;
+  const once = { name: u.ad, posName: u.posName, priceL: u.fiyatL };
+  const posName = u.posName?.trim() ? u.posName : veri.ad !== undefined && veri.ad !== u.ad ? basePosName(once, BOY_EKLERI) : null;
+  const sonra = { name: veri.ad ?? u.ad, posName, priceL: veri.fiyatL };
+  return `${veri.fiyatL == null ? 'Büyük boy kaldırılınca' : 'Büyük boy eklenince'} Asil yönetim panelinde satış adı ${satirAdlari(sonra)} olur (şimdi ${satirAdlari(once)}); reçeteyi panelde yeniden bağlayın`;
 }
 
 /**

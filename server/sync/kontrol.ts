@@ -25,6 +25,7 @@ import {
   type PersonelPin,
   type RolYetki,
   SAAT_PAYI_MS,
+  sahipNedeni,
   type SecenekSatis,
   secenekOzetAdi,
   type SonucDurumu,
@@ -262,6 +263,13 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
     }
   }
   return komutOzeti(tur, veri, adlar);
+}
+
+const GIZLI_HIZMET = 'Gizli hizmet ürünü (saatlik oda ücreti gibi) uzaktan değiştirilmez ve kaldırılmaz; kasada Yönetim › Ürünler’den düzenlenir';
+/** Kasada bilerek gizli tutulan hizmet ürünü (oda sayacının ürünü gibi) */
+function gizliHizmet(id: string): boolean {
+  const p = db.select({ isService: schema.products.isService, hidden: schema.products.hidden }).from(schema.products).where(eq(schema.products.id, id)).get();
+  return !!p && p.isService && p.hidden;
 }
 
 /** İşlemin dokunduğu personelin kasadaki rolü ve (eklemede, rol değişiminde) yeni rolü: rol kapısı bunlarla */
@@ -540,7 +548,10 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin
   // rolü şimdiki kayıttan; önceki komutlar sırayla uygulandığından aynı yanıttaki değişiklik de görülür
   if (uye === 'izleyici') return red('Yalnız görme yetkisi olan üye değişiklik yapamaz');
-  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri))) return red(d.tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirebilir' : d.tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : 'Patron hesabına yalnız sahip dokunabilir');
+  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri))) return red(sahipNedeni(d.tur));
+  // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
+  // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
+  if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);
   let pin: string | null = null;
   if (d.tur === 'personel.ekle' || d.tur === 'personel.pin') {
     pin = pinCoz((d.veri as PersonelEkle | PersonelPin).pin);

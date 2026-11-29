@@ -48,6 +48,7 @@ import {
   SAAT_PAYI_MS,
   SAATLIK_EN_COK,
   ozetAdi,
+  sahipNedeni,
   type SonucDurumu,
   type UyeRolu,
   uyeYapabilir,
@@ -421,7 +422,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   }
   const hedefRoller = d.tur === 'personel.ekle' ? [veri.rol] : d.tur.startsWith('personel.') ? [hedef?.rol, veri.rol] : [];
   if (!uyeYapabilir(ben.rol, d.tur, hedefRoller)) {
-    return fail(403, d.tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirebilir' : d.tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : 'Patron hesabına yalnız sahip dokunabilir', 'not_allowed');
+    return fail(403, sahipNedeni(d.tur), 'not_allowed');
   }
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas

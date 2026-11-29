@@ -9,12 +9,14 @@ import {
   durumGecerli,
   durumParmakIzi,
   imzaMetni,
+  KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_TURLERI,
   komutDogrula,
   komutOzeti,
   type KomutTuru,
   KONTROL_SURUM,
   type KontrolDurumu,
+  sahipNedeni,
   uyeYapabilir,
   UYE_ROLLERI,
 } from '@shared/kontrol';
@@ -285,10 +287,18 @@ describe('uyeYapabilir', () => {
       ['urun.satis', [], true],
       ['secenek.satis', [], true],
       ['ayar.servis', [], true],
-      ['urun.duzenle', [], true],
-      ['urun.kaldir', [], true],
+      // Kasa ürününün fiyatı, KDV'si ve kaldırılması yalnız sahibin (fiyat hassas işlem)
+      ['urun.duzenle', [], false],
+      ['urun.kaldir', [], false],
+      ['urun.ekle', [], true],
+      ['urun.gorunum', [], true],
     ];
     for (const [tur, hedef, beklenen] of tablo) expect(uyeYapabilir('yonetici', tur, hedef), `${tur} ${hedef.join(',')}`).toBe(beklenen);
+    // Reddin nedeni bulut, kasa ve arayüzde aynı
+    expect(sahipNedeni('urun.duzenle')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(sahipNedeni('urun.kaldir')).toBe(KASA_URUNU_YALNIZ_SAHIP);
+    expect(sahipNedeni('rol.yetki')).toBe('Rol yetkilerini yalnız sahip değiştirebilir');
+    expect(sahipNedeni('personel.pin')).toBe('Patron hesabına yalnız sahip dokunabilir');
     expect(UYE_ROLLERI).toEqual(['sahip', 'yonetici', 'izleyici']);
   });
 });

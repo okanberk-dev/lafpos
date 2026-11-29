@@ -193,7 +193,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} bekleyenler={panel.bekleyen} cevrimici={kasaCevrimici(panel.kasa?.sonGorulme, now)} />
+    <MenuDuzeni neden={neden} gonder={gonder} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={kasaCevrimici(panel.kasa?.sonGorulme, now)} />
     </div>
   );
 }

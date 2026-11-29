@@ -70,6 +70,15 @@ export function soldPosName(posName: string | null | undefined, name: string, si
   return [frozen, (suffix[size] ?? '').trim()].filter(Boolean).join(' ');
 }
 
+/**
+ * lafmaliyet adı boş ürünün satırının taban adı (boy eki yok): tek boyda o boyun adı, iki boyda ekten önceki ad. Ad
+ * değişince `posName` olarak sabitlenir: `posNameOf` aynı satır adlarını verir ("KARAOKE SAATI", "LATTE MEDIUM" /
+ * "LATTE LARGE"), paneldeki reçete eşleşmesi kopmaz (server/routes/admin.ts ürün düzenleme)
+ */
+export function basePosName(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix): string {
+  return product.priceL != null ? posNameOf({ name: product.name, posName: null, priceL: null }, 'TEK', { ...suffix, TEK: '' }) : posNameOf(product, 'TEK', suffix);
+}
+
 /** Ürünün satılabildiği boyların POS adları (yönetimin çakışma denetimi) */
 export function posNamesOf(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix): { size: PosSize; name: string }[] {
   const sizes: PosSize[] = product.priceL != null ? ['M', 'L'] : ['TEK'];

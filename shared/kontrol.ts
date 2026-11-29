@@ -44,7 +44,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
 
 /**
  * Uzaktan üyesinin rolü: `sahip` ortamdaki (ASILPOS_UYE_EPOSTA) ya da parolalı giriş, her şeyi yapar ve panele kimin
- * gireceğini belirler; `yonetici` patron olmayan personeli, menüyü (Tükendi, kasa ürünü) ve servis modunu yönetir; `izleyici`
+ * gireceğini belirler; `yonetici` patron olmayan personeli, menünün Tükendi'sini ve servis modunu yönetir; `izleyici`
  * yalnız görür (bugünkü salt okunur görünüm). Kasadaki `patron.panel` yetkisinden ayrıdır: o, kasadaki ekranı açar
  */
 export const UYE_ROLLERI = ['sahip', 'yonetici', 'izleyici'] as const;
@@ -55,7 +55,7 @@ export type DavetRolu = (typeof DAVET_ROLLERI)[number];
 export const UYE_ROL_ETIKET: Record<UyeRolu, string> = { sahip: 'Sahip', yonetici: 'Yönetici', izleyici: 'Yalnız görür' };
 export const UYE_ROL_ACIKLAMA: Record<UyeRolu, string> = {
   sahip: 'Her şeyi görür ve yönetir; panele kimin gireceğini belirler',
-  yonetici: 'Görür; personeli (patron hariç), menüyü ve servis modunu yönetir',
+  yonetici: 'Görür; personeli (patron hariç), Tükendi’yi ve servis modunu yönetir',
   izleyici: 'Yalnız görür; değişiklik yapamaz',
 };
 
@@ -571,13 +571,26 @@ export function imzaMetni(k: Pick<KomutKaydi, 'id' | 'tur' | 'veri' | 'at' | 'ki
 export const anahtarImzaMetni = (kurulum: string, anahtar: string) => `${KONTROL_IMZA_ONEKI}-anahtar:v${KONTROL_SURUM}:${kurulum}:${anahtar}`;
 
 /**
+ * Kasa ürününün adı, fiyatı, KDV'si ve kaldırılması yalnız sahibin (fiyat hassas işlem; davetli yönetici personeli,
+ * Tükendi'yi ve servis modunu yönetir, bu gücü sessizce kazanmaz). Bulut, kasa ve arayüz aynı metni yazar
+ */
+export const KASA_URUNU_YALNIZ_SAHIP = 'Kasa ürününün adını, fiyatını ve KDV’sini yalnız sahip değiştirir, ürünü yalnız sahip kaldırır';
+/** Yönetici reddedilince nedeni (bulut, kasa ve arayüz aynı kuralla) */
+export function sahipNedeni(tur: KomutTuru): string {
+  if (tur === 'rol.yetki') return 'Rol yetkilerini yalnız sahip değiştirebilir';
+  if (tur === 'gun.sonu') return 'Gün sonunu uzaktan yalnız sahip alır';
+  if (tur === 'urun.duzenle' || tur === 'urun.kaldir') return KASA_URUNU_YALNIZ_SAHIP;
+  return 'Patron hesabına yalnız sahip dokunabilir';
+}
+
+/**
  * Üye rolü bu komutu verebilir mi. `hedefRol`: komutun dokunduğu personelin kasadaki rolü (düzenleme ve PIN'de) ya da
  * yeni rolü; patron hesabına (ve rol yetkilerine) yalnız sahip dokunur
  */
 export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = []): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
-  if (tur === 'rol.yetki' || tur === 'gun.sonu') return false;
+  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir') return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
 }

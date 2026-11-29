@@ -7,7 +7,7 @@ import { getOpenDay } from '../services/orders';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { tl } from '@shared/money';
-import { posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
+import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -255,9 +255,16 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (synced && input.image !== undefined) {
     throw conflict('Bu ürünün görseli siteden gelir: sitede değiştirin (laffogato yönetim paneli). Kasada görsel yalnız sitede olmayan ürüne verilir', 'synced_field');
   }
+  const suffix = getSettings().posSizeSuffix;
+  // Ad değişince panelin (lafmaliyet) satış satırı korunur: yerel ürünün satırı adla eşleşir, lafmaliyet adı boşken ad
+  // büyük harfle gider; "Karaoke saati" → "Karaoke 1 saat" paneldeki reçete eşleşmesini koparırdı ("eşleşmeyen ürün").
+  // lafmaliyet adı boşsa eski etkin adla sabitlenir (ürün yazımıyla aynı işlemde, denetim kaydında); doluysa ya da istek
+  // yenisini veriyorsa dokunulmaz. L boyu eklenip kaldırılınca satır adı boy ekiyle kaçınılmaz olarak değişir (Uzaktan
+  // penceresi kaydetmeden önce söyler)
+  const keptPosName = !synced && input.name !== undefined && input.name !== p.name && !p.posName?.trim() && !input.posName?.trim() ? basePosName(p, suffix) : null;
+  if (keptPosName) input.posName = keptPosName;
   // Yalnız lafmaliyet adı değişiyorsa denetlenir: eski bir çakışma istasyon ya da renk kaydını engellemesin
   const next = { ...p, name: input.name ?? p.name, priceL: input.priceL !== undefined ? input.priceL : p.priceL, posName: input.posName !== undefined ? input.posName : p.posName };
-  const suffix = getSettings().posSizeSuffix;
   const namesOf = (x: typeof next) => posNamesOf(x, suffix).map((n) => `${n.size}:${posNameKey(n.name)}`).join('|');
   if (namesOf(next) !== namesOf(p)) assertPosNameFree(next);
   const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
@@ -272,7 +279,7 @@ adminRoutes.patch('/products/:id', async (c) => {
     tx((t) => {
       t.update(schema.products).set({ ...patch, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
-      auditProductEdit(t, fx, user, p, input);
+      auditProductEdit(t, fx, user, p, input, keptPosName);
       if (site) {
         dropSiteSoldOut(t, p.extId);
         fx.audit(t, {
@@ -299,7 +306,7 @@ adminRoutes.patch('/products/:id', async (c) => {
  * alanları kasada değişmez (409 `synced_field`; siteden gelen fiyat "menü senkronu" kaydıyla). Uzaktan'dan gelende kişi
  * "Uzaktan (e-posta)" (remoteActor). Kayıt yeni fiyatı adisyona taşımaz: açık adisyondaki kalem eklendiği fiyatla kalır
  */
-function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number }) {
+function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number }, keptPosName: string | null) {
   const nextL = input.priceL !== undefined ? (input.priceL ?? null) : p.priceL;
   const price = input.price !== undefined && input.price !== p.price ? input.price : null;
   const sizeL = nextL !== p.priceL;
@@ -315,6 +322,7 @@ function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, inp
     kdv !== null && `KDV %${p.kdvRate} → %${kdv}`,
     name !== null && `ad “${p.name}” → “${name}”`,
     categoryId !== null && `kategori ${catName(p.categoryId)} → ${catName(categoryId)}`,
+    keptPosName !== null && `panel satış adı korundu: ${keptPosName}`,
   ].filter((x): x is string => !!x);
   const verb = prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
   const from: Record<string, unknown> = {};
@@ -324,6 +332,7 @@ function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, inp
   if (kdv !== null) [from.kdvRate, to.kdvRate] = [p.kdvRate, kdv];
   if (name !== null) [from.name, to.name] = [p.name, name];
   if (categoryId !== null) [from.categoryId, to.categoryId] = [p.categoryId, categoryId];
+  if (keptPosName !== null) [from.posName, to.posName] = [p.posName, keptPosName];
   fx.audit(t, {
     userId: user.id,
     action: prices.length || kdv !== null ? 'menu.price' : 'menu.product',
