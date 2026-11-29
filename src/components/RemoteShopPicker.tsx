@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
-import { chooseShop, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
+import { chooseShop, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
 
 /** Kabuğun ilk başlığı (index.html); tek şubede ve kasada değişmez */
 const BASE_TITLE = typeof document === 'undefined' ? 'AsilPOS' : document.title;
@@ -24,17 +24,19 @@ const BASE_TITLE = typeof document === 'undefined' ? 'AsilPOS' : document.title;
 export function useChooseShop() {
   const qc = useQueryClient();
   return useCallback(
-    (id: string) => {
+    (id: string | null) => {
       if (id === storedShop()) return;
       chooseShop(id);
-      void qc.resetQueries({ predicate: (q) => !shopIndependent(q.queryKey) });
+      // Açılış verisi sıfırlanmaz (kabuk ve useBoot onsuz çizilemez): yeni şubeninki gelene dek ekran "Şube açılıyor"
+      setShopSwitching(true);
+      void qc.resetQueries({ predicate: (q) => !shopIndependent(q.queryKey) && q.queryKey[0] !== 'bootstrap' });
+      void qc.refetchQueries({ queryKey: ['bootstrap'] }).finally(() => setShopSwitching(false));
     },
     [qc],
   );
 }
 
 export function RemoteShopBar() {
-  const qc = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const { shops, multi, selected, tumu, current, loaded } = useRemoteShops();
@@ -44,10 +46,8 @@ export function RemoteShopBar() {
   useEffect(() => {
     if (!REMOTE || !loaded) return;
     const next = reconcileShop(shops, selected);
-    if (next === undefined) return;
-    chooseShop(next);
-    void qc.resetQueries({ predicate: (q) => !shopIndependent(q.queryKey) });
-  }, [loaded, shops, selected, qc]);
+    if (next !== undefined) select(next);
+  }, [loaded, shops, selected, select]);
 
   // Seçim adreste: ekranlar arasında gezinince de paylaşılan bağlantı seçili şubeyi açar
   useEffect(() => {

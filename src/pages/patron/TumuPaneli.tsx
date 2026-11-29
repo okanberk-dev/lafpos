@@ -83,7 +83,14 @@ export default function TumuPaneli() {
                 <span className="normal-case tracking-normal">{fmtDateLong(t.tarih)}</span>
               </>
             )}
-            {sonVeri > 0 && <span className="normal-case tracking-normal">· son veri {fmtClock(sonVeri)}</span>}
+            {sonVeri > 0 && (
+              <>
+                <span aria-hidden="true" className="text-[var(--k-faint)]">
+                  ·
+                </span>
+                <span className="normal-case tracking-normal">son veri {fmtClock(sonVeri)}</span>
+              </>
+            )}
           </p>
           <h2 className="mt-2 font-headline text-[clamp(1.25rem,1rem+1vw,1.75rem)] font-normal leading-tight tracking-[-0.02em] text-ink">Bugünkü ciro</h2>
           <div className="@container mt-1 min-w-0">

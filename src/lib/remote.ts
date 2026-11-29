@@ -94,6 +94,18 @@ const subscribe = (l: () => void) => {
 };
 export const useSelectedShop = () => useSyncExternalStore(subscribe, storedShop, storedShop);
 
+/**
+ * Şube değişirken yeni şubenin açılış verisi gelene dek true: ekran yerine "Şube açılıyor" görünür (açılış verisi
+ * sıfırlanmaz, kabuk onunla çizilir; ekranlar önceki şubenin menüsünü yeni şubenin adıyla göstermez)
+ */
+let switching = false;
+const isSwitching = () => switching;
+export function setShopSwitching(v: boolean) {
+  switching = v;
+  for (const l of listeners) l();
+}
+export const useShopSwitching = () => useSyncExternalStore(subscribe, isSwitching, isSwitching);
+
 if (REMOTE) {
   setShopHeader(selected);
   setConditionalGets(true);

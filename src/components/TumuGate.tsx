@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState, FLOAT_CARD, PageLoading } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from '@/lib/download';
-import { useRemoteShops } from '@/lib/remote';
+import { useRemoteShops, useShopSwitching } from '@/lib/remote';
 import { useChooseShop } from './RemoteShopPicker';
 
 const TumuPaneli = lazy(() => import('@/pages/patron/TumuPaneli'));
@@ -28,9 +28,14 @@ function ekranAdi(pathname: string): string {
  */
 export function useTumuGate(): ReactNode | null {
   const { tumu } = useRemoteShops();
+  const switching = useShopSwitching();
   const { pathname } = useLocation();
+  // Şube değişiyor: yeni şubenin açılış verisi gelene dek ekran çizilmez (önceki şubenin menüsü yeni adla görünmesin)
+  if (switching) return <PageLoading label="Şube açılıyor…" delay={0} />;
   if (!tumu) return null;
-  if (pathname === '/patron' || pathname === '/') {
+  // "/" kabuğun kendi yönlendirmesiyle /patron'a gider (ekran o zaman burada açılır)
+  if (pathname === '/') return null;
+  if (pathname === '/patron') {
     return (
       <Suspense fallback={<PageLoading />}>
         <TumuPaneli />

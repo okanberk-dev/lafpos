@@ -95,7 +95,7 @@ export interface MerkezDeps {
   fetchRelease: () => Promise<Release | null>;
   now?: () => number;
   /** Patrona bildirim (api/_bildirim.ts): güncelleme sorun çıkarıp eski sürüme dönünce */
-  notify?: (n: { kind: string; title: string; body: string; at: number; shop?: string | null }) => Promise<void>;
+  notify?: (n: { kind: string; title: string; body: string; at: number; shop?: string | null; dukkan?: string | null }) => Promise<void>;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
