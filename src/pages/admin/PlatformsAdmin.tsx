@@ -18,6 +18,7 @@ import {
   type PlatformProductDTO,
   type PlatformSettings,
 } from '@shared/platforms';
+import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni } from '@shared/platform-panel';
 import { addDays, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
 import { Badge, Card, CARD, CODE, EmptyState, PageHeader, Segmented, type Tone } from '@/components/admin/ui';
 import { PlatformBadge } from '@/components/PlatformBadge';
@@ -30,6 +31,12 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+
+/** Sınama sonucunun rengi (Bağlantı bilgileri'ndeki satırla aynı): düzeltilmesi gereken kırmızı, yeniden denenen sarı */
+const PANEL_TON = { iyi: '', bilgi: '', uyari: 'text-[var(--admin-warning)]', hata: 'text-[var(--admin-danger-ink)]' } as const;
+
+/** Anahtarın panelden girildiği yer (kasa en geç 10 dakikada alır, bağlantıyı sınar, platformu kendiliğinden açar) */
+const PANEL_YOLU = `${PANEL_ADI}nde Şube ayarları › Paket servis bağlantıları`;
 
 /** Anahtarların girildiği yer: Yönetim › Bağlantı bilgileri (ayarlar dosyasına yazılır, AsilPOS kendiliğinden yeniden başlar) */
 const KEYS_LINK = (
@@ -48,8 +55,9 @@ const Env = ({ name }: { name: string }) => <code className={CODE}>{name}</code>
 const LIVE_NEEDS: Record<PlatformId, ReactNode> = {
   yemeksepeti: (
     <>
-      Delivery Hero’dan POS entegrasyonu: middleware adresi, kullanıcı adı, parola ve restoranın POS kimliği {KEYS_LINK}’ne, JWT anahtarı Vercel’e (<Env name="YEMEKSEPETI_PLUGIN_SECRET" />) yazılır;
-      AsilPOS yeniden açılınca Canlı seçilir. Siparişler AsilPOS Uzaktan’a gelir, kasa 20 saniyede bir çeker.
+      Delivery Hero’dan POS entegrasyonu: middleware adresi, kullanıcı adı, parola ve restoranın POS kimliği {PANEL_YOLU}’na girilir; JWT anahtarı Vercel’e (
+      <Env name="YEMEKSEPETI_PLUGIN_SECRET" />) yazılır. Kasa anahtarları en geç 10 dakikada alır, bağlantıyı sınar ve platformu kendiliğinden açar. Kasadan girmek için {KEYS_LINK}{' '}
+      (AsilPOS yeniden açılınca Canlı seçilir). Siparişler AsilPOS Uzaktan’a gelir, kasa 20 saniyede bir çeker.
     </>
   ),
   getir: (
@@ -61,8 +69,8 @@ const LIVE_NEEDS: Record<PlatformId, ReactNode> = {
   ),
   trendyol: (
     <>
-      Satıcı panelinden satıcı no, API anahtarı ve gizli anahtar {KEYS_LINK}’ne yazılır; AsilPOS yeniden açılınca Canlı seçilir. Uber Eats Türkiye siparişleri de buradan gelir, kasa
-      20 saniyede bir yoklar.
+      Trendyol satıcı panelindeki satıcı no, API anahtarı ve gizli anahtar {PANEL_YOLU}’na girilir: kasa en geç 10 dakikada alır, bağlantıyı sınar ve platformu kendiliğinden açar.
+      Kasadan girmek için {KEYS_LINK} (AsilPOS yeniden açılınca Canlı seçilir). Uber Eats Türkiye siparişleri de buradan gelir, kasa 20 saniyede bir yoklar.
     </>
   ),
   migros: 'Belgeler herkese açık değil; Migros Yemek ile görüşme gerekir.',
@@ -111,6 +119,7 @@ export default function PlatformsAdmin() {
             platform={p}
             settings={data.data!.settings[p]}
             live={data.data!.live?.[p]}
+            panel={data.data!.panel}
             acceptors={data.data!.acceptors ?? []}
             canEdit={can('senkron.yonet') || can('ayar.yonet')}
             canTest={can('paket.yonet')}
@@ -220,6 +229,7 @@ function PlatformCard({
   platform,
   settings,
   live,
+  panel,
   acceptors,
   canEdit,
   canTest,
@@ -227,6 +237,8 @@ function PlatformCard({
   platform: PlatformId;
   settings: PlatformsData['settings'][PlatformId];
   live?: PlatformLiveStatus;
+  /** Anahtarı Asil yönetim panelinden gelen platformların bağlantı sınaması (eski sunucu göndermez) */
+  panel?: PanelGorunumu;
   acceptors: { id: string; name: string }[];
   canEdit: boolean;
   canTest: boolean;
@@ -268,6 +280,9 @@ function PlatformCard({
   ];
   const off = settings.mode === 'kapali';
   const keysMissing = !!live?.supported && !live.configured;
+  // Anahtar Asil yönetim panelinden geldiyse bağlantı sınamasının sonucu: platform neden açılmadıysa burada yazar
+  const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(platform) ? panel?.platformlar[platform as PanelPlatform] : undefined;
+  const panelMetni = panelDurumu ? panelDurumMetni(platform as PanelPlatform, settings.mode, panelDurumu.sonuc, panel!.otomatik) : null;
   // Otomatik kabul kişisiz açılamaz (sunucu reddeder): önce paket yetkili, etkin bir kabul eden seçilir
   const needsAcceptor = !settings.autoAccept && (!acceptorId || !!staleAcceptor);
   // Başlıkta rozet yalnız canlı bağlantının durumu (mod segmentte yazıyor); yeşil ancak yoklama yanıt verince
@@ -317,9 +332,15 @@ function PlatformCard({
         )}
         {/* Modun notları tek blokta, sıkı aralıkla. Eksik anahtar yalnız Canlı seçiliyken engeldir (kırmızı), öteki
             modlarda bilgi */}
-        {((modes.length > 1 && keysMissing) || (settings.mode === 'canli' && live) || (off && modes.length > 1)) && (
+        {((modes.length > 1 && keysMissing) || (settings.mode === 'canli' && live) || (off && modes.length > 1) || panelMetni) && (
           <div className="space-y-1 text-xs text-[var(--admin-text-mute)]">
             {modes.length > 1 && keysMissing && <p className={cn(settings.mode === 'canli' && 'text-[var(--admin-danger-ink)]')}>Canlı için anahtarlar bu kasada tanımlı değil; gerekenler kartın altında</p>}
+            {panelMetni && (
+              <p data-panel-durum className={cn(PANEL_TON[panelMetni.ton])}>
+                {PANEL_ADI}: {panelMetni.metin}
+                {panelDurumu?.at ? ` · ${fmtDateTime(panelDurumu.at)}` : ''}
+              </p>
+            )}
             {settings.mode === 'canli' && live && (
               <p className={cn(live.lastError && 'text-[var(--admin-danger-ink)]')}>
                 {live.lastError ?? (live.lastPollAt ? `Son yoklama ${fmtDateTime(live.lastPollAt)}` : 'Henüz yoklanmadı')}

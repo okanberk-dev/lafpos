@@ -72,6 +72,13 @@ export interface PlatformAdapter {
   reconfirm?(order: PlatformOrderPayload): Promise<void | 'already'>;
   /** Teslim aşaması; platformda karşılığı yoksa (platform kuryesi kendi yazar) false döner, istek gitmez */
   notify(order: PlatformOrderPayload, status: PlatformNotify, courier: PlatformCourier): Promise<boolean>;
+  /**
+   * Bağlantı sınaması (server/sync/platform-sinama.ts): platforma TEK ve yan etkisiz istek; sipariş kabul ya da ret
+   * etmez, gelen kutusunu silmez, kasada sipariş kaydı açmaz. Platform bilgileri kabul ederse döner, etmezse
+   * `PlatformHttpError` fırlatır (401/403 bilgiler reddedildi; 0 ulaşılamadı). `poll` bunun yerine kullanılmaz: Trendyol
+   * Go'da iki ayrı liste okur, Yemeksepeti'nde platforma değil aktarıcıya gider (platformun kimliğini sınamaz)
+   */
+  probe?(timeoutMs?: number): Promise<void>;
 }
 
 /**

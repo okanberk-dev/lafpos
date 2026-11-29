@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardPaste, Save, Trash2 } from 'lucide-react';
+import { ClipboardPaste, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, parseEnvLines } from '@shared/baglanti';
+import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni, type PanelTonu } from '@shared/platform-panel';
+import { PLATFORM_LABEL } from '@shared/platforms';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
@@ -11,8 +13,9 @@ import { Field, Input, Textarea } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { Badge, Card, CARD, CODE, PageHeader } from '@/components/admin/ui';
-import { errorMessage, get, put } from '@/lib/api';
+import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 
 /** Sunucunun görünümü (server/lib/ayar-dosyasi.ts `connectionView`): gizli alanın değeri hiç gelmez */
@@ -20,14 +23,20 @@ interface ConnView {
   available: boolean;
   restart: 'otomatik' | 'elle' | null;
   pending: boolean;
-  groups: { id: string; fields: { key: string; set: boolean; value: string | null; source?: 'bulut' | 'yerel' }[] }[];
+  groups: { id: string; fields: { key: string; set: boolean; value: string | null; source?: 'bulut' | 'panel' | 'yerel' }[] }[];
   /**
    * Platform anahtarlarının buluttan son çekimi (#75 İş 2): bu şube için son başarılı çekim, son denemenin sonucu,
-   * kasanın şube etiketi (Vercel adındaki ŞUBE; geçersizse null) ve AsilPOS Uzaktan'ın kurulu olup olmadığı
+   * kasanın şube etiketi (Vercel adındaki ŞUBE; geçersizse null) ve AsilPOS Uzaktan'ın kurulu olup olmadığı. `panelAt`:
+   * Asil yönetim panelinden son alım (eski sunucu göndermez)
    */
-  bulut?: { at: number | null; ok: boolean | null; error: string | null; sube: string | null; uzaktan: boolean; subeAnahtari?: SubeAnahtari };
+  bulut?: { at: number | null; ok: boolean | null; error: string | null; sube: string | null; uzaktan: boolean; subeAnahtari?: SubeAnahtari; panelAt?: number | null };
   /** Şube kurulumu (server/sync/kurulum-kodu.ts `kurulumGorunumu`); eski sunucu göndermez */
   kurulum?: KurulumView;
+  /**
+   * Asil yönetim panelinden gelen paket servis anahtarları (server/sync/platform-sinama.ts `panelGorunumu`): kasa panele
+   * bağlı mı, platform başına bağlantı sınamasının sonucu (sabit kod, değer değil); eski sunucu göndermez
+   */
+  panel?: PanelGorunumu;
 }
 
 /**
@@ -85,16 +94,44 @@ function subeLine(groupId: string, bulut: ConnView['bulut']): string {
   return `Şube: ${bulut.sube} · Vercel'de ${groupId.toUpperCase()}_${bulut.sube}_… adıyla`;
 }
 
+/** Asil yönetim panelinin adı (kaynak satırı; Şube ayarları › Paket servis bağlantıları'ndan girilir) */
+export const PANEL_KAYNAGI = PANEL_ADI;
+
+/** Sınama sonucunun rengi: yalnız düzeltilmesi gereken kırmızı, yeniden denenen sarı; ötekiler kartın soluk yazısı */
+export const PANEL_TON: Record<PanelTonu, string> = { iyi: '', bilgi: '', uyari: 'text-[var(--admin-warning)]', hata: 'text-[var(--admin-danger-ink)]' };
+
 /**
- * Platform kartında anahtarların kaynağı: bulut (Vercel'deki AsilPOS Uzaktan, yalnız bu şubenin adıyla girilenler) ya da
- * yerel, ve son çekimin saati. İkisi de yoksa "Bu şubede tanımlı değil" yalnız bu şube için son çekim başarılıysa
+ * Platform kartında bağlantı sınamasının sonucu (yalnız değerleri panelden gelen platformda): sade cümle ve sınamanın
+ * saati. Platform neden açılmadıysa burada yazar (shared/platform-panel.ts `panelDurumMetni`)
+ */
+export function panelLine(platform: PanelPlatform, panel: PanelGorunumu | undefined): { metin: string; ton: PanelTonu } | null {
+  const d = panel?.platformlar[platform];
+  if (!d) return null;
+  const { metin, ton } = panelDurumMetni(platform, d.mod, d.sonuc, panel!.otomatik);
+  return { metin: d.at ? `${metin} · ${fmtTime(d.at)}` : metin, ton };
+}
+
+/** "Panelden şimdi al": iki platform kartında aynı düğme, aynı istek (bağlantı sorusu tektir); en sık 30 saniyede bir */
+interface PanelPull {
+  busy: boolean;
+  /** Bekleme sürerken true (sunucu da 30 saniye dolmadan kabul etmez) */
+  waiting: boolean;
+  run: () => void;
+}
+
+/**
+ * Platform kartında anahtarların kaynağı: Asil yönetim paneli (Şube ayarları › Paket servis bağlantıları; platformda
+ * değeri varsa önce gelir), bulut (Vercel'deki AsilPOS Uzaktan, yalnız bu şubenin adıyla girilenler) ya da yerel, ve son
+ * alımın saati. Hiçbiri yoksa "Bu şubede tanımlı değil" yalnız bu şube için son çekim başarılıysa
  * (Marina'da Trendyol yok); hiç çekilmediyse, son çekim olmadıysa, Uzaktan kurulu değilse ya da şube geçersizse nedeni yazar
  */
-function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
+export function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
+  const fromPanel = state.some((s) => s.source === 'panel');
   const fromCloud = state.some((s) => s.source === 'bulut');
   const fromLocal = state.some((s) => s.source === 'yerel');
   const error = bulut?.ok === false && bulut.error ? bulut.error : null;
   const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+  if (fromPanel) return line(fromLocal ? `Kaynak: ${PANEL_KAYNAGI} ve yerel` : `Kaynak: ${PANEL_KAYNAGI}`, bulut?.panelAt ? `son alım ${fmtTime(bulut.panelAt)}` : null);
   if (fromCloud || fromLocal) {
     const source = fromCloud && fromLocal ? 'Kaynak: bulut ve yerel' : fromCloud ? 'Kaynak: bulut' : 'Kaynak: yerel';
     const at = !bulut?.uzaktan ? 'AsilPOS Uzaktan kurulu değil' : bulut.at ? `son çekim ${fmtTime(bulut.at)}` : 'buluttan henüz çekilmedi';
@@ -107,8 +144,26 @@ function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
   return `Bu şubede tanımlı değil · son çekim ${fmtTime(bulut.at)}`;
 }
 
-function GroupCard({ group, state, editable, onSaved, bulut }: { group: ConnGroup; state: FieldState[]; editable: boolean; onSaved: (v: ConnView) => void; bulut?: ConnView['bulut'] }) {
+function GroupCard({
+  group,
+  state,
+  editable,
+  onSaved,
+  bulut,
+  panel,
+  pull,
+}: {
+  group: ConnGroup;
+  state: FieldState[];
+  editable: boolean;
+  onSaved: (v: ConnView) => void;
+  bulut?: ConnView['bulut'];
+  panel?: PanelGorunumu;
+  /** Yalnız patronda ve kasa panele bağlıyken: "Panelden şimdi al" */
+  pull?: PanelPull;
+}) {
   const cloudGroup = CLOUD_KEY_GROUPS.some((g) => g.id === group.id);
+  const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(group.id) ? panelLine(group.id as PanelPlatform, panel) : null;
   const initial = () => Object.fromEntries(group.fields.map((f) => [f.key, f.kind === 'secret' ? '' : (state.find((s) => s.key === f.key)?.value ?? '')]));
   const [draft, setDraft] = useState<Record<string, string>>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -185,12 +240,26 @@ function GroupCard({ group, state, editable, onSaved, bulut }: { group: ConnGrou
           <div className="space-y-0.5 text-[13px] text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">
             <p data-bulut-sube>{subeLine(group.id, bulut)}</p>
             <p data-bulut-kaynak>{cloudLine(state, bulut)}</p>
+            {panelDurumu && (
+              <p data-panel-durum className={cn(PANEL_TON[panelDurumu.ton])}>
+                {panelDurumu.metin}
+              </p>
+            )}
+          </div>
+        )}
+        {cloudGroup && pull && (
+          // Sahibin panelde girdiği anahtar 10 dakikayı beklemeden alınır; iki kartta aynı düğme (tek soru)
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button size="sm" icon={<RefreshCw className="size-4" />} loading={pull.busy} disabled={pull.waiting && !pull.busy} onClick={pull.run} data-panelden-al>
+              Panelden şimdi al
+            </Button>
+            <span className="text-xs text-[var(--admin-text-mute)]">{pull.waiting && !pull.busy ? 'Yarım dakikada bir alınır' : `${PANEL_ADI}nde girilen anahtarları beklemeden alır ve bağlantıyı sınar`}</span>
           </div>
         )}
         {group.fields.map((f) => {
           const st = fieldOf(f.key);
           const secret = f.kind === 'secret';
-          const cloud = st?.source === 'bulut';
+          const cloud = st?.source === 'bulut' || st?.source === 'panel';
           return (
             <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key] ?? null}>
               {(() => {
@@ -202,7 +271,7 @@ function GroupCard({ group, state, editable, onSaved, bulut }: { group: ConnGrou
                     if (errors[f.key]) setErrors({ ...errors, [f.key]: '' });
                   },
                   disabled: !editable || !!busy,
-                  placeholder: cloud ? 'Buluttan · tanımlı' : secret ? (st?.set ? 'Tanımlı · değiştirmek için yazın' : 'Tanımlı değil') : (f.placeholder ?? ''),
+                  placeholder: cloud ? (st?.source === 'panel' ? 'Panelden · tanımlı' : 'Buluttan · tanımlı') : secret ? (st?.set ? 'Tanımlı · değiştirmek için yazın' : 'Tanımlı değil') : (f.placeholder ?? ''),
                   autoCapitalize: 'none',
                   spellCheck: false,
                   className: 'font-mono text-[13px]',
@@ -390,6 +459,36 @@ export default function ConnectionsAdmin() {
     if (v.pending && v.restart === 'otomatik') setWaiting(true);
   };
   const patron = me?.role === 'patron';
+
+  // "Panelden şimdi al": sunucu 30 saniyede bir kabul eder; düğme o sürede bekler (iki kartta birlikte)
+  const [pulling, setPulling] = useState(false);
+  const [pullUntil, setPullUntil] = useState(0);
+  useEffect(() => {
+    if (!pullUntil) return;
+    const t = setTimeout(() => setPullUntil(0), Math.max(0, pullUntil - Date.now()));
+    return () => clearTimeout(t);
+  }, [pullUntil]);
+  const pullNow = async () => {
+    if (pulling || pullUntil) return;
+    setPulling(true);
+    try {
+      const v = await post<ConnView>('/admin/baglanti/panelden-al');
+      qc.setQueryData(QUERY, v);
+      // Platform kendiliğinden açılmış olabilir: mod ve sipariş şeridi yenilensin
+      void qc.invalidateQueries({ queryKey: ['platforms'] });
+      void qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      const lines = PANEL_PLATFORMLARI.map((p) => {
+        const line = panelLine(p, v.panel);
+        return line ? `${PLATFORM_LABEL[p]}: ${line.metin}` : null;
+      }).filter(Boolean);
+      toast.ok(lines.length ? `Panelden alındı. ${lines.join(' · ')}` : `Panelden alındı; ${PANEL_ADI}nde bu şube için paket servis anahtarı yok`);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setPulling(false);
+      setPullUntil(Date.now() + 30_000);
+    }
+  };
   const header = <PageHeader title="Bağlantı bilgileri" description="lafmaliyet, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları" />;
 
   if (!d)
@@ -430,7 +529,16 @@ export default function ConnectionsAdmin() {
       {editable && <PasteCard onSaved={onSaved} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {CONN_GROUPS.map((g) => (
-          <GroupCard key={g.id} group={g} state={d.groups.find((x) => x.id === g.id)?.fields ?? []} editable={editable} onSaved={onSaved} bulut={d.bulut} />
+          <GroupCard
+            key={g.id}
+            group={g}
+            state={d.groups.find((x) => x.id === g.id)?.fields ?? []}
+            editable={editable}
+            onSaved={onSaved}
+            bulut={d.bulut}
+            panel={d.panel}
+            pull={patron && d.panel?.bagli ? { busy: pulling, waiting: pullUntil > 0, run: () => void pullNow() } : undefined}
+          />
         ))}
       </div>
     </div>

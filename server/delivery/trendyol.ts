@@ -417,11 +417,11 @@ async function put(c: TrendyolConfig, path: string, body: unknown): Promise<void
  * Bir durumun paketleri, verilen değişiklik penceresinde (ms), sayfa sayfa. Yanıt beklenen biçimde değilse
  * (içerik dizisi yok) hata: boş liste sanılıp bekleyen sipariş gözden kaçmasın.
  */
-export async function fetchPackages(c: TrendyolConfig, status: string, startMs: number, endMs: number, maxPages = 10): Promise<TrendyolPackage[]> {
+export async function fetchPackages(c: TrendyolConfig, status: string, startMs: number, endMs: number, maxPages = 10, timeoutMs?: number): Promise<TrendyolPackage[]> {
   const out: TrendyolPackage[] = [];
   for (let page = 0; page < maxPages; page++) {
     const q = new URLSearchParams({ packageStatuses: status, packageModificationStartDate: String(startMs), packageModificationEndDate: String(endMs), page: String(page), size: '50' });
-    const { status: code, json } = await trendyolRequest(c, 'GET', `${TRENDYOL_PATHS.packages(c.supplierId)}?${q}`);
+    const { status: code, json } = await trendyolRequest(c, 'GET', `${TRENDYOL_PATHS.packages(c.supplierId)}?${q}`, undefined, timeoutMs);
     if (code !== 200) throw new TrendyolHttpError(code, explain(code, json));
     const body = json as TrendyolPage | TrendyolPackage[] | null;
     const content = Array.isArray(body) ? body : body?.content;
@@ -495,6 +495,15 @@ export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
       }
       await put(c, TRENDYOL_PATHS.delivered(c.supplierId, id), { actualDate: Date.now() });
       return true;
+    },
+    /**
+     * Bağlantı sınaması: yoklamanın ilk isteğinin aynısı, tek sayfa (yeni paketler, son 10 dakikanın değişiklik
+     * penceresi). Yalnız okur: paket kabul, ret ya da iptal edilmez, dönen paketler kasaya yazılmaz (onları yoklama
+     * alır). Böylece sınama geçtiyse yoklamanın isteği de geçer: aynı adres, aynı kimlik, aynı sorgu
+     */
+    async probe(timeoutMs) {
+      const now = Date.now();
+      await fetchPackages(c, TRENDYOL_STATUS.created, now - POLL_OVERLAP_MS, now, 1, timeoutMs);
     },
   };
 }

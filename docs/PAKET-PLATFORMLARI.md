@@ -272,7 +272,79 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
     hiçbiri yoksa kutu ortak). Kurulum durumu `GET /api/uzaktan/kurulum`'da `getir: true|false` (değer asla).
   - **Sonraki:** Migros Yemek (belge herkese açık değil; görüşme gerekir).
 
+## Anahtarlar Asil yönetim panelinden
+
+29 Kasım 2026, sahibin isteği: _"ladmin üzerinden yazalım, bağlantı kursun, otomatik yansısın"_ ve _"API'sini girer
+girmez aktifleştir"_. Trendyol Go ve Yemeksepeti bilgileri artık Asil yönetim panelinden girilir; Vercel'e ve kasaya
+dokunmak gerekmez. Sözleşmenin tamamı `docs/03-ENTEGRASYON.md` §4b "Paket servis bağlantıları"nda.
+
+Sahibin adımları:
+
+1. Asil yönetim paneli › Şube ayarları › **Paket servis bağlantıları**: şubenin Trendyol Go bilgileri (satıcı no, API
+   anahtarı, gizli anahtar, isteğe bağlı işlemi yapanın e-postası) ya da Yemeksepeti bilgileri (middleware adresi,
+   kullanıcı adı, parola, restoranın POS kimliği) yazılır, kaydedilir.
+2. Kasa bilgileri **en geç 10 dakikada** kendiliğinden alır (panele zaten 10 dakikada bir sorduğu bağlantı sorusuyla;
+   yeni istek yok). Beklemeden almak için kasada Yönetim › Bağlantı bilgileri'nde platform kartındaki **Panelden şimdi
+   al**'a basılır (yalnız patron; en sık yarım dakikada bir).
+3. Kasa bağlantıyı **sınar**: platforma tek, yan etkisiz istek atar (aşağıda). Sınama geçerse ve panelde "Anahtar gelince
+   platformu kendiliğinden aç" açıksa (varsayılan) platform **kendiliğinden Canlı** olur; yeni sipariş zili ve onay
+   şeridi canlı modda zaten çalışır. Denetim kaydına "Trendyol Go kendiliğinden açıldı: Asil yönetim panelinden anahtar
+   geldi, bağlantı sınandı" düşer ve her ekrana uyarı gider.
+4. Sınama geçmezse platform kapalı kalır; neden kasada Yönetim › Paket platformları'nda platform kartında ve Bağlantı
+   bilgileri'ndeki kartta yazar, panelde de şubenin kartında görünür:
+
+   | Kasada yazan | Ne yapılır |
+   | --- | --- |
+   | Bağlantı sınandı, platform açık | Bir şey gerekmez |
+   | Bağlantı sınandı; platform kasada kapatıldı, kendiliğinden yeniden açılmaz | Açmak için Paket platformları'ndan Canlı seçilir |
+   | Bağlantı sınandı; platform kapalı / Deneme modunda | Panelde kendiliğinden açma kapalıydı ya da platform Deneme'deydi: Paket platformları'ndan Canlı seçilir |
+   | Bağlantı sınanıyor | Sonuç birkaç saniyede gelir |
+   | … bu bilgileri kabul etmedi | Paneldeki değerler yanlış: platformun satıcı panelinden yeniden kopyalanıp panelde kaydedilir |
+   | … ulaşılamadı; 10 dakikada bir yeniden denenir | Kasanın interneti ya da platform geçici olarak yok: kasa kendisi yeniden dener |
+   | Zorunlu bilgi eksik | Panelde bütün alanlar doldurulur; Yemeksepeti'nde AsilPOS Uzaktan da kurulu olmalı |
+   | Bağlantı sınanamadı: … beklenmeyen bir yanıt verdi | Değerler (ör. satıcı no) kontrol edilir, sonra "Panelden şimdi al" |
+
+Kurallar:
+
+- **Bir kez açılır.** Aynı değerlerle platform yalnız bir kez kendiliğinden açılır. Sahip kasada kapatırsa (Paket
+  platformları › Kapalı) kasa onu sonraki sorularda yeniden açmaz. Yeniden açmak: kasada Canlı seçmek ya da panelde
+  değeri değiştirip kaydetmek (değişen değer yeni denemedir). **Kapatmak kasada her zaman mümkündür.**
+- **Deneme ve Canlı'ya dokunulmaz.** Platform Deneme modundaysa ya da zaten Canlı ise mod değişmez; bağlantı yine
+  sınanır ve sonuç gösterilir.
+- **Panelde işaret kapalıysa** bağlantı sınanır, sonuç gösterilir, platform kapalı kalır (açmak sahibin kasadaki
+  kararı). İşaret sonradan açılsa da aynı değerlerle platform kendiliğinden açılmaz.
+- **Öncelik platform başınadır.** Panelde bir platformun değeri varsa o platformun bütün değerleri panelden gelir;
+  AsilPOS Uzaktan'daki (Vercel) değerler o platformda kullanılmaz. Panelde değeri olmayan platform aşağıdaki "Anahtarlar
+  buluttan" yoluyla ya da kasadaki yerel değerle sürer. Kart kaynağı yazar: "Kaynak: Asil yönetim paneli · son alım SS:DD".
+- **Panelden silinince** kasa o platformda Uzaktan'daki ya da yerel değerlere döner. Başka değer yoksa ve platform
+  Canlı ise kapatılır ("Trendyol Go kendiliğinden kapatıldı: anahtarlar Asil yönetim panelinden silindi").
+- **Yeniden deneme:** yalnız "ulaşılamadı" sonucu her 10 dakikalık soruda yeniden sınanır. Reddedilen, eksik ya da
+  beklenmeyen yanıt alan bilgiler yeni değer gelene ya da "Panelden şimdi al"a basılana dek yeniden sınanmaz.
+- **Başka şubenin değeri uygulanmaz:** panel yalnız kasanın anahtarının şubesininkileri verir; kasa yanıttaki şube kendi
+  şubesi değilse hiçbir şey yapmaz.
+- **Değerler görünmez:** arayüzde, günlükte, denetim kaydında, olaylarda, veritabanında, panele giden raporda ve hata
+  iletilerinde yalnız alan adı, kaynak ve sabit sonuç kodu vardır (`tests/platform-anahtar-panel.test.ts`).
+
+**Sınama isteği.** Platforma giden en az yan etkili tek istek seçildi (`PlatformAdapter.probe`, zaman aşımı 5 sn):
+
+- **Trendyol Go:** yoklamanın ilk isteğinin aynısı, tek sayfa: `GET …/suppliers/{satıcı no}/packages`
+  (`packageStatuses=Created`, son 10 dakikanın değişiklik penceresi). Yalnız okur: paket kabul, ret ya da iptal
+  edilmez, dönen paket kasaya yazılmaz (onu yoklama alır). Aynı adres, aynı kimlik ve aynı sorgu olduğu için sınama
+  geçtiyse yoklama da geçer.
+- **Yemeksepeti:** middleware'e giriş (`POST /v2/login`). Jeton alır; siparişe, gelen kutusuna ve restoranın
+  açık/kapalı durumuna dokunmaz (kabul ve ret çağrılarından önce zaten yapılan istek). **Sınamadığı iki şey:**
+  restoranın POS kimliği (giriş onu sormaz; yanlışsa sipariş gelmez) ve aktarıcı (AsilPOS Uzaktan; düşerse Paket
+  platformları'nda "Bağlantı hatası" görünür). İlk gerçek siparişe dek ikisi kafede gözle doğrulanır.
+- Var olan yoklama (`poll`) sınama için kullanılmadı: Trendyol Go'da iki ayrı liste okur ve gelen paketi sipariş kaydı
+  olarak açar; Yemeksepeti'nde platforma değil aktarıcıya gider, platformun kullanıcı adını ve parolasını sınamaz.
+
+Sınama bağlantı turunun ardından arka planda koşar; satış, ödeme ve gün sonu bu yoldan geçmez. Kasa internetsizken,
+panel yanıt vermezken ya da platform zaman aşımına düşerken hata yutulur ve duruma yazılır.
+
 ## Anahtarlar buluttan
+
+Bu yol sürer: panelde değeri olmayan platform AsilPOS Uzaktan'daki değerlerle çalışır (panelde değeri olan platformda
+panelinki geçer, yukarıda). Buradan gelen anahtar platformu kendiliğinden açmaz.
 
 Anahtarlar **şubeye göre** durur: Vercel'de her değerin adı `<PLATFORM>_<ŞUBE>_<ALAN>`; kasa yalnız kendi şubesininkileri
 alır. ŞUBE, kasanın **Şube kimliği**nden gelir (Yönetim › Ayarlar ve yedek › Kasa ve gün › Şube kimliği; lafmaliyet'teki
@@ -435,7 +507,8 @@ Raporlar › Paket platformları (`rapor.gor`; `GET /api/reports/platforms?from&
   (Trendyol Go'nun hesap kesimi ucu bağdaştırıcıda henüz yok).
 
 ## Uçlar
-`GET /api/platforms` (ayarlar, siparişler, `live` canlı durum, `acceptors` otomatik kabulde seçilebilecek kişiler;
+`GET /api/platforms` (ayarlar, siparişler, `live` canlı durum, `acceptors` otomatik kabulde seçilebilecek kişiler,
+`panel` anahtarı Asil yönetim panelinden gelen platformların bağlantı sınaması: mod, sabit sonuç kodu ve zaman;
 komisyon oranı `commissionPct` maliyettir, yalnız `rapor.maliyet`, `ayar.yonet` ya da `senkron.yonet` yetkisine gider,
 garson ve raporcu almaz; platform ayarları sunucuya özel ayarlardadır, `/api/bootstrap` ve bulut anlık görüntüsü
 onları hiç taşımaz) ·
@@ -446,4 +519,5 @@ değişti" der: ileti uyarı olarak `alerts` olayıyla her ekrana ve patron pane
 `ayar.yonet` ya da `senkron.yonet` yetkisi olmayana (yalnız patron paneli yetkilisi) maskeler, `server/delivery/commission.ts`) · `POST /api/platforms/:platform/test-order` (`autoAccepted`) ·
 `POST /api/platforms/orders/:id/accept|reject|platform-cancel|cancel-close` · teslim: `POST /api/orders/:id/delivery` ·
 ürün eşleme: `GET /api/platforms/products`, `PUT /api/platforms/products/:id` · rapor: `GET /api/reports/platforms`,
-`GET /api/reports/export.csv?type=platformlar`.
+`GET /api/reports/export.csv?type=platformlar` · panelden anahtar: `POST /api/admin/baglanti/panelden-al` (yalnız
+patron, en sık 30 saniyede bir; yanıt Bağlantı bilgileri görünümü, değer dönmez).

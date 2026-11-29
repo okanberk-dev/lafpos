@@ -4,7 +4,7 @@ import { CLOUD_KEYS, CONN_FIELDS, CONN_GROUPS } from '@shared/baglanti';
 import { env } from '../env';
 import { subeAnahtariGorunumu } from './kafe-anahtari';
 import { MIN_SECRET_LENGTH } from './signature';
-import { cloudKeys, currentSube, pullState } from './platform-anahtar';
+import { activeCloudEntries, cloudKeys, currentSube, pullState } from './platform-anahtar';
 import { envDegeri, eskiEnvAdi, posEnv, yazilacakEnvAdi, yeniEnvAdi } from '@shared/pos-env';
 
 /**
@@ -190,11 +190,13 @@ export function connectionView() {
   const pendingKeys = file ? CONN_FIELDS.filter((f) => (envDegeri(vars, f.key) ?? '').trim() !== running(f.key)).map((f) => f.key) : [];
   // Buluttan gelen platform anahtarları (#75 İş 2): bulutta dolu olan yereli ezer; değeri hiç dönmez, yalnız kaynak.
   // Yalnız bu şube için çekilmiş olanlar sayılır (şube değişince eskisininkiler kullanılmaz)
+  // Asil yönetim panelinden gelenler platform başına önce gelir (`activeCloudEntries`); kaynak 'panel'
   const cloud = cloudKeys();
   const pull = pullState();
   const sube = currentSube();
   const forThis = !!sube && cloud.sube === sube;
-  const cloudValues = forThis ? cloud.values : {};
+  const entries = activeCloudEntries();
+  const panelAt = sube && cloud.panel?.sube === sube ? cloud.panel.at : null;
   return {
     available: !!file,
     restart: file?.restart ?? null,
@@ -202,7 +204,8 @@ export function connectionView() {
     groups: CONN_GROUPS.map((g) => ({
       id: g.id,
       fields: g.fields.map((f) => {
-        if (cloudValues[f.key]) return { key: f.key, set: true, value: null, source: 'bulut' as const };
+        const e = entries[f.key];
+        if (e) return { key: f.key, set: true, value: null, source: e.kaynak };
         const v = envDegeri(file ? vars : process.env, f.key)?.trim() ?? '';
         return { key: f.key, set: v !== '', value: f.kind === 'secret' || !v ? null : v, ...(CLOUD_KEYS.includes(f.key) && v ? { source: 'yerel' as const } : {}) };
       }),
@@ -211,8 +214,9 @@ export function connectionView() {
      * Son çekim: bu şube için son başarılı çekimin anı (yerel kopyadan; başka şube için çekildiyse null), son denemenin
      * sonucu. `sube`: kasanın şube etiketi, Vercel adındaki ŞUBE (yalnız ad, değer değil; geçersizse null). `uzaktan`:
      * AsilPOS Uzaktan kurulu mu (değilse buluttan hiçbir şey gelmez). `subeAnahtari`: şube anahtarının durumu ve
-     * Vercel'deki adı (değer değil; server/lib/kafe-anahtari.ts)
+     * Vercel'deki adı (değer değil; server/lib/kafe-anahtari.ts). `panelAt`: Asil yönetim panelinden bu şube için son
+     * alımın anı (panel hiç göndermediyse null)
      */
-    bulut: { at: forThis ? cloud.at : null, ok: pull.ok, error: pull.error, sube, uzaktan: !!env.cloudUrl && env.cloudSecret.length >= 32, subeAnahtari: subeAnahtariGorunumu() },
+    bulut: { at: forThis ? cloud.at : null, ok: pull.ok, error: pull.error, sube, uzaktan: !!env.cloudUrl && env.cloudSecret.length >= 32, subeAnahtari: subeAnahtariGorunumu(), panelAt },
   };
 }

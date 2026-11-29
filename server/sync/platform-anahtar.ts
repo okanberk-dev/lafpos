@@ -1,20 +1,30 @@
 import { CLOUD_KEY_GROUPS, cleanCloudKeys, subeEtiketi } from '@shared/baglanti';
+import { PANEL_ADI } from '@shared/platform-panel';
 import { tx } from '../db/client';
 import { rebuildCloudAdapters } from '../delivery/registry';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
-import { cloudKeys, saveCloudKeys, setPullState } from '../lib/platform-anahtar';
+import { activeCloudEntries, cloudKeys, currentSube, saveCloudKeys, setPullState } from '../lib/platform-anahtar';
 import { kasaSubesi } from '../lib/sube';
 import { kafeFetch } from '../lib/kafe-anahtari';
+import { panelOtomatikYaz, panelSilindi } from './platform-sinama';
 
 /**
  * Platform anahtarları buluttan (#75 İş 2): sahip Trendyol ve Yemeksepeti değerlerini bir kez Vercel'deki AsilPOS Uzaktan
  * projesine girer; kasa onları `GET /api/uzaktan/anahtarlar` ucundan (ASILPOS_CLOUD_SECRET imzası) açılışta ve 10
  * dakikada bir çeker. Uç yalnız Vercel ortamını okur, Redis'e dokunmaz (Upstash bütçesi). Değer değişince yerel kopyaya
  * yazılır, bağdaştırıcı yeniden kurulur ve denetim kaydına değersiz bir satır düşer. Çekim olmazsa (internet yok, uç
- * kapalı) kasa son değerlerle sürer. Platformun modu değişmez: açmak sahibin kararı.
+ * kapalı) kasa son değerlerle sürer. AsilPOS Uzaktan'dan gelen anahtar platformun modunu değiştirmez: açmak sahibin
+ * kasadaki kararı.
  * Şubeye göre: kasa kendi şubesini (ayarlardaki branchId) imzalı sorguda gönderir; uç yalnız o şubenin
  * `<PLATFORM>_<ŞUBE>_<ALAN>` değerlerini verir (Marina kasası Tuzla'nın Trendyol anahtarını hiç almaz).
+ *
+ * Asil yönetim paneli (29 Kasım 2026): sahip değerleri ladmin'de Şube ayarları › Paket servis bağlantıları'na da girebilir;
+ * kasa onları yeni bir istek atmadan, 10 dakikalık bağlantı sorusunun yanıtından alır (server/sync/baglanti-dagitim.ts →
+ * `applyPanelKeys`). Panelde değeri olan platformda panelinki geçer, Uzaktan'ınki o platformu ezmez
+ * (server/lib/platform-anahtar.ts `activeCloudEntries`). Panelden gelen değerle bağlantı sınanır ve platform
+ * kendiliğinden açılır (sahibin isteği: "API'sini girer girmez aktifleştir"; server/sync/platform-sinama.ts); kapatmak
+ * kasada her zaman mümkündür.
  */
 export const PLATFORM_KEYS_PULL_MS = 10 * 60_000;
 export const CLOUD_KEYS_PATH = '/api/uzaktan/anahtarlar';
@@ -54,7 +64,9 @@ export async function pullPlatformKeys(now = Date.now()): Promise<{ changed: str
   const stored = cloudKeys();
   const otherBranch = stored.sube !== sube;
   const prev = sube && !otherBranch ? stored.values : {};
-  const changedGroups = CLOUD_KEY_GROUPS.filter((g) => !same(prev, next, g.keys));
+  // Panelde değeri olan platformda Uzaktan'ın değeri geçerli değil: değişse de bağdaştırıcı ve denetim kaydı değişmez
+  const panelOwns = new Set(Object.entries(activeCloudEntries()).filter(([, e]) => e.kaynak === 'panel').map(([k]) => k));
+  const changedGroups = CLOUD_KEY_GROUPS.filter((g) => !g.keys.some((k) => panelOwns.has(k)) && !same(prev, next, g.keys));
   setPullState({ triedAt: now, ok: true, error: null });
   saveCloudKeys({ values: next, at: now, sube });
   if (otherBranch) rebuildCloudAdapters();
@@ -68,6 +80,71 @@ export async function pullPlatformKeys(now = Date.now()): Promise<{ changed: str
     }
   });
   fx.emit({ topic: 'settings', kind: 'ayar.platform-anahtar', message: 'Platform anahtarları buluttan güncellendi' });
+  fx.flush();
+  return { changed: changedGroups.map((g) => g.id) };
+}
+
+/** Denetim kaydında panelin adı (değer değil) */
+export const PANEL_KAYNAGI = PANEL_ADI;
+const PANEL_SURUM = /^[0-9a-f]{16}$/;
+
+/**
+ * Panelin yanıtındaki `platform` bölümü (ladmin `GET /api/panel/pos/baglanti`; sözleşme docs/03-ENTEGRASYON.md §4b
+ * "Paket servis bağlantıları"): `{ sube, surum, anahtarlar, otomatik }`. Değerler `cleanCloudKeys` ile süzülür, yerel
+ * kopyaya yazılır ve değişen platformun bağdaştırıcısı hemen yeniden kurulur (gün sonunu beklemez: anahtar ayarlar
+ * dosyasına değil, yerel kopyaya gider, sunucu yeniden başlamaz); denetim kaydına değersiz satır ("kaynak: Asil yönetim
+ * paneli").
+ *
+ * - `raw` yok (panel göndermedi: eski panel ya da panelde bu şubenin değeri kalmadı): panelden gelenler bırakılır,
+ *   platform Uzaktan'daki ya da yerel değerlere döner. Bugünkü Uzaktan çekimi hiç değişmez.
+ * - Biçim bozuksa ya da `sube` kasanın şubesi değilse hiçbir şey yapılmaz (eldeki değerler kalır).
+ * - `otomatik` (panelin "Anahtar gelince platformu kendiliğinden aç" işareti; alan yoksa false) saklanır. Mod burada
+ *   Canlı'ya geçmez: bağlantı sınaması geçince geçer (server/sync/platform-sinama.ts, bu çağrının ardından).
+ * - Platformun değerleri panelden silinince kalan değerlerle bağlantı tanımlı değilse ve platform Canlı ise Kapalı
+ *   yapılır (`panelSilindi`; aynı işlemde, denetim kaydıyla).
+ */
+export function applyPanelKeys(raw: unknown, now = Date.now()): { changed: string[] } | { skipped: string } {
+  const sube = currentSube();
+  if (!sube) return { skipped: 'Şube seçilmedi' };
+  const stored = cloudKeys();
+  let panel: { values: Record<string, string>; at: number; sube: string; surum: string } | null;
+  if (raw === undefined || raw === null) {
+    if (!stored.panel) return { changed: [] };
+    panel = null;
+  } else {
+    if (typeof raw !== 'object') return { skipped: 'biçim' };
+    const p = raw as { sube?: unknown; surum?: unknown; anahtarlar?: unknown; otomatik?: unknown };
+    if (typeof p.surum !== 'string' || !PANEL_SURUM.test(p.surum) || !p.anahtarlar || typeof p.anahtarlar !== 'object') return { skipped: 'biçim' };
+    // Değerler başka şubenin: uygulanmaz (panel yalnız kasanın kendi şubesininkini verir; bu, kasa tarafındaki ikinci kilit)
+    if (subeEtiketi(p.sube) !== sube) return { skipped: 'şube uyuşmuyor' };
+    // Yalnız açıkça true: alanı göndermeyen eski panelde mod değişmez (bugünkü davranış)
+    panelOtomatikYaz(p.otomatik === true);
+    const values = cleanCloudKeys(p.anahtarlar);
+    if (stored.panel && stored.panel.sube === sube && stored.panel.surum === p.surum && same(stored.panel.values, values, Object.keys({ ...stored.panel.values, ...values })))
+      return { changed: [] };
+    panel = { values, at: now, sube, surum: p.surum };
+  }
+  const before = activeCloudEntries();
+  saveCloudKeys({ ...stored, panel });
+  const after = activeCloudEntries();
+  const differs = (k: string) => before[k]?.value !== after[k]?.value || before[k]?.kaynak !== after[k]?.kaynak;
+  const changedGroups = CLOUD_KEY_GROUPS.filter((g) => g.keys.some(differs));
+  if (!changedGroups.length) return { changed: [] };
+  rebuildCloudAdapters(changedGroups.map((g) => g.id));
+  const fx = new Effects();
+  tx((t) => {
+    for (const g of changedGroups) {
+      const keys = g.keys.filter(differs);
+      const fromPanel = g.keys.some((k) => after[k]?.kaynak === 'panel');
+      const fromCloud = g.keys.some((k) => after[k]?.kaynak === 'bulut');
+      const message = fromPanel
+        ? `${g.label} anahtarları ${PANEL_KAYNAGI}nden güncellendi`
+        : `${g.label} anahtarları ${PANEL_KAYNAGI}nden kaldırıldı${fromCloud ? '; AsilPOS Uzaktan’daki değerler kullanılıyor' : ''}`;
+      fx.audit(t, { action: 'ayar.platform-anahtar', entity: 'platform', entityId: g.id, message, data: { keys, kaynak: PANEL_KAYNAGI } });
+      if (!fromPanel && g.keys.some((k) => before[k]?.kaynak === 'panel')) panelSilindi(t, fx, g.id);
+    }
+  });
+  fx.emit({ topic: 'settings', kind: 'ayar.platform-anahtar', message: `Platform anahtarları ${PANEL_KAYNAGI}nden güncellendi` });
   fx.flush();
   return { changed: changedGroups.map((g) => g.id) };
 }

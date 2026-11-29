@@ -106,6 +106,38 @@ export function savePlatformSettings(t: Tx, actor: Actor, fx: Effects, platform:
 }
 
 /**
+ * Modun kullanıcısız değişmesi (server/sync/platform-sinama.ts, docs/PAKET-PLATFORMLARI.md "Asil yönetim panelinden"):
+ * Asil yönetim panelinden anahtar gelip bağlantı sınanınca Canlı, anahtarlar panelden silinip bağlantı tanımsız kalınca
+ * Kapalı. Elle değişimin kuralları geçerlidir: Canlı yalnız bağdaştırıcısı olan ve anahtarı tanımlı platformda (koşul
+ * tutmuyorsa hiçbir şey yapılmaz, null). Yalnız mod değişir (hazırlık süresi, otomatik kabul, komisyon olduğu gibi);
+ * Deneme'ye hiç geçilmez. Çağıranın işleminin içinde: ayar, denetim kaydı (uyarı; ileti değersiz, `why` sabit metin)
+ * ve olay birlikte. Kapatmak kasada her zaman elle yapılabilir (`savePlatformSettings`)
+ */
+export function setPlatformModeBySystem(t: Tx, fx: Effects, platform: PlatformId, mode: 'canli' | 'kapali', why: string, kaynak: string): PlatformSettings | null {
+  const all = platformSettings();
+  const before = all[platform];
+  if (before.mode === mode) return null;
+  if (mode === 'canli') {
+    const a = adapterFor(platform);
+    if (!a?.configured()) return null;
+  }
+  const next = { ...before, mode };
+  updateSettings({ platforms: { ...all, [platform]: next } }, t);
+  fx.audit(t, {
+    action: 'platform.settings',
+    severity: 'uyari',
+    entity: 'platform',
+    entityId: platform,
+    message: `${PLATFORM_LABEL[platform]} kendiliğinden ${mode === 'canli' ? 'açıldı' : 'kapatıldı'}: ${why}`,
+    data: { kaynak, mode: { from: before.mode, to: mode } },
+  });
+  fx.emit({ topic: 'settings', kind: 'platform.settings' });
+  // Sipariş şeridi ve Yönetim › Paket platformları (`['platforms']` sorgusu) hemen yenilensin: zil canlı modda çalışır
+  fx.emit({ topic: 'delivery', kind: 'platform.live' });
+  return next;
+}
+
+/**
  * Platform siparişinde kabul eden kişi adına çalışılır ama fiyat, indirim ve tahsilat platformundur: kişinin fiyat,
  * indirim ya da ödeme yetkisi aranmaz (karar kabuldür; kabul `paket.yonet` ister).
  */

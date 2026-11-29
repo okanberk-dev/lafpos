@@ -30,6 +30,9 @@ import { networkInfo } from '../lib/network';
 import { auditForViewer, seesCommission } from '../delivery/commission';
 import { cloudState } from '../sync/cloud';
 import { subeDegisti } from '../sync/sube-degisti';
+import { PANEL_ADI } from '@shared/platform-panel';
+import { paneldenSimdiAl } from '../sync/baglanti-dagitim';
+import { panelGorunumu } from '../sync/platform-sinama';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
 import { ladminBagli } from '../sync/acilis-kasa';
 import { acilisBagla, acilisDurumu, acilisErtele, acilisGiris, ertelenebilir, ladminGerekli } from '../sync/ladmin-acilis';
@@ -1663,8 +1666,28 @@ adminRoutes.get('/baglanti', (c) => {
   return c.json(baglantiView());
 });
 
-/** Bağlantı bilgileri ve şube kurulumunun durumu (ladmin kurulum kodu, şube, hata; sync/kurulum-kodu.ts) */
-const baglantiView = () => ({ ...connectionView(), kurulum: kurulumGorunumu() });
+/**
+ * Bağlantı bilgileri, şube kurulumunun durumu (ladmin kurulum kodu, şube, hata; sync/kurulum-kodu.ts) ve Asil yönetim
+ * panelinden gelen paket servis anahtarlarının durumu (sınama sonucu; değersiz, sync/platform-sinama.ts)
+ */
+const baglantiView = () => ({ ...connectionView(), kurulum: kurulumGorunumu(), panel: panelGorunumu() });
+
+/**
+ * "Panelden şimdi al": Asil yönetim paneline bağlantı sorusunu bir kez hemen sorar, paket servis anahtarlarını uygular ve
+ * bağlantıyı sınar (sync/baglanti-dagitim.ts `paneldenSimdiAl`). Bağlantı bilgilerini değiştirebilen kişi (yalnız patron):
+ * gelen anahtar platformu kendiliğinden açabilir. En sık 30 saniyede bir (429). Anahtar ve mod değişimi kendi denetim
+ * kaydını yazar; yanıt yalnız görünümdür (değer dönmez)
+ */
+adminRoutes.post('/baglanti/panelden-al', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (user.role !== 'patron') throw new HttpError(403, 'Panelden almayı yalnız patron başlatır', 'patron_only');
+  await paneldenSimdiAl();
+  const fx = new Effects();
+  fx.audit(db, { userId: user.id, action: 'senkron', message: `Paket servis anahtarları ${PANEL_ADI}nden istendi (Panelden şimdi al)` });
+  fx.flush();
+  return c.json(baglantiView());
+});
 
 /**
  * Yazma: yalnız patron (dış sistemin adresi ve anahtarı: yanlış adrese satış verisi gidebilir). Gövdede yalnız

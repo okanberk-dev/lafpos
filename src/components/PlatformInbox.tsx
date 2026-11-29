@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { AUTO_SKIP_PREFIX, COURIER_LABEL, PLATFORM_LABEL, type PlatformLiveStatus, type PlatformOrderDTO, type PlatformSettings, type PlatformId, REJECT_REASONS } from '@shared/platforms';
+import type { PanelGorunumu } from '@shared/platform-panel';
 import { Button } from '@/components/ui/Button';
 import { InboxBell } from '@/components/ui/InboxBell';
 import { strip, STRIP_META, STRIP_TITLE, stripAction } from '@/components/ui/inboxStrip';
@@ -27,6 +28,8 @@ export interface PlatformsData {
   live?: Record<PlatformId, PlatformLiveStatus>;
   /** Otomatik kabulde kabul eden olarak seçilebilecek kişiler: etkin ve paket yetkili (eski sunucu göndermez) */
   acceptors?: { id: string; name: string }[];
+  /** Anahtarı Asil yönetim panelinden gelen platformların bağlantı sınaması (shared/platform-panel.ts; eski sunucu göndermez) */
+  panel?: PanelGorunumu;
 }
 
 /**
