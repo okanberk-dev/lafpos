@@ -4,7 +4,7 @@
  * Tarama (telefon, tablet, bilgisayar, koyu): ROUTES; giriş yokken İndir giriş ekranına döner, girişten sonra
  * menüde ve açılıyor; kafeden veri gelmemişken de (kabuksuz) açılıyor.
  * Üyelik (ASILPOS_UYE_EPOSTA, bellekte sahte Redis): ilk girişte parola belirlenir, yanlış parola girmez, doğrusu girer;
- * kafe bağlanmadan da İndir'e ulaşılır.
+ * kafe bağlanmadan da İndir'e ulaşılır. İki şube (REMOTE_SHOP_ROUTES): şube şeridi, Tümü (biri çevrimdışı), tek şube.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -61,6 +61,86 @@ async function connectedPanel(route) {
   const res = await route.fetch();
   const panel = await res.json();
   await route.fulfill({ response: res, json: { ...panel, demo: false } });
+}
+
+/**
+ * İki şube (sahibin canlı düzeni, 29 Kasım 2026; shared/uzaktan-sube.ts): şube şeridi, "Tümü" (biri çevrimdışı), tek şube
+ * ve "Tümü"de şube isteyen ekranlar. Şube listesi ve Tümü'nün yanıtı bulutun örneği (uydurma rakamlar), ekranların geri
+ * kalanı örnek gün. Seçim adresten okunur (`?sube=`); her durum sayfayı o adresle açar
+ */
+const SUBE_A = 'a1b2c3d4e5f6a7b8c9d0e1f2';
+const SUBE_B = 'f1e2d3c4b5a6f7e8d9c0b1a2';
+export const REMOTE_SHOP_ROUTES = ['/patron?sube=tumu', '/uzaktan-yonetim?sube=tumu', '/masalar?sube=tumu', `/patron?sube=${SUBE_A}`, `/uzaktan-yonetim?sube=${SUBE_A}`];
+
+function shopMocks(now) {
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(now - 5 * 3600_000));
+  const marina = { id: SUBE_B, ad: 'Tuzla Marina', at: now - 60_000, gunAcik: true, rakam: { t: date, n: 1_234_550, r: 41, oc: 3, ot: 45_000 }, sonGorulme: now - 60_000, surum: '0.4.0', build: 1000, dahil: 'dahil' };
+  // Köşk iki saattir veri göndermiyor (internet kesik): rakamları aynı günün, toplamda kalır ve işaretlenir
+  const kosk = { id: SUBE_A, ad: 'Tuzla Köşk', at: now - 2 * 3600_000, gunAcik: true, rakam: { t: date, n: 655_000, r: 19, oc: 1, ot: 9_900 }, sonGorulme: now - 2 * 3600_000, surum: '0.3.9', build: 990, dahil: 'dahil' };
+  const ciro = marina.rakam.n + kosk.rakam.n;
+  const adisyon = marina.rakam.r + kosk.rakam.r;
+  return {
+    shops: [
+      { id: SUBE_A, ad: 'Tuzla Köşk', at: kosk.at },
+      { id: SUBE_B, ad: 'Tuzla Marina', at: marina.at },
+    ],
+    tumu: { tarih: date, toplam: { ciro, adisyon, ortalama: Math.round(ciro / adisyon), acikAdet: 4, acikTutar: 54_900 }, dahil: [SUBE_A, SUBE_B], subeler: [kosk, marina] },
+  };
+}
+
+/** İki şubenin taraması (her görünüm boyunda); sayfa sayısını döner */
+async function shopFlow(browser, base, viewport, failures) {
+  const where = (r) => `uzaktan · ${viewport} · şube › ${r}`;
+  const { context, page, problems } = await open(browser, viewport);
+  const mock = shopMocks(Date.now());
+  await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.shops) }));
+  await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));
+  let pages = 0;
+  try {
+    await signIn(page, base);
+    for (const route of REMOTE_SHOP_ROUTES) {
+      problems.length = 0;
+      const [path, query] = route.split('?');
+      const sube = new URLSearchParams(query).get('sube');
+      await page.goto(`${base}${route}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('group', { name: 'Şube' }).waitFor({ timeout: 15_000 }).catch(() => problems.push('şube şeridi yok'));
+      await settle(page);
+      const strip = page.getByRole('group', { name: 'Şube' });
+      const pressed = await strip.getByRole('button', { pressed: true }).allTextContents();
+      const want = sube === 'tumu' ? 'Tümü' : 'Tuzla Köşk';
+      if (pressed.length !== 1 || !pressed[0].includes(want)) problems.push(`şeritte seçili ${JSON.stringify(pressed)}, beklenen ${want}`);
+      if ((await strip.getByRole('button').count()) !== 3) problems.push('şeritte Tümü ve iki şube yok');
+      if (new URLSearchParams(new URL(page.url()).search).get('sube') !== sube) problems.push(`adreste şube yok: ${page.url()}`);
+      const title = await page.title();
+      if (!title.startsWith(`${want} · `)) problems.push(`sayfa başlığında şube yok: ${title}`);
+      if (route === '/patron?sube=tumu') {
+        if ((await page.getByText(/^Toplamda: Tuzla Köşk, Tuzla Marina/).count()) !== 1) problems.push('Tümü toplamın içerdiği şubeleri söylemiyor');
+        if ((await page.getByText('Çevrimdışı', { exact: true }).count()) < 1) problems.push('çevrimdışı şube işaretlenmedi');
+        if ((await page.getByText('Bazı şubelerden güncel veri gelmiyor').count()) !== 1) problems.push('eski veri uyarısı yok');
+      }
+      if (route === '/uzaktan-yonetim?sube=tumu' && (await page.getByText('Yönetmek için şube seçin').count()) !== 1) problems.push('Tümü’de uzaktan yönetim şube istemiyor');
+      if (route === '/masalar?sube=tumu' && (await page.getByText('Masalar tek şubeyi gösterir').count()) !== 1) problems.push('Tümü’de masalar şube istemiyor');
+      if (route === `/uzaktan-yonetim?sube=${SUBE_A}` && (await page.getByText(/İşlemler yalnız Tuzla Köşk kasasına gider/).count()) !== 1) problems.push('uzaktan yönetim hedef kasayı söylemiyor');
+      if (new URL(page.url()).pathname !== path) problems.push(`yönlendirildi: ${new URL(page.url()).pathname}`);
+      await check(page, viewport, problems);
+      await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-sube-${route.slice(1).replace(/[^a-z0-9-]+/gi, '-').slice(0, 40)}.png`) });
+      pages++;
+      for (const p of problems) failures.push(`${where(route)}: ${p}`);
+    }
+    // Tümü'den şubeye: satıra dokununca o şubenin paneli, adres ve şerit değişir
+    problems.length = 0;
+    await page.goto(`${base}/patron?sube=tumu&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Tuzla Marina şubesinin panelini aç' }).click({ timeout: 15_000 });
+    await page.waitForURL((u) => u.searchParams.get('sube') === SUBE_B, { timeout: 10_000 }).catch(() => problems.push('satıra dokununca şube seçilmedi'));
+    await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 }).catch(() => problems.push('şubenin paneli açılmadı'));
+    for (const p of problems) failures.push(`${where('Tümü › şube')}: ${p}`);
+  } catch (e) {
+    failures.push(`${where('akış')}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-sube-${viewport}.png`) }).catch(() => null);
+  } finally {
+    await context.close();
+  }
+  return pages;
 }
 
 /** Üyelik akışının örnek üyesi (gerçek kimse değil) ve sahte Redis'in adresi */
@@ -359,6 +439,7 @@ export async function runRemote(browser) {
         await context.close();
       }
       pages += await memberFlow(browser, server.base, viewport, failures);
+      pages += await shopFlow(browser, server.base, viewport, failures);
     }
   } finally {
     await server.stop();

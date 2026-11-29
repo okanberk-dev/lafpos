@@ -13,6 +13,7 @@ import { getOpenDay } from '../services/orders';
 import { isletmeVeSube } from '@shared/sube';
 import { subeAdi } from '../lib/sube';
 import { cloudEnabled } from './cloud';
+import { remoteShop } from './merkez';
 
 /**
  * Patrona telefon bildirimi (docs/07-UZAKTAN-ERISIM.md §4 "Bildirimler"): kasa önemli olayı AsilPOS Uzaktan'a imzalı
@@ -80,7 +81,9 @@ async function send(n: Notice): Promise<SendResult> {
   const shop = isletmeVeSube(getSettings().businessName, subeAdi()) || null;
   const { id: _id, ...notice } = n;
   try {
-    const res = await kafeFetch(env.cloudSecret, 'POST', new URL('/api/uzaktan/bildirim', env.cloudUrl), { ...notice, shop }, 8000);
+    // `dukkan`: bildirime dokununca Uzaktan bu şubenin panelini açsın (`/patron?sube=`; iki şube, 29 Kas 2026). Eski site
+    // alanı yok sayar
+    const res = await kafeFetch(env.cloudSecret, 'POST', new URL('/api/uzaktan/bildirim', env.cloudUrl), { ...notice, shop, dukkan: remoteShop() }, 8000);
     if (res.status === 200) return 'gitti';
     if (res.status === 400 || res.status === 413) {
       console.warn(`[bildirim] site "${n.kind}" bildirimini kabul etmedi (${res.status}); düşürüldü`);

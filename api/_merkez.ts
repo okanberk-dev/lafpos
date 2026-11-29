@@ -95,7 +95,7 @@ export interface MerkezDeps {
   fetchRelease: () => Promise<Release | null>;
   now?: () => number;
   /** Patrona bildirim (api/_bildirim.ts): güncelleme sorun çıkarıp eski sürüme dönünce */
-  notify?: (n: { kind: string; title: string; body: string; at: number; shop?: string | null }) => Promise<void>;
+  notify?: (n: { kind: string; title: string; body: string; at: number; shop?: string | null; dukkan?: string | null }) => Promise<void>;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -443,7 +443,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     if (failedNow && inst.guncelleme?.durum !== durum && next.lisans.durum === 'aktif' && deps.notify) {
       if ((await deps.redis('SET', `${REDIS_ONEKI}merkez:bildirim:${id}`, '1', 'NX', 'EX', NOTIFY_EVERY_S)) === 'OK') {
         const body = durum === 'geri-dondu' ? 'Yeni sürüm kurulamadı; eski sürüm çalışıyor' : 'Güncelleme sorun çıkardı; ayrıntı Merkez’de';
-        await deps.notify({ kind: 'guncelleme', title: 'Güncelleme sorunu', body, at: now, shop: next.ad }).catch(() => undefined);
+        await deps.notify({ kind: 'guncelleme', title: 'Güncelleme sorunu', body, at: now, shop: next.ad, dukkan: id }).catch(() => undefined);
       }
     }
     // Geçmiş ciro yalnız kasadakinden farklıysa gider (kasa elindekinin anını `gecmisAt` ile söyler); kayıt silindiyse null.

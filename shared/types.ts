@@ -834,3 +834,53 @@ export interface ShiftCountDTO {
   note: string | null;
   createdAt: number;
 }
+
+/**
+ * Gün sonunda açık adisyonlar (Kasa › Gün sonu (Z) penceresi; sahibin isteği, 29 Kasım 2026). Liste gün sonunu tutan
+ * adisyonlardır: açık günün kasa adisyonları (`source = pos`). Kör kasada (`kasa.rakam` yok) tutar alanları hiç gelmez.
+ */
+export interface OpenCheckDTO {
+  id: string;
+  no: number;
+  type: OrderDTO['type'];
+  /** Masa adı, yoksa masa no / numaratör, yoksa tür ve ad ("Paket · Ayşe") */
+  label: string;
+  waiterName: string | null;
+  /** İptal edilmemiş kalem satırı sayısı */
+  items: number;
+  /** Ürünü ve ödemesi olmayan adisyon: toplu kapatmada silinir (iptal, nedensiz ve onaysız) */
+  empty: boolean;
+  openedAt: number;
+  /** Listenin gördüğü sürüm: toplu kapatma bununla gider, arada değişen adisyon kapanmaz */
+  updatedAt: number;
+  /** Adisyon tutarı ve alınan; yalnız kasa rakamlarını gören kullanıcıya (kör kasada alan yok) */
+  total?: number;
+  paid?: number;
+  /** Toplu kapatmaya girmez, elle kapatılır: neden ve kodu */
+  manual: { code: OpenCheckManualCode; reason: string } | null;
+}
+
+/**
+ * Toplu kapatmaya girmeyenler: sitede ödenmiş online sipariş (`online`), paket platformu siparişi (`platform`),
+ * yazarkasada bekleyen ya da mali fişi kesilmiş sepet (`okc`), ödemesi kısmen alınmış (`paid`), oda sayacı çalışan
+ * (`room`), başka kişinin az önce dokunduğu (`editing`: başka bir cihazda açık olabilir)
+ */
+export type OpenCheckManualCode = 'online' | 'platform' | 'okc' | 'paid' | 'room' | 'editing';
+
+export interface OpenChecksDTO {
+  /** Kör kasa: tutarlar gelmez */
+  blind: boolean;
+  orders: OpenCheckDTO[];
+}
+
+/** Ürünü olan adisyonun toplu kapatma biçimi: var olan iki yol (iptal ya da ödenmez) */
+export type BulkCloseMode = 'iptal' | 'odenmez';
+
+export interface BulkCloseResultDTO {
+  /** Kapananlar: boşsa silindi, ürünlüyse seçilen biçimle */
+  closed: { id: string; no: number; label: string; how: 'silindi' | BulkCloseMode }[];
+  /** Kapanmayanlar ve nedeni (kapananlar kapalı kalır) */
+  skipped: { id: string; no: number; label: string; code: string; reason: string }[];
+  /** Bu arada başka bir yerde kapanmış olanlar (ödendi, iptal edildi) */
+  alreadyClosed: number;
+}

@@ -447,6 +447,34 @@ sayfasındaki gibi görünür). Gün sonu rehberine sayımdan önce "Gün içind
 Testler `tests/gun-sonu-gider.test.ts` (sql.js ile de); e2e taramasında `harcama-ekle` durumu (kasiyer ve patron),
 akışta kör kasiyerin teslimi ve müdürün sayımdan sonra harcaması, kapanış ve Z.
 
+**Gün sonunda açık adisyonlar** (29 Kasım 2026, sahibin isteği: "açık adisyon var" diyen gün sonu "hepsini kapatmak
+istediğine emin misin" diye sorup kapatabilsin): ayrıntılı gün sonu penceresinin başında gün sonunu tutan adisyonlar
+(`GET /cash/open-orders`, `kasa.gun`; `closeDay`'in ölçütü: açık günün açık kasa adisyonları): ad (masa, masa no, tür
+ve ad), numara, kalem sayısı, ne zamandır açık, garson; tutar ve alınan yalnız rakam görene (kör kasada alan hiç
+gelmez). Satıra dokununca adisyon açılır (`state.from = 'gunsonu'`): "Geri" ve ödeme sonrası dönüş `/kasa?gunsonu=1`,
+tarayıcının geri tuşunda da pencere yeniden açılır (`src/lib/dayCloseDraft.ts`, yarım saat); sayım, "Sayımı sonra
+gireceğim" ve not sayfanın dışında tutulur, kaldığı yerden sürer; yalnız aynı gün ve aynı kişi için (oturum bitince ve
+kişi değişince silinir: sonraki kasiyer öncekinin sayımıyla gün sonu alamaz). "Hepsini kapat" onayı: "N açık adisyonu kapatmak
+istediğinize emin misiniz?"; boşlar silinir (nedensiz, onaysız iptal: `cancelOrder`'ın boş adisyon kuralı), ürünlüler
+için var olan iki yol: **İptal et (varsayılan)** ya da Ödenmez yap (kişi ve neden `OdenmezModal`'la). Varsayılan iptal:
+"satış olmadı" demenin dürüst yolu, kişi gerektirmez, iptal raporunda, Z'de ve büyük iptal bildiriminde görünür; ödenmez
+her adisyonu tek bir kişinin hesabına yazar, ancak bilerek seçilir. Toplu kapatma ikinci bir yol değildir (`POST
+/cash/open-orders/close`): `kasa.gun` ve `siparis.al` doğrudan; ürünlü adisyon varsa `siparis.iptal` ya da
+`siparis.odenmez` yetkisi, yoksa yetkili PIN'i hiçbir adisyona dokunmadan bir kez (tek adisyonun iptalinden sıkı: kalemi
+giren kişinin 2 dakikalık onaysız penceresi toplu kapatmada PIN'siz geçmez); sonra her adisyon kendi işleminde
+`closeOpenCheck` ile yeniden denetlenir ve `cancelOrder` ya da `compOrder` çağrılır (denetim, canlı olay, büyük iptal ve
+ikram bildirimi tek tek; bildirim tek adisyonun uçlarıyla aynı kuralla: iptalde denetim kaydı `info` ise gitmez). Liste sürümüyle gider (`updatedAt`): listeden sonra değişen adisyon atlanır (`changed`).
+Toplu kapatmaya girmeyenler "Elle kapatılacaklar"da nedeniyle: sitede ödenmiş online sipariş ve paket platformu siparişi
+(kural 7; platformun durumu platformdan), yazarkasada sepeti bekleyen ya da mali fişi kesilmiş (`tamamlandi`, ya da belgeli `hata`: sonucu "ödendi", fiş ya da Z no
+yazılı; belgesiz `hata`, yani kesin ret ya da "sepet cihaza ulaşmadı", fiş kesilmemiştir ve toplu kapatmaya girer), ödemesi
+kısmen alınmış, oda sayacı çalışan ve başka kişinin son 2 dakikada açtığı ya da ürün eklediği (sunucu kimin hangi
+ekranda olduğunu bilmez; telefonunda gönderilmemiş ürün olabilir). Reddedilen atlanır, nedeni döner ("2 adisyon
+kapanmadı"), kapananlar kapalı kalır, liste yenilenir; kör kasada ret iletisindeki tutar genel metne iner. Gün sonu yine
+sunucuda reddedilir (409 `open_orders`); pencere listeyi yenileyip başına kayar. Rehberin ilk adımı bu yolu söyler.
+Uzaktan'ın gün sonu (`gun.sonu`) aynı engeli görür, toplu kapatması yok (`docs/KALANLAR.md`). Testler
+`tests/gun-sonu-acik-adisyon.test.ts` (sql.js ile de); e2e taramasında `hepsini-kapat` durumu (kasiyer ve patron), akışta
+koyu telefonda patron, telefonda kör kasiyerin müdür PIN'iyle toplu kapatması, gün sonu ve Z'de iptal.
+
 Açık: ESC/POS ağ yazıcısına doğrudan basım (şimdilik tarayıcıdan 80 mm), yemek platformlarının canlı
 bağlantısı, kasada damga (laffogato M2M), gerçek cihazla (iPhone, Android, fiş yazıcısı, ÖKC) kurulum turu,
 kurulum dosyasının gerçek Windows'ta ilk turu (`docs/05-KASA-BILGISAYARI.md` §2 sonundaki liste), kurulum

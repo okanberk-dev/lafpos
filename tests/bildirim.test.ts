@@ -14,7 +14,7 @@ const CLOUD = 'https://bildirim.test';
 const SECRET = 'b'.repeat(40);
 const PASSWORD = 'bildirim-parola-1';
 const store = new Map<string, string>();
-const pushed: { endpoint: string; payload: { title: string; body: string; tag: string }; ttl: number }[] = [];
+const pushed: { endpoint: string; payload: { title: string; body: string; tag: string; url: string }; ttl: number }[] = [];
 let offline = false;
 /** Eski siteyi taklit eder: bu türü bilmez (400) */
 let rejectKind: string | null = null;
@@ -99,6 +99,8 @@ describe('telefon bildirimi', () => {
     expect(pushed).toHaveLength(1);
     expect(pushed[0]!.payload.title).toMatch(/^Büyük iptal: ₺/);
     expect(pushed[0]!.payload.body).toContain(`Adisyon ${o.no}`);
+    // Dokununca bu kasanın paneli (Merkez kapalı kasa: `default` dükkânı; iki şubede seçili şube o olur)
+    expect(pushed[0]!.payload.url).toBe('/patron?sube=default');
     // Neden bildirime girmez
     expect(JSON.stringify(pushed[0])).not.toContain('Yanlış masa');
     expect(Object.keys(JSON.parse(store.get(`${REDIS_ONEKI}bildirim:aboneler`)!))).toEqual(['https://push.test/1']);
@@ -155,7 +157,7 @@ describe('telefon bildirimi', () => {
     expect(await merkezBeat()).toBe(true);
     const sent = pushed.filter((p) => p.payload.title.startsWith('Güncelleme sorunu'));
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.payload).toMatchObject({ title: 'Güncelleme sorunu · Marina', body: 'Yeni sürüm kurulamadı; eski sürüm çalışıyor' });
+    expect(sent[0]!.payload).toMatchObject({ title: 'Güncelleme sorunu · Marina', body: 'Yeni sürüm kurulamadı; eski sürüm çalışıyor', url: `/patron?sube=${identity().id}` });
     Object.assign(env, { merkezUrl: '' });
   });
 

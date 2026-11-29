@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
+import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { get, setConditionalGets, setShopHeader } from './api';
 import { DOWNLOAD_NAV, DOWNLOAD_PATH, KONTROL_NAV, KONTROL_PATH, MERKEZ_NAV, MERKEZ_PATH } from './download';
 import type { NavItem } from './nav';
@@ -25,25 +27,57 @@ export const REMOTE_IDLE_POLL_MS = 60_000;
 export const REMOTE_SLOW_POLL_MS = 5 * 60_000;
 export const remotePollMs = (dayOpen: boolean | undefined) => (dayOpen === false ? REMOTE_IDLE_POLL_MS : REMOTE_POLL_MS);
 
-// ─── Dükkân seçici (Merkez'e bağlı birden çok kasa) ─────────────────────────
+// ─── Şube seçimi (Merkez'e bağlı birden çok kasa; shared/uzaktan-sube.ts) ───
 
+/**
+ * Seçim adreste (`?sube=<dükkân>` ya da `?sube=tumu`: paylaşılan bağlantı aynı şubeyi açar) ve cihazda (localStorage)
+ * durur; adresteki geçer. Her isteğe `x-laf-dukkan` olarak gider (api.ts). Birden çok şube veri gönderirken seçim hep
+ * açıktır (ilk açılışta "Tümü"): seçimsiz istekte bulut en son veri göndereni gösterirdi, yoklamadan yoklamaya şube
+ * değişirdi. Tek şubede seçici yok, "Tümü" yok sayılır (davranış eskisi gibi)
+ */
 const SHOP_STORE = 'asilpos.dukkan';
+export const SHOP_PARAM = 'sube';
+const SHOP_VALUE_RE = /^[a-z0-9-]{1,40}$/;
 export interface RemoteShop {
   id: string;
   ad: string | null;
   at: number;
 }
 
-export function storedShop(): string | null {
+function initialShop(): string | null {
+  let fromUrl: string | null = null;
   try {
-    return localStorage.getItem(SHOP_STORE);
+    fromUrl = new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get(SHOP_PARAM);
+  } catch {
+    fromUrl = null;
+  }
+  if (fromUrl && SHOP_VALUE_RE.test(fromUrl)) {
+    try {
+      localStorage.setItem(SHOP_STORE, fromUrl);
+    } catch {
+      /* depolama kapalı: seçim yalnız bu sekmede */
+    }
+    return fromUrl;
+  }
+  try {
+    const v = localStorage.getItem(SHOP_STORE);
+    return v && SHOP_VALUE_RE.test(v) ? v : null;
   } catch {
     return null;
   }
 }
 
-/** Seçimi saklar ve isteklere ekler; null: en son veri gönderen dükkân */
+let selected: string | null = REMOTE ? initialShop() : null;
+const listeners = new Set<() => void>();
+
+/** Seçili şube (dükkân kimliği ya da TUMU); seçim yoksa null */
+export function storedShop(): string | null {
+  return selected;
+}
+
+/** Seçimi saklar ve isteklere ekler; null: seçim yok (tek şube) */
 export function chooseShop(id: string | null) {
+  selected = id;
   try {
     if (id) localStorage.setItem(SHOP_STORE, id);
     else localStorage.removeItem(SHOP_STORE);
@@ -51,14 +85,65 @@ export function chooseShop(id: string | null) {
     /* depolama kapalı: seçim yalnız bu sekmede */
   }
   setShopHeader(id);
+  for (const l of listeners) l();
 }
 
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const useSelectedShop = () => useSyncExternalStore(subscribe, storedShop, storedShop);
+
+/**
+ * Şube değişirken yeni şubenin açılış verisi gelene dek true: ekran yerine "Şube açılıyor" görünür (açılış verisi
+ * sıfırlanmaz, kabuk onunla çizilir; ekranlar önceki şubenin menüsünü yeni şubenin adıyla göstermez)
+ */
+let switching = false;
+const isSwitching = () => switching;
+export function setShopSwitching(v: boolean) {
+  switching = v;
+  for (const l of listeners) l();
+}
+export const useShopSwitching = () => useSyncExternalStore(subscribe, isSwitching, isSwitching);
+
 if (REMOTE) {
-  setShopHeader(storedShop());
+  setShopHeader(selected);
   setConditionalGets(true);
 }
 
 export const remoteShopsQuery = { queryKey: ['uzaktan', 'dukkanlar'], queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'), staleTime: 5 * 60_000 };
+
+/** Şube değişince sıfırlanmayan sorgular: şube listesi ve kurulum durumu (şubeden bağımsız) */
+export const shopIndependent = (key: readonly unknown[]) => key[0] === 'uzaktan' && (key[1] === 'dukkanlar' || key[1] === 'kurulum');
+
+/**
+ * Uzakta şube durumu: liste, birden çok şube var mı, seçili şube ve "Tümü" mü. Tek şubede `tumu` hep false (adreste ya
+ * da cihazda kalmış "Tümü" yok sayılır)
+ */
+export function useRemoteShops() {
+  const q = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
+  const sel = useSelectedShop();
+  const shops = q.data ?? [];
+  const multi = REMOTE && shops.length > 1;
+  const current = multi && sel && sel !== TUMU ? (shops.find((s) => s.id === sel) ?? null) : null;
+  return { shops, multi, selected: sel, tumu: multi && sel === TUMU, current, loaded: q.isSuccess };
+}
+
+/**
+ * Seçimi şube listesiyle uzlaştırır (kabukta bir kez): birden çok şubede seçim yoksa ya da artık listede olmayan bir
+ * şubeyse "Tümü"; tek şubeye inince kalmış seçim kalkar. Listede olmayan seçim değişince sorgular yeni şubeden okunur
+ */
+export function reconcileShop(shops: RemoteShop[], sel: string | null): string | null | undefined {
+  if (shops.length > 1) return sel === TUMU || shops.some((s) => s.id === sel) ? undefined : TUMU;
+  if (sel === TUMU) return null;
+  return undefined;
+}
+
+/** Sayfa başlığı: birden çok şubede seçili şube ya da "Tümü" ("Marina · AsilPOS Uzaktan"); tek şubede değişmez */
+export function remoteTitle(multi: boolean, tumu: boolean, current: RemoteShop | null): string | null {
+  if (!multi) return null;
+  return `${tumu ? 'Tümü' : current ? subeEtiketiOf(current) : 'Şube'} · AsilPOS Uzaktan`;
+}
 
 /** Uzakta görünen ekranlar; Merkez, Uzaktan yönetim ve İndir (siteden kurulum) yalnız uzakta ve yalnız oturumda */
 export const REMOTE_PATHS = ['/patron', '/masalar', '/mutfak', '/raporlar', MERKEZ_PATH, KONTROL_PATH, DOWNLOAD_PATH];

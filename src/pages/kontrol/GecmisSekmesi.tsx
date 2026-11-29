@@ -22,7 +22,7 @@ export function GecmisSekmesi({ panel }: { panel: KontrolPaneli }) {
   const iptal = async (k: KontrolGecmisi) => {
     setMesgul(k.id);
     try {
-      const r = await komutIptal(k.id);
+      const r = await komutIptal(k.id, panel.kurulum);
       // Satır bekleyenlerden hemen düşer, geçmişin başına "İptal" olarak geçer
       qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => d && { ...d, bekleyen: d.bekleyen.filter((b) => b.id !== k.id), gecmis: r.komut ? [r.komut, ...d.gecmis.filter((g) => g.id !== r.komut.id)] : d.gecmis });
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });

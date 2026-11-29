@@ -29,7 +29,8 @@ import { LafTile } from './LafMark';
 import { LicenseStrip } from './LicenseStrip';
 import { PlatformInbox } from './PlatformInbox';
 import { UpdateOffer } from './UpdateOffer';
-import { RemoteShopPicker } from './RemoteShopPicker';
+import { RemoteShopBar } from './RemoteShopPicker';
+import { useTumuGate } from './TumuGate';
 import { SiteInbox } from './SiteInbox';
 import { AlertSoundGroup, DrawerArrow, DrawerGroup, DrawerLabel, drawerRow, ToolsDrawer } from './ToolsDrawer';
 import { Segmented } from './ui/Field';
@@ -96,6 +97,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const closeFinish = useCallback(() => setFinishing(false), []);
   const [binding, setBinding] = useState(false);
   const closeBinding = useCallback(() => setBinding(false), []);
+  // Uzakta "Tümü" seçiliyken: patron paneli şubelerin toplamı, tek şubelik ekranlar şube seçtirir (öteki durumda null)
+  const tumuGate = useTumuGate();
   const logout = useAuth((s) => s.logout);
   const live = useLive((s) => s.status);
   const { theme, setTheme } = useTheme();
@@ -242,7 +245,6 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     if (REMOTE) {
       return (
         <div className="flex items-center gap-2">
-          <RemoteShopPicker />
           <Badge tone="blue" title="Kafeden gelen canlı özet; 15 sn’de bir yenilenir">
             Uzaktan
           </Badge>
@@ -525,8 +527,6 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               <span className="inline-flex xl:hidden">
                 <InternetBadge compact />
               </span>
-              {/* Uzakta iki ve daha çok dükkân: seçici tablet ve bilgisayarda da (telefonda üst şeritte) */}
-              {REMOTE && <RemoteShopPicker />}
               {healthPill}
               <IconButton label="Ara ya da git" title="Ara ya da git (Ctrl K)" size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'pointer-coarse:size-11')}>
                 <Search className="size-5" />
@@ -613,6 +613,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </Suspense>
           )}
           <LicenseStrip />
+          {/* Uzakta iki ve daha çok şube: şube şeridi her ekranın üstünde, her boyda (telefonda da; tek şubede yok) */}
+          {REMOTE && <RemoteShopBar />}
           {notice && <div className="shrink-0">{notice}</div>}
           {/* Alt sekme çubuğu yokken (tek ekranlı rol: kuryenin Siparişler'i) ev çubuğu payını ana alan bırakır */}
           <main
@@ -624,7 +626,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
           >
             <TopTabsClaim.Provider value={claimTopTabs}>
               <TopTabsSlot.Provider value={tabsSlot}>
-                <div className="h-full">{children}</div>
+                <div className="h-full">{tumuGate ?? children}</div>
               </TopTabsSlot.Provider>
             </TopTabsClaim.Provider>
           </main>

@@ -32,6 +32,7 @@ import { CSV_TYPES, type CsvType, csvRows, toCsv } from '../shared/report-csv.js
 import { CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
@@ -272,6 +273,11 @@ export function resetReleaseCache() {
  * kalır (taşınmadan okunur); dükkânların son itme anı `${REDIS_ONEKI}dukkanlar`'da (JSON)
  */
 export const SHOP_RE = /^[a-z0-9-]{1,40}$/;
+/**
+ * Kasanın yazdığı dükkân: kimlik kalıbına uyan ama "Tümü" olmayan (TUMU görünümün seçimidir, dükkân değil). Ortak anahtarı
+ * bilen bir kasa `tumu` adında sahte bir dükkân açamasın
+ */
+const yazilabilir = (shop: string) => SHOP_RE.test(shop) && shop !== TUMU;
 /** Bu sürümden önceki dükkân listesi (JSON, saatte bir yazılırdı): yalnız geçişte okunur, artık yazılmaz */
 const SHOPS_KEY = `${REDIS_ONEKI}dukkanlar`;
 export const snapshotKey = (shop: string) => (shop === REPORT_SHOP ? SNAPSHOT_KEY : `${SNAPSHOT_KEY}:${shop}`);
@@ -300,6 +306,13 @@ export interface SnapVersion {
   d?: string | null;
   /** Özetin son yazıldığı ya da süresinin uzatıldığı an (sunucu saati) */
   w?: number;
+  /**
+   * Patron panelinin üç rakamı (ciro, adisyon, açık hesap; shared/uzaktan-sube.ts): "Tümü" görünümü şubeleri büyük özeti
+   * okumadan toplar. İtmede özetten çıkarılır, ek komut yok; bu sürümden önce yazılmış kayıtta yok (kasanın sonraki itmesi yazar)
+   */
+  s?: SubeRakamlari;
+  /** Kasanın bildirdiği şube adı (açılış verisinin `branchName`'i, yoksa Merkez'deki adı): seçicide Merkez adı yoksa */
+  a?: string | null;
 }
 interface Versions {
   map: Record<string, SnapVersion>;
@@ -368,10 +381,13 @@ async function loadVersions(): Promise<Versions> {
   return { map, legacy: Object.keys(map).length > 0, snap };
 }
 
-/** Görünümün dükkânı: istenen (başlık) ya da en son veri gönderen; hiç yoksa `default` */
+/**
+ * Görünümün dükkânı: istenen (başlık) ya da en son veri gönderen; hiç yoksa `default`. "Tümü" bir dükkân değildir: tek
+ * şubeli kurulumda seçimsiz gibi (viewer'da birden çok şubede ayrıca ele alınır)
+ */
 function viewShop(req: Request, versions: Versions): string {
   const asked = shopHeader(req);
-  if (asked) return asked;
+  if (asked && asked !== TUMU) return asked;
   return Object.entries(versions.map).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? REPORT_SHOP;
 }
 
@@ -436,8 +452,12 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
     await redis('SET', snapshotKey(shop), JSON.stringify(snap), 'EX', SNAPSHOT_TTL_S);
     w = now;
   }
-  const day = (snap.bootstrap as { day?: { date?: unknown } | null } | undefined)?.day?.date;
-  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w };
+  const boot = snap.bootstrap as { day?: { date?: unknown } | null; branchName?: unknown; branch?: { name?: unknown } | null } | undefined;
+  const day = boot?.day?.date;
+  // "Tümü" için şubenin rakamları ve adı (özet zaten elde: ek okuma yok)
+  const rakam = subeRakamlari(snap.patron);
+  const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
+  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(ad ? { a: ad } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
   return json({ ok: true, ...(write ? {} : { unchanged: true }) });
 }
@@ -1352,7 +1372,7 @@ async function storeReports(req: Request, body: string, kafe: Kafe): Promise<Res
   } catch {
     return fail(400, 'Rapor okunamadı', 'bad_body');
   }
-  if (!push || push.v !== 1 || !/^[a-z0-9-]{1,40}$/.test(String(push.shop)) || !isCalendarDate(String(push.today)) || typeof push.at !== 'number' || !Array.isArray(push.days)) {
+  if (!push || push.v !== 1 || !yazilabilir(String(push.shop)) || !isCalendarDate(String(push.today)) || typeof push.at !== 'number' || !Array.isArray(push.days)) {
     return fail(400, 'Rapor biçimi geçersiz', 'bad_body');
   }
   if (push.days.length > REPORT_PUSH_MAX_DAYS) return fail(413, 'Bir itmede en çok 31 gün', 'too_large');
@@ -1423,9 +1443,18 @@ async function storeReports(req: Request, body: string, kafe: Kafe): Promise<Res
 async function viewer(req: Request, path: string, url: URL, versions: () => Promise<Versions>): Promise<Response> {
   if (path === 'auth/me') return json(ME);
   if (path === 'uzaktan/dukkanlar') return json(await shopList(await versions()));
+  if (path === 'uzaktan/tumu') return serveTumu(req, await versions());
   // Özet yalnız aktif fişleri taşır: bar ekranının Geçmiş ve Hazır sekmesi uzakta boş
   if (path === 'kitchen' && (url.searchParams.get('history') === '1' || url.searchParams.get('ready') === '1')) return json([]);
   const asked = shopHeader(req);
+  if (asked === TUMU) {
+    // "Tümü": tek şubede seçimsiz gibi; birden çok şubede yalnız açılış verisi (bir şubeden) ve durum, tek şubelik ekran 409
+    const vs = await versions();
+    const ids = liveShops(vs);
+    if (ids.length < 2) return (await serveReports(path, url, null, viewShop(req, vs))) ?? serveLive(req, path, url, viewShop(req, vs), vs);
+    if (path === 'bootstrap' || path === 'uzaktan/durum') return serveLive(req, path, url, temsilci(ids), vs);
+    return fail(409, 'Tümü seçili: bu ekran tek şubeyi gösterir, bir şube seçin', 'sube_secilmeli');
+  }
   if (asked && REPORT_RE.test(path)) return (await serveReports(path, url, null, asked))!;
   const vs = await versions();
   const shop = viewShop(req, vs);
@@ -1530,9 +1559,43 @@ async function withStats(shop: string, snap: Snapshot, stamp?: number): Promise<
   }
 }
 
-/** Dükkân seçicinin listesi: veri gönderen dükkânlar, Merkez'deki adlarıyla (anahtar ya da kimlik bilgisi dönmez) */
+/**
+ * Seçicide görünen dükkânlar: özeti hâlâ duran (özetin son yazımı ya da süre uzatması, `w`, özetin ömründen yeni; eski
+ * kayıtta kasanın son itmesi). Merkez'e bağlanmadan önceki `default` özeti ya da kaldırılan kasa yedi gün sonra listeden
+ * kendiliğinden düşer
+ */
+export function liveShops(vs: Versions, now = Date.now()): string[] {
+  return Object.keys(vs.map).filter((id) => now - (vs.map[id]!.w || vs.map[id]!.at) <= SNAPSHOT_TTL_S * 1000);
+}
+
+/** Merkez'deki kayıt ve nabız (ad, son görülme, sürüm): tek MGET; okunamayan alan null */
+async function merkezBilgisi(ids: string[]): Promise<Map<string, { ad: string | null; sonGorulme: number | null; surum: string | null; build: number | null }>> {
+  const out = new Map<string, { ad: string | null; sonGorulme: number | null; surum: string | null; build: number | null }>();
+  if (!ids.length) return out;
+  const raws = ((await redis('MGET', ...ids.flatMap((id) => [`${REDIS_ONEKI}merkez:kurulum:${id}`, `${REDIS_ONEKI}merkez:durum:${id}`]))) as (string | null)[] | null) ?? [];
+  const read = (raw: string | null | undefined): Record<string, unknown> => {
+    try {
+      const v = raw ? (JSON.parse(raw) as unknown) : null;
+      return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  ids.forEach((id, i) => {
+    const v = { ...read(raws[2 * i]), ...read(raws[2 * i + 1]) };
+    out.set(id, {
+      ad: typeof v.ad === 'string' && v.ad.trim() ? v.ad.trim() : null,
+      sonGorulme: typeof v.lastSeen === 'number' ? v.lastSeen : null,
+      surum: typeof v.surum === 'string' ? v.surum : null,
+      build: Number.isInteger(v.build) ? (v.build as number) : null,
+    });
+  });
+  return out;
+}
+
+/** Dükkân seçicinin listesi: veri gönderen dükkânlar, Merkez'deki adlarıyla, yoksa kasanın bildirdiği adla (anahtar dönmez) */
 async function shopList(vs: Versions): Promise<{ id: string; ad: string | null; at: number }[]> {
-  const ids = Object.keys(vs.map);
+  const ids = liveShops(vs);
   if (!ids.length) return [];
   const raws = (await redis('MGET', ...ids.map((id) => `${REDIS_ONEKI}merkez:kurulum:${id}`))) as (string | null)[];
   return ids
@@ -1543,10 +1606,36 @@ async function shopList(vs: Versions): Promise<{ id: string; ad: string | null; 
       } catch {
         ad = null;
       }
-      return { id, ad, at: vs.map[id]!.at };
+      return { id, ad: ad || vs.map[id]!.a || null, at: vs.map[id]!.at };
     })
-    .sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr'));
+    .sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
 }
+
+/**
+ * "Tümü" (`GET /api/uzaktan/tumu`): şubelerin bugünkü rakamları, toplamı ve şube şube kırılım (ciro, adisyon, açık hesap,
+ * gün açık mı, son itme, Merkez'deki son görülme ve sürüm). Büyük özet okunmaz: rakamlar sürüm kaydında (`s`), Merkez
+ * bilgisi tek MGET. Yanıt içerik özetiyle etiketlenir (değişmediyse 304). Toplam shared/uzaktan-sube.ts `tumuToplami`
+ */
+async function serveTumu(req: Request, vs: Versions): Promise<Response> {
+  const ids = liveShops(vs);
+  const merkez = await merkezBilgisi(ids);
+  const rows: TumuSube[] = ids.map((id) => {
+    const v = vs.map[id]!;
+    const m = merkez.get(id);
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null };
+  });
+  rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
+  const body = JSON.stringify(tumuToplami(rows));
+  const tag = `"${ETAG_V}.${TUMU}.${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`;
+  if (notModified(req, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } });
+  return new Response(body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', etag: tag } });
+}
+
+/**
+ * "Tümü" seçiliyken açılış verisi (kabuğun ayarları, menü) bir şubeden: kimliğe göre ilk dükkân. Sabit seçilir (en son
+ * veri göndereni almak her yoklamada başka şubenin açılış verisini getirirdi)
+ */
+const temsilci = (ids: string[]) => [...ids].sort()[0] ?? REPORT_SHOP;
 
 const REPORT_RE = /^reports\/(summary|hourly|products|staff|prep|items|checks|refunds|platforms|export\.csv)$/;
 /** Ek sekmeler: günlerin yanında ek verisini de okur */
@@ -1873,7 +1962,11 @@ async function handle(req: Request): Promise<Response> {
   // Patrona telefon bildirimi (Web Push): kasanın imzalı olayı ve aboneliği
   if (path.startsWith('uzaktan/bildirim')) return bildirim(req, path, bildirimDeps);
   // Bulut yedeği: kasanın imzalı istekleri (yükleme ve indirme adresi, liste)
-  if (path.startsWith('uzaktan/yedek/')) return yedek(req, path, { kafe: kafeOf, shop: shopHeader(req) ?? REPORT_SHOP, acik: openShops });
+  if (path.startsWith('uzaktan/yedek/')) {
+    const shop = shopHeader(req) ?? REPORT_SHOP;
+    if (shop === TUMU) return fail(400, 'Dükkân kimliği anlaşılamadı', 'bad_body');
+    return yedek(req, path, { kafe: kafeOf, shop, acik: openShops });
+  }
   // Merkez: kasanın kaydı ve imzalı nabzı (kendi anahtarıyla), panel (gerçek oturumla); demo ve salt okunur kapısından önce
   if (path.startsWith('merkez/')) {
     const panel = path === 'merkez/kurulumlar' || path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle';
@@ -1891,7 +1984,8 @@ async function handle(req: Request): Promise<Response> {
     });
   }
   // Uzaktan yönetim (api/_kontrol.ts): panel uçları gerçek oturumla ve üyenin rolüyle; salt okunur kapısından önce.
-  // Kafe bağlanmadan demo jetonuyla örnek gün (işlem yok). Dükkân görünümünkü: başlık ya da en son veri gönderen
+  // Kafe bağlanmadan demo jetonuyla örnek gün (işlem yok). Kasa: başlıktaki seçim ya da gövdedeki hedef; en son veri
+  // gönderen yalnız tek kasalı kurulumda (birden çok kasada hedefsiz komut reddedilir)
   if (path.startsWith('kontrol/')) {
     const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
     return kontrol(req, url, path, {
@@ -1899,7 +1993,10 @@ async function handle(req: Request): Promise<Response> {
       oturum: session,
       gorunum: viewerSession,
       demo,
-      dukkan: async () => shopHeader(req) ?? viewShop(req, await versions()),
+      dukkan: async () => viewShop(req, await versions()),
+      // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
+      secilen: shopHeader(req),
+      dukkanlar: async () => liveShops(await versions()),
       secret: secret(),
       // Şube anahtarı olan kasanın komutu ve açık anahtar imzası o şubenin anahtarıyla (api/_kafe.ts)
       anahtar: (sube) => kafeAnahtari(sube, secret()),
@@ -1940,7 +2037,9 @@ async function handle(req: Request): Promise<Response> {
     } catch {
       return fail(400, 'Özet okunamadı', 'bad_body');
     }
-    return storeSnapshot(req, shopHeader(req) ?? REPORT_SHOP, snap, kafe);
+    const shop = shopHeader(req) ?? REPORT_SHOP;
+    if (!yazilabilir(shop)) return fail(400, 'Dükkân kimliği anlaşılamadı', 'bad_body');
+    return storeSnapshot(req, shop, snap, kafe);
   }
 
   // Kasanın günlük rapor özetleri: imzalı
@@ -2034,8 +2133,9 @@ async function handle(req: Request): Promise<Response> {
 function serve(snap: Snapshot | null, path: string, url: URL, demo: boolean): Response {
   if (path === 'auth/me') return json(ME);
   if (path === 'uzaktan/durum') return json({ at: snap?.at ?? null, demo });
-  // Örnek günde dükkân seçici yok
+  // Örnek günde dükkân seçici yok; "Tümü" tek satırsız
   if (path === 'uzaktan/dukkanlar') return json([]);
+  if (path === 'uzaktan/tumu') return json(tumuToplami([]));
   if (!snap) return fail(503, 'Kafeden henüz veri gelmedi; kasa bilgisayarı açık ve ASILPOS_CLOUD_URL tanımlı mı?', 'no_snapshot');
   if (path === 'bootstrap') return json({ ...snap.bootstrap, me: ME });
   if (path === 'reports/patron') return json(snap.patron);

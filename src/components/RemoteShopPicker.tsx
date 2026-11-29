@@ -1,42 +1,91 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Store } from 'lucide-react';
-import { useState } from 'react';
-import { chooseShop, REMOTE, remoteShopsQuery, storedShop } from '@/lib/remote';
+import { useQueryClient } from '@tanstack/react-query';
+import { Layers } from 'lucide-react';
+import { useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
+import { cn } from '@/lib/cn';
+import { chooseShop, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
+
+/** Kabuğun ilk başlığı (index.html); tek şubede ve kasada değişmez */
+const BASE_TITLE = typeof document === 'undefined' ? 'AsilPOS' : document.title;
 
 /**
- * Uzaktan görünümün dükkân seçicisi (Merkez'e bağlı birden çok kasa): üst çubukta, yalnız birden çok dükkân veri
- * gönderiyorsa. Seçim tarayıcıda saklanır; değişince bütün sorgular seçili dükkândan yeniden okunur. Tek dükkânda hiçbir
- * şey çizilmez (sade kabuk)
+ * Uzaktan görünümün şube şeridi (sahibin isteği, 29 Kasım 2026: "şube seçimi ekle ve Tümü diye de ekle"). Birden çok şube
+ * veri gönderirken her ekranın üstünde, telefonda da: "Tümü" ve şubeler (Merkez'deki ya da kasanın bildirdiği adla).
+ * Keel segmenti (.k-seg): saydam ray, seçili beyaz başparmak, 44 px. Seçim adreste (`?sube=`) ve cihazda durur; değişince
+ * şubeden bağımsız olmayan bütün sorgular sıfırlanır (önceki şubenin verisi bir an bile yeni şubenin adıyla görünmez,
+ * uzaktan yönetimin ekranı da yeni kasanınkiyle açılır). Sayfa başlığı seçili şubeyi söyler. Tek şubede hiçbir şey
+ * çizilmez, başlık ve adres değişmez
  */
-export function RemoteShopPicker() {
+/**
+ * Şube seçer: seçim değişince şubeden bağımsız olmayan bütün sorgular sıfırlanır (açılış verisi dahil: önceki şubenin
+ * menüsü, adisyonu ya da uzaktan yönetim ekranı yeni şubenin adıyla bir an bile görünmez)
+ */
+export function useChooseShop() {
   const qc = useQueryClient();
-  const q = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
-  const [value, setValue] = useState(() => storedShop() ?? '');
-  const shops = q.data ?? [];
-  if (shops.length < 2) return null;
-  const current = shops.some((s) => s.id === value) ? value : '';
+  return useCallback(
+    (id: string | null) => {
+      if (id === storedShop()) return;
+      chooseShop(id);
+      // Açılış verisi sıfırlanmaz (kabuk ve useBoot onsuz çizilemez): yeni şubeninki gelene dek ekran "Şube açılıyor"
+      setShopSwitching(true);
+      void qc.resetQueries({ predicate: (q) => !shopIndependent(q.queryKey) && q.queryKey[0] !== 'bootstrap' });
+      void qc.refetchQueries({ queryKey: ['bootstrap'] }).finally(() => setShopSwitching(false));
+    },
+    [qc],
+  );
+}
+
+export function RemoteShopBar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { shops, multi, selected, tumu, current, loaded } = useRemoteShops();
+  const select = useChooseShop();
+
+  // Seçim listeyle uyuşsun: birden çok şubede seçimsiz ya da artık olmayan şube "Tümü"ye, tek şubede "Tümü" kalkar
+  useEffect(() => {
+    if (!REMOTE || !loaded) return;
+    const next = reconcileShop(shops, selected);
+    if (next !== undefined) select(next);
+  }, [loaded, shops, selected, select]);
+
+  // Seçim adreste: ekranlar arasında gezinince de paylaşılan bağlantı seçili şubeyi açar
+  useEffect(() => {
+    if (!multi || !selected) return;
+    const p = new URLSearchParams(location.search);
+    if (p.get(SHOP_PARAM) === selected) return;
+    p.set(SHOP_PARAM, selected);
+    navigate({ pathname: location.pathname, search: `?${p}`, hash: location.hash }, { replace: true, state: location.state });
+  }, [multi, selected, location.pathname, location.search, location.hash, location.state, navigate]);
+
+  // Sayfa başlığında şube (sekmeler ve ana ekrana eklenen uygulamanın geçişinde hangisi olduğu belli olsun)
+  const title = remoteTitle(multi, tumu, current);
+  useEffect(() => {
+    if (!REMOTE) return;
+    document.title = title ?? BASE_TITLE;
+  }, [title]);
+
+  if (!multi) return null;
+  const options = [{ id: TUMU, label: 'Tümü' }, ...shops.map((s) => ({ id: s.id, label: subeEtiketiOf(s) }))];
   return (
-    <label className="relative inline-flex min-h-11 items-center">
-      <span className="sr-only">Dükkân</span>
-      <Store aria-hidden="true" className="pointer-events-none absolute left-2.5 size-4 text-muted" />
-      <select
-        value={current}
-        onChange={(e) => {
-          const id = e.target.value || null;
-          setValue(e.target.value);
-          chooseShop(id);
-          void qc.invalidateQueries({ predicate: (x) => x.queryKey[0] !== 'uzaktan' || x.queryKey[1] !== 'dukkanlar' });
-        }}
-        // Üst çubuğun öteki düğmeleri gibi zeminde beyaz hap (44 px); açılan liste Keel'in yüzen yüzeyi (.k-select)
-        className="k-select select-arrow h-11 max-w-[12rem] truncate rounded-[var(--r-segment)] border-0 bg-[var(--k-tab-bg)] bg-[length:16px] bg-[right_10px_center] bg-no-repeat pl-8 pr-8 text-sm font-medium text-ink"
-      >
-        <option value="">Son veri gelen</option>
-        {shops.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.ad || `Dükkân ${s.id.slice(0, 4)}`}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="flex shrink-0 justify-center px-2.5 pb-1.5 md:px-0 md:pb-0">
+      <div role="group" aria-label="Şube" className="k-seg no-scrollbar inline-flex max-w-full overflow-x-auto">
+        {options.map((o) => {
+          const on = o.id === TUMU ? tumu : current?.id === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => select(o.id)}
+              className={cn('k-seg-opt min-h-11 shrink-0 gap-1.5 text-sm')}
+            >
+              {o.id === TUMU && <Layers aria-hidden="true" className="size-4" />}
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
