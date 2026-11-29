@@ -96,6 +96,21 @@ describe('LAFFOGATO_URL yokken site bağlantısı kapalı', () => {
     }
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('menü işareti, işarete bağlı adres ve emniyet ağı da istek göndermez (gün açık)', async () => {
+    fetchSpy.mockClear();
+    const jobs = await import('../server/jobs');
+    jobs.resetMenuScheduler();
+    try {
+      jobs.onSiteMenuChanged(Date.now(), 'menu-2');
+      await jobs.runScheduledSync();
+      await jobs.menuTick({ force: true, marker: 'menu-3' });
+      await jobs.onMenuDayOpened();
+    } finally {
+      jobs.resetMenuScheduler();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('yerel damga kartı (L3 madde 7)', () => {
