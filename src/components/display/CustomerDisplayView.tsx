@@ -4,6 +4,7 @@ import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
 import { LafMark } from '@/components/LafMark';
+import { AsilPosImza } from '@/components/AsilPosImza';
 import { QrCode } from '@/components/QrCode';
 import { cn } from '@/lib/cn';
 
@@ -288,6 +289,12 @@ export function CustomerDisplayView({
           )}
         </div>
       )}
+      {/* Asil Pos imzası (sahibin isteği, 29 Kas 2026: "köşede asilpos ve asilpos.com yazsın, göze batmayan ama müşterinin
+          görebileceği gibi"): her temada ve her görünümde, kabın alt payında küçük işaret ve soluk yazı. Ayar değildir:
+          Yönetim › Müşteri ekranı'nda seçeneği yok, kapatılamaz */}
+      <p className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center text-[11px] leading-3 text-[var(--d-mute)] @3xl:bottom-1 @3xl:text-[13px] @3xl:leading-4 @6xl:text-sm">
+        <AsilPosImza />
+      </p>
     </div>
   );
 }
