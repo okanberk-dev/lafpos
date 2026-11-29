@@ -5,7 +5,7 @@ import { signedHeaders } from '../server/lib/signature';
 import { anahtarImzaMetni, durumParmakIzi, KOMUT_TURLERI, type KontrolDurumu, type KontrolPaneli, type NabizKontrolYaniti } from '../shared/kontrol';
 import { ROLE_DEFAULTS } from '../shared/permissions';
 import { subeDurumu, subeRakamlari, TUMU, type TumuSube, tumuToplami, type TumuYaniti } from '../shared/uzaktan-sube';
-import { upstashCommand } from './fake-upstash';
+import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 
 /**
@@ -22,6 +22,7 @@ const INVITE = 'SUBE-7K3P-Q92X';
 const KEY_A = 'kasa-a-anahtari-sube-testi-'.padEnd(48, 'a');
 const KEY_B = 'kasa-b-anahtari-sube-testi-'.padEnd(48, 'b');
 const store = new Map<string, string>();
+const log: UpstashCall[] = [];
 const ENV = ['ASILPOS_CLOUD_SECRET', 'ASILPOS_UYE_EPOSTA', 'ASILPOS_UYE_DAVET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'ASILPOS_UZAKTAN_DEMO', 'ASILPOS_UZAKTAN_PAROLA', 'ASILPOS_UZAKTAN_PAROLA_GEREKLI'];
 const saved: Record<string, string | undefined> = {};
 
@@ -31,7 +32,7 @@ beforeAll(() => {
   Object.assign(process.env, { ASILPOS_CLOUD_SECRET: SECRET, ASILPOS_UYE_EPOSTA: OWNER, ASILPOS_UYE_DAVET: INVITE, KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 't', ASILPOS_UZAKTAN_DEMO: '0' });
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url === 'https://redis.test') return new Response(JSON.stringify({ result: upstashCommand(store, JSON.parse(String(init!.body)) as string[]) }));
+    if (url === 'https://redis.test') return new Response(JSON.stringify({ result: upstashCommand(store, JSON.parse(String(init!.body)) as string[], log) }));
     return new Response('yok', { status: 404 });
   });
 });
@@ -241,6 +242,14 @@ describe('"Tümü": şubelerin toplamı ve şube şube kırılım', () => {
     expect((await call('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU, etag: res.etag! })).status).toBe(304);
     // İzleyici de görür (patron panelinin rakamları zaten açık)
     expect((await call('GET', 'uzaktan/tumu', { token: izleyici, shop: TUMU })).status).toBe(200);
+  });
+
+  it('Upstash bütçesi: Tümü yoklaması büyük özeti okumaz (sürüm kaydı ve Merkez kaydı, iki komut)', async () => {
+    log.length = 0;
+    await call('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU });
+    const cmds = log.filter((c) => !c.key.startsWith(`${REDIS_ONEKI}uye:`));
+    expect(cmds.map((c) => c.cmd)).toEqual(['HGETALL', 'MGET']);
+    expect(cmds.some((c) => c.key.includes('snapshot'))).toBe(false);
   });
 
   it('"Tümü"de açılış verisi hep aynı şubeden; tek şubelik ekran şube ister', async () => {
