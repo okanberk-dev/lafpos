@@ -19,9 +19,14 @@ describe('Asil Pos imzası', () => {
       expect(ASILPOS_ISARET.some(([a, b]) => a === 36 - x && b === y), `ayna ${x},${y}`).toBe(true);
     }
     const imza = read('src/components/AsilPosImza.tsx');
-    expect(imza).toContain("fill={bar ? 'var(--admin-primary)' : 'currentColor'}");
+    // İşaret tek kaynak (AsilPosLogo: imza, Uzaktan'ın menü başı, giriş, İndir ve Merkez aynı bileşeni çizer)
+    const logo = read('src/components/AsilPosLogo.tsx');
+    expect(logo).toContain("fill={bar ? 'var(--admin-primary)' : 'currentColor'}");
+    expect(logo).toContain('ASILPOS_ISARET.map(');
+    expect(logo).toContain('aria-hidden="true"');
+    expect(imza).toContain('<AsilPosIsaret ');
     expect(imza).toContain('{ASILPOS_IMZA}');
-    expect(imza).toContain('aria-hidden="true"');
+    expect(imza).not.toContain('<svg');
   });
 
   it('müşteri ekranında her temada ve her görünümde, ayara bağlı olmadan çizilir', () => {

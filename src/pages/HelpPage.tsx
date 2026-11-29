@@ -146,8 +146,8 @@ export default function HelpPage() {
           ) : (
             <div onKeyDown={onKeyDown} className="grid items-start gap-3 lg:grid-cols-2">
               {groups.map((g) => (
-                <Card key={g.key} title={g.label} divided={false} actions={<span className="tabular text-[13px] text-muted">{g.items.length} soru</span>}>
-                  <div className="flex flex-col gap-2.5 px-4 pb-5 pt-2 sm:px-5">
+                <Card key={g.key} title={g.label} actions={<span className="tabular text-[13px] text-muted">{g.items.length} soru</span>}>
+                  <div className="flex flex-col gap-2.5 px-4 pb-5 pt-3 sm:px-5">
                     {g.items.map((item) => (
                       <Bubble key={item.id} item={item} uid={uid} openId={openId} reduced={reduced} onToggle={() => setOpenId((cur) => (cur === item.id ? null : item.id))} />
                     ))}

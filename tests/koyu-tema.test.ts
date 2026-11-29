@@ -236,8 +236,9 @@ describe('koyu tema: gece', () => {
     expect(light['admin-primary']).toBe('#ff5a1f');
     expect(light['admin-text']).toBe('#0d1012');
     expect(light['admin-ink-fill']).toBe('#0d1012');
-    // Ray iki temada aynı mürekkep panel
-    expect(light['rail']).toBe('#0d1012');
-    for (const t of ['rail', 'rail-text', 'rail-soft', 'rail-active-bg', 'rail-active-ink', 'rail-active-icon']) expect(light[t], t).toBe(get(t));
+    // Ray açık temada açık (29 Kas 2026, sahibin isteği: "sidebar da açık renk … daha ferah"), gecede mürekkep panel
+    expect(light['rail']).toBe('#ffffff');
+    expect(get('rail')).toBe('#0d1012');
+    for (const t of ['rail', 'rail-text', 'rail-soft', 'rail-active-bg', 'rail-active-ink', 'rail-active-icon']) expect(light[t], t).not.toBe(get(t));
   });
 });

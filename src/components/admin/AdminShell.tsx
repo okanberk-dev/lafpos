@@ -3,6 +3,7 @@ import { ArrowLeftRight, ChevronLeft, Rows4, Search, WifiOff } from 'lucide-reac
 import { Fragment, type ReactNode, useEffect } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { InternetBadge } from '@/components/InternetBadge';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { LafTile } from '@/components/LafMark';
 import { Avatar, RAIL_FADE, useRail } from '@/components/ui/misc';
 import { TOP_BTN } from '@/components/ui/Button';
@@ -161,6 +162,9 @@ export function AdminShell({ title, children }: { title: string; children: React
           <Link to="/yonetim" aria-label="Yönetim listesi" className={cn(TOP_BTN, 'lp-top-pill -ml-1 grid size-11 shrink-0 place-items-center rounded-full')}>
             <ChevronLeft className="size-5" />
           </Link>
+        ) : REMOTE ? (
+          // AsilPOS Uzaktan ürünün kendisi: AsilPOS logosu; kasada işletmenin L'Af karosu
+          <AsilPosKaro size="md" title="AsilPOS" />
         ) : (
           <LafTile size="md" />
         )}

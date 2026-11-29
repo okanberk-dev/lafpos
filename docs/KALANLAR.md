@@ -28,6 +28,14 @@ Son güncelleme: 29 Kasım 2026 (akşam).
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **Tek kart ve açık sol menü (29 Kasım 2026, sahibin isteği):** Raporlar'ın kartı (çizgisiz başlık, 13 px açıklama)
+  kasanın, Uzaktan'ın ve yönetimin bütün kartlarında: tek kap `FLOAT_CARD` = `CARD`, tek başlık `CardHeader`
+  (`src/components/ui/misc.tsx`). Sol menü açık temada beyaz ve saç telli, seçili ekran yumuşak turuncu karo; gecede
+  mürekkep panel (`--rail-*`, `DESIGN.md` §0). Satış, bar ve müşteri ekranı değişmedi.
+  Uzaktan'da AsilPOS logosu (`src/components/AsilPosLogo.tsx`, asilpos.com'un işareti; imza da bunu çizer), yeni
+  demo şeridi (`DemoSerit`) ve Merkez başlığı (karo, kısa ad, büyük sayılar). **Kalan:** açılış ekranı
+  (`index.html`) ve uygulama simgesi hâlâ L'Af (kasa ile Uzaktan aynı `index.html`'i paylaşır; Uzaktan'a ayrı açılış
+  istenirse derleme modu gerekir).
 - **Her şey programın içinden:** Pavo'nun adresi ve seri no'su Yönetim › Yazarkasa POS'tan (ağda arama, kaydedince
   hemen eşleştirme; `docs/04-YAZARKASA.md` §8.1); lafmaliyet, Uzaktan, site, Token ve paket platformu anahtarları
   Yönetim › Bağlantı bilgileri'nden (hazır satırları yapıştırma da; `docs/05-KASA-BILGISAYARI.md` §2); "Şimdi

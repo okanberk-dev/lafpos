@@ -3,6 +3,7 @@ import { RefreshCw, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { LicenseState } from '@shared/lisans';
 import { fmtDateTime } from '@shared/time';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -304,11 +305,31 @@ export default function MerkezPage() {
     });
 
   return (
-    <Stage leafLabel="Merkez" float>
+    // Başlık (29 Kas 2026, sahibin isteği: "Merkez yazan kısmı estetik tasarla, logoyu AsilPOS'un logosu yap"): AsilPOS
+    // karosu ve "Merkez", altında ne yönetildiği; yanında büyük sayılar (dükkân, çevrimiçi, son sürüm)
+    <Stage
+      leafLabel="Merkez"
+      float
+      hero={
+        d
+          ? [
+              { label: 'Dükkân', value: rows.length },
+              { label: 'Çevrimiçi', value: rows.filter((r) => r.online).length, tone: rows.length && rows.every((r) => r.online) ? ('ok' as const) : undefined },
+              ...(d.enYeni ? [{ label: 'Son sürüm', value: d.enYeni.version }] : []),
+            ]
+          : undefined
+      }
+    >
       <div className="lp-leaf-pad grid gap-[var(--grid-gap)]">
         <PageHeader
-          title="Merkez"
-          subtitle="Dükkânlar, lisanslar ve güncellemeler"
+          title={
+            <span className="inline-flex items-center gap-3">
+              {/* Telefonda karo üst şeritte zaten var: başlıkta yalnız ad */}
+              <AsilPosKaro size="lg" className="max-md:hidden" />
+              Merkez
+            </span>
+          }
+          subtitle="AsilPOS kurulumlarınız: dükkânlar, lisanslar ve güncellemeler"
           actions={
             // Tek dükkân varken seçmeye gerek yok; birden çok dükkânda önce seçilir
             <Button variant="primary" ring disabled={!targets.length || readOnly} loading={send.isPending} onClick={() => send.mutate(targets)}>

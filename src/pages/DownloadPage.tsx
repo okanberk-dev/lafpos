@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AppWindow, ExternalLink, MonitorDown, RefreshCw, ShieldCheck, TabletSmartphone } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { fmtDateTime } from '@shared/time';
-import { LafTile } from '@/components/LafMark';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { Button, buttonClass, Ring } from '@/components/ui/Button';
 import { Card, Notice, PageHeader } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -136,7 +136,7 @@ export function StandaloneDownloadPage({ waiting, retrying, onRetry }: { waiting
     <div className="min-h-full bg-bg px-4 py-6 sm:px-8 sm:py-10">
       <div className="mx-auto max-w-5xl">
         <header className="flex items-center gap-3 pb-6">
-          <LafTile size="md" />
+          <AsilPosKaro size="md" />
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium text-muted">AsilPOS Uzaktan</p>
             <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]">Programı indir</h1>
