@@ -7,6 +7,7 @@ import type { PickupBoardDTO, PickupEntryDTO } from '@shared/types';
 import { LafTile } from '@/components/LafMark';
 import { IconButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
+import { AsilPosImza } from '@/components/AsilPosImza';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
@@ -69,6 +70,8 @@ export default function PickupBoardPage() {
         {/* Saat numaralarla yarışmaz; yoklama düşerse personel küçük bir işaret görür (müşteriyi korkutmaz) */}
         <span className="flex flex-col items-end">
           <span className="tabular font-headline text-xl font-semibold text-muted md:text-2xl">{fmtTime(now)}</span>
+          {/* Asil Pos imzası: müşteriye görünen ekranda küçük ve soluk, kalıcı (src/lib/imza.ts) */}
+          <AsilPosImza className="text-[11px] leading-4 text-muted md:text-xs" />
           {board.isError && !offline && (
             <span role="status" className="inline-flex items-center gap-1.5 text-[13px] text-muted">
               <span aria-hidden="true" className="size-2 rounded-full bg-[var(--admin-warning)]" />

@@ -1,4 +1,5 @@
 import { itemPayLines, itemsBreakdown, type OrderTotals, type PaidItem, SERVICE_KDV_RATE } from '@shared/order-calc';
+import { kisimOrani } from '@shared/okc-kisim';
 import { TOKENX_PAYMENT, type TokenxBasket, type TokenxItem, type TokenxSale } from './tokenx';
 
 /**
@@ -12,6 +13,17 @@ import { TOKENX_PAYMENT, type TokenxBasket, type TokenxItem, type TokenxSale } f
  * - KDV oranı cihazdaki kısım (sectionNo) ile eşlenir; eşleşmeyen oran hata verir.
  * - Bütün adisyon gönderiminde cihaz fişlerinin toplamı her KDV oranında AsilPOS'un dökümüne tamamlanır (`prior`).
  */
+
+/**
+ * Sepette cihazda eşlenmemiş KDV oranı var. Gönderim (`service.ts`) bunu yakalar: cihazdan kısımları okuyup eşlemeyi
+ * onarmayı dener, olmazsa kasiyere cihazdaki kısımları sayan iletiyi gösterir (docs/04-YAZARKASA.md §9.4)
+ */
+export class KisimEksikError extends Error {
+  constructor(readonly rate: number) {
+    super(`Cihazda %${rate} KDV kısmı eşlenmemiş (Yönetim › Yazarkasa POS)`);
+    this.name = 'KisimEksikError';
+  }
+}
 
 /** Servis ücreti satırının adı (önceki fişlerde cihaza giden servis bununla bulunur) */
 export const SERVICE_LINE = 'Servis ücreti';
@@ -74,7 +86,7 @@ const MAX_NAME = 32;
 export function buildBasket(input: BuildBasketInput): BuiltBasket {
   const sectionOf = (rate: number) => {
     const section = input.sectionMap[String(rate)];
-    if (section == null) throw new Error(`Cihazda %${rate} KDV kısmı eşlenmemiş (Yönetim › Yazarkasa POS)`);
+    if (section == null) throw new KisimEksikError(rate);
     return section;
   };
   const payLines = itemPayLines(input.items, input.payments ?? []);
@@ -239,13 +251,24 @@ export function clampPayments<T extends { amount: number }>(payments: T[], baske
   return out;
 }
 
-/** KDV oranı → kısım no eşlemesi: cihazdaki kısımlardan, oranı tutan ilk etkin kısım */
+/**
+ * KDV oranı → kısım no eşlemesi: cihazdaki kısımlardan, oranı tutan ilk etkin kısım. Oranı okunamayan kısım
+ * (`kisimOrani` null: bilinmeyen ya da belirsiz değer) hiçbir orana eşlenmez
+ */
 export function autoSectionMap(sections: { sectionNo: number; taxPercent: number; status?: number }[]): Record<string, number> {
   const map: Record<string, number> = {};
   for (const s of sections) {
     if (s.status === 0) continue;
-    const rate = String(Math.round(s.taxPercent / 100));
-    if (!(rate in map)) map[rate] = s.sectionNo;
+    const rate = kisimOrani(s.taxPercent);
+    if (rate == null) continue;
+    if (!(String(rate) in map)) map[String(rate)] = s.sectionNo;
   }
   return map;
+}
+
+/** Sepetin gerektireceği oranlar: kalemlerin (iptal ve ikram dışı) ve servis ücretinin */
+export function basketRates(items: Pick<BasketSourceItem, 'kdvRate' | 'voided' | 'complimentary'>[], service: number | null): number[] {
+  const rates = new Set(items.filter((i) => !i.voided && !i.complimentary).map((i) => i.kdvRate));
+  if (service != null) rates.add(service);
+  return [...rates].sort((a, b) => a - b);
 }

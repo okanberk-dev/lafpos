@@ -4,6 +4,7 @@ import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
 import { LafMark } from '@/components/LafMark';
+import { AsilPosImza } from '@/components/AsilPosImza';
 import { QrCode } from '@/components/QrCode';
 import { cn } from '@/lib/cn';
 
@@ -167,6 +168,9 @@ export function CustomerDisplayView({
     </div>
   ) : null;
   const amount = state.kind === 'order' ? tl(state.paid > 0 ? state.due : state.total) : '';
+  const count = state.kind === 'order' ? state.lines.reduce((a, l) => a + l.qty, 0) : 0;
+  // Kısmi ödemede ilerleme çubuğunun doluluğu: yalnız görsel oran, tutar hesabı değil
+  const paidShare = state.kind === 'order' && state.total > 0 ? Math.min(100, Math.round((state.paid / state.total) * 100)) : 0;
 
   return (
     // surface-soft: Yönetim › Müşteri ekranı'ndaki önizlemede de kasanın köşeleri (gerçek ekranın birebir küçüğü)
@@ -177,64 +181,116 @@ export function CustomerDisplayView({
         // Yatay kapta liste ve tutar yan yana; dikeyde liste kalan boyu alıp kayar, tutar paneli kendi boyunda altta
         // (yatay telefonda ve 8" tablette panel ikiye bölünüp tutarı kesmez)
         <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
-          <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
-            <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-6">
+          <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
+            <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
               {mark('h-7 shrink-0 @[100rem]:h-9')}
               <h1 className="font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl">Siparişiniz</h1>
               <span className="flex-1" />
-              <span className="truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @[100rem]:px-4 @[100rem]:text-lg">{state.label}</span>
+              {state.label && <span className="truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg">{state.label}</span>}
             </header>
-            <ul
-              ref={listRef}
-              onScroll={(e) => setMoreAbove(e.currentTarget.scrollTop > 4)}
-              className={cn('no-scrollbar min-h-0 flex-1 divide-y divide-[var(--d-line)] overflow-y-auto', moreAbove && '[mask-image:linear-gradient(to_bottom,transparent,black_48px)]')}
-            >
-              {state.lines.map((l, i) => (
-                <li key={`${l.name}-${i}`} className="flex items-start gap-4 px-5 py-4 @3xl:px-6 @[100rem]:py-5">
-                  <span className="tabular grid h-10 min-w-10 place-items-center rounded-full bg-[var(--d-chip)] px-2 font-headline text-lg font-semibold @[100rem]:h-12 @[100rem]:min-w-12 @[100rem]:text-xl">{l.qty}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-lg font-medium leading-snug tracking-[-0.01em] @3xl:text-xl @[100rem]:text-2xl">
-                      {l.name}
-                      {l.size && <span className="ml-2 text-base font-medium text-[var(--d-mute)] @[100rem]:text-lg">{l.size}</span>}
-                    </span>
-                    {config.showOptions && l.options && <span className="mt-0.5 block text-sm text-[var(--d-mute)] @3xl:text-base @[100rem]:text-lg">{l.options}</span>}
-                  </span>
-                  <span className="tabular whitespace-nowrap font-headline text-lg font-semibold @3xl:text-xl @[100rem]:text-2xl">{l.total ? tl(l.total) : 'İkram'}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {/* Panel kendi kabı: tutar onun genişliğine göre, iç yazılar geniş panelde (büyük ekran, dikey tablet) bir boy büyük */}
-          <section className="@container relative isolate flex flex-col gap-5 overflow-hidden rounded-[28px] p-6 text-[var(--d-panel-text)] @3xl:p-8" style={{ background: 'var(--d-panel)' }}>
-            {/* Keel'in koyu kartındaki derinlik: sağ üstte nane ışıltı */}
-            <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 -z-10 size-72 rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--d-mint)_28%,transparent),transparent)]" />
-            <div className="flex items-center justify-between gap-3">
-              <LafMark className="h-8 shrink-0 text-[var(--d-panel-text)] @lg:h-10" bean="var(--d-mint, var(--d-bean))" title={businessName} />
-              {config.showClock && <span className="tabular font-headline text-lg font-semibold text-[var(--d-panel-soft)] @lg:text-xl">{fmtTime(now)}</span>}
-            </div>
-            <div className="flex-1" />
-            {(state.discount > 0 || state.service > 0 || state.paid > 0) && (
-              <div className="space-y-2 text-lg @lg:text-xl">
-                {state.discount > 0 && <PanelRow label="İndirim" value={`−${tl(state.discount)}`} />}
-                {state.service > 0 && <PanelRow label="Servis" value={tl(state.service)} />}
-                {state.paid > 0 && <PanelRow label="Ödenen" value={tl(state.paid)} />}
-              </div>
+            {state.lines.length === 0 ? (
+              // Adisyon açıldı, kalem henüz yok: boş kart yerine ne olacağını söyleyen tek satır
+              <p className="m-auto max-w-[24ch] text-pretty px-6 text-center text-lg text-[var(--d-mute)] @3xl:text-xl">Ürünler eklendikçe burada görünür</p>
+            ) : (
+              // Ayraçlar kartın kenarına dayanmaz (liste içerden boşluklu): fiş gibi değil, kart gibi okunur
+              <ul
+                ref={listRef}
+                onScroll={(e) => setMoreAbove(e.currentTarget.scrollTop > 4)}
+                className={cn('no-scrollbar min-h-0 flex-1 divide-y divide-[var(--d-line)] overflow-y-auto px-5 @3xl:px-7', moreAbove && '[mask-image:linear-gradient(to_bottom,transparent,black_48px)]')}
+              >
+                {state.lines.map((l, i) => {
+                  // Boy ve seçenekler adın altında tek satır: ad tek başına okunur, uzun adda fiyatla yarışmaz
+                  const detail = [l.size, config.showOptions && l.options].filter(Boolean).join(' · ');
+                  return (
+                    // Kasada eklenen kalem belirerek gelir (hareket azaltmada animasyon kapalı: index.css)
+                    <li key={`${l.name}-${i}`} className="animate-fade flex items-start gap-4 py-3.5 @3xl:py-4 @[100rem]:py-5">
+                      {/* Birden çok adet vurgu tonunda: müşteri "2×"yi bir bakışta görür */}
+                      <span
+                        className={cn(
+                          'tabular grid h-10 min-w-10 place-items-center rounded-full px-2 font-headline text-lg font-semibold @[100rem]:h-12 @[100rem]:min-w-12 @[100rem]:text-xl',
+                          l.qty > 1 ? 'bg-[color-mix(in_oklab,var(--d-accent)_22%,transparent)]' : 'bg-[var(--d-chip)]',
+                        )}
+                      >
+                        {l.qty}
+                      </span>
+                      <span className="flex min-h-10 min-w-0 flex-1 flex-col justify-center @[100rem]:min-h-12">
+                        <span className="block text-lg font-medium leading-snug tracking-[-0.01em] @3xl:text-xl @[100rem]:text-2xl">{l.name}</span>
+                        {detail && <span className="block text-sm text-[var(--d-mute)] @3xl:text-base @[100rem]:text-lg">{detail}</span>}
+                      </span>
+                      <span className="tabular flex h-10 items-center whitespace-nowrap font-headline text-lg font-semibold @3xl:text-xl @[100rem]:h-12 @[100rem]:text-2xl">
+                        {l.total ? (
+                          <>
+                            {tl(l.total).slice(0, -3)}
+                            <span className="text-[var(--d-mute)]">{tl(l.total).slice(-3)}</span>
+                          </>
+                        ) : (
+                          <span className="rounded-full bg-[color-mix(in_oklab,var(--d-accent)_22%,transparent)] px-3 py-1 font-sans text-sm font-medium @3xl:text-base">İkram</span>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-            <div>
-              <p className="flex items-center gap-2 text-lg text-[var(--d-panel-soft)] @lg:text-xl">
-                {state.paid > 0 ? 'Kalan' : 'Toplam'}
-                <span className="rounded-full bg-[var(--d-mint)] px-2.5 py-0.5 text-sm font-medium text-[var(--d-on-mint)] @lg:text-base">{state.lines.reduce((a, l) => a + l.qty, 0)} ürün</span>
+          </section>
+          {/* Panel kendi kabı: tutar onun genişliğine göre, iç yazılar geniş panelde (büyük ekran, dikey tablet) bir boy büyük.
+              Üstte başlık ve saat, ortada tutar (yatayda panelin boşluğunu ortalar), altında döküm, en altta karekod ve duyuru */}
+          <section
+            className="@container relative isolate flex flex-col gap-5 overflow-hidden rounded-[28px] p-6 text-[var(--d-panel-text)] @3xl:p-8 [@container(height<36rem)]:gap-3! [@container(height<36rem)]:p-5!"
+            style={{ background: 'var(--d-panel)' }}
+          >
+            {/* Keel'in koyu kartındaki derinlik: sağ üstte vurgu ışıltısı */}
+            <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 -z-10 size-72 rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--d-mint)_28%,transparent),transparent)]" />
+            <div className="flex items-center justify-between gap-3 text-lg font-medium text-[var(--d-panel-soft)] @lg:text-xl @2xl:text-2xl">
+              <span>{state.paid > 0 ? 'Ödeme alınıyor' : 'Hesap özeti'}</span>
+              {config.showClock && <span className="tabular font-headline font-semibold">{fmtTime(now)}</span>}
+            </div>
+            <div className="my-auto">
+              <p className="flex items-center gap-2 text-lg text-[var(--d-panel-soft)] @lg:text-xl @2xl:text-2xl">
+                {state.paid > 0 ? 'Kalan tutar' : 'Toplam'}
+                <span className="tabular rounded-full bg-[var(--d-mint)] px-2.5 py-0.5 text-sm font-medium text-[var(--d-on-mint)] @lg:text-base @2xl:px-3 @2xl:text-lg">{count} ürün</span>
               </p>
-              <p className="tabular mt-1 whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em]" style={totalSize(amount)}>
+              <p className="tabular mt-2 whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em]" style={totalSize(amount)}>
                 {/* AsilPOS Keel: tutar iri, kuruş soluk */}
                 {amount.slice(0, -3)}
                 <span className="opacity-50">{amount.slice(-3)}</span>
               </p>
             </div>
-            {messages.length > 0 && (
-              <p key={shown} className="animate-fade border-t border-current/15 pt-4 text-base leading-snug text-[var(--d-panel-soft)] @lg:text-lg">
-                {messages[shown]}
-              </p>
+            {(state.discount > 0 || state.service > 0 || state.paid > 0) && (
+              // Döküm panelin içinde bir ton ayrı kuyu: tutarla yarışmaz. Kısmi ödemede toplam, ödenen ve dolan çubuk
+              <div className="space-y-2 rounded-2xl bg-[color-mix(in_oklab,var(--d-panel-text)_7%,transparent)] px-4 py-3 text-base @lg:px-5 @lg:py-4 @lg:text-lg @2xl:text-xl [@container(height<36rem)]:space-y-1! [@container(height<36rem)]:py-2!">
+                {state.discount > 0 && <PanelRow label="İndirim" value={`−${tl(state.discount)}`} />}
+                {state.service > 0 && <PanelRow label="Servis" value={tl(state.service)} />}
+                {state.paid > 0 && (
+                  <>
+                    <PanelRow label="Toplam" value={tl(state.total)} />
+                    <PanelRow label="Ödenen" value={tl(state.paid)} />
+                    <div aria-hidden="true" className="!mt-3 h-1.5 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--d-panel-text)_14%,transparent)] [@container(height<36rem)]:!mt-2">
+                      <div className="h-full rounded-full bg-[var(--d-mint)]" style={{ width: `${paidShare}%` }} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {(messages.length > 0 || qr) && (
+              // Kasada beklerken: karekod (yalnız yatay kapta; dikeyde liste alanını yemez) ve dönen duyuru. Alçak kapta
+              // (yatay telefon) ve dar dikey kapta (telefon) şerit hiç çizilmez: tutar kesilmez, liste daralmaz
+              <div
+                className={cn(
+                  'flex items-center gap-4 border-t border-current/15 pt-4 [@container(height<36rem)]:hidden [@container(orientation:portrait)_and_(width<40rem)]:hidden',
+                  messages.length === 0 && '[@container(orientation:portrait)]:hidden',
+                )}
+              >
+                {qr && <QrCode value={qr} label={config.qrLabel || 'Karekod'} className="size-20 rounded-xl border-0 @lg:size-24 @2xl:size-28 [@container(orientation:portrait)]:hidden" />}
+                <div className="min-w-0 flex-1 space-y-1">
+                  {qr && config.qrLabel && <p className="text-pretty text-base font-medium leading-snug @lg:text-lg @2xl:text-xl [@container(orientation:portrait)]:hidden">{config.qrLabel}</p>}
+                  {messages.length > 0 && (
+                    <p key={shown} className="animate-fade text-pretty text-base leading-snug text-[var(--d-panel-soft)] @lg:text-lg @2xl:text-xl">
+                      {messages[shown]}
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
           </section>
         </div>
@@ -251,11 +307,21 @@ export function CustomerDisplayView({
             <div className="w-full min-w-0">
               {state.kind === 'thanks' ? (
                 <>
-                  <span className="mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24 [@container(height<36rem)]:size-14!">
-                    <Check aria-hidden="true" className="size-10 stroke-[2.5] @3xl:size-12 [@container(height<36rem)]:size-7!" />
+                  {/* Onay imi yumuşak bir haleyle: düz daire yerine ışıyan mühür */}
+                  <span
+                    className="mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24 [@container(height<36rem)]:size-12!"
+                    style={{ boxShadow: '0 0 0 10px color-mix(in oklab, var(--d-mint, var(--d-accent)) 18%, transparent)' }}
+                  >
+                    <Check aria-hidden="true" className="size-10 stroke-[2.5] @3xl:size-12 [@container(height<36rem)]:size-6!" />
                   </span>
-                  <h1 className="mt-8 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em] [@container(height<36rem)]:mt-4!">{thanks}</h1>
-                  <p className="tabular mt-4 font-headline text-xl font-medium text-[var(--d-soft)] @3xl:text-[26px] [@container(height<36rem)]:mt-2!">{tl(state.total)}</p>
+                  <h1 className="mt-9 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em] [@container(height<36rem)]:mt-4!">{thanks}</h1>
+                  {/* Tutar çıplak sayı değil, ne olduğunu söyleyen hap: "Ödeme alındı" (ikram satışta, 0 TL, yazılmaz) */}
+                  {state.total > 0 && (
+                    <p className="tabular mx-auto mt-5 flex w-fit max-w-full items-center gap-2.5 rounded-full border border-[var(--d-line)] bg-[var(--d-surface)] px-5 py-2 text-lg shadow-[var(--d-card-shadow)] @3xl:text-xl [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-1! [@container(height<36rem)]:text-base!">
+                      <span className="text-[var(--d-mute)]">Ödeme alındı</span>
+                      <span className="font-headline font-semibold">{tl(state.total)}</span>
+                    </p>
+                  )}
                   {state.call && <CallNumber call={state.call} />}
                 </>
               ) : (
@@ -288,15 +354,21 @@ export function CustomerDisplayView({
           )}
         </div>
       )}
+      {/* Asil Pos imzası (sahibin isteği, 29 Kas 2026: "köşede asilpos ve asilpos.com yazsın, göze batmayan ama müşterinin
+          görebileceği gibi"): her temada ve her görünümde, kabın alt payında küçük işaret ve soluk yazı. Ayar değildir:
+          Yönetim › Müşteri ekranı'nda seçeneği yok, kapatılamaz */}
+      <p className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center text-[11px] leading-3 text-[var(--d-mute)] @3xl:bottom-1 @3xl:text-[13px] @3xl:leading-4 @6xl:text-sm">
+        <AsilPosImza />
+      </p>
     </div>
   );
 }
 
 function PanelRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="tabular flex justify-between gap-4 text-[var(--d-panel-soft)]">
-      <span>{label}</span>
-      <span>{value}</span>
+    <div className="tabular flex justify-between gap-4">
+      <span className="text-[var(--d-panel-soft)]">{label}</span>
+      <span className="font-medium">{value}</span>
     </div>
   );
 }
@@ -311,7 +383,7 @@ function CallNumber({ call }: { call: string }) {
   // Uzun kimlik ("Masa WWWWWW"): çağrı ekranındaki gibi ekranla küçülen yazı ve kırılan kelime (390 px'te taşmasın)
   const long = shown.length > 5;
   return (
-    <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(height<36rem)]:mt-4! [@container(height<36rem)]:py-3!">
+    <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(height<36rem)]:mt-3! [@container(height<36rem)]:py-2!">
       <p className="text-lg font-medium text-[var(--d-mute)] [@container(height<36rem)]:text-base!">{no ? 'Numaranız' : 'Siparişiniz'}</p>
       <p
         className={cn(
@@ -321,7 +393,8 @@ function CallNumber({ call }: { call: string }) {
       >
         {shown}
       </p>
-      <p className="mt-1 text-lg text-[var(--d-soft)] [@container(height<36rem)]:text-base!">{no ? 'Hazır olunca çağrı ekranında görünür' : 'Masanıza getirilecek'}</p>
+      {/* Bilet gibi: numara üstte, ne olacağı kesikli çizginin altında */}
+      <p className="mt-3 border-t border-dashed border-[var(--d-line)] pt-3 text-lg text-[var(--d-soft)] [@container(height<36rem)]:mt-1! [@container(height<36rem)]:pt-1! [@container(height<36rem)]:text-base!">{no ? 'Hazır olunca çağrı ekranında görünür' : 'Masanıza getirilecek'}</p>
     </div>
   );
 }

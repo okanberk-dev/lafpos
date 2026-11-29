@@ -249,6 +249,10 @@ export function SiteInbox() {
     </button>
   );
 
+  // Şeritte kısalabilen ek bilgi: tamamı `title`'da da durur (kısalan etiket üstüne gelince okunur)
+  const callNote = firstCall ? ` · ${firstCall.label} · ${tableCallReasonText(firstCall.reason)}${pending.length > 0 ? ` · ${pendingTitle(pending.length).toLocaleLowerCase('tr-TR')}` : ''}` : '';
+  const orderNote = first ? ` · #${first.no}${first.label ? ` · ${first.label}` : ''}` : '';
+
   return (
     <>
       {/* Şerit (platform şeridinin kardeşi, inboxStrip.ts): online siparişin rengi mor (Masalar ve Siparişler'de olduğu
@@ -258,30 +262,24 @@ export function SiteInbox() {
         {firstCall ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 active:brightness-95">
             <InboxBell count={total} tone="violet" />
-            <span className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
+            <span title={`${callsTitle(calls.length)}${callNote}`} className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
               {callsTitle(calls.length)}
-              <span className={STRIP_META}>
-                {' '}
-                · {firstCall.label} · {tableCallReasonText(firstCall.reason)}
-                {/* Bekleyen online sipariş de varsa listede: şerit onu da söyler */}
-                {pending.length > 0 && ` · ${pendingTitle(pending.length).toLocaleLowerCase('tr-TR')}`}
-              </span>
+              {/* Bekleyen online sipariş de varsa listede: şerit onu da söyler */}
+              <span className={STRIP_META}>{callNote}</span>
             </span>
           </button>
         ) : first ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 active:brightness-95">
             <InboxBell count={total} tone="violet" />
-            <span className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
+            <span title={`${pendingTitle(pending.length)}${orderNote}`} className={cn('min-w-0 flex-1 truncate', STRIP_TITLE)}>
               {pendingTitle(pending.length)}
-              <span className={STRIP_META}>
-                {' '}
-                · #{first.no}
-                {first.label ? ` · ${first.label}` : ''}
-              </span>
+              <span className={STRIP_META}>{orderNote}</span>
             </span>
           </button>
         ) : (
-          <span className={cn('min-w-0 flex-1 truncate pl-1', STRIP_TITLE)}>Tarayıcının sesi kapalı; uyarı çalamadı</span>
+          <span title="Tarayıcının sesi kapalı; uyarı çalamadı" className={cn('min-w-0 flex-1 truncate pl-1', STRIP_TITLE)}>
+            Tarayıcının sesi kapalı; uyarı çalamadı
+          </span>
         )}
         {unlockChip}
         {firstCall ? (

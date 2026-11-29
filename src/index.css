@@ -155,15 +155,16 @@
 
 /*
  * Açık tema: AsilPOS turuncu (29 Kasım 2026, sahibin isteği: "sitenin renkleri uygulamada da kullanılsın"; DESIGN.md
- * §0 "Renk sistemi"). Beyaz zemin, beyaz kart (zeminden saç teliyle ayrılır), sis ve kâğıt tonunda ikincil yüzeyler,
+ * §0 "Renk sistemi"). Sis beyazı zemin (#FCFCFA; 29 Kas 2026, sahibin seçimi: "mist, noktasız"; sis #FAFAF7'nin bir tık açığı: turuncu dolgu zeminde 3:1 kalır), beyaz kart (zeminden
+ * tonla ve saç teliyle ayrılır), sis ve kâğıt tonunda ikincil yüzeyler,
  * mürekkep #0D1012. Turuncu az ve yerinde: vurgu, etkin durum, ilerleme, ok halkası, dolu masa, zamanı daralan iş.
  * Mürekkep seçer ve yaptırır (ana eylem, seçili sekme). Başarı yeşil kalır; tehlike pembeye kayan kırmızı, uyarı sarı:
  * ikisi de turuncuyla karışmaz
  */
 :root {
-  /* Zemin ve yüzeyler: sayfa ve kart beyaz; ikincil yüzey sis (tablo başlığı, pasif alan), kuyu ve gruplanmış alan kâğıt */
-  --admin-bg: #ffffff;
-  --admin-stage: #ffffff;
+  /* Zemin ve yüzeyler: sayfa sis beyazı, kart beyaz; ikincil yüzey sis (tablo başlığı, pasif alan), kuyu ve gruplanmış alan kâğıt */
+  --admin-bg: #fcfcfa;
+  --admin-stage: #fcfcfa;
   --admin-surface: #ffffff;
   --admin-surface-2: #fafaf7;
   --admin-panel: #eef0ec;
@@ -260,19 +261,24 @@
   --menu-hover: var(--hover);
   --menu-active-bg: #0d1012;
   --menu-active-ink: #ffffff;
+  /* Seçili sekmenin ikonu: marka turuncusu (mürekkep hapta 6.1:1) */
+  --menu-active-icon: #ff5a1f;
   /*
-   * Marka rayı (geniş ekranın sol sütunu): beyaz ve sade, zeminden saç teliyle ayrılır (zemin de beyaz). Yazı mürekkep,
-   * ikinci yazı ve soluk yazı metin merdiveninden; seçili ekran mürekkep karo
+   * Marka rayı (geniş ekranın sol sütunu): iki temada da mürekkep panel (29 Kas 2026, sahibin seçimi: "koyu menü").
+   * Ray gece belirteçleriyle çizilir (AppShell'de `.lp-rail dark`: içindeki nokta, rozet ve avatar koyu yüzeyin
+   * tonlarını alır); buradaki değerler gecedekilerle aynıdır. Yazı adaçayı, seçili ekran bir ton açık karo, beyaz yazı
+   * ve turuncu ikon (tek vurgu)
    */
-  --rail: #ffffff;
-  --rail-bg: #ffffff;
-  --rail-line: var(--admin-border);
-  --rail-text: #0d1012;
-  --rail-soft: #3b423e;
-  --rail-mute: #5b6560;
-  --rail-active-bg: #0d1012;
+  --rail: #0d1012;
+  --rail-bg: #0d1012;
+  --rail-line: #212828;
+  --rail-text: #eef0ec;
+  --rail-soft: #9aa59f;
+  --rail-mute: #7d8782;
+  --rail-active-bg: #26292a;
   --rail-active-ink: #ffffff;
-  /* Kart: zemin de kart da beyaz; kart saç teliyle ayrılır, gölgesiz */
+  --rail-active-icon: #ff5a1f;
+  /* Kart: zemin sis, kart beyaz; kart saç teliyle de ayrılır, gölgesiz */
   --card-line: var(--admin-border);
   --card-shadow: none;
   /* Marka karosu (uygulama ikonu): gece zemini, krem harf, turuncu çekirdek; iki temada aynı */
@@ -292,7 +298,7 @@
   --shadow-action: 0 6px 16px -8px rgb(13 16 18 / 0.45);
   --glass: rgb(255 255 255 / 0.78);
   --glass-line: rgb(13 16 18 / 0.08);
-  --frost: rgb(255 255 255 / 0.82);
+  --frost: rgb(252 252 250 / 0.82);
   /* Sol sütunun ayraç çizgisi (numaralı menü, dizin): mürekkebin %12'si */
   --menu-rule: rgb(13 16 18 / 0.12);
   /* Siyah bantta (giriş, Araçlar) çok yavaş kayan dalga çizgileri (kitin --cizgi-acik'i) */
@@ -388,6 +394,8 @@ html[class~='dark'] {
   /* Seçili sekme, segment ve alt menü (AsilPOS Keel): gecede açık hap, üstünde mürekkep */
   --menu-active-bg: #eef0ec;
   --menu-active-ink: #0d1012;
+  /* Gecede seçili hap açık: ikon turuncunun koyusu (açık hapta 4:1; marka tonu 2.7:1 kalırdı) */
+  --menu-active-icon: #d6410b;
   --shadow-card: none;
   --shadow-lift: 0 2px 10px rgb(0 0 0 / 0.5);
   --shadow-pop: 0 30px 60px -20px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.08);
@@ -432,9 +440,10 @@ html[class~='dark'] {
   --admin-signal: var(--admin-primary-ink);
   --admin-signal-soft: var(--admin-primary-soft);
   --admin-signal-line: var(--admin-primary-line);
-  --admin-blue: #8cb4ff;
-  --admin-blue-soft: #162544;
-  --admin-blue-line: #3f5aa6;
+  /* Durum mavisi gecede sitenin camgöbeği (29 Kas 2026: bar ekranında "hazırlanıyor"; bilgi rengiyle tek ton) */
+  --admin-blue: #2fd6ff;
+  --admin-blue-soft: #122c33;
+  --admin-blue-line: #1f6272;
   --admin-gold: #f2c94c;
   --admin-gold-fill: #f2c94c;
   --admin-gold-ink: #2e2113;
@@ -470,15 +479,16 @@ html[class~='dark'] {
   --admin-chart-line: #ff5a1f;
   --chart-soft: var(--k-chart-bar);
   --chart-on-accent: #0d1012;
-  /* Marka rayı gecede kartla aynı yüzey; yazı kâğıt beyazı, seçili karo açık hap üstünde mürekkep */
+  /* Marka rayı gecede kartla aynı yüzey (açık temada da aynı mürekkep panel); yazı adaçayı, seçili karo bir ton açık,
+     beyaz yazı ve turuncu ikon */
   --rail: #0d1012;
   --rail-bg: #0d1012;
   --rail-text: #eef0ec;
-  --rail-soft: #bcbfbc;
-  --rail-mute: #9aa59f;
-  --rail-active-bg: #eef0ec;
-  --rail-active-ink: #0d1012;
-  --rail-active-icon: #eef0ec;
+  --rail-soft: #9aa59f;
+  --rail-mute: #7d8782;
+  --rail-active-bg: #26292a;
+  --rail-active-ink: #ffffff;
+  --rail-active-icon: #ff5a1f;
   /* Kart saç teliyle ayrılır: yüzey üstündeki kart da, zemindeki kart da (ton farkı tek başına yetmez) */
   --card-line: var(--admin-border);
   /* Marka karosu gecede bir ton açık: rayın yüzeyinden ayrışır */
@@ -1051,7 +1061,7 @@ html[class~='dark'] {
       /* İçerik rayın yuvarlak kutusundan taşmaz (dar rayda uzun yazı, alçak ekranda dip) */
       overflow: hidden;
       background: var(--rail-bg);
-      /* Rayı kart gibi saç teli çizer (açıkta zemin de ray da beyaz, gecede ton farkı az); iç gölge kutuyu büyütmez */
+      /* Rayı kart gibi saç teli çizer (gecede zeminle ton farkı az); iç gölge kutuyu büyütmez */
       box-shadow: inset 0 0 0 1px var(--rail-line);
       color: var(--rail-text);
       --focus: var(--k-ink);
@@ -1168,10 +1178,9 @@ html[class~='dark'] {
   .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon {
     background: transparent;
   }
-  .dark .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon {
-    background: var(--rail-active-icon);
-  }
+  /* Seçili ekranın ikonu marka turuncusu: rayda tek vurgu (karo #26292a üstünde 4.7:1) */
   .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon > svg {
+    color: var(--rail-active-icon);
     stroke-width: 2.1;
   }
   .lp-rail-item:is([aria-current='page'], [data-on]):focus-visible {
@@ -1787,8 +1796,16 @@ html[class~='dark'] {
     color: var(--menu-active-ink);
     font-weight: 600;
   }
-  .lp-menu-item:is([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']) > :is(svg, .n) {
+  .lp-menu-item:is([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']) > .n {
     color: var(--menu-active-ink);
+  }
+  /* Seçili sekmenin ikonu marka turuncusu (29 Kas 2026): hap mürekkep kalır, vurguyu ikon taşır (rayın seçimiyle aynı dil) */
+  .lp-menu-item:is([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']) > svg {
+    color: var(--menu-active-icon);
+  }
+  /* Seçili olmayan sekme zeminde saç teliyle çizilir (beyaz hap sis zeminde tonla seçilmez); kart içinde çizgi kalkar */
+  .lp-menu-item:not([aria-current='page'], [aria-current='true'], [aria-selected='true'], [aria-pressed='true']) {
+    box-shadow: inset 0 0 0 1px var(--k-tab-line);
   }
   .lp-menu-item:focus-visible {
     outline-offset: 2px;
@@ -1813,6 +1830,8 @@ html[class~='dark'] {
       gap: 2px;
       overflow: visible;
       padding: 0;
+      /* Sütun menüde satır düzdür (zemin saydam): hapın saç teli çizilmez */
+      --k-tab-line: transparent;
     }
     :where(.lp-menu-col) .lp-menu-item {
       display: flex;

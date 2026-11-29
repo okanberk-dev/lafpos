@@ -124,6 +124,9 @@ function PendingStrip({ waitingOrders, cancelOrders, settings }: { waitingOrders
   const pending = [...waitingOrders, ...cancelOrders];
   const first = pending[0]!;
   const waiting = waitingOrders.length;
+  const headline = waiting === 0 ? 'Platform iptal etti: kasadaki ödemeyi geri alın' : waiting === 1 ? 'Platform siparişi onay bekliyor' : `${waiting} platform siparişi onay bekliyor`;
+  const cancelNote = waiting > 0 && cancelOrders.length > 0 ? ` · ${cancelOrders.length} iptal: ödemeyi geri alın` : '';
+  const orderNote = ` · ${PLATFORM_LABEL[first.platform]} ${first.payload.code} · ${tl(first.payload.customerTotal)}`;
   return (
     <>
       {/* Şerit (inboxStrip.ts): zamanı daralan iş sakin bir bildirim kartında; kartın yüzeyinde çok hafif turuncu yıkama,
@@ -132,14 +135,12 @@ function PendingStrip({ waitingOrders, cancelOrders, settings }: { waitingOrders
       <button type="button" onClick={() => setOpen(true)} className={cn('group transition-[border-color,filter] duration-150 hover:border-[var(--admin-signal-line)] active:brightness-[0.97]', strip('signal'))}>
         {/* Zil: yeni sipariş gelince sallanır, rozetin rakamı döner (bekleyen ve iptal edilen) */}
         <InboxBell count={pending.length} tone="signal" />
-        {/* Telefonda ileti kısalmaz, alt satıra iner (şerit uzar); geniş ekranda tek satır, sığmayan ek bilgi kısalır */}
-        <span className={cn('min-w-0 flex-1 leading-tight sm:truncate', STRIP_TITLE)}>
-          {waiting === 0 ? 'Platform iptal etti: kasadaki ödemeyi geri alın' : waiting === 1 ? 'Platform siparişi onay bekliyor' : `${waiting} platform siparişi onay bekliyor`}
-          {waiting > 0 && cancelOrders.length > 0 && <span className={STRIP_META}> · {cancelOrders.length} iptal: ödemeyi geri alın</span>}
-          <span className={cn(STRIP_META, 'max-sm:hidden')}>
-            {' '}
-            · {PLATFORM_LABEL[first.platform]} {first.payload.code} · {tl(first.payload.customerTotal)}
-          </span>
+        {/* Telefonda ileti kısalmaz, alt satıra iner (şerit uzar); geniş ekranda tek satır, sığmayan ek bilgi kısalır:
+            kısalan iletinin tamamı `title`'da (dar tablette "onay bekliyor" kırpılınca üstüne gelince okunur) */}
+        <span title={`${headline}${cancelNote}${orderNote}`} className={cn('min-w-0 flex-1 leading-tight sm:truncate', STRIP_TITLE)}>
+          {headline}
+          {cancelNote && <span className={STRIP_META}>{cancelNote}</span>}
+          <span className={cn(STRIP_META, 'max-sm:hidden')}>{orderNote}</span>
         </span>
         {first.expiresAt && first.status === 'bekliyor' && !first.announced && !first.payload.preAccepted && <Countdown expiresAt={first.expiresAt} now={now} short chip />}
         <span className={cn(stripAction('signal'), 'max-[22.5rem]:hidden')}>

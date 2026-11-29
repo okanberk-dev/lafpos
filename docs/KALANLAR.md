@@ -215,6 +215,15 @@ Son güncelleme: 29 Kasım 2026.
   `docs/03-ENTEGRASYON.md` §4b "Paket servis bağlantıları", `docs/PAKET-PLATFORMLARI.md` "Anahtarlar Asil yönetim
   panelinden", `tests/platform-anahtar-panel.test.ts`. Panel payı: lafmaliyet #209 (panel önce yayına girer).
 
+- **29 Kasım 2026: yazarkasada eşlenmemiş KDV oranı cihazdan kendiliğinden eşlenir, kısım yoksa ne yapılacağı yazar.**
+  Sahibin bildirimi (Tuzla Köşk, Token kablolu): %20'li ürün satılırken "Cihazda %20 KDV kısmı eşlenmemiş". Satışta
+  eşlenmemiş (ya da cihazla çelişen) oran için cihazın kısımları okunur (en sık 60 sn'de bir), oranı tutan kısım
+  eşlemeye ve denetime yazılır, satış sürer; kısım yoksa sepet gitmez ve ileti cihazın kısımlarını sayar. Oran tek
+  yardımcıdan (`kisimOrani`: ×100, tam yüzde ve "20.00"; bilinmeyen null). Yazarkasa POS kartı cihazın kısımlarını ve
+  menünün her oranını gösterir, "Cihazdan yeniden oku" ve "Kurulumu yap" kartta; uyarı Genel bakış'ta ve Ürünler
+  formunda. Pavo'da %0/%1'li ürün önceden uyarılır; POS'tan alınan yemek kartının uygulaması cihazda yoksa sepet gitmez
+  (`docs/04-YAZARKASA.md` §9.4, §8.2).
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
@@ -238,6 +247,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internet
   satırları yapıştır"a bağlantı satırları (aşağıda; "deneme bittikten sonra" notlu satırlar o an atlanır). Genel
   bakış'taki Kurulum kartı adımları sırayla gösterir. İlk gerçek Windows'ta bakılacak: kaydedince bekçinin sunucuyu
   birkaç saniyede yeniden başlattığı ve ekranın "yeni bilgilerle açıldı" dediği.
+- **Tuzla'da ilk %20'li satış (29 Kasım 2026):** Yönetim › Yazarkasa POS › "KDV oranı → cihazdaki kısım" kartında
+  "Cihazın bildirdiği kısımlar" listesine bakın (cihaz bağlıyken; boşsa "Cihazdan yeniden oku"). %20'li kısım yoksa
+  ya da %18 görünüyorsa Token yetkili servisine %20 KDV'li kısım tanımlatın; sonra "Cihazdan yeniden oku" (ya da ilk
+  %20'li satış) kendiliğinden eşler, kartta %20 "Eşli" olmalı ve denetim kaydında "%20 KDV → kısım N, cihazın
+  kısımlarından eşlendi" görünmeli. Küçük bir %20'li satışta cihaz fişinde KDV %20 yazmalı. Listede %20 varken eşlenmiyorsa
+  kısmın oranı tanınmayan biçimde geliyordur ("oran okunamadı: …" yazar): o değeri bildirin.
 - **Pavo:** Yönetim › Yazarkasa POS › Pavo › "Cihazı ağda ara" (ya da IP), seri no, Kaydet, Eşleştir; küçük bir
   deneme satışı ve "Cihazın son yanıtları". Ağda aramanın gerçek N86'yı bulduğu ilk kurulumda görülür.
 - **Fiş yazıcısı:** yazıcı USB ile takılı ve sürücüsü kurulu; kasa ekranını kapatıp açınca Ayarlar ve yedek › Fiş
