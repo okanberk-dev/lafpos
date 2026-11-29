@@ -3,6 +3,7 @@ import { SlidersHorizontal, Star, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tlShort } from '@shared/money';
 import { searchProducts } from '@shared/urun-arama';
+import { siteMenuIdOf } from '@shared/urun-kaynagi';
 import type { ProductDTO, Size } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
@@ -81,7 +82,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
   const current = categoryId === FAVORITES && !showFavorites ? (categories[0]?.id ?? '') : categoryId;
 
   // Arama: Türkçe karakter ve yazım hatası toleranslı, Türkçe ↔ İngilizce karşılıklı, ikizler tek sonuç (shared/urun-arama.ts)
-  const found = useMemo(() => searchProducts(visible.map((p) => ({ ...p, site: p.extSource === 'laffogato' })), q), [q, visible]);
+  const found = useMemo(() => searchProducts(visible.map((p) => ({ ...p, site: !!siteMenuIdOf(p) })), q), [q, visible]);
   // En çok satanlar: son 7 günün satışına göre, her zaman açık (arama yokken ızgaranın üstünde)
   const top = useQuery({ queryKey: ['top-products'], queryFn: () => get<{ ids: string[] }>('/top-products?days=7'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const topProducts = useMemo(() => (top.data?.ids ?? []).map((id) => visible.find((p) => p.id === id)).filter((p): p is ProductDTO => !!p).slice(0, 6), [top.data, visible]);

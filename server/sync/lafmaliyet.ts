@@ -99,17 +99,20 @@ export function addonsOf(options: SelectedOption[]): { key: AddonKey; qty: numbe
   return out;
 }
 
-/** Eklerin site kimlikleri: önce sabit kimlik (yerelde varsa), yoksa `extras` kategorisinde ada göre */
+/**
+ * Eklerin site kimlikleri: önce sabit kimlik (yerelde varsa), yoksa `extras` kategorisinde ada göre. Siteye bağlı ürün
+ * site kimliği (`site_menu_id`) dolu olandır; ürünü sitenin ya da Asil yönetim panelinin yönetmesi fark etmez
+ */
 export function addonSiteIds(): Record<AddonKey, string | null> {
   const linked = db
-    .select({ name: schema.products.name, extId: schema.products.extId, categoryKey: schema.categories.extKey })
+    .select({ name: schema.products.name, siteMenuId: schema.products.siteMenuId, categoryKey: schema.categories.extKey })
     .from(schema.products)
     .innerJoin(schema.categories, eq(schema.categories.id, schema.products.categoryId))
-    .where(eq(schema.products.extSource, 'laffogato'))
+    .where(isNotNull(schema.products.siteMenuId))
     .all();
-  const ids = new Set(linked.map((p) => p.extId));
+  const ids = new Set(linked.map((p) => p.siteMenuId));
   const extras = linked.filter((p) => p.categoryKey === 'extras');
-  const find = (key: AddonKey, re: RegExp) => (ids.has(ADDON_SITE_IDS[key]) ? ADDON_SITE_IDS[key] : (extras.find((e) => re.test(e.name.toLocaleLowerCase('tr-TR')))?.extId ?? null));
+  const find = (key: AddonKey, re: RegExp) => (ids.has(ADDON_SITE_IDS[key]) ? ADDON_SITE_IDS[key] : (extras.find((e) => re.test(e.name.toLocaleLowerCase('tr-TR')))?.siteMenuId ?? null));
   return { extraShot: find('extraShot', /shot/), syrup: find('syrup', /şurup|syrup/), milk: find('milk', /süt/) };
 }
 
@@ -1567,9 +1570,9 @@ export async function pullCosts() {
   tx((t) => {
     setSyncState('lafmaliyet.costs', { at: Date.now(), map, lastError: null, lastErrorAt: null } satisfies CostsState);
     // Tek boy ve M maliyeti ürünün kendi alanına da yazılır (menü ekranında gösterim için); `products.cost` önbellektir
-    const products = t.select({ id: schema.products.id, extId: schema.products.extId, cost: schema.products.cost }).from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all();
+    const products = t.select({ id: schema.products.id, siteMenuId: schema.products.siteMenuId, cost: schema.products.cost }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all();
     for (const p of products) {
-      const cost = map[`${p.extId}:M`] ?? null;
+      const cost = map[`${p.siteMenuId}:M`] ?? null;
       if (cost !== p.cost) t.update(schema.products).set({ cost }).where(eq(schema.products.id, p.id)).run();
     }
   });

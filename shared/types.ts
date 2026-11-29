@@ -87,6 +87,9 @@ export interface CategoryDTO {
   active: boolean;
 }
 
+/** Ürünü (ve kategoriyi) kim yönetiyor: site eşitlemesi ya da Asil yönetim paneli; kasada açılanın kaynağı boştur */
+export type ProductSource = 'laffogato' | 'panel';
+
 export interface ProductDTO {
   id: string;
   categoryId: string;
@@ -110,8 +113,13 @@ export interface ProductDTO {
   barcode: string | null;
   isService: boolean;
   portionsLeft: number | null;
-  extSource: 'laffogato' | null;
+  extSource: ProductSource | null;
   extId: string | null;
+  /**
+   * laffogato.net kaleminin kimliği (kaynak ne olursa olsun); siteye bağlı değilse null. Bu alanı tanımayan eski bir
+   * sunucunun yanıtında yoktur: `siteMenuIdOf` (shared/urun-kaynagi.ts) o zaman kaynağa bakar
+   */
+  siteMenuId?: string | null;
   posName: string | null;
   /** Yalnız rapor.maliyet yetkisi olana dolu gelir */
   cost?: number | null;

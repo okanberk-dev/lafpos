@@ -4,7 +4,7 @@ import type { Role } from '@shared/permissions';
 import type { Permission } from '@shared/permissions';
 import type { OrderTotals } from '@shared/order-calc';
 import type { PlatformId, PlatformOrderPayload, PlatformOrderStatus } from '@shared/platforms';
-import type { CompKind, CompPersonKind, SelectedOption, ZField, ZSummary } from '@shared/types';
+import type { CompKind, CompPersonKind, ProductSource, SelectedOption, ZField, ZSummary } from '@shared/types';
 import type { RoomBookingSnapshot } from '@shared/karaoke';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 
@@ -172,7 +172,8 @@ export const categories = sqliteTable(
     stationId: text('station_id').references(() => stations.id, { onDelete: 'set null' }),
     /** İçecek seçenekleri (süt, şurup…) bu kategorideki ürünlere bağlansın mı */
     customizable: bool('customizable').notNull().default(true),
-    extSource: text('ext_source').$type<'laffogato'>(),
+    /** Kategorinin kaynağı: 'laffogato' (site), 'panel' (Asil yönetim paneli) ya da boş (kasada açıldı) */
+    extSource: text('ext_source').$type<ProductSource>(),
     extKey: text('ext_key'),
   },
   (t) => [uniqueIndex('categories_ext_idx').on(t.extSource, t.extKey)],
@@ -219,15 +220,31 @@ export const products = sqliteTable(
     portionsLeft: integer('portions_left'),
     /** Maliyet (kuruş) — lafmaliyet'ten; yalnız rapor.maliyet yetkisi görür */
     cost: integer('cost'),
-    extSource: text('ext_source').$type<'laffogato'>(),
+    /** Ürünü kim yönetiyor: 'laffogato' (site eşitlemesi), 'panel' (Asil yönetim paneli) ya da boş (kasada açıldı) */
+    extSource: text('ext_source').$type<ProductSource>(),
+    /** Ürünün kaynağındaki kimliği (`extSource` ile birlikte tekil) */
     extId: text('ext_id'),
+    /**
+     * laffogato.net kaleminin kimliği (`mnu-0011`), kaynak ne olursa olsun: online sipariş kalemi, adisyon kaleminin
+     * `extProductId`'si, Tükendi yazımı, gün sonu satırı ve maliyet bununla eşleşir. Dolu olanlar tekildir: aynı site
+     * kalemi iki üründe olamaz. Siteden gelen üründe `extId`'nin kopyası (açılışta doldurulur: server/db/site-kimligi.ts)
+     */
+    siteMenuId: text('site_menu_id'),
+    /** Asil yönetim panelindeki kalemin son uygulanan sürümü (panel eşitlemesi yazar) */
+    extRev: integer('ext_rev'),
+    /** Şubenin menüsünden kaldırıldığı an (ms); boşsa menüde */
+    extRemovedAt: integer('ext_removed_at'),
     /** Sitedeki son bilinen değerlerin özeti: değişiklik önizlemesi için */
     extHash: text('ext_hash'),
     syncedAt: integer('synced_at'),
     createdAt: integer('created_at').notNull().default(nowMs),
     updatedAt: integer('updated_at').notNull().default(nowMs),
   },
-  (t) => [uniqueIndex('products_ext_idx').on(t.extSource, t.extId), index('products_category_idx').on(t.categoryId)],
+  (t) => [
+    uniqueIndex('products_ext_idx').on(t.extSource, t.extId),
+    uniqueIndex('products_site_menu_idx').on(t.siteMenuId).where(sql`site_menu_id IS NOT NULL`),
+    index('products_category_idx').on(t.categoryId),
+  ],
 );
 
 export const optionGroups = sqliteTable(

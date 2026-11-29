@@ -85,9 +85,12 @@ export function posNamesOf(product: { name: string; posName: string | null; pric
   return sizes.map((size) => ({ size, name: posNameOf(product, size, suffix) }));
 }
 
-/** lafmaliyet'in satır anahtarı: siteye bağlı üründe kalem + boy; yerel üründe ikisi de null */
-export function posSlotOf(extProductId: string | null, size: PosSize): 'M' | 'L' | null {
-  return extProductId ? (size === 'L' ? 'L' : 'M') : null;
+/**
+ * lafmaliyet'in satır anahtarı: siteye bağlı üründe kalem + boy; site kimliği olmayan üründe ikisi de null. Kimlik
+ * ürünün `site_menu_id`'sidir (adisyon kaleminde satış anında dondurulan `extProductId`), ürünün kaynağı değil
+ */
+export function posSlotOf(siteMenuId: string | null, size: PosSize): 'M' | 'L' | null {
+  return siteMenuId ? (size === 'L' ? 'L' : 'M') : null;
 }
 
 /**

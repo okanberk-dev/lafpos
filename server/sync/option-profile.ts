@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { db, schema, tx } from '../db/client';
 import { getSyncState, setSyncState } from '../lib/settings';
 
@@ -93,13 +93,13 @@ export function upgradeOptionProfiles(): number {
         .map((g) => [g.id, g.key]),
     );
     const categories = new Map(t.select({ id: schema.categories.id, key: schema.categories.extKey }).from(schema.categories).all().map((c) => [c.id, c.key ?? '']));
-    for (const p of t.select().from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all()) {
+    for (const p of t.select().from(schema.products).where(isNotNull(schema.products.siteMenuId)).all()) {
       const links = t.select().from(schema.productOptionGroups).where(eq(schema.productOptionGroups.productId, p.id)).all().filter((l) => keyOf.has(l.groupId));
       const keys = new Set(links.map((l) => keyOf.get(l.groupId)!));
       const all = SITE_GROUP_KEYS.every((k) => keys.has(k));
-      const seededTurkish = p.extId === 'mnu-0019' && keys.size === SITE_GROUP_KEYS.length - 1 && !keys.has('sugar');
+      const seededTurkish = p.siteMenuId === 'mnu-0019' && keys.size === SITE_GROUP_KEYS.length - 1 && !keys.has('sugar');
       if (!all && !seededTurkish) continue;
-      const wanted = new Set(siteGroupsFor(categories.get(p.categoryId) ?? '', p.extId ?? ''));
+      const wanted = new Set(siteGroupsFor(categories.get(p.categoryId) ?? '', p.siteMenuId ?? ''));
       const drop = links.filter((l) => !wanted.has(keyOf.get(l.groupId)!));
       for (const l of drop) t.delete(schema.productOptionGroups).where(and(eq(schema.productOptionGroups.productId, p.id), eq(schema.productOptionGroups.groupId, l.groupId))).run();
       if (drop.length) changed.push(p.name);

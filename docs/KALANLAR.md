@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 29 Kasım 2026 (akşam).
+Son güncelleme: 30 Kasım 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -244,6 +244,17 @@ Son güncelleme: 29 Kasım 2026 (akşam).
   görünen yazıda (`code` hariç; adres ve `LAFMALIYET_URL` gibi kimlikler sayılmaz) eski adı hata sayar
   (`e2e/lib.mjs` `oldNameTexts`), birim testi yetki, ayar ve SSS metinlerini denetler (`tests/asil-paneli-adi.test.ts`).
 
+- **30 Kasım 2026: ürünlerin site kimliği ayrı sütunda (`products.site_menu_id`); menünün panelden alınmasına hazırlık**
+  (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §4.1, adım K1). Davranış aynı: kasada, sitede ve panelde görünen
+  hiçbir şey değişmedi. Göç 0028 üç boş sütun (`site_menu_id`, `ext_rev`, `ext_removed_at`) ve dolu `site_menu_id` için
+  tekil dizin ekler; kurulu kasada sütunu sunucu açılışı doldurur (`server/db/site-kimligi.ts`: siteden gelen üründe
+  boşsa `ext_id`; ikinci açılışta yazacak satır yok). Online sipariş kalemi, adisyon kaleminin `extProductId`'si, Tükendi
+  yazımı ve giden kutusu, gün sonu satırı, maliyet, ek kimlikleri, seçenek profili ve satış adı çakışması artık bu
+  sütunu okur; site eşitlemesi sütunu yazar, kimliği başka kaynaktan bir ürün taşıyorsa ikizini açmaz. `extSource`
+  `'panel'` değerini de alabilir (henüz hiçbir kod yazmaz). `ext_rev` ve `ext_removed_at` yalnız sütun. Belge:
+  `docs/03-ENTEGRASYON.md` §1 ve §2.2 "Site kimliği"; test: `tests/urun-kaynagi.test.ts`. Geri alma: squash geri alınır,
+  sütunlar boş ve zararsız kalır (eski sürüm okumaz).
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
@@ -392,6 +403,12 @@ PAVO_SERIAL=<cihazın seri numarası>
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K2.** K1
+  (site kimliği sütunu) bitti. K2: panel menü eşitlemesi (`server/sync/panel-menu.ts`), `karma` kipi, bağlantı
+  yanıtındaki `menu` alanı, `'panel'` kaynaklı ürünün kasada düzenlenmesinin kapanması; panelin menü ucuna (P2) bağlı,
+  sahte panelle paralel yazılabilir. K1'den kalan ve K2'ye bırakılan: "bu alan kasada değişir mi" sorusu
+  (`server/routes/admin.ts` `synced_field`, `src/pages/admin/MenuAdmin.tsx`) hâlâ `extSource`'a bakar; `ext_removed_at`
+  süzgeçleri K8'de.
 - **Tasarımda küçük kalan:** "Kısmen ödendi" pembesi (`--admin-hue-rose`) tehlike kırmızısına yakın; ayrı bir ton seçilebilir.
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i

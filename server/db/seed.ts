@@ -125,7 +125,7 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
     const turkishCoffee = t
       .select({ id: schema.products.id })
       .from(schema.products)
-      .where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, 'mnu-0019')))
+      .where(eq(schema.products.siteMenuId, 'mnu-0019'))
       .get();
     if (turkishCoffee) {
       const siteSugar = t

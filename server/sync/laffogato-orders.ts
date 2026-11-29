@@ -236,13 +236,14 @@ export function upsertOnlineOrders(
       openDay?.id ??
       t.select({ id: schema.businessDays.id }).from(schema.businessDays).where(eq(schema.businessDays.date, businessDate(paidAt))).orderBy(desc(schema.businessDays.zNo)).get()?.id ??
       latest.id;
-    const products = t.select().from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all();
+    // Site kalemi ürünle site kimliği üstünden eşleşir: ürünü site de yönetse panel de, online sipariş kalemi onu bulur
+    const products = t.select().from(schema.products).where(isNotNull(schema.products.siteMenuId)).all();
     const categories = new Map(t.select().from(schema.categories).all().map((c) => [c.id, c]));
     const stations = t.select().from(schema.stations).where(eq(schema.stations.active, true)).orderBy(asc(schema.stations.sort)).all();
     const fallbackStation = stations.find((s) => s.kind === 'bar')?.id ?? stations.find((s) => s.kind === 'mutfak')?.id ?? null;
     /** Kalemin ürünü, KDV'si ve istasyonu: ürün AsilPOS'ta yoksa ya da istasyonsuzsa barın istasyonu */
     const resolve = (menuItemId: string | null, productId: string | null = null) => {
-      const p = (productId ? products.find((x) => x.id === productId) : undefined) ?? (menuItemId ? products.find((x) => x.extId === menuItemId) : undefined);
+      const p = (productId ? products.find((x) => x.id === productId) : undefined) ?? (menuItemId ? products.find((x) => x.siteMenuId === menuItemId) : undefined);
       const cat = p ? categories.get(p.categoryId) : undefined;
       return { product: p, stationId: p?.stationId ?? cat?.stationId ?? fallbackStation };
     };
@@ -650,14 +651,14 @@ type ProductRow = typeof schema.products.$inferSelect;
  * biliniyorsa istek hiç denenmez: kasiyer her dokunuşta 8 sn'lik zaman aşımını beklemez. Sitenin açık reddi (4xx) her
  * durumda 502. Bağlı değilse, adres ya da anahtar yoksa istek gitmez, sonuç bunu söyler.
  */
-export async function writeSiteAvailability(p: Pick<ProductRow, 'extSource' | 'extId'>, active: boolean, actorName: string, opts: { queueOffline?: boolean } = {}): Promise<SiteWrite> {
-  if (p.extSource !== 'laffogato' || !p.extId) return 'bagli_degil';
+export async function writeSiteAvailability(p: Pick<ProductRow, 'siteMenuId'>, active: boolean, actorName: string, opts: { queueOffline?: boolean } = {}): Promise<SiteWrite> {
+  if (!p.siteMenuId) return 'bagli_degil';
   if (!siteLinked()) return 'baglanti_yok';
   if (!configured()) return 'anahtar_yok';
   // Son dış istek ağ hatası aldı: internetin dönüşü TCP denemesiyle ya da başka bir isteğin yanıtıyla anlaşılır, giden
   // kutusu o zaman gönderir (server/sync/catch-up.ts). Siteye yeni bir istek gitmez (AGENTS.md kural 6)
   if (opts.queueOffline && internetState().state === 'yok') return 'kuyrukta';
-  const res = await signedFetch(env.laffogatoPanelSecret, 'POST', new URL(`${env.laffogatoUrl}/api/panel/menu`), { id: p.extId, isActive: active, actor: actorName.slice(0, 80), branch: siteBranch() }).catch(() => null);
+  const res = await signedFetch(env.laffogatoPanelSecret, 'POST', new URL(`${env.laffogatoUrl}/api/panel/menu`), { id: p.siteMenuId, isActive: active, actor: actorName.slice(0, 80), branch: siteBranch() }).catch(() => null);
   // İnternet yok ya da site geçici olarak yanıt vermiyor: çağıran isterse yazım kuyruğa girer (kalıcı ret girmez)
   const offline = !res || res.status >= 500 || res.status === 429;
   if (offline && opts.queueOffline) return 'kuyrukta';
@@ -700,7 +701,7 @@ export function setAvailability(productId: string, active: boolean, actor: { nam
       // Kuyruktaki yazım aynı ürünün bekleyen yazımının yerini alır. Siteye doğrudan yazıldıysa (ya da siteye hiç
       // gitmeyecekse) bekleyen yazım eskidi, iki yönde de düşer: site aynı değişikliği iki kez almaz
       if (site === 'kuyrukta') enqueueSiteAvailability(t, p, active, actor.name);
-      else dropSiteSoldOut(t, p.extId);
+      else dropSiteSoldOut(t, p.siteMenuId);
       fx.audit(t, {
         action: active ? 'product.available' : 'product.sold_out',
         entity: 'product',
