@@ -20,12 +20,13 @@ interface ConnView {
   available: boolean;
   restart: 'otomatik' | 'elle' | null;
   pending: boolean;
-  groups: { id: string; fields: { key: string; set: boolean; value: string | null; source?: 'bulut' | 'yerel' }[] }[];
+  groups: { id: string; fields: { key: string; set: boolean; value: string | null; source?: 'bulut' | 'panel' | 'yerel' }[] }[];
   /**
    * Platform anahtarlarının buluttan son çekimi (#75 İş 2): bu şube için son başarılı çekim, son denemenin sonucu,
-   * kasanın şube etiketi (Vercel adındaki ŞUBE; geçersizse null) ve AsilPOS Uzaktan'ın kurulu olup olmadığı
+   * kasanın şube etiketi (Vercel adındaki ŞUBE; geçersizse null) ve AsilPOS Uzaktan'ın kurulu olup olmadığı. `panelAt`:
+   * Asil yönetim panelinden son alım (eski sunucu göndermez)
    */
-  bulut?: { at: number | null; ok: boolean | null; error: string | null; sube: string | null; uzaktan: boolean; subeAnahtari?: SubeAnahtari };
+  bulut?: { at: number | null; ok: boolean | null; error: string | null; sube: string | null; uzaktan: boolean; subeAnahtari?: SubeAnahtari; panelAt?: number | null };
   /** Şube kurulumu (server/sync/kurulum-kodu.ts `kurulumGorunumu`); eski sunucu göndermez */
   kurulum?: KurulumView;
 }
@@ -85,16 +86,22 @@ function subeLine(groupId: string, bulut: ConnView['bulut']): string {
   return `Şube: ${bulut.sube} · Vercel'de ${groupId.toUpperCase()}_${bulut.sube}_… adıyla`;
 }
 
+/** Asil yönetim panelinin adı (kaynak satırı; Şube ayarları › Paket servis bağlantıları'ndan girilir) */
+export const PANEL_KAYNAGI = 'Asil yönetim paneli';
+
 /**
- * Platform kartında anahtarların kaynağı: bulut (Vercel'deki AsilPOS Uzaktan, yalnız bu şubenin adıyla girilenler) ya da
- * yerel, ve son çekimin saati. İkisi de yoksa "Bu şubede tanımlı değil" yalnız bu şube için son çekim başarılıysa
+ * Platform kartında anahtarların kaynağı: Asil yönetim paneli (Şube ayarları › Paket servis bağlantıları; platformda
+ * değeri varsa önce gelir), bulut (Vercel'deki AsilPOS Uzaktan, yalnız bu şubenin adıyla girilenler) ya da yerel, ve son
+ * alımın saati. Hiçbiri yoksa "Bu şubede tanımlı değil" yalnız bu şube için son çekim başarılıysa
  * (Marina'da Trendyol yok); hiç çekilmediyse, son çekim olmadıysa, Uzaktan kurulu değilse ya da şube geçersizse nedeni yazar
  */
-function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
+export function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
+  const fromPanel = state.some((s) => s.source === 'panel');
   const fromCloud = state.some((s) => s.source === 'bulut');
   const fromLocal = state.some((s) => s.source === 'yerel');
   const error = bulut?.ok === false && bulut.error ? bulut.error : null;
   const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+  if (fromPanel) return line(fromLocal ? `Kaynak: ${PANEL_KAYNAGI} ve yerel` : `Kaynak: ${PANEL_KAYNAGI}`, bulut?.panelAt ? `son alım ${fmtTime(bulut.panelAt)}` : null);
   if (fromCloud || fromLocal) {
     const source = fromCloud && fromLocal ? 'Kaynak: bulut ve yerel' : fromCloud ? 'Kaynak: bulut' : 'Kaynak: yerel';
     const at = !bulut?.uzaktan ? 'AsilPOS Uzaktan kurulu değil' : bulut.at ? `son çekim ${fmtTime(bulut.at)}` : 'buluttan henüz çekilmedi';
@@ -190,7 +197,7 @@ function GroupCard({ group, state, editable, onSaved, bulut }: { group: ConnGrou
         {group.fields.map((f) => {
           const st = fieldOf(f.key);
           const secret = f.kind === 'secret';
-          const cloud = st?.source === 'bulut';
+          const cloud = st?.source === 'bulut' || st?.source === 'panel';
           return (
             <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key] ?? null}>
               {(() => {
@@ -202,7 +209,7 @@ function GroupCard({ group, state, editable, onSaved, bulut }: { group: ConnGrou
                     if (errors[f.key]) setErrors({ ...errors, [f.key]: '' });
                   },
                   disabled: !editable || !!busy,
-                  placeholder: cloud ? 'Buluttan · tanımlı' : secret ? (st?.set ? 'Tanımlı · değiştirmek için yazın' : 'Tanımlı değil') : (f.placeholder ?? ''),
+                  placeholder: cloud ? (st?.source === 'panel' ? 'Panelden · tanımlı' : 'Buluttan · tanımlı') : secret ? (st?.set ? 'Tanımlı · değiştirmek için yazın' : 'Tanımlı değil') : (f.placeholder ?? ''),
                   autoCapitalize: 'none',
                   spellCheck: false,
                   className: 'font-mono text-[13px]',

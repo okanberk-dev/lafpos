@@ -9,6 +9,7 @@ import { kasaSubesi } from '../lib/sube';
 import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { envDegeri, yeniAdlarla } from '@shared/pos-env';
+import { applyPanelKeys } from './platform-anahtar';
 
 /**
  * Kasanın Uzaktan ve site bağlantısı ladmin'den (docs/03-ENTEGRASYON.md §4b "Anahtar değişimi"): kasa 10 dakikada bir
@@ -17,6 +18,10 @@ import { envDegeri, yeniAdlarla } from '@shared/pos-env';
  * yazılır; bekçi sunucuyu yeni ayarlarla yeniden başlatır. Böylece anahtar değişiminde satış günü bozulmaz. Yalnız kasada
  * zaten tanımlı olan bağlantı güncellenir: kapalı tutulan bağlantı (ör. açılış sırası beklenen site) kendiliğinden
  * açılmaz; yeni kasa bağlantılarını kurulum kodundan alır (kurulum-kodu.ts).
+ *
+ * Aynı yanıtın `platform` bölümü (paket servis anahtarları, Asil yönetim panelinden; docs/03-ENTEGRASYON.md §4b) ayrı
+ * yoldan gider: bekletilmez, ayarlar dosyasına yazılmaz, hemen uygulanır (server/sync/platform-anahtar.ts
+ * `applyPanelKeys`). Yeni istek yok: platform anahtarları bu 10 dakikalık soruyla gelir.
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -67,6 +72,19 @@ export function dagitimFarki(json: unknown, current: Record<string, string | und
   return { surum: o.surum, edits };
 }
 
+/**
+ * Panelin `platform` bölümü: yalnız geçerli yanıtta (`ok: true`); bölüm yoksa panelden gelenler bırakılır (Uzaktan'a
+ * dönülür). Hata bağlantı sorusunu durdurmaz; hata nesnesi günlüğe yazılmaz (değer taşıyabilir)
+ */
+function panelPlatform(json: unknown, now?: number) {
+  if (!json || typeof json !== 'object' || (json as { ok?: unknown }).ok !== true) return;
+  try {
+    applyPanelKeys((json as { platform?: unknown }).platform, now ?? Date.now());
+  } catch {
+    console.error('[bağlantı] panelin platform anahtarları uygulanamadı');
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -84,6 +102,7 @@ export async function pullConnections(opts: { fetchImpl?: typeof signedFetch; no
   if (applied) url.searchParams.set('uygulanan', applied);
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   if (res.status !== 200) return bekleyenBaglanti();
+  panelPlatform(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {

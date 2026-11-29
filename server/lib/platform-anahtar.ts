@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanCloudKeys, subeEtiketi } from '@shared/baglanti';
+import { CLOUD_KEY_GROUPS, cleanCloudKeys, subeEtiketi } from '@shared/baglanti';
 import { env } from '../env';
 import { getSettings } from './settings';
 
@@ -11,6 +11,11 @@ import { getSettings } from './settings';
  * değerlerle sürer. Değerler buradan yalnız bağdaştırıcıya gider: arayüz, günlük ve denetim kaydı yalnız anahtar adını görür.
  * Değerler hangi şube için çekildiyse onunla saklanır; şube kimliği değişince eski şubeninkiler kullanılmaz
  * (`activeCloudKeys`), bir sonraki çekim yenisininkileri getirir.
+ *
+ * İki kaynak (29 Kasım 2026): AsilPOS Uzaktan (`values`) ve Asil yönetim paneli (`panel`; ladmin'in 10 dakikalık bağlantı
+ * sorusunun yanıtındaki `platform` bölümü, server/sync/platform-anahtar.ts `applyPanelKeys`). Öncelik platform başına:
+ * panelde o platformun en az bir değeri varsa platformun bütün değerleri panelden gelir, Uzaktan'ınkiler o platformda
+ * kullanılmaz (bir platformun anahtarı ile sırrı iki ayrı kaynaktan karışmasın); yoksa Uzaktan'ınkiler.
  */
 
 export interface CloudKeyStore {
@@ -23,7 +28,23 @@ export interface CloudKeyStore {
    * sonraki çekim düzeltir
    */
   sube: string | null;
+  /** Asil yönetim panelinden gelenler; panel hiç göndermediyse ya da sildiyse null */
+  panel?: PanelKeyStore | null;
 }
+
+export interface PanelKeyStore {
+  /** Paneldeki değerler (yalnız CLOUD_KEYS) */
+  values: Record<string, string>;
+  /** Son uygulamanın anı */
+  at: number;
+  /** Değerlerin şubesi (şube etiketi); kasanın şubesi değişince kullanılmaz */
+  sube: string;
+  /** Panelin değer özeti (16 onaltılık) */
+  surum: string;
+}
+
+/** Değerin kaynağı: AsilPOS Uzaktan ya da Asil yönetim paneli */
+export type CloudKeySource = 'bulut' | 'panel';
 
 const file = () => resolve(env.dataDir, 'platform-anahtarlari.json');
 let cache: CloudKeyStore | null = null;
@@ -31,11 +52,19 @@ let cache: CloudKeyStore | null = null;
 function readStored(): CloudKeyStore {
   try {
     if (!existsSync(file())) return { values: {}, at: null, sube: null };
-    const raw = JSON.parse(readFileSync(file(), 'utf8')) as { values?: unknown; at?: unknown; sube?: unknown };
-    return { values: cleanCloudKeys(raw.values), at: typeof raw.at === 'number' ? raw.at : null, sube: subeEtiketi(raw.sube) };
+    const raw = JSON.parse(readFileSync(file(), 'utf8')) as { values?: unknown; at?: unknown; sube?: unknown; panel?: unknown };
+    return { values: cleanCloudKeys(raw.values), at: typeof raw.at === 'number' ? raw.at : null, sube: subeEtiketi(raw.sube), panel: readPanel(raw.panel) };
   } catch {
     return { values: {}, at: null, sube: null };
   }
+}
+
+function readPanel(raw: unknown): PanelKeyStore | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as { values?: unknown; at?: unknown; sube?: unknown; surum?: unknown };
+  const sube = subeEtiketi(p.sube);
+  if (!sube || typeof p.at !== 'number' || typeof p.surum !== 'string') return null;
+  return { values: cleanCloudKeys(p.values), at: p.at, sube, surum: p.surum };
 }
 
 export function cloudKeys(): CloudKeyStore {
@@ -45,7 +74,8 @@ export function cloudKeys(): CloudKeyStore {
 
 /** Önce geçici dosya, sonra yerine (yarım dosya kalmasın) */
 export function saveCloudKeys(next: CloudKeyStore) {
-  cache = { values: { ...next.values }, at: next.at, sube: next.sube };
+  const panel = next.panel === undefined ? (cloudKeys().panel ?? null) : next.panel;
+  cache = { values: { ...next.values }, at: next.at, sube: next.sube, panel: panel ? { ...panel, values: { ...panel.values } } : null };
   writeFileSync(`${file()}.yeni`, JSON.stringify(cache), { mode: 0o600 });
   renameSync(`${file()}.yeni`, file());
 }
@@ -62,11 +92,30 @@ export function currentSube(): string | null {
   }
 }
 
-/** Yerel kopyadaki değerler, yalnız kasanın şimdiki şubesi için çekildiyse; değilse boş (eski şubenin anahtarı kalmaz) */
-export function activeCloudKeys(): Record<string, string> {
+/**
+ * Bu şubede geçerli değerler ve kaynakları: platform başına panelinkiler (panelde o platformun değeri varsa), yoksa
+ * Uzaktan'ınkiler; ikisi de yalnız kasanın şimdiki şubesi için alındıysa (eski şubenin anahtarı kalmaz)
+ */
+export function activeCloudEntries(): Record<string, { value: string; kaynak: CloudKeySource }> {
   const c = cloudKeys();
   const sube = currentSube();
-  return sube && c.sube === sube ? c.values : {};
+  if (!sube) return {};
+  const cloud = c.sube === sube ? c.values : {};
+  const panel = c.panel && c.panel.sube === sube ? c.panel.values : {};
+  const out: Record<string, { value: string; kaynak: CloudKeySource }> = {};
+  for (const g of CLOUD_KEY_GROUPS) {
+    const fromPanel = g.keys.some((k) => panel[k]);
+    for (const k of g.keys) {
+      const v = fromPanel ? panel[k] : cloud[k];
+      if (v) out[k] = { value: v, kaynak: fromPanel ? 'panel' : 'bulut' };
+    }
+  }
+  return out;
+}
+
+/** Bu şubede geçerli değerler (`activeCloudEntries`'in yalnız değerleri) */
+export function activeCloudKeys(): Record<string, string> {
+  return Object.fromEntries(Object.entries(activeCloudEntries()).map(([k, e]) => [k, e.value]));
 }
 
 /** Bağdaştırıcının okuduğu ortam: yerel ayarlar, üstüne bu şubenin bulutta dolu olanları (bulut ezer, boşsa yerel kalır) */
