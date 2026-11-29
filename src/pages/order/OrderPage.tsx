@@ -299,6 +299,8 @@ export default function OrderPage() {
   // Tezgâhta tek ekran: "Öde" kalemleri ödeme bekleyen olarak yazar ve ödemeyi açar; ödeme alınınca kalemler kendiliğinden
   // bara gider, satış kapanınca ekran yeni satışa hazırdır ("Bara gönder" hemen gönderir)
   const counter = order.type === 'tezgah' && !isOnline;
+  // Kapanınca tezgâhta yeni satış açılır; gün sonu listesinden açılan adisyon gün sonuna döner
+  const saleAfterClose = counter && !fromDayClose;
   const holdOnPay = holdsUntilPaid(order);
   // Yarı self servis: tezgâh satışında gönderimden önce masa no / numaratör (bar fişine numara yerine o yazılır)
   const numaratorOn = asksNumarator(mode) && counter;
@@ -388,7 +390,7 @@ export default function OrderPage() {
       // Tahsilat yok: müşteri ekranı teşekkür etmez, hoş geldinize döner (ödeme penceresinin ciro dışı kapanışı gibi). Yeni
       // satışta sayfa kaldırılmaz, boş satış da ekrana bir şey göndermez: kapanan adisyon ekranda kalırdı
       sendDisplay(displayCode, { kind: 'idle' });
-      if (counter) await nextSale();
+      if (saleAfterClose) await nextSale();
       else navigate(backPath);
     });
 
@@ -868,6 +870,7 @@ export default function OrderPage() {
         open={dialog === 'odeme'}
         onClose={() => setDialog(null)}
         act={act}
+        doneLabel={fromDayClose ? 'Gün sonuna dön' : undefined}
         onDone={(closed, opts) => {
           setDialog(null);
           if (closed) {
@@ -876,7 +879,7 @@ export default function OrderPage() {
             // Bara giden kalemi olan self servis satışında teşekkür çağrı numarasını da söyler ("No 34", "Masa 12")
             const thanksCall = call && !order.platform && order.items.some((i) => !i.voided && i.stationId) ? callText(call) : null;
             sendDisplay(displayCode, opts?.comp ? { kind: 'idle' } : { kind: 'thanks', total: order.total, ...(thanksCall ? { call: thanksCall } : {}) });
-            if (counter) void nextSale();
+            if (saleAfterClose) void nextSale();
             else navigate(backPath);
           }
         }}
