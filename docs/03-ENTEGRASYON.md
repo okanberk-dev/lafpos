@@ -196,8 +196,12 @@ sütunlar yerinde ve zararsız durur (eski sürüm onları okumaz, yeni ürünü
 güncellenince açılış onları da doldurur. `ext_rev` (panel kaleminin son uygulanan sürümü) ve `ext_removed_at` (şubenin
 menüsünden kaldırıldı) bu sürümde yalnız sütundur, hiçbir kod yazmaz ve okumaz: menünün panelden alınmasının sonraki
 adımları içindir. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır (isteğe bağlı alan; arayüz alan
-yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır: `shared/urun-kaynagi.ts`). Bugün görünen hiçbir davranış
-değişmez: her siteden gelen üründe `site_menu_id = ext_id`.
+yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır: `shared/urun-kaynagi.ts`). AsilPOS Uzaktan'a giden özet
+aynı ürün verisini taşıdığı için (`server/sync/cloud.ts` › `buildSnapshot`, `bootstrap.products[]`) alan oraya da
+eklenir: yalnız ekleme, değeri `extId` ile aynı, bulut gövdeyi şemasız saklar ve eski alanların hiçbiri değişmez.
+Güncellemeden sonraki ilk özette açılış verisinin içerik özeti bir kez değişir, açık Uzaktan oturumları açılış verisini
+bir kez yeniden çeker (docs/07-UZAKTAN-ERISIM.md). Siteye ve panele giden gövdelere alan eklenmedi. Bugün görünen hiçbir
+davranış değişmez: her siteden gelen üründe `site_menu_id = ext_id`.
 
 Elle "Siteyle eşitle" önce **önizleme** gösterir: yeni ürün, fiyatı değişen, adı değişen, KDV'si değişen, siteden
 kalkan, yeniden satışa çıkan; onaylanınca uygular. Otomatik senkron önizlemesiz uygular. İkisi de tek veritabanı

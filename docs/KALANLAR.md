@@ -251,9 +251,12 @@ Son güncelleme: 30 Kasım 2026.
   boşsa `ext_id`; ikinci açılışta yazacak satır yok). Online sipariş kalemi, adisyon kaleminin `extProductId`'si, Tükendi
   yazımı ve giden kutusu, gün sonu satırı, maliyet, ek kimlikleri, seçenek profili ve satış adı çakışması artık bu
   sütunu okur; site eşitlemesi sütunu yazar, kimliği başka kaynaktan bir ürün taşıyorsa ikizini açmaz. `extSource`
-  `'panel'` değerini de alabilir (henüz hiçbir kod yazmaz). `ext_rev` ve `ext_removed_at` yalnız sütun. Belge:
-  `docs/03-ENTEGRASYON.md` §1 ve §2.2 "Site kimliği"; test: `tests/urun-kaynagi.test.ts`. Geri alma: squash geri alınır,
-  sütunlar boş ve zararsız kalır (eski sürüm okumaz).
+  `'panel'` değerini de alabilir (henüz hiçbir kod yazmaz). `ext_rev` ve `ext_removed_at` yalnız sütun. Ürün verisine
+  eklenen `siteMenuId` alanı kasanın açılış verisiyle birlikte AsilPOS Uzaktan'a giden özete de girer (yalnız ekleme,
+  değeri `extId` ile aynı; güncellemeden sonraki ilk özette açık Uzaktan oturumları açılış verisini bir kez yeniden
+  çeker); siteye ve panele giden gövdeler aynı. Belge: `docs/03-ENTEGRASYON.md` §1 ve §2.2 "Site kimliği"; test:
+  `tests/urun-kaynagi.test.ts` (açılıştaki doldurmanın yeri ve sırası da burada denetlenir). Geri alma: squash geri
+  alınır, sütunlar boş ve zararsız kalır (eski sürüm okumaz).
 
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 

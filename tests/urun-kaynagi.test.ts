@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
@@ -42,6 +44,15 @@ describe('site kimliği sütunu', () => {
     const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
     expect(boot.products.find((p) => p.name === 'Latte')).toMatchObject({ extSource: 'laffogato', extId: LATTE, siteMenuId: LATTE });
     expect(boot.products.find((p) => p.name === 'Karaoke kişi başı')).toMatchObject({ extSource: null, siteMenuId: null });
+  });
+
+  it("AsilPOS Uzaktan'a giden özet aynı ürün verisini taşır: alan oraya da eklenir, değeri ürünün kendi kimliği", async () => {
+    const { buildSnapshot } = await import('../server/sync/cloud');
+    const products = buildSnapshot().bootstrap.products;
+    expect(products.find((p) => p.name === 'Latte')).toMatchObject({ extId: LATTE, siteMenuId: LATTE });
+    // Yalnız ekleme: siteden gelen her üründe eski alanla (extId) aynı değer, kasada açılan üründe boş
+    expect(products.filter((p) => p.extSource === 'laffogato').every((p) => p.siteMenuId === p.extId)).toBe(true);
+    expect(products.filter((p) => !p.extSource).every((p) => p.siteMenuId === null)).toBe(true);
   });
 
   it('eski sunucunun gönderdiği üründe alan yoktur: site kimliği siteden gelen ürünün kendi kimliği', () => {
@@ -92,6 +103,27 @@ describe('kurulu kasada güncellemeden sonraki açılış', () => {
     // Eski hâline: sonraki testler temiz veritabanıyla
     db.update(schema.products).set({ extSource: null, extId: null, siteMenuId: null }).where(eq(schema.products.id, local.id)).run();
     expect(fillSiteMenuIds()).toBe(1);
+  });
+
+  it('açılışta göçlerden hemen sonra, site kimliğini okuyan her adımdan önce çalışır (sunucu ve tarayıcı demosu)', () => {
+    // Sütunun eski sütuna düşen yedek yolu yok: çağrı düşerse ya da geriye kayarsa kurulu kasada Tükendi siteye gitmez,
+    // satılan kalemin site kimliği boş yazılır, online sipariş kalemi ürününü bulamaz
+    const index = readFileSync(join(__dirname, '../server/index.ts'), 'utf8');
+    const fill = index.indexOf('fillSiteMenuIds()');
+    expect(fill).toBeGreaterThan(index.indexOf('runMigrations();'));
+    for (const sonraki of ['seedIfEmpty(', 'upgradeOptionProfiles()', 'createApp()', 'startJobs();']) {
+      expect(index.indexOf(sonraki), sonraki).toBeGreaterThan(-1);
+      expect(fill, sonraki).toBeLessThan(index.indexOf(sonraki));
+    }
+
+    const demo = readFileSync(join(__dirname, '../demo/runtime.ts'), 'utf8');
+    const demoFill = demo.indexOf('fillSiteMenuIds()');
+    // Demo, kaydı eskiyse veritabanını yeniden açıp göçü ikinci kez koşar: doldurma sonuncusundan da sonra
+    expect(demoFill).toBeGreaterThan(demo.lastIndexOf('runMigrations();'));
+    for (const sonraki of ['seedIfEmpty(', 'upgradeOptionProfiles()']) {
+      expect(demo.indexOf(sonraki), sonraki).toBeGreaterThan(-1);
+      expect(demoFill, sonraki).toBeLessThan(demo.indexOf(sonraki));
+    }
   });
 });
 
