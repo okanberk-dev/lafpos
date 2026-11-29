@@ -65,7 +65,7 @@ export default function TumuPaneli() {
     { id: 'fis', label: 'Fiş sayısı', value: t.toplam.adisyon.toLocaleString('tr-TR') },
     { id: 'sepet', label: 'Ortalama sepet', value: t.toplam.adisyon > 0 ? tlShort(t.toplam.ortalama) : '—' },
     { id: 'acik', label: t.toplam.acikAdet > 0 ? `Açık hesap · ${t.toplam.acikAdet}` : 'Açık hesap', value: t.toplam.acikAdet > 0 ? tlShort(t.toplam.acikTutar) : '—' },
-    { id: 'sube', label: 'Toplamdaki şube', value: `${icinde.length}/${rows.length}` },
+    { id: 'sube', label: 'Toplamda', value: `${icinde.length}/${rows.length}` },
   ];
 
   return (
