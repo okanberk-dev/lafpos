@@ -236,6 +236,13 @@ describe('ödeme penceresi: yemek kartı cihaza', () => {
   it('Token kablolu: yemek kartı, nakit ve kart cihaza gider', () => {
     for (const methodKind of ['yemek', 'nakit', 'kart'] as const) expect(deviceRoute({ ...base, provider: 'tokenkablo', methodKind, mealOnDevice: true })).toMatchObject({ send: true });
   });
+  it('cihaz dışı yemek kartı: sunucu “fiş işlem başlatmadan kesilir” dediyse gider (yalnız fiş), demediyse AsilPOS’a yazılır', () => {
+    expect(deviceRoute({ ...base, provider: 'tokenkablo', mealExternal: true, mealOnDevice: true })).toEqual({ on: true, send: true, reason: null, external: true });
+    expect(deviceRoute({ ...base, provider: 'tokenkablo', mealExternal: true, mealOnDevice: false })).toMatchObject({ send: false, reason: expect.stringContaining('telefondan alınıyor') });
+    // Bilgi yoksa (eski açılış verisi) gitmez
+    expect(deviceRoute({ ...base, provider: 'tokenkablo', mealExternal: true })).toMatchObject({ send: false });
+    expect(deviceRoute({ ...base, mealExternal: true, mealOnDevice: false })).toMatchObject({ send: false, reason: expect.stringContaining('telefondan alınıyor') });
+  });
 });
 
 describe('akış (sahte köprü)', () => {
@@ -314,9 +321,11 @@ describe('akış (sahte köprü)', () => {
     expect(await h.ok<OrderDTO>('kasa', 'GET', `/orders/${o.id}`)).toMatchObject({ status: 'kapali', paid: o.total });
   });
 
-  it('yemek kartı: tip 7 ve kartın uygulaması gider; sonuç o yemek kartı türüne, bilgi fişi olarak yazılır', async () => {
+  it('yemek kartı POS cihazından alınıyorsa (tahsilat yolu “cihaz”): tip 7 ve kartın uygulaması gider; sonuç o yemek kartı türüne, bilgi fişi olarak yazılır', async () => {
     const multinet = methods().find((m) => m.kind === 'yemek' && m.channel === 'multinet');
     if (!multinet) return;
+    // Yemek kartı varsayılan cihaz dışı (telefondan); POS'a geri alınınca bugünkü davranış
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${multinet.id}`, { collectVia: 'cihaz' });
     const o = await newOrder(1);
     const r = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: multinet.id });
     expect(fake.baskets.at(-1)).toMatchObject({ paymentItems: [{ type: 7, amount: o.total, operatorId: 1002 }] });
@@ -326,6 +335,96 @@ describe('akış (sahte köprü)', () => {
     expect(done).toMatchObject({ status: 'tamamlandi', docKind: 'bilgi_fisi' });
     const paid = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`);
     expect(paid.payments.map((p) => p.methodId)).toEqual([multinet.id]);
+  });
+
+  // ─── Cihaz dışında (telefondan) alınan yemek kartı: tahsilat yolu "harici" (docs/04-YAZARKASA.md §10) ───
+  type Plan = { send: boolean; operatorId?: number | null; why?: string; reason?: string };
+  const meal = (channel: string) => methods().find((m) => m.kind === 'yemek' && m.channel === channel)!;
+
+  it('cihaz dışı yemek kartı, uygulaması cihazda yüklü (Pluxee 1004): cihaza hiçbir şey gitmez, ödeme AsilPOS’a yemek kartı olarak yazılır', async () => {
+    const pluxee = meal('pluxee');
+    const boot = await h.ok<{ paymentMethods: { id: string; collectVia?: string }[]; integrations: { okc: { mealMethods?: string[] } } }>('kasa', 'GET', '/bootstrap');
+    expect(boot.paymentMethods.find((m) => m.id === pluxee.id)?.collectVia).toBe('harici');
+    expect(boot.integrations.okc.mealMethods).not.toContain(pluxee.id);
+    const st = await h.ok<{ mealExternal: Record<string, Plan> }>('patron', 'GET', '/okc/status');
+    expect(st.mealExternal[pluxee.id]).toMatchObject({ send: false, why: 'uygulama_yuklu' });
+    const o = await newOrder(1);
+    const before = fake.baskets.length;
+    const r = await h.call<{ code: string; error: string }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: pluxee.id });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('okc_meal_external');
+    expect(r.json.error).toContain('uygulaması cihazda yüklü');
+    // Cihaza sepet gitmedi (kart işlemi başlamadı), sepet kaydı da yazılmadı, adisyon kilitli değil
+    expect(fake.baskets.length).toBe(before);
+    expect(await h.ok<unknown[]>('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).toEqual([]);
+    const paid = await h.ok<{ order: OrderDTO; closed: boolean }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: pluxee.id, amount: o.total, tip: 0 });
+    expect(paid.closed).toBe(true);
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const rows = db.select().from(schema.payments).where(eq(schema.payments.orderId, o.id)).all();
+    expect(rows.map((p) => [p.methodId, p.zField, p.amount])).toEqual([[pluxee.id, 'meal_card', o.total]]);
+  });
+
+  it('cihaz dışı yemek kartı, uygulaması cihazda yok (Setcard 1003): yalnız tip 7 ve şirketin operatör no’su gider, cihaz bilgi fişini keser; ödeme kasada seçilen türe', async () => {
+    const setcard = meal('setcard');
+    const boot = await h.ok<{ integrations: { okc: { mealMethods?: string[] } } }>('kasa', 'GET', '/bootstrap');
+    expect(boot.integrations.okc.mealMethods).toContain(setcard.id);
+    const o = await newOrder(2);
+    const r = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: setcard.id });
+    const sent = fake.baskets.at(-1)!;
+    // Token'ın "ÖKC'nin dışında bir cihazdan yemek kartı ödemesi alındıysa" yolu: tek ödeme kalemi, tutar sepetin
+    // toplamı; AsilPOS'un iç alanı (harici) cihaza gitmez, kalemler ve KDV bugünkü gibi
+    expect(sent.paymentItems).toEqual([{ amount: o.total, type: 7, operatorId: 1003 }]);
+    expect(sent).not.toHaveProperty('harici');
+    expect((sent.items as { price: number; quantity: number; taxPercent: number }[]).reduce((a, i) => a + (i.price * i.quantity) / 1000, 0)).toBe(o.total);
+    fake.sale({ basketID: r.receipt.id, status: 0, zNo: 12, receiptNo: 9, paymentItems: [{ type: 7, amount: o.total, operatorId: 1003 }] });
+    await wait(50);
+    const done = await h.ok<Receipt>('kasa', 'POST', `/okc/receipts/${r.receipt.id}/refresh`);
+    expect(done).toMatchObject({ status: 'tamamlandi', docKind: 'bilgi_fisi', zNo: 12, receiptNo: 9 });
+    const closed = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`);
+    expect(closed.status).toBe('kapali');
+    expect(closed.payments.map((p) => p.methodId)).toEqual([setcard.id]);
+  });
+
+  it('cihaz dışı sonuçta operatör no’su gelmese de ödeme seçilen yemek kartına yazılır (ilk yemek kartına değil)', async () => {
+    const edenred = meal('edenred');
+    const o = await newOrder(1);
+    const r = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: edenred.id });
+    expect(fake.baskets.at(-1)!.paymentItems).toEqual([{ amount: o.total, type: 7, operatorId: 1001 }]);
+    fake.sale({ basketID: r.receipt.id, status: 0, zNo: 12, receiptNo: 10, paymentItems: [{ type: 7, amount: o.total }] });
+    await wait(50);
+    await h.ok('kasa', 'POST', `/okc/receipts/${r.receipt.id}/refresh`);
+    expect((await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`)).payments.map((p) => p.methodId)).toEqual([edenred.id]);
+  });
+
+  it('“Ödeme türü cihazda hazır gelsin” kapalıyken cihaz dışı yemek kartı cihaza gitmez (kasiyer cihazda seçerdi, uygulama açılabilirdi)', async () => {
+    const setcard = meal('setcard');
+    await h.ok('patron', 'PUT', '/okc/settings', { tokenOdemeSecili: false });
+    const o = await newOrder(1);
+    const before = fake.baskets.length;
+    const r = await h.call<{ code: string; error: string }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: setcard.id });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toContain('hazır gelsin');
+    expect(fake.baskets.length).toBe(before);
+    await h.ok('patron', 'PUT', '/okc/settings', { tokenOdemeSecili: true });
+  });
+
+  it('cihaza geri alınan tür eski eşlemesiyle uygulamayı açar; yeniden telefona alınınca eşleme silinmez, cihaza gitmez', async () => {
+    const multinet = meal('multinet');
+    const before = (await h.ok<{ operatorMethods: Record<string, string> }>('patron', 'GET', '/okc/status')).operatorMethods;
+    expect(before['1002']).toBe(multinet.id);
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${multinet.id}`, { collectVia: 'harici' });
+    const st = await h.ok<{ operatorMethods: Record<string, string>; mealExternal: Record<string, Plan> }>('patron', 'GET', '/okc/status');
+    expect(st.operatorMethods).toEqual(before);
+    expect(st.mealExternal[multinet.id]).toMatchObject({ send: false, why: 'uygulama_yuklu' });
+    const o = await newOrder(1);
+    expect((await h.call('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: multinet.id })).status).toBe(409);
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${multinet.id}`, { collectVia: 'cihaz' });
+    const again = await h.ok<{ receipt: Receipt }>('kasa', 'POST', `/okc/orders/${o.id}/send`, { odeme: 'yemek', methodId: multinet.id });
+    expect(fake.baskets.at(-1)!.paymentItems).toEqual([{ amount: o.total, type: 7, operatorId: 1002 }]);
+    fake.sale({ basketID: again.receipt.id, status: -1, message: 'CANCELLED' });
+    await wait(50);
+    await h.ok('kasa', 'POST', `/okc/receipts/${again.receipt.id}/refresh`);
   });
 
   it('cihaz satış ekranında değilse (9) sepet hataya düşer, adisyon kilitlenmez ve yeniden gönderilir', async () => {

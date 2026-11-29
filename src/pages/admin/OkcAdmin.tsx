@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { MealCardMap, PavoQuickSetup, TokenKabloCard, type TokenKabloStatus } from './OkcKurulum';
+import type { ExternalMealPlan } from '@shared/yemek-karti';
 
 interface PavoExchange {
   at: number;
@@ -89,6 +90,8 @@ interface OkcStatus {
   lastError: { message: string; at: number } | null;
   /** Son hata: cihaz başka programla eşleşmiş (73/74); ekranda doğrudan "Yeniden eşleştir" */
   pairingLost: boolean;
+  /** Cihaz dışında alınan yemek kartları ve fişin yolu (yoksa eski sunucu) */
+  mealExternal?: Record<string, ExternalMealPlan>;
 }
 interface TestResult {
   terminal: { terminalId?: string; branchId?: string; merchantId?: string; error?: string };
@@ -1010,7 +1013,7 @@ export default function OkcAdmin() {
       )}
 
       {(s.provider === 'tokenkablo' || s.provider === 'tokenx' || s.provider === 'pavo') && (
-        <MealCardMap provider={s.provider} operatorMethods={s.operatorMethods} pavoMediatorMethods={s.pavoMediatorMethods ?? {}} mediators={pavoTest?.mediators ?? s.pavo.mediators ?? []} />
+        <MealCardMap provider={s.provider} operatorMethods={s.operatorMethods} pavoMediatorMethods={s.pavoMediatorMethods ?? {}} mediators={pavoTest?.mediators ?? s.pavo.mediators ?? []} external={s.mealExternal} />
       )}
 
       {s.provider !== 'kapali' && s.provider !== 'pavo' && (

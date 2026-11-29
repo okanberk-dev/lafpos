@@ -547,6 +547,12 @@ const ROUTES = {
     }),
     '/yonetim/roller',
     '/yonetim/odeme',
+    // Yemek kartı çekmecesi: Tahsilat yolu bölümü (POS cihazından / telefon uygulaması; docs/04-YAZARKASA.md §10)
+    state('/yonetim/odeme', 'yemek-karti', async (page) => {
+      // Telefonda tablo gizli, satır kartı görünür: görünen ilk "Multinet"
+      await page.locator('main >> text="Multinet" >> visible=true').first().click({ timeout: 5000 });
+      await page.getByRole('radiogroup', { name: 'Tahsilat yolu', exact: true }).waitFor({ timeout: 5000 });
+    }),
     '/yonetim/yazarkasa',
     yazarkasaKurulum,
     '/yonetim/entegrasyon',

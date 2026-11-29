@@ -10,6 +10,8 @@ import { localStampsOn, siteSigned } from '../sync/laffogato-link';
 import { merkezBranch } from '../sync/merkez';
 import { subeAdi } from '../lib/sube';
 import { acilisBekliyor } from '../sync/acilis-kasa';
+import { externalMealPlanFor } from '../okc/yemek-harici';
+import { tahsilatYolu } from '@shared/yemek-karti';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
@@ -135,7 +137,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       .where(eq(schema.paymentMethods.active, true))
       .orderBy(asc(schema.paymentMethods.sort))
       .all()
-      .map((m) => ({ id: m.id, name: m.name, kind: m.kind, zField: m.zField, channel: m.channel, color: m.color })),
+      .map((m) => ({ id: m.id, name: m.name, kind: m.kind, zField: m.zField, channel: m.channel, color: m.color, collectVia: tahsilatYolu(m) })),
     happyHours: t.select().from(schema.happyHours).all(),
     users: t
       .select()
@@ -176,13 +178,15 @@ function receiptPrinterKnown(): boolean {
 
 /**
  * Kasada seçilince cihaza giden yemek kartı ödeme türleri: Pavo'da yalnız cihazın ödeme aracına eşlenenler (eşlenmemiş
- * yemek kartı cihaz yanıtında tanınmaz), Token ve eğitim cihazında hepsi; yazarkasa kapalıyken hiçbiri
+ * yemek kartı cihaz yanıtında tanınmaz), Token ve eğitim cihazında hepsi; yazarkasa kapalıyken hiçbiri. Cihaz dışında
+ * alınan yemek kartı (tahsilat yolu `harici`) yalnız cihaz fişi işlem başlatmadan kesebiliyorsa (`externalMealPlan`)
  */
 function mealOnDevice(t: Tx | DB): string[] {
   const s = getSettings();
   if (s.okcProvider === 'kapali') return [];
   const meal = t.select().from(schema.paymentMethods).all().filter((m) => m.kind === 'yemek' && m.active);
-  if (s.okcProvider !== 'pavo') return meal.map((m) => m.id);
   const mapped = new Set(Object.values(s.okcPavoMediatorMethods));
-  return meal.filter((m) => mapped.has(m.id)).map((m) => m.id);
+  return meal
+    .filter((m) => (tahsilatYolu(m) === 'harici' ? externalMealPlanFor(m).send : s.okcProvider !== 'pavo' || mapped.has(m.id)))
+    .map((m) => m.id);
 }

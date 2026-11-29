@@ -115,6 +115,9 @@ function handleChunk(qc: QueryClient, chunk: string) {
   for (const key of INVALIDATE[e.topic] ?? []) qc.invalidateQueries({ queryKey: key });
   // Gün açılıp kapanınca açılış verisindeki açık gün (Z no, raporların "Bugün"ü) her cihazda yenilenir
   if (e.topic === 'cash' && e.kind.startsWith('day.')) qc.invalidateQueries({ queryKey: ['bootstrap'] });
+  // Yazarkasa takıldı ya da çıktı: telefondan alınan yemek kartının cihaza gidip gitmeyeceği cihazın uygulama listesine
+  // bağlı (açılış verisinin `mealMethods`'u; docs/04-YAZARKASA.md §10), ödeme penceresi bayat kararla açılmasın
+  if (e.topic === 'okc' && e.kind === 'okc.device') qc.invalidateQueries({ queryKey: ['bootstrap'] });
   if (e.orderId) qc.invalidateQueries({ queryKey: ['order', e.orderId] });
   for (const fn of listeners) fn(e);
 }

@@ -145,7 +145,10 @@ export function CashCount({
       {methods.length > 0 && (
         <section>
           <h3 className="mb-1 font-semibold">Diğer ödeme türleri</h3>
-          <p className="mb-2 text-xs text-muted">Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}</p>
+          <p className="mb-2 text-xs text-muted">
+            Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın
+            {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
+          </p>
           <div className="space-y-2">
             {methods.map((m) => {
               const counted = value.methodCounts[m.methodId];
@@ -155,6 +158,8 @@ export function CashCount({
                 <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="font-medium">{m.name}</span>
+                    {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
+                    {m.phoneApp && <span className="block text-xs text-ink-2">Telefondaki uygulamanın toplamı</span>}
                     {m.expected != null && (
                       <span className="block text-xs text-muted">
                         Sistem {tl(m.expected)}
@@ -173,8 +178,8 @@ export function CashCount({
                     }}
                     inputMode="decimal"
                     autoComplete="off"
-                    aria-label={`${m.name} ${isCari ? 'defter' : 'slip'} tutarı`}
-                    placeholder={isCari ? 'Defter' : 'Slip'}
+                    aria-label={isCari ? `${m.name} defter tutarı` : m.phoneApp ? `${m.name} telefondaki uygulamanın toplamı` : `${m.name} slip tutarı`}
+                    placeholder={isCari ? 'Defter' : m.phoneApp ? 'Uygulama' : 'Slip'}
                     className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
                   />
                   {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}

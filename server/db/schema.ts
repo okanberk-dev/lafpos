@@ -315,6 +315,12 @@ export const paymentMethods = sqliteTable('payment_methods', {
   color: text('color').notNull().default('#245c43'),
   sort: integer('sort').notNull().default(0),
   active: bool('active').notNull().default(true),
+  /**
+   * Tahsilat yolu (yalnız yemek kartı türlerinde anlamlı; shared/yemek-karti.ts `tahsilatYolu`): `cihaz` yazarkasa POS
+   * cihazının yemek kartı uygulamasından, `harici` cihaz dışında (telefondaki üye işyeri uygulaması). Boş: türün
+   * varsayılanı, yemek kartında cihaz dışı (sahip, 29 Kas 2026: iki şubede de telefondan alınıyor)
+   */
+  collectVia: text('collect_via').$type<'cihaz' | 'harici'>(),
 });
 
 

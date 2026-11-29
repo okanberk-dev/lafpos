@@ -65,6 +65,11 @@ export interface SlipRow {
   /** Beklenen tutara dahil bahşiş */
   tips: number | null;
   count: number | null;
+  /**
+   * Telefondaki uygulamadan alınan yemek kartı (tahsilat yolu `harici`): satır slip değil uygulamanın günlük toplamını
+   * sorar. Kapatılmış türde bilinmez (açılış verisinde yok): slip
+   */
+  phoneApp?: boolean;
 }
 
 /**
@@ -76,13 +81,15 @@ export interface SlipRow {
  * sistem tarafı boş.
  */
 export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]): SlipRow[] {
-  if (!summary) return methods.filter((m) => m.zField !== 'cash' && m.kind !== 'cari').map((m) => ({ methodId: m.id, name: m.name, expected: null, tips: null, count: null }));
+  const phone = new Set(methods.filter((m) => m.kind === 'yemek' && m.collectVia === 'harici').map((m) => m.id));
+  const via = (id: string) => (phone.has(id) ? { phoneApp: true } : {});
+  if (!summary) return methods.filter((m) => m.zField !== 'cash' && m.kind !== 'cari').map((m) => ({ methodId: m.id, name: m.name, expected: null, tips: null, count: null, ...via(m.id) }));
   const cari = new Set(methods.filter((m) => m.kind === 'cari').map((m) => m.id));
   return summary.payments
     .filter((p) => p.zField !== 'cash')
     .map((p) => {
       const tips = cari.has(p.methodId) ? 0 : p.tips;
-      return { methodId: p.methodId, name: p.name, expected: p.amount + tips, tips, count: p.count };
+      return { methodId: p.methodId, name: p.name, expected: p.amount + tips, tips, count: p.count, ...via(p.methodId) };
     });
 }
 

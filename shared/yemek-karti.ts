@@ -113,6 +113,77 @@ export function pavoMealMap(current: Record<string, string>, methods: MethodLike
   return out;
 }
 
+// ─── Tahsilat yolu: yazarkasa POS cihazından ya da cihaz dışında ───────────────
+
+/**
+ * Yemek kartının parası nereden alınır (Yönetim › Ödeme türleri, tür başına). `cihaz`: yazarkasa POS'taki yemek kartı
+ * uygulamasından (eşlemeyle cihazda o uygulama açılır). `harici`: cihaz dışında, telefondaki üye işyeri uygulamasından;
+ * yazarkasada kart işlemi başlatılmaz, cihaz en çok fişi keser (`externalMealPlan`). Sahip (29 Kas 2026): "Yemek
+ * kartları iki şube için de telden alınıyor; sonradan kolayca POS'a geçebileyim": yemek kartında varsayılan cihaz dışı,
+ * tek anahtarla geri dönülür, eşleme silinmez.
+ */
+export type TahsilatYolu = 'cihaz' | 'harici';
+
+export const TAHSILAT_YOLU_LABEL: Record<TahsilatYolu, string> = {
+  cihaz: 'Yazarkasa POS cihazından',
+  harici: 'Cihaz dışında (telefon uygulaması)',
+};
+
+/**
+ * Ödeme türünün tahsilat yolu: yalnız yemek kartı cihaz dışı olabilir. Kayıtta boşsa (güncellemeden önce eklenmiş ya da
+ * hiç seçilmemiş) yemek kartında cihaz dışı; nakit, kredi kartı ve öteki türler hep bugünkü gibi
+ */
+export function tahsilatYolu(m: { kind: string; collectVia?: string | null }): TahsilatYolu {
+  if (m.kind !== 'yemek') return 'cihaz';
+  return m.collectVia === 'cihaz' ? 'cihaz' : 'harici';
+}
+
+/**
+ * Cihaz dışı yemek kartının Token operatörü: yemek kartı şirketi (Multinet 1002...), türün komisyon kanalından, yoksa
+ * adından. Yazarkasa eşlemesi kullanılmaz (eşleme cihazdaki uygulamayı açmak içindir)
+ */
+export function externalMealOperator(m: { channel?: string | null; name: string }): number | null {
+  const channel = m.channel ?? channelOfName(m.name);
+  return channel && TOKEN_MEAL_OPERATORS[channel] != null ? TOKEN_MEAL_OPERATORS[channel]! : null;
+}
+
+export type ExternalMealPlan = { send: true; operatorId: number | null } | { send: false; reason: string; why: 'baglanti' | 'secili_degil' | 'karsilik_yok' | 'liste_yok' | 'uygulama_yuklu' };
+
+/**
+ * Cihaz dışında alınan yemek kartı yazarkasaya nasıl gider (saf, testli; sunucu, açılış verisi ve yönetim ekranı
+ * ortak). Ayrıntı: docs/04-YAZARKASA.md §10.
+ *
+ * - Token kablolu: Token'ın belgesindeki "ÖKC'nin dışında bir cihazdan yemek kartı ödemesi alındıysa" yolu: ödeme
+ *   `type: 7` ve yemek kartı şirketinin operatör no'suyla gider, cihaz o şirketin yemek kartı bilgi fişini matraha
+ *   katmadan keser. Aynı istek, o şirketin uygulaması cihazda yüklüyse uygulamayı açar (Token: "cihazda yüklü olması
+ *   şartıyla ... yönlendirilir"); bu yüzden yalnız cihazın uygulama listesi okunmuş ve şirketin uygulaması listede
+ *   yokken gider. Operatör bilinmiyorsa, liste okunamadıysa, uygulama yüklüyse ya da "Ödeme türü cihazda hazır gelsin"
+ *   kapalıysa (kasiyer cihazda seçer, uygulama açılabilir) cihaza gitmez.
+ * - Eğitim cihazı: gider (gerçek işlem yok; kasiyer `/cihaz`'da yemek kartını seçer).
+ * - Pavo ve Token bulut: Pavo'nun belgesinde işlem başlatmayan yemek kartı kaydı yok (ödeme araçları belgesiz), Token
+ *   bulutta ödeme sepetle gitmez: cihaza gitmez.
+ *
+ * Gitmeyen ödeme AsilPOS'a yemek kartı olarak yazılır, fişi kasiyer cihazdan ayrıca keser.
+ */
+export function externalMealPlan(i: {
+  provider: string;
+  /** Token kablolu: "Ödeme türü cihazda hazır gelsin" (`okcTokenOdemeSecili`) */
+  tokenPreset: boolean;
+  method: { channel?: string | null; name: string };
+  /** Token kablolu: cihazın bildirdiği ödeme uygulamaları (operatör no'ları); boşsa okunamadı */
+  deviceApps: number[];
+}): ExternalMealPlan {
+  const op = externalMealOperator(i.method);
+  if (i.provider === 'simulator') return { send: true, operatorId: op };
+  const manual = 'AsilPOS’a yazılır, fişi cihazdan ayrıca kesin';
+  if (i.provider !== 'tokenkablo') return { send: false, why: 'baglanti', reason: `Yemek kartı cihaz dışında alınıyor: ${manual}` };
+  if (!i.tokenPreset) return { send: false, why: 'secili_degil', reason: `Yemek kartı cihaz dışında alınıyor ve “Ödeme türü cihazda hazır gelsin” kapalı: ${manual}` };
+  if (op == null) return { send: false, why: 'karsilik_yok', reason: `Bu yemek kartının şirketi bilinmiyor (komisyon kanalı yok): ${manual}` };
+  if (!i.deviceApps.length) return { send: false, why: 'liste_yok', reason: `Cihazın uygulama listesi okunamadı, cihazda işlem başlayabilir: ${manual}` };
+  if (i.deviceApps.includes(op)) return { send: false, why: 'uygulama_yuklu', reason: `Bu yemek kartının uygulaması cihazda yüklü, gönderilirse cihazda işlem başlar: ${manual}` };
+  return { send: true, operatorId: op };
+}
+
 /** Pavo: ödeme türünün cihazdaki aracı (eşlemeden) */
 export function pavoMediatorFor(methodId: string, map: Record<string, string>): number | null {
   const hit = Object.entries(map).find(([, id]) => id === methodId);

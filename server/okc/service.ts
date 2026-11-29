@@ -16,7 +16,7 @@ import { addExternalPayments, assertNoActiveRoom, fiscalHeldQty, freeQty, getOpe
 import { basketByRate, buildBasket, clampPayments, type MethodKind } from './basket';
 import { batchesOf, cardBasis } from './card-basis';
 import { type FiscalProvider, type FiscalResult, providerFor } from './providers';
-import type { PendingReceipt } from './providers/types';
+import type { FiscalBasket, PendingReceipt } from './providers/types';
 import {
   busyMessage,
   eodAfter,
@@ -38,7 +38,8 @@ import {
 } from './providers/pavo';
 import { tokenKabloProvider } from './providers/tokenkablo';
 import { KabloError } from './token-kablo';
-import { pavoMediatorFor, TOKEN_MEAL_OPERATORS, tokenOperatorFor } from '@shared/yemek-karti';
+import { pavoMediatorFor, tahsilatYolu, TOKEN_MEAL_OPERATORS, tokenOperatorFor } from '@shared/yemek-karti';
+import { externalMealPlanFor } from './yemek-harici';
 import { findPavo } from './pavo-bul';
 import { fromTokenxSale, tokenx, tokenxProvider, webhookUrl } from './providers/tokenx';
 import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, pavoSerial } from './pavo';
@@ -95,6 +96,19 @@ export function okcStatus(user?: AuthUser) {
     tokenx: tokenxProvider.status() as { configured: boolean; terminalId: string | null; branchId: string | null; webhookUrl: string | null; webhookSecret: boolean },
     pavo: { ...pavoProvider.status(), eod: eod ? eodFor(user ?? null, eod) : null, mediators: getSyncState<{ id: number | null; name: string | null }[]>('pavo.mediators') ?? [] },
     tokenKablo: { ...tokenKabloProvider.status(), setup: getSyncState<unknown>('tokenkablo.kurulum'), held: s.okcProvider === 'tokenkablo' ? null : getSyncState<string>('tokenkablo.held') },
+    /**
+     * Cihaz dışında alınan yemek kartları (tahsilat yolu `harici`) ve bu kurulumda yazarkasaya nasıl gittikleri: fiş
+     * cihazdan işlem başlatmadan mı kesilir, yoksa ödeme AsilPOS'a mı yazılır (nedeniyle). Yazarkasa POS › Yemek kartları
+     */
+    mealExternal: Object.fromEntries(
+      db
+        .select()
+        .from(schema.paymentMethods)
+        .where(eq(schema.paymentMethods.kind, 'yemek'))
+        .all()
+        .filter((m) => tahsilatYolu(m) === 'harici')
+        .map((m) => [m.id, externalMealPlanFor(m)]),
+    ),
     lastError: getSyncState<{ message: string; at: number }>('okc.lastError'),
     /** Son hata cihazın başka programla eşleştiği (73/74): ekranda doğrudan "Yeniden eşleştir" */
     pairingLost: !!getSyncState<{ message: string }>('okc.lastError')?.message?.includes(PAIRING_LOST_MESSAGE),
@@ -218,6 +232,13 @@ export async function sendOrderToDevice(actor: Actor, orderId: string, selection
     throw conflict('Adisyonda tutar olarak alınmış ödeme var. Kalanı AsilPOS\'ta alın ya da "Kalem seç" ile cihaza gönderin', 'okc_partial');
   }
 
+  // Cihaz dışında alınan yemek kartı (tahsilat yolu `harici`): yazarkasada kart işlemi başlatılmaz. Cihaz fişi işlem
+  // başlatmadan kesebiliyorsa (Token kablolu: yemek kartı şirketinin operatör no'su, uygulaması cihazda yokken) gider;
+  // kesemiyorsa sepet yazılmadan reddedilir, ödeme AsilPOS'a yazılır (docs/04-YAZARKASA.md §10)
+  const mealMethod = opts.odeme === 'yemek' && opts.methodId ? db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get() : null;
+  const external = mealMethod && tahsilatYolu(mealMethod) === 'harici' ? externalMealPlanFor(mealMethod) : null;
+  if (external && !external.send) throw conflict(external.reason, 'okc_meal_external');
+
   const items = orderItems(db, orderId);
   const table = order.tableId ? db.select().from(schema.tables).where(eq(schema.tables.id, order.tableId)).get() : null;
   const section = table ? db.select().from(schema.sections).where(eq(schema.sections.id, table.sectionId)).get() : null;
@@ -247,8 +268,15 @@ export async function sendOrderToDevice(actor: Actor, orderId: string, selection
       const araci = opts.odeme === 'yemek' && opts.methodId ? pavoMediatorFor(opts.methodId, s.okcPavoMediatorMethods) : null;
       built = { ...built, basket: { ...built.basket, odemeTuru: opts.odeme, ...(araci != null ? { odemeAraci: araci } : {}) } };
     }
+    if (external?.send && mealMethod) {
+      // Cihaz dışı yemek kartı: Token kablolu sepete `type: 7` ve şirketin operatör no'su (cihaz yemek kartı bilgi fişini
+      // işlem başlatmadan keser); eğitim cihazında ödeme bilgisi gitmez. Seçilen tür sepette kalır: cihazın sonucu ödemeyi
+      // bu türe yazar (aynı şirkete eşlenmiş başka tür olsa da)
+      const paymentItems = s.okcProvider === 'tokenkablo' ? [{ amount: built.amount, type: 7, ...(external.operatorId != null ? { operatorId: external.operatorId } : {}) }] : built.basket.paymentItems;
+      built = { ...built, basket: { ...built.basket, ...(paymentItems ? { paymentItems } : {}), harici: { methodId: mealMethod.id, operatorId: external.operatorId } } };
+    }
     // Token kablolu: ödeme sepetle gider (nakit 1, kart 3, yemek kartı 7 ve uygulaması): nakitte cihaz fişi hemen keser
-    if (s.okcProvider === 'tokenkablo' && s.okcTokenOdemeSecili && opts.odeme) {
+    else if (s.okcProvider === 'tokenkablo' && s.okcTokenOdemeSecili && opts.odeme) {
       const method = opts.methodId ? db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get() : null;
       const operatorId = opts.odeme === 'yemek' && method ? tokenOperatorFor(method.id, method.channel, s.okcOperatorMethods) : null;
       const type = opts.odeme === 'nakit' ? 1 : opts.odeme === 'kart' ? 3 : 7;
@@ -450,6 +478,18 @@ function priorOf(orderId: string, items: { id: string; qty: number; kdvRate: num
   return { byRate, service };
 }
 
+/**
+ * Cihaz dışı yemek kartının sepeti (`basket.harici`): cihazın yemek kartı ödemesi kasada seçilen türe yazılır (operatörü
+ * gönderilenle aynıysa ya da cihaz operatör vermediyse). Tür kapatılmış ya da yemek kartı değilse eşlemeye düşer
+ */
+function externalMethodFor(basket: unknown, p: { kind: MethodKind; operatorId: number | null }): string | null {
+  const hint = (basket as FiscalBasket | null)?.harici;
+  if (!hint || p.kind !== 'yemek') return null;
+  if (p.operatorId != null && hint.operatorId != null && p.operatorId !== hint.operatorId) return null;
+  const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, hint.methodId)).get();
+  return m && m.active && m.kind === 'yemek' ? m.id : null;
+}
+
 function methodFor(kind: MethodKind, operatorId: number | null, provider?: string): string | null {
   const methods = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.active, true)).all();
   if (kind === 'yemek' && operatorId != null) {
@@ -518,7 +558,7 @@ export function applyResult(receiptId: string, result: FiscalResult, source: Res
     const sender = r.sentBy ? db.select().from(schema.users).where(eq(schema.users.id, r.sentBy)).get() : null;
     const userId = sender?.id ?? 'sistem';
     const payments = clampPayments(result.payments, r.amount)
-      .map((p) => ({ methodId: methodFor(p.kind, p.operatorId, r.provider), amount: p.amount, note: `Yazarkasa${doc ? ` ${doc}` : ''}` }))
+      .map((p) => ({ methodId: externalMethodFor(r.basket, p) ?? methodFor(p.kind, p.operatorId, r.provider), amount: p.amount, note: `Yazarkasa${doc ? ` ${doc}` : ''}` }))
       .filter((p): p is { methodId: string; amount: number; note: string } => !!p.methodId);
     const gap = r.amount - payments.reduce((a, p) => a + p.amount, 0);
     if (gap > 0) {

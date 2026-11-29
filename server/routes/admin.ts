@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { tl } from '@shared/money';
 import { posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
+import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { backupNamed, backupNow } from '../jobs';
@@ -980,6 +981,8 @@ const methodShape = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#245c43'),
   sort: z.number().int().default(20),
   active: z.boolean().default(true),
+  // Tahsilat yolu: yalnız yemek kartında saklanır (shared/yemek-karti.ts `tahsilatYolu`); gönderilmezse türün varsayılanı
+  collectVia: z.enum(['cihaz', 'harici']).nullish(),
 });
 /**
  * Nakit türü (`kind = 'nakit'`; para üstü, çekmece) yalnız Z'nin Nakit alanına gider, Nakit alanına da yalnız nakit
@@ -990,9 +993,12 @@ function assertCashPair(kind: string, zField: string) {
   if ((kind === 'nakit') !== (zField === 'cash')) throw bad('Nakit türü yalnız lafmaliyet\'in Nakit alanına bağlanır; Nakit alanına da yalnız nakit türü', 'cash_pair');
 }
 
+/** Tahsilat yolu varsayılanı uygulanmış satır: yemek kartında boşsa cihaz dışı, öteki türlerde hep cihaz */
+const methodRow = (m: typeof schema.paymentMethods.$inferSelect) => ({ ...m, collectVia: tahsilatYolu(m) });
+
 adminRoutes.get('/payment-methods', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  return c.json(db.select().from(schema.paymentMethods).orderBy(asc(schema.paymentMethods.sort)).all());
+  return c.json(db.select().from(schema.paymentMethods).orderBy(asc(schema.paymentMethods.sort)).all().map(methodRow));
 });
 adminRoutes.post('/payment-methods', async (c) => {
   const user = c.get('user');
@@ -1000,7 +1006,7 @@ adminRoutes.post('/payment-methods', async (c) => {
   const input = await body(c, methodShape);
   assertCashPair(input.kind, input.zField);
   const id = ulid();
-  db.insert(schema.paymentMethods).values({ id, ...input, channel: input.channel ?? null }).run();
+  db.insert(schema.paymentMethods).values({ id, ...input, channel: input.channel ?? null, collectVia: input.kind === 'yemek' ? (input.collectVia ?? null) : null }).run();
   changed('settings', 'method.created', user.id);
   return c.json({ id });
 });
@@ -1012,8 +1018,30 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
   if (!m) throw notFound('Ödeme türü');
   // Yalnız tür ya da alan değişiyorsa: eski bir uyumsuz kayıt kapatılabilsin ("Kapat" yalnız `active` gönderir)
   if (input.kind !== undefined || input.zField !== undefined) assertCashPair(input.kind ?? m.kind, input.zField ?? m.zField);
-  db.update(schema.paymentMethods).set(patchFields(input)).where(eq(schema.paymentMethods.id, m.id)).run();
-  changed('settings', 'method.updated', user.id);
+  const kind = input.kind ?? m.kind;
+  if (input.collectVia === 'harici' && kind !== 'yemek') throw bad('Cihaz dışında tahsilat yalnız yemek kartı türlerinde seçilir', 'collect_via_kind');
+  // Tahsilat yolu yalnız yemek kartında saklanır; tür yemek kartından çıkınca silinir (varsayılanı "cihaz")
+  const fields = patchFields({ ...input, ...(kind !== 'yemek' ? { collectVia: m.collectVia != null ? null : undefined } : {}) });
+  const before = tahsilatYolu(m);
+  const after = tahsilatYolu({ kind, collectVia: input.collectVia !== undefined ? input.collectVia : m.collectVia });
+  const fx = new Effects();
+  tx((t) => {
+    t.update(schema.paymentMethods).set(fields).where(eq(schema.paymentMethods.id, m.id)).run();
+    // Tahsilat yolu yazarkasanın davranışını değiştirir (cihazda yemek kartı işlemi başlar ya da başlamaz): ayrı ve okunur kayıt
+    if (before !== after) {
+      fx.audit(t, {
+        userId: user.id,
+        action: 'method.collect_via',
+        severity: 'uyari',
+        entity: 'payment_method',
+        entityId: m.id,
+        message: `${user.name} ${m.name} tahsilat yolunu değiştirdi: ${TAHSILAT_YOLU_LABEL[before]} → ${TAHSILAT_YOLU_LABEL[after]}`,
+        data: { from: before, to: after },
+      });
+    }
+  });
+  fx.emit({ topic: 'settings', kind: 'method.updated', byUserId: user.id });
+  fx.flush();
   return c.json({ ok: true });
 });
 

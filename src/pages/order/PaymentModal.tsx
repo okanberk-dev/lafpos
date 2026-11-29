@@ -257,6 +257,8 @@ export function PaymentModal({
     amountPaidHere: amountPaidHereOf(order, okc.data),
     nothingPaid: order.paid === 0,
     mealOnDevice: method?.kind === 'yemek' && boot.integrations.okc.mealMethods ? boot.integrations.okc.mealMethods.includes(method.id) : undefined,
+    // Telefondaki uygulamadan alınan yemek kartı: cihazda işlem başlamaz (Yönetim › Ödeme türleri › Tahsilat yolu)
+    mealExternal: method?.kind === 'yemek' && method.collectVia === 'harici',
   });
   const valid = !!method && amount > 0 && !overRemaining && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block;
   // Ciro dışı kapanış (İşlemler menüsüyle aynı kural): ödeme alınmamış, oda sayaçsız, ücretli kalemi olan açık adisyon
@@ -598,7 +600,7 @@ export function PaymentModal({
             method &&
             (!payStep || route.block) &&
             (route.send ? (
-              <p className="text-xs text-muted">Yazarkasaya gider; ödemeyi cihazdan alın</p>
+              <p className="text-xs text-muted">{route.external ? 'Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser' : 'Yazarkasaya gider; ödemeyi cihazdan alın'}</p>
             ) : (
               route.reason && (
                 <p role="status" className="rounded-lg border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-2.5 py-1.5 text-sm font-medium text-ink">

@@ -15,9 +15,12 @@ export type ProviderId = 'tokenx' | 'tokenkablo' | 'pavo' | 'hugin' | 'simulator
  */
 /**
  * `odemeTuru`: yalnız Pavo; kasada seçilen ödeme türü cihazda önceden seçili gelir (providers/pavo.ts `pavoSale`).
- * `odemeAraci`: yemek kartında cihazın ödeme aracı no'su (Yönetim › Yazarkasa POS › yemek kartı eşlemesi)
+ * `odemeAraci`: yemek kartında cihazın ödeme aracı no'su (Yönetim › Yazarkasa POS › yemek kartı eşlemesi).
+ * `harici`: cihaz dışında alınmış yemek kartı (tahsilat yolu `harici`, docs/04-YAZARKASA.md §10): kasada seçilen tür ve
+ * gönderilen operatör; cihaz yalnız fişi keser, sonuçtaki yemek kartı ödemesi bu türe yazılır. Cihaza gitmez (Token
+ * kablolunun sepeti `wireBasket`'le yalnız bilinen alanları taşır)
  */
-export type FiscalBasket = TokenxBasket & { odemeTuru?: 'nakit' | 'kart' | 'yemek'; odemeAraci?: number };
+export type FiscalBasket = TokenxBasket & { odemeTuru?: 'nakit' | 'kart' | 'yemek'; odemeAraci?: number; harici?: { methodId: string; operatorId: number | null } };
 
 /** Cihazın kestiği belge: ÖKC mali fişi, bilgi fişi (yemek kartı, fatura), e-Arşiv ya da e-Fatura (VUK 507 cihazları) */
 export type DocKind = 'okc_fis' | 'bilgi_fisi' | 'e_arsiv' | 'e_fatura';
