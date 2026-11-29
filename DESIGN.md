@@ -48,7 +48,16 @@
 > yalnız `divided` ile). Satış ekranı (adisyon, ürün karosu), bar ve müşteri ekranı kart değildir, değişmedi. **Sol
 > menü açık temada açık ve ferah:** kartın beyazı ve saç teli sis beyazı zeminde, yazı soluk mürekkep, seçili ekran
 > yumuşak turuncu karo (mürekkep ve yarı kalın yazı, ikon turuncunun koyusu); #216'nın "iki temada mürekkep panel"
-> kararı açık tema için geri çevrildi. Gecede mürekkep panel aynen kalır.
+> kararı açık tema için geri çevrildi. Gecede mürekkep panel aynen kalır. _(Seçili ekranın karosu aynı gün aşağıdaki
+> "zeminsiz seçim" kararıyla kalktı.)_
+>
+> **29 Kasım 2026, zeminsiz seçim** (sahibin isteği: _"lafpos.laffogato.net sitesinde sidebarda tıklayınca işaretin
+> rengini değiştir, arka planı öyle yapma; minimalist bir tasarımla devam etmeliyiz, estetik olmalı, güzel
+> olmalıyız"_): sol menüde (ray) seçili ekranın **zemini yok**, karo kalktı (`--rail-active-bg` silindi). Seçim yalnız
+> renkle okunur: ikon **marka turuncusu** `#ff5a1f` (açıkta beyaz rayda 3.1:1, gecede mürekkep rayda 6.1:1; grafik
+> nesnesi kuralı 3:1), ad mürekkep (gecede beyaz) ve yarı kalın; seçim ekran okuyucuya `aria-current="page"` ile
+> bildirilir. Üzerine gelince zemin yok, soluk yazı ve ikon mürekkebe koyulaşır; basınca hafif solar (opaklık). Klavye
+> odak halkası yerinde. Telefonun alt sekme çubuğu, üst çubuğun sekmeleri ve kartlar değişmedi.
 >
 > **29 Kasım 2026, AsilPOS logosu, demo şeridi, Merkez** (sahibin isteği: _"Demo veriler yazan kısmı, arka planını vs.
 > de daha estetik güzel tasarla. En üstte 'Merkez: Dükkânlar ve Lisans' yazan kısmı da estetik tasarla … logoyu da
@@ -82,7 +91,7 @@
    Kaydet, Bara gönder) mürekkep dolgu, beyaz yazı; ana eylemin ok halkası turuncu (Keel'in koyu düğmesi).
    İstisna segment (aynı görünümde seçim: dönem, Saatlik / Birikimli): gri ray, seçili beyaz başparmak (aşağıda).
    Ekranda tek ana eylem. Sol menü (ray) kartın yüzeyinde ve sade; marka L'Af karosunda ve turuncu vurgularda. Raydaki
-   seçili ekran istisnadır (29 Kas 2026): açıkta yumuşak turuncu karo, gecede bir ton açık koyu karo; ikonu turuncu.
+   seçili ekran istisnadır (29 Kas 2026): zemin yok, ikonu marka turuncusu, adı mürekkep (gecede beyaz) ve yarı kalın.
    Gecede dolgu tersine döner (açık dolgu, mürekkep yazı).
 4. **Renk yalnız anlam taşır.** Turuncu marka ve "şimdi" (vurgu, etkin durum, ilerleme, zamanı daralan iş); artış ve
    olumlu yeşil, düşüş ve tehlike pembeye kayan kırmızı, uyarı sarı, bilgi camgöbeği; hepsi yumuşak zeminli hap, yanında
@@ -118,7 +127,7 @@
 | Eylem dolgusu `--admin-ink-fill` / `--admin-on-ink` | `#0d1012` / `#ffffff` | `#ffffff` / `#0d1012` | Ana eylem; ok halkası `#ff5a1f`, oku `#0d1012` |
 | Seçili sekme `--menu-active-bg` / `-ink` | `#0d1012` / `#ffffff` | `#eef0ec` / `#0d1012` | Sekme, alt menü |
 | Sol menü (ray) `--rail-bg` / çizgi / yazı | `#ffffff` / `--k-card-line` / `#535d58` | `#0d1012` / `#212828` / `#9aa59f` | Açıkta açık ve ferah (29 Kas 2026), gecede mürekkep panel |
-| Raydaki seçili ekran `--rail-active-bg` / `-ink` / `-icon` | `#ffeee9` / `#0d1012` / `#bf3908` | `#26292a` / `#ffffff` / `#ff5a1f` | Yumuşak turuncu karo; ikon karoda 4.9:1 (gecede 4.7:1) |
+| Raydaki seçili ekran `--rail-active-ink` / `-icon` | `#0d1012` / `#ff5a1f` | `#ffffff` / `#ff5a1f` | Zeminsiz (29 Kas 2026); ikon rayda 3.1:1 (gecede 6.1:1), ad yarı kalın |
 | Başarı | `#0f7a45` zemin `#e7f2ec` | `#3ee08a` zemin `#142d23` | Hazır, ödendi, bağlı, artış |
 | Bilgi | `#0b6f8a` zemin `#e7f1f3` | `#2fd6ff` zemin `#122c33` | |
 | Uyarı | `#8a5a00` zemin `#fdf2d5` | `#f5c542` zemin `#2d2919` | Sarı: kehribar turuncuya yakındı |
@@ -339,8 +348,8 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
 
 - **Kabuk** (`src/components/AppShell.tsx`; panonun kabuğu, "menüsüne kadar 1:1"): tablette ve bilgisayarda (md+)
   solda **tam boy marka rayı** (`.lp-rail`, 84 / 100 px, köşe kartın köşesi; açıkta beyaz ve saç telli, yazı soluk
-  mürekkep, seçili ekran yumuşak turuncu karo, mürekkep yazı ve koyu turuncu ikon; gecede mürekkep panel, seçili ekran
-  bir ton açık karo, beyaz yazı ve turuncu ikon (29 Kas 2026); başında L'Af karosu, ana
+  mürekkep; gecede mürekkep panel; seçili ekranda zemin yok, ikonu marka turuncusu, adı mürekkep (gecede beyaz) ve yarı
+  kalın (29 Kas 2026, "zeminsiz seçim"); başında L'Af karosu, ana
   ekrana götürür), sağ sütunda 64 px **üst çubuk**: **ortada ekranın sekmeleri** (sayfanın `Stage menu`'sü buraya
   taşınır: Masalar'ın bölümleri, Siparişler'in görünümleri, Kasa'nın günleri; panonun ortalı sekmeleri, seçili mürekkep
   dolgu, beyaz yazı), sağda durum (canlı nokta, saat, Z; dokununca kasa; kopunca kırmızı, gün kapalıyken sarı hap),
@@ -352,7 +361,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   oynamaz (e2e taraması her ekranda rayın yerini karşılaştırır); çubuğun açılıp kapanması çizimden önce belirlenir
   (`TopTabsClaim`); seçili sekmenin kalın yazısı genişliği önceden ayırır (`data-text`); yaprakta `scrollbar-gutter:
   stable`. Rayda her ekran ikon üstte kısa ad altta (`NavItem.label`), satır 56 px (alçak ekranda 52 ve 44); seçili
-  ekran mürekkep karoda, ikonu ve adı beyaz, adı kalın (gecede açık karo, mürekkep yazı); menüde olmayan ekranın
+  ekran zeminsiz: ikonu turuncu, adı yarı kalın; üzerine gelince yalnız renk koyulaşır, basınca hafif solar; menüde olmayan ekranın
   yeri de seçili görünür (adisyonun geldiği ekran, Eğitim cihazında Kasa; `data-on`). Dipte ince çizginin altında
   **Yenile** (sayfayı yeniden yükler: kasa programının penceresinde tarayıcının yenile düğmesi yok; gönderilmemiş
   kalemler cihazda durur, kaydedilmemiş ayarı tarayıcı sorar; sahibin isteği, 28 Kas 2026), **Araçlar** (kişinin

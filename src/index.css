@@ -266,8 +266,9 @@
   /*
    * Marka rayı (geniş ekranın sol sütunu), açık tema: açık ve ferah (29 Kas 2026, sahibin isteği: "sidebar da açık renk
    * bir şekilde olursa daha ferah olur açık temada"; aynı gün #216'nın "koyu menü"sünün yerine). Kartın yüzeyi (beyaz)
-   * ve saç teli, sis beyazı zeminde; yazı soluk mürekkep. Seçili ekran yumuşak turuncu karo (ağır mürekkep dolgu değil),
-   * mürekkep ve yarı kalın yazı, ikonu turuncunun koyusu (karoda 4.9:1). Gecede mürekkep panel kalır (.dark)
+   * ve saç teli, sis beyazı zeminde; yazı soluk mürekkep. Seçili ekranda zemin yok (29 Kas 2026, sahibin isteği:
+   * "tıklayınca işaretin rengini değiştir, arka planı öyle yapma"): ikon marka turuncusu (rayda 3.1:1, grafik nesnesi),
+   * ad mürekkep ve yarı kalın. Gecede mürekkep panel kalır (.dark)
    */
   --rail: #ffffff;
   --rail-bg: #ffffff;
@@ -275,9 +276,8 @@
   --rail-text: #0d1012;
   --rail-soft: #535d58;
   --rail-mute: #5b6560;
-  --rail-active-bg: #ffeee9;
   --rail-active-ink: #0d1012;
-  --rail-active-icon: #bf3908;
+  --rail-active-icon: #ff5a1f;
   /* Kart: zemin sis, kart beyaz; kart saç teliyle de ayrılır, gölgesiz */
   --card-line: var(--admin-border);
   --card-shadow: none;
@@ -479,14 +479,13 @@ html[class~='dark'] {
   --admin-chart-line: #ff5a1f;
   --chart-soft: var(--k-chart-bar);
   --chart-on-accent: #0d1012;
-  /* Marka rayı gecede kartla aynı yüzey (mürekkep panel; açık temada açık ray); yazı adaçayı, seçili karo bir ton açık,
-     beyaz yazı ve turuncu ikon */
+  /* Marka rayı gecede kartla aynı yüzey (mürekkep panel; açık temada açık ray); yazı adaçayı. Seçili ekranda zemin yok:
+     ikon marka turuncusu (rayda 6.1:1), ad beyaz ve yarı kalın */
   --rail: #0d1012;
   --rail-bg: #0d1012;
   --rail-text: #eef0ec;
   --rail-soft: #9aa59f;
   --rail-mute: #7d8782;
-  --rail-active-bg: #26292a;
   --rail-active-ink: #ffffff;
   --rail-active-icon: #ff5a1f;
   /* Kart saç teliyle ayrılır: yüzey üstündeki kart da, zemindeki kart da (ton farkı tek başına yetmez) */
@@ -1041,7 +1040,7 @@ html[class~='dark'] {
 @layer components {
   /*
    * Marka rayı: kartla aynı yüzey ve saç teli (açıkta beyaz, gecede koyu), köşe kartın köşesi. Yazı soluk
-   * mürekkep (gecede adaçayı); seçili ekran açıkta yumuşak turuncu karo, gecede bir ton açık koyu karo; ikonu turuncu.
+   * mürekkep (gecede adaçayı); seçili ekranda zemin yok, ikonu turuncu, adı mürekkep (gecede beyaz) ve yarı kalın.
    * Satır en az 56 px (dokunmatikte 44'ün üstünde); ray
    * sığmazsa kendi içinde kayar, dipteki Araçlar ve Kilitle yerinde kalır
    */
@@ -1133,16 +1132,13 @@ html[class~='dark'] {
     cursor: pointer;
     transition:
       color 150ms var(--ease-out),
-      background-color 150ms var(--ease-out),
-      box-shadow 150ms var(--ease-out);
+      opacity 150ms var(--ease-out);
   }
   .lp-rail-icon {
     display: grid;
     place-items: center;
     width: 2.25rem;
     height: 1.875rem;
-    border-radius: 0.625rem;
-    transition: background-color 150ms var(--ease-out);
   }
   /* Avatarlı satır (Uzaktan'da kişi): avatar kutudan taşıp adın üstüne binmesin (sahip, 22 Kas 2026) */
   .lp-rail-icon.lp-rail-avatar {
@@ -1159,28 +1155,26 @@ html[class~='dark'] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /*
+   * Zeminsiz ray (sahibin isteği, 29 Kas 2026: "arka planı öyle yapma; minimalist … estetik olmalı"): üzerine gelince
+   * yalnız yazı ve ikon koyulaşır (soluk mürekkepten mürekkebe), basınca hafif solar; karo ve gölge yok
+   */
   .lp-rail-item:hover {
-    background: var(--hover);
     color: var(--rail-text);
   }
   .lp-rail-item:active {
-    background: var(--press);
+    opacity: 0.64;
   }
   .lp-rail-item:focus-visible {
     outline: 2px solid var(--k-ink);
     outline-offset: -2px;
   }
   .lp-rail-item:is([aria-current='page'], [data-on]) {
-    background: var(--rail-active-bg);
     color: var(--rail-active-ink);
     font-weight: 600;
-    box-shadow: none;
   }
-  .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon {
-    background: transparent;
-  }
-  /* Seçili ekranın ikonu turuncu: rayda tek vurgu (açıkta yumuşak turuncu karoda koyu turuncu 4.9:1, gecede #26292a
-     karoda marka turuncusu 4.7:1) */
+  /* Seçili ekranın ikonu turuncu: rayda tek vurgu, zeminsiz (açıkta beyaz rayda marka turuncusu 3.1:1, gecede mürekkep
+     rayda 6.1:1; grafik nesnesi kuralı 3:1). Seçim renkle birlikte aria-current'la da bildirilir */
   .lp-rail-item:is([aria-current='page'], [data-on]) .lp-rail-icon > svg {
     color: var(--rail-active-icon);
     stroke-width: 2.1;
