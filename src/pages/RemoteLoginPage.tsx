@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDateTime } from '@shared/time';
+import { AcilisBekle } from '@/components/Acilis';
 import { LafTile } from '@/components/LafMark';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { Notice, PageLoading } from '@/components/ui/misc';
+import { Notice } from '@/components/ui/misc';
 import { errorMessage, post, setToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { type RemoteSetup, remoteAutoEnters, remoteSetupQuery, remoteSetupReady } from '@/lib/remote';
@@ -119,9 +120,9 @@ export function RemoteLoginPage() {
     void enter({ parola: password });
   };
 
-  // Kurulum sorulurken ve parolasız giriş sürerken parola formu görünmez (her açılışta bir an "Parola" yanıp sönmesin).
-  // Yazı açılıştaki ve girişten sonraki bekleme ekranlarıyla aynı: art arda gelince değişmez
-  if (setup.isPending || (auto && !error)) return <PageLoading label="AsilPOS açılıyor…" />;
+  // Kurulum sorulurken ve parolasız giriş sürerken parola formu görünmez (her açılışta bir an "Parola" yanıp sönmesin):
+  // açılış ekranı durur, durum satırı aşamayı söyler (önce kurulum, sonra oturum)
+  if (setup.isPending || (auto && !error)) return <AcilisBekle asama={setup.isPending ? 'kurulum' : 'oturum'} />;
 
   return (
     <div className="flex min-h-full items-center justify-center bg-bg p-3 sm:p-6">
