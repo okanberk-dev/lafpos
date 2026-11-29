@@ -80,6 +80,41 @@ const dayCloseExpense = state('/kasa?gunsonu=1', 'harcama-ekle', async (page) =>
 });
 
 /**
+ * Gün sonunda açık adisyonlar (sahibin isteği, 29 Kasım 2026): gün sonu penceresinin başındaki liste ve "Hepsini kapat"
+ * onayı (kapatılmaz: Vazgeç'e basılmadan bırakılır). Taramanın masaları garsonun, tezgâhı kasiyerin: başka kişinin iki
+ * dakikada dokunduğu adisyon "başka cihazda açık olabilir" diye toplu kapatmaya girmez. Onay her rolde açılsın diye
+ * sunucu başına bir kez rolün kendi ürünlü tezgâh adisyonu yazılır (onay penceresinde biçim seçimi ve neden de
+ * taransın). Kör kasada (kasiyer) tutarsız, rakam görende (patron) tutarlı
+ */
+const dayCloseBulk = state('/kasa?gunsonu=1', 'hepsini-kapat', async (page) => {
+  const close = page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+  await close.waitFor({ timeout: 8000 });
+  await close.getByRole('region', { name: /^Açık adisyonlar/ }).waitFor({ timeout: 8000 });
+  const wrote = await page.evaluate(async () => {
+    const call = async (method, path, body) => {
+      const res = await fetch(`/api${path}`, { method, headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+      return res.json();
+    };
+    const note = 'Uçtan uca: gün sonunda toplu kapatma';
+    const me = await call('GET', '/auth/me');
+    if ((await call('GET', '/orders')).some((o) => o.note === note && o.waiterId === me.id)) return false;
+    const boot = await call('GET', '/bootstrap');
+    const latte = boot.products.find((p) => p.name === 'Latte');
+    const o = await call('POST', '/orders', { type: 'tezgah', note });
+    await call('POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 2 }] });
+    return true;
+  });
+  if (wrote) {
+    await page.goto(new URL('/kasa?gunsonu=1', page.url()).href, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await close.waitFor({ timeout: 8000 });
+  }
+  await close.getByRole('button', { name: /^Hepsini kapat/ }).click({ timeout: 8000 });
+  await page.getByRole('dialog', { name: /açık adisyonu kapatmak istediğinize emin misiniz\?$/ }).waitFor({ timeout: 5000 });
+});
+
+/**
  * Kapanış saati hatırlatması (sağ altta "Gün sonu al" kartı): sunucuya dokunmadan bootstrap'ın kapanış saati 10 dakika
  * sonraya çekilir. Listenin sonunda: yönlendirme bağlamın kalanında da durur
  */
@@ -445,6 +480,7 @@ const ROUTES = {
     '/kasa',
     dayCloseDialog,
     dayCloseExpense,
+    dayCloseBulk,
     '/cihaz',
     '/musteriler',
     '/rezervasyon',
@@ -553,6 +589,7 @@ const ROUTES = {
     }),
     dayCloseDialog,
     dayCloseExpense,
+    dayCloseBulk,
     '/masalar',
     '/satis',
     '@s2',

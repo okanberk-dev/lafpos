@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 28 Kasım 2026.
+Son güncelleme: 29 Kasım 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -167,6 +167,18 @@ Son güncelleme: 28 Kasım 2026.
   girin" adımı. Kör kasada ekleme çalışır, rakam görünmez (`tests/gun-sonu-gider.test.ts`, `docs/02-PLAN.md`). Basılı
   rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) bu sürümle yeniden basılmalı: depoda üreticisi yok, adımlar
   `src/pages/cash/DayCloseGuide.tsx` `DAY_CLOSE_STEPS`'te.
+- **29 Kasım 2026: gün sonunda açık adisyonlar listelenir ve onayla topluca kapatılır.** Sahibin isteği: "açık adisyon
+  var" diyen gün sonu kasiyeri Masalar'a döndürüp tek tek kapattırıyordu. Ayrıntılı gün sonu penceresinin başında açık
+  adisyonlar (ad, numara, kalem, ne zamandır açık; rakam görene tutar) ve "Hepsini kapat": boş olan silinir, ürünlü olan
+  iptal (varsayılan) ya da ödenmez; her adisyon kendi işleminde var olan servisle ve denetime tek tek. Online ödenmiş,
+  yazarkasada fişi kesilmiş ya da bekleyen, kısmen ödenmiş, oda sayacı çalışan ve başka kişinin iki dakika içinde
+  dokunduğu adisyon "Elle kapatılacaklar"da nedeniyle kalır. Satırdan adisyon açılır, "Geri" pencereye sayım ve notla
+  döner (`GET/POST /cash/open-orders`, `tests/gun-sonu-acik-adisyon.test.ts`, `docs/02-PLAN.md`). Rehberin "Açık adisyon
+  kalmasın" adımı değişti: basılı rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) yeniden basılmalı.
+  **Kalan:** AsilPOS Uzaktan'ın gün sonu (`gun.sonu` komutu, `shared/kontrol.ts`) açık adisyon varken hâlâ reddedilir
+  ve nedeni Geçmiş'e yazılır; uzaktan toplu kapatma yok (kasada kişi yokken iptal ya da ödenmez kimin adına, kimin
+  onayıyla yazılacağı sahibin kararı). Yapılacaksa aynı servis (`closeOpenCheck`) uzaktan isteyenin adıyla çağrılır, liste
+  komut yanıtında tutarsız gider.
 - **28 Kasım 2026: seçili menü satırı üstüne gelinince kaybolmaz.** Sahibin bildirimi (Tuzla kasası, dokunmatik): Yönetim'in
   alt menüsünde açık sayfanın satırı (ve adisyonda seçili kategori) üstüne gelinince görünmüyordu. Sütun düzenindeki
   hover kuralı zemini açık renge çeviriyor, yazı seçilinin beyazında kalıyordu; dokunmatikte dokunulan satırda hover

@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, compCloseSubtitle, compReasonsOf } from '@shared/comp';
 import { tl, tlShort } from '@shared/money';
 import { fmtElapsed, fmtTime } from '@shared/time';
@@ -170,9 +170,11 @@ export default function OrderPage() {
   const call = order ? callFor(order, mode) : null;
   const displayLabel = order ? (table?.name ?? (call ? callText(call) : ORDER_TYPE_LABEL[order.type])) : '';
   useCustomerDisplay(boot, order, pending, displayLabel);
+  // Gün sonu penceresinin açık adisyon listesinden açıldı (Kasa › Gün sonu (Z)): dönüş oraya, pencere kaldığı yerden
+  const fromDayClose = (useLocation().state as { from?: unknown } | null)?.from === 'gunsonu';
   // Menüde geldiği ekran etkin görünür (rayda ve alt sekmede): masa adisyonu Masalar, self modda tezgâh satışı Tezgâh
-  // satışı, gerisi Siparişler
-  useSetNavOrigin(order ? (order.tableId ? '/masalar' : order.type === 'tezgah' && isCounterFirst(mode) ? '/satis' : '/siparisler') : null);
+  // satışı, gerisi Siparişler; gün sonundan gelende Kasa
+  useSetNavOrigin(order ? (fromDayClose ? '/kasa' : order.tableId ? '/masalar' : order.type === 'tezgah' && isCounterFirst(mode) ? '/satis' : '/siparisler') : null);
   const me = useAuth((s) => s.me);
   const hasItems = !!order?.items.some((i) => !i.voided);
   // Kalemsiz, ödemesiz açık adisyon (masa açıldı, sipariş yok; boş tezgâh satışı): eylem şeridi aşağıda. Çalışan oda
@@ -210,7 +212,7 @@ export default function OrderPage() {
   const isOnline = order.source === 'laffogato';
   const editable = !REMOTE && isOpen && !isOnline && can('siparis.al');
   const due = order.total - order.paid;
-  const backPath = order.tableId ? '/masalar' : '/siparisler';
+  const backPath = fromDayClose ? '/kasa?gunsonu=1' : order.tableId ? '/masalar' : '/siparisler';
   // Başlıkta en önemli bilgi: masa, yoksa numaratör (siparişin gideceği masa), yoksa tip ve ad; tip künye satırına iner
   const title =
     order.tableName ??
@@ -297,6 +299,8 @@ export default function OrderPage() {
   // Tezgâhta tek ekran: "Öde" kalemleri ödeme bekleyen olarak yazar ve ödemeyi açar; ödeme alınınca kalemler kendiliğinden
   // bara gider, satış kapanınca ekran yeni satışa hazırdır ("Bara gönder" hemen gönderir)
   const counter = order.type === 'tezgah' && !isOnline;
+  // Kapanınca tezgâhta yeni satış açılır; gün sonu listesinden açılan adisyon gün sonuna döner
+  const saleAfterClose = counter && !fromDayClose;
   const holdOnPay = holdsUntilPaid(order);
   // Yarı self servis: tezgâh satışında gönderimden önce masa no / numaratör (bar fişine numara yerine o yazılır)
   const numaratorOn = asksNumarator(mode) && counter;
@@ -386,7 +390,7 @@ export default function OrderPage() {
       // Tahsilat yok: müşteri ekranı teşekkür etmez, hoş geldinize döner (ödeme penceresinin ciro dışı kapanışı gibi). Yeni
       // satışta sayfa kaldırılmaz, boş satış da ekrana bir şey göndermez: kapanan adisyon ekranda kalırdı
       sendDisplay(displayCode, { kind: 'idle' });
-      if (counter) await nextSale();
+      if (saleAfterClose) await nextSale();
       else navigate(backPath);
     });
 
@@ -530,7 +534,7 @@ export default function OrderPage() {
   };
   const backButton = (
     <Button size="lg" block icon={<ArrowLeft className="size-4" />} onClick={() => navigate(backPath)}>
-      {order.tableId ? 'Masalara dön' : 'Siparişlere dön'}
+      {fromDayClose ? 'Gün sonuna dön' : order.tableId ? 'Masalara dön' : 'Siparişlere dön'}
     </Button>
   );
   // Gönderilmemişleri silmek: kare çöp kutusu (geri alınabilir); birincil düğme satırın kalanını alır
@@ -866,6 +870,7 @@ export default function OrderPage() {
         open={dialog === 'odeme'}
         onClose={() => setDialog(null)}
         act={act}
+        doneLabel={fromDayClose ? 'Gün sonuna dön' : undefined}
         onDone={(closed, opts) => {
           setDialog(null);
           if (closed) {
@@ -874,7 +879,7 @@ export default function OrderPage() {
             // Bara giden kalemi olan self servis satışında teşekkür çağrı numarasını da söyler ("No 34", "Masa 12")
             const thanksCall = call && !order.platform && order.items.some((i) => !i.voided && i.stationId) ? callText(call) : null;
             sendDisplay(displayCode, opts?.comp ? { kind: 'idle' } : { kind: 'thanks', total: order.total, ...(thanksCall ? { call: thanksCall } : {}) });
-            if (counter) void nextSale();
+            if (saleAfterClose) void nextSale();
             else navigate(backPath);
           }
         }}
