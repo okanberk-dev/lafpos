@@ -55,6 +55,7 @@ import {
 import { ONLINE_MS } from '../shared/lisans.js';
 import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { TUMU } from '../shared/uzaktan-sube.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
 
@@ -72,8 +73,15 @@ export interface KontrolDeps {
   gorunum?: () => Promise<boolean>;
   /** Kafe bağlanmadan önceki örnek görünüm: örnek veri, işlem yok */
   demo: boolean;
-  /** Görünümün dükkânı: Merkez kurulum kimliği (Merkez'e bağlı olmayan eski kasa `default`) */
+  /**
+   * Görünümün dükkânı: Merkez kurulum kimliği (Merkez'e bağlı olmayan eski kasa `default`). Yalnız tek kasalı kurulumda
+   * hedef olur (en son veri gönderen); birden çok kasada hedef açıkça seçilmelidir (`secilen`, gövdedeki `hedef`)
+   */
   dukkan: () => Promise<string>;
+  /** İstekte açıkça seçilen dükkân (`x-laf-dukkan` başlığı, görünümün seçimi; "Tümü" için TUMU); seçim yoksa null */
+  secilen?: string | null;
+  /** Veri gönderen dükkânlar (sürüm kaydı): ikiden çok kurulum varsa hedefsiz komut ve panel reddedilir */
+  dukkanlar?: () => Promise<string[]>;
   /** Kafenin ortak anahtarı (ASILPOS_CLOUD_SECRET): komut imzası */
   secret: string;
   /**
@@ -385,6 +393,34 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   return json({ ok: true, kod, bitis: now + DAVET_OMRU_MS } satisfies DavetYaniti);
 }
 
+// ─── Hedef kasa ──────────────────────────────────────────────────────────────
+
+const SUBE_SECILMELI = 'Tümü seçiliyken kasaya işlem gönderilmez: işlemin hangi şubenin kasasına gideceğini seçin';
+
+/**
+ * Komutun ve panelin kasası (güvenlik incelemesi, 29 Kasım 2026: Tuzla Köşk canlıya geçti, iki kasa aynı ortak anahtarla
+ * itiyor). Eskiden seçim yoksa görünümün dükkânı, yani EN SON VERİ GÖNDEREN kasa hedefti: sahip Marina'nın panelini
+ * görürken Köşk o arada itince "Gün sonu al" Köşk'e giderdi. Kural:
+ * - "Tümü" seçiliyken hedef yok (409 `sube_secilmeli`).
+ * - Gövdedeki `hedef` (panelin gösterdiği kasa) ve başlıktaki seçim birlikte geldiyse aynı olmalı (409 `hedef_uyusmuyor`:
+ *   sahip başka sekmede ya da tam o anda şubeyi değiştirdi).
+ * - Açık seçim yoksa eski yol (en son veri gönderen) yalnız tek kasalı kurulumda; iki ve daha çok kurulum veri
+ *   gönderiyorsa 409 `hedef_gerekli` (eski arayüz seçici "Son veri gelen"de kalmışsa da).
+ * Kasa da yalnız kendi kurulumuna imzalı komutu uygular (server/sync/kontrol.ts): bir komut iki kasaya birden gidemez.
+ */
+async function hedefKasa(deps: KontrolDeps, govdeHedefi: unknown): Promise<string | Response> {
+  const secilen = deps.secilen ?? null;
+  const hedef = govdeHedefi === undefined || govdeHedefi === null ? null : typeof govdeHedefi === 'string' ? govdeHedefi : '';
+  if (secilen === TUMU || hedef === TUMU) return fail(409, SUBE_SECILMELI, 'sube_secilmeli');
+  if (hedef !== null && !KURULUM_RE.test(hedef)) return fail(400, 'İşlemin gideceği kasa anlaşılamadı', 'bad_body');
+  if (hedef && secilen && hedef !== secilen) return fail(409, 'Seçili şube değişti: ekran yenilendi, işlemi yeniden gönderin', 'hedef_uyusmuyor');
+  const acik = hedef ?? secilen;
+  if (acik) return acik;
+  const kurulumlar = ((await deps.dukkanlar?.()) ?? []).filter((id) => KURULUM_RE.test(id));
+  if (kurulumlar.length > 1) return fail(409, 'Birden çok şubenin kasası bağlı: işlemin hangi şubeye gideceğini seçin', 'hedef_gerekli');
+  return deps.dukkan();
+}
+
 // ─── Komutlar ────────────────────────────────────────────────────────────────
 
 async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
@@ -393,7 +429,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   if (body instanceof Response) return body;
   const tur = typeof body.tur === 'string' && (KOMUT_TURLERI as readonly string[]).includes(body.tur) ? (body.tur as KomutKaydi['tur']) : null;
   if (!tur) return fail(400, 'Bilinmeyen işlem', 'bad_body');
-  const id = await deps.dukkan();
+  const id = await hedefKasa(deps, body.hedef);
+  if (id instanceof Response) return id;
   if (!KURULUM_RE.test(id)) return fail(409, 'Kasa Merkez’e bağlı değil', 'not_connected');
 
   // Kasanın son özeti: sürüm, desteklediği türler ve uzaktan yönetim açık mı
@@ -459,7 +496,8 @@ async function komutIptal(req: Request, deps: KontrolDeps, ben: KontrolOturumu, 
   if (body instanceof Response) return body;
   const komutId = typeof body.id === 'string' ? body.id : '';
   if (!KOMUT_ID_RE.test(komutId)) return fail(400, 'İşlem anlaşılamadı', 'bad_body');
-  const id = await deps.dukkan();
+  const id = await hedefKasa(deps, body.hedef);
+  if (id instanceof Response) return id;
   if (!KURULUM_RE.test(id)) return fail(409, 'Kasa Merkez’e bağlı değil', 'not_connected');
   const yok = () => fail(404, 'Bu işlem artık kuyrukta değil; kasa uygulamış ya da iptal edilmiş olabilir', 'not_found');
   const kayit = parse<KomutKaydi>(await deps.redis('HGET', komutKey(id), komutId));
@@ -514,15 +552,19 @@ function panelDurumu(raw: unknown, anahtarlar: (sube: string | undefined) => str
   return { ...rest, anahtar: kasaninAnahtari(anahtarlar(d.sube), kurulum, d) ? d.anahtar : '' };
 }
 
-async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<KontrolPaneli> {
-  const id = await deps.dukkan();
+async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<KontrolPaneli | Response> {
+  // "Tümü": kasa yok, yalnız üyenin rolü (menü Merkez'i ona göre gösterir; ekran şube seçtirir, komut 409)
+  if (deps.secilen === TUMU) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
+  // Panel de seçili kasanınki: birden çok kasada seçimsiz panel her yoklamada başka kasayı gösterirdi
+  const id = await hedefKasa(deps, undefined);
+  if (id instanceof Response) return id;
   if (!KURULUM_RE.test(id)) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
   // Özet, kuyruk işareti ve Merkez'in kaydı tek MGET'te; kuyruk yalnız işaret varsa okunur (işaret kuyrukla birlikte
   // tutulur: isaretTemizle)
   const [rawDurum, rawVar, rawKurulum, rawNabiz] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id))) as unknown[] | null) ?? [];
   const gecmis = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
   const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => satir(k)) : [];
-  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz) };
+  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id };
 }
 
 // ─── Uçlar ───────────────────────────────────────────────────────────────────
@@ -549,7 +591,10 @@ export async function kontrol(req: Request, _url: URL, path: string, deps: Kontr
     return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
   }
 
-  if (yol === 'durum') return json(await panelVerisi(deps, ben));
+  if (yol === 'durum') {
+    const p = await panelVerisi(deps, ben);
+    return p instanceof Response ? p : json(p);
+  }
   if (yol === 'komut') return komutEkle(req, deps, ben, now);
   if (yol === 'iptal') return komutIptal(req, deps, ben, now);
   // Panele kimin gireceğini yalnız sahip belirler

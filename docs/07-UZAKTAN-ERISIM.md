@@ -275,9 +275,34 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   - **Dükkân bazında görünüm** (`tests/dukkan-raporlar.test.ts`): kasa canlı özeti ve raporları kurulum kimliğiyle
     iter (`x-laf-dukkan`; özet `lafpos:snapshot:<id>`, eski kasa `lafpos:snapshot`). Kimlik değişince (kasa Merkez'e
     ilk bağlandığında) rapor gönderimi geçmişi yeni kimlikle baştan iter (yaklaşık bir saat; `default` verisi okunur
-    kalır, 420 günde düşer). Birden çok dükkân veri gönderiyorsa üst çubukta dükkân seçici (adlar Merkez'den); seçim
-    tarayıcıda saklanır, seçilmezse en son veri gönderen dükkân. Dükkânların son itme anı sürüm kaydında
-    (`lafpos:surum`, yukarıda "Upstash bütçesi").
+    kalır, 420 günde düşer). Dükkânların son itme anı sürüm kaydında (`lafpos:surum`, yukarıda "Upstash bütçesi").
+  - **Şube seçimi ve "Tümü"** (29 Kasım 2026, Tuzla Köşk canlıya geçti; `shared/uzaktan-sube.ts`,
+    `src/components/RemoteShopPicker.tsx`, `src/pages/patron/TumuPaneli.tsx`, `tests/uzaktan-sube.test.ts`, e2e
+    `REMOTE_SHOP_ROUTES`): birden çok dükkân veri gönderirken her ekranın üstünde, her boyda şube şeridi: "Tümü" ve
+    şubeler (ad Merkez'den, yoksa kasanın bildirdiği şube adı). Seçim adreste (`?sube=<dükkân>`, `?sube=tumu`; paylaşılan
+    bağlantı aynı şubeyi açar) ve cihazda; ilk açılışta "Tümü". Seçim değişince şubeden bağımsız olmayan bütün sorgular
+    sıfırlanır (önceki şubenin verisi yeni şubenin adıyla görünmez). Sayfa başlığı şubeyi söyler ("Tuzla Marina ·
+    AsilPOS Uzaktan"). Tek şubede şerit yok, başlık ve adres değişmez, kalmış "Tümü" yok sayılır. Eskiden üst çubukta
+    (bilgisayarda yalnız sekmeli ekranda görünen) bir seçici vardı, varsayılanı "Son veri gelen"di: iki kasa itince
+    ekran yoklamadan yoklamaya şube değiştiriyordu.
+    - **Tek şube:** patron paneli, masalar, bar, adisyonlar, raporlar ve uzaktan yönetim o şubenin; komutlar yalnız
+      onun kasasına (aşağıda, `docs/UZAKTAN-YONETIM.md` "Hedef kasa").
+    - **Tümü** (`GET /api/uzaktan/tumu`, patron panelinin yerine): bütün şubelerin bugünkü cirosu, adisyonu, ortalama
+      adisyonu ve açık hesabı; altında şube şube ciro ve payı, adisyon, gün açık mı, son veri, Merkez'deki sürüm.
+      Toplam şubelerin kendi patron panellerindeki rakamların toplamıdır (yeni hesap yok; ortalama kasadaki kural: ciro /
+      adisyon). Yalnız aynı iş gününün rakamları toplanır: en yeni gün toplamın günüdür, başka günde kalan şube (bugün
+      açılmamış, günlerdir çevrimdışı) ya da rakamı gelmeyen şube toplama girmez ve adıyla söylenir ("Toplamda yok:
+      Köşk (bugünün verisi yok)"). Gün açıkken 10 dakikadır, kapalıyken yarım saattir veri göndermeyen şube "Veri eski" /
+      "Çevrimdışı" diye işaretlenir, son rakamlarıyla toplamda kalır, üstte uyarı. Şubeye dokununca şubenin paneli.
+      Masalar, bar, raporlar ve uzaktan yönetim "Tümü"de şube seçtirir (yönetimde nedeniyle: "Tümü"de kasaya işlem
+      gitmez). Kör kasa ve maliyet yok (yalnız patron panelinin üç rakamı, her üye rolü zaten görüyor).
+    - **Bütçe:** rakamlar kasanın itmesinde özetten çıkarılıp sürüm kaydına yazılır (`s`: gün, ciro, adisyon, açık
+      adisyon ve tutarı; `a`: kasanın şube adı), ek komut yok; bu sürümden önce yazılmış kayıtta yok, kasanın sonraki
+      itmesi (en geç 5-15 dk) yazar, o arada şube "rakam gelmedi". "Tümü"nün yoklaması sürüm kaydı (HGETALL) ve Merkez
+      kaydı ile nabzı (tek MGET), büyük özet okunmaz; yanıt içerik özetiyle etiketli (değişmediyse 304). Açılış verisi
+      "Tümü"de kimliğe göre ilk şubeden (sabit). Kasa `tumu` adında dükkân yazamaz (400).
+    - **Seçici listesi** son yazımı yedi günden eski dükkânı göstermez (özeti zaten düşmüştür: Merkez'e bağlanmadan
+      önceki `default` ya da kaldırılmış kasa).
 
 - **Telefon bildirimleri** (Web Push; `api/_bildirim.ts`, kasada `server/sync/bildirim.ts`, `tests/bildirim.test.ts`):
   kasa önemli olayı imzalı iter (`POST /api/uzaktan/bildirim`), site abonelere bildirim atar. Olaylar: tek seferde
@@ -288,7 +313,8 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   kez, yeniden gönderme yolu "Kasa › Geçmiş günler › Z › Gönder"; ayrı anahtarı yok, `docs/03-ENTEGRASYON.md` §4.11); güncelleme
   sorununu (eski sürüme dönüş) Merkez nabızdan kendisi görür. Eşikler ve aç/kapa kasada Yönetim › Ağ ve uzaktan erişim
   › Telefon bildirimleri (kapatmak ya da eşiği yükseltmek yalnız patron); internet yokken olay kuyrukta bekler (en çok
-  20, 24 saat). Kapanış bildirimi kuyruğa girmez: gün başına bir kez (yeniden açılan günde bir kez daha), metni gittiği
+  20, 24 saat). Başlıkta şube ("Büyük iptal · L'Affogato Marina", kasa yazar); kasa dükkân kimliğini de gönderir
+  (`dukkan`), bildirime dokununca o şubenin paneli açılır (`/patron?sube=`; eski kasada `/patron`). Kapanış bildirimi kuyruğa girmez: gün başına bir kez (yeniden açılan günde bir kez daha), metni gittiği
   an yazılır; internet yoksa dakika turunda (gidemezse en sık 5 dakikada bir) o anki durumla yeniden denenir, gün o
   arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der

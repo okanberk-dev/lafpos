@@ -290,6 +290,11 @@ export interface KontrolPaneli {
   kasa: { sonGorulme: number | null; surum: string | null; build: number | null; gunAcik: boolean | null } | null;
   /** Kafe bağlanmadan önceki örnek görünüm: işlem gönderilmez */
   demo?: boolean;
+  /**
+   * Panelin gösterdiği kasa (Merkez kurulum kimliği; 29 Kasım 2026, iki şube): arayüz komutla ve iptalle `hedef` olarak geri
+   * gönderir, bulut seçili dükkânla aynı değilse reddeder. Eski bulut göndermez
+   */
+  kurulum?: string;
 }
 
 /** `POST /api/kontrol/komut` gövdesi. `ad`: ürün ya da seçeneğin adı (yalnız geçmişteki özet metni için) */
@@ -297,6 +302,12 @@ export interface KomutIstegi {
   tur: KomutTuru;
   veri: unknown;
   ad?: string;
+  /**
+   * Komutun gideceği kasa: panelin gösterdiği kurulum (`KontrolPaneli.kurulum`). Birden çok şubenin kasası veri
+   * gönderirken hedefsiz komut reddedilir (409 `hedef_gerekli`); dükkân başlığıyla farklıysa da (409 `hedef_uyusmuyor`).
+   * Kasaya giden komutta değil (orada imzalı `kurulum` var): yalnız panel ile bulut arasında
+   */
+  hedef?: string;
   /**
    * Yalnız `gun.sonu`: gün kapanınca yeni sürüm hemen kurulsun (Merkez'in "Şimdi güncelle" isteği, bu gün sonuna bağlı:
    * kasa güncellemeyi ancak gün sonu uygulanınca ister)

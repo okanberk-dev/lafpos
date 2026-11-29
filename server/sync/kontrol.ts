@@ -481,7 +481,11 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (!d.ok || !imzali) {
     // Doğrulanamayan ya da imzasız komut uygulanmaz; bilinen bir komutun sonucunu da ezemez
     if (bilinen || bekliyor) return null;
-    sonucYaz({ id, durum: 'reddedildi', mesaj: d.ok ? 'İmza tutmadı: işlem bu kasa için AsilPOS Uzaktan’dan gelmiyor ya da kasanın anahtarı farklı' : d.hata, at: now });
+    // Başka kurulumun komutu (bulut kuyruğu kurulum başına tutar, nabız yalnız kendi kuyruğunu verir: ancak Redis'e yazan biri
+    // taşıyabilir). İmza zaten tutmaz; ileti nedenini açık söyler (iki şube, 29 Kasım 2026)
+    const baskasi = typeof raw.kurulum === 'string' && raw.kurulum !== identity().id;
+    const imzaMesaji = baskasi ? 'İmza tutmadı: işlem başka bir şubenin kasası için gönderilmiş; bu kasada uygulanmadı' : 'İmza tutmadı: işlem bu kasa için AsilPOS Uzaktan’dan gelmiyor ya da kasanın anahtarı farklı';
+    sonucYaz({ id, durum: 'reddedildi', mesaj: d.ok ? imzaMesaji : d.hata, at: now });
     return d.ok ? 'imza' : 'yeni';
   }
   const by = kim as string;

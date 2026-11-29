@@ -36,7 +36,7 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
 
 ## Akış
 
-1. Panel `POST /api/kontrol/komut` (dükkân `x-laf-dukkan` başlığından, uzaktan görünümün dükkân seçimi). Bulut:
+1. Panel `POST /api/kontrol/komut` (kasa: gövdedeki `hedef` ve `x-laf-dukkan` başlığı, aşağıda "Hedef kasa"). Bulut:
    üyenin rolünü denetler (`uyeYapabilir`), kasanın son özeti var ve komut türünü destekliyor mu bakar, `komutDogrula`
    ile doğrular (gün sonunda kasanın son nabzı Merkez'in "çevrimiçi" süresinde mi: değilse 409 `kasa_cevrimdisi`),
    `komutOzeti` ile özetler, `imzaMetni`ni (kurulum kimliği ve üyenin rolü dahil) ASILPOS_CLOUD_SECRET ile HMAC-SHA256
@@ -80,6 +80,23 @@ Adı `Uzaktan (e-posta)`. Sahibin komutu patron rolüyle; yöneticinin komutu m�
 kendi kuralları onu kasadaki müdür gibi tutar (patron hesabını açamaz, değiştiremez; personele PIN verme denemesi saatte
 12, çakışma uyarı olarak kayda düşer: patronun PIN'i taranamaz). `assertPatronRemains`, PIN tekilliği, örnek PIN yasağı
 ikisinde de işler.
+
+## Hedef kasa (iki şube, 29 Kasım 2026)
+
+Tuzla Köşk canlıya geçince iki kasa aynı ortak anahtarla aynı buluta itiyor. Eskiden seçim yoksa (seçici "Son veri
+gelen"de) komutun ve panelin kasası **en son veri gönderen** kasaydı: sahip Marina'nın panelini görürken Köşk o arada
+itince "Gün sonu al" Köşk'e gidebilirdi. Bir komut iki kasaya birden gidemezdi (kuyruk kurulum başına, nabız yalnız kendi
+kuyruğunu verir, imza kurulumu taşır). Kural artık (`api/_kontrol.ts` `hedefKasa`, `tests/uzaktan-sube.test.ts`):
+
+- Arayüz komutu ve iptali panelin gösterdiği kasayla gönderir (`hedef` = `KontrolPaneli.kurulum`); başlıktaki seçimle
+  farklıysa 409 `hedef_uyusmuyor` (şube o arada değişti), komut kuyruğa girmez.
+- "Tümü" seçiliyken komut yok (409 `sube_secilmeli`); panel yalnız üyenin rolünü döner, ekran şube seçtirir.
+- Seçim de hedef de yoksa eski yol (en son veri gönderen) yalnız tek kasalı kurulumda; iki ve daha çok kurulum veri
+  gönderiyorsa komut, iptal ve panel 409 `hedef_gerekli` (güncellenmemiş açık sekme de böylece yanlış kasaya yazamaz).
+- Kasa yalnız kendi kurulumuna imzalı komutu uygular; başka kurulumun komutu "İmza tutmadı: işlem başka bir şubenin
+  kasası için gönderilmiş" diye reddedilir (yalnız Redis'e yazabilen biri taşıyabilir), önemli kayıt düşer.
+- Sözleşme sürümü (`KONTROL_SURUM`) değişmedi: `hedef` yalnız panel ile bulut arasında; kasa ile bulut arasındaki
+  alanlar aynı, eski kasa olduğu gibi çalışır.
 
 ## Güvenlik
 

@@ -14,6 +14,7 @@ import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery, storedShop } from '@/lib/remote';
+import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { confirmLeave } from '@/lib/unsavedGuard';
@@ -76,7 +77,10 @@ export default function KontrolPage() {
   const sekme = sekmeSec(params.get('sekme'), rol);
   const rail = useRail<HTMLDivElement>(`${sekme}:${liste.length}`);
   const durum = gecerliDurum(p?.durum);
-  const dukkan = boot.branch?.name || shops.data?.find((s) => s.id === storedShop())?.ad || boot.settings.businessName || 'Kafe';
+  // Kartın başlığı panelin kasası: birden çok şubede hangi kasaya işlem gideceği burada yazar (seçicinin adıyla)
+  const panelSubesi = shops.data?.find((s) => s.id === (p?.kurulum ?? storedShop()));
+  const coklu = (shops.data?.length ?? 0) > 1;
+  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
   // varken sekme değişmeden önce sorulur (sekme değişince taslak gider)
@@ -153,9 +157,11 @@ export default function KontrolPage() {
   }, [sekme, yeniRet.length]);
 
   const panelKasa = p?.kasa;
+  const hedef = p?.kurulum;
   const gonder = useCallback(
     async (istek: KomutIstegi) => {
-      const r = await komutGonder(istek);
+      // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
+      const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) });
       // Satır hemen "Bekliyor" olsun; kasa çevrimiçiyse yoklama 15 sn'ye iner
       qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => (d && !d.bekleyen.some((b) => b.id === r.komut.id) ? { ...d, bekleyen: [...d.bekleyen, r.komut] } : d));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
@@ -165,7 +171,7 @@ export default function KontrolPage() {
       else toast.warn(sira.metin);
       return r.komut;
     },
-    [qc, panelKasa?.sonGorulme],
+    [qc, panelKasa?.sonGorulme, hedef],
   );
 
   const genel = p ? genelNeden(p) : null;
@@ -224,7 +230,7 @@ export default function KontrolPage() {
             <div aria-live="polite" className="sr-only">
               {duyuru}
             </div>
-            <KasaKarti panel={p} dukkan={dukkan} now={now} />
+            <KasaKarti panel={p} dukkan={dukkan} now={now} coklu={coklu} />
             {p.demo ? (
               <Notice tone="info" role="note">
                 Örnek görünüm: işlem düğmeleri kapalı. Kafe bağlanınca kasa buradan yönetilir
@@ -293,7 +299,7 @@ export default function KontrolPage() {
 }
 
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
-function KasaKarti({ panel, dukkan, now }: { panel: KontrolPaneli; dukkan: string; now: number }) {
+function KasaKarti({ panel, dukkan, now, coklu }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean }) {
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
@@ -320,6 +326,7 @@ function KasaKarti({ panel, dukkan, now }: { panel: KontrolPaneli; dukkan: strin
         )}
       </div>
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
+        {coklu && `İşlemler yalnız ${dukkan} kasasına gider. `}
         {online || !kasa
           ? 'Değişiklik kasaya en geç 5 dakikada ulaşır; komut aldıktan sonra kasa 10 dakika dakikada bir uğrar'
           : 'Kasa çevrimdışı: değişiklik kasa açılınca uygulanır (24 saat içinde)'}

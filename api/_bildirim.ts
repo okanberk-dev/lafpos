@@ -23,7 +23,15 @@ export interface Notice {
   at: number;
   /** Dükkânın adı (birden çok dükkânda başlığa eklenir) */
   shop?: string | null;
+  /**
+   * Dükkânın kimliği (kasanın `x-laf-dukkan`'ı, Merkez kurulum kimliği): bildirime dokununca o şubenin paneli açılır
+   * (`/patron?sube=`). Eski kasa göndermez: bağlantı `/patron`
+   */
+  dukkan?: string | null;
 }
+
+/** Bildirimin açacağı adres: şube biliniyorsa o şubenin paneli ("Tümü" bir dükkân değildir) */
+export const bildirimAdresi = (dukkan: string | null | undefined) => (dukkan && /^[a-z0-9-]{1,40}$/.test(dukkan) && dukkan !== 'tumu' ? `/patron?sube=${dukkan}` : '/patron');
 
 interface Sub {
   endpoint: string;
@@ -95,7 +103,7 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
   await deps.redis('SET', LAST_KEY, JSON.stringify([n, ...list].slice(0, 30)), 'EX', 30 * 86400);
   if (!pushConfigured()) return 0;
   const all = await subs(deps);
-  const payload = JSON.stringify({ title: n.shop ? `${n.title} · ${n.shop}` : n.title, body: n.body, tag: n.kind, url: '/patron' });
+  const payload = JSON.stringify({ title: n.shop ? `${n.title} · ${n.shop}` : n.title, body: n.body, tag: n.kind, url: bildirimAdresi(n.dukkan) });
   let sent = 0;
   let changed = false;
   for (const [endpoint, sub] of Object.entries(all)) {
@@ -134,7 +142,8 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
       return fail(400, 'Bildirim okunamadı', 'bad_body');
     }
     if (!KINDS.has(String(n.kind)) || typeof n.title !== 'string' || typeof n.body !== 'string') return fail(400, 'Bildirim biçimi geçersiz', 'bad_body');
-    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop: typeof n.shop === 'string' ? n.shop.slice(0, 60) : null };
+    const dukkan = typeof n.dukkan === 'string' && /^[a-z0-9-]{1,40}$/.test(n.dukkan) ? n.dukkan : null;
+    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop: typeof n.shop === 'string' ? n.shop.slice(0, 60) : null, ...(dukkan ? { dukkan } : {}) };
     return json({ ok: true, sent: await broadcast(deps, notice) });
   }
 
