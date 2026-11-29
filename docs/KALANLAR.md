@@ -369,22 +369,18 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 ## 4. Sıradaki geliştirmeler (öneri sırası)
 
-- **Tuzla'nın geçmiş cirosu (ModPOS) kasaya gelsin** (sahip, 29 Kasım 2026: "Marina'da geçmişi aldık, yalnız Tuzla için
-  almak lazım"). Kök neden lafmaliyet'te: `GET /api/panel/pos/modpos-gunler` yalnız kasası AsilPOS olan ve geçiş günü
-  girilmiş şubeye gün verir (`src/server/pos/tills.ts` `switchDayOf`, `src/server/asilpos/modpos-gunler.ts`). Tuzla
-  ladmin'de hâlâ ModPOS şubesi (geçiş günü yok), uç `days: []` döner; Tuzla'nın kasasında "Geçen ay bugün" boş kalır.
-  İki yol: (a) Tuzla AsilPOS'a geçtiyse Yönetim konsolunda kasa programı AsilPOS ve geçiş günü girilir (kod yok; ModPOS
-  föy çekimi o günden sonra durur); (b) ModPOS'ta kalan şubede uç dünden geriye 400 günü versin (lafmaliyet kodu +
-  `tests/asilpos-modpos-db.test.ts` "geçiş günü boşken" testi ve `docs/ASILPOS.md` sözleşme satırı değişir; AsilPOS
-  tarafı `switchDay: null` ile zaten okur). Sahibe hangisi soruldu.
+- **Tuzla'nın geçmiş cirosu (ModPOS): kasada doğrulanacak.** Sahip Tuzla'nın geçiş gününü ladmin'de girdi (29 Kasım 2026
+  akşam). lafmaliyet `GET /api/panel/pos/modpos-gunler` geçiş günü girilmiş AsilPOS şubesine geçmiş günleri verir; kasa
+  günde bir kez kendiliğinden çeker, beklemeden Yönetim › Entegrasyon › "ModPOS dönemini çek". Hâlâ boşsa bakılacak:
+  ladmin Yönetim konsolunda Tuzla'nın kasa programı AsilPOS mu (ModPOS ise uç `days: []` döner), ve ladmin'de o günlerin
+  kasa raporu ya da föyü var mı (ladmin › Ayarlar › ModPOS geçmişi içe aktarma).
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
-- **Tasarımda küçük kalanlar:** başlıksız telefon ekranlarında (adisyon, bar, yönetim) platform şeridinin üst boşluğu;
-  gece sekme hapının saç teli yalnız üst çubukta; "Kısmen ödendi" pembesi (`--admin-hue-rose`) tehlike kırmızısına yakın.
+- **Tasarımda küçük kalan:** "Kısmen ödendi" pembesi (`--admin-hue-rose`) tehlike kırmızısına yakın; ayrı bir ton seçilebilir.
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i
    değiştirir. Çalışan toplu dosyayı değiştirmek güvenli değil (cmd.exe dosyayı satır satır okur). 21 Kasım'daki Node
