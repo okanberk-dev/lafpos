@@ -3,7 +3,7 @@ import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDateTime } from '@shared/time';
 import { AcilisBekle } from '@/components/Acilis';
-import { LafTile } from '@/components/LafMark';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -135,7 +135,7 @@ export function RemoteLoginPage() {
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 hidden size-[420px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_8%,transparent)] lg:block" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -left-40 -z-10 hidden size-[560px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_5%,transparent)] lg:block" />
           <div className="flex items-center gap-3">
-            <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />
+            <AsilPosKaro className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />
             <span className="min-w-0">
               <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">AsilPOS</span>
               <span className="block text-xs text-[var(--band-muted)]">Uzaktan</span>

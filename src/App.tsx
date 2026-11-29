@@ -6,7 +6,8 @@ import { AcilisBekle, AcilisEkrani } from './components/Acilis';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/ui/Button';
 import { ADMIN_ROUTE_PERMS } from './components/admin/sections';
-import { Notice, PageLoading } from './components/ui/misc';
+import { DemoSerit } from './components/DemoSerit';
+import { PageLoading } from './components/ui/misc';
 import { ApiError, errorMessage } from './lib/api';
 import { useAuth, useCan } from './lib/auth';
 import { useBootQuery } from './lib/boot';
@@ -116,20 +117,7 @@ function Authed() {
     // dursa her ekranın altını keserdi. Uyarı değil bilgi
     <AppShell
       notice={
-        demo && (
-          <Notice
-            tone="info"
-            role="note"
-            className="rounded-none border-x-0 border-t-0 md:mb-2 md:rounded-xl md:border"
-            action={
-              <a href="/demo/" className="inline-flex min-h-11 items-center font-medium text-primary-ink underline underline-offset-2 pointer-fine:min-h-0">
-                Kasa ekranını dene
-              </a>
-            }
-          >
-            Demo verileri: kafedeki kasa bağlanınca gerçek veriler gelir
-          </Notice>
-        )
+        demo && <DemoSerit />
       }
     >
       <Suspense fallback={<PageLoading />}>

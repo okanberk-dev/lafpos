@@ -9,7 +9,6 @@ import { AcilisEkrani } from '@/components/Acilis';
 import { Button, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Select } from '@/components/ui/Field';
-import { Badge } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -100,12 +99,15 @@ function DemoBar() {
   const where = server.persistent ? 'Gerçek AsilPOS bu tarayıcıda çalışıyor; veriler yalnız burada kalır' : 'Gerçek AsilPOS bu sekmede çalışıyor; sekme kapanınca veriler silinir';
 
   return (
-    // Tek satır: telefonda rozet, rol ve "Demo seçenekleri"; tablet ve bilgisayarda açıklama kısalır, araçlar satırda
-    <div role="region" aria-label="Demo" className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 py-0.5 text-sm">
-      <Badge tone="blue" className="shrink-0">
+    // Tek satır: telefonda hap, rol ve "Demo seçenekleri"; tablet ve bilgisayarda açıklama kısalır, araçlar satırda.
+    // Uzaktan'ın örnek veri şeridiyle aynı dil (DemoSerit, 29 Kas 2026): kartın yüzeyi, saç teli, yumuşak turuncu "Demo"
+    // hapı ve canlı nokta
+    <div role="region" aria-label="Demo" className="flex min-h-12 shrink-0 items-center gap-2 border-b border-[var(--card-line)] bg-[var(--admin-surface)] py-1 pl-3 pr-2 text-sm">
+      <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-[var(--admin-primary-soft)] px-2.5 text-xs font-semibold text-[var(--admin-primary-ink)]">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-primary)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--admin-primary)_22%,transparent)]" />
         Demo
-      </Badge>
-      <span className="hidden min-w-0 flex-1 truncate text-muted md:block">{where}</span>
+      </span>
+      <span className="hidden min-w-0 flex-1 truncate text-[13px] text-[var(--admin-text-mute)] md:block">{where}</span>
       <span className="flex-1 md:hidden" />
       <label className="flex min-w-0 items-center gap-1.5">
         <span className="text-muted max-md:sr-only">Rol</span>
