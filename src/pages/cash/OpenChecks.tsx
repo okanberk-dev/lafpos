@@ -133,7 +133,8 @@ export function OpenChecks({ dayId }: { dayId: string }) {
           </p>
         </div>
         {bulk.length > 0 && mayClose && (
-          <Button variant="primary" size="sm" className="max-sm:w-full" onClick={() => setConfirm(bulk)}>
+          // Pencerenin tek ana eylemi "Günü kapat"; toplu kapatma bölümün kendi düğmesi (ikincil, onay ister)
+          <Button size="sm" className="max-sm:w-full" onClick={() => setConfirm(bulk)}>
             Hepsini kapat{bulk.length !== orders.length ? ` (${bulk.length})` : ''}
           </Button>
         )}
@@ -218,7 +219,7 @@ function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenChec
               </span>
               {o.manual && <span className="mt-0.5 block text-pretty text-xs text-warning-ink">{o.manual.reason}</span>}
             </span>
-            {!blind && o.total != null && (
+            {!blind && o.total != null && !o.empty && (
               <span className="tabular shrink-0 text-right text-sm font-semibold text-ink">
                 {tl(o.total)}
                 {!!o.paid && <span className="block text-xs font-normal text-muted">alınan {tl(o.paid)}</span>}

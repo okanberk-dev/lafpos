@@ -1395,6 +1395,148 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // Sahibin isteği (29 Kasım 2026): gün sonu "açık adisyon var" deyince açık adisyonlar pencerenin başında listelenir,
+      // "Hepsini kapat" onayla topluca kapatır. Patron (koyu telefon) tutarları görür; kasiyerin az önce açtıkları onda
+      // "başka cihazda açık olabilir" diye elle kalır. Kör kasiyer (telefon): tutarsız liste, satırdan adisyon açılır ve
+      // "Geri" pencereye not yerinde döner; boş silinir, ürünlü müdürün PIN'iyle iptal edilir, kısmi ödemeli elle kalır.
+      // Kalanı tahsil edilince gün kapanır, Z'de iptal; gün sonraki akışlar için yeniden açılır
+      'Gün sonunda açık adisyonlar: patron tutarlı listeyi görür; kör kasiyer adisyonu açıp döner, Hepsini kapat (müdür PIN’i), kısmi ödemeli elle kalır; gün kapanır, Z\'de iptal',
+      async () => {
+        const tlText = (k) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(k / 100);
+        for (const o of await api.call('mudur', 'GET', '/orders')) {
+          if (o.source === 'pos') await api.call('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Uçtan uca test' });
+        }
+        const latte = seed.boot.products.find((p) => p.name === 'Latte');
+        const cash = seed.boot.paymentMethods.find((m) => m.name === 'Nakit');
+        const empty = await api.call('kasa', 'POST', '/orders', { type: 'tezgah', note: 'E2E boş' });
+        let items = await api.call('kasa', 'POST', '/orders', { type: 'tezgah', note: 'E2E toplu kapatma' });
+        items = await api.call('kasa', 'POST', `/orders/${items.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 2 }] });
+        let part = await api.call('kasa', 'POST', '/orders', { type: 'masa', tableId: (seed.tables[2] ?? seed.tables[0]).id, newCheck: true });
+        part = await api.call('kasa', 'POST', `/orders/${part.id}/items`, { items: [{ productId: latte.id, size: 'L', qty: 1 }] });
+        await api.call('kasa', 'POST', `/orders/${part.id}/payments`, { methodId: cash.id, amount: 1000, given: 1000 });
+        const dayId = (await api.call('mudur', 'GET', '/cash/day')).day.id;
+        const closeDialog = (page) => page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+        const checks = (close, n) => close.getByRole('region', { name: n == null ? /^Açık adisyonlar/ : new RegExp(`^Açık adisyonlar · ${n}$`) });
+        const fits = async (page) => {
+          const small = await smallTargets(page);
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+        };
+
+        // Patron (koyu tema, telefon): tutarlar listede; kasiyerin az önce dokunduğu adisyonlar elle kapatılacaklarda
+        await withPage(ctx, 'koyu-telefon', 'patron', async (page) => {
+          await go(ctx, page, '/kasa?gunsonu=1');
+          const close = closeDialog(page);
+          await close.waitFor({ timeout: 8000 });
+          const list = checks(close, 3);
+          await list.waitFor({ timeout: 8000 });
+          await list.getByText(tlText(items.total), { exact: true }).waitFor();
+          await list.getByText('Kasa az önce ürün ekledi; başka bir cihazda açık olabilir', { exact: true }).waitFor();
+          await fits(page);
+          await page.screenshot({ path: `${ROOT}/e2e/out/koyu-telefon-patron-gun-sonu-acik-adisyonlar.png` });
+        });
+
+        // Gün sonundaki adisyonlar saatlerdir açıktır: açılış ve kalemler 5 dakika geriye alınır (kalemi giren kişinin
+        // iki dakikalık onaysız iptal penceresi ve "başka cihazda açık olabilir" süresi geçer)
+        const sqlite = new Database(join(ctx.server.dataDir, 'lafpos.db'));
+        try {
+          for (const id of [empty.id, items.id, part.id]) {
+            sqlite.prepare('UPDATE orders SET opened_at = opened_at - 300000 WHERE id = ?').run(id);
+            sqlite.prepare('UPDATE order_items SET created_at = created_at - 300000, sent_at = sent_at - 300000 WHERE order_id = ?').run(id);
+          }
+        } finally {
+          sqlite.close();
+        }
+
+        // Kör kasiyer (telefon)
+        await withPage(
+          ctx,
+          'telefon',
+          'kasa',
+          async (page) => {
+            await go(ctx, page, '/kasa?gunsonu=1');
+            const close = closeDialog(page);
+            await close.waitFor({ timeout: 8000 });
+            const list = checks(close, 3);
+            await list.waitFor({ timeout: 8000 });
+            assert(!(await list.getByText(/₺/).count()), 'kör kasada açık adisyon tutarı göründü');
+            await list.getByText('Elle kapatılacaklar · 1', { exact: true }).waitFor();
+            await list.getByText(/^Ödemesinin bir kısmı alındı/).waitFor();
+            await fits(page);
+            await page.screenshot({ path: `${ROOT}/e2e/out/telefon-kasa-gun-sonu-acik-adisyonlar.png` });
+
+            // Not yazılır; satırdan adisyon açılır, "Geri" pencereye döner, not yerinde
+            const note = close.getByPlaceholder('Ör. kart slipinde 1 işlem eksik');
+            await note.fill('E2E: açık adisyon notu');
+            await list.getByRole('button', { name: `Tezgâh (#${items.no}) adisyonunu aç`, exact: true }).click();
+            await page.waitForURL(`**/adisyon/${items.id}`, { timeout: 8000 });
+            await page.getByRole('button', { name: 'Geri', exact: true }).click();
+            await close.waitFor({ timeout: 8000 });
+            assert((await note.inputValue()) === 'E2E: açık adisyon notu', `not kayboldu: ${await note.inputValue()}`);
+
+            // Hepsini kapat: boş silinir, ürünlü iptal (varsayılan); kasiyerin iptal yetkisi yok, müdürün PIN'i
+            await list.getByRole('button', { name: /^Hepsini kapat/ }).click();
+            const confirm = page.getByRole('dialog', { name: '2 açık adisyonu kapatmak istediğinize emin misiniz', exact: true });
+            await confirm.waitFor({ timeout: 5000 });
+            await confirm.getByText('1 boş adisyon silinir', { exact: true }).waitFor();
+            assert((await confirm.getByRole('radio', { name: /^İptal et/ }).getAttribute('aria-checked')) === 'true', 'varsayılan biçim iptal değil');
+            await confirm.getByRole('radio', { name: /^Ödenmez yap/ }).getByText('Yetkiniz yok: yetkili PIN’i sorulur', { exact: true }).waitFor();
+            assert(!(await confirm.getByText(/₺/).count()), 'kör kasada onayda tutar göründü');
+            await fits(page);
+            await page.screenshot({ path: `${ROOT}/e2e/out/telefon-kasa-gun-sonu-hepsini-kapat.png` });
+            await confirm.getByRole('button', { name: '2 adisyonu kapat', exact: true }).click();
+            await confirm.getByText('Bir neden seçin ya da yazın', { exact: true }).waitFor();
+            await confirm.getByRole('textbox', { name: 'İptal nedeni' }).fill('Deneme adisyonu (e2e)');
+            await confirm.getByRole('button', { name: '2 adisyonu kapat', exact: true }).click();
+            const approval = page.getByRole('dialog', { name: 'Yetkili onayı' });
+            await approval.waitFor({ timeout: 8000 });
+            for (const d of PINS.mudur) await approval.getByRole('button', { name: d, exact: true }).click();
+            await approval.getByRole('button', { name: 'Onayla', exact: true }).click();
+            await confirm.waitFor({ state: 'detached', timeout: 8000 });
+            await checks(close, 1).waitFor({ timeout: 8000 });
+            assert(!(await checks(close, 1).getByRole('button', { name: /^Hepsini kapat/ }).count()), 'yalnız elle kapatılacak kaldı ama Hepsini kapat görünüyor');
+            await page.screenshot({ path: `${ROOT}/e2e/out/telefon-kasa-gun-sonu-kisa-liste.png` });
+          },
+          [/istek 403: POST \/api\/cash\/open-orders\/close/, /konsol: Failed to load resource: .*403/],
+        );
+        assert((await api.call('mudur', 'GET', `/orders/${empty.id}`)).status === 'iptal', 'boş adisyon kapanmadı');
+        assert((await api.call('mudur', 'GET', `/orders/${items.id}`)).status === 'iptal', 'ürünlü adisyon iptal edilmedi');
+        assert((await api.call('mudur', 'GET', `/orders/${part.id}`)).status === 'acik', 'kısmi ödemeli adisyon toplu kapandı');
+        const mudurId = seed.boot.users.find((u) => u.role === 'mudur').id;
+        const audit = await api.call('patron', 'GET', '/admin/audit?limit=100');
+        const cancel = audit.find((a) => a.action === 'order.cancel' && a.orderId === items.id);
+        assert(cancel?.approverId === mudurId && /Deneme adisyonu \(e2e\)\)$/.test(cancel.message), `iptal denetimi: ${JSON.stringify(cancel)}`);
+
+        // Kalan kasada tahsil edilir; açık adisyon kalmayınca bölüm gider, gün kapanır (sayım sonra)
+        const rest = await api.call('kasa', 'GET', `/orders/${part.id}`);
+        await api.call('kasa', 'POST', `/orders/${part.id}/payments`, { methodId: cash.id, amount: rest.total - rest.paid, given: rest.total - rest.paid });
+        await withPage(ctx, 'telefon', 'kasa', async (page) => {
+          await go(ctx, page, '/kasa?gunsonu=1');
+          const close = closeDialog(page);
+          await close.waitFor({ timeout: 8000 });
+          await close.getByRole('heading', { name: 'Kayda geçecekler', exact: true }).waitFor();
+          assert(!(await checks(close).count()), 'açık adisyon bölümü kaldı');
+          await close.getByText('Sayımı sonra gireceğim', { exact: true }).click();
+          await close.getByRole('button', { name: 'Günü kapat', exact: true }).click();
+          await close.waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const z = await api.call('mudur', 'GET', `/cash/days/${dayId}`);
+        assert(z.day.closedAt && z.summary.openOrdersAtClose === 0 && z.summary.voided >= items.total, `Z: ${JSON.stringify({ closed: z.day.closedAt, voided: z.summary.voided, open: z.summary.openOrdersAtClose })}`);
+        // Z raporunda iptal satırı (müdür, tablet: Kasa › Geçmiş günler)
+        await withPage(ctx, 'tablet', 'mudur', async (page) => {
+          await go(ctx, page, '/kasa');
+          await page.getByRole('tab', { name: 'Geçmiş günler' }).click();
+          await page.getByRole('button', { name: new RegExp(`^Z ${z.day.zNo}\\b`) }).first().click();
+          // "Satış ve kasa dökümü"nde İptal satırı ve tutarı
+          const line = page.getByRole('listitem').filter({ has: page.getByText(/^İptal\b/) }).filter({ hasText: tlText(z.summary.voided) });
+          await line.first().scrollIntoViewIfNeeded({ timeout: 8000 });
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-mudur-gun-sonu-z-iptal.png` });
+        });
+        await api.call('mudur', 'POST', `/cash/days/${dayId}/reopen`, { reason: 'Uçtan uca test: gün sonunda açık adisyonlar' });
+      },
+    ],
+    [
       // Sahibin isteği (28 Kasım 2026): gün sonu penceresi kapanmadan unutulan gider girilir. Hareket penceresi gün sonu
       // penceresinin üstünde açılır (aynı kayıt); girilen sayım silinmez, fark yeni beklenen nakde göre yeniden hesaplanır.
       // Günü kapatır (Z'de satır), sonra yeniden açar: sonraki akışlar açık günle sürer
