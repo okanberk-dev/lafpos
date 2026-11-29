@@ -13,9 +13,12 @@ const TINT: Record<StripTone, string> = {
   violet: '[--strip-bg:color-mix(in_oklab,var(--admin-hue-violet-soft)_55%,var(--admin-surface))] border-[color-mix(in_oklab,var(--admin-violet-line)_70%,var(--admin-surface))]',
 };
 
-/** Şeridin kabı (düğme ya da bölge) */
+/**
+ * Şeridin kabı (düğme ya da bölge). Telefonda üst şeridi olmayan ekranda (adisyon, bar, yönetim) kabuk `--strip-top`
+ * verir: şerit ekranın üst kenarına ve çentiğe yapışmaz (AppShell)
+ */
 export const strip = (tone: StripTone) =>
-  `flex min-h-12 shrink-0 items-center gap-2.5 rounded-2xl border bg-[var(--strip-bg)] py-1 pl-2 pr-1.5 text-left text-sm text-ink max-md:mx-2 max-md:mb-1 md:rounded-[var(--r-card)] md:pl-2.5 ${TINT[tone]}`;
+  `flex min-h-12 shrink-0 items-center gap-2.5 rounded-2xl border bg-[var(--strip-bg)] py-1 pl-2 pr-1.5 text-left text-sm text-ink max-md:mx-2 max-md:mb-1 max-md:mt-[var(--strip-top,0px)] md:rounded-[var(--r-card)] md:pl-2.5 ${TINT[tone]}`;
 
 /** Başlık mürekkepte ve yarı kalın; ek bilgi (platform, kod, tutar) soluk ve dar ekranda gizli */
 export const STRIP_TITLE = 'font-semibold text-ink';

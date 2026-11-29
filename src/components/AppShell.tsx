@@ -497,7 +497,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
          * Rayın sağındaki sütun: üst çubuk, uyarı şeritleri ve ekran. Çubuk ve şeritler (platform siparişi, site zili,
          * deneme, lisans) yalnız bu sütunda açılıp kapanır: sol ray hiçbir ekranda ve hiçbir uyarıda yerinden oynamaz
          */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-[var(--shell-gap)]">
+        {/* Telefonda üst şerit yokken (adisyon, bar, yönetim) uyarı şeritleri üstten pay alır: kenara ve çentiğe yapışmaz */}
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col md:gap-[var(--shell-gap)]', fullBleed && 'max-md:[--strip-top:max(0.5rem,env(safe-area-inset-top))]')}>
               {/*
                * Tablet ve bilgisayar: üst çubuk, rayın sağındaki sütunda (sahibin örneği, 26 Kas 2026): kendi yüzeyi yok,
                * zeminde; ortada ekranın sekmeleri ayrı beyaz haplar (sayfa sahnesi buraya taşır, TopTabsSlot), sağda durum
