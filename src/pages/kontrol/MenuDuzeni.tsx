@@ -347,6 +347,12 @@ function UrunDuzenlePenceresi({
           <Field label="Ürün adı" required error={alanin('ad')} className="sm:col-span-2">
             <Input value={ad} maxLength={80} onChange={(e) => setAd(e.target.value)} />
           </Field>
+          <Field label="Fiyat (₺)" required error={alanin('fiyat')}>
+            <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
+          </Field>
+          <Field label="L fiyatı (₺)" hint="boşsa tek boy" error={alanin('fiyatL')}>
+            <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder="Tek boy" />
+          </Field>
           <Field label="Kategori">
             <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
               {!kategoriler.some((c) => c.id === urun.kategoriId) && <option value={urun.kategoriId}>{urun.kategori}</option>}
@@ -364,12 +370,6 @@ function UrunDuzenlePenceresi({
               <option value="20">%20</option>
               <option value="0">%0</option>
             </Select>
-          </Field>
-          <Field label="Fiyat (₺)" required error={alanin('fiyat')}>
-            <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
-          </Field>
-          <Field label="L fiyatı (₺)" hint="boşsa tek boy" error={alanin('fiyatL')}>
-            <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder="Tek boy" />
           </Field>
         </div>
         <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>

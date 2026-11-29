@@ -93,7 +93,7 @@ const ACTION_LABEL: Record<string, string> = {
   'menu.option_sold_out': 'Seçenek tükendi / açıldı',
   'menu.price': 'Fiyat değişikliği',
   'menu.product': 'Ürün',
-  'menu.product_delete': 'Ürün silme',
+  'menu.product_delete': 'Ürün kaldırma',
   'menu.product_groups': 'Seçenek grubu bağı',
   'menu.sync': 'Menü eşitleme',
   'okc.apply_failed': 'Yazarkasa işlenemedi',
