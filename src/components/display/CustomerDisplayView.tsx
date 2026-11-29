@@ -22,59 +22,59 @@ export const DISPLAY_DEFAULTS: CustomerDisplaySettings = {
 };
 
 /**
- * Ekranın kendi paleti: uygulamanın temasından bağımsız (yönetimdeki önizleme açık temada da gece çizer). Değerler
- * laffogato.net'ten (docs/BRAND.md): gece kafesi, porselen zemin, ev yeşili marka yüzeyi; tutar paneli her temada
- * markanın yüzeyidir. Soluk yazılar kendi zemininde 4.5:1'in üstünde. Kart gölgesi yalnız porselende (sıcak toprak,
- * kasa kartıyla aynı); koyu zeminde ayrımı çizgi yapar. Karekod kartı her temada beyaz kâğıt, mürekkebi sabit.
+ * Ekranın kendi paleti: uygulamanın temasından bağımsız (yönetimdeki önizleme açık temada da gece çizer). Gece ve açık
+ * uygulamanın iki temasının değerlerinde (AsilPOS turuncusu; tests/koyu-tema.test.ts geceyi eşler), ev yeşili kafenin
+ * kendi marka yüzeyi (laffogato.net, docs/BRAND.md); tutar paneli her temada ters karttır. Soluk yazılar kendi zemininde
+ * 4.5:1'in üstünde. Kart gölgesi yalnız açık temada; koyu zeminde ayrımı çizgi yapar. Karekod kartı her temada beyaz
+ * kâğıt, mürekkebi sabit.
  */
 const PALETTE: Record<CustomerDisplayTheme, Record<string, string>> = {
   gece: {
-    '--d-bg': '#050302',
-    // Gece (uygulamanın koyu temasıyla aynı nötr palet): siyah zeminde krema dalgaları, ortada ev yeşili hale
-    // AsilPOS Keel (22 Kas 2026): desen yok; yalnız üstte hafif nane hale
-    '--d-glow': 'radial-gradient(55% 45% at 50% 0%, rgb(79 220 134 / 0.12), transparent 70%)',
-    '--d-surface': '#1e1c1b',
-    '--d-chip': '#2b2928',
-    '--d-line': '#2e2c2b',
-    '--d-text': '#fbfaf9',
-    '--d-soft': '#d7d4d1',
-    '--d-mute': '#a3a09d',
-    '--d-accent': '#34d399',
+    '--d-bg': '#050607',
+    // Gece (uygulamanın koyu temasıyla aynı palet): sitenin gece zemini; desen yok, yalnız üstte hafif turuncu hale
+    '--d-glow': 'radial-gradient(55% 45% at 50% 0%, rgb(255 90 31 / 0.12), transparent 70%)',
+    '--d-surface': '#0d1012',
+    '--d-chip': '#212426',
+    '--d-line': '#212828',
+    '--d-text': '#eef0ec',
+    '--d-soft': '#bcbfbc',
+    '--d-mute': '#9aa59f',
+    '--d-accent': '#ff5a1f',
     '--d-letters': '#fbf6f1',
-    '--d-bean': '#e8c877',
-    // Tutar paneli Keel'in ters kartı: gecede açık kart, mürekkep yazı; nane vurgu
-    '--d-panel': '#fbfaf9',
-    '--d-panel-text': '#171a26',
-    '--d-panel-soft': '#5b5f6c',
-    '--d-mint': '#4fdc86',
-    '--d-on-mint': '#0b3d22',
-    '--d-rule': '#4fdc86',
+    '--d-bean': '#ff5a1f',
+    // Tutar paneli Keel'in ters kartı: gecede açık kart, mürekkep yazı; turuncu vurgu, üstünde mürekkep
+    '--d-panel': '#eef0ec',
+    '--d-panel-text': '#0d1012',
+    '--d-panel-soft': '#3b423e',
+    '--d-mint': '#ff5a1f',
+    '--d-on-mint': '#0d1012',
+    '--d-rule': '#ff5a1f',
     '--d-card-shadow': 'none',
     '--d-qr-ink': '#211c18',
     '--d-qr-shadow': '0 10px 30px rgb(0 0 0 / 0.18)',
   },
   porselen: {
-    // AsilPOS Keel açık: soğuk gri zemin, kenarsız beyaz kart, mürekkep yazı; tutar paneli mürekkep (ters) kart
-    '--d-bg': '#eceef1',
-    '--d-glow': 'radial-gradient(55% 45% at 50% 0%, rgb(79 220 134 / 0.14), transparent 70%)',
+    // AsilPOS açık: sis beyazı zemin, beyaz kart (saç teli ve yumuşak gölge), mürekkep yazı; tutar paneli mürekkep (ters) kart
+    '--d-bg': '#fafaf7',
+    '--d-glow': 'radial-gradient(55% 45% at 50% 0%, rgb(255 90 31 / 0.1), transparent 70%)',
     '--d-surface': '#ffffff',
-    '--d-chip': '#e9ebef',
-    '--d-line': '#e3e5ea',
-    '--d-text': '#171a26',
-    '--d-soft': '#3b3f4c',
-    '--d-mute': '#5f6371',
-    '--d-accent': '#4fdc86',
-    '--d-letters': '#171a26',
-    '--d-bean': '#b08a2e',
-    '--d-panel': '#171a26',
+    '--d-chip': '#eef0ec',
+    '--d-line': '#e9e9ea',
+    '--d-text': '#0d1012',
+    '--d-soft': '#3b423e',
+    '--d-mute': '#5b6560',
+    '--d-accent': '#ff5a1f',
+    '--d-letters': '#0d1012',
+    '--d-bean': '#ff5a1f',
+    '--d-panel': '#0d1012',
     '--d-panel-text': '#ffffff',
-    '--d-panel-soft': '#a9adba',
-    '--d-mint': '#4fdc86',
-    '--d-on-mint': '#0b3d22',
-    '--d-rule': '#4fdc86',
-    '--d-card-shadow': '0 1px 2px rgb(23 26 38 / 0.04), 0 12px 30px -18px rgb(23 26 38 / 0.18)',
+    '--d-panel-soft': '#a7b0ab',
+    '--d-mint': '#ff5a1f',
+    '--d-on-mint': '#0d1012',
+    '--d-rule': '#ff5a1f',
+    '--d-card-shadow': '0 1px 2px rgb(13 16 18 / 0.04), 0 12px 30px -18px rgb(13 16 18 / 0.18)',
     '--d-qr-ink': '#211c18',
-    '--d-qr-shadow': '0 10px 30px rgb(59 42 30 / 0.12)',
+    '--d-qr-shadow': '0 10px 30px rgb(13 16 18 / 0.12)',
   },
   yesil: {
     '--d-bg': '#0c3b2d',

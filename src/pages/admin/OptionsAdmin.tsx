@@ -239,7 +239,7 @@ export default function OptionsAdmin() {
         ) : (
         <ul className="divide-y divide-[var(--admin-divider)]">
           {hh.data.map((h) => (
-            // Solda indirim oranı karoda (açık kuralda ev yeşili açık nane, kapalıda gri): kurallar bir bakışta oranla
+            // Solda indirim oranı karoda (açık kuralda yumuşak turuncu, kapalıda gri): kurallar bir bakışta oranla
             // ayrılır. Telefonda düğmeler adın altına, adın hizasından başlayan kendi satırına iner (ad sıkışmaz)
             <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 text-sm sm:px-5">
               <span className={cn('grid size-11 shrink-0 place-items-center rounded-[var(--r-tile)] text-sm font-bold tabular-nums tracking-[-0.02em]', h.active ? TONE_SOFT.primary : TONE_SOFT.neutral)}>%{h.percent}</span>
@@ -317,7 +317,7 @@ export default function OptionsAdmin() {
             <div role="group" aria-label="Günler">
               <Label hint="en az bir gün">Günler</Label>
               {/* Yedi gün tek sırada eşit hücrelerde: telefonda "Paz" alt satıra tek başına düşmez. Kitin seçim çipi (ürün
-                  çekmecesindeki seçenek grubu çipiyle aynı): kapsül, yeşil seçim */}
+                  çekmecesindeki seçenek grubu çipiyle aynı): kapsül, mürekkep seçim */}
               <div className="grid grid-cols-7 gap-1.5">
                 {DAYS.map((d, i) => {
                   const on = happy.days.includes(i + 1);

@@ -4,20 +4,20 @@ import { cn } from '@/lib/cn';
 
 /**
  * Tek düğme kaynağı (kasa ve yönetim). Yönetimdeki `BTN` sınıfları da buradan türer (admin/ui.tsx). Biçim gnbsite'ın
- * Area Board kitinden: her düğme hap, ekranın tek ana eylemi mürekkep hap ve sağında yeşil ok halkası (↗, üstüne
+ * Area Board kitinden: her düğme hap, ekranın tek ana eylemi mürekkep hap ve sağında turuncu ok halkası (↗, üstüne
  * gelince 45° döner; `.lp-ring`, index.css).
  *   primary        mürekkep hap + ok halkası: ekranın ana eylemi, ekranda bir tane (Kaydet, Giriş, Gönder)
  *   ink            mürekkep hap + ok halkası: ticari son adım (Öde, Ödeme, Nakit al); primary ile aynı aile
  *   secondary      beyaz hap, ince kenar; üstüne gelince kenar mürekkep (kitin .btn'i; yönetimde BTN.ghost)
- *   soft           yeşilin açık tonu, yeşil yazı: ikincil ama öne çıkan eylem ("Tümünü gör", "Değiştir")
+ *   soft           yumuşak turuncu zemin, koyu turuncu yazı: ikincil ama öne çıkan eylem ("Tümünü gör", "Değiştir")
  *   ghost          yalnız metin, zemin üzerine gelince
  *   danger         dolu kırmızı: kasada iptal, sil
  *   dangerOutline  kenarlı kırmızı yazı (yönetimde BTN.danger): sakin yıkıcı eylem
  *   dangerGhost    yalnız kırmızı metin (pencerede "İptal", "Sil ve çık")
  *   success        dolu yeşil (barda "Hepsi hazır")
- *   gold           dolu pirinç, mürekkep yazı: ödül (damga kartında Hediye içecek); amber zamanın ve uyarının
+ *   gold           dolu pirinç, mürekkep yazı: ödül (damga kartında Hediye içecek); sarı zamanın ve uyarının
  *                  rengi, burada değil
- *   warn           amber yumuşak zemin (uyarıya bağlı eylem)
+ *   warn           sarı yumuşak zemin (uyarıya bağlı eylem)
  *   outline        secondary ile aynı (eski ad)
  * Renk ve ölçü varyanttan gelir; `className` yerleşim içindir (genişlik, kenar boşluğu). Çakışan sınıfta sayfanın
  * verdiği kazanır (cn birleştirir).
@@ -25,11 +25,11 @@ import { cn } from '@/lib/cn';
 export type ButtonVariant = 'primary' | 'ink' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'dangerOutline' | 'dangerGhost' | 'success' | 'gold' | 'warn' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
-// Dört durum: dinlenme, üzerinde, basılı (bir ton koyu), devre dışı; odak halkası index.css'te (ev yeşili, 2 px dışarıda)
+// Dört durum: dinlenme, üzerinde, basılı (bir ton koyu), devre dışı; odak halkası index.css'te (turuncu, 2 px dışarıda)
 // Pano: ikincil beyaz, ince yumuşak kenar ve çok hafif gölge; üstüne gelince zemin bir ton açık gri, kenar belirginleşir
 const secondary =
   'border border-[var(--admin-border-strong)] bg-surface text-ink shadow-[var(--shadow-control)] hover:border-[var(--admin-border-field)] hover:bg-surface-2 active:bg-surface-3';
-// Pano: ana düğme ev yeşili dolgu, yazı kalın, yeşil yumuşak gölge (gecede gölgesiz); koyu temada zümrüt, yazı koyu
+// Pano: ana düğme mürekkep dolgu, yazı kalın, yumuşak gölge (gecede gölgesiz); koyu temada açık dolgu, yazı koyu
 const INK =
   'bg-[var(--admin-ink-fill)] font-semibold text-[var(--admin-on-ink)] shadow-[var(--shadow-action)] hover:bg-[var(--admin-ink-fill-hover)] active:bg-[var(--admin-ink-fill-hover)] active:brightness-95';
 const variants: Record<ButtonVariant, string> = {
@@ -37,14 +37,14 @@ const variants: Record<ButtonVariant, string> = {
   ink: INK,
   secondary,
   outline: secondary,
-  // Panonun "Receive" düğmesi: açık nane zemin, yeşil yazı; üstüne gelince bir ton koyu nane
-  soft: 'bg-[var(--admin-primary-soft)] font-semibold text-[var(--admin-primary)] hover:bg-[var(--admin-primary-soft-hover)] active:brightness-95',
+  // Panonun "Receive" düğmesi: yumuşak turuncu zemin, koyu turuncu yazı; üstüne gelince bir ton koyu
+  soft: 'bg-[var(--admin-primary-soft)] font-semibold text-[var(--admin-primary-ink)] hover:bg-[var(--admin-primary-soft-hover)] active:brightness-95',
   ghost: 'border border-transparent bg-transparent text-ink-2 hover:bg-hover hover:text-ink active:bg-press',
-  danger: 'bg-danger-600 font-semibold text-white shadow-[0_6px_16px_-9px_rgb(180_35_24/0.7)] hover:bg-danger-700 active:bg-danger-700 active:brightness-95 dark:shadow-none',
+  danger: 'bg-danger-600 font-semibold text-white shadow-[0_6px_16px_-9px_rgb(209_26_63/0.7)] hover:bg-danger-700 active:bg-danger-700 active:brightness-95 dark:shadow-none',
   dangerOutline:
     'border border-[var(--admin-danger-line)] bg-surface text-[var(--admin-danger-ink)] hover:border-[var(--admin-danger)] hover:bg-[var(--admin-danger-soft)] active:bg-[var(--admin-danger-soft)] active:brightness-95',
   dangerGhost: 'bg-transparent text-[var(--admin-danger-ink)] hover:bg-[var(--admin-danger-soft)] active:bg-[var(--admin-danger-soft)] active:brightness-95',
-  // Gecede ana eylemin belirteci (ham yeşil ölçek değil): barın "Hepsi hazır"ı Öde ve Kaydet'le aynı ev yeşili dolgu
+  // Gecede ana eylemin belirteci (ham yeşil ölçek değil): barın "Hepsi hazır"ı Öde ve Kaydet'le aynı mürekkep dolgu
   success:
     'bg-success-600 font-semibold text-white hover:bg-success-700 active:bg-success-700 active:brightness-95 dark:bg-[var(--admin-ink-fill)] dark:text-[var(--admin-on-ink)] dark:enabled:hover:bg-[var(--admin-ink-fill-hover)] dark:active:bg-[var(--admin-ink-fill-hover)]',
   // Pirinç dolgu ve üstündeki mürekkep iki temada aynı (#E8C877 üstünde #2E2113, ~10:1)
@@ -198,7 +198,7 @@ export function Button({ variant = 'secondary', size = 'md', icon, loading, bloc
  * beyaz hap zemini (--k-tab-bg) ve köşesi; boyu çağıranda (44 px). Kabuk (AppShell) ve yönetimin telefon şeridi
  */
 export const TOP_BTN =
-  'rounded-[var(--r-segment)] border-0 bg-[var(--k-tab-bg)] text-ink shadow-none hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] active:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_9%)]';
+  'rounded-[var(--r-segment)] border-0 bg-[var(--k-tab-bg)] text-ink hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] active:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_9%)]';
 
 export function IconButton({ label, className, variant = 'ghost', size = 'md', children, ...rest }: Omit<ButtonProps, 'icon'> & { label: string }) {
   return (

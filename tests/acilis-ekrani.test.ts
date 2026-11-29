@@ -70,15 +70,20 @@ describe('index.html açılış ekranı', () => {
     expect(body.indexOf('<div id="acilis" class="acilis" data-durum="yukleniyor" style="--acilis-oran: 0.3">')).toBeGreaterThan(0);
     expect(body.indexOf('id="acilis"')).toBeLessThan(body.indexOf('<div id="root"></div>'));
     expect(body).toContain('<p class="acilis-ad">AsilPOS</p>');
-    // Simge uygulama ikonunun kendisi (public/favicon.svg ve LafMark): aynı harf ve çekirdek yolları, krem ve pirinç;
-    // karo LafTile'ın degradesi (--brand-tile)
+    // Simge uygulama ikonunun kendisi (public/favicon.svg ve LafMark): aynı harf ve çekirdek yolları, krem harf ve marka
+    // turuncusu çekirdek; karo LafTile'ın degradesi (--brand-tile: açıkta ve gecede ayrı ton, --a-karo)
     const ikon = read('public/favicon.svg');
     const yollar = [...ikon.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]!);
     expect(yollar).toHaveLength(2);
     expect(body).toContain(`<svg class="acilis-harf" viewBox="0 0 1035.2 846" focusable="false"><path fill-rule="evenodd" fill="#fbf6f1" d="${yollar[0]}" /></svg>`);
-    expect(body).toContain(`<svg class="acilis-cekirdek" viewBox="0 0 1035.2 846" focusable="false"><path fill-rule="evenodd" fill="#e8c877" d="${yollar[1]}" /></svg>`);
-    const tile = /--brand-tile: (radial-gradient\([^;]+\));/.exec(read('src/index.css'))?.[1];
-    expect(rule('.acilis-marka')).toContain(`background: ${tile};`);
+    expect(body).toContain(`<svg class="acilis-cekirdek" viewBox="0 0 1035.2 846" focusable="false"><path fill-rule="evenodd" fill="#ff5a1f" d="${yollar[1]}" /></svg>`);
+    expect(ikon).toContain('fill="#fbf6f1"');
+    expect(ikon).toContain('fill="#ff5a1f"');
+    const tiles = [...read('src/index.css').matchAll(/--brand-tile: (radial-gradient\([^;]+\));/g)].map((m) => m[1]);
+    expect(tiles).toHaveLength(2);
+    expect(rule('.acilis-marka')).toContain('background: var(--a-karo);');
+    expect(vars(rule('.acilis'))['--a-karo'], 'açık karo').toBe(tiles[0]);
+    expect(vars(between(style, "html[data-acilis='koyu'] #acilis,\n      html.dark .acilis {", '}'))['--a-karo'], 'gece karosu').toBe(tiles[1]);
     // Hiçbir şey dışarıdan yüklenmez: kaynak bağlantısı, yazı tipi ya da görsel yok; yazı sistemin yazısı
     expect(between(html, '<div id="acilis"', '<div id="root">')).not.toMatch(/\s(src|href|xlink:href)=/);
     expect(style).not.toMatch(/url\(|@import|@font-face|Inter/);
@@ -105,7 +110,7 @@ describe('index.html açılış ekranı', () => {
   it('zemin ilk karede uygulamanın zemini (iki tema); renkler iki temada okunur (AA), düğme 44 px', () => {
     const keel = read('src/styles/keel.css');
     const canvas = [...keel.matchAll(/--k-canvas: (#\w+);/g)].map((m) => m[1]);
-    expect(canvas).toEqual(['#eceef1', '#050302']);
+    expect(canvas).toEqual(['#ffffff', '#050607']);
     const acik = vars(rule('.acilis'));
     const koyu = vars(between(style, "html[data-acilis='koyu'] #acilis,\n      html.dark .acilis {", '}'));
     expect(acik['--a-zemin']).toBe(canvas[0]);
@@ -127,7 +132,7 @@ describe('index.html açılış ekranı', () => {
     expect(rule('.acilis-dugme')).toContain('min-height: 2.75rem;');
     expect(rule('.acilis-dugme:focus-visible')).toContain('outline: 2px solid var(--a-odak);');
     // Tarayıcının çubuğu koyu açılışta da zeminin renginde
-    expect(script).toContain("if (koyu && renk) renk.setAttribute('content', '#050302');");
+    expect(script).toContain("if (koyu && renk) renk.setAttribute('content', '#050607');");
   });
 
   it('tek açılış anı: 140 ms sonra, yalnız saydamlık ve konum (betik çalışırken de akar); hareket azaltmada yok', () => {
@@ -209,7 +214,7 @@ describe('index.html açılış ekranı', () => {
     expect(siniflar.size).toBeGreaterThan(12);
     for (const s of siniflar) expect(style, s).toContain(`.${s}`);
     expect(tsx).toContain('<path fillRule="evenodd" fill="#fbf6f1" d={LETTERS} />');
-    expect(tsx).toContain('<path fillRule="evenodd" fill="#e8c877" d={BEAN} />');
+    expect(tsx).toContain('<path fillRule="evenodd" fill="#ff5a1f" d={BEAN} />');
     expect(tsx).toContain('<p className="acilis-sr" role="status">');
     expect(tsx).toContain('<div className="acilis-uyari" role="alert">');
   });
@@ -241,7 +246,7 @@ describe('index.html açılış ekranı', () => {
         },
       };
       new Function('document', 'location', 'localStorage', 'matchMedia', tema)(doc, { pathname: o.path, search: o.search ?? '' }, ls, () => ({ matches: !!o.sys }));
-      expect(meta.content, 'tarayıcı çubuğu').toBe(attrs['data-acilis'] === 'koyu' ? '#050302' : undefined);
+      expect(meta.content, 'tarayıcı çubuğu').toBe(attrs['data-acilis'] === 'koyu' ? '#050607' : undefined);
       return attrs['data-acilis'];
     };
     let n = 0;
@@ -302,7 +307,7 @@ describe('açılış ekranını tutma ve kaldırma', () => {
       remove: () => (durum.silindi = true),
     };
     vi.stubGlobal('document', { getElementById: (id: string) => (id === 'acilis' && !durum.silindi ? el : null), documentElement: {}, visibilityState: 'visible' });
-    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (k: string) => (k === '--k-canvas' && durum.bicem ? '#eceef1' : '') }));
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (k: string) => (k === '--k-canvas' && durum.bicem ? '#ffffff' : '') }));
     vi.stubGlobal('matchMedia', () => ({ matches: azalt }));
     vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16));
     const m = await acilisModulu();

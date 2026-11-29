@@ -12,8 +12,8 @@ export { initialsInk };
 
 /**
  * Rozet tonu. Kasa adları (green, red, warn, pink, blue, violet) ile yönetim adları (success, danger, warning,
- * accent, primary, info) aynı tonlara çözülür; yeni kodda anlam adı yazın. primary ev yeşilidir (success ile aynı:
- * olumlu, eklenen); accent violet'in eşi, yalnız online sipariş.
+ * accent, primary, info) aynı tonlara çözülür; yeni kodda anlam adı yazın. primary yumuşak turuncu zeminde koyu turuncu yazıdır
+ * (eklenen, vurgu; olumlu success'in, yeşil); accent violet'in eşi, yalnız online sipariş.
  */
 export type BadgeTone = 'neutral' | 'green' | 'red' | 'warn' | 'pink' | 'blue' | 'violet' | 'success' | 'danger' | 'warning' | 'info' | 'accent' | 'primary';
 type Tone = BadgeTone;
@@ -33,7 +33,7 @@ const tones: Record<Tone, string> = {
   warning: 'bg-[var(--admin-warning-soft)] text-[var(--admin-warning)]',
   info: 'bg-[var(--admin-info-soft)] text-[var(--admin-info)]',
   accent: 'bg-[var(--admin-accent-soft)] text-[var(--admin-accent-ink)]',
-  primary: 'bg-[var(--admin-primary-soft)] text-[var(--admin-primary)]',
+  primary: 'bg-[var(--admin-primary-soft)] text-[var(--admin-primary-ink)]',
 };
 const dots: Record<Tone, string> = {
   neutral: 'bg-[var(--admin-text-mute)]',
@@ -95,7 +95,7 @@ export function Avatar({ name, color, className, children }: { name: string; col
 }
 
 /**
- * Değişim hapı (Keel; patron panelinin karoları, raporların ve Genel bakış'ın KPI kartları): artış dolu nane, düşüş
+ * Değişim hapı (Keel; patron panelinin karoları, raporların ve Genel bakış'ın KPI kartları): artış dolu yeşil, düşüş
  * yumuşak kırmızı, değişmeyen kuyu; yön okla ve ekran okuyucuya yazıyla (renk tek başına değil)
  */
 export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat'; children: ReactNode; className?: string }) {

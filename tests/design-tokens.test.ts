@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Renk değerlerinin erişilebilirliği (WCAG 2.2): okunan metin zeminde en az 4.5:1, alan kenarı ve odak halkası 3:1.
- * Değerler src/index.css'ten okunur. Kasa ekranları ve yönetim paneli aynı AsilPOS Sahne değerlerini kullanır (gnbsite'ın
- * Area Board kiti, L'Affogato kimliğinde; açık `:root`, koyu `.dark`; DESIGN.md); ortak adlar (`--bg`, `--ink`...)
- * `--admin-*`'e bağlanır. Test düşerse değeri düzelt, eşiği gevşetme.
+ * Değerler src/index.css'ten okunur. Kasa ekranları ve yönetim paneli aynı değerleri kullanır (AsilPOS turuncusu ve
+ * gecesi, 29 Kas 2026; açık `:root`, koyu `.dark`; DESIGN.md §0 "Renk sistemi"); ortak adlar (`--bg`, `--ink`...)
+ * `--admin-*`'e bağlanır. Turuncu iki belirteçtir: `--admin-primary` dolgu ve grafik nesnesi (3:1), `--admin-primary-ink`
+ * yazı ve bağlantı (4.5:1). Test düşerse değeri düzelt, eşiği gevşetme.
  */
 const css = readFileSync(join(__dirname, '../src/index.css'), 'utf8');
 
@@ -58,14 +59,16 @@ describe('kasa ekranları (AsilPOS Sahne)', () => {
       for (const text of ['ink', 'ink-2', 'muted']) {
         for (const ground of ['bg', 'surface']) expect(contrast(get(text), get(ground)), `${text}/${ground}`).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrast(get('primary-ink'), get('primary')), 'birincil düğme').toBeGreaterThanOrEqual(4.5);
+      // Turuncu yazı (text-primary-ink) zeminde ve kartta okunur; turuncu dolgunun (bg-primary) küçük yazısı mürekkep
+      for (const ground of ['bg', 'surface']) expect(contrast(get('primary-ink'), get(ground)), `turuncu yazı/${ground}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get('admin-on-primary-small'), get('primary')), 'turuncu dolgunun küçük yazısı').toBeGreaterThanOrEqual(4.5);
     });
   }
 });
 
 describe('yönetim paneli (AsilPOS Sahne)', () => {
   const tones = [
-    ['primary', 'primary-soft'],
+    ['primary-ink', 'primary-soft'],
     ['blue', 'blue-soft'],
     ['success', 'success-soft'],
     ['warning', 'warning-soft'],
@@ -94,16 +97,20 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
       // Halka mürekkep düğmenin üstünde 3:1 (grafik nesne), halkadaki ok halkanın üstünde 3:1
       expect(contrast(get('ok-ring'), get('admin-ink-fill')), 'halka düğmede').toBeGreaterThanOrEqual(3);
       expect(contrast(get('ok-arrow'), get('ok-ring')), 'ok halkada').toBeGreaterThanOrEqual(3);
-      // Zamanı daralan (bordo): yumuşak zemininde ve sahnede okunur
-      expect(contrast(get('admin-signal'), get('admin-signal-soft')), 'bordo yumuşak zeminde').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('admin-signal'), get('admin-stage')), 'bordo sahnede').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('admin-signal'), get('admin-surface')), 'bordo yaprakta').toBeGreaterThanOrEqual(4.5);
+      // Zamanı daralan (turuncu yazı tonu): yumuşak zemininde ve sahnede okunur
+      expect(contrast(get('admin-signal'), get('admin-signal-soft')), 'zamanı daralan yumuşak zeminde').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get('admin-signal'), get('admin-stage')), 'zamanı daralan sahnede').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get('admin-signal'), get('admin-surface')), 'zamanı daralan yaprakta').toBeGreaterThanOrEqual(4.5);
     });
-    it(`${name}: birincil (ev yeşili) hem düğmede hem bağlantıda`, () => {
-      expect(contrast(get('admin-on-primary'), get('admin-primary')), 'düğme yazısı').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('admin-primary'), get('admin-surface')), 'bağlantı kartta').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('admin-primary'), get('admin-bg')), 'bağlantı porselen zeminde').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get('admin-primary'), get('admin-stage')), 'bağlantı sahnede').toBeGreaterThanOrEqual(4.5);
+    it(`${name}: birincil (marka turuncusu) dolguda ve grafikte, turuncu yazı ayrı tonda`, () => {
+      // Dolgunun üstündeki küçük etiket mürekkep (4.5:1); beyaz yalnız iri ya da kalın etikette (WCAG iri metin, 3:1)
+      expect(contrast(get('admin-on-primary-small'), get('admin-primary')), 'küçük etiket').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get('admin-on-primary'), get('admin-primary')), 'iri ya da kalın etiket').toBeGreaterThanOrEqual(3);
+      // Dolgu ve grafik nesnesi (ilerleme, anahtar, nokta, grafik vurgusu) kartta ve zeminde 3:1
+      for (const ground of ['admin-surface', 'admin-bg', 'admin-stage']) expect(contrast(get('admin-primary'), get(ground)), `dolgu/${ground}`).toBeGreaterThanOrEqual(3);
+      // Turuncu yazı ve bağlantı her yüzeyde 4.5:1 (sis ve kâğıt yüzeyde, yumuşak turuncunun üstüne gelme tonunda da)
+      for (const ground of ['admin-surface', 'admin-bg', 'admin-stage', 'admin-surface-2', 'admin-panel', 'admin-primary-soft', 'admin-primary-soft-hover'])
+        expect(contrast(get('admin-primary-ink'), get(ground)), `turuncu yazı/${ground}`).toBeGreaterThanOrEqual(4.5);
     });
     it(`${name}: her durum tonu ve grup rengi kendi açık zemininde AA`, () => {
       for (const [fg, bg] of tones) expect(contrast(get(`admin-${fg}`), get(`admin-${bg}`)), `${fg}/${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -111,7 +118,7 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     it(`${name}: boş alanın kenarı kartta bulunur (3:1)`, () => {
       expect(contrast(get('admin-border-field'), get('admin-surface'))).toBeGreaterThanOrEqual(3);
     });
-    it(`${name}: odak halkası (ev yeşili) kartta ve zeminde seçilir (3:1)`, () => {
+    it(`${name}: odak halkası (turuncu) kartta ve zeminde seçilir (3:1)`, () => {
       for (const ground of ['admin-surface', 'admin-bg', 'admin-stage', 'admin-surface-2', 'admin-panel']) expect(contrast(get('focus'), get(ground)), ground).toBeGreaterThanOrEqual(3);
     });
     it(`${name}: mürekkep düğme (ödeme) ve pirinç dolgu okunur`, () => {
@@ -119,50 +126,61 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
       expect(contrast(get('admin-gold-ink'), get('admin-gold-fill')), 'pirinç dolgu').toBeGreaterThanOrEqual(4.5);
       expect(contrast(get('admin-gold'), get('admin-bg')), 'altın metin').toBeGreaterThanOrEqual(4.5);
     });
-    it(`${name}: durum mavisi kartta okunur (dolu masa, "barda"; bağlantı birincil yeşil)`, () => {
+    it(`${name}: durum mavisi kartta okunur ("barda", hazırlanıyor)`, () => {
       expect(contrast(get('admin-blue'), get('admin-surface'))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(get('admin-blue'), get('admin-bg'))).toBeGreaterThanOrEqual(4.5);
     });
   }
 
-  it('kasa ekranları da pano (20 Kas 2026): tek açık gri zemin, yeşilimsi mürekkep, ev yeşili', () => {
-    expect(posLight('bg')).toBe('#eceef1');
-    expect(posLight('primary')).toBe('#0a6e52');
-    expect(posLight('ink')).toBe('#171a26');
-    expect(posDark('primary')).toBe('#34d399');
+  it('kasa ekranlarının kimliği (29 Kas 2026): beyaz zemin, mürekkep, marka turuncusu; gecede aynı turuncu', () => {
+    expect(posLight('bg')).toBe('#ffffff');
+    expect(posLight('primary')).toBe('#ff5a1f');
+    expect(posLight('ink')).toBe('#0d1012');
+    expect(posDark('bg')).toBe('#050607');
+    expect(posDark('primary')).toBe('#ff5a1f');
   });
 
-  it('pano paleti (DESIGN.md §2 tablosu; 20 Kas 2026): tek zemin, beyaz kart, ev yeşili eylem, canlı durum renkleri', () => {
-    // Üst çubuk ve sahne tek zeminde (panonun gri zemini, hafif yeşil); kartlar beyaz
-    expect(adminLight('admin-bg')).toBe('#eceef1');
+  it('AsilPOS paleti (DESIGN.md §0 "Renk sistemi"; 29 Kas 2026): beyaz zemin ve kart, mürekkep eylem, turuncu vurgu, canlı durum renkleri', () => {
+    // Üst çubuk ve sahne tek zeminde; zemin de kart da beyaz (kart saç teliyle ayrılır), ikincil yüzey sis, kuyu kâğıt
+    expect(adminLight('admin-bg')).toBe('#ffffff');
     expect(adminLight('admin-stage')).toBe(adminLight('admin-bg'));
     expect(adminLight('admin-surface')).toBe('#ffffff');
-    expect(adminLight('admin-surface-2')).toBe('#f4f5f7');
-    expect(adminLight('admin-panel')).toBe('#e9ebef');
-    expect(adminLight('admin-primary')).toBe('#0a6e52');
-    expect(adminLight('admin-primary-hover')).toBe('#075a43');
-    expect(adminLight('admin-text')).toBe('#171a26');
-    expect(adminLight('admin-text-soft')).toBe('#3b3f4c');
-    expect(adminLight('admin-text-mute')).toBe('#5f6371');
-    // Eylem ve seçim dolgusu markanın rengi (panonun mavisinin yerine ev yeşili); halka açık nane
-    // AsilPOS Keel (22 Kas 2026): ana eylem mürekkep dolgu (Keel'in koyu düğmesi); bağlantı ve seçim ev yeşili kalır
-    expect(adminLight('admin-ink-fill')).toBe('#171a26');
-    expect(adminLight('ok-ring')).toBe('#4fdc86');
-    expect(posDark('admin-ink-fill')).toBe('#fbfaf9');
-    // Marka rayı ev yeşilinin degradesi
+    expect(adminLight('admin-surface-2')).toBe('#fafaf7');
+    expect(adminLight('admin-panel')).toBe('#eef0ec');
+    expect(adminLight('admin-border')).toBe('#e9e9ea');
+    expect(adminLight('admin-primary')).toBe('#ff5a1f');
+    expect(adminLight('admin-primary-hover')).toBe('#f04e14');
+    expect(adminLight('admin-primary-ink')).toBe('#bf3908');
+    expect(adminLight('admin-text')).toBe('#0d1012');
+    expect(adminLight('admin-text-soft')).toBe('#3b423e');
+    expect(adminLight('admin-text-mute')).toBe('#5b6560');
+    // AsilPOS Keel (22 Kas 2026): ana eylem ve seçim mürekkep dolgu (Keel'in koyu düğmesi); marka ok halkasında turuncu
+    expect(adminLight('admin-ink-fill')).toBe('#0d1012');
+    expect(adminLight('ok-ring')).toBe('#ff5a1f');
+    expect(posDark('admin-ink-fill')).toBe('#ffffff');
     // Sade yan menü (AsilPOS Keel, 22 Kas 2026): ray kartla aynı beyaz yüzey, degrade yok
     expect(css).toMatch(/--rail-bg:\s*#ffffff;/);
-    // Zamanı daralan: canlı ahududu (kitin magentası)
-    expect(adminLight('admin-signal')).toBe('#c8175d');
-    // Dolu masa L'Affogato yeşilinin degradesi
-    expect(css).toMatch(/--table-busy:\s*linear-gradient\(155deg, #0e7a5a/);
-    // Alanın kenarı panoda bir ton yumuşak, kartta yine 3:1'in üstünde (3.3:1)
-    expect(adminLight('admin-border-field')).toBe('#838895');
+    // Zamanı daralan: markanın turuncusu (yazı tonu); ahududu tehlikenin pembe kırmızısıyla karışıyordu
+    expect(adminLight('admin-signal')).toBe(adminLight('admin-primary-ink'));
+    expect(posDark('admin-signal')).toBe(posDark('admin-primary-ink'));
+    // Dolu masa marka turuncusunun derin degradesi: beyaz yazı en açık durakta da 4.5:1
+    expect(css).toMatch(/--table-busy:\s*linear-gradient\(155deg, #d6410b/);
+    for (const stop of ['#d6410b', '#c23a08', '#9f2f05', '#c93d09', '#ab3306']) expect(contrast('#ffffff', stop), `dolu masada beyaz yazı ${stop}`).toBeGreaterThanOrEqual(4.5);
+    // Masa kartının işaretleri: hesap hapının yazısı beyaz hapta, hazır hapının koyu yeşili beyaz hapta 4.5:1
+    expect(contrast(adminLight('table-flag-ink'), adminLight('table-flag')), 'hesap hapı').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(adminLight('table-ready-ink'), '#ffffff'), 'hazır hapı').toBeGreaterThanOrEqual(4.5);
+    // Alanın kenarı kartta 3:1'in üstünde (3.4:1)
+    expect(adminLight('admin-border-field')).toBe('#868c88');
     expect(adminLight('admin-blue')).toBe('#2459e0');
     expect(adminLight('admin-gold-fill')).toBe('#f2c94c');
     expect(adminLight('admin-bordo')).toBe('#9d2543');
-    // Uygulama ikonunun ve sitenin altbilgisinin yeşili
-    expect(css).toMatch(/--brand-tile:\s*radial-gradient\([^;]*#23876a[^;]*#1d6d56[^;]*#0c3b2d/);
+    // Durum renkleri: başarı yeşil kalır; tehlike pembeye kayan kırmızı ve uyarı sarı (ikisi de turuncuyla karışmaz)
+    expect(adminLight('admin-success')).toBe('#0f7a45');
+    expect(adminLight('admin-danger')).toBe('#d11a3f');
+    expect(adminLight('admin-warning')).toBe('#8a5a00');
+    expect(adminLight('admin-info')).toBe('#0b6f8a');
+    // Marka karosu (uygulama ikonu): gece zemini
+    expect(css).toMatch(/--brand-tile:\s*radial-gradient\([^;]*#2a2f33[^;]*#0d1012[^;]*#050607/);
   });
 
   it('yazı: panodaki gibi Inter (değişken ağırlık ve optik boy), pakette; dış kaynaktan yazı yok (operatör, 20 Kas 2026)', () => {
@@ -181,10 +199,9 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
 
   const src = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
 
-  it('mürekkep zeminli bildirimde odak halkası krem (yeşil halka mürekkepte 3:1 altında)', () => {
-    expect(contrast(adminLight('admin-primary'), adminLight('admin-ink-fill')), 'yeşil halka mürekkepte zayıf').toBeLessThan(3);
-    expect(contrast(adminLight('admin-on-ink'), '#111816'), 'açık halka mürekkepte').toBeGreaterThanOrEqual(3);
-    expect(css).toMatch(/--color-night:\s*#111816;/);
+  it('mürekkep zeminli bildirimde odak halkası beyaz (bildirim açık temada da gece zemininde)', () => {
+    expect(contrast(adminLight('admin-on-ink'), '#0d1012'), 'açık halka mürekkepte').toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/--color-night:\s*#0d1012;/);
     const toast = src('src/lib/toast.tsx');
     expect(toast).toContain("const NIGHT_FOCUS = '[--focus:var(--admin-on-ink)] dark:[--focus:var(--admin-primary)]'");
     // Bildirim tonlarının kendisi (yalnız sabitin tanımı değil): mürekkep zeminli dört ton da halkayı krem yapar

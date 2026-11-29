@@ -64,7 +64,7 @@ const GROUP_LABEL = 'text-[13px] font-semibold text-[var(--admin-text-soft)]';
 /** Çekmecenin bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır (Ödeme türleri gibi) */
 const SECTION_TITLE = 'text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]';
 
-/** Açık yetkinin oranı: ince hap iz, ev yeşili dolgu (raporların yatay çubuğu); sayı yanında yazılı, çubuk süs */
+/** Açık yetkinin oranı: ince hap iz, turuncu dolgu (raporların yatay çubuğu); sayı yanında yazılı, çubuk süs */
 function PermMeter({ on, total }: { on: number; total: number }) {
   return (
     <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-[var(--r-track)]" style={{ background: 'var(--chart-track)' }}>
@@ -435,7 +435,7 @@ function UserDrawer({
               {g.permissions.map((p) => {
                 const on = effective.has(p);
                 const byRole = roleBase(d.role).includes(p);
-                // Rolden fark sakin: kaldırma olağan bir karar, gri (kırmızı yalnız alarm ve iptal); ek ev yeşili (eklenen)
+                // Rolden fark sakin: kaldırma olağan bir karar, gri (kırmızı yalnız alarm ve iptal); ek yumuşak turuncu (eklenen)
                 const source = byRole ? (on ? null : { tone: 'neutral' as const, text: 'Kişiden kaldırıldı' }) : on ? { tone: 'primary' as const, text: 'Kişiye ek' } : null;
                 return (
                   <label key={p} className={cn('flex min-h-11 items-center gap-3 border-t border-[var(--admin-divider)] px-3 py-2 text-sm', isMe ? 'opacity-70' : 'cursor-pointer transition-colors hover:bg-hover')}>

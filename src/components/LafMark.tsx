@@ -34,14 +34,14 @@ const TILE = {
 } as const;
 
 /**
- * Marka karosu: uygulama ikonunun kendisi (L'Affogato yeşili, krem harfler, pirinç çekirdek; `public/favicon.svg`).
+ * Marka karosu: uygulama ikonunun kendisi (gece degradesi, krem harfler, turuncu çekirdek; `public/favicon.svg`).
  * Kasa rayında, yönetim kenar çubuğunda, girişte ve müşteriye dönük ekranlarda tek kaynak; iki temada aynı.
  */
 export function LafTile({ size = 'md', className }: { size?: keyof typeof TILE; className?: string }) {
   const t = TILE[size];
   return (
     <span
-      className={cn('grid shrink-0 place-items-center text-[var(--brand-cream)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_1px_2px_rgb(13_63_48/0.25)]', t.box, className)}
+      className={cn('grid shrink-0 place-items-center text-[var(--brand-cream)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_1px_2px_rgb(13_16_18/0.25)]', t.box, className)}
       style={{ background: 'var(--brand-tile)' }}
     >
       <LafMark className={t.mark} onNight />

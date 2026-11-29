@@ -81,14 +81,14 @@ export function LoginPage() {
   const today = businessDate(now);
   const users = info.data?.users ?? [];
   return (
-    // Pano girişi (Keel): açık gri zeminde solda ters kart (mürekkep zemin; logo, işletme, iri saat, tarih ve ekip),
+    // Pano girişi (Keel): zeminde solda ters kart (mürekkep zemin; logo, işletme, iri saat, tarih ve ekip),
     // sağda beyaz PIN kartı. Telefonda marka ve saat şerit olarak kartın üstünde. Zemin belirteçten gelir: ray beyaz
     // olunca bu kartın yazıları görünmez kalmıştı (22 Kas 2026)
     <div className="flex min-h-full items-center justify-center bg-bg p-3 sm:p-6 lg:p-10">
       <div className="grid w-full max-w-5xl items-stretch gap-3 lg:min-h-[580px] lg:grid-cols-[1fr_minmax(380px,430px)] lg:gap-5">
         <section className="relative isolate flex items-center justify-between gap-4 overflow-hidden rounded-[var(--r-card)] k-inverse px-4 py-3.5 shadow-[var(--shadow-lift)] [--band-muted:var(--k-inv-mute)] [--band-text:var(--k-on-select)] sm:px-5 lg:h-full lg:flex-col lg:items-stretch lg:justify-between lg:rounded-[var(--r-stage)] lg:p-9">
-          {/* Süs: sağ üstte yumuşak nane ışıltı ve ince halkalar (Keel'in koyu kartındaki derinlik); yazının altında kalır */}
-          <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-28 -z-10 size-[380px] rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--k-mint)_30%,transparent),transparent)]" />
+          {/* Süs: sağ üstte yumuşak turuncu ışıltı ve ince halkalar (Keel'in koyu kartındaki derinlik); yazının altında kalır */}
+          <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-28 -z-10 size-[380px] rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--k-accent)_30%,transparent),transparent)]" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 hidden size-[420px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_8%,transparent)] lg:block" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -left-40 -z-10 hidden size-[560px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_5%,transparent)] lg:block" />
           <div className="flex items-center gap-3">

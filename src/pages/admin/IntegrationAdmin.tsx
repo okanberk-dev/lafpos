@@ -69,7 +69,7 @@ interface ModposStatus {
 
 /**
  * Durum satırı; ikon sırayla: `error` hata (kırmızı çarpı, yazarkasa sayfasındaki gibi), `idle` bilerek kapalı ya da
- * henüz denenmedi (sakin bilgi), `ok` çalıştığı görüldü (yeşil onay), hiçbiri değilse dikkat (amber). Yeşil ancak
+ * henüz denenmedi (sakin bilgi), `ok` çalıştığı görüldü (yeşil onay), hiçbiri değilse dikkat (sarı). Yeşil ancak
  * karşı taraftan yanıt alınınca: "Henüz eşitlenmedi" onay almaz. Satırda tek durum rengi: dikkat satırının ayrıntısı
  * gri, kırmızı yalnız hata satırında
  */
@@ -285,7 +285,7 @@ export default function IntegrationAdmin() {
                 {s.online.tablesPush?.unsupported && (
                   <Status idle>
                     Masa QR kodları siteye gönderildi ama site henüz almıyor: QR’lar menüyü açar, uygulamadan masaya sipariş site güncellenince düşer; 6 saatte bir yeniden denenir.{' '}
-                    <button type="button" disabled={busy === 'tables'} aria-busy={busy === 'tables' || undefined} className="min-h-11 font-medium text-primary underline underline-offset-2 disabled:cursor-progress disabled:opacity-60 pointer-fine:min-h-6" onClick={() => void resendTables()}>
+                    <button type="button" disabled={busy === 'tables'} aria-busy={busy === 'tables' || undefined} className="min-h-11 font-medium text-primary-ink underline underline-offset-2 disabled:cursor-progress disabled:opacity-60 pointer-fine:min-h-6" onClick={() => void resendTables()}>
                       {busy === 'tables' ? 'Gönderiliyor…' : 'Şimdi yeniden gönder'}
                     </button>
                   </Status>

@@ -21,7 +21,7 @@ import { useMediaQuery } from '@/lib/hooks';
 export interface HeroItem {
   label: ReactNode;
   value: ReactNode;
-  /** Rakamın rengi yalnız anlam taşıyınca: magenta zamanı daralan, yeşil olumlu, amber uyarı, kırmızı hata */
+  /** Rakamın rengi yalnız anlam taşıyınca: turuncu zamanı daralan, yeşil olumlu, sarı uyarı, kırmızı hata */
   tone?: 'signal' | 'ok' | 'warn' | 'bad';
   /** Tutar: sayıdan bir boy küçük (₺ ve kuruşla uzun) */
   money?: boolean;
@@ -60,7 +60,7 @@ export function Hero({ items, className }: { items: HeroItem[]; className?: stri
 
 /**
  * Ekranın sekmeleri (panonun üst sekmeleri): tablette ve bilgisayarda üst çubuğun ortasında, telefonda yatay kayan hap
- * şeridi; seçili sekme açık nane zeminde yeşil. Yönetimin alt menü kartında alt alta. Öğeler sayfanın kendi düğmesi ya da bağlantısıdır:
+ * şeridi; seçili sekme mürekkep dolguda beyaz yazı. Yönetimin alt menü kartında alt alta. Öğeler sayfanın kendi düğmesi ya da bağlantısıdır:
  * `className="lp-menu-item"`, seçili olanda `aria-current` (bağlantı), `aria-selected` (sekme) ya da `aria-pressed`
  * (düğme); sayı `<span className="n">` içinde, grup başlığı `<span className="lp-menu-label">`
  */

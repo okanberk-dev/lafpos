@@ -220,7 +220,7 @@ const ENTRIES: Entry[] = [
     group: 'siparis',
     show: (c) => c.bar && c.can('mutfak.ekran'),
     question: 'Bar ekranında fiş nasıl biter?',
-    answer: () => 'Fişte [[Başla]] ile hazırlamaya geçin, bitince [[Hepsi hazır]]’a basın; fiş [[Hazır]] sekmesine geçer. Süresi uzayan fiş önce ambere, sonra kırmızıya döner.',
+    answer: () => 'Fişte [[Başla]] ile hazırlamaya geçin, bitince [[Hepsi hazır]]’a basın; fiş [[Hazır]] sekmesine geçer. Süresi uzayan fiş önce sarıya, sonra kırmızıya döner.',
   },
   {
     id: 'online',

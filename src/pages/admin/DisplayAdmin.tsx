@@ -16,8 +16,8 @@ import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 
 const THEMES: Record<CustomerDisplayTheme, { label: string; hint: string; swatch: string; ink: string }> = {
-  gece: { label: 'Gece', hint: 'Loş salonda göz almaz; tutar açık kartta', swatch: 'radial-gradient(60% 50% at 50% 0%, rgb(79 220 134 / 0.28), #050302 75%)', ink: '#fbfaf9' },
-  porselen: { label: 'Açık (Keel)', hint: 'Gün ışığında; tutar mürekkep kartta', swatch: '#eceef1', ink: '#171a26' },
+  gece: { label: 'Gece', hint: 'Loş salonda göz almaz; tutar açık kartta', swatch: 'radial-gradient(60% 50% at 50% 0%, rgb(255 90 31 / 0.3), #050607 75%)', ink: '#eef0ec' },
+  porselen: { label: 'Açık (Keel)', hint: 'Gün ışığında; tutar mürekkep kartta', swatch: '#fafaf7', ink: '#0d1012' },
   yesil: { label: 'Ev yeşili', hint: 'Marka yüzeyi, krem yazı', swatch: 'radial-gradient(130% 95% at 18% 0%, #1d6d56 0%, #155240 46%, #0c3b2d 100%)', ink: '#fbf6f1' },
 };
 
@@ -194,7 +194,7 @@ export default function DisplayAdmin() {
 
         <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
           <Card title="Görünüm" subtitle="Tema ekranın bütününü değiştirir; tutar her temada ayrı, büyük bir kartta">
-            {/* Tema karosu: üstte temanın örneği, altta adı ve radyo işareti (seçili ev yeşili dairede tik, öteki boş halka);
+            {/* Tema karosu: üstte temanın örneği, altta adı ve radyo işareti (seçili mürekkep dairede tik, öteki boş halka);
                 telefonda üç iri karo alt alta iki ekran boyu tutmasın diye yatay satır, örnek solda */}
             <div role="radiogroup" aria-label="Tema" className="grid gap-2 sm:grid-cols-3 sm:gap-3">
               {CUSTOMER_DISPLAY_THEMES.map((t) => {
@@ -226,7 +226,7 @@ export default function DisplayAdmin() {
                         <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{THEMES[t].label}</span>
                         <span className="block text-xs text-[var(--admin-text-mute)]">{THEMES[t].hint}</span>
                       </span>
-                      {/* Seçili tema yalnız yeşil kenarla değil, işaretle de ayrılır (radyo düğmesinin dairesi) */}
+                      {/* Seçili tema yalnız kenarla değil, işaretle de ayrılır (radyo düğmesinin dairesi) */}
                       <span
                         aria-hidden="true"
                         className={cn(
@@ -357,7 +357,7 @@ export default function DisplayAdmin() {
         // altındaki sekme çubuğu (AppShell) alır; bildirim şeridin üstünde durur (data-action-bar, boyu --action-bar-h)
         <div data-action-bar="" ref={measureActionBar} className="pointer-events-none sticky bottom-0 z-10 mt-4 pb-3">
           <div className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
-            {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılır. Amber nokta: kaydedilmemiş */}
+            {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılır. Sarı nokta: kaydedilmemiş */}
             <span className="flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
               Kaydedilmemiş değişiklik

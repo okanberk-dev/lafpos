@@ -38,7 +38,7 @@ const allergenLabel = (key: string) => ALLERGEN_LABEL[key] ?? key.replace(/_/g, 
 
 type Picks = Record<string, number>; // itemId -> adet (tek seçimde 1)
 
-// Seçenek ve hızlı not çipleri aynı dilde: 10 px köşe, seçilince mürekkep kenar (Keel `.k-picked`); amber durum rengidir, seçim rengi değil
+// Seçenek ve hızlı not çipleri aynı dilde: 10 px köşe, seçilince mürekkep kenar (Keel `.k-picked`); sarı durum rengidir, seçim rengi değil
 const CHIP = 'min-h-11 rounded-lg border px-3.5 text-sm font-medium transition-colors duration-150 pointer-fine:min-h-10';
 const CHIP_ON = 'k-picked';
 const CHIP_OFF = 'border-line bg-surface text-ink hover:border-[var(--admin-border-field)] active:bg-press';

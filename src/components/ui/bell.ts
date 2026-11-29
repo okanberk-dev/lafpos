@@ -28,18 +28,19 @@ export const bellLabel = (count: number) => {
  */
 export const shouldRing = (previous: number | null, next: number, calm: boolean) => !calm && next > 0 && (previous === null || next > previous);
 
-/** Şeridin rengi: platform siparişi zamanı daralan (ahududu), sitenin uyarısı online sipariş (mor) */
+/** Şeridin rengi: platform siparişi zamanı daralan (marka turuncusu), sitenin uyarısı online sipariş (mor) */
 export type BellTone = 'signal' | 'violet';
 
+/** Dolu daire: turuncu dolgu grafik nesnesidir (zil beyazda 3.1:1, gecede 6.1:1); mor dolguda zil 7:1 */
 export const BELL_FILL: Record<BellTone, string> = {
-  signal: 'bg-[var(--admin-signal)]',
+  signal: 'bg-[var(--admin-primary)]',
   violet: 'bg-[var(--admin-hue-violet)]',
 };
 
-/** Rozet şeridin zemin rengiyle çevrili: daireden kesilmiş gibi durur */
+/** Rozet şeridin zemin rengiyle çevrili (inboxStrip.ts `--strip-bg`; şerit dışında işin yumuşak zemini): daireden kesilmiş gibi durur */
 export const BELL_RING: Record<BellTone, string> = {
-  signal: 'ring-[var(--admin-signal-soft)]',
-  violet: 'ring-[var(--admin-hue-violet-soft)]',
+  signal: 'ring-[var(--strip-bg,var(--admin-signal-soft))]',
+  violet: 'ring-[var(--strip-bg,var(--admin-hue-violet-soft))]',
 };
 
 /** Daire 32 px (şeridin 44 px satırında), zil 18 px; rozet sağ üstte, 16 px boy, 11 px rakam (en küçük yazı ölçeği) */

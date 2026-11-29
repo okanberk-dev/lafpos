@@ -655,7 +655,7 @@ export default function OrderPage() {
   // kısa yazılır ve kesilmez
   const itemCount = order.items.filter((i) => !i.voided).reduce((a, i) => a + i.qty, 0) + pendingCount;
   const cartTotal = previewTotals(boot, order, pending)?.total ?? order.total;
-  // Sepette ürün varken ve bara gönderilecek kalem yokken sıradaki adım sepeti açıp ödemektir: çubuk ev yeşili (panonun
+  // Sepette ürün varken ve bara gönderilecek kalem yokken sıradaki adım sepeti açıp ödemektir: çubuk mürekkep dolgu (panonun
   // ana düğmesi). Gönderilmemiş kalem varken ana eylem yanındaki "Bara gönder"dir, çubuk sakin kalır
   const cartLead = itemCount > 0 && pending.length === 0;
   const cartBar = (
@@ -667,12 +667,12 @@ export default function OrderPage() {
         aria-label={`Sepet: ${itemCount} ürün, ${tl(cartTotal)}`}
         className={cn(
           'flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl border px-3 text-left transition-[background-color,filter] duration-150',
-          cartLead ? 'border-transparent bg-[var(--admin-ink-fill)] text-[var(--admin-on-ink)] shadow-[0_10px_24px_-14px_rgb(6_74_54/0.8)] active:brightness-95' : 'border-line bg-surface-2 active:bg-press',
+          cartLead ? 'border-transparent bg-[var(--admin-ink-fill)] text-[var(--admin-on-ink)] shadow-[0_10px_24px_-14px_rgb(13_16_18/0.6)] active:brightness-95' : 'border-line bg-surface-2 active:bg-press',
         )}
       >
         <span aria-hidden="true" className={cn('relative grid size-9 shrink-0 place-items-center rounded-xl', cartLead ? 'bg-[color-mix(in_oklab,var(--admin-on-ink)_15%,transparent)]' : 'bg-surface-3 text-ink')}>
           <ShoppingBag className="size-[18px]" />
-          {/* Gönderilmemiş adet amber sayaçta: yumuşak zemin, koyu amber yazı (iki temada da okunur) */}
+          {/* Gönderilmemiş adet sarı sayaçta: yumuşak zemin, koyu sarı yazı (iki temada da okunur) */}
           {pendingCount > 0 && (
             <span className="tabular absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-[var(--admin-warning-soft)] px-1 text-center text-[11px] font-semibold leading-5 text-[var(--admin-warning)] ring-1 ring-[var(--admin-warning-line)]">
               {pendingCount}
@@ -775,7 +775,7 @@ export default function OrderPage() {
                     ref={addProductRef}
                     type="button"
                     onClick={() => showView('menu')}
-                    className="flex min-h-11 items-center gap-2 border-b border-[var(--admin-divider)] bg-surface px-4 text-sm font-semibold text-primary transition-colors duration-150 active:bg-press"
+                    className="flex min-h-11 items-center gap-2 border-b border-[var(--admin-divider)] bg-surface px-4 text-sm font-semibold text-primary-ink transition-colors duration-150 active:bg-press"
                   >
                     <Plus aria-hidden="true" className="size-4" />
                     Ürün ekle

@@ -52,7 +52,7 @@ function LockedMark({ on, className }: { on: boolean; className?: string }) {
   );
 }
 
-/** Açık yetkinin oranı: ince hap iz, ev yeşili dolgu (raporların yatay çubuğu); sayı yanında yazılı, çubuk süs */
+/** Açık yetkinin oranı: ince hap iz, turuncu dolgu (raporların yatay çubuğu); sayı yanında yazılı, çubuk süs */
 function PermMeter({ on, total }: { on: number; total: number }) {
   return (
     <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-[var(--r-track)]" style={{ background: 'var(--chart-track)' }}>
@@ -203,7 +203,7 @@ export default function RolesAdmin() {
                             disabled={same}
                             aria-hidden={same || undefined}
                             tabIndex={same ? -1 : undefined}
-                            className={cn('text-[var(--admin-primary)] hover:bg-[var(--admin-primary-soft)] hover:text-[var(--admin-primary)] active:bg-[var(--admin-primary-soft)]', same && 'invisible')}
+                            className={cn('text-[var(--admin-primary-ink)] hover:bg-[var(--admin-primary-soft)] hover:text-[var(--admin-primary-ink)] active:bg-[var(--admin-primary-soft)]', same && 'invisible')}
                           >
                             <RotateCcw className="size-4" aria-hidden="true" />
                           </IconButton>
@@ -295,7 +295,7 @@ export default function RolesAdmin() {
         <div data-action-bar="" className="sticky bottom-0 pointer-events-none z-10 mt-4 pb-3" ref={measureActionBar}>
           <div className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
             {/* Telefonda yazı yalnız ekran okuyucuya (kısa biçimiyle; hangi rolün değiştiği seçicide "değişti" diye yazar).
-                Amber nokta: kaydedilmemiş */}
+                Sarı nokta: kaydedilmemiş */}
             <span className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
               <span className="sm:hidden">Kaydedilmemiş değişiklik</span>

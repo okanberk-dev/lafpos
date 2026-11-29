@@ -17,10 +17,10 @@ Her arayüz değişikliği bu listeye uyar. Uymayan bir ihtiyaç çıkarsa
 
 ## Kontrol listesi
 - [ ] **Hiyerarşi:** ekranda tek kahraman rakam; etiket 13 px soluk, rakam iri ve 500-600 ağırlık, kuruş soluk.
-- [ ] **Kart:** beyaz, kenarsız, gölgesiz, köşe 18 (gecede 20); zeminden ton farkıyla ayrılır. Kart içinde kart yerine kuyu (karo, köşe 14).
-- [ ] **Seçili durum:** sekme, segment ve alt menüde mürekkep dolgu + beyaz yazı (`--k-select`). Ana eylem ev yeşili; ekranda tek ana eylem.
-- [ ] **Renk yalnız anlam:** artış nane, düşüş kırmızı, uyarı kehribar, bilgi mavi; hepsi yumuşak zeminli hap. Renk tek başına bilgi taşımaz (ok, işaret, yazı).
-- [ ] **Grafik:** ızgarasız ya da çok soluk; gri bağlam çubukları, vurgulu aralık nane; değer hapı; eksen etiketi 12 px soluk.
+- [ ] **Kart:** beyaz, gölgesiz, köşe 18 (gecede 20); zeminden saç teliyle ayrılır (`--k-card-line`; açıkta zemin de beyaz, gecede kart bir ton açık). Kart içinde kart yerine kuyu (karo, köşe 14).
+- [ ] **Seçili durum:** sekme, segment ve alt menüde mürekkep dolgu + beyaz yazı (`--k-select`; gecede açık dolgu, mürekkep yazı). Ana eylem de mürekkep dolgu, ok halkası turuncu; ekranda tek ana eylem.
+- [ ] **Renk yalnız anlam:** turuncu marka ve "şimdi" (ok halkası, etkin durum, ilerleme, grafik vurgusu, dolu masa, zamanı daralan iş; az kullanılır, yazıda `text-primary-ink`); artış ve olumlu yeşil, düşüş ve tehlike pembeye kayan kırmızı, uyarı sarı, bilgi camgöbeği; hepsi yumuşak zeminli hap. Renk tek başına bilgi taşımaz (ok, işaret, yazı).
+- [ ] **Grafik:** ızgarasız ya da çok soluk; gri bağlam çubukları, vurgulu aralık turuncu; değer hapı (turuncu, mürekkep yazı); eksen etiketi 12 px soluk.
 - [ ] **Form:** etiket üstte, alan 44 px, köşe 12, hata alanın altında ve `aria-live`.
 - [ ] **Tablo/liste:** satır en az 52 px, ayraç ince, sayılar sağa hizalı ve `tabular`; telefonda satır kartına döner.
 - [ ] **Boş durum:** tek cümle + ne yapılacağı; sıfır gibi gösterme ("veri yok", "satış yok").

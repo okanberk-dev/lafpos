@@ -258,7 +258,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                   data-index={i}
                   onPointerMove={() => setActive(i)}
                   onClick={() => r.run()}
-                  // Seçili satır panonun seçili sekmesi gibi: açık nane zemin, yeşil yazı; ikon küçük yumuşak karede
+                  // Seçili satır panonun seçili sekmesi gibi: mürekkep dolgu, beyaz yazı; ikon küçük yumuşak karede
                   className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 text-sm pointer-fine:min-h-10', i === active ? 'bg-[var(--menu-active-bg)] text-[var(--menu-active-ink)]' : 'text-ink-2')}
                 >
                   <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg [&>svg]:size-4', i === active ? 'bg-surface text-[var(--menu-active-ink)]' : 'bg-surface-2 text-muted')} aria-hidden="true">

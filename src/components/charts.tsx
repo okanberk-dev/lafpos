@@ -4,8 +4,8 @@ import { EmptyState } from './ui/misc';
 
 /**
  * Grafikler (dataviz kuralları; AsilPOS Keel, 22 Kasım 2026): raporlar, yönetim özeti ve patron paneli aynı dili kullanır.
- * Tek seri, sütunlar gri bağlam (`--chart-soft`) ve tek vurgulu sütun nane (`--chart-hi`: en yüksek değer ya da
- * sayfanın seçtiği; üstünde nane değer hapı ve beyaz nokta), çizgi ve lejant `--chart-accent`, ödeme türleri her yerde
+ * Tek seri, sütunlar gri bağlam (`--chart-soft`) ve tek vurgulu sütun turuncu (`--chart-hi`: en yüksek değer ya da
+ * sayfanın seçtiği; üstünde turuncu değer hapı ve beyaz nokta), çizgi ve lejant `--chart-accent`, ödeme türleri her yerde
  * aynı renkte (`--k-pay-*`), değişim hapı tek (`Delta`/`KPill`), kıyas
  * serisi gri ve ince, tek eksen, sütun en çok 36 px, uçları 6 px yuvarlak ve tabanda düz, ızgara 1 px ve geride. Değer ipucu
  * fareyle üzerine gelince, dokunmatikte dokununca ya da parmak yana kayınca (başka yere dokunana dek durur), klavyede
@@ -106,7 +106,7 @@ export function ColumnChart({
   emptyLabel?: string;
   emptyHint?: string;
   /**
-   * Vurgulu sütun (ev yeşili, üstünde değer hapı): en yüksek değer (varsayılan), sayfanın verdiği sıra (şimdiki saat) ya
+   * Vurgulu sütun (turuncu, üstünde değer hapı): en yüksek değer (varsayılan), sayfanın verdiği sıra (şimdiki saat) ya
    * da yok. Üzerine gelinen ya da oklarla seçilen sütun vurguyu alır
    */
   highlight?: number | 'max' | null;
@@ -258,7 +258,7 @@ export function ColumnChart({
             {data.map((d, i) => {
               const x0 = padL + band * i + (band - barW) / 2;
               const h = d.value > 0 ? Math.max(3, base - y(d.value)) : 1.5;
-              // Vurgu: üzerine gelinen sütun, yoksa sabit vurgulu sütun nane; ötekiler gri bağlam
+              // Vurgu: üzerine gelinen sütun, yoksa sabit vurgulu sütun turuncu; ötekiler gri bağlam
               const on = active != null ? active === i : pin === i;
               const r = Math.min(barRadius, 1.5, stripeW / 2);
               const w = pillW(d.label);
@@ -292,7 +292,7 @@ export function ColumnChart({
                 const left = Math.min(Math.max(0, cx - w / 2), Math.max(0, width - w));
                 const top = Math.max(2, y(data[pin].value) - 52);
                 return (
-                  <g style={{ filter: 'drop-shadow(0 10px 18px rgb(23 26 38 / 0.16))' }}>
+                  <g style={{ filter: 'drop-shadow(0 10px 18px rgb(13 16 18 / 0.16))' }}>
                     <rect x={left} y={top} width={w} height={44} rx={10} fill="var(--surface-raised)" />
                     <text x={left + w / 2} y={top + 19} textAnchor="middle" fontSize={14.5} fontWeight={600} fill="var(--ink)" className="tabular">
                       {text}

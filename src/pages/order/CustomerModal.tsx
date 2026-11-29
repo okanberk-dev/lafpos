@@ -143,7 +143,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
                 <div className="font-semibold">{current.name}</div>
                 <div className="tabular text-xs text-ink-2">{joinMeta([current.phone && fmtPhone(current.phone), stamps && `${current.stamps}/${goal} damga`, current.balance !== 0 && balanceText(current.balance).toLocaleLowerCase('tr')])}</div>
               </div>
-              {/* Damga ödülü pirinçte (damga kartının rengi; amber zamanın rengidir): Müşteriler ekranıyla aynı düğme */}
+              {/* Damga ödülü pirinçte (damga kartının rengi; sarı zamanın rengidir): Müşteriler ekranıyla aynı düğme */}
               {stamps && current.stamps >= goal && (
                 <Button size="sm" variant="gold" icon={<Gift className="size-4" />} loading={busy === 'redeem'} disabled={!!busy && busy !== 'redeem'} onClick={() => void redeem(current.id)}>
                   Hediye içecek
