@@ -200,7 +200,7 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
             .set({
               attempts: row.attempts + 1,
               lastError: siteClosed
-                ? "Site bu ürünü menüden kaldırmış; AsilPOS'tan açılamaz, kasada da kapatıldı. Asil yönetim panelinde menüye geri koyun"
+                ? "Site bu ürünü menüden kaldırmış; AsilPOS'tan açılamaz, kasada da kapatıldı. sitenin panelinde menüye geri koyun"
                 : `Site Satışta bilgisini reddetti (HTTP ${status})`,
               nextAttemptAt: PARKED,
             })
