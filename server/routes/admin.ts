@@ -249,10 +249,6 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
     throw conflict('Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (laffogato yönetim paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir', 'synced_field');
   }
-  // Kategori yazmadan önce denetlenir (uzaktan `urun.duzenle` kasada olmayan kimlik gönderebilir): veritabanı kısıtına kalmaz
-  if (input.categoryId !== undefined && input.categoryId !== p.categoryId && !db.select({ id: schema.categories.id }).from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) {
-    throw notFound('Kategori');
-  }
   // Görsel de sitenin: menü eşitlemesi siteden gelen ürünün görselini her seferinde yeniden yazar, kasada verilen görsel
   // (uzaktan `urun.gorsel`) "Uygulandı" deyip sonraki eşitlemede siliniyordu. Yönetim ekranı görsel göndermez (inceleme,
   // 23 Kas 2026)

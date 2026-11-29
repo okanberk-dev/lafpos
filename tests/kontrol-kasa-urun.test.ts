@@ -117,9 +117,11 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     expect(tek!.ozet).toBe('Ürün düzenle: Karaoke 1 saat (tek boy)');
     expect((await kayitlar('menu.price', id)).map((a) => a.message)).toEqual([kayit!.message, `Uzaktan (${KIM}) Karaoke 1 saat fiyatını değiştirdi: L ${tl(52500)} → yok`]);
     expect((await kayitlar('menu.product', id)).map((a) => a.message)).toEqual([`Patron yerel ürün ekledi: Karaoke saati`, `Uzaktan (${KIM}) Karaoke 1 saat ürününü düzenledi: ad “Karaoke 1 saat” → “Karaoke saati”`]);
-    // Kasada olmayan kategori: yazılmaz
-    const [kat] = await uygula(komut('urun.duzenle', { id, kategori: 'kategori-yok' }));
-    expect(kat).toMatchObject({ durum: 'reddedildi', mesaj: 'Kategori bulunamadı' });
+    // Kasada olmayan kategori: yazılmaz (veritabanı kısıtı, 422), kayıt da yok
+    const [kat] = await uygula(komut('urun.duzenle', { id, kategori: 'kategori-yok', fiyat: 47000 }));
+    expect(kat).toMatchObject({ durum: 'reddedildi', mesaj: 'Gönderilen kayıtlardan biri bulunamadı (silinmiş olabilir); ekranı yenileyip yeniden deneyin' });
+    expect((await urun(id))!.price).toBe(45000);
+    expect(await kayitlar('menu.price', id)).toHaveLength(2);
     expect((await urun(id))!.categoryId).toBe(hedefKategori.id);
   });
 
