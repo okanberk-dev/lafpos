@@ -375,6 +375,14 @@ bekçi sürer, liste kısayol açılırken yenilenir. Yeni betik güncellemeyle 
 beri). Windows CI kasa açıkken bir yazıcı ekleyip bekçinin bildirdiğini dener (`ci-kurulum.mjs` D8; testler
 `tests/masaustu-programi.test.ts`).
 
+**Uyarı sesleri hoparlörde (30 Kasım 2026; bekçi sürümü 10).** Kasa bilgisayarı modunda "Uyarı sesleri yalnız bu
+bilgisayarın hoparlöründen" seçiliyse (§10) bekçi dakikada bir (`Sync-BilgisayarModu`, sunucunun yanıtında mod açık ve
+öğe listede, betik o turda çalışmadıysa) `app\kasa-bilgisayari.ps1 -Denetle -Bolum Kullanici`'yi gizli ve ayrı süreçte
+çalıştırır (`Invoke-HoparlorDenetimi`; düşük öncelik, en çok 60 sn, aşarsa durdurulur): ses kodundaki bir hata kasa
+penceresini izleyen döngüyü düşürmez, satışı durdurmaz. Günlüğe her dakika satır yazılmaz: bekçi başladıktan sonraki ilk
+denetim bir kez (`uyari sesleri: ses cikisi dakikada bir denetleniyor (...)`), sonra yalnız sıfırdan farklı çıkış kodu ya
+da süre aşımı (aynı hata bir kez) ve öğenin durum değişikliği. Öğe ya da mod kapalıyken bekçi sürüm 9'daki gibi davranır.
+
 **"Kurulumu yap"ta Fiş yazıcısı adımı (28 Kasım 2026).** Yönetim › Yazarkasa POS'ta Token kablolu ve Pavo kurulumunun son
 adımı yazıcıyı bu listeden bulur: tek yazıcı "kendiliğinden seçildi", birden çoksa seçilen (ve "Yazıcıyı değiştir", bu
 karta götürür), yazıcı yoksa uyarı (hata değil; yazarkasa kurulumu yine tamamlanır). Adımın altındaki "Deneme fişi
@@ -953,14 +961,42 @@ açılıp kapanır, durumu "Uygulandı", "Bekliyor" ya da "Uygulanamadı: neden"
 | Açılışta bekleme | Oturum açılınca Windows'un Başlangıç gecikmesi kalkar (kasa ekranı daha erken açılır; Windows 11'de etkisi sınırlı olabilir) | Kasa bekçisi |
 | Bildirimler | Windows bildirimleri ve güncellemeden sonraki tam ekran tanıtım kapalı | Kasa bekçisi |
 | Dokunmatik klavye | Fiziksel klavye yokken yazı alanına dokununca ekran klavyesi açılır | Kasa bekçisi |
+| Uyarı sesleri yalnız bu bilgisayarın hoparlöründen (30 Kasım 2026; varsayılan **kapalı**) | Yeni sipariş ve zil sesleri müşteri ekranından ya da kulaklıktan çıkmaz: Windows'un varsayılan ses çıkışı bilgisayarın kendi hoparlörüne alınır ve dakikada bir denetlenir (aşağıda) | Kasa bekçisi |
+
+**Uyarı sesleri hoparlörde (`hoparlor`, 30 Kasım 2026).** Sorun: kasada yeni sipariş ve zil sesleri bazen bilgisayara
+bağlı başka bir ses çıkışından (müşteri ekranının HDMI sesi, kulaklık) çıkıyordu; kasa ekranı (tarayıcı) Windows'un
+varsayılan çıkışını kullanır. Öteki öğelerin tersine **varsayılan kapalıdır** (`VARSAYILAN_KAPALI_OGELER`): modu açık
+canlı kasada güncellemeyle ses çıkışı kendiliğinden değişmez, yeni kurulumun işaretiyle açılan modda da kapalı kalır;
+kartta ayrı anahtarla açılır, kapatınca önceki varsayılan çıkışa döner. Betik `-Ogeler` verilmezse de uygulamaz.
+- **Ne yapar:** Windows'un ses aygıtı API'siyle (MMDevice; varsayılan çıkış için Ses panelinin de kullandığı
+  IPolicyConfig; PowerShell'den Add-Type ile derlenen sabit C# kaynağı, ek program yok) etkin çıkışları okur ve
+  "Varsayılan aygıt" rollerini (Konsol ve Multimedya; İletişim'e dokunulmaz) seçilen hoparlöre alır. İlk uygulamada iki
+  rolün önceki varsayılan çıkışı saklanır; geri alınca o çıkış hâlâ takılıysa ona döner, değilse olduğu gibi kalır.
+- **Nasıl seçer (saf işlev `Select-Hoparlor`):** aday, türü hoparlör olan, arayüzü bilinen ve dış ya da sanal olmayan
+  çıkıştır (HDAUDIO, INTELAUDIO gibi; USB yalnız bilgisayarın kendi kabındaysa: tümleşik kasa bilgisayarının USB ses
+  kartı). HDMI/DisplayPort ekranları (müşteri ekranı), kulaklık, USB ve Bluetooth hoparlör, sanal aygıtlar aday değildir.
+  Bilgisayarın kendi kabındakiler önce gelir; en iyi sınıfta şu anki varsayılan varsa o kalır (iki dahili çıkış arasında
+  gidip gelmez), yoksa ada göre ilki. Aday yoksa hiçbir şey değişmez; kartta "Uygulanamadı: Bu bilgisayarda kendi
+  hoparlörü bulunamadı; görülen ses çıkışları: …". Windows'un ses ayarına ulaşılamazsa (ses hizmeti kapalı, derleme
+  hatası) "Windows ses ayarına ulaşılamadı: …".
+- **Dakikada bir denetim:** kasa bekçisi öğe istenirken `-Denetle` çalıştırır (§3): betik öğeyi yalnız bu kullanıcıda
+  uygulanmışsa yeniden uygular (biri çıkışı müşteri ekranına aldıysa ya da kulaklık takılınca Windows değiştirdiyse geri
+  alır); durum dosyasını yalnız durum ya da neden değişince yazar ("istek" ve "derleme" aynen kalır), değişince sunucuya
+  bildirilir. Ses kodu yalnız bu öğe uygulanırken, geri alınırken ya da denetlenirken yüklenir.
+- **Sınırlar:** hoparlör ve kulaklık aynı çıkışı paylaşıyorsa (tek "Hoparlör/Kulaklık" çıkışı; çoğu dizüstü ve ön panel
+  girişi) kulaklık takılıyken ses kulaklıktan gelir; Windows'ta bir uygulamaya özel çıkış seçildiyse (Ayarlar › Ses ›
+  Uygulama ses düzeyi ve cihaz tercihleri) o tercih geçerli kalır; yalnız HDMI sesi olan bilgisayarda (masaüstü, hoparlör
+  takılı değil) "Uygulanamadı" görünür, hiçbir şey değişmez. Her dakika ayrı PowerShell süreci ve C# derlemesi (birkaç
+  saniye, düşük öncelik) çalışır. **Gerçek kasa bilgisayarında denenmedi**; Windows CI'da ses aygıtı yok (aşağıda).
 
 **Yapılmayanlar:** otomatik oturum (kartta yalnız kısa yönerge: netplwiz; parola Windows'un kendi penceresine girilir,
 AsilPOS görmez ve saklamaz), görev çubuğuna ya da Başlat'a sabitleme, hızlı başlangıcı kapatma, herhangi bir programı
 kaldırma. Kullanıcının dosyalarına ve öteki programlara dokunulmaz.
 
 **Nasıl çalışır.** Betik `app\kasa-bilgisayari.ps1` (güncellemeyle gelir; ASCII, Windows PowerShell 5.1): `-Uygula`,
-`-GeriAl`, `-Durum`, `-Bolum Makine|Kullanici|Hepsi`, `-Ogeler` (yalnız sabit adlar; bilinmeyen ad varsa hiçbir şey
-yapmadan çıkar). Soru sormaz, pencere açmaz, yönetici izni (UAC) istemez: makine bölümünü SYSTEM olarak çalışan sunucu
+`-GeriAl`, `-Durum`, `-Denetle` (yalnız kullanıcı bölümü, dakikalık denetim), `-SesSec` (Windows CI: hoparlör seçiminin
+saf işlevi), `-Bolum Makine|Kullanici|Hepsi`, `-Ogeler` (yalnız sabit adlar; bilinmeyen ad varsa hiçbir şey yapmadan
+çıkar). Soru sormaz, pencere açmaz, yönetici izni (UAC) istemez: makine bölümünü SYSTEM olarak çalışan sunucu
 bekçisi, kullanıcı bölümünü kasa bekçisi çalıştırır. Sunucudan betiğe komut ya da yol gitmez; giden yalnız öğe adları,
 iki saat ve şubenin adı (base64, yalnız duvar kâğıdına yazılır).
 
@@ -998,10 +1034,16 @@ dosyaları; G2 ikinci `-Uygula` önceki değer dosyalarını bayt bayt değişti
 aynı; F2c temiz kurulum modu açar ve bekçi makine bölümünü uygular, F2b üstüne kurulum işaret bırakmaz, kasa bekçisi
 kullanıcı bölümünü uygulayıp bildirir, kurulum dosyasının kaldırıcısı geri alır; F3 temiz siteden kurulum da işaret
 bırakır; F7 Yönetim'den "Eski hâline döndür" iki bölümü geri alır, yeniden açılır, siteden kurulumun kaldırıcısı geri
-alır. Testler `tests/kasa-bilgisayari.test.ts`.
+alır. Uyarı sesleri: G4 `-SesSec` seçim örnekleri (dahili hoparlör + HDMI ekranı + USB kulaklık → dahili; yalnız HDMI →
+yok; iki dahiliden varsayılan kalır; Bluetooth ve dış USB hoparlör aday değil; kendi kabındaki USB aday), `-Uygula`
+(runner'da ses aygıtı olmayabilir: "uygulandı" ya da beklenen nedenle "uygulanamadı"; derleme ya da PowerShell hatası
+düşürür; öteki öğeler ve değerler değişmez), `-Denetle` durum dosyasını bayt bayt değiştirmez, `-GeriAl`; F7b Yönetim'den
+açılınca kasa bekçisi uygular, kartta durum, bekçi dakikada bir hatasız denetler, siteden kurulumun kaldırıcısı geri alır.
+Testler `tests/kasa-bilgisayari.test.ts` ve `tests/kasa-bilgisayari-hoparlor.test.ts`.
 
 **CI'ın göremediği, ilk gerçek kasada bakılacaklar:** duvar kâğıdının ve kilit ekranının gerçek ekranda görünüşü,
 Windows Home'da kilit ekranı ("Uygulanamadı" beklenir), Windows 11'de Başlangıç gecikmesinin ve kenar kaydırmanın etkisi,
-dokunmatik klavye, ağ kartı ayarının yeniden başlatmadan sonra geçtiği. Bu sürümden önceki kurulum dosyasıyla kurulmuş
+dokunmatik klavye, ağ kartı ayarının yeniden başlatmadan sonra geçtiği; uyarı seslerinin gerçek hoparlörde, müşteri
+ekranı (HDMI) ve kulaklık takılıyken doğru çıkışa alındığı (CI'da ses aygıtı yok). Bu sürümden önceki kurulum dosyasıyla kurulmuş
 kasanın kaldırıcısı (`Kaldir.exe`) modu bilmez: o kasada kaldırmadan önce Yönetim'den "Eski hâline döndür" (ya da kurulum
 dosyası yeniden çalıştırılınca yeni kaldırıcı gelir).

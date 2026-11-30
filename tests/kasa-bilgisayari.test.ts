@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ESKI_URUN_ADI } from '@shared/eski-adlar';
-import { etkinSaatler, KASA_BILGISAYARI_OGELERI, KULLANICI_OGELERI, MAKINE_OGELERI } from '@shared/kasa-bilgisayari';
+import { etkinSaatler, KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, KULLANICI_OGELERI, MAKINE_OGELERI, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -15,8 +15,9 @@ import { type Harness, startApp } from './harness';
  *   açık; işaret ayar varken ve kasanın geçmişi varken yok sayılır;
  * - sunucu bekçisinin makine bölümü (bilgisayar-modu.mjs): sahte çalıştırıcıyla; mod hiç açılmamışsa betik çalışmaz;
  * - betik (kasa-bilgisayari.ps1) ve kasa bekçisi (kasa-yazici.ps1) metin denetimleri: ASCII, PowerShell 5.1, sabit liste,
- *   önceki değer ikinci uygulamada ezilmez, soru ve izin istemez; kurulumlar ve kaldırıcılar; pakete giriş.
- * Gerçek Windows'ta ci-kurulum.mjs (0b, D7, G1-G3, F2c, F2b, F7) dener.
+ *   önceki değer ikinci uygulamada ezilmez, soru ve izin istemez; kurulumlar ve kaldırıcılar; pakete giriş;
+ * - uyarı sesleri hoparlörde (`hoparlor`, 30 Kasım 2026): varsayılan kapalı, istek ve görünüm, -Denetle ve kasa bekçisi.
+ * Gerçek Windows'ta ci-kurulum.mjs (0b, D7, G1-G4, F2c, F2b, F7, F7b) dener.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const root = new URL('../', import.meta.url);
@@ -55,7 +56,9 @@ describe('varsayılan ve yeni kurulumun işareti', () => {
     const v = await h.ok<View>('patron', 'GET', '/admin/kasa-bilgisayari');
     expect(v).toMatchObject({ destek: false, acik: false, yeniKurulum: null, degisti: null, sonAcilis: null });
     expect(v.ogeler.map((o) => o.id)).toEqual([...KASA_BILGISAYARI_OGELERI]);
-    expect(v.ogeler.every((o) => o.durum === 'kapali' && o.istenen)).toBe(true);
+    // Öğeler varsayılan açık; uyarı sesleri (hoparlor) varsayılan kapalı
+    expect(v.ogeler.every((o) => o.durum === 'kapali' && o.istenen === ogeVarsayilani(o.id as KasaBilgisayariOgesi))).toBe(true);
+    expect(v.ogeler.filter((o) => !o.istenen).map((o) => o.id)).toEqual(['hoparlor']);
     expect(v.ogeler.filter((o) => o.bolum === 'makine').map((o) => o.id)).toEqual([...MAKINE_OGELERI]);
     // Ayar ekranının genel ucu bu ayarı yazamaz (yalnız kendi ucu, denetimle)
     await h.ok('patron', 'PUT', '/admin/settings', { kasaBilgisayari: { acik: true } });
@@ -80,7 +83,11 @@ describe('varsayılan ve yeni kurulumun işareti', () => {
     expect(existsSync(join(modDir(), 'yeni-kurulum.json'))).toBe(false);
     const v = await h.ok<View>('patron', 'GET', '/admin/kasa-bilgisayari');
     expect(v).toMatchObject({ destek: true, acik: true, yeniKurulum: 1_795_000_000_000, degisti: 1_795_000_000_000 });
-    expect(v.ogeler.every((o) => o.durum === 'bekliyor')).toBe(true);
+    // Mod açık başlar ama uyarı sesleri öğesi kapalı kalır (ses çıkışı kendiliğinden değişmez)
+    expect(v.ogeler.filter((o) => o.id !== 'hoparlor').every((o) => o.durum === 'bekliyor')).toBe(true);
+    expect(v.ogeler.find((o) => o.id === 'hoparlor')).toMatchObject({ istenen: false, durum: 'kapali' });
+    const k = (await (await fromAddr('127.0.0.1', '/kasa/bilgisayar-modu')).json()) as { ogeler: string[] };
+    expect(k.ogeler).toEqual(KULLANICI_OGELERI.filter((o) => o !== 'hoparlor'));
     expect(istek()).toMatchObject({ at: 1_795_000_000_000, by: 'kurulum', acik: true, ogeler: [...MAKINE_OGELERI], etkin: { bas: 7, bit: 1 }, sube: 'Marina' });
     const audit = await h.ok<{ action: string; message: string }[]>('patron', 'GET', '/admin/audit?limit=5');
     expect(audit.some((a) => a.action === 'ayar.kasa_bilgisayari' && a.message.startsWith('Yeni kurulum: kasa bilgisayarı modu açık başladı'))).toBe(true);
@@ -140,7 +147,7 @@ describe('yönetim uçları', () => {
     expect(audit.find((a) => a.action === 'ayar.kasa_bilgisayari')?.message).toMatch(/kasa bilgisayarı modunu (açtı|değiştirdi)/);
     // Kasa bekçisinin sorusu kullanıcı öğelerini (kapatılan hariç) ve aynı istek numarasını verir
     const k = (await (await fromAddr('127.0.0.1', '/kasa/bilgisayar-modu')).json()) as { ogeler: string[]; istek: number; acik: boolean };
-    expect(k).toMatchObject({ acik: true, istek: v.degisti, ogeler: KULLANICI_OGELERI.filter((o) => o !== 'duvarKagidi') });
+    expect(k).toMatchObject({ acik: true, istek: v.degisti, ogeler: KULLANICI_OGELERI.filter((o) => o !== 'duvarKagidi' && o !== 'hoparlor') });
   });
 
   it('bekçinin durum dosyası: bu isteğe aitse uygulandı / uygulanamadı (nedeniyle); eski isteğinki bekliyor; bilinmeyen öğe düşer', async () => {
@@ -423,7 +430,14 @@ describe('betik: kasa-bilgisayari.ps1', () => {
     for (const p of ["[ValidatePattern('^[A-Za-z0-9+/=]{0,200}$')][string]$SubeB64", "[ValidatePattern('^\\d{0,15}$')][string]$Istek", "[ValidatePattern('^\\d{0,12}$')][string]$Derleme", '[ValidateRange(0, 23)][int]$EtkinBaslangic', "[ValidateSet('Hepsi', 'Makine', 'Kullanici')][string]$Bolum"]) {
       expect(param, p).toContain(p);
     }
-    for (const t of ['Invoke-Expression', 'iex ', 'Add-Type -TypeDefinition', 'DownloadString', 'Invoke-WebRequest', 'Invoke-RestMethod', 'Start-Process', '[scriptblock]::Create']) expect(ps1, t).not.toContain(t);
+    for (const t of ['Invoke-Expression', 'iex ', 'DownloadString', 'Invoke-WebRequest', 'Invoke-RestMethod', 'Start-Process', '[scriptblock]::Create']) expect(ps1, t).not.toContain(t);
+    // Derleme yalnız bir yerde ve SABİT kaynaktan (uyarı sesleri): kaynak yalnız tek tırnaklı düz satırlar, araya değişken girmez
+    expect(ps1.match(/Add-Type -TypeDefinition/g)).toHaveLength(1);
+    expect(between(ps1, 'function Get-SesTipi', '\n}\n')).toContain('Add-Type -TypeDefinition $SES_KAYNAGI -Language CSharp -IgnoreWarnings');
+    const kaynak = between(ps1, '$SES_KAYNAGI = @(\n', ') -join "`r`n"');
+    for (const l of kaynak.split('\n').slice(1).filter(Boolean)) expect(l, l).toMatch(/^ {2}'[^'$]*',?$/);
+    expect(ps1.match(/\$SES_KAYNAGI/g)).toHaveLength(2);
+    expect(param).toContain("[ValidatePattern('^[A-Za-z0-9+/=]{0,8000}$')][string]$SesSec");
     // Şubenin adı yalnız duvar kâğıdına yazılır: kontrol karakteri atılır, en çok 40
     expect(ps1).toContain("$Sube = ($Sube -replace '[\\x00-\\x1f\\x7f]', '').Trim()");
   });

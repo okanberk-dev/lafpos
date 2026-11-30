@@ -3,14 +3,15 @@
  * AsilPOS için düzenle, sistemi güzelleştir, estetikleştir, hızlandır"). Kurulan Windows bilgisayarı tek anahtarla bir kasa
  * bilgisayarı gibi görünür ve davranır; her öğe ayrı açılıp kapanır ve geri alınır (docs/05-KASA-BILGISAYARI.md §10).
  *
- * Liste SABİTTİR: Windows'a yalnız buradaki öğeler uygulanır, sunucudan serbest komut ya da yol gitmez. Aynı adlar
- * scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1'deki `$MAKINE` ve `$KULLANICI` listelerinde ve bekçinin
- * bilgisayar-modu.mjs'inde geçer (tests/kasa-bilgisayari.test.ts üçünü karşılaştırır).
+ * Liste SABİTTİR: Windows'a yalnız buradaki öğeler uygulanır, sunucudan serbest komut ya da yol gitmez. Aynı adlar aynı
+ * sırayla scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1'deki `$MAKINE` ve `$KULLANICI` listelerinde, bekçinin
+ * bilgisayar-modu.mjs'inde ve kasa bekçisinin kasa-yazici.ps1'indeki `$KullaniciOgeleri`'nde geçer
+ * (tests/kasa-bilgisayari.test.ts dördünü karşılaştırır).
  *
  * İki bölüm: makine ayarlarını sunucu bekçisi (SYSTEM) uygular, kullanıcı ayarlarını kasa bekçisi (oturumdaki kullanıcı).
  */
 export const MAKINE_OGELERI = ['guc', 'ag', 'etkinSaatler', 'kenarKaydirma', 'kilitEkrani'] as const;
-export const KULLANICI_OGELERI = ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye'] as const;
+export const KULLANICI_OGELERI = ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye', 'hoparlor'] as const;
 export const KASA_BILGISAYARI_OGELERI = [...MAKINE_OGELERI, ...KULLANICI_OGELERI] as const;
 
 export type MakineOgesi = (typeof MAKINE_OGELERI)[number];
@@ -20,6 +21,14 @@ export type KasaBilgisayariBolumu = 'makine' | 'kullanici';
 
 export const isKasaBilgisayariOgesi = (v: unknown): v is KasaBilgisayariOgesi => typeof v === 'string' && (KASA_BILGISAYARI_OGELERI as readonly string[]).includes(v);
 export const bolumOf = (o: KasaBilgisayariOgesi): KasaBilgisayariBolumu => ((MAKINE_OGELERI as readonly string[]).includes(o) ? 'makine' : 'kullanici');
+
+/**
+ * Varsayılanı KAPALI öğeler (öteki öğeler varsayılan açık): yalnız Yönetim'de açıkça seçilince uygulanır. Uyarı sesleri
+ * (30 Kasım 2026): modu açık olan canlı kasada güncellemeyle Windows'un ses çıkışı kendiliğinden değişmesin; yeni
+ * kurulumun işaretiyle mod açık başlasa da kapalı kalır. Betik de `-Ogeler` verilmezse bunları uygulamaz
+ */
+export const VARSAYILAN_KAPALI_OGELER: readonly KasaBilgisayariOgesi[] = ['hoparlor'];
+export const ogeVarsayilani = (o: KasaBilgisayariOgesi) => !VARSAYILAN_KAPALI_OGELER.includes(o);
 
 /** Yönetim kartındaki ad ve tek satırlık açıklama (Türkçe, sade; başlıkta sonda nokta yok) */
 export const KASA_BILGISAYARI_ETIKET: Record<KasaBilgisayariOgesi, { ad: string; aciklama: string }> = {
@@ -36,6 +45,10 @@ export const KASA_BILGISAYARI_ETIKET: Record<KasaBilgisayariOgesi, { ad: string;
   baslangicGecikmesi: { ad: 'Açılışta bekleme yok', aciklama: 'Oturum açılınca Windows başlangıç programlarını bekletmez; kasa ekranı daha erken açılır' },
   bildirimler: { ad: 'Windows bildirimleri kapalı', aciklama: 'Köşedeki bildirimler ve güncellemeden sonraki tam ekran tanıtım kasanın önüne çıkmaz' },
   dokunmatikKlavye: { ad: 'Dokunmatik klavye', aciklama: 'Fiziksel klavye takılı değilken yazı alanına dokununca ekran klavyesi açılır' },
+  hoparlor: {
+    ad: 'Uyarı sesleri yalnız bu bilgisayarın hoparlöründen',
+    aciklama: 'Yeni sipariş ve zil sesleri müşteri ekranından ya da kulaklıktan çıkmaz: Windows’un varsayılan ses çıkışı dakikada bir denetlenir, bilgisayarın kendi hoparlörüne alınır',
+  },
 };
 
 /**

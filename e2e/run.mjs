@@ -173,6 +173,15 @@ const KASA_BILGISAYARI_ORNEK = {
     OGE('baslangicGecikmesi', 'kullanici', 'Açılışta bekleme yok', 'Oturum açılınca Windows başlangıç programlarını bekletmez', 'uygulandi'),
     OGE('bildirimler', 'kullanici', 'Windows bildirimleri kapalı', 'Köşedeki bildirimler kasanın önüne çıkmaz', 'kapali'),
     OGE('dokunmatikKlavye', 'kullanici', 'Dokunmatik klavye', 'Fiziksel klavye takılı değilken ekran klavyesi açılır', 'uygulandi'),
+    // En uzun neden: görülen ses çıkışlarının adları sayılır (kart taşmamalı)
+    OGE(
+      'hoparlor',
+      'kullanici',
+      'Uyarı sesleri yalnız bu bilgisayarın hoparlöründen',
+      'Yeni sipariş ve zil sesleri müşteri ekranından ya da kulaklıktan çıkmaz: Windows’un varsayılan ses çıkışı dakikada bir denetlenir, bilgisayarın kendi hoparlörüne alınır',
+      'uygulanamadi',
+      'Bu bilgisayarda kendi hoparlörü bulunamadı; görülen ses çıkışları: PHL 243V7 (NVIDIA High Definition Audio), Kulaklık (USB PnP Sound Device), Hoparlör (Bluetooth JBL Go 3)',
+    ),
   ],
 };
 /**
