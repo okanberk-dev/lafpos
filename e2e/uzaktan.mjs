@@ -5,16 +5,18 @@
  * menüde ve açılıyor; kafeden veri gelmemişken de (kabuksuz) açılıyor.
  * Üyelik (ASILPOS_UYE_EPOSTA, bellekte sahte Redis): ilk girişte parola belirlenir, yanlış parola girmez, doğrusu girer;
  * kafe bağlanmadan da İndir'e ulaşılır. İki şube (REMOTE_SHOP_ROUTES): şube şeridi, Tümü (biri çevrimdışı), tek şube.
+ * Kimlik (identityOutputs, identityCheck): Uzaktan derlemesinin açılış ekranı, simgesi ve manifest'i AsilPOS; kasa
+ * derlemesinin (dist/web) ve tarayıcı demosunun çıktısı kasanın kimliğinde.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, relative, sep } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
 import { overflowReport, ROOT, settle, smallTargets, VIEWPORTS } from './lib.mjs';
 
 const OUT = join(ROOT, 'dist/uzaktan-e2e');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
 /**
  * Uzaktan taranan ekranlar (tests/web-kurucu.test.ts İndir'in, tests/kontrol-arayuz.test.ts Uzaktan yönetim'in ve
@@ -141,6 +143,137 @@ async function shopFlow(browser, base, viewport, failures) {
     await context.close();
   }
   return pages;
+}
+
+/**
+ * Uzaktan'ın kimliği (30 Kasım 2026; vite.config.ts uzaktanKimligi, tests/uzaktan-kimlik.test.ts). Kasa ile Uzaktan aynı
+ * index.html'den ve aynı public/ klasöründen derlenir; Uzaktan derlemesi açılış ekranının karosunu AsilPOS işaretine
+ * çevirir, simgeleri ve manifest'i public-uzaktan/'tan aynı adreslere yazar. Kaynaklar: kasanın public/ ve Uzaktan'ın
+ * public-uzaktan/ klasörü, işaretin noktaları ve renkleri src/lib/imza.ts
+ */
+const KIMLIK = join(ROOT, 'public-uzaktan');
+const KASA_KIMLIK = join(ROOT, 'public');
+const KASA_CIKTISI = join(ROOT, 'dist/web');
+/** İşaretin noktaları ve karonun renkleri (`ASILPOS_ISARET`, `ASILPOS_KARO`) */
+const loadMark = () => tsImport(join(ROOT, 'src/lib/imza.ts'), import.meta.url);
+const filesOf = (dir, base = dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name.startsWith('.') ? [] : e.isDirectory() ? filesOf(join(dir, e.name), base) : [relative(base, join(dir, e.name)).split(sep).join('/')]));
+const sameFile = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b));
+/** Açılış ekranının karosu (index.html'de yazıldığı gibi) ve içindeki çizim yolları */
+const markOf = (html) => {
+  const i = html.indexOf('<div class="acilis-marka"');
+  return i < 0 ? '' : html.slice(i, html.indexOf('</div>', i));
+};
+const pathsOf = (mark) => [...mark.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+
+/**
+ * Derleme çıktılarının karşılaştırması. Uzaktan çıktısında (OUT) kimlik dosyaları public-uzaktan/ ile bayt bayt aynı,
+ * karoda L'Af yolu yok ve noktalar işaretin noktaları kadar. Kasa çıktısında (dist/web; e2e'den önce `npm run build`) ve
+ * varsa tarayıcı demosunun çıktısında (dist/web/demo) aynı dosyalar public/ ile bayt bayt aynı, karo kaynaktaki L'Af.
+ * Bildirim betiği (sw.js) hepsinde kasanınki: bildirim simgesi Uzaktan'da adresinden AsilPOS olur
+ */
+export function identityOutputs({ ASILPOS_ISARET }, out = OUT) {
+  const problems = [];
+  const files = filesOf(KIMLIK);
+  const source = markOf(readFileSync(join(ROOT, 'index.html'), 'utf8'));
+  const laf = pathsOf(source);
+  if (laf.length !== 2) problems.push(`index.html'in karosunda iki L'Af yolu bekleniyordu, ${laf.length} bulundu`);
+  if (files.length < 8) problems.push(`public-uzaktan/ eksik: ${files.join(', ')}`);
+
+  for (const f of files) if (!sameFile(join(out, f), join(KIMLIK, f))) problems.push(`Uzaktan çıktısında ${f} public-uzaktan/ ile aynı değil`);
+  if (!sameFile(join(out, 'sw.js'), join(KASA_KIMLIK, 'sw.js'))) problems.push('Uzaktan çıktısında sw.js kasanınkiyle aynı değil');
+  const remote = readFileSync(join(out, 'index.html'), 'utf8');
+  const remoteMark = markOf(remote);
+  if (laf.some((d) => remote.includes(d)) || /<path/.test(remoteMark)) problems.push("Uzaktan çıktısının açılış ekranında L'Af yolu var");
+  const dots = remoteMark.match(/<circle /g)?.length ?? 0;
+  if (dots !== ASILPOS_ISARET.length) problems.push(`Uzaktan çıktısının karosunda ${dots} nokta var, işaret ${ASILPOS_ISARET.length} nokta`);
+
+  const kasa = [['kasa çıktısı (dist/web)', KASA_CIKTISI]];
+  // Demo her tam denetimde yeniden derlenir (e2e/demo.mjs); yalnız bu modül koşarken eski ya da hiç olmayabilir
+  if (existsSync(join(KASA_CIKTISI, 'demo/index.html'))) kasa.push(['tarayıcı demosu (dist/web/demo)', join(KASA_CIKTISI, 'demo')]);
+  for (const [name, dir] of kasa) {
+    for (const f of [...files, 'sw.js']) if (!sameFile(join(dir, f), join(KASA_KIMLIK, f))) problems.push(`${name}: ${f} public/ ile aynı değil`);
+    const html = readFileSync(join(dir, 'index.html'), 'utf8');
+    if (markOf(html) !== source) problems.push(`${name}: açılış ekranının karosu kaynaktaki L'Af değil`);
+    if (/<circle /.test(markOf(html))) problems.push(`${name}: açılış ekranında AsilPOS işareti var`);
+  }
+  return problems;
+}
+
+/** Açılış ekranı tam görününce: içerik 140 ms sonra belirir (giriş hareketi bitmeden yazı saydam sayılır) */
+const splashShown = (page, sel) =>
+  page.waitForFunction((s) => {
+    const el = document.querySelector(s);
+    return !!el && [el, ...el.querySelectorAll('.acilis-marka, .acilis-ad, .acilis-alt')].every((e) => getComputedStyle(e).opacity === '1');
+  }, sel, { timeout: 5000 });
+
+const rgbOf = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+/**
+ * Sayfadaki açılış ekranının karosu AsilPOS mu (index.html'in ekranı `#acilis`, React'teki eşi `.acilis--sayfa`): gövde
+ * noktaları ve ayrı katmanda üç turuncu nokta, L'Af yolu yok, işaret kare ve karonun %62'si, karo gece zemini
+ */
+async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
+  const m = await page.evaluate((s) => {
+    const karo = document.querySelector(`${s} .acilis-marka`);
+    if (!karo) return null;
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return [r.width, r.height];
+    };
+    const layer = (cls) => {
+      const el = karo.querySelector(`svg.${cls}`);
+      return el ? { box: box(el), fills: [...el.querySelectorAll('circle')].map((c) => getComputedStyle(c).fill) } : { box: [0, 0], fills: [] };
+    };
+    const st = getComputedStyle(karo);
+    return { box: box(karo), ground: st.backgroundColor, image: st.backgroundImage, paths: karo.querySelectorAll('path').length, body: layer('acilis-harf'), bar: layer('acilis-cekirdek') };
+  }, sel);
+  if (!m) return [`${sel}: karo yok`];
+  const problems = [];
+  const body = ASILPOS_ISARET.filter((n) => !n[2]).length;
+  const bar = ASILPOS_ISARET.length - body;
+  if (m.paths) problems.push("karoda L'Af yolu var");
+  if (m.body.fills.length !== body || m.body.fills.some((f) => f !== rgbOf(ASILPOS_KARO.nokta))) problems.push(`gövde katmanında ${body} açık nokta bekleniyordu: ${m.body.fills.length} nokta, renkler ${[...new Set(m.body.fills)].join(' ')}`);
+  if (m.bar.fills.length !== bar || m.bar.fills.some((f) => f !== rgbOf(ASILPOS_KARO.cizgi))) problems.push(`çizgi katmanında ${bar} turuncu nokta bekleniyordu: ${m.bar.fills.length} nokta, renkler ${[...new Set(m.bar.fills)].join(' ')}`);
+  for (const [name, l] of [['gövde', m.body], ['çizgi', m.bar]]) {
+    if (Math.abs(l.box[0] - l.box[1]) > 0.5 || Math.abs(l.box[0] - m.box[0] * 0.62) > 1) problems.push(`${name} katmanı kare ve karonun %62'si değil: ${l.box.map((n) => Math.round(n * 10) / 10).join('×')} (karo ${Math.round(m.box[0])})`);
+  }
+  if (m.ground !== rgbOf(ASILPOS_KARO.zemin) || m.image !== 'none') problems.push(`karo gece zemini değil: ${m.ground} ${m.image.slice(0, 40)}`);
+  return problems;
+}
+
+/**
+ * Uzaktan açılırken kimlik: kurulum sorusu yanıtlanmaz, index.html'in açılış ekranı "Kafeye bağlanılıyor"da kalır;
+ * karosu AsilPOS, sayfanın manifest'i "AsilPOS Uzaktan", manifest ve simge bağlantılarının verdiği dosyalar
+ * public-uzaktan/ ile bayt bayt aynı. Bulunanlar `problems`'a eklenir; sayfa aynı bağlamda sonraki adımda yeniden açılır
+ */
+async function identityCheck(context, page, base, viewport, problems, mark) {
+  const hold = () => {};
+  await context.route('**/api/uzaktan/kurulum', hold);
+  try {
+    await page.goto(`${base}/patron?uzaktan=1`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#acilis[data-asama="kurulum"]').waitFor({ timeout: 15_000 });
+    await splashShown(page, '#acilis');
+    problems.push(...(await markProblems(page, '#acilis', mark)));
+    const manifest = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      const res = await fetch(link.href);
+      return { status: res.status, json: await res.json() };
+    });
+    if (manifest.status !== 200 || manifest.json.name !== 'AsilPOS Uzaktan' || manifest.json.short_name !== 'AsilPOS') problems.push(`manifest AsilPOS Uzaktan değil: ${manifest.status} ${manifest.json.name} / ${manifest.json.short_name}`);
+    const links = await page.evaluate(() => [...document.querySelectorAll('link[rel="manifest"], link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => new URL(l.href).pathname));
+    const served = [...new Set([...links, ...manifest.json.icons.map((i) => i.src)])];
+    if (served.length !== filesOf(KIMLIK).length) problems.push(`sayfa ve manifest ${served.length} kimlik dosyası gösteriyor, public-uzaktan/ ${filesOf(KIMLIK).length} dosya`);
+    for (const path of served) {
+      const res = await fetch(`${base}${path}`);
+      const file = join(KIMLIK, path);
+      if (!res.ok || !existsSync(file) || !Buffer.from(await res.arrayBuffer()).equals(readFileSync(file))) problems.push(`${path} AsilPOS dosyası değil (${res.status})`);
+    }
+    await check(page, viewport, problems);
+    await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-acilis.png`) });
+  } finally {
+    await context.unroute('**/api/uzaktan/kurulum', hold);
+  }
 }
 
 /** Üyelik akışının örnek üyesi (gerçek kimse değil) ve sahte Redis'in adresi */
@@ -352,10 +485,18 @@ export async function runRemote(browser) {
   const failures = [];
   let pages = 0;
   try {
+    // Derleme çıktıları: Uzaktan'ınki AsilPOS, kasanınki ve demonunki kasanın kimliği
+    const mark = await loadMark();
+    for (const p of identityOutputs(mark)) failures.push(`uzaktan · kimlik › derleme çıktısı: ${p}`);
     for (const viewport of Object.keys(VIEWPORTS)) {
       const { context, page, problems } = await open(browser, viewport);
       const where = (r) => `uzaktan · ${viewport} · ${r}`;
       try {
+        // Açılış ekranı, simge ve manifest AsilPOS (kasanın kimliği değil)
+        await identityCheck(context, page, server.base, viewport, problems, mark);
+        pages++;
+        for (const p of problems) failures.push(`${where('kimlik › açılış')}: ${p}`);
+        problems.length = 0;
         // Oturum yokken İndir açılmaz: parolalı kurulumda giriş ekranında kalınır, indirme bağlantısı yok
         const locked = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ secret: true, password: true, redis: true, snapshotAt: null, demo: false, open: false }) });
         await context.route('**/api/uzaktan/kurulum', locked);
@@ -421,6 +562,19 @@ export async function runRemote(browser) {
           for (const p of problems) failures.push(`${where(name)}: ${p}`);
         }
         await context.unroute('**/api/kontrol/durum', connectedPanel);
+        // Açılış verisi alınamadı: açılış ekranının React'teki eşi (Sunucuya bağlanılamadı) de AsilPOS karosuyla
+        problems.length = 0;
+        const down = (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeye ulaşılamadı' }) });
+        await context.route('**/api/bootstrap', down);
+        await page.goto(`${server.base}/patron?uzaktan=1`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 15_000 });
+        await splashShown(page, '.acilis--sayfa');
+        problems.push(...(await markProblems(page, '.acilis--sayfa', mark)));
+        await check(page, viewport, problems);
+        await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-acilis-hata.png`) });
+        pages++;
+        for (const p of problems) failures.push(`${where('kimlik › açılış hatası')}: ${p}`);
+        await context.unroute('**/api/bootstrap', down);
         // Kafeden veri gelmemiş: kabuk açılamaz, İndir kabuksuz açılır
         problems.length = 0;
         await context.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeden henüz veri gelmedi', code: 'no_snapshot' }) }));

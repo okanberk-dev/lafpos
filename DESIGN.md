@@ -65,7 +65,8 @@
 > `RiosenBeq/asilpos-site` `src/data/mark.ts`), tek bileşen `src/components/AsilPosLogo.tsx` (`AsilPosIsaret`,
 > gece karolu `AsilPosKaro`; noktalar `src/lib/imza.ts`, müşteri ekranı imzası da bunu çizer). Ürünün kendi yüzünde
 > (AsilPOS Uzaktan'ın rayı ve telefon şeridi, Uzaktan girişi, İndir, Merkez başlığı) L'Af karosunun yerinde; işletmenin
-> markası olan yerlerde (kasanın rayı, müşteri ve çağrı ekranı, fiş, uygulama simgesi ve açılış ekranı) L'Af kalır.
+> markası olan yerlerde (kasanın rayı, müşteri ve çağrı ekranı, fiş, uygulama simgesi ve açılış ekranı) L'Af kalır
+> (30 Kasım 2026: Uzaktan'ın açılış ekranı, simgesi ve manifest'i de AsilPOS, kasanınkiler L'Af; §3 "Açılış ekranı").
 > **Demo şeridi** (`DemoSerit`, Uzaktan'ın örnek verisi; tarayıcı demosunun şeridi de aynı dilde): camgöbeği uyarı
 > kutusu yerine kartın yüzeyi ve saç teli, yumuşak turuncu "Demo" hapı (canlı nokta), mürekkep "Örnek veriler", soluk
 > açıklama (telefonda gizli, tek satır), sağda "Kasa ekranını dene" (telefonda "Kasayı dene", 44 px). **Merkez:**
@@ -455,10 +456,22 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   `src/components/LafMark.tsx`).
 - **Açılış ekranı** (28 Kasım 2026, sahibin isteği: "lafpos.laffogato.net'e girerken 'AsilPOS yükleniyor' diyor; orayı
   estetik ve yenilikçi şekilde aç"; `index.html` `#acilis`, `src/lib/acilis.ts`, `src/components/Acilis.tsx`). Kasa
-  penceresinde, Uzaktan'da ve demoda **tek** açılış: zeminde ortada uygulama ikonu (L'Af karosu, `--brand-tile`), altında
-  "AsilPOS" (sistemin yazısı, 22 px / 600), ince **ilerleme çizgisi** (160 px, 3 px; turuncu, açıkta koyu tonu)
-  ve **durum satırı** (13 px soluk). Marka optik ortada: alttaki blok hata hâlinin yerini önceden ayırır, durumlar
-  arasında karo kıpırdamaz.
+  penceresinde, Uzaktan'da ve demoda **tek** açılış: zeminde ortada uygulama ikonu (L'Af karosu, `--brand-tile`;
+  Uzaktan'da AsilPOS karosu, aşağıda), altında "AsilPOS" (sistemin yazısı, 22 px / 600), ince **ilerleme çizgisi**
+  (160 px, 3 px; turuncu, açıkta koyu tonu) ve **durum satırı** (13 px soluk). Marka optik ortada: alttaki blok hata
+  hâlinin yerini önceden ayırır, durumlar arasında karo kıpırdamaz.
+  - **Uzaktan'ın kimliği** (30 Kasım 2026): AsilPOS Uzaktan ürünün kendi yüzüdür; açılış ekranının karosu, sekme
+    simgesi ve "ana ekrana ekle" manifest'i ("AsilPOS Uzaktan") AsilPOS'tur. Kasada ve tarayıcı demosunda üçü de
+    işletmenin markası (L'Af) olarak kalır. Karo `AsilPosKaro`'nun görünümünde: gece zemini `#050607`, 1 px açık çizgi
+    (gecede karo zeminle aynı renktedir, çizgiyle görünür; açıkta açılış karosunun gölgesi), nokta matrisli "A" karonun
+    %62'si. Gövde noktaları harflerin, üç turuncu nokta çekirdeğin katmanında: açılış anında turuncu çizgi yerine düşer.
+    Tek kaynak `src/lib/imza.ts` (`ASILPOS_ISARET`, `ASILPOS_KARO`). `index.html` ve `public/` kasanın hâliyle kalır; fark
+    Uzaktan derlemesinin çıktısında yapılır (`vite.config.ts` `uzaktanKimligi`: karo ve kare işaretin biçemi; simgeler
+    ve manifest `public-uzaktan/`'tan aynı adreslere), React'teki eş `REMOTE` iken aynı katmanları çizer. Simgeler:
+    uygulama simgelerinde işaret karonun %62'si (maskable'da %50, güvenli alanda), sekme simgelerinde büyür (favicon.svg
+    %75 ve imzadaki kalın nokta; 32 pikselde noktalar piksele oturur, 16 pikselde birleşir); üreticisi
+    `scripts/uzaktan-simge.mjs`. Ayrıntı `docs/07-UZAKTAN-ERISIM.md` §4 "Kimlik"; `tests/uzaktan-kimlik.test.ts`,
+    `e2e/uzaktan.mjs`.
   - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
     bekletmez (`vite.config.ts` `acilisBicemi`), ekran biçem yerine oturmadan kalkmaz. Zemin ilk karede uygulamanın
     zemini (iki temada; tema kararı uygulamanınkiyle aynı, tarayıcı çubuğu da); içerik **140 ms sonra** belirir: kasada

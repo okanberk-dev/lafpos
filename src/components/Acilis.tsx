@@ -2,6 +2,8 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { type AcilisAsamasi, ASAMA_ORANI, acilisAcik, asamaMetni, kapatmayiPlanla, useAcilisTut, YAVAS_MS, YENIDEN_DENE_MS } from '@/lib/acilis';
 import { cn } from '@/lib/cn';
+import { ASILPOS_ISARET, ASILPOS_KARO } from '@/lib/imza';
+import { REMOTE } from '@/lib/remote';
 import { BEAN, LETTERS } from './LafMark';
 
 /**
@@ -14,8 +16,27 @@ import { BEAN, LETTERS } from './LafMark';
  * Uygulamanın temasını izler (`html.dark`); index.html'in ekranı ilk karenin kararını (`data-acilis`).
  */
 
-/** Karo, harfler ve ayrı çizilen çekirdek (açılışta yerine düşer): uygulama ikonunun kendisi */
+const ISARET_KARESI = `0 0 ${ASILPOS_KARO.kare} ${ASILPOS_KARO.kare}`;
+const noktalar = (cizgi: boolean) => ASILPOS_ISARET.filter((n) => !!n[2] === cizgi).map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={ASILPOS_KARO.r} />);
+
+/**
+ * Karo, harfler ve ayrı çizilen çekirdek (açılışta yerine düşer): uygulama ikonunun kendisi. AsilPOS Uzaktan'da ürünün
+ * kendi işareti: index.html'in Uzaktan çıktısıyla aynı katmanlar (gövde noktaları harflerin, turuncu çizgi çekirdeğin
+ * yerinde; vite.config.ts `uzaktanAcilisi`), kare işaretin biçemi de o çıktıda
+ */
 function AcilisMarka() {
+  if (REMOTE) {
+    return (
+      <div className="acilis-marka" aria-hidden="true">
+        <svg className="acilis-harf" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.nokta} focusable="false">
+          {noktalar(false)}
+        </svg>
+        <svg className="acilis-cekirdek" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.cizgi} focusable="false">
+          {noktalar(true)}
+        </svg>
+      </div>
+    );
+  }
   return (
     <div className="acilis-marka" aria-hidden="true">
       <svg className="acilis-harf" viewBox="0 0 1035.2 846" focusable="false">

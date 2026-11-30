@@ -167,6 +167,18 @@ Son güncelleme: 30 Kasım 2026.
   ilerleme çizgisi ve durum satırı; 8 sn'de yavaş, 20 sn'de Yeniden dene, yüklenemezse ve sunucuya bağlanılamazsa hata
   hâli; uygulamanın biçemi ilk çizimi bekletmez (`DESIGN.md` §3 "Açılış ekranı"). Windows'un açılış penceresi (yeşil
   degrade, `kasa-yazici.ps1`) ayrı: iki ekranın geçişi gerçek kasada bir kez görülmeli.
+- **30 Kasım 2026: AsilPOS Uzaktan'ın açılış ekranı, simgesi ve manifest'i AsilPOS** (kasa ile Uzaktan aynı `index.html`'i
+  ve `public/`'i kullandığı için lafpos.laffogato.net'in açılış ekranında, sekme simgesinde ve "ana ekrana ekle"
+  manifest'inde L'Af görünüyordu). Uzaktan derlemesi (`VITE_ASILPOS_UZAKTAN=1`) açılış ekranının karosunu AsilPOS
+  işaretine çevirir, `public-uzaktan/`'taki simgeleri ve manifest'i ("AsilPOS Uzaktan") kasanınkilerle aynı adreslere
+  yazar: ana ekrana eklenmiş Uzaktan aynı uygulama kalır, bildirim simgesi de AsilPOS olur (`vite.config.ts`
+  `uzaktanKimligi`, `docs/07-UZAKTAN-ERISIM.md` §4 "Kimlik", `DESIGN.md` §3 "Açılış ekranı"). Kasa aynı: `index.html` ve
+  `public/` değişmedi, bayraksız derlemede (kasa, Windows paketi, güncelleme kanalı) ve demoda eklenti hiçbir şey
+  yapmaz; `tests/uzaktan-kimlik.test.ts` kasanın kimlik dosyalarının özetini sabitler, `e2e/uzaktan.mjs` Uzaktan, kasa
+  ve demo çıktılarını karşılaştırır. Simgeleri `node scripts/uzaktan-simge.mjs` üretir. **Kalan (sahip):** iPhone ana
+  ekrandaki simgeyi ve adı eklendiği an saklar; eski L'Af simgesi kısayol silinip Safari'den yeniden eklenince değişir
+  (yeniden eklenen uygulamada giriş ve Merkez › Telefon bildirimleri › "Bu telefonda aç" yeniden yapılır). Android'de
+  Chrome manifest'i kendisi yeniler.
 
 - **28 Kasım 2026: giderler gün sonu penceresinden de girilir.** Ayrıntılı gün sonu penceresinde karoların altında
   günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle" (`kasa.hareket`); Kasa'nın hareket penceresi gün sonu
