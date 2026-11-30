@@ -55,8 +55,10 @@ export function suggestedKeep(total: number, openingCash: number): number {
   return Math.max(0, Math.min(total, openingCash));
 }
 
-/** Devir adımının hatası: yazılan tutar sayılandan büyükse (kalan ya da teslim), yoksa null */
+/** Devir adımının hatası: yazılan tutar eksiyse ya da sayılandan büyükse (kalan ya da teslim), yoksa null */
 export function splitError(total: number, keep: number, handover: number): string | null {
+  // Eksi tutar özette eksi kalan gösterir, gövde ise sıfıra sıkıştırırdı: onaylanan ile yazılan ayrışmasın
+  if (keep < 0 || handover < 0) return 'Tutar eksi olamaz';
   if (keep > total) return 'Kalacak tutar sayılandan fazla olamaz';
   if (handover > total) return 'Teslim edilen nakit sayılandan fazla olamaz';
   return null;

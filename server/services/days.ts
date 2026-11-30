@@ -678,7 +678,8 @@ export function closeDay(
   const summary = computeSummary(t, day);
   const diff = counted == null ? null : counted - summary.expectedCash;
   const threshold = getSettings().alertCashDiffKurus;
-  if (actor && opts?.askReason && counted != null && diff != null && Math.abs(diff) >= threshold && !input.note?.trim()) {
+  // Eşik ayarda 0 olabilir: tutan kasada neden istenmesin; açılıştaki gibi en az ₺1 farkta sorulur
+  if (actor && opts?.askReason && counted != null && diff != null && Math.abs(diff) >= Math.max(threshold, OPENING_REASON_MIN) && !input.note?.trim()) {
     throw new CloseReasonRequired(counted, summary.expectedCash, day.zNo, !seesCashNumbers(actor.user));
   }
   const now = Date.now();

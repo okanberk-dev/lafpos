@@ -14,6 +14,8 @@ export const signedTL = (k: number) => (k > 0 ? `+${tl(k)}` : k < 0 ? `−${tl(-
 
 /** Kart slibini Pavo kendisi alır (Marina): banka gün sonu kapanışla cihazda alınır, kıyası basılır; elle girilmez */
 export const PAVO_CARD_TEXT = 'Kart: Pavo banka gün sonunu kapanınca kendisi alır';
+/** Token (Beko) kasasında slip satırlarının açıklaması: kart toplamı Beko'nun banka gün sonu slibinden */
+export const BEKO_SLIP_TEXT = 'Beko banka gün sonu slibindeki kart toplamını ve yemek kartı raporlarındaki tutarları yazın';
 
 /**
  * Kasa föyü ve vardiya devri sayımı: nakit (banknot banknot sayım ayarı açıksa adet adet de), ödeme türü bazında sayılan
@@ -165,13 +167,17 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
 
 /**
  * Nakit dışı ödeme türlerinin sayılan tutarları (banka POS gün sonu slipi, yemek kartı raporları; isteğe bağlı). Pavo
- * bağlıyken (Marina) kart satırı yok: Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Kör sayımda
+ * bağlıyken (Marina) kart satırı yok: Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Token (Tuzla)
+ * bağlıyken açıklama Beko'nun banka gün sonu slibini adıyla söyler. Kör sayımda
  * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri"
  */
 export function SlipCounts({ summary, value, onChange, title = 'Diğer ödeme türleri' }: { summary: ZSummary | null; value: CountResult; onChange: (v: CountResult) => void; title?: string }) {
   const boot = useBoot();
   const blind = !summary;
-  const pavo = boot.integrations.okc.provider === 'pavo';
+  const provider = boot.integrations.okc.provider;
+  const pavo = provider === 'pavo';
+  // Tuzla (Token kablolu Beko): kart toplamı Beko'nun banka gün sonu slibinden (sahibin isteği, 30 Kasım 2026)
+  const beko = provider === 'tokenkablo' || provider === 'tokenx';
   const cardIds = new Set(boot.paymentMethods.filter((m) => m.zField === 'card').map((m) => m.id));
   const methods = slipRows(summary, boot.paymentMethods).filter((m) => !(pavo && cardIds.has(m.methodId)));
   // Açık hesap satırı slipe değil müşterilere yazılan borca (veresiye defterine) bakar
@@ -183,7 +189,7 @@ export function SlipCounts({ summary, value, onChange, title = 'Diğer ödeme t�
       {pavo && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{PAVO_CARD_TEXT}</p>}
       {methods.length > 0 && (
         <p className="mb-2 text-xs text-muted">
-          {pavo ? 'Yemek kartı raporlarındaki tutarları yazın' : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
+          {pavo ? 'Yemek kartı raporlarındaki tutarları yazın' : beko ? BEKO_SLIP_TEXT : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
           {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
         </p>
       )}

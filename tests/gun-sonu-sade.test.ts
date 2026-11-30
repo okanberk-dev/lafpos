@@ -235,6 +235,29 @@ describe('Büyük farkta neden (askReason)', () => {
     await h.ok('kasa', 'POST', '/cash/day/close', { countedCash: null, askReason: true });
     expect((await dayRow(dayId)).countedCash).toBeNull();
   });
+
+  it('fark alarmı 0 yapılmışsa tutan kasada neden istenmez; en az ₺1 farkta istenir (açılıştaki alt sınır)', async () => {
+    const { getSettings, updateSettings } = await import('../server/lib/settings');
+    const before = getSettings().alertCashDiffKurus;
+    updateSettings({ alertCashDiffKurus: 0 });
+    try {
+      let dayId = await nextDay(10000);
+      let exp = (await cashDay('mudur')).summary!.expectedCash;
+      await h.ok('kasa', 'POST', '/cash/day/close', { countedCash: exp, askReason: true, note: '' });
+      expect((await dayRow(dayId)).cashDiff).toBe(0);
+      dayId = await nextDay(10000);
+      exp = (await cashDay('mudur')).summary!.expectedCash;
+      await h.ok('kasa', 'POST', '/cash/day/close', { countedCash: exp - 50, askReason: true });
+      expect((await dayRow(dayId)).closedAt).not.toBeNull();
+      dayId = await nextDay(10000);
+      exp = (await cashDay('mudur')).summary!.expectedCash;
+      const r = await h.call<{ code: string }>('kasa', 'POST', '/cash/day/close', { countedCash: exp - 100, askReason: true });
+      expect([r.status, r.json.code]).toEqual([422, 'close_reason_required']);
+      expect((await dayRow(dayId)).closedAt).toBeNull();
+    } finally {
+      updateSettings({ alertCashDiffKurus: before });
+    }
+  });
 });
 
 describe('Banknot banknot sayım ayarı', () => {
@@ -288,6 +311,9 @@ describe('Gün sonu akışı: saf hesap ve gövde', () => {
     expect(splitError(50000, 60000, 0)).toBe('Kalacak tutar sayılandan fazla olamaz');
     expect(splitError(50000, 0, 60000)).toBe('Teslim edilen nakit sayılandan fazla olamaz');
     expect(splitError(50000, 20000, 0)).toBeNull();
+    // Eksi yazılan kalan ya da teslim: özet ile gövde ayrışmasın, adım geçilmez
+    expect(splitError(50000, -10000, 0)).toBe('Tutar eksi olamaz');
+    expect(splitError(50000, 0, -10000)).toBe('Tutar eksi olamaz');
     // Öneri sabahki açılış; açılış sayılandan büyükse sayılan
     expect(suggestedKeep(50000, 20000)).toBe(20000);
     expect(suggestedKeep(15000, 20000)).toBe(15000);
@@ -338,8 +364,8 @@ describe('Gün sonu akışı: arayüz', () => {
     }
   });
 
-  it('Marina (Pavo): kart satırı elle istenmez, bilgi satırı; yemek kartı satırı kalır', async () => {
-    const { SlipCounts, PAVO_CARD_TEXT } = (await load('src/pages/cash/CashCount.tsx')) as { SlipCounts: FC<Record<string, unknown>>; PAVO_CARD_TEXT: string };
+  it('Marina (Pavo): kart satırı elle istenmez, bilgi satırı; yemek kartı satırı kalır; Tuzla (Token): Beko slibi adıyla', async () => {
+    const { SlipCounts, PAVO_CARD_TEXT, BEKO_SLIP_TEXT } = (await load('src/pages/cash/CashCount.tsx')) as { SlipCounts: FC<Record<string, unknown>>; PAVO_CARD_TEXT: string; BEKO_SLIP_TEXT: string };
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     const render = (provider: string) => {
       const qc = new QueryClient();
@@ -353,6 +379,12 @@ describe('Gün sonu akışı: arayüz', () => {
     const token = render('tokenkablo');
     expect(token).not.toContain(PAVO_CARD_TEXT);
     expect(token).toContain(`${card.name} slip tutarı`);
+    // Tuzla (Token kablolu Beko): kart toplamı Beko'nun banka gün sonu slibinden, metinde Beko adı
+    expect(BEKO_SLIP_TEXT).toContain('Beko');
+    expect(token).toContain(BEKO_SLIP_TEXT);
+    expect(render('tokenx')).toContain(BEKO_SLIP_TEXT);
+    expect(pavo).not.toContain('Beko');
+    expect(render('kapali')).not.toContain('Beko');
   });
 
   it('ayar kapalıyken Kasa föyü ve Vardiya devri sayacı yalnız toplam; açıkken "Adet adet" de', async () => {
