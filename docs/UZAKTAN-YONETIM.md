@@ -22,9 +22,28 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   birazdan yenilenir" der. Kasa bu sürümde değilse düğmeler kapalı ("Kasanın sürümü
   bu işlemi bilmiyor"), bulut da göndermez.
 - Değişiklik kasaya en geç **5 dakika** içinde ulaşır (kasa zaten 5 dakikada bir Merkez'e uğruyor; yeni yoklama yok).
-  Bir komut aldıktan sonra kasa 10 dakika boyunca dakikada bir uğrar: art arda değişiklikler beklemez. Ekranda her
-  işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür; bekleyen işlem iptal edilebilir.
+  Kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar: art arda değişiklikler beklemez. Ekranda
+  her işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür.
+- **Bekleyen işlem aynı düğmeyle geri alınır** (sahibin bildirdiği hata, 1 Aralık 2026: Matcha Latte'yi Tükendi yaptı,
+  kasa kapalıydı, Satışta düğmesi "Bekliyor"da gri kaldı; geri almanın tek yolu Geçmiş'teki İptal'di). Kural "son niyet
+  kazanır" (`src/pages/kontrol/yardimci.ts` `sonNiyet`): bekleyen işlem varken düğmeye yeniden basmak, işlem kasaya
+  henüz gitmediyse onu kuyruktan çeker (Geçmiş'teki İptal'in ucu: geçmişe "İptal", denetim aynı) ve satır asıl durumuna
+  döner; kasa almışsa (iptal 409 `delivered`, teslim payı dahil) ya da artık kuyrukta değilse ters istek kuyruğa girer
+  ve "Kasa ilk isteği almıştı; geri alma da gönderildi" duyurulur. Aynı satırda birbirini götüren istekler birikmez:
+  basınca bekleyenlerin hepsi çekilir, gerekiyorsa tek istek gider; aynı yönde yeniden basmak hiçbir şey yapmaz.
+  Başkasının isteğini yalnız sahip iptal eder; yönetici basınca ters istek gider. Nerede: Menü › Satışta ve tükendi
+  (ürün ve seçenek anahtarı; satırda "Bekliyor" ve "Dokunarak geri alabilirsiniz"), Menüyü düzenle › Yalnız kasada
+  satılanlar (bekleyen düzenleme ya da kaldırmada **Geri al**; kasa kaldırmayı almışsa Geri koy'un iki isteği gider,
+  düzenlemeyi almışsa ürün yeniden düzenlenir), Kasada gizli (Göster / Geri koy bekliyorsa **Geri al**; alınmışsa gizle
+  ve satışa kapat), Kasa › Servis modu ("Kasada şu an" yazan mod seçilince düğme **İsteği geri al** olur), Kasa › Gün
+  sonu (sıradaki gün sonu **Geri al**). İşlem kapalıyken de (kasa güncel değil, uzaktan yönetim kapalı) yalnız iptal
+  gereken geri alma açıktır: iptal kasanın durumuna bakmaz. Geçmiş'teki İptal de duruyor.
 - Kasa kapalıysa ya da internet yoksa işlem bekler, kasa açılınca uygulanır; 24 saat içinde ulaşmazsa uygulanmaz.
+  Bekleyen satır bunu da yazar: "Kasa çevrimdışı: açılınca uygulanır; <tarih saat> sonrasına kalırsa uygulanmaz".
+- **Telefonda hiçbir düğme nedensiz gri kalmaz:** kapalı düğmenin nedeni ipucunda (title) değil, yanında yazıyla durur
+  (bütün işlemleri kapatan neden sayfanın üstünde bir kez; işleme özgü olan kartta ya da satırda). Seçim gerektiren
+  düğmede (Servis modunu değiştir, Gruba seçenek ekle) ne yapılacağı yazılır; gün kapalıyken gün sonu düğmesinin
+  altında "Kasada gün kapalı: alınacak gün sonu yok".
 - **Gün sonu al ve güncelle** (Kasa sekmesi, yalnız sahip): yalnız kasa bağlıyken (çevrimdışı kasada düğme kapalı, bulut
   da reddeder). Kasa isteği 30 dakika içinde almazsa ya da bu arada kasada gün kapatılıp yeniden açılırsa gün sonu
   alınmaz: gece çevrimdışı kasaya verilen istek ertesi sabah açılan günü kapatmasın. Güncelleme Merkez'in "Şimdi
@@ -161,7 +180,7 @@ kuyruğunu verir, imza kurulumu taşır). Kural artık (`api/_kontrol.ts` `hedef
 
 Nabız Redis komut sayısını artırmaz: kurulum, durum, `var`, `ozet` ve `teslim` anahtarları tek MGET'te okunur; kuyruk
 yalnız `var` işaretliyse okunur (teslim anı yazılır, HVALS). Sonuç ve özet yazımı yalnız değişince. Hızlı nabız
-(dakikada bir, 10 dakika) yalnız komut gelince; kasanın saati geri alınırsa nabız durmaz. Panel bekleyen işlem varken ve
+(10 dakika boyunca her dakika) yalnız komut gelince; kasanın saati geri alınırsa nabız durmaz. Panel bekleyen işlem varken ve
 kasa çevrimiçiyken 15 sn'de bir, yoksa 60 sn'de bir sorar. Üye rolü oturum denetiminin zaten okuduğu üye kaydından gelir
 (ek okuma yok).
 
@@ -170,7 +189,7 @@ kasa çevrimiçiyken 15 sn'de bir, yoksa 60 sn'de bir sorar. Üye rolü oturum d
 `tests/kontrol-sozlesme.test.ts` (doğrulama, imza metni, parmak izi, üye yetkisi; api/uzaktan.ts'in eriştiği dosyalar
 Vercel gibi dosya dosya ESM'e derlenip Node'la yüklenir: uzantısız göreli yol bütün /api/* uçlarını düşürürdü),
 `tests/kontrol-bulut.test.ts` (rol kapısı, kuyruk, üye başına sınır ve sahibin payı, nabızla teslim ve sonuç, işaret ve
-iptal yarışları, anahtarın imzası, PIN sızmaz, davet ve üye kaldırma, çevrimdışı kasaya gün sonu yok, "Gün sonu al ve
+iptal yarışları, son niyet: teslim edilmemiş Tükendi'nin iptali ve kasa almışsa 409 ile ters isteğin sırayla gitmesi, anahtarın imzası, PIN sızmaz, davet ve üye kaldırma, çevrimdışı kasaya gün sonu yok, "Gün sonu al ve
 güncelle" Merkez'in "Şimdi güncelle"siyle aynı kayıt), `tests/kontrol-kasa.test.ts` (imza, başka şube ve rol değişimi,
 tekrar ve alt sınır, süre, eski ya da günü değişmiş gün sonu, uzaktan gün sonunun denetim kaydı, bağlı güncelleme yalnız
 gün sonu uygulanınca, siteden gelen ürünün görseli, kapalı anahtar, yöneticinin kasadaki rol kapısı ve PIN sınırı, PIN

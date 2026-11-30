@@ -699,6 +699,62 @@ describe('uzaktan yönetim: imza, nabızla teslim ve sonuç', () => {
   });
 });
 
+describe('son niyet: bekleyen Tükendi aynı düğmeyle geri alınır (UZ3)', () => {
+  const ozet = () => durumParmakIzi(durumOrnek());
+
+  it('kasaya gitmemiş Tükendi iptal edilir: kuyruk boşalır, geçmişte "İptal", kasa hiçbir şey almaz', async () => {
+    await sifirla();
+    const t = (await komut(sahip, 'urun.satis', { id: 'u_matcha', satista: false }, { ad: 'Matcha Latte' })).body.komut as KontrolGecmisi;
+    expect(t).toMatchObject({ ozet: 'Tükendi: Matcha Latte', durum: 'bekliyor' });
+    const r = await call('POST', 'kontrol/iptal', { token: sahip, body: { id: t.id } });
+    expect(r.status).toBe(200);
+    expect(r.body.komut).toMatchObject({ id: t.id, durum: 'iptal', ozet: 'Tükendi: Matcha Latte', mesaj: `İptal eden: ${OWNER}` });
+    expect(queueOf()).toEqual({});
+    expect(historyOf()[0]).toMatchObject({ id: t.id, durum: 'iptal' });
+    expect((await panel(sahip)).body.bekleyen).toEqual([]);
+    expect((await nabiz({ kontrol: { ozet: ozet() } })).kontrol!.komutlar).toEqual([]);
+  });
+
+  it('kasa almışsa iptal 409; ters istek kuyruğa girer, kasa ikisini sırayla alır (son niyet kazanır), biçim aynı', async () => {
+    await sifirla();
+    const t = (await komut(sahip, 'urun.satis', { id: 'u_matcha', satista: false }, { ad: 'Matcha Latte' })).body.komut as KontrolGecmisi;
+    expect((await nabiz({ kontrol: { ozet: ozet() } })).kontrol!.komutlar.map((x) => x.id)).toEqual([t.id]);
+    const r = await call('POST', 'kontrol/iptal', { token: sahip, body: { id: t.id } });
+    expect([r.status, r.body.code]).toEqual([409, 'delivered']);
+    expect(queueOf()[t.id]).toBeDefined();
+    // Arayüz ters isteği gönderir: kuyruğa olağan istek olarak girer (eski kasa da aynı biçimi uygular)
+    const geri = await komut(sahip, 'urun.satis', { id: 'u_matcha', satista: true }, { ad: 'Matcha Latte' });
+    expect(geri.status).toBe(200);
+    const g = geri.body.komut as KontrolGecmisi;
+    expect(g).toMatchObject({ ozet: 'Satışa aç: Matcha Latte', durum: 'bekliyor' });
+    await new Promise((res) => setTimeout(res, 5));
+    const beat = (await nabiz({ kontrol: { ozet: ozet() } })).kontrol!;
+    expect(beat.komutlar.map((x) => [x.id, x.tur, x.veri])).toEqual([
+      [t.id, 'urun.satis', { id: 'u_matcha', satista: false }],
+      [g.id, 'urun.satis', { id: 'u_matcha', satista: true }],
+    ]);
+    for (const x of beat.komutlar) expect(x.imza).toBe(createHmac('sha256', SECRET).update(imzaMetni(x)).digest('base64url'));
+    const at = Date.now();
+    await nabiz({ kontrol: { ozet: ozet(), sonuclar: [{ id: t.id, durum: 'uygulandi', mesaj: '', at }, { id: g.id, durum: 'uygulandi', mesaj: '', at: at + 1 }] } });
+    expect(queueOf()).toEqual({});
+    expect(historyOf().slice(0, 2).map((h) => [h.id, h.durum])).toEqual([
+      [g.id, 'uygulandi'],
+      [t.id, 'uygulandi'],
+    ]);
+  });
+
+  it('yönetici başkasının isteğini iptal edemez (403, arayüz ters istek gönderir); kendi isteğini iptal eder', async () => {
+    await sifirla();
+    const sahibin = (await komut(sahip, 'secenek.satis', { id: 'o_yulaf', satista: false }, { ad: 'Yulaf sütü (Süt)' })).body.komut as KontrolGecmisi;
+    const r = await call('POST', 'kontrol/iptal', { token: yonetici, body: { id: sahibin.id } });
+    expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+    const kendi = (await komut(yonetici, 'secenek.satis', { id: 'o_yulaf', satista: true }, { ad: 'Yulaf sütü (Süt)' })).body.komut as KontrolGecmisi;
+    expect((await call('POST', 'kontrol/iptal', { token: yonetici, body: { id: kendi.id } })).status).toBe(200);
+    expect(Object.keys(queueOf())).toEqual([sahibin.id]);
+    await sifirla();
+  });
+});
+
 describe('uzaktan gün sonu ve güncelleme', () => {
   const kurulum = () => JSON.parse(store.get(`${REDIS_ONEKI}merkez:kurulum:${kasaId}`)!) as Record<string, unknown>;
   const merkezSatiri = async () => (await call<{ kurulumlar: Record<string, unknown>[] }>('GET', 'merkez/kurulumlar', { token: sahip })).body.kurulumlar.find((x) => x.id === kasaId)!;

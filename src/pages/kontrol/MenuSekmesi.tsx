@@ -14,16 +14,18 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { MenuDuzeni } from './MenuDuzeni';
 import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
-import { kasaCevrimici, satisGorunumu, secenekGruplari, urunSatirlari } from './yardimci';
+import { bekleyenNotu, iptalNedeni, kasaCevrimici, niyetKilidi, satisGorunumu, satisTabani, secenekGruplari, sonNiyet, sonNiyetKomutu, urunSatirlari } from './yardimci';
 
 type Liste = 'urun' | 'secenek';
 
 /**
  * Menü: ürün ve seçeneklerde Satışta / Tükendi (Tükenen ürünler penceresinin uzaktaki hâli). Liste uzaktan özetin
  * açılış verisinden; anahtar `urun.satis` ya da `secenek.satis` komutu koyar, adı özet için istekle gider. Bekleyen
- * istek ve kasada uygulanıp özete henüz yansımamış işlem satırda görünür (yardimci.ts `satisGorunumu`)
+ * istek ve kasada uygulanıp özete henüz yansımamış işlem satırda görünür (yardimci.ts `satisGorunumu`). Bekleyen istek
+ * anahtarı kilitlemez: yeniden basmak son niyeti uygular (yardimci.ts `sonNiyet`; kasaya gitmemiş istek iptal edilir,
+ * gitmişse ters istek kuyruğa girer)
  */
-export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }: SekmeProps) {
+export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, geriAl }: SekmeProps) {
   const boot = useBoot();
   const now = useTick(30_000);
   const [liste, setListe] = useState<Liste>('urun');
@@ -49,10 +51,25 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
   const tukenenUrun = urunler.filter((u) => !durumu(`urun:${u.id}`, u.satista).satista).length;
   const tukenenSecenek = gruplar.reduce((n, g) => n + g.secenekler.filter((s) => !durumu(`secenek:${s.id}`, s.satista).satista).length, 0);
 
-  const degistir = async (anahtar: string, tur: 'urun.satis' | 'secenek.satis', id: string, ad: string, satista: boolean) => {
+  const cevrimici = kasaCevrimici(panel.kasa?.sonGorulme, now);
+  // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki)
+  const iptalEdilir = (k: Parameters<typeof iptalNedeni>[1]) => !iptalNedeni(panel, k);
+  const karari = (anahtar: string, asil: boolean, istenen: boolean) => sonNiyet(istenen, satisTabani(anahtar, asil, uygulanan), bekleyen.get(anahtar), iptalEdilir);
+
+  const degistir = async (anahtar: string, tur: 'urun.satis' | 'secenek.satis', id: string, ad: string, asil: boolean, istenen: boolean) => {
+    const isler = bekleyen.get(anahtar) ?? [];
+    const karar = karari(anahtar, asil, istenen);
+    if (!karar.iptal.length && !karar.komut) return;
     setMesgul(anahtar);
     try {
-      await gonder({ tur, veri: { id, satista }, ad });
+      const gecmeyen = karar.iptal.length ? await geriAl(karar.iptal) : [];
+      const gitmis = new Set(gecmeyen.map((k) => k.id));
+      // Kuyrukta kalanlar: iptal edilemeyenler (başkasının) ve kasanın aldıkları; son niyet için ters istek gerekir mi
+      const kalan = isler.filter((i) => !karar.iptal.includes(i.komut) || gitmis.has(i.komut.id));
+      const komut = sonNiyetKomutu(istenen, satisTabani(anahtar, asil, uygulanan), kalan);
+      if (komut) await gonder({ tur, veri: { id, satista: istenen }, ad }, gitmis.size ? { sessiz: true } : undefined);
+      if (gitmis.size && komut) toast.warn('Kasa ilk isteği almıştı; geri alma da gönderildi');
+      else if (karar.iptal.length && !komut) toast.info(`Geri alındı: ${ad} için istek kasaya gitmeyecek`);
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -147,6 +164,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
                     {g.secenekler.map((s) => {
                       const anahtar = `secenek:${s.id}`;
                       const d = durumu(anahtar, s.satista);
+                      const kilit = niyetKilidi(secenekNeden, karari(anahtar, s.satista, !d.satista));
                       return (
                         <SatisSatiri
                           key={s.id}
@@ -155,9 +173,10 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
                           fiyat={s.fiyat > 0 ? `+${tlCompact(s.fiyat)}` : null}
                           satista={d.satista}
                           bekliyor={d.bekliyor}
-                          disabled={!!secenekNeden || d.bekliyor || mesgul === anahtar}
-                          title={secenekNeden ?? (d.bekliyor ? 'İstek kasaya ulaşınca uygulanır; iptal Geçmiş’te' : undefined)}
-                          onChange={(v) => void degistir(anahtar, 'secenek.satis', s.id, s.ozetAdi, v)}
+                          not={d.bekliyor && !kilit ? bekleyenNotu(bekleyen.get(anahtar)?.at(-1)?.komut.at ?? now, cevrimici) : null}
+                          disabled={!!kilit || mesgul === anahtar}
+                          title={kilit ?? undefined}
+                          onChange={(v) => void degistir(anahtar, 'secenek.satis', s.id, s.ozetAdi, s.satista, v)}
                         />
                       );
                     })}
@@ -177,6 +196,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
               {gorunenUrunler.map((u) => {
                 const anahtar = `urun:${u.id}`;
                 const d = durumu(anahtar, u.satista);
+                const kilit = niyetKilidi(urunNeden, karari(anahtar, u.satista, !d.satista));
                 return (
                   <SatisSatiri
                     key={u.id}
@@ -186,9 +206,10 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
                     satista={d.satista}
                     site={u.site && !d.satista}
                     bekliyor={d.bekliyor}
-                    disabled={!!urunNeden || d.bekliyor || mesgul === anahtar}
-                    title={urunNeden ?? (d.bekliyor ? 'İstek kasaya ulaşınca uygulanır; iptal Geçmiş’te' : undefined)}
-                    onChange={(v) => void degistir(anahtar, 'urun.satis', u.id, u.ad, v)}
+                    not={d.bekliyor && !kilit ? bekleyenNotu(bekleyen.get(anahtar)?.at(-1)?.komut.at ?? now, cevrimici) : null}
+                    disabled={!!kilit || mesgul === anahtar}
+                    title={kilit ?? undefined}
+                    onChange={(v) => void degistir(anahtar, 'urun.satis', u.id, u.ad, u.satista, v)}
                     onGizle={gizleNeden ? undefined : () => void gizle(u.id, u.ad)}
                     gizleMesgul={mesgul === `gizle:${u.id}`}
                   />
@@ -199,14 +220,14 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={kasaCevrimici(panel.kasa?.sonGorulme, now)} />
+    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} />
     </div>
   );
 }
 
 /**
- * Ürün ya da seçenek satırı: ad, kategori, kırmızı "Tükendi" durumu (yazıyla), Bekliyor rozeti, fiyat ve Satışta
- * anahtarı. Fiyat (sahibin isteği, 29 Kas 2026: "uzaktan yönetimde fiyatlar da gözüksün") anahtarın solunda, rakamlar
+ * Ürün ya da seçenek satırı: ad, kategori, kırmızı "Tükendi" durumu (yazıyla), Bekliyor rozeti ve notu (geri alma,
+ * kasa çevrimdışıysa süresi; telefonda ipucu görünmediği için yazıyla), fiyat ve Satışta anahtarı. Fiyat (sahibin isteği, 29 Kas 2026: "uzaktan yönetimde fiyatlar da gözüksün") anahtarın solunda, rakamlar
  * alt alta hizalı; iki boylu üründe "orta / büyük", seçenekte ek ücret
  */
 function SatisSatiri({
@@ -216,6 +237,7 @@ function SatisSatiri({
   satista,
   site,
   bekliyor,
+  not,
   disabled,
   title,
   onChange,
@@ -228,6 +250,8 @@ function SatisSatiri({
   satista: boolean;
   site?: boolean;
   bekliyor: boolean;
+  /** Bekleyen işlemin notu (`bekleyenNotu`) */
+  not?: string | null;
   disabled: boolean;
   title?: string;
   onChange: (satista: boolean) => void;
@@ -244,6 +268,7 @@ function SatisSatiri({
           {!satista && <span className="font-semibold text-[var(--admin-danger-ink)]">{site ? 'Sitede satışta değil' : 'Tükendi'}</span>}
           {bekliyor && <BekliyorRozeti />}
         </span>
+        {not && <span className={cn('mt-0.5 block', NEDEN)}>{not}</span>}
       </span>
       {fiyat && <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>{fiyat}</span>}
       {onGizle && (
