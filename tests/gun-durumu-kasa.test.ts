@@ -20,7 +20,7 @@ beforeAll(async () => {
   Object.assign(env, { cloudUrl: CLOUD, cloudSecret: 'c'.repeat(40) });
   const realFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-    if (!String(input).startsWith(CLOUD)) return realFetch(input, init);
+    if (new URL(String(input instanceof Request ? input.url : input)).origin !== new URL(CLOUD).origin) return realFetch(input, init);
     const { gz } = JSON.parse(String(init!.body)) as { gz: string };
     pushes.push(JSON.parse(gunzipSync(Buffer.from(gz, 'base64')).toString('utf8')) as { patron: Record<string, unknown> });
     return new Response('{"ok":true}', { status: 200 });
