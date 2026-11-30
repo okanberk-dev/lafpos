@@ -1160,7 +1160,9 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
   ay listeleri geçiş gününden önce biter, AsilPOS'un kendi satışları geçiş gününden. Örnek (Tuzla, geçiş 29 Kasım): "Bu
   ay" (1–30 Kasım) Kasım listesini (1–28) ve AsilPOS'un 29–30 Kasım satırlarını ayrı gösterir; "Geçen ay" (Ekim) Ekim
   listesini; "Bu hafta" (24–30 Kasım) Kasım için not. Ay listesi yoksa (eski panel) dönem bloğu bugünkü gibi yalnız dönemin
-  hepsi seçiliyse. Testler `tests/modpos-urunler-aylik.test.ts`.
+  hepsi seçiliyse. Aralık hiçbir ay listesiyle kesişmiyor ama ModPOS günlerine düşüyorsa (liste ayın sonundan önce
+  bitiyor, `tam: false`; ya da arada listesi olmayan ay) dönem bloğunun kuralı geçer: kasa ve Uzaktan aynı "tek parça"
+  notunu verir. Testler `tests/modpos-urunler-aylik.test.ts`.
 - **Hoşgörülü okuma:** bilinmeyen alan yok sayılır, isteğe bağlı alan bozuksa yok sayılır, bozuk gün tek başına düşer;
   yalnız zarf bozuksa ya da gün geldiği hâlde hiçbiri okunamıyorsa çekim hata sayılır (önceki günler kalır).
 - **Saklama:** kasada `sync_state` `lafmaliyet.modpos` (shared/gecmis.ts `HistoryStore` biçimi, kaynak "ModPOS").

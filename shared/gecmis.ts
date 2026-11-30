@@ -380,7 +380,8 @@ export type HistoryProductsBlock =
  * - aralık ayın yalnız bir kısmını kesiyorsa ay gösterilmez (liste günlere bölünemez; yanlış rakam yerine not, `aralik`);
  * - kapsanan ayın bir günü raporda geçmiş günü değilse (AsilPOS günüyle değişti ya da Uzaktan'da eksik; `ok: false`) ay
  *   gösterilmez (o günü iki kez sayardı, `cakisma`);
- * - aralıkla kesişmeyen ay yok sayılır; hiçbir ay kesişmiyorsa null.
+ * - aralıkla kesişmeyen ay yok sayılır; hiçbir ay kesişmiyorsa dönem bloğunun kuralı (aralık listesi olmayan ModPOS
+ *   günlerine düşüyor olabilir; dönem bloğu da yoksa ya da kesişmiyorsa null).
  * Ay listesi yoksa (eski panel) dönem bloğunun bugünkü kuralı (`period`: `historyProductsShown` ya da Uzaktan'ın
  * `pushedHistoryBlock` sonucu). Geçmiş satırları AsilPOS ürünlerine karışmaz (ayrı blok; AsilPOS günleri ay listelerinde
  * yok: liste geçiş gününden önce biter), toplamlar çift saymaz
@@ -400,7 +401,10 @@ export function historyProductsBlock(
       else if (m.ok === false) eksik.push({ ay: m.ay, from: m.from, to: m.to, neden: 'cakisma' });
       else shown.push(m);
     }
-    if (!shown.length && !eksik.length) return null;
+    // Hiçbir ay kesişmiyorsa aralık ay listelerinin kapsamadığı ModPOS günlerine düşüyor olabilir (ör. Kasım listesi 20
+    // Kasım'da biter, günler 28 Kasım'a dek; ya da arada listesi olmayan ay): dönem bloğunun kuralı (Uzaktan'da bu
+    // günler ay işareti taşımaz, orada da dönem bloğu geçer; iki taraf aynı notu verir)
+    if (!shown.length && !eksik.length) return historyProductsBlock(kaynak, range, period, null);
     if (!shown.length) return { kaynak, from: eksik[0]!.from, to: eksik.at(-1)!.to, covered: false, eksik };
     const sum = new Map<string, [string, string, number, number]>();
     for (const m of shown)

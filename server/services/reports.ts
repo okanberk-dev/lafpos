@@ -290,7 +290,7 @@ function historySales(d: HistoryDay, cutoffMs: number | null): { netSales: numbe
  * Geçmişin ürün listesi (indirim öncesi, ürün ürün; AsilPOS ürünlerine karışmaz), kural shared/gecmis.ts
  * `historyProductsBlock` (Uzaktan'la aynı). Ay ay listeler varsa: aralığın tamamen kapsadığı aylar satırlarıyla (birden
  * çoksa toplanır), ayın bir kısmını kesen aralıkta o ay için not; ayın bir günü raporda geçmiş günü değilse (AsilPOS
- * günüyle değişti) not. Yoksa (eski panel) dönem bloğu: bütün günlerini kapsıyor ve o günlerin hepsi raporda geçmiş günü
+ * günüyle değişti) not. Yoksa (eski panel) ya da aralık hiçbir ayla kesişmiyorsa dönem bloğu: bütün günlerini kapsıyor ve o günlerin hepsi raporda geçmiş günü
  * olarak duruyorsa satırlarıyla (`covered`), yalnız bir kısmını kapsıyorsa not; kesişmiyorsa yok
  */
 function historyBlock(range: Range, hist: HistoryIn | null) {

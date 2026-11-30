@@ -134,6 +134,20 @@ describe('Raporlar › Ürünler kuralı (historyProductsBlock; kasa ve Uzaktan 
     expect(historyProductsBlock('ModPOS', KASIM, null, short)).toMatchObject({ covered: true, aylar: [{ ay: '2026-11', to: '2026-11-20', tam: false }] });
   });
 
+  it('aralık yalnız ay listelerinin kapsamadığı ModPOS günlerine düşerse dönem bloğunun kuralı (not), sessiz kalmaz', () => {
+    // Kasım listesi 20 Kasım'da biter (tam: false), ModPOS günleri 28 Kasım'a dek; 29 Kasım'da "Son 7 gün" (23-29 Kasım)
+    const short = MONTHS.map((m) => (m.ay === '2026-11' ? { ...m, to: '2026-11-20', tam: false } : m));
+    const week = { from: '2026-11-23', to: '2026-11-29' };
+    expect(historyProductsBlock('ModPOS', week, { block: PERIOD, shown: 'kismi' }, short)).toEqual({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', covered: false });
+    // Eski panelle (ay listesi yok) aynı sonuç
+    expect(historyProductsBlock('ModPOS', week, { block: PERIOD, shown: 'kismi' }, short)).toEqual(historyProductsBlock('ModPOS', week, { block: PERIOD, shown: 'kismi' }, null));
+    // Arada listesi olmayan ay (Ağustos boş): o ayı seçen aralıkta da not
+    const noAug = MONTHS.filter((m) => m.ay !== '2026-08');
+    expect(historyProductsBlock('ModPOS', { from: '2026-08-01', to: '2026-08-31' }, { block: PERIOD, shown: 'kismi' }, noAug)).toEqual({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', covered: false });
+    // Dönem bloğu da yoksa blok yok
+    expect(historyProductsBlock('ModPOS', week, null, short)).toBeNull();
+  });
+
   it('eski panel (ay listesi yok): dönem bloğunun bugünkü kuralı aynen', () => {
     expect(historyProductsBlock('ModPOS', EKIM, { block: PERIOD, shown: 'kismi' }, undefined)).toEqual({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', covered: false });
     expect(historyProductsBlock('ModPOS', EKIM, { block: PERIOD, shown: 'kismi' }, [])).toEqual({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', covered: false });
@@ -363,5 +377,28 @@ describe('Tuzla Temmuz–Kasım: kasa ay listelerini saklar, Raporlar ve Uzaktan
     expect(store.has(`${REDIS_ONEKI}rapor:${shop}:gun:2026-10-01`)).toBe(true);
     const { pushedHistoryMonths } = await import('../api/uzaktan');
     expect(pushedHistoryMonths([{ ...historyReport(d('2026-10-01'), 'ModPOS'), at: 1 }])).toBeNull();
+  });
+
+  it('ay listelerinin kapsamadığı ModPOS günleri (Kasım listesi 20\'de biter, Ağustos listesi yok): kasa ve Uzaktan aynı notu verir', async () => {
+    answer = () =>
+      body({
+        urunlerAylik: AYLAR.flatMap((m, i) => (m.ay === '2026-08' ? [] : [{ ay: m.ay, from: m.from, to: m.ay === '2026-11' ? '2026-11-20' : m.to, tam: m.ay !== '2026-11', rows: panelRows(i) }])),
+      });
+    expect(await pull()).toMatchObject({ productMonths: 4 });
+    const { reportTick } = await import('../server/sync/cloud-reports');
+    await reportTick({ backfill: true });
+    const note = { kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', covered: false };
+    const week = { from: '2026-11-23', to: '2026-11-29' };
+    const aug = { from: '2026-08-01', to: '2026-08-31' };
+    expect((await products(week)).history).toEqual(note);
+    expect((await products(aug)).history).toEqual(note);
+    for (const r of [week, aug, KASIM, { from: '2026-07-01', to: '2026-09-30' }, { from: '2026-11-15', to: '2026-11-30' }]) {
+      const local = await products(r);
+      const far = await remote<any>(`reports/products?from=${r.from}&to=${r.to}`);
+      expect(far.history).toEqual(local.history);
+      expect(far.total).toBe(local.total);
+    }
+    answer = () => body();
+    expect(await pull()).toMatchObject({ productMonths: 5 });
   });
 });

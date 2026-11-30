@@ -437,7 +437,9 @@ PAVO_SERIAL=<cihazın seri numarası>
   Tuzla kasası ModPOS dönemini yeniden çeker (panelin işareti ya da ertesi iş günü; beklemeden Entegrasyon › "ModPOS
   dönemini çek"), Entegrasyon durumunda `productMonths` 5; lafpos.laffogato.net › Raporlar › Ürünler'de Tuzla için "Geçen
   ay" Ekim listesini, "Bu ay" Kasım (1–28) listesini ve AsilPOS satırlarını ayrı gösterir. Uzaktan'ın görmesi için kasanın
-  geçmiş günlerini yeniden itmesi gerekir (kayıt anı değişince kendiliğinden, bir kez).
+  geçmiş günlerini yeniden itmesi gerekir (kayıt anı değişince kendiliğinden, bir kez). İnceleme düzeltmesi: aralık
+  hiçbir ay listesiyle kesişmiyor ama ModPOS günlerine düşüyorsa (liste ayın sonundan önce biter ya da arada listesi
+  olmayan ay) dönem bloğunun notu çıkar; kasa ve Uzaktan aynı yanıtı verir.
 
 - **Tuzla'nın geçmiş cirosu (ModPOS): kasada doğrulanacak.** Sahip Tuzla'nın geçiş gününü ladmin'de girdi (29 Kasım 2026
   akşam). lafmaliyet `GET /api/panel/pos/modpos-gunler` geçiş günü girilmiş AsilPOS şubesine geçmiş günleri verir; kasa
