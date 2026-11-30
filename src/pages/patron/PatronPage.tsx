@@ -2,11 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertOctagon, AlertTriangle, ArrowUpRight, BarChart3, CheckCircle2, ChevronRight, RotateCcw } from 'lucide-react';
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { subeGunu } from '@shared/gun-durumu';
 import { tl, tlShort } from '@shared/money';
 import { businessHourIndex } from '@shared/time';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import { fmtAgo, fmtDateLong, fmtTime, TZ } from '@shared/time';
 import { agoText, cutoffMinute, dayLabel, type PatronStats, statsSource, summaryCompares, todayStats, topCompare } from '@shared/today-stats';
+import { GunSatiri } from '@/components/GunSatiri';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ErrorState, KPill, Notice, SizeTag, Skeleton } from '@/components/ui/misc';
@@ -30,6 +32,14 @@ export interface PatronData {
   now: number;
   date: string;
   dayOpen: boolean;
+  /**
+   * Şubenin gün durumu (UZ2, shared/gun-durumu.ts): bugünün son siparişi (dakikaya yuvarlı; null: bugün sipariş yok),
+   * açık günün açılışı (null: gün kapalı) ve son kapanan gün. Eski kasa göndermez: satır yazılmaz (`lastClose` eski
+   * kasanın da gönderdiği gün sonu kartı)
+   */
+  lastOrderAt?: number | null;
+  openSince?: number | null;
+  lastDayClose?: { at: number; zNo: number; date: string } | null;
   netSales: number;
   orders: number;
   avgCheck: number;
@@ -336,6 +346,8 @@ export default function PatronPage() {
                 </span>
                 <span className="normal-case tracking-normal">{d.dayOpen && boot.day ? `${fmtDateLong(d.date)} · Z ${boot.day.zNo}` : fmtDateLong(d.date)}</span>
               </p>
+              {/* Son sipariş ve gün sonu (UZ2): şubenin saatleri, kasa uzun süredir sustuysa verinin saati */}
+              <GunSatiri gun={subeGunu(d)} gunAcik={d.dayOpen} at={d.now} className="mt-1.5" />
               <div className="mt-2 flex items-start justify-between gap-3">
                 <h2 className="font-headline text-[clamp(1.25rem,1rem+1vw,1.75rem)] font-normal leading-tight tracking-[-0.02em] text-ink">Bugünkü ciro</h2>
                 {reportsLink && (

@@ -33,6 +33,7 @@ import { CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName } from '../s
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
+import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 
@@ -312,6 +313,12 @@ export interface SnapVersion {
    * okumadan toplar. İtmede özetten çıkarılır, ek komut yok; bu sürümden önce yazılmış kayıtta yok (kasanın sonraki itmesi yazar)
    */
   s?: SubeRakamlari;
+  /**
+   * Şubenin gün durumu (shared/gun-durumu.ts: son sipariş, son gün sonu ve Z no, açık günün açılışı): "Tümü" ve Uzaktan
+   * yönetim satırları. `s` gibi itmede özetten çıkarılır, ek komut yok; eski kasa alanları göndermez (parça yok), eski
+   * kayıtta yok
+   */
+  g?: SubeGunu;
   /** Kasanın bildirdiği şube adı (açılış verisinin `branchName`'i, yoksa Merkez'deki adı): seçicide Merkez adı yoksa */
   a?: string | null;
 }
@@ -457,8 +464,9 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
   const day = boot?.day?.date;
   // "Tümü" için şubenin rakamları ve adı (özet zaten elde: ek okuma yok)
   const rakam = subeRakamlari(snap.patron);
+  const gun = subeGunu(snap.patron);
   const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
-  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(ad ? { a: ad } : {}) };
+  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
   return json({ ok: true, ...(write ? {} : { unchanged: true }) });
 }
@@ -2078,7 +2086,7 @@ async function serveTumu(req: Request, vs: Versions): Promise<Response> {
   const rows: TumuSube[] = ids.map((id) => {
     const v = vs.map[id]!;
     const m = merkez.get(id);
-    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null };
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null };
   });
   rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
   const body = JSON.stringify(tumuToplami(rows));

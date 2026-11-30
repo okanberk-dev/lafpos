@@ -2,20 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { tl, tlShort } from '@shared/money';
 import { fmtDateLong, fmtElapsed } from '@shared/time';
-import { type SubeBaglantisi, subeDurumu, subeEtiketiOf, type TumuYaniti } from '@shared/uzaktan-sube';
+import { type SubeBaglantisi, subeDurumu, subeEtiketiOf } from '@shared/uzaktan-sube';
+import { GunSatiri } from '@/components/GunSatiri';
 import { useChooseShop } from '@/components/RemoteShopPicker';
 import { Button } from '@/components/ui/Button';
 import { Badge, ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
-import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
-import { fmtClock, remotePollMs } from '@/lib/remote';
+import { fmtClock, remotePollMs, tumuQuery } from '@/lib/remote';
 import { HeroNumber, KpiTile } from './KeelPanel';
 import { GROUP, ROW_BUTTON } from './TodayStats';
-
-/** "Tümü"nün sorgusu: şubeden bağımsız değil (şube değişince sıfırlanır); değişmeyen toplam 304 */
-export const tumuQuery = { queryKey: ['uzaktan', 'tumu'], queryFn: () => get<TumuYaniti>('/uzaktan/tumu') };
 
 const BAG_ETIKET: Record<SubeBaglantisi, string> = { canli: 'Canlı', eski: 'Veri eski', cevrimdisi: 'Çevrimdışı' };
 
@@ -140,6 +137,8 @@ export default function TumuPaneli() {
                           </Badge>
                         </span>
                         <span className="mt-1 block text-xs leading-4 text-muted">{meta.join(' · ')}</span>
+                        {/* Son sipariş ve gün sonu (UZ2): her şube kendi satırında, Tuzla ve Marina ayrı */}
+                        <GunSatiri gun={s.gun} gunAcik={s.gunAcik} at={s.at} className="mt-0.5" />
                       </span>
                       <span className="flex shrink-0 items-center gap-2 pt-0.5">
                         <span className="text-right">

@@ -408,6 +408,20 @@ Son güncelleme: 30 Kasım 2026.
   `tests/internetsiz-calisma.test.ts`. Geri alma: squash geri alınır; kuyrukta kalmış `order.stage` kaydını eski sürüm
   Satışta yazımı sanıp düşürür (aşama siteye gitmez, zararsız).
 
+- **1 Aralık 2026: Uzaktan'da şube şube son sipariş ve gün sonu saati (UZ2, PR açık; birleşmedi).** Sahibin isteği (30 Kas
+  22:50 ve 23:04): "Uzaktan yönetimde kasa gün sonu ne zaman alındı görebileyim", "bir yerde son alınan sipariş saatini de
+  göster". Her şubenin satırının altında tek küçük satır: "Son sipariş 22:41 · Gün sonu: 23:12 · Z 3" (gün açıksa "Gün açık ·
+  19:05'ten beri", altında önceki gün sonu; bugün sipariş yoksa "Bugün sipariş yok"; saatler İstanbul saatiyle, bugünse yalnız
+  saat). Kasa uzun süredir veri göndermediyse "Kafeden son veri 22:50 · bilgi eski olabilir". Görünür yerler: Patron paneli
+  (tek şube, kasada da), Patron paneli "Tümü" (iki şube iki satır), Uzaktan yönetim (kasa kartı; "Tümü"de şube seçtiren
+  ekranda iki satır). Veri kasanın zaten ittiği özetten: `patronLive`'a yalnız ekleme `lastOrderAt` (iptal sayılmaz, online ve
+  platform siparişi kapanınca sayılır, dakikaya yuvarlı), `openSince`, `lastDayClose`; bulut itmede sürüm kaydına `g`
+  olarak çıkarır (ek komut yok), "Tümü" yanıtına `gun` girer. Yeni düzenli istek ve itme sıklığı değişikliği yok. Eski kasa
+  alanları göndermez (yalnız bildiği parça görünür), eski Uzaktan alanı atar. Göç yok. Test: `tests/gun-durumu.test.ts`,
+  `tests/gun-durumu-kasa.test.ts`, `tests/uzaktan-sube.test.ts`. Ayrıntı: `docs/UZAKTAN-YONETIM.md` "Son sipariş ve gün
+  sonu saati", `docs/07-UZAKTAN-ERISIM.md` §4 "Şube seçimi ve Tümü". Geri alma: squash geri alınır; kasa ve bulutta alan
+  yalnız ekleme olduğundan eski sürümle birlikte çalışır.
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
