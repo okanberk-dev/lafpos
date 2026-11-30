@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GECMIS_KEY, HISTORY_MAX_DAYS, HISTORY_MAX_PRODUCTS, HISTORY_SOURCE, HISTORY_SOURCE_UNKNOWN, type HistoryDay, type HistoryProducts, type HistoryStore, MODPOS_KEY, mergeHistory, validProducts } from '@shared/gecmis';
+import { GECMIS_KEY, HISTORY_MAX_DAYS, HISTORY_MAX_PRODUCTS, HISTORY_SOURCE, HISTORY_SOURCE_UNKNOWN, type HistoryDay, type HistoryMonthProducts, type HistoryProducts, type HistoryStore, MODPOS_KEY, mergeHistory, validMonthProducts, validMonths, validProducts } from '@shared/gecmis';
 import { roundHalfUp } from '@shared/money';
 import { addDays, businessDate, businessDayStartMs, isCalendarDate } from '@shared/time';
 import { tx } from '../db/client';
@@ -13,7 +13,7 @@ import { httpErrorText, networkErrorText } from './lafmaliyet';
 
 /**
  * ModPOS dönemi lafmaliyet'ten (ladmin): AsilPOS'tan önceki kasa programının günleri (ciro, ödeme türleri, indirim, ciro
- * dışı, KDV, Z numarası) ve dönemin ürün listesi, `GET /api/panel/pos/modpos-gunler?sube=<şube>` (imzalı,
+ * dışı, KDV, Z numarası), dönemin ürün listesi ve (yeni panelde) ay ay ürün listeleri, `GET /api/panel/pos/modpos-gunler?sube=<şube>` (imzalı,
  * LAFMALIYET_SYNC_SECRET; docs/03-ENTEGRASYON.md §4.5). lafmaliyet şubenin geçiş gününden önceki günlerini kendi kasa
  * raporlarından (yoksa ModPOS föyünden) verir; AsilPOS onları geçmiş ciro günü (shared/gecmis.ts `HistoryDay`, kuruş)
  * olarak saklar (`sync_state` `lafmaliyet.modpos`).
@@ -96,23 +96,39 @@ const modposDay = z.object({
 const modposProductRow = z.object({ ad: z.string().trim().min(1).transform((s) => s.slice(0, 120)), boy: z.string().max(12).nullable().optional().catch(null), adet: amount, tutar: amount });
 type ModposProductRow = z.infer<typeof modposProductRow>;
 /** Dönemin ürün listesi: bozuk satır (eksi ya da sayı olmayan tutar) tek başına düşer, liste kalır; hiç satır kalmazsa liste yok */
-const modposProducts = z
-  .object({ from: date, to: date, rows: z.array(z.unknown()).max(HISTORY_MAX_PRODUCTS) })
-  .transform((u) => ({
-    ...u,
-    rows: u.rows.flatMap((r): ModposProductRow[] => {
-      const one = modposProductRow.safeParse(r);
-      return one.success ? [one.data] : [];
-    }),
-  }));
+const productRows = (rows: unknown[]) =>
+  rows.flatMap((r): ModposProductRow[] => {
+    const one = modposProductRow.safeParse(r);
+    return one.success ? [one.data] : [];
+  });
+const modposProducts = z.object({ from: date, to: date, rows: z.array(z.unknown()).max(HISTORY_MAX_PRODUCTS) }).transform((u) => ({ ...u, rows: productRows(u.rows) }));
+/**
+ * Ay ay ürün listeleri (panelin `urunlerAylik`'i, 30 Kasım 2026; yalnız ekleme): her ay dönem bloğunun biçiminde ve
+ * `ay`, `tam` ile. Hoşgörülü: bozuk ay bloğu tek başına düşer (öbür aylar ve günler kalır), bozuk satır tek başına düşer;
+ * alan dizi değilse ya da yoksa (eski panel) ay listesi yok, dönem bloğunun bugünkü kuralı geçer
+ */
+const modposMonth = z
+  .object({ ay: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), from: date, to: date, tam: z.boolean(), rows: z.array(z.unknown()).max(HISTORY_MAX_PRODUCTS) })
+  .transform((u) => ({ ...u, rows: productRows(u.rows) }));
+type ModposMonth = z.infer<typeof modposMonth>;
 const modposBody = z.object({
   version: z.literal(1),
   sube: z.string().min(1).max(40),
   switchDay: date.nullable().catch(null),
   days: z.array(z.unknown()).max(HISTORY_MAX_DAYS),
   urunler: z.unknown().optional(),
+  urunlerAylik: z.unknown().optional(),
 });
-type ModposBody = { switchDay: string | null; days: z.infer<typeof modposDay>[]; urunler: z.infer<typeof modposProducts> | null };
+type ModposBody = { switchDay: string | null; days: z.infer<typeof modposDay>[]; urunler: z.infer<typeof modposProducts> | null; urunlerAylik?: ModposMonth[] };
+
+/** Panelin ay listeleri: dizi değilse boş; her ay ayrı doğrulanır, bozuğu düşer (en çok 60 ay okunur) */
+function modposMonths(u: unknown): ModposMonth[] {
+  if (!Array.isArray(u)) return [];
+  return u.slice(-60).flatMap((m): ModposMonth[] => {
+    const one = modposMonth.safeParse(m);
+    return one.success ? [one.data] : [];
+  });
+}
 
 /** Kasada saklanan dönem: geçmiş kaydı biçiminde (kaynak "ModPOS") ve çekimin durumu */
 export interface ModposState extends HistoryStore {
@@ -145,7 +161,7 @@ const PAY: [key: 'kart' | 'nakit' | 'yemek' | 'online' | 'diger', ad: string, al
  * geldiği gibi (oran oran; ciroyu tutmuyorsa yazılmaz, rapor %10 sayar; %20 hiç varsayılmaz). Ürün listesi biçimi
  * bozuksa alınmaz
  */
-export function modposDays(body: ModposBody, today: string): { gunler: HistoryDay[]; urunler?: HistoryProducts } {
+export function modposDays(body: ModposBody, today: string): { gunler: HistoryDay[]; urunler?: HistoryProducts; urunlerAylik?: HistoryMonthProducts[] } {
   const out = new Map<string, HistoryDay>();
   for (const d of body.days) {
     if (d.date >= today || (body.switchDay && d.date >= body.switchDay)) continue;
@@ -179,8 +195,18 @@ export function modposDays(body: ModposBody, today: string): { gunler: HistoryDa
   const u = body.urunler;
   // Adet ondalıklı gelebilir (lafmaliyet'te çift duyarlıklı): binde bire yuvarlanır. Toplam günlerin cirosuyla denetlenmez
   // (lafmaliyet'in listesi kuruşu kuruşuna tutmayabilir); yalnız biçimi bozuksa düşer
-  const urunler = u?.rows.length ? validProducts({ from: u.from, to: u.to, rows: u.rows.map((r) => [r.ad, r.boy ?? '', Math.round(r.adet * 1000) / 1000, kurus(r.tutar)]) }) : null;
-  return { gunler: [...out.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), ...(urunler ? { urunler } : {}) };
+  const rowsOf = (rows: ModposProductRow[]): HistoryProducts['rows'] => rows.map((r) => [r.ad, r.boy ?? '', Math.round(r.adet * 1000) / 1000, kurus(r.tutar)]);
+  const urunler = u?.rows.length ? validProducts({ from: u.from, to: u.to, rows: rowsOf(u.rows) }) : null;
+  // Ay listeleri: ay geçiş gününden ve bugünden önce bitmeli (AsilPOS'un günleriyle çift sayılmasın); aralığı ayın dışına
+  // taşan, satırı kalmayan ya da biçimi bozuk ay düşer. En yeni `HISTORY_MAX_MONTHS` ay (boyut sınırı; `validMonths`)
+  const urunlerAylik = validMonths(
+    (body.urunlerAylik ?? []).flatMap((m) => {
+      if (m.to >= today || (body.switchDay && m.to >= body.switchDay)) return [];
+      const one = validMonthProducts({ ay: m.ay, from: m.from, to: m.to, tam: m.tam, rows: rowsOf(m.rows) });
+      return one ? [one] : [];
+    }),
+  );
+  return { gunler: [...out.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), ...(urunler ? { urunler } : {}), ...(urunlerAylik.length ? { urunlerAylik } : {}) };
 }
 
 function saveFailure(now: number, message: string): never {
@@ -195,6 +221,8 @@ export interface ModposPullResult {
   from: string | null;
   to: string | null;
   products: number;
+  /** Ay ay ürün listesi sayısı (eski panelde 0) */
+  productMonths: number;
   /** İçerik değişti (Uzaktan'a giden günler yeniden gider) */
   changed: boolean;
 }
@@ -237,9 +265,10 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
   });
   if (parsed.data.days.length && !days.length) saveFailure(now, `ModPOS dönemi okunamadı: Asil yönetim panelinin günleri beklenen biçimde değil (days.0); önceki günler kaldı`);
   const products = modposProducts.safeParse(parsed.data.urunler);
-  const { gunler, urunler } = modposDays({ switchDay: parsed.data.switchDay, days, urunler: products.success ? products.data : null }, businessDate(now));
+  const { gunler, urunler, urunlerAylik } = modposDays({ switchDay: parsed.data.switchDay, days, urunler: products.success ? products.data : null, urunlerAylik: modposMonths(parsed.data.urunlerAylik) }, businessDate(now));
   const prev = modposState();
-  const changed = JSON.stringify([prev?.gunler ?? [], prev?.urunler ?? null]) !== JSON.stringify([gunler, urunler ?? null]);
+  // Ay listeleri de içeriktir: ilk kez gelince ya da değişince an değişir, Uzaktan'a giden günler yeniden bakılır
+  const changed = JSON.stringify([prev?.gunler ?? [], prev?.urunler ?? null, prev?.urunlerAylik ?? []]) !== JSON.stringify([gunler, urunler ?? null, urunlerAylik ?? []]);
   const next: ModposState = {
     v: 1,
     kaynak: HISTORY_SOURCE,
@@ -248,6 +277,7 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
     at: changed || !prev?.at ? now : prev.at,
     gunler,
     ...(urunler ? { urunler } : {}),
+    ...(urunlerAylik ? { urunlerAylik } : {}),
     switchDay: parsed.data.switchDay,
     pulledAt: now,
     checkedAt: now,
@@ -268,7 +298,7 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.modpos' });
   });
   fx.flush();
-  return { days: gunler.length, from: gunler[0]?.date ?? null, to: gunler.at(-1)?.date ?? null, products: urunler?.rows.length ?? 0, changed };
+  return { days: gunler.length, from: gunler[0]?.date ?? null, to: gunler.at(-1)?.date ?? null, products: urunler?.rows.length ?? 0, productMonths: urunlerAylik?.length ?? 0, changed };
 }
 
 /**
@@ -392,6 +422,8 @@ export function modposStatus(now = Date.now()) {
     from: s?.gunler[0]?.date ?? null,
     to: s?.gunler.at(-1)?.date ?? null,
     products: s?.urunler?.rows.length ?? 0,
+    /** Ay ay ürün listesi sayısı (yalnız ekleme) */
+    productMonths: s?.urunlerAylik?.length ?? 0,
     switchDay: s?.switchDay ?? null,
     error: s?.lastError ? { message: s.lastError, at: s.lastErrorAt ?? null } : null,
     ...modposOtoDurumu(now),

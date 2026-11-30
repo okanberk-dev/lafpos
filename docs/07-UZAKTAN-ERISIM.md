@@ -551,8 +551,12 @@ Kasa ikisini birleştirir (aynı tarihte lafmaliyet'inki geçer; `mergeHistory`,
 
 - **Kasanın kendi ekranları:** patron panelinin kıyası ve Raporlar › Ciro, Ürünler, Saatlik o günleri görür. Günler
   "ModPOS" etiketli (günlük grafiğin ipucunda ModPOS Z'siyle), ciro dökümüne indirimi, ciro dışı ve KDV'siyle girer;
-  ürün listesi Ürünler'de ayrı "ModPOS · indirim öncesi" kartı (yalnız dönemin hepsi seçiliyse; bir kısmı seçiliyse not;
-  AsilPOS ürün cirosuna eklenmez); İndirim ve İkram listeleri ModPOS günlerinin toplamını, İptal, Happy hour ve
+  ürün listesi Ürünler'de ayrı "ModPOS dönemi · indirim öncesi" kartı (AsilPOS ürün cirosuna eklenmez). Panel listeyi ay
+  ay veriyorsa (`urunlerAylik`, docs/03-ENTEGRASYON.md §4.5) seçilen aralığın tamamen kapsadığı aylar gösterilir ("Bu
+  ay", "Geçen ay"; birden çok ay (ad, boy) bazında toplanır), aralığın yalnız bir kısmını kestiği ay için tek satır not
+  ("ModPOS ürünleri ay ay tutulur; Kasım için aralığı ayın tamamına genişletin"); vermiyorsa (eski panel) dönem bloğu
+  yalnız dönemin hepsi seçiliyse, bir kısmı seçiliyse not. Kural kasada ve Uzaktan'da tek işlev (shared/gecmis.ts
+  `historyProductsBlock`); İndirim ve İkram listeleri ModPOS günlerinin toplamını, İptal, Happy hour ve
   Adisyonlar yalnız notu söyler (kalem ve adisyon kaydı yok; Adisyonlar fiş sayısını yazar). Saatlik'e kapanış dakikası
   olmayan gün girmez (gün sayısına ve haftanın günü ortalamasına da); Paket platformlarının payı AsilPOS günlerinin
   cirosundandır. Bugünü içeren dönemin "aynı saate kadar" kıyasında kesimden önce biten geçmiş günü bütün sayılır, kesimi
@@ -568,7 +572,14 @@ Kasa ikisini birleştirir (aynı tarihte lafmaliyet'inki geçer; `mergeHistory`,
   ürün listesi `urunler` alanında gider: bloğun dönemindeki her geçmiş günü dönemi ve dönemin geçmiş günü sayısını (`n`)
   taşır, satırları yalnız bloğun son geçmiş günü (liste her gün anahtarında kopyalanmaz: 400 gün × 500 satır uzun dönemin
   MGET'ini şişirirdi; bulut biçimini doğrular). Uzaktan Ürünler bloğu, seçilen dönem onu kapsıyor, `n` günün hepsi ve
-  satırları taşıyan gün raporda duruyorsa ürün ürün gösterir, değilse not. lafmaliyet'te silinen ya da başka güne taşınan gün Uzaktan'da kalmaz: önceki bakışta
+  satırları taşıyan gün raporda duruyorsa ürün ürün gösterir, değilse not. Ay listeleri (yalnız ekleme) `urunlerAy`
+  alanında aynı kuralla gider: ayın listesindeki her geçmiş günü ayı, aralığı, `tam`'ı ve ayın giden geçmiş günü
+  sayısını (`n`, 1–31) taşır, satırları yalnız ayın son geçmiş günü (ay başına en çok 500 satır; en kötü durumda dönem
+  ve ay satırlarını birlikte taşıyan gün ~170 KB, bulutun 256 KB'lık gün sınırının altında; gerçekçi 5 ay × 150 satır
+  toplam ~45 KB). Bulut işaretin biçimini ve günün ayına ait olduğunu doğrular (`validPushedMonth`); Uzaktan Raporlar ›
+  Ürünler ayı yalnız seçilen dönem ayın aralığını kapsıyor, aynı aralığı taşıyan `n` gün ve satırlı gün raporda
+  duruyorsa gösterir (`pushedHistoryMonths`), kural kasayla aynı (`historyProductsBlock`). Eski Uzaktan alanı yok sayar;
+  eski kasanın günü işaretsizdir, dönem bloğunun kuralı geçer. lafmaliyet'te silinen ya da başka güne taşınan gün Uzaktan'da kalmaz: önceki bakışta
   geçmiş günü olarak giden tarih kayıttan çıkınca yerine satışsız gün raporu (`n: 0`; o tarihte artık AsilPOS günü varsa
   onun raporu) gider. Böylece geçmiş bulutta başka bir dükkânın anahtarında dursa ya da hiç yüklenmemiş olsa da "Geçen
   hafta" ModPOS günlerini gösterir; "Denemeyi bitir"den önce itilmiş eski deneme raporunun yerine geçer (yeni an).

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray } from 'drizzle-orm';
 import { odenmezByPerson } from '@shared/comp';
 import { type CrossPay, type PrepDone, prepFrom } from '@shared/remote-calc';
-import { type HistoryDay, historyProductsShown, historyProductsView, historyReport, historySpan, mergeHistoryStats } from '@shared/gecmis';
+import { type HistoryDay, historyProductsBlock, historyProductsShown, historyReport, historySpan, mergeHistoryStats } from '@shared/gecmis';
 import { type PatronStats, statsDates } from '@shared/today-stats';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { netOfKdv, percentOf, tl } from '@shared/money';
@@ -287,15 +287,18 @@ function historySales(d: HistoryDay, cutoffMs: number | null): { netSales: numbe
 }
 
 /**
- * Geçmişin dönem ürün listesi (indirim öncesi, ürün ürün; AsilPOS ürünlerine karışmaz): dönem bloğun bütün günlerini
- * kapsıyor ve o günlerin hepsi raporda geçmiş günü olarak duruyorsa satırlarıyla (`covered`), yalnız bir kısmını
- * kapsıyorsa not; kesişmiyorsa yok
+ * Geçmişin ürün listesi (indirim öncesi, ürün ürün; AsilPOS ürünlerine karışmaz), kural shared/gecmis.ts
+ * `historyProductsBlock` (Uzaktan'la aynı). Ay ay listeler varsa: aralığın tamamen kapsadığı aylar satırlarıyla (birden
+ * çoksa toplanır), ayın bir kısmını kesen aralıkta o ay için not; ayın bir günü raporda geçmiş günü değilse (AsilPOS
+ * günüyle değişti) not. Yoksa (eski panel) ya da aralık hiçbir ayla kesişmiyorsa dönem bloğu: bütün günlerini kapsıyor ve o günlerin hepsi raporda geçmiş günü
+ * olarak duruyorsa satırlarıyla (`covered`), yalnız bir kısmını kapsıyorsa not; kesişmiyorsa yok
  */
 function historyBlock(range: Range, hist: HistoryIn | null) {
-  if (!hist?.urunler) return null;
-  const shown = historyProductsShown(hist.urunler, range, hist.inRange, hist.days.map((d) => ({ date: d.date, kaynak: hist.kaynak })));
-  if (!shown) return null;
-  return shown === 'tam' ? { ...historyProductsView(hist.urunler, hist.kaynak), covered: true as const } : { kaynak: hist.kaynak, from: hist.urunler.from, to: hist.urunler.to, covered: false as const };
+  if (!hist?.urunler && !hist?.urunlerAylik?.length) return null;
+  const used = hist.days.map((d) => ({ date: d.date, kaynak: hist.kaynak }));
+  const shown = hist.urunler ? historyProductsShown(hist.urunler, range, hist.inRange, used) : null;
+  const months = hist.urunlerAylik?.map((m) => ({ ...m, ok: historyProductsShown(m, range, hist.inRange, used) === 'tam' }));
+  return historyProductsBlock(hist.kaynak, range, hist.urunler && shown ? { block: hist.urunler, shown } : null, months);
 }
 
 // ─── Ürün ve kategori ───────────────────────────────────────────────────────
