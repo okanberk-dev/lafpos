@@ -118,6 +118,9 @@ function handleChunk(qc: QueryClient, chunk: string) {
   // Yazarkasa takıldı ya da çıktı: telefondan alınan yemek kartının cihaza gidip gitmeyeceği cihazın uygulama listesine
   // bağlı (açılış verisinin `mealMethods`'u; docs/04-YAZARKASA.md §10), ödeme penceresi bayat kararla açılmasın
   if (e.topic === 'okc' && e.kind === 'okc.device') qc.invalidateQueries({ queryKey: ['bootstrap'] });
+  // Cihaz gün sonu sonucu (belirsiz kaldı, doğrulandı, elle alındı): "gün kapanınca Pavo alacak mı" kararı değişir
+  // (açılış verisinin `autoEod`'u), kapanış ekranı bayat kararla açılmasın
+  if (e.topic === 'okc' && e.kind === 'okc.eod') qc.invalidateQueries({ queryKey: ['bootstrap'] });
   if (e.orderId) qc.invalidateQueries({ queryKey: ['order', e.orderId] });
   for (const fn of listeners) fn(e);
 }

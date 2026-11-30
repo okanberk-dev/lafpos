@@ -1279,6 +1279,18 @@ export function autoEodExpected(dayId: string): boolean {
 }
 
 /**
+ * Açılış verisi için (`integrations.okc.autoEod`): gün kapanınca Pavo'nun banka gün sonu kendiliğinden alınacak mı,
+ * alınmayacaksa neden. `autoEodExpected` ile aynı engeller; tek fark cihazın o anki "meşgul" hali sayılmaz (geçici:
+ * kapanışa dek değişir, açılış verisi her çağrıda titremesin). Bağlantı Pavo değilse null (karar yok)
+ */
+export function autoEodForecast(dayId: string): { expected: boolean; reason: string | null } | null {
+  if (getSettings().okcProvider !== 'pavo') return null;
+  const blocker = eodBlocker(true);
+  const why = blocker && blocker.code !== 'okc_busy' ? blocker : autoEodHeld(dayId);
+  return { expected: !why, reason: why?.message ?? null };
+}
+
+/**
  * Gün sonu gönderilmeden hemen önce: "sürüyor" kaydı (son sonuç ve günün kaydı). Süreç gün sonu sürerken kapanırsa
  * açılışta belirsiz olur (`recoverDeviceEod`); denetim kaydı sonuçla yazılır
  */

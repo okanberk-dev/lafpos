@@ -20,7 +20,7 @@ import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/d
 import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
-import { BanknoteRows, signedTL, SlipCounts, withBanknote } from './CashCount';
+import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
 import { type DayCloseMove, type Movement } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
@@ -497,7 +497,13 @@ export function DayCloseFlow({
               </Notice>
             )}
             {device === 'token' && <BekoNotice photo={ladminPush} />}
-            {device === 'pavo' && <p className="text-pretty text-sm text-muted">Banka gün sonunu Pavo alacak</p>}
+            {device === 'pavo' && boot.integrations.okc.autoEod === true && <p className="text-pretty text-sm text-muted">Banka gün sonunu Pavo alacak</p>}
+            {device === 'pavo' && boot.integrations.okc.autoEod !== true && (
+              <p className="text-pretty text-sm text-muted">
+                {PAVO_MANUAL_TEXT}
+                {boot.integrations.okc.autoEodReason ? ` (${boot.integrations.okc.autoEodReason})` : ''}
+              </p>
+            )}
             <Field label={reasonAsked ? 'Farkın nedeni' : 'Not'} hint={reasonAsked ? 'zorunlu' : 'isteğe bağlı'} error={reasonAsked && !d.note.trim() ? reasonAsked : null}>
               <Input ref={noteRef} value={d.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder="Ör. kart slipinde 1 işlem eksik" />
             </Field>

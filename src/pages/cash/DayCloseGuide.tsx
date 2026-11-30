@@ -16,7 +16,7 @@ export const DAY_CLOSE_STEPS: { title: string; detail: string }[] = [
   // Teslimden önce sayılır (30 Kasım 2026): bütün nakit bir kez sayılır, teslim edilecek para sonra seçilir
   { title: 'Çekmecedeki nakdi sayın', detail: '“Kasayı say” adımında çekmecedeki bütün nakdi (akşam teslim edilecek para da dahil) sayıp toplamı yazın. Şimdi sayılamıyorsa “Şimdi sayamıyorum”; sayımı yönetici sonra girer.' },
   // Pavo bağlı kasada kart slibi elle girilmez: cihaz banka gün sonunu kapanışta kendisi alır
-  { title: 'Kart slibinin toplamını girin', detail: 'Beko yazarkasalı kasada banka gün sonu slibindeki kart toplamını “Kasayı say” adımında kendi satırına yazın. Pavo bağlı kasada yazılmaz: Pavo banka gün sonunu gün kapanınca kendisi alır.' },
+  { title: 'Kart slibinin toplamını girin', detail: 'Beko yazarkasalı kasada banka gün sonu slibindeki kart toplamını “Kasayı say” adımında kendi satırına yazın. Pavo bağlı kasada, Pavo gün sonunu kendiliğinden alacaksa yazılmaz (ekran söyler: Pavo banka gün sonunu gün kapanınca kendisi alır); almayacaksa (ayar kapalı, cihaz eşleşmemiş vb.) cihazdan elle alıp slibi yazın.' },
   // İki yol (29 Kasım 2026): yemek kartı yazarkasa POS'tan da telefondaki üye işyeri uygulamasından da alınabilir
   // (Yönetim › Ödeme türleri › Tahsilat yolu); satır hangisi olduğunu söyler ("Slip" ya da "Telefondaki uygulamanın toplamı")
   {

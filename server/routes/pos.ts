@@ -14,7 +14,7 @@ import { afterDelivery } from '../delivery/service';
 import { bootstrap } from '../services/bootstrap';
 import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floor';
-import { closedOrderDetail, closedOrders, kitchenHistory } from '../services/history';
+import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
 import { setOptionSoldOut } from '../services/menu';
 import * as orders from '../services/orders';
 import { linkRoom, startRoom, stopRoom } from '../services/rooms';
@@ -58,6 +58,12 @@ posRoutes.get('/orders', (c) => {
       limit: z.coerce.number().int().min(1).max(500).default(100),
     }),
   );
+  const user = c.get('user');
+  // Geçmiş günlerin adisyonları kalem ve toplamlarıyla yalnız rapor yetkisiyle (`/history/orders` ile aynı kural): personel
+  // bugünün açık ve kapananlarını görür; başka bir gün (`dayId`) ya da açık gün yokken bütün geçmiş rapor.gor ister
+  const days = todayDays(db);
+  const reporter = can(user, 'rapor.gor');
+  if (q.dayId && !days.ids.includes(q.dayId)) requirePermission(user, 'rapor.gor');
   const conds = [];
   if (q.ready) {
     // Siparişler › Açık'ın önce ödenmiş satışları: son 30 dakikada hazır olup teslim edilmemiş, açık günün; açık gün
@@ -72,6 +78,11 @@ posRoutes.get('/orders', (c) => {
   if (q.status !== 'acik' && !q.dayId) {
     const day = orders.getOpenDay(db);
     if (day) conds.push(eq(schema.orders.dayId, day.id));
+    // Açık gün yokken süzgeç eskiden hiç eklenmiyordu: rapor yetkisiz kullanıcı bugünün iş tarihindeki günlerle sınırlı
+    else if (!reporter) {
+      if (!days.ids.length) return c.json([]);
+      conds.push(inArray(schema.orders.dayId, days.ids));
+    }
   }
   const rows = db
     .select()
@@ -80,11 +91,18 @@ posRoutes.get('/orders', (c) => {
     .orderBy(desc(schema.orders.openedAt))
     .limit(q.limit)
     .all();
-  const user = c.get('user');
   return c.json(rows.map((r) => blindOrder(user, orderToDTO(db, r))));
 });
 
-posRoutes.get('/orders/:id', (c) => c.json(dto(c, c.req.param('id'))));
+posRoutes.get('/orders/:id', (c) => {
+  const id = c.req.param('id');
+  // Kapanmış adisyon bugünün dışındaki güne aitse rapor yetkisi ister (`closedOrderDetail` ile aynı kural); açık
+  // adisyon (satış sürüyor) her zaman okunur
+  const row = db.select({ dayId: schema.orders.dayId, status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, id)).get();
+  const user = c.get('user');
+  if (row && row.status !== 'acik' && !can(user, 'rapor.gor') && !todayDays(db).ids.includes(row.dayId)) requirePermission(user, 'rapor.gor');
+  return c.json(dto(c, id));
+});
 
 posRoutes.post('/orders', async (c) => {
   // Lisans kapalıysa yeni adisyon açılmaz (Merkez); açık adisyonun tahsilatı sürer

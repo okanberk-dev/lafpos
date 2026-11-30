@@ -367,9 +367,10 @@ describe('Gün sonu akışı: arayüz', () => {
   it('Marina (Pavo): kart satırı elle istenmez, bilgi satırı; yemek kartı satırı kalır; Tuzla (Token): Beko slibi adıyla', async () => {
     const { SlipCounts, PAVO_CARD_TEXT, BEKO_SLIP_TEXT } = (await load('src/pages/cash/CashCount.tsx')) as { SlipCounts: FC<Record<string, unknown>>; PAVO_CARD_TEXT: string; BEKO_SLIP_TEXT: string };
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    // Pavo'da kart satırını gizleyen sunucunun kararıdır (`autoEod`, tests/pavo-gun-sonu-karar.test.ts): burada gün sonu gidecek
     const render = (provider: string) => {
       const qc = new QueryClient();
-      qc.setQueryData(['bootstrap'], { ...h.boot, integrations: { ...h.boot.integrations, okc: { ...h.boot.integrations.okc, provider } } });
+      qc.setQueryData(['bootstrap'], { ...h.boot, integrations: { ...h.boot.integrations, okc: { ...h.boot.integrations.okc, provider, ...(provider === 'pavo' ? { autoEod: true } : {}) } } });
       return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(SlipCounts, { summary: null, value: emptyCount(), onChange: () => {} })));
     };
     const card = h.boot.paymentMethods.find((m) => m.zField === 'card')!;

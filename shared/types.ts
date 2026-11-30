@@ -350,6 +350,14 @@ export interface BootstrapDTO {
        * aracına eşlenenler; Token'da hepsi (cihaz operatörü sorar ya da eşlenen uygulamayı açar). Eski sunucu göndermez
        */
       mealMethods?: string[];
+      /**
+       * Yalnız Pavo bağlıyken ve gün açıkken: gün kapanınca Pavo'nun banka gün sonu kendiliğinden alınacak mı (sunucunun
+       * kararı: `autoEodExpected` ile aynı engeller, cihazın geçici meşguliyeti hariç). Yalnız `true` iken kapanış ekranı
+       * kart slibini istemez ve "Pavo alacak" der; `false` ya da yok: kart slibi satırı görünür. Eski sunucu göndermez
+       */
+      autoEod?: boolean;
+      /** `autoEod` false iken kısa neden (ayar kapalı, kurulum modu, cihaz eşleşmemiş, önceki gün sonu belirsiz, gün sonu zaten alınmış) */
+      autoEodReason?: string;
     };
     /** Kasa bilgisayarında fiş yazıcısı bulundu (Windows kasa kısayolu bildirdi): ödeme sonrası fişler sessiz basılır */
     receiptPrinter: boolean;
