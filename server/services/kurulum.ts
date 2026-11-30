@@ -26,7 +26,7 @@ export interface SetupStep {
 
 export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
   const s = getSettings();
-  const fromSite = db.select({ id: schema.products.id }).from(schema.products).where(isNotNull(schema.products.extId)).all().length;
+  const fromSite = db.select({ id: schema.products.id }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all().length;
   const tables = db.select({ kind: schema.tables.kind }).from(schema.tables).all().filter((t) => t.kind !== 'oda').length;
   const users = db.select({ pinHash: schema.users.pinHash, active: schema.users.active, role: schema.users.role }).from(schema.users).all().filter((u) => u.active);
   const sample = new Set(DEMO_USERS.map((u) => hashPin(u.pin)));

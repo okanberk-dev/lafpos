@@ -52,6 +52,7 @@ export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
       portionsLeft: p.portionsLeft,
       extSource: p.extSource ?? null,
       extId: p.extId,
+      siteMenuId: p.siteMenuId,
       posName: p.posName,
       ...(withCost ? { cost: p.cost } : {}),
       optionGroupIds: byProduct.get(p.id) ?? [],

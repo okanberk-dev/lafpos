@@ -16,6 +16,7 @@ hiç istek atmaz; kasa ModPOS'ken laffogato ve lafmaliyet bugünkü gibi çalı�
 | Seçenekler (süt, kavrum, şurup, ekstra shot, şeker) ve fiyatları | laffogato (kod sabiti; panelde düzenlenmez, site koduyla değişir) | menüyle birlikte gelir, salt okunur; kasaya özel seçenek AsilPOS'ta yerel gruptur. Seçeneğin kasadaki Tükendi'si (`option_items.soldOut`) yalnız AsilPOS'ta, siteye gitmez (§2.3 Seçenek tükendi) |
 | POS'a özel alanlar: istasyon, kısa ad, düğme rengi, POS sırası, gizli, porsiyon sayacı, `posName` | AsilPOS | senkron dokunmaz |
 | POS'a özel ürünler (karaoke saati, kampanya) | AsilPOS | `extSource` boş |
+| Ürünün laffogato.net kimliği (`mnu-0011`) | laffogato | `products.site_menu_id`: ürünü kim yönetirse yönetsin (`extSource`: `laffogato`, ileride `panel`, ya da boş) siteyle ilgili her eşleşme bu sütunla yapılır (§2.2 "Site kimliği"); dolu olanlar tekildir |
 | Reçete, hammadde, maliyet, stok, tedarikçi, cari, kasa raporu | lafmaliyet | AsilPOS kopyalamaz |
 | Masa, adisyon, ödeme, gün sonu, personel PIN'leri | AsilPOS | |
 | Online sipariş (uygulama, web, masa QR) | laffogato (şubeli; §2 "Şube") | kasanın şubesinin siparişleri bar ekranında gösterilir, aşaması geri yazılır, tahsil edilmez; başka şubenin siparişi gelmez |
@@ -163,7 +164,7 @@ olmayan eski kayıt şubesiz adresindir): yoklama onu yalnız aynı şubenin adr
 | Site alanı | AsilPOS alanı | Kural |
 | --- | --- | --- |
 | `categories[].key` | `categories.extKey` | 12 sabit kategori; `title` → ad |
-| `items[].id` (`mnu-0011`) | `products.extId`, `extSource = 'laffogato'` | tekil |
+| `items[].id` (`mnu-0011`) | `products.extId`, `extSource = 'laffogato'`; kopyası `products.site_menu_id` | `(extSource, extId)` tekil; `site_menu_id` dolu olanlarda tekil |
 | `name` | `name` | |
 | `description` | `description` | |
 | `priceMinor` | `price` | M ya da tek boy, kuruş, KDV dahil |
@@ -172,6 +173,35 @@ olmayan eski kayıt şubesiz adresindir): yoklama onu yalnız aynı şubenin adr
 | `image` | `image` | sürümlü mutlak adres |
 | `allergens`, `tags` | `allergens`, `tags` | |
 | `customization.milks/roasts/syrups/extraShotMinor/sugarMax` | `option_groups` + `option_items` (`extKey`: `milk`, `roast`, `syrup`, `extraShot`, `sugar`; kalem `code`: site kimliği) | `dessert`, `snack`, `extras` kategorilerindeki ürünlere bağlanmaz (sitenin `NON_CUSTOMIZABLE_CATEGORIES` kuralı) |
+
+**Site kimliği (`products.site_menu_id`; 30 Kasım 2026).** Ürünün iki ayrı sorusu iki ayrı sütundadır: "bu ürünü kim
+yönetiyor" (`extSource` + `extId`: `laffogato`, menü Asil yönetim panelinden alınınca `panel`, kasada açılanda boş) ve
+"bu ürün laffogato.net'te hangi kalem" (`site_menu_id`). Siteyle ilgili her eşleşme ikincisine bakar:
+
+- online sipariş kalemi (`lines[].menuItemId`) kasadaki ürünü `site_menu_id` ile bulur;
+- kasada satılan kalemin `order_items.ext_product_id`'si satış anında `site_menu_id`'den dondurulur; gün sonu satırının
+  `siteMenuId`'si ve `slot`'u (§4) ile maliyet (§4.1) bunu okur;
+- Tükendi / Satışa aç ve porsiyon sayacının siteye yazımı (`POST /api/panel/menu`, giden kutusunun anahtarı
+  `menu:<site kimliği>`) `site_menu_id`'yi gönderir; boşsa ürün "siteye bağlı değil"dir, istek gitmez;
+- eklerin (shot, şurup, süt) site kimlikleri, seçenek profili, CDN bayatlık denetimi, "Menü siteden geldi" adımının
+  sayısı ve satış adı çakışması denetimi de bu sütunla.
+
+Site eşitlemesi yalnız `extSource = 'laffogato'` ürünleri okur ve yazar; ürünü açarken ve her güncellemede
+`site_menu_id`'yi kalemin kimliğiyle yazar. Kalemin kimliğini başka kaynaktan bir ürün taşıyorsa (kaynağı `panel` olan
+ürün) eşitleme o ürüne dokunmaz, önizlemede "yeni ürün" saymaz ve ikizini açmaz; aynı `site_menu_id` ikinci bir üründe
+veritabanında da reddedilir (`products_site_menu_idx`, boşlar sayılmaz). Bu sürümden önce kurulmuş kasada sütun göçle
+boş gelir; sunucu her açılışta siteden gelen ürünlerde boş olanı `ext_id`'den doldurur (`server/db/site-kimligi.ts`: tek
+işlem, ikinci açılışta yazacak satır yoktur; tarayıcı demosu ve testler aynı yoldan). Kasa bir önceki sürüme dönerse
+sütunlar yerinde ve zararsız durur (eski sürüm onları okumaz, yeni ürünü boş `site_menu_id` ile açar); yeniden
+güncellenince açılış onları da doldurur. `ext_rev` (panel kaleminin son uygulanan sürümü) ve `ext_removed_at` (şubenin
+menüsünden kaldırıldı) bu sürümde yalnız sütundur, hiçbir kod yazmaz ve okumaz: menünün panelden alınmasının sonraki
+adımları içindir. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır (isteğe bağlı alan; arayüz alan
+yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır: `shared/urun-kaynagi.ts`). AsilPOS Uzaktan'a giden özet
+aynı ürün verisini taşıdığı için (`server/sync/cloud.ts` › `buildSnapshot`, `bootstrap.products[]`) alan oraya da
+eklenir: yalnız ekleme, değeri `extId` ile aynı, bulut gövdeyi şemasız saklar ve eski alanların hiçbiri değişmez.
+Güncellemeden sonraki ilk özette açılış verisinin içerik özeti bir kez değişir, açık Uzaktan oturumları açılış verisini
+bir kez yeniden çeker (docs/07-UZAKTAN-ERISIM.md). Siteye ve panele giden gövdelere alan eklenmedi. Bugün görünen hiçbir
+davranış değişmez: her siteden gelen üründe `site_menu_id = ext_id`.
 
 Elle "Siteyle eşitle" önce **önizleme** gösterir: yeni ürün, fiyatı değişen, adı değişen, KDV'si değişen, siteden
 kalkan, yeniden satışa çıkan; onaylanınca uygular. Otomatik senkron önizlemesiz uygular. İkisi de tek veritabanı
@@ -427,7 +457,7 @@ boş gönderildi ve varsayılanı tükendiyse 409 `option_sold_out` ("Yulaf tük
 gelen ödenmiş sipariş ve paket platformu siparişi reddedilmez.
 
 **Porsiyon:** siteye bağlı ürünün porsiyonu bitince Tükendi yazımı adisyon kalemiyle aynı işlemde giden kutusuna
-girer (`outbox`: target `laffogato`, kind `menu.isActive`, ürün başına tek kayıt `menu:<extId>`, son istenen durum) ve
+girer (`outbox`: target `laffogato`, kind `menu.isActive`, ürün başına tek kayıt `menu:<site kimliği>` (`products.site_menu_id`), son istenen durum) ve
 hemen gönderilir. Hazırlanmadan iptal edilen kalemle porsiyonu sıfırdan dönen ürün yerelde açılır, aynı kayda
 "Satışta" yazımı girer (bekleyen Tükendi'nin yerini alır). Gönderilemeyen yazım artan beklemeyle yeniden denenir;
 site 404 dönerse (kalem sitede yok) yazım tamamlanmış sayılır, 400/403/409/413/422 dönerse "site reddetti, yeniden

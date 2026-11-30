@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import { db, schema, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { requireSiteLinked } from './laffogato-link';
@@ -66,7 +66,8 @@ export async function runMenuSync(opts: {
         const keep = panelError !== null;
         const held = keep ? new Set<string>() : settleSiteWrites(db, panel);
         const preview = previewMenu(db, fetched.menu, { panel, keep, held });
-        const stale = cdnStale(db.select({ extId: schema.products.extId }).from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all(), fetched.menu, panel);
+        // Kasada olan site kalemleri site kimliğiyle sayılır (ürünü kim yönetirse yönetsin)
+        const stale = cdnStale(db.select({ extId: schema.products.siteMenuId }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all(), fetched.menu, panel);
         const warning = panelError ? `Satışta ve fiyat bilgisi alınamadı, ürünlerin Satışta durumu ve fiyatı değişmedi: ${panelError}` : null;
         if (!opts.apply) return { status: 'onizleme' as const, preview, ...(warning ? { warning } : {}) };
         const fx = new Effects();

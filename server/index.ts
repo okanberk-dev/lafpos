@@ -2,6 +2,7 @@ import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { createApp } from './app';
 import { runMigrations, sqlite } from './db/client';
+import { fillSiteMenuIds } from './db/site-kimligi';
 import { seedIfEmpty } from './db/seed';
 import { upgradeRoleSets, upgradeStoredSettings } from './lib/settings';
 import { eskiKasaSubesiniYaz } from './lib/sube';
@@ -14,6 +15,10 @@ import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
 import { posEnv } from '@shared/pos-env';
 
 runMigrations();
+// Bu sürümden önce kurulmuş kasada siteden gelen ürünlerin site kimliği kendi sütununa kopyalanır (bir kez; sonraki
+// açılışlarda yazacak satır kalmaz). Site kimliğini okuyan her şeyden (seçenek profili, eşitleme, satış) önce
+const siteKimligi = fillSiteMenuIds();
+if (siteKimligi) console.log(`Ürünlerin site kimliği ayrı sütuna yazıldı: ${siteKimligi} ürün`);
 // Çok şubeli sürümden önce kurulmuş kasa (geçmişi var, şube satırı yok) eski varsayılan şubesiyle sürer: `marina`.
 // Veritabanı başına bir kez: yeni kasanın sonraki açılışları dokunulmaz (şubesi ladmin kurulumundan)
 if (eskiKasaSubesiniYaz()) console.log('Şube kimliği eski varsayılandan kalıcı yazıldı: marina');

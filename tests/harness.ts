@@ -18,6 +18,8 @@ export async function startApp(extraEnv: Record<string, string> = {}, opts: { br
   const { seedIfEmpty } = await import('../server/db/seed');
   const { createApp } = await import('../server/app');
   runMigrations();
+  // Sunucu açılışı gibi (server/index.ts): boş veritabanında yazacak satır yoktur
+  (await import('../server/db/site-kimligi')).fillSiteMenuIds();
   seedIfEmpty();
   // Testlerin kasası Marina'nınki (şubesi belli, çok şubeli sürümden önceki gibi); `branch: null` şubesiz yeni kasayı dener
   if (opts.branch !== null) (await import('../server/lib/settings')).updateSettings({ branchId: opts.branch ?? 'marina' });

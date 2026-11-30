@@ -9,7 +9,7 @@ import { SITE_AKTOR } from '@shared/eski-adlar';
 
 /**
  * Siteye giden Satışta yazımları (`POST /api/panel/menu`). Porsiyon sayacının değiştirdiği Satışta bilgisi giden
- * kutusunda bekler (`outbox`: target 'laffogato', kind 'menu.isActive', tekil anahtar `menu:<extId>`, son istenen
+ * kutusunda bekler (`outbox`: target 'laffogato', kind 'menu.isActive', tekil anahtar `menu:<site kimliği>`, son istenen
  * durum): son porsiyonu satılan ürün sitede de Tükendi olur, hazırlanmadan iptal edilen kalemle porsiyonu geri dönen
  * ürün sitede yeniden satışa açılır. İnternet yokken satış durmaz, gönderilemeyen yazım kaybolmaz, artan beklemeyle
  * yeniden denenir. Ürün bu arada başka yoldan açılır ya da kapanırsa kayıt düşer. Elle "Tükendi / Satışa aç" önce
@@ -92,27 +92,27 @@ export function withSiteMenuLock<T>(fn: () => Promise<T>): Promise<T> {
  * koyar; çağıranın işleminde (adisyon kalemiyle ya da ürünün yazımıyla tek işlem). Aynı ürünün bekleyen yazımının
  * yerini alır: siteye yalnız son istenen durum gider. Yeni kayıt sona girer: kutu kayıt sırasıyla gönderilir.
  */
-export function enqueueSiteAvailability(t: Tx | DB, p: { extSource: string | null; extId: string | null }, active: boolean, actor = `${SITE_AKTOR} porsiyon`): boolean {
-  if (!siteSigned() || p.extSource !== 'laffogato' || !p.extId) return false;
-  const key = keyOf(p.extId);
+export function enqueueSiteAvailability(t: Tx | DB, p: { siteMenuId: string | null }, active: boolean, actor = `${SITE_AKTOR} porsiyon`): boolean {
+  if (!siteSigned() || !p.siteMenuId) return false;
+  const key = keyOf(p.siteMenuId);
   const now = Date.now();
   t.delete(schema.outbox).where(and(eq(schema.outbox.target, 'laffogato'), eq(schema.outbox.dedupeKey, key), isNull(schema.outbox.sentAt))).run();
   t.insert(schema.outbox)
-    .values({ target: 'laffogato', kind: 'menu.isActive', dedupeKey: key, payload: { id: p.extId, isActive: active, actor: actor.slice(0, 80) }, createdAt: now, nextAttemptAt: now })
+    .values({ target: 'laffogato', kind: 'menu.isActive', dedupeKey: key, payload: { id: p.siteMenuId, isActive: active, actor: actor.slice(0, 80) }, createdAt: now, nextAttemptAt: now })
     .run();
   return true;
 }
 
 /** Porsiyonu biten siteye bağlı ürünün Tükendi'si */
-export const enqueueSiteSoldOut = (t: Tx | DB, p: { extSource: string | null; extId: string | null }) => enqueueSiteAvailability(t, p, false);
+export const enqueueSiteSoldOut = (t: Tx | DB, p: { siteMenuId: string | null }) => enqueueSiteAvailability(t, p, false);
 
 /**
  * Ürünün Satışta bilgisi siteye doğrudan yazıldı (elle Tükendi ya da Satışa aç, porsiyon dolduruldu): aynı ürünün
  * bekleyen yazımı (hangi yönde olursa olsun) eskidi, düşer
  */
-export function dropSiteSoldOut(t: Tx | DB, extId: string | null) {
-  if (!extId) return;
-  t.delete(schema.outbox).where(and(eq(schema.outbox.target, 'laffogato'), eq(schema.outbox.dedupeKey, keyOf(extId)), isNull(schema.outbox.sentAt))).run();
+export function dropSiteSoldOut(t: Tx | DB, siteMenuId: string | null) {
+  if (!siteMenuId) return;
+  t.delete(schema.outbox).where(and(eq(schema.outbox.target, 'laffogato'), eq(schema.outbox.dedupeKey, keyOf(siteMenuId)), isNull(schema.outbox.sentAt))).run();
 }
 
 /**
@@ -175,7 +175,7 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
     }
     const payload = row.payload as { id: string; isActive: boolean; actor: string };
     // Ürün bu arada başka yoldan açıldı ya da kapandı (porsiyon doldu, yönetici açtı, site kapattı): yazım eskidi
-    const p = db.select({ active: schema.products.active }).from(schema.products).where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, payload.id))).get();
+    const p = db.select({ active: schema.products.active }).from(schema.products).where(eq(schema.products.siteMenuId, payload.id)).get();
     if (!p || p.active !== payload.isActive) {
       db.delete(schema.outbox).where(eq(schema.outbox.id, row.id)).run();
       continue;
@@ -212,7 +212,7 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
             const closed = t
               .update(schema.products)
               .set({ active: false, soldOutBy: 'site', updatedAt: Date.now() })
-              .where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, payload.id), eq(schema.products.active, true)))
+              .where(and(eq(schema.products.siteMenuId, payload.id), eq(schema.products.active, true)))
               .returning({ id: schema.products.id, name: schema.products.name })
               .all();
             for (const p of closed) {

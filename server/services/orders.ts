@@ -473,7 +473,8 @@ export function addItems(
         sentAt: now,
         servedAt: stationId ? null : now,
         isService: p.isService,
-        extProductId: p.extSource === 'laffogato' ? p.extId : null,
+        // Site kimliği satış anında dondurulur: gün sonu satırı ve maliyet bunu okur (ürünün kaynağı sonradan değişse de)
+        extProductId: p.siteMenuId,
         posName: posNameFor(p, size),
         createdBy: actor.user.id,
         createdAt: now,
@@ -592,7 +593,7 @@ function releasePortions(t: Tx, fx: Effects, userId: string, lines: { productId:
   for (const l of lines) {
     if (!l.productId) continue;
     const p = t
-      .select({ portionsLeft: schema.products.portionsLeft, extSource: schema.products.extSource, extId: schema.products.extId })
+      .select({ portionsLeft: schema.products.portionsLeft, siteMenuId: schema.products.siteMenuId })
       .from(schema.products)
       .where(eq(schema.products.id, l.productId))
       .get();

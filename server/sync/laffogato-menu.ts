@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { tl } from '@shared/money';
 import { type DB, schema, type Tx } from '../db/client';
@@ -329,6 +329,16 @@ export function cdnStale(local: { extId: string | null }[], menu: SiteMenu, pane
   return stale.sort();
 }
 
+/**
+ * Site kimliğini site eşitlemesinin yönetmediği bir ürün taşıyorsa (kaynağı Asil yönetim paneli ya da yerel) o kalemin
+ * kimlikleri. Eşitleme böyle bir kalem için ürün açmaz, o ürüne de dokunmaz: aynı site kalemi kasada iki ürün olmaz
+ * (`products_site_menu_idx` zaten reddeder; burada eşitleme hata vermeden atlar).
+ */
+function siteIdsOfOtherSources(t: Tx | DB): Set<string> {
+  const rows = t.select({ id: schema.products.siteMenuId, source: schema.products.extSource }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all();
+  return new Set(rows.filter((r) => r.source !== 'laffogato').map((r) => r.id!));
+}
+
 export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu | AvailabilityRule | null = null): MenuPreview {
   const rule: AvailabilityRule = panelOrRule instanceof Map || panelOrRule === null ? { panel: panelOrRule } : panelOrRule;
   const panel = rule.panel;
@@ -338,11 +348,14 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
   const cats = new Set(t.select({ k: schema.categories.extKey }).from(schema.categories).where(eq(schema.categories.extSource, 'laffogato')).all().map((c) => c.k));
   const changes: MenuChange[] = [];
   const items = withPanelPrices(siteItems(menu), panel);
+  const elsewhere = siteIdsOfOtherSources(t);
   const seen = new Set<string>();
   for (const i of items) {
     seen.add(i.id);
     const p = byExt.get(i.id);
     if (!p) {
+      // Kalem başka kaynaktan bir üründe zaten var: yeni ürün değildir (applyMenu da açmaz)
+      if (elsewhere.has(i.id)) continue;
       changes.push({ kind: 'yeni', productId: null, extId: i.id, name: i.name, detail: `${tl(i.priceMinor)}${i.priceLargeMinor ? ` / ${tl(i.priceLargeMinor)}` : ''}` });
       continue;
     }
@@ -473,6 +486,7 @@ export function applyMenu(
   let reactivated = 0;
   const seen = new Set<string>();
   const items = withPanelPrices(siteItems(menu), panel);
+  const elsewhere = siteIdsOfOtherSources(t);
   items.forEach((i, idx) => {
     seen.add(i.id);
     const categoryId = catIdByKey.get(i.categoryKey);
@@ -492,11 +506,16 @@ export function applyMenu(
       updatedAt: now,
     };
     const existing = t.select().from(schema.products).where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, i.id))).get();
+    // Site kalemi başka kaynaktan bir üründe: ikizi açılmaz. Siteden gelen ürünün site kimliği kendi kimliğidir, her
+    // eşitlemede yazılır (sütundan önce açılmış ürün de dolar); kimliği başka bir ürün taşıyorsa sütuna dokunulmaz
+    const taken = elsewhere.has(i.id);
+    if (!existing && taken) return;
     let productId: string;
     if (existing) {
       // İmzalı okuma yok: son imzalı fiyat kalır; özet de saklanan fiyatla (sonraki okumada sahte "diğer" değişikliği çıkmasın)
       const kept = { priceMinor: existing.price, priceLargeMinor: existing.priceL ?? null };
-      const own = rule.keep ? { ...values, price: existing.price, priceL: existing.priceL ?? null, extHash: hashItem({ ...i, ...kept }) } : values;
+      const base = taken ? values : { ...values, siteMenuId: i.id };
+      const own = rule.keep ? { ...base, price: existing.price, priceL: existing.priceL ?? null, extHash: hashItem({ ...i, ...kept }) } : base;
       if (decides(rule, i.id)) {
         const active = shouldBeActive(existing, true, panel, lastSync);
         if (existing.active && !active) deactivated++;
@@ -512,7 +531,7 @@ export function applyMenu(
       const active = (rule.keep ? undefined : panel?.get(i.id)?.isActive) ?? true;
       // Yalnız bu şubede Tükendi (menüde) olan yeni kalem kasada açılabilir; kilit yalnız sitenin menüden kaldırdığında
       const soldOutBy = active ? null : soldOutByAfterSync({ active: true, soldOutBy: null, portionsLeft: null }, false, panel?.get(i.id)?.onMenu);
-      t.insert(schema.products).values({ id: productId, ...values, sort: idx, active, soldOutBy, extSource: 'laffogato', extId: i.id, createdAt: now }).run();
+      t.insert(schema.products).values({ id: productId, ...values, sort: idx, active, soldOutBy, extSource: 'laffogato', extId: i.id, siteMenuId: i.id, createdAt: now }).run();
       created++;
     }
     // Site seçenekleri (süt, şurup…) yalnız ürün ilk kez gelirken bağlanır, seçenek profiline göre (Su'ya süt, Çay'a

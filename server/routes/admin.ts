@@ -140,11 +140,12 @@ type ProductRow = typeof schema.products.$inferSelect;
  * büyük / küçük harf farkı gözetmeden eşleştirir. Aynı adı taşıyan iki yerel ürün tek satırda toplanır (ModPOS'taki
  * gibi), çakışma sayılmaz; siteye bağlı bir kalemin ya da boyun adını almak sayılır.
  */
-function assertPosNameFree(self: Pick<ProductRow, 'name' | 'posName' | 'priceL' | 'extSource' | 'extId'> & { id: string | null }) {
+function assertPosNameFree(self: Pick<ProductRow, 'name' | 'posName' | 'priceL' | 'siteMenuId'> & { id: string | null }) {
   if (!self.posName?.trim()) return;
   const suffix = getSettings().posSizeSuffix;
-  const extOf = (p: Pick<ProductRow, 'extSource' | 'extId'>) => (p.extSource === 'laffogato' ? p.extId : null);
-  const rowKey = (p: Pick<ProductRow, 'extSource' | 'extId'>, size: 'M' | 'L' | 'TEK') => `${extOf(p) ?? ''}|${posSlotOf(extOf(p), size) ?? ''}`;
+  // Siteye bağlı kalem site kimliğiyle ayrılır (gün sonu satırının anahtarı: site kimliği + boy)
+  const extOf = (p: Pick<ProductRow, 'siteMenuId'>) => p.siteMenuId || null;
+  const rowKey = (p: Pick<ProductRow, 'siteMenuId'>, size: 'M' | 'L' | 'TEK') => `${extOf(p) ?? ''}|${posSlotOf(extOf(p), size) ?? ''}`;
   const mine = posNamesOf(self, suffix).map((n) => ({ ...n, key: posNameKey(n.name), row: rowKey(self, n.size) }));
   for (const m of mine) {
     const r = reservedPosName(m.name);
@@ -226,7 +227,7 @@ adminRoutes.post('/products', async (c) => {
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
   const { groupIds, ...input } = await body(c, productLocal.merge(productPos).extend({ groupIds: groupIdsShape.optional() }));
   if (!db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) throw notFound('Kategori');
-  assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, extSource: null, extId: null });
+  assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, siteMenuId: null });
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   const id = ulid();
   const fx = new Effects();
@@ -285,7 +286,7 @@ adminRoutes.patch('/products/:id', async (c) => {
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
       auditProductEdit(t, fx, user, p, input, keptPosName);
       if (site) {
-        dropSiteSoldOut(t, p.extId);
+        dropSiteSoldOut(t, p.siteMenuId);
         fx.audit(t, {
           userId: user.id,
           action: 'product.available',

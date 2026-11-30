@@ -108,7 +108,7 @@ describe('Tükendi kilidi: sitenin menüden kaldırdığı ile şubenin Tükendi
     try {
       expect(row().active).toBe(true);
       site.panelOnMenu.set(p.extId!, false);
-      enqueueSiteAvailability(db, { extSource: 'laffogato', extId: p.extId! }, true, 'test');
+      enqueueSiteAvailability(db, { siteMenuId: p.extId! }, true, 'test');
       await flushSiteOutbox();
       expect(row()).toMatchObject({ active: false, soldOutBy: 'site' });
       const parked = db.select().from(schema.outbox).where(eq(schema.outbox.kind, 'menu.isActive')).all().at(-1);

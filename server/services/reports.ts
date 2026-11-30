@@ -346,7 +346,7 @@ export function productReport(range: Range, withCost: boolean, opts: { history?:
       row.revenue += net;
       row.revenueNet += netOfKdv(net, i.kdvRate);
       if (withCost && row.cost != null) {
-        const unit = p?.extId ? costs[`${p.extId}:${i.size === 'L' ? 'L' : 'M'}`] : undefined;
+        const unit = p?.siteMenuId ? costs[`${p.siteMenuId}:${i.size === 'L' ? 'L' : 'M'}`] : undefined;
         if (unit == null) row.cost = null;
         else {
           // Eklerin maliyeti: bilinmeyen ek 0 sayılır, satır "maliyet eksik" işaretlenir (ana ürünün maliyeti bilinir)
