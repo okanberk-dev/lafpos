@@ -23,8 +23,8 @@ import { getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
-import { siteLinked } from './laffogato-link';
-import { NON_CUSTOMIZABLE } from './laffogato-menu';
+import { siteLinked, siteSigned } from './laffogato-link';
+import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
 import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
 
 /**
@@ -133,6 +133,15 @@ export const panelMenuBagli = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.l
 /** Kasanın uyguladığı kip. Panel bağlantısı olmayan kasa `site` gibi davranır */
 export function panelMenuKipi(): UygulananKip {
   return panelMenuBagli() ? kipOf(oku()) : 'site';
+}
+
+/**
+ * Kayıttaki kip, panel bağlantısına bakmadan. Site eşitlemesinin daralma kararı bundan (server/sync/menu-sync.ts): kasa
+ * `panel`deyken panel bağlantısı kalksa da (şube seçimi boşaldı, anahtar silindi) site eşitlemesi dar kalır; yoksa panel
+ * listesinde olmayan site kalemleri yeniden `laffogato` ürün olarak açılır, eski site ürünlerinin adı ve fiyatı yazılırdı
+ */
+export function panelMenuKaydiKipi(): UygulananKip {
+  return kipOf(oku());
 }
 
 /**
@@ -593,16 +602,30 @@ function kipYaz(kip: UygulananKip, now: number, o: KipYazimi = {}): TersEtiket |
   if (sonuc) fx.emit({ topic: 'menu', kind: 'menu.synced' });
   fx.flush();
   // Siteden yeniden eşitlenecek ürünler 15 dakikalık yoklamayı beklemesin: site menüsü bir kez (hata atmaz)
-  if (sonuc?.urun) siteyiYenidenAl(now);
+  if (sonuc?.urun) void siteyiYenidenAl(now);
   return sonuc;
 }
 
-/** Ters etiketlemeden sonra site menüsünü bir kez eşitler (site bağlıysa; zamanlayıcılar kapalıyken değil) */
-function siteyiYenidenAl(now: number) {
-  if (posEnv(process.env, 'NO_JOBS') === '1' || !siteLinked()) return;
-  void import('./menu-sync')
-    .then((m) => m.runMenuSync({ apply: true, force: true, fresh: String(now) }))
-    .catch((e) => console.warn('[panel menü] geri dönüşten sonra site menüsü alınamadı:', e instanceof Error ? e.message : e));
+/**
+ * Ters etiketlemeden sonra site menüsünün bir kez eşitlenmesi (site bağlıysa). Gün açıkken hemen (zamanlayıcılar
+ * kapalıyken değil). Gün kapalıyken (gece; panelin istediği `karma`ya dönüş hep gece uygulanır) siteye istek GİTMEZ
+ * (AGENTS.md kural 6, herkese açık menü gece hiç): gün açılınca bir kez ETag'siz eşitlenir (server/jobs.ts
+ * `onSiteMenuChanged` › `menuDirty`, işaret eşitlemesinin gece kalıbı). Dönen: ne yapıldığı
+ */
+export async function siteyiYenidenAl(now: number): Promise<'yok' | 'gun-acilinca' | 'hemen'> {
+  if (!siteLinked()) return 'yok';
+  try {
+    if (!getOpenDay(db)) {
+      (await import('../jobs')).onSiteMenuChanged(now);
+      return 'gun-acilinca';
+    }
+    if (posEnv(process.env, 'NO_JOBS') === '1') return 'yok';
+    await (await import('./menu-sync')).runMenuSync({ apply: true, force: true, fresh: String(now) });
+    return 'hemen';
+  } catch (e) {
+    console.warn('[panel menü] geri dönüşten sonra site menüsü alınamadı:', e instanceof Error ? e.message : e);
+    return 'yok';
+  }
 }
 
 /**
@@ -670,6 +693,8 @@ export interface PanelMenuSecenekleri {
   fetchImpl?: typeof signedFetch;
   backup?: () => Promise<string>;
   now?: number;
+  /** Geçiş raporu için sitenin imzalı menü okuması (testler; varsayılan `fetchPanelMenu`) */
+  siteOku?: () => Promise<PanelRead | null>;
 }
 
 export interface PanelMenuSonucu {
@@ -980,15 +1005,41 @@ const TUR_SIRASI: GecisSatiri['tur'][] = ['cakisan', 'kasada-var', 'alan-farki',
 const boy = (k: number | null) => (k ? tl(k) : 'yok');
 
 /**
+ * Sitenin imzalı menü okuması (`GET /api/panel/menu`; sitedeki her kalem, Tükendi olanlar dahil): kasada kapalı duran
+ * site ürününün sitede hâlâ durup durmadığını söyler. `items` null ise okunamadı (`neden` insan diliyle)
+ */
+export interface SiteListesi {
+  items: PanelMenu | null;
+  neden: string;
+}
+
+/**
+ * Kuru çalıştırma ve geçiş için sitenin imzalı menüsü, bir kez (düğmeyle; otomatik istek değil, AGENTS.md kural 6).
+ * Hata atmaz: okunamazsa kasada kapalı duran site ürünleri "eski" sayılmaz, geçişi engeller
+ */
+async function siteListesi(opts: PanelMenuSecenekleri): Promise<SiteListesi> {
+  if (!siteSigned()) return { items: null, neden: 'sitenin menüsü okunamıyor (site bağlantısı ya da anahtarı kurulmamış)' };
+  try {
+    const r = await (opts.siteOku ?? fetchPanelMenu)();
+    return r ? { items: r.items, neden: '' } : { items: null, neden: 'sitenin menüsü okunamıyor (site anahtarı kurulmamış)' };
+  } catch (e) {
+    return { items: null, neden: `sitenin menüsü okunamadı (${e instanceof Error ? e.message : String(e)})` };
+  }
+}
+
+/**
  * Kasanın ürünlerini panelin listesiyle karşılaştırır (tasarım §5.3); HİÇBİR ŞEY YAZMAZ. Eşleşme site kimliğiyle:
  * kasadaki site ürününün `site_menu_id`'si ↔ panel kaleminin `siteMenuId`'si. Ürünler adla birleştirilmez.
  *
  * Engelleyenler: aynı site kalemi iki panel kaleminde ya da iki üründe (çakışan); eşleşen üründe fiyat, L ya da KDV farkı;
- * kasada satışta olup panelin bu şubeye listesinde olmayan (ya da panelde menüden kaldırılmış) site ürünü; panelin kipi
- * `site`; tam gelmeyen liste; bozuk kalem. Uyarı: ad ve kategori farkı. Bilgi: panelde olup kasada olmayan (geçişte açılır),
- * kasada kapalı duran eski site ürünü (yeniden etiketlenmez, menüden kaldırılmış sayılır), yerel ürünler
+ * panelin bu şubeye listesinde olmayan (ya da panelde menüden kaldırılmış) site ürünü: kasada satışta olan, ya da kasada
+ * kapalı (Tükendi, porsiyonu bitmiş) ama sitenin menüsünde hâlâ duran ya da durup durmadığı bilinmeyen (site okunamadı);
+ * panelin kipi `site`; tam gelmeyen liste; bozuk kalem. Uyarı: ad ve kategori farkı. Bilgi: panelde olup kasada olmayan
+ * (geçişte açılır), eski site ürünü (kasada kapalı VE sitenin listesinden düşmüş: imzalı okumada yok ya da `onMenu:
+ * false`; yeniden etiketlenmez, menüden kaldırılmış sayılır), yerel ürünler. Kasanın Tükendi'si gün kapanınca
+ * sıfırlanmadığı için "kasada kapalı" tek başına eski ürün demek değildir
  */
-export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKip, now: number): GecisPlani {
+export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKip, now: number, site: SiteListesi): GecisPlani {
   const P = schema.products;
   const C = schema.categories;
   const urunler = t.select().from(P).all();
@@ -1086,13 +1137,21 @@ export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKi
       if (eslesen.has(p.id)) continue;
       const sid = siteKimligi(p);
       if (sid && cakisanSite.has(sid)) continue;
+      const sitede = sid && site.items ? site.items.get(sid) : undefined;
+      // Sitenin listesinden düşmüş: imzalı okumada hiç yok ya da site menüden kaldırmış. Okuma yoksa bilinmez
+      const dustu = site.items !== null && (!sitede || sitede.onMenu === false);
+      const cozum = `${PANEL_ADI}nin bu şubeye listesinde yok: önce panelde açılıp bağlanmalı ya da şubesi düzeltilmeli`;
       if (p.active) {
         sayilar.kasadaVar++;
-        satir({ tur: 'kasada-var', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: `Kasada satışta, ${PANEL_ADI}nin bu şubeye listesinde yok: önce panelde açılıp bağlanmalı ya da şubesi düzeltilmeli`, engeller: true });
+        satir({ tur: 'kasada-var', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: `Kasada satışta, ${cozum}`, engeller: true });
+      } else if (!dustu) {
+        sayilar.kasadaVar++;
+        const neden = site.items ? 'Kasada kapalı (Tükendi ya da porsiyonu bitmiş) ama sitenin menüsünde duruyor' : `Kasada kapalı; ${site.neden}, sitede durup durmadığı bilinmiyor`;
+        satir({ tur: 'kasada-var', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: `${neden}. ${cozum}`, engeller: true });
       } else {
         sayilar.eskiSite++;
         if (p.extRemovedAt == null) eskiSite.push(p.id);
-        satir({ tur: 'eski-site', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: 'Kasada kapalı duran eski site ürünü: yeniden etiketlenmez, menüden kaldırılmış sayılır', engeller: false });
+        satir({ tur: 'eski-site', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: 'Kasada kapalı, sitenin menüsünden de düşmüş eski site ürünü: yeniden etiketlenmez, menüden kaldırılmış sayılır', engeller: false });
       }
     } else if (!p.extSource) {
       sayilar.yerel++;
@@ -1206,7 +1265,8 @@ export function panelGecisiDene(opts: PanelMenuSecenekleri = {}): Promise<GecisR
     const d = oku();
     const sube = gecisOnkosulu(d);
     const liste = await tamListe(d, sube, opts, now);
-    const { rapor } = gecisPlani(db, liste, kipOf(d), now);
+    const site = await siteListesi(opts);
+    const { rapor } = gecisPlani(db, liste, kipOf(d), now, site);
     rapor.panele = await raporuGonder(rapor, sube, opts);
     yaz({ rapor });
     return rapor;
@@ -1239,7 +1299,9 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
       yaz({ istenen: liste.kaynak });
       throw new HttpError(409, `${PANEL_ADI} bu şubede artık menünün tamamını göndermek istemiyor; geçilmedi`, 'panel_istemiyor');
     }
-    const ilk = gecisPlani(db, liste, 'karma', now);
+    // Kasada kapalı duran site ürünü yalnız sitenin listesinden de düşmüşse eski sayılır (Tükendi gün kapanınca sıfırlanmaz)
+    const site = await siteListesi(opts);
+    const ilk = gecisPlani(db, liste, 'karma', now, site);
     if (ilk.rapor.engelleyen) {
       yaz({ rapor: ilk.rapor });
       throw new HttpError(409, `Geçiş yapılmadı: raporda ${ilk.rapor.engelleyen} engelleyen satır var`, 'gecis_engelli', { rapor: ilk.rapor });
@@ -1260,7 +1322,7 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
     const fx = new Effects();
     const sonuc = tx((t) => {
       // Ürünlerin son hâliyle yeniden: yedek sürerken site eşitlemesi bir şey yazmış olabilir
-      const plan = gecisPlani(t, liste, 'karma', now);
+      const plan = gecisPlani(t, liste, 'karma', now, site);
       if (plan.rapor.engelleyen) throw new HttpError(409, `Geçiş yapılmadı: raporda ${plan.rapor.engelleyen} engelleyen satır var`, 'gecis_engelli', { rapor: plan.rapor });
       for (const e of plan.eslesme) {
         t.update(P).set({ extSource: 'panel', extId: e.kalem.id, extRev: null, updatedAt: now }).where(eq(P.id, e.urunId)).run();
@@ -1316,7 +1378,8 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
 export async function menuyuSitedenAl(opts: GecisSecenekleri): Promise<GecisKaydi> {
   return tekGecis(async () => {
     const now = opts.now ?? Date.now();
-    if (kipOf(oku()) !== 'panel' || !panelMenuBagli()) throw new HttpError(409, `Menünün kaynağı ${PANEL_ADI} değil; geri dönülecek bir şey yok`, 'panel_degil');
+    // Panel bağlantısı gerekmez: ters etiketleme yalnız kasada (bağlantı kalkmışken de dönülebilsin)
+    if (kipOf(oku()) !== 'panel') throw new HttpError(409, `Menünün kaynağı ${PANEL_ADI} değil; geri dönülecek bir şey yok`, 'panel_degil');
     let yedek: string | null = null;
     try {
       yedek = yedekAdi(await (opts.backup ?? adliYedek('siteye-donus-oncesi'))());
@@ -1342,13 +1405,17 @@ export function panelMenuDurumu(): PanelMenuDurumu {
     .where(eq(P.extSource, 'panel'))
     .get();
   const kaldirilan = Number(say?.kaldirilan ?? 0);
+  // `panel`deki kasada bağlantı kalktı: kip kayıtta `panel` kalır (site eşitlemesi dar), kart sorunu söyler
+  const kopuk = !bagli && kipOf(d) === 'panel';
   return {
     bagli,
     site: siteLinked(),
-    kip: bagli ? kipOf(d) : 'site',
+    kip: bagli || kopuk ? kipOf(d) : 'site',
     istenen: d.istenen ?? null,
     bekleyen: d.bekleyen === 'karma' ? 'karma' : null,
-    kipHata: d.kipHata ?? null,
+    kipHata: kopuk
+      ? `Menünün kaynağı ${PANEL_ADI} ama panel bağlantısı eksik (Yönetim › Bağlantı bilgileri’nde panel adresi, anahtarı ve şube): menü güncellenmiyor, siteden de yalnız Satışta bilgisi alınıyor. Bağlantıyı düzeltin ya da “Menüyü yeniden siteden al”`
+      : (d.kipHata ?? null),
     urun: Number(say?.hepsi ?? 0) - kaldirilan,
     kaldirilan,
     lastSuccessAt: d.lastSuccessAt ?? null,

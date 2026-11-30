@@ -116,7 +116,8 @@ describe('geçiş dönemi başlar, ilk menü gelir', () => {
     const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
     expect(page).toContain('Asil yönetim panelinden: {m.urun} ürün');
     expect(page).toContain('Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}');
-    expect(page).toContain('{s.panelMenu?.bagli && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}');
+    // Bağlıyken; bağlantısı kalkmış `panel`deki kasada da (kart sorunu söyler)
+    expect(page).toContain("{(s.panelMenu?.bagli || s.panelMenu?.kip === 'panel') && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}");
     const { menuKaynagiMetni } = await import('@shared/panel-menu');
     for (const kip of ['site', 'karma', 'panel'] as const) for (const s of [true, false]) expect(menuKaynagiMetni(kip, s)).not.toMatch(ESKI_AD);
     expect(page.slice(page.indexOf('function PanelMenuCard'), page.indexOf('function KaraokeStatus'))).not.toMatch(ESKI_AD);

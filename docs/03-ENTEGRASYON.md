@@ -1917,9 +1917,10 @@ Panelden gelen üründe ileti "Asil yönetim panelinde değişir" der, hizmet i�
 **Tükendi ve Gizle kasanındır** (Uzaktan'ın `urun.satis` ve `urun.gorunum` komutları dahil); site kimliği olmayan ürünün
 Tükendi'si siteye gitmez. Yönetim › Ürünler kaynağı "Panelden" diye ayrı gösterir. **Kip `site` iken** (panel şubeyi
 siteye aldı ya da panel bağlantısı kalktı) panelden gelmiş ürünün kilidi kalkar: artık hiçbir eşitleme onu yazmaz, ad,
-fiyat, KDV, kategori, hizmet işareti ve kaldırma kasada ve Uzaktan'da açılır (`server/sync/panel-menu.ts`
+fiyat, KDV, kategori, hizmet işareti ve kaldırma kasada (Yönetim › Ürünler) açılır (`server/sync/panel-menu.ts`
 `kasadaDuzenlenir`; `GET /api/admin/menu` › `panelUrunleriKasada`, eski sunucu göndermez, ekran o zaman kilitli sayar).
-Siteden gelen ürün kilitli kalır. Kasadaki değişikliğin panele
+Uzaktan'ın Menü düzeni kaynağı dolu ürünü hiç listelemez (`src/pages/kontrol/yardimci.ts` › `kasaUrunleri`): panelden
+gelmiş ürün orada bu sürümde de düzenlenmez. Siteden gelen ürün kilitli kalır. Kasadaki değişikliğin panele
 bildirilmesi sonraki adımdadır (tasarım K7).
 
 ### Durum kartı
@@ -1972,12 +1973,17 @@ kategori, seçenek, kip ya da denetim kaydı yazılmaz**; yalnız son rapor `syn
 | Alan farkı | Eşleşen üründe M, L ya da KDV farklı; ad ya da kategori farklı | Fiyat ve KDV evet; ad ve kategori uyarı |
 | Kasada var, panelde yok | Kasada satışta (`active`) site ürünü panelin bu şubeye listesinde yok ya da panelde şubenin menüsünden kaldırılmış (`onMenu: false`) | Evet |
 | Çakışan | Aynı site kalemi panelde iki kalemde ya da kasada iki üründe (geçiş onu iki kez bağlardı; `(ext_source, ext_id)` ve `site_menu_id` benzersiz) | Evet |
-| Eski site ürünü | Kasada kapalı duran, panelin listesinde olmayan `laffogato` ürünü | Hayır: yeniden etiketlenmez, `ext_removed_at` alır, `laffogato` kalır; `panel` kipinde hiçbir eşitleme ona dokunmaz |
+| Kasada var, panelde yok (kapalı) | Kasada kapalı (Tükendi, porsiyonu bitmiş) ama sitenin menüsünde hâlâ duran ya da sitenin menüsü okunamadığı için durup durmadığı bilinmeyen, panelin listesinde olmayan site ürünü (kasanın Tükendi'si gün kapanınca sıfırlanmaz: "kapalı" tek başına eski demek değildir) | Evet |
+| Eski site ürünü | Kasada kapalı VE sitenin listesinden düşmüş (imzalı okumada yok ya da `onMenu: false`), panelin listesinde olmayan `laffogato` ürünü | Hayır: yeniden etiketlenmez, `ext_removed_at` alır, `laffogato` kalır; `panel` kipinde hiçbir eşitleme ona dokunmaz |
 | Panelde var, kasada yok | Geçişte kasada açılır (fiyatı ve kategorisiyle listelenir) | Hayır |
 | Yerel | Kaynağı boş ürün | Hayır: yerel kalır |
 
 Genel engeller (satırsız): panelin kipi `site`, liste tam gelmedi (`complete: false`), kalem eksik ya da bozuk geldi.
 Geçiş döneminde panelden açılmış ürünler "zaten panelden" diye yalnız sayılır.
+
+Eski site ürününü ayırmak için rapor (ve "Panele geç") sitenin imzalı menüsünü bir kez okur (`GET /api/panel/menu`,
+§2.1; düğmeyle, otomatik istek değil). Site bağlı değilse, anahtarı yoksa ya da okuma başarısızsa kasada kapalı duran her
+eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz.
 
 Raporun özeti panele gider: `POST {LAFMALIYET_URL}/api/panel/pos/menu/rapor` (şubenin kasa anahtarıyla imzalı; gövde
 `{ version: 1, sube, isaret, kaynak, kip, at, engelleyen, genel, sayilar, satirlar }`, satırlar en çok 50 ve yalnız
@@ -2015,6 +2021,8 @@ karşılaştırır).
 - **Site eşitlemesi daralır** (`panelKipiSiteEsitlemesi`): herkese açık menü yalnız seçenek grupları için okunur, imzalı
   okuma yalnız Satışta / Tükendi ve Tükendi kilidi için (site kimliği olan `panel` ürünlerine, `site_menu_id` ile). Ürün
   açılmaz; ad, fiyat, boy, KDV, görsel ve kategori yazılmaz; CDN bayatlığı yeniden eşitleme istemez. Aralıklar aynı.
+  Karar kayıttaki kipten (`panelMenuKaydiKipi`): panel bağlantısı kalksa da (şube seçimi boşaldı, anahtar silindi)
+  site eşitlemesi dar kalır; durum kartı sorunu söyler ve "Menüyü yeniden siteden al" bağlantısız da çalışır.
 - Online sipariş, Tükendi yazımı, masa QR'ı, karaoke ve gün sonu satırı bugünkü yollarından, `site_menu_id` ile (K1).
 - Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest.
 
@@ -2023,13 +2031,19 @@ karşılaştırır).
 Site kimliği dolu her `panel` ürünü yeniden `laffogato` olur (`extId = site_menu_id`, `ext_rev` ve `ext_removed_at`
 boşalır); site kimliği olmayan panel ürünü `panel` kalır (`karma`da panel eşitlemesi yönetir); geçişte işaretlenen eski
 site ürünlerinin işareti kalkar. Kip ve etiketler tek işlemde değişir; satır silinmez, kimlik değişmez. Site bağlıysa site
-menüsü hemen bir kez eşitlenir (ürünler yeniden siteden). Üç yol:
+menüsü bir kez eşitlenir (ürünler yeniden siteden): gün açıkken hemen; gün kapalıyken (panelin istediği `karma`ya dönüş
+hep gece uygulanır) siteye istek gitmez, gün açılınca bir kez ETag'siz (`server/jobs.ts` › `onSiteMenuChanged`, gece
+işaret kalıbı; kural 6). Üç yol:
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
 | Kasada "Menüyü yeniden siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet`) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
 | Panelde kip `karma` | Gün kapanınca (bekleyen kip kalıbı) | `<önek>menu-kaynagi-oncesi-<an>.db`; alınamazsa dönülmez, gün kapalıyken yeniden denenir |
 | Panelde kip `site` | Hemen; kip `site` | Yok (veri silinmez) |
+
+**Yetki (tasarımdan sapma, sahibin kararı bekleniyor):** tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu
+sürümde "Panele geç" ve "Menüyü yeniden siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
+onay penceresine bağlıdır, ayrı patron PIN adımı yok (KALANLAR).
 
 Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez: yeniden geçmek için yine
 "Panele geç". Denetim kaydı `menu.kaynak` ("… (Asil yönetim panelinden geri dönüş, Patron). N ürün yeniden siteden
@@ -2045,7 +2059,7 @@ aynı işi bulut yedeğiyle yapar.
 **Sürüm uyumu:** kip `panel`deyken kasa bu sürümden eski bir sürüme dönerse eski sürüm `panel` kaynaklı ürünleri yerel
 ürün gibi görür (satış sürer, eşitleme durur); K1 ve sonrası site eşitlemesi kimliği taşıyan ürün varken ikiz açmaz. Yine de
 **geri dönüşten önce kip `karma`ya alınır** ("Menüyü yeniden siteden al"). Güncelleyicinin bunu kendisi denetlemesi bu
-sürümde yok (KALANLAR).
+sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tasarım §11.4, R4).
 
 ## 5. Sıklık ve bütçe
 
@@ -2053,8 +2067,8 @@ sürümde yok (KALANLAR).
 
 | İş | Sıklık | Neon'a etkisi |
 | --- | --- | --- |
-| Herkese açık menü (`?branch=<şube>`) | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, işarete bağlı adresle (`&m=<işaret>`, ETag'siz, işaret başına bir kez), gece yok (gün açılınca bir kez ETag'siz, son işaretle); CDN bayatsa (yeni ürün dahil) 2 dk sonra bir kez, aynı kalemler için bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; elle (`&m=<zaman>`) | CDN ıskasında okuma (uyanma); işarete bağlı adres her zaman ıska ama veritabanı o yazımla uyanık |
-| İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez | küçük okuma |
+| Herkese açık menü (`?branch=<şube>`) | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, işarete bağlı adresle (`&m=<işaret>`, ETag'siz, işaret başına bir kez), gece yok (gün açılınca bir kez ETag'siz, son işaretle); CDN bayatsa (yeni ürün dahil) 2 dk sonra bir kez, aynı kalemler için bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; panele geçişten geri dönüşte (ters etiketleme, §4f) gün açıkken bir kez ETag'siz, gece yok (gün açılınca bir kez); elle (`&m=<zaman>`) | CDN ıskasında okuma (uyanma); işarete bağlı adres her zaman ıska ama veritabanı o yazımla uyanık |
+| İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Panele geçişi dene" ve "Panele geç" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
 | Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için, gün açıkken ve planda oda varken | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
 | Tükendi / aşama yazma, masa çağrısı "Gördüm" | kullanıcı işlemi; porsiyon Tükendi'si ve internetsiz basılan Tükendi / Satışa aç giden kutusundan (internet yokken istek denenmez, internet gelince tek yazım) | tek yazım |

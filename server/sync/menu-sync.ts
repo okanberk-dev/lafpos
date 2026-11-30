@@ -3,7 +3,7 @@ import { db, schema, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { requireSiteLinked } from './laffogato-link';
 import { applyMenu, cdnStale, fetchPanelMenu, fetchPublicMenu, type MenuPreview, type PanelRead, panelKipiSiteEsitlemesi, previewMenu, recordMenuSync } from './laffogato-menu';
-import { panelMenuKipi } from './panel-menu';
+import { panelMenuKaydiKipi } from './panel-menu';
 import { settleSiteWrites, withSiteMenuLock } from './site-outbox';
 
 let running: Promise<unknown> | null = null;
@@ -68,8 +68,9 @@ export async function runMenuSync(opts: {
         const held = keep ? new Set<string>() : settleSiteWrites(db, panel);
         // Menünün kaynağı Asil yönetim paneliyse (`panel` kipi) site eşitlemesi daralır: yalnız seçenek grupları ve
         // site kimliği olan ürünlerin Satışta bilgisi; ürün açılmaz, ad ve fiyat yazılmaz (laffogato-menu.ts
-        // `panelKipiSiteEsitlemesi`). Kip kilidin içinde, uygulamadan hemen önce okunur
-        const panelKipi = panelMenuKipi() === 'panel';
+        // `panelKipiSiteEsitlemesi`). Kip kilidin içinde, uygulamadan hemen önce okunur; kayıttaki kipten: panel
+        // bağlantısı kalksa da `panel`deki kasada site eşitlemesi dar kalır (ikiz açmaz, eski site ürününü yazmaz)
+        const panelKipi = panelMenuKaydiKipi() === 'panel';
         const preview = panelKipi ? panelKipiSiteEsitlemesi(db, fetched.menu, { panel, keep, held }, false).preview : previewMenu(db, fetched.menu, { panel, keep, held });
         // Kasada olan site kalemleri site kimliğiyle sayılır (ürünü kim yönetirse yönetsin). `panel` kipinde yeni ürün siteden
         // açılmadığı için bayat liste yeniden eşitleme istemez

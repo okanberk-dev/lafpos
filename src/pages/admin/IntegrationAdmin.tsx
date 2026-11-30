@@ -254,7 +254,8 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
-      {s.panelMenu?.bagli && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}
+      {/* Bağlantı kalkmış `panel`deki kasada da: kart sorunu ve geri dönüş düğmesini gösterir */}
+      {(s.panelMenu?.bagli || s.panelMenu?.kip === 'panel') && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}
       <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
