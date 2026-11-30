@@ -11,6 +11,7 @@ import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { envDegeri, yeniAdlarla } from '@shared/pos-env';
 import { PANEL_ADI } from '@shared/platform-panel';
+import { panelMenuHaber, panelMenuTuru } from './panel-menu';
 import { applyPanelKeys } from './platform-anahtar';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
@@ -28,6 +29,10 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  * uyguladığı panel sürümü, `pdurum`: platform başına mod ve sınama sonucu; yalnız sabit kodlar) aynı sorunun sorgusunda
  * gider. Sorunun ardından bağlantı sınaması arka planda koşar (server/sync/platform-sinama.ts); sonucu bir sonraki
  * soruyla raporlanır. Daha hızlısı: Yönetim › Bağlantı bilgileri › "Panelden şimdi al" (`paneldenSimdiAl`).
+ *
+ * Yanıtın `menu: { isaret, kaynak }` alanı (şubenin menü işareti ve kipi; docs/03-ENTEGRASYON.md §4e) menü eşitlemesine
+ * haber verilir (server/sync/panel-menu.ts `panelMenuHaber`: istek atmaz). Zamanlayıcının turu sorudan sonra menü turunu
+ * başlatır (`panelMenuTuru`): kip `site` iken ve alan yokken (eski panel) menü ucuna hiç istek gitmez.
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -91,6 +96,18 @@ function panelPlatform(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `menu` alanı: yalnız geçerli yanıtta (`ok: true`). Hata bağlantı sorusunu durdurmaz: bağlantı ve paket servis
+ * anahtarları menü haberinden bağımsız işlenir
+ */
+function panelMenu(json: unknown, now?: number) {
+  try {
+    panelMenuHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin menü işareti işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -133,6 +150,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   const { applied } = res;
   if (res.status !== 200) return bekleyenBaglanti();
   panelPlatform(res.json, opts.now);
+  panelMenu(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {
@@ -205,7 +223,8 @@ let running = false;
 /**
  * Zamanlayıcı: sor, gün kapalıysa uygula (hata kasayı durdurmaz). Ardından paket servis bağlantı sınaması arka planda:
  * beklenmez (satış ve gün sonu bu yoldan geçmez), soru yanıtsız kalsa da koşar (ulaşılamayan platform eldeki değerlerle
- * yeniden denenir; panel kapalıyken de)
+ * yeniden denenir; panel kapalıyken de). Menü turu da arka planda (server/sync/panel-menu.ts): bekleyen kipi gün
+ * kapalıysa uygular, yanıtın menü işareti değiştiyse menüyü bir kez çeker; hatası dışarı çıkmaz
  */
 export async function connectionsTick() {
   if (running) return;
@@ -214,6 +233,7 @@ export async function connectionsTick() {
     await pullConnections().catch((e) => console.error('[bağlantı] ladmin sorulamadı', e instanceof Error ? e.message : e));
     applyPendingConnections();
     void panelSinamaTuru();
+    void panelMenuTuru();
   } finally {
     running = false;
   }

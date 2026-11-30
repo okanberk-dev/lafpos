@@ -250,15 +250,32 @@ adminRoutes.patch('/products/:id', async (c) => {
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
-  const synced = p.extSource === 'laffogato';
+  // Ürünü kasa yönetmiyorsa (siteden ya da Asil yönetim panelinden geliyor) sahibinin alanları kasada değişmez: sonraki
+  // eşitleme kasadaki değişikliği sessizce ezerdi. Kasa alanları (istasyon, kısa ad, renk, Gizle, porsiyon) serbest
+  const synced = !!p.extSource;
+  const panelden = p.extSource === 'panel';
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
-    throw conflict('Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (sitenin paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir', 'synced_field');
+    throw conflict(
+      panelden
+        ? 'Bu ürün Asil yönetim panelinden geliyor: ad, fiyat, boy, KDV ve kategori Asil yönetim panelinde değişir. AsilPOS\'ta yalnız kasa alanları düzenlenir'
+        : 'Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (sitenin paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir',
+      'synced_field',
+    );
+  }
+  // Hizmet işareti de panelin (menü ucunun `service` alanı): kasadaki değişikliği sonraki eşitleme geri alırdı
+  if (panelden && input.isService !== undefined && input.isService !== p.isService) {
+    throw conflict('Bu ürün Asil yönetim panelinden geliyor: hizmet ürünü olup olmadığı Asil yönetim panelinde değişir', 'synced_field');
   }
   // Görsel de sitenin: menü eşitlemesi siteden gelen ürünün görselini her seferinde yeniden yazar, kasada verilen görsel
   // (uzaktan `urun.gorsel`) "Uygulandı" deyip sonraki eşitlemede siliniyordu. Yönetim ekranı görsel göndermez (inceleme,
-  // 23 Kas 2026)
+  // 23 Kas 2026). Asil yönetim panelinden gelen ürünün görseli de panelindir
   if (synced && input.image !== undefined) {
-    throw conflict('Bu ürünün görseli siteden gelir: sitede değiştirin (sitenin paneli). Kasada görsel yalnız sitede olmayan ürüne verilir', 'synced_field');
+    throw conflict(
+      panelden
+        ? 'Bu ürünün görseli Asil yönetim panelinden gelir: panelde değiştirin. Kasada görsel yalnız kasada açılan ürüne verilir'
+        : 'Bu ürünün görseli siteden gelir: sitede değiştirin (sitenin paneli). Kasada görsel yalnız sitede olmayan ürüne verilir',
+      'synced_field',
+    );
   }
   const suffix = getSettings().posSizeSuffix;
   // Ad değişince panelin (lafmaliyet) satış satırı korunur: yerel ürünün satırı adla eşleşir, lafmaliyet adı boşken ad
@@ -308,7 +325,7 @@ adminRoutes.patch('/products/:id', async (c) => {
  * Kasa ürününün ad, kategori, fiyat ve KDV değişikliği denetim kaydına, ürün yazımıyla aynı işlemde (AGENTS kural 4 ve 5;
  * yazım düşerse kayıt da yok): fiyat eski → yeni, L boyu dahil ("Karaoke saati fiyatını değiştirdi: ₺400,00 → ₺450,00").
  * Fiyat ya da KDV değiştiyse `menu.price`, yalnız ad ya da kategori değiştiyse `menu.product`. Siteden gelen ürünün bu
- * alanları kasada değişmez (409 `synced_field`; siteden gelen fiyat "menü senkronu" kaydıyla). Uzaktan'dan gelende kişi
+ * alanları kasada değişmez (409 `synced_field`; siteden ya da Asil yönetim panelinden gelen fiyat "menü senkronu" kaydıyla). Uzaktan'dan gelende kişi
  * "Uzaktan (e-posta)" (remoteActor). Kayıt yeni fiyatı adisyona taşımaz: açık adisyondaki kalem eklendiği fiyatla kalır
  */
 function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number }, keptPosName: string | null) {
@@ -358,7 +375,12 @@ adminRoutes.delete('/products/:id', (c) => {
   requirePermission(user, 'menu.yonet');
   const p = db.select().from(schema.products).where(eq(schema.products.id, c.req.param('id'))).get();
   if (!p) throw notFound('Ürün');
-  if (p.extSource) throw conflict('Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın', 'synced_field');
+  if (p.extSource) {
+    throw conflict(
+      p.extSource === 'panel' ? 'Asil yönetim panelinden gelen ürün panelde kaldırılır; AsilPOS\'ta "Gizle" kullanın' : 'Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın',
+      'synced_field',
+    );
+  }
   const remote = user.id === 'uzaktan';
   const fx = new Effects();
   const hidden = tx((t) => {

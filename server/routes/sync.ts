@@ -19,6 +19,7 @@ import { reportRange } from './reports';
 import { refreshSiteKaraoke, siteKaraokeOn, siteKaraokeStatus, siteKaraokeView } from '../sync/laffogato-karaoke';
 import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, setOnlineStage } from '../sync/laffogato-orders';
 import { runMenuSync } from '../sync/menu-sync';
+import { panelMenuDurumu } from '../sync/panel-menu';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
 import { getOpenDay } from '../services/orders';
@@ -53,6 +54,8 @@ syncRoutes.get('/status', (c) => {
     okc: okcStatus(),
     internet: internetStatus(),
     cloud: (({ lastSize: _size, ...cloud }) => cloud)(cloudState()),
+    // Menünün Asil yönetim panelinden alınması (§4e): kip, panelden gelen ürün sayısı, son eşitleme ve hata
+    panelMenu: panelMenuDurumu(),
   });
 });
 

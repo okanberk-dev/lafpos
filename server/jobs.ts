@@ -16,6 +16,7 @@ import { syncTokenKablo } from './okc/token-kablo-servis';
 import { redeemInstallCode } from './sync/kurulum-kodu';
 import { teslimYinele } from './sync/acilis-kasa';
 import { applyPendingConnections, connectionsTick, PULL_MS } from './sync/baglanti-dagitim';
+import { onPanelMenuDayOpened, panelKipUygula, resetPanelMenu } from './sync/panel-menu';
 import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
@@ -451,6 +452,8 @@ export function onJobEvent(e: LiveEvent) {
     } catch (err) {
       console.error('[bağlantı] bekleyen yazılamadı', err);
     }
+    // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır
+    void panelKipUygula().catch((err) => console.error('[panel menü] kip uygulanamadı', err instanceof Error ? err.message : err));
   }
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)
@@ -462,6 +465,8 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'sync' && e.kind === 'menu.synced') schedulePriceSync();
   // Gün açıldı: gece atlanan menü yoklaması bir kez
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onMenuDayOpened();
+  // Gün açıldı: Asil yönetim panelinin menüsü bir kez (kip `site` iken ya da panel bağlı değilken istek gitmez; hata atmaz)
+  if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onPanelMenuDayOpened();
   // Paket siparişinin aşaması değişti: canlı platforma hemen yazılır (gidemezse 20 sn'lik turda yeniden)
   if (e.topic === 'delivery' && e.kind === 'delivery.status' && posEnv(process.env, 'NO_JOBS') !== '1') void reconcileNotifications().catch(() => undefined);
 }
@@ -472,4 +477,5 @@ export function stopJobs() {
   timers.length = 0;
   bus.off('event', onJobEvent);
   resetMenuScheduler();
+  resetPanelMenu();
 }

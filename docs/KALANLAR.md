@@ -258,6 +258,21 @@ Son güncelleme: 30 Kasım 2026.
   `tests/urun-kaynagi.test.ts` (açılıştaki doldurmanın yeri ve sırası da burada denetlenir). Geri alma: squash geri
   alınır, sütunlar boş ve zararsız kalır (eski sürüm okumaz).
 
+- **30 Kasım 2026: kasa menüyü Asil yönetim panelinden de alır; panel menü eşitlemesi ve geçiş dönemi (`karma` kipi)**
+  (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §3, §4, §5.1, adım K2; panelin ucu lafmaliyet#231). **Kip bugün her
+  şubede `site` ve panelde değiştirilemiyor: canlı kasalarda hiçbir şey değişmez, panelin menü ucuna tek istek gitmez**
+  (`tests/panel-menu-kip.test.ts` istek sayacıyla). `server/sync/panel-menu.ts`: imzalı, koşullu
+  `GET /api/panel/pos/menu`; zarf ve kalem doğrulaması (bozuk kalem atlanır, sıfır fiyat ve geçersiz KDV yazılmaz);
+  kaynağı `panel` olan ürünler tek işlemde eklenir ve güncellenir, yalnız değişen satır yazılır, ürün silinmez
+  (`ext_removed_at`), kasanın alanlarına ve açık adisyona dokunulmaz. Kip bağlantı sorusunun yanıtındaki `menu`
+  alanından öğrenilir: `karma` gün kapalıyken ve yedekten sonra, `site`ye dönüş hemen; `panel` kipi, tanınmayan değer,
+  alanı olmayan yanıt, 404 ve bağlantısız kasa kipi oynatmaz. Tetik: bağlantı yanıtının işareti (10 dk), gün açılışı,
+  yeniden başlama, şubenin fiyat anı; kendi zamanlayıcısı yok (AGENTS.md kural 6). `karma`da siteye bağlı kalem için
+  panel eşitlemesi ürün açmaz, siteden gelene dokunmaz. Panelden gelen ürünün adı, fiyatı, KDV'si, kategorisi, görseli ve
+  kaldırılması kasada ve Uzaktan'da kapalı (409 `synced_field`); Tükendi ve Gizle kasanın. Yönetim › Site ve Asil
+  paneli'nde "Asil yönetim paneli · menü" kartı; Yönetim › Ürünler'de kaynak "Panelden". Göç yok. Belge:
+  `docs/03-ENTEGRASYON.md` §4e. Geri alma: panelde kip `site`; gerekirse squash geri alınır.
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.
@@ -406,12 +421,17 @@ PAVO_SERIAL=<cihazın seri numarası>
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K2.** K1
-  (site kimliği sütunu) bitti. K2: panel menü eşitlemesi (`server/sync/panel-menu.ts`), `karma` kipi, bağlantı
-  yanıtındaki `menu` alanı, `'panel'` kaynaklı ürünün kasada düzenlenmesinin kapanması; panelin menü ucuna (P2) bağlı,
-  sahte panelle paralel yazılabilir. K1'den kalan ve K2'ye bırakılan: "bu alan kasada değişir mi" sorusu
-  (`server/routes/admin.ts` `synced_field`, `src/pages/admin/MenuAdmin.tsx`) hâlâ `extSource`'a bakar; `ext_removed_at`
-  süzgeçleri K8'de.
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K3, K8,
+  K4.** K1 (site kimliği sütunu) ve K2 (panel menü eşitlemesi, `karma` kipi) bitti. K2'den kalanlar: (a) **K8:**
+  `ext_removed_at` süzgeçleri (satış ekranı, Tükenenler, Uzaktan'ın listesi), "Kaldırılanlar" ve "Menüyü yenile": o güne
+  dek panelde şubenin menüsünden kaldırılan ürün kasada yalnız işaretlenir, satış ekranında görünmeye devam eder (panelde
+  `karma` açılmadan önce kurulması iyi olur); (b) **K3:** işaretin sitenin sürüm sinyali ve Uzaktan itmesiyle gelmesi
+  (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4:** `panel` kipi (yeniden etiketleme,
+  kuru çalıştırma raporu), o güne dek kasa bu kipi uygulamaz; siteye bağlı kalemin site seçenek grupları da o adımda;
+  (d) **K6:** görsel (`image`, `imageBase` okunmuyor); (e) **K7:** kasadaki ürün değişikliğinin panele bildirilmesi
+  (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün sonunda `urunId`: panelden gelen, siteye bağlı
+  olmayan ürün gün sonunda adıyla gider; panelde aynı adda başka bir satır varsa eşleşme elle yapılır. Kasanın uyguladığı
+  işaret panele yalnız bir sonraki menü isteğinde gider (ayrı istek atılmaz).
 - **Tasarımda küçük kalan:** "Kısmen ödendi" pembesi (`--admin-hue-rose`) tehlike kırmızısına yakın; ayrı bir ton seçilebilir.
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i

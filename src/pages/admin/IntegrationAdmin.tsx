@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CloudDownload, History, Info, RefreshCw, XCircle } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useState } from 'react';
+import { menuKaynagiMetni, type PanelMenuDurumu } from '@shared/panel-menu';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
@@ -54,6 +55,8 @@ interface SyncStatus {
   };
   /** ModPOS dönemi lafmaliyet'ten (server/sync/modpos.ts); eski sunucu göndermez */
   modpos?: ModposStatus;
+  /** Menünün Asil yönetim panelinden alınması (server/sync/panel-menu.ts); eski sunucu göndermez */
+  panelMenu?: PanelMenuDurumu;
 }
 
 interface ModposStatus {
@@ -242,6 +245,7 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
+      {s.panelMenu?.bagli && <PanelMenuCard m={s.panelMenu} />}
       <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
@@ -325,6 +329,49 @@ export default function IntegrationAdmin() {
         </p>
       </SetupNotes>
     </div>
+  );
+}
+
+/**
+ * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e): menünün kaynağı (şubenin panel ayarı),
+ * panelden gelen ürün sayısı, son eşitleme ve son hata. Yalnız kasa panele bağlıyken çizilir. Kaynak "bugünkü gibi"
+ * iken panelin menü ucuna hiç istek gitmez: eşitleme satırı yalnız geçiş döneminde görünür
+ */
+function PanelMenuCard({ m }: { m: PanelMenuDurumu }) {
+  const gecis = m.kip === 'karma';
+  return (
+    <Card
+      title="Asil yönetim paneli · menü"
+      actions={
+        <Badge tone={!gecis ? 'neutral' : m.lastError ? 'danger' : m.lastSuccessAt ? 'success' : 'neutral'} dot>
+          {!gecis ? 'Bugünkü gibi' : m.lastError ? 'Hata' : 'Geçiş dönemi'}
+        </Badge>
+      }
+    >
+      <div className="space-y-2">
+        <StatusGroup>
+          <Status ok={gecis} idle={!gecis} error={!!m.kipHata}>
+            Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}
+            {m.bekleyen === 'karma' && !m.kipHata && <span className={DETAIL}>Asil yönetim paneli bu şubede geçiş dönemini açtı: gün kapanınca başlar, kasa önce yedek alır</span>}
+            {m.istenen === 'panel' && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor; AsilPOS’un bu sürümü bunu henüz yapmıyor, menü bugünkü gibi alınıyor</span>}
+            {m.kipHata && <span className={ERR}>{m.kipHata}</span>}
+          </Status>
+          <Status ok={m.urun > 0} idle={m.urun === 0}>
+            Asil yönetim panelinden: {m.urun} ürün
+            {m.kaldirilan > 0 && <span className={DETAIL}>{m.kaldirilan} ürün şubenin menüsünden kaldırılmış; geçmiş satışları ve raporları yerinde</span>}
+          </Status>
+          {gecis && (
+            <Status ok={!!m.lastSuccessAt} idle={!m.lastSuccessAt} error={!!m.lastError}>
+              {m.lastSuccessAt ? `Son eşitleme ${fmtDateTime(m.lastSuccessAt)}` : 'Henüz eşitlenmedi: gün açılınca alınır'}
+              {m.lastError && <span className={ERR}>Hata: {m.lastError}</span>}
+              {!m.lastError && m.not && <span className={DETAIL}>{m.not}</span>}
+              {m.uyari && <span className={DETAIL}>{m.uyari}</span>}
+            </Status>
+          )}
+        </StatusGroup>
+        {gecis && <p className="text-xs text-muted">Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken alınmaz, gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir</p>}
+      </div>
+    </Card>
   );
 }
 
