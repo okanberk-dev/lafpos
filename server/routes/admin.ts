@@ -33,7 +33,8 @@ import { cloudState } from '../sync/cloud';
 import { subeDegisti } from '../sync/sube-degisti';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { paneldenSimdiAl } from '../sync/baglanti-dagitim';
-import { kasadaDuzenlenir, panelUrunleriKasada } from '../sync/panel-menu';
+import { kasadaDuzenlenir, panelMenuKipi, panelUrunleriKasada } from '../sync/panel-menu';
+import { urunDuzenlemeYeri, urunGorseliYeri } from '@shared/urun-kaynagi';
 import { panelGorunumu } from '../sync/platform-sinama';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
 import { ladminBagli } from '../sync/acilis-kasa';
@@ -261,12 +262,9 @@ adminRoutes.patch('/products/:id', async (c) => {
   const synced = !kasadaDuzenlenir(p);
   const panelden = synced && p.extSource === 'panel';
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
-    throw conflict(
-      panelden
-        ? 'Bu ürün Asil yönetim panelinden geliyor: ad, fiyat, boy, KDV ve kategori Asil yönetim panelinde değişir. AsilPOS\'ta yalnız kasa alanları düzenlenir'
-        : 'Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir (sitenin paneli). AsilPOS\'ta yalnız kasa alanları düzenlenir',
-      'synced_field',
-    );
+    // Nerede düzenleneceği kipe ve ürünün kaynağına göre (shared/urun-kaynagi.ts): siteden gelen ürün laffogato.net'in
+    // panelinde, panel de menüyü veriyorsa (karma) Asil yönetim panelinde (Ürünler) de; panelden gelen yalnız Asil yönetim panelinde
+    throw conflict(`Bu ürün ${panelden ? 'Asil yönetim panelinden' : 'siteden'} geliyor: ad, fiyat, boy, KDV ve kategori ${urunDuzenlemeYeri(p.extSource, panelMenuKipi())} değişir. AsilPOS'ta yalnız kasa alanları düzenlenir`, 'synced_field');
   }
   // Hizmet işareti de panelin (menü ucunun `service` alanı): kasadaki değişikliği sonraki eşitleme geri alırdı
   if (panelden && input.isService !== undefined && input.isService !== p.isService) {
@@ -278,8 +276,8 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (synced && input.image !== undefined) {
     throw conflict(
       panelden
-        ? 'Bu ürünün görseli Asil yönetim panelinden gelir: panelde değiştirin. Kasada görsel yalnız kasada açılan ürüne verilir'
-        : 'Bu ürünün görseli siteden gelir: sitede değiştirin (sitenin paneli). Kasada görsel yalnız sitede olmayan ürüne verilir',
+        ? `Bu ürünün görseli Asil yönetim panelinden gelir: ${urunGorseliYeri(p.extSource)} değiştirin. Kasada görsel yalnız kasada açılan ürüne verilir`
+        : `Bu ürünün görseli siteden gelir: ${urunGorseliYeri(p.extSource)} değiştirin. Kasada görsel yalnız sitede olmayan ürüne verilir`,
       'synced_field',
     );
   }
@@ -386,7 +384,7 @@ adminRoutes.delete('/products/:id', (c) => {
   if (!p) throw notFound('Ürün');
   if (!kasadaDuzenlenir(p)) {
     throw conflict(
-      p.extSource === 'panel' ? 'Asil yönetim panelinden gelen ürün panelde kaldırılır; AsilPOS\'ta "Gizle" kullanın' : 'Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın',
+      `${p.extSource === 'panel' ? 'Asil yönetim panelinden' : 'Siteden'} gelen ürün ${urunDuzenlemeYeri(p.extSource, panelMenuKipi())} kaldırılır; AsilPOS'ta "Gizle" kullanın`,
       'synced_field',
     );
   }

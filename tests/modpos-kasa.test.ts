@@ -395,25 +395,34 @@ describe('kasadaki Raporlar ModPOS günlerini gösterir (Z ve iş günü hariç)
     expect(p.stats.daily).toContainEqual([dateOf(8), 462050, 17]);
   });
 
-  it('gerçek AsilPOS günü geçmişi ezer; gerçek kullanımda deneme günü geçmişe yer bırakır (adisyonları okunmaz)', async () => {
+  it('satışlı gerçek AsilPOS günü geçmişi ezer; gerçek kullanımda deneme günü ve satışsız gerçek gün geçmişe yer bırakır (adisyonları okunmaz)', async () => {
     const { db, schema } = await import('../server/db/client');
     const { updateSettings } = await import('../server/lib/settings');
     const base = { openedAt: Date.parse(`${dateOf(1)}T09:00:00+03:00`), closedAt: Date.parse(`${dateOf(1)}T23:00:00+03:00`), openingCash: 0 };
     db.insert(schema.businessDays).values({ id: 'deneme-gunu-1', date: dateOf(1), zNo: 901, trainingDay: true, ...base }).run();
     db.insert(schema.businessDays).values({ id: 'gercek-gunu-2', date: dateOf(2), zNo: 902, trainingDay: false, ...base }).run();
+    // Satışlı gerçek gün: kapanmış POS adisyonu (satışsız gerçek gün ModPOS gününü gizlemez: tests/gecmis-satissiz-gun.test.ts)
+    const at3 = (h_: number) => Date.parse(`${dateOf(3)}T${String(h_).padStart(2, '0')}:00:00+03:00`);
+    db.insert(schema.businessDays).values({ id: 'gercek-gunu-3', date: dateOf(3), zNo: 903, trainingDay: false, openedAt: at3(9), closedAt: at3(23), openingCash: 0 }).run();
+    db.insert(schema.orders)
+      .values({ id: 'gercek-adisyon-3', dayId: 'gercek-gunu-3', no: 1, type: 'tezgah', status: 'kapali', source: 'pos', openedAt: at3(10), closedAt: at3(11), updatedAt: at3(11), total: 10000, paid: 10000, totals: { gross: 10000, lineDiscounts: 0, orderDiscount: 0, complimentary: 0, service: 0, total: 10000, lineNet: {}, kdv: [] } as never })
+      .run();
     try {
       // Kurulum modunda deneme günleri kendi aralarında sayılır: geçmiş yalnız boş tarihe
       const setup = await h.ok<any>('patron', 'GET', `/reports/summary?from=${dateOf(1)}&to=${dateOf(2)}`);
       expect(setup.byDay.map((d: { kaynak?: string }) => d.kaynak ?? null)).toEqual([null, null]);
       updateSettings({ demoMode: false, okcProvider: 'kapali', liveSince: Date.now() });
-      const s = await h.ok<any>('patron', 'GET', `/reports/summary?from=${dateOf(1)}&to=${dateOf(2)}`);
-      // 14'ü ModPOS (deneme günü yerine), 15'i AsilPOS'un gerçek günü (satışsız)
+      const s = await h.ok<any>('patron', 'GET', `/reports/summary?from=${dateOf(1)}&to=${dateOf(3)}`);
+      // 1. gün ModPOS (deneme günü yerine), 2. gün ModPOS (AsilPOS'un gerçek günü ama satışsız), 3. gün AsilPOS'un satışlı gerçek günü
       expect(s.byDay).toEqual([
         { date: dateOf(1), netSales: 331100, receipts: 14, kaynak: 'ModPOS', zText: 'Z-2026-003' },
-        { date: dateOf(2), netSales: 0, receipts: 0 },
+        { date: dateOf(2), netSales: 575300, receipts: 27, kaynak: 'ModPOS', zText: 'Z-2026-004' },
+        { date: dateOf(3), netSales: 10000, receipts: 1 },
       ]);
-      expect(s.days).toBe(2);
+      expect(s.days).toBe(3);
+      expect(s.netSales).toBe(331100 + 575300 + 10000);
     } finally {
+      db.delete(schema.orders).run();
       db.delete(schema.businessDays).run();
     }
   });

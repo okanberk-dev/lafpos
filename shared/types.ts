@@ -5,6 +5,7 @@ import type { PlatformId } from './platforms';
 import type { ServiceMode } from './service-mode';
 import type { RoomBookingSnapshot, SiteKaraokeBooking } from './karaoke';
 import type { TableCallDTO } from './site-alerts';
+import type { HistoryBoot } from './gecmis';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -332,6 +333,12 @@ export interface BootstrapDTO {
    * başlığında işletme adının yanına yazılır. Şube seçilmediyse null (eski sunucu göndermez)
    */
   branchName?: string | null;
+  /**
+   * AsilPOS öncesi günler (ModPOS ya da önceki kasa programı) varsa kaynağın adı, ilk ve son günü, gün sayısı
+   * (`historyBoot`, shared/gecmis.ts). Raporlar seçili dönem bu günleri kapsamıyorsa "Tarih seç'ten aralığı seçin" ipucunu
+   * bundan yazar (yeni istek yok). Geçmişi olmayan dükkânda ve eski sunucuda alan yok
+   */
+  history?: HistoryBoot;
   integrations: {
     /** `auto`: "Ödemeyi al" sepeti kendiliğinden cihaza yollar (Yönetim › Yazarkasa POS) */
     okc: {
@@ -390,6 +397,12 @@ export interface BootstrapDTO {
      * bağlantısı (`panelUrunAdresi`, shared/urun-kaynagi.ts). Panel bağlantısı yoksa alan yok
      */
     panel?: { adres: string; sube: string | null };
+    /**
+     * Menünün kaynağı panelle paylaşılıyor (`karma`) ya da panel (`panel`): siteden gelen ürünün adı, fiyatı, boyu, KDV'si ve
+     * kategorisi laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler) düzenlenir (`urunDuzenlemeYeri`,
+     * shared/urun-kaynagi.ts). `site` kipinde ve eski sunucuda alan yok
+     */
+    menuKipi?: 'karma' | 'panel';
   };
   serverTime: number;
 }

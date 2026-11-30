@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router';
 import { netMarginPct, parseTL, tl } from '@shared/money';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
-import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
+import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
@@ -273,6 +273,8 @@ export default function MenuAdmin() {
   ];
 
   const siteUrl = boot.integrations.laffogatoUrl;
+  // Menünün kaynağı panelle paylaşılıyorsa siteden gelen ürünün yeri laffogato.net'in panelinin yanında Asil yönetim paneli de
+  const kip = boot.integrations.menuKipi;
   const [yenileniyor, setYenileniyor] = useState(false);
   const yenile = async () => {
     setYenileniyor(true);
@@ -293,7 +295,7 @@ export default function MenuAdmin() {
   const header = (
     <PageHeader
       title="Ürünler"
-      description={siteUrl ? 'Ad, fiyat ve KDV sitede değişir; burada satış durumu, istasyon, kısa ad ve porsiyon' : 'Site bağlantısı kurulmadı; burada satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler'}
+      description={siteUrl ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada satış durumu, istasyon, kısa ad ve porsiyon` : 'Site bağlantısı kurulmadı; burada satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler'}
       actions={
         // Site bağlantısı yokken (LAFFOGATO_URL, varsayılan kapalı) eşitleme hep "kurulmadı" der ve sitede eklenen ürün
         // kasaya gelmez: iki düğme de yok, çalışan tek eylem (Yerel ürün) birincil olur
@@ -466,7 +468,7 @@ export default function MenuAdmin() {
                 )
               }
             >
-              {siteUrl ? 'Ürünler sitenin panelinde eklenir; eşitleyince buraya gelir' : 'Site bağlantısı kurulmadı. Yalnız kafede satılan hizmetler için yerel ürün ekleyin'}
+              {siteUrl ? `Ürünler ${urunDuzenlemeYeri('laffogato', kip)} eklenir; eşitleyince buraya gelir` : 'Site bağlantısı kurulmadı. Yalnız kafede satılan hizmetler için yerel ürün ekleyin'}
             </EmptyState>
           ) : (
             <EmptyState art="arama" title={q.trim() ? `“${q.trim()}” ile eşleşen ürün yok` : 'Bu süzgeçte ürün yok'} action={<Button onClick={clearFilters}>Süzgeci temizle</Button>}>
@@ -478,7 +480,7 @@ export default function MenuAdmin() {
 
       <div className="mt-4">
         <SetupNotes summary="Menü nasıl çalışır">
-          <p>Ürünler tek yerde, sitenin panelinde eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
+          <p>Ürünler {urunDuzenlemeYeri('laffogato', kip)} eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
           <p>Yerel ürün yalnız kafede satılan hizmetler içindir (karaoke, etkinlik ücreti gibi).</p>
           <p>
             Site bağlantısı (<code className={CODE}>LAFFOGATO_URL</code>) yoksa sitede eklenen ürün kasaya gelmez. Ayrıntı: <code className={CODE}>docs/06-TEK-SISTEM.md</code>
@@ -776,7 +778,7 @@ function ProductDrawer({
             )}
             <ActionRow icon={<Star />} hue="amber" label={product.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle'} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? 'Sık kullanılandan çıktı' : 'Sık kullanılana eklendi')} />
             <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? 'POS’ta göster' : 'POS’ta gizle'} value={product.hidden ? 'şu an gizli' : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
-            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value={fromPanel ? 'Asil yönetim panelinde' : 'Sitenin panelinde'} />}
+            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value={urunDuzenlemeYeri(fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)} />}
             {panelHref && <ActionRow icon={<ExternalLink />} hue="blue" label="Asil yönetim panelinde aç" onClick={() => void window.open(panelHref, '_blank', 'noopener,noreferrer')} />}
           </ActionRows>
         </div>

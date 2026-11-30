@@ -398,7 +398,8 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
   it('ekranda düğmeler yalnız kasa ürünü listesinde; siteden gelen ürüne düğme yok, nedeni yazılı', () => {
     const ekran = read('src/pages/kontrol/MenuDuzeni.tsx');
     expect(ekran).toContain('const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);');
-    expect(ekran).toContain('Siteden gelen ürünlerin adı ve fiyatı siteden gelir; Asil yönetim panelinden değiştirilir');
+    expect(ekran).toContain('siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)');
+    expect(ekran).toContain('Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı');
     // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
     expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
     expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);

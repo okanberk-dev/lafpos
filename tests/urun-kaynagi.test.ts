@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
-import { siteMenuIdOf } from '@shared/urun-kaynagi';
+import { ASIL_PANELI, SITE_PANELI, siteMenuIdOf, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri, urunGorseliYeri } from '@shared/urun-kaynagi';
 import { type FakeSite, startFakeSite } from './fake-site';
 import { type Harness, startApp } from './harness';
 
@@ -229,5 +229,44 @@ describe('kaynağı Asil yönetim paneli olan, site kimliği dolu ürün', () =>
     // Site kimliği olmayan ürünler birbirini engellemez
     expect(db.select().from(schema.products).where(isNull(schema.products.siteMenuId)).all().length).toBeGreaterThan(1);
     expect(db.select().from(schema.products).where(isNotNull(schema.products.siteMenuId)).all().length).toBeGreaterThan(20);
+  });
+});
+
+/**
+ * "Düzenle" bilerek yok (menünün kaynağı site; panel geçişinden sonra panel): metinler ürünün kaynağına ve menünün kipine göre
+ * düzenlendiği yeri söyler. Görünen metinde "lafmaliyet" ve "ladmin" geçmez.
+ */
+describe('ürünün nerede düzenlendiği (metin)', () => {
+  it('siteden gelen ürün: site kipinde yalnız laffogato.net\'in paneli, karma kipte Asil yönetim paneli de; panelden gelen yalnız Asil yönetim paneli', () => {
+    expect(urunDuzenlemeYeri('laffogato', 'site')).toBe("laffogato.net'in panelinde");
+    expect(urunDuzenlemeYeri('laffogato', undefined)).toBe("laffogato.net'in panelinde");
+    expect(urunDuzenlemeYeri('laffogato', 'karma')).toBe("laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler)");
+    expect(urunDuzenlemeYeri('laffogato', 'panel')).toBe("laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler)");
+    for (const kip of ['site', 'karma', 'panel', undefined] as const) expect(urunDuzenlemeYeri('panel', kip)).toBe('Asil yönetim panelinde (Ürünler)');
+    expect([SITE_PANELI, ASIL_PANELI]).toEqual(["laffogato.net'in panelinde", 'Asil yönetim panelinde (Ürünler)']);
+  });
+
+  it('görsel: siteden gelenin görseli laffogato.net\'in panelinde, panelden gelenin Asil yönetim panelinde', () => {
+    expect(urunGorseliYeri('laffogato')).toBe("laffogato.net'in panelinde");
+    expect(urunGorseliYeri('panel')).toBe('Asil yönetim panelinde (Ürünler)');
+  });
+
+  it('ekran alt yazısı: kipe göre; panelden gelen ürünün yeri yalnız panel menü veriyorsa', () => {
+    expect(siteUrunuDuzenlemeNotu(undefined)).toBe("Siteden gelen ürünün adı, fiyatı, boyu, KDV’si ve kategorisi laffogato.net'in panelinde düzenlenir");
+    expect(siteUrunuDuzenlemeNotu('karma')).toBe(
+      "Siteden gelen ürünün adı, fiyatı, boyu, KDV’si ve kategorisi laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler) düzenlenir; Asil yönetim panelinden gelen ürün yalnız Asil yönetim panelinde (Ürünler)",
+    );
+    for (const kip of ['site', 'karma', 'panel', undefined] as const) expect(siteUrunuDuzenlemeNotu(kip)).not.toMatch(/lafmaliyet|ladmin/i);
+  });
+
+  it('ekranlar bu metinleri kullanır; eski "sitede değişir (sitenin paneli)" yazısı kalmadı, hata kodu aynı', () => {
+    const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
+    const admin = read('server/routes/admin.ts');
+    expect(admin).toContain('urunDuzenlemeYeri(p.extSource, panelMenuKipi())');
+    expect(admin).not.toContain('sitede değişir (sitenin paneli)');
+    expect(admin).not.toContain('(sitenin paneli)');
+    expect(admin.match(/'synced_field'/g)!.length).toBeGreaterThanOrEqual(4);
+    expect(read('src/pages/kontrol/MenuDuzeni.tsx')).toContain('siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)');
+    expect(read('src/pages/admin/MenuAdmin.tsx')).toContain("urunDuzenlemeYeri('laffogato', kip)");
   });
 });

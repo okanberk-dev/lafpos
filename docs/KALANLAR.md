@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 30 Kasım 2026.
+Son güncelleme: 1 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -502,6 +502,13 @@ PAVO_URL=https://<cihazın IP adresi>:4567
 PAVO_SERIAL=<cihazın seri numarası>
 ```
 
+- **Satışsız geçiş günü ve Raporlar ipucu (UZ1, 1 Aralık 2026):** Tuzla kasası bu sürümü kurunca AsilPOS Uzaktan'da (ve
+  kasanın Raporlar'ında) 28 Kasım ModPOS günüyle, yaklaşık 22.740 TL satışla görünmeli (o gün AsilPOS'ta yalnız geçiş günü
+  açıldı: Z 1, kapalı, satış yok; kasa yeni sürümle açılınca raporu bir kez yeniden gönderir, dakikalar içinde). Bakılacaklar:
+  (1) Uzaktan › Raporlar › Tarih seç ile 28 Kasım ModPOS etiketiyle görünüyor mu, Kasım toplamı o günü içeriyor mu;
+  (2) 29 Kasım (ilk satışlı AsilPOS günü) hâlâ AsilPOS'un cirosu mu; (3) dönem "Bugün" iken dönem seçicinin altında
+  "AsilPOS öncesi günler (ModPOS, 9 Temmuz–28 Kasım) için Tarih seç'ten aralığı seçin" ipucu ve "Aralığı aç" düğmesi var mı
+  (Marina'da, geçmişi olmadığı için, ipucu olmamalı). Z numarası, kasa sayımı ve Asil yönetim paneline giden gün sonu değişmez.
 - **Gün sonu e-postası (26 Kasım 2026):** bu sürüm Marina'ya kurulduktan sonraki ilk gün sonunda ladmin'in e-postası
   gün sonundan en geç ~3 dakika sonra (Pavo'nun banka gün sonu bitince) tek e-posta olarak gelmeli; Pavo atlanırsa
   hemen. Gelmezse Yönetim › Entegrasyon'da lafmaliyet satırına ve ladmin › Ayarlar › AsilPOS kartına bakılır. ladmin'de

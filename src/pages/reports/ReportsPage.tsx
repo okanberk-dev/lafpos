@@ -6,6 +6,7 @@ import {
   CreditCard,
   Download,
   FileSpreadsheet,
+  History,
   Loader2,
   Package,
   ReceiptText,
@@ -21,8 +22,8 @@ import { tl, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
-import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
-import type { HistoryMonthMissing, HistoryProductsBlock } from '@shared/gecmis';
+import { addDays, BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
+import { type HistoryMonthMissing, type HistoryProductsBlock, historyHintShown, historyHintText } from '@shared/gecmis';
 import { monthName } from '@shared/today-stats';
 import { BarList, ColumnChart } from '@/components/charts';
 import { PAY_KINDS, payKind } from '../patron/TodayStats';
@@ -112,6 +113,16 @@ export default function ReportsPage() {
   const today = currentBusinessDate(boot.day?.date);
   const [custom, setCustom] = useState(() => periodRange('hafta', today));
   const range = period === 'ozel' ? custom : periodRange(period, today);
+  // AsilPOS öncesi günler (ModPOS) varken seçili dönem onları kapsamıyorsa ("Bugün" gibi) Tarih seç ipucu: veri açılış
+  // verisinden (yeni istek yok; Uzaktan'da kasanın özetiyle gelir). Dokununca geçmişin ilk gününden bugüne aralık açılır
+  // (uzakta saklanan 400 günün içinde)
+  const history = boot.history;
+  const showHistoryHint = historyHintShown(history, range, period === 'ozel');
+  const openHistory = () => {
+    if (!history) return;
+    setCustom({ from: [history.from, addDays(today, -399)].reduce((a, b) => (a > b ? a : b)), to: today });
+    setPeriod('ozel');
+  };
   // Uzaktan (AsilPOS Uzaktan): yalnız günlük özetlerden toplanan sekmeler; Personel orada maliyetsiz satış tablosu
   // (patronun görünümü), maliyet ve kâr hiçbir sekmede yok
   const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => !r.perm || can(r.perm));
@@ -182,6 +193,11 @@ export default function ReportsPage() {
           </>
         }
       >
+        {showHistoryHint && history && (
+          <Notice tone="info" role="note" icon={<History />} className="mt-3" action={<Button size="sm" onClick={openHistory}>Aralığı aç</Button>}>
+            {historyHintText(history)}
+          </Notice>
+        )}
         {period === 'ozel' && (
           <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-3">
             <Field label="Başlangıç">
