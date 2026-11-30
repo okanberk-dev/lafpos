@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CloudDownload, History, Info, RefreshCw, XCircle } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { menuKaynagiMetni, type PanelMenuDurumu } from '@shared/panel-menu';
+import { type GecisSatiri, menuKaynagiMetni, type PanelMenuDurumu } from '@shared/panel-menu';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
+import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Toggle } from '@/components/ui/Field';
 import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { Badge, Card, CARD, CODE, PageHeader, SetupNotes, type Tone } from '@/components/admin/ui';
@@ -253,7 +254,7 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
-      {s.panelMenu?.bagli && <PanelMenuCard m={s.panelMenu} />}
+      {s.panelMenu?.bagli && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}
       <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
@@ -341,34 +342,39 @@ export default function IntegrationAdmin() {
 }
 
 /**
- * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e): menünün kaynağı (şubenin panel ayarı),
- * panelden gelen ürün sayısı, son eşitleme ve son hata. Yalnız kasa panele bağlıyken çizilir. Kaynak "bugünkü gibi"
- * iken panelin menü ucuna hiç istek gitmez: eşitleme satırı yalnız geçiş döneminde görünür
+ * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e, §4f): menünün kaynağı (şubenin panel ayarı),
+ * panelden gelen ürün sayısı, son eşitleme ve son hata; geçiş döneminde ve sonrasında panele geçiş bölümü. Yalnız kasa
+ * panele bağlıyken çizilir. Kaynak "bugünkü gibi" iken panelin menü ucuna hiç istek gitmez: eşitleme satırı yalnız geçiş
+ * döneminde ve panel kipinde görünür
  */
-function PanelMenuCard({ m }: { m: PanelMenuDurumu }) {
+function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   const gecis = m.kip === 'karma';
+  const panelde = m.kip === 'panel';
+  const cekiyor = gecis || panelde;
   return (
     <Card
       title="Asil yönetim paneli · menü"
       actions={
-        <Badge tone={!gecis ? 'neutral' : m.lastError ? 'danger' : m.lastSuccessAt ? 'success' : 'neutral'} dot>
-          {!gecis ? 'Bugünkü gibi' : m.lastError ? 'Hata' : 'Geçiş dönemi'}
+        <Badge tone={!cekiyor ? 'neutral' : m.lastError ? 'danger' : m.lastSuccessAt ? 'success' : 'neutral'} dot>
+          {!cekiyor ? 'Bugünkü gibi' : m.lastError ? 'Hata' : panelde ? 'Panelden' : 'Geçiş dönemi'}
         </Badge>
       }
     >
       <div className="space-y-2">
         <StatusGroup>
-          <Status ok={gecis} idle={!gecis} error={!!m.kipHata}>
+          <Status ok={cekiyor} idle={!cekiyor} error={!!m.kipHata}>
             Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}
-            {m.bekleyen === 'karma' && !m.kipHata && <span className={DETAIL}>Asil yönetim paneli bu şubede geçiş dönemini açtı: gün kapanınca başlar, kasa önce yedek alır</span>}
-            {m.istenen === 'panel' && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor; AsilPOS’un bu sürümü bunu henüz yapmıyor, menü bugünkü gibi alınıyor</span>}
+            {m.bekleyen === 'karma' && !m.kipHata && !panelde && <span className={DETAIL}>Asil yönetim paneli bu şubede geçiş dönemini açtı: gün kapanınca başlar, kasa önce yedek alır</span>}
+            {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>Asil yönetim paneli geçiş dönemine dönülmesini istedi: gün kapanınca kasa önce yedek alır, siteden gelen ürünleri yeniden siteye bağlar</span>}
+            {m.istenen === 'panel' && gecis && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasa kendiliğinden geçmez: önce “Panele geçişi dene”, sonra gün kapalıyken “Panele geç”</span>}
             {m.kipHata && <span className={ERR}>{m.kipHata}</span>}
           </Status>
           <Status ok={m.urun > 0} idle={m.urun === 0}>
             Asil yönetim panelinden: {m.urun} ürün
             {m.kaldirilan > 0 && <span className={DETAIL}>{m.kaldirilan} ürün şubenin menüsünden kaldırılmış; geçmiş satışları ve raporları yerinde</span>}
+            {m.kip === 'site' && m.urun + m.kaldirilan > 0 && <span className={DETAIL}>Panelden gelmiş ürünler artık eşitlenmiyor: adı ve fiyatı Yönetim › Ürünler’de değiştirilebilir</span>}
           </Status>
-          {gecis && (
+          {cekiyor && (
             <Status ok={!!m.lastSuccessAt} idle={!m.lastSuccessAt} error={!!m.lastError}>
               {m.lastSuccessAt ? `Son eşitleme ${fmtDateTime(m.lastSuccessAt)}` : 'Henüz eşitlenmedi: gün açılınca alınır'}
               {m.lastError && <span className={ERR}>Hata: {m.lastError}</span>}
@@ -378,8 +384,165 @@ function PanelMenuCard({ m }: { m: PanelMenuDurumu }) {
           )}
         </StatusGroup>
         {gecis && <p className="text-xs text-muted">Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken alınmaz, gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir</p>}
+        {panelde && <p className="text-xs text-muted">Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir. Siteden yalnız Tükendi bilgisi ve süt, şurup gibi seçenekler alınır; online sipariş ve masa QR’ı bugünkü gibi</p>}
+        {(cekiyor || m.rapor || m.gecis) && <PanelGecisi m={m} canSync={canSync} />}
       </div>
     </Card>
+  );
+}
+
+const SATIR_ETIKETI: Record<GecisSatiri['tur'], string> = {
+  eslesen: 'Eşleşen',
+  'alan-farki': 'Alan farkı',
+  'kasada-var': 'Kasada var, panelde yok',
+  'eski-site': 'Eski site ürünü',
+  'panelde-var': 'Panelde var, kasada yok',
+  cakisan: 'Çakışan',
+  yerel: 'Yerel',
+};
+
+/** Rapordan gösterilen satır sayısı (tamamı denetim için durum kaydında) */
+const GORUNEN_SATIR = 12;
+
+/**
+ * Panele geçiş (tasarım §5.3): "Panele geçişi dene" raporu hiçbir ürünü yazmaz; "Panele geç" yalnız panel istiyorken,
+ * gün kapalıyken ve son rapor temizken açılır; panel kipinde "Menüyü yeniden siteden al" kasayı hemen geçiş dönemine
+ * döndürür. Düğmeler yalnız patron ve yönetici (`senkron.yonet`); sunucu da denetler
+ */
+function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [tumu, setTumu] = useState(false);
+  const r = m.rapor ?? null;
+  const gecis = m.kip === 'karma';
+  const panelde = m.kip === 'panel';
+  const temiz = !!r && r.engelleyen === 0 && r.kaynak === 'panel';
+  const neden = !gecis
+    ? null
+    : m.istenen !== 'panel'
+      ? 'Asil yönetim panelinde bu şubenin menü kaynağı henüz “Asil yönetim paneli” değil'
+      : !r
+        ? 'Önce “Panele geçişi dene”'
+        : r.engelleyen
+          ? `Raporda ${r.engelleyen} engelleyen satır var`
+          : r.kaynak !== 'panel'
+            ? 'Rapor panel geçişi istemeden önce çıkarıldı; yeniden deneyin'
+            : m.gunAcik
+              ? 'Gün açıkken geçilmez: önce günü kapatın'
+              : null;
+  const yap = async (key: string, path: string, ok: string) => {
+    setBusy(key);
+    try {
+      await post(path);
+      toast.ok(ok);
+      void qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      void qc.invalidateQueries({ queryKey: ['admin'] });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(null);
+      void qc.invalidateQueries({ queryKey: ['sync'] });
+    }
+  };
+  const gec = async () => {
+    const ok = await confirmDialog({
+      title: 'Menünün kaynağı Asil yönetim paneli olsun mu',
+      body: `Kasa önce yedek alır. ${r?.sayilar.eslesen ?? 0} site ürünü panele bağlanır${r?.sayilar.paneldeVar ? `, ${r.sayilar.paneldeVar} ürün açılır` : ''}; satırlar, adisyonlar ve Z değişmez. Geri dönmek için “Menüyü yeniden siteden al”`,
+      confirmLabel: 'Panele geç',
+      tone: 'primary',
+    });
+    if (ok) await yap('gec', '/sync/panel-menu/gecis', 'Menünün kaynağı Asil yönetim paneli oldu');
+  };
+  const geri = async () => {
+    const ok = await confirmDialog({
+      title: 'Menü yeniden siteden alınsın mı',
+      body: 'Kasa hemen geçiş dönemine döner: siteden gelen ürünler yeniden siteden eşitlenir, panelden açılan ürünler panelden. Açık adisyonlar ve geçmiş satışlar değişmez',
+      confirmLabel: 'Menüyü yeniden siteden al',
+    });
+    if (ok) await yap('geri', '/sync/panel-menu/geri', 'Menü yeniden siteden alınıyor');
+  };
+  const satirlar = r ? (tumu ? r.satirlar : r.satirlar.slice(0, GORUNEN_SATIR)) : [];
+  const s = r?.sayilar;
+  return (
+    <div className={SECTION}>
+      <h3 className={SECTION_TITLE}>Panele geçiş</h3>
+      {m.gecis && (
+        <Status ok idle={m.gecis.yon === 'geri'}>
+          {m.gecis.yon === 'panel' ? `Panele geçildi ${fmtDateTime(m.gecis.at)} (${m.gecis.kim})` : `Geçiş dönemine dönüldü ${fmtDateTime(m.gecis.at)} (${m.gecis.kim})`}
+          <span className={DETAIL}>
+            {m.gecis.yon === 'panel'
+              ? `${m.gecis.urun} ürün eşlendi${m.gecis.yeni ? `, ${m.gecis.yeni} yeni` : ''}${m.gecis.eskiSite ? `, ${m.gecis.eskiSite} eski site ürünü menüden kaldırılmış sayıldı` : ''}`
+              : `${m.gecis.urun} ürün yeniden siteden eşitleniyor`}
+            {m.gecis.yedek ? ` · yedek: ${m.gecis.yedek}` : ''}
+          </span>
+        </Status>
+      )}
+      {r && s && (
+        <Status ok={r.engelleyen === 0} error={r.engelleyen > 0}>
+          {`Son deneme ${fmtDateTime(r.at)}: ${r.engelleyen ? `${r.engelleyen} engelleyen satır` : 'engelleyen satır yok'}`}
+          <span className={DETAIL}>
+            {[
+              `${s.eslesen} eşleşen`,
+              s.alanFarki && `${s.alanFarki} alan farkı`,
+              s.kasadaVar && `${s.kasadaVar} kasada var, panelde yok`,
+              s.cakisan && `${s.cakisan} çakışan`,
+              s.paneldeVar && `${s.paneldeVar} panelde var, kasada yok`,
+              s.eskiSite && `${s.eskiSite} eski site ürünü`,
+              s.yerel && `${s.yerel} yerel`,
+              s.zatenPanel && `${s.zatenPanel} zaten panelden`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {r.genel.map((g) => (
+            <span key={g} className={ERR}>
+              {g}
+            </span>
+          ))}
+          <span className={DETAIL}>
+            {r.panele === 'panel' ? 'Rapor Asil yönetim paneline de gönderildi' : r.panele === 'hata' ? 'Rapor Asil yönetim paneline gönderilemedi; kasada duruyor' : 'Rapor yalnız kasada (Asil yönetim panelinin geçiş ekranı henüz yok)'}
+          </span>
+        </Status>
+      )}
+      {satirlar.length > 0 && (
+        <ul className="space-y-1 rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] px-3 py-2.5 text-xs">
+          {satirlar.map((x, i) => (
+            <li key={`${x.tur}-${x.urunId ?? x.panelId ?? i}`} className="[overflow-wrap:anywhere]">
+              <span className={cn('font-semibold', x.engeller ? 'text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text)]')}>{SATIR_ETIKETI[x.tur]}</span>
+              {` · ${x.ad}: `}
+              <span className="text-muted">{x.detay}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r && (r.satirlar.length > GORUNEN_SATIR || r.kesilen > 0) && (
+        <Button size="sm" variant="ghost" onClick={() => setTumu(!tumu)}>
+          {tumu ? 'Daha az göster' : `Bütün satırlar (${r.satirlar.length + r.kesilen})`}
+        </Button>
+      )}
+      {canSync ? (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {gecis && (
+            <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy} onClick={() => void yap('dene', '/sync/panel-menu/gecis/dene', 'Rapor hazır; hiçbir şey değişmedi')}>
+              Panele geçişi dene
+            </Button>
+          )}
+          {gecis && (
+            <Button size="sm" variant="primary" loading={busy === 'gec'} disabled={!!busy || !temiz || !!neden} onClick={() => void gec()}>
+              Panele geç
+            </Button>
+          )}
+          {panelde && (
+            <Button size="sm" variant="dangerOutline" loading={busy === 'geri'} disabled={!!busy} onClick={() => void geri()}>
+              Menüyü yeniden siteden al
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Bu düğmeler yalnız patron ve yönetici içindir.</p>
+      )}
+      {canSync && gecis && neden && <p className="text-xs text-muted">“Panele geç” kapalı: {neden}</p>}
+    </div>
   );
 }
 

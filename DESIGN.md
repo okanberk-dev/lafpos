@@ -647,6 +647,13 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
    paleti doğrudan kayda götürür.
 6. **Sistem sağlığı kartı** (Innex §3 fikir 5): site menüsü, online sipariş, Asil yönetim paneli, yazarkasa ve
    yedeğin durumu tek yerde.
+7. **Panele geçiş bölümü** (Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü", 30 Kasım 2026): kartın
+   bölüm ayracının altında (`SECTION`) son geçiş ya da geri dönüş satırı, son raporun özeti (engelleyen yoksa yeşil onay,
+   varsa kırmızı çarpı; sayılar tek gri satırda, genel engeller kırmızı), rapor satırları gri karoda (ilk 12; "Bütün
+   satırlar" ile tamamı; engelleyenin etiketi kırmızı, ayrıntısı gri). Düğmeler: "Panele geçişi dene" (ikincil),
+   "Panele geç" (mürekkep ana eylem; kapalıyken nedeni altta tek satır), panel kipinde "Menüyü yeniden siteden al"
+   (kırmızı kenarlı). Geçiş ve geri dönüş onay penceresiyle (geçiş mürekkep onay, geri dönüş kırmızı); düğmeler yalnız
+   patron ve yöneticiye, öbürlerine tek satır açıklama.
 
 ## 5. Ortak bileşenler ve etkileşim (28 Ekim 2026, 17 Kasım 2026'da kitin diline geçti)
 

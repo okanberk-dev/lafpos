@@ -32,6 +32,7 @@ import { cloudState } from '../sync/cloud';
 import { subeDegisti } from '../sync/sube-degisti';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { paneldenSimdiAl } from '../sync/baglanti-dagitim';
+import { kasadaDuzenlenir, panelMenuKipi } from '../sync/panel-menu';
 import { panelGorunumu } from '../sync/platform-sinama';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
 import { ladminBagli } from '../sync/acilis-kasa';
@@ -74,6 +75,9 @@ adminRoutes.get('/menu', (c) => {
     optionGroups: db.select().from(schema.optionGroups).orderBy(asc(schema.optionGroups.sort)).all(),
     optionItems: db.select().from(schema.optionItems).orderBy(asc(schema.optionItems.sort)).all(),
     groupsForSale: menuOptionGroups(db),
+    // Asil yönetim panelinden gelmiş ürünün adı ve fiyatı kasada düzenlenir mi (kip `site`: K2 notu b); eski sunucu
+    // göndermez, ekran o zaman kilitli sayar
+    panelUrunleriKasada: panelMenuKipi() === 'site',
   });
 });
 
@@ -251,9 +255,10 @@ adminRoutes.patch('/products/:id', async (c) => {
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   // Ürünü kasa yönetmiyorsa (siteden ya da Asil yönetim panelinden geliyor) sahibinin alanları kasada değişmez: sonraki
-  // eşitleme kasadaki değişikliği sessizce ezerdi. Kasa alanları (istasyon, kısa ad, renk, Gizle, porsiyon) serbest
-  const synced = !!p.extSource;
-  const panelden = p.extSource === 'panel';
+  // eşitleme kasadaki değişikliği sessizce ezerdi. Kasa alanları (istasyon, kısa ad, renk, Gizle, porsiyon) serbest. Panelden
+  // gelmiş ürün kip `site` iken (panel şubeyi siteye aldı) kasada düzenlenir: artık hiçbir eşitleme onu yazmaz (K2 notu b)
+  const synced = !kasadaDuzenlenir(p);
+  const panelden = synced && p.extSource === 'panel';
   if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
     throw conflict(
       panelden
@@ -377,7 +382,7 @@ adminRoutes.delete('/products/:id', (c) => {
   requirePermission(user, 'menu.yonet');
   const p = db.select().from(schema.products).where(eq(schema.products.id, c.req.param('id'))).get();
   if (!p) throw notFound('Ürün');
-  if (p.extSource) {
+  if (!kasadaDuzenlenir(p)) {
     throw conflict(
       p.extSource === 'panel' ? 'Asil yönetim panelinden gelen ürün panelde kaldırılır; AsilPOS\'ta "Gizle" kullanın' : 'Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın',
       'synced_field',

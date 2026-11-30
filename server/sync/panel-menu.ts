@@ -1,17 +1,31 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { tl } from '@shared/money';
-import { MENU_ISARET_DESENI, type MenuKipi, menuKaynagiMetni, menuKipiOku, type PanelMenuDurumu, type UygulananKip } from '@shared/panel-menu';
+import {
+  GECIS_SATIR_SINIRI,
+  type GecisKaydi,
+  type GecisRaporu,
+  type GecisSatiri,
+  MENU_ISARET_DESENI,
+  type MenuKipi,
+  menuKaynagiMetni,
+  menuKipiOku,
+  type PanelMenuDurumu,
+  type UygulananKip,
+} from '@shared/panel-menu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
-import { db, schema, type Tx, tx } from '../db/client';
+import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
+import { HttpError } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
 import { siteLinked } from './laffogato-link';
+import { NON_CUSTOMIZABLE } from './laffogato-menu';
+import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
 
 /**
  * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e). Kasa şubesinin menüsünü panelin menü ucundan
@@ -19,9 +33,14 @@ import { siteLinked } from './laffogato-link';
  *
  * - **Kip** (şubenin panel ayarı): `site` (varsayılan) iken menü ucuna HİÇ istek gitmez, kasa bugünkü gibi çalışır.
  *   `karma`: site eşitlemesi aynen sürer; panel eşitlemesi yalnız siteye bağlı OLMAYAN kalemleri yönetir (aynı ürün iki
- *   kaynaktan gelmez). `panel` bu sürümde uygulanmaz: kasa kipini değiştirmez, durum kartında söyler. Kip yalnız
- *   panelin açıkça söylediği değerle değişir: alanı olmayan yanıt (eski panel), tanınmayan değer ve 404 kipi oynatmaz.
- *   `karma`ya geçiş gün kapalıyken ve adlı yedekten sonra; `site`ye dönüş hemen (yalnız istekler durur, ürün yazılmaz).
+ *   kaynaktan gelmez). Kip yalnız panelin açıkça söylediği değerle değişir: alanı olmayan yanıt (eski panel), tanınmayan
+ *   değer ve 404 kipi oynatmaz. `karma`ya geçiş gün kapalıyken ve adlı yedekten sonra; `site`ye dönüş hemen (yalnız
+ *   istekler durur, ürün yazılmaz).
+ * - **`panel` kipi (geçiş, docs/03-ENTEGRASYON.md §4f):** kasa ona KENDİLİĞİNDEN geçmez. Panel o kipi isteyince yetkili
+ *   kullanıcı "Panele geçişi dene" (`panelGecisiDene`: hiçbir ürün yazmayan rapor) ve "Panele geç" (`paneleGec`: gün
+ *   kapalıyken, engelleyen satır yokken, yedekten sonra tek işlemde yeniden etiketleme) der. Geri dönüş (`panel` →
+ *   `karma`) ters etiketlemedir: panel `karma` derse gün kapanınca yedekle, `site` derse hemen; kasada "Menüyü yeniden
+ *   siteden al" (`menuyuSitedenAl`) hemen. Satır silinmez, ürün kimliği değişmez: adisyon kalemleri ve Z aynı kalır.
  * - **Tetik:** kendi zamanlayıcısı yok. 10 dakikalık bağlantı sorusunun yanıtındaki `menu.isaret` kasanın son
  *   uyguladığından farklıysa, gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en
  *   az 60 sn; gün kapalıyken çekilmez (AGENTS.md kural 6).
@@ -88,11 +107,17 @@ interface Durum {
   eksik?: string[];
   /** Şubenin sıradaki fiyat anı, kasanın saatiyle (ms; pay dahil) */
   nextPriceAt?: number | null;
+  /** Son "Panele geçişi dene" raporu */
+  rapor?: GecisRaporu | null;
+  /** Son geçiş ya da geri dönüş */
+  gecis?: GecisKaydi | null;
+  /** Geçişte menüden kaldırılmış sayılan eski site ürünleri (kasa kimlikleri): geri dönüşte işaretleri kalkar */
+  eskiSite?: string[];
 }
 
 const oku = (): Durum => getSyncState<Durum>(STATE) ?? {};
 /** Kayıttaki kip; kayıt yoksa ya da tanınmayan bir değer yazılıysa `site` */
-const kipOf = (d: Durum): UygulananKip => (d.kip === 'karma' ? 'karma' : 'site');
+const kipOf = (d: Durum): UygulananKip => (d.kip === 'karma' || d.kip === 'panel' ? d.kip : 'site');
 
 /** Yalnız değişen durumu yazar: kip `site` iken her bağlantı sorusu veritabanına yazmasın */
 function yaz(patch: Partial<Durum>): Durum {
@@ -108,6 +133,16 @@ export const panelMenuBagli = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.l
 /** Kasanın uyguladığı kip. Panel bağlantısı olmayan kasa `site` gibi davranır */
 export function panelMenuKipi(): UygulananKip {
   return panelMenuBagli() ? kipOf(oku()) : 'site';
+}
+
+/**
+ * Ürünün sahibinin alanları (ad, fiyat, boy, KDV, kategori, görsel, hizmet, kaldırma) kasada değişir mi: kaynağı boşsa
+ * (kasada açılmış) evet. Asil yönetim panelinden gelen ürün kip `site` iken (panel şubeyi siteye aldı, bağlantı kalktı) da
+ * evet: artık hiçbir eşitleme onu yazmaz, kilit kalsaydı kimse değiştiremezdi (K2 notu b). Siteden gelen ürün hayır
+ */
+export function kasadaDuzenlenir(p: { extSource: string | null }): boolean {
+  if (!p.extSource) return true;
+  return p.extSource === 'panel' && panelMenuKipi() === 'site';
 }
 
 // ─── Yanıtın doğrulanması (saf) ─────────────────────────────────────────────
@@ -274,7 +309,7 @@ export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: Pa
 // ─── Uygulama (tek işlem) ───────────────────────────────────────────────────
 
 export interface PanelMenuChange {
-  kind: 'yeni' | 'fiyat' | 'boy' | 'ad' | 'kdv' | 'kategori' | 'kaldirildi' | 'geri';
+  kind: 'yeni' | 'fiyat' | 'boy' | 'ad' | 'kdv' | 'kategori' | 'kaldirildi' | 'geri' | 'baglandi';
   productId: string | null;
   extId: string;
   name: string;
@@ -309,12 +344,21 @@ const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
  *
  * Yalnız değişen satır yazılır (ad, kategori, fiyat, L, KDV, hizmet, site kimliği, `ext_rev`, menüde mi). `onMenu: false`
  * `ext_removed_at` yazar, `true` boşaltır; `active` (Tükendi), `hidden` ve öteki kasa alanları değişmez. Listede hiç
- * olmayan ürün yalnız tam listede ve art arda iki çekimde yoksa kaldırılır; satır silinmez
+ * olmayan ürün yalnız tam listede ve art arda iki çekimde yoksa kaldırılır; satır silinmez.
+ *
+ * `panel` kipinde (geçişten sonra) siteye bağlı kalem de panelden yönetilir: kasada o site kimliğini taşıyan siteden
+ * kalmış ürün varsa yeni ürün açılmaz, o ürün panele bağlanır (yeniden etiketleme; satır ve kimlik aynı); yoksa ürün site
+ * kimliğiyle açılır ve kategorisi siteninse site seçenek grupları (süt, şurup, shot) ilk gelişte bağlanır
  */
-export function applyPanelMenu(t: Tx, liste: PanelMenuListesi, opts: { now: number; oncekiEksik: readonly string[]; barStationId: string | null }): PanelMenuUygulama {
+export function applyPanelMenu(
+  t: Tx,
+  liste: PanelMenuListesi,
+  opts: { now: number; oncekiEksik: readonly string[]; barStationId: string | null; kip?: UygulananKip },
+): PanelMenuUygulama {
   const P = schema.products;
   const C = schema.categories;
   const now = opts.now;
+  const panelKipi = opts.kip === 'panel';
   const out: PanelMenuUygulama = { changes: [], writes: 0, created: 0, updated: 0, removed: 0, restored: 0, siteBagli: 0, eksik: [] };
   const yerel = t.select().from(P).where(eq(P.extSource, 'panel')).all();
   const byExt = new Map(yerel.map((p) => [p.extId ?? '', p]));
@@ -362,15 +406,29 @@ export function applyPanelMenu(t: Tx, liste: PanelMenuListesi, opts: { now: numb
   };
 
   for (const i of liste.items) {
-    const p = byExt.get(i.id);
+    let p = byExt.get(i.id);
     if (i.siteMenuId) {
-      if (!p) {
-        // Siteye bağlı kalem: ürünü site eşitlemesi açar ve yönetir
-        out.siteBagli++;
-        continue;
-      }
       const sahip = siteSahibi.get(i.siteMenuId);
-      if (sahip && sahip !== p.id) {
+      if (!p) {
+        if (!panelKipi) {
+          // Siteye bağlı kalem: ürünü site eşitlemesi açar ve yönetir
+          out.siteBagli++;
+          continue;
+        }
+        if (sahip) {
+          const eski = t.select().from(P).where(eq(P.id, sahip)).get();
+          // Kimliği kasada açılmış ya da başka panel kalemine bağlı bir ürün taşıyor: dokunulmaz (rapor bunu "çakışan" der)
+          if (!eski || eski.extSource !== 'laffogato') {
+            out.siteBagli++;
+            continue;
+          }
+          // Siteden kalmış ürün panele bağlanır: yeni ürün açılmaz, satır ve kimlik aynı; alanları aşağıda yazılır
+          t.update(P).set({ extSource: 'panel', extId: i.id, extRev: null, updatedAt: now }).where(eq(P.id, eski.id)).run();
+          out.writes++;
+          out.changes.push({ kind: 'baglandi', productId: eski.id, extId: i.id, name: i.name, detail: `Siteden gelen ürün ${PANEL_ADI}ne bağlandı` });
+          p = { ...eski, extSource: 'panel', extId: i.id, extRev: null };
+        }
+      } else if (sahip && sahip !== p.id) {
         if (p.extRemovedAt == null) kaldir(p, 'laffogato.net’e bağlandı: ürün artık siteden geliyor');
         continue;
       }
@@ -380,10 +438,11 @@ export function applyPanelMenu(t: Tx, liste: PanelMenuListesi, opts: { now: numb
       // Hiç gelmemiş ve şubenin menüsünden kaldırılmış kalem için ürün açılmaz
       if (!i.onMenu) continue;
       const id = ulid();
+      const categoryId = kategori(i.category);
       t.insert(P)
         .values({
           id,
-          categoryId: kategori(i.category),
+          categoryId,
           name: i.name,
           price: i.priceMinor,
           priceL,
@@ -395,11 +454,29 @@ export function applyPanelMenu(t: Tx, liste: PanelMenuListesi, opts: { now: numb
           extSource: 'panel',
           extId: i.id,
           extRev: i.rev,
+          // `karma`da buraya yalnız siteye bağlı olmayan kalem gelir; `panel`de bağlı kalem site kimliğiyle açılır
+          siteMenuId: i.siteMenuId,
           syncedAt: now,
           createdAt: now,
           updatedAt: now,
         })
         .run();
+      if (i.siteMenuId) siteSahibi.set(i.siteMenuId, id);
+      // Site seçenekleri (süt, şurup, shot) yalnız site kategorisindeki bağlı kalemde ve yalnız ilk gelişte (site
+      // eşitlemesinin kuralı, option-profile.ts); sonra yöneticinin seçimi korunur
+      const siteKey = liste.categories.get(i.category)?.siteKey ?? null;
+      if (panelKipi && i.siteMenuId && siteKey && !NON_CUSTOMIZABLE.includes(siteKey)) {
+        const wanted = new Set(siteGroupsFor(siteKey, i.siteMenuId));
+        SITE_GROUP_KEYS.forEach((key, gi) => {
+          if (!wanted.has(key)) return;
+          const g = t
+            .select({ id: schema.optionGroups.id })
+            .from(schema.optionGroups)
+            .where(and(eq(schema.optionGroups.extSource, 'laffogato'), eq(schema.optionGroups.extKey, key)))
+            .get();
+          if (g) t.insert(schema.productOptionGroups).values({ productId: id, groupId: g.id, sort: gi }).onConflictDoNothing().run();
+        });
+      }
       out.writes++;
       out.created++;
       out.changes.push({ kind: 'yeni', productId: id, extId: i.id, name: i.name, detail: `${tl(i.priceMinor)}${priceL ? ` / ${tl(priceL)}` : ''}` });
@@ -447,26 +524,92 @@ export function applyPanelMenu(t: Tx, liste: PanelMenuListesi, opts: { now: numb
 
 // ─── Kip ────────────────────────────────────────────────────────────────────
 
-function kipYaz(kip: UygulananKip, now: number, yedek: string | null = null) {
-  const fx = new Effects();
-  tx((t) => {
-    yaz({ kip, kipAt: now, bekleyen: null, kipHata: null, eksik: [], ...(yedek ? { yedek } : {}) });
-    fx.audit(t, {
-      action: 'menu.kaynak',
-      entity: 'settings',
-      entityId: 'menu-kaynagi',
-      message:
-        kip === 'karma'
-          ? `Menünün kaynağı değişti: ${menuKaynagiMetni('karma', siteLinked())}. ${PANEL_ADI}nde bu şubeye eklenen ürünler kasaya gelir; siteden gelen ürünler bugünkü gibi${yedek ? ` (önce yedek alındı: ${yedek})` : ''}`
-          : `Menünün kaynağı değişti: ${menuKaynagiMetni('site', siteLinked())}. ${PANEL_ADI}nden ürün alınmaz; panelden gelmiş ürünler kasada olduğu gibi kalır`,
-      data: { kip, yedek },
-    });
-  });
-  fx.emit({ topic: 'sync', kind: 'panel.menu.kip' });
-  fx.flush();
+/** Ters etiketlemenin sonucu */
+interface TersEtiket {
+  /** Yeniden siteden eşitlenecek ürünler */
+  urun: number;
+  /** Geçişte menüden kaldırılmış sayılıp işareti kalkan eski site ürünleri */
+  eskiSite: number;
 }
 
-/** Panelin söylediği kipten kasanın yapacağı: `site` hemen, `karma` gün kapanınca (bekletilir), ötekiler değişiklik yok */
+/**
+ * Ters etiketleme (`panel` → `karma` ya da `site`; tasarım §5.2 "Geri dönüş"), çağıranın işleminde: site kimliği dolu
+ * `panel` kaynaklı her ürün yeniden `laffogato` olur (`extId = site_menu_id`), site eşitlemesi onu yeniden yönetir. Site
+ * kimliği olmayan panel ürünü `panel` kalır (`karma`da panel eşitlemesi yönetir). Geçişte menüden kaldırılmış sayılan
+ * eski site ürünlerinin işareti kalkar. Satır silinmez, açılmaz; ürünün kimliği değişmez: adisyon kalemleri, Z ve
+ * raporlar aynı. Aynı site kimliğiyle zaten bir site ürünü varsa (olmamalı) o ürün `panel` kalır
+ */
+function tersEtiketle(t: Tx, d: Durum, now: number): TersEtiket {
+  const P = schema.products;
+  let urun = 0;
+  for (const p of t.select().from(P).where(and(eq(P.extSource, 'panel'), isNotNull(P.siteMenuId))).all()) {
+    const sid = p.siteMenuId!;
+    if (t.select({ id: P.id }).from(P).where(and(eq(P.extSource, 'laffogato'), eq(P.extId, sid))).get()) continue;
+    t.update(P).set({ extSource: 'laffogato', extId: sid, extRev: null, extRemovedAt: null, updatedAt: now }).where(eq(P.id, p.id)).run();
+    urun++;
+  }
+  let eskiSite = 0;
+  for (const id of d.eskiSite ?? []) {
+    const p = t.select({ src: P.extSource, removed: P.extRemovedAt }).from(P).where(eq(P.id, id)).get();
+    if (!p || p.src !== 'laffogato' || p.removed == null) continue;
+    t.update(P).set({ extRemovedAt: null, updatedAt: now }).where(eq(P.id, id)).run();
+    eskiSite++;
+  }
+  return { urun, eskiSite };
+}
+
+interface KipYazimi {
+  /** Önceden alınan yedeğin dosya adı */
+  yedek?: string | null;
+  /** Geri dönüşü kim yaptı (kasada elle: kişinin adı; yoksa panel) */
+  kim?: string;
+}
+
+const geriDonusMetni = (r: TersEtiket) =>
+  `${r.urun} ürün yeniden siteden eşitlenecek${r.eskiSite ? `, ${r.eskiSite} eski site ürününün işareti kalktı` : ''}; satırlar ve geçmiş satışlar aynı`;
+
+/**
+ * Kipi yazar (tek işlem, denetim kaydıyla). Kasa `panel`deyse önce aynı işlemde ters etiketleme yapılır: kip ve ürünlerin
+ * kaynağı birlikte değişir ya da hiçbiri. Geri dönüşün kaydı (`gecis`) durum kartına düşer. Geri dönüşün ürün sayısını döner
+ */
+function kipYaz(kip: UygulananKip, now: number, o: KipYazimi = {}): TersEtiket | null {
+  const fx = new Effects();
+  const yedek = o.yedek ?? null;
+  const d = oku();
+  const once = kipOf(d);
+  const sonuc = tx((t) => {
+    const r = once === 'panel' && kip !== 'panel' ? tersEtiketle(t, d, now) : null;
+    const gecis: GecisKaydi | null = r ? { yon: 'geri', at: now, urun: r.urun, yeni: 0, eskiSite: r.eskiSite, yedek, kim: o.kim ?? PANEL_ADI } : null;
+    yaz({ kip, kipAt: now, bekleyen: null, kipHata: null, eksik: [], ...(yedek ? { yedek } : {}), ...(gecis ? { gecis, eskiSite: [] } : {}) });
+    const metin = r
+      ? `Menünün kaynağı değişti: ${menuKaynagiMetni(kip, siteLinked())} (${PANEL_ADI}nden geri dönüş, ${o.kim ?? PANEL_ADI}). ${geriDonusMetni(r)}${yedek ? ` (önce yedek alındı: ${yedek})` : ''}`
+      : kip === 'karma'
+        ? `Menünün kaynağı değişti: ${menuKaynagiMetni('karma', siteLinked())}. ${PANEL_ADI}nde bu şubeye eklenen ürünler kasaya gelir; siteden gelen ürünler bugünkü gibi${yedek ? ` (önce yedek alındı: ${yedek})` : ''}`
+        : `Menünün kaynağı değişti: ${menuKaynagiMetni('site', siteLinked())}. ${PANEL_ADI}nden ürün alınmaz; panelden gelmiş ürünler kasada olduğu gibi kalır`;
+    fx.audit(t, { action: 'menu.kaynak', entity: 'settings', entityId: 'menu-kaynagi', message: metin, data: { kip, once, yedek, ...(r ? { geriDonus: r } : {}) } });
+    return r;
+  });
+  fx.emit({ topic: 'sync', kind: 'panel.menu.kip' });
+  if (sonuc) fx.emit({ topic: 'menu', kind: 'menu.synced' });
+  fx.flush();
+  // Siteden yeniden eşitlenecek ürünler 15 dakikalık yoklamayı beklemesin: site menüsü bir kez (hata atmaz)
+  if (sonuc?.urun) siteyiYenidenAl(now);
+  return sonuc;
+}
+
+/** Ters etiketlemeden sonra site menüsünü bir kez eşitler (site bağlıysa; zamanlayıcılar kapalıyken değil) */
+function siteyiYenidenAl(now: number) {
+  if (posEnv(process.env, 'NO_JOBS') === '1' || !siteLinked()) return;
+  void import('./menu-sync')
+    .then((m) => m.runMenuSync({ apply: true, force: true, fresh: String(now) }))
+    .catch((e) => console.warn('[panel menü] geri dönüşten sonra site menüsü alınamadı:', e instanceof Error ? e.message : e));
+}
+
+/**
+ * Panelin söylediği kipten kasanın yapacağı: `site` hemen (kasa `panel`deyse ters etiketlemeyle), `karma` gün kapanınca
+ * (bekletilir; `panel`den dönüş ters etiketlemedir). `panel` kendiliğinden UYGULANMAZ: yetkili kullanıcı "Panele geç"er;
+ * kasa zaten `panel`deyken panel yeniden `panel` derse bekleyen dönüş düşer
+ */
 function kipKarari(d: Durum, istenen: MenuKipi | null, now: number): Partial<Durum> {
   const kip = kipOf(d);
   if (istenen === 'site') {
@@ -474,6 +617,7 @@ function kipKarari(d: Durum, istenen: MenuKipi | null, now: number): Partial<Dur
     return { bekleyen: null, kipHata: null };
   }
   if (istenen === 'karma' && kip !== 'karma' && d.bekleyen !== 'karma') return { bekleyen: 'karma' };
+  if (istenen === 'panel' && kip === 'panel' && d.bekleyen) return { bekleyen: null, kipHata: null };
   return {};
 }
 
@@ -496,15 +640,19 @@ export function panelMenuHaber(json: unknown, now = Date.now()): void {
   yaz({ alan: true, istenen, ...(isaret ? { isaret } : {}), ...karar });
 }
 
+const yedekAdi = (dosya: string) => dosya.split(/[\\/]/).pop() ?? null;
+const adliYedek = (label: string) => async () => (await import('../jobs')).backupNamed(label);
+
 /**
  * Bekleyen kipi uygular: yalnız gün kapalıyken ve adlı yedek alındıktan sonra (`<önek>menu-kaynagi-oncesi-<an>.db`);
- * yedek alınamazsa geçiş yapılmaz, gün kapalıyken sonraki bağlantı sorusunda yeniden denenir
+ * yedek alınamazsa geçiş yapılmaz, gün kapalıyken sonraki bağlantı sorusunda yeniden denenir. Kasa `panel`deyse bu
+ * panelin istediği geri dönüştür: ters etiketleme kiple aynı işlemde
  */
 export async function panelKipUygula(opts: { backup?: () => Promise<string>; now?: number } = {}): Promise<boolean> {
   if (oku().bekleyen !== 'karma' || !panelMenuBagli() || getOpenDay(db)) return false;
   let dosya: string;
   try {
-    dosya = await (opts.backup ?? (async () => (await import('../jobs')).backupNamed('menu-kaynagi-oncesi')))();
+    dosya = await (opts.backup ?? adliYedek('menu-kaynagi-oncesi'))();
   } catch (e) {
     console.warn('[panel menü] kip uygulanamadı, yedek alınamadı:', e instanceof Error ? e.message : e);
     yaz({ kipHata: 'Geçiş başlamadı: önce alınması gereken yedek yazılamadı (disk dolu olabilir). Gün kapalıyken yeniden denenecek' });
@@ -512,7 +660,7 @@ export async function panelKipUygula(opts: { backup?: () => Promise<string>; now
   }
   // Yedek sürerken gün açıldıysa ya da panel vazgeçtiyse uygulanmaz
   if (oku().bekleyen !== 'karma' || getOpenDay(db)) return false;
-  kipYaz('karma', opts.now ?? Date.now(), dosya.split(/[\\/]/).pop() ?? null);
+  kipYaz('karma', opts.now ?? Date.now(), { yedek: yedekAdi(dosya) });
   return true;
 }
 
@@ -619,56 +767,47 @@ function denetimMetni(r: PanelMenuUygulama): string {
   return `Menü ${PANEL_ADI}nden eşitlendi: ${r.changes.length} değişiklik (${parcalar.join(', ')})${ornek.length ? `; fiyat: ${ornek.join(', ')}${fiyatlar.length > ornek.length ? ' …' : ''}` : ''}`;
 }
 
-function istek(d: Durum, sube: string, after: string | null, opts: PanelMenuSecenekleri) {
+function istek(d: Durum, sube: string, after: string | null, opts: PanelMenuSecenekleri, kosullu = true) {
   const url = new URL('/api/panel/pos/menu', env.lafmaliyetUrl);
   url.searchParams.set('sube', sube);
   if (after) url.searchParams.set('after', after);
   // Kasanın raporu: son bütünüyle uyguladığı işaret ve kipi (panel şubenin satırına yazar)
   if (d.uygulanan) url.searchParams.set('uygulanan', d.uygulanan);
   url.searchParams.set('kip', kipOf(d));
-  // Koşullu istek: işaret aynıysa 304 (sayfanın devamı koşulsuz istenir)
-  const headers: Record<string, string> = !after && d.uygulanan ? { 'if-none-match': `"${d.uygulanan}"` } : {};
+  // Koşullu istek: işaret aynıysa 304 (sayfanın devamı koşulsuz istenir). Geçiş raporu listenin tamamını ister
+  const headers: Record<string, string> = kosullu && !after && d.uygulanan ? { 'if-none-match': `"${d.uygulanan}"` } : {};
   return (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000, headers);
 }
 
-async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
-  const now = opts.now ?? Date.now();
-  const sube = kasaSubesi();
-  const d = oku();
-  if (!panelMenuBagli() || !sube || kipOf(d) !== 'karma') return { durum: 'atlandi' };
-  sonIstekAt = now;
-  // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
-  const hedef = d.isaret ?? null;
-  const ag = `${PANEL_ADI}ne ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak`;
-  let res: Awaited<ReturnType<typeof signedFetch>>;
+type Yanit = Awaited<ReturnType<typeof signedFetch>>;
+/** Menü ucundan listenin tamamı (sayfalarıyla) ya da neden alınamadığı. Durum yazmaz */
+type Alinan = { tur: 'liste'; liste: PanelMenuListesi } | { tur: '304' } | { tur: 'durum'; res: Yanit } | { tur: 'ag' } | { tur: 'hata'; hata: string };
+
+async function listeyiAl(d: Durum, sube: string, opts: PanelMenuSecenekleri, kosullu: boolean): Promise<Alinan> {
+  let res: Yanit;
   try {
-    res = await istek(d, sube, null, opts);
+    res = await istek(d, sube, null, opts, kosullu);
   } catch {
     // Hata nesnesi iletiye girmez (adres taşıyabilir)
-    return hata(now, ag);
+    return { tur: 'ag' };
   }
-  if (res.status === 304) {
-    sonuclandi();
-    // Kaçan fiyat anı bir kez denendi: yeni an bir sonraki 200 yanıtında okunur
-    yaz({ gorulen: hedef, lastCheckAt: now, lastSuccessAt: now, lastError: null, not: null, retryAt: 0, ...(d.nextPriceAt && d.nextPriceAt <= now ? { nextPriceAt: null } : {}) });
-    return { durum: 'degismedi', status: 304 };
-  }
-  if (res.status !== 200) return durumHatasi(res, now, sube, hedef);
+  if (res.status === 304) return { tur: '304' };
+  if (res.status !== 200) return { tur: 'durum', res };
   const ilk = panelMenuOku(res.json, sube);
-  if (!ilk.ok) return hata(now, ilk.hata, 200);
+  if (!ilk.ok) return { tur: 'hata', hata: ilk.hata };
   let liste = ilk.liste;
   // Emniyet sınırını (2.000 kalem) aşan şube: liste `after` ile sürdürülür; tamamlanmadan hiçbir ürün kaldırılmaz
   for (let sayfa = 1; !liste.complete && liste.nextAfter && liste.kaynak !== 'site' && sayfa < SAYFA_SINIRI; sayfa++) {
-    let r: Awaited<ReturnType<typeof signedFetch>>;
+    let r: Yanit;
     try {
-      r = await istek(d, sube, liste.nextAfter, opts);
+      r = await istek(d, sube, liste.nextAfter, opts, kosullu);
     } catch {
-      return hata(now, ag);
+      return { tur: 'ag' };
     }
-    if (r.status !== 200) return durumHatasi(r, now, sube, hedef);
+    if (r.status !== 200) return { tur: 'durum', res: r };
     const s = panelMenuOku(r.json, sube);
-    if (!s.ok) return hata(now, s.hata, 200);
-    if (s.liste.isaret !== liste.isaret || s.liste.kaynak !== liste.kaynak) return hata(now, `Menü alınırken ${PANEL_ADI}nde değişti; sonraki soruda yeniden alınacak`, 200);
+    if (!s.ok) return { tur: 'hata', hata: s.hata };
+    if (s.liste.isaret !== liste.isaret || s.liste.kaynak !== liste.kaynak) return { tur: 'hata', hata: `Menü alınırken ${PANEL_ADI}nde değişti; sonraki soruda yeniden alınacak` };
     liste = {
       ...s.liste,
       categories: new Map([...liste.categories, ...s.liste.categories]),
@@ -678,22 +817,51 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
       atlanan: [...liste.atlanan, ...s.liste.atlanan],
     };
   }
-  // Çekim sürerken kip değiştiyse (bağlantı sorusu şubenin siteye alındığını söyledi) liste uygulanmaz
-  if (kipOf(oku()) !== 'karma') return { durum: 'atlandi' };
+  return { tur: 'liste', liste };
+}
+
+const barIstasyonu = () => db.select().from(schema.stations).where(eq(schema.stations.active, true)).all().find((s) => s.kind === 'bar')?.id ?? null;
+
+async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
+  const now = opts.now ?? Date.now();
+  const sube = kasaSubesi();
+  const d = oku();
+  const kip = kipOf(d);
+  if (!panelMenuBagli() || !sube || kip === 'site') return { durum: 'atlandi' };
+  sonIstekAt = now;
+  // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
+  const hedef = d.isaret ?? null;
+  const alinan = await listeyiAl(d, sube, opts, true);
+  if (alinan.tur === 'ag') return hata(now, `${PANEL_ADI}ne ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak`);
+  if (alinan.tur === 'hata') return hata(now, alinan.hata, 200);
+  if (alinan.tur === 'durum') return durumHatasi(alinan.res, now, sube, hedef);
+  if (alinan.tur === '304') {
+    sonuclandi();
+    // Kaçan fiyat anı bir kez denendi: yeni an bir sonraki 200 yanıtında okunur
+    yaz({ gorulen: hedef, lastCheckAt: now, lastSuccessAt: now, lastError: null, not: null, retryAt: 0, ...(d.nextPriceAt && d.nextPriceAt <= now ? { nextPriceAt: null } : {}) });
+    return { durum: 'degismedi', status: 304 };
+  }
+  const liste = alinan.liste;
+  // Çekim sürerken kip değiştiyse (bağlantı sorusu şubenin siteye alındığını söyledi, geçiş ya da geri dönüş oldu)
+  // liste uygulanmaz
+  if (kipOf(oku()) !== kip) return { durum: 'atlandi' };
   if (liste.kaynak === 'site') {
-    // Panel şubeyi siteye aldı: hiçbir ürün yazılmaz, kaldırılmaz; kasa yalnız kipi öğrenir ve istekleri keser
+    // Panel şubeyi siteye aldı: hiçbir ürün yazılmaz, kaldırılmaz; kasa yalnız kipi öğrenir ve istekleri keser (kasa
+    // `panel`deyse önce ters etiketleme: ürünler yeniden siteden eşitlenir)
     sonuclandi();
     kipYaz('site', now);
     yaz({ istenen: 'site', lastCheckAt: now, lastSuccessAt: now, lastError: null, not: null, retryAt: 0 });
     return { durum: 'kip', status: 200 };
   }
   for (const a of liste.atlanan.slice(0, 20)) console.warn(`[panel menü] kalem atlandı: kimlik=${a.id ?? '-'} neden=${a.neden}`);
-  const barStationId = db.select().from(schema.stations).where(eq(schema.stations.active, true)).all().find((s) => s.kind === 'bar')?.id ?? null;
+  const barStationId = barIstasyonu();
+  // `panel`deki kasaya panel `karma` derse dönüş gün kapanınca (bekletilir); `karma`daki kasa `panel`e kendiliğinden geçmez
+  const karar = kipKarari(oku(), liste.kaynak, now);
   const fx = new Effects();
   let r: PanelMenuUygulama;
   try {
     r = tx((t) => {
-      const u = applyPanelMenu(t, liste, { now, oncekiEksik: d.eksik ?? [], barStationId });
+      const u = applyPanelMenu(t, liste, { now, oncekiEksik: d.eksik ?? [], barStationId, kip });
       if (u.changes.length) fx.audit(t, { action: 'menu.sync', message: denetimMetni(u), data: { kaynak: 'panel', isaret: liste.isaret, changes: u.changes.slice(0, 100) } });
       // Kaldırma adayı ya da tamamlanmamış liste varken işaret uygulanmış sayılmaz: sonraki soruda bir kez daha çekilir
       const tamam = liste.complete && u.eksik.length === 0;
@@ -711,6 +879,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
         uyari: liste.atlanan.length ? uyariMetni(liste.atlanan) : null,
         retryAt: 0,
         nextPriceAt: fiyatAni(liste, now),
+        ...karar,
       });
       return u;
     });
@@ -727,7 +896,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   return { durum: r.writes ? 'uygulandi' : 'degismedi', status: 200, changes: r.changes, atlanan: liste.atlanan };
 }
 
-/** Menüyü panelden çeker ve uygular (aynı anda tek çekim). Kip `karma` değilse ya da panel bağlı değilse istek gitmez */
+/** Menüyü panelden çeker ve uygular (aynı anda tek çekim). Kip `site` ise ya da panel bağlı değilse istek gitmez */
 export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelMenuSonucu> {
   if (calisan) return calisan;
   const job = cek(opts).finally(() => {
@@ -738,14 +907,14 @@ export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelM
 }
 
 /**
- * Şimdi çekim gerekiyor mu; gerekiyorsa nedeni. Hiçbir istek atmaz. Sırasıyla: panel bağlı, kip `karma`, son bağlantı
+ * Şimdi çekim gerekiyor mu; gerekiyorsa nedeni. Hiçbir istek atmaz. Sırasıyla: panel bağlı, kip `karma` ya da `panel`, son bağlantı
  * yanıtında `menu` alanı var (yoksa panel eski), gün açık, geri çekilme süresi doldu, son istekten 60 sn geçti; sonra
  * kasa yeniden başladı, gün açıldı, şubenin fiyat anı geldi ya da bağlantı yanıtının işareti uygulanandan farklı
  */
 export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | null {
   if (!panelMenuBagli()) return null;
   const d = oku();
-  if (kipOf(d) !== 'karma' || !d.alan) return null;
+  if (kipOf(d) === 'site' || !d.alan) return null;
   if (!getOpenDay(db)) return null;
   if (now < (d.retryAt ?? 0) || now - sonIstekAt < PANEL_MENU_MIN_MS) return null;
   if (!surecEsitlendi) return 'yeniden-baslama';
@@ -761,7 +930,7 @@ function fiyatSayaciKur(now: number) {
   fiyatSayaci = null;
   if (posEnv(process.env, 'NO_JOBS') === '1') return;
   const d = oku();
-  if (panelMenuKipi() !== 'karma' || !d.nextPriceAt || !getOpenDay(db)) return;
+  if (panelMenuKipi() === 'site' || !d.nextPriceAt || !getOpenDay(db)) return;
   const bekle = d.nextPriceAt - now;
   if (bekle > FIYAT_UFKU_MS) return;
   fiyatSayaci = setTimeout(
@@ -798,6 +967,368 @@ export function onPanelMenuDayOpened(opts: PanelMenuSecenekleri = {}): Promise<P
   return panelMenuTuru(opts);
 }
 
+// ─── Geçiş: kuru çalıştırma, yeniden etiketleme, geri dönüş ─────────────────
+
+/** Raporun planı: hangi site ürünü hangi panel kalemine bağlanır, hangi eski site ürünü menüden kaldırılmış sayılır */
+interface GecisPlani {
+  rapor: GecisRaporu;
+  eslesme: { urunId: string; kalem: PanelKalemi }[];
+  eskiSite: string[];
+}
+
+const TUR_SIRASI: GecisSatiri['tur'][] = ['cakisan', 'kasada-var', 'alan-farki', 'panelde-var', 'eski-site', 'yerel', 'eslesen'];
+const boy = (k: number | null) => (k ? tl(k) : 'yok');
+
+/**
+ * Kasanın ürünlerini panelin listesiyle karşılaştırır (tasarım §5.3); HİÇBİR ŞEY YAZMAZ. Eşleşme site kimliğiyle:
+ * kasadaki site ürününün `site_menu_id`'si ↔ panel kaleminin `siteMenuId`'si. Ürünler adla birleştirilmez.
+ *
+ * Engelleyenler: aynı site kalemi iki panel kaleminde ya da iki üründe (çakışan); eşleşen üründe fiyat, L ya da KDV farkı;
+ * kasada satışta olup panelin bu şubeye listesinde olmayan (ya da panelde menüden kaldırılmış) site ürünü; panelin kipi
+ * `site`; tam gelmeyen liste; bozuk kalem. Uyarı: ad ve kategori farkı. Bilgi: panelde olup kasada olmayan (geçişte açılır),
+ * kasada kapalı duran eski site ürünü (yeniden etiketlenmez, menüden kaldırılmış sayılır), yerel ürünler
+ */
+export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKip, now: number): GecisPlani {
+  const P = schema.products;
+  const C = schema.categories;
+  const urunler = t.select().from(P).all();
+  const kategoriler = t.select().from(C).all();
+  const kategoriAdi = new Map(kategoriler.map((c) => [c.id, c.name]));
+  const siteKategorisi = new Map(kategoriler.filter((c) => c.extSource === 'laffogato' && c.extKey).map((c) => [c.extKey!, c]));
+  const panelKategorisi = new Map(kategoriler.filter((c) => c.extSource === 'panel' && c.extKey).map((c) => [c.extKey!, c]));
+  const satirlar: GecisSatiri[] = [];
+  const sayilar: GecisRaporu['sayilar'] = { eslesen: 0, alanFarki: 0, kasadaVar: 0, eskiSite: 0, paneldeVar: 0, cakisan: 0, yerel: 0, zatenPanel: 0 };
+  const satir = (s: GecisSatiri) => satirlar.push(s);
+  const genel: string[] = [];
+  if (liste.kaynak === 'site') genel.push(`${PANEL_ADI} bu şubenin menüsünü göndermiyor (menünün kaynağı orada laffogato.net)`);
+  if (!liste.complete) genel.push(`${PANEL_ADI}nin listesi tam gelmedi; eksik liste ile geçilmez`);
+  if (liste.atlanan.length) {
+    const ornek = liste.atlanan.slice(0, 3).map((a) => `${a.ad ?? (a.id ? `kalem ${a.id}` : 'adsız kalem')}: ${a.neden}`);
+    genel.push(`${liste.atlanan.length} kalem eksik ya da bozuk geldi (${ornek.join('; ')}${liste.atlanan.length > ornek.length ? '; …' : ''}); ${PANEL_ADI}nde düzeltilmeden geçilmez`);
+  }
+
+  // Panelin kalemleri: kimlikle ve site kimliğiyle
+  const siteKalemleri = new Map<string, PanelKalemi[]>();
+  for (const i of liste.items) if (i.siteMenuId) siteKalemleri.set(i.siteMenuId, [...(siteKalemleri.get(i.siteMenuId) ?? []), i]);
+  const panelUrunu = new Map(urunler.filter((p) => p.extSource === 'panel' && p.extId).map((p) => [p.extId!, p]));
+  const siteSahibi = new Map(urunler.filter((p) => p.siteMenuId).map((p) => [p.siteMenuId!, p]));
+  const siteKimligi = (p: (typeof urunler)[number]) => p.siteMenuId ?? (p.extSource === 'laffogato' ? p.extId : null);
+
+  const eslesme: GecisPlani['eslesme'] = [];
+  const eslesen = new Set<string>();
+  const cakisanSite = new Set<string>();
+  for (const [sid, kalemler] of siteKalemleri) {
+    if (kalemler.length < 2) continue;
+    cakisanSite.add(sid);
+    sayilar.cakisan++;
+    satir({ tur: 'cakisan', ad: kalemler[0]!.name, urunId: siteSahibi.get(sid)?.id ?? null, panelId: kalemler.map((k) => k.id).join(', '), siteMenuId: sid, detay: `Aynı site kalemi ${PANEL_ADI}nde ${kalemler.length} kalemde (${kalemler.map((k) => `${k.name} #${k.id}`).join(', ')}); birine indirilmeli`, engeller: true });
+  }
+  /** Panel kategorisinin kasadaki karşılığı (yazmadan): site kategorisi, panel kategorisi ya da açılacak yeni kategori */
+  const kategoriKarsiligi = (key: string): { id: string | null; ad: string } => {
+    const c = liste.categories.get(key)!;
+    const site = c.siteKey ? siteKategorisi.get(c.siteKey) : undefined;
+    if (site) return { id: site.id, ad: site.name };
+    const mine = panelKategorisi.get(c.key);
+    return mine ? { id: mine.id, ad: c.name } : { id: null, ad: `${c.name} (yeni kategori)` };
+  };
+
+  for (const i of liste.items) {
+    if (i.siteMenuId && cakisanSite.has(i.siteMenuId)) continue;
+    const pp = panelUrunu.get(i.id);
+    const sp = i.siteMenuId ? siteSahibi.get(i.siteMenuId) : undefined;
+    if (pp && sp && pp.id !== sp.id) {
+      sayilar.cakisan++;
+      satir({ tur: 'cakisan', ad: i.name, urunId: sp.id, panelId: i.id, siteMenuId: i.siteMenuId, detay: `Kasada iki ürün aynı kaleme bağlanırdı: “${pp.name}” (${PANEL_ADI}nden) ve “${sp.name}” (${sp.extSource === 'laffogato' ? 'siteden' : 'kasada açılmış'})`, engeller: true });
+      continue;
+    }
+    if (pp) {
+      // Geçiş döneminde panelden açılmış ürün: zaten panelden yönetiliyor
+      sayilar.zatenPanel++;
+      continue;
+    }
+    if (sp) {
+      if (sp.extSource !== 'laffogato') {
+        sayilar.cakisan++;
+        satir({ tur: 'cakisan', ad: i.name, urunId: sp.id, panelId: i.id, siteMenuId: i.siteMenuId, detay: `Bu site kalemi kasada ${sp.extSource === 'panel' ? `${PANEL_ADI}nin başka bir kalemine (#${sp.extId})` : 'kasada açılmış bir ürüne'} bağlı: “${sp.name}”`, engeller: true });
+        continue;
+      }
+      eslesen.add(sp.id);
+      const farklar: string[] = [];
+      const uyarilar: string[] = [];
+      const priceL = i.priceMinorL > 0 ? i.priceMinorL : null;
+      if (sp.price !== i.priceMinor) farklar.push(`fiyat kasada ${tl(sp.price)}, panelde ${tl(i.priceMinor)}`);
+      if ((sp.priceL ?? null) !== priceL) farklar.push(`L kasada ${boy(sp.priceL ?? null)}, panelde ${boy(priceL)}`);
+      if (sp.kdvRate !== i.kdv) farklar.push(`KDV kasada %${sp.kdvRate}, panelde %${i.kdv}`);
+      if (sp.name !== i.name) uyarilar.push(`ad kasada “${sp.name}”, panelde “${i.name}”`);
+      const k = kategoriKarsiligi(i.category);
+      if (k.id !== sp.categoryId) uyarilar.push(`kategori kasada ${kategoriAdi.get(sp.categoryId) ?? 'bilinmeyen'}, panelde ${k.ad}`);
+      if (!i.onMenu && sp.active) {
+        sayilar.kasadaVar++;
+        satir({ tur: 'kasada-var', ad: sp.name, urunId: sp.id, panelId: i.id, siteMenuId: i.siteMenuId, detay: `Kasada satışta, ${PANEL_ADI}nde bu şubenin menüsünden kaldırılmış`, engeller: true });
+        continue;
+      }
+      eslesme.push({ urunId: sp.id, kalem: i });
+      sayilar.eslesen++;
+      if (farklar.length || uyarilar.length) {
+        sayilar.alanFarki++;
+        satir({ tur: 'alan-farki', ad: sp.name, urunId: sp.id, panelId: i.id, siteMenuId: i.siteMenuId, detay: [...farklar, ...uyarilar].join('; '), engeller: farklar.length > 0 });
+      }
+      continue;
+    }
+    if (!i.onMenu) continue;
+    sayilar.paneldeVar++;
+    satir({ tur: 'panelde-var', ad: i.name, urunId: null, panelId: i.id, siteMenuId: i.siteMenuId, detay: `Geçişte kasada açılır: ${tl(i.priceMinor)}${i.priceMinorL > 0 ? ` / ${tl(i.priceMinorL)}` : ''}, ${kategoriKarsiligi(i.category).ad}`, engeller: false });
+  }
+
+  const eskiSite: string[] = [];
+  for (const p of urunler) {
+    if (p.extSource === 'laffogato') {
+      if (eslesen.has(p.id)) continue;
+      const sid = siteKimligi(p);
+      if (sid && cakisanSite.has(sid)) continue;
+      if (p.active) {
+        sayilar.kasadaVar++;
+        satir({ tur: 'kasada-var', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: `Kasada satışta, ${PANEL_ADI}nin bu şubeye listesinde yok: önce panelde açılıp bağlanmalı ya da şubesi düzeltilmeli`, engeller: true });
+      } else {
+        sayilar.eskiSite++;
+        if (p.extRemovedAt == null) eskiSite.push(p.id);
+        satir({ tur: 'eski-site', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: 'Kasada kapalı duran eski site ürünü: yeniden etiketlenmez, menüden kaldırılmış sayılır', engeller: false });
+      }
+    } else if (!p.extSource) {
+      sayilar.yerel++;
+      satir({ tur: 'yerel', ad: p.name, urunId: p.id, panelId: null, siteMenuId: null, detay: 'Kasada açılmış ürün: yerel kalır', engeller: false });
+    }
+  }
+
+  satirlar.sort((a, b) => Number(b.engeller) - Number(a.engeller) || TUR_SIRASI.indexOf(a.tur) - TUR_SIRASI.indexOf(b.tur) || a.ad.localeCompare(b.ad, 'tr'));
+  const engelleyen = genel.length + satirlar.filter((s) => s.engeller).length;
+  return {
+    rapor: {
+      at: now,
+      isaret: liste.isaret,
+      kaynak: liste.kaynak,
+      kip,
+      sayilar,
+      engelleyen,
+      genel,
+      satirlar: satirlar.slice(0, GECIS_SATIR_SINIRI),
+      kesilen: Math.max(0, satirlar.length - GECIS_SATIR_SINIRI),
+      panele: null,
+    },
+    eslesme,
+    eskiSite,
+  };
+}
+
+/** Menü ucunun alınamama nedeni, geçiş düğmelerinin iletisi için (durum yazmaz) */
+function alinamadi(a: Exclude<Alinan, { tur: 'liste' } | { tur: '304' }>, sube: string): HttpError {
+  if (a.tur === 'ag') return new HttpError(502, `${PANEL_ADI}ne ulaşılamadı; rapor çıkarılamadı, hiçbir şey değişmedi`, 'panel_ulasilamadi');
+  if (a.tur === 'hata') return new HttpError(502, `${a.hata}; hiçbir şey değişmedi`, 'panel_yanit');
+  const s = a.res.status;
+  if (s === 404) return new HttpError(502, `${PANEL_ADI} menü göndermiyor (panel eski sürümde ya da menü ucu kapalı); hiçbir şey değişmedi`, 'panel_uc_yok');
+  if (s === 429) return new HttpError(429, `${PANEL_ADI} çok sık soruldu; bir dakika sonra yeniden deneyin`, 'panel_hiz');
+  if (s === 401) return new HttpError(502, `${PANEL_ADI} kasanın anahtarını kabul etmedi; Yönetim › Bağlantı bilgileri’ni denetleyin`, 'panel_anahtar');
+  if (s === 409) return new HttpError(502, `${PANEL_ADI} bu kasayı başka şubenin kasası olarak tanıyor (kasa: ${sube})`, 'panel_sube');
+  return new HttpError(502, `${PANEL_ADI} menüyü veremedi (HTTP ${s}); hiçbir şey değişmedi`, 'panel_yanit');
+}
+
+/** Panelin listesinin tamamı (koşulsuz); alınamazsa insan diliyle hata */
+async function tamListe(d: Durum, sube: string, opts: PanelMenuSecenekleri, now: number): Promise<PanelMenuListesi> {
+  sonIstekAt = now;
+  const a = await listeyiAl(d, sube, opts, false);
+  if (a.tur === 'liste') return a.liste;
+  if (a.tur === '304') throw new HttpError(502, `${PANEL_ADI} listeyi göndermedi; yeniden deneyin`, 'panel_yanit');
+  throw alinamadi(a, sube);
+}
+
+/**
+ * Raporun özeti panele (`POST /api/panel/pos/menu/rapor`, panel P6'da açılır; tasarım §5.3): sayılar, genel nedenler ve
+ * en çok 50 engelleyen ya da farklı satır. Uç yokken (404) rapor yalnız kasada kalır; hiçbir hata raporu bozmaz
+ */
+async function raporuGonder(rapor: GecisRaporu, sube: string, opts: PanelMenuSecenekleri): Promise<NonNullable<GecisRaporu['panele']>> {
+  const url = new URL('/api/panel/pos/menu/rapor', env.lafmaliyetUrl);
+  const govde = {
+    version: 1,
+    sube,
+    isaret: rapor.isaret,
+    kaynak: rapor.kaynak,
+    kip: rapor.kip,
+    at: new Date(rapor.at).toISOString(),
+    engelleyen: rapor.engelleyen,
+    genel: rapor.genel,
+    sayilar: rapor.sayilar,
+    satirlar: rapor.satirlar
+      .filter((s) => s.engeller || s.tur === 'alan-farki' || s.tur === 'panelde-var')
+      .slice(0, 50)
+      .map((s) => ({ tur: s.tur, ad: s.ad, panelId: s.panelId, siteMenuId: s.siteMenuId, detay: s.detay, engeller: s.engeller })),
+  };
+  try {
+    const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'POST', url, govde, 8_000);
+    if (res.status >= 200 && res.status < 300) return 'panel';
+    if (res.status === 404) return 'yalniz-kasa';
+    console.warn(`[panel menü] geçiş raporu panele gitmedi (HTTP ${res.status})`);
+    return 'hata';
+  } catch {
+    console.warn('[panel menü] geçiş raporu panele gitmedi (ulaşılamadı)');
+    return 'hata';
+  }
+}
+
+let gecisSuruyor = false;
+
+async function tekGecis<T>(fn: () => Promise<T>): Promise<T> {
+  if (gecisSuruyor) throw new HttpError(409, 'Geçiş ya da rapor zaten sürüyor; birkaç saniye sonra yeniden deneyin', 'gecis_suruyor');
+  gecisSuruyor = true;
+  try {
+    return await fn();
+  } finally {
+    gecisSuruyor = false;
+  }
+}
+
+function gecisOnkosulu(d: Durum): string {
+  const sube = kasaSubesi();
+  if (!panelMenuBagli() || !sube) throw new HttpError(409, `Kasa ${PANEL_ADI}ne bağlı değil; Yönetim › Bağlantı bilgileri’nde panel adresi, anahtarı ve şube tanımlı olmalı`, 'panel_bagli_degil');
+  const kip = kipOf(d);
+  if (kip === 'panel') throw new HttpError(409, `Menünün kaynağı zaten ${PANEL_ADI}`, 'zaten_panel');
+  if (kip !== 'karma') throw new HttpError(409, `Önce ${PANEL_ADI}nde bu şubenin menü kaynağı geçiş dönemine alınmalı (kasa geçiş dönemindeyken denenir)`, 'karma_degil');
+  return sube;
+}
+
+/**
+ * "Panele geçişi dene" (kuru çalıştırma, tasarım §5.3): panelin listesinin tamamını çeker, kasanın ürünleriyle
+ * karşılaştırır ve raporu döner. HİÇBİR ÜRÜNÜ, KATEGORİYİ YA DA KİPİ YAZMAZ; yalnız son rapor durum kaydına girer
+ * (kart göstersin) ve özeti panele gider (uç yokken yalnız kasada). Kasa geçiş dönemindeyken (`karma`) çalışır
+ */
+export function panelGecisiDene(opts: PanelMenuSecenekleri = {}): Promise<GecisRaporu> {
+  return tekGecis(async () => {
+    const now = opts.now ?? Date.now();
+    const d = oku();
+    const sube = gecisOnkosulu(d);
+    const liste = await tamListe(d, sube, opts, now);
+    const { rapor } = gecisPlani(db, liste, kipOf(d), now);
+    rapor.panele = await raporuGonder(rapor, sube, opts);
+    yaz({ rapor });
+    return rapor;
+  });
+}
+
+export interface GecisSecenekleri extends PanelMenuSecenekleri {
+  /** Düğmeye basan kişi */
+  kim: string;
+}
+
+/**
+ * "Panele geç" (tasarım §5.1–5.2): yalnız yetkili kullanıcının düğmesiyle; kasa KENDİLİĞİNDEN geçmez. Önkoşullar: kasa
+ * geçiş döneminde (`karma`), panel bu şubede `panel` kipini istiyor, gün kapalı. Panelin listesinin tamamı çekilir ve
+ * rapor yeniden çıkarılır; engelleyen satır varsa hiçbir şey yazılmaz (409, rapor yanıtta). Sonra adlı yedek
+ * (`<önek>panele-gecis-oncesi-<an>.db`; alınamazsa geçiş yok) ve TEK İŞLEMDE: rapor ürünlerin son hâliyle yeniden
+ * denetlenir, eşleşen site ürünleri panele bağlanır (`extSource = 'panel'`, `extId = panelin kimliği`; satır, kimlik, site
+ * kimliği, kasa alanları aynı), eski site ürünleri menüden kaldırılmış sayılır, olağan panel eşitlemesi (yeni ürünler,
+ * ad ve kategori) uygulanır, kip `panel` olur, denetim kaydı yazılır. Adisyon kalemleri ve Z'ye dokunulmaz
+ */
+export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu; gecis: GecisKaydi }> {
+  return tekGecis(async () => {
+    const now = opts.now ?? Date.now();
+    const d = oku();
+    const sube = gecisOnkosulu(d);
+    if (d.istenen !== 'panel') throw new HttpError(409, `${PANEL_ADI}nde bu şubenin menü kaynağı “${menuKaynagiMetni('panel', false)}” yapılmadan geçilmez`, 'panel_istemiyor');
+    if (getOpenDay(db)) throw new HttpError(409, 'Gün açıkken panele geçilmez: önce günü kapatın', 'gun_acik');
+    const liste = await tamListe(d, sube, opts, now);
+    if (liste.kaynak !== 'panel') {
+      yaz({ istenen: liste.kaynak });
+      throw new HttpError(409, `${PANEL_ADI} bu şubede artık menünün tamamını göndermek istemiyor; geçilmedi`, 'panel_istemiyor');
+    }
+    const ilk = gecisPlani(db, liste, 'karma', now);
+    if (ilk.rapor.engelleyen) {
+      yaz({ rapor: ilk.rapor });
+      throw new HttpError(409, `Geçiş yapılmadı: raporda ${ilk.rapor.engelleyen} engelleyen satır var`, 'gecis_engelli', { rapor: ilk.rapor });
+    }
+    let dosya: string;
+    try {
+      dosya = await (opts.backup ?? adliYedek('panele-gecis-oncesi'))();
+    } catch (e) {
+      console.warn('[panel menü] panele geçilmedi, yedek alınamadı:', e instanceof Error ? e.message : e);
+      throw new HttpError(500, 'Geçiş yapılmadı: önce alınması gereken yedek yazılamadı (disk dolu olabilir)', 'yedek_yok');
+    }
+    const yedek = yedekAdi(dosya);
+    // Yedek sürerken gün açıldıysa ya da kip değiştiyse geçilmez
+    if (getOpenDay(db)) throw new HttpError(409, 'Gün açıldı; geçiş yapılmadı', 'gun_acik');
+    if (kipOf(oku()) !== 'karma') throw new HttpError(409, 'Menünün kaynağı bu arada değişti; geçiş yapılmadı', 'kip_degisti');
+    const barStationId = barIstasyonu();
+    const P = schema.products;
+    const fx = new Effects();
+    const sonuc = tx((t) => {
+      // Ürünlerin son hâliyle yeniden: yedek sürerken site eşitlemesi bir şey yazmış olabilir
+      const plan = gecisPlani(t, liste, 'karma', now);
+      if (plan.rapor.engelleyen) throw new HttpError(409, `Geçiş yapılmadı: raporda ${plan.rapor.engelleyen} engelleyen satır var`, 'gecis_engelli', { rapor: plan.rapor });
+      for (const e of plan.eslesme) {
+        t.update(P).set({ extSource: 'panel', extId: e.kalem.id, extRev: null, updatedAt: now }).where(eq(P.id, e.urunId)).run();
+      }
+      for (const id of plan.eskiSite) t.update(P).set({ extRemovedAt: now, updatedAt: now }).where(eq(P.id, id)).run();
+      const u = applyPanelMenu(t, liste, { now, oncekiEksik: [], barStationId, kip: 'panel' });
+      const gecis: GecisKaydi = { yon: 'panel', at: now, urun: plan.eslesme.length, yeni: u.created, eskiSite: plan.eskiSite.length, yedek, kim: opts.kim };
+      const tamam = liste.complete && u.eksik.length === 0;
+      yaz({
+        kip: 'panel',
+        kipAt: now,
+        istenen: 'panel',
+        bekleyen: null,
+        kipHata: null,
+        yedek,
+        gecis,
+        eskiSite: plan.eskiSite,
+        rapor: plan.rapor,
+        eksik: u.eksik,
+        uygulanan: tamam ? liste.isaret : (d.uygulanan ?? null),
+        gorulen: tamam ? (d.isaret ?? null) : (d.gorulen ?? null),
+        lastCheckAt: now,
+        lastSuccessAt: now,
+        lastError: null,
+        lastChanges: u.changes.length,
+        not: null,
+        uyari: null,
+        retryAt: 0,
+        nextPriceAt: fiyatAni(liste, now),
+      });
+      fx.audit(t, {
+        action: 'menu.kaynak',
+        entity: 'settings',
+        entityId: 'menu-kaynagi',
+        message: `Menünün kaynağı ${PANEL_ADI} oldu (${opts.kim}): ${plan.eslesme.length} ürün eşlendi${u.created ? `, ${u.created} yeni ürün açıldı` : ''}${plan.eskiSite.length ? `, ${plan.eskiSite.length} eski site ürünü menüden kaldırılmış sayıldı` : ''}; satırlar, adisyon kalemleri ve Z aynı (önce yedek alındı: ${yedek})`,
+        data: { kip: 'panel', once: 'karma', yedek, isaret: liste.isaret, gecis, changes: u.changes.slice(0, 100) },
+      });
+      return { rapor: plan.rapor, gecis };
+    });
+    fx.emit({ topic: 'sync', kind: 'panel.menu.kip' });
+    fx.emit({ topic: 'menu', kind: 'menu.synced' });
+    fx.flush();
+    sonuclandi();
+    return sonuc;
+  });
+}
+
+/**
+ * "Menüyü yeniden siteden al" (kasada acil geri dönüş, tasarım §5.2): kasa `panel`deyken hemen (gün açıkken de; etiket
+ * değişikliği açık adisyonu etkilemez) ters etiketleme ve kip `karma`. Önce adlı yedek denenir; alınamazsa da dönülür
+ * (geri dönüş güvenli yöndür, satır silmez). Panel `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez
+ */
+export async function menuyuSitedenAl(opts: GecisSecenekleri): Promise<GecisKaydi> {
+  return tekGecis(async () => {
+    const now = opts.now ?? Date.now();
+    if (kipOf(oku()) !== 'panel' || !panelMenuBagli()) throw new HttpError(409, `Menünün kaynağı ${PANEL_ADI} değil; geri dönülecek bir şey yok`, 'panel_degil');
+    let yedek: string | null = null;
+    try {
+      yedek = yedekAdi(await (opts.backup ?? adliYedek('siteye-donus-oncesi'))());
+    } catch (e) {
+      console.warn('[panel menü] geri dönüşten önce yedek alınamadı (dönüş yine yapılır):', e instanceof Error ? e.message : e);
+    }
+    if (kipOf(oku()) !== 'panel') throw new HttpError(409, 'Menünün kaynağı bu arada değişti', 'kip_degisti');
+    kipYaz('karma', now, { yedek, kim: opts.kim });
+    return oku().gecis!;
+  });
+}
+
 // ─── Durum kartı ────────────────────────────────────────────────────────────
 
 /** Yönetim › Site ve Asil paneli'ndeki kartın verisi. Yalnız yerel veritabanı; istek atmaz */
@@ -825,5 +1356,8 @@ export function panelMenuDurumu(): PanelMenuDurumu {
     lastErrorAt: d.lastErrorAt ?? null,
     not: d.not ?? null,
     uyari: d.uyari ?? null,
+    rapor: d.rapor ?? null,
+    gecis: d.gecis ?? null,
+    gunAcik: !!getOpenDay(db),
   };
 }
