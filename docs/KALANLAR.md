@@ -600,5 +600,7 @@ PAVO_SERIAL=<cihazın seri numarası>
   (kurallar `AGENTS.md` › Git).
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
+- CI'ın "denetim" işi 25–29 dk sürer (e2e ~23 dk); süre sınırı 45 dk (30 Kas 2026; 30 dk sınırında iş iptal
+  oluyordu). İş iptal olursa ya da yalnız "uzaktan · koyu · akış" düşerse önce bir kez yeniden koşturulur.
 - Gizli değer hiçbir dosyaya ve commit'e girmez; `data/` ve `.env` asla.
 - Sahip yazılımcı değil: arayüz ve belge dili sade Türkçe; ondan teknik adım istenmez.
