@@ -5,11 +5,20 @@
 # Turkce harfler Tr ile yer tutucudan ({c}, {i} gibi) yazilir.
 #
 # Kipler (biri):
-#   -Uygula   -Ogeler'deki ogeleri uygular (verilmezse bolumun hepsi; 'yok' hicbiri); bolumde olup listede olmayan ve daha
-#             once uygulanmis oge geri alinir. Her ogenin ONCEKI degeri ilk uygulamada bir kez saklanir: ikinci uygulama
-#             saklananin ustune yazmaz. Uygulanamayan oge otekileri durdurmaz; durumu "uygulanamadi: neden".
+#   -Uygula   -Ogeler'deki ogeleri uygular (verilmezse bolumun varsayilan ogeleri: varsayilani kapali oge, bugun yalniz
+#             hoparlor, yalniz adiyla istenince; 'yok' hicbiri); bolumde olup listede olmayan ve daha once uygulanmis oge
+#             geri alinir. Her ogenin ONCEKI degeri ilk uygulamada bir kez saklanir: ikinci uygulama saklananin ustune
+#             yazmaz. Uygulanamayan oge otekileri durdurmaz; durumu "uygulanamadi: neden".
 #   -GeriAl   Uygulanmis her ogeyi saklanan onceki degerine dondurur, saklanani siler. Hic uygulanmamissa bir sey yapmaz.
 #   -Durum    Iki bolumun durum dosyasini ve saklanan ogelerin adlarini (degerleri degil) JSON yazar.
+#   -Denetle  (30 Kas 2026; yalniz kullanici bolumu) surekli denetlenen ogeleri ($DENETLENEN: bugun yalniz hoparlor) bu
+#             kullanicida uygulanmislarsa (onceki degeri saklanmissa, son islem uygulamaysa) yeniden uygular; kasa bekcisi
+#             oge istenirken dakikada bir cagirir. Durum dosyasindaki oge kaydi yalniz durumu ya da nedeni degisince
+#             yazilir (ust duzey "at" o zaman yenilenir; "istek" ve "derleme" aynen kalir). Uygulanmamissa ya da durum
+#             dosyasi yoksa hicbir sey yapmaz, ses kodu yuklenmez.
+#   -SesSec   (Windows CI) hoparlor seciminin saf islevini dener: base64 JSON { cihazlar: [{ id, ad, tur, arayuz, dahili }],
+#             varsayilan }. Secilen kimligi ("SECIM <id>") ya da "SECIM YOK: neden" yazar; Windows'un ses ayarina dokunmaz,
+#             kimlik ve yonetici denetiminden once doner.
 # -Bolum: Makine (sunucu bekcisi bekci.mjs, SYSTEM; yonetici ister), Kullanici (kasa bekcisi kasa-yazici.ps1, oturumdaki
 # kullanici) ya da Hepsi (iki kaldirici, Windows CI).
 #
@@ -35,10 +44,15 @@
 #   baslangicGecikmesi oturum acilisindaki Baslangic gecikmesi yok
 #   bildirimler        Windows bildirimleri (toast) ve kurulum sonrasi tam ekran hatirlatmasi kapali
 #   dokunmatikKlavye   fiziksel klavye yokken dokunmatik klavye kendiliginden gelir
+#   hoparlor           (30 Kas 2026; varsayilani KAPALI) uyari sesleri yalniz bu bilgisayarin hoparlorunden: Windows'un
+#                      varsayilan ses cikisi (Konsol ve Multimedya rolleri; Iletisim'e dokunulmaz) bilgisayarin kendi
+#                      hoparlorune alinir (Select-Hoparlor); kasa bekcisi dakikada bir -Denetle ile yeniden denetler. Onceki
+#                      iki rolun varsayilan cikis kimlikleri saklanir; geri alinca hala takiliysa ona doner
 param(
   [switch]$Uygula,
   [switch]$GeriAl,
   [switch]$Durum,
+  [switch]$Denetle,
   [ValidateSet('Hepsi', 'Makine', 'Kullanici')][string]$Bolum = 'Hepsi',
   [string]$Ogeler = '',
   [ValidateRange(0, 23)][int]$EtkinBaslangic = 7,
@@ -46,6 +60,7 @@ param(
   [ValidatePattern('^[A-Za-z0-9+/=]{0,200}$')][string]$SubeB64 = '',
   [ValidatePattern('^\d{0,15}$')][string]$Istek = '',
   [ValidatePattern('^\d{0,12}$')][string]$Derleme = '',
+  [ValidatePattern('^[A-Za-z0-9+/=]{0,8000}$')][string]$SesSec = '',
   [string]$Veri = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -73,7 +88,11 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
 
 # Sabit oge listesi (shared/kasa-bilgisayari.ts MAKINE_OGELERI ve KULLANICI_OGELERI ile ayni sirada)
 $MAKINE = @('guc', 'ag', 'etkinSaatler', 'kenarKaydirma', 'kilitEkrani')
-$KULLANICI = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye')
+$KULLANICI = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye', 'hoparlor')
+# Varsayilani kapali ogeler (shared/kasa-bilgisayari.ts VARSAYILAN_KAPALI_OGELER): -Ogeler verilmezse uygulanmaz
+$VARSAYILAN_KAPALI = @('hoparlor')
+# Surekli denetlenen ogeler (-Denetle; kasa bekcisi oge istenirken dakikada bir cagirir)
+$DENETLENEN = @('hoparlor')
 # "AsilPOS Kasa" guc planinin sabit kimligi (ikinci uygulama ayni plani bulur; geri alma yalniz bunu siler) ve Windows'un
 # Dengeli plani (onceki plan bulunamazsa)
 $PLAN = 'c0a1a5f0-a51f-40b5-9a5e-6e5241505053'
@@ -124,9 +143,11 @@ if ($Ogeler) {
     }
   }
 }
-$kipler = @(@($Uygula.IsPresent, $GeriAl.IsPresent, $Durum.IsPresent) | Where-Object { $_ })
+# -Ogeler verilmezse bolumun varsayilan ogeleri: varsayilani kapali oge (hoparlor) yalniz adiyla istenince uygulanir
+if ($null -eq $Istenen) { $Istenen = @(($MAKINE + $KULLANICI) | Where-Object { $VARSAYILAN_KAPALI -cnotcontains $_ }) }
+$kipler = @(@($Uygula.IsPresent, $GeriAl.IsPresent, $Durum.IsPresent, $Denetle.IsPresent, [bool]$SesSec) | Where-Object { $_ })
 if ($kipler.Count -ne 1) {
-  Write-Output 'HATA kip: -Uygula, -GeriAl ya da -Durum'
+  Write-Output 'HATA kip: -Uygula, -GeriAl, -Durum, -Denetle ya da -SesSec'
   exit 2
 }
 # Windows en cok 18 saatlik etkin aralik kabul eder; gecersiz aralik varsayilana (07:00 ile 01:00) doner
@@ -583,12 +604,330 @@ function Restore-Ag($deger) {
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Uyari sesleri hoparlorde (hoparlor; 30 Kas 2026). Windows'un ses aygiti API'si (MMDevice) ve varsayilan cikis icin Ses
+# panelinin de kullandigi IPolicyConfig: PowerShell bu COM arayuzlerini dogrudan cagiramaz, C# kaynagi gerekir. Kaynak
+# SABITTIR (asagidaki satirlar; sunucudan gelen hicbir sey eklenmez) ve yalniz bu oge uygulanirken, geri alinirken ya da
+# denetlenirken bir kez derlenir (Add-Type; oge kapaliyken hic yuklenmez). C# yalniz yalin veri verir (etkin cikislar,
+# rolun varsayilani, varsayilan yap) ve hata kodunu (HRESULT) dondurur; karar PowerShell'de (Select-Hoparlor). Windows
+# PowerShell 5.1'in derleyicisi C# 5: dize araya ekleme, ?., nameof, out var, ifade govdeli uye yok. Arayuzlerin yontem
+# sirasi Windows'unkiyle ayni (vtable): kullanilmayan yontemler yalniz yer tutar. PROPVARIANT icin yapi yok: 24 bayt
+# (x64'te gercek boy, x86'da 16) ayrilir, sifirlanir; vt ilk 2 bayt, deger 8. bayttan; sonra PropVariantClear
+$SES_KAYNAGI = @(
+  'using System;',
+  'using System.Collections.Generic;',
+  'using System.Runtime.InteropServices;',
+  'namespace AsilPosSes {',
+  '  [StructLayout(LayoutKind.Sequential)]',
+  '  public struct OzellikAnahtari {',
+  '    public Guid fmtid;',
+  '    public int pid;',
+  '    public OzellikAnahtari(Guid f, int p) { fmtid = f; pid = p; }',
+  '  }',
+  '  [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '  internal interface IMMDeviceEnumerator {',
+  '    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);',
+  '    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);',
+  '    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);',
+  '  }',
+  '  [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '  internal interface IMMDeviceCollection {',
+  '    [PreserveSig] int GetCount(out int count);',
+  '    [PreserveSig] int Item(int index, out IMMDevice device);',
+  '  }',
+  '  [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '  internal interface IMMDevice {',
+  '    [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out IntPtr iface);',
+  '    [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore store);',
+  '    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);',
+  '    [PreserveSig] int GetState(out int state);',
+  '  }',
+  '  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '  internal interface IPropertyStore {',
+  '    [PreserveSig] int GetCount(out int count);',
+  '    [PreserveSig] int GetAt(int index, out OzellikAnahtari key);',
+  '    [PreserveSig] int GetValue(ref OzellikAnahtari key, IntPtr value);',
+  '    [PreserveSig] int SetValue(ref OzellikAnahtari key, IntPtr value);',
+  '    [PreserveSig] int Commit();',
+  '  }',
+  '  [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '  internal interface IPolicyConfig {',
+  '    [PreserveSig] int GetMixFormat(IntPtr a, IntPtr b);',
+  '    [PreserveSig] int GetDeviceFormat(IntPtr a, IntPtr b, IntPtr c);',
+  '    [PreserveSig] int ResetDeviceFormat(IntPtr a);',
+  '    [PreserveSig] int SetDeviceFormat(IntPtr a, IntPtr b, IntPtr c);',
+  '    [PreserveSig] int GetProcessingPeriod(IntPtr a, IntPtr b, IntPtr c, IntPtr d);',
+  '    [PreserveSig] int SetProcessingPeriod(IntPtr a, IntPtr b);',
+  '    [PreserveSig] int GetShareMode(IntPtr a, IntPtr b);',
+  '    [PreserveSig] int SetShareMode(IntPtr a, IntPtr b);',
+  '    [PreserveSig] int GetPropertyValue(IntPtr a, IntPtr b, IntPtr c);',
+  '    [PreserveSig] int SetPropertyValue(IntPtr a, IntPtr b, IntPtr c);',
+  '    [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);',
+  '    [PreserveSig] int SetEndpointVisibility(IntPtr a, IntPtr b);',
+  '  }',
+  '  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]',
+  '  internal class MMDeviceEnumeratorSinifi { }',
+  '  [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")]',
+  '  internal class PolicyConfigSinifi { }',
+  '  public class SesCikisi {',
+  '    public string Id;',
+  '    public string Ad;',
+  '    public int Tur;',
+  '    public string Arayuz;',
+  '    public string Kap;',
+  '  }',
+  '  public class SesSonucu {',
+  '    public int Hr;',
+  '    public string Id;',
+  '    public SesCikisi[] Cikislar;',
+  '  }',
+  '  public static class Ses {',
+  '    const int E_NOTFOUND = unchecked((int)0x80070490);',
+  '    const int E_NOINTERFACE = unchecked((int)0x80004002);',
+  '    const int E_ACCESSDENIED = unchecked((int)0x80070005);',
+  '    static readonly Guid FmtAygit = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");',
+  '    static readonly Guid FmtUc = new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E");',
+  '    static readonly Guid FmtKap = new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C");',
+  '    [DllImport("ole32.dll")]',
+  '    static extern int PropVariantClear(IntPtr pv);',
+  '    static IMMDeviceEnumerator Numaralayici() {',
+  '      return (IMMDeviceEnumerator)(object)(new MMDeviceEnumeratorSinifi());',
+  '    }',
+  '    static object Deger(IPropertyStore ps, Guid fmt, int pid) {',
+  '      IntPtr pv = Marshal.AllocCoTaskMem(24);',
+  '      try {',
+  '        for (int i = 0; i < 24; i++) Marshal.WriteByte(pv, i, 0);',
+  '        OzellikAnahtari k = new OzellikAnahtari(fmt, pid);',
+  '        if (ps.GetValue(ref k, pv) < 0) return null;',
+  '        try {',
+  '          short vt = Marshal.ReadInt16(pv);',
+  '          if (vt == 31) {',
+  '            IntPtr s = Marshal.ReadIntPtr(pv, 8);',
+  '            if (s == IntPtr.Zero) return null;',
+  '            return Marshal.PtrToStringUni(s);',
+  '          }',
+  '          if (vt == 19) return Marshal.ReadInt32(pv, 8);',
+  '          if (vt == 72) {',
+  '            IntPtr g = Marshal.ReadIntPtr(pv, 8);',
+  '            if (g == IntPtr.Zero) return null;',
+  '            return (Guid)Marshal.PtrToStructure(g, typeof(Guid));',
+  '          }',
+  '          return null;',
+  '        } finally {',
+  '          PropVariantClear(pv);',
+  '        }',
+  '      } finally {',
+  '        Marshal.FreeCoTaskMem(pv);',
+  '      }',
+  '    }',
+  '    public static SesSonucu Cikislar() {',
+  '      SesSonucu r = new SesSonucu();',
+  '      List<SesCikisi> liste = new List<SesCikisi>();',
+  '      try {',
+  '        IMMDeviceCollection c;',
+  '        int hr = Numaralayici().EnumAudioEndpoints(0, 1, out c);',
+  '        if (hr < 0) { r.Hr = hr; return r; }',
+  '        int n;',
+  '        hr = c.GetCount(out n);',
+  '        if (hr < 0) { r.Hr = hr; return r; }',
+  '        for (int i = 0; i < n; i++) {',
+  '          IMMDevice d;',
+  '          if (c.Item(i, out d) < 0 || d == null) continue;',
+  '          string id;',
+  '          if (d.GetId(out id) < 0 || id == null) continue;',
+  '          SesCikisi x = new SesCikisi();',
+  '          x.Id = id;',
+  '          x.Tur = -1;',
+  '          IPropertyStore ps;',
+  '          if (d.OpenPropertyStore(0, out ps) >= 0 && ps != null) {',
+  '            x.Ad = Deger(ps, FmtAygit, 14) as string;',
+  '            object tur = Deger(ps, FmtUc, 0);',
+  '            if (tur is int) x.Tur = (int)tur;',
+  '            x.Arayuz = Deger(ps, FmtAygit, 24) as string;',
+  '            object kap = Deger(ps, FmtKap, 2);',
+  '            if (kap is Guid) x.Kap = ((Guid)kap).ToString("D");',
+  '          }',
+  '          liste.Add(x);',
+  '        }',
+  '      } catch (COMException e) {',
+  '        r.Hr = e.ErrorCode;',
+  '        return r;',
+  '      } catch (InvalidCastException) {',
+  '        r.Hr = E_NOINTERFACE;',
+  '        return r;',
+  '      } catch (UnauthorizedAccessException) {',
+  '        r.Hr = E_ACCESSDENIED;',
+  '        return r;',
+  '      }',
+  '      r.Cikislar = liste.ToArray();',
+  '      return r;',
+  '    }',
+  '    public static SesSonucu Varsayilan(int rol) {',
+  '      SesSonucu r = new SesSonucu();',
+  '      try {',
+  '        IMMDevice d;',
+  '        int hr = Numaralayici().GetDefaultAudioEndpoint(0, rol, out d);',
+  '        if (hr == E_NOTFOUND) return r;',
+  '        if (hr < 0) { r.Hr = hr; return r; }',
+  '        string id;',
+  '        hr = d.GetId(out id);',
+  '        if (hr < 0) { r.Hr = hr; return r; }',
+  '        r.Id = id;',
+  '      } catch (COMException e) {',
+  '        r.Hr = e.ErrorCode;',
+  '      } catch (InvalidCastException) {',
+  '        r.Hr = E_NOINTERFACE;',
+  '      } catch (UnauthorizedAccessException) {',
+  '        r.Hr = E_ACCESSDENIED;',
+  '      }',
+  '      return r;',
+  '    }',
+  '    public static int VarsayilanYap(string id, int rol) {',
+  '      try {',
+  '        IPolicyConfig p = (IPolicyConfig)(object)(new PolicyConfigSinifi());',
+  '        return p.SetDefaultEndpoint(id, rol);',
+  '      } catch (COMException e) {',
+  '        return e.ErrorCode;',
+  '      } catch (InvalidCastException) {',
+  '        return E_NOINTERFACE;',
+  '      } catch (UnauthorizedAccessException) {',
+  '        return E_ACCESSDENIED;',
+  '      }',
+  '    }',
+  '  }',
+  '}'
+) -join "`r`n"
+
+# Derlenmis tip (surecte bir kez). Derleme ya da yukleme hatasi anlasilir onekle: kartta "Uygulanamadi: neden"
+function Get-SesTipi {
+  $t = 'AsilPosSes.Ses' -as [type]
+  if ($t) { return $t }
+  try {
+    Add-Type -TypeDefinition $SES_KAYNAGI -Language CSharp -IgnoreWarnings
+  } catch {
+    throw ((Tr 'Windows ses ayar{i}na ula{s}{i}lamad{i}: ses bile{s}eni derlenemedi: ') + (Get-HataMetni $_))
+  }
+  $t = 'AsilPosSes.Ses' -as [type]
+  if (-not $t) { throw (Tr 'Windows ses ayar{i}na ula{s}{i}lamad{i}: ses bile{s}eni derlenemedi: tip bulunamad{i}') }
+  return $t
+}
+
+function Get-SesHatasi([int]$hr) { return ((Tr 'Windows ses ayar{i}na ula{s}{i}lamad{i}: hata 0x') + $hr.ToString('X8')) }
+
+# Bilgisayarin kendi kabi (PKEY_Device_ContainerId): dahili aygitlar
+$SES_KENDI_KABI = '00000000-0000-0000-ffff-ffffffffffff'
+
+# Etkin ses cikislari (eRender, DEVICE_STATE_ACTIVE): kimlik, ad, tur (PKEY_AudioEndpoint_FormFactor: 1 hoparlor, 3
+# kulaklik, 5 kulaklikli mikrofon, 8 SPDIF, 9 HDMI/DisplayPort ekrani, 0 uzak ag aygiti, 10 bilinmeyen), arayuz
+# (PKEY_Device_EnumeratorName: HDAUDIO, INTELAUDIO, USB, BTHENUM, SWD, ROOT ...) ve bilgisayarin kendi kabinda mi
+function Get-SesCikislari {
+  $ses = Get-SesTipi
+  $r = $ses::Cikislar()
+  if ($r.Hr -ne 0) { throw (Get-SesHatasi $r.Hr) }
+  $out = @()
+  foreach ($c in @($r.Cikislar)) {
+    if ($null -eq $c) { continue }
+    $out += , ([pscustomobject]@{ id = [string]$c.Id; ad = [string]$c.Ad; tur = [int]$c.Tur; arayuz = [string]$c.Arayuz; dahili = ([string]$c.Kap -eq $SES_KENDI_KABI) })
+  }
+  return $out
+}
+
+# Rolun (0 Konsol, 1 Multimedya) varsayilan cikisinin kimligi; varsayilan cikis yoksa bos (hata degil)
+function Get-SesVarsayilani([int]$rol) {
+  $ses = Get-SesTipi
+  $r = $ses::Varsayilan($rol)
+  if ($r.Hr -ne 0) { throw (Get-SesHatasi $r.Hr) }
+  return [string]$r.Id
+}
+
+function Set-SesVarsayilani([string]$id, [int]$rol) {
+  $ses = Get-SesTipi
+  $hr = [int]($ses::VarsayilanYap($id, $rol))
+  if ($hr -lt 0) { throw (Get-SesHatasi $hr) }
+}
+
+# Hoparlor secimi: SAF islev (Windows'a dokunmaz, yalniz verilen listeden secer; -SesSec ile Windows CI'da denenir).
+# Aday: turu hoparlor (1) VE arayuzu bilinen (bos degil) VE arayuzu dis ya da sanal degil ($SES_DIS_ARAYUZ; USB yalniz
+# bilgisayarin kendi kabindaysa aday: tumlesik kasa bilgisayarinin USB ses karti). HDMI/DisplayPort ekranlari (musteri
+# ekrani), kulaklik, USB ve Bluetooth hoparlor, sanal aygitlar aday degildir. Bilgisayarin kendi kabindakiler once gelir;
+# en iyi sinifta su anki varsayilan varsa o kalir (iki dahili cikis arasinda gidip gelmesin), yoksa ada ve kimlige gore
+# ilki. Aday yoksa kimlik bos, neden gorulen cikislarin adlarini sayar
+$SES_DIS_ARAYUZ = @('USB', 'BTHENUM', 'BTHHFENUM', 'BTHLEDEVICE', 'BTHLE', 'BTH', 'SWD', 'SW', 'ROOT', 'UMB', 'MMDEVAPI')
+function Select-Hoparlor($cihazlar, [string]$varsayilan) {
+  $adaylar = @()
+  $gorulen = @()
+  foreach ($c in @($cihazlar)) {
+    if ($null -eq $c) { continue }
+    $id = [string]$c.id
+    $ad = [string]$c.ad
+    if (-not $ad) { $ad = $id }
+    $gorulen += $ad
+    $arayuz = ([string]$c.arayuz).Trim().ToUpperInvariant()
+    $dahili = ($c.dahili -eq $true)
+    if (-not $id -or [int]$c.tur -ne 1 -or -not $arayuz) { continue }
+    if (($SES_DIS_ARAYUZ -contains $arayuz) -and -not ($arayuz -eq 'USB' -and $dahili)) { continue }
+    $sinif = 1
+    if ($dahili) { $sinif = 0 }
+    $adaylar += , ([pscustomobject]@{ id = $id; ad = $ad; sinif = $sinif })
+  }
+  if ($adaylar.Count -eq 0) {
+    $liste = 'yok'
+    if ($gorulen.Count) { $liste = $gorulen -join ', ' }
+    return @{ id = ''; ad = ''; neden = ((Tr 'Bu bilgisayarda kendi hoparl{o}r{u} bulunamad{i}; g{o}r{u}len ses {c}{i}k{i}{s}lar{i}: ') + $liste) }
+  }
+  $en = 1
+  foreach ($a in $adaylar) { if ($a.sinif -lt $en) { $en = $a.sinif } }
+  $iyi = @($adaylar | Where-Object { $_.sinif -eq $en })
+  if ($varsayilan) {
+    foreach ($a in $iyi) { if ($a.id -eq $varsayilan) { return @{ id = $a.id; ad = $a.ad; neden = $null } } }
+  }
+  $sec = @($iyi | Sort-Object -Property ad, id)[0]
+  return @{ id = $sec.id; ad = $sec.ad; neden = $null }
+}
+
+# Uygulama (ve -Denetle): secilen hoparlor iki rolde (Konsol, Multimedya; Ses panelindeki "Varsayilan aygit") varsayilan
+# degilse varsayilan yapilir. Aday yoksa hicbir sey degismez, oge "uygulanamadi"
+function Set-Hoparlor {
+  $cikislar = @(Get-SesCikislari)
+  $s = Select-Hoparlor $cikislar (Get-SesVarsayilani 0)
+  if (-not $s.id) { throw $s.neden }
+  $degisti = $false
+  foreach ($rol in @(0, 1)) {
+    if ((Get-SesVarsayilani $rol) -ne $s.id) {
+      Set-SesVarsayilani $s.id $rol
+      $degisti = $true
+    }
+  }
+  $script:Not = 'ses cikisi: ' + $s.ad
+  if ($degisti) { $script:Not = $script:Not + ' (varsayilan yapildi)' }
+}
+
+# Geri alma: saklanan varsayilan cikis hala etkinse rol ona doner; yoksa (aygit cikarilmis) oldugu gibi kalir, not dusulur
+function Restore-Hoparlor($deger) {
+  # Uygulamadan once varsayilan cikis yoktu (ses aygiti yok): geri konacak bir sey yok, ses koduna gerek yok
+  if (-not [string]$deger.konsol -and -not [string]$deger.multimedya) { return }
+  $etkin = @(Get-SesCikislari | ForEach-Object { $_.id })
+  $kalan = @()
+  foreach ($x in @(@(0, [string]$deger.konsol), @(1, [string]$deger.multimedya))) {
+    $rol = [int]$x[0]
+    $id = [string]$x[1]
+    if (-not $id) { continue }
+    if ($etkin -notcontains $id) {
+      $kalan += $rol
+      continue
+    }
+    if ((Get-SesVarsayilani $rol) -ne $id) { Set-SesVarsayilani $id $rol }
+  }
+  if ($kalan.Count) { $script:Not = 'onceki ses cikisi artik yok, oldugu gibi birakildi (rol ' + ($kalan -join ', ') + ')' }
+}
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Ogeler: onceki deger (ilk uygulamada bir kez), uygulama, geri alma
 
 function Get-OncekiDeger([string]$oge) {
   switch ($oge) {
     'guc' { return [ordered]@{ plan = (Get-EtkinPlan) } }
     'ag' { return [ordered]@{ kartlar = (Get-AgKartlari) } }
+    'hoparlor' { return [ordered]@{ konsol = (Get-SesVarsayilani 0); multimedya = (Get-SesVarsayilani 1) } }
   }
   $kayitlar = @()
   foreach ($k in @(Get-KayitListesi $oge)) { $kayitlar += , (Get-RegDeger $k.yol $k.ad) }
@@ -599,6 +938,7 @@ function Set-Oge([string]$oge, $deger) {
   switch ($oge) {
     'guc' { Set-Guc; return }
     'ag' { Set-Ag $deger; return }
+    'hoparlor' { Set-Hoparlor; return }
     'kilitEkrani' {
       $ed = [string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
       if ($ed -match '^Core') { throw (Tr ('Windows Home (' + $ed + ') kilit ekran{i} g{o}rselinin ayarlanmas{i}n{i} desteklemiyor')) }
@@ -623,6 +963,7 @@ function Restore-Oge([string]$oge, $deger) {
   switch ($oge) {
     'guc' { Restore-Guc $deger; return }
     'ag' { Restore-Ag $deger; return }
+    'hoparlor' { Restore-Hoparlor $deger; return }
   }
   # Once Windows'a bildirilir (SystemParametersInfo kayit degerini kendisi de yazar), sonra saklanan degerler aynen yerine
   # konur: degeri hic olmayan ayar yine olmaz
@@ -684,6 +1025,51 @@ function Invoke-Bolum([string]$bolum, [string[]]$liste, [string]$oncekiYolu, [st
   Write-Output ('TAMAM ' + $bolum + ' ' + $islem + ': ' + $sayac.uygulandi + ' uygulandi, ' + $sayac.uygulanamadi + ' uygulanamadi, ' + $sayac['geri-alinamadi'] + ' geri alinamadi')
 }
 
+# -Denetle: surekli denetlenen ogeler ($DENETLENEN) bu kullanicida uygulanmissa yeniden uygulanir: onceki degeri saklanmis,
+# durum dosyasinin son islemi uygulama ve ogenin kaydi "uygulandi" ya da "uygulanamadi" (geri alinamamis oge yeniden
+# uygulanmaz). Durum dosyasi yalniz bir ogenin durumu ya da nedeni degisince yazilir: ust duzey "at" o zaman yenilenir,
+# "istek" ve "derleme" aynen kalir (bekcinin son uygulanan karsilastirmasi ve sunucunun guncel hesabi bozulmasin).
+# Uygulanmamissa ya da durum dosyasi yoksa hicbir sey yapilmaz (ses kodu yuklenmez)
+function Invoke-Denetim([string]$bolum, [string[]]$liste, [string]$oncekiYolu, [string]$durumYolu) {
+  $onceki = Read-Onceki $oncekiYolu
+  $durum = Read-Json $durumYolu
+  if (-not $durum -or [string]$durum.islem -ne 'uygula' -or $null -eq $durum.ogeler) {
+    Write-Output ('TAMAM ' + $bolum + ' denetle: denetlenecek oge yok')
+    return
+  }
+  $degisen = 0
+  foreach ($oge in $DENETLENEN) {
+    if (($liste -cnotcontains $oge) -or -not $onceki.ContainsKey($oge)) { continue }
+    $eski = $durum.ogeler.PSObject.Properties[$oge]
+    if (-not $eski -or $null -eq $eski.Value) { continue }
+    $eskiDurum = [string]$eski.Value.durum
+    if ($eskiDurum -ne 'uygulandi' -and $eskiDurum -ne 'uygulanamadi') { continue }
+    $script:Not = $null
+    $sonuc = [ordered]@{ durum = 'uygulandi'; at = (Get-An); neden = $null; not = $null }
+    try {
+      Set-Oge $oge $onceki[$oge].deger
+    } catch {
+      $sonuc.durum = 'uygulanamadi'
+      $sonuc.neden = Get-HataMetni $_
+    }
+    $sonuc.not = $script:Not
+    $satir = 'OGE ' + $oge + ' ' + $sonuc.durum
+    if ($sonuc.neden) { $satir = $satir + ': ' + $sonuc.neden }
+    if ($eskiDurum -ceq $sonuc.durum -and [string]$eski.Value.neden -ceq [string]$sonuc.neden) {
+      Write-Output ($satir + ' (degismedi)')
+      continue
+    }
+    $eski.Value = $sonuc
+    $degisen++
+    Write-Output $satir
+  }
+  if ($degisen -gt 0) {
+    if ($durum.PSObject.Properties['at']) { $durum.at = Get-An } else { $durum | Add-Member -NotePropertyName 'at' -NotePropertyValue (Get-An) }
+    Write-Json $durumYolu $durum
+  }
+  Write-Output ('TAMAM ' + $bolum + ' denetle: ' + $degisen + ' degisti')
+}
+
 # Ayni bolumde ayni anda tek calisma (bekci ve kaldirici ust uste gelirse): adli kilit, en cok 2 dakika beklenir. Kilit
 # kurulamazsa (izin) kilitsiz surer
 function Invoke-Kilitli([string]$ad, [scriptblock]$is) {
@@ -705,6 +1091,14 @@ function Invoke-Kilitli([string]$ad, [scriptblock]$is) {
 
 # ---------------------------------------------------------------------------------------------------------------------
 
+# -SesSec (Windows CI): hoparlor seciminin saf islevi; Windows'un ses ayarina, kimlik ve yonetici denetimine gelmeden doner
+if ($SesSec) {
+  $j = ConvertFrom-Json ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($SesSec)))
+  $s = Select-Hoparlor @($j.cihazlar) ([string]$j.varsayilan)
+  if ($s.id) { Write-Output ('SECIM ' + $s.id) } else { Write-Output ('SECIM YOK: ' + $s.neden) }
+  exit 0
+}
+
 $kimlik = [Security.Principal.WindowsIdentity]::GetCurrent()
 $system = ($kimlik.User.Value -eq 'S-1-5-18')
 $yonetici = $system -or (New-Object Security.Principal.WindowsPrincipal($kimlik)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -724,6 +1118,20 @@ if ($Durum) {
   }
   Write-Output (ConvertTo-Json -InputObject $o -Depth 8 -Compress)
   exit 0
+}
+
+# -Denetle (kasa bekcisi, dakikada bir): yalniz kullanici bolumu; makine bolumunde denetlenen oge yok
+if ($Denetle) {
+  $kod = 0
+  if ($Bolum -eq 'Makine') {
+    Write-Output 'TAMAM makine denetle: denetlenecek oge yok'
+  } elseif ($system) {
+    Write-Output 'ATLANDI kullanici: SYSTEM hesabinin kullanici ayari yok'
+    if ($Bolum -eq 'Kullanici') { $kod = 3 }
+  } else {
+    Invoke-Kilitli 'Local\AsilPOS-BilgisayarModu-Kullanici' { Invoke-Denetim 'kullanici' $KULLANICI $KullaniciOnceki $KullaniciDurumu }
+  }
+  exit $kod
 }
 
 $islem = 'geri-al'

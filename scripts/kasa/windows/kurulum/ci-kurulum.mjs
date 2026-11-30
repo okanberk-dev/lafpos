@@ -28,6 +28,10 @@
 //      -Uygula güç planını, kayıt değerlerini, duvar kâğıdını ve durum dosyalarını yazar, ikinci -Uygula saklanan önceki
 //      değerleri değiştirmez, -GeriAl baştaki dökümü geri getirir. Temiz kurulum modu açar (işaret, iki bekçi uygular),
 //      üstüne kurulum açmaz; Yönetim'deki "Eski hâline döndür" ve iki kaldırıcı değerleri kurulumdan önceki hâline döndürür.
+//      Uyarı sesleri hoparlörde (hoparlor, 30 Kasım 2026; varsayılan kapalı, var olan adımlar açmaz): seçimin saf işlevi
+//      (-SesSec) örneklerle, -Uygula / -Denetle / -GeriAl ayrı adımda (G4; runner'da ses aygıtı olmayabilir: "uygulandı" ya
+//      da beklenen nedenle "uygulanamadı", derleme ya da PowerShell hatası düşürür); Yönetim'den açılınca kasa bekçisi
+//      uygular, dakikada bir denetler, durumu bildirir, siteden kurulumun kaldırıcısı geri alır (F7b).
 // Ekran görüntüleri dist/ci-ekran'a (iş akışı yükler). Başarısızlıkta sunucu ve bekçi günlüğünün sonu, vekilin son
 // kayıtları ve süreçler yazılır.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -974,6 +978,73 @@ for (const f of [MOD_DURUM, KULLANICI_DURUM]) {
 }
 console.log(`  güç planı ${dokumG.aktifPlan}, AsilPOS planı silindi; kayıt değerleri ve ağ kartları baştakiyle aynı`);
 
+step('G4. Uyarı sesleri hoparlörde (hoparlor): seçim örnekleri, -Uygula, -Denetle (değişmeyen durumu yazmaz), -GeriAl');
+// Seçim saf işlevdir (-SesSec; Windows'un ses ayarına dokunmaz): dahili hoparlör seçilir; müşteri ekranı (HDMI),
+// kulaklık, dış USB ve Bluetooth hoparlör seçilmez; iki dahili çıkıştan varsayılan olan kalır
+const sesSec = (cihazlar, varsayilan = '') => {
+  const out = modBetigi(['-SesSec', Buffer.from(JSON.stringify({ cihazlar, varsayilan }), 'utf8').toString('base64')]);
+  const m = /^SECIM (\S+)/m.exec(out);
+  if (!m) fail(`-SesSec seçim yazmadı: ${out}`);
+  return m[1].replace(/:$/, '');
+};
+const DAHILI = { id: '{0.0.0.00000000}.{dahili}', ad: 'Hoparlor (Realtek Audio)', tur: 1, arayuz: 'HDAUDIO', dahili: true };
+const ARKA = { id: '{0.0.0.00000000}.{arka}', ad: 'Arka hoparlor (Realtek Audio)', tur: 1, arayuz: 'HDAUDIO', dahili: true };
+const HDMI = { id: '{0.0.0.00000000}.{hdmi}', ad: 'Musteri ekrani (NVIDIA High Definition Audio)', tur: 9, arayuz: 'HDAUDIO', dahili: false };
+const KULAKLIK = { id: '{0.0.0.00000000}.{kulaklik}', ad: 'Kulaklik (USB Audio)', tur: 3, arayuz: 'USB', dahili: false };
+for (const [ad, cihazlar, varsayilan, beklenen] of [
+  ['dahili hoparlör, HDMI ekranı, USB kulaklık (varsayılan HDMI)', [HDMI, DAHILI, KULAKLIK], HDMI.id, DAHILI.id],
+  ['yalnız HDMI ekranı', [HDMI], HDMI.id, 'YOK'],
+  ['iki dahili, varsayılan sırada sonraki', [ARKA, DAHILI], DAHILI.id, DAHILI.id],
+  ['iki dahili, varsayılan HDMI', [HDMI, DAHILI, ARKA], HDMI.id, ARKA.id],
+  ['Bluetooth hoparlör', [HDMI, { id: 'bt', ad: 'JBL Go 3', tur: 1, arayuz: 'BTHENUM', dahili: false }], 'bt', 'YOK'],
+  ['dış USB hoparlör ve dahili', [{ id: 'usb-dis', ad: 'A USB hoparlor', tur: 1, arayuz: 'USB', dahili: false }, DAHILI], 'usb-dis', DAHILI.id],
+  ['bilgisayarın kendi kabında USB hoparlör (tümleşik kasa)', [HDMI, { id: 'usb-dahili', ad: 'USB ses', tur: 1, arayuz: 'USB', dahili: true }], HDMI.id, 'usb-dahili'],
+  ['dahili kapta olmayan HDAUDIO hoparlörü yedek sınıf', [HDMI, { id: 'kapsiz', ad: 'Hoparlor', tur: 1, arayuz: 'HDAUDIO', dahili: false }], '', 'kapsiz'],
+  ['hiç çıkış yok', [], '', 'YOK'],
+]) {
+  const secim = sesSec(cihazlar, varsayilan);
+  if (secim !== beklenen) fail(`-SesSec ${ad}: ${secim}, beklenen ${beklenen}`);
+}
+console.log('  -SesSec: 9 seçim örneği beklendiği gibi');
+// Gerçek ses aygıtı: runner'da büyük olasılıkla yok. Beklenen: uygulandı ya da sade nedenle uygulanamadı. Derleme
+// (Add-Type, CS) ya da PowerShell istisnası metni düşürür
+const HOPARLOR_NEDENI = /^(Bu bilgisayarda kendi hoparlörü bulunamadı; görülen ses çıkışları: .+|Windows ses ayarına ulaşılamadı: hata 0x[0-9A-F]{8})$/;
+const HATA_METNI = /derlenemedi|\.cs\(|Cannot add type|Add-Type|error CS|Exception|is not recognized|null-valued|Cannot convert|Cannot find|Unable to find type|Method invocation|property .* cannot be found/i;
+function hoparlorBeklenen(o, label) {
+  if (!o || !['uygulandi', 'uygulanamadi'].includes(o.durum)) fail(`${label}: hoparlör öğesi ${JSON.stringify(o)}`);
+  if (o.durum === 'uygulanamadi' && HATA_METNI.test(o.neden ?? '')) fail(`${label}: hoparlör öğesinde derleme ya da PowerShell hatası: ${o.neden}`);
+  if (o.durum === 'uygulanamadi' && !HOPARLOR_NEDENI.test(o.neden ?? '')) fail(`${label}: hoparlör öğesinin nedeni beklenmedik: ${o.neden}`);
+  return o;
+}
+const dokumG4 = ps('bilgisayar-dokum');
+const uygulaG4 = modBetigi(['-Uygula', '-Bolum', 'Kullanici', '-Ogeler', 'hoparlor']);
+if (/^HATA /m.test(uygulaG4)) fail(`hoparlör uygulanırken betik hata yazdı: ${uygulaG4}`);
+const durumG4 = readJson(KULLANICI_DURUM);
+const hopG4 = hoparlorBeklenen(durumG4?.ogeler?.hoparlor, '-Uygula');
+console.log(`  hoparlor: ${hopG4.durum}${hopG4.neden ? ` (${hopG4.neden})` : ''}${hopG4.not ? ` · ${hopG4.not}` : ''}`);
+// Öteki kullanıcı öğeleri etkilenmez (istenmedi, uygulanmamıştı); Windows değerleri aynı
+for (const o of ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye']) if (durumG4?.ogeler?.[o]?.durum !== 'kapali') fail(`hoparlör uygulanırken ${o} değişti: ${JSON.stringify(durumG4?.ogeler?.[o])}`);
+dokumAyni(dokumG4, ps('bilgisayar-dokum'), 'hoparlör uygulandıktan sonra');
+// Önceki varsayılan çıkışlar saklandı (ses ayarına ulaşıldıysa): yalnız bu öğe
+const saklandi = !!readJson(KULLANICI_ONCEKI)?.ogeler?.hoparlor;
+if ((hopG4.durum === 'uygulandi' || hopG4.neden.startsWith('Bu bilgisayarda')) && !saklandi) fail('hoparlörün önceki değeri saklanmadı');
+if (saklandi && Object.keys(readJson(KULLANICI_ONCEKI).ogeler).join(',') !== 'hoparlor') fail(`önceki değerlerde başka öğe var: ${Object.keys(readJson(KULLANICI_ONCEKI).ogeler)}`);
+// -Denetle: durum değişmediyse dosyaya dokunmaz
+const durumDosyasiG4 = readFileSync(KULLANICI_DURUM);
+const denetleG4 = modBetigi(['-Denetle', '-Bolum', 'Kullanici']);
+if (!/^TAMAM kullanici denetle: 0 degisti$/m.test(denetleG4)) fail(`-Denetle beklenmedik: ${denetleG4}`);
+if (!readFileSync(KULLANICI_DURUM).equals(durumDosyasiG4)) fail('-Denetle durum değişmediği hâlde durum dosyasını yeniden yazdı');
+// -GeriAl: hoparlör de geri alınır, saklanan silinir; geri alınmış öğe sonra denetlenmez
+modBetigi(['-GeriAl', '-Bolum', 'Kullanici']);
+const geriG4 = readJson(KULLANICI_DURUM);
+if (geriG4?.islem !== 'geri-al' || geriG4.ogeler?.hoparlor?.durum !== 'kapali') fail(`hoparlör geri alınamadı: ${JSON.stringify(geriG4?.ogeler?.hoparlor)}`);
+if (existsSync(KULLANICI_ONCEKI)) fail('hoparlör geri alındıktan sonra önceki değerler kaldı');
+const geriDosyasiG4 = readFileSync(KULLANICI_DURUM);
+const denetleGeri = modBetigi(['-Denetle', '-Bolum', 'Kullanici']);
+if (!/^TAMAM kullanici denetle: denetlenecek oge yok$/m.test(denetleGeri) || !readFileSync(KULLANICI_DURUM).equals(geriDosyasiG4)) fail(`geri almadan sonra -Denetle bir şey yaptı: ${denetleGeri}`);
+dokumAyni(dokumG4, ps('bilgisayar-dokum'), 'hoparlör geri alındıktan sonra');
+console.log('  -Uygula, -Denetle (dosya bayt bayt aynı), -GeriAl ve geri almadan sonraki -Denetle temiz');
+
 // ─── F. Kaldırma; kurulum dosyası ve siteden kurulum aynı programı kurar ────
 
 step('F1. Kafedeki kaldırıcı (önceki sürümün Kaldir.exe\'si) iz bırakmaz; veriler kalır');
@@ -1213,6 +1284,35 @@ console.log('  Eski hâline döndür: iki bekçi geri aldı, değerler kurulumda
 const ac = await yonetim('PUT', '/admin/kasa-bilgisayari', { acik: true });
 await until('yeniden açılan mod: makine bölümü uygulanmadı', () => bolumBitti(MOD_DURUM, 'uygula', ac.degisti, 'guc'), 180_000);
 await until('yeniden açılan mod: kullanıcı bölümü uygulanmadı', () => bolumBitti(KULLANICI_DURUM, 'uygula', ac.degisti, 'duvarKagidi'), 180_000);
+if (ac.ogeler.find((o) => o.id === 'hoparlor')?.istenen !== false || readJson(KULLANICI_DURUM)?.ogeler?.hoparlor?.durum !== 'kapali') fail('uyarı sesleri öğesi açılmadan uygulandı (varsayılan kapalı)');
+
+step('F7b. Uyarı sesleri hoparlörde Yönetim\'den açılır: kasa bekçisi uygular, dakikada bir denetler, durumu bildirir');
+const hopAc = await yonetim('PUT', '/admin/kasa-bilgisayari', { acik: true, ogeler: { hoparlor: true } });
+if (hopAc.ogeler.find((o) => o.id === 'hoparlor')?.istenen !== true) fail(`hoparlör öğesi açılmadı: ${JSON.stringify(hopAc.ogeler)}`);
+await until('hoparlör açılınca makine bölümü yeniden uygulanmadı', () => bolumBitti(MOD_DURUM, 'uygula', hopAc.degisti, 'guc'), 180_000);
+const hopF7 = await until(
+  'kasa bekçisi hoparlör öğesini uygulamadı',
+  () => {
+    const d = bolumBitti(KULLANICI_DURUM, 'uygula', hopAc.degisti, 'duvarKagidi');
+    return d && d.ogeler?.hoparlor?.durum !== 'kapali' ? d.ogeler.hoparlor : null;
+  },
+  180_000,
+);
+hoparlorBeklenen(hopF7, 'kasa bekçisi');
+const kartF7 = await until(
+  'hoparlör durumu sunucuya bildirilmedi',
+  async () => {
+    const o = (await yonetim('GET', '/admin/kasa-bilgisayari')).ogeler.find((x) => x.id === 'hoparlor');
+    return o && o.durum !== 'bekliyor' ? o : null;
+  },
+  120_000,
+);
+if (kartF7.durum !== hopF7.durum || (kartF7.durum === 'uygulanamadi' && kartF7.neden !== hopF7.neden)) fail(`kartta hoparlör ${JSON.stringify(kartF7)}, bekçinin durumu ${JSON.stringify(hopF7)}`);
+// Bir sonraki turda (dakikada bir) bekçi -Denetle'yi ayrı süreçte çalıştırır: ilk denetim günlüğe bir kez yazılır
+await until('kasa bekçisi uyarı seslerini denetlemedi', () => (kasaGunlugu().includes('uyari sesleri: ses cikisi dakikada bir denetleniyor') ? true : null), 150_000);
+const hataF7 = kasaGunlugu().split(/\r?\n/).filter((l) => /uyari sesleri: denetim |uyari sesleri denetimi hatasi/.test(l));
+if (hataF7.length) fail(`kasa bekçisinin uyarı sesleri denetimi hata verdi:\n${hataF7.join('\n')}`);
+console.log(`  kartta ${kartF7.durum}${kartF7.neden ? ` (${kartF7.neden})` : ''}; bekçi dakikada bir denetliyor, hata yok`);
 const kaldirici = join(INSTALL, 'LafPOS-Kaldir.ps1'); // eski-ad: siteden kurulumun kaldırıcısı
 if (!existsSync(kaldirici)) fail(`siteden kurulumun kaldırıcısı yok: ${kaldirici}`);
 const rK = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', kaldirici, '-Sessiz'], { stdio: 'inherit', timeout: 300_000 });

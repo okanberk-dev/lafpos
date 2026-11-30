@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 /** Sabit öğe listesi (shared/kasa-bilgisayari.ts ve kasa-bilgisayari.ps1 ile aynı; tests/kasa-bilgisayari.test.ts) */
 export const MAKINE_OGELERI = ['guc', 'ag', 'etkinSaatler', 'kenarKaydirma', 'kilitEkrani'];
-export const KULLANICI_OGELERI = ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye'];
+export const KULLANICI_OGELERI = ['duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye', 'hoparlor'];
 export const MODE_DIR = 'bilgisayar-modu';
 const BETIK = 'kasa-bilgisayari.ps1';
 const errText = (e) => (e instanceof Error ? e.message : String(e));

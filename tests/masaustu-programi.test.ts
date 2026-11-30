@@ -230,7 +230,7 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     expect(m).toBe(true);
     const { WATCHER_VERSION } = await load('kurulum-yenile.mjs');
     expect(new RegExp('^\\$BekciSurumu = (\\d+)', 'm').exec(ps1)?.[1]).toBe(String(WATCHER_VERSION));
-    expect(WATCHER_VERSION).toBe(9);
+    expect(WATCHER_VERSION).toBe(10);
   });
 });
 

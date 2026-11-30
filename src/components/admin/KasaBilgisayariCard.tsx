@@ -43,9 +43,10 @@ function OgeSatiri({ o, acik, kayit, onChange }: { o: KasaBilgisayariOgeView; ac
  * Yönetim › Ayarlar ve yedek › Kasa bilgisayarı modu (Windows kurulumu; server/lib/kasa-bilgisayari.ts). Tek anahtar bu
  * Windows bilgisayarını kasa bilgisayarı gibi gösterir ve davrandırır: güç planı, ağ kartı, Windows Update saatleri,
  * kenar kaydırma, kilit ekranı (bilgisayar) ve duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi, bildirimler,
- * dokunmatik klavye (kasa ekranını açan Windows kullanıcısı). Her öğe ayrı açılıp kapanır; "Eski hâline döndür" önceki
- * değerleri geri koyar. Yeni kurulumda açık, var olan kurulumda kapalı başlar (güncelleme Windows ayarına dokunmaz).
- * Windows kurulumu değilse kart görünmez
+ * dokunmatik klavye, uyarı sesleri hoparlörde (kasa ekranını açan Windows kullanıcısı). Her öğe ayrı açılıp kapanır;
+ * "Eski hâline döndür" önceki değerleri geri koyar. Yeni kurulumda açık, var olan kurulumda kapalı başlar (güncelleme
+ * Windows ayarına dokunmaz); uyarı sesleri öğesi her zaman kapalı başlar, açıkken ses çıkışı dakikada bir denetlenir ve
+ * uygulanamazsa nedeni satırında görünür. Windows kurulumu değilse kart görünmez
  */
 export function KasaBilgisayariCard() {
   const qc = useQueryClient();

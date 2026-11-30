@@ -28,9 +28,12 @@ import { kasaGecmisiVar, subeAdi } from './sube';
  *   SYSTEM). Köprü dosyalarla, güncelleme isteğinin kalıbı (`guncelleme\istek.json`): sunucu veri klasöründeki
  *   `bilgisayar-modu\istek.json`'u yazar, bekçi 2 sn'de bir bakar, alır, siler ve `app\kasa-bilgisayari.ps1`'i sabit
  *   öğe listesiyle çalıştırır; betiğin durum dosyasını (`bilgisayar-modu\durum.json`) sunucu okur.
- * - Kullanıcı bölümü (duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi, bildirimler, dokunmatik klavye): kasa bekçisi
- *   (kasa-yazici.ps1, oturumdaki kullanıcı). Veri klasörü yalnız SYSTEM ve yöneticilere açık olduğu için köprü yalnız bu
- *   bilgisayardan çağrılan iki uç: `GET /api/kasa/bilgisayar-modu` (istenen) ve `POST /api/kasa/bilgisayar-durumu` (sonuç).
+ * - Kullanıcı bölümü (duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi, bildirimler, dokunmatik klavye, uyarı sesleri
+ *   hoparlörde): kasa bekçisi (kasa-yazici.ps1, oturumdaki kullanıcı). Veri klasörü yalnız SYSTEM ve yöneticilere açık
+ *   olduğu için köprü yalnız bu bilgisayardan çağrılan iki uç: `GET /api/kasa/bilgisayar-modu` (istenen) ve
+ *   `POST /api/kasa/bilgisayar-durumu` (sonuç). Uyarı sesleri (`hoparlor`, 30 Kasım 2026) varsayılan kapalıdır; açıkken
+ *   kasa bekçisi Windows'un varsayılan ses çıkışını dakikada bir yeniden denetler (`-Denetle`): bu öğe isteğin listesinde
+ *   geçtiği sürece. Durumu ötekiler gibi bildirimle gelir ("Uygulanamadı: neden"); sunucu yalnız gösterir.
  * İki bekçi de istek gelince ve her yeni derlemeden sonra bir kez uygular. Varsayılan kapalı: var olan kasada (Marina)
  * güncellemeyle hiçbir Windows ayarı kendiliğinden değişmez; mod yalnız Yönetim'den açılınca uygulanır. Yeni kurulum
  * (program klasörü yokken) `bilgisayar-modu\yeni-kurulum.json` işaretini bırakır, sunucu açılışta modu açar.
@@ -55,7 +58,7 @@ const ACILIS_KEY = 'kasa.bilgisayar.acilis';
 /** Mod yeni kurulumla açık başladı (kartta söylenir) */
 const YENI_KURULUM_KEY = 'kasa.bilgisayar.yeniKurulum';
 
-/** Kayıtlı ayar; bilinmeyen alan düşer, eksik öğe varsayılanla (sonradan eklenen öğe) */
+/** Kayıtlı ayar; bilinmeyen alan düşer, eksik öğe varsayılanla (sonradan eklenen öğe; `hoparlor` kapalı) */
 export function kasaBilgisayariAyari(raw: unknown = getSettings().kasaBilgisayari): KasaBilgisayariAyari {
   const r = (raw && typeof raw === 'object' ? raw : {}) as { acik?: unknown; ogeler?: Record<string, unknown> };
   const def = PRIVATE_DEFAULTS.kasaBilgisayari;
@@ -183,7 +186,7 @@ export function kasaBilgisayariGorunumu(dataDir = env.dataDir): KasaBilgisayariV
 /**
  * Kasa bekçisinin sorusu (`GET /api/kasa/bilgisayar-modu`, yalnız bu bilgisayardan): kullanıcı bölümünde uygulanacaklar,
  * isteğin numarası ve duvar kâğıdının alt satırı. Mod kapalıyken öğeler boş: bekçi daha önce uyguladığını geri alır,
- * hiç uygulamadıysa (Marina) hiçbir şey yapmaz
+ * hiç uygulamadıysa (Marina) hiçbir şey yapmaz. Listede `hoparlor` varsa bekçi ses çıkışını dakikada bir denetler
  */
 export function kasaBekcisiIstegi() {
   if (!kasaBilgisayariDestekli()) return { destek: false };

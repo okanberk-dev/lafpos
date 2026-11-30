@@ -13,7 +13,9 @@
 #            aciktayken acik tutar (tek bekci); kasa acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
 #            (sahibin istegi, 28 Kas 2026: kapatinca kapansin, ben acinca acilsin). Pencere COKERSE (tarayici sureci hatayla
 #            ya da zorla biterse) yeniden acar (28 Kas 2026; Get-KasaKapanis). Diskteki betik degisirse (otomatik guncelleme)
-#            yenisiyle yeniden baslar: yeni surum oturum kapanmayi beklemez.
+#            yenisiyle yeniden baslar: yeni surum oturum kapanmayi beklemez. Kasa bilgisayari modunun kullanici bolumunu
+#            uygular (Sync-BilgisayarModu); "Uyari sesleri yalniz bu bilgisayarin hoparlorunden" secildiyse Windows'un
+#            varsayilan ses cikisini dakikada bir denetletir (30 Kas 2026; Invoke-HoparlorDenetimi).
 #   -KasaAc  27 Kasim oncesinin kasa kisayolu (AsilPOS-Kasa.bat): kasa penceresini acar ya da one getirir.
 #   (kipsiz) Ayni eski kisayolun ilk adimi: yazicilar, musteri ekrani, bekci.
 #
@@ -268,8 +270,9 @@ function Stop-TemporaryDisplayWatcher($surecler = $null) {
 # kasa penceresini yeniden acmaz (yalniz kisayolun istegiyle acar), kasa penceresi kapaninca musteri ekranini da kapatir;
 # 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar;
 # 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu); 9 (28 Kas 2026): kasa
-# acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap)
-$BekciSurumu = 9
+# acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap);
+# 10 (30 Kas 2026): uyari sesleri hoparlorde secildiyse ses cikisini dakikada bir denetletir (Invoke-HoparlorDenetimi)
+$BekciSurumu = 10
 $BekciKisayolu = 'AsilPOS Kasa Bekcisi.lnk'
 $EskiAd = 'LafPOS' # eski-ad: ad degisikliginden onceki kisayol ve menu adi
 $EskiBekciKisayolu = $EskiAd + ' Kasa Bekcisi.lnk'
@@ -713,9 +716,12 @@ function Start-WatcherIfNeeded($surecler = $null) {
 # "acilis: ... toplam N ms" satiri) degisince sunucuya bildirilir (POST /api/kasa/bilgisayar-durumu). Ayni hata bir kez yazilir
 $BilgisayarDurumu = Join-Path $env:LOCALAPPDATA 'LafPOS\bilgisayar-modu-durum.json' # eski-ad: kasa profilleriyle ayni klasor
 $BilgisayarOnceki = Join-Path $env:LOCALAPPDATA 'LafPOS\bilgisayar-modu.json' # eski-ad: kasa profilleriyle ayni klasor
-$KullaniciOgeleri = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye')
+$KullaniciOgeleri = @('duvarKagidi', 'ekranKoruyucu', 'baslangicGecikmesi', 'bildirimler', 'dokunmatikKlavye', 'hoparlor')
 $script:BilgisayarBildirilen = ''
 $script:BilgisayarHata = ''
+$script:HoparlorHata = ''
+$script:HoparlorOncelik = ''
+$script:HoparlorIlk = $true
 
 # Kasa programinin son acilisi (yalniz kisayolla yeni acilan pencere; one getirme sayilmaz): gunlugun son 64 KB'i
 function Get-SonAcilis {
@@ -739,6 +745,66 @@ function Get-SonAcilis {
   return $null
 }
 
+# Uyari sesleri yalniz bu bilgisayarin hoparlorunden (30 Kas 2026; bekci surumu 10): oge istenirken kasa-bilgisayari.ps1
+# -Denetle -Bolum Kullanici dakikada bir gizli ve AYRI surecte calisir (ses kodundaki bir hata bekciyi, yani kasa
+# penceresini izleyen donguyu dusurmesin), dusuk oncelikle (kasa ekrani yavaslamasin), en cok 60 sn (asarsa durdurulur).
+# Betik ogeyi yalniz bu kullanicida uygulanmissa yeniden uygular, durum dosyasini yalniz durum ya da neden degisince yazar.
+# Gunluge her dakika satir yazilmaz: bekci basladiktan sonraki ilk denetim bir kez, sonra yalniz sifirdan farkli cikis
+# kodu ya da sure asimi (ayni hata bir kez) ve ogenin durum degisikligi
+function Get-HoparlorDurumu {
+  try {
+    if (-not [System.IO.File]::Exists($BilgisayarDurumu)) { return '' }
+    $d = ConvertFrom-Json ([System.IO.File]::ReadAllText($BilgisayarDurumu, [System.Text.Encoding]::UTF8))
+    $o = $d.ogeler.hoparlor
+    if (-not $o) { return '' }
+    $t = [string]$o.durum
+    if ($o.neden) { $t = $t + ': ' + [string]$o.neden }
+    return $t
+  } catch {
+    return ''
+  }
+}
+
+function Invoke-HoparlorDenetimi([string]$betik) {
+  try {
+    $once = Get-HoparlorDurumu
+    $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $betik + '"'), '-Denetle', '-Bolum', 'Kullanici')
+    $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $a -WindowStyle Hidden -WorkingDirectory $KurulumKlasoru -PassThru
+    # Surecin tutamaci hemen alinir (cikis kodu sonra okunabilsin); dusuk oncelik C# derlemesine de gecer. Ayarlanamazsa
+    # (surec o an bitti) denetim yine beklenir; baska nedenle ayni ileti bir kez yazilir
+    try {
+      [void]$p.Handle
+      if (-not $p.HasExited) { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal }
+    } catch {
+      $h = 'uyari sesleri: oncelik ayarlanamadi: ' + (([string]$_.Exception.Message -replace '[\r\n]+', ' ').Trim())
+      if ($h -ne $script:HoparlorOncelik) { Write-Log $h }
+      $script:HoparlorOncelik = $h
+    }
+    $hata = ''
+    if ($p.WaitForExit(60000)) {
+      $kod = [string]$p.ExitCode
+      if ($kod -ne '0') { $hata = 'uyari sesleri: denetim ' + $kod + ' koduyla bitti' }
+    } else {
+      Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      $hata = 'uyari sesleri: denetim 60 sn icinde bitmedi, durduruldu'
+    }
+    if ($hata -and $hata -ne $script:HoparlorHata) { Write-Log $hata }
+    $script:HoparlorHata = $hata
+    $sonra = Get-HoparlorDurumu
+    if ($script:HoparlorIlk) {
+      $script:HoparlorIlk = $false
+      if (-not $hata) { Write-Log ('uyari sesleri: ses cikisi dakikada bir denetleniyor (hoparlor ' + $sonra + ')') }
+    } elseif ($sonra -ne $once) {
+      Write-Log ('uyari sesleri: hoparlor ' + $sonra)
+    }
+  } catch {
+    $h = ''
+    try { $h = [string]$_.Exception.Message } catch { $h = 'bilinmeyen' }
+    if ($h -ne $script:HoparlorHata) { Write-Hata 'uyari sesleri denetimi' $_ }
+    $script:HoparlorHata = $h
+  }
+}
+
 function Sync-BilgisayarModu([string]$base) {
   try {
     $m = Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 -Uri ($base + '/api/kasa/bilgisayar-modu')
@@ -752,7 +818,9 @@ function Sync-BilgisayarModu([string]$base) {
     if ($durum) { $son = [string]$durum.istek + '/' + [string]$durum.derleme }
     $betik = Join-Path $PSScriptRoot 'kasa-bilgisayari.ps1'
     $uygulanmis = [System.IO.File]::Exists($BilgisayarOnceki)
+    $calisti = $false
     if (($m.acik -or $uygulanmis) -and $son -ne ($istek + '/' + $derleme) -and [System.IO.File]::Exists($betik)) {
+      $calisti = $true
       $a = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $betik + '"'))
       $ne = 'eski haline donduruluyor'
       if ($m.acik) {
@@ -777,6 +845,8 @@ function Sync-BilgisayarModu([string]$base) {
         Write-Log 'kasa bilgisayari modu: betik 2 dakikada bitmedi, durduruldu'
       }
     }
+    # Uyari sesleri hoparlorde: yalniz mod acik, oge sunucunun listesinde ve betik bu turda calismadiysa
+    if ($m.acik -and (@($m.ogeler) -ccontains 'hoparlor') -and -not $calisti -and [System.IO.File]::Exists($betik)) { Invoke-HoparlorDenetimi $betik }
     # Bildirim: durum dosyasi (betigin yazdigi JSON) ve son acilis; yalniz degisince
     $durumMetni = 'null'
     $durumAni = ''

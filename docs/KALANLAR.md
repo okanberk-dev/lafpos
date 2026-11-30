@@ -155,6 +155,16 @@ Son güncelleme: 30 Kasım 2026.
   bildirimler, dokunmatik klavye (kasa bekçisi). Önceki değerler bir kez saklanır; "Eski hâline döndür" ve iki kaldırıcı
   geri koyar. Yeni kurulumda açık, var olan kurulumda (Marina) kapalı: güncelleme Windows ayarına dokunmaz. Windows CI
   uygula, ikinci uygula, geri al, temiz kurulum ve iki kaldırıcıyı dener (`docs/05-KASA-BILGISAYARI.md` §10).
+- **30 Kasım 2026: uyarı sesleri yalnız bilgisayarın hoparlöründen** (sorun: yeni sipariş ve zil sesleri bazen
+  müşteri ekranından ya da kulaklıktan çıkıyor). Yönetim › Ayarlar ve yedek › Kasa bilgisayarı modu'nda yeni öğe "Uyarı
+  sesleri yalnız bu bilgisayarın hoparlöründen"; varsayılan **kapalı** (modu açık kasada güncellemeyle ses çıkışı
+  değişmez), öğenin anahtarıyla açılır, kapatınca önceki çıkışa döner. Açıkken kasa bekçisi (sürüm 10) Windows'un
+  varsayılan ses çıkışını dakikada bir ayrı süreçte denetletir ve bilgisayarın kendi hoparlörüne aldırır (HDMI ekranı,
+  kulaklık, USB ve Bluetooth hoparlör seçilmez); olmazsa kartta "Uygulanamadı: neden", satış etkilenmez. Görev metni
+  sunucu bekçisini (`bekci.mjs`) diyordu; ses çıkışı oturumdaki kullanıcınındır, denetimi kasa bekçisi yapar
+  (`docs/05-KASA-BILGISAYARI.md` §10). Kafede bakılacak: öğeyi açıp müşteri ekranı ve kulaklık takılıyken zilin
+  bilgisayarın hoparlöründen geldiği, kartta "Uygulandı"; hoparlörü yoksa nedenin okunur olduğu. **Gerçek kasa
+  bilgisayarında denenmedi.**
 - **28 Kasım 2026: "Kurulumu yap" fiş yazıcısını da bulur, deneme fişi oradan basılır.** Sahibin isteği. Yönetim ›
   Yazarkasa POS'ta Token kablolu ve Pavo kurulumunun son adımı **Fiş yazıcısı**: tek yazıcı "POS-80C · kendiliğinden
   seçildi", birden çoksa seçilen ve "Yazıcıyı değiştir" (Ayarlar ve yedek › Fiş yazıcısı), yazıcı yoksa uyarı (hata
