@@ -384,7 +384,7 @@ adminRoutes.delete('/products/:id', (c) => {
   if (!p) throw notFound('Ürün');
   if (!kasadaDuzenlenir(p)) {
     throw conflict(
-      `${p.extSource === 'panel' ? 'Asil yönetim panelinden' : 'Siteden'} gelen ürün ${urunDuzenlemeYeri(p.extSource, panelMenuKipi())} kaldırılır; AsilPOS'ta "Gizle" kullanın`,
+      `${p.extSource === 'panel' ? 'Asil yönetim panelinden' : 'Siteden'} gelen ürün ${urunGorseliYeri(p.extSource)} kaldırılır; AsilPOS'ta "Gizle" kullanın`,
       'synced_field',
     );
   }

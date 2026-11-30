@@ -680,7 +680,7 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     // Kip `karma`: açılış verisi kipi söyler (AsilPOS Uzaktan › Menü kartının alt yazısı ve Yönetim › Ürünler buradan yazar)
     expect((await h.ok<{ integrations: { menuKipi?: string } }>('patron', 'GET', '/bootstrap')).integrations.menuKipi).toBe('karma');
     expect((await h.call<{ error: string }>('patron', 'DELETE', `/admin/products/${latte.id}`)).json.error).toBe(
-      'Siteden gelen ürün laffogato.net\'in panelinde ya da Asil yönetim panelinde (Ürünler) kaldırılır; AsilPOS\'ta "Gizle" kullanın',
+      'Siteden gelen ürün laffogato.net\'in panelinde kaldırılır; AsilPOS\'ta "Gizle" kullanın',
     );
     const yerel = urunler().find((p) => !p.extSource && !p.isService)!;
     await h.ok('patron', 'PATCH', `/admin/products/${yerel.id}`, { price: yerel.price + 100 });
