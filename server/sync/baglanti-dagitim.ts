@@ -11,6 +11,7 @@ import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { envDegeri, yeniAdlarla } from '@shared/pos-env';
 import { PANEL_ADI } from '@shared/platform-panel';
+import { modposHaber } from './modpos';
 import { panelMenuHaber, panelMenuTuru } from './panel-menu';
 import { applyPanelKeys } from './platform-anahtar';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
@@ -33,6 +34,10 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  * Yanıtın `menu: { isaret, kaynak }` alanı (şubenin menü işareti ve kipi; docs/03-ENTEGRASYON.md §4e) menü eşitlemesine
  * haber verilir (server/sync/panel-menu.ts `panelMenuHaber`: istek atmaz). Zamanlayıcının turu sorudan sonra menü turunu
  * başlatır (`panelMenuTuru`): kip `site` iken ve alan yokken (eski panel) menü ucuna hiç istek gitmez.
+ *
+ * Yanıtın `modpos: { isaret }` alanı (şubenin ModPOS döneminin işareti; docs/03-ENTEGRASYON.md §4.5) ModPOS çekimine
+ * haber verilir (server/sync/modpos.ts `modposHaber`: istek atmaz). İşaret kasanın son çektiğinden farklıysa dakikalık
+ * ModPOS turu dönemi bir kez çeker; alan yoksa (eski panel) bugünkü gibi iş günü başına bir.
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -108,6 +113,18 @@ function panelMenu(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `modpos` alanı: yalnız geçerli yanıtta (`ok: true`). Hata bağlantı sorusunu durdurmaz: bağlantı, paket servis
+ * anahtarları ve menü haberi bundan bağımsız işlenir
+ */
+function panelModpos(json: unknown, now?: number) {
+  try {
+    modposHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin ModPOS işareti işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -151,6 +168,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   if (res.status !== 200) return bekleyenBaglanti();
   panelPlatform(res.json, opts.now);
   panelMenu(res.json, opts.now);
+  panelModpos(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {

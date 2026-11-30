@@ -1147,10 +1147,31 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
   iter (server/sync/cloud-reports.ts), yalnız AsilPOS'ta gerçek iş günü olmayan tarihte ve içerik değişince; ürün listesi
   o günlerle gider (satırları yalnız son günde), lafmaliyet'te silinen gün Uzaktan'da boşaltılır (docs/07-UZAKTAN-ERISIM.md "Geçmiş ciro"). İş günü,
   Z zinciri ve lafmaliyet'e giden gün paketi (§4) bu günleri hiç görmez.
-- **Sıklık:** kendiliğinden iş günü başına bir kez (05:00'ten ya da kasa açıldıktan sonraki ilk tur), elle Yönetim ›
-  Site ve lafmaliyet › "ModPOS dönemini çek" (`senkron.yonet`, denetim kaydı `sync.lafmaliyet_modpos`); ikisi de 5
-  dakikadan sık değil (elle 429 `too_soon`). Bağlantı tanımlı değilse hiç istek yok. İmza vektörü (`?sube=marina`)
-  `tests/signature.test.ts`'te iki tarafta aynı.
+- **Sıklık (30 Kasım 2026; `server/sync/modpos.ts` `modposOtoKarari`):** kendiliğinden çekim dakikalık turda şu üç
+  durumdan birinde olur: (a) iş günü başına bir kez (05:00'ten ya da kasa açıldıktan sonraki ilk tur); (b) panelin
+  ModPOS işareti kasanın son başarıyla çektiğinden farklıysa, işaret başına bir kez (aşağıda); (c) son kendiliğinden
+  deneme başarısızsa 30 dakika sonra yeniden. Başarısız kendiliğinden deneme iş günü başına en çok 4'tür; dördüncüden
+  sonra o gün yalnız henüz hiç denenmemiş yeni işaret bir kez denenir, ertesi iş günü defter sıfırlanır. Henüz hiç
+  denenmemiş yeni işaret 30 dakikayı da beklemez (son denemeden 5 dakika sonraki ilk tur); o işaretle deneme düşerse
+  sonrakiler (c)'ye ve bütçeye uyar (`lafmaliyet.modpos.oto` `denenen`). Başarılı çekim ve yeni işaretin ilk denemesi bu
+  bütçeden düşmez: işaret yalnız panelde içerik değişince ve başarılı bir bağlantı sorusuyla gelir, deneme işaret başına
+  bir kez olduğundan kendiliğinden sınırlıdır (AGENTS.md kural 6). Böylece sabah internetsiz açılıp dört denemesi düşen
+  kasa, internet dönüp panel yeni işaret bildirince o gün beklemeden çeker.
+  Elle Yönetim › Site ve Asil paneli › "ModPOS dönemini çek" (`senkron.yonet`,
+  denetim kaydı `sync.lafmaliyet_modpos`; yetkisiz kullanıcıda düğme kapalı, altında "Bu düğme yalnız patron ve yönetici
+  içindir; geçmiş kendiliğinden de iner."). Bütün çekimler arası en az 5 dakika (elle 429 `too_soon`). Bağlantı tanımlı
+  değilse ya da şube seçilmediyse hiç istek yok. Hata satışı ve öbür işleri durdurmaz; Entegrasyon satırı son başarılı
+  çekimi (gün sayısı, aralık, saat), son hatayı ve sonraki kendiliğinden denemenin saatini gösterir (`/api/sync/status`
+  `modpos.nextAutoAt`, `nextAutoReason`, `autoFailures`, `autoMaxFailures`, `panelSignal`, `pendingSignal`). İmza
+  vektörü (`?sube=marina`) `tests/signature.test.ts`'te iki tarafta aynı; kural `tests/modpos-oto.test.ts`'te.
+- **Panelin işareti:** bağlantı sorusunun yanıtında (`GET /api/panel/pos/baglanti`, §4b) isteğe bağlı
+  `"modpos": { "isaret": "<1–64 karakter, [A-Za-z0-9._:-]>" }`. Panel işareti şubenin ModPOS döneminin içeriği
+  değişince (yeni içe aktarma, Geri al, dönemdeki kasa raporu ya da föy değişikliği) değiştirir. Kasa işareti yalnız
+  geçerli yanıtta (`ok: true`), bağlantı tanımlı ve şube seçiliyken okur (`modposHaber`; istek atmaz) ve `sync_state`
+  `lafmaliyet.modpos.haber`'de şubesiyle saklar; son başarılı çekimde bilinen işaret `lafmaliyet.modpos.oto`'da
+  (aynı kayıtta günün başarısız kendiliğinden denemeleri). Bozuk değer yok sayılır (önceki işaret kalır); alan yoksa
+  (eski panel) işaret unutulur ve kasa bugünkü gibi iş günü başına bir kez çeker. Alanı okurken çıkan hata bağlantı,
+  paket servis anahtarları ve menü haberinin işlenmesini durdurmaz. Göç yok; eski kasa alanı okumaz.
 
 ### 4.6 Kasa zinciri: açılış ve devir (23 Kasım 2026)
 

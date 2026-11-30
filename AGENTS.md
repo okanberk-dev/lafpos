@@ -35,7 +35,11 @@ Bu repoda çalışan her ajan ve geliştirici için.
    işaretiyle çekilir (sitenin sürüm sinyalindeki `panel` alanı, AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki
    `menu` alanı ya da 10 dakikalık bağlantı sorusunun yanıtı), işaret başına bir kez, koşullu (ETag) ve zorunlu eşitlemeler
    arası en az 60 sn; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez. Gün kapalıyken
-   çekilmez. Panel bağlantısı yoksa ya da şubenin kipi `site` ise hiç istek gitmez.
+   çekilmez. Panel bağlantısı yoksa ya da şubenin kipi `site` ise hiç istek gitmez. Panelin ModPOS dönemi ucu
+   (`GET /api/panel/pos/modpos-gunler`) kendiliğinden iş günü başına bir kez, bağlantı sorusunun yanıtındaki ModPOS
+   işareti (`modpos.isaret`) değişince işaret başına bir kez ve başarısız denemeden 30 dakika sonra çekilir; başarısız
+   kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),
+   çekimler arası en az 5 dakika (docs/03-ENTEGRASYON.md §4.5).
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
 8. **Arayüz metinleri Türkçe ve doğal**; başlıklarda sonda nokta yok. Dokunmatik hedefler en az 44 px.
 9. Şema değişince `npm run db:generate` ile göç üretilir ve commit'lenir; elle SQL yazılmaz. Düzenleme (PATCH)
