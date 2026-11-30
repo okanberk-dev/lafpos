@@ -10,6 +10,7 @@ import { tl } from '@shared/money';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
+import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { backupNamed, backupNow } from '../jobs';
@@ -1093,8 +1094,17 @@ function assertCashPair(kind: string, zField: string) {
   if ((kind === 'nakit') !== (zField === 'cash')) throw bad('Nakit türü yalnız Asil yönetim panelinin Nakit alanına bağlanır; Nakit alanına da yalnız nakit türü', 'cash_pair');
 }
 
-/** Tahsilat yolu varsayılanı uygulanmış satır: yemek kartında boşsa cihaz dışı, öteki türlerde hep cihaz */
-const methodRow = (m: typeof schema.paymentMethods.$inferSelect) => ({ ...m, collectVia: tahsilatYolu(m) });
+/**
+ * Tahsilat yolu varsayılanı uygulanmış satır: yemek kartında boşsa cihaz dışı, öteki türlerde hep cihaz. Yemek kartında
+ * ek alan (yalnız ekleme): `pos`, POS'tan alınırsa bu kurulumda yazarkasaya nasıl gider (eşleme, araç ya da uygulama
+ * eksikse, otomatik gönderim kapalıysa `warn`; `shared/yemek-karti.ts` `mealPosPlan`), `phone`, telefondan alınırsa
+ * mali fiş (`externalMealPlan`), `deviceAuto`, Öde ödemeyi kendiliğinden cihaza gönderir mi (kapalıysa fiş ayrıca kesilir)
+ */
+const methodRow = (m: typeof schema.paymentMethods.$inferSelect) => ({
+  ...m,
+  collectVia: tahsilatYolu(m),
+  ...(m.kind === 'yemek' ? { pos: mealPosPlanFor(m), phone: externalMealPlanFor(m), deviceAuto: okcDeviceAuto() } : {}),
+});
 
 adminRoutes.get('/payment-methods', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');

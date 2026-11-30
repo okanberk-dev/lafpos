@@ -631,6 +631,10 @@ describe('akış (sahte köprü)', () => {
       expect(r.status).toBe(400);
       expect(r.json.error).toContain('uygulaması cihazda yüklü değil');
       expect(fake.baskets.length).toBe(before);
+      // Ödeme türleri satırı bunu önceden söyler; uygulaması yüklü kart (Multinet) operatörüyle gider
+      const rows = await h.ok<{ id: string; pos?: { send: boolean; warn: boolean; note: string } }[]>('patron', 'GET', '/admin/payment-methods');
+      expect(rows.find((m) => m.id === setcard.id)!.pos).toMatchObject({ send: false, warn: true, note: expect.stringContaining('Setcard uygulaması cihazda yüklü değil') });
+      expect(rows.find((m) => m.id === meal('multinet').id)!.pos).toEqual({ send: true, warn: false, note: 'Yazarkasaya gider, cihazda Multinet uygulaması açılır' });
     } finally {
       await h.ok('patron', 'PATCH', `/admin/payment-methods/${setcard.id}`, { collectVia: 'harici' });
     }

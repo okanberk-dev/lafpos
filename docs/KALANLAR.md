@@ -240,6 +240,14 @@ Son güncelleme: 30 Kasım 2026.
   hover kuralı zemini açık renge çeviriyor, yazı seçilinin beyazında kalıyordu; dokunmatikte dokunulan satırda hover
   kaldığı için satır hep kayıptı. Seçili satır artık üstüne gelinince de seçili zeminde (`src/index.css`
   `.lp-menu-col .lp-menu-item`; test `tests/design-tokens.test.ts`).
+- **30 Kasım 2026: telefondan alınan yemek kartında onay (YK1, PR açık; birleşmedi).** Sahibin isteği: telefondan
+  alınan yemek kartında Öde'ye basınca "Ödemeyi aldığınıza emin misiniz?" (Evet, aldım / Vazgeç; vazgeçilirse ödeme ve
+  cihaza sepet gitmez; ek PIN yok; aynı ödemede tek onay; cihaz düşünce "Başka yoldan aldım" fişin ayrıca kesileceğini
+  söyleyerek yeniden sorar; Müşteriler › açık hesap tahsilatında da aynı soru). Ödeme türleri'nde segment "Telefondan" / "POS’tan", altında
+  yolun notu; POS'tan alınacak kartın eşleme, araç ya da uygulama eksikse uyarı. Tuzla (Beko) ve Marina (Pavo)
+  Telefondan, göç yok (`docs/04-YAZARKASA.md` §10, §10.1, §10.2; `shared/odeme-onay.ts`). **Kafede bakılacak:** iki
+  şubede ilk telefon yemek kartı satışında onay penceresi çıkıyor mu, Vazgeç'te adisyon açık kalıyor mu, Evet'te ödeme
+  yazılıyor mu (§10.1).
 - **29 Kasım 2026: yemek kartı cihaz dışında (telefon uygulaması).** Sahibin isteği: "Yemek kartları iki şube için de
   telden alınıyor, POS'tan değil; sonradan kolayca POS'a geçebileyim." Yönetim › Ödeme türleri'nde yemek kartı başına
   **Tahsilat yolu** (POS cihazı / Telefon); yemek kartında varsayılan telefon, güncellenen kasada da. Telefondan alınan

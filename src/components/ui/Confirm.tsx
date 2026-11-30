@@ -25,6 +25,8 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** danger (varsayılan): kırmızı düğme, odak Vazgeç'te; primary: mürekkep düğme, odak onayda */
   tone?: 'danger' | 'primary';
+  /** İlk odak; verilmezse tondan (danger: Vazgeç, primary: onay). Ödeme onayı mürekkep düğmeyle odağı Vazgeç'te tutar */
+  focus?: 'confirm' | 'cancel';
 }
 
 export interface PromptOptions extends ConfirmOptions {
@@ -98,6 +100,7 @@ function ConfirmDialog({ pending }: { pending: Pending }) {
   const fine = useFinePointer();
   const o = pending.options;
   const tone = o.tone ?? 'danger';
+  const focusCancel = (o.focus ?? (tone === 'danger' ? 'cancel' : 'confirm')) === 'cancel';
   const prompt = pending.kind === 'prompt' ? pending.options : null;
   const [value, setValue] = useState(prompt?.initial ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -127,10 +130,10 @@ function ConfirmDialog({ pending }: { pending: Pending }) {
 
   const footer = (
     <div className="grid grid-cols-2 gap-2">
-      <Button autoFocus={!prompt && tone === 'danger'} onClick={() => close(null)}>
+      <Button autoFocus={!prompt && focusCancel} onClick={() => close(null)}>
         {o.cancelLabel ?? 'Vazgeç'}
       </Button>
-      <Button type="submit" form={formId} variant={tone === 'danger' ? 'danger' : 'primary'} autoFocus={!prompt && tone === 'primary'} wrap>
+      <Button type="submit" form={formId} variant={tone === 'danger' ? 'danger' : 'primary'} autoFocus={!prompt && !focusCancel} wrap>
         {o.confirmLabel}
       </Button>
     </div>
