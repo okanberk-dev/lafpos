@@ -16,7 +16,7 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 
 /** Sunucunun satırı; yemek kartında `pos` (POS'tan alınırsa yazarkasa yolu) ve `phone` (telefondan alınırsa mali fiş) */
-type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu; pos?: MealPosPlan; phone?: ExternalMealPlan };
+type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu; pos?: MealPosPlan; phone?: ExternalMealPlan; deviceAuto?: boolean };
 type Draft = Omit<Method, 'id'> & { id?: string };
 
 const KIND = { nakit: 'Nakit', kart: 'Kredi kartı', yemek: 'Yemek kartı', havale: 'Havale / EFT', cari: 'Açık hesap', online: 'Yemek platformu', diger: 'Diğer' };
@@ -61,15 +61,17 @@ const VIA: { value: TahsilatYolu; label: string }[] = [
  * nasıl kesileceği; POS'tan alınan kartın yazarkasaya nasıl gittiği ya da neden gitmediği (eşleme, araç, uygulama eksik:
  * uyarı rengi). Sunucunun kararıdır (`shared/yemek-karti.ts` `mealPosPlan`, `externalMealPlan`)
  */
-function viaNote(m: Pick<Method, 'collectVia' | 'pos' | 'phone'>): { text: string; warn: boolean } | null {
+function viaNote(m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>): { text: string; warn: boolean } | null {
   if (m.collectVia === 'harici') {
     if (!m.phone) return { text: 'Kasada onayla alınır (“Ödemeyi aldığınıza emin misiniz?”)', warn: false };
+    // Otomatik gönderim kapalıysa Öde cihaza bir şey göndermez: bilgi fişi de kesilmez (ödeme penceresinin onayı da öyle der)
+    if (m.phone.send && m.deviceAuto === false) return { text: 'Kasada onayla alınır; “Ödemeyi alınca cihaza gönder” kapalı: ödeme AsilPOS’a yazılır, fiş yazarkasadan ayrıca kesilir', warn: false };
     return { text: m.phone.send ? 'Kasada onayla alınır; yazarkasa yalnız bilgi fişini keser' : 'Kasada onayla alınır; ödeme AsilPOS’a yazılır, fiş yazarkasadan ayrıca kesilir', warn: false };
   }
   return m.pos ? { text: m.pos.note, warn: m.pos.warn } : null;
 }
 
-function ViaNote({ m, className }: { m: Pick<Method, 'collectVia' | 'pos' | 'phone'>; className?: string }) {
+function ViaNote({ m, className }: { m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>; className?: string }) {
   const n = viaNote(m);
   if (!n) return null;
   return <span className={cn('block whitespace-normal text-pretty text-xs leading-4', n.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-mute)]', className)}>{n.text}</span>;
@@ -102,9 +104,9 @@ export default function PaymentsAdmin() {
     }
     setSaving(true);
     try {
-      // Tahsilat yolu yalnız yemek kartında gider (öteki türde sunucu saklamaz); `pos` ve `phone` sunucunun kararı, gitmez
+      // Tahsilat yolu yalnız yemek kartında gider (öteki türde sunucu saklamaz); `pos`, `phone` ve `deviceAuto` sunucunun kararı, gitmez
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, collectVia, pos, phone, ...rest } = edit;
+      const { id, collectVia, pos, phone, deviceAuto, ...rest } = edit;
       const body = rest.kind === 'yemek' ? { ...rest, collectVia } : rest;
       if (id) await patch(`/admin/payment-methods/${id}`, body);
       else await post('/admin/payment-methods', body);

@@ -221,9 +221,13 @@ export interface MealPosPlan {
  *   operatörsüz gider, kasiyer cihazda seçer: uyarı.
  * - Token bulut: bulutta ödeme sepetle gitmez; sepet gider, kasiyer yemek kartını cihazda seçer.
  * - Eğitim cihazı: gider (gerçek işlem yok). Yazarkasa kapalı: cihaza bir şey gitmez.
+ * - "Ödemeyi alınca cihaza gönder" kapalı ya da liste kipi (`auto` false; ödeme penceresinin `deviceRoute`'u gibi): Öde
+ *   ödemeyi AsilPOS'a yazar, cihaza bir şey gitmez; Yazarkasa bölümünden elle gönderilen sepette ödeme türü gitmez.
  */
 export function mealPosPlan(i: {
   provider: string;
+  /** Öde ödemeyi kendiliğinden cihaza gönderir mi: `okcAutoOn` ve `okcMode` `anlik` (verilmezse açık) */
+  auto?: boolean;
   /** Pavo: "Ödeme türü cihazda hazır gelsin" (`okcPavoOdemeSecili`) */
   pavoPreset: boolean;
   /** Token kablolu: "Ödeme türü cihazda hazır gelsin" (`okcTokenOdemeSecili`) */
@@ -234,9 +238,9 @@ export function mealPosPlan(i: {
   /** Token kablolu: cihazın bildirdiği ödeme uygulamaları; boşsa okunamadı */
   deviceApps: number[];
 }): MealPosPlan {
+  if (i.provider === 'kapali') return { send: false, warn: true, note: 'Yazarkasa POS bağlı değil: kasada AsilPOS’a yazılır, kartı POS’tan ayrıca çekin' };
+  if (i.auto === false) return { send: false, warn: true, note: AUTO_OFF_NOTE };
   switch (i.provider) {
-    case 'kapali':
-      return { send: false, warn: true, note: 'Yazarkasa POS bağlı değil: kasada AsilPOS’a yazılır, kartı POS’tan ayrıca çekin' };
     case 'simulator':
       return { send: true, warn: false, note: 'Eğitim cihazına gider (gerçek işlem yok)' };
     case 'pavo': {
@@ -257,4 +261,23 @@ export function mealPosPlan(i: {
     default:
       return { send: false, warn: true, note: 'Bu yazarkasa bağlantısında yemek kartı cihaza gitmez: kasada AsilPOS’a yazılır' };
   }
+}
+
+/** Otomatik gönderim kapalıyken (ayar ya da liste kipi) yemek kartı satırının notu */
+export const AUTO_OFF_NOTE = '“Ödemeyi alınca cihaza gönder” kapalı (Yönetim › Yazarkasa POS): Öde ödemeyi AsilPOS’a yazar, cihaza bir şey gitmez';
+
+/**
+ * Ödeme penceresinin uyarısı (saf): Token kablolu'da POS'tan alınan yemek kartının şirketi bilinmiyorsa (komisyon kanalı
+ * da eşleme de yok) sepet operatörsüz gider, kasiyer uygulamayı cihazda seçer (`mealPosPlan`'ın uyarısıyla aynı durum).
+ * "Ödeme türü cihazda hazır gelsin" kapalıysa kasiyer zaten seçer: uyarı yok
+ */
+export function mealPosCashierWarning(i: {
+  provider: string;
+  tokenPreset: boolean;
+  method: { id: string; kind: string; channel?: string | null; collectVia?: string | null };
+  tokenMap: Record<string, string>;
+}): string | null {
+  if (i.provider !== 'tokenkablo' || !i.tokenPreset || i.method.kind !== 'yemek' || i.method.collectVia === 'harici') return null;
+  if (tokenOperatorFor(i.method.id, i.method.channel, i.tokenMap) != null) return null;
+  return 'Bu yemek kartının şirketi bilinmiyor: sepet yazarkasaya ödeme uygulaması seçilmeden gider, uygulamayı cihazda seçin (Yönetim › Ödeme türleri’nde komisyon kanalını seçin)';
 }

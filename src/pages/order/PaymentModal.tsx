@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, COMP_LABEL, compCloseSubtitle, compReasonsOf } from '@shared/comp';
@@ -15,6 +15,8 @@ import { typeOverPrefill } from '@/lib/numpad';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto } from '@shared/odeme-fisi';
 import { payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
+import { mealPosCashierWarning, tokenOperatorFor } from '@shared/yemek-karti';
+import { REMOTE } from '@/lib/remote';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
 import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
@@ -265,6 +267,16 @@ export function PaymentModal({
     // Telefondaki uygulamadan alınan yemek kartı: cihazda işlem başlamaz (Yönetim › Ödeme türleri › Tahsilat yolu)
     mealExternal: method?.kind === 'yemek' && method.collectVia === 'harici',
   });
+  // Token kablolu'da POS'tan alınan yemek kartının şirketi kanalından bilinmiyorsa eşleme yazarkasa durumundan okunur
+  // (yalnız o durumda); şirket yine bilinmiyorsa pencere uyarır: sepet uygulama seçilmeden gider (docs/04-YAZARKASA.md §10.2)
+  const mealUnknown = boot.integrations.okc.provider === 'tokenkablo' && route.send && method?.kind === 'yemek' && method.collectVia !== 'harici' && tokenOperatorFor(method.id, method.channel, {}) == null;
+  const okcMaps = useQuery({
+    queryKey: ['okc', 'status'],
+    queryFn: () => get<{ operatorMethods?: Record<string, string>; tokenOdemeSecili?: boolean }>('/okc/status'),
+    enabled: open && !REMOTE && mealUnknown,
+    staleTime: 60_000,
+  });
+  const mealWarn = mealUnknown && method && okcMaps.data ? mealPosCashierWarning({ provider: 'tokenkablo', tokenPreset: okcMaps.data.tokenOdemeSecili ?? true, method, tokenMap: okcMaps.data.operatorMethods ?? {} }) : null;
   const valid = !!method && amount > 0 && !overRemaining && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block;
   // Ciro dışı kapanış (İşlemler menüsüyle aynı kural): ödeme alınmamış, oda sayaçsız, ücretli kalemi olan açık adisyon
   const compable = order.status === 'acik' && order.paid === 0 && !order.room && order.items.some((i) => !i.voided && !i.complimentary);
@@ -373,10 +385,12 @@ export function PaymentModal({
     if (!method || !valid) return;
     const ask = payConfirmFor({ method, amount, tip, withoutDevice, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send });
     // Onay anahtarı ekranın gösterdiği denemedir (tür, tutar, kip, pay, kalemler, bahşiş, ödeme listesi): telefon yemek
-    // kartı onaylanıp cihazda düşerse "Yeniden dene" ve "Başka yoldan aldım" yeniden sormaz
+    // kartı onaylanıp cihazda düşerse (cihaz hatası görünürken) "Yeniden dene" yeniden sormaz. "Başka yoldan aldım"
+    // fişin ayrıca kesileceğini söyleyen metinle yeniden sorar; sepet AsilPOS'tan iptal edildiyse ya da kayıt yazılamadıysa
+    // (cihaz hatası yok) sonraki Öde de yeniden sorar
     const shownNow = order.payments.map((p) => `${p.id}:${p.refundedAt ?? ''}`).join(',');
     const confirmKey = JSON.stringify([mode, method.id, amount, mode === 'paylas' && !!split ? freeNos[0] : null, mode === 'kalem' ? picked : null, tip, shownNow]);
-    await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()));
+    await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()), { retry: !!deviceError && !withoutDevice });
   };
 
   /** Ödemeyi AsilPOS'a yazar (onaydan sonra; cihaza gitmeyen ödeme) */
@@ -614,7 +628,13 @@ export function PaymentModal({
             method &&
             (!payStep || route.block) &&
             (route.send ? (
-              <p className="text-xs text-muted">{route.external ? 'Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser' : 'Yazarkasaya gider; ödemeyi cihazdan alın'}</p>
+              mealWarn ? (
+                <p role="status" className="rounded-lg border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-2.5 py-1.5 text-sm font-medium text-ink">
+                  {mealWarn}
+                </p>
+              ) : (
+                <p className="text-xs text-muted">{route.external ? 'Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser' : 'Yazarkasaya gider; ödemeyi cihazdan alın'}</p>
+              )
             ) : (
               route.reason && (
                 <p role="status" className="rounded-lg border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-2.5 py-1.5 text-sm font-medium text-ink">

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isPhoneMeal, PHONE_MEAL_TITLE, type PayConfirm, payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
+import { collectConfirmFor, isPhoneMeal, PHONE_MEAL_TITLE, type PayConfirm, payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
 import type { OrderDTO } from '@shared/types';
-import { mealPosPlan, TAHSILAT_YOLU_KISA, tahsilatYolu } from '@shared/yemek-karti';
+import { AUTO_OFF_NOTE, mealPosCashierWarning, mealPosPlan, TAHSILAT_YOLU_KISA, tahsilatYolu } from '@shared/yemek-karti';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -50,6 +50,15 @@ describe('onay kararı (saf)', () => {
     expect(payConfirmFor({ ...base, method: null })).toBeNull();
   });
 
+  it('açık hesap tahsilatı: telefondan alınan yemek kartında aynı soru (mali fiş satırı yok); öteki türlerde onay yok', () => {
+    const ask = collectConfirmFor({ method: phone, amount: 12000 })!;
+    expect([ask.title, ask.confirmLabel, ask.cancelLabel, ask.focus]).toEqual([PHONE_MEAL_TITLE, 'Evet, aldım', 'Vazgeç', 'cancel']);
+    expect(ask.body).toBe('₺120,00 · Multinet. Telefondaki uygulamadan alındıysa onaylayın; onaylayınca tahsilat alınmış sayılır');
+    expect(collectConfirmFor({ method: pos, amount: 12000 })).toBeNull();
+    expect(collectConfirmFor({ method: { kind: 'nakit', name: 'Nakit' }, amount: 12000 })).toBeNull();
+    expect(collectConfirmFor({ method: undefined, amount: 12000 })).toBeNull();
+  });
+
   it('telefon yemek kartı: açılış verisinin yolu (boş kayıt yemek kartında Telefondan); segment adları Telefondan / POS’tan', () => {
     expect(isPhoneMeal(phone)).toBe(true);
     expect(isPhoneMeal(pos)).toBe(false);
@@ -94,16 +103,41 @@ describe('onay kapısı', () => {
     expect([opened, paid]).toEqual([1, 1]);
   });
 
-  it('telefon onayı aynı denemede bir kez (cihaz düşünce Yeniden dene / Başka yoldan aldım sormaz); yeni deneme ve yeniden açılan pencere yeniden sorar', async () => {
+  it('Yeniden dene (cihaz hatası görünürken, aynı deneme ve metin) yeniden sormaz; yeni deneme ve yeniden açılan pencere sorar', async () => {
     const { asked, gate } = asker([true, true, true]);
     await gate.run(ask, 'k1', async () => 0);
-    await gate.run(payConfirmFor({ ...base, method: phone, withoutDevice: true }), 'k1', async () => 0);
+    await gate.run(ask, 'k1', async () => 0, { retry: true });
     expect(asked).toHaveLength(1);
-    await gate.run(ask, 'k2', async () => 0);
+    await gate.run(ask, 'k2', async () => 0, { retry: true });
     expect(asked).toHaveLength(2);
     gate.reset();
-    await gate.run(ask, 'k2', async () => 0);
+    await gate.run(ask, 'k2', async () => 0, { retry: true });
     expect(asked).toHaveLength(3);
+  });
+
+  it('cihaz düşünce “Başka yoldan aldım” telefon onayını fişin ayrıca kesileceğini söyleyen metinle bir kez sorar (Tuzla, 502)', async () => {
+    // Token kablolu: onay "bilgi fişini keser" dedi, sepet cihaza gitti, cihaz yanıt vermedi (cihaz hatası görünüyor)
+    const toDevice = payConfirmFor({ ...base, method: phone, toDevice: true })!;
+    expect(toDevice.body).toContain('yazarkasa yemek kartı bilgi fişini keser');
+    const { asked, gate } = asker([true, false, true]);
+    expect(await gate.run(toDevice, 'k1', async () => 'cihaz')).toEqual({ ran: true, value: 'cihaz' });
+    const without = payConfirmFor({ ...base, method: phone, toDevice: true, withoutDevice: true })!;
+    // Vazgeç: ödeme yazılmaz
+    let written = 0;
+    expect(await gate.run(without, 'k1', async () => ++written, { retry: true })).toEqual({ ran: false, why: 'vazgecildi' });
+    expect(written).toBe(0);
+    expect(await gate.run(without, 'k1', async () => ++written, { retry: true })).toEqual({ ran: true, value: 1 });
+    expect(asked.map((a) => a.body.includes('fişi yazarkasadan ayrıca kesin'))).toEqual([false, true, true]);
+    expect(asked.every((a) => a.title === PHONE_MEAL_TITLE)).toBe(true);
+  });
+
+  it('cihaz denemesi hatasız biterse (AsilPOS’tan sepet iptali, kayıt yazılamadı, PIN’den vazgeçildi) sonraki Öde yeniden sorar', async () => {
+    const toDevice = payConfirmFor({ ...base, method: phone, toDevice: true })!;
+    const { asked, gate } = asker([true, true]);
+    await gate.run(toDevice, 'k1', async () => 0);
+    // Ekranda cihaz hatası yok (retry yok): aynı tutar ve türle yeniden basış
+    await gate.run(toDevice, 'k1', async () => 0);
+    expect(asked).toHaveLength(2);
   });
 
   it('“Para yazarkasada alınmadı” bugünkü gibi her basışta sorulur; onaysız ödeme doğrudan yapılır', async () => {
@@ -148,17 +182,26 @@ describe('kasada: vazgeçilen telefon yemek kartı yazılmaz', () => {
   });
 
   it('Yönetim › Ödeme türleri: yemek kartı satırı telefondan (boş kayıt) ve POS’tan alınırsa yazarkasa yolunu taşır', async () => {
-    type Row = { id: string; name: string; kind: string; collectVia: string; pos?: { send: boolean; warn: boolean; note: string }; phone?: { send: boolean } };
+    type Row = { id: string; name: string; kind: string; collectVia: string; pos?: { send: boolean; warn: boolean; note: string }; phone?: { send: boolean }; deviceAuto?: boolean };
     const rows = () => h.ok<Row[]>('patron', 'GET', '/admin/payment-methods');
-    // Testin kurulumunda eğitim cihazı: iki yol da cihaza gider (gerçek işlem yok)
-    expect((await h.ok<{ provider: string }>('patron', 'GET', '/okc/status')).provider).toBe('simulator');
+    // Testin kurulumunda eğitim cihazı; "Ödemeyi alınca cihaza gönder" eğitim cihazında varsayılan kapalı: Öde cihaza bir
+    // şey göndermez, satır bunu söyler (POS'tan uyarı, telefondan fiş ayrıca)
+    expect((await h.ok<{ provider: string; auto: boolean }>('patron', 'GET', '/okc/status')).auto).toBe(false);
     for (const m of await rows()) {
       if (m.kind !== 'yemek') {
         expect(m).not.toHaveProperty('pos');
+        expect(m).not.toHaveProperty('deviceAuto');
         continue;
       }
       expect(m.collectVia).toBe('harici');
       expect(m.phone).toMatchObject({ send: true });
+      expect(m.deviceAuto).toBe(false);
+      expect(m.pos).toEqual({ send: false, warn: true, note: AUTO_OFF_NOTE });
+    }
+    // Açılınca iki yol da cihaza gider (gerçek işlem yok)
+    await h.ok('patron', 'PUT', '/okc/settings', { auto: true });
+    for (const m of (await rows()).filter((r) => r.kind === 'yemek')) {
+      expect(m.deviceAuto).toBe(true);
       expect(m.pos).toEqual({ send: true, warn: false, note: 'Eğitim cihazına gider (gerçek işlem yok)' });
     }
     // Yazarkasa kapalıyken POS'tan alınacak kart uyarır, telefondan alınan AsilPOS'a yazılır
@@ -189,6 +232,24 @@ describe('POS’tan alınan yemek kartının yazarkasa yolu (saf)', () => {
     expect(plan({ provider: 'tokenkablo', tokenPreset: false })).toMatchObject({ send: true, warn: false, note: expect.stringContaining('kasiyer yemek kartını cihazda seçer') });
   });
 
+  it('“Ödemeyi alınca cihaza gönder” kapalıysa (ya da liste kipi) hiçbir bağlantıda gitmez ve uyarır; yazarkasa kapalı önce gelir', () => {
+    for (const provider of ['pavo', 'tokenkablo', 'tokenx', 'simulator']) expect(plan({ provider, auto: false, pavoMap: { '5': 'mn' } })).toEqual({ send: false, warn: true, note: AUTO_OFF_NOTE });
+    expect(plan({ provider: 'kapali', auto: false })).toMatchObject({ note: expect.stringContaining('Yazarkasa POS bağlı değil') });
+    expect(plan({ pavoMap: { '5': 'mn' }, auto: true })).toMatchObject({ send: true, warn: false });
+  });
+
+  it('ödeme penceresinin uyarısı: yalnız Token kablolu’da, POS’tan, hazır gelsin açık ve şirket (eşleme ya da kanal) bilinmiyorsa', () => {
+    const w = (o: Partial<Parameters<typeof mealPosCashierWarning>[0]>) =>
+      mealPosCashierWarning({ provider: 'tokenkablo', tokenPreset: true, method: { id: 'x', kind: 'yemek', channel: null, collectVia: 'cihaz' }, tokenMap: {}, ...o });
+    expect(w({})).toContain('şirketi bilinmiyor');
+    expect(w({ tokenMap: { '1002': 'x' } })).toBeNull();
+    expect(w({ method: { id: 'x', kind: 'yemek', channel: 'multinet', collectVia: 'cihaz' } })).toBeNull();
+    expect(w({ tokenPreset: false })).toBeNull();
+    expect(w({ provider: 'pavo' })).toBeNull();
+    expect(w({ method: { id: 'x', kind: 'yemek', channel: null, collectVia: 'harici' } })).toBeNull();
+    expect(w({ method: { id: 'x', kind: 'kart', channel: null, collectVia: 'cihaz' } })).toBeNull();
+  });
+
   it('Token bulutta kasiyer cihazda seçer; eğitim cihazı gider; yazarkasa kapalıyken gitmez', () => {
     expect(plan({ provider: 'tokenx' })).toMatchObject({ send: true, warn: false, note: expect.stringContaining('Token bulutta') });
     expect(plan({ provider: 'simulator' })).toMatchObject({ send: true, warn: false });
@@ -203,12 +264,25 @@ describe('ödeme penceresinin kaynağı', () => {
     expect(src).toMatch(/onEnter: \(\) => \{\s*if \(valid && !busy && !splitBusy\) void pay\(\);/);
     expect(src).toContain('onClick={() => void pay(true)}');
     expect(src).toContain('const ask = payConfirmFor({ method, amount, tip, withoutDevice, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send });');
-    expect(src).toContain('await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()));');
+    expect(src).toContain('await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()), { retry: !!deviceError && !withoutDevice });');
     // Ödeme kaydı ve cihaza gönderim yalnız kapının içinden çağrılır; pencere eski onayı ayrıca açmaz
     expect(src.match(/\brecord\(\)/g)).toHaveLength(1);
     expect(src.match(/\bpayOnDevice\(\)/g)).toHaveLength(1);
     expect(src).not.toContain("title: 'Para yazarkasada alınmadı'");
     expect(src).toContain('confirmGate.current.reset();');
+  });
+
+  it('Token kablolu’da şirketi bilinmeyen POS’tan yemek kartı pencerede uyarır', () => {
+    expect(src).toContain("mealPosCashierWarning({ provider: 'tokenkablo'");
+    expect(src).toMatch(/mealWarn \? \(\s*<p role="status"/);
+  });
+
+  it('Müşteriler › açık hesap tahsilatı telefondan alınan yemek kartında önce onay sorar, vazgeçilirse istek gitmez', () => {
+    const cust = readFileSync(join(process.cwd(), 'src/pages/CustomersPage.tsx'), 'utf8');
+    const i = cust.indexOf('const ask = collectConfirmFor(');
+    expect(i).toBeGreaterThan(0);
+    expect(cust.slice(i)).toMatch(/^const ask = collectConfirmFor\(\{ method: boot\.paymentMethods\.find\(\(m\) => m\.id === collect\.methodId\), amount \}\);\s*if \(ask && !\(await confirmDialog\(ask\)\)\) return;/);
+    expect(i).toBeLessThan(cust.indexOf("post('/cash/collect'"));
   });
 
   it('Ödeme türleri: segment Telefondan / POS’tan, satırın altında yolun notu (uyarı rengi)', () => {

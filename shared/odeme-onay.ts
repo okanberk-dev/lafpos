@@ -20,8 +20,9 @@ export interface PayConfirm {
   /** Odak Vazgeç'te: Enter'a basılı tutmak ödemeyi kendiliğinden onaylamasın */
   focus: 'cancel';
   /**
-   * Aynı ödeme denemesinde bir kez sorulur: onaylanan telefon yemek kartı cihaza gidip düşerse "Yeniden dene" ya da
-   * "Başka yoldan aldım" yeniden sormaz. Bugünkü "Para yazarkasada alınmadı" onayı her basışta sorar (değişmedi)
+   * Onaylanan telefon yemek kartı cihaza gidip düşerse (ekranda cihaz hatası) "Yeniden dene" aynı metni yeniden sormaz.
+   * "Başka yoldan aldım" metni değiştiği için ("fişi yazarkasadan ayrıca kesin") yeniden sorar: ayrı bir basıştır, üst
+   * üste iki pencere değildir. Bugünkü "Para yazarkasada alınmadı" onayı her basışta sorar (değişmedi)
    */
   once: boolean;
 }
@@ -78,16 +79,19 @@ export type ConfirmedRun<T> = { ran: true; value: T } | { ran: false; why: 'vazg
 
 /**
  * Onayı soran ve onaylanınca ödemeyi yapan kapı. Onay açıkken ikinci basış (çift dokunuş, Enter) yeni pencere açmaz
- * ve ödemeyi yapmaz; vazgeçilirse `go` hiç çağrılmaz (ödeme isteği gitmez, cihaza sepet gitmez). `once` onayı aynı
- * anahtarla (ekranın gösterdiği deneme) bir kez sorulur
+ * ve ödemeyi yapmaz; vazgeçilirse `go` hiç çağrılmaz (ödeme isteği gitmez, cihaza sepet gitmez). `once` onayı yalnız
+ * cihaz hatası görünürken (`retry`: "Yeniden dene") ve aynı deneme (`key`) ile aynı metin (`body`) için atlanır. Cihaz
+ * denemesi hatasız bittiyse (AsilPOS'tan "Sepeti iptal et", ödeme kaydı yazılamadı, yetkili PIN'inden vazgeçildi) sonraki
+ * basış yeniden sorar; "Başka yoldan aldım" fişin ayrıca kesileceğini söyleyen metinle yeniden sorar
  */
 export function payConfirmGate(confirm: (ask: PayConfirm) => Promise<boolean>) {
   let asking = false;
-  let confirmedKey: string | null = null;
+  let confirmed: { key: string; body: string } | null = null;
   return {
-    async run<T>(ask: PayConfirm | null, key: string, go: () => Promise<T>): Promise<ConfirmedRun<T>> {
+    async run<T>(ask: PayConfirm | null, key: string, go: () => Promise<T>, opts: { retry?: boolean } = {}): Promise<ConfirmedRun<T>> {
       if (asking) return { ran: false, why: 'acik' };
-      if (ask && !(ask.once && confirmedKey === key)) {
+      const skip = !!ask && ask.once && !!opts.retry && confirmed?.key === key && confirmed.body === ask.body;
+      if (ask && !skip) {
         asking = true;
         let ok = false;
         try {
@@ -96,13 +100,30 @@ export function payConfirmGate(confirm: (ask: PayConfirm) => Promise<boolean>) {
           asking = false;
         }
         if (!ok) return { ran: false, why: 'vazgecildi' };
-        if (ask.once) confirmedKey = key;
+        confirmed = ask.once ? { key, body: ask.body } : null;
       }
       return { ran: true, value: await go() };
     },
     /** Pencere yeniden açılınca: önceki onay sonraki ödemeye taşınmaz */
     reset() {
-      confirmedKey = null;
+      confirmed = null;
     },
+  };
+}
+
+/**
+ * Müşteriler › açık hesap tahsilatı telefondan alınan yemek kartıyla: aynı soru ("Ödemeyi aldığınıza emin misiniz?").
+ * Tahsilat yazarkasaya gitmez ve fiş kesmez (bugünkü gibi); gövdede mali fiş satırı yok. Öteki türlerde onay yok
+ */
+export function collectConfirmFor(i: { method: { kind: string; name: string; collectVia?: string | null } | null | undefined; amount: number }): PayConfirm | null {
+  if (!isPhoneMeal(i.method)) return null;
+  return {
+    title: PHONE_MEAL_TITLE,
+    body: `${tl(i.amount)} · ${i.method!.name}. Telefondaki uygulamadan alındıysa onaylayın; onaylayınca tahsilat alınmış sayılır`,
+    confirmLabel: 'Evet, aldım',
+    cancelLabel: 'Vazgeç',
+    tone: 'primary',
+    focus: 'cancel',
+    once: false,
   };
 }

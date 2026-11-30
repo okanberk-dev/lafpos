@@ -1,5 +1,5 @@
 import { externalMealPlan, type ExternalMealPlan, mealPosPlan, type MealPosPlan } from '@shared/yemek-karti';
-import { getSettings } from '../lib/settings';
+import { getSettings, okcAutoOn } from '../lib/settings';
 import { kablo } from './token-kablo';
 
 /**
@@ -27,6 +27,7 @@ export function mealPosPlanFor(method: { id: string; channel?: string | null; na
   const s = getSettings();
   return mealPosPlan({
     provider: s.okcProvider,
+    auto: okcDeviceAuto(),
     pavoPreset: s.okcPavoOdemeSecili,
     tokenPreset: s.okcTokenOdemeSecili,
     method,
@@ -34,4 +35,13 @@ export function mealPosPlanFor(method: { id: string; channel?: string | null; na
     tokenMap: s.okcOperatorMethods,
     deviceApps: s.okcProvider === 'tokenkablo' && kablo.connected ? kablo.state.paymentApps : [],
   });
+}
+
+/**
+ * Öde ödemeyi kendiliğinden yazarkasaya gönderir mi (ödeme penceresinin `deviceRoute`'u gibi): yazarkasa bağlı, kip
+ * `anlik` ve "Ödemeyi alınca cihaza gönder" açık (`okcAutoOn`). Kapalıysa Ödeme türleri satırı bunu söyler
+ */
+export function okcDeviceAuto(): boolean {
+  const s = getSettings();
+  return s.okcProvider !== 'kapali' && s.okcMode === 'anlik' && okcAutoOn(s);
 }

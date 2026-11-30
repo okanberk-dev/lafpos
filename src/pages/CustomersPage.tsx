@@ -3,6 +3,7 @@ import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Receipt, Wallet } f
 import { useEffect, useRef, useState } from 'react';
 import { parseTL, tl } from '@shared/money';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
+import { collectConfirmFor } from '@shared/odeme-onay';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, SearchInput, Select, Textarea } from '@/components/ui/Field';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
@@ -135,6 +136,10 @@ export default function CustomersPage() {
       setCollectError('Tutarı girin');
       return;
     }
+    // Telefondan alınan yemek kartı (Yönetim › Ödeme türleri › Tahsilat yolu): ödeme penceresindeki gibi önce
+    // "Ödemeyi aldığınıza emin misiniz?"; vazgeçilirse tahsilat isteği gitmez (shared/odeme-onay.ts)
+    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount });
+    if (ask && !(await confirmDialog(ask))) return;
     // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir
     const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null]);
     if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
