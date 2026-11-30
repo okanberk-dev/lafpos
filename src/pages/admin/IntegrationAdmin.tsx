@@ -428,8 +428,8 @@ function modposNextText(m: ModposStatus, now = Date.now()): string | null {
   if (!m.nextAutoAt) return null;
   const when = m.nextAutoAt <= now + 60_000 ? 'bir dakika içinde' : fmtDateTime(m.nextAutoAt);
   const max = m.autoMaxFailures ?? 4;
-  if ((m.autoFailures ?? 0) >= max) return `Bugün ${max} kendiliğinden deneme başarısız oldu; sonraki kendiliğinden deneme ${when}`;
   if (m.nextAutoReason === 'isaret') return `Asil yönetim panelinde yeni değişiklik var; sonraki kendiliğinden deneme ${when}`;
+  if ((m.autoFailures ?? 0) >= max) return `Bugün ${max} kendiliğinden deneme başarısız oldu; sonraki kendiliğinden deneme ${when}`;
   if (m.nextAutoReason === 'yeniden') return `Son kendiliğinden deneme başarısız (${m.autoFailures ?? 0}/${max}); yeniden deneme ${when}`;
   return `Sonraki kendiliğinden deneme ${when}${m.nextAutoAt > now + 60_000 ? ' (iş günü başına bir; kasa kapalıysa açılınca)' : ''}`;
 }

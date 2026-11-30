@@ -1151,9 +1151,13 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
   durumdan birinde olur: (a) iş günü başına bir kez (05:00'ten ya da kasa açıldıktan sonraki ilk tur); (b) panelin
   ModPOS işareti kasanın son başarıyla çektiğinden farklıysa, işaret başına bir kez (aşağıda); (c) son kendiliğinden
   deneme başarısızsa 30 dakika sonra yeniden. Başarısız kendiliğinden deneme iş günü başına en çok 4'tür; dördüncüden
-  sonra o gün kendiliğinden istek gitmez (yeni işaret gelse de), ertesi iş günü defter sıfırlanır. Başarılı çekim bu
-  bütçeden düşmez: işaret başına bir kez olduğundan kendisi sınırlıdır (AGENTS.md kural 6). Başarısız denemeden sonra
-  gelen yeni işaret de 30 dakikayı bekler. Elle Yönetim › Site ve Asil paneli › "ModPOS dönemini çek" (`senkron.yonet`,
+  sonra o gün yalnız henüz hiç denenmemiş yeni işaret bir kez denenir, ertesi iş günü defter sıfırlanır. Henüz hiç
+  denenmemiş yeni işaret 30 dakikayı da beklemez (son denemeden 5 dakika sonraki ilk tur); o işaretle deneme düşerse
+  sonrakiler (c)'ye ve bütçeye uyar (`lafmaliyet.modpos.oto` `denenen`). Başarılı çekim ve yeni işaretin ilk denemesi bu
+  bütçeden düşmez: işaret yalnız panelde içerik değişince ve başarılı bir bağlantı sorusuyla gelir, deneme işaret başına
+  bir kez olduğundan kendiliğinden sınırlıdır (AGENTS.md kural 6). Böylece sabah internetsiz açılıp dört denemesi düşen
+  kasa, internet dönüp panel yeni işaret bildirince o gün beklemeden çeker.
+  Elle Yönetim › Site ve Asil paneli › "ModPOS dönemini çek" (`senkron.yonet`,
   denetim kaydı `sync.lafmaliyet_modpos`; yetkisiz kullanıcıda düğme kapalı, altında "Bu düğme yalnız patron ve yönetici
   içindir; geçmiş kendiliğinden de iner."). Bütün çekimler arası en az 5 dakika (elle 429 `too_soon`). Bağlantı tanımlı
   değilse ya da şube seçilmediyse hiç istek yok. Hata satışı ve öbür işleri durdurmaz; Entegrasyon satırı son başarılı

@@ -123,7 +123,7 @@ describe('panelin ModPOS işareti', () => {
 
 describe('başarısız kendiliğinden deneme', () => {
   const day = addDays(DAY, 2);
-  it('30 dakika sonra yeniden denenir; iş günü başına en çok 4; yeni işaret de bütçeyi aşmaz; ertesi gün yeniden', async () => {
+  it('30 dakika sonra yeniden denenir; iş günü başına en çok 4; denenmemiş yeni işaret bir kez beklemeden; ertesi gün yeniden', async () => {
     const { modposTick, modposStatus, modposState } = await m();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     answer = () => Response.json({ error: 'boom' }, { status: 503 });
@@ -135,23 +135,35 @@ describe('başarısız kendiliğinden deneme', () => {
     expect(await modposTick(t0 + 29 * MIN)).toBe('skip');
     expect(calls).toHaveLength(1);
     expect(await modposTick(t0 + 30 * MIN)).toBe('error');
-    // Başarısız denemeden sonra gelen yeni işaret de 30 dakikayı bekler (5 dk değil)
+    // Başarısız denemeden sonra gelen, henüz denenmemiş yeni işaret 30 dakikayı beklemez; 5 dk sınırı sürer
     await haber({ isaret: 'd1' });
-    expect(await modposTick(t0 + 36 * MIN)).toBe('skip');
-    expect(await modposTick(t0 + 60 * MIN)).toBe('error');
-    expect(await modposTick(t0 + 90 * MIN)).toBe('error');
+    expect(modposStatus(t0 + 31 * MIN)).toMatchObject({ nextAutoReason: 'isaret', nextAutoAt: t0 + 35 * MIN });
+    expect(await modposTick(t0 + 34 * MIN)).toBe('skip');
+    expect(await modposTick(t0 + 35 * MIN)).toBe('error');
+    // O işaretle düştü: artık 30 dakika
+    expect(await modposTick(t0 + 40 * MIN)).toBe('skip');
+    expect(await modposTick(t0 + 64 * MIN)).toBe('skip');
+    expect(await modposTick(t0 + 65 * MIN)).toBe('error');
     expect(calls).toHaveLength(4);
-    // Dördüncüden sonra o iş günü kendiliğinden istek yok, yeni işaretle de
-    await haber({ isaret: 'd2' });
-    for (let i = 1; i <= 30; i++) expect(await modposTick(t0 + 90 * MIN + i * 30 * MIN)).toBe('skip');
+    // Dördüncüden sonra o iş günü aynı işaretle kendiliğinden istek yok
+    for (let i = 1; i <= 30; i++) expect(await modposTick(t0 + 65 * MIN + i * 30 * MIN)).toBe('skip');
     expect(calls).toHaveLength(4);
     expect(modposStatus(t0 + 120 * MIN)).toMatchObject({ autoFailures: 4, autoMaxFailures: 4, nextAutoAt: businessDayStartMs(addDays(day, 1)), pendingSignal: true });
+    // Yeni işaret (panelde yeni içe aktarma) bütçe dolmuşken de bir kez denenir; düşerse o işaretle bir daha yok
+    const t1 = t0 + 10 * 60 * MIN;
+    await haber({ isaret: 'd2' });
+    expect(modposStatus(t1)).toMatchObject({ nextAutoReason: 'isaret', nextAutoAt: t1 });
+    expect(await modposTick(t1)).toBe('error');
+    expect(calls).toHaveLength(5);
+    for (let i = 1; i <= 20; i++) expect(await modposTick(t1 + i * 30 * MIN)).toBe('skip');
+    expect(calls).toHaveLength(5);
+    expect(modposStatus(t1 + MIN)).toMatchObject({ nextAutoAt: businessDayStartMs(addDays(day, 1)), nextAutoReason: 'gunluk' });
     // Ertesi iş günü: bütçe yenilenir, panel düzelmiş
     answer = empty;
     expect(await modposTick(businessDayStartMs(addDays(day, 1)))).toBe('ok');
     expect(modposState()).toMatchObject({ lastError: null });
     expect(modposStatus(businessDayStartMs(addDays(day, 1)) + MIN)).toMatchObject({ autoFailures: 0, pendingSignal: false });
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
     warn.mockRestore();
   });
 
@@ -168,6 +180,30 @@ describe('başarısız kendiliğinden deneme', () => {
     expect(await modposTick(t0 + 30 * MIN)).toBe('ok');
     for (let i = 1; i <= 30; i++) expect(await modposTick(t0 + 30 * MIN + i * 30 * MIN)).toBe('skip');
     expect(calls).toHaveLength(2);
+    warn.mockRestore();
+  });
+
+  it('sabah internetsiz açılan kasa: dört deneme düşer, internet dönünce panelin yeni işaretiyle bir sonraki turda çeker', async () => {
+    const { modposTick, modposStatus } = await m();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const gun = addDays(day, 4);
+    answer = () => {
+      throw new TypeError('fetch failed');
+    };
+    // 09:00, 09:30, 10:00, 10:30: ağ yok
+    for (let i = 0; i < 4; i++) expect(await modposTick(at(gun, 9, i * 30))).toBe('error');
+    expect(calls).toHaveLength(4);
+    expect(await modposTick(at(gun, 11))).toBe('skip');
+    expect(modposStatus(at(gun, 11))).toMatchObject({ autoFailures: 4, nextAutoAt: businessDayStartMs(addDays(gun, 1)) });
+    // 11:00 internet döndü: bağlantı sorusu panelin yeni işaretini getirir; bir sonraki dakikalık turda çekim
+    answer = empty;
+    await haber({ isaret: 'g1' });
+    expect(await modposTick(at(gun, 11, 1))).toBe('ok');
+    expect(calls).toHaveLength(5);
+    expect(modposStatus(at(gun, 11, 2))).toMatchObject({ pendingSignal: false, nextAutoAt: businessDayStartMs(addDays(gun, 1)) });
+    // Aynı işaretle yeniden yok
+    for (let i = 1; i <= 20; i++) expect(await modposTick(at(gun, 11, 1) + i * 10 * MIN)).toBe('skip');
+    expect(calls).toHaveLength(5);
     warn.mockRestore();
   });
 

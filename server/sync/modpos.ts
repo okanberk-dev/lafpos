@@ -22,8 +22,9 @@ import { httpErrorText, networkErrorText } from './lafmaliyet';
  * sonraki ya da kasa açıldıktan sonraki ilk turda), (b) panelin bağlantı sorusunun yanıtında bildirdiği ModPOS işareti
  * (`modpos.isaret`) kasanın son başarıyla çektiğinden farklıysa (işaret başına bir kez), (c) son kendiliğinden deneme
  * başarısızsa 30 dakika sonra yeniden. Başarısız kendiliğinden deneme iş günü başına en çok 4: dördüncüden sonra o gün
- * kendiliğinden istek yok (elle düğme açık). Başarılı çekim bütçeden düşmez: işaret başına bir kez olduğundan kendisi
- * sınırlıdır. Elle "ModPOS dönemini çek" (Yönetim › Entegrasyon); hepsi 5 dakikadan sık değil. Bağlantı tanımlı değilse
+ * yalnız henüz hiç denenmemiş yeni işaret bir kez denenir (elle düğme açık). Henüz denenmemiş yeni işaret 30 dakikayı da
+ * beklemez. Başarılı çekim ve yeni işaretin ilk denemesi bütçeden düşmez: işaret başına bir kez olduğundan (işaret yalnız
+ * panelde içerik değişince ve başarılı bir bağlantı sorusuyla gelir) kendileri sınırlıdır. Elle "ModPOS dönemini çek" (Yönetim › Entegrasyon); hepsi 5 dakikadan sık değil. Bağlantı tanımlı değilse
  * ya da şube seçilmediyse hiç istek yok; panel işaret göndermiyorsa (eski panel) yalnız (a) ve (c). Hata önceki günleri
  * silmez, satışı ve öbür işleri durdurmaz, Entegrasyon'da görünür.
  *
@@ -58,8 +59,11 @@ interface ModposOto {
   hata: number;
   /** Son başarılı çekimde panelin bildirdiği işaret (şubeyle) */
   cekilen?: { sube: string; isaret: string } | null;
+  /** Son başarısız kendiliğinden denemede bilinen işaret: henüz denenmemiş yeni işaret bütçeden bağımsız bir kez denenir */
+  denenen?: { sube: string; isaret: string } | null;
 }
 const otoOku = () => getSyncState<ModposOto>(MODPOS_OTO_KEY);
+const ayniIsaret = (k: { sube: string; isaret: string } | null | undefined, sube: string, isaret: string) => k?.sube === sube && k.isaret === isaret;
 
 const amount = z.number().finite().min(0).max(1e9);
 const date = z.string().refine(isCalendarDate, 'tarih');
@@ -300,9 +304,11 @@ export type ModposOtoNedeni = 'gunluk' | 'isaret' | 'yeniden';
 
 /**
  * Bir sonraki kendiliğinden deneme (saf okuma; `at` <= şimdi: bu turda). Bağlantı ya da şube yoksa null.
- * (a) bu iş gününde hiç deneme yok → hemen (son denemeden 5 dk geçtiyse); dördüncü başarısız denemeden sonra yarının
- * 05:00'i; son deneme başarısızsa ve bugün kendiliğinden deneme düştüyse ya da işaret yeniyse son denemeden 30 dk sonra
- * (c); işaret yeniyse son denemeden 5 dk sonra (b); yoksa yarının 05:00'i (kasa kapalıysa açıldıktan sonraki ilk tur)
+ * (a) bu iş gününde hiç deneme yok → hemen (son denemeden 5 dk geçtiyse); işaret yeni ve henüz hiç denenmemişse son
+ * denemeden 5 dk sonra (b; bütçeden ve 30 dakikadan bağımsız, işaret başına bir); dördüncü başarısız denemeden sonra
+ * yarının 05:00'i; son deneme başarısızsa ve bugün kendiliğinden deneme düştüyse ya da işaret yeniyse (o işaretle zaten
+ * düştüyse) son denemeden 30 dk sonra (c); işaret yeniyse son denemeden 5 dk sonra (b); yoksa yarının 05:00'i (kasa
+ * kapalıysa açıldıktan sonraki ilk tur)
  */
 export function modposOtoKarari(now = Date.now()): { at: number; neden: ModposOtoNedeni } | null {
   if (!configured()) return null;
@@ -316,9 +322,13 @@ export function modposOtoKarari(now = Date.now()): { at: number; neden: ModposOt
   const yarin = { at: businessDayStartMs(addDays(gun, 1)), neden: 'gunluk' as const };
   const oto = otoOku();
   const hata = oto?.gun === gun ? oto.hata : 0;
-  if (hata >= MODPOS_OTO_HATA_EN_COK) return yarin;
   const isaret = panelModposIsareti();
-  const yeni = !!isaret && !(oto?.cekilen?.sube === sube && oto.cekilen.isaret === isaret);
+  const yeni = !!isaret && !ayniIsaret(oto?.cekilen, sube, isaret);
+  // Henüz hiç denenmemiş yeni işaret: bütçeden ve 30 dakikadan bağımsız bir deneme (işaret başına bir; 5 dk sınırı
+  // sürer). İşaret ancak başarılı bir bağlantı sorusuyla gelir: panel o an erişilebilir. Sabah internetsiz açılıp
+  // dört denemesi düşen kasa, panel aynı gün içe aktarma yapınca beklemez
+  if (yeni && !ayniIsaret(oto?.denenen, sube, isaret)) return { at: enErken, neden: 'isaret' };
+  if (hata >= MODPOS_OTO_HATA_EN_COK) return yarin;
   if (s?.lastError) return hata > 0 || yeni ? { at: Math.max(checked + MODPOS_YENIDEN_MS, enErken), neden: yeni ? 'isaret' : 'yeniden' } : yarin;
   return yeni ? { at: enErken, neden: 'isaret' } : yarin;
 }
@@ -337,6 +347,9 @@ export async function modposTick(now = Date.now()): Promise<'off' | 'skip' | 'ok
   const karar = modposOtoKarari(now);
   if (!karar || karar.at > now) return 'skip';
   otoSuruyor = true;
+  // Denemede bilinen işaret: düşerse bu işaretin bütçe dışı hakkı kullanılmış olur
+  const sube = kasaSubesi();
+  const isaret = panelModposIsareti();
   try {
     await pullModposDays(now);
     return 'ok';
@@ -344,7 +357,8 @@ export async function modposTick(now = Date.now()): Promise<'off' | 'skip' | 'ok
     try {
       const gun = businessDate(now);
       const oto = otoOku();
-      setSyncState(MODPOS_OTO_KEY, { ...oto, gun, hata: (oto?.gun === gun ? oto.hata : 0) + 1 } satisfies ModposOto);
+      const denenen = isaret && sube ? { sube, isaret } : (oto?.denenen ?? null);
+      setSyncState(MODPOS_OTO_KEY, { ...oto, gun, hata: (oto?.gun === gun ? oto.hata : 0) + 1, denenen } satisfies ModposOto);
     } catch {
       // Defter yazılamazsa da tur düşmez (son deneme anı ModPOS kaydında: 5 dk sınırı sürer)
     }
