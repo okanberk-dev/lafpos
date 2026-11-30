@@ -312,6 +312,27 @@ describe('geçiş dönemine giriş ve çıkış', () => {
   });
 });
 
+describe('çekim sürerken kip değişirse', () => {
+  it('yanıt gelmeden kasa siteye dönmüşse gelen liste uygulanmaz', async () => {
+    const { signedFetch } = await import('../server/lib/signature');
+    const { setSyncState } = await import('../server/lib/settings');
+    panel.kaynak = 'karma';
+    await tur();
+    await gunAc();
+    // İstek yoldayken bağlantı sorusu şubenin siteye alındığını söyler
+    const araya: typeof signedFetch = async (...args) => {
+      const res = await signedFetch(...args);
+      setSyncState('panel.menu', { ...kayit(), kip: 'site' });
+      return res;
+    };
+    const once = dokum();
+    expect(await pm.onPanelMenuDayOpened({ now: saat(), fetchImpl: araya })).toEqual({ durum: 'atlandi' });
+    expect(panel.menuIstekleri()).toHaveLength(1);
+    expect(dokum()).toBe(once);
+    expect(urunler().filter((p) => p.extSource === 'panel')).toEqual([]);
+  });
+});
+
 describe("karma kasada panel 'panel' kipini isterse ya da geri alınırsa", () => {
   async function karmaKasa() {
     panel.kaynak = 'karma';

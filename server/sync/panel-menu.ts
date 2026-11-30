@@ -678,6 +678,8 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
       atlanan: [...liste.atlanan, ...s.liste.atlanan],
     };
   }
+  // Çekim sürerken kip değiştiyse (bağlantı sorusu şubenin siteye alındığını söyledi) liste uygulanmaz
+  if (kipOf(oku()) !== 'karma') return { durum: 'atlandi' };
   if (liste.kaynak === 'site') {
     // Panel şubeyi siteye aldı: hiçbir ürün yazılmaz, kaldırılmaz; kasa yalnız kipi öğrenir ve istekleri keser
     sonuclandi();

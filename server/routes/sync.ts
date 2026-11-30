@@ -33,6 +33,15 @@ export const syncRoutes = new Hono<AppEnv>();
 /** lafmaliyet'in personel yanıtını (kimlikler, adlar) görür mü: bağlantı ya da personel yöneticisi (§4.8) */
 const seesStaffRefs = (user: AuthUser) => can(user, 'senkron.yonet') || can(user, 'personel.yonet');
 
+function panelMenuOrYok() {
+  try {
+    return panelMenuDurumu();
+  } catch (e) {
+    console.error('[panel menü] durum okunamadı:', e instanceof Error ? e.message : e);
+    return undefined;
+  }
+}
+
 /**
  * Bağlantı durumu: Entegrasyon, Genel bakış ve menü sayacı okur (giriş yapan herkes). Maliyetin tarihi ve hatası yalnız
  * `rapor.maliyet`'e: personel maliyetin varlığını da görmez
@@ -54,8 +63,9 @@ syncRoutes.get('/status', (c) => {
     okc: okcStatus(),
     internet: internetStatus(),
     cloud: (({ lastSize: _size, ...cloud }) => cloud)(cloudState()),
-    // Menünün Asil yönetim panelinden alınması (§4e): kip, panelden gelen ürün sayısı, son eşitleme ve hata
-    panelMenu: panelMenuDurumu(),
+    // Menünün Asil yönetim panelinden alınması (§4e): kip, panelden gelen ürün sayısı, son eşitleme ve hata. Okunamazsa
+    // alan gitmez (kart çizilmez); öteki bağlantıların durumu bundan etkilenmez
+    panelMenu: panelMenuOrYok(),
   });
 });
 
