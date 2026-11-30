@@ -30,6 +30,9 @@ const NETWORK_CODES = new Set([
   'UND_ERR_HEADERS_TIMEOUT',
 ]);
 
+/** Dışarıya giden istek yanıt almadan düşünce kasiyerin gördüğü metin (server/app.ts, 503) */
+export const NETWORK_ERROR_TEXT = 'İnternet yok: siteye ulaşılamadı, satış sürüyor';
+
 /** Hata bir ağ hatası mı (yanıt hiç gelmedi): fetch'in "fetch failed"ı ve nedeni, zaman aşımı */
 export function isNetworkError(e: unknown): boolean {
   if (!(e instanceof Error)) return false;

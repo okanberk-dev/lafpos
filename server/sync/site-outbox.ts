@@ -23,6 +23,13 @@ const extIdOf = (key: string | null) => (key?.startsWith('menu:') ? key.slice(5)
 /** Sitenin kalıcı olarak reddettiği yazım: yeniden denenmez (`nextAttemptAt` hiç gelmez), Entegrasyon'da görünür */
 const PARKED = Number.MAX_SAFE_INTEGER;
 
+/**
+ * İnternetsiz basılan online sipariş aşaması (Hazırlanıyor, Hazır, Teslim edildi; server/sync/laffogato-orders.ts
+ * `setOnlineStage`): anahtar `stage:<sitenin sipariş kimliği>`, sipariş başına tek bekleyen kayıt, son basılan aşama
+ * gider. Gönderimi `sendQueuedStage` yapar
+ */
+export const STAGE_KIND = 'order.stage';
+
 /** Masa QR kodlarının siteye gidişi: tek bekleyen kayıt, son liste geçerli */
 const TABLES_KEY = 'tables';
 const TABLES_KIND = 'tables.sync';
@@ -173,6 +180,15 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       else if (r === 'failed') failed++;
       continue;
     }
+    if (row.kind === STAGE_KIND) {
+      // Sipariş modülü bu modülü içe aktarır: döngü olmasın diye gönderen gerektiğinde yüklenir
+      const { sendQueuedStage } = await import('./laffogato-orders');
+      if ((await sendQueuedStage(row)) === 'sent') sent++;
+      else failed++;
+      continue;
+    }
+    // Tanınmayan tür (sonraki bir sürümün kaydı, eski sürüme dönüldü): dokunulmaz, Satışta yazımı sanılmaz
+    if (row.kind !== 'menu.isActive') continue;
     const payload = row.payload as { id: string; isActive: boolean; actor: string };
     // Ürün bu arada başka yoldan açıldı ya da kapandı (porsiyon doldu, yönetici açtı, site kapattı): yazım eskidi
     const p = db.select({ active: schema.products.active }).from(schema.products).where(eq(schema.products.siteMenuId, payload.id)).get();

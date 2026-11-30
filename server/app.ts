@@ -10,6 +10,7 @@ import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
 import { body, constraintError, HttpError } from './lib/http';
+import { isNetworkError, NETWORK_ERROR_TEXT } from './lib/internet';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { cashRoutes } from './routes/cash';
@@ -62,6 +63,12 @@ export function createApp() {
     if (constraint) {
       console.warn('[kısıt]', c.req.method, c.req.path, err.message);
       return c.json({ error: constraint.message, code: constraint.code ?? null }, constraint.status);
+    }
+    // Dışarıya giden istek yanıt almadı (ad çözülemedi, bağlantı kurulamadı, zaman aşımı): kasiyer "beklenmeyen hata"
+    // değil nedenini görür. Satış yereldir, sürer. İç hatalar 500 kalır
+    if (isNetworkError(err)) {
+      console.warn('[internet]', c.req.method, c.req.path, err.message);
+      return c.json({ error: NETWORK_ERROR_TEXT, code: 'internet' }, 503);
     }
     console.error('[hata]', c.req.method, c.req.path, err);
     return c.json({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500);

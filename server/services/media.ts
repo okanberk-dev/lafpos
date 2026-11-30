@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { env } from '../env';
+import { internetState } from '../lib/internet';
 import { siteLinked } from '../sync/laffogato-link';
 
 /**
@@ -80,6 +81,9 @@ export async function thumbFor(url: string): Promise<Thumb | null> {
   const key = keyOf(src.href);
   const cached = fromDisk(key);
   if (cached) return cached;
+  // İnternet yok (son dış istek ağ hatası aldı): önbellekte olmayan görsel indirilmeye çalışılmaz, kart hemen baş
+  // harflerle çizilir (15 sn'lik zaman aşımını beklemez); internet gelince sonraki istekte indirilir
+  if (internetState().state === 'yok') return null;
   if (Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_MS) return null;
   let job = inflight.get(key);
   if (!job) {

@@ -47,6 +47,7 @@ import { fromTokenxSale, tokenx, tokenxProvider, webhookUrl } from './providers/
 import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, pavoSerial } from './pavo';
 import { type TokenxBasket, TokenxError, type TokenxSale } from './tokenx';
 import { PAVO_TABAN_KASA } from '@shared/eski-adlar';
+import { posYonlendirmesi } from '@shared/pos-yonlendirme';
 
 /**
  * Yazarkasa POS (ÖKC) bağlantısı. Sağlayıcılar `providers/` altında (Token, eğitim cihazı...); burası markadan
@@ -194,7 +195,9 @@ export async function sendOrderToDevice(
   if (s.okcProvider === 'kapali') throw conflict('Yazarkasa POS bağlantısı kapalı (Yönetim › Yazarkasa POS)', 'okc_off');
   const provider: FiscalProvider | null = providerFor(s.okcProvider);
   if (!provider) throw conflict('Bu yazarkasa sağlayıcısı bu sürümde yok (Yönetim › Yazarkasa POS)', 'okc_off');
-  if (!provider.configured()) throw conflict(provider.notConfigured, 'okc_not_configured');
+  // Token kablolu cihaz bağlı değil: kasiyere "POS cihazını kapatıp açın, sonra Yeniden dene" (eksik bilgi ve kurulum
+  // iletileri olduğu gibi; shared/pos-yonlendirme.ts)
+  if (!provider.configured()) throw conflict(posYonlendirmesi(provider.notConfigured), 'okc_not_configured');
   if (s.okcMode === 'liste' ? !provider.capabilities.list : !provider.capabilities.instant) {
     throw conflict(`${provider.label} ${s.okcMode === 'liste' ? 'masada ödeme' : 'kasada ödeme'} modunu desteklemiyor (Yönetim › Yazarkasa POS)`, 'okc_mode');
   }
@@ -366,8 +369,11 @@ export async function sendOrderToDevice(
       if (changed) {
         recordError(message);
         if (!uncertain) {
-          publish(orderId, 'okc.error', message, actor.user.id);
-          throw new HttpError(502, `Yazarkasaya gönderilemedi: ${message}`, e instanceof TokenxError ? `tokenx_${e.code ?? 'hata'}` : e instanceof PavoError ? 'pavo_send' : e instanceof KabloError ? 'tokenkablo_send' : 'okc_send');
+          // Cihaz ya da Token köprüsü yanıt vermedi, cihaz bağlı değil: kasiyere "POS cihazını kapatıp açın, sonra
+          // Yeniden dene" (shared/pos-yonlendirme.ts). Öbür retler (sepeti almadı, KDV kısmı) olduğu gibi
+          const shown = posYonlendirmesi(message);
+          publish(orderId, 'okc.error', shown, actor.user.id);
+          throw new HttpError(502, `Yazarkasaya gönderilemedi: ${shown}`, e instanceof TokenxError ? `tokenx_${e.code ?? 'hata'}` : e instanceof PavoError ? 'pavo_send' : e instanceof KabloError ? 'tokenkablo_send' : 'okc_send');
         }
         unknown = message;
       }
@@ -384,7 +390,7 @@ export async function sendOrderToDevice(
   });
   fx.flush();
   if (unknown) {
-    publish(orderId, 'okc.error', 'Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor', actor.user.id);
+    publish(orderId, 'okc.error', posYonlendirmesi('Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor'), actor.user.id);
     throw new HttpError(
       502,
       `Yazarkasadan yanıt alınamadı; sepet cihaza ulaşmış olabilir. Durumu sorgulanıyor: cihazda ödendiyse adisyon kendiliğinden kapanır, cihazda yoksa sepeti iptal edin (${unknown})`,

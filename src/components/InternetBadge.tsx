@@ -1,15 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { CloudOff, CloudUpload } from 'lucide-react';
 import { get } from '@/lib/api';
+import { INTERNET_STRIP_TEXT, type InternetInfo, internetStripShown } from '@/lib/internetStrip';
 import { REMOTE } from '@/lib/remote';
 import { Badge } from './ui/misc';
 
-interface InternetInfo {
-  configured: boolean;
-  state: 'bilinmiyor' | 'var' | 'yok';
-  pending: number;
-  sent: { at: number; count: number } | null;
-}
+const useInternet = () => useQuery({ queryKey: ['sync', 'internet'], queryFn: () => get<InternetInfo>('/sync/internet'), refetchInterval: 60_000, enabled: !REMOTE });
 
 /**
  * Durum alanının internet rozeti (server/sync/catch-up.ts): kasa internetsiz de satar, rozet yalnız dışarı gidecek
@@ -19,7 +15,7 @@ interface InternetInfo {
  * olayı sorguyu yeniler; ayrıca dakikada bir. `compact`: telefonun üst şeridi (ikon ve sayı, tam metin ipucunda)
  */
 export function InternetBadge({ compact = false }: { compact?: boolean }) {
-  const q = useQuery({ queryKey: ['sync', 'internet'], queryFn: () => get<InternetInfo>('/sync/internet'), refetchInterval: 60_000, enabled: !REMOTE });
+  const q = useInternet();
   const d = q.data;
   if (!d?.configured) return null;
   if (d.state === 'yok' && d.pending > 0) {
@@ -51,4 +47,23 @@ export function InternetBadge({ compact = false }: { compact?: boolean }) {
     );
   }
   return null;
+}
+
+/**
+ * Kasa ekranlarının üstündeki sakin şerit (internetsiz çalışma, 30 Kas 2026): internet yokken ve site ya da paket
+ * platformu bağlıyken her ekranda görünür, bekleyen kayıt olmasa da. Satışı durdurmaz, düğmesi ve sesi yok; internet
+ * gelince kendiliğinden kalkar. Deneme şeridiyle aynı ölçüde, uyarı tonunda; gecede nötr yüzeyde küçük nokta
+ */
+export function InternetStrip() {
+  const q = useInternet();
+  if (!internetStripShown(q.data)) return null;
+  return (
+    <div
+      role="status"
+      className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-4 py-1.5 text-center text-[13px] font-medium leading-5 text-ink md:rounded-xl md:border dark:border-[var(--admin-border)] dark:bg-surface dark:text-ink-2"
+    >
+      <CloudOff aria-hidden="true" className="size-4 shrink-0 text-warning-ink" />
+      <span className="min-w-0">{INTERNET_STRIP_TEXT}</span>
+    </div>
+  );
 }

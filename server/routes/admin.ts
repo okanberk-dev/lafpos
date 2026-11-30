@@ -40,7 +40,7 @@ import { siteKaraokePrice } from '../sync/laffogato-karaoke';
 import { acceptedBranch, branchLocked, reservedPosName } from '../sync/lafmaliyet';
 import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_MS } from '../sync/lafmaliyet-personel';
 import { reopenWithSite, type SiteWrite } from '../sync/laffogato-orders';
-import { dropSiteSoldOut, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
+import { dropSiteSoldOut, enqueueSiteAvailability, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
 import { generateTableCode, tableQrUrl } from '@shared/table-qr';
 import { getSettings, getSyncState, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
@@ -303,13 +303,15 @@ adminRoutes.patch('/products/:id', async (c) => {
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
       auditProductEdit(t, fx, user, p, input, keptPosName);
       if (site) {
-        dropSiteSoldOut(t, p.siteMenuId);
+        // İnternet yokken ürün kasada açılır, sitenin yazımı giden kutusunda bekler (aynı ürünün bekleyeninin yerini alır)
+        if (site === 'kuyrukta') enqueueSiteAvailability(t, p, true, user.name);
+        else dropSiteSoldOut(t, p.siteMenuId);
         fx.audit(t, {
           userId: user.id,
           action: 'product.available',
           entity: 'product',
           entityId: p.id,
-          message: `${user.name}: ${p.name} porsiyonu dolduruldu (${input.portionsLeft}), satışa açıldı${site === 'guncellendi' ? ' (site ve uygulama da güncellendi)' : ''}`,
+          message: `${user.name}: ${p.name} porsiyonu dolduruldu (${input.portionsLeft}), satışa açıldı${site === 'guncellendi' ? ' (site ve uygulama da güncellendi)' : site === 'kuyrukta' ? ' (site: kuyrukta, internet gelince gider)' : ''}`,
         });
       }
     });

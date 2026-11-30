@@ -273,6 +273,25 @@ Son güncelleme: 30 Kasım 2026.
   paneli'nde "Asil yönetim paneli · menü" kartı; Yönetim › Ürünler'de kaynak "Panelden". Göç yok. Belge:
   `docs/03-ENTEGRASYON.md` §4e. Geri alma: panelde kip `site`; gerekirse squash geri alınır.
 
+- **30 Kasım 2026: internetsiz çalışma iyileştirmeleri, Patron kıyasında "o saate kadar", POS cihazı yanıt vermiyor**
+  (sahip: "internet yokken de çalışır sistem yap mümkünse"; Marina'nın "Dün: satış yok"u; Tuzla'da takılan POS
+  cihazı). Kasanın temel işleri zaten internetsiz çalışıyordu; düzeltilenler (`docs/05-KASA-BILGISAYARI.md` §6
+  "İnternet yokken ve internet gelince", sahibin okuyacağı "ne çalışır, ne çalışmaz" listesi orada):
+  (1) internet yokken ve site ya da paket platformu bağlıyken kalıcı, sakin şerit "İnternet yok: online ve paket
+  siparişleri gelmiyor, satış sürüyor" (`src/components/InternetBadge.tsx` `InternetStrip`, `/api/sync/internet`'e
+  eklenen `online`); (2) dış ağ hatası 503 ve "İnternet yok: siteye ulaşılamadı, satış sürüyor" (`server/app.ts`), iç
+  hata 500; (3) online siparişin aşaması internetsizken kasada uygulanır, sitenin giden kutusuna girer (`order.stage`,
+  sipariş başına tek kayıt), internet gelince bir kez ve son durumla gider, sitenin reddi cihazlarda uyarı ve denetim
+  kaydı (`online.stage_rejected`) olur (`docs/03-ENTEGRASYON.md` §2.3); (4) saat son gün sonundan ya da tarihi son iş
+  gününden gerideyse gün açılmaz (`server/services/days.ts` `assertClockAhead`, 409 `clock_behind`); (5) internetsizken
+  görsel indirilmez (404), porsiyonla açılan ürün kuyruğa girer (önceden 502 alıp açılmıyordu), kasa farkı ve "gün sonu
+  gitmedi" bildirimleri kuyrukta öncelikli (düşerse denetim kaydı `bildirim.dustu`); (6) Patron kıyasında o saate kadar
+  boş ama gün sonunda satışı olan gün "14:30'a kadar satış yoktu · gün sonu ₺X" der (`src/lib/compareText.ts`; hesap
+  aynı); (7) POS cihazı ya da Token köprüsü yanıt vermiyorsa ödeme penceresi "POS cihazını kapatıp açın, sonra Yeniden
+  dene" der (`shared/pos-yonlendirme.ts`; KDV kısmı koruması değişmedi). Göç yok. Test:
+  `tests/internetsiz-calisma.test.ts`. Geri alma: squash geri alınır; kuyrukta kalmış `order.stage` kaydını eski sürüm
+  Satışta yazımı sanıp düşürür (aşama siteye gitmez, zararsız).
+
 ## 1. Kafede ilk kurulumda bakılacaklar (sahibin ya da kafedeki birinin)
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz ve gerçek internetle görülür.

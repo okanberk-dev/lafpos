@@ -24,7 +24,7 @@ import { useWakeLock } from '@/lib/wakelock';
 import { useInstallOffer } from '@/lib/pwa';
 import { ClosingReminder } from './ClosingReminder';
 import { CommandPalette } from './CommandPalette';
-import { InternetBadge } from './InternetBadge';
+import { InternetBadge, InternetStrip } from './InternetBadge';
 import { AsilPosKaro } from './AsilPosLogo';
 import { LafTile } from './LafMark';
 import { LicenseStrip } from './LicenseStrip';
@@ -559,6 +559,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
           {!REMOTE && <PlatformInbox />}
           {/* Diğer sistemlerin uyarıları: online sipariş zili ve karaoke (laffogato, lafmobil); ilk dokunuş sesi açar */}
           {!REMOTE && <SiteInbox />}
+          {/* İnternet yokken ve site ya da paket platformu bağlıyken: "online ve paket siparişleri gelmiyor, satış sürüyor" */}
+          {!REMOTE && <InternetStrip />}
           {/*
            * Deneme modu (yeni kurulum; patron Yönetim › Ayarlar ve yedek'ten bitirir): her ekranda sakin, ince bir şerit;
            * eylemi nötr ikincil düğme (yumuşak turuncu düğme bilgi şeridinin camgöbeği zemininde renk çatışırdı).

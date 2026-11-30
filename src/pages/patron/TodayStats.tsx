@@ -4,6 +4,7 @@ import { tl, tlShort } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { changeText, type Compare, dayLabel, monthName, type Period, type StatsMode, type todayStats } from '@shared/today-stats';
 import { cn } from '@/lib/cn';
+import { emptyCompareText } from '@/lib/compareText';
 import { Button } from '@/components/ui/Button';
 
 /**
@@ -168,7 +169,8 @@ function missing(c: Compare, today: string) {
 
 /**
  * Kıyas (sahibin örneğiyle aynı yapı): "Dün", "Geçen hafta bugün", "Geçen ay bugün"; sağda aynı saate kadarki tutar ve
- * değişim hapı. O gün satış yoksa "satış yok", veri yoksa "veri yok". Satıra dokununca tarih ve gün adı, gün sonu
+ * değişim hapı. O gün satış yoksa "satış yok" (gün sürerken o saate kadar boş ama gün sonunda satışı olan gün "14:30'a
+ * kadar satış yoktu · gün sonu ₺X"), veri yoksa "veri yok". Satıra dokununca tarih ve gün adı, gün sonu
  * toplamı, adisyon ve ₺ fark. `chart`: satırların üstündeki mini grafik (patron panelinde kıyas yalnız bu kartta);
  * grafiğe ve başlıktaki "Döküm"e dokununca ayrıntılı döküm açılır (`onOpen`)
  */
@@ -195,7 +197,8 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
       <ul className={ROWS}>
       {compares.map((c) => {
         const v = c.value;
-        const empty = !!v && v.netSales === 0 && v.receipts === 0;
+        // Boş kıyas günü: o saate kadar satış yoktu ama gün sonunda vardıysa bunu söyler ("satış yok" yanıltırdı)
+        const empty = emptyCompareText(c, mode, now);
         // Gün sürerken tutar aynı saate kadar; yalnız gün sonu toplamı bilinen günde not düşülür
         const dayEnd = mode === 'live' && c.grain === 'gun';
         const facts: [string, ReactNode][] = [];
@@ -221,7 +224,13 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
             {!v ? (
               <Faint>veri yok</Faint>
             ) : empty ? (
-              <Faint>satış yok</Faint>
+              <span className="text-right text-sm leading-5 text-muted">
+                {empty.split(' · ').map((part) => (
+                  <span key={part} className="block whitespace-nowrap">
+                    {part}
+                  </span>
+                ))}
+              </span>
             ) : (
               <>
                 <Amount k={v.netSales} />

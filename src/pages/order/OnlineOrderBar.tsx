@@ -5,6 +5,8 @@ import { fmtTime } from '@shared/time';
 import type { OrderDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { post } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { QUEUED_OFFLINE_TEXT } from '@shared/tukendi';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
 
@@ -17,7 +19,10 @@ export function OnlineOrderBar({ order, act }: { order: OrderDTO; act: Act }) {
   const stage = order.extStage;
   const run = async (action: 'preparing' | 'ready' | 'delivered', ok: string) => {
     setBusy(action);
-    await act(() => post(`/sync/online/${order.id}/stage`, { action }), ok);
+    // İnternet yokken aşama kasada uygulanır, site internet gelince alır: bildirim bunu söyler
+    const r = await act(() => post<{ kuyrukta?: boolean }>(`/sync/online/${order.id}/stage`, { action }));
+    if (r?.kuyrukta) toast.warn(`${ok}. ${QUEUED_OFFLINE_TEXT}`);
+    else if (r) toast.ok(ok);
     setBusy(null);
   };
   const readyLabel = order.extFulfillment === 'table' ? 'Masaya götürüldü' : order.extFulfillment === 'delivery' ? 'Kuryeye verildi' : 'Hazır';

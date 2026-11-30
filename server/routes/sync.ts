@@ -27,8 +27,16 @@ import { ackTableCall, tableCallsView } from '../sync/table-calls';
 import { getSettings } from '../lib/settings';
 import { cloudState } from '../sync/cloud';
 import { eq } from 'drizzle-orm';
+import { PLATFORMS } from '@shared/platforms';
+import { liveAdapter } from '../delivery/live';
 
 export const syncRoutes = new Hono<AppEnv>();
+
+/** Dışarıdan sipariş gelen bağlantı var mı: site (imzalı, online sipariş çekimi açık) ya da canlı bir paket platformu */
+export function onlineChannelsLinked(): boolean {
+  if (siteSigned() && getSettings().onlineOrdersSync) return true;
+  return PLATFORMS.some((p) => liveAdapter(p) !== null);
+}
 
 /** lafmaliyet'in personel yanıtını (kimlikler, adlar) görür mü: bağlantı ya da personel yöneticisi (§4.8) */
 const seesStaffRefs = (user: AuthUser) => can(user, 'senkron.yonet') || can(user, 'personel.yonet');
@@ -158,10 +166,15 @@ syncRoutes.post('/cloud-reports/resend', (c) => {
   return c.json({ ok: true });
 });
 
-/** Durum alanının internet satırı (giriş yapan herkes): "İnternet yok · N kayıt bekliyor", "Bekleyenler gönderildi" */
+/**
+ * Durum alanının internet satırı (giriş yapan herkes): "İnternet yok · N kayıt bekliyor", "Bekleyenler gönderildi".
+ * `online`: dışarıdan sipariş gelen bağlantı kurulu (site imzalı ve online sipariş çekimi açık ya da bir paket platformu
+ * canlı); internet yokken kasada "İnternet yok: online ve paket siparişleri gelmiyor" şeridi bununla çıkar. Eski
+ * arayüz alanı tanımaz, yok sayar
+ */
 syncRoutes.get('/internet', (c) => {
   const s = internetStatus();
-  return c.json({ configured: s.configured, state: s.state, pending: s.pending.total, sent: s.sent });
+  return c.json({ configured: s.configured, state: s.state, pending: s.pending.total, sent: s.sent, online: onlineChannelsLinked() });
 });
 
 syncRoutes.put('/settings', async (c) => {
@@ -244,8 +257,9 @@ syncRoutes.post('/online/:orderId/stage', async (c) => {
   const user = c.get('user');
   if (!can(user, 'siparis.al')) requirePermission(user, 'mutfak.ekran');
   const input = await body(c, z.object({ action: z.enum(['preparing', 'ready', 'delivered']) }));
-  await setOnlineStage(c.req.param('orderId'), input.action, user.name);
-  return c.json({ ok: true });
+  // `kuyrukta`: internet yok, aşama kasada uygulandı, site internet gelince alır (eski arayüz alanı yok sayar)
+  const r = await setOnlineStage(c.req.param('orderId'), input.action, user.name);
+  return c.json({ ok: true, ...r });
 });
 
 /**

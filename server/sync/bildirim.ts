@@ -9,6 +9,7 @@ import { env } from '../env';
 import { internetState, onInternetBack } from '../lib/internet';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { kafeFetch } from '../lib/kafe-anahtari';
+import { Effects } from '../lib/effects';
 import { getOpenDay } from '../services/orders';
 import { isletmeVeSube } from '@shared/sube';
 import { subeAdi } from '../lib/sube';
@@ -22,7 +23,8 @@ import { remoteShop } from './merkez';
  * saatine 30 dakika kala gün hâlâ açık (`closingNoticeTick`), gün sonu lafmaliyet'e gitmedi (`lafmaliyet`: gövde
  * kurulamadı ya da kalıcı ret; ayrı anahtarı yok, sync/lafmaliyet.ts). Güncelleme sorununu Merkez nabızdan kendisi görür. Ayar
  * Yönetim › Ağ ve uzaktan erişim › Telefon bildirimleri; AsilPOS Uzaktan kurulu değilse hiçbir şey gitmez. İnternet
- * yokken olay kuyrukta bekler (en çok 20, bir günden eskisi düşer) ve internet dönünce gider (kapanış bildirimi
+ * yokken olay kuyrukta bekler (en çok 20, bir günden eskisi düşer; kasa farkı ve gün sonu gitmedi öncelikli, 7 gün)
+ * ve internet dönünce gider (kapanış bildirimi
  * kuyruğa girmez, bkz. `closingNoticeTick`). Bildirimde müşteri adı ve telefonu, maliyet yok; tutar ve personel adı var (patronun telefonu).
  */
 export interface NotifySettings {
@@ -63,8 +65,57 @@ export interface Notice {
   at: number;
 }
 
+/**
+ * Öncelikli bildirimler (internetsiz çalışma, 30 Kas 2026): kasa farkı ve "gün sonu gitmedi" uzun kesintide de
+ * kaybolmasın. Kuyruk dolunca önce öbürleri düşer; bunlar 7 gün bekler. Yine de düşerse (yedi gün geçti ya da kuyruk
+ * yalnız bunlarla doldu) denetim kaydına not düşülür: patron telefonda görmediğini kasada görür
+ */
+const PRIORITY_KINDS: ReadonlySet<Notice['kind']> = new Set(['kasa-farki', 'lafmaliyet']);
+const PRIORITY_TTL_MS = 7 * 24 * 3600_000;
+const isPriority = (q: Notice) => PRIORITY_KINDS.has(q.kind);
+
 const sameNotice = (a: Notice, b: Notice) => (a.id || b.id ? a.id === b.id : a.at === b.at && a.kind === b.kind && a.title === b.title);
-const fresh = (q: Notice) => Date.now() - q.at < QUEUE_TTL_MS;
+const fresh = (q: Notice, now = Date.now()) => now - q.at < (isPriority(q) ? PRIORITY_TTL_MS : QUEUE_TTL_MS);
+
+/** Düşen öncelikli bildirim denetim kaydına (patronun uyarıları): telefona gidemedi */
+function noteDropped(dropped: Notice[], why: string) {
+  const lost = dropped.filter(isPriority);
+  if (!lost.length) return;
+  const fx = new Effects();
+  for (const n of lost) {
+    fx.audit(db, { action: 'bildirim.dustu', severity: 'uyari', message: `Telefon bildirimi gönderilemedi (${why}): ${n.title}. ${n.body}`.slice(0, 500), data: { kind: n.kind, at: n.at } });
+  }
+  fx.flush();
+}
+
+/** Kuyruğu okur; süresi geçenler düşer (öncelikliyse denetim kaydına not) */
+function loadQueue(): Notice[] {
+  const all = getSyncState<Notice[]>(QUEUE) ?? [];
+  const now = Date.now();
+  const kept = all.filter((q) => fresh(q, now));
+  if (kept.length !== all.length) {
+    setSyncState(QUEUE, kept);
+    noteDropped(
+      all.filter((q) => !fresh(q, now)),
+      'internet uzun süre yoktu',
+    );
+  }
+  return kept;
+}
+
+/**
+ * Kuyruğu en çok 20 kayıtla yazar: taşarsa önce öncelikli olmayanların en eskisi düşer, yalnız öncelikliler kaldıysa
+ * onların en eskisi (denetim kaydına not)
+ */
+export function trimQueue(queue: Notice[]): { kept: Notice[]; dropped: Notice[] } {
+  const kept = [...queue];
+  const dropped: Notice[] = [];
+  while (kept.length > QUEUE_MAX) {
+    const i = kept.findIndex((q) => !isPriority(q));
+    dropped.push(...kept.splice(i >= 0 ? i : 0, 1));
+  }
+  return { kept, dropped };
+}
 
 /** Bildirim gidebilir mi: Uzaktan kurulu ve ayar açık */
 export const notifyReady = () => cloudEnabled() && notifySettings().enabled;
@@ -100,8 +151,9 @@ export async function notify(n: Omit<Notice, 'at'> & { at?: number }): Promise<v
   if (!notifyReady()) return;
   const notice: Notice = { ...n, id: randomUUID(), at: n.at ?? Date.now() };
   if ((await send(notice)) !== 'bekle') return;
-  const queue = (getSyncState<Notice[]>(QUEUE) ?? []).filter(fresh);
-  setSyncState(QUEUE, [...queue, notice].slice(-QUEUE_MAX));
+  const { kept, dropped } = trimQueue([...loadQueue(), notice]);
+  setSyncState(QUEUE, kept);
+  noteDropped(dropped, 'kuyruk doldu');
 }
 
 let flushing: Promise<number> | null = null;
@@ -133,14 +185,14 @@ export function flushNotices(): Promise<number> {
 }
 
 async function flushOnce(): Promise<number> {
-  const queue = (getSyncState<Notice[]>(QUEUE) ?? []).filter(fresh);
+  const queue = loadQueue();
   if (!queue.length || !notifyReady()) return 0;
   let sent = 0;
   for (const n of queue) {
     const result = await send(n);
     if (result === 'bekle') break;
     if (result === 'gitti') sent++;
-    setSyncState(QUEUE, (getSyncState<Notice[]>(QUEUE) ?? []).filter((q) => fresh(q) && !sameNotice(q, n)));
+    setSyncState(QUEUE, loadQueue().filter((q) => !sameNotice(q, n)));
   }
   return sent;
 }

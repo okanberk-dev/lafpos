@@ -82,10 +82,12 @@ describe('porsiyon biter: Tükendi giden kutusundan siteye', () => {
 });
 
 describe('porsiyon doldurulur: önce site', () => {
-  it('site reddederse hiçbir alan kaydedilmez; kabul ederse yerelde de açılır, sonraki senkron kapatmaz', async () => {
+  it('site açıkça reddederse hiçbir alan kaydedilmez; kabul ederse yerelde de açılır, sonraki senkron kapatmaz', async () => {
     const before = await product('mnu-0005');
     expect(before.active).toBe(false);
-    site.menuPostStatus.push(503);
+    // Sitenin açık reddi (4xx): hiçbir şey değişmez. Geçici hata (5xx) ve internet yokken ürün kasada açılır, yazım
+    // kuyruğa girer (tests/internetsiz-calisma.test.ts)
+    site.menuPostStatus.push(422);
     const r = await h.call<{ code: string }>('mudur', 'PATCH', `/admin/products/${before.id}`, { portionsLeft: 5, shortName: 'ESP' });
     expect(r.status).toBe(502);
     expect(r.json.code).toBe('site_menu');
