@@ -208,6 +208,9 @@ export function siteEventCue(e: Pick<LiveEvent, 'topic' | 'kind' | 'message' | '
       // Sitede kasada ödendi işaretlenen sipariş: bara düşmez, personel adisyon olarak çalar (tek fiş)
       case SITE_EVENT.onlineTill:
         return on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: e.message } } : null;
+      // İnternetsiz basılan aşamayı site kabul etmedi (sipariş sitede iptal edildi ya da değişti): ekranlar yenilenir
+      case SITE_EVENT.onlineStageRejected:
+        return { refetch: true, ...(on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: e.message } } : {}) };
       default:
         return null;
     }

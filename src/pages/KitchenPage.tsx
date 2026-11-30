@@ -5,6 +5,7 @@ import { KITCHEN_HISTORY_MAX } from '@shared/history';
 import { kitchenTotals } from '@shared/kitchen';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from '@shared/platforms';
 import { ticketHead } from '@shared/service-mode';
+import { QUEUED_OFFLINE_TEXT } from '@shared/tukendi';
 import { fmtTime } from '@shared/time';
 import type { KitchenTicket, KitchenTicketItem } from '@shared/types';
 import { SoldOutDialog } from '@/components/SoldOutDialog';
@@ -143,9 +144,11 @@ function KitchenScreen() {
   const onlineStage = async (orderId: string, action: 'preparing' | 'ready', busyKey: string) => {
     setBusy(busyKey);
     try {
-      await post(`/sync/online/${orderId}/stage`, { action });
-      // Düğmenin adı kasa fişindeki gibi "Hepsi hazır"; siteye gittiğini bildirim söyler
-      if (action === 'ready') toast.ok('Hazır olduğu siteye bildirildi');
+      const r = await post<{ kuyrukta?: boolean }>(`/sync/online/${orderId}/stage`, { action });
+      // Düğmenin adı kasa fişindeki gibi "Hepsi hazır"; siteye gittiğini bildirim söyler. İnternet yokken aşama kasada
+      // uygulandı, site internet gelince alır
+      if (r?.kuyrukta) toast.warn(QUEUED_OFFLINE_TEXT);
+      else if (action === 'ready') toast.ok('Hazır olduğu siteye bildirildi');
       await qc.invalidateQueries({ queryKey: ['kitchen'] });
     } catch (e) {
       toast.err(errorMessage(e));

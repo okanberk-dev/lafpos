@@ -16,6 +16,7 @@ import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto } from '@shared/odeme-fisi';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
+import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -592,8 +593,11 @@ export function PaymentModal({
       {(changeNote != null || tipNote || deviceError || (route.on && method)) && (
         <div className="min-w-0 sm:flex-1">
           {deviceError ? (
+            // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
+            // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
             <p role="alert" className="text-sm font-medium text-[var(--admin-danger-ink)]">
-              {deviceError}
+              {posIletisiBol(deviceError).ileti}
+              {posIletisiBol(deviceError).yonlendirme && <span className="mt-0.5 block font-semibold">{POS_YENIDEN_BASLAT}</span>}
             </p>
           ) : (
             route.on &&

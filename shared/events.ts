@@ -27,7 +27,9 @@ export type LiveTopic =
  *   `kitchen` › `ticket.new`, `message: 'online'`). `online.updated`: aşaması ya da masası sitede değişti.
  *   `online.stage`: AsilPOS aşamayı siteye yazdı. `online.done`: siteden kalktı, `message` "Online sipariş #N siteden
  *   kalktı". `online.till`: sitede kasada ödendi işaretlenen sipariş (AsilPOS'a yazılmaz, bara düşmez), `message`
- *   "Online sipariş #N kasada ödendi; adisyon olarak çalın".
+ *   "Online sipariş #N kasada ödendi; adisyon olarak çalın". `online.stage_rejected`: internetsizken kasada basılan
+ *   aşamayı site internet gelince kabul etmedi (sipariş sitede iptal edildi, kapandı ya da başka aşamada), `message`
+ *   "Online sipariş #N: "Hazır" siteye yazılamadı (…)"; kasadaki aşama sitenin durumuna döner.
  * - `reservations` › `site.karaoke.new`, `site.karaoke.cancelled`, `site.karaoke.moved`: bugünün site karaoke
  *   listesinde yeni, iptal edilen, saati değişen ya da günden kalkan rezervasyon, `message` "Karaoke 20:00 · 2 sa ·
  *   4 kişi". Listenin değiştiğini söyleyen `site.karaoke` de yayılır (ekranlar yenilenir).
@@ -41,6 +43,7 @@ export const SITE_EVENT = {
   onlineStage: 'online.stage',
   onlineDone: 'online.done',
   onlineTill: 'online.till',
+  onlineStageRejected: 'online.stage_rejected',
   karaokeNew: 'site.karaoke.new',
   karaokeCancelled: 'site.karaoke.cancelled',
   karaokeMoved: 'site.karaoke.moved',

@@ -366,20 +366,15 @@ describe('menü senkronu', () => {
     await flushSiteOutbox();
     expect(siteActive.get('mnu-0058')).toBe(false);
 
-    // Site kabul etmezse ya da ulaşılamazsa sayaç da değişmez (önce site, sonra AsilPOS)
+    // Site geçici olarak yanıt vermezse (503) sayaç kasada dolar, ürün açılır; sitenin yazımı giden kutusunda bekler ve
+    // site düzelince gider (internetsiz çalışma, 30 Kas 2026: önceden 502 alıp hiçbir şey değişmiyordu)
     rejectPost = true;
-    const failed = await h.call('mudur', 'PATCH', `/admin/products/${cake.id}`, { portionsLeft: 8 });
+    const queued = await h.ok<{ site: string }>('mudur', 'PATCH', `/admin/products/${cake.id}`, { portionsLeft: 8 });
     rejectPost = false;
-    expect(failed.status).toBe(502);
-    const offline = site;
-    site = (path, init) => (path === '/api/panel/menu' && init.method === 'POST' ? Promise.reject(new TypeError('fetch failed')) : offline(path, init));
-    const unreachable = await h.call<{ code: string }>('mudur', 'PATCH', `/admin/products/${cake.id}`, { portionsLeft: 8 });
-    site = offline;
-    expect(unreachable.status).toBe(502);
-    expect(unreachable.json.code).toBe('site_menu');
-    expect((await product('mnu-0058')).portionsLeft).toBe(0);
-
-    await h.ok('mudur', 'PATCH', `/admin/products/${cake.id}`, { portionsLeft: 8 });
+    expect(queued.site).toBe('kuyrukta');
+    expect(await product('mnu-0058')).toMatchObject({ active: true, portionsLeft: 8 });
+    expect(siteActive.get('mnu-0058')).toBe(false);
+    await flushSiteOutbox();
     expect(siteActive.get('mnu-0058')).toBe(true);
     expect(posts.at(-1)).toMatchObject({ id: 'mnu-0058', isActive: true });
     const r = await applyMenu();

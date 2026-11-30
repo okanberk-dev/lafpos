@@ -73,10 +73,32 @@ export function auditOpeningAttempt(t: Tx, actor: Actor, fx: Effects, e: Opening
   });
 }
 
+/** Kasa bilgisayarının saati geride görünürken gün açılmaz (internetsiz, yerel denetim) */
+export const CLOCK_BEHIND_TEXT = 'Kasa bilgisayarının tarihi ya da saati yanlış görünüyor; bilgisayarın saatini düzeltip yeniden deneyin';
+
+/**
+ * Saat koruması (internetsiz çalışma, 30 Kas 2026): internet yokken bilgisayarın saati internetten düzeltilemez; pil
+ * bitmiş ya da elle geri alınmış saatle açılan gün yanlış tarihe yazılır, Z ve raporlar karışır. Şimdiki an son kapanan
+ * günün kapanışından önceyse ya da iş günü tarihi son günün tarihinden gerideyse gün açılmaz. Yalnız yerel kayıtlara
+ * bakar, internet istemez
+ */
+export function assertClockAhead(t: Tx | DB, now = Date.now()) {
+  const lastClosed = t
+    .select({ closedAt: schema.businessDays.closedAt })
+    .from(schema.businessDays)
+    .where(isNotNull(schema.businessDays.closedAt))
+    .orderBy(desc(schema.businessDays.closedAt))
+    .limit(1)
+    .get();
+  const lastDate = t.select({ date: schema.businessDays.date }).from(schema.businessDays).orderBy(desc(schema.businessDays.date)).limit(1).get();
+  if ((lastClosed?.closedAt != null && now < lastClosed.closedAt) || (lastDate && businessDate(now) < lastDate.date)) throw conflict(CLOCK_BEHIND_TEXT, 'clock_behind');
+}
+
 export function openDay(t: Tx, actor: Actor, fx: Effects, input: { openingCash: number; reason?: string | null }): DayRow {
   needDirect(actor, 'kasa.gun');
   if (getOpenDay(t)) throw conflict('Açık bir gün zaten var', 'day_open');
   const now = Date.now();
+  assertClockAhead(t, now);
   // Bir iş gününe tek Z: gece gün sonu alındıktan sonra satış gerekirse aynı gün yeniden açılır (lafmaliyet her
   // tarihe tek Z kaydeder; ikinci Z ilkinin yerine geçerdi, inceleme 26 Eki 2026)
   const closedToday = t

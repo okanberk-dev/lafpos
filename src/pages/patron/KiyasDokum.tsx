@@ -3,6 +3,7 @@ import { fmtTime } from '@shared/time';
 import { type Compare, dayLabel, monthName, type Period, type StatsMode } from '@shared/today-stats';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { untilNowEmptyText } from '@/lib/compareText';
 import { CompareBars, PctPill } from './KeelPanel';
 import { COMPARE_SHORT, signed } from './TodayStats';
 
@@ -95,7 +96,7 @@ export function KiyasDokum({
                 {c.value ? (
                   <>
                     <Rakam k={c.value.netSales} className="mt-3 block text-[30px] leading-none text-ink" />
-                    <p className="mt-1 text-xs text-muted">{live && c.grain !== 'gun' ? 'aynı saate kadar' : 'gün sonu'}</p>
+                    <p className="mt-1 text-xs text-muted">{untilNowEmptyText(c, mode, now) ?? (live && c.grain !== 'gun' ? 'aynı saate kadar' : 'gün sonu')}</p>
                     <div className="mt-3 divide-y divide-[var(--admin-divider)] border-t border-[var(--admin-divider)]">
                       <Satir k="Adisyon" v={c.value.receipts} />
                       <Satir k="Ortalama sepet" v={avg(c.value)} />

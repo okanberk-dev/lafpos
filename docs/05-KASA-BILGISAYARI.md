@@ -679,6 +679,54 @@ Kasa yerel sunucudur: satış, masa, ödeme ve Pavo internetsiz çalışır; aç
   her şey yolundayken ve dış bağlantı kurulmamış kasada rozet yok. Yönetim › Genel bakış › Sistem sağlığı'nda
   "İnternet" satırı ve her sistemin son başarılı gönderimi (site menüsü, online siparişler, lafmaliyet, AsilPOS
   Uzaktan).
+- **Şerit (30 Kasım 2026):** internet yokken ve site (online sipariş çekimi açık) ya da canlı bir paket platformu
+  bağlıyken her kasa ekranının üstünde sakin bir şerit: "İnternet yok: online ve paket siparişleri gelmiyor, satış
+  sürüyor". Bekleyen kayıt olmasa da görünür, düğmesi ve sesi yok, internet gelince kendiliğinden kalkar (en geç bir
+  dakika). Bağlantı kurulmamış kasada çıkmaz (`GET /api/sync/internet` yanıtındaki `online`; eski arayüz alanı yok sayar).
+- **Anlaşılır hata:** dışarıya giden bir istek yanıt alamazsa (ad çözülemedi, bağlantı kurulamadı, zaman aşımı) ekran
+  "Beklenmeyen bir hata oluştu" yerine 503 ve "İnternet yok: siteye ulaşılamadı, satış sürüyor" der (`server/app.ts`).
+  Kasanın kendi hataları 500 kalır.
+- **Online siparişin aşaması:** internet yokken "Hazırlanıyor", "Hazır" (masaya götürüldü, kuryeye verildi) ve "Teslim
+  edildi" 8 sn beklemeden kasada uygulanır, kasiyer "İnternet yok: kasada uygulandı, site internet gelince
+  güncellenecek" bildirimini görür; yazım sitenin giden kutusunda bekler (sipariş başına tek kayıt, son basılan
+  aşama). Gitmeden gelen sipariş listesi kasadaki aşamayı geri almaz. İnternet gelince bir kez gider; gel-al siparişi
+  internetsizken hazır ve teslim edildiyse site önce hazırı, sonra teslimi alır; gönderilirken yeni bir aşamaya
+  basılırsa o da son durumla gider. Site kabul etmezse (sipariş sitede iptal ya da iade edildi, kapandı) cihazlarda
+  uyarı çıkar, denetim kaydına düşer, kasadaki aşama sitenin durumuna döner.
+- **Saat koruması:** kasa bilgisayarının saati son gün sonundan geride ya da tarihi son iş gününden önceyse gün
+  açılmaz: "Kasa bilgisayarının tarihi ya da saati yanlış görünüyor; bilgisayarın saatini düzeltip yeniden deneyin"
+  (yalnız kasadaki kayıtlara bakar, internet istemez). Pil biten ya da elle geri alınan saatle açılan gün yanlış
+  tarihe yazılırdı.
+- **Görseller:** internet yokken önbellekte olmayan ürün görseli indirilmeye çalışılmaz, kart hemen baş harflerle
+  çizilir; internet gelince indirilir.
+- **Porsiyon doldurma:** porsiyonu biten (kapalı) siteye bağlı ürün sayaç doldurulunca internet yokken de kasada açılır,
+  sitenin yazımı Tükendi'deki gibi giden kutusunda bekler. Sitenin açık reddi (4xx) bugünkü gibi hiçbir şeyi
+  değiştirmez.
+- **Patron bildirimleri:** internetsizken kuyrukta en çok 20 bildirim bekler; kasa farkı ve "gün sonu gitmedi" öncelikli
+  (kuyruk dolunca önce öbürleri düşer, bunlar 7 gün bekler). Yine de düşerse denetim kaydına "Telefon bildirimi
+  gitmedi" yazılır.
+
+#### İnternet yokken ne çalışır, ne çalışmaz (sahibin okuyacağı kısa liste)
+
+Çalışır (kasa kendi bilgisayarında çalışır, internete ihtiyacı yok):
+
+- Satış, masa, adisyon, ödeme (nakit, POS cihazı kablo ya da yerel ağla bağlıysa kart), fiş yazıcısı, bar ekranı,
+  tabletler (aynı Wi-Fi'de), gün açma ve gün sonu, raporlar.
+- Tükendi / Satışa aç, porsiyon doldurma, online siparişi "Hazırlanıyor / Hazır / Teslim edildi" yapmak: kasada hemen
+  geçerli, site internet gelince güncellenir.
+
+Çalışmaz ya da bekler (internet gelince kendiliğinden tamamlanır, bir şey yapmanız gerekmez):
+
+- Yeni online siparişler (site, uygulama, masa QR) ve paket platformu siparişleri (Yemeksepeti, Getir, Trendyol)
+  kasaya gelmez: ekranın üstündeki şerit bunu söyler. Bu sürede siparişleri platformun kendi tabletinden ya da
+  uygulamasından takip edin.
+- Gün sonunun Asil yönetim paneline gidişi, AsilPOS Uzaktan'daki canlı özet ve patronun telefon bildirimleri: kuyrukta
+  bekler, internet gelince gider.
+- Site menüsünün ve fiyatların eşitlenmesi, daha önce hiç açılmamış ürün görselleri, otomatik güncelleme ve bulut
+  yedeği.
+- Kart ödemesi internet isteyen bir POS cihazındaysa (cihazın kendi bağlantısı) cihaz izin verdiği kadar çalışır; POS
+  cihazı yanıt vermezse ödeme penceresi "POS cihazını kapatıp açın, sonra Yeniden dene" der.
+- Bilgisayarın saati internetten düzeltilemez: saat yanlışsa gün açılmaz, saati elle düzeltin.
 
 ## 7. Boşta kaynak kullanımı
 

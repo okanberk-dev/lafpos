@@ -278,6 +278,13 @@ Son hata Genel bakış › Sistem sağlığı'nda ve Yazarkasa sayfasında gör�
   kasadan alınabilir. Token'ın kodla reddettiği, 4xx dönen ya da bağlantının hiç kurulamadığı gönderim hemen
   hataya düşer. Sonuç gönderim isteği sürerken geldiyse (webhook) işlenmiş sepet hatayla ezilmez; silme
   sürerken gelen "ödendi" de öyle.
+- **POS cihazı yanıt vermiyor** (30 Kasım 2026; Tuzla'da kart ödemesi POS cihazı kapatılıp açılınca geçti): cihaz ya
+  da Token köprüsü yanıt vermediğinde ("Cihazdan yanıt alınamadı", "Token köprüsü çalışmıyor", "Yazarkasadan yanıt
+  alınamadı"), Token cihazı bağlı görünmediğinde ödeme penceresinin kırmızı iletisinin altında "POS cihazını kapatıp
+  açın, sonra Yeniden dene" yazar (`shared/pos-yonlendirme.ts`). Yalnız bu hata türleri: sepeti reddeden cihaz, KDV
+  kısmı eksikliği (`okc_kisim`, §9.4) ve tutar hataları olduğu gibi kalır. Token X (bulut) sunucusuna ulaşılamadığında
+  ("Token'a ulaşılamadı", "Token'dan yanıt alınamadı") sorun internettedir, cihazı kapatıp açmak çözmez: yönlendirme
+  yazmaz.
 - **İnternet ya da Token kesik, sepet silinemiyor** (`okc_delete`): adisyondaki "İptal"e basınca AsilPOS sorar;
   onaylanırsa sepet yetkili PIN'iyle AsilPOS'ta iptal sayılır, adisyon kasadan alınır ve gün kapanabilir. Denetim
   kaydına alarm düşer (`okc.force_cancel`). Cihazda yine de o sepetten ödeme alındıysa geç gelen sonuç ikinci bir
