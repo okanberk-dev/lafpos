@@ -194,10 +194,10 @@ veritabanında da reddedilir (`products_site_menu_idx`, boşlar sayılmaz). Bu s
 boş gelir; sunucu her açılışta siteden gelen ürünlerde boş olanı `ext_id`'den doldurur (`server/db/site-kimligi.ts`: tek
 işlem, ikinci açılışta yazacak satır yoktur; tarayıcı demosu ve testler aynı yoldan). Kasa bir önceki sürüme dönerse
 sütunlar yerinde ve zararsız durur (eski sürüm onları okumaz, yeni ürünü boş `site_menu_id` ile açar); yeniden
-güncellenince açılış onları da doldurur. `ext_rev` (panel kaleminin son uygulanan sürümü) ve `ext_removed_at` (şubenin
-menüsünden kaldırıldı) sütunlarını yalnız panel eşitlemesi yazar (§4e; şubenin kipi `karma` iken, kaynağı `panel` olan
-üründe); siteden gelen ve kasada açılan üründe boş kalırlar. `ext_removed_at`'i okuyan ekran süzgeçleri (satış ekranı,
-Tükenenler, Uzaktan'ın listesi) sonraki adımdadır. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır
+güncellenince açılış onları da doldurur. `ext_rev`'i (panel kaleminin son uygulanan sürümü) yalnız panel eşitlemesi
+yazar (§4e; şubenin kipi `karma` iken, kaynağı `panel` olan üründe). `ext_removed_at`'i (şubenin menüsünden kaldırıldı)
+panelden gelen üründe panel eşitlemesi, siteden gelen üründe site eşitlemesi yazar (aşağıda "Kaldırılan ürün"); kasada
+açılan üründe hep boştur. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır
 (isteğe bağlı alan; arayüz alan yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır:
 `shared/urun-kaynagi.ts`). AsilPOS Uzaktan'a giden özet
 aynı ürün verisini taşıdığı için (`server/sync/cloud.ts` › `buildSnapshot`, `bootstrap.products[]`) alan oraya da
@@ -226,6 +226,55 @@ gelirken sitenin sırasından verilir; sonra AsilPOS'undur.
   artık yoksa bekleyen yazım düşer.
 - Eşitlemenin panel okuması ve uygulaması, siteye giden Satışta yazımlarıyla aynı kilitte yapılır: istek yoldayken
   kasada basılan Tükendi, yazımdan önceki panel görüntüsüyle geri alınmaz.
+
+**Kaldırılan ürün (`products.ext_removed_at`; K8, 30 Kasım 2026; lafmaliyet `docs/planlar/kasa-menu-panelden.md` §8.1,
+menü yönetimi M-C3).** Tükendi geçicidir (bugün bitti); "menüden kaldırıldı" kalıcıdır (bu şubede artık satılmıyor).
+Ürün silinmez (geçmiş satışlar, raporlar ve bağlar korunur), yalnız işaretlenir:
+
+- Site eşitlemesi (imzalı okuma alındıysa, bekleyen Satışta yazımı olmayan siteden gelen üründe) kalemi kaldırılmış sayar:
+  `listed: false` (site S3: kalem bu şubenin menüsünde değil; ör. Tuzla'ya özel ürün Marina'da), `archived: true` (site
+  S4 gelince: her şubede menüden kaldırıldı) ya da eksiksiz imzalı listede hiç yok (sitede silindi). Eksiksiz liste: en az
+  bir kalem var ve her kalem okundu; eksik ya da bozuk listede ve imzalı okuma alınamadığında hiçbir ürün kaldırılmaz
+  (bugünkü gibi yalnız Satışta değil olur). `listed` ve `archived` alanlarını göndermeyen eski sitede bu iki kural yoktur:
+  yalnız sitede silinen kalemin (eksiksiz listede hiç olmayan) ürünü kaldırılır (menü yönetimi §6.5 "Yeni kasa, eski
+  site"). Kaldırılan ürün satışta olmaz, Tükendi
+  kilidi sitenindir (`soldOutBy = 'site'`), an korunur; kalem yeniden listelenince `ext_removed_at` boşalır ve bugünkü
+  Satışta kuralı geçerlidir. Bu şubede listelenmeyen yeni kalem için ürün açılmaz. Önizleme ve denetim kaydı
+  "Menüden kaldırıldı" / "Yeniden menüde" der.
+- Panel eşitlemesi (`karma` ve `panel`) panelin `onMenu`'sundan yazar (§4e). `panel` kipinde site eşitlemesi dardır
+  (§4f): hiçbir ürünü kaldırmaz, geri almaz; `laffogato` kalan eski site ürünlerine dokunmaz.
+- Açılış verisinde ürün `extRemovedAt` taşır (isteğe bağlı alan; eski istemci yok sayar). Satış ekranı, arama, Tükenen
+  ürünler, yönetim çubuğunun tükendi sayacı ve AsilPOS Uzaktan'ın Menü listesi kaldırılan ürünü göstermez
+  (`satistaGorunur`, `shared/urun-kaynagi.ts`); Yönetim › Ürünler'de yalnız "Kaldırılanlar" sekmesinde durur (Tükendi,
+  Satışa aç, sık kullanılan ve gizle eylemleri yok). Sunucu da kasada yeni kaleme eklemeyi (409 `removed`; platform
+  siparişi kendi kuralıyla) ve kasadan satışa açmayı (409 `removed`) reddeder. Porsiyonla izlenen kaldırılmış üründe
+  kalem iptali ve porsiyon doldurma yalnız sayacı yazar: ürün satışa açılmaz, siteye "Satışa aç" gitmez. Açık
+  adisyondaki kalem olduğu gibi ödenir.
+
+**Tuzla Tükendi notu (`homeBranch`; menü yönetimi §10).** Site imzalı okumada `homeBranch` (uygulamanın ve webin şubesi,
+bugün `tuzla`) gönderir; kasa uygulanan son okumanınkini `laffogato.menu` durum kaydına yazar, açılış verisinde
+`integrations.anaSube` (bu kasa o şubenin mi) olarak verir. Ana şubede Tükenen ürünler penceresi ve Uzaktan'ın Menü
+listesi "Bu şube uygulamanın ve webin şubesi: burada tükenen ürün uygulamada ve webde de satılmaz." der, bildirim "Latte
+tükendi: kasada, uygulamada ve webde"; öbür şubede "Latte tükendi (yalnız Marina)". Site göndermezse alan yoktur, metin
+bugünkü gibidir.
+
+**Menüyü yenile (`POST /api/sync/menu/refresh`; menü yönetimi §5.2).** Satış ekranının İşlemler menüsünde ve Yönetim ›
+Ürünler'de, menü siteden ya da Asil yönetim panelinden (`karma` ve `panel`) geliyorsa (`integrations.menuYenile`; alan
+yalnız `true` iken gönderilir, yoksa düğme yok: menüsü yenilenmeyen kasanın açılış verisi bugünkü gibi).
+Oturumdaki her kullanıcı basabilir (yalnız okur). Önizlemesiz uygular (otomatik eşitlemenin aynısı), herkese açık menüyü
+ETag'siz ve zamana bağlı adresle (`&m=<an>`) okur; `karma`da ve `panel`de panelin menü ucunu da çeker (`panel`de site
+eşitlemesi dardır: yalnız Satışta bilgisi; ad, fiyat ve kaldırma panelden). Kullanıcı işlemidir: gün
+kapalıyken de çalışır, kural 6'nın otomatik isteklere koyduğu sınırların dışındadır; yine de sunucuda bütün kullanıcılar
+için en sık 30 saniyede bir (429 "Menü az önce yenilendi; N saniye sonra yeniden deneyin"). Denetim kaydı `menu.refresh`
+("… menüyü yeniledi: N değişiklik"); ürün değişiklikleri eşitlemenin kendi kaydında. Bağlantı yoksa 409
+`menu_bagli_degil`, iki kaynak da alınamazsa 502.
+
+**Asil yönetim panelinde aç (menü yönetimi M-A4'ün kalanı).** Yönetim › Ürünler'de ürün satırının eylemlerinde ve hızlı
+bakışta: panelden gelen ürün `<panel>/panel/urunler?kalem=<extId>&sube=<şube>`, siteden gelen (ya da siteye bağlı) ürün
+`?site=<site kimliği>&sube=<şube>` ile yeni sekmede açılır (`panelUrunAdresi`). Panelin adresi açılış verisinde
+`integrations.panel` (yalnız köken, `LAFMALIYET_URL`'den) ve kasanın şubesi; panel bağlantısı yoksa ve kasada açılan
+üründe bağlantı yoktur. Panel bu sorguları okuyup ürün kartına yönlendirene dek (panelin A3 adımı) bağlantı panelin
+Ürünler listesini açar.
 
 ### 2.3 İmzalı panel uçları (anahtar verilirse)
 
@@ -411,6 +460,12 @@ siteye yazılır, denetim kaydına "sitede kapatılmıştı" düşer. Site menü
 koyun" der (409), yerelde değişmez. İnternetsizken kuyruğa giren açışı site böyle reddederse ürün kasada hemen yeniden kapanır
 (`soldOutBy = 'site'`; denetim `product.sold_out`, açışı kimin yaptığıyla) ve kayıt "Site bu ürünü menüden kaldırmış;
 AsilPOS'tan açılamaz, kasada da kapatıldı" metniyle Yönetim › Site ve lafmaliyet'te kalır (yeniden denenmez).
+Kalem bu şubenin menüsünde değilse (site S3b, 409 `not_listed`; kasanın anahtarı onu bu şubede açamaz, Asil yönetim
+paneli ekler) kasa "Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir; AsilPOS'ta da değiştirilmedi"
+der, yerelde değişmez. İnternetsizken kuyruğa giren açış bu yanıtı alırsa ürün kasada da kapanır (`soldOutBy = 'site'`;
+siteden gelen üründe ayrıca `ext_removed_at`, §2.2 "Kaldırılan ürün"), denetim kaydı "… bu şubenin menüsünde değil (Asil
+yönetim panelinden eklenir); … internetsizken yaptığı satışa açma geri alındı" der ve kayıt "Bu ürün bu şubenin
+menüsünde değil; Asil yönetim panelinden eklenir; kasada da kapatıldı" metniyle kalır (yeniden denenmez).
 
 **İnternet yokken Tükendi** (Tükenen ürünler penceresi, Yönetim › Ürünler; `POST /api/sync/products/:id/availability`):
 kasada elle Tükendi / Satışa aç internetsiz de çalışır. Siteye ulaşılamazsa (ağ hatası, 8 sn'lik zaman aşımı; ya da
@@ -1891,8 +1946,11 @@ eski işaret kalır, sonraki soruda yeniden denenir. Sonra `menu` olayı; deği�
   işaretlenir: ilk çekimde aday olur, işaret uygulanmış sayılmaz, sonraki bağlantı sorusunda menü bir kez daha çekilir.
   Kalemi bozuk gelen ürün "listeden düşmüş" sayılmaz; kimliği okunamayan kalem varsa o listeyle hiçbir ürün kaldırılmaz.
 - **Açık adisyon etkilenmez:** kalem `unitPrice`, `basePrice` ve `kdvRate`'i eklendiği anda taşır.
-- `ext_removed_at`'li ürünü satış ekranından çıkaran süzgeçler sonraki adımdadır (tasarım K8): o güne dek menüden
-  kaldırılan ürün kasada görünmeye devam eder, yalnız işaretlenir.
+- `ext_removed_at`'li ürün satış ekranında, aramada, Tükenenler'de ve Uzaktan'ın listesinde görünmez, kasada yeni kaleme
+  eklenmez; Yönetim › Ürünler'de "Kaldırılanlar"da durur (K8, §2.2 "Kaldırılan ürün").
+- **Kategori yalnız gerektiğinde açılır** (K2 notu c, K8): değişmeyen (`rev` aynı) ya da şubenin menüsünden kalkan panel
+  ürünü için yeni kategori açılmaz, kategorinin adı ve sırası da yazılmaz; ürün kendi kategorisinde kalır (var olan
+  kategori bulunursa ona geçer). Kategori yalnız menüde olan ve panelde değişen (ya da yeni) ürün için açılır.
 
 ### İki kaynak kuralı (`karma`)
 
@@ -1983,7 +2041,9 @@ Geçiş döneminde panelden açılmış ürünler "zaten panelden" diye yalnız 
 
 Eski site ürününü ayırmak için rapor (ve "Panele geç") sitenin imzalı menüsünü bir kez okur (`GET /api/panel/menu`,
 §2.1; düğmeyle, otomatik istek değil). Site bağlı değilse, anahtarı yoksa ya da okuma başarısızsa kasada kapalı duran her
-eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz.
+eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz. Boş liste ya da
+kısmen bozuk okuma (kimliği ya da Satışta bilgisi okunamayan kalem) da okunamadı sayılır (K4b): listede görünmeyen
+kapalı ürün eski site ürünü sayılıp menüden kaldırılmaz.
 
 Raporun özeti panele gider: `POST {LAFMALIYET_URL}/api/panel/pos/menu/rapor` (şubenin kasa anahtarıyla imzalı; gövde
 `{ version: 1, sube, isaret, kaynak, kip, at, engelleyen, genel, sayilar, satirlar }`, satırlar en çok 50 ve yalnız
@@ -2024,7 +2084,9 @@ karşılaştırır).
   Karar kayıttaki kipten (`panelMenuKaydiKipi`): panel bağlantısı kalksa da (şube seçimi boşaldı, anahtar silindi)
   site eşitlemesi dar kalır; durum kartı sorunu söyler ve "Menüyü yeniden siteden al" bağlantısız da çalışır.
 - Online sipariş, Tükendi yazımı, masa QR'ı, karaoke ve gün sonu satırı bugünkü yollarından, `site_menu_id` ile (K1).
-- Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest.
+- Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest. Panel bağlantısı
+  kopsa da (şube seçimi boşaldı, anahtar silindi) kayıttaki kip `panel` kaldıkça kilitli (K4b): bağlantı dönünce panel
+  eşitlemesi kasadaki değişikliği ezerdi.
 
 ### Geri dönüş (ters etiketleme)
 
@@ -2033,7 +2095,9 @@ boşalır); site kimliği olmayan panel ürünü `panel` kalır (`karma`da panel
 site ürünlerinin işareti kalkar. Kip ve etiketler tek işlemde değişir; satır silinmez, kimlik değişmez. Site bağlıysa site
 menüsü bir kez eşitlenir (ürünler yeniden siteden): gün açıkken hemen; gün kapalıyken (panelin istediği `karma`ya dönüş
 hep gece uygulanır) siteye istek gitmez, gün açılınca bir kez ETag'siz (`server/jobs.ts` › `onSiteMenuChanged`, gece
-işaret kalıbı; kural 6). Üç yol:
+işaret kalıbı; kural 6). O eşitleme otomatik menü eşitlemesiyle gelir: "Otomatik eşitle" kapalı kasada gelmez; son
+geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yönetim paneli · menü) Site · menü kartındaki
+"Şimdi eşitle"yi önerir (`siteOnerisi`, K4b; gece istek yine yok). Üç yol:
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
@@ -2071,6 +2135,7 @@ sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tas
 | İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Panele geçişi dene" ve "Panele geç" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
 | Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için, gün açıkken ve planda oda varken | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
+| Menüyü yenile (§2.2) | kullanıcı işlemi; sunucuda bütün kullanıcılar için en sık 30 sn; herkese açık menü ETag'siz ve zamana bağlı adresle, imzalı okuma ve (`karma`da ve `panel`de) panelin menü ucu birer kez; gün kapalıyken de | CDN ıskası, küçük okuma |
 | Tükendi / aşama yazma, masa çağrısı "Gördüm" | kullanıcı işlemi; porsiyon Tükendi'si ve internetsiz basılan Tükendi / Satışa aç giden kutusundan (internet yokken istek denenmez, internet gelince tek yazım) | tek yazım |
 | Karaoke rezervasyonları (§2.4) | `karaoke` işareti değişince ya da gün dönünce, gün açıkken en sık 5 dk ("Online siparişleri çek" kapalıyken de); oda kutusu açılınca ve sayaç dururken liste geride kaldıysa; elle (en sık 30 sn); gece yok; planda oda yoksa hiç | küçük okuma |
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |

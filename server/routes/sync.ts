@@ -19,6 +19,7 @@ import { reportRange } from './reports';
 import { refreshSiteKaraoke, siteKaraokeOn, siteKaraokeStatus, siteKaraokeView } from '../sync/laffogato-karaoke';
 import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, setOnlineStage } from '../sync/laffogato-orders';
 import { runMenuSync } from '../sync/menu-sync';
+import { menuyuYenile } from '../sync/menu-yenile';
 import { menuyuSitedenAl, panelGecisiDene, paneleGec, panelMenuDurumu } from '../sync/panel-menu';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
@@ -228,6 +229,16 @@ syncRoutes.post('/panel-menu/geri', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
   return c.json(await menuyuSitedenAl({ kim: user.name }));
+});
+
+/**
+ * "Menüyü yenile" (K8; server/sync/menu-yenile.ts): oturumdaki her kullanıcı (yalnız okur). Önizlemesiz, ETag'siz ve
+ * zamana bağlı adresle; geçiş dönemindeyse Asil yönetim panelinden de. Sunucuda en sık 30 sn'de bir (429), gün kapalıyken
+ * de çalışır, denetim kaydına yazılır
+ */
+syncRoutes.post('/menu/refresh', async (c) => {
+  const user = c.get('user');
+  return c.json(await menuyuYenile({ id: user.id, name: user.name }));
 });
 
 /**

@@ -1,6 +1,7 @@
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { tlCompact, tlShort } from '@shared/money';
+import { ANA_SUBE_TUKENDI_NOTU } from '@shared/tukendi';
 import { Button } from '@/components/ui/Button';
 import { SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
 import { Card, EmptyState } from '@/components/ui/misc';
@@ -167,6 +168,8 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder }
       ) : (
         <>
           {nedenSatiri(urunNeden)}
+          {/* Uygulamanın ve webin şubesi (Tuzla): Tükendi uygulamada ve webde de satışı kapatır (kasanın açılış verisinden) */}
+          {boot.integrations.anaSube && <p className="border-b border-[var(--admin-divider)] px-5 py-2.5 text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
           {gorunenUrunler.length === 0 ? (
             bos('ürün')
           ) : (

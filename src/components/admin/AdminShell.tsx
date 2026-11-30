@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, ChevronLeft, Rows4, Search, WifiOff } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { satistaGorunur } from '@shared/urun-kaynagi';
 import { InternetBadge } from '@/components/InternetBadge';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { LafTile } from '@/components/LafMark';
@@ -31,7 +32,7 @@ function useCounts(): Partial<Record<AdminSection['key'], number>> {
   const boot = useBoot();
   const can = useCan();
   const sync = useQuery({ queryKey: ['sync', 'status'], queryFn: () => get<SyncStatus>('/sync/status'), staleTime: 60_000, enabled: !REMOTE && (can('senkron.yonet') || can('ayar.yonet')) });
-  const soldOut = boot.products.filter((p) => !p.active && !p.hidden).length;
+  const soldOut = boot.products.filter((p) => !p.active && satistaGorunur(p)).length;
   const failing = sync.data ? sync.data.lafmaliyet.failing + sync.data.online.soldOutPush.pending + sync.data.online.soldOutPush.rejected + (sync.data.menu.state?.lastError ? 1 : 0) : 0;
   return { menu: soldOut || undefined, entegrasyon: failing || undefined };
 }

@@ -3,7 +3,7 @@ import { SlidersHorizontal, Star, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tlShort } from '@shared/money';
 import { searchProducts } from '@shared/urun-arama';
-import { siteMenuIdOf } from '@shared/urun-kaynagi';
+import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
 import type { ProductDTO, Size } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
@@ -70,7 +70,8 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const visible = useMemo(() => boot.products.filter((p) => !p.hidden), [boot.products]);
+  // POS'ta gizli ve şubenin menüsünden kaldırılan (K8, `extRemovedAt`) ürün satış ekranında ve aramada yok
+  const visible = useMemo(() => boot.products.filter(satistaGorunur), [boot.products]);
   const categories = useMemo(() => boot.categories.filter((c) => c.active && visible.some((p) => p.categoryId === c.id)), [boot.categories, visible]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();

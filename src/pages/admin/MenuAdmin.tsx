@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router';
 import { netMarginPct, parseTL, tl } from '@shared/money';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
-import { siteMenuIdOf } from '@shared/urun-kaynagi';
+import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
@@ -22,6 +22,7 @@ import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
+import { menuyuYenile } from '@/lib/menuYenile';
 
 interface AdminMenu {
   categories: { id: string; name: string; color: string; stationId: string | null; sort: number; active: boolean; extSource: string | null; customizable: boolean }[];
@@ -38,18 +39,34 @@ interface Preview {
   warning?: string;
 }
 type Category = AdminMenu['categories'][number];
-/** Durum sekmeleri yalnız satış durumu; kaynak (siteden, panelden, yerel) ayrı süzgeç: ikisi aynı ürünü kesişen iki boyut */
-type Tab = 'tumu' | 'satista' | 'tukendi' | 'gizli';
+/**
+ * Durum sekmeleri yalnız satış durumu; kaynak (siteden, panelden, yerel) ayrı süzgeç: ikisi aynı ürünü kesişen iki boyut.
+ * "Kaldırılanlar" (K8): şubenin menüsünden kaldırılan ürünler (`extRemovedAt`); öbür sekmelerde yoklar, satış ekranında da
+ */
+type Tab = 'tumu' | 'satista' | 'tukendi' | 'gizli' | 'kaldirilan';
 type Source = '' | 'site' | 'panel' | 'yerel';
 
 /** Ürünü kim yönetiyor: site eşitlemesi, Asil yönetim paneli ya da kasa (yerel) */
 const sourceOf = (p: { extSource: string | null }): Exclude<Source, ''> => (p.extSource === 'panel' ? 'panel' : p.extSource ? 'site' : 'yerel');
 const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = { site: 'Siteden', panel: 'Panelden', yerel: 'Yerel' };
 
-const CHANGE_LABEL: Record<string, string> = { yeni: 'Yeni', fiyat: 'Fiyat', ad: 'Ad', kdv: 'KDV', boy: 'Boy', kalkti: 'Satışta değil', geri: 'Yeniden satışta', diger: 'Diğer' };
+const CHANGE_LABEL: Record<string, string> = {
+  yeni: 'Yeni',
+  fiyat: 'Fiyat',
+  ad: 'Ad',
+  kdv: 'KDV',
+  boy: 'Boy',
+  kalkti: 'Satışta değil',
+  geri: 'Yeniden satışta',
+  kaldirildi: 'Menüden kaldırıldı',
+  menude: 'Yeniden menüde',
+  diger: 'Diğer',
+};
 
 const status = (p: ProductDTO) =>
-  p.hidden
+  menudenKaldirildi(p)
+    ? { tone: 'neutral' as const, label: 'Menüden kaldırıldı' }
+    : p.hidden
     ? { tone: 'neutral' as const, label: 'POS’ta gizli' }
     : p.active
       ? { tone: 'success' as const, label: 'Satışta' }
@@ -131,11 +148,14 @@ export default function MenuAdmin() {
   const all = useMemo(() => data.data?.products ?? [], [data.data]);
   const cats = data.data?.categories ?? [];
   const catOf = (p: ProductDTO) => cats.find((c) => c.id === p.categoryId);
+  // Şubenin menüsünden kaldırılanlar yalnız kendi sekmesinde (satış ekranında da yoklar)
+  const onMenu = useMemo(() => all.filter((p) => !menudenKaldirildi(p)), [all]);
   const counts = {
-    tumu: all.length,
-    satista: all.filter((p) => p.active && !p.hidden).length,
-    tukendi: all.filter((p) => !p.active && !p.hidden).length,
-    gizli: all.filter((p) => p.hidden).length,
+    tumu: onMenu.length,
+    satista: onMenu.filter((p) => p.active && !p.hidden).length,
+    tukendi: onMenu.filter((p) => !p.active && !p.hidden).length,
+    gizli: onMenu.filter((p) => p.hidden).length,
+    kaldirilan: all.length - onMenu.length,
     site: all.filter((p) => sourceOf(p) === 'site').length,
     panel: all.filter((p) => sourceOf(p) === 'panel').length,
     yerel: all.filter((p) => sourceOf(p) === 'yerel').length,
@@ -150,6 +170,8 @@ export default function MenuAdmin() {
       if (k && !fold(`${p.name} ${p.shortName ?? ''} ${p.posName ?? ''}`).includes(k)) return false;
       if (catId && p.categoryId !== catId) return false;
       if (src && sourceOf(p) !== src) return false;
+      if (tab === 'kaldirilan') return menudenKaldirildi(p);
+      if (menudenKaldirildi(p)) return false;
       if (tab === 'satista') return p.active && !p.hidden;
       if (tab === 'tukendi') return !p.active && !p.hidden;
       if (tab === 'gizli') return p.hidden;
@@ -177,6 +199,11 @@ export default function MenuAdmin() {
     } catch (e) {
       toast.err(errorMessage(e));
     }
+  };
+  // "Asil yönetim panelinde aç" (K8, M-A4'ün kalanı): yeni sekmede panelin Ürünler'i, ürünün kimliğiyle
+  const panelLink = (p: ProductDTO) => {
+    const href = panelUrunAdresi(p, boot.integrations.panel);
+    return href ? [{ key: 'panel', label: 'Asil yönetim panelinde aç', icon: <ExternalLink />, onSelect: () => void window.open(href, '_blank', 'noopener,noreferrer') }] : [];
   };
   const syncPreview = async () => {
     setSyncing(true);
@@ -246,6 +273,18 @@ export default function MenuAdmin() {
   ];
 
   const siteUrl = boot.integrations.laffogatoUrl;
+  const [yenileniyor, setYenileniyor] = useState(false);
+  const yenile = async () => {
+    setYenileniyor(true);
+    await menuyuYenile(qc);
+    setYenileniyor(false);
+  };
+  // Sitede ya da (geçiş döneminde) Asil yönetim panelinde az önce değişeni hemen alır; her kullanıcı (sunucu 30 sn'de bir)
+  const refreshButton = boot.integrations.menuYenile ? (
+    <Button icon={<RefreshCw className="size-4" />} loading={yenileniyor} onClick={() => void yenile()}>
+      Menüyü yenile
+    </Button>
+  ) : null;
   const localButton = (primary: boolean) => (
     <Button variant={primary ? 'primary' : 'secondary'} icon={<Plus className="size-4" />} onClick={() => open('yeni')}>
       Yerel ürün
@@ -260,6 +299,7 @@ export default function MenuAdmin() {
         // kasaya gelmez: iki düğme de yok, çalışan tek eylem (Yerel ürün) birincil olur
         siteUrl ? (
           <>
+            {refreshButton}
             <Button icon={<RefreshCw className="size-4" />} loading={syncing} onClick={syncPreview}>
               Siteyle eşitle
             </Button>
@@ -270,7 +310,10 @@ export default function MenuAdmin() {
             </a>
           </>
         ) : (
-          localButton(true)
+          <>
+            {refreshButton}
+            {localButton(true)}
+          </>
         )
       }
     />
@@ -310,6 +353,8 @@ export default function MenuAdmin() {
           { value: 'satista', label: 'Satışta', count: counts.satista },
           { value: 'tukendi', label: 'Tükendi', count: counts.tukendi },
           { value: 'gizli', label: 'POS’ta gizli', count: counts.gizli },
+          // Yalnız kaldırılan ürün varken (ya da sekme seçiliyken): sitesiz kasada boş sekme olmasın
+          ...(counts.kaldirilan > 0 || tab === 'kaldirilan' ? [{ value: 'kaldirilan' as const, label: 'Kaldırılanlar', count: counts.kaldirilan }] : []),
         ]}
       />
 
@@ -388,11 +433,18 @@ export default function MenuAdmin() {
             label={`${p.name} eylemleri`}
             items={[
               { key: 'ac', label: 'Hızlı bakış ve düzenle', icon: <Pencil />, onSelect: () => open(p.id) },
-              p.active
-                ? { key: 'tukendi', label: 'Tükendi işaretle', icon: <Ban />, onSelect: () => availability(p, false) }
-                : { key: 'satis', label: 'Satışa aç', icon: <CircleCheck />, onSelect: () => availability(p, true) },
-              { key: 'sik', label: p.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle', icon: <Star />, onSelect: () => quick(p, { favorite: !p.favorite }) },
-              { key: 'gizle', label: p.hidden ? 'POS’ta göster' : 'POS’ta gizle', icon: p.hidden ? <Eye /> : <EyeOff />, onSelect: () => quick(p, { hidden: !p.hidden }) },
+              // Şubenin menüsünden kaldırılan ürün kasadan satışa açılmaz (menüye geri konunca eşitleme açar)
+              ...(menudenKaldirildi(p)
+                ? []
+                : [
+                    p.active
+                      ? { key: 'tukendi', label: 'Tükendi işaretle', icon: <Ban />, onSelect: () => availability(p, false) }
+                      : { key: 'satis', label: 'Satışa aç', icon: <CircleCheck />, onSelect: () => availability(p, true) },
+                    { key: 'sik', label: p.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle', icon: <Star />, onSelect: () => quick(p, { favorite: !p.favorite }) },
+                    { key: 'gizle', label: p.hidden ? 'POS’ta göster' : 'POS’ta gizle', icon: p.hidden ? <Eye /> : <EyeOff />, onSelect: () => quick(p, { hidden: !p.hidden }) },
+                  ]),
+              // Paneldeki ürün kartına (M-A4; `extId` ile): panelden ya da siteden gelen üründe, panel bağlıyken
+              ...panelLink(p),
             ]}
           />
         )}
@@ -591,6 +643,10 @@ function ProductDrawer({
   const synced = !!product?.extSource && (product.extSource !== 'panel' || fromPanel);
   // Tükendi / Satışa aç siteye de gider mi: ürünün laffogato.net kimliği varsa (kaynak ne olursa olsun)
   const onSite = !!product && !!siteMenuIdOf(product);
+  // Şubenin menüsünden kaldırıldı (K8): satış durumu değişmez, menüye geri konunca eşitleme açar
+  const removed = !!product && menudenKaldirildi(product);
+  // Paneldeki ürün kartına bağlantı (M-A4'ün kalanı); panel bağlı değilse ya da yerel üründe yok
+  const panelHref = product ? panelUrunAdresi(product, boot.integrations.panel) : null;
   // Yazarkasanın alamayacağı KDV oranı formda söylenir (cihazda kısmı yok, Pavo grubu yok, eski oran); kaydı engellemez
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet'), staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
@@ -711,7 +767,9 @@ function ProductDrawer({
             </div>
           </div>
           <ActionRows>
-            {product.active ? (
+            {removed ? (
+              <ActionRow icon={<Ban />} hue="neutral" label="Bu şubenin menüsünden kaldırıldı" value="satış ekranında yok" />
+            ) : product.active ? (
               <ActionRow icon={<Ban />} hue="rose" label="Tükendi işaretle" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, false)} />
             ) : (
               <ActionRow icon={<CircleCheck />} hue="green" label="Satışa aç" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, true)} />
@@ -719,6 +777,7 @@ function ProductDrawer({
             <ActionRow icon={<Star />} hue="amber" label={product.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle'} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? 'Sık kullanılandan çıktı' : 'Sık kullanılana eklendi')} />
             <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? 'POS’ta göster' : 'POS’ta gizle'} value={product.hidden ? 'şu an gizli' : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
             {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value={fromPanel ? 'Asil yönetim panelinde' : 'Sitenin panelinde'} />}
+            {panelHref && <ActionRow icon={<ExternalLink />} hue="blue" label="Asil yönetim panelinde aç" onClick={() => void window.open(panelHref, '_blank', 'noopener,noreferrer')} />}
           </ActionRows>
         </div>
       )}
