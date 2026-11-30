@@ -8,6 +8,8 @@ import { pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from '../lib/yazici
 import { siteKaraokeOn } from '../sync/laffogato-karaoke';
 import { localStampsOn, siteBranch, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { panelMenuKipi } from '../sync/panel-menu';
+import { historyBoot } from '@shared/gecmis';
+import { historyStore } from '../sync/modpos';
 import { merkezBranch } from '../sync/merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
 import { acilisBekliyor } from '../sync/acilis-kasa';
@@ -83,6 +85,8 @@ export function menuOptionGroups(t: Tx | DB): OptionGroupDTO[] {
 }
 
 export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
+  // AsilPOS öncesi günler (ModPOS): yalnız varsa; Raporlar "Bugün" iken Tarih seç ipucunu bundan yazar. Ağ yok, yerel kayıt
+  const history = historyBoot(historyStore());
   return {
     me: meDTO(user),
     settings: getPublicSettings(),
@@ -151,6 +155,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
     day: dayToDTO(t, getOpenDay(t)),
     branch: merkezBranch(),
     branchName: subeAdi(),
+    ...(history ? { history } : {}),
     integrations: {
       okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t) },
       receiptPrinter: receiptPrinterKnown(),
@@ -174,10 +179,10 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
 /**
  * Menünün açılış verisindeki alanları (K8): ana şube mi (sitenin son imzalı okumasındaki `homeBranch`; yoksa alan yok),
  * "Menüyü yenile" anlamlı mı (site bağlı ya da menü panelden de geliyor: `karma` ya da `panel`), panelin adresi (yalnız
- * köken) ve şube. Üç alan da yalnız varken girer: menüsü yenilenmeyen kasanın açılış verisi bugünkü gibi kalır
+ * köken) ve şube; menü kaynağı panelle paylaşılıyorsa kipi (`menuKipi`, yalnız `karma` ve `panel`). Alanlar yalnız varken girer: menüsü yenilenmeyen kasanın açılış verisi bugünkü gibi kalır
  * (tests/acilis-marina.test.ts alan listesini denetler); istemci olmayan `menuYenile`'yi false sayar
  */
-function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres: string; sube: string | null } } {
+function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres: string; sube: string | null }; menuKipi?: 'karma' | 'panel' } {
   const home = getSyncState<{ homeBranch?: unknown }>('laffogato.menu')?.homeBranch;
   const sube = siteBranch();
   let adres: string | null = null;
@@ -186,9 +191,12 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres
   } catch {
     adres = null;
   }
+  const kip = panelMenuKipi();
   return {
     ...(siteLinked() && typeof home === 'string' && home && sube ? { anaSube: home === sube } : {}),
-    ...(siteLinked() || panelMenuKipi() !== 'site' ? { menuYenile: true as const } : {}),
+    // Menünün kaynağı panelle paylaşılıyorsa (`karma`) ya da panelse: ürünün nerede düzenleneceğini ekranlar söyler
+    ...(kip !== 'site' ? { menuKipi: kip } : {}),
+    ...(siteLinked() || kip !== 'site' ? { menuYenile: true as const } : {}),
     ...(adres ? { panel: { adres, sube: kasaSubesi() } } : {}),
   };
 }

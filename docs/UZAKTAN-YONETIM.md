@@ -12,8 +12,11 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
 - **Yalnız kasada satılan ürün** (sitede olmayan; karaoke, etkinlik ücreti): Menü › Menüyü düzenle › "Yalnız kasada
   satılanlar"da **Düzenle** (ad, kategori, fiyat, L fiyatı, KDV; yalnız değişen alan gider) ve **Kaldır**. Kaldır silmez:
   ürün kasada gizlenir ve satışa kapanır, geçmiş satışlar ve raporlar değişmez; aynı kartta Kasada gizli › **Geri koy**
-  (`urun.gorunum` ve `urun.satis`, sırayla) geri getirir. Siteden gelen ürünün adı ve fiyatı siteden gelir, Asil yönetim panelinden değişir: listede yok, kasa da
-  reddeder. Fiyat değişikliği kasanın denetim kaydına eski → yeni tutarla yazılır; açık adisyondaki kalem eklendiği
+  (`urun.gorunum` ve `urun.satis`, sırayla) geri getirir. Siteden gelen ürünün adı, fiyatı, boyu, KDV'si ve kategorisi kaynağında değişir (listede yok, kasa da reddeder):
+  laffogato.net'in panelinde, menünün kaynağı panelle paylaşılıyorsa (`karma`) Asil yönetim panelinde (Ürünler) de; panelden
+  gelen ürün yalnız Asil yönetim panelinde. Menü kartının alt yazısı ve kasanın 409 `synced_field` metni nerede
+  düzenleneceğini kipe ve ürünün kaynağına göre söyler (`urunDuzenlemeYeri`, shared/urun-kaynagi.ts; açılış verisinde
+  `integrations.menuKipi`, yalnız `karma` ve `panel` kipinde). Fiyat değişikliği kasanın denetim kaydına eski → yeni tutarla yazılır; açık adisyondaki kalem eklendiği
   fiyatla kalır. **Yalnız sahip** yapar (fiyat hassas işlem): yönetici ve yalnız görür reddedilir, ekranda nedeni yazar.
   Ad değişince Asil yönetim panelindeki satış adı (lafmaliyet adı) boşsa kasa onu eski adla sabitler: paneldeki reçete
   eşleşmesi kopmaz. Büyük boy (L fiyatı) eklenip kaldırılınca satış adı boy ekiyle değişir; pencere göndermeden önce

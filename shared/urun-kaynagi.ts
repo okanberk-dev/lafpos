@@ -50,3 +50,35 @@ export function panelUrunAdresi(
   if (panel.sube) url.searchParams.set('sube', panel.sube);
   return url.href;
 }
+
+/** Menünün kaynağı (`UygulananKip`, shared/panel-menu.ts): `site`, `karma`, `panel` */
+export type MenuKipi = 'site' | 'karma' | 'panel';
+
+/** Görünen metinlerdeki yer adları: "lafmaliyet" ve "ladmin" kullanıcıya görünmez */
+export const SITE_PANELI = "laffogato.net'in panelinde";
+export const ASIL_PANELI = 'Asil yönetim panelinde (Ürünler)';
+
+/**
+ * Siteden ya da Asil yönetim panelinden gelen ürünün adı, fiyatı, boyu, KDV'si ve kategorisinin düzenlendiği yer (kasada
+ * 409 `synced_field` ve ekran metinleri): panelden gelen (`extSource` 'panel') yalnız Asil yönetim panelinde; siteden gelen
+ * `site` kipinde laffogato.net'in panelinde, panel de menüyü veriyorsa (`karma`, `panel`) ya da Asil yönetim panelinde.
+ * Kip bilinmiyorsa (eski sunucu) `site` sayılır
+ */
+export function urunDuzenlemeYeri(extSource: string | null | undefined, kip: MenuKipi | undefined): string {
+  if (extSource === 'panel') return ASIL_PANELI;
+  return kip === 'karma' || kip === 'panel' ? `${SITE_PANELI} ya da ${ASIL_PANELI}` : SITE_PANELI;
+}
+
+/** Ürünün görselinin değiştirildiği yer: görsel siteden gelen ürünün laffogato.net'in, panelden gelenin Asil yönetim panelinin */
+export function urunGorseliYeri(extSource: string | null | undefined): string {
+  return extSource === 'panel' ? ASIL_PANELI : SITE_PANELI;
+}
+
+/**
+ * Ekranların alt yazısı (AsilPOS Uzaktan › Menüyü düzenle, Yönetim › Ürünler): "Düzenle" bilerek yok, nerede
+ * düzenlendiği kipe göre yazılır. Panel de menüyü veriyorsa (`karma`, `panel`) panelden gelen ürünün yeri de söylenir
+ */
+export function siteUrunuDuzenlemeNotu(kip: MenuKipi | undefined): string {
+  const ana = `Siteden gelen ürünün adı, fiyatı, boyu, KDV’si ve kategorisi ${urunDuzenlemeYeri('laffogato', kip)} düzenlenir`;
+  return kip === 'karma' || kip === 'panel' ? `${ana}; Asil yönetim panelinden gelen ürün yalnız ${ASIL_PANELI}` : ana;
+}

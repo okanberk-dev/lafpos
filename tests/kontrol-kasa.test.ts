@@ -440,7 +440,7 @@ describe('Uzaktan yönetim: kasa', () => {
     const bardak = urun(h.boot.products.find((p) => p.name === 'Yenilebilir bardak')!.id);
     expect([latte.extSource, bardak.extSource]).toEqual(['laffogato', null]);
     const gorsel = 'https://laffogato.net/gorsel/menu/mnu-0005?v=abc123';
-    const SITENIN = 'Bu ürünün görseli siteden gelir: sitede değiştirin (sitenin paneli). Kasada görsel yalnız sitede olmayan ürüne verilir';
+    const SITENIN = "Bu ürünün görseli siteden gelir: laffogato.net'in panelinde değiştirin. Kasada görsel yalnız sitede olmayan ürüne verilir";
     // Menü eşitlemesi siteden gelen ürünün görselini her seferinde yeniden yazar: "Uygulandı" denip sonra silinmesin
     const [site, yerel] = await uygula(komut('urun.gorsel', { id: latte.id, gorsel }), komut('urun.gorsel', { id: bardak.id, gorsel }));
     expect(site).toMatchObject({ durum: 'reddedildi', mesaj: SITENIN, ozet: 'Görsel ekle: Latte' });

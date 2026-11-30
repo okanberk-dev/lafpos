@@ -29,8 +29,8 @@ import { cloudEnabled, patronSeesCash } from './cloud';
  *   onları bir kez gönderir. Gönderilen günün içerik özeti saklanır: aynı gün iki kez gitmez.
  * Gitmeyen: maliyet ve kâr (ürün raporu maliyetsiz kurulur), PIN, müşteri adı ve telefonu (raporlarda yok).
  *
- * Geçmiş ciro (AsilPOS öncesi, ModPOS; server/services/gecmis.ts `historyFor`): AsilPOS'ta gerçek iş günü olmayan
- * tarihlerin geçmiş günü de gün raporu olarak gider (`historyReport`: kaynak adı, ModPOS Z'si, indirim, ciro dışı, KDV).
+ * Geçmiş ciro (AsilPOS öncesi, ModPOS; server/services/gecmis.ts `historyFor`): AsilPOS'ta gerçek ve satışlı iş günü
+ * olmayan tarihlerin (satışsız kapalı gerçek gün dahil: Tuzla 28 Kasım 2026) geçmiş günü de gün raporu olarak gider (`historyReport`: kaynak adı, ModPOS Z'si, indirim, ciro dışı, KDV).
  * Böylece Uzaktan, geçmiş bulutta başka bir dükkânın anahtarında dursa ya da hiç yüklenmemiş olsa da o günleri bu
  * kasanın dükkânında gösterir; "Denemeyi bitir"den önce itilmiş eski deneme raporunun yerine geçer (yeni an). Kayıt
  * değişince (`historyAt`) bütün geçmiş günlerine bir kez bakılır, yalnız içeriği değişen gün gider.

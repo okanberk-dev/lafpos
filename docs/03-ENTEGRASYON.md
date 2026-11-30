@@ -1226,8 +1226,9 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
   hata varken çizilir (28 Kasım 2026): ModPOS'u hiç olmamış yeni şubede görünmez, çekim yine kendiliğinden sürer.
 - **Kullanım:** patron panelinin kıyası, kasadaki Raporlar (Ciro, Ürünler, Saatlik; "ModPOS" etiketli; Ürünler'de dönem
   bloğu yalnız dönemin hepsi seçiliyse; ay listeleri varsa yukarıdaki kural) ve AsilPOS Uzaktan: kasa bu günleri kendi
-  dükkân kimliğiyle gün raporu olarak iter (server/sync/cloud-reports.ts), yalnız AsilPOS'ta gerçek iş günü olmayan
-  tarihte ve içerik değişince; ürün listesi o günlerle gider (satırları yalnız son günde; ay listesi `urunlerAy`'da,
+  dükkân kimliğiyle gün raporu olarak iter (server/sync/cloud-reports.ts), yalnız AsilPOS'ta gerçek ve satışlı iş günü
+  olmayan tarihte (satışsız kapalı gerçek gün de ModPOS gününe yer bırakır: Tuzla 28 Kasım 2026, 1 Aralık; kasa yeni
+  sürümle açılınca geçmişin geçtiği tarihler değiştiğinden o gün bir kez yeniden gider) ve içerik değişince; ürün listesi o günlerle gider (satırları yalnız son günde; ay listesi `urunlerAy`'da,
   satırları yalnız ayın son günde), lafmaliyet'te silinen gün Uzaktan'da boşaltılır (docs/07-UZAKTAN-ERISIM.md "Geçmiş ciro"). İş günü,
   Z zinciri ve lafmaliyet'e giden gün paketi (§4) bu günleri hiç görmez.
 - **Sıklık (30 Kasım 2026; `server/sync/modpos.ts` `modposOtoKarari`):** kendiliğinden çekim dakikalık turda şu üç

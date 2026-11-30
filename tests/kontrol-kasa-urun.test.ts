@@ -83,8 +83,8 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const latte = await urun(urunAdi('Latte').id);
     expect(latte?.extSource).toBe('laffogato');
     const [duz, kal] = await uygula(komut('urun.duzenle', { id: latte!.id, fiyat: latte!.price + 1000 }), komut('urun.kaldir', { id: latte!.id }));
-    expect(duz).toMatchObject({ durum: 'reddedildi', mesaj: expect.stringMatching(/^Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir/) });
-    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: 'Siteden gelen ürün sitede kaldırılır; AsilPOS\'ta "Gizle" kullanın' });
+    expect(duz).toMatchObject({ durum: 'reddedildi', mesaj: "Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori laffogato.net'in panelinde değişir. AsilPOS'ta yalnız kasa alanları düzenlenir" });
+    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: 'Siteden gelen ürün laffogato.net\'in panelinde kaldırılır; AsilPOS\'ta "Gizle" kullanın' });
     expect(await urun(latte!.id)).toMatchObject({ price: latte!.price, hidden: latte!.hidden, active: latte!.active });
     // Kasanın kendi ucu da aynı kodla (Uzaktan nedeni yazıyla gösterir)
     const r = await h.call<{ code: string }>('patron', 'DELETE', `/admin/products/${latte!.id}`);
