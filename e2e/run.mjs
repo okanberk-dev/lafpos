@@ -12,8 +12,10 @@
  * 5. AsilPOS Uzaktan: e2e/uzaktan.mjs (Vercel derlemesi; patron paneli, raporlar ve İndir, girişten önce ve sonra).
  * 6. Personel bağlantısı: e2e/personel.mjs (sahte lafmaliyet personel listesi; önceden seçili aday yok, "Eminim", gün
  *    sonunda workedStaffRefs, Entegrasyon'da personel yanıtı, Kasa › Geçmiş günler › Bugün çalışanlar).
+ * 7. Fişin kâğıttaki düzeni: e2e/fis.mjs (örnek fişler 80 mm'de iki basım yoluyla ve 58 mm'de; taşma, kırılan tutar,
+ *    kırılmayan uzun ürün adı, ince kalan başlık ve tutar).
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -24,6 +26,7 @@ import { runFlows } from './flows.mjs';
 import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
+import { runReceipts } from './fis.mjs';
 import { apiClient, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -838,6 +841,13 @@ try {
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Personel bağlantısı: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 4) exitCode = 1;
+    }
+    if (!args.only || args.only === 'fis') {
+      const results = await runReceipts(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Fişler: ${results.length - failed}/${results.length} geçti`);
+      if (failed || !results.length) exitCode = 1;
     }
     if (!args.only || args.only === 'uzaktan') {
       const { failures, pages } = await runRemote(browser);

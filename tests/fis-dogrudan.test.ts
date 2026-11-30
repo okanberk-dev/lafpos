@@ -31,6 +31,41 @@ describe('ESC/POS kodlayıcı', () => {
     expect(out.length).toBe(2 + 8 * 2 + bits.length + 4);
   });
 
+  /**
+   * İki kâğıt genişliği: 80 mm (yazı alanı 72 mm, 576 nokta) ve 58 mm (48 mm, 384 nokta). Kodlayıcı ikisini de kodlar; uç
+   * bugün yalnız 576 kabul eder (aşağıda), üründe 58 mm seçeneği yok. Fiş görüntü olarak basılır: yazıcının kalın
+   * (ESC E) ve büyük yazı (GS !) komutları kendi yazısına etki eder, görüntüye etmez. Bu yüzden kodlayıcıya komut
+   * eklenmedi; kalınlık ve boy fişin biçemindedir (tests/fis-bicimi.test.ts, tarayıcıda e2e/fis.mjs)
+   */
+  it.each([
+    ['80 mm', 576, 72],
+    ['58 mm', 384, 48],
+  ])('%s kâğıt: %i nokta, satır başına %i bayt; çıktı yalnız sıfırlama, görüntü bantları ve kesme', (_paper, width, rowBytes) => {
+    const bands = [256, 44];
+    const height = bands[0]! + bands[1]!;
+    const bits = new Uint8Array(rowBytes * height);
+    // Bantların ilk ve son baytları işaretli: bölme satır sınırında, sırayla
+    bits[0] = 0x80;
+    bits[rowBytes * bands[0]! - 1] = 0x01;
+    bits[rowBytes * bands[0]!] = 0xaa;
+    bits[bits.length - 1] = 0x55;
+    const out = escposRaster({ width, height, bits });
+    expect([...out.subarray(0, 2)]).toEqual([0x1b, 0x40]);
+    let at = 2;
+    let row = 0;
+    for (const rows of bands) {
+      // GS v 0, m=0, genişlik (bayt) ve bandın satır sayısı küçük baytı önde
+      expect([...out.subarray(at, at + 8)]).toEqual([0x1d, 0x76, 0x30, 0x00, rowBytes, 0, rows & 0xff, rows >> 8]);
+      at += 8;
+      expect(Buffer.from(out.subarray(at, at + rowBytes * rows)).equals(Buffer.from(bits.subarray(row * rowBytes, (row + rows) * rowBytes)))).toBe(true);
+      at += rowBytes * rows;
+      row += rows;
+    }
+    // Görüntüden sonra yalnız kesme: başka komuta (ESC E, GS !) yer yok
+    expect([...out.subarray(at)]).toEqual([0x1d, 0x56, 0x41, 0x00]);
+    expect(out.length).toBe(2 + bands.length * 8 + bits.length + 4);
+  });
+
   it('boyu tutmayan ya da 8’in katı olmayan görüntü reddedilir', () => {
     expect(() => escposRaster({ width: 576, height: 2, bits: new Uint8Array(72) })).toThrow();
     expect(() => escposRaster({ width: 570, height: 1, bits: new Uint8Array(72) })).toThrow();
