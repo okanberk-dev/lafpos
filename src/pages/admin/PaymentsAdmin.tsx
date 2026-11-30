@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import type { PaymentMethodDTO } from '@shared/types';
-import type { TahsilatYolu } from '@shared/yemek-karti';
+import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field';
@@ -15,7 +15,8 @@ import { useFinePointer } from '@/lib/hooks';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 
-type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu };
+/** Sunucunun satırı; yemek kartında `pos` (POS'tan alınırsa yazarkasa yolu) ve `phone` (telefondan alınırsa mali fiş) */
+type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu; pos?: MealPosPlan; phone?: ExternalMealPlan };
 type Draft = Omit<Method, 'id'> & { id?: string };
 
 const KIND = { nakit: 'Nakit', kart: 'Kredi kartı', yemek: 'Yemek kartı', havale: 'Havale / EFT', cari: 'Açık hesap', online: 'Yemek platformu', diger: 'Diğer' };
@@ -47,19 +48,32 @@ function KindTile({ kind, color, off, small }: { kind: Method['kind']; color: st
 }
 
 /**
- * Tahsilat yolu (yalnız yemek kartı): satırda iki seçenekli segment, tek dokunuşla değişir. Kısa adlar satıra sığar;
- * uzun adı çekmece ve bildirim söyler
+ * Tahsilat yolu (yalnız yemek kartı): satırda ve çekmecede iki seçenekli segment "Telefondan" / "POS’tan" (sahip, 30 Kas
+ * 2026), tek dokunuşla değişir. Uzun adı (`TAHSILAT_YOLU_LABEL`) ipucu ve denetim kaydı söyler; ne olacağı satırın altında
  */
-const VIA_SHORT: { value: TahsilatYolu; label: string }[] = [
-  { value: 'cihaz', label: 'POS' },
-  { value: 'harici', label: 'Telefon' },
+const VIA: { value: TahsilatYolu; label: string }[] = [
+  { value: 'harici', label: TAHSILAT_YOLU_KISA.harici },
+  { value: 'cihaz', label: TAHSILAT_YOLU_KISA.cihaz },
 ];
 
-/** Çekmecede: segment çekmecenin genişliğine sığsın diye kısa; uzun adı (TAHSILAT_YOLU_LABEL) denetim kaydı yazar */
-const VIA_LONG: { value: TahsilatYolu; label: string }[] = [
-  { value: 'cihaz', label: 'POS cihazından' },
-  { value: 'harici', label: 'Telefon uygulamasından' },
-];
+/**
+ * Seçili yolun bu kurulumda ne yapacağı (satırın altı, çekmece): telefondan alınan kart kasada onayla alınır ve fişin
+ * nasıl kesileceği; POS'tan alınan kartın yazarkasaya nasıl gittiği ya da neden gitmediği (eşleme, araç, uygulama eksik:
+ * uyarı rengi). Sunucunun kararıdır (`shared/yemek-karti.ts` `mealPosPlan`, `externalMealPlan`)
+ */
+function viaNote(m: Pick<Method, 'collectVia' | 'pos' | 'phone'>): { text: string; warn: boolean } | null {
+  if (m.collectVia === 'harici') {
+    if (!m.phone) return { text: 'Kasada onayla alınır (“Ödemeyi aldığınıza emin misiniz?”)', warn: false };
+    return { text: m.phone.send ? 'Kasada onayla alınır; yazarkasa yalnız bilgi fişini keser' : 'Kasada onayla alınır; ödeme AsilPOS’a yazılır, fiş yazarkasadan ayrıca kesilir', warn: false };
+  }
+  return m.pos ? { text: m.pos.note, warn: m.pos.warn } : null;
+}
+
+function ViaNote({ m, className }: { m: Pick<Method, 'collectVia' | 'pos' | 'phone'>; className?: string }) {
+  const n = viaNote(m);
+  if (!n) return null;
+  return <span className={cn('block whitespace-normal text-pretty text-xs leading-4', n.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-mute)]', className)}>{n.text}</span>;
+}
 
 /** Çekmecenin bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır (Ürünler'deki gibi) */
 const SECTION_TITLE = 'text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]';
@@ -88,8 +102,9 @@ export default function PaymentsAdmin() {
     }
     setSaving(true);
     try {
-      // Tahsilat yolu yalnız yemek kartında gider (öteki türde sunucu saklamaz)
-      const { id, collectVia, ...rest } = edit;
+      // Tahsilat yolu yalnız yemek kartında gider (öteki türde sunucu saklamaz); `pos` ve `phone` sunucunun kararı, gitmez
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, collectVia, pos, phone, ...rest } = edit;
       const body = rest.kind === 'yemek' ? { ...rest, collectVia } : rest;
       if (id) await patch(`/admin/payment-methods/${id}`, body);
       else await post('/admin/payment-methods', body);
@@ -118,7 +133,7 @@ export default function PaymentsAdmin() {
     if (m.collectVia === to) return;
     try {
       await patch(`/admin/payment-methods/${m.id}`, { collectVia: to });
-      toast.ok(to === 'harici' ? `${m.name} telefondan alınıyor: yazarkasada kart işlemi başlamaz` : `${m.name} yazarkasa POS cihazından alınıyor`, { action: { label: 'Geri al', run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
+      toast.ok(to === 'harici' ? `${m.name} telefondan alınıyor: kasada onayla alınır, yazarkasada kart işlemi başlamaz` : `${m.name} POS’tan alınıyor: ödeme yazarkasa POS’a gider`, { action: { label: 'Geri al', run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -154,8 +169,12 @@ export default function PaymentsAdmin() {
       header: 'Tahsilat yolu',
       cell: (m) =>
         m.kind === 'yemek' ? (
-          // Segment sütunda daralmaz (kendi kaydırıcısında "Telefon" gizlenirdi): sütun ona göre genişler
-          <Segmented label={`${m.name} tahsilat yolu`} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA_SHORT} className="max-w-none shrink-0 overflow-visible" />
+          // Segment sütunda daralmaz (kendi kaydırıcısında "Telefondan" gizlenirdi): sütun ona göre genişler. Altında seçili
+          // yolun bu kurulumda ne yaptığı; eşleme ya da uygulama eksikse uyarı rengi
+          <span className="flex flex-col items-start gap-1" title={TAHSILAT_YOLU_LABEL[m.collectVia]}>
+            <Segmented label={`${m.name} tahsilat yolu`} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA} className="max-w-none shrink-0 overflow-visible" />
+            <ViaNote m={m} className="max-w-[18rem]" />
+          </span>
         ) : (
           <span className="text-[var(--admin-text-mute)]">—</span>
         ),
@@ -201,9 +220,10 @@ export default function PaymentsAdmin() {
                 {joinMeta([
                   ZFIELD[m.zField] !== KIND[m.kind] && `Asil paneli: ${ZFIELD[m.zField]}`,
                   m.channel && `Komisyon: ${channelName(m.channel)}`,
-                  m.kind === 'yemek' && (m.collectVia === 'harici' ? 'Telefondan alınıyor' : 'POS cihazından'),
+                  m.kind === 'yemek' && `Tahsilat: ${TAHSILAT_YOLU_KISA[m.collectVia]}`,
                 ])}
               </span>
+              {m.kind === 'yemek' && <ViaNote m={m} className="w-full" />}
             </span>
           )}
           actions={(m) => (
@@ -215,7 +235,7 @@ export default function PaymentsAdmin() {
                 ...(m.kind === 'yemek'
                   ? [
                       m.collectVia === 'harici'
-                        ? { key: 'yol', label: 'POS cihazından al', icon: <CreditCard />, onSelect: () => void setCollect(m, 'cihaz') }
+                        ? { key: 'yol', label: 'POS’tan al', icon: <CreditCard />, onSelect: () => void setCollect(m, 'cihaz') }
                         : { key: 'yol', label: 'Telefondan al', icon: <Smartphone />, onSelect: () => void setCollect(m, 'harici') },
                     ]
                   : []),
@@ -305,13 +325,15 @@ export default function PaymentsAdmin() {
                   label="Tahsilat yolu"
                   value={edit.collectVia}
                   onChange={(collectVia) => setEdit({ ...edit, collectVia })}
-                  options={VIA_LONG}
+                  options={VIA}
                 />
                 <p className="text-pretty text-xs leading-5 text-[var(--admin-text-mute)]">
                   {edit.collectVia === 'harici'
-                    ? 'Para telefondaki üye işyeri uygulamasından alınır; yazarkasada kart işlemi başlamaz, cihaz yalnız fişi keser (kesemiyorsa ödeme AsilPOS’a yazılır, fiş cihazdan ayrıca kesilir). Gün sonunda uygulamanın günlük toplamı girilir'
-                    : 'Kasada seçilince yazarkasa POS bu kartın uygulamasını açar (Yönetim › Yazarkasa POS › Yemek kartları cihazda); gün sonunda slip toplamı girilir'}
+                    ? 'Para telefondaki üye işyeri uygulamasından alınır. Kasada Öde’ye basınca “Ödemeyi aldığınıza emin misiniz?” sorulur; onaylanınca ödeme alınmış sayılır, vazgeçilirse alınmaz. Yazarkasada kart işlemi başlamaz, cihaz yalnız fişi keser (kesemiyorsa ödeme AsilPOS’a yazılır, fiş cihazdan ayrıca kesilir). Gün sonunda uygulamanın günlük toplamı girilir'
+                    : 'Kasada seçilince ödeme yazarkasa POS’a gider, cihaz bu kartın uygulamasını açar (Pavo’da eşlenen ödeme aracı, Token kabloluda kartın operatörü; Yönetim › Yazarkasa POS › Yemek kartları cihazda). Gün sonunda slip toplamı girilir'}
                 </p>
+                {/* Kaydedilmiş türde bu kurulumun kararı: eşleme, araç ya da uygulama eksikse uyarı */}
+                {edit.id && <ViaNote m={edit} className="text-sm leading-5" />}
               </section>
             )}
             <section aria-labelledby="odeme-rapor" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">

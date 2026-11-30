@@ -313,7 +313,7 @@ export async function sendOrderToDevice(
       const apps = kablo.connected ? kablo.state.paymentApps : [];
       if (operatorId != null && apps.length && !apps.includes(operatorId)) {
         throw new Error(
-          `${method?.name ?? 'Bu yemek kartı'} uygulaması cihazda yüklü değil: gönderilirse cihaz kartı çekmeden fiş keser. Kartı telefondaki uygulamadan alın (Yönetim › Ödeme türleri › tahsilat yolu “Telefon uygulamasından”) ya da Token’a uygulamayı yükletin`,
+          `${method?.name ?? 'Bu yemek kartı'} uygulaması cihazda yüklü değil: gönderilirse cihaz kartı çekmeden fiş keser. Kartı telefondaki uygulamadan alın (Yönetim › Ödeme türleri › Tahsilat yolu “Telefondan”) ya da Token’a uygulamayı yükletin`,
         );
       }
       const type = opts.odeme === 'nakit' ? 1 : opts.odeme === 'kart' ? 3 : 7;

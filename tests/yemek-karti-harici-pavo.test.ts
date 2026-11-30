@@ -72,4 +72,19 @@ describe('Pavo (sahte cihaz): cihaz dışı yemek kartı cihaza gitmez', () => {
     expect(closed.status).toBe('kapali');
     expect(closed.payments.map((p) => p.methodId)).toEqual([multinet.id]);
   });
+
+  it('Ödeme türleri satırı: POS’tan eşlenen kart araçla gider; eşlemesiz kart (Pluxee) açık uyarı, kasada cihaza gitmez', async () => {
+    type Row = { id: string; name: string; collectVia: string; pos?: { send: boolean; warn: boolean; note: string } };
+    const rows = await h.ok<Row[]>('patron', 'GET', '/admin/payment-methods');
+    const multinet = rows.find((m) => m.name === 'Multinet')!;
+    expect(multinet.collectVia).toBe('cihaz');
+    expect(multinet.pos).toEqual({ send: true, warn: false, note: 'Pavo’ya gider, cihazda 5 no’lu ödeme aracıyla açılır' });
+    const pluxee = rows.find((m) => m.name === 'Pluxee')!;
+    expect(pluxee.pos).toMatchObject({ send: false, warn: true, note: expect.stringContaining('Pavo’nun ödeme aracına eşlenmedi') });
+    // Kasada da aynı karar: POS'a alınan eşlemesiz kart açılış verisinin cihaza gidenlerinde yok
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${pluxee.id}`, { collectVia: 'cihaz' });
+    const boot = await h.ok<{ integrations: { okc: { mealMethods?: string[] } } }>('kasa', 'GET', '/bootstrap');
+    expect(boot.integrations.okc.mealMethods).toEqual([multinet.id]);
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${pluxee.id}`, { collectVia: 'harici' });
+  });
 });

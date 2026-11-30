@@ -534,8 +534,8 @@ hiç bağlı olmasa da gün kapalı kalır.
 
 ### 8.6 Yemek kartı (Kasım 2026)
 
-Aşağıdaki yalnız POS cihazından alınan yemek kartı içindir (Yönetim › Ödeme türleri › Tahsilat yolu "Yazarkasa POS
-cihazından"); cihaz dışında alınan yemek kartı Pavo'ya gitmez (§10).
+Aşağıdaki yalnız POS cihazından alınan yemek kartı içindir (Yönetim › Ödeme türleri › Tahsilat yolu "POS’tan");
+cihaz dışında (telefondan) alınan yemek kartı Pavo'ya gitmez (§10, §10.2).
 
 Pavo'nun belgesi yalnız nakit (1) ve kartı (2) tanımlar; yemek kartlarının ödeme aracı no'su cihazdan cihaza değişir ve
 belgesizdir. AsilPOS tahmin etmez, cihazın kendi listesini (`/PaymentMediators`, "Bağlantıyı dene") okur ve yemek kartı
@@ -726,9 +726,12 @@ Sahip: "Yemek kartları şu anda iki şube için de telden alınıyor, POS'tan d
 POS'a yapınca geçebileyim." Yemek kartının parası kafede telefondaki üye işyeri uygulamasından (Multinet, Pluxee,
 Edenred, Setcard, Metropol) alınıyor, yazarkasa POS'taki yemek kartı uygulamasından değil.
 
-**Ayar:** Yönetim › Ödeme türleri › her yemek kartı türünde **Tahsilat yolu**: "Yazarkasa POS cihazından" ya da "Cihaz
-dışında (telefon uygulaması)". Satırda iki seçenekli segment ("POS" / "Telefon", tek dokunuş; telefonda eylem menüsünde
-"POS cihazından al" / "Telefondan al"), çekmecede de seçilir ("POS cihazından" / "Telefon uygulamasından"). Kasa ekranı
+**Ayar:** Yönetim › Ödeme türleri › her yemek kartı türünde **Tahsilat yolu**: **Telefondan** ya da **POS’tan** (sahip,
+30 Kas 2026; uzun adları "Cihaz dışında (telefon uygulaması)" / "Yazarkasa POS cihazından" ipucunda ve denetim kaydında).
+Satırda iki seçenekli segment (tek dokunuş; telefonda eylem menüsünde "POS’tan al" / "Telefondan al"), çekmecede de
+seçilir. Segmentin altında seçili yolun bu kurulumda ne yaptığı yazar: Telefondan'da "Kasada onayla alınır" ve fişin nasıl
+kesileceği; POS'tan'da yazarkasaya nasıl gittiği ya da eşleme, araç ya da uygulama eksikse neden gitmediği, uyarı
+renginde (§10.2; satırın `pos` ve `phone` alanları, yalnız ekleme). Kasa ekranı
 yazarkasa takılıp çıkınca açılış verisini yeniler (`okc.device` olayı): karar cihazın uygulama listesine bağlı. Kayıt `payment_methods.collect_via` (göç `0027_tahsilat_yolu`, boş sütun); boşken yemek kartında
 cihaz dışı (`shared/yemek-karti.ts` › `tahsilatYolu`): yeni kurulumda da güncellenen kurulumda da yemek kartları
 kendiliğinden cihaz dışıdır. Nakit, kredi kartı ve öteki türler hep "cihaz", bugünkü gibi (cihaz dışı yapılamaz: 400
@@ -748,12 +751,24 @@ olarak aynı işlemde yazılır. Geri dönüş tek dokunuştur ve yazarkasa eşl
 | Eğitim cihazı | Gider (gerçek işlem yok) |
 | Yazarkasa kapalı | Bugünkü gibi AsilPOS'a yazılır |
 
-Cihaza gitmeyen cihaz dışı yemek kartında ödeme penceresinin düğmesi "₺… Multinet: AsilPOS’a yaz (fiş ayrıca)" der ve onay
-sormaz (para zaten telefondan alındı; POS'tan alınan yemek kartının "cihazsız kaydet" onayı değişmez); altında "Yemek kartı
-telefondan alınıyor: AsilPOS’a yazılır, mali fişi cihazdan ayrıca kesin". Cihaza giden cihaz dışı yemek kartında not
-"Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser". Sunucu da denetler: cihaza gidemeyen cihaz dışı yemek
-kartının gönderimi sepet yazılmadan 409 `okc_meal_external` (nedeniyle) alır; ekran eski kalmışsa kasiyer hatayı görür,
-"Başka yoldan aldım" ile yazar.
+Cihaza gitmeyen cihaz dışı yemek kartında ödeme penceresinin düğmesi "₺… Multinet: AsilPOS’a yaz (fiş ayrıca)" der;
+altında "Yemek kartı telefondan alınıyor: AsilPOS’a yazılır, mali fişi cihazdan ayrıca kesin". Cihaza giden cihaz dışı
+yemek kartında not "Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser". Sunucu da denetler: cihaza
+gidemeyen cihaz dışı yemek kartının gönderimi sepet yazılmadan 409 `okc_meal_external` (nedeniyle) alır; ekran eski
+kalmışsa kasiyer hatayı görür, "Başka yoldan aldım" ile yazar.
+
+**Onay (sahip, 30 Kas 2026):** telefondan alınan yemek kartında Öde'ye basınca (düğme, Enter kısayolu; Tutar, Kalem ve
+Paylaş kipleri, bölünmüş ödeme; yazarkasa bağlı olsun olmasın) önce **"Ödemeyi aldığınıza emin misiniz?"** sorulur.
+Gövdede tutar (bahşiş dahil), türün adı, "Telefondaki uygulamadan alındıysa onaylayın; onaylayınca ödeme alınmış sayılır"
+ve mali fişin bugünkü kuralla nasıl kesileceği (cihaza gidiyorsa "yazarkasa yemek kartı bilgi fişini keser, cihazda kart
+işlemi başlamaz", gitmiyorsa "ödeme AsilPOS’a yazılır, fişi yazarkasadan ayrıca kesin"); düğmeler **Evet, aldım** ve
+**Vazgeç** (odak Vazgeç'te: Enter'a basılı tutmak onaylamaz). Vazgeçilirse ödeme isteği gitmez, cihaza sepet gitmez,
+pencere açık kalır; onaylanınca bugünkü yol (cihaza gidiyorsa sepet, gitmiyorsa ödeme AsilPOS'a). Ek PIN istenmez, yetki
+kuralı aynı. Aynı ödemede tek pencere: telefon yemek kartında "Para yazarkasada alınmadı" onayı çıkmaz; onaylanan ödeme
+cihazda düşerse "Yeniden dene" ve "Başka yoldan aldım" yeniden sormaz (aynı deneme: tür, tutar, kip, pay, kalemler,
+bahşiş ve ödeme listesi aynı); pencere yeniden açılınca ya da deneme değişince yeniden sorar. Onay açıkken ikinci basış
+ikinci pencere açmaz. Nakit, kredi kartı ve POS'tan yemek kartında akış değişmedi (cihaza gitmeyen kartta "Para yazarkasada
+alınmadı" her basışta). Karar ve kapı tek yerde, saf: `shared/odeme-onay.ts` (`payConfirmFor`, `payConfirmGate`).
 
 **Yazarkasa POS › Yemek kartları cihazda:** cihaz dışı türün satırında seçim yok; "Cihaz dışında alınıyor: eşleme
 kullanılmıyor", fişin nasıl kesileceği (cihazdan bilgi fişi ya da nedeniyle "AsilPOS’a yazılır") ve saklı eşleme (POS'a
@@ -774,15 +789,53 @@ toplamı, POS cihazından alınanlarda slipteki toplam). Basılı rehber aynı m
 ilk satışta fişin bilgi fişi olarak çıktığı ve cihazda kart işlemi başlamadığı görülmeli. Pavo'nun cihaz dışı karşılığı
 Pavo'dan istenecek (§8.4 listesine ek: "ÖKC dışında alınmış yemek kartı ödemesinin belgesi").
 
-Testler: `tests/yemek-karti-harici.test.ts` (saf kararlar, güncellemede varsayılan, yetki ve denetim, Z ve gün paketi),
+Testler: `tests/yemek-karti-onay.test.ts` (onay kararı ve kapısı, vazgeçilen ödemenin yazılmadığı, POS yolu kararı,
+Ödeme türleri satırı), `tests/yemek-karti-harici.test.ts` (saf kararlar, güncellemede varsayılan, yetki ve denetim, Z ve gün paketi),
 `tests/yemek-karti-harici-pavo.test.ts` (sahte Pavo), `tests/token-kablo.test.ts` (sahte köprü: uygulama yüklü/yok,
 operatörsüz sonuç, ayar kapalı, POS'a geri dönüş).
 
-### 10.1 Sahada ilk deneme (Marina, Token kablolu)
+### 10.1 Sahada ilk deneme (Tuzla: Token kablolu, Beko; Marina: Pavo)
 
-Güncellemeden sonra, gün açıkken ve tezgâhta müşteri yokken: (1) Yönetim › Yazarkasa POS › Yemek kartları cihazda'da
-kartların satırı "Cihaz dışında alınıyor" demeli; altındaki cümle fişin cihazdan bilgi fişi olarak mı çıkacağını, yoksa
-"AsilPOS’a yazılır" mı olduğunu söyler. (2) Küçük tutarlı bir adisyonda Multinet'i seçip "Ödemeyi al": bilgi fişi
-diyorsa cihazda kart ya da yemek kartı ekranı açılmamalı, cihaz yemek kartı fişini kesmeli, adisyon kapanmalı; AsilPOS'a
-yazılır diyorsa ödeme kaydedilmeli, fiş cihazdan elle kesilmeli. (3) Gün sonunda Multinet satırı "Telefondaki uygulamanın
-toplamı" demeli. Cihaz beklenmedik davranırsa (yemek kartı ekranı açıldıysa) cihazda vazgeçin ve haber verin.
+Tuzla'nın yazarkasası Beko (Token kablolu), Marina'nınki Pavo (`docs/03-ENTEGRASYON.md`, `docs/KALANLAR.md`); bu
+başlık önce "Marina, Token kablolu" diyordu, yanlıştı. İki şubede de yemek kartları telefondan alınıyor: Tahsilat yolu
+"Telefondan" (boş kayıt da Telefondan; kurulu veriye göç yok).
+
+Güncellemeden sonra, gün açıkken ve tezgâhta müşteri yokken: (1) Yönetim › Ödeme türleri'nde yemek kartı satırları
+"Telefondan" seçili olmalı; Yönetim › Yazarkasa POS › Yemek kartları cihazda'da kartların satırı "Cihaz dışında alınıyor"
+demeli; altındaki cümle fişin cihazdan bilgi fişi olarak mı çıkacağını, yoksa "AsilPOS’a yazılır" mı olduğunu söyler.
+(2) Küçük tutarlı bir adisyonda Multinet'i seçip Öde: önce "Ödemeyi aldığınıza emin misiniz?" çıkmalı; Vazgeç'te hiçbir
+şey olmamalı (cihazda ekran açılmaz, adisyon açık kalır). Evet, aldım: **Tuzla (Beko)** kartın uygulaması cihazda
+yüklü değilse cihazda kart ya da yemek kartı ekranı açılmamalı, cihaz yemek kartı bilgi fişini kesmeli, adisyon
+kapanmalı; uygulama yüklüyse ödeme AsilPOS'a yazılır, fiş cihazdan elle kesilir. **Marina (Pavo)** ödeme AsilPOS'a
+yazılır, fiş cihazdan elle kesilir. (3) Gün sonunda Multinet satırı "Telefondaki uygulamanın toplamı" demeli. Cihaz
+beklenmedik davranırsa (yemek kartı ekranı açıldıysa) cihazda vazgeçin ve haber verin.
+
+### 10.2 POS'tan alınan yemek kartı (tahsilat yolu `cihaz`, 30 Kasım 2026)
+
+"POS’tan" seçilen yemek kartı yazarkasa POS'a gider ("Ödemeyi alınca cihaza gönder" açıkken Öde, ya da Yazarkasa
+bölümünden elle). Altyapı 29 Kasım'dan önce de vardı (§8.6, §9.1); bu sürüm yolu Ödeme türleri satırında önceden söyler
+(`shared/yemek-karti.ts` › `mealPosPlan`, sunucuda `server/okc/yemek-harici.ts` › `mealPosPlanFor`; gönderimin kendisi
+`server/okc/service.ts` › `sendOrderToDevice`, yalnız hata metnindeki ayar adı değişti):
+
+| Bağlantı | POS'tan yemek kartında Öde | Satırın notu |
+|---|---|---|
+| Pavo, kart cihazın ödeme aracına eşlenmiş | Sepet `PaymentInformations` (`Mediator` = aracın no'su) ile gider, cihaz o araçla açılır; "Ödeme türü cihazda hazır gelsin" kapalıysa araç gitmez, kasiyer cihazda seçer | "Pavo’ya gider, cihazda N no’lu ödeme aracıyla açılır" |
+| Pavo, eşlemesiz | Cihaza gitmez (cihaz yanıtında tanınmazdı, §8.3); ödeme penceresi "Bu yemek kartı cihazın ödeme aracına eşlenmedi, AsilPOS’a yazılır" der, kart "cihazsız kaydet" onayıyla yazılır | **Uyarı:** "Pavo’nun ödeme aracına eşlenmedi … Yemek kartları cihazda’dan eşleyin" |
+| Token kablolu (Beko), uygulama cihazda yüklü | `type: 7` ve operatör no'su (elle eşleme, yoksa komisyon kanalı: Multinet 1002, Pluxee 1004…), cihaz o uygulamayı açar | "Yazarkasaya gider, cihazda Multinet uygulaması açılır" |
+| Token kablolu, uygulama cihazda **yok** | Gönderilmez (cihaz kartı çekmeden fiş keserdi): 400 "… uygulaması cihazda yüklü değil", ödeme penceresinde hata ve "Başka yoldan aldım" | **Uyarı:** "… uygulaması cihazda yüklü değil … Token’a uygulamayı yükletin ya da Telefondan seçin" |
+| Token kablolu, şirket bilinmiyor (kanal ve eşleme yok) | Sepet operatörsüz `type: 7` gider, kasiyer uygulamayı cihazda seçer | **Uyarı:** "Yemek kartı şirketi bilinmiyor …" |
+| Token kablolu, "Ödeme türü cihazda hazır gelsin" kapalı | Sepet ödeme türsüz gider, kasiyer cihazda seçer | "kasiyer yemek kartını cihazda seçer" |
+| Token bulut | Sepet gider, ödeme türü sepetle gitmez (bulut belgesinde yok): kasiyer yemek kartını cihazda seçer | "Token bulutta ödeme türü sepetle gitmez …" |
+| Eğitim cihazı | Gider (gerçek işlem yok) | "Eğitim cihazına gider" |
+| Yazarkasa kapalı | Cihaza bir şey gitmez, ödeme AsilPOS'a yazılır | **Uyarı:** "Yazarkasa POS bağlı değil …" |
+
+**Desteklenmeyen ve nedeni:** Pavo'da eşlemesiz yemek kartı (Pavo'nun belgesi yalnız nakit 1 ve kart 2'yi tanımlar, yemek
+kartı araç no'ları cihaza özgü ve belgesiz; AsilPOS tahmin etmez). Token bulutta ödeme türünü önceden seçmek (bulutun sepet
+belgesinde ödeme alanı yok). Pavo'da telefondan alınan yemek kartının bilgi fişi (işlem başlatmayan yemek kartı kaydı Pavo
+belgesinde yok; §8.4 listesine ek istek). Eksik eşleme ödeme penceresinde Pavo'da gönderimden önce söylenir; Token
+kablolu'da uygulama eksikliği açılış verisinde yok (`server/services/bootstrap.ts` bu işte değişmedi), gönderimde 400 ile
+söylenir.
+
+**Gün sonu ve mali kurallar:** iki yolda da ödeme yemek kartı türüne ve Z'nin `meal_card` alanına yazılır; gün sonu yemek
+kartı satırları (cihaz "Slip", telefon "Telefondaki uygulamanın toplamı") ve KDV kısım koruması (`server/okc/kisim.ts`)
+değişmedi.

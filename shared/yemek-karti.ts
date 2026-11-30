@@ -189,3 +189,72 @@ export function pavoMediatorFor(methodId: string, map: Record<string, string>): 
   const hit = Object.entries(map).find(([, id]) => id === methodId);
   return hit && /^\d+$/.test(hit[0]) ? Number(hit[0]) : null;
 }
+
+// ─── POS'tan (tahsilat yolu `cihaz`): yemek kartı yazarkasa POS cihazına nasıl gider ───────────────
+
+/**
+ * Yönetim › Ödeme türleri'nin segment adları (sahip, 30 Kas 2026: "Telefondan" / "POS'tan"). Uzun ad
+ * (`TAHSILAT_YOLU_LABEL`) denetim kaydında ve ipucunda kalır
+ */
+export const TAHSILAT_YOLU_KISA: Record<TahsilatYolu, string> = {
+  harici: 'Telefondan',
+  cihaz: 'POS’tan',
+};
+
+/** POS'tan alınan yemek kartının bu kurulumdaki yolu: cihaza gider mi, satırın notu, uyarı mı */
+export interface MealPosPlan {
+  send: boolean;
+  /** Eşleme, araç ya da uygulama eksik: Ödeme türleri satırında uyarı rengiyle */
+  warn: boolean;
+  note: string;
+}
+
+/**
+ * POS'tan alınan yemek kartı (tahsilat yolu `cihaz`) yazarkasa POS'a nasıl gider (saf, testli; Yönetim › Ödeme türleri
+ * satırı). Gönderimin kendisi `server/okc/service.ts` `sendOrderToDevice`'ta; bu işlev onun kuralını önceden söyler.
+ * Ayrıntı: docs/04-YAZARKASA.md §10.2.
+ *
+ * - Pavo: yalnız cihazın ödeme aracına eşlenmiş kart (`okcPavoMediatorMethods`, §8.6); eşlemesiz kart cihaza gitmez,
+ *   kasada AsilPOS'a yazılır (`deviceRoute`). "Ödeme türü cihazda hazır gelsin" kapalıysa araç gitmez, kasiyer seçer.
+ * - Token kablolu (Beko): `type: 7` ve operatör no'su (eşleme, yoksa komisyon kanalı). Cihazın uygulama listesi okunmuş
+ *   ve kartın uygulaması listede yoksa gönderilmez (cihaz kartı çekmeden fiş keserdi). Operatör bilinmiyorsa sepet
+ *   operatörsüz gider, kasiyer cihazda seçer: uyarı.
+ * - Token bulut: bulutta ödeme sepetle gitmez; sepet gider, kasiyer yemek kartını cihazda seçer.
+ * - Eğitim cihazı: gider (gerçek işlem yok). Yazarkasa kapalı: cihaza bir şey gitmez.
+ */
+export function mealPosPlan(i: {
+  provider: string;
+  /** Pavo: "Ödeme türü cihazda hazır gelsin" (`okcPavoOdemeSecili`) */
+  pavoPreset: boolean;
+  /** Token kablolu: "Ödeme türü cihazda hazır gelsin" (`okcTokenOdemeSecili`) */
+  tokenPreset: boolean;
+  method: { id: string; channel?: string | null; name: string };
+  pavoMap: Record<string, string>;
+  tokenMap: Record<string, string>;
+  /** Token kablolu: cihazın bildirdiği ödeme uygulamaları; boşsa okunamadı */
+  deviceApps: number[];
+}): MealPosPlan {
+  switch (i.provider) {
+    case 'kapali':
+      return { send: false, warn: true, note: 'Yazarkasa POS bağlı değil: kasada AsilPOS’a yazılır, kartı POS’tan ayrıca çekin' };
+    case 'simulator':
+      return { send: true, warn: false, note: 'Eğitim cihazına gider (gerçek işlem yok)' };
+    case 'pavo': {
+      const araci = pavoMediatorFor(i.method.id, i.pavoMap);
+      if (araci == null) return { send: false, warn: true, note: 'Pavo’nun ödeme aracına eşlenmedi: cihaza gitmez, kasada AsilPOS’a yazılır. Yönetim › Yazarkasa POS › Yemek kartları cihazda’dan eşleyin' };
+      return i.pavoPreset ? { send: true, warn: false, note: `Pavo’ya gider, cihazda ${araci} no’lu ödeme aracıyla açılır` } : { send: true, warn: false, note: 'Pavo’ya gider; “Ödeme türü cihazda hazır gelsin” kapalı: kasiyer yemek kartını cihazda seçer' };
+    }
+    case 'tokenkablo': {
+      if (!i.tokenPreset) return { send: true, warn: false, note: 'Yazarkasaya gider; “Ödeme türü cihazda hazır gelsin” kapalı: kasiyer yemek kartını cihazda seçer' };
+      const op = tokenOperatorFor(i.method.id, i.method.channel, i.tokenMap);
+      if (op == null) return { send: true, warn: true, note: 'Yemek kartı şirketi bilinmiyor (komisyon kanalı ya da eşleme yok): yazarkasaya gider, kasiyer uygulamayı cihazda seçer' };
+      const app = TOKEN_PAYMENT_APPS[op] ?? `${op}`;
+      if (i.deviceApps.length && !i.deviceApps.includes(op)) return { send: false, warn: true, note: `${app} uygulaması cihazda yüklü değil: gönderilmez (cihaz kartı çekmeden fiş keserdi). Token’a uygulamayı yükletin ya da Telefondan seçin` };
+      return { send: true, warn: false, note: `Yazarkasaya gider, cihazda ${app} uygulaması açılır` };
+    }
+    case 'tokenx':
+      return { send: true, warn: false, note: 'Token bulutta ödeme türü sepetle gitmez: sepet yazarkasaya gider, kasiyer yemek kartını cihazda seçer' };
+    default:
+      return { send: false, warn: true, note: 'Bu yazarkasa bağlantısında yemek kartı cihaza gitmez: kasada AsilPOS’a yazılır' };
+  }
+}

@@ -14,6 +14,7 @@ import { Badge, Notice } from '@/components/ui/misc';
 import { typeOverPrefill } from '@/lib/numpad';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto } from '@shared/odeme-fisi';
+import { payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
 import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
@@ -111,6 +112,8 @@ export function PaymentModal({
   const [prefilled, setPrefilled] = useState(true);
   /** Süren ödeme denemesi: ekranda görülenler (tür, tutar, pay, kalemler, bahşiş, ödeme listesi) ve kimliği */
   const attempt = useRef<{ key: string; id: string } | null>(null);
+  /** Öde'nin onay kapısı: onay açıkken ikinci basış yeni pencere açmaz; vazgeçilirse ödeme hiç yapılmaz */
+  const confirmGate = useRef(payConfirmGate(confirmDialog));
   // Yazarkasada bekleyen sepet: sunucu bu adisyonda ödemeyi, ciro dışı kapanışı ve ödeme iptalini reddeder (okc_pending)
   const okc = useOkcReceipts(order, open);
   const devicePending = !!okc.pending;
@@ -177,6 +180,7 @@ export function PaymentModal({
   useEffect(() => {
     if (!open) return;
     attempt.current = null;
+    confirmGate.current.reset();
     // Hesap daha önce bölündüyse pencere doğrudan paylarla açılır
     setMode(order.split ? 'paylas' : 'tutar');
     setAmountText(toInput(Math.max(0, remaining)));
@@ -359,19 +363,25 @@ export function PaymentModal({
     }
   };
 
-  /** `withoutDevice`: cihaz reddettikten ya da ulaşılamadıktan sonra ödeme yazarkasasız AsilPOS'a yazılır (bugünkü yetki kuralı) */
+  /**
+   * `withoutDevice`: cihaz reddettikten ya da ulaşılamadıktan sonra ödeme yazarkasasız AsilPOS'a yazılır (bugünkü yetki
+   * kuralı). Önce onay (`shared/odeme-onay.ts`): telefondan alınan yemek kartında "Ödemeyi aldığınıza emin misiniz?",
+   * cihazsız kartta "Para yazarkasada alınmadı"; ikisi aynı ödemede üst üste çıkmaz. Vazgeçilirse ne ödeme isteği ne
+   * cihaza sepet gider; Enter kısayolu, Tutar, Kalem ve Paylaş aynı yoldan geçer
+   */
   const pay = async (withoutDevice = false) => {
     if (!method || !valid) return;
-    if (route.send && !withoutDevice) return payOnDevice();
-    // Para yazarkasada alınmadı: cihazsız kart (ya da cihaz reddinden sonra her tür) onaysız yazılmaz
-    if (withoutDevice || offDevice?.confirm) {
-      const ok = await confirmDialog({
-        title: 'Para yazarkasada alınmadı',
-        body: `${tl(amount + tip)} · ${method.name}. Yalnız nakit ya da başka POS’tan aldıysanız kaydedin; mali fişi ayrıca kesin`,
-        confirmLabel: 'Başka yoldan alındı, kaydet',
-      });
-      if (!ok) return;
-    }
+    const ask = payConfirmFor({ method, amount, tip, withoutDevice, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send });
+    // Onay anahtarı ekranın gösterdiği denemedir (tür, tutar, kip, pay, kalemler, bahşiş, ödeme listesi): telefon yemek
+    // kartı onaylanıp cihazda düşerse "Yeniden dene" ve "Başka yoldan aldım" yeniden sormaz
+    const shownNow = order.payments.map((p) => `${p.id}:${p.refundedAt ?? ''}`).join(',');
+    const confirmKey = JSON.stringify([mode, method.id, amount, mode === 'paylas' && !!split ? freeNos[0] : null, mode === 'kalem' ? picked : null, tip, shownNow]);
+    await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()));
+  };
+
+  /** Ödemeyi AsilPOS'a yazar (onaydan sonra; cihaza gitmeyen ödeme) */
+  const record = async () => {
+    if (!method) return;
     setDeviceError(null);
     setBusy(true);
     const sharing = mode === 'paylas' && !!split;
