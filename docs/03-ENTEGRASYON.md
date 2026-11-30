@@ -1123,7 +1123,9 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
              "diger": 0, "indirim": 0 | null, "odenmez": 0, "ikram": 0, "fis": 2, "zNo": "Z-2026-002",
              "kaynak": "kasa_raporu" | "foy", "kdv": [{ "rate": 10, "base": 354.55, "vat": 35.45 }] }],
   "urunler": { "from": "2026-11-13", "to": "2026-11-21",
-               "rows": [{ "ad": "LATTE", "boy": "M" | "L" | null, "adet": 31, "tutar": 4650.00 }] } | null }
+               "rows": [{ "ad": "LATTE", "boy": "M" | "L" | null, "adet": 31, "tutar": 4650.00 }] } | null,
+  "urunlerAylik": [{ "ay": "2026-11", "from": "2026-11-01", "to": "2026-11-28", "tam": true,
+                     "rows": [{ "ad": "LATTE", "boy": "M", "adet": 31, "tutar": 4650.00 }] }] }   (yeni panel; isteğe bağlı)
 ```
 
 - **Gün:** şubenin geçiş gününden önceki günleri (en çok 400), kasa raporundan ya da yalnız ModPOS föyünden (`kaynak`;
@@ -1136,6 +1138,29 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
 - **Ürün listesi:** dönem için tek blok, indirim öncesi; ad, boy (tek boyluda null), adet (ondalıklı olabilir) ve tutar.
   Toplamı günlerin cirosuyla denetlenmez (lafmaliyet'in listesi kuruşu kuruşuna tutmayabilir); bozuk satır (eksi ya da
   sayı olmayan tutar) tek başına düşer, 120 karakterden uzun ad kısaltılır; zarfı bozuksa ya da satır kalmazsa alınmaz.
+- **Ay ay ürün listeleri** (`urunlerAylik`, 30 Kasım 2026; panel #239, yalnız ekleme; sözleşme Asil yönetim panelinin
+  docs/ASILPOS.md › ModPOS dönemi › "Ay ay ürün listeleri"). Neden: sahibin isteği ("ModPOS'tan alınan verileri ürün
+  ürün detaylı döküm şeklinde mutlaka gir"); dönem bloğu tek parça olduğundan Raporlar › Ürünler'de "Bu ay" ya da
+  "Geçen ay" seçilince ModPOS ürünleri görünmüyordu (Tuzla: dönem 9 Temmuz – 28 Kasım). Her ay `ay` ("YYYY-MM"),
+  `from`–`to` (ayın listeli ModPOS günleri; geçiş gününden önce biter), `tam` (ayın bütün ModPOS günleri aralıkta; değilse
+  liste `to`'ya kadar) ve dönem bloğunun biçiminde satırlar (ay başına en çok 500). Okuma hoşgörülü (`server/sync/modpos.ts`
+  `modposMonths`, `modposDays`): alan yoksa ya da dizi değilse ay listesi yok (eski panel: dönem bloğunun kuralı aynen);
+  bozuk ay bloğu, satırı kalmayan ay, aralığı ayın dışına taşan ay ve geçiş gününe ya da bugüne uzanan ay tek başına
+  düşer (AsilPOS günleriyle çift sayılmasın); öbür aylar, günler ve dönem bloğu kalır. Kasa en yeni 14 ayı saklar
+  (`HISTORY_MAX_MONTHS`; panelin penceresi 13 ay); `lafmaliyet.modpos`'a `urunlerAylik` olarak eklenir (göç yok, eski
+  kayıt okunur). Ay listeleri içeriktir: ilk kez gelince ya da değişince kaydın anı değişir, Uzaktan'a giden günlere bir
+  kez bakılır. Entegrasyon durumu `modpos.productMonths` (ay sayısı) taşır.
+- **Raporlar › Ürünler'in kuralı** (kasa ve Uzaktan tek işlev: shared/gecmis.ts `historyProductsBlock`): ay listeleri
+  varsa seçilen aralığın tamamen kapsadığı ayların satırları gösterilir; birden çok ay kapsanıyorsa (ad, boy) bazında
+  toplanır. Aralık bir ayın yalnız bir kısmını kesiyorsa o ay gösterilmez (liste günlere bölünemez; yanlış rakam yerine
+  tek satır not: "ModPOS ürünleri ay ay tutulur; Kasım için aralığı ayın tamamına genişletin"). Kapsanan ayın bir günü
+  raporda geçmiş günü değilse (gerçek AsilPOS günüyle değişti ya da Uzaktan'da eksik) ay gösterilmez, not söyler.
+  `tam: false` ayda kart listenin hangi günleri kapsadığını yazar. ModPOS satırları AsilPOS ürünlerine karışmaz:
+  ayrı "ModPOS dönemi · indirim öncesi" kartında; AsilPOS günlerinin satırları "Ürün satışları"nda. Toplam çift saymaz:
+  ay listeleri geçiş gününden önce biter, AsilPOS'un kendi satışları geçiş gününden. Örnek (Tuzla, geçiş 29 Kasım): "Bu
+  ay" (1–30 Kasım) Kasım listesini (1–28) ve AsilPOS'un 29–30 Kasım satırlarını ayrı gösterir; "Geçen ay" (Ekim) Ekim
+  listesini; "Bu hafta" (24–30 Kasım) Kasım için not. Ay listesi yoksa (eski panel) dönem bloğu bugünkü gibi yalnız dönemin
+  hepsi seçiliyse. Testler `tests/modpos-urunler-aylik.test.ts`.
 - **Hoşgörülü okuma:** bilinmeyen alan yok sayılır, isteğe bağlı alan bozuksa yok sayılır, bozuk gün tek başına düşer;
   yalnız zarf bozuksa ya da gün geldiği hâlde hiçbiri okunamıyorsa çekim hata sayılır (önceki günler kalır).
 - **Saklama:** kasada `sync_state` `lafmaliyet.modpos` (shared/gecmis.ts `HistoryStore` biçimi, kaynak "ModPOS").
@@ -1143,9 +1168,10 @@ GET {LAFMALIYET_URL}/api/panel/pos/modpos-gunler?sube=<şube kimliği>     (imza
   "ModPOS dönemi"nde görünür. Yalnız gün sayısı ve aralık görünür, tutar değil. Bölüm yalnız o döneme ait gün ya da
   hata varken çizilir (28 Kasım 2026): ModPOS'u hiç olmamış yeni şubede görünmez, çekim yine kendiliğinden sürer.
 - **Kullanım:** patron panelinin kıyası, kasadaki Raporlar (Ciro, Ürünler, Saatlik; "ModPOS" etiketli; Ürünler'de dönem
-  bloğu yalnız dönemin hepsi seçiliyse) ve AsilPOS Uzaktan: kasa bu günleri kendi dükkân kimliğiyle gün raporu olarak
-  iter (server/sync/cloud-reports.ts), yalnız AsilPOS'ta gerçek iş günü olmayan tarihte ve içerik değişince; ürün listesi
-  o günlerle gider (satırları yalnız son günde), lafmaliyet'te silinen gün Uzaktan'da boşaltılır (docs/07-UZAKTAN-ERISIM.md "Geçmiş ciro"). İş günü,
+  bloğu yalnız dönemin hepsi seçiliyse; ay listeleri varsa yukarıdaki kural) ve AsilPOS Uzaktan: kasa bu günleri kendi
+  dükkân kimliğiyle gün raporu olarak iter (server/sync/cloud-reports.ts), yalnız AsilPOS'ta gerçek iş günü olmayan
+  tarihte ve içerik değişince; ürün listesi o günlerle gider (satırları yalnız son günde; ay listesi `urunlerAy`'da,
+  satırları yalnız ayın son günde), lafmaliyet'te silinen gün Uzaktan'da boşaltılır (docs/07-UZAKTAN-ERISIM.md "Geçmiş ciro"). İş günü,
   Z zinciri ve lafmaliyet'e giden gün paketi (§4) bu günleri hiç görmez.
 - **Sıklık (30 Kasım 2026; `server/sync/modpos.ts` `modposOtoKarari`):** kendiliğinden çekim dakikalık turda şu üç
   durumdan birinde olur: (a) iş günü başına bir kez (05:00'ten ya da kasa açıldıktan sonraki ilk tur); (b) panelin

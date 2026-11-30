@@ -1,5 +1,5 @@
 import { and, gte, lte } from 'drizzle-orm';
-import type { HistoryDay, HistoryProducts } from '@shared/gecmis';
+import type { HistoryDay, HistoryMonthProducts, HistoryProducts } from '@shared/gecmis';
 import { db, schema } from '../db/client';
 import { trainingMode } from '../lib/settings';
 import { historyStore } from '../sync/modpos';
@@ -25,6 +25,8 @@ export interface HistoryIn {
   /** Dönemin bugünden önceki bütün geçmiş günleri (ürün bloğunun "tam" denetimi) */
   inRange: HistoryDay[];
   urunler?: HistoryProducts;
+  /** Ay ay ürün listeleri (yeni panel; yoksa dönem bloğunun kuralı) */
+  urunlerAylik?: HistoryMonthProducts[];
 }
 
 export function historyFor(range: { from: string; to: string }, today: string): HistoryIn | null {
@@ -50,5 +52,5 @@ export function historyFor(range: { from: string; to: string }, today: string): 
       replaced.push(d.date);
     }
   }
-  return { kaynak: store.kaynak, at: store.at, days, replaced, inRange, ...(store.urunler ? { urunler: store.urunler } : {}) };
+  return { kaynak: store.kaynak, at: store.at, days, replaced, inRange, ...(store.urunler ? { urunler: store.urunler } : {}), ...(store.urunlerAylik?.length ? { urunlerAylik: store.urunlerAylik } : {}) };
 }

@@ -431,6 +431,14 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 ## 4. Sıradaki geliştirmeler (öneri sırası)
 
+- **ModPOS ürünleri ay ay (30 Kasım 2026, kasa PR `modpos-urunleri-ay-ay`; panel #239 birleşti).** Kasa panelin
+  `urunlerAylik`'ini okur, saklar ve Raporlar › Ürünler'de (kasa ve Uzaktan) "Bu ay", "Geçen ay" ve ay içeren aralıkta
+  ModPOS ürünlerini ürün ürün gösterir (`docs/03-ENTEGRASYON.md` §4.5). Birleşip kasaya kurulunca canlıda doğrulanacak:
+  Tuzla kasası ModPOS dönemini yeniden çeker (panelin işareti ya da ertesi iş günü; beklemeden Entegrasyon › "ModPOS
+  dönemini çek"), Entegrasyon durumunda `productMonths` 5; lafpos.laffogato.net › Raporlar › Ürünler'de Tuzla için "Geçen
+  ay" Ekim listesini, "Bu ay" Kasım (1–28) listesini ve AsilPOS satırlarını ayrı gösterir. Uzaktan'ın görmesi için kasanın
+  geçmiş günlerini yeniden itmesi gerekir (kayıt anı değişince kendiliğinden, bir kez).
+
 - **Tuzla'nın geçmiş cirosu (ModPOS): kasada doğrulanacak.** Sahip Tuzla'nın geçiş gününü ladmin'de girdi (29 Kasım 2026
   akşam). lafmaliyet `GET /api/panel/pos/modpos-gunler` geçiş günü girilmiş AsilPOS şubesine geçmiş günleri verir; kasa
   iş günü başına bir kez, panelin ModPOS işareti değişince ve başarısız denemeden 30 dakika sonra (günde en çok 4

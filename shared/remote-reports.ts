@@ -8,7 +8,7 @@
  */
 
 import type { CheckRow, CrossPay, ItemListRow, OdenmezPersonRow, PlatformDayRow, PrepDone } from './remote-calc';
-import type { PushedHistoryProducts } from './gecmis';
+import type { PushedHistoryMonth, PushedHistoryProducts } from './gecmis';
 
 /** Merkez'e bağlı olmayan eski kasanın dükkânı; bağlı kasada kurulum kimliği (Redis `<önek>rapor:<dükkân>:gun:<tarih>`) */
 export const REMOTE_SHOP = 'default';
@@ -90,6 +90,13 @@ export interface RemoteDayReport {
    * duruyorsa ürün ürün gösterir (api/uzaktan.ts `pushedHistoryBlock`)
    */
   urunler?: PushedHistoryProducts;
+  /**
+   * Geçmiş gününün ayının ürün listesi işareti (shared/gecmis.ts `PushedHistoryMonth`; panelin ay ay listeleri, yalnız
+   * ekleme): ayın listesindeki her geçmiş günü ayı, aralığı, `tam`'ı ve ayın giden geçmiş günü sayısını (`n`) taşır,
+   * satırları yalnız ayın son geçmiş günü. Uzaktan ayı yalnız seçilen dönem ayın aralığını kapsıyor ve `n` gün raporda
+   * duruyorsa gösterir (api/uzaktan.ts `pushedHistoryMonths`); eski Uzaktan alanı yok sayar
+   */
+  urunlerAy?: PushedHistoryMonth;
   /** Ek sekmeler (hazırlama, adisyonlar, kalem listeleri, iadeler, platformlar): bulutta ayrı anahtarda tutulur */
   x?: RemoteDayExtra;
 }

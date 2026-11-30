@@ -22,6 +22,8 @@ import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
 import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
+import type { HistoryMonthMissing, HistoryProductsBlock } from '@shared/gecmis';
+import { monthName } from '@shared/today-stats';
 import { BarList, ColumnChart } from '@/components/charts';
 import { PAY_KINDS, payKind } from '../patron/TodayStats';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
@@ -726,30 +728,56 @@ interface ProductsData {
   /** Maliyetlerin son çekimi; yalnız maliyet yetkisine gelir */
   costsAt?: number | null;
   /**
-   * AsilPOS öncesi dönemin (ModPOS) ürün listesi: indirim öncesi tutarlar, ürün cirosuna eklenmez. Dönem listenin bütün
-   * günlerini kapsıyorsa satırlarıyla (`covered`), yalnız bir kısmını kapsıyorsa yalnız dönemi (liste günlere bölünemez)
+   * AsilPOS öncesi dönemin (ModPOS) ürün listesi: indirim öncesi tutarlar, ürün cirosuna eklenmez (shared/gecmis.ts
+   * `historyProductsBlock`, kasa ve Uzaktan aynı). Ay ay listeler varsa aralığın tamamen kapsadığı aylar satırlarıyla
+   * (`aylar`), ayın bir kısmını kesen aralıkta o ay için not (`eksik`); yoksa dönem listenin bütün günlerini kapsıyorsa
+   * satırlarıyla (`covered`), yalnız bir kısmını kapsıyorsa yalnız dönemi (liste günlere bölünemez)
    */
-  history?: { kaynak: string; from: string; to: string; covered: true; qty: number; amount: number; rows: HistoryProductRow[] } | { kaynak: string; from: string; to: string; covered: false };
+  history?: HistoryProductsBlock;
 }
 type ProductRow = ProductsData['products'][number];
-interface HistoryProductRow {
-  name: string;
-  size: string;
-  qty: number;
-  amount: number;
+
+/** Ayın adı; bugünün yılında değilse yılıyla ("Kasım", "Aralık 2025") */
+function monthLabel(ay: string) {
+  return ay.slice(0, 4) === currentBusinessDate(null).slice(0, 4) ? monthName(`${ay}-01`) : `${monthName(`${ay}-01`)} ${ay.slice(0, 4)}`;
+}
+/** "Ekim", "Ekim ve Kasım", "Eylül, Ekim ve Kasım" */
+function listJoin(items: string[]) {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ve ${items.at(-1)}`;
+}
+/**
+ * Gösterilmeyen ayların notu (tek satır): aralık ayın bir kısmını kesiyorsa genişletme önerisi, ayın bir günü AsilPOS
+ * günüyle değiştiyse neden gösterilmediği. Yanlış (kısmi) rakam gösterilmez
+ */
+function historyMonthNotes(kaynak: string, eksik: HistoryMonthMissing[] | undefined): string[] {
+  const aralik = (eksik ?? []).filter((m) => m.neden === 'aralik').map((m) => monthLabel(m.ay));
+  const cakisma = (eksik ?? []).filter((m) => m.neden === 'cakisma').map((m) => monthLabel(m.ay));
+  return [
+    ...(aralik.length ? [`${kaynak} ürünleri ay ay tutulur; ${listJoin(aralik)} için aralığı ayın tamamına genişletin`] : []),
+    ...(cakisma.length ? [`${listJoin(cakisma)} ${kaynak} listesi gösterilmiyor: ayın bazı günleri AsilPOS günleri`] : []),
+  ];
 }
 
-/** Önceki kasa programının dönem ürün listesi (indirim öncesi), AsilPOS ürünlerinden ayrı kart; kısmi dönemde not */
-function HistoryProducts({ h }: { h: NonNullable<ProductsData['history']> }) {
+/** Önceki kasa programının ürün listesi (indirim öncesi), AsilPOS ürünlerinden ayrı kart; kısmi dönemde not */
+function HistoryProducts({ h }: { h: HistoryProductsBlock }) {
   const sizeName = useSizeName();
+  const notes = historyMonthNotes(h.kaynak, h.eksik);
   if (!h.covered)
     return (
       <Notice tone="info" className="text-[13px]">
-        {h.kaynak} ürün listesi {rangeLabel(h)} dönemi için tek parça; görmek için o günlerin hepsini kapsayan bir dönem seçin
+        {notes.length ? notes.join('. ') : `${h.kaynak} ürün listesi ${rangeLabel(h)} dönemi için tek parça; görmek için o günlerin hepsini kapsayan bir dönem seçin`}
       </Notice>
     );
+  // Ay ay listede: hangi aylar ve liste ayın ModPOS günlerinin hepsini kapsamıyorsa hangi güne kadar
+  const months = h.aylar ? listJoin(h.aylar.map((m) => monthLabel(m.ay))) : null;
+  const short = (h.aylar ?? []).filter((m) => !m.tam).map((m) => `${monthLabel(m.ay)} listesi ${rangeLabel(m)} günlerini kapsar; ayın sonraki ${h.kaynak} günleri listede yok`);
   return (
-    <Card flush title={`${h.kaynak} · indirim öncesi`} subtitle={joinMeta([rangeLabel(h), `${fmtN(h.rows.length)} ürün`, `${fmtN(h.qty)} adet`, tl(h.amount)])} className="overflow-hidden">
+    <Card flush title={`${h.kaynak} dönemi · indirim öncesi`} subtitle={joinMeta([months, rangeLabel(h), `${fmtN(h.rows.length)} ürün`, `${fmtN(h.qty)} adet`, tl(h.amount)])} className="overflow-hidden">
+      {[...notes, ...short].map((n) => (
+        <p key={n} className="border-b border-[var(--admin-divider)] px-4 py-2 text-xs text-muted sm:px-5">
+          {n}
+        </p>
+      ))}
       <ReportTable
         caption={`${h.kaynak} ürün listesi`}
         rows={h.rows}

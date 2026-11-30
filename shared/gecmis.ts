@@ -15,7 +15,8 @@
  * kez sayılmasın.
  *
  * Geçmiş gün ciro, adisyon, ödeme türü, indirim, ciro dışı (ödenmez ve ikram), KDV, önceki programın Z numarası ve (varsa)
- * kapanış dakikasını taşır; ürün kırılımı dönem için tek blok (`urunler`, indirim öncesi), personel kırılımı yoktur.
+ * kapanış dakikasını taşır; ürün kırılımı dönem için tek blok (`urunler`, indirim öncesi) ve yeni panelde ay ay
+ * (`urunlerAylik`; Raporlar › Ürünler'in kuralı `historyProductsBlock`), personel kırılımı yoktur.
  * Para kuruş.
  */
 import { splitKdv } from './money.js';
@@ -76,16 +77,40 @@ export interface HistoryProducts {
  */
 export type PushedHistoryProducts = Pick<HistoryProducts, 'from' | 'to'> & { n: number; rows?: HistoryProducts['rows'] };
 
+/**
+ * Önceki programın bir ayının ürün listesi (panelin `urunlerAylik` bloğu, 30 Kasım 2026; docs/03-ENTEGRASYON.md §4.5):
+ * `ay` "YYYY-MM"; `from`–`to` ayın listeli ModPOS günleri (geçiş gününden önce biter); `tam`: ayın bütün ModPOS günleri
+ * aralıkta (değilse liste `to`'ya kadar). Satırlar dönem bloğunun biçiminde, ay başına en çok 500
+ */
+export interface HistoryMonthProducts extends HistoryProducts {
+  ay: string;
+  tam: boolean;
+}
+
+/**
+ * Uzaktan'a giden geçmiş gününün taşıdığı ay listesi işareti (`RemoteDayReport.urunlerAy`): günün ayının bloğu, o ayın
+ * giden geçmiş günü sayısı (`n`); satırlar yalnız ayın son giden geçmiş gününde (dönem bloğunun kuralı)
+ */
+export type PushedHistoryMonth = Pick<HistoryMonthProducts, 'ay' | 'from' | 'to' | 'tam'> & { n: number; rows?: HistoryProducts['rows'] };
+
 export interface HistoryStore {
   v: 1;
   kaynak: string;
   at: number;
   gunler: HistoryDay[];
   urunler?: HistoryProducts;
+  /** Ay ay ürün listeleri (yalnız ekleme; eski kayıtta yok: dönem bloğunun kuralı geçer) */
+  urunlerAylik?: HistoryMonthProducts[];
 }
 
 export const HISTORY_MAX_DAYS = 800;
 export const HISTORY_MAX_PRODUCTS = 500;
+/**
+ * Saklanan en çok ay listesi (en yenileri): panelin penceresi 13 ay, Uzaktan'a giden günler 400 gün. Boyut: ay başına 500
+ * satır, 120 karakterlik adla en kötü durumda ay başına ~80 KB; gerçekçi dönem (5 ay × 150 satır) ~45 KB
+ * (tests/modpos-urunler-aylik.test.ts ölçer)
+ */
+export const HISTORY_MAX_MONTHS = 14;
 /** lafmaliyet'ten gelen günlerin kaynağı ve `historyReport`'un varsayılanı */
 export const HISTORY_SOURCE = 'ModPOS';
 /** Kaynağı yazılmamış elle yüklenmiş kayıt (`merkez/gecmis`'in varsayılanıyla aynı) */
@@ -174,6 +199,8 @@ export function readHistoryStore(raw: string | null | undefined): HistoryStore |
     const store: HistoryStore = { v: 1, kaynak: typeof s.kaynak === 'string' && s.kaynak ? s.kaynak : HISTORY_SOURCE_UNKNOWN, at: Number(s.at) || 0, gunler: s.gunler };
     const urunler = validProducts(s.urunler);
     if (urunler) store.urunler = urunler;
+    const aylik = validMonths(s.urunlerAylik);
+    if (aylik.length) store.urunlerAylik = aylik;
     return store;
   } catch {
     return null;
@@ -292,6 +319,106 @@ export function historyProductsView(block: HistoryProducts, kaynak: string) {
   return { kaynak, from: block.from, to: block.to, qty: Math.round(rows.reduce((a, r) => a + r.qty, 0) * 1000) / 1000, amount: rows.reduce((a, r) => a + r.amount, 0), rows };
 }
 
+const validMonth = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+
+/** Bir ay listesinin biçimi: ay, ayın içinde kalan aralık, `tam`, en az bir satır (dönem bloğunun satır kuralı); bozuksa null */
+export function validMonthProducts(u: unknown): HistoryMonthProducts | null {
+  const m = u as Partial<HistoryMonthProducts> | null;
+  if (!m || typeof m !== 'object' || !validMonth(m.ay) || typeof m.tam !== 'boolean') return null;
+  const block = validProducts(m);
+  if (!block || !block.rows.length || block.from.slice(0, 7) !== m.ay || block.to.slice(0, 7) !== m.ay) return null;
+  return { ay: m.ay, from: block.from, to: block.to, tam: m.tam, rows: block.rows };
+}
+
+/** Ay listeleri: bozuk ay tek başına düşer, aynı ay bir kez (ilki), aya göre sıralı, en yeni `HISTORY_MAX_MONTHS` ay */
+export function validMonths(u: unknown): HistoryMonthProducts[] {
+  if (!Array.isArray(u)) return [];
+  const byAy = new Map<string, HistoryMonthProducts>();
+  for (const raw of u) {
+    const m = validMonthProducts(raw);
+    if (m && !byAy.has(m.ay)) byAy.set(m.ay, m);
+  }
+  return [...byAy.values()].sort((a, b) => (a.ay < b.ay ? -1 : 1)).slice(-HISTORY_MAX_MONTHS);
+}
+
+/** Gün raporundaki ay listesi işaretinin biçimi (kasanın ittiği; api/uzaktan.ts doğrular) */
+export function validPushedMonth(u: unknown): u is PushedHistoryMonth {
+  if (!u || typeof u !== 'object') return false;
+  const b = u as { ay?: unknown; from?: unknown; to?: unknown; tam?: unknown; n?: unknown; rows?: unknown };
+  if (!Number.isInteger(b.n) || (b.n as number) < 1 || (b.n as number) > 31) return false;
+  if (b.rows === undefined) return validMonth(b.ay) && typeof b.tam === 'boolean' && validDate(b.from) && validDate(b.to) && b.from <= b.to && b.from.slice(0, 7) === b.ay && b.to.slice(0, 7) === b.ay;
+  return validMonthProducts(u) !== null;
+}
+
+/** Raporlar › Ürünler'in geçmiş bloğundaki ay: gösterilen (`tam: false` ise liste `to`'ya kadar) */
+export interface HistoryMonthShown {
+  ay: string;
+  from: string;
+  to: string;
+  tam: boolean;
+}
+/** Gösterilmeyen ay: seçilen aralık ayın bir kısmını kesiyor (`aralik`) ya da ayın bir günü raporda AsilPOS günü (`cakisma`) */
+export interface HistoryMonthMissing {
+  ay: string;
+  from: string;
+  to: string;
+  neden: 'aralik' | 'cakisma';
+}
+export type HistoryProductsRow = { name: string; size: string; qty: number; amount: number };
+/**
+ * Raporlar › Ürünler'in geçmiş bloğu (kasa ve Uzaktan aynı biçim; src/pages/reports/ReportsPage.tsx `HistoryProducts`):
+ * satırlarıyla (`covered: true`) ya da yalnız not (`covered: false`). `aylar` ve `eksik` yalnız ay listeleri varken
+ */
+export type HistoryProductsBlock =
+  | { kaynak: string; from: string; to: string; covered: true; qty: number; amount: number; rows: HistoryProductsRow[]; aylar?: HistoryMonthShown[]; eksik?: HistoryMonthMissing[] }
+  | { kaynak: string; from: string; to: string; covered: false; eksik?: HistoryMonthMissing[] };
+
+/**
+ * Ürünler'in geçmiş bloğu, kasada ve Uzaktan'da tek kural. Ay listeleri varsa (`months`; yeni panel) onlar geçer:
+ * - seçilen aralık bir ayın [from, to]'sunu tamamen kapsıyorsa o ayın satırları; birden çok ay kapsanıyorsa (ad, boy)
+ *   bazında toplanır (adet binde bire yuvarlanır);
+ * - aralık ayın yalnız bir kısmını kesiyorsa ay gösterilmez (liste günlere bölünemez; yanlış rakam yerine not, `aralik`);
+ * - kapsanan ayın bir günü raporda geçmiş günü değilse (AsilPOS günüyle değişti ya da Uzaktan'da eksik; `ok: false`) ay
+ *   gösterilmez (o günü iki kez sayardı, `cakisma`);
+ * - aralıkla kesişmeyen ay yok sayılır; hiçbir ay kesişmiyorsa null.
+ * Ay listesi yoksa (eski panel) dönem bloğunun bugünkü kuralı (`period`: `historyProductsShown` ya da Uzaktan'ın
+ * `pushedHistoryBlock` sonucu). Geçmiş satırları AsilPOS ürünlerine karışmaz (ayrı blok; AsilPOS günleri ay listelerinde
+ * yok: liste geçiş gününden önce biter), toplamlar çift saymaz
+ */
+export function historyProductsBlock(
+  kaynak: string,
+  range: { from: string; to: string },
+  period: { block: HistoryProducts; shown: 'tam' | 'kismi' } | null,
+  months: (HistoryMonthProducts & { ok?: boolean })[] | null | undefined,
+): HistoryProductsBlock | null {
+  if (months?.length) {
+    const shown: HistoryMonthProducts[] = [];
+    const eksik: HistoryMonthMissing[] = [];
+    for (const m of [...months].sort((a, b) => (a.ay < b.ay ? -1 : 1))) {
+      if (range.to < m.from || range.from > m.to) continue;
+      if (range.from > m.from || range.to < m.to) eksik.push({ ay: m.ay, from: m.from, to: m.to, neden: 'aralik' });
+      else if (m.ok === false) eksik.push({ ay: m.ay, from: m.from, to: m.to, neden: 'cakisma' });
+      else shown.push(m);
+    }
+    if (!shown.length && !eksik.length) return null;
+    if (!shown.length) return { kaynak, from: eksik[0]!.from, to: eksik.at(-1)!.to, covered: false, eksik };
+    const sum = new Map<string, [string, string, number, number]>();
+    for (const m of shown)
+      for (const [name, size, qty, amount] of m.rows) {
+        const key = `${name}\u0000${size}`;
+        const row = sum.get(key) ?? [name, size, 0, 0];
+        row[2] = Math.round((row[2] + qty) * 1000) / 1000;
+        row[3] += amount;
+        sum.set(key, row);
+      }
+    const view = historyProductsView({ from: shown[0]!.from, to: shown.at(-1)!.to, rows: [...sum.values()] }, kaynak);
+    return { ...view, covered: true, aylar: shown.map((m) => ({ ay: m.ay, from: m.from, to: m.to, tam: m.tam })), ...(eksik.length ? { eksik } : {}) };
+  }
+  if (!period) return null;
+  if (period.shown === 'tam') return { ...historyProductsView(period.block, kaynak), covered: true };
+  return { kaynak, from: period.block.from, to: period.block.to, covered: false };
+}
+
 /**
  * Dönemin geçmişten gelen günleri (Raporlar'ın notu): kaynak, gün sayısı, ilk ve son gün; indirimi bilinmeyen (yalnız
  * föyden gelen) gün varsa sayısı. Yoksa null
@@ -309,7 +436,10 @@ export function historySpan(days: { date: string; kaynak?: string; indirimBilinm
  * geçer (ayrıntısı tam: indirim, ciro dışı, KDV, Z); ürün bloğu lafmaliyet'inki, yoksa elle yüklenenin. Kaynak adı
  * lafmaliyet günü varsa onunki. `at` iki kaydın anlarının büyüğü (değişince Uzaktan'a yeniden gider). İkisi de boşsa null
  */
-export function mergeHistory(manual: Pick<HistoryStore, 'kaynak' | 'at' | 'gunler' | 'urunler'> | null | undefined, ladmin: Pick<HistoryStore, 'kaynak' | 'at' | 'gunler' | 'urunler'> | null | undefined): HistoryStore | null {
+export function mergeHistory(
+  manual: Pick<HistoryStore, 'kaynak' | 'at' | 'gunler' | 'urunler' | 'urunlerAylik'> | null | undefined,
+  ladmin: Pick<HistoryStore, 'kaynak' | 'at' | 'gunler' | 'urunler' | 'urunlerAylik'> | null | undefined,
+): HistoryStore | null {
   const a = manual?.gunler?.length ? manual : null;
   const b = ladmin?.gunler?.length ? ladmin : null;
   if (!a && !b) return null;
@@ -317,12 +447,16 @@ export function mergeHistory(manual: Pick<HistoryStore, 'kaynak' | 'at' | 'gunle
   for (const d of a?.gunler ?? []) byDate.set(d.date, d);
   for (const d of b?.gunler ?? []) byDate.set(d.date, d);
   const urunler = validProducts(b?.urunler) ?? validProducts(a?.urunler);
+  // Ay listeleri de lafmaliyet'inki; yoksa elle yüklenenin (bugün Merkez göndermez)
+  const ladminAylik = validMonths(b?.urunlerAylik);
+  const urunlerAylik = ladminAylik.length ? ladminAylik : validMonths(a?.urunlerAylik);
   return {
     v: 1,
     kaynak: b ? b.kaynak || HISTORY_SOURCE : a!.kaynak || HISTORY_SOURCE_UNKNOWN,
     at: Math.max(a?.at ?? 0, b?.at ?? 0),
     gunler: [...byDate.values()].sort((x, y) => (x.date < y.date ? -1 : 1)),
     ...(urunler ? { urunler } : {}),
+    ...(urunlerAylik.length ? { urunlerAylik } : {}),
   };
 }
 

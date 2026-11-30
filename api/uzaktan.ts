@@ -25,7 +25,7 @@ import { kurulumAnahtari, merkez, type Release, requestUpdateNow, withdrawLinked
 import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
-import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryProducts, historyProductsShown, historyProductsView, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedProducts } from '../shared/gecmis.js';
+import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
 import type { PatronStats } from '../shared/today-stats';
 import { type CheckRow, crossPayIn, type ItemListRow, mergeChecks, mergeOdenmez, mergePlatforms, mergeRows, prepFrom, reportStatsDates, type StatsDayReport, type StatsPatron, statsFromReports, sumOffDevice } from '../shared/remote-calc.js';
 import { CSV_TYPES, type CsvType, csvRows, toCsv } from '../shared/report-csv.js';
@@ -1545,7 +1545,7 @@ export interface HistoryBlock {
 }
 
 /** Raporlar › Ciro (`summaryReport`) günlük özetlerden. `prev`: kıyas döneminin günleri; `hist`: geçmişin ürün listesi */
-export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], nowMs: number, today: string, hist: HistoryBlock | null = null) {
+export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], nowMs: number, today: string, hist: HistoryProductsBlock | null = null) {
   const sum = (f: (d: DayRep) => number) => days.reduce((a, d) => a + f(d), 0);
   const netSales = sum((d) => d.s.rev);
   const receipts = sum((d) => d.s.receipts);
@@ -1609,7 +1609,7 @@ export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], now
     avgCheck: receipts ? Math.round(netSales / receipts) : 0,
     guests,
     // Geçmiş cironun ürün listesi dönemin hepsini kapsıyorsa satılan ürüne o da girer (Ürünler sekmesinin ayrı bloğu)
-    itemsSold: sum((d) => d.s.items) + (hist?.shown === 'tam' ? historyProductsView(hist.block, hist.kaynak).qty : 0),
+    itemsSold: sum((d) => d.s.items) + (hist?.covered ? hist.qty : 0),
     tips: sum((d) => d.s.tips),
     ...(offDevice ? { offDevice } : {}),
     // Satışı olmayan (yalnız platform kaydı taşıyan, `n: 0`) gün kasadaki gibi gün listesine girmez. Geçmiş ciro günü
@@ -1695,7 +1695,7 @@ export function sumHourly(range: Range, days: DayRep[]) {
  * Raporlar › Ürünler (`productReport`, maliyetsiz): kategori ve personel adı en yeni günden. Geçmiş cironun ürün listesi
  * AsilPOS ürünlerine karışmaz (indirim öncesi, dönem bloğu): ayrı `history` alanında
  */
-export function sumProducts(range: Range, days: DayRep[], cat?: Record<string, string>, hist: HistoryBlock | null = null) {
+export function sumProducts(range: Range, days: DayRep[], cat?: Record<string, string>, hist: HistoryProductsBlock | null = null) {
   const rows = new Map<string, { key: string; name: string; size: string; category: string; qty: number; revenue: number; complimentary: number; voided: number }>();
   for (const d of days) {
     for (const [key, name, size, category, qty, revenue, comp, voided] of d.prod) {
@@ -1731,11 +1731,12 @@ export function sumProducts(range: Range, days: DayRep[], cat?: Record<string, s
   };
 }
 
-/** Ürünler'in geçmiş bloğu: dönemi kapsıyorsa satırlarıyla, yalnız bir kısmını kapsıyorsa not (blok günlere bölünemez) */
-export function historyProducts(hist: HistoryBlock | null) {
-  if (!hist) return {};
-  if (hist.shown === 'tam') return { history: { ...historyProductsView(hist.block, hist.kaynak), covered: true } };
-  return { history: { kaynak: hist.kaynak, from: hist.block.from, to: hist.block.to, covered: false } };
+/**
+ * Ürünler'in geçmiş bloğu (shared/gecmis.ts `historyProductsBlock`, kasayla aynı): dönemi ya da ayları kapsıyorsa
+ * satırlarıyla, yalnız bir kısmını kapsıyorsa not (liste günlere bölünemez)
+ */
+export function historyProducts(hist: HistoryProductsBlock | null) {
+  return hist ? { history: hist } : {};
 }
 
 /** Raporlar › Personel (`staffReport`) */
@@ -1813,8 +1814,9 @@ function validDay(d: unknown): d is DayRep {
     (x.kaynak === undefined || (typeof x.kaynak === 'string' && x.kaynak.length > 0 && x.kaynak.length <= 40)) &&
     (x.zText === undefined || (typeof x.zText === 'string' && x.zText.length <= 40)) &&
     (x.indirimBilinmiyor === undefined || x.indirimBilinmiyor === true) &&
-    // Geçmiş gününün taşıdığı dönem ürün listesi (kasanın lafmaliyet'ten aldığı ModPOS listesi)
-    (x.urunler === undefined || (x.kaynak !== undefined && validPushedProducts(x.urunler)))
+    // Geçmiş gününün taşıdığı dönem ürün listesi (kasanın lafmaliyet'ten aldığı ModPOS listesi) ve ayının listesi
+    (x.urunler === undefined || (x.kaynak !== undefined && validPushedProducts(x.urunler))) &&
+    (x.urunlerAy === undefined || (x.kaynak !== undefined && validPushedMonth(x.urunlerAy) && x.date.slice(0, 7) === x.urunlerAy.ay))
   );
 }
 
@@ -2154,20 +2156,56 @@ async function serveReports(path: string, url: URL, demo: Snapshot | null, shop:
   const days = byDate(fillHistory(dates, parsed<DayRep>(raws.slice(0, dates.length)), history, today, make));
   const prev = byDate(fillHistory(prevDates, parsed<DayRep>(raws.slice(dates.length, dates.length + prevDates.length)), history, today, make));
   const extras = parsed<RemoteDayExtra>(raws.slice(dates.length + prevDates.length));
-  return reportOf(kind, url, r, days, prev, extras, nowMs, today, live?.cat, true, historyBlock(r, days, store?.urunler ? store : null, today));
+  return reportOf(kind, url, r, days, prev, extras, nowMs, today, live?.cat, true, historyBlock(r, days, store?.urunler || store?.urunlerAylik?.length ? store : null, today));
 }
 
 /**
- * Geçmiş cironun ürün listesi bu dönemde nasıl görünür. Blok önce kasanın ittiği ModPOS günlerinden (lafmaliyet'in
- * listesi, `pushedHistoryBlock`), yoksa buluttaki elle yüklenmiş kayıttan gelir; bloğun günlerinin hepsi raporda geçmiş
- * günü olarak duruyorsa tam, değilse not
+ * Geçmiş cironun ürün listesi bu dönemde nasıl görünür (kural shared/gecmis.ts `historyProductsBlock`, kasayla aynı).
+ * Önce kasanın ittiği ModPOS günlerinden: ay ay listeler (`pushedHistoryMonths`; yeni kasa ve yeni panel), yoksa dönem
+ * bloğu (`pushedHistoryBlock`); ikisi de yoksa buluttaki elle yüklenmiş kayıttan. Bloğun ya da ayın günlerinin hepsi
+ * raporda geçmiş günü olarak duruyorsa tam, değilse not
  */
-function historyBlock(r: Range, days: DayRep[], store: { kaynak: string; gunler: HistoryDay[]; urunler?: HistoryProducts } | null, today: string): HistoryBlock | null {
+function historyBlock(r: Range, days: DayRep[], store: { kaynak: string; gunler: HistoryDay[]; urunler?: HistoryProducts; urunlerAylik?: HistoryMonthProducts[] } | null, today: string): HistoryProductsBlock | null {
   const pushed = pushedHistoryBlock(r, days);
-  if (pushed) return pushed;
-  if (!store?.urunler) return null;
-  const shown = historyProductsShown(store.urunler, r, store.gunler.filter((d) => d.date < today), days);
-  return shown ? { kaynak: store.kaynak, block: store.urunler, shown } : null;
+  const months = pushedHistoryMonths(days);
+  if (months) return historyProductsBlock(months.kaynak, r, pushed, months.months);
+  if (pushed) return historyProductsBlock(pushed.kaynak, r, pushed, null);
+  if (!store?.urunler && !store?.urunlerAylik?.length) return null;
+  const history = store.gunler.filter((d) => d.date < today);
+  const shown = store.urunler ? historyProductsShown(store.urunler, r, history, days) : null;
+  const storeMonths = store.urunlerAylik?.map((m) => ({ ...m, ok: historyProductsShown(m, r, history, days) === 'tam' }));
+  return historyProductsBlock(store.kaynak, r, store.urunler && shown ? { block: store.urunler, shown } : null, storeMonths);
+}
+
+/**
+ * Kasanın ittiği geçmiş günlerinin ay listeleri (server/sync/cloud-reports.ts `historyDayReport`, `urunlerAy`): ayın
+ * listesindeki her geçmiş günü ayı, aralığı ve ayın giden geçmiş günü sayısını (`n`) taşır, satırları yalnız biri. Ay
+ * başına en yeni günün işareti geçer; ay ancak aynı aralığı taşıyan `n` gün raporda duruyor ve satırlı gün de
+ * aralarındaysa `ok` (biri gidemediyse ya da AsilPOS günüyle değiştiyse ay o günü de sayardı). Dönemde işaret taşıyan gün
+ * yoksa null (eski kasa ya da eski panel: dönem bloğunun kuralı)
+ */
+export function pushedHistoryMonths(days: DayRep[]): { kaynak: string; months: (HistoryMonthProducts & { ok: boolean })[] } | null {
+  const latest = new Map<string, DayRep>();
+  for (const d of days) {
+    const a = d.kaynak ? d.urunlerAy : undefined;
+    if (!a) continue;
+    const cur = latest.get(a.ay);
+    if (!cur || d.at > cur.at) latest.set(a.ay, d);
+  }
+  if (!latest.size) return null;
+  let kaynak = '';
+  let kaynakAt = -Infinity;
+  const months: (HistoryMonthProducts & { ok: boolean })[] = [];
+  for (const [ay, top] of latest) {
+    const { from, to, tam, n } = top.urunlerAy!;
+    if (top.at > kaynakAt) [kaynak, kaynakAt] = [top.kaynak!, top.at];
+    const same = days.filter((d) => d.kaynak && d.urunlerAy?.ay === ay && d.urunlerAy.from === from && d.urunlerAy.to === to);
+    let rows: HistoryProducts['rows'] | null = null;
+    let rowsAt = -Infinity;
+    for (const d of same) if (d.urunlerAy!.rows && d.at > rowsAt) [rows, rowsAt] = [d.urunlerAy!.rows, d.at];
+    months.push({ ay, from, to, tam, rows: rows ?? [], ok: same.length >= n && rows != null });
+  }
+  return { kaynak, months };
 }
 
 /**
@@ -2191,7 +2229,7 @@ export function pushedHistoryBlock(r: Range, days: DayRep[]): HistoryBlock | nul
   return { kaynak: latest.kaynak!, block: { from, to, rows: rows ?? [] }, shown: full ? 'tam' : 'kismi' };
 }
 
-function reportOf(kind: string, url: URL, r: Range, days: DayRep[], prev: DayRep[], extras: RemoteDayExtra[], nowMs: number, today: string, cat?: Record<string, string>, remote = false, hist: HistoryBlock | null = null): Response {
+function reportOf(kind: string, url: URL, r: Range, days: DayRep[], prev: DayRep[], extras: RemoteDayExtra[], nowMs: number, today: string, cat?: Record<string, string>, remote = false, hist: HistoryProductsBlock | null = null): Response {
   // Dönemin bir kısmı uzakta saklanmıyor (kasa yalnız son 400 günü iter): her JSON yanıt en eski günü taşır, sayfa
   // "uzakta yalnız … sonrası var" der. 422 değil: dönemin kalan kısmı yine işe yarar
   const avail = remote && r.from < oldestRemoteDay(today) ? oldestRemoteDay(today) : null;

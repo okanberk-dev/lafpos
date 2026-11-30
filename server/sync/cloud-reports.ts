@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gzip } from 'node:zlib';
 import { and, eq, gte, isNull, lt, lte } from 'drizzle-orm';
-import { type HistoryDay, type HistoryProducts, historyReport, type PushedHistoryProducts } from '@shared/gecmis';
+import { type HistoryDay, type HistoryMonthProducts, type HistoryProducts, historyReport, type PushedHistoryMonth, type PushedHistoryProducts } from '@shared/gecmis';
 import type { ItemListRow } from '@shared/remote-calc';
 import { REMOTE_REPORT_DAYS, REMOTE_SHOP, type RemoteDayExtra, type RemoteDayReport, type RemoteReportPush } from '@shared/remote-reports';
 import { addDays, businessDayStartMs } from '@shared/time';
@@ -327,15 +327,46 @@ export function historyBlockOf(hist: HistoryIn | null): PushedBlock | null {
 }
 
 /**
- * Geçmiş gününün Uzaktan'a giden raporu (`historyReport`). Bloğun dönemindeki gün dönemi ve gün sayısını taşır
- * (`PushedHistoryProducts`); satırlar yalnız `carrier` gününde (liste her gün anahtarında kopyalanmaz)
+ * Ay ay ürün listelerinin Uzaktan'a gidişi (yeni panel; dönem bloğunun kuralı ay başına): ay, ayın aralığındaki geçmiş
+ * günü sayısı (`n`) ve satırları taşıyacak gün (`carrier`: ayın aralığındaki son giden geçmiş günü). Aralığında giden gün
+ * olmayan ay (400 günden eski ya da günleri AsilPOS'un) gitmez. Boyut: ay başına en çok 500 satır, satırlar ayın yalnız
+ * bir gün anahtarında (tests/modpos-urunler-aylik.test.ts gün raporunun bulut sınırının altında kaldığını ölçer)
  */
-export function historyDayReport(h: HistoryDay, kaynak: string, pushed: PushedBlock | null, now: number): RemoteDayReport {
-  const report = { ...historyReport(h, kaynak), at: now };
-  if (!pushed || h.date < pushed.block.from || h.date > pushed.block.to) return report;
-  const { from, to, rows } = pushed.block;
-  const urunler: PushedHistoryProducts = h.date === pushed.carrier ? { from, to, n: pushed.n, rows } : { from, to, n: pushed.n };
-  return { ...report, urunler };
+export interface PushedMonthBlock {
+  block: HistoryMonthProducts;
+  n: number;
+  carrier: string;
+}
+export function historyMonthsOf(hist: HistoryIn | null): PushedMonthBlock[] {
+  const out: PushedMonthBlock[] = [];
+  for (const m of hist?.urunlerAylik ?? []) {
+    const inBlock = (d: HistoryDay) => d.date >= m.from && d.date <= m.to;
+    const n = hist!.inRange.filter(inBlock).length;
+    const carrier = hist!.days.filter(inBlock).at(-1)?.date;
+    if (n && carrier) out.push({ block: m, n, carrier });
+  }
+  return out;
+}
+
+/**
+ * Geçmiş gününün Uzaktan'a giden raporu (`historyReport`). Bloğun dönemindeki gün dönemi ve gün sayısını taşır
+ * (`PushedHistoryProducts`); satırlar yalnız `carrier` gününde (liste her gün anahtarında kopyalanmaz). Ay listesi varsa
+ * gün kendi ayınınkini de aynı kuralla taşır (`urunlerAy`; yalnız ekleme, eski Uzaktan yok sayar)
+ */
+export function historyDayReport(h: HistoryDay, kaynak: string, pushed: PushedBlock | null, now: number, months: PushedMonthBlock[] = []): RemoteDayReport {
+  let report: RemoteDayReport = { ...historyReport(h, kaynak), at: now };
+  if (pushed && h.date >= pushed.block.from && h.date <= pushed.block.to) {
+    const { from, to, rows } = pushed.block;
+    const urunler: PushedHistoryProducts = h.date === pushed.carrier ? { from, to, n: pushed.n, rows } : { from, to, n: pushed.n };
+    report = { ...report, urunler };
+  }
+  const month = months.find((m) => h.date >= m.block.from && h.date <= m.block.to);
+  if (month) {
+    const { ay, from, to, tam, rows } = month.block;
+    const urunlerAy: PushedHistoryMonth = h.date === month.carrier ? { ay, from, to, tam, n: month.n, rows } : { ay, from, to, tam, n: month.n };
+    report = { ...report, urunlerAy };
+  }
+  return report;
 }
 
 /** Gönderim; bulutun saklamadığı günler (sınırı aştı) döner */
@@ -398,6 +429,7 @@ export async function reportTick(opts: { backfill?: boolean; now?: number } = {}
     // Önceki bakışta geçmiş günü olarak gidip artık kayıtta olmayan tarih: o tarihin AsilPOS raporu, yoksa boş gün gider
     const histGone = new Set(histDirty ? (st.historyDates ?? []).filter((d) => !histByDate.has(d) && d >= oldest && d < today) : []);
     const block = historyBlockOf(hist);
+    const months = historyMonthsOf(hist);
     const dates = [...new Set([...liveDates, ...batch, ...histDue, ...histGone, ...removedDue])].filter((d) => d >= oldest && d <= today);
     // Boş tur (canlı bakışın sırası gelmedi, tarama bitti): veritabanına yazılmaz
     if (!dates.length && st.sweptAt === sweptBefore && !histDirty) return { sent: 0, queued: st.queue.length };
@@ -406,7 +438,7 @@ export async function reportTick(opts: { backfill?: boolean; now?: number } = {}
       const h = histByDate.get(date);
       // Sıra: geçmiş ciro günü, AsilPOS günü; ikisi de yoksa ve tarih kasada silindiyse ya da daha önce gönderildiyse
       // boş gün (bulutta eski rapor kalmasın). Gerçek günü ya da geçmiş günü olan tarih hiç boşaltılmaz
-      const report = h ? historyDayReport(h, hist!.kaynak, block, now) : (buildDayReport(date, now) ?? (histGone.has(date) || removed.has(date) || st.sent[date] ? emptyDayReport(date, now) : null));
+      const report = h ? historyDayReport(h, hist!.kaynak, block, now, months) : (buildDayReport(date, now) ?? (histGone.has(date) || removed.has(date) || st.sent[date] ? emptyDayReport(date, now) : null));
       if (!report) continue;
       const hash = dayHash(report);
       if (st.sent[date] !== hash) changed.push({ date, hash, report });
