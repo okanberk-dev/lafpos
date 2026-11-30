@@ -234,6 +234,11 @@ export interface PublicSettings {
   sizeLabels: { M: string; L: string };
   requireDayOpen: boolean;
   /**
+   * Banknot banknot sayım (kaç tane 200'lük, 100'lük…): açıkken Gün sonu, Kasa föyü ve Vardiya devri adet adet sayımı
+   * da sunar. Varsayılan kapalı: her yerde yalnız toplam nakit girilir, sunucu banknot adedi beklemez ve saklamaz
+   */
+  banknoteCount: boolean;
+  /**
    * Kapanış saati ("SS:DD", İstanbul saati); null: kapalı. Gün açıkken kapanışa 30 dakika kala gün sonu yetkisi olanın
    * ekranında sağ altta "Gün sonu al" bildirimi çıkar (src/components/ClosingReminder.tsx). 05:00'ten önceki saat ertesi
    * güne düşer (gece yarısını aşan kapanış; `closingAtMs`)

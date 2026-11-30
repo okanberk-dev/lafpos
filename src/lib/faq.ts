@@ -76,10 +76,10 @@ const ENTRIES: Entry[] = [
     question: 'Gün sonunu (Z) nasıl alırım?',
     // Kör kasada sunucu Z özetini göndermez (server/routes/cash.ts): kasa yalnız "Gün kapandı" bildirimini gösterir
     answer: (c) =>
-      `[[Kasa]] ekranında [[Gün sonu (Z)]]’ye basın. Pencerenin başında [[Kayda geçecekler]] ayrıntılı gün sonunun neyi kaydettiğini söyler (satışlar, ödeme türleri, kasa hareketleri, sayım); sonra [[Gün sonu adımları]]’nı sırayla yapın: açık adisyon kalmasın (açık adisyonlar pencerenin başında listelenir; dokunup açın ya da ${c.can('siparis.al') ? '[[Hepsini kapat]] ile onaylayıp topluca kapatın: boşlar silinir, ürünlüler iptal ya da ödenmez olur' : 'yetkili birine kapattırın'}), banka POS’unun ve yemek kartı cihazlarının slip toplamlarını girin, ${c.can('kasa.hareket') ? 'unutulan harcama ya da teslimi aynı pencereden [[Harcama ekle]] ve [[Teslim ekle]] ile girin, ' : ''}çekmecedeki nakdi sayın, sonra [[Günü kapat]]. Kapanış saati ayarlıysa kapanışa 30 dakika kala sağ altta [[Gün sonu al]] bildirimi çıkar ve bu cihazda bir kez kısa bir uyarı sesi çalar; AsilPOS Uzaktan kuruluysa patronun telefonuna da bildirim gider. ${
+      `[[Kasa]] ekranında [[Gün sonu (Z)]]’ye basın; gün sonu üç adımdır. Açık adisyon varsa önce o listelenir: dokunup açın ya da ${c.can('siparis.al') ? '[[Hepsini kapat]] ile onaylayıp topluca kapatın (boşlar silinir, ürünlüler iptal ya da ödenmez olur)' : 'yetkili birine kapattırın'}. [[Kasayı say]]: çekmecedeki bütün nakdi (akşam teslim edilecek para da dahil) sayıp toplamı yazın, kart slibi ve yemek kartı toplamlarını girin${c.can('kasa.hareket') ? '; unutulan harcama ya da teslimi [[Harcama ekle]] ve [[Teslim ekle]] ile girin' : ''}. Şimdi sayılamıyorsa [[Şimdi sayamıyorum]]. [[Devredecek nakit]]: yarına kasada kalacak tutarı ya da [[Teslim edilen nakit]]’i yazın, öteki kendiliğinden dolar; teslim varsa [[Kime]]’yi seçin, teslim gün sonuyla birlikte kaydedilir. Sonra özeti okuyup [[Günü kapat]]; fark büyükse nedeni sorulur. Teslim varsa [[Teslim fişini yazdır]] ile imzalı fiş basılır. Kapanış saati ayarlıysa kapanışa 30 dakika kala sağ altta [[Gün sonu al]] bildirimi çıkar ve bu cihazda bir kez kısa bir uyarı sesi çalar; AsilPOS Uzaktan kuruluysa patronun telefonuna da bildirim gider. ${
         seesCash(c)
-          ? 'Ayrıntılı Z raporu ekranda açılır, özeti üstte; Yazdır ile basılır.'
-          : 'Rolünüzde kör kasa açık: gün kapanınca Z numarası bildirimde yazar, Z raporu ve sayım farkı yöneticinin ekranında görünür.'
+          ? 'Gün kapanınca özet ve katlı ayrıntılı Z raporu ekranda açılır; [[Z fişini yazdır]] ile basılır.'
+          : 'Rolünüzde kör kasa açık: gün kapanınca kendi sayımınız ve teslim görünür, Z raporu ve sayım farkı yöneticinin ekranında.'
       } Bilgisayarı sonra en az 10 dakika açık ve internete bağlı bırakın: güncellemeler gün sonundan sonra kendiliğinden kurulur.`,
   },
   {
@@ -126,7 +126,7 @@ const ENTRIES: Entry[] = [
     show: any('kasa.hareket'),
     question: 'Kasadan para çıkınca ya da kasaya para girince ne yapmalıyım?',
     answer: (c) =>
-      `[[Kasa]] ekranında masraf için [[Harcama]], patrona ya da bankaya verilen nakit için [[Teslim]], bozuk para gibi eklenen nakit için [[Kasaya giriş]]’e basın; tutarı ve açıklamayı yazın. Teslimde paranın kime verildiğini [[Kime]]’den seçin (Banka ya da Başka da olur); Z raporu teslimi kişi kişi döker. Gün sonunda unutulan harcama ve teslim, pencere kapanmadan gün sonu penceresindeki [[Harcama ekle]] ve [[Teslim ekle]] ile de girilir. Her hareket denetim kaydına yazılır${seesCash(c) ? ', beklenen nakde işlenir' : ''} ve gün sonunda Asil yönetim paneline satır satır gider.`,
+      `[[Kasa]] ekranında masraf için [[Harcama]], patrona ya da bankaya verilen nakit için [[Teslim]], bozuk para gibi eklenen nakit için [[Kasaya giriş]]’e basın; tutarı ve açıklamayı yazın. Teslimde paranın kime verildiğini [[Kime]]’den seçin (Banka ya da Başka da olur); Z raporu teslimi kişi kişi döker. Gün sonunda unutulan harcama ve teslim, pencere kapanmadan gün sonunun [[Kasayı say]] adımındaki [[Harcama ekle]] ve [[Teslim ekle]] ile de girilir; akşam teslimi [[Devredecek nakit]] adımında gün sonuyla birlikte yazılır. Her hareket denetim kaydına yazılır${seesCash(c) ? ', beklenen nakde işlenir' : ''} ve gün sonunda Asil yönetim paneline satır satır gider.`,
   },
 
   // ——— Satış ve ödeme

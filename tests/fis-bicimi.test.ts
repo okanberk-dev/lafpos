@@ -202,10 +202,10 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
 
   it('fiş adları 80 mm’de tek satır; banka kıyas başlığı da (panelin kâğıt okuyucusu başlığı tek satırda arar)', async () => {
     const source = read('src/lib/print.tsx');
-    const titles = ['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z 99999', 'ARA RAPOR (X)', 'BANKA GÜN SONU · PAVO', 'DENEME FİŞİ'];
+    const titles = ['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z 99999', 'ARA RAPOR (X)', 'BANKA GÜN SONU · PAVO', 'DENEME FİŞİ', 'TESLİM FİŞİ · Z 99999'];
     // Yeni bir fiş adı eklenirse buraya da eklensin
     for (const t of titles) expect(source, t).toContain(t.replace(' 99999', ' ${zNo}'));
-    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(4);
+    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(5);
     expect(source.match(/className="rc-title"/g)).toHaveLength(2);
     for (const t of titles) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);
     // Dar kâğıtta ad sözcük arasından kırılır: en uzun sözcük sığar

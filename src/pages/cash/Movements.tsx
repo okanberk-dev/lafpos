@@ -5,9 +5,10 @@ import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 
 /**
- * Kasa hareketlerinin ortak parçaları: Kasa sayfasının listesi (`MovementsCard`), gün sonu penceresinin "Kasa
- * hareketleri" bölümü (`DayCloseSummary`) ve Z raporu aynı satırı çizer. Hareketin kaydı tek yerde: Kasa sayfasının
- * hareket penceresi (`POST /cash/movements`); gün sonu penceresi onu açar, ikinci bir kayıt yolu yoktur.
+ * Kasa hareketlerinin ortak parçaları: Kasa sayfasının listesi (`MovementsCard`), gün sonu akışının "Kasa hareketleri"
+ * bölümü (`MovesBlock`) ve Z raporu aynı satırı çizer. Hareketin kaydı tek servis işlevinde (`addCashMovement`): Kasa
+ * sayfasının hareket penceresi (`POST /cash/movements`; gün sonu penceresi onu açar) ve gün sonunun teslimi (`POST
+ * /cash/day/close` `handover`, kapanışla aynı işlemde, aynı yetki ve denetim). Ayrı bir kayıt yolu yoktur.
  */
 export type MoveKind = 'harcama' | 'teslim' | 'giris';
 export interface Movement {

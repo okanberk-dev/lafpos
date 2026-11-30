@@ -73,6 +73,43 @@ export function auditOpeningAttempt(t: Tx, actor: Actor, fx: Effects, e: Opening
   });
 }
 
+/** Gün sonunda kör kasiyerin gördüğü metin: tutar ve yön yok (açılıştaki `OPENING_REASON_BLIND` gibi) */
+export const CLOSE_REASON_BLIND = 'Sayımınız beklenenden farklı; yeniden sayın ya da nedenini yazın';
+
+/**
+ * Gün sonunda büyük farkın nedeni istenir (gün sonu akışı, `askReason`): sayılan, beklenenden en az kasa farkı alarmı
+ * (`alertCashDiffKurus`) kadar farklıysa ve not boşsa gün kapanmaz. Kör kasiyer tutar ve yön görmez; rakam gören farkı
+ * görür. Açılıştaki `OpeningReasonRequired` kalıbı: ret işlemin içinde (gün ve aynı işlemdeki teslim geri alınır),
+ * denemenin denetim kaydı ayrı işlemde (`auditCloseAttempt`)
+ */
+export class CloseReasonRequired extends HttpError {
+  constructor(
+    public readonly counted: number,
+    public readonly expected: number,
+    public readonly zNo: number,
+    public readonly blind: boolean,
+  ) {
+    const diff = counted - expected;
+    super(422, blind ? CLOSE_REASON_BLIND : `Kasa ${signedDiffText(diff)}; nedenini yazın`, 'close_reason_required', blind ? undefined : { expected, diff });
+  }
+}
+
+/**
+ * Nedeni eksik gün sonu denemesi denetime yazılır (gün kapanmadı): kör kasiyer beklenen tutarı deneyerek bulmaya
+ * çalışırsa her deneme patronun uyarılarına düşer. Rakam gören kullanıcının denemesi bilgi önemindedir
+ */
+export function auditCloseAttempt(t: Tx, actor: Actor, fx: Effects, e: CloseReasonRequired) {
+  const diff = e.counted - e.expected;
+  fx.audit(t, {
+    userId: actor.user.id,
+    action: 'day.close_attempt',
+    severity: e.blind ? 'uyari' : 'info',
+    amount: e.counted,
+    message: `${actor.user.name} gün sonu almayı denedi (Z ${e.zNo}): kasada kalan ${tl(e.counted)}, beklenen ${tl(e.expected)} (${signedDiffText(diff)}); neden yazılmadığı için kapanmadı`,
+    data: { counted: e.counted, expected: e.expected, diff, blind: e.blind },
+  });
+}
+
 /** Kasa bilgisayarının saati geride görünürken gün açılmaz (internetsiz, yerel denetim) */
 export const CLOCK_BEHIND_TEXT = 'Kasa bilgisayarının tarihi ya da saati yanlış görünüyor; bilgisayarın saatini düzeltip yeniden deneyin';
 
@@ -604,7 +641,8 @@ export function closedToday(t: Tx | DB): DayRow | null {
  * Gün sonu. `actor` null: kasada kişi yok (otomatik ya da uzaktan gün sonu); kapanış ve adisyonun `closedBy`'ı boş kalır
  * (personel tablosuna bağlı). `system`: kişisiz kapanışı kimin istediği ("Uzaktan (e-posta)", `uzaktan`): denetim kaydı
  * onun adıyla yazılır, yoksa "Otomatik gün sonu". Uzaktan gün sonu zamanlanmış kapanışla karışıyordu (inceleme, 23 Kas
- * 2026)
+ * 2026). `opts.askReason` (gün sonu akışı gönderir; eski istemci, uzaktan ve otomatik gün sonu göndermez): kasada kişi
+ * varken sayılan beklenenden kasa farkı alarmı kadar farklıysa ve not boşsa `CloseReasonRequired` (422)
  */
 export function closeDay(
   t: Tx,
@@ -612,6 +650,7 @@ export function closeDay(
   fx: Effects,
   input: { countedCash: number | null; cashCounts?: Record<string, number> | null; note?: string | null },
   system?: { userId: string; name: string },
+  opts?: { askReason?: boolean },
 ): DayRow {
   if (actor) needDirect(actor, 'kasa.gun');
   const by = actor?.user ?? system ?? null;
@@ -638,6 +677,11 @@ export function closeDay(
   // Açık kalan online siparişler sitenin; Z'ye girmezler, gün kapandıktan sonra da aşamaları güncellenebilir
   const summary = computeSummary(t, day);
   const diff = counted == null ? null : counted - summary.expectedCash;
+  const threshold = getSettings().alertCashDiffKurus;
+  // Eşik ayarda 0 olabilir: tutan kasada neden istenmesin; açılıştaki gibi en az ₺1 farkta sorulur
+  if (actor && opts?.askReason && counted != null && diff != null && Math.abs(diff) >= Math.max(threshold, OPENING_REASON_MIN) && !input.note?.trim()) {
+    throw new CloseReasonRequired(counted, summary.expectedCash, day.zNo, !seesCashNumbers(actor.user));
+  }
   const now = Date.now();
   summary.countedCash = counted;
   summary.cashDiff = diff;
@@ -656,7 +700,6 @@ export function closeDay(
     })
     .where(eq(schema.businessDays.id, day.id))
     .run();
-  const threshold = getSettings().alertCashDiffKurus;
   fx.audit(t, {
     userId: byId,
     action: 'day.close',
@@ -671,10 +714,19 @@ export function closeDay(
 }
 
 /**
+ * Banknot banknot sayım (Yönetim › Ayarlar › Kasa ve gün; `banknoteCount`, varsayılan kapalı): kapalıyken her yerde
+ * (gün sonu, kasa föyü, vardiya devri) yalnız toplam nakit girilir; sunucu banknot adedi beklemez, gelen adedi
+ * denetlemez ve saklamaz (eski sekmeden gelen döküm toplamla çelişen kayıt bırakmasın). Açıkken bugünkü kural
+ */
+const banknotesOn = () => getSettings().banknoteCount;
+
+/**
  * Banknot dökümü sayılan nakdi tutmalı (vardiya sayımındaki gibi): föy penceresi kaydedilmiş adetlerle açılır, toplamı
  * tutmayan döküm sayılanla çelişen bir gün kaydı bırakırdı. `notes` banknotun kuruş değeri → adet; sıfırlar sayılmaz.
+ * Banknot sayımı kapalıyken denetlenmez (`banknotesOn`)
  */
 function checkBanknotes(notes: Record<string, number>, counted: number) {
+  if (!banknotesOn()) return;
   const positive = Object.entries(notes).filter(([, n]) => n > 0);
   const fromNotes = positive.reduce((a, [k, n]) => a + Number(k) * n, 0);
   if (positive.length && fromNotes !== counted) {
@@ -688,7 +740,7 @@ function checkBanknotes(notes: Record<string, number>, counted: number) {
  */
 function closeCounts(input: Record<string, number> | null | undefined, counted: number | null): Record<string, number> | null {
   if (!input) return null;
-  if (counted == null) return Object.fromEntries(Object.entries(input).filter(([k]) => !k.startsWith('b:')));
+  if (counted == null || !banknotesOn()) return Object.fromEntries(Object.entries(input).filter(([k]) => !k.startsWith('b:')));
   checkBanknotes(Object.fromEntries(Object.entries(input).filter(([k]) => k.startsWith('b:')).map(([k, n]) => [k.slice(2), n])), counted);
   return input;
 }
@@ -735,7 +787,8 @@ type ShiftCountRow = typeof schema.shiftCounts.$inferSelect;
 
 /**
  * Vardiya kasa sayımı (gün içinde kasiyer değişirken): devreden kasayı sayar, o anki beklenen nakit (ara rapor) ve
- * fark saklanır. Kasa hareketi değildir: beklenen nakdi, Z'yi ve gün sonu sayımını değiştirmez; lafmaliyet'e gitmez.
+ * fark saklanır. Kasa hareketi değildir: beklenen nakdi, Z'yi ve gün sonu sayımını değiştirmez; Asil yönetim paneline
+ * gün sonu gövdesinde kişisiz gider (`shiftCounts`: an, sayılan, beklenen, fark, onaylı mı; kişi adı gitmez).
  * Devralan kendi PIN'ini girerse (`approverPin`) devir iki kişilik onaylanır; devralan seçilmediyse PIN'in sahibidir.
  * Fark gün sonu sayımıyla aynı eşikte uyarı ya da alarm yazar.
  */
@@ -748,7 +801,8 @@ export function recordShiftCount(
   needDirect(actor, 'kasa.gun');
   const day = requireCurrentDay(t);
   const counted = Math.max(0, Math.trunc(input.countedCash));
-  const notes = Object.fromEntries(Object.entries(input.banknotes ?? {}).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.trunc(n)]));
+  // Banknot sayımı kapalıyken döküm alınmaz ve denetlenmez (`banknotesOn`): yalnız toplam
+  const notes = banknotesOn() ? Object.fromEntries(Object.entries(input.banknotes ?? {}).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.trunc(n)])) : {};
   const fromNotes = Object.entries(notes).reduce((a, [k, n]) => a + Number(k) * n, 0);
   if (Object.keys(notes).length && fromNotes !== counted) {
     throw new HttpError(422, `Banknotların toplamı (${tl(fromNotes)}) sayılan tutarla (${tl(counted)}) aynı değil`, 'validation');
@@ -852,7 +906,8 @@ export function recordCount(
   summary.countedCash = counted;
   summary.cashDiff = diff;
   const counts: Record<string, number> = {};
-  for (const [k, v] of Object.entries(input.banknotes ?? {})) counts[`b:${k}`] = Math.max(0, Math.trunc(v));
+  // Banknot sayımı kapalıyken döküm saklanmaz (`banknotesOn`): yalnız toplam
+  if (banknotesOn()) for (const [k, v] of Object.entries(input.banknotes ?? {})) counts[`b:${k}`] = Math.max(0, Math.trunc(v));
   for (const [k, v] of Object.entries(input.methodCounts ?? {})) counts[`m:${k}`] = Math.max(0, Math.trunc(v));
   // Not gönderilmezse (ya da null) kalır; gönderilen metin yerine geçer, boş metin notu siler (föy kayıtlı notla açılır)
   const note = input.note == null ? day.note : input.note.trim() || null;

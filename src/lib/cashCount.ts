@@ -36,6 +36,60 @@ export function closeDayBody(count: CountResult, later: boolean, note: string) {
 }
 
 /**
+ * Gün sonu akışının "Devredecek nakit" adımı: sayılan bütün nakit iki bağlı alana bölünür, "Teslim edilen nakit" ve
+ * "Kasada kalan (yarına devreden)". Hangisi yazılırsa öteki ondan hesaplanır, toplamı hep sayılandır (saf; test:
+ * tests/gun-sonu-sade.test.ts). Yazılan tutar sayılandan büyükse öteki 0 olur ve hata söylenir (`splitError`)
+ */
+export function keepFromHandover(total: number, handover: number): number {
+  return Math.max(0, total - Math.max(0, handover));
+}
+export function handoverFromKeep(total: number, keep: number): number {
+  return Math.max(0, total - Math.max(0, keep));
+}
+
+/**
+ * "Kasada kalan"ın önerisi: sabahki açılış nakdi (yarına aynı kadar kalsın; sahibin sözü, 30 Kasım 2026: akşam bırakılan
+ * tutar her gün aynı değil, yalnız öneri). Açılış sayılandan büyükse sayılanın tamamı
+ */
+export function suggestedKeep(total: number, openingCash: number): number {
+  return Math.max(0, Math.min(total, openingCash));
+}
+
+/** Devir adımının hatası: yazılan tutar eksiyse ya da sayılandan büyükse (kalan ya da teslim), yoksa null */
+export function splitError(total: number, keep: number, handover: number): string | null {
+  // Eksi tutar özette eksi kalan gösterir, gövde ise sıfıra sıkıştırırdı: onaylanan ile yazılan ayrışmasın
+  if (keep < 0 || handover < 0) return 'Tutar eksi olamaz';
+  if (keep > total) return 'Kalacak tutar sayılandan fazla olamaz';
+  if (handover > total) return 'Teslim edilen nakit sayılandan fazla olamaz';
+  return null;
+}
+
+/** Gün sonu teslim alıcısı: hesap (kimliği), Banka ya da elle yazılan ad */
+export type CloseRecipient = { recipientUserId: string } | { recipientName: string };
+
+/**
+ * Gün sonu akışının isteği (`POST /cash/day/close`). `total`: çekmecede sayılan bütün nakit (null: "Şimdi sayamıyorum",
+ * gün sayımsız kapanır). `keep`: yarına kasada kalan; `countedCash` budur (yarının devri, panele `counted_cash`), aradaki
+ * fark `handover` olarak kapanışla aynı işlemde teslim yazılır. Banknot adedi yalnız teslim yokken ve banknot sayımı
+ * açıkken gider: teslimde döküm kalanla tutmaz (sunucu 422 verirdi). Slip tutarları her durumda. `askReason`: büyük
+ * farkta neden sunucuda zorunlu
+ */
+export function closeFlowBody(o: { total: number | null; keep: number; count: CountResult; banknotes: boolean; recipient: CloseRecipient | null; note: string }) {
+  const counted = o.total != null;
+  const keep = counted ? Math.min(Math.max(0, o.keep), o.total!) : 0;
+  const handover = counted ? o.total! - keep : 0;
+  const notes = counted && handover === 0 && o.banknotes ? Object.entries(o.count.banknotes).filter(([, n]) => n > 0).map(([k, n]) => [`b:${k}`, n] as const) : [];
+  const methods = Object.entries(o.count.methodCounts).map(([k, v]) => [`m:${k}`, v] as const);
+  return {
+    countedCash: counted ? keep : null,
+    cashCounts: Object.fromEntries([...notes, ...methods]),
+    note: o.note.trim() || null,
+    ...(handover > 0 ? { handover: { amount: handover, ...(o.recipient ?? {}) } } : {}),
+    askReason: true as const,
+  };
+}
+
+/**
  * Kaydedilmiş sayım (`b:` banknot adedi, `m:` ödeme türünün sayılan tutarı) föy penceresinin sayımına: düzeltme boş
  * föyle değil, girilenle açılır. Sayımsız kapanan günün banknotları gelmez (sayaç boş, "Sayılmadı"); toplamı tutmayan
  * banknotlar da gelmez, sayım toplam tutarla açılır: Sayılan ile adetler hep birbirini tutar.

@@ -38,6 +38,9 @@ export const PUBLIC_DEFAULTS: PublicSettings = {
   quickCash: [10000, 20000, 50000, 100000, 200000],
   sizeLabels: { M: 'Orta', L: 'Büyük' },
   requireDayOpen: true,
+  // Banknot banknot sayım varsayılan kapalı (sahibin isteği, 30 Kasım 2026): kurulu kasalar (Marina, Tuzla) ve yeni
+  // kurulum yalnız toplam nakitle sayar; Yönetim › Ayarlar › Kasa ve gün'den açılır
+  banknoteCount: false,
   // Kapanış saati hatırlatması varsayılan kapalı: patron ya da müdür Yönetim › Ayarlar › Gün sonu ve Z'den açar
   closingTime: null,
   kitchenWarnMinutes: 7,

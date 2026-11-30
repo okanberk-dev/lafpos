@@ -211,6 +211,20 @@ Son güncelleme: 30 Kasım 2026.
   ve nedeni Geçmiş'e yazılır; uzaktan toplu kapatma yok (kasada kişi yokken iptal ya da ödenmez kimin adına, kimin
   onayıyla yazılacağı sahibin kararı). Yapılacaksa aynı servis (`closeOpenCheck`) uzaktan isteyenin adıyla çağrılır, liste
   komut yanıtında tutarsız gider.
+- **30 Kasım 2026: gün sonu üç adımda (KT1, PR açık; birleşmedi).** Sahibin onayladığı tasarım
+  (`~/Downloads/lafmaliyet-ekler/kt1-teslim-devir-tasarim.md` §5 PR1, EK, EK 2): "Kasayı say → Devredecek nakit → Günü
+  kapat"; teslim sayılandan türetilir, "Teslim edilen nakit" ile "Kasada kalan" bağlı, teslim kapanışla aynı işlemde
+  (`handover`), büyük farkta neden (`askReason`, kör kasiyere tutarsız), sayımsız kapanış açık, sonuçta özet ve imzalı
+  teslim fişi. Banknot banknot sayım ayarı (Yönetim › Ayarlar › Kasa ve gün) varsayılan kapalı: Marina ve Tuzla yalnız
+  toplam nakitle sayar. Marina'da (Pavo) kart slibi elle istenmez; Tuzla'da (Beko) Z ve fotoğraf hatırlatması. Panel
+  gövdesi değişmedi, göç yok (`docs/02-PLAN.md` "Gün sonu üç adımda", `docs/03-ENTEGRASYON.md` §4.6,
+  `tests/gun-sonu-sade.test.ts`). **Kafede bakılacak:** ilk gün sonunda teslimli kapanış (teslim fişi fiş yazıcısından
+  çıkıyor mu, imza yeri yeterli mi), Tuzla'da Beko Z hatırlatmasının görünmesi; basılı rehber
+  (`~/Downloads/Gun-Sonu-Rehberi.html`) `DAY_CLOSE_STEPS`'in yeni sırasıyla yeniden basılmalı. **Panel payı (ayrı küçük
+  iş):** kasa gün sonunu gönderdiğinde Kasa raporunda Z fotoğrafının eksik olduğunun panelde görünüp görünmediği bu
+  depodan doğrulanamadı; görünmüyorsa panelde not. **Sonraki (tasarım §5 PR2):** sayımsız kapanan günün sayımı
+  Kasa'dan ("Sayımı şimdi gir"), Vardiya devri "Kasayı devret". **KT2 (ayrı, mali cihaz):** Beko'ya AsilPOS'tan Z
+  komutu gönderilebiliyor mu, önce salt okur keşif.
 - **28 Kasım 2026: seçili menü satırı üstüne gelinince kaybolmaz.** Sahibin bildirimi (Tuzla kasası, dokunmatik): Yönetim'in
   alt menüsünde açık sayfanın satırı (ve adisyonda seçili kategori) üstüne gelinince görünmüyordu. Sütun düzenindeki
   hover kuralı zemini açık renge çeviriyor, yazı seçilinin beyazında kalıyordu; dokunmatikte dokunulan satırda hover

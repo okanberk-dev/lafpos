@@ -153,35 +153,27 @@ describe('Gün sonu penceresinden gider: arayüz', () => {
   const move = (over: Partial<Move>): Move => ({ id: over.description ?? 'm', kind: 'harcama', amount: 12550, description: 'Buz (market)', userName: 'Kasa', createdAt: Date.UTC(2026, 10, 28, 17, 40), ...over });
   const MOVES = [move({}), move({ id: 't', kind: 'teslim', amount: 20000, description: 'Akşam teslimi', recipientName: 'Patron' })];
 
-  it('"Harcama ekle" ve "Teslim ekle" yalnız hareket yetkisiyle; günün satırları (kim, ne, kime, tutar) karoların altında', async () => {
-    const { DayCloseSummary } = (await load('src/pages/cash/DayCloseSummary.tsx')) as { DayCloseSummary: FC<Props> };
-    const withAdd = renderToStaticMarkup(createElement(DayCloseSummary, { summary: null, movements: MOVES, shiftCounts: [], lafmaliyet: true, onAdd: () => {} }));
+  it('"Harcama ekle" ve "Teslim ekle" yalnız hareket yetkisiyle; günün satırları (kim, ne, kime, tutar) Kasayı say adımında', async () => {
+    const { MovesBlock } = (await load('src/pages/cash/DayCloseSummary.tsx')) as { MovesBlock: FC<Props> };
+    const withAdd = renderToStaticMarkup(createElement(MovesBlock, { movements: MOVES, onAdd: () => {} }));
     expect(withAdd).toContain('Harcama ekle');
     expect(withAdd).toContain('Teslim ekle');
     expect(withAdd).toContain('Kasa hareketleri');
     for (const s of ['Buz (market)', 'Akşam teslimi', 'Kime: Patron', tl(12550), tl(20000)]) expect(withAdd, s).toContain(s);
-    const noAdd = renderToStaticMarkup(createElement(DayCloseSummary, { summary: null, movements: [], shiftCounts: [], lafmaliyet: false }));
+    const noAdd = renderToStaticMarkup(createElement(MovesBlock, { movements: [] }));
     expect(noAdd).not.toContain('Harcama ekle');
     expect(noAdd).not.toContain('Teslim ekle');
     expect(noAdd).toContain('Bugün kasa hareketi girilmedi');
   });
 
-  it('kör kasa: pencerenin karoları ve yeni liste ciro, beklenen nakit ve ara rapor göstermez', async () => {
-    const { DayCloseSummary } = (await load('src/pages/cash/DayCloseSummary.tsx')) as { DayCloseSummary: FC<Props> };
-    const html = renderToStaticMarkup(createElement(DayCloseSummary, { summary: null, movements: MOVES, shiftCounts: [], lafmaliyet: true, onAdd: () => {} }));
+  it('kör kasa: hareket listesi ciro, beklenen nakit ve ara rapor göstermez; gün sonu adımları beklenen ve farkı yalnız özet varken yazar', async () => {
+    const { MovesBlock } = (await load('src/pages/cash/DayCloseSummary.tsx')) as { MovesBlock: FC<Props> };
+    const html = renderToStaticMarkup(createElement(MovesBlock, { movements: MOVES, onAdd: () => {} }));
     for (const s of ['Beklenen nakit', 'Net ciro', 'Adisyon']) expect(html, s).not.toContain(s);
-  });
-
-  it('rakam gören: "Beklenen nakit" karosu yeni özetle değişir', async () => {
-    const { DayCloseSummary } = (await load('src/pages/cash/DayCloseSummary.tsx')) as { DayCloseSummary: FC<Props> };
-    const z = (await h.ok<{ summary: ZSummary }>('mudur', 'GET', `/cash/days/${dayId}`)).summary;
-    const after = { ...z, expectedCash: z.expectedCash - 5000, cashOut: z.cashOut + 5000 };
-    const a = renderToStaticMarkup(createElement(DayCloseSummary, { summary: z, movements: MOVES, shiftCounts: [], lafmaliyet: false, onAdd: () => {} }));
-    const b = renderToStaticMarkup(createElement(DayCloseSummary, { summary: after, movements: MOVES, shiftCounts: [], lafmaliyet: false, onAdd: () => {} }));
-    expect(a).toContain('Beklenen nakit');
-    expect(a).toContain(tl(z.expectedCash));
-    expect(b).toContain(tl(z.expectedCash - 5000));
-    expect(b).not.toContain(tl(z.expectedCash));
+    // Canlı fark ve özetin beklenen satırı yalnız `summary` varken (kör kasada sunucu özet göndermez)
+    const flow = read('src/pages/cash/DayCloseFlow.tsx');
+    expect(flow).toMatch(/\{summary && d\.totalText !== '' && <LiveDiff /);
+    expect(flow).toMatch(/\{expected != null && \(/);
   });
 
   it('girilmiş sayım yerinde kalır, fark yeni beklenen nakde göre hesaplanır; kör sayımda beklenen ve fark yok', async () => {
@@ -217,11 +209,12 @@ describe('Gün sonu penceresinden gider: arayüz', () => {
     expect(DAY_CLOSE_STEPS[moves].detail).toMatch(/“Harcama ekle” ve “Teslim ekle”/);
   });
 
-  it('tek kayıt yolu: gün sonu penceresi şeridin hareket penceresini açar, ikinci istek yazılmaz; düğmeler yalnız kasa.hareket ile', () => {
+  it('tek kayıt yolu: gün sonu akışı şeridin hareket penceresini açar, ikinci istek yazılmaz; düğmeler yalnız kasa.hareket ile', () => {
     const page = read('src/pages/cash/CashPage.tsx');
-    expect(page).toMatch(/<DayCloseSummary [^>]*onAdd=\{day && can\('kasa\.hareket'\) \? openMove : undefined\}/);
-    const posts = ['src/pages/cash/CashPage.tsx', 'src/pages/cash/DayCloseSummary.tsx', 'src/pages/cash/Movements.tsx'].map((p) => (read(p).match(/'\/cash\/movements'/g) ?? []).length);
-    expect(posts).toEqual([1, 0, 0]);
+    expect(page).toContain("onAdd={day && can('kasa.hareket') ? openMove : undefined}");
+    expect(read('src/pages/cash/DayCloseFlow.tsx')).toMatch(/<MovesBlock movements=\{movements\} onAdd=\{onAdd\}/);
+    const posts = ['src/pages/cash/CashPage.tsx', 'src/pages/cash/DayCloseFlow.tsx', 'src/pages/cash/DayCloseSummary.tsx', 'src/pages/cash/Movements.tsx'].map((p) => (read(p).match(/'\/cash\/movements'/g) ?? []).length);
+    expect(posts).toEqual([1, 0, 0, 0]);
   });
 
   it('e2e taraması gün sonu penceresini ve üstündeki harcama penceresini kör kasada ve rakam görende tarar', () => {
