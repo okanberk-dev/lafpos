@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
+import { subeEtiketiOf, TUMU, type TumuYaniti } from '@shared/uzaktan-sube';
 import { get, setConditionalGets, setShopHeader } from './api';
 import { DOWNLOAD_NAV, DOWNLOAD_PATH, KONTROL_NAV, KONTROL_PATH, MERKEZ_NAV, MERKEZ_PATH } from './download';
 import type { NavItem } from './nav';
@@ -112,6 +112,13 @@ if (REMOTE) {
 }
 
 export const remoteShopsQuery = { queryKey: ['uzaktan', 'dukkanlar'], queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'), staleTime: 5 * 60_000 };
+
+/**
+ * "Tümü"nün sorgusu: şubelerin rakamları ve gün durumu (son sipariş, gün sonu). Şubeden bağımsız değil (şube değişince
+ * sıfırlanır); değişmeyen toplam 304. Patron panelinin "Tümü"sü kendi aralığıyla yoklar (TumuPaneli); Uzaktan yönetim ve
+ * "Tümü"nün şube seçtirdiği ekran yalnız açılınca, odağa dönünce ve bir işlem bitince okur (düzenli yoklama yok)
+ */
+export const tumuQuery = { queryKey: ['uzaktan', 'tumu'], queryFn: () => get<TumuYaniti>('/uzaktan/tumu') };
 
 /** Şube değişince sıfırlanmayan sorgular: şube listesi ve kurulum durumu (şubeden bağımsız) */
 export const shopIndependent = (key: readonly unknown[]) => key[0] === 'uzaktan' && (key[1] === 'dukkanlar' || key[1] === 'kurulum');

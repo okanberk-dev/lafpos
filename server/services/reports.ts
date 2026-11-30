@@ -7,6 +7,7 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { netOfKdv, percentOf, tl } from '@shared/money';
 import { calcOrder, offDeviceTotals, type OrderTotals } from '@shared/order-calc';
 import { PLATFORM_LABEL, PLATFORMS, type PlatformId } from '@shared/platforms';
+import { sonSiparisAni } from '@shared/gun-durumu';
 import { addDays, businessDate, businessDayStartMs, currentBusinessDate, DAY_ROLLOVER_HOUR, fmtDateShort, istanbulParts } from '@shared/time';
 import type { CompKind } from '@shared/types';
 import { db, schema } from '../db/client';
@@ -1031,6 +1032,10 @@ export function patronLive(withCost: boolean, cashNumbers = false) {
     .map((o) => ({ id: o.id, no: o.no, place: o.tableId ? (tables.get(o.tableId) ?? '') : ORDER_TYPE_LABEL[o.type], total: o.total, paid: o.paid, openedAt: o.openedAt, waiter: o.waiterId ? (users.get(o.waiterId) ?? null) : null, billPrinted: !!o.billPrintedAt }))
     .sort((a, b) => a.openedAt - b.openedAt);
 
+  // Şubenin gün durumu (UZ2, shared/gun-durumu.ts): son sipariş, açık günün açılışı ve son kapanan gün; özetteki alanlar
+  // yalnız ekleme (eski Uzaktan atar). Son sipariş bugünün zaten okunan adisyonlarından: ek okuma yok
+  const lastDay = db.select({ closedAt: schema.businessDays.closedAt, zNo: schema.businessDays.zNo, date: schema.businessDays.date }).from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).orderBy(desc(schema.businessDays.closedAt)).limit(1).get();
+
   const since = businessDayStartMs(today);
   const alerts = db
     .select()
@@ -1046,6 +1051,12 @@ export function patronLive(withCost: boolean, cashNumbers = false) {
     now,
     date: today,
     dayOpen: !!openDay,
+    /** Bugünün son siparişi (kapanış anı, dakikaya yuvarlı); null: bugün sipariş yok */
+    lastOrderAt: sonSiparisAni(ds.orders),
+    /** Açık günün açılış anı; gün kapalıysa null */
+    openSince: openDay?.openedAt ?? null,
+    /** Son kapanan iş günü (gün sonu anı, Z no, iş günü); hiç gün kapanmadıysa null */
+    lastDayClose: lastDay?.closedAt != null ? { at: lastDay.closedAt, zNo: lastDay.zNo, date: lastDay.date } : null,
     netSales,
     // Raporlarla aynı ölçüt: tutarı olan kapanmış adisyon (tamamı ikram edilen ortalamayı düşürmez)
     orders: closed.filter((o) => o.total > 0).length,

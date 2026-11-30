@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { Layers } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { useLocation } from 'react-router';
@@ -6,7 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState, FLOAT_CARD, PageLoading } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from '@/lib/download';
-import { useRemoteShops, useShopSwitching } from '@/lib/remote';
+import { tumuQuery, useRemoteShops, useShopSwitching } from '@/lib/remote';
+import { GunSatiri } from './GunSatiri';
 import { useChooseShop } from './RemoteShopPicker';
 
 const TumuPaneli = lazy(() => import('@/pages/patron/TumuPaneli'));
@@ -49,6 +51,10 @@ export function useTumuGate(): ReactNode | null {
 function SubeSecin({ ekran, yonetim }: { ekran: string; yonetim: boolean }) {
   const { shops } = useRemoteShops();
   const choose = useChooseShop();
+  // Uzaktan yönetimde (UZ2) her şubenin son sipariş ve gün sonu saati: yalnız açılınca ve odağa dönünce okunur, yoklama yok;
+  // gelmezse (hata, eski bulut) satırlar yazılmaz, şube seçimi etkilenmez
+  const gun = useQuery({ ...tumuQuery, enabled: yonetim, staleTime: 5 * 60_000, refetchInterval: false, refetchOnWindowFocus: false });
+  const gunSatirlari = yonetim ? (gun.data?.subeler ?? []) : [];
   return (
     <Stage name={ekran} leafLabel={ekran} float>
       <div className="lp-leaf-pad grid grid-cols-[minmax(0,1fr)]">
@@ -65,6 +71,16 @@ function SubeSecin({ ekran, yonetim }: { ekran: string; yonetim: boolean }) {
               </Button>
             ))}
           </span>
+          {gunSatirlari.some((x) => x.gun) && (
+            <ul aria-label="Şubelerin son siparişi ve gün sonu" className="mx-auto mt-4 grid max-w-md gap-2">
+              {gunSatirlari.map((x) => (
+                <li key={x.id}>
+                  <span className="block text-[13px] font-semibold leading-5 text-ink">{subeEtiketiOf(x)}</span>
+                  <GunSatiri gun={x.gun} gunAcik={x.gunAcik} at={x.at} />
+                </li>
+              ))}
+            </ul>
+          )}
         </EmptyState>
       </div>
     </Stage>
