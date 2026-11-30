@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useSearchParams } from 'react-router';
 import type { KomutIstegi, KomutTuru, KontrolPaneli } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
+import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
 import { Badge, EmptyState, ErrorState, FLOAT_CARD, Notice, RAIL_FADE, Skeleton, useRail } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -13,8 +14,8 @@ import { cn } from '@/lib/cn';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
-import { REMOTE, remoteShopsQuery, storedShop } from '@/lib/remote';
-import { subeEtiketiOf } from '@shared/uzaktan-sube';
+import { REMOTE, remoteShopsQuery, storedShop, tumuQuery } from '@/lib/remote';
+import { subeEtiketiOf, type TumuSube } from '@shared/uzaktan-sube';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { confirmLeave } from '@/lib/unsavedGuard';
@@ -69,6 +70,9 @@ export default function KontrolPage() {
   const q = useQuery(kontrolDurumSorgusu);
   const boot = useBoot();
   const shops = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
+  // Kasanın son sipariş ve gün sonu saati (UZ2): "Tümü" okumasıyla (şubeler tek yanıtta); yoklama yok, açılınca, odağa
+  // dönünce ve işlem bitince okunur. Gelmezse satır yazılmaz
+  const gunSorgusu = useQuery({ ...tumuQuery, enabled: REMOTE, staleTime: 30_000, refetchInterval: false });
   const [params, setParams] = useSearchParams();
   const now = useTick(30_000);
   const p = q.data;
@@ -80,6 +84,9 @@ export default function KontrolPage() {
   // Kartın başlığı panelin kasası: birden çok şubede hangi kasaya işlem gideceği burada yazar (seçicinin adıyla)
   const panelSubesi = shops.data?.find((s) => s.id === (p?.kurulum ?? storedShop()));
   const coklu = (shops.data?.length ?? 0) > 1;
+  // Panelin kasasının satırı: kurulum kimliği dükkân kimliğidir; kimlik gelmediyse (eski bulut) tek şubeli kurulumda tek satır
+  const gunSubeleri = gunSorgusu.data?.subeler ?? [];
+  const gunSubesi = gunSubeleri.find((x) => x.id === (p?.kurulum ?? storedShop())) ?? (gunSubeleri.length === 1 ? gunSubeleri[0] : undefined);
   const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
@@ -125,7 +132,11 @@ export default function KontrolPage() {
     const dusen = onceki.current.filter((id) => !simdi.includes(id));
     onceki.current = simdi;
     if (dusen.length) {
-      for (const ms of MENU_YENILE_MS) zamanlar.current.push(setTimeout(() => void qc.invalidateQueries({ queryKey: ['bootstrap'] }), ms));
+      for (const ms of MENU_YENILE_MS) {
+        zamanlar.current.push(setTimeout(() => void qc.invalidateQueries({ queryKey: ['bootstrap'] }), ms));
+        // Gün sonu uygulandıysa kasa özeti bir sonraki itmede getirir: satır da o anlarda yeniden sorulur
+        zamanlar.current.push(setTimeout(() => void qc.invalidateQueries({ queryKey: tumuQuery.queryKey }), ms));
+      }
       for (const id of dusen) sonucuBeklenen.current.add(id);
       // Sonucu hiç gelmeyen (geçmişten taşmış) kimlik birikmesin
       for (const id of [...sonucuBeklenen.current].slice(0, Math.max(0, sonucuBeklenen.current.size - IZLENEN_EN_COK))) sonucuBeklenen.current.delete(id);
@@ -230,7 +241,7 @@ export default function KontrolPage() {
             <div aria-live="polite" className="sr-only">
               {duyuru}
             </div>
-            <KasaKarti panel={p} dukkan={dukkan} now={now} coklu={coklu} />
+            <KasaKarti panel={p} dukkan={dukkan} now={now} coklu={coklu} gun={gunSubesi} />
             {p.demo ? (
               <Notice tone="info" role="note">
                 Örnek görünüm: işlem düğmeleri kapalı. Kafe bağlanınca kasa buradan yönetilir
@@ -299,7 +310,7 @@ export default function KontrolPage() {
 }
 
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
-function KasaKarti({ panel, dukkan, now, coklu }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean }) {
+function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
@@ -316,6 +327,8 @@ function KasaKarti({ panel, dukkan, now, coklu }: { panel: KontrolPaneli; dukkan
               ? joinMeta([online ? 'Kasa çevrimiçi' : `Kasa son görülme ${gorulmeMetni(kasa.sonGorulme, now)}`, kasa.surum ? `Sürüm ${kasa.surum}` : 'Sürüm bilinmiyor', kasa.gunAcik == null ? null : kasa.gunAcik ? 'gün açık' : 'gün kapalı'])
               : 'Kasa henüz Merkez’e bağlanmadı'}
           </p>
+          {/* Son sipariş ve son gün sonu (UZ2): kasa çevrimdışıysa verinin hangi andan olduğu da yazılır */}
+          {gun && <GunSatiri gun={gun.gun} gunAcik={gun.gunAcik} at={gun.at} className="mt-0.5" />}
         </div>
         {durum ? (
           <Badge tone={durum.acik ? 'success' : 'warning'} dot>

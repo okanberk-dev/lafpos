@@ -431,7 +431,10 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
 - **Patron paneli** (sahibin örneği, 22 Kasım 2026: telefonun gruplanmış listesi; `src/pages/patron`). En üstte
   **bugünün cirosu** kartsız, zeminde, ekranın en büyük öğesi (Inter kalın, tablo rakamı; ₺ işareti ve kuruş soluk; boyu
   kabın enine göre, telefonda "₺357" ekranın yarısını doldurur); altında küçük satır "KDV dahil · N adisyon · ortalama ₺X"
-  ve canlılık (nokta ve yazı: "Gün açık · az önce", "3 dk önce", eskiyse "son güncelleme 11:41"). Hemen altında **Kıyas**
+  ve canlılık (nokta ve yazı: "Gün açık · az önce", "3 dk önce", eskiyse "son güncelleme 11:41"). Onun altında tek küçük
+  soluk satır (`GunSatiri`, UZ2): "Son sipariş 22:41 · Gün sonu: 23:12 · Z 3" ya da "· Gün açık · 19:05'ten beri" (altında
+  önceki gün sonu); kasa susmuşsa amber ikinci satır "Kafeden son veri 22:50 · bilgi eski olabilir"; aynı satır "Tümü"
+  şube satırında, Uzaktan yönetimin kasa kartında. Hemen altında **Kıyas**
   kartı: başlık satırı solda "Kıyas · 11:40 itibarıyla" (gün kapandıysa "Kıyas · gün sonu"), sağda soluk canlılık; ince
   ayraçlı satırlar "Dün", "Geçen hafta bugün", "Geçen ay bugün": solda soluk etiket, sağda yarı kalın tutar (aynı saate
   kadar) ve **değişim hapı** (tam yuvarlak, yumuşak zemin; düşüş ok aşağı ve "%63,4", artış ok yukarı ve "+%83,1"). O gün

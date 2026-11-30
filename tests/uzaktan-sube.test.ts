@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signedHeaders } from '../server/lib/signature';
 import { anahtarImzaMetni, durumParmakIzi, KOMUT_TURLERI, type KontrolDurumu, type KontrolPaneli, type NabizKontrolYaniti } from '../shared/kontrol';
+import { gunSatirlari } from '../shared/gun-durumu';
 import { ROLE_DEFAULTS } from '../shared/permissions';
 import { subeDurumu, subeRakamlari, TUMU, type TumuSube, tumuToplami, type TumuYaniti } from '../shared/uzaktan-sube';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
@@ -318,5 +319,98 @@ describe('Tümü hesabı (shared/uzaktan-sube.ts)', () => {
     expect(subeRakamlari({ date: '2026-11-29', netSales: 100.5, orders: 2 })).toBeNull();
     expect(subeRakamlari({ netSales: 100, orders: 2 })).toBeNull();
     expect(subeRakamlari({ date: '2026-11-29', netSales: 100, orders: 2 })).toMatchObject({ oc: 0, ot: 0 });
+  });
+});
+
+describe('şubenin gün durumu: son sipariş, gün sonu (UZ2; shared/gun-durumu.ts)', () => {
+  const at = (iso: string) => Date.parse(`${iso}+03:00`);
+  let n = 0;
+  /** Her itme bir öncekinden yeni (eski özet yenisini ezmez); patron özeti kasanın alanlarıyla */
+  const gunItme = (shop: string, sube: string, o: { gunAcik: boolean; net?: number; extra?: object }) =>
+    itme(
+      shop,
+      ozet({
+        at: Date.now() + 10_000 * ++n,
+        sube,
+        net: o.net ?? 100_000,
+        adisyon: 5,
+        gunAcik: o.gunAcik,
+        patron: { now: Date.now(), date: '2026-11-30', dayOpen: o.gunAcik, netSales: o.net ?? 100_000, orders: 5, avgCheck: 20_000, open: { count: 0, total: 0 }, ...o.extra },
+      }),
+    );
+  const tumu = async () => (await call<TumuYaniti>('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU })).body.subeler;
+  const satir = (id: string, subeler: TumuYaniti['subeler'], now: number) => {
+    const s = subeler.find((x) => x.id === id)!;
+    return gunSatirlari(s.gun, { gunAcik: s.gunAcik, now, at: s.at, bag: 'canli' });
+  };
+
+  it('Tuzla ve Marina ayrı: her şubenin kendi son siparişi, gün sonu ve açılışı; "Tümü"de iki satır', async () => {
+    // Marina (A): gün açık, 09:30'dan beri; son sipariş 23:05; önceki gün sonu 29 Kas 23:58, Z 41
+    expect((await gunItme(A, 'Marina', { gunAcik: true, extra: { lastOrderAt: at('2026-11-30T23:05:00'), openSince: at('2026-11-30T09:30:00'), lastDayClose: { at: at('2026-11-29T23:58:00'), zNo: 41, date: '2026-11-29' } } })).status).toBe(200);
+    // Köşk (B): gün kapalı, bugün sipariş yok değil: son sipariş 22:41; gün sonu 23:12, Z 3
+    expect((await gunItme(B, 'Köşk', { gunAcik: false, extra: { lastOrderAt: at('2026-11-30T22:41:00'), openSince: null, lastDayClose: { at: at('2026-11-30T23:12:00'), zNo: 3, date: '2026-11-30' } } })).status).toBe(200);
+    const rows = await tumu();
+    expect(rows.find((x) => x.id === A)!.gun).toEqual({ so: at('2026-11-30T23:05:00'), ac: at('2026-11-30T09:30:00'), gs: { at: at('2026-11-29T23:58:00'), z: 41, d: '2026-11-29' } });
+    expect(rows.find((x) => x.id === B)!.gun).toEqual({ so: at('2026-11-30T22:41:00'), ac: null, gs: { at: at('2026-11-30T23:12:00'), z: 3, d: '2026-11-30' } });
+    const now = at('2026-11-30T23:30:00');
+    expect(satir(A, rows, now)).toEqual({ ana: "Son sipariş 23:05 · Gün açık · 09:30'dan beri", onceki: 'Önceki gün sonu: 29 Kas 23:58 · Z 41', eski: null });
+    expect(satir(B, rows, now)).toEqual({ ana: 'Son sipariş 22:41 · Gün sonu: 23:12 · Z 3', onceki: null, eski: null });
+    // Yanıt yalnız bu üç alanı taşır; kör kasa ve maliyet yok
+    expect(JSON.stringify(rows)).not.toMatch(/expected|counted|margin|cost|offDevice|netSales/);
+  });
+
+  it('bugün sipariş yok (null) ayrı bilgidir; kasa bilmiyorsa (eski kasa) parça yok', async () => {
+    await gunItme(B, 'Köşk', { gunAcik: true, extra: { lastOrderAt: null, openSince: at('2026-12-01T09:00:00'), lastDayClose: { at: at('2026-11-30T23:12:00'), zNo: 3, date: '2026-11-30' } } });
+    let rows = await tumu();
+    expect(rows.find((x) => x.id === B)!.gun).toMatchObject({ so: null });
+    expect(satir(B, rows, at('2026-12-01T09:20:00'))?.ana).toBe("Bugün sipariş yok · Gün açık · 09:00'dan beri");
+    // Eski kasa: yalnız gün sonu kartı (lastClose); son sipariş ve açılış alanı hiç gelmez
+    await gunItme(B, 'Köşk', { gunAcik: false, extra: { lastClose: { date: '2026-11-30', zNo: 3, closedAt: at('2026-11-30T23:12:00'), netSales: 1, receipts: 1, payments: [], cash: null } } });
+    rows = await tumu();
+    const g = rows.find((x) => x.id === B)!.gun!;
+    expect(g).toEqual({ gs: { at: at('2026-11-30T23:12:00'), z: 3, d: '2026-11-30' } });
+    expect(satir(B, rows, at('2026-11-30T23:30:00'))?.ana).toBe('Gün sonu: 23:12 · Z 3');
+    // Hiçbirini göndermeyen eski kasa: gun null, satır yok; öbür şube etkilenmez
+    await gunItme(B, 'Köşk', { gunAcik: true });
+    rows = await tumu();
+    expect(rows.find((x) => x.id === B)!.gun).toBeNull();
+    expect(satir(B, rows, Date.now())).toBeNull();
+    expect(rows.find((x) => x.id === A)!.gun).toMatchObject({ so: at('2026-11-30T23:05:00') });
+  });
+
+  it('eski kayıt (sürüm kaydında g yok) ve bozuk g satırı bozmaz: gun null', async () => {
+    const hash = JSON.parse(store.get(`${REDIS_ONEKI}surum`)!) as Record<string, string>;
+    const eski = JSON.parse(hash[A]!) as Record<string, unknown>;
+    delete eski.g;
+    hash[A] = JSON.stringify(eski);
+    hash[B] = JSON.stringify({ ...JSON.parse(hash[B]!), g: { so: 'dün', gs: { at: 'x' }, ac: -4 } });
+    store.set(`${REDIS_ONEKI}surum`, JSON.stringify(hash));
+    const res = await call<TumuYaniti>('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU });
+    expect(res.status).toBe(200);
+    expect(res.body.subeler.map((x) => x.gun)).toEqual([null, null]);
+    expect(res.body.toplam.ciro).toBeGreaterThan(0);
+  });
+
+  it('Upstash bütçesi: yeni alanlar komut sayısını artırmaz (itme ve Tümü yoklaması aynı komutlar), kayıt küçük kalır', async () => {
+    const ekstra = { lastOrderAt: at('2026-11-30T21:00:00'), openSince: at('2026-11-30T09:30:00'), lastDayClose: { at: at('2026-11-29T23:58:00'), zNo: 41, date: '2026-11-29' } };
+    // İçerik değişti (ciro): özet yazılır; alanlar olsa da olmasa da komutlar aynı
+    log.length = 0;
+    await gunItme(A, 'Marina', { gunAcik: true, net: 200_001, extra: ekstra });
+    const yeni = log.map((c) => c.cmd);
+    log.length = 0;
+    await gunItme(A, 'Marina', { gunAcik: true, net: 200_002 });
+    expect(log.map((c) => c.cmd)).toEqual(yeni);
+    expect(yeni).toEqual(['HMGET', 'SET', 'HSET']);
+    // Nabız (içerik aynı, yeni an): özet yeniden yazılmaz, yalnız sürüm; alanlar varken de
+    await gunItme(A, 'Marina', { gunAcik: true, net: 200_003, extra: ekstra });
+    log.length = 0;
+    expect((await gunItme(A, 'Marina', { gunAcik: true, net: 200_003, extra: ekstra })).body).toMatchObject({ ok: true, unchanged: true });
+    expect(log.map((c) => c.cmd)).toEqual(['HMGET', 'HSET']);
+    const kayit = JSON.parse((JSON.parse(store.get(`${REDIS_ONEKI}surum`)!) as Record<string, string>)[A]!) as { g?: unknown };
+    expect(kayit.g).toBeTruthy();
+    expect(JSON.stringify(kayit.g).length).toBeLessThan(160);
+    log.length = 0;
+    await call('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU });
+    expect(log.filter((c) => !c.key.startsWith(`${REDIS_ONEKI}uye:`)).map((c) => c.cmd)).toEqual(['HGETALL', 'MGET']);
   });
 });

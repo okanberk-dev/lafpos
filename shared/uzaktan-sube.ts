@@ -7,6 +7,7 @@
  * açık hesap; kuruş) toplamıdır. Ortalama adisyon kasadaki kuralla (`server/services/reports.ts` patron: ciro / adisyon,
  * yuvarlanmış) toplamlardan. Kör kasa ve maliyet alanları buraya hiç girmez (yalnız patron panelinin herkese açık üç rakamı).
  */
+import type { SubeGunu } from './gun-durumu.js';
 
 /** "Tümü" seçimi: dükkân başlığında (`x-laf-dukkan`) ve adreste (`?sube=tumu`). Kurulum kimliği kalıbına uymaz (24 onaltılık) */
 export const TUMU = 'tumu';
@@ -53,6 +54,11 @@ export interface TumuSube {
   gunAcik: boolean;
   /** Patron panelinin rakamları; özet eski biçimdeyse ya da hiç gelmediyse null */
   rakam: SubeRakamlari | null;
+  /**
+   * Gün durumu (son sipariş, son gün sonu ve Z no, açık günün açılışı; shared/gun-durumu.ts): satırın altındaki küçük satır.
+   * Eski bulut göndermez, eski kasanın özetinde yok ya da kısmi: yoksa satır gösterilmez
+   */
+  gun?: SubeGunu | null;
   /** Merkez'in bildiği son nabız, kurulu sürüm ve derleme; Merkez'de kayıt yoksa null */
   sonGorulme: number | null;
   surum: string | null;

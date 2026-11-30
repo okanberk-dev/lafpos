@@ -330,6 +330,18 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       itmesi (en geç 5-15 dk) yazar, o arada şube "rakam gelmedi". "Tümü"nün yoklaması sürüm kaydı (HGETALL) ve Merkez
       kaydı ile nabzı (tek MGET), büyük özet okunmaz; yanıt içerik özetiyle etiketli (değişmediyse 304). Açılış verisi
       "Tümü"de kimliğe göre ilk şubeden (sabit). Kasa `tumu` adında dükkân yazamaz (400).
+    - **Gün durumu: son sipariş ve gün sonu** (UZ2, 1 Aralık 2026; `shared/gun-durumu.ts`, `src/components/GunSatiri.tsx`,
+      `tests/gun-durumu*.test.ts`): her şubenin satırının altında "Son sipariş 22:41 · Gün sonu: 23:12 · Z 3" ya da "Gün açık ·
+      19:05'ten beri" (`docs/UZAKTAN-YONETIM.md`). Kasanın patron özetine yalnız ekleme üç alan girer (`patronLive`:
+      `lastOrderAt`, `openSince`, `lastDayClose`; gün sonu kartı `lastClose` zaten vardı); bulut itmede `s` gibi özetten
+      çıkarıp sürüm kaydına `g` olarak yazar (`so`, `gs`, `ac`; en çok ~100 bayt), "Tümü" yanıtında `gun`. **Bütçe değişmez:**
+      itmede ek komut yok (HMGET, SET, HSET / nabızda HMGET, HSET; `tests/uzaktan-sube.test.ts`), "Tümü" yoklaması aynı iki
+      komut; kasanın itme sıklığı aynı, çünkü `lastOrderAt` yalnız bir adisyon kapanınca değişir (ciro, adisyon ve saat
+      dizisi o anda zaten değişir) ve dakikaya yuvarlıdır; iptal, açık adisyon ve boş kapanış özeti değiştirmez
+      (`tests/gun-durumu-kasa.test.ts`). Uzaktan yönetim sayfası ve "Tümü"nün şube seçtirdiği ekran satırı için "Tümü"
+      sorgusunu yalnız açılışta, odağa dönünce ve işlem bitince okur (düzenli yoklama yok). Eski kasa alanları göndermez:
+      yalnız bildiği parça (`lastClose`'tan gün sonu) görünür, hiç yoksa satır yok; eski Uzaktan alanı atar, kayıtta `g`
+      olmayan şube "gun: null". Yeni alan yalnız ekleme: iki yönde uyumlu.
     - **Seçici listesi** son yazımı yedi günden eski dükkânı göstermez (özeti zaten düşmüştür: Merkez'e bağlanmadan
       önceki `default` ya da kaldırılmış kasa).
 

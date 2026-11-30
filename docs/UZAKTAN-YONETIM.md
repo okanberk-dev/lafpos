@@ -21,6 +21,17 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   ürünü kasada Yönetim › Ürünler'den geri açılır. Kasa uyguladıktan sonra satır, liste yenilenene dek "Uygulandı; liste
   birazdan yenilenir" der. Kasa bu sürümde değilse düğmeler kapalı ("Kasanın sürümü
   bu işlemi bilmiyor"), bulut da göndermez.
+- **Son sipariş ve gün sonu saati** (UZ2): Uzaktan yönetimin üstündeki kasa kartında, Patron panelinde ve Patron
+  panelinin "Tümü" ekranında her şubenin satırının altında küçük bir satır: **"Son sipariş 22:41 · Gün sonu: 23:12 · Z 3"**.
+  Gün açıksa **"Son sipariş 22:41 · Gün açık · 19:05'ten beri"** ve altında **"Önceki gün sonu: 30 Kas 23:12 · Z 3"**;
+  bugün sipariş yoksa **"Bugün sipariş yok"**. Saatler İstanbul saatiyle; bugünse yalnız saat, değilse tarihle ("30 Kas
+  23:12"). Tuzla ile Marina ayrı satırdır; "Tümü" seçiliyken (Patron paneli ve yönetimin şube seçtiren ekranı) iki satır
+  görünür. Son sipariş bugünün iş gününün son kapanan adisyonudur (kapanış anı): iptal edilen, birleştirilen ve açık
+  adisyon sayılmaz; online (site) siparişi ve paket platformu siparişi kapanınca sayılır (sitede iptal ya da iade edileni
+  sayılmaz). Kasa uzun süredir veri göndermediyse (gün açıkken 10 dakika, kapalıyken yarım saat) satır bilginin hangi
+  andan olduğunu yazar: **"Kafeden son veri 22:50 · bilgi eski olabilir"**. Bilgi yoksa (kasa bu sürümde değil) satır
+  görünmez ya da yalnız kasanın bildiği parçayı yazar (gün sonu). Veri kasanın zaten ittiği özetten gelir, yeni düzenli
+  istek yoktur (`docs/07-UZAKTAN-ERISIM.md` §4 "Gün durumu").
 - Değişiklik kasaya en geç **5 dakika** içinde ulaşır (kasa zaten 5 dakikada bir Merkez'e uğruyor; yeni yoklama yok).
   Bir komut aldıktan sonra kasa 10 dakika boyunca dakikada bir uğrar: art arda değişiklikler beklemez. Ekranda her
   işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür; bekleyen işlem iptal edilebilir.
