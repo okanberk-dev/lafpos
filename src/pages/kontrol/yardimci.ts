@@ -262,6 +262,67 @@ export function niyetKilidi(neden: string | null, karar: SonNiyet): string | nul
 }
 
 /**
+ * Birden çok satıra eşlenen bekleyen işlemlerin kimlikleri. Geçmiş satırı ürün kimliği taşımaz, istek özetteki adla
+ * eşlenir (`hedefBulucu`, `kasaUrunuIsleri`, `gizliUrunIsleri`): aynı özet adlı iki satır (iki kategoride "Limonata",
+ * iki "Boy" grubunda "Büyük", ilk 60 karakteri aynı iki ad, aynı adlı gizli ve görünür ürün) aynı isteği paylaşır.
+ * Paylaşılan istek satırın düğmesiyle iptal edilmez (öteki satırın isteği olabilir): kuyrukta kalır, gerekiyorsa yalnız bu
+ * satırın kimliğiyle ters istek gider; iptali Geçmiş'te. `eslesmeler`: [satırın anahtarı (`urun:<id>`), işleri]
+ */
+export function paylasilanIsler(eslesmeler: Iterable<readonly [string, readonly Pick<KontrolGecmisi, 'id'>[]]>): Set<string> {
+  const satirlar = new Map<string, Set<string>>();
+  for (const [anahtar, isler] of eslesmeler) for (const { id } of isler) satirlar.set(id, (satirlar.get(id) ?? new Set<string>()).add(anahtar));
+  return new Set([...satirlar].filter(([, s]) => s.size > 1).map(([id]) => id));
+}
+
+/**
+ * Menü sekmesinin paylaşılan istekleri: Satışta ve tükendi'nin satırları (`bekleyenHaritasi`), yalnız kasada satılanlar
+ * (`kasaUrunuIsleri`) ve kasada gizli ürünler (`gizliUrunIsleri`) birlikte; aynı adlı gizli ürünün "Geri koy"u görünür
+ * ürünün "Satışa aç"ıyla aynı özeti taşır
+ */
+export function menuPaylasilan(bekleyen: Map<string, BekleyenIs[]>, kuyruk: KontrolGecmisi[], boot: Pick<BootstrapDTO, 'products' | 'categories'>): Set<string> {
+  const urun = <K>(m: Map<string, K[]>) => [...m].map(([id, ks]) => [`urun:${id}`, ks] as const);
+  const gizli = boot.products.filter((p) => p.hidden).map((p) => ({ id: p.id, ad: p.name }));
+  return paylasilanIsler([...[...bekleyen].map(([a, isler]) => [a, isler.map((i) => i.komut)] as const), ...urun(kasaUrunuIsleri(kuyruk, kasaUrunleri(boot))), ...urun(gizliUrunIsleri(kuyruk, gizli))]);
+}
+
+/** Paylaşılan isteğin (`paylasilanIsler`) satırdaki notu: dokunmak öteki satırın isteğini çekmez */
+export const PAYLASILAN_NOTU = 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider';
+
+/** Menüyü düzenle'deki Geri al'ın kararı (kasa ürünü ve kasada gizli ürün satırı) */
+export interface GeriAlKarari<K> {
+  /** Kuyruktan çekilecekler (kendi ya da sahipse herkesin isteği; başka satırla paylaşılmayan) */
+  iptal: K[];
+  /** İptal edilemeyenler: tersi (`tersVar`) yeni istekle kuyruğa girer */
+  ters: K[];
+  /** Düğme kapalıysa nedeni (satırda yazılır) */
+  kilit: string | null;
+}
+
+/**
+ * Menüyü düzenle'de bekleyen istekli satırın Geri al'ı (`sonNiyet`in düğmeli hâli). İptal edilebilen istek kuyruktan
+ * çekilir; başkasının (yalnız sahip iptal eder) ya da başka satırla paylaşılan istek kuyrukta kalır ve tersi gider. Tersi
+ * zaten gönderilmişse (`tersGitti`) ya da geriye yalnız tersi olmayan (düzenleme) istek kalırsa düğme kapanır ve nedeni
+ * döner; örnek görünümde ve izleyicide de. `tersNeden`: ters isteğin gönderilemediği neden (`islemNedeni`)
+ */
+export function geriAlKarari<K extends Pick<KontrolGecmisi, 'id' | 'kim'>>(
+  p: Pick<KontrolPaneli, 'ben' | 'demo'>,
+  isler: K[],
+  o: { paylasilan?: Set<string>; tersVar: (k: K) => boolean; tersNeden?: string | null; tersGitti?: boolean },
+): GeriAlKarari<K> {
+  const genel = iptalNedeni(p);
+  if (genel) return { iptal: [], ters: [], kilit: genel };
+  const ayri = (k: K) => !o.paylasilan?.has(k.id);
+  const iptal = isler.filter((k) => !iptalNedeni(p, k) && ayri(k));
+  const ters = isler.filter((k) => !iptal.includes(k));
+  // Ters istek zaten kuyrukta: kasa almış olduğu için iptali 409 alan istek de listede durur, ikinci ters istek birikmesin
+  if (o.tersGitti) return { iptal: [], ters: [], kilit: 'Geri alma isteği gönderildi; kasa ikisini sırayla uygular' };
+  if (iptal.length || !ters.length) return { iptal, ters, kilit: null };
+  const tersiz = ters.find((k) => !o.tersVar(k));
+  if (tersiz && !ters.some(o.tersVar)) return { iptal, ters, kilit: ayri(tersiz) ? (iptalNedeni(p, tersiz) ?? 'Bu istek geri alınamaz') : 'Aynı adlı başka ürünün isteği olabilir: Geçmiş’ten iptal edin' };
+  return { iptal, ters, kilit: o.tersNeden ?? null };
+}
+
+/**
  * Bekleyen işlemin satırdaki notu. Kasa çevrimiçiyse yalnız geri alma; çevrimdışıysa işlemin ne zamana dek geçerli
  * olduğu da (kasa `KOMUT_OMRU_MS`'ten eski isteği uygulamaz). `at`: işlemin kuyruğa girdiği an
  */

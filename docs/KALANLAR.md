@@ -548,7 +548,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   (geri almanın tek yolu Geçmiş › İptal'di). Artık "son niyet kazanır" (`docs/UZAKTAN-YONETIM.md` "Sahibe kısaca"):
   yeniden basmak kasaya gitmemiş isteği iptal eder, kasa almışsa ters istek kuyruğa girer; Menüyü düzenle'de bekleyen
   kaldırma, düzenleme ve Geri koy için **Geri al**, Kasa'da servis modu ve gün sonu için de. Kapalı düğmelerin nedeni
-  telefonda görünen metinle yazılı; KontrolPage'in bozuk cümlesi düzeldi. Yalnız Uzaktan (Vercel) değişti: bulut uçları,
+  telefonda görünen metinle yazılı; KontrolPage'in bozuk cümlesi düzeldi. Aynı adlı iki satır (istek adla eşlenir)
+  birbirinin isteğini iptal etmez: paylaşılan istek kuyrukta kalır, yalnız bu satır için ters istek gider. Yalnız Uzaktan (Vercel) değişti: bulut uçları,
   komut biçimi ve kasa değişmedi, eski kasa etkilenmez. Test: `tests/kontrol-arayuz.test.ts`,
   `tests/kontrol-bulut.test.ts`. **Kalan:** canlıda bir kez bakılacak: Tuzla'nın kuyruğundaki üç istek (1 Ara 01:22-01:23;
   Matcha Latte Tükendi ve iki Kaldır) satırlarında artık Geri al ile çekilebilir; kasa 24 saat içinde bağlanmazsa

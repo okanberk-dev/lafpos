@@ -1,5 +1,6 @@
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { KontrolGecmisi } from '@shared/kontrol';
 import { tlCompact, tlShort } from '@shared/money';
 import { ANA_SUBE_TUKENDI_NOTU } from '@shared/tukendi';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +15,7 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { MenuDuzeni } from './MenuDuzeni';
 import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
-import { bekleyenNotu, iptalNedeni, kasaCevrimici, niyetKilidi, satisGorunumu, satisTabani, secenekGruplari, sonNiyet, sonNiyetKomutu, urunSatirlari } from './yardimci';
+import { bekleyenNotu, iptalNedeni, kasaCevrimici, menuPaylasilan, niyetKilidi, PAYLASILAN_NOTU, satisGorunumu, satisTabani, secenekGruplari, sonNiyet, sonNiyetKomutu, urunSatirlari } from './yardimci';
 
 type Liste = 'urun' | 'secenek';
 
@@ -52,8 +53,11 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, 
   const tukenenSecenek = gruplar.reduce((n, g) => n + g.secenekler.filter((s) => !durumu(`secenek:${s.id}`, s.satista).satista).length, 0);
 
   const cevrimici = kasaCevrimici(panel.kasa?.sonGorulme, now);
-  // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki)
-  const iptalEdilir = (k: Parameters<typeof iptalNedeni>[1]) => !iptalNedeni(panel, k);
+  // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki).
+  // Aynı adlı başka satırla paylaşılan istek iptal edilmez (öteki satırın isteği olabilir; yardimci.ts paylasilanIsler):
+  // kuyrukta kalır, gerekiyorsa yalnız bu satırın kimliğiyle ters istek gider
+  const paylasilan = useMemo(() => menuPaylasilan(bekleyen, panel.bekleyen, boot), [bekleyen, panel.bekleyen, boot]);
+  const iptalEdilir = (k: KontrolGecmisi) => !iptalNedeni(panel, k) && !paylasilan.has(k.id);
   const karari = (anahtar: string, asil: boolean, istenen: boolean) => sonNiyet(istenen, satisTabani(anahtar, asil, uygulanan), bekleyen.get(anahtar), iptalEdilir);
 
   const degistir = async (anahtar: string, tur: 'urun.satis' | 'secenek.satis', id: string, ad: string, asil: boolean, istenen: boolean) => {
@@ -75,6 +79,12 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, 
     } finally {
       setMesgul(null);
     }
+  };
+
+  // Bekleyen satırın notu: geri alma (paylaşılan istekte öteki satırın isteğine dokunulmadığı), kasa çevrimdışıysa süresi
+  const notu = (anahtar: string) => {
+    const isler = bekleyen.get(anahtar) ?? [];
+    return bekleyenNotu(isler.at(-1)?.komut.at ?? now, cevrimici, isler.some((i) => paylasilan.has(i.komut.id)) ? PAYLASILAN_NOTU : undefined);
   };
 
   const nedenSatiri = (n: string | null) => n && n !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{n}</p>;
@@ -173,7 +183,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, 
                           fiyat={s.fiyat > 0 ? `+${tlCompact(s.fiyat)}` : null}
                           satista={d.satista}
                           bekliyor={d.bekliyor}
-                          not={d.bekliyor && !kilit ? bekleyenNotu(bekleyen.get(anahtar)?.at(-1)?.komut.at ?? now, cevrimici) : null}
+                          not={d.bekliyor && !kilit ? notu(anahtar) : null}
                           disabled={!!kilit || mesgul === anahtar}
                           title={kilit ?? undefined}
                           onChange={(v) => void degistir(anahtar, 'secenek.satis', s.id, s.ozetAdi, s.satista, v)}
@@ -206,7 +216,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, 
                     satista={d.satista}
                     site={u.site && !d.satista}
                     bekliyor={d.bekliyor}
-                    not={d.bekliyor && !kilit ? bekleyenNotu(bekleyen.get(anahtar)?.at(-1)?.komut.at ?? now, cevrimici) : null}
+                    not={d.bekliyor && !kilit ? notu(anahtar) : null}
                     disabled={!!kilit || mesgul === anahtar}
                     title={kilit ?? undefined}
                     onChange={(v) => void degistir(anahtar, 'urun.satis', u.id, u.ad, u.satista, v)}
@@ -220,7 +230,7 @@ export function MenuSekmesi({ panel, genel, neden, bekleyen, uygulanan, gonder, 
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} />
+    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} paylasilan={paylasilan} />
     </div>
   );
 }

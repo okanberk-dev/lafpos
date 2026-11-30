@@ -31,7 +31,13 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   döner; kasa almışsa (iptal 409 `delivered`, teslim payı dahil) ya da artık kuyrukta değilse ters istek kuyruğa girer
   ve "Kasa ilk isteği almıştı; geri alma da gönderildi" duyurulur. Aynı satırda birbirini götüren istekler birikmez:
   basınca bekleyenlerin hepsi çekilir, gerekiyorsa tek istek gider; aynı yönde yeniden basmak hiçbir şey yapmaz.
-  Başkasının isteğini yalnız sahip iptal eder; yönetici basınca ters istek gider. Nerede: Menü › Satışta ve tükendi
+  Başkasının isteğini yalnız sahip iptal eder; yönetici basınca ters istek gider (Menüyü düzenle'deki Geri al'da da).
+  Geçmiş satırı ürün kimliği taşımaz, istek adla eşlenir: aynı özet adlı iki satırın (iki kategoride "Limonata", iki
+  "Boy" grubunda "Büyük", aynı adlı gizli ve görünür ürün) paylaştığı istek satırın düğmesiyle iptal edilmez
+  (`paylasilanIsler`; öteki satırın isteği olabilir), kuyrukta kalır, gerekiyorsa yalnız bu satır için ters istek gider;
+  satır bunu yazar, iptali Geçmiş'ten. Kasa almış kaldırmanın tersi ürünü kaldırmadan önceki satış durumuna döndürür
+  (Tükendi'yken kaldırılan Tükendi döner). Ters istek kuyruktayken Geri al ikinci kez göndermez; örnek görünümde,
+  izleyicide ya da tersi olmayan başkasının düzenlemesinde Geri al kapalıdır ve nedeni satırda yazılıdır. Nerede: Menü › Satışta ve tükendi
   (ürün ve seçenek anahtarı; satırda "Bekliyor" ve "Dokunarak geri alabilirsiniz"), Menüyü düzenle › Yalnız kasada
   satılanlar (bekleyen düzenleme ya da kaldırmada **Geri al**; kasa kaldırmayı almışsa Geri koy'un iki isteği gider,
   düzenlemeyi almışsa ürün yeniden düzenlenir), Kasada gizli (Göster / Geri koy bekliyorsa **Geri al**; alınmışsa gizle
