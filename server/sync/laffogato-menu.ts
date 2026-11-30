@@ -47,7 +47,7 @@ export const NON_CUSTOMIZABLE = ['dessert', 'snack', 'extras'];
 const KITCHEN_CATEGORIES = ['dessert', 'snack'];
 
 export interface MenuChange {
-  kind: 'yeni' | 'fiyat' | 'ad' | 'kdv' | 'boy' | 'kalkti' | 'geri' | 'diger';
+  kind: 'yeni' | 'fiyat' | 'ad' | 'kdv' | 'boy' | 'kalkti' | 'geri' | 'kaldirildi' | 'menude' | 'diger';
   productId: string | null;
   extId: string;
   name: string;
@@ -148,9 +148,18 @@ export async function fetchPublicMenu(
 
 /**
  * İmzalı panelin kalemleri: sitedeki her kalem, Tükendi olanlar dahil, CDN önbelleği yok (laffogato `toPanelMenuItem`).
- * `isActive` bu şubede satılıyor mu, `onMenu` site kalemi menüden kaldırmadı mı (şube öncesi site göndermez)
+ * `isActive` bu şubede satılıyor mu, `onMenu` site kalemi menüden kaldırmadı mı (şube öncesi site göndermez). `listed`
+ * (site S3, 30 Kasım 2026) kalem bu şubenin menüsünde mi (false: bu şubede hiç satılmıyor, Tükendi değil); `archived`
+ * (site S4, menüden kaldırma) kalem her şubede menüden kaldırıldı. Alanı göndermeyen site için ikisi de yok
  */
-export type PanelMenu = Map<string, { isActive: boolean; onMenu?: boolean; priceMinor: number; priceMinorL: number }>;
+export type PanelMenu = Map<string, { isActive: boolean; onMenu?: boolean; listed?: boolean; archived?: boolean; priceMinor: number; priceMinorL: number }>;
+
+/**
+ * Kalem bu şubenin menüsünden kaldırılmış mı (imzalı okumaya göre; docs/03-ENTEGRASYON.md §2.2 "Kaldırılan ürün"):
+ * sitede menüden kaldırıldı (`archived`) ya da bu şubede listelenmiyor (`listed: false`). Alanları göndermeyen eski
+ * sitede hiçbiri: bugünkü gibi yalnız Satışta / Tükendi
+ */
+export const kaldirilmisKalem = (i: { listed?: boolean; archived?: boolean } | undefined): boolean => !!i && (i.archived === true || i.listed === false);
 
 /**
  * İmzalı panel okuması: kalemler ve şube fiyatının zamanı (laffogato #301, docs/03-ENTEGRASYON.md §2.1 "Şube fiyatı").
@@ -163,6 +172,13 @@ export interface PanelRead {
   nextPriceAt: string | null;
   readAt: string;
   readLocalAt: string;
+  /** Uygulamanın ve webin şubesi (sitenin `homeBranch`'ı); göndermeyen eski sitede null */
+  homeBranch: string | null;
+  /**
+   * Liste eksiksiz mi: en az bir kalem var ve her kalem okundu (kimliği ya da Satışta bilgisi bozuk kalem yok). Yalnız
+   * eksiksiz listede "listede hiç olmayan kalem sitede silinmiş" sayılır ve ürünü menüden kaldırılır
+   */
+  tam: boolean;
 }
 
 /** Sitenin ISO anı (saat dilimli); değilse null. Bozuk değer okumayı bozmaz, yalnız yok sayılır */
@@ -185,7 +201,7 @@ export async function fetchPanelMenu(): Promise<PanelRead | null> {
   const { status, json } = await signedFetch(env.laffogatoPanelSecret, 'GET', url);
   if (status !== 200) throw new Error(`Panel menüsü alınamadı (HTTP ${status})`);
   const localNow = new Date().toISOString();
-  const body = json as { version?: unknown; branch?: unknown; items?: unknown; now?: unknown; nextPriceAt?: unknown } | null;
+  const body = json as { version?: unknown; branch?: unknown; homeBranch?: unknown; items?: unknown; now?: unknown; nextPriceAt?: unknown } | null;
   const items = body?.items;
   if (!body || !Array.isArray(items)) throw new Error('Panel menüsü beklenen biçimde değil');
   const version = unknownSiteListVersion(body);
@@ -193,16 +209,32 @@ export async function fetchPanelMenu(): Promise<PanelRead | null> {
   // Başka şubenin Satışta'sı bu kasaya yazılmaz (alanı göndermeyen eski site tanınır)
   const other = wrongSiteBranch(body.branch);
   if (other) throw new Error(`Panel menüsü başka şubenin (${other}); bu kasanın şubesi ${siteBranch()}`);
-  const map: PanelMenu = new Map(
-    (items as { id?: unknown; isActive?: unknown; onMenu?: unknown; priceMinor: number; priceMinorL: number }[])
-      .filter((i) => typeof i?.id === 'string' && typeof i.isActive === 'boolean')
-      .map((i) => [
-        i.id as string,
-        { isActive: i.isActive as boolean, ...(typeof i.onMenu === 'boolean' ? { onMenu: i.onMenu } : {}), priceMinor: i.priceMinor, priceMinorL: i.priceMinorL },
-      ]),
+  const okunan = (items as { id?: unknown; isActive?: unknown; onMenu?: unknown; listed?: unknown; archived?: unknown; priceMinor: number; priceMinorL: number }[]).filter(
+    (i) => typeof i?.id === 'string' && typeof i.isActive === 'boolean',
   );
+  const map: PanelMenu = new Map(
+    okunan.map((i) => [
+      i.id as string,
+      {
+        isActive: i.isActive as boolean,
+        ...(typeof i.onMenu === 'boolean' ? { onMenu: i.onMenu } : {}),
+        ...(typeof i.listed === 'boolean' ? { listed: i.listed } : {}),
+        ...(typeof i.archived === 'boolean' ? { archived: i.archived } : {}),
+        priceMinor: i.priceMinor,
+        priceMinorL: i.priceMinorL,
+      },
+    ]),
+  );
+  const homeBranch = typeof body.homeBranch === 'string' && /^[a-z0-9_-]{1,24}$/.test(body.homeBranch) ? body.homeBranch : null;
   // Şube fiyatı öncesi site alanları göndermez: bir sonraki an yok, okuma bugünkü gibi
-  return { items: map, nextPriceAt: isoInstant(body.nextPriceAt), readAt: isoInstant(body.now) ?? localNow, readLocalAt: localNow };
+  return {
+    items: map,
+    nextPriceAt: isoInstant(body.nextPriceAt),
+    readAt: isoInstant(body.now) ?? localNow,
+    readLocalAt: localNow,
+    homeBranch,
+    tam: okunan.length > 0 && okunan.length === items.length && map.size === items.length,
+  };
 }
 
 /**
@@ -283,6 +315,24 @@ export interface AvailabilityRule {
   panel: PanelMenu | null;
   keep?: boolean;
   held?: Set<string>;
+  /**
+   * İmzalı liste eksiksiz (`PanelRead.tam`): listede hiç olmayan bağlı kalem sitede silinmiştir, ürünü menüden kaldırılır.
+   * Eksik ya da bozuk listede kaldırılmaz (yalnız bugünkü gibi Satışta değil olur)
+   */
+  tam?: boolean;
+}
+
+/**
+ * Bağlı ürünün menüden kaldırılma anı eşitlemeden sonra (`products.ext_removed_at`; K8, menü yönetimi M-C3): imzalı
+ * okuma kalemi kaldırılmış sayıyorsa (`kaldirilmisKalem`) ya da eksiksiz listede kalem hiç yoksa (sitede silindi) kaldırılmış
+ * (önceki an korunur), kalem listede ve menüdeyse geri gelir (null). Bilinmeyen durumda (liste eksik, kalem yok) değişmez.
+ * Yalnız Satışta bilgisine karar verilen üründe çağrılır (`decides`)
+ */
+function removedAtAfterSync(p: { extRemovedAt: number | null; extId: string | null }, rule: AvailabilityRule, now: number): number | null {
+  const i = rule.panel?.get(p.extId!);
+  if (i) return kaldirilmisKalem(i) ? (p.extRemovedAt ?? now) : null;
+  if (rule.panel && rule.tam) return p.extRemovedAt ?? now;
+  return p.extRemovedAt;
 }
 
 const decides = (rule: AvailabilityRule, extId: string) => !rule.keep && !rule.held?.has(extId);
@@ -325,7 +375,7 @@ export function cdnStale(local: { extId: string | null }[], menu: SiteMenu, pane
   const listed = new Set(siteItems(menu).map((i) => i.id));
   const known = new Set(local.map((p) => p.extId).filter((id): id is string => !!id));
   const stale = [...known].filter((id) => !listed.has(id) && panel.get(id)?.isActive === true);
-  for (const [id, i] of panel) if (!known.has(id) && !listed.has(id) && i.isActive === true && i.onMenu !== false) stale.push(id);
+  for (const [id, i] of panel) if (!known.has(id) && !listed.has(id) && i.isActive === true && i.onMenu !== false && !kaldirilmisKalem(i)) stale.push(id);
   return stale.sort();
 }
 
@@ -354,15 +404,18 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
     seen.add(i.id);
     const p = byExt.get(i.id);
     if (!p) {
-      // Kalem başka kaynaktan bir üründe zaten var: yeni ürün değildir (applyMenu da açmaz)
-      if (elsewhere.has(i.id)) continue;
+      // Kalem başka kaynaktan bir üründe zaten var: yeni ürün değildir (applyMenu da açmaz). Bu şubenin menüsünde olmayan
+      // kalem (CDN'deki eski liste) için de ürün açılmaz
+      if (elsewhere.has(i.id) || (!rule.keep && kaldirilmisKalem(panel?.get(i.id)))) continue;
       changes.push({ kind: 'yeni', productId: null, extId: i.id, name: i.name, detail: `${tl(i.priceMinor)}${i.priceLargeMinor ? ` / ${tl(i.priceLargeMinor)}` : ''}` });
       continue;
     }
     if (decides(rule, i.id)) {
-      const active = shouldBeActive(p, true, panel, lastSync);
+      const removedAt = removedAtAfterSync(p, rule, 0);
+      const active = removedAt == null && shouldBeActive(p, true, panel, lastSync);
+      menuChange(changes, p, removedAt, i.id, i.name);
       if (!p.active && active) changes.push({ kind: 'geri', productId: p.id, extId: i.id, name: i.name, detail: 'Sitede yeniden satışta' });
-      if (p.active && !active) changes.push({ kind: 'kalkti', productId: p.id, extId: i.id, name: i.name, detail: p.portionsLeft === 0 ? 'Porsiyon bitti' : 'Sitede Tükendi' });
+      if (p.active && !active && removedAt == null) changes.push({ kind: 'kalkti', productId: p.id, extId: i.id, name: i.name, detail: p.portionsLeft === 0 ? 'Porsiyon bitti' : 'Sitede Tükendi' });
     }
     // İmzalı okuma alınamadı: herkese açık menünün fiyatı bayat ya da (şubesiz) Tuzla'nın olabilir; son imzalı fiyat kalır
     if (!rule.keep && p.price !== i.priceMinor) changes.push({ kind: 'fiyat', productId: p.id, extId: i.id, name: i.name, detail: `${tl(p.price)} → ${tl(i.priceMinor)}` });
@@ -386,9 +439,11 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
       changes.push({ kind: 'boy', productId: p.id, extId: p.extId!, name: p.name, detail: `L: ${p.priceL ? tl(p.priceL) : 'yok'} → ${pp.priceL ? tl(pp.priceL) : 'yok'}` });
     }
     if (!decides(rule, p.extId!)) continue;
-    const active = shouldBeActive(p, false, panel, lastSync);
+    const removedAt = removedAtAfterSync(p, rule, 0);
+    const active = removedAt == null && shouldBeActive(p, false, panel, lastSync);
+    menuChange(changes, p, removedAt, p.extId!, p.name);
     if (!p.active && active) changes.push({ kind: 'geri', productId: p.id, extId: p.extId!, name: p.name, detail: 'Sitede yeniden satışta' });
-    if (p.active && !active) changes.push({ kind: 'kalkti', productId: p.id, extId: p.extId!, name: p.name, detail: panel?.has(p.extId!) ? 'Sitede Tükendi' : 'Sitede satışta değil' });
+    if (p.active && !active && removedAt == null) changes.push({ kind: 'kalkti', productId: p.id, extId: p.extId!, name: p.name, detail: panel?.has(p.extId!) ? 'Sitede Tükendi' : 'Sitede satışta değil' });
   }
   return {
     changes,
@@ -396,6 +451,12 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
     itemCount: items.length,
     siteUpdatedAt: menu.updatedAt ?? null,
   };
+}
+
+/** Menüden kaldırılma ya da geri gelme değişikliği (önizleme ve denetim kaydı) */
+function menuChange(changes: MenuChange[], p: { id: string; extRemovedAt: number | null }, removedAt: number | null, extId: string, name: string) {
+  if (p.extRemovedAt == null && removedAt != null) changes.push({ kind: 'kaldirildi', productId: p.id, extId, name, detail: 'Bu şubenin menüsünden kaldırıldı; satış ekranından kalkar' });
+  if (p.extRemovedAt != null && removedAt == null) changes.push({ kind: 'menude', productId: p.id, extId, name, detail: 'Yeniden bu şubenin menüsünde' });
 }
 
 function upsertOptionGroups(t: Tx | DB, menu: SiteMenu): string[] {
@@ -445,10 +506,10 @@ function upsertOptionGroups(t: Tx | DB, menu: SiteMenu): string[] {
 export function applyMenu(
   t: Tx,
   menu: SiteMenu,
-  opts: { barStationId?: string | null; kitchenStationId?: string | null; panel?: PanelMenu | null; keep?: boolean; held?: Set<string> } = {},
-): { created: number; updated: number; deactivated: number; reactivated: number } {
+  opts: { barStationId?: string | null; kitchenStationId?: string | null; panel?: PanelMenu | null; keep?: boolean; held?: Set<string>; tam?: boolean } = {},
+): { created: number; updated: number; deactivated: number; reactivated: number; removed: number; restored: number } {
   const now = Date.now();
-  const rule: AvailabilityRule = { panel: opts.panel ?? null, keep: opts.keep, held: opts.held };
+  const rule: AvailabilityRule = { panel: opts.panel ?? null, keep: opts.keep, held: opts.held, tam: opts.tam };
   const panel = rule.panel;
   const lastSync = lastSyncAt(t.select().from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all());
   const groupIds = upsertOptionGroups(t, menu);
@@ -484,6 +545,12 @@ export function applyMenu(
   let updated = 0;
   let deactivated = 0;
   let reactivated = 0;
+  let removed = 0;
+  let restored = 0;
+  const counted = (p: { extRemovedAt: number | null }, removedAt: number | null) => {
+    if (p.extRemovedAt == null && removedAt != null) removed++;
+    if (p.extRemovedAt != null && removedAt == null) restored++;
+  };
   const seen = new Set<string>();
   const items = withPanelPrices(siteItems(menu), panel);
   const elsewhere = siteIdsOfOtherSources(t);
@@ -510,6 +577,8 @@ export function applyMenu(
     // eşitlemede yazılır (sütundan önce açılmış ürün de dolar); kimliği başka bir ürün taşıyorsa sütuna dokunulmaz
     const taken = elsewhere.has(i.id);
     if (!existing && taken) return;
+    // Bu şubenin menüsünde olmayan kalem (CDN'deki eski liste ya da sitede kaldırılmış): ürün açılmaz
+    if (!existing && !rule.keep && kaldirilmisKalem(panel?.get(i.id))) return;
     let productId: string;
     if (existing) {
       // İmzalı okuma yok: son imzalı fiyat kalır; özet de saklanan fiyatla (sonraki okumada sahte "diğer" değişikliği çıkmasın)
@@ -517,10 +586,14 @@ export function applyMenu(
       const base = taken ? values : { ...values, siteMenuId: i.id };
       const own = rule.keep ? { ...base, price: existing.price, priceL: existing.priceL ?? null, extHash: hashItem({ ...i, ...kept }) } : base;
       if (decides(rule, i.id)) {
-        const active = shouldBeActive(existing, true, panel, lastSync);
+        // Menüden kaldırılan ürün satışta olmaz, Tükendi'si sitenin (kasiyer açamaz); geri gelince bugünkü Satışta kuralı
+        const extRemovedAt = removedAtAfterSync(existing, rule, now);
+        const active = extRemovedAt == null && shouldBeActive(existing, true, panel, lastSync);
         if (existing.active && !active) deactivated++;
         if (!existing.active && active) reactivated++;
-        t.update(schema.products).set({ ...own, active, soldOutBy: soldOutByAfterSync(existing, active, panel?.get(i.id)?.onMenu) }).where(eq(schema.products.id, existing.id)).run();
+        counted(existing, extRemovedAt);
+        const soldOutBy = extRemovedAt != null ? 'site' : soldOutByAfterSync(existing, active, panel?.get(i.id)?.onMenu);
+        t.update(schema.products).set({ ...own, active, soldOutBy, extRemovedAt }).where(eq(schema.products.id, existing.id)).run();
       } else t.update(schema.products).set(own).where(eq(schema.products.id, existing.id)).run();
       productId = existing.id;
       updated++;
@@ -555,14 +628,16 @@ export function applyMenu(
       if (price) t.update(schema.products).set({ ...price, updatedAt: now }).where(eq(schema.products.id, p.id)).run();
       continue;
     }
-    const active = shouldBeActive(p, false, panel, lastSync);
-    const soldOutBy = soldOutByAfterSync(p, active, panel?.get(p.extId!)?.onMenu);
-    if (active === p.active && soldOutBy === p.soldOutBy && !price) continue;
-    t.update(schema.products).set({ active, soldOutBy, ...(price ?? {}), updatedAt: now }).where(eq(schema.products.id, p.id)).run();
+    const extRemovedAt = removedAtAfterSync(p, rule, now);
+    const active = extRemovedAt == null && shouldBeActive(p, false, panel, lastSync);
+    const soldOutBy = extRemovedAt != null ? 'site' : soldOutByAfterSync(p, active, panel?.get(p.extId!)?.onMenu);
+    if (active === p.active && soldOutBy === p.soldOutBy && extRemovedAt === p.extRemovedAt && !price) continue;
+    t.update(schema.products).set({ active, soldOutBy, extRemovedAt, ...(price ?? {}), updatedAt: now }).where(eq(schema.products.id, p.id)).run();
     if (p.active && !active) deactivated++;
     if (!p.active && active) reactivated++;
+    counted(p, extRemovedAt);
   }
-  return { created, updated, deactivated, reactivated };
+  return { created, updated, deactivated, reactivated, removed, restored };
 }
 
 /**
@@ -632,6 +707,8 @@ export function recordMenuSync(result: {
   changes?: number;
   error?: string | null;
   prices?: { nextPriceAt: string | null; readAt: string; readLocalAt: string };
+  /** Sitenin `homeBranch`'ı (uygulamanın ve webin şubesi): yalnız uygulanmış imzalı okumadan; Tuzla Tükendi notu */
+  homeBranch?: string | null;
 }) {
   const prev = getSyncState<Record<string, unknown>>('laffogato.menu') ?? {};
   setSyncState('laffogato.menu', {
@@ -639,6 +716,7 @@ export function recordMenuSync(result: {
     // Şube fiyatının zamanı yalnız uygulanmış imzalı okumadan (jobs.ts bir sonraki ana eşitleme kurar)
     ...(result.prices ? { nextPriceAt: result.prices.nextPriceAt, priceReadAt: result.prices.readAt, priceReadLocalAt: result.prices.readLocalAt } : {}),
     ...(result.etag !== undefined ? { etag: result.etag, etagBranch: result.etagBranch ?? '' } : {}),
+    ...(result.homeBranch !== undefined ? { homeBranch: result.homeBranch } : {}),
     lastCheckAt: Date.now(),
     ...(result.error ? { lastError: result.error, lastErrorAt: Date.now() } : { lastError: null, lastSuccessAt: Date.now() }),
     ...(result.changes !== undefined ? { lastChanges: result.changes } : {}),

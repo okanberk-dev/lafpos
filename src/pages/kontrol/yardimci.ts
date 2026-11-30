@@ -23,6 +23,7 @@ import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
+import { satistaGorunur } from '@shared/urun-kaynagi';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**
@@ -228,8 +229,9 @@ export interface UrunSatiri {
 /** Kasada satılan ürünler (gizli ve hizmet kalemi hariç), kategori ve ürün sırasıyla */
 export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'>): UrunSatiri[] {
   const kat = new Map(boot.categories.map((c) => [c.id, c]));
+  // Şubenin menüsünden kaldırılan ürün (K8, `extRemovedAt`) Uzaktan'ın listesinde de yok (kasanın Tükenenler'i gibi)
   return boot.products
-    .filter((p) => !p.hidden && !p.isService)
+    .filter((p) => satistaGorunur(p) && !p.isService)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
     .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site' }));
 }
@@ -364,7 +366,7 @@ export interface SecenekGrubu {
 
 /** Kasada satılan bir ürüne bağlı gruplar; sitenin "hiçbiri" seçeneği (Şurup yok) tükenmez, listelenmez */
 export function secenekGruplari(boot: Pick<BootstrapDTO, 'products' | 'optionGroups'>): SecenekGrubu[] {
-  const satilan = boot.products.filter((p) => !p.hidden && !p.isService);
+  const satilan = boot.products.filter((p) => satistaGorunur(p) && !p.isService);
   return boot.optionGroups
     .map((g) => ({
       id: g.id,

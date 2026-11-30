@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import { ANA_SUBE_TUKENDI_NOTU, type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import { satistaGorunur } from '@shared/urun-kaynagi';
 import { errorMessage, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
@@ -19,7 +20,9 @@ type Tab = 'urun' | 'secenek';
  * sitede ve uygulamada da tükenir; internet yokken kasada hemen geçerli olur, site internet gelince güncellenir
  * (shared/tukendi.ts); tükenenler listenin başında. Sitenin kapattığı ürünü ("Sitede satışta değil")
  * yalnız menü yetkisi olan açar: kasiyerde düğmesi yok, sunucu da reddeder. Seçenekler sekmesi (yulaf sütü bitti)
- * yalnız AsilPOS'ta değişir: seçenek penceresinde gri görünür, kasa satışı almaz.
+ * yalnız AsilPOS'ta değişir: seçenek penceresinde gri görünür, kasa satışı almaz. Şubenin menüsünden kaldırılan ürün
+ * (K8, `extRemovedAt`) listede yok. Uygulamanın ve webin şubesinin kasasında (`anaSube`) başlığın altında bunun
+ * uygulamayı ve webi de kapattığı yazar.
  */
 export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const boot = useBoot();
@@ -32,7 +35,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
   // Kasada satılan bir ürüne bağlı gruplar; başlığın yanında hangi ürünlerde olduğu (iki "Şeker" grubu karışmasın).
   // Sitenin "hiçbiri" seçeneği (Şurup yok) tükenmez: listelenmez
   const groups = useMemo(() => {
-    const sold = boot.products.filter((p) => !p.hidden && !p.isService);
+    const sold = boot.products.filter((p) => satistaGorunur(p) && !p.isService);
     return boot.optionGroups
       .map((g) => ({ ...g, items: g.items.filter((i) => i.code !== 'none'), usedBy: sold.filter((p) => p.optionGroupIds.includes(g.id)).map((p) => p.shortName?.trim() || p.name) }))
       .filter((g) => g.usedBy.length > 0 && g.items.length > 0);
@@ -42,7 +45,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
     if (optionTab) return [];
     const k = fold(q.trim());
     return boot.products
-      .filter((p) => !p.hidden && !p.isService && (!k || fold(p.name).includes(k)))
+      .filter((p) => satistaGorunur(p) && !p.isService && (!k || fold(p.name).includes(k)))
       .sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name, 'tr'));
   }, [boot.products, q, optionTab]);
   const optionRows = useMemo(() => {
@@ -52,7 +55,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
       .map((g) => ({ ...g, items: !k || fold(g.name).includes(k) ? g.items : g.items.filter((i) => fold(i.name).includes(k)) }))
       .filter((g) => g.items.length > 0);
   }, [groups, q, optionTab]);
-  const soldProducts = boot.products.filter((p) => !p.active && !p.hidden).length;
+  const soldProducts = boot.products.filter((p) => !p.active && satistaGorunur(p)).length;
   const soldOptions = groups.reduce((a, g) => a + g.items.filter((i) => i.soldOut).length, 0);
 
   const set = async (id: string, name: string, active: boolean) => {
@@ -60,7 +63,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
     try {
       const r = await post<AvailabilityResultDTO>(`/sync/products/${id}/availability`, { active });
       // İnternet yoksa uyarı tonunda: "İnternet yok: kasada uygulandı, site internet gelince güncellenecek"
-      const notice = availabilityNotice(name, active, r);
+      const notice = availabilityNotice(name, active, r, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
       toast[notice.tone](notice.text);
       await qc.invalidateQueries({ queryKey: ['bootstrap'] });
     } catch (e) {
@@ -102,6 +105,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
           />
         )}
         <SearchInput value={q} onChange={setQ} label={optionTab ? 'Seçenek ara' : 'Ürün ara'} placeholder={optionTab ? 'Seçenek ara (yulaf, karamel…)' : 'Ürün ara'} />
+        {boot.integrations.anaSube && !optionTab && <p className="text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
       </div>
       {(optionTab ? optionRows.length : rows.length) === 0 && (
         // Sonuçsuz arama her yerde boş fincan tabağıyla (DESIGN §2 çizimler); hiç ürün yoksa simge

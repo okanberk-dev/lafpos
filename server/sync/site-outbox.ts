@@ -151,6 +151,9 @@ export function settleSiteWrites(t: Tx | DB, panel: Map<string, { isActive: bool
   return held;
 }
 
+/** Sitenin 409 `not_listed`'i: kalem bu şubenin menüsünde değil (personelin göreceği metin) */
+export const NOT_LISTED_TEXT = 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir';
+
 /** Site bunları düzeltilmeden kabul etmez: tekrar denenmez, Yönetim › Entegrasyon'da hata olarak görünür */
 const PERMANENT = new Set([400, 403, 409, 413, 422]);
 
@@ -210,7 +213,11 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
         continue;
       }
       if (PERMANENT.has(status)) {
-        const siteClosed = status === 409 && (json as { error?: unknown } | null)?.error === 'site_closed';
+        const error = status === 409 ? (json as { error?: unknown } | null)?.error : null;
+        const siteClosed = error === 'site_closed';
+        // Kalem bu şubenin menüsünde değil (site S3b, 30 Kasım 2026): kasanın anahtarı onu bu şubede açamaz, yalnız Asil
+        // yönetim paneli şubenin menüsüne ekler (internetsizken basılan "Satışa aç" internet gelince 409 `not_listed` alır)
+        const notListed = error === 'not_listed';
         const fx = new Effects();
         tx((t) => {
           t.update(schema.outbox)
@@ -218,29 +225,37 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
               attempts: row.attempts + 1,
               lastError: siteClosed
                 ? "Site bu ürünü menüden kaldırmış; AsilPOS'tan açılamaz, kasada da kapatıldı. sitenin panelinde menüye geri koyun"
-                : `Site Satışta bilgisini reddetti (HTTP ${status})`,
+                : notListed
+                  ? `${NOT_LISTED_TEXT}; kasada da kapatıldı`
+                  : `Site Satışta bilgisini reddetti (HTTP ${status})`,
               nextAttemptAt: PARKED,
             })
             .where(eq(schema.outbox.id, row.id))
             .run();
           // İnternetsizken açılan ürün site reddedince kasada da kapanır (site bir şey yazmadığı için menü işareti oynamaz,
-          // menü eşitlemesi 304 alır: kasada açık kalırdı)
-          if (siteClosed && payload.isActive) {
-            const closed = t
-              .update(schema.products)
-              .set({ active: false, soldOutBy: 'site', updatedAt: Date.now() })
+          // menü eşitlemesi 304 alır: kasada açık kalırdı). Bu şubenin menüsünde olmayan siteden gelen ürün ayrıca şubenin
+          // menüsünden kaldırılır (satış ekranından ve Tükenenler'den kalkar; sonraki eşitleme de aynısını yazar). Panelden
+          // gelen ürünün menüde olup olmadığı panel eşitlemesinindir: yalnız kapanır
+          if ((siteClosed || notListed) && payload.isActive) {
+            const now = Date.now();
+            const open = t
+              .select({ id: schema.products.id, name: schema.products.name, extSource: schema.products.extSource, extRemovedAt: schema.products.extRemovedAt })
+              .from(schema.products)
               .where(and(eq(schema.products.siteMenuId, payload.id), eq(schema.products.active, true)))
-              .returning({ id: schema.products.id, name: schema.products.name })
               .all();
-            for (const p of closed) {
+            for (const p of open) {
+              const removed = notListed && p.extSource === 'laffogato' ? { extRemovedAt: p.extRemovedAt ?? now } : {};
+              t.update(schema.products).set({ active: false, soldOutBy: 'site', ...removed, updatedAt: now }).where(eq(schema.products.id, p.id)).run();
               fx.audit(t, {
                 action: 'product.sold_out',
                 entity: 'product',
                 entityId: p.id,
-                message: `${p.name} sitede menüden kaldırılmış; ${payload.actor ? `${payload.actor} kullanıcısının ` : ''}AsilPOS'taki açışı geri alındı`,
+                message: notListed
+                  ? `${p.name} bu şubenin menüsünde değil (Asil yönetim panelinden eklenir); ${payload.actor ? `${payload.actor} kullanıcısının ` : ''}internetsizken yaptığı satışa açma geri alındı`
+                  : `${p.name} sitede menüden kaldırılmış; ${payload.actor ? `${payload.actor} kullanıcısının ` : ''}AsilPOS'taki açışı geri alındı`,
               });
             }
-            if (closed.length) fx.emit({ topic: 'menu', kind: 'product.sold_out' });
+            if (open.length) fx.emit({ topic: 'menu', kind: 'product.sold_out' });
           }
         });
         fx.flush();

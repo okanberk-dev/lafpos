@@ -6,9 +6,10 @@ import { env } from '../env';
 import { getPublicSettings, getSettings, getSyncState, okcAutoOn, trainingDayNow, trainingMode } from '../lib/settings';
 import { pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from '../lib/yazici';
 import { siteKaraokeOn } from '../sync/laffogato-karaoke';
-import { localStampsOn, siteSigned } from '../sync/laffogato-link';
+import { localStampsOn, siteBranch, siteLinked, siteSigned } from '../sync/laffogato-link';
+import { panelMenuKipi } from '../sync/panel-menu';
 import { merkezBranch } from '../sync/merkez';
-import { subeAdi } from '../lib/sube';
+import { kasaSubesi, subeAdi } from '../lib/sube';
 import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
 import { tahsilatYolu } from '@shared/yemek-karti';
@@ -53,6 +54,7 @@ export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
       extSource: p.extSource ?? null,
       extId: p.extId,
       siteMenuId: p.siteMenuId,
+      extRemovedAt: p.extRemovedAt ?? null,
       posName: p.posName,
       ...(withCost ? { cost: p.cost } : {}),
       optionGroupIds: byProduct.get(p.id) ?? [],
@@ -163,8 +165,29 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       goLivePending: !trainingMode() && getSettings().liveSince == null,
       // Yalnız yeni kasada, ladmin doğrulaması sonraya bırakıldıysa (canlı kasada alan hiç yok)
       ...(acilisBekliyor() ? { acilisBekliyor: true } : {}),
+      ...menuAlanlari(),
     },
     serverTime: Date.now(),
+  };
+}
+
+/**
+ * Menünün açılış verisindeki alanları (K8): ana şube mi (sitenin son imzalı okumasındaki `homeBranch`; yoksa alan yok),
+ * "Menüyü yenile" anlamlı mı (site bağlı ya da panel eşitlemesi `karma`), panelin adresi (yalnız köken) ve şube
+ */
+function menuAlanlari(): { anaSube?: boolean; menuYenile: boolean; panel?: { adres: string; sube: string | null } } {
+  const home = getSyncState<{ homeBranch?: unknown }>('laffogato.menu')?.homeBranch;
+  const sube = siteBranch();
+  let adres: string | null = null;
+  try {
+    adres = env.lafmaliyetUrl ? new URL(env.lafmaliyetUrl).origin : null;
+  } catch {
+    adres = null;
+  }
+  return {
+    ...(siteLinked() && typeof home === 'string' && home && sube ? { anaSube: home === sube } : {}),
+    menuYenile: siteLinked() || panelMenuKipi() === 'karma',
+    ...(adres ? { panel: { adres, sube: kasaSubesi() } } : {}),
   };
 }
 

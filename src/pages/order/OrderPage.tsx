@@ -17,6 +17,7 @@ import {
   Percent,
   Plus,
   Printer,
+  RefreshCw,
   RotateCcw,
   Send,
   ShoppingBag,
@@ -53,6 +54,7 @@ import { previewTotals } from '@/lib/estimate';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { BillReceipt, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
+import { menuyuYenile } from '@/lib/menuYenile';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { CartPanel } from './CartPanel';
@@ -432,6 +434,8 @@ export default function OrderPage() {
     ...COMP_KINDS.map((kind) => ({ group: 'ciro' as const, icon: COMP_ICON[kind], label: COMP_CLOSE_LABEL[kind], hint: COMP_HINT[kind], onClick: () => compAll(kind), show: compable })),
     { group: 'ekran', icon: <MonitorUp className="size-5" />, label: displayCode ? 'Müşteri ekranı: açık' : 'Müşteri ekranı', hint: 'İkinci ekran ya da müşteriye dönük tablet', onClick: () => setDialog('ekran'), show: !isOnline },
     { group: 'ekran', icon: <PackageX className="size-5" />, label: 'Tükenen ürünler', hint: 'Ürünü ya da seçeneği tükendi işaretle, satışa aç', onClick: () => setDialog('tukendi'), show: can('urun.tukendi') || can('menu.yonet') },
+    // Her kullanıcı (yalnız okur; sunucu 30 sn'de bir kabul eder): sitede ya da Asil yönetim panelinde az önce yapılan değişiklik hemen gelir
+    { group: 'ekran', icon: <RefreshCw className="size-5" />, label: 'Menüyü yenile', hint: 'Sitede ya da Asil yönetim panelinde az önce değişeni hemen alır', onClick: () => void menuyuYenile(qc), show: !REMOTE && !!boot.integrations.menuYenile },
     { group: 'tehlike', icon: <Ban className="size-5" />, label: 'Adisyonu iptal et', hint: 'Bütün kalemler iptal olur', onClick: () => setDialog('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const menuSections = MENU_GROUPS.map(([group, label]) => ({ group, label, items: menuItems.filter((m) => m.show && m.group === group) })).filter((s) => s.items.length > 0);

@@ -321,6 +321,25 @@ Son güncelleme: 30 Kasım 2026.
   paneli'nde "Asil yönetim paneli · menü" kartı; Yönetim › Ürünler'de kaynak "Panelden". Göç yok. Belge:
   `docs/03-ENTEGRASYON.md` §4e. Geri alma: panelde kip `site`; gerekirse squash geri alınır.
 
+- **30 Kasım 2026: kaldırılan ürün kasadan kalkar; "Kaldırılanlar", "Menüyü yenile", Tuzla Tükendi notu, panel kartına
+  bağlantı** (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11.1 K8; menü yönetimi M-C3, M-A4'ün kalanı). Şubenin
+  menüsünden kaldırılan ürün (`products.ext_removed_at`) satış ekranında, aramada, Tükenenler'de, yönetim çubuğunun
+  sayacında ve Uzaktan'ın Menü listesinde görünmez, kasada yeni kaleme eklenmez (409 `removed`), kasadan satışa açılmaz;
+  Yönetim › Ürünler'de "Kaldırılanlar" sekmesinde durur. Site eşitlemesi imzalı okumanın `listed: false`'unu (site S3:
+  kalem bu şubenin menüsünde değil; Marina'nın Tükenenler'ini dolduran Tuzla ürünleri buradan çıkar), `archived`'ını (site
+  S4 gelince) ve eksiksiz listede hiç olmayan kalemi (sitede silindi) kaldırma sayar; eksik ya da bozuk listede, imzalı
+  okuma alınamazken ve alanı göndermeyen sitede kaldırma yok. "Menüyü yenile" (`POST /api/sync/menu/refresh`) satış
+  ekranının İşlemler menüsünde ve Yönetim › Ürünler'de, her kullanıcıya, sunucuda 30 sn'de bir, gün kapalıyken de,
+  denetim kaydıyla. Tuzla notu: sitenin `homeBranch`'ı açılış verisine `anaSube` olarak girer; Tuzla'da Tükenenler ve
+  Uzaktan'ın Menü'sü "uygulamada ve webde de satılmaz" der, bildirim "kasada, uygulamada ve webde", Marina'da "yalnız
+  Marina". Ürün satırında ve hızlı bakışta "Asil yönetim panelinde aç" (`?kalem=<extId>` ya da `?site=<site kimliği>`,
+  `&sube=`): panel bu sorguları okuyana dek (panelin A3 adımı) panelin Ürünler listesini açar. K2 notu (c): panel
+  eşitlemesi değişmeyen ya da menüden kalkan üründe kategori açmaz. S3b notu: internetsizken kuyruğa giren "Satışa aç" 409
+  `not_listed` alınca ürün kasada da kapanır (siteden gelende kaldırılır), not "Bu ürün bu şubenin menüsünde değil;
+  Asil yönetim panelinden eklenir"; internet varken aynı yanıt bu metinle 409. Göç yok (sütun K1'de). Belge:
+  `docs/03-ENTEGRASYON.md` §2.2 "Kaldırılan ürün", "Tuzla Tükendi notu", "Menüyü yenile", "Asil yönetim panelinde aç";
+  test `tests/menuden-kaldirilan.test.ts`. Geri alma: squash geri alınır; sütun dolu kalır, eski sürüm okumaz (ürünler
+  bugünkü gibi gri "Sitede satışta değil" görünür).
 - **30 Kasım 2026: panele geçiş: kuru çalıştırma raporu, yeniden etiketleme, yedek ve geri dönüş** (lafmaliyet
   `docs/planlar/kasa-menu-panelden.md` §5.2–5.4, adım K4). **Kasa `panel` kipine kendiliğinden geçmez; varsayılan kip
   değişmedi (iki şubede `site`), bu sürüm kurulunca hiçbir kasada görünen bir şey değişmez.** Yönetim › Site ve Asil
@@ -538,13 +557,12 @@ PAVO_SERIAL=<cihazın seri numarası>
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K3,
-  K8.** K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi) ve K4 (panele geçiş) bitti. K2'den kalanlar: (a) **K8:**
-  `ext_removed_at` süzgeçleri (satış ekranı, Tükenenler, Uzaktan'ın listesi), "Kaldırılanlar" ve "Menüyü yenile": o güne
-  dek panelde şubenin menüsünden kaldırılan ürün kasada yalnız işaretlenir, satış ekranında görünmeye devam eder (panelde
-  `karma` açılmadan önce kurulması iyi olur); (b) **K3:** işaretin sitenin sürüm sinyali ve Uzaktan itmesiyle gelmesi
-  (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4 bitti** (30 Kasım: panele geçiş,
-  yukarıda; siteye bağlı kalemin site seçenek grupları `panel` kipinde ilk gelişte bağlanır);
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K3.**
+  K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi), K4 (panele geçiş) ve K8 (kaldırılan ürün kasadan
+  kalkar, "Menüyü yenile"; yukarıda) bitti. Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına
+  yönlendirmesi (`/panel/urunler?kalem=` ve `?site=`; panelin işi, A3); (b) **K3:** işaretin sitenin sürüm sinyali ve
+  Uzaktan itmesiyle gelmesi (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4 bitti** (30
+  Kasım: panele geçiş, yukarıda; siteye bağlı kalemin site seçenek grupları `panel` kipinde ilk gelişte bağlanır);
   (d) **K6:** görsel (`image`, `imageBase` okunmuyor); (e) **K7:** kasadaki ürün değişikliğinin panele bildirilmesi
   (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün sonunda `urunId`: panelden gelen, siteye bağlı
   olmayan ürün gün sonunda adıyla gider; panelde aynı adda başka bir satır varsa eşleşme elle yapılır. Kasanın uyguladığı

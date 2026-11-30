@@ -120,6 +120,13 @@ export interface ProductDTO {
    * sunucunun yanıtında yoktur: `siteMenuIdOf` (shared/urun-kaynagi.ts) o zaman kaynağa bakar
    */
   siteMenuId?: string | null;
+  /**
+   * Bu şubenin menüsünden kaldırıldı (an, ms): sitede bu şubede listelenmiyor ya da menüden kaldırıldı, sitede silindi
+   * ya da Asil yönetim panelinde şubenin menüsünden çıktı. Satış ekranı, arama, Tükenenler ve Uzaktan'ın listesi
+   * göstermez; Yönetim › Ürünler'de "Kaldırılanlar"da durur. Ürün silinmez. Eski sunucunun yanıtında alan yoktur
+   * (`menudenKaldirildi`, shared/urun-kaynagi.ts)
+   */
+  extRemovedAt?: number | null;
   posName: string | null;
   /** Yalnız rapor.maliyet yetkisi olana dolu gelir */
   cost?: number | null;
@@ -367,6 +374,22 @@ export interface BootstrapDTO {
      * "ladmin doğrulaması bekliyor" şeridi. Yalnız o durumda alan var
      */
     acilisBekliyor?: boolean;
+    /**
+     * Bu kasa uygulamanın ve webin şubesinin (sitenin `homeBranch`'ı) kasası mı: orada basılan Tükendi uygulamada ve
+     * webde de satışı kapatır, ekranlar bunu söyler. Site `homeBranch` göndermediyse (eski site) ya da henüz
+     * okunmadıysa alan yok: not yazılmaz
+     */
+    anaSube?: boolean;
+    /**
+     * "Menüyü yenile" (`POST /api/sync/menu/refresh`) bu kasada anlamlı mı: menü siteden ya da (geçiş döneminde) Asil
+     * yönetim panelinden geliyor. Eski sunucu göndermez: düğme yok
+     */
+    menuYenile?: boolean;
+    /**
+     * Asil yönetim panelinin adresi (yalnız köken) ve kasanın şubesi: ürün satırının "Asil yönetim panelinde aç"
+     * bağlantısı (`panelUrunAdresi`, shared/urun-kaynagi.ts). Panel bağlantısı yoksa alan yok
+     */
+    panel?: { adres: string; sube: string | null };
   };
   serverTime: number;
 }

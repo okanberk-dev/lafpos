@@ -395,6 +395,9 @@ export function addItems(
     if (qty < 1 || qty > 99) throw bad('Adet 1 ile 99 arasında olmalı');
     const sp = loadSaleProduct(t, line.productId);
     const p = sp.product;
+    // Şubenin menüsünden kaldırılan ürün (K8) kasada yeni kaleme eklenmez; açık adisyondaki kalemi olduğu gibi ödenir.
+    // Platform siparişi kendi kuralıyla (kabulde durmasın)
+    if (p.extRemovedAt != null && !platformPrice) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
     if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
     const size = normalizeSize(p, line.size);
     const base = sizePrice(p, size);

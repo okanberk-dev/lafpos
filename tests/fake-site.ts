@@ -147,6 +147,13 @@ export interface FakeSite {
    * site). Menüden kalkmış kalemi açma isteği 409 `site_closed` alır (laffogato src/app/api/panel/menu/route.ts)
    */
   panelOnMenu: Map<string, boolean>;
+  /**
+   * Şubenin menüsünde mi (`listed`, site S3): kimlik → bu şubede listeleniyor mu. Boşsa alan gönderilmez (S3 öncesi site).
+   * Listelenmeyen kalemi açma isteği 409 `not_listed` alır (site S3b)
+   */
+  panelListed: Map<string, boolean>;
+  /** İmzalı panel menüsünde hiç olmayan kalemler (sitede silinmiş) */
+  panelMissing: Set<string>;
   /** Sipariş listesinin `closed` alanı (akıştan çıkan siparişin sonucu); null: alan gönderilmez (bugünkü site) */
   closedOrders: { id: string; outcome: string }[] | null;
   /**
@@ -225,6 +232,8 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     panelPrices: new Map(),
     panelTop: {},
     panelOnMenu: new Map(),
+    panelListed: new Map(),
+    panelMissing: new Set(),
     closedOrders: null,
     answerBranch: undefined,
     conflictError: 'stale',
@@ -369,10 +378,11 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
         ...branchField(),
         ...site.panelTop,
         version: site.panelMenuVersion,
-        items: [...panelMenu.items, ...site.panelExtra].map((i) => ({
+        items: [...panelMenu.items, ...site.panelExtra].filter((i) => !site.panelMissing.has(i.id)).map((i) => ({
           ...i,
           isActive: snapshot.get(i.id) ?? i.isActive,
           ...(site.panelOnMenu.size ? { onMenu: site.panelOnMenu.get(i.id) ?? true } : {}),
+          ...(site.panelListed.size ? { listed: site.panelListed.get(i.id) ?? true } : {}),
           ...(site.panelPrices.get(i.id) ?? {}),
         })),
       });
@@ -383,6 +393,7 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
       const code = site.menuPostStatus.shift() ?? 200;
       if (code !== 200) return send(code, { error: code === 404 ? 'not_found' : 'unavailable' });
       if (change.isActive === true && site.panelOnMenu.get(change.id) === false) return send(409, { error: 'site_closed' });
+      if (change.isActive === true && site.panelListed.get(change.id) === false) return send(409, { error: 'not_listed' });
       if (change.isActive !== undefined) site.panelActive.set(change.id, change.isActive);
       const item = panelMenu.items.find((i) => i.id === change.id);
       return send(200, { item: { ...item, isActive: site.panelActive.get(change.id) } });

@@ -382,26 +382,38 @@ export function applyPanelMenu(
   );
   const kategoriAdi = new Map<string, string>();
   const kategoriKimligi = new Map<string, string>();
-  const kategori = (key: string): string => {
+  /**
+   * Panel kategorisinin kasadaki karşılığı, açmadan: var olan site kategorisi (`siteKey`) ya da `panel` kaynaklı kategori;
+   * yoksa null. `guncelle`: bulunan panel kategorisinin adı ve sırası panelinkine yazılır
+   */
+  const kategoriBul = (key: string, guncelle: boolean): string | null => {
     const hit = kategoriKimligi.get(key);
     if (hit) return hit;
     const c = liste.categories.get(key)!;
     let id = c.siteKey ? (t.select({ id: C.id }).from(C).where(and(eq(C.extSource, 'laffogato'), eq(C.extKey, c.siteKey))).get()?.id ?? null) : null;
     if (!id) {
       const mine = t.select().from(C).where(and(eq(C.extSource, 'panel'), eq(C.extKey, c.key))).get();
-      if (mine) {
-        if (mine.name !== c.name || mine.sort !== c.sort) {
-          t.update(C).set({ name: c.name, sort: c.sort }).where(eq(C.id, mine.id)).run();
-          out.writes++;
-        }
-        id = mine.id;
-      } else {
-        id = ulid();
-        // Yeni kategori bara gider (site eşitlemesinin varsayılanı); istasyon, renk ve görünürlük sonra kasanındır
-        t.insert(C).values({ id, name: c.name, sort: c.sort, stationId: opts.barStationId, customizable: false, extSource: 'panel', extKey: c.key }).run();
+      if (!mine) return null;
+      if (!guncelle) return mine.id;
+      if (mine.name !== c.name || mine.sort !== c.sort) {
+        t.update(C).set({ name: c.name, sort: c.sort }).where(eq(C.id, mine.id)).run();
         out.writes++;
       }
+      id = mine.id;
     }
+    kategoriKimligi.set(key, id);
+    kategoriAdi.set(id, c.name);
+    return id;
+  };
+  /** Kategorinin karşılığı; yoksa açılır (yalnız menüde olan, yeni ya da panelde değişen ürün için) */
+  const kategori = (key: string): string => {
+    const found = kategoriBul(key, true);
+    if (found) return found;
+    const c = liste.categories.get(key)!;
+    const id = ulid();
+    // Yeni kategori bara gider (site eşitlemesinin varsayılanı); istasyon, renk ve görünürlük sonra kasanındır
+    t.insert(C).values({ id, name: c.name, sort: c.sort, stationId: opts.barStationId, customizable: false, extSource: 'panel', extKey: c.key }).run();
+    out.writes++;
     kategoriKimligi.set(key, id);
     kategoriAdi.set(id, c.name);
     return id;
@@ -491,7 +503,10 @@ export function applyPanelMenu(
       out.changes.push({ kind: 'yeni', productId: id, extId: i.id, name: i.name, detail: `${tl(i.priceMinor)}${priceL ? ` / ${tl(priceL)}` : ''}` });
       continue;
     }
-    const categoryId = kategori(i.category);
+    // K2 notu (c): şubenin menüsünden kalkan ürün kategorisinde kalır (kategori açılmaz, adı ve sırası yazılmaz); panelde
+    // değişmeyen (`rev` aynı) ürün için de kategori açılmaz: kasada karşılığı bulunursa ona geçer, yoksa kendi kategorisinde
+    // kalır. Kategori yalnız menüde olan, yeni ya da panelde değişen ürün için açılır
+    const categoryId = !i.onMenu ? p.categoryId : p.extRev === i.rev ? (kategoriBul(i.category, true) ?? p.categoryId) : kategori(i.category);
     const extRemovedAt = i.onMenu ? null : (p.extRemovedAt ?? now);
     const degisen: PanelMenuChange[] = [];
     const kayit = (kind: PanelMenuChange['kind'], detail: string) => degisen.push({ kind, productId: p.id, extId: i.id, name: i.name, detail });
