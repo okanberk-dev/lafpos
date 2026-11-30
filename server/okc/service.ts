@@ -390,7 +390,8 @@ export async function sendOrderToDevice(
   });
   fx.flush();
   if (unknown) {
-    publish(orderId, 'okc.error', posYonlendirmesi('Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor'), actor.user.id);
+    // Token X bulutuna ulaşılamadıysa (internet) cihazı kapatıp açmak çözmez: yönlendirme yalnız cihaz ve köprüde
+    publish(orderId, 'okc.error', posYonlendirmesi('Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor', unknown), actor.user.id);
     throw new HttpError(
       502,
       `Yazarkasadan yanıt alınamadı; sepet cihaza ulaşmış olabilir. Durumu sorgulanıyor: cihazda ödendiyse adisyon kendiliğinden kapanır, cihazda yoksa sepeti iptal edin (${unknown})`,

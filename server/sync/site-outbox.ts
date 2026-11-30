@@ -183,8 +183,9 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
     if (row.kind === STAGE_KIND) {
       // Sipariş modülü bu modülü içe aktarır: döngü olmasın diye gönderen gerektiğinde yüklenir
       const { sendQueuedStage } = await import('./laffogato-orders');
-      if ((await sendQueuedStage(row)) === 'sent') sent++;
-      else failed++;
+      const r = await sendQueuedStage(row);
+      if (r === 'sent') sent++;
+      else if (r === 'failed') failed++;
       continue;
     }
     // Tanınmayan tür (sonraki bir sürümün kaydı, eski sürüme dönüldü): dokunulmaz, Satışta yazımı sanılmaz

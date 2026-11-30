@@ -9,11 +9,20 @@ export const POS_YENIDEN_BASLAT = 'POS cihazını kapatıp açın, sonra Yeniden
 /** Cihaz ya da köprü yanıt vermedi, bağlı değil (Token kablolu ve Token X'in, Pavo'nun ve sepet yanıtının metinleri) */
 const YANITSIZ = /yanıt alınamadı|yanıt vermedi|zamanında yanıt|bağlı değil|ulaşılamadı|köprüsü çalışmıyor|köprüsü kapandı|köprüsüne yazılamadı/i;
 
-export const posYanitVermiyor = (message: string): boolean => YANITSIZ.test(message);
+/**
+ * Token X bulutunun internet hatası (server/okc/tokenx.ts `networkError`: "Token'a ulaşılamadı: …", "Token'dan yanıt
+ * alınamadı: …"): sorun kasanın internetinde ya da Token'ın sunucusunda, cihazı kapatıp açmak çözmez; yönlendirme yok
+ */
+const BULUT_AG = /Token'a ulaşılamadı|Token'dan yanıt alınamadı/i;
 
-/** İletinin sonuna yönlendirmeyi ekler (yalnız yanıtsız cihazda; bir kez) */
-export function posYonlendirmesi(message: string): string {
-  if (!posYanitVermiyor(message) || message.includes(POS_YENIDEN_BASLAT)) return message;
+export const posYanitVermiyor = (message: string): boolean => YANITSIZ.test(message) && !BULUT_AG.test(message);
+
+/**
+ * İletinin sonuna yönlendirmeyi ekler (yalnız yanıtsız cihazda; bir kez). `cause`: iletinin altındaki asıl hata (ör.
+ * "Yazarkasadan yanıt alınamadı" iletisinin nedeni); Token X bulutunun internet hatasıysa yönlendirme eklenmez
+ */
+export function posYonlendirmesi(message: string, cause = message): string {
+  if (!posYanitVermiyor(message) || BULUT_AG.test(cause) || message.includes(POS_YENIDEN_BASLAT)) return message;
   return `${message.replace(/[\s.;:]+$/, '')}. ${POS_YENIDEN_BASLAT}`;
 }
 

@@ -780,63 +780,131 @@ function rejectQueuedStage(row: typeof schema.outbox.$inferSelect, q: QueuedStag
   void syncOnlineOrders().catch(() => undefined);
 }
 
+/** Siparişin giden kutusunda bekleyen aşama kaydı (yoksa null) */
+function pendingStageRow(extId: string) {
+  return (
+    db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.target, 'laffogato'), eq(schema.outbox.dedupeKey, `stage:${extId}`), isNull(schema.outbox.sentAt)))
+      .get() ?? null
+  );
+}
+
+/**
+ * Sitenin `order: null` ile verdiği 409 (sipariş bar ekranında değil): istek ulaşmış ve sipariş ekrandan kalkmış da
+ * olabilir, sipariş sitede iptal ya da iade edilmiş de. Sitenin `closed` listesi söyler; söylemiyorsa (eski site,
+ * sipariş listede yok) ulaşmış sayılır. null: liste alınamadı (yeniden denenir)
+ */
+async function closedOutcomeOf(extId: string): Promise<PanelClosed['outcome'] | 'yok' | null> {
+  try {
+    const { closed } = await fetchPanelOrders();
+    return closed?.find((c) => c.id === extId)?.outcome ?? 'yok';
+  } catch {
+    return null;
+  }
+}
+
+/** Gönderim turunun üst sınırı (adımlar ve sitenin söylediği aşamayla yeniden deneme): döngü olmasın */
+const STAGE_ROUNDS = 6;
+
 /**
  * Kuyruktaki aşamayı siteye gönderir (site-outbox.ts `sendDue`, internet gelince catch-up): sitenin bilinen aşamasından
  * son basılana adım adım (`stageSteps`), her adımdan sonra ilerleme kayda yazılır (yarıda kalan yeniden başlamaz).
- * İstek ulaşmış ama yanıtı gelmemişse site 409 ile siparişin bulunduğu aşamayı söyler: istenen aşamaya varmışsa
- * gönderim tamamdır. Ağ hatası, 5xx, 429 ve 401 (imza, saat) yeniden denenir; sitenin açık reddi kasada görünür
+ * Her adımdan önce siparişin güncel kaydı okunur: istek yoldayken aynı siparişe yeni aşama basıldıysa (`queueStage`
+ * eskisini silip yenisini yazar) ilerleme yenisine yazılır ve son basılan gider. İstek ulaşmış ama yanıtı gelmemişse
+ * site 409 ile siparişin bulunduğu aşamayı söyler: istenen aşamaya varmışsa adım tamamdır; sitenin aşaması kasanın
+ * bildiğinden ilerideyse ve adım oradan basılabiliyorsa o aşamayla yeniden denenir. Ağ hatası, 5xx, 429 ve 401 (imza,
+ * saat) yeniden denenir; sitenin açık reddi (iptal, iade, başka aşama) kasada görünür
  */
-export async function sendQueuedStage(row: typeof schema.outbox.$inferSelect): Promise<'sent' | 'failed'> {
-  const q = row.payload as QueuedStage;
-  let from = q.from;
+export async function sendQueuedStage(first: typeof schema.outbox.$inferSelect): Promise<'sent' | 'failed' | 'skip'> {
+  const extId = (first.payload as QueuedStage).id;
+  const current = () => pendingStageRow(extId);
   const retry = (why: string): 'failed' => {
+    const row = current();
+    if (!row) return 'failed';
     const attempts = row.attempts + 1;
     const wait = Math.min(6 * 3600_000, 60_000 * 2 ** Math.min(attempts, 8));
     db.update(schema.outbox).set({ attempts, lastError: `Site online siparişin aşamasını alamadı: ${why}`, nextAttemptAt: Date.now() + wait }).where(eq(schema.outbox.id, row.id)).run();
     return 'failed';
   };
-  for (const step of stageSteps(from, q.action, q.fulfillment)) {
+  const reject = (why: string): 'failed' => {
+    const row = current();
+    if (row) rejectQueuedStage(row, row.payload as QueuedStage, why);
+    return 'failed';
+  };
+  // Bu gönderimde sitenin vardığı bilinen aşama ve son tamamlanan adım
+  let from: SiteStage | null = null;
+  let lastDone: StageAction | null = null;
+  for (let round = 0; round < STAGE_ROUNDS; round++) {
+    const row = current();
+    // Kayıt bu arada başka yoldan düştü (eski listede kalmıştı): gönderilecek bir şey yok
+    if (!row) return round === 0 ? 'skip' : 'sent';
+    let q = row.payload as QueuedStage;
+    if (from && from !== q.from) {
+      q = { ...q, from };
+      db.update(schema.outbox).set({ payload: q }).where(eq(schema.outbox.id, row.id)).run();
+    }
+    const step: StageAction | undefined = lastDone === q.action ? undefined : stageSteps(q.from, q.action, q.fulfillment)[0];
+    if (!step) {
+      db.update(schema.outbox).set({ sentAt: Date.now(), lastError: null, attempts: row.attempts + 1 }).where(eq(schema.outbox.id, row.id)).run();
+      return 'sent';
+    }
     let res: { status: number; json: unknown };
     try {
-      res = await signedFetch(env.laffogatoPanelSecret, 'POST', new URL(`${env.laffogatoUrl}/api/panel/orders/stage`), { id: q.id, action: step, from, actor: q.actor, branch: siteBranch() });
+      res = await signedFetch(env.laffogatoPanelSecret, 'POST', new URL(`${env.laffogatoUrl}/api/panel/orders/stage`), { id: q.id, action: step, from: q.from, actor: q.actor, branch: siteBranch() });
     } catch (e) {
       return retry(e instanceof Error ? e.message : String(e));
     }
     const error = (res.json as { error?: unknown } | null)?.error;
+    // Adım tamam: ilerleme siparişin güncel kaydına yazılır (istek yoldayken yeni aşama basıldıysa yenisine)
+    const advance = (stage: SiteStage): SiteStage => {
+      const cur = current();
+      if (cur) db.update(schema.outbox).set({ payload: { ...(cur.payload as QueuedStage), from: stage }, attempts: cur.attempts + 1 }).where(eq(schema.outbox.id, cur.id)).run();
+      return stage;
+    };
     if (res.status === 200) {
-      from = step === 'preparing' ? 'preparing' : 'ready';
-      db.update(schema.outbox).set({ payload: { ...q, from }, attempts: row.attempts + 1 }).where(eq(schema.outbox.id, row.id)).run();
+      from = advance(step === 'preparing' ? 'preparing' : 'ready');
+      lastDone = step;
       continue;
     }
     if (res.status === 409 && error === 'wrong_branch') {
-      db.delete(schema.outbox).where(eq(schema.outbox.id, row.id)).run();
+      const cur = current();
+      if (cur) db.delete(schema.outbox).where(eq(schema.outbox.id, cur.id)).run();
       closeOtherBranch(q.orderId, q.actor);
       return 'failed';
     }
     if (res.status === 409) {
-      // Sipariş sitede nerede: bu adımın aşamasına (ya da ötesine) varmışsa adım tamam (önceki istek ulaşmıştı)
       const site = (res.json as { order?: PanelOrder | null } | null)?.order ?? null;
-      const reached = site ? !leavesScreen(step, q.fulfillment) && STAGE_RANK[site.stage] >= STAGE_RANK[step === 'preparing' ? 'preparing' : 'ready'] : leavesScreen(step, q.fulfillment);
-      if (reached) {
-        if (site) from = site.stage;
-        db.update(schema.outbox).set({ payload: { ...q, from }, attempts: row.attempts + 1 }).where(eq(schema.outbox.id, row.id)).run();
-        continue;
+      if (site) {
+        // Sipariş ekranda: bu adımın aşamasına (ya da ötesine) varmışsa adım tamam (önceki istek ulaşmıştı)
+        if (!leavesScreen(step, q.fulfillment) && STAGE_RANK[site.stage] >= STAGE_RANK[step === 'preparing' ? 'preparing' : 'ready']) {
+          from = advance(site.stage);
+          lastDone = step;
+          continue;
+        }
+        // Sitenin aşaması kasanın bildiğinden başka ama adım oradan basılabiliyor: sitenin aşamasıyla yeniden denenir
+        if (site.stage !== q.from && stageAllowed(step, site.stage, q.fulfillment)) {
+          from = site.stage;
+          continue;
+        }
+        return reject('sipariş sitede başka bir aşamada');
       }
-      rejectQueuedStage(row, q, site ? 'sipariş sitede başka bir aşamada' : 'sipariş sitede iptal edilmiş ya da kapanmış');
-      return 'failed';
+      // Sipariş bar ekranında değil: ekrandan kaldıran adımda istek ulaşmış olabilir; site iptal ya da iade dediyse ret
+      if (!leavesScreen(step, q.fulfillment)) return reject('sipariş sitede iptal edilmiş ya da kapanmış');
+      const outcome = await closedOutcomeOf(q.id);
+      if (outcome === null) return retry('sipariş sitede ekranda değil, sonucu okunamadı');
+      if (outcome === 'cancelled') return reject('sipariş sitede iptal edilmiş');
+      if (outcome === 'refunded') return reject('sipariş sitede iade edilmiş');
+      from = advance('ready');
+      lastDone = step;
+      continue;
     }
-    if (res.status === 404) {
-      rejectQueuedStage(row, q, 'sipariş sitede bulunamadı; iptal ya da iade edilmiş olabilir');
-      return 'failed';
-    }
-    if (res.status === 400 || res.status === 403 || res.status === 413 || res.status === 422) {
-      rejectQueuedStage(row, q, `site kabul etmedi, HTTP ${res.status}`);
-      return 'failed';
-    }
+    if (res.status === 404) return reject('sipariş sitede bulunamadı; iptal ya da iade edilmiş olabilir');
+    if (res.status === 400 || res.status === 403 || res.status === 413 || res.status === 422) return reject(`site kabul etmedi, HTTP ${res.status}`);
     return retry(`HTTP ${res.status}`);
   }
-  db.update(schema.outbox).set({ sentAt: Date.now(), lastError: null, attempts: row.attempts + 1 }).where(eq(schema.outbox.id, row.id)).run();
-  return 'sent';
+  return retry('aşama siteyle uzlaşmadı');
 }
 
 /**

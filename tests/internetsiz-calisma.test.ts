@@ -273,6 +273,91 @@ describe('3. online sipariş aşaması internetsiz', () => {
     });
   });
 
+  /** Sitenin listesine yeni bir masa siparişi (ord-0104'ün kopyası, "yeni" aşamada) ekler, kasaya çeker */
+  async function newTableOrder(extId: string, orderNo: number) {
+    const orders = await import('../server/sync/laffogato-orders');
+    const base = site.orders.orders.find((x) => x.id === 'ord-0104')!;
+    site.orders = { complete: true, orders: [...site.orders.orders, { ...base, id: extId, orderNo, stage: 'new', path: `/admin/siparisler/${extId}` }] };
+    await orders.syncOnlineOrders();
+    const o = await online(extId);
+    expect(o).toMatchObject({ status: 'acik', extStage: 'new', extFulfillment: 'table' });
+    return o;
+  }
+
+  it('gönderim sürerken basılan aşama: ilerleme yeni kayda yazılır, ret yok, son aşama sitenin vardığı aşamadan gider', async () => {
+    const { net } = await mods();
+    const { flushSiteOutbox } = await import('../server/sync/site-outbox');
+    const o = await newTableOrder('ord-0201', 10201);
+    net.noteUnreachable(new TypeError('fetch failed'));
+    expect((await stage(o.id, 'preparing')).json).toEqual({ ok: true, kuyrukta: true });
+    net.noteReachable();
+    // "Hazırlanıyor" yolda (site yanıtı bekletiyor) iken bar "Masaya götürüldü"ye basar
+    let release!: () => void;
+    site.stageGate = new Promise<void>((r) => (release = r));
+    const flushing = flushSiteOutbox();
+    try {
+      await vi.waitFor(() => expect(postsOf('ord-0201')).toEqual(['preparing<new']));
+      expect((await stage(o.id, 'ready')).json).toEqual({ ok: true, kuyrukta: true });
+      expect(await online('ord-0201')).toMatchObject({ status: 'kapali', extStage: 'done' });
+    } finally {
+      site.stageGate = null;
+      release();
+    }
+    await flushing;
+    await flushSiteOutbox();
+    // Site koşullu ilerler: "hazır" sitenin vardığı "hazırlanıyor"dan gider (eski `from: new` 409 stale alırdı)
+    expect(postsOf('ord-0201')).toEqual(['preparing<new', 'ready<preparing']);
+    expect(await queued()).toHaveLength(0);
+    expect((await audit('online.stage_rejected')).filter((m) => m.includes('#10201'))).toEqual([]);
+    expect(await online('ord-0201')).toMatchObject({ status: 'kapali', extStage: 'done' });
+  });
+
+  it('site 409 ile siparişin başka (ama adımın basılabildiği) aşamada olduğunu söylerse o aşamayla yeniden denenir', async () => {
+    const { net } = await mods();
+    const { flushSiteOutbox } = await import('../server/sync/site-outbox');
+    const o = await newTableOrder('ord-0202', 10202);
+    net.noteUnreachable(new TypeError('fetch failed'));
+    expect((await stage(o.id, 'ready')).json).toEqual({ ok: true, kuyrukta: true });
+    net.noteReachable();
+    // Bu arada sitede "hazırlanıyor"a alınmış
+    site.stageStatus.push(409);
+    site.stageConflictStage.push('preparing');
+    await flushSiteOutbox();
+    expect(postsOf('ord-0202')).toEqual(['ready<new', 'ready<preparing']);
+    expect(await queued()).toHaveLength(0);
+    expect((await audit('online.stage_rejected')).filter((m) => m.includes('#10202'))).toEqual([]);
+  });
+
+  it('ekrandan kaldıran aşamada site 409 ve `order: null` derse: sitenin `closed` listesinde iptalse ret kasada görünür', async () => {
+    const { net } = await mods();
+    const { flushSiteOutbox } = await import('../server/sync/site-outbox');
+    const o = await newTableOrder('ord-0203', 10203);
+    net.noteUnreachable(new TypeError('fetch failed'));
+    expect((await stage(o.id, 'ready')).json).toEqual({ ok: true, kuyrukta: true });
+    expect(await online('ord-0203')).toMatchObject({ status: 'kapali', extStage: 'done' });
+    net.noteReachable();
+    // Gerçek site iptal edilmiş siparişe 404 değil `409 stale, order: null` döner; sonucu `closed` söyler
+    site.orders = { complete: true, orders: site.orders.orders.filter((x) => x.id !== 'ord-0203') };
+    site.closedOrders = [{ id: 'ord-0203', outcome: 'cancelled' }];
+    site.stageStatus.push(409);
+    const { bus } = await import('../server/lib/events');
+    const seen: LiveEvent[] = [];
+    const listen = (e: LiveEvent) => seen.push(e);
+    bus.on('event', listen);
+    try {
+      await flushSiteOutbox();
+      await vi.waitFor(async () => expect(await online('ord-0203')).toMatchObject({ extOutcome: 'cancelled' }));
+    } finally {
+      bus.off('event', listen);
+      site.closedOrders = null;
+    }
+    expect(postsOf('ord-0203')).toEqual(['ready<new']);
+    expect(await queued()).toHaveLength(0);
+    const text = 'Online sipariş #10203: "Hazır" siteye yazılamadı (sipariş sitede iptal edilmiş); kasadaki aşama sitenin durumuna döndü';
+    expect(seen.find((e) => e.topic === 'orders' && e.kind === 'online.stage_rejected')).toMatchObject({ message: text });
+    expect(await audit('online.stage_rejected')).toContain(`${text}. Basan: Kasa`);
+  });
+
   it('adımlar: sitenin bilinen aşamasından son basılana', async () => {
     const { stageSteps } = await import('../server/sync/laffogato-orders');
     expect(stageSteps('new', 'delivered', 'pickup')).toEqual(['ready', 'delivered']);
@@ -379,6 +464,16 @@ describe('6. Patron kıyası: "o saate kadar" metni', () => {
     expect(emptyCompareText({ value: null, full: null }, 'live', now)).toBeNull();
   });
 
+  it('saat saat bilinen kıyas gününde not şimdiki saatin başını yazar (tutar yalnız biten saatleri sayar)', () => {
+    // İlk satış 14:10'da: saat satışı 14:59'a yazılı, 14:30'da tutar 0. "14:30'a kadar satış yoktu" yanlış olurdu
+    const c = { value: sales(0), full: sales(425_000), grain: 'saat' as const };
+    expect(emptyCompareText(c, 'live', now)).toBe("14:00'e kadar satış yoktu · gün sonu ₺4.250");
+    expect(untilNowEmptyText(c, 'live', now)).toBe("14:00'e kadar satış yoktu · gün sonu ₺4.250");
+    // Dakika dakika bilinen gün şimdiki dakikayı yazar
+    expect(untilNowEmptyText({ ...c, grain: 'dakika' }, 'live', now)).toBe("14:30'a kadar satış yoktu · gün sonu ₺4.250");
+    expect(untilNowEmptyText({ ...c, grain: 'saat' }, 'live', new Date('2026-11-30T06:05:00Z').getTime())).toBe("09:00'a kadar satış yoktu · gün sonu ₺4.250");
+  });
+
   it("saatin eki okunuşuna göre: 14:00'e, 14:30'a, 09:15'e, 16:00'ya, 19:00'a, 20:00'ye", () => {
     expect(['14:00', '14:30', '09:15', '16:00', '19:00', '20:00', '12:00', '10:40', '11:50'].map(saateKadar)).toEqual([
       "14:00'e kadar",
@@ -397,7 +492,7 @@ describe('6. Patron kıyası: "o saate kadar" metni', () => {
 describe('7. POS cihazı yanıt vermiyor', () => {
   it('yanıtsız ve bağlı olmayan cihazda ileti yönlendirmeyle biter; öbür iletiler değişmez', () => {
     expect(POS_YENIDEN_BASLAT).toBe('POS cihazını kapatıp açın, sonra Yeniden dene');
-    for (const m of ['Cihazdan yanıt alınamadı', 'Token cihazı bağlı değil', 'Token köprüsü çalışmıyor', 'Token köprüsü kapandı', "Token'dan yanıt alınamadı: zaman aşımı", 'Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor']) {
+    for (const m of ['Cihazdan yanıt alınamadı', 'Token cihazı bağlı değil', 'Token köprüsü çalışmıyor', 'Token köprüsü kapandı', 'Cihaza ulaşılamadı (aynı ağda mı, IP adresi değişmiş olabilir)', 'Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor']) {
       expect(posYonlendirmesi(m)).toBe(`${m}. POS cihazını kapatıp açın, sonra Yeniden dene`);
       // Bir kez
       expect(posYonlendirmesi(posYonlendirmesi(m))).toBe(posYonlendirmesi(m));
@@ -409,6 +504,17 @@ describe('7. POS cihazı yanıt vermiyor', () => {
       expect(posYonlendirmesi(m)).toBe(m);
       expect(posIletisiBol(m)).toEqual({ ileti: m, yonlendirme: null });
     }
+  });
+
+  it('Token X bulutuna ulaşılamadı (internet): cihazı kapatıp açmak çözmez, yönlendirme yok', () => {
+    for (const m of ["Token'a ulaşılamadı: fetch failed", "Token'dan yanıt alınamadı: The operation was aborted due to timeout"]) {
+      expect(posYonlendirmesi(m)).toBe(m);
+      expect(posYonlendirmesi(`Yazarkasaya gönderilemedi: ${m}`)).toBe(`Yazarkasaya gönderilemedi: ${m}`);
+    }
+    // "Yazarkasadan yanıt alınamadı" iletisinin nedeni Token X bulutunun internet hatasıysa yönlendirme yok; cihazsa var
+    const base = 'Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor';
+    expect(posYonlendirmesi(base, "Token'dan yanıt alınamadı: fetch failed")).toBe(base);
+    expect(posYonlendirmesi(base, 'Cihazdan yanıt alınamadı')).toBe(`${base}. ${POS_YENIDEN_BASLAT}`);
   });
 
   it('Token kablolu cihaz bağlı değilken ödeme penceresinin iletisi yönlendirmeyi içerir', async () => {

@@ -690,8 +690,9 @@ Kasa yerel sunucudur: satış, masa, ödeme ve Pavo internetsiz çalışır; aç
   edildi" 8 sn beklemeden kasada uygulanır, kasiyer "İnternet yok: kasada uygulandı, site internet gelince
   güncellenecek" bildirimini görür; yazım sitenin giden kutusunda bekler (sipariş başına tek kayıt, son basılan
   aşama). Gitmeden gelen sipariş listesi kasadaki aşamayı geri almaz. İnternet gelince bir kez gider; gel-al siparişi
-  internetsizken hazır ve teslim edildiyse site önce hazırı, sonra teslimi alır. Site kabul etmezse (sipariş sitede
-  iptal edildi, kapandı) cihazlarda uyarı çıkar, denetim kaydına düşer, kasadaki aşama sitenin durumuna döner.
+  internetsizken hazır ve teslim edildiyse site önce hazırı, sonra teslimi alır; gönderilirken yeni bir aşamaya
+  basılırsa o da son durumla gider. Site kabul etmezse (sipariş sitede iptal ya da iade edildi, kapandı) cihazlarda
+  uyarı çıkar, denetim kaydına düşer, kasadaki aşama sitenin durumuna döner.
 - **Saat koruması:** kasa bilgisayarının saati son gün sonundan geride ya da tarihi son iş gününden önceyse gün
   açılmaz: "Kasa bilgisayarının tarihi ya da saati yanlış görünüyor; bilgisayarın saatini düzeltip yeniden deneyin"
   (yalnız kasadaki kayıtlara bakar, internet istemez). Pil biten ya da elle geri alınan saatle açılan gün yanlış

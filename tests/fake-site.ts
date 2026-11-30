@@ -187,6 +187,13 @@ export interface FakeSite {
   panelMenuGate: Promise<void> | null;
   menuPostStatus: number[];
   stageStatus: number[];
+  /**
+   * 409 yanıtının `order`'ındaki aşama, sırayla (sitenin `stale` yanıtı siparişin sitedeki yerini söyler); boşsa ya da
+   * null ise `order: null` (sipariş bar ekranında değil: iptal, iade ya da ekrandan kalkmış)
+   */
+  stageConflictStage: ('new' | 'preparing' | 'ready' | null)[];
+  /** Verilirse aşama isteğinin yanıtı bu söz çözülene dek bekletilir (istek yoldayken basılanı denemek için) */
+  stageGate: Promise<void> | null;
   /** Gelen istekler: "GET /api/panel/orders" gibi */
   calls: string[];
   menuPosts: { id: string; isActive?: boolean; actor: string; branch?: string }[];
@@ -240,6 +247,8 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     panelMenuGate: null,
     menuPostStatus: [],
     stageStatus: [],
+    stageConflictStage: [],
+    stageGate: null,
     calls: [],
     menuPosts: [],
     stagePosts: [],
@@ -338,11 +347,15 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     if (call === 'POST /api/panel/orders/stage') {
       const change = JSON.parse(raw) as FakeSite['stagePosts'][number];
       site.stagePosts.push(change);
+      if (site.stageGate) await site.stageGate;
       const code = site.stageStatus.shift() ?? 200;
-      if (code === 404) return send(404, { error: 'not_found' });
-      if (code === 409) return send(409, { error: site.conflictError, order: null });
-      if (code !== 200) return send(code, { error: 'unavailable' });
       const order = site.orders.orders.find((o) => o.id === change.id) ?? null;
+      if (code === 404) return send(404, { error: 'not_found' });
+      if (code === 409) {
+        const at = site.stageConflictStage.shift() ?? null;
+        return send(409, { error: site.conflictError, order: at && order ? { ...order, stage: at } : null });
+      }
+      if (code !== 200) return send(code, { error: 'unavailable' });
       return send(200, { order: order && change.action === 'preparing' ? { ...order, stage: 'preparing' } : null });
     }
     if (call === 'GET /api/panel/menu') {
