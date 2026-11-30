@@ -11,8 +11,10 @@ import { bad, body, HttpError, kurus, query } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
 import {
   addCashMovement,
+  auditCloseAttempt,
   auditOpeningAttempt,
   closeDay,
+  CloseReasonRequired,
   closedToday,
   collectCustomerPayment,
   computeSummary,
@@ -167,17 +169,61 @@ cashRoutes.post('/day/open', async (c) => {
   return c.json(dayToDTO(db, day));
 });
 
+/** Gün sonu akışının teslim satırına açıklama yazılmadıysa */
+const CLOSE_HANDOVER_TEXT = 'Gün sonu teslimi';
+
 cashRoutes.post('/day/close', async (c) => {
   const input = await body(
     c,
-    z.object({ countedCash: kurus.nullable(), cashCounts: z.record(z.string(), z.number().int().min(0)).nullish(), note: z.string().max(500).nullish() }),
+    z.object({
+      countedCash: kurus.nullable(),
+      cashCounts: z.record(z.string(), z.number().int().min(0)).nullish(),
+      note: z.string().max(500).nullish(),
+      // Gün sonu akışı (üç adım; yalnız ekleme, eski istemci göndermez): sayılandan yarına kalan dışındaki nakit teslim
+      // edilir. `countedCash` kasada kalandır (yarının devri); teslim kapanışla aynı işlemde yazılır
+      handover: z
+        .object({
+          amount: kurus,
+          recipientUserId: z.string().min(1).max(64).nullish(),
+          recipientName: z.string().max(200).nullish(),
+          description: z.string().max(200).nullish(),
+        })
+        .nullish(),
+      // Büyük farkta neden zorunlu (`CloseReasonRequired`); eski istemci ve uzaktan göndermez, davranış eskisi gibi
+      askReason: z.boolean().optional(),
+      // Teslim yetkisi (`kasa.hareket`) olmayanın teslimi yetkili PIN'iyle (kasa hareketi gibi)
+      approverPin: z.string().nullish(),
+    }),
   );
-  const actor = actorFrom(c);
+  const { handover, askReason, approverPin, ...closeInput } = input;
+  const actor = actorFrom(c, approverPin);
   // Uzaktan gün sonu (kontrol komutu `gun.sonu`): kasada kişi yok, kapanış sistem kapanışı gibi (closedBy boş: personel
   // tablosuna bağlı). Denetim kaydı isteyenin adıyla, `uzaktan` kimliğiyle: otomatik gün sonuyla karışmasın (inceleme,
   // 23 Kas 2026)
   const remote = actor.user.id === 'uzaktan';
-  const day = write((t, fx) => closeDay(t, remote ? null : actor, fx, input, remote ? { userId: actor.user.id, name: actor.user.name } : undefined));
+  // Uzaktan gün sonu sayımsızdır, kasadan para çıkmaz: teslim taşıyan uzaktan istek reddedilir
+  if (remote && handover) throw bad('Uzaktan gün sonunda teslim yazılmaz', 'handover_not_allowed');
+  let day;
+  try {
+    // Teslim ve kapanış tek işlemde (docs/03-ENTEGRASYON.md §4.6): kapanış reddedilirse (açık adisyon, neden, yetki)
+    // teslim de yazılmaz. İkinci bir kayıt yolu değil: kasa hareketinin aynı servis işlevi (yetki, alıcı, denetim)
+    day = write((t, fx) => {
+      if (handover && handover.amount > 0) {
+        addCashMovement(t, actor, fx, {
+          kind: 'teslim',
+          amount: handover.amount,
+          description: handover.description?.trim() || CLOSE_HANDOVER_TEXT,
+          recipientUserId: handover.recipientUserId,
+          recipientName: handover.recipientName,
+        });
+      }
+      return closeDay(t, remote ? null : actor, fx, closeInput, remote ? { userId: actor.user.id, name: actor.user.name } : undefined, { askReason });
+    });
+  } catch (e) {
+    // Nedensiz deneme günü kapatmaz ama iz bırakır (açılıştaki gibi): ret işlemi geri aldığı için denetim ayrı işlemde
+    if (e instanceof CloseReasonRequired) write((t, fx) => auditCloseAttempt(t, actor, fx, e));
+    throw e;
+  }
   // Gün lafmaliyet'e gider (bağlıysa, kurulum modunda değilse); maliyetler günde bir yenilenir. Pavo'nun otomatik gün sonu
   // başlayacaksa gövde onun sonucunu bekler (tek gövde, lafmaliyet'te tek e-posta). Atmaz: gövde kurulamazsa denetim
   // kaydına alarm ve patrona bildirim; gün kapandı, yanıt 200 ve aşağıdakiler yine çalışır

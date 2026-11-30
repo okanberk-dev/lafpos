@@ -47,6 +47,8 @@ type Settings = Record<string, unknown> & {
   quickCash: number[];
   sizeLabels: { M: string; L: string };
   requireDayOpen: boolean;
+  /** Banknot banknot sayım (varsayılan kapalı: yalnız toplam nakit) */
+  banknoteCount: boolean;
   /** Kapanış saati ("SS:DD"); null: hatırlatma kapalı */
   closingTime: string | null;
   barEnabled: boolean;
@@ -499,6 +501,15 @@ export default function SettingsAdmin() {
               </p>
             </div>
             <Group title="Gün sonu ve Z">
+              {/* Banknot banknot sayım (sahibin isteği, 30 Kasım 2026; varsayılan kapalı): kapalıyken Günü aç, gün sonu,
+                  Vardiya devri ve Kasa föyünde yalnız toplam nakit girilir */}
+              <Toggle
+                block
+                checked={!!s.banknoteCount}
+                onChange={(v) => set({ banknoteCount: v })}
+                label="Banknot banknot sayım"
+                hint="açıkken gün sonunda, kasa föyünde ve vardiya devrinde kaç tane 200’lük, 100’lük olduğu da sayılabilir; kapalıyken yalnız toplam nakit girilir"
+              />
               <div>
                 {/* Kapanış saati hatırlatması (sahibin isteği): kapanışa 30 dakika kala gün açıksa gün sonu yetkisi olanın
                     ekranında sağ altta "Gün sonu al" kartı. Müdür de değiştirir; kapalıyken saat kilitli */}

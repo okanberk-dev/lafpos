@@ -118,10 +118,17 @@ describe('vardiya sayımı', () => {
   it('girdi: kendine devir yok, bilinmeyen devralan 422, banknot toplamı sayılanla aynı olmalı', async () => {
     expect(await codeOf(h.call('kasa', 'POST', '/cash/shift-counts', { countedCash: 1000, toUserId: userId('Kasa') }))).toEqual([400, 'self_handover']);
     expect(await codeOf(h.call('kasa', 'POST', '/cash/shift-counts', { countedCash: 1000, toUserId: 'yok-boyle-biri' }))).toEqual([422, 'invalid_reference']);
-    expect(await codeOf(h.call('kasa', 'POST', '/cash/shift-counts', { countedCash: 25000, banknotes: { '20000': 1, '1000': 4 } }))).toEqual([422, 'validation']);
     expect(await codeOf(h.call('kasa', 'POST', '/cash/shift-counts', { countedCash: 1000, banknotes: { '₺10': 1 } }))).toEqual([422, 'validation']);
-    const notes = await h.ok<ShiftCountDTO>('kasa', 'POST', '/cash/shift-counts', { countedCash: 25000, banknotes: { '20000': 1, '1000': 5, '500': 0 } });
-    expect(notes.banknotes).toEqual({ '20000': 1, '1000': 5 });
+    // Banknot dökümünün kuralı banknot banknot sayım açıkken (varsayılan kapalı: döküm alınmaz; tests/gun-sonu-sade.test.ts)
+    const { updateSettings } = await import('../server/lib/settings');
+    updateSettings({ banknoteCount: true });
+    try {
+      expect(await codeOf(h.call('kasa', 'POST', '/cash/shift-counts', { countedCash: 25000, banknotes: { '20000': 1, '1000': 4 } }))).toEqual([422, 'validation']);
+      const notes = await h.ok<ShiftCountDTO>('kasa', 'POST', '/cash/shift-counts', { countedCash: 25000, banknotes: { '20000': 1, '1000': 5, '500': 0 } });
+      expect(notes.banknotes).toEqual({ '20000': 1, '1000': 5 });
+    } finally {
+      updateSettings({ banknoteCount: false });
+    }
   });
 
   it('kasa ekranı ve gün dökümü sayımları taşır; kör kasiyer başkasının sayımında tutarı da görmez', async () => {

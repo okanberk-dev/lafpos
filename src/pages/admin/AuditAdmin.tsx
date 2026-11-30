@@ -74,6 +74,7 @@ const ACTION_LABEL: Record<string, string> = {
   'day.count': 'Kasa sayımı',
   'day.open': 'Gün açılışı',
   'day.open_attempt': 'Gün açma denemesi',
+  'day.close_attempt': 'Gün sonu denemesi',
   'day.recount': 'Yeniden sayım',
   'day.reopen': 'Günü yeniden açma',
   'delivery.done': 'Teslim',

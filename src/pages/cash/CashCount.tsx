@@ -12,10 +12,15 @@ export { DENOMINATIONS, type CountResult };
 /** İşaretli tutar: "+₺50,00", "−₺150,00" (eksi işareti, kısa çizgi değil), "₺0,00"; fazla mı eksik mi ilk bakışta okunur */
 export const signedTL = (k: number) => (k > 0 ? `+${tl(k)}` : k < 0 ? `−${tl(-k)}` : tl(0));
 
+/** Kart slibini Pavo kendisi alır (Marina): banka gün sonu kapanışla cihazda alınır, kıyası basılır; elle girilmez */
+export const PAVO_CARD_TEXT = 'Kart: Pavo banka gün sonunu kapanınca kendisi alır';
+
 /**
- * Kasa föyü: banknot sayacıyla nakit, ödeme türü bazında sayılan tutar (banka POS gün sonu slipi, yemek kartı
- * raporları). Sistemle farkı anında gösterir. `summary` yoksa kör sayımdır (kasiyer `kasa.rakam` yetkisiz):
- * beklenen tutar ve fark gösterilmez, yalnız sayılan yazılır; fark yöneticinin ekranında.
+ * Kasa föyü ve vardiya devri sayımı: nakit (banknot banknot sayım ayarı açıksa adet adet de), ödeme türü bazında sayılan
+ * tutar (banka POS gün sonu slipi, yemek kartı raporları). Sistemle farkı anında gösterir. `summary` yoksa kör sayımdır
+ * (kasiyer `kasa.rakam` yetkisiz): beklenen tutar ve fark gösterilmez, yalnız sayılan yazılır; fark yöneticinin ekranında.
+ * Banknot sayımı kapalıyken (varsayılan, Yönetim › Ayarlar › Kasa ve gün) yalnız toplam tutar girilir. Fark tonu sabit
+ * eşikle değil yalnız denk ya da farklı diye: alarm eşiği sunucunun ayarıdır
  */
 export function CashCount({
   summary,
@@ -33,19 +38,15 @@ export function CashCount({
   baseDiff?: number;
 }) {
   const boot = useBoot();
+  // Banknot banknot sayım ayarı kapalıyken (varsayılan) yalnız toplam tutar
+  const banknotes = !!boot.settings.banknoteCount;
   // Yalnız toplamı kaydedilmiş sayım (föy düzeltme) toplam tutarla açılır; banknotlu sayım ve yeni sayım adet adet
-  const [mode, setMode] = useState<'banknot' | 'toplam'>(() => (value.countedCash > 0 && !Object.values(value.banknotes).some((n) => n > 0) ? 'toplam' : 'banknot'));
+  const [picked, setMode] = useState<'banknot' | 'toplam'>(() => (value.countedCash > 0 && !Object.values(value.banknotes).some((n) => n > 0) ? 'toplam' : 'banknot'));
+  const mode = banknotes ? picked : 'toplam';
   const [totalText, setTotalText] = useState(value.countedCash ? String(value.countedCash / 100).replace('.', ',') : '');
   const blind = !summary;
-  const methods = cashOnly ? [] : slipRows(summary, boot.paymentMethods);
-  // Açık hesap satırı slipe değil müşterilere yazılan borca (veresiye defterine) bakar
-  const cari = new Set(boot.paymentMethods.filter((m) => m.kind === 'cari').map((m) => m.id));
 
-  const setNote = (d: number, n: number) => {
-    const banknotes = { ...value.banknotes, [String(d)]: Math.max(0, n) };
-    const countedCash = DENOMINATIONS.reduce((a, x) => a + x * (banknotes[String(x)] ?? 0), 0);
-    onChange({ ...value, banknotes, countedCash, touched: true });
-  };
+  const setNote = (d: number, n: number) => onChange({ ...value, ...withBanknote(value.banknotes, d, n), touched: true });
   // Sayım başlamadan fark yazılmaz (boş çekmece "eksik" görünmesin): bir adet ya da tutar girilince (sıfır da). Gün
   // sonu aynı kuralla gönderir: "Sayılmadı" görünen sayaç ₺0 sayılmış gibi kaydedilmez (countStarted)
   const touched = countStarted(value);
@@ -60,46 +61,21 @@ export function CashCount({
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">Nakit sayımı</h3>
-          <Segmented
-            size="sm"
-            label="Sayım biçimi"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'banknot', label: 'Adet adet' },
-              { value: 'toplam', label: 'Toplam tutar' },
-            ]}
-          />
+          {banknotes && (
+            <Segmented
+              size="sm"
+              label="Sayım biçimi"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'banknot', label: 'Adet adet' },
+                { value: 'toplam', label: 'Toplam tutar' },
+              ]}
+            />
+          )}
         </div>
         {mode === 'banknot' ? (
-          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3">
-            {DENOMINATIONS.map((d) => {
-              const n = value.banknotes[String(d)] ?? 0;
-              // ₺ başta, uygulamanın her yerindeki gibi (₺200, ₺0,50)
-              const label = tlShort(d);
-              return (
-                // Satır tek kutu (kuyu); etiket sütunu sabit, adet alanı kalanı alır: eksi, alan ve artı her satırda aynı yerde
-                <div key={d} className="flex items-center gap-2 rounded-xl bg-surface-2 px-2 py-1.5">
-                  <span className="tabular w-14 shrink-0 text-sm font-semibold">{label}</span>
-                  <button type="button" aria-label={`${label} bir azalt`} className={STEP} disabled={!n} onClick={() => setNote(d, n - 1)}>
-                    <Minus className="size-3.5" />
-                  </button>
-                  <input
-                    value={n || ''}
-                    onChange={(e) => setNote(d, Number(e.target.value.replace(/\D/g, '')) || 0)}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    aria-label={`${label} adedi`}
-                    className={cn(fieldClass, 'tabular h-8 min-w-0 flex-1 px-1 text-center text-sm pointer-coarse:h-11')}
-                    placeholder="0"
-                  />
-                  <button type="button" aria-label={`${label} bir artır`} className={STEP} onClick={() => setNote(d, n + 1)}>
-                    <Plus className="size-3.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <BanknoteRows banknotes={value.banknotes} onSet={setNote} />
         ) : (
           <input
             value={totalText}
@@ -124,7 +100,7 @@ export function CashCount({
                 label="Fark"
                 value={touched ? signedTL(diff) : '—'}
                 hint={!touched ? 'Sayılmadı' : diff > 0 ? 'Kasada fazla' : diff < 0 ? 'Kasada eksik' : 'Kasa tuttu'}
-                tone={!touched ? undefined : diff === 0 ? 'ok' : Math.abs(diff) < 5000 ? 'warn' : 'bad'}
+                tone={!touched ? undefined : diff === 0 ? 'ok' : 'warn'}
               />
             </div>
             {baseDiff !== 0 && (
@@ -142,54 +118,114 @@ export function CashCount({
         )}
       </section>
 
-      {methods.length > 0 && (
-        <section>
-          <h3 className="mb-1 font-semibold">Diğer ödeme türleri</h3>
-          <p className="mb-2 text-xs text-muted">
-            Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın
-            {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
-          </p>
-          <div className="space-y-2">
-            {methods.map((m) => {
-              const counted = value.methodCounts[m.methodId];
-              const d = slipDiff(m, counted);
-              const isCari = cari.has(m.methodId);
-              return (
-                <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
-                  <span className="min-w-0 flex-1 text-sm">
-                    <span className="font-medium">{m.name}</span>
-                    {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
-                    {m.phoneApp && <span className="block text-xs text-ink-2">Telefondaki uygulamanın toplamı</span>}
-                    {m.expected != null && (
-                      <span className="block text-xs text-muted">
-                        Sistem {tl(m.expected)}
-                        {m.tips ? ` (${tl(m.tips)} bahşiş dahil)` : ''} · {m.count} işlem
-                      </span>
-                    )}
-                  </span>
-                  <input
-                    defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}
-                    onChange={(e) => {
-                      const v = parseTL(e.target.value);
-                      const next = { ...value.methodCounts };
-                      if (v == null) delete next[m.methodId];
-                      else next[m.methodId] = v;
-                      onChange({ ...value, methodCounts: next });
-                    }}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    aria-label={isCari ? `${m.name} defter tutarı` : m.phoneApp ? `${m.name} telefondaki uygulamanın toplamı` : `${m.name} slip tutarı`}
-                    placeholder={isCari ? 'Defter' : m.phoneApp ? 'Uygulama' : 'Slip'}
-                    className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
-                  />
-                  {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      {!cashOnly && <SlipCounts summary={summary} value={value} onChange={onChange} />}
     </div>
+  );
+}
+
+/** Bir banknotun adedi değişince adetler ve toplam: sayaç toplamı doldurur */
+export function withBanknote(banknotes: Record<string, number>, d: number, n: number): { banknotes: Record<string, number>; countedCash: number } {
+  const next = { ...banknotes, [String(d)]: Math.max(0, n) };
+  return { banknotes: next, countedCash: DENOMINATIONS.reduce((a, x) => a + x * (next[String(x)] ?? 0), 0) };
+}
+
+/** Banknot ve madeni para satırları (adet adet sayım; yalnız banknot banknot sayım ayarı açıkken) */
+export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, number>; onSet: (d: number, n: number) => void }) {
+  return (
+    <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3">
+      {DENOMINATIONS.map((d) => {
+        const n = banknotes[String(d)] ?? 0;
+        // ₺ başta, uygulamanın her yerindeki gibi (₺200, ₺0,50)
+        const label = tlShort(d);
+        return (
+          // Satır tek kutu (kuyu); etiket sütunu sabit, adet alanı kalanı alır: eksi, alan ve artı her satırda aynı yerde
+          <div key={d} className="flex items-center gap-2 rounded-xl bg-surface-2 px-2 py-1.5">
+            <span className="tabular w-14 shrink-0 text-sm font-semibold">{label}</span>
+            <button type="button" aria-label={`${label} bir azalt`} className={STEP} disabled={!n} onClick={() => onSet(d, n - 1)}>
+              <Minus className="size-3.5" />
+            </button>
+            <input
+              value={n || ''}
+              onChange={(e) => onSet(d, Number(e.target.value.replace(/\D/g, '')) || 0)}
+              inputMode="numeric"
+              autoComplete="off"
+              aria-label={`${label} adedi`}
+              className={cn(fieldClass, 'tabular h-8 min-w-0 flex-1 px-1 text-center text-sm pointer-coarse:h-11')}
+              placeholder="0"
+            />
+            <button type="button" aria-label={`${label} bir artır`} className={STEP} onClick={() => onSet(d, n + 1)}>
+              <Plus className="size-3.5" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Nakit dışı ödeme türlerinin sayılan tutarları (banka POS gün sonu slipi, yemek kartı raporları; isteğe bağlı). Pavo
+ * bağlıyken (Marina) kart satırı yok: Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Kör sayımda
+ * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri"
+ */
+export function SlipCounts({ summary, value, onChange, title = 'Diğer ödeme türleri' }: { summary: ZSummary | null; value: CountResult; onChange: (v: CountResult) => void; title?: string }) {
+  const boot = useBoot();
+  const blind = !summary;
+  const pavo = boot.integrations.okc.provider === 'pavo';
+  const cardIds = new Set(boot.paymentMethods.filter((m) => m.zField === 'card').map((m) => m.id));
+  const methods = slipRows(summary, boot.paymentMethods).filter((m) => !(pavo && cardIds.has(m.methodId)));
+  // Açık hesap satırı slipe değil müşterilere yazılan borca (veresiye defterine) bakar
+  const cari = new Set(boot.paymentMethods.filter((m) => m.kind === 'cari').map((m) => m.id));
+  if (!methods.length && !pavo) return null;
+  return (
+    <section>
+      <h3 className="mb-1 font-semibold">{title}</h3>
+      {pavo && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{PAVO_CARD_TEXT}</p>}
+      {methods.length > 0 && (
+        <p className="mb-2 text-xs text-muted">
+          {pavo ? 'Yemek kartı raporlarındaki tutarları yazın' : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
+          {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
+        </p>
+      )}
+      <div className="space-y-2">
+        {methods.map((m) => {
+          const counted = value.methodCounts[m.methodId];
+          const d = slipDiff(m, counted);
+          const isCari = cari.has(m.methodId);
+          return (
+            <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-medium">{m.name}</span>
+                {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
+                {m.phoneApp && <span className="block text-xs text-ink-2">Telefondaki uygulamanın toplamı</span>}
+                {m.expected != null && (
+                  <span className="block text-xs text-muted">
+                    Sistem {tl(m.expected)}
+                    {m.tips ? ` (${tl(m.tips)} bahşiş dahil)` : ''} · {m.count} işlem
+                  </span>
+                )}
+              </span>
+              <input
+                defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}
+                onChange={(e) => {
+                  const v = parseTL(e.target.value);
+                  const next = { ...value.methodCounts };
+                  if (v == null) delete next[m.methodId];
+                  else next[m.methodId] = v;
+                  onChange({ ...value, methodCounts: next });
+                }}
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={isCari ? `${m.name} defter tutarı` : m.phoneApp ? `${m.name} telefondaki uygulamanın toplamı` : `${m.name} slip tutarı`}
+                placeholder={isCari ? 'Defter' : m.phoneApp ? 'Uygulama' : 'Slip'}
+                className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
+              />
+              {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

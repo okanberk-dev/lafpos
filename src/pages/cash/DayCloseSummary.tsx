@@ -1,71 +1,19 @@
-import { CircleCheck, ListChecks } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { tl } from '@shared/money';
-import { handoverByRecipient } from '@shared/teslim';
 import { fmtTime } from '@shared/time';
-import type { ShiftCountDTO, ZSummary } from '@shared/types';
+import type { ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { signedTL } from './CashCount';
 import { type DayCloseMove, MOVE_ADD, MOVE_ICON, type Movement, MovementList } from './Movements';
 
 /**
- * Ayrıntılı gün sonu (sahibin isteği, 25 Kasım 2026: "detaylı alındığını belli etsin, basit ve anlaşılır olsun").
- * `DayCloseSummary` gün sonu penceresinin başında neyin kayda geçeceğini bir bakışta söyler; `DayCloseDone` gün
- * kapanınca sonucun özetidir (ayrıntılı Z raporu altında). Kör kasada ciro ve beklenen nakit yok: `summary` null gelir,
- * yalnız kasiyerin zaten gördüğü kasa hareketleri yazılır. `onAdd` (yalnız `kasa.hareket` yetkisi olana) gün sonunda
- * unutulan harcama ve teslimi pencere kapanmadan ekletir (`MovesBlock`).
+ * Gün sonu akışının parçaları (sahibin isteği, 25 Kasım 2026: "detaylı alındığını belli etsin, basit ve anlaşılır olsun";
+ * 30 Kasım 2026: üç adım). `MovesBlock` "Kasayı say" adımında günün kasa hareketlerini gösterir ve unutulan harcama ile
+ * teslimi pencere kapanmadan ekletir; `DayCloseDone` gün kapanınca sonucun tek ekran özetidir (ayrıntılı Z raporu
+ * altında katlı). Kör kasada ciro, beklenen nakit ve fark yok: `summary` null gelir, kasiyer kendi girdiklerini görür.
  */
-export function DayCloseSummary({
-  summary,
-  movements,
-  shiftCounts,
-  lafmaliyet,
-  onAdd,
-}: {
-  summary: ZSummary | null;
-  movements: Movement[];
-  shiftCounts: ShiftCountDTO[];
-  lafmaliyet: boolean;
-  onAdd?: (kind: DayCloseMove) => void;
-}) {
-  const id = useId();
-  const sum = (kind: Movement['kind']) => movements.filter((m) => m.kind === kind).reduce((a, m) => a + m.amount, 0);
-  const count = (kind: Movement['kind']) => movements.filter((m) => m.kind === kind).length;
-  const handover = handoverByRecipient(movements);
-  return (
-    <section aria-labelledby={id} className="rounded-[var(--r-card)] bg-surface-2 px-4 py-3">
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-[var(--r-tile)] bg-surface text-ink-2">
-          <ListChecks className="size-4.5" />
-        </span>
-        <div className="min-w-0">
-          <h3 id={id} className="text-sm font-semibold text-ink">
-            Kayda geçecekler
-          </h3>
-          <p className="text-pretty text-xs leading-5 text-muted">
-            Ayrıntılı Z raporu: satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım{lafmaliyet ? '. Gün sonunda Asil yönetim paneline de gider' : ''}
-          </p>
-        </div>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {summary && (
-          <>
-            <Tile label="Net ciro" value={tl(summary.netSales)} />
-            <Tile label="Adisyon" value={String(summary.receipts)} />
-          </>
-        )}
-        <Tile label="Harcama" value={tl(sum('harcama'))} note={count('harcama') ? `${count('harcama')} kayıt` : undefined} />
-        <Tile label="Teslim" value={tl(sum('teslim'))} note={count('teslim') ? `${count('teslim')} kayıt` : undefined} />
-        {(sum('giris') > 0 || !summary) && <Tile label="Kasaya giriş" value={tl(sum('giris'))} />}
-        {summary && <Tile label="Beklenen nakit" value={tl(summary.expectedCash)} />}
-        {shiftCounts.length > 0 && <Tile label="Vardiya devri" value={String(shiftCounts.length)} />}
-      </dl>
-      <MovesBlock movements={movements} onAdd={onAdd} />
-      {handover.length > 0 && <HandoverList rows={handover} />}
-    </section>
-  );
-}
 
 /** Ekle düğmesi telefonda iki eşit sütuna sığar: dar telefonda ikon düşer, etiket gerekirse iki satıra iner */
 const ADD_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
@@ -77,16 +25,16 @@ const ADD_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
  * gün yeniden çekilir; karolar, beklenen nakit ve sayım farkı yeni hareketle hesaplanır, girilen sayım ve not yerinde
  * kalır. Satırlar Kasa sayfasındakiyle aynı (`MovementList`): kim, ne, kime, saat ve tutar
  */
-function MovesBlock({ movements, onAdd }: { movements: Movement[]; onAdd?: (kind: DayCloseMove) => void }) {
+export function MovesBlock({ movements, onAdd, className }: { movements: Movement[]; onAdd?: (kind: DayCloseMove) => void; className?: string }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="mt-2 rounded-[var(--r-tile)] bg-surface">
+    <section aria-labelledby={id} className={cn('rounded-[var(--r-tile)] bg-surface', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
         <div className="min-w-0 flex-[1_1_12rem]">
           <h4 id={id} className="text-sm font-semibold text-ink">
             Kasa hareketleri
           </h4>
-          <p className="text-pretty text-xs text-muted">{onAdd ? 'Unutulan harcama ya da teslimi sayımdan önce ekleyin' : 'Gün içinde girilen harcama, teslim ve girişler'}</p>
+          <p className="text-pretty text-xs text-muted">{onAdd ? 'Kasadan çıkıp girilmemiş harcama ya da teslim varsa sayımdan önce ekleyin' : 'Gün içinde girilen harcama, teslim ve girişler'}</p>
         </div>
         {onAdd && (
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
@@ -110,9 +58,34 @@ function MovesBlock({ movements, onAdd }: { movements: Movement[]; onAdd?: (kind
   );
 }
 
-/** Gün kapandıktan sonra: neyin kaydedildiği ve kasanın sonucu, ayrıntılı Z raporunun üstünde */
-export function DayCloseDone({ summary, closedAt, lafmaliyet }: { summary: ZSummary; closedAt: number | null; lafmaliyet: boolean }) {
-  const diff = summary.cashDiff;
+/** Gün sonunun teslimi (gün sonu akışı yazdıysa): tutar ve kime */
+export interface CloseHandover {
+  amount: number;
+  to: string;
+}
+
+/**
+ * Gün kapandıktan sonra tek ekran özet: rakam gören kullanıcıya net ciro, nakit, kart ve kasa farkı; herkese teslim
+ * edilen nakit (kime) ve yarına devreden. Kör kasiyer yalnız kendi sayımını görür; fark yöneticinin ekranında.
+ * `counted`: sayılan bütün nakit (null: sayımsız kapandı), `keep`: kasada kalan (yarının açılışı)
+ */
+export function DayCloseDone({
+  summary,
+  closedAt,
+  lafmaliyet,
+  counted,
+  keep,
+  handover,
+}: {
+  summary: ZSummary | null;
+  closedAt: number | null;
+  lafmaliyet: boolean;
+  counted: number | null;
+  keep: number | null;
+  handover: CloseHandover | null;
+}) {
+  const diff = summary?.cashDiff ?? null;
+  const uncounted = counted == null;
   return (
     <section aria-label="Gün sonu özeti" className="rounded-[var(--r-card)] bg-surface-2 px-4 py-3">
       <div className="flex items-start gap-3">
@@ -122,21 +95,29 @@ export function DayCloseDone({ summary, closedAt, lafmaliyet }: { summary: ZSumm
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">Ayrıntılı gün sonu kaydedildi{closedAt ? ` · ${fmtTime(closedAt)}` : ''}</p>
           <p className="text-pretty text-xs leading-5 text-muted">
-            Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım aşağıdaki Z raporunda.{lafmaliyet ? ' Asil yönetim paneline gönderiliyor.' : ''} Z fişi için Yazdır’a basın
+            {summary
+              ? `Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım Z raporunda.${lafmaliyet ? ' Asil yönetim paneline gönderiliyor.' : ''}`
+              : uncounted
+                ? 'Sayım girilmedi; kasa föyünü yönetici girer.'
+                : 'Sayımınız kaydedildi; fark yöneticinin ekranında.'}
           </p>
         </div>
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile label="Net ciro" value={tl(summary.netSales)} />
-        <Tile label="Nakit" value={tl(summary.byZField.cash)} />
-        <Tile label="Kart" value={tl(summary.byZField.card)} />
-        <Tile
-          label="Kasa farkı"
-          value={diff == null ? 'Sayılmadı' : diff === 0 ? 'Tuttu' : signedTL(diff)}
-          tone={diff == null ? undefined : diff === 0 ? 'ok' : 'bad'}
-        />
+      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {summary ? (
+          <>
+            <Tile label="Net ciro" value={tl(summary.netSales)} />
+            <Tile label="Nakit" value={tl(summary.byZField.cash)} />
+            <Tile label="Kart" value={tl(summary.byZField.card)} />
+            <Tile label="Kasa farkı" value={diff == null ? 'Sayılmadı' : diff === 0 ? 'Tuttu' : signedTL(diff)} tone={diff == null ? undefined : diff === 0 ? 'ok' : 'bad'} />
+          </>
+        ) : (
+          <Tile label="Sayılan" value={uncounted ? 'Sayılmadı' : tl(counted)} />
+        )}
+        {handover && <Tile label="Teslim edilen nakit" value={tl(handover.amount)} note={`Kime: ${handover.to}`} />}
+        <Tile label="Devreden" value={keep == null ? 'Sayılmadı' : tl(keep)} note="yarın açılış" />
       </dl>
-      {(summary.handedOverBy ?? []).length > 0 && <HandoverList rows={summary.handedOverBy ?? []} />}
+      {summary && (summary.handedOverBy ?? []).length > 0 && <HandoverList rows={summary.handedOverBy ?? []} />}
     </section>
   );
 }

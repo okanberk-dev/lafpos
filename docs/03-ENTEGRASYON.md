@@ -1208,7 +1208,8 @@ Kural ve hesap `server/services/devir.ts`; açılış `server/services/days.ts` 
 
 - **Devir (beklenen açılış):** en son kapanan gün (Z sırasıyla) gerçek günse (kurulum modu dışında kapandı, §4.3) onun
   devri; eğitim günüyse ya da hiç kapanan gün yoksa beklenen yoktur. AsilPOS'ta gün sonundan sonra teslim yok (teslim gün
-  içinde yazılır ve beklenenden düşer): yerel devir günün sayımıdır (`countedCash`). lafmaliyet'in değeri varsa o geçer
+  içinde yazılır ve beklenenden düşer; gün sonu akışının teslimi kapanışla aynı işlemde, kapanıştan önce yazılır): yerel
+  devir günün sayımıdır (`countedCash`, gün sonu akışında kasada kalan). lafmaliyet'in değeri varsa o geçer
   (panelde düzeltilen Kasa raporunu da görür): günün kendi 200 almış gönderim kaydının `nextOpening`'i (en yenisi; tek
   `lastAnswer` değil, geçmiş günler sırasız gidebilir) ya da tembel devir okumasının değeri, hangisi daha yeniyse. Günün
   gönderilmemiş kaydı varsa (yeniden sayım yolda) lafmaliyet eski günü bilir: yerel sayım geçer. lafmaliyet `null`
@@ -1234,6 +1235,20 @@ Kural ve hesap `server/services/devir.ts`; açılış `server/services/days.ts` 
   "Açılış beklenenden ₺20,50 fazla (beklenen ₺1.279,50, 22 Kas Paz devri); nedenini yazın" ve gövdede `expected`,
   `diff` (kuruş). Her nedensiz deneme ayrı işlemde denetime yazılır (`day.open_attempt`: açılış, beklenen, fark, kör mü;
   kör kasiyerde uyarı önemiyle patronun uyarılarına düşer): beklenen tutar sessizce denenerek bulunamaz.
+- **Gün sonu teslimi (30 Kasım 2026, sözleşme değişmez):** gün sonu akışı (Kasayı say → Devredecek nakit → Günü kapat)
+  çekmecenin bütün nakdini sayar, yarına kalanı seçer; aradaki fark `POST /api/cash/day/close` gövdesinin `handover`
+  alanıyla (yalnız ekleme: `amount`, `recipientUserId?`, `recipientName?`, `description?`) teslim olarak kapanışla aynı
+  veritabanı işleminde yazılır, kapanış reddedilirse teslim de yazılmaz. `countedCash` kasada kalandır. Gövdede yeni alan
+  yok: teslim var olan `cashMoves` satırı (`recipient` ile), `z.handedOver`'a girer, `z.countedCash` kasada kalan,
+  `z.cashDiff` = kalan − teslimden sonraki beklenen (= sayılan bütün nakit − teslimden önceki beklenen). Teslim
+  `closedAt`'ten önce yazıldığı için "gün sonundan sonra teslim yok" kuralı bozulmaz; panelin otomatik raporunda devir =
+  sayılan = kalan. Uzaktan gün sonu teslim taşırsa 400 `handover_not_allowed` (uzaktan kapanış sayımsızdır).
+- **Gün sonunda neden (30 Kasım 2026):** gövdede `askReason: true` (gün sonu akışı gönderir; eski istemci, uzaktan ve
+  otomatik gün sonu göndermez) ve kasada kişi varken |sayılan − beklenen| ≥ kasa farkı alarmı (`alertCashDiffKurus`,
+  varsayılan ₺100) ve not boşsa 422 `close_reason_required`, gün kapanmaz (aynı işlemdeki teslim de yazılmaz). Kör
+  kasiyere ileti "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini yazın" (tutar, yön ve beklenen yok); rakam
+  görene "Kasa ₺150,00 eksik; nedenini yazın" ve gövdede `expected`, `diff` (kuruş). Her nedensiz deneme ayrı işlemde
+  denetime yazılır (`day.close_attempt`; kör kasiyerde uyarı önemiyle). Neden gün sonu notu olarak saklanır.
 - **Saklama ve denetim:** `business_days.expectedOpening`, `openingDiff` (kuruş, işaretli), `openingReason` (en çok 200).
   Denetimde `day.open` `data: { expected, diff, source, ladminSource, fromDate, reason }`; önem fark ₺1,00 altındaysa
   bilgi, gün sonu kasa farkı eşiğinden (`alertCashDiffKurus`) büyükse alarm, arada uyarı. Gövdede `z.expectedOpening`,

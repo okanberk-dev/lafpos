@@ -44,6 +44,8 @@ describe('sayım (istemci)', () => {
 let h: Harness;
 beforeAll(async () => {
   h = await startApp();
+  // Banknot dökümünün kuralları banknot banknot sayım açıkken (varsayılan kapalı: tests/gun-sonu-sade.test.ts)
+  (await import('../server/lib/settings')).updateSettings({ banknoteCount: true });
 });
 afterAll(() => h.cleanup());
 

@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Loc
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
-import { BANK_RECIPIENT, cleanRecipientName, RECIPIENT_MAX } from '@shared/teslim';
+import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
 import { fmtDateLong, fmtTime } from '@shared/time';
 import type { BusinessDayDTO, ShiftCountDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
@@ -17,8 +17,8 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { closeDayBody, countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
-import { keepDayCloseDraftFor, resetDayCloseDraft, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
+import { countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
+import { keepDayCloseDraftFor, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { type OpeningSuggestion, openingSourceText } from '@/lib/lafmaliyet';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -27,19 +27,14 @@ import { Illustration } from '@/components/Illustration';
 import { CashCount, signedTL } from './CashCount';
 import { ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
 import { ZView } from './ZView';
-import { DayCloseGuide } from './DayCloseGuide';
-import { DayCloseDone, DayCloseSummary } from './DayCloseSummary';
+import { DayCloseFlow, type DayCloseResult } from './DayCloseFlow';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
 import { MOVE_ICON, MOVE_LABEL, type MoveKind, type Movement, MovementList } from './Movements';
-import { OPEN_CHECKS_ID, OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
+import { type RecipientPick, RecipientPicker, recipientsOf } from './RecipientPicker';
 
 /** Kasa hareketi düğmesi: telefonda üç eşit sütuna sığar */
 const MOVE_BTN = 'max-sm:gap-1.5 max-sm:px-2 max-[400px]:[&>svg]:hidden';
 
-/**
- * Teslim penceresinde "Kime" seçimi: patron ya da müdür hesabı, Banka ya da elle yazılan ad ("Başka"). null: seçilmedi
- */
-type RecipientPick = { kind: 'user'; userId: string } | { kind: 'bank' } | { kind: 'other' } | null;
 /** lafmaliyet'in personelin seçebildiği gider kategorisi (GET /cash/expense-categories) */
 interface ExpenseCategory {
   id: number;
@@ -85,7 +80,7 @@ interface DayDetail {
 }
 
 const MOVE_KINDS: MoveKind[] = ['harcama', 'teslim', 'giris'];
-const MOVE_HINT: Record<MoveKind, string> = { harcama: 'Kasadan nakit çıkan masraf', teslim: 'Kasadan çıkıp birine ya da bankaya verilen nakit', giris: 'Kasaya eklenen nakit (bozuk para gibi)' };
+const MOVE_HINT: Record<MoveKind, string> = { harcama: 'Kasadan nakit çıkan masraf', teslim: 'Patrona, müdüre ya da bankaya verilen nakit', giris: 'Kasaya eklenen nakit (bozuk para gibi)' };
 const MOVE_SAVE: Record<MoveKind, string> = { harcama: 'Harcamayı kaydet', teslim: 'Teslimi kaydet', giris: 'Girişi kaydet' };
 
 /** En az bu kadar farkta (kuruş) açılışın nedeni zorunlu (sunucudaki `OPENING_REASON_MIN`, lafmaliyet'in 1 TL toleransı) */
@@ -147,7 +142,7 @@ export default function CashPage() {
     if (d?.day && can('kasa.gun') && (d.summary || d.blind)) {
       setTab('bugun');
       setSelected(null);
-      setClosing(true);
+      startClose();
     }
     setAskedAt(null);
     const next = new URLSearchParams(params);
@@ -173,15 +168,9 @@ export default function CashPage() {
     }
   }, [current.data, can]);
   const [handover, setHandover] = useState(false);
-  // Gün sonu penceresinin sayımı, "Sayımı sonra gireceğim" ve notu sayfanın dışında (`dayCloseDraft`): pencereden bir
-  // açık adisyona gidip dönünce kaldığı yerden sürer
-  const count = useDayCloseDraft((s) => s.count);
-  const setCount = (v: CountResult) => useDayCloseDraft.setState({ count: v });
-  const counted = useDayCloseDraft((s) => s.counted);
-  const setCounted = (v: boolean) => useDayCloseDraft.setState({ counted: v });
-  const note = useDayCloseDraft((s) => s.note);
-  const setNote = (v: string) => useDayCloseDraft.setState({ note: v });
-  const [zResult, setZResult] = useState<DayDetail | null>(null);
+  // Gün sonu akışının yarım işi (adım, sayım, devir, alıcı, not) sayfanın dışında (`dayCloseDraft`): pencereden bir açık
+  // adisyona gidip dönünce kaldığı adımdan sürer. Sonuç (adım 4) burada: gün kapanınca Kasa'nın günü boşalır
+  const [closeResult, setCloseResult] = useState<DayCloseResult | null>(null);
   // Föy düzeltmenin kendi sayımı ve notu: gün sonu penceresinin yarım kalan sayımına karışmaz
   const [fillFor, setFillFor] = useState<DayDetail | null>(null);
   const [fillCount, setFillCount] = useState<CountResult>(emptyCount());
@@ -274,7 +263,7 @@ export default function CashPage() {
     setMoveKind(kind);
   };
   // Teslimi alabilecek hesaplar: patron ve müdür (kasiyer kasayı devrederse Vardiya devri'dir); geri kalanı Başka
-  const recipients = boot.users.filter((u) => u.active && (u.role === 'patron' || u.role === 'mudur'));
+  const recipients = recipientsOf(boot);
   const pickRecipient = (p: Exclude<RecipientPick, null>) => {
     setMoveRecipient(p);
     setMoveError((x) => ({ ...x, recipient: undefined }));
@@ -323,35 +312,11 @@ export default function CashPage() {
     }
   };
 
-  const closeDay = async () => {
-    setBusy(true);
-    try {
-      // Dokunulmamış sayaç "Sayılmadı"dır: gün ₺0 sayılmış gibi değil, sayımsız kapanır (föy sonra girilir)
-      const body = closeDayBody(count, !counted, note);
-      const res = await post<{ day: BusinessDayDTO; summary: ZSummary | null; lafmaliyet: Record<string, unknown> | null; blind?: boolean }>('/cash/day/close', body);
-      setClosing(false);
-      resetDayCloseDraft();
-      // Sonuç penceresi günün hareketlerini de gösterir (kayda ne geçti, teslim kime)
-      if (res.summary) setZResult({ day: res.day, summary: res.summary, lafmaliyet: res.lafmaliyet ?? {}, movements, shiftCounts });
-      else
-        toast.ok(
-          body.countedCash == null
-            ? `Ayrıntılı gün sonu alındı (Z ${res.day.zNo}); sayım girilmedi, kasa föyünü yönetici girer`
-            : `Ayrıntılı gün sonu alındı (Z ${res.day.zNo}); sayım kaydedildi, fark yöneticinin ekranında`,
-        );
-      refresh();
-    } catch (e) {
-      // Açık adisyon kaldı (bu arada açılan ya da listede elle kapatılacak olan): liste yenilenir, pencere başına kayar
-      if (e instanceof ApiError && e.code === 'open_orders') {
-        void qc.invalidateQueries({ queryKey: OPEN_CHECKS_KEY });
-        toast.warn('Açık adisyon var; pencerenin başındaki listeden kapatın');
-        const list = document.getElementById(OPEN_CHECKS_ID);
-        list?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        list?.focus({ preventScroll: true });
-      } else toast.err(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+  // Gün sonu penceresi her açılışta baştan (açık adisyon varsa onlar, yoksa Kasayı say); sayım ve devir taslakta kalır.
+  // Adisyondan dönüş (`takeDayCloseResume`) kaldığı adımdan sürer
+  const startClose = () => {
+    useDayCloseDraft.setState({ step: 0 });
+    setClosing(true);
   };
 
   // Föy penceresi kaydedilmiş sayımla ve notla açılır (düzeltme sıfırdan sayım istemez)
@@ -370,7 +335,8 @@ export default function CashPage() {
     setBusy(true);
     try {
       // Kaydedilmiş sayımı değiştirmek yetkili onayı ister. Not yazıldığı gibi gider: silinen not silinir
-      const banknotes = Object.fromEntries(Object.entries(fillCount.banknotes).filter(([, n]) => n > 0));
+      // Banknot banknot sayım kapalıyken (varsayılan) yalnız toplam gider
+      const banknotes = boot.settings.banknoteCount ? Object.fromEntries(Object.entries(fillCount.banknotes).filter(([, n]) => n > 0)) : {};
       const done = await withApproval((pin) =>
         post(`/cash/days/${fillFor.day.id}/count`, { countedCash: fillCount.countedCash, methodCounts: fillCount.methodCounts, banknotes, note: fillNote.trim(), approverPin: pin }),
       );
@@ -619,7 +585,7 @@ export default function CashPage() {
                     </Button>
                   )}
                   {/* Gün sonu rutin bir kapanıştır: birincil mürekkep; kırmızı iptal ve alarma ayrılır */}
-                  <Button variant="primary" icon={<Lock className="size-4" />} className="max-sm:hidden" onClick={() => setClosing(true)}>
+                  <Button variant="primary" icon={<Lock className="size-4" />} className="max-sm:hidden" onClick={startClose}>
                     Gün sonu (Z)
                   </Button>
                 </div>
@@ -642,7 +608,7 @@ export default function CashPage() {
 
           {/* Telefonda günün birincil eylemi altta: rapora bakılıp sonra kapanır */}
           {can('kasa.gun') && (
-            <Button variant="primary" size="lg" block icon={<Lock className="size-4" />} className="sm:hidden" onClick={() => setClosing(true)}>
+            <Button variant="primary" size="lg" block icon={<Lock className="size-4" />} className="sm:hidden" onClick={startClose}>
               Gün sonu (Z)
             </Button>
           )}
@@ -773,52 +739,19 @@ export default function CashPage() {
             </div>
           )}
           {moveKind === 'teslim' && (
-            // Paranın kime verildiği (zorunlu): patron ve müdür hesapları, Banka ya da elle yazılan ad. Z raporu teslimi
-            // alıcıya göre döker, ladmin'e (lafmaliyet) satırla gider
-            <div role="group" aria-labelledby="teslim-kime">
-              <Label hint="zorunlu">
-                <span id="teslim-kime">Kime</span>
-              </Label>
-              <div className="flex flex-wrap gap-2">
-                {recipients.map((u) => (
-                  <Chip
-                    key={u.id}
-                    on={moveRecipient?.kind === 'user' && moveRecipient.userId === u.id}
-                    tone="ink"
-                    className="pointer-fine:min-h-11"
-                    onClick={() => pickRecipient({ kind: 'user', userId: u.id })}
-                  >
-                    {u.name}
-                  </Chip>
-                ))}
-                <Chip on={moveRecipient?.kind === 'bank'} tone="ink" className="pointer-fine:min-h-11" onClick={() => pickRecipient({ kind: 'bank' })}>
-                  {BANK_RECIPIENT}
-                </Chip>
-                <Chip on={moveRecipient?.kind === 'other'} tone="ink" className="pointer-fine:min-h-11" onClick={() => pickRecipient({ kind: 'other' })}>
-                  Başka
-                </Chip>
-              </div>
-              {moveRecipient?.kind === 'other' && (
-                <Input
-                  ref={recipientRef}
-                  value={moveRecipientText}
-                  onChange={(e) => {
-                    setMoveRecipientText(e.target.value);
-                    setMoveError((x) => ({ ...x, recipient: undefined }));
-                  }}
-                  maxLength={RECIPIENT_MAX}
-                  aria-label="Teslim alanın adı"
-                  aria-invalid={!!moveError.recipient || undefined}
-                  placeholder="Teslim alanın adı"
-                  className="mt-2"
-                />
-              )}
-              {moveError.recipient && (
-                <p role="alert" className="mt-1.5 text-[13px] text-danger-ink">
-                  {moveError.recipient}
-                </p>
-              )}
-            </div>
+            // Paranın kime verildiği (zorunlu): gün sonunun "Devredecek nakit" adımıyla aynı seçici
+            <RecipientPicker
+              ref={recipientRef}
+              users={recipients}
+              value={moveRecipient}
+              text={moveRecipientText}
+              onPick={pickRecipient}
+              onText={(text) => {
+                setMoveRecipientText(text);
+                setMoveError((x) => ({ ...x, recipient: undefined }));
+              }}
+              error={moveError.recipient}
+            />
           )}
           <Field label="Açıklama" hint={moveKind === 'harcama' ? 'zorunlu' : 'isteğe bağlı'} error={moveError.desc}>
             <Input
@@ -843,48 +776,25 @@ export default function CashPage() {
         </div>
       </Modal>
 
-      <Modal
-        open={closing && (!!summary || blind)}
+      <DayCloseFlow
+        open={(closing && (!!summary || blind)) || !!closeResult}
         onClose={() => setClosing(false)}
-        size="lg"
-        title={`Ayrıntılı gün sonu · Z ${day?.zNo ?? ''}`}
-        subtitle="Satışlar, ödemeler, kasa hareketleri ve sayım tek raporda kaydedilir"
-        footer={
-          // Telefonda iki satır: seçim ve sayılan toplam üstte, Vazgeç ve Günü kapat eşit genişlikte altta
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center justify-between gap-3 sm:flex-1">
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" checked={!counted} onChange={(e) => setCounted(!e.target.checked)} className="size-5 accent-[var(--admin-primary)]" />
-                Sayımı sonra gireceğim
-              </label>
-              {/* Banknot satırları uzun: telefonda sayılan toplam düğmelerin hemen üstünde de görünür; sayım başlamadıysa gün sayımsız kapanır */}
-              {counted && <span className="tabular whitespace-nowrap text-sm text-muted sm:hidden">{countStarted(count) ? `Sayılan ${tl(count.countedCash)}` : 'Sayılmadı'}</span>}
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex">
-              <Button onClick={() => setClosing(false)}>Vazgeç</Button>
-              <Button variant="primary" icon={<Lock className="size-4" />} loading={busy} onClick={closeDay}>
-                Günü kapat
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <div className="space-y-4 p-5">
-          {/* Kayda geçecekler: ayrıntılı gün sonunun neyi kaydettiği bir bakışta (kör kasada ciro ve beklenen nakit yok).
-              "Harcama ekle" ve "Teslim ekle" şeridin hareket penceresini bu pencerenin üstünde açar (aynı kayıt); bu
-              pencere kapanmaz, sayım (`count`) ve not burada durur, kayıttan sonraki `refresh` beklenen nakdi yeniler */}
-          {/* Gün sonunu tutan açık adisyonlar en başta (sahibin isteği, 29 Kasım 2026): dokununca adisyon açılır, "Hepsini
-              kapat" onayla topluca kapatır; yoksa bölüm görünmez */}
-          {day && <OpenChecks dayId={day.id} />}
-          <DayCloseSummary summary={summary} movements={movements} shiftCounts={shiftCounts} lafmaliyet={ladminPush} onAdd={day && can('kasa.hareket') ? openMove : undefined} />
-          {/* Ekibin her akşam aynı sırayla yaptığı adımlar (sahibin istediği gün sonu rehberi) */}
-          <DayCloseGuide />
-          {counted && <CashCount summary={summary} value={count} onChange={setCount} />}
-          <Field label="Not">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ör. kart slipinde 1 işlem eksik" />
-          </Field>
-        </div>
-      </Modal>
+        day={day}
+        summary={summary}
+        blind={blind}
+        movements={movements}
+        ladminPush={ladminPush}
+        onAdd={day && can('kasa.hareket') ? openMove : undefined}
+        result={closeResult}
+        onResult={(r) => {
+          setCloseResult(r);
+          refresh();
+        }}
+        onDone={() => {
+          setCloseResult(null);
+          setClosing(false);
+        }}
+      />
 
       <Modal
         open={!!fillFor}
@@ -909,22 +819,6 @@ export default function CashPage() {
         </div>
       </Modal>
 
-      <Modal
-        open={!!zResult}
-        onClose={() => setZResult(null)}
-        size="xl"
-        title={`Ayrıntılı gün sonu alındı · Z ${zResult?.day.zNo ?? ''}`}
-        subtitle="Özet üstte, ayrıntılı Z raporu altında"
-      >
-        {zResult && (
-          <div className="space-y-4 p-5">
-            <DayCloseDone summary={zResult.summary} closedAt={zResult.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !zResult.day.trainingDay} />
-            <ZView day={zResult.day} summary={zResult.summary} lafmaliyet={zResult.lafmaliyet}>
-              <CashActivity movements={zResult.movements} counts={zResult.shiftCounts ?? []} past />
-            </ZView>
-          </div>
-        )}
-      </Modal>
       <ShiftHandoverModal open={handover} onClose={() => setHandover(false)} summary={summary} prevDiff={shiftCounts.at(-1)?.diff ?? 0} />
     </div>
     </Stage>

@@ -45,10 +45,11 @@ const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : nul
 const state = (path, name, act, opts = {}) => ({ path, name, act, ...opts });
 
 /**
- * Ayrıntılı gün sonu penceresi (sahibin isteği, 25 Kasım 2026): kapanış bildiriminin "Gün sonu al"ı gibi adresle açılır
- * (/kasa?gunsonu=1); başında "Kayda geçecekler" (kör kasada ciro ve beklenen nakit yok). Pencere açılınca parametre silinir
+ * Gün sonu penceresi (üç adım, 30 Kasım 2026): kapanış bildiriminin "Gün sonu al"ı gibi adresle açılır (/kasa?gunsonu=1);
+ * açık adisyon varsa önce o listelenir, yoksa "Kasayı say" (kör kasada beklenen ve fark yok). Pencere açılınca parametre
+ * silinir
  */
-const dayCloseDialog = state('/kasa?gunsonu=1', 'pencere', (page) => page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ }).waitFor({ timeout: 8000 }));
+const dayCloseDialog = state('/kasa?gunsonu=1', 'pencere', (page) => page.getByRole('dialog', { name: /^Gün sonu · Z/ }).waitFor({ timeout: 8000 }));
 
 /**
  * Gün sonu penceresinden gider (sahibin isteği, 28 Kasım 2026): "Harcama ekle" şeridin hareket penceresini gün sonu
@@ -56,7 +57,7 @@ const dayCloseDialog = state('/kasa?gunsonu=1', 'pencere', (page) => page.getByR
  * harcama ve alıcılı bir teslim yazılır; pencere yeniden açılır. Kör kasada (kasiyer) ve rakam görende (patron)
  */
 const dayCloseExpense = state('/kasa?gunsonu=1', 'harcama-ekle', async (page) => {
-  const close = page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+  const close = page.getByRole('dialog', { name: /^Gün sonu · Z/ });
   await close.waitFor({ timeout: 8000 });
   const wrote = await page.evaluate(async () => {
     const call = async (method, path, body) => {
@@ -70,10 +71,16 @@ const dayCloseExpense = state('/kasa?gunsonu=1', 'harcama-ekle', async (page) =>
     await call('POST', '/cash/movements', { kind: 'teslim', amount: 50_000, description: 'Akşam teslimi', recipientName: 'Banka' });
     return true;
   });
-  if (wrote) {
+  // Taramanın açık adisyonları (masalar, tezgâh) gün sonunu ilk adımda tutar: "Harcama ekle" "Kasayı say" adımında. Açık
+  // adisyon listesi bu durumda boş verilir (pencere ilk açılışta boş listeyle "Kasayı say"a geçer), sonra gerçeğine döner
+  await page.route('**/api/cash/open-orders', (route) => route.fulfill({ json: { blind: true, orders: [] } }));
+  try {
     await page.goto(new URL('/kasa?gunsonu=1', page.url()).href, { waitUntil: 'domcontentloaded' });
     await settle(page);
     await close.waitFor({ timeout: 8000 });
+    await close.getByRole('heading', { name: 'Kasayı say', exact: true }).waitFor({ timeout: 8000 });
+  } finally {
+    await page.unroute('**/api/cash/open-orders');
   }
   await close.getByRole('button', { name: 'Harcama ekle', exact: true }).click({ timeout: 5000 });
   await page.getByRole('dialog', { name: 'Harcama' }).waitFor({ timeout: 5000 });
@@ -87,7 +94,7 @@ const dayCloseExpense = state('/kasa?gunsonu=1', 'harcama-ekle', async (page) =>
  * taransın). Kör kasada (kasiyer) tutarsız, rakam görende (patron) tutarlı
  */
 const dayCloseBulk = state('/kasa?gunsonu=1', 'hepsini-kapat', async (page) => {
-  const close = page.getByRole('dialog', { name: /^Ayrıntılı gün sonu · Z/ });
+  const close = page.getByRole('dialog', { name: /^Gün sonu · Z/ });
   await close.waitFor({ timeout: 8000 });
   await close.getByRole('region', { name: /^Açık adisyonlar/ }).waitFor({ timeout: 8000 });
   const wrote = await page.evaluate(async () => {

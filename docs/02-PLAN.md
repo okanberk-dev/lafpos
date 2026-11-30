@@ -49,7 +49,7 @@ asilpos/
 | `business_days` | iş günü (05:00 kuralı), açılış/sayım, Z özeti | `zNo`, `lastOrderNo` |
 | `orders`, `order_items`, `payments` | adisyon, kalem, ödeme | kalemde KDV, boy, seçenekler, iptal/ikram/indirim bilgisi (iptal anında bara gitmiş miydi, hesabı yazdırılmış mıydı: `voidAfterSend`, `voidAfterBill`, göç 0015), istasyon durumu, ödenen adet; online sipariş alanları (`extId`, `extPaid`); ödemede istemcinin deneme kimliği (`request_id`, adisyon başına tekil: yanıtı kaybolup yeniden gelen aynı istek ikinci kez yazılmaz, ilk sonuç döner; aynı kimlikle başka tür, tutar, pay ya da kalem gelirse ya da o ödeme iptal edildiyse 409 `request_reused` / `request_refunded`, göç 0004; açık hesap tahsilatı da kimlik gönderir ve bakiyeden fazlası tahsil edilmez: 409 `over_balance`); yarı self serviste masa no / numaratör (`numarator`, göç 0005) |
 | `cash_movements` | harcama, teslim, giriş | lafmaliyet `cash_outs` türleriyle uyumlu |
-| `shift_counts` | vardiya kasa sayımı (gün içinde kasiyer değişirken) | sayılan, o anki beklenen nakit ve fark, banknotlar, devralan ve PIN onayı; kasa hareketi değil, Z'yi değiştirmez, lafmaliyet'e gitmez (göç 0014) |
+| `shift_counts` | vardiya kasa sayımı (gün içinde kasiyer değişirken) | sayılan, o anki beklenen nakit ve fark, banknotlar (yalnız banknot banknot sayım açıkken), devralan ve PIN onayı; kasa hareketi değil, Z'yi değiştirmez; lafmaliyet'e gün sonu gövdesinde kişisiz gider (`shiftCounts`: an, sayılan, beklenen, fark, onaylı mı; `docs/03-ENTEGRASYON.md` §4) (göç 0014) |
 | `room_sessions` | karaoke odası sayacı | `bookingId`, `booking`, `prepaidMinutes`: sitedeki rezervasyona bağlı sayaç (`docs/03-ENTEGRASYON.md` §2.4) |
 | `customers`, `customer_addresses`, `customer_ledger` | müşteri, adres, açık hesap | damga kartı sayacı |
 | `reservations` | rezervasyon | |
@@ -474,6 +474,49 @@ sunucuda reddedilir (409 `open_orders`); pencere listeyi yenileyip başına kaya
 Uzaktan'ın gün sonu (`gun.sonu`) aynı engeli görür, toplu kapatması yok (`docs/KALANLAR.md`). Testler
 `tests/gun-sonu-acik-adisyon.test.ts` (sql.js ile de); e2e taramasında `hepsini-kapat` durumu (kasiyer ve patron), akışta
 koyu telefonda patron, telefonda kör kasiyerin müdür PIN'iyle toplu kapatması, gün sonu ve Z'de iptal.
+
+**Gün sonu üç adımda** (30 Kasım 2026, sahibin onayladığı tasarım: "Kasayı say → Devredecek nakit → Günü kapat"): eski
+pencerede personel patrona para vermeden önce teslimi yazmak, sonra kalanı saymak zorundaydı; sırayı karıştıran fark ve
+yanlış devir görüyordu. Gün sonu penceresi (`src/pages/cash/DayCloseFlow.tsx`, yeni adres yok) adım çubuklu akıştır:
+**Adım 0** açık adisyonlar (yalnız varsa; liste ve "Hepsini kapat" aynen, liste boşalmadan "Devam" kapalı). **Adım 1
+Kasayı say:** çekmecedeki bütün nakit tek toplamla, "Günü aç" gibi büyük tutar kutusu ve tuş takımı (klavyeyle de);
+banknot banknot sayım ayarı açıkken "Banknot banknot say" sayacı toplamı doldurur. Rakam görene canlı "Beklenen nakit"
+ve fark (kör kasada yok); günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle"; kart ve yemek kartı tutarları
+(isteğe bağlı; Pavo bağlı kasada kart satırı yok, "Kart: Pavo banka gün sonunu kapanınca kendisi alır"); "Şimdi
+sayamıyorum" doğrudan özete gider. **Adım 2 Devredecek nakit:** iki bağlı alan, "Kasada kalan (yarına devreden)" ve
+"Teslim edilen nakit"; hangisi yazılırsa öteki sayılandan hesaplanır. Kalan öneri olarak sabahki açılış nakdiyle dolu
+gelir (açılış sayılandan büyükse sayılan); çipler "Sabahki kadar", "Teslim yok, hepsi kalsın", "Hepsini teslim et".
+Teslim varsa **Kime** zorunlu (patron ve müdür hesapları, Banka, Başka; Kasa'nın Teslim penceresiyle ortak
+`RecipientPicker`). **Adım 3 Günü kapat:** özet onaydır (sayılan, teslim edilen nakit ve kime, kasada kalan; rakam
+görene teslimden sonraki beklenen ve fark), günün hareketleri tek satırda, not. Büyük farkta neden sunucuda zorunlu
+(`askReason`, 422 `close_reason_required`): kör kasiyere "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini
+yazın" (tutar ve yön yok), rakam görene "Kasa ₺X eksik; nedenini yazın"; "Yeniden say" adım 1'e döner. Sayımsızda sarı
+uyarı ve "Sayımsız kapat". Token kablolu yazarkasada (Tuzla, Beko) "Beko yazarkasadan gün sonu (Z) raporunu alın ve
+fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da "Banka gün
+sonunu Pavo alacak". **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
+edilen nakit, kime ve devreden; kör kasiyere sayılan ve "Sayımınız kaydedildi; fark yöneticinin ekranında"), "Teslim
+fişini yazdır" (yalnız teslim varken; tarih, Z, teslim eden, kime, tutar, kasada kalan, iki imza satırı;
+`src/lib/print.tsx` `TeslimReceipt`, var olan fiş yazıcısı ucuyla), "Z fişini yazdır" (yalnız rakam görene; Pavo ve
+fiş yazıcılı kasada gizli, "Z fişi banka gün sonu kâğıdıyla basılacak"), katlı ayrıntılı Z raporu, "Bitti".
+
+Sunucu (`server/routes/cash.ts` `POST /cash/day/close`, yalnız ekleme): gövdeye `handover { amount, recipientUserId?,
+recipientName?, description? }`, `askReason`, `approverPin`. Teslim (`addCashMovement`, açıklama yoksa "Gün sonu
+teslimi") ve kapanış (`closeDay`) aynı veritabanı işleminde: kapanış reddedilirse (açık adisyon, neden, yetki) teslim de
+yazılmaz. `countedCash` kasada kalandır; fark sayılan bütün nakit − teslimden önceki beklenendir, yarının devri kalan.
+Teslim yetkisi (`kasa.hareket`) olmayanın teslimi yetkili PIN'iyle. Uzaktan istek teslim taşırsa 400
+`handover_not_allowed`. Nedensiz deneme ayrı işlemde denetime (`day.close_attempt`; kör kasiyerde uyarı). Eski istemci ve
+uzaktan `askReason` göndermez: davranış eskisi gibi. Teslimde banknot dökümü gitmez (kalanla tutmaz).
+
+**Banknot banknot sayım** ayarı (`banknoteCount`, Yönetim › Ayarlar › Kasa ve gün › Gün sonu ve Z; varsayılan kapalı:
+Marina ve Tuzla kendiliğinden kapalı, göç yok): kapalıyken Gün sonu, Vardiya devri ve Kasa föyü yalnız toplam nakit
+sorar ("Adet adet" ve "Banknot banknot say" yok; Günü aç zaten toplamdır); sunucu banknot adedi beklemez, gelen adedi
+denetlemez ve saklamaz (`checkBanknotes`, `closeCounts`, `recordCount`, `recordShiftCount`). Açıkken bugünkü kural.
+Çıkanlar: pencere içindeki hiçbir şeye bağlı olmayan 7 maddelik rehber işaretleri (`DAY_CLOSE_STEPS` basılı rehberin
+kaynağı olarak yeni sırayla kalır), "Sayımı sonra gireceğim" kutusu (yerine "Şimdi sayamıyorum"), "Kayda geçecekler"
+karoları (özet adım 3'te), Marina'da elle kart slibi, ekrandaki sabit ₺50 fark tonu (alarm eşiği sunucunun ayarı).
+Testler `tests/gun-sonu-sade.test.ts` (sql.js ile de), `tests/gun-sonu-gider.test.ts`, `tests/gun-sonu-taslak.test.ts`,
+`tests/kasa-foy.test.ts`, `tests/vardiya-sayim.test.ts`; e2e akışlarında sayımsız kapanış, müdürün sayımı, devri,
+teslimi ve sonucu; taramada `harcama-ekle` "Kasayı say" adımında.
 
 Açık: ESC/POS ağ yazıcısına doğrudan basım (şimdilik tarayıcıdan 80 mm), yemek platformlarının canlı
 bağlantısı, kasada damga (laffogato M2M), gerçek cihazla (iPhone, Android, fiş yazıcısı, ÖKC) kurulum turu,

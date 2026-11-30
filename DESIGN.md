@@ -445,6 +445,16 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   iki rakamı.
 - **Kasa, Siparişler, Rezervasyon, Müşteriler, Eğitim cihazı:** aynı sahne; görünüm sekmeleri (Bugün / Geçmiş günler;
   Açık / Online / Paket ve gel-al / Kapanan) üst çubuğun ortasında, içerik yaprakta; Müşteriler iki yaprak (liste, kayıt).
+- **Gün sonu üç adım** (30 Kasım 2026, `src/pages/cash/DayCloseFlow.tsx`): tek pencere, üstte dokunulmaz adım çubuğu
+  (`1 Kasayı say · 2 Devredecek nakit · 3 Günü kapat`; geçerli adım mürekkep çizgi ve yarı kalın, geçilen soluk
+  mürekkep, gelecek ayraç rengi). Adım başına kısa ekran ve başlık (`text-lg`) ile tek satır açıklama; birincil düğme
+  hep altta sağda ("Devam", son adımda "Günü kapat" ya da "Sayımsız kapat"), solunda "Vazgeç" ya da "Geri". Açık
+  adisyon varsa çubuksuz bir ön adım (liste, "Devam" kapalı). Kasayı say "Günü aç" gibi büyük tutar kutusu ve tuş
+  takımı (`Numpad md`, klavyeyle de); rakam görene canlı "Beklenen nakit" ve fark hücresi (denkse yeşil, değilse sarı;
+  sabit eşikli kırmızı yok, alarm eşiği sunucunun). Devredecek nakit iki bağlı alan ve üç çip; teslimde "Kime" çipleri.
+  Günü kapat özet listesi (`dl`, saç telli satırlar, kasada kalan kalın), sayımsızda sarı `Notice`, Token'da (Beko)
+  sarı Z ve fotoğraf hatırlatması. Sonuç tek ekran: nane rengi onay ikonu, karolar (kör kasada yalnız sayılan, teslim,
+  devreden), yazdırma düğmeleri, katlı "Ayrıntılı Z raporu" (`details`, 44 px özet satırı) ve "Bitti".
 - **Bar ekranı:** sahnede üstte cam çubuk (karo, "Bar ve mutfak", sekmeler, araçlar), altında sayaç şeridi (34 px rakam)
   ve fiş ızgarası.
 - **Yaprağın içindeki kartlar** saç teli kenarlı ve gölgesizdir, zemindekiler de saç teli çerçeveli ve gölgesiz

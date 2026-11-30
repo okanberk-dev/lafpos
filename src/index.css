@@ -2337,6 +2337,12 @@ html[class~='dark'] {
   margin: 1.5mm 0;
   border-top: 1px dashed #000;
 }
+/* Teslim fişinin imza yeri: elle imza için boşluk, altında düz çizgi */
+.rc-sign {
+  height: 12mm;
+  margin-bottom: 1.5mm;
+  border-bottom: 1px solid #000;
+}
 /* Kalem: adet, ad (uzunsa alta kayar), tutar; seçenek, not ve kalem indirimi adın hizasında, girintili */
 .rc-item {
   display: grid;

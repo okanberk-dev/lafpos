@@ -553,6 +553,40 @@ export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO;
   );
 }
 
+/**
+ * Gün sonu teslim fişi (gün sonu akışının sonucu, yalnız teslim varken): kör kasiyerin de kanıtı. Tarih, Z, teslim eden,
+ * kime, teslim edilen nakit ve kasada kalan; altında iki imza satırı. Mali değeri yoktur; fiş yazıcısına öteki fişler gibi
+ * (`printNow`, yazıcının var olan ucu)
+ */
+export function TeslimReceipt({ boot, date, zNo, closedAt, by, to, amount, keep }: { boot: BootstrapDTO; date: string; zNo: number; closedAt: number | null; by: string; to: string; amount: number; keep: number | null }) {
+  return (
+    <div className="rc">
+      <Header boot={boot} title={`TESLİM FİŞİ · Z ${zNo}`} />
+      <div className="rc-block">
+        <Row l="İş günü" r={date} />
+        {closedAt && <Row l="Gün sonu" r={fmtDateTime(closedAt)} />}
+        <Row l="Yazdırma" r={fmtDateTime(Date.now())} />
+      </div>
+      <Hr />
+      <Row l="Teslim eden" r={by} />
+      <Row l="Kime" r={to} />
+      <div className="rc-total">
+        <span>TESLİM EDİLEN NAKİT</span>
+        <span className="rc-r">{tlPlain(amount)} TL</span>
+      </div>
+      {keep != null && <Row l="Kasada kalan (yarına devreden)" r={tlPlain(keep)} />}
+      <Hr />
+      <div className="rc-block">
+        <Row l="Teslim eden (imza)" />
+        <div className="rc-sign" aria-hidden="true" />
+        <Row l="Teslim alan (imza)" />
+        <div className="rc-sign" aria-hidden="true" />
+      </div>
+      <div className="rc-foot">AsilPOS teslim fişidir, mali değeri yoktur</div>
+    </div>
+  );
+}
+
 /** Cihazda alınan banka gün sonunun kâğıdı (`POST /okc/eod/slip`): bankalar, işlem sayısı, toplam; varsa AsilPOS kıyası */
 /**
  * Banka gün sonu kâğıdındaki kıyas bölümünün başlığı. 27 Kasım 2026'dan beri yeni adla; önceki kasalar eski adla basar
