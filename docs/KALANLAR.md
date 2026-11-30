@@ -28,6 +28,18 @@ Son güncelleme: 30 Kasım 2026.
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **30 Kasım 2026: fişlerde başlıklar ve tutarlar daha kalın.** Adisyon, müşteri ve işyeri nüshası, X/Z, banka gün sonu
+  ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları, ürün adı ve sağ sütun (tutarlar) kalın; işletme adı, fişin
+  adı, vurgulu satırlar ve TOPLAM daha büyük, seçenek ve not gövde boyunda (`src/index.css` `.rc-*`;
+  `docs/05-KASA-BILGISAYARI.md` §3 "Kalın ve okunaklı yazı"). İstek ESC/POS'un kalın (ESC E) ve büyük yazı (GS !)
+  komutlarıydı; fiş iki yolda da görüntü olarak basıldığından (ağ yazıcısında raster, USB yazıcıda tarayıcının
+  yazdırması) o komutlar etki etmez, iş biçemde yapıldı: `server/lib/escpos.ts` ve yazarkasanın mali fişi
+  (`server/okc/`) değişmedi, `print.tsx`'in ürettiği HTML aynı. TOPLAM satırı sığmayınca tutar alt satıra iner. 58 mm
+  kâğıt seçeneği üründe yok (uç yalnız 576 nokta kabul eder); biçem 48 mm yazı alanında da taşmaz
+  (`tests/fis-bicimi.test.ts`, `node e2e/run.mjs --only=fis`). Örnek fişler 80 mm'de %3-8 uzadı. **Kalan:** gerçek
+  kâğıtta bir kez bakılmalı (geliştirme makinesinde Consolas ve yazıcı yok, önizleme yedek yazıyla alındı): ağ
+  yazıcısında ve USB yazıcıda birer deneme fişi ve dolu bir adisyon; banka gün sonu kâğıdı Asil yönetim panelinin
+  kâğıt okuyucusuna bir kez okutulmalı.
 - **Tek kart ve açık sol menü (29 Kasım 2026, sahibin isteği):** Raporlar'ın kartı (çizgisiz başlık, 13 px açıklama)
   kasanın, Uzaktan'ın ve yönetimin bütün kartlarında: tek kap `FLOAT_CARD` = `CARD`, tek başlık `CardHeader`
   (`src/components/ui/misc.tsx`). Sol menü açık temada beyaz ve saç telli, seçili ekran yumuşak turuncu karo; gecede

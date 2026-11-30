@@ -30,7 +30,9 @@ import { callFor, callText, numaratorLabel, serviceModeOf } from '@shared/servic
  * çevrilip sunucudan ağdaki yazıcıya ESC/POS gider, yazdırma penceresi açılmaz (`printNow`). Olmazsa tarayıcıdan: içerik
  * `.print-area`ya çizilir, `window.print()` çağrılır; sayfanın geri kalanı yazdırmada gizlidir. Fişin bütün görünümü index.css'teki
  * `.rc-*` sınıflarındadır: 80 mm kâğıtta 72 mm ortalı yazı alanı, yalnız siyah (gri ve zemin termal kâğıtta noktalı
- * basılır), sistemin eş aralıklı yazısı (yazdırma anında yüklenmesi gereken yazı tipi yok), sütunlu rakam. Tutarlar
+ * basılır), sistemin eş aralıklı yazısı (yazdırma anında yüklenmesi gereken yazı tipi yok), sütunlu rakam. Başlıklar,
+ * ürün adı ve tutarlar kalın, başlık ve toplam büyük: iki yolda da kâğıda görüntü gider, yazıcının kalın ve büyük yazı
+ * komutları (ESC E, GS !) ona etki etmez; kalınlık ve boy da biçemdedir (tests/fis-bicimi.test.ts, e2e/fis.mjs). Tutarlar
  * sunucunun DTO'sundan gelir; burada yeni hesap yok
  */
 const usePrint = create<{ content: ReactNode | null; sheet: boolean; set: (c: ReactNode | null, sheet?: boolean) => void }>((set) => ({ content: null, sheet: false, set: (content, sheet = false) => set({ content, sheet }) }));
@@ -96,7 +98,8 @@ const toBase64 = (b: Uint8Array) => {
 
 /**
  * Fişi görüntüye çevirip sunucuya yollar (server/lib/escpos.ts: ESC/POS raster ve kesme, yazıcının IP'sine TCP). Fiş
- * bugünkü bileşenle ekran dışında (`.rc-raster`, index.css) çizilir. Sunucu basamazsa reddedilir
+ * bugünkü bileşenle ekran dışında (`.rc-raster`, index.css) çizilir. html-to-image kopyada yazı boyunu aşağı yuvarlayıp
+ * 0,1 px küçültür (12 px yazı 11,9 px, 10,5 px yazı 9,9 px çizilir): biçemde boylar tam sayı px. Sunucu basamazsa reddedilir
  */
 async function directPrint(content: ReactNode): Promise<void> {
   const host = document.createElement('div');

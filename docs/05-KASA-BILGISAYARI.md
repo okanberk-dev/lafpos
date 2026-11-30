@@ -391,6 +391,22 @@ anında yüklenecek yazı tipi yok), sütunlu rakam. Tutarlar sunucunun hesabıd
 müşterinin adı yalnız Yönetim › Ayarlar › İşletme ve fiş › "Fişte müşteri adı" açıkken basılır (varsayılan kapalı;
 `tests/fis.test.ts`).
 
+**Kalın ve okunaklı yazı (30 Kasım 2026).** İnce yazı termal kâğıtta soluk çıkıyordu. Adisyon, müşteri ve işyeri
+nüshası, X/Z, banka gün sonu ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları (Ödemeler, Kasa…), ürün adı ve
+sağ sütun (tutarlar, adisyon no, tarih) kalın; işletme adı (20 px), fişin adı (15 px), vurgulu satırlar (yer ve adisyon
+no, kalan, pay, beklenen nakit, fark; 14 px) ve TOPLAM (18 px) gövdeden (12 px) büyük. Seçenek ve not gövde boyunda:
+bar ve hazırlık işyeri nüshasını bunlardan okur. Fiş iki yolda da **görüntü olarak** basılır (doğrudan basmada 1 bitlik
+raster, yoksa tarayıcının yazdırması): ESC/POS'un kalın (ESC E) ve büyük yazı (GS !) komutları yazıcının kendi yazısına
+etki eder, görüntüye etmez; kalınlık ve boy bu yüzden biçemdedir, `server/lib/escpos.ts` komut eklemez. Consolas'ta
+yalnız Regular ve Bold var (600 ve üstü Bold çizilir); eş aralıklı yazıda kalınlık harfin genişliğini değiştirmez,
+satırlar eskisi gibi kırılır. Boy büyüdükçe satır kısalır ve fiş uzar: gövde 12 px'te kaldı, örnek fişler %3-8 uzadı.
+Boylar tam sayı px: doğrudan basmada html-to-image yazı boyunu aşağı yuvarlar (10,5 px yazı 9,9 px basılıyordu, arada
+boş satır kalabiliyordu). Tutar hiç kırılmaz, sığmayan sol metin alta kayar; TOPLAM satırı sığmazsa tutar alt satıra
+iner ve sağa yaslanır (eskiden adı harf harf bölünüyordu). 58 mm kâğıt seçeneği yok (uç yalnız 576 nokta kabul eder);
+biçem 48 mm yazı alanında da taşmaz. Denetim: `tests/fis-bicimi.test.ts` (kurallar ve satır genişliği hesabı) ve
+`e2e/fis.mjs` (`npm run build`, sonra `node e2e/run.mjs --only=fis`: örnek fişler 80 mm'de iki basım yoluyla ve 48 mm
+yazı alanında; taşma, kırılan tutar, kırılmayan uzun ad, ince kalan başlık; görüntüler `e2e/out/fis-*.png`).
+
 Kiosktan çıkmak: **Alt+F4** (macOS'ta Cmd+Q). Personelin bunu kullanmaması için Windows'ta ayrı bir standart
 kullanıcı hesabı önerilir.
 

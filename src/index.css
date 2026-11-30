@@ -2248,7 +2248,16 @@ html[class~='dark'] {
  * 80 mm termal yazıcı için fiş çıktısı (tarayıcıdan yazdırma; src/lib/print.tsx). XP-80C gibi yazıcıların basabildiği
  * alan 80 mm kâğıdın ortasındaki 72 mm'dir: alan kâğıt genişliğinde, iki yanda 4 mm boşlukla yazı 72 mm'de kalır.
  * Termal kâğıtta gri ve zemin rengi noktalı (dither) basılır: yalnız siyah yazı ve siyah çizgi. Yazı sistemin eş
- * aralıklı yazısı (Windows'ta Consolas): yazdırma anında yüklenmesi gereken yazı tipi yok, rakamlar alt alta hizalı
+ * aralıklı yazısı (Windows'ta Consolas): yazdırma anında yüklenmesi gereken yazı tipi yok, rakamlar alt alta hizalı.
+ *
+ * Kalınlık ve boy buradadır (30 Kas 2026). Fiş iki yolda da görüntü olarak basılır: yazıcının metin komutları (ESC E
+ * kalın, GS ! büyük yazı) görüntüye etki etmez. İnce yazı termal kâğıtta soluk çıkıyordu: başlıklar, ürün adı ve sağ
+ * sütun (tutarlar) kalın; işletme adı, fişin adı, bölüm başlıkları, vurgulu satırlar ve toplam gövdeden (12 px) büyük.
+ * Consolas'ta yalnız Regular ve Bold var (600 ve üstü Bold çizilir). Eş aralıklı yazıda kalınlık harfin genişliğini
+ * değiştirmez, satırlar aynı yerden kırılır; boy büyüdükçe satır kısalır ve fiş uzar, bu yüzden gövde 12 px'te kalır.
+ * Boylar tam sayı px: doğrudan basmada html-to-image yazı boyunu aşağı yuvarlar (10,5 px yazı 9,9 px basılıyordu).
+ * Tutar hiç kırılmaz, sığmayan sol metin alta kayar; 72 mm ve 48 mm (58 mm kâğıt) yazı alanında taşma olmadığını
+ * tests/fis-bicimi.test.ts hesapla, e2e/fis.mjs tarayıcıda dener
  */
 .print-area .rc,
 .rc-raster .rc {
@@ -2260,7 +2269,7 @@ html[class~='dark'] {
   text-align: center;
 }
 .rc-name {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -2275,7 +2284,7 @@ html[class~='dark'] {
   padding: 0.8mm 0;
   border-top: 2px solid #000;
   border-bottom: 2px solid #000;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.12em;
 }
@@ -2316,19 +2325,25 @@ html[class~='dark'] {
 .rc-l {
   min-width: 0;
 }
+/* Sağ sütun (tutar, adisyon no, tarih): kalın, tek satır */
 .rc-r {
   flex: none;
   white-space: nowrap;
   text-align: right;
+  font-weight: 700;
 }
 .rc-strong {
   font-weight: 700;
 }
+/* Vurgulu satır (yer ve adisyon no, kalan, pay, beklenen nakit, fark): bütün tutarlar kalın olduğundan boyuyla ayrılır */
+.rc-row.rc-strong {
+  font-size: 14px;
+}
 .rc-small {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .rc-caption {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2337,7 +2352,10 @@ html[class~='dark'] {
   margin: 1.5mm 0;
   border-top: 1px dashed #000;
 }
-/* Kalem: adet, ad (uzunsa alta kayar), tutar; seçenek, not ve kalem indirimi adın hizasında, girintili */
+/*
+ * Kalem: adet, ad (kalın; uzunsa alta kayar), tutar. Seçenek, not ve kalem indirimi adın hizasında, girintili ve gövde
+ * boyunda: bar ve hazırlık işyeri nüshasını bunlardan okur
+ */
 .rc-item {
   display: grid;
   grid-template-columns: 4.5ch minmax(0, 1fr) auto;
@@ -2347,28 +2365,36 @@ html[class~='dark'] {
 .rc-item + .rc-item {
   margin-top: 0.8mm;
 }
-.rc-qty {
+.rc-qty,
+.rc-item-name {
   font-weight: 700;
 }
 .rc-item-sub {
   grid-column: 2 / 4;
   padding-left: 2ch;
-  font-size: 10.5px;
 }
 .rc-item-sub.rc-item-sub-l {
   grid-column: 2 / 3;
 }
+/*
+ * Toplam: adı solda, tutarı sağda, tek satır. Yan yana sığmazsa (dar kâğıt, çok haneli tutar) tutar alt satıra iner ve
+ * yine sağa yaslanır; eskiden ad harf harf bölünüyordu
+ */
 .rc-total {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2mm;
+  gap: 0 2mm;
   margin: 1.5mm 0;
   padding: 1mm 0;
   border-top: 2px solid #000;
   border-bottom: 2px solid #000;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
+}
+.rc-total .rc-r {
+  margin-left: auto;
 }
 .rc-foot {
   margin-top: 2mm;
