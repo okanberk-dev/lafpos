@@ -565,6 +565,51 @@ export function applyMenu(
   return { created, updated, deactivated, reactivated };
 }
 
+/**
+ * Menünün kaynağı Asil yönetim paneliyken (`panel` kipi, docs/03-ENTEGRASYON.md §4f; tasarım §5.4) site eşitlemesi daralır:
+ * herkese açık menü yalnız seçenek grupları (süt, şurup, shot, şeker) için okunur, imzalı okuma yalnız Satışta / Tükendi
+ * ve Tükendi kilidi için. Ürün açılmaz; ürünün adı, fiyatı, boyu, KDV'si, görseli ve kategorisi yazılmaz; kategori yazılmaz.
+ * Satışta bilgisi site kimliği olan (`site_menu_id`) `panel` kaynaklı ürünlere uygulanır (`shouldBeActive`'in imzalı
+ * kuralı: porsiyonu biten ürünü site açamaz); sitede hiç olmayan kalemin ürününe dokunulmaz. İmzalı okuma alınamadıysa
+ * (`keep`) ya da kasanın yazımı yoldaysa (`held`) Satışta bilgisi değişmez. Geçişte `laffogato` kalan eski site ürünlerine
+ * hiçbir eşitleme dokunmaz. `t` yazım için işlem (`apply`), önizlemede veritabanı
+ */
+export function panelKipiSiteEsitlemesi(
+  t: Tx | DB,
+  menu: SiteMenu,
+  rule: AvailabilityRule,
+  apply: boolean,
+): { preview: MenuPreview; result: { created: number; updated: number; deactivated: number; reactivated: number } } {
+  const now = Date.now();
+  const changes: MenuChange[] = [];
+  const result = { created: 0, updated: 0, deactivated: 0, reactivated: 0 };
+  if (apply) upsertOptionGroups(t, menu);
+  const panel = rule.keep ? null : rule.panel;
+  const urunler = panel
+    ? t
+        .select()
+        .from(schema.products)
+        .where(and(eq(schema.products.extSource, 'panel'), isNotNull(schema.products.siteMenuId)))
+        .all()
+    : [];
+  for (const p of urunler) {
+    const sid = p.siteMenuId!;
+    const site = panel!.get(sid);
+    if (!site || rule.held?.has(sid)) continue;
+    const active = p.portionsLeft === 0 ? false : site.isActive;
+    const soldOutBy = soldOutByAfterSync(p, active, site.onMenu);
+    if (active === p.active && soldOutBy === p.soldOutBy) continue;
+    if (!p.active && active) changes.push({ kind: 'geri', productId: p.id, extId: sid, name: p.name, detail: 'Sitede yeniden satışta' });
+    if (p.active && !active) changes.push({ kind: 'kalkti', productId: p.id, extId: sid, name: p.name, detail: p.portionsLeft === 0 ? 'Porsiyon bitti' : 'Sitede Tükendi' });
+    if (!apply) continue;
+    t.update(schema.products).set({ active, soldOutBy, updatedAt: now }).where(eq(schema.products.id, p.id)).run();
+    result.updated++;
+    if (p.active && !active) result.deactivated++;
+    if (!p.active && active) result.reactivated++;
+  }
+  return { preview: { changes, newCategories: [], itemCount: siteItems(menu).length, siteUpdatedAt: menu.updatedAt ?? null }, result };
+}
+
 const CATEGORY_COLORS: Record<string, string> = {
   matcha: '#5e8f45',
   espresso: '#6b4226',

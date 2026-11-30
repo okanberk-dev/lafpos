@@ -19,7 +19,7 @@ import { reportRange } from './reports';
 import { refreshSiteKaraoke, siteKaraokeOn, siteKaraokeStatus, siteKaraokeView } from '../sync/laffogato-karaoke';
 import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, setOnlineStage } from '../sync/laffogato-orders';
 import { runMenuSync } from '../sync/menu-sync';
-import { panelMenuDurumu } from '../sync/panel-menu';
+import { menuyuSitedenAl, panelGecisiDene, paneleGec, panelMenuDurumu } from '../sync/panel-menu';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
 import { getOpenDay } from '../services/orders';
@@ -205,6 +205,29 @@ syncRoutes.post('/menu/apply', async (c) => {
   } catch (e) {
     throw new HttpError(502, `Site menüsü uygulanamadı: ${e instanceof Error ? e.message : e}`, 'site_menu');
   }
+});
+
+/**
+ * Menünün Asil yönetim paneline geçişi (docs/03-ENTEGRASYON.md §4f): yalnız `senkron.yonet` (patron ve yönetici). Kasa
+ * kendiliğinden geçmez. "Panele geçişi dene" hiçbir ürünü yazmaz, raporu döner; "Panele geç" gün kapalıyken, panel
+ * istiyorken ve engelleyen satır yokken yedekten sonra tek işlemde geçer (engelleyen varsa 409 `gecis_engelli`, rapor
+ * yanıtta); "Menüyü yeniden siteden al" kasayı hemen geçiş dönemine döndürür (ters etiketleme)
+ */
+syncRoutes.post('/panel-menu/gecis/dene', async (c) => {
+  requirePermission(c.get('user'), 'senkron.yonet');
+  return c.json(await panelGecisiDene());
+});
+
+syncRoutes.post('/panel-menu/gecis', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  return c.json(await paneleGec({ kim: user.name }));
+});
+
+syncRoutes.post('/panel-menu/geri', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  return c.json(await menuyuSitedenAl({ kim: user.name }));
 });
 
 /**

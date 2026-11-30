@@ -321,6 +321,38 @@ Son güncelleme: 30 Kasım 2026.
   paneli'nde "Asil yönetim paneli · menü" kartı; Yönetim › Ürünler'de kaynak "Panelden". Göç yok. Belge:
   `docs/03-ENTEGRASYON.md` §4e. Geri alma: panelde kip `site`; gerekirse squash geri alınır.
 
+- **30 Kasım 2026: panele geçiş: kuru çalıştırma raporu, yeniden etiketleme, yedek ve geri dönüş** (lafmaliyet
+  `docs/planlar/kasa-menu-panelden.md` §5.2–5.4, adım K4). **Kasa `panel` kipine kendiliğinden geçmez; varsayılan kip
+  değişmedi (iki şubede `site`), bu sürüm kurulunca hiçbir kasada görünen bir şey değişmez.** Yönetim › Site ve Asil
+  paneli › "Asil yönetim paneli · menü" › "Panele geçiş" (yalnız `karma`da ve `panel`de, yalnız patron ve yönetici):
+  "Panele geçişi dene" panelin listesinin tamamını kasanın ürünleriyle site kimliğiyle karşılaştırır ve hiçbir şey
+  yazmadan rapor verir (eşleşen, alan farkı, kasada var panelde yok, çakışan, eski site ürünü, panelde var kasada yok,
+  yerel; engelleyenler: fiyat ve KDV farkı, satıştaki eşleşmeyen site ürünü, kasada kapalı (Tükendi) ama sitenin
+  menüsünde duran eşleşmeyen site ürünü, çakışan, bozuk ya da eksik liste; eski site ürünü yalnız kasada kapalı ve
+  sitenin imzalı menüsünden düşmüşse sayılır, okuma düğmeyle bir kez, okunamazsa kapalı ürün engeller); özeti
+  panelin `POST /api/panel/pos/menu/rapor` ucuna gider (P6'da açılır; yokken 404 yutulur, rapor yalnız kasada). "Panele
+  geç" yalnız panel `panel` isterken, gün kapalıyken ve engelleyen yokken: adlı yedek (`panele-gecis-oncesi`), sonra tek
+  işlemde yeniden etiketleme (site ürünü `extSource = 'panel'`, `extId` panelin kimliği; satır, kimlik, site kimliği,
+  adisyon kalemleri ve Z aynı), eski site ürünleri `ext_removed_at`, olağan panel eşitlemesi, kip `panel`. `panel`
+  kipinde site eşitlemesi daralır (karar kayıttaki kipten: panel bağlantısı kalksa da dar kalır, kart sorunu söyler):
+  yalnız seçenek grupları ve site kimliği olan ürünlerin Satışta bilgisi; ürün açılmaz, ad ve fiyat yazılmaz. Geri dönüş
+  ters etiketlemedir: kasada "Menüyü yeniden siteden al" hemen (kip `karma`; bağlantısız da), panel `karma` derse gün
+  kapanınca yedekle, `site` derse hemen; ardından site menüsü gün açıkken hemen, gece dönüldüyse gün açılınca bir kez
+  (gece siteye istek yok). K2 notu (b) kapandı: kip `site` iken panelden gelmiş ürünün adı, fiyatı ve kaldırılması
+  kasada (Yönetim › Ürünler) açılır; Uzaktan'ın Menü düzeni kaynağı dolu ürünü zaten listelemez. Göç yok. Belge: `docs/03-ENTEGRASYON.md` §4f (yedekten geri
+  yükleme yolu dahil); test: `tests/panel-gecisi.test.ts` (gerçek menüyle ve satışlı kapanmış günle geçiş ve geri
+  dönüşte ürün sayısı, kimlikler, adisyon kalemleri, Z, Ciro ve Ürünler raporu ve gün sonu gövdesi aynı; engelleyen
+  satırda geçiş yok, yedek yok; kuru çalıştırma hiçbir şey yazmaz; kasa kendiliğinden geçmez). Geri alma: kasada "Menüyü
+  yeniden siteden al" (ters etiketleme) ya da yedek; gerekirse squash geri alınır (kip `panel`deki kasada önce geri
+  dönülür). **Kalan:** (1) **GEÇİŞ Marina'nın açık önkoşulu:** güncelleyici kip `panel`deyken bu sürümden eskiye
+  dönmeyi kendisi engellemiyor (tasarım §11.4 son satır ve R4 bunu K4'e verir; eski sürüm `panel`i `site` okur, panel
+  ürünleri kasada kilitli kalır ve hiçbir eşitleme onları yazmaz). Geçişten önce güncelleyiciye (ya da açılışa) bu
+  denetim eklenmeli; o güne dek kural: eski sürüme inmeden önce "Menüyü yeniden siteden al". (2) **Sahibe soru:**
+  tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu sürümde "Panele geç" ve "Menüyü yeniden siteden al"
+  `senkron.yonet` (varsayılanda patron ve yönetici) ve onay penceresiyle, ayrı patron PIN adımı yok. Sahip patron PIN'i
+  isterse uçlara `approverPin` ve yalnız patron kuralı eklenir. (3) Geçiş gerçek kasa yedeğinin kopyasında denenmedi
+  (test kurulum verisindeki gerçek site menüsüyle); panelin rapor ucu ve geçiş ekranı P6.
+
 - **30 Kasım 2026: internetsiz çalışma iyileştirmeleri, Patron kıyasında "o saate kadar", POS cihazı yanıt vermiyor**
   (sahip: "internet yokken de çalışır sistem yap mümkünse"; Marina'nın "Dün: satış yok"u; Tuzla'da takılan POS
   cihazı). Kasanın temel işleri zaten internetsiz çalışıyordu; düzeltilenler (`docs/05-KASA-BILGISAYARI.md` §6
@@ -506,13 +538,13 @@ PAVO_SERIAL=<cihazın seri numarası>
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K3, K8,
-  K4.** K1 (site kimliği sütunu) ve K2 (panel menü eşitlemesi, `karma` kipi) bitti. K2'den kalanlar: (a) **K8:**
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K3,
+  K8.** K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi) ve K4 (panele geçiş) bitti. K2'den kalanlar: (a) **K8:**
   `ext_removed_at` süzgeçleri (satış ekranı, Tükenenler, Uzaktan'ın listesi), "Kaldırılanlar" ve "Menüyü yenile": o güne
   dek panelde şubenin menüsünden kaldırılan ürün kasada yalnız işaretlenir, satış ekranında görünmeye devam eder (panelde
   `karma` açılmadan önce kurulması iyi olur); (b) **K3:** işaretin sitenin sürüm sinyali ve Uzaktan itmesiyle gelmesi
-  (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4:** `panel` kipi (yeniden etiketleme,
-  kuru çalıştırma raporu), o güne dek kasa bu kipi uygulamaz; siteye bağlı kalemin site seçenek grupları da o adımda;
+  (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4 bitti** (30 Kasım: panele geçiş,
+  yukarıda; siteye bağlı kalemin site seçenek grupları `panel` kipinde ilk gelişte bağlanır);
   (d) **K6:** görsel (`image`, `imageBase` okunmuyor); (e) **K7:** kasadaki ürün değişikliğinin panele bildirilmesi
   (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün sonunda `urunId`: panelden gelen, siteye bağlı
   olmayan ürün gün sonunda adıyla gider; panelde aynı adda başka bir satır varsa eşleşme elle yapılır. Kasanın uyguladığı

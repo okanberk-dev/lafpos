@@ -8,10 +8,99 @@ export const MENU_KIPLERI = ['site', 'karma', 'panel'] as const;
 export type MenuKipi = (typeof MENU_KIPLERI)[number];
 
 /**
- * Kasanın bu sürümde uygulayabildiği kipler. `panel` (ürünün ve fiyatın yalnız panelden alınması) geçiş adımıyla gelir;
- * panel o kipi isterse kasa kipini değiştirmez, durum kartında söyler
+ * Kasanın uygulayabildiği kipler. `panel`e (ürünün ve fiyatın yalnız panelden alınması) kasa kendiliğinden geçmez:
+ * panel o kipi isteyince yetkili kullanıcı "Panele geçişi dene" raporunu görür ve "Panele geç"e basar (gün kapalıyken,
+ * engelleyen satır yokken, yedekten sonra). `panel`den `karma`ya dönüş ters etiketlemedir (docs/03-ENTEGRASYON.md §4f)
  */
-export type UygulananKip = 'site' | 'karma';
+export type UygulananKip = 'site' | 'karma' | 'panel';
+
+/** "Panele geçişi dene" raporunun satır türleri (tasarım §5.3) */
+export type GecisSatirTuru =
+  /** Kasadaki site ürünü ↔ panel kalemi (`siteMenuId`); alanları aynı */
+  | 'eslesen'
+  /** Eşleşen üründe fiyat, L ya da KDV farklı (engeller) ya da ad, kategori farklı (uyarı) */
+  | 'alan-farki'
+  /** Kasada satışta, panelin bu şubeye listesinde olmayan (ya da menüsünden kaldırılmış) site ürünü (engeller) */
+  | 'kasada-var'
+  /** Kasada kapalı duran, panelin listesinde olmayan eski site ürünü: yeniden etiketlenmez, menüden kaldırılmış sayılır */
+  | 'eski-site'
+  /** Panelde var, kasada yok: geçişte açılır */
+  | 'panelde-var'
+  /** Aynı site kalemi iki yerde (iki panel kalemi ya da iki kasa ürünü): geçiş onu iki kez bağlardı (engeller) */
+  | 'cakisan'
+  /** Kaynağı boş (kasada açılmış) ürün: yerel kalır */
+  | 'yerel';
+
+export interface GecisSatiri {
+  tur: GecisSatirTuru;
+  /** Ürünün ya da kalemin adı */
+  ad: string;
+  /** Kasadaki ürünün kimliği (yoksa null) */
+  urunId: string | null;
+  /** Panelin kalem kimliği (yoksa null) */
+  panelId: string | null;
+  siteMenuId: string | null;
+  /** İnsan diliyle ayrıntı ("kasada ₺195,00, panelde ₺190,00") */
+  detay: string;
+  /** Geçişi engeller mi */
+  engeller: boolean;
+}
+
+/** "Panele geçişi dene"nin raporu. Rapor hiçbir ürünü yazmaz; kasada son rapor `sync_state` › `panel.menu`'de durur */
+export interface GecisRaporu {
+  /** Raporun anı (kasanın saati, ms) */
+  at: number;
+  /** Panelin listesinin işareti */
+  isaret: string;
+  /** Panelin o anki kipi (listenin `kaynak`ı) */
+  kaynak: MenuKipi;
+  /** Kasanın o anki kipi */
+  kip: UygulananKip;
+  sayilar: {
+    eslesen: number;
+    alanFarki: number;
+    kasadaVar: number;
+    eskiSite: number;
+    paneldeVar: number;
+    cakisan: number;
+    yerel: number;
+    /** Zaten panelden gelen (geçiş döneminde açılmış) ürünler */
+    zatenPanel: number;
+  };
+  /** Engelleyen satır ve genel neden sayısı; 0 ise geçiş yapılabilir */
+  engelleyen: number;
+  /** Satıra bağlı olmayan engeller (liste tam değil, bozuk kalem, panel kipi `site`) */
+  genel: string[];
+  /** Eşleşen satırlar dışındakiler (engelleyenler önce); en çok `GECIS_SATIR_SINIRI` */
+  satirlar: GecisSatiri[];
+  /** Listede gösterilemeyen satır sayısı */
+  kesilen: number;
+  /**
+   * Özetin panele gidişi: `panel` panel aldı, `yalniz-kasa` panelde uç yok (404; P6'dan önce), `hata` gidemedi; null
+   * gönderilmedi
+   */
+  panele?: 'panel' | 'yalniz-kasa' | 'hata' | null;
+}
+
+/** Raporda en çok bu kadar satır tutulur (durum kaydı ve ekran küçük kalsın) */
+export const GECIS_SATIR_SINIRI = 200;
+
+/** Son geçişin ya da geri dönüşün kaydı (durum kartı) */
+export interface GecisKaydi {
+  /** `panel`: panele geçildi; `geri`: kasa geçiş dönemine döndü */
+  yon: 'panel' | 'geri';
+  at: number;
+  /** Yeniden etiketlenen ürün sayısı */
+  urun: number;
+  /** Geçişte açılan ürün sayısı */
+  yeni: number;
+  /** Geçişte menüden kaldırılmış sayılan eski site ürünleri */
+  eskiSite: number;
+  /** Önceden alınan yedeğin dosya adı */
+  yedek: string | null;
+  /** Kim: kişinin adı ya da "Asil yönetim paneli" */
+  kim: string;
+}
 
 /** Panelin söylediği kip; tanınmayan ya da olmayan değer null (kip değişmez) */
 export function menuKipiOku(v: unknown): MenuKipi | null {
@@ -54,4 +143,10 @@ export interface PanelMenuDurumu {
   not: string | null;
   /** Son listede atlanan kalemler */
   uyari: string | null;
+  /** Son "Panele geçişi dene" raporu (eski sunucu göndermez) */
+  rapor?: GecisRaporu | null;
+  /** Son geçiş ya da geri dönüş (eski sunucu göndermez) */
+  gecis?: GecisKaydi | null;
+  /** Gün açık mı: geçiş yalnız gün kapalıyken (eski sunucu göndermez) */
+  gunAcik?: boolean;
 }

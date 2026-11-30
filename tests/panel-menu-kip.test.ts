@@ -159,7 +159,7 @@ describe('eski panel, tanınmayan kip, bağlantısız kasa: bugünkü davranış
     expect(await kart()).toMatchObject({ kip: 'site', istenen: null, urun: 0 });
   });
 
-  it("tanınmayan kip değeri ve bu sürümün uygulamadığı 'panel' kipi: kasa bugünkü gibi sürer, kart söyler", async () => {
+  it("tanınmayan kip değeri ve kendiliğinden uygulanmayan 'panel' kipi: kasa bugünkü gibi sürer, kart söyler", async () => {
     await gunAc();
     panel.kaynak = 'yepyeni-kip';
     expect(await tur()).toBeNull();
@@ -180,7 +180,7 @@ describe('eski panel, tanınmayan kip, bağlantısız kasa: bugünkü davranış
     expect(await kart()).toMatchObject({ kip: 'site', istenen: 'panel', bekleyen: null });
     // Kart bunu söyler
     const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
-    expect(page).toContain("{m.istenen === 'panel' && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor; AsilPOS’un bu sürümü bunu henüz yapmıyor, menü bugünkü gibi alınıyor</span>}");
+    expect(page).toContain("{m.istenen === 'panel' && gecis && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasa kendiliğinden geçmez: önce “Panele geçişi dene”, sonra gün kapalıyken “Panele geç”</span>}");
   });
 
   it('panel bağlantısı olmayan kasa: kayıtta ne yazarsa yazsın site gibi davranır, hiç istek atmaz', async () => {
@@ -341,7 +341,7 @@ describe("karma kasada panel 'panel' kipini isterse ya da geri alınırsa", () =
     expect(await pm.onPanelMenuDayOpened({ now: saat() })).toMatchObject({ durum: 'uygulandi' });
   }
 
-  it("'panel' kipi bu sürümde uygulanmaz: kasa karma'da kalır, siteye bağlı kalemi açmaz, kendi ürünlerini eşitlemeyi sürdürür", async () => {
+  it("'panel' kipi kendiliğinden uygulanmaz: kasa karma'da kalır, siteye bağlı kalemi açmaz, kendi ürünlerini eşitlemeyi sürdürür", async () => {
     await karmaKasa();
     const latte = urunler().find((p) => p.name === 'Latte')!;
     panel.degistir((p) => {

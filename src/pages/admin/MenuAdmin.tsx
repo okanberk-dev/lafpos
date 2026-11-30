@@ -27,6 +27,8 @@ interface AdminMenu {
   categories: { id: string; name: string; color: string; stationId: string | null; sort: number; active: boolean; extSource: string | null; customizable: boolean }[];
   products: ProductDTO[];
   optionGroups: { id: string; name: string; kind: string; extSource: string | null; active: boolean }[];
+  /** Asil yönetim panelinden gelmiş ürünün adı ve fiyatı kasada düzenlenir mi (kip `site`); eski sunucu göndermez: kilitli */
+  panelUrunleriKasada?: boolean;
 }
 interface Preview {
   status: 'degismedi' | 'onizleme' | 'uygulandi';
@@ -438,6 +440,7 @@ export default function MenuAdmin() {
           product={selected}
           cats={cats}
           groups={data.data?.optionGroups ?? []}
+          panelUrunleriKasada={data.data?.panelUrunleriKasada === true}
           onClose={() => open(null)}
           onSaved={() => {
             refresh();
@@ -560,6 +563,7 @@ function ProductDrawer({
   product,
   cats,
   groups,
+  panelUrunleriKasada,
   onClose,
   onSaved,
   onAvailability,
@@ -569,6 +573,8 @@ function ProductDrawer({
   product: ProductDTO | null;
   cats: Category[];
   groups: AdminMenu['optionGroups'];
+  /** Panelden gelmiş ürün kasada düzenlenir (menünün kaynağı yeniden "bugünkü gibi"; sunucu da aynı kuralla) */
+  panelUrunleriKasada: boolean;
   onClose: () => void;
   onSaved: () => void;
   onAvailability: (p: ProductDTO, active: boolean) => Promise<void>;
@@ -579,9 +585,10 @@ function ProductDrawer({
   const boot = useBoot();
   const can = useCan();
   const fine = useFinePointer();
-  const synced = !!product?.extSource;
-  // Asil yönetim panelinden gelen ürün: adı, fiyatı ve KDV'si panelde değişir (siteden gelende sitenin panelinde)
-  const fromPanel = product?.extSource === 'panel';
+  // Asil yönetim panelinden gelen ürün: adı, fiyatı ve KDV'si panelde değişir (siteden gelende sitenin panelinde). Menünün
+  // kaynağı yeniden "bugünkü gibi" ise panel ürünü artık eşitlenmez, kasada düzenlenir (server/sync/panel-menu.ts `kasadaDuzenlenir`)
+  const fromPanel = product?.extSource === 'panel' && !panelUrunleriKasada;
+  const synced = !!product?.extSource && (product.extSource !== 'panel' || fromPanel);
   // Tükendi / Satışa aç siteye de gider mi: ürünün laffogato.net kimliği varsa (kaynak ne olursa olsun)
   const onSite = !!product && !!siteMenuIdOf(product);
   // Yazarkasanın alamayacağı KDV oranı formda söylenir (cihazda kısmı yok, Pavo grubu yok, eski oran); kaydı engellemez

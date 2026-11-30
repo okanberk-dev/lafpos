@@ -2,7 +2,8 @@ import { eq, isNotNull } from 'drizzle-orm';
 import { db, schema, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { requireSiteLinked } from './laffogato-link';
-import { applyMenu, cdnStale, fetchPanelMenu, fetchPublicMenu, type MenuPreview, type PanelRead, previewMenu, recordMenuSync } from './laffogato-menu';
+import { applyMenu, cdnStale, fetchPanelMenu, fetchPublicMenu, type MenuPreview, type PanelRead, panelKipiSiteEsitlemesi, previewMenu, recordMenuSync } from './laffogato-menu';
+import { panelMenuKaydiKipi } from './panel-menu';
 import { settleSiteWrites, withSiteMenuLock } from './site-outbox';
 
 let running: Promise<unknown> | null = null;
@@ -65,14 +66,20 @@ export async function runMenuSync(opts: {
         const panel = read?.items ?? null;
         const keep = panelError !== null;
         const held = keep ? new Set<string>() : settleSiteWrites(db, panel);
-        const preview = previewMenu(db, fetched.menu, { panel, keep, held });
-        // Kasada olan site kalemleri site kimliğiyle sayılır (ürünü kim yönetirse yönetsin)
-        const stale = cdnStale(db.select({ extId: schema.products.siteMenuId }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all(), fetched.menu, panel);
+        // Menünün kaynağı Asil yönetim paneliyse (`panel` kipi) site eşitlemesi daralır: yalnız seçenek grupları ve
+        // site kimliği olan ürünlerin Satışta bilgisi; ürün açılmaz, ad ve fiyat yazılmaz (laffogato-menu.ts
+        // `panelKipiSiteEsitlemesi`). Kip kilidin içinde, uygulamadan hemen önce okunur; kayıttaki kipten: panel
+        // bağlantısı kalksa da `panel`deki kasada site eşitlemesi dar kalır (ikiz açmaz, eski site ürününü yazmaz)
+        const panelKipi = panelMenuKaydiKipi() === 'panel';
+        const preview = panelKipi ? panelKipiSiteEsitlemesi(db, fetched.menu, { panel, keep, held }, false).preview : previewMenu(db, fetched.menu, { panel, keep, held });
+        // Kasada olan site kalemleri site kimliğiyle sayılır (ürünü kim yönetirse yönetsin). `panel` kipinde yeni ürün siteden
+        // açılmadığı için bayat liste yeniden eşitleme istemez
+        const stale = panelKipi ? [] : cdnStale(db.select({ extId: schema.products.siteMenuId }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all(), fetched.menu, panel);
         const warning = panelError ? `Satışta ve fiyat bilgisi alınamadı, ürünlerin Satışta durumu ve fiyatı değişmedi: ${panelError}` : null;
         if (!opts.apply) return { status: 'onizleme' as const, preview, ...(warning ? { warning } : {}) };
         const fx = new Effects();
         const result = tx((t) => {
-          const r = applyMenu(t, fetched.menu, { ...stations(), panel, keep, held });
+          const r = panelKipi ? panelKipiSiteEsitlemesi(t, fetched.menu, { panel, keep, held }, true).result : applyMenu(t, fetched.menu, { ...stations(), panel, keep, held });
           if (preview.changes.length || preview.newCategories.length) {
             fx.audit(t, {
               userId: opts.userId ?? null,
