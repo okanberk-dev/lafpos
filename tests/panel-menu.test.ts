@@ -627,7 +627,7 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     const list = getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? [];
     return komutlar.map((c) => list.find((s) => s.id === c.id)!);
   }
-  const PANELIN = "Bu ürün Asil yönetim panelinden geliyor: ad, fiyat, boy, KDV ve kategori Asil yönetim panelinde değişir. AsilPOS'ta yalnız kasa alanları düzenlenir";
+  const PANELIN = "Bu ürün Asil yönetim panelinden geliyor: ad, fiyat, boy, KDV ve kategori Asil yönetim panelinde (Ürünler) değişir. AsilPOS'ta yalnız kasa alanları düzenlenir";
 
   it('ad, fiyat, boy, KDV, kategori, hizmet, görsel ve kaldırma 409 synced_field; ürün değişmez', async () => {
     const bilet = panelUrunu('184')!;
@@ -639,9 +639,9 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     const hizmet = await h.call<{ code: string; error: string }>('patron', 'PATCH', `/admin/products/${bilet.id}`, { isService: true });
     expect([hizmet.status, hizmet.json.code]).toEqual([409, 'synced_field']);
     const gorsel = await h.call<{ code: string; error: string }>('patron', 'PATCH', `/admin/products/${bilet.id}`, { image: 'https://ornek.test/a.webp' });
-    expect([gorsel.status, gorsel.json.code, gorsel.json.error]).toEqual([409, 'synced_field', 'Bu ürünün görseli Asil yönetim panelinden gelir: panelde değiştirin. Kasada görsel yalnız kasada açılan ürüne verilir']);
+    expect([gorsel.status, gorsel.json.code, gorsel.json.error]).toEqual([409, 'synced_field', 'Bu ürünün görseli Asil yönetim panelinden gelir: Asil yönetim panelinde (Ürünler) değiştirin. Kasada görsel yalnız kasada açılan ürüne verilir']);
     const sil = await h.call<{ code: string; error: string }>('patron', 'DELETE', `/admin/products/${bilet.id}`);
-    expect([sil.status, sil.json.code, sil.json.error]).toEqual([409, 'synced_field', 'Asil yönetim panelinden gelen ürün panelde kaldırılır; AsilPOS\'ta "Gizle" kullanın']);
+    expect([sil.status, sil.json.code, sil.json.error]).toEqual([409, 'synced_field', 'Asil yönetim panelinden gelen ürün Asil yönetim panelinde (Ürünler) kaldırılır; AsilPOS\'ta "Gizle" kullanın']);
     expect(panelUrunu('184')).toMatchObject({ name: bilet.name, price: bilet.price, priceL: bilet.priceL, kdvRate: bilet.kdvRate, categoryId: bilet.categoryId, isService: false, image: null, hidden: false, active: true });
   });
 
@@ -649,7 +649,7 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     const bilet = panelUrunu('184')!;
     const [duz, kal] = await uygula(komut('urun.duzenle', { id: bilet.id, fiyat: bilet.price + 1000 }), komut('urun.kaldir', { id: bilet.id }));
     expect(duz).toMatchObject({ durum: 'reddedildi', mesaj: PANELIN });
-    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: 'Asil yönetim panelinden gelen ürün panelde kaldırılır; AsilPOS\'ta "Gizle" kullanın' });
+    expect(kal).toMatchObject({ durum: 'reddedildi', mesaj: 'Asil yönetim panelinden gelen ürün Asil yönetim panelinde (Ürünler) kaldırılır; AsilPOS\'ta "Gizle" kullanın' });
     expect(panelUrunu('184')).toMatchObject({ price: bilet.price, hidden: false, active: true });
     // Gizle ve Tükendi kasanın alanları (Uzaktan'ın `urun.gorunum` ve `urun.satis` komutları kasaya gider)
     const [gizle, tukendi] = await uygula(komut('urun.gorunum', { id: bilet.id, gorunur: false }), komut('urun.satis', { id: bilet.id, satista: false }));
@@ -676,14 +676,19 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     const latte = urunler().find((p) => p.siteMenuId === LATTE)!;
     const r = await h.call<{ code: string; error: string }>('patron', 'PATCH', `/admin/products/${latte.id}`, { price: 1 });
     expect([r.status, r.json.code]).toEqual([409, 'synced_field']);
-    expect(r.json.error).toMatch(/^Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori sitede değişir/);
+    expect(r.json.error).toBe("Bu ürün siteden geliyor: ad, fiyat, boy, KDV ve kategori laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler) değişir. AsilPOS'ta yalnız kasa alanları düzenlenir");
+    // Kip `karma`: açılış verisi kipi söyler (AsilPOS Uzaktan › Menü kartının alt yazısı ve Yönetim › Ürünler buradan yazar)
+    expect((await h.ok<{ integrations: { menuKipi?: string } }>('patron', 'GET', '/bootstrap')).integrations.menuKipi).toBe('karma');
+    expect((await h.call<{ error: string }>('patron', 'DELETE', `/admin/products/${latte.id}`)).json.error).toBe(
+      'Siteden gelen ürün laffogato.net\'in panelinde kaldırılır; AsilPOS\'ta "Gizle" kullanın',
+    );
     const yerel = urunler().find((p) => !p.extSource && !p.isService)!;
     await h.ok('patron', 'PATCH', `/admin/products/${yerel.id}`, { price: yerel.price + 100 });
     expect(urunler().find((p) => p.id === yerel.id)!.price).toBe(yerel.price + 100);
     // Yönetim › Ürünler: kaynak "Panelden" diye ayrı gösterilir
     const page = readFileSync(join(__dirname, '../src/pages/admin/MenuAdmin.tsx'), 'utf8');
     expect(page).toContain("const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = { site: 'Siteden', panel: 'Panelden', yerel: 'Yerel' };");
-    expect(page).toContain("value={fromPanel ? 'Asil yönetim panelinde' : 'Sitenin panelinde'}");
+    expect(page).toContain("value={urunDuzenlemeYeri(fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)}");
   });
 });
 

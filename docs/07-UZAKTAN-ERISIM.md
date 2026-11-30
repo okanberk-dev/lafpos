@@ -590,10 +590,22 @@ Kasa ikisini birleştirir (aynı tarihte lafmaliyet'inki geçer; `mergeHistory`,
   olmayan gün girmez (gün sayısına ve haftanın günü ortalamasına da); Paket platformlarının payı AsilPOS günlerinin
   cirosundandır. Bugünü içeren dönemin "aynı saate kadar" kıyasında kesimden önce biten geçmiş günü bütün sayılır, kesimi
   içeren gün kapanış dakikalarıyla (dakikası olmayan ModPOS günü orada sayılmaz); Uzaktan'ın `salesUntil`'i de aynı
-  kuralla. Geçmiş günü yalnız AsilPOS'ta gerçek iş günü olmayan tarihte geçer; gerçek kullanımda deneme günlerinin
-  yerine geçer (`server/services/gecmis.ts` `historyFor`) ve o deneme günlerinin adisyonları hiçbir sekmede (İndirim,
-  İkram, Adisyonlar, İade, Hazırlama, Personel, Paket platformları, CSV) okunmaz. Z raporu, Kasa › Geçmiş günler, iş
-  günü, Z zinciri ve lafmaliyet'e giden gün paketi geçmişi hiç görmez.
+  kuralla. Geçmiş günü yalnız AsilPOS'ta gerçek ve satışlı iş günü olmayan tarihte geçer (`server/services/gecmis.ts`
+  `historyFor`): gerçek kullanımda deneme günlerinin yerine geçer; **satışsız gerçek gün** de (AsilPOS'un bütün günleri o
+  tarihte kapalı, kapanmış POS adisyonu ve sitede ödenip sayılan online sipariş yok; yalnız iptal olabilir: sahip o gün
+  eski programla sattı, AsilPOS'ta yalnız geçiş gününü açtı, Tuzla 28 Kasım 2026) ModPOS gününe yer bırakır, çift sayım
+  olmaz (ModPOS günü AsilPOS'un 0'ına eklenmez, yerine geçer). Satışlı gerçek gün ya da açık gün varsa AsilPOS'unki
+  kalır (kurulum modunda da hiçbir AsilPOS günü değişmez). Yerine ModPOS günü geçen günlerin adisyonları hiçbir sekmede
+  (İndirim, İkram, Adisyonlar, İade, Hazırlama, Personel, Paket platformları, CSV) okunmaz. Z raporu, Kasa › Geçmiş
+  günler, kasa sayımı, gün sonu kayıtları, iş günü, Z zinciri ve lafmaliyet'e giden gün paketi geçmişi hiç görmez: kural
+  yalnız rapor görünümüdür. Patron panelinin kıyası (`mergeHistoryStats`) satışsız günde (ciro 0) zaten geçmişi alır; satışlı
+  günde iki kaynaktan cirosu büyük olan kuralı değişmedi.
+- **Raporlar'da ipucu:** seçili dönem geçmişi hiç kapsamıyorsa ("Bugün", "Dün", "Bu hafta"…) ve dükkânın AsilPOS öncesi
+  günleri varsa dönem seçicinin altında kapatılamayan bir not: "AsilPOS öncesi günler (ModPOS, 9 Temmuz–28 Kasım) için
+  Tarih seç'ten aralığı seçin" (kaynağın adı ve aralık veriden) ve "Aralığı aç" düğmesi (Tarih seç'e geçip geçmişin ilk
+  gününden bugüne aralığı kurar; uzakta saklanan 400 günün içinde). Veri açılış verisindeki `history` alanından
+  (`BootstrapDTO.history`, `historyBoot`; yalnız geçmişi olan dükkânda; Uzaktan'da kasanın özetiyle gelir): yeni istek ve
+  Redis komutu yok (tests/gecmis-ipucu.test.ts).
 - **AsilPOS Uzaktan:** kasa bu günleri kendi dükkân kimliğiyle gün raporu olarak iter (`server/sync/cloud-reports.ts`,
   `historyReport`: kaynak ve `zText` alanlarıyla; bulut ikisini kısa metin olarak doğrular). Yalnız AsilPOS'ta gerçek iş
   günü olmayan tarihte ve içerik değişince gider (kayıt ya da geçmişin geçtiği tarihler değişince, ör. kurulum modundan

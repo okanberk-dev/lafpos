@@ -2,6 +2,7 @@ import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, Store, Trash
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import type { KontrolGecmisi, UrunDuzenle } from '@shared/kontrol';
 import { parseTL, tl, tlShort } from '@shared/money';
+import { siteUrunuDuzenlemeNotu } from '@shared/urun-kaynagi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
@@ -33,7 +34,8 @@ const kaldirildiMi = (p: { extSource: string | null; hidden: boolean; active: bo
  * var olan gruba seçenek ve ürün ekle (`secenek.duzenle`), kasada gizli ürünleri göster (`urun.gorunum`). Görünür ürünü
  * gizlemek satırdaki "Gizle" düğmesiyle (MenuSekmesi). Yalnız kasada satılan ürünün adı, fiyatı, KDV'si ve kategorisi
  * (`urun.duzenle`) değişir, ürün satıştan kalkar (`urun.kaldir`; silinmez, Kasada gizli'den geri gelir; 29 Kas 2026).
- * Siteden gelen ürünün adı ve fiyatı siteden gelir: düğmesi yok, nedeni yazılı (kasa da reddeder). Komutlar kasada kendi
+ * Siteden gelen ürünün adı, fiyatı, boyu, KDV'si ve kategorisi kaynağında değişir: düğmesi yok, nerede düzenlendiği kartın alt
+ * yazısında (`siteUrunuDuzenlemeNotu`; kasa da reddeder). Komutlar kasada kendi
  * yönetim ucuyla uygulanır
  */
 export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pick<SekmeProps, 'neden' | 'gonder'> & { bekleyenler: KontrolGecmisi[]; gecmis: KontrolGecmisi[]; cevrimici: boolean }) {
@@ -117,7 +119,7 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
   const satirNedeni = [duzenleNeden, kaldirNeden].find((n) => n && n !== kapali);
 
   return (
-    <Card title="Menüyü düzenle" subtitle="Kasaya uzaktan ürün ve seçenek ekleyin, kasa ürününün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır">
+    <Card title="Menüyü düzenle" subtitle={`Kasaya uzaktan ürün ve seçenek ekleyin, kasada açılmış ürünün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır. ${siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)}`}>
       {kapali && <p className={`border-b border-[var(--admin-divider)] px-5 py-2.5 ${NEDEN}`}>{kapali}</p>}
       <div className="flex flex-wrap gap-2 px-5 py-4 max-sm:[&>*]:grow">
         <Button icon={<PackagePlus className="size-4" />} disabled={!!kapali} onClick={() => setPencere('urun')}>
@@ -136,7 +138,7 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
           Yalnız kasada satılanlar ({kasaUrunu.length})
         </h4>
         <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NOT)}>
-          Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerin adı ve fiyatı siteden gelir; Asil yönetim panelinden değiştirilir
+          Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı
         </p>
         {satirNedeni && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{satirNedeni}</p>}
         {kasaUrunu.length > ARAMA_ESIGI && (
