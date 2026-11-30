@@ -185,6 +185,35 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
 - **Güncelleme kanalı da bu projede:** aynı derleme `dist/web/guncelleme/`'yi yazar (`npm run kanal`): kafedeki
   kasa `https://lafpos.laffogato.net/guncelleme/surum.json`'dan yeni sürümü alır (anahtarsız; ayrıntı
   `docs/05-KASA-BILGISAYARI.md` §6 "Otomatik güncelleme"). `vercel.json` `/guncelleme/*`'ı arayüz sayfasına çevirmez.
+- **Kimlik: açılış ekranı, simge ve manifest AsilPOS** (30 Kasım 2026). Kasa ile Uzaktan aynı `index.html`'den ve aynı
+  `public/` klasöründen derlenir; kasada açılış ekranı, simge ve manifest işletmenin markasıdır (L'Af), Uzaktan ürünün
+  kendi yüzüdür. Fark yalnız Uzaktan derlemesinin çıktısında yapılır (`vite.config.ts` `uzaktanKimligi`): eklenti
+  `src/lib/remote.ts`'teki `REMOTE` ile aynı kuralla çalışır (`VITE_ASILPOS_UZAKTAN=1`, eski adıyla da; tarayıcı
+  demosunda kapalı).
+  - **Açılış ekranı:** `index.html`'in karosundaki L'Af harfleri ve çekirdeği yerine AsilPOS işareti yazılır (noktalar
+    `src/lib/imza.ts` `ASILPOS_ISARET`; üç turuncu nokta çekirdeğin katmanında, açılışta o yerine düşer) ve kare işaretin
+    biçemi sayfanın biçemine eklenir. React'teki eş (`src/components/Acilis.tsx`) Uzaktan'da aynı katmanları çizer.
+  - **Simge ve manifest:** `public-uzaktan/`'taki dosyalar paket yazıldıktan sonra kasanınkilerin (`public/`) üstüne,
+    **aynı adreslere** yazılır: `/favicon.ico`, `/favicon.svg`, `/manifest.webmanifest`, `/icons/icon-32.png`,
+    `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` ve `apple-touch-icon.png`. Manifest'in adı "AsilPOS Uzaktan";
+    `id`, `start_url`, `scope`, görünüm ve renkler kasanınkiyle aynı: ana ekrana eklenmiş Uzaktan aynı uygulama kalır.
+    `public/sw.js` değişmedi; bildirimin simgesi (`/icons/icon-192.png`) adresinden AsilPOS olur.
+  - **Kasa aynı kalır:** `index.html` ve `public/` kasanın hâliyle durur; bayraksız derlemelerde (`npm run build`,
+    Windows paketi, güncelleme kanalı: `kanal.mjs` bayrağı siler) ve demoda eklenti hiçbir şey yapmaz. Yeni bir kimlik
+    dosyası (simge boyu, manifest alanı) `public/`'e eklenirse AsilPOS karşılığı `public-uzaktan/`'a da eklenir.
+  - **Simgeleri üretmek:** `node scripts/uzaktan-simge.mjs` (Chromium ister: e2e'deki gibi `ASILPOS_E2E_CHROME`, yoksa
+    kurulu Chrome) `public-uzaktan/`'a `favicon.svg`, `favicon.ico` (16, 32, 48) ve `icons/*.png` yazar. Görünüm
+    uygulamadaki `AsilPosKaro`: gece karosu, açık noktalar, turuncu çizgi. PNG'ler kasanınkilerle aynı boyda ve kuralda
+    (opak, tam kare; maskable'da işaret güvenli alanda), sekme simgelerinde işaret büyür ki küçük boyda okunsun. Betik
+    CI'da koşmaz, dosyalar depoda durur: işaret ya da ölçüler değişince yeniden çalıştırılır. `manifest.webmanifest`
+    elle yazılır.
+  - **Telefonda eski simge:** iPhone ana ekrana eklenen simgeyi ve adı eklendiği an saklar. AsilPOS simgesi için
+    kısayol silinip Safari'den yeniden eklenir; yeniden eklenen uygulamada giriş ve Merkez › Telefon bildirimleri ›
+    "Bu telefonda aç" yeniden yapılır (silmeyen eski simgeyle çalışmayı sürdürür). Android'de Chrome manifest'i kendisi
+    yeniler (birkaç gün sürebilir).
+  - **Denetim:** `tests/uzaktan-kimlik.test.ts` (etkinlik kuralı, dönüşüm, dosyalar, kasanın kimlik dosyalarının sabit
+    özetleri) ve `e2e/uzaktan.mjs` (Uzaktan, kasa ve demo çıktılarının karşılaştırması; tarayıcıda açılış ekranı,
+    manifest ve simgeler).
 - **Üyelik (e-posta ve parola):** Vercel'de `ASILPOS_UYE_EPOSTA` (virgülle birden çok e-posta) tanımlıysa giriş e-posta
   ve parolayla çalışır ve gerçek veri yalnız üyeye açılır; parolasız görünüm ve `ASILPOS_UZAKTAN_PAROLA` o zaman
   kullanılmaz. Parola hiçbir ortam değişkeninde ya da dosyada durmaz: üye ilk girişte ("Üyeliği oluştur") kendisi
