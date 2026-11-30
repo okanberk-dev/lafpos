@@ -1,9 +1,13 @@
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { asilposDemo } from './demo/vite-plugin';
+import { ESKI_ENV_ONEKI } from './shared/eski-adlar';
 import { posEnv } from './shared/pos-env';
+import { ASILPOS_ISARET, ASILPOS_KARO } from './src/lib/imza';
 
 const API_PORT = Number(posEnv(process.env, 'PORT') ?? 4000);
 
@@ -24,12 +28,131 @@ export function acilisBicemi(): Plugin {
   };
 }
 
+/** Uzaktan derlemesi mi: src/lib/remote.ts `REMOTE` ile aynı kural (yeni ad, eski ad, tarayıcı demosunda kapalı) */
+export function uzaktanDerlemesi(env: Record<string, string | undefined>, mode: string): boolean {
+  return (env.VITE_ASILPOS_UZAKTAN ?? env[`VITE_${ESKI_ENV_ONEKI}UZAKTAN`]) === '1' && mode !== 'demo';
+}
+
+/** Açılış ekranında AsilPOS işaretinin bir katmanı: gövde noktaları harflerin, turuncu çizgi çekirdeğin yerinde */
+function isaretKatmani(sinif: string): string {
+  const cizgi = sinif === 'acilis-cekirdek';
+  const noktalar = ASILPOS_ISARET.filter((n) => !!n[2] === cizgi).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${ASILPOS_KARO.r}" />`);
+  return `<svg class="${sinif}" viewBox="0 0 ${ASILPOS_KARO.kare} ${ASILPOS_KARO.kare}" fill="${cizgi ? ASILPOS_KARO.cizgi : ASILPOS_KARO.nokta}" focusable="false">${noktalar.join('')}</svg>`;
+}
+
+/**
+ * Uzaktan'ın açılış biçemi, index.html'in biçeminin sonuna eklenir: karo asilpos.com'un uygulama simgesi (`AsilPosKaro`:
+ * gece zemini, ince açık çizgi), işaret kare ve karonun %62'si. İnce çizgi kenarlıkla çizilir: gölge listesindeki
+ * `--a-golge` gecede `none` olur, liste geçersiz kalır ve çizgi de düşerdi; gece karosu gece zemininde bu çizgiyle görünür
+ */
+export const UZAKTAN_ACILIS_BICEMI = `      /* AsilPOS Uzaktan: karo asilpos.com'un uygulama simgesi, işaret kare (vite.config.ts uzaktanAcilisi) */
+      .acilis-marka {
+        border: 1px solid rgb(255 255 255 / 0.1);
+        background: ${ASILPOS_KARO.zemin};
+        box-shadow: var(--a-golge);
+      }
+      .acilis-harf,
+      .acilis-cekirdek {
+        width: calc(var(--karo) * 0.62);
+        height: calc(var(--karo) * 0.62);
+      }
+`;
+
+/**
+ * index.html'in açılış ekranını Uzaktan'ın kimliğine çevirir: karodaki L'Af harfleri ve çekirdeği yerine AsilPOS işareti
+ * (noktalar `ASILPOS_ISARET`; turuncu çizgi çekirdeğin katmanında, açılışta o yerine düşer) ve kare işaretin biçemi.
+ * Sayfanın gerisi aynen kalır. Aranan yapı bulunamazsa derleme durur: Uzaktan sessizce kasanın kimliğiyle çıkmaz.
+ * React'teki eş aynı katmanları çizer (src/components/Acilis.tsx; tests/uzaktan-kimlik.test.ts ikisini karşılaştırır)
+ */
+export function uzaktanAcilisi(html: string): string {
+  let katman = 0;
+  const cikti = html.replace(/<svg class="(acilis-harf|acilis-cekirdek)"[^>]*>[\s\S]*?<\/svg>/g, (_, sinif: string) => {
+    katman++;
+    return isaretKatmani(sinif);
+  });
+  const bicem = /^[ \t]*<\/style>/m.exec(cikti);
+  if (katman !== 2 || !bicem) throw new Error("index.html'de açılış ekranının karosu ya da biçemi bulunamadı (vite.config.ts uzaktanAcilisi)");
+  return cikti.slice(0, bicem.index) + UZAKTAN_ACILIS_BICEMI + cikti.slice(bicem.index);
+}
+
+/** Uzaktan'ın kimlik dosyalarının kaynağı (public/ dışında: kasa derlemesine hiçbiri girmez) */
+export const UZAKTAN_KIMLIK_KLASORU = 'public-uzaktan';
+/**
+ * Uzaktan çıktısında kasanınkilerin (public/) yerini alan dosyalar, aynı adreslerde: ana ekrana eklenmiş Uzaktan aynı
+ * uygulama kalır, public/sw.js değişmeden bildirim simgesi de AsilPOS olur. Simgeleri scripts/uzaktan-simge.mjs üretir
+ */
+export const UZAKTAN_KIMLIK_DOSYALARI = [
+  'favicon.ico',
+  'favicon.svg',
+  'manifest.webmanifest',
+  'icons/icon-32.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/apple-touch-icon.png',
+] as const;
+const KIMLIK_TURLERI: Record<string, string> = { '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+/** Kimlik dosyalarını çıktı klasörüne yazar (kasanınkilerin üstüne); eksik dosya derlemeyi durdurur */
+export function uzaktanKimliginiKopyala(kaynak: string, hedef: string): void {
+  for (const dosya of UZAKTAN_KIMLIK_DOSYALARI) {
+    mkdirSync(dirname(join(hedef, dosya)), { recursive: true });
+    copyFileSync(join(kaynak, dosya), join(hedef, dosya));
+  }
+}
+
+/**
+ * AsilPOS Uzaktan'ın kimliği (30 Kasım 2026; DESIGN.md §3 "Açılış ekranı", docs/07-UZAKTAN-ERISIM.md §4): kasa ile
+ * Uzaktan aynı index.html'den ve aynı public/ klasöründen derlenir. Kasada açılış ekranı, simge ve manifest işletmenin
+ * markasıdır (L'Af); Uzaktan ürünün kendi yüzüdür (AsilPOS). Kaynak dosyalar kasanın hâliyle kalır, fark yalnız Uzaktan
+ * derlemesinin çıktısında yapılır: açılış ekranının karosu (`uzaktanAcilisi`) ve kimlik dosyaları (public-uzaktan/).
+ * Kasa derlemelerinde (npm run build, Windows paketi, güncelleme kanalı) ve tarayıcı demosunda hiçbir şey yapmaz
+ */
+export function uzaktanKimligi(): Plugin {
+  let etkin = false;
+  let kaynak = '';
+  let cikti = '';
+  let bildir = (_: string) => {};
+  return {
+    name: 'asilpos-uzaktan-kimligi',
+    configResolved(config) {
+      // config.env arayüzün import.meta.env'idir: eklenti tam olarak REMOTE'un açık olduğu derlemede çalışır
+      etkin = uzaktanDerlemesi(config.env, config.mode);
+      kaynak = join(config.root, UZAKTAN_KIMLIK_KLASORU);
+      cikti = resolve(config.root, config.build.outDir);
+      bildir = (m) => config.logger.info(m);
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => (etkin ? uzaktanAcilisi(html) : html),
+    },
+    // Paket yazıldıktan sonra: Vite public/'i paketi yazmadan önce kopyalar, AsilPOS dosyaları onların üstüne yazılır
+    writeBundle(options) {
+      if (!etkin) return;
+      uzaktanKimliginiKopyala(kaynak, options.dir ?? cikti);
+      // Derleme günlüğünde (Vercel) kimliğin yazıldığı görünsün
+      bildir(`AsilPOS Uzaktan kimliği: açılış ekranı, simge ve manifest (${UZAKTAN_KIMLIK_KLASORU}/, ${UZAKTAN_KIMLIK_DOSYALARI.length} dosya)`);
+    },
+    // Geliştirmede (bayrakla açılan vite) aynı adresler: public/'ten önce yanıtlanır
+    configureServer(server) {
+      if (!etkin) return;
+      server.middlewares.use((req, res, next) => {
+        const dosya = (req.url ?? '').split('?')[0]!.slice(1);
+        if (!(UZAKTAN_KIMLIK_DOSYALARI as readonly string[]).includes(dosya)) return next();
+        res.setHeader('content-type', KIMLIK_TURLERI[extname(dosya)] ?? 'application/octet-stream');
+        res.setHeader('cache-control', 'no-cache');
+        res.end(readFileSync(join(kaynak, dosya)));
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Tarayıcı demosu (docs/DEMO.md): sunucu da pakete girer, /demo altında yayınlanır
   const demo = mode === 'demo';
   return {
     base: demo ? '/demo/' : '/',
-    plugins: [react(), tailwindcss(), asilposDemo({ server: demo, builtins: demo }), acilisBicemi()],
+    plugins: [react(), tailwindcss(), asilposDemo({ server: demo, builtins: demo }), acilisBicemi(), uzaktanKimligi()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

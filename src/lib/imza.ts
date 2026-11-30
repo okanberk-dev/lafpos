@@ -21,3 +21,10 @@ export const ASILPOS_ISARET: readonly (readonly [number, number, 1?])[] = [
   [2, 30], [6, 30], [30, 30], [34, 30],
   [2, 34], [6, 34], [30, 34], [34, 34],
 ];
+
+/**
+ * İşaretin karodaki çizimi (asilpos.com'un uygulama simgesi; `AsilPosKaro` ile aynı): işaretin birim karesi, nokta
+ * yarıçapı, gece zemini, açık noktalar ve turuncu çizgi. AsilPOS Uzaktan'ın açılış ekranı (vite.config.ts
+ * `uzaktanAcilisi`, src/components/Acilis.tsx) ve simgeleri (scripts/uzaktan-simge.mjs) buradan çizilir
+ */
+export const ASILPOS_KARO = { kare: 36, r: 1.6, zemin: '#050607', nokta: '#eef0ec', cizgi: '#ff5a1f' } as const;

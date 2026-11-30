@@ -28,6 +28,18 @@ Son güncelleme: 30 Kasım 2026.
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **30 Kasım 2026: fişlerde başlıklar ve tutarlar daha kalın.** Adisyon, müşteri ve işyeri nüshası, X/Z, banka gün sonu
+  ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları, ürün adı ve sağ sütun (tutarlar) kalın; işletme adı, fişin
+  adı, vurgulu satırlar ve TOPLAM daha büyük, seçenek ve not gövde boyunda (`src/index.css` `.rc-*`;
+  `docs/05-KASA-BILGISAYARI.md` §3 "Kalın ve okunaklı yazı"). İstek ESC/POS'un kalın (ESC E) ve büyük yazı (GS !)
+  komutlarıydı; fiş iki yolda da görüntü olarak basıldığından (ağ yazıcısında raster, USB yazıcıda tarayıcının
+  yazdırması) o komutlar etki etmez, iş biçemde yapıldı: `server/lib/escpos.ts` ve yazarkasanın mali fişi
+  (`server/okc/`) değişmedi, `print.tsx`'in ürettiği HTML aynı. TOPLAM satırı sığmayınca tutar alt satıra iner. 58 mm
+  kâğıt seçeneği üründe yok (uç yalnız 576 nokta kabul eder); biçem 48 mm yazı alanında da taşmaz
+  (`tests/fis-bicimi.test.ts`, `node e2e/run.mjs --only=fis`). Örnek fişler 80 mm'de %3-8 uzadı. **Kalan:** gerçek
+  kâğıtta bir kez bakılmalı (geliştirme makinesinde Consolas ve yazıcı yok, önizleme yedek yazıyla alındı): ağ
+  yazıcısında ve USB yazıcıda birer deneme fişi ve dolu bir adisyon; banka gün sonu kâğıdı Asil yönetim panelinin
+  kâğıt okuyucusuna bir kez okutulmalı.
 - **Tek kart ve açık sol menü (29 Kasım 2026, sahibin isteği):** Raporlar'ın kartı (çizgisiz başlık, 13 px açıklama)
   kasanın, Uzaktan'ın ve yönetimin bütün kartlarında: tek kap `FLOAT_CARD` = `CARD`, tek başlık `CardHeader`
   (`src/components/ui/misc.tsx`). Sol menü açık temada beyaz ve saç telli, seçili ekran yumuşak turuncu karo; gecede
@@ -167,6 +179,18 @@ Son güncelleme: 30 Kasım 2026.
   ilerleme çizgisi ve durum satırı; 8 sn'de yavaş, 20 sn'de Yeniden dene, yüklenemezse ve sunucuya bağlanılamazsa hata
   hâli; uygulamanın biçemi ilk çizimi bekletmez (`DESIGN.md` §3 "Açılış ekranı"). Windows'un açılış penceresi (yeşil
   degrade, `kasa-yazici.ps1`) ayrı: iki ekranın geçişi gerçek kasada bir kez görülmeli.
+- **30 Kasım 2026: AsilPOS Uzaktan'ın açılış ekranı, simgesi ve manifest'i AsilPOS** (kasa ile Uzaktan aynı `index.html`'i
+  ve `public/`'i kullandığı için lafpos.laffogato.net'in açılış ekranında, sekme simgesinde ve "ana ekrana ekle"
+  manifest'inde L'Af görünüyordu). Uzaktan derlemesi (`VITE_ASILPOS_UZAKTAN=1`) açılış ekranının karosunu AsilPOS
+  işaretine çevirir, `public-uzaktan/`'taki simgeleri ve manifest'i ("AsilPOS Uzaktan") kasanınkilerle aynı adreslere
+  yazar: ana ekrana eklenmiş Uzaktan aynı uygulama kalır, bildirim simgesi de AsilPOS olur (`vite.config.ts`
+  `uzaktanKimligi`, `docs/07-UZAKTAN-ERISIM.md` §4 "Kimlik", `DESIGN.md` §3 "Açılış ekranı"). Kasa aynı: `index.html` ve
+  `public/` değişmedi, bayraksız derlemede (kasa, Windows paketi, güncelleme kanalı) ve demoda eklenti hiçbir şey
+  yapmaz; `tests/uzaktan-kimlik.test.ts` kasanın kimlik dosyalarının özetini sabitler, `e2e/uzaktan.mjs` Uzaktan, kasa
+  ve demo çıktılarını karşılaştırır. Simgeleri `node scripts/uzaktan-simge.mjs` üretir. **Kalan (sahip):** iPhone ana
+  ekrandaki simgeyi ve adı eklendiği an saklar; eski L'Af simgesi kısayol silinip Safari'den yeniden eklenince değişir
+  (yeniden eklenen uygulamada giriş ve Merkez › Telefon bildirimleri › "Bu telefonda aç" yeniden yapılır). Android'de
+  Chrome manifest'i kendisi yeniler.
 
 - **28 Kasım 2026: giderler gün sonu penceresinden de girilir.** Ayrıntılı gün sonu penceresinde karoların altında
   günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle" (`kasa.hareket`); Kasa'nın hareket penceresi gün sonu
