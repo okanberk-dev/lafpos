@@ -47,7 +47,10 @@ export function signedHeaders(secret: string, method: string, url: URL, body: st
   };
 }
 
-/** İmzalı istek; zaman aşımı 8 sn (lafmaliyet'in site bağlantısıyla aynı). */
+/**
+ * İmzalı istek; zaman aşımı 8 sn (lafmaliyet'in site bağlantısıyla aynı). `headers`: yanıtın başlıkları (koşullu
+ * isteğin `ETag`'i, hız sınırının `Retry-After`'ı); gövdeyi okumayan çağıranlar için isteğe bağlı
+ */
 export async function signedFetch(
   secret: string,
   method: 'GET' | 'POST' | 'PUT',
@@ -55,7 +58,7 @@ export async function signedFetch(
   body?: unknown,
   timeoutMs = 8000,
   extraHeaders: Record<string, string> = {},
-): Promise<{ status: number; json: unknown }> {
+): Promise<{ status: number; json: unknown; headers?: Headers }> {
   if (secret.length < MIN_SECRET_LENGTH) throw new Error('İmza anahtarı tanımlı değil');
   const raw = body === undefined ? '' : JSON.stringify(body);
   const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders, ...signedHeaders(secret, method, url, raw) };
@@ -70,8 +73,9 @@ export async function signedFetch(
   }
   noteReachable();
   // Yönlendirme izlenmez (imza yolu kapsar, gövde yeni adrese gitmez): sunucu yanıt verdi ama adres yanlış yazılmış
-  // (http, www, sonda yol). Hata yeniden denenir; adres düzeltilince geçer
-  if (res.status >= 300 && res.status < 400) {
+  // (http, www, sonda yol). Hata yeniden denenir; adres düzeltilince geçer. 304 yönlendirme değildir: koşullu isteğin
+  // (`If-None-Match`) "değişmedi" yanıtı, çağırana durum koduyla döner
+  if (res.status >= 300 && res.status < 400 && res.status !== 304) {
     const to = res.headers.get('location');
     let where = '';
     try {
@@ -87,5 +91,5 @@ export async function signedFetch(
   } catch {
     json = null;
   }
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }

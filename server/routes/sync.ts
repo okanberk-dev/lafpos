@@ -19,6 +19,7 @@ import { reportRange } from './reports';
 import { refreshSiteKaraoke, siteKaraokeOn, siteKaraokeStatus, siteKaraokeView } from '../sync/laffogato-karaoke';
 import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, setOnlineStage } from '../sync/laffogato-orders';
 import { runMenuSync } from '../sync/menu-sync';
+import { panelMenuDurumu } from '../sync/panel-menu';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
 import { getOpenDay } from '../services/orders';
@@ -31,6 +32,15 @@ export const syncRoutes = new Hono<AppEnv>();
 
 /** lafmaliyet'in personel yanıtını (kimlikler, adlar) görür mü: bağlantı ya da personel yöneticisi (§4.8) */
 const seesStaffRefs = (user: AuthUser) => can(user, 'senkron.yonet') || can(user, 'personel.yonet');
+
+function panelMenuOrYok() {
+  try {
+    return panelMenuDurumu();
+  } catch (e) {
+    console.error('[panel menü] durum okunamadı:', e instanceof Error ? e.message : e);
+    return undefined;
+  }
+}
 
 /**
  * Bağlantı durumu: Entegrasyon, Genel bakış ve menü sayacı okur (giriş yapan herkes). Maliyetin tarihi ve hatası yalnız
@@ -53,6 +63,9 @@ syncRoutes.get('/status', (c) => {
     okc: okcStatus(),
     internet: internetStatus(),
     cloud: (({ lastSize: _size, ...cloud }) => cloud)(cloudState()),
+    // Menünün Asil yönetim panelinden alınması (§4e): kip, panelden gelen ürün sayısı, son eşitleme ve hata. Okunamazsa
+    // alan gitmez (kart çizilmez); öteki bağlantıların durumu bundan etkilenmez
+    panelMenu: panelMenuOrYok(),
   });
 });
 

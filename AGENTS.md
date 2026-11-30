@@ -31,6 +31,11 @@ Bu repoda çalışan her ajan ve geliştirici için.
    en az 60 sn) ve kasa yeniden başlayınca bir kez. Herkese açık menü ucu kasanın şubesiyle ve ETag ile, gün açıkken 15
    dakikada bir çekilir, gece hiç; CDN'deki liste bayatsa (panelde satışta kalem listede yok, yeni ürün dahil) 2 dakika
    sonra bir kez, aynı durum için bir kez. `.env`'de `LAFFOGATO_URL` yoksa siteye hiç istek gitmez (varsayılan kapalı).
+   Asil yönetim panelinin menü ucu (`GET /api/panel/pos/menu`) kendi zamanlayıcısıyla yoklanmaz: yalnız değişen menü
+   işaretiyle çekilir (sitenin sürüm sinyalindeki `panel` alanı, AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki
+   `menu` alanı ya da 10 dakikalık bağlantı sorusunun yanıtı), işaret başına bir kez, koşullu (ETag) ve zorunlu eşitlemeler
+   arası en az 60 sn; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez. Gün kapalıyken
+   çekilmez. Panel bağlantısı yoksa ya da şubenin kipi `site` ise hiç istek gitmez.
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
 8. **Arayüz metinleri Türkçe ve doğal**; başlıklarda sonda nokta yok. Dokunmatik hedefler en az 44 px.
 9. Şema değişince `npm run db:generate` ile göç üretilir ve commit'lenir; elle SQL yazılmaz. Düzenleme (PATCH)

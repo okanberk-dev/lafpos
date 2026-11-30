@@ -16,7 +16,8 @@ hiç istek atmaz; kasa ModPOS'ken laffogato ve lafmaliyet bugünkü gibi çalı�
 | Seçenekler (süt, kavrum, şurup, ekstra shot, şeker) ve fiyatları | laffogato (kod sabiti; panelde düzenlenmez, site koduyla değişir) | menüyle birlikte gelir, salt okunur; kasaya özel seçenek AsilPOS'ta yerel gruptur. Seçeneğin kasadaki Tükendi'si (`option_items.soldOut`) yalnız AsilPOS'ta, siteye gitmez (§2.3 Seçenek tükendi) |
 | POS'a özel alanlar: istasyon, kısa ad, düğme rengi, POS sırası, gizli, porsiyon sayacı, `posName` | AsilPOS | senkron dokunmaz |
 | POS'a özel ürünler (karaoke saati, kampanya) | AsilPOS | `extSource` boş |
-| Ürünün laffogato.net kimliği (`mnu-0011`) | laffogato | `products.site_menu_id`: ürünü kim yönetirse yönetsin (`extSource`: `laffogato`, ileride `panel`, ya da boş) siteyle ilgili her eşleşme bu sütunla yapılır (§2.2 "Site kimliği"); dolu olanlar tekildir |
+| Asil yönetim panelinde şubeye eklenen, laffogato.net'te olmayan ürünler (yalnız şubenin kipi `karma` iken; §4e) | lafmaliyet (Asil yönetim paneli) | `extSource = 'panel'`: ad, kategori, fiyat (M, L), KDV ve "şubenin menüsünde mi" panelden; kasada ve Uzaktan'da değişmez (409 `synced_field`). Tükendi, Gizle ve öteki POS alanları kasanın |
+| Ürünün laffogato.net kimliği (`mnu-0011`) | laffogato | `products.site_menu_id`: ürünü kim yönetirse yönetsin (`extSource`: `laffogato`, `panel` ya da boş) siteyle ilgili her eşleşme bu sütunla yapılır (§2.2 "Site kimliği"); dolu olanlar tekildir |
 | Reçete, hammadde, maliyet, stok, tedarikçi, cari, kasa raporu | lafmaliyet | AsilPOS kopyalamaz |
 | Masa, adisyon, ödeme, gün sonu, personel PIN'leri | AsilPOS | |
 | Online sipariş (uygulama, web, masa QR) | laffogato (şubeli; §2 "Şube") | kasanın şubesinin siparişleri bar ekranında gösterilir, aşaması geri yazılır, tahsil edilmez; başka şubenin siparişi gelmez |
@@ -194,9 +195,11 @@ boş gelir; sunucu her açılışta siteden gelen ürünlerde boş olanı `ext_i
 işlem, ikinci açılışta yazacak satır yoktur; tarayıcı demosu ve testler aynı yoldan). Kasa bir önceki sürüme dönerse
 sütunlar yerinde ve zararsız durur (eski sürüm onları okumaz, yeni ürünü boş `site_menu_id` ile açar); yeniden
 güncellenince açılış onları da doldurur. `ext_rev` (panel kaleminin son uygulanan sürümü) ve `ext_removed_at` (şubenin
-menüsünden kaldırıldı) bu sürümde yalnız sütundur, hiçbir kod yazmaz ve okumaz: menünün panelden alınmasının sonraki
-adımları içindir. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır (isteğe bağlı alan; arayüz alan
-yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır: `shared/urun-kaynagi.ts`). AsilPOS Uzaktan'a giden özet
+menüsünden kaldırıldı) sütunlarını yalnız panel eşitlemesi yazar (§4e; şubenin kipi `karma` iken, kaynağı `panel` olan
+üründe); siteden gelen ve kasada açılan üründe boş kalırlar. `ext_removed_at`'i okuyan ekran süzgeçleri (satış ekranı,
+Tükenenler, Uzaktan'ın listesi) sonraki adımdadır. Kasanın `GET /api/bootstrap` yanıtında ürün `siteMenuId` taşır
+(isteğe bağlı alan; arayüz alan yoksa `extSource = 'laffogato'` ürünün `extId`'sini kullanır:
+`shared/urun-kaynagi.ts`). AsilPOS Uzaktan'a giden özet
 aynı ürün verisini taşıdığı için (`server/sync/cloud.ts` › `buildSnapshot`, `bootstrap.products[]`) alan oraya da
 eklenir: yalnız ekleme, değeri `extId` ile aynı, bulut gövdeyi şemasız saklar ve eski alanların hiçbiri değişmez.
 Güncellemeden sonraki ilk özette açılış verisinin içerik özeti bir kez değişir, açık Uzaktan oturumları açılış verisini
@@ -1709,6 +1712,171 @@ kurulu şube, belirtecin süresi ve oturumu, internet yokken erteleme ve şerit,
 kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski panel), `tests/ilk-personel.test.ts`
 (kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`.
 
+## 4e. Menü Asil yönetim panelinden (30 Kasım 2026)
+
+Sahibin kararı (29 Kasım 2026): kasa menüyü Asil yönetim panelinden alacak; ürünün tek kaydı panelde durur. Tasarım
+lafmaliyet `docs/planlar/kasa-menu-panelden.md` (§3 uç, §4 kasada ürünün kaynağı, §5.1 kip, §11.1 adımlar); panelin
+sözleşmesi lafmaliyet `docs/ASILPOS.md` › "Kasanın menü ucu" ve kodu (`src/server/asilpos/menu.ts`,
+`src/lib/menu/pos-menu.ts`). Bu bölüm kasadaki ikinci adımdır (K2): kasa panelin menü ucunu tanır ve **geçiş dönemi**
+(`karma` kipi) çalışır.
+
+**Bugün her şubenin kipi `site`tir ve panelde değiştirilemez. Bu sürüm kurulunca hiçbir kasada görünen bir davranış
+değişmez; panelin menü ucuna tek istek gitmez** (`tests/panel-menu-kip.test.ts` istek sayacıyla denetler).
+
+Kod: `server/sync/panel-menu.ts` (doğrulama, uygulama, kip, tetik, durum), `shared/panel-menu.ts` (kip ve kartın
+verisi), bağlantı sorusuna bağlandığı yer `server/sync/baglanti-dagitim.ts`, olaylar `server/jobs.ts`.
+
+### Kip (menünün kaynağı)
+
+Kip şubenin panel ayarıdır (`site`, `karma`, `panel`). Kasa onu bağlantı sorusunun yanıtındaki `menu.kaynak`tan
+(`GET /api/panel/pos/baglanti`, §4b; 10 dakikada bir) ve menü ucunun `kaynak` alanından öğrenir; uyguladığı kipi
+`sync_state` › `panel.menu`'de tutar (kayıt yoksa `site`).
+
+| Kip | Kasa ne yapar |
+| --- | --- |
+| `site` (varsayılan) | Bugünkü gibi: ürünler siteden (site bağı yoksa kasadan). Menü ucuna **hiç istek gitmez** |
+| `karma` (geçiş dönemi) | Site eşitlemesi aynen sürer. Panel eşitlemesi yalnız siteye bağlı **olmayan** kalemleri (`siteMenuId` boş) yönetir |
+| `panel` | Bu sürümde uygulanmaz (geçiş adımı, tasarım K4). Kasa kipini değiştirmez: `site`deyse istek atmaz, `karma`daysa `karma` kuralıyla sürer; durum kartı "bu sürüm henüz yapmıyor" der |
+
+- **Kip yalnız panelin açıkça söylediği, tanınan değerle değişir.** Bağlantı yanıtında `menu` alanının olmaması (eski ya
+  da geri alınmış panel), tanınmayan değer ve menü ucunun 404'ü kipi oynatmaz. `menu` alanı gelmeyen kasa menü ucuna
+  hiç gitmez. Panel bağlantısı olmayan (adres, anahtar ya da şube yok) kasa kayıtta ne yazarsa yazsın `site` gibi
+  davranır.
+- **`karma`ya geçiş yalnız gün kapalıyken**: gün açıkken öğrenilen kip bekletilir (`bekleyen`), gün kapanınca uygulanır
+  (bağlantı dağıtımının "bekleyen" kalıbı). Önce adlı yedek alınır (`<önek>menu-kaynagi-oncesi-<an>.db`, günlük yedek
+  döngüsüne girmez); yedek alınamazsa geçiş yapılmaz, neden kartta yazar, gün kapalıyken sonraki bağlantı sorusunda yeniden
+  denenir. Denetim kaydı `menu.kaynak`: "Menünün kaynağı değişti: …".
+- **`site`ye dönüş hemen** (gün açıkken de, yedeksiz): yalnız istekler durur, hiçbir ürün yazılmaz, silinmez. Tasarım
+  §5.1 her kipi gün kapanışına bağlar; `site`ye dönüş geri alma kolu olduğu ve veri yazmadığı için bekletilmedi.
+  Panelden gelmiş ürünler kasada olduğu gibi kalır (satılır, eşitlenmez, kasada düzenlenmez; Gizle ve Tükendi serbest).
+
+### İstek ve tetik
+
+```
+GET {LAFMALIYET_URL}/api/panel/pos/menu?sube=marina&uygulanan=41.1796436000&kip=karma
+x-laf-timestamp, x-laf-signature (şubenin kasa anahtarı; yol ve sıralı sorgu imzada)
+If-None-Match: "41.1796436000"
+```
+
+- `uygulanan` ve `kip` kasanın raporudur: bütünüyle uyguladığı son işaret ve kipi (panel şubenin satırına yazar:
+  `pos_menu_kasa:<şube>`). Rapor bir sonraki menü isteğinde gider; ilk istekte `uygulanan` yoktur.
+- **Kendi zamanlayıcısı yok** (AGENTS.md kural 6). Menü turu şunlardan başlar: (1) bağlantı sorusunun yanıtındaki
+  `menu.isaret` kasanın uyguladığından farklıysa (işaret başına bir kez); (2) gün açılınca bir kez; (3) kasa yeniden
+  başlayınca bir kez (ilk bağlantı sorusundan sonra); (4) şubenin fiyat anında (`nextPriceAt`, 5 sn pay; yalnız gün
+  açıkken ve 24 saat içindeyse tek seferlik zamanlayıcı). İstekler arası en az 60 sn. **Gün kapalıyken çekilmez.**
+  Sitenin sürüm sinyali ve Uzaktan itmesi üzerinden gelen işaret (tasarım tetik A ve B) sonraki adımdadır: bugün menü
+  değişikliği kasaya en geç 10 dakikada gelir.
+- Emniyet sınırını (2.000 kalem) aşan şubede yanıt `complete: false` ve `nextAfter` taşır: kasa `?after=` ile sürdürür
+  (en çok 5 sayfa); liste tamamlanmadan hiçbir ürün kaldırılmaz, işaret uygulanmış sayılmaz.
+
+### Yanıtlar
+
+| Durum | Kasa ne yapar | Durum kartı |
+| --- | --- | --- |
+| 200 | Zarfı doğrular (`version` 1, `sube` kasanın şubesi, tanınan `kaynak`, `isaret` biçimi, listeler); geçerliyse uygular. Tanınmıyorsa hiçbir şey yazmaz | Son eşitleme; atlanan kalem varsa uyarı |
+| 200, `kaynak: "site"` | Hiçbir ürünü yazmaz, kaldırmaz; kipi `site` yapar | Menünün kaynağı |
+| 304 | Hiçbir şey yazılmaz (yalnız son başarılı yoklama anı) | Son eşitleme |
+| 400 | Aynı işaret için yeniden denemez | "menü isteğini kabul etmedi (alan: …)" |
+| 401 | Son menüyle sürer; sonraki soruda yeniden | "kasanın anahtarını kabul etmedi … panel anahtarını ve kasa bilgisayarının saatini denetleyin" |
+| 409 `wrong_branch` | Uygulamaz | "bu kasayı başka şubenin kasası olarak tanıyor (kasa: …, panel: …)" |
+| 429 | `Retry-After` kadar (yoksa 60 sn) menü ucuna gitmez | "çok sık soruldu; menü N saniye sonra yeniden istenecek" |
+| 503 | Son menüyle sürer | "bu şubenin kasa anahtarı tanımlı değil" |
+| 500 ve ötekiler, ağ hatası | Son menüyle sürer; sonraki soruda yeniden | "menüyü veremedi (HTTP …)" / "ulaşılamadı" |
+| 404 (uç yok) | **Kip aynı kalır**, hata sayılmaz; bir saat yeniden denenmez | Sakin not: "menü göndermiyor … kasa son menüyle sürüyor" |
+
+Hiçbiri satışı durdurmaz: hiçbir satış yolu eşitlemeyi beklemez, hata yalnız kayda ve karta düşer.
+
+### Kalemlerin doğrulanması
+
+Kalem tek tek doğrulanır; **eksik ya da bozuk kalem bütünüyle atlanır**, günlüğe (`[panel menü] kalem atlandı`) ve
+kartın uyarısına düşer, kalan kalemler uygulanır. Hiçbir kalem yarım, sıfır ya da eksi fiyatla ya da geçersiz KDV ile
+yazılmaz. Bilinmeyen alanlar okunmaz.
+
+| Alan | Kural | Kasadaki karşılığı |
+| --- | --- | --- |
+| `id` | metin, `[A-Za-z0-9_-]{1,40}`; listede bir kez | `products.extId`, `extSource = 'panel'` |
+| `rev` | tam sayı ≥ 0 | `products.ext_rev` |
+| `name` | 1–120 karakter | `name` |
+| `category` | `categories[]`'te olan anahtar | `categoryId`: `siteKey` varsa kasadaki site kategorisi, yoksa `extSource = 'panel'`, `extKey = key` kategori (yoksa açılır: ad ve sıra panelin, istasyon bar; sonra istasyon, renk ve görünürlük kasanın) |
+| `kdv` | 0, 1, 10 ya da 20 | `kdvRate` (satış anında kaleme dondurulur) |
+| `priceMinor` | tam sayı, > 0 | `price` (kuruş, KDV dahil) |
+| `priceMinorL` | tam sayı, ≥ 0 | `priceL` (0 → boş, tek boy) |
+| `onMenu` | boolean (zorunlu) | `false`: `ext_removed_at` yazılır; `true`: boşaltılır |
+| `sort` | tam sayı (yoksa 0) | `sort`, **yalnız ürün ilk gelirken**; sonra kasanın |
+| `siteMenuId` | alan zorunlu: `null` ya da metin | iki kaynak kuralı (aşağıda) |
+| `service` | boolean (yoksa `false`) | `isService` |
+
+`image` ve `imageBase` bu sürümde okunmaz (görselin küçük kopyası yalnız sitenin kökünden iner: `server/services/media.ts`;
+panelin görsel deposu sonraki adım). Site seçenek grupları (süt, şurup, shot) panelden gelen ürüne bağlanmaz: `karma`da
+uygulanan kalemin site kategorisi olmaz.
+
+### Uygulama
+
+Tek veritabanı işlemi (ürünler, kategoriler, denetim kaydı ve kasanın işareti birlikte): yarıda kesilirse eski menü ve
+eski işaret kalır, sonraki soruda yeniden denenir. Sonra `menu` olayı; değişiklik varsa denetim kaydı `menu.sync`
+("Menü Asil yönetim panelinden eşitlendi: 3 değişiklik (1 yeni, 1 fiyat, 1 menüden kaldırıldı); fiyat: Limonata ₺90,00
+→ ₺95,00").
+
+- **Yalnız değişen satır yazılır.** Karşılaştırma alan alanadır (ad, kategori, fiyat, L, KDV, hizmet, site kimliği,
+  `rev`, menüde mi): panelde yazım olmadan gelen fiyat anı `rev`'i artırmaz, kasa fiyatı yine yakalar.
+- **Kasanın alanlarına dokunulmaz:** Tükendi (`active`, `soldOutBy`), Gizle (`hidden`), istasyon, kısa ad, renk, sık
+  kullanılan, porsiyon sayacı, satış adı, sıra.
+- **Ürün silinmez.** `onMenu: false` ürünü `ext_removed_at` ile işaretler (adisyon kalemleri, Z ve raporlar geçmiş ürünü
+  okumaya devam eder); `true`'ya dönünce işaret kalkar. Hiç gelmemiş ve menüden kaldırılmış kalem için ürün açılmaz.
+- **Listede hiç olmayan** panel ürünü (panelde kalem silinmiş) yalnız tam listede ve **art arda iki çekimde** yoksa
+  işaretlenir: ilk çekimde aday olur, işaret uygulanmış sayılmaz, sonraki bağlantı sorusunda menü bir kez daha çekilir.
+  Kalemi bozuk gelen ürün "listeden düşmüş" sayılmaz; kimliği okunamayan kalem varsa o listeyle hiçbir ürün kaldırılmaz.
+- **Açık adisyon etkilenmez:** kalem `unitPrice`, `basePrice` ve `kdvRate`'i eklendiği anda taşır.
+- `ext_removed_at`'li ürünü satış ekranından çıkaran süzgeçler sonraki adımdadır (tasarım K8): o güne dek menüden
+  kaldırılan ürün kasada görünmeye devam eder, yalnız işaretlenir.
+
+### İki kaynak kuralı (`karma`)
+
+Aynı ürün iki kaynaktan iki kez oluşmaz:
+
+1. Site eşitlemesi yalnız `extSource = 'laffogato'` ürünleri okur ve yazar (değişmedi); panel eşitlemesi yalnız
+   `extSource = 'panel'` ürünleri.
+2. **Siteye bağlı kalem (`siteMenuId` dolu) için panel eşitlemesi ürün açmaz:** o ürün siteden gelir. Kasada siteden gelmiş
+   ürüne (aynı site kimliği) panel eşitlemesi dokunmaz.
+3. Ürünler adla birleştirilmez: aynı adda iki ayrı kalem iki ayrı üründür, her kaynak yalnız kendisininkini yönetir.
+4. Kasada zaten `panel` kaynaklı duran ürünün kalemi sonradan siteye bağlanırsa (panel bunu `karma` kipinde engeller;
+   emniyet): ürün panelden yönetilmeye devam eder ve site kimliği `site_menu_id`'ye yazılır; site eşitlemesi kimliği
+   taşıyan ürün varken ikizini açmaz (§2.2). Kimliği o sırada siteden gelmiş başka bir ürün taşıyorsa panel ürünü yerini
+   ona bırakır: `ext_removed_at` alır, site ürününe dokunulmaz.
+
+### Kasada ve Uzaktan'da düzenleme
+
+"Bu alan kasada değişir mi" sorusu ürünün kaynağına bakar (`server/routes/admin.ts`): kaynağı dolu olan ürünün (site ya
+da panel) adı, fiyatı, boyu, KDV'si, kategorisi ve görseli kasada değişmez, ürün kaldırılamaz (409 `synced_field`).
+Panelden gelen üründe ileti "Asil yönetim panelinde değişir" der, hizmet işareti de değişmez. Uzaktan'ın `urun.duzenle`,
+`urun.kaldir` ve `urun.gorsel` komutları kasanın aynı ucuyla uygulandığı için aynı nedenle reddedilir. Kasa alanları,
+**Tükendi ve Gizle kasanındır** (Uzaktan'ın `urun.satis` ve `urun.gorunum` komutları dahil); site kimliği olmayan ürünün
+Tükendi'si siteye gitmez. Yönetim › Ürünler kaynağı "Panelden" diye ayrı gösterir. Kasadaki değişikliğin panele
+bildirilmesi sonraki adımdadır (tasarım K7).
+
+### Durum kartı
+
+Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü" (kasa panele bağlıyken): "Menünün kaynağı: …", "Asil
+yönetim panelinden: N ürün" (menüden kaldırılanlar ayrı sayılır), geçiş döneminde son eşitleme, son hata, sakin not ve
+atlanan kalem uyarısı; bekleyen kip ve uygulanmayan `panel` isteği de burada. Veri `GET /api/sync/status` ›
+`panelMenu` (`shared/panel-menu.ts` › `PanelMenuDurumu`; eski sunucu göndermez, kart çizilmez).
+
+### Sürüm uyumu ve geri alma
+
+- **Yeni kasa, eski panel:** bağlantı yanıtında `menu` yok → kasa menü ucuna gitmez, kip değişmez.
+- **Yeni kasa, panel geri alındı:** alan gitmez; alan varken uç yoksa 404 → kip aynı, bir saat arayla yeniden.
+- **Eski kasa, yeni panel:** eski kasa `menu` alanını okumaz, menü ucunu çağırmaz.
+- **Geri alma:** panelde kip `site` yeter (kasa en geç 10 dakikada öğrenir, hemen uygular). Gerekirse bu sürümün squash'ı
+  geri alınır: göç yok, `sync_state` › `panel.menu` satırı ve `panel` kaynaklı ürünler zararsız durur. Eski sürüm menü
+  ucunu hiç sormaz; panelden gelmiş ürünler kasada kalır ve satılır, adı ve fiyatı kasada düzenlenebilir olur (o sürümde
+  yalnız Kaldır kapalıdır).
+
+**Testler:** `tests/panel-menu.test.ts` (sahte panelle `karma`: yeni ürün, fiyat, ad, KDV, `onMenu`, listeden düşme,
+sayfalama, 304'te sıfır yazım, işaret ve kasanın raporu, bozuk kalem, zarf, 400/401/409/429/503/500/404 ve ağ hatası,
+yarıda kesilen yazım, açık adisyon, iki kaynak, düzenleme kuralı), `tests/panel-menu-kip.test.ts` (kip `site` iken sıfır
+istek, eski panel, tanınmayan kip, `panel` kipi, bağlantısız kasa, geçişin bekletilmesi ve yedeği, geri dönüş, kural 6).
+Sahte panel `tests/sahte-panel-menu.ts` panelin sırasını taşır: 503/401 → 400 → 409 → 429 → ETag / 304 / 200.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).
@@ -1724,6 +1892,7 @@ kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
+| Asil yönetim panelinin menü ucu (§4e) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; `karma` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa (işaret başına bir kez, koşullu `If-None-Match`), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` alan gün günde bir | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |
@@ -1758,6 +1927,7 @@ kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski
 | Birleşti | lafpos#176, #177 + lafmaliyet#144 (teslimin alıcısı) | `cashMoves[].recipient` (§4 "Faz 3 alanları", §4.7): AsilPOS teslimde alıcıyı zorunlu tutar ve gönderir (birleşti); lafmaliyet alanı okur, AsilPOS teslim satırının "Kime"si (`cash_outs.store`) yapar, gün görünümünde teslimi kişi kişi döker, altın kopyası yeni (#144, birleşti). Okumayan sürüm alanı atar, gün reddedilmez |
 | Birleşti | cok-sube-kasa (B2, kasa) + lafmaliyet (çok şube, göç 0099) | Çok şubeli kasa (§4c): şubesiz yeni kurulum, eski kasa `marina`, şubeye bağlı senkronun beklemesi, devirde `?sube` ve yankı denetimi, `wrong_branch` günde bir; panel şubeyi kasanın anahtarından tanır |
 | Bu dal | acilis-ladmin-girisi (K5, kasa) + lafmaliyet P-B2 | Kasa açılışı (§4d): yeni kasada ladmin girişi, şube seçimi, ilk personel; kurulu şube seçilemez |
+| Bu dal | panel-menu-esitleme (K2, kasa) + lafmaliyet#231 (P2, birleşti) | Menü Asil yönetim panelinden de (§4e): panel menü eşitlemesi, `karma` kipi, bağlantı yanıtındaki `menu` alanı, durum kartı; kip `site` iken istek yok |
 | Faz 2 | laffogato F2 + asilpos L5 | Kasada ödenen site siparişinin adisyona aktarılması (bugün §8'deki personel yordamı; `paidAtTill` ile AsilPOS onu bara düşürmez) |
 | Faz 2 | laffogato | Kasada damga (M2M) ucu |
 

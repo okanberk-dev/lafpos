@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { netMarginPct, parseTL, tl } from '@shared/money';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
+import { siteMenuIdOf } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
@@ -35,9 +36,13 @@ interface Preview {
   warning?: string;
 }
 type Category = AdminMenu['categories'][number];
-/** Durum sekmeleri yalnız satış durumu; kaynak (siteden, yerel) ayrı süzgeç: ikisi aynı ürünü kesişen iki boyut */
+/** Durum sekmeleri yalnız satış durumu; kaynak (siteden, panelden, yerel) ayrı süzgeç: ikisi aynı ürünü kesişen iki boyut */
 type Tab = 'tumu' | 'satista' | 'tukendi' | 'gizli';
-type Source = '' | 'site' | 'yerel';
+type Source = '' | 'site' | 'panel' | 'yerel';
+
+/** Ürünü kim yönetiyor: site eşitlemesi, Asil yönetim paneli ya da kasa (yerel) */
+const sourceOf = (p: { extSource: string | null }): Exclude<Source, ''> => (p.extSource === 'panel' ? 'panel' : p.extSource ? 'site' : 'yerel');
+const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = { site: 'Siteden', panel: 'Panelden', yerel: 'Yerel' };
 
 const CHANGE_LABEL: Record<string, string> = { yeni: 'Yeni', fiyat: 'Fiyat', ad: 'Ad', kdv: 'KDV', boy: 'Boy', kalkti: 'Satışta değil', geri: 'Yeniden satışta', diger: 'Diğer' };
 
@@ -78,7 +83,7 @@ function ProductMark({ name, color }: { name: string; color: string }) {
 /** Boş hücre: tire değil, kitin soluk uzun çizgisi */
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
 function ProductSource({ p }: { p: ProductDTO }) {
-  const text = [p.extSource ? 'Siteden' : 'Yerel', p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
+  const text = [SOURCE_LABEL[sourceOf(p)], p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
   return (
     <span className="block truncate text-xs text-[var(--admin-text-mute)]" title={text}>
       {text}
@@ -129,11 +134,12 @@ export default function MenuAdmin() {
     satista: all.filter((p) => p.active && !p.hidden).length,
     tukendi: all.filter((p) => !p.active && !p.hidden).length,
     gizli: all.filter((p) => p.hidden).length,
-    site: all.filter((p) => p.extSource).length,
-    yerel: all.filter((p) => !p.extSource).length,
+    site: all.filter((p) => sourceOf(p) === 'site').length,
+    panel: all.filter((p) => sourceOf(p) === 'panel').length,
+    yerel: all.filter((p) => sourceOf(p) === 'yerel').length,
   };
-  // Kaynak süzgeci yalnız iki tür de varken (site bağlantısı yokken her ürün yereldir) ve seçimi göründüğü genişlikte
-  const bySource = counts.site > 0 && counts.yerel > 0;
+  // Kaynak süzgeci yalnız en az iki tür varken (site bağlantısı yokken her ürün yereldir) ve seçimi göründüğü genişlikte
+  const bySource = [counts.site, counts.panel, counts.yerel].filter((n) => n > 0).length > 1;
   const src: Source = bySource && sourceShown ? source : '';
   const rows = useMemo(() => {
     const k = fold(q.trim());
@@ -141,8 +147,7 @@ export default function MenuAdmin() {
       // lafmaliyet adı da aranır (yer tutucuda yazmasa da)
       if (k && !fold(`${p.name} ${p.shortName ?? ''} ${p.posName ?? ''}`).includes(k)) return false;
       if (catId && p.categoryId !== catId) return false;
-      if (src === 'site' && !p.extSource) return false;
-      if (src === 'yerel' && p.extSource) return false;
+      if (src && sourceOf(p) !== src) return false;
       if (tab === 'satista') return p.active && !p.hidden;
       if (tab === 'tukendi') return !p.active && !p.hidden;
       if (tab === 'gizli') return p.hidden;
@@ -326,9 +331,10 @@ export default function MenuAdmin() {
           <label className="hidden min-w-0 sm:block sm:w-44">
             <span className="sr-only">Kaynak</span>
             <Select value={source} onChange={(e) => setSource(e.target.value as Source)} className="[[data-area=admin]_&]:pointer-fine:h-9">
-              <option value="">Siteden ve yerel</option>
-              <option value="site">Siteden ({counts.site})</option>
-              <option value="yerel">Yerel ({counts.yerel})</option>
+              <option value="">{counts.panel > 0 ? 'Bütün kaynaklar' : 'Siteden ve yerel'}</option>
+              {counts.site > 0 && <option value="site">Siteden ({counts.site})</option>}
+              {counts.panel > 0 && <option value="panel">Panelden ({counts.panel})</option>}
+              {counts.yerel > 0 && <option value="yerel">Yerel ({counts.yerel})</option>}
             </Select>
           </label>
         )}
@@ -519,7 +525,7 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--admin-text)] sm:mr-auto">
         <span aria-hidden="true" className="size-3 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/25" style={{ background: color }} />
         <span className="truncate">{cat.name}</span>
-        {cat.extSource && <Badge tone="info">Site kategorisi</Badge>}
+        {cat.extSource && <Badge tone="info">{cat.extSource === 'panel' ? 'Asil paneli kategorisi' : 'Site kategorisi'}</Badge>}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 max-sm:w-full">
         <label className="flex min-h-11 items-center gap-2 text-[13px] font-medium text-[var(--admin-text-soft)] pointer-fine:min-h-9">
@@ -574,6 +580,10 @@ function ProductDrawer({
   const can = useCan();
   const fine = useFinePointer();
   const synced = !!product?.extSource;
+  // Asil yönetim panelinden gelen ürün: adı, fiyatı ve KDV'si panelde değişir (siteden gelende sitenin panelinde)
+  const fromPanel = product?.extSource === 'panel';
+  // Tükendi / Satışa aç siteye de gider mi: ürünün laffogato.net kimliği varsa (kaynak ne olursa olsun)
+  const onSite = !!product && !!siteMenuIdOf(product);
   // Yazarkasanın alamayacağı KDV oranı formda söylenir (cihazda kısmı yok, Pavo grubu yok, eski oran); kaydı engellemez
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet'), staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
@@ -645,7 +655,7 @@ function ProductDrawer({
       onClose={onClose}
       label={product ? `${product.name} ayrıntısı` : 'Yeni yerel ürün'}
       title={product ? product.name : 'Yeni yerel ürün'}
-      subtitle={product ? `${synced ? 'Siteden' : 'Yerel'} · ${cat?.name ?? ''}` : 'Yalnız AsilPOS’ta satılan ürün (karaoke, etkinlik ücreti gibi)'}
+      subtitle={product ? `${SOURCE_LABEL[sourceOf(product)]} · ${cat?.name ?? ''}` : 'Yalnız AsilPOS’ta satılan ürün (karaoke, etkinlik ücreti gibi)'}
       footer={
         <>
           {product && !synced && (
@@ -695,13 +705,13 @@ function ProductDrawer({
           </div>
           <ActionRows>
             {product.active ? (
-              <ActionRow icon={<Ban />} hue="rose" label="Tükendi işaretle" value={synced ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, false)} />
+              <ActionRow icon={<Ban />} hue="rose" label="Tükendi işaretle" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, false)} />
             ) : (
-              <ActionRow icon={<CircleCheck />} hue="green" label="Satışa aç" value={synced ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, true)} />
+              <ActionRow icon={<CircleCheck />} hue="green" label="Satışa aç" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, true)} />
             )}
             <ActionRow icon={<Star />} hue="amber" label={product.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle'} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? 'Sık kullanılandan çıktı' : 'Sık kullanılana eklendi')} />
             <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? 'POS’ta göster' : 'POS’ta gizle'} value={product.hidden ? 'şu an gizli' : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
-            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value="Sitenin panelinde" />}
+            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value={fromPanel ? 'Asil yönetim panelinde' : 'Sitenin panelinde'} />}
           </ActionRows>
         </div>
       )}
@@ -710,7 +720,7 @@ function ProductDrawer({
         {/* Bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır */}
         <h3 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{product ? 'Kasa alanları' : 'Ürün bilgisi'}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          {/* Siteden gelen üründe ad, kategori, KDV ve fiyat sitede değişir (yukarıda okunur): devre dışı beş alan kasa
+          {/* Siteden ya da Asil yönetim panelinden gelen üründe ad, kategori, KDV ve fiyat kaynağında değişir (yukarıda okunur): devre dışı beş alan kasa
               alanlarını aşağı itmesin diye hiç çizilmez; kayıt da yalnız kasa alanlarını gönderir */}
           {!synced && (
             <>

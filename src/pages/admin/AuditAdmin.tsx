@@ -91,6 +91,7 @@ const ACTION_LABEL: Record<string, string> = {
   'kitchen.undo': 'Hazır geri alındı',
   'menu.category': 'Kategori',
   'menu.happy': 'Happy hour',
+  'menu.kaynak': 'Menünün kaynağı',
   'menu.option_price': 'Seçenek fiyatı',
   'menu.option_sold_out': 'Seçenek tükendi / açıldı',
   'menu.price': 'Fiyat değişikliği',
