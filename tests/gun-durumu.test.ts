@@ -219,7 +219,7 @@ describe('ekranlar satırı yerleştirir (şubenin satırının altında; yeni s
   });
 
   it('Uzaktan yönetim ve şube seçtirme ekranı satır için düzenli yoklama kurmaz', () => {
-    expect(read('src/pages/kontrol/KontrolPage.tsx')).toContain('...tumuQuery, enabled: REMOTE, staleTime: 30_000, refetchInterval: false');
-    expect(read('src/components/TumuGate.tsx')).toContain('...tumuQuery, enabled: yonetim, staleTime: 30_000, refetchInterval: false');
+    expect(read('src/pages/kontrol/KontrolPage.tsx')).toContain('...tumuQuery, enabled: REMOTE, staleTime: 5 * 60_000, refetchInterval: false, refetchOnWindowFocus: false');
+    expect(read('src/components/TumuGate.tsx')).toContain('...tumuQuery, enabled: yonetim, staleTime: 5 * 60_000, refetchInterval: false, refetchOnWindowFocus: false');
   });
 });

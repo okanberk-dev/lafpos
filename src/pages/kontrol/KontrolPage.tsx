@@ -72,7 +72,7 @@ export default function KontrolPage() {
   const shops = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
   // Kasanın son sipariş ve gün sonu saati (UZ2): "Tümü" okumasıyla (şubeler tek yanıtta); yoklama yok, açılınca, odağa
   // dönünce ve işlem bitince okunur. Gelmezse satır yazılmaz
-  const gunSorgusu = useQuery({ ...tumuQuery, enabled: REMOTE, staleTime: 30_000, refetchInterval: false });
+  const gunSorgusu = useQuery({ ...tumuQuery, enabled: REMOTE, staleTime: 5 * 60_000, refetchInterval: false, refetchOnWindowFocus: false });
   const [params, setParams] = useSearchParams();
   const now = useTick(30_000);
   const p = q.data;

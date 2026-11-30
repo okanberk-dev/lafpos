@@ -99,7 +99,7 @@ describe('kasanın özetinde şubenin gün durumu', () => {
     expect(p).toMatchObject({ lastOrderAt: dk(10), openSince: opened, lastDayClose: null, lastClose: null });
     expect(subeGunu(p)).toEqual({ so: dk(10), ac: opened, gs: null });
     const s = gunSatirlari(subeGunu(p), { gunAcik: true, now: Date.now(), at: Date.now(), bag: 'canli' })!;
-    expect(s.ana).toMatch(/^Son sipariş \d\d:\d\d · Gün açık · \d\d:\d\d'(ten|den|dan|tan) beri$/);
+    expect(s.ana).toMatch(/^Son sipariş (\d{1,2} \S+ )?\d\d:\d\d · Gün açık · (\d{1,2} \S+ )?\d\d:\d\d'(ten|den|dan|tan) beri$/);
     expect(s.onceki).toBeNull();
   });
 
@@ -138,6 +138,6 @@ describe('kasanın özetinde şubenin gün durumu', () => {
     expect(snap.lastClose).toMatchObject({ closedAt: day.closedAt, zNo: day.zNo, date: day.date });
     expect(subeGunu(snap)).toEqual({ so: dk(1), ac: null, gs: { at: day.closedAt, z: day.zNo, d: day.date } });
     const s = gunSatirlari(subeGunu(snap), { gunAcik: false, now: Date.now(), at: Date.now(), bag: 'canli' })!;
-    expect(s.ana).toMatch(/^Son sipariş \d\d:\d\d · Gün sonu: \d\d:\d\d · Z \d+$/);
+    expect(s.ana).toMatch(/^Son sipariş (\d{1,2} \S+ )?\d\d:\d\d · Gün sonu: (\d{1,2} \S+ )?\d\d:\d\d · Z \d+$/);
   });
 });

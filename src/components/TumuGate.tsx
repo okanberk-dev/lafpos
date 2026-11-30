@@ -53,7 +53,7 @@ function SubeSecin({ ekran, yonetim }: { ekran: string; yonetim: boolean }) {
   const choose = useChooseShop();
   // Uzaktan yönetimde (UZ2) her şubenin son sipariş ve gün sonu saati: yalnız açılınca ve odağa dönünce okunur, yoklama yok;
   // gelmezse (hata, eski bulut) satırlar yazılmaz, şube seçimi etkilenmez
-  const gun = useQuery({ ...tumuQuery, enabled: yonetim, staleTime: 30_000, refetchInterval: false });
+  const gun = useQuery({ ...tumuQuery, enabled: yonetim, staleTime: 5 * 60_000, refetchInterval: false, refetchOnWindowFocus: false });
   const gunSatirlari = yonetim ? (gun.data?.subeler ?? []) : [];
   return (
     <Stage name={ekran} leafLabel={ekran} float>
