@@ -68,6 +68,14 @@ interface ModposStatus {
   to: string | null;
   products: number;
   error: { message: string; at: number | null } | null;
+  /** Sonraki kendiliğinden deneme; bağlantı ya da şube yoksa null (eski sunucu göndermez) */
+  nextAutoAt?: number | null;
+  nextAutoReason?: 'gunluk' | 'isaret' | 'yeniden' | null;
+  /** Bu iş gününün başarısız kendiliğinden denemeleri ve üst sınırı */
+  autoFailures?: number;
+  autoMaxFailures?: number;
+  /** Asil yönetim panelinde kasanın henüz çekmediği değişiklik var */
+  pendingSignal?: boolean;
 }
 
 /**
@@ -412,28 +420,45 @@ const modposError = (m: ModposStatus) => (m.error && (!m.pulledAt || (m.error.at
  */
 const showModpos = (m: ModposStatus) => m.days > 0 || !!modposError(m);
 
+/** Yetkisiz kullanıcıya düğmenin neden kapalı olduğu (sahip 30 Kas: kasiyer oturumunda "çalışmıyor" sanıldı) */
+const MODPOS_YETKI_METNI = 'Bu düğme yalnız patron ve yönetici içindir; geçmiş kendiliğinden de iner.';
+
+/** Sonraki kendiliğinden deneme satırı; eski sunucu göndermezse ya da bağlantı yoksa null */
+function modposNextText(m: ModposStatus, now = Date.now()): string | null {
+  if (!m.nextAutoAt) return null;
+  const when = m.nextAutoAt <= now + 60_000 ? 'bir dakika içinde' : fmtDateTime(m.nextAutoAt);
+  const max = m.autoMaxFailures ?? 4;
+  if ((m.autoFailures ?? 0) >= max) return `Bugün ${max} kendiliğinden deneme başarısız oldu; sonraki kendiliğinden deneme ${when}`;
+  if (m.nextAutoReason === 'isaret') return `Asil yönetim panelinde yeni değişiklik var; sonraki kendiliğinden deneme ${when}`;
+  if (m.nextAutoReason === 'yeniden') return `Son kendiliğinden deneme başarısız (${m.autoFailures ?? 0}/${max}); yeniden deneme ${when}`;
+  return `Sonraki kendiliğinden deneme ${when}${m.nextAutoAt > now + 60_000 ? ' (iş günü başına bir; kasa kapalıysa açılınca)' : ''}`;
+}
+
 /**
  * ModPOS dönemi (AsilPOS'tan önceki günler) lafmaliyet'ten: kaç gün, hangi aralık, son çekim ve hata; elle çekim. Günler
  * Raporlar'da ve Uzaktan'da "ModPOS" etiketiyle görünür, iş gününe ve Z'ye girmez. Tutar yazılmaz (yalnız gün sayısı)
  */
 function ModposSection({ m, canSync, run, busy }: { m: ModposStatus; canSync: boolean; run: (path: string, ok: string) => Promise<void>; busy: string | null }) {
   const error = modposError(m);
+  const next = modposNextText(m);
   const range = m.from && m.to ? (m.from === m.to ? dayLabel(m.from) : `${dayLabel(m.from)} – ${dayLabel(m.to)}`) : null;
   return (
     <div className={SECTION}>
       <h3 className={SECTION_TITLE}>ModPOS dönemi</h3>
       <Status ok={!!m.pulledAt && !error} idle={!m.pulledAt && !error} error={!!error}>
         {!m.pulledAt
-          ? 'ModPOS dönemi henüz çekilmedi; günde bir kez kendiliğinden çekilir'
+          ? 'ModPOS dönemi henüz çekilmedi; kendiliğinden çekilir'
           : m.days
             ? `${m.days} ModPOS günü (${range})${m.products ? `, dönemin ${m.products} satırlık ürün listesi` : ''}; son çekim ${fmtDateTime(m.pulledAt)}`
             : `Asil yönetim panelinde bu şubenin ModPOS günü yok; son çekim ${fmtDateTime(m.pulledAt)}`}
         {error && <span className={ERR}>Son deneme: {error}</span>}
+        {next && <span className={DETAIL}>{next}</span>}
       </Status>
       <p className="text-xs text-muted">AsilPOS’tan önceki günler indirim, ödenmez, KDV ve Z numarasıyla Raporlar’da ve Uzaktan’da “ModPOS” etiketiyle görünür; iş gününe ve Z’ye girmez</p>
       <Button size="sm" icon={<CloudDownload className="size-4" />} loading={busy === '/sync/lafmaliyet/modpos/pull'} disabled={!canSync} onClick={() => void run('/sync/lafmaliyet/modpos/pull', 'ModPOS dönemi çekildi')}>
         ModPOS dönemini çek
       </Button>
+      {!canSync && <p className="text-xs text-muted">{MODPOS_YETKI_METNI}</p>}
     </div>
   );
 }

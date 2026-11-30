@@ -412,7 +412,12 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 - **Tuzla'nın geçmiş cirosu (ModPOS): kasada doğrulanacak.** Sahip Tuzla'nın geçiş gününü ladmin'de girdi (29 Kasım 2026
   akşam). lafmaliyet `GET /api/panel/pos/modpos-gunler` geçiş günü girilmiş AsilPOS şubesine geçmiş günleri verir; kasa
-  günde bir kez kendiliğinden çeker, beklemeden Yönetim › Entegrasyon › "ModPOS dönemini çek". Hâlâ boşsa bakılacak:
+  iş günü başına bir kez, panelin ModPOS işareti değişince ve başarısız denemeden 30 dakika sonra (günde en çok 4
+  başarısız deneme) kendiliğinden çeker (30 Kasım 2026, `docs/03-ENTEGRASYON.md` §4.5); beklemeden Yönetim ›
+  Entegrasyon › "ModPOS dönemini çek" (yalnız `senkron.yonet`; kasiyerde düğme kapalı, nedeni altında yazar). İşaret
+  panelin bağlantı yanıtına `modpos.isaret` eklenince çalışır (panel PR'ı ayrı); eklenene dek kasa iş günü başına bir
+  kez ve hatada 30 dakikada bir çeker. Canlıda doğrulanacak: Tuzla açıkken panelde içe aktarma yapılınca kasa en geç
+  ~11 dakikada (10 dakikalık bağlantı sorusu + dakikalık tur) çeker; Entegrasyon satırında sonraki deneme saati. Hâlâ boşsa bakılacak:
   ladmin Yönetim konsolunda Tuzla'nın kasa programı AsilPOS mu (ModPOS ise uç `days: []` döner), ve ladmin'de o günlerin
   kasa raporu ya da föyü var mı (ladmin › Ayarlar › ModPOS geçmişi içe aktarma).
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,

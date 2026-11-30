@@ -299,7 +299,8 @@ syncRoutes.post('/lafmaliyet/backfill', async (c) => {
 
 /**
  * Yönetim › Entegrasyon › "ModPOS dönemini çek" (server/sync/modpos.ts): AsilPOS öncesi günler lafmaliyet'ten; kendiliğinden
- * iş günü başına bir kez de çekilir. Son denemeden 5 dakika geçmediyse 429
+ * de çekilir (iş günü başına bir, panelin işareti değişince, başarısız denemeden 30 dk sonra). Yalnız `senkron.yonet`
+ * (arayüz yetkisizken düğmeyi kapalı gösterir ve nedenini yazar). Son denemeden 5 dakika geçmediyse 429
  */
 syncRoutes.post('/lafmaliyet/modpos/pull', async (c) => {
   const user = c.get('user');
