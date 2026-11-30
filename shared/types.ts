@@ -381,8 +381,8 @@ export interface BootstrapDTO {
      */
     anaSube?: boolean;
     /**
-     * "Menüyü yenile" (`POST /api/sync/menu/refresh`) bu kasada anlamlı mı: menü siteden ya da (geçiş döneminde) Asil
-     * yönetim panelinden geliyor. Eski sunucu göndermez: düğme yok
+     * "Menüyü yenile" (`POST /api/sync/menu/refresh`) bu kasada anlamlı mı: menü siteden ya da (`karma` ve `panel` kipinde) Asil
+     * yönetim panelinden geliyor. Yalnız true gönderilir; yoksa (eski sunucu da) düğme yok
      */
     menuYenile?: boolean;
     /**

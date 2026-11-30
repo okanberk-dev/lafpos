@@ -325,6 +325,34 @@ describe('Panele geçişi dene (kuru çalıştırma)', () => {
     expect(fiyat.satirlar.find((s) => s.ad === 'Latte')!.detay).toMatch(/^fiyat kasada ₺[\d.,]+, panelde ₺[\d.,]+$/);
   });
 
+  it('K4b: boş ya da kısmen bozuk site okuması okunamadı sayılır; kapalı eski site ürünü engeller', async () => {
+    await karmaKasa();
+    const once = dokum();
+    const dene = () => h.ok<GecisRaporu>('patron', 'POST', '/sync/panel-menu/gecis/dene');
+    const eskiSatir = (r: GecisRaporu) => r.satirlar.find((x) => x.urunId === eskiId)!;
+    // Bir kalemin Satışta bilgisi bozuk (metin): okuma eksik, listede görünmeyen kapalı ürün eski sayılmaz
+    site.panelExtra = [{ id: 'mnu-bozuk', isActive: 'evet' as unknown as boolean, priceMinor: 1000, priceMinorL: 0 }];
+    try {
+      const bozuk = await dene();
+      expect(eskiSatir(bozuk)).toMatchObject({ tur: 'kasada-var', engeller: true });
+      expect(eskiSatir(bozuk).detay).toMatch(/^Kasada kapalı; sitenin menüsü eksik okundu \(okunamayan kalem var\), sitede durup durmadığı bilinmiyor\./);
+    } finally {
+      site.panelExtra = [];
+    }
+    // Boş liste (200, `items: []`)
+    for (const id of site.panelActive.keys()) site.panelMissing.add(id);
+    try {
+      const bos = await dene();
+      expect(eskiSatir(bos)).toMatchObject({ tur: 'kasada-var', engeller: true });
+      expect(eskiSatir(bos).detay).toMatch(/^Kasada kapalı; sitenin menüsü boş geldi, sitede durup durmadığı bilinmiyor\./);
+    } finally {
+      site.panelMissing.clear();
+    }
+    // Temiz okumada yine eski site ürünü, engel yok; hiçbir şey yazılmadı
+    expect(eskiSatir(await dene())).toMatchObject({ tur: 'eski-site', engeller: false });
+    expect(dokum()).toBe(once);
+  });
+
   it('bozuk kalem ve tam gelmeyen liste genel engeldir', async () => {
     await karmaKasa();
     panel.degistir((p) => p.items.push({ id: '3001', name: 'Bozuk', rev: 1 }));
@@ -605,7 +633,8 @@ describe('panel kipinde site eşitlemesi daralır', () => {
     try {
       const r = await runMenuSync({ apply: true, force: true });
       expect(r.status).toBe('uygulandi');
-      expect(r.result).toEqual({ created: 0, updated: 1, deactivated: 1, reactivated: 0 });
+      // Dar eşitleme ürünü menüden kaldırmaz, geri almaz (K8'in kaldırması yalnız geniş eşitlemede)
+      expect(r.result).toEqual({ created: 0, updated: 1, deactivated: 1, reactivated: 0, removed: 0, restored: 0 });
       expect(r.cdnStale).toBeUndefined();
       const sonra = urunler();
       expect(sonra).toHaveLength(once.length);
@@ -616,6 +645,20 @@ describe('panel kipinde site eşitlemesi daralır', () => {
       expect(sonra.find((p) => p.id === eskiId)).toEqual(once.find((p) => p.id === eskiId));
       expect(sonra.filter((p) => p.id !== latte.id)).toEqual(once.filter((p) => p.id !== latte.id));
 
+      // K8: eksiksiz imzalı listede olmayan `laffogato` ürünü geniş eşitlemede kaldırılırdı; panel kipinde hiçbir site
+      // eşitlemesi eski site ürününe `ext_removed_at` yazmaz, onu silmez
+      const eskiOnce = once.find((p) => p.id === eskiId)!;
+      client.db.update(client.schema.products).set({ extRemovedAt: null }).where(eq(client.schema.products.id, eskiId)).run();
+      site.panelExtra = [{ id: 'mnu-sitede-yeni', isActive: true, priceMinor: 5000, priceMinorL: 0 }];
+      const dar = await runMenuSync({ apply: true, force: true });
+      expect(dar.result).toMatchObject({ removed: 0, restored: 0 });
+      expect(urunler().find((p) => p.id === eskiId)).toMatchObject({ extSource: 'laffogato', extRemovedAt: null });
+      client.db.update(client.schema.products).set({ extRemovedAt: eskiOnce.extRemovedAt }).where(eq(client.schema.products.id, eskiId)).run();
+      site.panelExtra = [
+        { id: 'mnu-sitede-yeni', isActive: true, priceMinor: 5000, priceMinorL: 0 },
+        { id: ESKI_SITE_KIMLIGI, isActive: true, priceMinor: 9000, priceMinorL: 0 },
+      ];
+
       // Panel bağlantısı kalktı (anahtar silindi): kip kayıtta `panel`, site eşitlemesi yine dar; kart sorunu söyler
       const { env } = await import('../server/env');
       const anahtar = env.lafmaliyetToken;
@@ -623,13 +666,21 @@ describe('panel kipinde site eşitlemesi daralır', () => {
       try {
         site.panelActive.set(latte.siteMenuId!, true);
         const kopuk = await runMenuSync({ apply: true, force: true });
-        expect(kopuk.result).toEqual({ created: 0, updated: 1, deactivated: 0, reactivated: 1 });
+        expect(kopuk.result).toEqual({ created: 0, updated: 1, deactivated: 0, reactivated: 1, removed: 0, restored: 0 });
         const son = urunler();
         expect(son).toHaveLength(once.length);
         for (const p of once) expect(alanlar(son.find((x) => x.id === p.id)!)).toEqual(alanlar(p));
         expect(kategoriler()).toBe(katOnce);
         expect(await kart()).toMatchObject({ bagli: false, kip: 'panel' });
         expect((await kart()).kipHata).toMatch(/^Menünün kaynağı Asil yönetim paneli ama panel bağlantısı eksik/);
+        // K4b: kayıttaki kip `panel` kaldıkça panel ürünleri kasada kilitli (bağlantı dönünce panel eşitlemesi kasadaki
+        // değişikliği ezer, kasada silineni yeniden açardı)
+        expect(await h.ok<{ panelUrunleriKasada: boolean }>('patron', 'GET', '/admin/menu')).toMatchObject({ panelUrunleriKasada: false });
+        const panelUrunu = urunler().find((p) => p.extSource === 'panel')!;
+        expect(await h.call('patron', 'PATCH', `/admin/products/${panelUrunu.id}`, { price: 1 })).toMatchObject({ status: 409, json: { code: 'synced_field' } });
+        expect(await h.call('patron', 'DELETE', `/admin/products/${panelUrunu.id}`)).toMatchObject({ status: 409, json: { code: 'synced_field' } });
+        // Menüyü yenile düğmesi yerinde (bağlantı kopuk: panel çekilmez, site dar eşitlenir)
+        expect((await h.ok<{ integrations: { menuYenile?: boolean } }>('kasa', 'GET', '/bootstrap')).integrations.menuYenile).toBe(true);
         // Geri dönüş bağlantısız da çalışır (yalnız kasada ters etiketleme)
         await h.ok('patron', 'POST', '/sync/panel-menu/geri');
         expect(urunler().filter((p) => p.extSource === 'panel')).toEqual([]);
@@ -660,6 +711,66 @@ describe('geri dönüşten sonra site menüsü', () => {
     expect(site.count('GET /api/mobile/v1/menu')).toBe(1);
     expect(site.menuRequests[0]!.ifNoneMatch).toBeNull();
     gunKapat();
+  });
+
+  it('K4b: otomatik menü eşitleme kapalıyken geri dönüşten sonra kart elle eşitlemeyi önerir; eşitlenince öneri kalkar', async () => {
+    await karmaKasa();
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    expect((await kart()).siteOnerisi).toBeNull();
+    settings.updateSettings({ menuAutoSync: false });
+    try {
+      // Gece geri dönüş: siteye istek yok, site menüsü gün açılınca otomatik eşitlemeyle gelirdi (kapalı)
+      const istek = site.calls.length;
+      await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+      expect(site.calls.length).toBe(istek);
+      expect((await kart()).siteOnerisi).toBe(pm.SITE_ONERISI);
+      // Otomatik eşitleme açıkken öneri yok (gün açılınca kendisi eşitler)
+      settings.updateSettings({ menuAutoSync: true });
+      expect((await kart()).siteOnerisi).toBeNull();
+      settings.updateSettings({ menuAutoSync: false });
+      // Elle eşitleme ("Şimdi eşitle") öneriyi kaldırır
+      await h.ok('patron', 'POST', '/sync/menu/apply');
+      expect((await kart()).siteOnerisi).toBeNull();
+    } finally {
+      settings.updateSettings({ menuAutoSync: true });
+    }
+  });
+});
+
+describe('Menüyü yenile panel kipinde (K8)', () => {
+  it('panel kipinde panelin menüsünü de çeker ve uygular; sitesi olmayan panel kipindeki kasada da düğme var', async () => {
+    await karmaKasa();
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    expect(pm.panelMenuKipi()).toBe('panel');
+    const { resetMenuYenile } = await import('../server/sync/menu-yenile');
+    resetMenuYenile();
+    // Panelde Latte'nin fiyatı değişti
+    const latte = urunler().find((p) => p.extSource === 'panel' && p.name === 'Latte')!;
+    panel.degistir((p) => (p.items = (p.items as SahteKalem[]).map((k) => (k.id === latte.extId ? { ...k, priceMinor: k.priceMinor + 500, rev: k.rev + 1 } : k))));
+    const istek = panel.menuIstekleri().length;
+    const r = await h.ok<{ panel?: { durum: string; degisiklik: number }; site?: { durum: string }; metin: string }>('kasa', 'POST', '/sync/menu/refresh');
+    expect(panel.menuIstekleri().length).toBe(istek + 1);
+    expect(r.panel).toMatchObject({ durum: 'uygulandi' });
+    expect(r.site?.durum).toMatch(/^(uygulandi|degismedi)$/);
+    expect(urunler().find((p) => p.id === latte.id)!.price).toBe(latte.price + 500);
+    expect(r.metin).toMatch(/^Menü yenilendi: \d+ değişiklik\.$/);
+    // Açılış verisi düğmeyi açar; site bağlantısı olmayan panel kipindeki kasada da
+    const boot = async () => (await h.ok<{ integrations: { menuYenile?: boolean } }>('kasa', 'GET', '/bootstrap')).integrations;
+    expect((await boot()).menuYenile).toBe(true);
+    const { env } = await import('../server/env');
+    const url = env.laffogatoUrl;
+    env.laffogatoUrl = '';
+    try {
+      expect((await boot()).menuYenile).toBe(true);
+      // Kip `site` ve site yok: alan hiç yok (açılış verisi bugünkü gibi)
+      await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+      panel.degistir((p) => (p.kaynak = 'site'));
+      await baglanti.pullConnections();
+      expect(pm.panelMenuKipi()).toBe('site');
+      expect('menuYenile' in (await boot())).toBe(false);
+    } finally {
+      env.laffogatoUrl = url;
+    }
   });
 });
 

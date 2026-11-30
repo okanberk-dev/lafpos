@@ -327,16 +327,23 @@ Son güncelleme: 30 Kasım 2026.
   sayacında ve Uzaktan'ın Menü listesinde görünmez, kasada yeni kaleme eklenmez (409 `removed`), kasadan satışa açılmaz;
   Yönetim › Ürünler'de "Kaldırılanlar" sekmesinde durur. Site eşitlemesi imzalı okumanın `listed: false`'unu (site S3:
   kalem bu şubenin menüsünde değil; Marina'nın Tükenenler'ini dolduran Tuzla ürünleri buradan çıkar), `archived`'ını (site
-  S4 gelince) ve eksiksiz listede hiç olmayan kalemi (sitede silindi) kaldırma sayar; eksik ya da bozuk listede, imzalı
-  okuma alınamazken ve alanı göndermeyen sitede kaldırma yok. "Menüyü yenile" (`POST /api/sync/menu/refresh`) satış
-  ekranının İşlemler menüsünde ve Yönetim › Ürünler'de, her kullanıcıya, sunucuda 30 sn'de bir, gün kapalıyken de,
-  denetim kaydıyla. Tuzla notu: sitenin `homeBranch`'ı açılış verisine `anaSube` olarak girer; Tuzla'da Tükenenler ve
+  S4 gelince) ve eksiksiz listede hiç olmayan kalemi (sitede silindi) kaldırma sayar; eksik ya da bozuk listede ve imzalı
+  okuma alınamazken kaldırma yok; alanları göndermeyen eski sitede yalnız sitede silinen kalemin ürünü kaldırılır (menü
+  yönetimi §6.5). `panel` kipinde site eşitlemesi dar kalır (K4): ürün kaldırmaz, eski site ürünlerine dokunmaz.
+  Kaldırılmış porsiyonlu üründe kalem iptali ve porsiyon doldurma ürünü satışa açmaz. "Menüyü yenile"
+  (`POST /api/sync/menu/refresh`) satış ekranının İşlemler menüsünde ve Yönetim › Ürünler'de, her kullanıcıya, sunucuda
+  30 sn'de bir, gün kapalıyken de, denetim kaydıyla; `karma`da ve `panel`de panelin menüsünü de çeker; açılış verisinde
+  `menuYenile` yalnız true iken. Tuzla notu: sitenin `homeBranch`'ı açılış verisine `anaSube` olarak girer; Tuzla'da Tükenenler ve
   Uzaktan'ın Menü'sü "uygulamada ve webde de satılmaz" der, bildirim "kasada, uygulamada ve webde", Marina'da "yalnız
   Marina". Ürün satırında ve hızlı bakışta "Asil yönetim panelinde aç" (`?kalem=<extId>` ya da `?site=<site kimliği>`,
   `&sube=`): panel bu sorguları okuyana dek (panelin A3 adımı) panelin Ürünler listesini açar. K2 notu (c): panel
   eşitlemesi değişmeyen ya da menüden kalkan üründe kategori açmaz. S3b notu: internetsizken kuyruğa giren "Satışa aç" 409
   `not_listed` alınca ürün kasada da kapanır (siteden gelende kaldırılır), not "Bu ürün bu şubenin menüsünde değil;
-  Asil yönetim panelinden eklenir"; internet varken aynı yanıt bu metinle 409. Göç yok (sütun K1'de). Belge:
+  Asil yönetim panelinden eklenir"; internet varken aynı yanıt bu metinle 409. K4b (K4 doğrulamasının üç küçük
+  bulgusu, yalnız `panel` kipindeki kasada etkili): (1) panel bağlantısı kopukken kayıttaki kip `panel` ise panel
+  ürünleri kasada kilitli kalır (`panelUrunleriKasada`); (2) "Panele geçişi dene"de boş ya da kısmen bozuk site okuması
+  okunamadı sayılır (kapalı ürün eski site ürünü sayılmaz, engeller); (3) otomatik menü eşitlemesi kapalı kasada geri
+  dönüşten sonra kart "Şimdi eşitle"yi önerir. Göç yok (sütun K1'de). Belge:
   `docs/03-ENTEGRASYON.md` §2.2 "Kaldırılan ürün", "Tuzla Tükendi notu", "Menüyü yenile", "Asil yönetim panelinde aç";
   test `tests/menuden-kaldirilan.test.ts`. Geri alma: squash geri alınır; sütun dolu kalır, eski sürüm okumaz (ürünler
   bugünkü gibi gri "Sitede satışta değil" görünür).

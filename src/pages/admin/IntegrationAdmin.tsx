@@ -369,6 +369,7 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
             {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>Asil yönetim paneli geçiş dönemine dönülmesini istedi: gün kapanınca kasa önce yedek alır, siteden gelen ürünleri yeniden siteye bağlar</span>}
             {m.istenen === 'panel' && gecis && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasa kendiliğinden geçmez: önce “Panele geçişi dene”, sonra gün kapalıyken “Panele geç”</span>}
             {m.kipHata && <span className={ERR}>{m.kipHata}</span>}
+            {m.siteOnerisi && <span className={DETAIL}>{m.siteOnerisi}</span>}
           </Status>
           <Status ok={m.urun > 0} idle={m.urun === 0}>
             Asil yönetim panelinden: {m.urun} ürün

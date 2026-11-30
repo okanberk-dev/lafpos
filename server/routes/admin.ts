@@ -32,7 +32,7 @@ import { cloudState } from '../sync/cloud';
 import { subeDegisti } from '../sync/sube-degisti';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { paneldenSimdiAl } from '../sync/baglanti-dagitim';
-import { kasadaDuzenlenir, panelMenuKipi } from '../sync/panel-menu';
+import { kasadaDuzenlenir, panelUrunleriKasada } from '../sync/panel-menu';
 import { panelGorunumu } from '../sync/platform-sinama';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
 import { ladminBagli } from '../sync/acilis-kasa';
@@ -75,9 +75,9 @@ adminRoutes.get('/menu', (c) => {
     optionGroups: db.select().from(schema.optionGroups).orderBy(asc(schema.optionGroups.sort)).all(),
     optionItems: db.select().from(schema.optionItems).orderBy(asc(schema.optionItems.sort)).all(),
     groupsForSale: menuOptionGroups(db),
-    // Asil yönetim panelinden gelmiş ürünün adı ve fiyatı kasada düzenlenir mi (kip `site`: K2 notu b); eski sunucu
-    // göndermez, ekran o zaman kilitli sayar
-    panelUrunleriKasada: panelMenuKipi() === 'site',
+    // Asil yönetim panelinden gelmiş ürünün adı ve fiyatı kasada düzenlenir mi (kip `site`: K2 notu b; kayıtta `panel`
+    // iken bağlantı kopsa da kilitli, K4b); eski sunucu göndermez, ekran o zaman kilitli sayar
+    panelUrunleriKasada: panelUrunleriKasada(),
   });
 });
 
@@ -298,8 +298,9 @@ adminRoutes.patch('/products/:id', async (c) => {
   // Porsiyon doldurulunca (sayaç 0'dan yukarı) ürün satışa açılır. Kapalı ve siteye bağlıysa önce sitede (yalnız
   // yerelde açılan ürünü sitenin sonraki senkronu yeniden kapatırdı); site kabul etmezse 502 ve hiçbir alan kaydedilmez.
   // Sayaç bitmemişken yapılan kayıt (istasyon, renk, aynı sayaç) Satışta bilgisine dokunmaz: sitenin ya da kasiyerin
-  // Tükendi'si yerinde kalır, siteye istek gitmez
-  const refill = p.portionsLeft === 0 && input.portionsLeft != null && input.portionsLeft > 0;
+  // Tükendi'si yerinde kalır, siteye istek gitmez. Şubenin menüsünden kaldırılan ürünün (K8) yalnız sayacı yazılır:
+  // satışa açılmaz, siteye "Satışa aç" gitmez
+  const refill = p.portionsLeft === 0 && input.portionsLeft != null && input.portionsLeft > 0 && p.extRemovedAt == null;
   if (refill) Object.assign(patch, { active: true, soldOutBy: null });
   const save = (site: SiteWrite | null) => {
     const fx = new Effects();

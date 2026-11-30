@@ -173,9 +173,11 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
 
 /**
  * Menünün açılış verisindeki alanları (K8): ana şube mi (sitenin son imzalı okumasındaki `homeBranch`; yoksa alan yok),
- * "Menüyü yenile" anlamlı mı (site bağlı ya da panel eşitlemesi `karma`), panelin adresi (yalnız köken) ve şube
+ * "Menüyü yenile" anlamlı mı (site bağlı ya da menü panelden de geliyor: `karma` ya da `panel`), panelin adresi (yalnız
+ * köken) ve şube. Üç alan da yalnız varken girer: menüsü yenilenmeyen kasanın açılış verisi bugünkü gibi kalır
+ * (tests/acilis-marina.test.ts alan listesini denetler); istemci olmayan `menuYenile`'yi false sayar
  */
-function menuAlanlari(): { anaSube?: boolean; menuYenile: boolean; panel?: { adres: string; sube: string | null } } {
+function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres: string; sube: string | null } } {
   const home = getSyncState<{ homeBranch?: unknown }>('laffogato.menu')?.homeBranch;
   const sube = siteBranch();
   let adres: string | null = null;
@@ -186,7 +188,7 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile: boolean; panel?: { adr
   }
   return {
     ...(siteLinked() && typeof home === 'string' && home && sube ? { anaSube: home === sube } : {}),
-    menuYenile: siteLinked() || panelMenuKipi() === 'karma',
+    ...(siteLinked() || panelMenuKipi() !== 'site' ? { menuYenile: true as const } : {}),
     ...(adres ? { panel: { adres, sube: kasaSubesi() } } : {}),
   };
 }

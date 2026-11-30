@@ -40,6 +40,18 @@ async function product(extId: string) {
   const { and, eq } = await import('drizzle-orm');
   return db.select().from(schema.products).where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, extId))).get()!;
 }
+/** Menüden kaldırılmış siteden gelen ürünlerin site kimlikleri (sıralı) */
+async function kaldirilanlar() {
+  const { db, schema } = await import('../server/db/client');
+  const { isNotNull } = await import('drizzle-orm');
+  return db
+    .select({ extId: schema.products.extId })
+    .from(schema.products)
+    .where(isNotNull(schema.products.extRemovedAt))
+    .all()
+    .map((p) => p.extId)
+    .sort();
+}
 async function syncMenu() {
   const { runMenuSync } = await import('../server/sync/menu-sync');
   return runMenuSync({ apply: true, force: true });
@@ -154,12 +166,39 @@ describe('site eşitlemesi: şubenin menüsünden kaldırılan ürün', () => {
     site.panelListed.clear();
   });
 
-  it('alanı göndermeyen eski site: hiçbir ürün kaldırılmaz', async () => {
+  it('alanları göndermeyen eski site: yalnız sitede silinen kalemin ürünü kaldırılır (menü yönetimi §6.5)', async () => {
     await syncMenu();
-    const { db, schema } = await import('../server/db/client');
-    const { isNotNull } = await import('drizzle-orm');
     // mnu-7001 yeni kalem olarak gelir (listed alanı yok); kaldırılmış ürün yok
-    expect(db.select().from(schema.products).where(isNotNull(schema.products.extRemovedAt)).all()).toEqual([]);
+    expect(await kaldirilanlar()).toEqual([]);
+    // Eski site `listed` ve `archived` göndermez; sitede silinen kalem eksiksiz listede hiç yoktur
+    site.panelMissing.add('mnu-0016');
+    try {
+      expect(site.panelListed.size).toBe(0);
+      const r = await syncMenu();
+      expect(r.result?.removed).toBe(1);
+      expect(await kaldirilanlar()).toEqual(['mnu-0016']);
+    } finally {
+      site.panelMissing.clear();
+    }
+    await syncMenu();
+    expect(await kaldirilanlar()).toEqual([]);
+  });
+
+  it('bozuk kalem varken liste eksiksiz sayılmaz: listede olmayan kalemin ürünü kaldırılmaz', async () => {
+    // Gerçek imzalı okuma: bir kalemin Satışta bilgisi bozuk (metin), başka bir kalem listede yok
+    site.panelExtra.push({ id: 'mnu-bozuk', isActive: 'evet' as unknown as boolean, priceMinor: 1000, priceMinorL: 0 });
+    site.panelMissing.add('mnu-0016');
+    try {
+      const r = await syncMenu();
+      expect(r.status).toBe('uygulandi');
+      expect(r.result?.removed).toBe(0);
+      expect(await kaldirilanlar()).toEqual([]);
+    } finally {
+      site.panelExtra = site.panelExtra.filter((i) => i.id !== 'mnu-bozuk');
+      site.panelMissing.clear();
+    }
+    await syncMenu();
+    expect(await kaldirilanlar()).toEqual([]);
   });
 });
 
@@ -181,6 +220,65 @@ describe('kasada satış ve Tükendi', () => {
     site.panelListed.clear();
     site.panelActive.set('mnu-0013', true);
     await syncMenu();
+  });
+
+  it('açık adisyondaki kalemin ürünü sonradan kaldırılsa da adisyon ödenir ve kapanır', async () => {
+    const p = await product('mnu-0017');
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const d = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: p.id, qty: 1, ...(p.priceL != null ? { size: 'M' } : {}) }] });
+    site.panelListed.set('mnu-0017', false);
+    site.panelActive.set('mnu-0017', false);
+    try {
+      await syncMenu();
+      expect((await product('mnu-0017')).extRemovedAt).toBeGreaterThan(0);
+      const nakit = h.boot.paymentMethods.find((m) => m.name === 'Nakit')!;
+      const paid = await h.call<{ order: OrderDTO; closed: boolean }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: nakit.id, amount: d.total - d.paid });
+      expect(paid.status).toBe(200);
+      expect(paid.json.closed).toBe(true);
+      expect(paid.json.order).toMatchObject({ paid: d.total, status: 'kapali' });
+    } finally {
+      site.panelListed.clear();
+      site.panelActive.set('mnu-0017', true);
+      await syncMenu();
+    }
+  });
+
+  it('porsiyonu biten kaldırılmış ürün: kalem iptali ve porsiyon doldurma yalnız sayacı yazar, satışa açmaz, siteye yazım yok', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const p = await product('mnu-0018');
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const d = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: p.id, qty: 1, ...(p.priceL != null ? { size: 'M' } : {}) }] });
+    site.panelListed.set('mnu-0018', false);
+    site.panelActive.set('mnu-0018', false);
+    const acmalar = () =>
+      db
+        .select()
+        .from(schema.outbox)
+        .all()
+        .filter((r) => (r.payload as { id?: string; isActive?: boolean }).id === 'mnu-0018' && (r.payload as { isActive?: boolean }).isActive === true).length +
+      site.menuPosts.filter((x) => x.id === 'mnu-0018' && x.isActive === true).length;
+    try {
+      await syncMenu();
+      // Porsiyonla izleniyor ve bitti (kalem satılmış sayılır)
+      db.update(schema.products).set({ portionsLeft: 0 }).where(eq(schema.products.id, p.id)).run();
+      const once = acmalar();
+      // Hazırlanmamış kalem iptal edilir: porsiyon geri gelir, ürün kapalı ve kaldırılmış kalır
+      await h.ok('patron', 'POST', `/orders/${o.id}/items/${d.items[0]!.id}/void`, { reason: 'Müşteri vazgeçti' });
+      expect(await product('mnu-0018')).toMatchObject({ portionsLeft: 1, active: false, soldOutBy: 'site' });
+      expect((await product('mnu-0018')).extRemovedAt).toBeGreaterThan(0);
+      // Porsiyon doldurma da açmaz
+      db.update(schema.products).set({ portionsLeft: 0 }).where(eq(schema.products.id, p.id)).run();
+      const r = await h.ok<{ ok: boolean; site?: string }>('mudur', 'PATCH', `/admin/products/${p.id}`, { portionsLeft: 6 });
+      expect(r.site).toBeUndefined();
+      expect(await product('mnu-0018')).toMatchObject({ portionsLeft: 6, active: false, soldOutBy: 'site' });
+      expect(acmalar()).toBe(once);
+    } finally {
+      db.update(schema.products).set({ portionsLeft: null }).where(eq(schema.products.id, p.id)).run();
+      site.panelListed.clear();
+      site.panelActive.set('mnu-0018', true);
+      await syncMenu();
+    }
   });
 
   it('S3b: internetsizken kuyruğa giren "Satışa aç" 409 not_listed alınca ürün kasada da kapanır ve kaldırılır, not anlaşılır', async () => {

@@ -596,16 +596,18 @@ function releasePortions(t: Tx, fx: Effects, userId: string, lines: { productId:
   for (const l of lines) {
     if (!l.productId) continue;
     const p = t
-      .select({ portionsLeft: schema.products.portionsLeft, siteMenuId: schema.products.siteMenuId })
+      .select({ portionsLeft: schema.products.portionsLeft, siteMenuId: schema.products.siteMenuId, extRemovedAt: schema.products.extRemovedAt })
       .from(schema.products)
       .where(eq(schema.products.id, l.productId))
       .get();
     if (p?.portionsLeft == null) continue;
+    // Şubenin menüsünden kaldırılan ürün (K8) yalnız sayacını geri alır: satışa açılmaz, siteye "Satışa aç" gitmez
+    const reopen = p.portionsLeft === 0 && p.extRemovedAt == null;
     t.update(schema.products)
-      .set({ portionsLeft: p.portionsLeft + l.qty, ...(p.portionsLeft === 0 ? { active: true, soldOutBy: null } : {}), updatedAt: now })
+      .set({ portionsLeft: p.portionsLeft + l.qty, ...(reopen ? { active: true, soldOutBy: null } : {}), updatedAt: now })
       .where(eq(schema.products.id, l.productId))
       .run();
-    if (p.portionsLeft === 0) {
+    if (reopen) {
       reopened.add(l.productId);
       enqueueSiteAvailability(t, p, true);
     }

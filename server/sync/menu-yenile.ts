@@ -10,7 +10,8 @@ import { panelMenuEsitle, panelMenuKipi } from './panel-menu';
  * "Menüyü yenile" (K8; menü yönetimi tasarımı §5.2, `POST /api/sync/menu/refresh`): satış ekranının İşlemler menüsünde ve
  * Yönetim › Ürünler'de. Her kasa kullanıcısı basabilir (yalnız okur; kasiyer menüyü bayat bulduğunda yönetici
  * beklemesin). Önizlemesiz uygular (otomatik eşitlemenin aynısı), ETag'siz ve zamana bağlı adresle (`&m=<an>`: CDN'in
- * eski kopyası atlanır). Menü geçiş dönemindeyse (`karma`) Asil yönetim panelinin menüsü de çekilir. Gün kapalıyken de
+ * eski kopyası atlanır). Menü panelden de geliyorsa (geçiş dönemi `karma` ya da `panel` kipi) Asil yönetim panelinin menüsü de
+ * çekilir (`panel` kipinde site eşitlemesi dardır: yalnız Satışta bilgisi; ad, fiyat ve kaldırma panelden). Gün kapalıyken de
  * çalışır: kullanıcının isteğidir, AGENTS.md kural 6 otomatik isteklere bakar. Yine de sunucuda en sık 30 saniyede bir
  * (bütün kullanıcılar için tek sayaç). Denetim kaydı "menü yenilendi"
  */
@@ -28,7 +29,7 @@ export function resetMenuYenile() {
 export interface MenuYenileSonucu {
   /** Siteden: değişmedi ya da uygulandı; site bağlı değilse yok */
   site?: { durum: 'degismedi' | 'uygulandi'; degisiklik: number; uyari?: string } | { durum: 'hata'; hata: string };
-  /** Asil yönetim panelinden (yalnız `karma`): değişmedi, uygulandı ya da hata */
+  /** Asil yönetim panelinden (`karma` ya da `panel`): değişmedi, uygulandı ya da hata */
   panel?: { durum: 'degismedi' | 'uygulandi' | 'hata' | 'atlandi' | 'kip'; degisiklik: number };
   /** Kullanıcıya gösterilecek tek satır */
   metin: string;
@@ -37,7 +38,7 @@ export interface MenuYenileSonucu {
 /** Menüyü hemen yeniler. Bağlantı yoksa 409, 30 sn içinde ikinci basış 429; iki kaynak da alınamadıysa 502 */
 export async function menuyuYenile(user: { id: string; name: string }, now = Date.now()): Promise<MenuYenileSonucu> {
   const site = siteLinked();
-  const panel = panelMenuKipi() === 'karma';
+  const panel = panelMenuKipi() !== 'site';
   if (!site && !panel) throw new HttpError(409, 'Bu kasa menüyü siteden ya da Asil yönetim panelinden almıyor; yenilenecek bir şey yok', 'menu_bagli_degil');
   const kalan = sonYenileme + MENU_YENILE_MS - now;
   if (kalan > 0) throw new HttpError(429, `Menü az önce yenilendi; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'menu_yenile_sik');

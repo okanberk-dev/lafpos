@@ -149,4 +149,9 @@ export interface PanelMenuDurumu {
   gecis?: GecisKaydi | null;
   /** Gün açık mı: geçiş yalnız gün kapalıyken (eski sunucu göndermez) */
   gunAcik?: boolean;
+  /**
+   * Geri dönüşten sonra site menüsü henüz eşitlenmedi ve otomatik menü eşitleme kapalı (K4b): elle eşitleme önerisi.
+   * Yoksa null (eski sunucu göndermez)
+   */
+  siteOnerisi?: string | null;
 }

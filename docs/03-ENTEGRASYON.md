@@ -234,17 +234,22 @@ menü yönetimi M-C3).** Tükendi geçicidir (bugün bitti); "menüden kaldırı
 - Site eşitlemesi (imzalı okuma alındıysa, bekleyen Satışta yazımı olmayan siteden gelen üründe) kalemi kaldırılmış sayar:
   `listed: false` (site S3: kalem bu şubenin menüsünde değil; ör. Tuzla'ya özel ürün Marina'da), `archived: true` (site
   S4 gelince: her şubede menüden kaldırıldı) ya da eksiksiz imzalı listede hiç yok (sitede silindi). Eksiksiz liste: en az
-  bir kalem var ve her kalem okundu; eksik ya da bozuk listede, imzalı okuma alınamadığında ve alanları göndermeyen
-  eski sitede hiçbir ürün kaldırılmaz (bugünkü gibi yalnız Satışta değil olur). Kaldırılan ürün satışta olmaz, Tükendi
+  bir kalem var ve her kalem okundu; eksik ya da bozuk listede ve imzalı okuma alınamadığında hiçbir ürün kaldırılmaz
+  (bugünkü gibi yalnız Satışta değil olur). `listed` ve `archived` alanlarını göndermeyen eski sitede bu iki kural yoktur:
+  yalnız sitede silinen kalemin (eksiksiz listede hiç olmayan) ürünü kaldırılır (menü yönetimi §6.5 "Yeni kasa, eski
+  site"). Kaldırılan ürün satışta olmaz, Tükendi
   kilidi sitenindir (`soldOutBy = 'site'`), an korunur; kalem yeniden listelenince `ext_removed_at` boşalır ve bugünkü
   Satışta kuralı geçerlidir. Bu şubede listelenmeyen yeni kalem için ürün açılmaz. Önizleme ve denetim kaydı
   "Menüden kaldırıldı" / "Yeniden menüde" der.
-- Panel eşitlemesi (`karma`) panelin `onMenu`'sundan yazar (§4e).
+- Panel eşitlemesi (`karma` ve `panel`) panelin `onMenu`'sundan yazar (§4e). `panel` kipinde site eşitlemesi dardır
+  (§4f): hiçbir ürünü kaldırmaz, geri almaz; `laffogato` kalan eski site ürünlerine dokunmaz.
 - Açılış verisinde ürün `extRemovedAt` taşır (isteğe bağlı alan; eski istemci yok sayar). Satış ekranı, arama, Tükenen
   ürünler, yönetim çubuğunun tükendi sayacı ve AsilPOS Uzaktan'ın Menü listesi kaldırılan ürünü göstermez
   (`satistaGorunur`, `shared/urun-kaynagi.ts`); Yönetim › Ürünler'de yalnız "Kaldırılanlar" sekmesinde durur (Tükendi,
   Satışa aç, sık kullanılan ve gizle eylemleri yok). Sunucu da kasada yeni kaleme eklemeyi (409 `removed`; platform
-  siparişi kendi kuralıyla) ve kasadan satışa açmayı (409 `removed`) reddeder. Açık adisyondaki kalem olduğu gibi ödenir.
+  siparişi kendi kuralıyla) ve kasadan satışa açmayı (409 `removed`) reddeder. Porsiyonla izlenen kaldırılmış üründe
+  kalem iptali ve porsiyon doldurma yalnız sayacı yazar: ürün satışa açılmaz, siteye "Satışa aç" gitmez. Açık
+  adisyondaki kalem olduğu gibi ödenir.
 
 **Tuzla Tükendi notu (`homeBranch`; menü yönetimi §10).** Site imzalı okumada `homeBranch` (uygulamanın ve webin şubesi,
 bugün `tuzla`) gönderir; kasa uygulanan son okumanınkini `laffogato.menu` durum kaydına yazar, açılış verisinde
@@ -254,9 +259,11 @@ tükendi: kasada, uygulamada ve webde"; öbür şubede "Latte tükendi (yalnız 
 bugünkü gibidir.
 
 **Menüyü yenile (`POST /api/sync/menu/refresh`; menü yönetimi §5.2).** Satış ekranının İşlemler menüsünde ve Yönetim ›
-Ürünler'de, menü siteden ya da geçiş döneminde (`karma`) Asil yönetim panelinden geliyorsa (`integrations.menuYenile`).
+Ürünler'de, menü siteden ya da Asil yönetim panelinden (`karma` ve `panel`) geliyorsa (`integrations.menuYenile`; alan
+yalnız `true` iken gönderilir, yoksa düğme yok: menüsü yenilenmeyen kasanın açılış verisi bugünkü gibi).
 Oturumdaki her kullanıcı basabilir (yalnız okur). Önizlemesiz uygular (otomatik eşitlemenin aynısı), herkese açık menüyü
-ETag'siz ve zamana bağlı adresle (`&m=<an>`) okur; `karma`da panelin menü ucunu da çeker. Kullanıcı işlemidir: gün
+ETag'siz ve zamana bağlı adresle (`&m=<an>`) okur; `karma`da ve `panel`de panelin menü ucunu da çeker (`panel`de site
+eşitlemesi dardır: yalnız Satışta bilgisi; ad, fiyat ve kaldırma panelden). Kullanıcı işlemidir: gün
 kapalıyken de çalışır, kural 6'nın otomatik isteklere koyduğu sınırların dışındadır; yine de sunucuda bütün kullanıcılar
 için en sık 30 saniyede bir (429 "Menü az önce yenilendi; N saniye sonra yeniden deneyin"). Denetim kaydı `menu.refresh`
 ("… menüyü yeniledi: N değişiklik"); ürün değişiklikleri eşitlemenin kendi kaydında. Bağlantı yoksa 409
@@ -2034,7 +2041,9 @@ Geçiş döneminde panelden açılmış ürünler "zaten panelden" diye yalnız 
 
 Eski site ürününü ayırmak için rapor (ve "Panele geç") sitenin imzalı menüsünü bir kez okur (`GET /api/panel/menu`,
 §2.1; düğmeyle, otomatik istek değil). Site bağlı değilse, anahtarı yoksa ya da okuma başarısızsa kasada kapalı duran her
-eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz.
+eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz. Boş liste ya da
+kısmen bozuk okuma (kimliği ya da Satışta bilgisi okunamayan kalem) da okunamadı sayılır (K4b): listede görünmeyen
+kapalı ürün eski site ürünü sayılıp menüden kaldırılmaz.
 
 Raporun özeti panele gider: `POST {LAFMALIYET_URL}/api/panel/pos/menu/rapor` (şubenin kasa anahtarıyla imzalı; gövde
 `{ version: 1, sube, isaret, kaynak, kip, at, engelleyen, genel, sayilar, satirlar }`, satırlar en çok 50 ve yalnız
@@ -2075,7 +2084,9 @@ karşılaştırır).
   Karar kayıttaki kipten (`panelMenuKaydiKipi`): panel bağlantısı kalksa da (şube seçimi boşaldı, anahtar silindi)
   site eşitlemesi dar kalır; durum kartı sorunu söyler ve "Menüyü yeniden siteden al" bağlantısız da çalışır.
 - Online sipariş, Tükendi yazımı, masa QR'ı, karaoke ve gün sonu satırı bugünkü yollarından, `site_menu_id` ile (K1).
-- Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest.
+- Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest. Panel bağlantısı
+  kopsa da (şube seçimi boşaldı, anahtar silindi) kayıttaki kip `panel` kaldıkça kilitli (K4b): bağlantı dönünce panel
+  eşitlemesi kasadaki değişikliği ezerdi.
 
 ### Geri dönüş (ters etiketleme)
 
@@ -2084,7 +2095,9 @@ boşalır); site kimliği olmayan panel ürünü `panel` kalır (`karma`da panel
 site ürünlerinin işareti kalkar. Kip ve etiketler tek işlemde değişir; satır silinmez, kimlik değişmez. Site bağlıysa site
 menüsü bir kez eşitlenir (ürünler yeniden siteden): gün açıkken hemen; gün kapalıyken (panelin istediği `karma`ya dönüş
 hep gece uygulanır) siteye istek gitmez, gün açılınca bir kez ETag'siz (`server/jobs.ts` › `onSiteMenuChanged`, gece
-işaret kalıbı; kural 6). Üç yol:
+işaret kalıbı; kural 6). O eşitleme otomatik menü eşitlemesiyle gelir: "Otomatik eşitle" kapalı kasada gelmez; son
+geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yönetim paneli · menü) Site · menü kartındaki
+"Şimdi eşitle"yi önerir (`siteOnerisi`, K4b; gece istek yine yok). Üç yol:
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
@@ -2122,7 +2135,7 @@ sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tas
 | İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Panele geçişi dene" ve "Panele geç" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
 | Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için, gün açıkken ve planda oda varken | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
-| Menüyü yenile (§2.2) | kullanıcı işlemi; sunucuda bütün kullanıcılar için en sık 30 sn; herkese açık menü ETag'siz ve zamana bağlı adresle, imzalı okuma ve (`karma`da) panelin menü ucu birer kez; gün kapalıyken de | CDN ıskası, küçük okuma |
+| Menüyü yenile (§2.2) | kullanıcı işlemi; sunucuda bütün kullanıcılar için en sık 30 sn; herkese açık menü ETag'siz ve zamana bağlı adresle, imzalı okuma ve (`karma`da ve `panel`de) panelin menü ucu birer kez; gün kapalıyken de | CDN ıskası, küçük okuma |
 | Tükendi / aşama yazma, masa çağrısı "Gördüm" | kullanıcı işlemi; porsiyon Tükendi'si ve internetsiz basılan Tükendi / Satışa aç giden kutusundan (internet yokken istek denenmez, internet gelince tek yazım) | tek yazım |
 | Karaoke rezervasyonları (§2.4) | `karaoke` işareti değişince ya da gün dönünce, gün açıkken en sık 5 dk ("Online siparişleri çek" kapalıyken de); oda kutusu açılınca ve sayaç dururken liste geride kaldıysa; elle (en sık 30 sn); gece yok; planda oda yoksa hiç | küçük okuma |
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |

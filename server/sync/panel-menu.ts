@@ -19,7 +19,7 @@ import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { ulid } from '../lib/ids';
-import { getSyncState, setSyncState } from '../lib/settings';
+import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
@@ -145,13 +145,23 @@ export function panelMenuKaydiKipi(): UygulananKip {
 }
 
 /**
+ * Asil yönetim panelinden gelmiş ürünlerin alanları kasada açık mı: kasa menüyü panelden almıyorsa (kip `site`: panel
+ * şubeyi siteye aldı ya da bağlantı kalktı) evet, artık hiçbir eşitleme onları yazmaz, kilit kalsaydı kimse
+ * değiştiremezdi (K2 notu b). Kayıttaki kip `panel` iken bağlantı kopsa da (şube seçimi boşaldı, anahtar silindi) hayır
+ * (K4b): bağlantı dönünce panel eşitlemesi kasadaki değişikliği ezerdi, kasada silinen ürünü yeniden açardı; site
+ * eşitlemesinin daralması da aynı kayda bakar (`panelMenuKaydiKipi`)
+ */
+export function panelUrunleriKasada(): boolean {
+  return panelMenuKipi() === 'site' && panelMenuKaydiKipi() !== 'panel';
+}
+
+/**
  * Ürünün sahibinin alanları (ad, fiyat, boy, KDV, kategori, görsel, hizmet, kaldırma) kasada değişir mi: kaynağı boşsa
- * (kasada açılmış) evet. Asil yönetim panelinden gelen ürün kip `site` iken (panel şubeyi siteye aldı, bağlantı kalktı) da
- * evet: artık hiçbir eşitleme onu yazmaz, kilit kalsaydı kimse değiştiremezdi (K2 notu b). Siteden gelen ürün hayır
+ * (kasada açılmış) evet. Asil yönetim panelinden gelen ürün `panelUrunleriKasada` iken evet. Siteden gelen ürün hayır
  */
 export function kasadaDuzenlenir(p: { extSource: string | null }): boolean {
   if (!p.extSource) return true;
-  return p.extSource === 'panel' && panelMenuKipi() === 'site';
+  return p.extSource === 'panel' && panelUrunleriKasada();
 }
 
 // ─── Yanıtın doğrulanması (saf) ─────────────────────────────────────────────
@@ -1036,7 +1046,11 @@ async function siteListesi(opts: PanelMenuSecenekleri): Promise<SiteListesi> {
   if (!siteSigned()) return { items: null, neden: 'sitenin menüsü okunamıyor (site bağlantısı ya da anahtarı kurulmamış)' };
   try {
     const r = await (opts.siteOku ?? fetchPanelMenu)();
-    return r ? { items: r.items, neden: '' } : { items: null, neden: 'sitenin menüsü okunamıyor (site anahtarı kurulmamış)' };
+    if (!r) return { items: null, neden: 'sitenin menüsü okunamıyor (site anahtarı kurulmamış)' };
+    // Boş ya da kısmen bozuk okuma (kimliği ya da Satışta bilgisi okunamayan kalem; `tam` false) okunamadı sayılır (K4b):
+    // listede görünmeyen kapalı ürün "eski site ürünü" sayılıp menüden kaldırılmasın, geçişi engellesin
+    if (!r.tam) return { items: null, neden: r.items.size ? 'sitenin menüsü eksik okundu (okunamayan kalem var)' : 'sitenin menüsü boş geldi' };
+    return { items: r.items, neden: '' };
   } catch (e) {
     return { items: null, neden: `sitenin menüsü okunamadı (${e instanceof Error ? e.message : String(e)})` };
   }
@@ -1441,5 +1455,22 @@ export function panelMenuDurumu(): PanelMenuDurumu {
     rapor: d.rapor ?? null,
     gecis: d.gecis ?? null,
     gunAcik: !!getOpenDay(db),
+    siteOnerisi: siteOnerisi(d),
   };
+}
+
+/** Geri dönüşten sonra elle site eşitlemesi önerisinin metni (K4b) */
+export const SITE_ONERISI =
+  'Menü yeniden siteden alınıyor ama otomatik menü eşitleme kapalı: siteden gelen ürünlerin adı ve fiyatı panel dönemindeki gibi kaldı. Site · menü kartında “Şimdi eşitle”ye basın';
+
+/**
+ * Geri dönüşte (ters etiketleme) ürünler yeniden site ürünü olur; adları ve fiyatları siteden bir sonraki eşitlemede
+ * yazılır. Gece dönüldüyse o eşitleme gün açılınca otomatik menü eşitlemesiyle gelir (`siteyiYenidenAl`); otomatik
+ * eşitleme kapalı kasada gelmez. O zaman, son geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart elle
+ * eşitlemeyi önerir. Siteye istek atmaz
+ */
+function siteOnerisi(d: Durum): string | null {
+  if (d.gecis?.yon !== 'geri' || !siteLinked() || getSettings().menuAutoSync) return null;
+  const son = getSyncState<{ lastSuccessAt?: unknown }>('laffogato.menu')?.lastSuccessAt;
+  return typeof son === 'number' && son >= d.gecis.at ? null : SITE_ONERISI;
 }
