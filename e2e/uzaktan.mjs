@@ -247,11 +247,11 @@ async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
  * `#acilis` ekranı (uygulama onu `data-asama` ile tutar) ya da, ekran o arada kalkmışsa, React'in aynı yapıdaki eşi
  * `.acilis--sayfa`. İkisi de AsilPOS karosunu çizer ve aynı kurallarla denetlenir
  */
-const SPLASH_INDEX = '#acilis[data-asama="kurulum"]';
-const SPLASH_PAGE = '.acilis--sayfa[data-asama="kurulum"]';
+export const SPLASH_INDEX = '#acilis[data-asama="kurulum"]';
+export const SPLASH_PAGE = '.acilis--sayfa[data-asama="kurulum"]';
 
 /** Sayfanın açılış ekranı ve girişin durumu, bir satırda (zaman aşımı iletisinde neyin beklendiği anlaşılsın diye) */
-const splashState = (page) =>
+export const splashState = (page) =>
   page
     .evaluate(() => {
       const a = document.getElementById('acilis');
@@ -270,7 +270,7 @@ const splashState = (page) =>
  * kapatmayiPlanla) ekranı kaldırırsa aynı aşamayı React'in eşi yazar ve bekleyen seçici hiç eşleşmezdi
  * (docs/KALANLAR.md › Uzaktan açılış ekranı devri)
  */
-async function kurulumEkrani(page, asked, viewport) {
+export async function kurulumEkrani(page, asked, viewport) {
   try {
     await asked;
   } catch {
