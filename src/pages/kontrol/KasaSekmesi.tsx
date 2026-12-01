@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { GUN_SONU_OMRU_MS } from '@shared/kontrol';
@@ -5,12 +6,13 @@ import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode 
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge, Card } from '@/components/ui/misc';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, post } from '@/lib/api';
+import { donusOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { gunSonuNedeni, iptalNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { donusKasaAdi, gunSonuNedeni, iptalNedeni, kasaCevrimici, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 
 /**
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
@@ -18,9 +20,10 @@ import { gunSonuNedeni, iptalNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } fro
  * görünür, kasa uygulayınca özet yeni modu getirir. Bekleyen isteği geri almak için kasadaki mod yeniden seçilir (son niyet:
  * kasaya gitmemiş istek iptal edilir, gitmişse ters istek kuyruğa girer); bekleyen gün sonu kartındaki Geri al'la çekilir
  */
-export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl }: SekmeProps) {
+export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
+  const qc = useQueryClient();
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: gün sonu düğmesi yoklama gelmeden de kapanır
   const now = useTick(30_000);
   if (!durum) return <KasaGuncelDegil bagli={panel.kasa !== null} />;
@@ -113,8 +116,78 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     }
   };
 
+  // Önceki sürüme dönüş (GERİ1): kanalın sürümleri ve kasanın son nabzına göre denetimler (kasa komutu alınca yeniden
+  // denetler). Yalnız sahip; kasa bu işlemi bilmiyorsa (eski sürüm) ya da çevrimdışıysa neden yazılı
+  const surum = panel.surum;
+  const donusNedeni = neden('surum.donus') ?? (kasaCevrimici(panel.kasa?.sonGorulme, now) ? null : 'Kasa şu an çevrimdışı: önceki sürüme dönüş yalnız kasa bağlıyken istenir');
+  const bekleyenDonus = panel.bekleyen.find((b) => b.tur === 'surum.donus' && !iptalNedeni(panel, b));
+  const sureDon = async (s: SurumSecenegi) => {
+    // Onay penceresi şubeyi adıyla söyler (Tuzla ve Marina aynı panelde: yanlış şube geri dönmesin)
+    const kasaAdi = donusKasaAdi(dukkan, panel.kasa?.surum, !!panel.kasa);
+    const nedenMetni = await donusOnayi(s, kasaAdi);
+    if (!nedenMetni) return;
+    setBekle(true);
+    try {
+      await gonder({ tur: 'surum.donus', veri: { build: s.build, surum: s.surum, neden: nedenMetni } });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBekle(false);
+    }
+  };
+  const sabitiKaldir = async () => {
+    if (!panel.kurulum) return;
+    const ok = await confirmDialog({
+      title: 'Sürüm sabitlemesi kaldırılsın mı',
+      body: 'Kasa olağan güncellemeye döner: yeni sürüm gün kapalıyken kurulur (Merkez’de “Ben gönderince” seçiliyse siz gönderince)',
+      confirmLabel: 'Sabitlemeyi kaldır',
+      tone: 'primary',
+    });
+    if (!ok) return;
+    setBekle(true);
+    try {
+      await post('/merkez/sabit-kaldir', { id: panel.kurulum });
+      toast.info('Sabitleme kaldırıldı; kasa bir sonraki bağlantısında alır');
+      void qc.invalidateQueries();
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBekle(false);
+    }
+  };
+
   return (
     <>
+    {surum && (
+      <Card title="Sürüm" subtitle={panel.kasa?.surum ? `Kasada ${panel.kasa.surum}` : 'Kasanın sürümü bilinmiyor'}>
+        {surum.sabit && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--admin-divider)] px-5 py-3">
+            <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{sabitAciklamasi(surum.sabit, surum.donuldu)}</p>
+            {panel.ben.rol === 'sahip' && !panel.demo && (
+              <Button size="sm" variant="secondary" loading={bekle} onClick={() => void sabitiKaldir()}>
+                Sabitlemeyi kaldır
+              </Button>
+            )}
+          </div>
+        )}
+        {donusNedeni && donusNedeni !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{donusNedeni}</p>}
+        {bekleyenDonus && (
+          <div className="border-b border-[var(--admin-divider)] px-5 py-2.5">
+            <p className={NEDEN}>Bekliyor: {bekleyenDonus.ozet}</p>
+          </div>
+        )}
+        <div className="px-5 py-4">
+          {surum.hata ? (
+            <p className={NOT}>{surum.hata}</p>
+          ) : (
+            <SurumSecimi surumler={surum.surumler} onDon={(s) => void sureDon(s)} kapali={donusNedeni ?? (bekleyenDonus ? 'Bir dönüş isteği bekliyor' : null)} />
+          )}
+        </div>
+        <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>
+          Önceki sürüme dönüş yalnız gün kapalıyken yapılır; kasa veritabanı ve menü kaynağı uyumunu yeniden denetler, önce yedek alır ve dönülen sürümü sabitler. Yalnız panelin sahibi
+        </p>
+      </Card>
+    )}
     <Card
       title="Gün sonu ve güncelleme"
       subtitle={gunKapali ? 'Gün kapalı' : 'Kasada gün açık'}

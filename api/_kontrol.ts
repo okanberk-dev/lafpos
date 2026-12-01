@@ -59,6 +59,7 @@ import { ONLINE_MS } from '../shared/lisans.js';
 import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
+import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
 
@@ -111,6 +112,11 @@ export interface KontrolDeps {
   guncelleIste?: (kurulum: string, now: number, komut: string) => Promise<GuncellemeIstegiSonucu | null | undefined | void>;
   /** Bağlı gün sonu iptal edildi: o gün sonuna bağlı güncelleme isteği de geri alınır (api/_merkez.ts withdrawLinkedUpdate) */
   guncelleBirak?: (kurulum: string, komut: string) => Promise<unknown>;
+  /**
+   * Güncelleme kanalının sürüm listesi (GERİ1; aynı sitenin statik surumler.json'u, bellekte kısa süre): panelin "Sürüm"
+   * kartı ve önceki sürüme dönüşün ön denetimi. Redis'e dokunmaz; verilmezse kart yok
+   */
+  surumListesi?: () => Promise<SurumListesi | null>;
   now?: () => number;
 }
 
@@ -467,10 +473,22 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
-    if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+    if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+    // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
+    // denetler; burada reddetmek sahibi beklemeden bilgilendirir)
+    if (d.tur === 'surum.donus') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: önceki sürüme dönüş yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      const kayit = { ...(parse<Record<string, unknown>>(rawKurulum) ?? {}), ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) };
+      const bilgi = uzaktanSurumBilgisi((await deps.surumListesi?.().catch(() => null)) ?? null, kayit);
+      if (bilgi.hata) return fail(503, `${bilgi.hata}; biraz sonra yeniden deneyin`, 'no_release');
+      const hedef = bilgi.surumler.find((x) => x.build === (d.veri as { build: number }).build);
+      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
+      const engel = donusEngeli(hedef.denetimler);
+      if (engel) return fail(409, engel, 'donus_engeli');
+    }
   }
 
   // Kuyruğun son payı sahibin: yönetici kuyruğu doldurup sahibin acil işlemini bekletemez
@@ -500,7 +518,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Sonuç panele gider: kanalın son sürümü kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmez, gün sonu yine
   // alınır; panel nedenini söyler (sessiz kalmasın)
   const g = d.tur === 'gun.sonu' && body.guncelle === true ? await deps.guncelleIste?.(id, now, kayit.id) : null;
-  const guncelleme = g && typeof g === 'object' && ['istendi', 'guncel', 'kip'].includes(g.sonuc) ? { sonuc: g.sonuc, not: typeof g.not === 'string' ? g.not : null } : null;
+  const guncelleme = g && typeof g === 'object' && ['istendi', 'guncel', 'kip', 'sabit'].includes(g.sonuc) ? { sonuc: g.sonuc, not: typeof g.not === 'string' ? g.not : null } : null;
   return json({ ok: true, komut: satir(kayit), ...(guncelleme ? { guncelleme } : {}) } satisfies KomutYaniti);
 }
 
@@ -578,7 +596,10 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
   const [rawDurum, rawVar, rawKurulum, rawNabiz] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id))) as unknown[] | null) ?? [];
   const gecmis = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
   const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => satir(k)) : [];
-  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id };
+  // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
+  const kurulumKaydi = parse<Record<string, unknown>>(rawKurulum);
+  const surum = deps.surumListesi && kurulumKaydi ? uzaktanSurumBilgisi(await deps.surumListesi().catch(() => null), { ...kurulumKaydi, ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) }) : undefined;
+  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}) };
 }
 
 // ─── Uçlar ───────────────────────────────────────────────────────────────────
@@ -703,7 +724,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.5.0';
+export const DEMO_SURUM = '0.6.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

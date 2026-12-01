@@ -48,6 +48,10 @@ Bu repoda çalışan her ajan ve geliştirici için.
 9. Şema değişince `npm run db:generate` ile göç üretilir ve commit'lenir; elle SQL yazılmaz. Düzenleme (PATCH)
    gövdesi `patchOf(şema)` ile doğrulanır, `.partial()` ile değil: Zod 4'te `.partial()` varsayılanları uygular,
    gönderilmeyen alan varsayılanla ezilir (`tests/review-fixes.test.ts` denetler).
+   Göç yalnız ekleme olursa (yeni tablo, boş bırakılabilir ya da varsayılanlı sütun, dizin) önceki sürüme bilinçli dönüş
+   (GERİ1, docs/03-ENTEGRASYON.md §4g) o göçün üstünden açık kalır; silme, ad değiştirme, veri değiştirme ya da zorunlu
+   sütun dönüşü o göçten öncesine kapatır (`tests/geri-donus.test.ts` bugünkü göçlerin hepsini uyumlu bekler: böyle bir göç
+   yazan testi bilerek değiştirir).
 10. Commit öncesi: `npm run typecheck && npm test`. Arayüze dokunduysan ayrıca `npm run build && npm run e2e`
     (telefon, küçük telefon, dikey ve yatay tablet, bilgisayar, küçük ve dokunmatik kasa bilgisayarı, yatay telefon ve
     koyu temada tarama ve akışlar; 44 px altı hedef, yatay taşma, kırpılan ya da ulaşılamayan düğme hata sayılır).

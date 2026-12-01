@@ -289,6 +289,12 @@ function takeRequest() {
     updater.requestNow({ force: false }).catch((e) => log(`[güncelleme] istek işlenemedi: ${e instanceof Error ? e.message : e}`));
     return;
   }
+  // Önceki sürüme bilinçli dönüş (GERİ1): sunucu denetleyip yazar (Yönetim › Ayarlar ve yedek ya da AsilPOS Uzaktan)
+  if (req.donus && Number.isInteger(req.donus.build)) {
+    log(`[bekçi] önceki sürüme dönüş isteği: ${req.donus.surum ?? ''} (${req.donus.build})`);
+    updater.requestNow({ donus: { build: req.donus.build, surum: String(req.donus.surum ?? '') } }).catch((e) => log(`[güncelleme] dönüş işlenemedi: ${e instanceof Error ? e.message : e}`));
+    return;
+  }
   log(`[bekçi] elle güncelleme isteği${req.simdi === true ? ' (şimdi kur)' : ''}`);
   updater.requestNow({ force: req.simdi === true }).catch((e) => log(`[güncelleme] istek işlenemedi: ${e instanceof Error ? e.message : e}`));
 }

@@ -41,6 +41,28 @@ Son güncelleme: 1 Aralık 2026.
   Kural `AGENTS.md` › Sürüm ve sürüm notları. Göç yok. Test: `tests/surum.test.ts`. Geri alma: squash geri alınır; sürüm
   0.3.0'a döner, güncelleme kararı etkilenmez.
 
+- **1 Aralık 2026: AsilPOS 0.5.0, önceki sürüme bilinçli dönüş: kasadan ve Uzaktan'dan, denetimli ve yedekli (GERİ1, PR
+  açık; birleşmedi).** Sahip (1 Ara 14:30): "Daha önceki sürüme de inebilsin; kasa da bunu yapsın, Uzaktan da yapılabilsin."
+  MO-51a kazara inmeyi kapatır; bu iş bilerek başlatılan dönüşü ekler (yalnız güncelleyicinin `donus` isteği "daha eski"
+  denetimini aşar; MO-51a'nın kip engeli dönüşte de geçerli). **Kanal** her main derlemesinde `surumler.json` yazar: bu
+  derleme ve canlı kanaldaki önceki derlemeler (en çok 10, GitHub Releases'teki son 10 kuralıyla aynı), yükleri özetiyle
+  doğrulanıp kanalda yeniden konur (GitHub'a bağlı değil); her birinin bildiği son göç (`goc`) ve depodaki göçlerin ileri
+  uyumu (`gocler`; bugünkü 29 göçün hepsi uyumlu). **Denetimler** (`shared/surum-donusu.ts`, kasa ve Uzaktan aynı): gün
+  kapalı; veritabanının son göçüyle hedef arasındaki göçler ileri uyumlu (değilse nedeniyle ret); menü kipi panel/karma iken
+  kipi bilmeyen sürüme ret (kipi kendiliğinden `site`ye almak menünün kaynağını değiştirir: güvenli olan ret, yol yazılır);
+  sabitleme tutulabilir (hedef biliyor ya da Merkez'e bağlı). **Kasada** Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme ›
+  "Önceki sürüme dön" (patron, yönetici; neden zorunlu): adlı yedek (`surum-donusu-oncesi`, alınamazsa ret), sabitleme
+  (`guncelleme/sabit.json`), denetim kaydı, güncelleyiciye istek; Merkez'e bağlı kasada istek Merkez sabitlemeyi aldıktan
+  sonra (dönülen eski sürümü Merkez'in hedefi tutar). "Sürümü sabitle" / "Sabitlemeyi kaldır"; sabitken "Şimdi güncelle"
+  reddedilir. **Uzaktan:** Kasa sekmesinde "Sürüm" kartı, `surum.donus` komutu (yalnız sahip, kasa bağlıyken, 30 dk ömür),
+  Merkez satırında "0.4.1 sürümüne dönüldü" ve "Sabitlemeyi kaldır". Nabza iki alan (`sabit`, `gocSon`); yeni düzenli istek
+  ve Upstash komutu yok. **Sınır:** listeye önceki sürümler bu işin ilk üretim derlemesinden itibaren birikir (ilk gün
+  0.4.1'e dönülebilir); 0.4.1'den eski sürüme dönülemez. Sabitlemeyi bilmeyen 0.4.1'e dönülen kasada kasadaki "Şimdi
+  güncelle" sabitlemeyi aşar (bilerek basılan düğme; yeni sürüm açılınca sabitlemeyi kaldırır). Belge: `docs/03-ENTEGRASYON.md`
+  §4g, `docs/07-UZAKTAN-ERISIM.md`, `docs/UZAKTAN-YONETIM.md`. Test: `tests/geri-donus.test.ts`,
+  `tests/geri-donus-kasa.test.ts`. Göç yok. Geri alma: squash geri alınır; kanal listeyi yazmayı bırakır, sabitlemesi kalan
+  kasa yoksa hiçbir şey değişmez (sabit kasada önce "Sabitlemeyi kaldır").
+
 - **1 Aralık 2026: AsilPOS 0.4.1, menüsü panelden gelen kasa o kipi bilmeyen sürüme inmez (MO-51a, PR açık; birleşmedi).**
   Tamlık denetiminde bulundu (K4'ün "Kalan (1)"i; GEÇİŞ Marina'nın önkoşulu). **Kip `site` iken (bugün her şube) hiçbir
   karar değişmez.** Kip `karma` ya da `panel` iken (ya da gün kapanınca öyle olacakken) kipi bilmeyen derleme kurulmaz:
@@ -62,7 +84,7 @@ Son güncelleme: 1 Aralık 2026.
   kaynağı", `tests/kontrol-bulut.test.ts`. Geri alma: squash geri alınır (alanlar yalnız eklemeydi; kayıt dosyası zararsız durur). Doğrulanmadı: gerçek
   Windows kasasında kurulum dosyasının reddi (Windows CI kip kaydı olmadan kurar).
 
-- **1 Aralık 2026: AsilPOS 0.5.0, sitesiz kurulum (DS-2, Ş-E9 kasa payı; PR açık, birleşmedi).** Tasarım lafmaliyet
+- **1 Aralık 2026: AsilPOS 0.6.0, sitesiz kurulum (DS-2, Ş-E9 kasa payı; PR açık, birleşmedi).** Tasarım lafmaliyet
   `docs/planlar/disariya-satis.md` §1 (K-2, K-3, K-5, K-7, K-8, K-9, K-15), §5 DS-2 ve R-1; panel payı DS-1 (#266) kurulum
   yanıtına üst düzeyde `site` ve `kip` ekledi. **Sıra kararı (R-1): seçenek 2.** Tohum bugünkü gibi ilk açılışta koşar ve
   yazdığı satırların kimliklerini `kurulum.tohum`'a kaydeder; kurulum yanıtı (kod ya da Yönetim konsolu hesabıyla bağlama)

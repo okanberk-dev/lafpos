@@ -7,22 +7,25 @@
 // (surumler.mjs) bulunur; güncelleyici (guncelle.mjs) bunlarla doğrular. Aynı sunucu kodu zaten açık demoda (/demo).
 // Yanına siteden kurulumun web kurucusu AsilPOS-Kur.cmd yazılır (web-kurucu.mjs); aynı baytlarla eski adıyla da
 // (LafPOS-Kur.cmd): ladmin'in şube kurucusu ve eski bağlantılar o adresi okur (shared/eski-adlar.ts ESKI_WEB_KURUCU).
+// Yanına sürüm listesi surumler.json (GERİ1, surum-gecmisi.mjs): bu derleme ve canlı kanaldaki önceki derlemeler (en çok
+// 10) yükleriyle; kasa ve AsilPOS Uzaktan önceki sürüme bilinçli dönüşü buradan seçer.
 // Kullanım: node scripts/kasa/windows/kurulum/kanal.mjs   (dist/web'in kendisi önce derlenmiş olmalı)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { filesOf, zipFiles } from './arsiv.mjs';
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI } from './guncelle.mjs';
 import { buildInfo, ROOT, sqliteVersion, stageApp } from './paket.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, sqliteSha256 } from './surumler.mjs';
+import { changelogOzeti, gecmisKaynagi, gocDuzeyiOf, goclerOf, LISTE_DOSYASI, listeBirlestir, oncekiSurumler } from './surum-gecmisi.mjs';
 import { OLD_WEB_INSTALLER_NAME, WEB_INSTALLER_NAME, webInstaller } from './web-kurucu.mjs';
 
 const OUT = join(ROOT, 'dist/web/guncelleme');
 
 /** Kanalın manifesti (saf; guncelle.mjs parseManifest okur) */
-export function manifestFor({ build, commit, version, zip, sqlite, not = null }) {
+export function manifestFor({ build, commit, version, zip, sqlite, not = null, goc = null }) {
   return {
     v: 1,
     build,
@@ -37,6 +40,11 @@ export function manifestFor({ build, commit, version, zip, sqlite, not = null })
     // Kip yetenek seviyesi: kip `site` değilken kasadakinden düşük seviyeli derleme kurulmaz (kipi değiştiren PR geri
     // alınınca seviye düşer; liste aynı kalsa da)
     menuKipSeviyesi: MENU_KIP_SEVIYESI,
+    // Bu derlemenin bildiği son göç (GERİ1): önceki sürüme dönüşte veritabanı uyumu buna göre denetlenir
+    ...(goc ? { goc } : {}),
+    // Sürüm sabitlemesini ve önceki sürüme dönüşü bilen güncelleyici (0.5.0 ve sonrası): dönülen bu sürüm otomatik
+    // güncellemeyi kendisi tutar (bilmeyen eski sürümü Merkez'in hedefi tutar)
+    sabitleme: 1,
     node: { version: NODE_VERSION, abi: NODE_ABI, sha256: NODE_SHA256 },
     sqlite: { version: sqlite, sha256: sqliteSha256(sqlite) },
   };
@@ -73,11 +81,12 @@ async function main() {
     const appDir = join(tmp, 'app');
     const meta = await stageApp({ appDir, webDir: web, ...info });
     const zip = zipFiles(filesOf(appDir));
-    const manifest = manifestFor({ ...info, version: meta.version, zip, sqlite, not: changeNote() });
+    const manifest = manifestFor({ ...info, version: meta.version, zip, sqlite, not: changeNote(), goc: gocDuzeyiOf(join(ROOT, 'drizzle')) });
     rmSync(OUT, { recursive: true, force: true });
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, manifest.app.file), zip);
     writeFileSync(join(OUT, 'surum.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    await surumListesiYaz(manifest);
     // Siteden kurulum (AsilPOS Uzaktan › İndir): aynı derlemenin özetleriyle anahtarsız web kurucusu (web-kurucu.mjs)
     const kurucu = webInstaller({ manifest });
     writeFileSync(join(OUT, WEB_INSTALLER_NAME), kurucu);
@@ -86,6 +95,27 @@ async function main() {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/**
+ * surumler.json (GERİ1): bu derleme ve canlı kanaldaki önceki derlemeler, yükleri yanında. Canlı kanal okunamazsa yalnız
+ * bu derleme listelenir: kanal yine yayımlanır (dönüş o derlemeden sonra yeniden birikir)
+ */
+async function surumListesiYaz(manifest) {
+  const changelog = existsSync(join(ROOT, 'CHANGELOG.md')) ? readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8') : '';
+  const ozet = (m) => changelogOzeti(changelog, m.version);
+  const base = gecmisKaynagi();
+  let onceki = [];
+  if (base) {
+    const r = await oncekiSurumler({ base, currentBuild: manifest.build });
+    for (const u of r.uyarilar) console.warn(`! Sürüm listesi: ${u}`);
+    for (const [file, buf] of r.yukler) writeFileSync(join(OUT, file), buf);
+    onceki = r.kayitlar;
+  }
+  const surumler = listeBirlestir({ ...manifest, ozet: ozet(manifest) }, onceki.map((m) => ({ ...m, ozet: Array.isArray(m.ozet) && m.ozet.length ? m.ozet : ozet(m) })));
+  const liste = { v: 1, uretildi: new Date().toISOString(), surumler, gocler: goclerOf(join(ROOT, 'drizzle')) };
+  writeFileSync(join(OUT, LISTE_DOSYASI), `${JSON.stringify(liste, null, 2)}\n`);
+  console.log(`✓ dist/web/guncelleme/${LISTE_DOSYASI} · ${surumler.length} sürüm${base ? '' : ' (önceki sürümler yalnız üretim derlemesinde eklenir)'}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('kanal.mjs')) await main();
