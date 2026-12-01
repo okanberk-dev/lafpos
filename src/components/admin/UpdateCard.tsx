@@ -8,12 +8,13 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
 
 type UpdateState = 'guncel' | 'indiriliyor' | 'bekliyor' | 'kuruluyor' | 'geri-dondu' | 'hata' | 'kapali';
 interface UpdateData {
-  installed: { version: string; build: number | null };
+  installed: { version: string; build: number | null; commit?: string | null };
   status: {
     durum: UpdateState;
     mesaj: string;
@@ -128,7 +129,7 @@ export function UpdateCard() {
             </Notice>
           )}
           <DefRow label="Kurulu sürüm">
-            {d.installed.version || 'Bilinmiyor'}
+            {surumEtiketi(d.installed.version, d.installed.commit)}
             {buildDate(d.installed.build) && <span className="font-normal text-[var(--admin-text-mute)]"> · {buildDate(d.installed.build)}</span>}
           </DefRow>
           {st ? (

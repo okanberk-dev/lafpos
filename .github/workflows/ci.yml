@@ -80,3 +80,25 @@ jobs:
             exit 1
           fi
           echo "İz yok."
+
+  # Sahibin kuralı (AGENTS.md › Sürüm): kullanıcıya dönük her PR sürümü artırır ve CHANGELOG.md'ye satır ekler. Yalnız
+  # PR'da koşar; src/, server/, shared/ ya da api/ değişip package.json sürümü ana daldakinden büyük değilse (ya da
+  # CHANGELOG.md değişmediyse) GitHub'da UYARI yazar. İş düşmez: betik her durumda 0 ile çıkar, ayrıca continue-on-error.
+  # Zorunlu iş değildir (denetim, windows ve iz denetimi dışında).
+  surum-uyarisi:
+    name: sürüm uyarısı
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sürüm artmış mı
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/surum-uyarisi.mjs

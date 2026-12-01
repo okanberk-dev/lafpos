@@ -34,6 +34,15 @@ export function telHref(p: string): string {
   return d ? `tel:+90${d}` : `tel:${p.trim()}`;
 }
 
+/**
+ * Kasanın kendi sürüm etiketi: "AsilPOS 0.4.0 (2ae0a9e)"; commit yoksa (git ile çalışan sunucu) "AsilPOS 0.4.0"; sürüm
+ * bilinmiyorsa "Sürüm bilinmiyor". Yalnız görünüm içindir: güncelleme derleme numarasına bakar, sürüm adına değil
+ */
+export function surumEtiketi(surum: string | null | undefined, commit?: string | null): string {
+  if (!surum) return 'Sürüm bilinmiyor';
+  return commit ? `AsilPOS ${surum} (${commit})` : `AsilPOS ${surum}`;
+}
+
 const buildFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /**
  * Kurulu derleme: sürüm adı ("0.2.0") derlemeler arasında değişmez, hangi derlemenin kurulu olduğunu derleme numarası
