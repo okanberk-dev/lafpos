@@ -62,6 +62,24 @@ Son güncelleme: 1 Aralık 2026.
   kaynağı", `tests/kontrol-bulut.test.ts`. Geri alma: squash geri alınır (alanlar yalnız eklemeydi; kayıt dosyası zararsız durur). Doğrulanmadı: gerçek
   Windows kasasında kurulum dosyasının reddi (Windows CI kip kaydı olmadan kurar).
 
+- **1 Aralık 2026: AsilPOS 0.5.0, sitesiz kurulum (DS-2, Ş-E9 kasa payı; PR açık, birleşmedi).** Tasarım lafmaliyet
+  `docs/planlar/disariya-satis.md` §1 (K-2, K-3, K-5, K-7, K-8, K-9, K-15), §5 DS-2 ve R-1; panel payı DS-1 (#266) kurulum
+  yanıtına üst düzeyde `site` ve `kip` ekledi. **Sıra kararı (R-1): seçenek 2.** Tohum bugünkü gibi ilk açılışta koşar ve
+  yazdığı satırların kimliklerini `kurulum.tohum`'a kaydeder; kurulum yanıtı (kod ya da Yönetim konsolu hesabıyla bağlama)
+  `site: false` derse, kasa deneme modunda ve hiç adisyon, gün, oda oturumu, rezervasyon yokken yalnız o satırlar kalkar:
+  menü boş, tek "Salon" ve 8 masa, karaoke yok; `kip: 'panel'` ise menünün kaynağı kurulumda panel (site ürünü kalmadığı
+  için rapor gerekmez); işletme adı ve fiş başlığı varsayılandaysa şubenin adı, fiş altında site adresi yok. Seçenek 1
+  (menüyü yanıta dek bekletmek) seçilmedi: internetsiz ilk açılışta siteli kasa da menüsüz kalırdı ve Yönetim konsolu
+  hesabıyla bağlama (kodsuz) yine temizlik isterdi. Site bağı olmayan kasada (`siteLinked()`) Online sekmesi, Masalar'ın
+  "Online" işareti, Masa planı'nın QR düğmeleri ve sitedeki masa adı, Site ve Asil paneli ekranının site kartları (ekran ve
+  bölüm adı "Asil paneli") ve Ürünler'in site metinleri görünmez. Tuzla ve Marina (siteli) ve eski panel (alan yok):
+  bugünkü gibi. Belge `docs/03-ENTEGRASYON.md` §4b "Sitesiz kurulum". Göç yok; menü kipi seviyesi değişmedi (kipin anlamı
+  aynı, yalnız kuruluşta yazılıyor). Test: `tests/sitesiz-kurulum*.test.ts` (sahte panelle uçtan uca, siteli ve eski panel
+  satır satır aynı, satış yapmış kasada temizlik yok), e2e `e2e/sitesiz.mjs` (ekranlarda "site", "uygulama", "web",
+  "laffogato" yok). Taramanın kasası siteye bağlı olmadığı için Masa planı QR akışı artık QR'ın görünmediğini dener.
+  **Kalan:** Uzaktan'ın menü metinleri (tasarım U-4) ve kasanın marka işareti (K-6, DS-8) bu PR'da değil; işletme adını
+  panel bugün göndermiyor (`isletme` alanı okunur, gelmezse şubenin adı); satış yapmış sitesiz kasanın site ürünleri DS-3.
+  Geri alma: squash geri alınır (kurulmuş sitesiz kasa menüsüz kalır, menü panelden gelir; siteli kasada iz yok).
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
   fotoğrafı" ve sahibin ipucu (WhatsApp Web'den masaüstüne indirip buradan ya da telefondan Asil yönetim panelinden).

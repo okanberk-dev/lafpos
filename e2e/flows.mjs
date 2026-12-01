@@ -1216,7 +1216,9 @@ export async function runFlows(ctx) {
       },
     ],
     [
-      'Bilgisayarda patron: Masa planı\'nda masaya QR üretir, kart önizlemesi ve adres görünür; kod yenilenince değişir',
+      // Taramanın kasası siteye bağlı değil (LAFFOGATO_URL yok): masa QR'ı sitenin masa adresini bastığı için Masa planı'nda
+      // QR düğmeleri, sitedeki masa adı ve adres görünmez (DS-2, Ş-E9). Kod üretimi ve yenilemesi sunucuda aynı
+      'Bilgisayarda patron: site bağı olmayan kasada Masa planı\'nda QR düğmesi, sitedeki masa adı ve sitenin adresi yok; masa kodu sunucuda üretilir ve yenilenir',
       async () => {
         // Plan ilk bölümle açılır: o bölümün ilk etkin masası
         const floor = await api.call('patron', 'GET', '/admin/floor');
@@ -1225,11 +1227,14 @@ export async function runFlows(ctx) {
         await withPage(ctx, 'bilgisayar', 'patron', async (page) => {
           await go(ctx, page, '/yonetim/masa-plani');
           await page.locator(`[data-table-id="${table.id}"]`).click();
-          await page.getByRole('button', { name: 'QR üret', exact: true }).click();
-          await page.getByRole('img', { name: `${table.name} QR kodu` }).waitFor({ timeout: 8000 });
-          await page.getByText(/^https:\/\/laffogato\.net\/masa\/[0-9A-Z]{10}$/).waitFor();
+          await page.getByRole('heading', { name: table.name, exact: true }).waitFor({ timeout: 8000 });
+          for (const name of ['QR üret', 'Kartı yazdır', 'Masa kartlarını yazdır']) assert((await page.getByRole('button', { name, exact: true }).count()) === 0, `sitesiz kasada "${name}" görünüyor`);
+          assert((await page.getByRole('button', { name: /^Eksik QR/ }).count()) === 0, 'sitesiz kasada "Eksik QR’ları üret" görünüyor');
+          assert((await page.getByText('Sitedeki masa adı').count()) === 0, 'sitesiz kasada sitedeki masa adı görünüyor');
+          assert(!/laffogato\.net/i.test(await page.locator('main').innerText()), 'sitesiz kasada sitenin adresi görünüyor');
           await page.screenshot({ path: `${ROOT}/e2e/out/bilgisayar-patron-masa-qr.png` });
         });
+        await api.call('patron', 'POST', `/admin/tables/${table.id}/qr`, {});
         const boot = await api.call('kasa', 'GET', '/bootstrap');
         const row = boot.tables.find((t) => t.id === table.id);
         assert(/^[0-9A-HJKMNP-TV-Z]{10}$/.test(row?.qrCode ?? ''), `masa kodu üretilmedi: ${row?.qrCode}`);

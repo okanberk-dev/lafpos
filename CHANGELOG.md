@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.5.0 (1 Aralık 2026)
+
+- Sitesi olmayan bir şubeye kurulan kasa L'Affogato'nun menüsü, masa planı ve karaokesi olmadan açılır: tek "Salon" ve 8
+  masa, menü Asil yönetim panelinden gelir; işletme adı ve fiş başlığı şubenin adıdır.
+- Siteye bağlı olmayan kasada online sipariş sekmesi, masa QR'ı ve site kartları görünmez. Tuzla ve Marina'da hiçbir şey
+  değişmez.
+
 ## 0.4.1 (1 Aralık 2026)
 
 - Menüsünü Asil yönetim panelinden alan kasa, bunu bilmeyen eski bir sürüme geçmez: güncelleme, Merkez'den gönderim,

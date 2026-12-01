@@ -204,7 +204,13 @@ export default function IntegrationAdmin() {
       void qc.invalidateQueries({ queryKey: ['sync'] });
     }
   };
-  const header = <PageHeader title="Site ve Asil yönetim paneli" description="Ürünler siteden gelir, satış ve Z Asil yönetim paneline gider" />;
+  // Site kartları yalnız siteye bağlı kasada (sunucunun `siteLinked()`; DS-2, Ş-E9): sitesiz kasada ekran yalnız panelindir
+  const site = !!boot.integrations.laffogatoUrl;
+  const header = site ? (
+    <PageHeader title="Site ve Asil yönetim paneli" description="Ürünler siteden gelir, satış ve Z Asil yönetim paneline gider" />
+  ) : (
+    <PageHeader title="Asil yönetim paneli" description="Menü panelden gelir, satış ve Z panele gider" />
+  );
   if (!data.data)
     return (
       <div className="space-y-4">
@@ -233,6 +239,7 @@ export default function IntegrationAdmin() {
     <div className="space-y-4">
       {header}
       {/* Adres kartın alt başlığında (telefonda başlığa sıkışmaz); sağlığı durum satırları söyler */}
+      {site && (
       <Card title="Site · menü" subtitle={s.menu.linked ? address(boot.integrations.laffogatoUrl) : undefined} actions={<StateBadge h={state.menu} />}>
         <div className="space-y-2">
           {s.menu.linked ? (
@@ -254,8 +261,10 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
+      )}
       {/* Bağlantı kalkmış `panel`deki kasada da: kart sorunu ve geri dönüş düğmesini gösterir */}
       {(s.panelMenu?.bagli || s.panelMenu?.kip === 'panel') && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}
+      {site && (
       <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
@@ -325,15 +334,24 @@ export default function IntegrationAdmin() {
           )}
         </div>
       </Card>
+      )}
       <LafmaliyetCard s={s.lafmaliyet} modpos={s.modpos} badge={<StateBadge h={state.lafmaliyet} />} canSync={canSync} canCost={can('rapor.maliyet')} run={run} busy={busy} />
       <SetupNotes>
-        <p>
-          Kasa bilgisayarının ayarları: site için <code className={CODE}>LAFFOGATO_URL</code> ve <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa o sisteme hiç istek gitmez.
-        </p>
-        <p>
-          Karaoke rezervasyonları sitede <code className={CODE}>{SITE_ANAHTAR_ENV}</code> tanımlıysa ve anahtar aynıysa açılır. Masa QR kodları sitenin <code className={CODE}>PUT /api/panel/tables</code> ucuna gider.
-        </p>
-        <p>Menü ETag ile sorulur; CDN’deki kopya eskiyince istek sitenin veritabanını uyandırır.</p>
+        {site ? (
+          <>
+            <p>
+              Kasa bilgisayarının ayarları: site için <code className={CODE}>LAFFOGATO_URL</code> ve <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa o sisteme hiç istek gitmez.
+            </p>
+            <p>
+              Karaoke rezervasyonları sitede <code className={CODE}>{SITE_ANAHTAR_ENV}</code> tanımlıysa ve anahtar aynıysa açılır. Masa QR kodları sitenin <code className={CODE}>PUT /api/panel/tables</code> ucuna gider.
+            </p>
+            <p>Menü ETag ile sorulur; CDN’deki kopya eskiyince istek sitenin veritabanını uyandırır.</p>
+          </>
+        ) : (
+          <p>
+            Kasa bilgisayarının ayarları: Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa panele hiç istek gitmez.
+          </p>
+        )}
         <p>
           Açılış adımları ve sözleşme: <code className={CODE}>docs/03-ENTEGRASYON.md</code> (Asil yönetim paneli §8).
         </p>
@@ -386,8 +404,15 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
           )}
         </StatusGroup>
         {gecis && <p className="text-xs text-muted">Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken alınmaz, gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir</p>}
-        {panelde && <p className="text-xs text-muted">Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir. Siteden yalnız Tükendi bilgisi ve süt, şurup gibi seçenekler alınır; online sipariş ve masa QR’ı bugünkü gibi</p>}
-        {(cekiyor || m.rapor || m.gecis) && <PanelGecisi m={m} canSync={canSync} />}
+        {panelde && (
+          <p className="text-xs text-muted">
+            {m.site
+              ? 'Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir. Siteden yalnız Tükendi bilgisi ve süt, şurup gibi seçenekler alınır; online sipariş ve masa QR’ı bugünkü gibi'
+              : 'Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir; Tükendi kasada işaretlenir'}
+          </p>
+        )}
+        {/* Kurulumda panel kipinde doğan sitesiz kasada geçiş ve geri dönüş yoktur (DS-2): bölüm yalnız raporu ya da geçişi varsa */}
+        {(m.site ? cekiyor || m.rapor || m.gecis : gecis || m.rapor || m.gecis) && <PanelGecisi m={m} canSync={canSync} />}
       </div>
     </Card>
   );

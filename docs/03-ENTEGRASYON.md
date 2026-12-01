@@ -1615,6 +1615,34 @@ POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı
 5. AsilPOS Uzaktan'a (Merkez) ilk kayıt şubenin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
    harflisi): dükkân bu adla açılır, sahip yine onaylar.
 
+**Sitesiz kurulum (DS-2, 1 Aralık 2026; panel DS-1).** Kurulum kodunun ve Yönetim konsolu hesabıyla bağlamanın
+(`POST {adres}/api/asilpos/acilis/bagla`, §4d) 200 yanıtında üst düzeyde iki alan daha gelir (yalnız ekleme; eski panel
+göndermez, eski kasa yok sayar):
+
+```
+200 { "ok": true, "sube": {…}, "baglanti": {…}, "site": false, "kip": "panel" }
+      site: şube siteye bağlı mı (panel siteBagli); kip: şubenin menü kaynağı (site | karma | panel; okunamazsa yok)
+      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar)
+```
+
+- Tohum ilk açılışta, kod panele verilmeden ÖNCE koşar (`server/index.ts` `seedIfEmpty`) ve her yeni kasaya
+  L'Affogato'nun menüsünü, köşkün masa planını ve karaokeyi yazar; yazdığı satırların kimlikleri `sync_state`
+  `kurulum.tohum`'dadır. Yanıt `site: false` derse (`server/sync/sitesiz-kurulum.ts`, kurulum-kodu.ts `apply` içinden)
+  ve kasa deneme modunda, hiç adisyon, gün, oda oturumu ya da rezervasyon yokken yalnız bu satırlar kaldırılır: menü boş,
+  tek "Salon" bölümü ve 8 masa, karaoke yok; ödeme türleri, istasyonlar, yazıcı ve personel yerinde. Kasada sonradan
+  açılan ürünün kategorisi ve masası olan bölüm kalır. Satış yapmış ya da gerçek kullanıma geçmiş kasada temizlik yapılmaz,
+  neden `sync_state` `kurulum.sitesiz`'e ve denetime (`kurulum.sitesiz`) yazılır (DS-3'ün yolu). Temizlik bir kez.
+- `kip: "panel"` ise ve kasada siteden gelen ürün kalmadıysa menünün kaynağı kurulumda `panel` yazılır (denetimde
+  `menu.kaynak`; rapor ve yeniden etiketleme gerekmez, §4f). Menü panelden gün açıkken gelir (§4e).
+- İşletme adı, adres, fiş başlığı ve fiş altı hâlâ L'Affogato'nun varsayılanıysa şubenin adı (ya da `isletme`) yazılır,
+  adres boşalır, fiş altında site adresi kalmaz; değiştirilmiş ayara dokunulmaz.
+- `site: true` (Tuzla, Marina), alan yok (eski panel) ya da tanınmayan değer: bugünkü gibi, tohum aynen kalır, kip
+  değişmez (`tests/sitesiz-kurulum-siteli.test.ts`).
+- Site bağı olmayan kasada (`siteLinked()`: ayarlarda `LAFFOGATO_URL` yok) site öğeleri görünmez: Siparişler'in Online
+  sekmesi, Masalar'ın "Online" işareti, Masa planı'nın QR düğmeleri, "Sitedeki masa adı" ve sitenin karaoke ücreti,
+  Site ve Asil paneli ekranının iki site kartı (ekranın ve menüdeki bölümün adı "Asil paneli" olur), Ürünler'in site
+  metinleri. Taraması `e2e/sitesiz.mjs`.
+
 **Anahtar değişimi (26 Kasım 2026).** Kurulu kasalar Uzaktan ve site bağlantısını da ladmin'den alır
 (`server/sync/baglanti-dagitim.ts`): 10 dakikada bir `GET {LAFMALIYET_URL}/api/panel/pos/baglanti?sube=<id>&uygulanan=<sürüm>`
 (lafmaliyet anahtarıyla imzalı) → `{ ok, surum, baglanti: { LAFPOS_CLOUD_URL, LAFPOS_CLOUD_SECRET, LAFFOGATO_URL,

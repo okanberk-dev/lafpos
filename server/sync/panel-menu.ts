@@ -194,6 +194,33 @@ export function panelMenuKaydiKipi(): UygulananKip {
 }
 
 /**
+ * Sitesiz kurulumda menünün kaynağı (DS-2; server/sync/sitesiz-kurulum.ts): kurulum yanıtı şubenin siteye bağlı
+ * olmadığını ve kipin `panel` olduğunu söyledi, tohumun site ürünleri kaldırıldı. Kasada siteden gelen ürün yokken
+ * yeniden etiketlenecek satır ve rapor yoktur: kip doğrudan `panel` yazılır (denetim kaydıyla). Kayıt zaten `site`
+ * dışındaysa, tanınmayan kipteyse ya da kasada site ürünü varsa hiçbir şey yapılmaz (bugünkü geçiş yolu). Döner: yazıldı mı
+ */
+export function kurulumdaPaneleAl(now = Date.now()): boolean {
+  const d = oku();
+  if (bilinmeyenKip(d) || kipOf(d) !== 'site') return false;
+  const site = db.select({ n: sql<number>`count(*)` }).from(schema.products).where(eq(schema.products.extSource, 'laffogato')).get();
+  if (Number(site?.n ?? 0) > 0) return false;
+  const fx = new Effects();
+  tx((t) => {
+    yaz({ kip: 'panel', kipAt: now, istenen: 'panel', bekleyen: null, kipHata: null, eksik: [] });
+    fx.audit(t, {
+      action: 'menu.kaynak',
+      entity: 'settings',
+      entityId: 'menu-kaynagi',
+      message: `Menünün kaynağı kurulumda ${PANEL_ADI} oldu: şube siteye bağlı değil, kasada siteden gelen ürün yok; menü panelden gelir`,
+      data: { kip: 'panel', once: 'site', kurulum: true },
+    });
+  });
+  fx.emit({ topic: 'sync', kind: 'panel.menu.kip' });
+  fx.flush();
+  return true;
+}
+
+/**
  * Asil yönetim panelinden gelmiş ürünlerin alanları kasada açık mı: kasa menüyü panelden almıyorsa (kip `site`: panel
  * şubeyi siteye aldı ya da bağlantı kalktı) evet, artık hiçbir eşitleme onları yazmaz, kilit kalsaydı kimse
  * değiştiremezdi (K2 notu b). Kayıttaki kip `panel` iken bağlantı kopsa da (şube seçimi boşaldı, anahtar silindi) hayır
