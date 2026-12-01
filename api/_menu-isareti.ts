@@ -1,7 +1,7 @@
 /**
  * Menü işareti (tetik B; lafmaliyet `docs/planlar/kasa-menu-panelden.md` §3.5, docs/07-UZAKTAN-ERISIM.md §4 "Menü
  * işareti"): Asil yönetim paneli bir şubenin menüsünü yazınca `POST /api/uzaktan/menu-isareti {sube, isaret}` ile haber
- * verir. Bulut değeri dükkânların sürüm hash'ine (`lafpos:surum`, api/uzaktan.ts `VERSIONS_KEY`) `menu:<şube>` alanı olarak
+ * verir. Bulut değeri dükkânların sürüm hash'ine (api/uzaktan.ts `VERSIONS_KEY`) `menu:<şube>` alanı olarak
  * yazar (tek HSET). Kasa canlı özet itmesinde şubesini söyler (`menuSube`); bulut alanı itmenin zaten yaptığı HMGET'e
  * ekler ve yanıta `menu` koyar: kasa yeni işareti görünce panelin menü ucunu koşullu çeker. Okuma için yeni komut yok.
  *
