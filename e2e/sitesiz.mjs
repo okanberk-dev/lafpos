@@ -84,7 +84,7 @@ export async function runSitesiz(browser) {
         `kurulum kodu panele verilmedi ya da tohum kalktı mı (panelin gördüğü: ${fake.seen.join(', ')})`,
       );
       if (boot.sections[0].name !== 'Salon') throw new Error(`bölüm: ${boot.sections[0].name}`);
-      const masalar = boot.tables.filter((t) => t.active);
+      const masalar = boot.tables;
       if (masalar.length !== 8 || masalar.some((t) => t.kind !== 'masa')) throw new Error(`masalar: ${masalar.map((t) => `${t.name}/${t.kind}`).join(', ')}`);
       if (boot.settings.businessName !== 'Kadıköy') throw new Error(`işletme adı: ${boot.settings.businessName}`);
       if (/laffogato/i.test(boot.settings.receiptFooter)) throw new Error(`fiş altı: ${boot.settings.receiptFooter}`);
@@ -108,7 +108,7 @@ export async function runSitesiz(browser) {
           if (path === '/siparisler' && (await page.getByRole('tab', { name: /^Online/ }).count())) bulunan.push('/siparisler: Online sekmesi görünüyor');
           if (path === '/yonetim/masa-plani') {
             if (await page.getByRole('button', { name: /QR/ }).count()) bulunan.push('/yonetim/masa-plani: QR düğmesi görünüyor');
-            const masa = boot?.tables.find((t) => t.active && t.kind === 'masa');
+            const masa = boot?.tables.find((t) => t.kind === 'masa');
             if (masa) {
               await page.locator(`[data-table-id="${masa.id}"]`).click({ timeout: 5000 });
               await page.getByRole('heading', { name: masa.name, exact: true }).waitFor({ timeout: 5000 });
