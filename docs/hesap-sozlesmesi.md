@@ -120,16 +120,21 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 - Kayan nokta artığı yarım kuruşu aşağı düşürmesin diye kuruş cinsinden `max(1e-6, |v| × 100 × 1e-14)` tolerans eklenir
   (işaret yönünde). 1 milyon TL'ye dek bu 1e-6'dır ve bordronun r2'siyle aynıdır; büyük tutarlarda göreli terim
   devreye girer.
-- Bugün `money.ts`'ten yuvarlananlar: motorun kart komisyonu (kasa kartı × şubenin oranı), bordronun yasal ara yuvarlama
-  noktaları ve cari bakiye eşiği. Kartsız ay POS komisyonu (ciro × Ayarlar'daki oran × şubenin banka kartı payı) bilerek
-  yuvarlanmaz: kapanmış aylar ve beyan edilmiş rakamlar bu tutara bağlıdır.
-- Hedef kural (EX1 PR 8–11; ay bazlı hesap kuralı sürümüyle yürürlüğe girer, kapanmış ayların rakamı kapanıştaki kuralla
-  kalır): motorun ürettiği çıktı tutarı (hücrenin hesaplanan değeri, şube-ay POS komisyonu, ciro KDV hariç ve KDV ayrımı:
-  KDV = ciro − net) ve kaydedilen yeni tutar kuruşa yuvarlanır. Toplamlar yuvarlanmış tutarlardan tamsayı kuruşta alınır
-  (`sumKurus`); bir tutarı paylara bölmek en büyük kalan yöntemiyledir (`dagit`; §4'teki `allocate` ile aynı kural), payların
-  toplamı toplama eşittir. `sumKurus` ve `dagit` bugün hazır yardımcılardır; çağıranları sonraki PR'larla bağlanır.
-- Yuvarlanmayan yerler: ara hesaplar (stok, FIFO, ürün maliyeti, devir zinciri), oranlar ve paylar (yalnız gösterimde
-  yuvarlanır) ve elle girilmiş değer.
+- Kural ay bazlı **hesap kuralı sürümüyle** yürürlüğe girer; kapanmış ayların rakamı kapanıştaki kuralla kalır. Sürüm 1
+  (bugünkü ve kapanmış aylar): motorun kart komisyonu (kasa kartı × şubenin oranı), bordronun yasal ara yuvarlama noktaları ve
+  cari bakiye eşiği `money.ts`'ten yuvarlanır; kartsız ay POS komisyonu (ciro × Ayarlar'daki oran × şubenin banka kartı payı)
+  ve Gelir-gider'in öteki hesaplanan hücreleri yuvarlanmaz, kasadan gelen pay 4 ondalıkla saklanıp o payla çarpılır: kapanmış
+  aylar ve beyan edilmiş rakamlar bu tutarlara bağlıdır, bu davranış silinmez.
+- Sürüm 2 (tek kuruş politikası, EX1 PR 9): motorun ürettiği çıktı tutarı kuruşa yuvarlanır: Gelir-gider hücresinin hesaplanan
+  değeri, şube-ay POS komisyonu (kartsız ay dahil), ciro KDV hariç ve KDV ayrımı (KDV = ciro − net, her iki yolda). Elle girilen
+  değer olduğu gibi kalır. Toplamlar (bölüm, gider, kâr, "Tümü" komisyonu) yuvarlanmış tutarlardan tamsayı kuruşta alınır
+  (`sumKurus`): satırların toplamı toplama, bölümlerin toplamı kâra tam eşittir ve "Tümü" şubelerin kuruşlarının toplamıdır.
+  Bir tutarı paylara bölmek en büyük kalan yöntemiyledir (`dagit`; §4'teki `allocate` ile aynı kural), payların toplamı
+  toplama eşittir: Satışlar'ın kartsız ay komisyonu Gelir-gider'in tutarını satırlara ciro payıyla böler, iki sayfa aynı
+  tutarı gösterir. Kasadan türeyen paylar tutarlardan türetilir (Σ banka kartı ÷ Σ ciro); 4 ondalık yalnız gösterimdedir,
+  elle yazılan oran olduğu gibi kalır.
+- Yuvarlanmayan yerler (her sürümde): ara hesaplar (stok, FIFO, ürün maliyeti, devir zinciri, maliyet oranı), oranlar ve paylar
+  (yalnız gösterimde yuvarlanır) ve elle girilmiş değer.
 - Paraşüt UBL ve e-fatura dosyaları kapsam dışıdır: dış sistemin hesabıyla eşleşmek zorundadır.
 - Düz `Math.round` kopyaları sırayla `money.ts`'e taşınır. Rakamı değiştirebilecek her taşıma ay bazlı hesap kuralı
   sürümüyle yürürlüğe girer; kapanmış ayların rakamı kapanıştaki kuralla kalır.
