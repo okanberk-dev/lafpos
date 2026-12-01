@@ -12,7 +12,7 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 
 - Para LafPOS'ta tam sayı kuruştur; hesap yalnız `shared/order-calc.ts` ve `shared/money.ts` ile yapılır.
 - Gün sonu gövdesinde tutarlar TL'dir, iki ondalık (`toTL`). lafmaliyet TL saklar ve iki ondalığa yuvarlar
-  (`round2`). Ekranda iki ondalık gösterilir.
+  (`kurus`, bkz. §12). Ekranda iki ondalık gösterilir.
 - Saat dilimi Europe/Istanbul.
 - Fiyatlar KDV dahildir. KDV oranı satış anında kaleme dondurulur; ürünün oranı sonradan değişse de eski kalem
   değişmez.
@@ -110,3 +110,26 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 - LafPOS günü: Σ `lines[].revenue` = `z.zTotal`. İndirim satırlardan bir daha düşülmez.
 - ModPOS günü: ModPOS ürün listesi indirimden öncedir; Σ liste − indirim = Z.
 - Hiçbir kalem iki kez sayılmaz: "Tümü" şubelerin toplamı ve işletme geneli kalemlerin bir kez toplamıdır.
+
+## 12. Yuvarlama yeri
+
+- Panelde para yuvarlamasının tek yeri `src/lib/money.ts`'tir (kasada tam sayı kuruş: `shared/money.ts`). Yeni yerel
+  yuvarlama yardımcısı yazılmaz; `tests/para-yuvarlama-yasagi.test.ts` bunu denetler.
+- Birim kuruştur (2 ondalık). Yarım kuruş sıfırdan uzağa yuvarlanır: 1,005 → 1,01; −0,125 → −0,13 (bordro, GİB hesabı
+  ve tablo programlarının ROUND'uyla aynı). −0 her zaman 0'dır.
+- Kayan nokta artığı yarım kuruşu aşağı düşürmesin diye kuruş cinsinden `max(1e-6, |v| × 100 × 1e-14)` tolerans eklenir
+  (işaret yönünde). 1 milyon TL'ye dek bu 1e-6'dır ve bordronun r2'siyle aynıdır; büyük tutarlarda göreli terim
+  devreye girer.
+- Bugün `money.ts`'ten yuvarlananlar: motorun kart komisyonu (kasa kartı × şubenin oranı), bordronun yasal ara yuvarlama
+  noktaları ve cari bakiye eşiği. Kartsız ay POS komisyonu (ciro × Ayarlar'daki oran × şubenin banka kartı payı) bilerek
+  yuvarlanmaz: kapanmış aylar ve beyan edilmiş rakamlar bu tutara bağlıdır.
+- Hedef kural (EX1 PR 8–11; ay bazlı hesap kuralı sürümüyle yürürlüğe girer, kapanmış ayların rakamı kapanıştaki kuralla
+  kalır): motorun ürettiği çıktı tutarı (hücrenin hesaplanan değeri, şube-ay POS komisyonu, ciro KDV hariç ve KDV ayrımı:
+  KDV = ciro − net) ve kaydedilen yeni tutar kuruşa yuvarlanır. Toplamlar yuvarlanmış tutarlardan tamsayı kuruşta alınır
+  (`sumKurus`); bir tutarı paylara bölmek en büyük kalan yöntemiyledir (`dagit`; §4'teki `allocate` ile aynı kural), payların
+  toplamı toplama eşittir. `sumKurus` ve `dagit` bugün hazır yardımcılardır; çağıranları sonraki PR'larla bağlanır.
+- Yuvarlanmayan yerler: ara hesaplar (stok, FIFO, ürün maliyeti, devir zinciri), oranlar ve paylar (yalnız gösterimde
+  yuvarlanır) ve elle girilmiş değer.
+- Paraşüt UBL ve e-fatura dosyaları kapsam dışıdır: dış sistemin hesabıyla eşleşmek zorundadır.
+- Düz `Math.round` kopyaları sırayla `money.ts`'e taşınır. Rakamı değiştirebilecek her taşıma ay bazlı hesap kuralı
+  sürümüyle yürürlüğe girer; kapanmış ayların rakamı kapanıştaki kuralla kalır.
