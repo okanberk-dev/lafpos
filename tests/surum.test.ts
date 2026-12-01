@@ -47,7 +47,8 @@ describe('package.json sürümü', () => {
   it('CHANGELOG.md güncel sürümün başlığıyla başlar ve Türkçe sürüm notları taşır', () => {
     const log = readFileSync(new URL('CHANGELOG.md', root), 'utf8');
     expect(log).toMatch(/^# Sürüm notları/);
-    expect(log).toMatch(new RegExp(`^## ${pkg.version.replace(/\./g, '\\.')} \\(\\d{1,2} [A-ZÇĞİÖŞÜa-zçğıöşü]+ 20\\d\\d\\)$`, 'm'));
+    const baslik = log.split('\n').find((l) => l.startsWith(`## ${pkg.version} (`));
+    expect(baslik).toMatch(/^## \d+\.\d+\.\d+ \(\d{1,2} [A-ZÇĞİÖŞÜa-zçğıöşü]+ 20\d\d\)$/);
     expect(log).not.toMatch(/lafmaliyet|ladmin/i); // kullanıcıya görünen metin: "Asil yönetim paneli"
   });
 });
