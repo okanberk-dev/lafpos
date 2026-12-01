@@ -12,7 +12,19 @@ export type MenuKipi = (typeof MENU_KIPLERI)[number];
  * panel o kipi isteyince yetkili kullanıcı "Panele geçişi dene" raporunu görür ve "Panele geç"e basar (gün kapalıyken,
  * engelleyen satır yokken, yedekten sonra). `panel`den `karma`ya dönüş ters etiketlemedir (docs/03-ENTEGRASYON.md §4f)
  */
-export type UygulananKip = 'site' | 'karma' | 'panel';
+export const UYGULANAN_KIPLER = ['site', 'karma', 'panel'] as const;
+export type UygulananKip = (typeof UYGULANAN_KIPLER)[number];
+
+/**
+ * Menü kipi yetenek seviyesi (MO-51a; docs/03-ENTEGRASYON.md §4f "Menü kipini bilmeyen sürüme inilmez"). Kasanın kipleri
+ * uygulama biçimini değiştiren her PR (yeni kip, bir kipin anlamı: site eşitlemesinin daralması, ürün kilidi, ters
+ * etiketleme; `panel.menu` kaydının şeması) bunu **bir artırır**. Kasa kendi seviyesini veri klasörüne
+ * (guncelleme/menu-kipi.json) ve Merkez nabzına yazar, derleme kanala (surum.json `menuKipSeviyesi`); kip `site` değilken
+ * seviyesi kayıttakinden düşük derleme kurulmaz. Böyle bir PR geri alınınca (revert) seviye de kendiliğinden düşer: daha
+ * yeni numaralı ama kipi eski biçimde uygulayan derleme panel kipindeki kasaya gitmez. Güncelleyicinin kopyası
+ * scripts/kasa/windows/kurulum/guncelle.mjs `MENU_KIP_SEVIYESI` (tests/menu-kipi-uyumu.test.ts eşitliğini denetler)
+ */
+export const MENU_KIP_SEVIYESI = 1;
 
 /** "Panele geçişi dene" raporunun satır türleri (tasarım §5.3) */
 export type GecisSatirTuru =

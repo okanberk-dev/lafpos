@@ -2223,33 +2223,53 @@ kurulum dosyaları bunu kendileri de denetler: aşağıda.
 Kip `karma` ya da `panel` iken kasa o kipi bilmeyen bir sürüme geçmez. Güncelleme kararı derleme numarasına bakar
 (`build`, commit zamanı) ve eski derlemeyi zaten kurmaz; ama main'de geri alınan (revert) bir PR **daha yeni numaralı ama
 kipi bilmeyen** bir derleme üretir, elle çalıştırılan eski kurulum dosyası da kaldırılmış kurulumun yerine eski kodu
-koyabilir. Bu yüzden karar derlemenin **kendi beyanına** bakar (tasarım §11.4 son satır, R4):
+koyabilir. Bu yüzden karar derlemenin **kendi beyanına** bakar (tasarım §11.4 son satır, R4). Beyan iki parçadır, çünkü
+kipin adı aynı kalıp anlamı değişebilir (K2'de `panel` panelin sözlüğünde vardı ama kasa onu `site` okuyordu; `panel`
+kipini uygulamak K4'te geldi):
 
-- **Derlemenin beyanı:** kanalın `surum.json`'ında `menuKipleri` (ör. `["site","karma","panel"]`; `kanal.mjs`, güncelleyicinin
-  `MENU_KIPLERI`'nden; `tests/menu-kipi-uyumu.test.ts` listenin `shared/panel-menu.ts` `MENU_KIPLERI` ile aynı olduğunu
-  denetler). Yeni alan yalnız eklemedir: eski güncelleyiciler ve Merkez onu yok sayar. Alan **yoksa** (0.4.1'den önceki
-  derleme) derleme hiçbir kipi bilmez sayılır. Kasaya yeni bir kip gelirse iki liste birlikte büyür.
-- **Kasanın kaydı:** sunucu veri klasörüne `guncelleme/menu-kipi.json` yazar (`{kip, bekleyen, at}`; açılışta ve kip ya da
-  gün kapanınca uygulanacak kip değişince; `server/lib/surum.ts` `writeMenuKipi`, `server/sync/panel-menu.ts`
-  `menuKipiDosyasi`). Gereken kipler kayıttaki kip ile bekleyen kiptir, `site` hariç (`shared/menu-kipi-uyumu.ts`
-  `gerekenKipler`). Dosya yoksa ya da okunamazsa gereken kip yoktur (bugünkü davranış).
-- **Güncelleyici** (`guncelle.mjs` `planUpdate`, `readMenuKipi`): kanaldaki derleme gereken kiplerden birini bilmiyorsa
-  indirmez ve kurmaz; elle "Şimdi güncelle" ve Merkez'in gönderimi de aşamaz. İndirilmiş sürüm kurulmadan hemen önce kayıt
+- **Derlemenin bildiği kipler:** kanalın `surum.json`'ında `menuKipleri` (ör. `["site","karma","panel"]`; `kanal.mjs`,
+  güncelleyicinin `MENU_KIPLERI`'nden). Liste kasanın **uyguladığı** kiplerdir (`shared/panel-menu.ts` `UYGULANAN_KIPLER`,
+  `UygulananKip` ondan türer), panelin isteyebileceği kipler (`MENU_KIPLERI`) değil; `tests/menu-kipi-uyumu.test.ts`
+  ikisinin eşitliğini denetler. Kasaya yeni bir kip gelirse iki liste birlikte büyür, o PR geri alınınca birlikte küçülür.
+- **Kip yetenek seviyesi:** `surum.json` `menuKipSeviyesi` (tam sayı; `shared/panel-menu.ts` `MENU_KIP_SEVIYESI`, güncelleyicide
+  aynı değer, test eşit tutar; bugün 1). **Kasanın kipleri uygulama biçimini değiştiren her PR** (yeni kip; bir kipin
+  anlamı: site eşitlemesinin daralması, ürün kilidi, ters etiketleme; `panel.menu` kaydının şeması) **bu değeri bir
+  artırır** (`AGENTS.md` › Sürüm ve sürüm notları). Kip `site` değilken seviyesi kasadakinden düşük derleme kurulmaz: böyle
+  bir PR geri alınınca seviye kendiliğinden düşer, daha yeni numaralı ama kipi eski biçimde uygulayan derleme panel
+  kipindeki kasaya gitmez (liste aynı kalsa da).
+- Yeni alanlar yalnız eklemedir: eski güncelleyiciler ve Merkez onları yok sayar. `menuKipleri` **yoksa** (0.4.1'den önceki
+  derleme) derleme hiçbir kipi bilmez sayılır; `menuKipSeviyesi` yoksa 0.
+- **Kasanın kaydı:** sunucu veri klasörüne `guncelleme/menu-kipi.json` yazar (`{kip, bekleyen, seviye, at}`; `seviye`
+  çalışan sürümün `MENU_KIP_SEVIYESI`'si; açılışta ve kip ya da gün kapanınca uygulanacak kip değişince;
+  `server/lib/surum.ts` `writeMenuKipi`, `server/sync/panel-menu.ts` `menuKipiDosyasi`). Gereken kipler kayıttaki kip ile
+  bekleyen kiptir, `site` hariç (`shared/menu-kipi-uyumu.ts` `gerekenKipler`). Dosya yoksa ya da okunamazsa gereken kip
+  yoktur (bugünkü davranış); `seviye` yoksa yalnız listeye bakılır.
+- **Karar** (`bilinmeyenKipler`): gereken kip yoksa her derleme uygun. Varsa hedefin seviyesi kayıttakinden düşükse gereken
+  kiplerin hepsi bilinmez sayılır; değilse listede olmayanlar.
+- **Güncelleyici** (`guncelle.mjs` `planUpdate`, `readMenuKipi`): kanaldaki derleme gereken kiplerden birini bilmiyorsa ya da
+  seviyesi düşükse indirmez ve kurmaz; elle "Şimdi güncelle" ve Merkez'in gönderimi de aşamaz. İndirilmiş sürüm kurulmadan hemen önce kayıt
   yeniden okunur (gün içinde geçiş dönemi açıldıysa gün kapanınca kurulmaz). Durumda Türkçe not: "Yeni sürüm 0.4.2 (…)
   kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor, menü bozulmasın diye bu kasaya kurulmaz. Daha yeni bir
   sürüm çıkınca kurulur" (Yönetim › Ayarlar ve yedek, Merkez'de satırın ayrıntısı).
-- **Merkez** (`api/_merkez.ts`): kasa nabızda `gerekenKipler` söyler (eski kasa göndermez: kısıt yok). Kanalın son
-  sürümü bunları bilmiyorsa "Şimdi güncelle" ve "Güncellemeyi gönder" o dükkâna yazmaz (yanıtta `kipEngeli` sayısı),
-  hedef kanalın sonuna taşınmaz (otomatik dükkân kurulu derlemesinde kalır), satır "Güncelleme gönderilmedi" yerine "Son
-  sürüm bu dükkâna gönderilmez" der ve nedeni yazar (`installView` › `kipEngeli`).
-- **Kurulum dosyası** (`asilpos.nsi`, derleme `-DMENU_KIPLERI`) ve **siteden kurulum** (`web-kurucu.ps1`, gömülü ve kanaldan
-  okunan sürümün `menuKipleri`'si): "daha yeni kurulu" denetiminden sonra veri klasöründeki kaydı okur; bilinmeyen kipte
-  kurmadan çıkar (kurulum dosyası çıkış kodu 7, iletiyle; siteden kurulum iletiyle).
+- **Merkez** (`api/_merkez.ts`): kasa nabızda `gerekenKipler` ve `menuKipSeviyesi` söyler (eski kasa göndermez: kısıt
+  yok). Kanalın son sürümü bunları bilmiyorsa (ya da seviyesi düşükse) "Şimdi güncelle" ve "Güncellemeyi gönder" o dükkâna
+  yazmaz (yanıtta `kipEngeli` sayısı), hedef kanalın sonuna taşınmaz (otomatik dükkân kurulu derlemesinde kalır), satır
+  "Güncelleme gönderilmedi" yerine "Son sürüm bu dükkâna gönderilmez" der ve nedeni yazar (`installView` › `kipEngeli`).
+  Engel gönderimden sonra çıktıysa (panel geçiş dönemini sonra açtı) o gönderimin "Gönderildi" adımı gösterilmez.
+- **AsilPOS Uzaktan** › Kasa › "Gün sonu al ve güncelle": aynı karar (`requestUpdateNowFor`). Engel varsa gün sonu yine
+  alınır, güncelleme gönderilmez; `POST /api/kontrol/komut` yanıtı `guncelleme: {sonuc: 'kip', not}` taşır (yalnız
+  ekleme; `istendi` ve `guncel` de) ve panel duyuruda nedeni yazar.
+- **Kurulum dosyası** (`asilpos.nsi`, derleme `-DMENU_KIPLERI` ve `-DMENU_KIP_SEVIYESI`) ve **siteden kurulum**
+  (`web-kurucu.ps1`, gömülü ve kanaldan okunan sürümün `menuKipleri` ve `menuKipSeviyesi`): "daha yeni kurulu"
+  denetiminden sonra veri klasöründeki kaydı okur; bilinmeyen kipte ya da kayıttakinden düşük seviyede kurmadan çıkar
+  (kurulum dosyası çıkış kodu 7, iletiyle; siteden kurulum iletiyle).
 - **Açılış (güvenli kip):** kayıttaki kip bu sürümün tanımadığı bir değerse (kasa daha yeni bir sürümden indirilmiş) kasa
   menüyü hiçbir kaynaktan değiştirmez: site eşitlemesi `panel`deki gibi dar, panel eşitlemesi, bekleyen kip ve "Menüyü
   yeniden siteden al" durur, panelden gelen ürünler kilitli; satış sürer, durum kartı "AsilPOS'u güncelleyin" der.
 
-**Sınırlar (kodla kapatılamaz):** 0.4.1'den önceki sürümler bu denetimleri taşımaz. Onların kurulum dosyası, kurulu
+**Sınırlar (kodla kapatılamaz):** seviye yalnız artırılınca işe yarar: kipin uygulanışını değiştirip `MENU_KIP_SEVIYESI`'yi
+artırmayan PR geri alınırsa denetim onu görmez (kural `AGENTS.md`'de; inceleme yakalar). 0.4.1'den önceki sürümler bu
+denetimleri taşımaz. Onların kurulum dosyası, kurulu
 derleme okunabildiği sürece zaten kurmaz ("daha yeni kurulu"); ama AsilPOS kaldırılıp (veriler kalır) eski bir kurulum
 dosyası çalıştırılırsa ya da main'de bu işi de içine alan bir aralık geri alınırsa denetim yoktur. K2'den önceki sürüm
 `sync_state` › `panel.menu`'yü hiç okumaz (güvenli kipe de giremez). O durumda yol yukarıdakidir: önce kip `karma`, sonra
@@ -2257,7 +2277,8 @@ sürüm; kasada yanlış sürüm açıldıysa "Şimdi güncelle" ile geri gelini
 
 **Testler:** `tests/menu-kipi-uyumu.test.ts` (kuralın iki kopyası, manifest, Merkez, kurulum dosyaları, sunucunun kaydı ve
 güvenli kip), `tests/guncelleme.test.ts` › "menünün kaynağı" (kip `site` iken bugünkü gibi; `panel`/`karma` iken kipi
-bilmeyen derleme reddedilir, bilen kurulur; indirildikten sonra kip değişince kurulmaz).
+bilmeyen ya da seviyesi düşük derleme reddedilir, bilen kurulur; indirildikten sonra kip değişince kurulmaz),
+`tests/kontrol-bulut.test.ts` (Uzaktan'ın "Gün sonu al ve güncelle"si engelde nedeni döner).
 
 ## 5. Sıklık ve bütçe
 

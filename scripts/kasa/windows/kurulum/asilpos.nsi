@@ -35,6 +35,10 @@ SetCompressorDictSize 64
 !ifndef MENU_KIPLERI
   !error "MENU_KIPLERI verilmedi"
 !endif
+; Bu sürümün kip yetenek seviyesi (derle.mjs; guncelle.mjs MENU_KIP_SEVIYESI): kasadaki kayıttan düşükse kurulmaz
+!ifndef MENU_KIP_SEVIYESI
+  !error "MENU_KIP_SEVIYESI verilmedi"
+!endif
 
 ; Klasör ayırıcı: Windows'taki makensis ters bölü ister (STAGE de ters bölülü gelir), macOS ve Linux'takiler düz bölü
 !ifdef NSIS_WIN32_MAKENSIS
@@ -168,10 +172,11 @@ Function .onInit
   ${EndIf}
 
   ; Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json;
-  ; sunucu yazar, kip ve gün kapanınca uygulanacak kip) o kipi bilmeyen sürüm kurulmaz: eski sürüm panelden gelen ürünleri
-  ; yerel sanır, site eşitlemesi ikizlerini açar. Kip `site` iken ya da dosya yoksa (okunamazsa) bugünkü gibi kurulur
+  ; sunucu yazar, kip ve gün kapanınca uygulanacak kip, kurulu sürümün kip seviyesi) o kipi bilmeyen ya da seviyesi
+  ; kayıttakinden düşük sürüm kurulmaz: eski sürüm panelden gelen ürünleri yerel sanır, site eşitlemesi ikizlerini açar.
+  ; Kip `site` iken ya da dosya yoksa (okunamazsa) bugünkü gibi kurulur
   ${If} ${FileExists} "$DATA\guncelleme\menu-kipi.json"
-    nsExec::ExecToStack `"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "try { $$k = Get-Content -LiteralPath '$DATA\guncelleme\menu-kipi.json' -Raw | ConvertFrom-Json; foreach ($$x in @($$k.kip, $$k.bekleyen)) { $$s = [string]$$x; if ($$s -match '^[a-z][a-z0-9-]{0,19}$$' -and $$s -ne 'site' -and (',${MENU_KIPLERI},').IndexOf(',' + $$s + ',') -lt 0) { exit ${KOD_MENU_KIPI} } } } catch { }; exit 0"`
+    nsExec::ExecToStack `"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "try { $$k = Get-Content -LiteralPath '$DATA\guncelleme\menu-kipi.json' -Raw | ConvertFrom-Json; $$v = 0; if ([string]$$k.seviye -match '^[1-9][0-9]{0,5}$$') { $$v = [int]$$k.seviye }; foreach ($$x in @($$k.kip, $$k.bekleyen)) { $$s = [string]$$x; if ($$s -match '^[a-z][a-z0-9-]{0,19}$$' -and $$s -ne 'site' -and ((',${MENU_KIPLERI},').IndexOf(',' + $$s + ',') -lt 0 -or $$v -gt ${MENU_KIP_SEVIYESI})) { exit ${KOD_MENU_KIPI} } } } catch { }; exit 0"`
     Pop $0
     Pop $1
     ${If} $0 == ${KOD_MENU_KIPI}

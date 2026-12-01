@@ -44,17 +44,22 @@ Son güncelleme: 1 Aralık 2026.
 - **1 Aralık 2026: AsilPOS 0.4.1, menüsü panelden gelen kasa o kipi bilmeyen sürüme inmez (MO-51a, PR açık; birleşmedi).**
   Tamlık denetiminde bulundu (K4'ün "Kalan (1)"i; GEÇİŞ Marina'nın önkoşulu). **Kip `site` iken (bugün her şube) hiçbir
   karar değişmez.** Kip `karma` ya da `panel` iken (ya da gün kapanınca öyle olacakken) kipi bilmeyen derleme kurulmaz:
-  derleme bildiği kipleri kanalın `surum.json`'ında `menuKipleri` ile söyler (alan yoksa, yani 0.4.1'den önceki derleme,
-  hiçbirini bilmez); kasa kipini veri klasöründe `guncelleme/menu-kipi.json`'a yazar ve nabızda `gerekenKipler` söyler.
+  derleme uyguladığı kipleri (`menuKipleri`, kasanın `UYGULANAN_KIPLER`'ine bağlı) ve kip yetenek seviyesini
+  (`menuKipSeviyesi`, `MENU_KIP_SEVIYESI`; kipin uygulanışını değiştiren her PR artırır, geri alınınca düşer) kanalın
+  `surum.json`'ında söyler (alan yoksa, yani 0.4.1'den önceki derleme, hiçbirini bilmez); kasa kipini ve kendi seviyesini
+  veri klasöründe `guncelleme/menu-kipi.json`'a yazar, nabızda `gerekenKipler` ve `menuKipSeviyesi` söyler; seviyesi
+  kayıttakinden düşük derleme de kurulmaz.
   Güncelleyici (`planUpdate`; indirilen sürüm kurulmadan önce yeniden bakar; "Şimdi güncelle" ve Merkez de aşamaz), Merkez
-  (istek ve gönderim yazılmaz, hedef taşınmaz, satırda "Son sürüm bu dükkâna gönderilmez" ve Türkçe neden), kurulum dosyası
+  (istek ve gönderim yazılmaz, hedef taşınmaz, satırda "Son sürüm bu dükkâna gönderilmez" ve Türkçe neden), AsilPOS
+  Uzaktan'ın "Gün sonu al ve güncelle"si (gün sonu alınır, güncelleme gönderilmez, duyuru nedeni yazar), kurulum dosyası
   (çıkış kodu 7) ve siteden kurulum reddeder. Açılışta kayıttaki kip tanınmıyorsa kasa güvenli kipte kalır (menü hiçbir
   kaynaktan değişmez, satış sürer, kart "AsilPOS'u güncelleyin" der). Karar derleme numarasıyla değil derlemenin beyanıyla:
   numara eski derlemeyi zaten engelliyor, asıl açık main'de geri alınan PR'ın yeni numaralı ama kipi bilmeyen derlemesi.
-  **Sınır:** 0.4.1'den önceki kurulum dosyası, AsilPOS kaldırılıp (veriler kalır) çalıştırılırsa denetlemez; K2'den önceki
+  **Sınır:** seviye ancak kipin uygulanışını değiştiren PR onu artırdıysa korur (kural `AGENTS.md`; inceleme yakalar);
+  0.4.1'den önceki kurulum dosyası, AsilPOS kaldırılıp (veriler kalır) çalıştırılırsa denetlemez; K2'den önceki
   sürüm güvenli kipe giremez: kural yine "önce kip `karma`, sonra sürüm". Belge: `docs/03-ENTEGRASYON.md` §4f "Menü kipini
   bilmeyen sürüme inilmez". Göç yok. Test: `tests/menu-kipi-uyumu.test.ts`, `tests/guncelleme.test.ts` › "menünün
-  kaynağı". Geri alma: squash geri alınır (alanlar yalnız eklemeydi; kayıt dosyası zararsız durur). Doğrulanmadı: gerçek
+  kaynağı", `tests/kontrol-bulut.test.ts`. Geri alma: squash geri alınır (alanlar yalnız eklemeydi; kayıt dosyası zararsız durur). Doğrulanmadı: gerçek
   Windows kasasında kurulum dosyasının reddi (Windows CI kip kaydı olmadan kurar).
 
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
@@ -427,8 +432,10 @@ Son güncelleme: 1 Aralık 2026.
   dönüşte ürün sayısı, kimlikler, adisyon kalemleri, Z, Ciro ve Ürünler raporu ve gün sonu gövdesi aynı; engelleyen
   satırda geçiş yok, yedek yok; kuru çalıştırma hiçbir şey yazmaz; kasa kendiliğinden geçmez). Geri alma: kasada "Menüyü
   yeniden siteden al" (ters etiketleme) ya da yedek; gerekirse squash geri alınır (kip `panel`deki kasada önce geri
-  dönülür). **Kalan:** (1) kip `panel`deyken eski sürüme inmenin engellenmesi MO-51a ile yapıldı (0.4.1, yukarıda; birleşince
-  bu önkoşul kapanır). (2) **Sahibe soru:**
+  dönülür). **Kalan:** (1) kip `panel`deyken eski sürüme inmenin engellenmesi MO-51a ile yapıldı (0.4.1, yukarıda).
+  Birleşince güncelleyici, Merkez, Uzaktan ve kurulum dosyaları bunu denetler; ama koruma, kipin uygulanışını değiştiren
+  PR'ların `MENU_KIP_SEVIYESI`'yi artırmasına dayanır ve 0.4.1'den önceki kurulum dosyasını kapsamaz. GEÇİŞ Marina'dan
+  önce kural yine: eski sürüme inmeden önce "Menüyü yeniden siteden al". (2) **Sahibe soru:**
   tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu sürümde "Panele geç" ve "Menüyü yeniden siteden al"
   `senkron.yonet` (varsayılanda patron ve yönetici) ve onay penceresiyle, ayrı patron PIN adımı yok. Sahip patron PIN'i
   isterse uçlara `approverPin` ve yalnız patron kuralı eklenir. (3) Geçiş gerçek kasa yedeğinin kopyasında denenmedi

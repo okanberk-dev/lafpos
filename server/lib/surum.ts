@@ -89,6 +89,11 @@ export interface MenuKipiKaydi {
   kip: string;
   /** Gün kapanınca uygulanacak kip; yoksa null */
   bekleyen: string | null;
+  /**
+   * Kasada çalışan sürümün kip yetenek seviyesi (shared/panel-menu.ts MENU_KIP_SEVIYESI): kip `site` değilken seviyesi
+   * bundan düşük sürüm kurulmaz
+   */
+  seviye: number;
 }
 
 /**
@@ -100,7 +105,7 @@ export function writeMenuKipi(k: MenuKipiKaydi, dataDir = env.dataDir, now = Dat
   try {
     mkdirSync(resolve(dataDir, 'guncelleme'), { recursive: true });
     const file = resolve(dataDir, 'guncelleme', 'menu-kipi.json');
-    writeFileSync(`${file}.tmp`, `${JSON.stringify({ kip: k.kip, bekleyen: k.bekleyen, at: new Date(now).toISOString() })}\n`);
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ kip: k.kip, bekleyen: k.bekleyen, seviye: k.seviye, at: new Date(now).toISOString() })}\n`);
     renameSync(`${file}.tmp`, file);
     return true;
   } catch {

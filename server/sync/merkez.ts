@@ -14,6 +14,7 @@ import { kafeFetch, subeAnahtari } from '../lib/kafe-anahtari';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
+import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
 import { underBekci } from './yedek';
 
@@ -399,6 +400,8 @@ export async function merkezBeat(now = Date.now(), ek = false): Promise<boolean>
       // Menünün kaynağı (MO-51a): hedef sürümün bilmesi gereken kipler (`site` iken boş). Merkez bu kipi bilmeyen sürümü
       // bu dükkâna göndermez, nedenini satırda yazar (eski Merkez alanı yok sayar)
       gerekenKipler: panelMenuGerekenKipler(),
+      // Bu sürümün kip yetenek seviyesi: kip `site` değilken Merkez seviyesi bundan düşük sürümü göndermez
+      menuKipSeviyesi: MENU_KIP_SEVIYESI,
       // Elimizdeki geçmiş cironun anı (Merkez yalnız değiştiyse gönderir; shared/gecmis.ts)
       gecmisAt: historyAtForBeat(),
       // Uzaktan yönetim: özetin parmak izi, gerekince özet ve sonuçlar (eski bulut alanı görmez)

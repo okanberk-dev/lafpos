@@ -265,6 +265,8 @@ foreach ($taban in $Kanal) {
         sqliteVersion = [string]$m.sqlite.version; sqliteSha = [string]$m.sqlite.sha256
         # Derlemenin bildiği menü kipleri (MO-51a); alan yoksa hiçbiri
         menuKipleri = (',' + ((@($m.menuKipleri) | Where-Object { $_ -is [string] }) -join ',') + ',')
+        # Kip yetenek seviyesi (alan yoksa 0)
+        menuKipSeviyesi = $(if ([string]$m.menuKipSeviyesi -match '^[1-9][0-9]{0,5}$') { [int]$m.menuKipSeviyesi } else { 0 })
       }
       break
     }
@@ -296,14 +298,17 @@ if ($kuruluDerleme -gt [long]$Surum.build) {
 }
 
 # Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json;
-# sunucu yazar, kip ve gün kapanınca uygulanacak kip) o kipi bilmeyen sürüm kurulmaz (güncelleyicinin kuralı,
-# guncelle.mjs readMenuKipi). Kip `site` iken ya da dosya yoksa (okunamazsa) bugünkü gibi kurulur
+# sunucu yazar, kip ve gün kapanınca uygulanacak kip, kurulu sürümün kip seviyesi) o kipi bilmeyen ya da seviyesi
+# kayıttakinden düşük sürüm kurulmaz (güncelleyicinin kuralı, guncelle.mjs readMenuKipi). Kip `site` iken ya da dosya
+# yoksa (okunamazsa) bugünkü gibi kurulur
 function MenuKipiEngeli {
   try {
     $k = Get-Content -LiteralPath (Join-Path $Veri 'guncelleme\menu-kipi.json') -Raw | ConvertFrom-Json
+    $v = 0
+    if ([string]$k.seviye -match '^[1-9][0-9]{0,5}$') { $v = [int]$k.seviye }
     foreach ($x in @($k.kip, $k.bekleyen)) {
       $s = [string]$x
-      if ($s -match '^[a-z][a-z0-9-]{0,19}$' -and $s -ne 'site' -and ([string]$Surum.menuKipleri).IndexOf(',' + $s + ',') -lt 0) { return $s }
+      if ($s -match '^[a-z][a-z0-9-]{0,19}$' -and $s -ne 'site' -and (([string]$Surum.menuKipleri).IndexOf(',' + $s + ',') -lt 0 -or $v -gt [int]$Surum.menuKipSeviyesi)) { return $s }
     }
   } catch { }
   return $null

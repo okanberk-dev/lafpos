@@ -29,8 +29,9 @@ import { type LicenseRecord, licenseState, normalizeBranchCode, ONLINE_MS, UPDAT
 import { fmtTime } from '../shared/time.js';
 import { HISTORY_FLAG_HASH, type HistoryStore, historyFlag, historyKey, parseHistory, readHistoryStore } from '../shared/gecmis.js';
 import { NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol } from './_kontrol.js';
+import type { GuncellemeIstegiSonucu } from '../shared/kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
-import { bilinmeyenKipler, kipEngeliNotu, kipListesi } from '../shared/menu-kipi-uyumu.js';
+import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 
 export interface Install {
   id: string;
@@ -72,6 +73,11 @@ export interface Install {
    * Kanalın son sürümü bunları bilmiyorsa o sürüm bu dükkâna gönderilmez. Eski kasa alanı göndermez: boş sayılır
    */
   gerekenKipler?: string[];
+  /**
+   * Kasada çalışan sürümün kip yetenek seviyesi (nabızda `menuKipSeviyesi`; shared/panel-menu.ts MENU_KIP_SEVIYESI). Gereken
+   * kip varken kanalın son sürümünün seviyesi bundan düşükse o sürüm gönderilmez. Eski kasa göndermez: 0
+   */
+  menuKipSeviyesi?: number;
 }
 
 /** Güncelleme kanalının son derlemesi (surum.json'dan, kısa değişiklik notuyla) */
@@ -82,6 +88,8 @@ export interface Release {
   not: string | null;
   /** Derlemenin bildiği menü kipleri (surum.json `menuKipleri`); alan yoksa null: menüsü panelden gelen kasaya gitmez */
   menuKipleri?: string[] | null;
+  /** Derlemenin kip yetenek seviyesi (surum.json `menuKipSeviyesi`); alan yoksa 0 */
+  menuKipSeviyesi?: number;
 }
 
 export interface MerkezDeps {
@@ -148,7 +156,7 @@ export async function kurulumAnahtari(redis: MerkezDeps['redis'], id: string): P
 }
 
 /** Nabzın yazdığı alanlar (ayrı anahtar) */
-type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler'>;
+type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi'>;
 
 function merged(raw: string | null | undefined, beat: string | null | undefined): Install | null {
   if (!raw) return null;
@@ -175,12 +183,26 @@ const writeInstall = (deps: Pick<MerkezDeps, 'redis'>, i: Install) => deps.redis
  * gün kapalıyken kurulur, gün açıkken asla (server/sync/merkez.ts takeRemoteUpdate)
  */
 export async function requestUpdateNow(redis: MerkezDeps['redis'], id: string, now: number, release: Release | null, komut: string | null = null): Promise<UpdateAsk | null> {
+  return (await askUpdate(redis, id, now, release, komut))?.ask ?? null;
+}
+
+async function askUpdate(redis: MerkezDeps['redis'], id: string, now: number, release: Release | null, komut: string | null): Promise<{ ask: UpdateAsk; inst: Install } | null> {
   const inst = await readInstall({ redis }, id);
   if (!inst) return null;
   const ask = updateAskFor(inst, release);
-  if (ask !== 'istendi') return ask;
-  await writeInstall({ redis }, { ...inst, guncelleIstek: now, guncelleKomut: komut, ...(release ? { hedef: release.build, gonderildi: now } : {}) });
-  return 'istendi';
+  if (ask === 'istendi') await writeInstall({ redis }, { ...inst, guncelleIstek: now, guncelleKomut: komut, ...(release ? { hedef: release.build, gonderildi: now } : {}) });
+  return { ask, inst };
+}
+
+/**
+ * AsilPOS Uzaktan'ın "Gün sonu al ve güncelle"si (api/uzaktan.ts → api/_kontrol.ts): requestUpdateNow ve sonucu panele;
+ * kanalın son sürümü kasanın menü kipini bilmiyorsa (MO-51a) Merkez satırındaki not da gider, sahip neden güncellenmediğini
+ * görür. Kurulum yoksa null
+ */
+export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string, now: number, release: Release | null, komut: string | null): Promise<GuncellemeIstegiSonucu | null> {
+  const r = await askUpdate(redis, id, now, release, komut);
+  if (!r) return null;
+  return { sonuc: r.ask, not: r.ask === 'kip' && release ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez') : null };
 }
 
 /**
@@ -191,10 +213,11 @@ export type UpdateAsk = 'istendi' | 'guncel' | 'kip';
 
 /**
  * Kanalın son sürümünün bilmediği, kasanın gerektirdiği menü kipleri (MO-51a). Kanal okunamadıysa ya da kasa `site`
- * kipindeyse (eski kasa: alan yok) boş. Sürüm alanı taşımıyorsa (bu işten önceki derleme) hiçbirini bilmez
+ * kipindeyse (eski kasa: alan yok) boş. Sürüm alanı taşımıyorsa (bu işten önceki derleme) hiçbirini bilmez; kip
+ * seviyesi kasadakinden düşükse de (kipi değiştiren PR geri alınmış) hiçbirini kasadaki biçimiyle bilmez
  */
-export function kipEngeliFor(i: Pick<Install, 'gerekenKipler'>, release: Release | null): string[] {
-  return release ? bilinmeyenKipler(i.gerekenKipler, release.menuKipleri ?? null) : [];
+export function kipEngeliFor(i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi'>, release: Release | null): string[] {
+  return release ? bilinmeyenKipler(i.gerekenKipler, release.menuKipleri ?? null, i.menuKipSeviyesi ?? 0, release.menuKipSeviyesi ?? 0) : [];
 }
 
 /**
@@ -203,7 +226,7 @@ export function kipEngeliFor(i: Pick<Install, 'gerekenKipler'>, release: Release
  * null) karar verilemez: istenir, kasa kendisi denetler. Bekleyen isteğin üstüne yeniden istemek serbesttir (Merkez'in
  * düğmesi gün sonuna bağlı isteği bağsız yapar; Merkez'de bekleyen satırın düğmesi zaten kapalı)
  */
-export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler'>, release: Release | null): UpdateAsk {
+export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi'>, release: Release | null): UpdateAsk {
   if (release && i.build != null && i.build >= release.build) return 'guncel';
   return kipEngeliFor(i, release).length ? 'kip' : 'istendi';
 }
@@ -236,7 +259,7 @@ const intOrNull = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v
  * main'e giren PR) hiç kurmaz ve panel de "gönderildi" görürdü. Ona, kurulu derlemeden yeni bir gönderim varken
  * kanalın son derlemesi söylenir: geçişte gönderilen güncelleme kaybolmaz
  */
-export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler'>, release: Release | null): number | null {
+export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi'>, release: Release | null): number | null {
   // Kanalın son sürümü kasanın menü kipini bilmiyor (MO-51a): ona taşınmaz. Başka bir gönderilmiş derleme varsa o kalır
   // (kasa kendisi de denetler), yoksa kasa kurulu derlemesinde kalır
   if (kipEngeliFor(i, release).length) return i.mod !== 'otomatik' && i.hedef != null && i.hedef !== release!.build ? i.hedef : (i.build ?? i.hedef);
@@ -295,8 +318,12 @@ export function installView(i: Install, release: Release | null, now: number) {
     online: i.lastSeen != null && now - i.lastSeen < ONLINE_MS,
     gunAcik: i.gunAcik,
     guncelleme: i.guncelleme ? { durum: String(i.guncelleme.durum), mesaj: String(i.guncelleme.mesaj ?? ''), yeni: i.guncelleme.yeni ?? null, secim: i.guncelleme.secim ?? null, etiket: updateStatusLabel(i.guncelleme), kurulumUyari: i.guncelleme.kurulumUyari ?? null } : null,
-    /** Merkez'den gönderilen güncellemenin adımı (deliveryStatus); gönderim yoksa null */
-    gonderim: deliveryStatus(i),
+    /**
+     * Merkez'den gönderilen güncellemenin adımı (deliveryStatus); gönderim yoksa null. Gönderilen kanalın son sürümüyse
+     * ve o sürüm sonradan dükkânın menü kipini bilmez olduysa (panel geçiş dönemini gönderimden sonra açtı) adım
+     * gösterilmez: kasa o sürümü kurmaz, "Gönderildi" kalıcı olur ve `kipEngeli` notuyla çelişirdi
+     */
+    gonderim: kipler.length && i.hedef === release!.build ? null : deliveryStatus(i),
     lisans: { ...i.lisans, ...lic },
     mod: i.mod,
     hedef: i.hedef,
@@ -452,6 +479,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       kesinHedef: body.kesinHedef === true,
       // Menünün kaynağı (MO-51a); eski kasa göndermez: boş (bugünkü davranış)
       gerekenKipler: kipListesi(body.gerekenKipler) ?? [],
+      menuKipSeviyesi: kipSeviyesi(body.menuKipSeviyesi),
       guncelleme:
         g && typeof g === 'object'
           ? { durum, mesaj: text(g.mesaj, 300) ?? '', yeni: yeni && typeof yeni.surum === 'string' && intOrNull(yeni.build) ? { surum: yeni.surum.slice(0, 40), build: yeni.build as number } : null, ...('secim' in g ? { secim: g.secim === 'simdi' || g.secim === 'gunsonu' ? (g.secim as 'simdi' | 'gunsonu') : null } : {}), kurulumUyari: text(g.kurulumUyari, 300) || null, sonKurulum: isoMs(g.sonKurulum) }

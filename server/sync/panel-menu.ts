@@ -6,6 +6,7 @@ import {
   type GecisRaporu,
   type GecisSatiri,
   MENU_ISARET_DESENI,
+  MENU_KIP_SEVIYESI,
   type MenuKipi,
   menuKaynagiMetni,
   menuKipiOku,
@@ -152,12 +153,13 @@ function yaz(patch: Partial<Durum>): Durum {
 let yazilanKip: string | null = null;
 /**
  * Menünün kaynağını veri klasörüne yazar (guncelleme/menu-kipi.json; MO-51a): bekçinin güncelleyicisi ve kurulum
- * dosyaları kasanın kipini bilmeyen sürümü kurmaz. Kayıttaki kip (panel bağlantısı kalksa da: site eşitlemesinin daralması
- * gibi) ve bekleyen kip. Değişmeyen kayıt yeniden yazılmaz; açılışta bir kez (server/index.ts) ve kip değişince
+ * dosyaları kasanın kipini bilmeyen ya da kip seviyesi bu sürümünkünden (`MENU_KIP_SEVIYESI`) düşük sürümü kurmaz.
+ * Kayıttaki kip (panel bağlantısı kalksa da: site eşitlemesinin daralması gibi), bekleyen kip ve bu sürümün seviyesi.
+ * Değişmeyen kayıt yeniden yazılmaz; açılışta bir kez (server/index.ts) ve kip değişince
  */
 export function menuKipiDosyasi(): void {
   const d = oku();
-  const kayit = { kip: typeof d.kip === 'string' && d.kip ? d.kip.slice(0, 40) : 'site', bekleyen: typeof d.bekleyen === 'string' && d.bekleyen ? d.bekleyen : null };
+  const kayit = { kip: typeof d.kip === 'string' && d.kip ? d.kip.slice(0, 40) : 'site', bekleyen: typeof d.bekleyen === 'string' && d.bekleyen ? d.bekleyen : null, seviye: MENU_KIP_SEVIYESI };
   const json = JSON.stringify(kayit);
   if (json === yazilanKip) return;
   if (writeMenuKipi(kayit)) yazilanKip = json;

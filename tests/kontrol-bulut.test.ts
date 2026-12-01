@@ -819,6 +819,32 @@ describe('uzaktan gün sonu ve güncelleme', () => {
     await sifirla();
   });
 
+  it('kanalın son sürümü kasanın menü kipini bilmiyorsa (MO-51a) gün sonu alınır, güncelleme gönderilmez ve yanıt nedenini söyler', async () => {
+    await sifirla();
+    // Kanalın son sürümü menü kiplerini taşımıyor (bu işten önceki derleme); kasa panel kipinde
+    kanal = { v: 1, version: '0.5.0', build: 2000, date: '2026-11-23T10:00:00.000Z', not: 'Yeni sürüm' };
+    (await api()).resetReleaseCache();
+    await nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()) }, gerekenKipler: ['panel'], menuKipSeviyesi: 1 });
+    const once = { guncelleIstek: kurulum().guncelleIstek, hedef: kurulum().hedef };
+    const sent = await komut(sahip, 'gun.sonu', { not: '' }, { guncelle: true });
+    expect(sent.status).toBe(200);
+    expect(sent.body.guncelleme).toEqual({ sonuc: 'kip', not: expect.stringMatching(/^Kanalın son sürümü 0\.5\.0 menünün Asil yönetim panelinden alınmasını bilmiyor; .*gönderilmez/) });
+    expect(Object.keys(queueOf())).toHaveLength(1);
+    // Güncelleme kaydına dokunulmaz (istek ve hedef yazılmaz)
+    expect({ guncelleIstek: kurulum().guncelleIstek, hedef: kurulum().hedef }).toEqual(once);
+    expect(await merkezSatiri()).toMatchObject({ kipEngeli: expect.stringMatching(/gönderilmez/) });
+    // Kipi bilen sürüm kanala gelince bugünkü gibi istenir
+    kanal = { ...kanal, menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
+    (await api()).resetReleaseCache();
+    await sifirla();
+    await nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()) }, gerekenKipler: ['panel'], menuKipSeviyesi: 1 });
+    const ok = await komut(sahip, 'gun.sonu', { not: '' }, { guncelle: true });
+    expect(ok.body.guncelleme).toEqual({ sonuc: 'istendi', not: null });
+    expect(kurulum()).toMatchObject({ hedef: 2000, guncelleKomut: (ok.body.komut as KontrolGecmisi).id });
+    await nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()) } });
+    await sifirla();
+  });
+
   it('kasaya gitmeden iptal edilen gün sonunun güncelleme isteği de geri alınır; Merkez "Şimdi güncelle" yeniden açık', async () => {
     await sifirla();
     kanal = { v: 1, version: '0.5.0', build: 2000, date: '2026-11-23T10:00:00.000Z', not: 'Yeni sürüm' };

@@ -338,10 +338,21 @@ export interface KomutIstegi {
    */
   guncelle?: boolean;
 }
+/**
+ * "Gün sonu al ve güncelle"de güncelleme isteğinin sonucu (Merkez'in "Şimdi güncelle"siyle aynı karar, api/_merkez.ts
+ * updateAskFor): istendi, kasa zaten en güncel sürümde ya da kanalın son sürümü kasanın menü kipini bilmiyor (`kip`,
+ * MO-51a; gün sonu yine alınır, güncelleme gönderilmez). `not`: `kip` iken nedeni (Merkez satırındaki notla aynı)
+ */
+export interface GuncellemeIstegiSonucu {
+  sonuc: 'istendi' | 'guncel' | 'kip';
+  not: string | null;
+}
 /** `POST /api/kontrol/komut` yanıtı */
 export interface KomutYaniti {
   ok: true;
   komut: KontrolGecmisi;
+  /** Yalnız güncellemeli gün sonunda (eski bulut göndermez) */
+  guncelleme?: GuncellemeIstegiSonucu;
 }
 
 /** `GET /api/kontrol/uyeler` satırı (yalnız sahip görür) */

@@ -3,12 +3,17 @@
  * panelinden alıyorsa (kip `karma` ya da `panel`), o kipi bilmeyen bir sürüme inmez: eski sürüm panelden gelen ürünleri
  * yerel ürün sanar, site eşitlemesi ikizlerini açar ya da fiyatlarını siteyle ezer.
  *
- * Soru her yerde aynı: kasanın gerektirdiği kiplerin hepsini hedef sürüm biliyor mu.
- * - Sürümün bildiği kipler kanalın `surum.json`'ında `menuKipleri` (kanal.mjs; güncelleyicinin `MENU_KIPLERI`'nden). Bu
- *   işten önceki derlemelerde alan yoktur: o derleme hiçbir kipi bilmez sayılır (yalnız `site` kasaya kurulur).
- * - Kasanın gerektirdiği kipler: kayıttaki kip ve gün kapanınca uygulanacak kip, `site` hariç (`gerekenKipler`). Sunucu
- *   onları veri klasöründe `guncelleme/menu-kipi.json`'a yazar (bekçinin güncelleyicisi ve kurulum dosyaları okur) ve
- *   Merkez'e nabızda `gerekenKipler` olarak söyler.
+ * Soru her yerde aynı: kasanın gerektirdiği kiplerin hepsini hedef sürüm biliyor mu, ve onları kasadaki sürüm kadar
+ * yeni biçimiyle mi uyguluyor.
+ * - Sürümün bildiği kipler kanalın `surum.json`'ında `menuKipleri` (kanal.mjs; güncelleyicinin `MENU_KIPLERI`'nden,
+ *   o da kasanın uyguladığı kipler `UYGULANAN_KIPLER`'e bağlı). Bu işten önceki derlemelerde alan yoktur: o derleme
+ *   hiçbir kipi bilmez sayılır (yalnız `site` kasaya kurulur).
+ * - Sürümün kip yetenek seviyesi `surum.json` `menuKipSeviyesi` (shared/panel-menu.ts `MENU_KIP_SEVIYESI`; kipin
+ *   uygulanışını değiştiren her PR artırır, geri alınınca düşer). Liste aynı kalsa da (kip adı değişmedi, anlamı değişti
+ *   ya da onu getiren PR geri alındı) seviyesi kasadakinden düşük derleme kurulmaz. Alan yoksa 0.
+ * - Kasanın gerektirdiği kipler: kayıttaki kip ve gün kapanınca uygulanacak kip, `site` hariç (`gerekenKipler`); ve
+ *   kasada çalışan sürümün seviyesi. Sunucu onları veri klasöründe `guncelleme/menu-kipi.json`'a yazar (bekçinin
+ *   güncelleyicisi ve kurulum dosyaları okur) ve Merkez'e nabızda `gerekenKipler` ve `menuKipSeviyesi` olarak söyler.
  * - Soranlar: güncelleyici (scripts/kasa/windows/kurulum/guncelle.mjs: bağımlılıksızdır, bu kuralın kopyasını taşır;
  *   tests/menu-kipi-uyumu.test.ts ikisinin aynı karar verdiğini denetler), Merkez (api/_merkez.ts), kurulum dosyası
  *   (asilpos.nsi) ve siteden kurulum (web-kurucu.ps1).
@@ -35,9 +40,25 @@ export function kipListesi(v: unknown): string[] | null {
   return out;
 }
 
-/** Hedef sürümün bilmediği gereken kipler. `destek` null: sürüm alanı taşımıyor (bu işten önceki derleme), hiçbirini bilmez */
-export function bilinmeyenKipler(gereken: readonly string[] | null | undefined, destek: readonly string[] | null | undefined): string[] {
-  return (gereken ?? []).filter((k) => !(destek ?? []).includes(k));
+/** Kip yetenek seviyesi (manifestin `menuKipSeviyesi`, kaydın `seviye`si, nabzın `menuKipSeviyesi`): pozitif tam sayı değilse 0 */
+export function kipSeviyesi(v: unknown): number {
+  return Number.isInteger(v) && (v as number) > 0 && (v as number) <= 1_000_000 ? (v as number) : 0;
+}
+
+/**
+ * Hedef sürümün bilmediği gereken kipler. `destek` null: sürüm alanı taşımıyor (bu işten önceki derleme), hiçbirini
+ * bilmez. Gereken kip varken hedefin seviyesi (`hedefSeviye`) kasadakinden (`gerekenSeviye`) düşükse hedef o kiplerin
+ * hiçbirini kasadaki biçimiyle bilmez: hepsi döner. Gereken kip yoksa (kip `site`) seviyeye bakılmaz
+ */
+export function bilinmeyenKipler(
+  gereken: readonly string[] | null | undefined,
+  destek: readonly string[] | null | undefined,
+  gerekenSeviye: unknown = 0,
+  hedefSeviye: unknown = 0,
+): string[] {
+  const g = gereken ?? [];
+  if (g.length && kipSeviyesi(hedefSeviye) < kipSeviyesi(gerekenSeviye)) return [...g];
+  return g.filter((k) => !(destek ?? []).includes(k));
 }
 
 const panelKipleri = (kipler: readonly string[]) => kipler.every((k) => k === 'karma' || k === 'panel');
