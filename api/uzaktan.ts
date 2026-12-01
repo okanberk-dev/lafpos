@@ -2500,6 +2500,7 @@ async function handle(req: Request): Promise<Response> {
       oturum: session,
       gorunum: viewerSession,
       demo,
+      demoSurum: async () => (await latestRelease(url.origin))?.version ?? null,
       dukkan: async () => viewShop(req, await versions()),
       // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
       secilen: shopHeader(req),

@@ -1,8 +1,8 @@
 # Sürüm notları
 
 AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü kasada Yönetim › Ayarlar ve yedek › Sürüm ve
-güncelleme'de, AsilPOS Uzaktan'da şubenin satırında görürsünüz ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa
-numarası). Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
+güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
+("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
 ## 0.4.0 (1 Aralık 2026)
 

@@ -64,8 +64,9 @@ Bu repoda çalışan her ajan ve geliştirici için.
   Birinci hane yalnız sahibin kararıyla. Sürüm tek yerde, `package.json` `version`'dadır; kasa, kurulum dosyası, Merkez ve
   AsilPOS Uzaktan onu oradan okur (`package-lock.json`'ın ilk iki `version` alanı da güncellenir).
 - Aynı PR `CHANGELOG.md`'ye kullanıcının anlayacağı sade Türkçe bir satır ekler (en yeni sürüm üstte; teknik ad, dosya adı
-  ve PR numarası yazılmaz; "lafmaliyet" ve "ladmin" yerine "Asil yönetim paneli"). Aynı sürümde birleşen PR'lar aynı başlığa
-  satır ekler; başlığın tarihi sürümün ilk çıktığı gündür.
+  ve PR numarası yazılmaz; "lafmaliyet" ve "ladmin" yerine "Asil yönetim paneli"). Ana dal sizden önce aynı sürüme çıktıysa
+  sürümü yeniden artırın ve satırı yeni başlığa taşıyın; bir sürüm başlığına yalnız o sürümü artıran PR satır yazar.
+  Başlığın tarihi sürümün çıktığı gündür.
 - Sürüm adı yalnız görünür ve etikettir: güncelleme, kurulum ve Merkez kararı derleme numarasına (`build`, commit zamanı)
   bakar (`planUpdate`, `merkezCap`, `updateAskFor`; `tests/surum.test.ts`). Sürüm adını artırmak güncellemeyi hızlandırmaz
   ve geciktirmez; sürümü artırmayı unutmak da güncellemeyi engellemez.

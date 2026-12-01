@@ -75,6 +75,8 @@ export interface KontrolDeps {
   gorunum?: () => Promise<boolean>;
   /** Kafe bağlanmadan önceki örnek görünüm: örnek veri, işlem yok */
   demo: boolean;
+  /** Örnek görünümde kasanın sürümü: güncelleme kanalının son sürümü (api/_merkez.ts demoInstalls gibi); yoksa ya da okunamazsa örnek sabiti */
+  demoSurum?: () => Promise<string | null>;
   /**
    * Görünümün dükkânı: Merkez kurulum kimliği (Merkez'e bağlı olmayan eski kasa `default`). Yalnız tek kasalı kurulumda
    * hedef olur (en son veri gönderen); birden çok kasada hedef açıkça seçilmelidir (`secilen`, gövdedeki `hedef`)
@@ -590,7 +592,7 @@ export async function kontrol(req: Request, _url: URL, path: string, deps: Kontr
   // Kafe bağlanmadan: örnek gün ve örnek üyeler, işlem yok
   if (deps.demo) {
     if (post) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
-    return json(yol === 'durum' ? demoPanel(now) : { uyeler: demoUyeler(now) });
+    return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
   if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
   const ben = await deps.oturum();
@@ -696,7 +698,10 @@ const DEMO_ANAHTAR =
 const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
-function demoPanel(now: number): KontrolPaneli {
+/** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
+export const DEMO_SURUM = '0.4.0';
+
+export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
   const personel: KontrolPersonel[] = [
     { id: 'ornek-patron', ad: 'Elif Yılmaz', rol: 'patron', renk: '#1f3d2b', aktif: true, indirim: 100, sonGiris: now - 20 * 60 * dk },
@@ -736,7 +741,7 @@ function demoPanel(now: number): KontrolPaneli {
       row('2', 'personel.ekle', komutOzeti('personel.ekle', { ad: 'Deniz Kara', rol: 'garson', pin: '' }, adlar), DEMO_MUDUR, now - 26 * 60 * dk, 'reddedildi', 'Bu PIN başka bir personelde kayıtlı; başka bir PIN seçin', now - 26 * 60 * dk + 4 * dk),
       row('1', 'ayar.servis', komutOzeti('ayar.servis', { mod: 'masa' }, adlar), DEMO_SAHIP, now - 3 * 1440 * dk, 'uygulandi', null, now - 3 * 1440 * dk + 5 * dk),
     ],
-    kasa: { sonGorulme: now - 2 * dk, surum: '0.3.0', build: null, gunAcik: true },
+    kasa: { sonGorulme: now - 2 * dk, surum: surum ?? DEMO_SURUM, build: null, gunAcik: true },
     demo: true,
   };
 }
