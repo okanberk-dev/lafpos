@@ -334,7 +334,7 @@ export interface BootstrapDTO {
    */
   branchName?: string | null;
   /**
-   * AsilPOS öncesi günler (ModPOS ya da önceki kasa programı) varsa kaynağın adı, ilk ve son günü, gün sayısı
+   * AsilPOS öncesi günler varsa kaynağın adı, ilk ve son günü, gün sayısı
    * (`historyBoot`, shared/gecmis.ts). Raporlar seçili dönem bu günleri kapsamıyorsa "Tarih seç'ten aralığı seçin" ipucunu
    * bundan yazar (yeni istek yok). Geçmişi olmayan dükkânda ve eski sunucuda alan yok
    */

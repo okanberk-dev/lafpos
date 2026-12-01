@@ -271,15 +271,13 @@ describe('bağlantı sorusu: modpos alanı bozuk ya da hatalıyken bağlantı ve
 });
 
 describe('elle çekim yetkisizken', () => {
-  it('uç 403; arayüzde düğme kapalı ve neden kapalı olduğu yazar; satırda sonraki deneme', async () => {
+  it('uç 403 (eski kasa ve Uzaktan çağırabilsin diye uç kalır); durum alanı okunur ve sonraki deneme sürer; arayüzde düğme yok (MK4-a)', async () => {
     const r = await h.call<{ code?: string }>('kasa', 'POST', '/sync/lafmaliyet/modpos/pull');
     expect(r.status).toBe(403);
+    // Düğme ve bölüm ekrandan kalktı: Yönetim › Entegrasyon bu uca hiç istek atmaz
     const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
-    expect(page).toContain("'Bu düğme yalnız patron ve yönetici içindir; geçmiş kendiliğinden de iner.'");
-    expect(page).toContain('disabled={!canSync} onClick={() => void run(\'/sync/lafmaliyet/modpos/pull\'');
-    expect(page).toContain('{!canSync && <p className="text-xs text-muted">{MODPOS_YETKI_METNI}</p>}');
-    expect(page).toContain('{next && <span className={DETAIL}>{next}</span>}');
-    // Kasiyer de durumu okur (sonraki deneme dahil)
+    expect(page).not.toMatch(/modpos/i);
+    // Kasiyer de durumu okur (sonraki deneme dahil): çekim arka planda sessizce sürer
     const s = await h.ok<{ modpos: { nextAutoAt: number | null; autoMaxFailures: number } }>('kasa', 'GET', '/sync/status');
     expect(s.modpos).toMatchObject({ autoMaxFailures: 4 });
     expect(typeof s.modpos.nextAutoAt).toBe('number');

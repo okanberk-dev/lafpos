@@ -235,7 +235,7 @@ describe('ModPOS dönemi lafmaliyet\'ten (GET /api/panel/pos/modpos-gunler)', ()
     const before = modposState()!.gunler;
     const t0 = modposState()!.checkedAt + 6 * 60_000;
     ladminAnswer = () => Response.json({ error: 'boom' }, { status: 500 });
-    await expect(pullModposNow({ id: null }, t0)).rejects.toThrow(/ModPOS dönemi alınamadı \(HTTP 500/);
+    await expect(pullModposNow({ id: null }, t0)).rejects.toThrow(/AsilPOS öncesi günler alınamadı \(HTTP 500/);
     expect(modposState()!.gunler).toEqual(before);
     expect(modposStatus()).toMatchObject({ days: 9, error: { message: expect.stringMatching(/HTTP 500/) } });
     ladminAnswer = () => Response.json(ladminBody({ sube: 'tuzla' }));

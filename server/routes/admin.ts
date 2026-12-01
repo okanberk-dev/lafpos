@@ -7,6 +7,7 @@ import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
@@ -1412,7 +1413,8 @@ adminRoutes.get('/audit', (c) => {
     .map((a) => ({ ...a, userName: a.userId ? (names.get(a.userId) ?? null) : null, approverName: a.approverId ? (names.get(a.approverId) ?? null) : null }));
   // Patron paneli yetkilisi maliyeti görmeyebilir: platform ayarının komisyon oranı ona maskelenir
   const sees = seesCommission(user);
-  return c.json(rows.map((a) => auditForViewer(a, sees)));
+  // Eski kayıtlar "ModPOS dönemi" der (MK4-a): satır DB'de aynen kalır, yalnız yanıtta sade gider
+  return c.json(rows.map((a) => auditForViewer({ ...a, message: plainHistoryText(a.message) }, sees)));
 });
 
 /** Tablet ve telefonların bağlanacağı adresler (Yönetim › Ağ ve uzaktan erişim); patron uzaktan da açar */

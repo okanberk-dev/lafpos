@@ -117,6 +117,17 @@ export const HISTORY_MAX_PRODUCTS = 500;
 export const HISTORY_MAX_MONTHS = 14;
 /** lafmaliyet'ten gelen günlerin kaynağı ve `historyReport`'un varsayılanı */
 export const HISTORY_SOURCE = 'ModPOS';
+/**
+ * Geçmiş ciro gününün ekranda görünen tek adı (MK4-a): kaynak adı (`kaynak`, eski kasanın ittiği "ModPOS" dahil) ve önceki
+ * programın Z numarası (`zText`) hiçbir ekranda yazılmaz; veri alanları uyumluluk için aynen kalır
+ */
+export const HISTORY_DAY_LABEL = 'AsilPOS öncesi';
+/**
+ * Kayıtlı eski metin ekrana sade gider: bu sürümden önce yazılmış denetim kayıtları ve son hata iletisi "ModPOS dönemi"
+ * der ("Asil yönetim panelinden ModPOS dönemi çekildi: 12 gün"); satır olduğu gibi durur, yalnız gösterilirken değişir
+ * (MK4-a). Başka "ModPOS" geçen söz de sadeleşir
+ */
+export const plainHistoryText = (s: string): string => s.replace(/mod\s?pos dönemi/gi, 'AsilPOS öncesi günler').replace(/mod\s?pos/gi, HISTORY_DAY_LABEL);
 /** Kaynağı yazılmamış elle yüklenmiş kayıt (`merkez/gecmis`'in varsayılanıyla aynı) */
 export const HISTORY_SOURCE_UNKNOWN = 'Önceki kasa programı';
 /** KDV satırı yüklenmeyen geçmiş günün oranı: kafe satışı %10 */
@@ -440,9 +451,8 @@ export function historySpan(days: { date: string; kaynak?: string; indirimBilinm
 }
 
 /**
- * Açılış verisindeki geçmiş özeti (`BootstrapDTO.history`): kaynak, ilk ve son gün, gün sayısı. Raporlar ekranı seçili dönem
- * AsilPOS öncesini kapsamıyorsa buradan ipucu verir; yeni ağ isteği yok (açılış verisi zaten okunur, Uzaktan'da kasanın
- * özetiyle gelir). Geçmiş yoksa null (alan hiç gönderilmez)
+ * Açılış verisindeki geçmiş özeti (`BootstrapDTO.history`): kaynak, ilk ve son gün, gün sayısı. Alan uyumluluk için
+ * gönderilir (eski kasa ve Uzaktan özeti okur); ekranlar artık ondan ipucu yazmaz (MK4-a). Geçmiş yoksa null (alan hiç gönderilmez)
  */
 export interface HistoryBoot {
   kaynak: string;
@@ -455,29 +465,6 @@ export function historyBoot(store: Pick<HistoryStore, 'kaynak' | 'gunler'> | nul
   const list = (store?.gunler ?? []).map((d) => d.date).sort();
   if (!store || !list.length) return null;
   return { kaynak: store.kaynak, from: list[0]!, to: list[list.length - 1]!, days: list.length };
-}
-
-/**
- * Raporlar'daki ipucu görünür mü: geçmiş var ve seçili dönem onu hiç kapsamıyor, tamamen sonrasında ("Bugün", "Dün",
- * "Bu hafta"…). Elle seçilen aralıkta (Tarih seç) ipucu yok: kullanıcı zaten aralığı seçiyor
- */
-export function historyHintShown(h: HistoryBoot | null | undefined, range: { from: string }, custom: boolean): h is HistoryBoot {
-  return !!h && !custom && range.from > h.to;
-}
-
-const longDate = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-const longDateYear = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
-
-/** "9 Temmuz–28 Kasım" (yıllar farklıysa yıllarıyla); ipucunun ve Tarih seç'in aralığı */
-export function historySpanText(h: Pick<HistoryBoot, 'from' | 'to'>): string {
-  const f = (d: string, withYear: boolean) => (withYear ? longDateYear : longDate).format(new Date(`${d}T12:00:00Z`));
-  const years = h.from.slice(0, 4) !== h.to.slice(0, 4);
-  return `${f(h.from, years)}–${f(h.to, years)}`;
-}
-
-/** Raporlar'ın ipucu: aralık ve kaynağın adı veriden */
-export function historyHintText(h: HistoryBoot): string {
-  return `AsilPOS öncesi günler (${h.kaynak}, ${historySpanText(h)}) için Tarih seç’ten aralığı seçin`;
 }
 
 /**

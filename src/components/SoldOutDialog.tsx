@@ -16,7 +16,7 @@ import { Modal } from './ui/Modal';
 type Tab = 'urun' | 'secenek';
 
 /**
- * Kasadan ve bardan "tükendi" (ModPOS "Ürünü Satışa Kapatma" yetkisi gibi, `urun.tukendi`). Siteden gelen ürün
+ * Kasadan ve bardan "tükendi" (`urun.tukendi` yetkisi). Siteden gelen ürün
  * sitede ve uygulamada da tükenir; internet yokken kasada hemen geçerli olur, site internet gelince güncellenir
  * (shared/tukendi.ts); tükenenler listenin başında. Sitenin kapattığı ürünü ("Sitede satışta değil")
  * yalnız menü yetkisi olan açar: kasiyerde düğmesi yok, sunucu da reddeder. Seçenekler sekmesi (yulaf sütü bitti)

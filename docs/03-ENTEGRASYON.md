@@ -1171,6 +1171,23 @@ Bağlantı sonradan kurulduysa (`enqueueDay` yapılandırma yokken kuyruğa koym
 
 ### 4.5 ModPOS dönemi (lafmaliyet → AsilPOS)
 
+> **Ekranda artık görünmez (MK4-a, 1 Aralık 2026, sahibin isteği: "Uzaktan yönetimde ModPOS ile ilgili uyarılar çıkıyor,
+> onları da kaldır; ModPOS ile ilgili verileri al ve tamamını kaldır").** Bu bölümde anlatılan "ModPOS" etiketi, Tarih seç
+> ipucu, "N gününde bilinmiyor" ve kaynak notları, "dönemi · indirim öncesi" kartının kaynak adı, günlük grafiğin ipucundaki
+> önceki programın Z'si, Ürünler'in "ay ay tutulur, genişletin" notları, Yönetim › Site ve Asil paneli'ndeki "ModPOS dönemi"
+> bölümü ve "ModPOS dönemini çek" düğmesi kasada ve AsilPOS Uzaktan'da kalktı. Geçmiş günler Raporlar'da sıradan geçmiş gün
+> olarak görünür; yalnız günlük grafiğin gün ipucunda sade "AsilPOS öncesi" yazar (`shared/gecmis.ts` `HISTORY_DAY_LABEL`).
+> Bilinmeyen indirim "—" görünür; dönemin ürün listesi "AsilPOS öncesi · indirim öncesi" kartında, dönemi tam kapsamayan
+> aralıkta kart çizilmez (kısmi rakam gösterilmez, ipucu da yazılmaz). Rakamlar, Z zinciri, kıyaslar ve bulut raporları
+> değişmedi. **Değişmeyenler (uyumluluk):** `GET /api/panel/pos/modpos-gunler` istemi, `sync_state` anahtarları
+> (`lafmaliyet.modpos*`, `MODPOS_KEY`), arka plan çekimi (`modposTick`, bağlantı yanıtındaki `modpos.isaret`),
+> `POST /api/sync/lafmaliyet/modpos/pull` ucu (eski kasa ya da Uzaktan çağırabilir; arayüz çağırmaz), `/api/sync/status`'un
+> `modpos` alanı, `BootstrapDTO.history`, gün raporunun `kaynak`, `zText`, `indirimBilinmiyor` alanları ve API
+> yanıtlarındaki `history.kaynak` (eski kasanın ittiği `kaynak: "ModPOS"` bulutta aynen durur; görüntüleme katmanı onu
+> yazmaz). Çekimin hata ve denetim iletileri "AsilPOS öncesi günler" der. Koruma: `tests/modpos-gorunmez.test.ts` (src, api,
+> shared ve server dizgilerinde "ModPOS" geçmez; izin listesi açık ve gerekçeli). Aşağıdaki ekran anlatımları bu nottan
+> önceki durumu tarif eder; veri ve uç anlatımları geçerlidir.
+
 AsilPOS'tan önceki kasa programının (ModPOS) günleri lafmaliyet'ten gelir; sahibin Merkez'e elle yüklediği geçmiş ciro
 (docs/07-UZAKTAN-ERISIM.md "Geçmiş ciro") aynı tarihte bunun yerine geçmez, bu onun yerine geçer.
 

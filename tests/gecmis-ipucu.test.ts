@@ -2,59 +2,37 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { GECMIS_KEY, type HistoryDay, historyBoot, historyHintShown, historyHintText, historySpanText } from '@shared/gecmis';
+import * as gecmis from '@shared/gecmis';
+import { GECMIS_KEY, type HistoryDay, historyBoot } from '@shared/gecmis';
 import { VERCEL_ALANI } from '@shared/eski-adlar';
 import { signedHeaders } from '../server/lib/signature';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { type Harness, startApp } from './harness';
 
 /**
- * Raporlar'da AsilPOS öncesi günler için ipucu (Tuzla, 30 Kasım 2026: dönem "Bugün" iken Temmuz-Kasım görünmüyor sandı).
- * Seçili dönem geçmişi hiç kapsamıyorsa ("Bugün", "Dün", "Bu hafta") ve dükkânın geçmişi (ModPOS) varsa dönem seçicinin
- * altında kapatılamayan bir ipucu: aralık ve kaynağın adı veriden. Veri açılış verisinden (`BootstrapDTO.history`; kasada yerel
- * kayıt, Uzaktan'da kasanın özetiyle): yeni ağ isteği ve Upstash komutu yok. Geçmişi olmayan dükkânda ipucu yok.
+ * Raporlar'da AsilPOS öncesi günler için "Tarih seç" ipucu KALKTI (MK4-a, sahibin 1 Aralık 2026 isteği: "Uzaktan yönetimde
+ * ModPOS ile ilgili uyarılar çıkıyor, onları da kaldır"). Açılış verisindeki geçmiş özeti (`BootstrapDTO.history`) uyumluluk
+ * için gönderilmeye devam eder (eski kasa ve Uzaktan özeti okur; Uzaktan'a ek komut yok), ama ekran ondan hiçbir şey yazmaz.
  */
 const day = (date: string, ciro = 100000): HistoryDay => ({ date, ciro, adisyon: 3, closes: [], pay: [['Nakit', 'cash', ciro, 3]] });
 const MODPOS = [day('2026-07-09'), day('2026-10-30'), day('2026-11-28'), day('2026-07-10')];
 
-describe('geçmiş özeti ve ipucunun kuralı (shared/gecmis.ts)', () => {
+describe('geçmiş özeti (shared/gecmis.ts)', () => {
   it('açılış verisinin özeti: kaynak, ilk ve son gün, gün sayısı; geçmiş yoksa null', () => {
     expect(historyBoot({ kaynak: 'ModPOS', gunler: MODPOS })).toEqual({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', days: 4 });
     expect(historyBoot({ kaynak: 'ModPOS', gunler: [] })).toBeNull();
     expect(historyBoot(null)).toBeNull();
   });
 
-  it('ipucu: geçmişi olan dükkânda dönem geçmişi kapsamıyorsa görünür; kapsıyorsa, Tarih seç iken ve geçmişsizde görünmez', () => {
-    const h = historyBoot({ kaynak: 'ModPOS', gunler: MODPOS })!;
-    // 30 Kasım "Bugün", 1 Aralık "Bu ay"
-    expect(historyHintShown(h, { from: '2026-11-30' }, false)).toBe(true);
-    expect(historyHintShown(h, { from: '2026-12-01' }, false)).toBe(true);
-    // 28 Kasım'ı kapsayan dönem (bu hafta: 23 Kasım) geçmişi gösterir: ipucu yok
-    expect(historyHintShown(h, { from: '2026-11-23' }, false)).toBe(false);
-    expect(historyHintShown(h, { from: '2026-11-28' }, false)).toBe(false);
-    // Tarih seç: kullanıcı aralığı zaten seçiyor
-    expect(historyHintShown(h, { from: '2026-11-30' }, true)).toBe(false);
-    // Geçmişi olmayan dükkân (ve eski sunucu): alan yok
-    expect(historyHintShown(null, { from: '2026-11-30' }, false)).toBe(false);
-    expect(historyHintShown(undefined, { from: '2026-11-30' }, false)).toBe(false);
-  });
-
-  it('ipucu metni: aralık ve kaynağın adı veriden, tarih yazılmaz sabit', () => {
-    expect(historyHintText({ kaynak: 'ModPOS', from: '2026-07-09', to: '2026-11-28', days: 143 })).toBe('AsilPOS öncesi günler (ModPOS, 9 Temmuz–28 Kasım) için Tarih seç’ten aralığı seçin');
-    expect(historyHintText({ kaynak: 'Önceki kasa programı', from: '2026-03-02', to: '2026-04-30', days: 20 })).toBe('AsilPOS öncesi günler (Önceki kasa programı, 2 Mart–30 Nisan) için Tarih seç’ten aralığı seçin');
-    // Yıllar farklıysa yıllarıyla
-    expect(historySpanText({ from: '2025-12-20', to: '2026-02-03' })).toBe('20 Aralık 2025–3 Şubat 2026');
-  });
-
-  it('Raporlar ekranı: ipucu dönem seçicinin altında, kapatma düğmesi yok; "Aralığı aç" Tarih seç aralığını geçmişin ilk gününden bugüne kurar', () => {
+  it('ipucunun işlevleri kalktı; Raporlar ekranı geçmiş özetinden ipucu, "Aralığı aç" düğmesi ya da kaynak adı yazmaz', () => {
+    expect('historyHintShown' in gecmis).toBe(false);
+    expect('historyHintText' in gecmis).toBe(false);
     const page = readFileSync(join(__dirname, '../src/pages/reports/ReportsPage.tsx'), 'utf8');
-    expect(page).toContain('const showHistoryHint = historyHintShown(history, range, period === \'ozel\');');
-    expect(page).toContain('{historyHintText(history)}');
-    expect(page).toContain("setCustom({ from: [history.from, addDays(today, -399)].reduce((a, b) => (a > b ? a : b)), to: today });");
-    expect(page).toContain("setPeriod('ozel');");
-    // Yeni ağ isteği yok: veri açılış verisinden
-    expect(page).toContain('const history = boot.history;');
-    expect(page).not.toMatch(/get<[^>]*>\(['"`]\/(history|gecmis)/);
+    expect(page).not.toMatch(/historyHint|showHistoryHint|openHistory|boot\.history|Aralığı aç|Tarih seç’ten/);
+    // Geçmiş günün ekrandaki adı tek ve sade; kaynak adı ve önceki programın Z'si grafik ipucuna girmez
+    expect(page).toContain('`${fmtShortDate(d.date)} · ${HISTORY_DAY_LABEL}`');
+    expect(page).not.toMatch(/\.zText|d\.kaynak\}|\.kaynak\}/);
+    expect(gecmis.HISTORY_DAY_LABEL).toBe('AsilPOS öncesi');
   });
 });
 
