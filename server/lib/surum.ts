@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { type Sabitleme, sabitlemeOku } from '@shared/surum-donusu';
 import { resolve } from 'node:path';
 import { env, ROOT } from '../env';
 
@@ -54,7 +55,19 @@ export interface UpdateStatus {
   guncellendi: string | null;
   /** Kurulumun kök dosyaları ya da kısayolları yenilenemedi (bekçi, kurulum-yenile.mjs): "Kurulumu yenileyin" */
   kurulumUyari: string | null;
+  /** Son önceki sürüme dönüşün izi (GERİ1; güncelleyici yazar); yoksa null */
+  donus: DonusIzi | null;
 }
+
+/** Güncelleyicinin yazdığı son dönüş: sürüyor, tamam, başarısız (dönülen sürüm açılmadı) ya da reddedildi */
+export interface DonusIzi {
+  build: number;
+  surum: string;
+  at: string | null;
+  durum: 'suruyor' | 'tamam' | 'basarisiz' | 'reddedildi';
+  mesaj: string;
+}
+const DONUS_DURUMLARI = ['suruyor', 'tamam', 'basarisiz', 'reddedildi'] as const;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 
@@ -80,7 +93,46 @@ export function readUpdateStatus(dataDir = env.dataDir): UpdateStatus | null {
     sonIstek: str(raw.sonIstek),
     guncellendi: str(raw.guncellendi),
     kurulumUyari: str(raw.kurulumUyari)?.slice(0, 300) || null,
+    donus: donusIzi(raw.donus),
   };
+}
+
+function donusIzi(v: unknown): DonusIzi | null {
+  const d = v as { build?: unknown; surum?: unknown; at?: unknown; durum?: unknown; mesaj?: unknown } | null;
+  if (!d || typeof d !== 'object' || !Number.isInteger(d.build) || !DONUS_DURUMLARI.includes(d.durum as DonusIzi['durum'])) return null;
+  return { build: d.build as number, surum: (str(d.surum) ?? '').slice(0, 40), at: str(d.at), durum: d.durum as DonusIzi['durum'], mesaj: (str(d.mesaj) ?? '').slice(0, 300) };
+}
+
+// ─── Sürüm sabitleme (GERİ1) ─────────────────────────────────────────────────
+
+/**
+ * Veri klasöründe guncelleme/sabit.json: sabitlenen derleme. Güncelleyici (guncelle.mjs readSabit) ondan yenisini kurmaz;
+ * önceki sürüme dönüşte sunucu yazar ("Sürümü sabitle" de), "Sabitlemeyi kaldır" siler; dönüş kurulmazsa güncelleyici
+ * siler. Nabızla Merkez'e gider: sabitlemeyi bilmeyen eski sürümü Merkez'in hedefi tutar
+ */
+const sabitFile = (dataDir: string) => resolve(dataDir, 'guncelleme', 'sabit.json');
+
+export function readSabit(dataDir = env.dataDir): Sabitleme | null {
+  try {
+    return sabitlemeOku(JSON.parse(readFileSync(sabitFile(dataDir), 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+export function writeSabit(s: Sabitleme, dataDir = env.dataDir) {
+  mkdirSync(resolve(dataDir, 'guncelleme'), { recursive: true });
+  const file = sabitFile(dataDir);
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(s)}\n`);
+  renameSync(`${file}.tmp`, file);
+}
+
+export function clearSabit(dataDir = env.dataDir) {
+  try {
+    rmSync(sabitFile(dataDir), { force: true });
+  } catch {
+    /* tarayıcı demosu */
+  }
 }
 
 /** Kasanın menü kipi (MO-51a): güncelleyicinin ve kurulum dosyalarının okuduğu kayıt */
@@ -119,6 +171,8 @@ export interface UpdateRequest {
   by: string;
   /** Gün açıkken de hemen kur (patron onayladı); değilse gün kapanınca */
   simdi: boolean;
+  /** Önceki sürüme bilinçli dönüş (GERİ1): bu derlemeye dön; denetimleri sunucu yaptı */
+  donus?: { build: number; surum: string };
 }
 
 const requestFile = (dataDir: string) => resolve(dataDir, 'guncelleme', 'istek.json');
@@ -137,7 +191,8 @@ export function writeUpdateRequest(req: UpdateRequest, dataDir = env.dataDir) {
 export function pendingUpdateRequest(dataDir = env.dataDir, now = Date.now()): UpdateRequest | null {
   try {
     const r = JSON.parse(readFileSync(requestFile(dataDir), 'utf8')) as Partial<UpdateRequest>;
-    return typeof r.at === 'number' && now - r.at < 120_000 ? { at: r.at, by: String(r.by ?? ''), simdi: r.simdi === true } : null;
+    if (typeof r.at !== 'number' || now - r.at >= 120_000) return null;
+    return { at: r.at, by: String(r.by ?? ''), simdi: r.simdi === true, ...(r.donus && Number.isInteger(r.donus.build) ? { donus: { build: r.donus.build, surum: String(r.donus.surum ?? '') } } : {}) };
   } catch {
     return null;
   }

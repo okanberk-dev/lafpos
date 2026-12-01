@@ -13,6 +13,7 @@ import { startJobs, stopJobs } from './jobs';
 import { recordRestoreResult } from './sync/yedek';
 import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
 import { menuKipiDosyasi } from './sync/panel-menu';
+import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 
 runMigrations();
@@ -32,6 +33,8 @@ upgradeOptionProfiles();
 menuKipiDosyasi();
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
+// Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)
+acilistaDonus();
 // Kasa bilgisayarı modu: yeni kurulumun işareti (program klasörü yokken kurulan bilgisayar) modu açar; üstüne kurulum ve
 // güncelleme işaret bırakmaz, var olan kasada (Marina) mod kapalı kalır (lib/kasa-bilgisayari.ts)
 const yeniKurulum = yeniKurulumIsaretiniAl();

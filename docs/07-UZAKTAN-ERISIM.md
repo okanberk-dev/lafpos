@@ -308,6 +308,19 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     bildiği kararda kalır; Merkez kapalıysa kanalın son sürümünü izler (eski davranış). Durum "Yeni sürüm … hazır;
     Merkez'den gönderilince kurulacak". Panel satırı kasanın bildirdiği durumu gösterir: "İndiriliyor", "Gün kapanınca
     kurulacak", "Kuruldu", "Sorun çıktı, eski sürüme döndü".
+  - **Önceki sürüme dönüş ve sürüm sabitleme (GERİ1, `docs/03-ENTEGRASYON.md` §4g):** Uzaktan › Kasa › "Sürüm" kartı
+    kanalın son 10 sürümünü (`/guncelleme/surumler.json`, aynı sitenin statik dosyası) kasanın son nabzına göre
+    denetimleriyle gösterir (gün kapalı, veritabanı uyumu, menünün kaynağı, sabitleme). "Bu sürüme dön" (yalnız sahip,
+    kasa bağlıyken; onay penceresinde şube, sürüm, denetimler ve zorunlu neden) var olan komut yoluyla `surum.donus`
+    komutunu kuyruğa koyar (`POST /api/kontrol/komut`; bulut denetimleri önceden yapar, reddederse 409 ve nedeni). Kasa
+    komutu kendi ucuyla uygular (yeniden denetim, adlı yedek, sabitleme, denetim kaydı), sonucu Geçmiş'e gelir; dönüş
+    bitince Merkez satırı ve kart "0.4.1 sürümüne dönüldü" der, kim, ne zaman, neden ipucunda. Nabız yeni iki alan taşır:
+    `sabit` (sabitlenen sürüm; yoksa `null`; alanı hiç göndermeyen eski sürümde Merkez son bildirileni korur) ve `gocSon`
+    (veritabanının son göçü); yanıt `sabit` (Merkez'in tuttuğu sabitleme: kasa dönüşü ancak bunu görünce başlatır) ve
+    `sabitKaldirildi` döner. Sabitken Merkez'in hedefi sabitlenen derlemedir (dönülen eski sürümü de o tutar), "Şimdi
+    güncelle" ve "Güncelleme gönder" o dükkâna gitmez (yanıtta `sabit` sayısı). Merkez'de dükkânın penceresinde ve Uzaktan
+    kartında "Sabitlemeyi kaldır" (`POST /api/merkez/sabit-kaldir` `{id}`, sahip). Yeni düzenli istek ve yeni Upstash
+    komutu yok: nabzın komut sayısı aynı.
   - **Yeni sürüm hazır:** kanalın `surum.json`'u `not` taşır (son commit'in başlığı, squash'ta PR başlığı;
     `kanal.mjs` `changeNote`). Panel gönderilmemiş dükkânları "Bekleyenleri seç" ile seçer.
   - **Bildirim:** güncelleme sorunu (eski sürüme dönüş, hata) yalnız lisansı aktif dükkândan, sabit metinle ("Yeni

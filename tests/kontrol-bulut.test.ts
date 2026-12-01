@@ -52,6 +52,8 @@ const ciphers: string[] = [];
 let araya: ((cmd: string[]) => boolean) | null = null;
 /** Güncelleme kanalının son derlemesi (surum.json); null: kanal okunamıyor (çoğu testte) */
 let kanal: Record<string, unknown> | null = null;
+/** Kanalın sürüm listesi (surumler.json, GERİ1); null: okunamıyor */
+let surumler: Record<string, unknown> | null = null;
 const ENV = ['ASILPOS_CLOUD_SECRET', 'ASILPOS_UYE_EPOSTA', 'ASILPOS_UYE_DAVET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'ASILPOS_UZAKTAN_DEMO', 'ASILPOS_UZAKTAN_PAROLA', 'ASILPOS_UZAKTAN_PAROLA_GEREKLI'];
 const saved: Record<string, string | undefined> = {};
 
@@ -78,6 +80,7 @@ beforeAll(() => {
     }
     // Güncelleme kanalı (Merkez nabzı ve "Şimdi güncelle" sorar): yalnız `kanal` verilince
     if (url === `${ORIGIN}/guncelleme/surum.json` && kanal) return Response.json(kanal);
+    if (url === `${ORIGIN}/guncelleme/surumler.json` && surumler) return Response.json(surumler);
     return new Response('yok', { status: 404 });
   });
 });
@@ -986,5 +989,71 @@ describe('örnek görünümün kasa sürümü', () => {
     expect(DEMO_SURUM).toBe(version);
     expect(demoPanel(Date.now()).kasa!.surum).toBe(version);
     expect(demoPanel(Date.now(), '9.9.9').kasa!.surum).toBe('9.9.9');
+  });
+});
+
+describe('uzaktan önceki sürüme dönüş (surum.donus): bulutun ön denetimi (GERİ1)', () => {
+  const KURULU = 1_796_200_000;
+  const HEDEF = 1_796_100_000;
+  const GOC = 1_764_000_000_000;
+  const surum = (build: number, version: string) => ({ v: 1, build, version, date: '2026-12-01T10:00:00.000Z', menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1, goc: { son: GOC, ad: '0040_ornek' }, sabitleme: 1 });
+  const durumKey = () => `${REDIS_ONEKI}merkez:durum:${kasaId}`;
+  /** Kasanın nabzı: kurulu derleme, gün ve veritabanı düzeyi (bulutun denetimi buna göre) */
+  const kasaNabzi = (gunAcik: boolean) => nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()) }, build: KURULU, gunAcik, gocSon: GOC });
+  const donus = (token: string, build = HEDEF) => komut(token, 'surum.donus', { build, surum: '0.4.1', neden: 'Yeni sürümde fiş sorunu' });
+  beforeEach(async () => {
+    surumler = { v: 1, surumler: [surum(KURULU, '0.5.0'), surum(HEDEF, '0.4.1')], gocler: [{ when: GOC, ad: '0040_ornek', ileriUyumlu: true }] };
+    (await api()).resetReleaseCache();
+    await sifirla();
+  });
+  afterEach(async () => {
+    surumler = null;
+    (await api()).resetReleaseCache();
+    await sifirla();
+  });
+
+  it('denetimler geçince kuyruğa girer; sahip olmayan üye başlatamaz', async () => {
+    await kasaNabzi(false);
+    const y = await donus(yonetici);
+    expect([y.status, y.body.code]).toEqual([403, 'not_allowed']);
+    expect((await donus(izleyici)).status).toBe(403);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    const ok = await donus(sahip);
+    expect(ok.status).toBe(200);
+    expect(ok.body.komut).toMatchObject({ tur: 'surum.donus', durum: 'bekliyor' });
+    expect(Object.keys(queueOf())).toHaveLength(1);
+  });
+
+  it('kasa çevrimdışıyken kasa_cevrimdisi: kuyruğa girmez', async () => {
+    await kasaNabzi(false);
+    store.set(durumKey(), JSON.stringify({ ...JSON.parse(store.get(durumKey())!), lastSeen: Date.now() - 11 * 60_000 }));
+    const r = await donus(sahip);
+    expect([r.status, r.body.code, r.body.error]).toEqual([409, 'kasa_cevrimdisi', 'Kasa şu an çevrimdışı: önceki sürüme dönüş yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+
+  it('kasanın son nabzında gün açıksa donus_engeli (nedeniyle); veritabanı uyumsuzsa da', async () => {
+    await kasaNabzi(true);
+    const gun = await donus(sahip);
+    expect([gun.status, gun.body.code, gun.body.error]).toEqual([409, 'donus_engeli', 'Kasada gün açık: dönüş gün sonundan sonra yapılır']);
+    // Kasanın veritabanı hedefin bilmediği, geri alınamaz bir göçte
+    surumler = { ...surumler!, gocler: [{ when: GOC, ad: '0040_ornek', ileriUyumlu: true }, { when: GOC + 1, ad: '0041_silme', ileriUyumlu: false, neden: 'sütun siliniyor' }] };
+    (await api()).resetReleaseCache();
+    await nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()) }, build: KURULU, gunAcik: false, gocSon: GOC + 1 });
+    const goc = await donus(sahip);
+    expect([goc.status, goc.body.code]).toEqual([409, 'donus_engeli']);
+    expect(goc.body.error).toMatch(/geri alamayacağı değişiklik var \(0041_silme: sütun siliniyor\)/);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+
+  it('listede olmayan derleme not_found; liste okunamazsa no_release', async () => {
+    await kasaNabzi(false);
+    const yok = await donus(sahip, HEDEF - 5);
+    expect([yok.status, yok.body.code]).toEqual([409, 'not_found']);
+    surumler = null;
+    (await api()).resetReleaseCache();
+    const liste = await donus(sahip);
+    expect([liste.status, liste.body.code]).toEqual([503, 'no_release']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
   });
 });

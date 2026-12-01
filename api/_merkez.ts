@@ -32,6 +32,7 @@ import { NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol } from './_kontrol.j
 import type { GuncellemeIstegiSonucu } from '../shared/kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
+import { type Sabitleme, sabitlemeOku, surumAdi } from '../shared/surum-donusu.js';
 
 export interface Install {
   id: string;
@@ -78,6 +79,25 @@ export interface Install {
    * kip varken kanalın son sürümünün seviyesi bundan düşükse o sürüm gönderilmez. Eski kasa göndermez: 0
    */
   menuKipSeviyesi?: number;
+  /**
+   * Kasanın sabitlediği sürüm (GERİ1; nabızda `sabit`): Merkez hedefi o derlemede tutar, "Şimdi güncelle" ve "Güncelleme
+   * gönder" sabit kasaya gitmez. Sabitlemeyi bilmeyen eski sürüm alanı göndermez: son bildirilen korunur (önceki sürüme
+   * dönülen kasa tam da böyledir)
+   */
+  sabit?: Sabitleme | null;
+  /** Uzaktan'ın kaldırdığı sabitlemenin anı (panelin alanı): o anlı sabitleme geçersiz, yanıtta kasaya da söylenir */
+  sabitKaldirildi?: number | null;
+  /** Kasanın veritabanına uygulanmış son göç (nabızda `gocSon`; Uzaktan dönüşün veritabanı uyumunu gösterir) */
+  gocSon?: number | null;
+}
+
+/**
+ * Geçerli sabitleme: kasanın son bildirdiği, Uzaktan'dan kaldırılmamışsa. Eski sürüme dönülen kasa sabitlemeyi
+ * bildirmez; Merkez'deki kayıt kalır ve kaldırılınca biter
+ */
+export function etkinSabit(i: Pick<Install, 'sabit' | 'sabitKaldirildi'>): Sabitleme | null {
+  const s = i.sabit ?? null;
+  return s && i.sabitKaldirildi !== s.at ? s : null;
 }
 
 /** Güncelleme kanalının son derlemesi (surum.json'dan, kısa değişiklik notuyla) */
@@ -156,7 +176,7 @@ export async function kurulumAnahtari(redis: MerkezDeps['redis'], id: string): P
 }
 
 /** Nabzın yazdığı alanlar (ayrı anahtar) */
-type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi'>;
+type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'gocSon'>;
 
 function merged(raw: string | null | undefined, beat: string | null | undefined): Install | null {
   if (!raw) return null;
@@ -202,14 +222,18 @@ async function askUpdate(redis: MerkezDeps['redis'], id: string, now: number, re
 export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string, now: number, release: Release | null, komut: string | null): Promise<GuncellemeIstegiSonucu | null> {
   const r = await askUpdate(redis, id, now, release, komut);
   if (!r) return null;
-  return { sonuc: r.ask, not: r.ask === 'kip' && release ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez') : null };
+  const s = etkinSabit(r.inst);
+  return {
+    sonuc: r.ask,
+    not: r.ask === 'kip' && release ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez') : r.ask === 'sabit' && s ? `Kasanın sürümü sabit (${surumAdi(s)}); güncellemek için önce sabitlemeyi kaldırın` : null,
+  };
 }
 
 /**
- * "Şimdi güncelle"nin sonucu: istendi, kasa zaten en güncel derlemede ya da kanalın son sürümü kasanın menü kipini
- * bilmiyor (`kip`, MO-51a): son ikisinde gönderilmez
+ * "Şimdi güncelle"nin sonucu: istendi, kasa zaten en güncel derlemede, kanalın son sürümü kasanın menü kipini
+ * bilmiyor (`kip`, MO-51a) ya da kasanın sürümü sabit (`sabit`, GERİ1): son üçünde gönderilmez
  */
-export type UpdateAsk = 'istendi' | 'guncel' | 'kip';
+export type UpdateAsk = 'istendi' | 'guncel' | 'kip' | 'sabit';
 
 /**
  * Kanalın son sürümünün bilmediği, kasanın gerektirdiği menü kipleri (MO-51a). Kanal okunamadıysa ya da kasa `site`
@@ -226,8 +250,9 @@ export function kipEngeliFor(i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi
  * null) karar verilemez: istenir, kasa kendisi denetler. Bekleyen isteğin üstüne yeniden istemek serbesttir (Merkez'in
  * düğmesi gün sonuna bağlı isteği bağsız yapar; Merkez'de bekleyen satırın düğmesi zaten kapalı)
  */
-export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi'>, release: Release | null): UpdateAsk {
+export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null): UpdateAsk {
   if (release && i.build != null && i.build >= release.build) return 'guncel';
+  if (etkinSabit(i)) return 'sabit';
   return kipEngeliFor(i, release).length ? 'kip' : 'istendi';
 }
 
@@ -259,7 +284,11 @@ const intOrNull = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v
  * main'e giren PR) hiç kurmaz ve panel de "gönderildi" görürdü. Ona, kurulu derlemeden yeni bir gönderim varken
  * kanalın son derlemesi söylenir: geçişte gönderilen güncelleme kaybolmaz
  */
-export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi'>, release: Release | null): number | null {
+export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null): number | null {
+  // Sürüm sabit (GERİ1): kasa sabitlenen derlemede kalır. Sabitlemeyi bilmeyen eski sürüm (önceki sürüme dönülen kasa)
+  // Merkez'in hedefini üst sınır sayar (guncelle.mjs merkezCap): kanal ilerlese de o derlemeden yenisini kurmaz
+  const sabit = etkinSabit(i);
+  if (sabit) return sabit.build;
   // Kanalın son sürümü kasanın menü kipini bilmiyor (MO-51a): ona taşınmaz. Başka bir gönderilmiş derleme varsa o kalır
   // (kasa kendisi de denetler), yoksa kasa kurulu derlemesinde kalır
   if (kipEngeliFor(i, release).length) return i.mod !== 'otomatik' && i.hedef != null && i.hedef !== release!.build ? i.hedef : (i.build ?? i.hedef);
@@ -337,10 +366,18 @@ export function installView(i: Install, release: Release | null, now: number) {
      * kanaldan düştü (kasa yalnız gönderileni kurar; kanal ilerlediyse yeniden gönderilmeli). Kanalın son sürümü kasanın
      * menü kipini bilmiyorsa bekleyen sayılmaz (gönderilemez; `kipEngeli` nedenini söyler)
      */
-    bekleyen: behind && !kipler.length && targetFor(i, release) !== release!.build,
+    bekleyen: behind && !kipler.length && !etkinSabit(i) && targetFor(i, release) !== release!.build,
     /** Kanalın son sürümü bu dükkânın menü kipini bilmiyor: gönderilmez, satırda bu not (MO-51a); yoksa null */
     kipEngeli: kipler.length ? kipEngeliNotu(release!.version, kipler, 'merkez') : null,
+    /** Sabitlenen sürüm (GERİ1) ve kasa o derlemede mi (önceki sürüme dönüldü); sabit değilse null */
+    sabit: sabitGorunumu(i),
   };
+}
+
+/** Merkez satırındaki ve Uzaktan'daki sabitleme: kim, ne zaman, neden; kasa sabitlenen derlemede çalışıyorsa `donuldu` */
+export function sabitGorunumu(i: Pick<Install, 'sabit' | 'sabitKaldirildi' | 'build'>) {
+  const s = etkinSabit(i);
+  return s ? { ...s, donuldu: i.build === s.build } : null;
 }
 
 /** Kafe bağlanmadan önce panelin örnek satırları (gerçek kurulum değil, salt okunur) */
@@ -480,6 +517,10 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       // Menünün kaynağı (MO-51a); eski kasa göndermez: boş (bugünkü davranış)
       gerekenKipler: kipListesi(body.gerekenKipler) ?? [],
       menuKipSeviyesi: kipSeviyesi(body.menuKipSeviyesi),
+      // Sürüm sabitleme ve veritabanının son göçü (GERİ1). Alan yoksa (eski sürüm) son bildirilen kalır: önceki sürüme
+      // dönülen kasa sabitlemeyi bildirmez, Merkez onu korur
+      sabit: 'sabit' in body ? sabitlemeOku(body.sabit) : (inst.sabit ?? null),
+      gocSon: 'gocSon' in body ? (Number.isSafeInteger(body.gocSon) && (body.gocSon as number) > 0 ? (body.gocSon as number) : null) : (inst.gocSon ?? null),
       guncelleme:
         g && typeof g === 'object'
           ? { durum, mesaj: text(g.mesaj, 300) ?? '', yeni: yeni && typeof yeni.surum === 'string' && intOrNull(yeni.build) ? { surum: yeni.surum.slice(0, 40), build: yeni.build as number } : null, ...('secim' in g ? { secim: g.secim === 'simdi' || g.secim === 'gunsonu' ? (g.secim as 'simdi' | 'gunsonu') : null } : {}), kurulumUyari: text(g.kurulumUyari, 300) || null, sonKurulum: isoMs(g.sonKurulum) }
@@ -511,7 +552,10 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     const kasaGecmisAt = Number.isInteger(body.gecmisAt) ? (body.gecmisAt as number) : null;
     const gecmis = (gecmisAt ?? 0) !== (kasaGecmisAt ?? 0) && 'gecmisAt' in body ? { gecmis: gecmisStore ? { at: gecmisAt, kaynak: gecmisStore.kaynak, gunler: gecmisStore.gunler } : null } : {};
     // `guncelleKomut`: isteğin bağlı olduğu uzaktan gün sonu (eski kasa alanı görmez, isteği hemen işler)
-    return json({ ok: true, ad: next.ad, kod: next.kod ?? null, lisans: next.lisans, mod: next.mod, hedef: targetFor(next, release), guncelleIstek: next.guncelleIstek ?? null, guncelleKomut: next.guncelleKomut ?? null, at: now, ...gecmis, ...(kontrol ? { kontrol } : {}) });
+    // `sabit`: Merkez'in tuttuğu sabitleme (kasa önceki sürüme dönüşü ancak bunu görünce başlatır); `sabitKaldirildi`:
+    // Uzaktan'ın kaldırdığı sabitlemenin anı (kasa kendisindekini kaldırır). Eski kasa ikisini de yok sayar
+    const sabit = etkinSabit(next);
+    return json({ ok: true, ad: next.ad, kod: next.kod ?? null, lisans: next.lisans, mod: next.mod, hedef: targetFor(next, release), guncelleIstek: next.guncelleIstek ?? null, guncelleKomut: next.guncelleKomut ?? null, at: now, sabit: sabit ? { build: sabit.build, at: sabit.at } : null, sabitKaldirildi: next.sabitKaldirildi ?? null, ...gecmis, ...(kontrol ? { kontrol } : {}) });
   }
 
   // ─── Panel ───
@@ -534,7 +578,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     return json({ kurulumlar: rows.map((i) => installView(i, release, now)), enYeni: release });
   }
 
-  if (req.method === 'POST' && (path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/sil' || path === 'merkez/gecmis')) {
+  if (req.method === 'POST' && (path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/sil' || path === 'merkez/gecmis' || path === 'merkez/sabit-kaldir')) {
     if (deps.demo) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
     const denied = await gate(deps);
     if (denied) return denied;
@@ -555,6 +599,20 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       await deps.redis('SREM', SET_KEY, id);
       await deps.redis('SREM', PENDING_KEY, id);
       return json({ ok: true });
+    }
+
+    // Sürüm sabitlemesini kaldır (GERİ1): Merkez hedefi yeniden olağan yoldan (otomatikte kanalın sonu) verir; yanıtta
+    // kaldırılan sabitlemenin anı kasaya gider, sabitlemeyi bilen kasa kendisindekini de kaldırır. Önceki sürüme dönülen
+    // eski kasa sabitlemeyi bilmez: onu yalnız Merkez'in hedefi tutuyordu, kaldırınca olağan güncellemeyle yeni sürüme çıkar
+    if (path === 'merkez/sabit-kaldir') {
+      const id = String(body.id ?? '');
+      const inst = ID_RE.test(id) ? await readInstall(deps, id) : null;
+      if (!inst) return fail(404, 'Kurulum bulunamadı', 'not_found');
+      const s = etkinSabit(inst);
+      if (!s) return fail(409, 'Bu kasanın sürümü sabit değil', 'not_pinned');
+      const next: Install = { ...inst, sabitKaldirildi: s.at };
+      await writeInstall(deps, next);
+      return json({ ok: true, kurulum: installView(next, await deps.fetchRelease(), now) });
     }
 
     // Geçmiş ciro (shared/gecmis.ts): dükkânın AsilPOS'tan önceki kasa programında kalan günleri. Bulutta ayrı anahtarda
@@ -612,13 +670,15 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       let asked = 0;
       let current = 0;
       let kip = 0;
+      let sabit = 0;
       for (const id of ids) {
         const r = await requestUpdateNow(deps.redis, id, now, release);
         if (r === 'istendi') asked++;
         else if (r === 'guncel') current++;
         else if (r === 'kip') kip++;
+        else if (r === 'sabit') sabit++;
       }
-      return json({ ok: true, istenen: asked, guncel: current, kipEngeli: kip, build: release?.build ?? null, surum: release?.version ?? null });
+      return json({ ok: true, istenen: asked, guncel: current, kipEngeli: kip, sabit, build: release?.build ?? null, surum: release?.version ?? null });
     }
 
     // Güncelleme gönder: seçilen dükkânların hedefi kanalın son derlemesi
@@ -626,6 +686,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     let sent = 0;
     let current = 0;
     let kip = 0;
+    let sabit = 0;
     for (const id of ids) {
       const inst = await readInstall(deps, id);
       if (!inst) continue;
@@ -634,13 +695,14 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       const ask = updateAskFor(inst, release);
       if (ask !== 'istendi') {
         if (ask === 'guncel') current++;
+        else if (ask === 'sabit') sabit++;
         else kip++;
         continue;
       }
       await writeInstall(deps, { ...inst, hedef: release.build, gonderildi: now });
       sent++;
     }
-    return json({ ok: true, gonderilen: sent, guncel: current, kipEngeli: kip, build: release.build, surum: release.version });
+    return json({ ok: true, gonderilen: sent, guncel: current, kipEngeli: kip, sabit, build: release.build, surum: release.version });
   }
 
   return fail(404, "Merkez'de böyle bir uç yok", 'not_found');

@@ -2280,6 +2280,103 @@ güvenli kip), `tests/guncelleme.test.ts` › "menünün kaynağı" (kip `site` 
 bilmeyen ya da seviyesi düşük derleme reddedilir, bilen kurulur; indirildikten sonra kip değişince kurulmaz),
 `tests/kontrol-bulut.test.ts` (Uzaktan'ın "Gün sonu al ve güncelle"si engelde nedeni döner).
 
+## 4g. Önceki sürüme bilinçli dönüş (GERİ1, 1 Aralık 2026)
+
+Sahip: "Daha önceki sürüme de inebilsin; kasa da bunu yapsın, Uzaktan da yapılabilsin." MO-51a (§4f) **kazara** inmeyi
+kapatır (güncelleyici, Merkez ve kurulum kendiliğinden eski derlemeye inmez); bu iş patronun, yöneticinin ya da sahibin
+**bilerek** başlattığı dönüşü ekler. İkisi çelişmez: "daha eski" denetimi yalnız güncelleyicinin dönüş isteğiyle (`donus`
+bayrağı) aşılır; MO-51a'nın kip engeli dönüşte de geçerlidir.
+
+**Seçilebilir sürümler (kanal):** `kanal.mjs` her main derlemesinde `dist/web/guncelleme/surumler.json` yazar
+(`scripts/kasa/windows/kurulum/surum-gecmisi.mjs`): `{v: 1, uretildi, surumler: [...], gocler: [...]}`. `surumler` bu derlemenin
+`surum.json`'ı ve canlı kanaldaki önceki derlemelerdir, en yeni üstte, en çok 10 (GitHub Releases'teki son 10 kuralıyla aynı
+sayı); her kayıt bir `surum.json`'dır, yanında sürüm notlarından o sürümün maddeleri (`ozet`, `CHANGELOG.md`). Önceki
+derlemelerin yükü (`lafpos-app-<build>.zip`, ~2 MB) Vercel'in **üretim** derlemesinde canlı kanaldan
+(`https://lafpos.laffogato.net/guncelleme/`) indirilir, manifestteki SHA-256 ve boyla doğrulanır ve yeni derlemenin yanına
+yeniden konur: kasa önceki sürümü her zamanki kanaldan, her zamanki doğrulamayla alır; GitHub'a ve deponun görünürlüğüne
+bağlı kalmaz (GitHub Release'te yalnız kurulum dosyası var ve eski kurulum dosyaları "daha yeni kurulu" diye inmez).
+Doğrulanamayan derleme listeye girmez; canlı kanal okunamazsa liste yalnız bu derlemeyle yazılır (derleme düşmez). Önizleme,
+Windows CI ve yerel kanal derlemesi canlı kanala sormaz (`ASILPOS_KANAL_GECMIS` ile açıkça verilebilir, `0` kapatır). İlk
+üretim derlemesinde liste canlı `surum.json`'dan başlar: 0.4.1'e (MO-51a) dönülebilir. `vercel.json` listeyi önbelleksiz sunar.
+
+Manifestte yeni alanlar (yalnız ekleme; eski güncelleyiciler yok sayar): `goc` (`{son, ad}`: derlemenin bildiği son göç,
+drizzle günlüğünden; eski derlemede yükteki `drizzle/meta/_journal.json`'dan okunur) ve `sabitleme: 1` (sabitlemeyi ve
+dönüşü bilen güncelleyici, 0.5.0 ve sonrası).
+
+**Denetimler** (`shared/surum-donusu.ts` `donusDenetimleri`; kasa ve Uzaktan aynı kuralla, sırasıyla):
+
+| Denetim | Geçer | Geçmezse |
+| --- | --- | --- |
+| Önceki sürüm | Hedef kurulu derlemeden eski | "Bu sürüm zaten kurulu", "kurulu sürümden yeni", derlemesi bilinmeyen sunucu (git) |
+| Gün kapalı | Açık gün yok | "Kasada gün açık: dönüş gün sonundan sonra yapılır" (canlı şubede plansız kesinti yok); banka gün sonu sürerken de ret |
+| Veritabanı uyumu | Veritabanının son göçü (`__drizzle_migrations.created_at`) hedefin bildiğinden yeni değil ya da aradaki göçlerin hepsi ileri uyumlu | Geri alınamaz göçün adı ve nedeni; düzey bilinmiyorsa ya da veritabanının son göçü listede yoksa da ret |
+| Menünün kaynağı | Kip `site` ya da hedef kasanın kipini (seviyesiyle) biliyor (§4f `bilinmeyenKipler`) | Ret ve yol: önce kasada "Menüyü yeniden siteden al" ya da panelde kip `site`, sonra yeniden dene |
+| Sürüm sabitlenir | Hedef sabitlemeyi biliyor ya da kasa Merkez'e bağlı | Ret: dönülen eski sürüm ertesi gün yine yeni sürüme çıkardı |
+
+**İleri uyumlu göç** (`gocUyumu`; kanal `gocler`'e yazar): yalnız ekleme: `CREATE TABLE`, `CREATE INDEX`, boş bırakılabilir ya
+da varsayılanlı `ADD` sütun, yeni tabloya ya da bu göçte eklenen boş sütunu içeren benzersiz dizin (eski sürüm o sütunu
+yazmaz, SQLite'ta NULL'lar çakışmaz). Silme, ad değiştirme, veri değiştirme (`UPDATE`/`INSERT`/`DELETE`), tablonun yeniden
+kurulması (`PRAGMA`), varsayılansız zorunlu sütun, var olan tabloya benzersizlik kuralı uyumsuzdur: o göçü içeren aralığa
+dönülmez. Bugünkü 29 göçün hepsi ileri uyumludur (test denetler; uyumsuz bir göç yazan bunu bilerek değiştirir). Eski
+sürümün drizzle göçleyicisi veritabanındaki daha yeni göçü görünce hiçbir şey uygulamaz; yeni tablo ve sütunları yok sayar.
+
+**Menü kipinde neden ret:** kipi kendiliğinden `site`ye almak menünün kaynağını değiştirir (ürün, ad, fiyat); bu panelin ve
+kasadaki yedekli "Menüyü yeniden siteden al"ın (§4f, K4 geri dönüş yolu) kararıdır, sürüm dönüşünün yan etkisi olamaz.
+Güvenli olan reddetmek ve yolu yazmaktır.
+
+**Kasada:** Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme › "Önceki sürüme dön" (patron ve yönetici; `ayar.yonet`).
+Liste yalnız açılınca okunur (`GET /api/admin/guncelleme/surumler`; kanaldan, bir dakika bellekte; düzenli istek yok),
+her sürüm notu, maddeleri ve denetimleriyle; "Bu sürüme dön" onay penceresi kasayı, sürümü, denetimleri gösterir, neden
+zorunludur. `POST /api/admin/guncelleme/donus` `{build, neden}` (`server/sync/surum-donusu.ts` `onceSurumeDon`): yalnız
+Windows kurulumunda (bekçi); denetimler yeniden; **adlı yedek** `<önek>surum-donusu-oncesi-<an>.db` (var olan yedek yolu,
+Yönetim › Yedekler'den geri yüklenir; alınamazsa dönülmez, 409 `donus_yedek`); **sabitleme** (veri klasöründe
+`guncelleme/sabit.json`: `{build, surum, at, kim, neden, donus}`); denetim kaydı (`guncelleme`, "Önceki sürüme dönüş: 0.4.1
+(…), isteyen …. Neden: …. Yedek: …. Sürüm sabitlendi"); güncelleyiciye istek (`guncelleme/istek.json` `{by: 'donus',
+donus: {build, surum}}`). Reddin kodu `donus_<denetim>` (`donus_gun`, `donus_goc`, `donus_kip`, `donus_sabitleme`,
+`donus_surum`), iletisi Türkçe neden.
+
+**Merkez'e bağlı kasada sıra:** dönülen eski sürüm sabitlemeyi bilmez; onu Merkez'in hedefi tutar (eski güncelleyiciler
+Merkez'in derlemesini üst sınır sayar, `merkezCap`). Bu yüzden istek ancak Merkez sabitlemeyi aldıktan sonra yazılır: kasa
+nabızda `sabit` gönderir, yanıt `sabit: {build, at}` ile geri söyler (`nabizSonrasi`). Kasadaki düğme bir nabzı öne alır
+(yeni düzenli istek yok); onay gelmezse dönüş bekler (`sync_state` › `guncelleme.donus`) ve 30 dakikada bırakılır, sabitleme
+kalkar (`bekleyenDonusuBirak`). Süre nabzın başarısına bağlı değildir: dakikalık tik (`server/jobs.ts` `donusTiki`; yerel
+okuma, ağ isteği yok), nabızdan önce ve sonra, ekranın listesi ve açılış bakar; süre onaydan önce denetlenir, internet saatler
+sonra dönünce gelen onay dönüşü başlatmaz. Merkez'e bağlı olmayan kasada istek hemen yazılır.
+
+**Güncelleyici** (`guncelle.mjs` `rollback`): kanalın `surumler.json`'undan hedefi bulur (aynı host, manifest doğrulaması),
+kurmadan hemen önce yeniden bakar: hedef kurulu derlemeden eski, MO-51a kip engeli yok, gün kapalı ve banka gün sonu
+sürmüyor. Sonra olağan yol: yükü indirir ve doğrular (Node ve better-sqlite3 gerekirse), `app.yeni`, sunucu durur,
+veritabanının kopyası (`<önek>guncelleme-<build>-…db`), `app` ↔ `app.eski`, deneme (60 sn'de `/api/health` hedef derlemeyi
+söylemeli), başarıda 75 koduyla yeni (eski) sürümle açılış. Dönüş kurulmazsa (gün bu arada açıldı, yedek ya da dosya
+değişimi olmadı, dönülen sürüm açılmadı) kurulu sürüm çalışır, sabitleme kalkar, neden durumda: `durum.json` `donus`
+`{build, surum, at, durum: suruyor | tamam | basarisiz | reddedildi, mesaj}` (güncelleyici meşgulken reddedilen dönüşün izi
+de o dönüşün hedefini taşır). Sunucu yapılmayan dönüşü denetim kaydına bir kez yazar (`donusSonucunuKaydet`): açılışta ve
+dakikalık tikte; güncelleyici sunucuyu durdurmadan reddettiğinde (gün açık, liste yok, kip engeli, meşgul) kayıt sunucunun
+yeniden açılmasını beklemez. Dönülen eski derleme `basarisiz` listesine yazılmaz.
+
+**Sabitleme:** güncelleyici (0.5.0 ve sonrası) sabitlenen derlemeden yenisini kurmaz, "Şimdi güncelle" de (sunucu 409
+`sabit`); durum "Sabit sürüm: 0.4.1; yeni sürüm … sabitleme kaldırılınca kurulur". Kasada "Sürümü sabitle" (kurulu sürüm) ve
+"Sabitlemeyi kaldır" (`POST /api/admin/guncelleme/sabit` `{sabit, neden?}`; patron ve yönetici; denetim kaydı; nabız hemen).
+Merkez (`api/_merkez.ts`): nabızdaki `sabit` saklanır; alan **yoksa** (sabitlemeyi bilmeyen eski sürüm, yani dönülen kasa)
+son bildirilen korunur, `null` gelirse kalkar. Geçerli sabitleme varken `targetFor` sabitlenen derlemeyi söyler, "Şimdi
+güncelle" ve "Güncellemeyi gönder" o dükkâna gitmez (`UpdateAsk` `sabit`, yanıtta `sabit` sayısı), satır "Sabit sürüm: …"
+ya da "0.4.1 sürümüne dönüldü" der (kim, ne zaman, neden ipucunda). Uzaktan'dan kaldırmak: `POST merkez/sabit-kaldir`
+`{id}` (sahip) kaldırılan sabitlemenin anını panelin alanına yazar (`sabitKaldirildi`); nabız yanıtı onu kasaya söyler,
+sabitlemeyi bilen kasa kendisindekini kaldırır; eski kasayı zaten yalnız Merkez tutuyordu, olağan güncellemeyle yeni sürüme
+çıkar. Sabitlemeyi bilmeyen eski sürümde kasada "Şimdi güncelle"yle yeni sürüm kurulursa yeni sürüm açılışta sabitlemeyi
+kaldırır (sabitlemeden sonra kurulmuş, daha yeni derleme).
+
+**Uzaktan:** Kasa sekmesinde "Sürüm" kartı (`KontrolPaneli.surum`: kanalın listesi aynı sitenin statik dosyasından, Merkez'in
+zaten okunan kaydıyla; Redis komutu eklenmez): kasadaki sürüm, sabitleme, sürümler ve kasanın son nabzına göre denetimler;
+"Bu sürüme dön" onay penceresi (şube, sürüm, denetimler, neden) `surum.donus` komutunu var olan komut yoluyla kuyruğa koyar
+(`docs/UZAKTAN-YONETIM.md`; yalnız sahip, yalnız kasa bağlıyken, 30 dakikalık ömür; bulut denetimleri önceden yapar, kasa
+yeniden yapar). Sonuç Geçmiş'te ("uygulandı": dönüş başladı; "reddedildi": neden); dönüş bitince satır "0.4.1 sürümüne
+dönüldü". Nabız yalnız iki alan büyür (`sabit`, `gocSon`); Upstash komut sayısı değişmez.
+
+**Testler:** `tests/geri-donus.test.ts` (denetimlerin her dalı, göçlerin ileri uyumu, kanalın listesi, güncelleyicinin
+dönüşü, sabitleme, MO-51a engelinin bozulmadığı), `tests/geri-donus-kasa.test.ts` (kasa ve Merkez uçtan uca: liste, ret
+dalları, yedek alınamadı, dönüş, sabitken güncelleme yok, eski sürümün nabzı, Uzaktan'dan kaldırma, `surum.donus` komutu).
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).

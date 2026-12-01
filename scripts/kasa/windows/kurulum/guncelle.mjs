@@ -15,7 +15,13 @@
 // Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json,
 // sunucu yazar) o kipi bilmeyen sürüm kurulmaz; kanaldaki derlemenin bildiği kipler surum.json'da `menuKipleri`, kip
 // yetenek seviyesi `menuKipSeviyesi` (kayıttakinden düşükse de kurulmaz).
-// Bağımlılıksız; pakete girer (paket.mjs). Saf yardımcıların ve kurulum akışının testi tests/guncelleme.test.ts.
+// Önceki sürüme bilinçli dönüş (GERİ1): sunucu istek.json'a `donus` yazar (patron ya da yönetici kasada, sahip Uzaktan'dan;
+// denetimleri sunucu yapar: shared/surum-donusu.ts). Güncelleyici kanalın surumler.json'undan o derlemeyi bulur, gün kapalı
+// ve menü kipi uyumluyken indirip olağan kurulum yolundan (yedek, klasör değişimi, deneme) kurar: "daha eski" denetimi
+// yalnız bu bayrakla aşılır. Dönülen sürüm sabittir (guncelleme\sabit.json, sunucu yazar): otomatik güncelleme sabitlenen
+// derlemeden yenisini kurmaz, "Şimdi güncelle" de; sabitleme kaldırılınca olağan yola dönülür.
+// Bağımlılıksız; pakete girer (paket.mjs). Saf yardımcıların ve kurulum akışının testi tests/guncelleme.test.ts ve
+// tests/geri-donus.test.ts.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -145,6 +151,47 @@ export function readMenuKipi(home) {
 
 /** Kasanın kaydına (`gereken`: readMenuKipi) göre hedef manifestin bilmediği kipler (boşsa kurulabilir) */
 export const kipEngeliOf = (gereken, manifest) => bilinmeyenKipler(gereken?.kipler, manifest?.menuKipleri, gereken?.seviye, manifest?.menuKipSeviyesi);
+
+// ─── Sürüm sabitleme ve sürüm listesi (GERİ1) ────────────────────────────────
+
+/** Veri klasöründe guncelleme\sabit.json: sabitlenen derleme (sunucu yazar ve kaldırır; başarısız dönüşte güncelleyici kaldırır) */
+export const SABIT_DOSYASI = 'sabit.json';
+
+/** Sabitleme kaydı; yoksa ya da okunamazsa null (sabit değil) */
+export function readSabit(home) {
+  try {
+    const s = JSON.parse(readFileSync(join(home, 'guncelleme', SABIT_DOSYASI), 'utf8'));
+    return s && Number.isInteger(s.build) && s.build > 1e9 && Number.isSafeInteger(s.at) ? { build: s.build, surum: typeof s.surum === 'string' ? s.surum : '', at: s.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sabitlemeyi kaldırır (yalnız verilen derlemeninse: arada başka bir sabitleme yazıldıysa ona dokunmaz) */
+export function clearSabit(home, build = null) {
+  const s = readSabit(home);
+  if (!s || (build != null && s.build !== build)) return false;
+  rmSync(join(home, 'guncelleme', SABIT_DOSYASI), { force: true });
+  return true;
+}
+
+/** Kanalın sürüm listesi manifestle aynı klasörde */
+export const surumlerUrlOf = (manifestUrl) => new URL('surumler.json', manifestUrl).href;
+
+/** surumler.json → derleme numarasına göre doğrulanmış manifestler (yük aynı klasörde); bozuk kayıt düşer */
+export function parseSurumler(json, listUrl) {
+  const out = new Map();
+  if (!json || typeof json !== 'object' || json.v !== 1 || !Array.isArray(json.surumler)) throw new Error('surumler.json anlaşılamadı');
+  for (const m of json.surumler.slice(0, 20)) {
+    try {
+      const p = parseManifest(m, listUrl);
+      if (!out.has(p.build)) out.set(p.build, p);
+    } catch {
+      /* bozuk kayıt listeye girmez */
+    }
+  }
+  return out;
+}
 
 // ─── Ayar ve manifest ────────────────────────────────────────────────────────
 
@@ -308,7 +355,7 @@ export function staleDownloads(names, keepBuild) {
 // ─── Durum ───────────────────────────────────────────────────────────────────
 
 const iso = (ms) => new Date(ms).toISOString();
-const BASE = { durum: 'guncel', mesaj: '', kurulu: null, yeni: null, sonKontrol: null, sonBasariliKontrol: null, sonHata: null, sonKurulum: null, sonIstek: null, basarisiz: [], merkez: null, kurulumUyari: null };
+const BASE = { durum: 'guncel', mesaj: '', kurulu: null, yeni: null, sonKontrol: null, sonBasariliKontrol: null, sonHata: null, sonKurulum: null, sonIstek: null, basarisiz: [], merkez: null, kurulumUyari: null, donus: null };
 const label = (x) => (x ? `${x.surum} (${x.build})` : '');
 
 /**
@@ -316,7 +363,11 @@ const label = (x) => (x ? `${x.surum} (${x.build})` : '');
  * kontrol-hata {mesaj, now} · indiriliyor {yeni} · hazir {yeni} · gun-acik · kuruluyor {yeni, now} ·
  * kuruldu {kurulu, now} · geri-dondu {yeni, neden, now} · hata {mesaj, now} · mod {mode} · istek {simdi, now} ·
  * kip-engeli {yeni, kipler} (indirilen sürüm kasanın menü kipini bilmiyor; kontrol'de de `kipEngeli`) ·
- * kurulum {uyari} (kök dosyalar ya da kısayollar yenilenemedi: kurulum-yenile.mjs; null: sorun yok)
+ * kurulum {uyari} (kök dosyalar ya da kısayollar yenilenemedi: kurulum-yenile.mjs; null: sorun yok) ·
+ * donus {hedef, now} (önceki sürüme dönüş başladı) · donus-red {mesaj, now, hedef?, mesgul?} (dönülmedi; kurulu sürüm
+ * çalışıyor; `mesgul`: dönüş hiç başlamadı, iz `hedef`le yazılır). `kuruldu` ve
+ * `geri-dondu` dönüşte `donus: true` taşır; `kontrol` sabitlemede `sabit` ({build, surum}).
+ * `donus` alanı son dönüşün izi: {build, surum, at, durum: suruyor | tamam | basarisiz | reddedildi, mesaj}
  */
 export function nextStatus(prev, ev) {
   const p = { ...BASE, ...(prev && typeof prev === 'object' ? prev : {}) };
@@ -346,6 +397,10 @@ export function nextStatus(prev, ev) {
     case 'kontrol': {
       const base = { ...p, sonKontrol: iso(ev.now), sonBasariliKontrol: iso(ev.now), sonHata: null, merkez: ev.merkez ?? p.merkez };
       if (ev.plan) return base;
+      // Sürüm sabit (GERİ1): kanaldaki daha yeni sürüm sabitleme kaldırılınca kurulur
+      if (ev.sabit && ev.manifest && ev.manifest.build > ev.sabit.build && ev.manifest.build > (p.kurulu?.build ?? 0)) {
+        return { ...base, durum: 'guncel', yeni: null, mesaj: `Sabit sürüm: ${ev.sabit.surum || ev.sabit.build}; yeni sürüm ${label({ surum: ev.manifest.version, build: ev.manifest.build })} sabitleme kaldırılınca kurulur` };
+      }
       // Kanaldaki yeni sürüm kasanın menü kipini bilmiyor (MO-51a): kurulmaz, Merkez'in tutmasından önce söylenir
       if (ev.manifest && Array.isArray(ev.kipEngeli) && ev.kipEngeli.length) {
         return { ...base, durum: 'guncel', yeni: null, mesaj: kipEngeliNotu(label({ surum: ev.manifest.version, build: ev.manifest.build }), ev.kipEngeli) };
@@ -374,8 +429,46 @@ export function nextStatus(prev, ev) {
     case 'kuruluyor':
       return { ...p, durum: 'kuruluyor', yeni: ev.yeni, mesaj: 'Yeni sürüm kuruluyor; sunucu bir dakika kadar kapalı kalır' };
     case 'kuruldu':
+      if (ev.donus) {
+        return { ...p, durum: 'guncel', kurulu: ev.kurulu, yeni: null, sonKurulum: iso(ev.now), sonHata: null, mesaj: `Önceki sürüme dönüldü: ${label(ev.kurulu)}`, donus: { ...(p.donus ?? {}), build: ev.kurulu.build, surum: ev.kurulu.surum, durum: 'tamam', mesaj: '' } };
+      }
       return { ...p, durum: 'guncel', kurulu: ev.kurulu, yeni: null, sonKurulum: iso(ev.now), sonHata: null, mesaj: 'Güncellendi' };
+    case 'donus':
+      return {
+        ...p,
+        durum: 'indiriliyor',
+        yeni: ev.hedef,
+        mesaj: `Önceki sürüme dönülüyor: ${label(ev.hedef)} indiriliyor`,
+        donus: { build: ev.hedef.build, surum: ev.hedef.surum, at: iso(ev.now), durum: 'suruyor', mesaj: '' },
+      };
+    case 'donus-red': {
+      const mesaj = String(ev.mesaj ?? '').slice(0, 300);
+      // Güncelleyici meşgulken dönüş hiç başlamadı (`donus` olayı yok): iz bu dönüşün hedefiyle yazılır (öncekinin izi
+      // taşınmaz), olağan denetimin durumu ve iletisi değişmez
+      if (ev.mesgul && ev.hedef) {
+        return { ...p, sonHata: { mesaj, at: iso(ev.now) }, donus: { build: ev.hedef.build, surum: ev.hedef.surum, at: iso(ev.now), durum: 'reddedildi', mesaj } };
+      }
+      return {
+        ...p,
+        durum: p.durum === 'indiriliyor' || p.durum === 'kuruluyor' ? 'guncel' : p.durum,
+        yeni: null,
+        mesaj: `Önceki sürüme dönülmedi: ${mesaj}`,
+        sonHata: { mesaj, at: iso(ev.now) },
+        donus: { ...(p.donus ?? {}), durum: 'reddedildi', mesaj },
+      };
+    }
     case 'geri-dondu':
+      if (ev.donus) {
+        // Dönülen sürüm açılmadı: kurulu sürüm çalışıyor. Eski derleme `basarisiz`a yazılmaz (zaten kurulmaz)
+        return {
+          ...p,
+          durum: 'geri-dondu',
+          yeni: null,
+          sonHata: { mesaj: String(ev.neden ?? '').slice(0, 300), at: iso(ev.now) },
+          mesaj: `Önceki sürüm ${label(ev.yeni)} açılmadı; kurulu sürüme geri dönüldü, sabitleme kaldırıldı`,
+          donus: { ...(p.donus ?? {}), durum: 'basarisiz', mesaj: String(ev.neden ?? '').slice(0, 300) },
+        };
+      }
       return {
         ...p,
         durum: 'geri-dondu',
@@ -671,19 +764,23 @@ export function createUpdater(deps) {
       const failed = status?.basarisiz ?? [];
       const newer = manifest.build > (inst.build ?? 0) && !failed.includes(manifest.build);
       // Elle istek (kafede patron "Şimdi güncelle"ye bastı) Merkez'in tutmasını aşar: kanalın son sürümü kurulur
-      const { cap, merkez } =
-        newer && !manual ? merkezCap({ server: await askServer(), last: status?.merkez, installedBuild: inst.build }) : { cap: Infinity, merkez: status?.merkez ?? null };
+      const m0 = newer && !manual ? merkezCap({ server: await askServer(), last: status?.merkez, installedBuild: inst.build }) : { cap: Infinity, merkez: status?.merkez ?? null };
+      const merkez = m0.merkez;
+      // Sürüm sabit (GERİ1): sabitlenen derlemeden yenisi kurulmaz; elle istek ("Şimdi güncelle") de aşamaz (önce sabitleme
+      // kaldırılır; sunucu da reddeder)
+      const sabit = readSabit(deps.home);
+      const cap = sabit ? Math.min(m0.cap, sabit.build) : m0.cap;
       // Menünün kaynağı (MO-51a): kasanın kipini bilmeyen derleme kurulmaz; elle istek ("Şimdi güncelle") de aşamaz
       const gereken = readMenuKipi(deps.home);
       const fresh = planUpdate({ installed: inst, nodeVersion, manifest, failed: status?.basarisiz ?? [], cap, gereken });
       // Gönderilen derlemenin yükü hazır ama kanal ilerledi: gönderilen kurulur (yeniden indirilmez, silinmez)
       const sent = merkez?.acik && Number.isInteger(merkez.hedef) && merkez.hedef > (inst.build ?? 0) ? merkez.hedef : null;
       const readyOk = ready && !kipEngeliOf(gereken, ready.manifest).length;
-      const plan = fresh ?? (!manual && sent != null && readyOk && ready.plan.build === sent ? ready.plan : null);
+      const plan = fresh ?? (!manual && !sabit && sent != null && readyOk && ready.plan.build === sent ? ready.plan : null);
       const kipEngeli = !plan && newer ? kipEngeliOf(gereken, manifest) : [];
-      const held = !plan && manifest.build > (inst.build ?? 0) && manifest.build > cap && !(status?.basarisiz ?? []).includes(manifest.build);
+      const held = !sabit && !plan && manifest.build > (inst.build ?? 0) && manifest.build > cap && !(status?.basarisiz ?? []).includes(manifest.build);
       const kanalIlerledi = held && sent != null && manifest.build > sent;
-      set({ type: 'kontrol', plan, manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli });
+      set({ type: 'kontrol', plan, manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli, sabit });
       if (!plan) {
         ready = null;
         manual = null;
@@ -722,6 +819,16 @@ export function createUpdater(deps) {
       manual = null;
       cleanDownloads(null);
       set({ type: 'kip-engeli', yeni, kipler: kipEngeli });
+      return;
+    }
+    // İndirildikten sonra sürüm sabitlendi (GERİ1): sabitlenen derlemeden yenisi kurulmaz
+    const sabit = readSabit(deps.home);
+    if (sabit && ready.plan.build > sabit.build) {
+      const m = ready.manifest;
+      ready = null;
+      manual = null;
+      cleanDownloads(null);
+      set({ type: 'kontrol', plan: null, manifest: m, now: now(), merkez: status?.merkez ?? null, sabit });
       return;
     }
     if (platform !== 'win32') {
@@ -858,6 +965,12 @@ export function createUpdater(deps) {
     }
   };
 
+  /** Dönüş kurulmadan bitti: sabitleme kaldırılır (kasa kurulu sürümde, olağan güncellemeye döner), neden durumda */
+  function donusBitti(job, mesaj) {
+    clearSabit(deps.home, job.plan.build);
+    set({ type: 'donus-red', mesaj, now: now() });
+  }
+
   async function install(job) {
     const { plan } = job;
     const yeni = job.yeni;
@@ -868,13 +981,18 @@ export function createUpdater(deps) {
       rmDirSafe(nodeNew);
       ready = null;
       manual = null;
-      set({ type: 'hata', mesaj: `Yeni sürüm hazırlanamadı: ${errText(e)}`, now: now() });
+      if (job.donus) donusBitti(job, `Önceki sürüm hazırlanamadı: ${errText(e)}`);
+      else set({ type: 'hata', mesaj: `Yeni sürüm hazırlanamadı: ${errText(e)}`, now: now() });
       return;
     }
-    // Hazırlık sürerken gün açılmış olabilir (elle "şimdi kur" isteği gün açıkken de kurar)
+    // Hazırlık sürerken gün açılmış olabilir (elle "şimdi kur" isteği gün açıkken de kurar). Dönüş beklemez: bırakılır
     if (!manual?.force && (await askDayOpen()) !== false) {
       rmDirSafe(appNew);
       rmDirSafe(nodeNew);
+      if (job.donus) {
+        donusBitti(job, 'Bu sırada gün açıldı; dönüş gün sonundan sonra yeniden başlatılmalı');
+        return;
+      }
       set({ type: 'gun-acik' });
       schedule('install', DAY_POLL_MS, tryInstall);
       return;
@@ -890,7 +1008,8 @@ export function createUpdater(deps) {
       rmDirSafe(nodeNew);
       deps.server.start();
       manual = null;
-      set({ type: 'hata', mesaj: `Veritabanının kopyası alınamadı, güncelleme bırakıldı: ${errText(e)}`, now: now() });
+      if (job.donus) donusBitti(job, `Veritabanının kopyası alınamadı, dönülmedi: ${errText(e)}`);
+      else set({ type: 'hata', mesaj: `Veritabanının kopyası alınamadı, güncelleme bırakıldı: ${errText(e)}`, now: now() });
       return;
     }
     try {
@@ -907,7 +1026,8 @@ export function createUpdater(deps) {
       rmDirSafe(nodeNew);
       deps.server.start();
       manual = null;
-      set({ type: 'hata', mesaj: `Dosyalar değiştirilemedi, eski sürüm çalışıyor: ${errText(e)}`, now: now() });
+      if (job.donus) donusBitti(job, `Dosyalar değiştirilemedi, kurulu sürüm çalışıyor: ${errText(e)}`);
+      else set({ type: 'hata', mesaj: `Dosyalar değiştirilemedi, eski sürüm çalışıyor: ${errText(e)}`, now: now() });
       return;
     }
     const nodeExe = plan.node ? join(nodeNew, 'node.exe') : execPath;
@@ -919,7 +1039,7 @@ export function createUpdater(deps) {
     }
     if (ok) {
       ready = null;
-      set({ type: 'kuruldu', kurulu: yeni, now: now() });
+      set({ type: 'kuruldu', kurulu: yeni, now: now(), donus: !!job.donus });
       say(`${yeni.surum} (${yeni.build}) kuruldu; bekçi yeni sürümle yeniden açılıyor`);
       deps.exit(RESTART_EXIT_CODE);
       return;
@@ -936,8 +1056,78 @@ export function createUpdater(deps) {
     rmDirSafe(nodeNew);
     ready = null;
     manual = null;
-    set({ type: 'geri-dondu', yeni, neden: `Yeni sürüm ${Math.round(healthTimeout / 1000)} sn içinde açılmadı`, now: now() });
+    if (job.donus) clearSabit(deps.home, plan.build);
+    set({ type: 'geri-dondu', yeni, neden: `${job.donus ? 'Önceki' : 'Yeni'} sürüm ${Math.round(healthTimeout / 1000)} sn içinde açılmadı`, now: now(), donus: !!job.donus });
     deps.server.start();
+  }
+
+  /** Kanalın sürüm listesi (yalnız dönüşte okunur: düzenli istek yok); adresler sırayla */
+  async function fetchSurumler() {
+    const errors = [];
+    for (const url of urls()) {
+      const listUrl = surumlerUrlOf(url);
+      try {
+        const res = await get(listUrl, { maxBytes: 512 * 1024, timeoutMs: 30_000 });
+        return parseSurumler(JSON.parse(res.body.toString('utf8')), listUrl);
+      } catch (e) {
+        errors.push(`${new URL(listUrl).host}: ${errText(e)}`);
+      }
+    }
+    throw new Error(`Sürüm listesi okunamadı (internet yok olabilir) · ${errors.join(' · ')}`);
+  }
+
+  /**
+   * Önceki sürüme bilinçli dönüş (GERİ1). Denetimleri sunucu yaptı (gün, veritabanı, menü kipi, sabitleme, yedek); burada
+   * kurmadan hemen önce yeniden bakılanlar: hedef kurulu derlemeden eski ve kanalın listesinde, menü kipi uyumlu (MO-51a),
+   * gün kapalı ve banka gün sonu sürmüyor. Kurulum olağan yoldan (yedek, klasör değişimi, deneme). Kurulmazsa sabitleme
+   * kaldırılır (kasa kurulu sürümde kalır, olağan güncellemeye döner) ve neden durumda yazılır
+   */
+  async function rollback(req) {
+    const build = Number(req?.build);
+    const hedef = { surum: typeof req?.surum === 'string' ? req.surum.slice(0, 40) : '', build };
+    // Olağan denetim sürüyorsa (birkaç saniye) biter beklenir
+    for (let i = 0; busy && i < 120; i++) await sleep(1000);
+    if (busy) {
+      clearSabit(deps.home, build);
+      set({ type: 'donus-red', mesaj: 'Güncelleyici şu an başka bir işte; birkaç dakika sonra yeniden deneyin', now: now(), hedef, mesgul: true });
+      return;
+    }
+    busy = true;
+    let job = null;
+    try {
+      if (!Number.isInteger(build) || build < 1e9) throw new Error('Dönülecek sürüm anlaşılamadı');
+      set({ type: 'donus', hedef, now: now() });
+      const inst = installed();
+      if (!(build < (inst.build ?? 0))) throw new Error('Dönülecek sürüm kurulu sürümden eski değil');
+      if (platform !== 'win32') throw new Error('Önceki sürüme dönüş yalnız Windows kurulumunda yapılır');
+      const list = await fetchSurumler();
+      const m = list.get(build);
+      if (!m) throw new Error('Bu sürüm güncelleme kanalının listesinde artık yok (son 10 sürüm tutulur)');
+      // Menünün kaynağı (MO-51a): bilinçli dönüş de kasanın menü kipini bilmeyen sürüme inmez
+      const kipler = kipEngeliOf(readMenuKipi(deps.home), m);
+      if (kipler.length) throw new Error(`${label({ surum: m.version, build: m.build })} menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez`);
+      const asked = await askServer();
+      if (asked?.dayOpen !== false) throw new Error(asked?.dayOpen === true ? 'Gün açık: önceki sürüme dönüş gün sonundan sonra yapılır' : 'Kasanın sunucusuna gün sorulamadı');
+      if (asked?.eod === true) throw new Error('Cihazda banka gün sonu sürüyor; birkaç dakika sonra yeniden deneyin');
+      const plan = { build: m.build, version: m.version, node: m.node.version !== nodeVersion, sqlite: m.sqlite.version !== inst.sqlite || m.node.abi !== inst.nodeAbi };
+      const yeni = { surum: m.version, build: m.build };
+      set({ type: 'donus', hedef: yeni, now: now() });
+      // Bekleyen yeni sürüm bırakılır (geri dönülüyor)
+      ready = null;
+      manual = null;
+      const files = await download(m, plan);
+      job = { manifest: m, plan, files, yeni, donus: true };
+    } catch (e) {
+      busy = false;
+      clearSabit(deps.home, build);
+      set({ type: 'donus-red', mesaj: errText(e), now: now() });
+      return;
+    }
+    try {
+      await install(job);
+    } finally {
+      busy = false;
+    }
   }
 
   return {
@@ -956,7 +1146,18 @@ export function createUpdater(deps) {
      * de kurar; değilse gün kapanınca. Kafedeki elle istek Merkez'in tutmasını aşar (kanalın son sürümü); sorun çıkmış (bir
      * daha denenmeyecek) sürümler geçerli kalır
      */
-    async requestNow({ force = false } = {}) {
+    async requestNow({ force = false, donus = null } = {}) {
+      // Önceki sürüme bilinçli dönüş (GERİ1): olağan denetim bekletilir, dönüş hemen
+      if (donus) {
+        if (handles.check) timers.clearTimeout(handles.check);
+        handles.check = null;
+        try {
+          await rollback(donus);
+        } finally {
+          if (deps.mode() !== 'kapali' && !handles.check) schedule('check', CHECK_EVERY_MS, check);
+        }
+        return;
+      }
       manual = { force: !!force };
       set({ type: 'istek', simdi: !!force, now: now() });
       if (handles.check) timers.clearTimeout(handles.check);
