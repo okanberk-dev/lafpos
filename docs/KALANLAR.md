@@ -31,7 +31,9 @@ Son güncelleme: 30 Kasım 2026.
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
   fotoğrafı" ve sahibin ipucu (WhatsApp Web'den masaüstüne indirip buradan ya da telefondan Asil yönetim panelinden).
-  Dosya seç ya da sürükle, önizleme, Gönder; "Şimdi değil" geçer, gün sonunu hiçbir koşulda bekletmez. Tarayıcı panelin
+  Dosya seç ya da sürükle, önizleme, Gönder; "Şimdi değil" geçer, gün sonunu hiçbir koşulda bekletmez. "Bitti"den sonra
+  da Kasa'nın "Bugünün gün sonu alındı" ekranındaki "Yazarkasa fişinin fotoğrafını ekle" düğmesiyle (ertesi gün açılana
+  dek); daha eski günler telefondan. Tarayıcı panelin
   kuralıyla küçültür, kasa sunucusu gün sonuyla aynı imzayla panele iletir (`server/sync/gun-fotografi.ts`; `requestId`
   fotoğrafın baytlarından: yeniden deneme çift kayıt açmaz). Eski panelde (404) ve internetsizken sade not. Sözleşme
   panel #251 (`docs/ASILPOS.md` › Kasanın gün sonu fotoğrafı); kasada `docs/03-ENTEGRASYON.md` §4.12, test

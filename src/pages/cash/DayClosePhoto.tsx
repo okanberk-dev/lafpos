@@ -2,12 +2,60 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CircleCheck, ImagePlus, RotateCcw, Send } from 'lucide-react';
 import { type DragEvent, useEffect, useId, useRef, useState } from 'react';
 import { FOTO_FISI, FOTO_METIN, FOTO_TURLERI, type FotoDurumu, fotoFisi, type FotoSonucu } from '@shared/gun-fotografi';
+import type { BootstrapDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
+import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { DEMO } from '@/lib/demo';
 import { FotoHazirlikHatasi, fotoHazirla, type HazirFoto } from '@/lib/gunFotografi';
+import { REMOTE } from '@/lib/remote';
 
 export const GUN_FOTO_KEY = 'gun-fotografi';
+
+/**
+ * Kart bu günde görünür mü: gün sonu Asil yönetim paneline gidiyor (bağlantı kurulu), gün eğitim günü değil; AsilPOS
+ * Uzaktan'da ve tarayıcı demosunda yok (fotoğraf kasa sunucusundan gider)
+ */
+export function fotoKartiAcik(boot: Pick<BootstrapDTO, 'integrations'>, day: { trainingDay?: boolean | null }, ortam: { remote: boolean; demo: boolean } = { remote: REMOTE, demo: DEMO }): boolean {
+  return !!boot.integrations.lafmaliyetPush && !day.trainingDay && !ortam.remote && !ortam.demo;
+}
+
+/**
+ * Durum ne sıklıkla yeniden sorulur: gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse dakikada bir
+ * (sözleşme: ekran açıkken en sık dakikada bir; kasa sunucusu da 60 sn saklar). Öteki durumlarda sorulmaz
+ */
+export function durumYenileme(d: FotoDurumu | undefined): number | false {
+  if (!d) return false;
+  return (d.durum === 'gun_yok' && !d.gonderildi) || d.durum === 'internet_yok' || d.durum === 'hata' ? 60_000 : false;
+}
+
+/** Fotoğraf panele ulaştı: kartın durumu "açık"a döner (eski "internet yok" ya da hata notu kalmaz), sayı panelinki */
+export function gonderimSonrasi(old: FotoDurumu, r: Extract<FotoSonucu, { ok: true }>): FotoDurumu {
+  return { ...old, durum: 'acik', mesaj: null, istenir: false, var: r.var ?? old.var + (r.yeni ? 1 : 0) };
+}
+
+/**
+ * Kart açıkken pencereye bırakılan dosya: kartın dışına bırakılınca tarayıcı dosyayı açıp AsilPOS'tan çıkmasın (kioskta
+ * adres çubuğu yok). Kartın kendi bırakma alanı olayı önce karşılar (`defaultPrevented`); dışarıda bırakma kapalıdır
+ */
+export function pencereSurukleme(e: Pick<globalThis.DragEvent, 'type' | 'defaultPrevented' | 'preventDefault' | 'dataTransfer'>) {
+  if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+  if (e.type === 'drop') {
+    e.preventDefault();
+    return;
+  }
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+}
+
+/** Gün sonu sonucunda ve Kasa'nın "gün sonu alındı" ekranında: koşullar `fotoKartiAcik`'ta */
+export function DayClosePhotoSlot({ day, device, onSkip }: { day: { id: string; trainingDay?: boolean | null }; device: 'token' | 'pavo' | null; onSkip?: () => void }) {
+  const boot = useBoot();
+  if (!fotoKartiAcik(boot, day)) return null;
+  return <DayClosePhoto dayId={day.id} device={device} onSkip={onSkip} />;
+}
 
 /**
  * Gün sonundan sonra yazarkasa fişinin fotoğrafı (GF1, sahibin isteği 30 Kasım 2026): gün kapanınca sonuç ekranında
@@ -17,7 +65,7 @@ export const GUN_FOTO_KEY = 'gun-fotografi';
  * küçültür, önizleme çıkar, "Gönder" kasa sunucusuna yollar; sunucu panele imzayla iletir (server/sync/gun-fotografi.ts).
  * Aynı fotoğrafın yeniden denemesi panelde ikinci kayıt açmaz. Eski panelde (uç yok) ve internet yokken sade bir not.
  */
-export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token' | 'pavo' | null }) {
+export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device: 'token' | 'pavo' | null; onSkip?: () => void }) {
   const qc = useQueryClient();
   const id = useId();
   const status = useQuery({
@@ -26,8 +74,7 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
     retry: false,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
-    // Gün sonu panele ulaşana dek dakikada bir (sözleşme: ekran açıkken en sık dakikada bir)
-    refetchInterval: (q) => (q.state.data?.durum === 'gun_yok' && !q.state.data.gonderildi ? 60_000 : false),
+    refetchInterval: (q) => durumYenileme(q.state.data),
   });
   const [skipped, setSkipped] = useState(false);
   const [photo, setPhoto] = useState<HazirFoto | null>(null);
@@ -39,6 +86,18 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => void (photo && URL.revokeObjectURL(photo.url)), [photo]);
+  useEffect(() => {
+    window.addEventListener('dragover', pencereSurukleme);
+    window.addEventListener('drop', pencereSurukleme);
+    return () => {
+      window.removeEventListener('dragover', pencereSurukleme);
+      window.removeEventListener('drop', pencereSurukleme);
+    };
+  }, []);
+  const skip = () => {
+    setSkipped(true);
+    onSkip?.();
+  };
 
   // Yetki yok (403) ya da kasa sunucusu bu ucu tanımıyor: kart hiç görünmez, gün sonu etkilenmez
   if (skipped || status.isError || !status.data || status.data.durum === 'kapali') return null;
@@ -69,7 +128,9 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
     try {
       const r = await post<FotoSonucu>(`/sync/lafmaliyet/gun/${dayId}/fotograf`, { gorsel: photo.gorsel });
       if (r.ok) {
-        qc.setQueryData<FotoDurumu>([GUN_FOTO_KEY, dayId], (old) => (old ? { ...old, var: r.var ?? old.var + (r.yeni ? 1 : 0), istenir: false } : old));
+        // Sürmekte olan durum sorusu (internet yokken dakikada bir) eski notu geri yazmasın
+        await qc.cancelQueries({ queryKey: [GUN_FOTO_KEY, dayId] });
+        qc.setQueryData<FotoDurumu>([GUN_FOTO_KEY, dayId], (old) => (old ? gonderimSonrasi(old, r) : old));
         setDone(r.durum === 'bekliyor' ? 'Fotoğraf gönderildi; gün raporu yazılınca bağlanır' : 'Fotoğraf Asil yönetim paneline gönderildi');
         setPhoto(null);
       } else setProblem({ text: r.mesaj, retry: r.yeniden });
@@ -107,7 +168,8 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
           <h4 id={id} className="text-sm font-semibold text-ink">
             {fis.baslik} <span className="font-normal text-muted">· isteğe bağlı</span>
           </h4>
-          <p className="text-pretty text-sm text-ink-2">{fis.metin}</p>
+          {/* Eklenemeyen durumda "buradan ekleyebilirsiniz" ipucu yok: yalnız aşağıdaki not (telefon yolu) */}
+          {!closed && <p className="text-pretty text-sm text-ink-2">{fis.metin}</p>}
         </div>
         {d.var > 0 && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-ink">
@@ -164,7 +226,7 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
               </Button>
             )}
             {!done && (
-              <Button variant="ghost" disabled={sending} onClick={() => setSkipped(true)}>
+              <Button variant="ghost" disabled={sending} onClick={skip}>
                 Şimdi değil
               </Button>
             )}
@@ -174,7 +236,7 @@ export function DayClosePhoto({ dayId, device }: { dayId: string; device: 'token
       )}
       {closed && (
         <div>
-          <Button variant="ghost" onClick={() => setSkipped(true)}>
+          <Button variant="ghost" onClick={skip}>
             Şimdi değil
           </Button>
         </div>

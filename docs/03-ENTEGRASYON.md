@@ -1532,7 +1532,12 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
   ayarından seçilir; ayar yoksa panelin `beko` / `etiket` alanından. Dosya seçilir (JPG, PNG, WebP) ya da sürüklenip
   bırakılır, önizleme, "Gönder". "Şimdi değil" kartı kapatır, "Bitti" pencereyi her zaman kapatır. Panel fotoğrafı
   saydıkça "Eklendi (n)". Kart yalnız panel bağlantısı olan kasada, eğitim günü değilse ve kasanın kendi ekranında
-  görünür (AsilPOS Uzaktan'da ve demoda yok); yetkisi olmayana (403) hiç görünmez.
+  görünür (AsilPOS Uzaktan'da ve demoda yok; `fotoKartiAcik`); yetkisi olmayana (403) hiç görünmez. Fiş dakikalar sonra
+  gelebildiği için (Pavo'nun fişi banka gün sonundan sonra basılır, fotoğraf WhatsApp Web'den indirilir) "Bitti"den sonra
+  da eklenir: Kasa'nın "Bugünün gün sonu alındı" ekranında "Yazarkasa fişinin fotoğrafını ekle" düğmesi aynı kartı açar
+  (`kasa.gun`; ertesi günün açılışına dek). Fotoğraf eklenemeyen durumda (eski panel, son 14 gün dışı, elle rapor,
+  panelin saymadığı gün) kart "buradan ekleyebilirsiniz" ipucunu göstermez, yalnız telefon yolunu söyleyen notu. Kart
+  açıkken kartın dışına bırakılan dosya pencereyi açmaz (`pencereSurukleme`; kioskta adres çubuğu yok).
 - **Küçültme tarayıcıda**, panelin telefondaki kuralıyla (`FOTO_KUCULT`: uzun kenar ≤ 2576 px, ~3,7 MP, JPEG 0,7; ~1,8 MB'ı
   aşarsa 0,6 / 0,5 ve daha küçük ölçü). Kısa kenarı 200 px'ten küçük fotoğraf gönderilmez. Yeniden kodlama EXIF'i (konum)
   da atar.
@@ -1547,13 +1552,16 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
 - **Tekrar güvenli:** `requestId` kasada fotoğrafın baytlarından, şubeden ve iş gününden türetilir (`fotoIstekKimligi`,
   `k` + 31 onaltılık). Aynı fotoğrafın her yeniden denemesi (yanıt gelmedi, panel meşgul, sayfa yenilendi) aynı kimlikle
   gider, panel ikinci kaydı açmaz; başka fotoğraf başka kimlik. Kuyruk yok: gönderilemeyen fotoğraf telefondan eklenir.
-- **Durum:** kart açılınca `GET /api/panel/pos/gun-fotografi?date=&sube=` (imzalı). Sonuç sunucuda gün başına 60 sn
-  saklanır; kart yalnız gün sonu panele ulaşmamışken (`gun_yok`, kasada gönderilmemiş) dakikada bir yeniden sorar.
+- **Durum:** kart açılınca `GET /api/panel/pos/gun-fotografi?date=&sube=` (imzalı, 8 sn). Sonuç sunucuda gün başına 60
+  sn saklanır (gönderimde silinir); kart gün sonu panele ulaşmamışken (`gun_yok`, kasada gönderilmemiş), internet yokken
+  ya da soru düştüyse (`internet_yok`, `hata`) dakikada bir yeniden sorar (`durumYenileme`), ötekilerde sormaz. Başarılı
+  gönderimden sonra kartın durumu "açık"a döner, eski not kalmaz (`gonderimSonrasi`).
   Yanıt: `durum` (`acik`, `gun_yok`, `gun_disi`, `rapor_elle`; kasanın eklediği `eski_panel`, `internet_yok`, `kapali`,
   `hata`), `istenir`, `var`, `etiket`, `beko`, `kalan`, `gonderildi`, `mesaj`.
 - **Eski panel:** uç yoksa (404) kart düğmesiz bir not gösterir: "Asil yönetim paneli henüz güncel değil; fotoğrafı
   telefondan Asil yönetim panelinden ekleyin". Hata sayılmaz. **İnternet yok:** "İnternet yok; fotoğrafı sonra telefondan
-  ekleyebilirsiniz".
+  ekleyebilirsiniz". Durum sorusunda zaman aşımı da internet yok sayılır (dış hat kopukken DNS ya da bağlantı 8 sn'de
+  düşmeyebilir; sorunun yan etkisi yok); gönderimde zaman aşımı "yeniden deneyin" kalır, çünkü panel kaydetmiş olabilir.
 - **Panelin kodları** (`fotoYaniti`): 200 yalnız `ok: true` ve gönderilen günle başarı; 409 `mesgul` → `Retry-After` kadar
   (en çok 10 sn) beklenip aynı kimlikle en çok iki kez yeniden denenir, sürerse "birkaç saniye sonra yeniden deneyin";
   409 `gun_yok` → gün sonu panele ulaşmadıysa giden kutusu dürtülür (vakti gelmemiş kayda, ör. Pavo'yu bekleyen ilk
@@ -1566,7 +1574,10 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
 - **Sürüm uyumu:** yeni kasa ile eski panel 404'ü sade notla karşılar; eski kasa yeni panele hiç istek atmaz. Geri alma:
   kod geri alınır (göç yok); panele gitmiş fotoğraflar panelde kalır.
 - **Testler:** `tests/gun-fotografi.test.ts` (sahte panel: imza, gövde, aynı `requestId`, `mesgul`'de yeniden deneme,
-  404, internet yok, yetki ve gövde sınırı; hata kodlarının metinleri; kartın Pavo / Beko metinleri ve durumları).
+  404, internet yok, durum sorusunun zaman aşımı, yetki ve gövde sınırı; hata kodlarının metinleri; kartın Pavo / Beko
+  metinleri ve durumları, gönderimden sonraki durum, yeniden sorma, eklenemeyen durumun metni, pencereye bırakma; kartın
+  gün sonu sonucuna ve "gün sonu alındı" ekranına aynı koşulla bağlandığı). "Şimdi değil"e basma gibi etkileşim yalnız
+  kodla doğrulandı: depoda DOM test kitaplığı yok, e2e kasasında panel bağlantısı olmadığından kart çıkmaz.
 
 ## 4b. Şube kurulumu: lafmaliyet (ladmin) → AsilPOS (26 Kasım 2026)
 
@@ -2199,7 +2210,7 @@ sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tas
 | lafmaliyet devir okuma (§4.6) | yalnız Kasa ekranı gün kapalıyken sorunca (tembel), en sık 5 dakikada bir; gün açıkken, bugünün günü kapandıktan sonra (gece), devrin günü yokken ya da günün gönderilmemiş kaydı varken hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet gider kategorileri (§4.7) | yalnız harcama penceresi açılınca (tembel), gün açıkken, en sık 5 dakikada bir; bağlantı yoksa hiç | yok |
 | lafmaliyet personel listesi (§4.8) | yalnız Yönetim › Personel'de kişinin "lafmaliyet personeli" bölümü açılınca ve bağlarken (tembel), bellekte 5 dakika; "Listeyi yenile" en sık 30 saniyede bir; kendiliğinden hiç; bağlantı yoksa hiç | yok |
-| lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız gün sonunun sonuç ekranında kart açılınca bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
+| lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
 
 ## 6. Durum (24 Kasım 2026)
 

@@ -41,6 +41,8 @@ export const fotoZamanlama = {
   bekle: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   mesgulDeneme: 2,
   gonderSuresiMs: 60_000,
+  /** Durum sorusunun (GET) zaman aşımı: signedFetch'in varsayılanı */
+  durumSuresiMs: 8000,
 };
 
 // ─── Kimlik ve görsel ─────────────────────────────────────────────────────
@@ -208,11 +210,15 @@ export async function fotoDurumu(dayId: string, now = Date.now()): Promise<FotoD
   url.searchParams.set('sube', sube);
   let value: FotoDurumu;
   try {
-    const res = await signedFetch(env.lafmaliyetToken, 'GET', url);
+    const res = await signedFetch(env.lafmaliyetToken, 'GET', url, undefined, fotoZamanlama.durumSuresiMs);
     value = durumYaniti(res.status, res.json, day.date, gonderildi);
   } catch (e) {
+    // Durum sorusunun yan etkisi yok: zaman aşımı da "internet yok" sayılır (dış hat kopukken DNS ya da bağlantı 8 sn'de
+    // düşmeyebilir). Gönderimde zaman aşımı "yeniden deneyin" kalır: panel kaydetmiş olabilir
     const r = fotoAgHatasi(e);
-    value = { durum: r.ok || r.kod !== 'internet_yok' ? 'hata' : 'internet_yok', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: r.ok ? null : r.mesaj };
+    const zamanAsimi = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    const yok = zamanAsimi || (!r.ok && r.kod === 'internet_yok');
+    value = { durum: yok ? 'internet_yok' : 'hata', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi, mesaj: yok ? FOTO_METIN.internetYok : r.ok ? null : r.mesaj };
   }
   durumlar.set(dayId, { at: now, value });
   return value;

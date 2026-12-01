@@ -37,6 +37,8 @@ const json = (res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(JSON.stringify(body));
 };
 let fotoDefault: (c: PanelCall, res: ServerResponse) => void;
+/** Sahte panelin durum ucu (GET); null ise sözleşmenin örnek yanıtı */
+let durumHook: ((c: PanelCall, res: ServerResponse) => void) | null = null;
 let dayId = '';
 let dayDate = '';
 let mod: typeof import('../server/sync/gun-fotografi');
@@ -89,7 +91,7 @@ beforeAll(async () => {
       calls.push(call);
       if (url.pathname === '/api/pos/gun') return json(res, 200, { ok: true, date: body?.date, lines: 0, matched: 0, unmatched: [], counted: true });
       if (url.pathname === PATH) {
-        if (call.method === 'GET') return json(res, 200, durumOf(url.searchParams.get('date') ?? ''));
+        if (call.method === 'GET') return durumHook ? durumHook(call, res) : json(res, 200, durumOf(url.searchParams.get('date') ?? ''));
         const next = fotoQueue.shift() ?? fotoDefault;
         return next(call, res);
       }
@@ -117,6 +119,7 @@ afterAll(async () => {
 beforeEach(() => {
   fotoQueue = [];
   fotoDefault = okFoto;
+  durumHook = null;
 });
 
 describe('kasa sunucusu → panel (imzalı iletim)', () => {
@@ -204,6 +207,25 @@ describe('kasa sunucusu → panel (imzalı iletim)', () => {
     expect(r.json).toEqual({ ok: false, kod: 'internet_yok', mesaj: FOTO_METIN.internetYok, yeniden: true });
     expect(mod.fotoAgHatasi(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }))).toMatchObject({ kod: 'internet_yok' });
     expect(mod.fotoAgHatasi(Object.assign(new Error('zaman'), { name: 'TimeoutError' }))).toMatchObject({ kod: 'gecici', yeniden: true });
+  });
+
+  it('durum sorusu zaman aşımına düşerse "İnternet yok" (dış hat kopuk, bağlantı düşmüyor); gönderimde "yeniden deneyin" kalır', async () => {
+    const was = mod.fotoZamanlama.durumSuresiMs;
+    mod.fotoZamanlama.durumSuresiMs = 150;
+    durumHook = (c, res) => void setTimeout(() => json(res, 200, durumOf(c.url.searchParams.get('date') ?? '')), 1000);
+    try {
+      const r = await status();
+      expect(r.status).toBe(200);
+      expect(r.json).toMatchObject({ durum: 'internet_yok', mesaj: FOTO_METIN.internetYok });
+    } finally {
+      mod.fotoZamanlama.durumSuresiMs = was;
+    }
+    // Kopan bağlantı da aynı metin
+    durumHook = (_c, res) => void res.socket?.destroy();
+    expect((await status()).json).toMatchObject({ durum: 'internet_yok', mesaj: FOTO_METIN.internetYok });
+    // İnternet dönünce kart dakikada bir yeniden sorar (internet yok ya da hata durumunda da)
+    durumHook = null;
+    expect((await status()).json).toMatchObject({ durum: 'acik', mesaj: null });
   });
 
   it('kasanın denetimi: yetki gün sonu alanınki, gün kapalı olmalı, görsel JPEG/PNG/WebP ve 2 MB', async () => {
@@ -347,5 +369,121 @@ describe('kart (Marina Pavo, Tuzla Beko; sahibin ipucu)', () => {
     const f = fitWithin(4000, 3000, 2576, 3_700_000);
     expect(f.width * f.height).toBeLessThanOrEqual(3_710_000);
     expect(fitWithin(1600, 1200, 2576, 3_700_000)).toEqual({ width: 1600, height: 1200 });
+  });
+});
+
+describe('kart: gönderimden sonra durum, yeniden sorma, eklenemeyen durumun metni, sürükle-bırak, gün sonuna bağlanma', () => {
+  const root = join(__dirname, '..');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(root, p));
+  const base: FotoDurumu = { durum: 'acik', istenir: true, var: 0, etiket: null, beko: null, kalan: 6, gonderildi: true, mesaj: null };
+  const text = (html: string) => html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
+
+  it('başarılı gönderimden sonra "internet yok" ya da hata notu kalmaz; sayı panelinki', async () => {
+    const { gonderimSonrasi } = await load('src/pages/cash/DayClosePhoto.tsx');
+    const yok: FotoDurumu = { ...base, durum: 'internet_yok', istenir: false, mesaj: FOTO_METIN.internetYok };
+    expect(gonderimSonrasi(yok, { ok: true, var: 1, durum: 'bagli', yeni: true })).toMatchObject({ durum: 'acik', mesaj: null, var: 1, istenir: false });
+    const hataDurumu: FotoDurumu = { ...base, durum: 'hata', var: 2, mesaj: FOTO_METIN.zamanAsimi };
+    expect(gonderimSonrasi(hataDurumu, { ok: true, var: null, durum: null, yeni: true })).toMatchObject({ durum: 'acik', mesaj: null, var: 3 });
+    expect(gonderimSonrasi(base, { ok: true, var: null, durum: null, yeni: false }).var).toBe(0);
+  });
+
+  it('durum dakikada bir yeniden sorulur: gün yolda, internet yok ya da soru düştüyse; ötekilerde sorulmaz', async () => {
+    const { durumYenileme } = await load('src/pages/cash/DayClosePhoto.tsx');
+    expect(durumYenileme({ ...base, durum: 'internet_yok' })).toBe(60_000);
+    expect(durumYenileme({ ...base, durum: 'hata' })).toBe(60_000);
+    expect(durumYenileme({ ...base, durum: 'gun_yok', gonderildi: false })).toBe(60_000);
+    expect(durumYenileme({ ...base, durum: 'gun_yok', gonderildi: true })).toBe(false);
+    expect(durumYenileme(base)).toBe(false);
+    expect(durumYenileme({ ...base, durum: 'eski_panel' })).toBe(false);
+    expect(durumYenileme(undefined)).toBe(false);
+  });
+
+  it('eklenemeyen durumda "buradan ekleyebilirsiniz" ipucu yok, yalnız not', async () => {
+    const { DayClosePhoto, GUN_FOTO_KEY } = (await load('src/pages/cash/DayClosePhoto.tsx')) as { DayClosePhoto: FC<Record<string, unknown>>; GUN_FOTO_KEY: string };
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const render = (d: Partial<FotoDurumu>) => {
+      const qc = new QueryClient();
+      qc.setQueryData([GUN_FOTO_KEY, 'g1'], { ...base, ...d });
+      return text(renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(DayClosePhoto, { dayId: 'g1', device: 'pavo' }))));
+    };
+    for (const [d, not] of [
+      [{ durum: 'eski_panel', mesaj: FOTO_METIN.eskiPanel }, FOTO_METIN.eskiPanel],
+      [{ durum: 'gun_disi', mesaj: FOTO_METIN.gunDisi }, FOTO_METIN.gunDisi],
+      [{ durum: 'rapor_elle', mesaj: FOTO_METIN.raporElle }, FOTO_METIN.raporElle],
+      [{ durum: 'gun_yok', gonderildi: true, mesaj: FOTO_METIN.gunSayilmiyor }, FOTO_METIN.gunSayilmiyor],
+    ] as const) {
+      const html = render(d);
+      expect(html, d.durum).toContain(FOTO_FISI.pavo.baslik);
+      expect(html, d.durum).toContain(not);
+      expect(html, d.durum).not.toContain('buradan');
+      expect(html, d.durum).not.toContain('type="file"');
+      expect(html, d.durum).toContain('Şimdi değil');
+    }
+    // Açık durumda ipucu yerinde
+    expect(render({})).toContain(FOTO_IPUCU);
+  });
+
+  it('kartın dışına bırakılan dosya pencereyi açmaz; kartın bırakma alanı ve dosya olmayan sürükleme karışmaz', async () => {
+    const { pencereSurukleme } = await load('src/pages/cash/DayClosePhoto.tsx');
+    const ev = (type: string, types: string[], defaultPrevented = false) => {
+      const e: { type: string; defaultPrevented: boolean; prevented: boolean; dataTransfer: { types: string[]; dropEffect: string }; preventDefault: () => void } = {
+        type,
+        defaultPrevented,
+        prevented: false,
+        dataTransfer: { types, dropEffect: 'copy' },
+        preventDefault: () => {
+          e.prevented = true;
+        },
+      };
+      return e;
+    };
+    const over = ev('dragover', ['Files']);
+    pencereSurukleme(over);
+    expect(over.prevented).toBe(true);
+    expect(over.dataTransfer.dropEffect).toBe('none');
+    const drop = ev('drop', ['Files']);
+    pencereSurukleme(drop);
+    expect(drop.prevented).toBe(true);
+    // Kartın alanı karşıladıysa bırakma açık kalır
+    const onCard = ev('dragover', ['Files'], true);
+    pencereSurukleme(onCard);
+    expect(onCard.dataTransfer.dropEffect).toBe('copy');
+    const textDrag = ev('drop', ['text/plain']);
+    pencereSurukleme(textDrag);
+    expect(textDrag.prevented).toBe(false);
+  });
+
+  it('gün sonuna bağlı: bağlantı varken gerçek günde çıkar; eğitim günü, bağlantısız kasa, Uzaktan ve demoda çıkmaz', async () => {
+    const { DayClosePhotoSlot, fotoKartiAcik, GUN_FOTO_KEY } = (await load('src/pages/cash/DayClosePhoto.tsx')) as {
+      DayClosePhotoSlot: FC<Record<string, unknown>>;
+      fotoKartiAcik: (b: unknown, d: unknown, o?: unknown) => boolean;
+      GUN_FOTO_KEY: string;
+    };
+    const yerel = { remote: false, demo: false };
+    expect(h.boot.integrations.lafmaliyetPush).toBe(true);
+    expect(fotoKartiAcik(h.boot, { trainingDay: false }, yerel)).toBe(true);
+    expect(fotoKartiAcik(h.boot, { trainingDay: true }, yerel)).toBe(false);
+    expect(fotoKartiAcik({ integrations: { ...h.boot.integrations, lafmaliyetPush: false } }, { trainingDay: false }, yerel)).toBe(false);
+    expect(fotoKartiAcik(h.boot, {}, { remote: true, demo: false })).toBe(false);
+    expect(fotoKartiAcik(h.boot, {}, { remote: false, demo: true })).toBe(false);
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const render = (boot: unknown, day: Record<string, unknown>) => {
+      const qc = new QueryClient();
+      qc.setQueryData(['bootstrap'], boot);
+      qc.setQueryData([GUN_FOTO_KEY, 'g1'], base);
+      return text(renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(DayClosePhotoSlot, { day: { id: 'g1', ...day }, device: 'token' }))));
+    };
+    expect(render(h.boot, { trainingDay: false })).toContain(FOTO_FISI.beko.baslik);
+    expect(render(h.boot, { trainingDay: true })).toBe('');
+    expect(render({ ...h.boot, integrations: { ...h.boot.integrations, lafmaliyetPush: false } }, {})).toBe('');
+    // Gün sonu sonuç ekranı ve "Bitti"den sonra Kasa'nın "gün sonu alındı" ekranı kartı aynı koşulla çizer
+    const { readFileSync } = await import('node:fs');
+    const flow = readFileSync(join(root, 'src/pages/cash/DayCloseFlow.tsx'), 'utf8');
+    const result = flow.slice(flow.indexOf('// ——— Adım 4: sonuç'));
+    expect(result).toContain('<DayClosePhotoSlot day={r.day} device={device} />');
+    const cash = readFileSync(join(root, 'src/pages/cash/CashPage.tsx'), 'utf8');
+    expect(cash).toMatch(/fotoKartiAcik\(boot, closedDay\)/);
+    expect(cash).toContain('<DayClosePhotoSlot day={closedDay} device={deviceOf(boot)} onSkip={() => setPhotoOpen(false)} />');
   });
 });
