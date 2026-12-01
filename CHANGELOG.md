@@ -1,0 +1,40 @@
+# Sürüm notları
+
+AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü kasada Yönetim › Ayarlar ve yedek › Sürüm ve
+güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
+("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
+
+## 0.4.0 (1 Aralık 2026)
+
+**Asil yönetim paneliyle çalışma**
+- Menü Asil yönetim panelinden de alınabilir; şube kipi (site, karma, panel) ve geçiş için kuru çalıştırma raporu, yedek ve
+  geri dönüş hazır. Panel menüyü değiştirince kasa bunu kısa sürede öğrenir.
+- Panelden kaldırılan ürünler kasadan da kalkar: Yönetim'de Kaldırılanlar listesi ve "Menüyü yenile".
+- Sitede açılan yeni ürün kasaya bir iki dakikada düşer; telefondan ürünün adı ve fiyatı değiştirilebilir.
+
+**Gün sonu ve ödeme**
+- Gün sonu üç adımda: kasayı say, devredecek nakdi seç, günü kapat. Sonunda özet ve teslim fişi gelir.
+- Gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından da eklenebilir.
+- Yemek kartı telefondan alınıyorsa kasa onay sorar; Ödeme türleri'nde "Telefondan" ya da "POS'tan" seçilir, POS'tan seçilince
+  ödeme cihaza gider.
+- Geçmiş günlerin adisyonlarını görmek rapor yetkisi ister. Pavo gün sonunu almayacaksa kart slibi satırı görünür.
+- Yazarkasada eşlenmemiş KDV oranı cihazdan kendiliğinden eşlenir; fişlerde başlıklar, ürün adları ve tutarlar daha okunaklı.
+
+**AsilPOS Uzaktan**
+- Şube şube son sipariş ve son gün sonu saati görünür (Tuzla ve Marina ayrı satırlarda).
+- Bekleyen bir işlem yanlış yapıldıysa aynı düğmeyle geri alınır; Satışta düğmesi kilitlenmez.
+- Raporlar'da AsilPOS öncesi günler için ipucu çıkar; satışsız bir AsilPOS günü eski ModPOS gününü gizlemez.
+- Şube seçilir, "Tümü" şubelerin toplamını gösterir; açılış ekranı ve ana ekran simgesi AsilPOS.
+
+**Kasa ve kurulum**
+- Kasa bilgisayarı modu: AsilPOS duvar kâğıdı, güç ve bildirim ayarları tek anahtarla; uyarı sesleri yalnız bilgisayarın
+  hoparlöründen çalınabilir.
+- İnternet kesilince kalıcı bir "İnternet yok" şeridi görünür; online siparişin aşaması kuyrukta bekler, kasa saati geriyse gün
+  açılmaz.
+- ModPOS dönemi kendiliğinden iner; Raporlar › Ürünler'de ModPOS döneminin ürünleri ay ay görünür.
+- Daha hızlı ve markalı açılış ekranı; kurulum hiçbir şey sormaz, yeni sürümü kendisi alır.
+- Yeni renkler ve kartlar: zemin sis beyazı, sitenin turuncusu ve gecesi.
+
+## 0.3.0 (26 Kasım 2026)
+
+- Token kablolu yazarkasa; yemek kartı ödemesi cihaza gider; tek düğmeyle kurulum.

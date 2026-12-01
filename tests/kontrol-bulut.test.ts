@@ -292,6 +292,9 @@ describe('uzaktan yönetim: oturum ve rol kapısı', () => {
       expect(p.gecmis.map((g) => g.durum)).toEqual(['uygulandi', 'uygulandi', 'reddedildi', 'uygulandi']);
       for (const g of [...p.bekleyen, ...p.gecmis]) expect(KOMUT_ID_RE.test(g.id)).toBe(true);
       expect(p.kasa).toMatchObject({ gunAcik: true });
+      // Örnek kasa sürümü eski bir sabit değil: kanalın ya da örnek sabitinin (package.json ile aynı) sürümü
+      expect(p.kasa!.surum).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(p.kasa!.surum).not.toBe('0.3.0');
       const members = await call<{ uyeler: UzaktanUye[] }>('GET', 'kontrol/uyeler', { token: demo.body.token, shop: null });
       expect(members.body.uyeler.map((u) => u.rol)).toEqual(['sahip', 'yonetici', 'izleyici']);
       for (const path of ['kontrol/komut', 'kontrol/iptal', 'kontrol/uye', 'kontrol/uye-rol', 'kontrol/uye-sil']) {
@@ -947,5 +950,15 @@ describe('panel üyeleri', () => {
     const list = (await call<{ uyeler: UzaktanUye[] }>('GET', 'kontrol/uyeler', { token: sahip })).body.uyeler;
     expect(list.some((u) => u.eposta === 'gec@ornek.test')).toBe(false);
     expect(JSON.parse(store.get(`${REDIS_ONEKI}uyeler`) ?? '[]')).not.toContain('gec@ornek.test');
+  });
+});
+
+describe('örnek görünümün kasa sürümü', () => {
+  it('sabit package.json ile aynı; kanalın sürümü verilirse o görünür', async () => {
+    const { DEMO_SURUM, demoPanel } = await import('../api/_kontrol');
+    const { version } = (await import('../package.json')).default as { version: string };
+    expect(DEMO_SURUM).toBe(version);
+    expect(demoPanel(Date.now()).kasa!.surum).toBe(version);
+    expect(demoPanel(Date.now(), '9.9.9').kasa!.surum).toBe('9.9.9');
   });
 });

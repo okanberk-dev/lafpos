@@ -58,6 +58,21 @@ Bu repoda çalışan her ajan ve geliştirici için.
     ister (`demo/vite-plugin.ts`, `demo/shims/`). Sunucu testleri sql.js ile de koşar; demo bozulursa `npm test`
     düşer.
 
+## Sürüm ve sürüm notları
+
+- Kullanıcıya dönük her PR sürümü artırır: özellik ikinci hane (`0.4.0` → `0.5.0`), düzeltme üçüncü hane (`0.4.0` → `0.4.1`).
+  Birinci hane yalnız sahibin kararıyla. Sürüm tek yerde, `package.json` `version`'dadır; kasa, kurulum dosyası, Merkez ve
+  AsilPOS Uzaktan onu oradan okur (`package-lock.json`'ın ilk iki `version` alanı da güncellenir).
+- Aynı PR `CHANGELOG.md`'ye kullanıcının anlayacağı sade Türkçe bir satır ekler (en yeni sürüm üstte; teknik ad, dosya adı
+  ve PR numarası yazılmaz; "lafmaliyet" ve "ladmin" yerine "Asil yönetim paneli"). Ana dal sizden önce aynı sürüme çıktıysa
+  sürümü yeniden artırın ve satırı yeni başlığa taşıyın; bir sürüm başlığına yalnız o sürümü artıran PR satır yazar.
+  Başlığın tarihi sürümün çıktığı gündür.
+- Sürüm adı yalnız görünür ve etikettir: güncelleme, kurulum ve Merkez kararı derleme numarasına (`build`, commit zamanı)
+  bakar (`planUpdate`, `merkezCap`, `updateAskFor`; `tests/surum.test.ts`). Sürüm adını artırmak güncellemeyi hızlandırmaz
+  ve geciktirmez; sürümü artırmayı unutmak da güncellemeyi engellemez.
+- CI'ın "sürüm uyarısı" işi (zorunlu değil, iş düşmez): `src/`, `server/`, `shared/` ya da `api/` değişip sürüm ana daldakinden
+  büyük değilse, ya da `CHANGELOG.md` değişmediyse PR'a uyarı yazar. Yalnız belge, test ya da betik değişen PR sürümü artırmaz.
+
 ## Git
 
 - Her iş ayrı dal ve ayrı PR. Dal adı kısa bir konu adıdır, `claude/` ile başlamaz. `main`'e doğrudan push yok.

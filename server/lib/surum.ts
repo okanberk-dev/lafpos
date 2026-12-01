@@ -11,18 +11,29 @@ export interface Installed {
   version: string;
   /** HEAD commit'inin unix zamanı (sn); git ile çalışan sunucuda yok */
   build: number | null;
+  /** Derlemenin commit'i (kısa özet, 7 hane; kurulumun app\package.json'ında); git ile çalışan sunucuda yok. Yalnız ekranda görünür, güncelleme kararına girmez */
+  commit: string | null;
 }
 
 let installed: Installed | null = null;
 
+/** package.json'un içeriği → kurulu sürüm (saf; beklenmeyen değer düşer) */
+export function parseInstalled(p: unknown): Installed {
+  const o = (p && typeof p === 'object' ? p : {}) as { version?: unknown; build?: unknown; commit?: unknown };
+  return {
+    version: typeof o.version === 'string' ? o.version : '',
+    build: Number.isInteger(o.build) ? (o.build as number) : null,
+    commit: typeof o.commit === 'string' && /^[0-9a-f]{7,40}$/i.test(o.commit) ? o.commit.slice(0, 7).toLowerCase() : null,
+  };
+}
+
 export function installedVersion(): Installed {
   if (installed) return installed;
   try {
-    const p = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as { version?: unknown; build?: unknown };
-    installed = { version: typeof p.version === 'string' ? p.version : '', build: Number.isInteger(p.build) ? (p.build as number) : null };
+    installed = parseInstalled(JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')));
   } catch {
     // Tarayıcı demosunda disk yok
-    installed = { version: '', build: null };
+    installed = { version: '', build: null, commit: null };
   }
   return installed;
 }

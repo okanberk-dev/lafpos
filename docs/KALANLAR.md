@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 30 Kasım 2026.
+Son güncelleme: 1 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -28,6 +28,19 @@ Son güncelleme: 30 Kasım 2026.
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **1 Aralık 2026: AsilPOS 0.4.0, sürüm notları ve sürüm her ekranda görünür (SÜR1, PR açık; birleşmedi).** Sahibin isteği
+  (1 Ara 10:05): "sürüm numaraları güncellensin"; AsilPOS dışarıya da satılacak, hangi kasanın hangi sürümde olduğu ve
+  sürümde ne değiştiği görünmeli. `package.json` 0.3.0 → 0.4.0 (tek kaynak; kurulum dosyası `ASILPOS_SURUM` major.minor'u
+  buradan alır, `windows.yml`); `CHANGELOG.md` Türkçe ve kullanıcıya dönük (0.3.0'dan bu yana birleşenler). Kasada Yönetim ›
+  Ayarlar ve yedek › Sürüm ve güncelleme "AsilPOS 0.4.0 (2ae0a9e)" yazar (`server/lib/surum.ts` `installedVersion` kurulumun
+  `app\package.json`'ındaki `commit`'in ilk 7 hanesini de verir; git ile çalışan sunucuda commit yok, yalnız sürüm). Uzaktan'da
+  şubenin satırı ve Kontrol kartı kasanın Merkez nabzıyla gönderdiği sürümü zaten gösteriyordu (`surum`, `build`; nabza yeni
+  alan ve yeni Upstash komutu eklenmedi). **Güncelleyici sürüm adına bakmaz:** karar `build`'e (commit zamanı) bağlı
+  (`planUpdate`, `merkezCap`, `updateAskFor`, `targetFor`, NSIS "daha yeni kurulu" denetimi); sürüm adı yalnız ekran ve
+  Uygulamalar listesi etiketidir. CI: "sürüm uyarısı" işi (zorunlu değil, iş düşmez) kod değişip sürüm artmadıysa uyarır.
+  Kural `AGENTS.md` › Sürüm ve sürüm notları. Göç yok. Test: `tests/surum.test.ts`. Geri alma: squash geri alınır; sürüm
+  0.3.0'a döner, güncelleme kararı etkilenmez.
+
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
   fotoğrafı" ve sahibin ipucu (WhatsApp Web'den masaüstüne indirip buradan ya da telefondan Asil yönetim panelinden).
