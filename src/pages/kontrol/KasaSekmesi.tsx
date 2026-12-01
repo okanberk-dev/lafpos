@@ -1,3 +1,4 @@
+import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { GUN_SONU_OMRU_MS } from '@shared/kontrol';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
@@ -9,14 +10,15 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { gunSonuNedeni } from './yardimci';
+import { gunSonuNedeni, iptalNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 
 /**
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
  * modu'nun uzaktaki hâli; `ayar.servis`). Seçim gönderilene dek yalnız ekranda; bekleyen istek "Bekliyor" rozetiyle
- * görünür, kasa uygulayınca özet yeni modu getirir
+ * görünür, kasa uygulayınca özet yeni modu getirir. Bekleyen isteği geri almak için kasadaki mod yeniden seçilir (son niyet:
+ * kasaya gitmemiş istek iptal edilir, gitmişse ters istek kuyruğa girer); bekleyen gün sonu kartındaki Geri al'la çekilir
  */
-export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: SekmeProps) {
+export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: gün sonu düğmesi yoklama gelmeden de kapanır
@@ -28,10 +30,33 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
   // Ekranda seçili görünen: elle seçilen, yoksa bekleyen istek, yoksa kasadaki mod
   const hedef = istenen ?? simdiki;
   const gorunen = secim ?? hedef;
-  const kapali = neden('ayar.servis');
+  const iptalEdilir = (k: Parameters<typeof iptalNedeni>[1]) => !iptalNedeni(panel, k);
+  const karar = secim ? sonNiyet(secim, simdiki, isler, iptalEdilir) : null;
+  // Kapalıyken de (kasa güncel değil) yalnız iptal gereken geri alma açık: iptal kasanın durumuna bakmaz
+  const kapali = karar ? niyetKilidi(neden('ayar.servis'), karar) : neden('ayar.servis');
+  const geriAlinir = !!isler?.some((i) => iptalEdilir(i.komut));
 
   const uygula = async () => {
-    if (!secim || secim === hedef || bekle) return;
+    if (!secim || !karar || (!karar.iptal.length && !karar.komut) || bekle) return;
+    // Yalnız geri alma (kasadaki mod yeniden seçildi): onay sorulmaz, istek kuyruktan çekilir
+    if (!karar.komut && karar.iptal.length) {
+      setBekle(true);
+      try {
+        const gecmeyen = await geriAl(karar.iptal);
+        const gitmis = new Set(gecmeyen.map((k) => k.id));
+        const kalan = (isler ?? []).filter((i) => !karar.iptal.includes(i.komut) || gitmis.has(i.komut.id));
+        if (sonNiyetKomutu(secim, simdiki, kalan)) {
+          await gonder({ tur: 'ayar.servis', veri: { mod: secim } }, { sessiz: true });
+          toast.warn('Kasa ilk isteği almıştı; geri alma da gönderildi');
+        } else toast.info('Geri alındı: servis modu isteği kasaya gitmeyecek');
+        setSecim(null);
+      } catch (e) {
+        toast.err(errorMessage(e));
+      } finally {
+        setBekle(false);
+      }
+      return;
+    }
     const ok = await confirmDialog({
       title: `Servis modu “${SERVICE_MODE_LABEL[secim]}” olsun mu`,
       body: 'Kasa en geç 5 dakikada geçer; açılış ekranı, menü ve tezgâh satışının akışı buna göre değişir',
@@ -41,6 +66,9 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
     if (!ok) return;
     setBekle(true);
     try {
+      // Bekleyen başka bir mod isteği önce çekilir (birbirini götüren istekler birikmesin); kasa almışsa yeni istek
+      // ardından gider, son niyet kazanır
+      if (karar.iptal.length) await geriAl(karar.iptal);
       await gonder({ tur: 'ayar.servis', veri: { mod: secim } });
       setSecim(null);
     } catch (e) {
@@ -53,6 +81,19 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
   // Rol ve kasa durumu, sırada bekleyen gün sonu ve kasa çevrimdışı (bulut da reddeder); gün kapalıysa alt başlık söyler
   const gunNeden = gunSonuNedeni(panel, now);
   const gunKapali = panel.kasa?.gunAcik === false;
+  const bekleyenGunSonu = panel.bekleyen.filter((b) => b.tur === 'gun.sonu' && !iptalNedeni(panel, b));
+  const gunSonunuGeriAl = async () => {
+    setBekle(true);
+    try {
+      const gecmeyen = await geriAl(bekleyenGunSonu);
+      if (gecmeyen.length) toast.warn('Kasa gün sonu isteğini almıştı; geri alınamadı, sonucu Geçmiş’te görünür');
+      else toast.info('Geri alındı: gün sonu isteği kasaya gitmeyecek');
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBekle(false);
+    }
+  };
   const gunSonu = async () => {
     const ok = await confirmDialog({
       title: 'Gün sonu alınsın ve güncelleme kurulsun mu',
@@ -83,7 +124,18 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
         </Button>
       }
     >
-      {gunNeden && gunNeden !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{gunNeden}</p>}
+      {gunNeden && gunNeden !== genel && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--admin-divider)] px-5 py-2.5">
+          <p className={cn('min-w-0 flex-[1_1_14rem]', NEDEN)}>{gunNeden}</p>
+          {/* Sırada bekleyen gün sonu aynı kartta geri alınır (Geçmiş'e gitmek gerekmez) */}
+          {bekleyenGunSonu.length > 0 && (
+            <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} loading={bekle} onClick={() => void gunSonunuGeriAl()}>
+              Geri al
+            </Button>
+          )}
+        </div>
+      )}
+      {!gunNeden && gunKapali && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>Kasada gün kapalı: alınacak gün sonu yok. Yeni sürüm gün kapalıyken kendiliğinden kurulur</p>}
       <p className="px-5 py-4 text-sm text-muted">Kafede kimse gün sonu almadıysa kasa bağlıyken buradan alınır; ardından yeni AsilPOS sürümü kendiliğinden kurulur. Yalnız panelin sahibi.</p>
     </Card>
     <Card
@@ -91,12 +143,18 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
       subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"
       actions={
         <Button variant="primary" disabled={!!kapali || !secim || secim === hedef} title={kapali ?? undefined} loading={bekle} onClick={() => void uygula()}>
-          Servis modunu değiştir
+          {karar && !karar.komut && karar.iptal.length ? 'İsteği geri al' : 'Servis modunu değiştir'}
         </Button>
       }
     >
       {kapali && kapali !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{kapali}</p>}
-      <fieldset className="grid gap-2 p-5 sm:grid-cols-2" disabled={!!kapali}>
+      {/* Düğme seçim yokken kapalı: ne yapılacağı yazılı (telefonda ipucu görünmez) */}
+      {!kapali && (!secim || secim === hedef) && (
+        <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>
+          {istenen && istenen !== simdiki ? 'Bekleyen isteği geri almak için “Kasada şu an” yazan modu seçin' : 'Değiştirmek için aşağıdan başka bir mod seçin'}
+        </p>
+      )}
+      <fieldset className="grid gap-2 p-5 sm:grid-cols-2" disabled={!!kapali && !geriAlinir}>
         <legend className="sr-only">Servis modu</legend>
         {SERVICE_MODES.map((m) => {
           const on = gorunen === m;

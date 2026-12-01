@@ -206,8 +206,129 @@ export function uygulananHaritasi(gecmis: KontrolGecmisi[], sonra: number, bul: 
 export function satisGorunumu(anahtar: string, asil: boolean, bekleyen: Map<string, BekleyenIs[]>, uygulanan: Map<string, Hedef>): { satista: boolean; bekliyor: boolean } {
   const son = bekleyen.get(anahtar)?.at(-1);
   if (son?.hedef.satista != null) return { satista: son.hedef.satista, bekliyor: true };
-  const yapilan = uygulanan.get(anahtar);
-  return { satista: yapilan?.satista ?? asil, bekliyor: false };
+  return { satista: satisTabani(anahtar, asil, uygulanan), bekliyor: false };
+}
+
+/** Satırın bekleyen istekler olmasaydı durumu: kasada uygulanmış ama açılış verisine yansımamış işlem, yoksa açılış verisi */
+export const satisTabani = (anahtar: string, asil: boolean, uygulanan: Map<string, Hedef>) => uygulanan.get(anahtar)?.satista ?? asil;
+
+// ─── Son niyet: bekleyen işlem aynı düğmeyle geri alınır ─────────────────────
+
+/** Satırın değeri: ürün ve seçenekte satışta mı, servis modunda mod */
+type NiyetDegeri = boolean | ServiceMode;
+const isDegeri = (i: BekleyenIs): NiyetDegeri | undefined => i.hedef.satista ?? i.hedef.mod;
+
+export interface SonNiyet {
+  /** Kuyruktan çekilecek bekleyen istekler (kasaya henüz gitmediyse bulut iptal eder; denetim ve geçmiş "İptal") */
+  iptal: KontrolGecmisi[];
+  /** İptallerden sonra istenen değere varmak için yeni istek gerekir mi */
+  komut: boolean;
+}
+
+/**
+ * Kuyrukta kalan istekler (iptal edilemeyen ya da kasanın almış olduğu) uygulandıktan sonra satırın değeri istenenden
+ * farklıysa yeni istek gerekir: son niyet kazanır (kasa istekleri sırayla uygular)
+ */
+export function sonNiyetKomutu(istenen: NiyetDegeri, taban: NiyetDegeri, kalan: BekleyenIs[]): boolean {
+  const son = kalan.length ? isDegeri(kalan[kalan.length - 1]!) : undefined;
+  return (son ?? taban) !== istenen;
+}
+
+/**
+ * Bekleyen işlem varken düğmeye yeniden basmak (sahibin bildirdiği hata, 1 Ara 2026: Matcha Latte'yi Tükendi yaptı,
+ * kasa kapalıydı, Satışta düğmesi "Bekliyor"da kilitli kaldı; geri almanın tek yolu Geçmiş'teki İptal'di). Kural:
+ * - görünen değer zaten istenen: hiçbir şey (aynı yönde tekrar)
+ * - bekleyen yok: yeni istek
+ * - bekleyen var: iptal edilebilen bütün bekleyenler kuyruktan çekilir (birbirini götüren istekler birikmez); geride
+ *   kalan (başkasının, yalnız sahip iptal eder) uygulandıktan sonra değer istenen değilse yeni istek de gider
+ * İptal 409 alırsa (kasa almış ya da teslim payında) ya da kuyrukta bulunamazsa `sonNiyetKomutu` geçmeyenlerle yeniden
+ * sorulur: ters istek kuyruğa girer. `taban`: bekleyenler olmasaydı değer (`satisTabani`, servis modunda kasadaki mod)
+ */
+export function sonNiyet(istenen: NiyetDegeri, taban: NiyetDegeri, isler: BekleyenIs[] = [], iptalEdilir: (k: KontrolGecmisi) => boolean = () => true): SonNiyet {
+  const gorunen = (isler.length ? isDegeri(isler[isler.length - 1]!) : undefined) ?? taban;
+  if (gorunen === istenen) return { iptal: [], komut: false };
+  const iptal = isler.filter((i) => iptalEdilir(i.komut));
+  const kalan = isler.filter((i) => !iptalEdilir(i.komut));
+  return { iptal: iptal.map((i) => i.komut), komut: sonNiyetKomutu(istenen, taban, kalan) };
+}
+
+/**
+ * Satırın düğmesi kapalı mı; kapalıysa nedeni (yanında yazılır). İşlem kapalıyken de (kasa güncel değil, uzaktan yönetim
+ * kapalı) yalnız iptal gereken geri alma açık kalır: iptal kasanın durumuna bakmaz
+ */
+export function niyetKilidi(neden: string | null, karar: SonNiyet): string | null {
+  if (!neden) return null;
+  return karar.iptal.length && !karar.komut ? null : neden;
+}
+
+/**
+ * Birden çok satıra eşlenen bekleyen işlemlerin kimlikleri. Geçmiş satırı ürün kimliği taşımaz, istek özetteki adla
+ * eşlenir (`hedefBulucu`, `kasaUrunuIsleri`, `gizliUrunIsleri`): aynı özet adlı iki satır (iki kategoride "Limonata",
+ * iki "Boy" grubunda "Büyük", ilk 60 karakteri aynı iki ad, aynı adlı gizli ve görünür ürün) aynı isteği paylaşır.
+ * Paylaşılan istek satırın düğmesiyle iptal edilmez (öteki satırın isteği olabilir): kuyrukta kalır, gerekiyorsa yalnız bu
+ * satırın kimliğiyle ters istek gider; iptali Geçmiş'te. `eslesmeler`: [satırın anahtarı (`urun:<id>`), işleri]
+ */
+export function paylasilanIsler(eslesmeler: Iterable<readonly [string, readonly Pick<KontrolGecmisi, 'id'>[]]>): Set<string> {
+  const satirlar = new Map<string, Set<string>>();
+  for (const [anahtar, isler] of eslesmeler) for (const { id } of isler) satirlar.set(id, (satirlar.get(id) ?? new Set<string>()).add(anahtar));
+  return new Set([...satirlar].filter(([, s]) => s.size > 1).map(([id]) => id));
+}
+
+/**
+ * Menü sekmesinin paylaşılan istekleri: Satışta ve tükendi'nin satırları (`bekleyenHaritasi`), yalnız kasada satılanlar
+ * (`kasaUrunuIsleri`) ve kasada gizli ürünler (`gizliUrunIsleri`) birlikte; aynı adlı gizli ürünün "Geri koy"u görünür
+ * ürünün "Satışa aç"ıyla aynı özeti taşır
+ */
+export function menuPaylasilan(bekleyen: Map<string, BekleyenIs[]>, kuyruk: KontrolGecmisi[], boot: Pick<BootstrapDTO, 'products' | 'categories'>): Set<string> {
+  const urun = <K>(m: Map<string, K[]>) => [...m].map(([id, ks]) => [`urun:${id}`, ks] as const);
+  const gizli = boot.products.filter((p) => p.hidden).map((p) => ({ id: p.id, ad: p.name }));
+  return paylasilanIsler([...[...bekleyen].map(([a, isler]) => [a, isler.map((i) => i.komut)] as const), ...urun(kasaUrunuIsleri(kuyruk, kasaUrunleri(boot))), ...urun(gizliUrunIsleri(kuyruk, gizli))]);
+}
+
+/** Paylaşılan isteğin (`paylasilanIsler`) satırdaki notu: dokunmak öteki satırın isteğini çekmez */
+export const PAYLASILAN_NOTU = 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider';
+
+/** Menüyü düzenle'deki Geri al'ın kararı (kasa ürünü ve kasada gizli ürün satırı) */
+export interface GeriAlKarari<K> {
+  /** Kuyruktan çekilecekler (kendi ya da sahipse herkesin isteği; başka satırla paylaşılmayan) */
+  iptal: K[];
+  /** İptal edilemeyenler: tersi (`tersVar`) yeni istekle kuyruğa girer */
+  ters: K[];
+  /** Düğme kapalıysa nedeni (satırda yazılır) */
+  kilit: string | null;
+}
+
+/**
+ * Menüyü düzenle'de bekleyen istekli satırın Geri al'ı (`sonNiyet`in düğmeli hâli). İptal edilebilen istek kuyruktan
+ * çekilir; başkasının (yalnız sahip iptal eder) ya da başka satırla paylaşılan istek kuyrukta kalır ve tersi gider. Tersi
+ * zaten gönderilmişse (`tersGitti`) ya da geriye yalnız tersi olmayan (düzenleme) istek kalırsa düğme kapanır ve nedeni
+ * döner; örnek görünümde ve izleyicide de. `tersNeden`: ters isteğin gönderilemediği neden (`islemNedeni`)
+ */
+export function geriAlKarari<K extends Pick<KontrolGecmisi, 'id' | 'kim'>>(
+  p: Pick<KontrolPaneli, 'ben' | 'demo'>,
+  isler: K[],
+  o: { paylasilan?: Set<string>; tersVar: (k: K) => boolean; tersNeden?: string | null; tersGitti?: boolean },
+): GeriAlKarari<K> {
+  const genel = iptalNedeni(p);
+  if (genel) return { iptal: [], ters: [], kilit: genel };
+  const ayri = (k: K) => !o.paylasilan?.has(k.id);
+  const iptal = isler.filter((k) => !iptalNedeni(p, k) && ayri(k));
+  const ters = isler.filter((k) => !iptal.includes(k));
+  // Ters istek zaten kuyrukta: kasa almış olduğu için iptali 409 alan istek de listede durur, ikinci ters istek birikmesin
+  if (o.tersGitti) return { iptal: [], ters: [], kilit: 'Geri alma isteği gönderildi; kasa ikisini sırayla uygular' };
+  if (iptal.length || !ters.length) return { iptal, ters, kilit: null };
+  const tersiz = ters.find((k) => !o.tersVar(k));
+  if (tersiz && !ters.some(o.tersVar)) return { iptal, ters, kilit: ayri(tersiz) ? (iptalNedeni(p, tersiz) ?? 'Bu istek geri alınamaz') : 'Aynı adlı başka ürünün isteği olabilir: Geçmiş’ten iptal edin' };
+  return { iptal, ters, kilit: o.tersNeden ?? null };
+}
+
+/**
+ * Bekleyen işlemin satırdaki notu. Kasa çevrimiçiyse yalnız geri alma; çevrimdışıysa işlemin ne zamana dek geçerli
+ * olduğu da (kasa `KOMUT_OMRU_MS`'ten eski isteği uygulamaz). `at`: işlemin kuyruğa girdiği an
+ */
+export function bekleyenNotu(at: number, cevrimici: boolean, geriAl = 'Dokunarak geri alabilirsiniz'): string {
+  if (cevrimici) return geriAl;
+  return `${geriAl}. Kasa çevrimdışı: açılınca uygulanır; ${fmtDateTime(at + KOMUT_OMRU_MS)} sonrasına kalırsa uygulanmaz`;
 }
 
 // ─── Menü satırları (uzaktan özetin açılış verisinden) ───────────────────────
@@ -272,12 +393,34 @@ export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>
  * Karaoke saati (…", "Satıştan kaldır: Karaoke saati"); aynı kuralla eşlenir. Tükendi'nin satırına (`urun:<id>`) karışmaz
  */
 export function kasaUrunuBekleyen(bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet'>[], urunler: Pick<KasaUrunu, 'id' | 'ad'>[]): Set<string> {
-  const out = new Set<string>();
+  return new Set(kasaUrunuIsleri(bekleyen, urunler).keys());
+}
+
+/** `kasaUrunuBekleyen`in işleriyle hâli: ürün kimliği → bekleyen düzenleme ve kaldırmalar (kuyruk sırasıyla; Geri al) */
+export function kasaUrunuIsleri<K extends Pick<KontrolGecmisi, 'tur' | 'ozet'>>(bekleyen: K[], urunler: Pick<KasaUrunu, 'id' | 'ad'>[]): Map<string, K[]> {
+  const out = new Map<string, K[]>();
   for (const u of urunler) {
     const adlar = { urun: { [u.id]: ozetAdi(u.ad) } };
     const duzenle = komutOzeti('urun.duzenle', { id: u.id }, adlar).slice(0, -1);
     const kaldir = komutOzeti('urun.kaldir', { id: u.id }, adlar);
-    if (bekleyen.some((k) => (k.tur === 'urun.duzenle' && k.ozet.startsWith(duzenle)) || (k.tur === 'urun.kaldir' && k.ozet === kaldir))) out.add(u.id);
+    const isler = bekleyen.filter((k) => (k.tur === 'urun.duzenle' && k.ozet.startsWith(duzenle)) || (k.tur === 'urun.kaldir' && k.ozet === kaldir));
+    if (isler.length) out.set(u.id, isler);
+  }
+  return out;
+}
+
+/**
+ * Kasada gizli ürünü geri getiren bekleyen istekler ("Göster": `urun.gorunum` görünür; "Geri koy": ayrıca `urun.satis`
+ * satışta), ürün kimliğiyle. Satır "Bekliyor" der ve düğmesi isteği geri alır: aynı ürüne ikinci istek birikmez
+ */
+export function gizliUrunIsleri<K extends Pick<KontrolGecmisi, 'tur' | 'ozet'>>(bekleyen: K[], urunler: { id: string; ad: string }[]): Map<string, K[]> {
+  const out = new Map<string, K[]>();
+  for (const u of urunler) {
+    const adlar = { urun: { [u.id]: ozetAdi(u.ad) } };
+    const goster = komutOzeti('urun.gorunum', { id: u.id, gorunur: true }, adlar);
+    const satis = komutOzeti('urun.satis', { id: u.id, satista: true }, adlar);
+    const isler = bekleyen.filter((k) => (k.tur === 'urun.gorunum' && k.ozet === goster) || (k.tur === 'urun.satis' && k.ozet === satis));
+    if (isler.length) out.set(u.id, isler);
   }
   return out;
 }
@@ -349,11 +492,11 @@ export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri
 }
 
 /**
- * Pencerede değişikliğin kasaya ne zaman geçeceği: kasa çevrimiçiyse en geç 5 dakika (nabız; komuttan sonra 10 dakika
- * dakikada bir), değilse kasa açılınca (24 saat içinde)
+ * Pencerede değişikliğin kasaya ne zaman geçeceği: kasa çevrimiçiyse en geç 5 dakika (nabız; kasa bir işlem aldıktan
+ * sonraki 10 dakika boyunca her dakika yeniden bakar), değilse kasa açılınca; 24 saat içinde ulaşmayan uygulanmaz
  */
 export const gecisMetni = (cevrimici: boolean) =>
-  cevrimici ? 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer' : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer (${KOMUT_OMRU_MS / 3_600_000} saat içinde)`;
+  cevrimici ? 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer' : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz`;
 
 export interface SecenekGrubu {
   id: string;
@@ -402,7 +545,7 @@ export const kasaCevrimici = (sonGorulme: number | null | undefined, simdi: numb
 export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): string | null {
   const neden = islemNedeni(p, 'gun.sonu');
   if (neden) return neden;
-  if (p.bekleyen?.some((b) => b.tur === 'gun.sonu')) return 'Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür';
+  if (p.bekleyen?.some((b) => b.tur === 'gun.sonu')) return 'Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al';
   if (!kasaCevrimici(p.kasa?.sonGorulme, simdi)) return 'Kasa çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır';
   return null;
 }
@@ -414,7 +557,7 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
 export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'warn'; metin: string } {
   if (cevrimici) return { ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
   if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
-  return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır (${KOMUT_OMRU_MS / 3_600_000} saat içinde)` };
+  return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */

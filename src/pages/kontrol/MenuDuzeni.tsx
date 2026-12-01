@@ -1,6 +1,6 @@
-import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, Store, Trash2 } from 'lucide-react';
+import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, RotateCcw, Store, Trash2 } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useState } from 'react';
-import type { KontrolGecmisi, UrunDuzenle } from '@shared/kontrol';
+import { type KontrolGecmisi, type KontrolPaneli, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
 import { parseTL, tl, tlShort } from '@shared/money';
 import { siteUrunuDuzenlemeNotu } from '@shared/urun-kaynagi';
 import { Button } from '@/components/ui/Button';
@@ -15,14 +15,17 @@ import { fold } from '@/lib/shell';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
-import { boyUyarisi, fiyatGirdisi, gecisMetni, type KasaUrunu, kasaUrunleri, kasaUrunuBekleyen, kasaUrunuUygulanan, urunDuzenlemesi } from './yardimci';
+import { bekleyenNotu, boyUyarisi, fiyatGirdisi, gecisMetni, type GeriAlKarari, geriAlKarari, gizliUrunIsleri, type KasaUrunu, kasaUrunleri, kasaUrunuIsleri, kasaUrunuUygulanan, urunDuzenlemesi } from './yardimci';
 
 type Pencere = 'urun' | 'grup' | 'oge' | null;
 type Oge = { ad: string; fiyat: string };
 
 /** Kasa ürünü bu sayıdan çoksa listenin üstünde arama */
 const ARAMA_ESIGI = 8;
-const BEKLIYOR_IPUCU = 'İstek kasaya ulaşınca uygulanır; iptal Geçmiş’te';
+/** Bekleyen değişikliği olan kasa ürününde Düzenle kapalı: nedeni satırda yazılır (telefonda ipucu görünmez) */
+const DUZENLE_BEKLIYOR = 'Gönderilen değişiklik kasaya ulaşınca ya da Geri al ile vazgeçince yeniden düzenlenir';
+/** Geri al başka satırla paylaşılan isteği iptal etmez (yardimci.ts paylasilanIsler): bu ürün için ters istek gönderir */
+const PAYLASILAN_GERI_AL = 'Aynı adlı başka ürün var: Geri al bekleyen isteği iptal etmez, bu ürün için geri alma isteği gönderir';
 /**
  * Satıştan kaldırılmış kasa ürünü (`urun.kaldir`): sitede olmayan, gizli ve satışa kapalı. Hizmet ürünü sayılmaz: gizli
  * hizmet ürünü (saatlik oda ücreti) bilerek gizlidir, uzaktan geri konmaz
@@ -38,7 +41,23 @@ const kaldirildiMi = (p: { extSource: string | null; hidden: boolean; active: bo
  * yazısında (`siteUrunuDuzenlemeNotu`; kasa da reddeder). Komutlar kasada kendi
  * yönetim ucuyla uygulanır
  */
-export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pick<SekmeProps, 'neden' | 'gonder'> & { bekleyenler: KontrolGecmisi[]; gecmis: KontrolGecmisi[]; cevrimici: boolean }) {
+export function MenuDuzeni({
+  panel,
+  neden,
+  gonder,
+  geriAl,
+  bekleyenler,
+  gecmis,
+  cevrimici,
+  paylasilan,
+}: Pick<SekmeProps, 'neden' | 'gonder' | 'geriAl'> & {
+  panel: Pick<KontrolPaneli, 'ben' | 'demo'>;
+  bekleyenler: KontrolGecmisi[];
+  gecmis: KontrolGecmisi[];
+  cevrimici: boolean;
+  /** Aynı adlı başka satırla paylaşılan bekleyen istekler (yardimci.ts menuPaylasilan): Geri al bunları iptal etmez */
+  paylasilan: Set<string>;
+}) {
   const boot = useBoot();
   const [pencere, setPencere] = useState<Pencere>(null);
   const [mesgul, setMesgul] = useState(false);
@@ -49,7 +68,9 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
   const gizli = boot.products.filter((p) => p.hidden && !p.isService);
   const kategoriler = useMemo(() => [...boot.categories].sort((a, b) => a.sort - b.sort), [boot.categories]);
   const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);
-  const bekleyenUrun = useMemo(() => kasaUrunuBekleyen(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
+  const bekleyenUrun = useMemo(() => kasaUrunuIsleri(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
+  const bekleyenGizli = useMemo(() => gizliUrunIsleri(bekleyenler, boot.products.filter((p) => p.hidden).map((p) => ({ id: p.id, ad: p.name }))), [bekleyenler, boot.products]);
+  const [geriAlinan, setGeriAlinan] = useState<string | null>(null);
   // Kasada uygulandı, açılış verisi henüz eski: satır söyler (liste bir sonraki özette yenilenir)
   const uygulananUrun = useMemo(() => kasaUrunuUygulanan(gecmis, boot.serverTime, kasaUrunu), [gecmis, boot.serverTime, kasaUrunu]);
   const k = fold(q.trim());
@@ -115,8 +136,58 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
     }
   };
 
+  /**
+   * Bekleyen işlemi satırın Geri al düğmesiyle çeker (yardimci.ts geriAlKarari; Geçmiş'teki İptal'in ucu). Kasanın almış
+   * olduğu (409) ya da iptal edilemeyen (başkasının, yalnız sahip iptal eder; aynı adlı başka satırla paylaşılan) isteğin
+   * tersi kuyruğa girer; düzenlemenin eski değerleri burada yok, sahibe söylenir
+   */
+  const geriAlVe = async (id: string, karar: GeriAlKarari<KontrolGecmisi>, ad: string, ters: (kalan: KontrolGecmisi[]) => Promise<boolean>) => {
+    if (karar.kilit) return void toast.err(karar.kilit);
+    setGeriAlinan(id);
+    try {
+      const gecmeyen = karar.iptal.length ? await geriAl(karar.iptal) : [];
+      const kalan = [...gecmeyen, ...karar.ters];
+      if (!kalan.length) toast.info(`Geri alındı: ${ad} için istek kasaya gitmeyecek`);
+      else if (await ters(kalan)) toast.warn(gecmeyen.length ? 'Kasa ilk isteği almıştı; geri alma da gönderildi' : 'Geri alma isteği gönderildi; ilk istek kuyrukta kalır, kasa ikisini sırayla uygular');
+      else toast.warn(gecmeyen.length ? 'Kasa değişikliği almıştı: geri almak için ürünü yeniden düzenleyin' : 'Düzenleme kuyrukta kaldı: Geçmiş’ten iptal edin ya da ürünü yeniden düzenleyin');
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setGeriAlinan(null);
+    }
+  };
+  // Kasanın almış olduğu (ya da iptal edilemeyen) isteğin tersi. Kaldırmanın tersi Geri koy'un istekleri: görünür, ürün
+  // kaldırmadan önce satıştaysa satışta da (Tükendi'yken kaldırılan Tükendi döner). Düzenlemenin tersi yok (false). Göster
+  // ve Geri koy'un tersi: hangisi kaldıysa gizle ve satışa kapat
+  const kaldirmaTersi = async (p: { id: string; name: string }, kalan: KontrolGecmisi[], satista: boolean) => {
+    if (!kalan.some((k) => k.tur === 'urun.kaldir')) return false;
+    await gonder({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name }, { sessiz: true });
+    if (satista) await gonder({ tur: 'urun.satis', veri: { id: p.id, satista: true }, ad: p.name }, { sessiz: true });
+    return true;
+  };
+  const gostermeTersi = async (p: { id: string; name: string }, kalan: KontrolGecmisi[]) => {
+    if (kalan.some((k) => k.tur === 'urun.gorunum')) await gonder({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: false }, ad: p.name }, { sessiz: true });
+    if (kalan.some((k) => k.tur === 'urun.satis')) await gonder({ tur: 'urun.satis', veri: { id: p.id, satista: false }, ad: p.name }, { sessiz: true });
+    return true;
+  };
+  // Ters istek zaten kuyrukta mı (bekleyenlerden sonra gönderilmiş, aynı ürün için): ikinci kez gitmez, düğme nedeniyle kapanır
+  const tersGitti = (isler: KontrolGecmisi[], id: string, ad: string, gorunur: boolean) => {
+    const ozet = komutOzeti('urun.gorunum', { id, gorunur }, { urun: { [id]: ozetAdi(ad) } });
+    const son = Math.max(...isler.map((k) => k.at));
+    return bekleyenler.some((k) => k.tur === 'urun.gorunum' && k.ozet === ozet && k.at > son);
+  };
+  const geriKoyNeden = neden('urun.gorunum') ?? neden('urun.satis');
+  const kasaGeriAl = (u: KasaUrunu, isler: KontrolGecmisi[]) =>
+    geriAlKarari(panel, isler, { paylasilan, tersVar: (k) => k.tur === 'urun.kaldir', tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, u.id, u.ad, true) });
+  const gizliGeriAl = (p: { id: string; name: string }, isler: KontrolGecmisi[]) =>
+    geriAlKarari(panel, isler, { paylasilan, tersVar: () => true, tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, p.id, p.name, false) });
+  /** Bekleyen satırın notu: Geri al ne yapar (kapalıysa nedeni), kasa çevrimdışıysa süresi */
+  const geriAlNotu = (isler: KontrolGecmisi[], karar: GeriAlKarari<KontrolGecmisi>, acik: string) =>
+    bekleyenNotu(isler.at(-1)!.at, cevrimici, karar.kilit ? `Geri al kapalı: ${karar.kilit}` : isler.some((k) => paylasilan.has(k.id)) ? PAYLASILAN_GERI_AL : acik);
+
   // Kartın üstündeki neden (ürün ekleme kapalı) satırlarda yinelenmez; yalnız bu işleme özgü olan (kasa sürümü) yazılır
   const satirNedeni = [duzenleNeden, kaldirNeden].find((n) => n && n !== kapali);
+  const gizliNeden = [neden('urun.gorunum'), neden('urun.satis')].find((n) => n && n !== kapali);
 
   return (
     <Card title="Menüyü düzenle" subtitle={`Kasaya uzaktan ürün ve seçenek ekleyin, kasada açılmış ürünün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır. ${siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)}`}>
@@ -131,6 +202,7 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
         <Button icon={<Plus className="size-4" />} disabled={!!kapali || !gruplar.length} onClick={() => setPencere('oge')}>
           Gruba seçenek ekle
         </Button>
+        {!kapali && !gruplar.length && <p className={cn('basis-full', NEDEN)}>Gruba seçenek eklemek için önce seçenek grubu ekleyin</p>}
       </div>
       <section aria-labelledby="kasa-urunleri" className="border-t border-[var(--admin-divider)]">
         <h4 id="kasa-urunleri" className="flex items-center gap-2 bg-surface-2 px-5 py-1.5 text-[13px] font-semibold text-ink">
@@ -153,10 +225,12 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
         ) : (
           <ul>
             {gorunenKasaUrunu.map((u) => {
-              const bekliyor = bekleyenUrun.has(u.id);
+              const isler = bekleyenUrun.get(u.id);
+              const bekliyor = !!isler;
+              const geri = isler ? kasaGeriAl(u, isler) : null;
               const uygulandi = !bekliyor && uygulananUrun.has(u.id);
               return (
-                <li key={u.id} className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')} title={bekliyor ? BEKLIYOR_IPUCU : undefined}>
+                <li key={u.id} className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
                   <div className="min-w-0 flex-[1_1_12rem]">
                     <span className="block truncate font-medium">{u.ad}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -165,23 +239,41 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
                       {bekliyor && <BekliyorRozeti />}
                       {uygulandi && <span className="font-medium text-[var(--admin-success)]">Uygulandı; liste birazdan yenilenir</span>}
                     </span>
+                    {isler && geri && <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, `Geri al ile vazgeçebilirsiniz. ${DUZENLE_BEKLIYOR}`)}</span>}
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" icon={<Pencil className="size-4" />} disabled={!!duzenleNeden || bekliyor || kaldirilan === u.id} title={duzenleNeden ?? undefined} onClick={() => setDuzenlenen(u)} aria-label={`Düzenle: ${u.ad}`}>
+                    <Button size="sm" icon={<Pencil className="size-4" />} disabled={!!duzenleNeden || bekliyor || kaldirilan === u.id} title={duzenleNeden ?? (bekliyor ? DUZENLE_BEKLIYOR : undefined)} onClick={() => setDuzenlenen(u)} aria-label={`Düzenle: ${u.ad}`}>
                       Düzenle
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="dangerOutline"
-                      icon={<PackageMinus className="size-4" />}
-                      loading={kaldirilan === u.id}
-                      disabled={!!kaldirNeden || bekliyor}
-                      title={kaldirNeden ?? undefined}
-                      onClick={() => void kaldir(u)}
-                      aria-label={`Kaldır: ${u.ad}`}
-                    >
-                      Kaldır
-                    </Button>
+                    {geri ? (
+                      // Bekleyen düzenleme ya da kaldırma: aynı yerde geri alınır (son niyet; Geçmiş'e gitmek gerekmez).
+                      // Kapalıysa nedeni yukarıdaki notta yazılı
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<RotateCcw className="size-4" />}
+                        loading={geriAlinan === u.id}
+                        disabled={!!geri.kilit}
+                        title={geri.kilit ?? undefined}
+                        onClick={() => void geriAlVe(u.id, geri, u.ad, (g) => kaldirmaTersi({ id: u.id, name: u.ad }, g, u.satista))}
+                        aria-label={`Geri al: ${u.ad}`}
+                      >
+                        Geri al
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="dangerOutline"
+                        icon={<PackageMinus className="size-4" />}
+                        loading={kaldirilan === u.id}
+                        disabled={!!kaldirNeden}
+                        title={kaldirNeden ?? undefined}
+                        onClick={() => void kaldir(u)}
+                        aria-label={`Kaldır: ${u.ad}`}
+                      >
+                        Kaldır
+                      </Button>
+                    )}
                   </div>
                 </li>
               );
@@ -195,9 +287,40 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
             <EyeOff aria-hidden="true" className="size-3.5 text-muted" />
             Kasada gizli ({gizli.length})
           </h4>
+          {gizliNeden && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{gizliNeden}</p>}
           <ul className="divide-y divide-[var(--admin-divider)]">
-            {gizli.map((p) =>
-              kaldirildiMi(p) ? (
+            {gizli.map((p) => {
+              const isler = bekleyenGizli.get(p.id);
+              // Geri koy ya da Göster gönderildi, kasa henüz uygulamadı: satır bekler, düğme isteği geri alır (ikinci
+              // istek birikmez); kasa almışsa ya da istek iptal edilemiyorsa (başkasının, paylaşılan) tersi (gizle)
+              // kuyruğa girer. Kapalıysa (örnek görünüm, izleyici, ters istek gitmiş) nedeni notta yazılı
+              if (isler) {
+                const geri = gizliGeriAl(p, isler);
+                return (
+                  <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 truncate font-medium">{p.name}</span>
+                        <BekliyorRozeti isler={isler.map((komut) => ({ komut, hedef: { anahtar: `urun:${p.id}` } }))} />
+                      </span>
+                      <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, 'Geri al ile vazgeçebilirsiniz')}</span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<RotateCcw className="size-4" />}
+                      loading={geriAlinan === p.id}
+                      disabled={!!geri.kilit}
+                      title={geri.kilit ?? undefined}
+                      onClick={() => void geriAlVe(p.id, geri, p.name, (g) => gostermeTersi(p, g))}
+                      aria-label={`Geri al: ${p.name}`}
+                    >
+                      Geri al
+                    </Button>
+                  </li>
+                );
+              }
+              return kaldirildiMi(p) ? (
                 // Satıştan kaldırılmış kasa ürünü: görünür olur ve satışa açılır (iki istek, sırayla uygulanır)
                 <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
                   <span className="min-w-0 flex-1">
@@ -217,8 +340,8 @@ export function MenuDuzeni({ neden, gonder, bekleyenler, gecmis, cevrimici }: Pi
                     Göster
                   </Button>
                 </li>
-              ),
-            )}
+              );
+            })}
           </ul>
         </section>
       )}

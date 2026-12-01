@@ -20,8 +20,16 @@ export interface SekmeProps {
   bekleyen: Map<string, BekleyenIs[]>;
   /** Kasada uygulanmış, menü özetine henüz yansımamış Tükendi / Satışa aç */
   uygulanan: Map<string, Hedef>;
-  /** Komutu kuyruğa koyar; hata fırlatır (ileti Türkçe, sunucudan ya da doğrulamadan) */
-  gonder: (istek: KomutIstegi) => Promise<KontrolGecmisi>;
+  /**
+   * Komutu kuyruğa koyar; hata fırlatır (ileti Türkçe, sunucudan ya da doğrulamadan). `sessiz`: "Sıraya alındı"
+   * duyurulmaz (çağıran kendi iletisini verir: geri almanın ters isteği)
+   */
+  gonder: (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => Promise<KontrolGecmisi>;
+  /**
+   * Bekleyen işlemleri sırayla kuyruktan çeker (Geçmiş'teki İptal'in ucu; denetim ve geçmiş aynı). Dönen: iptal
+   * edilemeyenler (kasa almış, teslim payında ya da artık kuyrukta değil); öteki hata fırlatır
+   */
+  geriAl: (komutlar: KontrolGecmisi[]) => Promise<KontrolGecmisi[]>;
 }
 
 /** Kartın satır ayracı ve iç payı (MerkezPage satırlarıyla aynı) */
@@ -31,7 +39,7 @@ export const NOT = 'text-pretty text-[13px] leading-5 text-muted';
 /** Kapalı işlemin satırdaki nedeni (dokunmatikte ipucu görünmez: neden yazıyla) */
 export const NEDEN = 'text-pretty text-xs leading-4 text-muted';
 
-/** Satırda bekleyen işlem: kasaya ulaşınca uygulanır */
+/** Satırda bekleyen işlem: kasaya ulaşınca uygulanır. Geri alma ve süresi rozetin yanında yazılır (`bekleyenNotu`) */
 export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
   const n = isler?.length ?? 1;
   return (

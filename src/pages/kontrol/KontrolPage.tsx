@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import type { KomutIstegi, KomutTuru, KontrolPaneli } from '@shared/kontrol';
+import type { KomutIstegi, KomutTuru, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
@@ -13,7 +13,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
-import { komutGonder, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
+import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery, storedShop, tumuQuery } from '@/lib/remote';
 import { subeEtiketiOf, type TumuSube } from '@shared/uzaktan-sube';
 import { joinMeta } from '@/lib/text';
@@ -170,7 +170,7 @@ export default function KontrolPage() {
   const panelKasa = p?.kasa;
   const hedef = p?.kurulum;
   const gonder = useCallback(
-    async (istek: KomutIstegi) => {
+    async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
       const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) });
       // Satır hemen "Bekliyor" olsun; kasa çevrimiçiyse yoklama 15 sn'ye iner
@@ -178,16 +178,39 @@ export default function KontrolPage() {
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       // Tek duyuru (sekme ayrıca duyurmaz): kasa kapalıysa "5 dakikada" sözü verilmez, süresi işleme göre (siraMetni)
       const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()));
-      if (sira.ton === 'ok') toast.ok(sira.metin);
-      else toast.warn(sira.metin);
+      // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği)
+      if (!secenek?.sessiz) (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);
       return r.komut;
     },
     [qc, panelKasa?.sonGorulme, hedef],
   );
 
+  // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
+  // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir
+  const geriAl = useCallback(
+    async (komutlar: KontrolGecmisi[]) => {
+      const gecmeyen: KontrolGecmisi[] = [];
+      try {
+        for (const k of komutlar) {
+          try {
+            const r = await komutIptal(k.id, hedef);
+            qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => d && { ...d, bekleyen: d.bekleyen.filter((b) => b.id !== k.id), gecmis: r.komut ? [r.komut, ...d.gecmis.filter((g) => g.id !== r.komut.id)] : d.gecmis });
+          } catch (e) {
+            if (e instanceof ApiError && (e.code === 'delivered' || e.code === 'not_found')) gecmeyen.push(k);
+            else throw e;
+          }
+        }
+      } finally {
+        void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
+      }
+      return gecmeyen;
+    },
+    [qc, hedef],
+  );
+
   const genel = p ? genelNeden(p) : null;
   const neden = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller) : 'Yükleniyor'), [p]);
-  const ortak: SekmeProps | null = p ? { panel: p, durum, genel, neden, bekleyen, uygulanan, gonder } : null;
+  const ortak: SekmeProps | null = p ? { panel: p, durum, genel, neden, bekleyen, uygulanan, gonder, geriAl } : null;
 
   // Ekranın sekmeleri: tablette ve bilgisayarda üst çubuğun ortasında, telefonda başlığın altında yatay kayan şerit;
   // seçili sekme şeritte görünür kalır (?sekme=gecmis ile açılınca da), gizli içeriğin kenarı solar (useRail)
@@ -291,7 +314,7 @@ export default function KontrolPage() {
               </Notice>
             ) : !kasaCevrimici(p.kasa?.sonGorulme, now) ? (
               <Notice tone="warn" title="Kasa çevrimdışı">
-                Gönderilen işlemler kasa açılınca uygulanır; 24 saat içinde ulaşmayan işlem uygulanmaz
+                Gönderilen işlemler kasa açılınca uygulanır; 24 saat içinde ulaşmayan işlem uygulanmaz. Bekleyen işlemi satırındaki düğmeyle geri alabilirsiniz
               </Notice>
             ) : null}
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
@@ -341,8 +364,8 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
         {coklu && `İşlemler yalnız ${dukkan} kasasına gider. `}
         {online || !kasa
-          ? 'Değişiklik kasaya en geç 5 dakikada ulaşır; komut aldıktan sonra kasa 10 dakika dakikada bir uğrar'
-          : 'Kasa çevrimdışı: değişiklik kasa açılınca uygulanır (24 saat içinde)'}
+          ? 'Değişiklik kasaya en geç 5 dakikada ulaşır; kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar. Bekleyen işlemi aynı düğmeyle geri alabilirsiniz'
+          : 'Kasa çevrimdışı: değişiklik kasa açılınca uygulanır; 24 saat içinde ulaşmazsa uygulanmaz. Bekleyen işlemi aynı düğmeyle geri alabilirsiniz'}
       </p>
     </section>
   );

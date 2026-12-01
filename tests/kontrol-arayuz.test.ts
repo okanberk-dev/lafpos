@@ -24,10 +24,13 @@ import { KONTROL_HIZLI_MS, KONTROL_YAVAS_MS, komutGonder, kontrolYoklamaMs, pinS
 import {
   adHatasi,
   bekleyenHaritasi,
+  bekleyenNotu,
   boyUyarisi,
   fiyatGirdisi,
   gecisMetni,
   genelNeden,
+  geriAlKarari,
+  gizliUrunIsleri,
   gorulmeMetni,
   gunSonuNedeni,
   hedefBulucu,
@@ -36,18 +39,26 @@ import {
   kasaCevrimici,
   kasaUrunleri,
   kasaUrunuBekleyen,
+  kasaUrunuIsleri,
   kasaUrunuUygulanan,
   kimEtiketi,
+  menuPaylasilan,
+  niyetKilidi,
   ozetAdi,
+  PAYLASILAN_NOTU,
+  paylasilanIsler,
   pinGirdisi,
   pinHatasi,
   satisGorunumu,
+  satisTabani,
   secenekGruplari,
   secenekOzetAdi,
   sekmeler,
   sekmeSec,
   siraMetni,
   sonGirisMetni,
+  sonNiyet,
+  sonNiyetKomutu,
   urunDuzenlemesi,
   urunSatirlari,
   uygulananHaritasi,
@@ -175,7 +186,7 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     expect(siraMetni('gun.sonu', true)).toEqual({ ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' });
     expect(siraMetni('gun.sonu', false)).toEqual({ ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` });
     expect(siraMetni('gun.sonu', false).metin).toContain('30 dakika');
-    expect(siraMetni('ayar.servis', false)).toEqual({ ton: 'warn', metin: 'Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır (24 saat içinde)' });
+    expect(siraMetni('ayar.servis', false)).toEqual({ ton: 'warn', metin: 'Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; 24 saat içinde ulaşmazsa uygulanmaz' });
   });
   it('arayüz bulutun kuralından gevşek değil: açık düğme her zaman uyeYapabilir', () => {
     for (const rol of UYE_ROLLERI)
@@ -237,6 +248,168 @@ describe('bekleyen işlemin satırı (özetten)', () => {
     expect(satisGorunumu('urun:p1', true, new Map(), once)).toEqual({ satista: true, bekliyor: false });
     expect(satisGorunumu('secenek:o1', true, new Map(), once)).toEqual({ satista: true, bekliyor: false });
     expect(satisGorunumu('urun:p2', true, new Map(), uygulananHaritasi(gecmis, 300, bul))).toEqual({ satista: true, bekliyor: false });
+  });
+});
+
+describe('son niyet: bekleyen işlem aynı düğmeyle geri alınır (UZ3)', () => {
+  // Sahibin bildirdiği hata (1 Ara 2026): Matcha Latte Tükendi yapıldı, kasa kapalıydı; satır "Bekliyor"da kilitlendi
+  const tukendi = islem('urun.satis', { id: 'p1', satista: false });
+  const h = bekleyenHaritasi([tukendi], bul);
+  const isler = h.get('urun:p1');
+  const herkes = () => true;
+
+  it('bekleyen yok: yeni istek; aynı yönde tekrar: hiçbir şey', () => {
+    expect(sonNiyet(false, true, undefined)).toEqual({ iptal: [], komut: true });
+    expect(sonNiyet(true, true, undefined)).toEqual({ iptal: [], komut: false });
+    // Bekleyen Tükendi varken yeniden Tükendi: hiçbir şey (görünen zaten Tükendi)
+    expect(sonNiyet(false, true, isler)).toEqual({ iptal: [], komut: false });
+  });
+  it('bekleyen ters yönde: kasaya gitmemiş istek iptal edilir, yeni istek gitmez (satır asıl durumuna döner)', () => {
+    expect(satisGorunumu('urun:p1', true, h, new Map())).toEqual({ satista: false, bekliyor: true });
+    const karar = sonNiyet(true, satisTabani('urun:p1', true, new Map()), isler, herkes);
+    expect(karar).toEqual({ iptal: [tukendi], komut: false });
+  });
+  it('iptal 409 (kasa almış ya da teslim payında) ya da 404: ters istek kuyruğa girer, son niyet kazanır', () => {
+    // İptal edilemeyen Tükendi kuyrukta kalır: kasa onu uygular, ardından Satışa aç
+    expect(sonNiyetKomutu(true, true, isler!)).toBe(true);
+    // Hepsi iptal edildi: yeni istek yok
+    expect(sonNiyetKomutu(true, true, [])).toBe(false);
+  });
+  it('birbirini götüren istekler birikmez: hepsi çekilir, gerekiyorsa tek istek gider', () => {
+    const ac = islem('urun.satis', { id: 'p1', satista: true });
+    const iki = bekleyenHaritasi([tukendi, ac], bul).get('urun:p1');
+    // Görünen Satışta (son istek); Tükendi istenince ikisi de çekilir, taban Satışta olduğundan tek Tükendi gider
+    expect(sonNiyet(false, true, iki, herkes)).toEqual({ iptal: [tukendi, ac], komut: true });
+    // Taban Tükendi ise (kasada uygulanmış): ikisi çekilir, istek gerekmez
+    expect(sonNiyet(false, false, iki, herkes)).toEqual({ iptal: [tukendi, ac], komut: false });
+  });
+  it('başkasının isteği (yalnız sahip iptal eder) kuyrukta kalır: yönetici ters istek gönderir', () => {
+    const baska = islem('urun.satis', { id: 'p2', satista: false }, { kim: 'baska@ornek.test' });
+    const b = bekleyenHaritasi([baska], bul).get('urun:p2');
+    const yon = { ben: { eposta: 'uye@ornek.test', rol: 'yonetici' as const }, demo: false };
+    const sah = { ben: { eposta: 'sahip@ornek.test', rol: 'sahip' as const }, demo: false };
+    expect(sonNiyet(true, true, b, (k) => !iptalNedeni(yon, k))).toEqual({ iptal: [], komut: true });
+    expect(sonNiyet(true, true, b, (k) => !iptalNedeni(sah, k))).toEqual({ iptal: [baska], komut: false });
+  });
+  it('seçenekte ve servis modunda aynı kural', () => {
+    const sec = islem('secenek.satis', { id: 'o1', satista: false });
+    expect(sonNiyet(true, true, bekleyenHaritasi([sec], bul).get('secenek:o1'), herkes)).toEqual({ iptal: [sec], komut: false });
+    const servis = islem('ayar.servis', { mod: 'self' });
+    const s = bekleyenHaritasi([servis], bul).get('servis');
+    expect(sonNiyet('masa', 'masa', s, herkes)).toEqual({ iptal: [servis], komut: false });
+    expect(sonNiyet('self', 'masa', s, herkes)).toEqual({ iptal: [], komut: false });
+  });
+  it('kilit: işlem kapalıyken yalnız iptal gereken geri alma açık; nedeni döner', () => {
+    expect(niyetKilidi(null, { iptal: [], komut: true })).toBeNull();
+    expect(niyetKilidi('Kasada uzaktan yönetim kapalı', { iptal: [tukendi], komut: false })).toBeNull();
+    expect(niyetKilidi('Kasada uzaktan yönetim kapalı', { iptal: [], komut: true })).toBe('Kasada uzaktan yönetim kapalı');
+    expect(niyetKilidi('Örnek görünüm: işlem gönderilmez', { iptal: [], komut: false })).toBe('Örnek görünüm: işlem gönderilmez');
+  });
+  it('satırın notu: geri alma; kasa çevrimdışıysa 24 saatlik süre ve son anı', () => {
+    expect(bekleyenNotu(0, true)).toBe('Dokunarak geri alabilirsiniz');
+    const n = bekleyenNotu(Date.UTC(2026, 10, 30, 22, 22), false);
+    expect(n).toMatch(/^Dokunarak geri alabilirsiniz\. Kasa çevrimdışı: açılınca uygulanır; .+ sonrasına kalırsa uygulanmaz$/);
+    // İstanbul saatiyle bir gün sonra (2 Aralık 01:22)
+    expect(n).toContain('02.12.2026');
+    expect(n).toContain('01:22');
+  });
+  it('kasa ürününün ve gizli ürünün bekleyen istekleri satırına bağlanır (Geri al)', () => {
+    const liste = [{ id: 'k1', ad: 'Karaoke saati' }];
+    const kaldir = { tur: 'urun.kaldir' as const, ozet: komutOzeti('urun.kaldir', { id: 'k1' }, { urun: { k1: 'Karaoke saati' } }) };
+    expect([...kasaUrunuIsleri([kaldir], liste)]).toEqual([['k1', [kaldir]]]);
+    const goster = { tur: 'urun.gorunum' as const, ozet: komutOzeti('urun.gorunum', { id: 'k1', gorunur: true }, { urun: { k1: 'Karaoke saati' } }) };
+    const ac = { tur: 'urun.satis' as const, ozet: komutOzeti('urun.satis', { id: 'k1', satista: true }, { urun: { k1: 'Karaoke saati' } }) };
+    const gizle = { tur: 'urun.gorunum' as const, ozet: komutOzeti('urun.gorunum', { id: 'k1', gorunur: false }, { urun: { k1: 'Karaoke saati' } }) };
+    expect(gizliUrunIsleri([goster, ac, gizle], liste).get('k1')).toEqual([goster, ac]);
+    expect(gizliUrunIsleri([gizle], liste).size).toBe(0);
+  });
+});
+
+describe('son niyet: aynı adlı satırlar birbirinin isteğini iptal etmez (UZ3 incelemesi)', () => {
+  // Geçmiş satırı ürün kimliği taşımaz, istek adla eşlenir: aynı özet adlı iki satır aynı isteği paylaşır
+  const boot = {
+    categories: [
+      { id: 'c1', name: 'Soğuk', sort: 1 },
+      { id: 'c2', name: 'Kampanya', sort: 2 },
+    ],
+    products: [
+      { id: 'a', categoryId: 'c1', name: 'Limonata', price: 9000, priceL: null, kdvRate: 10, sort: 0, active: true, hidden: false, isService: false, extSource: null, posName: null },
+      { id: 'b', categoryId: 'c2', name: 'Limonata', price: 8000, priceL: null, kdvRate: 10, sort: 0, active: true, hidden: false, isService: false, extSource: null, posName: null },
+      { id: 'c', categoryId: 'c1', name: 'Ayran', price: 5000, priceL: null, kdvRate: 10, sort: 1, active: true, hidden: false, isService: false, extSource: null, posName: null },
+      { id: 'g', categoryId: 'c1', name: 'Ayran', price: 5000, priceL: null, kdvRate: 10, sort: 2, active: false, hidden: true, isService: false, extSource: null, posName: null },
+    ],
+  } as unknown as BootstrapDTO;
+  const adlar = { urun: { a: 'Limonata', b: 'Limonata', c: 'Ayran', g: 'Ayran' } };
+  const iki = hedefBulucu({ personel: [], urun: urunSatirlari(boot).map((u) => ({ id: u.id, ad: u.ad })), secenek: [] });
+  const tukendiA: KontrolGecmisi = { id: 'k_a', tur: 'urun.satis', ozet: komutOzeti('urun.satis', { id: 'a', satista: false }, adlar), kim: 'uye@ornek.test', at: 1, durum: 'bekliyor', mesaj: null, bitti: null };
+  const sahip = { ben: { eposta: 'uye@ornek.test', rol: 'sahip' as const }, demo: false };
+
+  it('A için Tükendi bekliyorken B\'nin anahtarı A\'nın isteğini iptal etmez; yalnız B için istek gider', () => {
+    const h = bekleyenHaritasi([tukendiA], iki);
+    // İkisi de "Bekliyor" (temkinli eşleşme), ama istek paylaşılan sayılır
+    expect(satisGorunumu('urun:b', true, h, new Map())).toEqual({ satista: false, bekliyor: true });
+    const paylasilan = menuPaylasilan(h, [tukendiA], boot);
+    expect([...paylasilan]).toEqual(['k_a']);
+    const iptalEdilir = (k: KontrolGecmisi) => !iptalNedeni(sahip, k) && !paylasilan.has(k.id);
+    // Eski hata: iptal [tukendiA], komut false (A'nın Tükendi'si sessizce iptal olurdu)
+    expect(sonNiyet(true, satisTabani('urun:b', true, new Map()), h.get('urun:b'), iptalEdilir)).toEqual({ iptal: [], komut: true });
+    // Paylaşılmayan istek eskisi gibi iptal edilir
+    const tekil = { ...tukendiA, id: 'k_c', ozet: komutOzeti('urun.satis', { id: 'c', satista: false }, adlar) };
+    const h2 = bekleyenHaritasi([tekil], iki);
+    expect(menuPaylasilan(h2, [tekil], boot).size).toBe(0);
+    expect(sonNiyet(true, true, h2.get('urun:c'), (k) => !menuPaylasilan(h2, [tekil], boot).has(k.id))).toEqual({ iptal: [tekil], komut: false });
+    expect(PAYLASILAN_NOTU).toContain('iptal edilmez');
+  });
+  it('iki ayrı grupta aynı adlı seçenek ("Büyük (Boy)") ve aynı adlı gizli ürünün Geri koy\'u da paylaşılır', () => {
+    const ozet = secenekOzetAdi('Büyük', 'Boy');
+    const sec = hedefBulucu({ personel: [], urun: [], secenek: [{ id: 'o1', ad: ozet }, { id: 'o2', ad: ozet }] });
+    const k: KontrolGecmisi = { ...tukendiA, id: 'k_o', tur: 'secenek.satis', ozet: komutOzeti('secenek.satis', { id: 'o1', satista: false }, { secenek: { o1: ozet } }) };
+    expect([...paylasilanIsler([...bekleyenHaritasi([k], sec)].map(([a, isler]) => [a, isler.map((i) => i.komut)] as const))]).toEqual(['k_o']);
+    // Gizli "Ayran"ın Geri koy'undaki Satışa aç, görünür "Ayran"ın satırına da düşer
+    const ac: KontrolGecmisi = { ...tukendiA, id: 'k_g', ozet: komutOzeti('urun.satis', { id: 'g', satista: true }, adlar) };
+    expect([...menuPaylasilan(bekleyenHaritasi([ac], iki), [ac], boot)]).toEqual(['k_g']);
+  });
+  it('Menüyü düzenle › Geri al: paylaşılan kaldırma iptal edilmez, bu ürün için tersi gider', () => {
+    const kaldirA: KontrolGecmisi = { ...tukendiA, id: 'k_k', tur: 'urun.kaldir', ozet: komutOzeti('urun.kaldir', { id: 'a' }, adlar) };
+    const isler = kasaUrunuIsleri([kaldirA], kasaUrunleri(boot));
+    expect([...isler.keys()].sort()).toEqual(['a', 'b']);
+    const paylasilan = menuPaylasilan(new Map(), [kaldirA], boot);
+    const tersVar = (k: KontrolGecmisi) => k.tur === 'urun.kaldir';
+    expect(geriAlKarari(sahip, isler.get('b')!, { paylasilan, tersVar })).toEqual({ iptal: [], ters: [kaldirA], kilit: null });
+    // Paylaşılan düzenlemenin tersi yok: düğme kapanır, nedeni yazılı
+    const duzenle: KontrolGecmisi = { ...tukendiA, id: 'k_d', tur: 'urun.duzenle', ozet: komutOzeti('urun.duzenle', { id: 'a', fiyat: 9500 }, adlar) };
+    const p2 = menuPaylasilan(new Map(), [duzenle], boot);
+    expect(geriAlKarari(sahip, [duzenle], { paylasilan: p2, tersVar }).kilit).toBe('Aynı adlı başka ürünün isteği olabilir: Geçmiş’ten iptal edin');
+    // Paylaşılmayan kendi isteği iptal edilir
+    expect(geriAlKarari(sahip, [kaldirA], { tersVar })).toEqual({ iptal: [kaldirA], ters: [], kilit: null });
+  });
+});
+
+describe('Menüyü düzenle › Geri al: kim basar, ne olur (UZ3 incelemesi)', () => {
+  const goster: KontrolGecmisi = { id: 'k_1', tur: 'urun.gorunum', ozet: komutOzeti('urun.gorunum', { id: 'g', gorunur: true }, { urun: { g: 'Ayran' } }), kim: 'sahip@ornek.test', at: 1, durum: 'bekliyor', mesaj: null, bitti: null };
+  const duzenle: KontrolGecmisi = { ...goster, id: 'k_2', tur: 'urun.duzenle', ozet: komutOzeti('urun.duzenle', { id: 'k', fiyat: 100 }, { urun: { k: 'Karaoke' } }) };
+  const kim = (rol: 'sahip' | 'yonetici' | 'izleyici', demo = false) => ({ ben: { eposta: 'uye@ornek.test', rol }, demo });
+  const herTers = () => true;
+
+  it('yönetici sahibin Göster isteğine basınca iptal değil ters istek gider (Satışta anahtarıyla tutarlı)', () => {
+    expect(geriAlKarari(kim('yonetici'), [goster], { tersVar: herTers })).toEqual({ iptal: [], ters: [goster], kilit: null });
+    expect(geriAlKarari(kim('sahip'), [goster], { tersVar: herTers })).toEqual({ iptal: [goster], ters: [], kilit: null });
+  });
+  it('örnek görünümde ve izleyicide düğme kapalı, nedeni yazılı ("Geri al ile vazgeçebilirsiniz" demez)', () => {
+    expect(geriAlKarari(kim('sahip', true), [goster], { tersVar: herTers }).kilit).toBe('Örnek görünüm: işlem gönderilmez');
+    expect(geriAlKarari(kim('izleyici'), [goster], { tersVar: herTers }).kilit).toBe('Yalnız görme yetkiniz var');
+  });
+  it('başkasının düzenlemesinin tersi yok: kapalı ve nedeni; ters istek gitmişse ikincisi birikmez', () => {
+    expect(geriAlKarari(kim('yonetici'), [duzenle], { tersVar: (k) => k.tur === 'urun.kaldir' }).kilit).toBe('Başkasının gönderdiği işlemi yalnız sahip iptal eder');
+    expect(geriAlKarari(kim('sahip'), [goster], { tersVar: herTers, tersGitti: true })).toEqual({ iptal: [], ters: [], kilit: 'Geri alma isteği gönderildi; kasa ikisini sırayla uygular' });
+    // Ters istek gönderilemiyorsa (kasa sürümü) nedeni; iptal gereken geri alma kasanın durumuna bakmaz
+    expect(geriAlKarari(kim('yonetici'), [goster], { tersVar: herTers, tersNeden: 'Kasanın sürümü bu işlemi bilmiyor' }).kilit).toBe('Kasanın sürümü bu işlemi bilmiyor');
+    expect(geriAlKarari(kim('sahip'), [goster], { tersVar: herTers, tersNeden: 'Kasanın sürümü bu işlemi bilmiyor' }).kilit).toBeNull();
+  });
+  it('kasa kaldırmayı almışsa Geri al ürünü kaldırmadan önceki satış durumuna döndürür (Tükendi\'yken satışa açmaz)', () => {
+    const duzen = read('src/pages/kontrol/MenuDuzeni.tsx');
+    expect(duzen).toContain('if (satista) await gonder({ tur: \'urun.satis\'');
+    expect(duzen).toContain('kaldirmaTersi({ id: u.id, name: u.ad }, g, u.satista)');
   });
 });
 
@@ -369,7 +542,7 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     expect(islemNedeni(panel('sahip'), 'urun.duzenle')).toBeNull();
     expect(islemNedeni(panel('sahip'), 'urun.kaldir')).toBeNull();
     expect(gecisMetni(true)).toBe('Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer');
-    expect(gecisMetni(false)).toBe('Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer (24 saat içinde)');
+    expect(gecisMetni(false)).toBe('Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; 24 saat içinde ulaşmazsa uygulanmaz');
   });
 
   it('büyük boy eklenip kaldırılınca paneldeki satış adının değişeceği söylenir; yalnız ad ya da fiyat değişiminde uyarı yok', () => {
@@ -522,6 +695,34 @@ describe('ekran bağlantıları', () => {
     for (const s of ['', '?sekme=roller', '?sekme=menu', '?sekme=kasa', '?sekme=erisim', '?sekme=gecmis']) expect(e2e).toContain(`'/uzaktan-yonetim${s}'`);
     // Kasa ürününün pencereleri (bağlı kasa gibi açılır; örnek görünümde düğmeler kapalı)
     for (const s of ['kasa-urunu-duzenle', 'kasa-urunu-kaldir']) expect(e2e).toContain(`name: '${s}'`);
+  });
+  it('bekleyen işlem düğmeyi kilitlemez; kapalı düğmenin nedeni telefonda da görünen metindir (UZ3)', () => {
+    // Kilit yalnız nedenle (rol, kasa durumu) ya da istek sürerken; "Bekliyor" düğmeyi kapatmaz. Tek istisna kasa
+    // ürününün Düzenle'si: yanında Geri al var ve nedeni satırda yazılı (DUZENLE_BEKLIYOR)
+    const bekleyenKilidi: string[] = [];
+    for (const { f, text } of kaynaklar) {
+      for (const satir of text.split('\n')) {
+        const m = satir.match(/disabled=\{([^}]*)\}/);
+        if (m && /\bbekliyor\b/.test(m[1]!)) bekleyenKilidi.push(`${f}: ${satir.match(/aria-label=\{`([^:`]+)/)?.[1] ?? satir.trim()}`);
+      }
+      for (const m of text.matchAll(/disabled=\{([^}]*)\}/g)) expect(m[1], f).not.toMatch(/d\.bekliyor/);
+      expect(text, f).not.toContain('iptal Geçmiş’te');
+    }
+    expect(bekleyenKilidi).toEqual(['src/pages/kontrol/MenuDuzeni.tsx: Düzenle']);
+    const menu = read('src/pages/kontrol/MenuSekmesi.tsx');
+    expect(menu).toContain('niyetKilidi(urunNeden');
+    expect(menu).toContain('niyetKilidi(secenekNeden');
+    const duzen = read('src/pages/kontrol/MenuDuzeni.tsx');
+    expect(duzen).toContain('Geri al');
+    expect(duzen).toContain('`Geri al ile vazgeçebilirsiniz. ${DUZENLE_BEKLIYOR}`');
+    expect(duzen).toContain('Gruba seçenek eklemek için önce seçenek grubu ekleyin');
+    const kasa = read('src/pages/kontrol/KasaSekmesi.tsx');
+    expect(kasa).toContain('Kasada gün kapalı: alınacak gün sonu yok');
+    expect(kasa).toContain('Değiştirmek için aşağıdan başka bir mod seçin');
+    // Bozuk cümle düzeldi (kasa bir işlem aldıktan sonra 10 dakika boyunca her dakika bakar: server/sync/merkez.ts)
+    const sayfa = read('src/pages/kontrol/KontrolPage.tsx');
+    expect(sayfa).not.toContain('dakika dakikada');
+    expect(sayfa).toContain('kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar');
   });
   it('PIN ve gizli değer günlüğe ve tarayıcı depolamasına yazılmaz; renk yalnız belirteçten', () => {
     for (const { f, text } of kaynaklar) {
