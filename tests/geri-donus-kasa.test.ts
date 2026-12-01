@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { imzaMetni, type KomutKaydi, komutDogrula, type KomutSonucu } from '@shared/kontrol';
-import { REDIS_ONEKI } from '@shared/eski-adlar';
+import { REDIS_ONEKI, UYGULAMA_ZIP_ONEKI } from '@shared/eski-adlar';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -66,7 +66,7 @@ function kanalListesi(sonUyumlu: boolean) {
     version,
     date: new Date(build * 1000).toISOString(),
     not: `Sürüm ${version}`,
-    app: { file: `lafpos-app-${build}.zip`, sha256: 'a'.repeat(64), size: 10 },
+    app: { file: `${UYGULAMA_ZIP_ONEKI}${build}.zip`, sha256: 'a'.repeat(64), size: 10 },
     menuKipleri: ['site', 'karma', 'panel'],
     menuKipSeviyesi: 1,
     goc: { son: goc.when, ad: goc.tag },

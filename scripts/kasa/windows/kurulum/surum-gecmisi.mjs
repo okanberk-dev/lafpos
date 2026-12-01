@@ -130,7 +130,8 @@ export function zipGocDuzeyi(zip) {
 /** CHANGELOG.md'de bir sürümün maddeleri (en çok 6; satır kırılımları birleşir) */
 export function changelogOzeti(md, version) {
   const lines = String(md).split(/\r?\n/);
-  const start = lines.findIndex((l) => new RegExp(`^## ${version.replace(/\./g, '\\.')}(\\s|$)`).test(l));
+  const baslik = `## ${version}`;
+  const start = lines.findIndex((l) => l === baslik || l.startsWith(`${baslik} `));
   if (start < 0) return [];
   const out = [];
   for (const l of lines.slice(start + 1)) {
@@ -143,9 +144,12 @@ export function changelogOzeti(md, version) {
 
 // ─── Liste ───────────────────────────────────────────────────────────────────
 
+/** Yükün adı: eski güncelleyicilerin beklediği ad ya da ileride yenisi (guncelle.mjs appZipName) */
+const YUK_ADI = /^(lafpos|asilpos)-app-\d+\.zip$/; // eski-ad: yükün adı (shared/eski-adlar.ts UYGULAMA_ZIP_ONEKI)
+
 /** Liste kaydı mı: manifestin kanalın okuduğu alanları (yük adı derlemeye bağlı) */
 function kayitMi(m) {
-  return !!m && typeof m === 'object' && m.v === 1 && Number.isInteger(m.build) && typeof m.version === 'string' && typeof m.app?.file === 'string' && /^(lafpos|asilpos)-app-\d+\.zip$/.test(m.app.file) && m.app.file.includes(String(m.build)) && /^[0-9a-f]{64}$/.test(String(m.app.sha256));
+  return !!m && typeof m === 'object' && m.v === 1 && Number.isInteger(m.build) && typeof m.version === 'string' && typeof m.app?.file === 'string' && YUK_ADI.test(m.app.file) && m.app.file.includes(String(m.build)) && /^[0-9a-f]{64}$/.test(String(m.app.sha256));
 }
 
 /**

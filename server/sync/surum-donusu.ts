@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
+import { ALAN_ADI } from '@shared/eski-adlar';
 import { posEnv } from '@shared/pos-env';
 import {
   DONUS_NEDENI_EN_COK,
@@ -60,7 +61,7 @@ export function surumListesiAdresi(vars: Record<string, string | undefined> = pr
         return false;
       }
     });
-  return new URL('surumler.json', ilk ?? 'https://lafpos.laffogato.net/guncelleme/surum.json').href;
+  return new URL('surumler.json', ilk ?? `https://${ALAN_ADI}/guncelleme/surum.json`).href;
 }
 
 let onbellek: { at: number; liste: SurumListesi } | null = null;

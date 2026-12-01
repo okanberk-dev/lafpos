@@ -97,7 +97,7 @@ describe('dönüşün denetimleri (shared/surum-donusu.ts)', () => {
   });
 
   it('kanalın listesi: bozuk kayıt düşer, en yeni üstte, en çok 10; göçler okunur', () => {
-    const m = (build: number, version = '0.4.1') => ({ v: 1, build, version, date: new Date(build * 1000).toISOString(), app: { file: `lafpos-app-${build}.zip` }, menuKipleri: ['site'], menuKipSeviyesi: 1, goc: { son: G1, ad: 'x' }, sabitleme: 1 });
+    const m = (build: number, version = '0.4.1') => ({ v: 1, build, version, date: new Date(build * 1000).toISOString(), app: { file: `${UYGULAMA_ZIP_ONEKI}${build}.zip` }, menuKipleri: ['site'], menuKipSeviyesi: 1, goc: { son: G1, ad: 'x' }, sabitleme: 1 });
     const l = surumListesiOku({ v: 1, surumler: [m(1_796_000_001), { build: 'x' }, m(1_796_000_005), m(1_796_000_001), m(1_796_000_002, '1.2')], gocler: [...gocler, { when: 'x' }] })!;
     expect(l.surumler.map((s) => s.build)).toEqual([1_796_000_005, 1_796_000_001]);
     expect(l.surumler[0]).toMatchObject({ surum: '0.4.1', sabitleme: true, goc: { son: G1 }, menuKipleri: ['site'] });
@@ -158,7 +158,7 @@ describe('kanalın sürüm listesi (surum-gecmisi.mjs)', () => {
 
   it('liste: bu derleme üstte, öncekiler yeniden eskiye, tekrar ve bu derlemeden yeni olan düşer, en çok 10', async () => {
     const { listeBirlestir, gecmisKaynagi, CANLI_KANAL } = await load('surum-gecmisi.mjs');
-    const m = (build: number) => ({ v: 1, build, version: '0.4.1', app: { file: `lafpos-app-${build}.zip`, sha256: 'a'.repeat(64), size: 1 } });
+    const m = (build: number) => ({ v: 1, build, version: '0.4.1', app: { file: `${UYGULAMA_ZIP_ONEKI}${build}.zip`, sha256: 'a'.repeat(64), size: 1 } });
     const out = listeBirlestir(m(100_000_000_50), [m(100_000_000_10), m(100_000_000_30), m(100_000_000_30), m(100_000_000_60), { bozuk: true }]);
     expect(out.map((x: { build: number }) => x.build)).toEqual([100_000_000_50, 100_000_000_30, 100_000_000_10]);
     expect(listeBirlestir(m(100_000_001_00), Array.from({ length: 15 }, (_, i) => m(100_000_000_00 + i)))).toHaveLength(10);
@@ -174,7 +174,7 @@ describe('kanalın sürüm listesi (surum-gecmisi.mjs)', () => {
     const { oncekiSurumler } = await load('surum-gecmisi.mjs');
     const { zipFiles } = await load('arsiv.mjs');
     const zip = zipFiles([{ name: 'drizzle/meta/_journal.json', data: Buffer.from(JSON.stringify({ entries: [{ when: G1, tag: '0001_bir' }, { when: G2, tag: '0002_iki' }] })) }]);
-    const m = (build: number, z = zip) => ({ v: 1, build, version: '0.4.1', date: 'x', app: { file: `lafpos-app-${build}.zip`, sha256: sha(z), size: z.length } });
+    const m = (build: number, z = zip) => ({ v: 1, build, version: '0.4.1', date: 'x', app: { file: `${UYGULAMA_ZIP_ONEKI}${build}.zip`, sha256: sha(z), size: z.length } });
     const base = 'https://kanal.test/guncelleme/';
     // Bu işten önceki kanal: liste yok, yalnız surum.json
     let liste: unknown = null;
@@ -188,7 +188,7 @@ describe('kanalın sürüm listesi (surum-gecmisi.mjs)', () => {
     const r1 = await oncekiSurumler({ base, currentBuild: 1_796_100_000, fetchImpl });
     expect(r1.kayitlar.map((k: { build: number }) => k.build)).toEqual([1_796_000_000]);
     expect(r1.kayitlar[0].goc).toEqual({ son: G2, ad: '0002_iki' });
-    expect([...r1.yukler.keys()]).toEqual(['lafpos-app-1796000000.zip']);
+    expect([...r1.yukler.keys()]).toEqual([`${UYGULAMA_ZIP_ONEKI}1796000000.zip`]);
     liste = { v: 1, surumler: [m(1_796_000_000), m(1_795_000_000), m(1_794_000_000), m(1_797_000_000)] };
     const r2 = await oncekiSurumler({ base, currentBuild: 1_796_100_000, fetchImpl });
     expect(r2.kayitlar.map((k: { build: number }) => k.build)).toEqual([1_796_000_000, 1_795_000_000]);
@@ -270,7 +270,7 @@ async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: bo
     }
     if (url === 'https://kanal.test/guncelleme/surum.json') return Response.json(manifest(kanalBuild, zips.get(kanalBuild) ?? Buffer.from('k')));
     if (url === 'https://kanal.test/guncelleme/surumler.json') return opts.listeYok ? new Response('yok', { status: 404 }) : Response.json(liste);
-    const m = /lafpos-app-(\d+)\.zip$/.exec(url);
+    const m = new RegExp(`${UYGULAMA_ZIP_ONEKI}(\\d+)\\.zip$`).exec(url);
     if (m && zips.has(Number(m[1]))) return new Response(new Uint8Array(zips.get(Number(m[1]))!));
     return new Response('yok', { status: 404 });
   };
