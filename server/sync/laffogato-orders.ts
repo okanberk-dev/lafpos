@@ -16,6 +16,7 @@ import { getOpenDay } from '../services/orders';
 import { siteKaraokeOn, siteKaraokeTick } from './laffogato-karaoke';
 import { requireSiteSigned, siteBranch, siteLinked, siteSigned, unknownSiteListVersion, wrongSiteBranch } from './laffogato-link';
 import { dropSiteSoldOut, enqueueSiteAvailability, flushSiteOutbox, NOT_LISTED_TEXT, siteOutboxStatus, siteTablesPushStatus, STAGE_KIND, withSiteMenuLock } from './site-outbox';
+import { panelMenuKipi, panelMenuTetik } from './panel-menu';
 import { applyTableCalls, type PanelCall, parsePanelCalls } from './table-calls';
 import { posEnv } from '@shared/pos-env';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
@@ -1089,8 +1090,9 @@ async function pull(now: number, version: string | null) {
  * 3 dakikada bir. Hiç iş günü yokken (ilk kurulum) istek gitmez: sipariş yazılacak gün yok, durum "Gün açılmadı" der,
  * gün açılınca çekilir. Aynı sinyal karaoke işaretini de taşır: "Online siparişleri çek" kapalıyken sipariş çekilmez ama
  * sinyal, sitedeki karaoke rezervasyonları için gün açıkken okunmaya devam eder (§2.4; sinyal sitenin veritabanına
- * gitmez, kural 6'nın istisnası). Menü işareti için de: menü otomatik eşitleniyorsa gün açıkken okunur. Masa çağrıları
- * sipariş listesiyle gelir (`calls`): ayrı istek yok.
+ * gitmez, kural 6'nın istisnası). Menü işareti için de: menü otomatik eşitleniyorsa gün açıkken okunur. Asil yönetim
+ * panelinin menü işareti (`panel`, tetik A; server/sync/panel-menu.ts `panelMenuTetik`) de aynı yanıtta: kasa menüyü
+ * panelden alıyorsa (`karma`, `panel`) gün açıkken okunur. Masa çağrıları sipariş listesiyle gelir (`calls`): ayrı istek yok.
  */
 export function onlineOrdersTick(): Promise<void> {
   if (!configured()) return Promise.resolve();
@@ -1099,7 +1101,9 @@ export function onlineOrdersTick(): Promise<void> {
   // Menü işareti de bu sinyalle gelir: online sipariş ve karaoke kapalı olsa da gün açıkken menü otomatik eşitleniyorsa
   // okunur, sitede değişen fiyat 15 dakikalık yoklamayı beklemez (sinyal sitenin veritabanına gitmez, kural 6 istisnası)
   const menuWatch = getSettings().menuAutoSync && dayOpen;
-  if (!ordersOn && !(siteKaraokeOn() && dayOpen) && !menuWatch) return Promise.resolve();
+  // Panelin menü işareti (tetik A): kip `site` iken okunmaz, sinyal yalnız bunun için sorulmaz
+  const panelWatch = dayOpen && panelMenuKipi() !== 'site';
+  if (!ordersOn && !(siteKaraokeOn() && dayOpen) && !menuWatch && !panelWatch) return Promise.resolve();
   if (inflight) return inflight;
   const now = Date.now();
   if (!dayOpen && now - lastTick < NIGHT_TICK_MS) return Promise.resolve();
@@ -1129,6 +1133,9 @@ export function onlineOrdersTick(): Promise<void> {
             lastMenuMarker = menu;
             if (changed) new Effects().emit({ topic: 'sync', kind: 'site.menu.changed' }).flush();
           }
+          // Panelin menü işareti (tetik A; eski sitede yok, alan yoksa bir şey olmaz): değişince panelin menü ucu koşullu
+          // çekilir. Çekim bu turu beklemez, hatası dışarı çıkmaz
+          void panelMenuTetik('site', (json as { panel?: unknown } | null)?.panel);
         }
         if (status === 404) versionSupported = false;
         else if (status === 200 && typeof v === 'string' && v) {

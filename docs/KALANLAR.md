@@ -395,6 +395,26 @@ Son güncelleme: 30 Kasım 2026.
   isterse uçlara `approverPin` ve yalnız patron kuralı eklenir. (3) Geçiş gerçek kasa yedeğinin kopyasında denenmedi
   (test kurulum verisindeki gerçek site menüsüyle); panelin rapor ucu ve geçiş ekranı P6.
 
+- **1 Aralık 2026: kasa paneldeki menü değişikliğini hızlı öğrenir: tetik A ve B** (lafmaliyet
+  `docs/planlar/kasa-menu-panelden.md` §3.5, §11.1 K3). **Kip `site` iken (bugün her şube) hiçbir şey değişmez.** Kip
+  `karma` ya da `panel` iken kasa panelin menü ucunu bağlantı sorusunu (en geç 10 dk) beklemeden çeker: (A) sitenin sürüm
+  sinyalindeki `panel` işareti değişince (site S1, laffogato #306: canlıda, alanı yayıyor; sinyal bu kiplerde gün açıkken
+  sipariş ve karaoke kapalı olsa da okunur), (B) AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni
+  olunca. Bulutta yeni uç `POST /api/uzaktan/menu-isareti {sube, isaret}` (`api/_menu-isareti.ts`; yalnız
+  `ASILPOS_UZAKTAN_PANEL_SECRET` ile imzalı, kasanın anahtarı 403, anahtar yoksa 503 ve hiçbir şey yazmaz; değer sürüm
+  hash'inde `menu:<şube>`); kasa itmede şubesini söyler (`menuSube`), bulut alanı itmenin var olan HMGET'ine ekler:
+  **Upstash komut sayısı değişmez** (`tests/uzaktan-kota.test.ts` değişmeden yeşil). İşaret başına bir kez, koşullu;
+  aynı değişikliği getiren A ve B tek çekim; 60 sn'lik aralık içinde gelen tetik bekler; başarısız çekim tetikle yeniden
+  denenmez (bağlantı sorusu bugünkü gibi yeniden dener). Eski site, eski bulut, eski panel: bugünkü gibi. K2 notu (a)
+  kapandı: AGENTS.md kural 6'daki A ve B artık kodda (alan gelmezse yalnız bağlantı sorusu). Göç yok. Belge:
+  `docs/03-ENTEGRASYON.md` §2.3 ve §4e "İstek ve tetik", `docs/07-UZAKTAN-ERISIM.md` §4 "Menü işareti"; test:
+  `tests/panel-menu-tetik.test.ts`, `tests/uzaktan-menu-isareti.test.ts`. Geri alma: squash geri alınır (kasa ve bulut
+  aynı derlemede; panel 404'ü yutar, `menu:<şube>` alanları zararsız durur). **Kalan:** (1) **Sahipte / ana oturumda:**
+  tetik B için Vercel'in `lafpos` ve Asil yönetim paneli projelerine aynı değerle `ASILPOS_UZAKTAN_PANEL_SECRET` (en az 32
+  karakter, kasa anahtarlarından farklı; okunabilir türde, "sensitive" değil). Girilmezse B kapalı kalır, A ve bağlantı
+  sorusu sürer. (2) Panelin işaret taşıyıcıları (P4: yazımdan sonra siteye `POST /api/panel/menu/mark`, Uzaktan'a bu uç)
+  ayrı PR'dır; o gelmeden A ve B'nin işareti hiç değişmez. (3) Tetikler gerçek kasada ve canlı bulutta denenmedi.
+
 - **30 Kasım 2026: internetsiz çalışma iyileştirmeleri, Patron kıyasında "o saate kadar", POS cihazı yanıt vermiyor**
   (sahip: "internet yokken de çalışır sistem yap mümkünse"; Marina'nın "Dün: satış yok"u; Tuzla'da takılan POS
   cihazı). Kasanın temel işleri zaten internetsiz çalışıyordu; düzeltilenler (`docs/05-KASA-BILGISAYARI.md` §6
@@ -613,11 +633,11 @@ PAVO_SERIAL=<cihazın seri numarası>
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı.
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K3.**
-  K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi), K4 (panele geçiş) ve K8 (kaldırılan ürün kasadan
-  kalkar, "Menüyü yenile"; yukarıda) bitti. Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına
-  yönlendirmesi (`/panel/urunler?kalem=` ve `?site=`; panelin işi, A3); (b) **K3:** işaretin sitenin sürüm sinyali ve
-  Uzaktan itmesiyle gelmesi (bugün menü değişikliği en geç 10 dakikada, bağlantı sorusuyla gelir); (c) **K4 bitti** (30
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K5, K6, K7.**
+  K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi), K3 (tetik A ve B), K4 (panele geçiş) ve K8
+  (kaldırılan ürün kasadan kalkar, "Menüyü yenile"; yukarıda) bitti. Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına
+  yönlendirmesi (`/panel/urunler?kalem=` ve `?site=`; panelin işi, A3); (b) **K3 bitti** (1 Aralık: işaret sitenin sürüm
+  sinyali ve Uzaktan itmesiyle gelir, yukarıda; panelin P4'ü ve Vercel'de `ASILPOS_UZAKTAN_PANEL_SECRET` bekleniyor); (c) **K4 bitti** (30
   Kasım: panele geçiş, yukarıda; siteye bağlı kalemin site seçenek grupları `panel` kipinde ilk gelişte bağlanır);
   (d) **K6:** görsel (`image`, `imageBase` okunmuyor); (e) **K7:** kasadaki ürün değişikliğinin panele bildirilmesi
   (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün sonunda `urunId`: panelden gelen, siteye bağlı

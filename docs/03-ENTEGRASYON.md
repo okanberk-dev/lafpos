@@ -315,7 +315,10 @@ Sitenin kendi imza testi 16 Kasım 2026'da kaldırıldı.
 `version` ve `menu` şubenindir: genel işaret değişince (herhangi bir şubenin yazımı) site o şubenin okuyacağı listeyi
 bir kez okur ve özetini verir; değer yalnız o şubenin listesi değişince değişir (Tuzla'nın siparişi Marina'nın kasasına
 çekim yaptırmaz). Özet okunamazsa genel işaret döner ve site aynı işaret altında 2 dakika yeniden denemez (laffogato
-#299). AsilPOS bunu gün açıkken 20 saniyede bir sorar, değer değişince `GET /api/panel/orders`'ı çeker. Böylece online
+#299). laffogato #306'dan (S1) beri yanıtta isteğe bağlı `panel` da var: Asil yönetim panelinin o şubenin menüsünü
+yazdığını söyleyen işaret (sitenin belirteci, veri taşımaz; panel `POST /api/panel/menu/mark` atınca değişir; önbellek
+yoksa alan gelmez). AsilPOS onu menüyü panelden alırken okur (§4e "İstek ve tetik", tetik A). AsilPOS bunu gün açıkken
+20 saniyede bir sorar, değer değişince `GET /api/panel/orders`'ı çeker. Böylece online
 sipariş Neon kotasını harcamadan yarım dakika içinde bar ekranına düşer. Veritabanına yalnız bir yazımın ardından,
 veritabanı o yazımla uyanıkken dokunduğu için 5 dakika kuralının (`AGENTS.md` kural 6) dışındadır.
 - **Gece** (açık iş günü yokken) sinyal en sık 3 dakikada bir sorulur (21 Kasım 2026; kasa bilgisayarı ve site gece
@@ -1883,9 +1886,27 @@ If-None-Match: "41.1796436000"
 - **Kendi zamanlayıcısı yok** (AGENTS.md kural 6). Menü turu şunlardan başlar: (1) bağlantı sorusunun yanıtındaki
   `menu.isaret` kasanın uyguladığından farklıysa (işaret başına bir kez); (2) gün açılınca bir kez; (3) kasa yeniden
   başlayınca bir kez (ilk bağlantı sorusundan sonra); (4) şubenin fiyat anında (`nextPriceAt`, 5 sn pay; yalnız gün
-  açıkken ve 24 saat içindeyse tek seferlik zamanlayıcı). İstekler arası en az 60 sn. **Gün kapalıyken çekilmez.**
-  Sitenin sürüm sinyali ve Uzaktan itmesi üzerinden gelen işaret (tasarım tetik A ve B) sonraki adımdadır: bugün menü
-  değişikliği kasaya en geç 10 dakikada gelir.
+  açıkken ve 24 saat içindeyse tek seferlik zamanlayıcı); (5) **Tetik A:** sitenin sürüm sinyalindeki `panel` işareti
+  değişince (§2.3; sinyal 20 sn'de bir, kip `karma` ya da `panel` iken gün açıkken sipariş, karaoke ve menü eşitlemesi
+  kapalı olsa da okunur); (6) **Tetik B:** AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni ve
+  kasanın uyguladığından farklıysa (kasa itmede şubesini `menuSube` ile söyler; satış sürerken en sık 15 sn, boşta gün
+  açıkken 5 dk; `docs/07-UZAKTAN-ERISIM.md` §4 "Menü işareti"). İstekler arası en az 60 sn. **Gün kapalıyken çekilmez.**
+  Kod: `server/sync/panel-menu.ts` › `panelMenuTetik`; taşıyıcılar `server/sync/laffogato-orders.ts` (sinyal) ve
+  `server/sync/cloud.ts` (itme). Tetiklerin kuralları:
+  - **İşaret başına bir kez, koşullu:** A'nın ilk görülen değeri yalnız kaydedilir (kasa yeniden başlayınca zaten bir kez
+    çeker); aynı değer ikinci kez çekmez. B'nin değeri panelin işaretidir: kasanın uyguladığına eşitse ya da daha önce
+    görüldüyse çekmez. Çekim `If-None-Match` ile: değişiklik yoksa 304, hiçbir şey yazılmaz.
+  - **Tek çekim:** aynı değişikliği A ve B birlikte getirirse tek çekim: tur tek uçuştur, istekler arası 60 sn; önce A
+    çekerse B'nin aynı işareti uygulanmış sayılır; önce B çekerse A'nın en çok 25 sn sonra görülen değişikliği aynı
+    yazımdan sayılır (o kısa arada panelde ikinci bir yazım olduysa onu B sonraki itmede, olmazsa bağlantı sorusu getirir).
+    60 sn dolmadan gelen tetik bekler, sinyalin ya da itmenin sonraki gözleminde çekilir: art arda değişiklikler sonda tek
+    çekimde toplanır.
+  - **Başarısız çekim** tetikle yeniden denenmez (işaret görülmüş sayılır); yeniden deneme bugünkü kuralla: bağlantı
+    sorusunun işareti (en geç 10 dk), 429'da `Retry-After`, 404'te bir saat.
+  - **Alan yoksa bugünkü gibi:** eski site (`panel` yok), eski Uzaktan bulutu (`menu` yok), panelin işaret göndermemesi
+    (panel P4'ten önce ya da `ASILPOS_UZAKTAN_PANEL_SECRET` tanımlı değil) ve kip `site`: menü ucuna tetikten istek gitmez,
+    değişiklik en geç 10 dakikada bağlantı sorusuyla gelir. Bağlantı yanıtında `menu` alanı yoksa (eski panel) tetikler de
+    menü ucuna gitmez.
 - Emniyet sınırını (2.000 kalem) aşan şubede yanıt `complete: false` ve `nextAfter` taşır: kasa `?after=` ile sürdürür
   (en çok 5 sayfa); liste tamamlanmadan hiçbir ürün kaldırılmaz, işaret uygulanmış sayılmaz.
 
@@ -1994,6 +2015,9 @@ atlanan kalem uyarısı; bekleyen kip ve uygulanmayan `panel` isteği de burada.
 - **Yeni kasa, eski panel:** bağlantı yanıtında `menu` yok → kasa menü ucuna gitmez, kip değişmez.
 - **Yeni kasa, panel geri alındı:** alan gitmez; alan varken uç yoksa 404 → kip aynı, bir saat arayla yeniden.
 - **Eski kasa, yeni panel:** eski kasa `menu` alanını okumaz, menü ucunu çağırmaz.
+- **Yeni kasa, eski site ya da eski Uzaktan bulutu:** sinyalde `panel`, itme yanıtında `menu` yok: tetik A ya da B
+  çalışmaz, öbürleri ve bağlantı sorusu sürer. Eski kasa sinyalin `panel`'ini ve itmenin `menu`'sünü yok sayar, itmede
+  şubesini söylemez (bulutun yanıtı bugünkü gibi).
 - **Geri alma:** panelde kip `site` yeter (kasa en geç 10 dakikada öğrenir, hemen uygular). Gerekirse bu sürümün squash'ı
   geri alınır: göç yok, `sync_state` › `panel.menu` satırı ve `panel` kaynaklı ürünler zararsız durur. Eski sürüm menü
   ucunu hiç sormaz; panelden gelmiş ürünler kasada kalır ve satılır, adı ve fiyatı kasada düzenlenebilir olur (o sürümde
@@ -2002,8 +2026,10 @@ atlanan kalem uyarısı; bekleyen kip ve uygulanmayan `panel` isteği de burada.
 **Testler:** `tests/panel-menu.test.ts` (sahte panelle `karma`: yeni ürün, fiyat, ad, KDV, `onMenu`, listeden düşme,
 sayfalama, 304'te sıfır yazım, işaret ve kasanın raporu, bozuk kalem, zarf, 400/401/409/429/503/500/404 ve ağ hatası,
 yarıda kesilen yazım, açık adisyon, iki kaynak, düzenleme kuralı), `tests/panel-menu-kip.test.ts` (kip `site` iken sıfır
-istek, eski panel, tanınmayan kip, `panel` kipi, bağlantısız kasa, geçişin bekletilmesi ve yedeği, geri dönüş, kural 6).
-Sahte panel `tests/sahte-panel-menu.ts` panelin sırasını taşır: 503/401 → 400 → 409 → 429 → ETag / 304 / 200.
+istek, eski panel, tanınmayan kip, `panel` kipi, bağlantısız kasa, geçişin bekletilmesi ve yedeği, geri dönüş, kural 6),
+`tests/panel-menu-tetik.test.ts` (tetik A ve B: değişince bir kez, değişmeyince hiç, ikisi birlikte tek çekim, 60 sn
+aralığı, başarısız çekim, gün kapalı, eski panel, eski site ve eski bulut, kip `site`), `tests/uzaktan-menu-isareti.test.ts`
+(bulutun ucu ve itmenin yanıtı; Upstash komut sayısı). Sahte panel `tests/sahte-panel-menu.ts` panelin sırasını taşır: 503/401 → 400 → 409 → 429 → ETag / 304 / 200.
 
 ## 4f. Panele geçiş (K4)
 
@@ -2134,7 +2160,7 @@ sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tas
 | --- | --- | --- |
 | Herkese açık menü (`?branch=<şube>`) | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, işarete bağlı adresle (`&m=<işaret>`, ETag'siz, işaret başına bir kez), gece yok (gün açılınca bir kez ETag'siz, son işaretle); CDN bayatsa (yeni ürün dahil) 2 dk sonra bir kez, aynı kalemler için bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; panele geçişten geri dönüşte (ters etiketleme, §4f) gün açıkken bir kez ETag'siz, gece yok (gün açılınca bir kez); elle (`&m=<zaman>`) | CDN ıskasında okuma (uyanma); işarete bağlı adres her zaman ıska ama veritabanı o yazımla uyanık |
 | İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Panele geçişi dene" ve "Panele geç" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
-| Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için, gün açıkken ve planda oda varken | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
+| Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için (gün açıkken ve planda oda varken), menü eşitlemesi için (gün açıkken) ve kasa menüyü panelden alıyorsa (`karma`, `panel`; gün açıkken) panel işareti için | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
 | Menüyü yenile (§2.2) | kullanıcı işlemi; sunucuda bütün kullanıcılar için en sık 30 sn; herkese açık menü ETag'siz ve zamana bağlı adresle, imzalı okuma ve (`karma`da ve `panel`de) panelin menü ucu birer kez; gün kapalıyken de | CDN ıskası, küçük okuma |
 | Tükendi / aşama yazma, masa çağrısı "Gördüm" | kullanıcı işlemi; porsiyon Tükendi'si ve internetsiz basılan Tükendi / Satışa aç giden kutusundan (internet yokken istek denenmez, internet gelince tek yazım) | tek yazım |
@@ -2142,7 +2168,7 @@ sürümde yok: Marina'nın geçişinin açık önkoşulu olarak KALANLAR'da (tas
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
-| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Panele geçişi dene" ve "Panele geç" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa (işaret başına bir kez, koşullu `If-None-Match`), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
+| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Panele geçişi dene" ve "Panele geç" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` alan gün günde bir | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |

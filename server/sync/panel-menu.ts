@@ -42,8 +42,10 @@ import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
  *   `karma`) ters etiketlemedir: panel `karma` derse gün kapanınca yedekle, `site` derse hemen; kasada "Menüyü yeniden
  *   siteden al" (`menuyuSitedenAl`) hemen. Satır silinmez, ürün kimliği değişmez: adisyon kalemleri ve Z aynı kalır.
  * - **Tetik:** kendi zamanlayıcısı yok. 10 dakikalık bağlantı sorusunun yanıtındaki `menu.isaret` kasanın son
- *   uyguladığından farklıysa, gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en
- *   az 60 sn; gün kapalıyken çekilmez (AGENTS.md kural 6).
+ *   uyguladığından farklıysa (tetik C), sitenin sürüm sinyalindeki `panel` işareti değişince (tetik A) ya da AsilPOS
+ *   Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni olunca (tetik B; `panelMenuTetik`), gün açılınca, kasa
+ *   yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken çekilmez (AGENTS.md
+ *   kural 6).
  * - **Yazım** tek veritabanı işlemi: yarıda kesilirse eski menü ve eski işaret kalır. Ürün silinmez: şubenin menüsünden
  *   kaldırılan `ext_removed_at` ile işaretlenir, geri gelince işaret kalkar. Kasanın alanlarına (Tükendi, Gizle, istasyon,
  *   kısa ad, renk, porsiyon, sıra) dokunulmaz. Açık adisyon etkilenmez: kalem fiyatı ve KDV'yi eklendiği anda taşır.
@@ -737,6 +739,25 @@ let gunBekliyor = false;
 let sonIstekAt = 0;
 let fiyatSayaci: NodeJS.Timeout | null = null;
 let calisan: Promise<PanelMenuSonucu> | null = null;
+/**
+ * Tetik A: sitenin sürüm sinyalindeki son `panel` işareti ve son görüldüğü an (sitenin belirteci; panelin işaretiyle
+ * karşılaştırılamaz)
+ */
+let siteIsareti: { deger: string; at: number } | null = null;
+/** Tetik B: Uzaktan itmesinin yanıtındaki son `menu` işareti (panelin işareti) ve ilk görüldüğü an */
+let bulutIsareti: { deger: string; at: number } | null = null;
+/**
+ * A ya da B yeni bir işaret gördü, çekim henüz başlamadı (60 sn'lik aralık dolunca sonraki gözlemde çekilir). A'da `once`
+ * değişmeden önceki son gözlem, `at` değişikliğin görüldüğü an (B'nin aynı değişikliği getirip getirmediğini anlamak için)
+ */
+interface Tetik {
+  kaynak: 'site' | 'uzaktan';
+  once: number;
+  at: number;
+}
+let tetikBekliyor: Tetik | null = null;
+/** B'nin A'yı açıklayabileceği en uzun ara: sinyalin 20 sn'lik turu ve payı */
+const TETIK_ESI_MS = 25_000;
 
 /** Testler ve kapanış için: bellekteki tetik durumu ve fiyat anı zamanlayıcısı sıfırlanır */
 export function resetPanelMenu() {
@@ -745,6 +766,9 @@ export function resetPanelMenu() {
   surecEsitlendi = false;
   gunBekliyor = false;
   sonIstekAt = 0;
+  siteIsareti = null;
+  bulutIsareti = null;
+  tetikBekliyor = null;
 }
 
 function hata(now: number, mesaj: string, status?: number, extra: Partial<Durum> = {}): PanelMenuSonucu {
@@ -877,6 +901,9 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   const sube = kasaSubesi();
   const d = oku();
   const kip = kipOf(d);
+  // A ya da B'nin bekleyen tetiği bu çekimle karşılanır; sonuç ne olursa olsun yeniden denenmez (başarısız çekimde
+  // yeniden deneme bugünkü kuralla: bağlantı sorusunun işareti, tetik C). Çekim sürerken gelen yeni tetik ayrıca kalır
+  tetikBekliyor = null;
   if (!panelMenuBagli() || !sube || kip === 'site') return { durum: 'atlandi' };
   sonIstekAt = now;
   // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
@@ -961,7 +988,7 @@ export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelM
  * yanıtında `menu` alanı var (yoksa panel eski), gün açık, geri çekilme süresi doldu, son istekten 60 sn geçti; sonra
  * kasa yeniden başladı, gün açıldı, şubenin fiyat anı geldi ya da bağlantı yanıtının işareti uygulanandan farklı
  */
-export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | null {
+export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | 'tetik' | null {
   if (!panelMenuBagli()) return null;
   const d = oku();
   if (kipOf(d) === 'site' || !d.alan) return null;
@@ -971,7 +998,86 @@ export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-aci
   if (gunBekliyor) return 'gun-acilisi';
   if (d.nextPriceAt && now >= d.nextPriceAt) return 'fiyat-ani';
   if (d.isaret && d.isaret !== d.uygulanan && d.isaret !== d.gorulen) return 'isaret';
+  if (tetikBekliyor && !bulutAciklar(d, tetikBekliyor)) return 'tetik';
   return null;
+}
+
+/**
+ * A'nın değişikliğini B zaten getirdi mi: B yeni bir işareti A'nın önceki gözleminden sonra ve değişikliği görmesinden en
+ * çok 25 sn önce getirdi, kasa da onu bütünüyle uyguladı. Panel menüyü yazınca siteye ve Uzaktan'a birlikte haber verir;
+ * B'nin çekimi o yazımı almışsa A'nın aynı yazımdan gelen değişikliği ikinci (304) bir çekime dönüşmez. O kısa arada ikinci
+ * bir yazım olduysa B onu sonraki itmede (en geç 5 dk), olmazsa bağlantı sorusu (C, en geç 10 dk) getirir
+ */
+function bulutAciklar(d: Durum, t: Tetik): boolean {
+  if (t.kaynak !== 'site' || !bulutIsareti || bulutIsareti.deger !== d.uygulanan) return false;
+  return bulutIsareti.at >= t.once && bulutIsareti.at <= t.at && t.at - bulutIsareti.at <= TETIK_ESI_MS;
+}
+
+/**
+ * Uzaktan itmesinde söylenecek şube (tetik B): kasa menüyü panelden alıyorsa (`karma`, `panel`) kasanın şubesi, değilse
+ * null (alan gönderilmez, bulut işaret okumaz)
+ */
+export function panelMenuItmeSubesi(): string | null {
+  return panelMenuKipi() === 'site' ? null : kasaSubesi();
+}
+
+/** Sitenin belirteci (sitenin `newChangeMarker`'ı: zaman ve rastgele, base36); başka biçim yok sayılır */
+const SITE_ISARETI = /^[A-Za-z0-9._:-]{1,120}$/;
+
+/**
+ * Tetik A ve B (tasarım §3.5; docs/03-ENTEGRASYON.md §4e "İstek ve tetik"). İstek atmaz; çekim gerekiyorsa menü turunu
+ * başlatır (`panelMenuTuru`: 60 sn aralığı, gün açık, tek uçuş, koşullu istek).
+ *
+ * - `site`: sitenin sürüm sinyalindeki `panel` (laffogato `GET /api/pos/orders/version`; panel menüyü yazınca siteye
+ *   `POST /api/panel/menu/mark` atar). Sitenin kendi belirtecidir: ilk görülen değer yalnız kaydedilir (kasa yeniden
+ *   başlayınca zaten bir kez çeker), sonra değişince tetik.
+ * - `uzaktan`: AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki `menu` (panelin işareti, `"<n>.<p>"`). Kasanın bütünüyle
+ *   uyguladığı işaretse bir şey yapılmaz; değilse ve bu değer daha önce görülmediyse tetik (işaret başına bir kez).
+ *
+ * Alan yoksa (eski site, eski bulut, panel işaret göndermiyor) ya da biçimi tanınmıyorsa hiçbir şey olmaz: kasa bugünkü
+ * gibi bağlantı sorusundan (tetik C) öğrenir. Aynı değişikliği A ve B birlikte getirse de tek çekim: tur tek uçuştur ve
+ * istekler arası 60 sn; B'nin işareti o çekimle uygulanmışsa yok sayılır. Aralık dolmadan gelen tetik bekler, sonraki
+ * gözlemde (sinyal 20 sn, itme en geç 5 dk) çekilir: art arda değişiklikler sonda tek çekimde toplanır
+ */
+export function panelMenuTetik(kaynak: 'site' | 'uzaktan', deger: unknown, opts: PanelMenuSecenekleri = {}): Promise<PanelMenuSonucu | null> {
+  try {
+    const now = opts.now ?? Date.now();
+    if (kaynak === 'site') {
+      if (typeof deger === 'string' && SITE_ISARETI.test(deger)) {
+        // İlk görülen değer yalnız kaydedilir. B'nin bekleyen tetiği koşulsuzdur, A onu ezmez; A zaten bekliyorsa ilk
+        // değişikliğin önceki gözlemi kalır (B ancak ondan sonra geldiyse ikisini de açıklar)
+        if (siteIsareti && deger !== siteIsareti.deger && tetikBekliyor?.kaynak !== 'uzaktan') tetikBekliyor = { kaynak: 'site', once: tetikBekliyor?.once ?? siteIsareti.at, at: now };
+        siteIsareti = { deger, at: now };
+      }
+    } else if (typeof deger === 'string' && MENU_ISARET_DESENI.test(deger) && deger !== bulutIsareti?.deger) {
+      bulutIsareti = { deger, at: now };
+      if (deger !== oku().uygulanan) tetikBekliyor = { kaynak: 'uzaktan', once: 0, at: now };
+    }
+    // Kip `site` iken ya da panel bağlı değilken yalnız kaydedilir, tetik bekletilmez (menü ucuna istek gitmez). B'nin
+    // zaten getirdiği değişiklik de beklemez
+    if (!panelMenuBagli() || panelMenuKipi() === 'site' || (tetikBekliyor && bulutAciklar(oku(), tetikBekliyor))) tetikBekliyor = null;
+  } catch (e) {
+    console.warn('[panel menü] tetik okunamadı:', e instanceof Error ? e.message : e);
+    return Promise.resolve(null);
+  }
+  return tetikBekliyor ? tetikTuru(opts) : Promise.resolve(null);
+}
+
+/**
+ * Tetiğin turu: `panelMenuTuru`'nun çekim kısmı. Bekleyen kipi uygulamaz (yedek ve kip yalnız bağlantı sorusunun ve gün
+ * kapanışının işi); hiçbir hata dışarı çıkmaz
+ */
+async function tetikTuru(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu | null> {
+  try {
+    const now = opts.now ?? Date.now();
+    if (!panelMenuGerekli(now)) return null;
+    const r = await panelMenuEsitle(opts);
+    fiyatSayaciKur(now);
+    return r;
+  } catch (e) {
+    console.error('[panel menü] tetik turu tamamlanamadı:', e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /** Şubenin sıradaki fiyat anına tek çekim (gün açıkken, 24 saat içindeyse); zamanlayıcılar kapalıyken kurulmaz */

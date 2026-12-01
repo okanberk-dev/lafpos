@@ -36,6 +36,7 @@ import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsS
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
+import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
 const TOKEN_HOURS = 12;
@@ -364,7 +365,7 @@ async function loadVersions(): Promise<Versions> {
       if (Number(raw) > 0) gecmis[shop.slice(flag.length)] = Number(raw);
       continue;
     }
-    if (shop.startsWith(BAG_ONEKI)) continue;
+    if (shop.startsWith(BAG_ONEKI) || shop.startsWith(MENU_ALAN_ONEKI)) continue;
     const v = parseVersion(raw);
     if (v && SHOP_RE.test(shop)) map[shop] = v;
   }
@@ -433,20 +434,24 @@ function freshen(snap: Snapshot, v: SnapVersion | null | undefined): Snapshot {
  * yalnız sürüm ilerler; süresi günde bir uzatılır (yoksa yazılır). Sürüm özetten sonra yazılır: görünüm sürümü görünce
  * özet hep yerindedir. Sürümü olmayan dükkân (bu sürümden önce itmiş) bir kez özetin kendisinden denetlenir
  */
-async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: Kafe): Promise<Response> {
+async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: Kafe, menuSube: string | null = null): Promise<Response> {
   const now = Date.now();
   // İleri tarihli özet saklanmaz: saklansaydı kasanın gerçek itmeleri "eski" sayılıp hiç yazılmazdı. İmza zaten saati
   // SKEW_S içinde olan kasadan gelir; özetin anı da en çok o kadar ileride olabilir
   if (typeof snap.at === 'number' && snap.at > now + SKEW_S * 1000) return fail(400, 'Özetin saati sunucudan ileride', 'future');
-  // Sürüm ve dükkânın şube bağı tek okumada (aynı hash'in iki alanı: ek komut yok)
-  const [rawPrev, rawBag] = ((await redis('HMGET', VERSIONS_KEY, shop, bagAlani(shop))) as unknown[] | null) ?? [];
+  // Sürüm, dükkânın şube bağı ve (kasa şubesini söylediyse) şubenin menü işareti tek okumada: aynı hash'in alanları, ek
+  // komut yok (api/_menu-isareti.ts)
+  const [rawPrev, rawBag, rawMenu] = ((await redis('HMGET', VERSIONS_KEY, shop, bagAlani(shop), ...(menuSube ? [menuAlani(menuSube)] : []))) as unknown[] | null) ?? [];
   const prev = parseVersion(rawPrev);
   // Şubeye bağlı dükkânı yalnız o şubenin kendi anahtarı yazar; bağ "eski özet" denetiminden önce (api/_kafe.ts)
   const red = await dukkanErisimi(req, kafe, shop, rawBag);
   if (red) return red;
+  // Panelin bu şube için son yazdığı menü işareti (tetik B): yalnız kasa sorduysa ve değer varsa; eski kasa sormaz, yanıtı aynı
+  const menuIsaretiVar = menuSube ? menuIsaretiOku(rawMenu) : null;
+  const menu = menuIsaretiVar ? { menu: menuIsaretiVar } : {};
   // Önceki sürümün anı ileride (bu düzeltmeden önce yazılmış ileri tarihli özet) ise yok sayılır
   const prevAt = ileriyiAt(prev ? prev.at : ((await snapshot(shop))?.at ?? null), now);
-  if (prevAt != null && typeof snap.at === 'number' && snap.at <= prevAt) return json({ ok: true, stale: true });
+  if (prevAt != null && typeof snap.at === 'number' && snap.at <= prevAt) return json({ ok: true, stale: true, ...menu });
   const sums = snapshotSums(snap);
   const same = !!prev && prev.h === sums.h;
   let w = prev?.w ?? 0;
@@ -468,7 +473,7 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
   const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
   const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
-  return json({ ok: true, ...(write ? {} : { unchanged: true }) });
+  return json({ ok: true, ...(write ? {} : { unchanged: true }), ...menu });
 }
 
 /**
@@ -2407,6 +2412,8 @@ async function handle(req: Request): Promise<Response> {
   }
   // Platform anahtarları: kasanın imzalı çekimi; yalnız Vercel ortamı, Redis'e dokunmaz
   if (path === 'uzaktan/anahtarlar') return platformKeys(req, url);
+  // Menü işareti (tetik B): Asil yönetim panelinin imzalı haberi, makineden makineye; demo ve parola kapısından önce
+  if (path === 'uzaktan/menu-isareti') return menuIsareti(req, url, { redis, dogrula: verifyPush, hash: VERSIONS_KEY });
   // Platform aktarıcıları: makineden makineye, demo ve parola kapısından önce
   if (path.startsWith('yemeksepeti/')) return yemeksepeti(req, url, path);
   if (path.startsWith('getir/')) return getir(req, url, path);
@@ -2532,14 +2539,19 @@ async function handle(req: Request): Promise<Response> {
     const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
     if (kafe instanceof Response) return kafe;
     let snap: Snapshot;
+    // Yeni kasa şubesini söyler (`menuSube`, imzalı gövdede): yanıt şubenin menü işaretini taşır. Geçersizse yok sayılır,
+    // itme sürer
+    let menuSube: string | null = null;
     try {
-      snap = JSON.parse(gunzipSync(Buffer.from((JSON.parse(body) as { gz: string }).gz, 'base64')).toString('utf8')) as Snapshot;
+      const packed = JSON.parse(body) as { gz: string; menuSube?: unknown };
+      menuSube = menuSubesi(packed.menuSube);
+      snap = JSON.parse(gunzipSync(Buffer.from(packed.gz, 'base64')).toString('utf8')) as Snapshot;
     } catch {
       return fail(400, 'Özet okunamadı', 'bad_body');
     }
     const shop = shopHeader(req) ?? REPORT_SHOP;
     if (!yazilabilir(shop)) return fail(400, 'Dükkân kimliği anlaşılamadı', 'bad_body');
-    return storeSnapshot(req, shop, snap, kafe);
+    return storeSnapshot(req, shop, snap, kafe, menuSube);
   }
 
   // Kasanın günlük rapor özetleri: imzalı

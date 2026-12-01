@@ -78,6 +78,20 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     ilerletir (HMGET + HSET; aynı okuma dükkânın şube bağını da getirir, §6); özetin saatleri sunulurken sürümün anına çekilir, "son güncelleme" ve "Kafeden veri
     gelmiyor" uyarısı eskisi gibi çalışır. Özetin süresi (7 gün) günde bir uzatılır; özet silinmişse sürüm düşer ve
     kasanın bir sonraki itmesi yazar. Eski ya da yeniden gönderilen özetin denetimi de yalnız sürümü okur.
+  - **Menü işareti (tetik B; 1 Aralık 2026, `api/_menu-isareti.ts`, `tests/uzaktan-menu-isareti.test.ts`):** Asil yönetim
+    paneli bir şubenin menüsünü yazınca `POST /api/uzaktan/menu-isareti {sube, isaret}` atar (imza öteki uçlarla aynı
+    kural, anahtar `ASILPOS_UZAKTAN_PANEL_SECRET`; değişimde `_ONCEKI` de kabul edilir). Bulut değeri sürüm hash'ine
+    `menu:<şube>` alanı olarak yazar: işaret başına tek HSET. Kasa menüyü panelden alıyorsa (kip `karma` ya da `panel`)
+    itmenin imzalı gövdesinde şubesini söyler (`menuSube`); bulut alanı itmenin zaten yaptığı HMGET'e ekler ve yanıta
+    `menu` koyar (değer varsa). **İtmede yeni komut yok** (nabız yine HMGET + HSET, değişiklik HMGET + SET + HSET);
+    görünümün HGETALL'u şube başına bir küçük alan fazla okur, alanı dükkân saymaz. Kasa yanıttaki işaret yeniyse ve
+    uyguladığından farklıysa panelin menü ucunu koşullu çeker (`docs/03-ENTEGRASYON.md` §4e "İstek ve tetik"). Kasanın
+    anahtarı (ortak ya da şube, şimdiki ya da önceki) bu uçta 403, gövde okunmaz; imzasız 401; anahtar tanımlı değilse ya
+    da bir kasa anahtarıyla aynıysa 503 (`not_configured`, `panel_key_invalid`) ve hiçbir şey yazılmaz; bozuk gövde 400
+    `bad_body`, şube (`[a-z0-9-]{1,24}`) ya da işaret (`"<n>.<p>"`) biçimi tutmazsa 400 `invalid` ve `field`; 1 KB'tan
+    büyük gövde 413. Tuzla ve Marina'nın işareti ayrı alanda. Eski kasa `menuSube` göndermez, yanıtı aynı kalır; eski
+    bulut alanı yok sayar, kasa menüyü öbür yollardan öğrenir. Anahtar yalnız iki Vercel projesinde (`lafpos` ve Asil
+    yönetim paneli) durur, kasaya gitmez.
   - **Yoklama:** gün açıkken 15 sn (kasa en sık 15 sn'de bir iter: satıştan ekrana en geç ~30 sn), gün kapalıyken
     60 sn, açılış verisi ve menüdeki Masalar 5 dk. Sekme gizliyken (telefon kilitli, başka sekme) hiç sorulmaz,
     görünür olunca bir kez yenilenir. Salon ve adisyon da 15 sn; bar ekranında yalnız aktif fişler yoklanır.
@@ -370,6 +384,7 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
 | Vercel › `lafpos` projesi › Environment Variables (şube anahtarı) | İsteğe bağlı, şube başına `ASILPOS_CLOUD_SECRET_<ŞUBE>` (ör. `ASILPOS_CLOUD_SECRET_MARINA`; en az 32 karakter, ortak anahtardan ve öbür şubelerinkinden farklı); §6 |
 | Vercel › `lafpos` projesi › Environment Variables (anahtar değişimi) | Yalnız değişim süresince, birkaç gün: önceki değerler `LAFPOS_CLOUD_SECRET_ONCEKI` (şimdiki değerin bugünkü adının yanında; yeni adıyla `ASILPOS_CLOUD_SECRET_ONCEKI` da sayılır) ve `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI`; §7 |
 | Vercel › `lafpos` projesi › Environment Variables (Yemeksepeti) | Entegratörün (NextGen Yazılım) bilgileri, şubesiz: `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_PLUGIN_SECRET` (Delivery Hero'nun JWT anahtarı), isteğe bağlı `YEMEKSEPETI_CHAIN_CODE`. Restoranların POS kimliği panelden gelir ve kasa onu Uzaktan'a kaydeder; eski `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` adları da sayılır. Plugin adresi `https://lafpos.laffogato.net/api/yemeksepeti`; ayrıntı `docs/PAKET-PLATFORMLARI.md` |
+| Vercel › `lafpos` projesi › Environment Variables (menü işareti) | İsteğe bağlı `ASILPOS_UZAKTAN_PANEL_SECRET` (en az 32 karakter; Asil yönetim panelinin Vercel projesindekiyle aynı değer, hiçbir kasa anahtarıyla aynı olamaz; okunabilir türde, "sensitive" değil). Yoksa `POST /api/uzaktan/menu-isareti` 503 der ve kasa menü değişikliğini sitenin sinyalinden ya da 10 dakikalık bağlantı sorusundan öğrenir. Değişimde önceki değer `ASILPOS_UZAKTAN_PANEL_SECRET_ONCEKI` |
 | Vercel › `lafpos` projesi › Environment Variables (Getir) | `GETIR_WEBHOOK_SECRET` (bizim ürettiğimiz, en az 16 karakter, `ASILPOS_CLOUD_SECRET`'ten ve Yemeksepeti anahtarından ayrı, ör. `openssl rand -hex 24`; Getir'e `x-api-key` olarak sipariş ve iptal adresleriyle birlikte verilir), isteğe bağlı `GETIR_<ŞUBE>_RESTAURANT_ID` (eski öneksiz `GETIR_RESTAURANT_ID` de sayılır; tanımlı her restoranın kendi gelen kutusu olur); aktarıcı `docs/PAKET-PLATFORMLARI.md` |
 
 **İlk etapta parolasız** (27 Ekim 2026 kararı): `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` yokken kafe bağlıyken de giriş parola
