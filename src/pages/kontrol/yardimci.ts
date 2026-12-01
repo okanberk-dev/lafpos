@@ -23,7 +23,7 @@ import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
-import { satistaGorunur } from '@shared/urun-kaynagi';
+import { satistaGorunur, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**
@@ -590,4 +590,33 @@ export function sonGirisMetni(at: number | null, simdi: number): string {
 export function donusKasaAdi(dukkan: string | null | undefined, surum: string | null | undefined, kasaVar = true): string {
   const ad = dukkan?.trim() ? `${dukkan.trim()} kasası` : 'Bu şubenin kasası';
   return kasaVar ? `${ad} (${surum ?? 'sürüm bilinmiyor'})` : ad;
+}
+
+/**
+ * Uzaktan › Menüyü düzenle'nin kaynak metinleri (DS-2, tasarım U-4): kasanın özetindeki açılış verisi siteye bağlı
+ * olduğunu söylüyorsa (`laffogatoUrl`) bugünkü metinler; bağlı değilse site, uygulama ve web sözü geçmez, menü panelden
+ * geliyorsa (`panel`, `karma`) panelin yeri yazılır
+ */
+export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integrations'], 'laffogatoUrl' | 'menuKipi'>): { site: boolean; kaynak: string; liste: string; bos: string; ekle: string } {
+  const site = !!integrations.laffogatoUrl;
+  const kip = integrations.menuKipi;
+  if (site) {
+    return {
+      site,
+      kaynak: siteUrunuDuzenlemeNotu(kip),
+      liste: 'Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı',
+      bos: 'Kasada yalnız siteden gelen ürünler var. Yalnız kasada satılacak ürünü (karaoke, etkinlik ücreti) Ürün ekle ile açın',
+      ekle: 'Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
+    };
+  }
+  const panel = kip === 'panel' || kip === 'karma';
+  return {
+    site,
+    kaynak: panel ? `Asil yönetim panelinden gelen ürünün adı, fiyatı ve KDV’si ${urunDuzenlemeYeri('panel', kip)} düzenlenir` : '',
+    liste: panel
+      ? 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Asil yönetim panelinden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı'
+      : 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir',
+    bos: 'Kasada açılmış ürün yok. Yalnız kasada satılacak ürünü Ürün ekle ile açın',
+    ekle: 'Yalnız bu kasada satılır. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
+  };
 }

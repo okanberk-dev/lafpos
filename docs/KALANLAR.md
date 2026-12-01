@@ -90,17 +90,25 @@ Son güncelleme: 1 Aralık 2026.
   yazdığı satırların kimliklerini `kurulum.tohum`'a kaydeder; kurulum yanıtı (kod ya da Yönetim konsolu hesabıyla bağlama)
   `site: false` derse, kasa deneme modunda ve hiç adisyon, gün, oda oturumu, rezervasyon yokken yalnız o satırlar kalkar:
   menü boş, tek "Salon" ve 8 masa, karaoke yok; `kip: 'panel'` ise menünün kaynağı kurulumda panel (site ürünü kalmadığı
-  için rapor gerekmez); işletme adı ve fiş başlığı varsayılandaysa şubenin adı, fiş altında site adresi yok. Seçenek 1
+  için rapor gerekmez); fiş altında site adresi yok, işletme adı ve fiş başlığı yalnız panel `isletme` verirse değişir
+  (sitesiz şube franchise'tır, marka kalır; K-5, P-15). Seçenek 1
   (menüyü yanıta dek bekletmek) seçilmedi: internetsiz ilk açılışta siteli kasa da menüsüz kalırdı ve Yönetim konsolu
   hesabıyla bağlama (kodsuz) yine temizlik isterdi. Site bağı olmayan kasada (`siteLinked()`) Online sekmesi, Masalar'ın
   "Online" işareti, Masa planı'nın QR düğmeleri ve sitedeki masa adı, Site ve Asil paneli ekranının site kartları (ekran ve
-  bölüm adı "Asil paneli") ve Ürünler'in site metinleri görünmez. Tuzla ve Marina (siteli) ve eski panel (alan yok):
+  bölüm adı "Asil paneli"), Ürünler'in site metinleri, Genel bakış'ın site satırları ve Online karosu, Raporlar'ın Online
+  karosu, Seçenekler'in, Ayarlar'ın (ürün görseli anahtarı, QR + self servis) ve Araçlar'ın site sözü görünmez; Uzaktan ›
+  Menüyü düzenle metinleri kasanın özetindeki site bağına göre (U-4). Tuzla ve Marina (siteli) ve eski panel (alan yok):
   bugünkü gibi. Belge `docs/03-ENTEGRASYON.md` §4b "Sitesiz kurulum". Göç yok; menü kipi seviyesi değişmedi (kipin anlamı
   aynı, yalnız kuruluşta yazılıyor). Test: `tests/sitesiz-kurulum*.test.ts` (sahte panelle uçtan uca, siteli ve eski panel
-  satır satır aynı, satış yapmış kasada temizlik yok), e2e `e2e/sitesiz.mjs` (ekranlarda "site", "uygulama", "web",
-  "laffogato" yok). Taramanın kasası siteye bağlı olmadığı için Masa planı QR akışı artık QR'ın görünmediğini dener.
-  **Kalan:** Uzaktan'ın menü metinleri (tasarım U-4) ve kasanın marka işareti (K-6, DS-8) bu PR'da değil; işletme adını
-  panel bugün göndermiyor (`isletme` alanı okunur, gelmezse şubenin adı); satış yapmış sitesiz kasanın site ürünleri DS-3.
+  satır satır aynı, satış yapmış kasada ve işlem geri dönünce temizlik yok, denetime uyarı), e2e `e2e/sitesiz.mjs`
+  (dokuz ekranda ve Araçlar çekmecesinde "site", "uygulama", "web", "laffogato" yok; siteli kasa karşılaştırması: Online
+  sekmesi, masa QR'ı ve laffogato.net/masa adresi, site kartları). Taramanın kasası siteye bağlı olmadığı için akıştaki
+  Masa planı QR adımı QR'ın görünmediğini dener. **Bilinçli kararlar:** sitenin seçenek grupları (süt, şurup, shot) da
+  tohumla kalkar (panel kipinde siteye bağlı kalem onları bulamazsa seçeneksiz açılır; grup kasada açılır); gizli "Karaoke
+  odası" ürünü kalktığından sitesiz kasada gizli hizmet ürünü yokken masa odaya çevrilmez. **Kalan:** kasanın marka işareti
+  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); Yönetim › Roller'deki
+  "Site ve Asil yönetim paneli bağlantısı" yetki adı ve Bağlantı bilgileri ekranının site alanları sitesiz kasada da
+  görünür (taranmıyor); satış yapmış sitesiz kasanın site ürünleri DS-3.
   Geri alma: squash geri alınır (kurulmuş sitesiz kasa menüsüz kalır, menü panelden gelir; siteli kasada iz yok).
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun

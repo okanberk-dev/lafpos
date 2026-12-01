@@ -13,8 +13,14 @@ import { kurulumdaPaneleAl } from './panel-menu';
  * yazar; şubenin siteye bağlı olup olmadığını ancak kurulum yanıtı söyler. Yanıt (kurulum kodu ya da Yönetim konsolu
  * hesabıyla bağlama) üst düzeyde `site: false` derse, kasa hiç satış yapmamışken tohumun yazdığı satırlar kaldırılır: menü
  * boş, tek "Salon" bölümü ve 8 masa, karaoke yok. Yanıtta `kip: 'panel'` varsa menünün kaynağı kurulumda Asil yönetim
- * paneli olur (kasada siteden gelen ürün kalmadığı için rapor ve yeniden etiketleme gerekmez). İşletme adı ve fiş metinleri
- * hâlâ L'Affogato'nun varsayılanıysa şubenin adına çevrilir (fiş altında site adresi yok).
+ * paneli olur (kasada siteden gelen ürün kalmadığı için rapor ve yeniden etiketleme gerekmez). Fiş altındaki site adresi
+ * ve köşkün adresi (varsayılandaysa) kalkar. İşletme adı ve fiş başlığı yalnız yanıt `isletme` verirse değişir: panelde
+ * sitesiz şube franchise'tır, marka L'Affogato'dur (tasarım K-5, P-15); satılan işletmenin adı DS-8'in işletme profiliyle
+ * gelir.
+ *
+ * Bilinçli karar: sitenin seçenek grupları (süt, şurup, shot; `extSource = 'laffogato'`) da tohumla kalkar. Sitesiz
+ * kasada o gruplar sitenin sabit listesidir ve kasada düzenlenmez; panel kipinde siteye bağlı kalem bunları bulamazsa
+ * seçeneksiz açılır, grup kasada (Seçenek ve happy hour) açılıp bağlanır (docs/KALANLAR.md DS-2).
  *
  * Değişmeyenler: `site` alanı yoksa (eski panel) ya da `true` ise (Tuzla, Marina) hiçbir şey yapılmaz; tohum kaydı yoksa
  * (bu sürümden önce kurulmuş kasa), deneme modu bitmişse ya da kasada bir adisyon, gün, oda oturumu veya rezervasyon
@@ -67,16 +73,32 @@ function engel(tohum: TohumKaydi | null): string | null {
   return null;
 }
 
-/** L'Affogato'nun fiş ve işletme varsayılanları hâlâ duruyorsa şubenin (ya da panelin verdiği işletmenin) adı */
-function adlariYaz(t: Parameters<typeof updateSettings>[1], ad: string) {
+/**
+ * Varsayılanında duran fiş ve işletme alanları: fiş altındaki site adresi ve köşkün adresi kalkar; işletme adı ve fiş
+ * başlığı yalnız panel işletmenin adını verdiyse (`isletme`) değişir, yoksa marka (L'Affogato franchise'ı) kalır
+ */
+function adlariYaz(t: Parameters<typeof updateSettings>[1], isletme: string | undefined) {
   const s = getSettings();
   const patch: Partial<Record<'businessName' | 'businessAddress' | 'receiptHeader' | 'receiptFooter', string>> = {};
-  if (s.businessName === PUBLIC_DEFAULTS.businessName) patch.businessName = ad;
+  if (isletme && s.businessName === PUBLIC_DEFAULTS.businessName) patch.businessName = isletme;
   if (s.businessAddress === PUBLIC_DEFAULTS.businessAddress) patch.businessAddress = '';
-  if (s.receiptHeader === PUBLIC_DEFAULTS.receiptHeader) patch.receiptHeader = ad;
+  if (isletme && s.receiptHeader === PUBLIC_DEFAULTS.receiptHeader) patch.receiptHeader = isletme;
   if (s.receiptFooter === PUBLIC_DEFAULTS.receiptFooter) patch.receiptFooter = 'Bizi tercih ettiğiniz için teşekkürler';
   if (Object.keys(patch).length) updateSettings(patch, t);
   return Object.keys(patch);
+}
+
+/** Temizlik yapılmadı: denetime uyarı (Genel bakış'ta dikkat isteyenlerde görünür) */
+function yapilmadi(fx: Effects, sube: { id: string; ad: string }, neden: string) {
+  fx.audit(db, {
+    action: 'kurulum.sitesiz',
+    severity: 'uyari',
+    entity: 'settings',
+    entityId: 'kurulum',
+    message: `Şube kurulumu (${sube.ad}): ilk kurulumun örnek menüsü ve masa planı kaldırılmadı: ${neden}`,
+    data: { sube: sube.id, site: false, neden },
+  });
+  fx.flush();
 }
 
 /**
@@ -93,18 +115,9 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
   const neden = engel(tohum);
   const fx = new Effects();
   if (neden || !tohum) {
-    fx.audit(db, {
-      action: 'kurulum.sitesiz',
-      severity: 'uyari',
-      entity: 'settings',
-      entityId: 'kurulum',
-      message: `Şube siteye bağlı değil (${input.sube.ad}) ama ilk kurulumun menüsü ve masa planı kaldırılmadı: ${neden}`,
-      data: { sube: input.sube.id, neden },
-    });
-    fx.flush();
+    yapilmadi(fx, input.sube, neden ?? 'tohum kaydı yok');
     return kaydet({ at: now, temizlendi: false, neden, panel: false });
   }
-  const ad = input.isletme || input.sube.ad;
   let sonuc: { urun: number; masa: number; adlar: string[] };
   try {
     sonuc = tx((t) => {
@@ -131,14 +144,14 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
         t.insert(schema.sections).values({ id: salon, name: 'Salon', sort: 0 }).run();
         t.insert(schema.tables).values(salonMasalari(salon)).run();
       }
-      const adlar = adlariYaz(t, ad);
+      const adlar = adlariYaz(t, input.isletme);
+      // Bilgi kaydı (uyarı değil): beklenen kurulum adımı, Genel bakış'ın dikkat isteyenlerine düşmez
       fx.audit(t, {
         action: 'kurulum.sitesiz',
-        severity: 'uyari',
         entity: 'settings',
         entityId: 'kurulum',
-        message: `Şube siteye bağlı değil (${input.sube.ad}): ilk kurulumun L'Affogato menüsü (${urun} ürün), köşkün masa planı ve karaoke kaldırıldı; tek bölüm Salon${adlar.length ? `; işletme adı ve fiş başlığı: ${ad}` : ''}`,
-        data: { sube: input.sube.id, urun, masa, adlar },
+        message: `Şube kurulumu (${input.sube.ad}): ilk kurulumun örnek menüsü (${urun} ürün), masa planı ve karaoke kaldırıldı; tek bölüm Salon${input.isletme && adlar.includes('businessName') ? `; işletme adı ${input.isletme}` : ''}`,
+        data: { sube: input.sube.id, site: false, urun, masa, adlar },
       });
       return { urun, masa, adlar };
     });
@@ -146,6 +159,11 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
     // Yabancı anahtar (tohum ürününe bağlanmış bir kayıt) ya da disk: hiçbir şey silinmedi, kasa tohumuyla sürer
     const neden = `kaldırılamadı (${e instanceof Error ? e.message.slice(0, 120) : String(e)})`;
     console.warn('[kurulum] sitesiz kurulum: tohum', neden);
+    try {
+      yapilmadi(new Effects(), input.sube, neden);
+    } catch {
+      // Denetim de yazılamadıysa (disk) kayıt yine denenir; kurulum sürer
+    }
     return kaydet({ at: now, temizlendi: false, neden, panel: false });
   }
   fx.emit({ topic: 'menu', kind: 'menu.synced' });

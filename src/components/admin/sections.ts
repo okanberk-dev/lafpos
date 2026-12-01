@@ -56,7 +56,7 @@ export const ADMIN_ROUTE_PERMS: Permission[] = [...new Set(ADMIN_SECTIONS.filter
  */
 const SITESIZ: Partial<Record<string, Pick<AdminSection, 'desc'> & Partial<Pick<AdminSection, 'label' | 'keywords'>>>> = {
   menu: { desc: 'Satışta, tükendi, istasyon, kısa ad' },
-  'masa-plani': { desc: 'Bölümler, masalar, saatlik oda' },
+  'masa-plani': { desc: 'Bölümler, masalar, kişi ve şekil' },
   entegrasyon: { label: 'Asil paneli', desc: 'Menü, gün sonu gönderimi', keywords: 'senkron asil paneli' },
   'baglanti-bilgileri': { desc: 'Asil paneli, Uzaktan, Token ve platform adresleri, anahtarları' },
 };

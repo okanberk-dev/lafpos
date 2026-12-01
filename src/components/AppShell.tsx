@@ -749,7 +749,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </button>
           )}
         </DrawerGroup>
-        {!REMOTE && <AlertSoundGroup {...alertPerms(can)} delay={160 + items.length * 35} />}
+        {!REMOTE && <AlertSoundGroup {...alertPerms(can)} site={!!boot.integrations.laffogatoUrl} delay={160 + items.length * 35} />}
         {/* Yardım en sonda: sık sorulan sorular, kişinin yetkisine göre (src/lib/faq.ts); uzaktan görünümde yok */}
         {!REMOTE && (
           <DrawerGroup label="Yardım">

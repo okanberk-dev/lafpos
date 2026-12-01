@@ -96,6 +96,10 @@ export default function FloorAdmin() {
   // Masa QR'ı sitenin masa adresini basar, sitedeki masa adı ve karaoke ücreti sitenindir: yalnız siteye bağlı kasada
   // (sunucunun `siteLinked()`; DS-2, Ş-E9). Sitesiz kasada plan, kişi, şekil ve oda yerinde
   const site = !!boot.integrations.laffogatoUrl;
+  // Oda sayacının ücreti gizli hizmet ürününe yazılır (server/services/rooms.ts stopRoom). Sitesiz kurulumda tohumun
+  // "Karaoke odası" ürünü kalkar: o ürün yokken sitesiz kasada masa odaya çevrilmez (ücret yazılamaz ya da başka ürüne
+  // düşerdi). Siteli kasada bugünkü gibi
+  const odaAcilir = site || boot.products.some((p) => p.isService && p.active && (p.hidden || p.posName === 'KARAOKE ODASI'));
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'floor'], queryFn: () => get<{ sections: Section[]; tables: Table[] }>('/admin/floor') });
   // Sitenin karaoke saat ücreti: ekran başına bir okuma (otomatik yoklama yok; docs/03-ENTEGRASYON.md §2.4)
@@ -326,7 +330,7 @@ export default function FloorAdmin() {
   const header = (
     <PageHeader
       title="Masa planı"
-      description={site ? 'Masaları sürükleyin, köşeden boyutlandırın; QR ve karaoke odası da burada' : 'Masaları sürükleyin, köşeden boyutlandırın; saatlik oda da burada'}
+      description={site ? 'Masaları sürükleyin, köşeden boyutlandırın; QR ve karaoke odası da burada' : odaAcilir ? 'Masaları sürükleyin, köşeden boyutlandırın; saatlik oda da burada' : 'Masaları sürükleyin, köşeden boyutlandırın'}
       actions={
         data.data ? (
           <>
@@ -529,10 +533,12 @@ export default function FloorAdmin() {
                   </Select>
                 </Field>
               </div>
-              <Field label="Tür">
+              <Field label="Tür" hint={!odaAcilir && sel.kind !== 'oda' ? 'Oda için menüde oda ücretinin yazılacağı gizli hizmet ürünü gerekir' : undefined}>
                 <Select value={sel.kind} onChange={(e) => updateTable(sel.id, { kind: e.target.value as Table['kind'] })}>
                   <option value="masa">Masa</option>
-                  <option value="oda">Oda (saatlik ücret, sayaç)</option>
+                  <option value="oda" disabled={!odaAcilir && sel.kind !== 'oda'}>
+                    Oda (saatlik ücret, sayaç)
+                  </option>
                 </Select>
               </Field>
               {sel.kind === 'oda' && (

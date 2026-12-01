@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Harness, startApp } from './harness';
 
@@ -8,7 +9,8 @@ import { type Harness, startApp } from './harness';
  * Sitesiz kurulum uçtan uca (DS-2; server/sync/sitesiz-kurulum.ts), sahte panelle: yeni kasa (şubesiz, deneme modunda,
  * ilk açılışın L'Affogato tohumuyla) kurulum kodunu verir; panelin yanıtı üst düzeyde `site: false` ve `kip: 'panel'`
  * der (panel DS-1). Kasa L'Affogato menüsü, köşkün masa planı ve karaoke olmadan kalır, tek "Salon" bölümü ve 8 masa,
- * menünün kaynağı Asil yönetim paneli, işletme ve fiş adı şubenin adı; personel, ödeme türleri ve istasyonlar yerinde.
+ * menünün kaynağı Asil yönetim paneli; fiş altında site adresi yok, işletme adı ve fiş başlığı yalnız panel `isletme`
+ * verirse değişir (yoksa franchise markası kalır); personel, ödeme türleri ve istasyonlar yerinde.
  * Tohum sırası: tohum kurulum yanıtından ÖNCE koşar (server/index.ts), yanıt sonra gelir.
  */
 
@@ -78,7 +80,7 @@ describe('tohum sırası', () => {
 });
 
 describe('sitesiz kurulum yanıtı (site: false, kip: panel)', () => {
-  it('kasa menüsüz, tek Salon ile, karaokesiz ve panel kipinde kalır; işletme adı şubeden; personel ve ödeme türleri yerinde', async () => {
+  it('kasa menüsüz, tek Salon ile, karaokesiz ve panel kipinde kalır; marka yerinde, site adresi yok; personel ve ödeme türleri yerinde', async () => {
     const before = await sayim();
     writeFileSync(join(dir, 'kurulum-kodu.json'), JSON.stringify({ adres: 'https://ladmin.laffogato.net', kod: KOD }));
     const { redeemInstallCode } = await import('../server/sync/kurulum-kodu');
@@ -93,9 +95,10 @@ describe('sitesiz kurulum yanıtı (site: false, kip: panel)', () => {
 
     const { panelMenuKaydiKipi } = await import('../server/sync/panel-menu');
     expect(panelMenuKaydiKipi()).toBe('panel');
-    const { getSettings } = await import('../server/lib/settings');
+    const { getSettings, PUBLIC_DEFAULTS } = await import('../server/lib/settings');
     const s = getSettings();
-    expect(s).toMatchObject({ branchId: 'kadikoy', businessName: 'Kadıköy', receiptHeader: 'Kadıköy', businessAddress: '', demoMode: true });
+    // Panel işletme adı vermedi: sitesiz şube franchise'tır, marka kalır (tasarım K-5, P-15); köşkün adresi kalkar
+    expect(s).toMatchObject({ branchId: 'kadikoy', businessName: PUBLIC_DEFAULTS.businessName, receiptHeader: PUBLIC_DEFAULTS.receiptHeader, businessAddress: '', demoMode: true });
     expect(s.receiptFooter).not.toMatch(/laffogato/i);
     const { sitesizDurumu } = await import('../server/sync/sitesiz-kurulum');
     expect(sitesizDurumu()).toMatchObject({ temizlendi: true, neden: null, panel: true });
@@ -105,7 +108,11 @@ describe('sitesiz kurulum yanıtı (site: false, kip: panel)', () => {
     expect(env).not.toContain('LAFFOGATO_URL');
     const { db, schema } = await import('../server/db/client');
     const audit = db.select().from(schema.auditLog).all();
-    expect(audit.some((r) => r.action === 'kurulum.sitesiz' && r.message.includes('Kadıköy'))).toBe(true);
+    // Beklenen kurulum adımı bilgi kaydıdır: Genel bakış'ın dikkat isteyenlerine (uyarı ve alarm) düşmez
+    const kayit = audit.find((r) => r.action === 'kurulum.sitesiz');
+    expect(kayit).toMatchObject({ severity: 'info' });
+    expect(kayit!.message).toContain('Kadıköy');
+    expect(kayit!.message).not.toMatch(/site|laffogato/i);
     expect(audit.some((r) => r.action === 'menu.kaynak' && r.message.includes('kurulumda'))).toBe(true);
   });
 
@@ -125,5 +132,29 @@ describe('sitesiz kurulum yanıtı (site: false, kip: panel)', () => {
     const after = await sayim();
     expect(after.bolumler).toEqual(['Salon']);
     expect(after.masalar).toHaveLength(9);
+  });
+});
+
+describe('panel işletmenin adını verirse', () => {
+  it('işletme adı ve fiş başlığı onun olur (yalnız varsayılandaysa)', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { setSyncState, updateSettings, PUBLIC_DEFAULTS, getSettings } = await import('../server/lib/settings');
+    const { SITESIZ_KEY, sitesizKurulum } = await import('../server/sync/sitesiz-kurulum');
+    const { TOHUM_KEY } = await import('../server/db/seed');
+    // Temizlenmiş kasayı yeniden kurulmamış say: boş tohum kaydı, varsayılan adlar
+    db.delete(schema.syncState).where(eq(schema.syncState.key, SITESIZ_KEY)).run();
+    setSyncState(TOHUM_KEY, { at: 1, kategoriler: [], urunler: [], gruplar: [], bolumler: [], masalar: [] });
+    updateSettings({ businessName: PUBLIC_DEFAULTS.businessName, receiptHeader: PUBLIC_DEFAULTS.receiptHeader });
+    expect(sitesizKurulum({ sube: { id: 'kadikoy', ad: 'Kadıköy' }, isletme: 'Kahve Evi' })).toMatchObject({ temizlendi: true });
+    expect(getSettings()).toMatchObject({ businessName: 'Kahve Evi', receiptHeader: 'Kahve Evi' });
+  });
+});
+
+describe('karşılama sihirbazı (Genel bakış)', () => {
+  it('site bağı olmayan kasada menü adımı site sözü geçmeden yazılır', async () => {
+    const r = await h.ok<{ steps: { key: string; title: string; detail: string; done: boolean }[] }>('patron', 'GET', '/admin/kurulum');
+    const menu = r.steps.find((s) => s.key === 'menu')!;
+    expect(menu).toMatchObject({ title: 'Menü', done: false });
+    expect(`${menu.title} ${menu.detail}`).not.toMatch(/(^|[^\p{L}])(site|uygulama|web|laffogato)/iu);
   });
 });

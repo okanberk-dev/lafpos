@@ -7,9 +7,10 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.6.0 (1 Aralık 2026)
 
 - Sitesi olmayan bir şubeye kurulan kasa L'Affogato'nun menüsü, masa planı ve karaokesi olmadan açılır: tek "Salon" ve 8
-  masa, menü Asil yönetim panelinden gelir; işletme adı ve fiş başlığı şubenin adıdır.
-- Siteye bağlı olmayan kasada online sipariş sekmesi, masa QR'ı ve site kartları görünmez. Tuzla ve Marina'da hiçbir şey
-  değişmez.
+  masa, menü Asil yönetim panelinden gelir; fişin altında site adresi yazmaz.
+- Siteye bağlı olmayan kasada online sipariş sekmesi ve karosu, masa QR'ı, site kartları ve sitenin sözü geçen ipuçları
+  görünmez (Genel bakış, Raporlar, Seçenekler, Ayarlar, Araçlar; AsilPOS Uzaktan'ın menü ekranı da). Tuzla ve Marina'da
+  hiçbir şey değişmez.
 
 ## 0.5.0 (1 Aralık 2026)
 

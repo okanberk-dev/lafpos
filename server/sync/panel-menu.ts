@@ -211,7 +211,7 @@ export function kurulumdaPaneleAl(now = Date.now()): boolean {
       action: 'menu.kaynak',
       entity: 'settings',
       entityId: 'menu-kaynagi',
-      message: `Menünün kaynağı kurulumda ${PANEL_ADI} oldu: şube siteye bağlı değil, kasada siteden gelen ürün yok; menü panelden gelir`,
+      message: `Menünün kaynağı kurulumda ${PANEL_ADI} oldu: menü panelden gelir`,
       data: { kip: 'panel', once: 'site', kurulum: true },
     });
   });

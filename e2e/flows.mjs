@@ -1217,7 +1217,8 @@ export async function runFlows(ctx) {
     ],
     [
       // Taramanın kasası siteye bağlı değil (LAFFOGATO_URL yok): masa QR'ı sitenin masa adresini bastığı için Masa planı'nda
-      // QR düğmeleri, sitedeki masa adı ve adres görünmez (DS-2, Ş-E9). Kod üretimi ve yenilemesi sunucuda aynı
+      // QR düğmeleri, sitedeki masa adı ve adres görünmez (DS-2, Ş-E9). Kod üretimi ve yenilemesi sunucuda aynı. Siteli
+      // kasada QR üretimi, kart önizlemesi ve adres: e2e/sitesiz.mjs (siteli karşılaştırma)
       'Bilgisayarda patron: site bağı olmayan kasada Masa planı\'nda QR düğmesi, sitedeki masa adı ve sitenin adresi yok; masa kodu sunucuda üretilir ve yenilenir',
       async () => {
         // Plan ilk bölümle açılır: o bölümün ilk etkin masası

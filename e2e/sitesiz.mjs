@@ -3,9 +3,11 @@
  * kasa ilk açılışta L'Affogato tohumuyla doğar, kodu panele verir; panelin yanıtı `site: false` ve `kip: 'panel'` der.
  * Sonra:
  *
- * 1. Kasada ürün yok, tek "Salon" bölümü, karaoke odası yok; menünün kaynağı Asil yönetim paneli; işletme adı şubenin.
- * 2. Kasanın günlük ekranlarında ve Yönetim'in menü, masa planı ve panel ekranlarında "site", "uygulama", "web" ve
- *    "laffogato" sözü geçmez; Siparişler'de Online sekmesi, Masa planı'nda QR düğmeleri yok.
+ * 1. Kasada ürün yok, tek "Salon" bölümü, karaoke odası yok; menünün kaynağı Asil yönetim paneli; fiş altında site adresi
+ *    yok, işletme adı franchise markası (panel işletme adı vermedi).
+ * 2. Kasanın günlük ekranlarında (Masalar, Siparişler), Yönetim'in Genel bakış, Raporlar, Ürünler, Seçenek, Masa planı,
+ *    Asil paneli ve Ayarlar ekranlarında ve Araçlar çekmecesinde "site", "uygulama", "web" ve "laffogato" sözü geçmez;
+ *    Siparişler'de Online sekmesi, Masa planı'nda QR düğmeleri yok, oda ürünü yokken masa odaya çevrilmez.
  *
  * Görüntüler e2e/out/sitesiz-*.png.
  */
@@ -17,8 +19,11 @@ import { apiClient, freePort, openContext, ROOT, settle, startServer } from './l
 /** Ş-E9: sitesiz kasada görünmeyecek sözler (sözcük başında; "Uygula" düğmesi "uygulama" değildir) */
 const YASAK = /(^|[^\p{L}])(site|uygulama|web|laffogato)/iu;
 
-/** Taranan ekranlar: kasanın günlük ekranları ve site öğesi taşıyan yönetim bölümleri */
-const EKRANLAR = ['/masalar', '/siparisler', '/yonetim/menu', '/yonetim/masa-plani', '/yonetim/entegrasyon'];
+/**
+ * Taranan ekranlar: kasanın günlük ekranları, patronun yönetimde ilk gördüğü Genel bakış ve Raporlar, site öğesi ya da
+ * site sözü taşıyan yönetim bölümleri (sitesiz kasada hepsi site sözü olmadan çizilir)
+ */
+const EKRANLAR = ['/masalar', '/siparisler', '/yonetim/genel', '/raporlar', '/yonetim/menu', '/yonetim/secenekler', '/yonetim/masa-plani', '/yonetim/entegrasyon', '/yonetim/ayarlar'];
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
 function fakePanel(port) {
@@ -74,7 +79,7 @@ export async function runSitesiz(browser) {
     const api = apiClient(server.base);
     await api.loginAll();
     let boot;
-    await step('kurulum yanıtı site: false: kasa menüsüz, tek Salon, karaokesiz, panel kipinde, işletme adı şubenin', async () => {
+    await step('kurulum yanıtı site: false: kasa menüsüz, tek Salon, karaokesiz, panel kipinde, fiş altında site adresi yok', async () => {
       boot = await until(
         async () => {
           const b = await api.call('patron', 'GET', '/bootstrap');
@@ -86,13 +91,15 @@ export async function runSitesiz(browser) {
       if (boot.sections[0].name !== 'Salon') throw new Error(`bölüm: ${boot.sections[0].name}`);
       const masalar = boot.tables;
       if (masalar.length !== 8 || masalar.some((t) => t.kind !== 'masa')) throw new Error(`masalar: ${masalar.map((t) => `${t.name}/${t.kind}`).join(', ')}`);
-      if (boot.settings.businessName !== 'Kadıköy') throw new Error(`işletme adı: ${boot.settings.businessName}`);
+      // Panel işletme adı vermedi: sitesiz şube franchise'tır, marka kalır (tasarım K-5, P-15)
+      if (boot.settings.businessName !== "L'Affogato") throw new Error(`işletme adı: ${boot.settings.businessName}`);
+      if (boot.branchName !== 'Kadıköy') throw new Error(`şube adı: ${boot.branchName}`);
       if (/laffogato/i.test(boot.settings.receiptFooter)) throw new Error(`fiş altı: ${boot.settings.receiptFooter}`);
       if (boot.integrations.laffogatoUrl) throw new Error('site adresi yazılmış');
       if (boot.integrations.menuKipi !== 'panel') throw new Error(`menünün kaynağı: ${boot.integrations.menuKipi}`);
     });
 
-    await step(`bilgisayarda patron: ${EKRANLAR.join(', ')} ekranlarında site sözü yok; Online sekmesi ve QR düğmeleri yok`, async () => {
+    await step(`bilgisayarda patron: ${EKRANLAR.join(', ')} ekranlarında ve Araçlar çekmecesinde site sözü yok; Online sekmesi, QR düğmeleri ve Online karosu yok`, async () => {
       // Masalar ekranı masaya serviste (kurulum self serviste açılır; taramadaki gibi)
       await api.call('patron', 'PUT', '/admin/settings', { serviceMode: 'masa' });
       const { context, page, problems } = await openContext(browser, 'bilgisayar', api.tokens.patron);
@@ -115,9 +122,21 @@ export async function runSitesiz(browser) {
               const panel = await page.locator('main').first().innerText();
               for (const line of panel.split('\n')) if (YASAK.test(line)) bulunan.push(`${path} › ${masa.name}: "${line.trim().slice(0, 120)}"`);
               if (await page.getByRole('button', { name: 'QR üret', exact: true }).count()) bulunan.push('/yonetim/masa-plani: QR üret görünüyor');
+              // Oda ücretinin yazılacağı gizli hizmet ürünü tohumla kalktı: masa odaya çevrilemez
+              if (!(await page.locator('option[value="oda"]').first().isDisabled())) bulunan.push('/yonetim/masa-plani: oda ürünü yokken masa odaya çevrilebiliyor');
             }
           }
+          if ((path === '/yonetim/genel' || path === '/raporlar') && (await page.locator('main').first().getByText(/^Online( sipariş)?$/).count())) bulunan.push(`${path}: Online karosu görünüyor`);
         }
+        // Araçlar çekmecesi (her ekranda aynı; sesli uyarıların ipucu site bağına göre)
+        await page.goto(server.base + '/masalar', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('button', { name: /Araçlar/ }).filter({ visible: true }).first().click();
+        const cekmece = page.getByRole('dialog', { name: 'Araçlar' });
+        await cekmece.waitFor({ timeout: 5000 });
+        await settle(page);
+        for (const line of (await cekmece.innerText()).split('\n')) if (YASAK.test(line)) bulunan.push(`Araçlar: "${line.trim().slice(0, 120)}"`);
+        await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-araclar.png') });
       } finally {
         await context.close();
       }
@@ -126,6 +145,49 @@ export async function runSitesiz(browser) {
     });
   } finally {
     await server.stop();
+  }
+
+  // Karşılaştırma: siteye bağlı kasa (LAFFOGATO_URL; Tuzla ve Marina böyle) bugünkü gibi çizilir. Site adresi sahte
+  // sunucudur (her uca 404): arka plan işleri kapalı, ekranlar site öğeleriyle açılır
+  let siteli = null;
+  try {
+    siteli = await startServer({ env: { LAFFOGATO_URL: adres } });
+    await step('siteli kasa: Online sekmesi, Masa planı\'nda QR üretimi ve laffogato.net/masa adresi, Entegrasyon\'un site kartları, Genel bakış\'ın site satırları görünür', async () => {
+      const api = apiClient(siteli.base);
+      await api.loginAll();
+      await api.call('patron', 'PUT', '/admin/settings', { serviceMode: 'masa' });
+      const floor = await api.call('patron', 'GET', '/admin/floor');
+      const table = floor.tables.find((x) => x.sectionId === floor.sections[0].id && x.active && x.kind === 'masa');
+      if (!table) throw new Error('ilk bölümde masa yok');
+      const { context, page, problems } = await openContext(browser, 'bilgisayar', api.tokens.patron);
+      try {
+        await page.goto(siteli.base + '/siparisler', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('tab', { name: /^Online/ }).first().waitFor({ timeout: 8000 });
+        await page.goto(siteli.base + '/yonetim/masa-plani', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.locator(`[data-table-id="${table.id}"]`).click({ timeout: 8000 });
+        await page.getByRole('button', { name: 'QR üret', exact: true }).click();
+        await page.getByRole('img', { name: `${table.name} QR kodu` }).waitFor({ timeout: 8000 });
+        await page.getByText(/^https:\/\/laffogato\.net\/masa\/[0-9A-Z]{10}$/).waitFor({ timeout: 5000 });
+        await page.getByText('Sitedeki masa adı').first().waitFor({ timeout: 5000 });
+        await page.screenshot({ path: join(ROOT, 'e2e/out/siteli-masa-qr.png') });
+        await page.goto(siteli.base + '/yonetim/entegrasyon', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        for (const title of ['Site · menü', 'Site · online siparişler ve Tükendi']) await page.getByText(title, { exact: true }).first().waitFor({ timeout: 8000 });
+        await page.goto(siteli.base + '/yonetim/genel', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.locator('main').first().getByText('Site menüsü', { exact: true }).waitFor({ timeout: 8000 });
+      } finally {
+        await context.close();
+      }
+      const hatalar = problems.filter((p) => p.startsWith('sayfa hatası'));
+      if (hatalar.length) throw new Error(hatalar.join(' | '));
+    });
+  } catch (e) {
+    results.push({ name: 'siteli kasa açılmadı', ok: false, error: String(e?.message ?? e).split('\n')[0] });
+  } finally {
+    await siteli?.stop();
     await fake.close();
   }
   return results;
