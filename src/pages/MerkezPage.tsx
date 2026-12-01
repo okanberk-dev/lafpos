@@ -38,6 +38,8 @@ interface Row {
   kod?: string | null;
   /** "Şimdi güncelle" istendi, kasa henüz almadı */
   istekBekliyor?: boolean;
+  /** Kanalın son sürümü dükkânın menü kipini bilmiyor: gönderilmez, nedeni bu not (api/_merkez.ts; eski Merkez göndermez) */
+  kipEngeli?: string | null;
 }
 
 interface Data {
@@ -54,12 +56,18 @@ const updateTone = (d: string | undefined): Tone => (d === 'geri-dondu' || d ===
 /** Kurulu derleme kanalın son derlemesi (ya da yenisi): güncelleme yeniden gönderilmez (api/_merkez.ts updateAskFor) */
 const isCurrent = (r: Pick<Row, 'build'>, enYeni: Data['enYeni']) => !!enYeni && r.build != null && r.build >= enYeni.build;
 
-/** Gönderimin sonucu: kaç dükkâna gitti, kaçı zaten en güncel sürümdeydi */
-function sentText(r: { istenen: number; guncel?: number; surum?: string | null }): string {
+/** Gönderilemez: kanalın son sürümü dükkânın menü kipini bilmiyor (menüsü Asil yönetim panelinden gelen dükkân) */
+const isBlocked = (r: Pick<Row, 'kipEngeli'> | undefined) => !!r?.kipEngeli;
+
+type SendResult = { istenen: number; guncel?: number; kipEngeli?: number; surum?: string | null };
+/** Gönderimin sonucu: kaç dükkâna gitti, kaçı zaten en güncel sürümdeydi, kaçına menü kipi yüzünden gönderilmedi */
+function sentText(r: SendResult): string {
   const surum = r.surum ? ` (${r.surum})` : '';
-  if (!r.istenen && r.guncel) return `En güncel sürüm zaten kurulu${surum}; güncelleme gönderilmedi`;
+  const kip = r.kipEngeli ? `${r.kipEngeli} dükkâna gönderilmedi: son sürüm menünün Asil yönetim panelinden alınmasını bilmiyor` : '';
+  if (!r.istenen && !r.guncel && kip) return kip;
+  if (!r.istenen && r.guncel) return `En güncel sürüm zaten kurulu${surum}; güncelleme gönderilmedi${kip ? `. ${kip}` : ''}`;
   const sent = `${r.istenen} dükkâna gönderildi; kasada "Şimdi" ya da "Gün sonunda" sorulacak`;
-  return r.guncel ? `${sent}. ${r.guncel} dükkân zaten en güncel sürümde${surum}` : sent;
+  return [r.guncel ? `${sent}. ${r.guncel} dükkân zaten en güncel sürümde${surum}` : sent, kip].filter(Boolean).join('. ');
 }
 
 export const merkezQuery = { queryKey: ['merkez'], queryFn: () => get<Data>('/merkez/kurulumlar'), refetchInterval: 30_000 };
@@ -83,14 +91,15 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
   // Şimdi güncelle: kasa bir sonraki bağlantısında (en geç 5 dakika) yeni sürümü denetler ve indirir; gün açıksa gün
   // sonundan sonra kurar
   const update = useMutation({
-    mutationFn: () => post<{ istenen: number; guncel?: number; surum?: string | null }>('/merkez/simdi-guncelle', { ids: [row.id] }),
+    mutationFn: () => post<SendResult>('/merkez/simdi-guncelle', { ids: [row.id] }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
-      toast.ok(!r.istenen && r.guncel ? sentText(r) : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
+      toast.ok(!r.istenen && (r.guncel || r.kipEngeli) ? sentText(r) : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
   const current = isCurrent(row, enYeni);
+  const blocked = !current && isBlocked(row);
   return (
     <Modal
       open
@@ -152,13 +161,15 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
           kalır. Kayıtlar, raporlar ve tahsilat hep açık
         </p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4">
-          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current} onClick={() => update.mutate()}>
+          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current || blocked} onClick={() => update.mutate()}>
             Şimdi güncelle
           </Button>
           <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">
             {current
               ? `En güncel sürüm bu${enYeni ? ` (${enYeni.version})` : ''}; yeni sürüm çıkınca gönderilebilir`
-              : row.istekBekliyor
+              : blocked
+                ? row.kipEngeli
+                : row.istekBekliyor
                 ? 'İstendi; dükkân bir sonraki bağlantısında alacak'
                 : 'Dükkân birkaç dakika içinde yeni sürümü denetler; gün açıksa gün sonundan sonra kurar'}
           </span>
@@ -241,6 +252,12 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
           {row.bekleyen && <Badge tone="info">Güncelleme gönderilmedi</Badge>}
+          {/* Kanalın son sürümü dükkânın menü kipini bilmiyor (menü Asil yönetim panelinden): gönderilmez, nedeni üstünde */}
+          {row.kipEngeli && (
+            <Badge tone="warning" title={row.kipEngeli} className="max-w-full whitespace-normal">
+              Son sürüm bu dükkâna gönderilmez
+            </Badge>
+          )}
           {row.istekBekliyor && <Badge tone="info">Güncelleme istendi</Badge>}
           {/* Gönderilen güncelleme varsa onun adımı (Gönderildi 22:20 → Kasa aldı · gün sonunda kurulacak → Kuruluyor →
               Kuruldu 22:41 · sürüm … / Kurulamadı: …); yoksa güncelleme durumu: Güncel / Kasada seçim bekliyor / Sorun çıktı */}
@@ -284,7 +301,7 @@ export default function MerkezPage() {
   const send = useMutation({
     // Güncellemeyi şimdi gönder: hedef kanalın son sürümü ve kasaya "hemen denetle" isteği. Kasa en geç 5 dakikada alır,
     // indirir; gün açıksa kasada "Şimdi güncelle / Gün sonunda güncelle" sorulur, gün kapalıysa hemen kurulur
-    mutationFn: (ids: string[]) => post<{ istenen: number; guncel?: number; surum?: string | null }>('/merkez/simdi-guncelle', { ids }),
+    mutationFn: (ids: string[]) => post<SendResult>('/merkez/simdi-guncelle', { ids }),
     onSuccess: (r) => {
       setPicked(new Set());
       void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
@@ -293,9 +310,12 @@ export default function MerkezPage() {
     onError: (e) => toast.err(errorMessage(e)),
   });
   const chosen = picked.size ? [...picked] : rows.length === 1 ? [rows[0]!.id] : [];
-  // En güncel sürümdeki dükkâna yeniden gönderilmez (sunucu da göndermez); hepsi günceldeyse düğme kapalı
-  const targets = chosen.filter((id) => !isCurrent(rows.find((r) => r.id === id) ?? { build: null }, d?.enYeni ?? null));
-  const allCurrent = chosen.length > 0 && targets.length === 0;
+  // En güncel sürümdeki dükkâna yeniden gönderilmez (sunucu da göndermez); hepsi günceldeyse düğme kapalı. Son sürümü
+  // menü kipi yüzünden alamayan dükkân da hedef değildir
+  const rowOf = (id: string) => rows.find((r) => r.id === id);
+  const targets = chosen.filter((id) => !isCurrent(rowOf(id) ?? { build: null }, d?.enYeni ?? null) && !isBlocked(rowOf(id)));
+  const blockedChosen = chosen.map(rowOf).filter((r): r is Row => !!r && isBlocked(r) && !isCurrent(r, d?.enYeni ?? null));
+  const allCurrent = chosen.length > 0 && targets.length === 0 && blockedChosen.length === 0;
   const toggle = (id: string) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -342,6 +362,11 @@ export default function MerkezPage() {
         {!readOnly && d?.enYeni && allCurrent && (
           <Notice tone="success" title={`En güncel sürüm bu: ${d.enYeni.version}`}>
             {chosen.length > 1 ? 'Seçilen dükkânların hepsinde' : 'Dükkânda'} en güncel sürüm kurulu; gönderilecek güncelleme yok. Yeni sürüm çıkınca burada görünür
+          </Notice>
+        )}
+        {!readOnly && d?.enYeni && blockedChosen.length > 0 && targets.length === 0 && (
+          <Notice tone="warn" title={`Son sürüm ${d.enYeni.version} gönderilmez`}>
+            {blockedChosen[0]!.kipEngeli}
           </Notice>
         )}
         {d?.enYeni && waiting.length > 0 && (

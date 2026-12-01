@@ -83,6 +83,31 @@ export function readUpdateStatus(dataDir = env.dataDir): UpdateStatus | null {
   };
 }
 
+/** Kasanın menü kipi (MO-51a): güncelleyicinin ve kurulum dosyalarının okuduğu kayıt */
+export interface MenuKipiKaydi {
+  /** Kayıttaki kip (`site`, `karma`, `panel`; bu sürümün tanımadığı değer olduğu gibi) */
+  kip: string;
+  /** Gün kapanınca uygulanacak kip; yoksa null */
+  bekleyen: string | null;
+}
+
+/**
+ * Veri klasöründe guncelleme/menu-kipi.json: menünün kaynağı. Bekçinin güncelleyicisi (guncelle.mjs readMenuKipi),
+ * kurulum dosyası (asilpos.nsi) ve siteden kurulum (web-kurucu.ps1) okur; kip `site` değilse o kipi bilmeyen sürümü
+ * kurmaz (shared/menu-kipi-uyumu.ts). Geçici dosyadan taşınır (yarım okunmaz). Yazılamazsa (tarayıcı demosu, disk) false
+ */
+export function writeMenuKipi(k: MenuKipiKaydi, dataDir = env.dataDir, now = Date.now()): boolean {
+  try {
+    mkdirSync(resolve(dataDir, 'guncelleme'), { recursive: true });
+    const file = resolve(dataDir, 'guncelleme', 'menu-kipi.json');
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ kip: k.kip, bekleyen: k.bekleyen, at: new Date(now).toISOString() })}\n`);
+    renameSync(`${file}.tmp`, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** "Şimdi güncelle" isteği: bekçi (bekci.mjs) dosyayı 2 sn'de bir arar, alınca siler */
 export interface UpdateRequest {
   at: number;

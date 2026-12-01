@@ -30,6 +30,7 @@ import { fmtTime } from '../shared/time.js';
 import { HISTORY_FLAG_HASH, type HistoryStore, historyFlag, historyKey, parseHistory, readHistoryStore } from '../shared/gecmis.js';
 import { NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol } from './_kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { bilinmeyenKipler, kipEngeliNotu, kipListesi } from '../shared/menu-kipi-uyumu.js';
 
 export interface Install {
   id: string;
@@ -66,6 +67,11 @@ export interface Install {
    * sınır sayar: gönderilen derleme kanaldan düşünce hiç kurmaz (targetFor onu kanalın son derlemesine taşır)
    */
   kesinHedef?: boolean;
+  /**
+   * Menünün kaynağı (MO-51a): kasanın çalıştıracağı sürümün bilmesi gereken menü kipleri (nabızda; `site` iken boş).
+   * Kanalın son sürümü bunları bilmiyorsa o sürüm bu dükkâna gönderilmez. Eski kasa alanı göndermez: boş sayılır
+   */
+  gerekenKipler?: string[];
 }
 
 /** Güncelleme kanalının son derlemesi (surum.json'dan, kısa değişiklik notuyla) */
@@ -74,6 +80,8 @@ export interface Release {
   build: number;
   date: string;
   not: string | null;
+  /** Derlemenin bildiği menü kipleri (surum.json `menuKipleri`); alan yoksa null: menüsü panelden gelen kasaya gitmez */
+  menuKipleri?: string[] | null;
 }
 
 export interface MerkezDeps {
@@ -140,7 +148,7 @@ export async function kurulumAnahtari(redis: MerkezDeps['redis'], id: string): P
 }
 
 /** Nabzın yazdığı alanlar (ayrı anahtar) */
-type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef'>;
+type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler'>;
 
 function merged(raw: string | null | undefined, beat: string | null | undefined): Install | null {
   if (!raw) return null;
@@ -175,8 +183,19 @@ export async function requestUpdateNow(redis: MerkezDeps['redis'], id: string, n
   return 'istendi';
 }
 
-/** "Şimdi güncelle"nin sonucu: istendi ya da kasa zaten en güncel derlemede (gönderilmez) */
-export type UpdateAsk = 'istendi' | 'guncel';
+/**
+ * "Şimdi güncelle"nin sonucu: istendi, kasa zaten en güncel derlemede ya da kanalın son sürümü kasanın menü kipini
+ * bilmiyor (`kip`, MO-51a): son ikisinde gönderilmez
+ */
+export type UpdateAsk = 'istendi' | 'guncel' | 'kip';
+
+/**
+ * Kanalın son sürümünün bilmediği, kasanın gerektirdiği menü kipleri (MO-51a). Kanal okunamadıysa ya da kasa `site`
+ * kipindeyse (eski kasa: alan yok) boş. Sürüm alanı taşımıyorsa (bu işten önceki derleme) hiçbirini bilmez
+ */
+export function kipEngeliFor(i: Pick<Install, 'gerekenKipler'>, release: Release | null): string[] {
+  return release ? bilinmeyenKipler(i.gerekenKipler, release.menuKipleri ?? null) : [];
+}
 
 /**
  * Güncelleme yeniden istenir mi (sahibin isteği, 23 Kas 2026: güncel sürüm kuruluysa tekrar tekrar gönderilmesin). Kurulu
@@ -184,8 +203,9 @@ export type UpdateAsk = 'istendi' | 'guncel';
  * null) karar verilemez: istenir, kasa kendisi denetler. Bekleyen isteğin üstüne yeniden istemek serbesttir (Merkez'in
  * düğmesi gün sonuna bağlı isteği bağsız yapar; Merkez'de bekleyen satırın düğmesi zaten kapalı)
  */
-export function updateAskFor(i: Pick<Install, 'build'>, release: Release | null): UpdateAsk {
-  return release && i.build != null && i.build >= release.build ? 'guncel' : 'istendi';
+export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler'>, release: Release | null): UpdateAsk {
+  if (release && i.build != null && i.build >= release.build) return 'guncel';
+  return kipEngeliFor(i, release).length ? 'kip' : 'istendi';
 }
 
 /**
@@ -216,7 +236,10 @@ const intOrNull = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v
  * main'e giren PR) hiç kurmaz ve panel de "gönderildi" görürdü. Ona, kurulu derlemeden yeni bir gönderim varken
  * kanalın son derlemesi söylenir: geçişte gönderilen güncelleme kaybolmaz
  */
-export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef'>, release: Release | null): number | null {
+export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler'>, release: Release | null): number | null {
+  // Kanalın son sürümü kasanın menü kipini bilmiyor (MO-51a): ona taşınmaz. Başka bir gönderilmiş derleme varsa o kalır
+  // (kasa kendisi de denetler), yoksa kasa kurulu derlemesinde kalır
+  if (kipEngeliFor(i, release).length) return i.mod !== 'otomatik' && i.hedef != null && i.hedef !== release!.build ? i.hedef : (i.build ?? i.hedef);
   if (i.mod === 'otomatik') return release?.build ?? i.hedef;
   if (!i.kesinHedef && release && i.hedef != null && i.build != null && i.hedef > i.build && release.build > i.hedef) return release.build;
   return i.hedef;
@@ -261,6 +284,7 @@ export function installView(i: Install, release: Release | null, now: number) {
   // Kasanın son görülmesi onay anıdır: çevrimdışı kasada satış kapanmaz, panel de bunu gösterir (shared/lisans.ts)
   const lic = licenseState(i.lisans, { installedAt: i.createdAt, now, confirmedAt: i.lastSeen });
   const behind = release != null && i.build != null && i.build < release.build;
+  const kipler = behind ? kipEngeliFor(i, release) : [];
   return {
     id: i.id,
     ad: i.ad,
@@ -283,9 +307,12 @@ export function installView(i: Install, release: Release | null, now: number) {
     istekBekliyor: !!i.guncelleIstek && i.istekAlindi !== i.guncelleIstek,
     /**
      * Kanalda daha yeni derleme var ve kasanın çalıştıracağı derleme o değil: hiç gönderilmedi ya da gönderilen derleme
-     * kanaldan düştü (kasa yalnız gönderileni kurar; kanal ilerlediyse yeniden gönderilmeli)
+     * kanaldan düştü (kasa yalnız gönderileni kurar; kanal ilerlediyse yeniden gönderilmeli). Kanalın son sürümü kasanın
+     * menü kipini bilmiyorsa bekleyen sayılmaz (gönderilemez; `kipEngeli` nedenini söyler)
      */
-    bekleyen: behind && targetFor(i, release) !== release!.build,
+    bekleyen: behind && !kipler.length && targetFor(i, release) !== release!.build,
+    /** Kanalın son sürümü bu dükkânın menü kipini bilmiyor: gönderilmez, satırda bu not (MO-51a); yoksa null */
+    kipEngeli: kipler.length ? kipEngeliNotu(release!.version, kipler, 'merkez') : null,
   };
 }
 
@@ -423,6 +450,8 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       gunAcik: typeof body.gunAcik === 'boolean' ? body.gunAcik : inst.gunAcik,
       istekAlindi: intOrNull(body.istekAlindi) ?? inst.istekAlindi ?? null,
       kesinHedef: body.kesinHedef === true,
+      // Menünün kaynağı (MO-51a); eski kasa göndermez: boş (bugünkü davranış)
+      gerekenKipler: kipListesi(body.gerekenKipler) ?? [],
       guncelleme:
         g && typeof g === 'object'
           ? { durum, mesaj: text(g.mesaj, 300) ?? '', yeni: yeni && typeof yeni.surum === 'string' && intOrNull(yeni.build) ? { surum: yeni.surum.slice(0, 40), build: yeni.build as number } : null, ...('secim' in g ? { secim: g.secim === 'simdi' || g.secim === 'gunsonu' ? (g.secim as 'simdi' | 'gunsonu') : null } : {}), kurulumUyari: text(g.kurulumUyari, 300) || null, sonKurulum: isoMs(g.sonKurulum) }
@@ -554,30 +583,36 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     if (path === 'merkez/simdi-guncelle') {
       let asked = 0;
       let current = 0;
+      let kip = 0;
       for (const id of ids) {
         const r = await requestUpdateNow(deps.redis, id, now, release);
         if (r === 'istendi') asked++;
         else if (r === 'guncel') current++;
+        else if (r === 'kip') kip++;
       }
-      return json({ ok: true, istenen: asked, guncel: current, build: release?.build ?? null, surum: release?.version ?? null });
+      return json({ ok: true, istenen: asked, guncel: current, kipEngeli: kip, build: release?.build ?? null, surum: release?.version ?? null });
     }
 
     // Güncelleme gönder: seçilen dükkânların hedefi kanalın son derlemesi
     if (!release) return fail(503, 'Güncelleme kanalı okunamadı; biraz sonra yeniden deneyin', 'no_release');
     let sent = 0;
     let current = 0;
+    let kip = 0;
     for (const id of ids) {
       const inst = await readInstall(deps, id);
       if (!inst) continue;
-      // En güncel derleme kuruluysa yeniden gönderilmez ("Gönderildi" adımı açılmaz)
-      if (updateAskFor(inst, release) === 'guncel') {
-        current++;
+      // En güncel derleme kuruluysa yeniden gönderilmez ("Gönderildi" adımı açılmaz); kanalın son sürümü dükkânın menü
+      // kipini bilmiyorsa da gönderilmez (MO-51a)
+      const ask = updateAskFor(inst, release);
+      if (ask !== 'istendi') {
+        if (ask === 'guncel') current++;
+        else kip++;
         continue;
       }
       await writeInstall(deps, { ...inst, hedef: release.build, gonderildi: now });
       sent++;
     }
-    return json({ ok: true, gonderilen: sent, guncel: current, build: release.build, surum: release.version });
+    return json({ ok: true, gonderilen: sent, guncel: current, kipEngeli: kip, build: release.build, surum: release.version });
   }
 
   return fail(404, "Merkez'de böyle bir uç yok", 'not_found');

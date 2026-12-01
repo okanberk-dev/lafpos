@@ -18,6 +18,7 @@ import { tmpdir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envSample, heapLimitMb } from './ayarlar.mjs';
+import { MENU_KIPLERI } from './guncelle.mjs';
 import { buildInfo, ROOT, SQLITE_BINARY, sqliteVersion, stageApp } from './paket.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, nodeZipName, nodeZipUrl, sqliteSha256, sqliteTarName, sqliteTarUrl } from './surumler.mjs';
 
@@ -280,7 +281,7 @@ function makeInstaller() {
   // macOS ve Linux'ta makensis Türkçe harfleri ancak UTF-8 yereliyle okur ("Bad text encoding")
   const utf8 = /utf-?8/i.test(process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || '');
   const locale = process.platform === 'win32' || utf8 ? undefined : { LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' };
-  run(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', `-DVERSION=${VERSION}`, `-DBUILD=${BUILD.build}`, `-DSTAGE=${STAGE}`, `-DOUTFILE=${outfile}`, join(HERE, 'asilpos.nsi')], locale);
+  run(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', `-DVERSION=${VERSION}`, `-DBUILD=${BUILD.build}`, `-DMENU_KIPLERI=${MENU_KIPLERI.join(',')}`, `-DSTAGE=${STAGE}`, `-DOUTFILE=${outfile}`, join(HERE, 'asilpos.nsi')], locale);
   const mb = (statSync(outfile).size / 1024 / 1024).toFixed(1);
   console.log(`\n✓ ${outfile}\n  ${mb} MB · SHA-256 ${sha256(outfile)}`);
 }

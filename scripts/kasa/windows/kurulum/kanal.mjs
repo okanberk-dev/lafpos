@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { filesOf, zipFiles } from './arsiv.mjs';
+import { MENU_KIPLERI } from './guncelle.mjs';
 import { buildInfo, ROOT, sqliteVersion, stageApp } from './paket.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, sqliteSha256 } from './surumler.mjs';
 import { OLD_WEB_INSTALLER_NAME, WEB_INSTALLER_NAME, webInstaller } from './web-kurucu.mjs';
@@ -31,6 +32,8 @@ export function manifestFor({ build, commit, version, zip, sqlite, not = null })
     ...(not ? { not } : {}),
     date: new Date(build * 1000).toISOString(),
     app: { file: `lafpos-app-${build}.zip`, sha256: createHash('sha256').update(zip).digest('hex'), size: zip.length },
+    // Bu derlemenin bildiği menü kipleri (MO-51a): menüsü panelden gelen kasa listede kendi kipi olmayan sürüme inmez
+    menuKipleri: [...MENU_KIPLERI],
     node: { version: NODE_VERSION, abi: NODE_ABI, sha256: NODE_SHA256 },
     sqlite: { version: sqlite, sha256: sqliteSha256(sqlite) },
   };

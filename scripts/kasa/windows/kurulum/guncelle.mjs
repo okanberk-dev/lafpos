@@ -12,6 +12,8 @@
 // Ad değişikliği (26 Kasım 2026): kanal adresleri, yükün adı (lafpos-app-<build>.zip), veritabanı ve kopyalarının adı
 // eski adla kalır (shared/eski-adlar.ts): eski güncelleyiciler ve eski sürüme dönüş onları arar
 // Durum veri klasöründe guncelleme\durum.json; sunucu onu Yönetim › Ayarlar ve yedek'te gösterir.
+// Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json,
+// sunucu yazar) o kipi bilmeyen sürüm kurulmaz; kanaldaki derlemenin bildiği kipler surum.json'da `menuKipleri`.
 // Bağımlılıksız; pakete girer (paket.mjs). Saf yardımcıların ve kurulum akışının testi tests/guncelleme.test.ts.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -70,6 +72,57 @@ export const STATES = ['guncel', 'indiriliyor', 'bekliyor', 'kuruluyor', 'geri-d
 const SHA_RE = /^[0-9a-f]{64}$/;
 const SEMVER_RE = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
 
+// ─── Menünün kaynağı ve sürüm uyumu (MO-51a) ─────────────────────────────────
+// shared/menu-kipi-uyumu.ts'nin bağımlılıksız kopyası (bekçi TypeScript okumaz); tests/menu-kipi-uyumu.test.ts ikisinin
+// aynı karar verdiğini ve MENU_KIPLERI'nin shared/panel-menu.ts'deki listeyle aynı olduğunu denetler.
+
+/**
+ * Bu derlemenin uygulayabildiği menü kipleri (shared/panel-menu.ts MENU_KIPLERI). Kanalın manifestine (`menuKipleri`,
+ * kanal.mjs) ve kurulum dosyasına (derle.mjs, asilpos.nsi) buradan yazılır. Kasaya yeni bir kip gelince ikisi birlikte
+ * değişir: o kipteki kasa bu listeyi taşımayan sürüme inmez
+ */
+export const MENU_KIPLERI = ['site', 'karma', 'panel'];
+const KIP_RE = /^[a-z][a-z0-9-]{0,19}$/;
+
+/** Kasanın kayıtlı ve bekleyen kipinden hedef sürümün bilmesi gerekenler (`site` hariç) */
+export function gerekenKipler(kip, bekleyen) {
+  const out = [];
+  for (const k of [kip, bekleyen]) if (typeof k === 'string' && KIP_RE.test(k) && k !== 'site' && !out.includes(k)) out.push(k);
+  return out;
+}
+
+/** Kip listesi (manifestin `menuKipleri`): dizi değilse null (alan yok: bu işten önceki derleme); biçimsiz öğe düşer */
+export function kipListesi(v) {
+  if (!Array.isArray(v)) return null;
+  const out = [];
+  for (const k of v.slice(0, 10)) if (typeof k === 'string' && KIP_RE.test(k) && !out.includes(k)) out.push(k);
+  return out;
+}
+
+/** Hedef sürümün bilmediği gereken kipler; `destek` null ise hiçbirini bilmez */
+export function bilinmeyenKipler(gereken, destek) {
+  return (gereken ?? []).filter((k) => !(destek ?? []).includes(k));
+}
+
+/** Reddedilen inmenin notu (durum.json; kasada ve Merkez'de görünür) */
+export function kipEngeliNotu(surum, kipler) {
+  const neyi = kipler.every((k) => k === 'karma' || k === 'panel') ? 'menünün Asil yönetim panelinden alınmasını' : `bu kasanın menü kaynağını (${kipler.join(', ')})`;
+  return `Yeni sürüm ${surum} kurulmadı: ${neyi} bilmiyor, menü bozulmasın diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`;
+}
+
+/**
+ * Veri klasöründeki guncelleme\menu-kipi.json (sunucu yazar: server/lib/surum.ts writeMenuKipi) → gereken kipler.
+ * Dosya yoksa ya da okunamazsa boş: kip `site` (bugünkü davranış; bu işten önceki sunucu dosyayı yazmaz)
+ */
+export function readMenuKipi(home) {
+  try {
+    const k = JSON.parse(readFileSync(join(home, 'guncelleme', 'menu-kipi.json'), 'utf8'));
+    return k && typeof k === 'object' ? gerekenKipler(k.kip, k.bekleyen) : [];
+  } catch {
+    return [];
+  }
+}
+
 // ─── Ayar ve manifest ────────────────────────────────────────────────────────
 
 /** ayarlar.env'deki ASILPOS_GUNCELLEME: "kapali" (kapalı, off, hayir, 0, false) değilse otomatik */
@@ -111,6 +164,8 @@ export function parseManifest(json, manifestUrl) {
     build,
     version: m.version,
     commit: typeof m.commit === 'string' ? m.commit.slice(0, 40) : '',
+    // Derlemenin bildiği menü kipleri; alan yoksa null (bu işten önceki derleme: menüsü panelden gelen kasaya kurulmaz)
+    menuKipleri: kipListesi(m.menuKipleri),
     app: { file: app.file, url: url.href, sha256: app.sha256, size: app.size },
     node: { version: node.version, abi: String(node.abi), sha256: node.sha256, url: nodeZipUrl(node.version) },
     sqlite: { version: sqlite.version, sha256: sqlite.sha256, url: sqliteTarUrl(sqlite.version, node.abi) },
@@ -147,10 +202,12 @@ export function readInstalled(appDir) {
 
 /**
  * Ne kurulacak (saf): manifestteki derleme kurulandan yeni değilse ya da daha önce denenip geri dönüldüyse hiçbir şey.
+ * Kasanın menü kipini (`gereken`: readMenuKipi) bilmeyen derleme de kurulmaz (MO-51a; kip `site` iken gereken boş).
  * Node, çalışan Node'dan farklıysa değişir; better-sqlite3 sürümü ya da Node ABI'si değişince yerel modül de
  */
-export function planUpdate({ installed, nodeVersion, manifest, failed = [], cap = Infinity }) {
+export function planUpdate({ installed, nodeVersion, manifest, failed = [], cap = Infinity, gereken = [] }) {
   if (!manifest || manifest.build <= installed.build || failed.includes(manifest.build) || manifest.build > cap) return null;
+  if (bilinmeyenKipler(gereken, manifest.menuKipleri).length) return null;
   return {
     build: manifest.build,
     version: manifest.version,
@@ -232,6 +289,7 @@ const label = (x) => (x ? `${x.surum} (${x.build})` : '');
  * durum.json'un bir sonraki hâli (saf). Olaylar: acilis {kurulu, mode, now} · kontrol {plan, manifest, now} ·
  * kontrol-hata {mesaj, now} · indiriliyor {yeni} · hazir {yeni} · gun-acik · kuruluyor {yeni, now} ·
  * kuruldu {kurulu, now} · geri-dondu {yeni, neden, now} · hata {mesaj, now} · mod {mode} · istek {simdi, now} ·
+ * kip-engeli {yeni, kipler} (indirilen sürüm kasanın menü kipini bilmiyor; kontrol'de de `kipEngeli`) ·
  * kurulum {uyari} (kök dosyalar ya da kısayollar yenilenemedi: kurulum-yenile.mjs; null: sorun yok)
  */
 export function nextStatus(prev, ev) {
@@ -262,6 +320,10 @@ export function nextStatus(prev, ev) {
     case 'kontrol': {
       const base = { ...p, sonKontrol: iso(ev.now), sonBasariliKontrol: iso(ev.now), sonHata: null, merkez: ev.merkez ?? p.merkez };
       if (ev.plan) return base;
+      // Kanaldaki yeni sürüm kasanın menü kipini bilmiyor (MO-51a): kurulmaz, Merkez'in tutmasından önce söylenir
+      if (ev.manifest && Array.isArray(ev.kipEngeli) && ev.kipEngeli.length) {
+        return { ...base, durum: 'guncel', yeni: null, mesaj: kipEngeliNotu(label({ surum: ev.manifest.version, build: ev.manifest.build }), ev.kipEngeli) };
+      }
       // Kanalda yeni sürüm var ama Merkez bu dükkâna henüz göndermedi
       if (ev.held && ev.manifest && ev.kanalIlerledi) {
         return { ...base, durum: 'guncel', yeni: null, mesaj: `Gönderilen derleme (${ev.gonderilen}) kanalda yok, kanal ${label({ surum: ev.manifest.version, build: ev.manifest.build })} sürümüne ilerledi; Merkez'den yeniden gönderin` };
@@ -272,6 +334,9 @@ export function nextStatus(prev, ev) {
       }
       return { ...base, durum: 'guncel', yeni: null, mesaj: 'Güncel' };
     }
+    case 'kip-engeli':
+      // İndirilmiş sürüm kurulacakken kasanın menü kipi değişti (gün içinde panel geçiş dönemini açtı): kurulmaz
+      return { ...p, durum: 'guncel', yeni: null, mesaj: kipEngeliNotu(label(ev.yeni), ev.kipler ?? []) };
     case 'kontrol-hata':
       return { ...p, sonKontrol: iso(ev.now), sonHata: { mesaj: String(ev.mesaj ?? '').slice(0, 300), at: iso(ev.now) } };
     case 'indiriliyor':
@@ -582,13 +647,17 @@ export function createUpdater(deps) {
       // Elle istek (kafede patron "Şimdi güncelle"ye bastı) Merkez'in tutmasını aşar: kanalın son sürümü kurulur
       const { cap, merkez } =
         newer && !manual ? merkezCap({ server: await askServer(), last: status?.merkez, installedBuild: inst.build }) : { cap: Infinity, merkez: status?.merkez ?? null };
-      const fresh = planUpdate({ installed: inst, nodeVersion, manifest, failed: status?.basarisiz ?? [], cap });
+      // Menünün kaynağı (MO-51a): kasanın kipini bilmeyen derleme kurulmaz; elle istek ("Şimdi güncelle") de aşamaz
+      const gereken = readMenuKipi(deps.home);
+      const fresh = planUpdate({ installed: inst, nodeVersion, manifest, failed: status?.basarisiz ?? [], cap, gereken });
       // Gönderilen derlemenin yükü hazır ama kanal ilerledi: gönderilen kurulur (yeniden indirilmez, silinmez)
       const sent = merkez?.acik && Number.isInteger(merkez.hedef) && merkez.hedef > (inst.build ?? 0) ? merkez.hedef : null;
-      const plan = fresh ?? (!manual && sent != null && ready?.plan.build === sent ? ready.plan : null);
+      const readyOk = ready && !bilinmeyenKipler(gereken, ready.manifest.menuKipleri).length;
+      const plan = fresh ?? (!manual && sent != null && readyOk && ready.plan.build === sent ? ready.plan : null);
+      const kipEngeli = !plan && newer ? bilinmeyenKipler(gereken, manifest.menuKipleri) : [];
       const held = !plan && manifest.build > (inst.build ?? 0) && manifest.build > cap && !(status?.basarisiz ?? []).includes(manifest.build);
       const kanalIlerledi = held && sent != null && manifest.build > sent;
-      set({ type: 'kontrol', plan, manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent });
+      set({ type: 'kontrol', plan, manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli });
       if (!plan) {
         ready = null;
         manual = null;
@@ -618,6 +687,17 @@ export function createUpdater(deps) {
   async function tryInstall() {
     if (!ready || busy) return;
     if (off()) return;
+    // İndirildikten sonra kasanın menü kipi değişmiş olabilir (gün içinde panel geçiş dönemini açtı; kip gün kapanınca
+    // uygulanır, kurulum da gün kapalıyken): kurmadan hemen önce yeniden bakılır (MO-51a)
+    const kipEngeli = bilinmeyenKipler(readMenuKipi(deps.home), ready.manifest.menuKipleri);
+    if (kipEngeli.length) {
+      const yeni = ready.yeni;
+      ready = null;
+      manual = null;
+      cleanDownloads(null);
+      set({ type: 'kip-engeli', yeni, kipler: kipEngeli });
+      return;
+    }
     if (platform !== 'win32') {
       set({ type: 'hata', mesaj: 'Otomatik kurulum yalnız Windows kurulumunda yapılır', now: now() });
       return;

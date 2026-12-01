@@ -10,7 +10,7 @@
 ; onu da alsın"): sayfa yok, kurulum hemen başlar; masaüstü kısayolu, oturum açılınca kasa ekranı ve prizdeyken uyku
 ; kapalı hep açık. Başarıda kasa ekranı açılır, pencere kendiliğinden kapanır. Yalnız gün açıkken "yine de kurulsun mu",
 ; veritabanı kopyası alınamayınca ve hatada sorar. Aynı anda tek kurulum (siteden kurulumla aynı kilit); kurulu sürüm
-; daha yeniyse kurmaz; yarıda kalırsa eski sürüm ve sunucusu geri gelir (.onInstFailed). Sunucuyu açmadan önce
+; daha yeniyse ya da kasa menüyü bu sürümün bilmediği kaynaktan alıyorsa kurmaz; yarıda kalırsa eski sürüm ve sunucusu geri gelir (.onInstFailed). Sunucuyu açmadan önce
 ; güncelleme isteği yazar: kasa kanaldaki daha yeni sürümü iki dakika beklemeden ister (gün kapalıyken kurar).
 ; Ayrıntı: docs/05-KASA-BILGISAYARI.md
 
@@ -30,6 +30,10 @@ SetCompressorDictSize 64
 !endif
 !ifndef BUILD
   !error "BUILD verilmedi"
+!endif
+; Bu sürümün bildiği menü kipleri, virgülle (derle.mjs; guncelle.mjs MENU_KIPLERI): menüsü panelden gelen kasa (MO-51a)
+!ifndef MENU_KIPLERI
+  !error "MENU_KIPLERI verilmedi"
 !endif
 
 ; Klasör ayırıcı: Windows'taki makensis ters bölü ister (STAGE de ters bölülü gelir), macOS ve Linux'takiler düz bölü
@@ -51,6 +55,7 @@ SetCompressorDictSize 64
 !define KOD_GUN_ACIK 3
 !define KOD_YENISI_KURULU 5
 !define KOD_KURULUM_SURUYOR 6
+!define KOD_MENU_KIPI 7
 
 Name "AsilPOS"
 OutFile "${OUTFILE}"
@@ -158,6 +163,20 @@ Function .onInit
     ${If} $0 == ${KOD_YENISI_KURULU}
       MessageBox MB_ICONINFORMATION "Bu bilgisayarda daha yeni bir AsilPOS kurulu; bir şey yapmanız gerekmez." /SD IDOK
       SetErrorLevel ${KOD_YENISI_KURULU}
+      Abort
+    ${EndIf}
+  ${EndIf}
+
+  ; Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json;
+  ; sunucu yazar, kip ve gün kapanınca uygulanacak kip) o kipi bilmeyen sürüm kurulmaz: eski sürüm panelden gelen ürünleri
+  ; yerel sanır, site eşitlemesi ikizlerini açar. Kip `site` iken ya da dosya yoksa (okunamazsa) bugünkü gibi kurulur
+  ${If} ${FileExists} "$DATA\guncelleme\menu-kipi.json"
+    nsExec::ExecToStack `"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "try { $$k = Get-Content -LiteralPath '$DATA\guncelleme\menu-kipi.json' -Raw | ConvertFrom-Json; foreach ($$x in @($$k.kip, $$k.bekleyen)) { $$s = [string]$$x; if ($$s -match '^[a-z][a-z0-9-]{0,19}$$' -and $$s -ne 'site' -and (',${MENU_KIPLERI},').IndexOf(',' + $$s + ',') -lt 0) { exit ${KOD_MENU_KIPI} } } } catch { }; exit 0"`
+    Pop $0
+    Pop $1
+    ${If} $0 == ${KOD_MENU_KIPI}
+      MessageBox MB_ICONEXCLAMATION "Bu kasa menüyü Asil yönetim panelinden alıyor; bu kurulum dosyasındaki AsilPOS ${VERSION} bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      SetErrorLevel ${KOD_MENU_KIPI}
       Abort
     ${EndIf}
   ${EndIf}

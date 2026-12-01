@@ -90,6 +90,8 @@ export function webInstaller({ manifest: m, files = shellFiles(), template = rea
     `  appFile = ${psq(m.app.file)}; appSha = ${psq(m.app.sha256)}; appSize = [long]${m.app.size}`,
     `  nodeVersion = ${psq(m.node.version)}; nodeAbi = ${psq(String(m.node.abi))}; nodeSha = ${psq(m.node.sha256)}`,
     `  sqliteVersion = ${psq(m.sqlite.version)}; sqliteSha = ${psq(m.sqlite.sha256)}`,
+    // Derlemenin bildiği menü kipleri, virgüllerle çevrili (MO-51a; alan yoksa hiçbiri: ",")
+    `  menuKipleri = ${psq(`,${(Array.isArray(m.menuKipleri) ? m.menuKipleri.filter((k) => typeof k === 'string' && /^[a-z][a-z0-9-]{0,19}$/.test(k)) : []).join(',')},`)}`,
     '}',
   ].join('\n');
   const names = Object.keys(files).sort();

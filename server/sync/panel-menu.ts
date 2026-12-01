@@ -12,6 +12,7 @@ import {
   type PanelMenuDurumu,
   type UygulananKip,
 } from '@shared/panel-menu';
+import { gerekenKipler } from '@shared/menu-kipi-uyumu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -21,6 +22,7 @@ import { HttpError } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
+import { writeMenuKipi } from '../lib/surum';
 import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
 import { siteLinked, siteSigned } from './laffogato-link';
@@ -118,15 +120,58 @@ interface Durum {
 }
 
 const oku = (): Durum => getSyncState<Durum>(STATE) ?? {};
-/** Kayıttaki kip; kayıt yoksa ya da tanınmayan bir değer yazılıysa `site` */
-const kipOf = (d: Durum): UygulananKip => (d.kip === 'karma' || d.kip === 'panel' ? d.kip : 'site');
+
+/**
+ * Kayıttaki kip bu sürümün tanımadığı bir değerse o değer (MO-51a, açılış denetimi): kasa o kipi yazan daha yeni bir
+ * sürümden bu sürüme indirilmiş demektir (güncelleyici ve kurulum dosyaları bunu engeller; elle eski kurulumda yine de
+ * olabilir). O zaman kasa **güvenli kipte** kalır: menüyü hiçbir kaynaktan değiştirmez (site eşitlemesi `panel`deki gibi
+ * dar, panel eşitlemesi ve kip değişiklikleri durur, panelden gelen ürünler kasada kilitli), satış sürer; durum kartı
+ * sorunu söyler. Kayıt yoksa, boşsa ya da `site`, `karma`, `panel` ise null
+ */
+function bilinmeyenKip(d: Durum): string | null {
+  const k = d.kip as unknown;
+  return typeof k === 'string' && k !== '' && k !== 'site' && k !== 'karma' && k !== 'panel' ? k.slice(0, 40) : null;
+}
+
+/** Kayıttaki kip; kayıt yoksa `site`. Tanınmayan değer `panel` gibi davranır (güvenli kip: site eşitlemesi dar, ürünler kilitli) */
+const kipOf = (d: Durum): UygulananKip => (d.kip === 'karma' || d.kip === 'panel' ? d.kip : bilinmeyenKip(d) ? 'panel' : 'site');
 
 /** Yalnız değişen durumu yazar: kip `site` iken her bağlantı sorusu veritabanına yazmasın */
 function yaz(patch: Partial<Durum>): Durum {
   const prev = oku();
   const next = { ...prev, ...patch };
-  if (JSON.stringify(prev) !== JSON.stringify(next)) setSyncState(STATE, next);
+  if (JSON.stringify(prev) !== JSON.stringify(next)) {
+    setSyncState(STATE, next);
+    // Kip ya da bekleyen kip değişti: güncelleyicinin okuduğu dosya da (işlemin içindeysek işlem bittikten sonra; işlem
+    // geri alınırsa dosya kayıttaki eski kiple yazılır)
+    if (prev.kip !== next.kip || prev.bekleyen !== next.bekleyen) queueMicrotask(menuKipiDosyasi);
+  }
   return next;
+}
+
+let yazilanKip: string | null = null;
+/**
+ * Menünün kaynağını veri klasörüne yazar (guncelleme/menu-kipi.json; MO-51a): bekçinin güncelleyicisi ve kurulum
+ * dosyaları kasanın kipini bilmeyen sürümü kurmaz. Kayıttaki kip (panel bağlantısı kalksa da: site eşitlemesinin daralması
+ * gibi) ve bekleyen kip. Değişmeyen kayıt yeniden yazılmaz; açılışta bir kez (server/index.ts) ve kip değişince
+ */
+export function menuKipiDosyasi(): void {
+  const d = oku();
+  const kayit = { kip: typeof d.kip === 'string' && d.kip ? d.kip.slice(0, 40) : 'site', bekleyen: typeof d.bekleyen === 'string' && d.bekleyen ? d.bekleyen : null };
+  const json = JSON.stringify(kayit);
+  if (json === yazilanKip) return;
+  if (writeMenuKipi(kayit)) yazilanKip = json;
+}
+
+/** Hedef sürümün bilmesi gereken menü kipleri (Merkez nabzı; MO-51a): kayıttaki ve bekleyen kip, `site` hariç */
+export function panelMenuGerekenKipler(): string[] {
+  const d = oku();
+  return gerekenKipler(d.kip, d.bekleyen);
+}
+
+/** Testler: bellekteki "yazılan kayıt" unutulur (sonraki çağrı dosyayı yeniden yazar) */
+export function resetMenuKipiDosyasi() {
+  yazilanKip = null;
 }
 
 /** Kasa panele bağlı mı: panel adresi ve anahtarı tanımlı, şube seçili (bağlantı sorusunun ön koşulları) */
@@ -612,6 +657,11 @@ function kipYaz(kip: UygulananKip, now: number, o: KipYazimi = {}): TersEtiket |
   const fx = new Effects();
   const yedek = o.yedek ?? null;
   const d = oku();
+  // Güvenli kip (bu sürümün tanımadığı kayıt): kip değişmez, ürün etiketlenmez
+  if (bilinmeyenKip(d)) {
+    console.warn(`[panel menü] kip değiştirilmedi: kayıttaki kip (${bilinmeyenKip(d)}) bu sürümde tanınmıyor`);
+    return null;
+  }
   const once = kipOf(d);
   const sonuc = tx((t) => {
     const r = once === 'panel' && kip !== 'panel' ? tersEtiketle(t, d, now) : null;
@@ -661,6 +711,8 @@ export async function siteyiYenidenAl(now: number): Promise<'yok' | 'gun-acilinc
  * kasa zaten `panel`deyken panel yeniden `panel` derse bekleyen dönüş düşer
  */
 function kipKarari(d: Durum, istenen: MenuKipi | null, now: number): Partial<Durum> {
+  // Güvenli kip: panelin söylediği yalnız `istenen` olarak kaydedilir, uygulanmaz
+  if (bilinmeyenKip(d)) return {};
   const kip = kipOf(d);
   if (istenen === 'site') {
     if (kip !== 'site') kipYaz('site', now);
@@ -699,7 +751,7 @@ const adliYedek = (label: string) => async () => (await import('../jobs')).backu
  * panelin istediği geri dönüştür: ters etiketleme kiple aynı işlemde
  */
 export async function panelKipUygula(opts: { backup?: () => Promise<string>; now?: number } = {}): Promise<boolean> {
-  if (oku().bekleyen !== 'karma' || !panelMenuBagli() || getOpenDay(db)) return false;
+  if (oku().bekleyen !== 'karma' || !panelMenuBagli() || getOpenDay(db) || bilinmeyenKip(oku())) return false;
   let dosya: string;
   try {
     dosya = await (opts.backup ?? adliYedek('menu-kaynagi-oncesi'))();
@@ -909,7 +961,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   // yeniden deneme bugünkü kuralla: bağlantı sorusunun işareti, tetik C). Çekim sürerken gelen yeni tetik ayrıca kalır
   const tuketilen = tetikBekliyor;
   tetikBekliyor = null;
-  if (!panelMenuBagli() || !sube || kip === 'site') return { durum: 'atlandi' };
+  if (!panelMenuBagli() || !sube || kip === 'site' || bilinmeyenKip(d)) return { durum: 'atlandi' };
   sonIstekAt = now;
   // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
   const hedef = d.isaret ?? null;
@@ -997,7 +1049,7 @@ export function panelMenuEsitle(opts: PanelMenuSecenekleri = {}): Promise<PanelM
 export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-acilisi' | 'fiyat-ani' | 'isaret' | 'tetik' | null {
   if (!panelMenuBagli()) return null;
   const d = oku();
-  if (kipOf(d) === 'site' || !d.alan) return null;
+  if (kipOf(d) === 'site' || !d.alan || bilinmeyenKip(d)) return null;
   if (!getOpenDay(db)) return null;
   if (now < (d.retryAt ?? 0) || now - sonIstekAt < PANEL_MENU_MIN_MS) return null;
   if (!surecEsitlendi) return 'yeniden-baslama';
@@ -1539,6 +1591,8 @@ export async function menuyuSitedenAl(opts: GecisSecenekleri): Promise<GecisKayd
   return tekGecis(async () => {
     const now = opts.now ?? Date.now();
     // Panel bağlantısı gerekmez: ters etiketleme yalnız kasada (bağlantı kalkmışken de dönülebilsin)
+    const bilinmeyen = bilinmeyenKip(oku());
+    if (bilinmeyen) throw new HttpError(409, `Menünün kaynağı bu sürümün tanımadığı bir değerde (${bilinmeyen}); AsilPOS'u güncelleyin`, 'bilinmeyen_kip');
     if (kipOf(oku()) !== 'panel') throw new HttpError(409, `Menünün kaynağı ${PANEL_ADI} değil; geri dönülecek bir şey yok`, 'panel_degil');
     let yedek: string | null = null;
     try {
@@ -1567,13 +1621,16 @@ export function panelMenuDurumu(): PanelMenuDurumu {
   const kaldirilan = Number(say?.kaldirilan ?? 0);
   // `panel`deki kasada bağlantı kalktı: kip kayıtta `panel` kalır (site eşitlemesi dar), kart sorunu söyler
   const kopuk = !bagli && kipOf(d) === 'panel';
+  const bilinmeyen = bilinmeyenKip(d);
   return {
     bagli,
     site: siteLinked(),
     kip: bagli || kopuk ? kipOf(d) : 'site',
     istenen: d.istenen ?? null,
     bekleyen: d.bekleyen === 'karma' ? 'karma' : null,
-    kipHata: kopuk
+    kipHata: bilinmeyen
+      ? `Menünün kaynağı bu sürümün tanımadığı bir değerde (${bilinmeyen}): kasa daha yeni bir sürümden bu sürüme indirilmiş. Menü güvenli kipte, hiçbir kaynaktan değiştirilmiyor; satış sürüyor. AsilPOS'u güncelleyin (Yönetim › Ayarlar ve yedek › Şimdi güncelle)`
+      : kopuk
       ? `Menünün kaynağı ${PANEL_ADI} ama panel bağlantısı eksik (Yönetim › Bağlantı bilgileri’nde panel adresi, anahtarı ve şube): menü güncellenmiyor, siteden de yalnız Satışta bilgisi alınıyor. Bağlantıyı düzeltin ya da “Menüyü yeniden siteden al”`
       : (d.kipHata ?? null),
     urun: Number(say?.hepsi ?? 0) - kaldirilan,
