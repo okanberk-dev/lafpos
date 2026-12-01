@@ -213,11 +213,16 @@ describe('uzaktan raporlar', () => {
       expect(sorted((await remote<typeof ts>('staff', r)).staff)).toEqual(sorted(ts.staff));
     }
     // Bugünün kıyası geçen haftanın aynı günü "aynı saate kadar": geç kapanan adisyon iki tarafta da sayılmaz
+    // (ayın 1'inde kıyas önceki ayın 1'idir: `comparison`, ayın 1'inden başlayan dönem önceki ayın aynı günleriyle)
     const t = rep.summaryReport({ from: today, to: today }, NOW);
     const full = rep.summaryReport({ from: addDays(today, -7), to: addDays(today, -7) }, NOW);
     expect(t.previous.label).toContain('aynı saate kadar');
-    expect(t.previous.netSales).toBeLessThan(full.netSales);
-    expect(t.previous.netSales).toBeGreaterThan(0);
+    if (today.endsWith('-01')) {
+      expect(t.previous.range.from).toBe(`${addDays(today, -1).slice(0, 7)}-01`);
+    } else {
+      expect(t.previous.netSales).toBeLessThan(full.netSales);
+      expect(t.previous.netSales).toBeGreaterThan(0);
+    }
   });
 
   it('ek sekmeler kasadakiyle aynı: hazırlama, kalem listeleri, adisyonlar, gün aşırı ödeme, bugünkü kategori ve CSV', async () => {

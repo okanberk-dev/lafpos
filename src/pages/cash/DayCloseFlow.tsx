@@ -21,6 +21,7 @@ import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
 import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
+import { DayClosePhotoSlot } from './DayClosePhoto';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
 import { type DayCloseMove, type Movement } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
@@ -54,7 +55,7 @@ const BEKO_Z_TEXT = 'Beko yazarkasadan gün sonu (Z) raporunu alın';
 const BEKO_PHOTO_TEXT = 've fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin';
 
 /** Yazarkasa türü: Token (Beko) ya da Pavo; gün sonu hatırlatmaları buna göre (AsilPOS cihaza Z komutu göndermez) */
-const deviceOf = (boot: BootstrapDTO): 'token' | 'pavo' | null => {
+export const deviceOf = (boot: BootstrapDTO): 'token' | 'pavo' | null => {
   const p = boot.integrations.okc.provider;
   return p === 'tokenkablo' || p === 'tokenx' ? 'token' : p === 'pavo' ? 'pavo' : null;
 };
@@ -277,6 +278,8 @@ export function DayCloseFlow({
         <div className="space-y-4 p-5">
           <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} />
           {device === 'token' && <BekoNotice photo={ladminPush} />}
+          {/* Yazarkasa fişinin fotoğrafı (GF1): isteğe bağlı, gün kapandıktan sonra; "Bitti" her zaman kapatır */}
+          <DayClosePhotoSlot day={r.day} device={device} />
           <div className="flex flex-wrap items-center gap-2">
             {r.handover && (
               <Button
