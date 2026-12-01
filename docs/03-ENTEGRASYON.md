@@ -1552,6 +1552,9 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
 - **Tekrar güvenli:** `requestId` kasada fotoğrafın baytlarından, şubeden ve iş gününden türetilir (`fotoIstekKimligi`,
   `k` + 31 onaltılık). Aynı fotoğrafın her yeniden denemesi (yanıt gelmedi, panel meşgul, sayfa yenilendi) aynı kimlikle
   gider, panel ikinci kaydı açmaz; başka fotoğraf başka kimlik. Kuyruk yok: gönderilemeyen fotoğraf telefondan eklenir.
+  Yönetici fotoğrafı rapordan kaldırdıktan sonra aynı fotoğraf yeniden gelirse panel yeniden bağlamaz, 200 `yeni: false`
+  `durum: "kaldirildi"` döner; kasa bunu "gönderildi" saymaz, kasiyere başka fotoğraf seçmesini ya da telefondan eklemesini
+  söyler (`FOTO_METIN.kaldirildi`, panel #251'in ikinci doğrulama düzeltmesi).
 - **Durum:** kart açılınca `GET /api/panel/pos/gun-fotografi?date=&sube=` (imzalı, 8 sn). Sonuç sunucuda gün başına 60
   sn saklanır (gönderimde silinir); kart gün sonu panele ulaşmamışken (`gun_yok`, kasada gönderilmemiş), internet yokken
   ya da soru düştüyse (`internet_yok`, `hata`) dakikada bir yeniden sorar (`durumYenileme`), ötekilerde sormaz. Başarılı

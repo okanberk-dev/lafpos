@@ -99,6 +99,9 @@ export function fotoYaniti(status: number, json: unknown, date: string): FotoSon
   if (status === 200) {
     const b = (json ?? {}) as { ok?: unknown; date?: unknown; var?: unknown; durum?: unknown; yeni?: unknown };
     if (b.ok !== true || b.date !== date) return hata('gecici', FOTO_METIN.gecici, true);
+    // Aynı fotoğraf (aynı istek kimliği) yönetici rapordan kaldırdıktan sonra yeniden geldi: panel yeniden bağlamaz,
+    // yeni kayıt açmaz (sözleşme: 200, yeni:false, durum "kaldirildi"); kasiyere "gönderildi" denmez
+    if (b.durum === 'kaldirildi') return hata('kaldirildi', FOTO_METIN.kaldirildi, false);
     return {
       ok: true,
       var: typeof b.var === 'number' && Number.isInteger(b.var) && b.var >= 0 ? b.var : null,

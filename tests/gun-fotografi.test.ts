@@ -269,6 +269,7 @@ describe('panelin hata kodları Türkçe metne', () => {
     [503, { error: 'not_configured' }, 'depo', FOTO_METIN.depo, false],
     [500, { error: 'server_error' }, 'gecici', FOTO_METIN.gecici, true],
     [404, null, 'eski_panel', FOTO_METIN.eskiPanel, false],
+    [200, { ok: true, date: '2026-12-01', yeni: false, durum: 'kaldirildi', var: 0 }, 'kaldirildi', FOTO_METIN.kaldirildi, false],
   ] as const)('%i %j → %s', (code, body, kod, mesaj, yeniden) => {
     expect(map(code, body)).toEqual({ ok: false, kod, mesaj, yeniden });
   });

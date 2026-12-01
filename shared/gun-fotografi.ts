@@ -45,12 +45,14 @@ export const FOTO_METIN = {
   gunDisi: 'Fotoğraf yalnız son 14 günün gün sonuna eklenir; gerekirse Asil yönetim panelinden ekleyin',
   raporElle: "Bu günün kasa raporu Asil yönetim panelinde elle girildi; fotoğrafı panelden raporun Düzenle'sinden ekleyin",
   reddedildi: 'Asil yönetim paneli fotoğrafı kabul etmedi',
+  kaldirildi:
+    'Bu fotoğraf daha önce gönderilmiş ve Asil yönetim panelinde rapordan kaldırılmış. Yeniden eklemek için başka bir fotoğraf seçin ya da telefonunuzdan Asil yönetim panelinden ekleyin',
   depo: 'Asil yönetim panelinde fotoğraf şu an eklenemiyor; fotoğrafı telefondan Asil yönetim panelinden ekleyin',
   gecici: 'Asil yönetim paneli şu an yanıt vermiyor; birkaç dakika sonra yeniden deneyin',
   zamanAsimi: 'Asil yönetim paneli zamanında yanıt vermedi; yeniden deneyin (aynı fotoğraf iki kez kaydedilmez)',
 } as const;
 
-export type FotoKod = 'eski_panel' | 'internet_yok' | 'mesgul' | 'gun_yok' | 'sinir' | 'buyuk' | 'gun_disi' | 'rapor_elle' | 'reddedildi' | 'hiz' | 'gecici' | 'anahtar' | 'sube' | 'depo';
+export type FotoKod = 'kaldirildi' | 'eski_panel' | 'internet_yok' | 'mesgul' | 'gun_yok' | 'sinir' | 'buyuk' | 'gun_disi' | 'rapor_elle' | 'reddedildi' | 'hiz' | 'gecici' | 'anahtar' | 'sube' | 'depo';
 
 /** `POST /api/sync/lafmaliyet/gun/:dayId/fotograf` yanıtı */
 export type FotoSonucu =
