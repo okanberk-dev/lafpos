@@ -28,6 +28,16 @@ Son güncelleme: 30 Kasım 2026.
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
+  kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
+  fotoğrafı" ve sahibin ipucu (WhatsApp Web'den masaüstüne indirip buradan ya da telefondan Asil yönetim panelinden).
+  Dosya seç ya da sürükle, önizleme, Gönder; "Şimdi değil" geçer, gün sonunu hiçbir koşulda bekletmez. Tarayıcı panelin
+  kuralıyla küçültür, kasa sunucusu gün sonuyla aynı imzayla panele iletir (`server/sync/gun-fotografi.ts`; `requestId`
+  fotoğrafın baytlarından: yeniden deneme çift kayıt açmaz). Eski panelde (404) ve internetsizken sade not. Sözleşme
+  panel #251 (`docs/ASILPOS.md` › Kasanın gün sonu fotoğrafı); kasada `docs/03-ENTEGRASYON.md` §4.12, test
+  `tests/gun-fotografi.test.ts`. **Kalan:** panel #251 canlıya çıkınca kasada gerçek bir Pavo fişi ve bir Beko Z raporu
+  fotoğrafıyla bir kez denenmeli (WhatsApp Web'den indirilmiş dosya, sürükle-bırak); o zamana dek kart "panel henüz
+  güncel değil" der.
 - **1 Aralık 2026: geçmiş günlerin adisyonları rapor yetkisi ister; Pavo gün sonunu almayacaksa kart slibi satırı görünür**
   (genel denetim, kasa bulguları). `GET /api/orders` ve `/orders/:id` yetki aramıyordu: garson, kurye ve mutfak
   `?status=kapali&limit=500` ya da `?dayId=<eski gün>` ile geçmiş günlerin kapanan adisyonlarını alabiliyordu. Şimdi bugünün

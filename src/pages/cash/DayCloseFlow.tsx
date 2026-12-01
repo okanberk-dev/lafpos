@@ -16,11 +16,14 @@ import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { closeFlowBody, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
+import { DEMO } from '@/lib/demo';
 import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
+import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
 import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
+import { DayClosePhoto } from './DayClosePhoto';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
 import { type DayCloseMove, type Movement } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
@@ -277,6 +280,8 @@ export function DayCloseFlow({
         <div className="space-y-4 p-5">
           <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} />
           {device === 'token' && <BekoNotice photo={ladminPush} />}
+          {/* Yazarkasa fişinin fotoğrafı (GF1): isteğe bağlı, gün kapandıktan sonra; "Bitti" her zaman kapatır */}
+          {boot.integrations.lafmaliyetPush && !r.day.trainingDay && !REMOTE && !DEMO && <DayClosePhoto dayId={r.day.id} device={device} />}
           <div className="flex flex-wrap items-center gap-2">
             {r.handover && (
               <Button

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { type NotifySettings, notify, notifySettings, pendingNotices, setNotifySettings } from '../sync/bildirim';
 import { tl } from '@shared/money';
 import { resendReports } from '../sync/cloud-reports';
@@ -13,6 +14,8 @@ import { getSyncState, updateSettings } from '../lib/settings';
 import { okcStatus } from '../okc/service';
 import { answerFor, backfillDays, buildDayPayload, lafmaliyetStatus, pullCosts, pushDayNow, salesCsv } from '../sync/lafmaliyet';
 import { modposStatus, pullModposNow } from '../sync/modpos';
+import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
+import { FOTO_METIN } from '@shared/gun-fotografi';
 import type { SiteAlertsDTO } from '@shared/site-alerts';
 import { requireSiteLinked, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { reportRange } from './reports';
@@ -333,6 +336,31 @@ syncRoutes.post('/lafmaliyet/gun/:dayId/push', async (c) => {
   // Yanıttaki devir (ertesi günün beklenen açılışı) kör kasiyere gitmez
   return c.json({ ...r, answer: answerFor(r.answer, seesCashNumbers(user), seesStaffRefs(user)) });
 });
+
+/**
+ * Gün sonundan sonra yazarkasa fişinin fotoğrafı (GF1; server/sync/gun-fotografi.ts, docs/03-ENTEGRASYON.md §4.12): kart
+ * günün durumunu sorar, kasiyerin seçtiği fotoğraf kasa sunucusundan imzalı olarak Asil yönetim paneline gider. Yetki gün
+ * sonunu alanınki (`kasa.gun`; yoksa `senkron.yonet`, "Gönder" gibi). Gövde sınırı yalnız bu yolda 3 MB
+ */
+const fotoYetkisi = (user: AuthUser) => {
+  if (!can(user, 'kasa.gun')) requirePermission(user, 'senkron.yonet');
+};
+
+syncRoutes.get('/lafmaliyet/gun/:dayId/fotograf', async (c) => {
+  fotoYetkisi(c.get('user'));
+  return c.json(await fotoDurumu(c.req.param('dayId')));
+});
+
+syncRoutes.post(
+  '/lafmaliyet/gun/:dayId/fotograf',
+  bodyLimit({ maxSize: FOTO_GOVDE_MAX, onError: (c) => c.json({ error: FOTO_METIN.buyuk, code: 'too_large' }, 413) }),
+  async (c) => {
+    const user = c.get('user');
+    fotoYetkisi(user);
+    const input = await body(c, z.object({ gorsel: z.string().min(1) }));
+    return c.json(await fotoGonder(c.req.param('dayId'), input, { name: user.name }));
+  },
+);
 
 /**
  * Yönetim › Entegrasyon › "Geçmiş günleri gönder": aralıktaki gönderilmemiş kapanmış günler kuyruğa (bağlantı
