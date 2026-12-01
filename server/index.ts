@@ -12,6 +12,7 @@ import { upgradeOptionProfiles } from './sync/option-profile';
 import { startJobs, stopJobs } from './jobs';
 import { recordRestoreResult } from './sync/yedek';
 import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
+import { menuKipiDosyasi } from './sync/panel-menu';
 import { posEnv } from '@shared/pos-env';
 
 runMigrations();
@@ -26,6 +27,9 @@ if (seedIfEmpty()) console.log('İlk kurulum: köşk masa planı, site menüsü 
 upgradeRoleSets();
 upgradeStoredSettings();
 upgradeOptionProfiles();
+// Menünün kaynağı veri klasörüne (guncelleme/menu-kipi.json): güncelleyici ve kurulum dosyaları kasanın kipini bilmeyen
+// sürümü kurmaz (MO-51a). Kip değişince yeniden yazılır (sync/panel-menu.ts)
+menuKipiDosyasi();
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
 // Kasa bilgisayarı modu: yeni kurulumun işareti (program klasörü yokken kurulan bilgisayar) modu açar; üstüne kurulum ve

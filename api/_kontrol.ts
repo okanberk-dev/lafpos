@@ -35,6 +35,7 @@ import {
   komutOzeti,
   type KomutSonucu,
   type KomutTuru,
+  type GuncellemeIstegiSonucu,
   type KomutYaniti,
   KONTROL_SURUM,
   type KontrolDurumu,
@@ -107,7 +108,7 @@ export interface KontrolDeps {
    * "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"si (api/_merkez.ts requestUpdateNow; kanalın son derlemesiyle),
    * `komut` gün sonuna bağlı. api/uzaktan.ts verir: Merkez nabız için bu dosyayı içe aktarır, burası onu aktarmaz (döngü)
    */
-  guncelleIste?: (kurulum: string, now: number, komut: string) => Promise<unknown>;
+  guncelleIste?: (kurulum: string, now: number, komut: string) => Promise<GuncellemeIstegiSonucu | null | undefined | void>;
   /** Bağlı gün sonu iptal edildi: o gün sonuna bağlı güncelleme isteği de geri alınır (api/_merkez.ts withdrawLinkedUpdate) */
   guncelleBirak?: (kurulum: string, komut: string) => Promise<unknown>;
   now?: () => number;
@@ -496,8 +497,11 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   await deps.redis('SET', varKey(id), '1');
   // "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"siyle aynı yol (hedef, gönderim anı ve istek), bu gün sonuna
   // bağlı: kasa güncellemeyi ancak gün sonu uygulanınca ister, reddedilen gün sonunun güncellemesi kurulmaya kalkmaz
-  if (d.tur === 'gun.sonu' && body.guncelle === true) await deps.guncelleIste?.(id, now, kayit.id);
-  return json({ ok: true, komut: satir(kayit) } satisfies KomutYaniti);
+  // Sonuç panele gider: kanalın son sürümü kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmez, gün sonu yine
+  // alınır; panel nedenini söyler (sessiz kalmasın)
+  const g = d.tur === 'gun.sonu' && body.guncelle === true ? await deps.guncelleIste?.(id, now, kayit.id) : null;
+  const guncelleme = g && typeof g === 'object' && ['istendi', 'guncel', 'kip'].includes(g.sonuc) ? { sonuc: g.sonuc, not: typeof g.not === 'string' ? g.not : null } : null;
+  return json({ ok: true, komut: satir(kayit), ...(guncelleme ? { guncelleme } : {}) } satisfies KomutYaniti);
 }
 
 async function komutIptal(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
@@ -699,7 +703,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.4.0';
+export const DEMO_SURUM = '0.4.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

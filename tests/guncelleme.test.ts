@@ -197,7 +197,22 @@ afterEach(() => {
 });
 
 async function setup(
-  opts: { dayOpen?: boolean; mesgul?: boolean; eod?: boolean; healthy?: boolean; zipSha?: string; redirect?: string; merkez?: { enabled: boolean; hedef: number | null }; serverDown?: boolean; mode?: 'otomatik' | 'kapali'; channelBuild?: number } = {},
+  opts: {
+    dayOpen?: boolean;
+    mesgul?: boolean;
+    eod?: boolean;
+    healthy?: boolean;
+    zipSha?: string;
+    redirect?: string;
+    merkez?: { enabled: boolean; hedef: number | null };
+    serverDown?: boolean;
+    mode?: 'otomatik' | 'kapali';
+    channelBuild?: number;
+    /** Kanaldaki derlemenin bildiği menü kipleri (MO-51a); verilmezse alan yok (bu işten önceki derleme) */
+    menuKipleri?: string[];
+    /** Kanaldaki derlemenin kip yetenek seviyesi; verilmezse alan yok (0) */
+    menuKipSeviyesi?: number;
+  } = {},
 ) {
   const { zipFiles } = await load('arsiv.mjs');
   const { createUpdater } = await load('guncelle.mjs');
@@ -221,7 +236,7 @@ async function setup(
     { name: 'bekci.mjs', data: Buffer.from('// yeni') },
     { name: 'server/index.mjs', data: Buffer.from('// yeni') },
   ]);
-  const surum = manifest({ app: { file: `${UYGULAMA_ZIP_ONEKI}${BUILD_NEW}.zip`, sha256: opts.zipSha ?? sha(zip), size: zip.length } });
+  const surum = manifest({ app: { file: `${UYGULAMA_ZIP_ONEKI}${BUILD_NEW}.zip`, sha256: opts.zipSha ?? sha(zip), size: zip.length }, ...(opts.menuKipleri ? { menuKipleri: opts.menuKipleri } : {}), ...(opts.menuKipSeviyesi !== undefined ? { menuKipSeviyesi: opts.menuKipSeviyesi } : {}) });
   const requests: string[] = [];
   let trialRunning = false;
   const fetchImpl = async (url: string) => {
@@ -546,5 +561,115 @@ describe('güncelleme: kurulum akışı', () => {
     expect(t.status()).toMatchObject({ durum: 'guncel' });
     expect(t.status().sonHata.mesaj).toMatch(/yönlendirme/);
     expect(t.events).toEqual([]);
+  });
+});
+
+describe('güncelleme: menünün kaynağı (MO-51a)', () => {
+  /** Sunucunun yazdığı kayıt (server/lib/surum.ts writeMenuKipi) */
+  const kipYaz = (home: string, kip: string, bekleyen: string | null = null, seviye?: number) => {
+    mkdirSync(join(home, 'guncelleme'), { recursive: true });
+    writeFileSync(join(home, 'guncelleme', 'menu-kipi.json'), JSON.stringify({ kip, bekleyen, ...(seviye !== undefined ? { seviye } : {}), at: new Date().toISOString() }));
+  };
+  const kurulu = (app: string) => JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).build;
+
+  it("kip 'site' iken (ya da kayıt yokken) bugünkü gibi: kipleri bilmeyen derleme de kurulur", async () => {
+    const t = await setup();
+    t.updater.start();
+    await t.updater.check();
+    expect(kurulu(t.app)).toBe(BUILD_NEW);
+    const s = await setup();
+    kipYaz(s.home, 'site');
+    s.updater.start();
+    await s.updater.check();
+    expect(kurulu(s.app)).toBe(BUILD_NEW);
+  });
+
+  it("kip 'panel' iken panel kipini bilmeyen derleme indirilmez, kurulmaz; neden durumda Türkçe yazar", async () => {
+    for (const menuKipleri of [undefined, ['site'], ['site', 'karma']]) {
+      const t = await setup(menuKipleri ? { menuKipleri } : {});
+      kipYaz(t.home, 'panel');
+      t.updater.start();
+      await t.updater.check();
+      expect(t.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+      expect(t.events).toEqual([]);
+      expect(kurulu(t.app)).toBe(BUILD_OLD);
+      expect(t.status()).toMatchObject({ durum: 'guncel', yeni: null });
+      expect(t.status().mesaj).toBe(`Yeni sürüm 0.2.0 (${BUILD_NEW}) kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor, menü bozulmasın diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`);
+    }
+  });
+
+  it('kip karma ya da gün kapanınca karma olacakken de; elle "Şimdi güncelle" de aşamaz', async () => {
+    const t = await setup();
+    kipYaz(t.home, 'site', 'karma');
+    t.updater.start();
+    await t.updater.requestNow({ force: true });
+    expect(kurulu(t.app)).toBe(BUILD_OLD);
+    expect(t.status().mesaj).toMatch(/kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor/);
+  });
+
+  it('kipi bilen yeni derleme kurulur (panel ve karma)', async () => {
+    for (const kip of ['panel', 'karma']) {
+      const t = await setup({ menuKipleri: ['site', 'karma', 'panel'] });
+      kipYaz(t.home, kip);
+      t.updater.start();
+      await t.updater.check();
+      expect(kurulu(t.app)).toBe(BUILD_NEW);
+      expect(t.exits).toEqual([75]);
+    }
+  });
+
+  it('kipi değiştiren PR geri alınmış daha yeni derleme (liste aynı, seviye düşük) panel kipindeki kasaya kurulmaz; kip site iken kurulur', async () => {
+    const tam = ['site', 'karma', 'panel'];
+    // Kasadaki sürümün seviyesi 2; kanaldaki daha yeni numaralı derleme listeyi taşıyor ama seviyesi 1 (ya da alan yok)
+    for (const menuKipSeviyesi of [1, undefined]) {
+      const t = await setup({ menuKipleri: tam, ...(menuKipSeviyesi !== undefined ? { menuKipSeviyesi } : {}) });
+      kipYaz(t.home, 'panel', null, 2);
+      t.updater.start();
+      await t.updater.check();
+      expect(t.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+      expect(kurulu(t.app)).toBe(BUILD_OLD);
+      expect(t.status().mesaj).toMatch(/kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor/);
+    }
+    // Seviyesi kayıttakine eşit ya da yüksek derleme kurulur
+    const ok = await setup({ menuKipleri: tam, menuKipSeviyesi: 2 });
+    kipYaz(ok.home, 'panel', null, 2);
+    ok.updater.start();
+    await ok.updater.check();
+    expect(kurulu(ok.app)).toBe(BUILD_NEW);
+    // Kip site iken seviyeye bakılmaz (bugünkü davranış)
+    const site = await setup({ menuKipleri: tam, menuKipSeviyesi: 1 });
+    kipYaz(site.home, 'site', null, 2);
+    site.updater.start();
+    await site.updater.check();
+    expect(kurulu(site.app)).toBe(BUILD_NEW);
+  });
+
+  it('indirildikten sonra kip değişirse (gün içinde geçiş dönemi açıldı) gün kapanınca kurulmaz', async () => {
+    const t = await setup({ dayOpen: true });
+    t.updater.start();
+    await t.updater.check();
+    expect(t.status().durum).toBe('bekliyor');
+    kipYaz(t.home, 'site', 'karma');
+    t.opts.dayOpen = false;
+    await t.updater.tryInstall();
+    expect(t.events).toEqual([]);
+    expect(kurulu(t.app)).toBe(BUILD_OLD);
+    expect(t.status()).toMatchObject({ durum: 'guncel', yeni: null });
+    expect(t.status().mesaj).toMatch(/kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor/);
+  });
+
+  it('Merkez gönderse de kurulmaz; bozuk kayıt dosyası bugünkü davranıştır', async () => {
+    const t = await setup({ merkez: { enabled: true, hedef: BUILD_NEW } });
+    kipYaz(t.home, 'panel');
+    t.updater.start();
+    await t.updater.check();
+    expect(kurulu(t.app)).toBe(BUILD_OLD);
+    expect(t.status().mesaj).toMatch(/kurulmadı/);
+    const b = await setup();
+    mkdirSync(join(b.home, 'guncelleme'), { recursive: true });
+    writeFileSync(join(b.home, 'guncelleme', 'menu-kipi.json'), '{bozuk');
+    b.updater.start();
+    await b.updater.check();
+    expect(kurulu(b.app)).toBe(BUILD_NEW);
   });
 });

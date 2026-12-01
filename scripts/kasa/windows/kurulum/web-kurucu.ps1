@@ -263,6 +263,10 @@ foreach ($taban in $Kanal) {
         appFile = [string]$m.app.file; appSha = [string]$m.app.sha256; appSize = [long]$m.app.size
         nodeVersion = [string]$m.node.version; nodeAbi = [string]$m.node.abi; nodeSha = [string]$m.node.sha256
         sqliteVersion = [string]$m.sqlite.version; sqliteSha = [string]$m.sqlite.sha256
+        # Derlemenin bildiği menü kipleri (MO-51a); alan yoksa hiçbiri
+        menuKipleri = (',' + ((@($m.menuKipleri) | Where-Object { $_ -is [string] }) -join ',') + ',')
+        # Kip yetenek seviyesi (alan yoksa 0)
+        menuKipSeviyesi = $(if ([string]$m.menuKipSeviyesi -match '^[1-9][0-9]{0,5}$') { [int]$m.menuKipSeviyesi } else { 0 })
       }
       break
     }
@@ -291,6 +295,26 @@ if ($kuruluDerleme -gt [long]$Surum.build) {
   Write-Host 'Bir şey yapmanız gerekmez. Yeni sürümler kendiliğinden gelir: Yönetim > Ayarlar ve yedek > Sürüm ve güncelleme.'
   KendiligindenKapan 10
   exit 0
+}
+
+# Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json;
+# sunucu yazar, kip ve gün kapanınca uygulanacak kip, kurulu sürümün kip seviyesi) o kipi bilmeyen ya da seviyesi
+# kayıttakinden düşük sürüm kurulmaz (güncelleyicinin kuralı, guncelle.mjs readMenuKipi). Kip `site` iken ya da dosya
+# yoksa (okunamazsa) bugünkü gibi kurulur
+function MenuKipiEngeli {
+  try {
+    $k = Get-Content -LiteralPath (Join-Path $Veri 'guncelleme\menu-kipi.json') -Raw | ConvertFrom-Json
+    $v = 0
+    if ([string]$k.seviye -match '^[1-9][0-9]{0,5}$') { $v = [int]$k.seviye }
+    foreach ($x in @($k.kip, $k.bekleyen)) {
+      $s = [string]$x
+      if ($s -match '^[a-z][a-z0-9-]{0,19}$' -and $s -ne 'site' -and (([string]$Surum.menuKipleri).IndexOf(',' + $s + ',') -lt 0 -or $v -gt [int]$Surum.menuKipSeviyesi)) { return $s }
+    }
+  } catch { }
+  return $null
+}
+if (MenuKipiEngeli) {
+  Dur ('Bu kasa menüyü Asil yönetim panelinden alıyor; AsilPOS ' + $Surum.version + ' bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.')
 }
 
 # ─── İndir ve doğrula ────────────────────────────────────────────────────────
