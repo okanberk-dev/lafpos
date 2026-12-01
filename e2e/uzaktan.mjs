@@ -243,18 +243,67 @@ async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
 }
 
 /**
- * Uzaktan açılırken kimlik: kurulum sorusu yanıtlanmaz, index.html'in açılış ekranı "Kafeye bağlanılıyor"da kalır;
- * karosu AsilPOS, sayfanın manifest'i "AsilPOS Uzaktan", manifest ve simge bağlantılarının verdiği dosyalar
- * public-uzaktan/ ile bayt bayt aynı. Bulunanlar `problems`'a eklenir; sayfa aynı bağlamda sonraki adımda yeniden açılır
+ * Kurulum sorusu askıdayken açılış ekranının iki hâli (src/lib/acilis.ts, src/components/Acilis.tsx): index.html'in
+ * `#acilis` ekranı (uygulama onu `data-asama` ile tutar) ya da, ekran o arada kalkmışsa, React'in aynı yapıdaki eşi
+ * `.acilis--sayfa`. İkisi de AsilPOS karosunu çizer ve aynı kurallarla denetlenir
+ */
+export const SPLASH_INDEX = '#acilis[data-asama="kurulum"]';
+export const SPLASH_PAGE = '.acilis--sayfa[data-asama="kurulum"]';
+
+/** Sayfanın açılış ekranı ve girişin durumu, bir satırda (zaman aşımı iletisinde neyin beklendiği anlaşılsın diye) */
+export const splashState = (page) =>
+  page
+    .evaluate(() => {
+      const a = document.getElementById('acilis');
+      const p = document.querySelector('.acilis--sayfa');
+      const at = (e) => (e ? `durum=${e.dataset.durum ?? '-'} asama=${e.dataset.asama ?? '-'}` : 'yok');
+      return `adres ${location.pathname}${location.search}, #acilis ${at(a)}, .acilis--sayfa ${at(p)}, başlık "${document.querySelector('h1')?.textContent ?? ''}", uyarı "${(a?.querySelector('.acilis-uyari')?.textContent ?? '').slice(0, 80)}"`;
+    })
+    .catch((e) => `okunamadı: ${String(e?.message ?? e).split('\n')[0]}`);
+
+/**
+ * Kurulum beklemesinin başladığı ana dek bekler ve hangi ekranın tuttuğunu söyler. Bekleme süreye değil olaya bağlı:
+ * RemoteLoginPage açılıp kurulum sorusunu (askıdaki istek) sorduğunda `kurulum` aşaması yazılmıştır; o isteğin sayfadan
+ * çıkması beklenir, sonra iki ekrandan hangisinin durduğuna bakılır. Daha önce yalnız "#acilis[data-asama=kurulum]"
+ * 15 sn beklenirdi (CI'da ara sıra "uzaktan · … · akış: locator.waitFor: Timeout 15000ms exceeded"): oturumdan girişe
+ * yönlendirme (App.tsx Navigate) sürerken hiçbir bileşen ekranı tutmaz; o boşlukta bir kare sonraki denetim (acilis.ts
+ * kapatmayiPlanla) ekranı kaldırırsa aynı aşamayı React'in eşi yazar ve bekleyen seçici hiç eşleşmezdi
+ * (docs/KALANLAR.md › Uzaktan açılış ekranı devri)
+ */
+export async function kurulumEkrani(page, asked, viewport) {
+  try {
+    await asked;
+  } catch {
+    throw new Error(`kurulum sorusu sayfadan çıkmadı (${await splashState(page)})`);
+  }
+  const any = page.locator(`${SPLASH_INDEX}, ${SPLASH_PAGE}`).first();
+  try {
+    await any.waitFor({ timeout: 10_000 });
+  } catch {
+    throw new Error(`kurulum beklemesinde açılış ekranı görünmedi (${await splashState(page)})`);
+  }
+  if ((await page.locator(SPLASH_INDEX).count()) > 0) return '#acilis';
+  console.log(`  not    uzaktan · ${viewport} · kimlik › açılış: index.html'in ekranı oturumdan girişe geçişte kalkmıştı, kurulum beklemesini React'in ekranı tutuyor (.acilis--sayfa denetlendi)`);
+  return '.acilis--sayfa';
+}
+
+/**
+ * Uzaktan açılırken kimlik: kurulum sorusu yanıtlanmaz, açılış ekranı "Kafeye bağlanılıyor"da kalır (index.html'in
+ * ekranı, o kalkmışsa React'in eşi); karosu AsilPOS, sayfanın manifest'i "AsilPOS Uzaktan", manifest ve simge
+ * bağlantılarının verdiği dosyalar public-uzaktan/ ile bayt bayt aynı. Bulunanlar `problems`'a eklenir; sayfa aynı
+ * bağlamda sonraki adımda yeniden açılır
  */
 async function identityCheck(context, page, base, viewport, problems, mark) {
   const hold = () => {};
   await context.route('**/api/uzaktan/kurulum', hold);
   try {
+    // İstek dinleyicisi sayfa açılmadan kurulur: kurulum sorusu açılışın ilk saniyesinde gidebilir
+    const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/uzaktan/kurulum', { timeout: 20_000 });
+    asked.catch(() => null);
     await page.goto(`${base}/patron?uzaktan=1`, { waitUntil: 'domcontentloaded' });
-    await page.locator('#acilis[data-asama="kurulum"]').waitFor({ timeout: 15_000 });
-    await splashShown(page, '#acilis');
-    problems.push(...(await markProblems(page, '#acilis', mark)));
+    const sel = await kurulumEkrani(page, asked, viewport);
+    await splashShown(page, sel);
+    problems.push(...(await markProblems(page, sel, mark)));
     const manifest = await page.evaluate(async () => {
       const link = document.querySelector('link[rel="manifest"]');
       const res = await fetch(link.href);
@@ -491,13 +540,17 @@ export async function runRemote(browser) {
     for (const viewport of Object.keys(VIEWPORTS)) {
       const { context, page, problems } = await open(browser, viewport);
       const where = (r) => `uzaktan · ${viewport} · ${r}`;
+      // Akış yarıda kesilirse hangi adımda olduğu iletide yazar (Playwright'ın ilk satırı beklenen öğeyi söylemiyor)
+      let step = 'başlangıç';
       try {
         // Açılış ekranı, simge ve manifest AsilPOS (kasanın kimliği değil)
+        step = 'kimlik › açılış';
         await identityCheck(context, page, server.base, viewport, problems, mark);
         pages++;
         for (const p of problems) failures.push(`${where('kimlik › açılış')}: ${p}`);
         problems.length = 0;
         // Oturum yokken İndir açılmaz: parolalı kurulumda giriş ekranında kalınır, indirme bağlantısı yok
+        step = '/indir › oturumsuz';
         const locked = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ secret: true, password: true, redis: true, snapshotAt: null, demo: false, open: false }) });
         await context.route('**/api/uzaktan/kurulum', locked);
         await page.goto(`${server.base}/indir`, { waitUntil: 'domcontentloaded' });
@@ -509,8 +562,10 @@ export async function runRemote(browser) {
         pages++;
         for (const p of problems) failures.push(`${where('/giris')}: ${p}`);
         await context.unroute('**/api/uzaktan/kurulum', locked);
+        step = 'giriş';
         await signIn(page, server.base);
         for (const route of REMOTE_ROUTES) {
+          step = route;
           problems.length = 0;
           await page.evaluate((to) => {
             history.pushState(null, '', to);
@@ -540,6 +595,7 @@ export async function runRemote(browser) {
           for (const p of problems) failures.push(`${where(route)}: ${p}`);
         }
         // Pencereler (bağlı kasa gibi): sayfa açılır, düğmeye basılır, pencere taranır, Escape ile kapanır
+        step = 'pencereler';
         await context.route('**/api/kontrol/durum', connectedPanel);
         for (const state of REMOTE_STATES) {
           problems.length = 0;
@@ -563,6 +619,7 @@ export async function runRemote(browser) {
         }
         await context.unroute('**/api/kontrol/durum', connectedPanel);
         // Açılış verisi alınamadı: açılış ekranının React'teki eşi (Sunucuya bağlanılamadı) de AsilPOS karosuyla
+        step = 'kimlik › açılış hatası';
         problems.length = 0;
         const down = (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeye ulaşılamadı' }) });
         await context.route('**/api/bootstrap', down);
@@ -576,6 +633,7 @@ export async function runRemote(browser) {
         for (const p of problems) failures.push(`${where('kimlik › açılış hatası')}: ${p}`);
         await context.unroute('**/api/bootstrap', down);
         // Kafeden veri gelmemiş: kabuk açılamaz, İndir kabuksuz açılır
+        step = '/indir › veri-yok';
         problems.length = 0;
         await context.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Kafeden henüz veri gelmedi', code: 'no_snapshot' }) }));
         await page.goto(`${server.base}/indir?uzaktan=1`, { waitUntil: 'domcontentloaded' });
@@ -587,7 +645,9 @@ export async function runRemote(browser) {
         pages++;
         for (const p of problems) failures.push(`${where('/indir › veri-yok')}: ${p}`);
       } catch (e) {
-        failures.push(`${where('akış')}: ${String(e?.message ?? e).split('\n')[0]}`);
+        // O ana dek biriken bulgular (konsol, sayfa hatası, 4xx) da yazılır: bekleme neden takıldı sorusunun ipucu
+        const seen = problems.length ? ` [o ana dek: ${problems.slice(0, 3).join(' | ').slice(0, 300)}]` : '';
+        failures.push(`${where(`akış › ${step}`)}: ${String(e?.message ?? e).split('\n')[0]}${seen}`);
         await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-${viewport}.png`) }).catch(() => null);
       } finally {
         await context.close();

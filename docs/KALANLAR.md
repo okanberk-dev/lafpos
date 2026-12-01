@@ -792,6 +792,17 @@ PAVO_SERIAL=<cihazın seri numarası>
 8. **ladmin'de eski günlerin "Kime"si:** lafmaliyet#144 birleşti (25 Kasım 2026). Ondan önce gelmiş alıcılı bir gün
    varsa ladmin "Kime"yi yeniden gönderimde doldurur (`planAsilposRecipientFill`); gerekirse Kasa › Geçmiş günler › Z ›
    "Gönder".
+9. **Uzaktan açılış ekranı devri (1 Aralık 2026, e2e kararlılığı):** CI'ın "uzaktan · telefon/koyu · akış:
+   locator.waitFor: Timeout 15000ms exceeded" düşmesinin nedeni e2e'nin kimlik adımıydı (`e2e/uzaktan.mjs`
+   `identityCheck`): `#acilis[data-asama="kurulum"]` 15 sn beklenirdi. Oturumdan girişe yönlendirme (`App.tsx`
+   `Navigate`) sürerken ekranı tutan bileşen yok; o birkaç karelik boşlukta `kapatmayiPlanla`'nın bir kare sonraki
+   denetimi index.html'in ekranını kaldırırsa aynı aşamayı React'in eşi (`.acilis--sayfa`) yazar, seçici hiç eşleşmez.
+   Üç düşen koşuda da Uzaktan 168 yerine 152 ekran saydı (bir görünüm boyunun 16 ekranı kayıp: kimlik adımı). e2e artık
+   kurulum sorusunun gitmesini (olay) bekler ve iki ekrandan hangisi tutuyorsa onu denetler; devir olursa günlüğe
+   "not" satırı düşer, takılırsa ileti adımı ve ekranın durumunu yazar. **Uygulama tarafı (yapılmadı, yalnız test
+   PR'ıydı):** devir gerçek ama görünmez derecede küçük bir titreme (yavaş telefonda ekran sönüp bir kare sonra
+   aynı ekran yeniden çizilebilir). Giderilecekse `App.tsx`'te `Navigate` yanında `<AcilisBekle asama="oturum" />`
+   durur (tutma, yönlendirmenin bittiği işleme dek sürer); kullanıcıya dönük olduğundan sürüm artar.
 
 ## Çalışma kuralları (kısa)
 
@@ -800,6 +811,7 @@ PAVO_SERIAL=<cihazın seri numarası>
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
 - CI'ın "denetim" işi 25–29 dk sürer (e2e ~23 dk); süre sınırı 45 dk (30 Kas 2026; 30 dk sınırında iş iptal
-  oluyordu). İş iptal olursa ya da yalnız "uzaktan · koyu · akış" düşerse önce bir kez yeniden koşturulur.
+  oluyordu). İş iptal olursa önce bir kez yeniden koşturulur. "uzaktan · … · akış" düşmesi 1 Aralık 2026'da giderildi
+  (madde 4.9); yine düşerse iletideki adım ve ekran durumu nedeni söyler, yeniden koşturmak yetmez.
 - Gizli değer hiçbir dosyaya ve commit'e girmez; `data/` ve `.env` asla.
 - Sahip yazılımcı değil: arayüz ve belge dili sade Türkçe; ondan teknik adım istenmez.
