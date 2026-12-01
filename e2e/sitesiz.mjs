@@ -123,7 +123,8 @@ export async function runSitesiz(browser) {
               for (const line of panel.split('\n')) if (YASAK.test(line)) bulunan.push(`${path} › ${masa.name}: "${line.trim().slice(0, 120)}"`);
               if (await page.getByRole('button', { name: 'QR üret', exact: true }).count()) bulunan.push('/yonetim/masa-plani: QR üret görünüyor');
               // Oda ücretinin yazılacağı gizli hizmet ürünü tohumla kalktı: masa odaya çevrilemez
-              if (!(await page.locator('option[value="oda"]').first().isDisabled())) bulunan.push('/yonetim/masa-plani: oda ürünü yokken masa odaya çevrilebiliyor');
+              // (Playwright'ın isDisabled'ı etiketin içindeki seçeneği seçim kutusuna çevirir: özellik doğrudan okunur)
+              if (!(await page.locator('option[value="oda"]').first().evaluate((o) => o.disabled))) bulunan.push('/yonetim/masa-plani: oda ürünü yokken masa odaya çevrilebiliyor');
             }
           }
           if ((path === '/yonetim/genel' || path === '/raporlar') && (await page.locator('main').first().getByText(/^Online( sipariş)?$/).count())) bulunan.push(`${path}: Online karosu görünüyor`);
