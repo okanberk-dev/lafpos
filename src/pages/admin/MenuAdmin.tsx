@@ -295,7 +295,14 @@ export default function MenuAdmin() {
   const header = (
     <PageHeader
       title="Ürünler"
-      description={siteUrl ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada satış durumu, istasyon, kısa ad ve porsiyon` : 'Site bağlantısı kurulmadı; burada satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler'}
+      description={
+        siteUrl
+          ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada satış durumu, istasyon, kısa ad ve porsiyon`
+          : // Site bağı olmayan kasa (DS-2): site sözü geçmez; menü panelden geliyorsa onu söyler
+            kip === 'panel'
+            ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('panel', kip)} değişir; burada satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler`
+            : 'Satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler'
+      }
       actions={
         // Site bağlantısı yokken (LAFFOGATO_URL, varsayılan kapalı) eşitleme hep "kurulmadı" der ve sitede eklenen ürün
         // kasaya gelmez: iki düğme de yok, çalışan tek eylem (Yerel ürün) birincil olur
@@ -468,7 +475,11 @@ export default function MenuAdmin() {
                 )
               }
             >
-              {siteUrl ? `Ürünler ${urunDuzenlemeYeri('laffogato', kip)} eklenir; eşitleyince buraya gelir` : 'Site bağlantısı kurulmadı. Yalnız kafede satılan hizmetler için yerel ürün ekleyin'}
+              {siteUrl
+                ? `Ürünler ${urunDuzenlemeYeri('laffogato', kip)} eklenir; eşitleyince buraya gelir`
+                : kip === 'panel'
+                  ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; gün açıkken kasaya gelir`
+                  : 'Kasada satılan ürünleri yerel ürün olarak ekleyin'}
             </EmptyState>
           ) : (
             <EmptyState art="arama" title={q.trim() ? `“${q.trim()}” ile eşleşen ürün yok` : 'Bu süzgeçte ürün yok'} action={<Button onClick={clearFilters}>Süzgeci temizle</Button>}>
@@ -480,11 +491,20 @@ export default function MenuAdmin() {
 
       <div className="mt-4">
         <SetupNotes summary="Menü nasıl çalışır">
-          <p>Ürünler {urunDuzenlemeYeri('laffogato', kip)} eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
-          <p>Yerel ürün yalnız kafede satılan hizmetler içindir (karaoke, etkinlik ücreti gibi).</p>
-          <p>
-            Site bağlantısı (<code className={CODE}>LAFFOGATO_URL</code>) yoksa sitede eklenen ürün kasaya gelmez. Ayrıntı: <code className={CODE}>docs/06-TEK-SISTEM.md</code>
-          </p>
+          {siteUrl ? (
+            <>
+              <p>Ürünler {urunDuzenlemeYeri('laffogato', kip)} eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
+              <p>Yerel ürün yalnız kafede satılan hizmetler içindir (karaoke, etkinlik ücreti gibi).</p>
+              <p>
+                Site bağlantısı (<code className={CODE}>LAFFOGATO_URL</code>) yoksa sitede eklenen ürün kasaya gelmez. Ayrıntı: <code className={CODE}>docs/06-TEK-SISTEM.md</code>
+              </p>
+            </>
+          ) : (
+            <>
+              <p>{kip === 'panel' ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; kasa panelin menüsünü gün açıkken alır.` : 'Ürünler kasada yerel ürün olarak eklenir.'} Seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
+              <p>Tükendi, istasyon, kısa ad ve porsiyon her zaman kasada değişir.</p>
+            </>
+          )}
         </SetupNotes>
       </div>
 

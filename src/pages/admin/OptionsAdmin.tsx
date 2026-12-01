@@ -121,7 +121,8 @@ export default function OptionsAdmin() {
     <div className="space-y-4">
       <PageHeader
         title="Seçenek ve happy hour"
-        description="Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek için yerel grup ekleyin"
+        // Site bağı olmayan kasada (DS-2) sitenin sabit listesi yok: gruplar kasada açılır
+        description={boot.integrations.laffogatoUrl ? 'Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek için yerel grup ekleyin' : 'Süt, şurup, shot gibi seçenek grupları ve indirim saatleri; grup ekleyip ürünlere bağlayın'}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newGroup}>
             Grup ekle
@@ -138,7 +139,7 @@ export default function OptionsAdmin() {
         <ErrorState className={CARD} title="Seçenek grupları alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       ) : groups.length === 0 ? (
         <EmptyState icon={<ListChecks />} title="Seçenek grubu yok" action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={newGroup}>Grup ekle</Button>}>
-          Süt, şurup ve shot sitenin sabit listesinden, site bağlantısıyla gelir; kasaya özel seçenek için Grup ekle’ye basın
+          {boot.integrations.laffogatoUrl ? 'Süt, şurup ve shot sitenin sabit listesinden, site bağlantısıyla gelir; kasaya özel seçenek için Grup ekle’ye basın' : 'Süt, şurup ya da shot gibi bir seçenek için Grup ekle’ye basın; grubu ürünlere bağlayın'}
         </EmptyState>
       ) : (
       <section aria-labelledby="secenek-gruplari" className="space-y-3">

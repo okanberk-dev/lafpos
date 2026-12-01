@@ -14,8 +14,11 @@
  *    sonunda workedStaffRefs, Entegrasyon'da personel yanıtı, Kasa › Geçmiş günler › Bugün çalışanlar).
  * 7. Fişin kâğıttaki düzeni: e2e/fis.mjs (örnek fişler 80 mm'de iki basım yoluyla ve 58 mm'de; taşma, kırılan tutar,
  *    kırılmayan uzun ürün adı, ince kalan başlık ve tutar).
+ * 8. Sitesiz kurulum: e2e/sitesiz.mjs (sahte panel `site: false` der: menüsüz, tek Salon, panel kipi; günlük ve yönetim
+ *    ekranlarında ve Araçlar çekmecesinde "site", "uygulama", "web", "laffogato" sözü, Online sekmesi ve QR düğmeleri
+ *    yok). Karşılaştırma: siteli kasada (LAFFOGATO_URL) Online sekmesi, masa QR'ı ve site kartları bugünkü gibi.
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -27,6 +30,7 @@ import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
 import { runReceipts } from './fis.mjs';
+import { runSitesiz } from './sitesiz.mjs';
 import { apiClient, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -864,6 +868,13 @@ try {
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Fişler: ${results.length - failed}/${results.length} geçti`);
       if (failed || !results.length) exitCode = 1;
+    }
+    if (!args.only || args.only === 'sitesiz') {
+      const results = await runSitesiz(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Sitesiz kurulum: ${results.length - failed}/${results.length} geçti`);
+      if (failed || results.length < 3) exitCode = 1;
     }
     if (!args.only || args.only === 'uzaktan') {
       const { failures, pages } = await runRemote(browser);

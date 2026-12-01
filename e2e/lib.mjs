@@ -70,11 +70,13 @@ export async function freePort() {
 
 /**
  * Derlenmiş arayüzü sunan üretim sunucusunu boş bir veri klasörüyle başlatır (ilk açılışta örnek kurulum yüklenir).
- * `jobs`: arka plan işleri açık (internet kesintisi denemesi); `env`: ek ayarlar (ör. sahte lafmaliyet adresi)
+ * `jobs`: arka plan işleri açık (internet kesintisi denemesi); `env`: ek ayarlar (ör. sahte lafmaliyet adresi);
+ * `prepare(dataDir)`: sunucu açılmadan veri klasörüne yazılacaklar (ör. kurucunun bıraktığı kurulum kodu)
  */
-export async function startServer({ jobs = false, env: extra = {} } = {}) {
+export async function startServer({ jobs = false, env: extra = {}, prepare } = {}) {
   if (!existsSync(join(ROOT, 'dist/web/index.html'))) throw new Error('Önce arayüzü derleyin: npm run build');
   const dataDir = mkdtempSync(join(tmpdir(), 'asilpos-e2e-'));
+  if (prepare) prepare(dataDir);
   const port = await freePort();
   const child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
     cwd: ROOT,

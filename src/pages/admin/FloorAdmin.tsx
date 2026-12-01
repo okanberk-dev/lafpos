@@ -93,12 +93,20 @@ function freeSpot(taken: Table[], w: number, h: number): { x: number; y: number 
 
 export default function FloorAdmin() {
   const boot = useBoot();
+  // Masa QR'ı sitenin masa adresini basar, sitedeki masa adı ve karaoke ücreti sitenindir: yalnız siteye bağlı kasada
+  // (sunucunun `siteLinked()`; DS-2, Ş-E9). Sitesiz kasada plan, kişi, şekil ve oda yerinde
+  const site = !!boot.integrations.laffogatoUrl;
+  // Oda sayacının ücreti gizli hizmet ürününe yazılır (server/services/rooms.ts stopRoom). Sitesiz kurulumda tohumun
+  // "Karaoke odası" ürünü kalkar: o ürün yokken sitesiz kasada masa odaya çevrilmez (ücret yazılamaz ya da başka ürüne
+  // düşerdi). Siteli kasada bugünkü gibi
+  const odaAcilir = site || boot.products.some((p) => p.isService && p.active && (p.hidden || p.posName === 'KARAOKE ODASI'));
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'floor'], queryFn: () => get<{ sections: Section[]; tables: Table[] }>('/admin/floor') });
   // Sitenin karaoke saat ücreti: ekran başına bir okuma (otomatik yoklama yok; docs/03-ENTEGRASYON.md §2.4)
   const sitePrice = useQuery({
     queryKey: ['admin', 'floor', 'site-karaoke-price'],
     queryFn: () => get<{ linked: boolean; hourlyMinor: number | null; error: string | null }>('/admin/floor/site-karaoke-price'),
+    enabled: site,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
@@ -322,11 +330,11 @@ export default function FloorAdmin() {
   const header = (
     <PageHeader
       title="Masa planı"
-      description="Masaları sürükleyin, köşeden boyutlandırın; QR ve karaoke odası da burada"
+      description={site ? 'Masaları sürükleyin, köşeden boyutlandırın; QR ve karaoke odası da burada' : odaAcilir ? 'Masaları sürükleyin, köşeden boyutlandırın; saatlik oda da burada' : 'Masaları sürükleyin, köşeden boyutlandırın'}
       actions={
         data.data ? (
           <>
-            {missingQr > 0 ? (
+            {!site ? null : missingQr > 0 ? (
               <Button icon={<QrCodeIcon className="size-4" />} loading={busy === 'qr'} onClick={makeAllQr}>
                 Eksik QR’ları üret ({missingQr})
               </Button>
@@ -419,7 +427,7 @@ export default function FloorAdmin() {
               role="button"
               tabIndex={0}
               aria-pressed={selected === t.id}
-              aria-label={`${t.name}, ${t.kind === 'oda' ? 'saatlik oda' : `${t.seats} kişilik`}${t.qrCode ? ', QR kodu var' : ''}`}
+              aria-label={`${t.name}, ${t.kind === 'oda' ? 'saatlik oda' : `${t.seats} kişilik`}${site && t.qrCode ? ', QR kodu var' : ''}`}
               aria-describedby={keysHint}
               // Karonun boyu salonun planından gelir (telefonda plan küçülür): 44 px taraması bu karoları saymaz
               data-tap-ok
@@ -450,7 +458,7 @@ export default function FloorAdmin() {
                   `${t.seats} kişi`
                 )}
               </span>
-              {t.qrCode && <QrCodeIcon aria-hidden="true" className="absolute left-1.5 top-1.5 size-3.5 text-[var(--admin-text-mute)]" />}
+              {site && t.qrCode && <QrCodeIcon aria-hidden="true" className="absolute left-1.5 top-1.5 size-3.5 text-[var(--admin-text-mute)]" />}
               {/* Boyutlandırma kulpu yalnız seçili masada (farede üzerine gelince de): her masada hep görünen mavi köşe
                   gürültüydü. Görünen köşe 16 px; parmakla tutturulsun diye dokunma alanı 44 px (farede 24) */}
               <span
@@ -484,11 +492,13 @@ export default function FloorAdmin() {
                       <DefRow label="Kapasite">
                         <span className="tabular-nums">{sectionSeats} kişi</span>
                       </DefRow>
-                      <DefRow label="QR kodu olan">
-                        <span className="tabular-nums">
-                          {sectionQr} / {sectionMasa.length}
-                        </span>
-                      </DefRow>
+                      {site && (
+                        <DefRow label="QR kodu olan">
+                          <span className="tabular-nums">
+                            {sectionQr} / {sectionMasa.length}
+                          </span>
+                        </DefRow>
+                      )}
                     </>
                   )}
                   {sectionOda > 0 && (
@@ -523,10 +533,12 @@ export default function FloorAdmin() {
                   </Select>
                 </Field>
               </div>
-              <Field label="Tür">
+              <Field label="Tür" hint={!odaAcilir && sel.kind !== 'oda' ? 'Oda için menüde oda ücretinin yazılacağı gizli hizmet ürünü gerekir' : undefined}>
                 <Select value={sel.kind} onChange={(e) => updateTable(sel.id, { kind: e.target.value as Table['kind'] })}>
                   <option value="masa">Masa</option>
-                  <option value="oda">Oda (saatlik ücret, sayaç)</option>
+                  <option value="oda" disabled={!odaAcilir && sel.kind !== 'oda'}>
+                    Oda (saatlik ücret, sayaç)
+                  </option>
                 </Select>
               </Field>
               {sel.kind === 'oda' && (
@@ -534,10 +546,12 @@ export default function FloorAdmin() {
                   <Input defaultValue={sel.hourlyRate ? String(sel.hourlyRate / 100) : ''} key={`r${sel.id}`} inputMode="decimal" onBlur={(e) => updateTable(sel.id, { hourlyRate: parseTL(e.target.value || '0') || null })} />
                 </Field>
               )}
-              <Field label="Sitedeki masa adı" hint="Sitede ayrı adla tanımlı masanın online siparişini bu masaya düşürür; QR kodu olan masada gerekmez">
-                <Input defaultValue={sel.siteTableCode ?? ''} key={`c${sel.id}`} placeholder="Ör. Masa 4" spellCheck={false} onBlur={(e) => updateTable(sel.id, { siteTableCode: e.target.value.trim() || null })} />
-              </Field>
-              {sel.kind === 'masa' && (
+              {site && (
+                <Field label="Sitedeki masa adı" hint="Sitede ayrı adla tanımlı masanın online siparişini bu masaya düşürür; QR kodu olan masada gerekmez">
+                  <Input defaultValue={sel.siteTableCode ?? ''} key={`c${sel.id}`} placeholder="Ör. Masa 4" spellCheck={false} onBlur={(e) => updateTable(sel.id, { siteTableCode: e.target.value.trim() || null })} />
+                </Field>
+              )}
+              {site && sel.kind === 'masa' && (
               <div className="space-y-2 rounded-xl border border-[var(--admin-border)] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium text-[var(--admin-text-soft)]">Masa QR</span>

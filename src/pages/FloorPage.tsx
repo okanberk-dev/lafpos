@@ -333,7 +333,8 @@ export default function FloorPage() {
           <Legend className="[background:var(--table-busy)]" label="Dolu" />
           <Legend className="shadow-[inset_2px_0_0_var(--table-busy-edge),inset_5px_0_0_var(--table-flag)] [background:var(--table-busy)]" label="Hesap istendi" />
           <Legend className="shadow-[inset_0_-2px_0_var(--table-busy-edge),inset_0_-5px_0_var(--table-flag)] [background:var(--table-busy)]" label="Kısmen ödendi" />
-          <Legend className="border border-violet-line bg-violet-soft" label="Online" />
+          {/* Online sipariş yalnız siteye bağlı kasada gelir (DS-2) */}
+          {!!boot.integrations.laffogatoUrl && <Legend className="border border-violet-line bg-violet-soft" label="Online" />}
           <Legend className="border border-[var(--admin-border-strong)] bg-surface" dot label="Rezerve" />
         </footer>
       </section>

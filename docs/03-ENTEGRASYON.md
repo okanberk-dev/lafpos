@@ -1615,6 +1615,45 @@ POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı
 5. AsilPOS Uzaktan'a (Merkez) ilk kayıt şubenin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
    harflisi): dükkân bu adla açılır, sahip yine onaylar.
 
+**Sitesiz kurulum (DS-2, 1 Aralık 2026; panel DS-1).** Kurulum kodunun ve Yönetim konsolu hesabıyla bağlamanın
+(`POST {adres}/api/asilpos/acilis/bagla`, §4d) 200 yanıtında üst düzeyde iki alan daha gelir (yalnız ekleme; eski panel
+göndermez, eski kasa yok sayar):
+
+```
+200 { "ok": true, "sube": {…}, "baglanti": {…}, "site": false, "kip": "panel" }
+      site: şube siteye bağlı mı (panel siteBagli); kip: şubenin menü kaynağı (site | karma | panel; okunamazsa yok)
+      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar, gelmezse marka kalır)
+```
+
+- Tohum ilk açılışta, kod panele verilmeden ÖNCE koşar (`server/index.ts` `seedIfEmpty`) ve her yeni kasaya
+  L'Affogato'nun menüsünü, köşkün masa planını ve karaokeyi yazar; yazdığı satırların kimlikleri `sync_state`
+  `kurulum.tohum`'dadır. Yanıt `site: false` derse (`server/sync/sitesiz-kurulum.ts`, kurulum-kodu.ts `apply` içinden)
+  ve kasa deneme modunda, hiç adisyon, gün, oda oturumu ya da rezervasyon yokken yalnız bu satırlar kaldırılır: menü boş,
+  tek "Salon" bölümü ve 8 masa, karaoke yok; ödeme türleri, istasyonlar, yazıcı ve personel yerinde. Kasada sonradan
+  açılan ürünün kategorisi ve masası olan bölüm kalır. Satış yapmış ya da gerçek kullanıma geçmiş kasada ya da temizlik
+  işlemi geri döndüyse (ör. tohum ürününe bağlanmış paket platformu eşlemesi) hiçbir şey silinmez, neden `sync_state`
+  `kurulum.sitesiz`'e ve denetime (`kurulum.sitesiz`, uyarı: Genel bakış'ta görünür) yazılır (DS-3'ün yolu). Başarılı
+  temizlik denetime bilgi olarak yazılır. Temizlik bir kez. Sitenin seçenek grupları (süt, şurup, shot) da tohumla kalkar
+  (bilinçli: sitesiz kasada sitenin sabit listesi düzenlenemezdi); panel kipinde siteye bağlı kalem onları bulamazsa
+  seçeneksiz açılır, grup kasada açılır. Oda ücretinin yazıldığı gizli "Karaoke odası" ürünü de kalktığından sitesiz
+  kasada masa, gizli bir hizmet ürünü yokken odaya çevrilemez (Masa planı).
+- `kip: "panel"` ise ve kasada siteden gelen ürün kalmadıysa menünün kaynağı kurulumda `panel` yazılır (denetimde
+  `menu.kaynak`; rapor ve yeniden etiketleme gerekmez, §4f). Menü panelden gün açıkken gelir (§4e).
+- Fiş altı ve adres hâlâ varsayılandaysa fiş altında site adresi kalmaz, köşkün adresi boşalır. İşletme adı ve fiş
+  başlığı yalnız yanıt `isletme` verirse (ve varsayılandaysa) onu yazar: panelde sitesiz şube franchise'tır, marka
+  L'Affogato'dur (tasarım K-5, P-15); satılan işletmenin adı DS-8'in işletme profiliyle. Değiştirilmiş ayara dokunulmaz.
+- `site: true` (Tuzla, Marina), alan yok (eski panel) ya da tanınmayan değer: bugünkü gibi, tohum aynen kalır, kip
+  değişmez (`tests/sitesiz-kurulum-siteli.test.ts`).
+- Site bağı olmayan kasada (`siteLinked()`: ayarlarda `LAFFOGATO_URL` yok) site öğeleri görünmez: Siparişler'in Online
+  sekmesi, Masalar'ın "Online" işareti, Masa planı'nın QR düğmeleri, "Sitedeki masa adı" ve sitenin karaoke ücreti,
+  Site ve Asil paneli ekranının iki site kartı (ekranın ve menüdeki bölümün adı "Asil paneli" olur), Ürünler'in site
+  metinleri, Genel bakış'ın "Site menüsü" ve "Online siparişler" satırları ve Online karosu, Raporlar'ın Online karosu
+  (dönemde online sipariş varsa ikisi de kalır), Seçenekler'in ve Ayarlar'ın site ipuçları, Ayarlar'ın "Ürün kartlarında
+  görsel" anahtarı (görsel sitenindir) ve "QR + self servis" modu (seçiliyse kalır), Araçlar › Sesli uyarılar'ın online
+  sipariş ve karaoke satırları. AsilPOS Uzaktan › Menüyü düzenle metinleri kasanın özetindeki `laffogatoUrl`'e göre
+  (`uzaktanMenuMetinleri`). Taraması `e2e/sitesiz.mjs` (dokuz ekran ve Araçlar çekmecesi; aynı dosyada siteli kasanın
+  Online sekmesi, masa QR'ı ve site kartları karşılaştırma olarak).
+
 **Anahtar değişimi (26 Kasım 2026).** Kurulu kasalar Uzaktan ve site bağlantısını da ladmin'den alır
 (`server/sync/baglanti-dagitim.ts`): 10 dakikada bir `GET {LAFMALIYET_URL}/api/panel/pos/baglanti?sube=<id>&uygulanan=<sürüm>`
 (lafmaliyet anahtarıyla imzalı) → `{ ok, surum, baglanti: { LAFPOS_CLOUD_URL, LAFPOS_CLOUD_SECRET, LAFFOGATO_URL,

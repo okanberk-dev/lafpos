@@ -14,6 +14,7 @@ import { ESKI_KURULUM_YOLU } from '@shared/eski-adlar';
 import { yeniAdlarla } from '@shared/pos-env';
 import { personeliSakla } from '../services/ilk-personel';
 import { kasaAlani, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
+import { type KurulumKipi, kurulumKipiOku, sitesizKurulum } from './sitesiz-kurulum';
 
 /**
  * Şube kurulumu (ladmin › Ayarlar › Şubeler): ana yönetici şubeyi ekleyince şubeye özel kurucu (AsilPOS-Kur.cmd) üretilir,
@@ -46,6 +47,8 @@ export interface KurulumDurumu {
   kalici?: boolean;
   /** Şube kimliği kilitliydi (lafmaliyet gün kabul etmişti) ve farklıydı: değişmedi */
   kilitli?: boolean;
+  /** Panelin söylediği site bağı (DS-1 alanı; eski panel göndermez) */
+  site?: boolean;
 }
 
 export const kurulumDurumu = () => getSyncState<KurulumDurumu>(STATE);
@@ -93,8 +96,14 @@ export function readKodFile(text: string): { adres: string; kod: string } | null
   return { adres: u.origin, kod };
 }
 
-/** ladmin'in yanıtı → şube ve yazılacak bağlantılar (tanınmayan ya da geçersiz alan düşer) */
-export function readRedeemAnswer(json: unknown): { sube: { id: string; ad: string }; edits: Record<string, string> } | null {
+/** Panelin kurulum yanıtının kasada kullanılan hâli: şube, yazılacak bağlantılar ve (DS-1 alanları) site bağı ile kip */
+export type KurulumYaniti = { sube: { id: string; ad: string }; edits: Record<string, string> } & KurulumKipi;
+
+/**
+ * ladmin'in yanıtı → şube, yazılacak bağlantılar (tanınmayan ya da geçersiz alan düşer) ve üst düzeydeki `site`, `kip`
+ * (panel DS-1; yalnız ekleme: alan yoksa eski panel, bugünkü davranış)
+ */
+export function readRedeemAnswer(json: unknown): KurulumYaniti | null {
   if (!json || typeof json !== 'object') return null;
   const o = json as Record<string, unknown>;
   const sube = o.sube as Record<string, unknown> | undefined;
@@ -108,7 +117,7 @@ export function readRedeemAnswer(json: unknown): { sube: { id: string; ad: strin
     const checked = checkConnValue(field, v);
     if ('value' in checked && checked.value) edits[key] = checked.value;
   }
-  return { sube: { id: sube.id, ad: sube.ad.trim().slice(0, 60) }, edits };
+  return { sube: { id: sube.id, ad: sube.ad.trim().slice(0, 60) }, edits, ...kurulumKipiOku(o) };
 }
 
 let running = false;
@@ -197,7 +206,7 @@ function save(d: KurulumDurumu): KurulumDurumu {
  */
 export async function ilkPersoneliAl(
   raw: unknown,
-  answer: { sube: { id: string; ad: string }; edits: Record<string, string> },
+  answer: KurulumYaniti,
   adres: string,
   now = Date.now(),
 ): Promise<{ rol: 'patron' | 'mudur' | 'kasiyer'; ad: string; neden: string }[]> {
@@ -214,12 +223,17 @@ export async function ilkPersoneliAl(
  * Şube kimliği ve bağlantılar yazılır; şube kilitliyse (lafmaliyet gün kabul etti) ve farklıysa kimlik değişmez. ladmin
  * girişiyle bağlama da (server/sync/ladmin-acilis.ts) bunu kullanır (kod dosyası yok: `retire` boş)
  */
-export function kurulumuUygula(answer: { sube: { id: string; ad: string }; edits: Record<string, string> }, now: number, retire: () => void = () => {}): KurulumDurumu {
+export function kurulumuUygula(answer: KurulumYaniti, now: number, retire: () => void = () => {}): KurulumDurumu {
   return apply(answer, now, retire);
 }
 
-/** Şube kimliği ve bağlantılar yazılır; şube kilitliyse (lafmaliyet gün kabul etti) ve farklıysa kimlik değişmez */
-function apply(answer: { sube: { id: string; ad: string }; edits: Record<string, string> }, now: number, retire: () => void): KurulumDurumu {
+/**
+ * Şube kimliği ve bağlantılar yazılır; şube kilitliyse (lafmaliyet gün kabul etti) ve farklıysa kimlik değişmez. Yanıt
+ * şubenin siteye bağlı olmadığını söylerse (`site: false`, DS-2) ilk kurulumun L'Affogato tohumu kaldırılır ve kip `panel`
+ * ise menünün kaynağı panel olur (sitesiz-kurulum.ts; yalnız satış yapmamış, deneme modundaki kasada). Alan yoksa ya da
+ * `true` ise bugünkü gibi
+ */
+function apply(answer: KurulumYaniti, now: number, retire: () => void): KurulumDurumu {
   const before = getSettings().branchId;
   const locked = before !== answer.sube.id && branchLocked();
   const changed = !locked && before !== answer.sube.id;
@@ -227,6 +241,14 @@ function apply(answer: { sube: { id: string; ad: string }; edits: Record<string,
   if (changed) updateSettings({ branchId: answer.sube.id });
   const file = settingsFile();
   const written = file && Object.keys(answer.edits).length ? Object.keys(answer.edits) : [];
+  // Sitesiz kurulum: bağlantılar yazılmadan önce (ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır)
+  if (!locked && answer.site === false) {
+    try {
+      sitesizKurulum({ sube: answer.sube, kip: answer.kip, isletme: answer.isletme }, now);
+    } catch (e) {
+      console.warn('[kurulum] sitesiz kurulum uygulanamadı:', e instanceof Error ? e.message : e);
+    }
+  }
   if (file && written.length) writeEnvEdits(file, answer.edits);
   fx.audit(db, {
     action: 'settings.branchId',
@@ -245,5 +267,5 @@ function apply(answer: { sube: { id: string; ad: string }; edits: Record<string,
   // anahtarları beklemeden (bağlantılar yeni yazıldıysa bekçi sunucuyu yeniden başlatır, açılış da çeker). Şube aynı kalıp
   // yalnız anahtar değiştiyse şube retiyle bekleyen günleri yeni anahtarla açılan sunucu öne alır (`lafmaliyetBaglantisiDegisti`)
   if (changed) subeDegisti(before);
-  return save({ ok: !locked, sube: answer.sube, at: now, hata: locked ? `Şube kimliği kilitli (${before}); ${answer.sube.id} yapılmadı` : null, ...(locked ? { kilitli: true, kalici: true } : {}) });
+  return save({ ok: !locked, sube: answer.sube, at: now, hata: locked ? `Şube kimliği kilitli (${before}); ${answer.sube.id} yapılmadı` : null, ...(locked ? { kilitli: true, kalici: true } : {}), ...(answer.site !== undefined ? { site: answer.site } : {}) });
 }

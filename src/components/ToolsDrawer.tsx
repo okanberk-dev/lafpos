@@ -140,7 +140,7 @@ export function DrawerSwitch({ on, onChange, label, hint, style }: { on: boolean
  * Diğer sistemlerden gelen online sipariş ve karaoke uyarısı (src/components/SiteInbox.tsx); duyma yetkisi olmayana
  * çizilmez. "Sesi dene" tarayıcının sesini de açar (ilk dokunuş kuralı)
  */
-export function AlertSoundGroup({ online, karaoke, delay = 0 }: { online: boolean; karaoke: boolean; delay?: number }) {
+export function AlertSoundGroup({ online, karaoke, site = true, delay = 0 }: { online: boolean; karaoke: boolean; site?: boolean; delay?: number }) {
   const prefs = useAlertPrefs();
   if (!online && !karaoke) return null;
   const at = (i: number): CSSProperties => ({ animationDelay: `${delay + i * 35}ms` });
@@ -150,9 +150,16 @@ export function AlertSoundGroup({ online, karaoke, delay = 0 }: { online: boolea
   };
   return (
     <DrawerGroup label="Sesli uyarılar">
-      <DrawerSwitch on={prefs.sound} onChange={(v) => writeAlertPrefs({ sound: v })} label="Uyarı sesi" hint="Sitenin ve uygulamanın siparişleri ve karaokesi; kapalıyken şerit ve bildirim kalır. Bu cihazda saklanır" style={at(0)} />
+      {/* Site bağı olmayan kasada (DS-2) online sipariş ve karaoke uyarısı gelmez: ses kapanış hatırlatmasınındır */}
+      <DrawerSwitch
+        on={prefs.sound}
+        onChange={(v) => writeAlertPrefs({ sound: v })}
+        label="Uyarı sesi"
+        hint={site ? 'Sitenin ve uygulamanın siparişleri ve karaokesi; kapalıyken şerit ve bildirim kalır. Bu cihazda saklanır' : 'Kapanış hatırlatması; kapalıyken yalnız ekranda görünür. Bu cihazda saklanır'}
+        style={at(0)}
+      />
       <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={at(1)}>
-        <DrawerLabel hint="Masa siparişi her düzeyde biraz daha yüksek">Ses düzeyi</DrawerLabel>
+        <DrawerLabel hint={site ? 'Masa siparişi her düzeyde biraz daha yüksek' : undefined}>Ses düzeyi</DrawerLabel>
         <span>
           <Segmented<VolumeStep>
             label="Ses düzeyi"
@@ -167,8 +174,8 @@ export function AlertSoundGroup({ online, karaoke, delay = 0 }: { online: boolea
           />
         </span>
       </div>
-      {online && <DrawerSwitch on={prefs.online} onChange={(v) => writeAlertPrefs({ online: v })} label="Online siparişler" hint="Gelince Gördüm diyene dek 3 sn'de bir zil; siteden kalkınca tek ses" style={at(2)} />}
-      {karaoke && <DrawerSwitch on={prefs.karaoke} onChange={(v) => writeAlertPrefs({ karaoke: v })} label="Karaoke rezervasyonları" hint="Sitede yeni, iptal edilen ya da saati değişen rezervasyon" style={at(3)} />}
+      {site && online && <DrawerSwitch on={prefs.online} onChange={(v) => writeAlertPrefs({ online: v })} label="Online siparişler" hint="Gelince Gördüm diyene dek 3 sn'de bir zil; siteden kalkınca tek ses" style={at(2)} />}
+      {site && karaoke && <DrawerSwitch on={prefs.karaoke} onChange={(v) => writeAlertPrefs({ karaoke: v })} label="Karaoke rezervasyonları" hint="Sitede yeni, iptal edilen ya da saati değişen rezervasyon" style={at(3)} />}
       <button type="button" onClick={() => void test()} className={drawerRow} style={at(4)}>
         <DrawerLabel hint="Zil bir kez çalar; tarayıcı sesi kapattıysa açar">Sesi dene</DrawerLabel>
         <Volume2 aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
