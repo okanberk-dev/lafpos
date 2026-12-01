@@ -14,6 +14,11 @@ export const signedTL = (k: number) => (k > 0 ? `+${tl(k)}` : k < 0 ? `−${tl(-
 
 /** Kart slibini Pavo kendisi alır (Marina): banka gün sonu kapanışla cihazda alınır, kıyası basılır; elle girilmez */
 export const PAVO_CARD_TEXT = 'Kart: Pavo banka gün sonunu kapanınca kendisi alır';
+/**
+ * Pavo bağlı ama sunucu bu gün gün sonunu kendiliğinden göndermeyecekse (ayar kapalı, kurulum modu, cihaz eşleşmemiş,
+ * önceki gün sonu belirsiz, gün yeniden açılıp kapandı): kart slibi satırı görünür, bu metin nedenini söyler
+ */
+export const PAVO_MANUAL_TEXT = 'Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle alın ve slibi yazın';
 /** Token (Beko) kasasında slip satırlarının açıklaması: kart toplamı Beko'nun banka gün sonu slibinden */
 export const BEKO_SLIP_TEXT = 'Beko banka gün sonu slibindeki kart toplamını ve yemek kartı raporlarındaki tutarları yazın';
 
@@ -167,29 +172,55 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
 
 /**
  * Nakit dışı ödeme türlerinin sayılan tutarları (banka POS gün sonu slipi, yemek kartı raporları; isteğe bağlı). Pavo
- * bağlıyken (Marina) kart satırı yok: Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Token (Tuzla)
- * bağlıyken açıklama Beko'nun banka gün sonu slibini adıyla söyler. Kör sayımda
+ * bağlıyken (Marina) ve sunucu gün sonunu kendiliğinden alacağını söylüyorsa (`integrations.okc.autoEod`) kart satırı yok:
+ * Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Almayacaksa (ya da bilinmiyorsa) kart satırı görünür
+ * ve metin elle almayı söyler. Token (Tuzla) bağlıyken açıklama Beko'nun banka gün sonu slibini adıyla söyler. Kör sayımda
  * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri"
  */
-export function SlipCounts({ summary, value, onChange, title = 'Diğer ödeme türleri' }: { summary: ZSummary | null; value: CountResult; onChange: (v: CountResult) => void; title?: string }) {
+export function SlipCounts({
+  summary,
+  value,
+  onChange,
+  title = 'Diğer ödeme türleri',
+  autoEod,
+}: {
+  summary: ZSummary | null;
+  value: CountResult;
+  onChange: (v: CountResult) => void;
+  title?: string;
+  /**
+   * Pavo gün sonu kararı: true kendiliğinden alır, false almaz, null bilinmiyor (eski sunucu: kart satırı görünür, iddia
+   * yok). Verilmezse (geçmiş günün föyü) eski davranış: açılış verisi bugünün kararıdır, geçmiş güne uygulanmaz
+   */
+  autoEod?: boolean | null;
+}) {
   const boot = useBoot();
   const blind = !summary;
   const provider = boot.integrations.okc.provider;
   const pavo = provider === 'pavo';
+  // Kart satırını gizleyen ve "Pavo alacak" diyen yalnız sunucunun kararı: gün sonu gerçekten kendiliğinden gidecek
+  const pavoAuto = pavo && (autoEod === undefined || autoEod === true);
+  const pavoManual = pavo && autoEod === false;
   // Tuzla (Token kablolu Beko): kart toplamı Beko'nun banka gün sonu slibinden (sahibin isteği, 30 Kasım 2026)
   const beko = provider === 'tokenkablo' || provider === 'tokenx';
   const cardIds = new Set(boot.paymentMethods.filter((m) => m.zField === 'card').map((m) => m.id));
-  const methods = slipRows(summary, boot.paymentMethods).filter((m) => !(pavo && cardIds.has(m.methodId)));
+  const methods = slipRows(summary, boot.paymentMethods).filter((m) => !(pavoAuto && cardIds.has(m.methodId)));
   // Açık hesap satırı slipe değil müşterilere yazılan borca (veresiye defterine) bakar
   const cari = new Set(boot.paymentMethods.filter((m) => m.kind === 'cari').map((m) => m.id));
-  if (!methods.length && !pavo) return null;
+  if (!methods.length && !pavoAuto && !pavoManual) return null;
   return (
     <section>
       <h3 className="mb-1 font-semibold">{title}</h3>
-      {pavo && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{PAVO_CARD_TEXT}</p>}
+      {pavoAuto && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{PAVO_CARD_TEXT}</p>}
+      {pavoManual && (
+        <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">
+          {PAVO_MANUAL_TEXT}
+          {boot.integrations.okc.autoEodReason && <span className="mt-0.5 block text-xs text-muted">{boot.integrations.okc.autoEodReason}</span>}
+        </p>
+      )}
       {methods.length > 0 && (
         <p className="mb-2 text-xs text-muted">
-          {pavo ? 'Yemek kartı raporlarındaki tutarları yazın' : beko ? BEKO_SLIP_TEXT : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
+          {pavoAuto ? 'Yemek kartı raporlarındaki tutarları yazın' : beko ? BEKO_SLIP_TEXT : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
           {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
         </p>
       )}

@@ -258,6 +258,16 @@ Teslim edildi düğmesi kasanın siparişinde kalemin durumuna bakar (teslimden 
 platform siparişini teslim aşamasında düşürür; paket platformunun gel-al siparişini AsilPOS numarası yerine platformun
 kısa koduyla ve adıyla gösterir. Platform siparişinin "N ürün hazır" uyarısı paket yetkili her cihazda çalar (kabul
 eden, otomatik kabulde, kafede olmayabilir).
+**Adisyon uçlarında geçmiş gün (1 Aralık 2026, genel denetim):** `GET /orders` ve `GET /orders/:id` eskiden yetki aramıyordu;
+oturum açan her rol `?status=kapali&limit=500` ya da `?dayId=<eski gün>` ile geçmiş günlerin kapanan adisyonlarını kalem ve
+toplamlarıyla alabiliyordu (kapanan adisyonların ayrı ucu `/history/orders` dünün kapananlarını `rapor.gor`'a bağlıyordu).
+Şimdi iki uç aynı kuralı izler (`todayDays`, `server/services/history.ts`): bugün = açık gün, yoksa şu anın iş tarihini
+taşıyan günler. Açık adisyonlar ve bugünün kapanan, iptal edilen adisyonları herkese (satış, mutfak, kurye ve garson
+akışları aynen) açık; `dayId` bugünün dışındaysa `rapor.gor` ister (403); açık gün yokken durum süzgeci
+(`status=kapali|iptal|tum`) rapor yetkisi olmayana yalnız bugünün iş tarihindeki günlerle sınırlanır (eskiden süzgeç hiç
+eklenmiyordu: bütün geçmiş gelirdi); `rapor.gor`'lu kullanıcı geçmişi eskisi gibi alır. `/orders/:id`: kapanmış ya da iptal
+adisyon bugünün dışındaki güne aitse `rapor.gor` (`closedOrderDetail` ile aynı kural); açık adisyon (satış sürüyor)
+hangi güne yazılı olursa olsun okunur. AsilPOS Uzaktan bu uçları çağırmaz: `orders/:id`'yi kasanın gönderdiği özetten (yalnız aktif adisyonlar) kendisi verir.
 Müşteri ekranının teşekkürü bara giden kalemi olan self servis satışında çağrı numarasını da söyler ("Numaranız 34",
 yarı selfte "Masa 12"; `thanks.call`, eski kasa göndermezse ekran bugünkü gibi); uzun masa no ("Masa WWWWWW") kutuyu
 390 px'te taşırmaz (yazı ekranla küçülür, kelime kırılır; e2e taramasında `/musteri-ekrani` › `uzun-masa`). Hazırlama süresi raporunda
@@ -482,7 +492,10 @@ yanlış devir görüyordu. Gün sonu penceresi (`src/pages/cash/DayCloseFlow.ts
 Kasayı say:** çekmecedeki bütün nakit tek toplamla, "Günü aç" gibi büyük tutar kutusu ve tuş takımı (klavyeyle de);
 banknot banknot sayım ayarı açıkken "Banknot banknot say" sayacı toplamı doldurur. Rakam görene canlı "Beklenen nakit"
 ve fark (kör kasada yok); günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle"; kart ve yemek kartı tutarları
-(isteğe bağlı; Pavo bağlı kasada kart satırı yok, "Kart: Pavo banka gün sonunu kapanınca kendisi alır"); "Şimdi
+(isteğe bağlı; Pavo bağlı kasada, sunucu gün kapanınca banka gün sonunu kendiliğinden alacağını söylüyorsa
+(`integrations.okc.autoEod`) kart satırı yok, "Kart: Pavo banka gün sonunu kapanınca kendisi alır"; almayacaksa ya da karar
+yoksa kart satırı görünür ve "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle alın ve slibi yazın" ile nedeni
+yazar); "Şimdi
 sayamıyorum" doğrudan özete gider. **Adım 2 Devredecek nakit:** iki bağlı alan, "Kasada kalan (yarına devreden)" ve
 "Teslim edilen nakit"; hangisi yazılırsa öteki sayılandan hesaplanır. Kalan öneri olarak sabahki açılış nakdiyle dolu
 gelir (açılış sayılandan büyükse sayılan); çipler "Sabahki kadar", "Teslim yok, hepsi kalsın", "Hepsini teslim et".
@@ -492,8 +505,9 @@ görene teslimden sonraki beklenen ve fark), günün hareketleri tek satırda, n
 (`askReason`, 422 `close_reason_required`): kör kasiyere "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini
 yazın" (tutar ve yön yok), rakam görene "Kasa ₺X eksik; nedenini yazın"; "Yeniden say" adım 1'e döner. Sayımsızda sarı
 uyarı ve "Sayımsız kapat". Token kablolu yazarkasada (Tuzla, Beko) "Beko yazarkasadan gün sonu (Z) raporunu alın ve
-fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da "Banka gün
-sonunu Pavo alacak". **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
+fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da, yalnız
+`autoEod` true iken "Banka gün sonunu Pavo alacak", değilse "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle
+alın ve slibi yazın" ve nedeni. **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
 edilen nakit, kime ve devreden; kör kasiyere sayılan ve "Sayımınız kaydedildi; fark yöneticinin ekranında"), "Teslim
 fişini yazdır" (yalnız teslim varken; tarih, Z, teslim eden, kime, tutar, kasada kalan, iki imza satırı;
 `src/lib/print.tsx` `TeslimReceipt`, var olan fiş yazıcısı ucuyla), "Z fişini yazdır" (yalnız rakam görene; Pavo ve

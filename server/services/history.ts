@@ -151,13 +151,23 @@ export function requireClosedOrders(user: AuthUser) {
  * tarih rapor yetkisi ister (`rapor.gor`): personel yalnız bugünü görür, dünün kapananlarına bakıp ciro çıkaramaz.
  */
 function closedDays(t: Tx | DB, user: AuthUser, date?: string | null): { ids: string[]; date: string; today: string } {
+  const now = todayDays(t);
+  const wanted = date ?? now.today;
+  if (wanted !== now.today) requirePermission(user, 'rapor.gor');
+  return { ids: wanted === now.today ? now.ids : todayDays(t, wanted).ids, date: wanted, today: now.today };
+}
+
+/**
+ * Bugünün iş günleri: açık gün, yoksa (ya da ek olarak) şu anın iş günü tarihini taşıyan günler. `GET /orders` ve
+ * `/orders/:id` personelin bugünün dışına çıkmasını bununla keser (kapanan adisyonların ayrı ucuyla aynı kural)
+ */
+export function todayDays(t: Tx | DB, date?: string): { ids: string[]; today: string } {
   const open = getOpenDay(t);
   const today = currentBusinessDate(open?.date);
   const wanted = date ?? today;
-  if (wanted !== today) requirePermission(user, 'rapor.gor');
   const ids = t.select({ id: schema.businessDays.id }).from(schema.businessDays).where(eq(schema.businessDays.date, wanted)).all().map((d) => d.id);
   if (wanted === today && open && !ids.includes(open.id)) ids.push(open.id);
-  return { ids, date: wanted, today };
+  return { ids, today };
 }
 
 /** Sıralama anı: kapanış; kapanış anı yazılmamış eski kayıtta son hareket */

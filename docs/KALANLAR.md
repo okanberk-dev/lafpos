@@ -28,6 +28,14 @@ Son güncelleme: 30 Kasım 2026.
 - **Fiş yazıcısı kendiliğinden** (kablolu/USB): kasa kısayolu yazıcıları bildirir, tek fiş yazıcısını varsayılan yapar;
   Yönetim › Ayarlar ve yedek › Fiş yazıcısı (`docs/05-KASA-BILGISAYARI.md` §3). İndirim nedenleri Öğrenci ve Çalışan,
   dokununca %15. Sekmesiz ekranda üst çubuk yok (`DESIGN.md` Kabuk).
+- **1 Aralık 2026: geçmiş günlerin adisyonları rapor yetkisi ister; Pavo gün sonunu almayacaksa kart slibi satırı görünür**
+  (genel denetim, kasa bulguları). `GET /api/orders` ve `/orders/:id` yetki aramıyordu: garson, kurye ve mutfak
+  `?status=kapali&limit=500` ya da `?dayId=<eski gün>` ile geçmiş günlerin kapanan adisyonlarını alabiliyordu. Şimdi bugünün
+  açık ve kapananları herkese açık (satış, mutfak, kurye ve garson akışları aynen), bugünün dışı `rapor.gor` ister
+  (`/history/orders` ile aynı kural; `docs/02-PLAN.md`). Kapanış ekranı Pavo'da kart slibini gizleyip "Pavo alacak" demek
+  için sunucunun kararına bakar (`integrations.okc.autoEod`, yalnız ekleme; `docs/04-YAZARKASA.md` §8.5): ayar kapalı,
+  kurulum modu, cihaz eşleşmemiş, önceki gün sonu belirsiz ya da gün yeniden açılıp kapanmışsa slip satırı görünür.
+  Beko metinleri aynı. Testler `tests/adisyon-gecmis-yetki.test.ts`, `tests/pavo-gun-sonu-karar.test.ts`.
 - **30 Kasım 2026: fişlerde başlıklar ve tutarlar daha kalın.** Adisyon, müşteri ve işyeri nüshası, X/Z, banka gün sonu
   ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları, ürün adı ve sağ sütun (tutarlar) kalın; işletme adı, fişin
   adı, vurgulu satırlar ve TOPLAM daha büyük, seçenek ve not gövde boyunda (`src/index.css` `.rc-*`;

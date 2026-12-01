@@ -491,6 +491,16 @@ hiç bağlı olmasa da gün kapalı kalır.
   elle alınır. Gün açıkken elle alınan gün sonu kapanışın gün sonunu engellemez (sonraki kart işlemlerini o kapatır).
   Atlanan deneme belirsiz ya da süren sonucu ve aynı günün sonucunu ezmez. Bağlantı Pavo değilse hiçbir şey yazılmaz
   (Pavo'suz kurulumda her gün sonunda kayıt gürültü olurdu).
+- **Kapanış ekranına karar** (1 Aralık 2026): kasa ekranı eskiden yalnız bağlantının Pavo olmasına bakıp kart slibi satırını
+  gizliyor ve "Pavo alacak" diyordu; yukarıdaki durumlarda gün sonu gitmeyecekken slip istenmiyordu. Açılış verisi
+  (`bootstrap`) Pavo bağlıyken ve gün açıkken sunucunun kararını taşır: `integrations.okc.autoEod` (boolean: gün şimdi
+  kapanırsa otomatik deneme gidecek mi; `autoEodExpected` ile aynı engeller, cihazın geçici "meşgul" hali sayılmaz, çünkü
+  kapanışa dek değişir ve açılış verisi titremesin) ve `false` iken `autoEodReason` (kısa neden: ayar kapalı, kurulum modu,
+  cihaz eşleşmemiş, önceki gün sonu belirsiz, bu gün için gün sonu zaten alınmış). Yalnız ekleme: gün kapalıyken, Pavo
+  dışında ve eski sunucuda alan yok; eski istemci yok sayar. Ekran kart satırını gizlemeyi ve "Banka gün sonunu Pavo alacak"
+  metnini yalnız `autoEod === true` iken yapar; değilse (ya da alan yoksa) kart satırı görünür ve "Pavo gün sonunu bu gün
+  kendiliğinden almayacak; cihazdan elle alın ve slibi yazın" ile neden yazar. Beko (Token) metinleri değişmez. Cihaz gün
+  sonu olayı (`okc.eod`) açılış verisini yeniletir (belirsiz sonuç doğrulanınca karar güncellenir).
 - **Sonuç** (`sync_state` `pavo.eod.<gün kimliği>` ve `pavo.eod.last`): yalnız özet. Batch no, cihaz saati
   (`gg.aa.yyyy ss:dd`), genel toplam (TL satırı, kuruş; "1.234,56 TL" `parseTL` ile), banka başına ad, işlem sayısı ve
   toplam, AsilPOS günün kart toplamı (Z'nin kart alanı ve kartla alınan bahşiş). Kart numarası, işlem dökümü, işyeri

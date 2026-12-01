@@ -14,6 +14,7 @@ import { merkezBranch } from '../sync/merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
 import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
+import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
@@ -157,7 +158,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
     branchName: subeAdi(),
     ...(history ? { history } : {}),
     integrations: {
-      okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t) },
+      okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
       receiptPrinter: receiptPrinterKnown(),
       laffogatoPanel: siteSigned(),
       lafmaliyetPush: !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32,
@@ -208,6 +209,17 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres
 function receiptPrinterKnown(): boolean {
   const seen = getSyncState<{ printers: WinPrinter[] }>(PRINTERS_KEY);
   return !!seen && !!pickReceiptPrinter(seen.printers ?? [], getSettings().receiptPrinter).name;
+}
+
+/**
+ * Pavo'da gün açıkken sunucunun kararı: gün kapanınca banka gün sonu kendiliğinden alınacak mı (`autoEod`), alınmayacaksa
+ * kısa neden (`autoEodReason`). Gün kapalıyken ve Pavo dışında alan yok (yalnız ekleme: eski istemci yok sayar)
+ */
+function autoEodOf(dayId: string | undefined): { autoEod?: boolean; autoEodReason?: string } {
+  if (!dayId) return {};
+  const f = autoEodForecast(dayId);
+  if (!f) return {};
+  return f.expected ? { autoEod: true } : { autoEod: false, ...(f.reason ? { autoEodReason: f.reason } : {}) };
 }
 
 /**
