@@ -175,6 +175,40 @@ describe('karma: tetik A ve B', () => {
     expect(istekSayisi()).toBe(n + 1);
   });
 
+  it('A çekerken B aynı yeni işareti getirir: çekim onu uygular, ikinci (304) istek gitmez', async () => {
+    const n = istekSayisi();
+    panelDegisir();
+    const an = saat();
+    const b = siteBelirteci();
+    // A çekimi başlatır; B'nin yanıtı çekim sürerken gelir (aralık dolmadı, B'nin tetiği bekler)
+    const [a, bulut] = await Promise.all([pm.panelMenuTetik('site', b, { now: an }), pm.panelMenuTetik('uzaktan', panel.isaret(), { now: an + 300 })]);
+    expect(a).toMatchObject({ durum: 'uygulandi' });
+    expect(bulut).toBeNull();
+    expect((await durum()).uygulanan).toBe(panel.isaret());
+    // Aralık dolduktan sonra sinyalin ve itmenin sonraki gözlemleri: bekleyen tetik kalmadı
+    expect(await pm.panelMenuTetik('site', b, { now: saat() })).toBeNull();
+    expect(await pm.panelMenuTetik('uzaktan', panel.isaret(), { now: saat() })).toBeNull();
+    expect(istekSayisi()).toBe(n + 1);
+  });
+
+  it('A çekti, itme aynı işareti yalnız yankıladı: hemen ardından gelen ikinci yazımı A çeker', async () => {
+    const n = istekSayisi();
+    panelDegisir();
+    const t0 = saat();
+    const b1 = siteBelirteci();
+    expect(await pm.panelMenuTetik('site', b1, { now: t0 })).toMatchObject({ durum: 'uygulandi' });
+    // Sinyalin sonraki turu (belirteç aynı), sonra nabız itmesi A'nın uyguladığı işareti yankılar
+    expect(await pm.panelMenuTetik('site', b1, { now: t0 + 80_000 })).toBeNull();
+    expect(await pm.panelMenuTetik('uzaktan', panel.isaret(), { now: t0 + 90_000 })).toBeNull();
+    expect(istekSayisi()).toBe(n + 1);
+    // 5 sn sonra panelde ikinci yazım; A onu 10 sn sonra görür: yankı bu değişikliği açıklamaz, çekilir
+    panelDegisir();
+    expect(await pm.panelMenuTetik('site', siteBelirteci(), { now: t0 + 100_000 })).toMatchObject({ durum: 'uygulandi', status: 200 });
+    expect((await durum()).uygulanan).toBe(panel.isaret());
+    expect(istekSayisi()).toBe(n + 2);
+    saatMs = t0 + 100_000;
+  });
+
   it('60 sn içinde gelen tetik bekler, sonraki gözlemde tek çekimle toplanır', async () => {
     const n = istekSayisi();
     panelDegisir();

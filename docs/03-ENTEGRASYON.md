@@ -1897,8 +1897,10 @@ If-None-Match: "41.1796436000"
     çeker); aynı değer ikinci kez çekmez. B'nin değeri panelin işaretidir: kasanın uyguladığına eşitse ya da daha önce
     görüldüyse çekmez. Çekim `If-None-Match` ile: değişiklik yoksa 304, hiçbir şey yazılmaz.
   - **Tek çekim:** aynı değişikliği A ve B birlikte getirirse tek çekim: tur tek uçuştur, istekler arası 60 sn; önce A
-    çekerse B'nin aynı işareti uygulanmış sayılır; önce B çekerse A'nın en çok 25 sn sonra görülen değişikliği aynı
-    yazımdan sayılır (o kısa arada panelde ikinci bir yazım olduysa onu B sonraki itmede, olmazsa bağlantı sorusu getirir).
+    çekerse B'nin aynı işareti uygulanmış sayılır (A'nın çekimi sürerken gelse de bekleyen tetiği düşer); önce B çekerse
+    A'nın en çok 25 sn sonra görülen değişikliği aynı yazımdan sayılır (o kısa arada panelde ikinci bir yazım olduysa onu B
+    sonraki itmede, olmazsa bağlantı sorusu getirir). Bu yalnız işareti B'nin kendi tetiği çekip uyguladıysa: A'nın zaten
+    çektiği işaretin itme yanıtındaki yankısı A'nın sonraki değişikliğini açıklamaz, o değişiklik çekilir.
     60 sn dolmadan gelen tetik bekler, sinyalin ya da itmenin sonraki gözleminde çekilir: art arda değişiklikler sonda tek
     çekimde toplanır.
   - **Başarısız çekim** tetikle yeniden denenmez (işaret görülmüş sayılır); yeniden deneme bugünkü kuralla: bağlantı

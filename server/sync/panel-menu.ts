@@ -744,8 +744,12 @@ let calisan: Promise<PanelMenuSonucu> | null = null;
  * karşılaştırılamaz)
  */
 let siteIsareti: { deger: string; at: number } | null = null;
-/** Tetik B: Uzaktan itmesinin yanıtındaki son `menu` işareti (panelin işareti) ve ilk görüldüğü an */
-let bulutIsareti: { deger: string; at: number } | null = null;
+/**
+ * Tetik B: Uzaktan itmesinin yanıtındaki son `menu` işareti (panelin işareti) ve ilk görüldüğü an. `cekti`: bu işareti
+ * B'nin kendi tetiği çekti ve kasa onu bütünüyle uyguladı (yalnız o zaman A'nın aynı yazımdan gelen değişikliğini
+ * açıklar; A'nın zaten çektiği işaretin itme yanıtındaki yankısı açıklamaz)
+ */
+let bulutIsareti: { deger: string; at: number; cekti: boolean } | null = null;
 /**
  * A ya da B yeni bir işaret gördü, çekim henüz başlamadı (60 sn'lik aralık dolunca sonraki gözlemde çekilir). A'da `once`
  * değişmeden önceki son gözlem, `at` değişikliğin görüldüğü an (B'nin aynı değişikliği getirip getirmediğini anlamak için)
@@ -903,6 +907,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   const kip = kipOf(d);
   // A ya da B'nin bekleyen tetiği bu çekimle karşılanır; sonuç ne olursa olsun yeniden denenmez (başarısız çekimde
   // yeniden deneme bugünkü kuralla: bağlantı sorusunun işareti, tetik C). Çekim sürerken gelen yeni tetik ayrıca kalır
+  const tuketilen = tetikBekliyor;
   tetikBekliyor = null;
   if (!panelMenuBagli() || !sube || kip === 'site') return { durum: 'atlandi' };
   sonIstekAt = now;
@@ -965,6 +970,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
     return hata(now, 'Menü kasaya yazılamadı; eski menü olduğu gibi duruyor, sonraki soruda yeniden denenecek', 200);
   }
   sonuclandi();
+  bulutUygulandi(tuketilen);
   if (r.writes) {
     console.log(`[senkron] ${PANEL_ADI} menüsü uygulandı: ${r.changes.length} değişiklik`);
     fx.emit({ topic: 'menu', kind: 'menu.synced' });
@@ -998,18 +1004,37 @@ export function panelMenuGerekli(now = Date.now()): 'yeniden-baslama' | 'gun-aci
   if (gunBekliyor) return 'gun-acilisi';
   if (d.nextPriceAt && now >= d.nextPriceAt) return 'fiyat-ani';
   if (d.isaret && d.isaret !== d.uygulanan && d.isaret !== d.gorulen) return 'isaret';
-  if (tetikBekliyor && !bulutAciklar(d, tetikBekliyor)) return 'tetik';
+  if (tetikBekliyor && tetikKarsilandi(d, tetikBekliyor)) tetikBekliyor = null;
+  if (tetikBekliyor) return 'tetik';
   return null;
 }
 
 /**
+ * Çekim işareti bütünüyle uyguladı: B'nin işareti buysa (1) çekimi B'nin kendi tetiği başlattıysa işaret "B'nin çektiği"
+ * sayılır (A'nın aynı yazımdan gelen değişikliğini açıklayabilir); (2) çekim sürerken B'nin aynı işaretle kurduğu tetik
+ * düşer (önce A çekti, B aynı işareti getirdi: ikinci, 304'lük istek gitmez)
+ */
+function bulutUygulandi(tuketilen: Tetik | null) {
+  if (!bulutIsareti || bulutIsareti.deger !== oku().uygulanan) return;
+  if (tuketilen?.kaynak === 'uzaktan') bulutIsareti.cekti = true;
+  if (tetikBekliyor?.kaynak === 'uzaktan') tetikBekliyor = null;
+}
+
+/** Bekleyen tetiğin değişikliği zaten uygulandı mı: B'nin işareti uygulanmış ya da A'nınkini B'nin çekimi getirmiş */
+function tetikKarsilandi(d: Durum, t: Tetik): boolean {
+  if (t.kaynak === 'uzaktan') return !!bulutIsareti && bulutIsareti.deger === d.uygulanan;
+  return bulutAciklar(d, t);
+}
+
+/**
  * A'nın değişikliğini B zaten getirdi mi: B yeni bir işareti A'nın önceki gözleminden sonra ve değişikliği görmesinden en
- * çok 25 sn önce getirdi, kasa da onu bütünüyle uyguladı. Panel menüyü yazınca siteye ve Uzaktan'a birlikte haber verir;
+ * çok 25 sn önce getirdi, o işareti B'nin kendi tetiği çekti ve kasa onu bütünüyle uyguladı (`cekti`). A'nın zaten çektiği
+ * işaretin itme yanıtındaki yankısı A'nın sonraki değişikliğini açıklamaz: o yeni bir yazımdır, çekilir. Panel menüyü yazınca siteye ve Uzaktan'a birlikte haber verir;
  * B'nin çekimi o yazımı almışsa A'nın aynı yazımdan gelen değişikliği ikinci (304) bir çekime dönüşmez. O kısa arada ikinci
  * bir yazım olduysa B onu sonraki itmede (en geç 5 dk), olmazsa bağlantı sorusu (C, en geç 10 dk) getirir
  */
 function bulutAciklar(d: Durum, t: Tetik): boolean {
-  if (t.kaynak !== 'site' || !bulutIsareti || bulutIsareti.deger !== d.uygulanan) return false;
+  if (t.kaynak !== 'site' || !bulutIsareti?.cekti || bulutIsareti.deger !== d.uygulanan) return false;
   return bulutIsareti.at >= t.once && bulutIsareti.at <= t.at && t.at - bulutIsareti.at <= TETIK_ESI_MS;
 }
 
@@ -1050,12 +1075,12 @@ export function panelMenuTetik(kaynak: 'site' | 'uzaktan', deger: unknown, opts:
         siteIsareti = { deger, at: now };
       }
     } else if (typeof deger === 'string' && MENU_ISARET_DESENI.test(deger) && deger !== bulutIsareti?.deger) {
-      bulutIsareti = { deger, at: now };
+      bulutIsareti = { deger, at: now, cekti: false };
       if (deger !== oku().uygulanan) tetikBekliyor = { kaynak: 'uzaktan', once: 0, at: now };
     }
     // Kip `site` iken ya da panel bağlı değilken yalnız kaydedilir, tetik bekletilmez (menü ucuna istek gitmez). B'nin
     // zaten getirdiği değişiklik de beklemez
-    if (!panelMenuBagli() || panelMenuKipi() === 'site' || (tetikBekliyor && bulutAciklar(oku(), tetikBekliyor))) tetikBekliyor = null;
+    if (!panelMenuBagli() || panelMenuKipi() === 'site' || (tetikBekliyor && tetikKarsilandi(oku(), tetikBekliyor))) tetikBekliyor = null;
   } catch (e) {
     console.warn('[panel menü] tetik okunamadı:', e instanceof Error ? e.message : e);
     return Promise.resolve(null);
