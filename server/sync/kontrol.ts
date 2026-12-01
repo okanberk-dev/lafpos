@@ -41,6 +41,7 @@ import {
   type UrunGorunum,
   type UrunDuzenle,
   type UrunKaldir,
+  type SurumDonus,
 } from '@shared/kontrol';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
 import { serviceModeOf } from '@shared/service-mode';
@@ -388,6 +389,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
     case 'urun.kaldir':
       // Yönetim › Ürünler'in Kaldır ucu; uzaktan kimlikle hiç silmez, gizler ve satışa kapatır (admin.ts)
       return { method: 'DELETE', yol: `/api/admin/products/${id(veri as UrunKaldir)}`, govde: {} };
+    case 'surum.donus': {
+      // Yönetim › Ayarlar ve yedek › "Önceki sürüme dön"ün ucu: denetimler, yedek, sabitleme ve güncelleyiciye istek orada
+      const v = veri as SurumDonus;
+      return { method: 'POST', yol: '/api/admin/guncelleme/donus', govde: { build: v.build, neden: v.neden } };
+    }
   }
 }
 
@@ -547,6 +553,9 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     const gun = getOpenDay(db);
     if (now - when > GUN_SONU_OMRU_MS || (gun && Math.max(gun.openedAt, gun.reopenedAt ?? 0) > when)) return red('Gün sonu isteği eskidi: istekten sonra gün değişti ya da kasaya geç ulaştı');
   }
+  // Önceki sürüme dönüş de yalnız taze gelirse (GERİ1): çevrimdışı kasaya verilen istek saatler sonra ulaşıp sürümü
+  // değiştirmesin; gün açıksa uç zaten reddeder
+  if (d.tur === 'surum.donus' && now - when > GUN_SONU_OMRU_MS) return red('Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin

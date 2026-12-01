@@ -106,7 +106,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return 'Kasanın PIN anahtarı henüz gelmedi ya da doğrulanamadı; kasa bir sonraki bağlantısında yeniler';
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : 'Patron hesabına yalnız sahip dokunur';
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : 'Patron hesabına yalnız sahip dokunur';
   return null;
 }
 
@@ -557,6 +557,7 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
 export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'warn'; metin: string } {
   if (cevrimici) return { ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
   if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
+  if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
   return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
 

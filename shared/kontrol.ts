@@ -16,12 +16,13 @@
 import { ALL_PERMISSIONS, type Permission, ROLE_LABELS, ROLES, type Role } from './permissions.js';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-mode.js';
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
+import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -40,6 +41,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'urun.gorsel': 'Ürün görseli',
   'urun.duzenle': 'Kasa ürününü düzenleme',
   'urun.kaldir': 'Kasa ürününü satıştan kaldırma',
+  'surum.donus': 'Önceki sürüme dönüş',
 };
 
 /**
@@ -152,6 +154,17 @@ export interface SecenekDuzenle {
 export interface GunSonu {
   not: string;
 }
+/**
+ * Önceki sürüme bilinçli dönüş (GERİ1; shared/surum-donusu.ts): kasa kendi denetimlerini (gün kapalı, veritabanı uyumu,
+ * menünün kaynağı, sabitleme) yeniden yapar, adlı yedek alır, sürümü sabitler ve güncelleyiciye dönüşü ister. Yalnız
+ * sahip; gün sonu gibi kısa ömürlü (`GUN_SONU_OMRU_MS`) ve yalnız kasa bağlıyken
+ */
+export interface SurumDonus {
+  build: number;
+  /** Sürümün adı (yalnız özet metni için; kasa kendi listesinden okur) */
+  surum: string;
+  neden: string;
+}
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
   ad: string;
@@ -176,6 +189,7 @@ export interface KomutVerileri {
   'urun.gorsel': UrunGorsel;
   'urun.duzenle': UrunDuzenle;
   'urun.kaldir': UrunKaldir;
+  'surum.donus': SurumDonus;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -315,6 +329,11 @@ export interface KontrolPaneli {
   /** Kafe bağlanmadan önceki örnek görünüm: işlem gönderilmez */
   demo?: boolean;
   /**
+   * Önceki sürüme dönüş (GERİ1): kanalın sürümleri ve bu kasa için denetimleri, sabitleme. Kanal okunamadıysa ya da eski
+   * bulutta yok
+   */
+  surum?: UzaktanSurumBilgisi;
+  /**
    * Panelin gösterdiği kasa (Merkez kurulum kimliği; 29 Kasım 2026, iki şube): arayüz komutla ve iptalle `hedef` olarak geri
    * gönderir, bulut seçili dükkânla aynı değilse reddeder. Eski bulut göndermez
    */
@@ -344,7 +363,8 @@ export interface KomutIstegi {
  * MO-51a; gün sonu yine alınır, güncelleme gönderilmez). `not`: `kip` iken nedeni (Merkez satırındaki notla aynı)
  */
 export interface GuncellemeIstegiSonucu {
-  sonuc: 'istendi' | 'guncel' | 'kip';
+  /** `sabit`: kasanın sürümü sabit (GERİ1); sabitleme kaldırılmadan güncelleme gönderilmez */
+  sonuc: 'istendi' | 'guncel' | 'kip' | 'sabit';
   not: string | null;
 }
 /** `POST /api/kontrol/komut` yanıtı */
@@ -578,6 +598,14 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       if (typeof veri.id !== 'string' || !ID_RE.test(veri.id)) return { ok: false, hata: 'Ürün anlaşılamadı' };
       return { ok: true, tur: t, veri: { id: veri.id } };
     }
+    case 'surum.donus': {
+      if (!Number.isInteger(veri.build) || (veri.build as number) < 1e9 || (veri.build as number) > 1e11) return { ok: false, hata: 'Sürüm anlaşılamadı' };
+      const surum = typeof veri.surum === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(veri.surum) ? veri.surum : '';
+      const neden = typeof veri.neden === 'string' ? veri.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK) : '';
+      if (!neden) return { ok: false, hata: 'Dönüşün nedenini yazın' };
+      // Alan sırası sabit (build, surum, neden): imza metni iki tarafta aynı çıkar
+      return { ok: true, tur: t, veri: { build: veri.build as number, surum, neden } };
+    }
   }
 }
 
@@ -602,6 +630,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'rol.yetki') return 'Rol yetkilerini yalnız sahip değiştirebilir';
   if (tur === 'gun.sonu') return 'Gün sonunu uzaktan yalnız sahip alır';
   if (tur === 'urun.duzenle' || tur === 'urun.kaldir') return KASA_URUNU_YALNIZ_SAHIP;
+  if (tur === 'surum.donus') return 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır';
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
@@ -612,7 +641,7 @@ export function sahipNedeni(tur: KomutTuru): string {
 export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = []): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
-  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir') return false;
+  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus') return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
 }
@@ -710,6 +739,10 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'urun.kaldir':
       return `Satıştan kaldır: ${adlar.urun?.[(veri as UrunKaldir).id] ?? 'ürün'}`;
+    case 'surum.donus': {
+      const v = veri as SurumDonus;
+      return `Önceki sürüme dön: ${v.surum || v.build} (${v.neden.slice(0, 80)})`;
+    }
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;
       return `Seçenek grubu: ${v.ad} (${v.ogeler.map((o) => o.ad).join(', ')}; ${v.urunler.length} ürün)`;

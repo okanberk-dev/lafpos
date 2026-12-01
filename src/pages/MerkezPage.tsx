@@ -40,6 +40,11 @@ interface Row {
   istekBekliyor?: boolean;
   /** Kanalın son sürümü dükkânın menü kipini bilmiyor: gönderilmez, nedeni bu not (api/_merkez.ts; eski Merkez göndermez) */
   kipEngeli?: string | null;
+  /**
+   * Sürüm sabit (önceki sürüme dönüş ya da "Sürümü sabitle"): kim, ne zaman, neden; `donuldu` kasa o sürümde çalışıyor.
+   * Sabitken güncelleme gönderilmez (api/_merkez.ts sabitGorunumu; eski Merkez göndermez)
+   */
+  sabit?: { build: number; surum: string; at: number; kim: string; neden: string; donus: boolean; donuldu: boolean } | null;
 }
 
 interface Data {
@@ -59,15 +64,26 @@ const isCurrent = (r: Pick<Row, 'build'>, enYeni: Data['enYeni']) => !!enYeni &&
 /** Gönderilemez: kanalın son sürümü dükkânın menü kipini bilmiyor (menüsü Asil yönetim panelinden gelen dükkân) */
 const isBlocked = (r: Pick<Row, 'kipEngeli'> | undefined) => !!r?.kipEngeli;
 
-type SendResult = { istenen: number; guncel?: number; kipEngeli?: number; surum?: string | null };
+type SendResult = { istenen: number; guncel?: number; kipEngeli?: number; sabit?: number; surum?: string | null };
 /** Gönderimin sonucu: kaç dükkâna gitti, kaçı zaten en güncel sürümdeydi, kaçına menü kipi yüzünden gönderilmedi */
 function sentText(r: SendResult): string {
   const surum = r.surum ? ` (${r.surum})` : '';
-  const kip = r.kipEngeli ? `${r.kipEngeli} dükkâna gönderilmedi: son sürüm menünün Asil yönetim panelinden alınmasını bilmiyor` : '';
+  const kip = [
+    r.kipEngeli ? `${r.kipEngeli} dükkâna gönderilmedi: son sürüm menünün Asil yönetim panelinden alınmasını bilmiyor` : '',
+    r.sabit ? `${r.sabit} dükkânın sürümü sabit; önce sabitlemeyi kaldırın` : '',
+  ]
+    .filter(Boolean)
+    .join('. ');
   if (!r.istenen && !r.guncel && kip) return kip;
   if (!r.istenen && r.guncel) return `En güncel sürüm zaten kurulu${surum}; güncelleme gönderilmedi${kip ? `. ${kip}` : ''}`;
   const sent = `${r.istenen} dükkâna gönderildi; kasada "Şimdi" ya da "Gün sonunda" sorulacak`;
   return [r.guncel ? `${sent}. ${r.guncel} dükkân zaten en güncel sürümde${surum}` : sent, kip].filter(Boolean).join('. ');
+}
+
+/** Sabitlemenin açıklaması: "0.4.1 sürümüne dönüldü (Ayşe, 1 Ara 23:10). Neden: …" */
+function sabitMetni(s: NonNullable<Row['sabit']>): string {
+  const ne = s.donus ? (s.donuldu ? `${s.surum || s.build} sürümüne dönüldü` : `${s.surum || s.build} sürümüne dönülüyor`) : `Sabit sürüm: ${s.surum || s.build}`;
+  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. Otomatik güncelleme bu sürümde kalır`;
 }
 
 export const merkezQuery = { queryKey: ['merkez'], queryFn: () => get<Data>('/merkez/kurulumlar'), refetchInterval: 30_000 };
@@ -94,12 +110,23 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
     mutationFn: () => post<SendResult>('/merkez/simdi-guncelle', { ids: [row.id] }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
-      toast.ok(!r.istenen && (r.guncel || r.kipEngeli) ? sentText(r) : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
+      toast.ok(!r.istenen && (r.guncel || r.kipEngeli || r.sabit) ? sentText(r) : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
+    },
+    onError: (e) => toast.err(errorMessage(e)),
+  });
+  // Sürüm sabitlemesini kaldır: Merkez hedefi olağan yoldan verir, kasa kendisindekini de kaldırır (önceki sürüme dönülen
+  // eski kasa sabitlemeyi bilmez; onu Merkez tutuyordu)
+  const unpin = useMutation({
+    mutationFn: () => post('/merkez/sabit-kaldir', { id: row.id }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
+      toast.ok('Sabitleme kaldırıldı; dükkân olağan güncellemeye döner');
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
   const current = isCurrent(row, enYeni);
   const blocked = !current && isBlocked(row);
+  const sabit = row.sabit ?? null;
   return (
     <Modal
       open
@@ -160,13 +187,23 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
           Bitişe 14 gün kala dükkânda uyarı çıkar. Pasif ya da süresi dolan lisansta önce uyarı, 7 gün sonra yeni satış kapanır; kasa internete ulaşamıyorsa satış hiç kapanmaz, yalnız uyarı
           kalır. Kayıtlar, raporlar ve tahsilat hep açık
         </p>
+        {sabit && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4">
+            <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">{sabitMetni(sabit)}</span>
+            <Button variant="secondary" loading={unpin.isPending} onClick={() => unpin.mutate()}>
+              Sabitlemeyi kaldır
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4">
-          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current || blocked} onClick={() => update.mutate()}>
+          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current || blocked || !!sabit} onClick={() => update.mutate()}>
             Şimdi güncelle
           </Button>
           <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">
             {current
               ? `En güncel sürüm bu${enYeni ? ` (${enYeni.version})` : ''}; yeni sürüm çıkınca gönderilebilir`
+              : sabit
+                ? 'Sürüm sabit; güncellemek için önce sabitlemeyi kaldırın'
               : blocked
                 ? row.kipEngeli
                 : row.istekBekliyor
@@ -259,6 +296,12 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
             </Badge>
           )}
           {row.istekBekliyor && <Badge tone="info">Güncelleme istendi</Badge>}
+          {/* Sürüm sabit: önceki sürüme dönüldüyse "X sürümüne dönüldü"; kim, ne zaman, neden ipucunda */}
+          {row.sabit && (
+            <Badge tone="warning" title={sabitMetni(row.sabit)} className="max-w-full whitespace-normal">
+              {row.sabit.donus && row.sabit.donuldu ? `${row.sabit.surum || row.sabit.build} sürümüne dönüldü` : `Sürüm sabit: ${row.sabit.surum || row.sabit.build}`}
+            </Badge>
+          )}
           {/* Gönderilen güncelleme varsa onun adımı (Gönderildi 22:20 → Kasa aldı · gün sonunda kurulacak → Kuruluyor →
               Kuruldu 22:41 · sürüm … / Kurulamadı: …); yoksa güncelleme durumu: Güncel / Kasada seçim bekliyor / Sorun çıktı */}
           {row.gonderim ? (

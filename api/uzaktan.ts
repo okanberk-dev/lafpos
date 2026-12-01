@@ -23,6 +23,7 @@ import { bildirim, broadcast } from './_bildirim.js';
 import { yedek } from './_yedek.js';
 import { kurulumAnahtari, merkez, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
 import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
+import { type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
@@ -266,9 +267,25 @@ async function latestRelease(origin: string): Promise<Release | null> {
   return value;
 }
 
+/** Güncelleme kanalının sürüm listesi (GERİ1; aynı sitenin statik surumler.json'u); bir dakika bellekte */
+let surumlerCache: { at: number; value: SurumListesi | null } | null = null;
+async function surumListesiOf(origin: string): Promise<SurumListesi | null> {
+  if (surumlerCache && Date.now() - surumlerCache.at < 60_000) return surumlerCache.value;
+  let value: SurumListesi | null = null;
+  try {
+    const res = await fetch(`${origin}/guncelleme/surumler.json`, { signal: AbortSignal.timeout(5000) });
+    value = res.ok ? surumListesiOku(await res.json()) : null;
+  } catch {
+    value = null;
+  }
+  surumlerCache = { at: Date.now(), value };
+  return value;
+}
+
 /** Testler: kanalın önbelleğini boşaltır */
 export function resetReleaseCache() {
   releaseCache = null;
+  surumlerCache = null;
 }
 
 // ─── Dükkânlar: her kurulumun özeti ve raporları kendi anahtarında ──────────
@@ -2519,6 +2536,7 @@ async function handle(req: Request): Promise<Response> {
       guncelleIste: async (kurulum, at, komut) => requestUpdateNowFor(redis, kurulum, at, await latestRelease(url.origin), komut),
       // Bağlı gün sonu iptal edilince isteği de geri alınır (Merkez "Güncelleme istendi"de kalmasın)
       guncelleBirak: (kurulum, komut) => withdrawLinkedUpdate(redis, kurulum, komut),
+      surumListesi: () => surumListesiOf(url.origin),
     });
   }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz

@@ -180,7 +180,12 @@ export default function KontrolPage() {
       const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()));
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
-      const kip = r.guncelleme?.sonuc === 'kip' ? (r.guncelleme.not ?? 'Kanalın son sürümü bu kasanın menü kaynağını bilmiyor; güncelleme gönderilmedi') : null;
+      const kip =
+        r.guncelleme?.sonuc === 'kip'
+          ? (r.guncelleme.not ?? 'Kanalın son sürümü bu kasanın menü kaynağını bilmiyor; güncelleme gönderilmedi')
+          : r.guncelleme?.sonuc === 'sabit'
+            ? (r.guncelleme.not ?? 'Kasanın sürümü sabit; güncelleme gönderilmedi')
+            : null;
       if (!secenek?.sessiz) {
         if (kip) toast.warn(`${sira.metin}. ${kip}`);
         else (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);

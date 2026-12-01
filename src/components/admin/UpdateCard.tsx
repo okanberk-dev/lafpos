@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, RotateCw } from 'lucide-react';
+import { History, Pin, PinOff, RefreshCw, RotateCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { fmtDateLong, fmtDateTime } from '@shared/time';
 import { Badge, Card, DefRow, type Tone } from '@/components/admin/ui';
@@ -11,6 +11,8 @@ import { useAuth } from '@/lib/auth';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
+import type { Sabitleme } from '@shared/surum-donusu';
+import { donusOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 
 type UpdateState = 'guncel' | 'indiriliyor' | 'bekliyor' | 'kuruluyor' | 'geri-dondu' | 'hata' | 'kapali';
 interface UpdateData {
@@ -32,6 +34,17 @@ interface UpdateData {
   /** Güncelleyicinin henüz almadığı istek */
   request?: { at: number; simdi: boolean } | null;
   dayOpen?: boolean;
+  /** Sabitlenen sürüm (önceki sürüme dönüş ya da "Sürümü sabitle"); yoksa null. Eski sunucu göndermez */
+  sabit?: Sabitleme | null;
+}
+
+/** Önceki sürüme dönüş: kanalın son sürümleri ve bu kasa için denetimler (sync/surum-donusu.ts donusSecenekleri) */
+interface SurumlerData {
+  surumler: SurumSecenegi[];
+  kurulu: { version: string; build: number | null };
+  sabit: Sabitleme | null;
+  bekleyen: { build: number; surum: string } | null;
+  gunAcik: boolean;
 }
 
 const STATE: Record<UpdateState, { label: string; tone: Tone }> = {
@@ -77,6 +90,60 @@ export function UpdateCard() {
   const updated = d && firstBuild.current != null && d.installed.build != null && d.installed.build !== firstBuild.current;
   // Merkez (dükkânlar, lisans): kapalıysa satır yok
   const lic = useQuery(licenseQuery).data;
+  // Önceki sürüme dönüş ve sabitleme yalnız patron ve yöneticide; liste yalnız açılınca okunur (düzenli istek yok)
+  const yonetir = me?.role === 'patron' || me?.role === 'mudur';
+  const [listeAcik, setListeAcik] = useState(false);
+  const liste = useQuery({ queryKey: ['admin', 'guncelleme', 'surumler'], queryFn: () => get<SurumlerData>('/admin/guncelleme/surumler'), enabled: listeAcik, retry: 1 });
+  const [donuluyor, setDonuluyor] = useState(false);
+
+  const don = async (s: SurumSecenegi) => {
+    if (donuluyor) return;
+    const neden = await donusOnayi(s, 'Bu kasa');
+    if (!neden) return;
+    setDonuluyor(true);
+    try {
+      const next = await post<UpdateData & { mesaj: string }>('/admin/guncelleme/donus', { build: s.build, neden });
+      qc.setQueryData(['admin', 'guncelleme'], next);
+      void liste.refetch();
+      toast.ok(next.mesaj);
+    } catch (e) {
+      toast.err(errorMessage(e));
+      void liste.refetch();
+    } finally {
+      setDonuluyor(false);
+    }
+  };
+
+  const sabitle = async (sabit: boolean) => {
+    if (sending) return;
+    if (!sabit) {
+      const ok = await confirmDialog({
+        title: 'Sürüm sabitlemesi kaldırılsın mı',
+        body: 'Otomatik güncelleme yeniden açılır: yeni sürüm gün kapalıyken kendiliğinden kurulur',
+        confirmLabel: 'Sabitlemeyi kaldır',
+        tone: 'primary',
+      });
+      if (!ok) return;
+    } else {
+      const ok = await confirmDialog({
+        title: 'Bu sürüm sabitlensin mi',
+        body: 'Otomatik güncelleme bu sürümde kalır; yeni sürüm “Sabitlemeyi kaldır”dan sonra kurulur',
+        confirmLabel: 'Sürümü sabitle',
+        tone: 'primary',
+      });
+      if (!ok) return;
+    }
+    setSending(true);
+    try {
+      qc.setQueryData(['admin', 'guncelleme'], await post<UpdateData>('/admin/guncelleme/sabit', { sabit }));
+      toast.ok(sabit ? 'Sürüm sabitlendi' : 'Sabitleme kaldırıldı; otomatik güncelleme yeniden açık');
+      if (listeAcik) void liste.refetch();
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
 
   const request = async () => {
     if (!d || sending) return;
@@ -141,6 +208,7 @@ export function UpdateCard() {
                 </DefRow>
               )}
               <DefRow label="Son denetim">{at(st.sonBasariliKontrol) ?? 'Henüz yok'}</DefRow>
+              {d.sabit && <DefRow label="Sabit sürüm">{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build)}</DefRow>}
               {st.sonKurulum && <DefRow label="Son güncelleme">{at(st.sonKurulum)}</DefRow>}
               {st.kurulumUyari && <Notice tone="warn">{st.kurulumUyari}</Notice>}
               {st.sonHata && (
@@ -168,10 +236,39 @@ export function UpdateCard() {
           )}
           {d.canRequest && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>button]:grow">
-              <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={sending} disabled={working(d) || st?.durum === 'kuruluyor'} onClick={() => void request()}>
+              <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={sending} disabled={working(d) || st?.durum === 'kuruluyor' || !!d.sabit} title={d.sabit ? 'Sürüm sabit: önce sabitlemeyi kaldırın' : undefined} onClick={() => void request()}>
                 Şimdi güncelle
               </Button>
+              {yonetir && (
+                <Button variant="secondary" icon={<History className="size-4" />} aria-expanded={listeAcik} disabled={st?.durum === 'kuruluyor'} onClick={() => setListeAcik((v) => !v)}>
+                  Önceki sürüme dön
+                </Button>
+              )}
+              {yonetir &&
+                (d.sabit ? (
+                  <Button variant="ghost" icon={<PinOff className="size-4" />} loading={sending} onClick={() => void sabitle(false)}>
+                    Sabitlemeyi kaldır
+                  </Button>
+                ) : (
+                  <Button variant="ghost" icon={<Pin className="size-4" />} loading={sending} onClick={() => void sabitle(true)}>
+                    Sürümü sabitle
+                  </Button>
+                ))}
               {working(d) && <span className="text-xs text-muted">{st?.durum === 'kuruluyor' ? 'Kuruluyor; AsilPOS bir dakika içinde yeniden açılır' : 'Denetleniyor…'}</span>}
+            </div>
+          )}
+          {d.canRequest && yonetir && listeAcik && (
+            <div className="mt-4 border-t border-[var(--admin-divider)] pt-4">
+              <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">
+                Güncelleme kanalındaki son sürümler. Dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm sabitlenir
+              </p>
+              {liste.isPending ? (
+                <Skeleton className="h-24" />
+              ) : liste.isError ? (
+                <ErrorState compact title="Sürüm listesi alınamadı" error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} />
+              ) : liste.data ? (
+                <SurumSecimi surumler={liste.data.surumler} onDon={(s) => void don(s)} kapali={donuluyor ? 'Dönüş gönderiliyor' : null} bekleyen={liste.data.bekleyen?.build ?? null} />
+              ) : null}
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, like, lte, or, sql } from 'drizzle-orm';
 import { setSetupHidden, setupSteps } from '../services/kurulum';
-import { effectiveUpdateChoice } from '../sync/merkez';
+import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
+import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir } from '../sync/surum-donusu';
 import { cloudBackupState, listCloudBackups, restartForRestore, stageRestore, underBekci, uploadBackup } from '../sync/yedek';
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
@@ -19,7 +20,8 @@ import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash }
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
 import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
-import { installedVersion, pendingUpdateRequest, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
+import { installedVersion, pendingUpdateRequest, readSabit, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
+import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
@@ -1473,8 +1475,13 @@ adminRoutes.put('/kasa-bilgisayari', async (c) => {
  */
 adminRoutes.get('/guncelleme', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  return c.json({ installed: installedVersion(), status: readUpdateStatus(), canRequest: underBekci(), request: pendingUpdateRequest(), dayOpen: !!getOpenDay(db) });
+  return c.json(guncellemeGorunumu());
 });
+
+/** Sürüm kartının verisi; `sabit`: sabitlenen sürüm (GERİ1), yoksa null */
+function guncellemeGorunumu() {
+  return { installed: installedVersion(), status: readUpdateStatus(), canRequest: underBekci(), request: pendingUpdateRequest(), dayOpen: !!getOpenDay(db), sabit: readSabit() };
+}
 
 /**
  * "Şimdi güncelle": güncelleyiciye (bekçi) hemen denetlemesini söyler; yeni sürüm varsa indirip kurar. Gün kapalıyken
@@ -1486,6 +1493,9 @@ adminRoutes.post('/guncelleme', async (c) => {
   requirePermission(user, 'ayar.yonet');
   const input = await body(c, z.object({ simdi: z.boolean().optional() }));
   if (!underBekci()) throw new HttpError(409, 'Elle güncelleme yalnız Windows kurulumunda yapılır; bu sunucu elle güncellenir', 'not_installed');
+  // Sürüm sabitken güncellenmez (GERİ1): önce "Sabitlemeyi kaldır" (güncelleyici de sabitlenen derlemeden yenisini kurmaz)
+  const sabit = readSabit();
+  if (sabit) throw new HttpError(409, `Sabit sürüm: ${surumAdi(sabit)}; güncellemek için önce sabitlemeyi kaldırın`, 'sabit');
   const dayOpen = !!getOpenDay(db);
   const simdi = input.simdi === true && dayOpen;
   if (simdi && user.role !== 'patron') throw new HttpError(403, 'Gün açıkken hemen kurmayı yalnız patron seçer', 'patron_only');
@@ -1494,7 +1504,56 @@ adminRoutes.post('/guncelleme', async (c) => {
   fx.audit(db, { userId: user.id, action: 'guncelleme', message: simdi ? 'Elle güncelleme istendi: gün açıkken hemen kurulacak' : 'Elle güncelleme istendi' });
   fx.emit({ topic: 'settings', kind: 'guncelleme', message: 'Güncelleme denetleniyor', byUserId: user.id });
   fx.flush();
-  return c.json({ installed: installedVersion(), status: readUpdateStatus(), canRequest: true, request: pendingUpdateRequest(), dayOpen });
+  return c.json({ ...guncellemeGorunumu(), canRequest: true, dayOpen });
+});
+
+/**
+ * Önceki sürüme bilinçli dönüş (GERİ1; sync/surum-donusu.ts). Liste: kanalın son 10 sürümü ve her biri için denetimler
+ * (gün kapalı, veritabanı uyumu, menünün kaynağı, sabitleme). Dönüş patron ya da yöneticinin (`ayar.yonet`): denetimler,
+ * adlı yedek, sabitleme, denetim kaydı, güncelleyiciye istek (Merkez'e bağlı kasada Merkez sabitlemeyi alınca). AsilPOS
+ * Uzaktan'ın `surum.donus` komutu da bu uca gelir (uzaktan kimliği: nabız zaten atılıyor, burada yeniden atılmaz)
+ */
+const donebilir = (user: AuthUser) => user.role === 'patron' || user.role === 'mudur';
+
+adminRoutes.get('/guncelleme/surumler', async (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  return c.json(await donusSecenekleri(merkezEnabled()));
+});
+
+adminRoutes.post('/guncelleme/donus', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (!donebilir(user)) throw new HttpError(403, 'Önceki sürüme dönüşü yalnız patron ya da yönetici başlatır', 'forbidden');
+  const input = await body(c, z.object({ build: z.number().int().positive(), neden: z.string().trim().min(1).max(DONUS_NEDENI_EN_COK) }));
+  const uzaktan = user.id === 'uzaktan';
+  const merkez = merkezEnabled();
+  const r = await onceSurumeDon({ build: input.build, neden: input.neden, kim: user.name, userId: user.id, merkez, uzaktan });
+  let istendi = r.istendi;
+  // Merkez'e bağlı kasada sabitleme Merkez'e hemen gitsin (dönülen eski sürümü Merkez'in hedefi tutar): bir nabız öne
+  // alınır; yanıt sabitlemeyi onaylayınca istek yazılır. Uzaktan komutunda bunu komutun ek nabzı yapar
+  if (!istendi && merkez && !uzaktan) {
+    await merkezBeat(Date.now(), true).catch(() => false);
+    istendi = pendingUpdateRequest()?.donus?.build === r.hedef.build;
+  }
+  return c.json({
+    ...guncellemeGorunumu(),
+    istendi,
+    mesaj: istendi
+      ? `${surumAdi(r.hedef)} sürümüne dönülüyor; AsilPOS bir dakika kadar kapanıp eski sürümle açılır`
+      : `${surumAdi(r.hedef)} sürümüne dönüş hazır; sabitleme Merkez'e ulaşınca başlar (internet bekleniyor)`,
+  });
+});
+
+adminRoutes.post('/guncelleme/sabit', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (!donebilir(user)) throw new HttpError(403, 'Sürüm sabitlemeyi yalnız patron ya da yönetici değiştirir', 'forbidden');
+  const input = await body(c, z.object({ sabit: z.boolean(), neden: z.string().trim().max(DONUS_NEDENI_EN_COK).optional() }));
+  if (input.sabit && !underBekci()) throw new HttpError(409, 'Sürüm sabitleme yalnız Windows kurulumunda var; bu sunucu elle güncellenir', 'not_installed');
+  sabitlemeDegistir({ sabit: input.sabit, neden: input.neden ?? '', kim: user.name, userId: user.id });
+  // Merkez de bilsin (sabitlemeyi bilmeyen sürüm için hedef; kaldırınca yeniden kanalın sonu)
+  if (merkezEnabled()) await merkezBeat(Date.now(), true).catch(() => false);
+  return c.json(guncellemeGorunumu());
 });
 
 /**

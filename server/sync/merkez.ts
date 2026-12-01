@@ -16,6 +16,8 @@ import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
+import { dbGocSonu, nabizSonrasi } from './surum-donusu';
+import { readSabit } from '../lib/surum';
 import { underBekci } from './yedek';
 
 /**
@@ -65,6 +67,13 @@ export interface MerkezLast {
   guncelleKomut?: string | null;
   /** Son başarılı nabzın anı: lisans kaydının Merkez'den alındığı an */
   at: number;
+  /**
+   * Merkez'in bildiği sabitleme (GERİ1; nabızla giden `sabit`ın Uzaktan'daki hâli): önceki sürüme dönüş ancak Merkez
+   * sabitlemeyi aldıktan sonra başlar. Eski Merkez göndermez
+   */
+  sabit?: { build: number; at: number } | null;
+  /** Uzaktan'ın kaldırdığı sabitlemenin anı: kasadaki aynı anlı sabitleme kalkar */
+  sabitKaldirildi?: number | null;
 }
 
 /** Merkez açık: adres ve kafenin ortak anahtarı (kayıt onunla imzalı; anahtarsız kasada lisans uygulanmaz) */
@@ -211,6 +220,8 @@ export function parseBeat(json: unknown, now: number): MerkezLast | null {
     guncelleIstek: Number.isInteger(json.guncelleIstek) && (json.guncelleIstek as number) > 0 ? (json.guncelleIstek as number) : null,
     guncelleKomut: typeof json.guncelleKomut === 'string' && KOMUT_ID_RE.test(json.guncelleKomut) ? json.guncelleKomut : null,
     at: now,
+    sabit: isRecord(json.sabit) && Number.isInteger(json.sabit.build) && Number.isSafeInteger(json.sabit.at) ? { build: json.sabit.build as number, at: json.sabit.at as number } : null,
+    sabitKaldirildi: Number.isSafeInteger(json.sabitKaldirildi) && (json.sabitKaldirildi as number) > 0 ? (json.sabitKaldirildi as number) : null,
   };
 }
 
@@ -404,6 +415,11 @@ export async function merkezBeat(now = Date.now(), ek = false): Promise<boolean>
       menuKipSeviyesi: MENU_KIP_SEVIYESI,
       // Elimizdeki geçmiş cironun anı (Merkez yalnız değiştiyse gönderir; shared/gecmis.ts)
       gecmisAt: historyAtForBeat(),
+      // Sürüm sabitleme (GERİ1): Merkez sabitlenen derlemeyi hedef tutar (sabitlemeyi bilmeyen eski sürüm de o derlemede
+      // kalır); null: sabit değil (eski kasa alanı göndermez, Merkez son bildirileni korur). Veritabanının son göçü:
+      // Uzaktan önceki sürüme dönüşün veritabanı uyumunu buna göre gösterir
+      sabit: readSabit(),
+      gocSon: dbGocSonu(),
       // Uzaktan yönetim: özetin parmak izi, gerekince özet ve sonuçlar (eski bulut alanı görmez)
       ...(kontrol ? { kontrol: kontrol.giden } : {}),
     };
@@ -424,6 +440,8 @@ export async function merkezBeat(now = Date.now(), ek = false): Promise<boolean>
     again = await kontrolSonrasi(kontrol, res.json, now);
     const bagli = parsed.guncelleKomut ? { komut: parsed.guncelleKomut, durum: kontrol?.k.komutDurumu(parsed.guncelleKomut) ?? null } : null;
     takeRemoteUpdate(parsed.guncelleIstek, now, bagli);
+    // Sabitleme: Uzaktan kaldırdıysa kasada da kalkar; bekleyen önceki sürüme dönüş Merkez sabitlemeyi aldıysa başlar
+    nabizSonrasi({ sabit: parsed.sabit ?? null, sabitKaldirildi: parsed.sabitKaldirildi ?? null }, now);
   } catch (e) {
     lastError = e instanceof Error ? e.message : String(e);
     return false;
