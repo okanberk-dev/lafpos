@@ -33,9 +33,12 @@ Bu repoda çalışan her ajan ve geliştirici için.
    sonra bir kez, aynı durum için bir kez. `.env`'de `LAFFOGATO_URL` yoksa siteye hiç istek gitmez (varsayılan kapalı).
    Asil yönetim panelinin menü ucu (`GET /api/panel/pos/menu`) kendi zamanlayıcısıyla yoklanmaz: yalnız değişen menü
    işaretiyle çekilir (sitenin sürüm sinyalindeki `panel` alanı, AsilPOS Uzaktan'a canlı özet itmesinin yanıtındaki
-   `menu` alanı ya da 10 dakikalık bağlantı sorusunun yanıtı), işaret başına bir kez, koşullu (ETag) ve zorunlu eşitlemeler
-   arası en az 60 sn; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez. Gün kapalıyken
-   çekilmez. Panel bağlantısı yoksa ya da şubenin kipi `site` ise hiç istek gitmez. Panelin ModPOS dönemi ucu
+   `menu` alanı ya da 10 dakikalık bağlantı sorusunun yanıtı; ilk ikisi alan geldikçe, eski site, eski bulut ya da işaret
+   göndermeyen panelde yalnız bağlantı sorusu), işaret başına bir kez, koşullu (ETag) ve zorunlu eşitlemeler
+   arası en az 60 sn; aynı değişikliği getiren iki tetik tek çekim; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin
+   fiyat anında birer kez. Gün kapalıyken çekilmez. Sürüm sinyali kip `karma` ya da `panel` iken gün açıkken bu işaret
+   için de okunur; Uzaktan itmesi şubeyi söyler, yeni istek ve yeni Upstash komutu yoktur. Panel bağlantısı yoksa ya da
+   şubenin kipi `site` ise hiç istek gitmez. Panelin ModPOS dönemi ucu
    (`GET /api/panel/pos/modpos-gunler`) kendiliğinden iş günü başına bir kez, bağlantı sorusunun yanıtındaki ModPOS
    işareti (`modpos.isaret`) değişince işaret başına bir kez ve başarısız denemeden 30 dakika sonra çekilir; başarısız
    kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),

@@ -16,6 +16,7 @@ import { floorState, kitchenTickets, pickupBoard } from '../services/floor';
 import { patronLive } from '../services/reports';
 import { startReportSync } from './cloud-reports';
 import { dukkanKaniti, remoteShop } from './merkez';
+import { panelMenuItmeSubesi, panelMenuTetik } from './panel-menu';
 
 /**
  * AsilPOS Uzaktan: kafedeki sunucu canlı özetini Vercel'deki uzaktan görünüme iter (patron paneli, salon, açık
@@ -24,6 +25,10 @@ import { dukkanKaniti, remoteShop } from './merkez';
  * Değişmeyen özet gitmez: gün kapalıyken (gece) nabız yalnız özet değiştiyse ya da son itmenin üstünden 15 dk
  * geçtiyse iter (boşta 15 dk'da bir: uzaktan sayfanın "itibarıyla" saati eskimesin, bulut kaydı düşmesin). Maliyet ve
  * kâr gitmez. Ayrıntı ve aralıkların belgesi: docs/07-UZAKTAN-ERISIM.md §4 (tests/cloud-push.test.ts ikisini tutar)
+ *
+ * Menü işareti (tetik B): kasa menüyü Asil yönetim panelinden alıyorsa (`karma`, `panel`) itmede şubesini söyler
+ * (`menuSube`, imzalı gövdede); yeni bulut yanıta şubenin menü işaretini (`menu`) koyar, kasa yeni işareti görünce panelin
+ * menü ucunu koşullu çeker (server/sync/panel-menu.ts `panelMenuTetik`). Eski bulut alanı yok sayar, `menu` göndermez
  */
 export const MIN_INTERVAL_MS = 15_000;
 export const HEARTBEAT_MS = 5 * 60_000;
@@ -208,11 +213,17 @@ export async function pushSnapshot(opts: { heartbeat?: boolean } = {}): Promise<
     const keepAlive = startedAt - lastSentAt >= KEEPALIVE_MS - KEEPALIVE_SLACK_MS;
     if (hash === lastHash && !keepAlive && !(opts.heartbeat && snap.patron.dayOpen)) return 'unchanged';
     const packed = (await gzipAsync(JSON.stringify(snap))).toString('base64');
-    const { status } = await kafeFetch(env.cloudSecret, 'POST', new URL(`${env.cloudUrl}/api/uzaktan/push`), { gz: packed }, 15_000, { 'x-laf-dukkan': remoteShop(), ...dukkanKaniti() });
+    const menuSube = panelMenuItmeSubesi();
+    const { status, json } = await kafeFetch(env.cloudSecret, 'POST', new URL(`${env.cloudUrl}/api/uzaktan/push`), { gz: packed, ...(menuSube ? { menuSube } : {}) }, 15_000, {
+      'x-laf-dukkan': remoteShop(),
+      ...dukkanKaniti(),
+    });
     if (status !== 200) throw new Error(`HTTP ${status}`);
     lastHash = hash;
     lastSentAt = startedAt;
     state = { lastSuccessAt: Date.now(), lastError: null, lastSize: packed.length };
+    // Panelin menü işareti (tetik B): yalnız şube sorulduysa; çekim itmeyi beklemez, hatası dışarı çıkmaz
+    if (menuSube) void panelMenuTetik('uzaktan', (json as { menu?: unknown } | null)?.menu);
     return 'sent';
   } catch (e) {
     state = { ...state, lastError: e instanceof Error ? e.message : String(e) };

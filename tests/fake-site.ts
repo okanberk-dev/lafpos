@@ -180,6 +180,8 @@ export interface FakeSite {
   karaokeMarker: string | null;
   /** Menü işareti (pub:menu); null: eski site, alan yok */
   menuMarker: string | null;
+  /** Asil yönetim panelinin menü işareti (S1, `panel`; tetik A); null: eski site, alan yok */
+  panelMarker: string | null;
   /** Sitenin karaoke rezervasyonları; tarih, sorulan güne (`from`) taşınır */
   karaoke: PanelKaraokeFixture[];
   karaokeStatus: number[];
@@ -247,6 +249,7 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
     version: 'v1',
     karaokeMarker: 'k1',
     menuMarker: null,
+    panelMarker: null,
     karaoke: siteKaraokeFixture().reservations,
     karaokeStatus: [],
     karaokeDelayMs: 0,
@@ -304,7 +307,7 @@ export async function startFakeSite(secret: string): Promise<FakeSite> {
       site.answerBranch === undefined ? {} : { branch: site.answerBranch ?? url.searchParams.get('branch') ?? 'marina' };
 
     if (call === 'GET /api/pos/orders/version')
-      return send(200, { version: site.version, ...(site.karaokeMarker === null ? {} : { karaoke: site.karaokeMarker }), ...(site.menuMarker === null ? {} : { menu: site.menuMarker }) });
+      return send(200, { version: site.version, ...(site.karaokeMarker === null ? {} : { karaoke: site.karaokeMarker }), ...(site.menuMarker === null ? {} : { menu: site.menuMarker }), ...(site.panelMarker === null ? {} : { panel: site.panelMarker }) });
     if (call === 'GET /api/panel/karaoke') {
       if (site.karaokeDelayMs) await new Promise((r) => setTimeout(r, site.karaokeDelayMs));
       const code = site.karaokeStatus.shift() ?? 200;
