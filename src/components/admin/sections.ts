@@ -50,6 +50,19 @@ export const ADMIN_SECTIONS: AdminSection[] = [
  */
 export const ADMIN_ROUTE_PERMS: Permission[] = [...new Set(ADMIN_SECTIONS.filter((s) => s.to.startsWith('/yonetim/')).flatMap((s) => s.perm))];
 
-export function visibleSections(can: (p: Permission) => boolean): AdminSection[] {
-  return ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)));
+/**
+ * Site bağı olmayan kasada (DS-2, Ş-E9) site sözü geçen bölüm adları ve açıklamaları: ekran aynı, söz kasanın gerçeğine
+ * göre (Online sipariş, site eşitlemesi ve masa QR'ı orada yok)
+ */
+const SITESIZ: Partial<Record<string, Pick<AdminSection, 'desc'> & Partial<Pick<AdminSection, 'label' | 'keywords'>>>> = {
+  menu: { desc: 'Satışta, tükendi, istasyon, kısa ad' },
+  'masa-plani': { desc: 'Bölümler, masalar, kişi ve şekil' },
+  entegrasyon: { label: 'Asil paneli', desc: 'Menü, gün sonu gönderimi', keywords: 'senkron asil paneli' },
+  'baglanti-bilgileri': { desc: 'Asil paneli, Uzaktan, Token ve platform adresleri, anahtarları' },
+};
+
+/** Kişinin görebildiği bölümler; `site: false` (kasa siteye bağlı değil) bölüm adları site sözü geçmeden */
+export function visibleSections(can: (p: Permission) => boolean, site = true): AdminSection[] {
+  const list = ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)));
+  return site ? list : list.map((s) => (SITESIZ[s.key] ? { ...s, ...SITESIZ[s.key] } : s));
 }

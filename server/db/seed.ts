@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { ROOT } from '../env';
 import { hashPin } from '../lib/auth';
 import { ulid } from '../lib/ids';
-import { updateSettings } from '../lib/settings';
+import { setSyncState, updateSettings } from '../lib/settings';
 import { applyMenu, type SiteMenu } from '../sync/laffogato-menu';
 import { db, runMigrations, schema, tx } from './client';
 import { posEnv } from '@shared/pos-env';
@@ -60,12 +60,9 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
       { id: ulid(), name: 'Karaoke', sort: 3 },
     ];
     t.insert(schema.sections).values(sections).run();
-    const tables: (typeof schema.tables.$inferInsert)[] = [];
-    let sort = 0;
     // Salon: 2 sıra x 4 masa + bar tezgâhı
-    for (let i = 0; i < 8; i++) {
-      tables.push({ id: ulid(), sectionId: sections[0].id, name: `S${i + 1}`, seats: i % 3 === 0 ? 4 : 2, shape: i % 3 === 0 ? 'rect' : 'square', x: 3 + (i % 4) * 24.5, y: i < 4 ? 5 : 40, w: 22, h: 28, sort: sort++ });
-    }
+    const tables: (typeof schema.tables.$inferInsert)[] = salonMasalari(sections[0].id);
+    let sort = tables.length;
     tables.push({ id: ulid(), sectionId: sections[0].id, name: 'Bar', seats: 6, shape: 'bar', x: 3, y: 76, w: 71, h: 18, sort: sort++ });
     // Bahçe: 12 yuvarlak masa
     for (let i = 0; i < 12; i++) {
@@ -163,6 +160,9 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
         .run();
     }
   });
+  // Tohumun yazdığı menü, plan ve karaoke satırları (DS-2): kurulum yanıtı şubenin siteye bağlı olmadığını söylerse
+  // yalnız bunlar kaldırılır (server/sync/sitesiz-kurulum.ts). Boş veritabanına yazıldığı için tablolardaki her satır tohumun
+  tohumuKaydet();
   // İşletme self servis (kullanıcı kararı, 27 Ekim 2026): yeni kurulum satış ekranında açılır; masaya servis ve yarı
   // self Yönetim › Ayarlar › Servis modu'ndan. Var olan kurulumun ayarına dokunulmaz. Deneme modu: örnek PIN'ler ve
   // eğitim yazarkasası; patron "Denemeyi bitir, gerçek kullanıma başla" ile kapatır
@@ -170,6 +170,37 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
   // Kafe kurulumu şubesiz açılır (şubeyi ladmin kurulumu verir; server/lib/sube.ts); tarayıcı demosu Marina'nın kasasıdır
   if (demo) updateSettings({ branchId: 'marina' });
   return true;
+}
+
+/** Salonun 8 masası (2 sıra x 4); köşkün planı ve sitesiz kurulumun tek bölümü aynı yerleşimle */
+export function salonMasalari(sectionId: string): (typeof schema.tables.$inferInsert)[] {
+  return Array.from({ length: 8 }, (_, i) => ({ id: ulid(), sectionId, name: `S${i + 1}`, seats: i % 3 === 0 ? 4 : 2, shape: i % 3 === 0 ? ('rect' as const) : ('square' as const), x: 3 + (i % 4) * 24.5, y: i < 4 ? 5 : 40, w: 22, h: 28, sort: i }));
+}
+
+/** `sync_state` anahtarı: ilk kurulumun L'Affogato tohumunun satır kimlikleri (DS-2) */
+export const TOHUM_KEY = 'kurulum.tohum';
+
+/** İlk kurulumun yazdığı menü, plan ve karaoke satırları */
+export interface TohumKaydi {
+  at: number;
+  kategoriler: string[];
+  urunler: string[];
+  gruplar: string[];
+  bolumler: string[];
+  masalar: string[];
+}
+
+function tohumuKaydet() {
+  const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
+  const kayit: TohumKaydi = {
+    at: Date.now(),
+    kategoriler: ids(db.select({ id: schema.categories.id }).from(schema.categories).all()),
+    urunler: ids(db.select({ id: schema.products.id }).from(schema.products).all()),
+    gruplar: ids(db.select({ id: schema.optionGroups.id }).from(schema.optionGroups).all()),
+    bolumler: ids(db.select({ id: schema.sections.id }).from(schema.sections).all()),
+    masalar: ids(db.select({ id: schema.tables.id }).from(schema.tables).all()),
+  };
+  setSyncState(TOHUM_KEY, kayit);
 }
 
 // `npm run db:seed`: boş veritabanına kurulum verisini yükler

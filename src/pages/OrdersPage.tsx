@@ -60,6 +60,8 @@ export default function OrdersPage() {
   const canHand = can('mutfak.ekran') || can('siparis.al');
   // Yalnız paket yetkisi olan (kurye) kendi işinde açılır: Açık'taki tezgâh satışlarında yapabileceği bir şey yok
   const [tab, setTab] = useState<Tab>(() => (canHand ? 'acik' : 'paket'));
+  // Kasa siteye bağlı mı (sunucunun `siteLinked()`: ayarlarda site adresi): değilse site öğeleri görünmez
+  const site = !!boot.integrations.laffogatoUrl;
   const open = useQuery({ queryKey: ['orders', 'acik'], queryFn: () => get<OrderDTO[]>('/orders?status=acik&limit=200'), refetchInterval: 60_000 });
   // Önce ödenmiş (kapanmış) tezgâh ve gel-al satışı hazır olunca teslim bekler (self servis): Açık'ta da görünür. Sunucu
   // bar ekranının Hazır sekmesinin koşuluyla süzer (`ready=1`: son 30 dakikada hazır, açık günün); yalnız teslim edebilene
@@ -131,10 +133,12 @@ export default function OrdersPage() {
                     : 'Masalar ekranından tezgâh satışı ya da gel-al açın',
             };
 
-  // Liste sekmeleri sahnenin numaralı menüsünde (geniş ekranda solda büyük satırlar, darda hap şeridi); sayı sıfırsa yok
+  // Liste sekmeleri sahnenin numaralı menüsünde (geniş ekranda solda büyük satırlar, darda hap şeridi); sayı sıfırsa yok.
+  // Online sekmesi yalnız site bağı olan kasada (DS-2, Ş-E9): sitesiz kasaya site siparişi düşmez
+  const onlineCount = all.filter((o) => o.source === 'laffogato').length;
   const tabOptions: { value: Tab; label: string; count?: number }[] = [
     { value: 'acik', label: 'Açık', count: awaitingHand.length + openPos.length },
-    { value: 'online', label: 'Online', count: all.filter((o) => o.source === 'laffogato').length },
+    ...(site || onlineCount ? [{ value: 'online' as const, label: 'Online', count: onlineCount }] : []),
     { value: 'paket', label: 'Paket ve gel-al', count: all.filter((o) => o.type === 'paket' || o.type === 'gelal').length },
     { value: 'kapanan', label: 'Kapanan' },
   ];
@@ -162,7 +166,7 @@ export default function OrdersPage() {
           yalnız varsa verilir (boş parça eylem sayılır, alt boşluğu tutardı) */}
       <PageHeader
         title="Siparişler"
-        subtitle="Tezgâh, gel-al, paket ve sitede verilen online siparişler"
+        subtitle={site ? 'Tezgâh, gel-al, paket ve sitede verilen online siparişler' : 'Tezgâh, gel-al ve paket siparişleri'}
         compactOnPhone
         actions={
           boot.integrations.laffogatoPanel ? (

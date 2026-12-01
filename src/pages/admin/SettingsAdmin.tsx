@@ -254,6 +254,8 @@ export default function SettingsAdmin() {
   }
   const set = (patch: Partial<Settings>) => setS({ ...s, ...patch });
   const mode = serviceModeOf(s);
+  // QR + self servis sitenin masa QR'ıyla çalışır: site bağı olmayan kasada seçenek yok (DS-2; seçiliyse görünür kalır)
+  const modes = SERVICE_MODES.filter((m) => m !== 'qr_self' || !!boot.integrations.laffogatoUrl || m === mode);
   // İlk Z numarası yalnız değiştiyse denetlenir (sunucu da öyle): zincir geri alınmaz
   const lastZ = zChain.data ? (zChain.data.lastZ ?? 0) : null;
   // Şube kimliği lafmaliyet'le aynı kuralda (docs/03-ENTEGRASYON.md §4): yanlış kimlik günü yanlış şubeye yazar
@@ -376,8 +378,8 @@ export default function SettingsAdmin() {
         </Notice>
       )}
       <Card title="Servis modu" subtitle="Seçince hemen uygulanır; açılış ekranı, menü ve tezgâh satışı buna göre değişir">
-        <div role="radiogroup" aria-label="Servis modu" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {SERVICE_MODES.map((m) => {
+        <div role="radiogroup" aria-label="Servis modu" className={cn('grid gap-3 sm:grid-cols-2', modes.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+          {modes.map((m) => {
             const on = m === mode;
             const busy = modeBusy === m;
             const Icon = MODE_ICON[m];
@@ -480,7 +482,10 @@ export default function SettingsAdmin() {
           <div className="grid gap-3">
             <Toggle block checked={s.requireDayOpen} onChange={(v) => set({ requireDayOpen: v })} label="Satış için gün açılmış olmalı" />
             <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label="Ekran kararmasın" hint="kasa bilgisayarı, bar ve tablet ekranları" />
-            <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />
+            {/* Görsel sitenin fotoğrafıdır (ProductPanel yalnız site bağlıyken çizer): site bağı olmayan kasada anahtar yok (DS-2) */}
+            {!!boot.integrations.laffogatoUrl && (
+              <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />
+            )}
             {/* Ürün kartı ve boy düğmesi: hemen ekler ya da seçenek penceresini açar (seçenek profili, docs/02-PLAN.md) */}
             <div>
               <div className="mb-1.5 text-[13px] font-medium text-ink-2">Seçenekleri sor</div>
@@ -557,7 +562,9 @@ export default function SettingsAdmin() {
                   hint={
                     ladmin
                       ? `Yönetim konsolundan bağlandı: ${ladmin.sube.ad}. Değiştirmek için Yönetim konsolu`
-                      : "Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                      : boot.integrations.laffogatoUrl
+                        ? "Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
+                        : 'Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı'
                   }
                   error={branchError}
                 >

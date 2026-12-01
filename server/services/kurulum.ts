@@ -6,11 +6,12 @@ import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { TEST_PRINT_KEY } from '../lib/yazici';
 import { pavoProvider } from '../okc/providers/pavo';
 import { kablo } from '../okc/token-kablo';
+import { siteLinked } from '../sync/laffogato-link';
 
 /**
  * Karşılama sihirbazı (Yönetim › Genel bakış): yeni kurulumun adımları ve her birinin durumu, veritabanından. Kart
  * bütün adımlar bitince ya da patron "Gizle" deyince kaybolur. Adım tamamlanmış sayılır:
- * - menü: siteden gelmiş en az bir ürün; masa: en az bir masa (oda hariç); personel: örnek PIN'le açık hesap kalmadı
+ * - menü: siteden gelmiş en az bir ürün (site bağı olmayan kasada menüde gizli olmayan bir ürün); masa: en az bir masa (oda hariç); personel: örnek PIN'le açık hesap kalmadı
  *   ve patrondan başka biri var; fiş: en az bir hesap ya da deneme fişi yazdırıldı (Ayarlar ve yedek › Fiş yazıcısı,
  *   Yazarkasa POS › Kurulumu yap); yazarkasa: Pavo seçili ve eşleşti, ya da Token kablolu seçili ve kurulu (cihaz şu an
  *   bağlı ya da son "Kurulumu yap" tamamlandı; yazarkasa kullanılmıyorsa "Kapalı" seçilince geçilir); deneme satışı:
@@ -27,6 +28,7 @@ export interface SetupStep {
 export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
   const s = getSettings();
   const fromSite = db.select({ id: schema.products.id }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all().length;
+  const menu = db.select({ hidden: schema.products.hidden }).from(schema.products).all().filter((p) => !p.hidden).length;
   const tables = db.select({ kind: schema.tables.kind }).from(schema.tables).all().filter((t) => t.kind !== 'oda').length;
   const users = db.select({ pinHash: schema.users.pinHash, active: schema.users.active, role: schema.users.role }).from(schema.users).all().filter((u) => u.active);
   const sample = new Set(DEMO_USERS.map((u) => hashPin(u.pin)));
@@ -39,7 +41,10 @@ export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
   // geri düşmesin)
   const kabloReady = s.okcProvider === 'tokenkablo' && (kablo.connected || getSyncState<{ ok: boolean | null }>(TOKEN_SETUP_KEY)?.ok === true);
   const steps: SetupStep[] = [
-    { key: 'menu', title: 'Menü siteden geldi', detail: fromSite ? `${fromSite} ürün siteden` : 'Site bağlanınca menü ve fiyatlar kendiliğinden gelir', done: fromSite > 0, to: '/yonetim/menu' },
+    // Site bağı olmayan kasada (DS-2) menü Asil yönetim panelinden ya da kasada eklenir: adım menüde ürün olunca biter
+    siteLinked() || fromSite
+      ? { key: 'menu', title: 'Menü siteden geldi', detail: fromSite ? `${fromSite} ürün siteden` : 'Site bağlanınca menü ve fiyatlar kendiliğinden gelir', done: fromSite > 0, to: '/yonetim/menu' }
+      : { key: 'menu', title: 'Menü', detail: menu ? `${menu} ürün` : 'Ürünler Asil yönetim panelinden gelir ya da Yönetim › Ürünler’de eklenir', done: menu > 0, to: '/yonetim/menu' },
     { key: 'masa', title: 'Masa planı', detail: tables ? `${tables} masa` : 'Bölümleri ve masaları ekleyin', done: tables > 0, to: '/yonetim/masa-plani' },
     {
       key: 'personel',

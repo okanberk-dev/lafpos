@@ -6,6 +6,7 @@ import { ADMIN_GROUPS, ADMIN_SECTIONS, visibleSections } from '@/components/admi
 import { CARD, IconBox, PageHeader } from '@/components/admin/ui';
 import { PageLoading } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
+import { useBoot } from '@/lib/boot';
 import { useMediaQuery } from '@/lib/hooks';
 
 const OverviewAdmin = lazy(() => import('./OverviewAdmin'));
@@ -57,7 +58,8 @@ function SectionRoute({ sectionKey }: { sectionKey: string }) {
 function AdminIndex() {
   const can = useCan();
   const wide = useMediaQuery('(min-width: 768px)');
-  const sections = visibleSections(can);
+  const boot = useBoot();
+  const sections = visibleSections(can, !!boot.integrations.laffogatoUrl);
   if (!sections.length) return <Navigate to="/" replace />;
   if (wide) return <Navigate to={sections[0].to} replace />;
   return (

@@ -84,6 +84,32 @@ Son güncelleme: 1 Aralık 2026.
   kaynağı", `tests/kontrol-bulut.test.ts`. Geri alma: squash geri alınır (alanlar yalnız eklemeydi; kayıt dosyası zararsız durur). Doğrulanmadı: gerçek
   Windows kasasında kurulum dosyasının reddi (Windows CI kip kaydı olmadan kurar).
 
+- **1 Aralık 2026: AsilPOS 0.6.0, sitesiz kurulum (DS-2, Ş-E9 kasa payı; PR açık, birleşmedi).** Tasarım lafmaliyet
+  `docs/planlar/disariya-satis.md` §1 (K-2, K-3, K-5, K-7, K-8, K-9, K-15), §5 DS-2 ve R-1; panel payı DS-1 (#266) kurulum
+  yanıtına üst düzeyde `site` ve `kip` ekledi. **Sıra kararı (R-1): seçenek 2.** Tohum bugünkü gibi ilk açılışta koşar ve
+  yazdığı satırların kimliklerini `kurulum.tohum`'a kaydeder; kurulum yanıtı (kod ya da Yönetim konsolu hesabıyla bağlama)
+  `site: false` derse, kasa deneme modunda ve hiç adisyon, gün, oda oturumu, rezervasyon yokken yalnız o satırlar kalkar:
+  menü boş, tek "Salon" ve 8 masa, karaoke yok; `kip: 'panel'` ise menünün kaynağı kurulumda panel (site ürünü kalmadığı
+  için rapor gerekmez); fiş altında site adresi yok, işletme adı ve fiş başlığı yalnız panel `isletme` verirse değişir
+  (sitesiz şube franchise'tır, marka kalır; K-5, P-15). Seçenek 1
+  (menüyü yanıta dek bekletmek) seçilmedi: internetsiz ilk açılışta siteli kasa da menüsüz kalırdı ve Yönetim konsolu
+  hesabıyla bağlama (kodsuz) yine temizlik isterdi. Site bağı olmayan kasada (`siteLinked()`) Online sekmesi, Masalar'ın
+  "Online" işareti, Masa planı'nın QR düğmeleri ve sitedeki masa adı, Site ve Asil paneli ekranının site kartları (ekran ve
+  bölüm adı "Asil paneli"), Ürünler'in site metinleri, Genel bakış'ın site satırları ve Online karosu, Raporlar'ın Online
+  karosu, Seçenekler'in, Ayarlar'ın (ürün görseli anahtarı, QR + self servis) ve Araçlar'ın site sözü görünmez; Uzaktan ›
+  Menüyü düzenle metinleri kasanın özetindeki site bağına göre (U-4). Tuzla ve Marina (siteli) ve eski panel (alan yok):
+  bugünkü gibi. Belge `docs/03-ENTEGRASYON.md` §4b "Sitesiz kurulum". Göç yok; menü kipi seviyesi değişmedi (kipin anlamı
+  aynı, yalnız kuruluşta yazılıyor). Test: `tests/sitesiz-kurulum*.test.ts` (sahte panelle uçtan uca, siteli ve eski panel
+  satır satır aynı, satış yapmış kasada ve işlem geri dönünce temizlik yok, denetime uyarı), e2e `e2e/sitesiz.mjs`
+  (dokuz ekranda ve Araçlar çekmecesinde "site", "uygulama", "web", "laffogato" yok; siteli kasa karşılaştırması: Online
+  sekmesi, masa QR'ı ve laffogato.net/masa adresi, site kartları). Taramanın kasası siteye bağlı olmadığı için akıştaki
+  Masa planı QR adımı QR'ın görünmediğini dener. **Bilinçli kararlar:** sitenin seçenek grupları (süt, şurup, shot) da
+  tohumla kalkar (panel kipinde siteye bağlı kalem onları bulamazsa seçeneksiz açılır; grup kasada açılır); gizli "Karaoke
+  odası" ürünü kalktığından sitesiz kasada gizli hizmet ürünü yokken masa odaya çevrilmez. **Kalan:** kasanın marka işareti
+  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); Yönetim › Roller'deki
+  "Site ve Asil yönetim paneli bağlantısı" yetki adı ve Bağlantı bilgileri ekranının site alanları sitesiz kasada da
+  görünür (taranmıyor); satış yapmış sitesiz kasanın site ürünleri DS-3.
+  Geri alma: squash geri alınır (kurulmuş sitesiz kasa menüsüz kalır, menü panelden gelir; siteli kasada iz yok).
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
   fotoğrafı" ve sahibin ipucu (WhatsApp Web'den masaüstüne indirip buradan ya da telefondan Asil yönetim panelinden).
@@ -194,7 +220,7 @@ Son güncelleme: 1 Aralık 2026.
   yeni sürümü gösterir (`docs/05-KASA-BILGISAYARI.md` §3, §6, §9). Windows ayarlarını değiştiren "kasa bilgisayarı modu"
   ayrı iş.
 
-- **1 Aralık 2026: AsilPOS 0.5.1, ModPOS'un görünen her izi kalktı (MK4-a, PR açık; birleşmedi).** Sahip (1 Ara 19:20): "Hâlâ
+- **1 Aralık 2026: AsilPOS 0.6.1, ModPOS'un görünen her izi kalktı (MK4-a, PR açık; birleşmedi).** Sahip (1 Ara 19:20): "Hâlâ
   Uzaktan yönetimde ModPOS ile ilgili uyarılar çıkıyor, onları da kaldır; ModPOS ile ilgili verileri al ve tamamını kaldır."
   Kasa Raporlar'ında ve AsilPOS Uzaktan'da AsilPOS öncesi günler sıradan geçmiş gün olarak görünür (günlük grafiğin gün
   ipucunda en çok "AsilPOS öncesi"; kaynak adı ve önceki programın Z'si yok); Tarih seç ipucu, kaynak notları, "indirim

@@ -516,9 +516,11 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
   const q = useReport<Summary>(['summary', range], `/reports/summary?${qs(range)}`);
   const hourly = useQuery({ queryKey: ['reports', 'hourly', range], queryFn: () => get<HourlyData>(`/reports/hourly?${qs(range)}`), enabled: single, placeholderData: keepPreviousData });
   const noSales = emptyTitle(range, today, 'satış');
+  // Site bağı olmayan kasada (DS-2, Ş-E9) Online karosu yok; dönemde online sipariş varsa (bağ sonradan kalktı) kalır
+  const site = !!useBoot().integrations.laffogatoUrl;
   const skeleton = (
     <div className="space-y-4">
-      <KpiStripSkeleton />
+      <KpiStripSkeleton count={site ? 5 : 4} />
       <div role="status" aria-label="Yükleniyor…" className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <Skeleton className="h-[290px] rounded-[var(--r-card)]" />
         <Skeleton className="h-[290px] rounded-[var(--r-card)]" />
@@ -580,12 +582,16 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
             reference: s.discounts + s.complimentary + s.voided ? lossParts(s, tlShort) : 'İndirim ve ikram yok',
             onClick: () => onOpen('kayip', { loss: s.complimentary > s.discounts ? 'ikram' : 'indirim' }),
           },
-          {
-            key: 'online',
-            label: 'Online',
-            value: <KpiAmount value={s.online.amount} />,
-            reference: s.online.orders ? `${fmtN(s.online.orders)} sipariş sitede ödendi · ciroya dahil değil` : 'Sitede sipariş yok',
-          },
+          ...(site || s.online.orders
+            ? [
+                {
+                  key: 'online',
+                  label: 'Online',
+                  value: <KpiAmount value={s.online.amount} />,
+                  reference: s.online.orders ? `${fmtN(s.online.orders)} sipariş sitede ödendi · ciroya dahil değil` : 'Sitede sipariş yok',
+                },
+              ]
+            : []),
         ];
         return (
           <div className="space-y-4">
@@ -1894,6 +1900,7 @@ const SETUP = ADMIN_SECTIONS.find((s) => s.key === 'entegrasyon');
  * yalnız bağlantı yokken ya da lafmaliyet'teki geçiş gününden önceki aylar için (yoksa aynı satış iki kez sayılır)
  */
 function ExportReport({ range, linked, onDownload, downloading }: { range: Range; linked: boolean; onDownload: () => void; downloading: boolean }) {
+  const site = !!useBoot().integrations.laffogatoUrl;
   const can = useCan();
   // Kurulum belge yolu değil, bağlantının kurulduğu ekran: yalnız o ekranı açabilene bağlantı
   const setup = SETUP && SETUP.perm.some((p) => can(p)) ? SETUP : null;
@@ -1913,7 +1920,7 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
           {[
             ['Dönem', rangeLabel(range)],
             ['Sütunlar', 'Ürün; Adet; Tutar (KDV dahil)'],
-            ['Listeye girmez', 'İkram, iptal ve sitede ödenmiş online siparişler'],
+            ['Listeye girmez', site ? 'İkram, iptal ve sitede ödenmiş online siparişler' : 'İkram ve iptal'],
             ['Ayrı satır', 'Ekstra shot, şurup ve alternatif süt'],
           ].map(([term, text]) => (
             <div key={term} className="grid gap-0.5 px-3 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-3 sm:px-4">

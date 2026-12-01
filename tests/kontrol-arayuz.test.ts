@@ -63,6 +63,7 @@ import {
   urunDuzenlemesi,
   urunSatirlari,
   uygulananHaritasi,
+  uzaktanMenuMetinleri,
 } from '../src/pages/kontrol/yardimci';
 
 /** Uzaktan yönetim ekranı (src/pages/kontrol, src/lib/kontrol.ts): saf yardımcılar, PIN şifrelemesi ve bağlantılar */
@@ -582,8 +583,9 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
   it('ekranda düğmeler yalnız kasa ürünü listesinde; siteden gelen ürüne düğme yok, nedeni yazılı', () => {
     const ekran = read('src/pages/kontrol/MenuDuzeni.tsx');
     expect(ekran).toContain('const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);');
-    expect(ekran).toContain('siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)');
-    expect(ekran).toContain('Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı');
+    // Metinler kasanın site bağına göre (DS-2, U-4): src/pages/kontrol/yardimci.ts uzaktanMenuMetinleri
+    expect(ekran).toContain('const metin = uzaktanMenuMetinleri(boot.integrations);');
+    expect(uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi: undefined }).liste).toContain('Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı');
     // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
     expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
     expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);
@@ -750,5 +752,25 @@ describe('ekran bağlantıları', () => {
     // Her PIN gönderiminin finally bloğu alanı boşaltır
     const gonderim = ekip.match(/finally \{[^}]*\}/g) ?? [];
     expect(gonderim.filter((b) => b.includes("setPin('')") && b.includes("setTekrar('')"))).toHaveLength(2);
+  });
+});
+
+describe('Uzaktan menü metinleri kasanın site bağına göre (DS-2, tasarım U-4)', () => {
+  const YASAK = /(^|[^\p{L}])(site|uygulama|web|laffogato)/iu;
+  it('siteye bağlı olmayan kasada site, uygulama, web sözü yok; menü panelden geliyorsa panelin yeri yazılır', () => {
+    for (const menuKipi of ['panel', 'karma', undefined] as const) {
+      const m = uzaktanMenuMetinleri({ laffogatoUrl: '', menuKipi });
+      expect(m.site).toBe(false);
+      for (const t of [m.kaynak, m.liste, m.bos, m.ekle]) expect(t).not.toMatch(YASAK);
+    }
+    expect(uzaktanMenuMetinleri({ laffogatoUrl: '', menuKipi: 'panel' }).kaynak).toContain('Asil yönetim panelinde');
+    expect(uzaktanMenuMetinleri({ laffogatoUrl: '', menuKipi: undefined }).kaynak).toBe('');
+  });
+
+  it('siteli kasada (Tuzla, Marina; eski kasa da laffogatoUrl gönderir) metinler bugünkü gibi', () => {
+    const m = uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi: undefined });
+    expect(m.kaynak).toBe("Siteden gelen ürünün adı, fiyatı, boyu, KDV’si ve kategorisi laffogato.net'in panelinde düzenlenir");
+    expect(m.ekle).toBe('Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir');
+    expect(m.bos).toContain('Kasada yalnız siteden gelen ürünler var');
   });
 });

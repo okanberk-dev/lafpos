@@ -83,7 +83,11 @@ export default function OverviewAdmin() {
   const can = useCan();
   const qc = useQueryClient();
   // Boyun ayardaki adı (Orta, Büyük): Raporlar ve Patron'daki gibi
-  const sizeLabels = useBoot().settings.sizeLabels;
+  const boot = useBoot();
+  const sizeLabels = boot.settings.sizeLabels;
+  // Site bağı olmayan kasada (DS-2, Ş-E9) site menüsü, online sipariş satırları ve Online karosu yok: o kasaya site
+  // siparişi düşmez. Online sipariş yine görünmüşse (bağ sonradan kalktı) karo kalır
+  const site = !!boot.integrations.laffogatoUrl;
   const live = useQuery({ queryKey: ['patron'], queryFn: () => get<PatronData>('/reports/patron'), refetchInterval: 60_000, enabled: can('patron.panel') });
   const sync = useQuery({ queryKey: ['sync', 'status'], queryFn: () => get<SyncStatus>('/sync/status'), refetchInterval: 60_000 });
   const backups = useQuery({ queryKey: ['admin', 'backups'], queryFn: () => get<{ files: { name: string; at: number }[] }>('/admin/backups'), enabled: can('ayar.yonet') });
@@ -141,12 +145,16 @@ export default function OverviewAdmin() {
           value: tl(d.discounts + d.complimentary),
           reference: `İptal edilen ${tl(d.voided)}`,
         },
-        {
-          key: 'online',
-          label: 'Online sipariş',
-          value: d.online.orders,
-          reference: d.online.orders ? `${tl(d.online.amount)} sitede ödendi` : 'Bugün sitede sipariş yok',
-        },
+        ...(site || d.online.orders
+          ? [
+              {
+                key: 'online',
+                label: 'Online sipariş',
+                value: d.online.orders,
+                reference: d.online.orders ? `${tl(d.online.amount)} sitede ödendi` : 'Bugün sitede sipariş yok',
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -182,28 +190,34 @@ export default function OverviewAdmin() {
   const lastWeek = hours.some((h) => (h.compare ?? 0) > 0);
   const lastBackup = backups.data?.files[0];
 
-  const health: { key: string; icon: ReactNode; label: string; tone: Tone; state: string; detail: string; to?: string }[] = s
+  type HealthRow = { key: string; icon: ReactNode; label: string; tone: Tone; state: string; detail: string; to?: string };
+  const health: HealthRow[] = s
     ? [
         ...(s.internet.configured ? [internetRow(s.internet)] : []),
-        {
-          key: 'menu',
-          icon: <Globe className="size-4" />,
-          to: integration,
-          label: 'Site menüsü',
-          tone: !s.menu.linked ? 'neutral' : s.menu.state?.lastError ? 'danger' : s.menu.state?.lastSuccessAt ? 'success' : 'neutral',
-          state: !s.menu.linked ? 'Kurulmadı' : s.menu.state?.lastError ? 'Hata' : s.menu.auto ? 'Otomatik' : 'Elle',
-          detail: !s.menu.linked ? 'Siteye istek gitmiyor' : (s.menu.state?.lastError ?? `Son eşitleme ${ago(s.menu.state?.lastSuccessAt)}`),
-        },
-        {
-          key: 'online',
-          icon: <ShoppingBag className="size-4" />,
-          to: integration,
-          label: 'Online siparişler',
-          // Çekim kapalıyken yeşil değil (sipariş kasaya düşmüyor): Yazarkasa'nın "Kapalı"sı gibi nötr
-          tone: !s.online.configured || !s.online.enabled ? 'neutral' : s.online.state?.lastError ? 'danger' : 'success',
-          state: !s.menu.linked ? 'Kurulmadı' : !s.online.configured ? 'Anahtar yok' : s.online.enabled ? 'Açık' : 'Kapalı',
-          detail: !s.menu.linked ? 'Site bağlantısı kurulmadı' : (s.online.state?.lastError ?? `Son kontrol ${ago(s.online.state?.lastSuccessAt)} · açık ${s.online.open}`),
-        },
+        // Site bağı yoksa iki satır da yok (DS-2): "Kurulmadı" demek kurulacak bir şey varmış gibi okunurdu
+        ...(s.menu.linked
+          ? ([
+              {
+                key: 'menu',
+                icon: <Globe className="size-4" />,
+                to: integration,
+                label: 'Site menüsü',
+                tone: s.menu.state?.lastError ? 'danger' : s.menu.state?.lastSuccessAt ? 'success' : 'neutral',
+                state: s.menu.state?.lastError ? 'Hata' : s.menu.auto ? 'Otomatik' : 'Elle',
+                detail: s.menu.state?.lastError ?? `Son eşitleme ${ago(s.menu.state?.lastSuccessAt)}`,
+              },
+              {
+                key: 'online',
+                icon: <ShoppingBag className="size-4" />,
+                to: integration,
+                label: 'Online siparişler',
+                // Çekim kapalıyken yeşil değil (sipariş kasaya düşmüyor): Yazarkasa'nın "Kapalı"sı gibi nötr
+                tone: !s.online.configured || !s.online.enabled ? 'neutral' : s.online.state?.lastError ? 'danger' : 'success',
+                state: !s.online.configured ? 'Anahtar yok' : s.online.enabled ? 'Açık' : 'Kapalı',
+                detail: s.online.state?.lastError ?? `Son kontrol ${ago(s.online.state?.lastSuccessAt)} · açık ${s.online.open}`,
+              },
+            ] satisfies HealthRow[])
+          : []),
         {
           key: 'lafmaliyet',
           icon: <PlugZap className="size-4" />,
@@ -293,7 +307,7 @@ export default function OverviewAdmin() {
       <div className="space-y-4">
         {/* Yeni kurulumda adım adım karşılama; bitince kaybolur */}
         <SetupCard />
-        {livePending ? <KpiStripSkeleton /> : cells.length > 0 && <KpiStrip cells={cells} />}
+        {livePending ? <KpiStripSkeleton count={site ? 5 : 4} /> : cells.length > 0 && <KpiStrip cells={cells} />}
         {liveFailed && <ErrorState className={CARD} title="Bugünün rakamları alınamadı" error={live.error} onRetry={() => void live.refetch()} retrying={live.isFetching} />}
 
         {/* Bilgisayarda solda grafik ve en çok satanlar, sağ sütunda dikkat isteyenler ve sistem sağlığı. Tablette grafik

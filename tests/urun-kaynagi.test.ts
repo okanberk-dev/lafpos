@@ -266,7 +266,7 @@ describe('ürünün nerede düzenlendiği (metin)', () => {
     expect(admin).not.toContain('sitede değişir (sitenin paneli)');
     expect(admin).not.toContain('(sitenin paneli)');
     expect(admin.match(/'synced_field'/g)!.length).toBeGreaterThanOrEqual(4);
-    expect(read('src/pages/kontrol/MenuDuzeni.tsx')).toContain('siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)');
+    expect(read('src/pages/kontrol/yardimci.ts')).toContain('siteUrunuDuzenlemeNotu(kip)');
     expect(read('src/pages/admin/MenuAdmin.tsx')).toContain("urunDuzenlemeYeri('laffogato', kip)");
   });
 });

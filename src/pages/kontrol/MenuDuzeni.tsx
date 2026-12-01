@@ -2,7 +2,6 @@ import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, RotateCcw, S
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { type KontrolGecmisi, type KontrolPaneli, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
 import { parseTL, tl, tlShort } from '@shared/money';
-import { siteUrunuDuzenlemeNotu } from '@shared/urun-kaynagi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
@@ -15,7 +14,7 @@ import { fold } from '@/lib/shell';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
-import { bekleyenNotu, boyUyarisi, fiyatGirdisi, gecisMetni, type GeriAlKarari, geriAlKarari, gizliUrunIsleri, type KasaUrunu, kasaUrunleri, kasaUrunuIsleri, kasaUrunuUygulanan, urunDuzenlemesi } from './yardimci';
+import { bekleyenNotu, boyUyarisi, fiyatGirdisi, gecisMetni, type GeriAlKarari, geriAlKarari, gizliUrunIsleri, type KasaUrunu, kasaUrunleri, kasaUrunuIsleri, kasaUrunuUygulanan, urunDuzenlemesi, uzaktanMenuMetinleri } from './yardimci';
 
 type Pencere = 'urun' | 'grup' | 'oge' | null;
 type Oge = { ad: string; fiyat: string };
@@ -68,6 +67,8 @@ export function MenuDuzeni({
   const gizli = boot.products.filter((p) => p.hidden && !p.isService);
   const kategoriler = useMemo(() => [...boot.categories].sort((a, b) => a.sort - b.sort), [boot.categories]);
   const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);
+  // Kasa siteye bağlı mı (kasanın özetindeki açılış verisi; DS-2, U-4): bağlı değilse metinde site, uygulama ve web yok
+  const metin = uzaktanMenuMetinleri(boot.integrations);
   const bekleyenUrun = useMemo(() => kasaUrunuIsleri(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
   const bekleyenGizli = useMemo(() => gizliUrunIsleri(bekleyenler, boot.products.filter((p) => p.hidden).map((p) => ({ id: p.id, ad: p.name }))), [bekleyenler, boot.products]);
   const [geriAlinan, setGeriAlinan] = useState<string | null>(null);
@@ -190,7 +191,7 @@ export function MenuDuzeni({
   const gizliNeden = [neden('urun.gorunum'), neden('urun.satis')].find((n) => n && n !== kapali);
 
   return (
-    <Card title="Menüyü düzenle" subtitle={`Kasaya uzaktan ürün ve seçenek ekleyin, kasada açılmış ürünün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır. ${siteUrunuDuzenlemeNotu(boot.integrations.menuKipi)}`}>
+    <Card title="Menüyü düzenle" subtitle={`Kasaya uzaktan ürün ve seçenek ekleyin, kasada açılmış ürünün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır.${metin.kaynak ? ` ${metin.kaynak}` : ''}`}>
       {kapali && <p className={`border-b border-[var(--admin-divider)] px-5 py-2.5 ${NEDEN}`}>{kapali}</p>}
       <div className="flex flex-wrap gap-2 px-5 py-4 max-sm:[&>*]:grow">
         <Button icon={<PackagePlus className="size-4" />} disabled={!!kapali} onClick={() => setPencere('urun')}>
@@ -210,7 +211,7 @@ export function MenuDuzeni({
           Yalnız kasada satılanlar ({kasaUrunu.length})
         </h4>
         <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NOT)}>
-          Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı
+          {metin.liste}
         </p>
         {satirNedeni && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{satirNedeni}</p>}
         {kasaUrunu.length > ARAMA_ESIGI && (
@@ -219,7 +220,9 @@ export function MenuDuzeni({
           </div>
         )}
         {kasaUrunu.length === 0 ? (
-          <p className={cn('px-5 py-3', NOT)}>Kasada yalnız siteden gelen ürünler var. Yalnız kasada satılacak ürünü (karaoke, etkinlik ücreti) Ürün ekle ile açın</p>
+          <p className={cn('px-5 py-3', NOT)}>
+            {metin.bos}
+          </p>
         ) : gorunenKasaUrunu.length === 0 ? (
           <p className={cn('px-5 py-3', NOT)}>“{q.trim()}” ile eşleşen kasa ürünü yok</p>
         ) : (
@@ -345,7 +348,7 @@ export function MenuDuzeni({
           </ul>
         </section>
       )}
-      <UrunEkle open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
+      <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
       {duzenlenen && <UrunDuzenlePenceresi key={duzenlenen.id} urun={duzenlenen} kategoriler={kategoriler} cevrimici={cevrimici} bekle={mesgul} onClose={() => setDuzenlenen(null)} onSave={(veri) => void duzenle(veri, duzenlenen.ad)} />}
       <GrupPenceresi
         open={pencere === 'grup' || pencere === 'oge'}
@@ -362,12 +365,15 @@ export function MenuDuzeni({
 }
 
 function UrunEkle({
+  altYazi,
   open,
   onClose,
   kategoriler,
   mesgul,
   onSave,
 }: {
+  /** Pencerenin alt yazısı (`uzaktanMenuMetinleri`: site bağına göre) */
+  altYazi: string;
   open: boolean;
   onClose: () => void;
   kategoriler: { id: string; name: string }[];
@@ -392,7 +398,7 @@ function UrunEkle({
       open={open}
       onClose={onClose}
       title="Ürün ekle"
-      subtitle="Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir"
+      subtitle={altYazi}
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button onClick={onClose}>Vazgeç</Button>

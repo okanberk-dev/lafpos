@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.5.1 (1 Aralık 2026)
+## 0.6.1 (1 Aralık 2026)
 
 - Eski kasa programının adı ve uyarıları ekranlardan kalktı: Raporlar'da ve AsilPOS Uzaktan'da AsilPOS'tan önceki günler
   sıradan geçmiş gün olarak görünür (gün ayrıntısında en çok "AsilPOS öncesi" yazar); "Tarih seç" ipucu, kaynak notları ve
@@ -12,6 +12,14 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   bölümü ve düğmesi de kalktı; geçmiş günler arka planda eskisi gibi iner. Geçmiş günlerin rakamları değişmedi.
   Daha önce yazılmış denetim kayıtlarındaki eski ad da Denetim kaydında "AsilPOS öncesi günler" diye görünür; Ürünler'de yalnız
   eski günlerden oluşan, ayı tam kapsamayan aralıkta "liste yok" yazılmaz, sessiz "—" görünür.
+
+## 0.6.0 (1 Aralık 2026)
+
+- Sitesi olmayan bir şubeye kurulan kasa L'Affogato'nun menüsü, masa planı ve karaokesi olmadan açılır: tek "Salon" ve 8
+  masa, menü Asil yönetim panelinden gelir; fişin altında site adresi yazmaz.
+- Siteye bağlı olmayan kasada online sipariş sekmesi ve karosu, masa QR'ı, site kartları ve sitenin sözü geçen ipuçları
+  görünmez (Genel bakış, Raporlar, Seçenekler, Ayarlar, Araçlar; AsilPOS Uzaktan'ın menü ekranı da). Tuzla ve Marina'da
+  hiçbir şey değişmez.
 
 ## 0.5.0 (1 Aralık 2026)
 
