@@ -56,7 +56,7 @@ beforeAll(async () => {
   const panelFetch = panel.fetch;
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.startsWith(BULUT)) {
+    if (new URL(url).origin === BULUT) {
       const body = JSON.parse(String(init?.body)) as { gz: string; menuSube?: unknown };
       itmeler.push({ ...('menuSube' in body ? { menuSube: body.menuSube } : {}), ozet: JSON.parse(gunzipSync(Buffer.from(body.gz, 'base64')).toString('utf8')) as { at: number } });
       return new Response(JSON.stringify(bulutYaniti), { status: 200, headers: { 'content-type': 'application/json' } });
