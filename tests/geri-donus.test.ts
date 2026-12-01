@@ -396,6 +396,24 @@ describe('güncelleyici: önceki sürüme dönüş (guncelle.mjs)', () => {
   });
 });
 
+describe('güncelleyici: meşgulken reddedilen dönüşün izi', () => {
+  it('iz bu dönüşün hedefini taşır (öncekinin derlemesi değil); olağan denetimin durumu ve iletisi değişmez', async () => {
+    const { nextStatus } = await load('guncelle.mjs');
+    const now = Date.parse('2026-12-01T22:00:00.000Z');
+    const acik = nextStatus(null, { type: 'acilis', kurulu: { surum: '0.5.0', build: KURULU }, mode: 'otomatik', now: now - 60_000 });
+    // Önceki bir dönüşün izi duruyor; olağan denetim yeni sürümü indirmiş, gün sonunu bekliyor
+    const p = { ...acik, durum: 'bekliyor', yeni: { surum: '0.6.0', build: YENI }, mesaj: 'Yeni sürüm indirildi; gün kapalıyken kurulacak', donus: { build: 1_795_000_000, surum: '0.3.0', at: '2026-11-20T22:00:00.000Z', durum: 'tamam', mesaj: '' } };
+    const s = nextStatus(p, { type: 'donus-red', mesaj: 'Güncelleyici şu an başka bir işte; birkaç dakika sonra yeniden deneyin', now, hedef: { build: HEDEF, surum: '0.4.1' }, mesgul: true });
+    expect(s).toMatchObject({
+      durum: 'bekliyor',
+      yeni: { build: YENI },
+      mesaj: 'Yeni sürüm indirildi; gün kapalıyken kurulacak',
+      sonHata: { mesaj: expect.stringMatching(/başka bir işte/) },
+      donus: { build: HEDEF, surum: '0.4.1', at: new Date(now).toISOString(), durum: 'reddedildi', mesaj: expect.stringMatching(/başka bir işte/) },
+    });
+  });
+});
+
 describe('güncelleyici: indirilmiş sürüm ve sabitleme', () => {
   it('gün açıkken indirilip bekleyen sürüm, bu arada sürüm sabitlenirse gün kapanınca kurulmaz', async () => {
     const t = await setup({ kanal: YENI, dayOpen: true });

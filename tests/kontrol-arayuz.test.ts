@@ -25,6 +25,7 @@ import {
   adHatasi,
   bekleyenHaritasi,
   bekleyenNotu,
+  donusKasaAdi,
   boyUyarisi,
   fiyatGirdisi,
   gecisMetni,
@@ -187,6 +188,16 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     expect(siraMetni('gun.sonu', false)).toEqual({ ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` });
     expect(siraMetni('gun.sonu', false).metin).toContain('30 dakika');
     expect(siraMetni('ayar.servis', false)).toEqual({ ton: 'warn', metin: 'Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; 24 saat içinde ulaşmazsa uygulanmaz' });
+  });
+  it('önceki sürüme dönüşün onayı şubeyi adıyla söyler (Tuzla ve Marina aynı panelde)', () => {
+    expect(donusKasaAdi('Tuzla Marina', '0.5.0')).toBe('Tuzla Marina kasası (0.5.0)');
+    expect(donusKasaAdi('Tuzla Köşk', null)).toBe('Tuzla Köşk kasası (sürüm bilinmiyor)');
+    expect(donusKasaAdi('  ', '0.5.0')).toBe('Bu şubenin kasası (0.5.0)');
+    expect(donusKasaAdi(undefined, undefined, false)).toBe('Bu şubenin kasası');
+    // Sekme şubenin adını alır (KontrolPage'in kasa kartındaki etiketi) ve onaya verir
+    const sekme = readFileSync(join(__dirname, '../src/pages/kontrol/KasaSekmesi.tsx'), 'utf8');
+    expect(sekme).toMatch(/donusOnayi\(s, donusKasaAdi\(dukkan,|const kasaAdi = donusKasaAdi\(dukkan,/);
+    expect(readFileSync(join(__dirname, '../src/pages/kontrol/KontrolPage.tsx'), 'utf8')).toMatch(/geriAl, dukkan \}/);
   });
   it('arayüz bulutun kuralından gevşek değil: açık düğme her zaman uyeYapabilir', () => {
     for (const rol of UYE_ROLLERI)

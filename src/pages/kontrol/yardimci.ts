@@ -582,3 +582,12 @@ export function sonGirisMetni(at: number | null, simdi: number): string {
   if (sa < 24) return `Son giriş yaklaşık ${sa} sa önce`;
   return `Son giriş ${fmtDateTime(at)} sularında`;
 }
+
+/**
+ * Önceki sürüme dönüşün onay penceresinde kasanın adı (GERİ1): şube adıyla ("Marina kasası (0.5.0)"); Tuzla ve Marina aynı
+ * paneldeyken yanlış şube geri dönmesin. Şube adı yoksa "Bu şubenin kasası"
+ */
+export function donusKasaAdi(dukkan: string | null | undefined, surum: string | null | undefined, kasaVar = true): string {
+  const ad = dukkan?.trim() ? `${dukkan.trim()} kasası` : 'Bu şubenin kasası';
+  return kasaVar ? `${ad} (${surum ?? 'sürüm bilinmiyor'})` : ad;
+}

@@ -16,7 +16,7 @@ import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
-import { dbGocSonu, nabizSonrasi } from './surum-donusu';
+import { bekleyenDonusuBirak, dbGocSonu, nabizSonrasi } from './surum-donusu';
 import { readSabit } from '../lib/surum';
 import { underBekci } from './yedek';
 
@@ -373,6 +373,8 @@ export async function merkezBeat(now = Date.now(), ek = false): Promise<boolean>
   const inst = installedVersion();
   let again = false;
   try {
+    // Süresi dolmuş önceki sürüme dönüş nabızdan önce bırakılır: nabız kalkmış sabitlemeyi Merkez'e taşımasın (GERİ1)
+    bekleyenDonusuBirak(now);
     if (!me.registered) {
       // Kayıt kafenin ortak anahtarıyla imzalı (dışarıdan kimse kurulum açamaz); kurulumun kendi anahtarı içinde
       const res = await kafeFetch(env.cloudSecret, 'POST', new URL('/api/merkez/kayit', env.merkezUrl), { id: me.id, anahtar: me.key, surum: inst.version, build: inst.build, kurulus: me.createdAt, ...kayitSube() }, 8000);

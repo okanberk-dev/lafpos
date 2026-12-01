@@ -279,3 +279,77 @@ describe('Uzaktan: surum.donus komutu', () => {
     mkdirSync(join(dataDir(), 'guncelleme'), { recursive: true });
   });
 });
+
+describe('bekleyen dönüşün süresi ve güncelleyicinin reddi', () => {
+  const bekle = async (at: number) => {
+    const { _test } = await import('../server/sync/surum-donusu');
+    const { setSyncState } = await import('../server/lib/settings');
+    const { writeSabit } = await import('../server/lib/surum');
+    writeSabit({ build: HEDEF, surum: '0.4.1', at, kim: 'Patron', neden: 'fiş', donus: true });
+    setSyncState(_test.BEKLEYEN, { build: HEDEF, surum: '0.4.1', sabitAt: at, at });
+  };
+  const bekleyen = async () => {
+    const { _test } = await import('../server/sync/surum-donusu');
+    return (await import('../server/lib/settings')).getSyncState(_test.BEKLEYEN) ?? null;
+  };
+  const kayitlar = async () => (await h.ok<{ message: string }[]>('patron', 'GET', '/admin/audit?limit=50')).map((a) => a.message);
+
+  it('Merkez onayı 30 dakikadan sonra gelirse dönüş başlamaz: istek yazılmaz, sabitleme kalkar, kayda düşer', async () => {
+    const { nabizSonrasi } = await import('../server/sync/surum-donusu');
+    rmSync(istekFile(), { force: true });
+    const eski = Date.now() - 3 * 3600_000;
+    await bekle(eski);
+    // İnternet saatler sonra döndü: ilk nabzın yanıtı sabitlemeyi geri söylüyor
+    expect(nabizSonrasi({ sabit: { build: HEDEF, at: eski }, sabitKaldirildi: null }, Date.now())).toBe(false);
+    expect(istek()).toBeNull();
+    expect(sabit()).toBeNull();
+    expect(await bekleyen()).toBeNull();
+    expect((await kayitlar()).some((m) => m.startsWith(`Önceki sürüme dönüş (0.4.1 (${HEDEF})) başlamadı: Merkez sabitlemeyi 30 dakikada almadı`) && m.endsWith('sabitleme kaldırıldı'))).toBe(true);
+    // Süresi içinde gelen onay dönüşü başlatır
+    const yeni = Date.now();
+    await bekle(yeni);
+    expect(nabizSonrasi({ sabit: { build: HEDEF, at: yeni }, sabitKaldirildi: null }, yeni + 60_000)).toBe(true);
+    expect(istek()).toMatchObject({ by: 'donus', donus: { build: HEDEF } });
+    rmSync(istekFile(), { force: true });
+    rmSync(sabitFile(), { force: true });
+  });
+
+  it('internet yokken de süre dolar (dakikalık tik, nabız yok); ekran süresi dolmuş beklemeyi "bekliyor" göstermez', async () => {
+    const { donusTiki } = await import('../server/sync/surum-donusu');
+    await unut();
+    await bekle(Date.now() - 31 * 60_000);
+    const r = await h.ok<{ bekleyen: unknown; sabit: unknown }>('patron', 'GET', '/admin/guncelleme/surumler');
+    expect(r).toMatchObject({ bekleyen: null, sabit: null });
+    expect(sabit()).toBeNull();
+    await bekle(Date.now() - 31 * 60_000);
+    donusTiki();
+    expect(await bekleyen()).toBeNull();
+    expect(sabit()).toBeNull();
+    expect(istek()).toBeNull();
+    // Süresi dolmamış bekleme tikte kalır
+    await bekle(Date.now() - 60_000);
+    donusTiki();
+    expect(await bekleyen()).not.toBeNull();
+    expect(sabit()).toMatchObject({ build: HEDEF });
+    // "Sabitlemeyi kaldır" beklemeyi de bırakır
+    await h.ok('patron', 'POST', '/admin/guncelleme/sabit', { sabit: false });
+    expect(await bekleyen()).toBeNull();
+    expect(sabit()).toBeNull();
+  });
+
+  it('güncelleyicinin sunucuyu durdurmadan reddettiği dönüş sunucu yeniden açılmadan kayda düşer (bir kez)', async () => {
+    const { donusTiki } = await import('../server/sync/surum-donusu');
+    const durumFile = join(dataDir(), 'guncelleme', 'durum.json');
+    mkdirSync(join(dataDir(), 'guncelleme'), { recursive: true });
+    const mesaj = 'Gün açık: önceki sürüme dönüş gün sonundan sonra yapılır';
+    writeFileSync(durumFile, JSON.stringify({ durum: 'guncel', mesaj: `Önceki sürüme dönülmedi: ${mesaj}`, donus: { build: HEDEF, surum: '0.4.1', at: new Date().toISOString(), durum: 'reddedildi', mesaj } }));
+    try {
+      donusTiki();
+      donusTiki();
+      const satir = `Önceki sürüme dönüş (0.4.1 (${HEDEF})) yapılmadı: ${mesaj}. Kurulu sürüm çalışıyor, sabitleme kaldırıldı`;
+      expect((await kayitlar()).filter((m) => m === satir)).toHaveLength(1);
+    } finally {
+      rmSync(durumFile, { force: true });
+    }
+  });
+});

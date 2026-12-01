@@ -119,6 +119,8 @@ export interface DonusSecenegi extends SurumKaydi {
 /** Ekranın listesi: kanalın sürümleri, her biri için denetimler (kurulu ve daha yeni sürümler de görünür, düğmesiz) */
 export async function donusSecenekleri(merkez: boolean, now = Date.now()) {
   const liste = await surumListesi(now);
+  // Süresi dolmuş bekleme "bekliyor" görünmesin (düğmeler kapalı kalırdı): bırakılır, sabitleme kalkar
+  bekleyenDonusuBirak(now);
   const kasa = donusKasasi(merkez);
   const surumler: DonusSecenegi[] = liste.surumler.map((s) => {
     const denetimler = donusDenetimleri(s, kasa, liste.gocler);
@@ -137,6 +139,28 @@ function bekleyen(): BekleyenDonus | null {
   return getSyncState<BekleyenDonus>(BEKLEYEN) ?? null;
 }
 const bekleyeniSil = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
+
+/**
+ * Merkez'in onayını 30 dakikada almayan dönüş bırakılır: bekleme silinir, dönüşün sabitlemesi kalkar, kayda yazılır.
+ * Nabzın başarısına bağlı değildir (internet yokken de çalışır): dakikalık tik (server/jobs.ts), nabızdan önce ve sonra,
+ * ekranın listesi ve açılış çağırır; Merkez'in geç gelen onayı süresi dolmuş dönüşü başlatmaz. Kasanın saati geri
+ * alındıysa (bekleme ileride görünür) de süre dolmuş sayılır. Dönüş: bırakıldı mı
+ */
+export function bekleyenDonusuBirak(now = Date.now()): boolean {
+  const b = bekleyen();
+  if (!b || Math.abs(now - b.at) < BEKLEME_MS) return false;
+  bekleyeniSil();
+  const s = readSabit();
+  const sabitKalkti = !!s && s.at === b.sabitAt;
+  if (sabitKalkti) clearSabit();
+  kayit({
+    action: 'guncelleme',
+    entity: 'surum',
+    message: `Önceki sürüme dönüş (${surumAdi(b)}) başlamadı: Merkez sabitlemeyi 30 dakikada almadı (internet yok olabilir)${sabitKalkti ? '; sabitleme kaldırıldı' : ''}`,
+  });
+  new Effects().emit({ topic: 'settings', kind: 'guncelleme', message: 'Önceki sürüme dönüş başlamadı' }).flush();
+  return true;
+}
 
 export interface DonusIstegi {
   build: number;
@@ -158,8 +182,9 @@ export async function onceSurumeDon(r: DonusIstegi, now = Date.now()): Promise<{
   if (!underBekci()) throw new HttpError(409, 'Önceki sürüme dönüş yalnız Windows kurulumunda yapılır; bu sunucu elle güncellenir', 'not_installed');
   const neden = r.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK);
   if (!neden) throw new HttpError(400, 'Dönüşün nedenini yazın', 'bad_body');
+  bekleyenDonusuBirak(now);
   const b = bekleyen();
-  if (b && now - b.at < BEKLEME_MS) throw new HttpError(409, `${surumAdi(b)} sürümüne dönüş zaten bekliyor`, 'donus_bekliyor');
+  if (b) throw new HttpError(409, `${surumAdi(b)} sürümüne dönüş zaten bekliyor`, 'donus_bekliyor');
   const durum = readUpdateStatus();
   if (durum?.durum === 'indiriliyor' || durum?.durum === 'kuruluyor') throw new HttpError(409, 'Güncelleyici şu an bir sürüm indiriyor ya da kuruyor; bitince yeniden deneyin', 'busy');
   const liste = await surumListesi(now);
@@ -200,7 +225,7 @@ export async function onceSurumeDon(r: DonusIstegi, now = Date.now()): Promise<{
 /**
  * Merkez nabzının yanıtından sonra (server/sync/merkez.ts): Uzaktan sabitlemeyi kaldırdıysa (`sabitKaldirildi` bu
  * sabitlemenin anı) kasada da kalkar; bekleyen dönüş varsa ve Merkez sabitlemeyi aldıysa güncelleyiciye istek yazılır,
- * 30 dakikada alınmadıysa dönüş bırakılır. Dönüş: istek yazıldı mı
+ * 30 dakikada alınmadıysa (onay gelse de) dönüş bırakılır. Dönüş: istek yazıldı mı
  */
 export function nabizSonrasi(yanit: { sabit: { build: number; at: number } | null; sabitKaldirildi: number | null } | null, now = Date.now()): boolean {
   const s = readSabit();
@@ -210,6 +235,8 @@ export function nabizSonrasi(yanit: { sabit: { build: number; at: number } | nul
     kayit({ action: 'guncelleme', entity: 'surum', message: `Sürüm sabitlemesi AsilPOS Uzaktan'dan kaldırıldı (${surumAdi(s)}); otomatik güncelleme yeniden açık` });
     return false;
   }
+  // Süre onaydan önce: saatler sonra gelen onay (internet geç döndü) kimse beklemezken dönüşü başlatmaz
+  if (bekleyenDonusuBirak(now)) return false;
   const b = bekleyen();
   if (!b) return false;
   if (!s || s.at !== b.sabitAt) {
@@ -222,11 +249,6 @@ export function nabizSonrasi(yanit: { sabit: { build: number; at: number } | nul
     writeUpdateRequest({ at: now, by: 'donus', simdi: false, donus: { build: b.build, surum: b.surum } });
     new Effects().emit({ topic: 'settings', kind: 'guncelleme', message: 'Önceki sürüme dönülüyor' }).flush();
     return true;
-  }
-  if (now - b.at >= BEKLEME_MS) {
-    bekleyeniSil();
-    clearSabit();
-    kayit({ action: 'guncelleme', entity: 'surum', message: `Önceki sürüme dönüş (${surumAdi(b)}) başlamadı: Merkez sabitlemeyi 30 dakikada almadı (internet yok olabilir); sabitleme kaldırıldı` });
   }
   return false;
 }
@@ -254,17 +276,36 @@ export function sabitlemeDegistir(r: { sabit: boolean; neden: string; kim: strin
 }
 
 /**
- * Sunucu açılınca (server/index.ts): (1) dönüşün sonucu kayda (başarısız ya da reddedilen dönüş: kurulu sürüm yeniden
- * açıldı; başarılı dönüşü eski sürüm kaydedemez, kaydı istek anında yazıldı); (2) kalmış sabitleme: sabitlenen derlemeden
- * yeni bir sürüm, sabitlemeden SONRA kuruldu (sabitlemeyi bilmeyen eski sürümde "Şimdi güncelle"): sabitleme kalkar.
+ * Güncelleyicinin yapmadığı dönüş kayda (durum.json'daki `donus` izi `basarisiz` ya da `reddedildi`; her iz bir kez).
+ * Güncelleyici sunucuyu durdurmadan reddettiği dönüşte (gün açık, liste yok, kip engeli, meşgul) sunucu yeniden açılmaz:
+ * bu yüzden açılışta değil yalnız, dakikalık tikte de (server/jobs.ts; yerel dosya okuması, ağ isteği yok) bakılır.
+ * Dönüş: okunan durum
  */
-export function acilistaDonus() {
+export function donusSonucunuKaydet() {
   const durum = readUpdateStatus();
   const d = durum?.donus;
   if (d && (d.durum === 'basarisiz' || d.durum === 'reddedildi') && getSyncState<string>(KAYITLI_SONUC) !== `${d.build}:${d.at}`) {
     setSyncState(KAYITLI_SONUC, `${d.build}:${d.at}`);
     kayit({ action: 'guncelleme', entity: 'surum', message: `Önceki sürüme dönüş (${surumAdi(d)}) yapılmadı: ${d.mesaj || 'kurulamadı'}. Kurulu sürüm çalışıyor, sabitleme kaldırıldı` });
+    new Effects().emit({ topic: 'settings', kind: 'guncelleme', message: 'Önceki sürüme dönülmedi' }).flush();
   }
+  return durum;
+}
+
+/** Dakikalık tik (server/jobs.ts): dönüşün sonucu kayda, süresi dolan bekleme bırakılır. Ağ isteği yok */
+export function donusTiki(now = Date.now()) {
+  donusSonucunuKaydet();
+  bekleyenDonusuBirak(now);
+}
+
+/**
+ * Sunucu açılınca (server/index.ts): (1) dönüşün sonucu kayda (başarısız ya da reddedilen dönüş: kurulu sürüm yeniden
+ * açıldı; başarılı dönüşü eski sürüm kaydedemez, kaydı istek anında yazıldı); (2) kalmış sabitleme: sabitlenen derlemeden
+ * yeni bir sürüm, sabitlemeden SONRA kuruldu (sabitlemeyi bilmeyen eski sürümde "Şimdi güncelle"): sabitleme kalkar.
+ */
+export function acilistaDonus(now = Date.now()) {
+  const durum = donusSonucunuKaydet();
+  bekleyenDonusuBirak(now);
   const s = readSabit();
   const kurulu = installedVersion().build;
   const sonKurulum = durum?.sonKurulum ? Date.parse(durum.sonKurulum) : NaN;

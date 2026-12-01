@@ -30,6 +30,8 @@ export interface SekmeProps {
    * edilemeyenler (kasa almış, teslim payında ya da artık kuyrukta değil); öteki hata fırlatır
    */
   geriAl: (komutlar: KontrolGecmisi[]) => Promise<KontrolGecmisi[]>;
+  /** Seçili şubenin adı (kasa kartındaki etiket); onay pencereleri hangi şubeye gittiğini söyler */
+  dukkan?: string;
 }
 
 /** Kartın satır ayracı ve iç payı (MerkezPage satırlarıyla aynı) */

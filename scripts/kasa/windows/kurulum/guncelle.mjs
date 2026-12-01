@@ -364,7 +364,8 @@ const label = (x) => (x ? `${x.surum} (${x.build})` : '');
  * kuruldu {kurulu, now} · geri-dondu {yeni, neden, now} · hata {mesaj, now} · mod {mode} · istek {simdi, now} ·
  * kip-engeli {yeni, kipler} (indirilen sürüm kasanın menü kipini bilmiyor; kontrol'de de `kipEngeli`) ·
  * kurulum {uyari} (kök dosyalar ya da kısayollar yenilenemedi: kurulum-yenile.mjs; null: sorun yok) ·
- * donus {hedef, now} (önceki sürüme dönüş başladı) · donus-red {mesaj, now} (dönülmedi; kurulu sürüm çalışıyor). `kuruldu` ve
+ * donus {hedef, now} (önceki sürüme dönüş başladı) · donus-red {mesaj, now, hedef?, mesgul?} (dönülmedi; kurulu sürüm
+ * çalışıyor; `mesgul`: dönüş hiç başlamadı, iz `hedef`le yazılır). `kuruldu` ve
  * `geri-dondu` dönüşte `donus: true` taşır; `kontrol` sabitlemede `sabit` ({build, surum}).
  * `donus` alanı son dönüşün izi: {build, surum, at, durum: suruyor | tamam | basarisiz | reddedildi, mesaj}
  */
@@ -442,6 +443,11 @@ export function nextStatus(prev, ev) {
       };
     case 'donus-red': {
       const mesaj = String(ev.mesaj ?? '').slice(0, 300);
+      // Güncelleyici meşgulken dönüş hiç başlamadı (`donus` olayı yok): iz bu dönüşün hedefiyle yazılır (öncekinin izi
+      // taşınmaz), olağan denetimin durumu ve iletisi değişmez
+      if (ev.mesgul && ev.hedef) {
+        return { ...p, sonHata: { mesaj, at: iso(ev.now) }, donus: { build: ev.hedef.build, surum: ev.hedef.surum, at: iso(ev.now), durum: 'reddedildi', mesaj } };
+      }
       return {
         ...p,
         durum: p.durum === 'indiriliyor' || p.durum === 'kuruluyor' ? 'guncel' : p.durum,
@@ -1083,7 +1089,7 @@ export function createUpdater(deps) {
     for (let i = 0; busy && i < 120; i++) await sleep(1000);
     if (busy) {
       clearSabit(deps.home, build);
-      set({ type: 'donus-red', mesaj: 'Güncelleyici şu an başka bir işte; birkaç dakika sonra yeniden deneyin', now: now() });
+      set({ type: 'donus-red', mesaj: 'Güncelleyici şu an başka bir işte; birkaç dakika sonra yeniden deneyin', now: now(), hedef, mesgul: true });
       return;
     }
     busy = true;

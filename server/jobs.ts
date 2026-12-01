@@ -29,6 +29,7 @@ import { runMenuSync } from './sync/menu-sync';
 import { type PriceTiming, priceInstant } from './sync/laffogato-menu';
 import { startCloudSync } from './sync/cloud';
 import { startMerkez } from './sync/merkez';
+import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
 import { afterDeviceEod, closingNoticeTick, startNotices } from './sync/bildirim';
 import { afterDailyBackup } from './sync/yedek';
@@ -436,6 +437,17 @@ export function startJobs() {
     }, 5 * 60_000),
   );
   timers.push(setInterval(backupTick, 60 * 60_000));
+  // Önceki sürüme dönüş (GERİ1): güncelleyicinin yapmadığı dönüş hemen kayda, Merkez onayını 30 dakikada almayan bekleme
+  // bırakılır (internet yokken de). Yerel dosya ve veritabanı okuması; ağ isteği yok
+  timers.push(
+    setInterval(() => {
+      try {
+        donusTiki();
+      } catch (e) {
+        console.error('[güncelleme] önceki sürüme dönüş', e);
+      }
+    }, 60_000),
+  );
   bus.on('event', onJobEvent);
 }
 

@@ -2339,7 +2339,9 @@ donus: {build, surum}}`). Reddin kodu `donus_<denetim>` (`donus_gun`, `donus_goc
 Merkez'in derlemesini üst sınır sayar, `merkezCap`). Bu yüzden istek ancak Merkez sabitlemeyi aldıktan sonra yazılır: kasa
 nabızda `sabit` gönderir, yanıt `sabit: {build, at}` ile geri söyler (`nabizSonrasi`). Kasadaki düğme bir nabzı öne alır
 (yeni düzenli istek yok); onay gelmezse dönüş bekler (`sync_state` › `guncelleme.donus`) ve 30 dakikada bırakılır, sabitleme
-kalkar. Merkez'e bağlı olmayan kasada istek hemen yazılır.
+kalkar (`bekleyenDonusuBirak`). Süre nabzın başarısına bağlı değildir: dakikalık tik (`server/jobs.ts` `donusTiki`; yerel
+okuma, ağ isteği yok), nabızdan önce ve sonra, ekranın listesi ve açılış bakar; süre onaydan önce denetlenir, internet saatler
+sonra dönünce gelen onay dönüşü başlatmaz. Merkez'e bağlı olmayan kasada istek hemen yazılır.
 
 **Güncelleyici** (`guncelle.mjs` `rollback`): kanalın `surumler.json`'undan hedefi bulur (aynı host, manifest doğrulaması),
 kurmadan hemen önce yeniden bakar: hedef kurulu derlemeden eski, MO-51a kip engeli yok, gün kapalı ve banka gün sonu
@@ -2347,8 +2349,10 @@ sürmüyor. Sonra olağan yol: yükü indirir ve doğrular (Node ve better-sqlit
 veritabanının kopyası (`<önek>guncelleme-<build>-…db`), `app` ↔ `app.eski`, deneme (60 sn'de `/api/health` hedef derlemeyi
 söylemeli), başarıda 75 koduyla yeni (eski) sürümle açılış. Dönüş kurulmazsa (gün bu arada açıldı, yedek ya da dosya
 değişimi olmadı, dönülen sürüm açılmadı) kurulu sürüm çalışır, sabitleme kalkar, neden durumda: `durum.json` `donus`
-`{build, surum, at, durum: suruyor | tamam | basarisiz | reddedildi, mesaj}`; sunucu yeniden açılınca yapılmayan dönüşü
-denetim kaydına yazar (`acilistaDonus`). Dönülen eski derleme `basarisiz` listesine yazılmaz.
+`{build, surum, at, durum: suruyor | tamam | basarisiz | reddedildi, mesaj}` (güncelleyici meşgulken reddedilen dönüşün izi
+de o dönüşün hedefini taşır). Sunucu yapılmayan dönüşü denetim kaydına bir kez yazar (`donusSonucunuKaydet`): açılışta ve
+dakikalık tikte; güncelleyici sunucuyu durdurmadan reddettiğinde (gün açık, liste yok, kip engeli, meşgul) kayıt sunucunun
+yeniden açılmasını beklemez. Dönülen eski derleme `basarisiz` listesine yazılmaz.
 
 **Sabitleme:** güncelleyici (0.5.0 ve sonrası) sabitlenen derlemeden yenisini kurmaz, "Şimdi güncelle" de (sunucu 409
 `sabit`); durum "Sabit sürüm: 0.4.1; yeni sürüm … sabitleme kaldırılınca kurulur". Kasada "Sürümü sabitle" (kurulu sürüm) ve

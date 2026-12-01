@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { gunSonuNedeni, iptalNedeni, kasaCevrimici, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { donusKasaAdi, gunSonuNedeni, iptalNedeni, kasaCevrimici, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 
 /**
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
@@ -20,7 +20,7 @@ import { gunSonuNedeni, iptalNedeni, kasaCevrimici, niyetKilidi, sonNiyet, sonNi
  * görünür, kasa uygulayınca özet yeni modu getirir. Bekleyen isteği geri almak için kasadaki mod yeniden seçilir (son niyet:
  * kasaya gitmemiş istek iptal edilir, gitmişse ters istek kuyruğa girer); bekleyen gün sonu kartındaki Geri al'la çekilir
  */
-export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl }: SekmeProps) {
+export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
   const qc = useQueryClient();
@@ -122,7 +122,8 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   const donusNedeni = neden('surum.donus') ?? (kasaCevrimici(panel.kasa?.sonGorulme, now) ? null : 'Kasa şu an çevrimdışı: önceki sürüme dönüş yalnız kasa bağlıyken istenir');
   const bekleyenDonus = panel.bekleyen.find((b) => b.tur === 'surum.donus' && !iptalNedeni(panel, b));
   const sureDon = async (s: SurumSecenegi) => {
-    const kasaAdi = panel.kasa ? `Bu şubenin kasası (${panel.kasa.surum ?? 'sürüm bilinmiyor'})` : 'Bu şubenin kasası';
+    // Onay penceresi şubeyi adıyla söyler (Tuzla ve Marina aynı panelde: yanlış şube geri dönmesin)
+    const kasaAdi = donusKasaAdi(dukkan, panel.kasa?.surum, !!panel.kasa);
     const nedenMetni = await donusOnayi(s, kasaAdi);
     if (!nedenMetni) return;
     setBekle(true);
