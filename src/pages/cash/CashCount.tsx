@@ -177,14 +177,30 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
  * ve metin elle almayı söyler. Token (Tuzla) bağlıyken açıklama Beko'nun banka gün sonu slibini adıyla söyler. Kör sayımda
  * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri"
  */
-export function SlipCounts({ summary, value, onChange, title = 'Diğer ödeme türleri' }: { summary: ZSummary | null; value: CountResult; onChange: (v: CountResult) => void; title?: string }) {
+export function SlipCounts({
+  summary,
+  value,
+  onChange,
+  title = 'Diğer ödeme türleri',
+  autoEod,
+}: {
+  summary: ZSummary | null;
+  value: CountResult;
+  onChange: (v: CountResult) => void;
+  title?: string;
+  /**
+   * Pavo gün sonu kararı: true kendiliğinden alır, false almaz, null bilinmiyor (eski sunucu: kart satırı görünür, iddia
+   * yok). Verilmezse (geçmiş günün föyü) eski davranış: açılış verisi bugünün kararıdır, geçmiş güne uygulanmaz
+   */
+  autoEod?: boolean | null;
+}) {
   const boot = useBoot();
   const blind = !summary;
   const provider = boot.integrations.okc.provider;
   const pavo = provider === 'pavo';
   // Kart satırını gizleyen ve "Pavo alacak" diyen yalnız sunucunun kararı: gün sonu gerçekten kendiliğinden gidecek
-  const pavoAuto = pavo && boot.integrations.okc.autoEod === true;
-  const pavoManual = pavo && !pavoAuto;
+  const pavoAuto = pavo && (autoEod === undefined || autoEod === true);
+  const pavoManual = pavo && autoEod === false;
   // Tuzla (Token kablolu Beko): kart toplamı Beko'nun banka gün sonu slibinden (sahibin isteği, 30 Kasım 2026)
   const beko = provider === 'tokenkablo' || provider === 'tokenx';
   const cardIds = new Set(boot.paymentMethods.filter((m) => m.zField === 'card').map((m) => m.id));

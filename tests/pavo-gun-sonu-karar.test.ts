@@ -124,18 +124,18 @@ describe('açılış verisi: gün kapanınca Pavo gün sonunu alacak mı', () =>
 });
 
 describe('kapanış ekranı: karar neye bağlı', () => {
-  const render = async (okcPatch: Record<string, unknown>) => {
+  const render = async (okcPatch: Record<string, unknown>, props: Record<string, unknown> = {}) => {
     const { SlipCounts } = (await load('src/pages/cash/CashCount.tsx')) as { SlipCounts: FC<Record<string, unknown>> };
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     const qc = new QueryClient();
     qc.setQueryData(['bootstrap'], { ...h.boot, integrations: { ...h.boot.integrations, okc: { ...h.boot.integrations.okc, ...okcPatch } } });
-    return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(SlipCounts, { summary: null, value: emptyCount(), onChange: () => {} })));
+    return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(SlipCounts, { summary: null, value: emptyCount(), onChange: () => {}, ...props })));
   };
   const card = () => h.boot.paymentMethods.find((m) => m.zField === 'card')!;
 
   it('autoEod true: bugünkü gibi (kart satırı yok, "Pavo kendisi alır")', async () => {
     const { PAVO_CARD_TEXT, PAVO_MANUAL_TEXT } = await load('src/pages/cash/CashCount.tsx');
-    const html = await render({ provider: 'pavo', autoEod: true });
+    const html = await render({ provider: 'pavo', autoEod: true }, { autoEod: true });
     expect(html).toContain(PAVO_CARD_TEXT);
     expect(html).not.toContain(PAVO_MANUAL_TEXT);
     expect(html).not.toContain(`${card().name} slip tutarı`);
@@ -143,7 +143,7 @@ describe('kapanış ekranı: karar neye bağlı', () => {
 
   it('autoEod false: kart satırı görünür, elle alın metni ve neden; "kendisi alır" yok', async () => {
     const { PAVO_CARD_TEXT, PAVO_MANUAL_TEXT } = await load('src/pages/cash/CashCount.tsx');
-    const html = await render({ provider: 'pavo', autoEod: false, autoEodReason: 'Cihaz eşleştirilmemiş' });
+    const html = await render({ provider: 'pavo', autoEod: false, autoEodReason: 'Cihaz eşleştirilmemiş' }, { autoEod: false });
     expect(html).toContain(`${card().name} slip tutarı`);
     expect(html).toContain(PAVO_MANUAL_TEXT);
     expect(html).toContain('Cihaz eşleştirilmemiş');
@@ -152,11 +152,22 @@ describe('kapanış ekranı: karar neye bağlı', () => {
     expect(PAVO_MANUAL_TEXT).toBe('Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle alın ve slibi yazın');
   });
 
-  it('karar yok (eski sunucu): kart satırı görünür, hiçbir şey gizlenmez', async () => {
-    const { PAVO_CARD_TEXT } = await load('src/pages/cash/CashCount.tsx');
-    const html = await render({ provider: 'pavo' });
+  it('karar yok (eski sunucu, autoEod null): kart satırı görünür, "almayacak" iddiası ve "kendisi alır" yok', async () => {
+    const { PAVO_CARD_TEXT, PAVO_MANUAL_TEXT } = await load('src/pages/cash/CashCount.tsx');
+    const html = await render({ provider: 'pavo' }, { autoEod: null });
     expect(html).toContain(`${card().name} slip tutarı`);
     expect(html).not.toContain(PAVO_CARD_TEXT);
+    expect(html).not.toContain(PAVO_MANUAL_TEXT);
+  });
+
+  it('geçmiş günün föyü (autoEod verilmez): bugünün kararı uygulanmaz, eski davranış; elle alın denmez', async () => {
+    const { PAVO_CARD_TEXT, PAVO_MANUAL_TEXT } = await load('src/pages/cash/CashCount.tsx');
+    for (const patch of [{ provider: 'pavo' }, { provider: 'pavo', autoEod: false, autoEodReason: 'Cihaz eşleştirilmemiş' }]) {
+      const html = await render(patch);
+      expect(html).toContain(PAVO_CARD_TEXT);
+      expect(html).not.toContain(PAVO_MANUAL_TEXT);
+      expect(html).not.toContain(`${card().name} slip tutarı`);
+    }
   });
 
   it('Beko (Token) metinleri aynı: autoEod olsa da olmasa da', async () => {
@@ -171,7 +182,8 @@ describe('kapanış ekranı: karar neye bağlı', () => {
   it('Günü kapat adımı: "Pavo alacak" yalnız autoEod true iken; değilse elle alma metni', () => {
     const flow = read('src/pages/cash/DayCloseFlow.tsx');
     expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod === true && <p[^>]*>Banka gün sonunu Pavo alacak<\/p>/);
-    expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod !== true/);
+    expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod === false/);
+    expect(flow).toContain('autoEod={boot.integrations.okc.autoEod ?? null}');
     expect(flow).toContain('PAVO_MANUAL_TEXT');
     // Cihaz gün sonu olayı açılış verisini yeniler (karar bayat kalmaz)
     expect(read('src/lib/live.ts')).toMatch(/okc\.eod'\) qc\.invalidateQueries\(\{ queryKey: \['bootstrap'\] \}\)/);

@@ -94,13 +94,19 @@ posRoutes.get('/orders', (c) => {
   return c.json(rows.map((r) => blindOrder(user, orderToDTO(db, r))));
 });
 
-posRoutes.get('/orders/:id', (c) => {
-  const id = c.req.param('id');
-  // Kapanmış adisyon bugünün dışındaki güne aitse rapor yetkisi ister (`closedOrderDetail` ile aynı kural); açık
-  // adisyon (satış sürüyor) her zaman okunur
+/**
+ * Kapanmış adisyon bugünün dışındaki güne aitse rapor yetkisi ister (`closedOrderDetail` ile aynı kural); açık adisyon
+ * (satış sürüyor) her zaman okunur. Adisyonu dönen her uç (okuma, hesap yazdırma) bunu kullanır
+ */
+function guardPastOrder(c: Context, id: string) {
   const row = db.select({ dayId: schema.orders.dayId, status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, id)).get();
   const user = c.get('user');
   if (row && row.status !== 'acik' && !can(user, 'rapor.gor') && !todayDays(db).ids.includes(row.dayId)) requirePermission(user, 'rapor.gor');
+}
+
+posRoutes.get('/orders/:id', (c) => {
+  const id = c.req.param('id');
+  guardPastOrder(c, id);
   return c.json(dto(c, id));
 });
 
@@ -301,6 +307,7 @@ posRoutes.post('/orders/:id/transfer', async (c) => {
 });
 
 posRoutes.post('/orders/:id/bill', (c) => {
+  guardPastOrder(c, c.req.param('id'));
   const actor = actorFrom(c);
   write((t, fx) => orders.printBill(t, actor, fx, c.req.param('id')));
   return c.json(dto(c, c.req.param('id')));

@@ -119,6 +119,14 @@ describe('GET /orders/:id', () => {
   });
 });
 
+describe('POST /orders/:id/bill', () => {
+  it('eski günün kapanmış adisyonunda rapor.gor ister; bugünün adisyonunda garson yazdırır', async () => {
+    expect((await h.call('garson', 'POST', `/orders/${oldClosed}/bill`)).status).toBe(403);
+    expect((await h.call('garson', 'POST', `/orders/${todayOpen}/bill`)).status).toBe(200);
+    expect((await h.call('garson', 'POST', `/orders/${todayClosed}/bill`)).status).toBe(200);
+  });
+});
+
 describe('satış akışı bozulmaz', () => {
   it('garson adisyon açar, kalem ekler, adisyonu okur; kasiyer öder ve kapananı okur', async () => {
     const o = await h.ok<OrderDTO>('garson', 'POST', '/orders', { type: 'tezgah' });

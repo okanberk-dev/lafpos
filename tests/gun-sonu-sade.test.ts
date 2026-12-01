@@ -371,7 +371,7 @@ describe('Gün sonu akışı: arayüz', () => {
     const render = (provider: string) => {
       const qc = new QueryClient();
       qc.setQueryData(['bootstrap'], { ...h.boot, integrations: { ...h.boot.integrations, okc: { ...h.boot.integrations.okc, provider, ...(provider === 'pavo' ? { autoEod: true } : {}) } } });
-      return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(SlipCounts, { summary: null, value: emptyCount(), onChange: () => {} })));
+      return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(SlipCounts, { summary: null, value: emptyCount(), onChange: () => {}, autoEod: provider === 'pavo' ? true : null })));
     };
     const card = h.boot.paymentMethods.find((m) => m.zField === 'card')!;
     const pavo = render('pavo');

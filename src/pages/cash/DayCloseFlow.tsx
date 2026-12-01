@@ -394,6 +394,7 @@ export function DayCloseFlow({
             <MovesBlock movements={movements} onAdd={onAdd} className="bg-surface-2" />
             <SlipCounts
               title="Kart ve yemek kartı"
+              autoEod={boot.integrations.okc.autoEod ?? null}
               summary={summary}
               value={d.count}
               onChange={(count) => set({ count })}
@@ -498,7 +499,7 @@ export function DayCloseFlow({
             )}
             {device === 'token' && <BekoNotice photo={ladminPush} />}
             {device === 'pavo' && boot.integrations.okc.autoEod === true && <p className="text-pretty text-sm text-muted">Banka gün sonunu Pavo alacak</p>}
-            {device === 'pavo' && boot.integrations.okc.autoEod !== true && (
+            {device === 'pavo' && boot.integrations.okc.autoEod === false && (
               <p className="text-pretty text-sm text-muted">
                 {PAVO_MANUAL_TEXT}
                 {boot.integrations.okc.autoEodReason ? ` (${boot.integrations.okc.autoEodReason})` : ''}
