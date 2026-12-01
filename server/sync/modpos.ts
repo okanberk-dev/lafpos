@@ -247,23 +247,23 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
   try {
     res = await signedFetch(env.lafmaliyetToken, 'GET', new URL(`${MODPOS_PATH}?sube=${encodeURIComponent(sube)}`, env.lafmaliyetUrl));
   } catch (e) {
-    saveFailure(now, `ModPOS dönemi alınamadı: ${networkErrorText(e)}`);
+    saveFailure(now, `AsilPOS öncesi günler alınamadı: ${networkErrorText(e)}`);
   }
-  if (res.status === 400 && (res.json as { field?: unknown } | null)?.field === 'sube') saveFailure(now, `ModPOS dönemi alınamadı: bu kasanın şube kimliği ("${sube}") Asil yönetim panelinin beklediği biçimde değil (küçük harf, rakam ve tire; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
-  if (res.status === 409) saveFailure(now, `ModPOS dönemi alınamadı: Asil yönetim paneli bu kasayı başka bir şubeye bağlı görüyor (şube kimliği "${sube}"; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
-  if (res.status === 404) saveFailure(now, `ModPOS dönemi alınamadı (HTTP 404): Asil yönetim paneli bu ucu henüz sunmuyor ya da adres yanlış; Asil yönetim paneli güncellenince yeniden çekin`);
-  if (res.status !== 200) saveFailure(now, `ModPOS dönemi alınamadı (${httpErrorText(res.status, res.json)})`);
+  if (res.status === 400 && (res.json as { field?: unknown } | null)?.field === 'sube') saveFailure(now, `AsilPOS öncesi günler alınamadı: bu kasanın şube kimliği ("${sube}") Asil yönetim panelinin beklediği biçimde değil (küçük harf, rakam ve tire; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
+  if (res.status === 409) saveFailure(now, `AsilPOS öncesi günler alınamadı: Asil yönetim paneli bu kasayı başka bir şubeye bağlı görüyor (şube kimliği "${sube}"; Yönetim › Ayarlar ve yedek › Şube kimliği)`);
+  if (res.status === 404) saveFailure(now, `AsilPOS öncesi günler alınamadı (HTTP 404): Asil yönetim paneli bu ucu henüz sunmuyor ya da adres yanlış; Asil yönetim paneli güncellenince yeniden çekin`);
+  if (res.status !== 200) saveFailure(now, `AsilPOS öncesi günler alınamadı (${httpErrorText(res.status, res.json)})`);
   const parsed = modposBody.safeParse(res.json);
   if (!parsed.success) {
     const where = parsed.error.issues[0]?.path.join('.') || 'gövde';
-    saveFailure(now, `ModPOS dönemi okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil (${where}); önceki günler kaldı`);
+    saveFailure(now, `AsilPOS öncesi günler okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil (${where}); önceki günler kaldı`);
   }
-  if (parsed.data.sube !== sube) saveFailure(now, `ModPOS dönemi alınamadı: Asil yönetim paneli "${parsed.data.sube}" şubesinin günlerini gönderdi, bu kasa "${sube}"`);
+  if (parsed.data.sube !== sube) saveFailure(now, `AsilPOS öncesi günler alınamadı: Asil yönetim paneli "${parsed.data.sube}" şubesinin günlerini gönderdi, bu kasa "${sube}"`);
   const days = parsed.data.days.flatMap((d) => {
     const one = modposDay.safeParse(d);
     return one.success ? [one.data] : [];
   });
-  if (parsed.data.days.length && !days.length) saveFailure(now, `ModPOS dönemi okunamadı: Asil yönetim panelinin günleri beklenen biçimde değil (days.0); önceki günler kaldı`);
+  if (parsed.data.days.length && !days.length) saveFailure(now, `AsilPOS öncesi günler okunamadı: Asil yönetim panelinin günleri beklenen biçimde değil (days.0); önceki günler kaldı`);
   const products = modposProducts.safeParse(parsed.data.urunler);
   const { gunler, urunler, urunlerAylik } = modposDays({ switchDay: parsed.data.switchDay, days, urunler: products.success ? products.data : null, urunlerAylik: modposMonths(parsed.data.urunlerAylik) }, businessDate(now));
   const prev = modposState();
@@ -292,7 +292,7 @@ async function pull(now: number, actor?: { id: string | null }): Promise<ModposP
       fx.audit(t, {
         userId: actor.id,
         action: 'sync.lafmaliyet_modpos',
-        message: `Asil yönetim panelinden ModPOS dönemi çekildi: ${gunler.length} gün${gunler.length ? ` (${gunler[0]!.date} ile ${gunler.at(-1)!.date} arası)` : ''}`,
+        message: `Asil yönetim panelinden AsilPOS öncesi günler çekildi: ${gunler.length} gün${gunler.length ? ` (${gunler[0]!.date} ile ${gunler.at(-1)!.date} arası)` : ''}`,
         data: { days: gunler.length, changed },
       });
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.modpos' });
@@ -406,7 +406,7 @@ export function pullModposNow(actor: { id: string | null }, now = Date.now()) {
   const checked = modposState()?.checkedAt ?? 0;
   if (checked && now - checked < MODPOS_MIN_MS) {
     const min = Math.max(1, Math.ceil((MODPOS_MIN_MS - (now - checked)) / 60_000));
-    throw new HttpError(429, `ModPOS dönemi az önce çekildi; ${min} dakika sonra yeniden deneyin`, 'too_soon');
+    throw new HttpError(429, `AsilPOS öncesi günler az önce çekildi; ${min} dakika sonra yeniden deneyin`, 'too_soon');
   }
   return pullModposDays(now, actor);
 }

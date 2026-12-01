@@ -603,6 +603,12 @@ her anında itme, komut ve oturum çalışır; iki ad birden; `x-laf-anahtar` ve
 
 ## Geçmiş ciro (AsilPOS'tan önceki kasa programı)
 
+> **MK4-a (1 Aralık 2026): kaynağın adı ekranda yok.** Aşağıda "ModPOS" etiketi, Z'si, "bilinmiyor" ve ipucu notları diye
+> anlatılanlar kasa Raporlar'ında ve AsilPOS Uzaktan'da artık yazılmaz: geçmiş günler sıradan geçmiş gün olarak görünür,
+> günlük grafiğin gün ipucunda en çok "AsilPOS öncesi" yazar; bilinmeyen indirim "—"dir; Tarih seç ipucu ve "Aralığı aç"
+> düğmesi kalktı. Veri ve alanlar (`kaynak`, `zText`, `indirimBilinmiyor`, `history`) değişmeden gider ve tanınır (eski kasanın
+> ittiği `kaynak: "ModPOS"` Uzaktan'da da yalnız veridir, görüntüleme katmanı yazmaz). Ayrıntı: docs/03-ENTEGRASYON.md §4.5.
+
 Dükkân AsilPOS'a geçmeden önceki günlerini (ör. ModPOS) kaybetmesin diye o günler raporlarda görünür
 (`shared/gecmis.ts`). İki kaynak var:
 

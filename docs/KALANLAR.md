@@ -194,6 +194,18 @@ Son güncelleme: 1 Aralık 2026.
   yeni sürümü gösterir (`docs/05-KASA-BILGISAYARI.md` §3, §6, §9). Windows ayarlarını değiştiren "kasa bilgisayarı modu"
   ayrı iş.
 
+- **1 Aralık 2026: AsilPOS 0.5.1, ModPOS'un görünen her izi kalktı (MK4-a, PR açık; birleşmedi).** Sahip (1 Ara 19:20): "Hâlâ
+  Uzaktan yönetimde ModPOS ile ilgili uyarılar çıkıyor, onları da kaldır; ModPOS ile ilgili verileri al ve tamamını kaldır."
+  Kasa Raporlar'ında ve AsilPOS Uzaktan'da AsilPOS öncesi günler sıradan geçmiş gün olarak görünür (günlük grafiğin gün
+  ipucunda en çok "AsilPOS öncesi"; kaynak adı ve önceki programın Z'si yok); Tarih seç ipucu, kaynak notları, "indirim
+  bilinmiyor" (yerine "—"), Ürünler'in ay ay ipuçları ve Yönetim › Site ve Asil paneli › "ModPOS dönemi" bölümü ile "dönemini çek"
+  düğmesi kalktı; çekim arka planda sürer. Hata ve denetim iletileri "AsilPOS öncesi günler" der. Rakamlar, Z zinciri,
+  kıyaslar, bulut raporları ve iç adlar (`MODPOS_KEY`, `modpos-gunler` istemi, `POST /api/sync/lafmaliyet/modpos/pull`,
+  `kaynak`/`zText` alanları) aynen. Koruma testi `tests/modpos-gorunmez.test.ts`. Kurulum betiğinin `-SadeceModpos` anahtarı
+  bilerek kaldı (eski sürümden kalan çağrı hata vermesin; ekranda yok). Panelde MK4-b (Kasa ekranı, Satışlar, Analiz…) ayrı
+  iş. Geri alma: squash geri alınır, sürüm 0.5.0'a döner; göç ve veri değişikliği yok. Canlıda bakılacak: Tuzla Uzaktan ›
+  Raporlar'da 28 Kasım ve öncesi sade görünüyor mu ("ModPOS" yazısı yok), Entegrasyon'da bölüm yok.
+
 - **28 Kasım 2026: eski kasa programı sorusu açılışta çıkmaz** (sahibin isteği: "ModPOS kısımlarını kaldır"). Kasa
   programı haftada bir "Eski kasa programı bilgisayar açılınca hâlâ başlıyor" kutusunu açmaz; elle açılan Kasa
   hazırlığı da eski kasa programını sormaz (dört ayar sorusu kalır). Kullanıcı Başlat menüsündeki simgesiz ikinci "Kasa hazirligi" silinir,
@@ -615,10 +627,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **Satışsız geçiş günü ve Raporlar ipucu (UZ1, 1 Aralık 2026):** Tuzla kasası bu sürümü kurunca AsilPOS Uzaktan'da (ve
   kasanın Raporlar'ında) 28 Kasım ModPOS günüyle, yaklaşık 22.740 TL satışla görünmeli (o gün AsilPOS'ta yalnız geçiş günü
   açıldı: Z 1, kapalı, satış yok; kasa yeni sürümle açılınca raporu bir kez yeniden gönderir, dakikalar içinde). Bakılacaklar:
-  (1) Uzaktan › Raporlar › Tarih seç ile 28 Kasım ModPOS etiketiyle görünüyor mu, Kasım toplamı o günü içeriyor mu;
-  (2) 29 Kasım (ilk satışlı AsilPOS günü) hâlâ AsilPOS'un cirosu mu; (3) dönem "Bugün" iken dönem seçicinin altında
-  "AsilPOS öncesi günler (ModPOS, 9 Temmuz–28 Kasım) için Tarih seç'ten aralığı seçin" ipucu ve "Aralığı aç" düğmesi var mı
-  (Marina'da, geçmişi olmadığı için, ipucu olmamalı). Z numarası, kasa sayımı ve Asil yönetim paneline giden gün sonu değişmez.
+  (1) Uzaktan › Raporlar › Tarih seç ile 28 Kasım görünüyor mu (MK4-a'dan sonra kaynak etiketi yok), Kasım toplamı o günü içeriyor mu;
+  (2) 29 Kasım (ilk satışlı AsilPOS günü) hâlâ AsilPOS'un cirosu mu; (3) (MK4-a ile ipucu kalktı) dönem "Bugün" iken dönem seçicinin
+  altında hiçbir geçmiş ipucu ya da "Aralığı aç" düğmesi olmamalı. Z numarası, kasa sayımı ve Asil yönetim paneline giden gün sonu değişmez.
 - **Gün sonu e-postası (26 Kasım 2026):** bu sürüm Marina'ya kurulduktan sonraki ilk gün sonunda ladmin'in e-postası
   gün sonundan en geç ~3 dakika sonra (Pavo'nun banka gün sonu bitince) tek e-posta olarak gelmeli; Pavo atlanırsa
   hemen. Gelmezse Yönetim › Entegrasyon'da lafmaliyet satırına ve ladmin › Ayarlar › AsilPOS kartına bakılır. ladmin'de

@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.5.1 (1 Aralık 2026)
+
+- Eski kasa programının adı ve uyarıları ekranlardan kalktı: Raporlar'da ve AsilPOS Uzaktan'da AsilPOS'tan önceki günler
+  sıradan geçmiş gün olarak görünür (gün ayrıntısında en çok "AsilPOS öncesi" yazar); "Tarih seç" ipucu, kaynak notları ve
+  "indirim bilinmiyor" yazıları gitti, bilinmeyen indirim yerine "—" görünür. Yönetim › Site ve Asil paneli'ndeki eski dönem
+  bölümü ve düğmesi de kalktı; geçmiş günler arka planda eskisi gibi iner. Geçmiş günlerin rakamları değişmedi.
+
 ## 0.5.0 (1 Aralık 2026)
 
 - Önceki bir sürüme bilerek dönülebilir: kasada Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme › "Önceki sürüme dön",

@@ -6,7 +6,6 @@ import {
   CreditCard,
   Download,
   FileSpreadsheet,
-  History,
   Loader2,
   Package,
   ReceiptText,
@@ -22,8 +21,8 @@ import { tl, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
-import { addDays, BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
-import { type HistoryMonthMissing, type HistoryProductsBlock, historyHintShown, historyHintText } from '@shared/gecmis';
+import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
+import { HISTORY_DAY_LABEL, type HistoryProductsBlock } from '@shared/gecmis';
 import { monthName } from '@shared/today-stats';
 import { BarList, ColumnChart } from '@/components/charts';
 import { PAY_KINDS, payKind } from '../patron/TodayStats';
@@ -113,16 +112,6 @@ export default function ReportsPage() {
   const today = currentBusinessDate(boot.day?.date);
   const [custom, setCustom] = useState(() => periodRange('hafta', today));
   const range = period === 'ozel' ? custom : periodRange(period, today);
-  // AsilPOS öncesi günler (ModPOS) varken seçili dönem onları kapsamıyorsa ("Bugün" gibi) Tarih seç ipucu: veri açılış
-  // verisinden (yeni istek yok; Uzaktan'da kasanın özetiyle gelir). Dokununca geçmişin ilk gününden bugüne aralık açılır
-  // (uzakta saklanan 400 günün içinde)
-  const history = boot.history;
-  const showHistoryHint = historyHintShown(history, range, period === 'ozel');
-  const openHistory = () => {
-    if (!history) return;
-    setCustom({ from: [history.from, addDays(today, -399)].reduce((a, b) => (a > b ? a : b)), to: today });
-    setPeriod('ozel');
-  };
   // Uzaktan (AsilPOS Uzaktan): yalnız günlük özetlerden toplanan sekmeler; Personel orada maliyetsiz satış tablosu
   // (patronun görünümü), maliyet ve kâr hiçbir sekmede yok
   const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => !r.perm || can(r.perm));
@@ -193,11 +182,6 @@ export default function ReportsPage() {
           </>
         }
       >
-        {showHistoryHint && history && (
-          <Notice tone="info" role="note" icon={<History />} className="mt-3" action={<Button size="sm" onClick={openHistory}>Aralığı aç</Button>}>
-            {historyHintText(history)}
-          </Notice>
-        )}
         {period === 'ozel' && (
           <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-3">
             <Field label="Başlangıç">
@@ -433,7 +417,7 @@ interface Summary {
    */
   offDevice?: OffDeviceTotals;
   days: number;
-  /** Geçmiş ciro günü (AsilPOS öncesi, ModPOS): kaynağın adı ve önceki programın Z numarası */
+  /** Geçmiş ciro günü (AsilPOS öncesi): kaynak ve önceki programın Z numarası veri olarak gelir, ekranda yazılmaz (MK4-a) */
   byDay: { date: string; netSales: number; receipts: number; kaynak?: string; zText?: string | null }[];
   /** Dönemde geçmiş ciro günü varsa: kaynak, gün sayısı, ilk ve son gün (sayfanın notu) */
   history?: HistorySpan;
@@ -458,13 +442,14 @@ interface HistorySpan {
   days: number;
   from: string;
   to: string;
-  /** İndirimi bilinmeyen (yalnız ModPOS föyünden gelen) gün sayısı */
+  /** İndirimi bilinmeyen (yalnız gün toplamı olan) gün sayısı */
   indirimBilinmiyor?: number;
 }
-/** Geçmiş ciro günlerinin kısa adı: "13 Kas – 21 Kas ModPOS'tan (9 gün)" */
-const historyText = (h: HistorySpan) => `${rangeLabel(h)} ${h.kaynak} günleri (${h.days} gün)`;
-/** Günlük grafikte günün ipucu: ModPOS günü kaynağın adı ve önceki programın Z numarasıyla */
-const dayTitle = (d: Summary['byDay'][number]) => (d.kaynak ? `${fmtShortDate(d.date)} · ${d.kaynak}${d.zText ? ` ${d.zText}` : ''}` : undefined);
+/**
+ * Günlük grafikte günün ipucu: geçmiş ciro günü sıradan gün gibi görünür; en çok sade "AsilPOS öncesi" ibaresi, yalnız
+ * gün ayrıntısında. Kaynağın adı ve önceki programın Z numarası (eski kasanın ittiği "ModPOS" dahil) yazılmaz
+ */
+const dayTitle = (d: Summary['byDay'][number]) => (d.kaynak ? `${fmtShortDate(d.date)} · ${HISTORY_DAY_LABEL}` : undefined);
 
 /**
  * Rapor sorgusu: dönem değişince önceki dönemin rakamları yeni gelene dek yerinde (soluk) kalır; sayfa spinner'a
@@ -547,11 +532,11 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
         const compared = `Kıyas: ${s.previous.label}`;
         // Etiket en çok 18, referans en çok 30 karakter; ayrıntı döküm kartlarında ve tıklanınca açılan raporda. Kart ikonsuz
         // (Keel): rakam, etiket, köşede değişim hapı; ciro koyu kart
-        // Yalnız föyden gelen ModPOS gününde indirim bilinmez: dönemin bütün günleri öyleyse ₺0 değil "bilinmiyor" yazılır
+        // İndirimi bilinmeyen geçmiş günde (yalnız gün toplamı var) dönemin bütün günleri öyleyse ₺0 değil sessiz "—" yazılır;
+        // açıklama notu yok (MK4-a)
         const unknownDisc = s.history?.indirimBilinmiyor ?? 0;
-        const discLabel = unknownDisc ? `İndirim (${fmtN(unknownDisc)} ${s.history!.kaynak} gününde bilinmiyor)` : 'İndirim';
-        const discValue: number | string = unknownDisc && unknownDisc === s.days && !s.waterfall.discounts ? 'bilinmiyor' : -s.waterfall.discounts;
-        // Tek gün ModPOS günüyse saat kırılımı yok: "satış yok" diyen boş saatlik grafik yerine günün toplamı
+        const discValue: number | string = unknownDisc && unknownDisc === s.days && !s.waterfall.discounts ? '—' : -s.waterfall.discounts;
+        // Tek gün geçmiş ciro günüyse saat kırılımı yok: "satış yok" diyen boş saatlik grafik yerine günün toplamı
         const byHour = single && !(s.history && hourly.data?.total === 0);
         const cells: KpiCell[] = [
           {
@@ -617,12 +602,6 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                   ) : (
                     <ErrorState compact title="Saatlik ciro alınamadı" error={hourly.error} onRetry={() => void hourly.refetch()} retrying={hourly.isFetching} />
                   )}
-                  {/* AsilPOS öncesi günler (ModPOS): gün toplamlarıyla; saat, ürün ve personel kırılımı yok */}
-                  {s.history && (
-                    <p className="mt-3 text-pretty text-xs text-muted">
-                      {historyText(s.history)}: önceki kasa programının gün toplamları; saat ve personel kırılımı yok, Z’ye girmez
-                    </p>
-                  )}
                 </div>
               </Card>
               <Card flush title="Ödeme türleri">
@@ -646,7 +625,7 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
               </Card>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Card flush title="Ciro dökümü" subtitle={s.history ? `Kapanmış adisyonlar ve ${s.history.kaynak} gün toplamları; iptaller düşülmez, bilgi olarak` : 'Kapanmış adisyonlar; iptaller düşülmez, bilgi olarak'}>
+              <Card flush title="Ciro dökümü" subtitle="Kapanmış adisyonlar; iptaller düşülmez, bilgi olarak">
                 {/* Gelir tablosu gibi: düşülen kalem (ikram, indirim, KDV) ikincil tonda, ara toplam ve sonuç açık gri
                     şeritte ve kalın; iptal yalnız bilgi, en altta soluk. Rakamlar aynı, yalnız görünüm */}
                 <dl className="divide-y divide-[var(--admin-divider)] pb-1.5 text-sm">
@@ -654,7 +633,7 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                     [
                       ['Liste değeri', s.waterfall.list, 'base'],
                       [s.odenmez || s.zayi ? 'Ciro dışı (ikram, ödenmez, zayi)' : 'İkram', -s.waterfall.complimentary, 'minus'],
-                      [discLabel, discValue, 'minus'],
+                      ['İndirim', discValue, 'minus'],
                       ...(s.waterfall.service ? [['Servis ücreti', s.waterfall.service, 'base'] as const] : []),
                       ['Ciro (KDV dahil)', s.waterfall.revenue, 'total'],
                       ['KDV', -s.waterfall.kdv, 'minus'],
@@ -685,11 +664,12 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                   <div className="p-4 sm:px-5">
                     {s.types.length ? (
                       <BarList items={s.types.map((t) => ({ key: t.type, label: TYPE_LABEL[t.type] ?? t.type, value: t.amount, sub: `${t.orders} adisyon` }))} format={tl} />
-                    ) : s.history ? null : (
+                    ) : s.history ? (
+                      // Yalnız gün toplamı olan geçmiş günlerin satış türü bilinmez: "satış yok" denmez, sessiz tire
+                      <Dash />
+                    ) : (
                       <EmptyState compact icon={<ShoppingBag />} title={noSales} />
                     )}
-                    {/* ModPOS günlerinin satış türü bilinmez (yalnız gün toplamı): liste AsilPOS günlerinin */}
-                    {s.history && <p className={cn('text-pretty text-xs text-muted', s.types.length > 0 && 'mt-3')}>{s.history.kaynak} günlerinin satış türü bilinmiyor; liste yalnız AsilPOS günlerinin</p>}
                   </div>
                 </Card>
                 <Card flush title="KDV oranlarına göre" subtitle="KDV dahil ciro, oranlara göre" className="overflow-hidden">
@@ -726,7 +706,6 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
             </div>
             <p className="text-xs text-muted">
               {fmtDateTime(s.asOf)} itibarıyla · ciro kapanmış adisyonlardan, adisyonun açıldığı iş gününe göre
-              {s.history && ` · ${historyText(s.history)} gün toplamlarıyla`}
             </p>
           </div>
         );
@@ -744,7 +723,7 @@ interface ProductsData {
   /** Maliyetlerin son çekimi; yalnız maliyet yetkisine gelir */
   costsAt?: number | null;
   /**
-   * AsilPOS öncesi dönemin (ModPOS) ürün listesi: indirim öncesi tutarlar, ürün cirosuna eklenmez (shared/gecmis.ts
+   * AsilPOS öncesi dönemin ürün listesi: indirim öncesi tutarlar, ürün cirosuna eklenmez (shared/gecmis.ts
    * `historyProductsBlock`, kasa ve Uzaktan aynı). Ay ay listeler varsa aralığın tamamen kapsadığı aylar satırlarıyla
    * (`aylar`), ayın bir kısmını kesen aralıkta o ay için not (`eksik`); yoksa dönem listenin bütün günlerini kapsıyorsa
    * satırlarıyla (`covered`), yalnız bir kısmını kapsıyorsa yalnız dönemi (liste günlere bölünemez)
@@ -762,40 +741,19 @@ function listJoin(items: string[]) {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ve ${items.at(-1)}`;
 }
 /**
- * Gösterilmeyen ayların notu (tek satır): aralık ayın bir kısmını kesiyorsa genişletme önerisi, ayın bir günü AsilPOS
- * günüyle değiştiyse neden gösterilmediği. Yanlış (kısmi) rakam gösterilmez
+ * AsilPOS öncesi günlerin ürün listesi (indirim öncesi), AsilPOS ürünlerinden ayrı kart. Kaynağın adı yazılmaz (MK4-a);
+ * dönemi tam kapsamayan aralıkta kart çizilmez (kısmi rakam gösterilmez, ipucu da yazılmaz). Dönemde AsilPOS satışı yoksa
+ * (`alone`) boş "satış yok" yerine tek satırlık sade bir söz
  */
-function historyMonthNotes(kaynak: string, eksik: HistoryMonthMissing[] | undefined): string[] {
-  const aralik = (eksik ?? []).filter((m) => m.neden === 'aralik').map((m) => monthLabel(m.ay));
-  const cakisma = (eksik ?? []).filter((m) => m.neden === 'cakisma').map((m) => monthLabel(m.ay));
-  return [
-    ...(aralik.length ? [`${kaynak} ürünleri ay ay tutulur; ${listJoin(aralik)} için aralığı ayın tamamına genişletin`] : []),
-    ...(cakisma.length ? [`${listJoin(cakisma)} ${kaynak} listesi gösterilmiyor: ayın bazı günleri AsilPOS günleri`] : []),
-  ];
-}
-
-/** Önceki kasa programının ürün listesi (indirim öncesi), AsilPOS ürünlerinden ayrı kart; kısmi dönemde not */
-function HistoryProducts({ h }: { h: HistoryProductsBlock }) {
+function HistoryProducts({ h, alone = false }: { h: HistoryProductsBlock; alone?: boolean }) {
   const sizeName = useSizeName();
-  const notes = historyMonthNotes(h.kaynak, h.eksik);
-  if (!h.covered)
-    return (
-      <Notice tone="info" className="text-[13px]">
-        {notes.length ? notes.join('. ') : `${h.kaynak} ürün listesi ${rangeLabel(h)} dönemi için tek parça; görmek için o günlerin hepsini kapsayan bir dönem seçin`}
-      </Notice>
-    );
-  // Ay ay listede: hangi aylar ve liste ayın ModPOS günlerinin hepsini kapsamıyorsa hangi güne kadar
+  if (!h.covered) return alone ? <Notice tone="info" className="text-[13px]">AsilPOS öncesi günlerin ürün listesi yok</Notice> : null;
+  // Ay ay listede hangi aylar (ayın yalnız bir kısmını kapsayan ay da kendi aralığıyla kartın alt başlığında)
   const months = h.aylar ? listJoin(h.aylar.map((m) => monthLabel(m.ay))) : null;
-  const short = (h.aylar ?? []).filter((m) => !m.tam).map((m) => `${monthLabel(m.ay)} listesi ${rangeLabel(m)} günlerini kapsar; ayın sonraki ${h.kaynak} günleri listede yok`);
   return (
-    <Card flush title={`${h.kaynak} dönemi · indirim öncesi`} subtitle={joinMeta([months, rangeLabel(h), `${fmtN(h.rows.length)} ürün`, `${fmtN(h.qty)} adet`, tl(h.amount)])} className="overflow-hidden">
-      {[...notes, ...short].map((n) => (
-        <p key={n} className="border-b border-[var(--admin-divider)] px-4 py-2 text-xs text-muted sm:px-5">
-          {n}
-        </p>
-      ))}
+    <Card flush title={`${HISTORY_DAY_LABEL} · indirim öncesi`} subtitle={joinMeta([months, rangeLabel(h), `${fmtN(h.rows.length)} ürün`, `${fmtN(h.qty)} adet`, tl(h.amount)])} className="overflow-hidden">
       <ReportTable
-        caption={`${h.kaynak} ürün listesi`}
+        caption={`${HISTORY_DAY_LABEL} ürün listesi`}
         rows={h.rows}
         rowKey={(r) => `${r.name}|${r.size}`}
         columns={[
@@ -821,9 +779,7 @@ function HistoryProducts({ h }: { h: HistoryProductsBlock }) {
         phoneMeta={(r) => `${fmtN(r.qty)} adet`}
         phoneAside={(r) => tl(r.amount)}
       />
-      <p className="border-t border-[var(--admin-divider)] px-4 py-3 text-xs text-muted sm:px-5">
-        Önceki kasa programının listesi, indirimden önceki tutarlarla; AsilPOS ürün cirosuna eklenmez (ciro {h.kaynak} gün toplamlarında)
-      </p>
+      <p className="border-t border-[var(--admin-divider)] px-4 py-3 text-xs text-muted sm:px-5">İndirimden önceki tutarlarla; AsilPOS ürün cirosuna eklenmez</p>
     </Card>
   );
 }
@@ -888,7 +844,6 @@ function ProductsReport({
                   ) : (
                     noSales
                   )}
-                  {d.history && <p className="mt-3 text-pretty text-xs text-muted">{d.history.kaynak} ürün listesi kategorisiz; Ürün görünümünde ayrı</p>}
                 </div>
               </Card>
             );
@@ -947,8 +902,8 @@ function ProductsReport({
             { key: 'ort', header: 'Ort. fiyat', align: 'right', hideBelow: 'xl', className: 'whitespace-nowrap', cell: (p) => (p.qty ? tl(p.avgPrice) : <Dash />) },
             ...(withCost ? [costCol] : []),
           ];
-          // Dönem yalnız AsilPOS öncesi günlerse (ModPOS) AsilPOS'un boş kartı "satış yok" demez: yalnız geçmişin listesi
-          if (!d.products.length && d.history) return <HistoryProducts h={d.history} />;
+          // Dönem yalnız AsilPOS öncesi günlerse AsilPOS'un boş kartı "satış yok" demez: yalnız geçmişin listesi
+          if (!d.products.length && d.history) return <HistoryProducts h={d.history} alone />;
           return (
             <div className="space-y-3">
               <Card flush title="Ürün satışları" subtitle={d.products.length ? joinMeta([`Toplam ${tl(d.total)}`, d.service > 0 && `servis ücreti ${tl(d.service)} ayrı`]) : undefined} className="overflow-hidden">
@@ -1382,7 +1337,7 @@ interface ChecksData {
   /** Uzakta: çok yoğun günün listesi kasada kısaltıldı (sayı tam) */
   truncated?: boolean;
   rows: { id: string; no: number; status: string; type: string; place: string | null; openedAt: number; closedAt: number | null; waiter: string | null; qty: number; total: number; methods: string[] }[];
-  /** Dönemde AsilPOS öncesi günler (ModPOS) varsa: o günlerin adisyonu listede yok, yalnız sayısı */
+  /** Dönemde AsilPOS öncesi günler varsa: o günlerin adisyonu listede yok, yalnız sayısı (alan uyumluluk için gelir, ekranda yazılmaz) */
   history?: { kaynak: string; days: number; receipts: number };
 }
 type CheckRow = ChecksData['rows'][number];
@@ -1420,11 +1375,6 @@ function ChecksReport({ range, today, onExport, exporting }: { range: Range; tod
     <ReportBody q={data} skeleton={<TableSkeleton />}>
       {({ rows, count, truncated, history }) => (
         <div className="space-y-3">
-          {history && (
-            <Notice tone="info" className="text-[13px]">
-              {history.kaynak} günlerinin {fmtN(history.receipts)} adisyonu ({fmtN(history.days)} gün) bu listede yok: önceki kasa programından yalnız gün toplamları geldi
-            </Notice>
-          )}
           <Card
             flush
             title="Adisyonlar"
@@ -1439,8 +1389,8 @@ function ChecksReport({ range, today, onExport, exporting }: { range: Range; tod
             className="overflow-hidden"
           >
             {rows.length === 0 ? (
-              <EmptyState compact icon={<ReceiptText />} title={emptyTitle(range, today, 'adisyon')}>
-                {emptyHint(range, today, 'Açık adisyonlar kapanınca burada sayılır')}
+              <EmptyState compact icon={<ReceiptText />} title={history ? 'Adisyon kaydı yok' : emptyTitle(range, today, 'adisyon')}>
+                {history ? null : emptyHint(range, today, 'Açık adisyonlar kapanınca burada sayılır')}
               </EmptyState>
             ) : (
               <ReportTable
@@ -1647,19 +1597,10 @@ interface ItemsData {
   /** Uzakta: çok yoğun günün listesi kasada kısaltıldı (toplam ve sayı tam) */
   truncated?: boolean;
   /**
-   * Dönemde AsilPOS öncesi günler (ModPOS) varsa: kalem kaydı yok. İndirim ve İkram listesinde o günlerin toplamı (Ciro
-   * dökümüyle aynı), öbürlerinde tutarsız
+   * Dönemde AsilPOS öncesi günler varsa: kalem kaydı yok. İndirim ve İkram listesinde o günlerin toplamı (Ciro
+   * dökümüyle aynı), öbürlerinde tutarsız. Alan uyumluluk için gelir; ekranda yazılmaz (MK4-a)
    */
   history?: { kaynak: string; days: number; amount?: number; indirimBilinmiyor?: number };
-}
-
-const ITEM_HISTORY_NOUN: Record<ItemKind, string> = { iptal: 'iptal', ikram: 'ikram ve ödenmez', indirim: 'indirim', happy: 'happy hour satışı' };
-/** Kalem listesinin ModPOS notu: toplam biliniyorsa tutarıyla, değilse yalnız kaydın olmadığı */
-function historyItemsText(h: NonNullable<ItemsData['history']>, kind: ItemKind) {
-  const head = `${h.kaynak} günlerinde (${fmtN(h.days)} gün)`;
-  if (h.amount == null) return `${head} ${ITEM_HISTORY_NOUN[kind]} kaydı yok: önceki kasa programından yalnız gün toplamları geldi`;
-  const unknown = h.indirimBilinmiyor ? ` (${fmtN(h.indirimBilinmiyor)} gününde indirim bilinmiyor: yalnız föy var)` : '';
-  return `${head} ${ITEM_HISTORY_NOUN[kind]} ${tl(h.amount)}${unknown}; kalem kalem kaydı yok, bu listede değil`;
 }
 
 /** Ödenmez kişisinin türü sözle: tablo ve satır kartı */
@@ -1756,11 +1697,6 @@ function ItemsReport({ range, today, kind, onExport, exporting }: { range: Range
     <ReportBody q={data} skeleton={<TableSkeleton rows={6} />}>
       {(d) => (
         <div className="space-y-3">
-          {d.history && (
-            <Notice tone="info" className="text-[13px]">
-              {historyItemsText(d.history, kind)}
-            </Notice>
-          )}
           <Card
             flush
             title={ITEM_TITLES[kind]}
@@ -1775,7 +1711,8 @@ function ItemsReport({ range, today, kind, onExport, exporting }: { range: Range
             className="overflow-hidden"
           >
             {d.rows.length === 0 ? (
-              <EmptyState compact icon={happy ? <BadgePercent /> : <ReceiptText />} title={emptyTitle(range, today, ITEM_EMPTY[kind], false)} />
+              // Yalnız AsilPOS öncesi günler varsa kalem kaydı yoktur ("indirim yok" denmez: gün toplamı Ciro dökümünde)
+              <EmptyState compact icon={happy ? <BadgePercent /> : <ReceiptText />} title={d.history ? 'Kalem kaydı yok' : emptyTitle(range, today, ITEM_EMPTY[kind], false)} />
             ) : (
               <ReportTable
                 caption={ITEM_TITLES[kind]}

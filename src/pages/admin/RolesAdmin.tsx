@@ -62,7 +62,7 @@ function PermMeter({ on, total }: { on: number; total: number }) {
 }
 
 /**
- * Roller ve yetkiler (ModPOS "Pozisyonlar" ve "Özel Yetkiler" gibi): her rolün yetki seti burada düzenlenir,
+ * Roller ve yetkiler: her rolün yetki seti burada düzenlenir,
  * o roldeki herkese uygulanır; kişiye özel ek ya da kaldırılan yetki Personel sayfasında kalır. Patron rolü
  * kilitli. Bilgisayarda roller sütun, yetkiler satır; telefonda rol seçilip yetkileri liste olarak. Matris iki
  * ekran boyu: değişiklik varken altta yapışkan şerit (Vazgeç, Kaydet), sayfadan çıkarken sorulur (Ayarlar gibi).

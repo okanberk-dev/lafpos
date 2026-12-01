@@ -1,6 +1,6 @@
 /**
  * Z numarası zinciri: her iş günü açılırken bir Z alır, kayıtlı en büyük Z'nin bir fazlasını. Geçişte zincir
- * ModPOS'un son Z'sinden devam etsin diye Yönetim › Ayarlar'da ilk Z numarası (`zNoStart`) girilir; yalnız yukarı
+ * Önceki kasa programının son Z'sinden devam etsin diye Yönetim › Ayarlar'da ilk Z numarası (`zNoStart`) girilir; yalnız yukarı
  * doğru etkiler, kayıtlı günlerin numarası değişmez (docs/03-ENTEGRASYON.md §8).
  */
 

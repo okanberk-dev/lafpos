@@ -4,9 +4,9 @@ import { answerText } from '../src/lib/lafmaliyet';
 
 /**
  * Eski kasa programı (sahibin isteği, 28 Kasım 2026: "ModPOS kısımlarını kaldır, yani 'direkt başlasın mı' gibisinden"):
- * ayar ve durum metinleri eski programın adını anmaz, Entegrasyon'daki "ModPOS dönemi" bölümü yalnız o döneme ait gün ya
- * da hata varken çizilir. ModPOS'tan veri çekimi, geçmiş günler ve raporlardaki "ModPOS" etiketi aynen kalır (veri adı;
- * tests/modpos-kasa.test.ts, tests/modpos-gecmis.test.ts). Kasa açılışındaki soru: tests/masaustu-programi.test.ts
+ * ayar ve durum metinleri eski programın adını anmaz, Entegrasyon'daki "ModPOS dönemi" bölümü ve raporlardaki "ModPOS" etiketi
+ * 1 Aralık 2026'da ekrandan tümüyle kalktı (MK4-a: tests/modpos-gorunmez.test.ts). Veri çekimi ve geçmiş günler aynen
+ * sürer (tests/modpos-kasa.test.ts, tests/modpos-gecmis.test.ts). Kasa açılışındaki soru: tests/masaustu-programi.test.ts
  */
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
@@ -27,23 +27,14 @@ describe('eski kasa programı: ayar ve durum metinleri', () => {
   });
 });
 
-describe('Entegrasyon › ModPOS dönemi yalnız gün ya da hata varken', () => {
+describe('Entegrasyon › AsilPOS öncesi günler bölümü ekrandan kalktı (MK4-a)', () => {
   const page = src('pages/admin/IntegrationAdmin.tsx');
 
-  it('bölüm yalnız döneme ait gün ya da son çekimden sonraki hata varken çizilir (ModPOS\'u olmayan şubede görünmez)', () => {
-    expect(page).toContain('const showModpos = (m: ModposStatus) => m.days > 0 || !!modposError(m);');
-    expect(page).toContain('{modpos && showModpos(modpos) && <ModposSection m={modpos} canSync={canSync} run={run} busy={busy} />}');
-    expect(page.match(/<ModposSection /g)).toHaveLength(1);
-    // Hata: son başarılı çekimden sonraki (bölümün içinde de aynı tanım)
-    expect(page).toContain('const modposError = (m: ModposStatus) => (m.error && (!m.pulledAt || (m.error.at ?? 0) > m.pulledAt) ? m.error.message : null);');
-    expect(page.slice(page.indexOf('function ModposSection'), page.indexOf('function LafmaliyetCard'))).toContain('const error = modposError(m);');
-  });
-
-  it('işlev aynı: başlık, durum, açıklama ve elle çekim düğmesi', () => {
-    const section = page.slice(page.indexOf('function ModposSection'), page.indexOf('function LafmaliyetCard'));
-    expect(section).toContain('<h3 className={SECTION_TITLE}>ModPOS dönemi</h3>');
-    expect(section).toContain("run('/sync/lafmaliyet/modpos/pull', 'ModPOS dönemi çekildi')");
-    expect(section).toContain('ModPOS dönemini çek');
-    expect(section).toContain('“ModPOS” etiketiyle görünür');
+  it('bölüm, başlık, durum satırı, açıklama ve elle çekim düğmesi çizilmez; sunucunun durum alanı ekranda okunmaz', () => {
+    expect(page).not.toMatch(/ModposSection|ModposStatus|showModpos|modposError|modposNextText|MODPOS_YETKI_METNI/);
+    expect(page).not.toMatch(/modpos/i);
+    expect(page).not.toContain('dönemini çek');
+    // Elle çekim ucu ekrandan çağrılmaz (eski kasa ve Uzaktan çağırabilsin diye uç sunucuda kalır: tests/modpos-oto.test.ts)
+    expect(page).not.toContain('/sync/lafmaliyet/modpos/pull');
   });
 });

@@ -80,7 +80,7 @@ export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
 };
 
 /**
- * Yetki grupları (ModPOS'un "Özel Yetkiler" kategorileri gibi): rol ve personel ekranında bu sırayla görünür.
+ * Yetki grupları: rol ve personel ekranında bu sırayla görünür.
  * Her yetki tam bir grupta (tests/permissions.test.ts).
  */
 export const PERMISSION_GROUPS: { key: string; label: string; permissions: Permission[] }[] = [
