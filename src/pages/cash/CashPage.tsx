@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, Receipt } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, Receipt } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
@@ -27,7 +27,8 @@ import { Illustration } from '@/components/Illustration';
 import { CashCount, signedTL } from './CashCount';
 import { ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
 import { ZView } from './ZView';
-import { DayCloseFlow, type DayCloseResult } from './DayCloseFlow';
+import { DayCloseFlow, type DayCloseResult, deviceOf } from './DayCloseFlow';
+import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
 import { MOVE_ICON, MOVE_LABEL, type MoveKind, type Movement, MovementList } from './Movements';
 import { type RecipientPick, RecipientPicker, recipientsOf } from './RecipientPicker';
@@ -171,6 +172,8 @@ export default function CashPage() {
   // Gün sonu akışının yarım işi (adım, sayım, devir, alıcı, not) sayfanın dışında (`dayCloseDraft`): pencereden bir açık
   // adisyona gidip dönünce kaldığı adımdan sürer. Sonuç (adım 4) burada: gün kapanınca Kasa'nın günü boşalır
   const [closeResult, setCloseResult] = useState<DayCloseResult | null>(null);
+  // Yazarkasa fişinin fotoğrafı (GF1) sonuç penceresi kapandıktan sonra da: "Bugünün gün sonu alındı" ekranındaki düğme
+  const [photoOpen, setPhotoOpen] = useState(false);
   // Föy düzeltmenin kendi sayımı ve notu: gün sonu penceresinin yarım kalan sayımına karışmaz
   const [fillFor, setFillFor] = useState<DayDetail | null>(null);
   const [fillCount, setFillCount] = useState<CountResult>(emptyCount());
@@ -452,6 +455,18 @@ export default function CashPage() {
                   </Button>
                 )}
               </div>
+              {/* Pavo fişi ya da Beko Z raporu dakikalar sonra gelir (WhatsApp Web'den indirilir): "Bitti"den sonra da eklenir */}
+              {can('kasa.gun') &&
+                fotoKartiAcik(boot, closedDay) &&
+                (photoOpen ? (
+                  <div className="text-left">
+                    <DayClosePhotoSlot day={closedDay} device={deviceOf(boot)} onSkip={() => setPhotoOpen(false)} />
+                  </div>
+                ) : (
+                  <Button size="sm" variant="soft" icon={<Camera className="size-4" />} onClick={() => setPhotoOpen(true)}>
+                    Yazarkasa fişinin fotoğrafını ekle
+                  </Button>
+                ))}
               {can('kasa.gun') ? (
                 <div className="space-y-4 border-t border-[var(--admin-divider)] pt-4">
                   <Field label="Neden" hint="zorunlu, Z raporuna yazılır" className="text-left" error={reasonError}>
