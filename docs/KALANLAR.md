@@ -199,12 +199,12 @@ Son güncelleme: 1 Aralık 2026.
   Kasa Raporlar'ında ve AsilPOS Uzaktan'da AsilPOS öncesi günler sıradan geçmiş gün olarak görünür (günlük grafiğin gün
   ipucunda en çok "AsilPOS öncesi"; kaynak adı ve önceki programın Z'si yok); Tarih seç ipucu, kaynak notları, "indirim
   bilinmiyor" (yerine "—"), Ürünler'in ay ay ipuçları ve Yönetim › Site ve Asil paneli › "ModPOS dönemi" bölümü ile "dönemini çek"
-  düğmesi kalktı; çekim arka planda sürer. Hata ve denetim iletileri "AsilPOS öncesi günler" der. Rakamlar, Z zinciri,
+  düğmesi kalktı; çekim arka planda sürer. Hata ve denetim iletileri "AsilPOS öncesi günler" der; daha önce yazılmış denetim kayıtları ("ModPOS dönemi çekildi") DB'de aynen durur, Denetim kaydı yanıtında (`GET /api/admin/audit`) ve son hata durumunda sade gösterilir (`plainHistoryText`). Rakamlar, Z zinciri,
   kıyaslar, bulut raporları ve iç adlar (`MODPOS_KEY`, `modpos-gunler` istemi, `POST /api/sync/lafmaliyet/modpos/pull`,
   `kaynak`/`zText` alanları) aynen. Koruma testi `tests/modpos-gorunmez.test.ts`. Kurulum betiğinin `-SadeceModpos` anahtarı
   bilerek kaldı (eski sürümden kalan çağrı hata vermesin; ekranda yok). Panelde MK4-b (Kasa ekranı, Satışlar, Analiz…) ayrı
   iş. Geri alma: squash geri alınır, sürüm 0.5.0'a döner; göç ve veri değişikliği yok. Canlıda bakılacak: Tuzla Uzaktan ›
-  Raporlar'da 28 Kasım ve öncesi sade görünüyor mu ("ModPOS" yazısı yok), Entegrasyon'da bölüm yok.
+  Raporlar'da 28 Kasım ve öncesi sade görünüyor mu ("ModPOS" yazısı yok), Entegrasyon'da bölüm yok, Denetim kaydında eski "ModPOS dönemi çekildi" satırı yok.
 
 - **28 Kasım 2026: eski kasa programı sorusu açılışta çıkmaz** (sahibin isteği: "ModPOS kısımlarını kaldır"). Kasa
   programı haftada bir "Eski kasa programı bilgisayar açılınca hâlâ başlıyor" kutusunu açmaz; elle açılan Kasa
@@ -688,8 +688,8 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **ModPOS ürünleri ay ay (30 Kasım 2026, kasa PR `modpos-urunleri-ay-ay`; panel #239 birleşti).** Kasa panelin
   `urunlerAylik`'ini okur, saklar ve Raporlar › Ürünler'de (kasa ve Uzaktan) "Bu ay", "Geçen ay" ve ay içeren aralıkta
   ModPOS ürünlerini ürün ürün gösterir (`docs/03-ENTEGRASYON.md` §4.5). Birleşip kasaya kurulunca canlıda doğrulanacak:
-  Tuzla kasası ModPOS dönemini yeniden çeker (panelin işareti ya da ertesi iş günü; beklemeden Entegrasyon › "ModPOS
-  dönemini çek"), Entegrasyon durumunda `productMonths` 5; lafpos.laffogato.net › Raporlar › Ürünler'de Tuzla için "Geçen
+  Tuzla kasası ModPOS dönemini yeniden çeker (panelin işareti ya da ertesi iş günü; beklemeden: Entegrasyon'daki "dönemini çek"
+  düğmesi MK4-a ile ekrandan kalktı, çekim yalnız kendiliğinden ya da `POST /api/sync/lafmaliyet/modpos/pull` ile), durum yanıtında `productMonths` 5; lafpos.laffogato.net › Raporlar › Ürünler'de Tuzla için "Geçen
   ay" Ekim listesini, "Bu ay" Kasım (1–28) listesini ve AsilPOS satırlarını ayrı gösterir. Uzaktan'ın görmesi için kasanın
   geçmiş günlerini yeniden itmesi gerekir (kayıt anı değişince kendiliğinden, bir kez). İnceleme düzeltmesi: aralık
   hiçbir ay listesiyle kesişmiyor ama ModPOS günlerine düşüyorsa (liste ayın sonundan önce biter ya da arada listesi
@@ -699,8 +699,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   akşam). lafmaliyet `GET /api/panel/pos/modpos-gunler` geçiş günü girilmiş AsilPOS şubesine geçmiş günleri verir; kasa
   iş günü başına bir kez, panelin ModPOS işareti değişince ve başarısız denemeden 30 dakika sonra (günde en çok 4
   başarısız deneme; henüz denenmemiş yeni işaret bu sınırdan ve 30 dakikadan bağımsız bir kez) kendiliğinden çeker
-  (30 Kasım 2026, `docs/03-ENTEGRASYON.md` §4.5); beklemeden Yönetim ›
-  Entegrasyon › "ModPOS dönemini çek" (yalnız `senkron.yonet`; kasiyerde düğme kapalı, nedeni altında yazar). İşaret
+  (30 Kasım 2026, `docs/03-ENTEGRASYON.md` §4.5); beklemeden çekim için Yönetim ›
+  Entegrasyon'daki düğme vardı (MK4-a ile ekrandan kalktı; uç `POST /api/sync/lafmaliyet/modpos/pull` kaldı, `senkron.yonet`). İşaret
   panelin bağlantı yanıtına `modpos.isaret` eklenince çalışır (panel PR'ı ayrı); eklenene dek kasa iş günü başına bir
   kez ve hatada 30 dakikada bir çeker. Canlıda doğrulanacak: Tuzla açıkken panelde içe aktarma yapılınca kasa en geç
   ~11 dakikada (10 dakikalık bağlantı sorusu + dakikalık tur) çeker; Entegrasyon satırında sonraki deneme saati. Hâlâ boşsa bakılacak:

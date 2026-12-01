@@ -122,6 +122,12 @@ export const HISTORY_SOURCE = 'ModPOS';
  * programın Z numarası (`zText`) hiçbir ekranda yazılmaz; veri alanları uyumluluk için aynen kalır
  */
 export const HISTORY_DAY_LABEL = 'AsilPOS öncesi';
+/**
+ * Kayıtlı eski metin ekrana sade gider: bu sürümden önce yazılmış denetim kayıtları ve son hata iletisi "ModPOS dönemi"
+ * der ("Asil yönetim panelinden ModPOS dönemi çekildi: 12 gün"); satır olduğu gibi durur, yalnız gösterilirken değişir
+ * (MK4-a). Başka "ModPOS" geçen söz de sadeleşir
+ */
+export const plainHistoryText = (s: string): string => s.replace(/mod\s?pos dönemi/gi, 'AsilPOS öncesi günler').replace(/mod\s?pos/gi, HISTORY_DAY_LABEL);
 /** Kaynağı yazılmamış elle yüklenmiş kayıt (`merkez/gecmis`'in varsayılanıyla aynı) */
 export const HISTORY_SOURCE_UNKNOWN = 'Önceki kasa programı';
 /** KDV satırı yüklenmeyen geçmiş günün oranı: kafe satışı %10 */

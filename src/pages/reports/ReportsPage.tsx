@@ -743,11 +743,19 @@ function listJoin(items: string[]) {
 /**
  * AsilPOS öncesi günlerin ürün listesi (indirim öncesi), AsilPOS ürünlerinden ayrı kart. Kaynağın adı yazılmaz (MK4-a);
  * dönemi tam kapsamayan aralıkta kart çizilmez (kısmi rakam gösterilmez, ipucu da yazılmaz). Dönemde AsilPOS satışı yoksa
- * (`alone`) boş "satış yok" yerine tek satırlık sade bir söz
+ * (`alone`) boş "satış yok" yerine sessiz "—" (liste yok denmez: aralık ayı tam kapsayınca çıkar)
  */
 function HistoryProducts({ h, alone = false }: { h: HistoryProductsBlock; alone?: boolean }) {
   const sizeName = useSizeName();
-  if (!h.covered) return alone ? <Notice tone="info" className="text-[13px]">AsilPOS öncesi günlerin ürün listesi yok</Notice> : null;
+  // Yalnız geçmiş aralıkta liste kısmi kapsamdan çizilmez; "yok" denmez (liste ayın tamamı seçilince çıkar): sessiz "—"
+  if (!h.covered)
+    return alone ? (
+      <Card title="Ürün satışları">
+        <p className="py-4 text-center">
+          <Dash />
+        </p>
+      </Card>
+    ) : null;
   // Ay ay listede hangi aylar (ayın yalnız bir kısmını kapsayan ay da kendi aralığıyla kartın alt başlığında)
   const months = h.aylar ? listJoin(h.aylar.map((m) => monthLabel(m.ay))) : null;
   return (

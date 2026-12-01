@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GECMIS_KEY, HISTORY_MAX_DAYS, HISTORY_MAX_PRODUCTS, HISTORY_SOURCE, HISTORY_SOURCE_UNKNOWN, type HistoryDay, type HistoryMonthProducts, type HistoryProducts, type HistoryStore, MODPOS_KEY, mergeHistory, validMonthProducts, validMonths, validProducts } from '@shared/gecmis';
+import { GECMIS_KEY, HISTORY_MAX_DAYS, HISTORY_MAX_PRODUCTS, HISTORY_SOURCE, HISTORY_SOURCE_UNKNOWN, type HistoryDay, type HistoryMonthProducts, type HistoryProducts, type HistoryStore, MODPOS_KEY, mergeHistory, plainHistoryText, validMonthProducts, validMonths, validProducts } from '@shared/gecmis';
 import { roundHalfUp } from '@shared/money';
 import { addDays, businessDate, businessDayStartMs, isCalendarDate } from '@shared/time';
 import { tx } from '../db/client';
@@ -425,7 +425,7 @@ export function modposStatus(now = Date.now()) {
     /** Ay ay ürün listesi sayısı (yalnız ekleme) */
     productMonths: s?.urunlerAylik?.length ?? 0,
     switchDay: s?.switchDay ?? null,
-    error: s?.lastError ? { message: s.lastError, at: s.lastErrorAt ?? null } : null,
+    error: s?.lastError ? { message: plainHistoryText(s.lastError), at: s.lastErrorAt ?? null } : null,
     ...modposOtoDurumu(now),
   };
 }
