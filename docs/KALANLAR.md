@@ -822,10 +822,10 @@ PAVO_SERIAL=<cihazın seri numarası>
    denetimi index.html'in ekranını kaldırırsa aynı aşamayı React'in eşi (`.acilis--sayfa`) yazar, seçici hiç eşleşmez.
    Üç düşen koşuda da Uzaktan 168 yerine 152 ekran saydı (bir görünüm boyunun 16 ekranı kayıp: kimlik adımı). e2e artık
    kurulum sorusunun gitmesini (olay) bekler ve iki ekrandan hangisi tutuyorsa onu denetler; devir olursa günlüğe
-   "not" satırı düşer, takılırsa ileti adımı ve ekranın durumunu yazar. **Uygulama tarafı (yapılmadı, yalnız test
-   PR'ıydı):** devir gerçek ama görünmez derecede küçük bir titreme (yavaş telefonda ekran sönüp bir kare sonra
-   aynı ekran yeniden çizilebilir). Giderilecekse `App.tsx`'te `Navigate` yanında `<AcilisBekle asama="oturum" />`
-   durur (tutma, yönlendirmenin bittiği işleme dek sürer); kullanıcıya dönük olduğundan sürüm artar.
+   "not" satırı düşer, takılırsa ileti adımı ve ekranın durumunu yazar. **Uygulama tarafı (2 Aralık 2026, 0.8.1,
+   bitti):** `App.tsx`'teki her yönlendirme `Yonlendir`den geçer: `Navigate` yanında `AcilisYonlendirme` ekran açıksa
+   yeni ekran takılana dek tutar, kalktıysa hiçbir şey çizmez (`AcilisBekle` gibi ekranı yeniden göstermez; oturum
+   kapanınca parlama yok). e2e iki ekranı kabul etmeye devam eder.
 
 ## Çalışma kuralları (kısa)
 

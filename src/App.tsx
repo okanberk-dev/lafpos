@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Navigate, type NavigateProps, Route, Routes, useLocation } from 'react-router';
 import type { Permission } from '@shared/permissions';
-import { AcilisBekle, AcilisEkrani } from './components/Acilis';
+import { AcilisBekle, AcilisEkrani, AcilisYonlendirme } from './components/Acilis';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/ui/Button';
 import { ADMIN_ROUTE_PERMS } from './components/admin/sections';
@@ -44,11 +44,24 @@ const KontrolPage = lazy(() => import('./pages/kontrol/KontrolPage'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
 const StandaloneDownloadPage = lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.StandaloneDownloadPage })));
 
+/**
+ * Yönlendirme: açılış ekranı duruyorsa yönlendirme karesinde kalkmaz (ilk açılışta "/" → ana ekran, girişe ve girişten
+ * dönüş; titreme olmasın, src/components/Acilis.tsx `AcilisYonlendirme`). Ekran kalktıysa düz `Navigate`
+ */
+function Yonlendir(props: NavigateProps) {
+  return (
+    <>
+      <Navigate {...props} />
+      <AcilisYonlendirme />
+    </>
+  );
+}
+
 function Guard({ perm, children }: { perm: Permission | Permission[]; children: React.ReactNode }) {
   const can = useCan();
   const home = useHomePath();
   const list = Array.isArray(perm) ? perm : [perm];
-  if (!list.some((p) => can(p))) return <Navigate to={home} replace />;
+  if (!list.some((p) => can(p))) return <Yonlendir to={home} replace />;
   return <>{children}</>;
 }
 
@@ -109,7 +122,7 @@ function Authed() {
     );
   }
 
-  if (REMOTE && !REMOTE_PATHS.includes(location.pathname) && !location.pathname.startsWith('/adisyon/')) return <Navigate to="/patron" replace />;
+  if (REMOTE && !REMOTE_PATHS.includes(location.pathname) && !location.pathname.startsWith('/adisyon/')) return <Yonlendir to="/patron" replace />;
 
   const demo = REMOTE && sessionStorage.getItem('asilpos.demo') === '1';
   return (
@@ -122,7 +135,7 @@ function Authed() {
     >
       <Suspense fallback={<PageLoading />}>
         <Routes>
-          <Route path="/" element={<Navigate to={home} replace />} />
+          <Route path="/" element={<Yonlendir to={home} replace />} />
           <Route path="/masalar" element={<Guard perm="siparis.al"><FloorPage /></Guard>} />
           <Route path="/satis" element={<Guard perm="siparis.al"><CounterSalePage /></Guard>} />
           <Route path="/adisyon/:id" element={<Guard perm={['siparis.al', 'odeme.al']}><OrderPage /></Guard>} />
@@ -142,7 +155,7 @@ function Authed() {
           {REMOTE && <Route path={KONTROL_PATH} element={<KontrolPage />} />}
           {/* Bölümlerden birini açabilen girer (patron paneli Denetim kaydına, raporcu Genel bakışa); bölümün izni AdminPage'de */}
           <Route path="/yonetim/*" element={<Guard perm={ADMIN_ROUTE_PERMS}><AdminPage /></Guard>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Yonlendir to="/" replace />} />
         </Routes>
       </Suspense>
     </AppShell>
@@ -174,9 +187,9 @@ export function App() {
   }
   if (!ready) return <AcilisBekle asama="oturum" />;
   if (!me) {
-    if (location.pathname !== '/giris') return <Navigate to="/giris" replace state={{ from: location.pathname }} />;
+    if (location.pathname !== '/giris') return <Yonlendir to="/giris" replace state={{ from: location.pathname }} />;
     return REMOTE ? <RemoteLoginPage /> : DEMO ? <DemoRolePicker /> : <LoginPage />;
   }
-  if (location.pathname === '/giris') return <Navigate to="/" replace />;
+  if (location.pathname === '/giris') return <Yonlendir to="/" replace />;
   return <Authed />;
 }

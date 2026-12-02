@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.8.1 (2 Aralık 2026)
+
+- Kasa ve AsilPOS Uzaktan açılırken açılış ekranı ilk ekrana ya da girişe geçerken bir an kaybolup yeniden belirmiyor
+  (titreme giderildi).
+
 ## 0.8.0 (2 Aralık 2026)
 
 - Kapanış saati ve otomatik gün sonu saati artık listeden seçilir: liste sabah 05:30'dan başlar, gece yarısından sonraki
