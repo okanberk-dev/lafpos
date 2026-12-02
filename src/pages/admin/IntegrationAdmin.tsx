@@ -366,7 +366,8 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
             Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}
             {m.bekleyen === 'karma' && !m.kipHata && !panelde && <span className={DETAIL}>Asil yönetim paneli bu şubede <Terim ad="geçiş dönemi">geçiş dönemini</Terim> açtı: gün kapanınca başlar, kasa önce yedek alır</span>}
             {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>Asil yönetim paneli <Terim ad="geçiş dönemi">geçiş dönemine</Terim> dönülmesini istedi: gün kapanınca kasa önce yedek alır, siteden gelen ürünleri yeniden siteye bağlar</span>}
-            {m.istenen === 'panel' && gecis && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasa kendiliğinden geçmez: önce “{MENU_GECIS_ADLARI.dene}”, sonra gün kapalıyken “{MENU_GECIS_ADLARI.gec}”</span>}
+            {m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Gün kapalıyken engel yoksa kasa kendisi geçer (önce yedek alır); önce görmek için “{MENU_GECIS_ADLARI.dene}”, hemen geçmek için gün kapalıyken “{MENU_GECIS_ADLARI.gec}”</span>}
+            {m.istenen === 'panel' && gecis && m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasada menü yine siteden alındığı için kasa kendiliğinden geçmez: geçmek için gün kapalıyken “{MENU_GECIS_ADLARI.gec}”</span>}
             {m.kipHata && <span className={ERR}>{m.kipHata}</span>}
             {m.siteOnerisi && <span className={DETAIL}>{m.siteOnerisi}</span>}
           </Status>

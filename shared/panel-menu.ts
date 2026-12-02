@@ -8,9 +8,9 @@ export const MENU_KIPLERI = ['site', 'karma', 'panel'] as const;
 export type MenuKipi = (typeof MENU_KIPLERI)[number];
 
 /**
- * Kasanın uygulayabildiği kipler. `panel`e (ürünün ve fiyatın yalnız panelden alınması) kasa kendiliğinden geçmez:
- * panel o kipi isteyince yetkili kullanıcı "Menüyü panelden almayı dene" raporunu görür ve "Menüyü tamamen panelden al"a basar (gün kapalıyken,
- * engelleyen satır yokken, yedekten sonra). `panel`den `karma`ya dönüş ters etiketlemedir (docs/03-ENTEGRASYON.md §4f)
+ * Kasanın uygulayabildiği kipler. `panel`e (ürünün ve fiyatın yalnız panelden alınması) panel o kipi isteyince geçilir: gün
+ * kapalıyken, engelleyen satır yokken ve elle dönüşün kilidi yokken kasa kendisi (GEÇ-OTO), ya da yetkili kullanıcı "Menüyü
+ * tamamen panelden al"la (kasada ya da Uzaktan'dan; aynı koşullar, yedekten sonra). `panel`den `karma`ya dönüş ters etiketlemedir (docs/03-ENTEGRASYON.md §4f)
  */
 export const UYGULANAN_KIPLER = ['site', 'karma', 'panel'] as const;
 export type UygulananKip = (typeof UYGULANAN_KIPLER)[number];
@@ -166,4 +166,9 @@ export interface PanelMenuDurumu {
    * Yoksa null (eski sunucu göndermez)
    */
   siteOnerisi?: string | null;
+  /**
+   * Kasada "Menüyü yine siteden al" dendi (yalnız kasadaki düğme): panel `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez
+   * (GEÇ-OTO; eski sunucu göndermez)
+   */
+  kilit?: boolean;
 }

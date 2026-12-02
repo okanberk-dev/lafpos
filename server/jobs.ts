@@ -16,7 +16,7 @@ import { syncTokenKablo } from './okc/token-kablo-servis';
 import { redeemInstallCode } from './sync/kurulum-kodu';
 import { teslimYinele } from './sync/acilis-kasa';
 import { applyPendingConnections, connectionsTick, PULL_MS } from './sync/baglanti-dagitim';
-import { onPanelMenuDayOpened, panelKipUygula, resetPanelMenu } from './sync/panel-menu';
+import { onPanelMenuDayClosed, onPanelMenuDayOpened, resetPanelMenu } from './sync/panel-menu';
 import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
@@ -464,8 +464,9 @@ export function onJobEvent(e: LiveEvent) {
     } catch (err) {
       console.error('[bağlantı] bekleyen yazılamadı', err);
     }
-    // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır
-    void panelKipUygula().catch((err) => console.error('[panel menü] kip uygulanamadı', err instanceof Error ? err.message : err));
+    // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır; SONRA
+    // panel `panel` istiyorsa ve engel yoksa kasa kendisi geçer (GEÇ-OTO; kip `site` iken hiçbir şey yapmaz, hata atmaz)
+    void onPanelMenuDayClosed().catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err));
   }
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)

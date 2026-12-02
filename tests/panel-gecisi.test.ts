@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
-import type { LiveEvent } from '@shared/events';
 import type { GecisRaporu, PanelMenuDurumu } from '@shared/panel-menu';
 import type { OrderDTO } from '@shared/types';
 import { type FakeSite, siteMenuFixture, startFakeSite } from './fake-site';
@@ -18,7 +17,7 @@ import { kalem, PANEL_ADRESI, type SahteKalem, type SahteMenuPaneli, sahteMenuPa
  * ürünlerinin aynısıdır (site kimliğiyle bağlı); sahte site (`fake-site.ts`) gerçek imzalı menü fikstürüyle.
  *
  * Kabul: kuru çalıştırma hiçbir şey yazmaz; engelleyen satırda geçiş yok; geçişte ve geri dönüşte ürün sayısı, ürünlerin
- * kimlikleri, adisyon kalemleri ve Z aynı; kasa kendiliğinden geçmez.
+ * kimlikleri, adisyon kalemleri ve Z aynı; gün açıkken kasa kendiliğinden geçmez (gün kapalıyken: panel-gecisi-oto.test.ts).
  */
 const ANAHTAR = 'm'.repeat(44);
 const SITE_ANAHTARI = 's'.repeat(48);
@@ -374,20 +373,12 @@ describe('Panele geçişi dene (kuru çalıştırma)', () => {
 });
 
 describe('Panele geç: yalnız düğmeyle, engelleyen yokken, gün kapalıyken', () => {
-  it('kasa kendiliğinden geçmez: panel `panel` dese de bağlantı soruları, gün kapanışı ve menü turları kipi değiştirmez', async () => {
+  it('gün açıkken kasa kendiliğinden geçmez: panel `panel` dese de bağlantı soruları, gün açılışı ve menü turları kipi değiştirmez (gün kapalıyken kendiliğinden geçiş: tests/panel-gecisi-oto.test.ts)', async () => {
+    await gunAc();
     await karmaKasa();
-    const { bus } = await import('../server/lib/events');
-    bus.on('event', jobs.onJobEvent);
-    try {
-      await baglanti.connectionsTick();
-      jobs.onJobEvent({ topic: 'cash', kind: 'day.closed' } as LiveEvent);
-      await new Promise((r) => setTimeout(r, 50));
-      await gunAc();
-      await pm.onPanelMenuDayOpened({ now: saat() });
-      await pm.panelMenuTuru({ now: saat() });
-    } finally {
-      bus.off('event', jobs.onJobEvent);
-    }
+    await baglanti.connectionsTick();
+    await pm.onPanelMenuDayOpened({ now: saat() });
+    await pm.panelMenuTuru({ now: saat() });
     expect(pm.panelMenuKipi()).toBe('karma');
     expect(urunler().filter((p) => p.extSource === 'laffogato')).toHaveLength(baslangic!.urun.filter((p) => p.extSource === 'laffogato').length);
     expect(await yedekler('panele-gecis')).toEqual([]);
