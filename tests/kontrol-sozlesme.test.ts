@@ -23,6 +23,7 @@ import {
 } from '@shared/kontrol';
 import { ALL_PERMISSIONS, ROLES } from '@shared/permissions';
 import { KONTROL_IMZA_ONEKI } from '@shared/eski-adlar';
+import { DONUS_NEDENI_EN_COK } from '@shared/surum-donusu';
 
 /**
  * Uzaktan yönetim sözleşmesi (shared/kontrol.ts): bulut, kasa ve arayüz aynı doğrulamayı, imza metnini ve parmak izini
@@ -160,6 +161,23 @@ describe('komutDogrula', () => {
     for (const yeni of [-1, 1.5, '100', 1_000_000_001]) expect(hata('gun.acilis', { gun: 'g1', eski: 1, yeni }), String(yeni)).toBe('Yeni açılış nakdi kuruş olarak tam sayı olmalı');
     expect(hata('gun.acilis', { gun: 'g1', eski: null, yeni: 2 })).toBe('Şimdiki açılış nakdi kuruş olarak tam sayı olmalı');
     expect(hata('gun.acilis', { gun: 'g1', eski: 5, yeni: 5 })).toBe('Değişiklik yok');
+  });
+
+  it('serbest metin (not, neden) iki kez temizlenince aynı: kesim boşlukta bitse de imza metni iki tarafta aynı', () => {
+    // Bulut temizlenmiş veriyi imzalar, kasa onu yeniden temizleyip imza metnini kurar
+    const uzun = `${'a'.repeat(199)} ${'b'.repeat(10)}`;
+    const ornekler: Array<[string, Record<string, unknown>, string, number]> = [
+      ['gun.acilis', { gun: 'g1', eski: 1, yeni: 2, neden: uzun }, 'neden', 200],
+      ['gun.sonu', { not: uzun }, 'not', 200],
+      ['surum.donus', { build: 2_000_000_000, surum: '0.7.0', neden: `${'a'.repeat(DONUS_NEDENI_EN_COK - 1)} ${'b'.repeat(10)}` }, 'neden', DONUS_NEDENI_EN_COK],
+    ];
+    for (const [tur, veri, alan, max] of ornekler) {
+      const bir = ok(tur, veri).veri as Record<string, unknown>;
+      const iki = ok(tur, bir).veri as Record<string, unknown>;
+      expect(JSON.stringify(iki), tur).toBe(JSON.stringify(bir));
+      expect(bir[alan], tur).toBe('a'.repeat(max - 1));
+    }
+    expect((ok('gun.acilis', { gun: 'g1', eski: 1, yeni: 2, neden: ` \n${'x'.repeat(300)}` }).veri as { neden: string }).neden).toBe('x'.repeat(198));
   });
 
   it('yeni türler listenin sonunda: eski türlerin sırası ve adları değişmez', () => {

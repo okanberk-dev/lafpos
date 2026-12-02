@@ -216,9 +216,13 @@ export function auditOpeningCorrectAttempt(t: Tx, actor: Actor, fx: Effects, e: 
   });
 }
 
-/** Düzeltilmiş günün panele giden metni (`z.openingCorrection`): "Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi" */
+/**
+ * Düzeltilmiş günün panele giden metni (`z.openingCorrection`): "Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi".
+ * İlk yazılan tutara geri dönülmüşse net düzeltme yok: metin de yok (denetim kaydında her adım durur)
+ */
 export function openingCorrectionText(day: Pick<DayRow, 'openingEntered' | 'openingCorrectedAt' | 'openingCash'>): string | null {
   if (day.openingEntered == null || day.openingCorrectedAt == null) return null;
+  if (day.openingEntered === day.openingCash) return null;
   return `Açılış ${tl(day.openingEntered)} yazılmıştı, ${tl(day.openingCash)} olarak düzeltildi`;
 }
 

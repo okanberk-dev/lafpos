@@ -581,7 +581,7 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       return { ok: true, tur: t, veri: { ad: name, zorunlu: veri.zorunlu, ogeler, urunler: [...new Set(veri.urunler as string[])] } };
     }
     case 'gun.sonu': {
-      const not = typeof veri.not === 'string' ? veri.not.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) : '';
+      const not = tekSatir(veri.not, 200);
       return { ok: true, tur: t, veri: { not } };
     }
     case 'secenek.duzenle': {
@@ -643,7 +643,7 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
     case 'surum.donus': {
       if (!Number.isInteger(veri.build) || (veri.build as number) < 1e9 || (veri.build as number) > 1e11) return { ok: false, hata: 'Sürüm anlaşılamadı' };
       const surum = typeof veri.surum === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(veri.surum) ? veri.surum : '';
-      const neden = typeof veri.neden === 'string' ? veri.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK) : '';
+      const neden = tekSatir(veri.neden, DONUS_NEDENI_EN_COK);
       if (!neden) return { ok: false, hata: 'Dönüşün nedenini yazın' };
       // Alan sırası sabit (build, surum, neden): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { build: veri.build as number, surum, neden } };
@@ -669,11 +669,20 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       if (!isAcilis(veri.eski)) return { ok: false, hata: 'Şimdiki açılış nakdi kuruş olarak tam sayı olmalı' };
       if (!isAcilis(veri.yeni)) return { ok: false, hata: 'Yeni açılış nakdi kuruş olarak tam sayı olmalı' };
       if (veri.eski === veri.yeni) return { ok: false, hata: 'Değişiklik yok' };
-      const neden = typeof veri.neden === 'string' ? veri.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) : '';
+      const neden = tekSatir(veri.neden, 200);
       // Alan sırası sabit (gun, eski, yeni, neden): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { gun: veri.gun, eski: veri.eski as number, yeni: veri.yeni as number, neden } };
     }
   }
+}
+
+/**
+ * Serbest metin alanı (not, neden): denetim karakterleri boşluk, en çok `max` karakter, baştaki ve sondaki boşluk yok.
+ * Önce kesilir sonra kırpılır: bulut temizlenmiş veriyi imzalar, kasa aynı veriyi yeniden temizleyip imza metnini kurar;
+ * iki kez uygulanınca aynı sonucu vermeli (kesim boşlukta biterse ikinci kırpma onu silip imzayı bozardı)
+ */
+function tekSatir(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, max).trim() : '';
 }
 
 /**

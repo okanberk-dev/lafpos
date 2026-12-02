@@ -216,5 +216,19 @@ describe('açılış nakdi düzeltmesi (POST /cash/day/opening)', () => {
     const r = await fix('kasa', { dayId, from: 15099, openingCash: 15000 });
     expect([r.status, r.json.code]).toEqual([409, 'day_closed']);
     expect((await fix('kasa', { dayId: next.id, from: 15099, openingCash: 15150 })).status).toBe(200);
+    // İlk yazılan tutara geri dönülürse net düzeltme yok: panel gövdesinde z.openingCorrection da yok
+    expect((await fix('kasa', { dayId: next.id, from: 15150, openingCash: 15099 })).status).toBe(200);
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 15099 });
+    const body = await h.ok<{ z: Record<string, unknown> }>('patron', 'GET', `/sync/lafmaliyet/gun/${next.id}`);
+    expect(body.z).toMatchObject({ openingCash: 150.99 });
+    expect(body.z).not.toHaveProperty('openingCorrection');
+  });
+
+  it('openingCorrectionText: yalnız ilk yazılandan farklı açılışta metin', async () => {
+    const { openingCorrectionText } = await import('../server/services/days');
+    const at = Date.UTC(2026, 11, 2, 8);
+    expect(openingCorrectionText({ openingEntered: 150000, openingCorrectedAt: at, openingCash: 15000 })).toBe('Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi');
+    expect(openingCorrectionText({ openingEntered: 150000, openingCorrectedAt: at, openingCash: 150000 })).toBeNull();
+    expect(openingCorrectionText({ openingEntered: null, openingCorrectedAt: null, openingCash: 150000 })).toBeNull();
   });
 });
