@@ -635,12 +635,13 @@ export function lastClosedDay(t: Tx | DB): DayRow | null {
 
 /**
  * Sayımı kasadan girilecek gün: son kapanan gün sayımsız kapandıysa (gün sonunda "Şimdi sayamıyorum", Uzaktan ya da
- * otomatik gün sonu) o gün, yoksa null. Eğitim günü sorulmaz (devir vermez, panele gitmez). Kasa ekranı bunu "Sayımı
- * şimdi gir" diye sorar; girilen sayım kasa zincirini tamamlar (yarının beklenen açılışı, docs/03-ENTEGRASYON.md §4.6)
+ * otomatik gün sonu) o gün, yoksa null. Eğitim günü de sorulur (föy orada da açık; deneme gününde personel alışsın), devri
+ * yalnız gerçek gün verir. Kasa ekranı bunu "Sayımı şimdi gir" diye sorar; girilen sayım kasa zincirini tamamlar (yarının
+ * beklenen açılışı, docs/03-ENTEGRASYON.md §4.6)
  */
 export function countDueDay(t: Tx | DB): DayRow | null {
   const last = lastClosedDay(t);
-  return last && last.countedCash == null && last.trainingDay !== true ? last : null;
+  return last && last.countedCash == null ? last : null;
 }
 
 /** Açık gün yokken bugünün kapanmış günü (kasa ekranındaki "Günü yeniden aç" için) */

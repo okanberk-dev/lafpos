@@ -1329,7 +1329,7 @@ Kural ve hesap `server/services/devir.ts`; açılış `server/services/days.ts` 
   (gün sonunda "Şimdi sayamıyorum", Uzaktan ya da otomatik gün sonu) zincir kopar: devir yoktur. `GET /api/cash/day` gün
   kapalıyken yalnız ekleme olarak `closedToday.needsCount` (bugünün kapanmış günü sayımsız ve son kapanan günse `true`)
   ve `countDue` (sayımsız kapanan son gün; otomatik gün sonu 05:00'ten sonra kapattığında bugünün günü yoktur, "Günü
-  aç" kartı bunu sorar) döner; eğitim günü sorulmaz. İkisi de yalnız günün kimliği, Z'si ve tarihi: kör kasada beklenen
+  aç" kartı bunu sorar) döner; eğitim günü de sorulur (devri yalnız gerçek gün verir). İkisi de yalnız günün kimliği, Z'si ve tarihi: kör kasada beklenen
   nakit ve fark gitmez. Kasa ekranı "Sayımı şimdi gir" der; sayım `POST /api/cash/days/:id/count` ile (föyle aynı uç)
   girilir, panele giden gün yeniden kuyruğa girer, sonraki açılışın beklenen tutarı bu sayım olur. Kural (sorun 11):
   ilk sayımı rapor yetkisi (`rapor.gor`) olmayan kullanıcı yalnız son kapanan güne girer; daha eski günün ilk sayımı

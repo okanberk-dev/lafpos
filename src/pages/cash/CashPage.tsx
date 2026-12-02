@@ -866,7 +866,7 @@ export default function CashPage() {
         footer={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button onClick={() => setFillFor(null)}>Vazgeç</Button>
-            <Button variant="primary" loading={busy} onClick={saveCount}>
+            <Button variant="primary" wrap loading={busy} onClick={saveCount}>
               {fillFor?.quick ? 'Sayımı kaydet' : 'Föyü kaydet'}
             </Button>
           </div>

@@ -154,11 +154,11 @@ describe('sayımsız kapanan gün: sayım Kasa’dan', () => {
     // Föy (ödeme türleri gönderilir) eskisi gibi listeyi yerine koyar
     await h.ok('mudur', 'POST', `/cash/days/${closed.day.id}/count`, { countedCash: 52000, methodCounts: {} });
     expect((await row(closed.day.id)).cashCounts).toEqual({});
-    // Uzaktan ve otomatik gün sonu da sayımsız kapatır: aynı alanla sorulur (eğitim günü sorulmaz)
+    // Eğitim günü (kurulum modu) de sorulur: föy orada da açık, devri yalnız gerçek gün verir
     db.update(schema.businessDays).set({ countedCash: null, trainingDay: true }).where(eq(schema.businessDays.id, closed.day.id)).run();
     const training = await cashDay('kasa');
-    expect(training.closedToday?.needsCount).toBe(false);
-    expect(training.countDue ?? null).toBeNull();
+    expect(training.closedToday?.needsCount).toBe(true);
+    expect(training.countDue).toMatchObject({ id: closed.day.id });
     db.update(schema.businessDays).set({ countedCash: 52000, trainingDay: false }).where(eq(schema.businessDays.id, closed.day.id)).run();
   });
 });
