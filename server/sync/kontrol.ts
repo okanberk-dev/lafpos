@@ -45,7 +45,10 @@ import {
   type SurumSabit,
   type AyarKapanis,
   type GunAcilis,
+  type MenuPanel,
 } from '@shared/kontrol';
+import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
+import { PANEL_ADI } from '@shared/platform-panel';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
 import { serviceModeOf } from '@shared/service-mode';
 import { db, schema, tx } from '../db/client';
@@ -56,6 +59,7 @@ import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { identity } from './merkez';
+import { panelMenuUzaktanOzeti } from './panel-menu';
 
 /**
  * Uzaktan yönetim, kasa tarafı (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts). Merkez nabzı (sync/merkez.ts)
@@ -168,6 +172,8 @@ export function kontrolDurumu(now = Date.now()): KontrolDurumu {
     // KASA-24S (yalnız ekleme; parmak izine girer): Uzaktan'daki kapanış saati ve açılış nakdi düzeltmesi bununla
     kapanis: { saat: s.closingTime ?? null, otomatik: !!s.autoDayEnd, otomatikSaat: s.autoDayEndHour },
     gun: acikGun(),
+    // GEÇ-OTO (yalnız ekleme): Uzaktan'ın menü kaynağı kartı yalnız geçiş döneminde (`karma`)
+    menu: panelMenuUzaktanOzeti(),
   };
 }
 
@@ -424,6 +430,10 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       }
       return { method: 'PUT', yol: '/api/admin/settings', govde };
     }
+    case 'menu.panel':
+      // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
+      // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
+      return { method: 'POST', yol: (veri as MenuPanel).islem === 'gec' ? '/api/sync/panel-menu/gecis' : '/api/sync/panel-menu/gecis/dene', govde: {} };
     case 'gun.acilis': {
       // Kasa › Kasa'nın "Açılış nakdi · Düzelt"i: gün ve eski tutar kasada yeniden denetlenir (day_changed, opening_changed)
       const v = veri as GunAcilis;
@@ -451,14 +461,38 @@ function kasa(): Promise<Kasa> {
  * Süreç içi istek: istek nesnesi uzaktan kimliğiyle `internalActors`'a kaydedilir (ağdan gelen istek bu kimliği
  * taşıyamaz). 2xx uygulandı; değilse ucun Türkçe hata iletisi
  */
-async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek): Promise<{ ok: boolean; mesaj: string }> {
+/**
+ * Başarılı yanıtın sade Türkçe sonucu (Uzaktan Geçmiş'te görünür); yalnız sonucu söylenecek işlemlerde, yoksa null
+ * ("Uygulandı"). `menu.panel`: raporun engel sayısı ve panele gidişi ya da geçişin ürün sayıları
+ */
+function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string | null {
+  if (tur !== 'menu.panel') return null;
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(json)) return null;
+  if ((veri as MenuPanel).islem === 'gec') {
+    const g = json.gecis as GecisKaydi | undefined;
+    if (!isRecord(g)) return null;
+    return `Geçildi: menü artık ${PANEL_ADI}nden geliyor (${g.urun} ürün eşlendi${g.yeni ? `, ${g.yeni} yeni ürün açıldı` : ''}); önce yedek alındı`;
+  }
+  const r = json as unknown as GecisRaporu;
+  if (typeof r.engelleyen !== 'number') return null;
+  const panele = r.panele === 'panel' ? `; rapor ${PANEL_ADI}ne gitti` : r.panele === 'yalniz-kasa' ? `; ${PANEL_ADI} raporu henüz almıyor, kasada duruyor` : r.panele === 'hata' ? `; rapor ${PANEL_ADI}ne gönderilemedi` : '';
+  return `Rapor çıktı: ${r.engelleyen ? `${r.engelleyen} engel var, menü tamamen panelden alınamaz` : 'engel yok, menü tamamen panelden alınabilir'}${panele}`;
+}
+
+async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek, basari: (text: string) => string | null = () => null): Promise<{ ok: boolean; mesaj: string }> {
   const app = await kasa();
   const req = new Request(`http://kasa.local${istek.yol}`, { method: istek.method, headers: { 'content-type': 'application/json' }, body: istek.method === 'DELETE' ? undefined : JSON.stringify(istek.govde) });
   internalActors.set(req, remoteActor(kim, rol));
   try {
     const res = await app.fetch(req);
     const text = await res.text().catch(() => '');
-    if (res.ok) return { ok: true, mesaj: 'Uygulandı' };
+    if (res.ok) return { ok: true, mesaj: basari(text) ?? 'Uygulandı' };
     let hata: unknown = null;
     try {
       hata = (JSON.parse(text) as { error?: unknown }).error;
@@ -594,6 +628,8 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (d.tur === 'surum.sabit' && now - when > GUN_SONU_OMRU_MS) return red('Sürüm seçimi eskidi: 30 dakika içinde kasaya ulaşmadı');
   // Açılış nakdi düzeltmesi de yalnız taze gelirse (KASA-24S): gün ve eski tutar kasada ayrıca denetlenir
   if (d.tur === 'gun.acilis' && now - when > GUN_SONU_OMRU_MS) return red('Açılış nakdi düzeltmesi eskidi: 30 dakika içinde kasaya ulaşmadı');
+  // Menünün panelden alınması da yalnız taze gelirse (GEÇ-OTO): saatler sonra ulaşan geçiş isteği beklenmedik bir anda geçmesin
+  if (d.tur === 'menu.panel' && now - when > GUN_SONU_OMRU_MS) return red('Menü isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin
@@ -613,7 +649,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   islenenYaz({ id, durum: 'reddedildi', mesaj: 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin', at: now, komutAt: when, ozet });
   let sonuc: { ok: boolean; mesaj: string };
   try {
-    sonuc = await uygula(by, uye === 'sahip' ? 'sahip' : 'yonetici', istekOf(d.tur, d.veri, pin));
+    sonuc = await uygula(by, uye === 'sahip' ? 'sahip' : 'yonetici', istekOf(d.tur, d.veri, pin), (text) => basariMesaji(d.tur, d.veri, text));
   } catch {
     sonuc = { ok: false, mesaj: 'Kasada beklenmeyen bir hata oluştu' };
   }

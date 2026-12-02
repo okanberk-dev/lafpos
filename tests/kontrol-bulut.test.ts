@@ -1199,3 +1199,38 @@ describe('uzaktan kapanış saati ve açılış nakdi (KASA-24S)', () => {
     await sifirla();
   });
 });
+
+describe('uzaktan menü kaynağı (GEÇ-OTO)', () => {
+  const MENU = { kip: 'karma', istenen: 'panel', kilit: false } as const;
+
+  it('özetin menu alanı panele gider; bozuksa düşer; eski kasa göndermez (alan yok)', async () => {
+    await sifirla(durumOrnek({ menu: MENU }));
+    expect((await panel(sahip)).body.durum!.menu).toEqual(MENU);
+    await sifirla(durumOrnek({ menu: { kip: 'karma', istenen: null, kilit: true } }));
+    expect((await panel(sahip)).body.durum!.menu).toEqual({ kip: 'karma', istenen: null, kilit: true });
+    for (const bozuk of [{ kip: 'x', istenen: 'panel', kilit: false }, { kip: 'karma', istenen: 'y', kilit: false }, { kip: 'karma', istenen: 'panel', kilit: 'evet' }, 'karma']) {
+      await sifirla(durumOrnek({ menu: bozuk as unknown as KontrolDurumu['menu'] }));
+      expect((await panel(sahip)).body.durum!, JSON.stringify(bozuk)).not.toHaveProperty('menu');
+    }
+    await sifirla(durumOrnek({ menu: { ...MENU, fazla: 1 } as unknown as KontrolDurumu['menu'] }));
+    expect((await panel(sahip)).body.durum!.menu).toEqual(MENU);
+    await sifirla();
+    expect((await panel(sahip)).body.durum!).not.toHaveProperty('menu');
+  });
+
+  it('kasa geçiş döneminde değilse (kip site/panel) karma_degil; karma iken kuyruğa girer; izleyici giremez', async () => {
+    for (const kip of ['site', 'panel'] as const) {
+      await sifirla(durumOrnek({ menu: { ...MENU, kip } }));
+      const r = await komut(sahip, 'menu.panel', { islem: 'dene' });
+      expect([r.status, r.body.code], kip).toEqual([409, 'karma_degil']);
+    }
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    await sifirla(durumOrnek({ menu: MENU }));
+    expect((await komut(izleyici, 'menu.panel', { islem: 'gec' })).body.code).toBe('remote_readonly');
+    const ok = await komut(yonetici, 'menu.panel', { islem: 'gec' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.komut).toMatchObject({ tur: 'menu.panel', durum: 'bekliyor' });
+    expect(Object.keys(queueOf())).toHaveLength(1);
+    await sifirla();
+  });
+});

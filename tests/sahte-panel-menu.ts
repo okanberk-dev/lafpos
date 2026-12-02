@@ -85,6 +85,13 @@ export interface SahteMenuPaneli {
   /** Dakikada en çok bu kadar menü isteği (panelde 12) */
   hiz: number;
   istekler: MenuIstegi[];
+  /**
+   * Geçiş raporu ucu (`POST /api/panel/pos/menu/rapor`, panel P6) var mı: false iken 404 (P6'dan önceki panel), true iken
+   * `raporDurumu` (200: `{ ok, engelleyen }`); gelen gövdeler `raporGovdeleri`'ne
+   */
+  raporUcu: boolean;
+  raporDurumu: number;
+  raporGovdeleri: Record<string, unknown>[];
   /** Kasanın sorguda bildirdiği son uyguladığı işaret ve kip (panel `pos_menu_kasa:<şube>`'ye yazar) */
   raporlar: { uygulanan: string | null; kip: string | null }[];
   isaret(): string;
@@ -119,6 +126,9 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     sayfa: 2000,
     hiz: 12,
     istekler: [],
+    raporUcu: false,
+    raporDurumu: 200,
+    raporGovdeleri: [],
     raporlar: [],
     isaret: () => `${p.n}.${p.p}`,
     menuIstekleri: () => p.istekler.filter((i) => i.path === '/api/panel/pos/menu'),
@@ -198,6 +208,12 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     return json(200, { ok: true, surum: '', baglanti: {}, ...(p.menuAlani ? { menu: { isaret: p.isaret(), kaynak: p.kaynak } } : {}) });
   }
 
+  function rapor(body: string): Response {
+    const govde = JSON.parse(body || '{}') as Record<string, unknown>;
+    p.raporGovdeleri.push(govde);
+    return p.raporDurumu === 200 ? json(200, { ok: true, engelleyen: govde.engelleyen }) : json(p.raporDurumu, { error: 'server_error' });
+  }
+
   p.fetch = (async (input: string | URL | Request, reqInit?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     if (url.origin !== PANEL_ADRESI) return gercek(input as never, reqInit);
@@ -205,7 +221,14 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     const kayit: MenuIstegi = { path: url.pathname, sorgu: Object.fromEntries(url.searchParams.entries()), ifNoneMatch: headers['if-none-match'] ?? null, status: 0 };
     p.istekler.push(kayit);
     if (p.ag) throw new TypeError('fetch failed');
-    const res = url.pathname === '/api/panel/pos/menu' ? menu(url, headers) : url.pathname === '/api/panel/pos/baglanti' ? baglanti(url, headers) : json(404, { error: 'yok' });
+    const res =
+      url.pathname === '/api/panel/pos/menu'
+        ? menu(url, headers)
+        : url.pathname === '/api/panel/pos/baglanti'
+          ? baglanti(url, headers)
+          : url.pathname === '/api/panel/pos/menu/rapor' && p.raporUcu
+            ? rapor(String(reqInit?.body ?? ''))
+            : json(404, { error: 'yok' });
     kayit.status = res.status;
     return res;
   }) as typeof fetch;

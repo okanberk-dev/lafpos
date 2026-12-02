@@ -38,6 +38,19 @@ Son güncelleme: 3 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **GEÇ-OTO** (3 Aralık 2026, 0.12.0; PR açık, birleşince bu satır "main'de"): menünün panelden alınması
+  kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
+  ve günde en az bir kez: panele son gidenin üzerinden 20 saat geçince gün kapalıyken de, çünkü panel raporu 24 saatte
+  eski sayar; aynı rapor 20 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
+  yokken aynı `paneleGec` ile kendisi geçer (adlı yedek, denetim kaydında "Otomatik, gün kapalıyken"; engelde rapor
+  panele gider, gün kapalıyken saatte bir yeniden dener). Kasada "Menüyü yine siteden al"dan sonra kendiliğinden
+  yeniden geçmez (kilit; panelin isteği başka kipe dönüp yeniden `panel` olunca ya da elle geçiş başlatılınca kalkar).
+  Uzaktan'da yeni komut `menu.panel` (sahip ve yönetici; Kasa sekmesinde "Menünün kaynağı" kartı, yalnız `karma`da ve
+  kasa bildiriyorsa). Kip `site` (Tuzla) için hiçbir şey değişmez. **Marina'da güncellemeden sonra:** kip `karma` ise ilk
+  rapor gün açıkken kasanın ilk menü çekiminden hemen sonra gelir (gün kapalıyken kurulduysa gün açılınca); panel
+  `panel` istiyorsa kasa ilk gün kapanışında (ya da gün zaten kapalıyken en geç 10 dakikada, bağlantı sorusunun turunda)
+  engel yoksa geçer. Kasadaki düğmeler aynı; panel sözleşmesi aynı (rapor gövdesi değişmedi). Belge:
+  `docs/03-ENTEGRASYON.md` §4f "Kendiliğinden rapor ve geçiş".
 - **TERİM-1 kasa payı** (2 Aralık 2026, 0.11.0): kasada ve AsilPOS Uzaktan'da teknik sözcükler sade Türkçe ya da açıklamalı
   ("Karma nedir?" isteği; panel payı lafmaliyet #292, 0.16.0). Tek sözlük `shared/terimler.ts` (panelin `src/lib/terimler.ts`'iyle
   aynı sözcükleri anlatan satırlar harfi harfine aynı: `PANELLE_AYNI`), açıklama bileşeni `src/components/ui/Terim.tsx`

@@ -22,7 +22,7 @@ import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js
 export const KONTROL_SURUM = 1;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -45,6 +45,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'ayar.kapanis': 'Kapanış saati ve otomatik gün sonu',
   'gun.acilis': 'Açılış nakdi düzeltmesi',
   'surum.sabit': 'Sürümde kalma (sabitleme)',
+  'menu.panel': 'Menünün panelden alınması',
 };
 
 /**
@@ -203,6 +204,15 @@ export interface GunAcilis {
   yeni: number;
   neden: string;
 }
+/**
+ * Menünün Asil yönetim panelinden alınması (GEÇ-OTO; docs/03-ENTEGRASYON.md §4f): `dene` kasanın "Menüyü panelden almayı
+ * dene"si (rapor; hiçbir ürün yazılmaz, özet panele gider), `gec` "Menüyü tamamen panelden al" (yalnız gün kapalıyken,
+ * panel istiyorken ve engel yokken; adlı yedekten sonra tek işlemde). Sahip ve yönetici; yalnız kasa bağlıyken, 30
+ * dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan düğmeyi göstermez, bulut göndermez
+ */
+export interface MenuPanel {
+  islem: 'dene' | 'gec';
+}
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
   ad: string;
@@ -231,6 +241,7 @@ export interface KomutVerileri {
   'ayar.kapanis': AyarKapanis;
   'gun.acilis': GunAcilis;
   'surum.sabit': SurumSabit;
+  'menu.panel': MenuPanel;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -344,6 +355,12 @@ export interface KontrolDurumu {
    * yoksa null. Uzaktan'ın açılış nakdi düzeltmesi bununla
    */
   gun?: { id: string; z: number; acilis: number; acan: string | null } | null;
+  /**
+   * Menünün kaynağı (GEÇ-OTO, yalnız ekleme; eski kasa göndermez): kasanın uyguladığı kip (`site`, `karma` geçiş dönemi,
+   * `panel`), panelin istediği kip (bilinmiyorsa null) ve `kilit`: kasada elle siteye dönüldü, kasa kendiliğinden yeniden
+   * geçmez. Uzaktan'ın "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" düğmeleri yalnız `karma`da
+   */
+  menu?: { kip: 'site' | 'karma' | 'panel'; istenen: 'site' | 'karma' | 'panel' | null; kilit: boolean };
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -695,6 +712,10 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       // Alan sırası sabit (gun, eski, yeni, neden): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { gun: veri.gun, eski: veri.eski as number, yeni: veri.yeni as number, neden } };
     }
+    case 'menu.panel': {
+      if (veri.islem !== 'dene' && veri.islem !== 'gec') return { ok: false, hata: 'Menü işlemi anlaşılamadı' };
+      return { ok: true, tur: t, veri: { islem: veri.islem } };
+    }
   }
 }
 
@@ -871,6 +892,8 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       const v = veri as GunAcilis;
       return `Açılış nakdini düzelt: ${lira(v.eski)} → ${lira(v.yeni)} ₺${v.neden ? ` (${v.neden.slice(0, 80)})` : ''}`;
     }
+    case 'menu.panel':
+      return (veri as MenuPanel).islem === 'gec' ? 'Menüyü tamamen panelden al' : 'Menüyü panelden almayı dene (rapor)';
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;
       return `Seçenek grubu: ${v.ad} (${v.ogeler.map((o) => o.ad).join(', ')}; ${v.urunler.length} ürün)`;

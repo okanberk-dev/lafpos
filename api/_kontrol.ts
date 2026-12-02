@@ -273,6 +273,7 @@ function alanlar<T>(o: Record<string, unknown>, keys: readonly (keyof T & string
 function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const kapanis = kapanisTemiz(d.kapanis);
   const gun = gunTemiz(d.gun);
+  const menu = menuTemiz(d.menu);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
@@ -280,7 +281,17 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
     ...(kapanis ? { kapanis } : {}),
     ...(gun !== undefined ? { gun } : {}),
+    // GEÇ-OTO (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (Uzaktan menü kartını göstermez)
+    ...(menu ? { menu } : {}),
   };
+}
+
+const MENU_KIPLERI = ['site', 'karma', 'panel'] as const;
+const menuKipi = (v: unknown): v is (typeof MENU_KIPLERI)[number] => typeof v === 'string' && (MENU_KIPLERI as readonly string[]).includes(v);
+/** Kasanın menü kaynağı özeti: biçimi tutmazsa yok sayılır */
+function menuTemiz(v: unknown): KontrolDurumu['menu'] {
+  if (!isRecord(v) || !menuKipi(v.kip) || !(v.istenen === null || menuKipi(v.istenen)) || typeof v.kilit !== 'boolean') return undefined;
+  return { kip: v.kip, istenen: v.istenen as (typeof MENU_KIPLERI)[number] | null, kilit: v.kilit };
 }
 
 /** Kasanın kapanış ayarı: biçimi tutmazsa yok sayılır */
@@ -495,7 +506,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -503,6 +514,12 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     if (d.tur === 'gun.acilis') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed');
+    }
+    // Menünün panelden alınması (GEÇ-OTO): yalnız kasa bağlıyken ve kasanın son özetinde geçiş dönemindeyken (kasa önkoşulları
+    // yeniden denetler: panel istiyor, gün kapalı, engel yok, yedek)
+    if (d.tur === 'menu.panel') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: menünün panelden alınması yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      if (durum.menu && durum.menu.kip !== 'karma') return fail(409, 'Kasa geçiş döneminde değil: menünün panelden alınması yalnız geçiş döneminde istenir', 'karma_degil');
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
     // denetler; burada reddetmek sahibi beklemeden bilgilendirir)
@@ -762,7 +779,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.11.0';
+export const DEMO_SURUM = '0.12.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

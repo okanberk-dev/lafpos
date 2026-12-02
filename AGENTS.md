@@ -38,7 +38,11 @@ Bu repoda çalışan her ajan ve geliştirici için.
    arası en az 60 sn; aynı değişikliği getiren iki tetik tek çekim; ayrıca gün açılınca, kasa yeniden başlayınca ve şubenin
    fiyat anında birer kez. Gün kapalıyken çekilmez. Sürüm sinyali kip `karma` ya da `panel` iken gün açıkken bu işaret
    için de okunur; Uzaktan itmesi şubeyi söyler, yeni istek ve yeni Upstash komutu yoktur. Panel bağlantısı yoksa ya da
-   şubenin kipi `site` ise hiç istek gitmez. Panelin ModPOS dönemi ucu
+   şubenin kipi `site` ise hiç istek gitmez. Geçiş döneminde (`karma`) kendiliğinden geçiş raporu (GEÇ-OTO) gün açıkken
+   işaret değişince, panele son gidenin üzerinden 20 saat geçince (gün kapalıyken de, günde en çok bir), raporlar arası
+   en az 15 dakika (az önce uygulanan listenin işaretiyse menü
+   ucuna yeniden gidilmez; sitenin imzalı menüsü bir kez); panel `panel` isteyince gün kapalıyken kendiliğinden geçiş
+   denemesi (listenin tamamı ve sitenin imzalı menüsü) gün kapanınca ve saatte en çok bir. Panelin ModPOS dönemi ucu
    (`GET /api/panel/pos/modpos-gunler`) kendiliğinden iş günü başına bir kez, bağlantı sorusunun yanıtındaki ModPOS
    işareti (`modpos.isaret`) değişince işaret başına bir kez ve başarısız denemeden 30 dakika sonra çekilir; başarısız
    kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),

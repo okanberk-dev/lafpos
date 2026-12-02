@@ -22,6 +22,7 @@ import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
+import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
 import { satistaGorunur, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
@@ -579,6 +580,29 @@ export function acilisNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>
   return { neden };
 }
 
+/** Uzaktan'daki menü düğmelerinin adları: kasadaki düğmelerle ve Asil yönetim panelindekiyle aynı söz (shared/terimler.ts) */
+export const MENU_PANEL_ADLARI = { dene: MENU_GECIS_ADLARI.dene, gec: MENU_GECIS_ADLARI.gec, geri: MENU_GECIS_ADLARI.geri } as const;
+
+/**
+ * Menünün panelden alınması (GEÇ-OTO, `menu.panel`): kart görünür mü ve iki düğmenin nedeni. Kasa `menu.panel`'i
+ * bildirmiyorsa (eski kasa) ya da özette menü bilgisi yoksa ya da kasa geçiş döneminde (`karma`) değilse kart hiç görünmez
+ * (null). Sahip ve yönetici; yalnız kasa bağlıyken ve bekleyen bir menü isteği yokken. Geçiş ayrıca yalnız panel
+ * istiyorken ve kasada gün kapalıyken (kasa yeniden denetler; engel varsa geçmez)
+ */
+export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { dene: string | null; gec: string | null } | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || !d.turler.includes('menu.panel') || !d.menu || d.menu.kip !== 'karma') return null;
+  const dene =
+    islemNedeni(p, 'menu.panel') ??
+    (p.bekleyen?.some((b) => b.tur === 'menu.panel') ? 'Bir menü isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: menü isteği yalnız kasa bağlıyken gönderilir');
+  const gec =
+    dene ??
+    (d.menu.istenen !== 'panel' ? 'Asil yönetim panelinde bu şubenin menü kaynağı “Asil yönetim paneli” yapılmadan geçilmez' : null) ??
+    (d.gun ? 'Kasada gün açık: menü yalnız gün kapalıyken tamamen panelden alınır' : null);
+  return { dene, gec };
+}
+
 /**
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır
  * (24 saat içinde); gün sonu ise yalnız `GUN_SONU_OMRU_MS` içinde (kasa eskisini reddeder)
@@ -589,6 +613,7 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'wa
   if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
   if (tur === 'surum.sabit') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: sürüm seçimi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
   if (tur === 'gun.acilis') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılış nakdi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa düzeltilir` };
+  if (tur === 'menu.panel') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: menü isteği ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
   return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
 
