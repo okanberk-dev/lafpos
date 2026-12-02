@@ -2028,7 +2028,7 @@ Kip şubenin panel ayarıdır (`site`, `karma`, `panel`). Kasa onu bağlantı so
 | --- | --- |
 | `site` (varsayılan) | Bugünkü gibi: ürünler siteden (site bağı yoksa kasadan). Menü ucuna **hiç istek gitmez** |
 | `karma` (geçiş dönemi) | Site eşitlemesi aynen sürer. Panel eşitlemesi yalnız siteye bağlı **olmayan** kalemleri (`siteMenuId` boş) yönetir |
-| `panel` | **Kendiliğinden uygulanmaz.** Panel bu kipi isteyince kasa `karma`da kalır; geçiş yalnız yetkili kullanıcının "Menüyü tamamen panelden al" düğmesiyle (§4f). Geçtikten sonra ürün, ad, fiyat ve KDV yalnız panelden; site eşitlemesi daralır (§4f) |
+| `panel` | **Gün açıkken uygulanmaz.** Panel bu kipi isteyince kasa `karma`da kalır; gün kapalıyken, engelleyen satır ve elle dönüşün kilidi yokken kasa kendisi geçer (GEÇ-OTO), ya da yetkili kullanıcı "Menüyü tamamen panelden al"la (kasada ya da Uzaktan'dan, aynı koşullar; §4f "Kendiliğinden rapor ve geçiş"). Geçtikten sonra ürün, ad, fiyat ve KDV yalnız panelden; site eşitlemesi daralır (§4f) |
 
 - **Kip yalnız panelin açıkça söylediği, tanınan değerle değişir.** Bağlantı yanıtında `menu` alanının olmaması (eski ya
   da geri alınmış panel), tanınmayan değer ve menü ucunun 404'ü kipi oynatmaz. `menu` alanı gelmeyen kasa menü ucuna
@@ -2262,15 +2262,17 @@ Kod `server/sync/panel-menu.ts` › `otomatikTur` (kendi zamanlayıcısı yok). 
 bağlantı yanıtında `menu` alanı var ve menü ucunun geri çekilme süresi (429, 404) dolmuşken; başka her durumda hiçbir şey
 yapmaz ve istek atmaz.
 
-- **Rapor:** gün açıkken; son raporun üzerinden 24 saat geçtiyse (hiç rapor yoksa da) ya da kasanın bütünüyle
-  uyguladığı menü işareti son kendiliğinden raporunkinden farklıysa. Tetikler: başarılı menü çekimi (tetik A, B, C, gün
+- **Rapor:** gün açıkken hiç rapor yoksa ya da kasanın bütünüyle uyguladığı menü işareti son kendiliğinden raporunkinden
+  farklıysa; ve gün açık ya da kapalı, panele son gidenin üzerinden 20 saat geçtiyse (panel raporu aldığı andan 24 saat
+  sonra "çok eski" sayar ve kipi `panel` yaptırmaz: tazeleme o süre dolmadan gelir, dükkânın açılmadığı günde de). Tetikler: başarılı menü çekimi (tetik A, B, C, gün
   açılışı, yeniden başlama) ve 10 dakikalık bağlantı sorusunun menü turu (`panelMenuTuru`). Kendiliğinden raporlar
   arası en az 15 dakika. "Menüyü panelden almayı dene" ile aynı iç işlev (`raporuCikar`): hiçbir ürün yazılmaz, son rapor
   `rapor`'a, özet panele aynı gövdeyle (`POST /api/panel/pos/menu/rapor`; sözleşme değişmedi). Kasanın az önce
   bütünüyle uyguladığı listenin işareti aynıysa menü ucuna yeniden gidilmez (yalnız sitenin imzalı menüsü bir kez ve
   raporun özeti). **Aynı rapor yeniden gitmez:** raporun özünden (işaret, panelin ve kasanın kipi, sayılar, engelleyen,
-  genel nedenler) parmak izi (`oto.izi`); aynıysa ve son gönderim 24 saatten yeniyse panele gitmez. Elle "Menüyü panelden
-  almayı dene" bugünkü gibi her zaman gönderir, izi de kaydeder. Gün kapalıyken rapor için menü ucuna gidilmez (kural 6).
+  genel nedenler) parmak izi (`oto.izi`); aynıysa ve son gönderim 20 saatten yeniyse panele gitmez. Elle "Menüyü panelden
+  almayı dene" bugünkü gibi her zaman gönderir, izi de kaydeder. Gün kapalıyken rapor için menü ucuna yalnız bu günlük
+  tazelemede gidilir (az önce uygulanan listenin işaretiyse hiç; kural 6).
 - **Geçiş:** panel `panel` istiyor, gün KAPALI ve elle dönüşün kilidi yok: `paneleGec` adla ("Otomatik, gün
   kapalıyken"; denetim kaydı "Menünün kaynağı Asil yönetim paneli oldu (Otomatik, gün kapalıyken): …", geçiş kaydında
   `kim` aynı). Rapor o an yeniden çıkarılır; engel varsa hiçbir şey yazılmaz ve rapor panele gider (aynı süzgeçten;
@@ -2278,7 +2280,8 @@ yapmaz ve istek atmaz.
   yolu aynı. Tetikler: gün kapanınca (`onPanelMenuDayClosed`: önce bekleyen kip, sonra geçiş), panelin isteği `panel`e
   yeni döndüğünde (bağlantı sorusu ya da menü ucu) beklemeden; sonra gün kapalıyken saatte en çok bir yeniden deneme.
   Gün açıkken `paneleGec`'in iki gün denetimi aynı: menüye hiçbir şey yazılmaz.
-- **Elle dönüşün kilidi (`otoKilit`):** kasada ya da Uzaktan'dan "Menüyü yine siteden al" denince konur; panel
+- **Elle dönüşün kilidi (`otoKilit`):** kasada "Menüyü yine siteden al" denince konur (yalnız kasadaki düğme; Uzaktan'da
+  geri dönüş komutu yok); panel
   `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez. Panelin istediği kip `panel`den başka bir şeye
   (`karma`, `site`) dönünce ya da yetkili biri elle (kasada, Uzaktan'dan) "Menüyü tamamen panelden al"ı başlatınca kalkar (gün açıkken
   başlatılan geçiş reddedilir ama kilit kalkar: kasa gün kapanınca kendisi geçer). Kart bunu söyler
@@ -2288,7 +2291,8 @@ yapmaz ve istek atmaz.
   yalnız ekleme). Başarısız rapor son raporu ilerletmez, sonraki tetikte yeniden denenir. Rapor ya da geçiş sürerken
   (`tekGecis` meşgul) kendiliğinden tetik sessizce sonrakine kalır.
 - **AsilPOS Uzaktan (`menu.panel`, `{ islem: 'dene' | 'gec' }`):** sahip ve yönetici; yalnız kasa bağlıyken ve kasanın
-  son özetinde kip `karma` iken (bulut `kasa_cevrimdisi`, `karma_degil`), 30 dakikalık ömür. Kasa kasadaki uçları
+  son özetinde kip `karma` iken (bulut `kasa_cevrimdisi`, `karma_degil`; bulut özetin `menu` alanını biçimiyle saklar,
+  bozuksa düşer), 30 dakikalık ömür. Kasa kasadaki uçları
   uzaktan kimlikle çağırır (önkoşullar aynı); sonuç Geçmiş'te sade Türkçe ("Rapor çıktı: 2 engel var …", "Geçildi: …",
   "Gün açıkken panele geçilmez …", "Geçiş yapılmadı: önce alınması gereken yedek yazılamadı …"). Özette yalnız ekleme
   `menu: { kip, istenen, kilit }`; bu işten önceki kasa türü bildirmez, Uzaktan düğmeyi göstermez, bulut göndermez

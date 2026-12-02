@@ -12,7 +12,7 @@ import { kalem, PANEL_ADRESI, type SahteKalem, type SahteMenuPaneli, sahteMenuPa
 
 /**
  * GEÇ-OTO (docs/03-ENTEGRASYON.md §4f "Kendiliğinden rapor ve geçiş"): geçiş döneminde (`karma`) rapor kendiliğinden
- * çıkar ve panele gider (işaret değişince ve günde en az bir kez; aynı rapor 24 saat içinde yeniden gitmez); panel `panel`
+ * çıkar ve panele gider (işaret değişince ve günde en az bir kez; aynı rapor 20 saat içinde yeniden gitmez: panel 24 saatte eski sayar); panel `panel`
  * isteyince kasa gün KAPALIYKEN ve engel yokken aynı `paneleGec` ile kendisi geçer (adlı yedek, denetim kaydında
  * "Otomatik"); gün açıkken menüye hiçbir şey yazılmaz; kip `site` iken hiçbir istek gitmez; elle siteye dönüşten sonra
  * kendiliğinden yeniden geçmez; AsilPOS Uzaktan'ın `menu.panel` komutu. Sabit veri: kurulum verisindeki site menüsü,
@@ -122,7 +122,7 @@ beforeEach(() => {
 });
 
 describe('kendiliğinden rapor (karma)', () => {
-  it('başarılı çekimden sonra rapor panele gider; işaret aynıyken yeniden çıkmaz, aynı rapor 24 saat içinde ikinci kez gitmez, 24 saat sonra yeniden gider', async () => {
+  it('başarılı çekimden sonra rapor panele gider; işaret aynıyken yeniden çıkmaz, aynı rapor 20 saat içinde ikinci kez gitmez, sonra yeniden gider', async () => {
     const t0 = Date.now();
     gunAc();
     await karmaKasa('karma');
@@ -142,7 +142,7 @@ describe('kendiliğinden rapor (karma)', () => {
     expect(panel.menuIstekleri()).toHaveLength(1);
     expect(raporIstekleri()).toHaveLength(1);
 
-    // Rapor yeniden çıkarılsa da (son rapor eskimiş sayılır) aynı öz 24 saat içinde panele yeniden gitmez
+    // Rapor yeniden çıkarılsa da (son rapor eskimiş sayılır) aynı öz 20 saat içinde panele yeniden gitmez
     settings.setSyncState('panel.menu', { ...kayit(), oto: { ...kayit()!.oto, raporAt: t0 - 25 * SA } });
     expect(await pm.otomatikTur({ now: t0 + 40 * DK })).toBe('rapor');
     expect(raporIstekleri()).toHaveLength(1);
@@ -184,6 +184,33 @@ describe('kendiliğinden rapor (karma)', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('panelin elindeki rapor 24 saatte eskimeden tazelenir: 20 saatte bir, gün kapalıyken de (menü ucuna yeniden gidilmez); ilk rapor gün açıkken', async () => {
+    const t0 = Date.now();
+    // Gün kapalıyken geçiş dönemine girilen kasa ilk raporu gece çıkarmaz (menü çekilmez)
+    await karmaKasa('karma');
+    expect(await pm.otomatikTur({ now: t0 })).toBeNull();
+    expect(raporIstekleri()).toHaveLength(0);
+    gunAc();
+    await pm.panelMenuTuru({ now: t0 });
+    expect(raporIstekleri()).toHaveLength(1);
+    const menu = panel.menuIstekleri().length;
+    gunKapat();
+    // 20 saat dolmadan gece tazeleme yok
+    expect(await pm.otomatikTur({ now: t0 + 19 * SA })).toBeNull();
+    expect(raporIstekleri()).toHaveLength(1);
+    // 20 saat sonra gün kapalıyken de aynı rapor yeniden gider (panel 24 saatte eski sayar); az önce uygulanan liste kullanılır
+    expect(await pm.otomatikTur({ now: t0 + 20 * SA + DK })).toBe('rapor');
+    expect(raporIstekleri()).toHaveLength(2);
+    expect(panel.menuIstekleri()).toHaveLength(menu);
+    expect(kayit()).toMatchObject({ oto: { raporAt: t0 + 20 * SA + DK, gonderimAt: t0 + 20 * SA + DK } });
+
+    // Süzgeçte tutulan rapor `raporAt`'ı ilerletse de panelin raporunun yaşı son gönderimden ölçülür
+    const g = t0 + 20 * SA + DK;
+    settings.setSyncState('panel.menu', { ...kayit(), oto: { ...kayit()!.oto, raporAt: g + 19 * SA } });
+    expect(await pm.otomatikTur({ now: g + 20 * SA })).toBe('rapor');
+    expect(raporIstekleri()).toHaveLength(3);
   });
 
   it('kip site iken (Tuzla) hiçbir yeni istek ve yazım yok: gün kapanışı, turlar ve kendiliğinden tur', async () => {
@@ -241,7 +268,7 @@ describe('kendiliğinden geçiş (gün kapalıyken)', () => {
     expect(pm.panelMenuKipi()).toBe('panel');
   });
 
-  it('engel varsa geçmez, rapor panele gider; saatte en çok bir yeniden deneme, aynı rapor 24 saat içinde yeniden gitmez', async () => {
+  it('engel varsa geçmez, rapor panele gider; saatte en çok bir yeniden deneme, aynı rapor 20 saat içinde yeniden gitmez', async () => {
     const t0 = Date.now();
     await karmaKasa('panel');
     const latte = temizKalemler.find((k) => k.name === 'Latte')!;

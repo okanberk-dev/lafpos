@@ -9,7 +9,8 @@ Son güncelleme: 2 Aralık 2026.
 
 - **GEÇ-OTO** (3 Aralık 2026, 0.12.0; PR açık, birleşince bu satır "main'de"): menünün panelden alınması
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
-  ve günde en az bir kez; aynı rapor 24 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
+  ve günde en az bir kez: panele son gidenin üzerinden 20 saat geçince gün kapalıyken de, çünkü panel raporu 24 saatte
+  eski sayar; aynı rapor 20 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
   yokken aynı `paneleGec` ile kendisi geçer (adlı yedek, denetim kaydında "Otomatik, gün kapalıyken"; engelde rapor
   panele gider, gün kapalıyken saatte bir yeniden dener). Kasada "Menüyü yine siteden al"dan sonra kendiliğinden
   yeniden geçmez (kilit; panelin isteği başka kipe dönüp yeniden `panel` olunca ya da elle geçiş başlatılınca kalkar).

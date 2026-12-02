@@ -273,6 +273,7 @@ function alanlar<T>(o: Record<string, unknown>, keys: readonly (keyof T & string
 function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const kapanis = kapanisTemiz(d.kapanis);
   const gun = gunTemiz(d.gun);
+  const menu = menuTemiz(d.menu);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
@@ -280,7 +281,17 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
     ...(kapanis ? { kapanis } : {}),
     ...(gun !== undefined ? { gun } : {}),
+    // GEÇ-OTO (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (Uzaktan menü kartını göstermez)
+    ...(menu ? { menu } : {}),
   };
+}
+
+const MENU_KIPLERI = ['site', 'karma', 'panel'] as const;
+const menuKipi = (v: unknown): v is (typeof MENU_KIPLERI)[number] => typeof v === 'string' && (MENU_KIPLERI as readonly string[]).includes(v);
+/** Kasanın menü kaynağı özeti: biçimi tutmazsa yok sayılır */
+function menuTemiz(v: unknown): KontrolDurumu['menu'] {
+  if (!isRecord(v) || !menuKipi(v.kip) || !(v.istenen === null || menuKipi(v.istenen)) || typeof v.kilit !== 'boolean') return undefined;
+  return { kip: v.kip, istenen: v.istenen as (typeof MENU_KIPLERI)[number] | null, kilit: v.kilit };
 }
 
 /** Kasanın kapanış ayarı: biçimi tutmazsa yok sayılır */

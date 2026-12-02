@@ -212,8 +212,8 @@ syncRoutes.post('/menu/apply', async (c) => {
 });
 
 /**
- * Menünün Asil yönetim paneline geçişi (docs/03-ENTEGRASYON.md §4f): yalnız `senkron.yonet` (patron ve yönetici). Kasa
- * kendiliğinden geçmez. "Menüyü panelden almayı dene" hiçbir ürünü yazmaz, raporu döner; "Menüyü tamamen panelden al" gün kapalıyken, panel
+ * Menünün Asil yönetim paneline geçişi (docs/03-ENTEGRASYON.md §4f): yalnız `senkron.yonet` (patron ve yönetici). Aynı
+ * koşullarla kasa gün kapalıyken kendisi de geçer (GEÇ-OTO, `otomatikTur`); bu uçlar elle ve Uzaktan yoludur. "Menüyü panelden almayı dene" hiçbir ürünü yazmaz, raporu döner; "Menüyü tamamen panelden al" gün kapalıyken, panel
  * istiyorken ve engelleyen satır yokken yedekten sonra tek işlemde geçer (engelleyen varsa 409 `gecis_engelli`, rapor
  * yanıtta); "Menüyü yine siteden al" kasayı hemen geçiş dönemine döndürür (ters etiketleme)
  */
