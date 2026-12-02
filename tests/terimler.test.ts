@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI, UYGULANAN_KIPLER } from '../shared/panel-menu';
 import { MENU_GECIS_ADLARI, PANELLE_AYNI, TERIM_BOLUMLERI, TERIMLER, type TerimAdi, terimlerBolumlu, terimTanimi } from '../shared/terimler';
-import { ARA_PX, balonKonumu, BALON_GENISLIK_PX, KENAR_PX, terimAcikMi, type TerimOlay, UST_YER_PX } from '../src/components/ui/terim-core';
+import { ARA_PX, balonKonumu, BALON_GENISLIK_PX, KENAR_PX, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay, UST_YER_PX } from '../src/components/ui/terim-core';
 import { faqFor } from '../src/lib/faq';
 import { ROLE_DEFAULTS } from '../shared/permissions';
 
@@ -195,9 +195,15 @@ describe('<Terim> bileşeni', () => {
     expect(src).toContain('aria-describedby={open ? id : undefined}');
     expect(src).toContain('role="tooltip"');
     expect(src).toContain("tur: 'disari-dokunma'");
-    expect(src).toContain("e.key === 'Escape'");
+    expect(src).toContain("e.key !== 'Escape'");
     expect(src).toContain("tur: 'kaydirma'");
     expect(src).toContain('[role="dialog"]');
+    // Esc balonu kapatırken içinde durulan pencereyi (Modal, window dinleyicisi) kapatmaz: yakalama aşaması + olay durdurma
+    expect(src).toMatch(/if \(e\.key !== 'Escape'\) return;\s*e\.stopPropagation\(\);/);
+    expect(src).toContain("document.addEventListener('keydown', onKey, true);");
+    expect(src).toContain("document.removeEventListener('keydown', onKey, true);");
+    // Kaydırma yalnız sözcük görünümden çıkınca kapatır (odak kaydırması klavye kullanıcısının balonunu kapatmaz)
+    expect(src).toContain('kaydirmaSonrasiAcikMi(r, window.innerHeight)');
     expect(src).toContain('createPortal');
     // Koyu ve açık tema: balon belirteçle boyanır, sabit renk yok
     expect(src).toContain('bg-ink');
@@ -238,6 +244,12 @@ describe('terim-core: açılış ve yerleşim', () => {
   });
   it('dışarı dokunma, kaydırma ve boyutlandırma kapatır', () => {
     for (const tur of ['disari-dokunma', 'kaydirma', 'boyutlandirma'] as const) expect(dizi(true, [{ tur }]), tur).toBe(false);
+  });
+  it('kaydırma: sözcük görünümde kalıyorsa balon açık kalıp izler, görünümden çıkınca kapanır', () => {
+    expect(kaydirmaSonrasiAcikMi({ top: 300, bottom: 320 }, 800)).toBe(true);
+    expect(kaydirmaSonrasiAcikMi({ top: 790, bottom: 810 }, 800)).toBe(true); // kısmen görünür
+    expect(kaydirmaSonrasiAcikMi({ top: -30, bottom: -10 }, 800)).toBe(false);
+    expect(kaydirmaSonrasiAcikMi({ top: 800, bottom: 820 }, 800)).toBe(false);
   });
   it('balon sözcüğün üstüne ortalanır; üstte yer yoksa alta; dar ekranda kenardan taşmaz', () => {
     const ust = balonKonumu({ left: 400, top: 500, width: 80, bottom: 520 }, 1200);

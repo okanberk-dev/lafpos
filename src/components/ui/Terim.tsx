@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
 import { terimTanimi, type TerimAdi } from '@shared/terimler';
-import { balonKonumu, terimAcikMi, type TerimOlay } from './terim-core';
+import { balonKonumu, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay } from './terim-core';
 
 /**
  * Terim açıklaması (TERİM-1): ekrandaki teknik sözcük kesik alt çizgiyle yazılır; bilgisayarda üzerine gelince, dokunmatikte
@@ -47,20 +47,34 @@ export function Terim({ ad, children, className, blok }: { ad: TerimAdi; childre
     const kapat = (olay: TerimOlay) => {
       if (!terimAcikMi(true, olay)) setPos(null);
     };
-    const onScroll = () => kapat({ tur: 'kaydirma' });
+    // Kaydırma balonu yalnız sözcük görünümden çıkınca kapatır; görünür kalıyorsa balon sözcüğü izler. Klavyeyle ekran dışındaki
+    // terime Tab ile gelince tarayıcının odak kaydırması da bir scroll olayıdır: balon o anda kapanmasın (klavye ve ekran okuyucu)
+    const onScroll = () => {
+      const el = ref.current;
+      if (!el) return;
+      const r = el.getClientRects()[0] ?? el.getBoundingClientRect();
+      if (kaydirmaSonrasiAcikMi(r, window.innerHeight)) setPos((p) => (p ? { ...p, ...balonKonumu(r, window.innerWidth) } : p));
+      else kapat({ tur: 'kaydirma' });
+    };
     const onResize = () => kapat({ tur: 'boyutlandirma' });
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && kapat({ tur: 'tus', tus: e.key });
+    // Yakalama aşamasında ve olay durdurularak: balonu kapatan Esc, içinde durulan pencereyi (Modal, window dinleyicisi)
+    // kapatmaz; yazılan sayım kaybolmaz. Balon kapalıyken dinleyici yok, Esc pencereye normal ulaşır.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      kapat({ tur: 'tus', tus: e.key });
+    };
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) kapat({ tur: 'disari-dokunma' });
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', onResize);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onDown, true);
     return () => {
       window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', onResize);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onDown, true);
     };
   }, [open]);

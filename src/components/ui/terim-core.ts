@@ -64,3 +64,12 @@ export function terimAcikMi(acik: boolean, olay: TerimOlay): boolean {
       return olay.tus === 'Enter' || olay.tus === ' ' ? !acik : acik;
   }
 }
+
+/**
+ * Kaydırma sonrası balon açık kalır mı: sözcük görünümde (en az bir kısmı ekranda) kalıyorsa evet, balon sözcüğü izler;
+ * görünümden çıktıysa kapanır. Böylece klavyeyle Tab'a basınca tarayıcının odak için yaptığı kaydırma, kendiliğinden açılan
+ * balonu hemen kapatmaz.
+ */
+export function kaydirmaSonrasiAcikMi(r: { top: number; bottom: number }, viewportHeight: number): boolean {
+  return r.bottom > 0 && r.top < viewportHeight;
+}
