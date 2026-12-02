@@ -22,6 +22,7 @@ import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
+import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
 import { satistaGorunur, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
@@ -579,8 +580,8 @@ export function acilisNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>
   return { neden };
 }
 
-/** Uzaktan'daki menü düğmelerinin adları (kasadaki düğmelerle ve Asil yönetim panelindekiyle aynı söz) */
-export const MENU_PANEL_ADLARI = { dene: 'Menüyü panelden almayı dene', gec: 'Menüyü tamamen panelden al' } as const;
+/** Uzaktan'daki menü düğmelerinin adları: kasadaki düğmelerle ve Asil yönetim panelindekiyle aynı söz (shared/terimler.ts) */
+export const MENU_PANEL_ADLARI = { dene: MENU_GECIS_ADLARI.dene, gec: MENU_GECIS_ADLARI.gec, geri: MENU_GECIS_ADLARI.geri } as const;
 
 /**
  * Menünün panelden alınması (GEÇ-OTO, `menu.panel`): kart görünür mü ve iki düğmenin nedeni. Kasa `menu.panel`'i

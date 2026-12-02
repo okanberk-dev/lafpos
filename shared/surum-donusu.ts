@@ -13,7 +13,7 @@
  *   göçten yeniyse aradaki göçlerin hepsi ileri uyumlu olmalı (yalnız yeni tablo, yeni boş bırakılabilir sütun, dizin);
  *   değilse ya da biri listede yoksa reddedilir, nedeni yazılır.
  * - Menü kipi (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa ve hedef o kipi bilmiyorsa reddedilir. Kipi kendiliğinden
- *   `site`ye almak menünün kaynağını değiştirir (ürün, fiyat); bu iş panelin ve kasadaki "Menüyü yeniden siteden al"ın
+ *   `site`ye almak menünün kaynağını değiştirir (ürün, fiyat); bu iş panelin ve kasadaki "Menüyü yine siteden al"ın
  *   (K4 geri dönüş yolu, yedekli) kararıdır, dönüşün yan etkisi olamaz. Bu yüzden güvenli olan reddetmektir.
  * - Sabitleme: dönülen sürümde otomatik güncelleme kalmalı. Hedef sabitlemeyi biliyorsa (0.5.0 ve sonrası, `sabitleme`)
  *   kendisi tutar; bilmiyorsa Merkez'in hedefi tutar (eski güncelleyiciler Merkez'in derlemesini üst sınır sayar). Kasa
@@ -181,7 +181,7 @@ export function donusDenetimleri(hedef: SurumKaydi, kasa: DonusKasasi, gocler: r
     ad: 'Menünün kaynağı',
     tamam: !kipler.length,
     mesaj: kipler.length
-      ? 'Bu sürüm menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez. Önce kasada "Menüyü yeniden siteden al" ya da panelde kipi "site" yapın, sonra yeniden deneyin'
+      ? 'Bu sürüm menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez. Önce kasada "Menüyü yine siteden al" ya da Asil yönetim panelinde menünün kaynağını siteye alın, sonra yeniden deneyin'
       : 'Bu sürüm kasanın menü kaynağını biliyor',
   });
   const sabit = hedef.sabitleme || kasa.merkez;

@@ -447,7 +447,7 @@ describe('AsilPOS Uzaktan: menü kaynağı kartı', () => {
     const durum = (over: Record<string, unknown> = {}) => ({ v: KONTROL_SURUM, at: 1, acik: true, turler: [...KOMUT_TURLERI], anahtar: 'x', personel: [], roller: [], servisModu: 'masa', gun: null, menu: { kip: 'karma', istenen: 'panel', kilit: false }, ...over });
     const p = (over: Record<string, unknown> = {}, rol: UyeRolu = 'yonetici', sonGorulme = simdi - 1000) =>
       ({ ben: { eposta: 'y@ornek.test', rol }, demo: false, kasa: { sonGorulme }, bekleyen: [], durum: durum(over) }) as unknown as Parameters<typeof menuPanelNedeni>[0];
-    expect(MENU_PANEL_ADLARI).toEqual({ dene: 'Menüyü panelden almayı dene', gec: 'Menüyü tamamen panelden al' });
+    expect(MENU_PANEL_ADLARI).toEqual({ dene: 'Menüyü panelden almayı dene', gec: 'Menüyü tamamen panelden al', geri: 'Menüyü yine siteden al' });
     expect(menuPanelNedeni(p(), simdi)).toEqual({ dene: null, gec: null });
     // Eski kasa (türü bildirmez) ya da menü özeti yok ya da kip karma değil: kart hiç görünmez
     expect(menuPanelNedeni(p({ turler: KOMUT_TURLERI.filter((t) => t !== 'menu.panel') }), simdi)).toBeNull();

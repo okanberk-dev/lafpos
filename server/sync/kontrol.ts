@@ -431,7 +431,7 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       return { method: 'PUT', yol: '/api/admin/settings', govde };
     }
     case 'menu.panel':
-      // Yönetim › Site ve Asil paneli › "Panele geçişi dene" ve "Panele geç"in uçları: önkoşullar (geçiş dönemi, panel
+      // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
       return { method: 'POST', yol: (veri as MenuPanel).islem === 'gec' ? '/api/sync/panel-menu/gecis' : '/api/sync/panel-menu/gecis/dene', govde: {} };
     case 'gun.acilis': {

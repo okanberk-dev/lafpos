@@ -3,6 +3,7 @@ import type { DonusDenetimi, Sabitleme, SurumKaydi } from '@shared/surum-donusu'
 import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
+import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 
 /**
@@ -95,7 +96,9 @@ export function SurumSecimi({
   /** Sabitlenen derleme: o satırda düğme yerine "seçili" */
   sabitBuild?: number | null;
 }) {
-  if (!surumler.length) return <p className="text-[13px] leading-5 text-muted">Güncelleme kanalında listelenen sürüm yok</p>;
+  if (!surumler.length) return <p className="text-[13px] leading-5 text-muted">
+        <Terim ad="güncelleme kanalı">Güncelleme kanalında</Terim> listelenen sürüm yok
+      </p>;
   return (
     <ul className="divide-y divide-[var(--admin-divider)]">
       {surumler.map((s, i) => {

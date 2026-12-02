@@ -7,6 +7,7 @@ import { NotifyCard } from '@/components/admin/NotifyCard';
 import { QrCode } from '@/components/QrCode';
 import { Toggle } from '@/components/ui/Field';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
+import { Terim } from '@/components/ui/Terim';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
@@ -331,7 +332,9 @@ export default function NetworkAdmin() {
               )}
             </>
           ) : (
-            <p className={HINT}>Açmak için kasa bilgisayarına ve Vercel’e aynı anahtar tanımlanır; adımlar sayfanın sonunda</p>
+            <p className={HINT}>
+              Açmak için kasa bilgisayarına ve Vercel’e aynı <Terim ad="anahtar">anahtar</Terim> tanımlanır; adımlar sayfanın sonunda
+            </p>
           )}
         </Card>
 

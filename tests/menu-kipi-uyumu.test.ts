@@ -165,7 +165,7 @@ describe('Merkez: kipi bilmeyen son sürüm dükkâna gönderilmez', () => {
       expect(targetFor({ ...i, hedef: 2500 }, r)).toBe(2500);
       const v = installView(i, r, 0);
       expect(v.bekleyen).toBe(false);
-      expect(v.kipEngeli).toBe('Kanalın son sürümü 0.4.1 menünün Asil yönetim panelinden alınmasını bilmiyor; bu dükkânın menüsü bozulmasın diye o sürüm gönderilmez. Daha yeni bir sürüm çıkınca gönderilebilir');
+      expect(v.kipEngeli).toBe('Son sürüm 0.4.1 menünün Asil yönetim panelinden alınmasını bilmiyor; bu dükkânın menüsü bozulmasın diye o sürüm gönderilmez. Daha yeni bir sürüm çıkınca gönderilebilir');
     }
     const ok = rel(['site', 'karma', 'panel']);
     expect(updateAskFor(i, ok)).toBe('istendi');

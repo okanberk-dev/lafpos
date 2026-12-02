@@ -4,6 +4,7 @@ import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
+import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 import { signedTL } from './CashCount';
 import { type DayCloseMove, MOVE_ADD, MOVE_ICON, type Movement, MovementList } from './Movements';
@@ -95,9 +96,11 @@ export function DayCloseDone({
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">Ayrıntılı gün sonu kaydedildi{closedAt ? ` · ${fmtTime(closedAt)}` : ''}</p>
           <p className="text-pretty text-xs leading-5 text-muted">
-            {summary
-              ? `Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım Z raporunda.${lafmaliyet ? ' Asil yönetim paneline gönderiliyor.' : ''}`
-              : uncounted
+            {summary ? (
+              <>
+                Satışlar, ödeme türleri, KDV, kasa hareketleri ve sayım <Terim ad="z raporu">Z raporunda</Terim>.{lafmaliyet ? ' Asil yönetim paneline gönderiliyor.' : ''}
+              </>
+            ) : uncounted
                 ? 'Sayım girilmedi; kasa föyünü yönetici girer.'
                 : 'Sayımınız kaydedildi; fark yöneticinin ekranında.'}
           </p>

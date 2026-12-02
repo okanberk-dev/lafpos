@@ -16,7 +16,8 @@ import { SurumBolumu } from '@/pages/kontrol/SurumBolumu';
 import { guncelSatir, islemNedeni, kasaCevrimici, siraMetni, surumBolumuGorunur } from '@/pages/kontrol/yardimci';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { cn } from '@/lib/cn';
-import { buildLabel } from '@/lib/text';
+import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
+import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
@@ -321,7 +322,9 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
             {row.kod && <span className="shrink-0 text-[13px] font-medium text-muted">{row.kod}</span>}
           </span>
           {/* Kurulu derleme ve bağlantı ayrı satırlarda: telefonda cümle ortasından kırılmaz */}
-          <span className="mt-0.5 block text-[13px] leading-5 text-muted">{buildLabel(row.surum, row.build)}</span>
+          <span className="mt-0.5 block text-[13px] leading-5 text-muted">
+            <SurumEtiketi surum={row.surum} build={row.build} />
+          </span>
           <span className="block text-[13px] leading-5 text-muted">{row.online ? (row.gunAcik == null ? 'Çevrimiçi' : row.gunAcik ? 'Çevrimiçi · gün açık' : 'Çevrimiçi · gün kapalı') : row.lastSeen ? `Son görülme ${fmtDateTime(row.lastSeen)}` : 'Hiç bağlanmadı'}</span>
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
@@ -340,7 +343,11 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
                 ? `${row.sabit.surum || row.sabit.build} sürümüne dönüldü`
                 : !row.sabit.donus && row.build != null && row.sabit.build > row.build
                   ? `Seçilen sürüm: ${row.sabit.surum || row.sabit.build}`
-                  : `Sürüm sabit: ${row.sabit.surum || row.sabit.build}`}
+                  : (
+                      <>
+                        Sürüm <Terim ad="sürüm sabitleme">sabit</Terim>: {row.sabit.surum || row.sabit.build}
+                      </>
+                    )}
             </Badge>
           )}
           {/* Gönderilen güncelleme varsa onun adımı (Gönderildi 22:20 → Kasa aldı · gün sonunda kurulacak → Kuruluyor →

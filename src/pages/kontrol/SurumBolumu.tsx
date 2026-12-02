@@ -8,7 +8,8 @@ import { Card } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
-import { buildLabel } from '@/lib/text';
+import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
+import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT } from './ortak';
 import { donusKasaAdi, iptalNedeni, kalmaDestekli, kasaCevrimici } from './yardimci';
@@ -102,7 +103,7 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
     <>
       <dl className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-b border-[var(--admin-divider)] pb-3 text-[13px] leading-5', pay, kap === 'kart' && 'pt-1')}>
         <dt className="text-muted">Kasada şu an</dt>
-        <dd className="min-w-0 font-medium text-ink">{panel.kasa ? buildLabel(panel.kasa.surum, panel.kasa.build) : 'Kasa henüz bağlanmadı'}</dd>
+        <dd className="min-w-0 font-medium text-ink">{panel.kasa ? <SurumEtiketi surum={panel.kasa.surum} build={panel.kasa.build} /> : 'Kasa henüz bağlanmadı'}</dd>
         <dt className="text-muted">Son sürüm</dt>
         <dd className="min-w-0 font-medium text-ink">{son ? `${son.surum}${son.kurulu ? ' (kurulu)' : ''}` : 'Bilinmiyor'}</dd>
       </dl>
@@ -143,7 +144,7 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
         )}
       </div>
       <p className={cn('border-t border-[var(--admin-divider)] py-3', pay, NOT)}>
-        Önceki sürüme dönüş yalnız gün kapalıyken yapılır; kasa veritabanı ve menü kaynağı uyumunu yeniden denetler, önce yedek alır ve dönülen sürümü sabitler.
+        Önceki sürüme dönüş yalnız gün kapalıyken yapılır; kasa veritabanı ve menü kaynağı uyumunu yeniden denetler, önce yedek alır ve dönülen sürümü <Terim ad="sürüm sabitleme">sabitler</Terim>.
         {kalVar ? ' Seçilen daha yeni sürüme kasa gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır.' : ''} Yalnız panelin sahibi
       </p>
     </>

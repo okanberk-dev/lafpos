@@ -182,7 +182,7 @@ export default function KontrolPage() {
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
       const kip =
         r.guncelleme?.sonuc === 'kip'
-          ? (r.guncelleme.not ?? 'Kanalın son sürümü bu kasanın menü kaynağını bilmiyor; güncelleme gönderilmedi')
+          ? (r.guncelleme.not ?? 'Son sürüm bu kasanın menü kaynağını bilmiyor; güncelleme gönderilmedi')
           : r.guncelleme?.sonuc === 'sabit'
             ? (r.guncelleme.not ?? 'Kasanın sürümü sabit; güncelleme gönderilmedi')
             : null;

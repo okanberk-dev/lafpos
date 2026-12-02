@@ -78,7 +78,7 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   it('Site ve lafmaliyet: "Online siparişleri çek" kapalıyken kart siparişin düştüğünü söylemez, son çekim onay almaz', () => {
     const page = src('pages/admin/IntegrationAdmin.tsx');
     expect(page).toMatch(/const pulling = s\.online\.configured && s\.online\.enabled;/);
-    expect(page).toMatch(/s\.online\.enabled\s*\? 'Anahtar tanımlı, siparişler imzalı bağlantıyla çekilir'\s*: 'Online sipariş çekimi kapalı: uygulama ve web siparişleri kasaya düşmez'/);
+    expect(page).toMatch(/s\.online\.enabled\s*\? <><Terim ad="anahtar">Anahtar<\/Terim> tanımlı, siparişler doğrulanmış bağlantıyla çekilir<\/>\s*: 'Online sipariş çekimi kapalı: uygulama ve web siparişleri kasaya düşmez'/);
     // 20 sn / 5 dk satırı yalnız çekim açıkken
     expect(page).toMatch(/\{s\.online\.enabled && \(\s*<Status ok=\{s\.online\.versionSignal && !!orders\?\.lastSuccessAt\}/);
     expect(page).toMatch(/<Status ok=\{pulling && !!orders\?\.lastSuccessAt\} idle=\{!pulling \|\| !orders\?\.lastSuccessAt\} error=\{!!orders\?\.lastError\}>/);

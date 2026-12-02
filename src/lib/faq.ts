@@ -66,7 +66,7 @@ const ENTRIES: Entry[] = [
     question: 'Günü nasıl açarım?',
     answer: (c) =>
       seesCash(c)
-        ? '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Önceki günün devri [[Beklenen açılış]] olarak görünür; tutuyorsa [[Bu tutarı yaz]] yeter. Sayım devirden farklıysa [[Farkın nedeni]] istenir. Açılış nakdi yanlış yazıldıysa [[Kasa]] ekranında [[Düzelt]]’e basıp doğru tutarı yazın; günü siz açmadıysanız ya da kasayı devrettiyseniz yetkili onayı istenir.'
+        ? '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Önceki günün devri (kapanış nakdinin ertesi güne aktarılması) [[Beklenen açılış]] olarak görünür; tutuyorsa [[Bu tutarı yaz]] yeter. Sayım devirden farklıysa [[Farkın nedeni]] istenir. Açılış nakdi yanlış yazıldıysa [[Kasa]] ekranında [[Düzelt]]’e basıp doğru tutarı yazın; günü siz açmadıysanız ya da kasayı devrettiyseniz yetkili onayı istenir.'
         : '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Tutar önceki günün devriyle karşılaştırılır; fark varsa [[Farkın nedeni]] istenir. Açılış nakdi yanlış yazıldıysa [[Kasa]] ekranında [[Düzelt]]’e basıp doğru tutarı yazın; günü siz açmadıysanız ya da kasayı devrettiyseniz yetkili onayı istenir.',
   },
   {
@@ -79,7 +79,7 @@ const ENTRIES: Entry[] = [
       `[[Kasa]] ekranında [[Gün sonu (Z)]]’ye basın; gün sonu üç adımdır. Açık adisyon varsa önce o listelenir: dokunup açın ya da ${c.can('siparis.al') ? '[[Hepsini kapat]] ile onaylayıp topluca kapatın (boşlar silinir, ürünlüler iptal ya da ödenmez olur)' : 'yetkili birine kapattırın'}. [[Kasayı say]]: çekmecedeki bütün nakdi (akşam teslim edilecek para da dahil) sayıp toplamı yazın, kart slibi ve yemek kartı toplamlarını girin${c.can('kasa.hareket') ? '; unutulan harcama ya da teslimi [[Harcama ekle]] ve [[Teslim ekle]] ile girin' : ''}. Şimdi sayılamıyorsa [[Şimdi sayamıyorum]]; sayımı sonra [[Kasa]] ekranında [[Sayımı şimdi gir]] ile girersiniz (gün Uzaktan ya da kendiliğinden kapandıysa da). [[Devredecek nakit]]: yarına kasada kalacak tutarı ya da [[Teslim edilen nakit]]’i yazın, öteki kendiliğinden dolar; teslim varsa [[Kime]]’yi seçin, teslim gün sonuyla birlikte kaydedilir. Sonra özeti okuyup [[Günü kapat]]; fark büyükse nedeni sorulur. Teslim varsa [[Teslim fişini yazdır]] ile imzalı fiş basılır. Kapanış saati ayarlıysa kapanışa 30 dakika kala sağ altta [[Gün sonu al]] bildirimi çıkar ve bu cihazda bir kez kısa bir uyarı sesi çalar; AsilPOS Uzaktan kuruluysa patronun telefonuna da bildirim gider. ${
         seesCash(c)
           ? 'Gün kapanınca özet ve katlı ayrıntılı Z raporu ekranda açılır; [[Z fişini yazdır]] ile basılır.'
-          : 'Rolünüzde kör kasa açık: gün kapanınca kendi sayımınız ve teslim görünür, Z raporu ve sayım farkı yöneticinin ekranında.'
+          : 'Rolünüzde kör kasa açık (kasa rakamlarını görmeden sayarsınız): gün kapanınca kendi sayımınız ve teslim görünür, Z raporu ve sayım farkı yöneticinin ekranında.'
       } Bilgisayarı sonra en az 10 dakika açık ve internete bağlı bırakın: güncellemeler gün sonundan sonra kendiliğinden kurulur.`,
   },
   {
@@ -88,7 +88,7 @@ const ENTRIES: Entry[] = [
     show: any('kasa.gun'),
     question: 'Gün sonundan sonra müşteri geldi, ne yapmalıyım?',
     answer: () =>
-      'Gece 05:00’e kadarki satışlar aynı güne yazılır. Z alındıysa [[Kasa]] ekranında nedenini yazıp [[Günü yeniden aç]]’a basın; yetkili onayı ister, Z numarası değişmez. Gün yeniden kapanınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir.',
+      'Gece 05:00’e kadarki satışlar aynı güne yazılır. Z raporu alındıysa [[Kasa]] ekranında nedenini yazıp [[Günü yeniden aç]]’a basın; yetkili onayı ister, Z numarası değişmez. Gün yeniden kapanınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir.',
   },
   {
     id: 'pavo-gun-sonu',
@@ -108,7 +108,7 @@ const ENTRIES: Entry[] = [
     show: any('kasa.gun'),
     question: 'Vardiya değişirken ne yapmalıyım?',
     answer: () =>
-      '[[Kasa]] ekranında [[Kasayı devret]]’e basın, çekmecedeki bütün nakdi yazın, [[Devralan]]’ı seçip PIN’ini girdirin. Devralan seçilmezse [[Ara sayımı kaydet]] olur. Bu gün sonu değildir: gün açık kalır. Dünden açık kalan günde (05:00’ten sonra) önce gün sonu alınır.',
+      '[[Kasa]] ekranında [[Kasayı devret]]’e basın (vardiya devri: çekmecedeki para sayılıp yeni kasiyere bırakılır), çekmecedeki bütün nakdi yazın, [[Devralan]]’ı seçip PIN’ini girdirin. Devralan seçilmezse [[Ara sayımı kaydet]] olur. Bu gün sonu değildir: gün açık kalır. Dünden açık kalan günde (05:00’ten sonra) önce gün sonu alınır.',
   },
   {
     id: 'kasa-rakam',

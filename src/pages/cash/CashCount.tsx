@@ -5,6 +5,7 @@ import type { ZSummary } from '@shared/types';
 import { useBoot } from '@/lib/boot';
 import { countStarted, type CountResult, DENOMINATIONS, slipDiff, slipRows } from '@/lib/cashCount';
 import { fieldClass, Segmented } from '@/components/ui/Field';
+import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 
 export { DENOMINATIONS, type CountResult };
@@ -124,7 +125,7 @@ export function CashCount({
             </div>
             {baseDiff !== 0 && (
               <p className="text-pretty text-xs text-muted">
-                Önceki devirdeki {signedTL(baseDiff)} fark beklenene eklendi
+                Önceki <Terim ad="vardiya devri">vardiya devrindeki</Terim> {signedTL(baseDiff)} fark beklenene eklendi
                 {touched && `; günün toplam farkı ${dayDiff === 0 ? 'yok' : signedTL(dayDiff)}`}
               </p>
             )}
@@ -133,9 +134,13 @@ export function CashCount({
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:items-center">
             <Cell label="Sayılan" value={tl(value.countedCash)} hint={touched ? undefined : 'Sayılmadı'} />
             <p className="text-xs text-muted">
-              {afterSave
-                ? 'Beklenen tutar ve fark kayıttan sonra gösterilir'
-                : `Kör sayım: beklenen tutar ve fark bu rolde görünmez; ${blindNote ?? (cashOnly ? 'yöneticinin ekranında, vardiya devirlerinde' : 'yöneticinin ekranında ve Z raporunda')}`}
+              {afterSave ? (
+                'Beklenen tutar ve fark kayıttan sonra gösterilir'
+              ) : (
+                <>
+                  <Terim ad="kör sayım">Kör sayım</Terim>: beklenen tutar ve fark bu rolde görünmez; {blindNote ?? (cashOnly ? 'yöneticinin ekranında, vardiya devirlerinde' : 'yöneticinin ekranında ve Z raporunda')}
+                </>
+              )}
             </p>
           </div>
         )}

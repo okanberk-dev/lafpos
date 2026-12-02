@@ -22,7 +22,7 @@ export function MenuKaynagiKarti({ menu, nedenler, gonder }: { menu: NonNullable
     if (islem === 'gec') {
       const ok = await confirmDialog({
         title: 'Menü tamamen panelden alınsın mı',
-        body: 'Kasa en geç 5 dakikada raporu yeniden çıkarır. Engel yoksa önce yedek alır, sitedeki ürünleri panele bağlar; satırlar, adisyonlar ve Z raporu değişmez. Engel varsa ya da kasada gün açıldıysa geçmez, nedeni Geçmiş’te yazar. Geri dönmek için kasada “Menüyü yine siteden al”',
+        body: `Kasa en geç 5 dakikada raporu yeniden çıkarır. Engel yoksa önce yedek alır, sitedeki ürünleri panele bağlar; satırlar, adisyonlar ve Z raporu değişmez. Engel varsa ya da kasada gün açıldıysa geçmez, nedeni Geçmiş’te yazar. Geri dönmek için kasada “${MENU_PANEL_ADLARI.geri}”`,
         confirmLabel: MENU_PANEL_ADLARI.gec,
         tone: 'primary',
       });

@@ -12,6 +12,15 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   kendiliğinden yeniden geçmez. AsilPOS Uzaktan'ın Kasa sekmesinde de "Menüyü panelden almayı dene" ve "Menüyü tamamen
   panelden al" düğmeleri var.
 
+## 0.11.0 (2 Aralık 2026)
+
+- Kasada ve AsilPOS Uzaktan'da teknik sözcükler sadeleşti, geri kalanlar açıklanıyor. Kesik alt çizgiyle yazılan sözcüğün
+  (Z raporu, kör sayım, devir, ÖKC, anahtar, derleme, sürüm sabitleme gibi) üzerine gelince, dokununca ya da klavyeyle
+  odaklanınca ne demek olduğu kısa bir kutuda çıkar. Yardım sayfasının altında "Terimler" bölümü hepsini toplu gösterir.
+- Menünün Asil yönetim panelinden alınması Asil yönetim paneliyle aynı sözcükleri kullanıyor: "Geçiş dönemi" ve geçiş
+  raporu (eşleşen, alan farkı, çakışan gibi sayılar da açıklamalı). Düğmeler "Menüyü panelden almayı dene", "Menüyü tamamen
+  panelden al" ve "Menüyü yine siteden al" oldu; yaptıkları iş aynı.
+
 ## 0.10.0 (2 Aralık 2026)
 
 - AsilPOS Uzaktan › Merkez'de dükkâna tıklayınca açılan pencere düzeldi: alanlar kenara yapışmıyor, Lisans ve Güncelleme

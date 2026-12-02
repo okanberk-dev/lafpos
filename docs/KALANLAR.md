@@ -11,7 +11,7 @@ Son güncelleme: 2 Aralık 2026.
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
   ve günde en az bir kez; aynı rapor 24 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
   yokken aynı `paneleGec` ile kendisi geçer (adlı yedek, denetim kaydında "Otomatik, gün kapalıyken"; engelde rapor
-  panele gider, gün kapalıyken saatte bir yeniden dener). Kasada "Menüyü yeniden siteden al"dan sonra kendiliğinden
+  panele gider, gün kapalıyken saatte bir yeniden dener). Kasada "Menüyü yine siteden al"dan sonra kendiliğinden
   yeniden geçmez (kilit; panelin isteği başka kipe dönüp yeniden `panel` olunca ya da elle geçiş başlatılınca kalkar).
   Uzaktan'da yeni komut `menu.panel` (sahip ve yönetici; Kasa sekmesinde "Menünün kaynağı" kartı, yalnız `karma`da ve
   kasa bildiriyorsa). Kip `site` (Tuzla) için hiçbir şey değişmez. **Marina'da güncellemeden sonra:** kip `karma` ise ilk
@@ -19,6 +19,16 @@ Son güncelleme: 2 Aralık 2026.
   `panel` istiyorsa kasa ilk gün kapanışında (ya da gün zaten kapalıyken en geç 10 dakikada, bağlantı sorusunun turunda)
   engel yoksa geçer. Kasadaki düğmeler aynı; panel sözleşmesi aynı (rapor gövdesi değişmedi). Belge:
   `docs/03-ENTEGRASYON.md` §4f "Kendiliğinden rapor ve geçiş".
+- **TERİM-1 kasa payı** (2 Aralık 2026, 0.11.0): kasada ve AsilPOS Uzaktan'da teknik sözcükler sade Türkçe ya da açıklamalı
+  ("Karma nedir?" isteği; panel payı lafmaliyet #292, 0.16.0). Tek sözlük `shared/terimler.ts` (panelin `src/lib/terimler.ts`'iyle
+  aynı sözcükleri anlatan satırlar harfi harfine aynı: `PANELLE_AYNI`), açıklama bileşeni `src/components/ui/Terim.tsx`
+  (gerçek `<button>`, üzerine gelince ya da dokununca ya da klavyeyle açılır, `aria-describedby`, Esc kapatır), Yardım
+  sayfasında "Terimler" bölümü, sık sorulan sorular aynı sözcüklere uydu. Menü kipi kartı (kip `karma` ekranda zaten "Geçiş dönemi" yazıyordu):
+  düğmeler "Menüyü panelden almayı dene" (eski "Panele geçişi dene"), "Menüyü tamamen panelden al" (eski "Panele geç"),
+  "Menüyü yine siteden al" (eski "Menüyü yeniden siteden al"); rapor sayıları açıklamalı. Yalnız görünen metin: kip
+  değerleri, kayıt değerleri, uç adları ve sözleşme aynen. Ayrıca "Kanalın son sürümü" iletisi "Son sürüm" oldu
+  (`kipEngeliNotu`), "Uzaktan imza tutmadı" denetim etiketi "Uzaktan isteği doğrulanamadı". **Panele not:** panel kasadaki
+  düğme adlarını tırnakta anıyorsa yeni adlara geçmeli (yukarıdaki üç ad).
 - **MERKEZ-SURUM** (2 Aralık 2026, 0.10.0): Uzaktan › Merkez'in dükkân penceresi kitin pencere kalıbıyla düzeldi (gövdede
   iç pay, hizalı Lisans ve Güncelleme seçicileri, açıklama alt şeridin arkasında kalmıyor). Pencerede Kasa sekmesindeki
   Sürüm kartıyla ortak bileşen (`src/pages/kontrol/SurumBolumu.tsx`): şimdiki sürüm, son sürüm, liste (≤10), "Bu sürüme dön"

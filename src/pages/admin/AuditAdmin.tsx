@@ -153,7 +153,7 @@ const ACTION_LABEL: Record<string, string> = {
   'user.create': 'Personel ekleme',
   'user.pin_conflict': 'PIN çakışması',
   'user.update': 'Personel düzenleme',
-  'uzaktan.imza': 'Uzaktan imza tutmadı',
+  'uzaktan.imza': 'Uzaktan isteği doğrulanamadı',
   'uzaktan.red': 'Uzaktan istek reddi',
 };
 
