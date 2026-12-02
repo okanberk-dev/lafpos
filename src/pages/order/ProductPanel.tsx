@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { tlShort } from '@shared/money';
 import { searchProducts } from '@shared/urun-arama';
 import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
+import { urunGorselleriAcik } from '@shared/urun-karti';
 import type { ProductDTO, Size } from '@shared/types';
+import { IsletmeLogosu } from '@/components/IsletmeLogosu';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
 import { EmptyState } from '@/components/ui/misc';
@@ -94,10 +96,11 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
     if (current === FAVORITES) return favorites;
     return visible.filter((p) => p.categoryId === current);
   }, [q, current, visible, favorites]);
-  // Listede görselli ürün varsa bütün kartlar görsel alanıyla çizilir: satırlar aynı boyda kalır. Görseller siteden
-  // gelir: site bağlantısı kurulmamışken (LAFFOGATO_URL) sunucu onları indirmez, kartlar görselsiz çizilir
-  const imagesOn = boot.settings.productImages && !!boot.integrations.laffogatoUrl;
-  const withImages = imagesOn && list.some((p) => p.image);
+  // Görseller açıkken BÜTÜN kartlar görsel alanıyla çizilir (listeye bağlı değil): kategori ya da arama değişince kart boyu
+  // değişmez, bir ürüne fotoğraf eklenince öbürleri kaymaz; fotoğrafı olmayan kartta alanın ortasında soluk logo.
+  // Görseller siteden gelir: site bağlantısı kurulmamışken (LAFFOGATO_URL) sunucu onları indirmez, kartlar görselsiz
+  // (kısa) çizilir
+  const imagesOn = urunGorselleriAcik(boot.settings.productImages, boot.integrations.laffogatoUrl);
 
   // Arama sürerken kategoriye dokunmak o kategoriyi gösterir: arama temizlenir (yoksa ızgara arama sonucunda kalır, dokunuş
   // boşa gider)
@@ -177,14 +180,14 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
             </p>
           )}
           {list.map((p) => (
-            <ProductTile key={p.id} p={p} withImage={withImages} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
+            <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
           ))}
           {q.trim() && found.similar.length > 0 && (
             <section aria-label="Benzer ürünler" className="col-span-full">
               <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">Benzer ürünler</h3>
               <div className="lp-tiles">
                 {found.similar.map((p) => (
-                  <ProductTile key={p.id} p={p} withImage={withImages} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
+                  <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
                 ))}
               </div>
             </section>
@@ -238,6 +241,9 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
   const [broken, setBroken] = useState(false);
   const label = p.shortName?.trim() || p.name;
   const src = image && !broken ? thumbUrl(p) : null;
+  const boot = useBoot();
+  const hue = boot.categories.find((c) => c.id === p.categoryId)?.color;
+  const heads = <span className="text-[13px] font-semibold text-muted">{initials(label)}</span>;
   return (
     <button
       type="button"
@@ -250,7 +256,9 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
         {src ? (
           <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} className="absolute inset-0 m-auto max-h-full max-w-full" />
         ) : (
-          <span className="text-[13px] font-semibold text-muted">{initials(label)}</span>
+          // Görseller açıkken fotoğrafı olmayan (ya da yüklenemeyen) ürün küçük soluk logo gösterir; logo yoksa ve görseller
+          // kapalıyken baş harfler (bugünkü gibi)
+          image ? <IsletmeLogosu tone={hue} className="h-[17px]" fallback={heads} /> : heads
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -295,7 +303,7 @@ function CategoryItem({ active, count, name, favorite, strip, onClick }: { activ
 
 /**
  * Ürün kartı: dokununca eklenir (iki boyluda boy düğmeleri; zorunlu seçimi olan iki boylu ürün seçenek penceresiyle). Görselli düzende üstte sitedeki ürün fotoğrafı
- * (kırpılmadan sığar, yumuşak gri sahnede), görseli olmayan üründe adın baş harfleri. Seçenekli üründe köşede seçenek düğmesi;
+ * (kırpılmadan sığar, yumuşak gri sahnede), görseli olmayan üründe işletmenin soluk logosu (yoksa adın baş harfleri). Seçenekli üründe köşede seçenek düğmesi;
  * durum (tükendi, son porsiyon) küçük rozet.
  */
 function ProductTile({
@@ -321,7 +329,7 @@ function ProductTile({
   const { twoSizes, ask, size: tapSize } = productTap(boot, p);
   const addSize = (size: Size) => (ask ? onCustomize(p, size) : onQuickAdd(p, size));
   const src = broken ? null : thumbUrl(p);
-  // Görseli olmayan üründe baş harfler kategori renginin açık tonunda (kart ızgarada kategorisiyle tanınır)
+  // Görseli olmayan üründe sahne ve yer tutucu kategori renginin tonunda (kart ızgarada kategorisiyle tanınır)
   const hue = boot.categories.find((c) => c.id === p.categoryId)?.color;
 
   return (
@@ -346,7 +354,7 @@ function ProductTile({
             aria-hidden="true"
             // Sabit yükseklikte yumuşak sahne; görsel hiç kırpılmadan sığar (site fotoğrafları kare: geniş alanda
             // object-cover onları şeride kesip aşırı yakın gösteriyordu). Fotoğraf yuvarlak köşeli kare olarak ortada,
-            // dekupaj sahnenin üstünde serbest durur; görseli olmayan üründe aynı alanda baş harfler
+            // dekupaj sahnenin üstünde serbest durur; görseli olmayan üründe aynı alanda soluk logo (ya da baş harfler)
             className="relative mx-1.5 mt-1.5 grid h-[104px] place-items-center overflow-hidden rounded-[0.5rem] bg-surface-2 p-1.5"
             style={!src && hue ? { background: `color-mix(in oklab, ${hue} 12%, var(--surface-2))` } : undefined}
           >
@@ -365,9 +373,16 @@ function ProductTile({
                 className={cn('absolute inset-1.5 m-auto max-h-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)]', photo && 'rounded-[0.4rem] shadow-[0_1px_2px_rgb(13_16_18/0.12)]')}
               />
             ) : (
-              <span className="text-xl font-semibold tracking-tight text-[var(--admin-border-field)]/80" style={hue ? { color: `color-mix(in oklab, ${hue} 55%, var(--surface-2))` } : undefined}>
-                {initials(label)}
-              </span>
+              // Sahnenin ortasında küçük, soluk logo (sahnenin yüksekliğinin ~%38'i); logo yoksa baş harfler
+              <IsletmeLogosu
+                tone={hue}
+                className="h-10"
+                fallback={
+                  <span className="text-xl font-semibold tracking-tight text-[var(--admin-border-field)]/80" style={hue ? { color: `color-mix(in oklab, ${hue} 55%, var(--surface-2))` } : undefined}>
+                    {initials(label)}
+                  </span>
+                }
+              />
             )}
           </span>
         )}
