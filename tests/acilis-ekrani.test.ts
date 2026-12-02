@@ -206,6 +206,13 @@ describe('index.html açılış ekranı', () => {
     expect(read('src/demo/DemoBar.tsx')).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: 'Demo açılamadı',/);
     // İlk ekranın parçası ve verisi (Suspense, sayfanın PageLoading'i) açılış ekranı duruyorken onu tutar
     expect(read('src/components/ui/misc.tsx')).toContain("if (useAcilisTut('ekran')) return null;");
+    // Yönlendirme karesi de tutar (titreme yok): App.tsx'te her yönlendirme `Yonlendir`den geçer; tutucu ekran kalktıysa
+    // hiçbir şey çizmez (AcilisBekle gibi açılış ekranını yeniden göstermez)
+    expect(app.match(/<Navigate\b/g)?.length).toBe(1);
+    expect(app).toMatch(/function Yonlendir\(props: NavigateProps\) \{\s+return \(\s+<>\s+<Navigate \{\.\.\.props\} \/>\s+<AcilisYonlendirme \/>/);
+    expect(app).toContain('return <Yonlendir to="/giris" replace state={{ from: location.pathname }} />;');
+    expect(app).toContain('<Route path="/" element={<Yonlendir to={home} replace />} />');
+    expect(read('src/components/Acilis.tsx')).toMatch(/export function AcilisYonlendirme\(\) \{\s+useAcilisTut\(\);\s+return null;\s+\}/);
   });
 
   it('React\'teki eş aynı yapı: sınıfları index.html\'in biçeminde, karo aynı yollar', () => {
