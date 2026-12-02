@@ -3,11 +3,34 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 2 Aralık 2026.
+Son güncelleme: 3 Aralık 2026.
+
+## 0. Şu anki durum (3 Aralık 2026 gecesi; devralan buradan başlar)
+
+- **Main:** 0.12.0 (GEÇ-OTO, #261; ondan önce 0.11.0 TERİM-1 kasa payı, #259), güncelleme kanalında
+  (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`). GEÇ-OTO'nun ayrıntısı aşağıda "Main'de olanlar"da;
+  canlıda bakılacak: Marina kasası 0.12.0'a güncellenince (gün kapalıyken) panelde geçiş raporu geliyor mu, panel
+  `panel` isteyince kasa gün kapanışında kendisi geçiyor mu (denetim kaydında "Otomatik, gün kapalıyken").
+- **Açık PR #260 Y1 yemek kartı kalanları** (dal `y1-yemek-karti-kalanlari`, ağaç `~/Downloads/asilpos-worktrees/kasa-y1`;
+  YARIM, incelenmedi): gösterge satırı, kimliksiz isteğe 400, bölünmüş ödeme testi, operatörsüz Token kablolu yemek
+  kartı uyarısı. İş akışı `wf_bb8c98d9-49f` haftalık bütçe yüzünden uygulama aşamasında durduruldu; sürdürmek için aynı
+  betik `resumeFromRunId` ile ya da yeni koşu. PR'ın kodu, sürümü ve CHANGELOG satırı main'e (0.11.0/0.12.0) göre yeniden
+  denetlenmeli; inceleme yapılmadan birleşmez.
+- **Sıra:** Y1 → U2 (Uzaktan şube kalanları: #209'un "Kalan" listesi ve UZ2 sonrası main'e karşı
+  işaretlenecek) → UG1 (Uzaktan'da gün sonu toplu kapatma: `closeOpenCheck` isteyenin adıyla, varsayılan iptal; sahip
+  karar verdi; paraya dokunur, xhigh doğrulama) → GS1 (patron deneme gününü siler: işaret, yalnız patron, denetim kaydı,
+  mali fişli gün silinmez; panel karşılığı ayrı PR; veri siler, xhigh doğrulama) → DS-2 kalanları (sitesiz kasa) →
+  EL1 kasa payı KEL-1…3 (panel PEL-2 birleştikten sonra; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek)
+  → lafmaliyet `KALANLAR.md` §4.7 kasa işleri. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
+- **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); Marina kasasının güncellenmesi gün kapalıyken kendiliğinden; merkez
+  penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART).
+- **Eşikler (sahip, 3 Aralık 2026):** haftalık sayaç %98'de kapanış (her iş PR'a, yeşil ve incelenmiş olan birleşir,
+  yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, bu bölüm güncellenir); 5 saatlik sayaç %90'da yeni iş başlatılmaz,
+  yenilenince devam edilir. Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
 
 ## Main'de olanlar (bitti)
 
-- **GEÇ-OTO** (3 Aralık 2026, 0.12.0; PR açık, birleşince bu satır "main'de"): menünün panelden alınması
+- **GEÇ-OTO** (3 Aralık 2026, 0.12.0, #261): menünün panelden alınması
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
   ve günde en az bir kez: panele son gidenin üzerinden 20 saat geçince gün kapalıyken de, çünkü panel raporu 24 saatte
   eski sayar; aynı rapor 20 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
