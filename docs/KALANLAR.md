@@ -28,7 +28,7 @@ Son güncelleme: 3 Aralık 2026.
   işaretlenecek) → UG1 (Uzaktan'da gün sonu toplu kapatma: `closeOpenCheck` isteyenin adıyla, varsayılan iptal; sahip
   karar verdi; paraya dokunur, xhigh doğrulama) → GS1 (patron deneme gününü siler: işaret, yalnız patron, denetim kaydı,
   mali fişli gün silinmez; panel karşılığı ayrı PR; veri siler, xhigh doğrulama) → DS-2 kalanları (sitesiz kasa) →
-  EL1 kasa payı KEL-1…3 (panel PEL-2 birleştikten sonra; lafpos Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek)
+  EL1 kasa payı KEL-1…3 (panel PEL-2 birleştikten sonra; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek)
   → lafmaliyet `KALANLAR.md` §4.7 kasa işleri. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
 - **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); Marina kasasının güncellenmesi gün kapalıyken kendiliğinden; merkez
   penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART).
