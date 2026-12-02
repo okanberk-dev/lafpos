@@ -7,6 +7,10 @@ Son güncelleme: 2 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **Ş-E6 kasa payı** (2 Aralık 2026, 0.7.1): şubenin "Garson çağır" özelliği Asil yönetim panelinde kapalıyken masa
+  çağrıları kasada görünmez (zil, şerit, masa rozeti, Uzaktan; `server/sync/panel-ozellikler.ts`). Kasa bağlantı yanıtının
+  `ozellikler.garson` alanını okur, yeni istek yok. **Panel payı bekleniyor:** panel bağlantı yanıtına `ozellikler: {
+  garson: boolean }` ekleyene dek alan gelmez ve davranış bugünkü gibi kalır (çağrılar görünür).
 - **Kasa:** Pavo N86 (satış, iptal, eşleştirme, banka gün sonu; `docs/04-YAZARKASA.md` §8), lafmobil masa çağrıları,
   Windows 10'da düşük kaynak, deneme modu ve "Denemeyi bitir, gerçek kullanıma başla".
 - **Kurulum ve güncelleme:** AsilPOS-Kurulum.exe her main push'unda GitHub Release; anahtarsız otomatik güncelleme

@@ -13,6 +13,7 @@ import { envDegeri, yeniAdlarla } from '@shared/pos-env';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { modposHaber } from './modpos';
 import { panelMenuHaber, panelMenuTuru } from './panel-menu';
+import { ozellikleriHaber } from './panel-ozellikler';
 import { applyPanelKeys } from './platform-anahtar';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
@@ -38,6 +39,10 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  * Yanıtın `modpos: { isaret }` alanı (şubenin ModPOS döneminin işareti; docs/03-ENTEGRASYON.md §4.5) ModPOS çekimine
  * haber verilir (server/sync/modpos.ts `modposHaber`: istek atmaz). İşaret kasanın son çektiğinden farklıysa dakikalık
  * ModPOS turu dönemi bir kez çeker; alan yoksa (eski panel) bugünkü gibi iş günü başına bir.
+ *
+ * Yanıtın `ozellikler: { garson }` alanı (şubenin "Garson çağır" özelliği; docs/03-ENTEGRASYON.md §4b "Özellikler")
+ * bekletilmez, hemen saklanır (server/sync/panel-ozellikler.ts): `false` iken masa çağrıları kasada görünmez. Alan yoksa
+ * ya da bozuksa bilinmiyor, davranış bugünkü gibi; istek başarısızsa son değer kalır. Yeni istek yok.
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -125,6 +130,18 @@ function panelModpos(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `ozellikler` alanı (şubenin "Garson çağır" anahtarı; server/sync/panel-ozellikler.ts): yalnız geçerli yanıtta
+ * (`ok: true`), hemen geçerlidir. Hata bağlantı sorusunu durdurmaz
+ */
+function panelOzellikler(json: unknown, now?: number) {
+  try {
+    ozellikleriHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin özellik anahtarları işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -169,6 +186,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   panelPlatform(res.json, opts.now);
   panelMenu(res.json, opts.now);
   panelModpos(res.json, opts.now);
+  panelOzellikler(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {

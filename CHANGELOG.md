@@ -13,6 +13,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   kasayı devretmeden kendisi, başkası yetkili onayıyla) ya da AsilPOS Uzaktan'ın Kasa sekmesinden (sahip ve yönetici).
   Kimin neyi neyle değiştirdiği kayda düşer; kasa devredildiyse devirlerin beklenen tutarı da düzelir.
 
+## 0.7.1 (2 Aralık 2026)
+
+- Garson çağırma Asil yönetim panelinde şube için kapalıyken masadan gelen çağrı kasada zil çalmaz, uyarı şeridinde ve
+  masa kartında görünmez, AsilPOS Uzaktan'da da çıkmaz.
+
 ## 0.7.0 (2 Aralık 2026)
 
 - Sayım girilmeden kapanan günün sayımı artık Kasa ekranından girilir: "Bugünün gün sonu alındı" kartında (gün gece
