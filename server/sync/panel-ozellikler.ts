@@ -1,8 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { SITE_EVENT } from '@shared/events';
 import { type DB, db, schema, type Tx } from '../db/client';
+import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { setSyncState } from '../lib/settings';
+import { kasaSubesi } from '../lib/sube';
 
 /**
  * Şubenin Asil yönetim panelindeki özellik anahtarları (docs/03-ENTEGRASYON.md §4b "Özellikler"). Bağlantı sorusunun
@@ -55,5 +57,14 @@ export function ozellikleriHaber(json: unknown, now = Date.now()): void {
   }
 }
 
-/** Şubenin "Garson çağır" özelliği panelde kesin kapalı mı (saklanan değer `false`). Bilinmiyorsa ya da açıksa false */
-export const masaCagrilariKapali = (t: Tx | DB = db): boolean => saklanan(t).garson === false;
+/**
+ * Panel bağlantısı kurulu mu (server/sync/platform-sinama.ts `panelBagli` ile aynı koşul; o modül teslimat ve platform
+ * bağlarını çektiği için buradan çağrılmaz). Bağlantı kaldırılırsa soru bir daha sorulmaz, saklanan değer eskir
+ */
+const panelKurulu = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32 && !!kasaSubesi();
+
+/**
+ * Şubenin "Garson çağır" özelliği panelde kesin kapalı mı (saklanan değer `false`). Bilinmiyorsa, açıksa ve panel
+ * bağlantısı kurulu değilse (kaldırıldıysa) false: eski değer süresiz gizlemesin
+ */
+export const masaCagrilariKapali = (t: Tx | DB = db): boolean => panelKurulu() && saklanan(t).garson === false;

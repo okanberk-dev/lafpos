@@ -173,7 +173,7 @@ describe('kapalıyken çağrı kasada görünmez', () => {
     await sync();
   });
 
-  it('yeniden açılınca: hâlâ açık çağrı görünür, kapalıyken gelen çalmaz; sonra gelen çalar', async () => {
+  it('yeniden açılınca: hâlâ açık çağrı şeritte görünür (zil listeden çalar), yeni çağrı olayı yok; sonra gelen çağrı olay yayar', async () => {
     site.tableCalls = [su, garson];
     await pull(200, answer({ ozellikler: { garson: false } }));
     expect(rang(await sync())).toEqual([]);
@@ -186,5 +186,34 @@ describe('kapalıyken çağrı kasada görünmez', () => {
     const yeni2 = panelCall({ id: 'tcl-dddddddddddddddd', label: 'Masa S4', reason: 'napkin', createdAt: ago(0.5) });
     site.tableCalls = [su, garson, yeni2];
     expect(rang(await sync())).toEqual(['S4 · Peçete istiyor']);
+  });
+
+  it('Uzaktan özeti (buildSnapshot) kapalıyken çağrı taşımaz, açılınca taşır', async () => {
+    const { buildSnapshot } = await import('../server/sync/cloud');
+    site.tableCalls = [su];
+    await pull(200, answer({ ozellikler: { garson: true } }));
+    await sync();
+    expect(buildSnapshot().floor.siteCalls?.map((c) => c.id)).toEqual([su.id]);
+    await pull(200, answer({ ozellikler: { garson: false } }));
+    expect(buildSnapshot().floor.siteCalls).toEqual([]);
+    await pull(200, answer({ ozellikler: { garson: true } }));
+    expect(buildSnapshot().floor.siteCalls?.map((c) => c.id)).toEqual([su.id]);
+  });
+
+  it('panel bağlantısı kaldırılırsa saklanan false yok sayılır: çağrılar görünür', async () => {
+    const { env } = await import('../server/env');
+    await pull(200, answer({ ozellikler: { garson: false } }));
+    expect(await kapali()).toBe(true);
+    expect((await alerts()).calls).toEqual([]);
+    const url = env.lafmaliyetUrl;
+    Object.assign(env, { lafmaliyetUrl: '' });
+    try {
+      expect(await kapali()).toBe(false);
+      expect((await alerts()).calls?.map((c) => c.id)).toEqual([su.id]);
+    } finally {
+      Object.assign(env, { lafmaliyetUrl: url });
+    }
+    expect(await kapali()).toBe(true);
+    await pull(200, answer({ ozellikler: { garson: true } }));
   });
 });

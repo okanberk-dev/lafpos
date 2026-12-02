@@ -124,7 +124,7 @@ export function applyTableCalls(
       return { ...c, tableId: table?.id ?? null, tableName: table?.name ?? null };
     });
   // Şubenin "Garson çağır" özelliği panelde kapalıysa çağrı hiçbir yüzeye çıkmaz: olay yayılmaz (zil, uyarı, bildirim yok).
-  // Liste yine saklanır (özellik açılınca hâlâ açık çağrı görünür; açılmadan önce gelenler çalmaz)
+  // Liste yine saklanır (özellik açılınca hâlâ açık çağrı şeritte görünür ve zil çalar; yalnız yeni çağrı olayı, yani anlık bildirim, yayılmaz)
   const kapali = masaCagrilariKapali(t);
   let added = 0;
   for (const c of calls) {

@@ -455,7 +455,7 @@ yazılır; o tarihin günü henüz açılmadıysa gün açılınca oraya taşın
   yanıtının `ozellikler.garson` alanı `false`, §4b "Özellikler") çağrı kasada hiçbir yüzeye çıkmaz: `site.call.new` ve
   `site.call.done` yayılmaz (zil, uyarı şeridi, bildirim yok), `GET /api/sync/alerts` ve `GET /api/floor` (masa rozeti;
   AsilPOS Uzaktan da bunları okur) boş çağrı listesi verir (`tableCallsView`, tek geçit). Sitenin listesi yine saklanır
-  (özellik yeniden açılınca hâlâ açık çağrı görünür; kapalıyken gelenler çalmaz). "Gördüm" ucu değişmez. Alan yoksa
+  (özellik yeniden açılınca hâlâ açık (15 dakikayı geçmemiş) çağrı şeritte görünür ve zil çalar; kapalıyken gelenler için yeni çağrı bildirimi çıkmaz). "Gördüm" ucu değişmez. Alan yoksa
   ya da bilinmiyorsa ve sitesiz kasada bugünkü davranış.
 
 **Tükendi kilidi** (`products.soldOutBy`): AsilPOS'un kapattığı ürün (kasadan, bardan, porsiyon bitince) `lafpos` (eski adla saklanan değer),
@@ -1692,7 +1692,7 @@ geçerli (`ok: true`) yanıtta değeri `sync_state`'te (`panel.ozellikler`) sakl
 kapanışını BEKLEMEZ, hemen geçerlidir (ayarlar dosyasına yazılmaz, yeniden başlatma yok). `garson: false` iken masadan
 gelen çağrılar kasada görünmez (§2.3 "Masa çağrıları"). `true`, alan yok (eski panel), boolean olmayan değer ve panel
 bağlantısı kurulmamış kasa "açık ya da bilinmiyor": davranış değişmez. Yanıtlı ama geçersiz (`ok: true` değil) ya da
-hiç gelmeyen yanıtta (HTTP hatası, ağ yok) son değer kalır. Değer değişince açık ekranlar yenilensin diye bir
+hiç gelmeyen yanıtta (HTTP hatası, ağ yok) son değer kalır; panel bağlantısı kaldırılırsa (adres, anahtar ya da şube yok) saklanan değer yok sayılır. Değer değişince açık ekranlar yenilensin diye bir
 `site.call.done` (masasız) yayılır. Yeni istek yok (AGENTS.md kural 6): var olan bağlantı sorusunun yanıtı okunur.
 
 **Değişimin sırası (27 Kasım 2026 olayından sonra; `docs/07-UZAKTAN-ERISIM.md` §7).** Eski sıra "ladmin'e yeni değer,
