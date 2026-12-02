@@ -39,11 +39,15 @@ import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
  *   kaynaktan gelmez). Kip yalnız panelin açıkça söylediği değerle değişir: alanı olmayan yanıt (eski panel), tanınmayan
  *   değer ve 404 kipi oynatmaz. `karma`ya geçiş gün kapalıyken ve adlı yedekten sonra; `site`ye dönüş hemen (yalnız
  *   istekler durur, ürün yazılmaz).
- * - **`panel` kipi (geçiş, docs/03-ENTEGRASYON.md §4f):** kasa ona KENDİLİĞİNDEN geçmez. Panel o kipi isteyince yetkili
- *   kullanıcı "Panele geçişi dene" (`panelGecisiDene`: hiçbir ürün yazmayan rapor) ve "Panele geç" (`paneleGec`: gün
- *   kapalıyken, engelleyen satır yokken, yedekten sonra tek işlemde yeniden etiketleme) der. Geri dönüş (`panel` →
- *   `karma`) ters etiketlemedir: panel `karma` derse gün kapanınca yedekle, `site` derse hemen; kasada "Menüyü yeniden
- *   siteden al" (`menuyuSitedenAl`) hemen. Satır silinmez, ürün kimliği değişmez: adisyon kalemleri ve Z aynı kalır.
+ * - **`panel` kipi (geçiş, docs/03-ENTEGRASYON.md §4f):** "Panele geçişi dene" (`panelGecisiDene`: hiçbir ürün yazmayan
+ *   rapor) ve "Panele geç" (`paneleGec`: gün kapalıyken, panel istiyorken, engelleyen satır yokken, yedekten sonra tek
+ *   işlemde yeniden etiketleme) kasada, AsilPOS Uzaktan'dan (`menu.panel` komutu) ve GEÇ-OTO'dan beri kendiliğinden de
+ *   çalışır (`otomatikTur`): geçiş döneminde rapor işaret değişince ve günde en az bir kez çıkar ve panele gider (aynı
+ *   rapor 24 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün KAPALIYKEN ve engel yokken aynı `paneleGec`
+ *   ile kendisi geçer. Gün açıkken menüye hiçbir şey yazılmaz. Kasada elle "Menüyü yeniden siteden al"dan
+ *   (`menuyuSitedenAl`) sonra kasa kendiliğinden yeniden geçmez (`otoKilit`). Geri dönüş (`panel` → `karma`) ters
+ *   etiketlemedir: panel `karma` derse gün kapanınca yedekle, `site` derse hemen; kasada "Menüyü yeniden siteden al"
+ *   hemen. Satır silinmez, ürün kimliği değişmez: adisyon kalemleri ve Z aynı kalır.
  * - **Tetik:** kendi zamanlayıcısı yok. 10 dakikalık bağlantı sorusunun yanıtındaki `menu.isaret` kasanın son
  *   uyguladığından farklıysa (tetik C), sitenin sürüm sinyalindeki `panel` işareti değişince (tetik A) ya da AsilPOS
  *   Uzaktan'a canlı özet itmesinin yanıtındaki `menu` işareti yeni olunca (tetik B; `panelMenuTetik`), gün açılınca, kasa
@@ -118,6 +122,33 @@ interface Durum {
   gecis?: GecisKaydi | null;
   /** Geçişte menüden kaldırılmış sayılan eski site ürünleri (kasa kimlikleri): geri dönüşte işaretleri kalkar */
   eskiSite?: string[];
+  /** Kendiliğinden rapor ve geçiş (GEÇ-OTO; yalnız ekleme). Hataları kullanıcının ekranına kırmızı hata olarak düşmez */
+  oto?: OtoDurum;
+  /**
+   * Kasada elle ya da Uzaktan'dan "Menüyü yeniden siteden al" dendi: panel `panel` demeye devam etse de kasa kendiliğinden
+   * yeniden geçmez. Panelin istediği kip `panel`den başka bir şeye dönünce ya da yetkili biri elle (kasada, Uzaktan'dan)
+   * geçişi başlatınca kalkar (GEÇ-OTO; yalnız ekleme)
+   */
+  otoKilit?: boolean;
+}
+
+/** `panel.menu` › `oto`: kendiliğinden rapor ve geçişin izi */
+interface OtoDurum {
+  /** Son kendiliğinden rapor denemesinin anı (denemeler arası en az `OTO_RAPOR_ARALIGI_MS`) */
+  denemeAt?: number;
+  /** Son başarıyla çıkarılıp panele ulaştırılan (ya da süzgeçte tutulan) kendiliğinden raporun anı ve işareti */
+  raporAt?: number;
+  isaret?: string | null;
+  /** Panele son giden raporun parmak izi, anı ve sonucu (elle giden dahil): aynı rapor 24 saat içinde yeniden gitmez */
+  izi?: string | null;
+  gonderimAt?: number;
+  panele?: 'panel' | 'yalniz-kasa' | null;
+  /** Son kendiliğinden geçiş denemesinin anı (gün kapalıyken saatte en çok bir) ve sonucu (`gecti`, hata kodu) */
+  gecisAt?: number;
+  gecisSonuc?: string | null;
+  /** Son kendiliğinden işin hatası; sonraki tetikte yeniden denenir */
+  hata?: string | null;
+  hataAt?: number;
 }
 
 const oku = (): Durum => getSyncState<Durum>(STATE) ?? {};
@@ -141,6 +172,10 @@ const kipOf = (d: Durum): UygulananKip => (d.kip === 'karma' || d.kip === 'panel
 function yaz(patch: Partial<Durum>): Durum {
   const prev = oku();
   const next = { ...prev, ...patch };
+  // GEÇ-OTO: panelin istediği kip `panel`den başka bir şeye döndü: elle dönüşün kilidi kalkar (yeniden `panel` olunca kasa
+  // kendisi geçebilir). Yeni `panel` isteği kendiliğinden geçişi saatlik aralığı beklemeden dener
+  if (next.otoKilit && (next.istenen === 'site' || next.istenen === 'karma')) next.otoKilit = false;
+  if (patch.istenen === 'panel' && prev.istenen !== 'panel' && next.oto?.gecisAt) next.oto = { ...next.oto, gecisAt: 0 };
   if (JSON.stringify(prev) !== JSON.stringify(next)) {
     setSyncState(STATE, next);
     // Kip ya da bekleyen kip değişti: güncelleyicinin okuduğu dosya da (işlemin içindeysek işlem bittikten sonra; işlem
@@ -841,6 +876,11 @@ interface Tetik {
   at: number;
 }
 let tetikBekliyor: Tetik | null = null;
+/**
+ * Son bütünüyle uygulanan tam liste (GEÇ-OTO): kendiliğinden rapor aynı işaretin listesini menü ucundan yeniden istemez
+ * (yeni istek yok; yalnız sitenin imzalı menüsü bir kez ve raporun özeti)
+ */
+let sonListe: PanelMenuListesi | null = null;
 /** B'nin A'yı açıklayabileceği en uzun ara: sinyalin 20 sn'lik turu ve payı */
 const TETIK_ESI_MS = 25_000;
 
@@ -854,6 +894,7 @@ export function resetPanelMenu() {
   siteIsareti = null;
   bulutIsareti = null;
   tetikBekliyor = null;
+  sonListe = null;
 }
 
 function hata(now: number, mesaj: string, status?: number, extra: Partial<Durum> = {}): PanelMenuSonucu {
@@ -1052,6 +1093,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   }
   sonuclandi();
   bulutUygulandi(tuketilen);
+  sonListe = liste.complete && r.eksik.length === 0 ? liste : null;
   if (r.writes) {
     console.log(`[senkron] ${PANEL_ADI} menüsü uygulandı: ${r.changes.length} değişiklik`);
     fx.emit({ topic: 'menu', kind: 'menu.synced' });
@@ -1179,6 +1221,8 @@ async function tetikTuru(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu | 
     if (!panelMenuGerekli(now)) return null;
     const r = await panelMenuEsitle(opts);
     fiyatSayaciKur(now);
+    // GEÇ-OTO: başarılı çekimden sonra panelin işareti son kendiliğinden raporunkinden farklıysa rapor
+    if (r.durum === 'uygulandi' || r.durum === 'degismedi') await otomatikTur(opts);
     return r;
   } catch (e) {
     console.error('[panel menü] tetik turu tamamlanamadı:', e instanceof Error ? e.message : e);
@@ -1213,14 +1257,31 @@ export async function panelMenuTuru(opts: PanelMenuSecenekleri = {}): Promise<Pa
     if (!panelMenuBagli()) return null;
     await panelKipUygula(opts);
     const now = opts.now ?? Date.now();
-    if (!panelMenuGerekli(now)) return null;
-    const r = await panelMenuEsitle(opts);
-    fiyatSayaciKur(now);
+    let r: PanelMenuSonucu | null = null;
+    if (panelMenuGerekli(now)) {
+      r = await panelMenuEsitle(opts);
+      fiyatSayaciKur(now);
+    }
+    // GEÇ-OTO: geçiş döneminde rapor ve (gün kapalıyken) geçiş; kip `site` iken hiçbir şey yapmaz, istek atmaz
+    await otomatikTur(opts);
     return r;
   } catch (e) {
     console.error('[panel menü] tur tamamlanamadı:', e instanceof Error ? e.message : e);
     return null;
   }
+}
+
+/**
+ * Gün kapandı (server/jobs.ts `onJobEvent`): önce panelin istediği bekleyen kip (`panelKipUygula`), SONRA kendiliğinden
+ * geçiş (panel `panel` istiyorsa, engel yoksa; saatlik aralığı beklemez). Hata dışarı çıkmaz
+ */
+export async function onPanelMenuDayClosed(opts: PanelMenuSecenekleri = {}): Promise<void> {
+  try {
+    await panelKipUygula(opts);
+  } catch (e) {
+    console.error('[panel menü] kip uygulanamadı', e instanceof Error ? e.message : e);
+  }
+  await otomatikTur(opts, { gunKapandi: true });
 }
 
 /** Gün açıldı: gece çekilmeyen menü bir kez (koşullu) */
@@ -1474,6 +1535,64 @@ async function raporuGonder(rapor: GecisRaporu, sube: string, opts: PanelMenuSec
   }
 }
 
+/** Kendiliğinden raporlar arası en az süre */
+export const OTO_RAPOR_ARALIGI_MS = 15 * 60_000;
+/** Rapor bundan eskiyse yeniden çıkarılır; aynı rapor bundan önce panele yeniden gitmez */
+export const RAPOR_TAZELIK_MS = 24 * 3600_000;
+/** Gün kapalıyken kendiliğinden geçişin yeniden denenmesi en sık bu aralıkla */
+export const OTO_GECIS_ARALIGI_MS = 60 * 60_000;
+/** Kendiliğinden geçişin denetim kaydındaki ve geçiş kaydındaki adı */
+export const OTOMATIK_KIM = 'Otomatik, gün kapalıyken';
+
+/**
+ * Raporun özünün parmak izi (değişiklik tespiti; güvenlik için değil): işaret, panelin ve kasanın kipi, sayılar,
+ * engelleyen sayısı ve genel nedenler. Satırlar ve an girmez: aynı menüyle çıkan iki rapor aynı izi verir. 53 bitlik
+ * cyrb53, onaltılık (tarayıcı demosunda da Node'un kripto modülü gerekmez)
+ */
+export function raporParmakIzi(r: Pick<GecisRaporu, 'isaret' | 'kaynak' | 'kip' | 'sayilar' | 'engelleyen' | 'genel'>): string {
+  const s = JSON.stringify([r.isaret, r.kaynak, r.kip, Object.entries(r.sayilar).sort(([a], [b]) => a.localeCompare(b)), r.engelleyen, r.genel]);
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+const otoYaz = (patch: Partial<OtoDurum>) => yaz({ oto: { ...(oku().oto ?? {}), ...patch } });
+
+/**
+ * Raporun özeti panele. `suzgec` (kendiliğinden yollar ve "Panele geç"in engeli): aynı rapor (parmak izi) son gönderimden
+ * 24 saat geçmeden yeniden gitmez; o zaman son gönderimin sonucu döner. Elle "Panele geçişi dene" bugünkü gibi her
+ * zaman gönderir. Panele ulaşan (ya da panelde uç yokken kasada kalan) raporun izi ve anı kaydedilir
+ */
+async function raporuPaneleVer(rapor: GecisRaporu, sube: string, opts: PanelMenuSecenekleri, now: number, suzgec: boolean): Promise<NonNullable<GecisRaporu['panele']>> {
+  const izi = raporParmakIzi(rapor);
+  const o = oku().oto ?? {};
+  if (suzgec && o.izi === izi && o.gonderimAt && now - o.gonderimAt < RAPOR_TAZELIK_MS) return o.panele ?? 'panel';
+  const sonuc = await raporuGonder(rapor, sube, opts);
+  if (sonuc !== 'hata') otoYaz({ izi, gonderimAt: now, panele: sonuc });
+  return sonuc;
+}
+
+/**
+ * Raporun ortak iç işlevi ("Panele geçişi dene", kendiliğinden rapor): panelin listesinin tamamı, sitenin imzalı menüsü,
+ * karşılaştırma (HİÇBİR ÜRÜN YAZMAZ), özet panele (`suzgec` ile ya da her zaman) ve son rapor durum kaydına. Çağıran
+ * `tekGecis` içinde
+ */
+async function raporuCikar(d: Durum, sube: string, opts: PanelMenuSecenekleri, now: number, suzgec: boolean, hazir: PanelMenuListesi | null = null): Promise<GecisRaporu> {
+  const liste = hazir ?? (await tamListe(d, sube, opts, now));
+  const site = await siteListesi(opts);
+  const { rapor } = gecisPlani(db, liste, kipOf(d), now, site);
+  rapor.panele = await raporuPaneleVer(rapor, sube, opts, now, suzgec);
+  yaz({ rapor });
+  return rapor;
+}
+
 let gecisSuruyor = false;
 
 async function tekGecis<T>(fn: () => Promise<T>): Promise<T> {
@@ -1505,18 +1624,15 @@ export function panelGecisiDene(opts: PanelMenuSecenekleri = {}): Promise<GecisR
     const now = opts.now ?? Date.now();
     const d = oku();
     const sube = gecisOnkosulu(d);
-    const liste = await tamListe(d, sube, opts, now);
-    const site = await siteListesi(opts);
-    const { rapor } = gecisPlani(db, liste, kipOf(d), now, site);
-    rapor.panele = await raporuGonder(rapor, sube, opts);
-    yaz({ rapor });
-    return rapor;
+    return raporuCikar(d, sube, opts, now, false);
   });
 }
 
 export interface GecisSecenekleri extends PanelMenuSecenekleri {
   /** Düğmeye basan kişi */
   kim: string;
+  /** Kendiliğinden geçiş (GEÇ-OTO): elle dönüşün kilidini kaldırmaz; engelde raporun kendiliğinden rapor sayılır */
+  otomatik?: boolean;
 }
 
 /**
@@ -1534,6 +1650,9 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
     const d = oku();
     const sube = gecisOnkosulu(d);
     if (d.istenen !== 'panel') throw new HttpError(409, `${PANEL_ADI}nde bu şubenin menü kaynağı “${menuKaynagiMetni('panel', false)}” yapılmadan geçilmez`, 'panel_istemiyor');
+    // Yetkili biri elle (kasada ya da Uzaktan'dan) geçişi başlattı: elle dönüşün kilidi kalkar (gün açıksa kasa gün kapanınca
+    // kendisi geçer, engel yoksa)
+    if (!opts.otomatik && d.otoKilit) yaz({ otoKilit: false });
     if (getOpenDay(db)) throw new HttpError(409, 'Gün açıkken panele geçilmez: önce günü kapatın', 'gun_acik');
     const liste = await tamListe(d, sube, opts, now);
     if (liste.kaynak !== 'panel') {
@@ -1544,7 +1663,9 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
     const site = await siteListesi(opts);
     const ilk = gecisPlani(db, liste, 'karma', now, site);
     if (ilk.rapor.engelleyen) {
-      yaz({ rapor: ilk.rapor });
+      // GEÇ-OTO: engelde rapor panele de gider (aynı rapor 24 saat içinde yeniden gitmez)
+      ilk.rapor.panele = await raporuPaneleVer(ilk.rapor, sube, opts, now, true);
+      yaz({ rapor: ilk.rapor, ...(opts.otomatik && ilk.rapor.panele !== 'hata' ? { oto: { ...(oku().oto ?? {}), raporAt: now, isaret: ilk.rapor.isaret, denemeAt: now } } : {}) });
       throw new HttpError(409, `Geçiş yapılmadı: raporda ${ilk.rapor.engelleyen} engelleyen satır var`, 'gecis_engelli', { rapor: ilk.rapor });
     }
     let dosya: string;
@@ -1631,8 +1752,116 @@ export async function menuyuSitedenAl(opts: GecisSecenekleri): Promise<GecisKayd
     }
     if (kipOf(oku()) !== 'panel') throw new HttpError(409, 'Menünün kaynağı bu arada değişti', 'kip_degisti');
     kipYaz('karma', now, { yedek, kim: opts.kim });
+    // GEÇ-OTO: panel `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez (bugünkü sözleşme)
+    yaz({ otoKilit: true });
     return oku().gecis!;
   });
+}
+
+// ─── Kendiliğinden rapor ve geçiş (GEÇ-OTO) ────────────────────────────────
+
+/**
+ * Kendiliğinden işlerin ortak koşulu: kasa panele bağlı, şube seçili, kip `karma` (geçiş dönemi), son bağlantı yanıtında
+ * `menu` alanı var (panel eski değil), kip tanınıyor ve menü ucunun geri çekilme süresi (429, 404) dolmuş. Kip `site`
+ * (bugün Tuzla) ya da `panel` iken hiçbir şey yapılmaz, istek gitmez
+ */
+function otoKipte(d: Durum, now: number): boolean {
+  return panelMenuBagli() && !!kasaSubesi() && !bilinmeyenKip(d) && kipOf(d) === 'karma' && !!d.alan && now >= (d.retryAt ?? 0);
+}
+
+/** Kendiliğinden geçiş gerekli mi: panel `panel` istiyor, elle dönüşün kilidi yok, gün kapalı; saatte en çok bir (`zorla` beklemez) */
+function otoGecisGerekli(d: Durum, now: number, zorla: boolean): boolean {
+  if (!otoKipte(d, now) || d.istenen !== 'panel' || d.otoKilit || getOpenDay(db)) return false;
+  return zorla || now - (d.oto?.gecisAt ?? 0) >= OTO_GECIS_ARALIGI_MS;
+}
+
+/**
+ * Kendiliğinden rapor gerekli mi: gün açık, son denemeden 15 dakika geçti ve son rapor 24 saatten eski (hiç yoksa da) ya da kasanın
+ * bütünüyle uyguladığı işaret son raporunkinden farklı. Başarısız deneme (panele ulaşamadı, gönderilemedi) son raporu
+ * ilerletmez: sonraki tetikte yeniden denenir
+ */
+function otoRaporGerekli(d: Durum, now: number): boolean {
+  // Gün kapalıyken menü ucuna rapor için gidilmez (kural 6): gece rapor yalnız kendiliğinden geçişin denemesiyle çıkar
+  if (!otoKipte(d, now) || !getOpenDay(db)) return false;
+  const o = d.oto ?? {};
+  if (now - (o.denemeAt ?? 0) < OTO_RAPOR_ARALIGI_MS) return false;
+  if (!o.raporAt || now - o.raporAt >= RAPOR_TAZELIK_MS) return true;
+  return !!d.uygulanan && d.uygulanan !== (o.isaret ?? null);
+}
+
+const hataMetni = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+
+export type OtoSonuc = 'rapor' | 'gecti' | 'gecilmedi' | null;
+
+/**
+ * Kendiliğinden tur (GEÇ-OTO; docs/03-ENTEGRASYON.md §4f "Kendiliğinden rapor ve geçiş"). Kendi zamanlayıcısı yok:
+ * 10 dakikalık bağlantı sorusunun menü turundan (`panelMenuTuru`), başarılı menü çekiminden (`tetikTuru`) ve gün
+ * kapanışından (`onPanelMenuDayClosed`, `gunKapandi`) çağrılır. Sırasıyla:
+ *
+ * 1. **Geçiş:** kip `karma`, panel `panel` istiyor, gün kapalı, elle dönüşün kilidi yok: `paneleGec` adla ("Otomatik, gün
+ *    kapalıyken"; rapor o an yeniden çıkarılır, engel varsa yazmaz ve raporu panele verir, adlı yedek alınamazsa geçmez,
+ *    tek işlem, aynı denetim kaydı). Gün kapanınca ve panelin isteği `panel`e yeni döndüğünde hemen; sonra gün kapalıyken
+ *    saatte en çok bir.
+ * 2. **Rapor:** kip `karma` ve gün açık: son rapor 24 saatten eskiyse ya da kasanın uyguladığı işaret son raporunkinden
+ *    farklıysa (raporlar arası en az 15 dk) `panelGecisiDene`'nin iç işleviyle; aynı rapor 24 saat içinde panele yeniden
+ *    gitmez. Gün kapalıyken rapor yalnız geçiş denemesiyle çıkar (gece menü ucu yalnız onun için okunur).
+ *
+ * Rapor ya da geçiş sürüyorsa (`tekGecis` meşgul) sessizce sonraki tetiğe kalır. Hata dışarı çıkmaz, kartın kırmızı
+ * hatasına (`lastError`, `kipHata`) yazılmaz: `oto.hata`'ya
+ */
+export async function otomatikTur(opts: PanelMenuSecenekleri = {}, o: { gunKapandi?: boolean } = {}): Promise<OtoSonuc> {
+  try {
+    const now = opts.now ?? Date.now();
+    const d = oku();
+    if (!otoKipte(d, now) || gecisSuruyor) return null;
+    if (otoGecisGerekli(d, now, !!o.gunKapandi)) {
+      otoYaz({ gecisAt: now });
+      try {
+        await paneleGec({ ...opts, now, kim: OTOMATIK_KIM, otomatik: true });
+        otoYaz({ gecisSonuc: 'gecti', hata: null });
+        console.log(`[panel menü] kasa ${PANEL_ADI}ne kendiliğinden geçti (gün kapalıyken)`);
+        return 'gecti';
+      } catch (e) {
+        const kod = e instanceof HttpError ? (e.code ?? 'hata') : 'hata';
+        // Başka bir rapor ya da geçiş sürüyordu: deneme sayılmaz, sonraki tetikte
+        if (kod === 'gecis_suruyor') {
+          otoYaz({ gecisAt: d.oto?.gecisAt ?? 0 });
+          return null;
+        }
+        otoYaz({ gecisSonuc: kod, hata: hataMetni(e), hataAt: now });
+        console.warn(`[panel menü] kendiliğinden geçilmedi (${kod})`);
+        return 'gecilmedi';
+      }
+    }
+    if (!otoRaporGerekli(d, now)) return null;
+    const rapor = await tekGecis(async () => {
+      const simdi = oku();
+      if (!otoRaporGerekli(simdi, now)) return null;
+      otoYaz({ denemeAt: now });
+      try {
+        // Kasanın az önce bütünüyle uyguladığı listenin işareti buysa liste yeniden istenmez
+        const hazir = sonListe && simdi.uygulanan && sonListe.isaret === simdi.uygulanan ? sonListe : null;
+        const r = await raporuCikar(simdi, kasaSubesi()!, opts, now, true, hazir);
+        if (r.panele === 'hata') otoYaz({ hata: `Geçiş raporu ${PANEL_ADI}ne gönderilemedi; sonraki tetikte yeniden denenecek`, hataAt: now });
+        else otoYaz({ raporAt: now, isaret: r.isaret, hata: null });
+        return r;
+      } catch (e) {
+        otoYaz({ hata: hataMetni(e), hataAt: now });
+        return null;
+      }
+    });
+    return rapor ? 'rapor' : null;
+  } catch (e) {
+    // `tekGecis` arada meşgul oldu ya da beklenmeyen hata: sessizce sonraki tetiğe
+    if (!(e instanceof HttpError && e.code === 'gecis_suruyor')) console.error('[panel menü] kendiliğinden tur tamamlanamadı:', hataMetni(e));
+    return null;
+  }
+}
+
+/** Uzaktan yönetim özeti (`KontrolDurumu.menu`): kasanın kipi, panelin istediği ve elle dönüşün kilidi. İstek atmaz */
+export function panelMenuUzaktanOzeti(): { kip: UygulananKip; istenen: MenuKipi | null; kilit: boolean } {
+  const d = oku();
+  return { kip: panelMenuKipi(), istenen: d.istenen ?? null, kilit: !!d.otoKilit };
 }
 
 // ─── Durum kartı ────────────────────────────────────────────────────────────
@@ -1673,6 +1902,7 @@ export function panelMenuDurumu(): PanelMenuDurumu {
     gecis: d.gecis ?? null,
     gunAcik: !!getOpenDay(db),
     siteOnerisi: siteOnerisi(d),
+    kilit: !!d.otoKilit,
   };
 }
 

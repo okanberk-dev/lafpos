@@ -166,4 +166,9 @@ export interface PanelMenuDurumu {
    * Yoksa null (eski sunucu göndermez)
    */
   siteOnerisi?: string | null;
+  /**
+   * Kasada "Menüyü yeniden siteden al" dendi: panel `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez
+   * (GEÇ-OTO; eski sunucu göndermez)
+   */
+  kilit?: boolean;
 }

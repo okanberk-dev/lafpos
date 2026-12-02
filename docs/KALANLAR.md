@@ -7,6 +7,18 @@ Son güncelleme: 2 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **GEÇ-OTO** (3 Aralık 2026, 0.12.0; PR açık, birleşince bu satır "main'de"): menünün panelden alınması
+  kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
+  ve günde en az bir kez; aynı rapor 24 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
+  yokken aynı `paneleGec` ile kendisi geçer (adlı yedek, denetim kaydında "Otomatik, gün kapalıyken"; engelde rapor
+  panele gider, gün kapalıyken saatte bir yeniden dener). Kasada "Menüyü yeniden siteden al"dan sonra kendiliğinden
+  yeniden geçmez (kilit; panelin isteği başka kipe dönüp yeniden `panel` olunca ya da elle geçiş başlatılınca kalkar).
+  Uzaktan'da yeni komut `menu.panel` (sahip ve yönetici; Kasa sekmesinde "Menünün kaynağı" kartı, yalnız `karma`da ve
+  kasa bildiriyorsa). Kip `site` (Tuzla) için hiçbir şey değişmez. **Marina'da güncellemeden sonra:** kip `karma` ise ilk
+  rapor gün açıkken kasanın ilk menü çekiminden hemen sonra gelir (gün kapalıyken kurulduysa gün açılınca); panel
+  `panel` istiyorsa kasa ilk gün kapanışında (ya da gün zaten kapalıyken en geç 10 dakikada, bağlantı sorusunun turunda)
+  engel yoksa geçer. Kasadaki düğmeler aynı; panel sözleşmesi aynı (rapor gövdesi değişmedi). Belge:
+  `docs/03-ENTEGRASYON.md` §4f "Kendiliğinden rapor ve geçiş".
 - **MERKEZ-SURUM** (2 Aralık 2026, 0.10.0): Uzaktan › Merkez'in dükkân penceresi kitin pencere kalıbıyla düzeldi (gövdede
   iç pay, hizalı Lisans ve Güncelleme seçicileri, açıklama alt şeridin arkasında kalmıyor). Pencerede Kasa sekmesindeki
   Sürüm kartıyla ortak bileşen (`src/pages/kontrol/SurumBolumu.tsx`): şimdiki sürüm, son sürüm, liste (≤10), "Bu sürüme dön"

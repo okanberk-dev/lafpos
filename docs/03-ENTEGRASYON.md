@@ -2210,10 +2210,10 @@ raporu), §5.4 (site bağlantısından kalanlar), §11.1 K4. Kod: `server/sync/p
 (`panelKipiSiteEsitlemesi`), uçlar `server/routes/sync.ts`, ekran Yönetim › Site ve Asil paneli › "Asil yönetim paneli ·
 menü" › "Panele geçiş".
 
-**Kasa `panel` kipine kendiliğinden geçmez.** Bağlantı sorusu, menü ucu, gün kapanışı ya da güncelleme kipi `panel`
-yapmaz; geçiş yalnız yetkili kullanıcının (`senkron.yonet`: patron ve yönetici) düğmesiyle ve sahibin bildirdiği saatte
-yapılır. Bu sürümün kurulması hiçbir kasada görünen bir şeyi değiştirmez: iki şubede kip bugün `site`dir, düğmeler
-yalnız geçiş döneminde (`karma`) görünür.
+**Kasa `panel` kipine yalnız gün kapalıyken ve engel yokken geçer** (0.12.0'dan, GEÇ-OTO; aşağıda "Kendiliğinden rapor
+ve geçiş"). Önceden geçiş yalnız yetkili kullanıcının (`senkron.yonet`: patron ve yönetici) düğmesiyleydi; düğmeler
+kasada kalır ve aynı çalışır, AsilPOS Uzaktan'dan da (`menu.panel` komutu) verilir. Kip `site` olan şubede (bugün
+Tuzla) bu yolların hiçbiri çalışmaz, istek de gitmez; düğmeler yalnız geçiş döneminde (`karma`) görünür.
 
 ### Panele geçişi dene (kuru çalıştırma)
 
@@ -2247,6 +2247,49 @@ Raporun özeti panele gider: `POST {LAFMALIYET_URL}/api/panel/pos/menu/rapor` (�
 `{ version: 1, sube, isaret, kaynak, kip, at, engelleyen, genel, sayilar, satirlar }`, satırlar en çok 50 ve yalnız
 engelleyen, alan farkı ve açılacak olanlar; kişi adı yok). Uç panelde P6 ile açılır; yokken (404) rapor yalnız kasada
 kalır (`panele: "yalniz-kasa"`), başka hata da raporu bozmaz (`panele: "hata"`).
+
+### Kendiliğinden rapor ve geçiş (GEÇ-OTO, 3 Aralık 2026)
+
+Kod `server/sync/panel-menu.ts` › `otomatikTur` (kendi zamanlayıcısı yok). Yalnız kasa panele bağlı, kip `karma`, son
+bağlantı yanıtında `menu` alanı var ve menü ucunun geri çekilme süresi (429, 404) dolmuşken; başka her durumda hiçbir şey
+yapmaz ve istek atmaz.
+
+- **Rapor:** gün açıkken; son raporun üzerinden 24 saat geçtiyse (hiç rapor yoksa da) ya da kasanın bütünüyle
+  uyguladığı menü işareti son kendiliğinden raporunkinden farklıysa. Tetikler: başarılı menü çekimi (tetik A, B, C, gün
+  açılışı, yeniden başlama) ve 10 dakikalık bağlantı sorusunun menü turu (`panelMenuTuru`). Kendiliğinden raporlar
+  arası en az 15 dakika. "Panele geçişi dene" ile aynı iç işlev (`raporuCikar`): hiçbir ürün yazılmaz, son rapor
+  `rapor`'a, özet panele aynı gövdeyle (`POST /api/panel/pos/menu/rapor`; sözleşme değişmedi). Kasanın az önce
+  bütünüyle uyguladığı listenin işareti aynıysa menü ucuna yeniden gidilmez (yalnız sitenin imzalı menüsü bir kez ve
+  raporun özeti). **Aynı rapor yeniden gitmez:** raporun özünden (işaret, panelin ve kasanın kipi, sayılar, engelleyen,
+  genel nedenler) parmak izi (`oto.izi`); aynıysa ve son gönderim 24 saatten yeniyse panele gitmez. Elle "Panele geçişi
+  dene" bugünkü gibi her zaman gönderir, izi de kaydeder. Gün kapalıyken rapor için menü ucuna gidilmez (kural 6).
+- **Geçiş:** panel `panel` istiyor, gün KAPALI ve elle dönüşün kilidi yok: `paneleGec` adla ("Otomatik, gün
+  kapalıyken"; denetim kaydı "Menünün kaynağı Asil yönetim paneli oldu (Otomatik, gün kapalıyken): …", geçiş kaydında
+  `kim` aynı). Rapor o an yeniden çıkarılır; engel varsa hiçbir şey yazılmaz ve rapor panele gider (aynı süzgeçten;
+  0.12.0'dan "Panele geç"in engelinde de); adlı yedek (`panele-gecis-oncesi`) alınamazsa geçilmez; tek işlem ve geri dönüş
+  yolu aynı. Tetikler: gün kapanınca (`onPanelMenuDayClosed`: önce bekleyen kip, sonra geçiş), panelin isteği `panel`e
+  yeni döndüğünde (bağlantı sorusu ya da menü ucu) beklemeden; sonra gün kapalıyken saatte en çok bir yeniden deneme.
+  Gün açıkken `paneleGec`'in iki gün denetimi aynı: menüye hiçbir şey yazılmaz.
+- **Elle dönüşün kilidi (`otoKilit`):** kasada ya da Uzaktan'dan "Menüyü yeniden siteden al" denince konur; panel
+  `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez. Panelin istediği kip `panel`den başka bir şeye
+  (`karma`, `site`) dönünce ya da yetkili biri elle (kasada, Uzaktan'dan) "Panele geç"i başlatınca kalkar (gün açıkken
+  başlatılan geçiş reddedilir ama kilit kalkar: kasa gün kapanınca kendisi geçer). Kart bunu söyler
+  (`PanelMenuDurumu.kilit`).
+- **Hata** kullanıcının ekranına kırmızı hata olarak düşmez (`lastError`, `kipHata` değişmez): `sync_state` ›
+  `panel.menu` › `oto` (`denemeAt`, `raporAt`, `isaret`, `izi`, `gonderimAt`, `panele`, `gecisAt`, `gecisSonuc`, `hata`;
+  yalnız ekleme). Başarısız rapor son raporu ilerletmez, sonraki tetikte yeniden denenir. Rapor ya da geçiş sürerken
+  (`tekGecis` meşgul) kendiliğinden tetik sessizce sonrakine kalır.
+- **AsilPOS Uzaktan (`menu.panel`, `{ islem: 'dene' | 'gec' }`):** sahip ve yönetici; yalnız kasa bağlıyken ve kasanın
+  son özetinde kip `karma` iken (bulut `kasa_cevrimdisi`, `karma_degil`), 30 dakikalık ömür. Kasa kasadaki uçları
+  uzaktan kimlikle çağırır (önkoşullar aynı); sonuç Geçmiş'te sade Türkçe ("Rapor çıktı: 2 engel var …", "Geçildi: …",
+  "Gün açıkken panele geçilmez …", "Geçiş yapılmadı: önce alınması gereken yedek yazılamadı …"). Özette yalnız ekleme
+  `menu: { kip, istenen, kilit }`; bu işten önceki kasa türü bildirmez, Uzaktan düğmeyi göstermez, bulut göndermez
+  (`kasa_eski`).
+
+Marina'da güncellemeden sonra: kip `karma` ise ilk rapor gün açıkken kasanın ilk menü çekiminden hemen sonra gelir
+(yeniden başlama çekimi; gün kapalıyken kurulduysa gün açılınca). Panel `panel` istiyorsa kasa ilk gün kapanışında (ya da
+gün zaten kapalıyken bağlantı sorusunun ilk turunda, en geç 10 dakika) engel yoksa geçer; engel varsa geçmez, raporu panele
+verir ve gün kapalıyken saatte bir yeniden dener.
 
 ### Panele geç (yeniden etiketleme)
 
@@ -2307,8 +2350,9 @@ geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yö
 sürümde "Panele geç" ve "Menüyü yeniden siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
 onay penceresine bağlıdır, ayrı patron PIN adımı yok (KALANLAR).
 
-Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez: yeniden geçmek için yine
-"Panele geç". Denetim kaydı `menu.kaynak` ("… (Asil yönetim panelinden geri dönüş, Patron). N ürün yeniden siteden
+Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez (`otoKilit`): yeniden geçmek
+için yine "Panele geç" (kasada ya da Uzaktan'dan); panelin isteği `panel`den başka bir kipe dönüp yeniden `panel` olursa
+kasa yine kendisi geçer. Denetim kaydı `menu.kaynak` ("… (Asil yönetim panelinden geri dönüş, Patron). N ürün yeniden siteden
 eşitlenecek …"); durum kartında "Geçiş dönemine dönüldü".
 
 **Yedekten geri yükleme** (son çare; ters etiketleme yetmezse): adlı yedekler kasa bilgisayarında

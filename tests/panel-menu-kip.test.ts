@@ -180,7 +180,8 @@ describe('eski panel, tanınmayan kip, bağlantısız kasa: bugünkü davranış
     expect(await kart()).toMatchObject({ kip: 'site', istenen: 'panel', bekleyen: null });
     // Kart bunu söyler
     const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
-    expect(page).toContain("{m.istenen === 'panel' && gecis && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasa kendiliğinden geçmez: önce “Panele geçişi dene”, sonra gün kapalıyken “Panele geç”</span>}");
+    expect(page).toContain("{m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Gün kapalıyken engel yoksa kasa kendisi geçer (önce yedek alır)");
+    expect(page).toContain('kasa kendiliğinden geçmez: geçmek için gün kapalıyken “Panele geç”');
   });
 
   it('panel bağlantısı olmayan kasa: kayıtta ne yazarsa yazsın site gibi davranır, hiç istek atmaz', async () => {
