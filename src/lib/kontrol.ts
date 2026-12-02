@@ -49,6 +49,17 @@ export const kontrolDurumSorgusu = queryOptions({
 });
 
 /**
+ * Belli bir dükkânın paneli (Uzaktan › Merkez'in dükkân penceresi: o kasanın Sürüm bölümü). Seçili şubeden bağımsız:
+ * istek `x-laf-dukkan` olarak o kurulumla gider. Pencere açıkken aynı yoklama kuralı
+ */
+export const dukkanPaneliSorgusu = (dukkan: string) =>
+  queryOptions({
+    queryKey: [...kontrolAnahtari.hepsi, 'dukkan', dukkan] as const,
+    queryFn: () => get<KontrolPaneli>(KONTROL_UCLARI.durum, { dukkan }),
+    refetchInterval: (q) => kontrolYoklamaMs(q.state.data),
+  });
+
+/**
  * Kabuğun menüsü ve patron panelinin kartı için: Merkez yalnız panelin sahibine, Uzaktan yönetim parolasız görünümde hiç
  * (uçları 403 der, "Yeniden dene" bir şey değiştirmez). Rol, Uzaktan yönetim'in kendi sorgusundan bir kez okunur
  * (açılışta; yoklanmaz, sayfa açıkken sayfanın yoklaması tazeler). Rol bilinmezken (yükleniyor, hata) menü açık kalır:
@@ -76,10 +87,15 @@ export const uyelerSorgusu = queryOptions({
  * "Gün sonu al ve güncelle" güncellemeyi hiç istemiyordu (inceleme, 23 Kas 2026). `hedef`: panelin gösterdiği kasa
  * (KontrolPaneli.kurulum; iki şube, 29 Kas 2026): komut yalnız ona gider, seçim o arada değiştiyse bulut reddeder
  */
-export async function komutGonder(istek: KomutIstegi): Promise<KomutYaniti> {
+export async function komutGonder(istek: KomutIstegi, dukkan?: string): Promise<KomutYaniti> {
   const v = komutDogrula(istek.tur, istek.veri);
   if (!v.ok) throw new Error(v.hata);
-  return post<KomutYaniti>(KONTROL_UCLARI.komut, { tur: v.tur, veri: v.veri, ...(istek.ad ? { ad: istek.ad } : {}), ...(v.tur === 'gun.sonu' && istek.guncelle === true ? { guncelle: true } : {}), ...(istek.hedef ? { hedef: istek.hedef } : {}) });
+  // `dukkan`: istek seçili şube yerine bu kurulumla gider (Merkez'in dükkân penceresi; hedefle aynı olmalı)
+  return post<KomutYaniti>(
+    KONTROL_UCLARI.komut,
+    { tur: v.tur, veri: v.veri, ...(istek.ad ? { ad: istek.ad } : {}), ...(v.tur === 'gun.sonu' && istek.guncelle === true ? { guncelle: true } : {}), ...(istek.hedef ? { hedef: istek.hedef } : {}) },
+    dukkan ? { dukkan } : undefined,
+  );
 }
 
 /**

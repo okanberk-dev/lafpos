@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, like, lte, or, sql } from 'drizzle-orm';
 import { setSetupHidden, setupSteps } from '../services/kurulum';
 import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
-import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir } from '../sync/surum-donusu';
+import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '../sync/surum-donusu';
 import { cloudBackupState, listCloudBackups, restartForRestore, stageRestore, underBekci, uploadBackup } from '../sync/yedek';
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
@@ -1495,15 +1495,23 @@ adminRoutes.post('/guncelleme', async (c) => {
   requirePermission(user, 'ayar.yonet');
   const input = await body(c, z.object({ simdi: z.boolean().optional() }));
   if (!underBekci()) throw new HttpError(409, 'Elle güncelleme yalnız Windows kurulumunda yapılır; bu sunucu elle güncellenir', 'not_installed');
-  // Sürüm sabitken güncellenmez (GERİ1): önce "Sabitlemeyi kaldır" (güncelleyici de sabitlenen derlemeden yenisini kurmaz)
+  // Sürüm sabitken (GERİ1) "Şimdi güncelle" sabitlenen sürümü kurar, kanalın son sürümünü değil (guncelle.mjs
+  // sabitHedefi): sabitlenen derleme kurulandan yeniyse istenir, gün açıkken hiç kurulmaz (seçilen sürüm gün kapalıyken
+  // geçer; `simdi` yok sayılır). Sabitlenen sürüm kuruluysa (ya da eskiyse) güncellenecek bir şey yok: önce sabitleme kalkar
   const sabit = readSabit();
-  if (sabit) throw new HttpError(409, `Sabit sürüm: ${surumAdi(sabit)}; güncellemek için önce sabitlemeyi kaldırın`, 'sabit');
+  const kuruluBuild = installedVersion().build;
+  const sabitYeni = !!sabit && kuruluBuild != null && sabit.build > kuruluBuild;
+  if (sabit && !sabitYeni) throw new HttpError(409, `Sabit sürüm: ${surumAdi(sabit)}; güncellemek için önce sabitlemeyi kaldırın`, 'sabit');
   const dayOpen = !!getOpenDay(db);
-  const simdi = input.simdi === true && dayOpen;
+  const simdi = input.simdi === true && dayOpen && !sabitYeni;
   if (simdi && user.role !== 'patron') throw new HttpError(403, 'Gün açıkken hemen kurmayı yalnız patron seçer', 'patron_only');
   writeUpdateRequest({ at: Date.now(), by: user.id, simdi });
   const fx = new Effects();
-  fx.audit(db, { userId: user.id, action: 'guncelleme', message: simdi ? 'Elle güncelleme istendi: gün açıkken hemen kurulacak' : 'Elle güncelleme istendi' });
+  fx.audit(db, {
+    userId: user.id,
+    action: 'guncelleme',
+    message: sabitYeni ? `Elle güncelleme istendi: sabit sürüm ${surumAdi(sabit!)} gün kapalıyken kurulacak` : simdi ? 'Elle güncelleme istendi: gün açıkken hemen kurulacak' : 'Elle güncelleme istendi',
+  });
   fx.emit({ topic: 'settings', kind: 'guncelleme', message: 'Güncelleme denetleniyor', byUserId: user.id });
   fx.flush();
   return c.json({ ...guncellemeGorunumu(), canRequest: true, dayOpen });
@@ -1550,11 +1558,15 @@ adminRoutes.post('/guncelleme/sabit', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'ayar.yonet');
   if (!donebilir(user)) throw new HttpError(403, 'Sürüm sabitlemeyi yalnız patron ya da yönetici değiştirir', 'forbidden');
-  const input = await body(c, z.object({ sabit: z.boolean(), neden: z.string().trim().max(DONUS_NEDENI_EN_COK).optional() }));
+  // `build` (isteğe bağlı): "Bu sürümde kalsın" listeden seçilen kurulu ya da daha yeni sürüm (surumdeKal); yoksa kurulu
+  // sürüm ("Sürümü sabitle"). AsilPOS Uzaktan'ın `surum.sabit` komutu da bu uca gelir
+  const input = await body(c, z.object({ sabit: z.boolean(), neden: z.string().trim().max(DONUS_NEDENI_EN_COK).optional(), build: z.number().int().positive().optional() }));
   if (input.sabit && !underBekci()) throw new HttpError(409, 'Sürüm sabitleme yalnız Windows kurulumunda var; bu sunucu elle güncellenir', 'not_installed');
-  sabitlemeDegistir({ sabit: input.sabit, neden: input.neden ?? '', kim: user.name, userId: user.id });
-  // Merkez de bilsin (sabitlemeyi bilmeyen sürüm için hedef; kaldırınca yeniden kanalın sonu)
-  if (merkezEnabled()) await merkezBeat(Date.now(), true).catch(() => false);
+  if (input.sabit && input.build != null) await surumdeKal({ build: input.build, neden: input.neden ?? '', kim: user.name, userId: user.id, uzaktan: user.id === 'uzaktan' });
+  else sabitlemeDegistir({ sabit: input.sabit, neden: input.neden ?? '', kim: user.name, userId: user.id });
+  // Merkez de bilsin (sabitlemeyi bilmeyen sürüm için hedef; kaldırınca yeniden kanalın sonu). Uzaktan komutunda bunu
+  // komutun ek nabzı yapar (dönüşteki gibi)
+  if (merkezEnabled() && user.id !== 'uzaktan') await merkezBeat(Date.now(), true).catch(() => false);
   return c.json(guncellemeGorunumu());
 });
 
@@ -1568,7 +1580,10 @@ adminRoutes.post('/guncelleme/sabit', async (c) => {
 const canDecideUpdate = (user: AuthUser) => can(user, 'ayar.yonet') || can(user, 'kasa.gun');
 function updateOffer() {
   const status = readUpdateStatus();
-  const yeni = status?.yeni ?? null;
+  // Seçilen (sabitlenen) sürüm gün açıkken kurulmaz (GERİ1): indirilmiş olsa da kasada "Şimdi güncelle" sorulmaz, gün
+  // kapanınca kurulur
+  const sabit = readSabit();
+  const yeni = status?.yeni && !(sabit && status.yeni.build === sabit.build) ? status.yeni : null;
   const choice = effectiveUpdateChoice(yeni);
   return {
     installed: installedVersion(),

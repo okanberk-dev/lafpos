@@ -1059,6 +1059,74 @@ describe('uzaktan önceki sürüme dönüş (surum.donus): bulutun ön denetimi 
   });
 });
 
+describe('uzaktan sürüm seçimi "Bu sürümde kalsın" (surum.sabit): bulutun ön denetimi (MERKEZ-SURUM)', () => {
+  const KURULU = 1_796_200_000;
+  const HEDEF = 1_796_100_000;
+  const YENI = 1_796_300_000;
+  const GOC = 1_764_000_000_000;
+  const surum = (build: number, version: string, over: Record<string, unknown> = {}) => ({ v: 1, build, version, date: '2026-12-01T10:00:00.000Z', menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1, goc: { son: GOC, ad: '0040_ornek' }, sabitleme: 1, ...over });
+  const kasaNabzi = (d: KontrolDurumu = durumOrnek(), over: Record<string, unknown> = {}) => nabiz({ kontrol: { ozet: durumParmakIzi(d), durum: d }, build: KURULU, gunAcik: true, gocSon: GOC, ...over });
+  const kal = (token: string, build = YENI) => komut(token, 'surum.sabit', { build, surum: '0.6.0', neden: '' });
+  beforeEach(async () => {
+    surumler = { v: 1, surumler: [surum(YENI, '0.6.0'), surum(KURULU, '0.5.0'), surum(HEDEF, '0.4.1')], gocler: [{ when: GOC, ad: '0040_ornek', ileriUyumlu: true }] };
+    (await api()).resetReleaseCache();
+    await sifirla();
+  });
+  afterEach(async () => {
+    surumler = null;
+    (await api()).resetReleaseCache();
+    await sifirla();
+  });
+
+  it('kurulu ya da daha yeni sürüm kuyruğa girer (gün açıkken de: kurulum gün kapalıyken); yalnız sahip', async () => {
+    await kasaNabzi();
+    const p = (await panel(sahip)).body;
+    // Panelin listesi "Bu sürümde kalsın"ın nedenini satır satır taşır: eski sürüm seçilmez, kurulu ve yeni seçilir
+    expect(p.surum!.surumler.map((x) => [x.build, x.kalEngel])).toEqual([
+      [YENI, null],
+      [KURULU, null],
+      [HEDEF, expect.stringMatching(/kurulu sürümden eski/)],
+    ]);
+    expect([(await kal(yonetici)).status, (await kal(yonetici)).body.code]).toEqual([403, 'not_allowed']);
+    expect((await kal(izleyici)).status).toBe(403);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    const ok = await kal(sahip);
+    expect(ok.status).toBe(200);
+    expect(ok.body.komut).toMatchObject({ tur: 'surum.sabit', durum: 'bekliyor', ozet: 'Bu sürümde kalsın: 0.6.0' });
+    expect((await kal(sahip, KURULU)).status).toBe(200);
+  });
+
+  it('eski sürüm sabit_engeli (ona yalnız dönüş iner); menünün kaynağını bilmeyen yeni sürüm de (MO-51a)', async () => {
+    await kasaNabzi();
+    const eski = await kal(sahip, HEDEF);
+    expect([eski.status, eski.body.code]).toEqual([409, 'sabit_engeli']);
+    surumler = { ...surumler!, surumler: [surum(YENI, '0.6.0', { menuKipleri: ['site'], menuKipSeviyesi: 0 }), surum(KURULU, '0.5.0')] };
+    (await api()).resetReleaseCache();
+    await kasaNabzi(durumOrnek(), { gerekenKipler: ['panel'], menuKipSeviyesi: 1 });
+    const kip = await kal(sahip);
+    expect([kip.status, kip.body.code]).toEqual([409, 'sabit_engeli']);
+    expect(kip.body.error).toMatch(/menünün Asil yönetim panelinden alınmasını bilmiyor/);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+
+  it('türü bildirmeyen eski kasaya gitmez (kasa_eski); çevrimdışı kasaya istenmez; liste yoksa no_release', async () => {
+    const eskiKasa = durumOrnek({ turler: KOMUT_TURLERI.filter((t) => t !== 'surum.sabit') });
+    await sifirla(eskiKasa);
+    await kasaNabzi(eskiKasa);
+    const r = await kal(sahip);
+    expect([r.status, r.body.code]).toEqual([409, 'kasa_eski']);
+    await sifirla();
+    await kasaNabzi();
+    store.set(`${REDIS_ONEKI}merkez:durum:${kasaId}`, JSON.stringify({ ...JSON.parse(store.get(`${REDIS_ONEKI}merkez:durum:${kasaId}`)!), lastSeen: Date.now() - 11 * 60_000 }));
+    expect((await kal(sahip)).body.code).toBe('kasa_cevrimdisi');
+    await kasaNabzi();
+    surumler = null;
+    (await api()).resetReleaseCache();
+    expect((await kal(sahip)).body.code).toBe('no_release');
+    expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+});
+
 describe('uzaktan kapanış saati ve açılış nakdi (KASA-24S)', () => {
   const GUN = { id: '01KGUNACIK', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' };
   const KAPANIS = { saat: '01:00', otomatik: false, otomatikSaat: 6 };

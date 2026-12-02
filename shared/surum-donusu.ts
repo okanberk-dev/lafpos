@@ -201,12 +201,28 @@ export function donusDenetimleri(hedef: SurumKaydi, kasa: DonusKasasi, gocler: r
 /** İlk geçmeyen denetimin nedeni; hepsi geçtiyse null */
 export const donusEngeli = (d: readonly DonusDenetimi[]) => d.find((x) => !x.tamam)?.mesaj ?? null;
 
+/**
+ * "Bu sürümde kalsın" (sabitleme; kurulu ya da daha yeni sürüm) verilebilir mi; verilemezse nedeni (saf). Kurulu sürüm
+ * sabitlenir; daha yeni sürüm sabitlenince kasa ona gün kapalıyken (ya da "Şimdi güncelle"yle, gün açıkken asla) geçer ve
+ * orada kalır. Eski sürüm buradan seçilmez: ona yalnız dönüş (`donusDenetimleri`, yedek ve göç uyumuyla) iner. Menünün
+ * kaynağı (MO-51a): kasanın menü kipini bilmeyen daha yeni sürüm de sabitlenmez (güncelleyici zaten kurmaz)
+ */
+export function kalmaEngeli(hedef: SurumKaydi, kasa: Pick<DonusKasasi, 'build' | 'gerekenKipler' | 'menuKipSeviyesi'>): string | null {
+  if (kasa.build == null) return 'Kurulu sürümün derleme numarası bilinmiyor (bu sunucu elle güncellenir)';
+  if (hedef.build < kasa.build) return 'Bu sürüm kurulu sürümden eski: eski sürüme “Bu sürüme dön” ile dönülür';
+  if (hedef.build > kasa.build && bilinmeyenKipler(kasa.gerekenKipler, hedef.menuKipleri, kasa.menuKipSeviyesi, hedef.menuKipSeviyesi).length) {
+    return 'Bu sürüm menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye bu sürüme geçilmez';
+  }
+  return null;
+}
+
 /** Uzaktan'daki "Sürüm" kartı (KontrolPaneli.surum): kasanın sabitlemesi ve dönülebilecek sürümler, denetimleriyle */
 export interface UzaktanSurumBilgisi {
   sabit: Sabitleme | null;
   /** Sabitlenen sürüme dönüldü (kasa o derlemede çalışıyor) */
   donuldu: boolean;
-  surumler: (SurumKaydi & { denetimler: DonusDenetimi[]; engel: string | null; kurulu: boolean })[];
+  /** `kalEngel`: "Bu sürümde kalsın"ın nedeni (`kalmaEngeli`); null verilebilir. Bu işten önceki bulut alanı göndermez */
+  surumler: (SurumKaydi & { denetimler: DonusDenetimi[]; engel: string | null; kurulu: boolean; kalEngel?: string | null })[];
   /** Kanalın listesi okunamadıysa nedeni */
   hata: string | null;
 }
@@ -235,7 +251,7 @@ export function uzaktanSurumBilgisi(liste: SurumListesi | null, kayit: Record<st
     hata: null,
     surumler: liste.surumler.map((s) => {
       const denetimler = donusDenetimleri(s, kasa, liste.gocler);
-      return { ...s, denetimler, engel: donusEngeli(denetimler), kurulu: s.build === build };
+      return { ...s, denetimler, engel: donusEngeli(denetimler), kurulu: s.build === build, kalEngel: kalmaEngeli(s, kasa) };
     }),
   };
 }

@@ -7,6 +7,14 @@ Son güncelleme: 2 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **MERKEZ-SURUM** (2 Aralık 2026, 0.10.0): Uzaktan › Merkez'in dükkân penceresi kitin pencere kalıbıyla düzeldi (gövdede
+  iç pay, hizalı Lisans ve Güncelleme seçicileri, açıklama alt şeridin arkasında kalmıyor). Pencerede Kasa sekmesindeki
+  Sürüm kartıyla ortak bileşen (`src/pages/kontrol/SurumBolumu.tsx`): şimdiki sürüm, son sürüm, liste (≤10), "Bu sürüme dön"
+  ve "Bu sürümde kalsın" (yeni komut `surum.sabit`, yalnız ekleme; eski kasada düğme yok). Yalnız sahipte ve kasa
+  bildiriyorsa. Sürüm yeni bir derlemeye sabitliyse kasada, Merkez'de ve "Gün sonu al ve güncelle"de "Şimdi güncelle" o
+  derlemeyi kurar (`guncelle.mjs` `sabitHedefi`), gün açıkken asla; sabit yoksa bugünkü gibi en yenisi. Kasada düğmenin adı
+  "Sürüm seç". MO-51a korunur. Belge: `docs/03-ENTEGRASYON.md` §4g. **Not:** güncelleyicinin yeni kararı kasa bu sürüme
+  güncellendikten sonra çalışır (güncelleyici pakette); o zamana dek eski kasada "Bu sürümde kalsın" düğmesi çıkmaz.
 - **LOGO-KART** (2 Aralık 2026, 0.9.0): fotoğrafı olmayan ürün kartında işletmenin soluk logosu (site bağlı kasada L'Af;
   sitesizde baş harfler); ürün görselleri açıkken bütün kartlar aynı görsel alanıyla çizilir (eskiden listede görselli
   ürün varsa: kategori değişince kart boyu değişiyordu); En çok satanlar'da aynı kural. Tek marka noktası

@@ -182,7 +182,7 @@ describe('komutDogrula', () => {
 
   it('yeni türler listenin sonunda: eski türlerin sırası ve adları değişmez', () => {
     expect(KOMUT_TURLERI.slice(0, 13)).toEqual(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel']);
-    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis']);
+    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit']);
     // Yeni tür sözleşmenin sürümünü değiştirmez (imza metni v1 kalır; eski kasa bilmediği türü kendisi reddeder, bulut
     // kasanın bildirdiği `turler`e bakar)
     expect(KONTROL_SURUM).toBe(1);
@@ -336,6 +336,8 @@ describe('uyeYapabilir', () => {
       ['urun.gorunum', [], true],
       // Önceki sürüme dönüş (GERİ1) yalnız sahibin
       ['surum.donus', [], false],
+      // "Bu sürümde kalsın" (sürüm seçimi) da yalnız sahibin
+      ['surum.sabit', [], false],
       // KASA-24S: kapanış saati ve açılış nakdi yöneticide de
       ['ayar.kapanis', [], true],
       ['gun.acilis', [], true],
@@ -346,6 +348,7 @@ describe('uyeYapabilir', () => {
     expect(sahipNedeni('urun.kaldir')).toBe(KASA_URUNU_YALNIZ_SAHIP);
     expect(sahipNedeni('rol.yetki')).toBe('Rol yetkilerini yalnız sahip değiştirebilir');
     expect(sahipNedeni('personel.pin')).toBe('Patron hesabına yalnız sahip dokunabilir');
+    expect(sahipNedeni('surum.sabit')).toBe('Sürüm seçimini uzaktan yalnız sahip yapar');
     expect(UYE_ROLLERI).toEqual(['sahip', 'yonetici', 'izleyici']);
   });
 

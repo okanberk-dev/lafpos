@@ -107,7 +107,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return 'Kasanın PIN anahtarı henüz gelmedi ya da doğrulanamadı; kasa bir sonraki bağlantısında yeniler';
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : 'Patron hesabına yalnız sahip dokunur';
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : tur === 'surum.sabit' ? 'Sürüm seçimini uzaktan yalnız sahip yapar' : 'Patron hesabına yalnız sahip dokunur';
   return null;
 }
 
@@ -587,6 +587,7 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'wa
   if (cevrimici) return { ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
   if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
   if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
+  if (tur === 'surum.sabit') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: sürüm seçimi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
   if (tur === 'gun.acilis') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılış nakdi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa düzeltilir` };
   return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
@@ -612,6 +613,28 @@ export function sonGirisMetni(at: number | null, simdi: number): string {
   if (sa < 24) return `Son giriş yaklaşık ${sa} sa önce`;
   return `Son giriş ${fmtDateTime(at)} sularında`;
 }
+
+/**
+ * Açık pencerenin satırı: listenin güncel hâli (30 saniyede bir yenilenir; komuttan sonra hemen), dükkân listeden düştüyse
+ * pencere açılırken alınan. Merkez'in dükkân penceresi sabitlemeyi, kurulu sürümü ve bekleyen isteği buradan okur:
+ * Sürüm bölümünde seçilen sürüm "Şimdi güncelle" düğmesine ve metnine pencere kapanmadan yansır
+ */
+export function guncelSatir<T extends { id: string }>(satirlar: readonly T[] | undefined, acilan: T): T {
+  return satirlar?.find((r) => r.id === acilan.id) ?? acilan;
+}
+
+/**
+ * Bu kasanın sürüm seçimi Merkez'in dükkân penceresinde görünür mü: yalnız panelin sahibine, örnek görünümde değil, kasa
+ * önceki sürüme dönüşü (GERİ1, `surum.donus`) bildiriyorsa ve kanalın listesi panelde varsa. Eski kasa (türü bildirmeyen)
+ * ya da eski bulut (`surum` yok) için bölüm hiç görünmez: Merkez kasanın bilmediği şeyi göstermez
+ */
+export function surumBolumuGorunur(p: Pick<KontrolPaneli, 'ben' | 'demo' | 'durum' | 'surum'> | null | undefined): boolean {
+  if (!p || p.ben.rol !== 'sahip' || p.demo || !p.surum) return false;
+  return !!gecerliDurum(p.durum)?.turler.includes('surum.donus');
+}
+
+/** "Bu sürümde kalsın"ı kasa biliyor mu (`surum.sabit`; bu işten önceki kasa bildirmez: düğme hiç çıkmaz) */
+export const kalmaDestekli = (p: Pick<KontrolPaneli, 'durum'>) => !!gecerliDurum(p.durum)?.turler.includes('surum.sabit');
 
 /**
  * Önceki sürüme dönüşün onay penceresinde kasanın adı (GERİ1): şube adıyla ("Marina kasası (0.5.0)"); Tuzla ve Marina aynı

@@ -5,11 +5,15 @@ import type { LicenseState } from '@shared/lisans';
 import { fmtDateTime } from '@shared/time';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Segmented } from '@/components/ui/Field';
+import type { KomutIstegi } from '@shared/kontrol';
+import { Field, Input, Label, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { errorMessage, get, post } from '@/lib/api';
+import { dukkanPaneliSorgusu, komutGonder, kontrolAnahtari } from '@/lib/kontrol';
+import { SurumBolumu } from '@/pages/kontrol/SurumBolumu';
+import { guncelSatir, islemNedeni, kasaCevrimici, siraMetni, surumBolumuGorunur } from '@/pages/kontrol/yardimci';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { cn } from '@/lib/cn';
 import { buildLabel } from '@/lib/text';
@@ -80,15 +84,24 @@ function sentText(r: SendResult): string {
   return [r.guncel ? `${sent}. ${r.guncel} dükkân zaten en güncel sürümde${surum}` : sent, kip].filter(Boolean).join('. ');
 }
 
-/** Sabitlemenin açıklaması: "0.4.1 sürümüne dönüldü (Ayşe, 1 Ara 23:10). Neden: …" */
-function sabitMetni(s: NonNullable<Row['sabit']>): string {
-  const ne = s.donus ? (s.donuldu ? `${s.surum || s.build} sürümüne dönüldü` : `${s.surum || s.build} sürümüne dönülüyor`) : `Sabit sürüm: ${s.surum || s.build}`;
-  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. Otomatik güncelleme bu sürümde kalır`;
+/**
+ * Sabitlemenin açıklaması: "0.4.1 sürümüne dönüldü (Ayşe, 1 Ara 23:10). Neden: …". Kurulu sürümden yeni bir sürüm
+ * seçildiyse ("Bu sürümde kalsın") kasanın ona gün kapalıyken geçeceği yazılır
+ */
+function sabitMetni(s: NonNullable<Row['sabit']>, kuruluBuild?: number | null): string {
+  const ileri = !s.donus && kuruluBuild != null && s.build > kuruluBuild;
+  const ne = s.donus ? (s.donuldu ? `${s.surum || s.build} sürümüne dönüldü` : `${s.surum || s.build} sürümüne dönülüyor`) : ileri ? `Seçilen sürüm: ${s.surum || s.build}` : `Sabit sürüm: ${s.surum || s.build}`;
+  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. ${ileri ? 'Kasa bu sürüme gün kapalıyken geçer ve orada kalır' : 'Otomatik güncelleme bu sürümde kalır'}`;
 }
 
 export const merkezQuery = { queryKey: ['merkez'], queryFn: () => get<Data>('/merkez/kurulumlar'), refetchInterval: 30_000 };
 
-/** Bir dükkânın ayarları: ad, lisans, güncellemenin nasıl gideceği */
+/**
+ * Bir dükkânın ayarları: ad, lisans, güncellemenin nasıl gideceği ve kasanın sürümü. Pencerenin gövdesi kendi iç payıyla
+ * (kitin pencere kalıbı: px-5 sm:px-6, alt pay alt şeridin üstünde), Vazgeç ve Kaydet alt şeritte (telefonda iki eşit düğme,
+ * genişte sağa yaslı). Sürüm bölümü Uzaktan yönetim › Kasa sekmesiyle aynı bileşen (SurumBolumu): yalnız sahipte ve kasa
+ * önceki sürüme dönüşü biliyorsa
+ */
 function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']; onClose: () => void }) {
   const qc = useQueryClient();
   const [ad, setAd] = useState(row.ad ?? '');
@@ -96,6 +109,9 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
   const [lisans, setLisans] = useState<Row['lisans']['durum']>(row.lisans.durum);
   const [bitis, setBitis] = useState(row.lisans.bitis ?? '');
   const [mod, setMod] = useState<Row['mod']>(row.mod);
+  // Bu dükkânın kasası (seçili şubeden bağımsız): sürüm bölümünün verisi. Uç sahip değilse ya da kasa bağlı değilse bölüm yok
+  const panelQ = useQuery({ ...dukkanPaneliSorgusu(row.id), retry: false });
+  const panel = panelQ.data;
   const save = useMutation({
     mutationFn: () => post('/merkez/kurulum', { id: row.id, ad, kod, lisans, bitis: lisans === 'aktif' ? bitis || null : undefined, mod }),
     onSuccess: () => {
@@ -105,12 +121,12 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
     },
   });
   // Şimdi güncelle: kasa bir sonraki bağlantısında (en geç 5 dakika) yeni sürümü denetler ve indirir; gün açıksa gün
-  // sonundan sonra kurar
+  // sonundan sonra kurar. Sürüm daha yeni bir derlemeye sabitlendiyse ("Bu sürümde kalsın") o derleme kurulur
   const update = useMutation({
     mutationFn: () => post<SendResult>('/merkez/simdi-guncelle', { ids: [row.id] }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
-      toast.ok(!r.istenen && (r.guncel || r.kipEngeli || r.sabit) ? sentText(r) : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
+      toast.ok(!r.istenen && (r.guncel || r.kipEngeli || r.sabit) ? sentText(r) : sabitIleri ? `İstendi; dükkân seçilen sürümü (${sabit?.surum || sabit?.build}) gün kapalıyken kurar` : 'İstendi; dükkân birkaç dakika içinde denetler, gün kapalıyken kurar');
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
@@ -120,13 +136,26 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
     mutationFn: () => post('/merkez/sabit-kaldir', { id: row.id }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
+      void qc.invalidateQueries({ queryKey: kontrolAnahtari.hepsi });
       toast.ok('Sabitleme kaldırıldı; dükkân olağan güncellemeye döner');
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
-  const current = isCurrent(row, enYeni);
-  const blocked = !current && isBlocked(row);
+  // Sürüm bölümünün komutu bu dükkânın kasasına (seçili şube başka olsa da): bulutta ve kasada aynı denetimler
+  const gonder = async (istek: KomutIstegi) => {
+    const r = await komutGonder({ ...istek, hedef: row.id }, row.id);
+    void qc.invalidateQueries({ queryKey: kontrolAnahtari.hepsi });
+    void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
+    const sira = siraMetni(istek.tur, kasaCevrimici(panel?.kasa?.sonGorulme, Date.now()));
+    (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);
+    return r.komut;
+  };
   const sabit = row.sabit ?? null;
+  // Seçilen sürüm kurulu sürümden yeni ("Bu sürümde kalsın"): "Şimdi güncelle" o sürümü kurar
+  const sabitIleri = !!sabit && row.build != null && sabit.build > row.build;
+  const current = isCurrent(row, enYeni) && !sabitIleri;
+  const blocked = !current && !sabit && isBlocked(row);
+  const surumGorunur = surumBolumuGorunur(panel);
   return (
     <Modal
       open
@@ -134,30 +163,30 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
       title={row.ad || 'Adsız dükkân'}
       subtitle={`Kuruluş ${fmtDateTime(row.createdAt)}`}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Vazgeç
-          </Button>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <Button onClick={onClose}>Vazgeç</Button>
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
             Kaydet
           </Button>
-        </>
+        </div>
       }
     >
-      <div className="grid gap-5">
+      <div className="grid gap-5 px-5 pb-6 pt-4 sm:px-6">
         <Field label="Dükkânın adı">
           <Input value={ad} maxLength={60} onChange={(e) => setAd(e.target.value)} placeholder="Örn. Tuzla" />
         </Field>
         <Field label="Şube kodu" hint="Harf, rakam ve tire; en çok 12 karakter. Fişin başlığında yazılır">
           <Input value={kod} maxLength={12} autoCapitalize="characters" spellCheck={false} onChange={(e) => setKod(e.target.value.toUpperCase())} placeholder="Örn. TZL" />
         </Field>
-        {/* Düğme grubu <label> (Field) içine girmez: etikete dokunmak ilk düğmeye tıklardı (SettingsAdmin gibi) */}
-        <div>
-          <div className="mb-1.5 text-[13px] font-medium text-ink-2">Lisans</div>
+        {/* Düğme grubu <label> (Field) içine girmez: etikete dokunmak ilk düğmeye tıklardı (SettingsAdmin gibi). Segment
+            alanlarla aynı genişlikte, seçenekler eşit (telefonda da sola yapışık kalmaz) */}
+        <div className="grid gap-2">
+          <Label className="mb-0">Lisans</Label>
           <Segmented
             label="Lisans"
             value={lisans}
             onChange={setLisans}
+            className={SEGMENT_TAM}
             options={[
               { value: 'bekliyor', label: 'Onay bekliyor' },
               { value: 'aktif', label: 'Aktif' },
@@ -170,52 +199,60 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
             <Input type="date" value={bitis} onChange={(e) => setBitis(e.target.value)} />
           </Field>
         )}
-        <div>
-          <div className="mb-1.5 text-[13px] font-medium text-ink-2">Güncelleme</div>
+        <p className="text-pretty text-[13px] leading-5 text-muted">
+          Bitişe 14 gün kala dükkânda uyarı çıkar. Pasif ya da süresi dolan lisansta önce uyarı, 7 gün sonra yeni satış kapanır; kasa internete ulaşamıyorsa satış hiç kapanmaz, yalnız uyarı
+          kalır. Kayıtlar, raporlar ve tahsilat hep açık
+        </p>
+        <div className="grid gap-2 border-t border-[var(--admin-divider)] pt-4">
+          <Label className="mb-0">Güncelleme</Label>
           <Segmented
             label="Güncelleme"
             value={mod}
             onChange={setMod}
+            className={SEGMENT_TAM}
             options={[
               { value: 'elle', label: 'Ben gönderince' },
               { value: 'otomatik', label: 'Otomatik' },
             ]}
           />
-          <p className="mt-1.5 text-[13px] leading-5 text-muted">{mod === 'otomatik' ? 'Yeni sürüm çıkınca kendiliğinden gider' : 'Siz gönderince gider'}</p>
+          <p className="text-pretty text-[13px] leading-5 text-muted">{mod === 'otomatik' ? 'Yeni sürüm çıkınca kendiliğinden gider' : 'Siz gönderince gider'}</p>
         </div>
-        <p className="text-[13px] leading-5 text-muted">
-          Bitişe 14 gün kala dükkânda uyarı çıkar. Pasif ya da süresi dolan lisansta önce uyarı, 7 gün sonra yeni satış kapanır; kasa internete ulaşamıyorsa satış hiç kapanmaz, yalnız uyarı
-          kalır. Kayıtlar, raporlar ve tahsilat hep açık
-        </p>
-        {sabit && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4">
-            <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">{sabitMetni(sabit)}</span>
+        {/* Sabitleme Sürüm bölümünde de yazılı (kaldırma düğmesiyle): bölüm görünmüyorsa (eski kasa) burada */}
+        {sabit && !surumGorunur && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">{sabitMetni(sabit, row.build)}</span>
             <Button variant="secondary" loading={unpin.isPending} onClick={() => unpin.mutate()}>
               Sabitlemeyi kaldır
             </Button>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4">
-          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current || blocked || !!sabit} onClick={() => update.mutate()}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={update.isPending} disabled={row.istekBekliyor || current || blocked || (!!sabit && !sabitIleri)} onClick={() => update.mutate()}>
             Şimdi güncelle
           </Button>
           <span className="min-w-0 flex-[1_1_14rem] text-pretty text-[13px] leading-5 text-muted">
-            {current
-              ? `En güncel sürüm bu${enYeni ? ` (${enYeni.version})` : ''}; yeni sürüm çıkınca gönderilebilir`
-              : sabit
-                ? 'Sürüm sabit; güncellemek için önce sabitlemeyi kaldırın'
-              : blocked
-                ? row.kipEngeli
-                : row.istekBekliyor
-                ? 'İstendi; dükkân bir sonraki bağlantısında alacak'
-                : 'Dükkân birkaç dakika içinde yeni sürümü denetler; gün açıksa gün sonundan sonra kurar'}
+            {row.istekBekliyor
+              ? 'İstendi; dükkân bir sonraki bağlantısında alacak'
+              : sabitIleri
+                ? `Seçilen sürüm ${sabit!.surum || sabit!.build} kurulur (son sürüm değil); gün açıksa gün sonundan sonra`
+                : current
+                  ? `En güncel sürüm bu${enYeni ? ` (${enYeni.version})` : ''}; yeni sürüm çıkınca gönderilebilir`
+                  : sabit
+                    ? 'Sürüm sabit; güncellemek için önce sabitlemeyi kaldırın'
+                    : blocked
+                      ? row.kipEngeli
+                      : 'Dükkân birkaç dakika içinde yeni sürümü denetler; gün açıksa gün sonundan sonra kurar'}
           </span>
         </div>
         {save.isError && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
+        {panel && surumGorunur && <SurumBolumu kap="bolum" panel={panel} neden={(tur) => islemNedeni(panel, tur)} genel={null} gonder={gonder} dukkan={row.ad ?? undefined} />}
       </div>
     </Modal>
   );
 }
+
+/** Pencerede segment alanlarla aynı genişlikte; seçenekler kalan yeri paylaşır, yazısından dar olmaz (320 px'te de sığar) */
+const SEGMENT_TAM = 'flex w-full [&>button]:grow';
 
 const PUSH_TEXT: Record<PushState, string> = {
   acik: "Bu telefon bildirim alıyor: büyük iptal ve ikram, kasa farkı, uzun internet kesintisi, kapanış saati, güncelleme, Pavo gün sonu sorunları ve Asil yönetim paneline gitmeyen gün sonu",
@@ -298,8 +335,12 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
           {row.istekBekliyor && <Badge tone="info">Güncelleme istendi</Badge>}
           {/* Sürüm sabit: önceki sürüme dönüldüyse "X sürümüne dönüldü"; kim, ne zaman, neden ipucunda */}
           {row.sabit && (
-            <Badge tone="warning" title={sabitMetni(row.sabit)} className="max-w-full whitespace-normal">
-              {row.sabit.donus && row.sabit.donuldu ? `${row.sabit.surum || row.sabit.build} sürümüne dönüldü` : `Sürüm sabit: ${row.sabit.surum || row.sabit.build}`}
+            <Badge tone="warning" title={sabitMetni(row.sabit, row.build)} className="max-w-full whitespace-normal">
+              {row.sabit.donus && row.sabit.donuldu
+                ? `${row.sabit.surum || row.sabit.build} sürümüne dönüldü`
+                : !row.sabit.donus && row.build != null && row.sabit.build > row.build
+                  ? `Seçilen sürüm: ${row.sabit.surum || row.sabit.build}`
+                  : `Sürüm sabit: ${row.sabit.surum || row.sabit.build}`}
             </Badge>
           )}
           {/* Gönderilen güncelleme varsa onun adımı (Gönderildi 22:20 → Kasa aldı · gün sonunda kurulacak → Kuruluyor →
@@ -450,7 +491,8 @@ export default function MerkezPage() {
         </Card>
         <PushCard readOnly={readOnly} />
       </div>
-      {editing && <EditDialog row={editing} enYeni={d?.enYeni ?? null} onClose={() => setEditing(null)} />}
+      {/* Pencere satırın güncel hâlini alır (açılırken alınan kopyayı değil): sabitleme ve bekleyen istek pencere açıkken değişebilir */}
+      {editing && <EditDialog row={guncelSatir(rows, editing)} enYeni={d?.enYeni ?? null} onClose={() => setEditing(null)} />}
     </Stage>
   );
 }

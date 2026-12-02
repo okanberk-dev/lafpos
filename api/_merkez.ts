@@ -209,8 +209,11 @@ export async function requestUpdateNow(redis: MerkezDeps['redis'], id: string, n
 async function askUpdate(redis: MerkezDeps['redis'], id: string, now: number, release: Release | null, komut: string | null): Promise<{ ask: UpdateAsk; inst: Install } | null> {
   const inst = await readInstall({ redis }, id);
   if (!inst) return null;
-  const ask = updateAskFor(inst, release);
-  if (ask === 'istendi') await writeInstall({ redis }, { ...inst, guncelleIstek: now, guncelleKomut: komut, ...(release ? { hedef: release.build, gonderildi: now } : {}) });
+  const ask = updateAskFor(inst, release, true);
+  // Seçilen (sabitlenen) yeni sürüm: hedef o derleme (kanalın son sürümü değil); kasa onu gün kapalıyken kurar
+  const sabit = etkinSabit(inst);
+  const hedef = sabit ? sabit.build : release?.build;
+  if (ask === 'istendi') await writeInstall({ redis }, { ...inst, guncelleIstek: now, guncelleKomut: komut, ...(hedef != null ? { hedef, gonderildi: now } : {}) });
   return { ask, inst };
 }
 
@@ -225,7 +228,14 @@ export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string
   const s = etkinSabit(r.inst);
   return {
     sonuc: r.ask,
-    not: r.ask === 'kip' && release ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez') : r.ask === 'sabit' && s ? `Kasanın sürümü sabit (${surumAdi(s)}); güncellemek için önce sabitlemeyi kaldırın` : null,
+    not:
+      r.ask === 'kip' && release
+        ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez')
+        : r.ask === 'sabit' && s
+          ? `Kasanın sürümü sabit (${surumAdi(s)}); güncellemek için önce sabitlemeyi kaldırın`
+          : r.ask === 'istendi' && s
+            ? `Seçilen sürüm ${surumAdi(s)} kurulacak (kanalın son sürümü değil)`
+            : null,
   };
 }
 
@@ -250,9 +260,13 @@ export function kipEngeliFor(i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi
  * null) karar verilemez: istenir, kasa kendisi denetler. Bekleyen isteğin üstüne yeniden istemek serbesttir (Merkez'in
  * düğmesi gün sonuna bağlı isteği bağsız yapar; Merkez'de bekleyen satırın düğmesi zaten kapalı)
  */
-export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null): UpdateAsk {
+export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null, sabitliKurar = false): UpdateAsk {
   if (release && i.build != null && i.build >= release.build) return 'guncel';
-  if (etkinSabit(i)) return 'sabit';
+  const sabit = etkinSabit(i);
+  // "Şimdi güncelle" (sabitliKurar): sürüm kurulu sürümden yeni bir derlemeye sabitlendiyse ("Bu sürümde kalsın") o
+  // derleme istenir; kasanın güncelleyicisi kanalın son sürümünü değil onu kurar (guncelle.mjs sabitHedefi), gün açıkken
+  // asla. Menü kipini sabitlerken kasa denetledi, kurarken yeniden denetler. "Güncelleme gönder" sabit kasaya gitmez
+  if (sabit) return sabitliKurar && i.build != null && sabit.build > i.build ? 'istendi' : 'sabit';
   return kipEngeliFor(i, release).length ? 'kip' : 'istendi';
 }
 

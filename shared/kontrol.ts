@@ -22,7 +22,7 @@ import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js
 export const KONTROL_SURUM = 1;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -44,6 +44,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'surum.donus': 'Önceki sürüme dönüş',
   'ayar.kapanis': 'Kapanış saati ve otomatik gün sonu',
   'gun.acilis': 'Açılış nakdi düzeltmesi',
+  'surum.sabit': 'Sürümde kalma (sabitleme)',
 };
 
 /**
@@ -168,6 +169,20 @@ export interface SurumDonus {
   neden: string;
 }
 /**
+ * "Bu sürümde kalsın" (GERİ1; shared/surum-donusu.ts `kalmaEngeli`): kurulu ya da daha yeni bir sürüm sabitlenir; daha
+ * yenisine kasa gün kapalıyken (ya da "Şimdi güncelle"yle; gün açıkken asla) geçer ve orada kalır. Eski sürüme bu komutla
+ * inilmez (yalnız `surum.donus`). Kasa denetimi yeniden yapar (kanalın listesi, menünün kaynağı); yalnız sahip, yalnız
+ * kasa bağlıyken ve 30 dakikalık ömürle (dönüş gibi). Bu işten önceki kasa türü bildirmez: Uzaktan ve Merkez düğmeyi
+ * göstermez, bulut göndermez
+ */
+export interface SurumSabit {
+  build: number;
+  /** Sürümün adı (yalnız özet metni için; kasa kendi listesinden okur) */
+  surum: string;
+  /** İsteğe bağlı neden (sabitlemenin kaydında görünür) */
+  neden: string;
+}
+/**
  * Kapanış saati ve otomatik gün sonu (KASA-24S): yalnız değişen kısım. `kapanis` Yönetim › Ayarlar › Gün sonu ve Z'deki
  * "Kapanış saati hatırlatması" ("SS:DD"; null kapatır), sahip ve yönetici. `otomatik` otomatik gün sonu (açık mı, saat
  * 0–23,5 yarım saat), yalnız sahip (kasada `autoDayEnd` patron ayarı). Kasa `PUT /api/admin/settings` ile uygular; kayıt
@@ -215,6 +230,7 @@ export interface KomutVerileri {
   'surum.donus': SurumDonus;
   'ayar.kapanis': AyarKapanis;
   'gun.acilis': GunAcilis;
+  'surum.sabit': SurumSabit;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -648,6 +664,12 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       // Alan sırası sabit (build, surum, neden): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { build: veri.build as number, surum, neden } };
     }
+    case 'surum.sabit': {
+      if (!Number.isInteger(veri.build) || (veri.build as number) < 1e9 || (veri.build as number) > 1e11) return { ok: false, hata: 'Sürüm anlaşılamadı' };
+      const surum = typeof veri.surum === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(veri.surum) ? veri.surum : '';
+      // Alan sırası sabit (build, surum, neden): imza metni iki tarafta aynı çıkar. Neden isteğe bağlı
+      return { ok: true, tur: t, veri: { build: veri.build as number, surum, neden: tekSatir(veri.neden, DONUS_NEDENI_EN_COK) } };
+    }
     case 'ayar.kapanis': {
       // Alan sırası sabit (kapanis, otomatik{acik, saat}): imza metni iki tarafta aynı çıkar
       const out: AyarKapanis = {};
@@ -709,6 +731,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'gun.sonu') return 'Gün sonunu uzaktan yalnız sahip alır';
   if (tur === 'urun.duzenle' || tur === 'urun.kaldir') return KASA_URUNU_YALNIZ_SAHIP;
   if (tur === 'surum.donus') return 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır';
+  if (tur === 'surum.sabit') return 'Sürüm seçimini uzaktan yalnız sahip yapar';
   if (tur === 'ayar.kapanis') return OTOMATIK_GUN_SONU_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
@@ -721,7 +744,7 @@ export function sahipNedeni(tur: KomutTuru): string {
 export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = [], veri?: unknown): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
-  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus') return false;
+  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit') return false;
   if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
@@ -830,6 +853,10 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     case 'surum.donus': {
       const v = veri as SurumDonus;
       return `Önceki sürüme dön: ${v.surum || v.build} (${v.neden.slice(0, 80)})`;
+    }
+    case 'surum.sabit': {
+      const v = veri as SurumSabit;
+      return `Bu sürümde kalsın: ${v.surum || v.build}${v.neden ? ` (${v.neden.slice(0, 80)})` : ''}`;
     }
     case 'ayar.kapanis': {
       const v = veri as AyarKapanis;

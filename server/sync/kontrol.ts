@@ -42,6 +42,7 @@ import {
   type UrunDuzenle,
   type UrunKaldir,
   type SurumDonus,
+  type SurumSabit,
   type AyarKapanis,
   type GunAcilis,
 } from '@shared/kontrol';
@@ -407,6 +408,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       const v = veri as SurumDonus;
       return { method: 'POST', yol: '/api/admin/guncelleme/donus', govde: { build: v.build, neden: v.neden } };
     }
+    case 'surum.sabit': {
+      // "Bu sürümde kalsın": Yönetim › Ayarlar ve yedek › Sürüm seç'in ucu; denetim (liste, menünün kaynağı) ve kayıt orada
+      const v = veri as SurumSabit;
+      return { method: 'POST', yol: '/api/admin/guncelleme/sabit', govde: { sabit: true, build: v.build, neden: v.neden } };
+    }
     case 'ayar.kapanis': {
       // Yönetim › Ayarlar ve yedek › Gün sonu ve Z'nin ucu: otomatik gün sonu kasada da patron ayarı (PATRON_SETTINGS)
       const v = veri as AyarKapanis;
@@ -585,6 +591,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Önceki sürüme dönüş de yalnız taze gelirse (GERİ1): çevrimdışı kasaya verilen istek saatler sonra ulaşıp sürümü
   // değiştirmesin; gün açıksa uç zaten reddeder
   if (d.tur === 'surum.donus' && now - when > GUN_SONU_OMRU_MS) return red('Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
+  if (d.tur === 'surum.sabit' && now - when > GUN_SONU_OMRU_MS) return red('Sürüm seçimi eskidi: 30 dakika içinde kasaya ulaşmadı');
   // Açılış nakdi düzeltmesi de yalnız taze gelirse (KASA-24S): gün ve eski tutar kasada ayrıca denetlenir
   if (d.tur === 'gun.acilis' && now - when > GUN_SONU_OMRU_MS) return red('Açılış nakdi düzeltmesi eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');

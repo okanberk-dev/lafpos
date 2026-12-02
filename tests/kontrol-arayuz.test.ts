@@ -219,9 +219,14 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     expect(donusKasaAdi('Tuzla Köşk', null)).toBe('Tuzla Köşk kasası (sürüm bilinmiyor)');
     expect(donusKasaAdi('  ', '0.5.0')).toBe('Bu şubenin kasası (0.5.0)');
     expect(donusKasaAdi(undefined, undefined, false)).toBe('Bu şubenin kasası');
-    // Sekme şubenin adını alır (KontrolPage'in kasa kartındaki etiketi) ve onaya verir
+    // Sekme şubenin adını alır (KontrolPage'in kasa kartındaki etiketi) ve ortak Sürüm bölümüne verir; bölüm onaya verir
+    // (Merkez'in dükkân penceresi de aynı bölümü dükkânın adıyla kullanır)
     const sekme = readFileSync(join(__dirname, '../src/pages/kontrol/KasaSekmesi.tsx'), 'utf8');
-    expect(sekme).toMatch(/donusOnayi\(s, donusKasaAdi\(dukkan,|const kasaAdi = donusKasaAdi\(dukkan,/);
+    expect(sekme).toMatch(/<SurumBolumu kap="kart" [^>]*dukkan=\{dukkan\}/);
+    const bolum = readFileSync(join(__dirname, '../src/pages/kontrol/SurumBolumu.tsx'), 'utf8');
+    expect(bolum).toMatch(/const kasaAdi = \(\) => donusKasaAdi\(dukkan,/);
+    expect(bolum).toMatch(/donusOnayi\(s, kasaAdi\(\)\)/);
+    expect(bolum).toMatch(/kalmaOnayi\(s, kasaAdi\(\)\)/);
     expect(readFileSync(join(__dirname, '../src/pages/kontrol/KontrolPage.tsx'), 'utf8')).toMatch(/geriAl, dukkan \}/);
   });
   it('arayüz bulutun kuralından gevşek değil: açık düğme her zaman uyeYapabilir', () => {
