@@ -41,7 +41,7 @@ import {
 import { tokenKabloProvider } from './providers/tokenkablo';
 import { kablo, KabloError } from './token-kablo';
 import { pavoMediatorFor, tahsilatYolu, TOKEN_MEAL_OPERATORS, tokenOperatorFor } from '@shared/yemek-karti';
-import { externalMealPlanFor } from './yemek-harici';
+import { externalMealPlanFor, mealPosPlanFor } from './yemek-harici';
 import { findPavo } from './pavo-bul';
 import { fromTokenxSale, tokenx, tokenxProvider, webhookUrl } from './providers/tokenx';
 import { describe as describePavo, PAIRING_LOST_MESSAGE, pairingLost, pavoAddress, PavoError, pavoSerial } from './pavo';
@@ -112,6 +112,20 @@ export function okcStatus(user?: AuthUser) {
         .filter((m) => tahsilatYolu(m) === 'harici')
         .map((m) => [m.id, externalMealPlanFor(m)]),
     ),
+    /**
+     * POS'tan alınan yemek kartları (tahsilat yolu `cihaz`) ve bu kurulumda yazarkasaya nasıl gittikleri: eşleme, araç ya da
+     * uygulama eksikse `warn`. Yazarkasa POS › Yemek kartları'nın satır göstergesi (yalnız ekleme; Ödeme türleri satırıyla
+     * aynı karar: `mealPosPlanFor`)
+     */
+    mealPos: Object.fromEntries(
+      db
+        .select()
+        .from(schema.paymentMethods)
+        .where(eq(schema.paymentMethods.kind, 'yemek'))
+        .all()
+        .filter((m) => tahsilatYolu(m) === 'cihaz')
+        .map((m) => [m.id, mealPosPlanFor(m)]),
+    ),
     /** KDV oranları ve cihazdaki kısımlar: menünün her oranının cihazda karşılığı (yönetimin uyarısı, Genel bakış) */
     kisim: kisimDurumu(s),
     lastError: getSyncState<{ message: string; at: number }>('okc.lastError'),
@@ -178,6 +192,22 @@ function publish(orderId: string, kind: string, message?: string, byUserId?: str
 }
 
 /**
+ * Gönderimin yemek kartı türü (`odeme: 'yemek'`). Kartın kimliği olmadan ya da kimliği bilinmeyen / yemek kartı olmayan
+ * bir türle istek kabul edilmez (400 `okc_meal_method`): kimliksiz istek, kartın tahsilat yolunu (telefondan alınan kart
+ * cihazda uygulama açmaz) ve operatörünü bilmeden sepete yemek kartı ödemesi yazardı. Ekran her zaman kimliği yollar
+ * (`PaymentModal` `payOnDevice`); nakit ve kartta kimlik zorunlu değil
+ */
+function mealMethodOf(opts: { odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string }) {
+  if (opts.odeme !== 'yemek') return null;
+  const hint = 'Ekranı yenileyip yemek kartını yeniden seçin';
+  if (!opts.methodId) throw bad(`Yemek kartı gönderiminde hangi yemek kartı olduğu belirtilmemiş. ${hint}`, 'okc_meal_method');
+  const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get();
+  if (!m) throw bad(`Seçilen yemek kartı ödeme türü bulunamadı. ${hint}`, 'okc_meal_method');
+  if (m.kind !== 'yemek') throw bad(`${m.name} yemek kartı türü değil. ${hint}`, 'okc_meal_method');
+  return m;
+}
+
+/**
  * Adisyonu (ya da seçilen kalemleri) cihaza gönderir. `storeCopy`: sepeti gönderen ekran ödemeden sonra nüsha basan kasa
  * ekranı (fiş yazıcısı var, müşteri ve işyeri nüshasından en az birinin ayarı açık; her kâğıt kendi ayarıyla basılır);
  * cihaz ödeyince nüsha sunucuda bekler, bir kasa ekranı tam bir kez basar (`store-copy.ts`)
@@ -191,6 +221,8 @@ export async function sendOrderToDevice(
   healed = false,
 ): Promise<ReceiptDTO> {
   needDirect(actor, 'odeme.al');
+  // Yemek kartı isteği hangi kart olduğunu söylemeli (durum denetimlerinden önce: eksik istek 409'a değil 400'e düşer)
+  const mealMethod = mealMethodOf(opts);
   const s = getSettings();
   if (s.okcProvider === 'kapali') throw conflict('Yazarkasa POS bağlantısı kapalı (Yönetim › Yazarkasa POS)', 'okc_off');
   const provider: FiscalProvider | null = providerFor(s.okcProvider);
@@ -249,7 +281,6 @@ export async function sendOrderToDevice(
   // Cihaz dışında alınan yemek kartı (tahsilat yolu `harici`): yazarkasada kart işlemi başlatılmaz. Cihaz fişi işlem
   // başlatmadan kesebiliyorsa (Token kablolu: yemek kartı şirketinin operatör no'su, uygulaması cihazda yokken) gider;
   // kesemiyorsa sepet yazılmadan reddedilir, ödeme AsilPOS'a yazılır (docs/04-YAZARKASA.md §10)
-  const mealMethod = opts.odeme === 'yemek' && opts.methodId ? db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get() : null;
   const external = mealMethod && tahsilatYolu(mealMethod) === 'harici' ? externalMealPlanFor(mealMethod) : null;
   if (external && !external.send) throw conflict(external.reason, 'okc_meal_external');
 
