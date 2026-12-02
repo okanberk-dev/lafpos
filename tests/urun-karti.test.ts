@@ -1,6 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { createElement, type FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isletmeLogosuVar, siteBagli, urunGorselleriAcik, yerTutucu } from '@shared/urun-karti';
+
+// Bileşen gerçekten çizilir: site bağı useBoot'tan gelir, testte değiştirilir
+let siteUrl = '';
+vi.mock('../src/lib/boot', () => ({ useBoot: () => ({ integrations: { laffogatoUrl: siteUrl } }) }));
+
+// Bileşen (.tsx) yol değişkeniyle yüklenir: testlerin tsconfig'i (sunucu) JSX derlemez, vitest çizer
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(__dirname, '..', p));
+const { IsletmeLogosu } = (await load('src/components/IsletmeLogosu.tsx')) as { IsletmeLogosu: FC<Record<string, unknown>> };
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -37,10 +49,29 @@ describe('ürün kartı: görsel alanı ve yer tutucu', () => {
     expect(panel).toContain('image ? <IsletmeLogosu');
   });
 
-  it('logo bileşeni süstür ve site bağı yoksa yer tutucuya düşer', () => {
-    const logo = src('src/components/IsletmeLogosu.tsx');
-    expect(logo).toContain('aria-hidden="true"');
-    expect(logo).toContain('isletmeLogosuVar(boot.integrations.laffogatoUrl)');
-    expect(logo).toContain('<>{fallback}</>');
+  describe('IsletmeLogosu çizimi', () => {
+    beforeEach(() => {
+      siteUrl = '';
+    });
+    const html = () => renderToStaticMarkup(createElement(IsletmeLogosu, { tone: '#c08040', className: 'h-10', fallback: createElement('b', null, 'BH') }));
+
+    it('site bağlı: süs olan logo çizilir, baş harfler çizilmez', () => {
+      siteUrl = 'https://laffogato.net';
+      const out = html();
+      expect(out).toContain('<svg');
+      expect(out).toContain('aria-hidden="true"');
+      expect(out).not.toContain('BH');
+    });
+
+    it('sitesiz (satılan kasa): logo çizilmez, çağıranın baş harfleri çizilir', () => {
+      siteUrl = '';
+      const out = html();
+      expect(out).not.toContain('<svg');
+      expect(out).toContain('<b>BH</b>');
+    });
+
+    it('sitesiz ve yedeksiz: hiçbir şey çizilmez', () => {
+      expect(renderToStaticMarkup(createElement(IsletmeLogosu, {}))).toBe('');
+    });
   });
 });
