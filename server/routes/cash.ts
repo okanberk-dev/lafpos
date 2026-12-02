@@ -18,6 +18,7 @@ import {
   closedToday,
   collectCustomerPayment,
   computeSummary,
+  countDueDay,
   dayToDTO,
   getDay,
   lafmaliyetZ,
@@ -104,7 +105,20 @@ cashRoutes.get('/day', (c) => {
     const closed = closedToday(db);
     // Gün kapalıyken lafmaliyet'e devir sorulur (bağlıysa, en sık 5 dakikada bir); yanıt gelince ekran yenilenir
     void devirIfStale();
-    return c.json({ day: null, summary: null, movements: [], shiftCounts: [], blind, closedToday: closed ? dayToDTO(db, closed) : null, opening: openingFor(user) });
+    // Sayımsız kapanan son gün (KT1-PR2, yalnız ekleme): "Bugünün gün sonu alındı" kartı `closedToday.needsCount`'la,
+    // gün 05:00'ten sonra kapandıysa (otomatik gün sonu) "Günü aç" kartı `countDue`'yla "Sayımı şimdi gir"i sorar.
+    // Yalnız gün, Z ve tarih: kör kasada beklenen nakit ve fark gitmez
+    const due = countDueDay(db);
+    return c.json({
+      day: null,
+      summary: null,
+      movements: [],
+      shiftCounts: [],
+      blind,
+      closedToday: closed ? { ...dayToDTO(db, closed)!, needsCount: due?.id === closed.id } : null,
+      countDue: dayToDTO(db, due),
+      opening: openingFor(user),
+    });
   }
   // Dünden açık kalan gün: yeni satış reddedilir (409 stale_day), kasa aynı metni bant olarak gösterir
   return c.json({

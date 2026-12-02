@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.7.0 (2 Aralık 2026)
+
+- Sayım girilmeden kapanan günün sayımı artık Kasa ekranından girilir: "Bugünün gün sonu alındı" kartında (gün gece
+  kendiliğinden kapandıysa "Günü aç" kartında) "Sayımı şimdi gir". Kasiyer çekmecedeki nakdi yazar, beklenen tutarı ve
+  farkı görmez; ertesi açılışta kasa bu sayımla karşılaştırılır. Kasiyer yalnız son kapanan günün sayımını girer, daha
+  eski günler yetkili onayı ister.
+- "Vardiya devri" düğmesinin adı "Kasayı devret" oldu ve sadeleşti: sayım toplam tutarla açılır, devralan tek dokunuşla
+  seçilir, PIN alanı yalnız devralan seçilince görünür; devralan seçilmezse düğme "Ara sayımı kaydet" olur.
+
 ## 0.6.1 (1 Aralık 2026)
 
 - Eski kasa programının adı ve uyarıları ekranlardan kalktı: Raporlar'da ve AsilPOS Uzaktan'da AsilPOS'tan önceki günler

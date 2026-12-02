@@ -625,6 +625,24 @@ export function setWorkedUsers(t: Tx, actor: { id: string; name: string }, fx: E
   return getDay(t, dayId);
 }
 
+/**
+ * Son kapanan gün (eğitim günü dahil; en büyük Z, eşitse son kapanan; services/devir.ts `lastClosedRealDay` ile aynı
+ * sıra). Kasa föyünün ilk sayımını rapor yetkisi olmayan kasiyer yalnız bu güne girer (`recordCount`; KT1 sorun 11)
+ */
+export function lastClosedDay(t: Tx | DB): DayRow | null {
+  return t.select().from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).orderBy(desc(schema.businessDays.zNo), desc(schema.businessDays.closedAt)).get() ?? null;
+}
+
+/**
+ * Sayımı kasadan girilecek gün: son kapanan gün sayımsız kapandıysa (gün sonunda "Şimdi sayamıyorum", Uzaktan ya da
+ * otomatik gün sonu) o gün, yoksa null. Eğitim günü sorulmaz (devir vermez, panele gitmez). Kasa ekranı bunu "Sayımı
+ * şimdi gir" diye sorar; girilen sayım kasa zincirini tamamlar (yarının beklenen açılışı, docs/03-ENTEGRASYON.md §4.6)
+ */
+export function countDueDay(t: Tx | DB): DayRow | null {
+  const last = lastClosedDay(t);
+  return last && last.countedCash == null && last.trainingDay !== true ? last : null;
+}
+
 /** Açık gün yokken bugünün kapanmış günü (kasa ekranındaki "Günü yeniden aç" için) */
 export function closedToday(t: Tx | DB): DayRow | null {
   return (
@@ -897,8 +915,14 @@ export function recordCount(
   needDirect(actor, 'kasa.gun');
   const day = getDay(t, dayId);
   if (!day.closedAt) throw conflict('Gün henüz kapanmadı; sayım gün sonunda girilir', 'day_open');
-  // İlk sayım kasiyerin işi; kaydedilmiş sayımı değiştirmek (farkı yeniden yazmak) yetkili onayı ister
-  const approverId = day.countedCash != null ? need(actor, 'rapor.gor', 'Kaydedilmiş kasa sayımını değiştirmek yetkili onayı gerektirir') : null;
+  // İlk sayım kasiyerin işi, yalnız son kapanan günde (sayımsız kapanan günün sayımı kasadan, KT1 sorun 11); daha eski
+  // günün ilk sayımı da kaydedilmiş sayımı değiştirmek (farkı yeniden yazmak) de yetkili onayı ister
+  const approverId =
+    day.countedCash != null
+      ? need(actor, 'rapor.gor', 'Kaydedilmiş kasa sayımını değiştirmek yetkili onayı gerektirir')
+      : lastClosedDay(t)?.id !== day.id
+        ? need(actor, 'rapor.gor', 'Önceki günlerin kasa föyünü yetkili girer; kasadan yalnız son kapanan günün sayımı girilir')
+        : null;
   const summary = day.summary ?? computeSummary(t, day);
   const counted = Math.max(0, Math.trunc(input.countedCash));
   checkBanknotes(input.banknotes ?? {}, counted);
@@ -908,7 +932,10 @@ export function recordCount(
   const counts: Record<string, number> = {};
   // Banknot sayımı kapalıyken döküm saklanmaz (`banknotesOn`): yalnız toplam
   if (banknotesOn()) for (const [k, v] of Object.entries(input.banknotes ?? {})) counts[`b:${k}`] = Math.max(0, Math.trunc(v));
-  for (const [k, v] of Object.entries(input.methodCounts ?? {})) counts[`m:${k}`] = Math.max(0, Math.trunc(v));
+  // Ödeme türü tutarları gönderilmezse (Kasa'nın "Sayımı şimdi gir"i yalnız nakdi sorar) kaydedilmiş slip tutarları kalır;
+  // gönderilen liste (föy) yerine geçer
+  const methodCounts = input.methodCounts ?? Object.fromEntries(Object.entries(day.cashCounts ?? {}).flatMap(([k, v]) => (k.startsWith('m:') ? [[k.slice(2), v]] : [])));
+  for (const [k, v] of Object.entries(methodCounts)) counts[`m:${k}`] = Math.max(0, Math.trunc(v));
   // Not gönderilmezse (ya da null) kalır; gönderilen metin yerine geçer, boş metin notu siler (föy kayıtlı notla açılır)
   const note = input.note == null ? day.note : input.note.trim() || null;
   // Kaydedilmiş sayımın değişmesi lafmaliyet'e giden günün düzeltmesidir (`correction` recount); ilk sayım değil, aynı
@@ -922,7 +949,7 @@ export function recordCount(
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
-    action: approverId || day.countedCash != null ? 'day.recount' : 'day.count',
+    action: day.countedCash != null ? 'day.recount' : 'day.count',
     severity: Math.abs(diff) >= threshold || day.countedCash != null ? 'alarm' : diff !== 0 ? 'uyari' : 'info',
     amount: diff,
     message:

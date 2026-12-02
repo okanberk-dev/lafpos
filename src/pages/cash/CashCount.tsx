@@ -35,6 +35,8 @@ export function CashCount({
   onChange,
   cashOnly,
   baseDiff = 0,
+  defaultMode,
+  blindNote,
 }: {
   summary: ZSummary | null;
   value: CountResult;
@@ -43,12 +45,16 @@ export function CashCount({
   cashOnly?: boolean;
   /** Vardiya devrinde önceki sayımın farkı: beklenen bu vardiyanınki olur (fark sunucunun shiftDiff'i), gün toplamı ayrıca */
   baseDiff?: number;
+  /** Banknot sayımı açıkken yeni sayımın ilk sekmesi (Kasayı devret toplam tutarla açılır); verilmezse eski kural */
+  defaultMode?: 'banknot' | 'toplam';
+  /** Kör sayımda "beklenen tutar ve fark bu rolde görünmez;"den sonraki yer (verilmezse yöneticinin ekranı ve Z raporu) */
+  blindNote?: string;
 }) {
   const boot = useBoot();
   // Banknot banknot sayım ayarı kapalıyken (varsayılan) yalnız toplam tutar
   const banknotes = !!boot.settings.banknoteCount;
   // Yalnız toplamı kaydedilmiş sayım (föy düzeltme) toplam tutarla açılır; banknotlu sayım ve yeni sayım adet adet
-  const [picked, setMode] = useState<'banknot' | 'toplam'>(() => (value.countedCash > 0 && !Object.values(value.banknotes).some((n) => n > 0) ? 'toplam' : 'banknot'));
+  const [picked, setMode] = useState<'banknot' | 'toplam'>(() => (value.countedCash > 0 && !Object.values(value.banknotes).some((n) => n > 0) ? 'toplam' : (defaultMode ?? 'banknot')));
   const mode = banknotes ? picked : 'toplam';
   const [totalText, setTotalText] = useState(value.countedCash ? String(value.countedCash / 100).replace('.', ',') : '');
   const blind = !summary;
@@ -120,7 +126,7 @@ export function CashCount({
         ) : (
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:items-center">
             <Cell label="Sayılan" value={tl(value.countedCash)} hint={touched ? undefined : 'Sayılmadı'} />
-            <p className="text-xs text-muted">Kör sayım: beklenen tutar ve fark bu rolde görünmez; {cashOnly ? 'yöneticinin ekranında, vardiya devirlerinde' : 'yöneticinin ekranında ve Z raporunda'}</p>
+            <p className="text-xs text-muted">Kör sayım: beklenen tutar ve fark bu rolde görünmez; {blindNote ?? (cashOnly ? 'yöneticinin ekranında, vardiya devirlerinde' : 'yöneticinin ekranında ve Z raporunda')}</p>
           </div>
         )}
       </section>

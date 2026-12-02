@@ -312,7 +312,7 @@ akışlarda mesai ve vardiya devri.
 **Mesai kaldırıldı** (4 Kasım 2026, operatör kararı): kilit ekranının Mesai sekmesi (yalnız "Oturum aç" kalır),
 kullanıcı menüsündeki mesai satırı ve avatarın "mesaide" noktası, Yönetim › Mesai çizelgesi, patron panelindeki "Şu an
 mesaide" karosu (kalan beş karo ızgarayı boşluksuz doldurur), `/api/time` uçları, `mesai.yonet` yetkisi, `time` canlı
-konusu ve mesai yardımcıları (`shiftForgotten`) kalktı. **Vardiya devri** (banknotla sayım, devralanın PIN'i) olduğu
+konusu ve mesai yardımcıları (`shiftForgotten`) kalktı. **Vardiya devri** (2 Aralık 2026'dan beri "Kasayı devret"; banknotla sayım, devralanın PIN'i) olduğu
 gibi kalır; kasa, gün ve Z değişmedi. `time_entries` tablosu ve kayıtları silinmedi (şemada not, yeni göç yok); eski
 denetim kayıtları (`time.*`) "Mesai" adıyla okunur. Kayıtlı rol setlerinde ya da kişinin ek yetkilerinde kalan
 `mesai.yonet` okurken düşer (`isPermission`): roller ve personel ekranı açılır, düzenleme "Bilinmeyen yetki"ye takılmaz.
@@ -522,7 +522,7 @@ Teslim yetkisi (`kasa.hareket`) olmayanın teslimi yetkili PIN'iyle. Uzaktan ist
 uzaktan `askReason` göndermez: davranış eskisi gibi. Teslimde banknot dökümü gitmez (kalanla tutmaz).
 
 **Banknot banknot sayım** ayarı (`banknoteCount`, Yönetim › Ayarlar › Kasa ve gün › Gün sonu ve Z; varsayılan kapalı:
-Marina ve Tuzla kendiliğinden kapalı, göç yok): kapalıyken Gün sonu, Vardiya devri ve Kasa föyü yalnız toplam nakit
+Marina ve Tuzla kendiliğinden kapalı, göç yok): kapalıyken Gün sonu, Vardiya devri (Kasayı devret) ve Kasa föyü yalnız toplam nakit
 sorar ("Adet adet" ve "Banknot banknot say" yok; Günü aç zaten toplamdır); sunucu banknot adedi beklemez, gelen adedi
 denetlemez ve saklamaz (`checkBanknotes`, `closeCounts`, `recordCount`, `recordShiftCount`). Açıkken bugünkü kural.
 Çıkanlar: pencere içindeki hiçbir şeye bağlı olmayan 7 maddelik rehber işaretleri (`DAY_CLOSE_STEPS` basılı rehberin
@@ -531,6 +531,19 @@ karoları (özet adım 3'te), Marina'da elle kart slibi, ekrandaki sabit ₺50 f
 Testler `tests/gun-sonu-sade.test.ts` (sql.js ile de), `tests/gun-sonu-gider.test.ts`, `tests/gun-sonu-taslak.test.ts`,
 `tests/kasa-foy.test.ts`, `tests/vardiya-sayim.test.ts`; e2e akışlarında sayımsız kapanış, müdürün sayımı, devri,
 teslimi ve sonucu; taramada `harcama-ekle` "Kasayı say" adımında.
+
+**Sayımsız günün sayımı Kasa'da, Kasayı devret** (2 Aralık 2026, KT1-PR2; tasarım §5 PR2): gün sayımsız kapandıysa
+(gün sonunda "Şimdi sayamıyorum", Uzaktan ya da otomatik gün sonu) Kasa'nın "Bugünün gün sonu alındı" kartı (gün
+05:00'ten sonra kapandıysa "Günü aç" kartı) sarı bir kutuda "Sayımı şimdi gir" der. Rapor yetkisi olan föyü Z raporuyla
+açar (beklenen ve fark); olmayan (kasiyer, kör kasa) yalnız nakdi toplam tutarla sayar, beklenen ve fark görmez,
+kapanışta yazılan slip tutarları kalır. Girilen sayım zinciri tamamlar: sonraki açılışın beklenen tutarı bu sayımdır.
+Sunucu (`GET /cash/day` yalnız ekleme: `closedToday.needsCount`, `countDue`; `recordCount`): rapor yetkisi olmayan
+ilk föyü yalnız son kapanan güne girer, daha eskisi yetkili onayı ister (sorun 11). **Kasayı devret** (eski adı Vardiya
+devri; alt satır "Kasiyer değişirken; gün sonu değil"): sayım toplam tutarla açılır, devralan tek dokunuşlu çiplerden
+(seçiliye yeniden basmak kaldırır), PIN alanı yalnız devralan seçilince; devralan yoksa düğme "Ara sayımı kaydet".
+Dünden açık kalan günde (05:00'ten sonra) devir yok, sunucu da reddeder (bilinçli kural). Göç yok, panel gövdesi ve
+mali hesap değişmedi. Test `tests/kasa-sayim-devret.test.ts`; e2e taramasında `sayimi-simdi-gir`, akışta kör
+kasiyerin sayımı ve "Kasayı devret".
 
 Açık: ESC/POS ağ yazıcısına doğrudan basım (şimdilik tarayıcıdan 80 mm), yemek platformlarının canlı
 bağlantısı, kasada damga (laffogato M2M), gerçek cihazla (iPhone, Android, fiş yazıcısı, ÖKC) kurulum turu,
