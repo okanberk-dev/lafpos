@@ -13,17 +13,20 @@ import {
   addCashMovement,
   auditCloseAttempt,
   auditOpeningAttempt,
+  auditOpeningCorrectAttempt,
   closeDay,
   CloseReasonRequired,
   closedToday,
   collectCustomerPayment,
   computeSummary,
+  correctOpening,
   countDueDay,
   dayToDTO,
   getDay,
   lafmaliyetZ,
   listDays,
   openDay,
+  OpeningCorrectReasonRequired,
   OpeningReasonRequired,
   recordCount,
   recordShiftCount,
@@ -129,6 +132,9 @@ cashRoutes.get('/day', (c) => {
     shiftCounts: shiftCountsFor(user, day.id),
     blind,
     stale: staleDayMessage(day),
+    // Açılış nakdi düzeltmesi (KASA-24S, yalnız ekleme): rakam gören kullanıcıya açılışta beklenen tutar (bilinmiyorsa
+    // null); pencere farkı ₺1,00 ve üstündeyse nedeni baştan sorar. Kör kasada gitmez (nedeni sunucu ister)
+    ...(blind ? {} : { openingExpected: day.expectedOpening }),
   });
 });
 
@@ -181,6 +187,28 @@ cashRoutes.post('/day/open', async (c) => {
   }
   // Online siparişler hemen çekilir: gece seyrek sorulan sinyal, gün yokken bekleyen liste (beklemeden)
   void onlineOrdersDayOpened();
+  return c.json(dayToDTO(db, day));
+});
+
+/**
+ * Yanlış yazılan açılış nakdinin düzeltmesi (KASA-24S; docs/03-ENTEGRASYON.md §4.6): yalnız açık gün. `from` düzeltilen
+ * tutardır (ekranın gördüğü; bu arada değiştiyse 409 `opening_changed`). Günü açan kişi, vardiya sayımı yokken doğrudan;
+ * başkası ya da sayımdan sonra `approverPin` (yetkili onayı). `reason`: beklenenden ₺1,00 ve üstü farkta zorunlu
+ */
+cashRoutes.post('/day/opening', async (c) => {
+  const input = await body(
+    c,
+    z.object({ dayId: z.string().min(1).max(40), from: kurus, openingCash: kurus, reason: z.string().max(200).nullish(), approverPin: z.string().nullish() }),
+  );
+  const actor = actorFrom(c, input.approverPin);
+  let day;
+  try {
+    day = write((t, fx) => correctOpening(t, actor, fx, input));
+  } catch (e) {
+    // Nedensiz deneme açılışı değiştirmez ama iz bırakır (açılıştaki gibi); ret işlemi geri aldığı için ayrı işlemde
+    if (e instanceof OpeningCorrectReasonRequired) write((t, fx) => auditOpeningCorrectAttempt(t, actor, fx, e));
+    throw e;
+  }
   return c.json(dayToDTO(db, day));
 });
 

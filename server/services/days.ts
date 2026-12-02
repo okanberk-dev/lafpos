@@ -183,6 +183,123 @@ export function openDay(t: Tx, actor: Actor, fx: Effects, input: { openingCash: 
 }
 
 /**
+ * Açılış nakdi düzeltmesinde nedenin istenmesi (KASA-24S): açılıştaki `OpeningReasonRequired` kalıbı. Kör kasiyer tutar
+ * ve yön görmez (aynı metin, aynı kod: istemci açılıştaki gibi neden alanını açar); rakam gören beklenen ve farkı görür
+ */
+export class OpeningCorrectReasonRequired extends HttpError {
+  constructor(
+    public readonly openingCash: number,
+    public readonly expected: number,
+    public readonly zNo: number,
+    public readonly blind: boolean,
+  ) {
+    const diff = openingCash - expected;
+    super(
+      422,
+      blind ? OPENING_REASON_BLIND : `Açılış beklenenden ${signedDiffText(diff)} (beklenen ${tl(expected)}); nedenini yazın`,
+      'opening_reason_required',
+      blind ? undefined : { expected, diff },
+    );
+  }
+}
+
+/** Nedensiz düzeltme denemesi denetime yazılır (açılış değişmedi): kör kasiyer beklenen tutarı denemeyle bulamaz */
+export function auditOpeningCorrectAttempt(t: Tx, actor: Actor, fx: Effects, e: OpeningCorrectReasonRequired) {
+  const diff = e.openingCash - e.expected;
+  fx.audit(t, {
+    userId: actor.user.id,
+    action: 'day.opening_correct_attempt',
+    severity: e.blind ? 'uyari' : 'info',
+    amount: e.openingCash,
+    message: `${actor.user.name} açılış nakdini düzeltmeyi denedi (Z ${e.zNo}): ${tl(e.openingCash)}, beklenen ${tl(e.expected)} (${signedDiffText(diff)}); neden yazılmadığı için düzeltilmedi`,
+    data: { openingCash: e.openingCash, expected: e.expected, diff, blind: e.blind },
+  });
+}
+
+/**
+ * Düzeltilmiş günün panele giden metni (`z.openingCorrection`): "Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi".
+ * İlk yazılan tutara geri dönülmüşse net düzeltme yok: metin de yok (denetim kaydında her adım durur)
+ */
+export function openingCorrectionText(day: Pick<DayRow, 'openingEntered' | 'openingCorrectedAt' | 'openingCash'>): string | null {
+  if (day.openingEntered == null || day.openingCorrectedAt == null) return null;
+  if (day.openingEntered === day.openingCash) return null;
+  return `Açılış ${tl(day.openingEntered)} yazılmıştı, ${tl(day.openingCash)} olarak düzeltildi`;
+}
+
+/**
+ * Yanlış yazılan açılış nakdinin düzeltmesi (KASA-24S; docs/03-ENTEGRASYON.md §4.6). Tek işlem; yetki ve tutar sunucuda:
+ *
+ * - Yalnız açık gün (dünden açık kalan dahil); kapandıysa 409 `day_closed` (yeniden açıp düzeltilir). `dayId` açık gün
+ *   değilse 409 `day_changed`, `from` şimdiki açılış değilse 409 `opening_changed` (iki kişi aynı anda düzeltmesin);
+ *   aynı tutar 400.
+ * - Yetki: `kasa.gun`; günü açan kişi, günde vardiya sayımı yokken doğrudan. Başkası ya da sayımdan sonra yetkili onayı
+ *   (`rapor.gor`; patron ve müdür kendisi geçer). Uzaktan (`remoteActor`) bütün yetkilerle gelir; rol sınırı bulutta.
+ * - Beklenen açılış biliniyorsa ve fark ₺1,00 ve üstüyse neden zorunlu (kör kasiyere tutar söylenmez). Fark ve neden
+ *   yeniden yazılır.
+ * - Vardiya sayımları: Δ = yeni − eski kadar beklenen artar, fark azalır (sayılan para değişmez; yanlış açılıştan türeyen
+ *   beklenen düzelir).
+ * - İz: ilk yazılan tutar (`openingEntered`, ilk düzeltmede) ve düzeltme anı; denetim kaydı eski → yeni, kim, onaylayan,
+ *   kasa ya da Uzaktan.
+ */
+export function correctOpening(
+  t: Tx,
+  actor: Actor,
+  fx: Effects,
+  input: { dayId: string; from: number; openingCash: number; reason?: string | null },
+): DayRow {
+  needDirect(actor, 'kasa.gun');
+  const open = getOpenDay(t);
+  if (!open) {
+    const asked = t.select({ id: schema.businessDays.id }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get();
+    throw asked
+      ? conflict('Gün kapandı; açılış nakdi düzeltilmez. Bugünün günüyse yeniden açıp düzeltin', 'day_closed')
+      : conflict('Açık gün yok; açılış nakdi düzeltilmez', 'day_closed');
+  }
+  if (open.id !== input.dayId) {
+    const asked = t.select({ closedAt: schema.businessDays.closedAt }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get();
+    if (asked?.closedAt != null) throw conflict('Gün kapandı; açılış nakdi düzeltilmez. Bugünün günüyse yeniden açıp düzeltin', 'day_closed');
+    throw conflict('Kasadaki gün değişti; açılış nakdine yeniden bakın', 'day_changed');
+  }
+  if (open.openingCash !== input.from) throw conflict('Açılış nakdi bu arada değişti; yeniden bakın', 'opening_changed');
+  const openingCash = Math.trunc(input.openingCash);
+  if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw bad('Açılış nakdi geçersiz');
+  if (openingCash === open.openingCash) throw bad('Yeni tutar şimdikiyle aynı', 'unchanged');
+  const counts = shiftCountsOf(t, open.id);
+  const self = open.openedBy === actor.user.id && counts.length === 0;
+  const approverId = self
+    ? null
+    : need(actor, 'rapor.gor', counts.length ? 'Vardiya sayımından sonra açılış nakdini düzeltmek yetkili onayı gerektirir' : 'Günü açan kişi değilseniz açılış nakdini düzeltmek yetkili onayı gerektirir');
+  const expected = open.expectedOpening;
+  const diff = expected != null ? openingCash - expected : null;
+  const reason = input.reason?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) || null;
+  if (expected != null && diff != null && Math.abs(diff) >= OPENING_REASON_MIN && !reason) {
+    throw new OpeningCorrectReasonRequired(openingCash, expected, open.zNo, !seesCashNumbers(actor.user));
+  }
+  const delta = openingCash - open.openingCash;
+  const now = Date.now();
+  t.update(schema.businessDays)
+    .set({ openingCash, openingDiff: diff, openingReason: reason, openingEntered: open.openingEntered ?? open.openingCash, openingCorrectedAt: now })
+    .where(eq(schema.businessDays.id, open.id))
+    .run();
+  // Vardiya sayımları: sayılan para aynı, beklenen yanlış açılıştan türemişti (fark gün başından birikir)
+  for (const c of counts) t.update(schema.shiftCounts).set({ expected: c.expected + delta, diff: c.diff - delta }).where(eq(schema.shiftCounts.id, c.id)).run();
+  const remote = actor.user.id === 'uzaktan';
+  const approver = approverId ? (t.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, approverId)).get()?.name ?? null) : null;
+  const threshold = getSettings().alertCashDiffKurus;
+  fx.audit(t, {
+    userId: actor.user.id,
+    approverId,
+    action: 'day.opening_correct',
+    severity: Math.abs(delta) >= threshold ? 'alarm' : 'uyari',
+    amount: openingCash,
+    message: `${actor.user.name} açılış nakdini düzeltti (Z ${open.zNo}): ${tl(open.openingCash)} → ${tl(openingCash)}${reason ? `: ${reason}` : ''}${approver ? ` (onaylayan ${approver})` : ''}${remote ? ' · Uzaktan' : ''}`,
+    data: { dayId: open.id, from: open.openingCash, to: openingCash, expected, diff, reason, via: remote ? 'uzaktan' : 'kasa', approver, shiftCountsAdjusted: counts.length },
+  });
+  fx.emit({ topic: 'cash', kind: 'day.opening_corrected', byUserId: actor.user.id });
+  return t.select().from(schema.businessDays).where(eq(schema.businessDays.id, open.id)).get()!;
+}
+
+/**
  * "Online (sitede ödendi)" toplamına giren online sipariş: sitede iptal ya da iade edildiği (`closed`), kasada
  * ödendiği (`paidAtTill`) ya da başka şubenin olduğu bilinen sipariş girmez; site ve lafmaliyet'in online kanalı onu
  * saymaz. Sonucu bilinmeyen (eski site) ve tamamlanan sayılır. docs/03-ENTEGRASYON.md §2.3 "Kapanış"

@@ -66,8 +66,8 @@ const ENTRIES: Entry[] = [
     question: 'Günü nasıl açarım?',
     answer: (c) =>
       seesCash(c)
-        ? '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Önceki günün devri [[Beklenen açılış]] olarak görünür; tutuyorsa [[Bu tutarı yaz]] yeter. Sayım devirden farklıysa [[Farkın nedeni]] istenir.'
-        : '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Tutar önceki günün devriyle karşılaştırılır; fark varsa [[Farkın nedeni]] istenir.',
+        ? '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Önceki günün devri [[Beklenen açılış]] olarak görünür; tutuyorsa [[Bu tutarı yaz]] yeter. Sayım devirden farklıysa [[Farkın nedeni]] istenir. Açılış nakdi yanlış yazıldıysa [[Kasa]] ekranında [[Düzelt]]’e basıp doğru tutarı yazın; günü siz açmadıysanız ya da kasayı devrettiyseniz yetkili onayı istenir.'
+        : '[[Kasa]] ekranında çekmecedeki açılış nakdini sayıp yazın ve [[Günü aç]]’a basın. Tutar önceki günün devriyle karşılaştırılır; fark varsa [[Farkın nedeni]] istenir. Açılış nakdi yanlış yazıldıysa [[Kasa]] ekranında [[Düzelt]]’e basıp doğru tutarı yazın; günü siz açmadıysanız ya da kasayı devrettiyseniz yetkili onayı istenir.',
   },
   {
     id: 'gun-sonu',

@@ -780,3 +780,59 @@ describe('Uzaktan yönetim: Merkez nabzı', () => {
     }
   });
 });
+
+describe('Uzaktan yönetim: kapanış saati ve açılış nakdi (KASA-24S)', () => {
+  it('özet kapanış ayarını ve açık günü taşır; türler listesinde iki yeni işlem', async () => {
+    const { kontrolDurumu } = await kontrol();
+    const d = kontrolDurumu();
+    expect(d.turler).toEqual(expect.arrayContaining(['ayar.kapanis', 'gun.acilis']));
+    const s = await settings();
+    expect(d.kapanis).toEqual({ saat: s.closingTime ?? null, otomatik: !!s.autoDayEnd, otomatikSaat: s.autoDayEndHour });
+    expect(d.gun === null || typeof d.gun?.id === 'string').toBe(true);
+  });
+
+  it('ayar.kapanis: sahip kapanışı 01:00 ve otomatik gün sonunu değiştirir; yönetici yalnız kapanışı, izleyici hiçbirini', async () => {
+    const { kontrolDurumu } = await kontrol();
+    const [ok] = await uygula(komut('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: 4.5 } }));
+    expect(ok, JSON.stringify(ok)).toMatchObject({ durum: 'uygulandi', ozet: 'Gün sonu ayarı: kapanış saati 01:00 (gece), otomatik gün sonu 04:30 (gece)' });
+    expect(await settings()).toMatchObject({ closingTime: '01:00', autoDayEnd: true, autoDayEndHour: 4.5 });
+    expect(kontrolDurumu().kapanis).toEqual({ saat: '01:00', otomatik: true, otomatikSaat: 4.5 });
+    // Yönetici otomatik gün sonuna dokunamaz (bulut da reddeder; kasa yeniden denetler)
+    const [ret] = await uygula(komut('ayar.kapanis', { otomatik: { acik: false, saat: 6 } }, { rol: 'yonetici' }));
+    expect(ret).toMatchObject({ durum: 'reddedildi', mesaj: 'Otomatik gün sonunu uzaktan yalnız sahip değiştirir' });
+    expect(await settings()).toMatchObject({ autoDayEnd: true, autoDayEndHour: 4.5 });
+    const [kap] = await uygula(komut('ayar.kapanis', { kapanis: '23:30' }, { rol: 'yonetici' }));
+    expect(kap).toMatchObject({ durum: 'uygulandi' });
+    expect((await settings()).closingTime).toBe('23:30');
+    const [izle] = await uygula(komut('ayar.kapanis', { kapanis: null }, { rol: 'izleyici' }));
+    expect(izle).toMatchObject({ durum: 'reddedildi' });
+    expect((await settings()).closingTime).toBe('23:30');
+    await h.ok('patron', 'PUT', '/admin/settings', { autoDayEnd: false, closingTime: null });
+  });
+
+  it('gun.acilis: yönetici düzeltir (onay sorulmaz), kayıtta Uzaktan; eski tutar tutmazsa, eskidiyse ya da izleyiciyse ret', async () => {
+    const { kontrolDurumu } = await kontrol();
+    const { db, schema } = await import('../server/db/client');
+    // Önceki testlerin günleri geçmişe: bugün yeni gün açılır (bir tarihe tek Z)
+    if (!kontrolDurumu().gun) {
+      db.update(schema.businessDays).set({ date: '2026-01-01' }).run();
+      await h.ok('patron', 'POST', '/cash/day/open', { openingCash: 150000, reason: 'deneme' });
+    }
+    const gun = kontrolDurumu().gun!;
+    expect(gun).toMatchObject({ id: expect.any(String), z: expect.any(Number), acilis: expect.any(Number) });
+    const yeni = gun.acilis + 12345;
+    const [eskiTutar] = await uygula(komut('gun.acilis', { gun: gun.id, eski: gun.acilis + 1, yeni, neden: 'yanlış' }, { rol: 'yonetici' }));
+    expect(eskiTutar).toMatchObject({ durum: 'reddedildi', mesaj: 'Açılış nakdi bu arada değişti; yeniden bakın' });
+    const [gec] = await uygula(komut('gun.acilis', { gun: gun.id, eski: gun.acilis, yeni, neden: 'yanlış' }, { at: Date.now() - GUN_SONU_OMRU_MS - 60_000 }));
+    expect(gec).toMatchObject({ durum: 'reddedildi', mesaj: 'Açılış nakdi düzeltmesi eskidi: 30 dakika içinde kasaya ulaşmadı' });
+    const [izle] = await uygula(komut('gun.acilis', { gun: gun.id, eski: gun.acilis, yeni, neden: 'yanlış' }, { rol: 'izleyici' }));
+    expect(izle).toMatchObject({ durum: 'reddedildi' });
+    const [ok] = await uygula(komut('gun.acilis', { gun: gun.id, eski: gun.acilis, yeni, neden: 'Sıfır eksik yazılmış' }, { rol: 'yonetici' }));
+    expect(ok, JSON.stringify(ok)).toMatchObject({ durum: 'uygulandi' });
+    expect(kontrolDurumu().gun).toMatchObject({ id: gun.id, acilis: yeni });
+    const kayit = (await audits('day.opening_correct')).at(-1)!;
+    expect(kayit).toMatchObject({ userId: 'uzaktan', approverId: null, amount: yeni });
+    expect(kayit.message).toMatch(new RegExp(`^Uzaktan \\(${KIM}\\) açılış nakdini düzeltti \\(Z ${gun.z}\\): .+ → .+ · Uzaktan$`));
+    expect(kayit.data).toMatchObject({ from: gun.acilis, to: yeni, via: 'uzaktan', approver: null });
+  });
+});

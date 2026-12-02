@@ -1021,6 +1021,10 @@ reddetmez.
   beklenen (TL, **işaretli**: eksik açılış eksi), beklenen yoksa `null`. `z.openingReason`: farkın nedeni (en çok 200
   karakter); fark en az ₺1,00 ise zorunludur, altında isteğe bağlı, yoksa `null`. lafmaliyet bunları Kasa raporunun
   açılış notuna yazabilir ("Açılış önceki raporun devrinden X az/fazla").
+- `z.openingCorrection` (2 Aralık 2026, KASA-24S): açılış nakdi gün içinde düzeltildiyse metin (en çok 200 karakter):
+  "Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi". Yalnız düzeltilmiş günde gider; `z.openingCash`,
+  `z.openingDiff` ve `z.openingReason` zaten düzeltilmiş değerle. Bugünkü panel alanı bilmez ve atar; panelde gösterimi
+  ayrı panel işi (§4.6 "Açılış nakdi düzeltmesi").
 - `cashMoves[]`: `{ id, kind, amount, description, at, categoryId, recipient? }`, günün kasa hareketleri yazıldığı sırayla (§4.7).
   **Hep gider**, hareketsiz günde `[]`: lafmaliyet "hareket yok"u "eski AsilPOS"tan ayırır. `id` hareketin ULID'i (26
   karakter Crockford base32, değişmez; aynı gün yeniden gönderilince aynı satırdır), `kind` `harcama` | `teslim` |
@@ -1343,6 +1347,24 @@ Kural ve hesap `server/services/devir.ts`; açılış `server/services/days.ts` 
   da, kaydedilmiş sayımı değiştirmek de yetkili onayı ister (403 `approval_required`, PIN'le geçer; denetimde
   `day.count`, onaylayan yazılır). `methodCounts` gönderilmezse kaydedilmiş slip tutarları kalır (Kasa yalnız nakdi
   sorar); gönderilen liste föydeki gibi yerine geçer. Kör kasiyere yanıt eskisi gibi özetsiz (`summary: null`).
+- **Açılış nakdi düzeltmesi (2 Aralık 2026, KASA-24S, yalnız ekleme):** günü açarken yanlış yazılan tutar açık günde
+  düzeltilir: `POST /api/cash/day/opening { dayId, from, openingCash, reason?, approverPin? }` (`from` düzeltilen eski
+  tutar, kuruş; `server/services/days.ts` `correctOpening`, tek işlem). Yalnız açık gün (dünden açık kalan dahil); gün
+  kapandıysa 409 `day_closed` (bugünün günüyse yeniden açılıp düzeltilir; kapanmış güne yeni düzeltme türü panele
+  gitmez). `dayId` açık gün değilse 409 `day_changed`, `from` şimdiki açılış değilse 409 `opening_changed`, aynı tutar
+  400. Yetki: `kasa.gun`; günü açan kişi günde vardiya sayımı yokken doğrudan, başkası ya da sayımdan sonra yetkili onayı
+  (`rapor.gor`, 403 `approval_required`; patron ve müdür kendisi geçer). AsilPOS Uzaktan'dan `gun.acilis` (sahip ve
+  yönetici, `docs/UZAKTAN-YONETIM.md`) aynı uçla gelir. Neden açılıştaki kuralla: beklenen açılış (günün
+  `expectedOpening`'i) biliniyorsa ve |yeni − beklenen| ≥ ₺1,00 ise zorunlu, 422 `opening_reason_required` (kör kasiyere
+  tutarsız metin; her nedensiz deneme ayrı işlemde `day.opening_correct_attempt`). `openingDiff` ve `openingReason`
+  yeniden yazılır. Vardiya sayımları: Δ = yeni − eski kadar `expected` artar, `diff` azalır (sayılan para değişmez).
+  İz: `business_days.opening_entered` (ilk yazılan tutar; ilk düzeltmede dolar, sonra değişmez) ve
+  `opening_corrected_at` (göç 0029, yalnız ekleme); denetimde `day.opening_correct` (uyarı, |Δ| ≥ `alertCashDiffKurus`
+  ise alarm) `data: { dayId, from, to, expected, diff, reason, via: 'kasa' | 'uzaktan', approver, shiftCountsAdjusted }`.
+  Açık günün `GET /api/cash/day` yanıtı rakam görene yalnız ekleme olarak `openingExpected` (beklenen açılış, kuruş ya
+  da null) verir; kör kasaya gitmez. Gövdede `z.openingCash` ve fark düzeltilmiş tutarla; düzeltilmiş günde yalnız
+  ekleme `z.openingCorrection` (metin, en çok 200: "Açılış ₺1.500,00 yazılmıştı, ₺150,00 olarak düzeltildi"),
+  düzeltilmemiş günde alan yok (gövde öncekiyle aynı).
 - **Saklama ve denetim:** `business_days.expectedOpening`, `openingDiff` (kuruş, işaretli), `openingReason` (en çok 200).
   Denetimde `day.open` `data: { expected, diff, source, ladminSource, fromDate, reason }`; önem fark ₺1,00 altındaysa
   bilgi, gün sonu kasa farkı eşiğinden (`alertCashDiffKurus`) büyükse alarm, arada uyarı. Gövdede `z.expectedOpening`,

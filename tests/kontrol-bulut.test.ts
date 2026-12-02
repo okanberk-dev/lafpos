@@ -17,6 +17,7 @@ import {
   type KontrolPaneli,
   KUYRUK_EN_COK,
   type NabizKontrolYaniti,
+  OTOMATIK_GUN_SONU_YALNIZ_SAHIP,
   SAATLIK_EN_COK,
   type UzaktanUye,
 } from '../shared/kontrol';
@@ -1055,5 +1056,78 @@ describe('uzaktan önceki sürüme dönüş (surum.donus): bulutun ön denetimi 
     const liste = await donus(sahip);
     expect([liste.status, liste.body.code]).toEqual([503, 'no_release']);
     expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+});
+
+describe('uzaktan kapanış saati ve açılış nakdi (KASA-24S)', () => {
+  const GUN = { id: '01KGUNACIK', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' };
+  const KAPANIS = { saat: '01:00', otomatik: false, otomatikSaat: 6 };
+  const yeniDurum = (over: Partial<KontrolDurumu> = {}) => durumOrnek({ kapanis: KAPANIS, gun: GUN, ...over });
+
+  it('özetin kapanış ve gün alanları panele gider; bozuksa düşer; eski kasa göndermez (alan yok)', async () => {
+    await sifirla(yeniDurum());
+    expect((await panel(sahip)).body.durum).toMatchObject({ kapanis: KAPANIS, gun: GUN });
+    await sifirla(yeniDurum({ kapanis: { saat: '1:00', otomatik: true, otomatikSaat: 6 }, gun: { id: 'g', z: 1.5, acilis: -1, acan: null } }));
+    const bozuk = (await panel(sahip)).body.durum!;
+    expect(bozuk).not.toHaveProperty('kapanis');
+    expect(bozuk).not.toHaveProperty('gun');
+    await sifirla(yeniDurum({ gun: null }));
+    expect((await panel(sahip)).body.durum!.gun).toBeNull();
+    await sifirla();
+    const eski = (await panel(sahip)).body.durum!;
+    expect(eski).not.toHaveProperty('kapanis');
+    expect(eski).not.toHaveProperty('gun');
+  });
+
+  it('türü bilmeyen (eski) kasaya gitmez: kasa_eski', async () => {
+    await sifirla(yeniDurum({ turler: KOMUT_TURLERI.filter((t) => t !== 'ayar.kapanis' && t !== 'gun.acilis') }));
+    for (const [tur, veri] of [
+      ['ayar.kapanis', { kapanis: '01:00' }],
+      ['gun.acilis', { gun: GUN.id, eski: GUN.acilis, yeni: 15_000, neden: 'x' }],
+    ] as const) {
+      const r = await komut(sahip, tur, veri);
+      expect([r.status, r.body.code], tur).toEqual([409, 'kasa_eski']);
+    }
+    expect(Object.keys(queueOf())).toHaveLength(0);
+  });
+
+  it('roller: yönetici kapanışı değiştirir, otomatik gün sonunu değiştiremez; açılışı düzeltir; izleyici hiçbirini', async () => {
+    await sifirla(yeniDurum());
+    const oto = await komut(yonetici, 'ayar.kapanis', { kapanis: '02:00', otomatik: { acik: true, saat: 4 } });
+    expect([oto.status, oto.body.code, oto.body.error]).toEqual([403, 'not_allowed', OTOMATIK_GUN_SONU_YALNIZ_SAHIP]);
+    for (const [tur, veri] of [
+      ['ayar.kapanis', { kapanis: '02:00' }],
+      ['gun.acilis', { gun: GUN.id, eski: GUN.acilis, yeni: 15_000, neden: 'x' }],
+    ] as const) expect((await komut(izleyici, tur, veri)).body.code, tur).toBe('remote_readonly');
+    const kap = await komut(yonetici, 'ayar.kapanis', { kapanis: '02:00' });
+    expect(kap.status).toBe(200);
+    expect(kap.body.komut).toMatchObject({ tur: 'ayar.kapanis', ozet: 'Gün sonu ayarı: kapanış saati 02:00 (gece)', durum: 'bekliyor' });
+    const ac = await komut(yonetici, 'gun.acilis', { gun: GUN.id, eski: GUN.acilis, yeni: 15_000, neden: 'Sıfır fazla' });
+    expect(ac.status).toBe(200);
+    expect(ac.body.komut).toMatchObject({ tur: 'gun.acilis', ozet: 'Açılış nakdini düzelt: 1.500 → 150 ₺ (Sıfır fazla)' });
+    const sah = await komut(sahip, 'ayar.kapanis', { otomatik: { acik: true, saat: 4 } });
+    expect(sah.status).toBe(200);
+    // Kuyruktaki veri doğrulanmış ve üyenin rolüyle imzalı
+    const kayitlar = Object.values(queueOf()).map((r) => JSON.parse(r) as KomutKaydi);
+    const acilis = kayitlar.find((k) => k.tur === 'gun.acilis')!;
+    expect(acilis).toMatchObject({ veri: { gun: GUN.id, eski: 150_000, yeni: 15_000, neden: 'Sıfır fazla' }, rol: 'yonetici' });
+    expect(acilis.imza).toBe(createHmac('sha256', SECRET).update(imzaMetni(acilis)).digest('base64url'));
+    expect(kayitlar).toHaveLength(3);
+    await sifirla();
+  });
+
+  it('açılış düzeltmesi yalnız kasa bağlıyken ve gün açıkken kuyruğa girer', async () => {
+    await sifirla(yeniDurum({ gun: null }));
+    const kapali = await komut(sahip, 'gun.acilis', { gun: GUN.id, eski: GUN.acilis, yeni: 15_000, neden: 'x' });
+    expect([kapali.status, kapali.body.code]).toEqual([409, 'day_closed']);
+    await sifirla(yeniDurum());
+    const k = `${REDIS_ONEKI}merkez:durum:${kasaId}`;
+    store.set(k, JSON.stringify({ ...JSON.parse(store.get(k)!), lastSeen: Date.now() - 11 * 60_000 }));
+    const off = await komut(sahip, 'gun.acilis', { gun: GUN.id, eski: GUN.acilis, yeni: 15_000, neden: 'x' });
+    expect([off.status, off.body.code]).toEqual([409, 'kasa_cevrimdisi']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    // Kapanış saati kasa çevrimdışıyken de sıraya girer (24 saat içinde uygulanır)
+    expect((await komut(sahip, 'ayar.kapanis', { kapanis: '01:30' })).status).toBe(200);
+    await sifirla();
   });
 });

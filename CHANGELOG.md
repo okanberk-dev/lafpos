@@ -9,6 +9,15 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Kasa ve AsilPOS Uzaktan açılırken açılış ekranı ilk ekrana ya da girişe geçerken bir an kaybolup yeniden belirmiyor
   (titreme giderildi).
 
+## 0.8.0 (2 Aralık 2026)
+
+- Kapanış saati ve otomatik gün sonu saati artık listeden seçilir: liste sabah 05:30'dan başlar, gece yarısından sonraki
+  saatler "(gece)" yazılı olarak sonda durur (01:00 seçilince günün kapanışı ertesi gece 01:00'dir). Kapanış saati
+  AsilPOS Uzaktan'ın Kasa sekmesinden de değişir (sahip ve yönetici); otomatik gün sonunu orada yalnız sahip değiştirir.
+- Günü açarken yanlış yazılan açılış nakdi gün içinde düzeltilir: Kasa ekranında "Açılış nakdi · Düzelt" (günü açan kişi
+  kasayı devretmeden kendisi, başkası yetkili onayıyla) ya da AsilPOS Uzaktan'ın Kasa sekmesinden (sahip ve yönetici).
+  Kimin neyi neyle değiştirdiği kayda düşer; kasa devredildiyse devirlerin beklenen tutarı da düzelir.
+
 ## 0.7.1 (2 Aralık 2026)
 
 - Garson çağırma Asil yönetim panelinde şube için kapalıyken masadan gelen çağrı kasada zil çalmaz, uyarı şeridinde ve

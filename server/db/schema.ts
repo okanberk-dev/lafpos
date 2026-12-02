@@ -389,6 +389,13 @@ export const businessDays = sqliteTable(
     /** Farkın nedeni (en çok 200 karakter): en az ₺1,00 farkta zorunlu, altında isteğe bağlı */
     openingReason: text('opening_reason'),
     /**
+     * Açılış nakdi düzeltmesi (KASA-24S, yalnız açık günde): ilk yazılan açılış (kuruş). İlk düzeltmede doldurulur,
+     * sonrakilerde değişmez; düzeltilmemiş günde boş. Gövdenin `z.openingCorrection` metni bununla
+     */
+    openingEntered: integer('opening_entered'),
+    /** Açılış nakdinin son düzeltildiği an; düzeltilmemiş günde boş */
+    openingCorrectedAt: integer('opening_corrected_at'),
+    /**
      * Gün sonu kurulum (eğitim) modunda mı alındı: true eğitim günü, false gerçek gün. null: gün açık ya da bu işaret
      * yokken kapandı (AsilPOS o zaman canlıda değildi). lafmaliyet'e yalnız false giden gün gider (docs/03 §4.3)
      */
