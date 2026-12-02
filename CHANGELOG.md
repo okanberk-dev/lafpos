@@ -17,6 +17,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Bir sürüm seçildiyse "Şimdi güncelle" en yeni sürümü değil seçilen sürümü kurar; seçilen sürüm hiçbir zaman gün açıkken
   kurulmaz, gün kapanınca kurulur. Seçim yoksa "Şimdi güncelle" eskisi gibi en yeni sürümü kurar.
 
+## 0.9.0 (2 Aralık 2026)
+
+- Fotoğrafı olmayan ürünün kartında işletmenin logosu görünür; ürün görselleri açıkken bütün kartlar aynı boyda, bir
+  ürüne fotoğraf eklenince öbürleri kaymaz. En çok satanlar şeridinde de fotoğrafsız ürün küçük soluk logo gösterir.
+
 ## 0.8.1 (2 Aralık 2026)
 
 - Kasa ve AsilPOS Uzaktan açılırken açılış ekranı ilk ekrana ya da girişe geçerken bir an kaybolup yeniden belirmiyor

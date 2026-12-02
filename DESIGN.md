@@ -534,8 +534,8 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   ödeme, ciro dışı kapanış ve ödeme iptali kapalı; durum ve "Sepeti iptal et" en üstte. Sonuç ekranında para üstü en
   üstte, mürekkep kenarlı nötr kutuda.
 - **Adisyon** (4 Kasım 2026 yenilemesi): iki kart, ürünler | hesap. Ürünlerde üstte arama ("/" ile), geniş ekranda
-  solda kategorilerin alt menü kartı (sayılarıyla), darda aynı sekmeler şeritte; kartta sitedeki görsel ya da kategori renginde baş
-  harf, ad, fiyat, iki boylu üründe boy düğmeleri, tükendi soluk ve rozetli. Hesap bir bakışta okunur:
+  solda kategorilerin alt menü kartı (sayılarıyla), darda aynı sekmeler şeritte; kartta sitedeki görsel ya da (fotoğrafsızda) kategori tonunda sahnede işletmenin soluk logosu (`IsletmeLogosu`; sitesizde baş
+  harf; görseller açıkken bütün kartlar aynı görsel alanlı, boy değişmez), ad, fiyat, iki boylu üründe boy düğmeleri, tükendi soluk ve rozetli. Hesap bir bakışta okunur:
   - **Başlık:** masa adı (22/700) ve numara; künye (kişi, garson, açılış saati ve süresi, müşteri, not); durum
     çipleri (Kapandı, İptal, Birleşti; Hesap yazdırıldı sarı, Kısmen ödendi pembe, "3 kişiye bölündü", "2 ürün
     gönderilmedi").

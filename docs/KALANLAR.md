@@ -15,6 +15,10 @@ Son güncelleme: 2 Aralık 2026.
   derlemeyi kurar (`guncelle.mjs` `sabitHedefi`), gün açıkken asla; sabit yoksa bugünkü gibi en yenisi. Kasada düğmenin adı
   "Sürüm seç". MO-51a korunur. Belge: `docs/03-ENTEGRASYON.md` §4g. **Not:** güncelleyicinin yeni kararı kasa bu sürüme
   güncellendikten sonra çalışır (güncelleyici pakette); o zamana dek eski kasada "Bu sürümde kalsın" düğmesi çıkmaz.
+- **LOGO-KART** (2 Aralık 2026, 0.9.0): fotoğrafı olmayan ürün kartında işletmenin soluk logosu (site bağlı kasada L'Af;
+  sitesizde baş harfler); ürün görselleri açıkken bütün kartlar aynı görsel alanıyla çizilir (eskiden listede görselli
+  ürün varsa: kategori değişince kart boyu değişiyordu); En çok satanlar'da aynı kural. Tek marka noktası
+  `src/components/IsletmeLogosu.tsx`, saf kararlar `shared/urun-karti.ts`. Yalnız arayüz: sunucu, veri ve uç değişmedi.
 - **Ş-E6 kasa payı** (2 Aralık 2026, 0.7.1): şubenin "Garson çağır" özelliği Asil yönetim panelinde kapalıyken masa
   çağrıları kasada görünmez (zil, şerit, masa rozeti, Uzaktan; `server/sync/panel-ozellikler.ts`). Kasa bağlantı yanıtının
   `ozellikler.garson` alanını okur, yeni istek yok. **Panel payı bekleniyor:** panel bağlantı yanıtına `ozellikler: {
@@ -768,7 +772,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
-  gösterildi, onayı alınmadı.
+  gösterildi, onayı alınmadı. Ürün kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu`
+  (`src/components/IsletmeLogosu.tsx`; bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
 - **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K5, K6, K7.**
   K1 (site kimliği sütunu), K2 (panel menü eşitlemesi, `karma` kipi), K3 (tetik A ve B), K4 (panele geçiş) ve K8
   (kaldırılan ürün kasadan kalkar, "Menüyü yenile"; yukarıda) bitti. Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına
