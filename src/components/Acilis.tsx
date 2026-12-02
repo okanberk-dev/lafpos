@@ -131,6 +131,17 @@ export function AcilisBekle({ asama }: { asama: AcilisAsamasi }) {
 }
 
 /**
+ * Yönlendirme karesinde açılış ekranını tutar (`<Navigate>` yanında; App.tsx `Yonlendir`): yönlendirme bir kare boş
+ * çizer, o karede tutan kalmazsa ekran kalkıp yeni ekranın yüklenişiyle yeniden belirir gibi titrerdi. Ekran açıksa yeni
+ * ekran takılana dek tutar; ekran çoktan kalktıysa hiçbir şey yapmaz ve çizmez (`AcilisBekle`'nin aksine ekranı yeniden
+ * göstermez: oturum kapanınca girişe dönüşte açılış ekranı bir kare parlamaz). Aşama yazısını değiştirmez
+ */
+export function AcilisYonlendirme() {
+  useAcilisTut();
+  return null;
+}
+
+/**
  * Uygulamanın kökünde: ilk çizimde açılışı bekleten yoksa (müşteri ve çağrı ekranı hemen çizilir) açılış ekranı kalkar.
  * Bekleyen varsa sonuncusu kalkınca kendiliğinden kalkar (src/lib/acilis.ts)
  */
