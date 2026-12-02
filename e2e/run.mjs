@@ -145,6 +145,23 @@ const closingReminder = state('/kasa', 'kapanis-hatirlatmasi', async (page) => {
 });
 
 /**
+ * Sayımsız kapanan günün sayımı Kasa'dan (KT1-PR2): sunucuya dokunmadan GET /cash/day gün sonu alınmış ve sayımsız
+ * kapanmış gibi döner ("Bugünün gün sonu alındı" kartında "Sayımı şimdi gir"); düğmeyle kör kasiyerin sayım penceresi
+ * açılır. Kaydı uçtan uca akış dener (flows.mjs)
+ */
+const countNow = state('/kasa', 'sayimi-simdi-gir', async (page) => {
+  await page.route('**/api/cash/day', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const day = { ...(json.day ?? json.closedToday), closedAt: Date.now() };
+    await route.fulfill({ response: res, json: { day: null, summary: null, movements: [], shiftCounts: [], blind: json.blind, closedToday: { ...day, needsCount: true }, countDue: day, opening: null } });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Sayımı şimdi gir', exact: true }).click({ timeout: 8000 });
+  await page.getByRole('dialog', { name: /^Sayımı gir · Z/ }).waitFor({ timeout: 5000 });
+});
+
+/**
  * Tezgâh satışında gönderilmemiş beş San Sebastian (₺290): bekleyen satır ve dört haneli Öde (₺1.500'ü aşar). Yalnız
  * cihazın sepeti değişir (localStorage), sunucuya bir şey gitmez
  */
@@ -719,7 +736,8 @@ const ROUTES = {
   ],
   kasa: [
     '/kasa',
-    state('/kasa', 'vardiya', (page) => page.getByRole('button', { name: 'Vardiya devri', exact: true }).click({ timeout: 5000 })),
+    // Kasayı devret (vardiya devri, KT1-PR2): toplam tutar, devralan çipleri
+    state('/kasa', 'vardiya', (page) => page.getByRole('button', { name: 'Kasayı devret', exact: true }).click({ timeout: 5000 })),
     // Teslim penceresi: "Kime" (patron ve müdür hesapları, Banka, Başka)
     state('/kasa', 'teslim', async (page) => {
       await page.getByRole('button', { name: 'Teslim', exact: true }).click({ timeout: 5000 });
@@ -738,6 +756,8 @@ const ROUTES = {
     '/yardim',
     closingReminder,
     ...acilisEkrani,
+    // Listenin sonunda: yönlendirme bağlamın kalanında da durur
+    countNow,
   ],
   bar: ['/mutfak', state('/mutfak', 'hazir', (page) => page.getByRole('tab', { name: /^Hazır/ }).click({ timeout: 5000 })), state('/mutfak', 'gecmis', (page) => page.getByRole('tab', { name: /^Geçmiş/ }).click({ timeout: 5000 })), barLight],
 };

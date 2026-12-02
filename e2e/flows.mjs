@@ -1382,18 +1382,20 @@ export async function runFlows(ctx) {
       },
     ],
     [
-      'Tablette kasiyer: vardiya devrini sayar, garson PIN’iyle devralır',
+      'Tablette kasiyer: kasayı devreder (toplam tutar, devralan çipi), garson PIN’iyle devralır',
       () =>
         withPage(ctx, 'tablet', 'kasa', async (page) => {
           await go(ctx, page, '/kasa');
-          await page.getByRole('button', { name: 'Vardiya devri', exact: true }).click();
-          const dialog = page.getByRole('dialog', { name: 'Vardiya devri' });
+          await page.getByRole('button', { name: 'Kasayı devret', exact: true }).click();
+          const dialog = page.getByRole('dialog', { name: 'Kasayı devret' });
           // Banknot banknot sayım varsayılan kapalı: sayaç yalnız toplam tutar ("Adet adet" sekmesi yok)
           assert(!(await dialog.getByRole('button', { name: 'Adet adet', exact: true }).count()), 'banknot sayımı kapalıyken Adet adet göründü');
           await dialog.getByRole('textbox', { name: 'Çekmecedeki nakit' }).fill('1000');
-          await dialog.getByRole('combobox', { name: /^Devralan/ }).selectOption({ label: 'Garson' });
+          // Devralan seçilmeden ara sayım; seçilince düğme devir olur ve PIN alanı açılır
+          await dialog.getByRole('button', { name: /^Ara sayımı kaydet/ }).waitFor({ timeout: 5000 });
+          await dialog.getByRole('group', { name: 'Devralan' }).getByRole('button', { name: 'Garson', exact: true }).click();
           await dialog.getByLabel(/^Devralanın PIN/).fill(PINS.garson);
-          await dialog.getByRole('button', { name: /^Devri kaydet/ }).click();
+          await dialog.getByRole('button', { name: /^Kasayı devret ·/ }).click();
           await dialog.waitFor({ state: 'detached', timeout: 8000 });
           const counts = await api.call('kasa', 'GET', '/cash/shift-counts');
           const last = counts.at(-1);
@@ -1694,16 +1696,26 @@ export async function runFlows(ctx) {
     ],
     [
       // Günü kapattığı için en sonda
-      'Tablette kasiyer: gece gün sonundan sonra günü müdürün PIN onayıyla yeniden açar',
+      'Tablette kasiyer: sayımsız gün sonundan sonra sayımı Kasa’dan girer, günü müdürün PIN onayıyla yeniden açar',
       async () => {
         for (const o of await api.call('mudur', 'GET', '/orders')) {
           if (o.source === 'pos') await api.call('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Uçtan uca test' });
         }
-        const x = await api.call('mudur', 'GET', '/cash/day');
-        const closed = await api.call('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
+        // Sayımsız kapanış (gün sonunda "Şimdi sayamıyorum", Uzaktan ya da otomatik gün sonu gibi): sayım Kasa'dan
+        const closed = await api.call('mudur', 'POST', '/cash/day/close', { countedCash: null });
         await withPage(ctx, 'tablet', 'kasa', async (page) => {
           await go(ctx, page, '/kasa');
           await page.getByRole('heading', { name: 'Bugünün gün sonu alındı' }).waitFor();
+          await page.getByRole('button', { name: 'Sayımı şimdi gir', exact: true }).click();
+          const count = page.getByRole('dialog', { name: /^Sayımı gir · Z/ });
+          // Kör kasiyer: beklenen ve fark yok
+          assert(!(await count.getByText('Beklenen', { exact: true }).count()), 'kör kasada beklenen nakit göründü');
+          await count.getByRole('textbox', { name: 'Çekmecedeki nakit' }).fill('1000');
+          await count.getByRole('button', { name: 'Sayımı kaydet', exact: true }).click();
+          await count.waitFor({ state: 'detached', timeout: 8000 });
+          await page.getByRole('button', { name: 'Sayımı şimdi gir', exact: true }).waitFor({ state: 'detached', timeout: 8000 });
+          const counted = await api.call('mudur', 'GET', `/cash/days/${closed.day.id}`);
+          assert(counted.summary.countedCash === 100000, `sayım yazılmadı: ${counted.summary.countedCash}`);
           await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-gun-kapandi.png` });
           const overflow = await overflowReport(page);
           assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
