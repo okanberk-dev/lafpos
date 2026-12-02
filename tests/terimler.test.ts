@@ -21,6 +21,17 @@ const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(root, p
 const { Terim } = (await load('src/components/ui/Terim.tsx')) as { Terim: FC<{ ad: TerimAdi | string; children?: ReactNode; className?: string; blok?: boolean }> };
 const { SurumEtiketi } = (await load('src/components/ui/SurumEtiketi.tsx')) as { SurumEtiketi: FC<{ surum: string | null; build: number | null }> };
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
+// Etiketleri atıp yalnız metni bırakır (karakter karakter: düzenli ifadeyle etiket süzmek eksik temizleme sayılır)
+const duzMetin = (h: string) => {
+  let icinde = false;
+  let cikti = '';
+  for (const c of h) {
+    if (c === '<') icinde = true;
+    else if (c === '>') icinde = false;
+    else if (!icinde) cikti += c;
+  }
+  return cikti;
+};
 
 function files(dir: string): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
@@ -212,10 +223,10 @@ describe('<Terim> bileşeni', () => {
 
   it('SurumEtiketi buildLabel ile aynı metin, yalnız "derleme" sözcüğü işaretli', () => {
     const m = html(createElement(SurumEtiketi, { surum: '0.2.0', build: 1763754120 }));
-    expect(m.replace(/<[^>]+>/g, '')).toMatch(/^Sürüm 0\.2\.0 · .+ derlemesi$/);
+    expect(duzMetin(m)).toMatch(/^Sürüm 0\.2\.0 · .+ derlemesi$/);
     expect(m).toContain('data-terim="derleme"');
     const eski = html(createElement(SurumEtiketi, { surum: '0.1.0', build: 412 }));
-    expect(eski.replace(/<[^>]+>/g, '')).toBe('Sürüm 0.1.0 · derleme 412');
+    expect(duzMetin(eski)).toBe('Sürüm 0.1.0 · derleme 412');
     expect(html(createElement(SurumEtiketi, { surum: null, build: null }))).toBe('Sürüm bilinmiyor');
   });
 });
