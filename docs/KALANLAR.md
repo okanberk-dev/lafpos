@@ -7,24 +7,16 @@ Son güncelleme: 3 Aralık 2026.
 
 ## 0. Şu anki durum (3 Aralık 2026 gecesi; devralan buradan başlar)
 
-- **Main:** 0.11.0 (TERİM-1 kasa payı, #259), güncelleme kanalında yayında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`).
-- **Açık PR #261 GEÇ-OTO** (dal `gec-oto`, ağaç `~/Downloads/asilpos-worktrees/kasa-gec-oto`, sürüm 0.12.0; ÖNCELİKLİ, sahibin
-  talimatı): sahibin Marina kasasına erişimi yok, kasadaki hiçbir düğme adımı sahibe kalmamalı. (a) Kip `karma`
-  (geçiş dönemi) iken "Menüyü panelden almayı dene" raporu kendiliğinden çıkar ve panele gider (panelin işareti değişince
-  ve günde en az bir kez; aynı rapor tekrar gönderilmez). (b) Panelin istediği kip `panel`, gün kapalı ve rapor engelsizse
-  kasa "Menüyü tamamen panelden al"ı kendisi yapar (adlı yedek, aynı geri dönüş yolu, denetim kaydında "Otomatik"); engelde
-  geçmez, rapor panele gider; elle "Menüyü yine siteden al" dendiyse kendiliğinden yeniden geçmez. (c) Uzaktan'dan imzalı
-  komutla da (yalnız sahip ve yönetici; eski kasada görünmez). Kip `site` olan şubede (Tuzla) hiçbir şey çalışmaz.
-  Uygulama ve xhigh salt okur inceleme iş akışıyla sürüyor (`~/Downloads/lafmaliyet-ekler/asil-gorev.js`, koşu
-  `wf_7d784ce1-2a1`). Bitince: farkı oku, CI (denetim, windows, iz denetimi) yeşilse squash, başlık sonunda "(#261)",
-  kanalı yokla; panel tarafına (ana oturum) "rapor ne zaman gelir, kasa ne zaman geçer" tek satırı. Güncelleme Marina'ya
-  gün kapalıyken gider.
+- **Main:** 0.12.0 (GEÇ-OTO, #261; ondan önce 0.11.0 TERİM-1 kasa payı, #259), güncelleme kanalında
+  (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`). GEÇ-OTO'nun ayrıntısı aşağıda "Main'de olanlar"da;
+  canlıda bakılacak: Marina kasası 0.12.0'a güncellenince (gün kapalıyken) panelde geçiş raporu geliyor mu, panel
+  `panel` isteyince kasa gün kapanışında kendisi geçiyor mu (denetim kaydında "Otomatik, gün kapalıyken").
 - **Açık PR #260 Y1 yemek kartı kalanları** (dal `y1-yemek-karti-kalanlari`, ağaç `~/Downloads/asilpos-worktrees/kasa-y1`;
   YARIM, incelenmedi): gösterge satırı, kimliksiz isteğe 400, bölünmüş ödeme testi, operatörsüz Token kablolu yemek
   kartı uyarısı. İş akışı `wf_bb8c98d9-49f` haftalık bütçe yüzünden uygulama aşamasında durduruldu; sürdürmek için aynı
   betik `resumeFromRunId` ile ya da yeni koşu. PR'ın kodu, sürümü ve CHANGELOG satırı main'e (0.11.0/0.12.0) göre yeniden
   denetlenmeli; inceleme yapılmadan birleşmez.
-- **Sıra (GEÇ-OTO'dan sonra):** Y1 → U2 (Uzaktan şube kalanları: #209'un "Kalan" listesi ve UZ2 sonrası main'e karşı
+- **Sıra:** Y1 → U2 (Uzaktan şube kalanları: #209'un "Kalan" listesi ve UZ2 sonrası main'e karşı
   işaretlenecek) → UG1 (Uzaktan'da gün sonu toplu kapatma: `closeOpenCheck` isteyenin adıyla, varsayılan iptal; sahip
   karar verdi; paraya dokunur, xhigh doğrulama) → GS1 (patron deneme gününü siler: işaret, yalnız patron, denetim kaydı,
   mali fişli gün silinmez; panel karşılığı ayrı PR; veri siler, xhigh doğrulama) → DS-2 kalanları (sitesiz kasa) →
@@ -38,7 +30,7 @@ Son güncelleme: 3 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
-- **GEÇ-OTO** (3 Aralık 2026, 0.12.0; PR açık, birleşince bu satır "main'de"): menünün panelden alınması
+- **GEÇ-OTO** (3 Aralık 2026, 0.12.0, #261): menünün panelden alınması
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
   ve günde en az bir kez: panele son gidenin üzerinden 20 saat geçince gün kapalıyken de, çünkü panel raporu 24 saatte
   eski sayar; aynı rapor 20 saat içinde yeniden gitmez); panel `panel` isteyince kasa gün kapalıyken ve engel
