@@ -29,10 +29,13 @@ describe('Uzaktan e2e: kurulum beklemesinde açılış ekranı', () => {
     expect(e2e).toContain(`const SPLASH_PAGE = '.acilis--sayfa[data-asama="kurulum"]';`);
   });
 
-  it("açılış ekranının tutulması oturumdan girişe yönlendirmede kesilebilir (e2e bunu bilir); App.tsx'in yönlendirmesi değişirse not gözden geçirilir", () => {
+  it("oturumdan girişe yönlendirme açılış ekranını tutar (titreme giderildi); e2e iki ekranı da kabul etmeye devam eder; App.tsx'in yönlendirmesi değişirse not gözden geçirilir", () => {
     const app = read('src/App.tsx');
     expect(app).toContain("if (!ready) return <AcilisBekle asama=\"oturum\" />;");
-    expect(app).toContain("return <Navigate to=\"/giris\" replace state={{ from: location.pathname }} />;");
+    // 2 Aralık 2026'dan beri yönlendirme `Yonlendir` (Navigate + AcilisYonlendirme): ekran yönlendirme karesinde kalkmaz.
+    // e2e yine iki ekrandan hangisi tutuyorsa onu denetler (yavaş makinede devir yine olabilir; kurulumEkrani)
+    expect(app).toContain("return <Yonlendir to=\"/giris\" replace state={{ from: location.pathname }} />;");
+    expect(app).toContain('<AcilisYonlendirme />');
   });
 
   it('kimlik adımı süreye değil olaya bağlı bekler ve yalnız tek seçiciye bağlı kalmaz', () => {

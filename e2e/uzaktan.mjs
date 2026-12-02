@@ -266,9 +266,10 @@ export const splashState = (page) =>
  * RemoteLoginPage açılıp kurulum sorusunu (askıdaki istek) sorduğunda `kurulum` aşaması yazılmıştır; o isteğin sayfadan
  * çıkması beklenir, sonra iki ekrandan hangisinin durduğuna bakılır. Daha önce yalnız "#acilis[data-asama=kurulum]"
  * 15 sn beklenirdi (CI'da ara sıra "uzaktan · … · akış: locator.waitFor: Timeout 15000ms exceeded"): oturumdan girişe
- * yönlendirme (App.tsx Navigate) sürerken hiçbir bileşen ekranı tutmaz; o boşlukta bir kare sonraki denetim (acilis.ts
- * kapatmayiPlanla) ekranı kaldırırsa aynı aşamayı React'in eşi yazar ve bekleyen seçici hiç eşleşmezdi
- * (docs/KALANLAR.md › Uzaktan açılış ekranı devri)
+ * yönlendirme (App.tsx Navigate) sürerken hiçbir bileşen ekranı tutmazdı; o boşlukta bir kare sonraki denetim (acilis.ts
+ * kapatmayiPlanla) ekranı kaldırırsa aynı aşamayı React'in eşi yazar ve bekleyen seçici hiç eşleşmezdi. 2 Aralık 2026'dan
+ * beri yönlendirme ekranı tutar (App.tsx `Yonlendir`); bekleme yine iki ekranı da kabul eder (docs/KALANLAR.md › Uzaktan
+ * açılış ekranı devri)
  */
 export async function kurulumEkrani(page, asked, viewport) {
   try {
