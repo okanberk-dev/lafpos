@@ -188,5 +188,10 @@ describe('Kasayı devret (istemci)', () => {
     expect(render({})).toContain('adedi');
     // "Sayımı şimdi gir" kör sayımı: yalnız nakit, farkın yeri yöneticinin ekranı ve Z raporu
     expect(render({ blindNote: 'yöneticinin ekranında ve Z raporunda' })).toContain('yöneticinin ekranında ve Z raporunda');
+    // Kasa rakamını gören ama rapor yetkisi olmayan (vardiya sorumlusu): "görünmez" demez, fark kayıttan sonra gelir
+    const rakam = render({ blindNote: 'yöneticinin ekranında ve Z raporunda', afterSave: true });
+    expect(rakam).toContain('Beklenen tutar ve fark kayıttan sonra gösterilir');
+    expect(rakam).not.toContain('Kör sayım');
+    expect(rakam).not.toContain('görünmez');
   });
 });

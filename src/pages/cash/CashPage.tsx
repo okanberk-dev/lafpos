@@ -344,7 +344,7 @@ export default function CashPage() {
     setFillFor({ day: d.day, summary: d.summary, countedCash: d.summary.countedCash });
   };
   // Sayımsız kapanan günün sayımı Kasa'dan (KT1-PR2): rapor yetkisi olan föyü Z raporuyla açar (beklenen ve fark), olmayan
-  // yalnız nakdi kör sayar. Sunucu ilk sayımı yetkisiz kullanıcıdan yalnız son kapanan güne alır
+  // yalnız nakdi sayar (Z'siz; kasa rakamını gören farkı kayıttan sonra görür, kör kasiyer hiç görmez). Sunucu ilk sayımı yetkisiz kullanıcıdan yalnız son kapanan güne alır
   const openCountNow = async (d: BusinessDayDTO) => {
     if (can('rapor.gor')) {
       try {
@@ -881,6 +881,9 @@ export default function CashPage() {
               defaultMode={fillFor.quick ? 'toplam' : undefined}
               cashOnly={fillFor.quick}
               blindNote={fillFor.quick ? 'yöneticinin ekranında ve Z raporunda' : undefined}
+              // Rakam gören ama rapor yetkisi olmayan (vardiya sorumlusu): beklenen Z'siz bilinmez, fark kayıttan sonra
+              // bildirimde gelir; kör kasiyere eski metin
+              afterSave={fillFor.quick && !blind}
             />
           )}
           <Field label="Not">

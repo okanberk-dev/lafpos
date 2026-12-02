@@ -107,7 +107,8 @@ cashRoutes.get('/day', (c) => {
     void devirIfStale();
     // Sayımsız kapanan son gün (KT1-PR2, yalnız ekleme): "Bugünün gün sonu alındı" kartı `closedToday.needsCount`'la,
     // gün 05:00'ten sonra kapandıysa (otomatik gün sonu) "Günü aç" kartı `countDue`'yla "Sayımı şimdi gir"i sorar.
-    // Yalnız gün, Z ve tarih: kör kasada beklenen nakit ve fark gitmez
+    // Yalnız gün DTO'su (dayToDTO: kimlik, Z, tarih, açılış nakdi, açan, kapanış anı); beklenen, sayılan ve fark yok:
+    // kör kasada beklenen nakit ve fark gitmez. Bu DTO'ya rakam eklenirse kör kasa ayrımı burada da gerekir
     const due = countDueDay(db);
     return c.json({
       day: null,
