@@ -7,6 +7,7 @@ import {
   type DonusDenetimi,
   donusDenetimleri,
   donusEngeli,
+  kalmaEngeli,
   type Sabitleme,
   type SurumKaydi,
   type SurumListesi,
@@ -114,6 +115,8 @@ export interface DonusSecenegi extends SurumKaydi {
   /** İlk geçmeyen denetim; null: dönülebilir */
   engel: string | null;
   kurulu: boolean;
+  /** "Bu sürümde kalsın"ın nedeni (shared/surum-donusu.ts kalmaEngeli); null: sabitlenebilir */
+  kalEngel: string | null;
 }
 
 /** Ekranın listesi: kanalın sürümleri, her biri için denetimler (kurulu ve daha yeni sürümler de görünür, düğmesiz) */
@@ -124,7 +127,7 @@ export async function donusSecenekleri(merkez: boolean, now = Date.now()) {
   const kasa = donusKasasi(merkez);
   const surumler: DonusSecenegi[] = liste.surumler.map((s) => {
     const denetimler = donusDenetimleri(s, kasa, liste.gocler);
-    return { ...s, denetimler, engel: donusEngeli(denetimler), kurulu: s.build === kasa.build };
+    return { ...s, denetimler, engel: donusEngeli(denetimler), kurulu: s.build === kasa.build, kalEngel: kalmaEngeli(s, kasa) };
   });
   return { surumler, kurulu: installedVersion(), sabit: readSabit(), bekleyen: getSyncState<BekleyenDonus>(BEKLEYEN) ?? null, gunAcik: kasa.gunAcik };
 }
@@ -272,6 +275,44 @@ export function sabitlemeDegistir(r: { sabit: boolean; neden: string; kim: strin
   writeSabit(s);
   fx.audit(db, { userId: r.userId, action: 'guncelleme', entity: 'surum', message: `Sürüm sabitlendi: ${surumAdi(s)}, sabitleyen ${r.kim}${neden ? `. Neden: ${neden}` : ''}; otomatik güncelleme bu sürümde kalır` });
   fx.emit({ topic: 'settings', kind: 'guncelleme', message: 'Sürüm sabitlendi', byUserId: r.userId }).flush();
+  return s;
+}
+
+/**
+ * "Bu sürümde kalsın" (GERİ1): kanalın listesindeki kurulu ya da daha yeni bir sürüm sabitlenir. Kurulu sürümde
+ * `sabitlemeDegistir` ile aynı; daha yenisinde kasa o sürüme gün kapalıyken (ya da "Şimdi güncelle"yle; gün açıkken asla)
+ * geçer ve orada kalır (guncelle.mjs `sabitHedefi`: kanalın son sürümü değil, sabitlenen kurulur). Eski sürüm reddedilir
+ * (ona yalnız dönüş iner: göç uyumu ve yedekle), menünün kaynağını bilmeyen yeni sürüm de (MO-51a). Bekleyen dönüş varken
+ * değiştirilmez. Kasadaki "Sürüm seç" listesi ve AsilPOS Uzaktan'ın `surum.sabit` komutu bu yoldan
+ */
+export async function surumdeKal(r: { build: number; neden: string; kim: string; userId: string; uzaktan?: boolean }, now = Date.now()): Promise<Sabitleme> {
+  if (!underBekci()) throw new HttpError(409, 'Sürüm seçimi yalnız Windows kurulumunda var; bu sunucu elle güncellenir', 'not_installed');
+  bekleyenDonusuBirak(now);
+  const b = bekleyen();
+  if (b) throw new HttpError(409, `${surumAdi(b)} sürümüne dönüş bekliyor; bitince yeniden deneyin`, 'donus_bekliyor');
+  const kurulu = installedVersion();
+  if (kurulu.build != null && r.build === kurulu.build) {
+    const s = sabitlemeDegistir({ sabit: true, neden: r.neden, kim: r.kim, userId: r.userId, uzaktan: r.uzaktan }, now);
+    if (!s) throw new HttpError(409, 'Sürüm sabitlenemedi', 'not_installed');
+    return s;
+  }
+  const liste = await surumListesi(now);
+  const hedef = liste.surumler.find((s) => s.build === r.build);
+  if (!hedef) throw new HttpError(404, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
+  const engel = kalmaEngeli(hedef, donusKasasi(false));
+  if (engel) throw new HttpError(409, engel, 'sabit_engeli');
+  const neden = r.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK);
+  const s: Sabitleme = { build: hedef.build, surum: hedef.surum, at: now, kim: r.kim, neden, donus: false };
+  writeSabit(s);
+  const fx = new Effects();
+  fx.audit(db, {
+    userId: r.userId,
+    action: 'guncelleme',
+    entity: 'surum',
+    message: `Sürüm seçildi: ${surumAdi(hedef)}, seçen ${r.kim}${r.uzaktan ? ' (AsilPOS Uzaktan)' : ''}${neden ? `. Neden: ${neden}` : ''}. Kasa bu sürüme gün kapalıyken geçer ve orada kalır`,
+    data: { build: hedef.build, surum: hedef.surum, kurulu: kurulu.build, neden, uzaktan: !!r.uzaktan },
+  });
+  fx.emit({ topic: 'settings', kind: 'guncelleme', message: 'Sürüm seçildi', byUserId: r.userId }).flush();
   return s;
 }
 

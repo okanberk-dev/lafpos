@@ -2429,7 +2429,8 @@ sürümün drizzle göçleyicisi veritabanındaki daha yeni göçü görünce hi
 kasadaki yedekli "Menüyü yeniden siteden al"ın (§4f, K4 geri dönüş yolu) kararıdır, sürüm dönüşünün yan etkisi olamaz.
 Güvenli olan reddetmek ve yolu yazmaktır.
 
-**Kasada:** Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme › "Önceki sürüme dön" (patron ve yönetici; `ayar.yonet`).
+**Kasada:** Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme › "Sürüm seç" (2 Aralık 2026'ya dek adı "Önceki sürüme dön";
+patron ve yönetici; `ayar.yonet`).
 Liste yalnız açılınca okunur (`GET /api/admin/guncelleme/surumler`; kanaldan, bir dakika bellekte; düzenli istek yok),
 her sürüm notu, maddeleri ve denetimleriyle; "Bu sürüme dön" onay penceresi kasayı, sürümü, denetimleri gösterir, neden
 zorunludur. `POST /api/admin/guncelleme/donus` `{build, neden}` (`server/sync/surum-donusu.ts` `onceSurumeDon`): yalnız
@@ -2471,16 +2472,46 @@ sabitlemeyi bilen kasa kendisindekini kaldırır; eski kasayı zaten yalnız Mer
 çıkar. Sabitlemeyi bilmeyen eski sürümde kasada "Şimdi güncelle"yle yeni sürüm kurulursa yeni sürüm açılışta sabitlemeyi
 kaldırır (sabitlemeden sonra kurulmuş, daha yeni derleme).
 
+**Bu sürümde kalsın (MERKEZ-SURUM, 0.10.0):** listede eski sürümün düğmesi "Bu sürüme dön", kurulu ve daha yeni sürümün
+düğmesi "Bu sürümde kalsın". Denetim `shared/surum-donusu.ts` `kalmaEngeli` (kasa, bulut ve arayüz aynı): kasanın derlemesi
+bilinmeli; eski sürüm seçilmez (ona yalnız dönüş iner, göç uyumu ve yedekle); kasanın menü kipini bilmeyen yeni sürüm seçilmez
+(MO-51a, `bilinmeyenKipler`). Liste her satırda nedeni taşır (`kalEngel`; kasada `GET /api/admin/guncelleme/surumler`,
+Uzaktan'da `KontrolPaneli.surum`; eski bulut alanı göndermez). Kasada `POST /api/admin/guncelleme/sabit` `{sabit: true,
+build, neden?}` (`surumdeKal`; `build` yoksa eskisi gibi kurulu sürüm): kanalın listesinden doğrulanır, `sabit.json`
+`{donus: false}` yazılır, denetim kaydı "Sürüm seçildi: 0.6.0 (…), seçen …"; bekleyen dönüş varken 409 `donus_bekliyor`,
+ret kodu `sabit_engeli`. Kurulu sürüm seçilirse "Sürümü sabitle" ile aynıdır. Daha yeni sürüm seçilirse kasa ona **gün
+kapalıyken** geçer ve orada kalır: güncelleyici (`guncelle.mjs` `sabitHedefi`, saf) sabit yokken kanalın son sürümünü,
+sabitlenen derleme kurulandan yeniyse **o derlemeyi** hedefler (yükü `surumler.json`'dan, 30 dakika bellekte; yalnız bu
+durumda okunur), sabitlenen derleme kurulu ya da eskiyse yerinde kalır. Kurulum olağan yoldan (veritabanının kopyası,
+deneme, MO-51a `planUpdate` ve kurmadan hemen önce yeniden). Seçilen sürüm listede artık yoksa kurulmaz, durum "Seçilen
+sürüm … güncelleme kanalının listesinde artık yok". **"Şimdi güncelle"** sabit yokken bugünkü gibi en yeni sürümü kurar;
+sabitlenen derleme kurulandan yeniyse onu ister (`POST /api/admin/guncelleme` 200; kurulu ya da eskiyse eskisi gibi 409
+`sabit`) ve **gün açıkken asla kurmaz**: sunucu `simdi`'yi yok sayar, güncelleyici indirilen yükü `sabitli` işaretler ve
+`force`'u aşmaz, kasadaki güncelleme teklifi (`/guncelleme/teklif`) seçilen sürümde "Şimdi" sormaz. Merkez'in "Şimdi
+güncelle"si ve Uzaktan'ın "Gün sonu al ve güncelle"si (`askUpdate` → `updateAskFor(…, sabitliKurar)`) sabitlenen yeni
+derlemeyi ister, hedefi o derlemeye yazar; "Güncellemeyi gönder" sabit kasaya eskisi gibi gitmez. Merkez'in hedefi
+(`targetFor`) zaten sabitlenen derlemedir: "Ben gönderince"de de kasa seçilen sürüme gün kapalıyken geçer.
+
 **Uzaktan:** Kasa sekmesinde "Sürüm" kartı (`KontrolPaneli.surum`: kanalın listesi aynı sitenin statik dosyasından, Merkez'in
 zaten okunan kaydıyla; Redis komutu eklenmez): kasadaki sürüm, sabitleme, sürümler ve kasanın son nabzına göre denetimler;
 "Bu sürüme dön" onay penceresi (şube, sürüm, denetimler, neden) `surum.donus` komutunu var olan komut yoluyla kuyruğa koyar
 (`docs/UZAKTAN-YONETIM.md`; yalnız sahip, yalnız kasa bağlıyken, 30 dakikalık ömür; bulut denetimleri önceden yapar, kasa
 yeniden yapar). Sonuç Geçmiş'te ("uygulandı": dönüş başladı; "reddedildi": neden); dönüş bitince satır "0.4.1 sürümüne
-dönüldü". Nabız yalnız iki alan büyür (`sabit`, `gocSon`); Upstash komut sayısı değişmez.
+dönüldü". Nabız yalnız iki alan büyür (`sabit`, `gocSon`); Upstash komut sayısı değişmez. Kart ve Merkez'in dükkân
+penceresindeki Sürüm bölümü tek bileşendir (`src/pages/kontrol/SurumBolumu.tsx`; kart `kap="kart"`, pencere `kap="bolum"`):
+kasada şu anki sürüm, son sürüm, liste (en çok 10), "Bu sürüme dön" (`surum.donus`) ve kasa türü bildiriyorsa "Bu sürümde
+kalsın" (`surum.sabit`: yalnız sahip, yalnız kasa bağlıyken, 30 dakikalık ömür; bulut `kalEngel`'e göre önceden reddeder
+(`sabit_engeli`), kasa `surumdeKal` ile yeniden denetler). Türü bildirmeyen kasada düğme yok, bulut 409 `kasa_eski`.
+Merkez penceresinde bölüm yalnız sahipte, örnek görünümde değil ve kasa `surum.donus`'u bildiriyorsa görünür
+(`surumBolumuGorunur`); komut seçili şubeden bağımsız o dükkânın kasasına gider (`x-laf-dukkan` ve `hedef` dükkânın
+kurulumu). Son sürüm isteği son 24 saatte reddedildiyse nedeni bölümde yazar (pencerede Geçmiş yok).
 
 **Testler:** `tests/geri-donus.test.ts` (denetimlerin her dalı, göçlerin ileri uyumu, kanalın listesi, güncelleyicinin
 dönüşü, sabitleme, MO-51a engelinin bozulmadığı), `tests/geri-donus-kasa.test.ts` (kasa ve Merkez uçtan uca: liste, ret
-dalları, yedek alınamadı, dönüş, sabitken güncelleme yok, eski sürümün nabzı, Uzaktan'dan kaldırma, `surum.donus` komutu).
+dalları, yedek alınamadı, dönüş, sabitken güncelleme yok, eski sürümün nabzı, Uzaktan'dan kaldırma, `surum.donus` komutu;
+"Bu sürümde kalsın", seçilen sürümde "Şimdi güncelle" ve `surum.sabit` komutu), `tests/merkez-surum.test.ts` (ortak bileşen,
+Merkez penceresinde kim görür, `kalmaEngeli`, Merkez'in seçilen sürümü istemesi, pencerenin düzeni) ve
+`tests/kontrol-bulut.test.ts` (`surum.sabit` bulut ön denetimi, eski kasa).
 
 ## 5. Sıklık ve bütçe
 

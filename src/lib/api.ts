@@ -60,13 +60,22 @@ export function setConditionalGets(on: boolean) {
   tagged.clear();
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+/**
+ * İsteğe özel seçenek. `dukkan`: bu istek seçili şube yerine bu dükkâna gider (Uzaktan › Merkez'in dükkân penceresi: kendi
+ * kasasının Sürüm bölümü, seçili şube "Tümü" ya da başka bir şube olsa da). Yalnız uzaktan görünümde anlamlı
+ */
+export interface ApiSecenek {
+  dukkan?: string | null;
+}
+
+export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, secenek?: ApiSecenek): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
-  if (shopHeader) headers['x-laf-dukkan'] = shopHeader;
+  const shop = secenek?.dukkan || shopHeader;
+  if (shop) headers['x-laf-dukkan'] = shop;
   const token = getToken();
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const cacheKey = conditional && method === 'GET' ? `${shopHeader ?? ''} ${path}` : null;
+  const cacheKey = conditional && method === 'GET' ? `${shop ?? ''} ${path}` : null;
   const held = cacheKey ? tagged.get(cacheKey) : undefined;
   if (held) headers['if-none-match'] = held.tag;
   let res: Response;
@@ -118,8 +127,8 @@ export function statusMessage(status: number): string {
   return `İşlem tamamlanamadı (hata ${status}). Yeniden deneyin`;
 }
 
-export const get = <T>(path: string) => api<T>('GET', path);
-export const post = <T>(path: string, body?: unknown) => api<T>('POST', path, body ?? {});
+export const get = <T>(path: string, secenek?: ApiSecenek) => api<T>('GET', path, undefined, secenek);
+export const post = <T>(path: string, body?: unknown, secenek?: ApiSecenek) => api<T>('POST', path, body ?? {}, secenek);
 export const patch = <T>(path: string, body?: unknown) => api<T>('PATCH', path, body ?? {});
 export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body ?? {});
 export const del = <T>(path: string) => api<T>('DELETE', path);

@@ -321,6 +321,17 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     güncelle" ve "Güncelleme gönder" o dükkâna gitmez (yanıtta `sabit` sayısı). Merkez'de dükkânın penceresinde ve Uzaktan
     kartında "Sabitlemeyi kaldır" (`POST /api/merkez/sabit-kaldir` `{id}`, sahip). Yeni düzenli istek ve yeni Upstash
     komutu yok: nabzın komut sayısı aynı.
+  - **Merkez'in dükkân penceresinde sürüm (MERKEZ-SURUM, 0.10.0):** dükkânın satırına basınca açılan pencere (ad, şube
+    kodu, lisans, son gün, güncelleme) kitin pencere kalıbıyla: gövdenin iç payı başlıkla aynı (`px-5 sm:px-6`, alt şeridin
+    üstünde alt pay), Lisans ve Güncelleme seçicileri alanlarla aynı genişlikte ve eşit seçenekli, Vazgeç ve Kaydet alt
+    şeritte (telefonda iki eşit düğme). Pencerenin altında Kasa sekmesindeki kartla **aynı bileşen** (`SurumBolumu`):
+    kasada şu anki sürüm, son sürüm, kanalın listesi (en çok 10), "Bu sürüme dön" (`surum.donus`) ve kasa bildiriyorsa
+    "Bu sürümde kalsın" (`surum.sabit`). Bölüm yalnız panelin sahibinde, örnek görünümde değil ve kasa `surum.donus`'u
+    bildiriyorsa görünür; eski kasada (türü yok) bölüm yok, eski sabitleme satırı ve kaldırma düğmesi pencerede kalır.
+    Panel o dükkânın kurulumuyla okunur (`GET /api/kontrol/durum`, istek başına `x-laf-dukkan`: seçili şube "Tümü" ya da
+    başka bir şube olsa da), komut da o kasaya gider (`hedef`). Denetimler, rol kuralı ve ömür Kasa sekmesindekinin
+    aynısı (`docs/03-ENTEGRASYON.md` §4g). Sürüm kurulu sürümden yeni bir derlemeye sabitlendiyse pencerenin ve listenin
+    "Şimdi güncelle"si o derlemeyi ister (kanalın son sürümünü değil); kasa onu gün kapalıyken kurar.
   - **Yeni sürüm hazır:** kanalın `surum.json`'u `not` taşır (son commit'in başlığı, squash'ta PR başlığı;
     `kanal.mjs` `changeNote`). Panel gönderilmemiş dükkânları "Bekleyenleri seç" ile seçer.
   - **Bildirim:** güncelleme sorunu (eski sürüme dönüş, hata) yalnız lisansı aktif dükkândan, sabit metinle ("Yeni

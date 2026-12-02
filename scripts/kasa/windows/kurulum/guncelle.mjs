@@ -19,7 +19,9 @@
 // denetimleri sunucu yapar: shared/surum-donusu.ts). Güncelleyici kanalın surumler.json'undan o derlemeyi bulur, gün kapalı
 // ve menü kipi uyumluyken indirip olağan kurulum yolundan (yedek, klasör değişimi, deneme) kurar: "daha eski" denetimi
 // yalnız bu bayrakla aşılır. Dönülen sürüm sabittir (guncelleme\sabit.json, sunucu yazar): otomatik güncelleme sabitlenen
-// derlemeden yenisini kurmaz, "Şimdi güncelle" de; sabitleme kaldırılınca olağan yola dönülür.
+// derlemeden yenisini kurmaz, "Şimdi güncelle" de; sabitleme kaldırılınca olağan yola dönülür. "Bu sürümde kalsın" kurulu
+// sürümden yeni bir derlemeyi de sabitleyebilir: o zaman kanalın son sürümü değil sabitlenen derleme kurulur (sabitHedefi;
+// yükü surumler.json'dan), yalnız gün kapalıyken ("Şimdi güncelle" de gün açıkken kurmaz) ve menü kipi uyumluysa.
 // Bağımlılıksız; pakete girer (paket.mjs). Saf yardımcıların ve kurulum akışının testi tests/guncelleme.test.ts ve
 // tests/geri-donus.test.ts.
 import { execFile, spawn } from 'node:child_process';
@@ -174,6 +176,21 @@ export function clearSabit(home, build = null) {
   rmSync(join(home, 'guncelleme', SABIT_DOSYASI), { force: true });
   return true;
 }
+
+/**
+ * Kurulacak derleme (saf; GERİ1): sabit yoksa kanalın son sürümü (bugünkü gibi). Sabitlenen derleme kurulandan yeniyse
+ * ("Bu sürümde kalsın" daha yeni bir sürümü seçti) o derleme: kanalın son sürümü değilse yükü surumler.json'dan (`liste`).
+ * Sabitlenen derleme kurulu ya da eskiyse null: yerinde kalınır (eski sürüme yalnız dönüş iner). Kurulup kurulmayacağına
+ * planUpdate karar verir (menü kipi, başarısız derleme); burası yalnız hedefi seçer
+ */
+export function sabitHedefi({ sabit, installedBuild, manifestBuild }) {
+  if (!sabit) return { build: manifestBuild, liste: false };
+  if (sabit.build > (installedBuild ?? 0)) return { build: sabit.build, liste: sabit.build !== manifestBuild };
+  return null;
+}
+
+/** Sabitlenen yeni derleme için okunan listenin bellekte kalma süresi */
+export const SURUMLER_BELLEK_MS = 30 * 60_000;
 
 /** Kanalın sürüm listesi manifestle aynı klasörde */
 export const surumlerUrlOf = (manifestUrl) => new URL('surumler.json', manifestUrl).href;
@@ -397,6 +414,10 @@ export function nextStatus(prev, ev) {
     case 'kontrol': {
       const base = { ...p, sonKontrol: iso(ev.now), sonBasariliKontrol: iso(ev.now), sonHata: null, merkez: ev.merkez ?? p.merkez };
       if (ev.plan) return base;
+      // Seçilen (sabitlenen) yeni sürüm kanalın listesinde artık yok: kurulamaz
+      if (ev.sabit && ev.sabitYok) {
+        return { ...base, durum: 'guncel', yeni: null, mesaj: `Seçilen sürüm ${ev.sabit.surum || ev.sabit.build} güncelleme kanalının listesinde artık yok (son 10 sürüm tutulur); kurulamıyor. Sabitlemeyi kaldırın ya da başka bir sürüm seçin` };
+      }
       // Sürüm sabit (GERİ1): kanaldaki daha yeni sürüm sabitleme kaldırılınca kurulur
       if (ev.sabit && ev.manifest && ev.manifest.build > ev.sabit.build && ev.manifest.build > (p.kurulu?.build ?? 0)) {
         return { ...base, durum: 'guncel', yeni: null, mesaj: `Sabit sürüm: ${ev.sabit.surum || ev.sabit.build}; yeni sürüm ${label({ surum: ev.manifest.version, build: ev.manifest.build })} sabitleme kaldırılınca kurulur` };
@@ -758,8 +779,19 @@ export function createUpdater(deps) {
     }
     busy = true;
     try {
-      const manifest = await fetchManifest();
+      const son = await fetchManifest();
       const inst = installed();
+      // Sürüm sabit ve sabitlenen derleme kurulandan yeni ("Bu sürümde kalsın"): kanalın son sürümü değil o derleme
+      // kurulur; yükü kanalın listesinden. Listede yoksa (son 10 sürüm tutulur) kurulmaz, nedeni durumda
+      const sabit0 = readSabit(deps.home);
+      const hedef = sabitHedefi({ sabit: sabit0, installedBuild: inst.build, manifestBuild: son.build });
+      let manifest = son;
+      let sabitYok = false;
+      if (hedef?.liste) {
+        const m = (await surumlerOnbellekli()).get(hedef.build);
+        if (m) manifest = m;
+        else sabitYok = true;
+      }
       // Sunucuya yalnız kanalda daha yeni ve denenmemiş derleme varsa sorulur (Merkez'in hedefi o zaman gerekir)
       const failed = status?.basarisiz ?? [];
       const newer = manifest.build > (inst.build ?? 0) && !failed.includes(manifest.build);
@@ -768,7 +800,7 @@ export function createUpdater(deps) {
       const merkez = m0.merkez;
       // Sürüm sabit (GERİ1): sabitlenen derlemeden yenisi kurulmaz; elle istek ("Şimdi güncelle") de aşamaz (önce sabitleme
       // kaldırılır; sunucu da reddeder)
-      const sabit = readSabit(deps.home);
+      const sabit = sabit0;
       const cap = sabit ? Math.min(m0.cap, sabit.build) : m0.cap;
       // Menünün kaynağı (MO-51a): kasanın kipini bilmeyen derleme kurulmaz; elle istek ("Şimdi güncelle") de aşamaz
       const gereken = readMenuKipi(deps.home);
@@ -780,7 +812,7 @@ export function createUpdater(deps) {
       const kipEngeli = !plan && newer ? kipEngeliOf(gereken, manifest) : [];
       const held = !sabit && !plan && manifest.build > (inst.build ?? 0) && manifest.build > cap && !(status?.basarisiz ?? []).includes(manifest.build);
       const kanalIlerledi = held && sent != null && manifest.build > sent;
-      set({ type: 'kontrol', plan, manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli, sabit });
+      set({ type: 'kontrol', plan, manifest: sabitYok ? son : manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli, sabit, sabitYok });
       if (!plan) {
         ready = null;
         manual = null;
@@ -789,7 +821,8 @@ export function createUpdater(deps) {
         const yeni = { surum: plan.version, build: plan.build };
         set({ type: 'indiriliyor', yeni });
         const files = await download(manifest, plan);
-        ready = { manifest, plan, files, yeni };
+        // `sabitli`: seçilen (sabitlenen) sürüm; gün açıkken kurulmaz ("Şimdi güncelle"nin `force`'u da aşamaz)
+        ready = { manifest, plan, files, yeni, sabitli: !!sabit };
         cleanDownloads(plan.build);
         set({ type: 'hazir', yeni });
       }
@@ -836,9 +869,11 @@ export function createUpdater(deps) {
       return;
     }
     const asked = await askServer();
+    // Seçilen (sabitlenen) sürüm gün açıkken hiç kurulmaz (GERİ1): `force` yok sayılır, gün kapanınca kurulur
+    const force = !!manual?.force && !ready.sabitli;
     // "Şimdi güncelle" gün açıkken de kurar ama satış ya da ödeme sürerken asla: kasa boşalana dek 5 sn'de bir yeniden
     // sorulur (en çok 15 dk; sonra istek düşer, sürüm gün sonunda kurulur). Sunucu yanıt vermiyorsa beklenmez
-    if (manual?.force && asked?.mesgul === true) {
+    if (force && asked?.mesgul === true) {
       manual.waitedMs = (manual.waitedMs ?? 0) + BUSY_POLL_MS;
       if (manual.waitedMs > BUSY_WAIT_MAX_MS) {
         manual = null;
@@ -850,7 +885,7 @@ export function createUpdater(deps) {
       schedule('install', BUSY_POLL_MS, tryInstall);
       return;
     }
-    const decision = manual?.force ? 'kur' : installDecision(typeof asked?.dayOpen === 'boolean' ? asked.dayOpen : null, asked?.eod === true);
+    const decision = force ? 'kur' : installDecision(typeof asked?.dayOpen === 'boolean' ? asked.dayOpen : null, asked?.eod === true);
     if (decision !== 'kur') {
       if (decision === 'gun-acik') set({ type: 'gun-acik' });
       schedule('install', DAY_POLL_MS, tryInstall);
@@ -1061,7 +1096,19 @@ export function createUpdater(deps) {
     deps.server.start();
   }
 
-  /** Kanalın sürüm listesi (yalnız dönüşte okunur: düzenli istek yok); adresler sırayla */
+  /**
+   * Sabitlenen yeni derleme için liste (check): yalnız sabitlenen derleme kurulandan yeni ve kanalın son sürümü değilken
+   * okunur, 30 dakika bellekte (3 dakikalık denetim her seferinde indirmesin)
+   */
+  let surumlerBellek = null;
+  async function surumlerOnbellekli() {
+    if (surumlerBellek && now() - surumlerBellek.at < SURUMLER_BELLEK_MS) return surumlerBellek.liste;
+    const liste = await fetchSurumler();
+    surumlerBellek = { at: now(), liste };
+    return liste;
+  }
+
+  /** Kanalın sürüm listesi (dönüşte ve sabitlenen yeni derlemede okunur: düzenli istek yok); adresler sırayla */
   async function fetchSurumler() {
     const errors = [];
     for (const url of urls()) {
@@ -1163,8 +1210,10 @@ export function createUpdater(deps) {
       if (handles.check) timers.clearTimeout(handles.check);
       handles.check = null;
       if (busy) return;
-      // Sürüm zaten indirilmiş ve bekliyorsa kanala yeniden sormadan kurulur
-      if (ready) return tryInstall();
+      // Sürüm zaten indirilmiş ve bekliyorsa kanala yeniden sormadan kurulur; sürüm o arada başka bir derlemeye
+      // sabitlendiyse yeniden denetlenir (sabitlenen derleme kurulur)
+      const s = readSabit(deps.home);
+      if (ready && (!s || ready.plan.build === s.build)) return tryInstall();
       await check();
     },
     /** ayarlar.env değişti: kapatma hemen yazılır; açılınca bir dakika içinde denetlenir */

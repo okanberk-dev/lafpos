@@ -1,12 +1,15 @@
-import { Check, History, X } from 'lucide-react';
+import { Check, History, Pin, X } from 'lucide-react';
 import type { DonusDenetimi, Sabitleme, SurumKaydi } from '@shared/surum-donusu';
 import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
-import { promptDialog } from '@/components/ui/Confirm';
+import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { cn } from '@/lib/cn';
 
-/** Listedeki sürüm ve bu kasa için denetimleri (kasada /admin/guncelleme/surumler, Uzaktan'da KontrolPaneli.surum) */
-export type SurumSecenegi = SurumKaydi & { denetimler: DonusDenetimi[]; engel: string | null; kurulu: boolean };
+/**
+ * Listedeki sürüm ve bu kasa için denetimleri (kasada /admin/guncelleme/surumler, Uzaktan'da KontrolPaneli.surum).
+ * `kalEngel`: "Bu sürümde kalsın"ın nedeni (shared/surum-donusu.ts kalmaEngeli); eski sunucu göndermez
+ */
+export type SurumSecenegi = SurumKaydi & { denetimler: DonusDenetimi[]; engel: string | null; kurulu: boolean; kalEngel?: string | null };
 
 const tarih = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : fmtDateTime(Date.parse(iso)));
 
@@ -53,28 +56,73 @@ export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | nul
 }
 
 /**
- * Kanalın son sürümleri: kurulu olan ve yeniler düğmesiz; dönülebilen "Bu sürüme dön", dönülemeyen nedeniyle (dokunmatikte
- * ipucu görünmez: neden yazıyla)
+ * "Bu sürümde kalsın"ın onayı (kurulu ya da daha yeni sürüm): sürüm sabitlenir; daha yenisine kasa gün kapalıyken geçer
+ * (beklemek istemezseniz "Şimdi güncelle"; gün açıkken asla). Vazgeçilirse false
  */
-export function SurumSecimi({ surumler, onDon, kapali, bekleyen }: { surumler: SurumSecenegi[]; onDon: (s: SurumSecenegi) => void; kapali?: string | null; bekleyen?: number | null }) {
+export function kalmaOnayi(s: SurumSecenegi, kasa: string): Promise<boolean> {
+  return confirmDialog({
+    title: `${s.surum} sürümünde kalınsın mı`,
+    body: s.kurulu
+      ? `${kasa}: kurulu sürüm (${s.surum}) sabitlenir; otomatik güncelleme yeni sürüm kurmaz. “Sabitlemeyi kaldır” ile yeniden açılır`
+      : `${kasa}: ${s.surum} (${tarih(s.tarih)}) seçilir. Kasa bu sürüme gün kapalıyken geçer (beklemek istemezseniz “Şimdi güncelle”; gün açıkken kurulmaz), önce veritabanının yedeği alınır; sonra bu sürümde kalır, daha yeni sürüm kurulmaz. “Sabitlemeyi kaldır” ile olağan güncellemeye döner`,
+    confirmLabel: 'Bu sürümde kalsın',
+    tone: 'primary',
+  });
+}
+
+/**
+ * Kanalın son sürümleri (en çok 10; en yenisi üstte, "son sürüm"): eski sürümde "Bu sürüme dön" (dönüş: denetimler, yedek,
+ * sabitleme), kurulu ve daha yeni sürümde "Bu sürümde kalsın" (`onKal` verildiyse: sabitleme; yenisine gün kapalıyken
+ * geçilir). Kapalı düğmenin nedeni yazıyla (dokunmatikte ipucu görünmez). Kasanın ekranı, AsilPOS Uzaktan'ın Kasa sekmesi
+ * ve Merkez'in dükkân penceresi aynı listeyi kullanır
+ */
+export function SurumSecimi({
+  surumler,
+  onDon,
+  kapali,
+  bekleyen,
+  onKal,
+  kalKapali,
+  sabitBuild,
+}: {
+  surumler: SurumSecenegi[];
+  onDon: (s: SurumSecenegi) => void;
+  kapali?: string | null;
+  bekleyen?: number | null;
+  /** "Bu sürümde kalsın"; verilmezse (kasa bu işlemi bilmiyor) düğme yok */
+  onKal?: (s: SurumSecenegi) => void;
+  kalKapali?: string | null;
+  /** Sabitlenen derleme: o satırda düğme yerine "seçili" */
+  sabitBuild?: number | null;
+}) {
   if (!surumler.length) return <p className="text-[13px] leading-5 text-muted">Güncelleme kanalında listelenen sürüm yok</p>;
   return (
     <ul className="divide-y divide-[var(--admin-divider)]">
-      {surumler.map((s) => {
+      {surumler.map((s, i) => {
         const neden = kapali ?? s.engel;
         const eski = s.denetimler.find((d) => d.kod === 'surum')?.tamam ?? false;
+        const secili = sabitBuild != null && sabitBuild === s.build;
+        const kal = !!onKal && !eski && !secili;
+        const kalNeden = kalKapali ?? s.kalEngel ?? null;
         return (
           <li key={s.build} className="grid gap-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="min-w-0 flex-[1_1_12rem]">
                 <span className="font-semibold text-ink">{s.surum}</span>
                 <span className="text-[13px] text-muted"> · {tarih(s.tarih)}</span>
+                {i === 0 && <span className="text-[13px] text-muted"> · son sürüm</span>}
                 {s.kurulu && <span className="text-[13px] font-medium text-[var(--admin-success)]"> · kurulu</span>}
+                {secili && <span className="text-[13px] font-medium text-[var(--admin-warning)]"> · seçili (sabit)</span>}
                 {bekleyen === s.build && <span className="text-[13px] font-medium text-[var(--admin-info)]"> · dönülüyor</span>}
               </span>
               {eski && (
                 <Button size="sm" variant="secondary" icon={<History className="size-4" />} disabled={!!neden || bekleyen != null} title={neden ?? undefined} onClick={() => onDon(s)}>
                   Bu sürüme dön
+                </Button>
+              )}
+              {kal && (
+                <Button size="sm" variant="secondary" icon={<Pin className="size-4" />} disabled={!!kalNeden || bekleyen != null} title={kalNeden ?? undefined} onClick={() => onKal(s)}>
+                  Bu sürümde kalsın
                 </Button>
               )}
             </div>
@@ -89,6 +137,7 @@ export function SurumSecimi({ surumler, onDon, kapali, bekleyen }: { surumler: S
               </ul>
             )}
             {eski && neden && <p className={cn('text-pretty text-xs leading-4 text-muted')}>Dönülemez: {neden}</p>}
+            {kal && s.kalEngel && <p className="text-pretty text-xs leading-4 text-muted">Seçilemez: {s.kalEngel}</p>}
           </li>
         );
       })}
@@ -96,8 +145,13 @@ export function SurumSecimi({ surumler, onDon, kapali, bekleyen }: { surumler: S
   );
 }
 
-/** Sabitlemenin açıklaması (kasa ve Uzaktan): ne, kim, ne zaman, neden */
-export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean): string {
-  const ne = s.donus ? (donuldu === false ? `${s.surum || s.build} sürümüne dönülüyor` : `${s.surum || s.build} sürümüne dönüldü`) : `Sabit sürüm: ${s.surum || s.build}`;
-  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. Otomatik güncelleme bu sürümde kalır`;
+/**
+ * Sabitlemenin açıklaması (kasa ve Uzaktan): ne, kim, ne zaman, neden. `kuruluBuild` sabitlenen derlemeden eskiyse
+ * ("Bu sürümde kalsın" daha yeni bir sürümü seçti) kasanın o sürüme gün kapalıyken geçeceği yazılır
+ */
+export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: number | null): string {
+  const ileri = !s.donus && kuruluBuild != null && s.build > kuruluBuild;
+  const ne = s.donus ? (donuldu === false ? `${s.surum || s.build} sürümüne dönülüyor` : `${s.surum || s.build} sürümüne dönüldü`) : ileri ? `Seçilen sürüm: ${s.surum || s.build}` : `Sabit sürüm: ${s.surum || s.build}`;
+  const sonu = ileri ? 'Kasa bu sürüme gün kapalıyken geçer ve orada kalır' : 'Otomatik güncelleme bu sürümde kalır';
+  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. ${sonu}`;
 }

@@ -212,6 +212,8 @@ describe('kanalın sürüm listesi (surum-gecmisi.mjs)', () => {
 const KURULU = 1_796_200_000;
 const HEDEF = 1_796_100_000;
 const YENI = 1_796_300_000;
+/** Kurulu ile kanalın son sürümü arasında bir derleme ("Bu sürümde kalsın" ile seçilen) */
+const ARA = 1_796_250_000;
 const SHA0 = 'a'.repeat(64);
 const dirs: string[] = [];
 afterEach(() => {
@@ -222,7 +224,7 @@ function manifest(build: number, zip: Buffer, over: Record<string, any> = {}) {
   return {
     v: 1,
     build,
-    version: build === HEDEF ? '0.4.1' : '0.5.0',
+    version: build === HEDEF ? '0.4.1' : build === ARA ? '0.5.5' : '0.5.0',
     commit: 'abc',
     app: { file: `${UYGULAMA_ZIP_ONEKI}${build}.zip`, sha256: sha(zip), size: zip.length },
     node: { version: '24.22.3', abi: '137', sha256: SHA0 },
@@ -231,7 +233,7 @@ function manifest(build: number, zip: Buffer, over: Record<string, any> = {}) {
   };
 }
 
-async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: boolean; menuKipi?: string; hedefKipleri?: string[] | null; kanal?: number } = {}) {
+async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: boolean; menuKipi?: string; hedefKipleri?: string[] | null; kanal?: number; araKipleri?: string[] | null } = {}) {
   const { zipFiles } = await load('arsiv.mjs');
   const { createUpdater } = await load('guncelle.mjs');
   const base = mkdtempSync(join(tmpdir(), `${YEDEK_DOSYA_ONEKI}donus-`));
@@ -254,9 +256,11 @@ async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: bo
     { name: 'bekci.mjs', data: Buffer.from(`// ${build}`) },
     { name: 'server/index.mjs', data: Buffer.from(`// ${build}`) },
   ]);
-  const zips = new Map([HEDEF, YENI].map((b) => [b, zipOf(b)]));
+  const zips = new Map([HEDEF, ARA, YENI].map((b) => [b, zipOf(b)]));
   const hedefKip = opts.hedefKipleri === null ? {} : { menuKipleri: opts.hedefKipleri ?? ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
-  const liste = { v: 1, surumler: [manifest(KURULU, Buffer.from('k'), { menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1 }), manifest(HEDEF, zips.get(HEDEF)!, hedefKip)] };
+  const araKip = opts.araKipleri === null ? {} : { menuKipleri: opts.araKipleri ?? ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
+  // Kanalın listesi: kurulu, önceki (HEDEF) ve kurulu ile kanalın sonu arasında bir derleme (ARA; "Bu sürümde kalsın")
+  const liste = { v: 1, surumler: [manifest(ARA, zips.get(ARA)!, araKip), manifest(KURULU, Buffer.from('k'), { menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1 }), manifest(HEDEF, zips.get(HEDEF)!, hedefKip)] };
   const kanalBuild = opts.kanal ?? KURULU;
   const gun = { acik: opts.dayOpen ?? false };
   const requests: string[] = [];
@@ -393,6 +397,67 @@ describe('güncelleyici: önceki sürüme dönüş (guncelle.mjs)', () => {
     rmSync(join(t.home, 'guncelleme/sabit.json'));
     await t.updater.check();
     expect(t.kurulu()).toBe(YENI);
+  });
+});
+
+describe('güncelleyici: seçilen (sabitlenen) yeni sürüm (MERKEZ-SURUM)', () => {
+  const secimeSabitle = (t: Awaited<ReturnType<typeof setup>>, build = ARA) => writeFileSync(join(t.home, 'guncelleme/sabit.json'), JSON.stringify({ build, surum: '0.5.5', at: 2_000, kim: 'Patron', neden: '', donus: false }));
+
+  it('saf karar (sabitHedefi): sabit yoksa kanalın sonu; sabit kurulandan yeniyse o derleme (listeden); kurulu ya da eskiyse yerinde', async () => {
+    const { sabitHedefi } = await load('guncelle.mjs');
+    expect(sabitHedefi({ sabit: null, installedBuild: KURULU, manifestBuild: YENI })).toEqual({ build: YENI, liste: false });
+    expect(sabitHedefi({ sabit: { build: ARA }, installedBuild: KURULU, manifestBuild: YENI })).toEqual({ build: ARA, liste: true });
+    expect(sabitHedefi({ sabit: { build: YENI }, installedBuild: KURULU, manifestBuild: YENI })).toEqual({ build: YENI, liste: false });
+    expect(sabitHedefi({ sabit: { build: KURULU }, installedBuild: KURULU, manifestBuild: YENI })).toBeNull();
+    expect(sabitHedefi({ sabit: { build: HEDEF }, installedBuild: KURULU, manifestBuild: YENI })).toBeNull();
+  });
+
+  it('gün kapalıyken seçilen sürüm kurulur, kanalın son sürümü değil; sabitleme kalır', async () => {
+    const t = await setup({ kanal: YENI });
+    t.updater.start();
+    secimeSabitle(t);
+    await t.updater.check();
+    expect(t.kurulu()).toBe(ARA);
+    expect(t.requests).toContain('https://kanal.test/guncelleme/surumler.json');
+    expect(t.requests.some((u) => u.endsWith(`${YENI}.zip`))).toBe(false);
+    expect(t.events).toEqual(['durdur', 'deneme']);
+    expect(t.sabitVar()).toBe(true);
+  });
+
+  it('"Şimdi güncelle" seçilen sürümü kurar ama gün açıkken asla (force yok sayılır); gün kapanınca kurulur', async () => {
+    const t = await setup({ kanal: YENI, dayOpen: true });
+    t.updater.start();
+    secimeSabitle(t);
+    await t.updater.requestNow({ force: true });
+    expect(t.kurulu()).toBe(KURULU);
+    expect(t.events).toEqual([]);
+    expect(t.status()).toMatchObject({ durum: 'bekliyor', yeni: { build: ARA } });
+    t.gun.acik = false;
+    await t.updater.tryInstall();
+    expect(t.kurulu()).toBe(ARA);
+  });
+
+  it('sabit yoksa "Şimdi güncelle" bugünkü gibi kanalın son sürümünü kurar (gün açıkken onaylı force da)', async () => {
+    const t = await setup({ kanal: YENI, dayOpen: true });
+    t.updater.start();
+    await t.updater.requestNow({ force: true });
+    expect(t.kurulu()).toBe(YENI);
+  });
+
+  it('MO-51a: kasanın menü kipini bilmeyen seçilen sürüm kurulmaz; listede olmayan seçilen sürüm de (nedeni durumda)', async () => {
+    const a = await setup({ kanal: YENI, menuKipi: 'panel', araKipleri: null });
+    a.updater.start();
+    secimeSabitle(a);
+    await a.updater.requestNow();
+    expect(a.kurulu()).toBe(KURULU);
+    expect(a.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+    expect(a.status().mesaj).toMatch(/Asil yönetim panelinden alınmasını bilmiyor/);
+    const b = await setup({ kanal: YENI });
+    b.updater.start();
+    secimeSabitle(b, ARA + 1);
+    await b.updater.check();
+    expect(b.kurulu()).toBe(KURULU);
+    expect(b.status().mesaj).toMatch(/listesinde artık yok/);
   });
 });
 

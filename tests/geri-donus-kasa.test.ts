@@ -353,3 +353,91 @@ describe('bekleyen dönüşün süresi ve güncelleyicinin reddi', () => {
     }
   });
 });
+
+describe('"Bu sürümde kalsın" (MERKEZ-SURUM): kasa ve Uzaktan', () => {
+  const YENI = 1_796_300_000;
+  /** Kanalın listesine kurulu sürümden yeni bir derleme eklenir (kurulu sürümün göç düzeyiyle) */
+  const yeniListe = () => {
+    const l = kanalListesi(true) as { surumler: Record<string, unknown>[] };
+    const yeni = { ...l.surumler[0], build: YENI, version: '0.6.0', date: new Date(YENI * 1000).toISOString(), not: 'Sürüm 0.6.0', app: { file: `${UYGULAMA_ZIP_ONEKI}${YENI}.zip`, sha256: 'a'.repeat(64), size: 10 } };
+    return { ...l, surumler: [yeni, ...l.surumler] };
+  };
+  const imzala = (k: Pick<KomutKaydi, 'id' | 'tur' | 'veri' | 'at' | 'kim' | 'kurulum' | 'rol'>) => createHmac('sha256', SECRET).update(imzaMetni(k)).digest('base64url');
+  let seq = 0;
+  async function komut(veri: unknown, at = Date.now(), rol: 'sahip' | 'yonetici' = 'sahip'): Promise<KomutKaydi> {
+    const d = komutDogrula('surum.sabit', veri);
+    if (!d.ok) throw new Error(d.hata);
+    const { identity } = await import('../server/sync/merkez');
+    const base = { id: `k_kal${String(++seq).padStart(4, '0')}abcdefghijklmn`, tur: d.tur, veri: d.veri, at, kim: 'sahip@laffogato.test', kurulum: identity().id, rol };
+    return { ...base, ozet: 'Bu sürümde kalsın', imza: imzala(base) };
+  }
+  async function uygula(k: KomutKaydi): Promise<KomutSonucu> {
+    const { kontrolYaniti } = await import('../server/sync/kontrol');
+    await kontrolYaniti({ durumIste: false, komutlar: [k] });
+    const { getSyncState } = await import('../server/lib/settings');
+    return (getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? []).find((s) => s.id === k.id)!;
+  }
+
+  it('liste her satırda nedeni taşır; yeni sürüm sabitlenir (gün açıkken de: kurulum gün kapalıyken), eski reddedilir, garson yapamaz', async () => {
+    process.env.ASILPOS_STDIN_CONTROL = '1';
+    liste = yeniListe();
+    await unut();
+    const r = await h.ok<{ surumler: { build: number; kalEngel: string | null }[] }>('patron', 'GET', '/admin/guncelleme/surumler');
+    expect(r.surumler.map((s) => [s.build, s.kalEngel === null])).toEqual([
+      [YENI, true],
+      [KURULU, true],
+      [HEDEF, false],
+      [ESKI, false],
+    ]);
+    expect(await h.call('patron', 'POST', '/admin/guncelleme/sabit', { sabit: true, build: HEDEF })).toMatchObject({ status: 409, json: { code: 'sabit_engeli', error: expect.stringMatching(/Bu sürüme dön/) } });
+    expect(await h.call('patron', 'POST', '/admin/guncelleme/sabit', { sabit: true, build: YENI + 5 })).toMatchObject({ status: 404 });
+    expect((await h.call('garson', 'POST', '/admin/guncelleme/sabit', { sabit: true, build: YENI })).status).toBe(403);
+    expect(sabit()).toBeNull();
+    const a = await h.ok<{ sabit: { build: number; donus: boolean } }>('mudur', 'POST', '/admin/guncelleme/sabit', { sabit: true, build: YENI, neden: 'yeni fiş düzeni' });
+    expect(a.sabit).toMatchObject({ build: YENI, surum: '0.6.0', donus: false, neden: 'yeni fiş düzeni' });
+    const audit = await h.ok<{ message: string }[]>('patron', 'GET', '/admin/audit?limit=10');
+    expect(audit.some((x) => x.message.startsWith(`Sürüm seçildi: 0.6.0 (${YENI})`))).toBe(true);
+    // Merkez'e nabızla gider: Merkez'in hedefi seçilen derleme
+    expect((await nabizKaydi()).sabit).toMatchObject({ build: YENI });
+  });
+
+  it('"Şimdi güncelle" seçilen yeni sürümde istenir ama gün açıkken hemen kurulmaz (simdi yok sayılır); seçilen sürüm kuruluysa sabittir', async () => {
+    process.env.ASILPOS_STDIN_CONTROL = '1';
+    rmSync(istekFile(), { force: true });
+    const acik = await h.call('patron', 'GET', '/admin/guncelleme');
+    expect(acik.json).toMatchObject({ dayOpen: true, sabit: { build: YENI } });
+    await h.ok('patron', 'POST', '/admin/guncelleme', { simdi: true });
+    expect(istek()).toMatchObject({ simdi: false });
+    // Kasadaki güncelleme teklifi seçilen sürümde "Şimdi" sormaz (gün kapanınca kurulur)
+    const dir = join(dataDir(), 'guncelleme');
+    writeFileSync(join(dir, 'durum.json'), JSON.stringify({ durum: 'bekliyor', mesaj: 'Yeni sürüm indirildi; gün kapalıyken kurulacak', yeni: { surum: '0.6.0', build: YENI } }));
+    try {
+      expect((await h.ok<{ yeni: unknown }>('patron', 'GET', '/admin/guncelleme/teklif')).yeni).toBeNull();
+      expect(await h.call('patron', 'POST', '/admin/guncelleme/secim', { secim: 'simdi' })).toMatchObject({ status: 409, json: { code: 'no_update' } });
+    } finally {
+      rmSync(join(dir, 'durum.json'), { force: true });
+    }
+    rmSync(istekFile(), { force: true });
+    // Kurulu sürüm sabitse güncellenecek bir şey yok: eskisi gibi 409
+    await h.ok('patron', 'POST', '/admin/guncelleme/sabit', { sabit: true, build: KURULU });
+    expect(await h.call('patron', 'POST', '/admin/guncelleme', {})).toMatchObject({ status: 409, json: { code: 'sabit' } });
+    await h.ok('patron', 'POST', '/admin/guncelleme/sabit', { sabit: false });
+  });
+
+  it('Uzaktan surum.sabit: eskimiş ve yöneticinin isteği reddedilir; taze sahip isteği kasanın ucundan sabitler', async () => {
+    process.env.ASILPOS_STDIN_CONTROL = '1';
+    liste = yeniListe();
+    await unut();
+    expect(komutDogrula('surum.sabit', { build: YENI, surum: '0.6.0' })).toEqual({ ok: true, tur: 'surum.sabit', veri: { build: YENI, surum: '0.6.0', neden: '' } });
+    expect(komutDogrula('surum.sabit', { build: 5 }).ok).toBe(false);
+    expect(await uygula(await komut({ build: YENI, surum: '0.6.0' }, Date.now() - 31 * 60_000))).toMatchObject({ durum: 'reddedildi', mesaj: expect.stringMatching(/eskidi/) });
+    expect(await uygula(await komut({ build: YENI, surum: '0.6.0' }, Date.now(), 'yonetici'))).toMatchObject({ durum: 'reddedildi', mesaj: 'Sürüm seçimini uzaktan yalnız sahip yapar' });
+    expect(await uygula(await komut({ build: HEDEF, surum: '0.4.1' }))).toMatchObject({ durum: 'reddedildi', mesaj: expect.stringMatching(/kurulu sürümden eski/) });
+    expect(sabit()).toBeNull();
+    const ok = await uygula(await komut({ build: YENI, surum: '0.6.0', neden: 'Merkez’den' }));
+    expect(ok.durum).toBe('uygulandi');
+    expect(sabit()).toMatchObject({ build: YENI, donus: false, kim: 'Uzaktan (sahip@laffogato.test)' });
+    await h.ok('patron', 'POST', '/admin/guncelleme/sabit', { sabit: false });
+    expect(sabit()).toBeNull();
+  });
+});

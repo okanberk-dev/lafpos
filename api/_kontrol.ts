@@ -495,7 +495,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -515,6 +515,17 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
       const engel = donusEngeli(hedef.denetimler);
       if (engel) return fail(409, engel, 'donus_engeli');
+    }
+    // "Bu sürümde kalsın" (GERİ1): dönüşle aynı kapı (kasa bağlıyken, kanalın listesinde); eski sürüme bu yoldan inilmez,
+    // menünün kaynağını bilmeyen yeni sürüm sabitlenmez (kasa yeniden denetler)
+    if (d.tur === 'surum.sabit') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: sürüm seçimi yalnız kasa bağlıyken yapılır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      const kayit = { ...(parse<Record<string, unknown>>(rawKurulum) ?? {}), ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) };
+      const bilgi = uzaktanSurumBilgisi((await deps.surumListesi?.().catch(() => null)) ?? null, kayit);
+      if (bilgi.hata) return fail(503, `${bilgi.hata}; biraz sonra yeniden deneyin`, 'no_release');
+      const hedef = bilgi.surumler.find((x) => x.build === (d.veri as { build: number }).build);
+      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
+      if (hedef.kalEngel) return fail(409, hedef.kalEngel, 'sabit_engeli');
     }
   }
 
@@ -751,7 +762,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.8.1';
+export const DEMO_SURUM = '0.10.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

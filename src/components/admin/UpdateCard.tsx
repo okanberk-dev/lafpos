@@ -12,7 +12,7 @@ import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
 import type { Sabitleme } from '@shared/surum-donusu';
-import { donusOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
+import { donusOnayi, kalmaOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 
 type UpdateState = 'guncel' | 'indiriliyor' | 'bekliyor' | 'kuruluyor' | 'geri-dondu' | 'hata' | 'kapali';
 interface UpdateData {
@@ -114,6 +114,21 @@ export function UpdateCard() {
     }
   };
 
+  // "Bu sürümde kalsın" (listeden kurulu ya da daha yeni sürüm): sabitlenir; daha yenisine gün kapalıyken geçilir
+  const kal = async (s: SurumSecenegi) => {
+    if (donuluyor || !(await kalmaOnayi(s, 'Bu kasa'))) return;
+    setDonuluyor(true);
+    try {
+      qc.setQueryData(['admin', 'guncelleme'], await post<UpdateData>('/admin/guncelleme/sabit', { sabit: true, build: s.build }));
+      toast.ok(s.kurulu ? 'Sürüm sabitlendi' : `${s.surum} seçildi; kasa bu sürüme gün kapalıyken geçer`);
+      void liste.refetch();
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setDonuluyor(false);
+    }
+  };
+
   const sabitle = async (sabit: boolean) => {
     if (sending) return;
     if (!sabit) {
@@ -145,10 +160,13 @@ export function UpdateCard() {
     }
   };
 
+  // Seçilen sürüm kurulu sürümden yeni ("Bu sürümde kalsın"): "Şimdi güncelle" o sürümü kurar (son sürümü değil), gün
+  // açıkken asla (gün sonunda)
+  const sabitIleri = !!d?.sabit && d.installed.build != null && d.sabit.build > d.installed.build;
   const request = async () => {
     if (!d || sending) return;
     let simdi = false;
-    if (d.dayOpen && me?.role === 'patron') {
+    if (d.dayOpen && me?.role === 'patron' && !sabitIleri) {
       simdi = await confirmDialog({
         title: 'Gün açık: şimdi mi güncellensin',
         body: 'Yeni sürüm varsa hemen kurulur: AsilPOS bir dakika kadar kapanır, tabletler bekler, açık adisyonlar kaybolmaz. Vazgeçerseniz gün sonundan sonra kendiliğinden kurulur',
@@ -161,7 +179,13 @@ export function UpdateCard() {
     try {
       const next = await post<UpdateData>('/admin/guncelleme', { simdi });
       qc.setQueryData(['admin', 'guncelleme'], next);
-      toast.ok(next.dayOpen && !simdi ? 'Yeni sürüm denetleniyor; varsa gün sonunda kurulur' : 'Yeni sürüm denetleniyor; varsa hemen kurulur');
+      toast.ok(
+        sabitIleri
+          ? `Seçilen sürüm ${d.sabit?.surum || d.sabit?.build} ${next.dayOpen ? 'gün sonunda kurulur' : 'kuruluyor'}`
+          : next.dayOpen && !simdi
+            ? 'Yeni sürüm denetleniyor; varsa gün sonunda kurulur'
+            : 'Yeni sürüm denetleniyor; varsa hemen kurulur',
+      );
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -208,7 +232,7 @@ export function UpdateCard() {
                 </DefRow>
               )}
               <DefRow label="Son denetim">{at(st.sonBasariliKontrol) ?? 'Henüz yok'}</DefRow>
-              {d.sabit && <DefRow label="Sabit sürüm">{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build)}</DefRow>}
+              {d.sabit && <DefRow label={sabitIleri ? 'Seçilen sürüm' : 'Sabit sürüm'}>{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build, d.installed.build)}</DefRow>}
               {st.sonKurulum && <DefRow label="Son güncelleme">{at(st.sonKurulum)}</DefRow>}
               {st.kurulumUyari && <Notice tone="warn">{st.kurulumUyari}</Notice>}
               {st.sonHata && (
@@ -236,12 +260,20 @@ export function UpdateCard() {
           )}
           {d.canRequest && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>button]:grow">
-              <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={sending} disabled={working(d) || st?.durum === 'kuruluyor' || !!d.sabit} title={d.sabit ? 'Sürüm sabit: önce sabitlemeyi kaldırın' : undefined} onClick={() => void request()}>
+              <Button
+                variant="primary"
+                icon={<RefreshCw className="size-4" />}
+                loading={sending}
+                disabled={working(d) || st?.durum === 'kuruluyor' || (!!d.sabit && !sabitIleri)}
+                title={d.sabit && !sabitIleri ? 'Sürüm sabit: önce sabitlemeyi kaldırın' : undefined}
+                onClick={() => void request()}
+              >
                 Şimdi güncelle
               </Button>
+              {/* Sürüm seç: kanalın son 10 sürümü; eskisine dön ya da kurulu ya da yeni bir sürümde kal (GERİ1) */}
               {yonetir && (
-                <Button variant="secondary" icon={<History className="size-4" />} aria-expanded={listeAcik} disabled={st?.durum === 'kuruluyor'} onClick={() => setListeAcik((v) => !v)}>
-                  Önceki sürüme dön
+                <Button variant="secondary" icon={<History className="size-4" />} aria-expanded={listeAcik} aria-controls="surum-secimi" disabled={st?.durum === 'kuruluyor'} onClick={() => setListeAcik((v) => !v)}>
+                  Sürüm seç
                 </Button>
               )}
               {yonetir &&
@@ -258,16 +290,25 @@ export function UpdateCard() {
             </div>
           )}
           {d.canRequest && yonetir && listeAcik && (
-            <div className="mt-4 border-t border-[var(--admin-divider)] pt-4">
+            <div id="surum-secimi" className="mt-4 border-t border-[var(--admin-divider)] pt-4">
               <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">
-                Güncelleme kanalındaki son sürümler. Dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm sabitlenir
+                Güncelleme kanalındaki son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm sabitlenir.
+                “Bu sürümde kalsın” kurulu ya da daha yeni bir sürümü sabitler: kasa ona gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır
               </p>
               {liste.isPending ? (
                 <Skeleton className="h-24" />
               ) : liste.isError ? (
                 <ErrorState compact title="Sürüm listesi alınamadı" error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} />
               ) : liste.data ? (
-                <SurumSecimi surumler={liste.data.surumler} onDon={(s) => void don(s)} kapali={donuluyor ? 'Dönüş gönderiliyor' : null} bekleyen={liste.data.bekleyen?.build ?? null} />
+                <SurumSecimi
+                  surumler={liste.data.surumler}
+                  onDon={(s) => void don(s)}
+                  kapali={donuluyor ? 'Gönderiliyor' : null}
+                  bekleyen={liste.data.bekleyen?.build ?? null}
+                  onKal={(s) => void kal(s)}
+                  kalKapali={donuluyor ? 'Gönderiliyor' : null}
+                  sabitBuild={liste.data.sabit?.build ?? null}
+                />
               ) : null}
             </div>
           )}
