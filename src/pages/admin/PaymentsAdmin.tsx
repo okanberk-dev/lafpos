@@ -8,6 +8,7 @@ import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_Y
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field';
+import { Terim } from '@/components/ui/Terim';
 import { ErrorState } from '@/components/ui/misc';
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -193,7 +194,7 @@ export default function PaymentsAdmin() {
     <>
       <PageHeader
         title="Ödeme türleri"
-        description="Her tür, Asil yönetim panelinin Kasa raporunda bir alana ve varsa komisyon kanalına bağlanır"
+        description={<>Her tür, Asil yönetim panelinin Kasa raporunda bir alana ve varsa <Terim ad="komisyon kanalı">komisyon kanalına</Terim> bağlanır</>}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>
             Tür ekle

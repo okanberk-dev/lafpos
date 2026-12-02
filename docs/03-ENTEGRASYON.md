@@ -2028,7 +2028,7 @@ Kip şubenin panel ayarıdır (`site`, `karma`, `panel`). Kasa onu bağlantı so
 | --- | --- |
 | `site` (varsayılan) | Bugünkü gibi: ürünler siteden (site bağı yoksa kasadan). Menü ucuna **hiç istek gitmez** |
 | `karma` (geçiş dönemi) | Site eşitlemesi aynen sürer. Panel eşitlemesi yalnız siteye bağlı **olmayan** kalemleri (`siteMenuId` boş) yönetir |
-| `panel` | **Kendiliğinden uygulanmaz.** Panel bu kipi isteyince kasa `karma`da kalır; geçiş yalnız yetkili kullanıcının "Panele geç" düğmesiyle (§4f). Geçtikten sonra ürün, ad, fiyat ve KDV yalnız panelden; site eşitlemesi daralır (§4f) |
+| `panel` | **Kendiliğinden uygulanmaz.** Panel bu kipi isteyince kasa `karma`da kalır; geçiş yalnız yetkili kullanıcının "Menüyü tamamen panelden al" düğmesiyle (§4f). Geçtikten sonra ürün, ad, fiyat ve KDV yalnız panelden; site eşitlemesi daralır (§4f) |
 
 - **Kip yalnız panelin açıkça söylediği, tanınan değerle değişir.** Bağlantı yanıtında `menu` alanının olmaması (eski ya
   da geri alınmış panel), tanınmayan değer ve menü ucunun 404'ü kipi oynatmaz. `menu` alanı gelmeyen kasa menü ucuna
@@ -2208,7 +2208,15 @@ Tasarım lafmaliyet `docs/planlar/kasa-menu-panelden.md` §5.2 (yeniden etiketle
 raporu), §5.4 (site bağlantısından kalanlar), §11.1 K4. Kod: `server/sync/panel-menu.ts` (`gecisPlani`,
 `panelGecisiDene`, `paneleGec`, `menuyuSitedenAl`, ters etiketleme), `server/sync/laffogato-menu.ts`
 (`panelKipiSiteEsitlemesi`), uçlar `server/routes/sync.ts`, ekran Yönetim › Site ve Asil paneli › "Asil yönetim paneli ·
-menü" › "Panele geçiş".
+menü" › "Menüyü panelden alma".
+
+**Ekranda görünen adlar (TERİM-1, 0.11.0).** Kasanın ve AsilPOS Uzaktan'ın görünen metni Asil yönetim panelinin sade
+sözcükleriyle aynıdır (`shared/terimler.ts`; panelin `src/lib/terimler.ts`'iyle eşleşen satırlar `PANELLE_AYNI`): kip
+`karma` ekranda hep "Geçiş dönemi" yazılır; düğmeler "Menüyü panelden almayı dene" (eski ad "Panele geçişi dene"), "Menüyü tamamen
+panelden al" (eski ad "Panele geç") ve "Menüyü yine siteden al" (eski ad "Menüyü yeniden siteden al"), bölüm başlığı "Menüyü
+panelden alma" (eski ad "Panele geçiş"). Yalnız görünen metindir: kip değerleri (`site`, `karma`, `panel`), kayıt
+değerleri, uç adları (`/api/sync/panel-menu/gecis`, `…/gecis/dene`, `…/geri`) ve panel ile Uzaktan sözleşmesi aynen. Aşağıda
+düğmeler eski adlarıyla (başlıklarda) ve yeni adlarıyla (tırnakta) geçer.
 
 **Kasa `panel` kipine kendiliğinden geçmez.** Bağlantı sorusu, menü ucu, gün kapanışı ya da güncelleme kipi `panel`
 yapmaz; geçiş yalnız yetkili kullanıcının (`senkron.yonet`: patron ve yönetici) düğmesiyle ve sahibin bildirdiği saatte
@@ -2237,7 +2245,7 @@ kategori, seçenek, kip ya da denetim kaydı yazılmaz**; yalnız son rapor `syn
 Genel engeller (satırsız): panelin kipi `site`, liste tam gelmedi (`complete: false`), kalem eksik ya da bozuk geldi.
 Geçiş döneminde panelden açılmış ürünler "zaten panelden" diye yalnız sayılır.
 
-Eski site ürününü ayırmak için rapor (ve "Panele geç") sitenin imzalı menüsünü bir kez okur (`GET /api/panel/menu`,
+Eski site ürününü ayırmak için rapor (ve "Menüyü tamamen panelden al") sitenin imzalı menüsünü bir kez okur (`GET /api/panel/menu`,
 §2.1; düğmeyle, otomatik istek değil). Site bağlı değilse, anahtarı yoksa ya da okuma başarısızsa kasada kapalı duran her
 eşleşmeyen site ürünü engelleyen satır olur (nedeniyle); satıştaki ürünün kuralı okumaya bakmaz. Boş liste ya da
 kısmen bozuk okuma (kimliği ya da Satışta bilgisi okunamayan kalem) da okunamadı sayılır (K4b): listede görünmeyen
@@ -2280,7 +2288,7 @@ karşılaştırır).
   okuma yalnız Satışta / Tükendi ve Tükendi kilidi için (site kimliği olan `panel` ürünlerine, `site_menu_id` ile). Ürün
   açılmaz; ad, fiyat, boy, KDV, görsel ve kategori yazılmaz; CDN bayatlığı yeniden eşitleme istemez. Aralıklar aynı.
   Karar kayıttaki kipten (`panelMenuKaydiKipi`): panel bağlantısı kalksa da (şube seçimi boşaldı, anahtar silindi)
-  site eşitlemesi dar kalır; durum kartı sorunu söyler ve "Menüyü yeniden siteden al" bağlantısız da çalışır.
+  site eşitlemesi dar kalır; durum kartı sorunu söyler ve "Menüyü yine siteden al" bağlantısız da çalışır.
 - Online sipariş, Tükendi yazımı, masa QR'ı, karaoke ve gün sonu satırı bugünkü yollarından, `site_menu_id` ile (K1).
 - Kasada ve Uzaktan'da panelden gelen ürünün adı ve fiyatı kilitli (§4e); Tükendi ve Gizle serbest. Panel bağlantısı
   kopsa da (şube seçimi boşaldı, anahtar silindi) kayıttaki kip `panel` kaldıkça kilitli (K4b): bağlantı dönünce panel
@@ -2299,16 +2307,16 @@ geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yö
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
-| Kasada "Menüyü yeniden siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet`) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
+| Kasada "Menüyü yine siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet`) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
 | Panelde kip `karma` | Gün kapanınca (bekleyen kip kalıbı) | `<önek>menu-kaynagi-oncesi-<an>.db`; alınamazsa dönülmez, gün kapalıyken yeniden denenir |
 | Panelde kip `site` | Hemen; kip `site` | Yok (veri silinmez) |
 
 **Yetki (tasarımdan sapma, sahibin kararı bekleniyor):** tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu
-sürümde "Panele geç" ve "Menüyü yeniden siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
+sürümde "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
 onay penceresine bağlıdır, ayrı patron PIN adımı yok (KALANLAR).
 
 Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez: yeniden geçmek için yine
-"Panele geç". Denetim kaydı `menu.kaynak` ("… (Asil yönetim panelinden geri dönüş, Patron). N ürün yeniden siteden
+"Menüyü tamamen panelden al". Denetim kaydı `menu.kaynak` ("… (Asil yönetim panelinden geri dönüş, Patron). N ürün yeniden siteden
 eşitlenecek …"); durum kartında "Geçiş dönemine dönüldü".
 
 **Yedekten geri yükleme** (son çare; ters etiketleme yetmezse): adlı yedekler kasa bilgisayarında
@@ -2320,7 +2328,7 @@ aynı işi bulut yedeğiyle yapar.
 
 **Sürüm uyumu:** kip `panel`deyken kasa bu sürümden eski bir sürüme dönerse eski sürüm `panel` kaynaklı ürünleri yerel
 ürün gibi görür (satış sürer, eşitleme durur); K1 ve sonrası site eşitlemesi kimliği taşıyan ürün varken ikiz açmaz. Yine de
-**geri dönüşten önce kip `karma`ya alınır** ("Menüyü yeniden siteden al"). 0.4.1'den (MO-51a) beri güncelleyici, Merkez ve
+**geri dönüşten önce kip `karma`ya alınır** ("Menüyü yine siteden al"). 0.4.1'den (MO-51a) beri güncelleyici, Merkez ve
 kurulum dosyaları bunu kendileri de denetler: aşağıda.
 
 ### Menü kipini bilmeyen sürüme inilmez (MO-51a, 1 Aralık 2026)
@@ -2415,7 +2423,7 @@ dönüşü bilen güncelleyici, 0.5.0 ve sonrası).
 | Önceki sürüm | Hedef kurulu derlemeden eski | "Bu sürüm zaten kurulu", "kurulu sürümden yeni", derlemesi bilinmeyen sunucu (git) |
 | Gün kapalı | Açık gün yok | "Kasada gün açık: dönüş gün sonundan sonra yapılır" (canlı şubede plansız kesinti yok); banka gün sonu sürerken de ret |
 | Veritabanı uyumu | Veritabanının son göçü (`__drizzle_migrations.created_at`) hedefin bildiğinden yeni değil ya da aradaki göçlerin hepsi ileri uyumlu | Geri alınamaz göçün adı ve nedeni; düzey bilinmiyorsa ya da veritabanının son göçü listede yoksa da ret |
-| Menünün kaynağı | Kip `site` ya da hedef kasanın kipini (seviyesiyle) biliyor (§4f `bilinmeyenKipler`) | Ret ve yol: önce kasada "Menüyü yeniden siteden al" ya da panelde kip `site`, sonra yeniden dene |
+| Menünün kaynağı | Kip `site` ya da hedef kasanın kipini (seviyesiyle) biliyor (§4f `bilinmeyenKipler`) | Ret ve yol: önce kasada "Menüyü yine siteden al" ya da panelde menünün kaynağını siteye almak (kip `site`), sonra yeniden dene |
 | Sürüm sabitlenir | Hedef sabitlemeyi biliyor ya da kasa Merkez'e bağlı | Ret: dönülen eski sürüm ertesi gün yine yeni sürüme çıkardı |
 
 **İleri uyumlu göç** (`gocUyumu`; kanal `gocler`'e yazar): yalnız ekleme: `CREATE TABLE`, `CREATE INDEX`, boş bırakılabilir ya
@@ -2426,7 +2434,7 @@ dönülmez. Bugünkü 29 göçün hepsi ileri uyumludur (test denetler; uyumsuz 
 sürümün drizzle göçleyicisi veritabanındaki daha yeni göçü görünce hiçbir şey uygulamaz; yeni tablo ve sütunları yok sayar.
 
 **Menü kipinde neden ret:** kipi kendiliğinden `site`ye almak menünün kaynağını değiştirir (ürün, ad, fiyat); bu panelin ve
-kasadaki yedekli "Menüyü yeniden siteden al"ın (§4f, K4 geri dönüş yolu) kararıdır, sürüm dönüşünün yan etkisi olamaz.
+kasadaki yedekli "Menüyü yine siteden al"ın (§4f, K4 geri dönüş yolu) kararıdır, sürüm dönüşünün yan etkisi olamaz.
 Güvenli olan reddetmek ve yolu yazmaktır.
 
 **Kasada:** Yönetim › Ayarlar ve yedek › Sürüm ve güncelleme › "Sürüm seç" (2 Aralık 2026'ya dek adı "Önceki sürüme dön";
@@ -2521,7 +2529,7 @@ Merkez penceresinde kim görür, `kalmaEngeli`, Merkez'in seçilen sürümü ist
 | İş | Sıklık | Neon'a etkisi |
 | --- | --- | --- |
 | Herkese açık menü (`?branch=<şube>`) | gün açıkken 15 dk (ETag); gece yok; gün açılınca ve kendi Satışta yazımından sonra bir kez; `menu` işareti değişince gün açıkken en sık 60 sn, sonda tek eşitleme, işarete bağlı adresle (`&m=<işaret>`, ETag'siz, işaret başına bir kez), gece yok (gün açılınca bir kez ETag'siz, son işaretle); CDN bayatsa (yeni ürün dahil) 2 dk sonra bir kez, aynı kalemler için bir kez; şubenin fiyat anında bir kez ETag'siz (§2.1 "Şube fiyatı"); kasa yeniden başlayınca ilk eşitleme bir kez ETag'siz; panele geçişten geri dönüşte (ters etiketleme, §4f) gün açıkken bir kez ETag'siz, gece yok (gün açılınca bir kez); elle (`&m=<zaman>`) | CDN ıskasında okuma (uyanma); işarete bağlı adres her zaman ıska ama veritabanı o yazımla uyanık |
-| İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Panele geçişi dene" ve "Panele geç" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
+| İmzalı menü okuma | senkronda (herkese açık menü değişince, `menu` işareti değişince: gün açıkken en sık 60 sn, gece yok) ve elle; şubenin fiyat anında bir kez (gün açıkken, zorunlu eşitlemeler arası en az 60 sn; gece geçtiyse gün açılınca; okunamazsa 15 dk'lık yoklamada yeniden); kasa yeniden başlayınca bir kez; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" düğmesinde birer kez (§4f; otomatik değil); panele geçişten geri dönüşte gün açıkken bir kez, gece dönüldüyse gün açılınca | küçük okuma |
 | Sipariş sürüm sinyali | gün açıkken 20 sn, gece en sık 3 dk; hiç iş günü yokken hiç; "Online siparişleri çek" kapalıyken yalnız karaoke için (gün açıkken ve planda oda varken), menü eşitlemesi için (gün açıkken) ve kasa menüyü panelden alıyorsa (`karma`, `panel`; gün açıkken) panel işareti için | genel işaret yerinde durdukça yok (veri önbelleği); bir yazımdan sonra şubenin özeti için bir okuma |
 | Online sipariş okuma (masa çağrıları dahil; kasanın şubesinin, §2 "Şube") | sinyal değişince + gün açılınca bir kez + gün açıkken 15 dk'da bir güvenlik + elle (en sık 30 sn); sinyal yoksa 5 dk | küçük okuma |
 | Menüyü yenile (§2.2) | kullanıcı işlemi; sunucuda bütün kullanıcılar için en sık 30 sn; herkese açık menü ETag'siz ve zamana bağlı adresle, imzalı okuma ve (`karma`da ve `panel`de) panelin menü ucu birer kez; gün kapalıyken de | CDN ıskası, küçük okuma |
@@ -2530,7 +2538,7 @@ Merkez penceresinde kim görür, `kalmaEngeli`, Merkez'in seçilen sürümü ist
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
-| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Panele geçişi dene" ve "Panele geç" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
+| Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` alan gün günde bir | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |

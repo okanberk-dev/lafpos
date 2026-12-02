@@ -83,7 +83,7 @@ describe('dönüşün denetimleri (shared/surum-donusu.ts)', () => {
   it("menü kipi: kasa menüyü panelden alıyorsa o kipi bilmeyen sürüme dönülmez (kip kendiliğinden 'site'ye alınmaz)", () => {
     const panel = kasa({ gerekenKipler: ['panel'], menuKipSeviyesi: 1 });
     expect(kod(hedef({ menuKipleri: null, menuKipSeviyesi: 0 }), panel)).toBe('kip');
-    expect(engel(hedef({ menuKipleri: ['site', 'karma'] }), panel)).toMatch(/Menüyü yeniden siteden al/);
+    expect(engel(hedef({ menuKipleri: ['site', 'karma'] }), panel)).toMatch(/Menüyü yine siteden al/);
     // Kip seviyesi kasadakinden düşük (kipi değiştiren PR geri alınmış)
     expect(kod(hedef({ menuKipSeviyesi: 0 }), panel)).toBe('kip');
     // Kip site iken her sürüm

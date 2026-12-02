@@ -5,6 +5,7 @@ import { fmtDateLong, fmtDateTime } from '@shared/time';
 import { Badge, Card, DefRow, type Tone } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
+import { Terim } from '@/components/ui/Terim';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -292,7 +293,7 @@ export function UpdateCard() {
           {d.canRequest && yonetir && listeAcik && (
             <div id="surum-secimi" className="mt-4 border-t border-[var(--admin-divider)] pt-4">
               <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">
-                Güncelleme kanalındaki son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm sabitlenir.
+                <Terim ad="güncelleme kanalı">Güncelleme kanalındaki</Terim> son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm <Terim ad="sürüm sabitleme">sabitlenir</Terim>.
                 “Bu sürümde kalsın” kurulu ya da daha yeni bir sürümü sabitler: kasa ona gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır
               </p>
               {liste.isPending ? (

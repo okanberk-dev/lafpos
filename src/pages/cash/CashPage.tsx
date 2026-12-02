@@ -9,6 +9,7 @@ import type { BusinessDayDTO, ShiftCountDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
+import { Terim } from '@/components/ui/Terim';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageLoading } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -673,7 +674,7 @@ export default function CashPage() {
             </ZView>
           ) : (
             <>
-              <Notice tone="info" icon={<EyeOff />} title="Kör kasa">
+              <Notice tone="info" icon={<EyeOff />} title={<Terim ad="kör kasa">Kör kasa</Terim>}>
                 Ara rapor ve beklenen nakit bu rolde gizli. Gün sonunda çekmeceyi sayıp girin; farkı yönetici görür
               </Notice>
               <CashActivity movements={movements} counts={shiftCounts} />

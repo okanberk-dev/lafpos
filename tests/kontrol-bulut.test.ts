@@ -832,7 +832,7 @@ describe('uzaktan gün sonu ve güncelleme', () => {
     const once = { guncelleIstek: kurulum().guncelleIstek, hedef: kurulum().hedef };
     const sent = await komut(sahip, 'gun.sonu', { not: '' }, { guncelle: true });
     expect(sent.status).toBe(200);
-    expect(sent.body.guncelleme).toEqual({ sonuc: 'kip', not: expect.stringMatching(/^Kanalın son sürümü 0\.5\.0 menünün Asil yönetim panelinden alınmasını bilmiyor; .*gönderilmez/) });
+    expect(sent.body.guncelleme).toEqual({ sonuc: 'kip', not: expect.stringMatching(/^Son sürüm 0\.5\.0 menünün Asil yönetim panelinden alınmasını bilmiyor; .*gönderilmez/) });
     expect(Object.keys(queueOf())).toHaveLength(1);
     // Güncelleme kaydına dokunulmaz (istek ve hedef yazılmaz)
     expect({ guncelleIstek: kurulum().guncelleIstek, hedef: kurulum().hedef }).toEqual(once);

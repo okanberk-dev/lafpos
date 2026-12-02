@@ -18,6 +18,7 @@ import { printNow, ZReceipt } from '@/lib/print';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { signedTL } from './CashCount';
+import { Terim } from '@/components/ui/Terim';
 
 /** lafmaliyet Kasa raporu formundaki etiketler (aynı sırayla) */
 const LAF_FIELDS: [string, string][] = [
@@ -245,7 +246,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
           <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-3 text-sm min-[480px]:grid-cols-2 lg:grid-cols-3">
             {LAF_FIELDS.map(([k, label]) => (
               <div key={k} className="flex justify-between gap-2 border-b border-dashed border-line py-1">
-                <span className="text-muted">{label}</span>
+                <span className="text-muted">{k === 'z_no' ? <Terim ad="z no">{label}</Terim> : label}</span>
                 <span className="tabular font-medium">{fmtLaf(lafmaliyet[k]) || '—'}</span>
               </div>
             ))}

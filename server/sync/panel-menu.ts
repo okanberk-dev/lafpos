@@ -40,7 +40,7 @@ import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
  *   değer ve 404 kipi oynatmaz. `karma`ya geçiş gün kapalıyken ve adlı yedekten sonra; `site`ye dönüş hemen (yalnız
  *   istekler durur, ürün yazılmaz).
  * - **`panel` kipi (geçiş, docs/03-ENTEGRASYON.md §4f):** kasa ona KENDİLİĞİNDEN geçmez. Panel o kipi isteyince yetkili
- *   kullanıcı "Panele geçişi dene" (`panelGecisiDene`: hiçbir ürün yazmayan rapor) ve "Panele geç" (`paneleGec`: gün
+ *   kullanıcı "Menüyü panelden almayı dene" (`panelGecisiDene`: hiçbir ürün yazmayan rapor) ve "Menüyü tamamen panelden al" (`paneleGec`: gün
  *   kapalıyken, engelleyen satır yokken, yedekten sonra tek işlemde yeniden etiketleme) der. Geri dönüş (`panel` →
  *   `karma`) ters etiketlemedir: panel `karma` derse gün kapanınca yedekle, `site` derse hemen; kasada "Menüyü yeniden
  *   siteden al" (`menuyuSitedenAl`) hemen. Satır silinmez, ürün kimliği değişmez: adisyon kalemleri ve Z aynı kalır.
@@ -112,7 +112,7 @@ interface Durum {
   eksik?: string[];
   /** Şubenin sıradaki fiyat anı, kasanın saatiyle (ms; pay dahil) */
   nextPriceAt?: number | null;
-  /** Son "Panele geçişi dene" raporu */
+  /** Son "Menüyü panelden almayı dene" raporu */
   rapor?: GecisRaporu | null;
   /** Son geçiş ya da geri dönüş */
   gecis?: GecisKaydi | null;
@@ -736,7 +736,7 @@ export async function siteyiYenidenAl(now: number): Promise<'yok' | 'gun-acilinc
 
 /**
  * Panelin söylediği kipten kasanın yapacağı: `site` hemen (kasa `panel`deyse ters etiketlemeyle), `karma` gün kapanınca
- * (bekletilir; `panel`den dönüş ters etiketlemedir). `panel` kendiliğinden UYGULANMAZ: yetkili kullanıcı "Panele geç"er;
+ * (bekletilir; `panel`den dönüş ters etiketlemedir). `panel` kendiliğinden UYGULANMAZ: yetkili kullanıcı "Menüyü tamamen panelden al"ar;
  * kasa zaten `panel`deyken panel yeniden `panel` derse bekleyen dönüş düşer
  */
 function kipKarari(d: Durum, istenen: MenuKipi | null, now: number): Partial<Durum> {
@@ -1496,7 +1496,7 @@ function gecisOnkosulu(d: Durum): string {
 }
 
 /**
- * "Panele geçişi dene" (kuru çalıştırma, tasarım §5.3): panelin listesinin tamamını çeker, kasanın ürünleriyle
+ * "Menüyü panelden almayı dene" (kuru çalıştırma, tasarım §5.3): panelin listesinin tamamını çeker, kasanın ürünleriyle
  * karşılaştırır ve raporu döner. HİÇBİR ÜRÜNÜ, KATEGORİYİ YA DA KİPİ YAZMAZ; yalnız son rapor durum kaydına girer
  * (kart göstersin) ve özeti panele gider (uç yokken yalnız kasada). Kasa geçiş dönemindeyken (`karma`) çalışır
  */
@@ -1520,7 +1520,7 @@ export interface GecisSecenekleri extends PanelMenuSecenekleri {
 }
 
 /**
- * "Panele geç" (tasarım §5.1–5.2): yalnız yetkili kullanıcının düğmesiyle; kasa KENDİLİĞİNDEN geçmez. Önkoşullar: kasa
+ * "Menüyü tamamen panelden al" (tasarım §5.1–5.2): yalnız yetkili kullanıcının düğmesiyle; kasa KENDİLİĞİNDEN geçmez. Önkoşullar: kasa
  * geçiş döneminde (`karma`), panel bu şubede `panel` kipini istiyor, gün kapalı. Panelin listesinin tamamı çekilir ve
  * rapor yeniden çıkarılır; engelleyen satır varsa hiçbir şey yazılmaz (409, rapor yanıtta). Sonra adlı yedek
  * (`<önek>panele-gecis-oncesi-<an>.db`; alınamazsa geçiş yok) ve TEK İŞLEMDE: rapor ürünlerin son hâliyle yeniden
@@ -1612,7 +1612,7 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
 }
 
 /**
- * "Menüyü yeniden siteden al" (kasada acil geri dönüş, tasarım §5.2): kasa `panel`deyken hemen (gün açıkken de; etiket
+ * "Menüyü yine siteden al" (kasada acil geri dönüş, tasarım §5.2): kasa `panel`deyken hemen (gün açıkken de; etiket
  * değişikliği açık adisyonu etkilemez) ters etiketleme ve kip `karma`. Önce adlı yedek denenir; alınamazsa da dönülür
  * (geri dönüş güvenli yöndür, satır silmez). Panel `panel` demeye devam etse de kasa kendiliğinden yeniden geçmez
  */
@@ -1660,7 +1660,7 @@ export function panelMenuDurumu(): PanelMenuDurumu {
     kipHata: bilinmeyen
       ? `Menünün kaynağı bu sürümün tanımadığı bir değerde (${bilinmeyen}): kasa daha yeni bir sürümden bu sürüme indirilmiş. Menü güvenli kipte, hiçbir kaynaktan değiştirilmiyor; satış sürüyor. AsilPOS'u güncelleyin (Yönetim › Ayarlar ve yedek › Şimdi güncelle)`
       : kopuk
-      ? `Menünün kaynağı ${PANEL_ADI} ama panel bağlantısı eksik (Yönetim › Bağlantı bilgileri’nde panel adresi, anahtarı ve şube): menü güncellenmiyor, siteden de yalnız Satışta bilgisi alınıyor. Bağlantıyı düzeltin ya da “Menüyü yeniden siteden al”`
+      ? `Menünün kaynağı ${PANEL_ADI} ama panel bağlantısı eksik (Yönetim › Bağlantı bilgileri’nde panel adresi, anahtarı ve şube): menü güncellenmiyor, siteden de yalnız Satışta bilgisi alınıyor. Bağlantıyı düzeltin ya da “Menüyü yine siteden al”`
       : (d.kipHata ?? null),
     urun: Number(say?.hepsi ?? 0) - kaldirilan,
     kaldirilan,
@@ -1678,7 +1678,7 @@ export function panelMenuDurumu(): PanelMenuDurumu {
 
 /** Geri dönüşten sonra elle site eşitlemesi önerisinin metni (K4b) */
 export const SITE_ONERISI =
-  'Menü yeniden siteden alınıyor ama otomatik menü eşitleme kapalı: siteden gelen ürünlerin adı ve fiyatı panel dönemindeki gibi kaldı. Site · menü kartında “Şimdi eşitle”ye basın';
+  'Menü yine siteden alınıyor ama otomatik menü eşitleme kapalı: siteden gelen ürünlerin adı ve fiyatı panel dönemindeki gibi kaldı. Site · menü kartında “Şimdi eşitle”ye basın';
 
 /**
  * Geri dönüşte (ters etiketleme) ürünler yeniden site ürünü olur; adları ve fiyatları siteden bir sonraki eşitlemede

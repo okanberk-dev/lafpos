@@ -135,7 +135,7 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
           </div>
         )}
         {toUserId && (
-          <Field label="Devralanın PIN'i" hint={pinDropped && !pin ? "sayım değişti; devralan PIN'ini yeniden girsin" : 'devralan girer; girerse devir onaylı yazılır'}>
+          <Field label="Devralanın PIN'i" hint={pinDropped && !pin ? "sayım değişti; devralan PIN'ini yeniden girsin" : 'devralan girer; girerse devralma onaylı yazılır'}>
             <PasswordInput
               inputMode="numeric"
               wide
