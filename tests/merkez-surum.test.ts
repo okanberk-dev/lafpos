@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KOMUT_TURLERI, KONTROL_SURUM, type KontrolDurumu, type KontrolPaneli, type UyeRolu } from '../shared/kontrol';
 import { kalmaEngeli, type SurumKaydi, uzaktanSurumBilgisi } from '../shared/surum-donusu';
-import { kalmaDestekli, surumBolumuGorunur } from '../src/pages/kontrol/yardimci';
+import { guncelSatir, kalmaDestekli, surumBolumuGorunur } from '../src/pages/kontrol/yardimci';
 
 /**
  * MERKEZ-SURUM (2 Aralık 2026): Uzaktan › Merkez'in dükkân penceresi (iç pay, alt şerit, hizalı segmentler), pencerede
@@ -146,6 +146,21 @@ describe('ortak sürüm bileşeni iki yerde aynı (Kasa sekmesi ve Merkez pencer
     expect(kart).toMatch(/if \(d\.dayOpen && me\?\.role === 'patron' && !sabitIleri\)/);
     const admin = read('server/routes/admin.ts');
     expect(admin).toMatch(/const simdi = input\.simdi === true && dayOpen && !sabitYeni;/);
+  });
+});
+
+describe('Merkez penceresi satırın güncel hâlini okur (inceleme: Sürüm bölümü ile Şimdi güncelle çelişmez)', () => {
+  it('pencere açıkken sabitleme değişirse düğme ve metin yeni sabitlemeyi görür; dükkân listeden düştüyse açılan satır kalır', () => {
+    const acilan = { id: 'd1', build: KURULU, sabit: { build: KURULU } as { build: number } | null };
+    const sonra = [{ id: 'd0', build: 1, sabit: null }, { ...acilan, sabit: { build: YENI } }];
+    expect(guncelSatir(sonra, acilan).sabit).toEqual({ build: YENI });
+    expect(guncelSatir([{ ...acilan, sabit: null }], acilan).sabit).toBeNull();
+    expect(guncelSatir([], acilan)).toBe(acilan);
+    expect(guncelSatir(undefined, acilan)).toBe(acilan);
+    // Pencereye açılırken alınan kopya değil listenin güncel satırı verilir
+    const merkez = read('src/pages/MerkezPage.tsx');
+    expect(merkez).toMatch(/<EditDialog row=\{guncelSatir\(rows, editing\)\}/);
+    expect(merkez).not.toMatch(/<EditDialog row=\{editing\}/);
   });
 });
 

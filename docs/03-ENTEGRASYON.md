@@ -2482,7 +2482,8 @@ build, neden?}` (`surumdeKal`; `build` yoksa eskisi gibi kurulu sürüm): kanal�
 ret kodu `sabit_engeli`. Kurulu sürüm seçilirse "Sürümü sabitle" ile aynıdır. Daha yeni sürüm seçilirse kasa ona **gün
 kapalıyken** geçer ve orada kalır: güncelleyici (`guncelle.mjs` `sabitHedefi`, saf) sabit yokken kanalın son sürümünü,
 sabitlenen derleme kurulandan yeniyse **o derlemeyi** hedefler (yükü `surumler.json`'dan, 30 dakika bellekte; yalnız bu
-durumda okunur), sabitlenen derleme kurulu ya da eskiyse yerinde kalır. Kurulum olağan yoldan (veritabanının kopyası,
+durumda okunur. Sabitlenen derleme bellekteki listede yoksa `surumlerBellektenMi`: elle istekte ve listeden sonra yazılan
+sabitlemede hemen, yoksa en geç 5 dakikada bir yeniden okunur), sabitlenen derleme kurulu ya da eskiyse yerinde kalır. Kurulum olağan yoldan (veritabanının kopyası,
 deneme, MO-51a `planUpdate` ve kurmadan hemen önce yeniden). Seçilen sürüm listede artık yoksa kurulmaz, durum "Seçilen
 sürüm … güncelleme kanalının listesinde artık yok". **"Şimdi güncelle"** sabit yokken bugünkü gibi en yeni sürümü kurar;
 sabitlenen derleme kurulandan yeniyse onu ister (`POST /api/admin/guncelleme` 200; kurulu ya da eskiyse eskisi gibi 409

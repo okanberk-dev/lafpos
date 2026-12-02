@@ -13,7 +13,7 @@ import { Stage } from '@/components/ui/Stage';
 import { errorMessage, get, post } from '@/lib/api';
 import { dukkanPaneliSorgusu, komutGonder, kontrolAnahtari } from '@/lib/kontrol';
 import { SurumBolumu } from '@/pages/kontrol/SurumBolumu';
-import { islemNedeni, kasaCevrimici, siraMetni, surumBolumuGorunur } from '@/pages/kontrol/yardimci';
+import { guncelSatir, islemNedeni, kasaCevrimici, siraMetni, surumBolumuGorunur } from '@/pages/kontrol/yardimci';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { cn } from '@/lib/cn';
 import { buildLabel } from '@/lib/text';
@@ -491,7 +491,8 @@ export default function MerkezPage() {
         </Card>
         <PushCard readOnly={readOnly} />
       </div>
-      {editing && <EditDialog row={editing} enYeni={d?.enYeni ?? null} onClose={() => setEditing(null)} />}
+      {/* Pencere satırın güncel hâlini alır (açılırken alınan kopyayı değil): sabitleme ve bekleyen istek pencere açıkken değişebilir */}
+      {editing && <EditDialog row={guncelSatir(rows, editing)} enYeni={d?.enYeni ?? null} onClose={() => setEditing(null)} />}
     </Stage>
   );
 }

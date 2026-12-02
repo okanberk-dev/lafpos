@@ -615,6 +615,15 @@ export function sonGirisMetni(at: number | null, simdi: number): string {
 }
 
 /**
+ * Açık pencerenin satırı: listenin güncel hâli (30 saniyede bir yenilenir; komuttan sonra hemen), dükkân listeden düştüyse
+ * pencere açılırken alınan. Merkez'in dükkân penceresi sabitlemeyi, kurulu sürümü ve bekleyen isteği buradan okur:
+ * Sürüm bölümünde seçilen sürüm "Şimdi güncelle" düğmesine ve metnine pencere kapanmadan yansır
+ */
+export function guncelSatir<T extends { id: string }>(satirlar: readonly T[] | undefined, acilan: T): T {
+  return satirlar?.find((r) => r.id === acilan.id) ?? acilan;
+}
+
+/**
  * Bu kasanın sürüm seçimi Merkez'in dükkân penceresinde görünür mü: yalnız panelin sahibine, örnek görünümde değil, kasa
  * önceki sürüme dönüşü (GERİ1, `surum.donus`) bildiriyorsa ve kanalın listesi panelde varsa. Eski kasa (türü bildirmeyen)
  * ya da eski bulut (`surum` yok) için bölüm hiç görünmez: Merkez kasanın bilmediği şeyi göstermez

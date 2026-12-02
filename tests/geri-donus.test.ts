@@ -317,7 +317,7 @@ async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: bo
   const sabitle = (build = HEDEF) => writeFileSync(join(home, 'guncelleme/sabit.json'), JSON.stringify({ build, surum: '0.4.1', at: 1_000, kim: 'Patron', neden: 'fiş', donus: true }));
   const status = () => JSON.parse(readFileSync(join(home, 'guncelleme/durum.json'), 'utf8'));
   const kurulu = () => JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).build;
-  return { updater, installDir, home, app, events, exits, requests, status, kurulu, sabitle, gun, sabitVar: () => existsSync(join(home, 'guncelleme/sabit.json')) };
+  return { updater, installDir, home, app, events, exits, requests, status, kurulu, sabitle, gun, liste, sabitVar: () => existsSync(join(home, 'guncelleme/sabit.json')) };
 }
 
 describe('güncelleyici: önceki sürüme dönüş (guncelle.mjs)', () => {
@@ -458,6 +458,40 @@ describe('güncelleyici: seçilen (sabitlenen) yeni sürüm (MERKEZ-SURUM)', () 
     await b.updater.check();
     expect(b.kurulu()).toBe(KURULU);
     expect(b.status().mesaj).toMatch(/listesinde artık yok/);
+  });
+});
+
+describe('güncelleyici: seçilen sürüm bellekteki listede yoksa (MERKEZ-SURUM inceleme)', () => {
+  it('saf karar (surumlerBellektenMi): derleme listedeyse bellek; yoksa elle istekte ve listeden sonra yazılan sabitlemede hemen, yoksa 5 dakikada bir yeniden okunur', async () => {
+    const { surumlerBellektenMi, SURUMLER_BELLEK_MS, SURUMLER_EKSIK_MS } = await load('guncelle.mjs');
+    const bellek = { at: 10_000, liste: new Map([[ARA, {}]]) };
+    expect(surumlerBellektenMi({ bellek: null, build: ARA, simdi: 10_000 })).toBe(false);
+    expect(surumlerBellektenMi({ bellek, build: ARA, simdi: 10_000 + 60_000, elle: true })).toBe(true);
+    expect(surumlerBellektenMi({ bellek, build: ARA, simdi: 10_000 + SURUMLER_BELLEK_MS })).toBe(false);
+    // Listede olmayan derleme: liste sabitlemeden önce okunduysa ya da elle istekte yeniden; değilse kısa süre bellek
+    expect(surumlerBellektenMi({ bellek, build: YENI, simdi: 11_000, sabitAt: 5_000 })).toBe(true);
+    expect(surumlerBellektenMi({ bellek, build: YENI, simdi: 11_000, sabitAt: 10_500 })).toBe(false);
+    expect(surumlerBellektenMi({ bellek, build: YENI, simdi: 11_000, elle: true, sabitAt: 5_000 })).toBe(false);
+    expect(surumlerBellektenMi({ bellek, build: YENI, simdi: 10_000 + SURUMLER_EKSIK_MS, sabitAt: 5_000 })).toBe(false);
+  });
+
+  it('liste seçilen sürüm yayımlanmadan okunduysa "Şimdi güncelle" listeyi yeniden okur ve o sürümü kurar', async () => {
+    const t = await setup({ kanal: YENI });
+    t.updater.start();
+    const ara = t.liste.surumler.shift()!;
+    writeFileSync(join(t.home, 'guncelleme/sabit.json'), JSON.stringify({ build: ARA, surum: '0.5.5', at: 2_000, kim: 'Patron', neden: '', donus: false }));
+    await t.updater.check();
+    expect(t.kurulu()).toBe(KURULU);
+    expect(t.status().mesaj).toMatch(/listesinde artık yok/);
+    const okuma = () => t.requests.filter((u) => u.endsWith('/surumler.json')).length;
+    expect(okuma()).toBe(1);
+    // Olağan denetim kısa sürede listeyi yeniden indirmez
+    await t.updater.check();
+    expect(okuma()).toBe(1);
+    t.liste.surumler.unshift(ara);
+    await t.updater.requestNow();
+    expect(okuma()).toBe(2);
+    expect(t.kurulu()).toBe(ARA);
   });
 });
 

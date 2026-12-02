@@ -191,6 +191,21 @@ export function sabitHedefi({ sabit, installedBuild, manifestBuild }) {
 
 /** Sabitlenen yeni derleme için okunan listenin bellekte kalma süresi */
 export const SURUMLER_BELLEK_MS = 30 * 60_000;
+/** Sabitlenen derleme bellekteki listede yoksa liste en geç bu sürede yeniden okunur (o arada yayımlanmış olabilir) */
+export const SURUMLER_EKSIK_MS = 5 * 60_000;
+
+/**
+ * Bellekteki sürüm listesi kullanılır mı (saf): süresi geçmemiş ve sabitlenen derleme içindeyse evet. Derleme listede
+ * yoksa liste o sürüm yayımlanmadan önce okunmuş olabilir: elle istekte ("Şimdi güncelle") ya da sabitleme listeden sonra
+ * yazıldıysa hemen, yoksa en geç 5 dakikada bir yeniden okunur. Gerçekten listede olmayan derleme her denetimde indirtmez
+ */
+export function surumlerBellektenMi({ bellek, build, simdi, elle = false, sabitAt = null }) {
+  if (!bellek || simdi - bellek.at >= SURUMLER_BELLEK_MS) return false;
+  if (bellek.liste.has(build)) return true;
+  if (elle) return false;
+  if (sabitAt != null && sabitAt >= bellek.at) return false;
+  return simdi - bellek.at < SURUMLER_EKSIK_MS;
+}
 
 /** Kanalın sürüm listesi manifestle aynı klasörde */
 export const surumlerUrlOf = (manifestUrl) => new URL('surumler.json', manifestUrl).href;
@@ -788,7 +803,7 @@ export function createUpdater(deps) {
       let manifest = son;
       let sabitYok = false;
       if (hedef?.liste) {
-        const m = (await surumlerOnbellekli()).get(hedef.build);
+        const m = (await surumlerOnbellekli(hedef.build, sabit0?.at ?? null)).get(hedef.build);
         if (m) manifest = m;
         else sabitYok = true;
       }
@@ -1098,11 +1113,12 @@ export function createUpdater(deps) {
 
   /**
    * Sabitlenen yeni derleme için liste (check): yalnız sabitlenen derleme kurulandan yeni ve kanalın son sürümü değilken
-   * okunur, 30 dakika bellekte (3 dakikalık denetim her seferinde indirmesin)
+   * okunur, 30 dakika bellekte (3 dakikalık denetim her seferinde indirmesin). Derleme bellekteki listede yoksa
+   * surumlerBellektenMi'ye göre yeniden okunur (elle istekte ve listeden sonra yazılan sabitlemede hemen)
    */
   let surumlerBellek = null;
-  async function surumlerOnbellekli() {
-    if (surumlerBellek && now() - surumlerBellek.at < SURUMLER_BELLEK_MS) return surumlerBellek.liste;
+  async function surumlerOnbellekli(build, sabitAt) {
+    if (surumlerBellektenMi({ bellek: surumlerBellek, build, simdi: now(), elle: !!manual, sabitAt })) return surumlerBellek.liste;
     const liste = await fetchSurumler();
     surumlerBellek = { at: now(), liste };
     return liste;
