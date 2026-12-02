@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.7.1 (2 Aralık 2026)
+
+- Garson çağırma Asil yönetim panelinde şube için kapalıyken masadan gelen çağrı kasada zil çalmaz, uyarı şeridinde ve
+  masa kartında görünmez, AsilPOS Uzaktan'da da çıkmaz.
+
 ## 0.7.0 (2 Aralık 2026)
 
 - Sayım girilmeden kapanan günün sayımı artık Kasa ekranından girilir: "Bugünün gün sonu alındı" kartında (gün gece

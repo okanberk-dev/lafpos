@@ -7,6 +7,7 @@ import { Effects } from '../lib/effects';
 import { HttpError, notFound } from '../lib/http';
 import { signedFetch } from '../lib/signature';
 import { requireSiteSigned, siteBranch, siteSigned } from './laffogato-link';
+import { masaCagrilariKapali } from './panel-ozellikler';
 import { SITE_AKTOR } from '@shared/eski-adlar';
 
 /**
@@ -122,10 +123,14 @@ export function applyTableCalls(
       const table = mapTable(c);
       return { ...c, tableId: table?.id ?? null, tableName: table?.name ?? null };
     });
+  // Şubenin "Garson çağır" özelliği panelde kapalıysa çağrı hiçbir yüzeye çıkmaz: olay yayılmaz (zil, uyarı, bildirim yok).
+  // Liste yine saklanır (özellik açılınca hâlâ açık çağrı şeritte görünür ve zil çalar; yalnız yeni çağrı olayı, yani anlık bildirim, yayılmaz)
+  const kapali = masaCagrilariKapali(t);
   let added = 0;
   for (const c of calls) {
     if (before.has(c.id) || !ringsAt(c, now)) continue;
     added++;
+    if (kapali) continue;
     // Metinde yalnız masa ve sebep (shared/events.ts)
     fx.emit({ topic: 'tables', kind: SITE_EVENT.callNew, tableId: c.tableId ?? undefined, message: tableCallText(toDTO(c)) });
   }
@@ -134,7 +139,7 @@ export function applyTableCalls(
   for (const c of prev.calls) {
     if (next.has(c.id)) continue;
     removed++;
-    fx.emit({ topic: 'tables', kind: SITE_EVENT.callDone, tableId: c.tableId ?? undefined });
+    if (!kapali) fx.emit({ topic: 'tables', kind: SITE_EVENT.callDone, tableId: c.tableId ?? undefined });
   }
   writeState(t, { calls, acked, requestedAt: asked });
   return { added, removed };
@@ -145,10 +150,12 @@ const ringsAt = (c: Pick<PanelCall, 'createdAt'>, now: number) => now - c.create
 
 /**
  * Açık çağrılar, en eskisi önce (`GET /api/sync/alerts`, Masalar'daki rozet). Yalnız yerel kayıt; siteye istek yok.
- * Süresi geçen (15 dk) çağrı, liste yenilenmeden de düşer. Site bağlantısı yoksa boş.
+ * Süresi geçen (15 dk) çağrı, liste yenilenmeden de düşer. Site bağlantısı yoksa ve şubenin
+ * "Garson çağır" özelliği panelde kapalıyken boş (server/sync/panel-ozellikler.ts): ekranlara, masa rozetine ve Uzaktan'a
+ * giden bütün çağrı listeleri bu tek yoldan geçer.
  */
 export function tableCallsView(now = Date.now(), t: Tx | DB = db): TableCallDTO[] {
-  if (!siteSigned()) return [];
+  if (!siteSigned() || masaCagrilariKapali(t)) return [];
   return readState(t)
     .calls.filter((c) => ringsAt(c, now))
     .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
