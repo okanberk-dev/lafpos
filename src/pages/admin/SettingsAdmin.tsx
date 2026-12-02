@@ -3,7 +3,7 @@ import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, Har
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { parseTL, tlCompact } from '@shared/money';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
-import { fmtDateTime } from '@shared/time';
+import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { nextZNo, zStartPlaceholder } from '@shared/z-no';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -160,9 +160,14 @@ const parseQuickCash = (text: string) => fromLines(text).map((x) => parseTL(x) ?
 const formatQuickCash = (a: number[]) => a.map((k) => String(k / 100)).join('\n');
 /** Satır listesi alanı: en az altı satır, içerik uzadıkça büyür (destekleyen tarayıcıda); liste kaydırmada saklanmaz */
 const LIST_AREA = 'min-h-36 field-sizing-content';
-/** Otomatik gün sonunun saati: 00:00-23:30, yarım saatte bir (22.5 = 22:30) */
-const HOURS = Array.from({ length: 48 }, (_, i) => i / 2);
-const hourLabel = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
+/**
+ * Kapanış ve otomatik gün sonu saatleri iş günü sırasıyla (KASA-24S): 05:30 … 23:30, 00:00 (gece) … 05:00 (gece); kayıtlı
+ * değer ızgarada değilse kendi yerinde. Otomatik gün sonu sayı olarak kaydedilir (22.5 = 22:30)
+ */
+const closingOptions = (hm: string | null) => isGunuSaatleri(hm && /^\d{2}:\d{2}$/.test(hm) ? hmToMinutes(hm) : null);
+const autoHourOptions = (h: number) => isGunuSaatleri(Math.round(h * 60));
+/** Kapanış ve otomatik gün sonu listelerinin ortak ipucu */
+const NIGHT_HINT = 'gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)';
 /** Kaydet tek yerde: değişiklik olunca altta yapışkan şeritte (DESIGN §5); başlıkta ikinci birincil düğme yok */
 const DESCRIPTION = 'Fiş, kasa, uyarılar ve nedenler; değişiklik yapınca Kaydet altta çıkar';
 
@@ -523,12 +528,13 @@ export default function SettingsAdmin() {
                   checked={s.closingTime != null}
                   onChange={(v) => set({ closingTime: v ? closingDraft.current : null })}
                   label="Kapanış saati hatırlatması"
-                  hint="kapanışa 30 dakika kala kasada sağ altta “Gün sonu al” bildirimi çıkar; gün 05:00’te döner, gece yarısından sonraki saat (01:00 gibi) o gecenin kapanışıdır"
+                  hint={`kapanışa 30 dakika kala kasada sağ altta “Gün sonu al” bildirimi çıkar; gün 05:00’te döner, ${NIGHT_HINT}`}
                 />
+                {/* Açılır liste, iş günü sırasıyla (KASA-24S): dokunmatik kasada saat alanı gece yarısından sonrasını
+                    belirsiz bırakıyordu ("01:00 olunca yapamıyoruz", sahip 2 Ara 2026). Kayıt biçimi aynı ("SS:DD") */}
                 <label className="mt-2 flex items-center gap-2 text-sm text-muted">
                   Kapanış
-                  <Input
-                    type="time"
+                  <Select
                     value={s.closingTime ?? closingDraft.current}
                     disabled={s.closingTime == null}
                     aria-label="Kapanış saati"
@@ -537,20 +543,26 @@ export default function SettingsAdmin() {
                       closingDraft.current = e.target.value;
                       set({ closingTime: e.target.value });
                     }}
-                    className="tabular w-32"
-                  />
+                    className="tabular w-40"
+                  >
+                    {closingOptions(s.closingTime ?? closingDraft.current).map((o) => (
+                      <option key={o.deger} value={o.deger}>
+                        {o.etiket}
+                      </option>
+                    ))}
+                  </Select>
                 </label>
               </div>
               <div>
-                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label="Otomatik gün sonu" hint="açık adisyon varsa alınmaz; sayım sonra Kasa föyünden girilir" />
+                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label="Otomatik gün sonu" hint={`açık adisyon varsa alınmaz; sayım sonra Kasa föyünden girilir; ${NIGHT_HINT}`} />
                 {/* Saat "06:00" diye seçilir (çıplak "6" saat mi, kaçta mı belli değildi); anahtar kapalıyken kilitli, gün sonu
                     o saatte alınıyormuş gibi görünmez. Anahtarın yazısının altında, onunla aynı hizadan */}
                 <label className="mt-2 flex items-center gap-2 text-sm text-muted">
                   Saat
-                  <Select value={String(s.autoDayEndHour)} disabled={!s.autoDayEnd} aria-label="Otomatik gün sonu saati" onChange={(e) => set({ autoDayEndHour: Number(e.target.value) })} className="tabular w-28">
-                    {HOURS.map((h) => (
-                      <option key={h} value={h}>
-                        {hourLabel(h)}
+                  <Select value={String(s.autoDayEndHour)} disabled={!s.autoDayEnd} aria-label="Otomatik gün sonu saati" onChange={(e) => set({ autoDayEndHour: Number(e.target.value) })} className="tabular w-40">
+                    {autoHourOptions(s.autoDayEndHour).map((o) => (
+                      <option key={o.dakika} value={String(o.dakika / 60)}>
+                        {o.etiket}
                       </option>
                     ))}
                   </Select>

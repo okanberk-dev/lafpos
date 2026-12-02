@@ -35,6 +35,13 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   andan olduğunu yazar: **"Kafeden son veri 22:50 · bilgi eski olabilir"**. Bilgi yoksa (kasa bu sürümde değil) satır
   görünmez ya da yalnız kasanın bildiği parçayı yazar (gün sonu). Veri kasanın zaten ittiği özetten gelir, yeni düzenli
   istek yoktur (`docs/07-UZAKTAN-ERISIM.md` §4 "Gün durumu").
+- **Kapanış saati ve açılış nakdi** (KASA-24S, 2 Aralık 2026): Kasa sekmesinde "Kapanış saati ve otomatik gün sonu"
+  kartı kasadaki listelerle aynı (05:30 … 23:30, 00:00 (gece) … 05:00 (gece); 01:00 seçilince günün kapanışı ertesi gece
+  01:00). Kapanış saatini sahip ve yönetici, otomatik gün sonunu **yalnız sahip** değiştirir (kasada da patron ayarı).
+  "Açılış nakdi" kartı gün açıkken açılış tutarını, Z'yi ve günü açanı gösterir; sahip ve yönetici doğru tutarı ve nedeni
+  yazıp düzeltir (yalnız kasa bağlıyken, gün sonu gibi 30 dakikalık ömür). Kasa günü ve eski tutarı yeniden denetler: bu
+  arada açılış değiştiyse ya da gün kapandıysa düzeltmez, nedeni Geçmiş'te yazar. Kasa bu sürümde değilse iki kart da
+  görünmez.
 - Değişiklik kasaya en geç **5 dakika** içinde ulaşır (kasa zaten 5 dakikada bir Merkez'e uğruyor; yeni yoklama yok).
   Kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar: art arda değişiklikler beklemez. Ekranda
   her işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür.
@@ -73,7 +80,8 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   "Şimdi güncelle" açılır); gönderilen sürüm yine gün kapanınca kurulur. Denetim kaydında "Uzaktan (e-posta) gün sonu
   aldı".
 - **Panele kim girer** (Uzaktan yönetim › Panel erişimi): Sahip (Vercel'deki e-postalar) e-posta ekler ve rol seçer:
-  **Yönetici** (personeli, Tükendi'yi ve servis modunu yönetir; patron hesabına, rol yetkilerine, gün sonuna ve kasa
+  **Yönetici** (personeli, Tükendi'yi, servis modunu, kapanış saatini ve açılış nakdini yönetir; patron hesabına, rol
+  yetkilerine, gün sonuna, otomatik gün sonuna ve kasa
   ürününün adına, fiyatına, KDV'sine ve kaldırılmasına dokunamaz) ya da
   **Yalnız görür**. Eklenen kişiye bir kez görünen **davet kodu** verilir (7 gün geçerli; kaybolursa satırdaki **Yeni kod**);
   kişi Üye girişi › **Davet kodum var** ile kodu yazıp kendi parolasını belirler. Kaldırılan kişinin oturumu en geç bir
@@ -127,6 +135,8 @@ ekranındakiyle birebir aynıdır (ayrı iş kuralı yazılmaz):
 | `gun.sonu` | `POST /api/cash/day/close` `{ countedCash: null, note }` (yalnız sahip ve kasa bağlıyken; kapanış sistem kapanışı gibi, `closedBy` boş; denetim kaydı `uzaktan` kimliği ve "Uzaktan (e-posta) gün sonu aldı"). `guncelle: true` ise Merkez'in "Şimdi güncelle"si (`requestUpdateNow`: hedef, gönderim, istek) bu gün sonuna bağlı yazılır (`guncelleKomut`): kasa güncellemeyi ancak gün sonu uygulanınca ister, reddedilirse ya da 30 dakikada gelmezse istek güncelleme başlatmadan kapanır |
 | `secenek.duzenle` | `PUT /api/admin/option-groups/:id` (grubun bugünkü seçenekleri ve bağları + yenileri; yalnız ekleme) |
 | `secenek.grubu` | `POST /api/admin/option-groups` `{ name, kind: 'single', required, maxSelect: 1, items, productIds }` |
+| `ayar.kapanis` | `PUT /api/admin/settings` `{ closingTime?, autoDayEnd?, autoDayEndHour? }` (KASA-24S): veri `{ kapanis?: "SS:DD" \| null, otomatik?: { acik, saat } }`, yalnız değişen kısım, alan sırası sabit. Kayıt biçimi kasadakiyle aynı (`closingTime` "SS:DD", `autoDayEndHour` 0–23,5). Kapanış saati sahip ve yönetici; `otomatik` yalnız sahip (bulut 403 `not_allowed`, kasa da `uyeYapabilir` ile reddeder; kasada `autoDayEnd` `PATRON_SETTINGS`'te). Özette yalnız ekleme `kapanis: { saat, otomatik, otomatikSaat }` |
+| `gun.acilis` | `POST /api/cash/day/opening` `{ dayId, from, openingCash, reason }` (KASA-24S, `docs/03-ENTEGRASYON.md` §4.6): veri `{ gun, eski, yeni, neden }` (kuruş, alan sırası sabit). Sahip ve yönetici (izleyici değil); yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (bulut 409 `kasa_cevrimdisi` / `day_closed`), gün sonu gibi 30 dakikalık ömür. Kasa açık günü (`day_changed`, `day_closed`) ve eski tutarı (`opening_changed`) yeniden denetler, beklenenden ₺1,00 ve üstü farkta nedeni ister; uzaktan kimlik onay istemez. Denetim kaydı `day.opening_correct` "Uzaktan (e-posta) açılış nakdini düzeltti (Z 12): ₺1.500,00 → ₺150,00: neden · Uzaktan", `via: 'uzaktan'`. Özette yalnız ekleme `gun: { id, z, acilis, acan } \| null` |
 | `surum.donus` | `POST /api/admin/guncelleme/donus` `{ build, neden }` (GERİ1, `docs/03-ENTEGRASYON.md` §4g): önceki sürüme bilinçli dönüş. Yalnız sahip, yalnız kasa bağlıyken (bulut kasanın son nabzına göre denetimleri de yapar), gün sonu gibi 30 dakikalık ömür. Kasa denetimleri yeniden yapar (gün kapalı, veritabanı uyumu, menünün kaynağı, sabitleme), adlı yedek alır (alınamazsa ret), sürümü sabitler, denetim kaydına yazar; güncelleyiciye istek komutun ek nabzı sabitlemeyi Merkez'e taşıyınca yazılır. Uzaktan'da Kasa sekmesinin Sürüm kartı |
 
 İç isteğin kimliği: `server/lib/auth.ts`'te süreç içi `WeakMap<Request, AuthUser>`; kimlik doğrulama ara katmanı

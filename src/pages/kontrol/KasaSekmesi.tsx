@@ -12,7 +12,8 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { donusKasaAdi, gunSonuNedeni, iptalNedeni, kasaCevrimici, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, donusKasaAdi, gunSonuNedeni, iptalNedeni, kapanisNedenleri, kasaCevrimici, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 
 /**
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
@@ -116,6 +117,11 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     }
   };
 
+  // KASA-24S: kapanış saati ve açılış nakdi; kasa işlemi bildirmiyorsa (eski sürüm) kartlar hiç görünmez
+  const kapanisN = kapanisNedenleri(panel);
+  const acilis = acilisNedeni(panel, now);
+  const bekleyenKapanis = panel.bekleyen.some((b) => b.tur === 'ayar.kapanis');
+
   // Önceki sürüme dönüş (GERİ1): kanalın sürümleri ve kasanın son nabzına göre denetimler (kasa komutu alınca yeniden
   // denetler). Yalnız sahip; kasa bu işlemi bilmiyorsa (eski sürüm) ya da çevrimdışıysa neden yazılı
   const surum = panel.surum;
@@ -211,6 +217,8 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       {!gunNeden && gunKapali && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>Kasada gün kapalı: alınacak gün sonu yok. Yeni sürüm gün kapalıyken kendiliğinden kurulur</p>}
       <p className="px-5 py-4 text-sm text-muted">Kafede kimse gün sonu almadıysa kasa bağlıyken buradan alınır; ardından yeni AsilPOS sürümü kendiliğinden kurulur. Yalnız panelin sahibi.</p>
     </Card>
+    {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
+    {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     <Card
       title="Servis modu"
       subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"

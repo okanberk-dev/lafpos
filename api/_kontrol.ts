@@ -37,6 +37,7 @@ import {
   type KomutTuru,
   type GuncellemeIstegiSonucu,
   type KomutYaniti,
+  KAPANIS_RE,
   KONTROL_SURUM,
   type KontrolDurumu,
   type KontrolGecmisi,
@@ -48,6 +49,7 @@ import {
   type OzetAdlari,
   SAAT_PAYI_MS,
   SAATLIK_EN_COK,
+  otomatikSaatGecerli,
   ozetAdi,
   sahipNedeni,
   type SonucDurumu,
@@ -269,11 +271,31 @@ function alanlar<T>(o: Record<string, unknown>, keys: readonly (keyof T & string
   return out as T;
 }
 function durumTemiz(d: KontrolDurumu): KontrolDurumu {
+  const kapanis = kapanisTemiz(d.kapanis);
+  const gun = gunTemiz(d.gun);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
     roller: (d.roller as unknown[]).filter(isRecord).map((r) => alanlar<KontrolRol>(r, ['rol', 'izinler', 'ozel', 'kisi'])),
+    // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
+    ...(kapanis ? { kapanis } : {}),
+    ...(gun !== undefined ? { gun } : {}),
   };
+}
+
+/** Kasanın kapanış ayarı: biçimi tutmazsa yok sayılır */
+function kapanisTemiz(v: unknown): KontrolDurumu['kapanis'] {
+  if (!isRecord(v) || typeof v.otomatik !== 'boolean' || !otomatikSaatGecerli(v.otomatikSaat)) return undefined;
+  if (v.saat !== null && (typeof v.saat !== 'string' || !KAPANIS_RE.test(v.saat))) return undefined;
+  return { saat: v.saat as string | null, otomatik: v.otomatik, otomatikSaat: v.otomatikSaat };
+}
+
+/** Kasanın açık günü: null (gün kapalı) olduğu gibi; biçimi tutmazsa yok sayılır */
+function gunTemiz(v: unknown): KontrolDurumu['gun'] | undefined {
+  if (v === null) return null;
+  if (!isRecord(v) || typeof v.id !== 'string' || v.id.length > 64 || !Number.isInteger(v.z) || !Number.isInteger(v.acilis) || (v.acilis as number) < 0) return undefined;
+  const acan = typeof v.acan === 'string' ? v.acan.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 60) || null : null;
+  return { id: v.id, z: v.z as number, acilis: v.acilis as number, acan };
 }
 
 // ─── Panel üyeleri: e-posta, rol ve davet ───────────────────────────────────
@@ -467,16 +489,21 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     return fail(409, 'Bu personel kasanın son özetinde yok; özet güncellenince yeniden deneyin', 'unknown_target');
   }
   const hedefRoller = d.tur === 'personel.ekle' ? [veri.rol] : d.tur.startsWith('personel.') ? [hedef?.rol, veri.rol] : [];
-  if (!uyeYapabilir(ben.rol, d.tur, hedefRoller)) {
+  if (!uyeYapabilir(ben.rol, d.tur, hedefRoller, d.veri)) {
     return fail(403, sahipNedeni(d.tur), 'not_allowed');
   }
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+    // Açılış nakdi düzeltmesi (KASA-24S) de yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (kasa yeniden denetler)
+    if (d.tur === 'gun.acilis') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed');
+    }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
     // denetler; burada reddetmek sahibi beklemeden bilgilendirir)
     if (d.tur === 'surum.donus') {
@@ -724,7 +751,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.7.0';
+export const DEMO_SURUM = '0.8.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -758,6 +785,8 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
       personel,
       roller,
       servisModu: 'masa',
+      kapanis: { saat: '01:00', otomatik: false, otomatikSaat: 6 },
+      gun: { id: 'ornek-gun', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' },
     },
     bekleyen: [row('5', 'urun.satis', komutOzeti('urun.satis', { id: 'ornek-limonata', satista: false }, adlar), DEMO_MUDUR, now - 2 * dk, 'bekliyor', null, null)],
     gecmis: [

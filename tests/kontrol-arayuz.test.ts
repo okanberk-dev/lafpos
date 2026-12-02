@@ -34,6 +34,8 @@ import {
   gizliUrunIsleri,
   gorulmeMetni,
   gunSonuNedeni,
+  kapanisNedenleri,
+  acilisNedeni,
   hedefBulucu,
   iptalNedeni,
   islemNedeni,
@@ -183,6 +185,28 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     expect(gunSonuNedeni({ ...sahip, bekleyen: [islem('ayar.servis', { mod: 'self' })] }, now)).toBeNull();
     expect(gunSonuNedeni({ ...sahip, ...panel('yonetici') }, now)).toBe('Gün sonunu uzaktan yalnız sahip alır');
     expect(gunSonuNedeni({ ...sahip, demo: true }, now)).toMatch(/^Örnek görünüm/);
+  });
+  it('KASA-24S: kapanış kartı ve açılış kartı yalnız kasa işlemi bildirirse; otomatik gün sonu yalnız sahip; açılış gün açıkken ve kasa bağlıyken', () => {
+    const now = 10 * 86_400_000;
+    const kasa = (sonGorulme: number | null) => ({ sonGorulme, surum: '1.0.0', build: null, gunAcik: true });
+    const YENI: KontrolDurumu = { ...DURUM, kapanis: { saat: '01:00', otomatik: false, otomatikSaat: 6 }, gun: { id: 'g1', z: 5, acilis: 150_000, acan: 'Ali' } };
+    const p = (rol: UyeRolu, durum: KontrolDurumu = YENI) => ({ ...panel(rol, { durum }), kasa: kasa(now - 60_000), bekleyen: [] as KontrolGecmisi[] });
+    expect(kapanisNedenleri(p('sahip'))).toEqual({ kapanis: null, otomatik: null });
+    expect(kapanisNedenleri(p('yonetici'))).toEqual({ kapanis: null, otomatik: 'Otomatik gün sonunu uzaktan yalnız sahip değiştirir' });
+    expect(kapanisNedenleri(p('izleyici'))).toEqual({ kapanis: 'Yalnız görme yetkiniz var', otomatik: 'Yalnız görme yetkiniz var' });
+    expect(acilisNedeni(p('sahip'), now)).toEqual({ neden: null });
+    expect(acilisNedeni(p('yonetici'), now)).toEqual({ neden: null });
+    expect(acilisNedeni(p('izleyici'), now)!.neden).toBe('Yalnız görme yetkiniz var');
+    expect(acilisNedeni(p('sahip', { ...YENI, gun: null }), now)!.neden).toMatch(/^Kasada gün kapalı/);
+    expect(acilisNedeni({ ...p('sahip'), kasa: kasa(now - 11 * 60_000) }, now)!.neden).toMatch(/^Kasa çevrimdışı/);
+    expect(acilisNedeni({ ...p('sahip'), bekleyen: [islem('gun.acilis', { gun: 'g1', eski: 150_000, yeni: 15_000, neden: 'x' })] }, now)!.neden).toMatch(/sırada/);
+    // Eski kasa: türü bildirmiyor ya da özette alan yok → kart hiç görünmez
+    const eski = { ...DURUM, turler: KOMUT_TURLERI.filter((t) => t !== 'ayar.kapanis' && t !== 'gun.acilis') };
+    expect(kapanisNedenleri(p('sahip', { ...eski, kapanis: YENI.kapanis }))).toBeNull();
+    expect(acilisNedeni(p('sahip', { ...eski, gun: YENI.gun }), now)).toBeNull();
+    expect(kapanisNedenleri(p('sahip', DURUM))).toBeNull();
+    expect(acilisNedeni(p('sahip', DURUM), now)).toBeNull();
+    expect(siraMetni('gun.acilis', false).metin).toContain('30 dakika');
   });
   it('sıraya alındı duyurusu: kasa çevrimdışıyken gün sonunun süresi 30 dakika, öteki işlemlerin 24 saat', () => {
     expect(siraMetni('gun.sonu', true)).toEqual({ ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' });

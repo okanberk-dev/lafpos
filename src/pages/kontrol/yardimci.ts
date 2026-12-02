@@ -6,6 +6,7 @@ import {
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
   komutOzeti,
+  OTOMATIK_GUN_SONU_YALNIZ_SAHIP,
   type KomutTuru,
   type KontrolDurumu,
   type KontrolGecmisi,
@@ -551,6 +552,34 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
 }
 
 /**
+ * Kapanış saati ve otomatik gün sonu (KASA-24S): kartın görünüp görünmediği ve iki kısmın nedeni. Kasa `ayar.kapanis`'i
+ * bildirmiyorsa (eski kasa) ya da özette ayar yoksa kart hiç görünmez (null). Kapanış saatini sahip ve yönetici, otomatik
+ * gün sonunu yalnız sahip değiştirir (bulut ve kasa aynı kuralla: `uyeYapabilir`)
+ */
+export function kapanisNedenleri(p: Panel): { kapanis: string | null; otomatik: string | null } | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || !d.turler.includes('ayar.kapanis') || !d.kapanis) return null;
+  const kapanis = islemNedeni(p, 'ayar.kapanis');
+  return { kapanis, otomatik: kapanis ?? (p.ben.rol === 'sahip' ? null : OTOMATIK_GUN_SONU_YALNIZ_SAHIP) };
+}
+
+/**
+ * Açılış nakdi düzeltmesi (KASA-24S): kart görünür mü ve düzeltme neden kapalı. Kasa `gun.acilis`'i bildirmiyorsa ya da
+ * özette gün bilgisi yoksa kart görünmez (null). Sahip ve yönetici; yalnız gün açıkken, kasa bağlıyken ve bekleyen bir
+ * düzeltme yokken (eski tutar sıradakiyle değişir)
+ */
+export function acilisNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { neden: string | null } | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || !d.turler.includes('gun.acilis') || d.gun === undefined) return null;
+  const neden =
+    islemNedeni(p, 'gun.acilis') ??
+    (d.gun === null ? 'Kasada gün kapalı: açılış nakdi yalnız açık günde düzeltilir' : null) ??
+    (p.bekleyen?.some((b) => b.tur === 'gun.acilis') ? 'Bir açılış düzeltmesi sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir');
+  return { neden };
+}
+
+/**
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır
  * (24 saat içinde); gün sonu ise yalnız `GUN_SONU_OMRU_MS` içinde (kasa eskisini reddeder)
  */
@@ -558,6 +587,7 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'wa
   if (cevrimici) return { ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
   if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
   if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
+  if (tur === 'gun.acilis') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılış nakdi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa düzeltilir` };
   return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
 

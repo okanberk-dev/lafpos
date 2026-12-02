@@ -42,6 +42,8 @@ import {
   type UrunDuzenle,
   type UrunKaldir,
   type SurumDonus,
+  type AyarKapanis,
+  type GunAcilis,
 } from '@shared/kontrol';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
 import { serviceModeOf } from '@shared/service-mode';
@@ -162,7 +164,18 @@ export function kontrolDurumu(now = Date.now()): KontrolDurumu {
       return { rol, izinler: ALL_PERMISSIONS.filter((p) => set.includes(p)), ozel: !!matrix[rol], kisi: users.filter((u) => u.active && u.role === rol).length };
     }),
     servisModu: serviceModeOf(s),
+    // KASA-24S (yalnız ekleme; parmak izine girer): Uzaktan'daki kapanış saati ve açılış nakdi düzeltmesi bununla
+    kapanis: { saat: s.closingTime ?? null, otomatik: !!s.autoDayEnd, otomatikSaat: s.autoDayEndHour },
+    gun: acikGun(),
   };
+}
+
+/** Açık gün (Uzaktan'ın açılış nakdi düzeltmesi için): kimlik, Z, açılış nakdi, açanın adı; yoksa null */
+function acikGun(): KontrolDurumu['gun'] {
+  const day = getOpenDay(db);
+  if (!day) return null;
+  const acan = day.openedBy ? (db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, day.openedBy)).get()?.name ?? null) : null;
+  return { id: day.id, z: day.zNo, acilis: day.openingCash, acan };
 }
 
 const islenenler = () => getSyncState<Islenen[]>(ISLENEN) ?? [];
@@ -394,6 +407,22 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       const v = veri as SurumDonus;
       return { method: 'POST', yol: '/api/admin/guncelleme/donus', govde: { build: v.build, neden: v.neden } };
     }
+    case 'ayar.kapanis': {
+      // Yönetim › Ayarlar ve yedek › Gün sonu ve Z'nin ucu: otomatik gün sonu kasada da patron ayarı (PATRON_SETTINGS)
+      const v = veri as AyarKapanis;
+      const govde: Record<string, unknown> = {};
+      if (v.kapanis !== undefined) govde.closingTime = v.kapanis;
+      if (v.otomatik !== undefined) {
+        govde.autoDayEnd = v.otomatik.acik;
+        govde.autoDayEndHour = v.otomatik.saat;
+      }
+      return { method: 'PUT', yol: '/api/admin/settings', govde };
+    }
+    case 'gun.acilis': {
+      // Kasa › Kasa'nın "Açılış nakdi · Düzelt"i: gün ve eski tutar kasada yeniden denetlenir (day_changed, opening_changed)
+      const v = veri as GunAcilis;
+      return { method: 'POST', yol: '/api/cash/day/opening', govde: { dayId: v.gun, from: v.eski, openingCash: v.yeni, reason: v.neden || null } };
+    }
   }
 }
 
@@ -556,12 +585,14 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Önceki sürüme dönüş de yalnız taze gelirse (GERİ1): çevrimdışı kasaya verilen istek saatler sonra ulaşıp sürümü
   // değiştirmesin; gün açıksa uç zaten reddeder
   if (d.tur === 'surum.donus' && now - when > GUN_SONU_OMRU_MS) return red('Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
+  // Açılış nakdi düzeltmesi de yalnız taze gelirse (KASA-24S): gün ve eski tutar kasada ayrıca denetlenir
+  if (d.tur === 'gun.acilis' && now - when > GUN_SONU_OMRU_MS) return red('Açılış nakdi düzeltmesi eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin
   // rolü şimdiki kayıttan; önceki komutlar sırayla uygulandığından aynı yanıttaki değişiklik de görülür
   if (uye === 'izleyici') return red('Yalnız görme yetkisi olan üye değişiklik yapamaz');
-  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri))) return red(sahipNedeni(d.tur));
+  if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri), d.veri)) return red(sahipNedeni(d.tur));
   // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
   // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
   if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);

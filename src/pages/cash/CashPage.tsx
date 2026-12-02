@@ -26,6 +26,7 @@ import { TypedAmount } from '../order/TypedAmount';
 import { Illustration } from '@/components/Illustration';
 import { CashCount, signedTL } from './CashCount';
 import { HANDOVER_TITLE, ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
+import { OpeningCorrectModal } from './OpeningCorrect';
 import { ZView } from './ZView';
 import { DayCloseFlow, type DayCloseResult, deviceOf } from './DayCloseFlow';
 import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
@@ -65,6 +66,8 @@ interface DayResponse {
   shiftCounts?: ShiftCountDTO[];
   /** Gün kapalıyken: açılış önerisi (eski sunucu göndermez) */
   opening?: OpeningHint | null;
+  /** Açık günde, rakam gören kullanıcıya: açılışta beklenen tutar (bilinmiyorsa null; kör kasada ve eski sunucuda yok) */
+  openingExpected?: number | null;
 }
 /**
  * Föy penceresinin günü: Geçmiş günler'deki föy (Z raporuyla, rakam görene beklenen ve fark) ya da Kasa'nın "Sayımı şimdi
@@ -184,6 +187,8 @@ export default function CashPage() {
     }
   }, [current.data, can]);
   const [handover, setHandover] = useState(false);
+  // Açılış nakdi düzeltmesi (KASA-24S): açık günün başlığındaki "Düzelt"
+  const [openingFix, setOpeningFix] = useState(false);
   // Gün sonu akışının yarım işi (adım, sayım, devir, alıcı, not) sayfanın dışında (`dayCloseDraft`): pencereden bir açık
   // adisyona gidip dönünce kaldığı adımdan sürer. Sonuç (adım 4) burada: gün kapanınca Kasa'nın günü boşalır
   const [closeResult, setCloseResult] = useState<DayCloseResult | null>(null);
@@ -648,6 +653,20 @@ export default function CashPage() {
             </div>
           )}
 
+          {can('kasa.gun') && (
+            // Yanlış yazılan açılış nakdi gün içinde düzeltilir (KASA-24S): günü açan kişi kasa devredilmeden doğrudan,
+            // başkası ya da devirden sonra yetkili PIN'iyle; kapanmış günde yok (yeniden açılıp düzeltilir)
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+              <span>
+                Açılış nakdi <span className="tabular font-semibold text-ink">{tl(day.openingCash)}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <Button size="sm" variant="ghost" className="-ml-1" onClick={() => setOpeningFix(true)}>
+                Düzelt
+              </Button>
+            </div>
+          )}
+
           {summary ? (
             <ZView day={day} summary={summary} lafmaliyet={null} title="Ara rapor (X)">
               <CashActivity movements={movements} counts={shiftCounts} />
@@ -891,6 +910,8 @@ export default function CashPage() {
           </Field>
         </div>
       </Modal>
+
+      {day && <OpeningCorrectModal day={day} expected={current.data?.openingExpected} open={openingFix} onClose={() => setOpeningFix(false)} onSaved={refresh} />}
 
       <ShiftHandoverModal open={handover} onClose={() => setHandover(false)} summary={summary} prevDiff={shiftCounts.at(-1)?.diff ?? 0} />
     </div>

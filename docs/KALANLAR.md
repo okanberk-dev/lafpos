@@ -335,6 +335,18 @@ Son güncelleme: 2 Aralık 2026.
   ve nedeni Geçmiş'e yazılır; uzaktan toplu kapatma yok (kasada kişi yokken iptal ya da ödenmez kimin adına, kimin
   onayıyla yazılacağı sahibin kararı). Yapılacaksa aynı servis (`closeOpenCheck`) uzaktan isteyenin adıyla çağrılır, liste
   komut yanıtında tutarsız gider.
+- **2 Aralık 2026: kapanış saati gece saatleriyle, açılış nakdi düzeltmesi (KASA-24S, 0.8.0; PR açık, birleşmedi).**
+  Sahibin isteği: "kapanış saatini 01:00 olunca yapamıyoruz; açılışta nakit yanlış yazılabiliyor". (a) Yönetim › Ayarlar
+  › Gün sonu ve Z'de kapanış ve otomatik gün sonu saati iş günü sırasıyla açılır liste (`shared/time.ts`
+  `isGunuSaatleri`; kayıt biçimi aynı); Uzaktan'a `ayar.kapanis` (kapanış sahip ve yönetici, otomatik gün sonu yalnız
+  sahip). (b) Kasa › Kasa'da "Açılış nakdi · Düzelt" (`POST /api/cash/day/opening`, `correctOpening`: yalnız açık gün,
+  dayId + from eşzamanlılığı, açan kişi sayımsız doğrudan, aksi yetkili PIN'i, ₺1,00 farkta neden, vardiya sayımları
+  kayar, denetim `day.opening_correct`); Uzaktan'a `gun.acilis` (sahip ve yönetici, kasa bağlıyken). Göç 0029 yalnız
+  ekleme (`opening_entered`, `opening_corrected_at`); `KontrolDurumu`'na yalnız ekleme `kapanis`, `gun`; `KONTROL_SURUM`
+  aynı. Panel gövdesine yalnız düzeltilmiş günde `z.openingCorrection` (`docs/03-ENTEGRASYON.md` §4.6,
+  `docs/UZAKTAN-YONETIM.md`, `tests/kasa-24s.test.ts`). **Panel payı (ayrı panel işi):** `z.openingCorrection`'ın panelde
+  (Kasa raporu açılış notu) gösterimi; panel bugün alanı atar. **Kafede bakılacak:** dokunmatik kasada listeden 01:00
+  seçimi; günü açan kasiyerin düzeltmesi ve devirden sonra PIN istenmesi.
 - **2 Aralık 2026: sayımsız günün sayımı Kasa'da, "Kasayı devret" (KT1-PR2, 0.7.0; PR açık, birleşmedi).** Tasarım
   §5 PR2: "Bugünün gün sonu alındı" kartında (otomatik gün sonu 05:00'ten sonra kapattıysa "Günü aç" kartında) "Sayımı
   şimdi gir"; `GET /cash/day`'e yalnız ekleme `closedToday.needsCount` ve `countDue`; rapor yetkisi olmayan ilk föyü
