@@ -9,7 +9,6 @@ import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
-import { Terim } from '@/components/ui/Terim';
 import { Field, Input, Textarea } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
@@ -490,7 +489,7 @@ export default function ConnectionsAdmin() {
       setPullUntil(Date.now() + 30_000);
     }
   };
-  const header = <PageHeader title="Bağlantı bilgileri" description={<>Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve <Terim ad="anahtar">anahtarları</Terim></>} />;
+  const header = <PageHeader title="Bağlantı bilgileri" description="Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve gizli kodları" />;
 
   if (!d)
     return (

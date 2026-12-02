@@ -295,6 +295,16 @@ describe('ekranlar aynı sözlükten okur', () => {
     for (const [f, ad] of beklenen) expect(read(f), `${f}: ${ad}`).toMatch(new RegExp(`(?:ad="|terim: ')${ad}["']`));
   });
 
+  it('sayfa başlığının açıklamasında (telefonda 2-3 satırda kesilir) terim ilk satırda: kesik kalan satırdaki düğmeye ulaşılamaz', () => {
+    for (const f of files('src')) {
+      for (const m of read(f).matchAll(/\b(?:description|subtitle)=\{<>([\s\S]*?)<\/>\}/g)) {
+        const govde = m[1]!;
+        const i = govde.indexOf('<Terim');
+        if (i >= 0) expect(i, `${f}: ${govde.slice(0, 60)}`).toBeLessThanOrEqual(45);
+      }
+    }
+  });
+
   it('Yardım sayfası Terimler bölümünü sözlükten çizer', () => {
     const yardim = read('src/pages/HelpPage.tsx');
     expect(yardim).toContain("from '@shared/terimler'");
