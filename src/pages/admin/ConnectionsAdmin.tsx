@@ -489,7 +489,7 @@ export default function ConnectionsAdmin() {
       setPullUntil(Date.now() + 30_000);
     }
   };
-  const header = <PageHeader title="Bağlantı bilgileri" description="Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları" />;
+  const header = <PageHeader title="Bağlantı bilgileri" description="Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve gizli kodları" />;
 
   if (!d)
     return (

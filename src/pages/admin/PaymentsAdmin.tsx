@@ -6,6 +6,7 @@ import { PLATFORM_LABEL } from '@shared/platforms';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
+import { Terim } from '@/components/ui/Terim';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field';
 import { ErrorState } from '@/components/ui/misc';
@@ -193,7 +194,8 @@ export default function PaymentsAdmin() {
     <>
       <PageHeader
         title="Ödeme türleri"
-        description="Her tür, Asil yönetim panelinin Kasa raporunda bir alana ve varsa komisyon kanalına bağlanır"
+        /* Terim açıklaması başlığın ilk satırında kalır: telefonda açıklama 2-3 satırda kesilir, kesik kalan satırdaki düğmeye ulaşılamaz (e2e) */
+        description={<>Her tür, varsa <Terim ad="komisyon kanalı">komisyon kanalına</Terim> ve Asil yönetim panelinin Kasa raporunda bir alana bağlanır</>}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>
             Tür ekle

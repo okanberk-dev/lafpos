@@ -234,7 +234,7 @@ export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string
         : r.ask === 'sabit' && s
           ? `Kasanın sürümü sabit (${surumAdi(s)}); güncellemek için önce sabitlemeyi kaldırın`
           : r.ask === 'istendi' && s
-            ? `Seçilen sürüm ${surumAdi(s)} kurulacak (kanalın son sürümü değil)`
+            ? `Seçilen sürüm ${surumAdi(s)} kurulacak (son sürüm değil)`
             : null,
   };
 }

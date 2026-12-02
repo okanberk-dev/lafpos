@@ -70,6 +70,6 @@ const panelKipleri = (kipler: readonly string[]) => kipler.every((k) => k === 'k
 export function kipEngeliNotu(surum: string, kipler: readonly string[], yer: 'kasa' | 'merkez' = 'kasa'): string {
   const neyi = panelKipleri(kipler) ? 'menünün Asil yönetim panelinden alınmasını' : `bu kasanın menü kaynağını (${kipler.join(', ')})`;
   return yer === 'merkez'
-    ? `Kanalın son sürümü ${surum} ${neyi} bilmiyor; bu dükkânın menüsü bozulmasın diye o sürüm gönderilmez. Daha yeni bir sürüm çıkınca gönderilebilir`
+    ? `Son sürüm ${surum} ${neyi} bilmiyor; bu dükkânın menüsü bozulmasın diye o sürüm gönderilmez. Daha yeni bir sürüm çıkınca gönderilebilir`
     : `Yeni sürüm ${surum} kurulmadı: ${neyi} bilmiyor, menü bozulmasın diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`;
 }

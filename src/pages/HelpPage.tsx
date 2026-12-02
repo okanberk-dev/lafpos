@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor } from '@/lib/faq';
 import { useBarEnabled } from '@/lib/serviceMode';
 import { fold } from '@/lib/shell';
+import { terimlerBolumlu } from '@shared/terimler';
 
 /**
  * Sık sorulan sorular (`/yardim`; Araçlar çekmecesi ve komut paleti açar). Sorular sohbet gibi (rare-ui FAQ'sundan
@@ -116,6 +117,11 @@ export default function HelpPage() {
   const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar }), [perms, tips, bar]);
   const needle = fold(q.trim());
   const shown = needle ? items.filter((i) => fold(`${i.question} ${answerText(i.answer)}`).includes(needle)) : items;
+  // Terimler: ekranda kesik alt çizgiyle yazılan sözcüklerin açıklaması (shared/terimler.ts); aynı arama süzer
+  const terimBolumleri = terimlerBolumlu()
+    .map((b) => ({ ...b, terimler: needle ? b.terimler.filter((t) => fold(`${t.tanim.ad} ${t.tanim.aciklama}`).includes(needle)) : b.terimler }))
+    .filter((b) => b.terimler.length > 0);
+  const terimSayisi = terimBolumleri.reduce((n, b) => n + b.terimler.length, 0);
   const groups = FAQ_GROUPS.map((g) => ({ ...g, items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -137,9 +143,9 @@ export default function HelpPage() {
           </div>
           {/* Arama sonucu ekran okuyucuya söylenir */}
           <p className="sr-only" role="status" aria-live="polite">
-            {needle ? (shown.length ? `${shown.length} soru bulundu` : 'Soru bulunamadı') : ''}
+            {needle ? (shown.length + terimSayisi ? `${shown.length} soru, ${terimSayisi} terim bulundu` : 'Soru bulunamadı') : ''}
           </p>
-          {groups.length === 0 ? (
+          {groups.length === 0 && terimSayisi === 0 ? (
             <EmptyState art="arama" title="Bu aramayla soru yok" className="rounded-[var(--r-card)] bg-surface">
               Başka bir kelime deneyin ya da aramayı temizleyin
             </EmptyState>
@@ -154,6 +160,25 @@ export default function HelpPage() {
                   </div>
                 </Card>
               ))}
+              {terimBolumleri.length > 0 && (
+                <Card title="Terimler" subtitle="Ekranlarda kesik alt çizgiyle yazılan sözcükler: üzerine gelince ya da dokununca açıklaması açılır" className="lg:col-span-2">
+                  <div className="grid gap-x-8 gap-y-5 px-4 pb-5 pt-3 sm:px-5 lg:grid-cols-2">
+                    {terimBolumleri.map((b) => (
+                      <section key={b.bolum} aria-label={b.bolum}>
+                        <h3 className="mb-1.5 text-sm font-semibold text-muted">{b.bolum}</h3>
+                        <dl className="space-y-2.5 text-sm leading-6">
+                          {b.terimler.map((t) => (
+                            <div key={t.id}>
+                              <dt className="font-semibold text-ink">{t.tanim.ad}</dt>
+                              <dd className="text-pretty text-ink-2">{t.tanim.aciklama}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    ))}
+                  </div>
+                </Card>
+              )}
             </div>
           )}
         </div>

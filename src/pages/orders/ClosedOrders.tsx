@@ -11,6 +11,7 @@ import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
 import { Input, SearchInput } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
+import { Terim } from '@/components/ui/Terim';
 import { Badge, EmptyState, ErrorState, FLOAT_CARD, Notice, Skeleton } from '@/components/ui/misc';
 import { promptDialog } from '@/components/ui/Confirm';
 import { errorMessage, get, post } from '@/lib/api';
@@ -373,7 +374,9 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
               Ödemeler
             </h3>
             {d.paymentsHidden ? (
-              <p className="text-sm text-ink-2">Ödeme dökümü bu rolde gösterilmiyor (kör kasa)</p>
+              <p className="text-sm text-ink-2">
+                Ödeme dökümü bu rolde gösterilmiyor (<Terim ad="kör kasa">kör kasa</Terim>)
+              </p>
             ) : o.extPaid ? (
               <p className="text-sm text-ink-2">Sitede online ödendi</p>
             ) : payments.length === 0 ? (

@@ -9,7 +9,7 @@ export type MenuKipi = (typeof MENU_KIPLERI)[number];
 
 /**
  * Kasanın uygulayabildiği kipler. `panel`e (ürünün ve fiyatın yalnız panelden alınması) kasa kendiliğinden geçmez:
- * panel o kipi isteyince yetkili kullanıcı "Panele geçişi dene" raporunu görür ve "Panele geç"e basar (gün kapalıyken,
+ * panel o kipi isteyince yetkili kullanıcı "Menüyü panelden almayı dene" raporunu görür ve "Menüyü tamamen panelden al"a basar (gün kapalıyken,
  * engelleyen satır yokken, yedekten sonra). `panel`den `karma`ya dönüş ters etiketlemedir (docs/03-ENTEGRASYON.md §4f)
  */
 export const UYGULANAN_KIPLER = ['site', 'karma', 'panel'] as const;
@@ -26,7 +26,7 @@ export type UygulananKip = (typeof UYGULANAN_KIPLER)[number];
  */
 export const MENU_KIP_SEVIYESI = 1;
 
-/** "Panele geçişi dene" raporunun satır türleri (tasarım §5.3) */
+/** "Menüyü panelden almayı dene" raporunun satır türleri (tasarım §5.3) */
 export type GecisSatirTuru =
   /** Kasadaki site ürünü ↔ panel kalemi (`siteMenuId`); alanları aynı */
   | 'eslesen'
@@ -58,7 +58,7 @@ export interface GecisSatiri {
   engeller: boolean;
 }
 
-/** "Panele geçişi dene"nin raporu. Rapor hiçbir ürünü yazmaz; kasada son rapor `sync_state` › `panel.menu`'de durur */
+/** "Menüyü panelden almayı dene"nin raporu. Rapor hiçbir ürünü yazmaz; kasada son rapor `sync_state` › `panel.menu`'de durur */
 export interface GecisRaporu {
   /** Raporun anı (kasanın saati, ms) */
   at: number;
@@ -155,7 +155,7 @@ export interface PanelMenuDurumu {
   not: string | null;
   /** Son listede atlanan kalemler */
   uyari: string | null;
-  /** Son "Panele geçişi dene" raporu (eski sunucu göndermez) */
+  /** Son "Menüyü panelden almayı dene" raporu (eski sunucu göndermez) */
   rapor?: GecisRaporu | null;
   /** Son geçiş ya da geri dönüş (eski sunucu göndermez) */
   gecis?: GecisKaydi | null;

@@ -650,12 +650,13 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
    paleti doğrudan kayda götürür.
 6. **Sistem sağlığı kartı** (Innex §3 fikir 5): site menüsü, online sipariş, Asil yönetim paneli, yazarkasa ve
    yedeğin durumu tek yerde.
-7. **Panele geçiş bölümü** (Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü", 30 Kasım 2026): kartın
-   bölüm ayracının altında (`SECTION`) son geçiş ya da geri dönüş satırı, son raporun özeti (engelleyen yoksa yeşil onay,
+7. **Menüyü panelden alma bölümü** (Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü", 30 Kasım 2026; adlar
+   2 Aralık 2026'da panelin sade sözcüklerine geçti, TERİM-1): kartın
+   bölüm ayracının altında (`SECTION`) son geçiş ya da geri dönüş satırı, son geçiş raporunun özeti (engelleyen yoksa yeşil onay,
    varsa kırmızı çarpı; sayılar tek gri satırda, genel engeller kırmızı), rapor satırları gri karoda (ilk 12; "Bütün
-   satırlar" ile tamamı; engelleyenin etiketi kırmızı, ayrıntısı gri). Düğmeler: "Panele geçişi dene" (ikincil),
-   "Panele geç" (mürekkep ana eylem; kapalıyken nedeni altta tek satır), panel kipinde "Menüyü yeniden siteden al"
-   (kırmızı kenarlı). Geçiş ve geri dönüş onay penceresiyle (geçiş mürekkep onay, geri dönüş kırmızı); düğmeler yalnız
+   satırlar" ile tamamı; engelleyenin etiketi kırmızı, ayrıntısı gri). Düğmeler: "Menüyü panelden almayı dene" (ikincil; eski
+   adı "Panele geçişi dene"), "Menüyü tamamen panelden al" (mürekkep ana eylem; eski adı "Panele geç"; kapalıyken nedeni
+   altta tek satır), panel kipinde "Menüyü yine siteden al" (kırmızı kenarlı; eski adı "Menüyü yeniden siteden al"). Geçiş ve geri dönüş onay penceresiyle (geçiş mürekkep onay, geri dönüş kırmızı); düğmeler yalnız
    patron ve yöneticiye, öbürlerine tek satır açıklama.
 
 ## 5. Ortak bileşenler ve etkileşim (28 Ekim 2026, 17 Kasım 2026'da kitin diline geçti)
@@ -739,6 +740,22 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   dekoratif hareket ve nabız durur.
 - **Kaydedilmemiş değişiklik:** uzun ayar formu değişiklik varken altta yapışkan şerit (Vazgeç, Kaydet) gösterir;
   sekme kapanırken, uygulama içi geçişte ve geri tuşunda sorar (`src/lib/unsavedGuard.ts`).
+
+### Terim açıklaması (2 Aralık 2026, TERİM-1)
+
+Sahibin isteği: "Karma nedir? Bu tarz terimleri basitleştir ya da üstüne gelince açıklar şekilde yap." İki yol: (a) sözcük sade
+Türkçeye çevrilir ("Karma" yerine "Geçiş dönemi", "Panele geç" yerine "Menüyü tamamen panelden al"); (b) sözcük kalacaksa
+(Z raporu, kör sayım, devir, ÖKC, anahtar, derleme, sabitleme…) `<Terim ad="…">` (`src/components/ui/Terim.tsx`) kesik alt
+çizgiyle yazar, üzerine gelince (bilgisayar), dokununca (telefon, tablet) ya da klavyeyle odaklanınca kısa açıklaması açılır.
+Sözlük tek dosyada: `shared/terimler.ts` (terim → sade ad + bir iki cümle; Asil yönetim panelinin sözlüğüyle aynı sözcüğü
+anlatan satırlar harfi harfine aynı, `PANELLE_AYNI`); Yardım sayfasının "Terimler" bölümü ve sık sorulan sorular aynı
+sözcüklere uyar. Kurallar: terim gerçek bir `<button>`dır (Enter ve Boşluk aç/kapar, `aria-expanded`, açıkken `aria-describedby`
+ile `role="tooltip"` balonuna bağlı: ekran okuyucu açıklamayı okur); Esc, dışarı dokunma, kaydırma ve boyutlandırma kapatır;
+balon sayfaya (açık pencerenin içindeyse pencereye) çizilir, kartın kesmesine takılmaz, kenardan taşmaz ve iki temada aynı
+belirteçle okunur. Dokunma alanı: cümle içindeki sözcük WCAG 2.5.8'in satır içi istisnasında, ama dokunmatikte görünmez halka
+44 px'lik alan verir; tek başına duran terim `blok` ile 44 px yüksekliğinde gerçek hedef olur. Düğmenin, etiketin ve bağlantının
+içine konmaz (onların adı sade yazılır). Terim bir ekranda tekrarlanırsa yalnız ilk geçişi işaretlenir. İç değerler (kip adları,
+kayıt değerleri, uç adları) ve denetim kaydı iletileri değişmez; yalnız görünen metin.
 
 ### Bileşen turu (20 Kasım 2026, operatör: "bileşenleri ve elementleri tek tek daha estetik hale getir")
 
