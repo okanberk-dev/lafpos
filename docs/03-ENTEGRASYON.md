@@ -451,6 +451,12 @@ yazılır; o tarihin günü henüz açılmadıysa gün açılınca oraya taşın
   listede gelse de geri gelmez; daha yeni bir listeden önce istenmiş (ağda gecikmiş) liste yok sayılır. Bilgisayarın
   saati geri alınırsa (Windows saat eşitlemesi) saklanan an ileride kalır: liste yine işlenir, an bugünün saatine döner
   (siparişlerin kuralı).
+  **Panelde kapalıysa (2 Aralık 2026):** şubenin "Garson çağır" özelliği Asil yönetim panelinde kapalıyken (bağlantı
+  yanıtının `ozellikler.garson` alanı `false`, §4b "Özellikler") çağrı kasada hiçbir yüzeye çıkmaz: `site.call.new` ve
+  `site.call.done` yayılmaz (zil, uyarı şeridi, bildirim yok), `GET /api/sync/alerts` ve `GET /api/floor` (masa rozeti;
+  AsilPOS Uzaktan da bunları okur) boş çağrı listesi verir (`tableCallsView`, tek geçit). Sitenin listesi yine saklanır
+  (özellik yeniden açılınca hâlâ açık çağrı görünür; kapalıyken gelenler çalmaz). "Gördüm" ucu değişmez. Alan yoksa
+  ya da bilinmiyorsa ve sitesiz kasada bugünkü davranış.
 
 **Tükendi kilidi** (`products.soldOutBy`): AsilPOS'un kapattığı ürün (kasadan, bardan, porsiyon bitince) `lafpos` (eski adla saklanan değer),
 sitenin kapattığı (senkron) `site` diye işaretlenir. Şubeli site panel menüsünde `onMenu` gönderir: kilit yalnız
@@ -1679,6 +1685,15 @@ değer bekletilir (`sync_state` `baglanti.bekleyen`) ve **gün kapanınca** (gü
 değilse hemen) ayarlar dosyasına yazılır, bekçi yeniden başlatır; denetime `settings.connections` (anahtar adları,
 değer değil). Yalnız kasada tanımlı bağlantı (adresi dolu) güncellenir: kapalı tutulan site bağlantısı kendiliğinden
 açılmaz. Böylece anahtar değiştirmek satış gününü bozmaz (`uygulanan` ladmin'in günlüğünde görünür).
+
+**Özellikler (`ozellikler`, 2 Aralık 2026).** Aynı yanıtın isteğe bağlı `ozellikler: { garson: boolean }` alanı (yalnız
+ekleme) şubenin Asil yönetim panelindeki "Garson çağır" anahtarını taşır (`server/sync/panel-ozellikler.ts`). Kasa
+geçerli (`ok: true`) yanıtta değeri `sync_state`'te (`panel.ozellikler`) saklar; bağlantı değerlerinin aksine gün
+kapanışını BEKLEMEZ, hemen geçerlidir (ayarlar dosyasına yazılmaz, yeniden başlatma yok). `garson: false` iken masadan
+gelen çağrılar kasada görünmez (§2.3 "Masa çağrıları"). `true`, alan yok (eski panel), boolean olmayan değer ve panel
+bağlantısı kurulmamış kasa "açık ya da bilinmiyor": davranış değişmez. Yanıtlı ama geçersiz (`ok: true` değil) ya da
+hiç gelmeyen yanıtta (HTTP hatası, ağ yok) son değer kalır. Değer değişince açık ekranlar yenilensin diye bir
+`site.call.done` (masasız) yayılır. Yeni istek yok (AGENTS.md kural 6): var olan bağlantı sorusunun yanıtı okunur.
 
 **Değişimin sırası (27 Kasım 2026 olayından sonra; `docs/07-UZAKTAN-ERISIM.md` §7).** Eski sıra "ladmin'e yeni değer,
 kasalar gece alır, sunucudaki anahtar sonra değişir" iki anı eşlemeyi sahibe bırakıyordu: 26 Kasım'da kasalar gün sonunda
