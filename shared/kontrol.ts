@@ -22,7 +22,7 @@ import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js
 export const KONTROL_SURUM = 1;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -42,6 +42,8 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'urun.duzenle': 'Kasa ürününü düzenleme',
   'urun.kaldir': 'Kasa ürününü satıştan kaldırma',
   'surum.donus': 'Önceki sürüme dönüş',
+  'ayar.kapanis': 'Kapanış saati ve otomatik gün sonu',
+  'gun.acilis': 'Açılış nakdi düzeltmesi',
 };
 
 /**
@@ -57,7 +59,7 @@ export type DavetRolu = (typeof DAVET_ROLLERI)[number];
 export const UYE_ROL_ETIKET: Record<UyeRolu, string> = { sahip: 'Sahip', yonetici: 'Yönetici', izleyici: 'Yalnız görür' };
 export const UYE_ROL_ACIKLAMA: Record<UyeRolu, string> = {
   sahip: 'Her şeyi görür ve yönetir; panele kimin gireceğini belirler',
-  yonetici: 'Görür; personeli (patron hariç), Tükendi’yi ve servis modunu yönetir',
+  yonetici: 'Görür; personeli (patron hariç), Tükendi’yi, servis modunu, kapanış saatini ve açılış nakdini yönetir',
   izleyici: 'Yalnız görür; değişiklik yapamaz',
 };
 
@@ -165,6 +167,27 @@ export interface SurumDonus {
   surum: string;
   neden: string;
 }
+/**
+ * Kapanış saati ve otomatik gün sonu (KASA-24S): yalnız değişen kısım. `kapanis` Yönetim › Ayarlar › Gün sonu ve Z'deki
+ * "Kapanış saati hatırlatması" ("SS:DD"; null kapatır), sahip ve yönetici. `otomatik` otomatik gün sonu (açık mı, saat
+ * 0–23,5 yarım saat), yalnız sahip (kasada `autoDayEnd` patron ayarı). Kasa `PUT /api/admin/settings` ile uygular; kayıt
+ * biçimi kasadakiyle aynı
+ */
+export interface AyarKapanis {
+  kapanis?: string | null;
+  otomatik?: { acik: boolean; saat: number };
+}
+/**
+ * Yanlış yazılan açılış nakdinin düzeltmesi (KASA-24S): yalnız açık gün. `gun` kasadaki açık günün kimliği, `eski`
+ * düzeltilen tutar (kuruş; kasa şimdikiyle aynı değilse reddeder), `yeni` doğru tutar (kuruş), `neden` (beklenenden
+ * ₺1,00 ve üstü farkta zorunlu; kasa denetler). Gün sonu gibi kısa ömürlü (`GUN_SONU_OMRU_MS`) ve yalnız kasa bağlıyken
+ */
+export interface GunAcilis {
+  gun: string;
+  eski: number;
+  yeni: number;
+  neden: string;
+}
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
   ad: string;
@@ -190,6 +213,8 @@ export interface KomutVerileri {
   'urun.duzenle': UrunDuzenle;
   'urun.kaldir': UrunKaldir;
   'surum.donus': SurumDonus;
+  'ayar.kapanis': AyarKapanis;
+  'gun.acilis': GunAcilis;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -293,6 +318,16 @@ export interface KontrolDurumu {
   personel: KontrolPersonel[];
   roller: KontrolRol[];
   servisModu: ServiceMode;
+  /**
+   * Kapanış saati hatırlatması ve otomatik gün sonu (KASA-24S, yalnız ekleme; eski kasa göndermez): `saat` "SS:DD" ya da
+   * kapalıysa null, `otomatikSaat` 0–23,5
+   */
+  kapanis?: { saat: string | null; otomatik: boolean; otomatikSaat: number };
+  /**
+   * Açık gün (KASA-24S, yalnız ekleme; eski kasa göndermez): kimlik, Z, açılış nakdi (kuruş) ve günü açanın adı; açık gün
+   * yoksa null. Uzaktan'ın açılış nakdi düzeltmesi bununla
+   */
+  gun?: { id: string; z: number; acilis: number; acan: string | null } | null;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -436,6 +471,13 @@ const isPct = (v: unknown): v is number => Number.isInteger(v) && (v as number) 
 export const URUN_FIYAT_EN_COK = 10_000_000;
 const isFiyat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= URUN_FIYAT_EN_COK;
 const KDV_ORANLARI: readonly unknown[] = [0, 10, 20];
+/** Kapanış saati "SS:DD" (00:00–23:59; kasanın `clockTime` kuralı) */
+export const KAPANIS_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Otomatik gün sonu saati: 0–23,5, yarım saatte bir (kasanın `autoDayEndHour` kuralı) */
+export const otomatikSaatGecerli = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v * 2) && v >= 0 && v <= 23.5;
+/** Açılış nakdinin üst sınırı (kuruş): 10 milyon ₺ (kasanın `kurus` şeması gibi makul bir tavan) */
+export const ACILIS_EN_COK = 1_000_000_000;
+const isAcilis = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= ACILIS_EN_COK;
 
 export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | { ok: false; hata: string };
 
@@ -539,7 +581,7 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       return { ok: true, tur: t, veri: { ad: name, zorunlu: veri.zorunlu, ogeler, urunler: [...new Set(veri.urunler as string[])] } };
     }
     case 'gun.sonu': {
-      const not = typeof veri.not === 'string' ? veri.not.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) : '';
+      const not = tekSatir(veri.not, 200);
       return { ok: true, tur: t, veri: { not } };
     }
     case 'secenek.duzenle': {
@@ -601,12 +643,46 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
     case 'surum.donus': {
       if (!Number.isInteger(veri.build) || (veri.build as number) < 1e9 || (veri.build as number) > 1e11) return { ok: false, hata: 'Sürüm anlaşılamadı' };
       const surum = typeof veri.surum === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(veri.surum) ? veri.surum : '';
-      const neden = typeof veri.neden === 'string' ? veri.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK) : '';
+      const neden = tekSatir(veri.neden, DONUS_NEDENI_EN_COK);
       if (!neden) return { ok: false, hata: 'Dönüşün nedenini yazın' };
       // Alan sırası sabit (build, surum, neden): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { build: veri.build as number, surum, neden } };
     }
+    case 'ayar.kapanis': {
+      // Alan sırası sabit (kapanis, otomatik{acik, saat}): imza metni iki tarafta aynı çıkar
+      const out: AyarKapanis = {};
+      if (veri.kapanis !== undefined) {
+        if (veri.kapanis !== null && (typeof veri.kapanis !== 'string' || !KAPANIS_RE.test(veri.kapanis))) return { ok: false, hata: 'Kapanış saati SS:DD biçiminde olmalı' };
+        out.kapanis = veri.kapanis;
+      }
+      if (veri.otomatik !== undefined) {
+        const o = veri.otomatik;
+        if (!isRecord(o) || typeof o.acik !== 'boolean') return { ok: false, hata: 'Otomatik gün sonu anlaşılamadı' };
+        if (!otomatikSaatGecerli(o.saat)) return { ok: false, hata: 'Otomatik gün sonu saati 00:00–23:30 arası, yarım saatte bir olmalı' };
+        out.otomatik = { acik: o.acik, saat: o.saat };
+      }
+      if (out.kapanis === undefined && out.otomatik === undefined) return { ok: false, hata: 'Değişiklik yok' };
+      return { ok: true, tur: t, veri: out };
+    }
+    case 'gun.acilis': {
+      if (typeof veri.gun !== 'string' || !ID_RE.test(veri.gun)) return { ok: false, hata: 'Gün anlaşılamadı' };
+      if (!isAcilis(veri.eski)) return { ok: false, hata: 'Şimdiki açılış nakdi kuruş olarak tam sayı olmalı' };
+      if (!isAcilis(veri.yeni)) return { ok: false, hata: 'Yeni açılış nakdi kuruş olarak tam sayı olmalı' };
+      if (veri.eski === veri.yeni) return { ok: false, hata: 'Değişiklik yok' };
+      const neden = tekSatir(veri.neden, 200);
+      // Alan sırası sabit (gun, eski, yeni, neden): imza metni iki tarafta aynı çıkar
+      return { ok: true, tur: t, veri: { gun: veri.gun, eski: veri.eski as number, yeni: veri.yeni as number, neden } };
+    }
   }
+}
+
+/**
+ * Serbest metin alanı (not, neden): denetim karakterleri boşluk, en çok `max` karakter, baştaki ve sondaki boşluk yok.
+ * Önce kesilir sonra kırpılır: bulut temizlenmiş veriyi imzalar, kasa aynı veriyi yeniden temizleyip imza metnini kurar;
+ * iki kez uygulanınca aynı sonucu vermeli (kesim boşlukta biterse ikinci kırpma onu silip imzayı bozardı)
+ */
+function tekSatir(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, max).trim() : '';
 }
 
 /**
@@ -625,23 +701,28 @@ export const anahtarImzaMetni = (kurulum: string, anahtar: string) => `${KONTROL
  * Tükendi'yi ve servis modunu yönetir, bu gücü sessizce kazanmaz). Bulut, kasa ve arayüz aynı metni yazar
  */
 export const KASA_URUNU_YALNIZ_SAHIP = 'Kasa ürününün adını, fiyatını ve KDV’sini yalnız sahip değiştirir, ürünü yalnız sahip kaldırır';
+/** Otomatik gün sonu kasada patron ayarı (`autoDayEnd`): uzaktan da yalnız sahip; kapanış saatini yönetici de değiştirir */
+export const OTOMATIK_GUN_SONU_YALNIZ_SAHIP = 'Otomatik gün sonunu uzaktan yalnız sahip değiştirir';
 /** Yönetici reddedilince nedeni (bulut, kasa ve arayüz aynı kuralla) */
 export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'rol.yetki') return 'Rol yetkilerini yalnız sahip değiştirebilir';
   if (tur === 'gun.sonu') return 'Gün sonunu uzaktan yalnız sahip alır';
   if (tur === 'urun.duzenle' || tur === 'urun.kaldir') return KASA_URUNU_YALNIZ_SAHIP;
   if (tur === 'surum.donus') return 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır';
+  if (tur === 'ayar.kapanis') return OTOMATIK_GUN_SONU_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
 /**
  * Üye rolü bu komutu verebilir mi. `hedefRol`: komutun dokunduğu personelin kasadaki rolü (düzenleme ve PIN'de) ya da
- * yeni rolü; patron hesabına (ve rol yetkilerine) yalnız sahip dokunur
+ * yeni rolü; patron hesabına (ve rol yetkilerine) yalnız sahip dokunur. `veri`: doğrulanmış veri; verildiyse
+ * `ayar.kapanis`'in otomatik gün sonu kısmı yalnız sahibin (verilmezse yalnız kapanış saati sayılır)
  */
-export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = []): boolean {
+export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = [], veri?: unknown): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
   if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus') return false;
+  if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
 }
@@ -668,6 +749,13 @@ export const secenekOzetAdi = (secenek: string, grup: string) => `${secenek} (${
 
 /** Özetteki tutar: kuruştan lira, gereksiz kuruşsuz ("400", "450,5") */
 const lira = (k: number) => (k / 100).toLocaleString('tr-TR');
+/** Otomatik gün sonu saatinin metni: 22.5 → "22:30" */
+export const otomatikSaatMetni = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
+/** Gece yarısından sonra, 05:00 dahil ("o gecenin" saati; shared/time.ts `isGunuSaatleri` ile aynı) */
+const hmGece = (hm: string) => {
+  const [h, m] = hm.split(':').map(Number);
+  return h * 60 + m <= 300;
+};
 /** "eski → yeni"; eski bilinmiyorsa ya da aynıysa yalnız yeni */
 const degisim = (eski: string | undefined, yeni: string) => (eski === undefined || eski === yeni ? yeni : `${eski} → ${yeni}`);
 
@@ -742,6 +830,19 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     case 'surum.donus': {
       const v = veri as SurumDonus;
       return `Önceki sürüme dön: ${v.surum || v.build} (${v.neden.slice(0, 80)})`;
+    }
+    case 'ayar.kapanis': {
+      const v = veri as AyarKapanis;
+      const saat = (hm: string) => `${hm}${hmGece(hm) ? ' (gece)' : ''}`;
+      const parts = [
+        v.kapanis !== undefined && (v.kapanis === null ? 'kapanış saati hatırlatması kapalı' : `kapanış saati ${saat(v.kapanis)}`),
+        v.otomatik !== undefined && (v.otomatik.acik ? `otomatik gün sonu ${saat(otomatikSaatMetni(v.otomatik.saat))}` : 'otomatik gün sonu kapalı'),
+      ].filter(Boolean);
+      return `Gün sonu ayarı: ${parts.join(', ')}`;
+    }
+    case 'gun.acilis': {
+      const v = veri as GunAcilis;
+      return `Açılış nakdini düzelt: ${lira(v.eski)} → ${lira(v.yeni)} ₺${v.neden ? ` (${v.neden.slice(0, 80)})` : ''}`;
     }
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;

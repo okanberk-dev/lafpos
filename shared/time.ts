@@ -141,3 +141,38 @@ export function closingAtMs(date: string, hm: string): number {
 
 /** Kapanış hatırlatması kapanıştan bu kadar önce çıkar (sahibin isteği: 30 dakika) */
 export const CLOSING_REMINDER_MS = 30 * 60_000;
+
+/** Kapanış ve otomatik gün sonu listesinin satırı: gün içindeki dakika (0–1439), "SS:DD" ve ekrandaki etiket */
+export interface IsGunuSaati {
+  dakika: number;
+  deger: string;
+  /** Gece yarısından sonra (05:00 dahil): "01:00 (gece)" */
+  gece: boolean;
+  etiket: string;
+}
+
+/** Dakikanın iş günündeki sırası: 05:01 → 1, 23:30 → 1110, 04:30 → 1410, 05:00 → 1440 (günün sonu, `closingAtMs` ile aynı) */
+const isGunuSirasi = (dakika: number) => ((dakika - DAY_ROLLOVER_HOUR * 60 - 1 + 1440) % 1440) + 1;
+const ss = (n: number) => String(n).padStart(2, '0');
+
+function isGunuSaati(dakika: number): IsGunuSaati {
+  const deger = `${ss(Math.floor(dakika / 60))}:${ss(dakika % 60)}`;
+  const gece = dakika <= DAY_ROLLOVER_HOUR * 60;
+  return { dakika, deger, gece, etiket: gece ? `${deger} (gece)` : deger };
+}
+
+/**
+ * Kapanış saati ve otomatik gün sonu saatinin seçenekleri, iş günü sırasıyla (KASA-24S, sahibin isteği 2 Ara 2026):
+ * 05:30, 06:00 … 23:30, 00:00 (gece) … 04:30 (gece), 05:00 (gece); 48 yarım saat. Gün 05:00'te döner: gece yarısından
+ * sonraki saat o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00). Kayıtlı değer ızgarada değilse (ör.
+ * 23:45) listeye kendi yerinde eklenir, kaybolmaz. `kayitli`: gün içindeki dakika (0–1439); kayıt biçimi değişmez
+ * (`closingTime` "SS:DD", `autoDayEndHour` sayı), liste yalnız seçimi kolaylaştırır
+ */
+export function isGunuSaatleri(kayitli?: number | null): IsGunuSaati[] {
+  const out = Array.from({ length: 48 }, (_, i) => isGunuSaati((DAY_ROLLOVER_HOUR * 60 + (i + 1) * 30) % 1440));
+  if (kayitli != null && Number.isInteger(kayitli) && kayitli >= 0 && kayitli < 1440 && !out.some((s) => s.dakika === kayitli)) {
+    out.push(isGunuSaati(kayitli));
+    out.sort((a, b) => isGunuSirasi(a.dakika) - isGunuSirasi(b.dakika));
+  }
+  return out;
+}

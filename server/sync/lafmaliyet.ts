@@ -21,7 +21,7 @@ import { basketByRate } from '../okc/basket';
 import { batchesOf, cardBasis } from '../okc/card-basis';
 import type { PavoEodRecord } from '../okc/service';
 import type { TokenxBasket } from '../okc/tokenx';
-import { closedToday, computeSummary, deviceReceipts, lafmaliyetZ, shiftCountsOf, workedUserIdsOf } from '../services/days';
+import { closedToday, computeSummary, deviceReceipts, lafmaliyetZ, openingCorrectionText, shiftCountsOf, workedUserIdsOf } from '../services/days';
 import { dayPushPending, type DevirState, kurusOf, lastClosedRealDay } from '../services/devir';
 import { getOpenDay, REFUND_REWRITE, REFUND_VOID } from '../services/orders';
 import { notify } from './bildirim';
@@ -530,6 +530,12 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       expectedOpening: day.expectedOpening != null ? toTL(day.expectedOpening) : null,
       openingDiff: day.openingDiff != null ? toTL(day.openingDiff) : null,
       openingReason: cap(day.openingReason),
+      // Açılış nakdi düzeltildiyse (KASA-24S, yalnız ekleme; yalnız düzeltilmiş günde): "Açılış ₺1.500,00 yazılmıştı,
+      // ₺150,00 olarak düzeltildi". `openingCash` ve fark zaten düzeltilmiş tutarla; bugünkü panel alanı bilmez ve atar
+      ...(() => {
+        const text = openingCorrectionText(day);
+        return text ? { openingCorrection: cap(text) } : {};
+      })(),
       // Gün sonu tamlığı (§4.9): nakit satışın bahşişi (cashIn'in içinde kalır), gün sonu ya da föy notu, föyde ödeme
       // türü başına yazılan tutarlar (banka POS slipi, yemek kartı raporu; yazılmadıysa alan yok)
       cashTips: toTL(cashTipsOf(day.id)),

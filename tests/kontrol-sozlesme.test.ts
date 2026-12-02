@@ -11,6 +11,7 @@ import {
   imzaMetni,
   KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_TURLERI,
+  OTOMATIK_GUN_SONU_YALNIZ_SAHIP,
   komutDogrula,
   komutOzeti,
   type KomutTuru,
@@ -22,6 +23,7 @@ import {
 } from '@shared/kontrol';
 import { ALL_PERMISSIONS, ROLES } from '@shared/permissions';
 import { KONTROL_IMZA_ONEKI } from '@shared/eski-adlar';
+import { DONUS_NEDENI_EN_COK } from '@shared/surum-donusu';
 
 /**
  * Uzaktan yönetim sözleşmesi (shared/kontrol.ts): bulut, kasa ve arayüz aynı doğrulamayı, imza metnini ve parmak izini
@@ -138,9 +140,49 @@ describe('komutDogrula', () => {
     expect(hata('urun.kaldir', {})).toBe('Ürün anlaşılamadı');
   });
 
+  it('ayar.kapanis (KASA-24S): yalnız gönderilen kısım, sabit sırayla; kapanış SS:DD ya da null, otomatik saat 0-23,5 yarım saat', () => {
+    const d = ok('ayar.kapanis', { otomatik: { saat: 1, acik: true, fazla: 1 }, fazla: 'x', kapanis: '01:00' });
+    expect(d.veri).toEqual({ kapanis: '01:00', otomatik: { acik: true, saat: 1 } });
+    expect(JSON.stringify(d.veri)).toBe('{"kapanis":"01:00","otomatik":{"acik":true,"saat":1}}');
+    expect(ok('ayar.kapanis', { kapanis: null }).veri).toEqual({ kapanis: null });
+    expect(ok('ayar.kapanis', { otomatik: { acik: false, saat: 22.5 } }).veri).toEqual({ otomatik: { acik: false, saat: 22.5 } });
+    expect(hata('ayar.kapanis', {})).toBe('Değişiklik yok');
+    for (const kapanis of ['1:00', '24:00', '23:60', '0100', 100, '']) expect(hata('ayar.kapanis', { kapanis }), String(kapanis)).toBe('Kapanış saati SS:DD biçiminde olmalı');
+    for (const saat of [-0.5, 24, 1.25, '1', null]) expect(hata('ayar.kapanis', { otomatik: { acik: true, saat } }), String(saat)).toMatch(/Otomatik gün sonu saati/);
+    expect(hata('ayar.kapanis', { otomatik: { acik: 'evet', saat: 1 } })).toBe('Otomatik gün sonu anlaşılamadı');
+  });
+
+  it('gun.acilis (KASA-24S): gün, eski ve yeni kuruş, neden; alan sırası sabit; aynı tutar ve bozuk tutar ret', () => {
+    const d = ok('gun.acilis', { neden: '  1.500 yerine\n150 ', yeni: 15000, fazla: 1, eski: 150000, gun: '01KDAY' });
+    expect(d.veri).toEqual({ gun: '01KDAY', eski: 150000, yeni: 15000, neden: '1.500 yerine 150' });
+    expect(Object.keys(d.veri)).toEqual(['gun', 'eski', 'yeni', 'neden']);
+    expect(ok('gun.acilis', { gun: 'g1', eski: 1, yeni: 0 }).veri).toEqual({ gun: 'g1', eski: 1, yeni: 0, neden: '' });
+    expect(hata('gun.acilis', { gun: '../g', eski: 1, yeni: 2 })).toBe('Gün anlaşılamadı');
+    for (const yeni of [-1, 1.5, '100', 1_000_000_001]) expect(hata('gun.acilis', { gun: 'g1', eski: 1, yeni }), String(yeni)).toBe('Yeni açılış nakdi kuruş olarak tam sayı olmalı');
+    expect(hata('gun.acilis', { gun: 'g1', eski: null, yeni: 2 })).toBe('Şimdiki açılış nakdi kuruş olarak tam sayı olmalı');
+    expect(hata('gun.acilis', { gun: 'g1', eski: 5, yeni: 5 })).toBe('Değişiklik yok');
+  });
+
+  it('serbest metin (not, neden) iki kez temizlenince aynı: kesim boşlukta bitse de imza metni iki tarafta aynı', () => {
+    // Bulut temizlenmiş veriyi imzalar, kasa onu yeniden temizleyip imza metnini kurar
+    const uzun = `${'a'.repeat(199)} ${'b'.repeat(10)}`;
+    const ornekler: Array<[string, Record<string, unknown>, string, number]> = [
+      ['gun.acilis', { gun: 'g1', eski: 1, yeni: 2, neden: uzun }, 'neden', 200],
+      ['gun.sonu', { not: uzun }, 'not', 200],
+      ['surum.donus', { build: 2_000_000_000, surum: '0.7.0', neden: `${'a'.repeat(DONUS_NEDENI_EN_COK - 1)} ${'b'.repeat(10)}` }, 'neden', DONUS_NEDENI_EN_COK],
+    ];
+    for (const [tur, veri, alan, max] of ornekler) {
+      const bir = ok(tur, veri).veri as Record<string, unknown>;
+      const iki = ok(tur, bir).veri as Record<string, unknown>;
+      expect(JSON.stringify(iki), tur).toBe(JSON.stringify(bir));
+      expect(bir[alan], tur).toBe('a'.repeat(max - 1));
+    }
+    expect((ok('gun.acilis', { gun: 'g1', eski: 1, yeni: 2, neden: ` \n${'x'.repeat(300)}` }).veri as { neden: string }).neden).toBe('x'.repeat(198));
+  });
+
   it('yeni türler listenin sonunda: eski türlerin sırası ve adları değişmez', () => {
     expect(KOMUT_TURLERI.slice(0, 13)).toEqual(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel']);
-    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus']);
+    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis']);
     // Yeni tür sözleşmenin sürümünü değiştirmez (imza metni v1 kalır; eski kasa bilmediği türü kendisi reddeder, bulut
     // kasanın bildirdiği `turler`e bakar)
     expect(KONTROL_SURUM).toBe(1);
@@ -294,6 +336,9 @@ describe('uyeYapabilir', () => {
       ['urun.gorunum', [], true],
       // Önceki sürüme dönüş (GERİ1) yalnız sahibin
       ['surum.donus', [], false],
+      // KASA-24S: kapanış saati ve açılış nakdi yöneticide de
+      ['ayar.kapanis', [], true],
+      ['gun.acilis', [], true],
     ];
     for (const [tur, hedef, beklenen] of tablo) expect(uyeYapabilir('yonetici', tur, hedef), `${tur} ${hedef.join(',')}`).toBe(beklenen);
     // Reddin nedeni bulut, kasa ve arayüzde aynı
@@ -302,6 +347,18 @@ describe('uyeYapabilir', () => {
     expect(sahipNedeni('rol.yetki')).toBe('Rol yetkilerini yalnız sahip değiştirebilir');
     expect(sahipNedeni('personel.pin')).toBe('Patron hesabına yalnız sahip dokunabilir');
     expect(UYE_ROLLERI).toEqual(['sahip', 'yonetici', 'izleyici']);
+  });
+
+  it('ayar.kapanis: yönetici kapanış saatini değiştirir, otomatik gün sonunu değiştiremez; izleyici hiçbirini', () => {
+    const kapanis = ok('ayar.kapanis', { kapanis: '01:00' }).veri;
+    const otomatik = ok('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: 6 } }).veri;
+    expect(uyeYapabilir('yonetici', 'ayar.kapanis', [], kapanis)).toBe(true);
+    expect(uyeYapabilir('yonetici', 'ayar.kapanis', [], otomatik)).toBe(false);
+    expect(uyeYapabilir('yonetici', 'ayar.kapanis', [], ok('ayar.kapanis', { otomatik: { acik: false, saat: 6 } }).veri)).toBe(false);
+    expect(uyeYapabilir('sahip', 'ayar.kapanis', [], otomatik)).toBe(true);
+    for (const veri of [kapanis, otomatik]) expect(uyeYapabilir('izleyici', 'ayar.kapanis', [], veri)).toBe(false);
+    expect(uyeYapabilir('izleyici', 'gun.acilis', [], ok('gun.acilis', { gun: 'g1', eski: 1, yeni: 2 }).veri)).toBe(false);
+    expect(sahipNedeni('ayar.kapanis')).toBe(OTOMATIK_GUN_SONU_YALNIZ_SAHIP);
   });
 });
 
@@ -348,5 +405,16 @@ describe('komutOzeti', () => {
     expect(komutOzeti('urun.duzenle', { id: 'p9', fiyat: 100 })).toBe('Ürün düzenle: ürün (fiyat 1 ₺)');
     expect(komutOzeti('urun.kaldir', { id: 'p1' }, { urun })).toBe('Satıştan kaldır: Karaoke saati');
     expect(komutOzeti('urun.kaldir', { id: 'p9' })).toBe('Satıştan kaldır: ürün');
+  });
+  it('KASA-24S: kapanış saati gece işaretli, açılış eski → yeni; imza metni JSON sırasıyla', () => {
+    expect(komutOzeti('ayar.kapanis', ok('ayar.kapanis', { kapanis: '01:00' }).veri as never)).toBe('Gün sonu ayarı: kapanış saati 01:00 (gece)');
+    expect(komutOzeti('ayar.kapanis', ok('ayar.kapanis', { kapanis: null, otomatik: { acik: true, saat: 22.5 } }).veri as never)).toBe('Gün sonu ayarı: kapanış saati hatırlatması kapalı, otomatik gün sonu 22:30');
+    expect(komutOzeti('ayar.kapanis', ok('ayar.kapanis', { otomatik: { acik: false, saat: 5 } }).veri as never)).toBe('Gün sonu ayarı: otomatik gün sonu kapalı');
+    expect(komutOzeti('gun.acilis', ok('gun.acilis', { gun: 'g1', eski: 150000, yeni: 15000, neden: 'Sıfır fazla yazılmış' }).veri as never)).toBe('Açılış nakdini düzelt: 1.500 → 150 ₺ (Sıfır fazla yazılmış)');
+    const k = { id: 'k_abcdefghijklmnop', at: 1_795_000_000_000, kim: 'sahip@laffogato.net', kurulum: 'abcdef0123456789abcdef01', rol: 'yonetici' as const };
+    const g = ok('gun.acilis', { yeni: 15000, gun: 'g1', neden: 'x', eski: 150000 });
+    expect(imzaMetni({ ...k, tur: g.tur, veri: g.veri })).toBe(`${KONTROL_IMZA_ONEKI}:v1:abcdef0123456789abcdef01:k_abcdefghijklmnop:gun.acilis:1795000000000:sahip@laffogato.net:yonetici:{"gun":"g1","eski":150000,"yeni":15000,"neden":"x"}`);
+    const a = ok('ayar.kapanis', { otomatik: { saat: 6, acik: true }, kapanis: '01:00' });
+    expect(imzaMetni({ ...k, tur: a.tur, veri: a.veri })).toMatch(/:ayar\.kapanis:.*:\{"kapanis":"01:00","otomatik":\{"acik":true,"saat":6\}\}$/);
   });
 });
