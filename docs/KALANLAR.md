@@ -3,7 +3,7 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 1 Aralık 2026.
+Son güncelleme: 2 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
@@ -339,7 +339,15 @@ Son güncelleme: 1 Aralık 2026.
   ve nedeni Geçmiş'e yazılır; uzaktan toplu kapatma yok (kasada kişi yokken iptal ya da ödenmez kimin adına, kimin
   onayıyla yazılacağı sahibin kararı). Yapılacaksa aynı servis (`closeOpenCheck`) uzaktan isteyenin adıyla çağrılır, liste
   komut yanıtında tutarsız gider.
-- **30 Kasım 2026: gün sonu üç adımda (KT1, PR açık; birleşmedi).** Sahibin onayladığı tasarım
+- **2 Aralık 2026: sayımsız günün sayımı Kasa'da, "Kasayı devret" (KT1-PR2, 0.7.0; PR açık, birleşmedi).** Tasarım
+  §5 PR2: "Bugünün gün sonu alındı" kartında (otomatik gün sonu 05:00'ten sonra kapattıysa "Günü aç" kartında) "Sayımı
+  şimdi gir"; `GET /cash/day`'e yalnız ekleme `closedToday.needsCount` ve `countDue`; rapor yetkisi olmayan ilk föyü
+  yalnız son kapanan güne girer (sorun 11), kör kasada beklenen ve fark gitmez. Vardiya devri "Kasayı devret": toplam
+  tutar, devralan çipleri, devralansız "Ara sayımı kaydet"; 05:00 kuralı aynen. Göç yok, panel gövdesi değişmedi
+  (`docs/02-PLAN.md`, `docs/03-ENTEGRASYON.md` §4.6, `tests/kasa-sayim-devret.test.ts`). **Kafede bakılacak:** sayımsız
+  kapanan günden sonra kasiyerin sayımı girip ertesi açılışta beklenen tutarın gelmesi. **Sonraki (PR3, sahibin
+  kararıyla):** teslim alanın PIN onayı, otomatik gün sonu saatinin 05:00'ten önceye çekilmesi, Uzaktan'dan sayım.
+- **30 Kasım 2026: gün sonu üç adımda (KT1, main'de, #233).** Sahibin onayladığı tasarım
   (`~/Downloads/lafmaliyet-ekler/kt1-teslim-devir-tasarim.md` §5 PR1, EK, EK 2): "Kasayı say → Devredecek nakit → Günü
   kapat"; teslim sayılandan türetilir, "Teslim edilen nakit" ile "Kasada kalan" bağlı, teslim kapanışla aynı işlemde
   (`handover`), büyük farkta neden (`askReason`, kör kasiyere tutarsız), sayımsız kapanış açık, sonuçta özet ve imzalı
@@ -350,8 +358,7 @@ Son güncelleme: 1 Aralık 2026.
   çıkıyor mu, imza yeri yeterli mi), Tuzla'da Beko Z hatırlatmasının görünmesi; basılı rehber
   (`~/Downloads/Gun-Sonu-Rehberi.html`) `DAY_CLOSE_STEPS`'in yeni sırasıyla yeniden basılmalı. **Panel payı (ayrı küçük
   iş):** kasa gün sonunu gönderdiğinde Kasa raporunda Z fotoğrafının eksik olduğunun panelde görünüp görünmediği bu
-  depodan doğrulanamadı; görünmüyorsa panelde not. **Sonraki (tasarım §5 PR2):** sayımsız kapanan günün sayımı
-  Kasa'dan ("Sayımı şimdi gir"), Vardiya devri "Kasayı devret". **KT2 (ayrı, mali cihaz):** Beko'ya AsilPOS'tan Z
+  depodan doğrulanamadı; görünmüyorsa panelde not. **PR2:** yukarıdaki madde. **KT2 (ayrı, mali cihaz):** Beko'ya AsilPOS'tan Z
   komutu gönderilebiliyor mu, önce salt okur keşif.
 - **28 Kasım 2026: seçili menü satırı üstüne gelinince kaybolmaz.** Sahibin bildirimi (Tuzla kasası, dokunmatik): Yönetim'in
   alt menüsünde açık sayfanın satırı (ve adisyonda seçili kategori) üstüne gelinince görünmüyordu. Sütun düzenindeki

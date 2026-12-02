@@ -1331,6 +1331,18 @@ Kural ve hesap `server/services/devir.ts`; açılış `server/services/days.ts` 
   kasiyere ileti "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini yazın" (tutar, yön ve beklenen yok); rakam
   görene "Kasa ₺150,00 eksik; nedenini yazın" ve gövdede `expected`, `diff` (kuruş). Her nedensiz deneme ayrı işlemde
   denetime yazılır (`day.close_attempt`; kör kasiyerde uyarı önemiyle). Neden gün sonu notu olarak saklanır.
+- **Sayımsız kapanan günün sayımı Kasa'dan (2 Aralık 2026, KT1-PR2, sözleşme değişmez):** gün sayımsız kapandıysa
+  (gün sonunda "Şimdi sayamıyorum", Uzaktan ya da otomatik gün sonu) zincir kopar: devir yoktur. `GET /api/cash/day` gün
+  kapalıyken yalnız ekleme olarak `closedToday.needsCount` (bugünün kapanmış günü sayımsız ve son kapanan günse `true`)
+  ve `countDue` (sayımsız kapanan son gün; otomatik gün sonu 05:00'ten sonra kapattığında bugünün günü yoktur, "Günü
+  aç" kartı bunu sorar) döner; eğitim günü de sorulur (devri yalnız gerçek gün verir). İkisi de yalnız gün DTO'su (`dayToDTO`: kimlik, Z, tarih,
+  açılış nakdi, açan, kapanış anı; açık gün ve `closedToday` ile aynı); beklenen, sayılan ve fark yok: kör kasada beklenen
+  nakit ve fark gitmez (DTO'ya rakam eklenirse bu iki alanda da kör kasa ayrımı gerekir). Kasa ekranı "Sayımı şimdi gir" der; sayım `POST /api/cash/days/:id/count` ile (föyle aynı uç)
+  girilir, panele giden gün yeniden kuyruğa girer, sonraki açılışın beklenen tutarı bu sayım olur. Kural (sorun 11):
+  ilk sayımı rapor yetkisi (`rapor.gor`) olmayan kullanıcı yalnız son kapanan güne girer; daha eski günün ilk sayımı
+  da, kaydedilmiş sayımı değiştirmek de yetkili onayı ister (403 `approval_required`, PIN'le geçer; denetimde
+  `day.count`, onaylayan yazılır). `methodCounts` gönderilmezse kaydedilmiş slip tutarları kalır (Kasa yalnız nakdi
+  sorar); gönderilen liste föydeki gibi yerine geçer. Kör kasiyere yanıt eskisi gibi özetsiz (`summary: null`).
 - **Saklama ve denetim:** `business_days.expectedOpening`, `openingDiff` (kuruş, işaretli), `openingReason` (en çok 200).
   Denetimde `day.open` `data: { expected, diff, source, ladminSource, fromDate, reason }`; önem fark ₺1,00 altındaysa
   bilgi, gün sonu kasa farkı eşiğinden (`alertCashDiffKurus`) büyükse alarm, arada uyarı. Gövdede `z.expectedOpening`,

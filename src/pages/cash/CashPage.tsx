@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
 import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
-import { fmtDateLong, fmtTime } from '@shared/time';
+import { fmtDateLong, fmtDateShort, fmtTime } from '@shared/time';
 import type { BusinessDayDTO, ShiftCountDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
@@ -25,7 +25,7 @@ import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
 import { Illustration } from '@/components/Illustration';
 import { CashCount, signedTL } from './CashCount';
-import { ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
+import { HANDOVER_TITLE, ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
 import { ZView } from './ZView';
 import { DayCloseFlow, type DayCloseResult, deviceOf } from './DayCloseFlow';
 import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
@@ -52,14 +52,29 @@ interface DayResponse {
   movements: Movement[];
   /** Kör kasa: bu kullanıcı kasa rakamlarını görmez */
   blind?: boolean;
-  /** Açık gün yokken bugünün kapanmış günü: bir iş gününe tek Z, yeni gün 05:00'ten sonra */
-  closedToday?: BusinessDayDTO | null;
+  /**
+   * Açık gün yokken bugünün kapanmış günü: bir iş gününe tek Z, yeni gün 05:00'ten sonra. `needsCount`: sayımsız kapandı
+   * ve son kapanan gün, sayımı kasadan girilir (eski sunucu göndermez)
+   */
+  closedToday?: (BusinessDayDTO & { needsCount?: boolean }) | null;
+  /** Açık gün yokken sayımsız kapanan son gün (otomatik ya da Uzaktan gün sonu): "Sayımı şimdi gir" (eski sunucu göndermez) */
+  countDue?: BusinessDayDTO | null;
   /** Açık gün dünden kalmışsa uyarı metni: yeni satış alınmaz, önce gün sonu */
   stale?: string | null;
   /** Günün vardiya devirleri (kör kasada beklenen ve fark gizli) */
   shiftCounts?: ShiftCountDTO[];
   /** Gün kapalıyken: açılış önerisi (eski sunucu göndermez) */
   opening?: OpeningHint | null;
+}
+/**
+ * Föy penceresinin günü: Geçmiş günler'deki föy (Z raporuyla, rakam görene beklenen ve fark) ya da Kasa'nın "Sayımı şimdi
+ * gir"i (`quick`: rapor yetkisi olmayan kullanıcı Z'yi okuyamaz; yalnız nakit, kör sayım, slip tutarları kalır)
+ */
+interface FillTarget {
+  day: BusinessDayDTO;
+  summary: ZSummary | null;
+  countedCash: number | null;
+  quick?: boolean;
 }
 interface DayListItem extends BusinessDayDTO {
   netSales: number | null;
@@ -175,7 +190,7 @@ export default function CashPage() {
   // Yazarkasa fişinin fotoğrafı (GF1) sonuç penceresi kapandıktan sonra da: "Bugünün gün sonu alındı" ekranındaki düğme
   const [photoOpen, setPhotoOpen] = useState(false);
   // Föy düzeltmenin kendi sayımı ve notu: gün sonu penceresinin yarım kalan sayımına karışmaz
-  const [fillFor, setFillFor] = useState<DayDetail | null>(null);
+  const [fillFor, setFillFor] = useState<FillTarget | null>(null);
   const [fillCount, setFillCount] = useState<CountResult>(emptyCount());
   const [fillNote, setFillNote] = useState('');
   const [reopenReason, setReopenReason] = useState('');
@@ -265,7 +280,7 @@ export default function CashPage() {
     setMoveRecipientText('');
     setMoveKind(kind);
   };
-  // Teslimi alabilecek hesaplar: patron ve müdür (kasiyer kasayı devrederse Vardiya devri'dir); geri kalanı Başka
+  // Teslimi alabilecek hesaplar: patron ve müdür (kasiyer kasayı devrederse Kasayı devret'tir); geri kalanı Başka
   const recipients = recipientsOf(boot);
   const pickRecipient = (p: Exclude<RecipientPick, null>) => {
     setMoveRecipient(p);
@@ -326,7 +341,22 @@ export default function CashPage() {
   const openFill = (d: DayDetail) => {
     setFillCount(savedCount(d.summary.countedCash, d.cashCounts));
     setFillNote(d.note ?? '');
-    setFillFor(d);
+    setFillFor({ day: d.day, summary: d.summary, countedCash: d.summary.countedCash });
+  };
+  // Sayımsız kapanan günün sayımı Kasa'dan (KT1-PR2): rapor yetkisi olan föyü Z raporuyla açar (beklenen ve fark), olmayan
+  // yalnız nakdi sayar (Z'siz; kasa rakamını gören farkı kayıttan sonra görür, kör kasiyer hiç görmez). Sunucu ilk sayımı yetkisiz kullanıcıdan yalnız son kapanan güne alır
+  const openCountNow = async (d: BusinessDayDTO) => {
+    if (can('rapor.gor')) {
+      try {
+        openFill(await get<DayDetail>(`/cash/days/${d.id}`));
+      } catch (e) {
+        toast.err(errorMessage(e));
+      }
+      return;
+    }
+    setFillCount(emptyCount());
+    setFillNote('');
+    setFillFor({ day: d, summary: null, countedCash: null, quick: true });
   };
   const saveCount = async () => {
     if (!fillFor || busy) return;
@@ -340,11 +370,16 @@ export default function CashPage() {
       // Kaydedilmiş sayımı değiştirmek yetkili onayı ister. Not yazıldığı gibi gider: silinen not silinir
       // Banknot banknot sayım kapalıyken (varsayılan) yalnız toplam gider
       const banknotes = boot.settings.banknoteCount ? Object.fromEntries(Object.entries(fillCount.banknotes).filter(([, n]) => n > 0)) : {};
-      const done = await withApproval((pin) =>
-        post(`/cash/days/${fillFor.day.id}/count`, { countedCash: fillCount.countedCash, methodCounts: fillCount.methodCounts, banknotes, note: fillNote.trim(), approverPin: pin }),
-      );
+      // "Sayımı şimdi gir" yalnız nakdi sorar: ödeme türü tutarları gönderilmez (kapanışta yazılan slipler kalır), not
+      // yazıldıysa gider (boş not kapanıştaki notu silmesin)
+      const body = fillFor.quick
+        ? { countedCash: fillCount.countedCash, ...(Object.keys(banknotes).length ? { banknotes } : {}), ...(fillNote.trim() ? { note: fillNote.trim() } : {}) }
+        : { countedCash: fillCount.countedCash, methodCounts: fillCount.methodCounts, banknotes, note: fillNote.trim() };
+      const done = await withApproval((pin) => post<{ summary: ZSummary | null; blind?: boolean }>(`/cash/days/${fillFor.day.id}/count`, { ...body, approverPin: pin }));
       if (done === null) return;
-      toast.ok('Kasa föyü kaydedildi');
+      // Kör kasada fark söylenmez (yanıtta özet yok)
+      const diff = done.summary?.cashDiff;
+      toast.ok(!fillFor.quick ? 'Kasa föyü kaydedildi' : diff == null ? 'Sayım kaydedildi; fark yöneticinin ekranında' : diff === 0 ? 'Sayım kaydedildi; kasa tuttu' : `Sayım kaydedildi; fark ${signedTL(diff)}`);
       setFillFor(null);
       refresh();
     } catch (e) {
@@ -370,6 +405,8 @@ export default function CashPage() {
   const shiftCounts = current.data?.shiftCounts ?? [];
   const stale = current.data?.stale ?? null;
   const closedDay = day ? null : (current.data?.closedToday ?? null);
+  // Sayımsız kapanan son gün: "Günü aç" kartında (otomatik gün sonu 05:00'ten sonra kapattıysa bugünün kartı yok)
+  const countDue = day || closedDay ? null : (current.data?.countDue ?? null);
   const views = can('rapor.gor');
   const simulator = boot.integrations.okc.provider === 'simulator';
   // Gün sonu ladmin'e (lafmaliyet) gider mi: bağlantı kurulu ve bugün kapanacak gün eğitim günü değil (kurulum modunda
@@ -455,6 +492,7 @@ export default function CashPage() {
                   </Button>
                 )}
               </div>
+              {can('kasa.gun') && closedDay.needsCount && <CountDue day={closedDay} today onCount={() => void openCountNow(closedDay)} />}
               {/* Pavo fişi ya da Beko Z raporu dakikalar sonra gelir (WhatsApp Web'den indirilir): "Bitti"den sonra da eklenir */}
               {can('kasa.gun') &&
                 fotoKartiAcik(boot, closedDay) &&
@@ -506,6 +544,7 @@ export default function CashPage() {
               </div>
               {can('kasa.gun') ? (
                 <>
+                  {countDue && <CountDue day={countDue} onCount={() => void openCountNow(countDue)} />}
                   {openingHint && 'suggested' in openingHint && (
                     // Kasa zinciri: önceki günün devri (lafmaliyet'in kasa raporu ya da AsilPOS'un sayımı); sayım yerine geçmez
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[var(--r-tile)] bg-surface-2 px-4 py-3 text-left">
@@ -593,10 +632,11 @@ export default function CashPage() {
               )}
               {can('kasa.gun') && (
                 <div className={cn('flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1 sm:ml-auto', stale && 'max-sm:hidden')}>
-                  {/* Vardiya devri: gün içinde kasiyer değişirken çekmece sayımı (gün sonu değil) */}
+                  {/* Kasayı devret (vardiya devri): gün içinde kasiyer değişirken çekmece sayımı (gün sonu değil). Dünden açık
+                      kalan günde (05:00'ten sonra) yok: önce gün sonu, sunucu da reddeder (stale_day) */}
                   {!stale && (
                     <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setHandover(true)}>
-                      Vardiya devri
+                      {HANDOVER_TITLE}
                     </Button>
                   )}
                   {/* Gün sonu rutin bir kapanıştır: birincil mürekkep; kırmızı iptal ve alarma ayrılır */}
@@ -815,19 +855,37 @@ export default function CashPage() {
         open={!!fillFor}
         onClose={() => setFillFor(null)}
         size="lg"
-        title={`Kasa föyü · Z ${fillFor?.day.zNo ?? ''}`}
-        subtitle={fillFor?.summary.countedCash == null ? 'Sayımsız kapanan günün sayımı' : 'Kaydedilmiş sayımı düzeltmek yetkili onayı ister'}
+        title={`${fillFor?.quick ? 'Sayımı gir' : 'Kasa föyü'} · Z ${fillFor?.day.zNo ?? ''}`}
+        subtitle={
+          fillFor?.quick
+            ? 'Çekmecedeki bütün nakdi sayın; sonraki açılış bununla karşılaştırılır'
+            : fillFor?.countedCash == null
+              ? 'Sayımsız kapanan günün sayımı'
+              : 'Kaydedilmiş sayımı düzeltmek yetkili onayı ister'
+        }
         footer={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button onClick={() => setFillFor(null)}>Vazgeç</Button>
-            <Button variant="primary" loading={busy} onClick={saveCount}>
-              Föyü kaydet
+            <Button variant="primary" wrap loading={busy} onClick={saveCount}>
+              {fillFor?.quick ? 'Sayımı kaydet' : 'Föyü kaydet'}
             </Button>
           </div>
         }
       >
         <div className="space-y-4 p-5">
-          {fillFor && <CashCount summary={fillFor.summary} value={fillCount} onChange={setFillCount} />}
+          {fillFor && (
+            <CashCount
+              summary={fillFor.summary}
+              value={fillCount}
+              onChange={setFillCount}
+              defaultMode={fillFor.quick ? 'toplam' : undefined}
+              cashOnly={fillFor.quick}
+              blindNote={fillFor.quick ? 'yöneticinin ekranında ve Z raporunda' : undefined}
+              // Rakam gören ama rapor yetkisi olmayan (vardiya sorumlusu): beklenen Z'siz bilinmez, fark kayıttan sonra
+              // bildirimde gelir; kör kasiyere eski metin
+              afterSave={fillFor.quick && !blind}
+            />
+          )}
           <Field label="Not">
             <Input value={fillNote} onChange={(e) => setFillNote(e.target.value)} />
           </Field>
@@ -862,5 +920,24 @@ function MovementsCard({ movements, past }: { movements: Movement[]; past?: bool
         <MovementList movements={movements} />
       )}
     </Card>
+  );
+}
+
+/**
+ * Sayımsız kapanan günün sayımı Kasa'dan (KT1-PR2): gün sonunda "Şimdi sayamıyorum" denmiş, gün Uzaktan ya da otomatik
+ * kapanmış. Sayım girilince kasa zinciri tamamlanır: yarın açılışta beklenen tutar bu sayım olur. Tutar, beklenen ve fark
+ * yazılmaz (kör kasa)
+ */
+function CountDue({ day, today, onCount }: { day: BusinessDayDTO; today?: boolean; onCount: () => void }) {
+  return (
+    <div role="group" aria-label="Sayım girilmedi" className="space-y-2 rounded-[var(--r-tile)] border border-warning-line bg-warning-soft px-4 py-3 text-left">
+      <p className="text-pretty text-sm text-ink">
+        <span className="font-semibold">{today ? 'Gün sayım girilmeden kapandı' : `Z ${day.zNo} (${fmtDateShort(day.date)}) sayım girilmeden kapandı`}</span>
+        <span className="block text-ink-2">Çekmecedeki nakdi sayıp girin; {today ? 'yarın açılışta' : 'günü açarken'} bununla karşılaştırılır</span>
+      </p>
+      <Button size="sm" variant="soft" icon={<Coins className="size-4" />} onClick={onCount}>
+        Sayımı şimdi gir
+      </Button>
+    </div>
   );
 }

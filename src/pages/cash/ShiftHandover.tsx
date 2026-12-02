@@ -5,7 +5,7 @@ import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { ShiftCountDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
-import { Field, Select, Textarea } from '@/components/ui/Field';
+import { Chip, Field, Label, Textarea } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, Card } from '@/components/ui/misc';
@@ -19,9 +19,20 @@ import { CashCount, type CountResult, signedTL } from './CashCount';
 
 const emptyCount = (): CountResult => ({ countedCash: 0, banknotes: {}, methodCounts: {} });
 
+/** Kasayı devret düğmesinin ve penceresinin adı (KT1-PR2; eski adı "Vardiya devri") */
+export const HANDOVER_TITLE = 'Kasayı devret';
+/** Pencerenin alt satırı: gün sonuyla karışmasın */
+export const HANDOVER_SUB = 'Kasiyer değişirken; gün sonu değil';
+
+/** Kaydet düğmesinin adı: devralan seçildiyse devir, seçilmediyse ara sayım (saf; test: tests/kasa-sayim-devret.test.ts) */
+export const handoverSaveLabel = (toUserId: string) => (toUserId ? 'Kasayı devret' : 'Ara sayımı kaydet');
+
 /**
- * Vardiya devri: gün içinde kasiyer değişirken devreden kasayı sayar. Beklenen nakit ve fark o anın ara raporundan
- * (kör kasada gizli); devralan PIN'ini girerse devir onaylı yazılır. Sayım, beklenen ve fark denetim kaydına düşer.
+ * Kasayı devret (vardiya devri): gün içinde kasiyer değişirken devreden kasayı sayar. Beklenen nakit ve fark o anın ara
+ * raporundan (kör kasada gizli); devralan PIN'ini girerse devir onaylı yazılır. Sayım, beklenen ve fark denetim kaydına
+ * düşer. Sade akış (KT1-PR2): sayım toplam tutarla açılır, devralan tek dokunuşla seçilir (seçili kişiye yeniden basmak
+ * seçimi kaldırır), PIN alanı yalnız devralan seçilince görünür; devralan yoksa düğme "Ara sayımı kaydet" olur. Dünden
+ * açık kalan günde (05:00'ten sonra) düğme görünmez, sunucu da reddeder (409 stale_day): önce gün sonu
  */
 export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { open: boolean; onClose: () => void; summary: ZSummary | null; /** Günün son vardiya sayımının farkı */ prevDiff?: number }) {
   const boot = useBoot();
@@ -58,9 +69,11 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
     if (v.countedCash !== count.countedCash || JSON.stringify(v.banknotes) !== JSON.stringify(count.banknotes)) dropPin();
     setCount(v);
   };
+  // Seçili devralana yeniden basmak seçimi kaldırır (ara sayım)
   const changeTaker = (id: string) => {
-    if (id !== toUserId) dropPin();
-    setToUserId(id);
+    const next = id === toUserId ? '' : id;
+    if (next !== toUserId) dropPin();
+    setToUserId(next);
   };
   const save = async () => {
     setBusy(true);
@@ -91,8 +104,8 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
       onClose={close}
       persistent={count.countedCash > 0}
       size="lg"
-      title="Vardiya devri"
-      subtitle="Çekmeceyi sayın, devralanı seçin; devralan PIN'ini girerse devir onaylı yazılır"
+      title={HANDOVER_TITLE}
+      subtitle={HANDOVER_SUB}
       footer={
         <div className="flex gap-2">
           <Button className="flex-1" onClick={close}>
@@ -100,25 +113,29 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
           </Button>
           <Button className="min-w-0 flex-[2]" wrap variant="primary" icon={<ArrowLeftRight className="size-4" />} loading={busy} disabled={count.countedCash <= 0} onClick={() => void save()}>
             {/* Dar pencerede iki satır: ayraç tutarla birlikte iner, tek başına satıra düşmez */}
-            Devri kaydet <span className="tabular whitespace-nowrap">· {tl(count.countedCash)}</span>
+            {handoverSaveLabel(toUserId)} <span className="tabular whitespace-nowrap">· {tl(count.countedCash)}</span>
           </Button>
         </div>
       }
     >
       <div className="space-y-5 p-5">
-        <CashCount cashOnly summary={summary} value={count} onChange={changeCount} baseDiff={prevDiff} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Devralan" hint="boşsa ara sayım">
-            <Select value={toUserId} onChange={(e) => changeTaker(e.target.value)}>
-              <option value="">Seçilmedi</option>
+        <CashCount cashOnly defaultMode="toplam" summary={summary} value={count} onChange={changeCount} baseDiff={prevDiff} />
+        {staff.length > 0 && (
+          <div role="group" aria-labelledby="devralan">
+            <Label hint="seçilmezse ara sayım">
+              <span id="devralan">Devralan</span>
+            </Label>
+            <div className="flex flex-wrap gap-2">
               {staff.map((u) => (
-                <option key={u.id} value={u.id}>
+                <Chip key={u.id} on={toUserId === u.id} tone="ink" className="pointer-fine:min-h-11" onClick={() => changeTaker(u.id)}>
                   {u.name}
-                </option>
+                </Chip>
               ))}
-            </Select>
-          </Field>
-          <Field label="Devralanın PIN'i" hint={pinDropped && !pin ? "sayım değişti; devralan PIN'ini yeniden girsin" : 'isteğe bağlı, sayımdan sonra'}>
+            </div>
+          </div>
+        )}
+        {toUserId && (
+          <Field label="Devralanın PIN'i" hint={pinDropped && !pin ? "sayım değişti; devralan PIN'ini yeniden girsin" : 'devralan girer; girerse devir onaylı yazılır'}>
             <PasswordInput
               inputMode="numeric"
               wide
@@ -134,7 +151,7 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
               placeholder="Devralan girer"
             />
           </Field>
-        </div>
+        )}
         <Field label="Not" hint="isteğe bağlı">
           <Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ör. bozuk para azaldı, 2 rulo istendi" />
         </Field>

@@ -7,7 +7,7 @@ import type { RecipientPick } from '@/lib/dayCloseDraft';
 
 export type { RecipientPick };
 
-/** Teslimi alabilecek hesaplar: patron ve müdür (kasiyer kasayı devrederse Vardiya devri'dir); geri kalanı Başka */
+/** Teslimi alabilecek hesaplar: patron ve müdür (kasiyer kasayı devrederse Kasayı devret'tir); geri kalanı Başka */
 export const recipientsOf = (boot: Pick<BootstrapDTO, 'users'>) => boot.users.filter((u) => u.active && (u.role === 'patron' || u.role === 'mudur'));
 
 /** Seçim eksik mi: hiç seçilmedi ya da "Başka"nın adı boş */
