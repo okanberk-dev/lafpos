@@ -101,3 +101,9 @@ export function posSlotOf(siteMenuId: string | null, size: PosSize): 'M' | 'L' |
  * (docs/03-ENTEGRASYON.md §4)
  */
 export const PLATFORM_FEE_POS_NAME = 'PLATFORM ÜCRETİ';
+
+/**
+ * Paket platformundan gelen, kasada karşılığı olmayan kalemin gizli ürünü (server/delivery/service.ts
+ * `unmatchedProductId`). Kasanın kendi açtığı sistem ürünüdür: panele "yerel ürün" diye bildirilmez (K7)
+ */
+export const PLATFORM_UNMATCHED_POS_NAME = 'PLATFORM ÜRÜNÜ';

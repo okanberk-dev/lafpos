@@ -37,6 +37,7 @@ import {
   workedUserIdsOf,
 } from '../services/days';
 import { autoEodExpected, deviceEndOfDay } from '../okc/service';
+import { gunSonuWhatsapp } from '../sync/gun-sonu-whatsapp';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
 import { expectedOpening } from '../services/devir';
 import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
@@ -506,4 +507,18 @@ cashRoutes.get('/days/:id/lafmaliyet.json', (c) => {
   const summary = day.summary ?? computeSummary(db, day);
   c.header('content-disposition', `attachment; filename="asilpos-z-${day.date}.json"`);
   return c.json(lafmaliyetZ(day, summary));
+});
+
+/**
+ * Kapanmış günün WhatsApp metni (TUT-1 PR-3; Z penceresinde ve Geçmiş günler'de "WhatsApp için kopyala"): Asil yönetim
+ * panelinin Kasa raporu metniyle aynı biçim. Metin sayımı taşır: yalnız kasa rakamlarını gören (kör kasa değil) gün
+ * sonu ya da rapor yetkilisi alır
+ */
+cashRoutes.get('/days/:id/whatsapp', (c) => {
+  const user = c.get('user');
+  if (!can(user, 'kasa.gun') && !can(user, 'rapor.gor')) requirePermission(user, 'rapor.gor');
+  if (!seesNumbers(user)) throw new HttpError(403, 'Gün sonu metni kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı kopyalar', 'forbidden');
+  const day = getDay(db, c.req.param('id'));
+  if (day.closedAt == null) throw new HttpError(409, 'Gün henüz kapanmadı', 'day_open');
+  return c.json({ text: gunSonuWhatsapp(day.id) });
 });
