@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { KOMUT_ETIKET, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { GECMIS_TUR_ETIKET, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/misc';
@@ -82,10 +82,10 @@ function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: str
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-start gap-x-4 gap-y-2')}>
       <div className="min-w-0 flex-[1_1_14rem]">
-        <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{k.ozet || KOMUT_ETIKET[k.tur]}</p>
+        <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{k.ozet || (GECMIS_TUR_ETIKET[k.tur] ?? k.tur)}</p>
         <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{joinMeta([kimEtiketi(k.kim, ben), zaman])}</p>
         {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{k.mesaj}</p>}
-        {k.durum === 'iptal' && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{k.mesaj}</p>}
+        {(k.durum === 'iptal' || k.tur === 'fiyat.panel') && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{k.mesaj}</p>}
         {neden && <p className={cn('mt-0.5', NEDEN)}>{neden}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">

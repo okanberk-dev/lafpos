@@ -1215,6 +1215,11 @@ describe('uzaktan menü kaynağı (GEÇ-OTO)', () => {
     }
     await sifirla(durumOrnek({ menu: { ...MENU, fazla: 1 } as unknown as KontrolDurumu['menu'] }));
     expect((await panel(sahip)).body.durum!.menu).toEqual(MENU);
+    // K5-a (yalnız ekleme): panel şubesi ve uygulanan işaret geçer; biçimi tutmazsa yalnız o alan düşer
+    await sifirla(durumOrnek({ menu: { ...MENU, sube: 'marina', uygulanan: '6.1796436000' } }));
+    expect((await panel(sahip)).body.durum!.menu).toEqual({ ...MENU, sube: 'marina', uygulanan: '6.1796436000' });
+    await sifirla(durumOrnek({ menu: { ...MENU, sube: 'Kötü Şube', uygulanan: 'x' } as unknown as KontrolDurumu['menu'] }));
+    expect((await panel(sahip)).body.durum!.menu).toEqual(MENU);
     await sifirla();
     expect((await panel(sahip)).body.durum!).not.toHaveProperty('menu');
   });

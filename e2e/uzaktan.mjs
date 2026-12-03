@@ -56,7 +56,37 @@ export const REMOTE_STATES = [
       await page.getByRole('dialog', { name: /satıştan kaldırılsın mı$/ }).waitFor({ timeout: 5000 });
     },
   },
+  {
+    // Fiyat (K5): panelin fiyatları örnek yanıtla (örnek bulut panele gitmez); siteden gelen ürünün fiyat penceresi
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'fiyat-penceresi',
+    run: async (page) => {
+      await page.route('**/api/kontrol/menu**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(panelFiyatOrnegi()) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Düzenle (fiyat): Matcha Latte' }).click({ timeout: 15_000 });
+      await page.getByRole('dialog', { name: 'Fiyatı değiştir' }).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: /^Yarın 05:00|^Bugün 05:00/ }).click();
+    },
+  },
 ];
+
+/** Panelin fiyatları (GET kontrol/menu, shared/panel-fiyat.ts KontrolMenuPaneli): örnek özetin iki siteli ürünü */
+function panelFiyatOrnegi() {
+  const yarin = new Date(Date.now() + 86_400_000).toISOString();
+  const kalem = (siteMenuId, ad, fiyat, bekleyen = []) => ({ id: null, siteMenuId, ad, kaynak: 'site', tekBoy: true, fiyat: { priceMinor: fiyat, priceMinorL: 0 }, kendi: true, bekleyen, surum: '0123456789ab', can: true, zamanli: true });
+  return {
+    ok: true,
+    sube: 'marina',
+    subeAdi: 'Marina',
+    home: false,
+    now: new Date().toISOString(),
+    isaret: '6.0',
+    kasa: null,
+    yarin0500: yarin,
+    yarin0500Etiket: 'Yarın 05:00 (4 Ara)',
+    kalemler: [kalem('mnu-0001', 'Matcha Latte', 21500, [{ effectiveFrom: yarin, priceMinor: 23000, priceMinorL: 0, kim: 'Örnek (Uzaktan)' }]), kalem('mnu-0002', 'Çilekli Matcha', 26000)],
+  };
+}
 
 /** Bağlı kasa gibi: örnek panelin `demo` işareti kalkar (yalnız REMOTE_STATES taranırken) */
 async function connectedPanel(route) {
