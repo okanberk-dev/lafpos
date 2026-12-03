@@ -90,5 +90,8 @@ describe('çekme ve gün kapanınca yazma', () => {
     const seen: URL[] = [];
     await pullConnections({ fetchImpl: fake(answer(), seen) });
     expect(seen[0]!.searchParams.get('uygulanan')).toBe('abcdef0123456789');
+    // Kasanın kurulu sürümü (TUT-1): panel geride kalan kasayı görsün
+    const { installedVersion } = await import('../server/lib/surum');
+    expect(seen[0]!.searchParams.get('ksurum')).toBe(installedVersion().version);
   });
 });

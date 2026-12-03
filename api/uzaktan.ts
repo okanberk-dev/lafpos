@@ -21,9 +21,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bildirim, broadcast } from './_bildirim.js';
 import { yedek } from './_yedek.js';
-import { kurulumAnahtari, merkez, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
+import { etkinSabit, kurulumAnahtari, merkez, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
 import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
-import { type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
+import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
+import { gerideKalma } from '../shared/surum-geride.js';
 import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
@@ -1932,7 +1933,7 @@ async function storeReports(req: Request, body: string, kafe: Kafe): Promise<Res
 async function viewer(req: Request, path: string, url: URL, versions: () => Promise<Versions>): Promise<Response> {
   if (path === 'auth/me') return json(ME);
   if (path === 'uzaktan/dukkanlar') return json(await shopList(await versions()));
-  if (path === 'uzaktan/tumu') return serveTumu(req, await versions());
+  if (path === 'uzaktan/tumu') return serveTumu(req, await versions(), url.origin);
   // Özet yalnız aktif fişleri taşır: bar ekranının Geçmiş ve Hazır sekmesi uzakta boş
   if (path === 'kitchen' && (url.searchParams.get('history') === '1' || url.searchParams.get('ready') === '1')) return json([]);
   const asked = shopHeader(req);
@@ -2058,8 +2059,9 @@ export function liveShops(vs: Versions, now = Date.now()): string[] {
 }
 
 /** Merkez'deki kayıt ve nabız (ad, son görülme, sürüm): tek MGET; okunamayan alan null */
-async function merkezBilgisi(ids: string[]): Promise<Map<string, { ad: string | null; sonGorulme: number | null; surum: string | null; build: number | null }>> {
-  const out = new Map<string, { ad: string | null; sonGorulme: number | null; surum: string | null; build: number | null }>();
+type MerkezSatiri = { ad: string | null; sonGorulme: number | null; surum: string | null; build: number | null; sabit: boolean };
+async function merkezBilgisi(ids: string[]): Promise<Map<string, MerkezSatiri>> {
+  const out = new Map<string, MerkezSatiri>();
   if (!ids.length) return out;
   const raws = ((await redis('MGET', ...ids.flatMap((id) => [`${REDIS_ONEKI}merkez:kurulum:${id}`, `${REDIS_ONEKI}merkez:durum:${id}`]))) as (string | null)[] | null) ?? [];
   const read = (raw: string | null | undefined): Record<string, unknown> => {
@@ -2077,6 +2079,8 @@ async function merkezBilgisi(ids: string[]): Promise<Map<string, { ad: string | 
       sonGorulme: typeof v.lastSeen === 'number' ? v.lastSeen : null,
       surum: typeof v.surum === 'string' ? v.surum : null,
       build: Number.isInteger(v.build) ? (v.build as number) : null,
+      // Sahibin sabitlediği sürüm (GERİ1; Uzaktan'dan kaldırılmadıysa): geride sayılmaz
+      sabit: !!etkinSabit({ sabit: sabitlemeOku(v.sabit), sabitKaldirildi: Number.isInteger(v.sabitKaldirildi) ? (v.sabitKaldirildi as number) : null }),
     });
   });
   return out;
@@ -2105,13 +2109,19 @@ async function shopList(vs: Versions): Promise<{ id: string; ad: string | null; 
  * gün açık mı, son itme, Merkez'deki son görülme ve sürüm). Büyük özet okunmaz: rakamlar sürüm kaydında (`s`), Merkez
  * bilgisi tek MGET. Yanıt içerik özetiyle etiketlenir (değişmediyse 304). Toplam shared/uzaktan-sube.ts `tumuToplami`
  */
-async function serveTumu(req: Request, vs: Versions): Promise<Response> {
+async function serveTumu(req: Request, vs: Versions, origin: string): Promise<Response> {
   const ids = liveShops(vs);
   const merkez = await merkezBilgisi(ids);
+  // Geride kalan kasa (TUT-1): kanalın son derlemesi ve listesi bellekte bir dakika; yalnız Merkez'de sürümü bilinen
+  // şube varsa okunur. Okunamazsa satırda uyarı yok (iddia yok)
+  const surumlu = [...merkez.values()].some((m) => m.build != null);
+  const [son, liste] = surumlu ? await Promise.all([latestRelease(origin).catch(() => null), surumListesiOf(origin).catch(() => null)]) : [null, null];
+  const now = Date.now();
   const rows: TumuSube[] = ids.map((id) => {
     const v = vs.map[id]!;
     const m = merkez.get(id);
-    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null };
+    const geride = m ? gerideKalma({ build: m.build, sabit: m.sabit }, son, liste?.surumler ?? null, now) : null;
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride };
   });
   rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
   const body = JSON.stringify(tumuToplami(rows));
@@ -2507,6 +2517,7 @@ async function handle(req: Request): Promise<Response> {
       viewer: viewerSession,
       demo,
       fetchRelease: () => latestRelease(url.origin),
+      surumListesi: () => surumListesiOf(url.origin),
       notify: (n) => broadcast(bildirimDeps, n).then(() => undefined),
     });
   }

@@ -150,7 +150,11 @@ describe('Merkez: kayıt, nabız, panel', () => {
     expect(await merkezBeat()).toBe(true);
     const me = identity();
     expect(me.registered).toBe(true);
-    expect(merkezLast()).toMatchObject({ lisans: { durum: 'bekliyor' }, mod: 'elle', hedef: null });
+    // Yeni dükkân kendiliğinden güncellenir (TUT-1); bu dosyanın akışı "ben gönderince" dükkânla sürer
+    expect(merkezLast()).toMatchObject({ lisans: { durum: 'bekliyor' }, mod: 'otomatik' });
+    expect((await panel('POST', 'merkez/kurulum', { id: me.id, mod: 'elle' })).status).toBe(200);
+    await merkezBeat();
+    expect(merkezLast()).toMatchObject({ mod: 'elle', hedef: null });
     const list = await panel('GET', 'merkez/kurulumlar');
     expect(list.status).toBe(200);
     expect(list.json.kurulumlar).toHaveLength(1);

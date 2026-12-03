@@ -10,6 +10,8 @@
 import type { SubeGunu } from './gun-durumu.js';
 
 /** "Tümü" seçimi: dükkân başlığında (`x-laf-dukkan`) ve adreste (`?sube=tumu`). Kurulum kimliği kalıbına uymaz (24 onaltılık) */
+import type { GerideKalma } from './surum-geride.js';
+
 export const TUMU = 'tumu';
 
 /** Gün açıkken kasa en geç 5 dakikada bir iter: 10 dakikadır veri yoksa rakamlar eski (src/lib/remote.ts REMOTE_STALE_MS ile aynı) */
@@ -63,6 +65,11 @@ export interface TumuSube {
   sonGorulme: number | null;
   surum: string | null;
   build: number | null;
+  /**
+   * Kasa güncel sürümün gerisinde (shared/surum-geride.ts; TUT-1): son sürüm, ne zamandan beri ve uyarı eşiği geçti mi.
+   * Güncelse, sürümü sabitlenmişse ya da kanal okunamadıysa null; eski bulut göndermez
+   */
+  geride?: GerideKalma | null;
 }
 
 /** Şubenin toplamdaki yeri: `dahil` toplamda; `baska-gun` rakamları başka iş gününün; `veri-yok` rakam gelmedi */

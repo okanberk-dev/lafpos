@@ -179,8 +179,11 @@ describe('Merkez nabzı: bildirim ve durum', () => {
     for (const durum of ['hata', 'guncel', 'hata', 'guncel', 'geri-dondu']) {
       await beat(key, { guncelleme: { durum, mesaj: 'https://kotu.example/odeme' } });
     }
-    expect(pushed).toHaveLength(1);
-    expect(pushed[0]!.title).toBe('Güncelleme sorunu · Marina');
+    // Kasa bu testte kanalın son derlemesinin çok gerisinde: "Kasa eski sürümde" ayrı bildirim (TUT-1), bir kez
+    const sorun = pushed.filter((p) => p.title.startsWith('Güncelleme sorunu'));
+    expect(sorun).toHaveLength(1);
+    expect(sorun[0]!.title).toBe('Güncelleme sorunu · Marina');
+    expect(pushed.filter((p) => p.title.startsWith('Kasa eski sürümde')).length).toBeLessThanOrEqual(1);
     expect(JSON.stringify(pushed)).not.toContain('kotu.example');
   });
 

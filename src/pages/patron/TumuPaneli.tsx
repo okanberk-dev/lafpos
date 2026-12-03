@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { tl, tlShort } from '@shared/money';
 import { fmtDateLong, fmtElapsed } from '@shared/time';
+import { gerideGun } from '@shared/surum-geride';
 import { type SubeBaglantisi, subeDurumu, subeEtiketiOf } from '@shared/uzaktan-sube';
 import { GunSatiri } from '@/components/GunSatiri';
 import { useChooseShop } from '@/components/RemoteShopPicker';
@@ -123,7 +124,7 @@ export default function TumuPaneli() {
                   s.gunAcik ? 'Gün açık' : 'Gün kapalı',
                   s.rakam && s.dahil === 'dahil' ? `${s.rakam.r.toLocaleString('tr-TR')} adisyon` : null,
                   s.dahil === 'baska-gun' && s.rakam ? `rakamlar ${fmtDateLong(s.rakam.t)}` : null,
-                  s.surum ? `sürüm ${s.surum}` : null,
+                  s.surum ? (s.geride ? `sürüm ${s.surum} (son ${s.geride.sonSurum})` : `sürüm ${s.surum}`) : null,
                   s.bag === 'canli' ? `son veri ${fmtClock(s.at)}` : `son veri ${fmtElapsed(s.at, clock)} önce`,
                 ].filter(Boolean);
                 return (
@@ -135,6 +136,12 @@ export default function TumuPaneli() {
                           <Badge tone={s.bag === 'canli' ? 'success' : s.bag === 'eski' ? 'warning' : 'neutral'} dot>
                             {BAG_ETIKET[s.bag]}
                           </Badge>
+                          {/* Kasa iki gündür yeni sürümü kurmadı (TUT-1): şubeler aynı sürümde kalsın */}
+                          {s.geride?.uyari && (
+                            <Badge tone="warning" title={`Son sürüm ${s.geride.sonSurum}; kasa gün kapalıyken kurar`}>
+                              {`${gerideGun(s.geride, clock)} gündür eski sürüm`}
+                            </Badge>
+                          )}
                         </span>
                         <span className="mt-1 block text-xs leading-4 text-muted">{meta.join(' · ')}</span>
                         {/* Son sipariş ve gün sonu (UZ2): her şube kendi satırında, Tuzla ve Marina ayrı */}

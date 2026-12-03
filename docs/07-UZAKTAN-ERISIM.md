@@ -299,7 +299,12 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     güncelleme başlatmadan kapanır ve kayda düşer; gönderilen hedef geçerli kalır (olağan yoldan gün kapanınca kurulur).
     Gün sonu kasaya gitmeden iptal edilirse bulut isteği de geri alır (`withdrawLinkedUpdate`; istek hâlâ o gün sonuna
     bağlıysa), hedef kalır. Eski kasa alanı görmez, isteği hemen işler.
-  - **Seçerek güncelleme:** dükkân "Ben gönderince" (varsayılan) ya da "Otomatik". Panelde dükkânlar seçilip
+  - **Geride kalan kasa (TUT-1, 0.13.0):** yeni kaydolan dükkân "Otomatik" başlar (eskiden "Ben gönderince"; silinip geri
+    gelen dükkân eski seçimini korur). Kasa kanalda kurmadığı ilk derlemeden beri iki gündür eski derlemedeyse
+    (`shared/surum-geride.ts`; sabitlenmiş sürüm sayılmaz) Tümü satırında "… gündür eski sürüm" rozeti çıkar ve nabızda
+    onaylı dükkânın patronuna günde en çok bir bildirim gider (`guncelleme` türü, "Kasa eski sürümde"). Kanal okunamazsa
+    iddia yok.
+  - **Seçerek güncelleme:** dükkân "Ben gönderince" ya da "Otomatik" (yeni dükkânda varsayılan). Panelde dükkânlar seçilip
     "Güncelleme gönder": hedef kanalın o anki son derlemesi olur. Nabzın yanıtı hedefi taşır; güncelleyici
     (`guncelle.mjs` `merkezCap`) kanalda daha yeni derleme görünce sunucuya (`/api/kasa/guncelleme-durumu`, yalnız bu
     bilgisayardan; Merkez'le imzalı konuşan sunucudur) sorar. Gönderilen hedef "kurulabilir" iznidir, üst sınır değil:

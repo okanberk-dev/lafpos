@@ -6,6 +6,7 @@ import { settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
+import { installedVersion } from '../lib/surum';
 import { kasaSubesi } from '../lib/sube';
 import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
@@ -153,7 +154,7 @@ interface SoruSecenekleri {
 /**
  * Bağlantı sorusu (tek istek). lafmaliyet bağlantısı yoksa ya da şube seçilmediyse (yeni kasa, kurulum bağlantısından
  * önce) sorulmaz, null: bağlantılar şubenindir. Sorguya kasanın raporu eklenir: `uygulanan` (bağlantı sürümü), `psurum`
- * ve `pdurum` (paket servis anahtarları; kasa panelden değer almadıysa yok). İmza gönderilen adresin tamamını kapsar;
+ * ve `pdurum` (paket servis anahtarları; kasa panelden değer almadıysa yok), `ksurum` ve `kbuild` (kurulu sürüm). İmza gönderilen adresin tamamını kapsar;
  * eski panel bilmediği alanı okumaz
  */
 async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unknown; applied: string } | null> {
@@ -167,6 +168,10 @@ async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unkno
   const rapor = panelRaporu();
   if (rapor.psurum) url.searchParams.set('psurum', rapor.psurum);
   if (rapor.pdurum) url.searchParams.set('pdurum', rapor.pdurum);
+  // Kasanın kurulu sürümü ve derlemesi (TUT-1): panel geride kalan kasayı görsün; eski panel bilmediği alanı okumaz
+  const kurulu = installedVersion();
+  if (kurulu.version) url.searchParams.set('ksurum', kurulu.version.slice(0, 40));
+  if (kurulu.build != null) url.searchParams.set('kbuild', String(kurulu.build));
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   return { ...res, applied };
 }

@@ -1783,11 +1783,15 @@ _Yanıt (panel → kasa):_ var olan yanıta bir bölüm eklenir.
 - Öncelik platform başınadır: panelde değeri olan platformun bütün değerleri panelden gelir, AsilPOS Uzaktan'ınkiler o
   platformda kullanılmaz; panelde değeri olmayan platform Uzaktan'daki ya da yerel değerlerle sürer.
 
-_Sorgu (kasa → panel):_ kasanın raporu, `sube` ve `uygulanan`'ın yanında iki alan.
+_Sorgu (kasa → panel):_ kasanın raporu, `sube` ve `uygulanan`'ın yanında dört alan.
 
 ```
-GET …/api/panel/pos/baglanti?sube=tuzla&uygulanan=<sürüm>&psurum=<16 onaltılık>&pdurum=trendyol:canli:ok,yemeksepeti:kapali:yetki
+GET …/api/panel/pos/baglanti?sube=tuzla&uygulanan=<sürüm>&psurum=<16 onaltılık>&pdurum=trendyol:canli:ok,yemeksepeti:kapali:yetki&ksurum=0.13.0&kbuild=1796300000
 ```
+
+- `ksurum`, `kbuild` (0.13.0, TUT-1): kasanın kurulu sürüm adı (en çok 40 karakter) ve derlemesi (commit zamanı, saniye;
+  bilinmiyorsa gönderilmez). Panel geride kalan kasayı bununla görür; karar derlemeye bakar, sürüm adı yalnız görünür.
+  Eski kasa göndermez: panel o zaman "geride" demez (iddia yok).
 
 - `psurum`: kasanın uyguladığı `platform.surum`. Kasa panelden değer almadıysa `psurum` da `pdurum` da gönderilmez
   (eski panel bu alanları hiç görmez).

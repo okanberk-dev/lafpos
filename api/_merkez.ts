@@ -32,7 +32,8 @@ import { NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol } from './_kontrol.j
 import type { GuncellemeIstegiSonucu } from '../shared/kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
-import { type Sabitleme, sabitlemeOku, surumAdi } from '../shared/surum-donusu.js';
+import { type Sabitleme, sabitlemeOku, surumAdi, type SurumListesi } from '../shared/surum-donusu.js';
+import { gerideGun, gerideKalma } from '../shared/surum-geride.js';
 
 export interface Install {
   id: string;
@@ -129,6 +130,8 @@ export interface MerkezDeps {
   /** Kafe bağlanmadan önceki örnek gün: panel örnek listeyi salt okunur gösterir */
   demo: boolean;
   fetchRelease: () => Promise<Release | null>;
+  /** Kanalın son derlemeleri (surumler.json): geride kalan kasanın ne zamandan beri geride olduğu (yoksa son derleme sayılır) */
+  surumListesi?: () => Promise<SurumListesi | null>;
   now?: () => number;
   /** Patrona bildirim (api/_bildirim.ts): güncelleme sorun çıkarıp eski sürüme dönünce */
   notify?: (n: { kind: string; title: string; body: string; at: number; shop?: string | null; dukkan?: string | null }) => Promise<void>;
@@ -407,7 +410,7 @@ function demoInstalls(release: Release | null, now: number) {
     guncelleme: { durum: 'guncel', mesaj: 'Güncel', yeni: null },
     gunAcik: true,
     lisans: { durum: 'aktif', bitis: null },
-    mod: 'elle',
+    mod: 'otomatik',
     hedef: release?.build ?? null,
     gonderildi: null,
   };
@@ -420,6 +423,22 @@ async function gate(deps: MerkezDeps): Promise<Response | null> {
   // Geçerli oturum ama sahip değil: panele eklenen yönetici ya da izleyici, parolasız görünüm
   if (await deps.viewer?.()) return fail(403, 'Merkez’i yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin');
   return fail(401, 'Merkez için üye girişi gerekir', 'unauthorized');
+}
+
+/** Geride kalma bildirimi bir kurulumda günde en çok bir kez */
+const GERIDE_BILDIRIM_S = 86_400;
+const gerideKey = (id: string) => `${REDIS_ONEKI}merkez:geride:${id}`;
+
+async function gerideBildir(deps: MerkezDeps, id: string, i: Install, release: Release, now: number): Promise<void> {
+  if (await deps.redis('GET', gerideKey(id))) return;
+  const liste = (await deps.surumListesi?.().catch(() => null)) ?? null;
+  const g = gerideKalma({ build: i.build, sabit: false }, release, liste?.surumler ?? null, now);
+  if (!g?.uyari) return;
+  if ((await deps.redis('SET', gerideKey(id), '1', 'NX', 'EX', GERIDE_BILDIRIM_S)) !== 'OK') return;
+  // "Ben gönderince" dükkânda kasa gönderilmeyeni kurmaz: neden orada
+  const ne = i.mod === 'otomatik' ? 'Gün kapalıyken kurulur; olmazsa Merkez’de “Şimdi güncelle”' : 'Merkez’de güncelleme gönderilmedi';
+  const body = `${gerideGun(g, now)} gündür eski sürümde (${i.surum ?? 'bilinmiyor'}; son sürüm ${g.sonSurum}). ${ne}`;
+  await deps.notify!({ kind: 'guncelleme', title: 'Kasa eski sürümde', body, at: now, shop: i.ad, dukkan: id });
 }
 
 export async function merkez(req: Request, url: URL, path: string, deps: MerkezDeps): Promise<Response> {
@@ -472,7 +491,10 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       guncelleme: null,
       gunAcik: null,
       lisans: { durum: 'bekliyor' },
-      mod: 'elle',
+      // Yeni dükkân kendiliğinden güncellenir (TUT-1: "elle" başlayan dükkân Merkez'den gönderilmedikçe eski sürümde
+      // kalıyordu, iki şube ayrı sürümlerde). Sahip Merkez'de "Ben gönderince"ye çevirebilir; silinip geri gelen dükkân
+      // eski seçimini korur (mezar taşı)
+      mod: 'otomatik',
       hedef: null,
       gonderildi: null,
     };
@@ -557,6 +579,12 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
         const body = durum === 'geri-dondu' ? 'Yeni sürüm kurulamadı; eski sürüm çalışıyor' : 'Güncelleme sorun çıkardı; ayrıntı Merkez’de';
         await deps.notify({ kind: 'guncelleme', title: 'Güncelleme sorunu', body, at: now, shop: next.ad, dukkan: id }).catch(() => undefined);
       }
+    }
+    // Kasa iki gündür yeni sürümü kurmadı (TUT-1): onaylı dükkânda patrona günde en çok bir kez. Sabitlenmiş sürüm
+    // (sahibin "Bu sürümde kalsın"ı) geride sayılmaz. Kanalın listesi yalnız geride olan kasada ve bugün haber
+    // gitmediyse okunur (bellekte bir dakika)
+    if (deps.notify && next.lisans.durum === 'aktif' && release && next.build != null && next.build < release.build && !etkinSabit(next)) {
+      await gerideBildir(deps, id, next, release, now).catch(() => undefined);
     }
     // Geçmiş ciro yalnız kasadakinden farklıysa gider (kasa elindekinin anını `gecmisAt` ile söyler); kayıt silindiyse null.
     // Kaynağın adı da gider (kasanın Raporlar'ı günleri "ModPOS" diye etiketler)
