@@ -14,6 +14,7 @@ import { envDegeri, yeniAdlarla } from '@shared/pos-env';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { modposHaber } from './modpos';
 import { panelMenuHaber, panelMenuTuru } from './panel-menu';
+import { kimlikHaber } from './panel-kimlik';
 import { ozellikleriHaber } from './panel-ozellikler';
 import { applyPanelKeys } from './platform-anahtar';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
@@ -44,6 +45,9 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  * Yanıtın `ozellikler: { garson }` alanı (şubenin "Garson çağır" özelliği; docs/03-ENTEGRASYON.md §4b "Özellikler")
  * bekletilmez, hemen saklanır (server/sync/panel-ozellikler.ts): `false` iken masa çağrıları kasada görünmez. Alan yoksa
  * ya da bozuksa bilinmiyor, davranış bugünkü gibi; istek başarısızsa son değer kalır. Yeni istek yok.
+ *
+ * Yanıtın `kimlik: { isletme, adres, telefon, fisUst, fisAlt }` alanı (TUT-1; server/sync/panel-kimlik.ts) hemen
+ * saklanır ve yerel ayarın üstüne biner (fiş, başlık, bildirim); yerel değer silinmez, alan yoksa yerel değer geçerli.
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
@@ -132,6 +136,18 @@ function panelModpos(json: unknown, now?: number) {
 }
 
 /**
+ * Panelin `kimlik` alanı (işletme adı, adres, telefon, fiş üstü ve altı; server/sync/panel-kimlik.ts): yalnız geçerli
+ * yanıtta, hemen geçerlidir, yerel ayarı silmez. Hata bağlantı sorusunu durdurmaz
+ */
+function panelKimlik(json: unknown, now?: number) {
+  try {
+    kimlikHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin işletme kimliği işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
+/**
  * Panelin `ozellikler` alanı (şubenin "Garson çağır" anahtarı; server/sync/panel-ozellikler.ts): yalnız geçerli yanıtta
  * (`ok: true`), hemen geçerlidir. Hata bağlantı sorusunu durdurmaz
  */
@@ -192,6 +208,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   panelMenu(res.json, opts.now);
   panelModpos(res.json, opts.now);
   panelOzellikler(res.json, opts.now);
+  panelKimlik(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {

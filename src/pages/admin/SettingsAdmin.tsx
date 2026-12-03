@@ -26,7 +26,12 @@ import { toast } from '@/lib/toast';
 import { REMOTE } from '@/lib/remote';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 
+/** Panelden gelen kimlik alanının notu (TUT-1) */
+const PANELDEN = 'Asil yönetim panelindeki şube kaydından gelir; orada değişir';
+
 type Settings = Record<string, unknown> & {
+  /** Asil yönetim panelinden gelen işletme ve şube kimliği (sunucu verir; kayıtta gönderilmez) */
+  panelden?: Partial<Record<'businessName' | 'businessAddress' | 'businessPhone' | 'receiptHeader' | 'receiptFooter', string>>;
   businessName: string;
   businessAddress: string;
   businessPhone: string;
@@ -238,6 +243,7 @@ export default function SettingsAdmin() {
   const dirty = !!s && !!data.data && comparable(s) !== comparable(data.data);
   // Sekme kapanırken ve uygulama içi geçişte (kenar çubuğu, palet) kaydedilmemiş değişiklik sorulur
   useUnsavedGuard(dirty);
+  const panelden = s?.panelden ?? {};
   if (!s) {
     // Başlık hemen; ayarlar gelene dek kart iskeleti, alınamazsa sonsuz yükleme yerine neden ve yeniden dene
     return (
@@ -442,17 +448,21 @@ export default function SettingsAdmin() {
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card title="İşletme ve fiş">
           <div className="grid gap-3">
-            <Field label="İşletme adı">
-              <Input value={s.businessName} onChange={(e) => set({ businessName: e.target.value })} />
+            {/* Panelden gelen alan (TUT-1: ad ve adres tek yerden) kilitli, panelin değeriyle; kasanın kendi değeri altta saklı */}
+            <Field label="İşletme adı" hint={panelden.businessName !== undefined ? PANELDEN : undefined}>
+              <Input value={panelden.businessName ?? s.businessName} disabled={panelden.businessName !== undefined} onChange={(e) => set({ businessName: e.target.value })} />
             </Field>
-            <Field label="Adres">
-              <Input value={s.businessAddress} onChange={(e) => set({ businessAddress: e.target.value })} />
+            <Field label="Adres" hint={panelden.businessAddress !== undefined ? PANELDEN : undefined}>
+              <Input value={panelden.businessAddress ?? s.businessAddress} disabled={panelden.businessAddress !== undefined} onChange={(e) => set({ businessAddress: e.target.value })} />
             </Field>
-            <Field label="Fiş üstü">
-              <Textarea value={s.receiptHeader} onChange={(e) => set({ receiptHeader: e.target.value })} />
+            <Field label="Telefon" hint={panelden.businessPhone !== undefined ? PANELDEN : 'fişte adresin altında'}>
+              <Input value={panelden.businessPhone ?? s.businessPhone} disabled={panelden.businessPhone !== undefined} inputMode="tel" onChange={(e) => set({ businessPhone: e.target.value })} />
             </Field>
-            <Field label="Fiş altı" hint="adisyona “mali değeri yoktur” kendiliğinden yazılır">
-              <Textarea value={s.receiptFooter} onChange={(e) => set({ receiptFooter: e.target.value })} />
+            <Field label="Fiş üstü" hint={panelden.receiptHeader !== undefined ? PANELDEN : undefined}>
+              <Textarea value={panelden.receiptHeader ?? s.receiptHeader} disabled={panelden.receiptHeader !== undefined} onChange={(e) => set({ receiptHeader: e.target.value })} />
+            </Field>
+            <Field label="Fiş altı" hint={panelden.receiptFooter !== undefined ? PANELDEN : 'adisyona “mali değeri yoktur” kendiliğinden yazılır'}>
+              <Textarea value={panelden.receiptFooter ?? s.receiptFooter} disabled={panelden.receiptFooter !== undefined} onChange={(e) => set({ receiptFooter: e.target.value })} />
             </Field>
             <Toggle
               block

@@ -9,7 +9,9 @@ import { type DB, db, schema, type Tx, tx } from '../db/client';
 /** Arayüze giden ayarlar (herkes görür) */
 export const PUBLIC_DEFAULTS: PublicSettings = {
   businessName: "L'Affogato",
-  businessAddress: 'Tuzla, İstanbul',
+  // Yeni kasada adres boş (TUT-1: her kasa "Tuzla, İstanbul" basıyordu); kurulu kasada eski varsayılan bir kez
+  // kayda yazılır (`adres-varsayilani`), fişi değişmez. Adres Asil yönetim panelinden de gelir (panelKimligi)
+  businessAddress: '',
   businessPhone: '',
   receiptHeader: "L'Affogato · Since 1897, Bologna",
   receiptFooter: 'Bizi tercih ettiğiniz için teşekkürler\nlaffogato.net',
@@ -215,12 +217,58 @@ const DEFAULTS: AllSettings = { ...PUBLIC_DEFAULTS, ...PRIVATE_DEFAULTS };
 
 let cache: AllSettings | null = null;
 
-export function getSettings(): AllSettings {
-  if (cache) return cache;
+/**
+ * Panelden gelen işletme ve şube kimliği (TUT-1 PR-4; server/sync/panel-kimlik.ts): Asil yönetim panelinin şube kaydındaki
+ * ad, adres, telefon, fiş üstü ve fiş altı yerel ayarın ÜSTÜNE biner, yerel değeri silmez. Panel alanı göndermeyi
+ * bırakırsa (ya da bağlantı kaldırılırsa) yerel değer kendiliğinden geri gelir. Boş değer "panel bilmiyor" sayılır
+ */
+export const KIMLIK_AYARLARI = ['businessName', 'businessAddress', 'businessPhone', 'receiptHeader', 'receiptFooter'] as const;
+export type KimlikAyari = (typeof KIMLIK_AYARLARI)[number];
+export type PanelKimligi = Partial<Record<KimlikAyari, string>>;
+const PANEL_KIMLIK_KEY = 'panel.kimlik';
+/**
+ * Bağlantı kaldırılınca üstüne binme biter (sorgu artık sorulmaz, saklanan değer eskir). Koşulu panel-kimlik.ts verir
+ * (env ve şube buradan okunmaz: döngü); o modül yüklenmeden kimlik binmez
+ */
+let kimlikGecerli: () => boolean = () => false;
+export function kimlikKosulu(f: () => boolean) {
+  kimlikGecerli = f;
+  cache = null;
+}
+
+/** Şu an panelden gelen kimlik alanları (yalnız dolu olanlar); bağlantı yoksa boş */
+export function panelKimligi(): PanelKimligi {
+  if (!kimlikGecerli()) return {};
+  const v = getSyncState<{ alanlar?: Record<string, unknown> }>(PANEL_KIMLIK_KEY)?.alanlar;
+  const out: PanelKimligi = {};
+  for (const k of KIMLIK_AYARLARI) if (typeof v?.[k] === 'string' && (v[k] as string).trim()) out[k] = v[k] as string;
+  return out;
+}
+
+/** Panelin kimliğini saklar (null: panel kimlik göndermiyor) ve ayar önbelleğini düşürür; değiştiyse true */
+export function setPanelKimligi(alanlar: PanelKimligi | null, now = Date.now()): boolean {
+  const once = JSON.stringify(getSyncState<{ alanlar?: unknown }>(PANEL_KIMLIK_KEY)?.alanlar ?? null);
+  if (once === JSON.stringify(alanlar)) return false;
+  setSyncState(PANEL_KIMLIK_KEY, { alanlar, at: now });
+  cache = null;
+  return true;
+}
+
+/** Kasanın kendi kayıtlı ayarları (panelin kimliği binmeden): Yönetim › Ayarlar'ın düzenlediği değerler */
+export function getLocalSettings(): AllSettings {
   const rows = db.select().from(schema.settings).all();
   const merged = { ...DEFAULTS } as Record<string, unknown>;
   for (const r of rows) if (r.key in DEFAULTS) merged[r.key] = r.value;
-  cache = merged as unknown as AllSettings;
+  return merged as unknown as AllSettings;
+}
+
+/** Geçerli ayarlar: kasanın kayıtlı ayarları, üstünde panelden gelen kimlik */
+export function getSettings(): AllSettings {
+  if (cache) return cache;
+  // Önce yerel ayarlar önbelleğe: kimliğin koşulu (bağlantı kurulu mu) şubeyi ayardan okur, o okuma yerel değeri görür
+  const local = getLocalSettings();
+  cache = local;
+  cache = { ...local, ...panelKimligi() };
   return cache;
 }
 
@@ -305,6 +353,7 @@ const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';
  *   (`discountPresetPct`). Kayıtlı eski liste bir kez yenisiyle değişir.
  * - `fis-iki-nusha`: sahibin isteği (22 Kasım 2026): ödemeden sonra fiş yazıcısından iki ayrı kâğıt kendiliğinden çıkar
  *   (müşteri nüshası ve işyeri nüshası); eski kurulumda kayıtlı kapalı ayar bir kez açılır.
+ * - `adres-varsayilani` (TUT-1, 0.14.0): adres varsayılanı boş oldu; kurulu kasada kayıtsız adres eski varsayılanla yazılır.
  * Patron sonradan yeniden yazarsa dokunulmaz.
  */
 export function upgradeStoredSettings() {
@@ -332,7 +381,20 @@ export function upgradeStoredSettings() {
       setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
     });
   }
+  if (!done.has('adres-varsayilani')) {
+    tx((t) => {
+      // Kurulu kasa (gün açılmış ya da adisyon var) adresi hiç yazmadıysa eski varsayılanı basıyordu: o değer kayda
+      // yazılır, fiş değişmez. Yeni kasa boş adresle başlar
+      const kayitli = t.select().from(schema.settings).where(eq(schema.settings.key, 'businessAddress')).get();
+      const kurulu = !!t.select({ id: schema.businessDays.id }).from(schema.businessDays).limit(1).get() || !!t.select({ id: schema.orders.id }).from(schema.orders).limit(1).get();
+      if (!kayitli && kurulu) updateSettings({ businessAddress: ESKI_ADRES_VARSAYILANI }, t);
+      done.add('adres-varsayilani');
+      setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+    });
+  }
 }
+/** 0.14.0'dan önceki adres varsayılanı (yalnız kurulu kasada bir kez kayda yazılır) */
+export const ESKI_ADRES_VARSAYILANI = 'Tuzla, İstanbul';
 const ADDED_KEY = 'rol-yetki-eklemeleri';
 
 export function upgradeRoleSets() {
