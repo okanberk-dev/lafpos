@@ -1,0 +1,336 @@
+/**
+ * Uzaktan › Menü'de fiyat (K5; tasarım Asil yönetim panelinin deposunda docs/planlar/k5-p7-tasarim.md, panelin ucu P7-a:
+ * oradaki docs/ASILPOS.md › "Uzaktan'ın fiyat ucu"). Sahibin isteği (3 Aralık 2026): "Uzaktan yönetim sitesinden de
+ * fiyat değişebilsin, panelle iki yönlü."
+ *
+ * Fiyatın tek yazanı Asil yönetim panelidir. Siteden ya da panelden gelen üründe Uzaktan kasaya komut göndermez: bulut
+ * (api/_panel-fiyat.ts) panelin imzalı ucuna yazar, panel bugünkü yollarından geçirir (siteli kalemde önce siteye), kasa
+ * fiyatı bugünkü yollarla alır (menü işareti, fiyat anı, gün açılışı). Kasada açılmış (kaynağı boş) ürün kasanın kendi
+ * düzenlemesiyle (`urun.duzenle`) değişir; panelde karşılığı yoktur (panel 404 `item_not_found`).
+ *
+ * Bu dosya tarayıcıda da çalışır (Node modülü yok): sözleşme, panelin yanıtının doğrulaması, ürünün panel kalemiyle
+ * eşleşmesi ve ekranın cümleleri burada. Para kuruştur.
+ */
+import { siteMenuIdOf } from './urun-kaynagi.js';
+
+/** Panelin ucu (Uzaktan'ın bulutu panelin adresine ekler) */
+export const PANEL_FIYAT_YOLU = '/api/asilpos/uzaktan/menu';
+/** Panelin canlı adresi; Uzaktan'ın Vercel projesinde `ASILPOS_PANEL_URL` ile değişir */
+export const PANEL_VARSAYILAN_ADRES = 'https://ladmin.laffogato.net';
+export const PANEL_ADRES_ENV = 'ASILPOS_PANEL_URL';
+/** E-posta başına saatte en çok bu kadar fiyat yazımı (bulutta Redis sayacı; panelde ayrıca kaba sınır) */
+export const FIYAT_SAATLIK_EN_COK = 60;
+/** Bulutun uçları */
+export const KONTROL_MENU_YOLU = '/kontrol/menu';
+
+export interface PanelFiyat {
+  priceMinor: number;
+  /** Tek boyda 0 */
+  priceMinorL: number;
+}
+
+/** Panelde anı gelmemiş satır; `priceMinor: null` "o andan sonra ana şubenin fiyatına dön" */
+export interface PanelBekleyen {
+  effectiveFrom: string;
+  priceMinor: number | null;
+  priceMinorL: number;
+  kim: string | null;
+}
+
+/** Panelin `oku` yanıtındaki kalem (panel: src/lib/asilpos/uzaktan-fiyat.ts `KalemGorunumu`) */
+export interface PanelKalem {
+  /** Panelin satış kalemi (kasada `extSource = 'panel'` ürünün `extId`'si); sitede olup panelde satırı olmayan kalemde null */
+  id: string | null;
+  siteMenuId: string | null;
+  ad: string;
+  kaynak: 'panel' | 'site';
+  tekBoy: boolean;
+  /** Şu an geçerli fiyat */
+  fiyat: PanelFiyat;
+  /** Şubenin kendi fiyatı mı (değilse ana şubenin fiyatını izliyor) */
+  kendi: boolean;
+  bekleyen: PanelBekleyen[];
+  /** Kalemin şubedeki fiyat durumunun özeti: yazımda geri gider, tutmazsa panel 409 `stale` */
+  surum: string;
+  /** Fiyat buradan değişir mi (true) ya da nedeni */
+  can: true | string;
+  /** Zamanlı fiyat (Yarın 05:00, başka an) seçilir mi ya da nedeni */
+  zamanli: true | string;
+}
+
+export interface PanelKasaRaporu {
+  uygulanan: string | null;
+  kip: string | null;
+  at: string | null;
+}
+
+/** `GET /api/kontrol/menu`: panelden şubenin fiyatları */
+export interface KontrolMenuPaneli {
+  ok: true;
+  /** Panelin şube kimliği (kasanın şubesi) ve adı */
+  sube: string;
+  subeAdi: string;
+  /** Ana şube mi (Tuzla): siteden gelen ürünün fiyatı tabandır, zamanlı fiyat yok */
+  home: boolean;
+  now: string;
+  /** Şubenin menü işareti (panelin `n.p`'si) */
+  isaret: string | null;
+  /** Panelin kayıtlı "kasa son neyi uyguladı" bilgisi (kasanın menü ucuna sorusundan); yoksa null */
+  kasa: PanelKasaRaporu | null;
+  yarin0500: string;
+  yarin0500Etiket: string;
+  kalemler: PanelKalem[];
+}
+/** Panel yolu kapalı: neden ekranda yazılır, siteden ya da panelden gelen üründe düzenleme kapanır */
+export interface KontrolMenuKapali {
+  ok: false;
+  neden: string;
+  kod: string;
+}
+export type KontrolMenuYaniti = KontrolMenuPaneli | KontrolMenuKapali;
+
+/** `POST /api/kontrol/menu` gövdesi */
+export interface FiyatIstegi {
+  requestId: string;
+  item: { id: string } | { siteMenuId: string };
+  set: { priceMinor?: number; priceMinorL?: number };
+  /** null: Hemen */
+  effectiveFrom: string | null;
+  surum: string;
+  /** Ana şubenin fiyatı başka şubeyi de etkiler; kullanıcı onayladı */
+  tabanOnay?: boolean;
+  /** Ürünün adı (yalnız Geçmiş'in metni için) */
+  ad?: string;
+  /** Panelin gösterdiği kasa (KontrolPaneli.kurulum): seçim o arada değiştiyse bulut reddeder */
+  hedef?: string;
+  /** Eski kasa şubesini özetinde söylemiyorsa açılış verisindeki panel şubesi (bulut yalnız özet yoksa kullanır) */
+  sube?: string;
+}
+
+/** Panelin 200 yanıtı (bulut aynen geçirir) */
+export interface FiyatYaniti {
+  ok: true;
+  degisti: boolean;
+  mesaj: string;
+  onceki: PanelFiyat;
+  sonraki: PanelFiyat;
+  effectiveFrom: string;
+  hemen: boolean;
+  siteyeYazildi: boolean;
+  isaret: string | null;
+  item: PanelKalem | null;
+}
+
+// ─── Doğrulama ───────────────────────────────────────────────────────────────
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const kurus = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100_000_000;
+const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.length <= max ? v : null);
+const iso = (v: unknown): string | null => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? v : null);
+/** Metin ekranda gösterilir: denetim karakterleri atılır, kısa */
+export const temizMetin = (v: unknown, max = 300): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '');
+
+const fiyatOku = (v: unknown): PanelFiyat | null => (isRecord(v) && kurus(v.priceMinor) && kurus(v.priceMinorL) ? { priceMinor: v.priceMinor, priceMinorL: v.priceMinorL } : null);
+
+/** Panelin kalemi; biçimi tutmazsa null (yalnız bilinen alanlar geçer) */
+export function panelKalemiOku(v: unknown): PanelKalem | null {
+  if (!isRecord(v)) return null;
+  const fiyat = fiyatOku(v.fiyat);
+  const ad = temizMetin(v.ad, 120);
+  const surum = typeof v.surum === 'string' && /^[0-9a-f]{12}$/.test(v.surum) ? v.surum : null;
+  if (!fiyat || !ad || !surum || (v.kaynak !== 'panel' && v.kaynak !== 'site')) return null;
+  const id = v.id == null ? null : typeof v.id === 'string' && /^[1-9]\d{0,9}$/.test(v.id) ? v.id : undefined;
+  const siteMenuId = v.siteMenuId == null ? null : str(v.siteMenuId, 64);
+  if (id === undefined || siteMenuId === undefined || (!id && !siteMenuId)) return null;
+  const bekleyen = (Array.isArray(v.bekleyen) ? v.bekleyen : [])
+    .filter(isRecord)
+    .slice(0, 20)
+    .flatMap((b): PanelBekleyen[] => {
+      const an = iso(b.effectiveFrom);
+      if (!an || !(b.priceMinor === null || kurus(b.priceMinor)) || !kurus(b.priceMinorL)) return [];
+      return [{ effectiveFrom: an, priceMinor: b.priceMinor as number | null, priceMinorL: b.priceMinorL, kim: temizMetin(b.kim, 80) || null }];
+    });
+  const neden = (x: unknown): true | string => (x === true ? true : temizMetin(x) || 'Bu ürünün fiyatı buradan değişmez');
+  return { id, siteMenuId, ad, kaynak: v.kaynak, tekBoy: v.tekBoy === true, fiyat, kendi: v.kendi === true, bekleyen, surum, can: neden(v.can), zamanli: neden(v.zamanli) };
+}
+
+/** Panelin `oku` yanıtı → ekranın verisi; biçimi tutmazsa null */
+export function panelOkumasi(v: unknown): KontrolMenuPaneli | null {
+  if (!isRecord(v) || v.ok !== true || !Array.isArray(v.items)) return null;
+  const sube = typeof v.branch === 'string' && /^[a-z0-9-]{1,24}$/.test(v.branch) ? v.branch : null;
+  const yarin = iso(v.yarin0500);
+  if (!sube || !yarin) return null;
+  const k = isRecord(v.kasa) ? v.kasa : null;
+  return {
+    ok: true,
+    sube,
+    subeAdi: temizMetin(v.branchName, 60) || sube,
+    home: v.home === true,
+    now: iso(v.now) ?? new Date().toISOString(),
+    isaret: str(v.isaret, 64),
+    kasa: k ? { uygulanan: str(k.uygulanan, 64), kip: str(k.kip, 16), at: iso(k.at) } : null,
+    yarin0500: yarin,
+    yarin0500Etiket: temizMetin(v.yarin0500Etiket, 40) || 'Yarın 05:00',
+    kalemler: v.items.slice(0, 2000).map(panelKalemiOku).filter((x): x is PanelKalem => !!x),
+  };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Telefonun gönderdiği fiyat isteği (bulut doğrular; panel yeniden doğrular) */
+export function fiyatIstegiDogrula(v: unknown): { ok: true; istek: FiyatIstegi } | { ok: false; hata: string } {
+  if (!isRecord(v)) return { ok: false, hata: 'İstek okunamadı' };
+  if (typeof v.requestId !== 'string' || !UUID_RE.test(v.requestId)) return { ok: false, hata: 'İstek kimliği anlaşılamadı' };
+  const it = isRecord(v.item) ? v.item : null;
+  const item =
+    it && typeof it.siteMenuId === 'string' && /^[a-z0-9][a-z0-9-]{1,63}$/.test(it.siteMenuId)
+      ? { siteMenuId: it.siteMenuId }
+      : it && typeof it.id === 'string' && /^[1-9]\d{0,9}$/.test(it.id)
+        ? { id: it.id }
+        : null;
+  if (!item) return { ok: false, hata: 'Ürün anlaşılamadı' };
+  const s = isRecord(v.set) ? v.set : {};
+  const set: FiyatIstegi['set'] = {};
+  for (const k of ['priceMinor', 'priceMinorL'] as const) {
+    if (s[k] === undefined) continue;
+    if (!Number.isInteger(s[k]) || (s[k] as number) < 1 || (s[k] as number) > 100_000_000) return { ok: false, hata: 'Fiyatı sayı olarak yazın (ör. 75)' };
+    set[k] = s[k] as number;
+  }
+  if (set.priceMinor === undefined && set.priceMinorL === undefined) return { ok: false, hata: 'Yeni fiyatı girin' };
+  const effectiveFrom = v.effectiveFrom == null ? null : iso(v.effectiveFrom);
+  if (v.effectiveFrom != null && !effectiveFrom) return { ok: false, hata: 'Geçerlilik anlaşılamadı' };
+  if (typeof v.surum !== 'string' || !/^[0-9a-f]{12}$/.test(v.surum)) return { ok: false, hata: 'Ürünün panel bilgisi eski; ekranı yenileyin' };
+  const ad = temizMetin(v.ad, 80);
+  const hedef = typeof v.hedef === 'string' && v.hedef ? v.hedef : undefined;
+  const sube = typeof v.sube === 'string' && /^[a-z0-9-]{1,24}$/.test(v.sube) ? v.sube : undefined;
+  return { ok: true, istek: { requestId: v.requestId.toLowerCase(), item, set, effectiveFrom, surum: v.surum, ...(v.tabanOnay === true ? { tabanOnay: true } : {}), ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}) } };
+}
+
+// ─── Ürün ↔ panel kalemi ─────────────────────────────────────────────────────
+
+/** Ürünün fiyatını kim yazar: siteye bağlı (`site`), panelden gelen (`panel`) ya da kasada açılmış (`kasa`) */
+export type Duzenleyici = 'site' | 'panel' | 'kasa';
+
+type UrunKaynagi = { extSource: string | null; extId: string | null; siteMenuId?: string | null };
+
+/** Karar ürünün kaynağına göre (tasarım §2): şubeye değil. Tuzla ve Marina aynı kural */
+export function duzenleyiciOf(p: UrunKaynagi): Duzenleyici {
+  if (siteMenuIdOf(p)) return 'site';
+  if (p.extSource === 'panel' && p.extId) return 'panel';
+  return 'kasa';
+}
+
+/** Ürünün paneldeki kalemi: siteli üründe site kimliğiyle, panelden gelende kalem kimliğiyle; yoksa null */
+export function panelKalemiBul(p: UrunKaynagi, kalemler: readonly PanelKalem[]): PanelKalem | null {
+  const site = siteMenuIdOf(p);
+  if (site) return kalemler.find((k) => k.siteMenuId === site) ?? null;
+  if (p.extSource === 'panel' && p.extId) return kalemler.find((k) => k.id === p.extId) ?? null;
+  return null;
+}
+
+/** Yazımda ürünün kimliği: siteli kalemde site kimliği, değilse panelin kalem kimliği */
+export const kalemRef = (k: Pick<PanelKalem, 'id' | 'siteMenuId'>): FiyatIstegi['item'] => (k.siteMenuId ? { siteMenuId: k.siteMenuId } : { id: k.id! });
+
+/** Satırın kaynak etiketi */
+export function kaynakEtiketi(d: Duzenleyici, siteBagli = true): string {
+  if (d === 'kasa') return 'Yalnız kasada';
+  return d === 'site' && siteBagli ? 'Asil yönetim panelinden (laffogato.net’e de yazılır)' : 'Asil yönetim panelinden';
+}
+export const KAYNAK_IPUCU = 'Fiyat Asil yönetim panelinde değişir; buradan yazdığınız da oraya gider';
+/** Kasada açılmış ürünün panelde karşılığı yok (karma ya da panel kipinde söylenir) */
+export const PANELDE_KARSILIGI_YOK = 'Panelde karşılığı yok';
+
+// ─── Ekranın cümleleri ───────────────────────────────────────────────────────
+
+const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+/** İstanbul saatiyle "4 Ara 05:00" (Türkiye yaz saati uygulamaz: UTC+3) */
+export function anMetni(an: string | number): string {
+  const t = typeof an === 'number' ? an : Date.parse(an);
+  const d = new Date(t + 3 * 3_600_000);
+  return `${d.getUTCDate()} ${AYLAR[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+const lira = (k: number) => {
+  const s = (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  return `${s} ₺`;
+};
+/** "M 50 ₺ · L 75 ₺" (tek boyda "50 ₺") */
+export function fiyatMetni(f: { priceMinor: number; priceMinorL: number | null }): string {
+  return f.priceMinorL ? `M ${lira(f.priceMinor)} · L ${lira(f.priceMinorL)}` : lira(f.priceMinor);
+}
+
+/**
+ * Ürün bu şubede tek boy mu: panelde tek boy ya da kasada Büyük boyu kapalı (L'si boş: Marina'nın ikiz uygulamasında
+ * `menu.boy-kapali`, kasa o ürüne L yazmaz). Kapalı boyda L ne karşılaştırılır ne gösterilir ne gönderilir; yoksa satır
+ * kalıcı "Kasaya geçiyor" der ve pencere sitenin L'sini bu şubeye yazardı
+ */
+export const tekBoyMu = (kasa: { fiyatL: number | null }, k: Pick<PanelKalem, 'tekBoy'>): boolean => k.tekBoy || kasa.fiyatL == null;
+
+/** Kasanın fiyatı panelin şimdiki fiyatıyla aynı mı (tek boyda L yok sayılır) */
+export function ayniFiyat(kasa: { fiyat: number; fiyatL: number | null }, panel: PanelFiyat, tekBoy: boolean): boolean {
+  return kasa.fiyat === panel.priceMinor && (tekBoy || (kasa.fiyatL ?? 0) === panel.priceMinorL);
+}
+
+/** Panelin fiyatı boya göre: tek boyda yalnız M */
+export const boyluFiyatMetni = (f: PanelFiyat, tek: boolean): string => fiyatMetni({ priceMinor: f.priceMinor, priceMinorL: tek ? 0 : f.priceMinorL });
+
+/**
+ * Panelde bekleyen satırın fiyatı: `priceMinor: null` ana şubenin fiyatına dönüş; iki boylu üründe L'si 0 olan satır
+ * "L ana şubenin fiyatı" (o satır L'ye dokunmaz, L ana şubeyi izler)
+ */
+export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean): string {
+  if (b.priceMinor === null) return 'ana şubenin fiyatı';
+  if (tek) return lira(b.priceMinor);
+  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }) : `M ${lira(b.priceMinor)} · L ana şubenin fiyatı`;
+}
+
+/**
+ * Pencerenin göndereceği `set` (tasarım §9; panelin kendi şube fiyatı penceresiyle aynı kural): iki boylu üründe yalnız
+ * pencerenin açılışta (ya da panelin son okumasında) gördüğü değerden farklı olan boy gider. Dokunulmayan boy panelde
+ * olduğu gibi kalır (şubenin kendi L'si korunur, yoksa ana şubenin L'sini izlemeye devam eder); bayat bir değer geri
+ * yazılmaz. Hiçbir boy değişmediyse yalnız M gider (panel "değişmedi" der, L'ye dokunmaz). Tek boyda yalnız fiyat
+ */
+export function gonderilecekFiyat(yeni: { m: number; l: number | null }, gorulen: PanelFiyat, tek: boolean): FiyatIstegi['set'] {
+  if (tek) return { priceMinor: yeni.m };
+  const set: FiyatIstegi['set'] = {};
+  if (yeni.m !== gorulen.priceMinor) set.priceMinor = yeni.m;
+  if (yeni.l != null && yeni.l !== gorulen.priceMinorL) set.priceMinorL = yeni.l;
+  return set.priceMinor === undefined && set.priceMinorL === undefined ? { priceMinor: yeni.m } : set;
+}
+
+export interface FiyatSatiri {
+  /** "Kasada şu an M 50 ₺ · L 75 ₺" */
+  kasada: string;
+  /** Panelde şu an geçerli fiyat kasadakinden farklıysa: "Panelde şu an M 75 ₺ · L 100 ₺" */
+  paneldeSimdi: string | null;
+  /** Anı gelmemiş ilk satır: "Panelde bekleyen M 75 ₺ · L 100 ₺ (4 Ara 05:00 itibarıyla)" */
+  bekleyen: string | null;
+  /** Durum cümlesi: kasaya geçiyor, kasa açılınca uygulanır, o saatte kendiliğinden geçer; yoksa null */
+  durum: string | null;
+}
+
+/**
+ * Satırın fiyat cümleleri (tasarım §6). `kasaAcik`: kasa çevrimiçi ve günü açık (kapalıysa "kasa açılınca uygulanır").
+ * Hemen yazılmış ama kasaya henüz geçmemiş fiyat "Kasaya geçiyor"; zamanlı fiyat anında kendiliğinden geçer. Kasada
+ * Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`)
+ */
+export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number): FiyatSatiri {
+  const tek = tekBoyMu(kasa, k);
+  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL })}`;
+  const farkli = !ayniFiyat(kasa, k.fiyat, tek);
+  const ilk = k.bekleyen.find((b) => Date.parse(b.effectiveFrom) > nowMs) ?? null;
+  const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
+  let durum: string | null = null;
+  if (farkli) durum = kasaAcik ? 'Kasaya geçiyor (birkaç dakika içinde)' : 'Kasa kapalı: açılınca uygulanır';
+  else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : 'Kasa kapalı: açılınca uygulanır';
+  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek)}` : null, bekleyen, durum };
+}
+
+/** Panelin yanıtındaki 409 `taban_etkiler`'in şubeleri */
+export function etkilenenSubeler(v: unknown): { id: string; ad: string }[] {
+  return (Array.isArray(v) ? v : [])
+    .filter(isRecord)
+    .slice(0, 20)
+    .map((s) => ({ id: temizMetin(s.id, 24), ad: temizMetin(s.ad, 60) || temizMetin(s.id, 24) }))
+    .filter((s) => s.id);
+}

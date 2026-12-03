@@ -307,9 +307,16 @@ export interface KomutSonucu {
 
 /** Panelin gösterdiği satır: bekleyen (kuyrukta) ya da bitmiş */
 export type GecmisDurumu = 'bekliyor' | SonucDurumu | 'iptal';
+/**
+ * Geçmiş satırının türü: kasaya giden komutlar ve bulutun kendi yaptığı işlem. `fiyat.panel` (K5-a): Uzaktan › Menü'den
+ * Asil yönetim paneline yazılan fiyat; kasaya komut değildir, kuyruğa girmez (eski arayüz türü tanımasa da özeti yazar)
+ */
+export type GecmisTuru = KomutTuru | 'fiyat.panel';
+export const GECMIS_TUR_ETIKET: Record<GecmisTuru, string> = { ...KOMUT_ETIKET, 'fiyat.panel': 'Fiyat (Asil yönetim panelinde)' };
+
 export interface KontrolGecmisi {
   id: string;
-  tur: KomutTuru;
+  tur: GecmisTuru;
   ozet: string;
   kim: string;
   at: number;
@@ -380,7 +387,18 @@ export interface KontrolDurumu {
    * `panel`), panelin istediği kip (bilinmiyorsa null) ve `kilit`: kasada elle siteye dönüldü, kasa kendiliğinden yeniden
    * geçmez. Uzaktan'ın "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" düğmeleri yalnız `karma`da
    */
-  menu?: { kip: 'site' | 'karma' | 'panel'; istenen: 'site' | 'karma' | 'panel' | null; kilit: boolean };
+  menu?: {
+    kip: 'site' | 'karma' | 'panel';
+    istenen: 'site' | 'karma' | 'panel' | null;
+    kilit: boolean;
+    /**
+     * K5-a (yalnız ekleme; eski kasa göndermez): kasanın Asil yönetim panelindeki şube kimliği (Uzaktan › Menü'nün fiyatı
+     * bu şubeye yazılır; açılış verisindeki panel adresine bağlı kalmasın) ve panelin menü ucundan bütünüyle uyguladığı
+     * son işaret (yalnız `karma` ve `panel`de; yoksa null)
+     */
+    sube?: string | null;
+    uygulanan?: string | null;
+  };
   /**
    * Seçili ayarların okunur karşılığı (TUT-1 PR-5, yalnız ekleme; eski kasa göndermez): Uzaktan "Tümü"de şubelerin ayar
    * farkı (shared/ayar-farki.ts). Sır ve kişisel veri girmez

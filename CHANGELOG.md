@@ -4,11 +4,21 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.17.0 (3 Aralık 2026)
+## 0.18.0 (3 Aralık 2026)
 
 - Gün sonu Asil yönetim paneline giderken kasada elle açılmış, panelde karşılığı olmayan ürünlerin listesini de
   götürür (adı, kategorisi, fiyatı, satışta ya da gizli olduğu); panel bunları "Kasada var, panelde yok" diye
   gösterebilir. Siteden gelen aynı adlı kopyası olan ürün "ikiz" diye işaretlenir. Kasada hiçbir ürün değişmez.
+
+## 0.17.0 (3 Aralık 2026)
+
+- AsilPOS Uzaktan › Menü'de siteden ya da Asil yönetim panelinden gelen ürünün fiyatı da değişiyor: satırdaki Düzenle
+  ile yazdığınız fiyat Asil yönetim paneline (gerekirse laffogato.net'e de) yazılır, kasa oradan alır; panelde
+  değiştirilen fiyat da burada görünür. Geçerlilik "Hemen", "Yarın 05:00" ya da başka bir an seçilir; kasa kapalıysa
+  fiyat açılınca uygulanır. Her satırda kasadaki fiyat ve panelde bekleyen fiyat (hangi andan itibaren) ayrı yazar,
+  pencerenin başında hangi şubenin fiyatının değiştiği görünür. Sahip ve yönetici yapar; kasada açılmış ürünler bugünkü
+  gibi kasanın kendi düzenlemesiyle değişir. İki boylu üründe yalnız değiştirdiğiniz boy yazılır; pencere açıkken
+  fiyat panelde değişirse pencere bunu uyarıyla gösterir, sizin yazdığınız alan korunur.
 
 ## 0.16.0 (3 Aralık 2026)
 

@@ -12,7 +12,8 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
 - **Yalnız kasada satılan ürün** (sitede olmayan; karaoke, etkinlik ücreti): Menü › Menüyü düzenle › "Yalnız kasada
   satılanlar"da **Düzenle** (ad, kategori, fiyat, L fiyatı, KDV; yalnız değişen alan gider) ve **Kaldır**. Kaldır silmez:
   ürün kasada gizlenir ve satışa kapanır, geçmiş satışlar ve raporlar değişmez; aynı kartta Kasada gizli › **Geri koy**
-  (`urun.gorunum` ve `urun.satis`, sırayla) geri getirir. Siteden gelen ürünün adı, fiyatı, boyu, KDV'si ve kategorisi kaynağında değişir (listede yok, kasa da reddeder):
+  (`urun.gorunum` ve `urun.satis`, sırayla) geri getirir. Siteden gelen ürünün **fiyatı** Satışta ve tükendi listesinde
+  satırın Düzenle'siyle Asil yönetim paneline yazılır (aşağıda "Fiyat Asil yönetim panelinden"); adı, boyu, KDV'si ve kategorisi kaynağında değişir (listede yok, kasa da reddeder):
   laffogato.net'in panelinde, menünün kaynağı panelle paylaşılıyorsa (`karma`) Asil yönetim panelinde (Ürünler) de; panelden
   gelen ürün yalnız Asil yönetim panelinde. Menü kartının alt yazısı ve kasanın 409 `synced_field` metni nerede
   düzenleneceğini kipe ve ürünün kaynağına göre söyler (`urunDuzenlemeYeri`, shared/urun-kaynagi.ts; açılış verisinde
@@ -189,6 +190,66 @@ kopyasında Büyük boy bu şubede kapalı kalır (`sync_state` › `menu.boy-ka
 AsilPOS Uzaktan › Kasa'da "Yerel ikizler" kartı (Kuru çalıştır, Uygula, Geri al; liste kartta, sonuç Geçmiş'te).
 Kurallar ve kapsam: `shared/menu-ikiz.ts`, docs/03-ENTEGRASYON.md §4h. Testler: `tests/menu-ikiz.test.ts`.
 
+### Fiyat Asil yönetim panelinden (K5, 0.17.0)
+
+Sahibin isteği (3 Aralık 2026): "Uzaktan yönetim sitesinden de fiyat değişebilsin, panelle iki yönlü." Tasarım panelin
+deposunda `docs/planlar/k5-p7-tasarim.md`; panelin ucu P7-a (oradaki `docs/ASILPOS.md` › "Uzaktan'ın fiyat ucu").
+Sözleşme `shared/panel-fiyat.ts`, bulut `api/_kontrol.ts` › `kontrolMenu` ve `api/_panel-fiyat.ts`, ekran
+`src/pages/kontrol/MenuSekmesi.tsx` ve `FiyatPenceresi.tsx`.
+
+- **Fiyatın tek yazanı panel.** Siteden ya da panelden gelen ürünün fiyatı (Menü › Satışta ve tükendi, satırdaki
+  **Düzenle**) kasaya komut olarak gitmez: bulut panelin imzalı ucuna yazar (`POST {ASILPOS_PANEL_URL}/api/asilpos/uzaktan/menu`,
+  anahtar `ASILPOS_UZAKTAN_PANEL_SECRET`: menü işaretinin ters yönüyle aynı, kasaya hiç gitmez). Panel bugünkü yollarından
+  geçirir (siteli kalemde önce laffogato.net'e), menü işaretini oynatır; kasa fiyatı bugünkü yollarla alır (işaret, fiyat
+  anı, gün açılışı). **Kasa kapalıyken de yazılır.** Kasada açılmış (kaynağı boş) ürün bugünkü gibi kasanın kendi
+  düzenlemesiyle (`urun.duzenle`, Menüyü düzenle › Yalnız kasada satılanlar); panelde karşılığı yoktur (panel 404
+  `item_not_found`), satırda "Yalnız kasada" (`karma`/`panel` kipinde "· Panelde karşılığı yok"). Karar şubeye değil
+  ürünün kaynağına bakar (`duzenleyiciOf`): Tuzla ve Marina aynı kod, aynı metin.
+- **Ekran:** satırda kaynak ("Panelden" ya da "Yalnız kasada"), fiyatın yanında kasadaki fiyat, altında panelin cümleleri:
+  "Panelde şu an …" (Hemen yazılmış, kasa henüz almamış: "Kasaya geçiyor" ya da "Kasa kapalı: açılınca uygulanır"),
+  "Panelde bekleyen M 75 ₺ · L 100 ₺ (4 Ara 05:00 itibarıyla)" ve "Kasa açık: o anda kendiliğinden geçer". Listenin
+  üstünde hangi şubenin fiyatı olduğu ("Fiyatlar Marina şubesinin") ya da panel yolu kapalıysa nedeni; kartın alt yazısında
+  seçili şube. Pencere: şubenin adı, kaynak etiketi ("Asil yönetim panelinden (laffogato.net'e de yazılır)"), Kasada şu an,
+  Panelde şu an, Panelde bekleyen; M ve L alanları; Geçerlilik **Hemen / Yarın 05:00 (gece 05:00'ten önce "Bugün 05:00") /
+  Başka an**. Ana şubede siteden gelen ürün yalnız Hemen (panelin nedeni yazar). Panel bu arada değiştiyse (409 `stale`)
+  güncel fiyat gösterilir, "Yine de yaz" yeni `surum`la gönderir; ana şubenin fiyatı başka şubeyi de etkiliyorsa (409
+  `taban_etkiler`) etkilenen şubeler sayılıp onay istenir. Aynı gövdenin yeniden denemesi aynı `requestId`'yle (panel
+  ikinci satır yazmaz).
+- **Çakışma koruması pencerenin gördüğüne göre:** gönderilen `surum` ve "hangi boy değişti" pencerenin gördüğü kalemden
+  gelir, ekranın arka planda yenilenen okumasından değil. Pencere açıkken panelin okuması değişirse (Düzenle'nin
+  yenilemesi, dakikalık okuma) ya da panel `stale` derse görülen kalem yenilenir: dokunulmamış alan yeni değere geçer,
+  dokunulan kalır, "Panelde bu arada değişti" uyarısı ve "Yine de yaz" çıkar. Dakikalık okuma bir kez tutmazsa (panel
+  soğuk açılışta geç kaldı) pencere kapanmaz, son okumayla kalır.
+- **Yalnız değişen boy gönderilir** (panelin kendi şube fiyatı penceresiyle aynı kural): Marina'da yalnız M değişirse L
+  gönderilmez, şubenin kendi L'si korunur ya da ana şubenin L'sini izlemeye devam eder; hiçbir boy değişmediyse yalnız M
+  gider (panel "değişmedi" der). Kasada Büyük boyu kapalı ürün (L'si boş, `menu.boy-kapali`) tek boy sayılır: L ne
+  karşılaştırılır ne gösterilir ne gönderilir. Panelde bekleyen satırın L'si 0 ise "L ana şubenin fiyatı" yazar.
+- **Kasanın "uzaktan yönetim kapalı" ayarı fiyatı kapatmaz:** o ayar kasaya giden komutlar içindir; fiyat kasaya değil
+  Asil yönetim paneline yazılır ve panelin kendi yetkisiyle (etkin yönetici) denetlenir. Panelde fiyatı değiştirebilen
+  kişi Uzaktan'dan da değiştirebilir.
+- **Yetki:** sahip ve yönetici; "yalnız görür" ve e-postasız (parolalı) oturum yazamaz (panelde kim olduğu bilinmez).
+  Panel kişinin e-postasının panelde **etkin yönetici** olduğunu her istekte yeniden denetler (403 `not_admin`). Kasa
+  ürününün yerel düzenlemesi bugünkü gibi yalnız sahip.
+- **Şube:** seçili kasanın son özetindeki `menu.sube` (kasa 0.17.0 ve sonrası gönderir); eski kasa göndermiyorsa ekranın
+  açılış verisinden gönderdiği `integrations.panel.sube`; ikisi gelip tutmazsa 409 `sube_uyusmuyor`, hiçbiri yoksa okuma
+  "Kasanın Asil yönetim panelindeki şubesi bilinmiyor" der. "Tümü"de şube seçilmeli.
+- **Uçlar:** `GET kontrol/menu?hedef=&panelSube=` (panelin `oku`'su: kalemler, şu anki fiyat, bekleyen satırlar, `surum`;
+  panel kapalıysa 200 `{ ok: false, neden, kod }`: anahtar ya da adres yok, panele ulaşılamadı, panel eski, anahtar
+  tutmuyor) ve `POST kontrol/menu` (`FiyatIstegi`: `requestId`, `item`, `set`, `effectiveFrom` null = Hemen, `surum`,
+  `tabanOnay`). Panelin Türkçe hata iletisi olduğu gibi gelir; yalnız `item`, `subeler` ve `kismi` ekleri geçer.
+- **Geçmiş:** başarılı yazım Geçmiş'e "Fiyat: Marina · Tea: hemen 50 ₺ / 75 ₺ → 75 ₺ / 100 ₺" satırı (`tur:
+  'fiyat.panel'`, kim e-posta) olarak düşer; kasaya komut değildir, kuyruğa girmez. İstek başına bir satır (kimliği
+  `requestId`'den türer; `lafpos:kontrol:fiyat-gecmis:<requestId>` NX, 2 gün): zaman aşımından sonraki "tekrar dene" panelin
+  saklı yanıtını alır, ikinci satır yazılmaz. Ana şubede M yazılıp L yazılamadıysa (panelin `kismi`'si) "yalnız M yazıldı,
+  L yazılamadı" satırı düşer ve pencerede panelin iletisi görünür. Panelde de "Uzaktan'dan" ve kişinin adı
+  fiyat geçmişine ve işlem günlüğüne yazılır.
+- **Sınır:** e-posta başına saatte 60 yazım (`lafpos:kontrol:fiyat-sayac:<saat>:<e-posta>`, EX 2 saat); panelde ayrıca kaba
+  sınır. Okuma Menü sekmesi açıkken dakikada bir ve pencere açılınca (panelin veritabanını uyandırır; sekme gizliyken hiç).
+- **Ortam:** Uzaktan'ın Vercel projesinde `ASILPOS_UZAKTAN_PANEL_SECRET` (menü işaretiyle aynı, zaten tanımlı) ve
+  isteğe bağlı `ASILPOS_PANEL_URL` (yalnız https; tanımsızsa panelin canlı adresi). Anahtar yanıta, günlüğe ve hata
+  iletisine girmez (testle). İşlevin süre sınırı `vercel.json` › `functions` › `api/uzaktan.ts` › `maxDuration: 60`
+  (her planda geçerli üst sınır): panel yazımının bekleme süresi 25 sn (`PANEL_YAZ_MS`), işlev ondan önce kesilmez.
+
 ## Güvenlik
 
 - Yalnız gerçek oturum (üye ya da parolalı giriş); `izleyici` ve parolasız görünüm 403, demo 403 `remote_readonly`.
@@ -231,6 +292,8 @@ Kurallar ve kapsam: `shared/menu-ikiz.ts`, docs/03-ENTEGRASYON.md §4h. Testler:
 | `lafpos:kontrol:ozet:<kurulum>` | O özetin parmak izi (nabzın tek MGET'ine girer) |
 | `lafpos:kontrol:gecmis:<kurulum>` | LIST: bitmiş işlemler (`KontrolGecmisi`, en çok `GECMIS_EN_COK`) |
 | `lafpos:kontrol:sayac:<kurulum>:<saat>:<üye>` | Üye başına saatlik sınır sayacı (EX 2 saat) |
+| `lafpos:kontrol:fiyat-sayac:<saat>:<e-posta>` | Panele fiyat yazımının saatlik sayacı (K5; EX 2 saat) |
+| `lafpos:kontrol:fiyat-gecmis:<requestId>` | Fiyat isteğinin Geçmiş satırı yazıldı işareti (K5; NX, EX 2 gün) |
 | `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol? }` (rol yalnız panelden davet edilende) |
 | `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim }`, EX 7 gün |
 | `lafpos:uyeler` | SET: panelden davet edilen e-postalar |

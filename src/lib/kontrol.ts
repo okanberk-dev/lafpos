@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
+import { type FiyatIstegi, type FiyatYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
 
@@ -74,6 +75,27 @@ export function useUzaktanErisim(): UzaktanErisim {
   // Aynı değerde aynı nesne: menüyü kuran useMemo'lar her çizimde yeniden kurmasın
   return useMemo(() => ({ merkez, kontrol: !parolasiz }), [merkez, parolasiz]);
 }
+
+/**
+ * Uzaktan › Menü'nün fiyatları Asil yönetim panelinden (K5; shared/panel-fiyat.ts): "Panelde bekleyen" ve yazımın güncel
+ * `surum`'u. Panelin veritabanı boşta uyur: sekme açıkken dakikada bir, gizliyken hiç sorulmaz; pencere açılınca ayrıca
+ * yenilenir. `hedef`: panelin gösterdiği kasa; `panelSube`: eski kasa şubesini özetinde söylemiyorsa açılış verisindeki
+ */
+export const kontrolMenuSorgusu = (hedef: string | undefined, panelSube: string | null | undefined) =>
+  queryOptions({
+    queryKey: [...kontrolAnahtari.hepsi, 'menu', hedef ?? '', panelSube ?? ''] as const,
+    queryFn: () => {
+      const q = new URLSearchParams();
+      if (hedef) q.set('hedef', hedef);
+      if (panelSube) q.set('panelSube', panelSube);
+      return get<KontrolMenuYaniti>(`${KONTROL_MENU_YOLU}${q.size ? `?${q}` : ''}`);
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+/** Fiyatı Asil yönetim paneline yazar (kasaya komut gitmez); hata Türkçe iletiyle, panelin ekleri `ApiError.data`'da */
+export const fiyatYaz = (istek: FiyatIstegi) => post<FiyatYaniti>(KONTROL_MENU_YOLU, istek);
 
 /** Panele kim girer (yalnız sahip): elle değişir, yoklanmaz */
 export const uyelerSorgusu = queryOptions({
