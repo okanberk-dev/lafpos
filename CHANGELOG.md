@@ -4,11 +4,18 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.18.0 (3 Aralık 2026)
+## 0.19.0 (3 Aralık 2026)
 
 - Gün sonu Asil yönetim paneline giderken kasada elle açılmış, panelde karşılığı olmayan ürünlerin listesini de
   götürür (adı, kategorisi, fiyatı, satışta ya da gizli olduğu); panel bunları "Kasada var, panelde yok" diye
   gösterebilir. Siteden gelen aynı adlı kopyası olan ürün "ikiz" diye işaretlenir. Kasada hiçbir ürün değişmez.
+
+## 0.18.0 (3 Aralık 2026)
+
+- Gün sonunda Asil yönetim paneline giden satış, ikram ve iptal satırları, panelden gelen ürünün paneldeki kimliğini de
+  taşıyor. Asil yönetim panelinin yeni sürümüyle panel satışı ürünün adına bakmadan doğru ürüne (ve doğru boya) yazar,
+  ürünün adı değişse de satır "Eşleşmedi"ye düşmez; panelin bugünkü sürümü bu bilgiyi kullanmaz, satışlar bugünkü gibi
+  eşleşir. Siteden gelen ve kasada açılan ürünlerde bugünkü gibi devam eder.
 
 ## 0.17.0 (3 Aralık 2026)
 
