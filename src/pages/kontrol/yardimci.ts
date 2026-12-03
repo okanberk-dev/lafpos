@@ -608,6 +608,29 @@ export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tu
 }
 
 /**
+ * Yerel ikizler (MARINA-İKİZ, `menu.ikiz`): kart görünür mü ve üç düğmenin nedeni. Kasa işlemi bilmiyorsa ya da özette
+ * ikiz bilgisi yoksa (ikizi olmayan şube, eski kasa) kart hiç görünmez (null). Sahip ve yönetici; yalnız kasa bağlıyken ve
+ * bekleyen bir ikiz isteği yokken. Uygulama ayrıca kuru çalıştırmadan sonra, uygulanacak satır varken ve kasada gün
+ * kapalıyken (kasa yeniden denetler); geri alma yalnız geri alınabilir bir uygulama varken
+ */
+export function ikizNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { dene: string | null; uygula: string | null; geri: string | null } | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || !d.turler.includes('menu.ikiz') || !d.ikiz) return null;
+  const dene =
+    islemNedeni(p, 'menu.ikiz') ??
+    (p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: ikiz isteği yalnız kasa bağlıyken gönderilir');
+  const plan = d.ikiz.plan;
+  const uygula =
+    dene ??
+    (!plan ? 'Önce kuru çalıştırın: liste görülmeden uygulanmaz' : null) ??
+    (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
+    (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
+  const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
+  return { dene, uygula, geri };
+}
+
+/**
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır
  * (24 saat içinde); gün sonu ise yalnız `GUN_SONU_OMRU_MS` içinde (kasa eskisini reddeder)
  */
@@ -618,6 +641,7 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'wa
   if (tur === 'surum.sabit') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: sürüm seçimi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
   if (tur === 'gun.acilis') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılış nakdi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa düzeltilir` };
   if (tur === 'menu.panel') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: menü isteği ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
+  if (tur === 'menu.ikiz') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: ikiz isteği ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
   return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
 }
 

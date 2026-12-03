@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm';
+import { ELLE_IKIZLER, ikizAnahtari } from '@shared/menu-ikiz';
 import { tl } from '@shared/money';
 import { PLATFORM_FEE_POS_NAME } from '@shared/pos-name';
 import type { Permission } from '@shared/permissions';
@@ -156,7 +157,20 @@ function matchLines(t: Tx | DB, payload: PlatformOrderPayload) {
   // Tükenmiş ürün de eşleşir: kabulde "tükendi" diye durur, gizli satıra dönüp stok denetimini atlamaz. Ada göre
   // yalnız menüdeki ürün; Ürün eşleme ile bağlanan ürün menüden gizlenmiş olsa da o ürün (patronun açık kararı)
   const all = t.select().from(schema.products).all();
-  const byName = new Map(all.filter((p) => !p.hidden).map((p) => [norm(p.name), p]));
+  const gorunen = all.filter((p) => !p.hidden);
+  const byName = new Map(gorunen.map((p) => [norm(p.name), p]));
+  // Yazımı farklı ad: aynı ikiz anahtarı (büyük/küçük harf, Türkçe harf, noktalama yok sayılır) ya da elle doğrulanmış
+  // ikiz adı (MARINA-İKİZ, shared/menu-ikiz.ts): yerel kopya gizlenince platformdaki "LOTUS MAGNOLYA" siteli "Lotus
+  // Magnolia"ya düşer. Aynı anahtarda birden çok görünen ürün varsa ada göre eşlenmez
+  const byKey = new Map<string, (typeof all)[number] | null>();
+  for (const p of gorunen) {
+    const k = ikizAnahtari(p.name);
+    if (k) byKey.set(k, byKey.has(k) ? null : p);
+  }
+  const anahtarla = (name: string) => {
+    const k = ikizAnahtari(name);
+    return (k ? byKey.get(k) : null) ?? byKey.get(ELLE_IKIZLER.get(k) ?? '') ?? null;
+  };
   const byId = new Map(all.map((p) => [p.id, p]));
   const mapped = new Map(
     t
@@ -171,7 +185,7 @@ function matchLines(t: Tx | DB, payload: PlatformOrderPayload) {
     const viaMap = l.externalId ? byId.get(mapped.get(l.externalId) ?? '') : undefined;
     // Platformun ücreti ada göre ürüne düşmez: eşlenmişse o ürün, değilse kabulde "Platform ücreti" hizmet satırı
     if (l.kind === 'fee') return { line: l, product: viaMap ?? null, size: 'TEK' as const };
-    const p = viaMap ?? byName.get(norm(l.name)) ?? null;
+    const p = viaMap ?? byName.get(norm(l.name)) ?? anahtarla(l.name);
     const large = l.modifiers.some((m) => norm(m) === sizeL || norm(m) === 'büyük');
     return { line: l, product: p, size: p?.priceL != null ? (large ? ('L' as const) : ('M' as const)) : ('TEK' as const) };
   });

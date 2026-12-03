@@ -177,7 +177,20 @@ karşılaştırılır (özetteki `roller`). Her satır "Ortak olmalı" ya da "Ş
 yazarkasa, karaoke odası). AsilPOS Uzaktan › Tümü'nün altında "Şubelerin ayar farkı" kartı (iki ve daha çok şubede;
 beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Örnek görünümde boş liste.
 
-### Fiyat Asil yönetim panelinden (K5, 0.16.0)
+### Yerel ikizler (MARINA-İKİZ, 0.16.0)
+
+`menu.ikiz` (`{ islem: 'dene' | 'uygula' | 'geri'; iz?: string }`, sahip ve yönetici, yalnız kasa bağlıyken, 30 dakikalık ömür):
+ModPOS döneminden kasada açılmış yerel ürünün aynı adlı (ya da elle eşlenmiş) siteli kopyası varsa yerel kopya gizlenir,
+siteli kopya gösterilir. `dene` hiçbir şey yazmaz, listeyi kasanın özetine (`KontrolDurumu.ikiz`, yalnız ekleme; ikizi
+olmayan şube ve eski kasa göndermez) koyar; `uygula` yalnız kasada gün kapalıyken (bulut özetteki `gun`a, kasa yeniden
+bakar), kuru çalıştırmanın listesi değişmemişken, kartta görülen listenin parmak izi (`iz`) kasanın son kuru
+çalıştırmasınınkiyle aynıyken ve adlı yedekten sonra; `geri` bütün uygulamayı yedekten sonra geri
+yazar. Fiyatı ya da KDV oranı farklı ikize dokunulmaz (önce panelde şube fiyatı eşitlenir); yerelde Büyük boyu olmayan ürünün siteli
+kopyasında Büyük boy bu şubede kapalı kalır (`sync_state` › `menu.boy-kapali`; site ve panel eşitlemesi L yazmaz).
+AsilPOS Uzaktan › Kasa'da "Yerel ikizler" kartı (Kuru çalıştır, Uygula, Geri al; liste kartta, sonuç Geçmiş'te).
+Kurallar ve kapsam: `shared/menu-ikiz.ts`, docs/03-ENTEGRASYON.md §4h. Testler: `tests/menu-ikiz.test.ts`.
+
+### Fiyat Asil yönetim panelinden (K5, 0.17.0)
 
 Sahibin isteği (3 Aralık 2026): "Uzaktan yönetim sitesinden de fiyat değişebilsin, panelle iki yönlü." Tasarım panelin
 deposunda `docs/planlar/k5-p7-tasarim.md`; panelin ucu P7-a (oradaki `docs/ASILPOS.md` › "Uzaktan'ın fiyat ucu").
@@ -217,7 +230,7 @@ Sözleşme `shared/panel-fiyat.ts`, bulut `api/_kontrol.ts` › `kontrolMenu` ve
 - **Yetki:** sahip ve yönetici; "yalnız görür" ve e-postasız (parolalı) oturum yazamaz (panelde kim olduğu bilinmez).
   Panel kişinin e-postasının panelde **etkin yönetici** olduğunu her istekte yeniden denetler (403 `not_admin`). Kasa
   ürününün yerel düzenlemesi bugünkü gibi yalnız sahip.
-- **Şube:** seçili kasanın son özetindeki `menu.sube` (kasa 0.16.0 ve sonrası gönderir); eski kasa göndermiyorsa ekranın
+- **Şube:** seçili kasanın son özetindeki `menu.sube` (kasa 0.17.0 ve sonrası gönderir); eski kasa göndermiyorsa ekranın
   açılış verisinden gönderdiği `integrations.panel.sube`; ikisi gelip tutmazsa 409 `sube_uyusmuyor`, hiçbiri yoksa okuma
   "Kasanın Asil yönetim panelindeki şubesi bilinmiyor" der. "Tümü"de şube seçilmeli.
 - **Uçlar:** `GET kontrol/menu?hedef=&panelSube=` (panelin `oku`'su: kalemler, şu anki fiyat, bekleyen satırlar, `surum`;

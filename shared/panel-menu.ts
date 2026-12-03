@@ -41,7 +41,12 @@ export type GecisSatirTuru =
   /** Aynı site kalemi iki yerde (iki panel kalemi ya da iki kasa ürünü): geçiş onu iki kez bağlardı (engeller) */
   | 'cakisan'
   /** Kaynağı boş (kasada açılmış) ürün: yerel kalır */
-  | 'yerel';
+  | 'yerel'
+  /**
+   * Kasada görünen yerel ürünün aynı adlı (ya da elle eşlenmiş) siteli/panelli ikizi var (MARINA-İKİZ, shared/menu-ikiz.ts;
+   * engeller): kasa yerel kopyayı satar, panelin fiyatı ona gelmez. Bu türü bilmeyen panel satırı adıyla gösterir
+   */
+  | 'ikiz';
 
 export interface GecisSatiri {
   tur: GecisSatirTuru;
@@ -78,6 +83,8 @@ export interface GecisRaporu {
     yerel: number;
     /** Zaten panelden gelen (geçiş döneminde açılmış) ürünler */
     zatenPanel: number;
+    /** Görünen yerel ürünün siteli/panelli ikizi (engeller); bu işten önceki raporda yok */
+    ikiz?: number;
   };
   /** Engelleyen satır ve genel neden sayısı; 0 ise geçiş yapılabilir */
   engelleyen: number;
