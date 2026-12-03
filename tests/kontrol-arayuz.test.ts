@@ -614,7 +614,7 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     expect(ekran).toContain('const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);');
     // Metinler kasanın site bağına göre (DS-2, U-4): src/pages/kontrol/yardimci.ts uzaktanMenuMetinleri
     expect(ekran).toContain('const metin = uzaktanMenuMetinleri(boot.integrations);');
-    expect(uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi: undefined }).liste).toContain('Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı');
+    expect(uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi: undefined }).liste).toContain('Siteden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir');
     // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
     expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
     expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);

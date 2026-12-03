@@ -736,7 +736,11 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   }
   const f = istek?.ok ? istek.istek : null;
   const id = await hedefKasa(deps, post ? (f?.hedef ?? undefined) : (url.searchParams.get('hedef') ?? undefined));
-  if (id instanceof Response) return post ? id : json({ ok: false, neden: SUBE_SECILMELI, kod: 'sube_secilmeli' } satisfies KontrolMenuYaniti);
+  if (id instanceof Response) {
+    if (post) return id;
+    const b = (await id.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+    return json({ ok: false, neden: temizMetin(b?.error) || SUBE_SECILMELI, kod: typeof b?.code === 'string' ? b.code : 'sube_secilmeli' } satisfies KontrolMenuYaniti);
+  }
   if (!KURULUM_RE.test(id)) return kapali('Kasa Merkez’e bağlı değil', 'not_connected');
 
   // Şube: kasanın imzalı nabzıyla gelen son özeti; eski kasada ekranın açılış verisinden gönderdiği
@@ -944,7 +948,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.15.1';
+export const DEMO_SURUM = '0.16.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

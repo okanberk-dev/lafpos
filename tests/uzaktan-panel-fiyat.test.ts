@@ -19,7 +19,7 @@ import {
   panelOkumasi,
 } from '../shared/panel-fiyat';
 import { TUMU } from '../shared/uzaktan-sube';
-import { upstashCommand } from './fake-upstash';
+import { type UpstashCall, upstashCommand } from './fake-upstash';
 
 /**
  * K5-a: Uzaktan › Menü'nün fiyatı Asil yönetim panelinden okunur ve oraya yazılır (shared/panel-fiyat.ts,
@@ -72,7 +72,7 @@ function sahtePanel(yanit: (body: Record<string, unknown>) => { status: number; 
 
 function kur(over: Partial<KontrolDeps> = {}, ozet: Record<string, unknown> | null = { sube: 'marina' }) {
   const store = new Map<string, string>();
-  const log: { cmd: string; key: string }[] = [];
+  const log: UpstashCall[] = [];
   if (ozet) {
     store.set(
       `${REDIS_ONEKI}kontrol:durum:${KASA}`,
@@ -159,7 +159,7 @@ describe('sözleşme (saf)', () => {
     expect(fiyatMetni({ priceMinor: 5050, priceMinorL: 0 })).toBe('50,50 ₺');
     const kapali = fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, false, NOW);
     expect(kapali).toEqual({ kasada: 'Kasada şu an M 50 ₺ · L 75 ₺', paneldeSimdi: null, bekleyen: 'Panelde bekleyen M 75 ₺ · L 100 ₺ (4 Ara 05:00 itibarıyla)', durum: 'Kasa kapalı: açılınca uygulanır' });
-    expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, NOW).durum).toBe('Kasa açık: 05:00’te kendiliğinden geçer');
+    expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, NOW).durum).toBe('Kasa açık: o anda kendiliğinden geçer');
     // Hemen yazılmış, kasa henüz almamış
     const hemen = fiyatSatiri({ fiyat: 4000, fiyatL: 7500 }, { ...k, bekleyen: [] }, true, NOW);
     expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (birkaç dakika içinde)' });

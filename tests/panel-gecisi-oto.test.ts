@@ -430,7 +430,7 @@ describe('AsilPOS Uzaktan: menu.panel komutu', () => {
     const { kontrolDurumu } = await import('../server/sync/kontrol');
     const d = kontrolDurumu();
     expect(d.turler).toContain('menu.panel');
-    expect(d.menu).toEqual({ kip: 'karma', istenen: 'panel', kilit: false });
+    expect(d.menu).toEqual({ kip: 'karma', istenen: 'panel', kilit: false, sube: 'marina', uygulanan: null });
   });
 
   it('dene: rapor çıkar, sonuç sade Türkçe; gec: gün açıkken geçmez, engelde geçmez, gün kapalı ve engelsiz geçer; eskimiş istek reddedilir', async () => {

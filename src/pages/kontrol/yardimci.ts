@@ -347,6 +347,10 @@ export interface UrunSatiri {
   satista: boolean;
   /** Sitenin kapattığı ürün ("Sitede satışta değil") */
   site: boolean;
+  /** Kaynağı (K5: fiyatın düzenleyicisi; shared/panel-fiyat.ts duzenleyiciOf) */
+  extSource: string | null;
+  extId: string | null;
+  siteMenuId?: string | null;
 }
 
 /** Kasada satılan ürünler (gizli ve hizmet kalemi hariç), kategori ve ürün sırasıyla */
@@ -356,7 +360,7 @@ export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'
   return boot.products
     .filter((p) => satistaGorunur(p) && !p.isService)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site' }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site', extSource: p.extSource, extId: p.extId, ...(p.siteMenuId !== undefined ? { siteMenuId: p.siteMenuId } : {}) }));
 }
 
 /** Yalnız kasada satılan ürün (sitede olmayan; kasada "Yerel ürün"): Uzaktan'da adı, fiyatı ve KDV'si değişir, kaldırılır */
@@ -682,7 +686,7 @@ export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integratio
     return {
       site,
       kaynak: siteUrunuDuzenlemeNotu(kip),
-      liste: 'Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı',
+      liste: 'Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir (Asil yönetim paneline yazılır); adı ve KDV’si yukarıda yazılı yerde',
       bos: 'Kasada yalnız siteden gelen ürünler var. Yalnız kasada satılacak ürünü (karaoke, etkinlik ücreti) Ürün ekle ile açın',
       ekle: 'Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
     };
@@ -692,7 +696,7 @@ export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integratio
     site,
     kaynak: panel ? `Asil yönetim panelinden gelen ürünün adı, fiyatı ve KDV’si ${urunDuzenlemeYeri('panel', kip)} düzenlenir` : '',
     liste: panel
-      ? 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Asil yönetim panelinden gelen ürünlerde düzenleme düğmesi yok; nerede değiştirileceği yukarıda yazılı'
+      ? 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Asil yönetim panelinden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir; adı ve KDV’si yukarıda yazılı yerde'
       : 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir',
     bos: 'Kasada açılmış ürün yok. Yalnız kasada satılacak ürünü Ürün ekle ile açın',
     ekle: 'Yalnız bu kasada satılır. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',

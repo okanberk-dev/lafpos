@@ -2192,6 +2192,15 @@ Uzaktan'ın Menü düzeni kaynağı dolu ürünü hiç listelemez (`src/pages/ko
 gelmiş ürün orada bu sürümde de düzenlenmez. Siteden gelen ürün kilitli kalır. Kasadaki değişikliğin panele
 bildirilmesi sonraki adımdadır (tasarım K7).
 
+**Uzaktan'dan fiyat (K5, 0.16.0; docs/UZAKTAN-YONETIM.md › "Fiyat Asil yönetim panelinden").** Siteden ya da panelden
+gelen ürünün fiyatı Uzaktan › Menü'den değişir, ama kasaya komut olarak değil: Uzaktan'ın bulutu panelin imzalı ucuna
+yazar (`POST {ASILPOS_PANEL_URL}/api/asilpos/uzaktan/menu`, `op: "oku" | "fiyat"`, anahtar `ASILPOS_UZAKTAN_PANEL_SECRET`;
+panelin sözleşmesi oradaki `docs/ASILPOS.md` › "Uzaktan'ın fiyat ucu"). Kasa bu uca hiç gitmez, anahtarı bilmez; fiyatı
+bugünkü yollarla alır (menü işareti, şubenin fiyat anı, gün açılışı; siteli üründe siteden). Kasanın Uzaktan yönetim
+özetine (`KontrolDurumu.menu`) yalnız ekleme iki alan girer: `sube` (kasanın panel şubesi) ve `uygulanan` (panel
+menüsünden bütünüyle uygulanan son işaret); eski kasa göndermez, Uzaktan o zaman açılış verisindeki panel şubesini
+kullanır.
+
 ### Durum kartı
 
 Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü" (kasa panele bağlıyken): "Menünün kaynağı: …", "Asil

@@ -288,7 +288,7 @@ export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: P
     : null;
   let durum: string | null = null;
   if (farkli) durum = kasaAcik ? 'Kasaya geçiyor (birkaç dakika içinde)' : 'Kasa kapalı: açılınca uygulanır';
-  else if (ilk) durum = kasaAcik ? `Kasa açık: ${anMetni(ilk.effectiveFrom).split(' ').at(-1)}’te kendiliğinden geçer` : 'Kasa kapalı: açılınca uygulanır';
+  else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : 'Kasa kapalı: açılınca uygulanır';
   return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${fiyatMetni({ priceMinor: k.fiyat.priceMinor, priceMinorL: k.tekBoy ? 0 : k.fiyat.priceMinorL })}` : null, bekleyen, durum };
 }
 
