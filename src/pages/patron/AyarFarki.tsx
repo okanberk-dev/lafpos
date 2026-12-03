@@ -1,0 +1,59 @@
+import { useQuery } from '@tanstack/react-query';
+import type { AyarFarki as AyarFarkiYaniti } from '@shared/ayar-farki';
+import { Badge } from '@/components/ui/misc';
+import { get } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { GROUP } from './TodayStats';
+
+/**
+ * AsilPOS Uzaktan › Tümü'nün altında "Şubelerin ayar farkı" (TUT-1; sahip: "Tuzla ve Marina'da biçim ve davranış aynı
+ * olsun"): kasaların son özetindeki ayarlar yan yana, yalnız farklı olanlar. Salt okunur; önce "ortak olmalı" farklar,
+ * sonra şubeye özgü olanlar (adres, çalışma saati, yazarkasa). Ayar her şubenin kendi kasasında (Yönetim › Ayarlar)
+ * değişir. Ayarlar sık değişmez: beş dakikada bir yenilenir
+ */
+export function AyarFarki({ subeSayisi }: { subeSayisi: number }) {
+  const q = useQuery({
+    queryKey: ['kontrol', 'ayar-farki'],
+    queryFn: () => get<AyarFarkiYaniti>('/kontrol/ayar-farki'),
+    enabled: subeSayisi >= 2,
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+  if (subeSayisi < 2 || !q.data) return null;
+  const { subeler, eksik, farklar } = q.data;
+  const ortak = farklar.filter((f) => !f.kasitli);
+  return (
+    <section aria-label="Şubelerin ayar farkı" className={cn(GROUP, 'px-5 pb-3 pt-4')}>
+      <details open={ortak.length > 0}>
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h3 className="text-sm font-semibold leading-5 tracking-normal text-ink-2">Şubelerin ayar farkı</h3>
+          <span className="text-[13px] leading-5 text-muted">
+            {subeler.length < 2 ? 'Karşılaştırmak için iki kasanın özeti gerekir' : ortak.length ? `${ortak.length} ayar ortak olmalı ama farklı` : 'Ortak ayarlar aynı'}
+          </span>
+        </summary>
+        {eksik.length > 0 && <p className="mt-1 text-xs leading-4 text-muted">{eksik.map((e) => `${e.ad}: ${e.neden}`).join(' · ')}</p>}
+        {farklar.length > 0 && (
+          <ul className="mt-2 divide-y divide-[var(--admin-divider)]">
+            {farklar.map((f) => (
+              <li key={f.key} className="py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[15px] font-medium leading-5 text-ink">{f.etiket}</span>
+                  {f.kasitli ? <Badge tone="neutral">{`Şubeye özgü: ${f.kasitli}`}</Badge> : <Badge tone="warning">Ortak olmalı</Badge>}
+                </div>
+                <dl className="mt-1 grid gap-0.5">
+                  {subeler.map((s) => (
+                    <div key={s.id} className="flex min-w-0 gap-2 text-[13px] leading-5">
+                      <dt className="shrink-0 text-muted">{s.ad}</dt>
+                      <dd className="min-w-0 break-words text-ink-2">{f.degerler[s.id] ?? 'bilinmiyor'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs leading-4 text-muted">Ayarlar her şubenin kasasında, Yönetim › Ayarlar ve Roller ve yetkiler'de değişir</p>
+      </details>
+    </section>
+  );
+}

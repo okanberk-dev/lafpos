@@ -48,6 +48,7 @@ import {
   type MenuPanel,
 } from '@shared/kontrol';
 import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
+import { ayarOzeti } from '@shared/ayar-farki';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
 import { serviceModeOf } from '@shared/service-mode';
@@ -174,6 +175,8 @@ export function kontrolDurumu(now = Date.now()): KontrolDurumu {
     gun: acikGun(),
     // GEÇ-OTO (yalnız ekleme): Uzaktan'ın menü kaynağı kartı yalnız geçiş döneminde (`karma`)
     menu: panelMenuUzaktanOzeti(),
+    // TUT-1 (yalnız ekleme): Uzaktan "Tümü"de şubelerin ayar farkı; yalnız listedeki ayarlar, sır yok
+    ayarlar: ayarOzeti(s as unknown as Record<string, unknown>),
   };
 }
 

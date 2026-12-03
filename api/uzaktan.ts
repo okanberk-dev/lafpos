@@ -2536,6 +2536,11 @@ async function handle(req: Request): Promise<Response> {
       // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
       secilen: shopHeader(req),
       dukkanlar: async () => liveShops(await versions()),
+      dukkanAdlari: async (ids) => {
+        const vs = await versions();
+        const m = await merkezBilgisi(ids);
+        return new Map(ids.map((id) => [id, m.get(id)?.ad || vs.map[id]?.a || null]));
+      },
       secret: secret(),
       // Şube anahtarı olan kasanın komutu ve açık anahtar imzası o şubenin anahtarıyla (api/_kafe.ts)
       anahtar: (sube) => kafeAnahtari(sube, secret()),

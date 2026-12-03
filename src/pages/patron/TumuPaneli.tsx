@@ -5,6 +5,7 @@ import { fmtDateLong, fmtElapsed } from '@shared/time';
 import { gerideGun } from '@shared/surum-geride';
 import { type SubeBaglantisi, subeDurumu, subeEtiketiOf } from '@shared/uzaktan-sube';
 import { GunSatiri } from '@/components/GunSatiri';
+import { AyarFarki } from './AyarFarki';
 import { useChooseShop } from '@/components/RemoteShopPicker';
 import { Button } from '@/components/ui/Button';
 import { Badge, ErrorState, Notice, Skeleton } from '@/components/ui/misc';
@@ -162,6 +163,8 @@ export default function TumuPaneli() {
               })}
             </ul>
           </section>
+          {/* TUT-1: şubelerin ayarları aynı mı (salt okunur) */}
+          <AyarFarki subeSayisi={rows.length} />
           <p className="px-1 text-xs leading-4 text-muted">Uzaktan yönetim, masalar, bar ve raporlar tek şubeyi gösterir: üstteki şeritten şube seçin</p>
         </div>
       </div>
