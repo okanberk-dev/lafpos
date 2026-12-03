@@ -45,8 +45,11 @@ import {
   type SurumSabit,
   type AyarKapanis,
   type GunAcilis,
+  type MenuIkiz,
   type MenuPanel,
+  KONTROL_DURUM_EN_COK,
 } from '@shared/kontrol';
+import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti } from '@shared/menu-ikiz';
 import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
 import { ayarOzeti } from '@shared/ayar-farki';
 import { PANEL_ADI } from '@shared/platform-panel';
@@ -61,6 +64,7 @@ import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
+import { ikizUzaktanOzeti } from './menu-ikiz';
 
 /**
  * Uzaktan yönetim, kasa tarafı (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts). Merkez nabzı (sync/merkez.ts)
@@ -141,7 +145,7 @@ function anahtar(): Anahtar {
 const saatBasi = (t: number | null) => (t == null ? null : Math.floor(t / SAAT_MS) * SAAT_MS);
 
 /** Kasanın yönetim özeti: personel (PIN ve PIN özeti yok), rollerin yetkileri, servis modu, açık anahtar */
-export function kontrolDurumu(now = Date.now()): KontrolDurumu {
+function yonetimOzeti(now: number): KontrolDurumu {
   const s = getSettings();
   const users = db
     .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, color: schema.users.color, active: schema.users.active, maxDiscountPct: schema.users.maxDiscountPct, lastLoginAt: schema.users.lastLoginAt })
@@ -178,6 +182,27 @@ export function kontrolDurumu(now = Date.now()): KontrolDurumu {
     // TUT-1 (yalnız ekleme): Uzaktan "Tümü"de şubelerin ayar farkı; yalnız listedeki ayarlar, sır yok
     ayarlar: ayarOzeti(s as unknown as Record<string, unknown>),
   };
+}
+
+/**
+ * Kasanın Uzaktan özeti: yönetim özeti ve (ikizi olan şubede) yerel ikizler. Bulut 64 KB'tan büyük özeti hiç saklamaz
+ * (`KONTROL_DURUM_EN_COK`): ikiz listesi kalan bütçeye sığdırılır, sığmazsa alan düşer; gün ve personel eskide kalmasın
+ */
+export function kontrolDurumu(now = Date.now()): KontrolDurumu {
+  const d = yonetimOzeti(now);
+  // MARINA-İKİZ (yalnız ekleme): ikizi olmayan şubede alan yok (Uzaktan kartı göstermez)
+  const ikiz = ikizAlani(now, KONTROL_DURUM_EN_COK - Buffer.byteLength(JSON.stringify(d)) - 1024);
+  return ikiz ? { ...d, ikiz } : d;
+}
+
+/** Yerel ikizlerin Uzaktan özeti `butce` bayta sığdırılmış; okunamazsa ya da sığmazsa yok (özet bozulmasın) */
+function ikizAlani(now: number, butce: number): IkizOzeti | undefined {
+  try {
+    const ikiz = ikizUzaktanOzeti(now, Math.min(IKIZ_OZET_EN_COK_BAYT, butce));
+    return ikiz && Buffer.byteLength(JSON.stringify(ikiz)) <= butce ? ikiz : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Açık gün (Uzaktan'ın açılış nakdi düzeltmesi için): kimlik, Z, açılış nakdi, açanın adı; yoksa null */
@@ -433,6 +458,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       }
       return { method: 'PUT', yol: '/api/admin/settings', govde };
     }
+    case 'menu.ikiz':
+      // Yerel ikizler (server/sync/menu-ikiz.ts): kuru çalıştırma, gün kapalıyken yedekli uygulama ve geri alma; önkoşullar
+      // ve denetim kaydı uçta
+      // `iz`: Uzaktan'da görülen listenin parmak izi; kasa son kuru çalıştırmayla karşılaştırır
+      return { method: 'POST', yol: `/api/sync/menu-ikiz/${(veri as MenuIkiz).islem}`, govde: (veri as MenuIkiz).iz ? { iz: (veri as MenuIkiz).iz } : {} };
     case 'menu.panel':
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
@@ -469,7 +499,7 @@ function kasa(): Promise<Kasa> {
  * ("Uygulandı"). `menu.panel`: raporun engel sayısı ve panele gidişi ya da geçişin ürün sayıları
  */
 function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string | null {
-  if (tur !== 'menu.panel') return null;
+  if (tur !== 'menu.panel' && tur !== 'menu.ikiz') return null;
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -477,6 +507,8 @@ function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string |
     return null;
   }
   if (!isRecord(json)) return null;
+  // Yerel ikizler: ucun kendi sade Türkçe sonucu (kuru çalıştırmanın sayıları, uygulamanın ya da geri almanın özeti)
+  if (tur === 'menu.ikiz') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
   if ((veri as MenuPanel).islem === 'gec') {
     const g = json.gecis as GecisKaydi | undefined;
     if (!isRecord(g)) return null;
@@ -633,6 +665,8 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (d.tur === 'gun.acilis' && now - when > GUN_SONU_OMRU_MS) return red('Açılış nakdi düzeltmesi eskidi: 30 dakika içinde kasaya ulaşmadı');
   // Menünün panelden alınması da yalnız taze gelirse (GEÇ-OTO): saatler sonra ulaşan geçiş isteği beklenmedik bir anda geçmesin
   if (d.tur === 'menu.panel' && now - when > GUN_SONU_OMRU_MS) return red('Menü isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
+  // Yerel ikizler de yalnız taze gelirse: saatler sonra ulaşan uygulama beklenmedik bir anda menüyü değiştirmesin
+  if (d.tur === 'menu.ikiz' && now - when > GUN_SONU_OMRU_MS) return red('İkiz isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin

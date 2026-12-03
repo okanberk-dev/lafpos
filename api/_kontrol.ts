@@ -38,8 +38,10 @@ import {
   type GuncellemeIstegiSonucu,
   type KomutYaniti,
   KAPANIS_RE,
+  KONTROL_DURUM_EN_COK,
   KONTROL_SURUM,
   type KontrolDurumu,
+  type MenuIkiz,
   type KontrolGecmisi,
   type KontrolPaneli,
   type KontrolPersonel,
@@ -62,6 +64,7 @@ import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
+import { ikizOzetiTemiz } from '../shared/menu-ikiz.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
@@ -127,8 +130,8 @@ export interface KontrolDeps {
 
 // ─── Sınırlar ve anahtarlar ──────────────────────────────────────────────────
 
-/** Kasanın özeti en çok bu kadar bayt; büyüğü saklanmaz */
-export const DURUM_EN_COK = 64 * 1024;
+/** Kasanın özeti en çok bu kadar bayt; büyüğü saklanmaz (kasa da buna sığdırır: shared/kontrol.ts) */
+export const DURUM_EN_COK = KONTROL_DURUM_EN_COK;
 /** Merkez nabzının gövde sınırına eklenen pay: özet ve sonuçlar */
 export const NABIZ_KONTROL_PAYI = DURUM_EN_COK + 64 * 1024;
 /** Bir nabızda okunan sonuç */
@@ -278,6 +281,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const gun = gunTemiz(d.gun);
   const menu = menuTemiz(d.menu);
   const ayarlar = ayarOzetiTemiz(d.ayarlar);
+  const ikiz = ikizOzetiTemiz(d.ikiz);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
@@ -289,6 +293,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(menu ? { menu } : {}),
     // TUT-1 (yalnız ekleme): yalnız listedeki ayarlar, sınırlı metin
     ...(ayarlar ? { ayarlar } : {}),
+    // MARINA-İKİZ (yalnız ekleme): eski kasa ve ikizi olmayan şube göndermez; bozuksa alan düşer (kart görünmez)
+    ...(ikiz ? { ikiz } : {}),
   };
 }
 
@@ -512,7 +518,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel' || d.tur === 'menu.ikiz') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -526,6 +532,17 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     if (d.tur === 'menu.panel') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: menünün panelden alınması yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       if (durum.menu && durum.menu.kip !== 'karma') return fail(409, 'Kasa geçiş döneminde değil: menünün panelden alınması yalnız geçiş döneminde istenir', 'karma_degil');
+    }
+    // Yerel ikizler (MARINA-İKİZ): yalnız kasa bağlıyken; uygulama ayrıca kasanın son özetinde gün kapalıyken (kasa yeniden
+    // denetler: gün, kuru çalıştırmanın listesi, yedek)
+    if (d.tur === 'menu.ikiz') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      const ikizIstek = d.veri as MenuIkiz;
+      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
+      if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
+        return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');
+      }
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
     // denetler; burada reddetmek sahibi beklemeden bilgilendirir)
@@ -811,7 +828,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.15.1';
+export const DEMO_SURUM = '0.16.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

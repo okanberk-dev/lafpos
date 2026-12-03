@@ -17,12 +17,16 @@ import { ALL_PERMISSIONS, type Permission, ROLE_LABELS, ROLES, type Role } from 
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-mode.js';
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
+import type { IkizOzeti } from './menu-ikiz.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
 
+/** Kasanın özeti en çok bu kadar bayt: bulut büyüğünü hiç saklamaz (api/_kontrol.ts), kasa da buna sığdırır */
+export const KONTROL_DURUM_EN_COK = 64 * 1024;
+
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -46,6 +50,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'gun.acilis': 'Açılış nakdi düzeltmesi',
   'surum.sabit': 'Sürümde kalma (sabitleme)',
   'menu.panel': 'Menünün panelden alınması',
+  'menu.ikiz': 'Yerel ikizler',
 };
 
 /**
@@ -213,6 +218,20 @@ export interface GunAcilis {
 export interface MenuPanel {
   islem: 'dene' | 'gec';
 }
+/**
+ * Yerel ikizler (MARINA-İKİZ; shared/menu-ikiz.ts, docs/03-ENTEGRASYON.md §4h): `dene` kuru çalıştırma (hiçbir şey
+ * yazılmaz, liste Uzaktan'da), `uygula` yerel kopyayı gizler, siteli kopyayı gösterir (yalnız gün kapalıyken, kuru
+ * çalıştırmanın listesiyle ve adlı yedekten sonra), `geri` bütün uygulamayı geri alır. Sahip ve yönetici; yalnız kasa
+ * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez
+ */
+export interface MenuIkiz {
+  islem: 'dene' | 'uygula' | 'geri';
+  /**
+   * Uygulamada: kişinin Uzaktan'da gördüğü listenin parmak izi (`IkizPlani.iz`). Kasa son kuru çalıştırmasıyla
+   * karşılaştırır, tutmazsa uygulamaz (kart eski listeyi gösterirken yeni liste uygulanmasın). Yoksa denetlenmez
+   */
+  iz?: string;
+}
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
   ad: string;
@@ -242,6 +261,7 @@ export interface KomutVerileri {
   'gun.acilis': GunAcilis;
   'surum.sabit': SurumSabit;
   'menu.panel': MenuPanel;
+  'menu.ikiz': MenuIkiz;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -366,6 +386,11 @@ export interface KontrolDurumu {
    * farkı (shared/ayar-farki.ts). Sır ve kişisel veri girmez
    */
   ayarlar?: Record<string, string>;
+  /**
+   * Yerel ikizler (MARINA-İKİZ, yalnız ekleme; eski kasa ve ikizi olmayan şube göndermez): canlı aday sayısı, son kuru
+   * çalıştırmanın listesi, geri alınabilir son uygulama (shared/menu-ikiz.ts `IkizOzeti`)
+   */
+  ikiz?: IkizOzeti;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -721,6 +746,11 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       if (veri.islem !== 'dene' && veri.islem !== 'gec') return { ok: false, hata: 'Menü işlemi anlaşılamadı' };
       return { ok: true, tur: t, veri: { islem: veri.islem } };
     }
+    case 'menu.ikiz': {
+      if (veri.islem !== 'dene' && veri.islem !== 'uygula' && veri.islem !== 'geri') return { ok: false, hata: 'İkiz işlemi anlaşılamadı' };
+      if (veri.iz !== undefined && (typeof veri.iz !== 'string' || !/^[0-9a-f]{1,20}$/.test(veri.iz))) return { ok: false, hata: 'İkiz listesinin parmak izi anlaşılamadı' };
+      return { ok: true, tur: t, veri: { islem: veri.islem, ...(veri.islem === 'uygula' && typeof veri.iz === 'string' ? { iz: veri.iz } : {}) } };
+    }
   }
 }
 
@@ -899,6 +929,10 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'menu.panel':
       return (veri as MenuPanel).islem === 'gec' ? 'Menüyü tamamen panelden al' : 'Menüyü panelden almayı dene (rapor)';
+    case 'menu.ikiz': {
+      const islem = (veri as MenuIkiz).islem;
+      return islem === 'uygula' ? 'Yerel ikizler: uygula (yerel kopya gizlenir, siteli görünür)' : islem === 'geri' ? 'Yerel ikizler: geri al' : 'Yerel ikizler: kuru çalıştır (liste)';
+    }
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;
       return `Seçenek grubu: ${v.ad} (${v.ogeler.map((o) => o.ad).join(', ')}; ${v.urunler.length} ürün)`;

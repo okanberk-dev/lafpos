@@ -4,6 +4,19 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.16.0 (3 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa'da "Yerel ikizler": eski kasa döneminden kasada elle açılmış bir ürünün siteden gelen aynı adlı
+  kopyası varsa liste çıkar ("Kuru çalıştır" hiçbir şeyi değiştirmez). "Uygula" yalnız gün kapalıyken ve önce yedek
+  alarak elle açılmış kopyayı gizler, siteden gelen kopyayı gösterir; böylece panelde ve sitede yapılan fiyat
+  değişiklikleri o şubenin kasasına da gelir. Fiyatı ya da KDV'si farklı, satışta olmayan, happy hour'u farklı ve iki
+  kopyası da gizli ürüne dokunulmaz; bugün tek boy satılan ürün tek boy kalır (Büyük boy o şubede kapalı). Adı değişen
+  ürün, sipariş fişinin başka yere düşmesi ve paket platformu eşlemesi listede yazar; ekranda görülen liste kasadakinden
+  farklıysa uygulanmaz. "Geri al" hepsini önceki hâline döndürür; kasayı önceki bir sürüme döndürmeden önce de "Geri al".
+  Menünün panelden alınması raporu da bu ikizleri engel olarak adıyla gösterir.
+- Paket platformundan gelen ürün adı kasadakiyle yazımca farklıysa (büyük/küçük harf, Türkçe harf) da doğru ürüne
+  eşlenir.
+
 ## 0.15.1 (3 Aralık 2026)
 
 - Yemek kartı: Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan kartın altında (cihazın uygulama listesi

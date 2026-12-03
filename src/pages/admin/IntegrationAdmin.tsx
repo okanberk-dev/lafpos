@@ -409,6 +409,7 @@ const SATIR_ETIKETI: Record<GecisSatiri['tur'], { ad: string; terim?: TerimAdi }
   'panelde-var': { ad: 'Panelde var, kasada yok' },
   cakisan: { ad: 'Çakışan', terim: 'çakışan' },
   yerel: { ad: 'Yerel ürün', terim: 'yerel ürün' },
+  ikiz: { ad: 'Yerel ikizi var' },
 };
 
 /** Rapordan gösterilen satır sayısı (tamamı denetim için durum kaydında) */
@@ -482,6 +483,7 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
         { n: s.alanFarki, ad: 'alan farkı', terim: 'alan farkı' as const },
         { n: s.kasadaVar, ad: 'kasada var, panelde yok' },
         { n: s.cakisan, ad: 'çakışan', terim: 'çakışan' as const },
+        { n: s.ikiz ?? 0, ad: 'yerel ikizi var' },
         { n: s.paneldeVar, ad: 'panelde var, kasada yok' },
         { n: s.eskiSite, ad: 'eski site ürünü', terim: 'eski site ürünü' as const },
         { n: s.yerel, ad: 'yerel ürün', terim: 'yerel ürün' as const },

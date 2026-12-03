@@ -22,6 +22,7 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol';
 import { ROLE_DEFAULTS } from '../shared/permissions';
+import { ikizPlani } from '../shared/menu-ikiz';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 
@@ -1231,6 +1232,26 @@ describe('uzaktan menü kaynağı (GEÇ-OTO)', () => {
     expect(ok.status).toBe(200);
     expect(ok.body.komut).toMatchObject({ tur: 'menu.panel', durum: 'bekliyor' });
     expect(Object.keys(queueOf())).toHaveLength(1);
+    await sifirla();
+  });
+});
+
+describe('uzaktan yerel ikizler (MARINA-İKİZ)', () => {
+  const urun = (id: string, name: string, extSource: string | null, hidden: boolean) => ({ id, name, extSource, extRemovedAt: null, hidden, price: 18500, priceL: null });
+  const { plan } = ikizPlani([urun('y1', 'AMERICANO', null, false), urun('s1', 'Americano', 'laffogato', true)], 1);
+  const IKIZ = { aday: 1, plan, uygulama: null, geri: null };
+
+  it('uygulama: görülen liste özetteki listeyle aynı değilse plan_changed; aynıysa parmak iziyle kuyruğa girer', async () => {
+    await sifirla(durumOrnek({ gun: null, ikiz: IKIZ }));
+    expect((await panel(sahip)).body.durum!.ikiz?.plan?.iz).toBe(plan.iz);
+    const eski = await komut(sahip, 'menu.ikiz', { islem: 'uygula', iz: 'abc123' });
+    expect([eski.status, eski.body.code]).toEqual([409, 'plan_changed']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    const ok = await komut(sahip, 'menu.ikiz', { islem: 'uygula', iz: plan.iz });
+    expect(ok.status).toBe(200);
+    expect(ok.body.komut).toMatchObject({ tur: 'menu.ikiz', durum: 'bekliyor' });
+    const kuyruk = Object.values(queueOf()).map((v) => JSON.parse(v) as { veri: unknown });
+    expect(kuyruk.map((k) => k.veri)).toEqual([{ islem: 'uygula', iz: plan.iz }]);
     await sifirla();
   });
 });

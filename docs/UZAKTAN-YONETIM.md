@@ -176,6 +176,19 @@ karşılaştırılır (özetteki `roller`). Her satır "Ortak olmalı" ya da "Ş
 yazarkasa, karaoke odası). AsilPOS Uzaktan › Tümü'nün altında "Şubelerin ayar farkı" kartı (iki ve daha çok şubede;
 beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Örnek görünümde boş liste.
 
+### Yerel ikizler (MARINA-İKİZ, 0.16.0)
+
+`menu.ikiz` (`{ islem: 'dene' | 'uygula' | 'geri'; iz?: string }`, sahip ve yönetici, yalnız kasa bağlıyken, 30 dakikalık ömür):
+ModPOS döneminden kasada açılmış yerel ürünün aynı adlı (ya da elle eşlenmiş) siteli kopyası varsa yerel kopya gizlenir,
+siteli kopya gösterilir. `dene` hiçbir şey yazmaz, listeyi kasanın özetine (`KontrolDurumu.ikiz`, yalnız ekleme; ikizi
+olmayan şube ve eski kasa göndermez) koyar; `uygula` yalnız kasada gün kapalıyken (bulut özetteki `gun`a, kasa yeniden
+bakar), kuru çalıştırmanın listesi değişmemişken, kartta görülen listenin parmak izi (`iz`) kasanın son kuru
+çalıştırmasınınkiyle aynıyken ve adlı yedekten sonra; `geri` bütün uygulamayı yedekten sonra geri
+yazar. Fiyatı ya da KDV oranı farklı ikize dokunulmaz (önce panelde şube fiyatı eşitlenir); yerelde Büyük boyu olmayan ürünün siteli
+kopyasında Büyük boy bu şubede kapalı kalır (`sync_state` › `menu.boy-kapali`; site ve panel eşitlemesi L yazmaz).
+AsilPOS Uzaktan › Kasa'da "Yerel ikizler" kartı (Kuru çalıştır, Uygula, Geri al; liste kartta, sonuç Geçmiş'te).
+Kurallar ve kapsam: `shared/menu-ikiz.ts`, docs/03-ENTEGRASYON.md §4h. Testler: `tests/menu-ikiz.test.ts`.
+
 ## Güvenlik
 
 - Yalnız gerçek oturum (üye ya da parolalı giriş); `izleyici` ve parolasız görünüm 403, demo 403 `remote_readonly`.
