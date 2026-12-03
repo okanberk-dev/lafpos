@@ -25,6 +25,8 @@ import { SurumBolumu } from './SurumBolumu';
 export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
+  // UG1 (sahibin kararı: varsayılan iptal): açık adisyon kalmışsa gün sonundan önce iptal edilsin mi
+  const [acikIptal, setAcikIptal] = useState(true);
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: gün sonu düğmesi yoklama gelmeden de kapanır
   const now = useTick(30_000);
   if (!durum) return <KasaGuncelDegil bagli={panel.kasa !== null} />;
@@ -98,18 +100,25 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       setBekle(false);
     }
   };
+  // UG1: kasa açık adisyonların iptalini bildiriyorsa seçenek görünür (eski kasada gün sonu açık adisyonda reddedilir)
+  const iptalDestekli = durum.gunSonuIptal === true;
+  const iptalEt = iptalDestekli && acikIptal;
   const gunSonu = async () => {
+    const acikMetni = iptalEt
+      ? 'Kasada açık adisyon kaldıysa önce sizin adınıza iptal edilir (nedeni “Uzaktan gün sonu”, denetim kaydına tek tek); boş olanlar silinir. Yazarkasada bekleyen ya da fişi kesilmiş, online ödenmiş, kısmen ödenmiş, oda sayacı çalışan ya da kafede az önce dokunulan adisyon varsa hiçbiri iptal edilmez ve gün sonu alınmaz'
+      : 'Kasada açık adisyon varsa gün sonu alınmaz';
     const ok = await confirmDialog({
       title: 'Gün sonu alınsın ve güncelleme kurulsun mu',
-      body: `Kasa en geç 5 dakikada gün sonunu (Z) sayımsız alır: Pavo banka gün sonu, Asil yönetim paneli ve e-postalar kendiliğinden gider. Gün kapanınca yeni sürüm kurulur (AsilPOS bir dakika kadar kapanır). Gün sonu şu durumlarda alınmaz, nedeni Geçmiş’te yazar ve güncelleme de hemen kurulmaz: kasada açık adisyon var, istek ${GUN_SONU_OMRU_MS / 60_000} dakikada kasaya ulaşmadı ya da bu arada kasada gün değişti. Kasa sayımını sonra Kasa › Geçmiş günler › Kasa föyü’nden girin`,
-      confirmLabel: 'Gün sonu al ve güncelle',
-      tone: 'primary',
+      body: `Kasa en geç 5 dakikada gün sonunu (Z) sayımsız alır: Pavo banka gün sonu, Asil yönetim paneli ve e-postalar kendiliğinden gider. Gün kapanınca yeni sürüm kurulur (AsilPOS bir dakika kadar kapanır). ${acikMetni}. Gün sonu alınmazsa nedeni Geçmiş’te yazar ve güncelleme de hemen kurulmaz; istek ${GUN_SONU_OMRU_MS / 60_000} dakikada kasaya ulaşmazsa ya da bu arada kasada gün değişirse de alınmaz. Kasa sayımını sonra Kasa › Geçmiş günler › Kasa föyü’nden girin`,
+      confirmLabel: iptalEt ? 'Açıkları iptal et, gün sonu al' : 'Gün sonu al ve güncelle',
+      tone: iptalEt ? 'danger' : 'primary',
+      focus: 'cancel',
     });
     if (!ok) return;
     setBekle(true);
     try {
       // Sıraya alındığını gonder duyurur (kasa çevrimdışıysa uyarıyla); burada ikinci kez duyurulmaz
-      await gonder({ tur: 'gun.sonu', veri: { not: '' }, guncelle: true });
+      await gonder({ tur: 'gun.sonu', veri: iptalEt ? { not: '', acik: 'iptal' } : { not: '' }, guncelle: true });
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -150,6 +159,15 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
         </div>
       )}
       {!gunNeden && gunKapali && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>Kasada gün kapalı: alınacak gün sonu yok. Yeni sürüm gün kapalıyken kendiliğinden kurulur</p>}
+      {iptalDestekli && !gunKapali && (
+        <label className={cn('flex min-h-11 items-start gap-3 border-b border-[var(--admin-divider)] px-5 py-3', gunNeden ? 'cursor-default' : 'cursor-pointer')}>
+          <input type="checkbox" checked={acikIptal} disabled={!!gunNeden} onChange={(e) => setAcikIptal(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-ink">Açık adisyon kaldıysa iptal edilsin</span>
+            <span className="mt-0.5 block text-pretty text-[13px] leading-5 text-muted">Sizin adınıza, denetim kaydına tek tek. Yazarkasada, online ödenmiş ya da kısmen ödenmiş adisyon varsa hiçbiri iptal edilmez, gün sonu alınmaz</span>
+          </span>
+        </label>
+      )}
       <p className="px-5 py-4 text-sm text-muted">Kafede kimse gün sonu almadıysa kasa bağlıyken buradan alınır; ardından yeni AsilPOS sürümü kendiliğinden kurulur. Yalnız panelin sahibi.</p>
     </Card>
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}

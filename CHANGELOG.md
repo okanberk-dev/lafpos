@@ -4,13 +4,37 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.19.0 (3 Aralık 2026)
+## 0.21.0 (4 Aralık 2026)
 
 - Kasa › Geçmiş günler'de patron, kafede deneme için açılıp kapatılmış bir günü "Deneme gününü sil" ile silebiliyor. Onay
   penceresi neyin silineceğini yazar ve geri alınamayacağını söyler; patron günün tarihini yazarak onaylar. Silmeden önce
   kasa yedek alır, işlem denetim kaydına patronun adıyla yazılır; gün raporlardan, Geçmiş günler'den ve AsilPOS
   Uzaktan'dan kalkar. Yazarkasadan mali fiş kesilmiş, Asil yönetim paneline gönderilmiş, online siparişi, başka güne
   bağlı ödemesi ya da açık hesap hareketi olan gün silinmez; pencere nedenini yazar.
+
+## 0.20.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
+  kaldıysa iptal edilsin" işaretliyse (varsayılan) kasa açık adisyonları sizin adınıza iptal eder (boş olanları siler),
+  her birini denetim kaydına tek tek yazar, sonra gün sonunu alır. Geçmiş'te hangi adisyonların iptal edildiği adıyla ve
+  numarasıyla yazar, tutar yazmaz. Yazarkasada bekleyen ya da fişi kesilmiş, online ödenmiş, kısmen ödenmiş, oda sayacı
+  çalışan ya da kafede az önce dokunulmuş adisyon varsa hiçbiri iptal edilmez ve gün sonu alınmaz; nedeni Geçmiş'te
+  yazar. İşareti kaldırırsanız eskisi gibi açık adisyon varken gün sonu alınmaz. Kasanın bu sürüme güncellenmesi gerekir.
+
+## 0.19.1 (4 Aralık 2026)
+
+- Gün sonu penceresindeki ve Geçmiş günler'deki "WhatsApp için kopyala" artık Asil yönetim panelinin Kasa raporu
+  metniyle aynı biçimi yazıyor: aynı başlık ("Gün sonu kasa raporu" ve şube adı), aynı bölümler (AsilPOS gün sonu, Kasa,
+  Kart ya da Yazarkasa Z raporu, Zayi ve ikram, Not) ve aynı sıra. Tuzla ve Marina'da biçim aynı, yalnız rakamlar
+  şubenin kendisi. Harcama ve teslimin neye çıktığı, açılış önceki günün devriyle tutmadığında uyarı ve nedeni, kapanıştan
+  sonra yazarkasada iptal edilen fişin kartı ve hazırlanmış iptallerin zayisi de paneldeki gibi yazılır. Eski kısa
+  metindeki "Dün", "Geçen hafta" ve "En çok satan 5" satırları yok; metni internet olmadan da kopyalayabilirsiniz.
+
+## 0.19.0 (3 Aralık 2026)
+
+- Gün sonu Asil yönetim paneline giderken kasada elle açılmış, panelde karşılığı olmayan ürünlerin listesini de
+  götürür (adı, kategorisi, fiyatı, satışta ya da gizli olduğu); panel bunları "Kasada var, panelde yok" diye
+  gösterebilir. Siteden gelen aynı adlı kopyası olan ürün "ikiz" diye işaretlenir. Kasada hiçbir ürün değişmez.
 
 ## 0.18.0 (3 Aralık 2026)
 

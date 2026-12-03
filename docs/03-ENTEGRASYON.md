@@ -1177,7 +1177,7 @@ silinmez); yazarkasa Yönetim › Yazarkasa POS'ta `kapali` ya da `tokenx` olur.
 gönderimidir** (gün kurulum modu açıkken açıldıysa sabahki eğitim satışları da onda olur; kurulum modunu gün
 açılmadan kapatın). İmzayı sınamak için kurulum modunda da "Maliyetleri çek" (§4.1) yeterli.
 
-**Deneme gününü sil (GS1, 0.19.0):** gerçek kullanımdan sonra kafede deneme için açılıp kapatılmış tek bir gün Kasa ›
+**Deneme gününü sil (GS1, 0.21.0):** gerçek kullanımdan sonra kafede deneme için açılıp kapatılmış tek bir gün Kasa ›
 Geçmiş günler › gün › "Deneme gününü sil" ile silinir (`GET`/`POST /api/cash/days/:id/delete`, `server/services/deneme.ts`
 `deleteTrialDay`). Yalnız patron (kasadaki; Uzaktan'ın kimliği değil), yalnız kapanmış gün; patron günün tarihini yazarak
 onaylar (`confirmDate`), önce adlı yedek (`gun-silme-oncesi`; alınamazsa hiçbir şey silinmez), sonra "Geçişi tamamla"nın
@@ -1664,6 +1664,59 @@ yazarkasa ve ödeme cihazı (Pavo, Beko) akışına dokunulmadı.
   metinleri ve durumları, gönderimden sonraki durum, yeniden sorma, eklenemeyen durumun metni, pencereye bırakma; kartın
   gün sonu sonucuna ve "gün sonu alındı" ekranına aynı koşulla bağlandığı). "Şimdi değil"e basma gibi etkileşim yalnız
   kodla doğrulandı: depoda DOM test kitaplığı yok, e2e kasasında panel bağlantısı olmadığından kart çıkmaz.
+
+### 4.13 Kasada açılmış ürünler panele (K7, HER-ÜRÜN kasa payı, 3 Aralık 2026)
+
+Sahibin isteği: "kasalardaki her ürün ladmin'de görünsün, her şey bağlı olsun". Kasada elle açılmış (kaynağı boş,
+`extSource` boş) ürün panelde bilinmez: adı ve fiyatı yalnız kasadadır, gün sonu satırı panelde ancak adla eşlenir.
+Kasa bu ürünlerin listesini panele bildirir; panel "Kasada var, panelde yok" listesini ve "Panele al"ı bununla
+gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/kasa-menu-panelden.md` K7/P9). **Kasa hiçbir
+ürünü değiştirmez, panele ürün açmaz;** ürünü panelde açmak ve bağlamak panelin işidir.
+
+- **Kanal:** gün sonu gövdesinin (`POST /api/pos/gun`, §4) **yalnız ekleme** alanı `localProducts`. Gün sonu her iki
+  şubede, her menü kipinde (`site`, `karma`, `panel`) ve internet yokken giden kutusunda bekleyerek gider; bağlantı
+  sorusu (GET) liste taşıyamaz, geçiş raporu (§4f) yalnız `karma` kipinde çıkar. Liste **gönderim anında**
+  (`finalBody`) çıkar: yeniden gönderilen eski gün de o anın listesini taşır (`at`). Giden kutusunda saklanmaz.
+  Eski panel bilmediği alanı atar (gövde beyaz listeyle okunur); eski kasa alanı göndermez (panel "bilinmiyor" sayar,
+  boş liste değil).
+- **Biçim:**
+  ```
+  "localProducts": {
+    "version": 1, "at": "2026-12-03T21:12:00.000Z", "total": 23, "truncated": 0, "twins": 1,
+    "items": [
+      { "id": "01JC…", "name": "Papatya Çayı", "category": "Sıcak İçecekler", "posNames": ["PAPATYA ÇAYI"],
+        "price": 90, "priceL": null, "kdv": 10, "active": true, "hidden": false, "twin": null },
+      { "id": "01JD…", "name": "LOTUS MAGNOLYA", "category": "Tatlılar", "posNames": ["LOTUS MAGNOLYA"],
+        "price": 290, "priceL": null, "kdv": 10, "active": true, "hidden": true,
+        "twin": { "source": "laffogato", "name": "Lotus Magnolia", "siteMenuId": "mnu-0123", "panelId": null, "count": 1, "hidden": false } }
+    ]
+  }
+  ```
+  `id` kasanın ürün kimliğidir (panel ileride ürünü bununla bağlar); `posNames` gün sonu satırındaki lafmaliyet adları
+  (iki boylu üründe M ve L, §3.1 kuralıyla); `price`/`priceL` TL, KDV dahil (gövdenin geri kalanı gibi); `active`
+  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter.
+- **Kapsam:** kaynağı boş bütün ürünler (Tükendi ve gizli olanlar dahil, işaretli). Hizmet satırı (`isService`: karaoke,
+  etkinlik; panelde ayrı eşlenir), kasanın paket servis için kendi açtığı gizli sistem ürünleri ("Platform ücreti"
+  `PLATFORM ÜCRETİ`: gün sonunda hizmet satırı; "Platform ürünü" `PLATFORM ÜRÜNÜ`: eşleşmeyen platform kalemi; satır
+  adıyla, `posNameKey`) ve MARINA-İKİZ'in sahibin kararıyla kaldırdığı ya da kasadan kalkacak adları (`KALDIRILAN`,
+  `TEMIZLENECEK`, §4h) girmez. Sistem ürünü listeye girseydi panelde "Panele al" çıkar, 0 TL'lik ürün açılırdı.
+- **Panelin şemasına uyum:** panel listeyi bütün olarak okur; tek kalem uymazsa liste hiç yazılmaz. Bu yüzden adı ya da
+  satır adı yalnız boşluk olan, fiyatı 1.000.000 TL'yi aşan, KDV'si 0–100 tamsayı olmayan ya da kimliği
+  `[A-Za-z0-9_-]{1,64}` olmayan ürün girmez; adlar panelin `cleanName`'i gibi sadeleşir (baş/son boşluk, çoklu boşluk);
+  ikizin `siteMenuId`/`panelId`'si 40 karakteri aşarsa null gider.
+- **İkiz** (§4h, `shared/menu-ikiz.ts` ile aynı kural): aynı adlı (ya da `ELLE_IKIZLER`'deki) siteli ya da panelli
+  kopyası olan yerel ürün `twin` taşır: kopyanın kaynağı, adı, site kalemi (`siteMenuId`), panel kalemi (`panelId`,
+  panelli kopyada), aynı ada uyan dış ürün sayısı (`count` > 1: belirsiz, elle bakılır) ve kopyanın kasada gizli olup
+  olmadığı. **Panel ikizli ürünü "Panele al"la açmamalı** (çift ürün olur); ikiz MARINA-İKİZ'de çözülür (yerel kopya
+  gizlenir, `hidden: true`). `twins` bütün listedeki ikizli ürün sayısı.
+- **Sıra ve boyut:** görünen ikizsizler önce (adı Türkçe sırayla), sonra ikizliler, en sonda gizliler. En çok 400 ürün
+  ve 96 KB; gövdenin tamamı 224 KB'ı (panelin sınırı 256 KB) aşacaksa liste sondan kısalır; `truncated` gitmeyen ürün
+  sayısı, `total` hepsi. Boş liste nesnesine bile yer yoksa ya da liste okunamazsa alan hiç gitmez (panel saklanan
+  önceki listeyi korur; boş listeyle ezilmez). Gün sonu bu alan yüzünden reddedilmez.
+- **Kişisel veri yok:** ürün adı, kategori, satır adı, fiyat, KDV, durum. Açıklama, maliyet, kim açtı gitmez.
+- **Geri alma:** kod geri alınır (göç yok); panel alanın yokluğunu "bilinmiyor" sayar.
+- **Testler:** `tests/yerel-urunler.test.ts` (sahte panel: alan her gün sonunda, kapsam, platform sistem ürünlerinin
+  girmemesi, panel şemasına uymayan kalem, ikiz, sıra, giden kutusunda saklanmama, bütçe ve ürün sınırı).
 
 ## 4b. Şube kurulumu: lafmaliyet (ladmin) → AsilPOS (26 Kasım 2026)
 

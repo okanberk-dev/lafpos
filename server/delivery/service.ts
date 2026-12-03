@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { ELLE_IKIZLER, ikizAnahtari } from '@shared/menu-ikiz';
 import { tl } from '@shared/money';
-import { PLATFORM_FEE_POS_NAME } from '@shared/pos-name';
+import { PLATFORM_FEE_POS_NAME, PLATFORM_UNMATCHED_POS_NAME } from '@shared/pos-name';
 import type { Permission } from '@shared/permissions';
 import {
   ACCEPT_SECONDS,
@@ -233,14 +233,14 @@ export function mapPlatformProduct(t: Tx, actor: Actor, fx: Effects, id: string,
 
 /** Eşleşmeyen platform kalemi için gizli ürün: satır platformun adı ve fiyatıyla açılır (adı notta) */
 function unmatchedProductId(t: Tx): string {
-  const existing = t.select({ id: schema.products.id }).from(schema.products).where(eq(schema.products.posName, 'PLATFORM ÜRÜNÜ')).get();
+  const existing = t.select({ id: schema.products.id }).from(schema.products).where(eq(schema.products.posName, PLATFORM_UNMATCHED_POS_NAME)).get();
   if (existing) return existing.id;
   const cat = t.select({ id: schema.categories.id }).from(schema.categories).orderBy(asc(schema.categories.sort)).get();
   if (!cat) throw conflict('Menüde kategori yok');
   // Bilinmeyen kalem bara düşer: bar hazırlar ya da adisyondan iptal eder
   const bar = t.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.kind, 'bar')).orderBy(asc(schema.stations.sort)).get();
   const id = ulid();
-  t.insert(schema.products).values({ id, categoryId: cat.id, stationId: bar?.id ?? null, name: 'Platform ürünü', description: 'Paket platformundan gelen, kasada karşılığı olmayan kalem', price: 0, kdvRate: 10, hidden: true, posName: 'PLATFORM ÜRÜNÜ', sort: 999 }).run();
+  t.insert(schema.products).values({ id, categoryId: cat.id, stationId: bar?.id ?? null, name: 'Platform ürünü', description: 'Paket platformundan gelen, kasada karşılığı olmayan kalem', price: 0, kdvRate: 10, hidden: true, posName: PLATFORM_UNMATCHED_POS_NAME, sort: 999 }).run();
   return id;
 }
 
