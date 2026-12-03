@@ -1,14 +1,13 @@
 import { PaymentBar } from '@/pages/patron/TodayStats';
 import { Check, ClipboardCopy, Download, MessageCircle, Printer, Send } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { dayText } from '@shared/gun-sonu-metni';
-import { isletmeVeSube } from '@shared/sube';
+import { useQuery } from '@tanstack/react-query';
 import { roundHalfUp, tl } from '@shared/money';
 import { fmtDateLong, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
 import type { BusinessDayDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, Stat } from '@/components/ui/misc';
-import { errorMessage, getToken, post } from '@/lib/api';
+import { errorMessage, get, getToken, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { copyText } from '@/lib/clipboard';
@@ -60,9 +59,21 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+  // WhatsApp metni Asil yönetim panelinin Kasa raporu metniyle aynı biçimde (TUT-1 PR-3; kasa sunucusu kurar,
+  // shared/kasa-raporu-metni.ts): pencere açılınca alınır, düğmeye basınca beklemeden panoya (telefonda pano dokunuşun
+  // içinde ister). İnternetsiz de çalışır
+  const wa = useQuery({
+    queryKey: ['cash', 'whatsapp', day.id, day.closedAt],
+    queryFn: () => get<{ text: string }>(`/cash/days/${day.id}/whatsapp`),
+    enabled: !!day.closedAt,
+    staleTime: 30_000,
+  });
   const copyDay = async () => {
-    // Başlıkta işletme ve şube ("L'Affogato Marina"): iki şubenin gün sonu aynı gruba düşer
-    const text = dayText({ branch: isletmeVeSube(boot.settings.businessName, boot.branchName), date: day.date, zNo: day.zNo, s: summary });
+    const text = wa.data?.text ?? (await wa.refetch().then((r) => r.data?.text ?? null, () => null));
+    if (!text) {
+      toast.err(wa.error ? errorMessage(wa.error) : 'Gün sonu metni alınamadı; biraz sonra yeniden deneyin');
+      return;
+    }
     if (!(await copyText(text))) return;
     setWaCopied(true);
     setTimeout(() => setWaCopied(false), 2000);

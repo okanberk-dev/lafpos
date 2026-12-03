@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.18.1 (3 Aralık 2026)
+
+- Gün sonu penceresindeki ve Geçmiş günler'deki "WhatsApp için kopyala" artık Asil yönetim panelinin Kasa raporu
+  metniyle aynı biçimi yazıyor: aynı başlık ("Gün sonu kasa raporu" ve şube adı), aynı bölümler (AsilPOS gün sonu, Kasa,
+  Kart ya da Yazarkasa Z raporu, Zayi ve ikram, Not) ve aynı sıra. Tuzla ve Marina'da biçim aynı, yalnız rakamlar
+  şubenin kendisi. Eski kısa metindeki "Dün", "Geçen hafta" ve "En çok satan 5" satırları yok; metni internet olmadan
+  da kopyalayabilirsiniz.
+
 ## 0.18.0 (3 Aralık 2026)
 
 - Gün sonunda Asil yönetim paneline giden satış, ikram ve iptal satırları, panelden gelen ürünün paneldeki kimliğini de

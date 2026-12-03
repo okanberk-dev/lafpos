@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { dayText } from '@shared/gun-sonu-metni';
+import { kasaRaporuGirdisi, kasaRaporuMetni, type GunSonuPaketi } from '@shared/kasa-raporu-metni';
 import { cleanRecipientName, handoverByRecipient, UNSPECIFIED_RECIPIENT } from '@shared/teslim';
 import { CLOSING_REMINDER_MS, closingAtMs } from '@shared/time';
 import type { ZSummary } from '@shared/types';
@@ -266,28 +266,21 @@ describe('Teslim: kime', () => {
     ]);
   });
 
-  it('WhatsApp metni: Kasa bölümünde harcama ve teslim kime gittiğiyle', () => {
-    const s = {
-      netSales: 100000,
-      receipts: 10,
-      payments: [],
-      byZField: { cash: 0, card: 0, meal_card: 0, online: 0, other: 0 },
-      discounts: 0,
-      complimentary: 0,
-      voided: 0,
-      cashOut: 4500,
-      handedOver: 70000,
-      handedOverBy: [
-        { userId: 'u1', name: 'Patron', count: 1, amount: 50000 },
-        { userId: null, name: 'Banka', count: 1, amount: 20000 },
+  it('WhatsApp metni: Kasa bölümünde harcama ve teslim kime gittiğiyle (panelin biçimi, TUT-1 PR-3)', () => {
+    const z = { zNo: 12, receipts: 10, zTotal: 1000, cash: 1000, card: 0, mealCard: 0, online: 0, other: 0, offRevenue: 0, discounts: 0, openingCash: 0, cashOut: 45, countedCash: 255, handedOver: 700, cashIn: 0 };
+    const p: GunSonuPaketi = {
+      date: '2026-11-25',
+      z,
+      cashMoves: [
+        { kind: 'harcama', amount: 45, description: 'Buz' },
+        { kind: 'teslim', amount: 500, description: '', recipient: 'Patron' },
+        { kind: 'teslim', amount: 200, description: '', recipient: 'Banka' },
       ],
-      expectedCash: 10000,
-      countedCash: null,
-      cashDiff: null,
-      topProducts: [],
-    } as unknown as ZSummary;
-    const text = dayText({ branch: 'Marina', date: '2026-11-25', zNo: 12, s });
-    expect(text).toContain('• Harcama: ₺45,00');
-    expect(text).toContain('• Teslim: ₺700,00 (Patron ₺500,00, Banka ₺200,00)');
+    };
+    const g = kasaRaporuGirdisi(p, { isletme: "L'Affogato", by: 'Ali', branchName: 'Marina' });
+    const text = kasaRaporuMetni(g.rapor, g.meta).replace(/\u00a0/g, ' ');
+    // Panelin otomatik raporu gibi: teslim "Gün içinde çıkan"ın içinde, satırları alıcısıyla
+    expect(text).toContain('− Gün içinde çıkan: 745 ₺\n  · Buz 45 ₺\n  · Teslim (Patron) 500 ₺\n  · Teslim (Banka) 200 ₺');
+    expect(text).toContain('= Olması gereken: 255 ₺\nSayılan: 255 ₺\n✅ *Kasa tutuyor*\nErtesi güne devir: 255 ₺');
   });
 });
