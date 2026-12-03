@@ -85,7 +85,11 @@ const dokum = () =>
     gecmis(),
     client.db.select().from(client.schema.productOptionGroups).all(),
   ]);
-/** Z ve gün sonu gövdesi API'den: raporlar ürünün kaynağına bakmadan aynı kalmalı */
+/**
+ * Z ve gün sonu gövdesi API'den: raporlar ürünün kaynağına bakmadan aynı kalmalı. Tek fark POS-KİMLİK: panele bağlanan
+ * ürünün satırı panelin satış kalemi kimliğini (`saleItemId`) de taşır (gönderim anındaki ürüne bakılır); karşılaştırma
+ * dışında, geçiş testinde ayrıca denetlenir
+ */
 const zOf = async () => {
   const day = client.db.select().from(client.schema.businessDays).where(eq(client.schema.businessDays.id, gunId)).get()!;
   return JSON.stringify([
@@ -94,7 +98,7 @@ const zOf = async () => {
     await h.ok('patron', 'GET', `/reports/products?from=${day.date}&to=${day.date}`),
     await h.ok('patron', 'GET', `/sync/lafmaliyet/gun/${gunId}`),
     // Raporun üretildiği an (`asOf`) her istekte değişir
-  ], (k, v) => (k === 'asOf' ? undefined : v));
+  ], (k, v) => (k === 'asOf' || k === 'saleItemId' ? undefined : v));
 };
 
 /** Boş ikinci gün açılır (satışlı güne dokunulmaz) */
@@ -466,6 +470,11 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
     expect(gecmis()).toBe(baslangic!.gecmis);
     expect(baglar(once.map((p) => p.id))).toBe(baglarOnce);
     expect(await zOf()).toBe(zOnce);
+    // POS-KİMLİK: panele bağlanan site ürününün gün sonu satırı panelin kalemini de taşır (boy ve site kimliği aynı)
+    const gun = await h.ok<{ lines: { siteMenuId: string | null; saleItemId?: string }[] }>('patron', 'GET', `/sync/lafmaliyet/gun/${gunId}`);
+    const bagli = gun.lines.filter((l) => l.siteMenuId && temizKalemler.some((k) => k.siteMenuId === l.siteMenuId) && siteOnce.some((p) => p.siteMenuId === l.siteMenuId && p.id !== eskiId));
+    expect(bagli.length).toBeGreaterThan(0);
+    for (const l of bagli) expect(l.saleItemId).toBe(temizKalemler.find((k) => k.siteMenuId === l.siteMenuId)!.id);
     expect(denetim().at(-1)).toMatchObject({ action: 'menu.kaynak' });
     expect(denetim().at(-1)!.message).toMatch(new RegExp(`^Menünün kaynağı Asil yönetim paneli oldu \\(Patron\\): ${temizKalemler.length} ürün eşlendi, 1 eski site ürünü menüden kaldırılmış sayıldı; satırlar, adisyon kalemleri ve Z aynı \\(önce yedek alındı: `));
     expect(await kart()).toMatchObject({ kip: 'panel', urun: temizKalemler.length, gecis: { yon: 'panel', urun: temizKalemler.length } });
