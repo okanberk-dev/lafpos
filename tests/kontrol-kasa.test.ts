@@ -432,6 +432,47 @@ describe('Uzaktan yönetim: kasa', () => {
     expect(await acikGun()).toBeNull();
   });
 
+  it('UG1 gun.sonu acik iptal: açık adisyonlar isteyenin adıyla iptal edilir, sonra gün sonu; elle kapatılacak varsa hiçbirine dokunulmaz', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq, inArray } = await import('drizzle-orm');
+    const { kontrolDurumu } = await kontrol();
+    expect(kontrolDurumu().gunSonuIptal).toBe(true);
+    // Önceki testin kapattığı gün yeniden açılır (aynı gün ikinci kez açılmaz)
+    const { closedToday } = await h.ok<{ closedToday: { id: string } | null }>('kasa', 'GET', '/cash/day');
+    await h.ok('mudur', 'POST', `/cash/days/${closedToday!.id}/reopen`, { reason: 'Geç gelen müşteri' });
+    const latte = h.boot.products.find((p) => p.name === 'Latte')!;
+    const ids: string[] = [];
+    for (const n of [1, 2, 0]) {
+      const o = await h.ok<{ id: string }>('kasa', 'POST', '/orders', { type: 'tezgah' });
+      if (n) await h.ok('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, qty: n }] });
+      ids.push(o.id);
+    }
+    const durum = () => db.select({ status: schema.orders.status, closedBy: schema.orders.closedBy, cancelReason: schema.orders.cancelReason }).from(schema.orders).where(inArray(schema.orders.id, ids)).all();
+    const acikGun = async () => (await h.ok<{ day: { id: string } | null }>('kasa', 'GET', '/cash/day')).day;
+    // Kasiyer az önce dokundu (başka cihazda açık olabilir): hiçbiri iptal edilmez, gün açık kalır
+    const [elle] = await uygula(komut('gun.sonu', { not: '', acik: 'iptal' }));
+    expect(elle).toMatchObject({ durum: 'reddedildi', mesaj: expect.stringMatching(/^Elle kapatılacak açık adisyon var, hiçbiri iptal edilmedi: /) });
+    expect(durum().every((o) => o.status === 'acik')).toBe(true);
+    expect(await acikGun()).not.toBeNull();
+    // İki dakika geçti: üçü iptal edilir (boş olan silinir), gün sonu alınır; sonuç metninde tutar yok
+    const once = Date.now() - 10 * 60_000;
+    db.update(schema.orders).set({ openedAt: once }).where(inArray(schema.orders.id, ids)).run();
+    db.update(schema.orderItems).set({ createdAt: once }).where(inArray(schema.orderItems.orderId, ids)).run();
+    const [ok] = await uygula(komut('gun.sonu', { not: 'kapanışta unutuldu', acik: 'iptal' }));
+    expect(ok, JSON.stringify(ok)).toMatchObject({ durum: 'uygulandi', mesaj: expect.stringMatching(/^Gün sonu alındı; 3 açık adisyon iptal edildi \(.+#\d+, .+#\d+, .+#\d+\)$/) });
+    expect(ok!.mesaj).not.toMatch(/₺/);
+    expect(await acikGun()).toBeNull();
+    // Kasada kişi yok: kapatan personel alanı boş (personel tablosuna bağlı); kim olduğu denetim kaydında
+    expect(durum()).toEqual(expect.arrayContaining([{ status: 'iptal', closedBy: null, cancelReason: 'Uzaktan gün sonu: kapanışta unutuldu' }]));
+    expect(durum().every((o) => o.status === 'iptal' && o.closedBy === null)).toBe(true);
+    const iptaller = (await audits('order.cancel')).filter((a) => ids.includes(a.orderId!));
+    expect(iptaller).toHaveLength(3);
+    expect(iptaller.every((a) => a.userId === 'uzaktan')).toBe(true);
+    expect(iptaller.filter((a) => a.message.startsWith(`Uzaktan (${KIM}) #`))).toHaveLength(2);
+    const kalem = db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, ids[0]!)).all();
+    expect(kalem.every((i) => i.voided && i.voidBy === 'uzaktan')).toBe(true);
+  });
+
   it('urun.gorsel: siteden gelen ürünün görseli sitenin (ret, nedeniyle); kasaya özel ürüne görsel verilir', async () => {
     const { db, schema } = await import('../server/db/client');
     const { eq } = await import('drizzle-orm');

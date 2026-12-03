@@ -157,11 +157,18 @@ export interface SecenekDuzenle {
   urunler: string[];
 }
 /**
- * Uzaktan gün sonu (Z): sayımsız kapanış (sayım sonra Kasa › Geçmiş günler › Kasa föyü); açık adisyon varsa, istek
- * `GUN_SONU_OMRU_MS`'ten eskiyse ya da kasadaki gün istekten sonra açıldıysa kasa reddeder
+ * Uzaktan gün sonu (Z): sayımsız kapanış (sayım sonra Kasa › Geçmiş günler › Kasa föyü); istek `GUN_SONU_OMRU_MS`'ten
+ * eskiyse ya da kasadaki gün istekten sonra açıldıysa kasa reddeder. Açık adisyon varsa `acik` yokken reddeder
  */
 export interface GunSonu {
   not: string;
+  /**
+   * UG1 (yalnız ekleme; sahibin kararı: isteyenin adıyla, varsayılan iptal): `iptal` ise kasa önce gün sonunu tutan açık
+   * adisyonları gün sonu penceresinin "Hepsini kapat"ıyla aynı servisle iptal eder (boş olan silinir), sonra gün sonunu
+   * alır. Elle kapatılacak adisyon varsa (online, yazarkasada, kısmen ödenmiş, oda sayacı, az önce dokunulmuş) hiçbirine
+   * dokunmadan reddeder. Yalnız `gunSonuIptal` bildiren kasaya gönderilir (eski kasa alanı bilmez, imza tutmazdı)
+   */
+  acik?: 'iptal';
 }
 /**
  * Önceki sürüme bilinçli dönüş (GERİ1; shared/surum-donusu.ts): kasa kendi denetimlerini (gün kapalı, veritabanı uyumu,
@@ -409,6 +416,11 @@ export interface KontrolDurumu {
    * çalıştırmanın listesi, geri alınabilir son uygulama (shared/menu-ikiz.ts `IkizOzeti`)
    */
   ikiz?: IkizOzeti;
+  /**
+   * UG1 (yalnız ekleme; eski kasa göndermez): kasa uzaktan gün sonunda açık adisyonları iptal edebilir (`GunSonu.acik`).
+   * Yoksa Uzaktan seçeneği göstermez, bulut `acik`lı gün sonunu reddeder
+   */
+  gunSonuIptal?: true;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -663,7 +675,9 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
     }
     case 'gun.sonu': {
       const not = tekSatir(veri.not, 200);
-      return { ok: true, tur: t, veri: { not } };
+      // UG1: açık adisyonlar uzaktan yalnız iptal edilir (ödenmez kayıtlı kişi ister; kasada seçilir)
+      if (veri.acik !== undefined && veri.acik !== 'iptal') return { ok: false, hata: 'Açık adisyonlar uzaktan yalnız iptal edilir' };
+      return { ok: true, tur: t, veri: veri.acik === 'iptal' ? { not, acik: 'iptal' } : { not } };
     }
     case 'secenek.duzenle': {
       if (typeof veri.grup !== 'string' || !ID_RE.test(veri.grup)) return { ok: false, hata: 'Seçenek grubu anlaşılamadı' };
@@ -899,7 +913,7 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       return `${v.gorunur ? 'Kasada göster' : 'Kasada gizle'}: ${adlar.urun?.[v.id] ?? 'ürün'}`;
     }
     case 'gun.sonu':
-      return 'Gün sonu (Z) al';
+      return (veri as GunSonu).acik === 'iptal' ? 'Gün sonu (Z) al; açık adisyonlar iptal' : 'Gün sonu (Z) al';
     case 'secenek.duzenle': {
       const v = veri as SecenekDuzenle;
       return `Seçenek grubuna ekle: ${[v.ogeler.map((o) => o.ad).join(', '), v.urunler.length ? `${v.urunler.length} ürün` : ''].filter(Boolean).join('; ')}`;

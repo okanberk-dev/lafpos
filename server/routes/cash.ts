@@ -37,11 +37,14 @@ import {
   workedUserIdsOf,
 } from '../services/days';
 import { autoEodExpected, deviceEndOfDay } from '../okc/service';
+import { gunSonuWhatsapp } from '../sync/gun-sonu-whatsapp';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
 import { expectedOpening } from '../services/devir';
 import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
 import { getOpenDay, requireOpenDay } from '../services/orders';
 import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
+import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay } from '../services/deneme';
+import { backupNamed } from '../jobs';
 import { write } from './pos';
 
 export const cashRoutes = new Hono<AppEnv>();
@@ -367,6 +370,34 @@ cashRoutes.post('/open-orders/close', async (c) => {
   return c.json(res);
 });
 
+/**
+ * Deneme gününü sil (GS1; services/deneme.ts `deleteTrialDay`): önce silinebilir mi ve ne silinecek (onay penceresi),
+ * sonra patronun yazdığı tarihle silme. Yalnız patron. Yedek alınamazsa hiçbir şey silinmez
+ */
+cashRoutes.get('/days/:id/delete', (c) => {
+  assertCanDeleteDay(c.get('user'));
+  return c.json(dayDeleteCheck(db, c.req.param('id')));
+});
+
+cashRoutes.post('/days/:id/delete', async (c) => {
+  const user = c.get('user');
+  assertCanDeleteDay(user);
+  const input = await body(c, z.object({ confirmDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }));
+  const dayId = c.req.param('id');
+  // Yedekten önce denetim: silinemeyecek gün için yedek alınmaz
+  const check = dayDeleteCheck(db, dayId);
+  if (input.confirmDate !== check.date) throw new HttpError(422, 'Yazdığınız tarih günün tarihiyle aynı değil: hiçbir şey silinmedi', 'confirm_mismatch');
+  if (check.block) throw new HttpError(409, check.block, 'day_not_deletable');
+  let backup: string;
+  try {
+    backup = await backupNamed('gun-silme-oncesi');
+  } catch (e) {
+    console.error('[gün silme] yedek alınamadı', e);
+    throw new HttpError(500, 'Yedek alınamadı; hiçbir şey silinmedi. Diskte yer olduğundan emin olup yeniden deneyin', 'backup_failed');
+  }
+  return c.json(deleteTrialDay(user, { dayId, confirmDate: input.confirmDate }, backup));
+});
+
 cashRoutes.post('/days/:id/reopen', async (c) => {
   const input = await body(c, z.object({ reason: z.string().max(200), approverPin: z.string().nullish() }));
   const actor = actorFrom(c, input.approverPin);
@@ -506,4 +537,18 @@ cashRoutes.get('/days/:id/lafmaliyet.json', (c) => {
   const summary = day.summary ?? computeSummary(db, day);
   c.header('content-disposition', `attachment; filename="asilpos-z-${day.date}.json"`);
   return c.json(lafmaliyetZ(day, summary));
+});
+
+/**
+ * Kapanmış günün WhatsApp metni (TUT-1 PR-3; Z penceresinde ve Geçmiş günler'de "WhatsApp için kopyala"): Asil yönetim
+ * panelinin Kasa raporu metniyle aynı biçim. Metin sayımı taşır: yalnız kasa rakamlarını gören (kör kasa değil) gün
+ * sonu ya da rapor yetkilisi alır
+ */
+cashRoutes.get('/days/:id/whatsapp', (c) => {
+  const user = c.get('user');
+  if (!can(user, 'kasa.gun') && !can(user, 'rapor.gor')) requirePermission(user, 'rapor.gor');
+  if (!seesNumbers(user)) throw new HttpError(403, 'Gün sonu metni kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı kopyalar', 'forbidden');
+  const day = getDay(db, c.req.param('id'));
+  if (day.closedAt == null) throw new HttpError(409, 'Gün henüz kapanmadı', 'day_open');
+  return c.json({ text: gunSonuWhatsapp(day.id) });
 });

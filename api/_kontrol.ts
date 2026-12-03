@@ -42,6 +42,7 @@ import {
   KONTROL_SURUM,
   type KontrolDurumu,
   type MenuIkiz,
+  type GunSonu,
   type KontrolGecmisi,
   type KontrolPaneli,
   type KontrolPersonel,
@@ -291,6 +292,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const ikiz = ikizOzetiTemiz(d.ikiz);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
+    // UG1 (yalnız ekleme): yalnız `true` geçer
+    ...(d.gunSonuIptal === true ? { gunSonuIptal: true as const } : {}),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
     roller: (d.roller as unknown[]).filter(isRecord).map((r) => alanlar<KontrolRol>(r, ['rol', 'izinler', 'ozel', 'kisi'])),
     // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
@@ -532,6 +535,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+    // UG1: açık adisyonların iptali yalnız bunu bildiren kasaya (eski kasa alanı bilmez; imzası tutmaz, nedeni karışırdı)
+    if (d.tur === 'gun.sonu' && (d.veri as GunSonu).acik && durum.gunSonuIptal !== true) return fail(409, 'Kasa güncel değil: açık adisyonların uzaktan iptali için önce Merkez’den güncelleme gönderin', 'kasa_eski');
     // Açılış nakdi düzeltmesi (KASA-24S) de yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (kasa yeniden denetler)
     if (d.tur === 'gun.acilis') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -994,7 +999,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.18.1';
+export const DEMO_SURUM = '0.21.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1030,6 +1035,7 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
       servisModu: 'masa',
       kapanis: { saat: '01:00', otomatik: false, otomatikSaat: 6 },
       gun: { id: 'ornek-gun', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' },
+      gunSonuIptal: true,
     },
     bekleyen: [row('5', 'urun.satis', komutOzeti('urun.satis', { id: 'ornek-limonata', satista: false }, adlar), DEMO_MUDUR, now - 2 * dk, 'bekliyor', null, null)],
     gecmis: [
