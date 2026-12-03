@@ -373,6 +373,17 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       itmesi (en geç 5-15 dk) yazar, o arada şube "rakam gelmedi". "Tümü"nün yoklaması sürüm kaydı (HGETALL) ve Merkez
       kaydı ile nabzı (tek MGET), büyük özet okunmaz; yanıt içerik özetiyle etiketli (değişmediyse 304). Açılış verisi
       "Tümü"de kimliğe göre ilk şubeden (sabit). Kasa `tumu` adında dükkân yazamaz (400).
+    - **Şube kalanları (U2, 3 Aralık 2026; #209'un incelemesi):** (1) Yeni şubenin açılış verisi alınamazsa (özeti düşmüş
+      şube, ağ) ekran kilitlenmez ve önceki şubenin verisi yeni adla görünmez: "Şubenin verisi alınamadı" ve "Yeniden
+      dene", şerit açık; veri sonra gelirse kalkar (`useShopSwitchFailed`). (2) Hızlı geçişte (A → B → C) yalnız son
+      geçişin açılış isteği ekranı açar (`nextShopSwitch`); yarıda kesilen isteğin sonu "Şube açılıyor"u kaldırmaz. (3)
+      Yeniden kurulan kasanın eski Merkez kimliği "Tümü"de çift sayılmaz: aynı adı taşıyan şubelerden en son veri
+      göndereni geçer, ondan yarım saatten çok önce susmuş olan `eski-kurulum` (toplam dışı, satırında "Eski kurulum");
+      ikisi de veri gönderiyorsa ayıklanmaz (`eskiKurulumlar`). (4) Hedefsiz komutun iletisi sayfayı yenilemeyi söyler
+      (eski sekmede şerit yok). Zaten main'de olanlar: "Tümü"nün açılış verisi sabit şubeden, Tümü yoklamasının Upstash
+      bütçesi (iki komut; testli). Sorgu anahtarları şubeyi taşımaz: geçişte bütün şubeye bağlı sorgular sıfırlanır,
+      sürenler iptal edilir (TanStack `resetQueries`), gecikmiş yanıt yeni şubenin önbelleğine yazılmaz; açılış verisinin
+      anahtarına şube eklemek kabuğu her geçişte boş bırakırdı, yapılmadı.
     - **Gün durumu: son sipariş ve gün sonu** (UZ2, 1 Aralık 2026; `shared/gun-durumu.ts`, `src/components/GunSatiri.tsx`,
       `tests/gun-durumu*.test.ts`): her şubenin satırının altında "Son sipariş 22:41 · Gün sonu: 23:12 · Z 3" ya da "Gün açık ·
       19:05'ten beri" (`docs/UZAKTAN-YONETIM.md`). Kasanın patron özetine yalnız ekleme üç alan girer (`patronLive`:

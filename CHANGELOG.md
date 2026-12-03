@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.18.1 (3 Aralık 2026)
+
+- AsilPOS Uzaktan'da şube değiştirirken: şubenin verisi alınamazsa ekran "Şube açılıyor"da kalmıyor ve önceki şubenin
+  bilgileri yeni şubenin adıyla görünmüyor; "Şubenin verisi alınamadı" ve "Yeniden dene" çıkıyor, şube şeridi açık
+  kalıyor. Şubeler arasında hızlı geçişte ekran yalnız son seçilen şubenin verisiyle açılıyor. Kasası yeniden kurulan
+  şube "Tümü"de iki kez sayılmıyor (eski kurulumun son rakamları toplamda yok, satırında "Eski kurulum" yazar). Eski
+  açık kalmış bir sekmeden işlem gönderilince ileti sayfayı yenilemeyi söylüyor.
+
 ## 0.18.0 (3 Aralık 2026)
 
 - Gün sonunda Asil yönetim paneline giden satış, ikram ve iptal satırları, panelden gelen ürünün paneldeki kimliğini de

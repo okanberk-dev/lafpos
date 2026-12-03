@@ -4,10 +4,11 @@ import { lazy, type ReactNode, Suspense } from 'react';
 import { useLocation } from 'react-router';
 import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, FLOAT_CARD, PageLoading } from '@/components/ui/misc';
+import { EmptyState, ErrorState, FLOAT_CARD, PageLoading } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from '@/lib/download';
-import { tumuQuery, useRemoteShops, useShopSwitching } from '@/lib/remote';
+import { useBootQuery } from '@/lib/boot';
+import { tumuQuery, useRemoteShops, useShopSwitchFailed, useShopSwitching } from '@/lib/remote';
 import { GunSatiri } from './GunSatiri';
 import { useChooseShop } from './RemoteShopPicker';
 
@@ -29,11 +30,21 @@ function ekranAdi(pathname: string): string {
  * raporlar, adisyon, uzaktan yönetim) şube seçtirir. Uzaktan yönetimde neden yazılır: "Tümü"de kasaya işlem gitmez
  */
 export function useTumuGate(): ReactNode | null {
-  const { tumu } = useRemoteShops();
+  const { tumu, selected } = useRemoteShops();
   const switching = useShopSwitching();
+  const failed = useShopSwitchFailed();
+  const boot = useBootQuery();
   const { pathname } = useLocation();
   // Şube değişiyor: yeni şubenin açılış verisi gelene dek ekran çizilmez (önceki şubenin menüsü yeni adla görünmesin)
   if (switching) return <PageLoading label="Şube açılıyor…" delay={0} />;
+  // Yeni şubenin açılış verisi alınamadı (U2): kilitlenmez, eski şubenin verisi de görünmez; şerit açık, yeniden denenir
+  if (failed && failed.shop === selected && boot.dataUpdatedAt < failed.at) {
+    return (
+      <div className="grid h-full place-items-center p-6">
+        <ErrorState title="Şubenin verisi alınamadı" error={boot.error} retrying={boot.isFetching} onRetry={() => void boot.refetch()} />
+      </div>
+    );
+  }
   if (!tumu) return null;
   // "/" kabuğun kendi yönlendirmesiyle /patron'a gider (ekran o zaman burada açılır)
   if (pathname === '/') return null;

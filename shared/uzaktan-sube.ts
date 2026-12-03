@@ -72,8 +72,34 @@ export interface TumuSube {
   geride?: GerideKalma | null;
 }
 
-/** Şubenin toplamdaki yeri: `dahil` toplamda; `baska-gun` rakamları başka iş gününün; `veri-yok` rakam gelmedi */
-export type TumuDahil = 'dahil' | 'baska-gun' | 'veri-yok';
+/**
+ * Şubenin toplamdaki yeri: `dahil` toplamda; `baska-gun` rakamları başka iş gününün; `veri-yok` rakam gelmedi;
+ * `eski-kurulum` aynı şubenin kasası yeniden kuruldu (yeni Merkez kimliği), bu eski kurulumun son rakamları (U2)
+ */
+export type TumuDahil = 'dahil' | 'baska-gun' | 'veri-yok' | 'eski-kurulum';
+
+const adAnahtari = (ad: string | null) => ad?.trim().toLocaleLowerCase('tr') || null;
+
+/**
+ * Yeniden kurulan kasanın eski kaydı (U2, #209 incelemesi: "yeniden kurulan kasanın çift sayılması"): kasa yeniden kurulunca
+ * Merkez'de yeni kimlik alır, eski kimliğin son rakamları bulutta yedi gün durur; kurulum günü ikisi aynı iş gününde olduğundan
+ * "Tümü" o şubeyi iki kez sayıyordu. Aynı adı taşıyan şubelerden en son veri göndereni geçer; ötekiler, ondan en az
+ * `SUBE_CEVRIMDISI_MS` önce susmuşsa eski kurulum sayılır. İkisi de veri gönderiyorsa (aynı adla iki canlı kasa) hiçbiri
+ * ayıklanmaz: rakam gizlenmez, ad karışıklığı şube satırlarında görünür. Adsız şube ayıklanmaz
+ */
+export function eskiKurulumlar(subeler: Pick<TumuSube, 'id' | 'ad' | 'at'>[]): Set<string> {
+  const son = new Map<string, number>();
+  for (const s of subeler) {
+    const k = adAnahtari(s.ad);
+    if (k) son.set(k, Math.max(son.get(k) ?? 0, s.at));
+  }
+  const out = new Set<string>();
+  for (const s of subeler) {
+    const k = adAnahtari(s.ad);
+    if (k && son.get(k)! - s.at >= SUBE_CEVRIMDISI_MS) out.add(s.id);
+  }
+  return out;
+}
 
 export interface TumuYaniti {
   /** Toplamın iş günü: şubelerin rakam günlerinin en yenisi; hiç rakam yoksa null */
@@ -84,6 +110,13 @@ export interface TumuYaniti {
   subeler: (TumuSube & { dahil: TumuDahil })[];
 }
 
+/** Toplamın dışında kalan şubenin nedeni (Tümü panelinin satırı ve özeti) */
+export const DISINDA_NEDENI: Record<Exclude<TumuDahil, 'dahil'>, string> = {
+  'baska-gun': 'bugünün verisi yok',
+  'veri-yok': 'rakam gelmedi',
+  'eski-kurulum': 'eski kurulum, kasa yeniden kuruldu',
+};
+
 /**
  * Şubelerin toplamı. Yalnız aynı iş gününün rakamları toplanır: en yeni gün toplamın günüdür, başka günde kalan şube
  * (gece kapanmış ve bugün açılmamış, ya da günlerdir çevrimdışı kasa) toplama girmez, satırında söylenir. Eski veri
@@ -91,8 +124,9 @@ export interface TumuYaniti {
  * Kuruş tam sayı; ortalama kasadaki kuralla (ciro / adisyon, yuvarlanmış)
  */
 export function tumuToplami(subeler: TumuSube[]): TumuYaniti {
-  const tarih = subeler.reduce<string | null>((max, s) => (s.rakam && (max == null || s.rakam.t > max) ? s.rakam.t : max), null);
-  const rows = subeler.map((s) => ({ ...s, dahil: (!s.rakam ? 'veri-yok' : s.rakam.t === tarih ? 'dahil' : 'baska-gun') as TumuDahil }));
+  const eski = eskiKurulumlar(subeler);
+  const tarih = subeler.reduce<string | null>((max, s) => (s.rakam && !eski.has(s.id) && (max == null || s.rakam.t > max) ? s.rakam.t : max), null);
+  const rows = subeler.map((s) => ({ ...s, dahil: (eski.has(s.id) ? 'eski-kurulum' : !s.rakam ? 'veri-yok' : s.rakam.t === tarih ? 'dahil' : 'baska-gun') as TumuDahil }));
   const ic = rows.filter((s) => s.dahil === 'dahil');
   const sum = (f: (r: SubeRakamlari) => number) => ic.reduce((a, s) => a + f(s.rakam!), 0);
   const ciro = sum((r) => r.n);
