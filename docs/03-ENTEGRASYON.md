@@ -2603,10 +2603,21 @@ aynı kalır.
 - **Geçiş raporu** (§4f): görünen yerel ürünün ikizi varsa satır `ikiz` türünde ve **engeller** (`sayilar.ikiz`, yalnız
   ekleme); yerel kopya gizlenince engel kalkar, ürün "yerel" satırına döner. Panel bilmediği türü adıyla gösterir.
 - **Kuru çalıştırma** (`POST /api/sync/menu-ikiz/dene`, Uzaktan `menu.ikiz` `dene`): hiçbir şey yazmaz; liste
-  `sync_state` › `menu.ikiz`'e ve Uzaktan özetine. Satır durumları: Uygulanır, Fiyat farkı (dokunulmaz; önce panelde
-  Fiyatlar › Şube fiyatı kasadaki fiyata eşitlenir), Elle bakılmalı, Zaten tamam.
+  `sync_state` › `menu.ikiz`'e ve Uzaktan özetine. Satır durumları: Uygulanır, Fiyat farkı (fiyat, L fiyatı ya da KDV
+  oranı farklı: dokunulmaz; önce panelde Fiyatlar › Şube fiyatı kasadaki fiyata, KDV oranı kasadakine eşitlenir. KDV
+  farkında müşterinin ödediği aynı kalırdı ama fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir), Elle
+  bakılmalı (aynı anahtarda birden çok dış ürün, siteli kopya Tükendi ya da onu kapsayan etkin happy hour kuralları yerel
+  kopyanınkinden farklı: indirim değişirdi), Zaten tamam (iki kopya da gizliyse de: bugün satılmayan ürün menüye
+  çıkmaz). Uygulanır satırda `uyari` (yalnız ekleme): sipariş fişinin düştüğü hazırlık yeri (`stationFor`: ürünün ya da
+  kategorisinin istasyonu) ya da kategori değişir, paket platformunun Ürün eşlemesi yerel kopyaya bağlı (eşlenmiş
+  platform kalemi gizli yerel kopyaya düşmeyi sürdürür). Adı farklı her satırda notta "adı ekranda ve fişte … olur".
+  Uzaktan özetindeki liste bayt bütçesine sığdırılır (`ikizOzetiniSigdir`; kasa özeti en çok 64 KB,
+  `KONTROL_DURUM_EN_COK`, aşarsa bulut özetin tamamını saklamazdı): sondan kısalır, `kesilen` artar, sayılar ve parmak
+  izi aynı kalır.
 - **Uygulama** (`.../uygula`): yalnız gün kapalıyken, kuru çalıştırmanın parmak izi şimdiki planla aynıyken (değiştiyse
-  yeni liste yazılır, 409 `plan_changed`) ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yerel kopya `hidden`,
+  yeni liste yazılır, 409 `plan_changed`), isteyenin gördüğü listenin parmak izi (`{ iz }`, Uzaktan `MenuIkiz.iz`, yalnız
+  ekleme; bulut da özetteki listeyle karşılaştırır) son kuru çalıştırmanınkiyle aynıyken (kart eski listeyi gösterirken
+  yeni liste uygulanmaz) ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yerel kopya `hidden`,
   siteli kopya görünür. Yerelde Büyük boyu olmayan ürünün siteli kopyasında Büyük boy bu şubede kapalı kalır: ürünün
   kimliği `sync_state` › `menu.boy-kapali`'ye yazılır, `priceL` boşalır; site eşitlemesi (önizleme ve uygulama) ve panel
   eşitlemesi bu ürünlere L yazmaz, geçiş raporu L farkı saymaz. Şube fiyatı L'yi kaldıramaz (`priceMinorL: 0` "taban L"
@@ -2616,6 +2627,18 @@ aynı kalır.
   uygulamadan önceki gizliliği ve L fiyatı geri yazılır, Büyük boy listesi boşalır (sonraki eşitleme L'yi yeniden yazar).
 - Adisyon kalemleri, satış geçmişi ve Z değişmez; ürün silinmez. Yeni satışlar siteli kopyanın kimliğiyle (site kimliği)
   gider.
+- **Paket platformları:** Ürün eşlemesi olmayan platform kalemi ada göre görünen ürüne eşlenir; aynı ad bulunmazsa ikiz
+  anahtarıyla ve `ELLE_IKIZLER` adıyla da aranır (aynı anahtarda birden çok görünen ürün varsa eşlenmez). Yerel kopya
+  gizlenince platformdaki "LOTUS MAGNOLYA" siteli "Lotus Magnolia"ya düşer, "Platform ürünü" satırına değil.
+- **Önceki sürüme dönüş (GERİ1):** bu işten önceki kasa `menu.boy-kapali`'yi bilmez: site eşitlemesi kapatılan Büyük
+  boyları siteli fiyatla yeniden açar, eski sürümde "Geri al" da yoktur. Dönüş denetimi bunu engellemez; Marina önceki
+  sürüme döndürülecekse önce Uzaktan › Yerel ikizler › "Geri al" (kartta ve onay penceresinde yazar).
+- **Uygulamadan önce panelde (veri adımı, kasa yapmaz):** uygulamadan sonra siteli kopyanın Marina fiyatı panelden ve
+  siteden gelir. (1) Marina'nın anı gelmemiş (ileri tarihli) şube fiyatı satırları o saatte Marina fiyatını kendiliğinden
+  değiştirir; uygulamadan önce bakılmalı. (2) Marina'nın kendi şube fiyatı satırı olmayan üründe taban (Tuzla) fiyatı
+  değişince Marina da değişir; "Marina fiyatları şimdiki gibi kalsın" kalıcıysa bu ürünlere "Hemen" geçerli Marina şube
+  fiyatı satırı gerekir (sahibin kararı). (3) Fiyat farkı için girilen Marina şube fiyatı siteye de yazılır: sitedeki
+  Marina online fiyatı da değişir. Marina'da istasyon, happy hour ve Ürün eşleme kuru çalıştırmanın notlarında.
 
 ## 5. Sıklık ve bütçe
 

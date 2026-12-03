@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
 
-const DURUM_ETIKET: Record<IkizSatirDurumu, string> = { uygulanir: 'Uygulanır', 'fiyat-farki': 'Fiyat farkı', belirsiz: 'Elle bakılmalı', zaten: 'Zaten tamam' };
+const DURUM_ETIKET: Record<IkizSatirDurumu, string> = { uygulanir: 'Uygulanır', 'fiyat-farki': 'Fiyat ya da KDV farkı', belirsiz: 'Elle bakılmalı', zaten: 'Zaten tamam' };
 const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutral'> = { uygulanir: 'info', 'fiyat-farki': 'warning', belirsiz: 'danger', zaten: 'neutral' };
 
 /**
@@ -26,11 +26,22 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
   const gonderIstek = async (islem: 'dene' | 'uygula' | 'geri') => {
     if (bekle || nedenler[islem]) return;
     if (islem !== 'dene') {
+      // Uygulamanın görünen sonuçları: ad değişen, Büyük boyu kapanan ve dikkat isteyen satırlar (listede görünenlerden)
+      const uyg = plan?.satirlar.filter((s) => s.durum === 'uygulanir') ?? [];
+      const adDegisen = uyg.filter((s) => s.ikiz && s.ikiz !== s.yerel).length;
+      const lKapanan = uyg.filter((s) => s.lKapanir).length;
+      const dikkat = uyg.filter((s) => s.uyari).length;
+      const ayrinti = [
+        adDegisen ? `${adDegisen} üründe ekranda ve fişte görünen ad siteli kopyanın adı olur (ör. büyük harfli ad küçük harfli olur)` : '',
+        lKapanan ? `${lKapanan} üründe Büyük boy bu şubede kapanır (bugün tek boy satıldığı gibi)` : '',
+        dikkat ? `${dikkat} satırda “Dikkat” notu var (sipariş fişinin düştüğü yer, kategori ya da paket platformu eşlemesi değişir)` : '',
+        plan?.kesilen ? `Listenin ${plan.kesilen} satırı burada gösterilemedi; kasadaki tam liste uygulanır` : '',
+      ].filter(Boolean);
       const ok = await confirmDialog(
         islem === 'uygula'
           ? {
               title: 'Yerel ikizler uygulansın mı',
-              body: `Kasa önce yedek alır. Listede “Uygulanır” yazan ${plan?.sayilar.uygulanir ?? 0} satırda yerel kopya gizlenir, siteli kopya görünür; fiyatlar aynı kalır. Kasada gün açıldıysa ya da liste değiştiyse uygulanmaz, nedeni Geçmiş’te yazar. Geri dönmek için “Geri al”`,
+              body: `Kasa önce yedek alır. Listede “Uygulanır” yazan ${plan?.sayilar.uygulanir ?? 0} satırda yerel kopya gizlenir, siteli kopya görünür; fiyat ve KDV aynı kalır.${ayrinti.length ? ` ${ayrinti.join('. ')}.` : ''} Kasada gün açıldıysa ya da liste bu ekrandakinden farklıysa uygulanmaz, nedeni Geçmiş’te yazar. Geri dönmek için “Geri al”; kasayı önceki bir sürüme döndürmeden önce de “Geri al”`,
               confirmLabel: 'Uygula',
               tone: 'primary',
             }
@@ -45,7 +56,8 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
     }
     setBekle(islem);
     try {
-      await gonder({ tur: 'menu.ikiz', veri: { islem } });
+      // Uygulamada görülen listenin parmak izi: kasa son kuru çalıştırmasıyla karşılaştırır, tutmazsa uygulamaz
+      await gonder({ tur: 'menu.ikiz', veri: islem === 'uygula' && plan ? { islem, iz: plan.iz } : { islem } });
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -102,6 +114,7 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
                   </span>
                 </div>
                 <p className={cn('mt-0.5', NOT)}>{s.not}</p>
+                {s.uyari && <p className={cn('mt-0.5', NEDEN)}>Dikkat: {s.uyari}</p>}
               </li>
             ))}
           </ul>
@@ -116,7 +129,7 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
       )}
       {ikiz.geri && !ikiz.uygulama && <p className={cn('border-t border-[var(--admin-divider)] px-5 py-2.5', NOT)}>Son geri alma {fmtDateTime(ikiz.geri.at)} ({ikiz.geri.kim})</p>}
       <p className={cn('px-5 py-3', NOT)}>
-        “Kuru çalıştır” hiçbir şeyi değiştirmez: liste buraya gelir. “Uygula” yalnız gün kapalıyken ve yedekten sonra; fiyatı farklı ürüne dokunmaz (önce Asil yönetim panelinde bu şubenin fiyatı kasadaki fiyata eşitlenir), Büyük boyu olmayan ürünün Büyük boyu bu şubede kapalı kalır.
+        “Kuru çalıştır” hiçbir şeyi değiştirmez: liste buraya gelir. “Uygula” yalnız gün kapalıyken ve yedekten sonra; fiyatı ya da KDV’si farklı ürüne dokunmaz (önce Asil yönetim panelinde bu şubenin fiyatı kasadaki fiyata eşitlenir), Büyük boyu olmayan ürünün Büyük boyu bu şubede kapalı kalır. Kasa önceki bir sürüme döndürülecekse önce “Geri al”: eski sürüm kapalı Büyük boyu bilmez, siteden yeniden açar.
       </p>
     </Card>
   );

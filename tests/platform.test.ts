@@ -151,6 +151,15 @@ describe('paket platformları', () => {
     expect((await list()).find((o) => o.id === row.id)?.status).toBe('iptal');
   });
 
+  it('yazımı farklı ad ikiz anahtarıyla, elle doğrulanmış yerel ikiz adı siteli kopyaya eşlenir (MARINA-İKİZ)', async () => {
+    const { db } = await import('../server/db/client');
+    const satir = (name: string) => ({ externalId: null, name, qty: 1, unitPrice: 10000, modifiers: [], note: null });
+    // "AMERICANO" Türkçe küçük harfle "amerıcano" olur; ikiz anahtarı "americano". Yerel kopya gizlenince platformun eski
+    // adları ("LOTUS MAGNOLYA", "TRÜF TIRAMISU") siteli kopyaya düşer
+    const { unmatched } = service.lineIssues(db, payload({ lines: [satir('AMERICANO'), satir('LOTUS MAGNOLYA'), satir('TRÜF TIRAMISU'), satir('Menüde olmayan tatlı')] }));
+    expect(unmatched).toEqual(['Menüde olmayan tatlı']);
+  });
+
   it('platform siparişinin içeriği değişmez: ürün eklenmez, masa birleştirilmez', async () => {
     const { row } = await ingest(payload({ code: 'G7HJ' }));
     const { orderId } = await h.ok<{ orderId: string }>('kasa', 'POST', `/platforms/orders/${row.id}/accept`, {});

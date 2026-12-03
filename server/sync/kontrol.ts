@@ -47,8 +47,9 @@ import {
   type GunAcilis,
   type MenuIkiz,
   type MenuPanel,
+  KONTROL_DURUM_EN_COK,
 } from '@shared/kontrol';
-import type { IkizOzeti } from '@shared/menu-ikiz';
+import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti } from '@shared/menu-ikiz';
 import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
 import { ayarOzeti } from '@shared/ayar-farki';
 import { PANEL_ADI } from '@shared/platform-panel';
@@ -144,7 +145,7 @@ function anahtar(): Anahtar {
 const saatBasi = (t: number | null) => (t == null ? null : Math.floor(t / SAAT_MS) * SAAT_MS);
 
 /** Kasanın yönetim özeti: personel (PIN ve PIN özeti yok), rollerin yetkileri, servis modu, açık anahtar */
-export function kontrolDurumu(now = Date.now()): KontrolDurumu {
+function yonetimOzeti(now: number): KontrolDurumu {
   const s = getSettings();
   const users = db
     .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, color: schema.users.color, active: schema.users.active, maxDiscountPct: schema.users.maxDiscountPct, lastLoginAt: schema.users.lastLoginAt })
@@ -180,18 +181,27 @@ export function kontrolDurumu(now = Date.now()): KontrolDurumu {
     menu: panelMenuUzaktanOzeti(),
     // TUT-1 (yalnız ekleme): Uzaktan "Tümü"de şubelerin ayar farkı; yalnız listedeki ayarlar, sır yok
     ayarlar: ayarOzeti(s as unknown as Record<string, unknown>),
-    // MARINA-İKİZ (yalnız ekleme): ikizi olmayan şubede alan yok (Uzaktan kartı göstermez)
-    ...ikizAlani(now),
   };
 }
 
-/** Yerel ikizlerin Uzaktan özeti; okunamazsa alan düşer (özet bozulmasın) */
-function ikizAlani(now: number): { ikiz?: IkizOzeti } {
+/**
+ * Kasanın Uzaktan özeti: yönetim özeti ve (ikizi olan şubede) yerel ikizler. Bulut 64 KB'tan büyük özeti hiç saklamaz
+ * (`KONTROL_DURUM_EN_COK`): ikiz listesi kalan bütçeye sığdırılır, sığmazsa alan düşer; gün ve personel eskide kalmasın
+ */
+export function kontrolDurumu(now = Date.now()): KontrolDurumu {
+  const d = yonetimOzeti(now);
+  // MARINA-İKİZ (yalnız ekleme): ikizi olmayan şubede alan yok (Uzaktan kartı göstermez)
+  const ikiz = ikizAlani(now, KONTROL_DURUM_EN_COK - Buffer.byteLength(JSON.stringify(d)) - 1024);
+  return ikiz ? { ...d, ikiz } : d;
+}
+
+/** Yerel ikizlerin Uzaktan özeti `butce` bayta sığdırılmış; okunamazsa ya da sığmazsa yok (özet bozulmasın) */
+function ikizAlani(now: number, butce: number): IkizOzeti | undefined {
   try {
-    const ikiz = ikizUzaktanOzeti(now);
-    return ikiz ? { ikiz } : {};
+    const ikiz = ikizUzaktanOzeti(now, Math.min(IKIZ_OZET_EN_COK_BAYT, butce));
+    return ikiz && Buffer.byteLength(JSON.stringify(ikiz)) <= butce ? ikiz : undefined;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
@@ -451,7 +461,8 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
     case 'menu.ikiz':
       // Yerel ikizler (server/sync/menu-ikiz.ts): kuru çalıştırma, gün kapalıyken yedekli uygulama ve geri alma; önkoşullar
       // ve denetim kaydı uçta
-      return { method: 'POST', yol: `/api/sync/menu-ikiz/${(veri as MenuIkiz).islem}`, govde: {} };
+      // `iz`: Uzaktan'da görülen listenin parmak izi; kasa son kuru çalıştırmayla karşılaştırır
+      return { method: 'POST', yol: `/api/sync/menu-ikiz/${(veri as MenuIkiz).islem}`, govde: (veri as MenuIkiz).iz ? { iz: (veri as MenuIkiz).iz } : {} };
     case 'menu.panel':
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır

@@ -22,6 +22,9 @@ import type { IkizOzeti } from './menu-ikiz.js';
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
 
+/** Kasanın özeti en çok bu kadar bayt: bulut büyüğünü hiç saklamaz (api/_kontrol.ts), kasa da buna sığdırır */
+export const KONTROL_DURUM_EN_COK = 64 * 1024;
+
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
 export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
@@ -223,6 +226,11 @@ export interface MenuPanel {
  */
 export interface MenuIkiz {
   islem: 'dene' | 'uygula' | 'geri';
+  /**
+   * Uygulamada: kişinin Uzaktan'da gördüğü listenin parmak izi (`IkizPlani.iz`). Kasa son kuru çalıştırmasıyla
+   * karşılaştırır, tutmazsa uygulamaz (kart eski listeyi gösterirken yeni liste uygulanmasın). Yoksa denetlenmez
+   */
+  iz?: string;
 }
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
@@ -740,7 +748,8 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
     }
     case 'menu.ikiz': {
       if (veri.islem !== 'dene' && veri.islem !== 'uygula' && veri.islem !== 'geri') return { ok: false, hata: 'İkiz işlemi anlaşılamadı' };
-      return { ok: true, tur: t, veri: { islem: veri.islem } };
+      if (veri.iz !== undefined && (typeof veri.iz !== 'string' || !/^[0-9a-f]{1,20}$/.test(veri.iz))) return { ok: false, hata: 'İkiz listesinin parmak izi anlaşılamadı' };
+      return { ok: true, tur: t, veri: { islem: veri.islem, ...(veri.islem === 'uygula' && typeof veri.iz === 'string' ? { iz: veri.iz } : {}) } };
     }
   }
 }

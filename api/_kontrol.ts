@@ -38,8 +38,10 @@ import {
   type GuncellemeIstegiSonucu,
   type KomutYaniti,
   KAPANIS_RE,
+  KONTROL_DURUM_EN_COK,
   KONTROL_SURUM,
   type KontrolDurumu,
+  type MenuIkiz,
   type KontrolGecmisi,
   type KontrolPaneli,
   type KontrolPersonel,
@@ -128,8 +130,8 @@ export interface KontrolDeps {
 
 // ─── Sınırlar ve anahtarlar ──────────────────────────────────────────────────
 
-/** Kasanın özeti en çok bu kadar bayt; büyüğü saklanmaz */
-export const DURUM_EN_COK = 64 * 1024;
+/** Kasanın özeti en çok bu kadar bayt; büyüğü saklanmaz (kasa da buna sığdırır: shared/kontrol.ts) */
+export const DURUM_EN_COK = KONTROL_DURUM_EN_COK;
 /** Merkez nabzının gövde sınırına eklenen pay: özet ve sonuçlar */
 export const NABIZ_KONTROL_PAYI = DURUM_EN_COK + 64 * 1024;
 /** Bir nabızda okunan sonuç */
@@ -535,7 +537,12 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     // denetler: gün, kuru çalıştırmanın listesi, yedek)
     if (d.tur === 'menu.ikiz') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
-      if ((d.veri as { islem: string }).islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      const ikizIstek = d.veri as MenuIkiz;
+      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
+      if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
+        return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');
+      }
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
     // denetler; burada reddetmek sahibi beklemeden bilgilendirir)

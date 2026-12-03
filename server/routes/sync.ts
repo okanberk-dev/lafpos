@@ -247,7 +247,9 @@ syncRoutes.post('/menu-ikiz/dene', (c) => {
 syncRoutes.post('/menu-ikiz/uygula', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
-  return c.json(await ikizUygula({ kim: user.name }));
+  // `iz`: isteyenin gördüğü listenin parmak izi (Uzaktan); verildiyse son kuru çalıştırmayla aynı olmalı
+  const input = await body(c, z.object({ iz: z.string().regex(/^[0-9a-f]{1,20}$/).optional() }));
+  return c.json(await ikizUygula({ kim: user.name, ...(input.iz ? { iz: input.iz } : {}) }));
 });
 
 syncRoutes.post('/menu-ikiz/geri', async (c) => {

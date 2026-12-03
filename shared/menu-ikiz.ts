@@ -62,6 +62,21 @@ export interface IkizUrunu {
   hidden: boolean;
   price: number;
   priceL: number | null;
+  /**
+   * KDV oranı (yüzde). Yazarkasanın KDV kısmı ürünün oranından seçilir: oranı farklı ikiz fiyatı aynı olsa da uygulanmaz.
+   * Alan yoksa karşılaştırılmaz (aşağıdakiler de: hepsi yalnız ekleme)
+   */
+  kdvRate?: number;
+  /** Satışta mı (false: Tükendi, kasadan ya da siteden kapatılmış) */
+  satista?: boolean;
+  /** Siparişin düştüğü hazırlık yerinin adı (ürünün ya da kategorisinin istasyonu; yoksa null) */
+  istasyon?: string | null;
+  /** Kategorinin adı */
+  kategori?: string | null;
+  /** Ürünü kapsayan etkin happy hour kurallarının kimlikleri (ürün ya da kategori üzerinden; sıralı, virgüllü; yoksa boş) */
+  happyHour?: string;
+  /** Paket platformunun Ürün eşlemesi bu ürüne bağlı */
+  platform?: boolean;
 }
 
 export type IkizTuru =
@@ -77,9 +92,12 @@ export type IkizTuru =
 export type IkizSatirDurumu =
   /** Uygulamada değişir */
   | 'uygulanir'
-  /** Fiyat ya da Büyük boy fiyatı farklı: önce şube fiyatı eşitlenir, o zamana dek dokunulmaz */
+  /** Fiyat, Büyük boy fiyatı ya da KDV oranı farklı: önce eşitlenir, o zamana dek dokunulmaz */
   | 'fiyat-farki'
-  /** Aynı anahtarda birden çok siteli/panelli ürün: elle bakılır, dokunulmaz */
+  /**
+   * Aynı anahtarda birden çok siteli/panelli ürün, siteli kopya satışta değil ya da happy hour kuralları iki kopyada
+   * farklı: elle bakılır, dokunulmaz
+   */
   | 'belirsiz'
   /** Zaten istenen hâlde */
   | 'zaten';
@@ -100,6 +118,11 @@ export interface IkizSatiri {
   lKapanir: boolean;
   /** Sade Türkçe açıklama */
   not: string;
+  /**
+   * Uygulanır ama dikkat (yalnız ekleme; yoksa alan yok): sipariş fişinin düştüğü yer ya da kategori değişir, paket
+   * platformunun ürün eşlemesi yerel kopyaya bağlı
+   */
+  uyari?: string;
 }
 
 /** Uygulamanın ürüne tek yazımı: gizle/göster ve Büyük boyu kapat */
@@ -128,6 +151,7 @@ const lira = (k: number) => `${(k / 100).toLocaleString('tr-TR')} ₺`;
 /** "185 ₺" ya da "50 / 75 ₺" */
 export const fiyatMetni = (price: number, priceL: number | null) => (priceL != null ? `${(price / 100).toLocaleString('tr-TR')} / ${lira(priceL)}` : lira(price));
 const kaynakAdi = (s: string | null) => (s === 'panel' ? 'panelli' : 'siteli');
+const yerAdi = (s: string | null | undefined) => (s ? `“${s}”` : 'hazırlık yeri yok');
 
 /** Yerel ↔ dış (siteli/panelli) eşleşmesi; `belirsiz`: aynı anahtarda birden çok dış ürün */
 export interface IkizCifti {
@@ -197,45 +221,62 @@ export function ikizPlani(urunler: readonly IkizUrunu[], now: number, kapaliL: R
     }
     const d = c.dis;
     const ikizFiyat = fiyatMetni(d.price, d.priceL);
+    const kaynak = kaynakAdi(d.extSource);
+    const Kaynak = kaynak === 'panelli' ? 'Panelli' : 'Siteli';
+    const temel = { tur: c.tur, yerel: y.name, yerelId: y.id, ikiz: d.name, ikizId: d.id, yerelFiyat, ikizFiyat };
+    // İki kopya da gizli: ürün bugün bu şubede satılmıyor; uygulama onu menüye çıkarmasın
+    if (y.hidden && d.hidden) {
+      ekle({ ...temel, durum: 'zaten', lKapanir: false, not: 'İki kopya da gizli: ürün bugün bu şubede satılmıyor; dokunulmaz' }, []);
+      continue;
+    }
     // Yerelde Büyük boy yoksa siteli ikizin Büyük boyu bu şubede kapalı kalır (zaten kapalıysa yeniden yazılmaz)
     const lKapanir = y.priceL == null && d.priceL != null && !kapaliL.has(d.id);
     const zaten = y.hidden && !d.hidden && !lKapanir;
-    const adNotu = c.tur === 'elle' ? `; adı “${d.name}” olur` : '';
     if (zaten) {
-      ekle({ tur: c.tur, durum: 'zaten', yerel: y.name, yerelId: y.id, ikiz: d.name, ikizId: d.id, yerelFiyat, ikizFiyat, lKapanir: false, not: `Yerel kopya zaten gizli, ${kaynakAdi(d.extSource)} kopya görünür` }, []);
+      ekle({ ...temel, durum: 'zaten', lKapanir: false, not: `Yerel kopya zaten gizli, ${kaynak} kopya görünür` }, []);
       continue;
     }
     const fiyatFarki = d.price !== y.price || (y.priceL != null && d.priceL !== y.priceL);
-    if (fiyatFarki) {
-      ekle(
-        {
-          tur: c.tur,
-          durum: 'fiyat-farki',
-          yerel: y.name,
-          yerelId: y.id,
-          ikiz: d.name,
-          ikizId: d.id,
-          yerelFiyat,
-          ikizFiyat,
-          lKapanir,
-          not: `Fiyat farklı: kasada bugün ${yerelFiyat}, ${kaynakAdi(d.extSource)} kopyada ${ikizFiyat}. Önce bu şubenin fiyatı Asil yönetim panelinde (Fiyatlar › Şube fiyatı) ${yerelFiyat} yapılmalı; o zamana dek dokunulmaz`,
-        },
-        [],
-      );
+    // KDV: müşterinin ödediği aynı kalsa da fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir
+    const kdvFarki = y.kdvRate != null && d.kdvRate != null && y.kdvRate !== d.kdvRate;
+    if (fiyatFarki || kdvFarki) {
+      const neden = [
+        ...(fiyatFarki ? [`Fiyat farklı: kasada bugün ${yerelFiyat}, ${kaynak} kopyada ${ikizFiyat}`] : []),
+        ...(kdvFarki ? [`KDV farklı: kasada %${y.kdvRate}, ${kaynak} kopyada %${d.kdvRate} (fişteki vergi ve yazarkasanın KDV kısmı değişirdi)`] : []),
+      ];
+      const yap = [
+        ...(fiyatFarki ? [`bu şubenin fiyatı Asil yönetim panelinde (Fiyatlar › Şube fiyatı) ${yerelFiyat} yapılmalı`] : []),
+        ...(kdvFarki ? ['iki kopyanın KDV oranı eşitlenmeli'] : []),
+      ];
+      ekle({ ...temel, durum: 'fiyat-farki', lKapanir, not: `${neden.join('. ')}. Önce ${yap.join(' ve ')}; o zamana dek dokunulmaz` }, []);
       continue;
     }
+    // Satılamayacak ya da indirimi değişecek kopya gösterilmez
+    const hhFarki = y.happyHour != null && d.happyHour != null && y.happyHour !== d.happyHour;
+    const engel =
+      d.satista === false && y.satista !== false
+        ? `${Kaynak} kopya satışta değil (Tükendi); önce satışa açılmalı`
+        : hhFarki
+          ? `Happy hour kuralları iki kopyada farklı: ${y.happyHour ? 'yerel kopyanın indirimi' : `${kaynak} kopyanın indirimi`} değişirdi; önce kural ${kaynak} kopyaya da bağlanmalı (ya da ondan kaldırılmalı)`
+          : null;
+    if (engel) {
+      ekle({ ...temel, durum: 'belirsiz', lKapanir, not: `${engel}; elle bakılmalı, dokunulmaz` }, []);
+      continue;
+    }
+    const uyarilar = [
+      ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`Sipariş fişi başka yere düşer: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
+      ...(y.kategori !== undefined && d.kategori !== undefined && y.kategori !== d.kategori ? [`Kategori değişir: “${y.kategori ?? '-'}” → “${d.kategori ?? '-'}”`] : []),
+      ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
+    ];
+    const adNotu = d.name !== y.name ? `; adı ekranda ve fişte “${d.name}” olur` : '';
+    const kdvNotu = y.kdvRate != null ? `, KDV %${y.kdvRate}` : '';
     ekle(
       {
-        tur: c.tur,
+        ...temel,
         durum: 'uygulanir',
-        yerel: y.name,
-        yerelId: y.id,
-        ikiz: d.name,
-        ikizId: d.id,
-        yerelFiyat,
-        ikizFiyat,
         lKapanir,
-        not: `${kaynakAdi(d.extSource) === 'panelli' ? 'Panelli' : 'Siteli'} kopya görünür, yerel kopya gizlenir; fiyat aynı (${yerelFiyat})${lKapanir ? `; Büyük boy (${lira(d.priceL!)}) bu şubede kapalı kalır` : ''}${adNotu}`,
+        not: `${Kaynak} kopya görünür, yerel kopya gizlenir; fiyat aynı (${yerelFiyat}${kdvNotu})${lKapanir ? `; Büyük boy (${lira(d.priceL!)}) bu şubede kapalı kalır` : ''}${adNotu}`,
+        ...(uyarilar.length ? { uyari: uyarilar.join('. ') } : {}),
       },
       [
         ...(y.hidden ? [] : [{ urunId: y.id, hidden: true, lKapat: false }]),
@@ -343,6 +384,7 @@ export function ikizOzetiTemiz(v: unknown): IkizOzeti | undefined {
         ikizFiyat: metin(r.ikizFiyat, 40),
         lKapanir: r.lKapanir === true,
         not: metin(r.not, 300) ?? '',
+        ...(typeof r.uyari === 'string' && r.uyari ? { uyari: metin(r.uyari, 300)! } : {}),
       });
     }
     if (sayi(s.uygulanir) && sayi(s.fiyatFarki) && sayi(s.belirsiz) && sayi(s.zaten)) {
@@ -357,4 +399,30 @@ export function ikizOzetiTemiz(v: unknown): IkizOzeti | undefined {
   const g = v.geri;
   const geri = kayit(g) && sayi(g.at) && typeof g.kim === 'string' ? { at: g.at, kim: metin(g.kim, 120) ?? '' } : null;
   return { aday: v.aday, plan, uygulama, geri };
+}
+
+/**
+ * Uzaktan özetinin bayt sınırı. Bulut kasanın bütün özetini 64 KB'a kadar saklar (api/_kontrol.ts `DURUM_EN_COK`); ikiz
+ * listesi onun bir parçası, sınırı aşarsa özetin tamamı (gün, personel) eskide kalırdı. Liste bu bütçeye sığdırılır
+ */
+export const IKIZ_OZET_EN_COK_BAYT = 40 * 1024;
+
+const bayt = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+/**
+ * Özeti `enCok` bayta sığdırır: listenin sonundan (önce "zaten", sonra "elle bakılmalı"…) satır düşer, `kesilen` artar.
+ * Sayılar ve parmak izi değişmez (uygulama kasadaki tam listeyle karşılaştırır)
+ */
+export function ikizOzetiniSigdir(o: IkizOzeti, enCok = IKIZ_OZET_EN_COK_BAYT): IkizOzeti {
+  if (!o.plan || bayt(o) <= enCok) return o;
+  const bos = bayt({ ...o, plan: { ...o.plan, satirlar: [], kesilen: o.plan.kesilen + o.plan.satirlar.length } });
+  const satirlar: IkizSatiri[] = [];
+  let toplam = bos;
+  for (const r of o.plan.satirlar) {
+    const b = bayt(r) + 1;
+    if (toplam + b > enCok) break;
+    satirlar.push(r);
+    toplam += b;
+  }
+  return { ...o, plan: { ...o.plan, satirlar, kesilen: o.plan.kesilen + (o.plan.satirlar.length - satirlar.length) } };
 }

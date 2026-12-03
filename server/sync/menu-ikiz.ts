@@ -11,7 +11,7 @@
  * Satırlar, adisyonlar, satış geçmişi ve Z değişmez; ürün silinmez. docs/03-ENTEGRASYON.md §4h
  */
 import { eq, inArray } from 'drizzle-orm';
-import { type IkizOzeti, ikizPlani, type IkizPlani, type IkizUrunu, type IkizUygulamasi } from '@shared/menu-ikiz';
+import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti, ikizOzetiniSigdir, ikizPlani, type IkizPlani, type IkizUrunu, type IkizUygulamasi } from '@shared/menu-ikiz';
 import { db, schema, type DB, type Tx, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
@@ -44,13 +44,63 @@ export function boyKapali(t: Tx | DB = db): Set<string> {
   return new Set(Array.isArray(row?.value) ? (row.value as unknown[]).filter((v): v is string => typeof v === 'string') : []);
 }
 
+/**
+ * Planın okuduğu ürünler: fiyat ve KDV, satışta olup olmadığı, siparişin düştüğü hazırlık yeri (ürünün ya da kategorisinin
+ * istasyonu, server/services/menu.ts `stationFor`), kategori, onu kapsayan etkin happy hour kuralları ve paket
+ * platformunun ürün eşlemesi
+ */
 function urunler(t: Tx | DB): IkizUrunu[] {
   const P = schema.products;
+  const kategoriler = new Map(t.select({ id: schema.categories.id, name: schema.categories.name, stationId: schema.categories.stationId }).from(schema.categories).all().map((c) => [c.id, c]));
+  const istasyonlar = new Map(t.select({ id: schema.stations.id, name: schema.stations.name }).from(schema.stations).all().map((s) => [s.id, s.name]));
+  const hh = t.select().from(schema.happyHours).where(eq(schema.happyHours.active, true)).all();
+  const platformda = new Set(
+    t
+      .select({ productId: schema.platformProducts.productId })
+      .from(schema.platformProducts)
+      .all()
+      .map((m) => m.productId)
+      .filter((id): id is string => !!id),
+  );
   return t
-    .select({ id: P.id, name: P.name, extSource: P.extSource, extRemovedAt: P.extRemovedAt, hidden: P.hidden, price: P.price, priceL: P.priceL })
+    .select({
+      id: P.id,
+      name: P.name,
+      extSource: P.extSource,
+      extRemovedAt: P.extRemovedAt,
+      hidden: P.hidden,
+      price: P.price,
+      priceL: P.priceL,
+      kdvRate: P.kdvRate,
+      active: P.active,
+      categoryId: P.categoryId,
+      stationId: P.stationId,
+    })
     .from(P)
     .all()
-    .map((p) => ({ ...p, extSource: p.extSource ?? null, extRemovedAt: p.extRemovedAt ?? null, priceL: p.priceL ?? null }));
+    .map((p) => {
+      const k = kategoriler.get(p.categoryId);
+      const istasyon = p.stationId ?? k?.stationId ?? null;
+      return {
+        id: p.id,
+        name: p.name,
+        extSource: p.extSource ?? null,
+        extRemovedAt: p.extRemovedAt ?? null,
+        hidden: p.hidden,
+        price: p.price,
+        priceL: p.priceL ?? null,
+        kdvRate: p.kdvRate,
+        satista: p.active,
+        istasyon: istasyon ? (istasyonlar.get(istasyon) ?? null) : null,
+        kategori: k?.name ?? null,
+        happyHour: hh
+          .filter((h) => (h.productIds ?? []).includes(p.id) || (h.categoryIds ?? []).includes(p.categoryId))
+          .map((h) => h.id)
+          .sort()
+          .join(','),
+        platform: platformda.has(p.id),
+      };
+    });
 }
 
 /** Şimdiki plan (yazmaz) */
@@ -73,6 +123,11 @@ const adliYedek = (label: string) => async () => (await import('../jobs')).backu
 
 interface Secenek {
   kim: string;
+  /**
+   * Uygulamayı isteyenin gördüğü listenin parmak izi (AsilPOS Uzaktan'daki kart). Verildiyse kasanın son kuru
+   * çalıştırmasıyla aynı olmalı: kart eski listeyi gösterirken yeni liste uygulanmasın
+   */
+  iz?: string;
   now?: number;
   backup?: () => Promise<string>;
 }
@@ -93,6 +148,9 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
   if (getOpenDay(db)) throw new HttpError(409, 'Kasada gün açık: ikizler yalnız gün kapalıyken değiştirilir; hiçbir şey değişmedi', 'day_open');
   const kayit = oku();
   if (!kayit.plan) throw new HttpError(409, 'Önce kuru çalıştırın: liste görülmeden uygulanmaz', 'no_plan');
+  if (o.iz != null && o.iz !== kayit.plan.iz) {
+    throw new HttpError(409, 'Görülen liste kasadaki son kuru çalıştırmanın listesi değil (liste değişti ya da başka biri yeniden kuru çalıştırdı). Yeni listeye bakıp yeniden uygulayın; hiçbir şey değişmedi', 'plan_changed');
+  }
   const simdi = ikizPlaniniCikar(o.now ?? Date.now());
   if (simdi.plan.iz !== kayit.plan.iz) {
     setSyncState(IKIZ_DURUM, { ...kayit, plan: simdi.plan });
@@ -198,16 +256,20 @@ export async function ikizGeriAl(o: Secenek): Promise<{ mesaj: string }> {
  * Uzaktan özeti (`KontrolDurumu.ikiz`): ikizi olmayan, hiç kuru çalıştırılmamış ve uygulanmamış şubede yok (Uzaktan
  * kartı göstermez). `aday` canlı: uygulanacak ya da fiyat farkı yüzünden bekleyen ikiz satırları
  */
-export function ikizUzaktanOzeti(now = Date.now()): IkizOzeti | undefined {
+export function ikizUzaktanOzeti(now = Date.now(), enCokBayt = IKIZ_OZET_EN_COK_BAYT): IkizOzeti | undefined {
   const k = oku();
   const { plan } = ikizPlaniniCikar(now);
   const aday = plan.satirlar.filter((s) => (s.tur === 'kesin' || s.tur === 'elle') && (s.durum === 'uygulanir' || s.durum === 'fiyat-farki')).length;
   if (!aday && !k.plan && !k.uygulama && !k.geri) return undefined;
   const u = k.uygulama;
-  return {
-    aday,
-    plan: k.plan,
-    uygulama: u ? { at: u.at, kim: u.kim, yedek: u.yedek, urun: u.urun, lKapali: u.lKapali } : null,
-    geri: k.geri ? { at: k.geri.at, kim: k.geri.kim } : null,
-  };
+  // Bulutun özet sınırı aşılmasın: liste sonundan kısalır (sayılar ve parmak izi aynı kalır)
+  return ikizOzetiniSigdir(
+    {
+      aday,
+      plan: k.plan,
+      uygulama: u ? { at: u.at, kim: u.kim, yedek: u.yedek, urun: u.urun, lKapali: u.lKapali } : null,
+      geri: k.geri ? { at: k.geri.at, kim: k.geri.kim } : null,
+    },
+    enCokBayt,
+  );
 }

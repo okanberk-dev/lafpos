@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ikizAnahtari, ikizOzetiTemiz, ikizPlani, type IkizUrunu } from '@shared/menu-ikiz';
+import { ikizAnahtari, ikizOzetiniSigdir, ikizOzetiTemiz, ikizPlani, type IkizUrunu } from '@shared/menu-ikiz';
 import { komutDogrula, komutOzeti } from '@shared/kontrol';
 import { type Harness, startApp } from './harness';
 
@@ -69,6 +69,64 @@ describe('eşleme kuralları (saf)', () => {
     expect(sonra.degisiklikler).toEqual([]);
   });
 
+  it('KDV farkı fiyat farkı gibi bekler; iki kopya da gizliyse dokunulmaz; satışta olmayan ve happy hour farkı elle bakılır', () => {
+    const k = (x: IkizUrunu, ek: Partial<IkizUrunu>): IkizUrunu => ({ ...x, ...ek });
+    const urunler = [
+      // KDV: kasada %10, sitede %20; fiyat aynı
+      k(u('y1', 'CROISSANT', null, 9000), { kdvRate: 10 }),
+      k(u('s1', 'Croissant', 'laffogato', 9000, null, true), { kdvRate: 20 }),
+      // İki kopya da gizli: bugün satılmıyor
+      u('y2', 'SAHLEP', null, 12000, null, true),
+      u('s2', 'Sahlep', 'laffogato', 12000, null, true),
+      // Siteli kopya Tükendi
+      k(u('y3', 'BROWNIE', null, 11000), { satista: true }),
+      k(u('s3', 'Brownie', 'laffogato', 11000, null, true), { satista: false }),
+      // Happy hour yalnız yerel kopyada
+      k(u('y4', 'MOCHA', null, 21000), { happyHour: 'hh1' }),
+      k(u('s4', 'Mocha', 'laffogato', 21000, null, true), { happyHour: '' }),
+      // Uygulanır ama dikkat: hazırlık yeri, kategori, paket platformu eşlemesi
+      k(u('y5', 'CHAI LATTE', null, 19000), { kdvRate: 10, istasyon: 'Bar', kategori: 'Kahveler', platform: true, happyHour: '' }),
+      k(u('s5', 'Chai Latte', 'laffogato', 19000, null, true), { kdvRate: 10, istasyon: 'Mutfak', kategori: 'Sıcaklar', happyHour: '' }),
+    ];
+    const { plan, degisiklikler } = ikizPlani(urunler, 1);
+    const satir = (id: string) => plan.satirlar.find((s) => s.yerelId === id)!;
+    expect(satir('y1')).toMatchObject({ durum: 'fiyat-farki' });
+    expect(satir('y1').not).toContain('KDV farklı: kasada %10, siteli kopyada %20');
+    expect(satir('y1').not).not.toContain('Fiyat farklı');
+    expect(satir('y2')).toMatchObject({ durum: 'zaten' });
+    expect(satir('y2').not).toContain('İki kopya da gizli');
+    expect(satir('y3')).toMatchObject({ durum: 'belirsiz' });
+    expect(satir('y3').not).toContain('satışta değil');
+    expect(satir('y4')).toMatchObject({ durum: 'belirsiz' });
+    expect(satir('y4').not).toContain('Happy hour');
+    expect(satir('y5')).toMatchObject({ durum: 'uygulanir' });
+    expect(satir('y5').not).toContain('KDV %10');
+    expect(satir('y5').not).toContain('adı ekranda ve fişte “Chai Latte” olur');
+    expect(satir('y5').uyari).toContain('kasada “Bar”, siteli kopyada “Mutfak”');
+    expect(satir('y5').uyari).toContain('Kategori değişir');
+    expect(satir('y5').uyari).toContain('Ürün eşleme');
+    // Yalnız uygulanır satırın ürünleri değişir
+    expect(new Set(degisiklikler.map((d) => d.urunId))).toEqual(new Set(['y5', 's5']));
+    expect(plan.sayilar).toEqual({ uygulanir: 1, fiyatFarki: 1, belirsiz: 2, zaten: 1 });
+    // Uzaktan özeti uyarıyı taşır
+    expect(ikizOzetiTemiz({ aday: 1, plan, uygulama: null, geri: null })?.plan?.satirlar.find((s) => s.yerelId === 'y5')?.uyari).toBe(satir('y5').uyari);
+  });
+
+  it('Uzaktan özeti bayt bütçesine sığar: liste sondan kısalır, sayılar ve parmak izi aynı kalır', () => {
+    const urunler: IkizUrunu[] = [];
+    for (let i = 0; i < 120; i++) urunler.push(u(`y${i}`, `ÜRÜN ${i}`, null, 10000 + i), u(`s${i}`, `Ürün ${i}`, 'laffogato', 10000 + i, null, true));
+    const { plan } = ikizPlani(urunler, 1);
+    const ozet = { aday: 120, plan, uygulama: null, geri: null };
+    const kucuk = ikizOzetiniSigdir(ozet, 8 * 1024);
+    expect(new TextEncoder().encode(JSON.stringify(kucuk)).length).toBeLessThanOrEqual(8 * 1024);
+    expect(kucuk.plan!.satirlar.length).toBeLessThan(plan.satirlar.length);
+    expect(kucuk.plan!.satirlar.length + kucuk.plan!.kesilen).toBe(plan.satirlar.length + plan.kesilen);
+    expect(kucuk.plan).toMatchObject({ iz: plan.iz, sayilar: plan.sayilar });
+    expect(kucuk.plan!.satirlar).toEqual(plan.satirlar.slice(0, kucuk.plan!.satirlar.length));
+    // Sığan özete dokunulmaz
+    expect(ikizOzetiniSigdir(ozet, 1024 * 1024)).toBe(ozet);
+  });
+
   it('kaldırma yalnız yerel kopyası olan şubede: ikizi olmayan şubede siteli ürüne dokunulmaz', () => {
     const { plan, degisiklikler } = ikizPlani([u('s5', "L'Af Chocolate", 'laffogato', 22000), u('d', 'deneme 2', null, 25000, null, true)], 1);
     expect(degisiklikler).toEqual([]);
@@ -82,6 +140,10 @@ describe('eşleme kuralları (saf)', () => {
     expect(ikizOzetiTemiz({ aday: 2, plan: { at: 'x' }, uygulama: { at: 1 } })).toEqual({ aday: 2, plan: null, uygulama: null, geri: null });
     expect(komutDogrula('menu.ikiz', { islem: 'uygula' })).toEqual({ ok: true, tur: 'menu.ikiz', veri: { islem: 'uygula' } });
     expect(komutDogrula('menu.ikiz', { islem: 'sil' }).ok).toBe(false);
+    // Görülen listenin parmak izi (yalnız uygulamada taşınır)
+    expect(komutDogrula('menu.ikiz', { islem: 'uygula', iz: plan.iz })).toEqual({ ok: true, tur: 'menu.ikiz', veri: { islem: 'uygula', iz: plan.iz } });
+    expect(komutDogrula('menu.ikiz', { islem: 'dene', iz: plan.iz })).toEqual({ ok: true, tur: 'menu.ikiz', veri: { islem: 'dene' } });
+    expect(komutDogrula('menu.ikiz', { islem: 'uygula', iz: 'X;1' }).ok).toBe(false);
     expect(komutOzeti('menu.ikiz', { islem: 'geri' })).toBe('Yerel ikizler: geri al');
   });
 });
@@ -132,6 +194,16 @@ describe('kasada uygulama ve geri alma', () => {
     expect(JSON.stringify(client.db.select().from(client.schema.products).all())).toBe(once);
     // Uzaktan özeti: canlı aday (Americano, San Sebastian, Çay) ve kuru çalıştırmanın listesi
     expect(ikiz.ikizUzaktanOzeti()).toMatchObject({ aday: 3, plan: { sayilar: { uygulanir: 3 } }, uygulama: null });
+    // Bayt bütçesi küçükse liste kısalır, parmak izi aynı kalır; kasanın özeti bulutun sınırını aşmaz
+    const tam = ikiz.ikizUzaktanOzeti()!;
+    const dar = ikiz.ikizUzaktanOzeti(Date.now(), 900)!;
+    expect(dar.plan!.satirlar.length).toBeLessThan(tam.plan!.satirlar.length);
+    expect(dar.plan!.iz).toBe(tam.plan!.iz);
+    const { kontrolDurumu } = await import('../server/sync/kontrol');
+    const { KONTROL_DURUM_EN_COK } = await import('@shared/kontrol');
+    const ozet = kontrolDurumu();
+    expect(ozet.ikiz?.plan?.iz).toBe(tam.plan!.iz);
+    expect(Buffer.byteLength(JSON.stringify(ozet))).toBeLessThanOrEqual(KONTROL_DURUM_EN_COK);
   });
 
   it('geçiş raporu görünen yerel ikizi engel sayar', async () => {
@@ -156,8 +228,17 @@ describe('kasada uygulama ve geri alma', () => {
     expect(acikGun()).toBeUndefined();
   });
 
+  it('görülen liste kasadaki son kuru çalıştırmanın listesi değilse uygulanmaz', async () => {
+    const r = await h.call<{ code: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: 'abc123' });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe('plan_changed');
+    expect(urun(ids.yAmericano).hidden).toBe(false);
+    expect(await yedekler('ikiz-oncesi')).toHaveLength(0);
+  });
+
   it('gün kapalıyken yedekle uygular: yerel gizli, siteli görünür, Büyük boy kapalı; fiyatı farklı olana dokunmaz', async () => {
-    const r = await h.ok<{ mesaj: string; uygulama: { urun: number; lKapali: number } }>('patron', 'POST', '/sync/menu-ikiz/uygula');
+    const iz = ikiz.ikizUzaktanOzeti()!.plan!.iz;
+    const r = await h.ok<{ mesaj: string; uygulama: { urun: number; lKapali: number } }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz });
     expect(r.mesaj).toContain('Uygulandı');
     expect(await yedekler('ikiz-oncesi')).toHaveLength(1);
     expect(urun(ids.yAmericano).hidden).toBe(true);
