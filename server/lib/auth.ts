@@ -340,10 +340,13 @@ export const internalActors = new WeakMap<Request, AuthUser>();
  * değiştiremez (admin.ts "yalnız patron"), personele PIN verme denemeleri saatte 12 ile sınırlı ve çakışma uyarı
  * olarak kayda düşer (pinFree: patronun PIN'i taranamaz). Son patron, PIN tekilliği ve örnek PIN yasağı ikisinde de işler
  */
+/** Uzaktan yönetimin kimliği: personel tablosunda yok (ona bağlı sütunlara yazılmaz) */
+export const REMOTE_USER_ID = 'uzaktan';
+
 export function remoteActor(kim: string, rol: 'sahip' | 'yonetici' = 'sahip'): AuthUser {
   const who = kim === 'parola' ? 'parolalı giriş' : kim.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || 'bilinmeyen';
   return {
-    id: 'uzaktan',
+    id: REMOTE_USER_ID,
     name: `Uzaktan (${who})`,
     role: rol === 'sahip' ? 'patron' : 'mudur',
     color: '#245c43',

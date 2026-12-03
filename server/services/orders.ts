@@ -21,7 +21,7 @@ import { staleDayMessage } from '@shared/time';
 import { COMP_LABEL, compPermission } from '@shared/comp';
 import type { CompKind, CompPersonKind, OrderDTO, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
-import { type Actor, approverFor, can, need, needDirect } from '../lib/auth';
+import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '../lib/auth';
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
@@ -1814,7 +1814,9 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   }
   releasePortions(t, fx, actor.user.id, live.filter(notStarted));
   t.update(schema.orders)
-    .set({ status: 'iptal', cancelReason: reason.trim() || null, closedAt: now, closedBy: actor.user.id })
+    // Uzaktan gün sonunun iptali (UG1): kasada kişi yok, `closedBy` personel tablosuna bağlı, boş kalır; kim olduğu denetim
+    // kaydında ("Uzaktan (e-posta)"; `closeDay`'in kişisiz kapanışı gibi)
+    .set({ status: 'iptal', cancelReason: reason.trim() || null, closedAt: now, closedBy: actor.user.id === REMOTE_USER_ID ? null : actor.user.id })
     .where(eq(schema.orders.id, orderId))
     .run();
   const updated = recalc(t, orderId);
