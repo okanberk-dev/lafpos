@@ -8,6 +8,7 @@ import { getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { requireSiteLinked, siteBranch, siteSigned, unknownSiteListVersion, wrongSiteBranch } from './laffogato-link';
 import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
+import { boyKapali } from './menu-ikiz';
 import { SITE_ISTEMCI, TUKENDI_KASA } from '@shared/eski-adlar';
 
 /**
@@ -362,6 +363,15 @@ export function panelPrice(panel: PanelMenu | null, id: string): { price: number
 }
 
 /**
+ * Büyük boyu bu şubede kapalı ürün (MARINA-İKİZ, server/sync/menu-ikiz.ts `boyKapali`): sitenin L fiyatı yok sayılır,
+ * ürün tek boy kalır. Önizleme ve uygulama aynı kuralla (sahte "boy" ya da "diğer" değişikliği çıkmasın)
+ */
+function lKapaliysa<T extends { priceLargeMinor?: number | null }>(i: T, productId: string | undefined, kapali: ReadonlySet<string>): T {
+  return productId && kapali.has(productId) ? { ...i, priceLargeMinor: null } : i;
+}
+const lKapaliFiyat = (pp: { price: number; priceL: number | null } | null, productId: string, kapali: ReadonlySet<string>) => (pp && kapali.has(productId) ? { ...pp, priceL: null } : pp);
+
+/**
  * CDN'deki herkese açık liste bayat mı; bayatsa eksik kalemlerin kimlikleri (sıralı), değilse boş. Liste yalnız satıştaki
  * kalemleri verir ve CDN'de 2 dakikaya kadar eski kalabilir: panelde satışta olan bağlı kalem listede yok (sitede yeniden
  * açılan ürün) ya da panelde menüde ve satışta olan, kasada henüz olmayan kalem listede yok (sitede yeni açılan ürün;
@@ -399,10 +409,12 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
   const changes: MenuChange[] = [];
   const items = withPanelPrices(siteItems(menu), panel);
   const elsewhere = siteIdsOfOtherSources(t);
+  const kapali = boyKapali(t);
   const seen = new Set<string>();
-  for (const i of items) {
-    seen.add(i.id);
-    const p = byExt.get(i.id);
+  for (const i0 of items) {
+    seen.add(i0.id);
+    const p = byExt.get(i0.id);
+    const i = lKapaliysa(i0, p?.id, kapali);
     if (!p) {
       // Kalem başka kaynaktan bir üründe zaten var: yeni ürün değildir (applyMenu da açmaz). Bu şubenin menüsünde olmayan
       // kalem (CDN'deki eski liste) için de ürün açılmaz
@@ -433,7 +445,7 @@ export function previewMenu(t: Tx | DB, menu: SiteMenu, panelOrRule: PanelMenu |
     if (seen.has(p.extId!)) continue;
     // Herkese açık listede yok (Tükendi ya da CDN bayat) ama panelde fiyatı var: fiyat yine panelden (yeniden açılan ürün
     // eski fiyattan satılmasın)
-    const pp = panelPrice(panel, p.extId!);
+    const pp = lKapaliFiyat(panelPrice(panel, p.extId!), p.id, kapali);
     if (pp && pp.price !== p.price) changes.push({ kind: 'fiyat', productId: p.id, extId: p.extId!, name: p.name, detail: `${tl(p.price)} → ${tl(pp.price)}` });
     if (pp && (p.priceL ?? null) !== pp.priceL) {
       changes.push({ kind: 'boy', productId: p.id, extId: p.extId!, name: p.name, detail: `L: ${p.priceL ? tl(p.priceL) : 'yok'} → ${pp.priceL ? tl(pp.priceL) : 'yok'}` });
@@ -554,10 +566,14 @@ export function applyMenu(
   const seen = new Set<string>();
   const items = withPanelPrices(siteItems(menu), panel);
   const elsewhere = siteIdsOfOtherSources(t);
-  items.forEach((i, idx) => {
-    seen.add(i.id);
-    const categoryId = catIdByKey.get(i.categoryKey);
+  const kapali = boyKapali(t);
+  items.forEach((i0, idx) => {
+    seen.add(i0.id);
+    const categoryId = catIdByKey.get(i0.categoryKey);
     if (!categoryId) return;
+    const existing = t.select().from(schema.products).where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, i0.id))).get();
+    // Büyük boyu bu şubede kapalı ürüne L yazılmaz (MARINA-İKİZ)
+    const i = lKapaliysa(i0, existing?.id, kapali);
     const values = {
       categoryId,
       name: i.name,
@@ -572,7 +588,6 @@ export function applyMenu(
       syncedAt: now,
       updatedAt: now,
     };
-    const existing = t.select().from(schema.products).where(and(eq(schema.products.extSource, 'laffogato'), eq(schema.products.extId, i.id))).get();
     // Site kalemi başka kaynaktan bir üründe: ikizi açılmaz. Siteden gelen ürünün site kimliği kendi kimliğidir, her
     // eşitlemede yazılır (sütundan önce açılmış ürün de dolar); kimliği başka bir ürün taşıyorsa sütuna dokunulmaz
     const taken = elsewhere.has(i.id);
@@ -622,7 +637,7 @@ export function applyMenu(
   const local = t.select().from(schema.products).where(eq(schema.products.extSource, 'laffogato')).all();
   for (const p of local) {
     if (seen.has(p.extId!)) continue;
-    const pp = panelPrice(panel, p.extId!);
+    const pp = lKapaliFiyat(panelPrice(panel, p.extId!), p.id, kapali);
     const price = pp && (pp.price !== p.price || pp.priceL !== (p.priceL ?? null)) ? { price: pp.price, priceL: pp.priceL } : null;
     if (!decides(rule, p.extId!)) {
       if (price) t.update(schema.products).set({ ...price, updatedAt: now }).where(eq(schema.products.id, p.id)).run();
