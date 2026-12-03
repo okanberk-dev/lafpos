@@ -50,6 +50,11 @@ export interface SaleLine {
   /** Birleşen satırda ek parçası var (EXTRA SHOT, SYRUP, ALTERNATIF SÜT: içeceğin seçeneğinden gelen) */
   isAddon: boolean;
   /**
+   * POS-KİMLİK: Asil yönetim panelinin satış kalemi kimliği (panelden gelen ürünün `extId`'si, metin "184"). Kasada
+   * bilinmiyorsa (siteden ya da kasada açılmış ürün, ek parçası, hizmet) ya da birleşen parçalar farklı kalemlerdense null
+   */
+  saleItemId: string | null;
+  /**
    * Satılan parçaların dondurulan liste birim fiyatları (kuruş) → adet: ana parçada kalemin `basePrice`'ı (boyun liste
    * fiyatı, seçenek, indirim ve mutlu saat öncesi), ekte seçeneğin fiyatı. Fiyatın değiştiği günde birleşen satır iki
    * fiyat taşır (şube fiyatı; gövdede `lines[].listPrices`). Hizmet satırında boş
@@ -116,6 +121,41 @@ export function addonSiteIds(): Record<AddonKey, string | null> {
   return { extraShot: find('extraShot', /shot/), syrup: find('syrup', /şurup|syrup/), milk: find('milk', /süt/) };
 }
 
+/** Postgres `integer`'ın üst sınırı: panel bundan büyük kimliği okumaz (lafmaliyet src/lib/asilpos/day.ts) */
+const SALE_ITEM_ID_MAX = 2_147_483_647;
+/** Panelin satış kalemi kimliği metni: sıfırla başlamayan tam sayı */
+const SALE_ITEM_ID = /^[1-9]\d{0,9}$/;
+
+/**
+ * POS-KİMLİK: ürün kimliği → Asil yönetim panelinin satış kalemi kimliği (`sale_items.id`, metin). Yalnız panelden
+ * gelen ürün (`extSource = 'panel'`) bilir: `extId` panelin kalemidir. Siteden gelen ve kasada açılan ürünün kalemi
+ * kasada bilinmez, satırına kimlik yazılmaz (panel bugünkü gibi site kalemi ve ad ile bulur). Gönderim anındaki
+ * ürüne bakılır (adisyon kalemi ürünün kimliğini taşır; ürün silinmişse kimlik yok)
+ */
+export function panelSaleItemIds(): Map<string, string> {
+  const rows = db
+    .select({ id: schema.products.id, extId: schema.products.extId })
+    .from(schema.products)
+    .where(and(eq(schema.products.extSource, 'panel'), isNotNull(schema.products.extId)))
+    .all();
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const ext = r.extId?.trim() ?? '';
+    if (SALE_ITEM_ID.test(ext) && Number(ext) <= SALE_ITEM_ID_MAX) out.set(r.id, ext);
+  }
+  return out;
+}
+
+/** Satır parçalarının kimlikleri: eklerin site kalemleri ve panelden gelen ürünlerin satış kalemleri */
+export interface PartIds {
+  addon: Record<AddonKey, string | null>;
+  panel: ReadonlyMap<string, string>;
+}
+
+export function partIds(): PartIds {
+  return { addon: addonSiteIds(), panel: panelSaleItemIds() };
+}
+
 /**
  * Kalemin eklerinin reçete maliyeti (KDV hariç, kuruş; Raporlar › Ürünler ve patron panelinin brüt kârı). Gün sonunun
  * kuralıyla: ekler `addonsOf`, kimlik `addonSiteIds`, maliyet ekin M birim maliyeti × kalem adedi × ek adedi. Maliyeti
@@ -143,6 +183,8 @@ interface Part {
   isService: boolean;
   /** Ekin parçası (kalemin seçeneğinden ayrılan EXTRA SHOT, SYRUP, ALTERNATIF SÜT) */
   isAddon: boolean;
+  /** POS-KİMLİK: panelin satış kalemi (`panelSaleItemIds`); ek parçasında ve kimliği bilinmeyen üründe null */
+  saleItemId: string | null;
   /**
    * Parçanın dondurulan liste birim fiyatı (kuruş): ana parçada `basePrice`, ekte seçeneğin fiyatı. Hizmette (servis
    * ücreti, platform ücreti, karaoke odası: menü fiyatı değil, süreden ya da orandan hesaplanır) null
@@ -150,8 +192,14 @@ interface Part {
   listPrice: number | null;
 }
 
-/** Kalemin değerini ana ürün ve ekleri arasında liste fiyatları oranında böler (satışta ve ikramda aynı oran) */
-function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'qty'>, value: number, addonIds: Record<AddonKey, string | null>): Part[] {
+/**
+ * Kalemin değerini ana ürün ve ekleri arasında liste fiyatları oranında böler (satışta ve ikramda aynı oran).
+ * POS-KİMLİK (lafmaliyet docs/ASILPOS.md): ana parça panelin satış kalemini taşır; iki boylu üründe (kalem M ya da L
+ * satıldı) `slot` site bağı olmasa da yazılır, panel boyu bilmeden L satışını M'ye yazmasın. Hizmet satırına ve ek
+ * parçasına kimlik yazılmaz
+ */
+function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty'>, value: number, ids: PartIds): Part[] {
+  const addonIds = ids.addon;
   const addons = addonsOf(i.options);
   const weights = [i.unitPrice - addons.reduce((a, op) => a + op.price * op.qty, 0), ...addons.map((op) => op.price * op.qty)];
   const shares = allocate(value, weights);
@@ -159,8 +207,10 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
   const posName = soldPosName(i.posName, i.name, size, getSettings().posSizeSuffix);
   // Platform ücreti hizmettir (mal maliyeti yok, KDV hizmet oranıyla); ürünün işareti oda sayacı için bilerek kapalı
   const isService = i.isService || posNameKey(posName) === posNameKey(PLATFORM_FEE_POS_NAME);
+  const saleItemId = !isService && i.productId ? (ids.panel.get(i.productId) ?? null) : null;
+  const slot = posSlotOf(i.extProductId, size) ?? (saleItemId && size !== 'TEK' ? size : null);
   return [
-    { posName, siteMenuId: i.extProductId, slot: posSlotOf(i.extProductId, size), qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, listPrice: isService ? null : i.basePrice },
+    { posName, siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, listPrice: isService ? null : i.basePrice },
     ...addons.map((op, k) => ({
       posName: ADDON_NAMES[op.key],
       siteMenuId: addonIds[op.key],
@@ -169,6 +219,7 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
       value: shares[k + 1] ?? 0,
       isService: false,
       isAddon: true,
+      saleItemId: null,
       listPrice: op.price,
     })),
   ];
@@ -180,14 +231,17 @@ const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot'>) => `${posName
  * Satırları `posName|siteMenuId|slot` anahtarıyla toplar ve günde bir ada bir satır kuralını (lafmaliyet
  * `parsePosDay`) sağlar: aynı ad iki farklı kaleme / boya düşerse ikinciye boy eki, yine çakışırsa site kimliği
  * eklenir. Siteye bağlı satır kalemiyle eşleştiği için ad yalnız bağsız üründe önemlidir; bağsız satır adını korur.
+ * Panelin satış kalemi anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi farklıysa satır kimliksiz
+ * gider (panel bugünkü sırayla bulur)
  */
 function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; names: Map<string, string> } {
   const groups = new Map<string, SaleLine>();
   for (const p of parts) {
     const k = partKey(p);
     const cur = groups.get(k);
-    const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, listPrices: new Map<number, number>() };
+    const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, listPrices: new Map<number, number>() };
     if (!cur) groups.set(k, line);
+    else if (line.saleItemId !== p.saleItemId) line.saleItemId = null;
     line.qty += p.qty;
     line.revenue += p.value;
     line.gross += p.gross;
@@ -226,7 +280,7 @@ function closedPosOrders(dayIds: string[]) {
   return db.select().from(schema.orders).where(closedPosWhere(dayIds)).all();
 }
 
-function salesOf(dayIds: string[], addonIds = addonSiteIds()) {
+function salesOf(dayIds: string[], ids = partIds()) {
   const orders = closedPosOrders(dayIds);
   if (!orders.length) return { lines: [], names: new Map<string, string>() };
   // Kalemler alt sorguyla: adisyon kimlikleri bağlanmaz (SQLite bir sorguda en çok 32.766 değişken alır)
@@ -237,12 +291,12 @@ function salesOf(dayIds: string[], addonIds = addonSiteIds()) {
   for (const i of items) {
     if (i.voided || i.complimentary) continue;
     // Liste değeri aynı oranla bölünür (indirim öncesi): satırın liste − ciro farkı indirim payıdır
-    const gross = itemParts(i, i.qty * i.unitPrice, addonIds);
-    parts.push(...itemParts(i, totals.get(i.orderId)?.lineNet[i.id] ?? 0, addonIds).map((p, k) => ({ ...p, gross: gross[k]?.value ?? 0 })));
+    const gross = itemParts(i, i.qty * i.unitPrice, ids);
+    parts.push(...itemParts(i, totals.get(i.orderId)?.lineNet[i.id] ?? 0, ids).map((p, k) => ({ ...p, gross: gross[k]?.value ?? 0 })));
   }
   // Servis ücreti ayrı hizmet satırı, adedi servis ücretli adisyon sayısı
   for (const t of totals.values()) {
-    if (t.service > 0) parts.push({ posName: SERVICE_POS_NAME, siteMenuId: null, slot: null, qty: 1, value: t.service, gross: t.service, isService: true, isAddon: false, listPrice: null });
+    if (t.service > 0) parts.push({ posName: SERVICE_POS_NAME, siteMenuId: null, slot: null, qty: 1, value: t.service, gross: t.service, isService: true, isAddon: false, saleItemId: null, listPrice: null });
   }
   return mergeParts(parts);
 }
@@ -292,6 +346,14 @@ function listPricesOf(prices: Map<number, number>): { listPrices?: { price: numb
   if (!prices.size) return {};
   const kept = [...prices.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, LIST_PRICES_MAX);
   return { listPrices: kept.sort((a, b) => a[0] - b[0]).map(([price, qty]) => ({ price: toTL(price), qty })) };
+}
+
+/**
+ * POS-KİMLİK (`lines[]`, `ikram[]`, `iptal[]`): panelin satış kalemi kimliği yalnız biliniyorsa yazılır (metin); yoksa
+ * alan hiç gitmez (panel yok sayar; gövde büyümez). Eski panel alanı tanımaz, atar
+ */
+function saleItemField(id: string | null): { saleItemId?: string } {
+  return id ? { saleItemId: id } : {};
 }
 
 /** İkram türü: eski kayıtta boş = ikram */
@@ -394,8 +456,8 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
   if (!day) throw notFound('Gün');
   const summary = day.summary ?? computeSummary(db, day);
   const z = lafmaliyetZ(day, summary);
-  const addonIds = addonSiteIds();
-  const { lines, names } = salesOf([day.id], addonIds);
+  const ids = partIds();
+  const { lines, names } = salesOf([day.id], ids);
   // İkram: Z'nin `offRevenue`'u gibi yalnız kapanmış adisyonlardan (iptal edilen adisyonun ikramı tüketim değil);
   // içeceğin ekleri ayrı kayıt, menü değeri satıştaki oranla bölünür
   const closedIds = closedPosOrders([day.id]).map((o) => o.id);
@@ -542,13 +604,14 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       closeNote: cap(day.note?.trim() || null),
       ...methodCountsOf(day.cashCounts, methods),
     },
-    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: toTL(l.revenue), gross: toTL(l.gross), isService: l.isService, isAddon: l.isAddon, ...listPricesOf(l.listPrices) })),
+    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: toTL(l.revenue), gross: toTL(l.gross), isService: l.isService, isAddon: l.isAddon, ...saleItemField(l.saleItemId), ...listPricesOf(l.listPrices) })),
     ikram: comps.flatMap((i) =>
-      itemParts(i, i.qty * i.unitPrice, addonIds).map((p) => ({
+      itemParts(i, i.qty * i.unitPrice, ids).map((p) => ({
         // Satış satırı yeniden adlandırıldıysa (aynı ad iki kaleme düştü) ikram da aynı adı taşır
         posName: names.get(partKey(p)) ?? p.posName,
         siteMenuId: p.siteMenuId,
         slot: p.slot,
+        ...saleItemField(p.saleItemId),
         qty: p.qty,
         menuValue: toTL(p.value),
         // Ödenmez ve zayi nedenin başında da yazılır (`kind`'ı bilmeyen eski lafmaliyet buradan okur); önekiyle en çok
@@ -569,10 +632,11 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // (`İade: `) `refunds[]`'ta da görünür
     iptal: voids
       .flatMap((i) =>
-        itemParts(i, i.qty * i.unitPrice, addonIds).map((p) => ({
+        itemParts(i, i.qty * i.unitPrice, ids).map((p) => ({
           posName: names.get(partKey(p)) ?? p.posName,
           siteMenuId: p.siteMenuId,
           slot: p.slot,
+          ...saleItemField(p.saleItemId),
           qty: p.qty,
           listValue: toTL(p.value),
           prepared: i.startedAt != null || i.readyAt != null,
@@ -594,7 +658,7 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     shiftCounts: shiftCountsOf(db, day.id)
       .slice(0, SHIFT_MAX)
       .map((s) => ({ at: new Date(s.createdAt).toISOString(), counted: toTL(s.counted), expected: toTL(s.expected), diff: toTL(s.diff), confirmed: s.confirmed })),
-    discountLines: discountLinesOf(day.id, names, addonIds),
+    discountLines: discountLinesOf(day.id, names, ids),
     // O gün çalışanların lafmaliyet personel kimlikleri (§4.8): yalnız en az bir kullanıcı bağlıyken; ad gitmez.
     // Gönderirken güncel bağlantıdan yeniden çözülür (finalBody)
     ...workedStaffField(day),
@@ -736,7 +800,7 @@ function collectionsOf(dayId: string, methods: Map<string, MethodRow>) {
  * İndirimler satır satır (kapanmış kasa adisyonları; Z'nin `discounts`'uyla aynı kapsam, toplamı ona eşit): adisyon
  * indirimi türüyle (yüzde ya da tutar) ve kalem indirimi (tutar olarak saklanır), nedeniyle. İndirimi yapan gitmez
  */
-function discountLinesOf(dayId: string, names: Map<string, string>, addonIds: Record<AddonKey, string | null>) {
+function discountLinesOf(dayId: string, names: Map<string, string>, ids: PartIds) {
   const orders = closedPosOrders([dayId]).sort((a, b) => a.no - b.no || a.id.localeCompare(b.id));
   if (!orders.length) return [];
   const saleIds = db.select({ id: schema.orders.id }).from(schema.orders).where(closedPosWhere([dayId]));
@@ -755,7 +819,7 @@ function discountLinesOf(dayId: string, names: Map<string, string>, addonIds: Re
     }
     for (const i of discounted) {
       if (i.orderId !== o.id) continue;
-      const main = itemParts(i, 0, addonIds)[0]!;
+      const main = itemParts(i, 0, ids)[0]!;
       out.push({ scope: 'item', posName: names.get(partKey(main)) ?? main.posName, type: 'amount', value: toTL(i.discount), amount: toTL(Math.min(i.discount, i.qty * i.unitPrice)), reason: cap(i.discountReason) });
     }
   }

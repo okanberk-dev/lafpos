@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.16.0 (3 Aralık 2026)
+
+- Gün sonunda Asil yönetim paneline giden satış, ikram ve iptal satırları, panelden gelen ürünün paneldeki kimliğini de
+  taşıyor: panel satışı ürünün adına bakmadan doğru ürüne (ve doğru boya) yazar, ürünün adı değişse ya da yeni açılsa da
+  satır "Eşleşmedi"ye düşmez. Siteden gelen ve kasada açılan ürünlerde bugünkü gibi devam eder.
+
 ## 0.15.1 (3 Aralık 2026)
 
 - Yemek kartı: Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan kartın altında (cihazın uygulama listesi

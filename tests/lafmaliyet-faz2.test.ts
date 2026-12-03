@@ -14,9 +14,9 @@ import { type Harness, startApp } from './harness';
  * gönderimden sonra kilitlenir.
  */
 
-interface Line { posName: string; siteMenuId: string | null; slot: string | null; qty: number; revenue: number; gross: number; isService: boolean; isAddon: boolean }
-interface Ikram { posName: string; qty: number; menuValue: number; reason: string | null; kind: string; personKind: string | null }
-interface Iptal { posName: string; siteMenuId: string | null; slot: string | null; qty: number; listValue: number; prepared: boolean; reason: string | null; refund: boolean }
+interface Line { posName: string; siteMenuId: string | null; slot: string | null; qty: number; revenue: number; gross: number; isService: boolean; isAddon: boolean; saleItemId?: string | null }
+interface Ikram { posName: string; siteMenuId?: string | null; slot?: string | null; saleItemId?: string | null; qty: number; menuValue: number; reason: string | null; kind: string; personKind: string | null }
+interface Iptal { posName: string; siteMenuId: string | null; slot: string | null; saleItemId?: string | null; qty: number; listValue: number; prepared: boolean; reason: string | null; refund: boolean }
 interface Refund { amount: number; zField: string; name: string; channel: string | null; reason: string | null }
 interface Payload {
   revision: number;
@@ -430,6 +430,74 @@ describe('neden sınırı', () => {
     for (const r of reasons) expect(r!.length).toBeLessThanOrEqual(200);
     expect(p.ikram.map((i) => i.reason!.slice(0, 9))).toEqual(expect.arrayContaining(['Ödenmez: ', 'Zayi: xxx']));
     await retire(dayId);
+  });
+});
+
+describe('POS-KİMLİK: panelin satış kalemi kimliği', () => {
+  let p: Payload;
+  type Saved = { id: string; extSource: string | null; extId: string | null; siteMenuId: string | null; posName: string | null };
+  let saved: Saved[] = [];
+  beforeAll(async () => {
+    const m = await mods();
+    const P = m.schema.products;
+    // Mocha: panelden, siteye bağsız, iki boylu (184). Cappuccino: panelden ve siteye bağlı (`panel` kipi, 185). Su ve
+    // San Sebastian: panelden, tek boylu, aynı POS adıyla (186, 187). Latte siteden: kimliği kasada bilinmez
+    const set = (name: string, v: Partial<Saved>) => {
+      const id = product(name).id;
+      const row = m.db.select().from(P).where(m.eq(P.id, id)).get()!;
+      saved.push({ id, extSource: row.extSource, extId: row.extId, siteMenuId: row.siteMenuId, posName: row.posName });
+      m.db.update(P).set(v as never).where(m.eq(P.id, id)).run();
+    };
+    set('Mocha', { extSource: 'panel', extId: '184', siteMenuId: null });
+    set('Cappuccino', { extSource: 'panel', extId: '185' });
+    set('Su', { extSource: 'panel', extId: '186', siteMenuId: null });
+    set('San Sebastian', { extSource: 'panel', extId: '187', siteMenuId: null, posName: 'SU' });
+    const dayId = await openDay();
+    let a = await sell([
+      { name: 'Mocha', size: 'M', options: [{ itemId: option('extraShot', 'extraShot').id, qty: 1 }] },
+      { name: 'Mocha', size: 'L' },
+      { name: 'Mocha', size: 'L' },
+      { name: 'Cappuccino', size: 'L' },
+      { name: 'Latte', size: 'M' },
+      { name: 'Su' },
+      { name: 'San Sebastian' },
+    ]);
+    const mochaL = a.items.filter((i) => i.name === 'Mocha' && i.size === 'L');
+    a = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${a.id}/items/${mochaL[0]!.id}/comp`, { reason: 'Müdavim' });
+    a = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${a.id}/items/${mochaL[1]!.id}/void`, { reason: 'Vazgeçti' });
+    await pay(a, 'Nakit');
+    await close(null);
+    p = await payload(dayId);
+    await retire(dayId);
+  });
+  afterAll(async () => {
+    const m = await mods();
+    for (const { id, ...v } of saved) m.db.update(m.schema.products).set(v as never).where(m.eq(m.schema.products.id, id)).run();
+    saved = [];
+  });
+
+  it('panelden gelen ürünün satırı kalemin kimliğini taşır; iki boylu bağsız üründe boy yazılır', () => {
+    const line = (name: string) => p.lines.find((l) => l.posName === name)!;
+    expect(line('MOCHA MEDIUM')).toMatchObject({ siteMenuId: null, slot: 'M', saleItemId: '184' });
+    expect(line('CAPPUCCİNO LARGE')).toMatchObject({ siteMenuId: expect.any(String), slot: 'L', saleItemId: '185' });
+    // Siteden gelen ürünün panel kalemi kasada bilinmez
+    expect(line('LATTE MEDIUM')).toMatchObject({ slot: 'M' });
+    expect(line('LATTE MEDIUM')).not.toHaveProperty('saleItemId');
+    // Ek parçasına ana kalemin kimliği yazılmaz
+    expect(line('EXTRA SHOT')).toMatchObject({ isAddon: true });
+    expect(line('EXTRA SHOT')).not.toHaveProperty('saleItemId');
+    // Farklı kalemlerden aynı adla birleşen satır kimliksiz (ad ve boy değişmez)
+    expect(line('SU')).toMatchObject({ qty: 2, slot: null });
+    expect(line('SU')).not.toHaveProperty('saleItemId');
+    // Kimlik bilinmiyorsa alan hiç gitmez (null yazılmaz); bilinen kimlik metin
+    expect(p.lines.every((l) => !('saleItemId' in l) || (typeof l.saleItemId === 'string' && /^[1-9]\d*$/.test(l.saleItemId)))).toBe(true);
+  });
+
+  it('ikram ve iptal satırı da kalemin kimliğini ve boyunu taşır', () => {
+    expect(p.ikram.find((i) => i.posName === 'MOCHA LARGE')).toMatchObject({ slot: 'L', saleItemId: '184' });
+    expect(p.iptal.find((i) => i.posName === 'MOCHA LARGE')).toMatchObject({ slot: 'L', saleItemId: '184' });
+    // Ek parçasının ikram ya da iptal satırı da kimliksiz
+    expect([...p.ikram, ...p.iptal].filter((i) => i.posName === 'EXTRA SHOT').every((i) => !('saleItemId' in i))).toBe(true);
   });
 });
 

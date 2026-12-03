@@ -1006,6 +1006,15 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   çoksa en çok satılan 20'si, eşitlikte ucuzu); hizmet satırında (servis ücreti, platform ücreti, karaoke odası: menü
   fiyatı değil) alan yok. Ad ve kişi yok. Mutlu saat yokken ana satırda `Σ price × qty = gross`. Eski lafmaliyet alanı
   okumaz (bilinmeyen alan atılır).
+- `lines[].saleItemId`, `ikram[].saleItemId`, `iptal[].saleItemId` (POS-KİMLİK, 3 Aralık 2026; yalnız ekleme): Asil
+  yönetim panelinin satış kalemi kimliği, metin (`"184"`; panelin menü ucunda `items[].id`, kasada panelden gelen ürünün
+  `extId`'si). Panel ürünü önce bununla ve `slot`'la bulur (lafmaliyet docs/ASILPOS.md › POS-KİMLİK), ad değişse de
+  satır "Eşleşmedi"ye düşmez. Yalnız panelden gelen ürünün (`extSource = 'panel'`) satırında; siteden gelen ve kasada
+  açılan üründe kalem kasada bilinmez, alan **hiç yazılmaz** (null da değil; gövde büyümez). Gönderim anındaki ürüne
+  bakılır (`panelSaleItemIds`). Kurallar: (1) iki boylu üründe (kalem M ya da L satıldı) `slot` site bağı olmasa da
+  yazılır; tek boylu bağsız üründe `slot` `null` kalır. (2) Ek parçasına (EXTRA SHOT, SYRUP, ALTERNATİF SÜT) ve hizmet
+  satırına kimlik yazılmaz. (3) Kimlik satır anahtarına girmez: aynı adla birleşen parçalar farklı kalemlerden (ya da
+  kimliksiz parçayla) geliyorsa birleşen satıra yazılmaz. Eski lafmaliyet alanı okumaz (bilinmeyen alan atılır).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
   (kayıtlı müşteri musteri; kullanıcı rolü patron ise patron, öteki kullanıcı personel), kişisiz ödenmezde ve
