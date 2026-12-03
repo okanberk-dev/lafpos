@@ -708,11 +708,12 @@ KARAOKE ODASI;3;3.000,00
   eki olmadan saklanmış eski iki boylu kalem (`LATTE`) satılan boyun ekini alır (`LATTE LARGE`), M ve L birleşmez.
   lafmaliyet I/İ ve büyük/küçük harf farkını yok saydığı için ModPOS'tan öğrenilmiş `pos_mappings` kayıtları
   çalışmaya devam eder; tutmayan ad bir kez eşlenir.
-- **Satır anahtarı `posName | siteMenuId | slot`** (ad harf farkı gözetmeden). lafmaliyet bir günde bir ada bir
+- **Satır anahtarı `posName | siteMenuId | slot`** (ad harf farkı gözetmeden; `slot` yalnız siteye bağlı satırda
+  anahtara girer: POS-KİMLİK'in panelden gelen bağsız iki boylu üründe yazdığı boy anahtara girmez). lafmaliyet bir günde bir ada bir
   satır ister; aynı ad iki ayrı kaleme ya da boya düşerse ikincisine boy eki, yine çakışırsa site kimliği eklenir
   (`KAHVE MEDIUM (mnu-0006)`). Siteye bağlı satır `siteMenuId + slot` ile eşleştiği için ad yalnız bağsız (yerel)
   üründe önemlidir; bağsız satır adını korur. Aynı adı taşıyan iki yerel ürün tek satırda toplanır (ModPOS'taki
-  gibi). Yönetim, başka bir ürünün ya da boyun adını taşıyacak `posName`'i 409 `pos_name_taken` ile reddeder.
+  gibi; panelden gelen bağsız ürün de yerel sayılır, kasada açılmış aynı adlı ürünle birleşir). Yönetim, başka bir ürünün ya da boyun adını taşıyacak `posName`'i 409 `pos_name_taken` ile reddeder.
 - İkram ve iptal satırları listeye girmez (ciro değil); online ödenmiş siparişler girmez.
 - Karaoke gibi `isService` ürünler aynı listede çıkar; lafmaliyet bunları HİZMET olarak eşler. Paket platformunun
   teslimat ya da ambalaj ücreti (`PLATFORM ÜCRETİ`, gizli ürün; oda sayacı karışmasın diye ürünü hizmet işaretsiz)
@@ -1010,11 +1011,14 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   yönetim panelinin satış kalemi kimliği, metin (`"184"`; panelin menü ucunda `items[].id`, kasada panelden gelen ürünün
   `extId`'si). Panel ürünü önce bununla ve `slot`'la bulur (lafmaliyet docs/ASILPOS.md › POS-KİMLİK), ad değişse de
   satır "Eşleşmedi"ye düşmez. Yalnız panelden gelen ürünün (`extSource = 'panel'`) satırında; siteden gelen ve kasada
-  açılan üründe kalem kasada bilinmez, alan **hiç yazılmaz** (null da değil; gövde büyümez). Gönderim anındaki ürüne
-  bakılır (`panelSaleItemIds`). Kurallar: (1) iki boylu üründe (kalem M ya da L satıldı) `slot` site bağı olmasa da
+  açılan üründe kalem kasada bilinmez, alan **hiç yazılmaz** (null da değil; gövde büyümez). Kimlik paketin kurulduğu
+  anda (gün kapanışı ya da "Gönder") ürünün o anki kaydından çözülür (`panelSaleItemIds`) ve giden kutusunda saklanır;
+  gönderimde yeniden çözülmez (çevrimdışı bekleyen gün arada panele bağlanırsa o gün kimliksiz gider, panel adla bulur). Kurallar: (1) iki boylu üründe (kalem M ya da L satıldı) `slot` site bağı olmasa da
   yazılır; tek boylu bağsız üründe `slot` `null` kalır. (2) Ek parçasına (EXTRA SHOT, SYRUP, ALTERNATİF SÜT) ve hizmet
-  satırına kimlik yazılmaz. (3) Kimlik satır anahtarına girmez: aynı adla birleşen parçalar farklı kalemlerden (ya da
-  kimliksiz parçayla) geliyorsa birleşen satıra yazılmaz. Eski lafmaliyet alanı okumaz (bilinmeyen alan atılır).
+  satırına kimlik yazılmaz. (3) Kimlik ve bağsız satırın boyu satır anahtarına girmez (satır bölünmez, ad değişmez):
+  aynı adla birleşen parçalar farklı kalemlerden (ya da kimliksiz parçayla) ya da farklı boylardan geliyorsa birleşen
+  satıra kimlik yazılmaz, boyu `null` olur (ör. panelden gelen bağsız "Mocha" ile kasada açılmış "Mocha" aynı gün M
+  satılırsa tek `MOCHA MEDIUM` satırı, kimliksiz ve boysuz; ikram ve iptal kaydı kendi kimliğini ve boyunu taşır). Eski lafmaliyet alanı okumaz (bilinmeyen alan atılır).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
   (kayıtlı müşteri musteri; kullanıcı rolü patron ise patron, öteki kullanıcı personel), kişisiz ödenmezde ve

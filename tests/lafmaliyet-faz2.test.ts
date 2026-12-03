@@ -501,6 +501,63 @@ describe('POS-KİMLİK: panelin satış kalemi kimliği', () => {
   });
 });
 
+describe('POS-KİMLİK: aynı POS adlı panel ve yerel ürün', () => {
+  let p: Payload;
+  type Saved = { id: string; extSource: string | null; extId: string | null; siteMenuId: string | null; posName: string | null };
+  let saved: Saved[] = [];
+  beforeAll(async () => {
+    const m = await mods();
+    const P = m.schema.products;
+    // Mocha panelden, siteye bağsız, iki boylu (184); Latte kasada açılmış, iki boylu, aynı POS adıyla (MOCHA). Bağsız
+    // iki ürün bugünkü gibi boy başına tek satırda toplanır: satır bölünmez, ad değişmez ("(yerel)" eki yok)
+    const set = (name: string, v: Partial<Saved>) => {
+      const id = product(name).id;
+      const row = m.db.select().from(P).where(m.eq(P.id, id)).get()!;
+      saved.push({ id, extSource: row.extSource, extId: row.extId, siteMenuId: row.siteMenuId, posName: row.posName });
+      m.db.update(P).set(v as never).where(m.eq(P.id, id)).run();
+    };
+    set('Mocha', { extSource: 'panel', extId: '184', siteMenuId: null, posName: 'MOCHA' });
+    set('Latte', { extSource: null, extId: null, siteMenuId: null, posName: 'MOCHA' });
+    const dayId = await openDay();
+    let a = await sell([
+      { name: 'Latte', size: 'M' },
+      { name: 'Mocha', size: 'M' },
+      { name: 'Mocha', size: 'L' },
+      { name: 'Latte', size: 'L' },
+      { name: 'Latte', size: 'L' },
+      { name: 'Mocha', size: 'L' },
+    ]);
+    const latteL = a.items.filter((i) => i.name === 'Latte' && i.size === 'L');
+    const mochaL = a.items.filter((i) => i.name === 'Mocha' && i.size === 'L');
+    a = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${a.id}/items/${latteL[0]!.id}/comp`, { reason: 'Müdavim' });
+    a = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${a.id}/items/${mochaL[0]!.id}/void`, { reason: 'Vazgeçti' });
+    await pay(a, 'Nakit');
+    await close(null);
+    p = await payload(dayId);
+    await retire(dayId);
+  });
+  afterAll(async () => {
+    const m = await mods();
+    for (const { id, ...v } of saved) m.db.update(m.schema.products).set(v as never).where(m.eq(m.schema.products.id, id)).run();
+    saved = [];
+  });
+
+  it('M ve L satışı boy başına tek satır: kimliksiz, boysuz, adı değişmez', () => {
+    const mocha = p.lines.filter((l) => /^MOCHA/.test(l.posName));
+    expect(mocha.map((l) => l.posName).sort()).toEqual(['MOCHA LARGE', 'MOCHA MEDIUM']);
+    expect(mocha.find((l) => l.posName === 'MOCHA MEDIUM')).toMatchObject({ siteMenuId: null, slot: null, qty: 2 });
+    expect(mocha.find((l) => l.posName === 'MOCHA LARGE')).toMatchObject({ siteMenuId: null, slot: null, qty: 2 });
+    expect(mocha.every((l) => !('saleItemId' in l))).toBe(true);
+  });
+
+  it('ikram ve iptal satırın adını korur, kendi kimliğini ve boyunu taşır', () => {
+    expect(p.ikram.filter((i) => /^MOCHA/.test(i.posName)).map((i) => i.posName)).toEqual(['MOCHA LARGE']);
+    expect(p.ikram.find((i) => i.posName === 'MOCHA LARGE')).not.toHaveProperty('saleItemId');
+    expect(p.iptal.filter((i) => /^MOCHA/.test(i.posName)).map((i) => i.posName)).toEqual(['MOCHA LARGE']);
+    expect(p.iptal.find((i) => i.posName === 'MOCHA LARGE')).toMatchObject({ slot: 'L', saleItemId: '184' });
+  });
+});
+
 describe('eski Z', () => {
   it('ödenmez, zayi ve yazarkasadan geçmeyen olmayan saklı Z yine geçerli gövde verir', async () => {
     const m = await mods();

@@ -7,8 +7,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.16.0 (3 Aralık 2026)
 
 - Gün sonunda Asil yönetim paneline giden satış, ikram ve iptal satırları, panelden gelen ürünün paneldeki kimliğini de
-  taşıyor: panel satışı ürünün adına bakmadan doğru ürüne (ve doğru boya) yazar, ürünün adı değişse ya da yeni açılsa da
-  satır "Eşleşmedi"ye düşmez. Siteden gelen ve kasada açılan ürünlerde bugünkü gibi devam eder.
+  taşıyor. Asil yönetim panelinin yeni sürümüyle panel satışı ürünün adına bakmadan doğru ürüne (ve doğru boya) yazar,
+  ürünün adı değişse de satır "Eşleşmedi"ye düşmez; panelin bugünkü sürümü bu bilgiyi kullanmaz, satışlar bugünkü gibi
+  eşleşir. Siteden gelen ve kasada açılan ürünlerde bugünkü gibi devam eder.
 
 ## 0.15.1 (3 Aralık 2026)
 

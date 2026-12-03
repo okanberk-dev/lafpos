@@ -129,8 +129,10 @@ const SALE_ITEM_ID = /^[1-9]\d{0,9}$/;
 /**
  * POS-KİMLİK: ürün kimliği → Asil yönetim panelinin satış kalemi kimliği (`sale_items.id`, metin). Yalnız panelden
  * gelen ürün (`extSource = 'panel'`) bilir: `extId` panelin kalemidir. Siteden gelen ve kasada açılan ürünün kalemi
- * kasada bilinmez, satırına kimlik yazılmaz (panel bugünkü gibi site kalemi ve ad ile bulur). Gönderim anındaki
- * ürüne bakılır (adisyon kalemi ürünün kimliğini taşır; ürün silinmişse kimlik yok)
+ * kasada bilinmez, satırına kimlik yazılmaz (panel bugünkü gibi site kalemi ve ad ile bulur). Kimlik paketin kurulduğu
+ * anda (gün kapanışı ya da "Gönder": `buildDayPayload`) ürünün o anki kaydından çözülür ve giden kutusunda saklanır;
+ * gönderimde yeniden çözülmez (çevrimdışı bekleyen gün arada panele bağlanırsa kimlik gitmez, panel adla bulur). Adisyon
+ * kalemi ürünün kimliğini taşır; ürün silinmişse kimlik yok
  */
 export function panelSaleItemIds(): Map<string, string> {
   const rows = db
@@ -225,14 +227,22 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
   ];
 }
 
-const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot'>) => `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.slot ?? ''}`;
+/**
+ * Satır anahtarı `posName|siteMenuId|slot`; boy yalnız siteye bağlı parçada anahtara girer (`posSlotOf`). POS-KİMLİK'in
+ * bağsız iki boylu üründe yazdığı `slot` anahtara girmez: aynı adı taşıyan bağsız ürünler (panelden gelen ve kasada
+ * açılan) bugünkü gibi tek satırda toplanır, satır bölünmez, ad değişmez
+ */
+const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot'>) => `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}`;
+
+/** Sıralamada boy: M, L, boysuz (tutarlı karşılaştırma için) */
+const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
 
 /**
  * Satırları `posName|siteMenuId|slot` anahtarıyla toplar ve günde bir ada bir satır kuralını (lafmaliyet
  * `parsePosDay`) sağlar: aynı ad iki farklı kaleme / boya düşerse ikinciye boy eki, yine çakışırsa site kimliği
  * eklenir. Siteye bağlı satır kalemiyle eşleştiği için ad yalnız bağsız üründe önemlidir; bağsız satır adını korur.
- * Panelin satış kalemi anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi farklıysa satır kimliksiz
- * gider (panel bugünkü sırayla bulur)
+ * Panelin satış kalemi ve bağsız parçanın boyu anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi
+ * ya da boyu farklıysa satır kimliksiz ve boysuz gider (panel bugünkü sırayla, adla bulur)
  */
 function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; names: Map<string, string> } {
   const groups = new Map<string, SaleLine>();
@@ -241,7 +251,14 @@ function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; n
     const cur = groups.get(k);
     const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, listPrices: new Map<number, number>() };
     if (!cur) groups.set(k, line);
-    else if (line.saleItemId !== p.saleItemId) line.saleItemId = null;
+    else {
+      if (line.saleItemId !== p.saleItemId) line.saleItemId = null;
+      // Bağsız satırda boy anahtara girmez: boyu farklı parçalar birleşirse satır boysuz ve kimliksiz gider (eski davranış)
+      if (line.slot !== p.slot) {
+        line.slot = null;
+        line.saleItemId = null;
+      }
+    }
     line.qty += p.qty;
     line.revenue += p.value;
     line.gross += p.gross;
@@ -251,7 +268,7 @@ function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; n
   const suffix = getSettings().posSizeSuffix;
   const rank = (l: SaleLine) => (l.siteMenuId ? 1 : 0);
   const ordered = [...groups.entries()].sort(
-    ([, a], [, b]) => rank(a) - rank(b) || (a.siteMenuId ?? '').localeCompare(b.siteMenuId ?? '') || (a.slot === b.slot ? 0 : a.slot === 'M' ? -1 : 1),
+    ([, a], [, b]) => rank(a) - rank(b) || (a.siteMenuId ?? '').localeCompare(b.siteMenuId ?? '') || slotRank(a.slot) - slotRank(b.slot),
   );
   const reserved = new Set(ordered.map(([, l]) => posNameKey(l.posName)));
   const used = new Set<string>();
