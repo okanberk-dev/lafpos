@@ -453,6 +453,18 @@ describe('akış (sahte köprü)', () => {
     expect(wrong.status).toBe(400);
     expect(wrong.json.code).toBe('okc_meal_method');
     expect(wrong.json.error).toContain('yemek kartı türü değil');
+    // Kapatılmış yemek kartı türü (eskimiş ekran): ödeme ucundaki gibi reddedilir
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const yemek = methods().find((m) => m.kind === 'yemek')!;
+    db.update(schema.paymentMethods).set({ active: false }).where(eq(schema.paymentMethods.id, yemek.id)).run();
+    try {
+      const kapali = await send({ odeme: 'yemek', methodId: yemek.id });
+      expect(kapali.status).toBe(400);
+      expect(kapali.json.error).toContain('kapatılmış');
+    } finally {
+      db.update(schema.paymentMethods).set({ active: true }).where(eq(schema.paymentMethods.id, yemek.id)).run();
+    }
     expect(fake.baskets.length).toBe(before);
     expect(await h.ok<unknown[]>('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).toEqual([]);
     // Nakit ve kartta kimlik zorunlu değil (bugünkü gibi): ödeme türsüz gider

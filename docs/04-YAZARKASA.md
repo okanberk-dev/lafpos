@@ -802,7 +802,7 @@ kartta kimlik zorunlu değildir.
 **Bölünmüş ödeme (nakit ya da kart payı + yemek kartı payı):** pay kalem seçerek bölünür; nakit ya da kart payı AsilPOS'ta
 alınır. Yemek kartı POS'tan alınıyorsa cihaza yalnız yemek kartı payının kalemleri ve tutarı gider (Token kabloluda tek
 `type: 7` kalemi, Pavo'da `Mediator`); nakit alınan kalem ikinci kez gitmez. Telefondan alınıyorsa cihaza hiçbir şey gitmez
-(Token'da kartın uygulaması cihazda yüklüyse; yüklü değilse yalnız yemek kartı payı bilgi fişi olarak gider), yemek kartı payı
+(Token'da sunucu `externalMealPlan` ile gönder diyorsa, §10; demiyorsa yalnız yemek kartı payı bilgi fişi olarak gider), yemek kartı payı
 da AsilPOS'a yazılır. Hesabın bütünü kısmi tutarla bölünürse cihaza gitmez (`deviceRoute`).
 
 **Z, raporlar ve lafmaliyet:** ödeme her iki yolda da yemek kartı türüne ve Z'nin yemek kartı alanına (`meal_card`)

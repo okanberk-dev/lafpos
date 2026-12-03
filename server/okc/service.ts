@@ -204,6 +204,8 @@ function mealMethodOf(opts: { odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: str
   const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get();
   if (!m) throw bad(`Seçilen yemek kartı ödeme türü bulunamadı. ${hint}`, 'okc_meal_method');
   if (m.kind !== 'yemek') throw bad(`${m.name} yemek kartı türü değil. ${hint}`, 'okc_meal_method');
+  // Kapatılmış tür ödeme ucunda da reddedilir (services/orders.ts): eskimiş ekran kapatılan kartla gönderemesin
+  if (!m.active) throw bad(`${m.name} ödeme türü kapatılmış. ${hint}`, 'okc_meal_method');
   return m;
 }
 

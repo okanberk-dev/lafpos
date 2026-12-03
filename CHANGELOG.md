@@ -6,10 +6,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.15.1 (3 Aralık 2026)
 
-- Yemek kartı: Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan her kartın altında artık kartın cihaza
-  nasıl gideceği yazıyor; şirketi bilinmeyen ya da uygulaması cihazda olmayan kart önceden kırmızıyla uyarılıyor.
-- Yazarkasaya yemek kartı gönderilirken hangi kart olduğu eksikse ya da kart tanınmıyorsa istek artık anlaşılır bir iletiyle
-  reddediliyor; telefondan alınan bir kart yanlışlıkla cihazda uygulama açmıyor.
+- Yemek kartı: Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan kartın altında (cihazın uygulama listesi
+  okunduysa) kartın cihaza nasıl gideceği yazıyor; şirketi bilinmeyen ya da uygulaması cihazda olmayan kart önceden uyarılıyor.
+- Yazarkasaya yemek kartı gönderilirken kart eksik, tanınmıyor ya da kapatılmışsa istek anlaşılır bir iletiyle reddediliyor.
 
 ## 0.15.0 (3 Aralık 2026)
 
