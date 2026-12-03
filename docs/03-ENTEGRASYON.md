@@ -1729,6 +1729,20 @@ bağlantısı kurulmamış kasa "açık ya da bilinmiyor": davranış değişmez
 hiç gelmeyen yanıtta (HTTP hatası, ağ yok) son değer kalır; panel bağlantısı kaldırılırsa (adres, anahtar ya da şube yok) saklanan değer yok sayılır. Değer değişince açık ekranlar yenilensin diye bir
 `site.call.done` (masasız) yayılır. Yeni istek yok (AGENTS.md kural 6): var olan bağlantı sorusunun yanıtı okunur.
 
+**Kimlik (`kimlik`, 3 Aralık 2026, TUT-1, kasa 0.14.0).** Aynı yanıtın isteğe bağlı `kimlik: { isletme, adres, telefon,
+fisUst, fisAlt }` alanı (yalnız ekleme; hepsi metin, her biri isteğe bağlı) şubenin Asil yönetim panelindeki kaydından
+işletme adını, adresi, telefonu, fiş üstünü ve fiş altını taşır: Tuzla ve Marina'nın adı ve adresi tek yerden
+(`server/sync/panel-kimlik.ts`). Kasa geçerli yanıtta saklar (`sync_state` `panel.kimlik`) ve değerleri yerel ayarın
+(Yönetim › Ayarlar › İşletme ve fiş) **üstüne bindirir**; yerel değer silinmez. Gün kapanışını beklemez (yalnız fişte,
+başlıkta ve bildirimde görünen yazı). Boş ya da metin olmayan alan "panel bilmiyor" sayılır, yerel değer geçerli; denetim
+karakterleri düşer (fiş üstü ve altında satır sonu kalır), uzunluk Ayarlar'ın sınırına kırpılır (ad 60, adres 200,
+telefon 30, fiş üstü ve altı 300). Geçerli yanıtta `kimlik` yoksa (eski panel ya da panel kimliği kaldırdı) saklanan
+silinir ve yerel değerler geri gelir; geçersiz ya da gelmeyen yanıtta son değer kalır; panel bağlantısı kaldırılırsa
+saklanan yok sayılır. Ayarlar ekranı panelden gelen alanı kilitli gösterir ("Asil yönetim panelindeki şube kaydından
+gelir"), kayıt ucu o alanı yazmaz (`GET /api/admin/settings` yerel değerleri ve `panelden`i ayrı verir). Değişince
+`settings` konusu yayılır. Yeni istek yok. **Adres varsayılanı** boş oldu (eskiden her kasada "Tuzla, İstanbul"); kurulu
+kasada (gün ya da adisyon var) adres hiç kaydedilmediyse eski varsayılan bir kez kayda yazılır, fişi değişmez.
+
 **Değişimin sırası (27 Kasım 2026 olayından sonra; `docs/07-UZAKTAN-ERISIM.md` §7).** Eski sıra "ladmin'e yeni değer,
 kasalar gece alır, sunucudaki anahtar sonra değişir" iki anı eşlemeyi sahibe bırakıyordu: 26 Kasım'da kasalar gün sonunda
 geçti, Uzaktan ve site eski değerde kaldı, kasanın bütün istekleri reddedildi. Artık karşı taraf iki değeri birden kabul

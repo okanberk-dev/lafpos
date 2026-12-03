@@ -48,7 +48,7 @@ import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_
 import { reopenWithSite, type SiteWrite } from '../sync/laffogato-orders';
 import { dropSiteSoldOut, enqueueSiteAvailability, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
 import { generateTableCode, tableQrUrl } from '@shared/table-qr';
-import { getSettings, getSyncState, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
+import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
 import { settingLabel } from '@shared/settings-labels';
@@ -1159,9 +1159,15 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
 
 // ─── Ayarlar ────────────────────────────────────────────────────────────────
 
+/**
+ * Yönetim › Ayarlar'ın biçimi: kasanın kendi kayıtlı ayarları ve `panelden` (Asil yönetim panelinden gelen işletme ve
+ * şube kimliği, TUT-1). Panelden gelen alan ekranda kilitli gösterilir; yerel değer altta saklı kalır
+ */
+const ayarlarYaniti = () => ({ ...getLocalSettings(), panelden: panelKimligi() });
+
 adminRoutes.get('/settings', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  return c.json(getSettings());
+  return c.json(ayarlarYaniti());
 });
 
 /** Z zinciri (Ayarlar › İlk Z numarası'nın altındaki bilgi): kayıtlı en büyük Z ve açılacak günün Z'si */
@@ -1274,6 +1280,9 @@ adminRoutes.put('/settings', async (c) => {
   requirePermission(user, 'ayar.yonet');
   // `confirmBranchChange`: kilitli şube kimliğini değiştirmenin onayı (ayar değil, saklanmaz)
   const { confirmBranchChange, ...input } = await body(c, settingsShape.extend({ confirmBranchChange: z.boolean().optional() }));
+  // Panelden gelen kimlik alanı kasada yazılmaz (TUT-1): bütün formu yeniden gönderen kayıt yerel değeri ezmesin
+  const panelden = panelKimligi();
+  for (const k of KIMLIK_AYARLARI) if (panelden[k] !== undefined) delete (input as Record<string, unknown>)[k];
   if (input.menuAutoSync !== undefined || input.onlineOrdersSync !== undefined) requirePermission(user, 'senkron.yonet');
   const prev = getSettings();
   // Bar fişi alarmı uyarıdan uzun olmalı: bar ekranı önce alarma bakar, kısa ya da eşit alarmda fiş amberi hiç
@@ -1373,7 +1382,7 @@ adminRoutes.put('/settings', async (c) => {
   if (patronChanged.includes('branchId')) subeDegisti(prev.branchId);
   // Kapanış saati Windows Update'in çalışma saatlerini belirler: kasa bilgisayarı modu açıksa bekçiye yeni saatler gider
   if (input.closingTime !== undefined && !sameSetting(input.closingTime, prev.closingTime)) kapanisSaatiDegisti(user.id);
-  return c.json(getSettings());
+  return c.json(ayarlarYaniti());
 });
 
 adminRoutes.get('/settings/defaults', (c) => {
