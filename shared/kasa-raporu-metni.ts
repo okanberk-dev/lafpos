@@ -416,9 +416,20 @@ export interface GunSonuPaketi {
     closeNote?: string | null;
   };
   offDevice?: { card: number; cash: number; cardTips?: number };
-  ikram?: { posName: string; qty: number; kind?: 'ikram' | 'odenmez' | 'zayi' }[];
+  ikram?: IkramSatiri[];
+  /** İptal edilen kalemler; hazırlanmış olanlar zayidir (panelin iptalWasteLines'ı) */
+  iptal?: { posName: string; qty: number; prepared: boolean }[];
   cashMoves?: { kind: string; amount: number; description: string; recipient?: string }[];
-  okc?: { cash: number; card: number; total: number } | null;
+  /** Yazarkasanın belgeleri; `voided` gün kapandıktan sonra cihazda iptal edilen fişler (eski gövdede yok) */
+  okc?: { cash: number; card: number; total: number; voided?: { cash: number; card: number } } | null;
+}
+
+/** Gövdenin ikram satırı: tür yoksa (eski kasa) nedenin ön eki ("Zayi: …") */
+export interface IkramSatiri {
+  posName: string;
+  qty: number;
+  kind?: 'ikram' | 'odenmez' | 'zayi';
+  reason?: string | null;
 }
 
 /** Banka gün sonunun tutarı (panelin bankPosAuto'su): başarılı ve günü kapatan batch'lerin toplamı; yoksa null */
@@ -431,9 +442,13 @@ function bankPosOf(b: GunSonuPaketi['bankPos']): number | null {
   return b.pavoCard;
 }
 
-/** Açılışın notu (panelin asilposOpeningNote'u): beklenenden fark ve neden */
-function openingNote(z: GunSonuPaketi['z']): string | null {
+/**
+ * Açılışın notu (panelin asilposOpeningNote'u): önceki devirle tutmama ayrıca yazıldıysa (`carryNoted`) yalnız neden;
+ * değilse AsilPOS'un beklenenden farkı ve neden
+ */
+function openingNote(z: GunSonuPaketi['z'], carryNoted: boolean): string | null {
   const reason = z.openingReason ?? null;
+  if (carryNoted) return reason ? `Neden (AsilPOS): ${reason}.` : null;
   const diff = z.openingDiff ?? null;
   if (diff !== null && z.expectedOpening != null && Math.abs(diff) >= 0.01) {
     return `Açılış AsilPOS'ta beklenenden ${money(Math.abs(diff))} ${diff < 0 ? 'az' : 'fazla'} (beklenen ${money(z.expectedOpening)})${reason ? `; neden: ${reason}` : ''}.`;
@@ -441,11 +456,25 @@ function openingNote(z: GunSonuPaketi['z']): string | null {
   return reason ? `Açılış notu (AsilPOS): ${reason}.` : null;
 }
 
+/** Satırın zayi mi ikram mı olduğu (panelin asilposLineKind'i): tür önce, yoksa nedenin "Zayi:" ön eki; ödenmez ikramdır */
+function satirTuru(l: IkramSatiri): 'ikram' | 'zayi' {
+  if (l.kind) return l.kind === 'zayi' ? 'zayi' : 'ikram';
+  return /^zayi\s*:/i.test(l.reason ?? '') ? 'zayi' : 'ikram';
+}
+
+/**
+ * Günün zayi ve ikram satırları, panelin sırasıyla (loadAsilposIkram): önce ikram listesi, ardından hazırlanmış iptaller
+ * zayi olarak (malzemesi harcandı, satılmadı; panelin iptalWasteLines'ı). Hazırlanmamış iptal tüketim değildir
+ */
+export function zayiIkramSatirlari(p: Pick<GunSonuPaketi, 'ikram' | 'iptal'>): IkramSatiri[] {
+  return [...(p.ikram ?? []), ...(p.iptal ?? []).filter((l) => l.prepared).map((l) => ({ posName: l.posName, qty: l.qty, kind: 'zayi' as const }))];
+}
+
 /** Günün zayi ve ikram özeti (panelin waste.ts summarize'ı): "2× Latte, 1× Cookie"; en çok 6 kalem, kalanı "+3" */
-export function zayiIkramOzeti(lines: GunSonuPaketi['ikram'], kind: 'ikram' | 'zayi', max = 6): string | null {
+export function zayiIkramOzeti(lines: readonly IkramSatiri[] | undefined, kind: 'ikram' | 'zayi', max = 6): string | null {
   const merged = new Map<string, { name: string; qty: number }>();
   for (const l of lines ?? []) {
-    if ((l.kind === 'zayi' ? 'zayi' : 'ikram') !== kind) continue;
+    if (satirTuru(l) !== kind) continue;
     const cur = merged.get(l.posName) ?? { name: l.posName, qty: 0 };
     cur.qty += l.qty;
     merged.set(l.posName, cur);
@@ -456,20 +485,71 @@ export function zayiIkramOzeti(lines: GunSonuPaketi['ikram'], kind: 'ikram' | 'z
   return parts.length > max ? `${parts.slice(0, max).join(', ')} +${parts.length - max}` : parts.join(', ');
 }
 
+/** Teslimin "Kime"si (panelin asilposRecipient'i): boşluklar teke iner, en çok 60 karakter; boşsa null */
+const ALICI_EN_COK = 60;
+function aliciOf(recipient: string | undefined): string | null {
+  return typeof recipient === 'string' ? recipient.replace(/\s+/g, ' ').trim().slice(0, ALICI_EN_COK) || null : null;
+}
+
 /**
- * Gün sonu paketinden metnin girdisi. Panelin otomatik raporundaki gibi: kasadan çıkan harcama ve teslimin toplamıdır
- * (satır satır altında), teslim edilen 0, devir sayılan nakit; yazarkasa rakamları cihaz belgelerinden; kart karşılaştırması
- * Pavo'nun banka gün sonuyla, kartla bahşiş ve cari tahsilatı düşülerek. Not: açılış farkı ve kapanış notu. Sayım yoksa
- * `sayimYok` (panel o günün raporunu yazmaz; kasanın metni sayım satırlarını yazmaz).
+ * Akşam raporunun "Neye çıktı" notu (panelin cash-outs.ts cashOutNoteOf'u): harcamada yer, yoksa açıklama, yoksa
+ * "harcama"; teslimde "teslim (Kime)"; virgülle, en çok 200 karakter. Satır yoksa null
+ */
+export function cikanNotu(lines: readonly KasadanCikan[]): string | null {
+  if (!lines.length) return null;
+  const word = (l: KasadanCikan) => (l.kind === 'teslim' ? (l.store ? `teslim (${l.store})` : 'teslim') : (l.store ?? l.description ?? 'harcama'));
+  return cut(lines.map(word).join(', '), 200);
+}
+
+/**
+ * Açılışın önceki günün devriyle karşılaştırması (panelin carryCheck'i): AsilPOS'un beklediği açılış önceki günün
+ * devridir (panelin raporunun devri, yoksa kasanın sayımı; server/services/devir.ts). 1 ₺ altı tutar sayılır; önceki gün
+ * ya da beklenen bilinmiyorsa null
+ */
+export function devirDenetimi(date: string, opening: number, prev: { date: string; amount: number } | null | undefined): DevirDenetimi | null {
+  if (!prev) return null;
+  const diff = r2(opening - prev.amount);
+  if (Math.abs(diff) < CASH_TOLERANCE) return null;
+  return { date, prevDate: prev.date, carry: prev.amount, opening, diff };
+}
+
+/**
+ * Gün sonu paketinden metnin girdisi. Panelin otomatik raporundaki gibi (autoValuesOf): kasadan çıkan harcama ve teslimin
+ * toplamıdır (satır satır altında, "Neye çıktı" notu parantezde), teslim edilen 0, devir sayılan nakit; yazarkasa
+ * rakamları cihaz belgelerinden; kart karşılaştırması Pavo'nun banka gün sonuyla, kartla bahşiş ve cari tahsilatı,
+ * yazarkasadan geçmeyen ve kapanıştan sonra cihazda iptal edilen kart düşülerek (asilposDayOf). Açılış önceki günün
+ * devriyle tutmuyorsa Kasa bloğunda uyarı ve notta panelin cümlesi; ertesi günün açılışı bu devirle tutmuyorsa uyarı.
+ * Zayi: ikram listesindeki zayi ve hazırlanmış iptaller. Sayım yoksa `sayimYok` (panel o günün raporunu yazmaz; kasanın
+ * metni sayım satırlarını yazmaz).
+ *
+ * `onceki`: devrin geldiği gün (açılışta beklenen nakdin günü; kasada bir önceki kapanmış gerçek gün). `sonraki`: ertesi
+ * sayılmış günün tarihi ve açılışı (varsa)
  */
 export function kasaRaporuGirdisi(
   p: GunSonuPaketi,
-  o: { isletme: string; by: string; branchName?: string | null },
+  o: { isletme: string; by: string; branchName?: string | null; onceki?: string | null; sonraki?: { date: string; opening: number } | null },
 ): { rapor: KasaRaporuAlanlari; meta: KasaRaporuMeta } {
   const z = p.z;
   const moves = (p.cashMoves ?? []).filter((m) => m.kind === 'harcama' || m.kind === 'teslim');
+  // Panelin Kasadan çıkanlar satırı (src/server/asilpos/cash-moves.ts): teslimde Kime alıcıdır, harcamada yer yok;
+  // açıklama olduğu gibi
+  const cashOuts: KasadanCikan[] = moves.map((m) => ({
+    kind: m.kind as 'harcama' | 'teslim',
+    amount: m.amount,
+    store: m.kind === 'teslim' ? aliciOf(m.recipient) : null,
+    description: m.description || null,
+    photo: false,
+  }));
   const cashOut = moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver);
-  const note = [openingNote(z), z.closeNote ? `Kapanış notu (AsilPOS): ${z.closeNote}.` : null].filter(Boolean).join(' ') || null;
+  const carry = o.onceki && z.expectedOpening != null ? devirDenetimi(p.date, z.openingCash, { date: o.onceki, amount: z.expectedOpening }) : null;
+  const note =
+    [
+      carry ? `Açılış önceki raporun devrinden ${carryDiffText(carry.diff)}; AsilPOS'taki açılış yazıldı.` : null,
+      openingNote(z, carry !== null),
+      z.closeNote ? `Kapanış notu (AsilPOS): ${z.closeNote}.` : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || null;
   const rapor: KasaRaporuAlanlari = {
     date: p.date,
     zNo: String(z.zNo),
@@ -483,7 +563,7 @@ export function kasaRaporuGirdisi(
     openingCash: z.openingCash,
     cashIn: z.cashIn ?? 0,
     cashOut,
-    cashOutNote: null,
+    cashOutNote: cikanNotu(cashOuts),
     countedCash: z.countedCash ?? 0,
     handedOver: 0,
     bankPos: bankPosOf(p.bankPos),
@@ -496,33 +576,43 @@ export function kasaRaporuGirdisi(
     okcCard: p.okc ? p.okc.card : null,
   };
   const cardExtra = r2(Math.max(0, (z.cardTips ?? 0) + (z.cardCollections ?? 0) - (p.offDevice?.cardTips ?? 0)));
+  // Panelin asilposDayOf'u: cihazda iptal edilen belgenin ödemesi Z'de kalır, yazarkasanın ve Pavo'nun toplamında yoktur
+  const offCard = r2((p.offDevice?.card ?? 0) + (p.okc?.voided?.card ?? 0));
+  const offCash = r2((p.offDevice?.cash ?? 0) + (p.okc?.voided?.cash ?? 0));
+  const okcCard = p.okc ? p.okc.card : null;
+  const zayiIkram = zayiIkramSatirlari(p);
+  const counted = z.countedCash != null;
   const meta: KasaRaporuMeta = {
     isletme: o.isletme,
     by: o.by,
     branchName: o.branchName ?? null,
     kasa: 'AsilPOS',
-    waste: { ikram: zayiIkramOzeti(p.ikram, 'ikram'), zayi: zayiIkramOzeti(p.ikram, 'zayi') },
-    cashOuts: moves.map((m) => ({
-      kind: m.kind as 'harcama' | 'teslim',
-      amount: m.amount,
-      store: m.kind === 'teslim' ? (m.recipient?.trim() || null) : null,
-      description: m.kind === 'harcama' ? (m.description.trim() || null) : null,
-      photo: false,
-    })),
+    waste: { ikram: zayiIkramOzeti(zayiIkram, 'ikram'), zayi: zayiIkramOzeti(zayiIkram, 'zayi') },
+    cashOuts,
     cardExtra: cardExtra || null,
-    offDevice: p.offDevice ? { card: p.offDevice.card, cash: p.offDevice.cash, okcCard: p.okc ? p.okc.card : null } : null,
-    ...(z.countedCash == null ? { sayimYok: true } : {}),
+    offDevice: offCard > 0 || offCash > 0 || okcCard != null ? { card: offCard, cash: offCash, ...(okcCard != null ? { okcCard } : {}) } : null,
+    carry,
+    next: counted && o.sonraki ? devirDenetimi(o.sonraki.date, o.sonraki.opening, { date: p.date, amount: z.countedCash! }) : null,
+    ...(counted ? {} : { sayimYok: true }),
   };
   return { rapor, meta };
 }
 
+/** Panelin başlığı işletmeyi sabit yazar (lafmaliyet cash-report.ts whatsappText) */
+const PANEL_ISLETME = "L'Affogato";
+
 /**
- * Başlığın işletme adı: kasanın işletme adından şube adı çıkarılır ("L'Affogato Marina" + "Marina" → "L'Affogato"); şube
- * numaranın yanında ayrıca yazılır. Ad boşsa şube adı, o da yoksa "Gün sonu"nun önü boş kalmasın diye "Kasa"
+ * Başlığın işletme adı. L'Affogato kasasında (ad "L'Affogato" ile başlıyorsa: büyük harf, kıvrık kesme ya da ek kelime
+ * olsa da) panelin yazdığı "L'Affogato"; başka işletmede kasanın işletme adından şube adı çıkarılır ("Kafe Moda" +
+ * "Moda" → "Kafe"). Şube numaranın yanında ayrıca yazılır. Ad boşsa şube adı, o da yoksa "Gün sonu"nun önü boş kalmasın
+ * diye "Kasa"
  */
 export function basliktakiIsletme(isletme: string, sube: string | null | undefined): string {
   const name = isletme.trim();
+  const fold = (s: string) => s.replace(/[’‘`´]/g, "'").toLocaleLowerCase('tr-TR');
+  const base = fold(PANEL_ISLETME);
+  if (fold(name) === base || fold(name).startsWith(`${base} `)) return PANEL_ISLETME;
   const branch = sube?.trim() ?? '';
-  if (branch && name.toLocaleLowerCase('tr-TR').endsWith(` ${branch.toLocaleLowerCase('tr-TR')}`)) return name.slice(0, name.length - branch.length).trim();
+  if (branch && fold(name).endsWith(` ${fold(branch)}`)) return name.slice(0, name.length - branch.length).trim();
   return name || branch || 'Kasa';
 }

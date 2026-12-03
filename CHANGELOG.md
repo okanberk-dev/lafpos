@@ -9,8 +9,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Gün sonu penceresindeki ve Geçmiş günler'deki "WhatsApp için kopyala" artık Asil yönetim panelinin Kasa raporu
   metniyle aynı biçimi yazıyor: aynı başlık ("Gün sonu kasa raporu" ve şube adı), aynı bölümler (AsilPOS gün sonu, Kasa,
   Kart ya da Yazarkasa Z raporu, Zayi ve ikram, Not) ve aynı sıra. Tuzla ve Marina'da biçim aynı, yalnız rakamlar
-  şubenin kendisi. Eski kısa metindeki "Dün", "Geçen hafta" ve "En çok satan 5" satırları yok; metni internet olmadan
-  da kopyalayabilirsiniz.
+  şubenin kendisi. Harcama ve teslimin neye çıktığı, açılış önceki günün devriyle tutmadığında uyarı ve nedeni, kapanıştan
+  sonra yazarkasada iptal edilen fişin kartı ve hazırlanmış iptallerin zayisi de paneldeki gibi yazılır. Eski kısa
+  metindeki "Dün", "Geçen hafta" ve "En çok satan 5" satırları yok; metni internet olmadan da kopyalayabilirsiniz.
 
 ## 0.18.0 (3 Aralık 2026)
 

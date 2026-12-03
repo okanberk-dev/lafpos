@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { basliktakiIsletme, type GunSonuPaketi, kasaRaporuGirdisi, kasaRaporuMetni, type KasaRaporuAlanlari, type KasaRaporuMeta, zayiIkramOzeti } from '@shared/kasa-raporu-metni';
+import { basliktakiIsletme, cikanNotu, type GunSonuPaketi, kasaRaporuGirdisi, kasaRaporuMetni, type KasaRaporuAlanlari, type KasaRaporuMeta, zayiIkramOzeti } from '@shared/kasa-raporu-metni';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -109,12 +109,65 @@ describe('gün sonu paketinden girdi (panelin otomatik raporuyla aynı eşleme)'
       "Not: Açılış AsilPOS'ta beklenenden 100 ₺ fazla (beklenen 1.400 ₺); neden: Sabah bozuk para eklendi. Kapanış notu (AsilPOS): Geç kapanış.",
     ]);
     expect(t).toContain('26 Ekim Pazartesi · Ayşe\nZ no: 1 · 10 fiş');
-    // Teslim "Gün içinde çıkan"ın içinde (panelde teslim edilen 0, devir sayılan)
-    expect(t).toContain('− Gün içinde çıkan: 320 ₺\n  · Buz 120 ₺\n  · Teslim (Patron) 200 ₺\n= Olması gereken: 1.700 ₺\nSayılan: 1.690 ₺\n🔴 *10 ₺ EKSİK*\nErtesi güne devir: 1.690 ₺');
-    // Ödenmez ikramın içinde, zayi ayrı
-    expect(t).toContain('İkram: 1× ESPRESSO MEDIUM, 1× EXTRA SHOT, 1× TÜRK KAHVESİ MEDIUM, 1× BROWNİE\nZayi: 1× SU');
+    // Teslim "Gün içinde çıkan"ın içinde (panelde teslim edilen 0, devir sayılan); "Neye çıktı" notu panelin
+    // cashOutNoteOf'u gibi parantezde
+    expect(t).toContain('− Gün içinde çıkan: 320 ₺ (Buz, teslim (Patron))\n  · Buz 120 ₺\n  · Teslim (Patron) 200 ₺\n= Olması gereken: 1.700 ₺\nSayılan: 1.690 ₺\n🔴 *10 ₺ EKSİK*\nErtesi güne devir: 1.690 ₺');
+    // Ödenmez ikramın içinde, zayi ayrı; hazırlanmış iptal (COOL LİME) zayi, hazırlanmamışlar (MOCHA, SODA, LATTE) değil
+    expect(t).toContain('İkram: 1× ESPRESSO MEDIUM, 1× EXTRA SHOT, 1× TÜRK KAHVESİ MEDIUM, 1× BROWNİE\nZayi: 1× SU, 1× COOL LİME MEDIUM');
+    expect(t).not.toMatch(/MOCHA|SODA|LATTE/);
+    // Önceki gün verilmedi (panelde önceki rapor yok): açılış farkı AsilPOS'un beklediğiyle notta, uyarı satırı yok
+    expect(t).not.toContain('Önceki devir');
     // Pavo'nun gün sonu alınamadı: banka satırı yok, kart yazarkasanın belge kartıyla
     expect(t).not.toContain('Banka gün sonu:');
+  });
+
+  it('açılış önceki günün devriyle tutmuyor: Kasa bloğunda uyarı, notta panelin cümlesi ve AsilPOS\'taki neden', () => {
+    const g = kasaRaporuGirdisi(paket, { isletme: "L'Affogato", by: 'Ayşe', branchName: 'Marina', onceki: '2026-10-25' });
+    const t = kasaRaporuMetni(g.rapor, g.meta).replace(/\u00a0/g, ' ');
+    expect(t).toContain('Açılış (devir): 1.500 ₺\n⚠️ Önceki devir 1.400 ₺ (25 Ekim): açılış 100 ₺ fazla\n+ Nakit satış:');
+    expect(t).toContain("Not: Açılış önceki raporun devrinden 100 ₺ fazla; AsilPOS'taki açılış yazıldı. Neden (AsilPOS): Sabah bozuk para eklendi. Kapanış notu (AsilPOS): Geç kapanış.");
+    // 1 ₺ altı fark devir uyarısı değildir: AsilPOS'un farkı notta (panelin asilposOpeningNote'u, önceki rapor tutuyor)
+    const az = kasaRaporuGirdisi({ ...paket, z: { ...paket.z, expectedOpening: 1499.5, openingDiff: 0.5 } }, { isletme: "L'Affogato", by: 'Ayşe', onceki: '2026-10-25' });
+    expect(az.meta.carry).toBeNull();
+    expect(az.rapor.note?.replace(/\u00a0/g, ' ')).toMatch(/^Açılış AsilPOS'ta beklenenden 0,50 ₺ fazla \(beklenen 1\.499,50 ₺\); neden: Sabah bozuk para eklendi\./);
+  });
+
+  it('ertesi sayılmış günün açılışı bu devirle tutmuyorsa uyarı (panelin "next" satırı)', () => {
+    const g = kasaRaporuGirdisi(paket, { isletme: "L'Affogato", by: 'Ayşe', sonraki: { date: '2026-10-27', opening: 1_600 } });
+    const t = kasaRaporuMetni(g.rapor, g.meta).replace(/\u00a0/g, ' ');
+    expect(t).toContain('Ertesi güne devir: 1.690 ₺\n⚠️ 27 Ekim açılışı (1.600 ₺) bu devirle tutmuyor');
+    const ok = kasaRaporuGirdisi(paket, { isletme: "L'Affogato", by: 'Ayşe', sonraki: { date: '2026-10-27', opening: 1_690 } });
+    expect(ok.meta.next).toBeNull();
+  });
+
+  it('kapanıştan sonra cihazda iptal edilen kartlı fiş panelin asilposDayOf\'u gibi düşülür', () => {
+    const gun: GunSonuPaketi = {
+      ...paket,
+      z: { ...paket.z, card: 1_000, cardTips: 0, cardCollections: 0 },
+      offDevice: { card: 0, cash: 0, cardTips: 0 },
+      okc: { cash: 0, card: 900, total: 900, voided: { cash: 0, card: 100 } },
+      bankPos: { status: 'ok', pavoCard: 900, batches: [{ total: 900, dayClosed: true }] },
+    };
+    const g = kasaRaporuGirdisi(gun, { isletme: "L'Affogato", by: 'Ayşe' });
+    expect(g.meta.offDevice).toEqual({ card: 100, cash: 0, okcCard: 900 });
+    const t = kasaRaporuMetni(g.rapor, g.meta).replace(/\u00a0/g, ' ');
+    expect(t).toContain('✅ Kart AsilPOS ile aynı (yazarkasadan geçmeyen kart düşüldü)\nBanka gün sonu: 900 ₺');
+    expect(t).not.toContain('Banka gün sonu AsilPOS');
+    // voided taşımayan eski gövde: yalnız yazarkasadan geçmeyen
+    const eski = kasaRaporuGirdisi({ ...gun, okc: { cash: 0, card: 900, total: 900 } }, { isletme: "L'Affogato", by: 'Ayşe' });
+    expect(eski.meta.offDevice).toEqual({ card: 0, cash: 0, okcCard: 900 });
+  });
+
+  it('"Neye çıktı" notu panelin kuralıyla: harcamada yer ya da açıklama, teslimde kime; 200 karakterde kesilir', () => {
+    const h = (description: string | null) => ({ kind: 'harcama' as const, amount: 1, store: null, description, photo: false });
+    expect(cikanNotu([])).toBeNull();
+    expect(cikanNotu([h('Buz'), h(null), { kind: 'teslim', amount: 1, store: null, description: 'x', photo: false }])).toBe('Buz, harcama, teslim');
+    const uzun = cikanNotu(Array.from({ length: 40 }, () => h('Süt ve peynir')))!;
+    expect(uzun.length).toBeLessThanOrEqual(200);
+    expect(uzun.endsWith('…')).toBe(true);
+    // Alıcının boşlukları teke iner (panelin asilposRecipient'i)
+    const g = kasaRaporuGirdisi({ ...paket, cashMoves: [{ kind: 'teslim', amount: 200, description: '', recipient: '  Ali   Veli ' }] }, { isletme: "L'Affogato", by: 'Ayşe' });
+    expect(g.rapor.cashOutNote).toBe('teslim (Ali Veli)');
   });
 
   it('sayılmamış gün: sayılan, fark ve devir yerine "Sayılan: sayılmadı"', () => {
@@ -131,11 +184,16 @@ describe('gün sonu paketinden girdi (panelin otomatik raporuyla aynı eşleme)'
     expect(zayiIkramOzeti([l('SU', 0.5, 'zayi')], 'zayi')).toBe('0,5× SU');
     expect(zayiIkramOzeti(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((n) => l(n, 1)), 'ikram')).toBe('1× A, 1× B, 1× C, 1× D, 1× E, 1× F +2');
     expect(zayiIkramOzeti([], 'zayi')).toBeNull();
+    // Türü göndermeyen eski kasa: nedenin "Zayi:" ön eki
+    expect(zayiIkramOzeti([{ posName: 'SÜT', qty: 1, reason: 'Zayi: Döküldü' }], 'zayi')).toBe('1× SÜT');
   });
 
-  it('başlıktaki işletme: şube adı işletme adından çıkar', () => {
+  it('başlıktaki işletme: L\'Affogato kasasında panelin sabit adı; başka işletmede şube adı çıkar', () => {
     expect(basliktakiIsletme("L'Affogato Marina", 'Marina')).toBe("L'Affogato");
     expect(basliktakiIsletme("L'Affogato", 'Tuzla')).toBe("L'Affogato");
+    expect(basliktakiIsletme("L'AFFOGATO TUZLA", 'Tuzla')).toBe("L'Affogato");
+    expect(basliktakiIsletme('L’Affogato Marina Şubesi', 'Marina')).toBe("L'Affogato");
+    expect(basliktakiIsletme('Kafe Moda', 'Moda')).toBe('Kafe');
     expect(basliktakiIsletme('', 'Tuzla')).toBe('Tuzla');
   });
 });
@@ -157,5 +215,29 @@ describe('GET /cash/days/:id/whatsapp', () => {
     expect(r.text).toContain('*AsilPOS gün sonu (Z)*');
     expect(r.text).toContain('*Kasa (nakit)*');
     expect((await h.call('garson', 'GET', `/cash/days/${id}/whatsapp`)).status).toBe(403);
+  });
+
+  it('açılış önceki günün devriyle tutmuyor: bu günün metninde uyarı ve neden, önceki günün metninde ertesi gün uyarısı', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const { addDays, businessDate } = await import('@shared/time');
+    const today = businessDate(Date.now());
+    // Bir tarihe tek Z: günler geçmiş tarihlere alınıp kapatılır (önceki testin günü de)
+    const back = (id: string, days: number) => db.update(schema.businessDays).set({ date: addDays(today, days) }).where(eq(schema.businessDays.id, id)).run();
+    db.update(schema.businessDays).set({ date: addDays(today, -10) }).where(eq(schema.businessDays.date, today)).run();
+    const first = await h.ok<{ id: string }>('mudur', 'POST', '/cash/day/open', { openingCash: 0 });
+    back(first.id, -2);
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 100000 });
+    // Gerçek gün (kurulum modunda kapanan eğitim günü devir vermez)
+    db.update(schema.businessDays).set({ trainingDay: false }).where(eq(schema.businessDays.id, first.id)).run();
+    const second = await h.ok<{ id: string }>('mudur', 'POST', '/cash/day/open', { openingCash: 103500, reason: 'bozuk para' });
+    back(second.id, -1);
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 103500 });
+    db.update(schema.businessDays).set({ trainingDay: false }).where(eq(schema.businessDays.id, second.id)).run();
+    const t2 = (await h.ok<{ text: string }>('mudur', 'GET', `/cash/days/${second.id}/whatsapp`)).text.replace(/\u00a0/g, ' ');
+    expect(t2).toMatch(/Açılış \(devir\): 1\.035 ₺\n⚠️ Önceki devir 1\.000 ₺ \(\d+ \S+\): açılış 35 ₺ fazla\n/);
+    expect(t2).toContain("Not: Açılış önceki raporun devrinden 35 ₺ fazla; AsilPOS'taki açılış yazıldı. Neden (AsilPOS): bozuk para.");
+    const t1 = (await h.ok<{ text: string }>('mudur', 'GET', `/cash/days/${first.id}/whatsapp`)).text.replace(/\u00a0/g, ' ');
+    expect(t1).toMatch(/Ertesi güne devir: 1\.000 ₺\n⚠️ \d+ \S+ açılışı \(1\.035 ₺\) bu devirle tutmuyor/);
   });
 });

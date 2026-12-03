@@ -280,7 +280,7 @@ describe('Teslim: kime', () => {
     const g = kasaRaporuGirdisi(p, { isletme: "L'Affogato", by: 'Ali', branchName: 'Marina' });
     const text = kasaRaporuMetni(g.rapor, g.meta).replace(/\u00a0/g, ' ');
     // Panelin otomatik raporu gibi: teslim "Gün içinde çıkan"ın içinde, satırları alıcısıyla
-    expect(text).toContain('− Gün içinde çıkan: 745 ₺\n  · Buz 45 ₺\n  · Teslim (Patron) 500 ₺\n  · Teslim (Banka) 200 ₺');
+    expect(text).toContain('− Gün içinde çıkan: 745 ₺ (Buz, teslim (Patron), teslim (Banka))\n  · Buz 45 ₺\n  · Teslim (Patron) 500 ₺\n  · Teslim (Banka) 200 ₺');
     expect(text).toContain('= Olması gereken: 255 ₺\nSayılan: 255 ₺\n✅ *Kasa tutuyor*\nErtesi güne devir: 255 ₺');
   });
 });
