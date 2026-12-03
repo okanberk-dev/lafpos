@@ -1686,20 +1686,27 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
   (iki boylu üründe M ve L, §3.1 kuralıyla); `price`/`priceL` TL, KDV dahil (gövdenin geri kalanı gibi); `active`
   false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter.
 - **Kapsam:** kaynağı boş bütün ürünler (Tükendi ve gizli olanlar dahil, işaretli). Hizmet satırı (`isService`: karaoke,
-  etkinlik; panelde ayrı eşlenir) ve MARINA-İKİZ'in sahibin kararıyla kaldırdığı ya da kasadan kalkacak adları
-  (`KALDIRILAN`, `TEMIZLENECEK`, §4h) girmez.
+  etkinlik; panelde ayrı eşlenir), kasanın paket servis için kendi açtığı gizli sistem ürünleri ("Platform ücreti"
+  `PLATFORM ÜCRETİ`: gün sonunda hizmet satırı; "Platform ürünü" `PLATFORM ÜRÜNÜ`: eşleşmeyen platform kalemi; satır
+  adıyla, `posNameKey`) ve MARINA-İKİZ'in sahibin kararıyla kaldırdığı ya da kasadan kalkacak adları (`KALDIRILAN`,
+  `TEMIZLENECEK`, §4h) girmez. Sistem ürünü listeye girseydi panelde "Panele al" çıkar, 0 TL'lik ürün açılırdı.
+- **Panelin şemasına uyum:** panel listeyi bütün olarak okur; tek kalem uymazsa liste hiç yazılmaz. Bu yüzden adı ya da
+  satır adı yalnız boşluk olan, fiyatı 1.000.000 TL'yi aşan, KDV'si 0–100 tamsayı olmayan ya da kimliği
+  `[A-Za-z0-9_-]{1,64}` olmayan ürün girmez; adlar panelin `cleanName`'i gibi sadeleşir (baş/son boşluk, çoklu boşluk);
+  ikizin `siteMenuId`/`panelId`'si 40 karakteri aşarsa null gider.
 - **İkiz** (§4h, `shared/menu-ikiz.ts` ile aynı kural): aynı adlı (ya da `ELLE_IKIZLER`'deki) siteli ya da panelli
   kopyası olan yerel ürün `twin` taşır: kopyanın kaynağı, adı, site kalemi (`siteMenuId`), panel kalemi (`panelId`,
   panelli kopyada), aynı ada uyan dış ürün sayısı (`count` > 1: belirsiz, elle bakılır) ve kopyanın kasada gizli olup
   olmadığı. **Panel ikizli ürünü "Panele al"la açmamalı** (çift ürün olur); ikiz MARINA-İKİZ'de çözülür (yerel kopya
   gizlenir, `hidden: true`). `twins` bütün listedeki ikizli ürün sayısı.
 - **Sıra ve boyut:** görünen ikizsizler önce (adı Türkçe sırayla), sonra ikizliler, en sonda gizliler. En çok 400 ürün
-  ve 96 KB; gövdenin tamamı 224 KB'ı (panelin sınırı 256 KB) aşacaksa liste sondan kısalır ya da boş gider; `truncated`
-  gitmeyen ürün sayısı, `total` hepsi. Gün sonu bu alan yüzünden reddedilmez; liste okunamazsa alan hiç gitmez.
+  ve 96 KB; gövdenin tamamı 224 KB'ı (panelin sınırı 256 KB) aşacaksa liste sondan kısalır; `truncated` gitmeyen ürün
+  sayısı, `total` hepsi. Boş liste nesnesine bile yer yoksa ya da liste okunamazsa alan hiç gitmez (panel saklanan
+  önceki listeyi korur; boş listeyle ezilmez). Gün sonu bu alan yüzünden reddedilmez.
 - **Kişisel veri yok:** ürün adı, kategori, satır adı, fiyat, KDV, durum. Açıklama, maliyet, kim açtı gitmez.
 - **Geri alma:** kod geri alınır (göç yok); panel alanın yokluğunu "bilinmiyor" sayar.
-- **Testler:** `tests/yerel-urunler.test.ts` (sahte panel: alan her gün sonunda, kapsam, ikiz, sıra, giden kutusunda
-  saklanmama, bütçe ve ürün sınırı).
+- **Testler:** `tests/yerel-urunler.test.ts` (sahte panel: alan her gün sonunda, kapsam, platform sistem ürünlerinin
+  girmemesi, panel şemasına uymayan kalem, ikiz, sıra, giden kutusunda saklanmama, bütçe ve ürün sınırı).
 
 ## 4b. Şube kurulumu: lafmaliyet (ladmin) → AsilPOS (26 Kasım 2026)
 

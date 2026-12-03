@@ -1,5 +1,5 @@
 import { ikizAnahtari, ikizCiftleri, KALDIRILAN, TEMIZLENECEK } from '@shared/menu-ikiz';
-import { posNameOf, type PosSize } from '@shared/pos-name';
+import { PLATFORM_FEE_POS_NAME, PLATFORM_UNMATCHED_POS_NAME, posNameKey, posNameOf, type PosSize } from '@shared/pos-name';
 import { db, schema } from '../db/client';
 import { getSettings } from '../lib/settings';
 
@@ -11,13 +11,19 @@ import { getSettings } from '../lib/settings';
  * al"ı bununla gösterir. Kasa hiçbir ürünü değiştirmez, panele ürün açmaz.
  *
  * - **Kapsam:** kaynağı boş bütün ürünler (Tükendi ve kasada gizli olanlar dahil, işaretli). Hizmet satırı (karaoke saati
- *   gibi; panelde ayrı eşlenir) ve sahibin kaldırdığı ya da kasadan kalkacak adlar (`KALDIRILAN`, `TEMIZLENECEK`) girmez.
+ *   gibi; panelde ayrı eşlenir), kasanın kendi açtığı gizli platform ürünleri ("Platform ücreti", "Platform ürünü";
+ *   gün sonunda hizmet ya da eşleşmeyen platform kalemi olarak gider) ve sahibin kaldırdığı ya da kasadan kalkacak
+ *   adlar (`KALDIRILAN`, `TEMIZLENECEK`) girmez.
+ * - **Panelin şemasına uyar:** panel listeyi bütün olarak okur (tek bozuk kalem bütün listeyi düşürür). Adı ya da satır
+ *   adı yalnız boşluk olan, fiyatı panelin sınırını (`FIYAT_EN_COK_TL`) aşan, KDV'si 0–100 tamsayı olmayan ya da kimliği
+ *   panelin biçimine uymayan ürün girmez; ikizin `siteMenuId`/`panelId`'si 40 karakteri aşıyorsa null gider.
  * - **İkiz:** aynı adlı (MARINA-İKİZ kuralı, shared/menu-ikiz.ts) siteli ya da panelli kopyası olan yerel ürün `twin`
  *   taşır: panel bu ürünü "Panele al"la açmamalı (çift ürün olur); ikiz MARINA-İKİZ'de çözülür.
  * - **Kişisel veri yok:** ürün adı, kategori, lafmaliyet satır adı, fiyat, KDV ve durum; açıklama, maliyet, kim açtı gitmez.
  * - **Boyut:** liste en çok `YEREL_URUN_EN_COK` ürün ve `YEREL_URUN_BAYT` bayt; gün sonunun kendisi panelin sınırına
- *   (256 KB) yaklaşırsa liste kısalır ya da boş gider (`truncated` kaç ürünün gitmediğini söyler). Gün sonu bu alan
- *   yüzünden hiçbir zaman reddedilmez.
+ *   (256 KB) yaklaşırsa liste kısalır (`truncated` kaç ürünün gitmediğini söyler); boş liste nesnesine bile yer yoksa
+ *   alan hiç gitmez (panel saklanan önceki listeyi korur, boş listeyle ezilmez). Gün sonu bu alan yüzünden hiçbir zaman
+ *   reddedilmez.
  */
 
 /** Listede en çok bu kadar ürün */
@@ -29,6 +35,14 @@ export const GUN_GOVDE_BAYT = 224 * 1024;
 
 const AD_EN_COK = 120;
 const KATEGORI_EN_COK = 80;
+/** Panelin fiyat sınırı (lafmaliyet `yerelUrunListesiSchema`: 0–1.000.000 TL) */
+export const FIYAT_EN_COK_TL = 1_000_000;
+/** Panelin ikiz kimliği sınırı (`siteMenuId`, `panelId`) */
+const IKIZ_KIMLIK_EN_COK = 40;
+/** Panelin kasa ürün kimliği biçimi */
+const KASA_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Kasanın kendi açtığı gizli platform ürünleri (server/delivery/service.ts): yerel ürün sayılmaz */
+const SISTEM_URUNLERI = new Set([posNameKey(PLATFORM_FEE_POS_NAME), posNameKey(PLATFORM_UNMATCHED_POS_NAME)]);
 
 export interface YerelUrunIkizi {
   /** İkizin kaynağı: siteden (`laffogato`) ya da panelden (`panel`) */
@@ -78,7 +92,27 @@ export interface YerelUrunListesi {
 }
 
 const toTL = (k: number) => Math.round(k) / 100;
-const kirp = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+/** Panelin `cleanName`'i gibi: baştaki/sondaki boşluk atılır, iç boşluklar teke iner; sonra kırpılır */
+const kirp = (s: string, n: number) => {
+  const t = s.trim().replace(/\s+/g, ' ');
+  return t.length > n ? t.slice(0, n).trimEnd() : t;
+};
+const ikizKimligi = (v: string | null) => (v && v.length <= IKIZ_KIMLIK_EN_COK ? v : null);
+const fiyatUygun = (k: number | null) => k == null || (Number.isFinite(k) && k >= 0 && k / 100 <= FIYAT_EN_COK_TL);
+
+/** Panelin şemasına uymayacak kalem (bütün listeyi düşürmesin diye girmez) */
+function uygun(u: YerelUrun, kurus: number, kurusL: number | null): boolean {
+  return (
+    KASA_ID.test(u.id) &&
+    u.name.length > 0 &&
+    u.posNames.every((n) => n.length > 0) &&
+    fiyatUygun(kurus) &&
+    fiyatUygun(kurusL) &&
+    Number.isInteger(u.kdv) &&
+    u.kdv >= 0 &&
+    u.kdv <= 100
+  );
+}
 
 /** Kasanın yerel ürünleri, sıralı: görünen ikizsizler önce (panelin "Panele al"ı), sonra ikizliler, en sonda gizliler */
 export function yerelUrunler(): YerelUrun[] {
@@ -99,13 +133,14 @@ export function yerelUrunler(): YerelUrun[] {
   const out: YerelUrun[] = [];
   for (const p of urunler) {
     if (p.extSource || p.isService) continue;
+    if (p.posName && SISTEM_URUNLERI.has(posNameKey(p.posName))) continue;
     const anahtar = ikizAnahtari(p.name);
     if (KALDIRILAN.has(anahtar) || TEMIZLENECEK.has(anahtar)) continue;
     const c = ikizi.get(p.id);
     const ilk = c?.dis ?? c?.disler[0] ?? null;
     const dis = ilk ? kayit.get(ilk.id) : undefined;
     const boylar: PosSize[] = p.priceL != null ? ['M', 'L'] : ['TEK'];
-    out.push({
+    const u: YerelUrun = {
       id: p.id,
       name: kirp(p.name, AD_EN_COK),
       category: kategori.has(p.categoryId) ? kirp(kategori.get(p.categoryId)!, KATEGORI_EN_COK) : null,
@@ -120,13 +155,14 @@ export function yerelUrunler(): YerelUrun[] {
           ? {
               source: dis.extSource === 'panel' ? 'panel' : 'laffogato',
               name: kirp(dis.name, AD_EN_COK),
-              siteMenuId: dis.siteMenuId ?? (dis.extSource === 'laffogato' ? (dis.extId ?? null) : null),
-              panelId: dis.extSource === 'panel' ? (dis.extId ?? null) : null,
+              siteMenuId: ikizKimligi(dis.siteMenuId ?? (dis.extSource === 'laffogato' ? (dis.extId ?? null) : null)),
+              panelId: ikizKimligi(dis.extSource === 'panel' ? (dis.extId ?? null) : null),
               count: c.disler.length,
               hidden: dis.hidden,
             }
           : null,
-    });
+    };
+    if (uygun(u, p.price, p.priceL ?? null)) out.push(u);
   }
   const sira = (u: YerelUrun) => (u.hidden ? 2 : u.twin ? 1 : 0);
   return out.sort((a, b) => sira(a) - sira(b) || a.name.localeCompare(b.name, 'tr') || a.id.localeCompare(b.id));
@@ -137,15 +173,17 @@ const bayt = (v: unknown) => Buffer.byteLength(JSON.stringify(v), 'utf8');
 /**
  * Gün sonu gövdesinin `localProducts` alanı. `gerisi`: gövdenin bu alan olmadan bayt boyu; liste hem kendi bütçesine
  * (`YEREL_URUN_BAYT`, `YEREL_URUN_EN_COK`) hem gövdenin toplam bütçesine (`GUN_GOVDE_BAYT`) sığdırılır: sondan kısalır
- * (önce gizliler, sonra ikizliler gider). Okunamazsa (beklenmeyen hata) null: alan gitmez, gün sonu yine gider
+ * (önce gizliler, sonra ikizliler gider). Yer yoksa ya da okunamazsa (beklenmeyen hata) null: alan gitmez, gün sonu yine
+ * gider
  */
 export function yerelUrunAlani(gerisi: number, now = Date.now()): YerelUrunListesi | null {
   try {
     const hepsi = yerelUrunler();
     const liste: YerelUrunListesi = { version: 1, at: new Date(now).toISOString(), total: hepsi.length, truncated: 0, twins: hepsi.filter((u) => u.twin).length, items: hepsi.slice(0, YEREL_URUN_EN_COK) };
     const butce = Math.min(YEREL_URUN_BAYT, GUN_GOVDE_BAYT - gerisi - 32);
+    // Boş liste nesnesine bile yer yoksa alan gitmez: panel önceki tam listeyi boş listeyle ezmesin
     const bos = bayt({ ...liste, items: [], truncated: liste.total });
-    if (butce < bos) return { ...liste, items: [], truncated: liste.total };
+    if (butce < bos) return null;
     // Ürün başına boyut: sondan atılır, toplam bütçenin altına inene dek
     let toplam = bayt(liste);
     while (liste.items.length && toplam > butce) {

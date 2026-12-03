@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, businessDate } from '@shared/time';
 import { type Harness, startApp } from './harness';
@@ -157,12 +158,74 @@ describe('gün sonunda yerel ürünler (localProducts)', () => {
     expect(l.items.slice(-2).every((i) => i.hidden)).toBe(true);
   });
 
-  it('bütçe: gövde sınıra yakınsa liste kısalır ya da boş gider, sayılar kalır; ürün sınırı', async () => {
+  it('kasanın gizli platform ürünleri ("Platform ücreti", "Platform ürünü") girmez: panelde "Panele al" çıkmasın', async () => {
+    const { db, schema, ulid, yu } = await mod();
+    const { PLATFORM_FEE_POS_NAME, PLATFORM_UNMATCHED_POS_NAME } = await import('@shared/pos-name');
+    const kat = db.select().from(schema.categories).all()[0]!;
+    // server/delivery/service.ts feeProductId / unmatchedProductId ile aynı satırlar (kaynağı boş, hizmet işaretsiz)
+    const ucret = ulid();
+    const urun = ulid();
+    db.insert(schema.products)
+      .values([
+        { id: ucret, categoryId: kat.id, name: 'Platform ücreti', description: 'Paket platformunun teslimat ya da ambalaj ücreti', price: 0, kdvRate: 20, hidden: true, posName: PLATFORM_FEE_POS_NAME, sort: 999 },
+        { id: urun, categoryId: kat.id, name: 'Platform ürünü', description: 'Paket platformundan gelen, kasada karşılığı olmayan kalem', price: 0, kdvRate: 10, hidden: true, posName: PLATFORM_UNMATCHED_POS_NAME, sort: 999 },
+      ])
+      .run();
+    const day = await closedDay();
+    const l = (await send(day.id)).body.localProducts as Liste;
+    const gidenler = l.items.map((i) => i.id);
+    expect(gidenler).not.toContain(ucret);
+    expect(gidenler).not.toContain(urun);
+    expect(l.items.some((i) => /PLATFORM ÜCRETİ|PLATFORM ÜRÜNÜ/.test(i.posNames.join(' ')))).toBe(false);
+    expect(l.total).toBe(l.items.length);
+    expect(yu.yerelUrunler().map((u) => u.id)).not.toContain(ucret);
+  });
+
+  it('panelin şemasına uymayan kalem girmez (tek kalem bütün listeyi düşürmesin); uzun ikiz kimliği null gider', async () => {
+    const { db, schema, ulid, yu } = await mod();
+    const kat = db.select().from(schema.categories).all()[0]!;
+    const k: Record<string, string> = { bosluk: ulid(), pahali: ulid(), pahaliL: ulid(), sinir: ulid(), ikiz: ulid(), dis: ulid(), bosluklu: ulid() };
+    const uzun = `mnu-${'9'.repeat(60)}`;
+    db.insert(schema.products)
+      .values([
+        { id: k.bosluk!, categoryId: kat.id, name: '   ', price: 1000, kdvRate: 10 },
+        { id: k.pahali!, categoryId: kat.id, name: 'Çok Pahalı', price: 100_000_001, kdvRate: 10 },
+        { id: k.pahaliL!, categoryId: kat.id, name: 'Çok Pahalı Büyük', price: 1000, priceL: 100_000_001, kdvRate: 10 },
+        { id: k.sinir!, categoryId: kat.id, name: 'Tam Sınır', price: 100_000_000, kdvRate: 10 },
+        { id: k.dis!, categoryId: kat.id, name: 'Uzun Kimlikli Kek', price: 5000, kdvRate: 10, extSource: 'laffogato', extId: uzun, siteMenuId: uzun },
+        { id: k.ikiz!, categoryId: kat.id, name: 'UZUN KİMLİKLİ KEK', price: 5000, kdvRate: 10 },
+        { id: k.bosluklu!, categoryId: kat.id, name: '  Bol   Boşluklu  Kurabiye ', price: 3000, kdvRate: 10 },
+      ])
+      .run();
+    const l = yu.yerelUrunler();
+    const byId = new Map(l.map((u) => [u.id, u]));
+    expect(byId.has(k.bosluk!)).toBe(false);
+    expect(byId.has(k.pahali!)).toBe(false);
+    expect(byId.has(k.pahaliL!)).toBe(false);
+    expect(byId.get(k.sinir!)?.price).toBe(1_000_000);
+    expect(byId.get(k.ikiz!)?.twin).toMatchObject({ source: 'laffogato', siteMenuId: null, panelId: null });
+    expect(byId.get(k.bosluklu!)?.name).toBe('Bol Boşluklu Kurabiye');
+    // Panelin sınırları: ad dolu ve kırpılmış, fiyat 0–1.000.000 TL, KDV tamsayı, ikiz kimliği en çok 40
+    for (const u of l) {
+      expect(u.name.trim()).toBe(u.name);
+      expect(u.name.length).toBeGreaterThan(0);
+      expect(u.posNames.every((n) => n.trim().length > 0 && n.length <= 160)).toBe(true);
+      expect(u.price).toBeLessThanOrEqual(yu.FIYAT_EN_COK_TL);
+      expect(u.priceL ?? 0).toBeLessThanOrEqual(yu.FIYAT_EN_COK_TL);
+      expect((u.twin?.siteMenuId ?? '').length).toBeLessThanOrEqual(40);
+      expect((u.twin?.panelId ?? '').length).toBeLessThanOrEqual(40);
+    }
+    db.delete(schema.products).where(inArray(schema.products.id, Object.values(k))).run();
+  });
+
+  it('bütçe: gövde sınıra yakınsa liste kısalır, sayılar kalır; boş listeye bile yer yoksa alan hiç gitmez', async () => {
     const { yu } = await mod();
     const tam = yu.yerelUrunAlani(0)!;
     expect(tam.items.length).toBe(tam.total);
-    const bos = yu.yerelUrunAlani(yu.GUN_GOVDE_BAYT)!;
-    expect(bos).toMatchObject({ total: tam.total, truncated: tam.total, twins: tam.twins, items: [] });
+    // Yer yok: boş liste nesnesi değil null (panel önceki tam listeyi boş listeyle ezmesin)
+    expect(yu.yerelUrunAlani(yu.GUN_GOVDE_BAYT)).toBeNull();
+    const bosBayt = Buffer.byteLength(JSON.stringify({ ...tam, items: [], truncated: tam.total }), 'utf8');
+    expect(yu.yerelUrunAlani(yu.GUN_GOVDE_BAYT - bosBayt - 32)).toMatchObject({ total: tam.total, truncated: tam.total, twins: tam.twins, items: [] });
     // Yalnız bir ürünlük yer
     const tekBayt = Buffer.byteLength(JSON.stringify({ ...tam, items: tam.items.slice(0, 1), truncated: tam.total - 1 }), 'utf8');
     const kisa = yu.yerelUrunAlani(yu.GUN_GOVDE_BAYT - tekBayt - 40)!;
