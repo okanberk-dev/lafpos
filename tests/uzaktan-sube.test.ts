@@ -26,6 +26,8 @@ const store = new Map<string, string>();
 const log: UpstashCall[] = [];
 const ENV = ['ASILPOS_CLOUD_SECRET', 'ASILPOS_UYE_EPOSTA', 'ASILPOS_UYE_DAVET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'ASILPOS_UZAKTAN_DEMO', 'ASILPOS_UZAKTAN_PAROLA', 'ASILPOS_UZAKTAN_PAROLA_GEREKLI'];
 const saved: Record<string, string | undefined> = {};
+/** Güncelleme kanalının son derlemesi (null: okunamıyor) */
+let kanal: { version: string; build: number } | null = null;
 
 beforeAll(() => {
   for (const k of ENV) saved[k] = process.env[k];
@@ -34,6 +36,7 @@ beforeAll(() => {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url === 'https://redis.test') return new Response(JSON.stringify({ result: upstashCommand(store, JSON.parse(String(init!.body)) as string[], log) }));
+    if (kanal && url.endsWith('/guncelleme/surum.json')) return Response.json(kanal);
     return new Response('yok', { status: 404 });
   });
 });
@@ -237,6 +240,8 @@ describe('"Tümü": şubelerin toplamı ve şube şube kırılım', () => {
     expect(marina).toMatchObject({ ad: 'Tuzla Marina', gunAcik: true, dahil: 'dahil', surum: '0.4.0', build: 1000, rakam: { n: 1_234_550, r: 41 } });
     expect(marina.sonGorulme).toBeGreaterThan(0);
     expect(t.subeler.find((s) => s.id === B)).toMatchObject({ ad: 'Köşk', surum: '0.3.9' });
+    // Kanal okunamıyor: geride iddiası yok
+    expect(t.subeler.every((s) => s.geride == null)).toBe(true);
     // Kör kasa ve maliyet alanı yok: yalnız üç rakam
     expect(JSON.stringify(t)).not.toMatch(/expected|counted|margin|cost|offDevice/);
     // Değişmeyen toplam 304
@@ -281,6 +286,21 @@ describe('"Tümü": şubelerin toplamı ve şube şube kırılım', () => {
     t = (await call<TumuYaniti>('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU })).body;
     expect(t.subeler.find((s) => s.id === B)!.dahil).toBe('veri-yok');
     expect((await call('GET', 'reports/patron', { token: sahip, shop: B })).status).toBe(200);
+  });
+
+  it('güncel sürümün gerisinde kalan şube satırında söylenir (TUT-1); güncel olanda yok', async () => {
+    const { resetReleaseCache } = await api();
+    kanal = { version: '0.4.0', build: 1000 };
+    resetReleaseCache();
+    try {
+      const t = (await call<TumuYaniti>('GET', 'uzaktan/tumu', { token: sahip, shop: TUMU })).body;
+      expect(t.subeler.find((s) => s.id === A)!.geride).toBeNull();
+      // Köşk 990'da, kanal 1000'de: kurmadığı derlemeden (1970) beri geride, uyarı
+      expect(t.subeler.find((s) => s.id === B)!.geride).toEqual({ sonSurum: '0.4.0', sonBuild: 1000, beri: 1_000_000, uyari: true });
+    } finally {
+      kanal = null;
+      resetReleaseCache();
+    }
   });
 
   it('kasa "tumu" adında dükkân açamaz', async () => {

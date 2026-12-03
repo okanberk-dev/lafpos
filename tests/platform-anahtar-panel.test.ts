@@ -584,7 +584,7 @@ describe('eski sürümlerle uyum', () => {
     await tick();
     await tick();
     expect(asked).toHaveLength(2);
-    for (const u of asked) expect([...u.searchParams.keys()]).toEqual(['sube']);
+    for (const u of asked) expect([...u.searchParams.keys()].filter((k) => k !== 'ksurum' && k !== 'kbuild')).toEqual(['sube']);
     expect(tyCalls).toHaveLength(0);
     expect(ysCalls).toHaveLength(0);
     expect(await modeOf('trendyol')).toBe('kapali');
@@ -667,7 +667,7 @@ describe('panelde değer yokken sıfır etki', () => {
       expect(ysCalls).toHaveLength(0);
       expect(await audits()).toHaveLength(auditsBefore);
       expect(events.slice(eventsBefore).filter((e) => e.kind === 'platform.settings' || e.kind === 'ayar.platform-anahtar')).toEqual([]);
-      for (const u of asked) expect([...u.searchParams.keys()]).toEqual(['sube']);
+      for (const u of asked) expect([...u.searchParams.keys()].filter((k) => k !== 'ksurum' && k !== 'kbuild')).toEqual(['sube']);
       expect(db.select().from(schema.syncState).where(eq(schema.syncState.key, 'platform.panel')).get()).toBeUndefined();
       expect(activeCloudEntries().TRENDYOL_API_KEY).toEqual({ value: UZAK_KEY, kaynak: 'bulut' });
       expect((await view()).platformlar).toEqual({});
@@ -852,7 +852,7 @@ describe('değerler hiçbir yere sızmaz', () => {
       for (const [where, text] of Object.entries(everything)) for (const s of SECRETS) expect(text.includes(s), `${where}: ${s.slice(0, 12)}…`).toBe(false);
       // Sorguda yalnız bilinen alanlar ve sabit kodlar
       for (const u of asked) {
-        for (const key of u.searchParams.keys()) expect(['sube', 'uygulanan', 'psurum', 'pdurum']).toContain(key);
+        for (const key of u.searchParams.keys()) expect(['sube', 'uygulanan', 'psurum', 'pdurum', 'ksurum', 'kbuild']).toContain(key);
         const pdurum = u.searchParams.get('pdurum');
         if (pdurum) for (const item of pdurum.split(',')) expect(item).toMatch(PDURUM_OGESI);
       }
