@@ -176,7 +176,10 @@ afterAll(async () => {
 
 /** Her deneme aynı kasayla başlar: kip kaydı yok, ürünler kurulumdaki kaynaklarıyla, panelin listesi temiz */
 let baslangic: { urun: ReturnType<typeof urunler>; gecmis: string } | null = null;
-beforeEach(() => {
+beforeEach(async () => {
+  // Önceki denemede arka planda başlamış tur (bağlantı sorusu: `void panelMenuTuru()`) bitmeden yeni deneme başlamaz;
+  // yoksa yavaş makinede (CI) tur kilidi tutarken istek 409 `gecis_suruyor` döner
+  await pm.panelMenuTurlariBitti();
   const { db, schema } = client;
   if (!baslangic) baslangic = { urun: urunler(), gecmis: gecmis() };
   // Önceki denemenin geçişini geri al (ürünler kurulumdaki hâline)

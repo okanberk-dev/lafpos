@@ -1257,7 +1257,22 @@ function fiyatSayaciKur(now: number) {
  * Tetik turu: bağlantı sorusundan sonra, gün açılınca ve fiyat anında çağrılır. Bekleyen kipi (gün kapalıysa) uygular,
  * çekim gerekiyorsa bir kez çeker. Hiçbir hata dışarı çıkmaz: kasa ve satış bu turu beklemez
  */
-export async function panelMenuTuru(opts: PanelMenuSecenekleri = {}): Promise<PanelMenuSonucu | null> {
+export function panelMenuTuru(opts: PanelMenuSecenekleri = {}): Promise<PanelMenuSonucu | null> {
+  const tur = panelMenuTuruIc(opts);
+  surenTurlar.add(tur);
+  void tur.finally(() => surenTurlar.delete(tur));
+  return tur;
+}
+
+/** Arka planda başlamış (`void panelMenuTuru()`) turlar */
+const surenTurlar = new Set<Promise<unknown>>();
+
+/** Süren turların hepsi bitince (testler: önceki denemenin arka plan turu sonrakinin kilidini tutmasın) */
+export async function panelMenuTurlariBitti(): Promise<void> {
+  while (surenTurlar.size) await Promise.allSettled([...surenTurlar]);
+}
+
+async function panelMenuTuruIc(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu | null> {
   try {
     if (!panelMenuBagli()) return null;
     await panelKipUygula(opts);
