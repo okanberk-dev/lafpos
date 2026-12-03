@@ -165,6 +165,17 @@ kuyruğunu verir, imza kurulumu taşır). Kural artık (`api/_kontrol.ts` `hedef
 - Sözleşme sürümü (`KONTROL_SURUM`) değişmedi: `hedef` yalnız panel ile bulut arasında; kasa ile bulut arasındaki
   alanlar aynı, eski kasa olduğu gibi çalışır.
 
+### Şubelerin ayar farkı (TUT-1, 0.15.0)
+
+Kasanın özeti (`KontrolDurumu`) yalnız ekleme `ayarlar` alanını taşır: seçili ayarların okunur karşılığı
+(`shared/ayar-farki.ts` `AYAR_FARKI_ALANLARI`; işletme ve fiş, servis, nedenler listeleri, hızlı nakit, banknot sayımı,
+uyarı eşikleri, kapanış, yazarkasa cihazı gibi; sır, anahtar, PIN ve kişisel veri yok). Bulut yalnız listedeki
+anahtarları ve 300 karakterlik metni saklar. `GET kontrol/ayar-farki` (her üye; salt okunur, kasaya komut gitmez)
+veri gönderen dükkânların son özetlerini tek MGET'te okur ve farklı olan ayarları listeler; roller yetki yetki
+karşılaştırılır (özetteki `roller`). Her satır "Ortak olmalı" ya da "Şubeye özgü" (adres, telefon, çalışma saati,
+yazarkasa, karaoke odası). AsilPOS Uzaktan › Tümü'nün altında "Şubelerin ayar farkı" kartı (iki ve daha çok şubede;
+beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Örnek görünümde boş liste.
+
 ## Güvenlik
 
 - Yalnız gerçek oturum (üye ya da parolalı giriş); `izleyici` ve parolasız görünüm 403, demo 403 `remote_readonly`.

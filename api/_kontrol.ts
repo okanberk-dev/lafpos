@@ -61,6 +61,7 @@ import { ONLINE_MS } from '../shared/lisans.js';
 import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
+import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
@@ -90,6 +91,8 @@ export interface KontrolDeps {
   secilen?: string | null;
   /** Veri gönderen dükkânlar (sürüm kaydı): ikiden çok kurulum varsa hedefsiz komut ve panel reddedilir */
   dukkanlar?: () => Promise<string[]>;
+  /** Dükkânların adı (Merkez'deki ad, yoksa kasanın bildirdiği): "Tümü"nün ayar farkı listesi */
+  dukkanAdlari?: (ids: string[]) => Promise<Map<string, string | null>>;
   /** Kafenin ortak anahtarı (ASILPOS_CLOUD_SECRET): komut imzası */
   secret: string;
   /**
@@ -274,6 +277,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const kapanis = kapanisTemiz(d.kapanis);
   const gun = gunTemiz(d.gun);
   const menu = menuTemiz(d.menu);
+  const ayarlar = ayarOzetiTemiz(d.ayarlar);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
@@ -283,6 +287,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(gun !== undefined ? { gun } : {}),
     // GEÇ-OTO (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (Uzaktan menü kartını göstermez)
     ...(menu ? { menu } : {}),
+    // TUT-1 (yalnız ekleme): yalnız listedeki ayarlar, sınırlı metin
+    ...(ayarlar ? { ayarlar } : {}),
   };
 }
 
@@ -657,9 +663,32 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
   return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}) };
 }
 
+/**
+ * Şubelerin ayar farkı (TUT-1 PR-5; shared/ayar-farki.ts): veri gönderen dükkânların son özetleri tek MGET'te, adları
+ * Merkez'den. Özeti imzasız ya da bozuk olan dükkân "özet gelmedi" sayılır
+ */
+async function ayarFarkiVerisi(deps: KontrolDeps): Promise<AyarFarki> {
+  const ids = ((await deps.dukkanlar?.()) ?? []).filter((id) => KURULUM_RE.test(id));
+  if (!ids.length) return ayarFarki([]);
+  const [raws, adlar] = await Promise.all([deps.redis('MGET', ...ids.map(durumKey)) as Promise<unknown[] | null>, deps.dukkanAdlari?.(ids).catch(() => null) ?? null]);
+  return ayarFarki(
+    ids.map((id, i) => {
+      const d = parse<unknown>(raws?.[i]);
+      const ok = durumGecerli(d);
+      return {
+        id,
+        ad: adlar?.get(id) || `Şube ${id.slice(0, 4)}`,
+        at: ok ? d.at : null,
+        ayarlar: ok ? ayarOzetiTemiz(d.ayarlar) : undefined,
+        roller: ok ? d.roller.map((r) => ({ rol: r.rol, izinler: r.izinler })) : undefined,
+      };
+    }),
+  );
+}
+
 // ─── Uçlar ───────────────────────────────────────────────────────────────────
 
-const GET_UCLARI = ['durum', 'uyeler'];
+const GET_UCLARI = ['durum', 'uyeler', 'ayar-farki'];
 const POST_UCLARI = ['komut', 'iptal', 'uye', 'uye-rol', 'uye-sil'];
 
 export async function kontrol(req: Request, _url: URL, path: string, deps: KontrolDeps): Promise<Response> {
@@ -672,6 +701,7 @@ export async function kontrol(req: Request, _url: URL, path: string, deps: Kontr
   // Kafe bağlanmadan: örnek gün ve örnek üyeler, işlem yok
   if (deps.demo) {
     if (post) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
+    if (yol === 'ayar-farki') return json(ayarFarki([]));
     return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
   if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
@@ -685,6 +715,8 @@ export async function kontrol(req: Request, _url: URL, path: string, deps: Kontr
     const p = await panelVerisi(deps, ben);
     return p instanceof Response ? p : json(p);
   }
+  // Şubelerin ayar farkı (TUT-1): salt okunur, her üye görür (ayar değiştirmez; sır ve kişisel veri yok)
+  if (yol === 'ayar-farki') return json(await ayarFarkiVerisi(deps));
   if (yol === 'komut') return komutEkle(req, deps, ben, now);
   if (yol === 'iptal') return komutIptal(req, deps, ben, now);
   // Panele kimin gireceğini yalnız sahip belirler

@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.15.0 (3 Aralık 2026)
+
+- AsilPOS Uzaktan'ın Tümü ekranında "Şubelerin ayar farkı": şubelerin kasa ayarları yan yana karşılaştırılır, yalnız
+  farklı olanlar listelenir (fiş yazıları, nedenler listeleri, hızlı nakit, banknot sayımı, uyarı eşikleri, rollerin
+  yetkileri gibi). Her farkın yanında "Ortak olmalı" ya da "Şubeye özgü" (adres, çalışma saati, yazarkasa) yazar. Yalnız
+  gösterir, hiçbir ayarı değiştirmez.
+
 ## 0.14.0 (3 Aralık 2026)
 
 - İşletme adı, adres, telefon, fiş üstü ve fiş altı Asil yönetim panelindeki şube kaydından gelebiliyor: panel bu

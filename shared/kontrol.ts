@@ -361,6 +361,11 @@ export interface KontrolDurumu {
    * geçmez. Uzaktan'ın "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" düğmeleri yalnız `karma`da
    */
   menu?: { kip: 'site' | 'karma' | 'panel'; istenen: 'site' | 'karma' | 'panel' | null; kilit: boolean };
+  /**
+   * Seçili ayarların okunur karşılığı (TUT-1 PR-5, yalnız ekleme; eski kasa göndermez): Uzaktan "Tümü"de şubelerin ayar
+   * farkı (shared/ayar-farki.ts). Sır ve kişisel veri girmez
+   */
+  ayarlar?: Record<string, string>;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
