@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { kontrol, type KontrolDeps } from '../api/_kontrol';
+import { panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
+import { signFor } from '../api/uzaktan';
+import { REDIS_ONEKI } from '../shared/eski-adlar';
+import { KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
+import {
+  anMetni,
+  duzenleyiciOf,
+  fiyatIstegiDogrula,
+  fiyatMetni,
+  fiyatSatiri,
+  kalemRef,
+  kaynakEtiketi,
+  type KontrolMenuYaniti,
+  type PanelKalem,
+  panelKalemiBul,
+  panelKalemiOku,
+  panelOkumasi,
+} from '../shared/panel-fiyat';
+import { TUMU } from '../shared/uzaktan-sube';
+import { upstashCommand } from './fake-upstash';
+
+/**
+ * K5-a: Uzaktan › Menü'nün fiyatı Asil yönetim panelinden okunur ve oraya yazılır (shared/panel-fiyat.ts,
+ * api/_panel-fiyat.ts, api/_kontrol.ts `kontrol/menu`). Panelin ucu (P7-a) burada sahtedir: imzayı panelin anahtarıyla
+ * doğrular, gövdeyi kaydeder ve panelin gerçek yanıt biçimini döner (panelin deposu: src/server/asilpos/uzaktan-fiyat.ts).
+ */
+const KASA = 'a'.repeat(24);
+const SECRET = 's'.repeat(40);
+const PANEL_KEY = 'p'.repeat(40);
+const VARS = { ASILPOS_CLOUD_SECRET: SECRET, ASILPOS_UZAKTAN_PANEL_SECRET: PANEL_KEY, ASILPOS_PANEL_URL: 'https://panel.ornek.test' };
+const NOW = Date.parse('2026-12-03T22:50:00Z'); // 4 Aralık 01:50 İstanbul
+
+const KALEM = {
+  id: '211',
+  siteMenuId: null,
+  ad: 'Tea',
+  kaynak: 'panel',
+  tekBoy: false,
+  fiyat: { priceMinor: 5000, priceMinorL: 7500 },
+  kendi: true,
+  bekleyen: [{ effectiveFrom: '2026-12-04T02:00:00.000Z', priceMinor: 7500, priceMinorL: 10000, kim: 'Selin (Uzaktan)' }],
+  surum: '0123456789ab',
+  can: true,
+  zamanli: true,
+};
+const SITELI = { ...KALEM, id: '12', siteMenuId: 'latte', ad: 'Latte', kaynak: 'site', bekleyen: [], surum: 'abcdefabcdef' };
+const OKU = { ok: true, v: 1, branch: 'marina', branchName: 'Marina', home: false, now: new Date(NOW).toISOString(), isaret: '6.0', kasa: { uygulanan: '5.0', kip: 'karma', at: '2026-12-03T20:00:00.000Z' }, yarin0500: '2026-12-04T02:00:00.000Z', yarin0500Etiket: 'Bugün 05:00 (4 Ara)', items: [KALEM, SITELI], maliyet: 999 };
+
+interface Gelen {
+  url: string;
+  body: Record<string, unknown>;
+  imzaTutar: boolean;
+}
+
+function sahtePanel(yanit: (body: Record<string, unknown>) => { status: number; json: unknown } | Error) {
+  const gelen: Gelen[] = [];
+  const f = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const body = String(init!.body);
+    const h = new Headers(init!.headers);
+    const ts = Number(h.get('x-laf-timestamp'));
+    const imzaTutar = h.get('x-laf-signature') === `v1=${panelImzasi(PANEL_KEY, ts, 'POST', url, body)}`;
+    gelen.push({ url: url.href, body: JSON.parse(body) as Record<string, unknown>, imzaTutar });
+    const r = yanit(JSON.parse(body) as Record<string, unknown>);
+    if (r instanceof Error) throw r;
+    return new Response(typeof r.json === 'string' ? r.json : JSON.stringify(r.json), { status: r.status, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { f, gelen };
+}
+
+function kur(over: Partial<KontrolDeps> = {}, ozet: Record<string, unknown> | null = { sube: 'marina' }) {
+  const store = new Map<string, string>();
+  const log: { cmd: string; key: string }[] = [];
+  if (ozet) {
+    store.set(
+      `${REDIS_ONEKI}kontrol:durum:${KASA}`,
+      JSON.stringify({ v: 1, at: NOW, acik: true, turler: [...KOMUT_TURLERI], anahtar: '', personel: [], roller: [], servisModu: 'masa', menu: { kip: 'karma', istenen: 'panel', kilit: false, ...ozet } }),
+    );
+  }
+  const panel = sahtePanel((b) => (b.op === 'oku' ? { status: 200, json: OKU } : { status: 200, json: { ok: true, degisti: true, mesaj: 'Marina · Tea: hemen 50 ₺ / 75 ₺ → 75 ₺ / 100 ₺', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM, gizli: 'x' } }));
+  const deps: KontrolDeps = {
+    redis: (async (...cmd: (string | number)[]) => upstashCommand(store, cmd.map(String), log)) as KontrolDeps['redis'],
+    oturum: async () => ({ eposta: 'selin@ornek.test', rol: 'yonetici' }),
+    demo: false,
+    dukkan: async () => KASA,
+    secilen: KASA,
+    dukkanlar: async () => [KASA],
+    secret: SECRET,
+    sahipler: [],
+    panelFetch: panel.f,
+    vars: VARS,
+    now: () => NOW,
+    ...over,
+  };
+  return { deps, store, log, panel };
+}
+
+const oku = async (d: KontrolDeps, sorgu = '') => {
+  const res = await kontrol(new Request(`https://bulut.test/api/uzaktan?yol=kontrol/menu${sorgu}`), new URL(`https://bulut.test/api/kontrol/menu?x=1${sorgu.replace('?', '&')}`), 'kontrol/menu', d);
+  return { status: res.status, body: (await res.json()) as KontrolMenuYaniti & Record<string, unknown> };
+};
+const yaz = async (d: KontrolDeps, body: Record<string, unknown>) => {
+  const res = await kontrol(new Request('https://bulut.test/api/uzaktan?yol=kontrol/menu', { method: 'POST', body: JSON.stringify(body) }), new URL('https://bulut.test/api/kontrol/menu'), 'kontrol/menu', d);
+  const text = await res.text();
+  return { status: res.status, text, body: JSON.parse(text) as Record<string, unknown> };
+};
+const ISTEK = { requestId: '0b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', item: { id: '211' }, set: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: null, surum: '0123456789ab', ad: 'Tea', hedef: KASA };
+const gecmisOf = (store: Map<string, string>) => (JSON.parse(store.get(`${REDIS_ONEKI}kontrol:gecmis:${KASA}`) ?? '[]') as string[]).map((s) => JSON.parse(s) as KontrolGecmisi);
+
+describe('sözleşme (saf)', () => {
+  it('panelin okuması: yalnız bilinen alanlar, bozuk kalem düşer, maliyet geçmez', () => {
+    const o = panelOkumasi({ ...OKU, items: [...OKU.items, { ...KALEM, surum: 'kısa' }, { ...KALEM, id: null, siteMenuId: null }, 'x'] })!;
+    expect(o).toMatchObject({ ok: true, sube: 'marina', subeAdi: 'Marina', home: false, yarin0500Etiket: 'Bugün 05:00 (4 Ara)' });
+    expect(o.kalemler.map((k) => k.ad)).toEqual(['Tea', 'Latte']);
+    expect(JSON.stringify(o)).not.toContain('maliyet');
+    expect(panelOkumasi({ ...OKU, branch: 'Kötü' })).toBeNull();
+    expect(panelOkumasi({ ok: false })).toBeNull();
+    expect(panelKalemiOku({ ...KALEM, can: 'Seçenek fiyatı şubeye göre değişmez' })!.can).toBe('Seçenek fiyatı şubeye göre değişmez');
+    expect(panelKalemiOku({ ...KALEM, ad: 'Te\u0007a' })!.ad).toBe('Te a');
+  });
+
+  it('istek doğrulaması: kimlik, ürün, fiyat, geçerlilik, sürüm', () => {
+    expect(fiyatIstegiDogrula(ISTEK)).toMatchObject({ ok: true, istek: { item: { id: '211' }, set: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: null } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, item: { siteMenuId: 'latte' } })).toMatchObject({ ok: true, istek: { item: { siteMenuId: 'latte' } } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, requestId: 'x' })).toMatchObject({ ok: false });
+    expect(fiyatIstegiDogrula({ ...ISTEK, item: { id: '0' } })).toMatchObject({ ok: false, hata: 'Ürün anlaşılamadı' });
+    expect(fiyatIstegiDogrula({ ...ISTEK, set: {} })).toMatchObject({ ok: false, hata: 'Yeni fiyatı girin' });
+    expect(fiyatIstegiDogrula({ ...ISTEK, set: { priceMinor: 0 } })).toMatchObject({ ok: false });
+    expect(fiyatIstegiDogrula({ ...ISTEK, set: { priceMinor: 12.5 } })).toMatchObject({ ok: false });
+    expect(fiyatIstegiDogrula({ ...ISTEK, effectiveFrom: 'yarın' })).toMatchObject({ ok: false, hata: 'Geçerlilik anlaşılamadı' });
+    expect(fiyatIstegiDogrula({ ...ISTEK, surum: '' })).toMatchObject({ ok: false });
+    const kotu = fiyatIstegiDogrula({ ...ISTEK, sube: 'Kötü Şube' });
+    expect(kotu.ok && kotu.istek).not.toHaveProperty('sube');
+  });
+
+  it('düzenleyici ürünün kaynağına göre (Tuzla ve Marina aynı); eşleşme site kimliğiyle ya da kalem kimliğiyle', () => {
+    const kalemler = panelOkumasi(OKU)!.kalemler;
+    expect(duzenleyiciOf({ extSource: 'laffogato', extId: 'latte' })).toBe('site');
+    expect(duzenleyiciOf({ extSource: 'panel', extId: '12', siteMenuId: 'latte' })).toBe('site');
+    expect(duzenleyiciOf({ extSource: 'panel', extId: '211', siteMenuId: null })).toBe('panel');
+    expect(duzenleyiciOf({ extSource: null, extId: null })).toBe('kasa');
+    expect(panelKalemiBul({ extSource: 'laffogato', extId: 'latte' }, kalemler)!.ad).toBe('Latte');
+    expect(panelKalemiBul({ extSource: 'panel', extId: '211', siteMenuId: null }, kalemler)!.ad).toBe('Tea');
+    // Kasada açılmış ürün (Marina'nın yerel TEA'sı): panelde karşılığı yok
+    expect(panelKalemiBul({ extSource: null, extId: null }, kalemler)).toBeNull();
+    expect(kalemRef(kalemler[1]!)).toEqual({ siteMenuId: 'latte' });
+    expect(kalemRef(kalemler[0]!)).toEqual({ id: '211' });
+    expect(kaynakEtiketi('site')).toMatch(/laffogato\.net’e de yazılır/);
+    expect(kaynakEtiketi('site', false)).toBe('Asil yönetim panelinden');
+    expect(kaynakEtiketi('kasa')).toBe('Yalnız kasada');
+  });
+
+  it('satırın cümleleri: kasada şu an, panelde bekleyen, kasa kapalı/açık, kasaya geçiyor', () => {
+    const k = panelKalemiOku(KALEM)!;
+    expect(anMetni('2026-12-04T02:00:00.000Z')).toBe('4 Ara 05:00');
+    expect(fiyatMetni({ priceMinor: 5000, priceMinorL: 7500 })).toBe('M 50 ₺ · L 75 ₺');
+    expect(fiyatMetni({ priceMinor: 5050, priceMinorL: 0 })).toBe('50,50 ₺');
+    const kapali = fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, false, NOW);
+    expect(kapali).toEqual({ kasada: 'Kasada şu an M 50 ₺ · L 75 ₺', paneldeSimdi: null, bekleyen: 'Panelde bekleyen M 75 ₺ · L 100 ₺ (4 Ara 05:00 itibarıyla)', durum: 'Kasa kapalı: açılınca uygulanır' });
+    expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, NOW).durum).toBe('Kasa açık: 05:00’te kendiliğinden geçer');
+    // Hemen yazılmış, kasa henüz almamış
+    const hemen = fiyatSatiri({ fiyat: 4000, fiyatL: 7500 }, { ...k, bekleyen: [] }, true, NOW);
+    expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (birkaç dakika içinde)' });
+    // Anı geçmiş satır bekleyen sayılmaz; aynı fiyatta durum yok
+    expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, Date.parse('2026-12-04T02:00:01Z'))).toMatchObject({ bekleyen: null, durum: null });
+    // Tabana dönüş satırı
+    expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, { ...k, bekleyen: [{ effectiveFrom: '2026-12-04T02:00:00.000Z', priceMinor: null, priceMinorL: 0, kim: null }] }, true, NOW).bekleyen).toBe('Panelde bekleyen ana şubenin fiyatı (4 Ara 05:00 itibarıyla)');
+  });
+});
+
+describe('panele imzalı çağrı', () => {
+  it('imza Uzaktan’ın imzasıyla aynı kural; adres yalnız https', () => {
+    const url = new URL('https://panel.ornek.test/api/asilpos/uzaktan/menu');
+    expect(panelImzasi(PANEL_KEY, 1_800_000_000, 'POST', url, '{"a":1}')).toBe(signFor(PANEL_KEY, 1_800_000_000, 'POST', url, '{"a":1}'));
+    expect(panelAdresi({})).toBe('https://ladmin.laffogato.net');
+    expect(panelAdresi({ ASILPOS_PANEL_URL: 'https://panel.ornek.test/yol' })).toBe('https://panel.ornek.test');
+    expect(panelAdresi({ ASILPOS_PANEL_URL: 'http://panel.ornek.test' })).toBeNull();
+    expect(panelAdresi({ ASILPOS_PANEL_URL: 'http://localhost:3000' })).toBe('http://localhost:3000');
+    expect(panelAdresi({ ASILPOS_PANEL_URL: 'https://a:b@panel.ornek.test' })).toBeNull();
+  });
+
+  it('anahtar yok, kasa anahtarıyla aynı, ulaşılamadı, eski panel, imza tutmadı: kapalı ve neden', async () => {
+    const ok = sahtePanel(() => ({ status: 200, json: OKU }));
+    expect(await panelCagir({ op: 'oku' }, { vars: { ...VARS, ASILPOS_UZAKTAN_PANEL_SECRET: '' }, fetch: ok.f })).toMatchObject({ tur: 'kapali', kod: 'not_configured' });
+    expect(await panelCagir({ op: 'oku' }, { vars: { ...VARS, ASILPOS_UZAKTAN_PANEL_SECRET: SECRET }, fetch: ok.f })).toMatchObject({ tur: 'kapali', kod: 'panel_key_invalid' });
+    expect(ok.gelen).toHaveLength(0);
+    expect(await panelCagir({ op: 'oku' }, { vars: VARS, fetch: sahtePanel(() => new TypeError('fetch failed')).f })).toMatchObject({ tur: 'kapali', kod: 'panel_ulasilamadi', status: 502 });
+    expect(await panelCagir({ op: 'oku' }, { vars: VARS, fetch: sahtePanel(() => ({ status: 404, json: '<html>yok</html>' })).f })).toMatchObject({ tur: 'kapali', kod: 'panel_eski' });
+    expect(await panelCagir({ op: 'oku' }, { vars: VARS, fetch: sahtePanel(() => ({ status: 401, json: { error: 'İmza geçersiz', code: 'unauthorized' } })).f })).toMatchObject({ tur: 'kapali', kod: 'panel_baglanti' });
+    // Kalem yok: kapalı değil, panelin yanıtı
+    expect(await panelCagir({ op: 'fiyat' }, { vars: VARS, fetch: sahtePanel(() => ({ status: 404, json: { error: 'karşılığı yok', code: 'item_not_found' } })).f })).toMatchObject({ tur: 'yanit', status: 404 });
+  });
+});
+
+describe('Uzaktan ucu: kontrol/menu', () => {
+  it('okuma: seçili kasanın şubesi özetten; imzalı, kişi e-postasıyla; panelin alanlarından yalnız sözleşme', async () => {
+    const { deps, panel, log } = kur();
+    const r = await oku(deps);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, sube: 'marina', subeAdi: 'Marina', isaret: '6.0' });
+    expect((r.body as { kalemler: PanelKalem[] }).kalemler).toHaveLength(2);
+    expect(JSON.stringify(r.body)).not.toContain('maliyet');
+    expect(panel.gelen).toHaveLength(1);
+    expect(panel.gelen[0]).toMatchObject({ url: 'https://panel.ornek.test/api/asilpos/uzaktan/menu', imzaTutar: true, body: { v: 1, op: 'oku', branch: 'marina', actor: { email: 'selin@ornek.test', name: 'selin', role: 'yonetici' } } });
+    // Redis: yalnız kasanın özeti
+    expect(log.map((c) => c.cmd)).toEqual(['GET']);
+    expect(JSON.stringify(r.body)).not.toContain(PANEL_KEY);
+  });
+
+  it('eski kasa (özette şube yok): ekranın gönderdiği şube; ikisi tutmazsa 409; hiçbiri yoksa neden', async () => {
+    const eski = kur({}, {});
+    expect((await oku(eski.deps, '?panelSube=tuzla')).body).toMatchObject({ ok: true });
+    expect(eski.panel.gelen[0]!.body.branch).toBe('tuzla');
+    expect((await oku(eski.deps)).body).toMatchObject({ ok: false, kod: 'sube_yok' });
+    const yeni = kur();
+    expect((await oku(yeni.deps, '?panelSube=tuzla')).body).toMatchObject({ ok: false, kod: 'sube_uyusmuyor' });
+    expect((await yaz(yeni.deps, { ...ISTEK, sube: 'tuzla' })).status).toBe(409);
+    expect(yeni.panel.gelen).toHaveLength(0);
+  });
+
+  it('yetki: yalnız görür ve e-postasız oturum okumaz/yazmaz; Tümü şube ister; örnek görünüm yazmaz', async () => {
+    const izleyici = kur({ oturum: async () => ({ eposta: 'izle@ornek.test', rol: 'izleyici' }) });
+    expect((await oku(izleyici.deps)).body).toMatchObject({ ok: false, kod: 'remote_readonly' });
+    expect((await yaz(izleyici.deps, ISTEK)).status).toBe(403);
+    const parola = kur({ oturum: async () => ({ eposta: null, rol: 'sahip' }) });
+    expect((await oku(parola.deps)).body).toMatchObject({ ok: false, kod: 'eposta_yok' });
+    expect((await yaz(parola.deps, ISTEK)).body.code).toBe('eposta_yok');
+    const tumu = kur({ secilen: TUMU });
+    expect((await oku(tumu.deps)).body).toMatchObject({ ok: false, kod: 'sube_secilmeli' });
+    expect((await yaz(tumu.deps, ISTEK)).body.code).toBe('sube_secilmeli');
+    for (const k of [izleyici, parola, tumu]) expect(k.panel.gelen).toHaveLength(0);
+    const demo = kur({ demo: true });
+    expect((await oku(demo.deps)).body).toMatchObject({ ok: false, kod: 'demo' });
+    expect((await yaz(demo.deps, ISTEK)).status).toBe(403);
+    expect((await oku(kur({ oturum: async () => null }).deps)).status).toBe(401);
+  });
+
+  it('panel kapalıysa okuma 200 ve neden (ekran düzenlemeyi kapatır), yazım hata', async () => {
+    const yok = kur({ vars: { ...VARS, ASILPOS_UZAKTAN_PANEL_SECRET: '' } });
+    expect((await oku(yok.deps)).body).toMatchObject({ ok: false, kod: 'not_configured' });
+    const r = await yaz(yok.deps, ISTEK);
+    expect([r.status, r.body.code]).toEqual([503, 'not_configured']);
+    expect(r.text).not.toContain(PANEL_KEY);
+  });
+
+  it('yazım: panele imzalı, Hemen; Geçmiş’e satır, sayaç; panelin fazla alanı geçmez', async () => {
+    const { deps, panel, store } = kur({ oturum: async () => ({ eposta: 'sahip@ornek.test', rol: 'sahip' }) });
+    const r = await yaz(deps, ISTEK);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, degisti: true, hemen: true, isaret: '7.0', sonraki: { priceMinor: 7500, priceMinorL: 10000 } });
+    expect(r.body).not.toHaveProperty('gizli');
+    expect(panel.gelen[0]).toMatchObject({ imzaTutar: true, body: { v: 1, op: 'fiyat', requestId: ISTEK.requestId, branch: 'marina', item: { id: '211' }, set: ISTEK.set, effectiveFrom: null, surum: ISTEK.surum, actor: { email: 'sahip@ornek.test', role: 'sahip' } } });
+    expect(panel.gelen[0]!.body).not.toHaveProperty('hedef');
+    expect(panel.gelen[0]!.body).not.toHaveProperty('ad');
+    const g = gecmisOf(store);
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ tur: 'fiyat.panel', durum: 'uygulandi', kim: 'sahip@ornek.test', ozet: 'Fiyat: Marina · Tea: hemen 50 ₺ / 75 ₺ → 75 ₺ / 100 ₺' });
+    expect(g[0]!.id).toMatch(/^k_/);
+    expect([...store.keys()].filter((k) => k.includes('fiyat-sayac'))).toHaveLength(1);
+  });
+
+  it('panelin hataları: stale güncel kalemle, taban_etkiler şubelerle, kalem yok 404; Geçmiş’e yazılmaz', async () => {
+    const yanitlar: { status: number; json: unknown }[] = [
+      { status: 409, json: { error: 'Fiyat panelde bu arada değişti', code: 'stale', item: { ...KALEM, fiyat: { priceMinor: 6000, priceMinorL: 8000 } } } },
+      { status: 409, json: { error: 'Marina şubesinde bu ürünün kendi fiyatı yok', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }], sir: 'x' } },
+      { status: 404, json: { error: 'Bu ürünün Asil yönetim panelinde bu şubede karşılığı yok', code: 'item_not_found' } },
+      { status: 500, json: { error: 'İşlem tamamlanamadı', code: 'server_error' } },
+    ];
+    const { deps, store } = kur({ panelFetch: sahtePanel(() => yanitlar.shift()!).f });
+    const stale = await yaz(deps, ISTEK);
+    expect([stale.status, stale.body.code]).toEqual([409, 'stale']);
+    expect((stale.body.item as PanelKalem).fiyat).toEqual({ priceMinor: 6000, priceMinorL: 8000 });
+    const taban = await yaz(deps, ISTEK);
+    expect(taban.body).toEqual({ error: 'Marina şubesinde bu ürünün kendi fiyatı yok', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] });
+    const yok = await yaz(deps, ISTEK);
+    expect([yok.status, yok.body.code]).toEqual([404, 'item_not_found']);
+    expect((await yaz(deps, ISTEK)).status).toBe(502);
+    expect(gecmisOf(store)).toHaveLength(0);
+  });
+
+  it('saatte 60 yazım (e-posta başına): 61. istek panele gitmez', async () => {
+    const { deps, panel } = kur();
+    for (let i = 0; i < 60; i++) expect((await yaz(deps, ISTEK)).status).toBe(200);
+    const r = await yaz(deps, ISTEK);
+    expect([r.status, r.body.code]).toEqual([429, 'rate_limited']);
+    expect(panel.gelen).toHaveLength(60);
+  });
+
+  it('bozuk istek 400, panele gitmez', async () => {
+    const { deps, panel } = kur();
+    expect((await yaz(deps, { ...ISTEK, set: {} })).status).toBe(400);
+    expect((await yaz(deps, { ...ISTEK, hedef: 'b'.repeat(24) })).body.code).toBe('hedef_uyusmuyor');
+    expect(panel.gelen).toHaveLength(0);
+  });
+});

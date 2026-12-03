@@ -1869,9 +1869,10 @@ export async function otomatikTur(opts: PanelMenuSecenekleri = {}, o: { gunKapan
 }
 
 /** Uzaktan yönetim özeti (`KontrolDurumu.menu`): kasanın kipi, panelin istediği ve elle dönüşün kilidi. İstek atmaz */
-export function panelMenuUzaktanOzeti(): { kip: UygulananKip; istenen: MenuKipi | null; kilit: boolean } {
+export function panelMenuUzaktanOzeti(): { kip: UygulananKip; istenen: MenuKipi | null; kilit: boolean; sube: string | null; uygulanan: string | null } {
   const d = oku();
-  return { kip: panelMenuKipi(), istenen: d.istenen ?? null, kilit: !!d.otoKilit };
+  // K5-a (yalnız ekleme): Uzaktan › Menü'nün fiyatı paneldeki bu şubeye yazılır; uygulanan işaret yalnız panel menüsünde
+  return { kip: panelMenuKipi(), istenen: d.istenen ?? null, kilit: !!d.otoKilit, sube: kasaSubesi(), uygulanan: d.uygulanan ?? null };
 }
 
 // ─── Durum kartı ────────────────────────────────────────────────────────────
