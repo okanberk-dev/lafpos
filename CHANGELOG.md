@@ -10,6 +10,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   bilgileri gönderdiğinde kasa fişte ve ekranda onları kullanır, Yönetim › Ayarlar'da o alanlar kilitli görünür. Kasanın
   kendi yazdığı değer silinmez; panel göndermeyi bırakırsa geri gelir. Yeni kurulan kasada adres boş başlar (eskiden her
   kasada "Tuzla, İstanbul" yazıyordu); bugünkü kasaların fişi değişmez. Ayarlar'a telefon alanı eklendi.
+
 ## 0.13.0 (3 Aralık 2026)
 
 - Şubeler aynı sürümde kalsın: Merkez'e yeni eklenen dükkân artık kendiliğinden güncellenir (eskiden "Ben gönderince"
