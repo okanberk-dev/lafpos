@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { parseTL } from '@shared/money';
-import { anMetni, ayniFiyat, type Duzenleyici, etkilenenSubeler, type FiyatIstegi, fiyatMetni, kalemRef, KAYNAK_IPUCU, kaynakEtiketi, type KontrolMenuPaneli, type PanelKalem, panelKalemiOku } from '@shared/panel-fiyat';
+import { anMetni, ayniFiyat, bekleyenMetni, boyluFiyatMetni, type Duzenleyici, etkilenenSubeler, type FiyatIstegi, fiyatMetni, gonderilecekFiyat, kalemRef, KAYNAK_IPUCU, kaynakEtiketi, type KontrolMenuPaneli, type PanelKalem, panelKalemiOku, tekBoyMu } from '@shared/panel-fiyat';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -37,7 +37,13 @@ const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).to
  * Geçerlilik: Hemen, Yarın 05:00 (gece 05:00'ten önce "Bugün 05:00") ya da başka bir an; ana şubede siteden gelen üründe
  * yalnız Hemen (panel nedenini söyler). Çakışma: panel bu arada değiştiyse güncel fiyat gösterilir, kullanıcı bilerek
  * yeniden yazar; ana şubenin fiyatı başka şubeyi de etkiliyorsa onay istenir. Pencerenin başında hangi şubenin fiyatının
- * değiştiği yazılır
+ * değiştiği yazılır.
+ *
+ * Çakışma koruması (tasarım §9, "son yazan kazanır ama bilerek"): gönderilen `surum` ve "değişen boy" karşılaştırması
+ * pencerenin gördüğü kalemden (`gorulen`) gelir, ekranın arka planda yenilenen okumasından değil. Pencere açıkken panelin
+ * okuması değişirse (Düzenle'nin yenilemesi, dakikalık okuma) ya da panel 409 `stale` derse görülen kalem yenilenir:
+ * kullanıcının dokunmadığı alan yeni değere geçer, dokunduğu kalır, "Panelde bu arada değişti" uyarısı çıkar. İki boylu
+ * üründe yalnız değişen boy gönderilir (`gonderilecekFiyat`); kasada Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`)
  */
 export function FiyatPenceresi({
   urun,
@@ -62,35 +68,56 @@ export function FiyatPenceresi({
 }) {
   const qc = useQueryClient();
   const formId = useId();
+  const tek = tekBoyMu(urun, kalem);
+  /** Pencerenin gördüğü kalem: `surum` ve "hangi boy değişti" bundan; panel bu arada değiştiyse yenilenir (uyarıyla) */
+  const [gorulen, setGorulen] = useState(kalem);
+  const [degisti, setDegisti] = useState(false);
   const [m, setM] = useState(fiyatGirdisi(kalem.fiyat.priceMinor));
-  const [l, setL] = useState(kalem.tekBoy ? '' : fiyatGirdisi(kalem.fiyat.priceMinorL));
+  const [l, setL] = useState(tek ? '' : fiyatGirdisi(kalem.fiyat.priceMinorL));
   const [gec, setGec] = useState<Gecerlilik>('hemen');
   const [an, setAn] = useState(() => yerelDeger(menu.yarin0500));
   const [alan, setAlan] = useState<{ alan: 'm' | 'l' | 'an'; metin: string } | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [bekle, setBekle] = useState(false);
-  /** Panelde bu arada değişmiş kalem (409 `stale`): kullanıcı onaylarsa bunun `surum`'uyla yeniden yazılır */
-  const [guncel, setGuncel] = useState<PanelKalem | null>(null);
+  /** Gönderim sürerken (taban onayı penceresi dahil) ikinci gönderim yok: aynı istek kimliği panelde 409 `in_progress` olurdu */
+  const gonderiliyor = useRef(false);
   /** Aynı gövdenin yeniden denemesi aynı istek kimliğiyle (zaman aşımından sonra panel ikinci satır yazmaz) */
   const son = useRef<{ ozet: string; id: string } | null>(null);
-  const k = guncel ?? kalem;
+
+  /** Panelin daha yeni okuması: dokunulmamış alan yeni değere geçer, dokunulan kalır; uyarı çıkar */
+  const gorulenYenile = (yeni: PanelKalem) => {
+    if (yeni.surum === gorulen.surum) return;
+    const eski = gorulen.fiyat;
+    setM((x) => (parseTL(x) === eski.priceMinor ? fiyatGirdisi(yeni.fiyat.priceMinor) : x));
+    if (!tek) setL((x) => (parseTL(x) === eski.priceMinorL ? fiyatGirdisi(yeni.fiyat.priceMinorL) : x));
+    setGorulen(yeni);
+    setDegisti(true);
+  };
+  // Ekranın okuması pencere açıkken değişti (Düzenle'nin yenilemesi, dakikalık okuma): görülen kalem sessizce değişmez
+  const [sonOkuma, setSonOkuma] = useState(kalem.surum);
+  if (kalem.surum !== sonOkuma) {
+    setSonOkuma(kalem.surum);
+    gorulenYenile(kalem);
+  }
+
+  const k = gorulen;
   const zamanli = k.zamanli === true;
   const now = Date.now();
   const bekleyenler = k.bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now);
-  const paneldeFarkli = !ayniFiyat(urun, k.fiyat, k.tekBoy);
+  const paneldeFarkli = !ayniFiyat(urun, k.fiyat, tek);
 
   const gonder = async (tabanOnay = false): Promise<void> => {
     const pm = parseTL(m);
     if (pm == null || pm <= 0) return setAlan({ alan: 'm', metin: 'Fiyatı yazın (ör. 75)' });
-    const pl = k.tekBoy ? null : parseTL(l);
-    if (!k.tekBoy && (pl == null || pl <= 0)) return setAlan({ alan: 'l', metin: 'L fiyatını yazın (ör. 100)' });
+    const pl = tek ? null : parseTL(l);
+    if (!tek && (pl == null || pl <= 0)) return setAlan({ alan: 'l', metin: 'L fiyatını yazın (ör. 100)' });
     const effectiveFrom = gec === 'hemen' || !zamanli ? null : gec === 'yarin' ? menu.yarin0500 : yerelAndan(an);
     if (gec === 'baska' && zamanli && (!effectiveFrom || Date.parse(effectiveFrom) < Date.now() - 5 * 60_000)) return setAlan({ alan: 'an', metin: 'Geçerlilik anını seçin (geçmiş olamaz)' });
     setAlan(null);
     setHata(null);
     const govde: Omit<FiyatIstegi, 'requestId'> = {
       item: kalemRef(k),
-      set: { priceMinor: pm, ...(pl != null ? { priceMinorL: pl } : {}) },
+      set: gonderilecekFiyat({ m: pm, l: pl }, k.fiyat, tek),
       effectiveFrom,
       surum: k.surum,
       ...(tabanOnay ? { tabanOnay: true } : {}),
@@ -110,10 +137,15 @@ export function FiyatPenceresi({
       else toast.info(r.mesaj);
       onClose();
     } catch (e) {
+      // Ana şubede M yazılıp L yazılamadı: panelin iletisi ("M fiyatı yazıldı, L yazılamadı: …") her durumda görünür
+      const kismi = e instanceof ApiError && !!e.data.kismi;
+      if (kismi) void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
       if (e instanceof ApiError && e.code === 'stale') {
         const yeni = panelKalemiOku(e.data.item);
         if (yeni) {
-          setGuncel(yeni);
+          gorulenYenile(yeni);
+          setDegisti(true);
+          if (kismi) setHata(errorMessage(e));
           void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
           return;
         }
@@ -122,7 +154,8 @@ export function FiyatPenceresi({
         const subeler = etkilenenSubeler(e.data.subeler).map((s) => s.ad);
         setBekle(false);
         const ok = await confirmDialog({ title: 'Başka şubede de değişecek', body: `${e.message}${subeler.length ? ` (${subeler.join(', ')})` : ''}`, confirmLabel: 'Yine de değiştir', tone: 'primary' });
-        if (ok) return gonder(true);
+        // `await`: ikinci istek bitmeden bu çağrının `finally`'si düğmeyi açmasın
+        if (ok) return await gonder(true);
         return;
       }
       setHata(errorMessage(e));
@@ -132,7 +165,11 @@ export function FiyatPenceresi({
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!bekle) void gonder();
+    if (bekle || gonderiliyor.current) return;
+    gonderiliyor.current = true;
+    void gonder().finally(() => {
+      gonderiliyor.current = false;
+    });
   };
 
   const secenekler: { value: Gecerlilik; label: string }[] = zamanli
@@ -145,7 +182,7 @@ export function FiyatPenceresi({
   const alanin = (a: 'm' | 'l' | 'an') => (alan?.alan === a ? alan.metin : null);
 
   return (
-    <Modal open onClose={onClose} title="Fiyatı değiştir" subtitle={`${urun.ad} · ${menu.subeAdi} şubesi`} footer={<FormAlti formId={formId} bekle={bekle} etiket={guncel ? 'Yine de yaz' : 'Panele yaz'} onClose={onClose} />}>
+    <Modal open onClose={onClose} title="Fiyatı değiştir" subtitle={`${urun.ad} · ${menu.subeAdi} şubesi`} footer={<FormAlti formId={formId} bekle={bekle} etiket={degisti ? 'Yine de yaz' : 'Panele yaz'} onClose={onClose} />}>
       <form id={formId} onSubmit={submit} noValidate className="px-5 py-4 sm:px-6">
         {/* Hangi şubenin fiyatı: iki şubede yanlış şubeye yazılmasın */}
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -157,12 +194,12 @@ export function FiyatPenceresi({
         </p>
         <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
           <dt className="text-muted">Kasada şu an</dt>
-          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: k.tekBoy ? 0 : urun.fiyatL })}</dd>
+          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: tek ? 0 : urun.fiyatL })}</dd>
           {paneldeFarkli && (
             <>
               <dt className="text-muted">Panelde şu an</dt>
               <dd className="tabular text-ink">
-                {fiyatMetni(k.fiyat)} <span className="text-muted">({kasaAcik ? 'kasaya geçiyor' : 'kasa açılınca uygulanır'})</span>
+                {boyluFiyatMetni(k.fiyat, tek)} <span className="text-muted">({kasaAcik ? 'kasaya geçiyor' : 'kasa açılınca uygulanır'})</span>
               </dd>
             </>
           )}
@@ -170,16 +207,16 @@ export function FiyatPenceresi({
             <div key={b.effectiveFrom} className="contents">
               <dt className="text-muted">Panelde bekleyen</dt>
               <dd className="tabular text-ink">
-                {b.priceMinor === null ? 'ana şubenin fiyatı' : fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: k.tekBoy ? 0 : b.priceMinorL })} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
+                {bekleyenMetni(b, tek)} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
               </dd>
             </div>
           ))}
         </dl>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label={k.tekBoy ? 'Fiyat (₺)' : 'M fiyatı (₺)'} required error={alanin('m')}>
+          <Field label={tek ? 'Fiyat (₺)' : 'M fiyatı (₺)'} required error={alanin('m')}>
             <Input value={m} onChange={(e) => setM(e.target.value)} inputMode="decimal" placeholder="75" />
           </Field>
-          {!k.tekBoy && (
+          {!tek && (
             <Field label="L fiyatı (₺)" required error={alanin('l')}>
               <Input value={l} onChange={(e) => setL(e.target.value)} inputMode="decimal" placeholder="100" />
             </Field>
@@ -198,9 +235,9 @@ export function FiyatPenceresi({
         <p className={cn('mt-4', NOT)}>
           {kasaAcik ? 'Kasa açık: Hemen seçilirse birkaç dakika içinde kasaya geçer, zamanlı fiyat o anda kendiliğinden geçer' : 'Kasa kapalı: fiyat panele şimdi yazılır, kasa açılınca uygulanır'}. Açık adisyondaki ürün eklendiği fiyatla kalır
         </p>
-        {guncel && (
+        {degisti && (
           <Notice tone="warn" role="alert" className="mt-4">
-            Panelde bu arada değişti: şu an {fiyatMetni(guncel.fiyat)}. Yine de yazarsanız sizin fiyatınız geçerli olur
+            Panelde bu arada değişti: şu an {boyluFiyatMetni(k.fiyat, tek)}. Dokunmadığınız alan bu fiyata geçti; yine de yazarsanız yazdığınız fiyat geçerli olur
           </Notice>
         )}
         <FormHatasi hata={hata} />

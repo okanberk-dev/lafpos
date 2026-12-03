@@ -110,7 +110,8 @@
   ],
   "functions": {
     "api/uzaktan.ts": {
-      "includeFiles": "api/demo-ozet.json"
+      "includeFiles": "api/demo-ozet.json",
+      "maxDuration": 60
     }
   },
   "git": {

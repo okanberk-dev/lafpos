@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { PackageSearch, Pencil } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { KontrolGecmisi } from '@shared/kontrol';
 import { tlCompact, tlShort } from '@shared/money';
-import { duzenleyiciOf, fiyatSatiri, type FiyatSatiri, KAYNAK_IPUCU, panelKalemiBul, PANELDE_KARSILIGI_YOK } from '@shared/panel-fiyat';
+import { duzenleyiciOf, fiyatSatiri, type FiyatSatiri, KAYNAK_IPUCU, type KontrolMenuPaneli, type PanelKalem, panelKalemiBul, PANELDE_KARSILIGI_YOK } from '@shared/panel-fiyat';
 import { ANA_SUBE_TUKENDI_NOTU } from '@shared/tukendi';
 import { Button } from '@/components/ui/Button';
 import { SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
@@ -90,7 +90,13 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
     return { d, satir, neden: fiyatNedeni ?? ozel, ozel };
   };
   const acikFiyat = fiyatUrunu ? urunler.find((u) => u.id === fiyatUrunu) : undefined;
-  const acikKalem = acikFiyat && menu?.ok ? panelKalemiBul(acikFiyat, menu.kalemler) : null;
+  // Pencere açıkken dakikalık okuma bir kez tutmazsa (panel soğuk açılışta geç kaldı: `ok: false`) pencere kapanmasın,
+  // yazılan fiyat kaybolmasın: son başarılı okuma ve kalem kalır (pencere `surum`'u kendi gördüğü kalemden gönderir)
+  const sonPencere = useRef<{ urun: string; menu: KontrolMenuPaneli; kalem: PanelKalem } | null>(null);
+  const tazeKalem = acikFiyat && menu?.ok ? panelKalemiBul(acikFiyat, menu.kalemler) : null;
+  if (!acikFiyat) sonPencere.current = null;
+  else if (tazeKalem && menu?.ok) sonPencere.current = { urun: acikFiyat.id, menu, kalem: tazeKalem };
+  const pencere = acikFiyat && sonPencere.current?.urun === acikFiyat.id ? sonPencere.current : null;
   // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki).
   // Aynı adlı başka satırla paylaşılan istek iptal edilmez (öteki satırın isteği olabilir; yardimci.ts paylasilanIsler):
   // kuyrukta kalır, gerekiyorsa yalnız bu satırın kimliğiyle ters istek gider
@@ -291,12 +297,12 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
       )}
     </Card>
     <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} paylasilan={paylasilan} />
-    {acikFiyat && acikKalem && menu?.ok && (
+    {acikFiyat && pencere && (
       <FiyatPenceresi
         key={acikFiyat.id}
         urun={acikFiyat}
-        kalem={acikKalem}
-        menu={menu}
+        kalem={pencere.kalem}
+        menu={pencere.menu}
         duzenleyici={duzenleyiciOf(acikFiyat)}
         siteBagli={siteBagli}
         kasaAcik={kasaAcik}
@@ -382,7 +388,8 @@ function SatisSatiri({
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {fiyat && (
           <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>
-            {fiyatSatiri && <span className="sr-only">Kasada şu an </span>}
+            {/* Tasarım §6: panelden gelen üründe rakamın kasadaki fiyat olduğu satırda görünür (panelinki altında ayrı) */}
+            {fiyatSatiri && <span className="block text-[11px] font-normal leading-4 text-muted">Kasada şu an</span>}
             {fiyat}
           </span>
         )}

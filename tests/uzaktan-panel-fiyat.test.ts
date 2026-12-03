@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { kontrol, type KontrolDeps } from '../api/_kontrol';
-import { panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
+import { readFileSync } from 'node:fs';
+import { PANEL_YAZ_MS, panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
 import { signFor } from '../api/uzaktan';
 import { REDIS_ONEKI } from '../shared/eski-adlar';
 import { KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
 import {
   anMetni,
+  bekleyenMetni,
   duzenleyiciOf,
   fiyatIstegiDogrula,
   fiyatMetni,
   fiyatSatiri,
+  gonderilecekFiyat,
   kalemRef,
   kaynakEtiketi,
   type KontrolMenuYaniti,
@@ -17,6 +20,7 @@ import {
   panelKalemiBul,
   panelKalemiOku,
   panelOkumasi,
+  tekBoyMu,
 } from '../shared/panel-fiyat';
 import { TUMU } from '../shared/uzaktan-sube';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
@@ -170,6 +174,48 @@ describe('sözleşme (saf)', () => {
   });
 });
 
+describe('boylar ve gönderilen alanlar (saf)', () => {
+  const k = panelKalemiOku(KALEM)!;
+  const fiyat = { priceMinor: 5000, priceMinorL: 7500 };
+
+  it('iki boylu üründe yalnız değişen boy gider (dokunulmayan L panelde olduğu gibi kalır, sabitlenmez)', () => {
+    // Marina'da yalnız M değişti: L gönderilmez (panel şubenin kendi L'sini korur ya da ana şubeyi izlemeye devam eder)
+    expect(gonderilecekFiyat({ m: 6000, l: 7500 }, fiyat, false)).toEqual({ priceMinor: 6000 });
+    expect(gonderilecekFiyat({ m: 5000, l: 9000 }, fiyat, false)).toEqual({ priceMinorL: 9000 });
+    expect(gonderilecekFiyat({ m: 6000, l: 9000 }, fiyat, false)).toEqual({ priceMinor: 6000, priceMinorL: 9000 });
+    // Hiçbiri değişmedi: yalnız M (panel "değişmedi" der, L'ye dokunmaz)
+    expect(gonderilecekFiyat({ m: 5000, l: 7500 }, fiyat, false)).toEqual({ priceMinor: 5000 });
+    // Tek boyda bugünkü gibi yalnız fiyat
+    expect(gonderilecekFiyat({ m: 5000, l: null }, { priceMinor: 5000, priceMinorL: 0 }, true)).toEqual({ priceMinor: 5000 });
+    // Panelin şube fiyatı penceresiyle aynı: gövde sözleşmeden geçer (tek alan kabul)
+    expect(fiyatIstegiDogrula({ ...ISTEK, set: gonderilecekFiyat({ m: 5000, l: 9000 }, fiyat, false) })).toMatchObject({ ok: true, istek: { set: { priceMinorL: 9000 } } });
+  });
+
+  it('bayat değer geri yazılmaz: pencere panelin yeni okumasına göre karşılaştırır', () => {
+    // Panelde M 50 → 60 oldu; pencere yeni okumayı gördü, kullanıcı yalnız L'yi değiştirdi: M (60) gönderilmez
+    expect(gonderilecekFiyat({ m: 6000, l: 9000 }, { priceMinor: 6000, priceMinorL: 7500 }, false)).toEqual({ priceMinorL: 9000 });
+  });
+
+  it('kasada Büyük boyu kapalı ürün (L boş) tek boy: L karşılaştırılmaz, gösterilmez, kalıcı "Kasaya geçiyor" yok', () => {
+    expect(tekBoyMu({ fiyatL: null }, k)).toBe(true);
+    expect(tekBoyMu({ fiyatL: 7500 }, k)).toBe(false);
+    expect(tekBoyMu({ fiyatL: 7500 }, { tekBoy: true })).toBe(true);
+    const satir = fiyatSatiri({ fiyat: 5000, fiyatL: null }, { ...k, bekleyen: [] }, true, NOW);
+    expect(satir).toEqual({ kasada: 'Kasada şu an 50 ₺', paneldeSimdi: null, bekleyen: null, durum: null });
+    const farkli = fiyatSatiri({ fiyat: 4000, fiyatL: null }, k, true, NOW);
+    expect(farkli).toMatchObject({ paneldeSimdi: 'Panelde şu an 50 ₺', bekleyen: 'Panelde bekleyen 75 ₺ (4 Ara 05:00 itibarıyla)' });
+  });
+
+  it('bekleyen satırın L’si 0 (L ana şubeyi izliyor): iki boylu üründe M ve L ayrı yazar', () => {
+    expect(bekleyenMetni({ priceMinor: 7500, priceMinorL: 0 }, false)).toBe('M 75 ₺ · L ana şubenin fiyatı');
+    expect(bekleyenMetni({ priceMinor: 7500, priceMinorL: 10000 }, false)).toBe('M 75 ₺ · L 100 ₺');
+    expect(bekleyenMetni({ priceMinor: 7500, priceMinorL: 0 }, true)).toBe('75 ₺');
+    expect(bekleyenMetni({ priceMinor: null, priceMinorL: 0 }, false)).toBe('ana şubenin fiyatı');
+    const satir = fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, { ...k, bekleyen: [{ effectiveFrom: '2026-12-04T02:00:00.000Z', priceMinor: 7500, priceMinorL: 0, kim: null }] }, false, NOW);
+    expect(satir.bekleyen).toBe('Panelde bekleyen M 75 ₺ · L ana şubenin fiyatı (4 Ara 05:00 itibarıyla)');
+  });
+});
+
 describe('panele imzalı çağrı', () => {
   it('imza Uzaktan’ın imzasıyla aynı kural; adres yalnız https', () => {
     const url = new URL('https://panel.ornek.test/api/asilpos/uzaktan/menu');
@@ -179,6 +225,13 @@ describe('panele imzalı çağrı', () => {
     expect(panelAdresi({ ASILPOS_PANEL_URL: 'http://panel.ornek.test' })).toBeNull();
     expect(panelAdresi({ ASILPOS_PANEL_URL: 'http://localhost:3000' })).toBe('http://localhost:3000');
     expect(panelAdresi({ ASILPOS_PANEL_URL: 'https://a:b@panel.ornek.test' })).toBeNull();
+  });
+
+  it('Uzaktan işlevinin süresi panel yazımının bekleme süresinden uzun (işlev panel yazarken kesilmez)', () => {
+    const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as { functions: Record<string, { maxDuration?: number }> };
+    const sure = vercel.functions['api/uzaktan.ts']!.maxDuration!;
+    expect(sure * 1000).toBeGreaterThanOrEqual(PANEL_YAZ_MS + 15_000);
+    expect(sure).toBeLessThanOrEqual(60);
   });
 
   it('anahtar yok, kasa anahtarıyla aynı, ulaşılamadı, eski panel, imza tutmadı: kapalı ve neden', async () => {
@@ -280,9 +333,35 @@ describe('Uzaktan ucu: kontrol/menu', () => {
     expect(gecmisOf(store)).toHaveLength(0);
   });
 
+  it('aynı istek kimliğinin yeniden denemesi (panel saklı yanıtı döner) Geçmiş’e ikinci satır yazmaz', async () => {
+    const { deps, store } = kur();
+    expect((await yaz(deps, ISTEK)).status).toBe(200);
+    expect((await yaz(deps, ISTEK)).status).toBe(200);
+    const g = gecmisOf(store);
+    expect(g).toHaveLength(1);
+    // Yeni istek kimliği yeni satır; kimlik istekten türer (aynı istek aynı satır)
+    expect((await yaz(deps, { ...ISTEK, requestId: '1b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c' })).status).toBe(200);
+    const g2 = gecmisOf(store);
+    expect(g2).toHaveLength(2);
+    expect(g2[0]!.id).not.toBe(g2[1]!.id);
+    expect(g2[1]!.id).toBe(g[0]!.id);
+  });
+
+  it('ana şubede M yazılıp L yazılamadı (kismi): ileti, güncel kalem ve yarım yazım geçer; Geçmiş’e bir kez düşer', async () => {
+    const kismi = { status: 409, json: { error: 'M fiyatı yazıldı, L yazılamadı: Fiyat sitede bu arada değişti', code: 'stale', kismi: { priceMinor: 6000 }, item: { ...KALEM, fiyat: { priceMinor: 6000, priceMinorL: 7500 }, surum: 'fedcba987654' } } };
+    const { deps, store } = kur({ panelFetch: sahtePanel(() => kismi).f, oturum: async () => ({ eposta: 'sahip@ornek.test', rol: 'sahip' }) });
+    const r = await yaz(deps, ISTEK);
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ code: 'stale', error: 'M fiyatı yazıldı, L yazılamadı: Fiyat sitede bu arada değişti', kismi: { priceMinor: 6000 }, item: { surum: 'fedcba987654' } });
+    await yaz(deps, ISTEK);
+    const g = gecmisOf(store);
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ tur: 'fiyat.panel', durum: 'uygulandi', kim: 'sahip@ornek.test', ozet: 'Fiyat: Tea: yalnız M yazıldı, L yazılamadı', mesaj: 'M fiyatı yazıldı, L yazılamadı: Fiyat sitede bu arada değişti' });
+  });
+
   it('saatte 60 yazım (e-posta başına): 61. istek panele gitmez', async () => {
     const { deps, panel } = kur();
-    for (let i = 0; i < 60; i++) expect((await yaz(deps, ISTEK)).status).toBe(200);
+    for (let i = 0; i < 60; i++) expect((await yaz(deps, { ...ISTEK, requestId: `0b6f2c1e-7a3d-4e5f-8b9c-${String(i).padStart(12, '0')}` })).status).toBe(200);
     const r = await yaz(deps, ISTEK);
     expect([r.status, r.body.code]).toEqual([429, 'rate_limited']);
     expect(panel.gelen).toHaveLength(60);

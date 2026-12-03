@@ -259,9 +259,43 @@ export function fiyatMetni(f: { priceMinor: number; priceMinorL: number | null }
   return f.priceMinorL ? `M ${lira(f.priceMinor)} · L ${lira(f.priceMinorL)}` : lira(f.priceMinor);
 }
 
+/**
+ * Ürün bu şubede tek boy mu: panelde tek boy ya da kasada Büyük boyu kapalı (L'si boş: Marina'nın ikiz uygulamasında
+ * `menu.boy-kapali`, kasa o ürüne L yazmaz). Kapalı boyda L ne karşılaştırılır ne gösterilir ne gönderilir; yoksa satır
+ * kalıcı "Kasaya geçiyor" der ve pencere sitenin L'sini bu şubeye yazardı
+ */
+export const tekBoyMu = (kasa: { fiyatL: number | null }, k: Pick<PanelKalem, 'tekBoy'>): boolean => k.tekBoy || kasa.fiyatL == null;
+
 /** Kasanın fiyatı panelin şimdiki fiyatıyla aynı mı (tek boyda L yok sayılır) */
 export function ayniFiyat(kasa: { fiyat: number; fiyatL: number | null }, panel: PanelFiyat, tekBoy: boolean): boolean {
   return kasa.fiyat === panel.priceMinor && (tekBoy || (kasa.fiyatL ?? 0) === panel.priceMinorL);
+}
+
+/** Panelin fiyatı boya göre: tek boyda yalnız M */
+export const boyluFiyatMetni = (f: PanelFiyat, tek: boolean): string => fiyatMetni({ priceMinor: f.priceMinor, priceMinorL: tek ? 0 : f.priceMinorL });
+
+/**
+ * Panelde bekleyen satırın fiyatı: `priceMinor: null` ana şubenin fiyatına dönüş; iki boylu üründe L'si 0 olan satır
+ * "L ana şubenin fiyatı" (o satır L'ye dokunmaz, L ana şubeyi izler)
+ */
+export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean): string {
+  if (b.priceMinor === null) return 'ana şubenin fiyatı';
+  if (tek) return lira(b.priceMinor);
+  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }) : `M ${lira(b.priceMinor)} · L ana şubenin fiyatı`;
+}
+
+/**
+ * Pencerenin göndereceği `set` (tasarım §9; panelin kendi şube fiyatı penceresiyle aynı kural): iki boylu üründe yalnız
+ * pencerenin açılışta (ya da panelin son okumasında) gördüğü değerden farklı olan boy gider. Dokunulmayan boy panelde
+ * olduğu gibi kalır (şubenin kendi L'si korunur, yoksa ana şubenin L'sini izlemeye devam eder); bayat bir değer geri
+ * yazılmaz. Hiçbir boy değişmediyse yalnız M gider (panel "değişmedi" der, L'ye dokunmaz). Tek boyda yalnız fiyat
+ */
+export function gonderilecekFiyat(yeni: { m: number; l: number | null }, gorulen: PanelFiyat, tek: boolean): FiyatIstegi['set'] {
+  if (tek) return { priceMinor: yeni.m };
+  const set: FiyatIstegi['set'] = {};
+  if (yeni.m !== gorulen.priceMinor) set.priceMinor = yeni.m;
+  if (yeni.l != null && yeni.l !== gorulen.priceMinorL) set.priceMinorL = yeni.l;
+  return set.priceMinor === undefined && set.priceMinorL === undefined ? { priceMinor: yeni.m } : set;
 }
 
 export interface FiyatSatiri {
@@ -277,19 +311,19 @@ export interface FiyatSatiri {
 
 /**
  * Satırın fiyat cümleleri (tasarım §6). `kasaAcik`: kasa çevrimiçi ve günü açık (kapalıysa "kasa açılınca uygulanır").
- * Hemen yazılmış ama kasaya henüz geçmemiş fiyat "Kasaya geçiyor"; zamanlı fiyat anında kendiliğinden geçer
+ * Hemen yazılmış ama kasaya henüz geçmemiş fiyat "Kasaya geçiyor"; zamanlı fiyat anında kendiliğinden geçer. Kasada
+ * Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`)
  */
 export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number): FiyatSatiri {
-  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: k.tekBoy ? 0 : kasa.fiyatL })}`;
-  const farkli = !ayniFiyat(kasa, k.fiyat, k.tekBoy);
+  const tek = tekBoyMu(kasa, k);
+  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL })}`;
+  const farkli = !ayniFiyat(kasa, k.fiyat, tek);
   const ilk = k.bekleyen.find((b) => Date.parse(b.effectiveFrom) > nowMs) ?? null;
-  const bekleyen = ilk
-    ? `Panelde bekleyen ${ilk.priceMinor === null ? 'ana şubenin fiyatı' : fiyatMetni({ priceMinor: ilk.priceMinor, priceMinorL: k.tekBoy ? 0 : ilk.priceMinorL })} (${anMetni(ilk.effectiveFrom)} itibarıyla)`
-    : null;
+  const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
   let durum: string | null = null;
   if (farkli) durum = kasaAcik ? 'Kasaya geçiyor (birkaç dakika içinde)' : 'Kasa kapalı: açılınca uygulanır';
   else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : 'Kasa kapalı: açılınca uygulanır';
-  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${fiyatMetni({ priceMinor: k.fiyat.priceMinor, priceMinorL: k.tekBoy ? 0 : k.fiyat.priceMinorL })}` : null, bekleyen, durum };
+  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek)}` : null, bekleyen, durum };
 }
 
 /** Panelin yanıtındaki 409 `taban_etkiler`'in şubeleri */

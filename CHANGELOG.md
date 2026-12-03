@@ -11,7 +11,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   değiştirilen fiyat da burada görünür. Geçerlilik "Hemen", "Yarın 05:00" ya da başka bir an seçilir; kasa kapalıysa
   fiyat açılınca uygulanır. Her satırda kasadaki fiyat ve panelde bekleyen fiyat (hangi andan itibaren) ayrı yazar,
   pencerenin başında hangi şubenin fiyatının değiştiği görünür. Sahip ve yönetici yapar; kasada açılmış ürünler bugünkü
-  gibi kasanın kendi düzenlemesiyle değişir.
+  gibi kasanın kendi düzenlemesiyle değişir. İki boylu üründe yalnız değiştirdiğiniz boy yazılır; pencere açıkken
+  fiyat panelde değişirse pencere bunu uyarıyla gösterir, sizin yazdığınız alan korunur.
 
 ## 0.15.1 (3 Aralık 2026)
 
