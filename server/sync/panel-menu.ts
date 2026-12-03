@@ -28,6 +28,8 @@ import { kasaSubesi } from '../lib/sube';
 import { getOpenDay } from '../services/orders';
 import { siteLinked, siteSigned } from './laffogato-link';
 import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
+import { boyKapali } from './menu-ikiz';
+import { ikizCiftleri } from '@shared/menu-ikiz';
 import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
 
 /**
@@ -547,6 +549,8 @@ export function applyPanelMenu(
     out.changes.push({ kind: 'kaldirildi', productId: p.id, extId: p.extId ?? '', name: p.name, detail });
   };
 
+  // Büyük boyu bu şubede kapalı ürünler (MARINA-İKİZ): panelin L fiyatı yazılmaz, ürün tek boy kalır
+  const kapaliL = boyKapali(t);
   for (const i of liste.items) {
     let p = byExt.get(i.id);
     if (i.siteMenuId) {
@@ -575,7 +579,7 @@ export function applyPanelMenu(
         continue;
       }
     }
-    const priceL = i.priceMinorL > 0 ? i.priceMinorL : null;
+    const priceL = i.priceMinorL > 0 && !(p && kapaliL.has(p.id)) ? i.priceMinorL : null;
     if (!p) {
       // Hiç gelmemiş ve şubenin menüsünden kaldırılmış kalem için ürün açılmaz
       if (!i.onMenu) continue;
@@ -1300,7 +1304,7 @@ interface GecisPlani {
   eskiSite: string[];
 }
 
-const TUR_SIRASI: GecisSatiri['tur'][] = ['cakisan', 'kasada-var', 'alan-farki', 'panelde-var', 'eski-site', 'yerel', 'eslesen'];
+const TUR_SIRASI: GecisSatiri['tur'][] = ['cakisan', 'ikiz', 'kasada-var', 'alan-farki', 'panelde-var', 'eski-site', 'yerel', 'eslesen'];
 const boy = (k: number | null) => (k ? tl(k) : 'yok');
 
 /**
@@ -1352,6 +1356,14 @@ export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKi
   const panelKategorisi = new Map(kategoriler.filter((c) => c.extSource === 'panel' && c.extKey).map((c) => [c.extKey!, c]));
   const satirlar: GecisSatiri[] = [];
   const sayilar: GecisRaporu['sayilar'] = { eslesen: 0, alanFarki: 0, kasadaVar: 0, eskiSite: 0, paneldeVar: 0, cakisan: 0, yerel: 0, zatenPanel: 0 };
+  const kapaliL = boyKapali(t);
+  // Görünen yerel ürünün siteli/panelli ikizi (MARINA-İKİZ, shared/menu-ikiz.ts): kasa yerel kopyayı satmayı sürdürür,
+  // panelin fiyatı ona hiç gelmez. Geçişi engeller; yerel kopya gizlenince (Uzaktan › "Yerel ikizler") engel kalkar
+  const ikizi = new Map(
+    ikizCiftleri(urunler.map((p) => ({ id: p.id, name: p.name, extSource: p.extSource ?? null, extRemovedAt: p.extRemovedAt ?? null, hidden: p.hidden, price: p.price, priceL: p.priceL ?? null })))
+      .filter((c) => !c.yerel.hidden)
+      .map((c) => [c.yerel.id, c]),
+  );
   const satir = (s: GecisSatiri) => satirlar.push(s);
   const genel: string[] = [];
   if (liste.kaynak === 'site') genel.push(`${PANEL_ADI} bu şubenin menüsünü göndermiyor (menünün kaynağı orada laffogato.net)`);
@@ -1409,7 +1421,7 @@ export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKi
       eslesen.add(sp.id);
       const farklar: string[] = [];
       const uyarilar: string[] = [];
-      const priceL = i.priceMinorL > 0 ? i.priceMinorL : null;
+      const priceL = i.priceMinorL > 0 && !kapaliL.has(sp.id) ? i.priceMinorL : null;
       if (sp.price !== i.priceMinor) farklar.push(`fiyat kasada ${tl(sp.price)}, panelde ${tl(i.priceMinor)}`);
       if ((sp.priceL ?? null) !== priceL) farklar.push(`L kasada ${boy(sp.priceL ?? null)}, panelde ${boy(priceL)}`);
       if (sp.kdvRate !== i.kdv) farklar.push(`KDV kasada %${sp.kdvRate}, panelde %${i.kdv}`);
@@ -1457,6 +1469,13 @@ export function gecisPlani(t: Tx | DB, liste: PanelMenuListesi, kip: UygulananKi
         satir({ tur: 'eski-site', ad: p.name, urunId: p.id, panelId: null, siteMenuId: sid, detay: 'Kasada kapalı, sitenin menüsünden de düşmüş eski site ürünü: yeniden etiketlenmez, menüden kaldırılmış sayılır', engeller: false });
       }
     } else if (!p.extSource) {
+      const c = ikizi.get(p.id);
+      if (c) {
+        sayilar.ikiz = (sayilar.ikiz ?? 0) + 1;
+        const adlar = c.disler.map((d) => `“${d.name}” (${d.extSource === 'panel' ? `${PANEL_ADI}nden` : 'siteden'}${d.hidden ? ', gizli' : ''})`).join(', ');
+        satir({ tur: 'ikiz', ad: p.name, urunId: p.id, panelId: null, siteMenuId: (c.dis && urunler.find((u) => u.id === c.dis!.id)?.siteMenuId) || null, detay: `Kasada açılmış bu ürünün ikizi var: ${adlar}. Kasa yerel kopyayı satar, ${PANEL_ADI}nin fiyatı ona gelmez; önce yerel kopya gizlenmeli (AsilPOS Uzaktan › Yerel ikizler)`, engeller: true });
+        continue;
+      }
       sayilar.yerel++;
       satir({ tur: 'yerel', ad: p.name, urunId: p.id, panelId: null, siteMenuId: null, detay: 'Kasada açılmış ürün: yerel kalır', engeller: false });
     }

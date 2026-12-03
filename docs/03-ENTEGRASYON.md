@@ -2588,6 +2588,35 @@ dalları, yedek alınamadı, dönüş, sabitken güncelleme yok, eski sürümün
 Merkez penceresinde kim görür, `kalmaEngeli`, Merkez'in seçilen sürümü istemesi, pencerenin düzeni) ve
 `tests/kontrol-bulut.test.ts` (`surum.sabit` bulut ön denetimi, eski kasa).
 
+## 4h. Yerel ikizler (MARINA-İKİZ, 3 Aralık 2026)
+
+Marina'da ModPOS döneminden kasada açılmış ~100 yerel ürün (kaynağı boş) satılıyor, aynı adlı siteli kopyaları gizli.
+Yerel ürün panelden ve siteden fiyat almaz: panelde yapılan fiyat değişikliği Marina'da etkisiz kalır ve panele geçiş
+(§4f) yerel kopyayı satmayı sürdürürdü. Sahibin kararı (3 Ara): Marina'da müşterinin gördüğü fiyat ve boylar bugünküyle
+aynı kalır.
+
+- **Eşleme** (`shared/menu-ikiz.ts`): ad anahtarı (küçük harf, ı/i ş/s ç/c ğ/g ö/o ü/u, noktalama ve boşluk yok sayılır)
+  aynıysa kesin ikiz; adı farklı ama elle doğrulanmış aynı fiyatlı 12 çift `ELLE_IKIZLER`'de (magnolyalar, Crunchy
+  Granola, L'Af Mango, Iced White Chocolate Mocha, Koska Fındık, Rosbeef Sandviç, Tiramisu, Hindistan Cevizli Bar).
+  "HİNDİ FÜME BAGEL ↔ Hindi Fümeli Sandviç" ve "Limon Melisa ↔ Limonlu Cheesecake" eşlenmez (`ESLENMEZ`). Menüden
+  kaldırılmış siteli ürün ikiz sayılmaz; aynı anahtarda birden çok siteli/panelli ürün varsa satır "elle bakılmalı".
+- **Geçiş raporu** (§4f): görünen yerel ürünün ikizi varsa satır `ikiz` türünde ve **engeller** (`sayilar.ikiz`, yalnız
+  ekleme); yerel kopya gizlenince engel kalkar, ürün "yerel" satırına döner. Panel bilmediği türü adıyla gösterir.
+- **Kuru çalıştırma** (`POST /api/sync/menu-ikiz/dene`, Uzaktan `menu.ikiz` `dene`): hiçbir şey yazmaz; liste
+  `sync_state` › `menu.ikiz`'e ve Uzaktan özetine. Satır durumları: Uygulanır, Fiyat farkı (dokunulmaz; önce panelde
+  Fiyatlar › Şube fiyatı kasadaki fiyata eşitlenir), Elle bakılmalı, Zaten tamam.
+- **Uygulama** (`.../uygula`): yalnız gün kapalıyken, kuru çalıştırmanın parmak izi şimdiki planla aynıyken (değiştiyse
+  yeni liste yazılır, 409 `plan_changed`) ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yerel kopya `hidden`,
+  siteli kopya görünür. Yerelde Büyük boyu olmayan ürünün siteli kopyasında Büyük boy bu şubede kapalı kalır: ürünün
+  kimliği `sync_state` › `menu.boy-kapali`'ye yazılır, `priceL` boşalır; site eşitlemesi (önizleme ve uygulama) ve panel
+  eşitlemesi bu ürünlere L yazmaz, geçiş raporu L farkı saymaz. Şube fiyatı L'yi kaldıramaz (`priceMinorL: 0` "taban L"
+  demektir), bu yüzden kapatma kasadadır. Sahibin kaldırdığı L'Af Chocolate'ın yerel ve siteli kopyası gizli kalır;
+  "Burger Yiyelim MEDIUM TEA" ve "deneme 2" kasadan kalkar (gizlenir; satış geçmişi silinmez). Denetim kaydı `menu.ikiz`.
+- **Geri alma** (`.../geri`): adlı yedekten (`ikiz-geri-oncesi`) sonra, gün açıkken de; değişen her ürünün ilk
+  uygulamadan önceki gizliliği ve L fiyatı geri yazılır, Büyük boy listesi boşalır (sonraki eşitleme L'yi yeniden yazar).
+- Adisyon kalemleri, satış geçmişi ve Z değişmez; ürün silinmez. Yeni satışlar siteli kopyanın kimliğiyle (site kimliği)
+  gider.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).

@@ -24,6 +24,7 @@ import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, s
 import { runMenuSync } from '../sync/menu-sync';
 import { menuyuYenile } from '../sync/menu-yenile';
 import { menuyuSitedenAl, panelGecisiDene, paneleGec, panelMenuDurumu } from '../sync/panel-menu';
+import { ikizDene, ikizGeriAl, ikizUygula } from '../sync/menu-ikiz';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
 import { getOpenDay } from '../services/orders';
@@ -232,6 +233,27 @@ syncRoutes.post('/panel-menu/geri', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
   return c.json(await menuyuSitedenAl({ kim: user.name }));
+});
+
+/**
+ * Yerel ikizler (MARINA-İKİZ, server/sync/menu-ikiz.ts): kuru çalıştırma hiçbir şey yazmaz; uygulama yalnız gün
+ * kapalıyken ve adlı yedekten sonra; geri alma yedekten sonra. AsilPOS Uzaktan'ın `menu.ikiz` komutu bu uçları kullanır
+ */
+syncRoutes.post('/menu-ikiz/dene', (c) => {
+  requirePermission(c.get('user'), 'senkron.yonet');
+  return c.json(ikizDene());
+});
+
+syncRoutes.post('/menu-ikiz/uygula', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  return c.json(await ikizUygula({ kim: user.name }));
+});
+
+syncRoutes.post('/menu-ikiz/geri', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  return c.json(await ikizGeriAl({ kim: user.name }));
 });
 
 /**

@@ -10,9 +10,10 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { acilisNedeni, gunSonuNedeni, iptalNedeni, kapanisNedenleri, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, gunSonuNedeni, iptalNedeni, kapanisNedenleri, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
+import { IkizKarti } from './IkizKarti';
 import { SurumBolumu } from './SurumBolumu';
 
 /**
@@ -122,6 +123,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   const bekleyenKapanis = panel.bekleyen.some((b) => b.tur === 'ayar.kapanis');
   // GEÇ-OTO: menünün panelden alınması; kasa işlemi bildirmiyorsa ya da geçiş döneminde değilse kart hiç görünmez
   const menuN = menuPanelNedeni(panel, now);
+  const ikizN = ikizNedeni(panel, now);
 
   return (
     <>
@@ -153,6 +155,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}
+    {ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} gonder={gonder} />}
     <Card
       title="Servis modu"
       subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"
