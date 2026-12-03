@@ -26,6 +26,7 @@ import { dayPushPending, type DevirState, kurusOf, lastClosedRealDay } from '../
 import { getOpenDay, REFUND_REWRITE, REFUND_VOID } from '../services/orders';
 import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
+import { yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
@@ -1179,6 +1180,11 @@ function finalBody(row: typeof schema.outbox.$inferSelect): Record<string, unkno
   const { revision: _revision, correction: _built, ...rest } = row.payload as Record<string, unknown>;
   const body: Record<string, unknown> = { version: rest.version, source: rest.source, revision: revisionOf(date), ...(correction ? { correction } : {}), ...rest };
   body.sube = kasaSubesi();
+  // K7: panelde karşılığı olmayan yerel ürünler (§4.13), gönderim anının listesi; yalnız ekleme, gövdeyi büyütüp
+  // reddettirmez (okunamazsa alan gitmez)
+  delete body.localProducts;
+  const yerel = yerelUrunAlani(Buffer.byteLength(JSON.stringify(body), 'utf8') + 2048);
+  if (yerel) body.localProducts = yerel;
   // O gün çalışanlar da gönderim anının bağlantısından (gün kapandıktan sonra kurulan bağlantı ve "Bugün çalışanlar"
   // düzeltmesi sonraki gönderimde gider); alan sonda kalır
   if (day) {
@@ -1257,8 +1263,10 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       const answer = readDayAnswer(json, date);
       const now = Date.now();
       tx((t) => {
-        // Kayıt gönderilen hâlini saklar (sıra, düzeltme, şube): sonraki sıra ve düzeltme buna göre
-        t.update(schema.outbox).set({ sentAt: now, lastError: null, attempts: row.attempts + 1, response: { ...answer }, payload: body }).where(eq(schema.outbox.id, row.id)).run();
+        // Kayıt gönderilen hâlini saklar (sıra, düzeltme, şube): sonraki sıra ve düzeltme buna göre. Yerel ürün listesi
+        // saklanmaz (her gönderimde yeniden çıkar; giden kutusu büyümesin)
+        const { localProducts: _yerel, ...saklanan } = body;
+        t.update(schema.outbox).set({ sentAt: now, lastError: null, attempts: row.attempts + 1, response: { ...answer }, payload: saklanan }).where(eq(schema.outbox.id, row.id)).run();
         // Gün gönderildi: paket günün son kapanışından sonra hazırlandıysa (arada yeniden açılmadıysa) işaretlenir.
         // "Geçmiş günleri gönder" bu işareti olmayan kapanmış günleri sayar
         t.update(schema.businessDays)
