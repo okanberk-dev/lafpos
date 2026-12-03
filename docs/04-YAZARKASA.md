@@ -793,6 +793,18 @@ kullanılmıyor", fişin nasıl kesileceği (cihazdan bilgi fişi ya da nedeniyl
 geri alınınca geçerli; Token'da eşlemesizse komisyon kanalından). "Eşlemeyi kaydet" cihaz dışı türün saklı eşlemesine
 dokunmaz. Durum ucunda `mealExternal` (tür → karar).
 
+**Kimliksiz istek:** yemek kartı gönderimi (`POST /api/okc/orders/:id/send`, `odeme: 'yemek'`) hangi kart olduğunu
+(`methodId`) taşımalıdır; kimlik yoksa, bilinmiyorsa ya da türü yemek kartı değilse sunucu sepet yazmadan 400 `okc_meal_method`
+("Yemek kartı gönderiminde hangi yemek kartı olduğu belirtilmemiş …") der. Kimlik olmadan kartın tahsilat yolu ve operatörü
+bilinemez: telefondan alınan kartın cihazda uygulama açmaması kuralı atlanırdı. Ekran her zaman kimliği yollar; nakit ve
+kartta kimlik zorunlu değildir.
+
+**Bölünmüş ödeme (nakit ya da kart payı + yemek kartı payı):** pay kalem seçerek bölünür; nakit ya da kart payı AsilPOS'ta
+alınır. Yemek kartı POS'tan alınıyorsa cihaza yalnız yemek kartı payının kalemleri ve tutarı gider (Token kabloluda tek
+`type: 7` kalemi, Pavo'da `Mediator`); nakit alınan kalem ikinci kez gitmez. Telefondan alınıyorsa cihaza hiçbir şey gitmez
+(Token'da sunucu `externalMealPlan` ile gönder diyorsa, §10; demiyorsa yalnız yemek kartı payı bilgi fişi olarak gider), yemek kartı payı
+da AsilPOS'a yazılır. Hesabın bütünü kısmi tutarla bölünürse cihaza gitmez (`deviceRoute`).
+
 **Z, raporlar ve lafmaliyet:** ödeme her iki yolda da yemek kartı türüne ve Z'nin yemek kartı alanına (`meal_card`)
 yazılır; Z, X, raporlar ve gün paketi tahsilat yolundan bağımsızdır, pakete alan eklenmedi (`docs/03-ENTEGRASYON.md`).
 Paketin `okc.mealCard`'ı tanımı gereği yalnız cihaz belgesinden geçen yemek kartıdır: cihaza gitmeyen cihaz dışı yemek
@@ -810,7 +822,8 @@ Pavo'dan istenecek (§8.4 listesine ek: "ÖKC dışında alınmış yemek kartı
 Testler: `tests/yemek-karti-onay.test.ts` (onay kararı ve kapısı, vazgeçilen ödemenin yazılmadığı, POS yolu kararı,
 Ödeme türleri satırı), `tests/yemek-karti-harici.test.ts` (saf kararlar, güncellemede varsayılan, yetki ve denetim, Z ve gün paketi),
 `tests/yemek-karti-harici-pavo.test.ts` (sahte Pavo), `tests/token-kablo.test.ts` (sahte köprü: uygulama yüklü/yok,
-operatörsüz sonuç, ayar kapalı, POS'a geri dönüş).
+operatörsüz sonuç, ayar kapalı, POS'a geri dönüş; kimliksiz istek 400; bölünmüş ödeme; operatörsüz POS kartının satırı ve
+`mealPos`). Pavo'da kimliksiz istek ve bölünmüş ödeme `tests/yemek-karti-harici-pavo.test.ts`'te.
 
 ### 10.1 Sahada ilk deneme (Tuzla: Token kablolu, Beko; Marina: Pavo)
 
@@ -849,6 +862,10 @@ yazarkasadan ayrıca kesilir"; satırın `deviceAuto` alanı, yalnız ekleme). E
 | Token bulut | Sepet gider, ödeme türü sepetle gitmez (bulut belgesinde yok): kasiyer yemek kartını cihazda seçer | "Token bulutta ödeme türü sepetle gitmez …" |
 | Eğitim cihazı | Gider (gerçek işlem yok) | "Eğitim cihazına gider" |
 | Yazarkasa kapalı | Cihaza bir şey gitmez, ödeme AsilPOS'a yazılır | **Uyarı:** "Yazarkasa POS bağlı değil …" |
+
+Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan her kartın seçicisinin altında aynı karar (`mealPos`
+durum alanı, yalnız ekleme) tek satırda görünür; eşleme, araç ya da uygulama eksik olan kart uyarı renginde. Seçim kaydedilmeden
+değiştirilmişse satır gizlenir (eskimiş olurdu). Telefondan alınan kartın satırı bu kartta ayrıdır ("Cihaz dışında alınıyor").
 
 **Desteklenmeyen ve nedeni:** Pavo'da eşlemesiz yemek kartı (Pavo'nun belgesi yalnız nakit 1 ve kart 2'yi tanımlar, yemek
 kartı araç no'ları cihaza özgü ve belgesiz; AsilPOS tahmin etmez). Token bulutta ödeme türünü önceden seçmek (bulutun sepet

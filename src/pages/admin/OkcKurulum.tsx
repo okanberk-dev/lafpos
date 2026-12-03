@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { kisimYazisi } from '@shared/okc-kisim';
 import { fmtDateTime } from '@shared/time';
-import { type ExternalMealPlan, TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
+import { type ExternalMealPlan, type MealPosPlan, TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/misc';
@@ -314,6 +314,7 @@ export function MealCardMap({
   pavoMediatorMethods,
   mediators,
   external = {},
+  pos = {},
 }: {
   provider: 'tokenkablo' | 'tokenx' | 'pavo';
   operatorMethods: Record<string, string>;
@@ -321,6 +322,8 @@ export function MealCardMap({
   mediators: { id: number | null; name: string | null }[];
   /** Sunucunun kararı (`okcStatus` › `mealExternal`): cihaz dışı tür → fiş cihazdan işlem başlatmadan mı kesilir */
   external?: Record<string, ExternalMealPlan>;
+  /** Sunucunun kararı (`okcStatus` › `mealPos`): POS'tan alınan tür → yazarkasaya yolu; eksik olan uyarı rengiyle */
+  pos?: Record<string, MealPosPlan>;
 }) {
   const boot = useBoot();
   const qc = useQueryClient();
@@ -396,22 +399,30 @@ export function MealCardMap({
           }
           if (pavo && !options.length) return null;
           return (
-            <Field key={m.id} label={m.name}>
-              <Select
-                value={sel[m.id] ?? ''}
-                onChange={(e) => {
-                  setSel({ ...sel, [m.id]: e.target.value });
-                  setDirty(true);
-                }}
-              >
-                <option value="">{pavo ? 'Cihaza gitmez' : 'Cihazda seçilir'}</option>
-                {options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <div key={m.id}>
+              <Field label={m.name}>
+                <Select
+                  value={sel[m.id] ?? ''}
+                  onChange={(e) => {
+                    setSel({ ...sel, [m.id]: e.target.value });
+                    setDirty(true);
+                  }}
+                >
+                  <option value="">{pavo ? 'Cihaza gitmez' : 'Cihazda seçilir'}</option>
+                  {options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {/* Kayıtlı eşlemenin yolu (Ödeme türleri satırıyla aynı karar); seçim değişip kaydedilmediyse eskimiş olur, gizlenir */}
+              {!dirty && pos[m.id] && (
+                <p role={pos[m.id]!.warn ? 'status' : undefined} className={cn('mt-1 text-pretty text-xs leading-4', pos[m.id]!.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-muted')}>
+                  {pos[m.id]!.note}
+                </p>
+              )}
+            </div>
           );
         })}
       </div>

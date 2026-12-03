@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.15.1 (3 Aralık 2026)
+
+- Yemek kartı: Yönetim › Yazarkasa POS › Yemek kartları cihazda'da POS'tan alınan kartın altında (cihazın uygulama listesi
+  okunduysa) kartın cihaza nasıl gideceği yazıyor; şirketi bilinmeyen ya da uygulaması cihazda olmayan kart önceden uyarılıyor.
+- Yazarkasaya yemek kartı gönderilirken kart eksik, tanınmıyor ya da kapatılmışsa istek anlaşılır bir iletiyle reddediliyor.
+
 ## 0.15.0 (3 Aralık 2026)
 
 - AsilPOS Uzaktan'ın Tümü ekranında "Şubelerin ayar farkı": şubelerin kasa ayarları yan yana karşılaştırılır, yalnız
