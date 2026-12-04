@@ -23,6 +23,7 @@ const PlatformsAdmin = lazy(() => import('./PlatformsAdmin'));
 const NetworkAdmin = lazy(() => import('./NetworkAdmin'));
 const ConnectionsAdmin = lazy(() => import('./ConnectionsAdmin'));
 const AuditAdmin = lazy(() => import('./AuditAdmin'));
+const HataKaydiAdmin = lazy(() => import('./HataKaydiAdmin'));
 const DisplayAdmin = lazy(() => import('./DisplayAdmin'));
 
 const PAGES: Record<string, ReactNode> = {
@@ -41,6 +42,7 @@ const PAGES: Record<string, ReactNode> = {
   ag: <NetworkAdmin />,
   ayarlar: <SettingsAdmin />,
   denetim: <AuditAdmin />,
+  'hata-kaydi': <HataKaydiAdmin />,
 };
 
 /** Bölümün izni yoksa yönetim listesine döner (asıl denetim sunucuda) */

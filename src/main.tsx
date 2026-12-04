@@ -11,6 +11,7 @@ import { DemoFailed, DemoFrame } from './demo/DemoBar';
 import { ApprovalHost } from './lib/approval';
 import { acilisAsama } from './lib/acilis';
 import { DEMO, startDemo } from './lib/demo';
+import { hataKaydiniKur } from './lib/hata-kaydi';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
 import { REMOTE } from './lib/remote';
@@ -41,6 +42,7 @@ window.addEventListener('vite:preloadError', (e) => {
 
 // Tablet ve telefonda ana ekrana ekleme: tarayıcının "yükle" olayı sayfa açılır açılmaz gelir (kullanıcı menüsü sunar)
 listenInstallPrompt();
+hataKaydiniKur();
 
 // Yalnız Windows CI (scripts/kasa/windows/kurulum/ci-kurulum.mjs): güncelleme kanalının denemelik derlemesine verilen
 // işaret ana betiğin içeriğini, dolayısıyla adını derlemeye göre değiştirir; denetim güncellemeden sonra kasa penceresinin

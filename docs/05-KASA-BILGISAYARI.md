@@ -1047,3 +1047,15 @@ dokunmatik klavye, ağ kartı ayarının yeniden başlatmadan sonra geçtiği; u
 ekranı (HDMI) ve kulaklık takılıyken doğru çıkışa alındığı (CI'da ses aygıtı yok). Bu sürümden önceki kurulum dosyasıyla kurulmuş
 kasanın kaldırıcısı (`Kaldir.exe`) modu bilmez: o kasada kaldırmadan önce Yönetim'den "Eski hâline döndür" (ya da kurulum
 dosyası yeniden çalıştırılınca yeni kaldırıcı gelir).
+
+## Hata kaydı (HK1, 4 Aralık 2026)
+
+Kasanın beklenmeyen hataları `error_log` tablosuna yazılır (`server/lib/hata-kaydi.ts`, göç `0030_hata_kaydi`, yalnız
+ekleme): sunucunun 500'leri (`app.onError`; yöntem ve yol, sorgusuz), sürecin yakalanmamış hataları ve sahipsiz söz
+redleri (`uncaughtExceptionMonitor`: yalnız izler, çökme ve bekçinin yeniden başlatması aynen) ve ekranların bildirdikleri
+(`POST /api/hata`, oturumsuz, ≤ 8 KB, 10 dakikada en çok 30 kayıt; ekranda `src/lib/hata-kaydi.ts`, aynı ileti dakikada
+bir, sayfa açılışında en çok 10; Uzaktan'da ve demoda yok). Aynı hata 10 dakika içinde birleşir (`sayi`), en çok 500 satır
+tutulur. İleti, yer ve yığın kırpılır; adresteki anahtar türü sorgu değerleri, `Bearer` belirteci ve 32 karakterden uzun
+belirteç dizileri maskelenir; istek gövdesi hiç yazılmaz. Kayıt yazılamazsa sessizce geçer. Görmek: Yönetim › Hata kaydı
+(ayar yetkisi; `GET /api/admin/hata-kaydi`, son 100), "Kopyala" düz metin verir. Bekçinin `logs\sunucu.log`'u aynen sürer.
+

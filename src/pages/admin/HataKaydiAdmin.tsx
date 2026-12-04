@@ -1,0 +1,89 @@
+import { useQuery } from '@tanstack/react-query';
+import { Bug, Copy } from 'lucide-react';
+import { fmtDateTime } from '@shared/time';
+import { Badge, Card, CARD, EmptyState, PageHeader } from '@/components/admin/ui';
+import { Button } from '@/components/ui/Button';
+import { ErrorState, ListSkeleton } from '@/components/ui/misc';
+import { get } from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
+import { toast } from '@/lib/toast';
+
+interface HataSatiri {
+  id: number;
+  at: number;
+  sonAt: number;
+  sayi: number;
+  kaynak: 'sunucu' | 'surec' | 'ekran';
+  ileti: string;
+  yer: string | null;
+  ayrinti: string | null;
+}
+
+const KAYNAK: Record<HataSatiri['kaynak'], string> = { sunucu: 'Sunucu', surec: 'Program', ekran: 'Ekran' };
+
+/** Destek için düz metin: her satır an, kaynak, yer, ileti ve yığın (kayıtta gövde, PIN ve anahtar yok) */
+function metinOf(satirlar: HataSatiri[]): string {
+  return satirlar
+    .map((s) => [`${fmtDateTime(s.sonAt)}${s.sayi > 1 ? ` (${s.sayi} kez, ilki ${fmtDateTime(s.at)})` : ''} · ${KAYNAK[s.kaynak]}${s.yer ? ` · ${s.yer}` : ''}`, s.ileti, s.ayrinti ?? ''].filter(Boolean).join('\n'))
+    .join('\n\n');
+}
+
+/**
+ * Yönetim › Hata kaydı (HK1; server/lib/hata-kaydi.ts): kasanın beklenmeyen hataları, en yeni üstte, son 100. Destekle
+ * paylaşmak için "Kopyala". Kayıtta istek gövdesi, PIN ve anahtar yok; uzun gizli görünen değerler maskelenmiş
+ */
+export default function HataKaydiAdmin() {
+  const q = useQuery({ queryKey: ['admin', 'hata-kaydi'], queryFn: () => get<{ satirlar: HataSatiri[]; son24: number }>('/admin/hata-kaydi'), refetchInterval: 60_000 });
+  const satirlar = q.data?.satirlar ?? [];
+  const kopyala = async () => {
+    if (await copyText(metinOf(satirlar))) toast.ok('Hata kaydı panoya kopyalandı');
+  };
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Hata kaydı"
+        description="Kasanın beklenmeyen hataları; destekle paylaşmak için. Satış ve gün sonu bundan etkilenmez"
+        actions={
+          satirlar.length > 0 ? (
+            <Button icon={<Copy className="size-4" />} onClick={() => void kopyala()}>
+              Kopyala
+            </Button>
+          ) : undefined
+        }
+      />
+      {q.isPending ? (
+        <div className={CARD}>
+          <ListSkeleton rows={5} className="p-0" />
+        </div>
+      ) : q.isError ? (
+        <ErrorState className={CARD} title="Hata kaydı alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : satirlar.length === 0 ? (
+        <EmptyState icon={<Bug />} title="Kayıtlı hata yok">
+          Kasada beklenmeyen bir hata olursa burada görünür
+        </EmptyState>
+      ) : (
+        <Card title={`Son ${satirlar.length} kayıt`} subtitle={`Son 24 saatte ${q.data!.son24} hata`} flush>
+          <ul className="divide-y divide-[var(--admin-divider)]">
+            {satirlar.map((s) => (
+              <li key={s.id} className="px-5 py-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--admin-text-mute)]">
+                  <span className="tabular-nums">{fmtDateTime(s.sonAt)}</span>
+                  <Badge tone={s.kaynak === 'ekran' ? 'info' : 'warning'}>{KAYNAK[s.kaynak]}</Badge>
+                  {s.sayi > 1 && <Badge>{s.sayi} kez</Badge>}
+                  {s.yer && <span className="min-w-0 [overflow-wrap:anywhere]">{s.yer}</span>}
+                </div>
+                <p className="mt-1 text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{s.ileti}</p>
+                {s.ayrinti && (
+                  <details className="mt-1">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-xs text-[var(--admin-text-soft)]">Ayrıntı</summary>
+                    <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-[11px] leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">{s.ayrinti}</pre>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

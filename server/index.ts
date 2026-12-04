@@ -15,6 +15,7 @@ import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
 import { menuKipiDosyasi } from './sync/panel-menu';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
+import { hataKaydet } from './lib/hata-kaydi';
 
 runMigrations();
 // Bu sürümden önce kurulmuş kasada siteden gelen ürünlerin site kimliği kendi sütununa kopyalanır (bir kez; sonraki
@@ -74,6 +75,12 @@ function shutdown() {
   process.exit(0);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(sig, shutdown);
+// Hata kaydı (HK1): yakalanmamış hata ve sahipsiz söz (Promise) reddi kayda düşer. `uncaughtExceptionMonitor` yalnız izler:
+// Node'un çökme davranışı (bekçinin yeniden başlatması) değişmez; kayıt zaman uyumlu yazılır, süreç ondan sonra kapanır
+process.on('uncaughtExceptionMonitor', (err, origin) => {
+  const e = err instanceof Error ? err : null;
+  hataKaydet({ kaynak: 'surec', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: origin === 'unhandledRejection' ? 'sahipsiz söz reddi' : 'yakalanmamış hata', yigin: e?.stack });
+});
 if (posEnv(process.env, 'STDIN_CONTROL') === '1') {
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (d) => String(d).includes('kapat') && shutdown());

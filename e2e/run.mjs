@@ -711,6 +711,7 @@ const ROUTES = {
     '/yonetim/ayarlar',
     kasaBilgisayari,
     '/yonetim/denetim',
+    '/yonetim/hata-kaydi',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {

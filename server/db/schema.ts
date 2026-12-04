@@ -846,6 +846,29 @@ export const outbox = sqliteTable(
   (t) => [index('outbox_pending_idx').on(t.sentAt, t.nextAttemptAt)],
 );
 
+/**
+ * Hata kaydı (HK1; server/lib/hata-kaydi.ts): sunucunun beklenmeyen hataları (500), sürecin yakalanmamış hataları ve kasa
+ * ekranlarının bildirdiği hatalar. Destek için: Yönetim › Hata kaydı. En çok `HATA_KAYDI_EN_COK` satır tutulur (eskisi
+ * silinir); istek gövdesi, PIN, anahtar ve kişisel veri yazılmaz, ileti kırpılır ve uzun gizli görünen değerler maskelenir
+ */
+export const errorLog = sqliteTable(
+  'error_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    at: integer('at').notNull(),
+    kaynak: text('kaynak').$type<'sunucu' | 'surec' | 'ekran'>().notNull(),
+    ileti: text('ileti').notNull(),
+    /** Sunucuda "GET /api/…", ekranda sayfa yolu */
+    yer: text('yer'),
+    /** Yığının ilk satırları (kırpılmış) */
+    ayrinti: text('ayrinti'),
+    /** Aynı hata art arda gelince tek satır: kaç kez ve son anı */
+    sayi: integer('sayi').notNull().default(1),
+    sonAt: integer('son_at').notNull(),
+  },
+  (t) => [index('error_log_at_idx').on(t.at)],
+);
+
 export const syncState = sqliteTable('sync_state', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).$type<unknown>().notNull(),

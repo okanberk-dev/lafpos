@@ -211,6 +211,13 @@
       "when": 1796196723710,
       "tag": "0029_acilis_duzeltme",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796344417058,
+      "tag": "0030_hata_kaydi",
+      "breakpoints": true
     }
   ]
 }

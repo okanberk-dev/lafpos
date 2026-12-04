@@ -1,4 +1,4 @@
-import { BadgePercent, BarChart3, Bike, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
+import { BadgePercent, BarChart3, Bike, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
 import type { Permission } from '@shared/permissions';
 
 /** Kenar çubuğu grupları (Innex §3 fikir 1: büyük harfli gruplar) */
@@ -41,6 +41,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { key: 'ag', to: '/yonetim/ag', label: 'Ağ ve uzaktan erişim', desc: 'Tablet ve telefon adresi, karekod, Tailscale ile dışarıdan canlı erişim', icon: Wifi, group: 'baglanti', perm: ['ayar.yonet', 'patron.panel'], keywords: 'tablet telefon ip adres karekod qr tailscale uzaktan internet vpn' },
   { key: 'ayarlar', to: '/yonetim/ayarlar', label: 'Ayarlar ve yedek', desc: 'Servis modu, işletme, kilit, gün sonu, yedekler', icon: Settings2, group: 'sistem', perm: ['ayar.yonet'], keywords: 'yedek tema servis modu self servis yarı self numaratör' },
   { key: 'denetim', to: '/yonetim/denetim', label: 'Denetim kaydı', desc: 'İptal, ikram, indirim, kasa ve gün sonu izi', icon: ClipboardList, group: 'sistem', perm: ['ayar.yonet', 'patron.panel'], keywords: 'log alarm uyarı' },
+  { key: 'hata-kaydi', to: '/yonetim/hata-kaydi', label: 'Hata kaydı', desc: 'Kasanın beklenmeyen hataları, destek için', icon: Bug, group: 'sistem', perm: ['ayar.yonet'], keywords: 'hata log çökme destek sorun' },
 ];
 
 /**
