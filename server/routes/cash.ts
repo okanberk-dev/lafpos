@@ -45,6 +45,8 @@ import { getOpenDay, requireOpenDay } from '../services/orders';
 import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
 import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay } from '../services/deneme';
 import { backupNamed } from '../jobs';
+import { requestUpdateAfterDayClose } from '../lib/surum';
+import { underBekci } from '../sync/yedek';
 import { write } from './pos';
 
 export const cashRoutes = new Hono<AppEnv>();
@@ -276,10 +278,13 @@ cashRoutes.post('/day/close', async (c) => {
   afterDayClosed(day.id, { eodExpected: autoEodExpected(day.id) });
   // Kasa farkı eşiği geçtiyse patronun telefonuna
   afterDayClose(day.summary, day.zNo);
-  // Pavo: cihazda banka gün sonu; beklenmez, cihaz yanıt vermese de gün kapalı kalır (docs/04-YAZARKASA.md §8.5)
+  // Pavo: cihazda banka gün sonu; beklenmez, cihaz yanıt vermese de gün kapalı kalır (docs/04-YAZARKASA.md §8.5).
+  // Banka gün sonu bitince (Pavo yoksa hemen) bekçiye "bekleyen güncellemeyi şimdi kur" denir (KAPANIŞTA-GÜNCELLE, 4
+  // Aralık 2026): kasa gün sonundan birkaç dakika sonra kapatılsa da güncellenir; gün sonu ekranı "kapatmayın" der
   void deviceEndOfDay(day.id, remote ? null : actor.user.id)
     .then(afterDeviceEod)
-    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e));
+    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e))
+    .finally(() => requestUpdateAfterDayClose(underBekci()));
   if (!seesNumbers(c.get('user'))) return c.json({ day: dayToDTO(db, day), summary: null, lafmaliyet: null, blind: true });
   return c.json({ day: dayToDTO(db, day), summary: summaryFor(c.get('user'), day.summary), lafmaliyet: day.summary ? lafmaliyetZ(day, day.summary) : null, blind: false });
 });

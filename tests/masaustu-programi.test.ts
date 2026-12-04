@@ -833,11 +833,12 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
     expect(metinler.ag).toContain('Kasa penceresi kapatılınca kapanır, kendiliğinden yeniden açılmaz');
     expect(metinler.ag).not.toContain('Süre bitince kendiliğinden açılır');
     // Güncelleme denetimi guncelle.mjs'teki aralık (3 dk); "yarım saat" yazmaz
-    const { CHECK_EVERY_MS, FIRST_CHECK_MS } = await load('guncelle.mjs');
-    expect([FIRST_CHECK_MS, CHECK_EVERY_MS]).toEqual([2 * 60_000, 3 * 60_000]);
+    const { CHECK_EVERY_MS, FIRST_CHECK_MS, FIRST_POLL_MS } = await load('guncelle.mjs');
+    expect([FIRST_POLL_MS, FIRST_CHECK_MS, CHECK_EVERY_MS]).toEqual([5_000, 2 * 60_000, 3 * 60_000]);
     expect(metinler.readme).toContain('AsilPOS 3 dakikada bir yeni sürüm var mı diye bakar');
     expect(metinler.benioku).toContain('AsilPOS 3 dakikada bir yeni sürüm var mı diye bakar');
-    expect(metinler.kasa).toContain("Açılıştan 2 dk sonra, sonra 3 dk'da bir");
+    // KAPANIŞTA-GÜNCELLE: açılışta gün kapalıysa beklemeden (5 sn'de bir sorulur), açıksa 2 dk sonra
+    expect(metinler.kasa.replace(/\s+/g, ' ')).toContain("Açılışta gün kapalıysa sunucu yanıt verir vermez (5 sn'de bir sorulur), gün açıksa açılıştan 2 dk sonra; sonra 3 dk'da bir");
     for (const [ad, t] of Object.entries(metinler)) expect(t, ad).not.toMatch(/yarım saatte bir yeni sürüm|30 dk'da bir\. Yeni derleme/);
   });
 
