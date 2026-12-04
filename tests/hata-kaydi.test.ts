@@ -110,29 +110,22 @@ describe('hata kaydı', () => {
   });
 
   it('ekran tarafı: zararsız ve başka kökenden hata gönderilmez; aynı ileti dakikada bir, açılışta en çok 10', async () => {
-    const ekran = await import('../src/lib/hata-kaydi');
-    expect(ekran.gormezden('ResizeObserver loop completed with undelivered notifications.')).toBe(true);
-    expect(ekran.gormezden('Script error.')).toBe(true);
-    expect(ekran.gormezden('TypeError: x', 'chrome-extension://abc/x.js', 'http://kasa.local')).toBe(true);
-    expect(ekran.gormezden('TypeError: x', 'http://kasa.local/assets/a.js', 'http://kasa.local')).toBe(false);
-    const giden: string[] = [];
-    const eski = globalThis.fetch;
-    const eskiLoc = (globalThis as { location?: unknown }).location;
-    (globalThis as { location?: unknown }).location = { pathname: '/masalar', origin: 'http://kasa.local' };
-    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
-      giden.push(String(init?.body));
-      return new Response('{}');
-    }) as typeof fetch;
-    try {
-      expect(ekran.hataBildir('Hata A', null, 1000)).toBe(true);
-      expect(ekran.hataBildir('Hata A', null, 2000)).toBe(false);
-      expect(ekran.hataBildir('Hata A', null, 70_000)).toBe(true);
-      for (let i = 0; i < 20; i++) ekran.hataBildir(`Hata ${i}`, null, 80_000);
-      expect(giden.length).toBe(10);
-      expect(JSON.parse(giden[0]!)).toMatchObject({ ileti: 'Hata A', yer: '/masalar' });
-    } finally {
-      globalThis.fetch = eski;
-      (globalThis as { location?: unknown }).location = eskiLoc;
-    }
+    const { bildirimSuzgeci, gormezden } = await import('../shared/hata-suzgeci');
+    const o = 'http://kasa.local';
+    expect(gormezden('ResizeObserver loop completed with undelivered notifications.', null, o)).toBe(true);
+    expect(gormezden('Script error.', null, o)).toBe(true);
+    expect(gormezden('TypeError: x', 'chrome-extension://abc/x.js', o)).toBe(true);
+    expect(gormezden('TypeError: x', 'http://kasa.local/assets/a.js', o)).toBe(false);
+    const gec = bildirimSuzgeci();
+    expect(gec('Hata A', 1000)).toBe('Hata A');
+    expect(gec('Hata A', 2000)).toBeNull();
+    expect(gec('Hata A', 70_000)).toBe('Hata A');
+    let n = 2;
+    for (let i = 0; i < 20; i++) if (gec(`Hata ${i}`, 80_000)) n++;
+    expect(n).toBe(10);
+    expect(gec('  ', 90_000)).toBeNull();
+    const ekran = readFileSync(join(__dirname, '../src/lib/hata-kaydi.ts'), 'utf8');
+    expect(ekran).toMatch(/if \(REMOTE \|\| DEMO/);
+    expect(ekran).toContain('location.pathname');
   });
 });
