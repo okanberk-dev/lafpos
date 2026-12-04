@@ -558,6 +558,14 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');
       }
+      // Kendiliğinden uygulama onayı (İKİZ-OTO): yalnız bunu bildiren kasaya (eski kasa `oto`yu bilmez, reddederdi) ve
+      // görülen liste kasanın son özetindekiyse. Gün açıkken de verilir: kasa gün kapalı olduğu ilk anda uygular
+      if ((ikizIstek.islem === 'oto' || ikizIstek.islem === 'oto-iptal') && !durum.ikiz?.oto) {
+        return fail(409, 'Kasa güncel değil: kendiliğinden uygulama için önce Merkez’den güncelleme gönderin', 'kasa_eski');
+      }
+      if (ikizIstek.islem === 'oto' && durum.ikiz?.plan?.iz !== ikizIstek.iz) {
+        return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden onay verin', 'plan_changed');
+      }
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
     // denetler; burada reddetmek sahibi beklemeden bilgilendirir)
@@ -999,7 +1007,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.25.1';
+export const DEMO_SURUM = '0.26.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

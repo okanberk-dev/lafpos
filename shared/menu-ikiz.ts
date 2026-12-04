@@ -77,6 +77,10 @@ export interface IkizUrunu {
   happyHour?: string;
   /** Paket platformunun Ürün eşlemesi bu ürüne bağlı */
   platform?: boolean;
+  /** Porsiyon sayacı tanımlı (`portionsLeft`; siteli kopyaya taşınmaz) */
+  porsiyon?: boolean;
+  /** Bağlı seçenek gruplarının kimlikleri (sıralı, virgüllü; yoksa boş): iki kopyada farklıysa seçenekler ve ek fiyatlar değişir */
+  secenekler?: string;
 }
 
 export type IkizTuru =
@@ -204,11 +208,17 @@ function iz53(s: string): string {
  * değişiklikler yalnız `uygulanir` satırlarındandır; fiyatı farklı ikiz uygulanmaz (sahibin kararı: fiyat ve boylar
  * bugünküyle aynı kalır)
  */
-export function ikizPlani(urunler: readonly IkizUrunu[], now: number, kapaliL: ReadonlySet<string> = new Set()): { plan: IkizPlani; degisiklikler: IkizDegisikligi[] } {
+export function ikizPlani(
+  urunler: readonly IkizUrunu[],
+  now: number,
+  kapaliL: ReadonlySet<string> = new Set(),
+): { plan: IkizPlani; degisiklikler: IkizDegisikligi[]; gruplar: IkizGrubu[] } {
   const satirlar: IkizSatiri[] = [];
   const degisiklikler: IkizDegisikligi[] = [];
+  const gruplar: IkizGrubu[] = [];
   const ekle = (s: IkizSatiri, d: IkizDegisikligi[]) => {
     satirlar.push(s);
+    gruplar.push({ satir: s, degisiklikler: s.durum === 'uygulanir' ? d : [] });
     if (s.durum === 'uygulanir') degisiklikler.push(...d);
   };
 
@@ -266,6 +276,10 @@ export function ikizPlani(urunler: readonly IkizUrunu[], now: number, kapaliL: R
     const uyarilar = [
       ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`Sipariş fişi başka yere düşer: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
       ...(y.kategori !== undefined && d.kategori !== undefined && y.kategori !== d.kategori ? [`Kategori değişir: “${y.kategori ?? '-'}” → “${d.kategori ?? '-'}”`] : []),
+      // Kasada bugün Tükendi ya da porsiyonla satılan yerel kopya: siteli kopya satışa açık görünür, sayaç taşınmaz
+      ...(y.satista === false ? [`Yerel kopya bugün satışta değil (Tükendi): ${kaynak} kopya satışa açık görünür`] : []),
+      ...(y.porsiyon ? [`Yerel kopyada porsiyon sayacı var: ${kaynak} kopyaya taşınmaz`] : []),
+      ...(y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? [`Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir`] : []),
       ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
     ];
     const adNotu = d.name !== y.name ? `; adı ekranda ve fişte “${d.name}” olur` : '';
@@ -324,7 +338,87 @@ export function ikizPlani(urunler: readonly IkizUrunu[], now: number, kapaliL: R
       kesilen: Math.max(0, satirlar.length - IKIZ_SATIR_EN_COK),
     },
     degisiklikler,
+    gruplar,
   };
+}
+
+/** Planın bir satırı ve uygulamada ona düşen yazımlar (yalnız `uygulanir` satırında dolu; liste kesilmez) */
+export interface IkizGrubu {
+  satir: IkizSatiri;
+  degisiklikler: IkizDegisikligi[];
+}
+
+// ─── Gün kapalıyken kendiliğinden uygulama (İKİZ-OTO) ────────────────────────
+
+/**
+ * Sahibin onayında her zaman hariç tutulan adlar (3 Ara onayı): adı benzer, ürünü başka. Bugün `ESLENMEZ` onları zaten
+ * eşlemez; ileride eşleme kuralı değişse de kendiliğinden uygulanmazlar
+ */
+export const OTO_HARIC: readonly string[] = ['HİNDİ FÜME BAGEL', 'Limon Melisa'];
+/** Onayda en çok bu kadar satır (bulutun komut gövdesi 8 KB) */
+export const OTO_SATIR_EN_COK = IKIZ_SATIR_EN_COK;
+/** Onay bu kadar süre geçerli: bir hafta içinde gün kapalı bir an yakalanmazsa düşer, yeniden verilir */
+export const OTO_ONAY_OMRU_MS = 7 * 86_400_000;
+
+/**
+ * Kendiliğinden uygulamaya giren satırlar ve dışarıda kalan "Uygulanır" satırlarının nedeni. Yalnız adı birebir aynı
+ * (`kesin`), dikkat notu taşımayan ve hariç listesinde olmayan "Uygulanır" satırları girer. Fiyat ya da KDV farkı ve
+ * "elle bakılmalı" satırlar zaten uygulanmaz (burada listelenmez). `haric`: onaydaki adlar (yerel ya da siteli kopyanın
+ * adı; `OTO_HARIC` her zaman eklenir). Kasa uygulamada, Uzaktan önizlemede aynı kuralla seçer
+ */
+export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly string[] = []): { secilen: IkizSatiri[]; disarida: { satir: IkizSatiri; neden: string }[] } {
+  const haricler = new Set([...OTO_HARIC, ...haric].map(ikizAnahtari));
+  const secilen: IkizSatiri[] = [];
+  const disarida: { satir: IkizSatiri; neden: string }[] = [];
+  for (const s of satirlar) {
+    if (s.durum !== 'uygulanir') continue;
+    const neden =
+      s.tur === 'elle'
+        ? 'Adı elle eşlendi: kendiliğinden uygulanmaz, gün kapalıyken “Uygula” ile'
+        : s.tur !== 'kesin'
+          ? 'Kaldırma ve temizlik kendiliğinden uygulanmaz, gün kapalıyken “Uygula” ile'
+          : haricler.has(ikizAnahtari(s.yerel)) || (s.ikiz != null && haricler.has(ikizAnahtari(s.ikiz)))
+            ? 'Onayda hariç tutuldu'
+            : s.uyari
+              ? 'Dikkat notu var (sipariş fişinin yeri, kategori ya da paket platformu): elle bakılmalı'
+              : /kdv farkl|happy hour|istasyon/i.test(s.not)
+                ? 'KDV, istasyon ya da happy hour notu var: elle bakılmalı'
+                : null;
+    if (neden) disarida.push({ satir: s, neden });
+    else secilen.push(s);
+  }
+  return { secilen, disarida };
+}
+
+/** Sahibin bekleyen onayı (Uzaktan özeti; seçilen satırların kimlikleri kasada kalır) */
+export interface IkizOtoOnayi {
+  at: number;
+  /** Onaylayan ("Uzaktan (e-posta)") */
+  kim: string;
+  /** Onaylanan listenin parmak izi (`IkizPlani.iz`) */
+  iz: string;
+  /** Kendiliğinden uygulanacak satır sayısı */
+  satir: number;
+  /** Onayda hariç tutulan adlar (sahibin seçtikleri ve `OTO_HARIC`) */
+  haric: string[];
+}
+
+/** Son kendiliğinden uygulamanın (ya da uygulanmamasının) sonucu */
+export interface IkizOtoSonucu {
+  at: number;
+  durum: 'uygulandi' | 'uygulanmadi';
+  /** Sade Türkçe sonuç: kaç satır, yedek, neden uygulanmadı */
+  mesaj: string;
+  /** Uygulanan satırlar ("AMERICANO → Americano"); uygulanmadıysa boş */
+  adlar: string[];
+  /** Onayı veren */
+  kim: string;
+}
+
+/** Uzaktan özetinin `oto` alanı: yeni kasa her zaman gönderir (eski kasa göndermez: kart onay düğmesini göstermez) */
+export interface IkizOtoDurumu {
+  onay: IkizOtoOnayi | null;
+  sonuc: IkizOtoSonucu | null;
 }
 
 // ─── Uzaktan özeti ───────────────────────────────────────────────────────────
@@ -352,6 +446,8 @@ export interface IkizOzeti {
   plan: IkizPlani | null;
   uygulama: IkizUygulamasi | null;
   geri: { at: number; kim: string } | null;
+  /** Gün kapalıyken kendiliğinden uygulama (İKİZ-OTO, yalnız ekleme): bekleyen onay ve son sonuç */
+  oto?: IkizOtoDurumu;
 }
 
 const DURUMLAR: readonly string[] = SIRA;
@@ -398,7 +494,25 @@ export function ikizOzetiTemiz(v: unknown): IkizOzeti | undefined {
       : null;
   const g = v.geri;
   const geri = kayit(g) && sayi(g.at) && typeof g.kim === 'string' ? { at: g.at, kim: metin(g.kim, 120) ?? '' } : null;
-  return { aday: v.aday, plan, uygulama, geri };
+  const oto = otoTemiz(v.oto);
+  return { aday: v.aday, plan, uygulama, geri, ...(oto ? { oto } : {}) };
+}
+
+const metinler = (v: unknown, en: number, max: number): string[] => (Array.isArray(v) ? v.slice(0, en).map((x) => metin(x, max)).filter((x): x is string => !!x) : []);
+
+function otoTemiz(v: unknown): IkizOtoDurumu | undefined {
+  if (!kayit(v)) return undefined;
+  const o = v.onay;
+  const onay: IkizOtoOnayi | null =
+    kayit(o) && sayi(o.at) && typeof o.kim === 'string' && typeof o.iz === 'string' && sayi(o.satir)
+      ? { at: o.at, kim: metin(o.kim, 120) ?? '', iz: o.iz.slice(0, 20), satir: o.satir, haric: metinler(o.haric, 40, 80) }
+      : null;
+  const r = v.sonuc;
+  const sonuc: IkizOtoSonucu | null =
+    kayit(r) && sayi(r.at) && (r.durum === 'uygulandi' || r.durum === 'uygulanmadi') && typeof r.mesaj === 'string'
+      ? { at: r.at, durum: r.durum, mesaj: metin(r.mesaj, 400) ?? '', adlar: metinler(r.adlar, OTO_SATIR_EN_COK, 170), kim: metin(r.kim, 120) ?? '' }
+      : null;
+  return { onay, sonuc };
 }
 
 /**
