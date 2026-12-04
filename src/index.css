@@ -1520,8 +1520,14 @@ html[class~='dark'] {
     color: var(--admin-danger-ink);
   }
   @media (max-width: 47.99rem) {
+    /* E2 (4 Aralık 2026): telefonda büyük sayılar satırı eşit doldurur (altındaki tam genişlikteki eylemlerle hizalı; sağda
+       boşluk kalmaz). Kart yazısından dar olmaz: sığmayan kart (ör. üç kartta uzun tutar) alt satıra iner, taşmaz */
+    .lp-side > .lp-hero {
+      flex: 1 1 100%;
+    }
     .lp-hs {
-      min-width: 0;
+      flex: 1 1 0;
+      min-width: min-content;
       padding: 7px 12px 8px;
     }
     .lp-hs > b {
