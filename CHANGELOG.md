@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.20.1 (4 Aralık 2026)
+
+- Güvenlik güncellemesi: kasanın ve AsilPOS Uzaktan'ın sayfa geçiş kitaplığı ile geliştirme araçlarından biri, bildirilen
+  açıkları kapatan sürümlerine yükseltildi. Ekranlarda ve kasanın işleyişinde değişiklik yok.
+
 ## 0.20.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
