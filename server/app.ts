@@ -28,6 +28,7 @@ import { productImage, thumbFor } from './services/media';
 import { getOpenDay } from './services/orders';
 import { merkezTarget } from './sync/merkez';
 import { db } from './db/client';
+import { ekranHatasi, sunucuHatasi } from './lib/hata-kaydi';
 import { installedVersion, isLoopback } from './lib/surum';
 import { getSettings, getSyncState, setSyncState } from './lib/settings';
 import { parsePrinters, pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from './lib/yazici';
@@ -71,6 +72,7 @@ export function createApp() {
       return c.json({ error: NETWORK_ERROR_TEXT, code: 'internet' }, 503);
     }
     console.error('[hata]', c.req.method, c.req.path, err);
+    sunucuHatasi(c.req.method, c.req.path, err);
     return c.json({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500);
   });
 
@@ -110,6 +112,23 @@ export function createApp() {
   app.get('/api/kasa/bilgisayar-modu', (c) => {
     if (!isLoopback(clientKey(c))) return c.json({ error: 'Yalnız bu bilgisayardan', code: 'forbidden' }, 403);
     return c.body(asciiJson(kasaBekcisiIstegi()), 200, { 'content-type': 'application/json; charset=utf-8' });
+  });
+
+  // Kasa ekranlarının hata bildirimi (HK1, src/lib/hata-kaydi.ts): oturumsuz (giriş ekranında çöken ekran da bildirir),
+  // gövde küçük, yalnız ileti, sayfa yolu ve yığın okunur; 10 dakikada en çok 30 kayıt (server/lib/hata-kaydi.ts)
+  app.post('/api/hata', async (c) => {
+    if (Number(c.req.header('content-length') ?? 0) > 8192) return c.json({ error: 'Bildirim çok büyük', code: 'too_large' }, 413);
+    const text = await c.req.text().catch(() => '');
+    if (text.length > 8192) return c.json({ error: 'Bildirim çok büyük', code: 'too_large' }, 413);
+    let raw: unknown = null;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      raw = null;
+    }
+    const r = ekranHatasi(raw);
+    if (r === 'reddedildi') return c.json({ error: 'Bildirim anlaşılamadı', code: 'bad_body' }, 400);
+    return c.json({ ok: true, yazildi: r === 'yazildi' });
   });
 
   // Kasa bekçisinin bildirimi: kullanıcı bölümünün durumu ve kasa programının son açılış süresi. Oturumsuz; yalnız bu

@@ -58,6 +58,7 @@ import { nextZNo, Z_NO_MAX } from '@shared/z-no';
 import { readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env } from '../env';
+import { hataListesi } from '../lib/hata-kaydi';
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -68,6 +69,14 @@ function changed(topic: 'menu' | 'settings' | 'users' | 'tables', kind: string, 
   if (topic === 'tables') fx.emit({ topic: 'settings', kind, byUserId: userId });
   fx.flush();
 }
+
+// ─── Hata kaydı (HK1) ────────────────────────────────────────────────────────
+
+/** Son 100 hata ve son 24 saatteki sayı (server/lib/hata-kaydi.ts); ayar yetkisiyle. Kayıtta gövde, PIN ve anahtar yok */
+adminRoutes.get('/hata-kaydi', (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  return c.json(hataListesi(100));
+});
 
 // ─── Menü ───────────────────────────────────────────────────────────────────
 
