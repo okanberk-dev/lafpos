@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.28.0 (4 Aralık 2026)
+
+- Asil yönetim paneli, kasaların güncellemesini kendi Yönetim konsolundan yönetebilecek: kasaları ve sürümlerini
+  listeleme, "Şimdi güncelle", bir sürümde sabitleme ve sabitlemeyi kaldırma. İşlemler AsilPOS Merkez'dekiyle aynı
+  denetimlerden geçer; Merkez'in kendi ekranı olduğu gibi kalır.
+
 ## 0.26.2 (4 Aralık 2026)
 
 - Gün sonu alınınca bekleyen güncelleme artık hemen kuruluyor: gün sonu penceresi "Güncelleme kuruluyor, bilgisayarı

@@ -263,6 +263,14 @@ function gecmisOku(raw: unknown): KontrolGecmisi[] {
     .filter((g): g is KontrolGecmisi => !!g && typeof g.id === 'string' && typeof g.ozet === 'string' && GECMIS_DURUMLARI.includes(g.durum));
 }
 
+/**
+ * Panelin kasa ucunun (O1, api/_panel-kasa.ts) bulutta yaptığı işlemin Geçmiş satırı: kim "Asil yönetim paneli", durum
+ * işlemin sonucu. Kasaya komut gitmez; sahip kimin ne yaptığını Uzaktan › Geçmiş'te görür
+ */
+export async function panelGecmisi(redis: Redis, id: string, satir: { ozet: string; kim: string; durum: 'uygulandi' | 'reddedildi'; mesaj: string | null; at: number }): Promise<void> {
+  await gecmiseYaz(redis, id, [{ id: `k_${randomBytes(18).toString('base64url')}`, tur: 'kasa.panel', ozet: satir.ozet, kim: satir.kim, at: satir.at, durum: satir.durum, mesaj: satir.mesaj, bitti: satir.at }]);
+}
+
 async function gecmiseYaz(redis: Redis, id: string, satirlar: KontrolGecmisi[]) {
   // LPUSH sondakini başa koyar: işlenme sırasıyla verilen satırlar yeniden eskiye durur
   await redis('LPUSH', gecmisKey(id), ...satirlar.map((s) => JSON.stringify(s)));
@@ -1007,7 +1015,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.26.2';
+export const DEMO_SURUM = '0.28.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
