@@ -10,6 +10,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   "Asil yönetim paneli bağlantısı" yazıyor (sitesiz kasada site sözü geçmiyor). Bağlantı bilgileri'nde Site kartı yalnız
   site adresi ya da anahtarı tanımlıyken görünür. Tuzla ve Marina siteye bağlı olduğu için onlarda hiçbir şey değişmez.
 
+## 0.21.2 (4 Aralık 2026)
+
+- Güvenlik güncellemesi: kasanın ve AsilPOS Uzaktan'ın sayfa geçiş kitaplığı ile geliştirme araçlarından biri, bildirilen
+  açıkları kapatan sürümlerine yükseltildi. Ekranlarda ve kasanın işleyişinde değişiklik yok.
+
 ## 0.21.1 (4 Aralık 2026)
 
 - AsilPOS Uzaktan'da şube değiştirirken: şubenin verisi alınamazsa ekran "Şube açılıyor"da kalmıyor ve önceki şubenin
