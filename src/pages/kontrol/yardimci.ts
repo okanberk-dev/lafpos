@@ -19,7 +19,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
-import { elleSecimi, IKIZ_ONAY_BEKLIYOR, otoSecimi } from '@shared/menu-ikiz';
+import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
@@ -627,13 +627,18 @@ export function ikizNedeni(
     (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: ikiz isteği yalnız kasa bağlıyken gönderilir');
   const plan = d.ikiz.plan;
   // Elle "Uygula" yalnız notsuz kesin satırları uygular (`elleSecimi`); bekleyen kendiliğinden uygulama onayı varken kapalı
-  // (bulut ve kasa da reddeder, onay silinmez)
+  // (bulut ve kasa da reddeder, onay silinmez; eski kasada da). Bunu bildirmeyen (0.33.1'den eski) kasada kapalı: o kasa
+  // bütün "Uygulanır" satırlarını yazardı (bulut da 409 `kasa_eski`)
+  const elle = plan ? elleSecimi(plan.satirlar) : null;
   const uygula =
     dene ??
     (d.ikiz.oto?.onay ? IKIZ_ONAY_BEKLIYOR : null) ??
+    (d.ikiz.elleNotsuz !== true ? IKIZ_ELLE_KASA_ESKI : null) ??
     (!plan ? 'Önce kuru çalıştırın: liste görülmeden uygulanmaz' : null) ??
     (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
-    (plan && !plan.kesilen && !elleSecimi(plan.satirlar).secilen.length ? 'Toplu uygulanacak notsuz satır yok: dikkat notlu ve elle eşlenen satırlar ürün ürün düzeltilir' : null) ??
+    (plan && elle && !plan.kesilen && !elle.secilen.length
+      ? `Toplu uygulanacak notsuz satır yok: ${elle.disarida.length} satır dışarıda (${disaridaDokumu(elle.disarida)}); her satırın nedeni ve yolu listede`
+      : null) ??
     (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
   const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
   // İKİZ-OTO: kasa `oto` alanını göndermiyorsa (eski sürüm) bölüm hiç görünmez; onayı yalnız sahip verir, gün açıkken de

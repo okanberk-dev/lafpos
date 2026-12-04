@@ -483,47 +483,79 @@ export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly strin
 }
 
 /**
- * Elle "Uygula"nın satırları (4 Aralık 2026 akşam): kendiliğinden uygulamayla aynı kural, sahibin hariç tuttukları yok
- * (`OTO_HARIC` yine dışarıda). Dikkat notlu satır (sipariş fişinin yeri, kategori, seçenekler ve ücret, paket platformu),
- * elle eşlenen ad, kaldırma ve temizlik toplu uygulanmaz: ürün ürün elle düzeltilir. `disarida` kartta sayılır. Parmak
- * izi (`IkizPlani.iz`) bütün "Uygulanır" satırlarındandır, bu seçim onu değiştirmez
+ * Elle "Uygula"nın satırları (4 Aralık 2026 akşam, kasa 0.33.1; özette `IkizOzeti.elleNotsuz`): kendiliğinden uygulamayla
+ * aynı kural, sahibin hariç tuttukları yok (`OTO_HARIC` yine dışarıda). Dikkat notlu satır (sipariş fişinin yeri, kategori,
+ * seçenekler ve ücret, paket platformu), elle eşlenen ad, sahibin kaldırdığı ve temizlenecek ürün toplu uygulanmaz.
+ * Dikkat notlu satır notun nedeni giderilince, elle eşlenen satır yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca
+ * (`kesin` olur) toplu uygulanır; ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz (`BOY_KAPALI`'ye yalnız uygulama
+ * yazar). `disarida` kartta nedene göre sayılır (`disaridaDokumu`). Parmak izi (`IkizPlani.iz`) bütün "Uygulanır"
+ * satırlarındandır, bu seçim onu değiştirmez
  */
 export function elleSecimi(satirlar: readonly IkizSatiri[]): IkizSecimi {
   return notsuzKesinler(satirlar, [], 'Her zaman hariç (adı benzer, ürünü başka)');
 }
 
+/**
+ * Dışarıda kalan "Uygulanır" satırının nedeni: dikkat notu (KDV, istasyon ya da happy hour notu dahil), elle eşlenen ad,
+ * sahibin kaldırdığı ürün, temizlenecek ürün, hariç tutulan ad
+ */
+export type IkizDisaridaGrubu = 'notlu' | 'elle' | 'kaldirma' | 'temizlik' | 'haric';
+
 /** "Uygulanır" satırların toplu uygulanabilenleri ve dışarıda kalanların nedeni */
 export interface IkizSecimi {
   secilen: IkizSatiri[];
-  disarida: { satir: IkizSatiri; neden: string }[];
+  disarida: { satir: IkizSatiri; neden: string; grup: IkizDisaridaGrubu }[];
 }
+
+/** Büyük boyu kapanacak satırda elle yolun eksiği (yalnız uygulama `BOY_KAPALI`'ye yazar) */
+const boyNotu = (s: IkizSatiri) => (s.lKapanir ? ' (ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz)' : '');
 
 function notsuzKesinler(satirlar: readonly IkizSatiri[], haric: readonly string[], haricNedeni: string): IkizSecimi {
   const haricler = new Set([...OTO_HARIC, ...haric].map(ikizAnahtari));
   const secilen: IkizSatiri[] = [];
-  const disarida: { satir: IkizSatiri; neden: string }[] = [];
+  const disarida: IkizSecimi['disarida'] = [];
   for (const s of satirlar) {
     if (s.durum !== 'uygulanir') continue;
-    const neden =
+    const d: [IkizDisaridaGrubu, string] | null =
       s.tur === 'elle'
-        ? 'Adı elle eşlendi: toplu uygulanmaz, ürün ürün elle düzeltilir'
+        ? ['elle', `Adı elle eşlendi: toplu uygulanmaz. Yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca toplu uygulanır${boyNotu(s)}`]
         : s.tur !== 'kesin'
-          ? 'Kaldırma ve temizlik toplu uygulanmaz, ürün ürün elle'
+          ? s.tur === 'kaldir'
+            ? ['kaldirma', 'Sahibin kaldırdığı ürün: toplu gizlenmez, ürün ürün gizlenir']
+            : ['temizlik', 'Temizlenecek ürün: toplu gizlenmez, ürün ürün gizlenir']
           : haricler.has(ikizAnahtari(s.yerel)) || (s.ikiz != null && haricler.has(ikizAnahtari(s.ikiz)))
-            ? haricNedeni
+            ? ['haric', haricNedeni]
             : s.uyari
-              ? 'Dikkat notu var (sipariş fişinin yeri, kategori, seçenekler ya da paket platformu): elle bakılmalı'
+              ? ['notlu', `Dikkat notu var (sipariş fişinin yeri, kategori, seçenekler ya da paket platformu): toplu uygulanmaz; notun nedeni giderilince toplu uygulanır${boyNotu(s)}`]
               : /kdv farkl|happy hour|istasyon/i.test(s.not)
-                ? 'KDV, istasyon ya da happy hour notu var: elle bakılmalı'
+                ? ['notlu', `KDV, istasyon ya da happy hour notu var: toplu uygulanmaz; notun nedeni giderilince toplu uygulanır${boyNotu(s)}`]
                 : null;
-    if (neden) disarida.push({ satir: s, neden });
+    if (d) disarida.push({ satir: s, neden: d[1], grup: d[0] });
     else secilen.push(s);
   }
   return { secilen, disarida };
 }
 
+const DISARIDA_ADI: Record<IkizDisaridaGrubu, string> = { notlu: 'dikkat notlu', elle: 'elle eşlenen', kaldirma: 'sahibin kaldırdığı', temizlik: 'temizlenecek', haric: 'hariç tutulan' };
+
+/** Dışarıda kalanların nedene göre dökümü: "2 dikkat notlu, 1 elle eşlenen, 1 temizlenecek" (yoksa boş metin) */
+export function disaridaDokumu(disarida: IkizSecimi['disarida']): string {
+  const say = new Map<IkizDisaridaGrubu, number>();
+  for (const d of disarida) say.set(d.grup, (say.get(d.grup) ?? 0) + 1);
+  return (Object.keys(DISARIDA_ADI) as IkizDisaridaGrubu[])
+    .filter((g) => say.get(g))
+    .map((g) => `${say.get(g)} ${DISARIDA_ADI[g]}`)
+    .join(', ');
+}
+
 /** Bekleyen kendiliğinden uygulama onayı varken elle "Uygula" (arayüz, bulut ve kasa aynı metni yazar) */
 export const IKIZ_ONAY_BEKLIYOR = 'Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin';
+
+/**
+ * Özetinde `elleNotsuz` olmayan (0.33.1'den eski) kasada elle "Uygula": o kasa dikkat notlu, elle eşlenen, kaldırma ve
+ * temizlik satırlarını da yazardı. Arayüz düğmeyi kapatır, bulut 409 `kasa_eski` ile reddeder (aynı metin)
+ */
+export const IKIZ_ELLE_KASA_ESKI = 'Elle uygulama kasa 0.33.1 ve üstüne güncellenince açılır (eski sürüm dikkat notlu satırları da yazardı); şimdilik ürünleri tek tek düzeltin';
 
 /** Sahibin bekleyen onayı (Uzaktan özeti; seçilen satırların kimlikleri kasada kalır) */
 export interface IkizOtoOnayi {
@@ -583,6 +615,13 @@ export interface IkizOzeti {
   geri: { at: number; kim: string } | null;
   /** Gün kapalıyken kendiliğinden uygulama (İKİZ-OTO, yalnız ekleme): bekleyen onay ve son sonuç */
   oto?: IkizOtoDurumu;
+  /**
+   * Yetenek (0.33.1, yalnız ekleme; yalnız `true`): kasa elle "Uygula"da yalnız notsuz kesin satırları yazar
+   * (`elleSecimi`). Eski kasa göndermez ve bütün "Uygulanır" satırlarını yazar: bulut ona elle `uygula` göndermez (409
+   * `kasa_eski`), arayüz düğmeyi kapatır ve "yalnız notsuz satırlar" demez. Kuru çalıştırma, geri alma ve İKİZ-OTO bu
+   * alana bakmaz
+   */
+  elleNotsuz?: true;
 }
 
 const DURUMLAR: readonly string[] = SIRA;
@@ -630,7 +669,7 @@ export function ikizOzetiTemiz(v: unknown): IkizOzeti | undefined {
   const g = v.geri;
   const geri = kayit(g) && sayi(g.at) && typeof g.kim === 'string' ? { at: g.at, kim: metin(g.kim, 120) ?? '' } : null;
   const oto = otoTemiz(v.oto);
-  return { aday: v.aday, plan, uygulama, geri, ...(oto ? { oto } : {}) };
+  return { aday: v.aday, plan, uygulama, geri, ...(oto ? { oto } : {}), ...(v.elleNotsuz === true ? { elleNotsuz: true as const } : {}) };
 }
 
 const metinler = (v: unknown, en: number, max: number): string[] => (Array.isArray(v) ? v.slice(0, en).map((x) => metin(x, max)).filter((x): x is string => !!x) : []);

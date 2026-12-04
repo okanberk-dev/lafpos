@@ -2736,10 +2736,25 @@ aynı kalır.
   ekleme; bulut da özetteki listeyle karşılaştırır) son kuru çalıştırmanınkiyle aynıyken (kart eski listeyi gösterirken
   yeni liste uygulanmaz), bekleyen İKİZ-OTO onayı yokken ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yalnız
   notsuz kesin satırlar yazılır (`elleSecimi`, 0.33.1: `otoSecimi`'yle aynı kural, sahibin hariç tuttukları yok):
-  dikkat notlu, elle eşlenen (`ELLE_IKIZLER`), kaldırma ve temizlik satırları toplu uygulanmaz, ürün ürün elle
-  düzeltilir; kart ve sonuç iletisi dışarıda kalanları sayar. Parmak izi yine bütün "Uygulanır" satırlarındandır.
-  Onay beklerken arayüz düğmeyi kapatır (`IKIZ_ONAY_BEKLIYOR`), bulut (özetteki `ikiz.oto.onay`) ve kasa (işlem öncesi
-  ve işlemin içinde) 409 `oto_bekliyor` ile reddeder; onay silinmez. Yerel kopya `hidden`,
+  dikkat notlu, elle eşlenen (`ELLE_IKIZLER`), sahibin kaldırdığı (`KALDIRILAN`) ve temizlenecek (`TEMIZLENECEK`)
+  satırlar toplu uygulanmaz. Kart ve sonuç iletisi dışarıda kalanları nedene göre sayar (`disaridaDokumu`: "1 dikkat
+  notlu, 1 elle eşlenen, 1 temizlenecek"); kart her dışarıda kalan satırın altında nedenini ve yolunu yazar: dikkat
+  notlu satır notun nedeni giderilince (platform eşlemesi siteli kopyaya, hazırlık yeri ve kategori eşitlenince…), elle
+  eşlenen satır yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca (`kesin` olur) toplu uygulanır; kaldırılan ve
+  temizlenecek ürün ürün ürün gizlenir. Ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz (`menu.boy-kapali`'ye yalnız
+  uygulama yazar): Büyük boyu kapanacak satırda kart bunu ayrıca söyler. Parmak izi yine bütün "Uygulanır"
+  satırlarındandır. **Yetenek kapısı (0.33.1, yalnız ekleme):** kasa özette `ikiz.elleNotsuz: true` bildirir (bulut ve
+  arayüz yalnız `true`'yu tanır). Bildirmeyen (0.26.x–0.33.0) kasa `uygula`da bütün "Uygulanır" satırlarını yazar
+  (dikkat notlu, elle eşlenen, kaldırma, temizlik dahil): bulut ona elle `uygula` göndermez (409 `kasa_eski`,
+  `IKIZ_ELLE_KASA_ESKI`; komut kuyruğa girmez), arayüz "Uygula"yı kapatır, nedeni yazar ve "yalnız notsuz satırlar"
+  demez. Kuru çalıştırma, geri alma, İKİZ-OTO onayı ve geri çekilmesi bu alana bakmaz, eski kasada da aynen gider.
+  Onay beklerken arayüz düğmeyi kapatır (`IKIZ_ONAY_BEKLIYOR`), bulut (özetteki `ikiz.oto.onay`; eski kasada da, yetenek
+  kapısından önce) ve kasa (işlem öncesi ve işlemin içinde) 409 `oto_bekliyor` ile reddeder; onay silinmez. Bulut ayrıca
+  kuyrukta kasaya giden bir `oto` komutu varken de `uygula`yı 409 `oto_bekliyor` ile reddeder: onay kasanın özetine
+  ancak kasa komutu alıp yeni özetini bildirince (bir nabız, en geç ~5 dk) girer, kuyruk eskiden yeniye işlendiği için
+  eski kasa önce onayı kaydedip sonra elle uygulamada onu düşürürdü. Bilinen pencere: kasa sonucu ve yeni özeti aynı
+  nabızda bildirir, bulut önce sonucu işleyip komutu kuyruktan siler, hemen ardından özeti yazar; arada (milisaniyeler)
+  gelen istek iki kapıdan da geçebilir. 0.33.1 kasa onayı yine kendisi denetler; açık yalnız eski kasada. Yerel kopya `hidden`,
   siteli kopya görünür. Yerelde Büyük boyu olmayan ürünün siteli kopyasında Büyük boy bu şubede kapalı kalır: ürünün
   kimliği `sync_state` › `menu.boy-kapali`'ye yazılır, `priceL` boşalır; site eşitlemesi (önizleme ve uygulama) ve panel
   eşitlemesi bu ürünlere L yazmaz, geçiş raporu L farkı saymaz. Şube fiyatı L'yi kaldıramaz (`priceMinorL: 0` "taban L"
@@ -2767,8 +2782,8 @@ aynı kalır.
   (`ikiz-oto-oncesi`) sonra tek işlemde, elle uygulamanın yazıcısıyla (`yaz`) uygular; liste değiştiyse, onayın 7 günlük
   süresi dolduysa, yedek yazılamadıysa ya da yazımda beklenmeyen bir hata olduysa uygulamaz. Her durumda onay düşer (tek seferlik) ve sonuç (`uygulandi` ya da
   `uygulanmadi`, ileti, uygulanan satırların adları) Uzaktan özetine (`IkizOzeti.oto`, yalnız ekleme) yazılır; gün açıldıysa
-  onay bir sonraki gün kapalı ana kalır. "Geri al" aynen çalışır; onay beklerken elle "Uygula" reddedilir (0.33.1'den
-  önce onayı düşürüyordu); `oto-iptal`
+  onay bir sonraki gün kapalı ana kalır. "Geri al" aynen çalışır; onay beklerken (ve onay kuyrukta kasaya giderken) elle
+  "Uygula" reddedilir (0.33.1'den önce kasa onayı düşürüyordu); `oto-iptal`
   (yönetici de) onayı geri çeker. Bu işten önceki kasa `oto` alanını göndermez: bulut onayı ona göndermez (409
   `kasa_eski`), kart onay bölümünü göstermez.
 - **Paket platformları:** Ürün eşlemesi olmayan platform kalemi ada göre görünen ürüne eşlenir; aynı ad bulunmazsa ikiz

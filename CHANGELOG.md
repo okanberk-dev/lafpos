@@ -6,13 +6,18 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.33.1 (4 Aralık 2026)
 
-- AsilPOS Uzaktan › Kasa › Yerel ikizler: gün kapalıyken kendiliğinden uygulama onayı beklerken "Uygula" kapalıdır
-  ("Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin"); kasa da isteği reddeder, verilmiş onay silinmez.
+- AsilPOS Uzaktan › Kasa › Yerel ikizler: gün kapalıyken kendiliğinden uygulama onayı beklerken (onay kasaya giderken
+  de) "Uygula" kapalıdır ("Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin"); kasa da isteği reddeder,
+  verilmiş onay silinmez.
 - "Uygula" artık yalnız adı aynı ve dikkat notu olmayan satırları uygular. Dikkat notlu (sipariş fişinin yeri,
-  kategori, seçenekler ya da paket platformu), elle eşlenen ve temizlenecek satırlar dışarıda kalır ve ürün ürün
-  düzeltilir; kartta kaç satırın dışarıda kaldığı yazar.
-- Not: Getir Yemek anahtarlarının Asil yönetim panelinden girilmesi panelin yeni sürümüyle açılır (0.29.0'daki not
-  bunu şimdiden var gibi yazıyordu); AsilPOS Uzaktan'dan girmek bugün de çalışır.
+  kategori, seçenekler ya da paket platformu) ve elle eşlenen satırlar dışarıda kalır. Sahibin kaldırdığı ürünler ve
+  temizlenecek ürünler de artık "Uygula" ile toplu gizlenmez; kasada tek tek gizlenir. Kart kaç satırın hangi nedenle
+  dışarıda kaldığını, her satırın altında da yolunu yazar: dikkat notlu satır notun nedeni giderilince, elle eşlenen satır
+  yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca "Uygula"ya girer. Bu ürünleri elle gizleyip açmak Büyük boyu
+  kapalı tutmaz.
+- "Uygula" yalnız bu sürüme güncellenmiş kasada açıktır: daha eski kasa dikkat notlu satırları da yazardı, orada düğme
+  kapalıdır ("Elle uygulama kasa 0.33.1 ve üstüne güncellenince açılır"). Kuru çalıştırma, "Geri al" ve kendiliğinden
+  uygulama onayı eski kasada da eskisi gibi çalışır.
 
 ## 0.33.0 (4 Aralık 2026)
 

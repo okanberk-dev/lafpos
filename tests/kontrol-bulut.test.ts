@@ -22,7 +22,7 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol';
 import { ROLE_DEFAULTS } from '../shared/permissions';
-import { IKIZ_ONAY_BEKLIYOR, ikizPlani } from '../shared/menu-ikiz';
+import { IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizPlani } from '../shared/menu-ikiz';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 
@@ -1388,11 +1388,16 @@ describe('uzaktan menü kaynağı (GEÇ-OTO)', () => {
 describe('uzaktan yerel ikizler (MARINA-İKİZ)', () => {
   const urun = (id: string, name: string, extSource: string | null, hidden: boolean) => ({ id, name, extSource, extRemovedAt: null, hidden, price: 18500, priceL: null });
   const { plan } = ikizPlani([urun('y1', 'AMERICANO', null, false), urun('s1', 'Americano', 'laffogato', true)], 1);
+  // Eski kasa (0.26.x–0.33.0): `oto` var, elle "Uygula"da yalnız notsuz satırları yazdığını bildirmez
   const IKIZ = { aday: 1, plan, uygulama: null, geri: null };
+  // 0.33.1 kasa: elle "Uygula" yalnız notsuz kesin satırları yazar (`elleNotsuz`)
+  const YENI = { ...IKIZ, oto: { onay: null, sonuc: null }, elleNotsuz: true as const };
+  const kuyrukVerisi = () => Object.values(queueOf()).map((v) => (JSON.parse(v) as { veri: unknown }).veri);
 
   it('uygulama: görülen liste özetteki listeyle aynı değilse plan_changed; aynıysa parmak iziyle kuyruğa girer', async () => {
-    await sifirla(durumOrnek({ gun: null, ikiz: IKIZ }));
+    await sifirla(durumOrnek({ gun: null, ikiz: YENI }));
     expect((await panel(sahip)).body.durum!.ikiz?.plan?.iz).toBe(plan.iz);
+    expect((await panel(sahip)).body.durum!.ikiz?.elleNotsuz).toBe(true);
     const eski = await komut(sahip, 'menu.ikiz', { islem: 'uygula', iz: 'abc123' });
     expect([eski.status, eski.body.code]).toEqual([409, 'plan_changed']);
     expect(Object.keys(queueOf())).toHaveLength(0);
@@ -1404,16 +1409,65 @@ describe('uzaktan yerel ikizler (MARINA-İKİZ)', () => {
     await sifirla();
   });
 
-  it('bekleyen kendiliğinden uygulama onayı varken elle uygulama reddedilir (oto_bekliyor); geri çekme açık', async () => {
-    const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: plan.iz, satir: 1, haric: ['HİNDİ FÜME BAGEL', 'Limon Melisa'] };
-    await sifirla(durumOrnek({ gun: null, ikiz: { ...IKIZ, oto: { onay, sonuc: null } } }));
-    for (const kim of [sahip, yonetici]) {
-      const r = await komut(kim, 'menu.ikiz', { islem: 'uygula', iz: plan.iz });
-      expect([r.status, r.body.code]).toEqual([409, 'oto_bekliyor']);
-      expect(r.body.error).toBe(IKIZ_ONAY_BEKLIYOR);
+  it('elle uygulamayı bildirmeyen (0.33.1\'den eski) kasaya uygulama gitmez (kasa_eski); öteki ikiz işlemleri aynen gider', async () => {
+    // Eski kasa bütün "Uygulanır" satırlarını (dikkat notlu, elle eşlenen, kaldırma, temizlik) yazardı
+    for (const ikiz of [IKIZ, { ...IKIZ, oto: { onay: null, sonuc: null } }, { ...IKIZ, elleNotsuz: 'evet' }]) {
+      await sifirla(durumOrnek({ gun: null, ikiz: ikiz as unknown as KontrolDurumu['ikiz'] }));
+      expect((await panel(sahip)).body.durum!.ikiz).not.toHaveProperty('elleNotsuz');
+      for (const kim of [sahip, yonetici]) {
+        for (const veri of [{ islem: 'uygula', iz: plan.iz }, { islem: 'uygula' }]) {
+          const r = await komut(kim, 'menu.ikiz', veri);
+          expect([r.status, r.body.code], JSON.stringify(veri)).toEqual([409, 'kasa_eski']);
+          expect(r.body.error).toBe(IKIZ_ELLE_KASA_ESKI);
+        }
+      }
+      expect(Object.keys(queueOf())).toHaveLength(0);
     }
-    expect(Object.keys(queueOf())).toHaveLength(0);
-    expect((await komut(sahip, 'menu.ikiz', { islem: 'oto-iptal' })).status).toBe(200);
+    // Kuru çalıştırma, geri alma, onay ve onayın geri çekilmesi eski kasada da kuyruğa girer
+    await sifirla(durumOrnek({ gun: null, ikiz: { ...IKIZ, oto: { onay: null, sonuc: null } } }));
+    for (const veri of [{ islem: 'dene' }, { islem: 'geri' }, { islem: 'oto', iz: plan.iz, secilen: ['y1'] }, { islem: 'oto-iptal' }]) {
+      expect((await komut(sahip, 'menu.ikiz', veri)).status, JSON.stringify(veri)).toBe(200);
+    }
+    expect(kuyrukVerisi().map((v) => (v as { islem: string }).islem)).toEqual(['dene', 'geri', 'oto', 'oto-iptal']);
+    // Bayraklı (0.33.1) kasaya gider
+    await sifirla(durumOrnek({ gun: null, ikiz: YENI }));
+    expect((await komut(yonetici, 'menu.ikiz', { islem: 'uygula', iz: plan.iz })).status).toBe(200);
+    expect(kuyrukVerisi()).toEqual([{ islem: 'uygula', iz: plan.iz }]);
+    await sifirla();
+  });
+
+  it('bekleyen kendiliğinden uygulama onayı varken elle uygulama reddedilir (oto_bekliyor; eski kasada da); geri çekme açık', async () => {
+    const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: plan.iz, satir: 1, haric: ['HİNDİ FÜME BAGEL', 'Limon Melisa'] };
+    for (const ikiz of [{ ...IKIZ, oto: { onay, sonuc: null } }, { ...YENI, oto: { onay, sonuc: null } }]) {
+      await sifirla(durumOrnek({ gun: null, ikiz }));
+      for (const kim of [sahip, yonetici]) {
+        const r = await komut(kim, 'menu.ikiz', { islem: 'uygula', iz: plan.iz });
+        expect([r.status, r.body.code]).toEqual([409, 'oto_bekliyor']);
+        expect(r.body.error).toBe(IKIZ_ONAY_BEKLIYOR);
+      }
+      expect(Object.keys(queueOf())).toHaveLength(0);
+      expect((await komut(sahip, 'menu.ikiz', { islem: 'oto-iptal' })).status).toBe(200);
+    }
+    await sifirla();
+  });
+
+  it('onay kuyrukta kasaya giderken (özette henüz yok) de elle uygulama reddedilir; onay gidince açılır', async () => {
+    const oto = { islem: 'oto', iz: plan.iz, secilen: ['y1'] };
+    for (const ikiz of [{ ...IKIZ, oto: { onay: null, sonuc: null } }, YENI]) {
+      await sifirla(durumOrnek({ gun: null, ikiz }));
+      expect((await komut(sahip, 'menu.ikiz', oto)).status).toBe(200);
+      for (const kim of [sahip, yonetici]) {
+        const r = await komut(kim, 'menu.ikiz', { islem: 'uygula', iz: plan.iz });
+        expect([r.status, r.body.code]).toEqual([409, 'oto_bekliyor']);
+        expect(r.body.error).toContain(IKIZ_ONAY_BEKLIYOR);
+      }
+      // Kuyrukta yalnız onay; uygulama girmedi
+      expect(kuyrukVerisi()).toEqual([expect.objectContaining(oto)]);
+    }
+    // Kuyrukta başka bir ikiz isteği (onay değil) varken bu kapı engellemez (arayüz ayrıca bekletir)
+    await sifirla(durumOrnek({ gun: null, ikiz: YENI }));
+    expect((await komut(sahip, 'menu.ikiz', { islem: 'dene' })).status).toBe(200);
+    expect((await komut(sahip, 'menu.ikiz', { islem: 'uygula', iz: plan.iz })).status).toBe(200);
     await sifirla();
   });
 

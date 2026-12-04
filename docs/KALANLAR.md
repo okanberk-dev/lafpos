@@ -14,19 +14,24 @@ Son güncelleme: 4 Aralık 2026.
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
   içerdiği bütün işleri söylemeli (#285 E1 başlığıyla PS2-Getir'i de getirdi; aşağıda).
-- **Sıra (4 Aralık akşamı):** (1) Elle ikiz koruması (0.33.1): bekleyen İKİZ-OTO onayı varken elle "Uygula" arayüzde
-  kapalı, bulutta ve kasada reddedilir (onay silinmez); elle "Uygula" yalnız notsuz kesin satırları uygular → (2) Marina'da
-  notlu ikiz satırlarının elle düzeltilmesi (paket platformu eşlemesi, sipariş fişinin yeri, kategori, "ücret değişir"
-  seçenekleri; elle eşlenen adlar ve KASA-TEMİZ satırları da toplu uygulanmaz, ürün ürün) → (3) KEL-2b/KEL-3 (kasa
+- **Sıra (4 Aralık akşamı):** (1) Elle ikiz koruması (0.33.1): bekleyen İKİZ-OTO onayı varken (ve onay kuyrukta kasaya
+  giderken) elle "Uygula" arayüzde kapalı, bulutta ve kasada reddedilir (onay silinmez); elle "Uygula" yalnız notsuz
+  kesin satırları uygular ve yalnız bunu özetinde bildiren kasada (`ikiz.elleNotsuz`, 0.33.1) açıktır. Bulut birleşince
+  hemen yeni kodla çalışır; 0.26.x–0.33.0 kasada "Uygula" kapalı kalır (bulut 409 `kasa_eski`), kuru çalıştırma, "Geri al"
+  ve İKİZ-OTO aynen çalışır. Marina bu gece 0.33.0'ı kurar; 0.33.1 Merkez'den gönderilip bir gün sonunda kurulana dek
+  elle "Uygula" yoktur → (2) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
+  platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, kategori, "ücret değişir" seçenekleri), sonra "Uygula";
+  elle eşlenen satırda yerel kopyanın adı siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu
+  ürünleri Yönetim › Ürünler'de elle gizleyip açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar).
+  Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu gizlenmez, tek tek gizlenir → (3) KEL-2b/KEL-3 (kasa
   asistanının sesli kısmı; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` sahipte, anahtarsız kapalı ve
   zararsız). Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
 - **Canlıda bakılacak:** Marina İKİZ-OTO onayı (4 Ara 13:2x, 27 satır, adı aynı ve notsuz) bu gece gün kapalı ilk anda
   uygulanır; sonucu Uzaktan › Marina › Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz (0.33.1
-  ile düğme kapalı). Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet `KALANLAR.md`
-  §4.1.
-- **Panel payı bekleyen:** O1 (kasaların güncellemesi panelin Yönetim konsolundan, kasa payı 0.28.0) ve PS2-Getir
-  (Getir anahtarları panelden, kasa payı 0.29.0) panelde açık PR'larda; panel birleşince o ekranlar açılır (0.33.1 sürüm
-  notu bunu söyler).
+  bulutuyla düğme kapalı; eski kasada da). Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı
+  lafmaliyet `KALANLAR.md` §4.1.
+- **Panel payı (bitti):** O1 (kasaların güncellemesi panelin Yönetim konsolundan, kasa payı 0.28.0) panel 0.44.0'da,
+  PS2-Getir (Getir anahtarları panelden, kasa payı 0.29.0) panel 0.45.0'da birleşti; iki ekran da panelde açık.
 - **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
   LOGO-KART).
 - **Eşik (sahip, 4 Aralık 2026):** 5 saatlik ya da haftalık sayaç %90'da her şey main'e: yeşil ve incelenmiş PR'lar
@@ -42,7 +47,7 @@ Son güncelleme: 4 Aralık 2026.
   kendiliğinden uygulanması, sahip Uzaktan'dan bir kez onay verir (İKİZ-OTO, #282); 0.26.1 kurulum yarıda kesilirse kasa
   açılışta kendini onarır (KK1, #281); 0.26.2 gün sonunda bekleyen güncelleme hemen kurulur (KAPANIŞTA-GÜNCELLE, #287);
   0.28.0 kasaların güncellemesi Asil yönetim panelinin Yönetim konsolundan (O1 kasa payı, #284); 0.29.0 Getir Yemek
-  anahtarları Uzaktan'dan, panel ekranı panelin PR'ıyla (PS2-Getir kasa payı: #286 kapandı, içeriği #285'in squash'ıyla `73b36a8`'de main'e
+  anahtarları Uzaktan'dan, panel ekranı panel 0.45.0'da açıldı (PS2-Getir kasa payı: #286 kapandı, içeriği #285'in squash'ıyla `73b36a8`'de main'e
   girdi; aynı commit E1 erişilebilirlik denetimini de getirdi); 0.30.0 kasadan mal girişi (ST1-4k, #280); 0.31.0 ekran
   estetiği (E2, #288); 0.32.0 Uzaktan'da yazılı Kasa Asistanı, Tükendi ve servis modu taslakları (KEL-2, #289); 0.33.0
   "Seçenekler farklı" notu içerikle ve ücrete göre (İKİZ-SEÇENEK, #290). 0.25.x ve 0.27.0 hiç çıkmadı.
@@ -790,7 +795,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   Yönetim konsolunda kasa programı AsilPOS yapılır ya da şube "Bilgisayara kur" ile hazırlanır; yeni kasa açılışta
   şubeyi kendisi seçer (`docs/03-ENTEGRASYON.md` §4d).
 - **Stok ve reçete düşümü:** lafmaliyet'in tasarımı aylık sayım ve dönemsel FIFO (`docs/STOK-DEGERLEME.md`); satıştan
-  anlık düşüm yok. Kritik stok uyarısı isteniyorsa önce lafmaliyet'te anlık stok tasarımı gerekir.
+  anlık düşüm yok. Kritik stok uyarısının istediği anlık stok Asil yönetim panelinde ST1 ile geldi (panel 0.41.1; kasadan
+  mal girişi 0.30.0'dan beri oraya yazar): uyarı istenirse onun üstüne kurulur.
 - **Merkez için iki aşamalı giriş:** üye girişi davet kodu, parola ve deneme sınırıyla korunuyor. Telefonda doğrulama
   uygulaması (TOTP) isteğe bağlı eklenebilir; tasarım §4 madde 5'te, sahip isterse yapılır.
 - **Kod imzası:** sertifika alınırsa izlenecek yol `docs/05-KASA-BILGISAYARI.md` §2 "Kod imzası"; alınmazsa

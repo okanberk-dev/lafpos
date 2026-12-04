@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { elleSecimi, IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
+import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
 import { imzaMetni, komutDogrula, type KomutKaydi, komutOzeti, type KomutSonucu, uyeYapabilir } from '@shared/kontrol';
 import type { LiveEvent } from '@shared/events';
 import { type Harness, startApp } from './harness';
@@ -45,8 +45,12 @@ describe('seçim kuralları (saf)', () => {
     expect(neden('y2')).toContain('elle eşlendi');
     expect(neden('y3')).toContain('Dikkat notu');
     expect(neden('y4')).toBeUndefined();
-    expect(neden('y5')).toContain('temizlik');
+    expect(neden('y5')).toContain('Temizlenecek ürün');
     expect(neden('y6')).toBe('Onayda hariç tutuldu');
+    // Nedene göre döküm: sayıya giren her neden kendi adıyla (yalnız "dikkat notlu ya da elle eşlenen" değil)
+    expect(disarida.map((d) => [d.satir.yerelId, d.grup]).sort()).toEqual([['y2', 'elle'], ['y3', 'notlu'], ['y5', 'temizlik'], ['y6', 'haric']]);
+    expect(disaridaDokumu(disarida)).toBe('1 dikkat notlu, 1 elle eşlenen, 1 temizlenecek, 1 hariç tutulan');
+    expect(disaridaDokumu([])).toBe('');
     // Sahibin 3 Aralık onayındaki adlar her zaman hariç (bugün zaten eşlenmezler)
     expect(OTO_HARIC).toEqual(['HİNDİ FÜME BAGEL', 'Limon Melisa']);
     const p2 = ikizPlani([u('y7', 'Limon Melisa', null, 100), u('s7', 'LİMON MELİSA', 'laffogato', 100, null, true)], 1).plan;
@@ -55,8 +59,20 @@ describe('seçim kuralları (saf)', () => {
     const elle = elleSecimi(plan.satirlar);
     expect(elle.secilen.map((s) => s.yerelId)).toEqual(['y1', 'y6']);
     expect(elle.disarida.map((d) => d.satir.yerelId).sort()).toEqual(['y2', 'y3', 'y5']);
-    expect(elle.disarida.find((d) => d.satir.yerelId === 'y2')?.neden).toContain('ürün ürün');
+    expect(disaridaDokumu(elle.disarida)).toBe('1 dikkat notlu, 1 elle eşlenen, 1 temizlenecek');
+    // Dışarıda kalanın yolu: elle eşlenen ad siteli kopyanınkiyle aynı yapılınca, notlu satır notun nedeni giderilince
+    // toplu uygulanır (elle gizleyip açmak Büyük boyu kapalı tutmaz); kaldırma ve temizlik ürün ürün gizlenir
+    expect(elle.disarida.find((d) => d.satir.yerelId === 'y2')?.neden).toContain('adı siteli kopyanınkiyle aynı yapılınca toplu uygulanır');
+    expect(elle.disarida.find((d) => d.satir.yerelId === 'y3')?.neden).toContain('notun nedeni giderilince toplu uygulanır');
+    expect(elle.disarida.find((d) => d.satir.yerelId === 'y5')?.neden).toContain('ürün ürün gizlenir');
     expect(elleSecimi(p2.satirlar).secilen).toEqual([]);
+    // Kaldırma ayrı sayılır; Büyük boyu kapanacak elle eşlenen satır elle yolun eksiğini söyler
+    const p3 = ikizPlani([u('k1', "L'AF CHOCOLATE", null, 100), u('k2', "L'Af Chocolate", 'laffogato', 100), u('y8', 'ICED WHITE CH MOCHA', null, 100), u('s8', 'Iced White Chocolate Mocha', 'laffogato', 100, 150, true)], 1).plan;
+    const e3 = elleSecimi(p3.satirlar);
+    expect(e3.secilen).toEqual([]);
+    expect(disaridaDokumu(e3.disarida)).toBe('1 elle eşlenen, 2 sahibin kaldırdığı');
+    expect(e3.disarida.find((d) => d.satir.yerelId === 'y8')?.neden).toContain('Büyük boyu kapalı tutmaz');
+    expect(e3.disarida.find((d) => d.satir.yerelId === 'k1')?.neden).toContain('Sahibin kaldırdığı');
     // Seçim parmak izini değiştirmez: iz bütün "Uygulanır" satırlarındandır (verilmiş onay geçerli kalır)
     expect(ikizPlani(urunler, 99).plan.iz).toBe(plan.iz);
   });
@@ -98,13 +114,17 @@ describe('seçim kuralları (saf)', () => {
     expect(ikizOzetiTemiz({ aday: 0, plan: null, uygulama: null, geri: null, oto })?.oto).toEqual(oto);
     expect(ikizOzetiTemiz({ aday: 0, oto: { onay: { at: 'x' }, sonuc: 5 } })?.oto).toEqual({ onay: null, sonuc: null });
     expect(ikizOzetiTemiz({ aday: 0 })).not.toHaveProperty('oto');
+    // Elle "Uygula" yeteneği (0.33.1): yalnız `true` geçer; eski kasa göndermez (alan yok)
+    expect(ikizOzetiTemiz({ aday: 0, elleNotsuz: true })?.elleNotsuz).toBe(true);
+    for (const bozuk of ['evet', 1, false, null]) expect(ikizOzetiTemiz({ aday: 0, elleNotsuz: bozuk })).not.toHaveProperty('elleNotsuz');
+    expect(ikizOzetiTemiz({ aday: 0 })).not.toHaveProperty('elleNotsuz');
   });
 });
 
 const BULUT_ANAHTARI = 'k'.repeat(40);
 
 describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
-  it('onay beklerken kapalı (onayı geri çek düğmesi açık); notsuz kesin satır yoksa kapalı', async () => {
+  it('onay beklerken kapalı (onayı geri çek düğmesi açık); notsuz kesin satır yoksa kapalı; 0.33.1\'den eski kasada kapalı', async () => {
     const { KOMUT_TURLERI, KONTROL_SURUM } = await import('@shared/kontrol');
     const { ikizNedeni } = await import('../src/pages/kontrol/yardimci');
     const simdi = 10_000_000;
@@ -113,13 +133,23 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
     const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: notsuz.iz, satir: 1, haric: [] };
     const p = (ikiz: Record<string, unknown>, rol = 'sahip') =>
       ({ ben: { eposta: 's@ornek.test', rol }, demo: false, kasa: { sonGorulme: simdi - 1000 }, bekleyen: [], durum: { v: KONTROL_SURUM, at: 1, acik: true, turler: [...KOMUT_TURLERI], anahtar: 'x', personel: [], roller: [], servisModu: 'masa', gun: null, ikiz } }) as unknown as Parameters<typeof ikizNedeni>[0];
-    const ikiz = (plan: IkizPlani, oto: unknown) => ({ aday: 1, plan, uygulama: null, geri: null, oto });
+    const ikiz = (plan: IkizPlani, oto: unknown, elleNotsuz = true) => ({ aday: 1, plan, uygulama: null, geri: null, oto, ...(elleNotsuz ? { elleNotsuz } : {}) });
     expect(ikizNedeni(p(ikiz(notsuz, { onay: null, sonuc: null })), simdi)).toMatchObject({ uygula: null });
     for (const rol of ['sahip', 'yonetici']) {
       expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }), rol), simdi)).toMatchObject({ uygula: IKIZ_ONAY_BEKLIYOR, otoIptal: null });
     }
     expect(IKIZ_ONAY_BEKLIYOR).toBe('Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin');
-    expect(ikizNedeni(p(ikiz(notlu, { onay: null, sonuc: null })), simdi)!.uygula).toMatch(/notsuz satır yok/);
+    const yok = ikizNedeni(p(ikiz(notlu, { onay: null, sonuc: null })), simdi)!.uygula;
+    expect(yok).toMatch(/notsuz satır yok/);
+    expect(yok).toContain('2 satır dışarıda (1 dikkat notlu, 1 elle eşlenen)');
+    // Eski kasa (0.26.x–0.33.0; `elleNotsuz` yok) elle uygulamada bütün "Uygulanır" satırlarını yazar: düğme kapalı, nedeni
+    // sade; kuru çalıştırma, geri alma ve kendiliğinden uygulama onayı aynen açık. Onay beklerken yine onay nedeni
+    const eski = ikizNedeni(p(ikiz(notsuz, { onay: null, sonuc: null }, false)), simdi)!;
+    expect(eski).toEqual({ dene: null, uygula: IKIZ_ELLE_KASA_ESKI, geri: 'Geri alınacak bir uygulama yok', oto: null, otoIptal: 'Bekleyen bir onay yok' });
+    expect(IKIZ_ELLE_KASA_ESKI).toContain('0.33.1 ve üstüne güncellenince açılır');
+    expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }, false)), simdi)).toMatchObject({ uygula: IKIZ_ONAY_BEKLIYOR, otoIptal: null });
+    // `oto`yu da bilmeyen (0.26'dan eski) kasa: Uygula yine kapalı, kuru çalıştırma açık
+    expect(ikizNedeni(p({ aday: 1, plan: notsuz, uygulama: null, geri: null }), simdi)).toMatchObject({ dene: null, uygula: IKIZ_ELLE_KASA_ESKI });
   });
 });
 
@@ -301,7 +331,9 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(elle.disarida.map((d) => d.satir.yerelId).sort()).toEqual([ids.yLatte, ids.yBurger].sort());
     const u = await h.ok<{ mesaj: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz });
     expect(u.mesaj).toContain(`Uygulandı: ${elle.secilen.length} satır`);
-    expect(u.mesaj).toContain('2 satır dışarıda kaldı');
+    expect(u.mesaj).toContain('2 satır dışarıda kaldı (1 dikkat notlu, 1 temizlenecek)');
+    // Kasa bu davranışı özetinde bildirir: Uzaktan elle uygulamayı yalnız ona gönderir
+    expect(ozet().elleNotsuz).toBe(true);
     for (const s of elle.secilen) expect(urun(s.yerelId).hidden).toBe(true);
     expect(urun(ids.yAmericano).hidden).toBe(true);
     expect(urun(ids.sAmericano).hidden).toBe(false);
@@ -316,7 +348,7 @@ describe('kasada kendiliğinden uygulama', () => {
     const yeni = await dene();
     const bos = await h.call<{ code: string; error: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: yeni.plan.iz });
     expect([bos.status, bos.json.code]).toEqual([409, 'nothing']);
-    expect(bos.json.error).toContain('2 satır dikkat notlu ya da elle eşlenmiş');
+    expect(bos.json.error).toContain('2 satır dışarıda (1 dikkat notlu, 1 temizlenecek');
     await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
   });
 

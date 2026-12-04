@@ -65,7 +65,7 @@ import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
-import { IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz } from '../shared/menu-ikiz.js';
+import { IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz } from '../shared/menu-ikiz.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 import { FIYAT_SAATLIK_EN_COK, type FiyatYaniti, fiyatIstegiDogrula, type KontrolMenuYaniti, panelKalemiOku, panelOkumasi, temizMetin, etkilenenSubeler } from '../shared/panel-fiyat.js';
 import { menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
@@ -564,8 +564,17 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const ikizIstek = d.veri as MenuIkiz;
       if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
-      // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez)
+      // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez). Eski kasada da:
+      // bu kapı yetenek kapısından önce
       if (ikizIstek.islem === 'uygula' && durum.ikiz?.oto?.onay) return fail(409, IKIZ_ONAY_BEKLIYOR, 'oto_bekliyor');
+      // Onay kuyrukta, kasaya gidiyorsa da: kasa onu alıp yeni özetini bildirene dek (bir nabız) özette görünmez. Kuyruk
+      // eskiden yeniye işlenir; eski kasa önce onayı kaydeder, sonra elle uygulamada onayı düşürüp bütün satırları yazardı
+      if (ikizIstek.islem === 'uygula' && (await kuyruk(deps.redis, id)).some((k) => k.tur === 'menu.ikiz' && (k.veri as MenuIkiz).islem === 'oto')) {
+        return fail(409, `${IKIZ_ONAY_BEKLIYOR} (onay kasaya gidiyor)`, 'oto_bekliyor');
+      }
+      // Elle uygulama yalnız notsuz kesin satırları yazdığını bildiren kasaya (0.33.1, `ikiz.elleNotsuz`): eski kasa dikkat
+      // notlu, elle eşlenen, kaldırma ve temizlik satırlarını da yazardı, Uzaktan'ın sözü tutmazdı. Kuyruğa girmez
+      if (ikizIstek.islem === 'uygula' && durum.ikiz?.elleNotsuz !== true) return fail(409, IKIZ_ELLE_KASA_ESKI, 'kasa_eski');
       // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
       if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');

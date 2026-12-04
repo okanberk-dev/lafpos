@@ -13,6 +13,7 @@
  */
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
+  disaridaDokumu,
   elleSecimi,
   IKIZ_ONAY_BEKLIYOR,
   IKIZ_OZET_EN_COK_BAYT,
@@ -185,11 +186,14 @@ async function yedekAl(o: Secenek, label: string): Promise<string | null> {
   }
 }
 
-/** Elle uygulamanın yazacağı gruplar: yalnız notsuz kesin satırlar (`elleSecimi`); dışarıda kalanların sayısı */
+/**
+ * Elle uygulamanın yazacağı gruplar: yalnız notsuz kesin satırlar (`elleSecimi`); dışarıda kalanların sayısı ve nedene
+ * göre dökümü ("1 dikkat notlu, 1 temizlenecek")
+ */
 function elleGruplari(gruplar: readonly IkizGrubu[]) {
   const secim = elleSecimi(gruplar.map((g) => g.satir));
   const secilen = new Set(secim.secilen);
-  return { gruplar: gruplar.filter((g) => secilen.has(g.satir)), disarida: secim.disarida.length };
+  return { gruplar: gruplar.filter((g) => secilen.has(g.satir)), disarida: secim.disarida.length, dokum: disaridaDokumu(secim.disarida) };
 }
 
 const onayBekliyor = () => new HttpError(409, `${IKIZ_ONAY_BEKLIYOR}; hiçbir şey değişmedi`, 'oto_bekliyor');
@@ -215,7 +219,7 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
   }
   const ilk = elleGruplari(simdi.gruplar);
   if (!ilk.gruplar.length) {
-    throw new HttpError(409, `Elle uygulanacak notsuz satır yok${ilk.disarida ? `: ${ilk.disarida} satır dikkat notlu ya da elle eşlenmiş, ürün ürün düzeltilir` : ` (${ozetMetni(simdi.plan)})`}; hiçbir şey değişmedi`, 'nothing');
+    throw new HttpError(409, `Elle uygulanacak notsuz satır yok${ilk.disarida ? `: ${ilk.disarida} satır dışarıda (${ilk.dokum}; nedeni listede)` : ` (${ozetMetni(simdi.plan)})`}; hiçbir şey değişmedi`, 'nothing');
   }
   const yedek = await yedekAl(o, 'ikiz-oncesi');
   // Yedek sürerken gün açıldıysa uygulanmaz
@@ -228,10 +232,10 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
     // İşlemin içinde yeniden: yedek sürerken değişen ürün yazılmasın
     const p = ikizPlani(urunler(t), now, boyKapali(t));
     if (p.plan.iz !== kayit.plan!.iz) throw new HttpError(409, 'Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeniden kuru çalıştırın', 'plan_changed');
-    const { gruplar, disarida } = elleGruplari(p.gruplar);
+    const { gruplar, disarida, dokum } = elleGruplari(p.gruplar);
     const degisiklikler = gruplar.flatMap((g) => g.degisiklikler);
     const y = yaz(t, degisiklikler, kayit, o.kim, yedek, now);
-    const mesaj = `Uygulandı: ${gruplar.length} satır; ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${disarida ? `; ${disarida} satır dışarıda kaldı (dikkat notlu ya da elle eşlenen; ürün ürün düzeltilir)` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
+    const mesaj = `Uygulandı: ${gruplar.length} satır; ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${disarida ? `; ${disarida} satır dışarıda kaldı (${dokum})` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
     fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler, disarida, yedek } });
     return { mesaj, uygulama: y.uygulama };
   });
@@ -347,6 +351,9 @@ export function ikizUzaktanOzeti(now = Date.now(), enCokBayt = IKIZ_OZET_EN_COK_
       geri: k.geri ? { at: k.geri.at, kim: k.geri.kim } : null,
       // İKİZ-OTO (yalnız ekleme): alan her zaman gider; Uzaktan onay düğmesini yalnız onu gönderen kasada gösterir
       oto: otoOzeti(oto),
+      // 0.33.1 (yalnız ekleme): elle "Uygula" yalnız notsuz kesin satırları yazar; bulut elle uygulamayı yalnız bunu
+      // bildiren kasaya gönderir, Uzaktan "Uygula"yı yalnız onda açar
+      elleNotsuz: true,
     },
     enCokBayt,
   );

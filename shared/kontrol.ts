@@ -229,7 +229,9 @@ export interface MenuPanel {
  * Yerel ikizler (MARINA-İKİZ; shared/menu-ikiz.ts, docs/03-ENTEGRASYON.md §4h): `dene` kuru çalıştırma (hiçbir şey
  * yazılmaz, liste Uzaktan'da), `uygula` yerel kopyayı gizler, siteli kopyayı gösterir (yalnız gün kapalıyken, kuru
  * çalıştırmanın listesiyle ve adlı yedekten sonra), `geri` bütün uygulamayı geri alır. Sahip ve yönetici; yalnız kasa
- * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez
+ * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez.
+ * `uygula` (0.33.1) yalnız notsuz kesin satırları yazar ve yalnız bunu özetinde bildiren kasaya gider
+ * (`IkizOzeti.elleNotsuz`; yoksa bulut 409 `kasa_eski`)
  */
 export interface MenuIkiz {
   /**
