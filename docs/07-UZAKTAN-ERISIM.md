@@ -92,6 +92,17 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     büyük gövde 413. Tuzla ve Marina'nın işareti ayrı alanda. Eski kasa `menuSube` göndermez, yanıtı aynı kalır; eski
     bulut alanı yok sayar, kasa menüyü öbür yollardan öğrenir. Anahtar yalnız iki Vercel projesinde (`lafpos` ve Asil
     yönetim paneli) durur, kasaya gitmez.
+  - **Panelin kasa ucu (O1; 4 Aralık 2026, `api/_panel-kasa.ts`, `tests/kontrol-bulut.test.ts`):** Asil yönetim
+    panelinin Yönetim konsolu kasaların güncellemesini Merkez'e gitmeden yönetir: `POST /api/uzaktan/panel/kasa`
+    `{ islem, kurulum?, build? }`, menü işaretiyle aynı anahtar, imza ve kapı sırası (405, 503, 413, kasanın anahtarı 403,
+    imzasız 401, bozuk gövde 400; 2 KB). `liste`: Merkez'in satırları (`installView`; şube kodu `kod` panelin şube
+    kimliğiyle eşlenir, anahtar yok), `enYeni` ve GERİ1 listesi `surumler` (en çok 10). `simdi-guncelle`: Merkez'in
+    "Şimdi güncelle"si (`sonuc`: `istendi`, `guncel`, `kip`, `sabit`). `sabitle` `{ build }`: kasaya `surum.sabit` komutu
+    Uzaktan'ın komut yoluyla (aynı denetimler: kasa bağlı, sürüm kanalın listesinde, göç ve menü kipi uyumu; kasa yeniden
+    denetler), sahip yetkisiyle "Asil yönetim paneli" adına; yanıt komut ucununki. `sabit-kaldir`: Merkez'in "Sabitlemeyi
+    kaldır"ı. İşlemler yalnız lisansı aktif kurulumda (409 `license_inactive`), bilinmeyen kurulum 404. Sahibin Merkez
+    oturumu yolu değişmedi. Aynı imzalı istek 5 dakika içinde yeniden gönderilebilir; işlemler bunu zararsız kılar
+    (istek ve sabitleme aynı sonuca varır, komutlar saatlik sınıra girer). Her işlem günlüğe tek satır (`[panel-kasa]`).
   - **Yoklama:** gün açıkken 15 sn (kasa en sık 15 sn'de bir iter: satıştan ekrana en geç ~30 sn), gün kapalıyken
     60 sn, açılış verisi ve menüdeki Masalar 5 dk. Sekme gizliyken (telefon kilitli, başka sekme) hiç sorulmaz,
     görünür olunca bir kez yenilenir. Salon ve adisyon da 15 sn; bar ekranında yalnız aktif fişler yoklanır.

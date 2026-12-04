@@ -27,7 +27,7 @@ import { etkinSabit, kurulumAnahtari, merkez, type Release, requestUpdateNowFor,
 import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { gerideKalma } from '../shared/surum-geride.js';
-import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
+import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
@@ -42,6 +42,7 @@ import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
+import { PANEL_KIM, panelKasa } from './_panel-kasa.js';
 import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
 import { asistan } from './_asistan.js';
 
@@ -2528,6 +2529,55 @@ async function handle(req: Request): Promise<Response> {
       notify: (n) => broadcast(bildirimDeps, n).then(() => undefined),
     });
   }
+  /** Uzaktan yönetimin bağımlılıkları (api/_kontrol.ts): üyenin oturumuyla; panelin kasa ucunda (O1) panelin adıyla */
+  const kontrolBag = (demo: boolean): KontrolDeps => ({
+    redis,
+    oturum: session,
+    gorunum: viewerSession,
+    demo,
+    demoSurum: async () => (await latestRelease(url.origin))?.version ?? null,
+    dukkan: async () => viewShop(req, await versions()),
+    // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
+    secilen: shopHeader(req),
+    dukkanlar: async () => liveShops(await versions()),
+    dukkanAdlari: async (ids) => {
+      const vs = await versions();
+      const m = await merkezBilgisi(ids);
+      return new Map(ids.map((id) => [id, m.get(id)?.ad || vs.map[id]?.a || null]));
+    },
+    secret: secret(),
+    // Şube anahtarı olan kasanın komutu ve açık anahtar imzası o şubenin anahtarıyla (api/_kafe.ts)
+    anahtar: (sube) => kafeAnahtari(sube, secret()),
+    // Anahtar değişiminde önceki değerler: kasa yeni değere geçene dek komut kasanın kullandığı anahtarla imzalanır
+    onceki: (sube) => kafeOncekiAnahtarlari(sube, secret()),
+    sahipler: members,
+    uyeDegisti: (email) => memberCache.delete(email),
+    // "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"siyle aynı kayıt (hedef, gönderim, istek), gün sonuna bağlı
+    guncelleIste: async (kurulum, at, komut) => requestUpdateNowFor(redis, kurulum, at, await latestRelease(url.origin), komut),
+    // Bağlı gün sonu iptal edilince isteği de geri alınır (Merkez "Güncelleme istendi"de kalmasın)
+    guncelleBirak: (kurulum, komut) => withdrawLinkedUpdate(redis, kurulum, komut),
+    surumListesi: () => surumListesiOf(url.origin),
+  });
+  // Panelin Yönetim konsolundan kasa güncellemesi (O1, api/_panel-kasa.ts): panelin imzasıyla, makineden makineye. Sabitleme
+  // kasaya Uzaktan'ın komut yoluyla gider: aynı denetimler, sahip yetkisi, "Asil yönetim paneli" adına
+  if (path === 'uzaktan/panel/kasa')
+    return panelKasa(req, url, {
+      redis,
+      dogrula: verifyPush,
+      fetchRelease: () => latestRelease(url.origin),
+      surumListesi: () => surumListesiOf(url.origin),
+      sabitle: (kurulum, build, surum) =>
+        kontrol(
+          new Request(`${url.origin}/api/kontrol/komut`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ tur: 'surum.sabit', veri: { build, surum, neden: 'Asil yönetim panelinden' }, hedef: kurulum }),
+          }),
+          url,
+          'kontrol/komut',
+          { ...kontrolBag(false), oturum: async () => ({ eposta: PANEL_KIM, rol: 'sahip' }), gorunum: async () => false, secilen: null },
+        ),
+    });
   // Uzaktan yönetim (api/_kontrol.ts): panel uçları gerçek oturumla ve üyenin rolüyle; salt okunur kapısından önce.
   // Kafe bağlanmadan demo jetonuyla örnek gün (işlem yok). Kasa: başlıktaki seçim ya da gövdedeki hedef; en son veri
   // gönderen yalnız tek kasalı kurulumda (birden çok kasada hedefsiz komut reddedilir)
@@ -2544,34 +2594,7 @@ async function handle(req: Request): Promise<Response> {
         onceki: ortakOncekiler(secret()),
         vercelde: (key, sube) => env(subeKeyName(key, sube)) !== '',
       }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
-    return kontrol(req, url, path, {
-      redis,
-      oturum: session,
-      gorunum: viewerSession,
-      demo,
-      demoSurum: async () => (await latestRelease(url.origin))?.version ?? null,
-      dukkan: async () => viewShop(req, await versions()),
-      // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
-      secilen: shopHeader(req),
-      dukkanlar: async () => liveShops(await versions()),
-      dukkanAdlari: async (ids) => {
-        const vs = await versions();
-        const m = await merkezBilgisi(ids);
-        return new Map(ids.map((id) => [id, m.get(id)?.ad || vs.map[id]?.a || null]));
-      },
-      secret: secret(),
-      // Şube anahtarı olan kasanın komutu ve açık anahtar imzası o şubenin anahtarıyla (api/_kafe.ts)
-      anahtar: (sube) => kafeAnahtari(sube, secret()),
-      // Anahtar değişiminde önceki değerler: kasa yeni değere geçene dek komut kasanın kullandığı anahtarla imzalanır
-      onceki: (sube) => kafeOncekiAnahtarlari(sube, secret()),
-      sahipler: members,
-      uyeDegisti: (email) => memberCache.delete(email),
-      // "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"siyle aynı kayıt (hedef, gönderim, istek), gün sonuna bağlı
-      guncelleIste: async (kurulum, at, komut) => requestUpdateNowFor(redis, kurulum, at, await latestRelease(url.origin), komut),
-      // Bağlı gün sonu iptal edilince isteği de geri alınır (Merkez "Güncelleme istendi"de kalmasın)
-      guncelleBirak: (kurulum, komut) => withdrawLinkedUpdate(redis, kurulum, komut),
-      surumListesi: () => surumListesiOf(url.origin),
-    });
+    return kontrol(req, url, path, kontrolBag(demo));
   }
   // Kasa Asistanı (api/_asistan.ts; docs/ASISTAN-SES.md): ayar ve oturum üyeyle, araç ve webhook ElevenLabs'in imzasıyla.
   // Ortam değişkenleri tam değilse uçlar kapalıdır ve Redis'e de ElevenLabs'e de gitmez; başka hiçbir yanıtı değiştirmez

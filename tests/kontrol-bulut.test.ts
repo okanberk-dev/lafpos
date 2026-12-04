@@ -1148,6 +1148,89 @@ describe('uzaktan sürüm seçimi "Bu sürümde kalsın" (surum.sabit): bulutun 
   });
 });
 
+describe('panelin kasa ucu (O1): Yönetim konsolundan liste, şimdi güncelle, sabitle, sabitlemeyi kaldır', () => {
+  const PANEL_KEY = 'p'.repeat(44);
+  const KURULU = 1_796_200_000;
+  const YENI = 1_796_300_000;
+  const GOC = 1_764_000_000_000;
+  const surum = (build: number, version: string) => ({ v: 1, build, version, date: '2026-12-01T10:00:00.000Z', menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1, goc: { son: GOC, ad: '0040_ornek' }, sabitleme: 1 });
+  const kasaNabzi = (over: Record<string, unknown> = {}) => nabiz({ kontrol: { ozet: durumParmakIzi(durumOrnek()), durum: durumOrnek() }, build: KURULU, gunAcik: true, gocSon: GOC, ...over });
+  const kurulumKaydi = (over: Record<string, unknown>) => {
+    const k = `${REDIS_ONEKI}merkez:kurulum:${kasaId}`;
+    store.set(k, JSON.stringify({ ...JSON.parse(store.get(k)!), ...over }));
+  };
+  /** Panelin imzalı isteği (`key` null: imzasız) */
+  async function panelKasa(body: unknown, key: string | null = PANEL_KEY, method: 'POST' | 'GET' = 'POST') {
+    const { GET, POST } = await api();
+    const raw = typeof body === 'string' ? body : JSON.stringify(body);
+    const headers = key ? signedHeaders(key, method, new URL(`${ORIGIN}/api/uzaktan/panel/kasa`), method === 'POST' ? raw : '') : {};
+    const req = new Request(`${ORIGIN}/api/uzaktan?yol=uzaktan/panel/kasa`, { method, headers, ...(method === 'POST' ? { body: raw } : {}) });
+    const res = await (method === 'POST' ? POST : GET)(req);
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  }
+  beforeEach(async () => {
+    process.env.ASILPOS_UZAKTAN_PANEL_SECRET = PANEL_KEY;
+    kanal = { v: 1, version: '0.6.0', build: YENI, date: '2026-12-01T10:00:00.000Z', menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
+    surumler = { v: 1, surumler: [surum(YENI, '0.6.0'), surum(KURULU, '0.5.0')], gocler: [{ when: GOC, ad: '0040_ornek', ileriUyumlu: true }] };
+    (await api()).resetReleaseCache();
+    await sifirla();
+    await kasaNabzi();
+    kurulumKaydi({ lisans: { durum: 'aktif', bitis: null }, kod: 'marina', ad: 'Marina' });
+  });
+  afterEach(async () => {
+    delete process.env.ASILPOS_UZAKTAN_PANEL_SECRET;
+    kanal = null;
+    surumler = null;
+    (await api()).resetReleaseCache();
+    await sifirla();
+  });
+
+  it('kapı: yalnız panelin anahtarıyla; kasanın anahtarı 403, imzasız 401, anahtar yoksa 503, GET 405, bozuk gövde 400', async () => {
+    expect((await panelKasa({ islem: 'liste' }, SECRET)).status).toBe(403);
+    expect((await panelKasa({ islem: 'liste' }, KASA_KEY)).status).toBe(401);
+    expect((await panelKasa({ islem: 'liste' }, null)).status).toBe(401);
+    expect((await panelKasa({ islem: 'liste' }, PANEL_KEY, 'GET')).status).toBe(405);
+    expect((await panelKasa({ islem: 'sil' })).body.code).toBe('bad_body');
+    expect((await panelKasa('{')).body.code).toBe('bad_body');
+    expect((await panelKasa('x'.repeat(4000))).status).toBe(413);
+    delete process.env.ASILPOS_UZAKTAN_PANEL_SECRET;
+    expect((await panelKasa({ islem: 'liste' })).body.code).toBe('not_configured');
+    process.env.ASILPOS_UZAKTAN_PANEL_SECRET = SECRET;
+    expect((await panelKasa({ islem: 'liste' }, SECRET)).body.code).toBe('panel_key_invalid');
+  });
+
+  it('liste: Merkez satırları şube koduyla, anahtar yok; kanalın son sürümü ve sürüm listesi', async () => {
+    const r = await panelKasa({ islem: 'liste' });
+    expect(r.status).toBe(200);
+    expect(r.body.kurulumlar.find((k: { id: string }) => k.id === kasaId)).toEqual(expect.objectContaining({ id: kasaId, kod: 'marina', ad: 'Marina', build: KURULU, gunAcik: true, lisans: expect.objectContaining({ durum: 'aktif' }), sabit: null }));
+    expect(JSON.stringify(r.body)).not.toContain(KASA_KEY);
+    expect(r.body.enYeni).toMatchObject({ build: YENI, version: '0.6.0' });
+    expect(r.body.surumler.map((s: { build: number }) => s.build)).toEqual([YENI, KURULU]);
+  });
+
+  it('şimdi güncelle: Merkez’in isteği; bilinmeyen kurulum 404, lisansı aktif olmayan 409', async () => {
+    const r = await panelKasa({ islem: 'simdi-guncelle', kurulum: kasaId });
+    expect(r.body).toMatchObject({ ok: true, sonuc: 'istendi', build: YENI });
+    expect(JSON.parse(store.get(`${REDIS_ONEKI}merkez:kurulum:${kasaId}`)!)).toMatchObject({ hedef: YENI, guncelleIstek: expect.any(Number) });
+    expect((await panelKasa({ islem: 'simdi-guncelle', kurulum: 'a'.repeat(24) })).status).toBe(404);
+    kurulumKaydi({ lisans: { durum: 'pasif', pasifAt: Date.now() } });
+    expect((await panelKasa({ islem: 'simdi-guncelle', kurulum: kasaId })).body.code).toBe('license_inactive');
+  });
+
+  it('sabitle: Uzaktan’ın komut yoluyla "Asil yönetim paneli" adına kuyruğa girer; listede olmayan sürüm reddedilir; kaldırma Merkez’in yolu', async () => {
+    expect((await panelKasa({ islem: 'sabitle', kurulum: kasaId, build: 1_700_000_000 })).body.code).toBe('not_found');
+    const r = await panelKasa({ islem: 'sabitle', kurulum: kasaId, build: YENI });
+    expect(r.status).toBe(200);
+    expect(r.body.komut).toMatchObject({ tur: 'surum.sabit', durum: 'bekliyor', kim: 'Asil yönetim paneli', ozet: 'Bu sürümde kalsın: 0.6.0 (Asil yönetim panelinden)' });
+    expect(Object.values(queueOf()).map((v) => JSON.parse(v) as { veri: unknown; rol: string })).toEqual([expect.objectContaining({ veri: { build: YENI, surum: '0.6.0', neden: 'Asil yönetim panelinden' }, rol: 'sahip' })]);
+    // Sabit değilken kaldırma 409; kasa nabızda sabitlemeyi bildirince kaldırılır
+    expect((await panelKasa({ islem: 'sabit-kaldir', kurulum: kasaId })).body.code).toBe('not_pinned');
+    await kasaNabzi({ sabit: { build: YENI, surum: '0.6.0', at: Date.now(), kim: 'Asil yönetim paneli', neden: '' } });
+    const k = await panelKasa({ islem: 'sabit-kaldir', kurulum: kasaId });
+    expect(k.body).toMatchObject({ ok: true, kurulum: { sabit: null } });
+  });
+});
+
 describe('uzaktan kapanış saati ve açılış nakdi (KASA-24S)', () => {
   const GUN = { id: '01KGUNACIK', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' };
   const KAPANIS = { saat: '01:00', otomatik: false, otomatikSaat: 6 };
