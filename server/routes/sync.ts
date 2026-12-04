@@ -17,6 +17,7 @@ import { modposStatus, pullModposNow } from '../sync/modpos';
 import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
 import { FOTO_METIN } from '@shared/gun-fotografi';
 import { OTO_SATIR_EN_COK } from '@shared/menu-ikiz';
+import { IKIZ_OTO_YALNIZ_SAHIP } from '@shared/kontrol';
 import type { SiteAlertsDTO } from '@shared/site-alerts';
 import { requireSiteLinked, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { reportRange } from './reports';
@@ -267,6 +268,8 @@ syncRoutes.post('/menu-ikiz/geri', async (c) => {
 syncRoutes.post('/menu-ikiz/oto', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
+  // Sahibin onayı: kasada patron, Uzaktan'dan sahip (remoteActor: sahip → patron); müdür onay bırakamaz
+  if (user.role !== 'patron') throw new HttpError(403, IKIZ_OTO_YALNIZ_SAHIP, 'not_allowed');
   const input = await body(
     c,
     z.object({

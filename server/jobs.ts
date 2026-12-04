@@ -21,7 +21,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
-import { ikizOtoTiki } from './sync/menu-ikiz';
+import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
 import { siteLinked } from './sync/laffogato-link';
 import { onlineOrdersTick, siteMenuMarker } from './sync/laffogato-orders';
@@ -474,9 +474,10 @@ export function onJobEvent(e: LiveEvent) {
     // panel `panel` istiyorsa ve engel yoksa kasa kendisi geçer (GEÇ-OTO; kip `site` iken hiçbir şey yapmaz, hata atmaz)
     // Yerel ikizlerin kendiliğinden uygulanması (İKİZ-OTO) panel menü işinden SONRA: ikisi aynı anda ürün yazmasın. Onay
     // yoksa hiçbir şey yapmaz; Marina kasası gün sonundan birkaç dakika sonra kapatıldığı için an burada yakalanır
-    void onPanelMenuDayClosed()
-      .catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err))
-      .finally(() => void ikizOtoTiki().catch((err) => console.error('[ikiz] kendiliğinden uygulama', err instanceof Error ? err.message : err)));
+    const panel = onPanelMenuDayClosed().catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err));
+    // Dakikalık tur da panel işinin bitmesini bekler
+    ikizOtoOncesi(panel);
+    void panel.finally(() => void ikizOtoTiki().catch((err) => console.error('[ikiz] kendiliğinden uygulama', err instanceof Error ? err.message : err)));
   }
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)

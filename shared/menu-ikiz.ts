@@ -77,6 +77,10 @@ export interface IkizUrunu {
   happyHour?: string;
   /** Paket platformunun Ürün eşlemesi bu ürüne bağlı */
   platform?: boolean;
+  /** Porsiyon sayacı tanımlı (`portionsLeft`; siteli kopyaya taşınmaz) */
+  porsiyon?: boolean;
+  /** Bağlı seçenek gruplarının kimlikleri (sıralı, virgüllü; yoksa boş): iki kopyada farklıysa seçenekler ve ek fiyatlar değişir */
+  secenekler?: string;
 }
 
 export type IkizTuru =
@@ -272,6 +276,10 @@ export function ikizPlani(
     const uyarilar = [
       ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`Sipariş fişi başka yere düşer: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
       ...(y.kategori !== undefined && d.kategori !== undefined && y.kategori !== d.kategori ? [`Kategori değişir: “${y.kategori ?? '-'}” → “${d.kategori ?? '-'}”`] : []),
+      // Kasada bugün Tükendi ya da porsiyonla satılan yerel kopya: siteli kopya satışa açık görünür, sayaç taşınmaz
+      ...(y.satista === false ? [`Yerel kopya bugün satışta değil (Tükendi): ${kaynak} kopya satışa açık görünür`] : []),
+      ...(y.porsiyon ? [`Yerel kopyada porsiyon sayacı var: ${kaynak} kopyaya taşınmaz`] : []),
+      ...(y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? [`Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir`] : []),
       ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
     ];
     const adNotu = d.name !== y.name ? `; adı ekranda ve fişte “${d.name}” olur` : '';

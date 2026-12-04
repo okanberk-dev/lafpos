@@ -78,9 +78,14 @@ function urunler(t: Tx | DB): IkizUrunu[] {
       .map((m) => m.productId)
       .filter((id): id is string => !!id),
   );
+  const secenekler = new Map<string, string[]>();
+  for (const g of t.select({ productId: schema.productOptionGroups.productId, groupId: schema.productOptionGroups.groupId }).from(schema.productOptionGroups).all()) {
+    secenekler.set(g.productId, [...(secenekler.get(g.productId) ?? []), g.groupId]);
+  }
   return t
     .select({
       id: P.id,
+      portionsLeft: P.portionsLeft,
       name: P.name,
       extSource: P.extSource,
       extRemovedAt: P.extRemovedAt,
@@ -115,6 +120,8 @@ function urunler(t: Tx | DB): IkizUrunu[] {
           .sort()
           .join(','),
         platform: platformda.has(p.id),
+        porsiyon: p.portionsLeft != null,
+        secenekler: (secenekler.get(p.id) ?? []).sort().join(','),
       };
     });
 }
@@ -389,6 +396,11 @@ export function ikizOtoIptal(o: { kim: string; now?: number }): { mesaj: string 
 }
 
 let otoSuruyor = false;
+/** Gün sonundaki panel menü işi (server/jobs.ts): kendiliğinden uygulama onu bekler, ikisi aynı anda ürün yazmasın */
+let onceBitsin: Promise<unknown> = Promise.resolve();
+export function ikizOtoOncesi(is: Promise<unknown>) {
+  onceBitsin = is.catch(() => undefined);
+}
 
 /**
  * Gün kapalıyken kendiliğinden uygulama: onay yoksa ya da gün açıksa hiçbir şey yapmaz (onay bekler). Gün sonundan hemen
@@ -399,6 +411,7 @@ export async function ikizOtoTiki(o: { now?: number; backup?: () => Promise<stri
   if (otoSuruyor) return null;
   otoSuruyor = true;
   try {
+    await onceBitsin;
     return await otoCalistir(o);
   } finally {
     otoSuruyor = false;
@@ -460,7 +473,13 @@ async function otoCalistir(o: { now?: number; backup?: () => Promise<string> }):
     });
   } catch (e) {
     if (e instanceof HttpError && e.code === 'plan_changed') return bitir('Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeni listeye bakıp yeniden onay verin');
-    throw e;
+    // Yedekten sonraki beklenmeyen hata: onay düşer (yoksa her dakika yeni bir yedek alınırdı), işlem geri alındı
+    console.error('[ikiz] kendiliğinden uygulama yazılamadı', e instanceof Error ? e.message : e);
+    try {
+      return bitir('Uygulama sırasında beklenmeyen bir hata oldu; hiçbir şey değişmedi. Yeniden onay verin');
+    } catch {
+      return null;
+    }
   }
   if (!sonuc) return null;
   fx.emit({ topic: 'menu', kind: 'menu.synced' });

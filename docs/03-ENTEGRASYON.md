@@ -2715,18 +2715,20 @@ aynı kalır.
 - **Gün kapalıyken kendiliğinden uygulama (İKİZ-OTO, 4 Aralık 2026):** Marina kasası gün sonundan birkaç dakika sonra
   kapatıldığı için elle "Uygula"nın anı (gün kapalı, kasa açık) yakalanmıyordu. Sahip Uzaktan › Kasa › Yerel ikizler ›
   "Gün kapalıyken kendiliğinden uygula"da bir kez onay verir (`menu.ikiz` `{ islem: 'oto', iz, secilen, haric }`, yalnız
-  sahip; `uyeYapabilir` ve `IKIZ_OTO_YALNIZ_SAHIP`, bulut ve kasa aynı kural). Onay gün açıkken de verilir; kasa bağlı
+  sahip; `uyeYapabilir` ve `IKIZ_OTO_YALNIZ_SAHIP`, bulut ve kasa aynı kural; kasadaki uç da yalnız patron rolünü kabul
+  eder). Onay gün açıkken de verilir; kasa bağlı
   olmalı (komutun 30 dakikalık ömrü). Kasa (`POST /api/sync/menu-ikiz/oto`) kuru çalıştırmayı yeniden yapar; görülen liste
   ya da seçilen satırlar şimdiki listeyle tutmazsa onayı kaydetmez (409 `plan_changed`), tutarsa `sync_state` ›
   `menu.ikiz.oto`'ya yazar (kim, ne zaman, liste, seçilen yerel ürün kimlikleri, hariç adlar; denetim kaydı). Seçim
   `otoSecimi` ile (Uzaktan önizlemesi ve kasa aynı kural): yalnız `kesin` ve "Uygulanır" satırlar; elle eşlenen, kaldırma
-  ve temizlik, dikkat notlu (hazırlık yeri, kategori, paket platformu; KDV, istasyon ya da happy hour notu), onayda hariç
+  ve temizlik, dikkat notlu (hazırlık yeri, kategori, paket platformu, yerel kopya Tükendi ya da porsiyon sayaçlı, iki
+  kopyanın seçenek grupları farklı; KDV, istasyon ya da happy hour notu), onayda hariç
   tutulan ve her zaman `OTO_HARIC` (HİNDİ FÜME BAGEL, Limon Melisa) dışarıda; fiyat ya da KDV farkı ve "elle bakılmalı"
   satırlar zaten uygulanmaz. Kasa gün kapalı olduğu ilk anda (`server/jobs.ts`: gün sonundan hemen sonra, panel menü
-  işinden sonra; açılıştan 20 sn sonra; dakikada bir; yalnız yerel veritabanı, ağ isteği yok) kuru çalıştırmayı yeniden
+  işi bittikten sonra (dakikalık tur da onu bekler); açılıştan 20 sn sonra; dakikada bir; yalnız yerel veritabanı, ağ isteği yok) kuru çalıştırmayı yeniden
   yapar: parmak izi onaydakiyle aynıysa onaydaki ve hâlâ uygun satırların değişikliklerini adlı yedekten
   (`ikiz-oto-oncesi`) sonra tek işlemde, elle uygulamanın yazıcısıyla (`yaz`) uygular; liste değiştiyse, onayın 7 günlük
-  süresi dolduysa ya da yedek yazılamadıysa uygulamaz. Her durumda onay düşer (tek seferlik) ve sonuç (`uygulandi` ya da
+  süresi dolduysa, yedek yazılamadıysa ya da yazımda beklenmeyen bir hata olduysa uygulamaz. Her durumda onay düşer (tek seferlik) ve sonuç (`uygulandi` ya da
   `uygulanmadi`, ileti, uygulanan satırların adları) Uzaktan özetine (`IkizOzeti.oto`, yalnız ekleme) yazılır; gün açıldıysa
   onay bir sonraki gün kapalı ana kalır. "Geri al" aynen çalışır; elle "Uygula" bekleyen onayı düşürür; `oto-iptal`
   (yönetici de) onayı geri çeker. Bu işten önceki kasa `oto` alanını göndermez: bulut onayı ona göndermez (409

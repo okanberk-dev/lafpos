@@ -1,9 +1,10 @@
+import { createHmac } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
-import { komutDogrula, komutOzeti, uyeYapabilir } from '@shared/kontrol';
+import { imzaMetni, komutDogrula, type KomutKaydi, komutOzeti, type KomutSonucu, uyeYapabilir } from '@shared/kontrol';
 import type { LiveEvent } from '@shared/events';
 import { type Harness, startApp } from './harness';
 
@@ -52,6 +53,20 @@ describe('seçim kuralları (saf)', () => {
     expect(otoSecimi(p2.satirlar).secilen).toEqual([]);
   });
 
+  it('yerel kopya Tükendi, porsiyonlu ya da seçenekleri farklıysa dikkat notu: kendiliğinden uygulanmaz', () => {
+    const cift = (n: string, y: Partial<IkizUrunu>, d: Partial<IkizUrunu> = {}) => [
+      { ...u(`y${n}`, `URUN ${n}`, null, 1000), secenekler: '', ...y },
+      { ...u(`s${n}`, `Urun ${n}`, 'laffogato', 1000, null, true), secenekler: '', ...d },
+    ];
+    const { plan } = ikizPlani([...cift('1', { satista: false }), ...cift('2', { porsiyon: true }), ...cift('3', { secenekler: 'g1' }, { secenekler: 'g1,g2' }), ...cift('4', {})], 1);
+    const satir = (id: string) => plan.satirlar.find((s) => s.yerelId === id)!;
+    expect(satir('y1')).toMatchObject({ durum: 'uygulanir', uyari: expect.stringContaining('Tükendi') });
+    expect(satir('y2').uyari).toContain('porsiyon sayacı');
+    expect(satir('y3').uyari).toContain('Seçenekler farklı');
+    expect(satir('y4').uyari).toBeUndefined();
+    expect(otoSecimi(plan.satirlar).secilen.map((s) => s.yerelId)).toEqual(['y4']);
+  });
+
   it('komut: onay iz ve satırlarla, yalnız sahip; geri çekme yöneticiye de açık; özet ve eski biçim', () => {
     expect(komutDogrula('menu.ikiz', { islem: 'oto', iz: 'ab12', secilen: ['y1', 'y1', 'y2'], haric: ['  Mocha\n', ''] })).toEqual({
       ok: true,
@@ -78,6 +93,8 @@ describe('seçim kuralları (saf)', () => {
   });
 });
 
+const BULUT_ANAHTARI = 'k'.repeat(40);
+
 describe('kasada kendiliğinden uygulama', () => {
   let h: Harness;
   let client: typeof import('../server/db/client');
@@ -97,6 +114,8 @@ describe('kasada kendiliğinden uygulama', () => {
     h = await startApp();
     client = await import('../server/db/client');
     ikiz = await import('../server/sync/menu-ikiz');
+    const { env } = await import('../server/env');
+    Object.assign(env, { merkezUrl: 'https://bulut.ornek.test', cloudSecret: BULUT_ANAHTARI });
     const { db, schema } = client;
     const P = schema.products;
     const kategoriler = db.select().from(schema.categories).all();
@@ -108,6 +127,9 @@ describe('kasada kendiliğinden uygulama', () => {
       const kat = ayni ? s.categoryId : kategoriler.find((k) => k.id !== s.categoryId)!.id;
       const { id } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { name, categoryId: kat, price: price ?? s.price, kdvRate: s.kdvRate });
       db.update(P).set({ stationId: s.stationId, ...(ayni ? {} : { stationId: null }) }).where(eq(P.id, id)).run();
+      // Seçenek grupları da aynı (farklıysa satır dikkat notu taşır)
+      const POG = schema.productOptionGroups;
+      for (const g of db.select().from(POG).where(eq(POG.productId, s.id)).all()) db.insert(POG).values({ ...g, productId: id }).run();
       return id;
     };
     ids.yAmericano = await yerel('AMERICANO', 'Americano', true);
@@ -220,6 +242,77 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(ozet().oto).toMatchObject({ onay: null, sonuc: { durum: 'uygulanmadi', mesaj: expect.stringContaining('elle uygulandı') } });
     expect(await ikiz.ikizOtoTiki()).toBeNull();
     await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
+  });
+
+  it('yedek alınırken gün açılırsa onay bir sonraki gün kapalı ana kalır', async () => {
+    const { plan } = await dene();
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano] });
+    const r = await ikiz.ikizOtoTiki({
+      backup: async () => {
+        // Kasiyer o arada günü açar
+        client.db.insert(client.schema.businessDays).values({ id: 'gun-yedek-sirasinda', date: '2099-01-01', zNo: 999, openedAt: Date.now() }).run();
+        return 'yedek.db';
+      },
+    });
+    expect(r).toBeNull();
+    expect(urun(ids.yAmericano).hidden).toBe(false);
+    expect(ozet().oto!.onay).not.toBeNull();
+    client.db.update(client.schema.businessDays).set({ closedAt: Date.now() }).where(eq(client.schema.businessDays.id, 'gun-yedek-sirasinda')).run();
+    expect(await ikiz.ikizOtoTiki({ backup: async () => 'yedek.db' })).toMatchObject({ durum: 'uygulandi', adlar: ['AMERICANO → Americano'] });
+    expect(urun(ids.yAmericano).hidden).toBe(true);
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
+  });
+
+  it('yedek alınırken liste değişirse uygulanmaz; onaylı satır dikkat notu kazanırsa atlanır, kalanı uygulanır', async () => {
+    const P = client.schema.products;
+    let { plan } = await dene();
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano] });
+    let r = await ikiz.ikizOtoTiki({
+      backup: async () => {
+        client.db.update(P).set({ hidden: true }).where(eq(P.id, ids.yAmericano)).run();
+        return 'yedek.db';
+      },
+    });
+    expect(r).toMatchObject({ durum: 'uygulanmadi', mesaj: expect.stringContaining('Yedek alınırken ürünler değişti') });
+    expect(urun(ids.sAmericano).hidden).toBe(true);
+    expect(ozet().oto!.onay).toBeNull();
+    client.db.update(P).set({ hidden: false }).where(eq(P.id, ids.yAmericano)).run();
+
+    ({ plan } = await dene());
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano, ids.ySan] });
+    // San Sebastian Tükendi olur: değişiklikler (ve parmak izi) aynı, ama satır artık dikkat istiyor
+    client.db.update(P).set({ active: false }).where(eq(P.id, ids.ySan)).run();
+    r = await ikiz.ikizOtoTiki({ backup: async () => 'yedek.db' });
+    expect(r).toMatchObject({ durum: 'uygulandi', adlar: ['AMERICANO → Americano'] });
+    expect(r!.mesaj).toContain('1 satır artık dikkat istediği için atlandı');
+    expect(urun(ids.ySan).hidden).toBe(false);
+    client.db.update(P).set({ active: true }).where(eq(P.id, ids.ySan)).run();
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
+  });
+
+  it('kasada müdür onay bırakamaz; Uzaktan komutu imzalı olarak uca ulaşır (sahip), yöneticininki reddedilir', async () => {
+    const { plan } = await dene();
+    expect((await h.call<{ code: string }>('mudur', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano] })).status).toBe(403);
+    const settings = await import('../server/lib/settings');
+    const { identity } = await import('../server/sync/merkez');
+    const { kontrolYaniti } = await import('../server/sync/kontrol');
+    let seq = 0;
+    const komut = async (veri: unknown, rol: 'sahip' | 'yonetici') => {
+      const d = komutDogrula('menu.ikiz', veri);
+      if (!d.ok) throw new Error(d.hata);
+      const base = { id: `k_ikz${String(++seq).padStart(4, '0')}abcdefghijklm`, tur: d.tur, veri: d.veri, at: Date.now(), kim: 'sahip@ornek.test', kurulum: identity().id, rol };
+      const k: KomutKaydi = { ...base, ozet: 'Bulutun özeti', imza: createHmac('sha256', BULUT_ANAHTARI).update(imzaMetni(base)).digest('base64url') };
+      await kontrolYaniti({ durumIste: false, komutlar: [k] });
+      return (settings.getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? []).find((s) => s.id === k.id)!;
+    };
+    const veri = { islem: 'oto', iz: plan.iz, secilen: [ids.yAmericano], haric: ['SAN SEBASTIAN'] };
+    expect(await komut(veri, 'yonetici')).toMatchObject({ durum: 'reddedildi' });
+    expect(ozet().oto!.onay).toBeNull();
+    const ok = await komut(veri, 'sahip');
+    expect(ok).toMatchObject({ durum: 'uygulandi', mesaj: expect.stringContaining('Onay kasaya kaydedildi') });
+    expect(ozet().oto!.onay).toMatchObject({ kim: 'Uzaktan (sahip@ornek.test)', satir: 1, haric: expect.arrayContaining(['SAN SEBASTIAN']) });
+    expect(await komut({ islem: 'oto-iptal' }, 'yonetici')).toMatchObject({ durum: 'uygulandi' });
+    expect(ozet().oto!.onay).toBeNull();
   });
 
   it('olay tipi: gün kapanışı dinleyicisi panel menü işinden sonra çalışır (hata atmaz)', async () => {
