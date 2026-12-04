@@ -475,9 +475,30 @@ export const OTO_ONAY_OMRU_MS = 7 * 86_400_000;
  * Kendiliğinden uygulamaya giren satırlar ve dışarıda kalan "Uygulanır" satırlarının nedeni. Yalnız adı birebir aynı
  * (`kesin`), dikkat notu taşımayan ve hariç listesinde olmayan "Uygulanır" satırları girer. Fiyat ya da KDV farkı ve
  * "elle bakılmalı" satırlar zaten uygulanmaz (burada listelenmez). `haric`: onaydaki adlar (yerel ya da siteli kopyanın
- * adı; `OTO_HARIC` her zaman eklenir). Kasa uygulamada, Uzaktan önizlemede aynı kuralla seçer
+ * adı; `OTO_HARIC` her zaman eklenir). Kasa uygulamada, Uzaktan önizlemede aynı kuralla seçer; elle "Uygula" da
+ * (`elleSecimi`)
  */
-export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly string[] = []): { secilen: IkizSatiri[]; disarida: { satir: IkizSatiri; neden: string }[] } {
+export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly string[] = []): IkizSecimi {
+  return notsuzKesinler(satirlar, haric, 'Onayda hariç tutuldu');
+}
+
+/**
+ * Elle "Uygula"nın satırları (4 Aralık 2026 akşam): kendiliğinden uygulamayla aynı kural, sahibin hariç tuttukları yok
+ * (`OTO_HARIC` yine dışarıda). Dikkat notlu satır (sipariş fişinin yeri, kategori, seçenekler ve ücret, paket platformu),
+ * elle eşlenen ad, kaldırma ve temizlik toplu uygulanmaz: ürün ürün elle düzeltilir. `disarida` kartta sayılır. Parmak
+ * izi (`IkizPlani.iz`) bütün "Uygulanır" satırlarındandır, bu seçim onu değiştirmez
+ */
+export function elleSecimi(satirlar: readonly IkizSatiri[]): IkizSecimi {
+  return notsuzKesinler(satirlar, [], 'Her zaman hariç (adı benzer, ürünü başka)');
+}
+
+/** "Uygulanır" satırların toplu uygulanabilenleri ve dışarıda kalanların nedeni */
+export interface IkizSecimi {
+  secilen: IkizSatiri[];
+  disarida: { satir: IkizSatiri; neden: string }[];
+}
+
+function notsuzKesinler(satirlar: readonly IkizSatiri[], haric: readonly string[], haricNedeni: string): IkizSecimi {
   const haricler = new Set([...OTO_HARIC, ...haric].map(ikizAnahtari));
   const secilen: IkizSatiri[] = [];
   const disarida: { satir: IkizSatiri; neden: string }[] = [];
@@ -485,11 +506,11 @@ export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly strin
     if (s.durum !== 'uygulanir') continue;
     const neden =
       s.tur === 'elle'
-        ? 'Adı elle eşlendi: kendiliğinden uygulanmaz, gün kapalıyken “Uygula” ile'
+        ? 'Adı elle eşlendi: toplu uygulanmaz, ürün ürün elle düzeltilir'
         : s.tur !== 'kesin'
-          ? 'Kaldırma ve temizlik kendiliğinden uygulanmaz, gün kapalıyken “Uygula” ile'
+          ? 'Kaldırma ve temizlik toplu uygulanmaz, ürün ürün elle'
           : haricler.has(ikizAnahtari(s.yerel)) || (s.ikiz != null && haricler.has(ikizAnahtari(s.ikiz)))
-            ? 'Onayda hariç tutuldu'
+            ? haricNedeni
             : s.uyari
               ? 'Dikkat notu var (sipariş fişinin yeri, kategori, seçenekler ya da paket platformu): elle bakılmalı'
               : /kdv farkl|happy hour|istasyon/i.test(s.not)
@@ -500,6 +521,9 @@ export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly strin
   }
   return { secilen, disarida };
 }
+
+/** Bekleyen kendiliğinden uygulama onayı varken elle "Uygula" (arayüz, bulut ve kasa aynı metni yazar) */
+export const IKIZ_ONAY_BEKLIYOR = 'Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin';
 
 /** Sahibin bekleyen onayı (Uzaktan özeti; seçilen satırların kimlikleri kasada kalır) */
 export interface IkizOtoOnayi {

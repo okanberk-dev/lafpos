@@ -22,7 +22,7 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol';
 import { ROLE_DEFAULTS } from '../shared/permissions';
-import { ikizPlani } from '../shared/menu-ikiz';
+import { IKIZ_ONAY_BEKLIYOR, ikizPlani } from '../shared/menu-ikiz';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 
@@ -1401,6 +1401,19 @@ describe('uzaktan yerel ikizler (MARINA-İKİZ)', () => {
     expect(ok.body.komut).toMatchObject({ tur: 'menu.ikiz', durum: 'bekliyor' });
     const kuyruk = Object.values(queueOf()).map((v) => JSON.parse(v) as { veri: unknown });
     expect(kuyruk.map((k) => k.veri)).toEqual([{ islem: 'uygula', iz: plan.iz }]);
+    await sifirla();
+  });
+
+  it('bekleyen kendiliğinden uygulama onayı varken elle uygulama reddedilir (oto_bekliyor); geri çekme açık', async () => {
+    const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: plan.iz, satir: 1, haric: ['HİNDİ FÜME BAGEL', 'Limon Melisa'] };
+    await sifirla(durumOrnek({ gun: null, ikiz: { ...IKIZ, oto: { onay, sonuc: null } } }));
+    for (const kim of [sahip, yonetici]) {
+      const r = await komut(kim, 'menu.ikiz', { islem: 'uygula', iz: plan.iz });
+      expect([r.status, r.body.code]).toEqual([409, 'oto_bekliyor']);
+      expect(r.body.error).toBe(IKIZ_ONAY_BEKLIYOR);
+    }
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    expect((await komut(sahip, 'menu.ikiz', { islem: 'oto-iptal' })).status).toBe(200);
     await sifirla();
   });
 

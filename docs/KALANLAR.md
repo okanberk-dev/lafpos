@@ -5,24 +5,28 @@ oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "D
 
 Son güncelleme: 4 Aralık 2026.
 
-## 0. Şu anki durum (4 Aralık 2026 sabahı; devralan buradan başlar)
+## 0. Şu anki durum (4 Aralık 2026 akşamı; devralan buradan başlar)
 
-- **Main:** 0.21.1 (U2, #273), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`).
-  İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken kendisi kurar. Tuzla ve Marina ayrı denetlenir
-  (Uzaktan › Merkez'de her kasanın sürümü).
+- **Main:** 0.33.0 (İKİZ-SEÇENEK, #290), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`);
+  0.33.1 (elle ikiz koruması) PR'da. İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken (gün sonunda
+  hemen) kendisi kurar. Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
-  alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır.
-- **Sıra (4 Aralık):** (1) Dependabot uyarıları (paket güncellemesi, sürüm üçüncü hane) → (2) DS-2 kalanları: Roller
-  ekranındaki site yetki adı ve Bağlantı bilgileri'nin site alanları `siteLinked()` değilken gizlenir → (3) EL1 kasa payı
-  KEL-1…3 (kasa asistanı; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek; kod anahtarsız
-  kapalı ve zararsız kalır) → (4) lafmaliyet `KALANLAR.md` §4.7 kasa işleri: PS1-tel (paket servis anahtarları Uzaktan'dan;
-  sır değeri yanıtta ve günlükte dönmez), HK1 (kasaya hata kaydı), KK1 (kurulumda elektrik kesilirse kendini onaran
-  görev), E1 (erişilebilirlik denetimi), E2 (ekran ekran estetik, `DESIGN.md`). Her iş ayrı dal ve ayrı PR; dal adı
-  `claude/` ile başlamaz.
-- **Canlıda bakılacak:** Marina'da MARINA-İKİZ uygulaması (Uzaktan › Kasa › Yerel ikizler; gün kapalıyken, sahibin
-  Uzaktan oturumuyla) ve uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet
-  `KALANLAR.md` §4.1.
+  alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
+  içerdiği bütün işleri söylemeli (#285 E1 başlığıyla PS2-Getir'i de getirdi; aşağıda).
+- **Sıra (4 Aralık akşamı):** (1) Elle ikiz koruması (0.33.1): bekleyen İKİZ-OTO onayı varken elle "Uygula" arayüzde
+  kapalı, bulutta ve kasada reddedilir (onay silinmez); elle "Uygula" yalnız notsuz kesin satırları uygular → (2) Marina'da
+  notlu ikiz satırlarının elle düzeltilmesi (paket platformu eşlemesi, sipariş fişinin yeri, kategori, "ücret değişir"
+  seçenekleri; elle eşlenen adlar ve KASA-TEMİZ satırları da toplu uygulanmaz, ürün ürün) → (3) KEL-2b/KEL-3 (kasa
+  asistanının sesli kısmı; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` sahipte, anahtarsız kapalı ve
+  zararsız). Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
+- **Canlıda bakılacak:** Marina İKİZ-OTO onayı (4 Ara 13:2x, 27 satır, adı aynı ve notsuz) bu gece gün kapalı ilk anda
+  uygulanır; sonucu Uzaktan › Marina › Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz (0.33.1
+  ile düğme kapalı). Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet `KALANLAR.md`
+  §4.1.
+- **Panel payı bekleyen:** O1 (kasaların güncellemesi panelin Yönetim konsolundan, kasa payı 0.28.0) ve PS2-Getir
+  (Getir anahtarları panelden, kasa payı 0.29.0) panelde açık PR'larda; panel birleşince o ekranlar açılır (0.33.1 sürüm
+  notu bunu söyler).
 - **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
   LOGO-KART).
 - **Eşik (sahip, 4 Aralık 2026):** 5 saatlik ya da haftalık sayaç %90'da her şey main'e: yeşil ve incelenmiş PR'lar
@@ -31,10 +35,21 @@ Son güncelleme: 4 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **4 Aralık 2026 (gün boyu), 0.21.2–0.33.0:** 0.21.2 güvenlik güncellemesi (Dependabot: sayfa geçiş kitaplığı ve bir
+  geliştirme aracı, #275); 0.21.3 sitesiz kasada bağlantı yetkisinin adı ve Bağlantı bilgileri'nin site kartı (DS-2
+  kalanları, #276); 0.22.0 Kasa Asistanı çekirdeği (KEL-1, #279; aşağıda); 0.23.0 Trendyol ve Yemeksepeti bilgileri
+  Uzaktan › Kasa'dan (PS1-tel, #277); 0.24.0 kasada hata kaydı (HK1, #278); 0.26.0 yerel ikizlerin gün kapalıyken
+  kendiliğinden uygulanması, sahip Uzaktan'dan bir kez onay verir (İKİZ-OTO, #282); 0.26.1 kurulum yarıda kesilirse kasa
+  açılışta kendini onarır (KK1, #281); 0.26.2 gün sonunda bekleyen güncelleme hemen kurulur (KAPANIŞTA-GÜNCELLE, #287);
+  0.28.0 kasaların güncellemesi Asil yönetim panelinin Yönetim konsolundan (O1 kasa payı, #284); 0.29.0 Getir Yemek
+  anahtarları Uzaktan'dan, panel ekranı panelin PR'ıyla (PS2-Getir kasa payı: #286 kapandı, içeriği #285'in squash'ıyla `73b36a8`'de main'e
+  girdi; aynı commit E1 erişilebilirlik denetimini de getirdi); 0.30.0 kasadan mal girişi (ST1-4k, #280); 0.31.0 ekran
+  estetiği (E2, #288); 0.32.0 Uzaktan'da yazılı Kasa Asistanı, Tükendi ve servis modu taslakları (KEL-2, #289); 0.33.0
+  "Seçenekler farklı" notu içerikle ve ücrete göre (İKİZ-SEÇENEK, #290). 0.25.x ve 0.27.0 hiç çıkmadı.
 - **KEL-1 Kasa Asistanı çekirdeği** (4 Aralık 2026, 0.22.0): AsilPOS Uzaktan'da `asistan-ses/*` uçları (oturum,
   araç, webhook, ayar), on okuma aracı (mevcut rapor uçlarını sarar; maliyet yok), Uzaktan yönetim › Erişim'de "Asistan"
   kartı, `scripts/elevenlabs-setup.ts`. Anahtarlar Vercel'e girilmeden kapalı ve zararsız. Ayrıntı `docs/ASISTAN-SES.md`.
-  Sırada KEL-2 (sağ panel, bas-konuş, Tükendi ve servis modu taslakları).
+  KEL-2 (yazılı sohbet, taslaklar) 0.32.0'da bitti; sırada KEL-2b (bas-konuş) ve KEL-3.
 - **4 Aralık 2026 gecesi:** 0.19.0 gün sonu kasada açılmış, panelde karşılığı olmayan ürünleri panele bildirir (K7, #269);
   0.19.1 WhatsApp gün sonu metni panelin biçiminde (TUT-1 PR-3, #270); 0.20.0 AsilPOS Uzaktan'da gün sonu alırken açık
   adisyonlar isteyenin adıyla iptal edilebilir (UG1, #271; varsayılan iptal, sahip kararı); 0.21.0 patron kafede deneme
@@ -879,7 +894,7 @@ PAVO_SERIAL=<cihazın seri numarası>
    dışarıda bırakır, ayrı bir bağımsız inceleme ister. Sıra: bulut uçları ve testleri → giriş ekranında ikinci adım →
    Hesabım kartı → Erişim'de rozet ve sıfırlama. Örnek: ladmin'in isteğe bağlı iki adımlı girişi (lafmaliyet#154).
 6. **Kurulumların kalanları (28 Kasım 2026):** (a) Kurulum dosyasının korumaları (kilit, daha yeni sürümü kurmama,
-   `.onInstFailed`, `-ge`): bitti (Main'de olanlar, sorusuz kurulum). (b) Bitti (KK1, 0.25.1): iki kurulum da sunucu
+   `.onInstFailed`, `-ge`): bitti (Main'de olanlar, sorusuz kurulum). (b) Bitti (KK1, 0.26.1): iki kurulum da sunucu
    görevini kapatmadan önce açılışta bir kez çalışan onarım görevini kurar (yarım yer değiştirmeyi geri alır, ana görevi
    açar, kendini siler), kurulum sonunda siler; `baslat.cmd`'ye dokunmaz (`docs/05-KASA-BILGISAYARI.md` "Kurulum
    onarımı"; Windows CI F5c). (c) Görev yokken durdurulan

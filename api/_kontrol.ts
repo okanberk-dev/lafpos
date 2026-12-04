@@ -65,7 +65,7 @@ import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
-import { ikizOzetiTemiz } from '../shared/menu-ikiz.js';
+import { IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz } from '../shared/menu-ikiz.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 import { FIYAT_SAATLIK_EN_COK, type FiyatYaniti, fiyatIstegiDogrula, type KontrolMenuYaniti, panelKalemiOku, panelOkumasi, temizMetin, etkilenenSubeler } from '../shared/panel-fiyat.js';
 import { menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
@@ -564,6 +564,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const ikizIstek = d.veri as MenuIkiz;
       if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez)
+      if (ikizIstek.islem === 'uygula' && durum.ikiz?.oto?.onay) return fail(409, IKIZ_ONAY_BEKLIYOR, 'oto_bekliyor');
       // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
       if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');
@@ -1017,7 +1019,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.33.0';
+export const DEMO_SURUM = '0.33.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

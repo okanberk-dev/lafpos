@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
+import { elleSecimi, IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
 import { imzaMetni, komutDogrula, type KomutKaydi, komutOzeti, type KomutSonucu, uyeYapabilir } from '@shared/kontrol';
 import type { LiveEvent } from '@shared/events';
 import { type Harness, startApp } from './harness';
@@ -51,6 +51,14 @@ describe('seçim kuralları (saf)', () => {
     expect(OTO_HARIC).toEqual(['HİNDİ FÜME BAGEL', 'Limon Melisa']);
     const p2 = ikizPlani([u('y7', 'Limon Melisa', null, 100), u('s7', 'LİMON MELİSA', 'laffogato', 100, null, true)], 1).plan;
     expect(otoSecimi(p2.satirlar).secilen).toEqual([]);
+    // Elle "Uygula" aynı kuralla seçer; sahibin onayda hariç tuttuğu ad yok (MOCHA girer), OTO_HARIC yine dışarıda
+    const elle = elleSecimi(plan.satirlar);
+    expect(elle.secilen.map((s) => s.yerelId)).toEqual(['y1', 'y6']);
+    expect(elle.disarida.map((d) => d.satir.yerelId).sort()).toEqual(['y2', 'y3', 'y5']);
+    expect(elle.disarida.find((d) => d.satir.yerelId === 'y2')?.neden).toContain('ürün ürün');
+    expect(elleSecimi(p2.satirlar).secilen).toEqual([]);
+    // Seçim parmak izini değiştirmez: iz bütün "Uygulanır" satırlarındandır (verilmiş onay geçerli kalır)
+    expect(ikizPlani(urunler, 99).plan.iz).toBe(plan.iz);
   });
 
   it('yerel kopya Tükendi, porsiyonlu ya da seçenekleri farklıysa dikkat notu: kendiliğinden uygulanmaz', () => {
@@ -94,6 +102,26 @@ describe('seçim kuralları (saf)', () => {
 });
 
 const BULUT_ANAHTARI = 'k'.repeat(40);
+
+describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
+  it('onay beklerken kapalı (onayı geri çek düğmesi açık); notsuz kesin satır yoksa kapalı', async () => {
+    const { KOMUT_TURLERI, KONTROL_SURUM } = await import('@shared/kontrol');
+    const { ikizNedeni } = await import('../src/pages/kontrol/yardimci');
+    const simdi = 10_000_000;
+    const notsuz = ikizPlani([u('y1', 'AMERICANO', null, 18500), u('s1', 'Americano', 'laffogato', 18500, null, true)], 1).plan;
+    const notlu = ikizPlani([{ ...u('y1', 'LATTE', null, 100), kategori: 'Kahve' }, { ...u('s1', 'Latte', 'laffogato', 100, null, true), kategori: 'Sıcaklar' }, u('y2', 'LOTUS MAGNOLYA', null, 100), u('s2', 'Lotus Magnolia', 'laffogato', 100, null, true)], 1).plan;
+    const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: notsuz.iz, satir: 1, haric: [] };
+    const p = (ikiz: Record<string, unknown>, rol = 'sahip') =>
+      ({ ben: { eposta: 's@ornek.test', rol }, demo: false, kasa: { sonGorulme: simdi - 1000 }, bekleyen: [], durum: { v: KONTROL_SURUM, at: 1, acik: true, turler: [...KOMUT_TURLERI], anahtar: 'x', personel: [], roller: [], servisModu: 'masa', gun: null, ikiz } }) as unknown as Parameters<typeof ikizNedeni>[0];
+    const ikiz = (plan: IkizPlani, oto: unknown) => ({ aday: 1, plan, uygulama: null, geri: null, oto });
+    expect(ikizNedeni(p(ikiz(notsuz, { onay: null, sonuc: null })), simdi)).toMatchObject({ uygula: null });
+    for (const rol of ['sahip', 'yonetici']) {
+      expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }), rol), simdi)).toMatchObject({ uygula: IKIZ_ONAY_BEKLIYOR, otoIptal: null });
+    }
+    expect(IKIZ_ONAY_BEKLIYOR).toBe('Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin');
+    expect(ikizNedeni(p(ikiz(notlu, { onay: null, sonuc: null })), simdi)!.uygula).toMatch(/notsuz satır yok/);
+  });
+});
 
 describe('kasada kendiliğinden uygulama', () => {
   let h: Harness;
@@ -235,12 +263,60 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(urun(ids.yAmericano).hidden).toBe(false);
   });
 
-  it('elle uygulama bekleyen onayı düşürür', async () => {
+  it('onay varken elle uygulama reddedilir, onay ve ürünler aynen kalır; geri çekince yalnız notsuz kesin satırlar uygulanır', async () => {
     const { plan } = await dene();
     await h.ok('patron', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano] });
-    await h.ok('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz });
-    expect(ozet().oto).toMatchObject({ onay: null, sonuc: { durum: 'uygulanmadi', mesaj: expect.stringContaining('elle uygulandı') } });
-    expect(await ikiz.ikizOtoTiki()).toBeNull();
+    const onay = ozet().oto!.onay!;
+    const urunlerOnce = JSON.stringify(client.db.select().from(client.schema.products).all());
+    const yedekOnce = (await yedekler('ikiz-oncesi')).length;
+    for (const rol of ['patron', 'mudur'] as const) {
+      const r = await h.call<{ code: string; error: string }>(rol, 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz });
+      expect([r.status, r.json.code]).toEqual([409, 'oto_bekliyor']);
+      expect(r.json.error).toContain(IKIZ_ONAY_BEKLIYOR);
+    }
+    // Onay silinmedi, parmak izi aynı; hiçbir ürün yazılmadı, yedek alınmadı
+    expect(ozet().oto).toEqual({ onay, sonuc: null });
+    expect(ozet().plan!.iz).toBe(plan.iz);
+    expect(JSON.stringify(client.db.select().from(client.schema.products).all())).toBe(urunlerOnce);
+    expect(await yedekler('ikiz-oncesi')).toHaveLength(yedekOnce);
+    // Yedek sürerken verilen onay da korunur: işlem içinde yeniden bakılır
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/oto-iptal');
+    const r = await ikiz
+      .ikizUygula({
+        kim: 'test',
+        iz: plan.iz,
+        backup: async () => {
+          await h.ok('patron', 'POST', '/sync/menu-ikiz/oto', { iz: plan.iz, secilen: [ids.yAmericano] });
+          return 'yedek.db';
+        },
+      })
+      .catch((e: { code?: string }) => e.code);
+    expect(r).toBe('oto_bekliyor');
+    expect(ozet().oto!.onay).toMatchObject({ satir: 1, iz: plan.iz });
+    expect(JSON.stringify(client.db.select().from(client.schema.products).all())).toBe(urunlerOnce);
+    // Onay geri çekilince elle uygulama: yalnız notsuz kesin satırlar; dikkat notlu (LATTE) ve temizlik dışarıda
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/oto-iptal');
+    const elle = elleSecimi(plan.satirlar);
+    expect(elle.secilen.map((s) => s.yerelId)).toEqual(expect.arrayContaining([ids.yAmericano, ids.ySan]));
+    expect(elle.disarida.map((d) => d.satir.yerelId).sort()).toEqual([ids.yLatte, ids.yBurger].sort());
+    const u = await h.ok<{ mesaj: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz });
+    expect(u.mesaj).toContain(`Uygulandı: ${elle.secilen.length} satır`);
+    expect(u.mesaj).toContain('2 satır dışarıda kaldı');
+    for (const s of elle.secilen) expect(urun(s.yerelId).hidden).toBe(true);
+    expect(urun(ids.yAmericano).hidden).toBe(true);
+    expect(urun(ids.sAmericano).hidden).toBe(false);
+    expect(urun(ids.ySan).hidden).toBe(true);
+    expect(urun(ids.sSan).hidden).toBe(false);
+    expect(urun(ids.yLatte).hidden).toBe(false);
+    expect(urun(ids.sLatte).hidden).toBe(true);
+    expect(urun(ids.yBurger).hidden).toBe(false);
+    // Onay geri çekilmişti: elle uygulama onun sonucunu değiştirmez
+    expect(ozet().oto!.sonuc!.mesaj).toContain('geri çekildi');
+    // Kalan satırlar notlu: yeniden "Uygula" hiçbir şey yazmaz
+    const yeni = await dene();
+    const bos = await h.call<{ code: string; error: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: yeni.plan.iz });
+    expect([bos.status, bos.json.code]).toEqual([409, 'nothing']);
+    expect(bos.json.error).toContain('2 satır dikkat notlu ya da elle eşlenmiş');
     await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
   });
 

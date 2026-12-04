@@ -3,7 +3,8 @@
  * ürünün yerine aynı adlı siteli/panelli kopyası satılsın. Üç adım, kasada ve AsilPOS Uzaktan'dan (`menu.ikiz`):
  *
  * 1. `dene` (kuru çalıştırma): hiçbir şey yazmaz; liste durum kaydına (`sync_state` › `menu.ikiz`) ve Uzaktan özetine.
- * 2. `uygula`: yalnız gün kapalıyken, kuru çalıştırmanın listesi değişmemişken ve adlı yedekten sonra, tek işlemde.
+ * 2. `uygula`: yalnız gün kapalıyken, kendiliğinden uygulama onayı beklemiyorken, kuru çalıştırmanın listesi
+ *    değişmemişken ve adlı yedekten sonra, tek işlemde; yalnız notsuz kesin satırlar (`elleSecimi`).
  *    Yerel kopya gizlenir, siteli kopya görünür; yerelde Büyük boy yoksa siteli kopyanın Büyük boyu bu şubede kapalı
  *    kalır (`boyKapali`: site ve panel eşitlemesi bu ürünlere L yazmaz). Fiyatı farklı ikiz uygulanmaz.
  * 3. `geri`: adlı yedekten sonra, tek işlemde bütün uygulamaların önceki hâli (gizlilik, Büyük boy) geri yazılır.
@@ -12,8 +13,11 @@
  */
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
+  elleSecimi,
+  IKIZ_ONAY_BEKLIYOR,
   IKIZ_OZET_EN_COK_BAYT,
   type IkizDegisikligi,
+  type IkizGrubu,
   type IkizOtoDurumu,
   type IkizOtoOnayi,
   type IkizOtoSonucu,
@@ -181,12 +185,24 @@ async function yedekAl(o: Secenek, label: string): Promise<string | null> {
   }
 }
 
+/** Elle uygulamanın yazacağı gruplar: yalnız notsuz kesin satırlar (`elleSecimi`); dışarıda kalanların sayısı */
+function elleGruplari(gruplar: readonly IkizGrubu[]) {
+  const secim = elleSecimi(gruplar.map((g) => g.satir));
+  const secilen = new Set(secim.secilen);
+  return { gruplar: gruplar.filter((g) => secilen.has(g.satir)), disarida: secim.disarida.length };
+}
+
+const onayBekliyor = () => new HttpError(409, `${IKIZ_ONAY_BEKLIYOR}; hiçbir şey değişmedi`, 'oto_bekliyor');
+
 /**
- * Uygulama: gün kapalı, kuru çalıştırma var ve listesi değişmemiş, yedek alındı. Önceki uygulama varsa üstüne biner
- * (önceki hâl ilk değerleriyle saklanır; geri alma hepsini döndürür)
+ * Elle uygulama: gün kapalı, kendiliğinden uygulama onayı beklemiyor (onay varken reddedilir, onay silinmez), kuru
+ * çalıştırma var ve listesi değişmemiş, yedek alındı. Yalnız notsuz kesin satırlar yazılır (`elleSecimi`; dikkat notlu,
+ * elle eşlenen, kaldırma ve temizlik dışarıda kalır). Önceki uygulama varsa üstüne biner (önceki hâl ilk değerleriyle
+ * saklanır; geri alma hepsini döndürür)
  */
 export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama: IkizUygulamasi }> {
   if (getOpenDay(db)) throw new HttpError(409, 'Kasada gün açık: ikizler yalnız gün kapalıyken değiştirilir; hiçbir şey değişmedi', 'day_open');
+  if (otoOku().onay) throw onayBekliyor();
   const kayit = oku();
   if (!kayit.plan) throw new HttpError(409, 'Önce kuru çalıştırın: liste görülmeden uygulanmaz', 'no_plan');
   if (o.iz != null && o.iz !== kayit.plan.iz) {
@@ -197,22 +213,26 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
     setSyncState(IKIZ_DURUM, { ...kayit, plan: simdi.plan });
     throw new HttpError(409, 'Kuru çalıştırmadan beri ürünler değişti; yeni liste çıkarıldı, ona bakıp yeniden uygulayın. Hiçbir şey değişmedi', 'plan_changed');
   }
-  if (!simdi.degisiklikler.length) throw new HttpError(409, `Uygulanacak satır yok (${ozetMetni(simdi.plan)})`, 'nothing');
+  const ilk = elleGruplari(simdi.gruplar);
+  if (!ilk.gruplar.length) {
+    throw new HttpError(409, `Elle uygulanacak notsuz satır yok${ilk.disarida ? `: ${ilk.disarida} satır dikkat notlu ya da elle eşlenmiş, ürün ürün düzeltilir` : ` (${ozetMetni(simdi.plan)})`}; hiçbir şey değişmedi`, 'nothing');
+  }
   const yedek = await yedekAl(o, 'ikiz-oncesi');
   // Yedek sürerken gün açıldıysa uygulanmaz
   if (getOpenDay(db)) throw new HttpError(409, 'Yedek alınırken kasada gün açıldı; hiçbir şey değişmedi', 'day_open');
   const now = o.now ?? Date.now();
   const fx = new Effects();
   const sonuc = tx((t) => {
+    // Yedek sürerken verilen onay da korunur: onay varken elle uygulanmaz
+    if (otoOku(t).onay) throw onayBekliyor();
     // İşlemin içinde yeniden: yedek sürerken değişen ürün yazılmasın
     const p = ikizPlani(urunler(t), now, boyKapali(t));
     if (p.plan.iz !== kayit.plan!.iz) throw new HttpError(409, 'Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeniden kuru çalıştırın', 'plan_changed');
-    const y = yaz(t, p.degisiklikler, kayit, o.kim, yedek, now);
-    const mesaj = `Uygulandı: ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
-    // Bekleyen kendiliğinden uygulama onayı düşer: liste elle uygulandı (yoksa sonra "liste değişti" diye reddedilirdi)
-    const oto = otoOku(t);
-    if (oto.onay) otoYaz(t, { onay: null, sonuc: { at: now, durum: 'uygulanmadi', mesaj: `Liste elle uygulandı (${o.kim}); kendiliğinden uygulama onayı düştü`, adlar: [], kim: oto.onay.kim } }, now);
-    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler: p.degisiklikler, yedek } });
+    const { gruplar, disarida } = elleGruplari(p.gruplar);
+    const degisiklikler = gruplar.flatMap((g) => g.degisiklikler);
+    const y = yaz(t, degisiklikler, kayit, o.kim, yedek, now);
+    const mesaj = `Uygulandı: ${gruplar.length} satır; ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${disarida ? `; ${disarida} satır dışarıda kaldı (dikkat notlu ya da elle eşlenen; ürün ürün düzeltilir)` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
+    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler, disarida, yedek } });
     return { mesaj, uygulama: y.uygulama };
   });
   fx.emit({ topic: 'menu', kind: 'menu.synced' });

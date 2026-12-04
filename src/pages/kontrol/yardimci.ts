@@ -19,7 +19,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
-import { otoSecimi } from '@shared/menu-ikiz';
+import { elleSecimi, IKIZ_ONAY_BEKLIYOR, otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
@@ -626,10 +626,14 @@ export function ikizNedeni(
     (p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
     (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: ikiz isteği yalnız kasa bağlıyken gönderilir');
   const plan = d.ikiz.plan;
+  // Elle "Uygula" yalnız notsuz kesin satırları uygular (`elleSecimi`); bekleyen kendiliğinden uygulama onayı varken kapalı
+  // (bulut ve kasa da reddeder, onay silinmez)
   const uygula =
     dene ??
+    (d.ikiz.oto?.onay ? IKIZ_ONAY_BEKLIYOR : null) ??
     (!plan ? 'Önce kuru çalıştırın: liste görülmeden uygulanmaz' : null) ??
     (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
+    (plan && !plan.kesilen && !elleSecimi(plan.satirlar).secilen.length ? 'Toplu uygulanacak notsuz satır yok: dikkat notlu ve elle eşlenen satırlar ürün ürün düzeltilir' : null) ??
     (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
   const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
   // İKİZ-OTO: kasa `oto` alanını göndermiyorsa (eski sürüm) bölüm hiç görünmez; onayı yalnız sahip verir, gün açıkken de

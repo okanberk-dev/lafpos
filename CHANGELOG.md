@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.33.1 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa › Yerel ikizler: gün kapalıyken kendiliğinden uygulama onayı beklerken "Uygula" kapalıdır
+  ("Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin"); kasa da isteği reddeder, verilmiş onay silinmez.
+- "Uygula" artık yalnız adı aynı ve dikkat notu olmayan satırları uygular. Dikkat notlu (sipariş fişinin yeri,
+  kategori, seçenekler ya da paket platformu), elle eşlenen ve temizlenecek satırlar dışarıda kalır ve ürün ürün
+  düzeltilir; kartta kaç satırın dışarıda kaldığı yazar.
+- Not: Getir Yemek anahtarlarının Asil yönetim panelinden girilmesi panelin yeni sürümüyle açılır (0.29.0'daki not
+  bunu şimdiden var gibi yazıyordu); AsilPOS Uzaktan'dan girmek bugün de çalışır.
+
 ## 0.33.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa › Yerel ikizler: "Seçenekler farklı" notu artık yalnız gerçekten fark varken çıkar ve ne

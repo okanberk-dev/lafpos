@@ -2734,7 +2734,12 @@ aynı kalır.
 - **Uygulama** (`.../uygula`): yalnız gün kapalıyken, kuru çalıştırmanın parmak izi şimdiki planla aynıyken (değiştiyse
   yeni liste yazılır, 409 `plan_changed`), isteyenin gördüğü listenin parmak izi (`{ iz }`, Uzaktan `MenuIkiz.iz`, yalnız
   ekleme; bulut da özetteki listeyle karşılaştırır) son kuru çalıştırmanınkiyle aynıyken (kart eski listeyi gösterirken
-  yeni liste uygulanmaz) ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yerel kopya `hidden`,
+  yeni liste uygulanmaz), bekleyen İKİZ-OTO onayı yokken ve adlı yedekten (`ikiz-oncesi`) sonra, tek işlemde. Yalnız
+  notsuz kesin satırlar yazılır (`elleSecimi`, 0.33.1: `otoSecimi`'yle aynı kural, sahibin hariç tuttukları yok):
+  dikkat notlu, elle eşlenen (`ELLE_IKIZLER`), kaldırma ve temizlik satırları toplu uygulanmaz, ürün ürün elle
+  düzeltilir; kart ve sonuç iletisi dışarıda kalanları sayar. Parmak izi yine bütün "Uygulanır" satırlarındandır.
+  Onay beklerken arayüz düğmeyi kapatır (`IKIZ_ONAY_BEKLIYOR`), bulut (özetteki `ikiz.oto.onay`) ve kasa (işlem öncesi
+  ve işlemin içinde) 409 `oto_bekliyor` ile reddeder; onay silinmez. Yerel kopya `hidden`,
   siteli kopya görünür. Yerelde Büyük boyu olmayan ürünün siteli kopyasında Büyük boy bu şubede kapalı kalır: ürünün
   kimliği `sync_state` › `menu.boy-kapali`'ye yazılır, `priceL` boşalır; site eşitlemesi (önizleme ve uygulama) ve panel
   eşitlemesi bu ürünlere L yazmaz, geçiş raporu L farkı saymaz. Şube fiyatı L'yi kaldıramaz (`priceMinorL: 0` "taban L"
@@ -2762,7 +2767,8 @@ aynı kalır.
   (`ikiz-oto-oncesi`) sonra tek işlemde, elle uygulamanın yazıcısıyla (`yaz`) uygular; liste değiştiyse, onayın 7 günlük
   süresi dolduysa, yedek yazılamadıysa ya da yazımda beklenmeyen bir hata olduysa uygulamaz. Her durumda onay düşer (tek seferlik) ve sonuç (`uygulandi` ya da
   `uygulanmadi`, ileti, uygulanan satırların adları) Uzaktan özetine (`IkizOzeti.oto`, yalnız ekleme) yazılır; gün açıldıysa
-  onay bir sonraki gün kapalı ana kalır. "Geri al" aynen çalışır; elle "Uygula" bekleyen onayı düşürür; `oto-iptal`
+  onay bir sonraki gün kapalı ana kalır. "Geri al" aynen çalışır; onay beklerken elle "Uygula" reddedilir (0.33.1'den
+  önce onayı düşürüyordu); `oto-iptal`
   (yönetici de) onayı geri çeker. Bu işten önceki kasa `oto` alanını göndermez: bulut onayı ona göndermez (409
   `kasa_eski`), kart onay bölümünü göstermez.
 - **Paket platformları:** Ürün eşlemesi olmayan platform kalemi ada göre görünen ürüne eşlenir; aynı ad bulunmazsa ikiz
@@ -2780,7 +2786,7 @@ aynı kalır.
   seçenek, siteli kopyada olmayan ücretsiz seçenek, kural ya da ücretsiz varsayılan farkı); ücret değişiyorsa "Seçenekler
   farklı, ücret değişir: …" (yerelde ücretli seçenek siteli kopyada yok, aynı seçeneğin ek fiyatı ya da ücretli adet sınırı
   farklı, seçim yapılmadan eklenince yazılan tek seçimlik varsayılanların ücreti farklı). İki not da dikkat notudur:
-  kendiliğinden uygulanmaz, satır "Uygulanır" kalır (elle "Uygula" bugünkü gibi). Not yalnız `uyari` metnini değiştirir;
+  kendiliğinden uygulanmaz, satır "Uygulanır" kalır (0.33.1'den beri elle "Uygula" da dokunmaz). Not yalnız `uyari` metnini değiştirir;
   değişiklik listesi ve parmak izi (`iz`) aynı kalır, verilmiş onay geçerlidir. Seçenek kodu (`code`, sitenin `oat`
   gibi kimliği) karşılaştırmaya girmez. Ücret farkı sayılanlar ayrıca: ücretli grubun kuralı (tür, en çok seçim) farkı,
   siteli kopyada zorunlu olup ücretsiz seçeneği olmayan grup, bir yanda aynı adlı iki grup ya da bir grupta aynı adlı iki

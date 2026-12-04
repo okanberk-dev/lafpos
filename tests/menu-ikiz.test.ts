@@ -165,8 +165,18 @@ describe('kasada uygulama ve geri alma', () => {
     const yerel = async (name: string, price: number, priceL?: number) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { name, categoryId: kat.id, price, kdvRate: 10, ...(priceL ? { priceL } : {}) })).id;
     // Marina gibi: siteli kopyalar gizli, aynı adlı yerel kopyalar satılıyor
     for (const n of ['Americano', 'San Sebastian', 'Çay']) db.update(schema.products).set({ hidden: true }).where(eq(schema.products.name, n)).run();
-    ids.yAmericano = await yerel('AMERICANO', adla('Americano').price);
-    ids.ySan = await yerel('SAN SEBASTIAN', adla('San Sebastian').price);
+    // Americano ve San Sebastian'ın yerel kopyası siteli kopyanın kategorisinde, hazırlık yerinde, KDV'sinde ve
+    // seçenekleriyle: dikkat notu yok, elle "Uygula" onları uygular
+    const ikizi = async (name: string, ikizAdi: string) => {
+      const s = adla(ikizAdi);
+      const { id } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { name, categoryId: s.categoryId, price: s.price, kdvRate: s.kdvRate });
+      db.update(schema.products).set({ stationId: s.stationId }).where(eq(schema.products.id, id)).run();
+      const POG = schema.productOptionGroups;
+      for (const g of db.select().from(POG).where(eq(POG.productId, s.id)).all()) db.insert(POG).values({ ...g, productId: id }).run();
+      return id;
+    };
+    ids.yAmericano = await ikizi('AMERICANO', 'Americano');
+    ids.ySan = await ikizi('SAN SEBASTIAN', 'San Sebastian');
     ids.yCay = await yerel('ÇAY', 5000, 7500);
     ids.yBurger = await yerel('Burger Yiyelim MEDIUM TEA', 3000);
     ids.yKaraoke = await yerel('Karaoke Box', 40000);
@@ -236,22 +246,24 @@ describe('kasada uygulama ve geri alma', () => {
     expect(await yedekler('ikiz-oncesi')).toHaveLength(0);
   });
 
-  it('gün kapalıyken yedekle uygular: yerel gizli, siteli görünür, Büyük boy kapalı; fiyatı farklı olana dokunmaz', async () => {
+  it('gün kapalıyken yedekle uygular: yerel gizli, siteli görünür, Büyük boy kapalı; fiyatı farklı olana ve temizliğe dokunmaz', async () => {
     const iz = ikiz.ikizUzaktanOzeti()!.plan!.iz;
     const r = await h.ok<{ mesaj: string; uygulama: { urun: number; lKapali: number } }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz });
-    expect(r.mesaj).toContain('Uygulandı');
+    expect(r.mesaj).toContain('Uygulandı: 2 satır');
+    // Temizlik (Burger Yiyelim) toplu uygulanmaz: dışarıda kalır
+    expect(r.mesaj).toContain('1 satır dışarıda kaldı');
     expect(await yedekler('ikiz-oncesi')).toHaveLength(1);
     expect(urun(ids.yAmericano).hidden).toBe(true);
     expect(urun(ids.sAmericano)).toMatchObject({ hidden: false, priceL: null });
     expect(urun(ids.ySan).hidden).toBe(true);
     expect(urun(ids.sSan).hidden).toBe(false);
-    expect(urun(ids.yBurger).hidden).toBe(true);
+    expect(urun(ids.yBurger).hidden).toBe(false);
     // Çay: kasada 50 / 75, sitede başka fiyat: dokunulmaz
     expect(urun(ids.yCay).hidden).toBe(false);
     expect(urun(ids.sCay).hidden).toBe(true);
     expect(urun(ids.yKaraoke).hidden).toBe(false);
     expect([...ikiz.boyKapali()]).toEqual([ids.sAmericano]);
-    expect(r.uygulama).toMatchObject({ urun: 5, lKapali: 1 });
+    expect(r.uygulama).toMatchObject({ urun: 4, lKapali: 1 });
     expect(client.db.select().from(client.schema.auditLog).all().some((a) => a.action === 'menu.ikiz')).toBe(true);
   });
 
