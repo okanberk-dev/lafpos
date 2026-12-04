@@ -1718,6 +1718,38 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
 - **Testler:** `tests/yerel-urunler.test.ts` (sahte panel: alan her gün sonunda, kapsam, platform sistem ürünlerinin
   girmemesi, panel şemasına uymayan kalem, ikiz, sıra, giden kutusunda saklanmama, bütçe ve ürün sınırı).
 
+### 4.14 Kasadan mal girişi (ST1-4k, kasa payı; panel ST1-4b, 4 Aralık 2026)
+
+Faturası panele gelmeyen şubede (Marina; ileride dışarıya satılan işletmeler) yetkili personel teslim aldığı malı kasadan
+panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan mal girişi (ST1-4b)"; kod
+`server/sync/stok-girisi.ts`, `shared/stok-girisi.ts`, ekran `src/pages/admin/MalGirisiAdmin.tsx`.
+
+- **Ekran:** Yönetim › Menü › Mal girişi; yalnız `stok.yonet` (patron ve müdür; Roller'den başka role verilebilir) ve
+  yalnız Asil yönetim paneline bağlı kasada (açılış verisinin `lafmaliyetPush`'u; bağlı değilse bölüm menülerde ve komut
+  paletinde yok; adresle açılırsa "bağlı değil" notu, panele istek gitmez). Site bağı gerekmez (`siteLinked()` yokken de çalışır). Kurulum modunda giriş gönderilmez (409
+  `training_mode`).
+- **Malzeme listesi:** imzalı `GET /api/panel/pos/stok/malzemeler?sube=` yalnız ekran açılınca, en sık 5 dakikada bir
+  ("Listeyi yenile" en sık 15 sn). Fiyat ve tutar taşımaz; kasada `sync_state` › `stok.malzemeler`'de saklanır: internet
+  yokken ekran saklanan listeyle açılır. `faturali: true` ise "Bu şubede mal girişi faturayla yapılır" uyarısı (giriş
+  kapanmaz). Panel ucu yoksa (404) ekran notu gösterir.
+- **Giriş:** imzalı `POST /api/panel/pos/stok/giris?sube=`; gövde `sube`, `gun`, `anahtar`, `kisi` (girenin görünen adı,
+  en çok 60), `kalemler` (malzeme, miktar, panelin verdiği birim ve çarpan çifti), isteğe bağlı `tedarikci` ve `not`.
+  **Tutar yok.** Kalemler kasada saklanan listeyle denetlenir (422). `gun`: açık gün bugünün ya da dünün iş günüyse onun
+  tarihi, değilse şu anın iş günü (05:00 kuralı). Şube girişin yapıldığı anınkidir, kayıtta durur.
+- **Kuyruk ve tekrar:** giriş önce giden kutusuna (`outbox`, hedef `lafmaliyet-stok`) yazılır, sonra hemen gönderilir.
+  Ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk) kendiliğinden yeniden denenir (dakikalık iş ve internet
+  dönüşü); 429 `Retry-After` kadar; 401, 404, 409 `wrong_branch` ve 503 `not_configured` saatte bir. 400 ve 413
+  kalıcıdır (ekranda "Gönderilemedi" ve nedeni; `gun` reddi: girişi panelden yapın). Her deneme aynı `anahtar`ı taşır;
+  panel tekrarı her denetimden önce yanıtlar (`tekrar: true`), yanıtı yolda kalan giriş ikinci kez yazılmaz. Anahtarı
+  arayüz form açılınca üretir (`crypto.getRandomValues`; yerel ağdaki http sayfasında da çalışır): aynı formun ikinci
+  basışı kasada da yeni kayıt açmaz. "Şimdi dene" bekleyenleri hemen gönderir.
+- **Eski sürüm uyumu:** gün sonu ve site gönderenleri kayıtları hedefe göre seçer; eski sürüm (GERİ1 dönüşü) bu hedefi
+  okumaz, kayıt dokunulmadan bekler. Göç yok. Eski panel bu uçları bilmez: liste 404, giriş saatte bir yeniden denenir.
+- **Kişisel veri ve günlük:** panele kişi olarak yalnız girenin görünen adı gider. Sunucu günlüğüne yalnız gün, kalem
+  sayısı ve sonuç; denetim kaydına kişi, gün ve kalem sayısı (`stok.giris`). Gönderilmiş girişler 60 gün listede kalır.
+- **Testler:** `tests/stok-girisi.test.ts` (sahte panel: imza, gövdenin alanları ve tutarsızlığı, aynı anahtar, ağ
+  kesikken kuyruk ve tekrar, kalıcı ret, yetki, gün sonu kutusundan ayrılık, kurulum modu).
+
 ## 4b. Şube kurulumu: lafmaliyet (ladmin) → AsilPOS (26 Kasım 2026)
 
 Yeni şube ladmin'de eklenir, kasası kendiliğinden kurulur (ladmin `docs/ASILPOS.md` › Şube kurulumu):

@@ -21,6 +21,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
+import { stokKuyrugunuGonder } from './sync/stok-girisi';
 import { modposTick } from './sync/modpos';
 import { siteLinked } from './sync/laffogato-link';
 import { onlineOrdersTick, siteMenuMarker } from './sync/laffogato-orders';
@@ -371,6 +372,8 @@ export function startJobs() {
   timers.push(setTimeout(onlineOrdersTick, 12_000));
   timers.push(setInterval(onlineOrdersTick, 20_000));
   timers.push(setInterval(() => void flushOutbox(), 60_000));
+  // Kasadan mal girişi kuyruğu (ST1-4k): yalnız vakti gelmiş bekleyen giriş varsa panele gider
+  timers.push(setInterval(() => void stokKuyrugunuGonder(), 60_000));
   // ModPOS dönemi lafmaliyet'ten: iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); bağlantı yoksa istek yok
   timers.push(setTimeout(() => void modposTick(), 25_000));
   timers.push(setInterval(() => void modposTick(), 60_000));

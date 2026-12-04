@@ -712,6 +712,8 @@ const ROUTES = {
     kasaBilgisayari,
     '/yonetim/denetim',
     '/yonetim/hata-kaydi',
+    // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
+    '/yonetim/mal-girisi',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {
