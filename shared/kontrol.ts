@@ -481,6 +481,12 @@ export interface KontrolPaneli {
    * gönderir, bulut seçili dükkânla aynı değilse reddeder. Eski bulut göndermez
    */
   kurulum?: string;
+  /**
+   * Kasa Asistanı (KEL-2) bu bulutta kurulu mu: ortam değişkenleri tam (api/_asistan-belirtec.ts `ortamHazir`; Redis'e
+   * gidilmez). Yalnız seçili kasanın panelinde ve `true` iken gelir; yoksa Uzaktan yönetimde Asistan kartı görünmez. Açık
+   * olup olmadığını (Erişim'deki ayar) oturum ucu söyler. Eski bulut göndermez
+   */
+  asistan?: true;
 }
 
 /** `POST /api/kontrol/komut` gövdesi. `ad`: ürün ya da seçeneğin adı (yalnız geçmişteki özet metni için) */

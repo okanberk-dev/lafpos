@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ISTEMCI_ARACLARI } from '../shared/asistan-istemci';
 import { ARAC_ADLARI, elevenLabsAraci, ARACLAR } from '../api/_asistan-araclar';
 import { ARAC_GIZLI_ADI, fetchIstemcisi, type Json, kur, type KurulumIstemcisi, type KurulumSecenekleri, SISTEM_ISTEMI, TELEFON_AJANI } from '../scripts/elevenlabs-setup';
 
@@ -62,14 +63,14 @@ describe('kurulum betiği', () => {
     const { s, satirlar } = secenek();
     const ilk = await kur(f.istemci, s);
     expect(ilk.kod).toBe(0);
-    expect(f.cagrilar.filter((c) => c.startsWith('aracOlustur'))).toHaveLength(ARACLAR.length);
+    expect(f.cagrilar.filter((c) => c.startsWith('aracOlustur'))).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length);
     expect(f.cagrilar).toContain(`gizliOlustur ${ARAC_GIZLI_ADI} ${GIZLI.length}`);
     const ajan = f.ajanlar.get(AJAN)! as { conversation_config: { agent: { language: string; prompt: { prompt: string; tool_ids: string[] } } }; platform_settings: Json };
     expect(ajan.conversation_config.agent.language).toBe('tr');
     expect(ajan.conversation_config.agent.prompt.prompt).toBe(SISTEM_ISTEMI);
     // Ajanın bizim olmayan aracı kalır
     expect(ajan.conversation_config.agent.prompt.tool_ids).toContain('tool_yabanci');
-    expect(ajan.conversation_config.agent.prompt.tool_ids).toHaveLength(ARACLAR.length + 1);
+    expect(ajan.conversation_config.agent.prompt.tool_ids).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length + 1);
     expect(ajan.platform_settings).toMatchObject({ auth: { enable_auth: true }, privacy: { record_voice: false } });
     // Araç tanımı: başlıkta gizli değerin kimliği ve oturum değişkeni, değer yok
     const t = f.araclar.find((x) => x.tool_config.name === 'bugun_ciro')!.tool_config as { api_schema: { url: string; request_headers: Json } };
@@ -90,7 +91,7 @@ describe('kurulum betiği', () => {
     const r = await kur(f.istemci, s);
     expect(r.kod).toBe(0);
     expect(f.cagrilar).toEqual([]);
-    expect(r.yazmalar.length).toBe(ARACLAR.length + 2);
+    expect(r.yazmalar.length).toBe(ARACLAR.length + ISTEMCI_ARACLARI.length + 2);
     expect(satirlar.join('\n')).toContain('YAPILMADI');
     expect(satirlar.join('\n')).not.toContain(GIZLI);
   });

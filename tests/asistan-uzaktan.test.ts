@@ -534,4 +534,40 @@ describe('anahtarsız: Uzaktan\'ın mevcut uçları aynı', () => {
       vi.useRealTimers();
     }
   });
+
+  it('seçili kasanın panelinde yalnız `asistan: true` eklenir (KEL-2 kartı); Redis komutları aynı, ElevenLabs\'e gidilmez', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${bugun()}T09:00:05Z`));
+    try {
+      // Merkez kimliği biçimindeki kasa (kart yalnız seçili kasada; "Tümü"de ve eski kimlikte yok)
+      const KASA = 'k'.repeat(26);
+      const tur = async (token: string) => {
+        log.length = 0;
+        const r = await call('GET', 'kontrol/durum', { token, headers: { 'x-laf-dukkan': KASA } });
+        return { r, redis: log.filter((c) => !c.key.startsWith(`${REDIS_ONEKI}uye:`)).map((c) => `${c.cmd}:${c.key}`) };
+      };
+      for (const token of [sahip, yonetici, izleyici]) {
+        asistanKapat();
+        const once = await tur(token);
+        expect(once.r.status).toBe(200);
+        expect(once.r.body).not.toHaveProperty('asistan');
+        asistanAc();
+        const sonra = await tur(token);
+        expect(sonra.r.body).toEqual({ ...once.r.body, asistan: true });
+        expect(sonra.redis).toEqual(once.redis);
+        expect(sonra.redis.some((k) => k.includes('asistan'))).toBe(false);
+        for (const v of GIZLILER) expect(sonra.r.text).not.toContain(v);
+      }
+      // Eksik ortam (ör. ajan kimliği yok): kart yok
+      delete process.env.ELEVENLABS_POS_AGENT_ID;
+      expect((await tur(sahip)).r.body).not.toHaveProperty('asistan');
+      // "Tümü": kart yok
+      log.length = 0;
+      asistanAc();
+      expect((await call('GET', 'kontrol/durum', { token: sahip, headers: { 'x-laf-dukkan': 'tumu' } })).body).not.toHaveProperty('asistan');
+      expect(elevenlabsCagri).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

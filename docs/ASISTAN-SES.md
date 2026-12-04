@@ -43,7 +43,8 @@ ortam "hazır değil" sayılır.
 - `GET /api/asistan-ses/ayar` (yalnız sahip): ortam var/yok ve varsayılan ayar; Redis'e gidilmez. `POST` 409.
 - Kart "Ortam hazır değil" der, düğmeler kapalıdır. Kart açılınca bir kez okunur; yoklama yok.
 - Uzaktan'ın mevcut uçlarının yanıtları ve Redis komutları ortam değişkenleri tanımlıyken de tanımsızken de aynıdır
-  (`tests/asistan-uzaktan.test.ts`).
+  (`tests/asistan-uzaktan.test.ts`). Tek istisna (KEL-2): ortam tamken seçili kasanın panelinde `asistan: true` alanı
+  eklenir; Redis komutları yine aynıdır.
 
 ## Uçlar
 
@@ -86,6 +87,25 @@ ortam "hazır değil" sayılır.
    biçim (`ciro: 1245050`, `ciroOkunur: "12.450,50 ₺"`), yüzde "%12,3". Maliyet/kâr alanı hiçbir rolde dönmez (araç seçmez,
    çıktı süzgeci ikinci kilit). Serbest metin (ürün, kategori, şube, ödeme, platform adı) veridir: denetim karakteri
    atılır, istem enjeksiyonu kalıpları "[kırpıldı]", e-posta ve telefona benzeyen dizi "[gizli]", en çok 80 karakter.
+
+## Yazılı sohbet ve taslaklar (KEL-2, 4 Aralık 2026)
+
+- **Yer:** AsilPOS Uzaktan › Uzaktan yönetim, sekmelerin altında "Asistan" kartı (örnek görünümde yok). Kart yalnız
+  ortam tamken görünür: seçili kasanın paneli (`GET /api/kontrol/durum`) o zaman `asistan: true` taşır (yalnız ortam
+  değişkenine bakılır; Redis'e ve ElevenLabs'e gidilmez, başka alan değişmez; "Tümü"de yok). Anahtarsız Uzaktan bayt bayt
+  eskisi gibidir. "Asistanı aç" oturum ucunu (`kanal: yazili`) çağırır; asistan Erişim'de kapalıysa ya da sınır dolduysa
+  ucun Türkçe nedeni kartta görünür.
+- **Bağlantı:** tarayıcı imzalı adrese doğrudan WebSocket'le bağlanır (paket eklenmedi; `shared/asistan-istemci.ts`).
+  Adres yalnız `wss://…elevenlabs.io/…` olabilir. İlk ileti `conversation_initiation_client_data`: yalnız metin
+  (`text_only`, mikrofon ve ses yok) ve oturum ucunun dinamik değişkenleri. `ping`e `pong`; ajanın metni en çok 4000
+  karakter, denetim karakterleri atılır; kişinin iletisi en çok 500 karakter. Kart kapanınca bağlantı kapanır.
+- **İstemci araçları** (tarayıcıda çalışır, kurulum betiği ajana `type: client` olarak yazar): `sayfa_ac` (yalnız Menü,
+  Kasa, Ekip, Geçmiş, Raporlar), `tukendi_taslagi(ad, tur: urun|secenek, satista)`, `servis_modu_taslagi(mod)`. Taslak
+  araçları hiçbir şeyi değiştirmez: ekranda TASLAK kartı açılır; kişi "Uygula"ya basınca Uzaktan'ın mevcut komut ucu
+  (`urun.satis`, `secenek.satis`, `ayar.servis`; rol, imza, kuyruk, Geçmiş) çalışır, "Vazgeç" hiçbir şey göndermez. Ad
+  menüdeki adla birebir (büyük/küçük ve Türkçe harf yok sayılır) eşleşmezse taslak açılmaz, ajana en çok 6 aday döner;
+  zaten istenen durumdaysa taslak gerekmez. İzleyici rolünde taslak açılmaz. Ajanın istemi buna göre güncellendi (kural 5).
+- **Bas-konuş (sesli)** sonraki adım (KEL-2b): ses yakalama ve çalma; yazılı sohbet varsayılan kalır.
 
 ## Araçlar ve besledikleri rapor
 
