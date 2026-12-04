@@ -363,6 +363,24 @@ Kurallar:
 Sınama bağlantı turunun ardından arka planda koşar; satış, ödeme ve gün sonu bu yoldan geçmez. Kasa internetsizken,
 panel yanıt vermezken ya da platform zaman aşımına düşerken hata yutulur ve duruma yazılır.
 
+## Anahtarlar Uzaktan'dan (telefondan; PS1-tel)
+
+Sahip Trendyol ve Yemeksepeti bilgilerini telefondan girer: AsilPOS Uzaktan › Uzaktan yönetim › Kasa › **Paket servis
+anahtarları** › "Anahtarları gir". Kart yalnız sahibe görünür (uç da yalnız sahibe açık: yönetici ve izleyici 403), şube
+kasanın Şube kimliğinden gelir. Alan boş bırakılırsa değişmez; dolu alan "Kaydet" ile yazılır; "Kaldır" yalnız Uzaktan'dan
+girilen kaydı siler (Vercel'deki değer varsa o geçerli olur). Değerler bir daha hiçbir ekranda, yanıtta, günlükte ya da
+hata iletisinde görünmez: kart yalnız "Uzaktan'dan girildi · tarih · kim", "Vercel'de tanımlı" ya da "Tanımlı değil" der.
+
+Nasıl çalışır (`api/_paket-anahtar.ts`): uç `GET/POST /api/kontrol/paket-anahtarlari` (üye oturumu, yalnız sahip). Değer
+Redis'te `lafpos:pk:<ŞUBE>` hash'inde AES-256-GCM ile şifreli durur; anahtar `ASILPOS_CLOUD_SECRET`'tan türer, ek doğrulama
+verisi şube ve alan adıdır (bir şubenin kaydı öbürüne ya da başka alana taşınamaz). Kasanın bugünkü çekimi (`GET
+/api/uzaktan/anahtarlar?sube=`) şubesi geçerli her istekte bu hash'i bir kez okur (HGETALL; kasa başına 10 dakikada bir
+komut) ve Uzaktan'dan girilen değeri Vercel'dekinin üstüne koyar; yanıtın biçimi aynı, **kasa programı değişmez** (eski
+kasalar da alır). Redis'e ulaşılamazsa yalnız Vercel'dekiler gider. Asil yönetim panelinde bu şube için değer varsa kasada
+o geçer (yukarıda); buradan gelen anahtar platformu kendiliğinden açmaz. Ortak anahtar değişirken eski değer
+`ASILPOS_CLOUD_SECRET_ONCEKI`'de durdukça kayıt çözülür; önceki değer silindikten sonra çözülemeyen kayıt kasaya gitmez ve
+kartta "Kayıt okunamıyor: yeniden girin" yazar (`tests/paket-anahtar-uzaktan.test.ts`).
+
 ## Anahtarlar buluttan
 
 Bu yol sürer: panelde değeri olmayan platform AsilPOS Uzaktan'daki değerlerle çalışır (panelde değeri olan platformda
@@ -400,7 +418,7 @@ Sahibin adımları, Tuzla AsilPOS'a geçince (Marina'da Trendyol yok):
 
 Nasıl çalışır: kasa `GET /api/uzaktan/anahtarlar?sube=<Şube kimliği>`'ni kafe anahtarıyla (`ASILPOS_CLOUD_SECRET`, gelen
 kutusu uçlarıyla aynı imza; sorgu da imzanın içinde) açılışta, 10 dakikada bir ve şube kimliği değişince hemen çeker.
-Uç yalnız Vercel ortamını okur, Redis'e dokunmaz; yanlış imzada 401, her yanıtta `cache-control: no-store`. Bulutta
+Uç Vercel ortamını ve (şubeli istekte) Uzaktan'dan girilen değerleri okur (yukarıda; tek HGETALL); yanlış imzada 401, her yanıtta `cache-control: no-store`. Bulutta
 dolu olan değer kasadaki yerel değeri ezer, bulutta boşsa (ya da yalnız boşluksa) yerel kalır. Değer değişince kasa veri
 klasöründeki `platform-anahtarlari.json`'a (yalnız sahibine okunur) hangi şube için çekildiğiyle birlikte yazar,
 bağdaştırıcıyı yeniden başlatmadan kurar ve denetim kaydına değersiz bir satır düşer ("Trendyol anahtarları buluttan

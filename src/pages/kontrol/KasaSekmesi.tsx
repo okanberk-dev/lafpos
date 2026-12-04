@@ -15,6 +15,7 @@ import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
 import { IkizKarti } from './IkizKarti';
 import { SurumBolumu } from './SurumBolumu';
+import { PaketAnahtarKarti } from './PaketAnahtarKarti';
 
 /**
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
@@ -174,6 +175,8 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}
     {ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} gonder={gonder} />}
+    {/* PS1-tel: paket servis anahtarları telefondan; yalnız sahip (uç da denetler), örnek görünümde yok */}
+    {panel.ben.rol === 'sahip' && !panel.demo && <PaketAnahtarKarti sube={durum.sube ?? null} />}
     <Card
       title="Servis modu"
       subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"

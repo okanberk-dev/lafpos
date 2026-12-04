@@ -10,6 +10,31 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   olduğuyla burada birikir; "Kopyala" ile destekle paylaşılır. Satış, ödeme ve gün sonu bundan etkilenmez; kayıtta PIN,
   anahtar ve kişisel bilgi yoktur. En çok 500 kayıt tutulur.
 
+## 0.23.0 (4 Aralık 2026)
+
+- Trendyol ve Yemeksepeti bilgileri artık telefondan girilebiliyor: AsilPOS Uzaktan › Kasa › Paket servis anahtarları
+  (yalnız panelin sahibi). Girilen değer bir daha hiçbir ekranda görünmez; kart yalnız tanımlı olup olmadığını, ne zaman ve
+  kimin girdiğini söyler. Kasa en geç 10 dakikada alır; kasanın güncellenmesi gerekmez. Asil yönetim panelinde o şube için
+  girilmiş bilgi varsa kasada o geçer; platform kendiliğinden açılmaz, kasada Paket platformları'ndan açılır.
+
+## 0.22.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan'a raporları soran sesli ve yazılı asistanın altyapısı geldi. Asistan şimdilik kapalı ve hiçbir şeyi
+  etkilemez: ElevenLabs anahtarları girilince Uzaktan yönetim › Erişim'deki "Asistan" kartından açılır (aç/kapat, deneme
+  modu, kişi başı günlük görüşme sınırı). Asistan yalnız okur (ciro, fiş, ödeme türleri, açık adisyon, en çok satanlar,
+  şube karşılaştırması gibi); hiçbir şeyi değiştiremez, maliyet ve kâr söylemez.
+
+## 0.21.3 (4 Aralık 2026)
+
+- Siteye bağlı olmayan kasada Roller ve yetkiler, Personel ve AsilPOS Uzaktan › Roller'de bağlantı yetkisinin adı artık
+  "Asil yönetim paneli bağlantısı" yazıyor (sitesiz kasada site sözü geçmiyor). Bağlantı bilgileri'nde Site kartı yalnız
+  site adresi ya da anahtarı tanımlıyken görünür. Tuzla ve Marina siteye bağlı olduğu için onlarda hiçbir şey değişmez.
+
+## 0.21.2 (4 Aralık 2026)
+
+- Güvenlik güncellemesi: kasanın ve AsilPOS Uzaktan'ın sayfa geçiş kitaplığı ile geliştirme araçlarından biri, bildirilen
+  açıkları kapatan sürümlerine yükseltildi. Ekranlarda ve kasanın işleyişinde değişiklik yok.
+
 ## 0.21.1 (4 Aralık 2026)
 
 - AsilPOS Uzaktan'da şube değiştirirken: şubenin verisi alınamazsa ekran "Şube açılıyor"da kalmıyor ve önceki şubenin

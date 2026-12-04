@@ -1,11 +1,12 @@
 import { Lock, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { KontrolRol } from '@shared/kontrol';
-import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, ROLES } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Field, Select } from '@/components/ui/Field';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { useSiteBagli } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -22,6 +23,7 @@ const GROUP_LABEL = 'text-[13px] font-semibold text-[var(--admin-text-soft)]';
  * gönderilen set ekranda kalır ("Bekliyor"), kasa uygulayınca özet yeni seti getirir. Rol yetkilerini yalnız sahip değiştirir
  */
 export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: SekmeProps) {
+  const site = useSiteBagli();
   const roller = useMemo<KontrolRol[]>(
     () => ROLES.map((r) => durum?.roller.find((x) => x.rol === r) ?? { rol: r, izinler: r === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[r], ozel: false, kisi: 0 }),
     [durum?.roller],
@@ -137,7 +139,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
                 <li key={p}>
                   <label className={cn('flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm', kapali ? 'cursor-default' : 'cursor-pointer hover:bg-hover')}>
                     <input type="checkbox" checked={on} disabled={kapali} onChange={() => toggle(p)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-                    <span className={cn('min-w-0 flex-1', kapali && 'text-ink-2')}>{PERMISSIONS[p]}</span>
+                    <span className={cn('min-w-0 flex-1', kapali && 'text-ink-2')}>{permissionLabel(p, site)}</span>
                     {/* Kaydedilmemiş fark: seçim olağan bir karar, alarm değil */}
                     {on !== once && <Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Eklenecek' : 'Kaldırılacak'}</Badge>}
                   </label>

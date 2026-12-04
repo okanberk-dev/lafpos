@@ -12,6 +12,16 @@ export function useBootQuery() {
   return useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), staleTime: 5 * 60_000, refetchInterval: REMOTE ? REMOTE_SLOW_POLL_MS : false });
 }
 
+/**
+ * Kasa siteye bağlı mı (sunucunun `siteLinked()`: ayarlarda site adresi; Uzaktan'da kasanın açılış verisinden). Yalnız
+ * önbellekteki açılış verisini okur, kendisi istek atmaz (onay penceresi gibi her yerde duran bileşende de). Açılış verisi
+ * henüz yoksa bağlı sayılır: ad bugünkü gibi kalır, sitesiz ad yalnız kasa bildirince
+ */
+export function useSiteBagli(): boolean {
+  const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), enabled: false });
+  return data ? !!data.integrations.laffogatoUrl : true;
+}
+
 export function useBoot(): BootstrapDTO {
   const { data } = useBootQuery();
   if (!data) throw new Error('Açılış verisi henüz yüklenmedi');
