@@ -10,7 +10,7 @@
  *
  * Satırlar, adisyonlar, satış geçmişi ve Z değişmez; ürün silinmez. docs/03-ENTEGRASYON.md §4h
  */
-import { eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import {
   IKIZ_OZET_EN_COK_BAYT,
   type IkizDegisikligi,
@@ -85,8 +85,11 @@ function urunler(t: Tx | DB): IkizUrunu[] {
   }
   // Grupların içeriği (İKİZ-SEÇENEK): etkin gruplar ve etkin seçenekler, kimliksiz; iki kopya içerikle karşılaştırılır
   const ogeler = new Map<string, IkizSecenekGrubu['ogeler']>();
-  for (const i of t.select().from(schema.optionItems).where(eq(schema.optionItems.active, true)).all()) {
-    ogeler.set(i.groupId, [...(ogeler.get(i.groupId) ?? []), { ad: i.name, fiyat: i.price, varsayilan: i.isDefault, enCok: i.maxQty }]);
+  // Satıştaki sırayla (services/menu.ts loadSaleProduct): iki varsayılan varsa satışın yazdığı ilk olan sayılır
+  for (const i of t.select().from(schema.optionItems).where(eq(schema.optionItems.active, true)).orderBy(asc(schema.optionItems.sort)).all()) {
+    const l = ogeler.get(i.groupId) ?? [];
+    l.push({ ad: i.name, fiyat: i.price, varsayilan: i.isDefault, enCok: i.maxQty, tukendi: i.soldOut });
+    ogeler.set(i.groupId, l);
   }
   const grupIcerigi = new Map<string, IkizSecenekGrubu>(
     t

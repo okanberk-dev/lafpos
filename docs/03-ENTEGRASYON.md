@@ -2782,7 +2782,13 @@ aynı kalır.
   farklı, seçim yapılmadan eklenince yazılan tek seçimlik varsayılanların ücreti farklı). İki not da dikkat notudur:
   kendiliğinden uygulanmaz, satır "Uygulanır" kalır (elle "Uygula" bugünkü gibi). Not yalnız `uyari` metnini değiştirir;
   değişiklik listesi ve parmak izi (`iz`) aynı kalır, verilmiş onay geçerlidir. Seçenek kodu (`code`, sitenin `oat`
-  gibi kimliği) karşılaştırmaya girmez. İçerik iki kopyada yoksa (eski çağıran) kimlik karşılaştırması aynen.
+  gibi kimliği) karşılaştırmaya girmez. Ücret farkı sayılanlar ayrıca: ücretli grubun kuralı (tür, en çok seçim) farkı,
+  siteli kopyada zorunlu olup ücretsiz seçeneği olmayan grup, bir yanda aynı adlı iki grup ya da bir grupta aynı adlı iki
+  seçenek (adla eşleme güvenilmez); seçimsiz ücrette isteğe bağlı grubun Tükendi varsayılanı yazılmaz (`resolveOptions`).
+  İçeriği aynı satırın tek yan etkisi (müşterinin ödediği değişmez): siteli grupların seçenekleri grup anahtarı (`milk`,
+  `syrup`, `extraShot`) taşır; Asil yönetim paneline giden satışta süt, şurup ve shot ekleri maliyet satırı olarak gider
+  (`server/sync/lafmaliyet.ts` `addonsOf`) ve fiş metni sitenin biçiminde yazar ("+1 shot", "Yoğun kavrum"). İçerik iki
+  kopyada yoksa (eski çağıran) kimlik karşılaştırması aynen.
 - **Uygulamadan önce panelde (veri adımı, kasa yapmaz):** uygulamadan sonra siteli kopyanın Marina fiyatı panelden ve
   siteden gelir. (1) Marina'nın anı gelmemiş (ileri tarihli) şube fiyatı satırları o saatte Marina fiyatını kendiliğinden
   değiştirir; uygulamadan önce bakılmalı. (2) Marina'nın kendi şube fiyatı satırı olmayan üründe taban (Tuzla) fiyatı

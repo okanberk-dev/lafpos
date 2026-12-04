@@ -33,6 +33,22 @@ describe('secenekFarki (saf)', () => {
     expect(secenekFarki([SUT], [grup('Süt', [og('Normal', 0, true), og('Yulaf', 3000)])])).toMatchObject({ tur: 'para', detay: [expect.stringContaining('kasada +25 ₺, siteli kopyada +30 ₺')] });
     expect(secenekFarki([], [grup('Bardak', [og('Karton', 500, true)])])).toMatchObject({ tur: 'para', detay: expect.arrayContaining([expect.stringContaining('seçim yapılmadan eklenince')]) });
     expect(secenekFarki([SHOT], [grup('Ekstra shot', [og('Ekstra shot', 5000, false, 3)], 'counter')]).tur).toBe('para');
+    // Aynı adlı iki grup ya da bir grupta aynı adlı iki seçenek: adla eşleme güvenilmez, ücret farkı sayılır
+    expect(secenekFarki([SURUP, SURUP], [SURUP])).toMatchObject({ tur: 'para', detay: ['kasada aynı adlı iki seçenek grubu'] });
+    expect(secenekFarki([SUT], [grup('Süt', [og('Normal', 0, true), og('Yulaf', 2500), og('yulaf')])]).tur).toBe('para');
+    // İki tek seçimlik grubun ücretli varsayılanları ayrı ayrı yazılır
+    expect(secenekFarki([grup('Bardak', [og('Karton', 500, true)]), grup('Kapak', [og('Var', 300, true)])], [grup('Bardak', [og('Karton', 500, true)]), grup('Kapak', [og('Var', 300)])]).tur).toBe('para');
+    // Ücretli grubun kuralı (tür, en çok seçim) ya da zorunlu olup ücretsiz seçeneği olmaması; sitede fazladan zorunlu ücretli grup
+    expect(secenekFarki([{ ...SURUP, tur: 'multi', enCok: 2 }], [SURUP]).tur).toBe('para');
+    const surupUcretli = grup('Şurup', [og('Vanilya', 5000), og('Karamel', 5000)]);
+    expect(secenekFarki([surupUcretli], [{ ...surupUcretli, zorunlu: true }])).toMatchObject({ tur: 'para', detay: ['Şurup siteli kopyada zorunlu'] });
+    expect(secenekFarki([], [{ ...surupUcretli, zorunlu: true }])).toMatchObject({ tur: 'para', detay: [expect.stringContaining('zorunlu ücretli Şurup')] });
+    // Ücretsiz grubun kuralı farkı ücret aynı
+    expect(secenekFarki([grup('Bardak', [og('Cam'), og('Karton')])], [grup('Bardak', [og('Cam'), og('Karton')], 'multi')]).tur).toBe('gorunum');
+    // Yerelde ücretli varsayılan Tükendi (isteğe bağlı grupta yazılmaz), siteli kopyada değil: seçimsiz eklenince ücret değişir
+    const kartonBitti = grup('Bardak', [{ ...og('Karton', 500, true), tukendi: true }]);
+    expect(secenekFarki([kartonBitti], [grup('Bardak', [og('Karton', 500, true)])]).tur).toBe('para');
+    expect(secenekFarki([kartonBitti], [kartonBitti]).tur).toBe('ayni');
     // Ücret farkı önce, görünüm farkı ardından
     expect(secenekFarki([SHOT], [SUT]).detay[0]).toContain('Ekstra shot');
   });
