@@ -633,7 +633,8 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
   açık adisyon, indirim ve ikram, online sipariş; saatlik grafik; en çok satanlar; dikkat isteyenler;
   sistem sağlığı), Ürünler, Seçenekler, Masa planı, Ödeme türleri, Personel ve yetki, Yazarkasa, Site
   ve Asil paneli, Ağ ve uzaktan erişim (yerel adres ve Tailscale karekodu), Ayarlar, Denetim kaydı (zaman çizelgesi),
-  Raporlar (dönem segmenti, rapor sekmeleri, önceki dönemle KPI şeridi).
+  Raporlar (dönem segmenti, rapor sekmeleri, önceki dönemle KPI şeridi), Mal girişi (yalnız Asil yönetim paneline bağlı
+  kasada: malzeme arama, satır başına miktar ve birim, ana eylem "Panele yaz"; altta Son girişler durum rozetiyle).
 
 ### AsilPOS'un eklemeleri (Innex ve Area Board kitine göre)
 

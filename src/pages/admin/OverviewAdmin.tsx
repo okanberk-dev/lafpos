@@ -95,7 +95,7 @@ export default function OverviewAdmin() {
   // burada ayrı yoklama yok
   const platforms = useQuery({ queryKey: ['platforms'], queryFn: () => get<PlatformsData>('/platforms'), enabled: !REMOTE && can('paket.yonet') });
   // Bağlantı yalnız açılabilecek bölüme (izni olmayan bölüm yönetim listesine döner)
-  const reach = new Set(visibleSections(can).map((s) => s.to));
+  const reach = new Set(visibleSections(can, true, !!boot.integrations.lafmaliyetPush).map((s) => s.to));
   const to = (path: string) => (reach.has(path) ? path : undefined);
 
   useEffect(

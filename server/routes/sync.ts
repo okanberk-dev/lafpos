@@ -9,12 +9,13 @@ import { licenseNow, merkezLast, merkezSyncState } from '../sync/merkez';
 import { z } from 'zod';
 import { db, schema } from '../db/client';
 import { type AppEnv, type AuthUser, can, requirePermission, seesCashNumbers } from '../lib/auth';
-import { body, HttpError, isoDate, patchOf } from '../lib/http';
+import { body, HttpError, isoDate, patchOf, query } from '../lib/http';
 import { getSyncState, updateSettings } from '../lib/settings';
 import { okcStatus } from '../okc/service';
 import { answerFor, backfillDays, buildDayPayload, lafmaliyetStatus, pullCosts, pushDayNow, salesCsv } from '../sync/lafmaliyet';
 import { modposStatus, pullModposNow } from '../sync/modpos';
 import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
+import { bekleyenleriSimdiDene, malzemeListesi, sonGirisler, stokGirisiYap, stokGirisSemasi } from '../sync/stok-girisi';
 import { FOTO_METIN } from '@shared/gun-fotografi';
 import { OTO_SATIR_EN_COK } from '@shared/menu-ikiz';
 import { IKIZ_OTO_YALNIZ_SAHIP } from '@shared/kontrol';
@@ -435,6 +436,33 @@ syncRoutes.post('/lafmaliyet/modpos/pull', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
   return c.json(await pullModposNow({ id: user.id }));
+});
+
+/**
+ * Yönetim › Mal girişi (ST1-4k; server/sync/stok-girisi.ts, docs/03-ENTEGRASYON.md §4.14): panelin malzeme listesi,
+ * girişin kendisi ve son girişler. Yalnız `stok.yonet`; tutar yok. Panel bağlantısı yoksa 409 `not_configured`
+ */
+syncRoutes.get('/lafmaliyet/stok/malzemeler', async (c) => {
+  requirePermission(c.get('user'), 'stok.yonet');
+  const q = query(c, z.object({ yenile: z.enum(['1']).optional() }));
+  return c.json(await malzemeListesi({ yenile: q.yenile === '1' }));
+});
+
+syncRoutes.get('/lafmaliyet/stok/girisler', (c) => {
+  requirePermission(c.get('user'), 'stok.yonet');
+  return c.json({ girisler: sonGirisler() });
+});
+
+syncRoutes.post('/lafmaliyet/stok/giris', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'stok.yonet');
+  const input = await body(c, stokGirisSemasi);
+  return c.json(await stokGirisiYap(input, { id: user.id, name: user.name }));
+});
+
+syncRoutes.post('/lafmaliyet/stok/simdi-dene', async (c) => {
+  requirePermission(c.get('user'), 'stok.yonet');
+  return c.json({ girisler: await bekleyenleriSimdiDene() });
 });
 
 /** "Maliyetleri çek": bağlantı yönetimi ve maliyet yetkisi (yanıt kaç ürünün maliyeti geldiğini söyler) */
