@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
+import { ASISTAN_AYAR_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti } from '@shared/asistan';
 import { get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
 
@@ -177,3 +178,18 @@ function bytesBase64(b: Uint8Array): string {
   for (const x of b) s += String.fromCharCode(x);
   return btoa(s);
 }
+
+/**
+ * Kasa Asistanının ayarı (yalnız sahip; api/_asistan.ts, shared/asistan.ts): ortam var/yok ve ayar. Kart açılınca bir kez
+ * okunur; yoklanmaz, odağa dönünce de sorulmaz (ortam hazır değilken bulut Redis'e de gitmez)
+ */
+export const asistanAyarSorgusu = queryOptions({
+  queryKey: ['asistan', 'ayar'] as const,
+  queryFn: () => get<AsistanAyarYaniti>(ASISTAN_AYAR_YOLU),
+  staleTime: 5 * 60_000,
+  refetchInterval: false,
+  refetchOnWindowFocus: false,
+});
+
+/** Asistan ayarını değiştirir (yalnız gönderilen alan); yanıt yeni ayar */
+export const asistanAyarYaz = (istek: AsistanAyarIstegi) => post<AsistanAyarYaniti>(ASISTAN_AYAR_YOLU, istek);

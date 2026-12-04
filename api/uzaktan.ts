@@ -13,6 +13,8 @@
  * ayrı), isteğe bağlı GETIR_<ŞUBE>_RESTAURANT_ID (ve eski öneksiz GETIR_RESTAURANT_ID; Yemeksepeti'ndeki gibi).
  * Uzaktan yönetim (`/api/kontrol/*`, api/_kontrol.ts; docs/UZAKTAN-YONETIM.md): sahip ve panele eklediği yönetici
  * kasaya değişiklik gönderir; komut kuyruğa girer, kasa Merkez nabzıyla alır. Görünümün geri kalanı salt okunurdur.
+ * Kasa Asistanı (`/api/asistan-ses/*`, api/_asistan.ts; docs/ASISTAN-SES.md): ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID,
+ * AGENT_TOOL_SECRET, AGENT_SESSION_SECRET ve ELEVENLABS_WEBHOOK_SECRET tanımlı değilse kapalıdır; yalnız okur.
  * Kendi içinde: Vercel her dosyayı ayrı derler, göreli içe aktarma çalışma anında kırılabilir. İmza kuralı
  * server/lib/signature.ts ile aynı (tests/cloud-api.test.ts denetler). Ayrıntı: docs/07-UZAKTAN-ERISIM.md
  */
@@ -37,9 +39,10 @@ import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
-import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
+import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
+import { asistan } from './_asistan.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
 const TOKEN_HOURS = 12;
@@ -2553,6 +2556,34 @@ async function handle(req: Request): Promise<Response> {
       // Bağlı gün sonu iptal edilince isteği de geri alınır (Merkez "Güncelleme istendi"de kalmasın)
       guncelleBirak: (kurulum, komut) => withdrawLinkedUpdate(redis, kurulum, komut),
       surumListesi: () => surumListesiOf(url.origin),
+    });
+  }
+  // Kasa Asistanı (api/_asistan.ts; docs/ASISTAN-SES.md): ayar ve oturum üyeyle, araç ve webhook ElevenLabs'in imzasıyla.
+  // Ortam değişkenleri tam değilse uçlar kapalıdır ve Redis'e de ElevenLabs'e de gitmez; başka hiçbir yanıtı değiştirmez
+  if (path.startsWith('asistan-ses/')) {
+    return asistan(req, url, path, {
+      redis,
+      env: process.env,
+      oturum: session,
+      gorunum: viewerSession,
+      demo: async () => !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions)),
+      // Araç kapısı rolü önbelleksiz okur: panelden kaldırılan ya da rolü değişen üyenin belirteci hemen düşer
+      uyeRolu: async (email) => memberRole(email, await member(email, true), members),
+      veri: {
+        rapor: async (tur, dukkan, donem, ek) => {
+          const u = new URL(`${url.origin}/api/reports/${tur}`);
+          if (donem) (u.searchParams.set('from', donem.from), u.searchParams.set('to', donem.to));
+          for (const [k, v] of Object.entries(ek ?? {})) u.searchParams.set(k, v);
+          const res = await serveReports(`reports/${tur}`, u, null, dukkan);
+          return res?.ok ? ((await res.json()) as Record<string, unknown>) : null;
+        },
+        tumu: async () => {
+          const res = await serveTumu(new Request(url), await versions(), url.origin);
+          return res.ok ? ((await res.json()) as TumuYaniti) : null;
+        },
+        dukkanlar: async () => shopList(await versions()),
+        bugun: () => businessDateOf(Date.now()),
+      },
     });
   }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz

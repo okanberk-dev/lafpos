@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { useFinePointer } from '@/lib/hooks';
 import { kontrolAnahtari, uyeDavetEt, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
+import { AsistanKarti } from './AsistanKarti';
 import { FormAlti, FormHatasi, NEDEN, NOT, SATIR } from './ortak';
 import { ALAN_ADI } from '@shared/eski-adlar';
 
@@ -116,6 +117,8 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
           </ul>
         )}
       </Card>
+      {/* Kasa Asistanı (yalnız sahip; bu sekme de yalnız sahibe görünür): aç/kapat, deneme, günlük sınır, ortam var/yok */}
+      <AsistanKarti />
       {ekle && <DavetFormu ilk={ekle} onClose={() => setEkle(null)} onDavet={yenile} />}
     </>
   );

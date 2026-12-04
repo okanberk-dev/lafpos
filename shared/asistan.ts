@@ -1,0 +1,67 @@
+/**
+ * Kasa Asistanı (ElevenLabs ajanı; docs/ASISTAN-SES.md): AsilPOS Uzaktan ile Uzaktan yönetim ekranının ortak sözleşmesi.
+ * Saf: düğüm modülü yok, değer yok; bulut (api/_asistan.ts) ve ekran (src/pages/kontrol/AsistanKarti.tsx) aynı adları ve
+ * sınırları okur.
+ *
+ * Asistan varsayılan olarak kapalıdır ve ortam değişkenleri tam değilken açılamaz (anahtarsız kapalı ve zararsız): oturum
+ * ucu "kapalı" der ve ElevenLabs'e istek gitmez, araç ve webhook uçları 403/401 döner, kart "Ortam hazır değil" der.
+ */
+
+/**
+ * Asistanın ortam değişkenleri (adları; değerleri hiçbir yanıta girmez). Kart yalnız var/yok gösterir. Gizli değerlerin en
+ * kısa boyu `ORTAM_EN_KISA`'da: daha kısası "yok" sayılır
+ */
+export const ASISTAN_ORTAM = ['ELEVENLABS_API_KEY', 'ELEVENLABS_POS_AGENT_ID', 'AGENT_TOOL_SECRET', 'AGENT_SESSION_SECRET', 'ELEVENLABS_WEBHOOK_SECRET'] as const;
+export type AsistanOrtamAdi = (typeof ASISTAN_ORTAM)[number];
+
+/** Ortam değişkeninin "var" sayıldığı en kısa boy */
+export const ORTAM_EN_KISA: Record<AsistanOrtamAdi, number> = {
+  ELEVENLABS_API_KEY: 20,
+  ELEVENLABS_POS_AGENT_ID: 8,
+  AGENT_TOOL_SECRET: 32,
+  AGENT_SESSION_SECRET: 32,
+  ELEVENLABS_WEBHOOK_SECRET: 16,
+};
+
+/** Kartın ortam satırları: kısa açıklama (değer asla) */
+export const ORTAM_ETIKET: Record<AsistanOrtamAdi, string> = {
+  ELEVENLABS_API_KEY: 'ElevenLabs anahtarı',
+  ELEVENLABS_POS_AGENT_ID: 'Ajan kimliği',
+  AGENT_TOOL_SECRET: 'Araç gizli değeri',
+  AGENT_SESSION_SECRET: 'Oturum imza anahtarı',
+  ELEVENLABS_WEBHOOK_SECRET: 'Görüşme kaydı gizli değeri',
+};
+
+/** Kişi başı günlük görüşme sınırının seçenekleri ve varsayılanı */
+export const GUNLUK_SINIR_SECENEKLERI = [3, 5, 10, 20, 50] as const;
+export const GUNLUK_SINIR_EN_COK = 100;
+
+/** Asistanın ayarı (Redis'te; yalnız sahip değiştirir) */
+export interface AsistanAyari {
+  /** Asistan açık mı (varsayılan kapalı) */
+  acik: boolean;
+  /** Deneme modu: yalnız sahip kullanır (varsayılan açık) */
+  deneme: boolean;
+  /** Kişi başı günlük görüşme sınırı */
+  gunlukSinir: number;
+  /** Deneme modunda asistanın okuyabildiği tek şube (dükkân kimliği); null: bütün şubeler */
+  denemeSubesi: string | null;
+}
+
+export const ASISTAN_VARSAYILAN: AsistanAyari = { acik: false, deneme: true, gunlukSinir: 10, denemeSubesi: null };
+
+/** GET/POST asistan-ses/ayar yanıtı */
+export interface AsistanAyarYaniti {
+  /** Örnek görünüm (kafe bağlanmadı): değişiklik yok */
+  demo: boolean;
+  /** Ortam değişkenlerinin hepsi var ve yeterince uzun mu */
+  hazir: boolean;
+  /** Ortam değişkeni → var mı (değer asla) */
+  ortam: Record<AsistanOrtamAdi, boolean>;
+  ayar: AsistanAyari;
+}
+
+/** Ayar değişikliği (yalnız gönderilen alan değişir) */
+export type AsistanAyarIstegi = Partial<AsistanAyari>;
+
+export const ASISTAN_AYAR_YOLU = '/asistan-ses/ayar';

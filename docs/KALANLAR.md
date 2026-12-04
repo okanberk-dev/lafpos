@@ -30,6 +30,10 @@ Son güncelleme: 3 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **KEL-1 Kasa Asistanı çekirdeği** (4 Aralık 2026, 0.22.0): AsilPOS Uzaktan'da `asistan-ses/*` uçları (oturum,
+  araç, webhook, ayar), on okuma aracı (mevcut rapor uçlarını sarar; maliyet yok), Uzaktan yönetim › Erişim'de "Asistan"
+  kartı, `scripts/elevenlabs-setup.ts`. Anahtarlar Vercel'e girilmeden kapalı ve zararsız. Ayrıntı `docs/ASISTAN-SES.md`.
+  Sırada KEL-2 (sağ panel, bas-konuş, Tükendi ve servis modu taslakları).
 - **GEÇ-OTO** (3 Aralık 2026, 0.12.0, #261): menünün panelden alınması
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
   ve günde en az bir kez: panele son gidenin üzerinden 20 saat geçince gün kapalıyken de, çünkü panel raporu 24 saatte
