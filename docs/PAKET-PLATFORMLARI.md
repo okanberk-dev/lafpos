@@ -301,7 +301,8 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
 `GETIR_<ŞUBE>_APP_SECRET_KEY`, `GETIR_<ŞUBE>_RESTAURANT_SECRET_KEY`. API adresi (`GETIR_API_URL`) bilerek buluttan ve
 panelden gelmez: sırlar kasanın `.env`'indeki ya da Getir'in canlı adresinden başka yere gönderilmesin. Bağlantı sınaması
 yalnız giriştir (`POST /auth/login`; sipariş okunmaz, aşama yazılmaz); tanınmayan anahtar (Getir 73) ya da restoran
-(92) `yetki`, ağ ve 5xx `ag`. Sınama geçince panelin işaretiyle platform kendiliğinden açılır; rapor `getir:<mod>:<sonuç>`
+(92) `yetki`, ağ ve 5xx `ag`. Panelden gelen anahtarda sınama geçince panelin işaretiyle platform kendiliğinden açılır
+(Uzaktan'dan, telefondan gelen anahtar Trendyol ve Yemeksepeti'deki gibi sınanmaz ve açılmaz: açmak kasada); rapor `getir:<mod>:<sonuç>`
 (eski panel bilmediği öğeyi yok sayar). Bağdaştırıcı yalnız anahtarı değişince yeniden kurulur (akış durumu bellekte
 kalır). Restoran kimliği ve webhook anahtarı yine Uzaktan'ın ortamında (`GETIR_<ŞUBE>_RESTAURANT_ID`,
 `GETIR_WEBHOOK_SECRET`). Bu sürümden önceki kasa Getir değerlerini süzgeçte atar: Getir'i `.env`'den okumayı sürdürür.

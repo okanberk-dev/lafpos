@@ -930,6 +930,28 @@ describe('Getir anahtarları panelden ve Uzaktan’dan (PS2-Getir)', () => {
     });
   });
 
+  it('anahtar değişince bağdaştırıcı yeniden kurulur; paneldeki değerler silinince Canlı Getir kapanır (.env boş)', async () => {
+    await getirli(async () => {
+      const { applyPanelKeys } = await import('../server/sync/platform-anahtar');
+      const { adapterFor } = await import('../server/delivery/registry');
+      const { panelSinamaTuru, sinamaKodu } = await import('../server/sync/platform-sinama');
+      const { GetirHttpError } = await import('../server/delivery/getir');
+      const { platformSettings } = await import('../server/delivery/service');
+      // Getir'in restoran bulunamadı kodu da "yetki"
+      expect(sinamaKodu(new GetirHttpError(400, 'x', 92, true))).toBe('yetki');
+      expect(sinamaKodu(new GetirHttpError(503, 'x', null, true))).toBe('ag');
+      applyPanelKeys(fromPanel(GT));
+      await panelSinamaTuru();
+      expect(platformSettings().getir.mode).toBe('canli');
+      const ilk = adapterFor('getir');
+      expect(applyPanelKeys(fromPanel({ ...GT, GETIR_RESTAURANT_SECRET_KEY: `${GT_REST}-2` }, { otomatik: true }, SURUM_2))).toEqual({ changed: ['getir'] });
+      expect(adapterFor('getir')).not.toBe(ilk);
+      expect(applyPanelKeys(undefined)).toEqual({ changed: ['getir'] });
+      expect(adapterFor('getir')?.configured()).toBe(false);
+      expect(platformSettings().getir.mode).toBe('kapali');
+    });
+  });
+
   it('tanınmayan anahtar "yetki", ulaşılamayan Getir "ag": platform açılmaz, hata metni taşınmaz', async () => {
     await getirli(async () => {
       const { applyPanelKeys } = await import('../server/sync/platform-anahtar');

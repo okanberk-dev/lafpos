@@ -588,7 +588,15 @@ export class GetirClient {
    * yazılmaz; alınan jeton bağdaştırıcının jetonu olur (sonraki çağrı yeniden giriş yapmaz)
    */
   async yokla(timeoutMs?: number): Promise<void> {
-    await this.login(timeoutMs);
+    // Tek uçuş: süren giriş varsa onu bekler (yeni giriş canlı istemcinin jetonunu düşürmesin, iki giriş yarışmasın)
+    if (this.loggingIn) {
+      await this.loggingIn;
+      return;
+    }
+    this.loggingIn = this.login(timeoutMs).finally(() => {
+      this.loggingIn = null;
+    });
+    await this.loggingIn;
   }
 
   private async login(timeoutMs?: number): Promise<string> {
