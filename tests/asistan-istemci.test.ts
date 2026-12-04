@@ -83,6 +83,8 @@ describe('istemci araçları ve taslaklar', () => {
     expect(aracCagrisi('tukendi_taslagi', { ad: 'Latte', tur: 'urun', satista: false }, MENU, false)).toMatchObject({ tur: 'hata', mesaj: expect.stringContaining('yalnız görmek') });
     expect(aracCagrisi('sayfa_ac', { sayfa: 'menu' }, MENU, false)).toEqual({ tur: 'sayfa', sayfa: 'menu', mesaj: 'Menü (Tükendi) açıldı' });
     expect(aracCagrisi('sayfa_ac', { sayfa: 'https://kotu.example' }, MENU, true)).toMatchObject({ tur: 'hata' });
+    expect(aracCagrisi('sayfa_ac', { sayfa: 'raporlar' }, MENU, true)).toMatchObject({ tur: 'sayfa', sayfa: 'raporlar', mesaj: expect.stringContaining('görüşme orada biter') });
+    for (const kalitilan of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(aracCagrisi('sayfa_ac', { sayfa: kalitilan }, MENU, true)).toMatchObject({ tur: 'hata' });
     expect(aracCagrisi('bugun_ciro', {}, MENU, true)).toMatchObject({ tur: 'hata' });
   });
 });

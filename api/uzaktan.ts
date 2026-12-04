@@ -45,6 +45,7 @@ import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } f
 import { PANEL_KIM, panelKasa } from './_panel-kasa.js';
 import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
 import { asistan } from './_asistan.js';
+import { ortamHazir } from './_asistan-belirtec.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
 const TOKEN_HOURS = 12;
@@ -2546,6 +2547,8 @@ async function handle(req: Request): Promise<Response> {
       return new Map(ids.map((id) => [id, m.get(id)?.ad || vs.map[id]?.a || null]));
     },
     secret: secret(),
+    // Kasa Asistanı kartı yalnız ortamı tamken (KEL-2): yalnız ortam değişkenine bakar, Redis'e ve ElevenLabs'e gitmez
+    asistanHazir: !demo && ortamHazir(process.env),
     // Şube anahtarı olan kasanın komutu ve açık anahtar imzası o şubenin anahtarıyla (api/_kafe.ts)
     anahtar: (sube) => kafeAnahtari(sube, secret()),
     // Anahtar değişiminde önceki değerler: kasa yeni değere geçene dek komut kasanın kullandığı anahtarla imzalanır

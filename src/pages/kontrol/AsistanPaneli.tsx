@@ -26,7 +26,10 @@ import { NEDEN, NOT, type SekmeProps } from './ortak';
 import { secenekGruplari, urunSatirlari } from './yardimci';
 
 type Durum = 'kapali' | 'baglaniyor' | 'acik';
-type Satir = { id: number; kim: 'ben' | 'asistan' | 'sistem'; metin: string } | { id: number; kim: 'taslak'; taslak: Taslak; durum: 'bekliyor' | 'gonderildi' | 'vazgecildi' };
+/** Taslak hazırlandığı kasaya bağlı (`kurulum`): şube şeridinden başka şube seçilince Uygula göndermez */
+type Satir =
+  | { id: number; kim: 'ben' | 'asistan' | 'sistem'; metin: string }
+  | { id: number; kim: 'taslak'; taslak: Taslak; kurulum: string | undefined; durum: 'bekliyor' | 'gonderildi' | 'vazgecildi' };
 /** Kimliksiz satır (birleşimin her kolunda ayrı) */
 type YeniSatir = Satir extends infer S ? (S extends Satir ? Omit<S, 'id'> : never) : never;
 
@@ -56,8 +59,8 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
     }),
     [boot],
   );
-  const guncel = useRef({ menu, rol, sayfaAc });
-  guncel.current = { menu, rol, sayfaAc };
+  const guncel = useRef({ menu, rol, sayfaAc, kurulum: panel.kurulum });
+  guncel.current = { menu, rol, sayfaAc, kurulum: panel.kurulum };
 
   const ekle = (s: YeniSatir) => setSatirlar((x) => [...x.slice(-60), { ...s, id: ++sayac.current } as Satir]);
 
@@ -108,7 +111,7 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
         const yazabilir = g.rol !== 'izleyici' && uyeYapabilir(g.rol, 'urun.satis') && uyeYapabilir(g.rol, 'ayar.servis');
         const r = aracCagrisi(olay.ad, olay.parametreler, g.menu, yazabilir);
         if (r.tur === 'sayfa') g.sayfaAc(r.sayfa);
-        if (r.tur === 'taslak') ekle({ kim: 'taslak', taslak: r.taslak, durum: 'bekliyor' });
+        if (r.tur === 'taslak') ekle({ kim: 'taslak', taslak: r.taslak, kurulum: g.kurulum, durum: 'bekliyor' });
         s.send(aracSonucuIletisi(olay.cagriId, r.mesaj, r.tur === 'hata'));
       }
     };
@@ -129,7 +132,13 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
     setMetin('');
   };
 
-  const uygula = async (id: number, t: Taslak) => {
+  const uygula = async (id: number, t: Taslak, kurulum: string | undefined) => {
+    // Ürün kimliği hazırlandığı kasanın menüsünden: başka şubeye gönderilmez
+    if (kurulum !== panel.kurulum) {
+      toast.err('Taslak başka bir şubenin menüsünden hazırlandı; bu şube için yeniden isteyin');
+      vazgec(id);
+      return;
+    }
     try {
       await gonder(t.tur === 'ayar.servis' ? { tur: t.tur, veri: t.veri } : { tur: t.tur, veri: t.veri, ad: t.ad });
       setSatirlar((x) => x.map((s) => (s.id === id && s.kim === 'taslak' ? { ...s, durum: 'gonderildi' } : s)));
@@ -171,7 +180,7 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
                 </div>
                 {s.durum === 'bekliyor' ? (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Button size="sm" variant="primary" onClick={() => void uygula(s.id, s.taslak)}>
+                    <Button size="sm" variant="primary" onClick={() => void uygula(s.id, s.taslak, s.kurulum)}>
                       Uygula
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => vazgec(s.id)}>

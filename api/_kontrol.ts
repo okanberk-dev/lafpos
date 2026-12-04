@@ -102,6 +102,8 @@ export interface KontrolDeps {
   dukkanAdlari?: (ids: string[]) => Promise<Map<string, string | null>>;
   /** Kafenin ortak anahtarı (ASILPOS_CLOUD_SECRET): komut imzası */
   secret: string;
+  /** Kasa Asistanının ortamı tam mı (api/_asistan-belirtec.ts `ortamHazir`; yalnız ortam değişkeni, Redis yok): panelde `asistan` */
+  asistanHazir?: boolean;
   /**
    * Kasanın şubesine göre imza anahtarı (api/_kafe.ts kafeAnahtari): kasa özetinde şubesini söylüyorsa (`sube`, yalnız
    * şube anahtarıyla imzalarken) o şubenin kendi anahtarı, yoksa ortak anahtar. Verilmezse hep ortak anahtar
@@ -708,7 +710,7 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
   // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
   const kurulumKaydi = parse<Record<string, unknown>>(rawKurulum);
   const surum = deps.surumListesi && kurulumKaydi ? uzaktanSurumBilgisi(await deps.surumListesi().catch(() => null), { ...kurulumKaydi, ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) }) : undefined;
-  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}) };
+  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}), ...(deps.asistanHazir ? { asistan: true as const } : {}) };
 }
 
 /**

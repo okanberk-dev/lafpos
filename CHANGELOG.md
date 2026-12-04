@@ -8,8 +8,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - AsilPOS Uzaktan › Uzaktan yönetim'de "Asistan" kartı: raporları yazarak sorarsınız ("bugün ciro ne kadar?"). Asistan
   ilgili ekranı açabilir; bir ürünü Tükendi yapmak ya da servis modunu değiştirmek isterseniz taslak hazırlar, siz
-  "Uygula"ya basınca kasaya gider. Asistan hiçbir şeyi kendisi değiştirmez. Asistan anahtarı girilip Erişim'den açılınca
-  çalışır; şimdilik yalnız yazılı.
+  "Uygula"ya basınca kasaya gider. Asistan hiçbir şeyi kendisi değiştirmez. Kart yalnız asistan anahtarı girilmişse
+  görünür ve Erişim'den açılınca çalışır; şimdilik yalnız yazılı. Anahtar girilmeden hiçbir ekran değişmez.
 
 ## 0.31.0 (4 Aralık 2026)
 

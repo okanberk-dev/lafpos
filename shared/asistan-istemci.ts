@@ -146,8 +146,11 @@ function adaGore<T extends { ad: string }>(liste: readonly T[], ad: string): { t
  */
 export function aracCagrisi(ad: string, p: Record<string, unknown>, menu: TaslakMenusu, yazabilir: boolean): AracSonucu {
   if (ad === 'sayfa_ac') {
-    const s = typeof p.sayfa === 'string' && p.sayfa in SAYFALAR ? (p.sayfa as Sayfa) : null;
-    return s ? { tur: 'sayfa', sayfa: s, mesaj: `${SAYFALAR[s]} açıldı` } : { tur: 'hata', mesaj: `Bu bölüm açılamaz; açılabilenler: ${Object.keys(SAYFALAR).join(', ')}` };
+    // Yalnız kendi anahtarları (`in` "constructor", "toString" gibi kalıtılan adları da kabul ederdi)
+    const s = typeof p.sayfa === 'string' && Object.hasOwn(SAYFALAR, p.sayfa) ? (p.sayfa as Sayfa) : null;
+    // Raporlar Uzaktan yönetimin dışında: oraya geçince bu görüşme biter (ajan kişiye söylesin)
+    if (s) return { tur: 'sayfa', sayfa: s, mesaj: s === 'raporlar' ? 'Raporlar açıldı; bu görüşme orada biter, asistan Uzaktan yönetimde yeniden açılır' : `${SAYFALAR[s]} açıldı` };
+    return { tur: 'hata', mesaj: `Bu bölüm açılamaz; açılabilenler: ${Object.keys(SAYFALAR).join(', ')}` };
   }
   if (ad !== 'tukendi_taslagi' && ad !== 'servis_modu_taslagi') return { tur: 'hata', mesaj: 'Bu araç bu ekranda yok' };
   if (!yazabilir) return { tur: 'hata', mesaj: 'Bu kişinin yetkisi yalnız görmek: taslak hazırlanmaz' };

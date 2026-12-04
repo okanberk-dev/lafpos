@@ -68,6 +68,67 @@ export const REMOTE_STATES = [
       await page.getByRole('button', { name: /^Yarın 05:00|^Bugün 05:00/ }).click();
     },
   },
+  {
+    // Kasa Asistanı (KEL-2): bulut ortamı tamken kart görünür. Oturum ucu ve ElevenLabs'in WebSocket'i taklit: dışarıya
+    // hiçbir istek gitmez. Ajan yanıt yazar, servis modu taslağı ve adı tutmayan bir Tükendi isteği gelir; taslak kartı
+    // (Uygula, Vazgeç) taranır, Vazgeç'le hiçbir komut gönderilmez
+    route: '/uzaktan-yonetim?sekme=kasa',
+    name: 'asistan-taslak',
+    run: async (page) => {
+      const giden = [];
+      const komutlar = [];
+      await page.route('**/api/kontrol/durum', async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ response: res, json: { ...(await res.json()), demo: false, asistan: true } });
+      });
+      await page.route('**/api/asistan-ses/oturum', (r) =>
+        r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=e2e&conversation_signature=e2e', bitis: new Date(Date.now() + 3600_000).toISOString(), dinamikDegiskenler: { secret__oturum: 'e2e', isletme: 'işletmeniz', kullanici_rolu: 'Sahip', oturum_kimligi: 'e2e' } }) }),
+      );
+      await page.route('**/api/kontrol/komut', (r) => (komutlar.push(r.request().postData()), r.fulfill({ status: 500, body: '{}' })));
+      await page.routeWebSocket(/^wss:\/\/api\.elevenlabs\.io\//, (ws) => {
+        ws.onMessage((m) => {
+          const v = JSON.parse(String(m));
+          giden.push(v);
+          if (v.type === 'conversation_initiation_client_data') {
+            ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'e2e' } }));
+          } else if (v.type === 'user_message') {
+            ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: 'Bugün ciro 12.450,50 ₺. Servis modunu self servise almak için taslak hazırladım.' } }));
+            ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'servis_modu_taslagi', tool_call_id: 't1', parameters: { mod: 'self' } } }));
+            ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'tukendi_taslagi', tool_call_id: 't2', parameters: { ad: 'Böyle bir ürün yok', tur: 'urun', satista: false } } }));
+          }
+        });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Asistanı aç' }).click({ timeout: 15_000 });
+      const kutu = page.getByRole('textbox', { name: 'Asistana yazın' });
+      await kutu.waitFor({ timeout: 5000 });
+      await kutu.fill('bugün ciro ne kadar?');
+      await page.locator('form').filter({ has: kutu }).getByRole('button', { name: 'Gönder', exact: true }).click();
+      const gorusme = page.getByRole('list', { name: 'Görüşme' });
+      await gorusme.getByText('Servis modu: Self servis').waitFor({ timeout: 5000 });
+      await gorusme.getByRole('button', { name: 'Uygula', exact: true }).waitFor({ timeout: 5000 });
+      // Araç sonuçları ajana döner: taslak "ekranda", tutmayan ad hata olarak (taslak açılmaz)
+      for (let i = 0; i < 50 && giden.filter((v) => v.type === 'client_tool_result').length < 2; i++) await page.waitForTimeout(100);
+      const sonuc = Object.fromEntries(giden.filter((v) => v.type === 'client_tool_result').map((v) => [v.tool_call_id, v]));
+      const sorun = [];
+      if (giden[0]?.type !== 'conversation_initiation_client_data' || giden[0]?.conversation_config_override?.conversation?.text_only !== true) sorun.push('ilk ileti yalnız metin görüşmesi değil');
+      if (!sonuc.t1 || sonuc.t1.is_error) sorun.push('servis modu taslağının sonucu ajana dönmedi');
+      if (!sonuc.t2 || !sonuc.t2.is_error) sorun.push('adı tutmayan Tükendi isteği hata olarak dönmedi');
+      if ((await gorusme.getByText(/^Tükendi:/).count()) > 0) sorun.push('adı tutmayan ürüne taslak açıldı');
+      if (komutlar.length) sorun.push('Uygula’ya basılmadan komut gönderildi');
+      if (sorun.length) throw new Error(`asistan: ${sorun.join('; ')}`);
+      // Kapanış (tarama ve ekran görüntüsünden sonra): Vazgeç komut göndermez, görüşme biter, yönlendirmeler kalkar
+      return async () => {
+        await gorusme.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+        await gorusme.getByText('Vazgeçildi; hiçbir şey gönderilmedi').waitFor({ timeout: 5000 });
+        if (komutlar.length) throw new Error('asistan: Vazgeç komut gönderdi');
+        await page.getByRole('button', { name: 'Görüşmeyi bitir' }).click();
+        await page.unroute('**/api/kontrol/durum');
+        await page.unroute('**/api/asistan-ses/oturum');
+        await page.unroute('**/api/kontrol/komut');
+      };
+    },
+  },
 ];
 
 /** Panelin fiyatları (GET kontrol/menu, shared/panel-fiyat.ts KontrolMenuPaneli): örnek özetin iki siteli ürünü */
@@ -638,11 +699,13 @@ export async function runRemote(browser) {
             // Sayfa yeniden açılır: panelin önbellekteki örnek verisi (15 sn taze) bağlı kasanınkine yenilensin
             await page.goto(`${server.base}${state.route}${state.route.includes('?') ? '&' : '?'}uzaktan=1`, { waitUntil: 'domcontentloaded' });
             await settle(page);
-            await state.run(page);
+            const kapanis = await state.run(page);
             await settle(page);
             await check(page, viewport, problems);
             await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-${state.name}.png`) });
             pages++;
+            // Durumun kendi kapanışı (run döndürürse; ör. asistan: Vazgeç, görüşmeyi bitir, yönlendirmeleri kaldır)
+            if (typeof kapanis === 'function') await kapanis();
             await page.keyboard.press('Escape');
             await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
           } catch (e) {

@@ -337,8 +337,9 @@ export default function KontrolPage() {
               {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
               {sekme === 'gecmis' && <GecmisSekmesi panel={p} />}
             </div>
-            {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; örnek görünümde yok (oturum ucu da reddeder) */}
-            {!p.demo && (
+            {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
+                görünümde yok (oturum ucu da reddeder) */}
+            {!p.demo && p.asistan && (
               <AsistanPaneli
                 panel={p}
                 gonder={gonder}

@@ -43,7 +43,8 @@ ortam "hazır değil" sayılır.
 - `GET /api/asistan-ses/ayar` (yalnız sahip): ortam var/yok ve varsayılan ayar; Redis'e gidilmez. `POST` 409.
 - Kart "Ortam hazır değil" der, düğmeler kapalıdır. Kart açılınca bir kez okunur; yoklama yok.
 - Uzaktan'ın mevcut uçlarının yanıtları ve Redis komutları ortam değişkenleri tanımlıyken de tanımsızken de aynıdır
-  (`tests/asistan-uzaktan.test.ts`).
+  (`tests/asistan-uzaktan.test.ts`). Tek istisna (KEL-2): ortam tamken seçili kasanın panelinde `asistan: true` alanı
+  eklenir; Redis komutları yine aynıdır.
 
 ## Uçlar
 
@@ -89,8 +90,11 @@ ortam "hazır değil" sayılır.
 
 ## Yazılı sohbet ve taslaklar (KEL-2, 4 Aralık 2026)
 
-- **Yer:** AsilPOS Uzaktan › Uzaktan yönetim, sekmelerin altında "Asistan" kartı (örnek görünümde yok). "Asistanı aç"
-  oturum ucunu (`kanal: yazili`) çağırır; asistan kapalıysa ya da sınır dolduysa ucun Türkçe nedeni kartta görünür.
+- **Yer:** AsilPOS Uzaktan › Uzaktan yönetim, sekmelerin altında "Asistan" kartı (örnek görünümde yok). Kart yalnız
+  ortam tamken görünür: seçili kasanın paneli (`GET /api/kontrol/durum`) o zaman `asistan: true` taşır (yalnız ortam
+  değişkenine bakılır; Redis'e ve ElevenLabs'e gidilmez, başka alan değişmez; "Tümü"de yok). Anahtarsız Uzaktan bayt bayt
+  eskisi gibidir. "Asistanı aç" oturum ucunu (`kanal: yazili`) çağırır; asistan Erişim'de kapalıysa ya da sınır dolduysa
+  ucun Türkçe nedeni kartta görünür.
 - **Bağlantı:** tarayıcı imzalı adrese doğrudan WebSocket'le bağlanır (paket eklenmedi; `shared/asistan-istemci.ts`).
   Adres yalnız `wss://…elevenlabs.io/…` olabilir. İlk ileti `conversation_initiation_client_data`: yalnız metin
   (`text_only`, mikrofon ve ses yok) ve oturum ucunun dinamik değişkenleri. `ping`e `pong`; ajanın metni en çok 4000
