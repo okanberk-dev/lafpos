@@ -501,3 +501,114 @@ export async function smallTargets(page, min = 44) {
     return out;
   }, min);
 }
+
+/**
+ * Erişilebilirlik denetimi (E1; WCAG 2.2 AA'nın sayfada ölçülebilen kısmı, okunmayan yazı `overflowReport`'ta): görünen
+ * etkileşimli öğenin erişilebilir adı (4.1.2), etiketsiz form alanı (1.3.1, 3.3.2), alt metni olmayan görsel (1.1.1),
+ * klavyeyle ulaşılamayan rol (`role="button"` gibi, tabindex'siz; 2.1.1), sıfırdan büyük tabindex (2.4.3), adsız
+ * pencere (`role="dialog"`), ekran okuyucudan gizli ama odaklanabilen öğe (4.1.2). `[data-a11y-ok]` bilerek istisna
+ */
+export async function a11yIssues(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const visible = (el) => {
+      if (el.closest('[inert], [data-a11y-ok]')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return false;
+      const st = getComputedStyle(el);
+      return st.visibility !== 'hidden' && st.display !== 'none';
+    };
+    const text = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const byIds = (ids) =>
+      ids
+        .split(/\s+/)
+        .map((id) => text(document.getElementById(id)) || document.getElementById(id)?.getAttribute('aria-label') || '')
+        .join(' ')
+        .trim();
+    const imgAlts = (el) => [...el.querySelectorAll('img[alt], svg[aria-label], [role="img"][aria-label]')].map((i) => i.getAttribute('alt') || i.getAttribute('aria-label') || '').join(' ').trim();
+    const name = (el) => {
+      const lb = el.getAttribute('aria-labelledby');
+      if (lb && byIds(lb)) return byIds(lb);
+      const al = el.getAttribute('aria-label');
+      if (al && al.trim()) return al.trim();
+      if (el.labels?.length) {
+        const l = [...el.labels].map(text).join(' ').trim();
+        if (l) return l;
+      }
+      if (el.matches('input[type="button"], input[type="submit"], input[type="reset"]')) return el.value;
+      if (el.matches('input[type="image"]')) return el.getAttribute('alt') ?? '';
+      if (!el.matches('input, select, textarea')) {
+        const t = text(el) || imgAlts(el);
+        if (t) return t;
+      }
+      return (el.getAttribute('title') || el.getAttribute('placeholder') || '').trim();
+    };
+    const describe = (el) => {
+      const t = (el.getAttribute('aria-label') || text(el) || el.getAttribute('placeholder') || el.getAttribute('name') || el.className?.toString?.() || '').replace(/\s+/g, ' ').trim();
+      return `<${el.tagName.toLowerCase()}${el.getAttribute('role') ? ` role=${el.getAttribute('role')}` : ''}${el.getAttribute('type') ? ` type=${el.getAttribute('type')}` : ''}> ${t.slice(0, 40)}`;
+    };
+    const add = (kind, el) => out.length < 12 && out.push(`${kind}: ${describe(el)}`);
+
+    const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="option"], [role="combobox"], [role="slider"]';
+    for (const el of document.querySelectorAll(controls)) {
+      if (!visible(el) || el.closest('[aria-hidden="true"]')) continue;
+      if (!name(el)) add(el.matches('input, select, textarea') ? 'etiketsiz alan' : 'adsız denetim', el);
+      // Klavye: yerel olarak odaklanamayan rol tabindex ister (fareyle tıklanıp Tab'la ulaşılamayan "düğme")
+      if (el.matches('[role]:not(button, a[href], input, select, textarea, summary)') && !el.hasAttribute('tabindex') && !el.closest('[role="listbox"], [role="menu"], [role="tablist"], [role="radiogroup"]')) add('klavyeyle ulaşılamaz', el);
+    }
+    for (const el of document.querySelectorAll('[tabindex]')) if (Number(el.getAttribute('tabindex')) > 0 && visible(el)) add('sıra bozan tabindex', el);
+    for (const el of document.querySelectorAll('img')) if (visible(el) && !el.hasAttribute('alt') && !el.closest('[aria-hidden="true"]')) add('alt metni yok', el);
+    for (const el of document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')) if (visible(el) && !name(el) && !el.getAttribute('aria-labelledby')) add('adsız pencere', el);
+    for (const el of document.querySelectorAll('[aria-hidden="true"] :is(button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]))')) {
+      if (visible(el) && !el.disabled && !el.closest('[inert]')) add('gizli ama odaklanır', el);
+    }
+    return out;
+  });
+}
+
+/**
+ * Klavye odağı görünür mü (WCAG 2.4.7): ilk `n` Tab durağında odaklanan öğenin (ya da kapsayıcısının) çerçevesi, gölgesi ya
+ * da zemini odaktan önceki hâlinden farklı olmalı. Yalnız klavyeli (dokunmatik olmayan) ekranda anlamlı
+ */
+export async function focusIssues(page, n = 12) {
+  const out = [];
+  // Geçişler kapalı: halka (gölge, çerçeve rengi) animasyonla gelirse ölçüm anında henüz çizilmemiş olurdu
+  await page.evaluate(() => {
+    const st = document.createElement('style');
+    st.id = 'e2e-odak-olcumu';
+    st.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    document.head.append(st);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press('Tab');
+    const r = await page.evaluate(() => {
+      const el = document.activeElement;
+      // Pencerenin kabı (tabindex -1) açılışta ve Tab dışarı kaçınca odağı tutar; kendisi bir denetim değil (Modal.tsx)
+      if (!el || el === document.body || el.closest('[data-a11y-ok]') || el.matches('[role="dialog"], [role="alertdialog"], [tabindex="-1"]')) return null;
+      const box = el.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) return { gizli: true, ad: el.tagName };
+      const iz = (x) => {
+        const s = getComputedStyle(x);
+        return [s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 ? `${s.outlineStyle}${s.outlineWidth}${s.outlineColor}` : '', s.boxShadow, s.backgroundColor, s.borderColor, s.color].join('|');
+      };
+      // Halka öğenin kendisinde, kapsayıcısında ya da kardeş bir katmanda olabilir (parola alanının çerçevesi ayrı katman):
+      // iki üst kapsayıcının altındaki en çok 40 öğe karşılaştırılır
+      const kok = el.parentElement?.parentElement ?? el.parentElement ?? el;
+      const ogeler = [el, ...[kok, ...kok.querySelectorAll('*')].slice(0, 40)];
+      const odak = ogeler.map(iz).join('#');
+      el.blur();
+      const once = ogeler.map(iz).join('#');
+      el.focus({ focusVisible: true });
+      const etiket = el.labels?.[0]?.textContent || el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.getAttribute('name') || el.getAttribute('type') || el.tagName;
+      const ad = `${el.tagName.toLowerCase()} ${etiket}`.replace(/\s+/g, ' ').trim().slice(0, 48);
+      return { gorunur: odak !== once, ad };
+    });
+    if (!r) continue;
+    if (r.gizli) out.push(`odak görünmeyen öğede: ${r.ad}`);
+    else if (!r.gorunur) out.push(`odak görünmüyor: ${r.ad}`);
+    if (out.length >= 6) break;
+  }
+  await page.evaluate(() => document.getElementById('e2e-odak-olcumu')?.remove());
+  return out;
+}
