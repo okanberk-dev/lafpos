@@ -3,8 +3,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
-import { imzaMetni, komutDogrula, type KomutKaydi, komutOzeti, type KomutSonucu, uyeYapabilir } from '@shared/kontrol';
+import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizOnayNedeni, ikizOzetiTemiz, ikizPlani, type IkizPlani, type IkizUrunu, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
+import { imzaMetni, komutDogrula, type KomutKaydi, komutOzeti, type KomutSonucu, SONUC_MESAJ_EN_COK, sonucMetniniKisalt, uyeYapabilir } from '@shared/kontrol';
 import type { LiveEvent } from '@shared/events';
 import { type Harness, startApp } from './harness';
 
@@ -138,7 +138,10 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
     for (const rol of ['sahip', 'yonetici']) {
       expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }), rol), simdi)).toMatchObject({ uygula: IKIZ_ONAY_BEKLIYOR, otoIptal: null });
     }
-    expect(IKIZ_ONAY_BEKLIYOR).toBe('Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin');
+    // Onayı geri çekmeyi önermez (o geceki kendiliğinden uygulamayı iptal ederdi; eski kasada düğmeyi de açmazdı)
+    expect(IKIZ_ONAY_BEKLIYOR).toBe('Kendiliğinden uygulama onaylı: kasa gün kapalı olduğu ilk anda onaylı satırları kendisi uygular. O zamana dek elle “Uygula” kapalı');
+    expect(ikizOnayNedeni(false)).toBe(IKIZ_ONAY_BEKLIYOR);
+    for (const metin of [ikizOnayNedeni(false), ikizOnayNedeni(true)]) expect(metin).not.toMatch(/geri çek/i);
     const yok = ikizNedeni(p(ikiz(notlu, { onay: null, sonuc: null })), simdi)!.uygula;
     expect(yok).toMatch(/notsuz satır yok/);
     expect(yok).toContain('2 satır dışarıda (1 dikkat notlu, 1 elle eşlenen)');
@@ -146,10 +149,35 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
     // sade; kuru çalıştırma, geri alma ve kendiliğinden uygulama onayı aynen açık. Onay beklerken yine onay nedeni
     const eski = ikizNedeni(p(ikiz(notsuz, { onay: null, sonuc: null }, false)), simdi)!;
     expect(eski).toEqual({ dene: null, uygula: IKIZ_ELLE_KASA_ESKI, geri: 'Geri alınacak bir uygulama yok', oto: null, otoIptal: 'Bekleyen bir onay yok' });
-    expect(IKIZ_ELLE_KASA_ESKI).toContain('0.33.1 ve üstüne güncellenince açılır');
-    expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }, false)), simdi)).toMatchObject({ uygula: IKIZ_ONAY_BEKLIYOR, otoIptal: null });
+    // Elle düzeltmeyi önermez: ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz
+    expect(IKIZ_ELLE_KASA_ESKI).toBe('Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır (kasa gün sonunda kendisi güncellenir). O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz');
+    // Eski kasada onay beklerken: önce onay, sonra eski sürüm (onay düşünce düğme yine açılmaz)
+    expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }, false)), simdi)).toMatchObject({ uygula: `${IKIZ_ONAY_BEKLIYOR}. ${IKIZ_ELLE_KASA_ESKI}`, otoIptal: null });
     // `oto`yu da bilmeyen (0.26'dan eski) kasa: Uygula yine kapalı, kuru çalıştırma açık
     expect(ikizNedeni(p({ aday: 1, plan: notsuz, uygulama: null, geri: null }), simdi)).toMatchObject({ dene: null, uygula: IKIZ_ELLE_KASA_ESKI });
+    // Uygulanacak satırların bir kısmı özete sığmadıysa kapalı: komut yalnız görülen satırlarla gider
+    const kesik = { ...notsuz, sayilar: { ...notsuz.sayilar, uygulanir: notsuz.sayilar.uygulanir + 1 }, kesilen: 1 };
+    expect(ikizNedeni(p(ikiz(kesik, { onay: null, sonuc: null })), simdi)!.uygula).toMatch(/^Listenin bir kısmı burada gösterilemedi/);
+  });
+
+  it('komut onay penceresinde sayılan notsuz kesin satırlarla gider; kasa doğrulaması aynı veriyi verir (imza tutar)', async () => {
+    const { elleUygulamaVerisi } = await import('../src/pages/kontrol/yardimci');
+    const plan = ikizPlani(
+      [u('y1', 'AMERICANO', null, 100), u('s1', 'Americano', 'laffogato', 100, null, true), { ...u('y2', 'LATTE', null, 100), kategori: 'Kahve' }, { ...u('s2', 'Latte', 'laffogato', 100, null, true), kategori: 'Sıcaklar' }],
+      1,
+    ).plan;
+    const veri = elleUygulamaVerisi(plan);
+    expect(veri).toEqual({ islem: 'uygula', iz: plan.iz, secilen: ['y1'] });
+    const d = komutDogrula('menu.ikiz', veri);
+    expect(d).toEqual({ ok: true, tur: 'menu.ikiz', veri });
+    expect(d.ok && komutDogrula('menu.ikiz', d.veri)).toEqual(d);
+    expect(komutOzeti('menu.ikiz', veri)).toBe('Yerel ikizler: uygula (1 satır; yerel kopya gizlenir, siteli görünür)');
+    // Eski biçim (alan yok) aynen; bozuk liste reddedilir
+    expect(komutDogrula('menu.ikiz', { islem: 'uygula', iz: plan.iz })).toEqual({ ok: true, tur: 'menu.ikiz', veri: { islem: 'uygula', iz: plan.iz } });
+    expect(komutDogrula('menu.ikiz', { islem: 'uygula', iz: plan.iz, secilen: ['y1', 'y1'] })).toEqual({ ok: true, tur: 'menu.ikiz', veri: { islem: 'uygula', iz: plan.iz, secilen: ['y1'] } });
+    for (const secilen of [[], ['a b'], 'y1', [1], Array.from({ length: 151 }, (_, i) => `y${i}`)]) {
+      expect(komutDogrula('menu.ikiz', { islem: 'uygula', iz: plan.iz, secilen }).ok, JSON.stringify(secilen).slice(0, 30)).toBe(false);
+    }
   });
 });
 
@@ -421,6 +449,82 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(ozet().oto!.onay).toMatchObject({ kim: 'Uzaktan (sahip@ornek.test)', satir: 1, haric: expect.arrayContaining(['SAN SEBASTIAN']) });
     expect(await komut({ islem: 'oto-iptal' }, 'yonetici')).toMatchObject({ durum: 'uygulandi' });
     expect(ozet().oto!.onay).toBeNull();
+  });
+
+  it('Uzaktan elle uygulama yalnız onay penceresindeki satırları yazar: arada durumu değişen satır atlanır, sayılır', async () => {
+    const P = client.schema.products;
+    const settings = await import('../server/lib/settings');
+    const { identity } = await import('../server/sync/merkez');
+    const { kontrolYaniti } = await import('../server/sync/kontrol');
+    const { elleUygulamaVerisi } = await import('../src/pages/kontrol/yardimci');
+    const { plan } = await dene();
+    // Arayüzün onay penceresi: notsuz kesin satırlar (AMERICANO seçili; LATTE dikkat notlu, seçili değil)
+    const veri = elleUygulamaVerisi(plan);
+    expect(veri.secilen).toEqual(expect.arrayContaining([ids.yAmericano, ids.ySan]));
+    expect(veri.secilen).not.toContain(ids.yLatte);
+    // O arada: AMERICANO Tükendi olur (seçiliydi, artık dikkat notlu); LATTE siteli ikizinin kategorisine ve hazırlık
+    // yerine geçer (seçili değildi, artık notsuz kesin). Değişiklikler ve parmak izi aynı
+    const sLatte = urun(ids.sLatte);
+    const latteOnce = urun(ids.yLatte);
+    client.db.update(P).set({ active: false }).where(eq(P.id, ids.yAmericano)).run();
+    client.db.update(P).set({ categoryId: sLatte.categoryId, stationId: sLatte.stationId }).where(eq(P.id, ids.yLatte)).run();
+    try {
+      // Seçilenlerin hiçbiri artık uygun değilse hiçbir şey yazılmaz
+      const bos = await h.call<{ code: string; error: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz, secilen: [ids.yAmericano] });
+      expect([bos.status, bos.json.code]).toEqual([409, 'nothing']);
+      expect(bos.json.error).toContain('seçilen satırlar o an değişti (2 satır atlandı)');
+      expect(urun(ids.yAmericano).hidden).toBe(false);
+      // İmzalı Uzaktan komutu (bulutun temizleyip imzaladığı veri)
+      const d = komutDogrula('menu.ikiz', veri);
+      if (!d.ok) throw new Error(d.hata);
+      const base = { id: 'k_ikzelle0001abcdefghijklm', tur: d.tur, veri: d.veri, at: Date.now(), kim: 'sahip@ornek.test', kurulum: identity().id, rol: 'sahip' as const };
+      const k: KomutKaydi = { ...base, ozet: 'Bulutun özeti', imza: createHmac('sha256', BULUT_ANAHTARI).update(imzaMetni(base)).digest('base64url') };
+      await kontrolYaniti({ durumIste: false, komutlar: [k] });
+      const sonuc = (settings.getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? []).find((x) => x.id === k.id)!;
+      const yazilan = veri.secilen!.length - 1;
+      expect(sonuc).toMatchObject({ durum: 'uygulandi' });
+      // Önemli kısım başta: yazılan, atlanan, geri alma
+      expect(sonuc.mesaj.startsWith(`Uygulandı: ${yazilan} satır; 2 satır o an değiştiği için atlandı. Geri almak için “Geri al”`)).toBe(true);
+      expect(sonuc.mesaj.length).toBeLessThanOrEqual(SONUC_MESAJ_EN_COK);
+      // Seçili ama artık Tükendi: yazılmadı. Seçili değildi ama artık notsuz: yazılmadı. Kalan seçililer yazıldı
+      expect(urun(ids.yAmericano).hidden).toBe(false);
+      expect(urun(ids.sAmericano).hidden).toBe(true);
+      expect(urun(ids.yLatte).hidden).toBe(false);
+      expect(urun(ids.sLatte).hidden).toBe(true);
+      expect(urun(ids.ySan).hidden).toBe(true);
+      expect(urun(ids.sSan).hidden).toBe(false);
+      expect(ozet().uygulama).toMatchObject({ urun: yazilan * 2 });
+      const kayit = client.db.select().from(client.schema.auditLog).all().filter((a) => a.action === 'menu.ikiz' && a.message.includes('o an değiştiği için atlandı'));
+      expect(kayit).toHaveLength(1);
+    } finally {
+      client.db.update(P).set({ active: true }).where(eq(P.id, ids.yAmericano)).run();
+      client.db.update(P).set({ categoryId: latteOnce.categoryId, stationId: latteOnce.stationId }).where(eq(P.id, ids.yLatte)).run();
+    }
+    await h.ok('patron', 'POST', '/sync/menu-ikiz/geri');
+    expect(urun(ids.ySan).hidden).toBe(false);
+  });
+
+  it('elle uygulamanın sonuç iletisi Uzaktan sınırına sığar; kesilse de yazılan, atlanan ve geri alma başta kalır', () => {
+    const uzun = ikiz.elleUygulamaMesaji({
+      satir: 150,
+      atlanan: 149,
+      secilmeyen: 150,
+      gosterilen: 150,
+      gizlenen: 150,
+      lYeni: 150,
+      disarida: 150,
+      dokum: '30 dikkat notlu, 30 elle eşlenen, 30 sahibin kaldırdığı, 30 temizlenecek, 30 hariç tutulan',
+      fiyatFarki: 150,
+      yedek: 'asilpos-2026-12-04T23-59-59-ikiz-oncesi.db',
+    });
+    expect(uzun.length).toBeGreaterThan(SONUC_MESAJ_EN_COK);
+    const kisa = sonucMetniniKisalt(uzun);
+    expect(kisa.length).toBeLessThanOrEqual(SONUC_MESAJ_EN_COK);
+    expect(kisa.startsWith('Uygulandı: 150 satır; 149 satır o an değiştiği için atlandı. Geri almak için “Geri al”. ')).toBe(true);
+    expect(kisa.endsWith('…')).toBe(true);
+    // Kısa ileti aynen; sınırda kesim sözcük ortasına düşmez
+    expect(sonucMetniniKisalt('  Uygulandı: 1 satır  ')).toBe('Uygulandı: 1 satır');
+    expect(sonucMetniniKisalt(`${'ab '.repeat(150)}`, 50)).toMatch(/^(ab )*ab…$/);
   });
 
   it('olay tipi: gün kapanışı dinleyicisi panel menü işinden sonra çalışır (hata atmaz)', async () => {

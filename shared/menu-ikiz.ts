@@ -548,14 +548,22 @@ export function disaridaDokumu(disarida: IkizSecimi['disarida']): string {
     .join(', ');
 }
 
-/** Bekleyen kendiliğinden uygulama onayı varken elle "Uygula" (arayüz, bulut ve kasa aynı metni yazar) */
-export const IKIZ_ONAY_BEKLIYOR = 'Kendiliğinden uygulama onayı bekliyor; önce onayı geri çekin';
+/**
+ * Bekleyen kendiliğinden uygulama onayı varken elle "Uygula" (arayüz, bulut ve kasa aynı metni yazar). Onayı geri çekmeyi
+ * önermez: eski kasada geri çekmek düğmeyi yine açmaz (`IKIZ_ELLE_KASA_ESKI`) ve o geceki kendiliğinden uygulamayı iptal
+ * eder
+ */
+export const IKIZ_ONAY_BEKLIYOR = 'Kendiliğinden uygulama onaylı: kasa gün kapalı olduğu ilk anda onaylı satırları kendisi uygular. O zamana dek elle “Uygula” kapalı';
 
 /**
  * Özetinde `elleNotsuz` olmayan (0.33.1'den eski) kasada elle "Uygula": o kasa dikkat notlu, elle eşlenen, kaldırma ve
- * temizlik satırlarını da yazardı. Arayüz düğmeyi kapatır, bulut 409 `kasa_eski` ile reddeder (aynı metin)
+ * temizlik satırlarını da yazardı. Arayüz düğmeyi kapatır, bulut 409 `kasa_eski` ile reddeder (aynı metin). Ürünü elle
+ * gizleyip açmak Büyük boyu kapalı tutmaz (`BOY_KAPALI`'ye yalnız uygulama yazar; sahibin kararı: boylar bugünküyle aynı)
  */
-export const IKIZ_ELLE_KASA_ESKI = 'Elle uygulama kasa 0.33.1 ve üstüne güncellenince açılır (eski sürüm dikkat notlu satırları da yazardı); şimdilik ürünleri tek tek düzeltin';
+export const IKIZ_ELLE_KASA_ESKI = 'Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır (kasa gün sonunda kendisi güncellenir). O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz';
+
+/** Onay beklerken elle "Uygula"nın nedeni; kasa ayrıca eskiyse ikinci cümle (onay düşünce düğme açılmaz) */
+export const ikizOnayNedeni = (kasaEski: boolean) => (kasaEski ? `${IKIZ_ONAY_BEKLIYOR}. ${IKIZ_ELLE_KASA_ESKI}` : IKIZ_ONAY_BEKLIYOR);
 
 /** Sahibin bekleyen onayı (Uzaktan özeti; seçilen satırların kimlikleri kasada kalır) */
 export interface IkizOtoOnayi {

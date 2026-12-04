@@ -12,6 +12,7 @@ import {
   type KontrolDurumu,
   type KontrolGecmisi,
   type KontrolPaneli,
+  type MenuIkiz,
   ozetAdi,
   secenekOzetAdi,
   URUN_FIYAT_EN_COK,
@@ -19,7 +20,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
-import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, otoSecimi } from '@shared/menu-ikiz';
+import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, ikizOnayNedeni, type IkizPlani, otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
@@ -610,6 +611,14 @@ export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tu
 }
 
 /**
+ * Elle "Uygula"nın komutu: görülen listenin parmak izi ve onay penceresinde sayılan notsuz kesin satırların yerel ürün
+ * kimlikleri (`elleSecimi`). Kasa (0.33.1) yalnız bunların o an hâlâ notsuz kesin olanlarını yazar, kalanı atlar
+ */
+export function elleUygulamaVerisi(plan: IkizPlani): MenuIkiz {
+  return { islem: 'uygula', iz: plan.iz, secilen: elleSecimi(plan.satirlar).secilen.map((s) => s.yerelId) };
+}
+
+/**
  * Yerel ikizler (MARINA-İKİZ, `menu.ikiz`): kart görünür mü ve üç düğmenin nedeni. Kasa işlemi bilmiyorsa ya da özette
  * ikiz bilgisi yoksa (ikizi olmayan şube, eski kasa) kart hiç görünmez (null). Sahip ve yönetici; yalnız kasa bağlıyken ve
  * bekleyen bir ikiz isteği yokken. Uygulama ayrıca kuru çalıştırmadan sonra, uygulanacak satır varken ve kasada gün
@@ -626,24 +635,28 @@ export function ikizNedeni(
     (p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
     (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: ikiz isteği yalnız kasa bağlıyken gönderilir');
   const plan = d.ikiz.plan;
-  // Elle "Uygula" yalnız notsuz kesin satırları uygular (`elleSecimi`); bekleyen kendiliğinden uygulama onayı varken kapalı
-  // (bulut ve kasa da reddeder, onay silinmez; eski kasada da). Bunu bildirmeyen (0.33.1'den eski) kasada kapalı: o kasa
-  // bütün "Uygulanır" satırlarını yazardı (bulut da 409 `kasa_eski`)
+  // Elle "Uygula" yalnız notsuz kesin satırları uygular (`elleSecimi`; komut onay penceresinde görülen satırlarla gider);
+  // bekleyen kendiliğinden uygulama onayı varken kapalı (bulut ve kasa da reddeder, onay silinmez; eski kasada da; metin
+  // onayı geri çekmeyi önermez). Bunu bildirmeyen (0.33.1'den eski) kasada kapalı: o kasa bütün "Uygulanır" satırlarını
+  // yazardı (bulut da 409 `kasa_eski`). Uygulanacak satırların bir kısmı özete sığmadıysa da kapalı (onaydaki gibi)
   const elle = plan ? elleSecimi(plan.satirlar) : null;
+  const uygulanir = plan?.satirlar.filter((s) => s.durum === 'uygulanir').length ?? 0;
   const uygula =
     dene ??
-    (d.ikiz.oto?.onay ? IKIZ_ONAY_BEKLIYOR : null) ??
+    (d.ikiz.oto?.onay ? ikizOnayNedeni(d.ikiz.elleNotsuz !== true) : null) ??
     (d.ikiz.elleNotsuz !== true ? IKIZ_ELLE_KASA_ESKI : null) ??
     (!plan ? 'Önce kuru çalıştırın: liste görülmeden uygulanmaz' : null) ??
     (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
-    (plan && elle && !plan.kesilen && !elle.secilen.length
+    (plan && uygulanir < plan.sayilar.uygulanir
+      ? 'Listenin bir kısmı burada gösterilemedi: elle uygulama yalnız uygulanacak satırların hepsi görülünce yapılır (kasada liste kısalınca yeniden kuru çalıştırın)'
+      : null) ??
+    (plan && elle && !elle.secilen.length
       ? `Toplu uygulanacak notsuz satır yok: ${elle.disarida.length} satır dışarıda (${disaridaDokumu(elle.disarida)}); her satırın nedeni ve yolu listede`
       : null) ??
     (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
   const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
   // İKİZ-OTO: kasa `oto` alanını göndermiyorsa (eski sürüm) bölüm hiç görünmez; onayı yalnız sahip verir, gün açıkken de
   const oto = d.ikiz.oto;
-  const uygulanir = plan?.satirlar.filter((s) => s.durum === 'uygulanir').length ?? 0;
   const otoN = !oto
     ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor: Merkez’den güncelleme gönderin'
     : (dene ??

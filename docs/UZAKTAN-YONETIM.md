@@ -191,7 +191,10 @@ AsilPOS Uzaktan › Kasa'da "Yerel ikizler" kartı (Kuru çalıştır, Uygula, G
 0.33.1'den beri `uygula` yalnız notsuz kesin satırları yazar ve yalnız bunu özetinde bildiren kasaya gider
 (`ikiz.elleNotsuz: true`, yalnız ekleme): bildirmeyen eski kasa bütün "Uygulanır" satırlarını yazardı, bulut 409
 `kasa_eski` ile reddeder (kuyruğa girmez), kart "Uygula"yı kapatır. Bekleyen ya da kuyrukta kasaya giden İKİZ-OTO onayı
-varken her kasada 409 `oto_bekliyor`. `dene`, `geri`, `oto` ve `oto-iptal` bu alana bakmaz.
+varken her kasada 409 `oto_bekliyor` (metin onayı geri çekmeyi önermez: kasa gün kapalı olduğu ilk anda onaylı satırları
+kendisi uygular). `uygula` onay penceresinde görülen satırların kimlikleriyle gider (`secilen`; bulut onsuz `uygula`yı 400
+ile reddeder): kasa yalnız onların o an hâlâ notsuz kesin olanlarını yazar, arada durumu değişeni atlar ve sonuç
+iletisinin başında sayar. `dene`, `geri`, `oto` ve `oto-iptal` bu alana bakmaz.
 Kurallar ve kapsam: `shared/menu-ikiz.ts`, docs/03-ENTEGRASYON.md §4h. Testler: `tests/menu-ikiz.test.ts`,
 `tests/menu-ikiz-oto.test.ts`, `tests/kontrol-bulut.test.ts`.
 

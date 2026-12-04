@@ -250,9 +250,16 @@ syncRoutes.post('/menu-ikiz/dene', (c) => {
 syncRoutes.post('/menu-ikiz/uygula', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
-  // `iz`: isteyenin gördüğü listenin parmak izi (Uzaktan); verildiyse son kuru çalıştırmayla aynı olmalı
-  const input = await body(c, z.object({ iz: z.string().regex(/^[0-9a-f]{1,20}$/).optional() }));
-  return c.json(await ikizUygula({ kim: user.name, ...(input.iz ? { iz: input.iz } : {}) }));
+  // `iz`: isteyenin gördüğü listenin parmak izi (Uzaktan); verildiyse son kuru çalıştırmayla aynı olmalı. `secilen`
+  // (0.33.1, yalnız ekleme): onay penceresinde görülen notsuz kesin satırlar; yalnız onların o an hâlâ uygun olanları yazılır
+  const input = await body(
+    c,
+    z.object({
+      iz: z.string().regex(/^[0-9a-f]{1,20}$/).optional(),
+      secilen: z.array(z.string().regex(/^[A-Za-z0-9_:.-]{1,64}$/)).min(1).max(OTO_SATIR_EN_COK).optional(),
+    }),
+  );
+  return c.json(await ikizUygula({ kim: user.name, ...(input.iz ? { iz: input.iz } : {}), ...(input.secilen ? { secilen: input.secilen } : {}) }));
 });
 
 syncRoutes.post('/menu-ikiz/geri', async (c) => {

@@ -8,6 +8,7 @@ import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
+import { elleUygulamaVerisi } from './yardimci';
 
 const DURUM_ETIKET: Record<IkizSatirDurumu, string> = { uygulanir: 'Uygulanır', 'fiyat-farki': 'Fiyat ya da KDV farkı', belirsiz: 'Elle bakılmalı', zaten: 'Zaten tamam' };
 const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutral'> = { uygulanir: 'info', 'fiyat-farki': 'warning', belirsiz: 'danger', zaten: 'neutral' };
@@ -16,7 +17,8 @@ const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutra
  * Yerel ikizler (MARINA-İKİZ, `menu.ikiz`): kasada elle açılmış ürünle aynı adlı siteli kopyanın listesi ve üç düğme.
  * "Kuru çalıştır" hiçbir şeyi değiştirmez, listeyi buraya getirir; "Uygula" yalnız gün kapalıyken yedekten sonra, yalnız
  * notsuz kesin satırlarda (`elleSecimi`) yerel kopyayı gizler, siteli kopyayı gösterir (fiyatı farklı olanlara dokunmaz,
- * Büyük boyu olmayanın Büyük boyu kapalı kalır); kendiliğinden uygulama onayı beklerken kapalı. Bunu bildirmeyen
+ * Büyük boyu olmayanın Büyük boyu kapalı kalır); komut onay penceresinde görülen satırların kimlikleriyle gider, kasa
+ * yalnız onların o an hâlâ notsuz kesin olanlarını yazar. Kendiliğinden uygulama onayı beklerken kapalı. Bunu bildirmeyen
  * (`ikiz.elleNotsuz` yok, 0.33.1'den eski) kasada "Uygula" kapalı ve kart "yalnız notsuz satırlar" demez: o kasa bütün
  * "Uygulanır" satırlarını yazardı. "Geri al" hepsini döndürür. Sonuçlar Geçmiş'te
  */
@@ -44,13 +46,12 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
         adDegisen ? `${adDegisen} üründe ekranda ve fişte görünen ad siteli kopyanın adı olur (ör. büyük harfli ad küçük harfli olur)` : '',
         lKapanan ? `${lKapanan} üründe Büyük boy bu şubede kapanır (bugün tek boy satıldığı gibi)` : '',
         elle.disarida.length ? `${elle.disarida.length} satır dışarıda kalır, dokunulmaz (${dokum}; nedeni ve yolu listede satırın altında)` : '',
-        plan?.kesilen ? `Listenin ${plan.kesilen} satırı burada gösterilemedi; kasa tam listeden yine yalnız notsuz kesin satırları uygular` : '',
       ].filter(Boolean);
       const ok = await confirmDialog(
         islem === 'uygula'
           ? {
               title: 'Yerel ikizler uygulansın mı',
-              body: `Kasa önce yedek alır. Adı aynı ve dikkat notu olmayan ${uyg.length} satırda yerel kopya gizlenir, siteli kopya görünür; fiyat ve KDV aynı kalır.${ayrinti.length ? ` ${ayrinti.join('. ')}.` : ''} Kasada gün açıldıysa ya da liste bu ekrandakinden farklıysa uygulanmaz, nedeni Geçmiş’te yazar. Geri dönmek için “Geri al”; kasayı önceki bir sürüme döndürmeden önce de “Geri al”`,
+              body: `Kasa önce yedek alır. Adı aynı ve dikkat notu olmayan ${uyg.length} satırda yerel kopya gizlenir, siteli kopya görünür; fiyat ve KDV aynı kalır.${ayrinti.length ? ` ${ayrinti.join('. ')}.` : ''} Kasa yalnız bu satırları yazar; o ana dek durumu değişen satırı atlar. Kasada gün açıldıysa ya da liste bu ekrandakinden farklıysa uygulanmaz; sonuç ve nedeni Geçmiş’te yazar. Geri dönmek için “Geri al”; kasayı önceki bir sürüme döndürmeden önce de “Geri al”`,
               confirmLabel: 'Uygula',
               tone: 'primary',
             }
@@ -65,8 +66,9 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
     }
     setBekle(islem);
     try {
-      // Uygulamada görülen listenin parmak izi: kasa son kuru çalıştırmasıyla karşılaştırır, tutmazsa uygulamaz
-      await gonder({ tur: 'menu.ikiz', veri: islem === 'uygula' && plan ? { islem, iz: plan.iz } : { islem } });
+      // Uygulamada görülen listenin parmak izi (kasa son kuru çalıştırmasıyla karşılaştırır, tutmazsa uygulamaz) ve onay
+      // penceresinde sayılan satırlar: kasa yalnız onların o an hâlâ notsuz kesin olanlarını yazar
+      await gonder({ tur: 'menu.ikiz', veri: islem === 'uygula' && plan ? elleUygulamaVerisi(plan) : { islem } });
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -151,7 +153,7 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
         “Kuru çalıştır” hiçbir şeyi değiştirmez: liste buraya gelir.{' '}
         {notsuz
           ? '“Uygula” yalnız gün kapalıyken ve yedekten sonra, yalnız adı aynı ve dikkat notu olmayan satırlarda; kendiliğinden uygulama onayı beklerken kapalıdır.'
-          : '“Uygula” bu kasada kapalı: kasa 0.33.1 ve üstüne güncellenince açılır.'}{' '}
+          : '“Uygula” bu kasada kapalı: kasa güncellenince açılır.'}{' '}
         Fiyatı ya da KDV’si farklı ürüne dokunulmaz (önce Asil yönetim panelinde bu şubenin fiyatı kasadaki fiyata eşitlenir), Büyük boyu olmayan ürünün Büyük boyu bu şubede kapalı kalır. Kasa önceki bir sürüme döndürülecekse önce “Geri al”: eski sürüm kapalı Büyük boyu bilmez, siteden yeniden açar.
       </p>
     </Card>

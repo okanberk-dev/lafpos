@@ -18,8 +18,9 @@ Son güncelleme: 4 Aralık 2026.
   giderken) elle "Uygula" arayüzde kapalı, bulutta ve kasada reddedilir (onay silinmez); elle "Uygula" yalnız notsuz
   kesin satırları uygular ve yalnız bunu özetinde bildiren kasada (`ikiz.elleNotsuz`, 0.33.1) açıktır. Bulut birleşince
   hemen yeni kodla çalışır; 0.26.x–0.33.0 kasada "Uygula" kapalı kalır (bulut 409 `kasa_eski`), kuru çalıştırma, "Geri al"
-  ve İKİZ-OTO aynen çalışır. Marina bu gece 0.33.0'ı kurar; 0.33.1 Merkez'den gönderilip bir gün sonunda kurulana dek
-  elle "Uygula" yoktur → (2) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
+  ve İKİZ-OTO aynen çalışır. Elle "Uygula" onay penceresinde görülen satırlarla gider; kasa yalnız onların o an hâlâ
+  notsuz kesin olanlarını yazar, arada değişeni atlar. Kasa güncelleme kanalındaki en yeni sürümü gün sonunda kendisi
+  kurar; bu iş kanala çıkıp kasa onu kurana dek elle "Uygula" kapalıdır → (2) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
   platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, kategori, "ücret değişir" seçenekleri), sonra "Uygula";
   elle eşlenen satırda yerel kopyanın adı siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu
   ürünleri Yönetim › Ürünler'de elle gizleyip açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar).
@@ -794,9 +795,10 @@ PAVO_SERIAL=<cihazın seri numarası>
   gelen gün reddedilir (`wrong_branch`). Marina'nın kasa kaynağı panelde AsilPOS (göç 0099). Tuzla da geçecekse
   Yönetim konsolunda kasa programı AsilPOS yapılır ya da şube "Bilgisayara kur" ile hazırlanır; yeni kasa açılışta
   şubeyi kendisi seçer (`docs/03-ENTEGRASYON.md` §4d).
-- **Stok ve reçete düşümü:** lafmaliyet'in tasarımı aylık sayım ve dönemsel FIFO (`docs/STOK-DEGERLEME.md`); satıştan
-  anlık düşüm yok. Kritik stok uyarısının istediği anlık stok Asil yönetim panelinde ST1 ile geldi (panel 0.41.1; kasadan
-  mal girişi 0.30.0'dan beri oraya yazar): uyarı istenirse onun üstüne kurulur.
+- **Stok ve reçete düşümü (karar beklemiyor, Asil yönetim panelinde):** sürekli stok şube başına açılır (panel 0.5.0);
+  AsilPOS gün sonunun satışları reçeteyle stoktan en eski partiden düşer (panel 0.6.0); kasadan mal girişi 0.30.0'dan
+  beri oraya yazar; azalan ve biten malzeme uyarısı ile "Kritik stok" kartı panel 0.41.1'den beri sürekli stoktan gelir
+  (kaynak: lafmaliyet `SURUM-NOTLARI.md`). Kasada yapılacak iş yok.
 - **Merkez için iki aşamalı giriş:** üye girişi davet kodu, parola ve deneme sınırıyla korunuyor. Telefonda doğrulama
   uygulaması (TOTP) isteğe bağlı eklenebilir; tasarım §4 madde 5'te, sahip isterse yapılır.
 - **Kod imzası:** sertifika alınırsa izlenecek yol `docs/05-KASA-BILGISAYARI.md` §2 "Kod imzası"; alınmazsa
