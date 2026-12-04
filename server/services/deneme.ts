@@ -404,3 +404,118 @@ function finalizeLive(t: Tx, user: AuthUser, input: FinishInput, backup: string,
   });
   return { already: false, finalized: true, purged, backup, deleted: null, closedUsers, ...(ilk ? { ilkPersonel: ilk } : {}) };
 }
+
+// ─── GS1: patron deneme gününü siler ─────────────────────────────────────────
+
+/**
+ * Gerçek kullanım başladıktan sonra kafede deneme için açılıp kapatılmış tek bir günün silinmesi (sahibin isteği; K8,
+ * GS1). Yalnız patron, yalnız kapanmış gün ve yalnız gerçek olduğu kanıtlanmamış gün: Pavo'dan (simülatör dışı) mali fiş
+ * kesilmiş, Asil yönetim paneline gönderilmiş, online ya da paket platformu siparişi olan, başka güne bağlı ödemesi ya
+ * da açık hesap (veresiye) hareketi olan gün silinmez (nedeniyle). Silme geri alınamaz: route önce adlı yedek alır,
+ * sonra tek işlemde "Geçişi tamamla"nın silmesiyle aynı yol (`purgeDays`: adisyon, ödeme, fiş, kasa hareketi, vardiya
+ * sayımı, gün; gönderilmemiş panel kaydı; AsilPOS Uzaktan'da o tarih boşaltılır). Denetim kaydı ve gün öncesi kayıtları
+ * (eski denetim satırları) kalır. Z numarası boşluk bırakır, yeniden kullanılmaz
+ */
+export interface DayDeleteCheck {
+  dayId: string;
+  date: string;
+  zNo: number;
+  /** Silinemiyorsa nedeni */
+  block: string | null;
+  orders: number;
+  payments: number;
+  cashMovements: number;
+}
+
+function dayDeleteBlock(t: Tx | DB, day: typeof schema.businessDays.$inferSelect): string | null {
+  if (!day.closedAt) return 'Açık gün silinmez: önce gün sonunu alın';
+  const O = schema.orders;
+  const orderIds = t.select({ id: O.id }).from(O).where(eq(O.dayId, day.id));
+  const real = t
+    .select({ id: schema.fiscalReceipts.id })
+    .from(schema.fiscalReceipts)
+    .where(and(inArray(schema.fiscalReceipts.orderId, orderIds), ne(schema.fiscalReceipts.provider, 'simulator')))
+    .get();
+  if (real) return 'Bu günde yazarkasadan mali fiş kesilmiş: gerçek gün silinmez';
+  if (provenDayIds(t, [{ id: day.id, date: day.date, trainingDay: day.trainingDay }]).has(day.id)) {
+    return 'Bu gün Asil yönetim paneline gönderilmiş: kasada silinmez (panelde silinmesi ayrıca gelecek)';
+  }
+  const online = t
+    .select({ id: O.id })
+    .from(O)
+    .where(and(eq(O.dayId, day.id), or(ne(O.source, 'pos'), eq(O.extPaid, true), isNotNull(O.platform))))
+    .get();
+  if (online) return 'Bu günde online ya da paket platformu siparişi var: müşterinin parası gerçek, gün silinmez';
+  const P = schema.payments;
+  const cross = t
+    .select({ id: P.id })
+    .from(P)
+    .where(or(and(inArray(P.orderId, orderIds), ne(P.dayId, day.id)), and(eq(P.dayId, day.id), sql`${P.orderId} not in (select ${O.id} from ${O} where ${O.dayId} = ${day.id})`)))
+    .get();
+  if (cross) return 'Bu günün adisyonlarından biri başka bir günde ödenmiş (ya da başka günün adisyonu bu gün ödenmiş): gün silinmez';
+  const L = schema.customerLedger;
+  const ledger = t
+    .select({ id: L.id })
+    .from(L)
+    .where(or(eq(L.dayId, day.id), inArray(L.orderId, orderIds)))
+    .get();
+  if (ledger) return 'Bu günde açık hesap (veresiye) hareketi var: müşteri bakiyesi bozulmasın diye gün silinmez';
+  return null;
+}
+
+const countWhere = (t: Tx | DB, table: typeof schema.orders | typeof schema.payments | typeof schema.cashMovements, dayId: string) =>
+  t.select({ n: sql<number>`count(*)` }).from(table).where(eq(table.dayId, dayId)).get()?.n ?? 0;
+
+export function dayDeleteCheck(t: Tx | DB, dayId: string): DayDeleteCheck {
+  const day = t.select().from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
+  if (!day) throw new HttpError(404, 'Gün bulunamadı', 'not_found');
+  return {
+    dayId: day.id,
+    date: day.date,
+    zNo: day.zNo,
+    block: dayDeleteBlock(t, day),
+    orders: countWhere(t, schema.orders, day.id),
+    payments: countWhere(t, schema.payments, day.id),
+    cashMovements: countWhere(t, schema.cashMovements, day.id),
+  };
+}
+
+/** Yalnız patron (kasadaki kişi; Uzaktan'ın patron kimliği değil) */
+export function assertCanDeleteDay(user: AuthUser) {
+  if (user.role !== 'patron' || user.id === 'uzaktan') throw new HttpError(403, 'Günü yalnız patron siler', 'patron_only');
+}
+
+export interface DayDeleteResult {
+  date: string;
+  zNo: number;
+  backup: string;
+  counts: PurgeCounts;
+}
+
+/**
+ * Silme (tek işlem). `confirmDate`: patronun onay penceresine yazdığı tarih (YYYY-AA-GG); günün tarihiyle aynı değilse hiçbir
+ * şey silinmez. Denetim işlemin içinde yeniden yapılır (yedek alınırken gün değişmiş olabilir). Yedek çağıran tarafından
+ * önce alınmıştır
+ */
+export function deleteTrialDay(user: AuthUser, input: { dayId: string; confirmDate: string }, backup: string): DayDeleteResult {
+  assertCanDeleteDay(user);
+  const fx = new Effects();
+  const result = tx((t): DayDeleteResult => {
+    const check = dayDeleteCheck(t, input.dayId);
+    if (input.confirmDate !== check.date) throw new HttpError(422, 'Yazdığınız tarih günün tarihiyle aynı değil: hiçbir şey silinmedi', 'confirm_mismatch');
+    if (check.block) throw conflict(check.block, 'day_not_deletable');
+    const day = t.select({ id: schema.businessDays.id, date: schema.businessDays.date, trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get()!;
+    const { counts } = purgeDays(t, [day], 0);
+    fx.audit(t, {
+      userId: user.id,
+      action: 'day.delete',
+      severity: 'alarm',
+      message: `${user.name} deneme gününü sildi: Z ${check.zNo} (${dateTr(check.date)}): ${counts.orders} adisyon, ${counts.payments} ödeme, ${counts.cashMovements} kasa hareketi; yedek ${backup}`,
+      data: { dayId: check.dayId, date: check.date, zNo: check.zNo, counts, backup },
+    });
+    return { date: check.date, zNo: check.zNo, backup, counts };
+  });
+  for (const topic of ['orders', 'tables', 'cash', 'sync'] as const) fx.emit({ topic, kind: 'day.deleted', byUserId: user.id });
+  fx.flush();
+  return result;
+}
