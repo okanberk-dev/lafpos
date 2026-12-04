@@ -100,11 +100,34 @@ export const useSelectedShop = () => useSyncExternalStore(subscribe, storedShop,
  */
 let switching = false;
 const isSwitching = () => switching;
-export function setShopSwitching(v: boolean) {
+/**
+ * Şube değişiminde yeni şubenin açılış verisi alınamadıysa (özeti düşmüş ya da süresi dolmuş şube, ağ hatası; U2): hangi
+ * seçimde ve ne zaman. Ekran kilitli kalmaz, önceki şubenin verisi de yeni adla görünmez: kabuk "Şubenin verisi alınamadı"
+ * ve "Yeniden dene" gösterir, şerit açık kalır; açılış verisi sonra gelirse (yeniden deneme ya da 5 dakikalık yoklama) kalkar
+ */
+export interface ShopSwitchFailure {
+  shop: string | null;
+  at: number;
+}
+let switchFailed: ShopSwitchFailure | null = null;
+/** Son geçişin hatası (yoksa null); ekran `useShopSwitchFailed` ile okur */
+export const failedSwitch = () => switchFailed;
+export function setShopSwitching(v: boolean, failed: ShopSwitchFailure | null = null) {
   switching = v;
+  switchFailed = v ? null : failed;
   for (const l of listeners) l();
 }
 export const useShopSwitching = () => useSyncExternalStore(subscribe, isSwitching, isSwitching);
+export const useShopSwitchFailed = () => useSyncExternalStore(subscribe, failedSwitch, failedSwitch);
+
+/**
+ * Hızlı geçişte yarış (U2): A → B → C art arda seçilince B'nin yarıda kesilen açılış isteği biter bitmez "Şube açılıyor"
+ * kalkıyordu; C'ninki gelene dek ekran A'nın verisini C'nin adıyla gösterirdi. Her geçiş bir sıra numarası alır, yalnız son
+ * geçişin isteği ekranı açar
+ */
+let switchSeq = 0;
+export const nextShopSwitch = () => ++switchSeq;
+export const isLatestShopSwitch = (seq: number) => seq === switchSeq;
 
 if (REMOTE) {
   setShopHeader(selected);
