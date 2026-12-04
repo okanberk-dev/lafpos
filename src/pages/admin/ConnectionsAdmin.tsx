@@ -489,7 +489,16 @@ export default function ConnectionsAdmin() {
       setPullUntil(Date.now() + 30_000);
     }
   };
-  const header = <PageHeader title="Bağlantı bilgileri" description="Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve gizli kodları" />;
+  // Site kartı yalnız siteye bağlı kasada (DS-2, Ş-E9): site adresi ya da anahtarı tanımlıysa görünür. Sitesiz kasada kart
+  // ve site sözü yok; site bağı gerekirse satır "Hazır satırları yapıştır" ile girilir (LAFFOGATO_URL), sonra kart kendiliğinden gelir
+  const site = !d || !!d.groups.find((g) => g.id === 'site')?.fields.some((f) => f.set);
+  const groups = site ? CONN_GROUPS : CONN_GROUPS.filter((g) => g.id !== 'site');
+  const header = (
+    <PageHeader
+      title="Bağlantı bilgileri"
+      description={site ? 'Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve gizli kodları' : 'Asil yönetim paneli, AsilPOS Uzaktan, Token ve paket platformlarının adresleri ve gizli kodları'}
+    />
+  );
 
   if (!d)
     return (
@@ -528,7 +537,7 @@ export default function ConnectionsAdmin() {
       {d.kurulum && <KurulumCard k={d.kurulum} />}
       {editable && <PasteCard onSaved={onSaved} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        {CONN_GROUPS.map((g) => (
+        {groups.map((g) => (
           <GroupCard
             key={g.id}
             group={g}

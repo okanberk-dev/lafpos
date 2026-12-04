@@ -138,6 +138,18 @@ export async function runSitesiz(browser) {
         await settle(page);
         for (const line of (await cekmece.innerText()).split('\n')) if (YASAK.test(line)) bulunan.push(`Araçlar: "${line.trim().slice(0, 120)}"`);
         await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-araclar.png') });
+        // Roller ve Bağlantı bilgileri: genel tarama yerine hedefli bakılır ("İndirim uygulama" yetkisi, Token ve Getir'in
+        // "Uygulama kimliği" alanları sitenin sözü değil). Bağlantı yetkisinin adı ve site kartı site bağına göre
+        await page.goto(server.base + '/yonetim/roller', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.locator('main').first().getByText('Asil yönetim paneli bağlantısı').first().waitFor({ timeout: 8000 });
+        if (/Site ve Asil yönetim paneli bağlantısı/.test(await page.locator('main').first().innerText())) bulunan.push('/yonetim/roller: site yetki adı görünüyor');
+        await page.goto(server.base + '/yonetim/baglanti-bilgileri', { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('heading', { name: 'Asil yönetim paneli', exact: true }).first().waitFor({ timeout: 8000 });
+        if (await page.getByRole('heading', { name: 'Site', exact: true }).count()) bulunan.push('/yonetim/baglanti-bilgileri: Site kartı görünüyor');
+        for (const line of (await page.locator('main').first().innerText()).split('\n')) if (/(^|[^\p{L}])(site|laffogato)/iu.test(line)) bulunan.push(`/yonetim/baglanti-bilgileri: "${line.trim().slice(0, 120)}"`);
+        await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-baglanti-bilgileri.png') });
       } finally {
         await context.close();
       }
