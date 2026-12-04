@@ -1055,7 +1055,9 @@ ekleme): sunucunun 500'leri (`app.onError`; yöntem ve yol, sorgusuz), sürecin 
 redleri (`uncaughtExceptionMonitor`: yalnız izler, çökme ve bekçinin yeniden başlatması aynen) ve ekranların bildirdikleri
 (`POST /api/hata`, oturumsuz, ≤ 8 KB, 10 dakikada en çok 30 kayıt; ekranda `src/lib/hata-kaydi.ts`, aynı ileti dakikada
 bir, sayfa açılışında en çok 10; Uzaktan'da ve demoda yok). Aynı hata 10 dakika içinde birleşir (`sayi`), en çok 500 satır
-tutulur. İleti, yer ve yığın kırpılır; adresteki anahtar türü sorgu değerleri, `Bearer` belirteci ve 32 karakterden uzun
-belirteç dizileri maskelenir; istek gövdesi hiç yazılmaz. Kayıt yazılamazsa sessizce geçer. Görmek: Yönetim › Hata kaydı
+tutulur. İleti, yer ve yığın kırpılır; adresteki anahtar türü sorgu değerleri ve kullanıcı:parola, `Bearer`/`Basic`
+belirteci, 32 karakterden uzun belirteç dizileri, e-posta, telefon ve kart numarasına benzeyen rakam dizileri ve veritabanı
+hatasının parametreleri (`params: …`; müşteri adı, telefon, adres taşıyabilir) maskelenir, yığında yalnız `at …` satırları
+kalır; istek gövdesi hiç yazılmaz. Kayıt yazılamazsa sessizce geçer. Görmek: Yönetim › Hata kaydı
 (ayar yetkisi; `GET /api/admin/hata-kaydi`, son 100), "Kopyala" düz metin verir. Bekçinin `logs\sunucu.log`'u aynen sürer.
 

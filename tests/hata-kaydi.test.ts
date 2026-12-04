@@ -35,6 +35,23 @@ describe('hata kaydı', () => {
     expect(m).not.toContain('A'.repeat(40));
   });
 
+  it('maskeler: e-posta, telefon, kart numarası, adresteki parola ve anahtar adlı sorgular; sürüm, tarih, IP ve yığın satırı kalır', () => {
+    const m = lib.maskele('kart 4111 1111 1111 1111 tel +90 (532) 123-45-67 ve 0532 123 45 67. e-posta ayse.yilmaz@ornek.com.tr https://kul:gizli1@x.test/a?apiKey=abc9&access_token=def9&b=1');
+    for (const x of ['4111', '123-45-67', '123 45 67', 'ayse.yilmaz', 'ornek.com', 'gizli1', 'abc9', 'def9']) expect(m).not.toContain(x);
+    expect(m).toContain('b=1');
+    const kalir = 'AsilPOS 0.24.0 · 2026-12-04 10:15 · 192.168.1.50:9100 · at a (app.js:12:345) · render@http://192.168.1.50:3000/assets/a.js:1:2';
+    expect(lib.maskele(kalir)).toBe(kalir);
+  });
+
+  it('veritabanı hatasının parametreleri (müşteri adı, telefon) ne iletiye ne yığına yazılır', () => {
+    const e = new Error('Failed query: insert into "customers" ("name", "phone") values (?, ?)\nparams: Ayşe Yılmaz,05321234567\nikinci satır');
+    lib.sunucuHatasi('POST', '/api/customers', e);
+    const [s] = satirlar();
+    expect(s!.ileti).toContain('insert into "customers"');
+    expect(s!.ayrinti).toMatch(/^at /);
+    expect(JSON.stringify(s)).not.toMatch(/Ayşe|0532|ikinci satır/);
+  });
+
   it('aynı hata 10 dakika içinde birleşir; farklı yer ayrı satır; ileti kırpılır', () => {
     const t0 = 1_765_000_000_000;
     expect(lib.hataKaydet({ kaynak: 'sunucu', ileti: 'Error: patladı', yer: 'GET /api/x', at: t0 })).toBe(true);

@@ -7,8 +7,9 @@ import { db, schema } from '../db/client';
  * `error_log` tablosuna yazılır. Destek ve sahip Yönetim › Hata kaydı'nda görür.
  *
  * Kurallar: kayıt hiçbir zaman hata fırlatmaz (yazılamazsa sessizce geçer: satış ve gün sonu bu yoldan etkilenmez);
- * istek gövdesi, PIN, anahtar ve kişisel veri yazılmaz; ileti, yer ve yığın kırpılır, uzun gizli görünen değerler ve
- * adresteki anahtar türü sorgu değerleri maskelenir. Aynı hata (kaynak + ileti + yer) 10 dakika içinde yeniden gelirse yeni
+ * istek gövdesi, PIN, anahtar ve kişisel veri yazılmaz; ileti, yer ve yığın kırpılır, uzun gizli görünen değerler,
+ * adresteki anahtar türü sorgu değerleri, veritabanı hatasının parametreleri, e-posta, telefon ve kart numarasına
+ * benzeyen diziler maskelenir (`maskele`). Aynı hata (kaynak + ileti + yer) 10 dakika içinde yeniden gelirse yeni
  * satır açılmaz, sayısı artar. En çok `HATA_KAYDI_EN_COK` satır tutulur.
  */
 
@@ -26,11 +27,28 @@ const EKRAN_PENCERE_MS = 10 * 60_000;
 const EKRAN_EN_COK = 30;
 let ekranPencere = { bas: 0, sayi: 0 };
 
-/** Gizli görünen değerleri maskeler: adresteki anahtar türü sorgu değerleri ve 32 karakterden uzun belirteç dizileri */
+/** E-posta (yığındaki "işlev@http://…" satırı tutulmaz: alan adında nokta ister) */
+const EPOSTA = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}/g;
+/**
+ * Telefon ve kart numarasına benzeyen dizi: 10-19 rakam, aralarında boşluk, tire ya da parantez olabilir (0532 123 45 67,
+ * +90 (532) 123-45-67, 4111 1111 1111 1111). Sürüm, IP, tarih ve yığındaki satır:sütun tutulmaz (nokta ve iki nokta böler)
+ */
+const RAKAM_DIZISI = /(?<!\w|\d[.:])\+?\(?\d(?:[ ()-]{0,2}\d){9,18}(?!\w|[.:]\d)/g;
+
+/**
+ * Gizli ve kişisel görünen değerleri maskeler (kayıt destekle paylaşılır): veritabanı hatasının parametreleri (Drizzle
+ * "Failed query: … params: …": müşteri adı, telefon, adres, not taşıyabilir), adresteki anahtar türü sorgu değerleri ve
+ * kullanıcı:parola, `Bearer`/`Basic` belirteci, e-posta, telefon ve kart numarasına benzeyen rakam dizileri ve 32
+ * karakterden uzun belirteç dizileri
+ */
 export function maskele(metin: string): string {
   return metin
-    .replace(/([?&](?:token|secret|key|sig|signature|imza|parola|password|pin|anahtar|kod)=)[^&\s#"']*/gi, '$1…')
-    .replace(/\b(Bearer)\s+[^\s"']+/gi, '$1 …')
+    .replace(/\bparams:[\s\S]*/gi, 'params: …')
+    .replace(/([?&][\w.-]{0,40}(?:token|secret|key|sig|signature|imza|parola|password|pass|pin|anahtar|kod|auth)[\w.-]{0,40}=)[^&\s#"']*/gi, '$1…')
+    .replace(/\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@:]{1,256}:[^\s/@]{1,256}@/gi, '$1…@')
+    .replace(/\b(Bearer|Basic)\s+[^\s"']+/gi, '$1 …')
+    .replace(EPOSTA, '…@…')
+    .replace(RAKAM_DIZISI, '…')
     .replace(/[A-Za-z0-9+/_=-]{32,}/g, '…');
 }
 
@@ -41,12 +59,15 @@ const kirp = (v: unknown, n: number): string | null => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
-/** Yığının ilk satırları (ilk satır iletiyi tekrarlar: atılır) */
+/**
+ * Yığının ilk satırları. Node ve Chromium yığınında yalnız "at …" satırları: baştaki ileti (çok satırlı olabilir, ör.
+ * veritabanı hatasının parametre satırı) atılır, ileti zaten ayrı alanda. Safari ve Firefox yığını yalnız satırlardan oluşur
+ */
 function yiginOf(stack: unknown): string | null {
   if (typeof stack !== 'string') return null;
   const satirlar = stack.split('\n').map((s) => s.trim()).filter(Boolean);
-  const govde = satirlar[0] && !satirlar[0].startsWith('at ') ? satirlar.slice(1) : satirlar;
-  return kirp(govde.slice(0, AYRINTI_SATIR).join('\n'), AYRINTI_EN_UZUN);
+  const v8 = satirlar.filter((s) => s.startsWith('at '));
+  return kirp((v8.length ? v8 : satirlar).slice(0, AYRINTI_SATIR).join('\n'), AYRINTI_EN_UZUN);
 }
 
 export interface HataGirdisi {
