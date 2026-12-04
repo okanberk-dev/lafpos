@@ -747,6 +747,26 @@ describe('güncelleme: gün sonunda ve açılışta hemen (KAPANIŞTA-GÜNCELLE)
     expect(t.exits).toEqual([75]);
   });
 
+  it('gün sonu isteği zamanlayıcıyla aynı anda gelse de tek kurulum (aynı yük iki kez kurulmaz)', async () => {
+    const t = await setup({ dayOpen: true });
+    t.updater.start();
+    await t.updater.check();
+    t.opts.dayOpen = false;
+    // Banka gün sonu bitince süren 15 sn zamanlayıcısı ile gün sonunun isteği aynı anda
+    await Promise.all([t.updater.tryInstall(), t.updater.dayClosed(), t.updater.tryInstall()]);
+    expect(t.events).toEqual(['durdur', 'deneme']);
+    expect(t.exits).toEqual([75]);
+  });
+
+  it('gün sonu isteği durum dosyasına yazılır (sonIstek): pencere denetimin bitmesini bekler', async () => {
+    const t = await setup({ dayOpen: true, channelBuild: BUILD_OLD });
+    t.updater.start();
+    await t.updater.dayClosed();
+    const s = t.status();
+    expect(s.sonIstek).toEqual(expect.any(String));
+    expect(Date.parse(s.sonKontrol)).toBeGreaterThanOrEqual(Date.parse(s.sonIstek));
+  });
+
   it('gün sonu: indirilmiş sürüm yoksa kanala hemen sorar, indirip kurar', async () => {
     const t = await setup({ dayOpen: false });
     t.updater.start();

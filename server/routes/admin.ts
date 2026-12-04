@@ -1625,13 +1625,15 @@ adminRoutes.get('/guncelleme/teklif', (c) => {
 /**
  * Gün sonu penceresinin güncelleme iletisi (KAPANIŞTA-GÜNCELLE; lib/surum.ts kapanisGuncellemesi): gün kapanınca bekleyen
  * sürüm kuruluyor mu ("bilgisayarı kapatmayın"), bitti mi ("kapatabilirsiniz"). `since`: gün sonunun anı (son 30 dakika;
- * dışındaysa şimdi). Bu bilgisayardaki dosyadan okunur, dışarıya istek gitmez. Gün kapatan ya da ayar yetkisi olan görür
+ * eskisi 30 dakika öncesi sayılır). Bu bilgisayardaki dosyadan okunur, dışarıya istek gitmez. Gün kapatan ya da ayar yetkisi olan görür
  */
 adminRoutes.get('/guncelleme/kapanis', (c) => {
   if (!canDecideUpdate(c.get('user'))) throw new HttpError(403, 'Bu işlem için yetkiniz yok', 'forbidden');
   const now = Date.now();
   const raw = Number(c.req.query('since'));
-  const since = Number.isFinite(raw) && raw <= now && raw >= now - 30 * 60_000 ? raw : now;
+  // Gelecekteki an şimdiye, 30 dakikadan eskisi 30 dakika öncesine çekilir (eskiyse "kapatmayın" denmez: denetim ve kurulum
+  // pencereleri dolmuştur)
+  const since = Number.isFinite(raw) ? Math.max(now - 30 * 60_000, Math.min(raw, now)) : now;
   return c.json(kapanisGuncellemesi({ status: readUpdateStatus(), canRequest: underBekci(), since, now, istekBekliyor: !!pendingUpdateRequest(), eodSuruyor: pavoEodRunning() }));
 });
 

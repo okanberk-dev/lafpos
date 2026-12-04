@@ -611,7 +611,9 @@ Kasa yeni sürümü kendisi alır; sahibin anahtar ya da ayar girmesi gerekmez.
   değildir: Merkez'in hedefi, sabitleme ve menü kipi geçerli, otomatik güncelleme kapalıyken yok sayılır. Gün sonu
   penceresinin alt satırı (`GET /api/admin/guncelleme/kapanis?since=`, `kasa.gun` ya da `ayar.yonet`): "Yeni sürüm var
   mı bakılıyor; bilgisayarı kapatmayın" → "Güncelleme kuruluyor, bilgisayarı kapatmayın (1–2 dk)" → "Güncelleme
-  kuruldu. Kapatabilirsiniz" (kurulacak sürüm yoksa "Kapatabilirsiniz"; kurulamadıysa eski sürüm çalışıyor der). Kurulum
+  kuruldu. Kapatabilirsiniz" (kurulacak sürüm yoksa "Kapatabilirsiniz"; kurulamadıysa eski sürüm çalışıyor ve sonraki
+  açılışta yeniden denenir der, sormayı sürdürür: güncelleyici 3 dk sonra yeniden denerse yeniden "kuruluyor"). Bekçi isteği
+  alınca durum dosyasına anını yazar (`sonIstek`): pencere kanala sorulana dek bekler. Otomatik gün sonu da aynı isteği yazar. Kurulum
   sırasında sunucu kapalıyken son ileti kalır; pencere açıkken sayfa kendiliğinden yenilenmez, "Bitti"den sonra yeni
   sürüme geçer. Windows kurulumu değilse eski not ("10 dakika açık bırakın"). 60 sn'de açılmayan sürüme dönüş aynen
   geçerli. **Açılışta:** gün kapalıysa ilk denetim 2 dk beklenmez (`firstCheck`): kasa gün sonundan hemen sonra

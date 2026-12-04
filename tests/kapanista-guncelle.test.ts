@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { GUN_SONU_ISTEGI, KAPANIS_DENETIM_MS, KAPANIS_KURULUM_MS, kapanisGuncellemesi, pendingUpdateRequest, requestUpdateAfterDayClose, type UpdateStatus } from '../server/lib/surum';
+import { GUN_SONU_ISTEGI, KAPANIS_DENETIM_MS, KAPANIS_ISTEK_MS, KAPANIS_KURULUM_MS, kapanisGuncellemesi, pendingUpdateRequest, requestUpdateAfterDayClose, type UpdateStatus } from '../server/lib/surum';
 import { kapanisMetni } from '../shared/kapanis-guncellemesi';
 
 /**
@@ -77,8 +77,27 @@ describe('kapanışta güncelleme: pencerenin aşaması', () => {
     expect(asama(durum({}), { istek: true })).toBe('denetleniyor');
     expect(asama(durum({ sonKontrol: iso(T0 - 60_000) }))).toBe('denetleniyor');
     expect(asama(durum({ sonKontrol: iso(T0 + 5_000) }))).toBe('yok');
-    // Bekçi isteği hiç almadıysa (çalışmıyor) sonsuza dek beklenmez
+    // Bekçi isteği hiç almadıysa (çalışmıyor) sonsuza dek beklenmez; banka gün sonu ve istek beklemesi kadar beklenir
+    expect(asama(durum({}), { now: T0 + 4 * 60_000 })).toBe('denetleniyor');
     expect(asama(durum({}), { now: T0 + KAPANIS_DENETIM_MS + 1 })).toBe('yok');
+  });
+
+  it('bekçi isteği aldıysa (sonIstek) kanala sorulana dek denetleniyor; banka gün sonu uzasa da erken "kapatabilirsiniz" denmez', () => {
+    // Banka gün sonu 3 dk sürdü, istek sonra yazıldı ve alındı; kanala henüz sorulmadı
+    const istek = T0 + 200_000;
+    expect(asama(durum({ sonIstek: iso(istek) }), { now: istek + 5_000 })).toBe('denetleniyor');
+    expect(asama(durum({ sonIstek: iso(istek), sonKontrol: iso(istek + 3_000) }), { now: istek + 5_000 })).toBe('yok');
+    expect(asama(durum({ sonIstek: iso(istek) }), { now: istek + KAPANIS_ISTEK_MS + 1 })).toBe('yok');
+    // Gün sonundan önceki istek sayılmaz
+    expect(asama(durum({ sonIstek: iso(T0 - 1_000), sonKontrol: iso(T0 + 2_000) }))).toBe('yok');
+  });
+
+  it('30 dakikadan eski gün sonu 30 dakika öncesi sayılır: "kapatmayın" takılı kalmaz', () => {
+    const admin = read('server/routes/admin.ts');
+    expect(admin).toContain('const since = Number.isFinite(raw) ? Math.max(now - 30 * 60_000, Math.min(raw, now)) : now;');
+    const now = T0 + 30 * 60_000;
+    expect(kapanisGuncellemesi({ status: durum({}), canRequest: true, since: T0, now, istekBekliyor: false, eodSuruyor: false }).asama).toBe('yok');
+    expect(kapanisGuncellemesi({ status: durum({ durum: 'bekliyor', yeni: YENI }), canRequest: true, since: T0, now, istekBekliyor: false, eodSuruyor: false }).asama).toBe('yok');
   });
 
   it('indiriliyor, kuruluyor ve indirilmiş (gün kapalı) iken kuruluyor; en çok 10 dakika', () => {
@@ -102,7 +121,7 @@ describe('kapanışta güncelleme: gün sonu penceresi', () => {
     expect(kapanisMetni('kuruluyor', YENI).metin).toBe('Güncelleme kuruluyor (AsilPOS 0.25.2), bilgisayarı kapatmayın (1–2 dk)');
     expect(kapanisMetni('bitti').metin).toMatch(/Kapatabilirsiniz$/);
     expect(kapanisMetni('yok').metin).toBe('Kapatabilirsiniz');
-    expect(kapanisMetni('hata').metin).toMatch(/eski sürüm çalışıyor\. Kapatabilirsiniz$/);
+    expect(kapanisMetni('hata').metin).toMatch(/eski sürüm çalışıyor\. Kapatabilirsiniz, sonraki açılışta yeniden denenir$/);
     expect(kapanisMetni('denetleniyor').metin).toMatch(/kapatmayın/);
     // Güncelleyicisi olmayan kurulumda eski not
     expect(kapanisMetni('desteklenmiyor').metin).toBe('Bilgisayarı 10 dakika açık bırakın; güncellemeler kurulur');

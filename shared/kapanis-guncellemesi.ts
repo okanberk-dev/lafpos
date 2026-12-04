@@ -24,11 +24,12 @@ export function kapanisMetni(asama: KapanisAsamasi | null, yeni: KapanisGuncelle
     case 'denetleniyor':
       return { ton: 'bekle', metin: 'Yeni sürüm var mı bakılıyor; bilgisayarı kapatmayın' };
     case 'kuruluyor':
+      // İndirme de bu adıma sayılır (sahibin istediği tek ileti; indirme kafenin internetine göre biraz uzayabilir)
       return { ton: 'kur', metin: `Güncelleme kuruluyor${yeni ? ` (AsilPOS ${yeni.surum})` : ''}, bilgisayarı kapatmayın (1–2 dk)` };
     case 'bitti':
       return { ton: 'tamam', metin: 'Güncelleme kuruldu. Kapatabilirsiniz' };
     case 'hata':
-      return { ton: 'hata', metin: 'Güncelleme kurulamadı; eski sürüm çalışıyor. Kapatabilirsiniz' };
+      return { ton: 'hata', metin: 'Güncelleme şu an kurulamadı; eski sürüm çalışıyor. Kapatabilirsiniz, sonraki açılışta yeniden denenir' };
     case 'yok':
       return { ton: 'tamam', metin: 'Kapatabilirsiniz' };
     default:

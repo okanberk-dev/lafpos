@@ -23,9 +23,9 @@ export function KapanisGuncellemesi({ since }: { since: number }) {
     queryFn: () => get<Kapanis>(`/admin/guncelleme/kapanis?since=${encodeURIComponent(String(since))}`),
     enabled: allowed,
     retry: false,
-    // Kesin sonuçta (kuruldu, kurulamadı) durulur; "yok" da sorulmaya devam eder: kanala sorulduktan hemen sonra indirme
-    // başlayabilir
-    refetchInterval: (query) => (query.state.data?.asama === 'bitti' || query.state.data?.asama === 'hata' || query.state.data?.asama === 'desteklenmiyor' ? false : SORMA_MS),
+    // Yalnız kurulunca (ya da güncelleyici yoksa) durulur: "yok" ve "kurulamadı" da sorulmaya devam eder (güncelleyici
+    // indirme hatasında 3 dk sonra yeniden dener, pencere yeniden "kuruluyor" der)
+    refetchInterval: (query) => (query.state.data?.asama === 'bitti' || query.state.data?.asama === 'desteklenmiyor' ? false : SORMA_MS),
     refetchIntervalInBackground: true,
   });
   const { ton, metin } = kapanisMetni(allowed ? (q.data?.asama ?? null) : null, q.data?.yeni ?? null);

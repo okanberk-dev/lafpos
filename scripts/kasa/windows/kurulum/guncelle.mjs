@@ -896,6 +896,9 @@ export function createUpdater(deps) {
       return;
     }
     const asked = await askServer();
+    // Soru sürerken başka bir çağrı (gün sonu isteği, denetimin sonu, zamanlayıcı) kurulumu başlattı ya da yük düştü: ikinci
+    // kurulum başlamaz (aynı yükü iki kez kurmak app.eski'yi ve denemeyi bozardı)
+    if (busy || !ready) return;
     // Seçilen (sabitlenen) sürüm gün açıkken hiç kurulmaz (GERİ1): `force` yok sayılır, gün kapanınca kurulur
     const force = !!manual?.force && !ready.sabitli;
     // "Şimdi güncelle" gün açıkken de kurar ama satış ya da ödeme sürerken asla: kasa boşalana dek 5 sn'de bir yeniden
@@ -1216,8 +1219,9 @@ export function createUpdater(deps) {
     handles.check = null;
     if (busy) return;
     const asked = await askServer();
-    if (handles.check || busy) return;
-    const kalan = firstDeadline - now();
+    if (handles.check || busy || off()) return;
+    // Saat geri atlarsa (açılışta eşitleme) ilk denetim 2 dakikadan fazla gecikmez
+    const kalan = Math.min(firstDeadline - now(), FIRST_CHECK_MS);
     if (asked?.dayOpen === false || kalan <= 0) return check();
     if (asked?.dayOpen === true) {
       schedule('check', kalan, check);
@@ -1248,6 +1252,8 @@ export function createUpdater(deps) {
      */
     async dayClosed() {
       if (off()) return;
+      // İsteğin anı durum dosyasına (sonIstek): gün sonu penceresi denetimin bunun ardından bitmesini bekler
+      set({ type: 'istek', simdi: false, now: now() });
       if (handles.install) timers.clearTimeout(handles.install);
       handles.install = null;
       // Süren denetim (indirme) ya da kurulum varsa o bitince kurar (check sonunda tryInstall)

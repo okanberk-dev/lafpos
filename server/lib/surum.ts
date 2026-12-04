@@ -206,8 +206,12 @@ export function requestUpdateAfterDayClose(canRequest: boolean, dataDir = env.da
  * Gün sonu penceresindeki güncelleme iletisinin aşaması (KAPANIŞTA-GÜNCELLE; aşamalar shared/kapanis-guncellemesi.ts):
  * `since` gün sonunun anı. Saf: durum dosyası ve sunucunun o anki bilgisi verilir
  */
-/** Bekçi isteği alıp kanala bu süre içinde sormadıysa (çalışmıyor ya da eski sürüm) beklenmez */
-export const KAPANIS_DENETIM_MS = 3 * 60_000;
+/**
+ * Bekçi isteği alıp kanala bu süre içinde sormadıysa (çalışmıyor ya da eski sürüm) beklenmez: gün sonundan sayılır (banka
+ * gün sonu en çok 3 dk, istek 2 dk bekler); bekçi isteği aldıysa (sonIstek) ondan sonra 3 dk
+ */
+export const KAPANIS_DENETIM_MS = 6 * 60_000;
+export const KAPANIS_ISTEK_MS = 3 * 60_000;
 /** İndirilmiş sürümün kurulması en çok bu kadar beklenir (banka gün sonu en çok 3 dk, kurulum 1-2 dk) */
 export const KAPANIS_KURULUM_MS = 10 * 60_000;
 export function kapanisGuncellemesi(i: { status: UpdateStatus | null; canRequest: boolean; since: number; now: number; istekBekliyor: boolean; eodSuruyor: boolean }): KapanisGuncellemesi {
@@ -220,8 +224,16 @@ export function kapanisGuncellemesi(i: { status: UpdateStatus | null; canRequest
   // İndirilmiş ve gün kapalı: hemen kurulur (banka gün sonu sürüyorsa o bitince). Bekçi kurmadıysa (çalışmıyor) sonsuza dek
   // "kapatmayın" denmez: kapatılırsa açılışta gün kapalıyken hemen kurulur (guncelle.mjs firstCheck)
   if (s.durum === 'bekliyor' && s.yeni && i.now - i.since < KAPANIS_KURULUM_MS) return { asama: 'kuruluyor', yeni: s.yeni };
+  // Kurulamadı (eski sürüm çalışıyor). Kesin değil: indirme ya da hazırlık hatasında güncelleyici 3 dk sonra yeniden dener,
+  // pencere sormayı sürdürür ve yeniden "kuruluyor" diyebilir; açılışta da gün kapalıyken yeniden denenir
   if ((s.durum === 'hata' || s.durum === 'geri-dondu') && t(s.sonHata?.at) >= i.since) return { asama: 'hata', yeni: null };
   if (i.eodSuruyor || i.istekBekliyor) return { asama: 'denetleniyor', yeni: null };
+  // Bekçi gün sonunun isteğini aldı: kanala sorulana dek (en çok 3 dk) denetleniyor
+  const istek = t(s.sonIstek);
+  if (istek >= i.since) {
+    if (t(s.sonKontrol) >= istek) return { asama: 'yok', yeni: null };
+    return { asama: i.now - istek < KAPANIS_ISTEK_MS ? 'denetleniyor' : 'yok', yeni: null };
+  }
   if (t(s.sonKontrol) >= i.since) return { asama: 'yok', yeni: null };
   return { asama: i.now - i.since < KAPANIS_DENETIM_MS ? 'denetleniyor' : 'yok', yeni: null };
 }
