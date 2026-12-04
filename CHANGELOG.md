@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.30.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Uzaktan yönetim'de "Asistan" kartı: raporları yazarak sorarsınız ("bugün ciro ne kadar?"). Asistan
+  ilgili ekranı açabilir; bir ürünü Tükendi yapmak ya da servis modunu değiştirmek isterseniz taslak hazırlar, siz
+  "Uygula"ya basınca kasaya gider. Asistan hiçbir şeyi kendisi değiştirmez. Asistan anahtarı girilip Erişim'den açılınca
+  çalışır; şimdilik yalnız yazılı.
+
 ## 0.29.1 (4 Aralık 2026)
 
 - Telefonda ekranların üstündeki büyük sayılar (Masalar'da dolu masa, hesap istendi, açık hesap) satırı eşit dolduruyor.
