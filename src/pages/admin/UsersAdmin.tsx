@@ -2,13 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ALL_PERMISSIONS, effectivePermissions, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, type RoleMatrix, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, effectivePermissions, type Permission, PERMISSION_GROUPS, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, type RoleMatrix, ROLES } from '@shared/permissions';
 import { fmtDateTime } from '@shared/time';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Label, NumberInput, Select, Toggle } from '@/components/ui/Field';
 import { Avatar, ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch, post } from '@/lib/api';
+import { useSiteBagli } from '@/lib/boot';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { useFinePointer } from '@/lib/hooks';
@@ -286,6 +287,7 @@ function UserDrawer({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const site = useSiteBagli();
   const [d, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '' } : { name: '', role: 'garson', color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '' });
   const fine = useFinePointer();
   const [saving, setSaving] = useState(false);
@@ -440,7 +442,7 @@ function UserDrawer({
                 return (
                   <label key={p} className={cn('flex min-h-11 items-center gap-3 border-t border-[var(--admin-divider)] px-3 py-2 text-sm', isMe ? 'opacity-70' : 'cursor-pointer transition-colors hover:bg-hover')}>
                     <input type="checkbox" checked={on} disabled={isMe} onChange={() => toggle(p)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-                    <span className="min-w-0 flex-1">{PERMISSIONS[p]}</span>
+                    <span className="min-w-0 flex-1">{permissionLabel(p, site)}</span>
                     {source && <Badge tone={source.tone}>{source.text}</Badge>}
                   </label>
                 );

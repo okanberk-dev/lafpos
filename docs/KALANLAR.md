@@ -168,9 +168,10 @@ Son güncelleme: 3 Aralık 2026.
   Masa planı QR adımı QR'ın görünmediğini dener. **Bilinçli kararlar:** sitenin seçenek grupları (süt, şurup, shot) da
   tohumla kalkar (panel kipinde siteye bağlı kalem onları bulamazsa seçeneksiz açılır; grup kasada açılır); gizli "Karaoke
   odası" ürünü kalktığından sitesiz kasada gizli hizmet ürünü yokken masa odaya çevrilmez. **Kalan:** kasanın marka işareti
-  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); Yönetim › Roller'deki
-  "Site ve Asil yönetim paneli bağlantısı" yetki adı ve Bağlantı bilgileri ekranının site alanları sitesiz kasada da
-  görünür (taranmıyor); satış yapmış sitesiz kasanın site ürünleri DS-3.
+  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); satış yapmış sitesiz
+  kasanın site ürünleri DS-3. (4 Aralık: Roller, Personel, Uzaktan › Roller ve yetkili onayında bağlantı yetkisinin adı
+  sitesiz kasada "Asil yönetim paneli bağlantısı"; Bağlantı bilgileri'nde Site kartı yalnız site alanı tanımlıyken; e2e
+  `e2e/sitesiz.mjs` hedefli bakar, test `tests/sitesiz-adlar.test.ts`.)
   Geri alma: squash geri alınır (kurulmuş sitesiz kasa menüsüz kalır, menü panelden gelir; siteli kasada iz yok).
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun

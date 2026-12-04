@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.20.2 (4 Aralık 2026)
+
+- Siteye bağlı olmayan kasada Roller ve yetkiler, Personel ve AsilPOS Uzaktan › Roller'de bağlantı yetkisinin adı artık
+  "Asil yönetim paneli bağlantısı" yazıyor (sitesiz kasada site sözü geçmiyor). Bağlantı bilgileri'nde Site kartı yalnız
+  site adresi ya da anahtarı tanımlıyken görünür. Tuzla ve Marina siteye bağlı olduğu için onlarda hiçbir şey değişmez.
+
 ## 0.20.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
