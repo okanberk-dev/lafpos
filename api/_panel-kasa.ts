@@ -16,7 +16,12 @@
  * (`x-laf-timestamp`, `x-laf-signature: v1=`; yöntem, yol, sorgu ve gövdenin özeti imzada, ±5 dakika). Sıra: yöntem (405),
  * anahtar (503), gövde boyu (413), imza (kasanın anahtarıyla imzalıysa 403, hiçbiri tutmazsa 401), gövde (400).
  */
-import { requestUpdateNow, kurulumOku, type MerkezDeps, panelKurulumlari, sabitKaldir } from './_merkez.js';
+import { createHash } from 'node:crypto';
+import { etkinSabit, kurulumOku, type MerkezDeps, panelKurulumlari, requestUpdateNowFor, sabitKaldir } from './_merkez.js';
+import { panelGecmisi } from './_kontrol.js';
+import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { licenseState } from '../shared/lisans.js';
+import { surumAdi } from '../shared/surum-donusu.js';
 import { kafeAnahtarDegerleri } from './_kafe.js';
 import { panelAnahtarlari, PANEL_ANAHTARI_ENV } from './_menu-isareti.js';
 import type { SurumListesi } from '../shared/surum-donusu.js';
@@ -28,6 +33,9 @@ export type PanelKasaIslemi = (typeof PANEL_KASA_ISLEMLERI)[number];
 /** Uzaktan'ın Geçmiş'inde ve kasada işlemi yapanın adı */
 export const PANEL_KIM = 'Asil yönetim paneli';
 const MIN_KEY = 32;
+/** İşlem isteğinin imzası tek kullanımlık (imzanın ±5 dakikalık penceresinden uzun): yakalanan istek yeniden oynatılmaz */
+const IMZA_OMRU_S = 600;
+const imzaKey = (imza: string) => `${REDIS_ONEKI}panel-kasa:imza:${createHash('sha256').update(imza).digest('hex').slice(0, 32)}`;
 
 export interface PanelKasaDeps {
   redis: MerkezDeps['redis'];
@@ -68,7 +76,7 @@ export async function panelKasa(req: Request, url: URL, deps: PanelKasaDeps): Pr
     return fail(400, 'Gövde okunamadı', 'bad_body');
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail(400, 'Gövde okunamadı', 'bad_body');
-  const o = raw as { islem?: unknown; kurulum?: unknown; build?: unknown };
+  const o = raw as { islem?: unknown; kurulum?: unknown; build?: unknown; at?: unknown };
   const islem = (PANEL_KASA_ISLEMLERI as readonly unknown[]).includes(o.islem) ? (o.islem as PanelKasaIslemi) : null;
   if (!islem) return fail(400, 'İşlem anlaşılamadı', 'bad_body');
   const now = (deps.now ?? Date.now)();
@@ -77,27 +85,47 @@ export async function panelKasa(req: Request, url: URL, deps: PanelKasaDeps): Pr
     const [liste, surumler] = await Promise.all([panelKurulumlari(deps, now), deps.surumListesi?.().catch(() => null) ?? null]);
     return json({
       ok: true,
-      ...liste,
+      enYeni: liste.enYeni,
+      // `sube`: şube kodunun küçük harflisi (Merkez kodu büyük harfle ve en çok 12 karakter tutar; panel şube kimliğiyle bunu eşler)
+      kurulumlar: liste.kurulumlar.map((k) => ({ ...k, sube: k.kod ? k.kod.toLowerCase() : null })),
       surumler: (surumler?.surumler ?? []).slice(0, 10).map((s) => ({ build: s.build, surum: s.surum, tarih: s.tarih, not: s.not })),
     });
   }
 
+  // İşlemlerde imza tek kullanımlık (liste salt okunur): ±5 dakikalık pencerede yakalanan istek yeniden oynatılamaz
+  const imza = req.headers.get('x-laf-signature') ?? '';
+  if ((await deps.redis('SET', imzaKey(imza), '1', 'NX', 'EX', IMZA_OMRU_S)) !== 'OK') return fail(409, 'Bu istek zaten işlendi', 'replay');
+
   const kurulum = typeof o.kurulum === 'string' ? o.kurulum : '';
   const inst = await kurulumOku(deps, kurulum);
   if (!inst) return fail(404, 'Kurulum bulunamadı', 'not_found');
-  if (inst.lisans.durum !== 'aktif') return fail(409, 'Lisansı aktif olmayan kasada işlem yapılmaz (AsilPOS Merkez’de lisans)', 'license_inactive');
+  // Lisans kaydı aktif ve süresi geçmemiş (Merkez'in satırındaki durumla aynı hesap)
+  const lisans = licenseState(inst.lisans, { installedAt: inst.createdAt, now, confirmedAt: inst.lastSeen });
+  if (inst.lisans.durum !== 'aktif' || lisans.state !== 'aktif') return fail(409, 'Lisansı aktif olmayan kasada işlem yapılmaz (AsilPOS Merkez’de lisans)', 'license_inactive');
+  const gecmis = (ozet: string, durum: 'uygulandi' | 'reddedildi', mesaj: string | null) =>
+    panelGecmisi(deps.redis, inst.id, { ozet, kim: PANEL_KIM, durum, mesaj, at: now }).catch(() => console.error('[panel-kasa] geçmiş yazılamadı'));
 
   if (islem === 'simdi-guncelle') {
     const release = await deps.fetchRelease();
-    const sonuc = await requestUpdateNow(deps.redis, inst.id, now, release);
-    if (sonuc == null) return fail(404, 'Kurulum bulunamadı', 'not_found');
-    console.info(`[panel-kasa] simdi-guncelle kurulum=${inst.id} sonuc=${sonuc}`);
-    return json({ ok: true, sonuc, build: release?.build ?? null, surum: release?.version ?? null });
+    const r = await requestUpdateNowFor(deps.redis, inst.id, now, release, null);
+    if (r == null) return fail(404, 'Kurulum bulunamadı', 'not_found');
+    // Hedef: kasa sabitse sabitlenen sürüm, değilse kanalın sonu
+    const s = etkinSabit(inst);
+    const hedef = s ? { build: s.build, surum: s.surum } : { build: release?.build ?? null, surum: release?.version ?? null };
+    const mesaj = r.sonuc === 'istendi' ? `Güncelleme istendi${hedef.surum ? ` (${hedef.surum})` : ''}; kasa gün kapalıyken kurar` : r.sonuc === 'guncel' ? 'Kasa zaten en güncel sürümde' : (r.not ?? 'Gönderilmedi');
+    await gecmis('Şimdi güncelle', r.sonuc === 'istendi' || r.sonuc === 'guncel' ? 'uygulandi' : 'reddedildi', mesaj);
+    console.info(`[panel-kasa] simdi-guncelle kurulum=${inst.id} sonuc=${r.sonuc}`);
+    return json({ ok: true, sonuc: r.sonuc, not: r.not, build: hedef.build, surum: hedef.surum });
   }
 
   if (islem === 'sabit-kaldir') {
-    console.info(`[panel-kasa] sabit-kaldir kurulum=${inst.id}`);
-    return sabitKaldir(deps, inst.id, now);
+    // İsteğe bağlı `at`: panelin gördüğü sabitlemenin anı; arada başka bir sabitleme konduysa o kaldırılmaz
+    const s = etkinSabit(inst);
+    if (o.at !== undefined && s && o.at !== s.at) return fail(409, 'Sabitleme değişti: listeyi yenileyip yeniden deneyin', 'pin_changed');
+    const res = await sabitKaldir(deps, inst.id, now);
+    if (res.ok && s) await gecmis(`Sabitlemeyi kaldır: ${surumAdi(s)}`, 'uygulandi', 'Kasa olağan güncellemeye döner');
+    console.info(`[panel-kasa] sabit-kaldir kurulum=${inst.id} status=${res.status}`);
+    return res;
   }
 
   // sabitle: kanalın listesindeki derleme; denetimlerin hepsi Uzaktan'ın komut yolunda (api/_kontrol.ts komutEkle) ve kasada
