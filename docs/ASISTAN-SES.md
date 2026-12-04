@@ -12,7 +12,7 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
 
 ## Sahibe kısaca
 
-- Asistan **anahtar girilince açılır.** Vercel'de (lafpos projesi) aşağıdaki beş değer girilmeden asistan kapalıdır ve
+- Asistan **anahtar girilince açılır.** Vercel'de (`lafpos` projesi) aşağıdaki beş değer girilmeden asistan kapalıdır ve
   hiçbir şeyi etkilemez: Uzaktan'ın bugünkü bütün ekranları ve uçları aynen çalışır.
 - Değerler girildikten sonra Uzaktan yönetim › **Erişim** › **Asistan** kartında: aç/kapat, deneme modu (yalnız siz
   kullanırsınız; birden çok şubede isteğe bağlı tek şube), kişi başı günlük görüşme sınırı. Kart her değişken için yalnız
