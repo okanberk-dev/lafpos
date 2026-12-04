@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
-import { chooseShop, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
+import { chooseShop, isLatestShopSwitch, nextShopSwitch, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
 
 /** Kabuğun ilk başlığı (index.html); tek şubede ve kasada değişmez */
 const BASE_TITLE = typeof document === 'undefined' ? 'AsilPOS' : document.title;
@@ -28,9 +28,18 @@ export function useChooseShop() {
       if (id === storedShop()) return;
       chooseShop(id);
       // Açılış verisi sıfırlanmaz (kabuk ve useBoot onsuz çizilemez): yeni şubeninki gelene dek ekran "Şube açılıyor"
+      const seq = nextShopSwitch();
+      const started = Date.now();
       setShopSwitching(true);
       void qc.resetQueries({ predicate: (q) => !shopIndependent(q.queryKey) && q.queryKey[0] !== 'bootstrap' });
-      void qc.refetchQueries({ queryKey: ['bootstrap'] }).finally(() => setShopSwitching(false));
+      void qc.refetchQueries({ queryKey: ['bootstrap'] }).finally(() => {
+        // Arada başka şube seçildiyse ekranı o geçiş açar (yarıda kesilen isteğin sonu değil)
+        if (!isLatestShopSwitch(seq)) return;
+        // Yeni şubenin açılış verisi gelmediyse eski şubeninki yeni adla görünmesin: kabuk hata ve "Yeniden dene" gösterir
+        const st = qc.getQueryState(['bootstrap']);
+        const failed = !!st && st.errorUpdatedAt >= started && st.dataUpdatedAt < started;
+        setShopSwitching(false, failed ? { shop: id, at: started } : null);
+      });
     },
     [qc],
   );

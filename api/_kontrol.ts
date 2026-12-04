@@ -486,7 +486,7 @@ async function hedefKasa(deps: KontrolDeps, govdeHedefi: unknown): Promise<strin
   const acik = hedef ?? secilen;
   if (acik) return acik;
   const kurulumlar = ((await deps.dukkanlar?.()) ?? []).filter((id) => KURULUM_RE.test(id));
-  if (kurulumlar.length > 1) return fail(409, 'Birden çok şubenin kasası bağlı: işlemin hangi şubeye gideceğini seçin', 'hedef_gerekli');
+  if (kurulumlar.length > 1) return fail(409, 'Birden çok şubenin kasası bağlı: sayfayı yenileyin, sonra üstteki şeritten işlemin gideceği şubeyi seçin', 'hedef_gerekli');
   return deps.dukkan();
 }
 

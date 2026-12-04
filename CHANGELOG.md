@@ -11,6 +11,22 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   kimin girdiğini söyler. Kasa en geç 10 dakikada alır; kasanın güncellenmesi gerekmez. Asil yönetim panelinde o şube için
   girilmiş bilgi varsa kasada o geçer; platform kendiliğinden açılmaz, kasada Paket platformları'ndan açılır.
 
+## 0.21.1 (4 Aralık 2026)
+
+- AsilPOS Uzaktan'da şube değiştirirken: şubenin verisi alınamazsa ekran "Şube açılıyor"da kalmıyor ve önceki şubenin
+  bilgileri yeni şubenin adıyla görünmüyor; "Şubenin verisi alınamadı" ve "Yeniden dene" çıkıyor, şube şeridi açık
+  kalıyor. Şubeler arasında hızlı geçişte ekran yalnız son seçilen şubenin verisiyle açılıyor. Kasası yeniden kurulan
+  şube "Tümü"de iki kez sayılmıyor (eski kurulumun son rakamları toplamda yok, satırında "Eski kurulum" yazar). Eski
+  açık kalmış bir sekmeden işlem gönderilince ileti sayfayı yenilemeyi söylüyor.
+
+## 0.21.0 (4 Aralık 2026)
+
+- Kasa › Geçmiş günler'de patron, kafede deneme için açılıp kapatılmış bir günü "Deneme gününü sil" ile silebiliyor. Onay
+  penceresi neyin silineceğini yazar ve geri alınamayacağını söyler; patron günün tarihini yazarak onaylar. Silmeden önce
+  kasa yedek alır, işlem denetim kaydına patronun adıyla yazılır; gün raporlardan, Geçmiş günler'den ve AsilPOS
+  Uzaktan'dan kalkar. Yazarkasadan mali fiş kesilmiş, Asil yönetim paneline gönderilmiş, online siparişi, başka güne
+  bağlı ödemesi ya da açık hesap hareketi olan gün silinmez; pencere nedenini yazar.
+
 ## 0.20.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
