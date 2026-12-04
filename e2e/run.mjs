@@ -4,8 +4,9 @@
  * 1. Tarama: her rol, izinli her ekranı telefon (390 ve 320 px, dokunmatik), tablet (768 px dikey, 1024 px yatay,
  *    dokunmatik), bilgisayar (1280 px), dokunmatik kasa bilgisayarı (1366 × 768; Windows ölçeği %125 iken 1093 × 614)
  *    ve yatay telefon (844 × 390) boyutunda, patronun ekranlarını ayrıca koyu temada açar (lib.mjs SWEEP_VIEWPORTS).
- *    Konsol ve sayfa hatası, 4xx/5xx istek, yatay taşma, okunmayan yazı, kırpılan ya da ulaşılamayan düğme ve
- *    dokunmatik ekranda 44 px'ten küçük hedef arar; her ekranın görüntüsünü e2e/out/ altına kaydeder.
+ *    Konsol ve sayfa hatası, 4xx/5xx istek, yatay taşma, okunmayan yazı, kırpılan ya da ulaşılamayan düğme,
+ *    dokunmatik ekranda 44 px'ten küçük hedef ve erişilebilirlik sorunu (adsız denetim, etiketsiz alan, klavyeyle
+ *    ulaşılamayan rol, alt metni olmayan görsel, adsız pencere; bilgisayarda klavye odağının görünürlüğü) arar; her ekranın görüntüsünü e2e/out/ altına kaydeder.
  * 2. Akışlar: e2e/flows.mjs (telefonda sipariş, ödeme, yönetimde düzenleme).
  * 3. Tarayıcı demosu: e2e/demo.mjs (dist/web/demo; tarama, PIN'siz akışlar, iki sekme).
  * 4. İnternet kesintisi: e2e/internet.mjs (sahte lafmaliyet ucu kapalıyken satış ve gün sonu, rozet, dönüşte tam bir kez).
@@ -31,7 +32,7 @@ import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
 import { runReceipts } from './fis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
-import { apiClient, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
+import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -832,6 +833,10 @@ async function sweep(server, api, seed, browser) {
           if (small.length) (strictTargets ? problems : warnings).push(...small.map((s) => `${where}: küçük hedef ${s}`).slice(0, strictTargets ? 0 : 50));
           if (small.length && strictTargets) problems.push(`44 px altı ${small.length} hedef: ${small.slice(0, 6).join(', ')}`);
         }
+        // Erişilebilirlik (E1): adsız denetim, etiketsiz alan, klavyeyle ulaşılamayan rol, alt metni olmayan görsel; klavye
+        // odağının görünürlüğü yalnız bilgisayarda (fareli ve klavyeli ekran), ekran başına bir kez
+        for (const s of await a11yIssues(page)) problems.push(`erişilebilirlik: ${s}`);
+        if (viewport === 'bilgisayar') for (const s of await focusIssues(page)) problems.push(`klavye: ${s}`);
         await page.screenshot({ path: join(outDir, `${viewport}-${role}-${slug(route)}${extra ? `-${extra.name}` : ''}.png`) });
         pages++;
         for (const p of problems) if (!extra?.allow?.test(p)) failures.push(`${where}: ${p}`);

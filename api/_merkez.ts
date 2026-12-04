@@ -441,6 +441,47 @@ async function gerideBildir(deps: MerkezDeps, id: string, i: Install, release: R
   await deps.notify!({ kind: 'guncelleme', title: 'Kasa eski sürümde', body, at: now, shop: i.ad, dukkan: id });
 }
 
+/** Bütün kurulumlar (kurulum ve nabız birleşik), ada göre: Merkez'in listesi ve panelin Yönetim konsolu (O1) */
+async function kurulumSatirlari(deps: Pick<MerkezDeps, 'redis'>): Promise<Install[]> {
+  const ids = ((await deps.redis('SMEMBERS', SET_KEY)) as string[] | null) ?? [];
+  const rows: Install[] = [];
+  for (let i = 0; i < ids.length; i += LIST_CHUNK) {
+    const part = ids.slice(i, i + LIST_CHUNK);
+    const raws = ((await deps.redis('MGET', ...part.flatMap((id) => [installKey(id), statusKey(id)]))) as (string | null)[] | null) ?? [];
+    part.forEach((_, j) => {
+      const row = merged(raws[j * 2], raws[j * 2 + 1]);
+      if (row) rows.push(row);
+    });
+  }
+  rows.sort((a, b) => (a.ad ?? '￿').localeCompare(b.ad ?? '￿', 'tr') || a.createdAt - b.createdAt);
+  return rows;
+}
+
+/** Panelin Yönetim konsolu (O1, api/_panel-kasa.ts): Merkez'in listesiyle aynı satırlar (anahtar yok) ve kanalın son sürümü */
+export async function panelKurulumlari(deps: Pick<MerkezDeps, 'redis' | 'fetchRelease'>, now: number) {
+  const release = await deps.fetchRelease();
+  return { kurulumlar: (await kurulumSatirlari(deps)).map((i) => installView(i, release, now)), enYeni: release };
+}
+
+/** Tek kurulum (kurulum ve nabız birleşik); kimlik geçersizse ya da yoksa null */
+export const kurulumOku = (deps: Pick<MerkezDeps, 'redis'>, id: string): Promise<Install | null> => (ID_RE.test(id) ? readInstall(deps, id) : Promise.resolve(null));
+
+/**
+ * Sürüm sabitlemesini kaldır (GERİ1): Merkez hedefi yeniden olağan yoldan (otomatikte kanalın sonu) verir; yanıtta
+ * kaldırılan sabitlemenin anı kasaya gider, sabitlemeyi bilen kasa kendisindekini de kaldırır. Önceki sürüme dönülen
+ * eski kasa sabitlemeyi bilmez: onu yalnız Merkez'in hedefi tutuyordu, kaldırınca olağan güncellemeyle yeni sürüme çıkar.
+ * Merkez'in sahibi ve panelin Yönetim konsolu (O1) aynı yoldan
+ */
+export async function sabitKaldir(deps: Pick<MerkezDeps, 'redis' | 'fetchRelease'>, id: string, now: number): Promise<Response> {
+  const inst = await kurulumOku(deps, id);
+  if (!inst) return fail(404, 'Kurulum bulunamadı', 'not_found');
+  const s = etkinSabit(inst);
+  if (!s) return fail(409, 'Bu kasanın sürümü sabit değil', 'not_pinned');
+  const next: Install = { ...inst, sabitKaldirildi: s.at };
+  await writeInstall(deps, next);
+  return json({ ok: true, kurulum: installView(next, await deps.fetchRelease(), now) });
+}
+
 export async function merkez(req: Request, url: URL, path: string, deps: MerkezDeps): Promise<Response> {
   const now = (deps.now ?? Date.now)();
 
@@ -606,17 +647,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     if (deps.demo) return json({ kurulumlar: demoInstalls(release, now), enYeni: release, demo: true });
     const denied = await gate(deps);
     if (denied) return denied;
-    const ids = ((await deps.redis('SMEMBERS', SET_KEY)) as string[] | null) ?? [];
-    const rows: Install[] = [];
-    for (let i = 0; i < ids.length; i += LIST_CHUNK) {
-      const part = ids.slice(i, i + LIST_CHUNK);
-      const raws = ((await deps.redis('MGET', ...part.flatMap((id) => [installKey(id), statusKey(id)]))) as (string | null)[] | null) ?? [];
-      part.forEach((_, j) => {
-        const row = merged(raws[j * 2], raws[j * 2 + 1]);
-        if (row) rows.push(row);
-      });
-    }
-    rows.sort((a, b) => (a.ad ?? '￿').localeCompare(b.ad ?? '￿', 'tr') || a.createdAt - b.createdAt);
+    const rows = await kurulumSatirlari(deps);
     return json({ kurulumlar: rows.map((i) => installView(i, release, now)), enYeni: release });
   }
 
@@ -643,19 +674,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       return json({ ok: true });
     }
 
-    // Sürüm sabitlemesini kaldır (GERİ1): Merkez hedefi yeniden olağan yoldan (otomatikte kanalın sonu) verir; yanıtta
-    // kaldırılan sabitlemenin anı kasaya gider, sabitlemeyi bilen kasa kendisindekini de kaldırır. Önceki sürüme dönülen
-    // eski kasa sabitlemeyi bilmez: onu yalnız Merkez'in hedefi tutuyordu, kaldırınca olağan güncellemeyle yeni sürüme çıkar
-    if (path === 'merkez/sabit-kaldir') {
-      const id = String(body.id ?? '');
-      const inst = ID_RE.test(id) ? await readInstall(deps, id) : null;
-      if (!inst) return fail(404, 'Kurulum bulunamadı', 'not_found');
-      const s = etkinSabit(inst);
-      if (!s) return fail(409, 'Bu kasanın sürümü sabit değil', 'not_pinned');
-      const next: Install = { ...inst, sabitKaldirildi: s.at };
-      await writeInstall(deps, next);
-      return json({ ok: true, kurulum: installView(next, await deps.fetchRelease(), now) });
-    }
+    if (path === 'merkez/sabit-kaldir') return sabitKaldir(deps, String(body.id ?? ''), now);
 
     // Geçmiş ciro (shared/gecmis.ts): dükkânın AsilPOS'tan önceki kasa programında kalan günleri. Bulutta ayrı anahtarda
     // durur, kasaya gitmez; boş liste kaydı siler. Uzaktan'ın kıyasları ve raporları o günleri de görür

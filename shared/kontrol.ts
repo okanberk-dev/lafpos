@@ -332,8 +332,9 @@ export type GecmisDurumu = 'bekliyor' | SonucDurumu | 'iptal';
  * Geçmiş satırının türü: kasaya giden komutlar ve bulutun kendi yaptığı işlem. `fiyat.panel` (K5-a): Uzaktan › Menü'den
  * Asil yönetim paneline yazılan fiyat; kasaya komut değildir, kuyruğa girmez (eski arayüz türü tanımasa da özeti yazar)
  */
-export type GecmisTuru = KomutTuru | 'fiyat.panel';
-export const GECMIS_TUR_ETIKET: Record<GecmisTuru, string> = { ...KOMUT_ETIKET, 'fiyat.panel': 'Fiyat (Asil yönetim panelinde)' };
+export type GecmisTuru = KomutTuru | 'fiyat.panel' | 'kasa.panel';
+/** `kasa.panel` (O1): Asil yönetim panelinin Yönetim konsolundan "Şimdi güncelle" ve "Sabitlemeyi kaldır" (bulutta yapılır) */
+export const GECMIS_TUR_ETIKET: Record<GecmisTuru, string> = { ...KOMUT_ETIKET, 'fiyat.panel': 'Fiyat (Asil yönetim panelinde)', 'kasa.panel': 'Kasa güncellemesi (Asil yönetim panelinden)' };
 
 export interface KontrolGecmisi {
   id: string;

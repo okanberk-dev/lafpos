@@ -81,7 +81,7 @@ describe('uç: yalnız sahip, değer dönmez', () => {
     const d = deps(redis, { vercelde: (key, sube) => sube === 'TUZLA' && key === 'TRENDYOL_SUPPLIER_ID' });
     const ilk = (await (await cagir(d, 'GET')).json()) as PaketAnahtarYaniti;
     expect(ilk.sube).toBe('TUZLA');
-    expect(ilk.gruplar.map((g) => g.id)).toEqual(['trendyol', 'yemeksepeti']);
+    expect(ilk.gruplar.map((g) => g.id)).toEqual(['trendyol', 'yemeksepeti', 'getir']);
     const alan = (y: PaketAnahtarYaniti, key: string) => y.gruplar.flatMap((g) => g.alanlar).find((a) => a.key === key)!;
     expect(alan(ilk, 'TRENDYOL_SUPPLIER_ID')).toMatchObject({ vercel: true, uzaktan: null, gizli: false });
     expect(alan(ilk, 'TRENDYOL_API_KEY')).toMatchObject({ vercel: false, uzaktan: null, gizli: true });
