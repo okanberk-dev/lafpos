@@ -10,6 +10,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Adisyondaki hızlı işlem düğmelerinin simgeleri hizalı: iki satıra inen "Hesap yazdır" artık öbürlerinden yukarıda durmuyor.
 - Kasa ekranında açılış nakdinin yanındaki "Düzelt" kalem simgesiyle düğme olduğu belli.
 
+## 0.30.0 (4 Aralık 2026)
+
+- Kasada yeni "Mal girişi" (Yönetim › Menü): faturasız gelen malı malzeme ve miktarıyla seçip Asil yönetim panelinin
+  stoğuna yazabilirsiniz; tutar girilmez. İnternet yoksa giriş kasada bekler ve bağlantı gelince kendiliğinden gönderilir,
+  iki kez yazılmaz. Faturası panele gelen şubede ekran uyarır. Yalnız stok yetkisi olanlar görür; panele bağlı olmayan
+  kasada ekran yoktur.
+
 ## 0.29.0 (4 Aralık 2026)
 
 - Getir Yemek anahtarları da Asil yönetim panelinden ve AsilPOS Uzaktan'dan (telefondan) girilebilir. Panelden

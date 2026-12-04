@@ -65,7 +65,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   const home = useHomePath();
   const boot = useBoot();
   // Uzaktan görünümde yalnız uzakta açılan bölümler (Raporlar); kasada site bağı yoksa bölüm adları site sözü geçmeden
-  const sections = visibleSections(can, REMOTE || !!boot.integrations.laffogatoUrl).filter((s) => !REMOTE || REMOTE_PATHS.includes(s.to));
+  const sections = visibleSections(can, REMOTE || !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush).filter((s) => !REMOTE || REMOTE_PATHS.includes(s.to));
   const atIndex = location.pathname === '/yonetim' || location.pathname === '/yonetim/';
   const strip = useRail<HTMLDivElement>(location.pathname);
 

@@ -25,6 +25,7 @@ const ConnectionsAdmin = lazy(() => import('./ConnectionsAdmin'));
 const AuditAdmin = lazy(() => import('./AuditAdmin'));
 const HataKaydiAdmin = lazy(() => import('./HataKaydiAdmin'));
 const DisplayAdmin = lazy(() => import('./DisplayAdmin'));
+const MalGirisiAdmin = lazy(() => import('./MalGirisiAdmin'));
 
 const PAGES: Record<string, ReactNode> = {
   genel: <OverviewAdmin />,
@@ -32,6 +33,7 @@ const PAGES: Record<string, ReactNode> = {
   secenekler: <OptionsAdmin />,
   'masa-plani': <FloorAdmin />,
   'musteri-ekrani': <DisplayAdmin />,
+  'mal-girisi': <MalGirisiAdmin />,
   personel: <UsersAdmin />,
   roller: <RolesAdmin />,
   odeme: <PaymentsAdmin />,
@@ -45,7 +47,10 @@ const PAGES: Record<string, ReactNode> = {
   'hata-kaydi': <HataKaydiAdmin />,
 };
 
-/** Bölümün izni yoksa yönetim listesine döner (asıl denetim sunucuda) */
+/**
+ * Bölümün izni yoksa yönetim listesine döner (asıl denetim sunucuda). Panelin bölümü (Mal girişi) panele bağlı olmayan
+ * kasada menülerde yoktur; adresle açılırsa sayfa kendisi "bağlı değil" der
+ */
 function SectionRoute({ sectionKey }: { sectionKey: string }) {
   const can = useCan();
   const section = ADMIN_SECTIONS.find((s) => s.key === sectionKey)!;
@@ -61,7 +66,7 @@ function AdminIndex() {
   const can = useCan();
   const wide = useMediaQuery('(min-width: 768px)');
   const boot = useBoot();
-  const sections = visibleSections(can, !!boot.integrations.laffogatoUrl);
+  const sections = visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush);
   if (!sections.length) return <Navigate to="/" replace />;
   if (wide) return <Navigate to={sections[0].to} replace />;
   return (

@@ -98,7 +98,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       out.push({ id: `ekran:${n.to}`, group: 'Ekranlar', label: n.title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
     }
     // Bölümün açıklaması satırda yazılmaz (dar satırda yarım kalırdı), aramada bulunur ("süt" Seçenekler'i bulur)
-    for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl)) {
+    for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush)) {
       if (out.some((e) => e.id === `ekran:${s.to}`)) continue;
       out.push({ id: `yonetim:${s.key}`, group: 'Yönetim', label: s.label, icon: <s.icon />, keywords: `${s.keywords ?? ''} ${s.desc}`, run: go(s.to) });
     }
