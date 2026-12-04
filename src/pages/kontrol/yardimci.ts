@@ -2,6 +2,7 @@ import {
   durumGecerli,
   type GecmisDurumu,
   GUN_SONU_OMRU_MS,
+  IKIZ_OTO_YALNIZ_SAHIP,
   KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
@@ -18,6 +19,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
+import { otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
@@ -613,7 +615,10 @@ export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tu
  * bekleyen bir ikiz isteği yokken. Uygulama ayrıca kuru çalıştırmadan sonra, uygulanacak satır varken ve kasada gün
  * kapalıyken (kasa yeniden denetler); geri alma yalnız geri alınabilir bir uygulama varken
  */
-export function ikizNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { dene: string | null; uygula: string | null; geri: string | null } | null {
+export function ikizNedeni(
+  p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] },
+  simdi: number,
+): { dene: string | null; uygula: string | null; geri: string | null; oto: string | null; otoIptal: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || !d.turler.includes('menu.ikiz') || !d.ikiz) return null;
   const dene =
@@ -627,7 +632,19 @@ export function ikizNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[]
     (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
     (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
   const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
-  return { dene, uygula, geri };
+  // İKİZ-OTO: kasa `oto` alanını göndermiyorsa (eski sürüm) bölüm hiç görünmez; onayı yalnız sahip verir, gün açıkken de
+  const oto = d.ikiz.oto;
+  const uygulanir = plan?.satirlar.filter((s) => s.durum === 'uygulanir').length ?? 0;
+  const otoN = !oto
+    ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor: Merkez’den güncelleme gönderin'
+    : (dene ??
+      (p.ben.rol !== 'sahip' ? IKIZ_OTO_YALNIZ_SAHIP : null) ??
+      (oto.onay ? 'Bekleyen bir onay var: değiştirmek için önce geri çekin' : null) ??
+      (!plan ? 'Önce kuru çalıştırın: liste görülmeden onay verilmez' : null) ??
+      (plan && uygulanir < plan.sayilar.uygulanir ? 'Listenin bir kısmı burada gösterilemedi: onay yalnız tam liste görülünce verilir (kasada liste kısalınca yeniden kuru çalıştırın)' : null) ??
+      (plan && !otoSecimi(plan.satirlar).secilen.length ? 'Kendiliğinden uygulanacak kesin satır yok' : null));
+  const otoIptal = !oto ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor' : (dene ?? (oto.onay ? null : 'Bekleyen bir onay yok'));
+  return { dene, uygula, geri, oto: otoN, otoIptal };
 }
 
 /**

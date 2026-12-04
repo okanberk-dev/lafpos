@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.25.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa › Yerel ikizler'de sahip bir kez "Gün kapalıyken kendiliğinden uygula" onayı verebilir: kasa,
+  gün sonundan hemen sonra ya da açılışta gün açılmadan önce listeyi yeniden çıkarır ve liste onaydakiyle aynıysa önce
+  yedek alıp yalnız adı birebir aynı, fiyatı ve KDV'si aynı, dikkat notu olmayan satırlarda yerel kopyayı gizler, siteli
+  kopyayı gösterir. Kasa gün sonundan hemen sonra kapatılsa da iş kaçmaz. Onay tek seferliktir; liste değişirse
+  uygulanmaz, sonuç ve uygulanan ürünler aynı kartta görünür, "Geri al" her zaman çalışır.
+
 ## 0.24.0 (4 Aralık 2026)
 
 - Kasada yeni "Hata kaydı" (Yönetim › Sistem): kasa programının ve ekranların beklenmeyen hataları tarih, yer ve kaç kez

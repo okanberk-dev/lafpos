@@ -21,6 +21,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
+import { ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
 import { siteLinked } from './sync/laffogato-link';
 import { onlineOrdersTick, siteMenuMarker } from './sync/laffogato-orders';
@@ -437,6 +438,11 @@ export function startJobs() {
     }, 5 * 60_000),
   );
   timers.push(setInterval(backupTick, 60 * 60_000));
+  // Yerel ikizlerin kendiliğinden uygulanması (İKİZ-OTO): kasa açılınca (gün açılmadan önce) ve dakikada bir; yalnız sahibin
+  // onayı varken ve gün kapalıyken iş yapar (yerel veritabanı, ağ isteği yok)
+  const ikizOto = () => void ikizOtoTiki().catch((e) => console.error('[ikiz] kendiliğinden uygulama', e instanceof Error ? e.message : e));
+  timers.push(setTimeout(ikizOto, 20_000));
+  timers.push(setInterval(ikizOto, 60_000));
   // Önceki sürüme dönüş (GERİ1): güncelleyicinin yapmadığı dönüş hemen kayda, Merkez onayını 30 dakikada almayan bekleme
   // bırakılır (internet yokken de). Yerel dosya ve veritabanı okuması; ağ isteği yok
   timers.push(
@@ -466,7 +472,11 @@ export function onJobEvent(e: LiveEvent) {
     }
     // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır; SONRA
     // panel `panel` istiyorsa ve engel yoksa kasa kendisi geçer (GEÇ-OTO; kip `site` iken hiçbir şey yapmaz, hata atmaz)
-    void onPanelMenuDayClosed().catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err));
+    // Yerel ikizlerin kendiliğinden uygulanması (İKİZ-OTO) panel menü işinden SONRA: ikisi aynı anda ürün yazmasın. Onay
+    // yoksa hiçbir şey yapmaz; Marina kasası gün sonundan birkaç dakika sonra kapatıldığı için an burada yakalanır
+    void onPanelMenuDayClosed()
+      .catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err))
+      .finally(() => void ikizOtoTiki().catch((err) => console.error('[ikiz] kendiliğinden uygulama', err instanceof Error ? err.message : err)));
   }
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)
