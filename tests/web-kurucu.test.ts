@@ -474,9 +474,11 @@ describe('siteden kurulum: İndir sayfası', () => {
  */
 describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir', () => {
   const K = 'scripts/kasa/windows/kurulum/';
-  const betik = read(`${K}kurulum-onarim.ps1`);
-  const nsi = read(`${K}asilpos.nsi`);
-  const web = read(`${K}web-kurucu.ps1`);
+  // CI'da .ps1 dosyaları CRLF'yle gelir (.gitattributes): karşılaştırma satır sonundan bağımsız
+  const lf = (t: string) => t.replace(/\r\n/g, '\n');
+  const betik = lf(read(`${K}kurulum-onarim.ps1`));
+  const nsi = lf(read(`${K}asilpos.nsi`));
+  const web = lf(read(`${K}web-kurucu.ps1`));
   const GOREV = 'AsilPOS Kurulum Onarimi';
 
   it('görevin adı ve kilit dört yerde aynı; betik Windows PowerShell 5.1 ile uyumlu', () => {
@@ -529,8 +531,8 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
     expect(kur).toContain('SetOverwrite try');
     // Geri alma yarım kaldıysa onarım görevi ve yan klasör kalır
     const geri = between(nsi, 'Function GeriAl', 'FunctionEnd');
-    expect(geri).toMatch(/\$\{AndIf\} \$R6 == 0\s+Call OnarimSil/);
-    expect(between(nsi, 'Function RollbackFiles', 'FunctionEnd')).toMatch(/\$\{AndIf\} \$\{FileExists\} "\$INSTDIR\\node\\node\.exe"\s+RMDir \/r "\$INSTDIR\\kurulum\.gecici"/);
+    expect(geri).toMatch(/\$\{If\} \$R5 == 0\s+\$\{AndIf\} \$R6 == 0\s+Call OnarimSil/);
+    expect(between(nsi, 'Function RollbackFiles', 'FunctionEnd')).toMatch(/\$\{If\} \$\{Errors\}\s+StrCpy \$R5 1\s+\$\{Else\}\s+RMDir \/r "\$INSTDIR\\kurulum\.gecici"/);
     expect(kur).toContain('<UserId>S-1-5-18</UserId>');
     expect(kur).toContain('<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>');
     expect(kur).toContain('-ExecutionPolicy Bypass -File "$INSTDIR\\kurulum-onarim.ps1"');
@@ -555,7 +557,7 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
     expect(basari).toContain('OnarimSil');
     const hata = between(web, "Adim 'AsilPOS sunucusu başlatılıyor'", 'Dur (');
     expect(hata.indexOf('OnarimSil', hata.indexOf('SunucuyuGeriAc'))).toBeGreaterThan(0);
-    const kaldir = read(`${K}web-kaldir.ps1`);
+    const kaldir = lf(read(`${K}web-kaldir.ps1`));
     expect(kaldir).toContain("'kurulum-onarim.ps1'");
   });
 

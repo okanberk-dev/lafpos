@@ -1268,7 +1268,8 @@ const f5c = await siteden({ ASILPOS_KUR_ONARIM_KALSIN: '1' });
 await sitedenTamam(f5c, 'onarım görevi kalan siteden kurulum', isaret);
 const onarimXml = spawnSync('schtasks', ['/Query', '/TN', ONARIM_GOREVI, '/XML'], { encoding: 'utf8' });
 if (onarimXml.status !== 0) fail(`kurulum onarım görevini kurmadı (schtasks /Query ${onarimXml.status})`);
-for (const parca of ['<BootTrigger>', '<LogonTrigger>', 'S-1-5-18', 'kurulum-onarim.ps1', '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>']) {
+// Görev Zamanlayıcı boş tetiği kısa biçimde verir (<BootTrigger />)
+for (const parca of ['<BootTrigger', '<LogonTrigger', 'S-1-5-18', 'kurulum-onarim.ps1', '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>']) {
   if (!onarimXml.stdout.includes(parca)) fail(`onarım görevinde ${parca} yok:\n${onarimXml.stdout}`);
 }
 if (!existsSync(ONARIM_BETIGI)) fail('kurulum onarım betiğini yazmadı');
