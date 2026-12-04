@@ -81,6 +81,117 @@ export interface IkizUrunu {
   porsiyon?: boolean;
   /** Bağlı seçenek gruplarının kimlikleri (sıralı, virgüllü; yoksa boş): iki kopyada farklıysa seçenekler ve ek fiyatlar değişir */
   secenekler?: string;
+  /**
+   * Bağlı etkin seçenek gruplarının içeriği (İKİZ-SEÇENEK, yalnız ekleme): iki kopyada da varsa karşılaştırma kimlikle değil
+   * içerikle yapılır (`secenekFarki`); siteli kopyanın grupları sitenin ortak gruplarıdır, yerel kopyanınki kasada açılmış
+   * başka gruplar: içerik aynıysa not çıkmaz
+   */
+  secenekIcerik?: IkizSecenekGrubu[];
+}
+
+/** Ürüne bağlı bir seçenek grubunun kimliksiz içeriği */
+export interface IkizSecenekGrubu {
+  ad: string;
+  /** single | multi | counter */
+  tur: string;
+  zorunlu: boolean;
+  enCok: number;
+  /**
+   * Etkin seçenekler, satıştaki sırayla. `tukendi` geçicidir, seçenekleri karşılaştırmaya girmez; yalnız seçim yapılmadan
+   * yazılan ücreti etkiler (isteğe bağlı grubun Tükendi varsayılanı yazılmaz)
+   */
+  ogeler: { ad: string; fiyat: number; varsayilan: boolean; enCok: number; tukendi?: boolean }[];
+}
+
+/**
+ * İki kopyanın seçeneklerinin farkı (İKİZ-SEÇENEK, 4 Aralık 2026). Gruplar ve seçenekler adla eşlenir (ikizAnahtari):
+ * - `ayni`: ad, tür, zorunluluk, en çok seçim, seçenekler, ek fiyatlar ve varsayılan aynı (yalnız kimlik farklı): zararsız,
+ *   not yok;
+ * - `gorunum`: kasiyerin gördüğü seçimler değişir ama alınan ücret değişmez (siteli kopyada fazladan seçenek ya da
+ *   ücretsiz seçeneği olan grup, siteli kopyada olmayan ücretsiz seçenek ya da grup, ücretsiz grubun kuralı ya da
+ *   ücretsiz varsayılan farkı);
+ * - `para`: ücret değişebilir: yerelde ücretli bir seçenek siteli kopyada yok, aynı seçeneğin ek fiyatı farklı, ücretli
+ *   grubun kuralı (tür, en çok seçim, adet) farklı, zorunlu olan ücretli grupta ücretsiz seçenek yok, seçim yapılmadan
+ *   eklenince yazılan ücret farklı (kasa tek seçimlik her grubun varsayılanını yazar; isteğe bağlı grupta Tükendi
+ *   varsayılanı yazmaz: server/services/menu.ts `resolveOptions`) ya da bir yanda aynı adlı iki grup veya bir grupta aynı
+ *   adlı iki seçenek var (adla eşleme güvenilmez).
+ * `detay`: ücret farkları önce, kısa
+ */
+export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly IkizSecenekGrubu[], kaynak = 'siteli'): { tur: 'ayni' | 'gorunum' | 'para'; detay: string[] } {
+  const para: string[] = [];
+  const gorunum: string[] = [];
+  const kisa = (s: string) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
+  const ek = (k: number) => `+${(k / 100).toLocaleString('tr-TR')} ₺`;
+  const ucretli = (g: IkizSecenekGrubu) => g.ogeler.some((o) => o.fiyat > 0);
+  const ucretsizVar = (g: IkizSecenekGrubu) => g.ogeler.some((o) => o.fiyat === 0);
+  // Adla eşleme yalnız adlar tekken güvenilir: bir yanda aynı adlı iki grup ya da bir grupta aynı adlı iki seçenek varsa
+  // ücret farkı gizlenebilir (iki şurup grubu, "Yulaf" ile "yulaf"): elle bakılır
+  const tekrar = (l: readonly IkizSecenekGrubu[]) => {
+    const gk = l.map((g) => ikizAnahtari(g.ad));
+    if (new Set(gk).size !== gk.length) return 'aynı adlı iki seçenek grubu';
+    const g = l.find((x) => new Set(x.ogeler.map((o) => ikizAnahtari(o.ad))).size !== x.ogeler.length);
+    return g ? `${kisa(g.ad)} grubunda aynı adlı iki seçenek` : null;
+  };
+  const ty = tekrar(yerel);
+  const td = tekrar(dis);
+  if (ty || td) return { tur: 'para', detay: [ty ? `kasada ${ty}` : `${kaynak} kopyada ${td}`] };
+  // Seçim yapılmadan eklenen ürünün ücreti (satıştaki kural): tek seçimlik her grubun varsayılanı; isteğe bağlı grupta
+  // Tükendi varsayılan yazılmaz
+  const varsayilanUcret = (l: readonly IkizSecenekGrubu[]) =>
+    l.reduce((t, g) => {
+      if (g.tur !== 'single') return t;
+      const v = g.ogeler.find((o) => o.varsayilan);
+      return t + (v && !(v.tukendi && !g.zorunlu) ? v.fiyat : 0);
+    }, 0);
+  const vy = varsayilanUcret(yerel);
+  const vd = varsayilanUcret(dis);
+  if (vy !== vd) para.push(`seçim yapılmadan eklenince ek ücret kasada ${ek(vy)}, ${kaynak} kopyada ${ek(vd)}`);
+  const D = new Map(dis.map((g) => [ikizAnahtari(g.ad), g]));
+  const Y = new Set(yerel.map((g) => ikizAnahtari(g.ad)));
+  for (const g of yerel) {
+    const h = D.get(ikizAnahtari(g.ad));
+    if (!h) {
+      const ucretliler = g.ogeler.filter((o) => o.fiyat > 0);
+      if (ucretliler.length) para.push(`${kisa(g.ad)} (${ucretliler.slice(0, 2).map((o) => `${kisa(o.ad)} ${ek(o.fiyat)}`).join(', ')}) ${kaynak} kopyada yok`);
+      else gorunum.push(`${kisa(g.ad)} ${kaynak} kopyada yok`);
+      continue;
+    }
+    const grupUcretli = ucretli(g) || ucretli(h);
+    if (g.tur !== h.tur || g.enCok !== h.enCok) (grupUcretli ? para : gorunum).push(`${kisa(g.ad)} grubunun seçim kuralı farklı`);
+    // Zorunlu olan yanda ücretsiz seçenek yoksa o yanda her satışa ücret yazılır: iki yönde de ücret farkı
+    if (g.zorunlu !== h.zorunlu) ((h.zorunlu ? !ucretsizVar(h) : !ucretsizVar(g)) ? para : gorunum).push(`${kisa(g.ad)} ${h.zorunlu ? `${kaynak} kopyada zorunlu` : `${kaynak} kopyada isteğe bağlı`}`);
+    const ho = new Map(h.ogeler.map((o) => [ikizAnahtari(o.ad), o]));
+    const go = new Set(g.ogeler.map((o) => ikizAnahtari(o.ad)));
+    for (const o of g.ogeler) {
+      const x = ho.get(ikizAnahtari(o.ad));
+      if (!x) (o.fiyat > 0 ? para : gorunum).push(`${kisa(o.ad)}${o.fiyat > 0 ? ` (${ek(o.fiyat)})` : ''} ${kaynak} kopyada yok`);
+      else if (x.fiyat !== o.fiyat) para.push(`${kisa(o.ad)} kasada ${ek(o.fiyat)}, ${kaynak} kopyada ${ek(x.fiyat)}`);
+      else if (x.enCok !== o.enCok) (o.fiyat > 0 ? para : gorunum).push(`${kisa(o.ad)} en çok ${o.enCok} yerine ${x.enCok}`);
+      else if (x.varsayilan !== o.varsayilan) gorunum.push(`${kisa(g.ad)} varsayılanı farklı`);
+    }
+    const fazla = h.ogeler.filter((o) => !go.has(ikizAnahtari(o.ad)));
+    if (fazla.length) gorunum.push(`${kaynak} kopyada fazladan ${fazla.slice(0, 2).map((o) => kisa(o.ad)).join(', ')}${fazla.length > 2 ? ` ve ${fazla.length - 2} seçenek` : ''}`);
+  }
+  const fazlaGrup = dis.filter((g) => !Y.has(ikizAnahtari(g.ad)));
+  // Siteli kopyada fazladan zorunlu grup, ücretsiz seçeneği yoksa her satışa ücret ekler
+  const zorunluUcretli = fazlaGrup.filter((g) => g.zorunlu && !ucretsizVar(g));
+  if (zorunluUcretli.length) para.push(`${kaynak} kopyada zorunlu ücretli ${zorunluUcretli.slice(0, 2).map((g) => kisa(g.ad)).join(', ')}`);
+  const oteki = fazlaGrup.filter((g) => !zorunluUcretli.includes(g));
+  if (oteki.length) gorunum.push(`${kaynak} kopyada fazladan ${oteki.slice(0, 3).map((g) => kisa(g.ad)).join(', ')}${oteki.some((g) => g.zorunlu) ? ' (zorunlu seçim sorulur)' : ''}`);
+  if (para.length) return { tur: 'para', detay: [...para, ...gorunum] };
+  if (gorunum.length) return { tur: 'gorunum', detay: gorunum };
+  return { tur: 'ayni', detay: [] };
+}
+
+/** Uyarı metni: seçenek farkı (içerikle; iki kopyada da içerik yoksa eski kimlik karşılaştırması) */
+function secenekUyarisi(y: IkizUrunu, d: IkizUrunu, kaynak: string): string | null {
+  if (y.secenekIcerik && d.secenekIcerik) {
+    const f = secenekFarki(y.secenekIcerik, d.secenekIcerik, kaynak);
+    if (f.tur === 'ayni') return null;
+    const ozet = f.detay.slice(0, 2).join('; ') + (f.detay.length > 2 ? ` (+${f.detay.length - 2})` : '');
+    return f.tur === 'para' ? `Seçenekler farklı, ücret değişir: ${ozet}` : `Seçenekler farklı, ücret aynı: ${ozet}`;
+  }
+  return y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? 'Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir' : null;
 }
 
 export type IkizTuru =
@@ -279,7 +390,7 @@ export function ikizPlani(
       // Kasada bugün Tükendi ya da porsiyonla satılan yerel kopya: siteli kopya satışa açık görünür, sayaç taşınmaz
       ...(y.satista === false ? [`Yerel kopya bugün satışta değil (Tükendi): ${kaynak} kopya satışa açık görünür`] : []),
       ...(y.porsiyon ? [`Yerel kopyada porsiyon sayacı var: ${kaynak} kopyaya taşınmaz`] : []),
-      ...(y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? [`Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir`] : []),
+      ...[secenekUyarisi(y, d, kaynak)].filter((x): x is string => !!x),
       ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
     ];
     const adNotu = d.name !== y.name ? `; adı ekranda ve fişte “${d.name}” olur` : '';
@@ -380,7 +491,7 @@ export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly strin
           : haricler.has(ikizAnahtari(s.yerel)) || (s.ikiz != null && haricler.has(ikizAnahtari(s.ikiz)))
             ? 'Onayda hariç tutuldu'
             : s.uyari
-              ? 'Dikkat notu var (sipariş fişinin yeri, kategori ya da paket platformu): elle bakılmalı'
+              ? 'Dikkat notu var (sipariş fişinin yeri, kategori, seçenekler ya da paket platformu): elle bakılmalı'
               : /kdv farkl|happy hour|istasyon/i.test(s.not)
                 ? 'KDV, istasyon ya da happy hour notu var: elle bakılmalı'
                 : null;
