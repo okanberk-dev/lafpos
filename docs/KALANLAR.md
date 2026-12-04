@@ -879,10 +879,10 @@ PAVO_SERIAL=<cihazın seri numarası>
    dışarıda bırakır, ayrı bir bağımsız inceleme ister. Sıra: bulut uçları ve testleri → giriş ekranında ikinci adım →
    Hesabım kartı → Erişim'de rozet ve sıfırlama. Örnek: ladmin'in isteğe bağlı iki adımlı girişi (lafmaliyet#154).
 6. **Kurulumların kalanları (28 Kasım 2026):** (a) Kurulum dosyasının korumaları (kilit, daha yeni sürümü kurmama,
-   `.onInstFailed`, `-ge`): bitti (Main'de olanlar, sorusuz kurulum). (b) Yapılmadı: iki kurulum da sunucu görevini
-   kurulum süresince kapatır; tam o sırada elektrik kesilirse açılışta sunucu başlamaz, kurulum yeniden çalıştırılınca
-   düzelir. Öneri: görevi kapatmadan önce açılışta bir kez çalışan küçük bir onarım görevi (ana görevi açar, `app` yoksa
-   `app.eski`'yi geri koyar, kendini siler); kurulum sonunda silinir. `baslat.cmd`'ye dokunmaz. (c) Görev yokken durdurulan
+   `.onInstFailed`, `-ge`): bitti (Main'de olanlar, sorusuz kurulum). (b) Bitti (KK1, 0.25.1): iki kurulum da sunucu
+   görevini kapatmadan önce açılışta bir kez çalışan onarım görevini kurar (yarım yer değiştirmeyi geri alır, ana görevi
+   açar, kendini siler), kurulum sonunda siler; `baslat.cmd`'ye dokunmaz (`docs/05-KASA-BILGISAYARI.md` "Kurulum
+   onarımı"; Windows CI F5c). (c) Görev yokken durdurulan
    sunucu yarıda kalan kurulumdan sonra başlatıcıyla, kurulumu çalıştıran kullanıcı olarak açılır (SYSTEM değil);
    oturum kapanınca durur. Görev yokken çalışan sunucu kafede beklenmiyor.
 7. **Kasa açılışının kalanları (28 Kasım 2026):** (a) İnternet yokken sonraya bırakılan doğrulama, ilk gerçek gün

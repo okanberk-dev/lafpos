@@ -259,6 +259,7 @@ async function setup(
   const log: string[] = [];
   const events: string[] = [];
   const exits: number[] = [];
+  const scheduled: { fn: () => void; ms: number }[] = [];
   const spawnTrial = () => {
     const child: any = new EventEmitter();
     child.exitCode = null;
@@ -292,7 +293,14 @@ async function setup(
     exit: (code: number) => exits.push(code),
     manifestUrls: ['https://kanal.test/guncelleme/surum.json'],
     fetch: fetchImpl,
-    timers: { setTimeout: () => 0, clearTimeout: () => undefined },
+    // Zamanlayıcı kurulanı kaydeder, kendiliğinden çalıştırmaz (test `scheduled`dan elle çalıştırır)
+    timers: {
+      setTimeout: (fn: () => void, ms: number) => {
+        scheduled.push({ fn, ms });
+        return scheduled.length;
+      },
+      clearTimeout: () => undefined,
+    },
     platform: 'win32',
     nodeVersion: '24.22.3',
     execPath: process.execPath,
@@ -301,7 +309,7 @@ async function setup(
     spawnTrial,
   });
   const status = () => JSON.parse(readFileSync(join(home, 'guncelleme/durum.json'), 'utf8'));
-  return { updater, installDir, home, app, log, events, exits, requests, status, opts };
+  return { updater, installDir, home, app, log, events, exits, requests, status, opts, scheduled };
 }
 
 describe('güncelleme: deneme kanalı (Windows CI)', () => {
@@ -671,5 +679,123 @@ describe('güncelleme: menünün kaynağı (MO-51a)', () => {
     b.updater.start();
     await b.updater.check();
     expect(kurulu(b.app)).toBe(BUILD_NEW);
+  });
+});
+
+/**
+ * KAPANIŞTA-GÜNCELLE (4 Aralık 2026): Marina kasası gün sonundan 4 dk sonra kapatıldığı için hiç güncellenmedi (kurulum
+ * gün açıkken 5 dakikada bir soruyordu, açılışta ilk denetim 2 dakika sonraydı). Gün sonu alınınca bekleyen sürüm hemen
+ * kurulur; açılışta gün kapalıysa ilk denetim beklenmez. Gün açıkken davranış aynı
+ */
+describe('güncelleme: gün sonunda ve açılışta hemen (KAPANIŞTA-GÜNCELLE)', () => {
+  const sonZamanlanan = (t: { scheduled: { fn: () => void; ms: number }[] }) => t.scheduled.at(-1)!;
+  const kanalSoruldu = (t: { requests: string[] }) => t.requests.some((u) => u.endsWith('/surum.json'));
+
+  it('açılışta gün kapalıysa sunucu yanıt verir vermez denetler ve kurar (2 dakika beklemez)', async () => {
+    const { FIRST_POLL_MS } = await load('guncelle.mjs');
+    const t = await setup({ dayOpen: false });
+    t.updater.start();
+    expect(sonZamanlanan(t).ms).toBe(FIRST_POLL_MS);
+    expect(kanalSoruldu(t)).toBe(false);
+    await sonZamanlanan(t).fn();
+    expect(t.events).toEqual(['durdur', 'deneme']);
+    expect(t.exits).toEqual([75]);
+  });
+
+  it('açılışta gün açıksa ilk denetim bugünkü gibi 2 dakika sonra; sunucu henüz yanıt vermiyorsa 5 sn sonra yeniden sorar', async () => {
+    const { FIRST_CHECK_MS, FIRST_POLL_MS } = await load('guncelle.mjs');
+    const acik = await setup({ dayOpen: true });
+    acik.updater.start();
+    await sonZamanlanan(acik).fn();
+    expect(kanalSoruldu(acik)).toBe(false);
+    const sonraki = sonZamanlanan(acik);
+    expect(sonraki.ms).toBeGreaterThan(FIRST_CHECK_MS - 10_000);
+    expect(sonraki.ms).toBeLessThanOrEqual(FIRST_CHECK_MS);
+    await sonraki.fn();
+    expect(kanalSoruldu(acik)).toBe(true);
+    expect(acik.events).toEqual([]);
+    expect(acik.status()).toMatchObject({ durum: 'bekliyor', yeni: { build: BUILD_NEW } });
+
+    const kapali = await setup({ serverDown: true });
+    kapali.updater.start();
+    await sonZamanlanan(kapali).fn();
+    expect(kanalSoruldu(kapali)).toBe(false);
+    expect(sonZamanlanan(kapali).ms).toBe(FIRST_POLL_MS);
+    kapali.opts.serverDown = false;
+    kapali.opts.dayOpen = false;
+    await sonZamanlanan(kapali).fn();
+    expect(kapali.exits).toEqual([75]);
+  });
+
+  it('gün sonu: indirilmiş sürüm hemen kurulur; banka gün sonu sürerken 15 sn sonra yeniden sorulur', async () => {
+    const { EOD_POLL_MS } = await load('guncelle.mjs');
+    const t = await setup({ dayOpen: true });
+    t.updater.start();
+    await t.updater.check();
+    expect(t.status()).toMatchObject({ durum: 'bekliyor', yeni: { build: BUILD_NEW } });
+    t.opts.dayOpen = false;
+    t.opts.eod = true;
+    const indirme = t.requests.filter((u) => u.endsWith('.zip')).length;
+    await t.updater.dayClosed();
+    expect(t.events).toEqual([]);
+    expect(sonZamanlanan(t).ms).toBe(EOD_POLL_MS);
+    t.opts.eod = false;
+    await sonZamanlanan(t).fn();
+    // Yeniden indirilmez: indirilmiş yük kurulur
+    expect(t.requests.filter((u) => u.endsWith('.zip')).length).toBe(indirme);
+    expect(t.events).toEqual(['durdur', 'deneme']);
+    expect(t.exits).toEqual([75]);
+  });
+
+  it('gün sonu isteği zamanlayıcıyla aynı anda gelse de tek kurulum (aynı yük iki kez kurulmaz)', async () => {
+    const t = await setup({ dayOpen: true });
+    t.updater.start();
+    await t.updater.check();
+    t.opts.dayOpen = false;
+    // Banka gün sonu bitince süren 15 sn zamanlayıcısı ile gün sonunun isteği aynı anda
+    await Promise.all([t.updater.tryInstall(), t.updater.dayClosed(), t.updater.tryInstall()]);
+    expect(t.events).toEqual(['durdur', 'deneme']);
+    expect(t.exits).toEqual([75]);
+  });
+
+  it('gün sonu isteği durum dosyasına yazılır (sonIstek): pencere denetimin bitmesini bekler', async () => {
+    const t = await setup({ dayOpen: true, channelBuild: BUILD_OLD });
+    t.updater.start();
+    await t.updater.dayClosed();
+    const s = t.status();
+    expect(s.sonIstek).toEqual(expect.any(String));
+    expect(Date.parse(s.sonKontrol)).toBeGreaterThanOrEqual(Date.parse(s.sonIstek));
+  });
+
+  it('gün sonu: indirilmiş sürüm yoksa kanala hemen sorar, indirip kurar', async () => {
+    const t = await setup({ dayOpen: false });
+    t.updater.start();
+    await t.updater.dayClosed();
+    expect(kanalSoruldu(t)).toBe(true);
+    expect(t.exits).toEqual([75]);
+  });
+
+  it('gün sonu elle istek değildir: Merkez göndermediyse kurmaz; otomatik güncelleme kapalıyken hiçbir şey yapmaz', async () => {
+    const merkez = await setup({ dayOpen: false, merkez: { enabled: true, hedef: null } });
+    merkez.updater.start();
+    await merkez.updater.dayClosed();
+    expect(merkez.events).toEqual([]);
+    expect(merkez.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+    expect(merkez.status().mesaj).toMatch(/Merkez'den gönderilince/);
+
+    const kapali = await setup({ dayOpen: false, mode: 'kapali' });
+    kapali.updater.start();
+    await kapali.updater.dayClosed();
+    expect(kapali.requests).toEqual([]);
+    expect(kapali.events).toEqual([]);
+  });
+
+  it('bekçi gün sonunun isteğini güncelleyicinin gün sonu yoluna iletir (elle istek yoluna değil)', () => {
+    const bekci = readFileSync(join(__dirname, '../scripts/kasa/windows/kurulum/bekci.mjs'), 'utf8');
+    const kol = bekci.slice(bekci.indexOf('if (req.by === GUN_SONU_ISTEGI) {'), bekci.indexOf('if (req.by === KURULUM_ISTEGI) {'));
+    expect(kol).toContain("updateMode(envFor()) === 'kapali'");
+    expect(kol).toContain('updater.dayClosed()');
+    expect(kol).not.toContain('requestNow');
+    expect(bekci).toContain("const GUN_SONU_ISTEGI = 'gun-sonu';");
   });
 });
