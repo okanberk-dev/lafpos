@@ -23,6 +23,7 @@ import { TypedAmount } from '../order/TypedAmount';
 import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
 import { DayClosePhotoSlot } from './DayClosePhoto';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
+import { KapanisGuncellemesi } from './KapanisGuncellemesi';
 import { type DayCloseMove, type Movement } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
 import { recipientBodyOf, recipientLabel, recipientMissing, RecipientPicker, recipientsOf } from './RecipientPicker';
@@ -268,7 +269,7 @@ export function DayCloseFlow({
         subtitle={sees ? 'Özet üstte, ayrıntılı Z raporu altında' : 'Gün sonu kaydedildi'}
         footer={
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p className="text-pretty text-xs text-muted sm:flex-1">Bilgisayarı 10 dakika açık bırakın; güncellemeler kurulur</p>
+            <KapanisGuncellemesi since={at} />
             <Button variant="primary" onClick={onDone}>
               Bitti
             </Button>
