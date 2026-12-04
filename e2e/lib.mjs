@@ -609,6 +609,10 @@ export async function focusIssues(page, n = 12) {
     else if (!r.gorunur) out.push(`odak görünmüyor: ${r.ad}`);
     if (out.length >= 6) break;
   }
-  await page.evaluate(() => document.getElementById('e2e-odak-olcumu')?.remove());
+  // Odak bırakılır: ekranın görüntüsünde (tasarım denetimi) son Tab durağının halkası kalmasın
+  await page.evaluate(() => {
+    document.getElementById('e2e-odak-olcumu')?.remove();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
   return out;
 }
