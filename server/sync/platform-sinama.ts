@@ -4,6 +4,7 @@ import { PANEL_ADI, PANEL_PLATFORMLARI, PANEL_SURUMU, type PanelGorunumu, type P
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { PlatformHttpError } from '../delivery/adapter';
 import { adapterFor } from '../delivery/registry';
+import { GetirHttpError } from '../delivery/getir';
 import { YemeksepetiKayitError, YemeksepetiMerkezError } from '../delivery/yemeksepeti';
 import { platformSettings, setPlatformModeBySystem } from '../delivery/service';
 import { env } from '../env';
@@ -99,6 +100,8 @@ export function panelSilindi(t: Tx, fx: Effects, platform: PanelPlatform) {
 export function sinamaKodu(e: unknown): Exclude<SinamaSonucu, 'ok' | 'bekliyor' | 'eksik'> {
   if (e instanceof YemeksepetiMerkezError) return 'merkez';
   if (e instanceof YemeksepetiKayitError) return 'kayit';
+  // Getir girişinde tanınmayan uygulama anahtarı (73) ya da restoran (92): bilgiler kabul edilmedi
+  if (e instanceof GetirHttpError && e.auth && (e.code === 73 || e.code === 92)) return 'yetki';
   if (!(e instanceof PlatformHttpError)) return 'hata';
   if (e.status === 401 || e.status === 403) return 'yetki';
   // 0: bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx: platform ayakta değil; 429: istek sınırı (yoklama da aynı

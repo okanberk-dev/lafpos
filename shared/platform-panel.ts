@@ -2,7 +2,7 @@ import { PLATFORM_LABEL, type PlatformMode } from './platforms';
 
 /**
  * Paket servis anahtarları Asil yönetim panelinden (docs/03-ENTEGRASYON.md §4b "Paket servis bağlantıları",
- * docs/PAKET-PLATFORMLARI.md): sunucu ve arayüzün ortak sözlüğü. Sahip Trendyol Go ve Yemeksepeti değerlerini panelde
+ * docs/PAKET-PLATFORMLARI.md): sunucu ve arayüzün ortak sözlüğü. Sahip Trendyol Go, Yemeksepeti ve Getir değerlerini panelde
  * Şube ayarları › Paket servis bağlantıları'na girer; kasa onları 10 dakikalık bağlantı sorusunun yanıtından alır,
  * bağlantıyı sınar ve platformu kendiliğinden açar. Buradaki her şey değersizdir: yalnız platformun adı, modu ve sabit
  * sonuç kodu (anahtar, parola ya da platformun hata metni hiçbir yerde geçmez).
@@ -12,7 +12,7 @@ import { PLATFORM_LABEL, type PlatformMode } from './platforms';
 export const PANEL_ADI = 'Asil yönetim paneli';
 
 /** Anahtarı panelden gelebilen platformlar (shared/baglanti.ts `CLOUD_KEY_GROUPS` ile aynı kimlikler) */
-export const PANEL_PLATFORMLARI = ['trendyol', 'yemeksepeti'] as const;
+export const PANEL_PLATFORMLARI = ['trendyol', 'yemeksepeti', 'getir'] as const;
 export type PanelPlatform = (typeof PANEL_PLATFORMLARI)[number];
 
 /**
@@ -49,14 +49,14 @@ export interface PanelGorunumu {
 /** Panele giden raporun bir öğesi: `<platform>:<mod>:<sonuc>` (yalnız sabit kodlar) */
 export const pdurumOgesi = (platform: PanelPlatform, mod: PlatformMode, sonuc: PanelSonuc) => `${platform}:${mod}:${sonuc}`;
 /** Panelin öğeyi doğruladığı desen (iki taraf aynı deseni kullanır) */
-export const PDURUM_OGESI = /^(trendyol|yemeksepeti):(kapali|deneme|canli):(ok|bekliyor|yetki|ag|eksik|hata|merkez|kayit|elle)$/;
+export const PDURUM_OGESI = /^(trendyol|yemeksepeti|getir):(kapali|deneme|canli):(ok|bekliyor|yetki|ag|eksik|hata|merkez|kayit|elle)$/;
 /** Panelin değer özeti (`platform.surum`, sorguda `psurum`) */
 export const PANEL_SURUMU = /^[0-9a-f]{16}$/;
 
 export type PanelTonu = 'iyi' | 'bilgi' | 'uyari' | 'hata';
 
 /** Platformun adı yönelme hâlinde ("… ulaşılamadı") */
-const YONELME: Record<PanelPlatform, string> = { trendyol: `${PLATFORM_LABEL.trendyol}’ya`, yemeksepeti: `${PLATFORM_LABEL.yemeksepeti}’ne` };
+const YONELME: Record<PanelPlatform, string> = { trendyol: `${PLATFORM_LABEL.trendyol}’ya`, yemeksepeti: `${PLATFORM_LABEL.yemeksepeti}’ne`, getir: `${PLATFORM_LABEL.getir}’e` };
 
 /**
  * Sonucun kasadaki sade Türkçesi (iki ekranda aynı cümle). `otomatik`: panelin işareti kapalıysa sınaması geçen kapalı
@@ -92,7 +92,9 @@ export function panelDurumMetni(platform: PanelPlatform, mod: PlatformMode, sonu
         metin:
           platform === 'yemeksepeti'
             ? `POS kimliği eksik: ${PANEL_ADI}nde Yemeksepeti için POS kimliği üretin (AsilPOS Uzaktan da kurulu olmalı)`
-            : `Zorunlu bilgi eksik: ${PANEL_ADI}nde bütün alanları doldurun`,
+            : platform === 'getir'
+              ? `Zorunlu bilgi eksik: ${PANEL_ADI}nde iki Getir anahtarını da girin (AsilPOS Uzaktan da kurulu olmalı)`
+              : `Zorunlu bilgi eksik: ${PANEL_ADI}nde bütün alanları doldurun`,
         ton: 'hata',
       };
     default:

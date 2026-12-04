@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.29.0 (4 Aralık 2026)
+
+- Getir Yemek anahtarları da Asil yönetim panelinden ve AsilPOS Uzaktan'dan (telefondan) girilebilir. Panelden
+  girilince kasa bağlantıyı sınar, geçerse Getir'i kendiliğinden açar; sonuç Yönetim › Paket platformları'nda görünür.
+  Telefondan girilen anahtar kasaya gelir, Getir'i açmak kasada (Paket platformları). Anahtarlar hiçbir ekranda ve
+  kayıtta görünmez. Trendyol ve Yemeksepeti aynen sürer.
+
 ## 0.28.0 (4 Aralık 2026)
 
 - Asil yönetim paneli, kasaların güncellemesini kendi Yönetim konsolundan yönetebilecek: kasaları ve sürümlerini
