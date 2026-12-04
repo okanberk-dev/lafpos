@@ -40,6 +40,7 @@ import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, tumuToplami } from '../shared/uzaktan-sube.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
+import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
 const TOKEN_HOURS = 12;
@@ -572,6 +573,9 @@ export async function platformKeys(req: Request, url: URL): Promise<Response> {
       const v = env(subeKeyName(key, sube));
       if (v) anahtarlar[key] = v;
     }
+    // PS1-tel: sahibin Uzaktan › Kasa'dan girdiği değer Vercel'dekinin üstüne (api/_paket-anahtar.ts; tek HGETALL,
+    // Redis'e ulaşılamazsa yalnız Vercel'dekiler). Kasa değişmez: yanıtın biçimi aynı
+    Object.assign(anahtarlar, await uzaktanDegerleri(redis, sube, [secret(), ...ortakOncekiler(secret())]));
   }
   return json({ anahtarlar });
 }
@@ -2526,6 +2530,17 @@ async function handle(req: Request): Promise<Response> {
   // gönderen yalnız tek kasalı kurulumda (birden çok kasada hedefsiz komut reddedilir)
   if (path.startsWith('kontrol/')) {
     const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    // Paket servis anahtarları telefondan (PS1-tel): yalnız sahip; değer yanıtta dönmez (api/_paket-anahtar.ts)
+    if (path === 'kontrol/paket-anahtarlari')
+      return paketAnahtarlari(req, url, {
+        redis,
+        oturum: session,
+        gorunum: viewerSession,
+        demo,
+        secret: secret(),
+        onceki: ortakOncekiler(secret()),
+        vercelde: (key, sube) => env(subeKeyName(key, sube)) !== '',
+      }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
     return kontrol(req, url, path, {
       redis,
       oturum: session,

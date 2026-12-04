@@ -95,7 +95,8 @@ describe('bulut ucu: GET /api/uzaktan/anahtarlar', () => {
     expect(right.headers.get('cache-control')).toBe('no-store');
     // Yalnız dolu olanlar; liste dışı ortam değişkeni (imza anahtarı) hiç dönmez
     expect(await right.json()).toEqual({ anahtarlar: { TRENDYOL_API_KEY: API_KEY } });
-    expect(redisCalls).toBe(0);
+    // Şubeli imzalı istek tek Redis komutu (PS1-tel: Uzaktan'dan girilmiş değerler, HGETALL); imzasız ve yanlış imzalı hiç
+    expect(redisCalls).toBe(1);
     delete vercel.TRENDYOL_MARINA_API_KEY;
   });
 
@@ -194,7 +195,8 @@ describe('şubeye göre: Trendyol yalnız Tuzla’nın', () => {
       }
       // Şube etiketi tireyi atar: 'tuzla-2' → TUZLA2 (TUZLA değil)
       expect((await keysFor('?sube=tuzla-2')).anahtarlar).toEqual({});
-      expect(redisCalls).toBe(0);
+      // Şubesi geçerli her istek tek komut (marina, tuzla, Tuzla, kadikoy, tuzla-2); şubesiz ya da geçersiz şube hiç
+      expect(redisCalls).toBe(5);
     } finally {
       for (const k of Object.keys(set)) delete vercel[k];
     }

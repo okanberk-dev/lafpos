@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.23.0 (4 Aralık 2026)
+
+- Trendyol ve Yemeksepeti bilgileri artık telefondan girilebiliyor: AsilPOS Uzaktan › Kasa › Paket servis anahtarları
+  (yalnız panelin sahibi). Girilen değer bir daha hiçbir ekranda görünmez; kart yalnız tanımlı olup olmadığını, ne zaman ve
+  kimin girdiğini söyler. Kasa en geç 10 dakikada alır; kasanın güncellenmesi gerekmez. Asil yönetim panelinde o şube için
+  girilmiş bilgi varsa kasada o geçer; platform kendiliğinden açılmaz, kasada Paket platformları'ndan açılır.
+
 ## 0.20.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
