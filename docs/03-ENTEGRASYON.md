@@ -2754,7 +2754,7 @@ aynı kalır.
   `menu.ikiz.oto`'ya yazar (kim, ne zaman, liste, seçilen yerel ürün kimlikleri, hariç adlar; denetim kaydı). Seçim
   `otoSecimi` ile (Uzaktan önizlemesi ve kasa aynı kural): yalnız `kesin` ve "Uygulanır" satırlar; elle eşlenen, kaldırma
   ve temizlik, dikkat notlu (hazırlık yeri, kategori, paket platformu, yerel kopya Tükendi ya da porsiyon sayaçlı, iki
-  kopyanın seçenek grupları farklı; KDV, istasyon ya da happy hour notu), onayda hariç
+  kopyanın seçenekleri farklı; KDV, istasyon ya da happy hour notu), onayda hariç
   tutulan ve her zaman `OTO_HARIC` (HİNDİ FÜME BAGEL, Limon Melisa) dışarıda; fiyat ya da KDV farkı ve "elle bakılmalı"
   satırlar zaten uygulanmaz. Kasa gün kapalı olduğu ilk anda (`server/jobs.ts`: gün sonundan hemen sonra, panel menü
   işi bittikten sonra (dakikalık tur da onu bekler); açılıştan 20 sn sonra; dakikada bir; yalnız yerel veritabanı, ağ isteği yok) kuru çalıştırmayı yeniden
@@ -2771,6 +2771,18 @@ aynı kalır.
 - **Önceki sürüme dönüş (GERİ1):** bu işten önceki kasa `menu.boy-kapali`'yi bilmez: site eşitlemesi kapatılan Büyük
   boyları siteli fiyatla yeniden açar, eski sürümde "Geri al" da yoktur. Dönüş denetimi bunu engellemez; Marina önceki
   sürüme döndürülecekse önce Uzaktan › Yerel ikizler › "Geri al" (kartta ve onay penceresinde yazar).
+- **Seçeneklerin içerikle karşılaştırılması (İKİZ-SEÇENEK, 0.33.0, 4 Aralık 2026):** "Seçenekler farklı" notu grup
+  kimliğine değil içeriğe bakar (`secenekFarki`; kasa `urunler()` ürünün etkin gruplarını ve etkin seçeneklerini
+  kimliksiz okur: grup adı, tür, zorunlu, en çok seçim; seçenek adı, ek fiyatı, varsayılanı, en çok adedi; adlar
+  `ikizAnahtari` ile). Siteli ürünün grupları sitenin ortak grupları, yerel ürününkiler kasada açılmış başka gruplar
+  olduğundan eski kimlik karşılaştırması içerik aynıyken de not veriyordu. Şimdi: içerik aynıysa not yok (onaya girebilir);
+  kasiyerin seçimleri değişip ücret değişmiyorsa "Seçenekler farklı, ücret aynı: …" (siteli kopyada fazladan grup ya da
+  seçenek, siteli kopyada olmayan ücretsiz seçenek, kural ya da ücretsiz varsayılan farkı); ücret değişiyorsa "Seçenekler
+  farklı, ücret değişir: …" (yerelde ücretli seçenek siteli kopyada yok, aynı seçeneğin ek fiyatı ya da ücretli adet sınırı
+  farklı, seçim yapılmadan eklenince yazılan tek seçimlik varsayılanların ücreti farklı). İki not da dikkat notudur:
+  kendiliğinden uygulanmaz, satır "Uygulanır" kalır (elle "Uygula" bugünkü gibi). Not yalnız `uyari` metnini değiştirir;
+  değişiklik listesi ve parmak izi (`iz`) aynı kalır, verilmiş onay geçerlidir. Seçenek kodu (`code`, sitenin `oat`
+  gibi kimliği) karşılaştırmaya girmez. İçerik iki kopyada yoksa (eski çağıran) kimlik karşılaştırması aynen.
 - **Uygulamadan önce panelde (veri adımı, kasa yapmaz):** uygulamadan sonra siteli kopyanın Marina fiyatı panelden ve
   siteden gelir. (1) Marina'nın anı gelmemiş (ileri tarihli) şube fiyatı satırları o saatte Marina fiyatını kendiliğinden
   değiştirir; uygulamadan önce bakılmalı. (2) Marina'nın kendi şube fiyatı satırı olmayan üründe taban (Tuzla) fiyatı

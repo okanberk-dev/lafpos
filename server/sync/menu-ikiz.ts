@@ -21,6 +21,7 @@ import {
   ikizOzetiniSigdir,
   ikizPlani,
   type IkizPlani,
+  type IkizSecenekGrubu,
   type IkizUrunu,
   type IkizUygulamasi,
   OTO_HARIC,
@@ -82,6 +83,19 @@ function urunler(t: Tx | DB): IkizUrunu[] {
   for (const g of t.select({ productId: schema.productOptionGroups.productId, groupId: schema.productOptionGroups.groupId }).from(schema.productOptionGroups).all()) {
     secenekler.set(g.productId, [...(secenekler.get(g.productId) ?? []), g.groupId]);
   }
+  // Grupların içeriği (İKİZ-SEÇENEK): etkin gruplar ve etkin seçenekler, kimliksiz; iki kopya içerikle karşılaştırılır
+  const ogeler = new Map<string, IkizSecenekGrubu['ogeler']>();
+  for (const i of t.select().from(schema.optionItems).where(eq(schema.optionItems.active, true)).all()) {
+    ogeler.set(i.groupId, [...(ogeler.get(i.groupId) ?? []), { ad: i.name, fiyat: i.price, varsayilan: i.isDefault, enCok: i.maxQty }]);
+  }
+  const grupIcerigi = new Map<string, IkizSecenekGrubu>(
+    t
+      .select()
+      .from(schema.optionGroups)
+      .where(eq(schema.optionGroups.active, true))
+      .all()
+      .map((g) => [g.id, { ad: g.name, tur: g.kind, zorunlu: g.required, enCok: g.maxSelect, ogeler: ogeler.get(g.id) ?? [] }]),
+  );
   return t
     .select({
       id: P.id,
@@ -122,6 +136,7 @@ function urunler(t: Tx | DB): IkizUrunu[] {
         platform: platformda.has(p.id),
         porsiyon: p.portionsLeft != null,
         secenekler: (secenekler.get(p.id) ?? []).sort().join(','),
+        secenekIcerik: (secenekler.get(p.id) ?? []).map((id) => grupIcerigi.get(id)).filter((g): g is IkizSecenekGrubu => !!g),
       };
     });
 }

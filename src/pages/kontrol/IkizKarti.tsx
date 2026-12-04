@@ -36,7 +36,7 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
       const ayrinti = [
         adDegisen ? `${adDegisen} üründe ekranda ve fişte görünen ad siteli kopyanın adı olur (ör. büyük harfli ad küçük harfli olur)` : '',
         lKapanan ? `${lKapanan} üründe Büyük boy bu şubede kapanır (bugün tek boy satıldığı gibi)` : '',
-        dikkat ? `${dikkat} satırda “Dikkat” notu var (sipariş fişinin düştüğü yer, kategori ya da paket platformu eşlemesi değişir)` : '',
+        dikkat ? `${dikkat} satırda “Dikkat” notu var (sipariş fişinin düştüğü yer, kategori, seçenekler ya da paket platformu eşlemesi değişir)` : '',
         plan?.kesilen ? `Listenin ${plan.kesilen} satırı burada gösterilemedi; kasadaki tam liste uygulanır` : '',
       ].filter(Boolean);
       const ok = await confirmDialog(

@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.33.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa › Yerel ikizler: "Seçenekler farklı" notu artık yalnız gerçekten fark varken çıkar ve ne
+  değiştiğini söyler. Seçenekleri (süt, şurup, ekstra shot ve ek fiyatları) aynı olan ikizler not almaz ve gün kapalıyken
+  kendiliğinden uygulama onayına girebilir. Fark varsa not "ücret aynı" (ör. sitedeki kopyada fazladan seçenek) ya da
+  "ücret değişir" (ör. kasadaki ücretli bir seçenek sitedeki kopyada yok) diye ayrılır; ikisi de kendiliğinden uygulanmaz.
+  Hiçbir ürün kendiliğinden değişmez; verilmiş onaylar aynen geçerli.
+
 ## 0.32.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Uzaktan yönetim'de "Asistan" kartı: raporları yazarak sorarsınız ("bugün ciro ne kadar?"). Asistan
