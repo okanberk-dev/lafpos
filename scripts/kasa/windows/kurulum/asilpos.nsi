@@ -201,6 +201,9 @@ FunctionEnd
 ; taşıdıkları geri alınır (bayraklar; siteden kurulum da böyle): önce yerine konan yeni klasör kalkar, eskiler ayrı ayrı
 ; döner
 Function RollbackFiles
+  ; $R5 = 1: bir adım olmadı (geri alma yarım); yan klasör kalır, onarım görevi kalkmaz (GeriAl)
+  StrCpy $R5 0
+  ClearErrors
   SetOutPath "$INSTDIR"
   ${If} $YENI_NODE == 1
     RMDir /r "$INSTDIR\node"
@@ -218,9 +221,10 @@ Function RollbackFiles
     Rename "$INSTDIR\node.eski" "$INSTDIR\node"
     StrCpy $ESKI_NODE 0
   ${EndIf}
-  ; Yan klasör yalnız program yerindeyse silinir: geri alma yarım kaldıysa onarım görevi açılışta onu görüp yeniden dener
-  ${If} ${FileExists} "$INSTDIR\app\bekci.mjs"
-  ${AndIf} ${FileExists} "$INSTDIR\node\node.exe"
+  ; Yan klasör yalnız geri alma tamamsa silinir: yarım kaldıysa onarım görevi açılışta onu görüp yeniden dener
+  ${If} ${Errors}
+    StrCpy $R5 1
+  ${Else}
     RMDir /r "$INSTDIR\kurulum.gecici"
   ${EndIf}
 FunctionEnd
@@ -237,8 +241,7 @@ Function GeriAl
   ${EndIf}
   ; Onarım görevi yalnız program yerinde ve sunucu görevi açıksa kalkar: geri alma ya da görevi açmak olmadıysa açılışta
   ; (ya da oturum açılınca) o yeniden dener
-  ${If} ${FileExists} "$INSTDIR\app\bekci.mjs"
-  ${AndIf} ${FileExists} "$INSTDIR\node\node.exe"
+  ${If} $R5 == 0
   ${AndIf} $R6 == 0
     Call OnarimSil
   ${EndIf}
