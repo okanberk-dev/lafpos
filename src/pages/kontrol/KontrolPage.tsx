@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { KomutIstegi, KomutTuru, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
@@ -23,6 +23,7 @@ import { EkipSekmesi } from './EkipSekmesi';
 import { ErisimSekmesi } from './ErisimSekmesi';
 import { GecmisSekmesi } from './GecmisSekmesi';
 import { KasaSekmesi } from './KasaSekmesi';
+import { AsistanPaneli } from './AsistanPaneli';
 import { MenuSekmesi } from './MenuSekmesi';
 import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
@@ -91,6 +92,7 @@ export default function KontrolPage() {
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
   // varken sekme değişmeden önce sorulur (sekme değişince taslak gider)
+  const navigate = useNavigate();
   const sec = async (s: Sekme) => {
     if (s === sekme || !(await confirmLeave())) return;
     setParams(
@@ -335,6 +337,14 @@ export default function KontrolPage() {
               {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
               {sekme === 'gecmis' && <GecmisSekmesi panel={p} />}
             </div>
+            {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; örnek görünümde yok (oturum ucu da reddeder) */}
+            {!p.demo && (
+              <AsistanPaneli
+                panel={p}
+                gonder={gonder}
+                sayfaAc={(s) => (s === 'raporlar' ? void navigate('/raporlar') : void sec(s))}
+              />
+            )}
           </>
         )}
       </div>

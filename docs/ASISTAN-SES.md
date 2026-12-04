@@ -87,6 +87,22 @@ ortam "hazır değil" sayılır.
    çıktı süzgeci ikinci kilit). Serbest metin (ürün, kategori, şube, ödeme, platform adı) veridir: denetim karakteri
    atılır, istem enjeksiyonu kalıpları "[kırpıldı]", e-posta ve telefona benzeyen dizi "[gizli]", en çok 80 karakter.
 
+## Yazılı sohbet ve taslaklar (KEL-2, 4 Aralık 2026)
+
+- **Yer:** AsilPOS Uzaktan › Uzaktan yönetim, sekmelerin altında "Asistan" kartı (örnek görünümde yok). "Asistanı aç"
+  oturum ucunu (`kanal: yazili`) çağırır; asistan kapalıysa ya da sınır dolduysa ucun Türkçe nedeni kartta görünür.
+- **Bağlantı:** tarayıcı imzalı adrese doğrudan WebSocket'le bağlanır (paket eklenmedi; `shared/asistan-istemci.ts`).
+  Adres yalnız `wss://…elevenlabs.io/…` olabilir. İlk ileti `conversation_initiation_client_data`: yalnız metin
+  (`text_only`, mikrofon ve ses yok) ve oturum ucunun dinamik değişkenleri. `ping`e `pong`; ajanın metni en çok 4000
+  karakter, denetim karakterleri atılır; kişinin iletisi en çok 500 karakter. Kart kapanınca bağlantı kapanır.
+- **İstemci araçları** (tarayıcıda çalışır, kurulum betiği ajana `type: client` olarak yazar): `sayfa_ac` (yalnız Menü,
+  Kasa, Ekip, Geçmiş, Raporlar), `tukendi_taslagi(ad, tur: urun|secenek, satista)`, `servis_modu_taslagi(mod)`. Taslak
+  araçları hiçbir şeyi değiştirmez: ekranda TASLAK kartı açılır; kişi "Uygula"ya basınca Uzaktan'ın mevcut komut ucu
+  (`urun.satis`, `secenek.satis`, `ayar.servis`; rol, imza, kuyruk, Geçmiş) çalışır, "Vazgeç" hiçbir şey göndermez. Ad
+  menüdeki adla birebir (büyük/küçük ve Türkçe harf yok sayılır) eşleşmezse taslak açılmaz, ajana en çok 6 aday döner;
+  zaten istenen durumdaysa taslak gerekmez. İzleyici rolünde taslak açılmaz. Ajanın istemi buna göre güncellendi (kural 5).
+- **Bas-konuş (sesli)** sonraki adım (KEL-2b): ses yakalama ve çalma; yazılı sohbet varsayılan kalır.
+
 ## Araçlar ve besledikleri rapor
 
 | Araç | Rapor ucu (api/uzaktan.ts) |
