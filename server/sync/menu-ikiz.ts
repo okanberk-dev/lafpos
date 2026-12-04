@@ -11,7 +11,23 @@
  * Satırlar, adisyonlar, satış geçmişi ve Z değişmez; ürün silinmez. docs/03-ENTEGRASYON.md §4h
  */
 import { eq, inArray } from 'drizzle-orm';
-import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti, ikizOzetiniSigdir, ikizPlani, type IkizPlani, type IkizUrunu, type IkizUygulamasi } from '@shared/menu-ikiz';
+import {
+  IKIZ_OZET_EN_COK_BAYT,
+  type IkizDegisikligi,
+  type IkizOtoDurumu,
+  type IkizOtoOnayi,
+  type IkizOtoSonucu,
+  type IkizOzeti,
+  ikizOzetiniSigdir,
+  ikizPlani,
+  type IkizPlani,
+  type IkizUrunu,
+  type IkizUygulamasi,
+  OTO_HARIC,
+  OTO_ONAY_OMRU_MS,
+  OTO_SATIR_EN_COK,
+  otoSecimi,
+} from '@shared/menu-ikiz';
 import { db, schema, type DB, type Tx, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
@@ -62,9 +78,14 @@ function urunler(t: Tx | DB): IkizUrunu[] {
       .map((m) => m.productId)
       .filter((id): id is string => !!id),
   );
+  const secenekler = new Map<string, string[]>();
+  for (const g of t.select({ productId: schema.productOptionGroups.productId, groupId: schema.productOptionGroups.groupId }).from(schema.productOptionGroups).all()) {
+    secenekler.set(g.productId, [...(secenekler.get(g.productId) ?? []), g.groupId]);
+  }
   return t
     .select({
       id: P.id,
+      portionsLeft: P.portionsLeft,
       name: P.name,
       extSource: P.extSource,
       extRemovedAt: P.extRemovedAt,
@@ -99,6 +120,8 @@ function urunler(t: Tx | DB): IkizUrunu[] {
           .sort()
           .join(','),
         platform: platformda.has(p.id),
+        porsiyon: p.portionsLeft != null,
+        secenekler: (secenekler.get(p.id) ?? []).sort().join(','),
       };
     });
 }
@@ -166,48 +189,62 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
     // İşlemin içinde yeniden: yedek sürerken değişen ürün yazılmasın
     const p = ikizPlani(urunler(t), now, boyKapali(t));
     if (p.plan.iz !== kayit.plan!.iz) throw new HttpError(409, 'Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeniden kuru çalıştırın', 'plan_changed');
-    const once = { ...(kayit.uygulama?.once ?? {}) };
-    const kapatilanL = new Set(kayit.uygulama?.kapatilanL ?? []);
-    const kapali = boyKapali(t);
-    const P = schema.products;
-    const satirlar = t.select().from(P).where(inArray(P.id, p.degisiklikler.map((d) => d.urunId))).all();
-    const byId = new Map(satirlar.map((r) => [r.id, r]));
-    let gosterilen = 0;
-    let gizlenen = 0;
-    for (const d of p.degisiklikler) {
-      const r = byId.get(d.urunId);
-      if (!r) continue;
-      once[r.id] ??= { hidden: r.hidden, priceL: r.priceL ?? null };
-      // Büyük boyu kapanan üründe sitenin son özeti (L'li) silinir: sonraki önizleme sahte "diğer" değişikliği göstermesin
-      if (d.lKapat) {
-        kapali.add(r.id);
-        kapatilanL.add(r.id);
-      }
-      if (d.hidden && !r.hidden) gizlenen++;
-      if (!d.hidden && r.hidden) gosterilen++;
-      t.update(P)
-        .set({ hidden: d.hidden, ...(d.lKapat ? { priceL: null, extHash: null } : {}), updatedAt: now })
-        .where(eq(P.id, r.id))
-        .run();
-    }
-    t.insert(schema.syncState)
-      .values({ key: BOY_KAPALI, value: [...kapali].sort(), updatedAt: now })
-      .onConflictDoUpdate({ target: schema.syncState.key, set: { value: [...kapali].sort(), updatedAt: now } })
-      .run();
-    const uygulama: UygulamaKaydi = { at: now, kim: o.kim, yedek, urun: Object.keys(once).length, lKapali: kapatilanL.size, once, kapatilanL: [...kapatilanL].sort() };
-    t.insert(schema.syncState)
-      .values({ key: IKIZ_DURUM, value: { plan: null, uygulama, geri: kayit.geri }, updatedAt: now })
-      .onConflictDoUpdate({ target: schema.syncState.key, set: { value: { plan: null, uygulama, geri: kayit.geri }, updatedAt: now } })
-      .run();
-    const lYeni = p.degisiklikler.filter((d) => d.lKapat).length;
-    const mesaj = `Uygulandı: ${gosterilen} siteli ürün görünür, ${gizlenen} ürün gizlendi${lYeni ? `, ${lYeni} üründe Büyük boy bu şubede kapalı` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
+    const y = yaz(t, p.degisiklikler, kayit, o.kim, yedek, now);
+    const mesaj = `Uygulandı: ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${p.plan.sayilar.fiyatFarki ? `; ${p.plan.sayilar.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
+    // Bekleyen kendiliğinden uygulama onayı düşer: liste elle uygulandı (yoksa sonra "liste değişti" diye reddedilirdi)
+    const oto = otoOku(t);
+    if (oto.onay) otoYaz(t, { onay: null, sonuc: { at: now, durum: 'uygulanmadi', mesaj: `Liste elle uygulandı (${o.kim}); kendiliğinden uygulama onayı düştü`, adlar: [], kim: oto.onay.kim } }, now);
     fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler: p.degisiklikler, yedek } });
-    return { mesaj, uygulama };
+    return { mesaj, uygulama: y.uygulama };
   });
   fx.emit({ topic: 'menu', kind: 'menu.synced' });
   fx.flush();
   const { once: _o, kapatilanL: _k, ...ozet } = sonuc.uygulama;
   return { mesaj: sonuc.mesaj, uygulama: ozet };
+}
+
+/**
+ * Değişikliklerin yazımı (elle ve kendiliğinden uygulama aynı yoldan): ürünlerin gizliliği ve Büyük boyu, Büyük boyu
+ * kapalı ürünler ve durum kaydı. Önceki uygulama varsa üstüne biner: değişen ürünün ilk hâli saklanır, geri alma hepsini
+ * döndürür. İşlemin içinde çağrılır
+ */
+function yaz(t: Tx, degisiklikler: readonly IkizDegisikligi[], kayit: IkizKaydi, kim: string, yedek: string | null, now: number) {
+  const once = { ...(kayit.uygulama?.once ?? {}) };
+  const kapatilanL = new Set(kayit.uygulama?.kapatilanL ?? []);
+  const kapali = boyKapali(t);
+  const P = schema.products;
+  const satirlar = degisiklikler.length ? t.select().from(P).where(inArray(P.id, degisiklikler.map((d) => d.urunId))).all() : [];
+  const byId = new Map(satirlar.map((r) => [r.id, r]));
+  let gosterilen = 0;
+  let gizlenen = 0;
+  let lYeni = 0;
+  for (const d of degisiklikler) {
+    const r = byId.get(d.urunId);
+    if (!r) continue;
+    once[r.id] ??= { hidden: r.hidden, priceL: r.priceL ?? null };
+    // Büyük boyu kapanan üründe sitenin son özeti (L'li) silinir: sonraki önizleme sahte "diğer" değişikliği göstermesin
+    if (d.lKapat) {
+      kapali.add(r.id);
+      kapatilanL.add(r.id);
+      lYeni++;
+    }
+    if (d.hidden && !r.hidden) gizlenen++;
+    if (!d.hidden && r.hidden) gosterilen++;
+    t.update(P)
+      .set({ hidden: d.hidden, ...(d.lKapat ? { priceL: null, extHash: null } : {}), updatedAt: now })
+      .where(eq(P.id, r.id))
+      .run();
+  }
+  t.insert(schema.syncState)
+    .values({ key: BOY_KAPALI, value: [...kapali].sort(), updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: [...kapali].sort(), updatedAt: now } })
+    .run();
+  const uygulama: UygulamaKaydi = { at: now, kim, yedek, urun: Object.keys(once).length, lKapali: kapatilanL.size, once, kapatilanL: [...kapatilanL].sort() };
+  t.insert(schema.syncState)
+    .values({ key: IKIZ_DURUM, value: { plan: null, uygulama, geri: kayit.geri }, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: { plan: null, uygulama, geri: kayit.geri }, updatedAt: now } })
+    .run();
+  return { gosterilen, gizlenen, lYeni, uygulama };
 }
 
 /**
@@ -260,7 +297,8 @@ export function ikizUzaktanOzeti(now = Date.now(), enCokBayt = IKIZ_OZET_EN_COK_
   const k = oku();
   const { plan } = ikizPlaniniCikar(now);
   const aday = plan.satirlar.filter((s) => (s.tur === 'kesin' || s.tur === 'elle') && (s.durum === 'uygulanir' || s.durum === 'fiyat-farki')).length;
-  if (!aday && !k.plan && !k.uygulama && !k.geri) return undefined;
+  const oto = otoOku();
+  if (!aday && !k.plan && !k.uygulama && !k.geri && !oto.onay && !oto.sonuc) return undefined;
   const u = k.uygulama;
   // Bulutun özet sınırı aşılmasın: liste sonundan kısalır (sayılar ve parmak izi aynı kalır)
   return ikizOzetiniSigdir(
@@ -269,7 +307,182 @@ export function ikizUzaktanOzeti(now = Date.now(), enCokBayt = IKIZ_OZET_EN_COK_
       plan: k.plan,
       uygulama: u ? { at: u.at, kim: u.kim, yedek: u.yedek, urun: u.urun, lKapali: u.lKapali } : null,
       geri: k.geri ? { at: k.geri.at, kim: k.geri.kim } : null,
+      // İKİZ-OTO (yalnız ekleme): alan her zaman gider; Uzaktan onay düğmesini yalnız onu gönderen kasada gösterir
+      oto: otoOzeti(oto),
     },
     enCokBayt,
   );
+}
+
+// ─── Gün kapalıyken kendiliğinden uygulama (İKİZ-OTO) ────────────────────────
+//
+// Marina kasası gün sonundan birkaç dakika sonra kapatılıyor: elle "Uygula" için gün kapalı ve kasa açık bir an hiç
+// yakalanmıyordu. Sahip AsilPOS Uzaktan'dan bir kez onay verir (`menu.ikiz` › `oto`, yalnız sahip); kasa onu saklar ve
+// gün kapalı olduğu ilk anda (açılışta gün açılmadan önce ya da gün sonundan hemen sonra) kuru çalıştırmayı yeniden
+// yapar: liste onaydakiyle aynıysa yalnız onaydaki kesin satırları adlı yedekten sonra tek işlemde uygular. Onay tek
+// seferliktir: uygulanınca, liste değiştiği için uygulanmayınca ya da süresi dolunca düşer; sonuç Uzaktan özetinde.
+// "Geri al" aynı kayıtla çalışır. docs/03-ENTEGRASYON.md §4h
+
+/** Kendiliğinden uygulamanın durum kaydı */
+export const IKIZ_OTO = 'menu.ikiz.oto';
+
+interface OtoKaydi {
+  onay: (IkizOtoOnayi & { secilen: string[] }) | null;
+  sonuc: IkizOtoSonucu | null;
+}
+
+function otoOku(t: Tx | DB = db): OtoKaydi {
+  const row = t.select().from(schema.syncState).where(eq(schema.syncState.key, IKIZ_OTO)).get();
+  const v = (row?.value ?? {}) as Partial<OtoKaydi>;
+  return { onay: v.onay ?? null, sonuc: v.sonuc ?? null };
+}
+
+function otoYaz(t: Tx | DB, value: OtoKaydi, now: number) {
+  t.insert(schema.syncState)
+    .values({ key: IKIZ_OTO, value, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } })
+    .run();
+}
+
+function otoOzeti(o: OtoKaydi): IkizOtoDurumu {
+  const a = o.onay;
+  return { onay: a ? { at: a.at, kim: a.kim, iz: a.iz, satir: a.satir, haric: a.haric } : null, sonuc: o.sonuc };
+}
+
+/** "AMERICANO → Americano" (adı aynıysa tek ad) */
+const satirAdi = (s: { yerel: string; ikiz: string | null }) => (s.ikiz && s.ikiz !== s.yerel ? `${s.yerel} → ${s.ikiz}` : s.yerel);
+
+/**
+ * Sahibin onayı (`menu.ikiz` › `oto`): kuru çalıştırma yeniden yapılır (liste Uzaktan'a gider); görülen liste ve seçilen
+ * satırlar şimdiki listeyle tutmazsa kaydedilmez. Gün açıkken de verilir (amaç bu); önceki onayın yerine geçer
+ */
+export function ikizOtoOnayla(o: { kim: string; iz: string; secilen: readonly string[]; haric?: readonly string[]; now?: number }): { mesaj: string; onay: IkizOtoOnayi } {
+  const now = o.now ?? Date.now();
+  const { plan, gruplar } = ikizPlaniniCikar(now);
+  setSyncState(IKIZ_DURUM, { ...oku(), plan });
+  if (plan.iz !== o.iz) throw new HttpError(409, 'Kasadaki ikiz listesi değişti; yeni liste çıkarıldı, ona bakıp yeniden onay verin. Onay kaydedilmedi', 'plan_changed');
+  const haric = [...new Set([...OTO_HARIC, ...(o.haric ?? [])])];
+  const uygun = new Map(otoSecimi(gruplar.map((g) => g.satir), haric).secilen.map((s) => [s.yerelId, s]));
+  const secilen = [...new Set(o.secilen)].sort();
+  if (!secilen.length || secilen.length > OTO_SATIR_EN_COK) throw new HttpError(400, 'Kendiliğinden uygulanacak satır seçilmedi', 'nothing');
+  const yok = secilen.filter((id) => !uygun.has(id));
+  if (yok.length) throw new HttpError(409, `Onaydaki ${yok.length} satır kendiliğinden uygulanamaz (liste değişti ya da satır dikkat istiyor); yeni listeye bakıp yeniden onay verin. Onay kaydedilmedi`, 'plan_changed');
+  const onay = { at: now, kim: o.kim, iz: plan.iz, satir: secilen.length, haric, secilen };
+  const fx = new Effects();
+  tx((t) => {
+    otoYaz(t, { onay, sonuc: null }, now);
+    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: gün kapalıyken kendiliğinden uygulama onaylandı, ${secilen.length} satır (${o.kim})`, data: { islem: 'oto', iz: plan.iz, secilen, haric } });
+  });
+  fx.flush();
+  const gun = getOpenDay(db) ? 'Kasada gün kapandıktan hemen sonra (ya da kasa açılınca gün açılmadan önce)' : 'Kasada gün şu an kapalı: bir dakika içinde';
+  return {
+    mesaj: `Onay kasaya kaydedildi. ${gun} ${secilen.length} satır kendiliğinden uygulanır (önce yedek alınır); liste o ana dek değişirse uygulanmaz, sonucu burada görünür`,
+    onay: otoOzeti({ onay, sonuc: null }).onay!,
+  };
+}
+
+/** Bekleyen onayı geri çeker (`menu.ikiz` › `oto-iptal`) */
+export function ikizOtoIptal(o: { kim: string; now?: number }): { mesaj: string } {
+  const now = o.now ?? Date.now();
+  const fx = new Effects();
+  tx((t) => {
+    const k = otoOku(t);
+    if (!k.onay) throw new HttpError(409, 'Bekleyen bir kendiliğinden uygulama onayı yok', 'nothing');
+    otoYaz(t, { onay: null, sonuc: { at: now, durum: 'uygulanmadi', mesaj: `Onay geri çekildi (${o.kim}); hiçbir şey değişmedi`, adlar: [], kim: k.onay.kim } }, now);
+    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: kendiliğinden uygulama onayı geri çekildi (${o.kim})`, data: { islem: 'oto-iptal' } });
+  });
+  fx.flush();
+  return { mesaj: 'Kendiliğinden uygulama onayı geri çekildi; hiçbir şey değişmedi' };
+}
+
+let otoSuruyor = false;
+/** Gün sonundaki panel menü işi (server/jobs.ts): kendiliğinden uygulama onu bekler, ikisi aynı anda ürün yazmasın */
+let onceBitsin: Promise<unknown> = Promise.resolve();
+export function ikizOtoOncesi(is: Promise<unknown>) {
+  onceBitsin = is.catch(() => undefined);
+}
+
+/**
+ * Gün kapalıyken kendiliğinden uygulama: onay yoksa ya da gün açıksa hiçbir şey yapmaz (onay bekler). Gün sonundan hemen
+ * sonra, kasa açılınca ve dakikada bir çağrılır (server/jobs.ts); yalnız yerel veritabanı, ağ isteği yok. Dönen değer
+ * yazılan sonuç (yoksa null)
+ */
+export async function ikizOtoTiki(o: { now?: number; backup?: () => Promise<string> } = {}): Promise<IkizOtoSonucu | null> {
+  if (otoSuruyor) return null;
+  otoSuruyor = true;
+  try {
+    await onceBitsin;
+    return await otoCalistir(o);
+  } finally {
+    otoSuruyor = false;
+  }
+}
+
+async function otoCalistir(o: { now?: number; backup?: () => Promise<string> }): Promise<IkizOtoSonucu | null> {
+  const onay = otoOku().onay;
+  if (!onay || getOpenDay(db)) return null;
+  const now = o.now ?? Date.now();
+  const bitir = (mesaj: string): IkizOtoSonucu => {
+    const sonuc: IkizOtoSonucu = { at: now, durum: 'uygulanmadi', mesaj, adlar: [], kim: onay.kim };
+    const fx = new Effects();
+    tx((t) => {
+      // Bu arada geri çekilen ya da yenilenen onayın sonucu ezilmesin
+      if (otoOku(t).onay?.at !== onay.at) return;
+      otoYaz(t, { onay: null, sonuc }, now);
+      fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler kendiliğinden uygulanmadı: ${mesaj}`, data: { islem: 'oto-sonuc', iz: onay.iz } });
+    });
+    fx.flush();
+    return sonuc;
+  };
+  if (now - onay.at > OTO_ONAY_OMRU_MS) return bitir(`Onayın süresi doldu: ${OTO_ONAY_OMRU_MS / 86_400_000} gün içinde kasada gün kapalı bir an olmadı; hiçbir şey değişmedi. Yeniden onay verin`);
+  // Kuru çalıştırma yeniden: liste Uzaktan'a da gider
+  const { plan, gruplar } = ikizPlaniniCikar(now);
+  setSyncState(IKIZ_DURUM, { ...oku(), plan });
+  if (plan.iz !== onay.iz) return bitir('Liste onaydan sonra değişti; hiçbir şey değişmedi. Yeni listeye bakıp yeniden onay verin');
+  const secim = (g: typeof gruplar) => {
+    const uygun = new Set(otoSecimi(g.map((x) => x.satir), onay.haric).secilen.map((s) => s.yerelId));
+    const secilen = g.filter((x) => uygun.has(x.satir.yerelId) && onay.secilen.includes(x.satir.yerelId));
+    return { secilen, atlanan: onay.secilen.filter((id) => !uygun.has(id)).length };
+  };
+  if (!secim(gruplar).secilen.length) return bitir('Onaydaki satırların hiçbiri artık kendiliğinden uygulanamıyor; hiçbir şey değişmedi');
+  let yedek: string | null;
+  try {
+    yedek = await yedekAl({ kim: onay.kim, ...(o.backup ? { backup: o.backup } : {}) }, 'ikiz-oto-oncesi');
+  } catch {
+    return bitir('Önce alınması gereken yedek yazılamadı (disk dolu olabilir); hiçbir şey değişmedi. Yer açılınca yeniden onay verin');
+  }
+  // Yedek sürerken gün açıldıysa onay bir sonraki gün kapalı ana kalır
+  if (getOpenDay(db)) return null;
+  const fx = new Effects();
+  let sonuc: IkizOtoSonucu | null = null;
+  try {
+    sonuc = tx((t) => {
+      const k = otoOku(t);
+      if (k.onay?.at !== onay.at) return null;
+      // İşlemin içinde yeniden: yedek sürerken değişen ürün yazılmasın
+      const p = ikizPlani(urunler(t), now, boyKapali(t));
+      if (p.plan.iz !== onay.iz) throw new HttpError(409, 'Yedek alınırken ürünler değişti', 'plan_changed');
+      const { secilen, atlanan } = secim(p.gruplar);
+      const y = yaz(t, secilen.flatMap((g) => g.degisiklikler), oku(), `${onay.kim}, gün kapalıyken kendiliğinden`, yedek, now);
+      const adlar = secilen.map((g) => satirAdi(g.satir).slice(0, 170));
+      const mesaj = `Kendiliğinden uygulandı (gün kapalıyken): ${secilen.length} satır; ${y.gosterilen} siteli ürün görünür, ${y.gizlenen} ürün gizlendi${y.lYeni ? `, ${y.lYeni} üründe Büyük boy bu şubede kapalı` : ''}${atlanan ? `. Onaydaki ${atlanan} satır artık dikkat istediği için atlandı` : ''}. Önce yedek alındı${yedek ? ` (${yedek})` : ''}; geri almak için “Geri al”`;
+      const s: IkizOtoSonucu = { at: now, durum: 'uygulandi', mesaj, adlar, kim: onay.kim };
+      otoYaz(t, { onay: null, sonuc: s }, now);
+      fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${onay.kim} onayıyla)`, data: { islem: 'oto-uygula', iz: onay.iz, degisiklikler: secilen.flatMap((g) => g.degisiklikler), yedek } });
+      return s;
+    });
+  } catch (e) {
+    if (e instanceof HttpError && e.code === 'plan_changed') return bitir('Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeni listeye bakıp yeniden onay verin');
+    // Yedekten sonraki beklenmeyen hata: onay düşer (yoksa her dakika yeni bir yedek alınırdı), işlem geri alındı
+    console.error('[ikiz] kendiliğinden uygulama yazılamadı', e instanceof Error ? e.message : e);
+    try {
+      return bitir('Uygulama sırasında beklenmeyen bir hata oldu; hiçbir şey değişmedi. Yeniden onay verin');
+    } catch {
+      return null;
+    }
+  }
+  if (!sonuc) return null;
+  fx.emit({ topic: 'menu', kind: 'menu.synced' });
+  fx.flush();
+  return sonuc;
 }
