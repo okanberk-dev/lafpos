@@ -877,8 +877,18 @@ güncelleme varsa onu da alsın."_ Kurulum dosyası (`asilpos.nsi`):
   bittikten sonraki bir hatada yeni sürüm yerinde kalır, sunucu yeniden açılır (kök dosyaları yeni bekçi yeniler).
 - Sessiz kurulumun çıkış kodları: 0 kuruldu, 2 yarıda kaldı, 3 gün açık (kurmadı), 5 daha yeni sürüm kurulu (kurmadı),
   6 başka kurulum sürüyor.
-- Kalan: kurulum tam yer değiştirirken elektrik kesilirse açılışta sunucu başlamaz (görev kapalı); kurulum yeniden
-  çalıştırılınca düzelir (`docs/KALANLAR.md` §4).
+- Kurulum onarımı (KK1, 4 Aralık 2026; `kurulum-onarim.ps1`): iki kurulum da sunucu görevini kapatmadan önce "AsilPOS
+  Kurulum Onarimi" görevini kurar (açılışta bir kez, SYSTEM olarak; betik program klasöründe, yalnız yöneticiler yazabilir).
+  Kurulum bitince (başarıyla ya da geri alınarak) görev ve betik silinir; ilk kurulumda (sunucu görevi yokken) kurulmaz.
+  Kurulum elektrik kesintisinde, bilgisayar kapanınca ya da pencere kapatılınca yarıda kalırsa görev kalır ve açılışta:
+  yer değiştirme yarıda kaldıysa (`kurulum.gecici` duruyor, `app\` ya da `node\` eksik) yarım yeni `app\` `app.bozuk`
+  olur, yarım `node\` silinir, `app.eski` ve `node.eski` yerine döner; program tamsa yarım kurulumun artıkları silinir;
+  sunucu görevi açılıp çalıştırılır; görev ve betik kendini siler. Ne yaptığı veri klasöründeki `kurulum-onarim.log`'a
+  yazılır. Kurulum sürüyorsa (aynı kilit) bir şey yapmaz; otomatik güncellemenin yer değiştirmesine karışmaz
+  (`kurulum.gecici` kullanmaz, `app\` ile `node\` tamken klasörlere dokunulmaz); `baslat.cmd`'ye dokunmaz. Bu sürümün
+  kaldırıcıları kalmış görevi ve betiği de siler. Windows CI'da F5c: kesinti gibi bırakılan kasada görev SYSTEM olarak
+  çalıştırılır, eski sürüm, görev ve sunucu geri gelir. Kalan: açılış tetiği CI'da denenemez (görev elle başlatılır); görev
+  yokken (kurucunun süreçlerinden durdurduğu) sunucu yarıda kalan kurulumdan sonra açılışta kendiliğinden açılmaz.
 
 **Bugün kurulu kasalarla uyum.** Hiçbir ad değişmedi: kısayolların adları (eski `Kaldir.exe` sabit adları siler),
 tarayıcı profilleri (`%LocalAppData%\LafPOS\chrome`, `…\LafPOS\edge`, müşteri ekranınınki), kilit adları, görev, veri klasörü,

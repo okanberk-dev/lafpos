@@ -48,6 +48,8 @@ SetCompressorDictSize 64
 !endif
 
 !define TASK "LafPOS Sunucu"
+; Kurulum yarıda kesilirse açılışta sunucuyu geri açan tek seferlik görev (KK1; kurulum-onarim.ps1)
+!define ONARIM "AsilPOS Kurulum Onarimi"
 !define FIREWALL "LafPOS Sunucu"
 !define PORT 4000
 !define PS "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
@@ -90,7 +92,8 @@ Var YENI_NODE ; kurulum.gecici\node → node
 ; İlk kurulum: program klasörü kurulumdan önce yoktu (kasa bilgisayarı modu yalnız o zaman açık başlar)
 Var ILK
 
-; Paket iki klasör (derle.mjs): yuk\ (app\ ve node\, yan klasöre açılır) ve kok\ (kurulum klasörünün kök dosyaları)
+; Paket üç klasör (derle.mjs): yuk\ (app\ ve node\, yan klasöre açılır), kok\ (kurulum klasörünün kök dosyaları) ve
+; onarim\ (kurulum süresince kurulum klasöründe duran onarım betiği)
 !define MUI_ICON "${STAGE}${SEP}kok${SEP}asilpos.ico"
 !define MUI_UNICON "${STAGE}${SEP}kok${SEP}asilpos.ico"
 
@@ -218,13 +221,60 @@ Function RollbackFiles
 FunctionEnd
 
 ; Yarıda kalan kurulum (her hata yolu ve .onInstFailed): dosyalar geri alınır, sunucuyu bu kurulum durdurduysa yeniden
-; açılır. Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz. İkinci çağrı bir şey yapmaz
+; açılır, onarım görevi silinir. Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz. İkinci çağrı bir şey yapmaz
 Function GeriAl
   Call RollbackFiles
   ${If} $DURDU == 1
     Call RestoreServer
     StrCpy $DURDU 0
   ${EndIf}
+  Call OnarimSil
+FunctionEnd
+
+; Onarım görevi (KK1): sunucu görevi kapatılmadan önce kurulur. Kurulum elektrik kesintisinde, bilgisayar kapanınca
+; yarıda kalırsa görev kapalı kalırdı, açılışta sunucu başlamazdı; bu görev açılışta bir kez SYSTEM olarak
+; kurulum-onarim.ps1'i çalıştırır: yer değiştirme yarıda kaldıysa eski sürümü geri koyar, sunucu görevini açar, kendini
+; siler. Betik program klasöründe (yalnız yöneticiler yazabilir); kurulum bitince görevle birlikte silinir (OnarimSil).
+; Kurulamazsa kurulum yine sürer (bugünkü gibi)
+Function OnarimKur
+  SetOutPath "$INSTDIR"
+  File "/oname=$INSTDIR\kurulum-onarim.ps1" "${STAGE}${SEP}onarim${SEP}kurulum-onarim.ps1"
+  FileOpen $9 "$PLUGINSDIR\onarim.xml" w
+  FileWriteWord $9 0xFEFF
+  !insertmacro TaskLine '<?xml version="1.0" encoding="UTF-16"?>'
+  !insertmacro TaskLine '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
+  !insertmacro TaskLine '  <RegistrationInfo><Description>AsilPOS kurulum onarımı: kurulum yarıda kesildiyse açılışta sunucuyu geri açar, sonra kendini siler</Description></RegistrationInfo>'
+  !insertmacro TaskLine '  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>'
+  !insertmacro TaskLine '  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>'
+  !insertmacro TaskLine '  <Settings>'
+  !insertmacro TaskLine '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>'
+  !insertmacro TaskLine '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'
+  !insertmacro TaskLine '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>'
+  !insertmacro TaskLine '    <AllowHardTerminate>true</AllowHardTerminate>'
+  !insertmacro TaskLine '    <StartWhenAvailable>true</StartWhenAvailable>'
+  !insertmacro TaskLine '    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>'
+  !insertmacro TaskLine '    <AllowStartOnDemand>true</AllowStartOnDemand>'
+  !insertmacro TaskLine '    <Enabled>true</Enabled>'
+  !insertmacro TaskLine '    <Hidden>false</Hidden>'
+  !insertmacro TaskLine '    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>'
+  !insertmacro TaskLine '  </Settings>'
+  !insertmacro TaskLine '  <Actions Context="Author"><Exec>'
+  !insertmacro TaskLine '    <Command>$SYSDIR\WindowsPowerShell\v1.0\powershell.exe</Command>'
+  !insertmacro TaskLine '    <Arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\kurulum-onarim.ps1"</Arguments>'
+  !insertmacro TaskLine '    <WorkingDirectory>$INSTDIR</WorkingDirectory>'
+  !insertmacro TaskLine '  </Exec></Actions>'
+  !insertmacro TaskLine '</Task>'
+  FileClose $9
+  !insertmacro Run '"$SYSDIR\schtasks.exe" /Create /TN "${ONARIM}" /XML "$PLUGINSDIR\onarim.xml" /RU SYSTEM /F'
+  ${If} $0 != 0
+    DetailPrint "Onarım görevi kurulamadı (kod $0); kurulum sürüyor"
+  ${EndIf}
+FunctionEnd
+
+; Kurulum bitti (başarıyla ya da geri alınarak): onarım görevi ve betiği kalkar. Görev yoksa bir şey yapmaz
+Function OnarimSil
+  !insertmacro Run '"$SYSDIR\schtasks.exe" /Delete /TN "${ONARIM}" /F'
+  Delete "$INSTDIR\kurulum-onarim.ps1"
 FunctionEnd
 
 ; Kurulum yarıda kaldı (Abort ya da yazılamayan dosya): hata yolları GeriAl'ı zaten çağırır, burada kalanlar (ör. kök
@@ -301,9 +351,13 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
   ; Güncellemede çalışan sunucuyu durdur: dosyalar kilitli kalmasın, veritabanı kopyası tutarlı olsun. Önce görev
   ; kapatılır, yoksa beş dakikalık güvence tetiği kurulum sürerken eski sürümü yeniden başlatabilir
   DetailPrint "Çalışan AsilPOS sunucusu durduruluyor"
+  ; Önce onarım görevi (KK1): görev kapalıyken elektrik kesilirse açılışta o açar
+  Call OnarimKur
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Change /TN "${TASK}" /DISABLE'
   ${If} $0 == 0
     StrCpy $DURDU 1 ; eski görev vardı ve kapatıldı: yarıda kalırsa GeriAl yeniden açar
+  ${Else}
+    Call OnarimSil ; görev yoktu (ilk kurulum): açılışta açılacak bir şey yok
   ${EndIf}
   !insertmacro Run '"$SYSDIR\schtasks.exe" /End /TN "${TASK}"'
   Sleep 3000
@@ -514,6 +568,8 @@ Section "-Kisayollar ve sunucu" SecSon
 
   DetailPrint "AsilPOS sunucusu başlatılıyor"
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Run /TN "${TASK}"'
+  ; Görev yeniden kuruldu ve açık: onarım görevi gereksiz (KK1)
+  Call OnarimSil
   ; Sunucunun bu sürümle (ya da kurulumun isteğiyle hemen gelen daha yenisiyle) açıldığı beklenir (siteden kurulumla
   ; aynı; en çok 2 dakika): kasa ekranı yeni sürümle açılır
   DetailPrint "Yeni sürümün açılması bekleniyor (derleme ${BUILD})"
@@ -546,6 +602,8 @@ Section "Uninstall"
   Pop $0
   !insertmacro Run '"$SYSDIR\schtasks.exe" /End /TN "${TASK}"'
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Delete /TN "${TASK}" /F'
+  ; Yarıda kalmış bir kurulumun onarım görevi kaldıysa o da (KK1)
+  !insertmacro Run '"$SYSDIR\schtasks.exe" /Delete /TN "${ONARIM}" /F'
   Sleep 2000
   !insertmacro Run '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="${FIREWALL}"'
 
@@ -580,6 +638,7 @@ Section "Uninstall"
   Delete "$INSTDIR\lafpos.ico"
   Delete "$INSTDIR\BENIOKU.txt"
   Delete "$INSTDIR\ayarlar.env.ornek"
+  Delete "$INSTDIR\kurulum-onarim.ps1"
   ; Siteden kurulumun kaldırıcısı (siteden kurulum üzerine kurulduysa ya da eski Kaldir.exe'nin yerine konduysa)
   Delete "$INSTDIR\LafPOS-Kaldir.ps1"
   Delete "$INSTDIR\Kaldir.exe"

@@ -31,6 +31,8 @@ Get-CimInstance -ClassName Win32_Process | Where-Object { $_.ProcessId -ne $PID 
 
 & (Join-Path $sys 'schtasks.exe') /End /TN $gorev 2>&1 | Out-Null
 & (Join-Path $sys 'schtasks.exe') /Delete /TN $gorev /F 2>&1 | Out-Null
+# Yarıda kalmış bir kurulumun onarım görevi kaldıysa o da (KK1)
+& (Join-Path $sys 'schtasks.exe') /Delete /TN 'AsilPOS Kurulum Onarimi' /F 2>&1 | Out-Null
 Start-Sleep -Seconds 2
 & (Join-Path $sys 'netsh.exe') advfirewall firewall delete rule ('name=' + $gorev) 2>&1 | Out-Null
 
@@ -56,7 +58,7 @@ foreach ($ozel in @('CommonDesktopDirectory', 'CommonStartup')) {
 }
 Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $eskiAd) -Recurse -Force -ErrorAction SilentlyContinue
 
-foreach ($ad in @('app', 'node', 'app.eski', 'app.yeni', 'app.bozuk', 'node.eski', 'node.yeni', 'kurulum.gecici', 'baslat.cmd', 'AsilPOS-Kasa.bat', 'LafPOS-Kasa.bat', 'yonet.ps1', 'asilpos.ico', 'lafpos.ico', 'BENIOKU.txt', 'ayarlar.env.ornek', 'Kaldir.exe', 'LafPOS-Kaldir.ps1')) {
+foreach ($ad in @('app', 'node', 'app.eski', 'app.yeni', 'app.bozuk', 'node.eski', 'node.yeni', 'kurulum.gecici', 'baslat.cmd', 'AsilPOS-Kasa.bat', 'LafPOS-Kasa.bat', 'yonet.ps1', 'asilpos.ico', 'lafpos.ico', 'BENIOKU.txt', 'ayarlar.env.ornek', 'kurulum-onarim.ps1', 'Kaldir.exe', 'LafPOS-Kaldir.ps1')) {
   Remove-Item -LiteralPath (Join-Path $kur $ad) -Recurse -Force -ErrorAction SilentlyContinue
 }
 # Klasör yalnız boşsa silinir (içine başka bir şey konduysa kalır)
