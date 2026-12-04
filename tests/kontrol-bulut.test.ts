@@ -1279,4 +1279,27 @@ describe('uzaktan yerel ikizler (MARINA-İKİZ)', () => {
     expect(kuyruk.map((k) => k.veri)).toEqual([{ islem: 'uygula', iz: plan.iz }]);
     await sifirla();
   });
+
+  it('kendiliğinden uygulama onayı (İKİZ-OTO): yalnız sahip, yalnız bunu bildiren kasaya, görülen listeyle; gün açıkken de', async () => {
+    const veri = { islem: 'oto', iz: plan.iz, secilen: ['y1'], haric: ['Limon Melisa'] };
+    // Eski kasa `oto` alanını göndermez: onay ona gitmez (bilmediği işlemi reddederdi)
+    await sifirla(durumOrnek({ ikiz: IKIZ }));
+    expect((await komut(sahip, 'menu.ikiz', veri)).body.code).toBe('kasa_eski');
+    expect((await komut(sahip, 'menu.ikiz', { islem: 'oto-iptal' })).body.code).toBe('kasa_eski');
+    await sifirla(durumOrnek({ ikiz: { ...IKIZ, oto: { onay: null, sonuc: null } } }));
+    expect((await panel(sahip)).body.durum!.ikiz?.oto).toEqual({ onay: null, sonuc: null });
+    expect((await komut(yonetici, 'menu.ikiz', veri)).body.code).toBe('not_allowed');
+    expect((await komut(sahip, 'menu.ikiz', { ...veri, iz: 'abc123' })).body.code).toBe('plan_changed');
+    expect((await komut(sahip, 'menu.ikiz', { ...veri, secilen: [] })).status).toBe(400);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    // Kasada gün açıkken de verilir: kasa gün kapalı olduğu ilk anda uygular
+    const ok = await komut(sahip, 'menu.ikiz', veri);
+    expect(ok.status).toBe(200);
+    expect(ok.body.komut).toMatchObject({ tur: 'menu.ikiz', durum: 'bekliyor' });
+    expect(Object.values(queueOf()).map((v) => (JSON.parse(v) as { veri: unknown }).veri)).toEqual([veri]);
+    await sifirla(durumOrnek({ ikiz: { ...IKIZ, oto: { onay: null, sonuc: null } } }));
+    // Onayı geri çekmek yöneticiye de açık
+    expect((await komut(yonetici, 'menu.ikiz', { islem: 'oto-iptal' })).status).toBe(200);
+    await sifirla();
+  });
 });
