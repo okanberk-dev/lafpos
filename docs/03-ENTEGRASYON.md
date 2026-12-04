@@ -1177,6 +1177,16 @@ silinmez); yazarkasa Yönetim › Yazarkasa POS'ta `kapali` ya da `tokenx` olur.
 gönderimidir** (gün kurulum modu açıkken açıldıysa sabahki eğitim satışları da onda olur; kurulum modunu gün
 açılmadan kapatın). İmzayı sınamak için kurulum modunda da "Maliyetleri çek" (§4.1) yeterli.
 
+**Deneme gününü sil (GS1, 0.21.0):** gerçek kullanımdan sonra kafede deneme için açılıp kapatılmış tek bir gün Kasa ›
+Geçmiş günler › gün › "Deneme gününü sil" ile silinir (`GET`/`POST /api/cash/days/:id/delete`, `server/services/deneme.ts`
+`deleteTrialDay`). Yalnız patron (kasadaki; Uzaktan'ın kimliği değil), yalnız kapanmış gün; patron günün tarihini yazarak
+onaylar (`confirmDate`), önce adlı yedek (`gun-silme-oncesi`; alınamazsa hiçbir şey silinmez), sonra "Geçişi tamamla"nın
+silme yolu (`purgeDays`: adisyon, kalem, ödeme, fiş, kasa hareketi, vardiya sayımı, gün; gönderilmemiş panel kaydı;
+AsilPOS Uzaktan'da tarih boşaltılır), denetim kaydı `day.delete` (alarm). Silinmez (409 `day_not_deletable`, nedeniyle):
+simülatör dışı mali fişi olan, Asil yönetim paneline gönderilmiş (`exportedAt` ya da gönderilmiş `gun:<tarih>`), online ya
+da paket platformu siparişi olan, başka güne bağlı ödemesi olan ve açık hesap hareketi olan gün. Z numarası boşluk bırakır.
+**Panel payı ayrı iş:** panele gitmiş günün silinmesi panelde gün silme sözleşmesi gelince açılır; bugün kasada kapalı.
+
 ### 4.4 Geçmiş günler
 
 Bağlantı sonradan kurulduysa (`enqueueDay` yapılandırma yokken kuyruğa koymaz) ya da günler gidemediyse:

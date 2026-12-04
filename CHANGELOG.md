@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.21.0 (4 Aralık 2026)
+
+- Kasa › Geçmiş günler'de patron, kafede deneme için açılıp kapatılmış bir günü "Deneme gününü sil" ile silebiliyor. Onay
+  penceresi neyin silineceğini yazar ve geri alınamayacağını söyler; patron günün tarihini yazarak onaylar. Silmeden önce
+  kasa yedek alır, işlem denetim kaydına patronun adıyla yazılır; gün raporlardan, Geçmiş günler'den ve AsilPOS
+  Uzaktan'dan kalkar. Yazarkasadan mali fiş kesilmiş, Asil yönetim paneline gönderilmiş, online siparişi, başka güne
+  bağlı ödemesi ya da açık hesap hareketi olan gün silinmez; pencere nedenini yazar.
+
 ## 0.20.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
