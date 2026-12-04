@@ -33,7 +33,8 @@ import { startMerkez } from './sync/merkez';
 import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
 import { afterDeviceEod, closingNoticeTick, startNotices } from './sync/bildirim';
-import { afterDailyBackup } from './sync/yedek';
+import { afterDailyBackup, underBekci } from './sync/yedek';
+import { requestUpdateAfterDayClose } from './lib/surum';
 import { startCatchUp } from './sync/catch-up';
 import { posEnv } from '@shared/pos-env';
 import { YEDEK_DOSYA_ONEKI } from '@shared/eski-adlar';
@@ -308,9 +309,11 @@ export function autoDayEndTick(now = Date.now()) {
   // Pavo: cihazda banka gün sonu; beklenmez, cihaz yanıt vermese de gün kapalı kalır (docs/04-YAZARKASA.md §8.5).
   // Alınamaz ya da belirsiz kalırsa kasadan alınan gün sonundaki gibi patronun telefonuna (routes/cash.ts); otomatik
   // gün sonunda bildirim hiç gitmiyordu (inceleme, 23 Kas 2026)
+  // Kasadan alınan gün sonundaki gibi banka gün sonundan sonra bekleyen güncelleme hemen kurulur (KAPANIŞTA-GÜNCELLE)
   void deviceEndOfDay(closed.id, null)
     .then(afterDeviceEod)
-    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e));
+    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e))
+    .finally(() => requestUpdateAfterDayClose(underBekci()));
 }
 
 /** AsilPOS'un siteye Satışta yazımından birkaç saniye sonra bir menü eşitlemesi (site o an uyanık; gece de) */

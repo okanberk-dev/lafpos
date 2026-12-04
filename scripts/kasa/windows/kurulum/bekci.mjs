@@ -269,6 +269,12 @@ watchFile(ENV_FILE, { interval: WATCH_MS }, (cur, prev) => {
  */
 const REQUEST_FILE = join(HOME, 'guncelleme', 'istek.json');
 const KURULUM_ISTEGI = 'kurulum';
+/**
+ * Gün sonu alındı (KAPANIŞTA-GÜNCELLE, 4 Aralık 2026; sunucu banka gün sonu bittikten sonra yazar, server/lib/surum.ts):
+ * bekleyen güncelleme hemen kurulur, yoksa kanala hemen sorulur. Elle istek değildir: Merkez'in hedefi geçerli, otomatik
+ * güncelleme kapalıyken yok sayılır
+ */
+const GUN_SONU_ISTEGI = 'gun-sonu';
 function takeRequest() {
   if (!updater || stopping || !existsSync(REQUEST_FILE)) return;
   let req = null;
@@ -280,6 +286,15 @@ function takeRequest() {
   rmSync(REQUEST_FILE, { force: true });
   const fresh = req && typeof req.at === 'number' && Date.now() - req.at < 10 * 60_000;
   if (!fresh) return;
+  if (req.by === GUN_SONU_ISTEGI) {
+    if (updateMode(envFor()) === 'kapali') {
+      log('[bekçi] gün sonunun güncelleme isteği yok sayıldı: otomatik güncelleme kapalı');
+      return;
+    }
+    log('[bekçi] gün sonu alındı: bekleyen güncelleme hemen kurulacak, yoksa yeni sürüm hemen denetleniyor');
+    updater.dayClosed().catch((e) => log(`[güncelleme] gün sonu isteği işlenemedi: ${e instanceof Error ? e.message : e}`));
+    return;
+  }
   if (req.by === KURULUM_ISTEGI) {
     if (updateMode(envFor()) === 'kapali') {
       log('[bekçi] kurulumun güncelleme isteği yok sayıldı: otomatik güncelleme kapalı');
