@@ -10,6 +10,18 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   listeleme, "Şimdi güncelle", bir sürümde sabitleme ve sabitlemeyi kaldırma. İşlemler AsilPOS Merkez'dekiyle aynı
   denetimlerden geçer; Merkez'in kendi ekranı olduğu gibi kalır.
 
+## 0.26.2 (4 Aralık 2026)
+
+- Gün sonu alınınca bekleyen güncelleme artık hemen kuruluyor: gün sonu penceresi "Güncelleme kuruluyor, bilgisayarı
+  kapatmayın (1–2 dk)" der, bitince "Kapatabilirsiniz". Kasa gün sonundan hemen sonra kapatılsa da sabah açılınca, gün
+  açılmadan güncellenir. Gün açıkken hiçbir şey değişmedi; yeni sürüm açılmazsa eski sürüme dönülmesi aynen sürüyor.
+
+## 0.26.1 (4 Aralık 2026)
+
+- Kurulum ya da elle güncelleme tam program dosyaları yer değiştirirken elektrik kesilir, bilgisayar kapanır ya da pencere
+  kapatılırsa kasa artık kendini onarıyor: bilgisayar açılınca önceki sürüm yerine konur ve AsilPOS sunucusu kendiliğinden
+  başlar (önceden kurulumu yeniden çalıştırmak gerekiyordu). Kurulum normal bittiğinde bu onarım adımı iz bırakmadan kalkar.
+
 ## 0.26.0 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa › Yerel ikizler'de sahip bir kez "Gün kapalıyken kendiliğinden uygula" onayı verebilir: kasa,

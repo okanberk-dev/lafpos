@@ -70,14 +70,23 @@ export function shellFiles(root = ROOT) {
   };
 }
 
+/**
+ * Kurulum onarım betiği (KK1, kurulum-onarim.ps1): iki kurulum da sunucu görevini kapatmadan önce kurulum klasörüne yazar,
+ * bitince siler. Kök dosya değil (shellFiles'ta yok: eski kaldırıcılar bilmez). Windows PowerShell 5.1 UTF-8'i BOM'la tanır
+ * @returns {Buffer}
+ */
+export function onarimBetigi(root = ROOT) {
+  return Buffer.from(`\uFEFF${crlf(readFileSync(join(root, 'scripts/kasa/windows/kurulum/kurulum-onarim.ps1'), 'utf8'))}`, 'utf8');
+}
+
 /** PowerShell tek tırnaklı dize (yalnız doğrulanmış değerler girer; yine de tırnak kaçırılır) */
 const psq = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 /**
  * surum.json'dan (kanal.mjs manifestFor) AsilPOS-Kur.cmd'nin metni. Saf: aynı girdi aynı dosyayı verir
- * @param {{ manifest: any, files?: Record<string, Buffer>, template?: string }} opts
+ * @param {{ manifest: any, files?: Record<string, Buffer>, onarim?: Buffer, template?: string }} opts
  */
-export function webInstaller({ manifest: m, files = shellFiles(), template = readFileSync(join(HERE, 'web-kurucu.ps1'), 'utf8') }) {
+export function webInstaller({ manifest: m, files = shellFiles(), onarim = onarimBetigi(), template = readFileSync(join(HERE, 'web-kurucu.ps1'), 'utf8') }) {
   if (!m || m.v !== 1 || !Number.isInteger(m.build) || m.build < 1e9 || m.build > 1e11) throw new Error('surum.json anlaşılamadı (derleme)');
   if (!SEMVER_RE.test(m.version) || m.app?.file !== `lafpos-app-${m.build}.zip` || !SHA_RE.test(m.app.sha256) || !Number.isInteger(m.app.size)) {
     throw new Error('surum.json anlaşılamadı (uygulama yükü)');
@@ -100,7 +109,10 @@ export function webInstaller({ manifest: m, files = shellFiles(), template = rea
   for (const n of names) if (!/^[A-Za-z0-9._-]+$/.test(n)) throw new Error(`Kurulum dosyasının adı beklenmedik: ${n}`);
   const dosyalar = ['@{', ...names.map((n) => `  ${psq(n)} = ${psq(files[n].toString('base64'))}`), '}'].join('\n');
   const once = (t) => template.split(t).length === 2;
-  if (!once('__GOMULU__') || !once('__DOSYALAR__')) throw new Error('web-kurucu.ps1: yer tutucular birer kez geçmeli');
-  const body = template.replace('__GOMULU__', () => gomulu).replace('__DOSYALAR__', () => dosyalar);
+  if (!once('__GOMULU__') || !once('__DOSYALAR__') || !once('__ONARIM__')) throw new Error('web-kurucu.ps1: yer tutucular birer kez geçmeli');
+  const body = template
+    .replace('__GOMULU__', () => gomulu)
+    .replace('__DOSYALAR__', () => dosyalar)
+    .replace('__ONARIM__', () => psq(onarim.toString('base64')));
   return crlf(`${CMD_HEADER.join('\n')}\n${body}`);
 }
