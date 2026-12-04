@@ -31,9 +31,12 @@ const YS_USER = 'GIZLI-ys-kullanici';
 const YS_PASS = 'GIZLI-ys-parola-5e6f';
 const YS_REMOTE = 'GIZLI-ys-remote-77';
 const TUZLA_KEY = 'GIZLI-tuzla-anahtar-0p0p';
+const GT_API = 'https://getir.test';
+const GT_APP = 'GIZLI-getir-uygulama-4g4g';
+const GT_REST = 'GIZLI-getir-restoran-6h6h';
 // POS kimliği (remoteId) sır değildir: panelde görünür, Uzaktan'a kaydedilir. Eski panelin gönderebileceği entegratör
 // bilgileri (kullanıcı adı, parola) kasada hiç kullanılmaz ve hiçbir yere geçmez
-const SECRETS = [TY_KEY, TY_SECRET, TY_KEY_2, UZAK_KEY, UZAK_SECRET, YS_USER, YS_PASS, TUZLA_KEY];
+const SECRETS = [TY_KEY, TY_SECRET, TY_KEY_2, UZAK_KEY, UZAK_SECRET, YS_USER, YS_PASS, TUZLA_KEY, GT_APP, GT_REST];
 
 const TY = { TRENDYOL_SUPPLIER_ID: '6734843', TRENDYOL_API_KEY: TY_KEY, TRENDYOL_API_SECRET: TY_SECRET };
 const YS = { YEMEKSEPETI_REMOTE_ID: YS_REMOTE, YEMEKSEPETI_RESTORAN_KODU: 'a83x' };
@@ -54,6 +57,9 @@ let panelOffline = false;
 let ty: 'ok' | 401 | 403 | 400 | 404 | 429 | 503 | 'ag' | 'zaman-asimi' | 'bicim' | 'bekle' = 'ok';
 /** Uzaktan'ın Yemeksepeti sınamasına yanıtı (entegratörün girişi Uzaktan'da) */
 let ys: 'ok' | 401 | 502 | 'merkez' = 'ok';
+/** Sahte Getir girişinin yanıtı */
+let gt: 'ok' | 73 | 'ag' = 'ok';
+const gtCalls: { method: string; path: string; body: string }[] = [];
 let release: (() => void) | null = null;
 const asked: URL[] = [];
 /** Panele giden isteklerin imza başlıkları (sorulanlarla aynı sırada) */
@@ -85,6 +91,12 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     if (ty === 'bicim') return new Response(JSON.stringify({ baska: true }), { status: 200 });
     if (typeof ty === 'number') return new Response(JSON.stringify({ message: `platform dedi ki ${TY_KEY}` }), { status: ty });
     return new Response(JSON.stringify({ content: [{ id: 501, orderCode: 'A1', lines: [], totalPrice: 10 }], totalPages: 3 }), { status: 200 });
+  }
+  if (u.origin === GT_API) {
+    gtCalls.push({ method, path: u.pathname, body: String(init?.body ?? '') });
+    if (gt === 'ag') throw new TypeError('fetch failed');
+    if (gt === 73) return new Response(JSON.stringify({ code: 73, message: `anahtar ${GT_APP} tanınmadı` }), { status: 400 });
+    return new Response(JSON.stringify({ token: 'jeton-1', restaurantId: 'r-77' }), { status: 200 });
   }
   if (u.origin === UZAK && u.pathname === '/api/yemeksepeti/kayit' && method === 'POST') {
     ysKayit.push(JSON.parse(String(init?.body ?? '{}')));
@@ -859,5 +871,103 @@ describe('değerler hiçbir yere sızmaz', () => {
     } finally {
       Object.assign(env, { cloudUrl: '', cloudSecret: '' });
     }
+  });
+});
+
+describe('Getir anahtarları panelden ve Uzaktan’dan (PS2-Getir)', () => {
+  const GT = { GETIR_APP_SECRET_KEY: GT_APP, GETIR_RESTAURANT_SECRET_KEY: GT_REST };
+  async function getirli<T>(fn: () => Promise<T>): Promise<T> {
+    const { env } = await import('../server/env');
+    const once = { cloudUrl: env.cloudUrl, cloudSecret: env.cloudSecret, apiUrl: env.getir.apiUrl };
+    Object.assign(env, { cloudUrl: UZAK, cloudSecret: 'u'.repeat(40) });
+    env.getir.apiUrl = GT_API;
+    gt = 'ok';
+    gtCalls.length = 0;
+    try {
+      return await fn();
+    } finally {
+      Object.assign(env, { cloudUrl: once.cloudUrl, cloudSecret: once.cloudSecret });
+      env.getir.apiUrl = once.apiUrl;
+      const { saveCloudKeys } = await import('../server/lib/platform-anahtar');
+      saveCloudKeys({ values: {}, at: null, sube: null, panel: null });
+      (await import('../server/delivery/registry')).rebuildCloudAdapters();
+    }
+  }
+
+  it('süzgeç: iki anahtar geçer; API adresi buluttan ve panelden gelmez (sırlar başka adrese gitmesin)', async () => {
+    const { cleanCloudKeys, CLOUD_KEY_GROUPS } = await import('@shared/baglanti');
+    expect(CLOUD_KEY_GROUPS.find((g) => g.id === 'getir')?.keys).toEqual(['GETIR_APP_SECRET_KEY', 'GETIR_RESTAURANT_SECRET_KEY']);
+    expect(cleanCloudKeys({ ...GT, GETIR_API_URL: 'https://kotu.example' })).toEqual(GT);
+    const { PDURUM_OGESI } = await import('@shared/platform-panel');
+    expect(PDURUM_OGESI.test('getir:canli:ok')).toBe(true);
+  });
+
+  it('panelden gelen anahtarla bağdaştırıcı kurulur, giriş sınanır, platform kendiliğinden açılır; değer hiçbir yerde görünmez', async () => {
+    await getirli(async () => {
+      const { applyPanelKeys } = await import('../server/sync/platform-anahtar');
+      const { adapterFor } = await import('../server/delivery/registry');
+      const { panelSinamaTuru } = await import('../server/sync/platform-sinama');
+      const { platformSettings } = await import('../server/delivery/service');
+      expect(adapterFor('getir')?.configured()).toBe(false);
+      const before = (await audits('ayar.platform-anahtar')).length;
+      expect(applyPanelKeys(fromPanel(GT))).toEqual({ changed: ['getir'] });
+      const a = adapterFor('getir');
+      expect(a?.configured()).toBe(true);
+      // Aynı anahtarla yeniden kurulmaz (akış durumu bellekte kalır)
+      (await import('../server/delivery/registry')).rebuildCloudAdapters();
+      expect(adapterFor('getir')).toBe(a);
+      await panelSinamaTuru();
+      // Sınama yalnız giriştir: sipariş okunmaz, aşama yazılmaz; giriş canlı adrese değil kasanın adresine
+      expect(gtCalls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /auth/login']);
+      expect(JSON.parse(gtCalls[0]!.body)).toEqual({ appSecretKey: GT_APP, restaurantSecretKey: GT_REST });
+      expect(platformSettings().getir.mode).toBe('canli');
+      expect((await view()).platformlar.getir).toMatchObject({ mod: 'canli', sonuc: 'ok' });
+      expect((await rapor()).pdurum).toContain('getir:canli:ok');
+      const rows = (await audits('ayar.platform-anahtar')).slice(before);
+      expect(rows.map((r) => r.message)).toContain('Getir Yemek anahtarları Asil yönetim panelinden güncellendi');
+      const izler = JSON.stringify([rows, await view(), await rapor(), events, logs]);
+      for (const sir of [GT_APP, GT_REST]) expect(izler).not.toContain(sir);
+    });
+  });
+
+  it('anahtar değişince bağdaştırıcı yeniden kurulur; paneldeki değerler silinince Canlı Getir kapanır (.env boş)', async () => {
+    await getirli(async () => {
+      const { applyPanelKeys } = await import('../server/sync/platform-anahtar');
+      const { adapterFor } = await import('../server/delivery/registry');
+      const { panelSinamaTuru, sinamaKodu } = await import('../server/sync/platform-sinama');
+      const { GetirHttpError } = await import('../server/delivery/getir');
+      const { platformSettings } = await import('../server/delivery/service');
+      // Getir'in restoran bulunamadı kodu da "yetki"
+      expect(sinamaKodu(new GetirHttpError(400, 'x', 92, true))).toBe('yetki');
+      expect(sinamaKodu(new GetirHttpError(503, 'x', null, true))).toBe('ag');
+      applyPanelKeys(fromPanel(GT));
+      await panelSinamaTuru();
+      expect(platformSettings().getir.mode).toBe('canli');
+      const ilk = adapterFor('getir');
+      expect(applyPanelKeys(fromPanel({ ...GT, GETIR_RESTAURANT_SECRET_KEY: `${GT_REST}-2` }, { otomatik: true }, SURUM_2))).toEqual({ changed: ['getir'] });
+      expect(adapterFor('getir')).not.toBe(ilk);
+      expect(applyPanelKeys(undefined)).toEqual({ changed: ['getir'] });
+      expect(adapterFor('getir')?.configured()).toBe(false);
+      expect(platformSettings().getir.mode).toBe('kapali');
+    });
+  });
+
+  it('tanınmayan anahtar "yetki", ulaşılamayan Getir "ag": platform açılmaz, hata metni taşınmaz', async () => {
+    await getirli(async () => {
+      const { applyPanelKeys } = await import('../server/sync/platform-anahtar');
+      const { panelSinamaTuru } = await import('../server/sync/platform-sinama');
+      const { platformSettings } = await import('../server/delivery/service');
+      gt = 73;
+      applyPanelKeys(fromPanel(GT));
+      await panelSinamaTuru();
+      expect((await view()).platformlar.getir).toMatchObject({ sonuc: 'yetki' });
+      expect(platformSettings().getir.mode).toBe('kapali');
+      gt = 'ag';
+      applyPanelKeys(fromPanel({ ...GT, GETIR_RESTAURANT_SECRET_KEY: `${GT_REST}-2` }, { otomatik: true }, SURUM_2));
+      await panelSinamaTuru();
+      expect((await view()).platformlar.getir).toMatchObject({ sonuc: 'ag' });
+      expect(platformSettings().getir.mode).toBe('kapali');
+      expect(JSON.stringify([await view(), await rapor(), logs])).not.toContain(GT_APP);
+    });
   });
 });

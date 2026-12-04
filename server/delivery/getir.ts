@@ -583,10 +583,26 @@ export class GetirClient {
     return `${this.c.apiUrl.replace(/\/+$/, '')}${path}`;
   }
 
-  private async login(): Promise<string> {
+  /**
+   * Bağlantı sınaması (server/sync/platform-sinama.ts): yalnız giriş (`POST /auth/login`). Sipariş okunmaz, aşama
+   * yazılmaz; alınan jeton bağdaştırıcının jetonu olur (sonraki çağrı yeniden giriş yapmaz)
+   */
+  async yokla(timeoutMs?: number): Promise<void> {
+    // Tek uçuş: süren giriş varsa onu bekler (yeni giriş canlı istemcinin jetonunu düşürmesin, iki giriş yarışmasın)
+    if (this.loggingIn) {
+      await this.loggingIn;
+      return;
+    }
+    this.loggingIn = this.login(timeoutMs).finally(() => {
+      this.loggingIn = null;
+    });
+    await this.loggingIn;
+  }
+
+  private async login(timeoutMs?: number): Promise<string> {
     // Swagger gövdeyi JSON şemayla verir (appSecretKey, restaurantSecretKey); açıklamadaki "HTTP Basic Auth" sözü test ortamında doğrulanır
     // Girişin ağ hatası da girişin hatasıdır (`auth`): aşama isteği hiç çıkmadı, "yanıtı kayboldu" sayılmaz
-    const { status, json } = await request(this.url(GETIR_PATHS.login), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ appSecretKey: this.c.appSecretKey, restaurantSecretKey: this.c.restaurantSecretKey }) }).catch((e: unknown) => {
+    const { status, json } = await request(this.url(GETIR_PATHS.login), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ appSecretKey: this.c.appSecretKey, restaurantSecretKey: this.c.restaurantSecretKey }), ...(timeoutMs ? { timeoutMs } : {}) }).catch((e: unknown) => {
       throw e instanceof PlatformHttpError && !(e instanceof GetirHttpError) ? new GetirHttpError(e.status, e.message, null, true) : e;
     });
     const out = json as { token?: string; restaurantId?: string } | null;
@@ -846,6 +862,8 @@ export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): Platf
     platform: 'getir',
     label: PLATFORM_LABEL.getir,
     configured: () => getirConfigured(c),
+    // Bağlantı sınaması: yalnız giriş (PS2-Getir; anahtar panelden ya da Uzaktan'dan gelince)
+    probe: (timeoutMs) => client.yokla(timeoutMs),
     // Getir kuryesine verilince de bildirilir (yolda → handover)
     handover: true,
     async poll(_since, now) {

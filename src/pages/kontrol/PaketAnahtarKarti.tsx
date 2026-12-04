@@ -74,7 +74,7 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
   return (
     <Card
       title="Paket servis anahtarları"
-      subtitle="Trendyol ve Yemeksepeti bilgileri telefondan; değerler bir daha gösterilmez"
+      subtitle="Trendyol, Yemeksepeti ve Getir bilgileri telefondan; değerler bir daha gösterilmez"
       actions={
         <Button variant={acik ? 'ghost' : 'secondary'} disabled={!sube} title={sube ? undefined : 'Kasanın şube kimliği bilinmiyor'} onClick={() => setAcik((v) => !v)} aria-expanded={acik}>
           {acik ? 'Kapat' : 'Anahtarları gir'}
@@ -96,6 +96,9 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
                     Kaydet
                   </Button>
                 </div>
+                {g.id === 'getir' && (
+                  <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">Kasa 0.29.0 ve sonrası Getir anahtarını buradan alır; eski sürüm yok sayar. Getir’i açmak kasada (Yönetim › Paket platformları)</p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   {g.alanlar.map((a) => {
                     const k = kaynak(a);

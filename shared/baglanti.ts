@@ -183,6 +183,9 @@ export const connField = (key: string): ConnField | undefined => BY_KEY.get(key)
 export const CLOUD_KEY_GROUPS = [
   { id: 'trendyol', label: 'Trendyol', keys: ['TRENDYOL_SUPPLIER_ID', 'TRENDYOL_API_KEY', 'TRENDYOL_API_SECRET', 'TRENDYOL_EXECUTOR_EMAIL'] },
   { id: 'yemeksepeti', label: 'Yemeksepeti', keys: ['YEMEKSEPETI_REMOTE_ID', 'YEMEKSEPETI_RESTORAN_KODU'] },
+  // PS2-Getir (4 Aralık 2026): uygulama ve restoran anahtarı. API adresi (GETIR_API_URL) bilerek yok: sırlar kasanın
+  // `.env`'indeki ya da Getir'in canlı adresinden başka bir yere gönderilmesin (Trendyol'da da adres yok)
+  { id: 'getir', label: 'Getir Yemek', keys: ['GETIR_APP_SECRET_KEY', 'GETIR_RESTAURANT_SECRET_KEY'] },
 ] as const;
 export const CLOUD_KEYS: readonly string[] = CLOUD_KEY_GROUPS.flatMap((g) => g.keys);
 
