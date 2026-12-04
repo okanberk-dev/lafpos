@@ -48,7 +48,6 @@ import { CI_DEPO_ANAHTARI, mainScript, startProxy } from './ci-vekil.mjs';
 import { displayVersion, WATCHER_VERSION } from './kurulum-yenile.mjs';
 import { buildInfo, ROOT } from './paket.mjs';
 import { NODE_VERSION } from './surumler.mjs';
-import { onarimBetigi } from './web-kurucu.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // İş akışının adımı pwsh'ta (PowerShell 7) koşar; pwsh PSModulePath'e kendi modül klasörlerini koyar. Buradan açılan
@@ -1144,11 +1143,11 @@ const kurucu = join(KANAL, 'AsilPOS-Kur.cmd');
 // Kurucu yerel kanaldan indirir: kanal sunucusu bu süreçte çalışır. spawnSync olay döngüsünü durdurur, kanal yanıt
 // veremez (27 Kasım koşusu: surum.json 30 sn, uygulama zip'i 15 dk bekleyip düştü); kurucu ayrı süreçte, beklenerek
 /** Siteden kurulumu sessiz kipte çalıştırır, bitmesini bekler: `{ status, hata? }` */
-function siteden() {
+function siteden(ekEnv = {}) {
   return new Promise((done) => {
     const child = spawn('cmd.exe', ['/d', '/c', kurucu], {
       stdio: 'inherit',
-      env: { ...process.env, ASILPOS_KUR_KANAL: `http://127.0.0.1:${KANAL_PORT}/guncelleme/`, ASILPOS_KUR_SESSIZ: '1' },
+      env: { ...process.env, ASILPOS_KUR_KANAL: `http://127.0.0.1:${KANAL_PORT}/guncelleme/`, ASILPOS_KUR_SESSIZ: '1', ...ekEnv },
     });
     const timer = setTimeout(() => child.kill(), 20 * 60_000);
     child.on('error', (e) => {
@@ -1261,10 +1260,21 @@ await sitedenTamam(f5b, 'klasörü tutan program kapandıktan sonra siteden kuru
 onarimKalmadi('klasörü tutan program kapandıktan sonra siteden kurulum');
 console.log('  yarıda kaldı, eski sürüm ve görev yerinde; program kapanınca kurulum tamamlandı');
 
-step('F5c. Kurulum yer değiştirirken elektrik kesildi: onarım görevi eski sürümü geri koyar, sunucu görevini açar, kendini siler');
-// Kesintinin bıraktığı durum (KK1): sunucu görevi kapalı, sunucu durmuş, kurulum.gecici duruyor, app\ ve node\ .eski'ye
-// taşınmış, app\'in yerinde yarım kopyalanmış yeni klasör, node\ yok; onarım betiği kurulum klasöründe, görevi kurulu.
-// Açılış tetiği CI'da denenemez: görev SYSTEM olarak elle başlatılır (açılışta da SYSTEM olarak çalışır)
+step('F5c. Kurulum yer değiştirirken elektrik kesildi: kurulumun onarım görevi eski sürümü geri koyar, sunucu görevini açar, kendini siler');
+// Kurulum onarım görevini (KK1) kurar ve sonda siler; bu denemede silmez (ASILPOS_KUR_ONARIM_KALSIN, yalnız sessiz kipte):
+// kurulumun gerçek görevi (XML, açılış ve oturum tetikleri, SYSTEM) sorgulanır ve onunla onarılır
+writeFileSync(isaret, 'F5c-kurulum');
+const f5c = await siteden({ ASILPOS_KUR_ONARIM_KALSIN: '1' });
+await sitedenTamam(f5c, 'onarım görevi kalan siteden kurulum', isaret);
+const onarimXml = spawnSync('schtasks', ['/Query', '/TN', ONARIM_GOREVI, '/XML'], { encoding: 'utf8' });
+if (onarimXml.status !== 0) fail(`kurulum onarım görevini kurmadı (schtasks /Query ${onarimXml.status})`);
+for (const parca of ['<BootTrigger>', '<LogonTrigger>', 'S-1-5-18', 'kurulum-onarim.ps1', '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>']) {
+  if (!onarimXml.stdout.includes(parca)) fail(`onarım görevinde ${parca} yok:\n${onarimXml.stdout}`);
+}
+if (!existsSync(ONARIM_BETIGI)) fail('kurulum onarım betiğini yazmadı');
+// Kesintinin bıraktığı durum: sunucu görevi kapalı, sunucu durmuş, kurulum.gecici duruyor, app\ ve node\ .eski'ye
+// taşınmış, app\'in yerinde yarım kopyalanmış yeni klasör, node\ yok. Açılış tetiği CI'da denenemez: kurulumun görevi
+// elle başlatılır (açılışta da SYSTEM olarak çalışır)
 spawnSync('schtasks', ['/Change', '/TN', 'LafPOS Sunucu', '/DISABLE'], { stdio: 'ignore' });
 spawnSync('schtasks', ['/End', '/TN', 'LafPOS Sunucu'], { stdio: 'ignore' });
 await sleep(3000);
@@ -1273,32 +1283,28 @@ for (const p of [...sunucuSurecleri()].sort((a, b) => Number(/bekci\.mjs/.test(b
 }
 await until('kesinti denemesi: sunucu durmadı', () => (sunucuSurecleri().length === 0 ? true : null), 60_000);
 writeFileSync(isaret, 'F5c');
-await until(
-  'kesinti denemesi: app\\ ve node\\ taşınamadı',
-  () => {
-    try {
-      renameSync(join(INSTALL, 'app'), join(INSTALL, 'app.eski'));
-      return true;
-    } catch {
-      return null;
-    }
-  },
-  30_000,
-);
-renameSync(join(INSTALL, 'node'), join(INSTALL, 'node.eski'));
+/** Klasörü taşır; sunucu yeni durdu, Windows bir an tutabilir: 30 sn'ye kadar yeniden denenir */
+const tasiF5c = (ad, hedef) =>
+  until(
+    `kesinti denemesi: ${ad} taşınamadı`,
+    () => {
+      try {
+        renameSync(join(INSTALL, ad), join(INSTALL, hedef));
+        return true;
+      } catch {
+        return null;
+      }
+    },
+    30_000,
+    1000,
+  );
+await tasiF5c('app', 'app.eski');
+await tasiF5c('node', 'node.eski');
 mkdirSync(join(INSTALL, 'app'));
 writeFileSync(join(INSTALL, 'app', 'yarim-kopya.txt'), 'F5c');
 mkdirSync(join(INSTALL, 'kurulum.gecici', 'node'), { recursive: true });
-writeFileSync(ONARIM_BETIGI, onarimBetigi(ROOT));
-const PS_EXE = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-const onarimKaydi = [
-  `$a = New-ScheduledTaskAction -Execute '${PS_EXE}' -Argument '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${ONARIM_BETIGI}"' -WorkingDirectory '${INSTALL}'`,
-  "$p = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -RunLevel Highest",
-  `Register-ScheduledTask -TaskName '${ONARIM_GOREVI}' -Action $a -Principal $p -Force | Out-Null`,
-  `Start-ScheduledTask -TaskName '${ONARIM_GOREVI}'`,
-].join('; ');
-const rOnarim = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(onarimKaydi, 'utf16le').toString('base64')], { stdio: 'inherit' });
-if (rOnarim.status !== 0) fail(`onarım görevi kurulamadı (kod ${rOnarim.status})`);
+const rOnarim = spawnSync('schtasks', ['/Run', '/TN', ONARIM_GOREVI], { stdio: 'inherit' });
+if (rOnarim.status !== 0) fail(`onarım görevi başlatılamadı (kod ${rOnarim.status})`);
 const onarimGunlugu = () => tail(join(HOME, 'kurulum-onarim.log'), 40);
 await until('onarım görevi kendini ve betiği silmedi', () => (!onarimGoreviVar() && !existsSync(ONARIM_BETIGI) ? true : null), 120_000);
 await until('onarımdan sonra sunucu açılmadı', async () => ((await health())?.build === BU_DERLEME ? true : null), 180_000);
@@ -1306,7 +1312,7 @@ if (!existsSync(isaret)) fail(`onarımdan sonra eski app\\ yerinde değil (işar
 for (const f of [join(INSTALL, 'app', 'bekci.mjs'), join(INSTALL, 'node', 'node.exe')]) if (!existsSync(f)) fail(`onarımdan sonra yok: ${f}\n${onarimGunlugu()}`);
 for (const d of ['kurulum.gecici', 'app.eski', 'node.eski', 'app.bozuk']) if (existsSync(join(INSTALL, d))) fail(`onarımdan sonra ${d} kaldı\n${onarimGunlugu()}`);
 await gorevCalisiyor('onarımdan sonra');
-console.log(`  eski sürüm geri geldi, görev açık ve çalışıyor, onarım görevi kendini sildi\n${onarimGunlugu().replace(/^/gm, '    ')}`);
+console.log(`  kurulumun onarım görevi (açılış ve oturum tetikli, SYSTEM) eski sürümü geri koydu, görev açık ve çalışıyor, görev kendini sildi\n${onarimGunlugu().replace(/^/gm, '    ')}`);
 
 step('F6. Gün açıkken sessiz kurulum dosyası ve sessiz siteden kurulum kurmadan çıkar');
 // Satış sırasında kurmak sunucuyu bir dakika durdururdu. Gün patron girişiyle açılır (sıfır açılış; kasa zinciri boş)

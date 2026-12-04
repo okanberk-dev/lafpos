@@ -193,6 +193,7 @@ FunctionEnd
 ; Kurulum yarıda kalırsa eski sürümün sunucusu yeniden açılır: kafe sunucusuz kalmasın
 Function RestoreServer
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Change /TN "${TASK}" /ENABLE'
+  StrCpy $R6 $0 ; görev açıldı mı (GeriAl: onarım görevi yalnız açıldıysa kalkar)
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Run /TN "${TASK}"'
 FunctionEnd
 
@@ -217,18 +218,30 @@ Function RollbackFiles
     Rename "$INSTDIR\node.eski" "$INSTDIR\node"
     StrCpy $ESKI_NODE 0
   ${EndIf}
-  RMDir /r "$INSTDIR\kurulum.gecici"
+  ; Yan klasör yalnız program yerindeyse silinir: geri alma yarım kaldıysa onarım görevi açılışta onu görüp yeniden dener
+  ${If} ${FileExists} "$INSTDIR\app\bekci.mjs"
+  ${AndIf} ${FileExists} "$INSTDIR\node\node.exe"
+    RMDir /r "$INSTDIR\kurulum.gecici"
+  ${EndIf}
 FunctionEnd
 
 ; Yarıda kalan kurulum (her hata yolu ve .onInstFailed): dosyalar geri alınır, sunucuyu bu kurulum durdurduysa yeniden
-; açılır, onarım görevi silinir. Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz. İkinci çağrı bir şey yapmaz
+; açılır, onarım görevi silinir (program yerinde ve görev açıksa). Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz.
+; İkinci çağrı bir şey yapmaz
 Function GeriAl
   Call RollbackFiles
+  StrCpy $R6 0
   ${If} $DURDU == 1
     Call RestoreServer
     StrCpy $DURDU 0
   ${EndIf}
-  Call OnarimSil
+  ; Onarım görevi yalnız program yerinde ve sunucu görevi açıksa kalkar: geri alma ya da görevi açmak olmadıysa açılışta
+  ; (ya da oturum açılınca) o yeniden dener
+  ${If} ${FileExists} "$INSTDIR\app\bekci.mjs"
+  ${AndIf} ${FileExists} "$INSTDIR\node\node.exe"
+  ${AndIf} $R6 == 0
+    Call OnarimSil
+  ${EndIf}
 FunctionEnd
 
 ; Onarım görevi (KK1): sunucu görevi kapatılmadan önce kurulur. Kurulum elektrik kesintisinde, bilgisayar kapanınca
@@ -238,13 +251,23 @@ FunctionEnd
 ; Kurulamazsa kurulum yine sürer (bugünkü gibi)
 Function OnarimKur
   SetOutPath "$INSTDIR"
+  ; Betik yazılamazsa (dosya kilitli) NSIS'in Durdur/Yeniden dene sorusu çıkmaz: görevsiz sürülür
+  ClearErrors
+  SetOverwrite try
   File "/oname=$INSTDIR\kurulum-onarim.ps1" "${STAGE}${SEP}onarim${SEP}kurulum-onarim.ps1"
+  SetOverwrite on
+  ${If} ${Errors}
+    DetailPrint "Onarım betiği yazılamadı; kurulum sürüyor"
+    Return
+  ${EndIf}
   FileOpen $9 "$PLUGINSDIR\onarim.xml" w
   FileWriteWord $9 0xFEFF
   !insertmacro TaskLine '<?xml version="1.0" encoding="UTF-16"?>'
   !insertmacro TaskLine '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
   !insertmacro TaskLine '  <RegistrationInfo><Description>AsilPOS kurulum onarımı: kurulum yarıda kesildiyse açılışta sunucuyu geri açar, sonra kendini siler</Description></RegistrationInfo>'
-  !insertmacro TaskLine '  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>'
+  ; Açılış ve oturum açılışı: Hızlı Başlatma açıkken (Windows 10/11 varsayılanı) "Kapat"tan sonraki açılış açılış tetiğini
+  ; çalıştırmaz, oturum tetiği çalışır. Kurulum sürüyorsa betik kilidi görüp bir şey yapmaz
+  !insertmacro TaskLine '  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>'
   !insertmacro TaskLine '  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>'
   !insertmacro TaskLine '  <Settings>'
   !insertmacro TaskLine '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>'

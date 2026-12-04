@@ -164,12 +164,14 @@ function SurecleriDurdur {
 
 # Kurulum yarıda kalırsa sunucu yeniden açılır: kafe sunucusuz kalmasın. Görev vardıysa yeniden açılıp çalıştırılır.
 # Görev yoktu (ya da kapatılamadı) ama kurulum klasöründen çalışan sunucu durdurulduysa önce görev denenir; sunucu
-# gelmezse başlatıcı görevin komutuyla bu pencereden bağımsız açılır
+# gelmezse başlatıcı görevin komutuyla bu pencereden bağımsız açılır. Döner: sunucu görevi açık mı (kapatılmadıysa da
+# $true); açılamadıysa onarım görevi kalır (KK1)
 function SunucuyuGeriAc {
-  if (-not $SunucuDurdu) { return }
+  if (-not $SunucuDurdu) { return $true }
+  $acildi = $true
   $schtasks = Join-Path $Sys 'schtasks.exe'
   if ($GorevVardi) {
-    [void](Calistir $schtasks @('/Change', '/TN', $Gorev, '/ENABLE'))
+    $acildi = ((Calistir $schtasks @('/Change', '/TN', $Gorev, '/ENABLE')) -eq 0)
     [void](Calistir $schtasks @('/Run', '/TN', $Gorev))
   } else {
     [void](Calistir $schtasks @('/Run', '/TN', $Gorev))
@@ -184,16 +186,17 @@ function SunucuyuGeriAc {
     }
   }
   Write-Host 'AsilPOS sunucusu yeniden başlatıldı.' -ForegroundColor Yellow
+  return $acildi
 }
 
 # Onarım görevi (KK1; asilpos.nsi OnarimKur ile aynı): sunucu görevi kapatılmadan önce kurulur. Kurulum elektrik
 # kesintisinde, bilgisayar kapanınca ya da pencere kapatılınca yarıda kalırsa görev kapalı kalırdı, açılışta sunucu
-# başlamazdı; bu görev açılışta bir kez SYSTEM olarak kurulum-onarim.ps1'i çalıştırır: yer değiştirme yarıda kaldıysa eski
+# başlamazdı; bu görev açılışta ve oturum açılınca SYSTEM olarak kurulum-onarim.ps1'i çalıştırır: yer değiştirme yarıda kaldıysa eski
 # sürümü geri koyar, sunucu görevini açar, kendini siler. Betik program klasöründe (yalnız yöneticiler yazabilir).
 # Kurulamazsa kurulum yine sürer (bugünkü gibi)
 function OnarimKur {
-  # Program klasörü yoksa ilk kurulum: açılışta açılacak görev de yok
-  if (-not (Test-Path -LiteralPath $Kur)) { return }
+  # İlk kurulum: açılışta açılacak sunucu görevi de yok
+  if ($IlkKurulum) { return }
   $schtasks = Join-Path $Sys 'schtasks.exe'
   try {
     $betik = Join-Path $Kur 'kurulum-onarim.ps1'
@@ -203,7 +206,7 @@ function OnarimKur {
       '<?xml version="1.0" encoding="UTF-16"?>'
       '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
       '  <RegistrationInfo><Description>AsilPOS kurulum onarımı: kurulum yarıda kesildiyse açılışta sunucuyu geri açar, sonra kendini siler</Description></RegistrationInfo>'
-      '  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>'
+      '  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>'
       '  <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>'
       '  <Settings>'
       '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>'
@@ -235,7 +238,12 @@ function OnarimKur {
 }
 
 # Kurulum bitti (başarıyla ya da geri alınarak): onarım görevi ve betiği kalkar. Görev yoksa bir şey yapmaz
+# Yalnız Windows CI (ci-kurulum.mjs F5c): sessiz kurulumda onarım görevi sonda silinmez; deneme kurulumun gerçek görevini
+# (XML, tetikler, SYSTEM) sorgular ve onunla yarıda kesilen kurulumu onarır
+$OnarimKalsin = $Sessiz -and ([string]$env:ASILPOS_KUR_ONARIM_KALSIN -eq '1')
+
 function OnarimSil {
+  if ($OnarimKalsin) { return }
   $schtasks = Join-Path $Sys 'schtasks.exe'
   [void](Calistir $schtasks @('/Delete', '/TN', $OnarimGorevi, '/F'))
   Remove-Item -LiteralPath (Join-Path $Kur 'kurulum-onarim.ps1') -Force -ErrorAction SilentlyContinue
@@ -695,9 +703,13 @@ try {
   # Önce sunucu geri açılır, sonra geçici klasör silinmeye çalışılır: silinemese de kafe sunucusuz kalmaz. Onarım görevi
   # kalkar (geri alma burada yapıldı)
   $hata = $_.Exception.Message
-  SunucuyuGeriAc
-  OnarimSil
-  try { Sil $Gecici } catch { }
+  $gorevAcildi = SunucuyuGeriAc
+  # Onarım görevi ve yan klasör yalnız program yerinde ve görev açıksa kalkar: geri alma ya da görevi açmak olmadıysa
+  # açılışta (ya da oturum açılınca) onarım görevi yan klasörü görüp yeniden dener
+  if ((Test-Path -LiteralPath (Join-Path $Kur 'app\bekci.mjs')) -and (Test-Path -LiteralPath (Join-Path $Kur 'node\node.exe')) -and $gorevAcildi) {
+    OnarimSil
+    try { Sil $Gecici } catch { }
+  }
   Dur ('Kurulum yarıda kaldı: ' + $hata)
 }
 

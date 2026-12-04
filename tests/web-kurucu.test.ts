@@ -349,7 +349,7 @@ describe('siteden kurulum: çalışan kasada', () => {
     // Geri açma: bir şey durdurulduysa. Görev yalnız vardıysa yeniden açılır; yoksa görev denenir, sunucu gelmezse başlatıcı
     // görevin komutuyla açılır
     const geri = between(ps, 'function SunucuyuGeriAc', 'function Dur(');
-    expect(geri).toContain('if (-not $SunucuDurdu) { return }');
+    expect(geri).toContain('if (-not $SunucuDurdu) { return $true }');
     const varsa = between(geri, 'if ($GorevVardi) {', '} else {');
     const yoksa = geri.slice(geri.indexOf('} else {'));
     expect(varsa).toContain("@('/Change', '/TN', $Gorev, '/ENABLE')");
@@ -500,6 +500,10 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
     expect(ac).toBeGreaterThan(geriAl);
     expect(sil).toBeGreaterThan(ac);
     expect(betik.indexOf('Remove-Item -LiteralPath $PSCommandPath')).toBeGreaterThan(sil);
+    // Program tam ve görev açıldıysa kendini siler; değilse kalır (sonraki açılışta yeniden dener). Taşımalar yeniden denenir
+    expect(betik).toContain('if ((Tam $app $node) -and $acildi) {');
+    expect(betik).toContain('function Dene([scriptblock]$Is) {');
+    expect(betik).toContain("Dene { Rename-Item -LiteralPath $appEski -NewName 'app' -ErrorAction Stop }");
     // Eski sürüm yalnız tamsa geri konur; artıklar yalnız program tamken silinir
     expect(betik).toContain("if (Test-Path -LiteralPath (Join-Path $appEski 'bekci.mjs')) {");
     expect(betik).toContain("if (Test-Path -LiteralPath (Join-Path $nodeEski 'node.exe')) {");
@@ -519,7 +523,14 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
     expect(son.indexOf('Call OnarimSil')).toBeGreaterThan(son.indexOf('/Run /TN "${TASK}"'));
     const kur = between(nsi, 'Function OnarimKur', 'FunctionEnd');
     expect(kur).toContain('File "/oname=$INSTDIR\\kurulum-onarim.ps1" "${STAGE}${SEP}onarim${SEP}kurulum-onarim.ps1"');
-    expect(kur).toContain('<BootTrigger><Enabled>true</Enabled></BootTrigger>');
+    // Açılış ve oturum tetiği (Hızlı Başlatma "Kapat"tan sonra açılış tetiğini çalıştırmaz); siteden kurulumda da aynı satır
+    expect(kur).toContain('<BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger>');
+    expect(web).toContain('<BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger>');
+    expect(kur).toContain('SetOverwrite try');
+    // Geri alma yarım kaldıysa onarım görevi ve yan klasör kalır
+    const geri = between(nsi, 'Function GeriAl', 'FunctionEnd');
+    expect(geri).toMatch(/\$\{AndIf\} \$R6 == 0\s+Call OnarimSil/);
+    expect(between(nsi, 'Function RollbackFiles', 'FunctionEnd')).toMatch(/\$\{AndIf\} \$\{FileExists\} "\$INSTDIR\\node\\node\.exe"\s+RMDir \/r "\$INSTDIR\\kurulum\.gecici"/);
     expect(kur).toContain('<UserId>S-1-5-18</UserId>');
     expect(kur).toContain('<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>');
     expect(kur).toContain('-ExecutionPolicy Bypass -File "$INSTDIR\\kurulum-onarim.ps1"');
@@ -534,7 +545,12 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
     expect(kur).toBeGreaterThan(0);
     expect(kur).toBeLessThan(web.indexOf("$GorevVardi = ((Calistir $schtasks @('/Change', '/TN', $Gorev, '/DISABLE')) -eq 0)"));
     expect(web).toContain('if ($GorevVardi) { $SunucuDurdu = $true } else { OnarimSil }');
-    expect(between(web, 'function OnarimKur {', '\n}\n')).toContain('if (-not (Test-Path -LiteralPath $Kur)) { return }');
+    expect(between(web, 'function OnarimKur {', '\n}\n')).toContain('if ($IlkKurulum) { return }');
+    // Yalnız CI denemesi onarım görevini bırakır, o da yalnız sessiz kipte
+    expect(web).toContain("$OnarimKalsin = $Sessiz -and ([string]$env:ASILPOS_KUR_ONARIM_KALSIN -eq '1')");
+    expect(between(web, 'function OnarimSil {', '\n}\n')).toContain('if ($OnarimKalsin) { return }');
+    // Geri alma yarım kaldıysa (program eksik ya da görev açılamadı) onarım görevi ve yan klasör kalır
+    expect(web).toMatch(/node\\node\.exe'\)\) -and \$gorevAcildi\) \{\r?\n {4}OnarimSil\r?\n {4}try \{ Sil \$Gecici \} catch \{ \}/);
     const basari = between(web, "Adim 'AsilPOS sunucusu başlatılıyor'", '} catch {');
     expect(basari).toContain('OnarimSil');
     const hata = between(web, "Adim 'AsilPOS sunucusu başlatılıyor'", 'Dur (');

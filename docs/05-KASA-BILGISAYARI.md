@@ -878,16 +878,20 @@ güncelleme varsa onu da alsın."_ Kurulum dosyası (`asilpos.nsi`):
 - Sessiz kurulumun çıkış kodları: 0 kuruldu, 2 yarıda kaldı, 3 gün açık (kurmadı), 5 daha yeni sürüm kurulu (kurmadı),
   6 başka kurulum sürüyor.
 - Kurulum onarımı (KK1, 4 Aralık 2026; `kurulum-onarim.ps1`): iki kurulum da sunucu görevini kapatmadan önce "AsilPOS
-  Kurulum Onarimi" görevini kurar (açılışta bir kez, SYSTEM olarak; betik program klasöründe, yalnız yöneticiler yazabilir).
+  Kurulum Onarimi" görevini kurar (açılışta ve oturum açılınca, SYSTEM olarak: Hızlı Başlatma açıkken "Kapat"tan sonraki
+  açılış açılış tetiğini çalıştırmaz; betik program klasöründe, yalnız yöneticiler yazabilir).
   Kurulum bitince (başarıyla ya da geri alınarak) görev ve betik silinir; ilk kurulumda (sunucu görevi yokken) kurulmaz.
   Kurulum elektrik kesintisinde, bilgisayar kapanınca ya da pencere kapatılınca yarıda kalırsa görev kalır ve açılışta:
   yer değiştirme yarıda kaldıysa (`kurulum.gecici` duruyor, `app\` ya da `node\` eksik) yarım yeni `app\` `app.bozuk`
   olur, yarım `node\` silinir, `app.eski` ve `node.eski` yerine döner; program tamsa yarım kurulumun artıkları silinir;
-  sunucu görevi açılıp çalıştırılır; görev ve betik kendini siler. Ne yaptığı veri klasöründeki `kurulum-onarim.log`'a
-  yazılır. Kurulum sürüyorsa (aynı kilit) bir şey yapmaz; otomatik güncellemenin yer değiştirmesine karışmaz
+  sunucu görevi açılıp çalıştırılır; program tam ve görev açıldıysa görev ve betik kendini siler, değilse (bir klasör
+  taşınamadı) kalır ve sonraki açılışta yeniden dener. Taşıma ve silme 10 sn'ye kadar yeniden denenir. Kurulumun kendi geri
+  alması yarım kalırsa (program eksik ya da sunucu görevi açılamadı) kurulum onarım görevini ve yan klasörü silmez: açılışta
+  o dener. Ne yaptığı veri klasöründeki `kurulum-onarim.log`'a yazılır. Kurulum sürüyorsa (aynı kilit) bir şey yapmaz; otomatik güncellemenin yer değiştirmesine karışmaz
   (`kurulum.gecici` kullanmaz, `app\` ile `node\` tamken klasörlere dokunulmaz); `baslat.cmd`'ye dokunmaz. Bu sürümün
-  kaldırıcıları kalmış görevi ve betiği de siler. Windows CI'da F5c: kesinti gibi bırakılan kasada görev SYSTEM olarak
-  çalıştırılır, eski sürüm, görev ve sunucu geri gelir. Kalan: açılış tetiği CI'da denenemez (görev elle başlatılır); görev
+  kaldırıcıları kalmış görevi ve betiği de siler. Windows CI'da F5c: siteden kurulum onarım görevini bırakarak çalıştırılır
+  (`ASILPOS_KUR_ONARIM_KALSIN`, yalnız sessiz kipte), görevin XML'i (iki tetik, SYSTEM) denetlenir, kasa kesinti gibi
+  bırakılır ve kurulumun görevi başlatılır: eski sürüm, görev ve sunucu geri gelir. Kalan: açılış tetiği CI'da denenemez (görev elle başlatılır); görev
   yokken (kurucunun süreçlerinden durdurduğu) sunucu yarıda kalan kurulumdan sonra açılışta kendiliğinden açılmaz.
 
 **Bugün kurulu kasalarla uyum.** Hiçbir ad değişmedi: kısayolların adları (eski `Kaldir.exe` sabit adları siler),
