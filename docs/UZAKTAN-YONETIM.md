@@ -250,6 +250,12 @@ Sözleşme `shared/panel-fiyat.ts`, bulut `api/_kontrol.ts` › `kontrolMenu` ve
   iletisine girmez (testle). İşlevin süre sınırı `vercel.json` › `functions` › `api/uzaktan.ts` › `maxDuration: 60`
   (her planda geçerli üst sınır): panel yazımının bekleme süresi 25 sn (`PANEL_YAZ_MS`), işlev ondan önce kesilmez.
 
+## Kasa Asistanı (KEL-1, 0.22.0)
+
+Uzaktan yönetim › Erişim'in en altında **Asistan** kartı (yalnız sahip): aç/kapat, deneme modu, kişi başı günlük görüşme
+sınırı ve ortamın var/yok durumu. Asistan ElevenLabs anahtarları Vercel'e girilmeden kapalıdır ve Uzaktan'ın hiçbir
+yanıtını değiştirmez. Uçlar (`asistan-ses/*`), ortam değişkenleri, güvenlik akışı ve Redis anahtarları `docs/ASISTAN-SES.md`'de.
+
 ## Güvenlik
 
 - Yalnız gerçek oturum (üye ya da parolalı giriş); `izleyici` ve parolasız görünüm 403, demo 403 `remote_readonly`.

@@ -3,32 +3,50 @@
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle.
 
-Son güncelleme: 3 Aralık 2026.
+Son güncelleme: 4 Aralık 2026.
 
-## 0. Şu anki durum (3 Aralık 2026 gecesi; devralan buradan başlar)
+## 0. Şu anki durum (4 Aralık 2026 sabahı; devralan buradan başlar)
 
-- **Main:** 0.12.0 (GEÇ-OTO, #261; ondan önce 0.11.0 TERİM-1 kasa payı, #259), güncelleme kanalında
-  (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`). GEÇ-OTO'nun ayrıntısı aşağıda "Main'de olanlar"da;
-  canlıda bakılacak: Marina kasası 0.12.0'a güncellenince (gün kapalıyken) panelde geçiş raporu geliyor mu, panel
-  `panel` isteyince kasa gün kapanışında kendisi geçiyor mu (denetim kaydında "Otomatik, gün kapalıyken").
-- **Açık PR #260 Y1 yemek kartı kalanları** (dal `y1-yemek-karti-kalanlari`, ağaç `~/Downloads/asilpos-worktrees/kasa-y1`;
-  YARIM, incelenmedi): gösterge satırı, kimliksiz isteğe 400, bölünmüş ödeme testi, operatörsüz Token kablolu yemek
-  kartı uyarısı. İş akışı `wf_bb8c98d9-49f` haftalık bütçe yüzünden uygulama aşamasında durduruldu; sürdürmek için aynı
-  betik `resumeFromRunId` ile ya da yeni koşu. PR'ın kodu, sürümü ve CHANGELOG satırı main'e (0.11.0/0.12.0) göre yeniden
-  denetlenmeli; inceleme yapılmadan birleşmez.
-- **Sıra:** Y1 → U2 (Uzaktan şube kalanları: #209'un "Kalan" listesi ve UZ2 sonrası main'e karşı
-  işaretlenecek) → UG1 (Uzaktan'da gün sonu toplu kapatma: `closeOpenCheck` isteyenin adıyla, varsayılan iptal; sahip
-  karar verdi; paraya dokunur, xhigh doğrulama) → GS1 (patron deneme gününü siler: işaret, yalnız patron, denetim kaydı,
-  mali fişli gün silinmez; panel karşılığı ayrı PR; veri siler, xhigh doğrulama) → DS-2 kalanları (sitesiz kasa) →
-  EL1 kasa payı KEL-1…3 (panel PEL-2 birleştikten sonra; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek)
-  → lafmaliyet `KALANLAR.md` §4.7 kasa işleri. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
-- **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); Marina kasasının güncellenmesi gün kapalıyken kendiliğinden; merkez
-  penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART).
-- **Eşikler (sahip, 3 Aralık 2026):** haftalık sayaç %98'de kapanış (her iş PR'a, yeşil ve incelenmiş olan birleşir,
-  yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, bu bölüm güncellenir); 5 saatlik sayaç %90'da yeni iş başlatılmaz,
-  yenilenince devam edilir. Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
+- **Main:** 0.21.1 (U2, #273), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`).
+  İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken kendisi kurar. Tuzla ve Marina ayrı denetlenir
+  (Uzaktan › Merkez'de her kasanın sürümü).
+- **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
+  yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
+  alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır.
+- **Sıra (4 Aralık):** (1) Dependabot uyarıları (paket güncellemesi, sürüm üçüncü hane) → (2) DS-2 kalanları: Roller
+  ekranındaki site yetki adı ve Bağlantı bilgileri'nin site alanları `siteLinked()` değilken gizlenir → (3) EL1 kasa payı
+  KEL-1…3 (kasa asistanı; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek; kod anahtarsız
+  kapalı ve zararsız kalır) → (4) lafmaliyet `KALANLAR.md` §4.7 kasa işleri: PS1-tel (paket servis anahtarları Uzaktan'dan;
+  sır değeri yanıtta ve günlükte dönmez), HK1 (kasaya hata kaydı), KK1 (kurulumda elektrik kesilirse kendini onaran
+  görev), E1 (erişilebilirlik denetimi), E2 (ekran ekran estetik, `DESIGN.md`). Her iş ayrı dal ve ayrı PR; dal adı
+  `claude/` ile başlamaz.
+- **Canlıda bakılacak:** Marina'da MARINA-İKİZ uygulaması (Uzaktan › Kasa › Yerel ikizler; gün kapalıyken, sahibin
+  Uzaktan oturumuyla) ve uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet
+  `KALANLAR.md` §4.1.
+- **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
+  LOGO-KART).
+- **Eşik (sahip, 4 Aralık 2026):** 5 saatlik ya da haftalık sayaç %90'da her şey main'e: yeşil ve incelenmiş PR'lar
+  birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
+  Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
 
 ## Main'de olanlar (bitti)
+
+- **KEL-1 Kasa Asistanı çekirdeği** (4 Aralık 2026, 0.22.0): AsilPOS Uzaktan'da `asistan-ses/*` uçları (oturum,
+  araç, webhook, ayar), on okuma aracı (mevcut rapor uçlarını sarar; maliyet yok), Uzaktan yönetim › Erişim'de "Asistan"
+  kartı, `scripts/elevenlabs-setup.ts`. Anahtarlar Vercel'e girilmeden kapalı ve zararsız. Ayrıntı `docs/ASISTAN-SES.md`.
+  Sırada KEL-2 (sağ panel, bas-konuş, Tükendi ve servis modu taslakları).
+- **4 Aralık 2026 gecesi:** 0.19.0 gün sonu kasada açılmış, panelde karşılığı olmayan ürünleri panele bildirir (K7, #269);
+  0.19.1 WhatsApp gün sonu metni panelin biçiminde (TUT-1 PR-3, #270); 0.20.0 AsilPOS Uzaktan'da gün sonu alırken açık
+  adisyonlar isteyenin adıyla iptal edilebilir (UG1, #271; varsayılan iptal, sahip kararı); 0.21.0 patron kafede deneme
+  için açılmış günü Geçmiş günler'den siler (GS1, #272; mali fişli gün silinmez); 0.21.1 AsilPOS Uzaktan şube kalanları:
+  geçişte takılma ve çift sayım düzeltildi (U2, #273).
+- **3 Aralık 2026:** Y1 yemek kartı kalanları (#260: POS'tan alınan kartın cihaza gidişi ayarda yazar; eksik, tanınmayan
+  ya da kapatılmış kartla gönderim anlaşılır iletiyle reddedilir); şubeler aynı sürümde kalsın (#263: yeni dükkân
+  kendiliğinden güncellenir, iki gündür eski sürümde kalan kasa Uzaktan'da ve bildirimle söylenir); işletme adı, adres,
+  telefon ve fiş yazıları panelin şube kaydından (#264; yeni kasada adres boş); Uzaktan › Tümü'nde şubelerin ayar farkı
+  (#265); Yerel ikizler (MARINA-İKİZ, 0.16.0, #266: kasada açılmış ürünün siteli kopyası gösterilir, geçiş raporu ikizi
+  engel sayar); Uzaktan › Menü'de siteden ve panelden gelen ürünün fiyatı değişir (K5, 0.17.0, #267; panele yazılır);
+  POS-KİMLİK kasa payı (0.18.0, #268: gün sonu satırları panel ürününün satış kalemi kimliğini taşır).
 
 - **GEÇ-OTO** (3 Aralık 2026, 0.12.0, #261): menünün panelden alınması
   kendiliğinden. Geçiş döneminde (`karma`) kasa raporu kendisi çıkarır ve panele gönderir (gün açıkken, işaret değişince
@@ -168,9 +186,10 @@ Son güncelleme: 3 Aralık 2026.
   Masa planı QR adımı QR'ın görünmediğini dener. **Bilinçli kararlar:** sitenin seçenek grupları (süt, şurup, shot) da
   tohumla kalkar (panel kipinde siteye bağlı kalem onları bulamazsa seçeneksiz açılır; grup kasada açılır); gizli "Karaoke
   odası" ürünü kalktığından sitesiz kasada gizli hizmet ürünü yokken masa odaya çevrilmez. **Kalan:** kasanın marka işareti
-  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); Yönetim › Roller'deki
-  "Site ve Asil yönetim paneli bağlantısı" yetki adı ve Bağlantı bilgileri ekranının site alanları sitesiz kasada da
-  görünür (taranmıyor); satış yapmış sitesiz kasanın site ürünleri DS-3.
+  (K-6, DS-8); işletme adını panel bugün göndermiyor (`isletme` okunur, gelmezse marka kalır); satış yapmış sitesiz
+  kasanın site ürünleri DS-3. (4 Aralık: Roller, Personel, Uzaktan › Roller ve yetkili onayında bağlantı yetkisinin adı
+  sitesiz kasada "Asil yönetim paneli bağlantısı"; Bağlantı bilgileri'nde Site kartı yalnız site alanı tanımlıyken; e2e
+  `e2e/sitesiz.mjs` hedefli bakar, test `tests/sitesiz-adlar.test.ts`.)
   Geri alma: squash geri alınır (kurulmuş sitesiz kasa menüsüz kalır, menü panelden gelir; siteli kasada iz yok).
 - **1 Aralık 2026: gün sonundan sonra yazarkasa fişinin fotoğrafı kasa bilgisayarından eklenir (GF1, kasa payı).** Gün
   kapanınca sonuç ekranında isteğe bağlı kart: Marina'da "Pavo gün sonu fişinin fotoğrafı", Tuzla'da "Beko Z raporunun
