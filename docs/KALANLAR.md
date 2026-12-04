@@ -7,12 +7,12 @@ Son güncelleme: 4 Aralık 2026.
 
 ## 0. Şu anki durum (4 Aralık 2026 sabahı; devralan buradan başlar)
 
-- **Main:** 0.20.0 (UG1, #271), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`).
+- **Main:** 0.21.1 (U2, #273), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken kendisi kurar. Tuzla ve Marina ayrı denetlenir
   (Uzaktan › Merkez'de her kasanın sürümü).
-- **Birleşmeyi bekleyen (ana oturumda, dokunma):** #272 GS1 patron deneme gününü siler (0.21.0, dal `gs1-deneme-gunu-sil`),
-  #273 U2 Uzaktan şube kalanları (0.21.1, dal `u2-uzaktan-sube-kalanlari`). Kasada birleştirme squash ve
-  `--match-head-commit`; yalnız "denetim", "windows" ve "iz denetimi" yeşilken.
+- **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
+  yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
+  alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır.
 - **Sıra (4 Aralık):** (1) Dependabot uyarıları (paket güncellemesi, sürüm üçüncü hane) → (2) DS-2 kalanları: Roller
   ekranındaki site yetki adı ve Bağlantı bilgileri'nin site alanları `siteLinked()` değilken gizlenir → (3) EL1 kasa payı
   KEL-1…3 (kasa asistanı; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` boş, sahip girecek; kod anahtarsız
@@ -33,7 +33,9 @@ Son güncelleme: 4 Aralık 2026.
 
 - **4 Aralık 2026 gecesi:** 0.19.0 gün sonu kasada açılmış, panelde karşılığı olmayan ürünleri panele bildirir (K7, #269);
   0.19.1 WhatsApp gün sonu metni panelin biçiminde (TUT-1 PR-3, #270); 0.20.0 AsilPOS Uzaktan'da gün sonu alırken açık
-  adisyonlar isteyenin adıyla iptal edilebilir (UG1, #271; varsayılan iptal, sahip kararı).
+  adisyonlar isteyenin adıyla iptal edilebilir (UG1, #271; varsayılan iptal, sahip kararı); 0.21.0 patron kafede deneme
+  için açılmış günü Geçmiş günler'den siler (GS1, #272; mali fişli gün silinmez); 0.21.1 AsilPOS Uzaktan şube kalanları:
+  geçişte takılma ve çift sayım düzeltildi (U2, #273).
 - **3 Aralık 2026:** Y1 yemek kartı kalanları (#260: POS'tan alınan kartın cihaza gidişi ayarda yazar; eksik, tanınmayan
   ya da kapatılmış kartla gönderim anlaşılır iletiyle reddedilir); şubeler aynı sürümde kalsın (#263: yeni dükkân
   kendiliğinden güncellenir, iki gündür eski sürümde kalan kasa Uzaktan'da ve bildirimle söylenir); işletme adı, adres,
