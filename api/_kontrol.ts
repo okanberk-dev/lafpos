@@ -486,7 +486,7 @@ async function hedefKasa(deps: KontrolDeps, govdeHedefi: unknown): Promise<strin
   const acik = hedef ?? secilen;
   if (acik) return acik;
   const kurulumlar = ((await deps.dukkanlar?.()) ?? []).filter((id) => KURULUM_RE.test(id));
-  if (kurulumlar.length > 1) return fail(409, 'Birden çok şubenin kasası bağlı: işlemin hangi şubeye gideceğini seçin', 'hedef_gerekli');
+  if (kurulumlar.length > 1) return fail(409, 'Birden çok şubenin kasası bağlı: sayfayı yenileyin, sonra üstteki şeritten işlemin gideceği şubeyi seçin', 'hedef_gerekli');
   return deps.dukkan();
 }
 
@@ -999,7 +999,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.20.1';
+export const DEMO_SURUM = '0.21.2';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

@@ -5,7 +5,7 @@ import { signedHeaders } from '../server/lib/signature';
 import { anahtarImzaMetni, durumParmakIzi, KOMUT_TURLERI, type KontrolDurumu, type KontrolPaneli, type NabizKontrolYaniti } from '../shared/kontrol';
 import { gunSatirlari } from '../shared/gun-durumu';
 import { ROLE_DEFAULTS } from '../shared/permissions';
-import { subeDurumu, subeRakamlari, TUMU, type TumuSube, tumuToplami, type TumuYaniti } from '../shared/uzaktan-sube';
+import { eskiKurulumlar, subeDurumu, subeRakamlari, TUMU, type TumuSube, tumuToplami, type TumuYaniti } from '../shared/uzaktan-sube';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 
@@ -324,6 +324,40 @@ describe('Tümü hesabı (shared/uzaktan-sube.ts)', () => {
     expect(t.tarih).toBe('2026-11-29');
     expect(t.subeler.map((s) => s.dahil)).toEqual(['baska-gun', 'veri-yok', 'dahil']);
     expect(t.toplam.ciro).toBe(7);
+  });
+
+  it('U2: yeniden kurulan kasanın eski kaydı çift sayılmaz (aynı ad, yarım saatten çok önce sustu); iki canlı aynı adlı kasa ayıklanmaz', () => {
+    const now = 50_000_000;
+    const gun = { t: '2026-12-03', n: 1_000, r: 2, oc: 0, ot: 0 };
+    // Kurulum günü: eski kimlik öğlen sustu, yeni kimlik akşama dek itiyor; aynı iş günü
+    const t = tumuToplami([sube('eski', gun, { ad: 'Tuzla Köşk', at: now - 5 * 3_600_000 }), sube('yeni', { ...gun, n: 3_000 }, { ad: ' tuzla köşk ', at: now }), sube('marina', gun, { ad: 'Marina', at: now })]);
+    expect(t.subeler.map((s) => [s.id, s.dahil])).toEqual([
+      ['eski', 'eski-kurulum'],
+      ['yeni', 'dahil'],
+      ['marina', 'dahil'],
+    ]);
+    expect(t.toplam.ciro).toBe(4_000);
+    expect(t.dahil).toEqual(['yeni', 'marina']);
+    // İkisi de veri gönderiyor (10 dk arayla): hiçbiri gizlenmez
+    expect(eskiKurulumlar([sube('a', gun, { ad: 'X', at: now - 10 * 60_000 }), sube('b', gun, { ad: 'X', at: now })]).size).toBe(0);
+    // Adsız şube ayıklanmaz
+    expect(eskiKurulumlar([sube('a', gun, { ad: null, at: 0 }), sube('b', gun, { ad: null, at: now })]).size).toBe(0);
+    // Eski kurulumun eski günü toplamın gününü belirlemez
+    expect(tumuToplami([sube('eski', { ...gun, t: '2026-12-04' }, { ad: 'Y', at: 0 }), sube('yeni', gun, { ad: 'Y', at: now })]).tarih).toBe('2026-12-03');
+  });
+
+  it('U2: hızlı geçişte yalnız son geçiş ekranı açar; açılış verisi gelmeyen geçiş hatasını taşır, yeni geçiş siler', async () => {
+    const r = await import('../src/lib/remote');
+    const a = r.nextShopSwitch();
+    const b = r.nextShopSwitch();
+    expect([r.isLatestShopSwitch(a), r.isLatestShopSwitch(b)]).toEqual([false, true]);
+    r.setShopSwitching(false, { shop: 'b', at: 5 });
+    expect(r.failedSwitch()).toEqual({ shop: 'b', at: 5 });
+    // Yeni geçiş başlayınca eski hata kalkar; başarılı geçiş hata bırakmaz
+    r.setShopSwitching(true);
+    expect(r.failedSwitch()).toBeNull();
+    r.setShopSwitching(false);
+    expect(r.failedSwitch()).toBeNull();
   });
 
   it('şubenin bağlantısı ekranın saatiyle: gün açık 10 dk eski, yarım saat çevrimdışı; gün kapalıyken 15 dk boşluk olağan', () => {
