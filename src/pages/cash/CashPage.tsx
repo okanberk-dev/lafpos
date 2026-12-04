@@ -29,6 +29,7 @@ import { CashCount, signedTL } from './CashCount';
 import { HANDOVER_TITLE, ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
 import { OpeningCorrectModal } from './OpeningCorrect';
 import { ZView } from './ZView';
+import { DeleteTrialDay } from './DeleteTrialDay';
 import { DayCloseFlow, type DayCloseResult, deviceOf } from './DayCloseFlow';
 import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
@@ -172,6 +173,8 @@ export default function CashPage() {
   // Taslak yalnız kendi gününde ve kendi kişisinde kullanılır: gün başka cihazda kapandıysa, yeni gün açıldıysa ya da
   // oturumdaki kişi değiştiyse boşalır (çıkış ve kilitte zaten silinir: `dayCloseDraft`)
   const meId = useAuth((s) => s.me?.id ?? null);
+  // GS1: deneme gününü yalnız patron siler (sunucu da denetler)
+  const isPatron = useAuth((s) => s.me?.role === 'patron');
   const draftDayId = current.data ? (current.data.day?.id ?? null) : undefined;
   useEffect(() => {
     if (draftDayId !== undefined) keepDayCloseDraftFor(draftDayId, meId);
@@ -754,6 +757,15 @@ export default function CashPage() {
               <Button icon={<Coins className="size-4" />} className="ml-auto" onClick={() => openFill(detail.data!)}>
                 {detail.data.summary.countedCash == null ? 'Kasa föyü gir' : 'Kasa föyünü düzelt'}
               </Button>
+            )}
+            {detail.data.day.closedAt && isPatron && (
+              <DeleteTrialDay
+                dayId={detail.data.day.id}
+                onDeleted={() => {
+                  setSelected(null);
+                  void qc.invalidateQueries({ queryKey: ['cash'] });
+                }}
+              />
             )}
           </div>
           <ZView day={detail.data.day} summary={detail.data.summary} lafmaliyet={detail.data.lafmaliyet}>

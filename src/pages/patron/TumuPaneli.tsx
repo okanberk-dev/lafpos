@@ -3,7 +3,7 @@ import { ChevronRight, RotateCcw } from 'lucide-react';
 import { tl, tlShort } from '@shared/money';
 import { fmtDateLong, fmtElapsed } from '@shared/time';
 import { gerideGun } from '@shared/surum-geride';
-import { type SubeBaglantisi, subeDurumu, subeEtiketiOf } from '@shared/uzaktan-sube';
+import { DISINDA_NEDENI, type SubeBaglantisi, subeDurumu, subeEtiketiOf, type TumuDahil } from '@shared/uzaktan-sube';
 import { GunSatiri } from '@/components/GunSatiri';
 import { AyarFarki } from './AyarFarki';
 import { useChooseShop } from '@/components/RemoteShopPicker';
@@ -98,7 +98,7 @@ export default function TumuPaneli() {
           {/* Toplam hangi şubeleri içeriyor: adla, dışarıda kalan nedeniyle */}
           <p className="mt-2 text-[13px] leading-5 text-muted">
             {icinde.length ? `Toplamda: ${icinde.map(label).join(', ')}` : 'Bugün için hiçbir şubeden rakam gelmedi'}
-            {disinda.length > 0 && `. Toplamda yok: ${disinda.map((s) => `${label(s)} (${s.dahil === 'baska-gun' ? 'bugünün verisi yok' : 'rakam gelmedi'})`).join(', ')}`}
+            {disinda.length > 0 && `. Toplamda yok: ${disinda.map((s) => `${label(s)} (${DISINDA_NEDENI[s.dahil as Exclude<TumuDahil, 'dahil'>]})`).join(', ')}`}
           </p>
           <div className="mt-5 grid grid-cols-2 gap-2 xl:grid-cols-4">
             {tiles.map((x) => (
@@ -151,7 +151,7 @@ export default function TumuPaneli() {
                       <span className="flex shrink-0 items-center gap-2 pt-0.5">
                         <span className="text-right">
                           <span className="tabular block whitespace-nowrap text-[15px] font-semibold leading-5 text-ink">
-                            {s.dahil === 'dahil' && s.rakam ? tl(s.rakam.n) : s.dahil === 'baska-gun' ? 'Bugün veri yok' : 'Rakam gelmedi'}
+                            {s.dahil === 'dahil' && s.rakam ? tl(s.rakam.n) : s.dahil === 'baska-gun' ? 'Bugün veri yok' : s.dahil === 'eski-kurulum' ? 'Eski kurulum' : 'Rakam gelmedi'}
                           </span>
                           {pay != null && <span className="tabular block text-xs leading-4 text-muted">%{pay}</span>}
                         </span>

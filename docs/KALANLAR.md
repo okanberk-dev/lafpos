@@ -394,7 +394,7 @@ Son güncelleme: 3 Aralık 2026.
   dokunduğu adisyon "Elle kapatılacaklar"da nedeniyle kalır. Satırdan adisyon açılır, "Geri" pencereye sayım ve notla
   döner (`GET/POST /cash/open-orders`, `tests/gun-sonu-acik-adisyon.test.ts`, `docs/02-PLAN.md`). Rehberin "Açık adisyon
   kalmasın" adımı değişti: basılı rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) yeniden basılmalı.
-  **Uzaktan (UG1, 0.19.0):** AsilPOS Uzaktan'ın gün sonunda "Açık adisyon kaldıysa iptal edilsin" (varsayılan işaretli;
+  **Uzaktan (UG1, 0.20.0):** AsilPOS Uzaktan'ın gün sonunda "Açık adisyon kaldıysa iptal edilsin" (varsayılan işaretli;
   sahibin kararı: isteyenin adıyla, varsayılan iptal). Aynı uçlar ve servis (`closeOpenCheck`) uzaktan kimlikle; elle
   kapatılacak adisyon varsa hiçbiri iptal edilmez, gün sonu alınmaz; liste sonuç metninde tutarsız
   (`docs/UZAKTAN-YONETIM.md` `gun.sonu` satırı, `tests/kontrol-kasa.test.ts`). Ödenmez uzaktan yok.
