@@ -21,7 +21,8 @@ import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash }
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
 import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
-import { installedVersion, pendingUpdateRequest, readSabit, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
+import { installedVersion, kapanisGuncellemesi, pendingUpdateRequest, readSabit, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
+import { pavoEodRunning } from '../okc/providers/pavo';
 import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
@@ -1619,6 +1620,19 @@ function updateOffer() {
 adminRoutes.get('/guncelleme/teklif', (c) => {
   if (!canDecideUpdate(c.get('user'))) throw new HttpError(403, 'Bu işlem için yetkiniz yok', 'forbidden');
   return c.json(updateOffer());
+});
+
+/**
+ * Gün sonu penceresinin güncelleme iletisi (KAPANIŞTA-GÜNCELLE; lib/surum.ts kapanisGuncellemesi): gün kapanınca bekleyen
+ * sürüm kuruluyor mu ("bilgisayarı kapatmayın"), bitti mi ("kapatabilirsiniz"). `since`: gün sonunun anı (son 30 dakika;
+ * dışındaysa şimdi). Bu bilgisayardaki dosyadan okunur, dışarıya istek gitmez. Gün kapatan ya da ayar yetkisi olan görür
+ */
+adminRoutes.get('/guncelleme/kapanis', (c) => {
+  if (!canDecideUpdate(c.get('user'))) throw new HttpError(403, 'Bu işlem için yetkiniz yok', 'forbidden');
+  const now = Date.now();
+  const raw = Number(c.req.query('since'));
+  const since = Number.isFinite(raw) && raw <= now && raw >= now - 30 * 60_000 ? raw : now;
+  return c.json(kapanisGuncellemesi({ status: readUpdateStatus(), canRequest: underBekci(), since, now, istekBekliyor: !!pendingUpdateRequest(), eodSuruyor: pavoEodRunning() }));
 });
 
 adminRoutes.post('/guncelleme/secim', async (c) => {

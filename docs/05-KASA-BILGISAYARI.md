@@ -570,14 +570,16 @@ Kasa yeni sürümü kendisi alır; sahibin anahtar ya da ayar girmesi gerekmez.
 - **Kasadaki güncelleyici** (`guncelle.mjs`, bekçinin içinde): sırayla
   `https://lafpos.laffogato.net/guncelleme/surum.json`, `https://lafpos.vercel.app/guncelleme/surum.json`; yalnız
   HTTPS, başka hosta yönlendirme reddedilir (better-sqlite3'ün GitHub dosyası yalnız GitHub'ın depolama hostlarına).
-  Açılıştan 2 dk sonra, sonra 3 dk'da bir (`CHECK_EVERY_MS`). Yeni derleme varsa zip'i indirip boyunu ve SHA-256'sını
+  Açılışta gün kapalıysa sunucu yanıt verir vermez (5 sn'de bir sorulur), gün açıksa açılıştan 2 dk sonra; sonra 3 dk'da
+  bir (`CHECK_EVERY_MS`; KAPANIŞTA-GÜNCELLE, aşağıda). Yeni derleme varsa zip'i indirip boyunu ve SHA-256'sını
   doğrular; Node ya da better-sqlite3 değiştiyse nodejs.org'dan ve WiseLibs'in GitHub sürümünden indirip manifestteki
   özetle doğrular. İndirilenler `C:\ProgramData\LafPOS\guncelleme\indirilen`.
 - **Kurulum yalnız açık iş günü yokken:** güncelleyici sunucuya `GET /api/kasa/guncelleme-durumu` ile sorar
   (oturumsuz, yalnız bu bilgisayardan: yerel ağ ve Tailscale 403; yanıtta yalnız `dayOpen`, Merkez'in hedefi
   `merkez`, satış/ödeme sürüyor mu `mesgul` ve cihazda banka gün sonu sürüyor mu `eod`). Gün açıksa 5 dk'da
   bir yeniden sorar. Gün kapalı ama yazarkasada banka gün sonu sürüyorsa (`eod`; gün kapanınca arka planda başlar,
-  en çok 3 dk) de bekler, 5 dk'da bir yeniden sorar: sunucu o sırada durursa gün sonunun sonucu belirsiz kalır.
+  en çok 3 dk) de bekler, 15 sn'de bir yeniden sorar (`EOD_POLL_MS`): sunucu o sırada durursa gün sonunun sonucu
+  belirsiz kalır.
   Gün kapalıyken öbür meşguliyet (`mesgul`, ör. bekleyen yazarkasa sepeti) beklenmez, kurulumu süresiz tutmasın
   (`docs/04-YAZARKASA.md` §8.5). Sıra: yük `app.yeni`'ye açılır (yerel modül eskisinden ya da indirilenden, yeni Node
   `node.yeni`'ye), sunucu düzgün durur, veritabanı `backups\lafpos-guncelleme-<build>-<tarih>.db` olarak
@@ -601,6 +603,19 @@ Kasa yeni sürümü kendisi alır; sahibin anahtar ya da ayar girmesi gerekmez.
   tutmasını aşar (siteden kurulum da zaten kanalın son sürümünü kurar). Kimsenin basmadığı bu istek otomatik güncelleme
   kapalıyken (`ASILPOS_GUNCELLEME=kapali`) yok sayılır (`bekci.mjs` `takeRequest`, `tests/kurulum-yenile.test.ts`).
   Siteden kurulum istek yazmaz: kanalın son sürümünü zaten kurar.
+- **Gün sonunda hemen** (KAPANIŞTA-GÜNCELLE, 4 Aralık 2026; Marina kasası gün sonundan 4 dk sonra kapatıldığı için 0.13.0'da
+  kaldı: kurulum gün kapanınca 5 dk'da bir soruluyordu, açılışta ilk denetim 2 dk sonraydı). Gün sonu alınınca, banka gün
+  sonu bittikten sonra (Pavo yoksa hemen) sunucu `istek.json`'a `{"by":"gun-sonu","simdi":false}` yazar (bekleyen elle
+  istek varsa yazmaz; `server/lib/surum.ts` `requestUpdateAfterDayClose`). Bekçi bunu güncelleyicinin gün sonu yoluna
+  verir (`dayClosed`): indirilmiş sürüm varsa hemen kurulur, yoksa kanala hemen sorulur, varsa indirilip kurulur. Elle istek
+  değildir: Merkez'in hedefi, sabitleme ve menü kipi geçerli, otomatik güncelleme kapalıyken yok sayılır. Gün sonu
+  penceresinin alt satırı (`GET /api/admin/guncelleme/kapanis?since=`, `kasa.gun` ya da `ayar.yonet`): "Yeni sürüm var
+  mı bakılıyor; bilgisayarı kapatmayın" → "Güncelleme kuruluyor, bilgisayarı kapatmayın (1–2 dk)" → "Güncelleme
+  kuruldu. Kapatabilirsiniz" (kurulacak sürüm yoksa "Kapatabilirsiniz"; kurulamadıysa eski sürüm çalışıyor der). Kurulum
+  sırasında sunucu kapalıyken son ileti kalır; pencere açıkken sayfa kendiliğinden yenilenmez, "Bitti"den sonra yeni
+  sürüme geçer. Windows kurulumu değilse eski not ("10 dakika açık bırakın"). 60 sn'de açılmayan sürüme dönüş aynen
+  geçerli. **Açılışta:** gün kapalıysa ilk denetim 2 dk beklenmez (`firstCheck`): kasa gün sonundan hemen sonra
+  kapatılsa da sabah açılınca, gün açılmadan kurulur. Gün açıkken davranış değişmedi.
 - **Uzaktan'dan Şimdi güncelle** (AsilPOS Uzaktan › Merkez › dükkân › "Şimdi güncelle"; `POST /api/merkez/simdi-guncelle`):
   Merkez dükkânın hedefini kanalın son derlemesi yapar ve isteğin anını (`guncelleIstek`) saklar. Kasa bunu bir sonraki
   nabzın yanıtında alır (en geç 5 dakika; ayrı istek yok) ve kasadaki düğmenin yazdığı `istek.json`'un aynısını yazar,
@@ -651,7 +666,7 @@ Otomatik güncellemeden sonra sahip kasayı (kiosk penceresi ya da tarayıcı) i
    (`no-cache`), adına Vite'ın özetini koyduğu `/assets/` dosyaları bir yıl önbellekte kalır (`server/app.ts`
    `arayuzOnbellegi`).
 2. **Güncellemeden hemen önce açılmış sayfa.** Kasa sabah açılınca kasa penceresi eski sunucudan gelir; güncelleme
-   (gece kapalıysa) açılıştan 2 dakika sonra kurulur. Giriş ekranında canlı bağlantı olmadığı için sayfa sunucunun
+   (gece kapalıysa) açılışta, gün açılmadan kurulur. Giriş ekranında canlı bağlantı olmadığı için sayfa sunucunun
    yenilendiğini görmüyor, girişten sonraki ilk derleme sorusu yeni sunucuya gidiyor ve eski sayfa yeni derlemeyi "bu
    sürüm" sanıp hiç yenilenmiyordu. Artık sayfa kendi ana betiğini sunucunun `index.html`'indekiyle karşılaştırır
    (`src/lib/buildWatch.ts`): açılışta, canlı bağlantı yokken (giriş ekranı, müşteri ve çağrı ekranı, kopukluk) dakikada

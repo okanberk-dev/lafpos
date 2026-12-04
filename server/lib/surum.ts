@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { type Sabitleme, sabitlemeOku } from '@shared/surum-donusu';
+import type { KapanisGuncellemesi } from '@shared/kapanis-guncellemesi';
 import { resolve } from 'node:path';
 import { env, ROOT } from '../env';
 
@@ -182,6 +183,47 @@ export function writeUpdateRequest(req: UpdateRequest, dataDir = env.dataDir) {
   const file = requestFile(dataDir);
   writeFileSync(`${file}.tmp`, JSON.stringify(req));
   renameSync(`${file}.tmp`, file);
+}
+
+/**
+ * Gün sonu alındı (KAPANIŞTA-GÜNCELLE, 4 Aralık 2026): bekçiye "gün kapandı, bekleyen güncellemeyi şimdi kur" denir
+ * (`by: 'gun-sonu'`; bekci.mjs → guncelle.mjs dayClosed). Elle istek değildir: Merkez'in hedefi ve sabitleme geçerli,
+ * otomatik güncelleme kapalıyken bekçi yok sayar. Windows kurulumu değilse (bekçi yok) ya da bekçinin henüz almadığı bir
+ * istek varsa ("Şimdi güncelle") yazılmaz. Yazılamazsa (disk) sessizce geçer: gün sonu bundan etkilenmez
+ */
+export const GUN_SONU_ISTEGI = 'gun-sonu';
+export function requestUpdateAfterDayClose(canRequest: boolean, dataDir = env.dataDir, now = Date.now()): boolean {
+  if (!canRequest || pendingUpdateRequest(dataDir, now)) return false;
+  try {
+    writeUpdateRequest({ at: now, by: GUN_SONU_ISTEGI, simdi: false }, dataDir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gün sonu penceresindeki güncelleme iletisinin aşaması (KAPANIŞTA-GÜNCELLE; aşamalar shared/kapanis-guncellemesi.ts):
+ * `since` gün sonunun anı. Saf: durum dosyası ve sunucunun o anki bilgisi verilir
+ */
+/** Bekçi isteği alıp kanala bu süre içinde sormadıysa (çalışmıyor ya da eski sürüm) beklenmez */
+export const KAPANIS_DENETIM_MS = 3 * 60_000;
+/** İndirilmiş sürümün kurulması en çok bu kadar beklenir (banka gün sonu en çok 3 dk, kurulum 1-2 dk) */
+export const KAPANIS_KURULUM_MS = 10 * 60_000;
+export function kapanisGuncellemesi(i: { status: UpdateStatus | null; canRequest: boolean; since: number; now: number; istekBekliyor: boolean; eodSuruyor: boolean }): KapanisGuncellemesi {
+  const s = i.status;
+  if (!i.canRequest) return { asama: 'desteklenmiyor', yeni: null };
+  if (!s || s.durum === 'kapali') return { asama: 'yok', yeni: null };
+  const t = (v: string | null | undefined) => (v ? Date.parse(v) : Number.NaN);
+  if (s.durum === 'guncel' && t(s.sonKurulum) >= i.since) return { asama: 'bitti', yeni: null };
+  if (s.durum === 'kuruluyor' || s.durum === 'indiriliyor') return { asama: 'kuruluyor', yeni: s.yeni };
+  // İndirilmiş ve gün kapalı: hemen kurulur (banka gün sonu sürüyorsa o bitince). Bekçi kurmadıysa (çalışmıyor) sonsuza dek
+  // "kapatmayın" denmez: kapatılırsa açılışta gün kapalıyken hemen kurulur (guncelle.mjs firstCheck)
+  if (s.durum === 'bekliyor' && s.yeni && i.now - i.since < KAPANIS_KURULUM_MS) return { asama: 'kuruluyor', yeni: s.yeni };
+  if ((s.durum === 'hata' || s.durum === 'geri-dondu') && t(s.sonHata?.at) >= i.since) return { asama: 'hata', yeni: null };
+  if (i.eodSuruyor || i.istekBekliyor) return { asama: 'denetleniyor', yeni: null };
+  if (t(s.sonKontrol) >= i.since) return { asama: 'yok', yeni: null };
+  return { asama: i.now - i.since < KAPANIS_DENETIM_MS ? 'denetleniyor' : 'yok', yeni: null };
 }
 
 /**
