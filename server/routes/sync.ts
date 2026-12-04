@@ -17,6 +17,8 @@ import { modposStatus, pullModposNow } from '../sync/modpos';
 import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
 import { bekleyenleriSimdiDene, malzemeListesi, sonGirisler, stokGirisiYap, stokGirisSemasi } from '../sync/stok-girisi';
 import { FOTO_METIN } from '@shared/gun-fotografi';
+import { OTO_SATIR_EN_COK } from '@shared/menu-ikiz';
+import { IKIZ_OTO_YALNIZ_SAHIP } from '@shared/kontrol';
 import type { SiteAlertsDTO } from '@shared/site-alerts';
 import { requireSiteLinked, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { reportRange } from './reports';
@@ -25,7 +27,7 @@ import { onlineAlertsView, onlineStatus, refreshOnlineOrders, setAvailability, s
 import { runMenuSync } from '../sync/menu-sync';
 import { menuyuYenile } from '../sync/menu-yenile';
 import { menuyuSitedenAl, panelGecisiDene, paneleGec, panelMenuDurumu } from '../sync/panel-menu';
-import { ikizDene, ikizGeriAl, ikizUygula } from '../sync/menu-ikiz';
+import { ikizDene, ikizGeriAl, ikizOtoIptal, ikizOtoOnayla, ikizUygula } from '../sync/menu-ikiz';
 import { internetStatus } from '../sync/catch-up';
 import { menuStaleError } from '../sync/laffogato-menu';
 import { getOpenDay } from '../services/orders';
@@ -257,6 +259,33 @@ syncRoutes.post('/menu-ikiz/geri', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
   return c.json(await ikizGeriAl({ kim: user.name }));
+});
+
+/**
+ * Gün kapalıyken kendiliğinden uygulama onayı (İKİZ-OTO): AsilPOS Uzaktan'da sahip verir (`menu.ikiz` › `oto`; rol kapısı
+ * bulutta ve server/sync/kontrol.ts'te). `iz` görülen liste, `secilen` kendiliğinden uygulanacak satırların yerel ürün
+ * kimlikleri, `haric` sahibin hariç tuttuğu adlar
+ */
+syncRoutes.post('/menu-ikiz/oto', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  // Sahibin onayı: kasada patron, Uzaktan'dan sahip (remoteActor: sahip → patron); müdür onay bırakamaz
+  if (user.role !== 'patron') throw new HttpError(403, IKIZ_OTO_YALNIZ_SAHIP, 'not_allowed');
+  const input = await body(
+    c,
+    z.object({
+      iz: z.string().regex(/^[0-9a-f]{1,20}$/),
+      secilen: z.array(z.string().regex(/^[A-Za-z0-9_:.-]{1,64}$/)).min(1).max(OTO_SATIR_EN_COK),
+      haric: z.array(z.string().max(80)).max(40).optional(),
+    }),
+  );
+  return c.json(ikizOtoOnayla({ kim: user.name, iz: input.iz, secilen: input.secilen, ...(input.haric ? { haric: input.haric } : {}) }));
+});
+
+syncRoutes.post('/menu-ikiz/oto-iptal', (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'senkron.yonet');
+  return c.json(ikizOtoIptal({ kim: user.name }));
 });
 
 /**

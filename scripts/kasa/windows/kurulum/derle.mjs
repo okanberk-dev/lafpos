@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { envSample, heapLimitMb } from './ayarlar.mjs';
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI } from './guncelle.mjs';
 import { buildInfo, ROOT, SQLITE_BINARY, sqliteVersion, stageApp } from './paket.mjs';
+import { onarimBetigi } from './web-kurucu.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, nodeZipName, nodeZipUrl, sqliteSha256, sqliteTarName, sqliteTarUrl } from './surumler.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,11 +28,13 @@ const WIN = process.platform === 'win32';
 const OUT = join(ROOT, 'dist/windows');
 const STAGE = join(OUT, 'stage');
 /**
- * Paket iki klasör (asilpos.nsi): yuk\ kurulumda yan klasöre açılıp eskisiyle yer değiştiren app\ ve node\, kok\ kurulum
- * klasörünün kök dosyaları (başlatıcı, kasa kısayolunun eski yolu, yönetim betiği, simge, notlar, ayar örneği)
+ * Paket üç klasör (asilpos.nsi): yuk\ kurulumda yan klasöre açılıp eskisiyle yer değiştiren app\ ve node\, kok\ kurulum
+ * klasörünün kök dosyaları (başlatıcı, kasa kısayolunun eski yolu, yönetim betiği, simge, notlar, ayar örneği), onarim\
+ * kurulum süresince kurulum klasöründe duran onarım betiği (KK1; kurulum bitince silinir, kök dosya değil)
  */
 const YUK = join(STAGE, 'yuk');
 const KOK = join(STAGE, 'kok');
+const ONARIM = join(STAGE, 'onarim');
 const APP = join(YUK, 'app');
 const CACHE = join(ROOT, 'node_modules/.cache/asilpos-windows');
 const fast = process.argv.includes('--hizli');
@@ -147,6 +150,9 @@ function windowsFiles() {
   // Eski Not Defteri UTF-8'i BOM'la tanır
   writeFileSync(join(KOK, 'BENIOKU.txt'), `\uFEFF${crlf(readFileSync(join(HERE, 'BENIOKU.txt'), 'utf8'))}`);
   writeFileSync(join(KOK, 'ayarlar.env.ornek'), `\uFEFF${crlf(envSample(readFileSync(join(ROOT, '.env.example'), 'utf8')))}`);
+  // Onarım betiği (KK1): Windows PowerShell 5.1 UTF-8'i BOM'la tanır (web-kurucu.mjs onarimBetigi ile aynı baytlar)
+  mkdirSync(ONARIM, { recursive: true });
+  writeFileSync(join(ONARIM, 'kurulum-onarim.ps1'), onarimBetigi(ROOT));
 }
 
 /**

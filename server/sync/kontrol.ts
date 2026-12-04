@@ -465,7 +465,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       // Yerel ikizler (server/sync/menu-ikiz.ts): kuru çalıştırma, gün kapalıyken yedekli uygulama ve geri alma; önkoşullar
       // ve denetim kaydı uçta
       // `iz`: Uzaktan'da görülen listenin parmak izi; kasa son kuru çalıştırmayla karşılaştırır
-      return { method: 'POST', yol: `/api/sync/menu-ikiz/${(veri as MenuIkiz).islem}`, govde: (veri as MenuIkiz).iz ? { iz: (veri as MenuIkiz).iz } : {} };
+      // Onayda (`oto`) seçilen satırlar ve hariç tutulanlar da gider; kasa listeyi yeniden çıkarıp denetler
+      {
+        const { islem, ...govde } = veri as MenuIkiz;
+        return { method: 'POST', yol: `/api/sync/menu-ikiz/${islem}`, govde };
+      }
     case 'menu.panel':
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır

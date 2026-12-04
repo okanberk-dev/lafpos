@@ -17,7 +17,7 @@ import { ALL_PERMISSIONS, type Permission, ROLE_LABELS, ROLES, type Role } from 
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-mode.js';
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
-import type { IkizOzeti } from './menu-ikiz.js';
+import { type IkizOzeti, OTO_SATIR_EN_COK } from './menu-ikiz.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
@@ -232,13 +232,27 @@ export interface MenuPanel {
  * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez
  */
 export interface MenuIkiz {
-  islem: 'dene' | 'uygula' | 'geri';
   /**
-   * Uygulamada: kişinin Uzaktan'da gördüğü listenin parmak izi (`IkizPlani.iz`). Kasa son kuru çalıştırmasıyla
-   * karşılaştırır, tutmazsa uygulamaz (kart eski listeyi gösterirken yeni liste uygulanmasın). Yoksa denetlenmez
+   * `oto` (İKİZ-OTO, yalnız sahip): kasada gün kapalı olduğu ilk anda (açılışta gün açılmadan önce ya da gün sonundan
+   * hemen sonra) kuru çalıştırma yeniden yapılır ve yalnız onaydaki kesin satırlar uygulanır; onay tek seferliktir.
+   * `oto-iptal` bekleyen onayı geri çeker. Bu işten önceki kasa ikisini bilmez: özetinde `ikiz.oto` yoksa bulut göndermez
+   */
+  islem: 'dene' | 'uygula' | 'geri' | 'oto' | 'oto-iptal';
+  /**
+   * Uygulamada ve onayda: kişinin Uzaktan'da gördüğü listenin parmak izi (`IkizPlani.iz`). Kasa son kuru çalıştırmasıyla
+   * karşılaştırır, tutmazsa uygulamaz (kart eski listeyi gösterirken yeni liste uygulanmasın). Uygulamada yoksa
+   * denetlenmez; onayda zorunlu
    */
   iz?: string;
+  /** Onayda: kendiliğinden uygulanacak satırların yerel ürün kimlikleri (shared/menu-ikiz.ts `otoSecimi`'nden) */
+  secilen?: string[];
+  /** Onayda: sahibin hariç tuttuğu satırların adları (gösterim ve kasada ek denetim) */
+  haric?: string[];
 }
+/** Kendiliğinden uygulama onayını yalnız sahip verir (bulut, kasa ve arayüz aynı metni yazar) */
+export const IKIZ_OTO_YALNIZ_SAHIP = 'Yerel ikizlerin kendiliğinden uygulanmasını yalnız sahip onaylar';
+/** Onaydaki ürün kimliği: kasanın ürün kimliği biçimi (harf, rakam, `-`, `_`, `:`, `.`) */
+const URUN_KIMLIGI_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
 export interface SecenekGrubu {
   ad: string;
@@ -779,8 +793,19 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       return { ok: true, tur: t, veri: { islem: veri.islem } };
     }
     case 'menu.ikiz': {
-      if (veri.islem !== 'dene' && veri.islem !== 'uygula' && veri.islem !== 'geri') return { ok: false, hata: 'İkiz işlemi anlaşılamadı' };
+      if (veri.islem !== 'dene' && veri.islem !== 'uygula' && veri.islem !== 'geri' && veri.islem !== 'oto' && veri.islem !== 'oto-iptal') return { ok: false, hata: 'İkiz işlemi anlaşılamadı' };
       if (veri.iz !== undefined && (typeof veri.iz !== 'string' || !/^[0-9a-f]{1,20}$/.test(veri.iz))) return { ok: false, hata: 'İkiz listesinin parmak izi anlaşılamadı' };
+      if (veri.islem === 'oto') {
+        // Onay: görülen liste ve seçilen satırlar zorunlu; kasa ikisini de yeniden denetler
+        if (typeof veri.iz !== 'string') return { ok: false, hata: 'Onaylanan listenin parmak izi eksik' };
+        const secilen = veri.secilen;
+        if (!Array.isArray(secilen) || !secilen.length || secilen.length > OTO_SATIR_EN_COK || !secilen.every((id) => typeof id === 'string' && URUN_KIMLIGI_RE.test(id))) {
+          return { ok: false, hata: 'Kendiliğinden uygulanacak satırlar anlaşılamadı' };
+        }
+        if (veri.haric !== undefined && (!Array.isArray(veri.haric) || veri.haric.length > 40 || !veri.haric.every((h) => typeof h === 'string'))) return { ok: false, hata: 'Hariç tutulan satırlar anlaşılamadı' };
+        const haric = ((veri.haric as string[] | undefined) ?? []).map((h) => tekSatir(h, 80)).filter(Boolean);
+        return { ok: true, tur: t, veri: { islem: 'oto', iz: veri.iz, secilen: [...new Set(secilen as string[])], haric } };
+      }
       return { ok: true, tur: t, veri: { islem: veri.islem, ...(veri.islem === 'uygula' && typeof veri.iz === 'string' ? { iz: veri.iz } : {}) } };
     }
   }
@@ -821,6 +846,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'surum.donus') return 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır';
   if (tur === 'surum.sabit') return 'Sürüm seçimini uzaktan yalnız sahip yapar';
   if (tur === 'ayar.kapanis') return OTOMATIK_GUN_SONU_YALNIZ_SAHIP;
+  if (tur === 'menu.ikiz') return IKIZ_OTO_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
@@ -834,6 +860,8 @@ export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | 
   if (rol === 'izleyici') return false;
   if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit') return false;
   if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
+  // Yerel ikizlerin kendiliğinden uygulanması sahibin onayıdır; onayı geri çekmek (oto-iptal) yöneticiye de açık
+  if (tur === 'menu.ikiz' && isRecord(veri) && veri.islem === 'oto') return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
 }
@@ -963,6 +991,12 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       return (veri as MenuPanel).islem === 'gec' ? 'Menüyü tamamen panelden al' : 'Menüyü panelden almayı dene (rapor)';
     case 'menu.ikiz': {
       const islem = (veri as MenuIkiz).islem;
+      if (islem === 'oto') {
+        const v = veri as MenuIkiz;
+        const haric = v.haric ?? [];
+        return `Yerel ikizler: gün kapalıyken kendiliğinden uygula (${v.secilen?.length ?? 0} satır${haric.length ? `; hariç: ${haric.slice(0, 3).join(', ')}${haric.length > 3 ? ` ve ${haric.length - 3} satır` : ''}` : ''})`;
+      }
+      if (islem === 'oto-iptal') return 'Yerel ikizler: kendiliğinden uygulama onayını geri çek';
       return islem === 'uygula' ? 'Yerel ikizler: uygula (yerel kopya gizlenir, siteli görünür)' : islem === 'geri' ? 'Yerel ikizler: geri al' : 'Yerel ikizler: kuru çalıştır (liste)';
     }
     case 'secenek.grubu': {

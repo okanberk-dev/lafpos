@@ -58,6 +58,12 @@ export function channelUrls(vars) {
 }
 export const FIRST_CHECK_MS = 2 * 60_000;
 /**
+ * Açılışta sunucuya gün sorma aralığı (KAPANIŞTA-GÜNCELLE, 4 Aralık 2026): gün kapalıysa ilk denetim 2 dakika beklenmez,
+ * sunucu yanıt verir vermez yapılır (Marina kasası gün sonundan kısa süre sonra kapatıldığı için hiç güncellenmedi). Gün
+ * açıksa ilk denetim bugünkü gibi açılıştan 2 dakika sonra; sunucu 2 dakikada yanıt vermezse de o an denetlenir
+ */
+export const FIRST_POLL_MS = 5_000;
+/**
  * Kanal denetimi 3 dakikada bir (sahip: güncelleme anlığa yakın gelsin, 22 Kas 2026). surum.json Vercel'in statik
  * dosyası: Redis ya da işlev çağrısı harcamaz; günde ~480 küçük istek. Kurulum yine Merkez'in hedefiyle ve gün
  * kapalıyken (ya da kasada "Şimdi güncelle"yle); nabız 5 dakikada bir kalır (Upstash komut sınırı)
@@ -65,6 +71,11 @@ export const FIRST_CHECK_MS = 2 * 60_000;
 export const CHECK_EVERY_MS = 3 * 60_000;
 /** Kurulum hazırken gün açıksa sunucuya (yalnız bu bilgisayardan) bu aralıkla yeniden sorulur */
 export const DAY_POLL_MS = 5 * 60_000;
+/**
+ * Gün kapalı ama cihazda banka gün sonu sürüyorsa (en çok 3 dk) bu aralıkla: gün sonu biter bitmez kurulur, kasa
+ * kapatılmadan (KAPANIŞTA-GÜNCELLE). Yalnız bu bilgisayardaki sunucuya sorulur
+ */
+export const EOD_POLL_MS = 15_000;
 /** Yeni sürümün açılıp /api/health'te yeni derlemeyi söylemesi için süre */
 export const HEALTH_TIMEOUT_MS = 60_000;
 /** Bekçinin "beni yeni sürümle yeniden aç" çıkış kodu (baslat.cmd döngüsü) */
@@ -661,9 +672,10 @@ export function createUpdater(deps) {
 
   function schedule(key, ms, fn) {
     if (handles[key]) timers.clearTimeout(handles[key]);
+    // Söz döner (Node'un zamanlayıcısı yok sayar): testler zamanlananı çalıştırıp bitmesini bekler
     handles[key] = timers.setTimeout(() => {
       handles[key] = null;
-      void fn();
+      return fn();
     }, ms);
   }
 
@@ -884,6 +896,9 @@ export function createUpdater(deps) {
       return;
     }
     const asked = await askServer();
+    // Soru sürerken başka bir çağrı (gün sonu isteği, denetimin sonu, zamanlayıcı) kurulumu başlattı ya da yük düştü: ikinci
+    // kurulum başlamaz (aynı yükü iki kez kurmak app.eski'yi ve denemeyi bozardı)
+    if (busy || !ready) return;
     // Seçilen (sabitlenen) sürüm gün açıkken hiç kurulmaz (GERİ1): `force` yok sayılır, gün kapanınca kurulur
     const force = !!manual?.force && !ready.sabitli;
     // "Şimdi güncelle" gün açıkken de kurar ama satış ya da ödeme sürerken asla: kasa boşalana dek 5 sn'de bir yeniden
@@ -903,7 +918,7 @@ export function createUpdater(deps) {
     const decision = force ? 'kur' : installDecision(typeof asked?.dayOpen === 'boolean' ? asked.dayOpen : null, asked?.eod === true);
     if (decision !== 'kur') {
       if (decision === 'gun-acik') set({ type: 'gun-acik' });
-      schedule('install', DAY_POLL_MS, tryInstall);
+      schedule('install', decision === 'gun-sonu' ? EOD_POLL_MS : DAY_POLL_MS, tryInstall);
       return;
     }
     busy = true;
@@ -1193,15 +1208,60 @@ export function createUpdater(deps) {
     }
   }
 
+  /** İlk denetimin en geç anı (açılıştan 2 dakika sonra) */
+  let firstDeadline = 0;
+  /**
+   * Açılışın ilk denetimi (KAPANIŞTA-GÜNCELLE): sunucuya gün sorulur; gün kapalıysa hemen denetlenir (yeni sürüm varsa
+   * indirilip kurulur), açıksa bugünkü gibi açılıştan 2 dakika sonra. Sunucu henüz açılmadıysa 5 sn sonra yeniden sorulur;
+   * 2 dakika dolunca yine denetlenir. Elle istek ("Şimdi güncelle") bu bekleyişi siler (aynı zamanlayıcı)
+   */
+  async function firstCheck() {
+    handles.check = null;
+    if (busy) return;
+    const asked = await askServer();
+    if (handles.check || busy || off()) return;
+    // Saat geri atlarsa (açılışta eşitleme) ilk denetim 2 dakikadan fazla gecikmez
+    const kalan = Math.min(firstDeadline - now(), FIRST_CHECK_MS);
+    if (asked?.dayOpen === false || kalan <= 0) return check();
+    if (asked?.dayOpen === true) {
+      schedule('check', kalan, check);
+      return;
+    }
+    schedule('check', Math.min(FIRST_POLL_MS, kalan), firstCheck);
+  }
+
   return {
-    /** Bekçi açılınca: durum dosyası hemen yazılır, ilk denetim 2 dakika sonra */
+    /**
+     * Bekçi açılınca: durum dosyası hemen yazılır; ilk denetim gün kapalıysa sunucu yanıt verir vermez, açıksa 2 dakika
+     * sonra (firstCheck)
+     */
     start() {
       status = readStatus();
       set({ type: 'acilis', kurulu: installed().label, mode: deps.mode(), now: now() });
       cleanDownloads(null);
       // Kurulumdan sonra kalan yarım klasörler (başarıda app.eski elle geri dönüş için bir sonraki güncellemeye kadar durur)
       rmDirSafe(appNew);
-      if (deps.mode() !== 'kapali') schedule('check', FIRST_CHECK_MS, check);
+      firstDeadline = now() + FIRST_CHECK_MS;
+      if (deps.mode() !== 'kapali') schedule('check', FIRST_POLL_MS, firstCheck);
+    },
+    /**
+     * Gün sonu alındı (KAPANIŞTA-GÜNCELLE; sunucu guncelleme\istek.json'a `by: 'gun-sonu'` yazar, banka gün sonu bittikten
+     * sonra; bekçi buraya iletir): indirilmiş sürüm varsa hemen kurulur, yoksa kanala hemen sorulur (varsa indirilip
+     * kurulur). Elle istek değildir: Merkez'in hedefi, sabitleme ve menü kipi geçerli; otomatik güncelleme kapalıyken bir şey
+     * yapmaz. Kurulum yine yalnız sunucu "açık gün yok" deyince (tryInstall)
+     */
+    async dayClosed() {
+      if (off()) return;
+      // İsteğin anı durum dosyasına (sonIstek): gün sonu penceresi denetimin bunun ardından bitmesini bekler
+      set({ type: 'istek', simdi: false, now: now() });
+      if (handles.install) timers.clearTimeout(handles.install);
+      handles.install = null;
+      // Süren denetim (indirme) ya da kurulum varsa o bitince kurar (check sonunda tryInstall)
+      if (busy) return;
+      if (ready) return tryInstall();
+      if (handles.check) timers.clearTimeout(handles.check);
+      handles.check = null;
+      await check();
     },
     /**
      * Elle istek (Yönetim › Ayarlar ve yedek › "Şimdi güncelle"; sunucu guncelleme\istek.json yazar, bekçi buraya iletir):

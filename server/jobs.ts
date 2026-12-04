@@ -22,6 +22,7 @@ import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
 import { stokKuyrugunuGonder } from './sync/stok-girisi';
+import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
 import { siteLinked } from './sync/laffogato-link';
 import { onlineOrdersTick, siteMenuMarker } from './sync/laffogato-orders';
@@ -33,7 +34,8 @@ import { startMerkez } from './sync/merkez';
 import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
 import { afterDeviceEod, closingNoticeTick, startNotices } from './sync/bildirim';
-import { afterDailyBackup } from './sync/yedek';
+import { afterDailyBackup, underBekci } from './sync/yedek';
+import { requestUpdateAfterDayClose } from './lib/surum';
 import { startCatchUp } from './sync/catch-up';
 import { posEnv } from '@shared/pos-env';
 import { YEDEK_DOSYA_ONEKI } from '@shared/eski-adlar';
@@ -308,9 +310,11 @@ export function autoDayEndTick(now = Date.now()) {
   // Pavo: cihazda banka gün sonu; beklenmez, cihaz yanıt vermese de gün kapalı kalır (docs/04-YAZARKASA.md §8.5).
   // Alınamaz ya da belirsiz kalırsa kasadan alınan gün sonundaki gibi patronun telefonuna (routes/cash.ts); otomatik
   // gün sonunda bildirim hiç gitmiyordu (inceleme, 23 Kas 2026)
+  // Kasadan alınan gün sonundaki gibi banka gün sonundan sonra bekleyen güncelleme hemen kurulur (KAPANIŞTA-GÜNCELLE)
   void deviceEndOfDay(closed.id, null)
     .then(afterDeviceEod)
-    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e));
+    .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e))
+    .finally(() => requestUpdateAfterDayClose(underBekci()));
 }
 
 /** AsilPOS'un siteye Satışta yazımından birkaç saniye sonra bir menü eşitlemesi (site o an uyanık; gece de) */
@@ -440,6 +444,11 @@ export function startJobs() {
     }, 5 * 60_000),
   );
   timers.push(setInterval(backupTick, 60 * 60_000));
+  // Yerel ikizlerin kendiliğinden uygulanması (İKİZ-OTO): kasa açılınca (gün açılmadan önce) ve dakikada bir; yalnız sahibin
+  // onayı varken ve gün kapalıyken iş yapar (yerel veritabanı, ağ isteği yok)
+  const ikizOto = () => void ikizOtoTiki().catch((e) => console.error('[ikiz] kendiliğinden uygulama', e instanceof Error ? e.message : e));
+  timers.push(setTimeout(ikizOto, 20_000));
+  timers.push(setInterval(ikizOto, 60_000));
   // Önceki sürüme dönüş (GERİ1): güncelleyicinin yapmadığı dönüş hemen kayda, Merkez onayını 30 dakikada almayan bekleme
   // bırakılır (internet yokken de). Yerel dosya ve veritabanı okuması; ağ isteği yok
   timers.push(
@@ -469,7 +478,12 @@ export function onJobEvent(e: LiveEvent) {
     }
     // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır; SONRA
     // panel `panel` istiyorsa ve engel yoksa kasa kendisi geçer (GEÇ-OTO; kip `site` iken hiçbir şey yapmaz, hata atmaz)
-    void onPanelMenuDayClosed().catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err));
+    // Yerel ikizlerin kendiliğinden uygulanması (İKİZ-OTO) panel menü işinden SONRA: ikisi aynı anda ürün yazmasın. Onay
+    // yoksa hiçbir şey yapmaz; Marina kasası gün sonundan birkaç dakika sonra kapatıldığı için an burada yakalanır
+    const panel = onPanelMenuDayClosed().catch((err) => console.error('[panel menü] gün kapanışı', err instanceof Error ? err.message : err));
+    // Dakikalık tur da panel işinin bitmesini bekler
+    ikizOtoOncesi(panel);
+    void panel.finally(() => void ikizOtoTiki().catch((err) => console.error('[ikiz] kendiliğinden uygulama', err instanceof Error ? err.message : err)));
   }
   if (e.topic === 'sync' && e.kind === 'availability.push') void flushSiteOutbox();
   // AsilPOS siteye Satışta yazdı: site o an uyanık, menü de eşitlenir (sonraki yoklama 15 dk sonra)

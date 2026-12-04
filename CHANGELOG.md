@@ -4,12 +4,32 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.25.0 (4 Aralık 2026)
+## 0.27.0 (4 Aralık 2026)
 
 - Kasada yeni "Mal girişi" (Yönetim › Menü): faturasız gelen malı malzeme ve miktarıyla seçip Asil yönetim panelinin
   stoğuna yazabilirsiniz; tutar girilmez. İnternet yoksa giriş kasada bekler ve bağlantı gelince kendiliğinden gönderilir,
   iki kez yazılmaz. Faturası panele gelen şubede ekran uyarır. Yalnız stok yetkisi olanlar görür; panele bağlı olmayan
   kasada ekran yoktur.
+
+## 0.26.2 (4 Aralık 2026)
+
+- Gün sonu alınınca bekleyen güncelleme artık hemen kuruluyor: gün sonu penceresi "Güncelleme kuruluyor, bilgisayarı
+  kapatmayın (1–2 dk)" der, bitince "Kapatabilirsiniz". Kasa gün sonundan hemen sonra kapatılsa da sabah açılınca, gün
+  açılmadan güncellenir. Gün açıkken hiçbir şey değişmedi; yeni sürüm açılmazsa eski sürüme dönülmesi aynen sürüyor.
+
+## 0.26.1 (4 Aralık 2026)
+
+- Kurulum ya da elle güncelleme tam program dosyaları yer değiştirirken elektrik kesilir, bilgisayar kapanır ya da pencere
+  kapatılırsa kasa artık kendini onarıyor: bilgisayar açılınca önceki sürüm yerine konur ve AsilPOS sunucusu kendiliğinden
+  başlar (önceden kurulumu yeniden çalıştırmak gerekiyordu). Kurulum normal bittiğinde bu onarım adımı iz bırakmadan kalkar.
+
+## 0.26.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa › Yerel ikizler'de sahip bir kez "Gün kapalıyken kendiliğinden uygula" onayı verebilir: kasa,
+  gün sonundan hemen sonra ya da açılışta gün açılmadan önce listeyi yeniden çıkarır ve liste onaydakiyle aynıysa önce
+  yedek alıp yalnız adı birebir aynı, fiyatı ve KDV'si aynı, dikkat notu olmayan satırlarda yerel kopyayı gizler, siteli
+  kopyayı gösterir. Kasa gün sonundan hemen sonra kapatılsa da iş kaçmaz. Onay tek seferliktir; liste değişirse
+  uygulanmaz, sonuç ve uygulanan ürünler aynı kartta görünür, "Geri al" her zaman çalışır.
 
 ## 0.24.0 (4 Aralık 2026)
 
