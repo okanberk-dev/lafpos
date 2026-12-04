@@ -16,14 +16,15 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   dışarıda kaldığını, her satırın altında da yolunu yazar: dikkat notlu satır notun nedeni giderilince, elle eşlenen satır
   yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca "Uygula"ya girer. Bu ürünleri elle gizleyip açmak Büyük boyu
   kapalı tutmaz.
-- "Uygula" onay penceresinde sayılan satırları gönderir; kasa yalnız onların o an hâlâ uygun olanlarını yazar, arada
-  durumu değişen satırı (ör. Tükendi olan ya da kategorisi eşitlenen) atlar ve sonuçta sayar ("Uygulandı: 5 satır; 1 satır
-  o an değiştiği için atlandı. Geri almak için “Geri al”…"). Sonucun önemli kısmı başta; uzun ayrıntı Geçmiş'te
-  kısaltılır. Listenin bir kısmı Uzaktan'da gösterilemediyse "Uygula" kapalıdır.
+- "Uygula" onay penceresinde sayılan satırları gönderir; kasa yalnız onların o an hâlâ uygun olanlarını yazar, seçili
+  olup arada durumu değişen satırı (ör. Tükendi olan) atlar ve sonuçta sayar ("Uygulandı: 5 satır; 1 seçili satır o an
+  değiştiği için atlandı. Geri almak için “Geri al”…"). Arada uygun hâle gelen ama seçilmemiş satıra (ör. kategorisi
+  eşitlenen) dokunmaz; sonuç bunu ayrıca söyler ("1 satır artık uygulanabilir ama seçili değildi"). Sonucun önemli kısmı
+  başta; uzun ayrıntı Geçmiş'te kısaltılır. Listenin bir kısmı Uzaktan'da gösterilemediyse "Uygula" kapalıdır.
 - "Uygula" yalnız bu sürüme güncellenmiş kasada açıktır: daha eski kasa dikkat notlu satırları da yazardı, orada düğme
-  kapalıdır ("Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır (kasa gün sonunda kendisi güncellenir). O zamana
-  dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz"). Kuru çalıştırma, "Geri al" ve kendiliğinden
-  uygulama onayı eski kasada da eskisi gibi çalışır.
+  kapalıdır ("Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır. Kasa yeni sürümü gün kapalıyken kurar; ne
+  zaman alacağı Merkez’deki güncelleme ayarına bağlıdır. O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy
+  kapalı kalmaz"). Kuru çalıştırma, "Geri al" ve kendiliğinden uygulama onayı eski kasada da eskisi gibi çalışır.
 
 ## 0.33.0 (4 Aralık 2026)
 

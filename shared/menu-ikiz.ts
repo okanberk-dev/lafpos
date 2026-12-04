@@ -558,9 +558,11 @@ export const IKIZ_ONAY_BEKLIYOR = 'Kendiliğinden uygulama onaylı: kasa gün ka
 /**
  * Özetinde `elleNotsuz` olmayan (0.33.1'den eski) kasada elle "Uygula": o kasa dikkat notlu, elle eşlenen, kaldırma ve
  * temizlik satırlarını da yazardı. Arayüz düğmeyi kapatır, bulut 409 `kasa_eski` ile reddeder (aynı metin). Ürünü elle
- * gizleyip açmak Büyük boyu kapalı tutmaz (`BOY_KAPALI`'ye yalnız uygulama yazar; sahibin kararı: boylar bugünküyle aynı)
+ * gizleyip açmak Büyük boyu kapalı tutmaz (`BOY_KAPALI`'ye yalnız uygulama yazar; sahibin kararı: boylar bugünküyle aynı).
+ * Güncellemenin ne zaman geleceğini söylemez: kasa Merkez'de "Otomatik"te gün sonunda kendisi alır, "Ben gönderince"de
+ * ya da sürümü sabitlenmişken kendiliğinden almaz
  */
-export const IKIZ_ELLE_KASA_ESKI = 'Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır (kasa gün sonunda kendisi güncellenir). O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz';
+export const IKIZ_ELLE_KASA_ESKI = 'Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır. Kasa yeni sürümü gün kapalıyken kurar; ne zaman alacağı Merkez’deki güncelleme ayarına bağlıdır. O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz';
 
 /** Onay beklerken elle "Uygula"nın nedeni; kasa ayrıca eskiyse ikinci cümle (onay düşünce düğme açılmaz) */
 export const ikizOnayNedeni = (kasaEski: boolean) => (kasaEski ? `${IKIZ_ONAY_BEKLIYOR}. ${IKIZ_ELLE_KASA_ESKI}` : IKIZ_ONAY_BEKLIYOR);

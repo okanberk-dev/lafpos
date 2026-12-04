@@ -196,15 +196,16 @@ async function yedekAl(o: Secenek, label: string): Promise<string | null> {
 /**
  * Elle uygulamanın yazacağı gruplar: yalnız notsuz kesin satırlar (`elleSecimi`). `secilen` verildiyse (Uzaktan) yalnız
  * onların o an hâlâ notsuz kesin olanları; `gorulen` isteyenin gördüğü liste (son kuru çalıştırmanın satırları).
- * `atlanan`: görülen listeden bu yana durumu değişen satırlar (seçilip artık notsuz kesin olmayan ve görülen listede notlu
- * olup artık notsuz kesin olan); `secilmeyen`: görülen listede de notsuz kesin olup komutta olmayan (Uzaktan'ın arayüzü
- * hepsini gönderir); `disarida`: komutta olmayan ve notsuz kesin olmayan satırlar, nedene göre dökümüyle
+ * `atlanan`: seçilip o an notsuz kesin olmadığı için yazılmayan satırlar; `artikUygun`: görülen listede notlu olup artık
+ * notsuz kesin olan, seçilmediği için yazılmayan satırlar (ayrı sayılır: kullanıcı onları seçmedi); `secilmeyen`: görülen
+ * listede de notsuz kesin olup komutta olmayan (Uzaktan'ın arayüzü hepsini gönderir); `disarida`: komutta olmayan ve notsuz
+ * kesin olmayan satırlar, nedene göre dökümüyle
  */
 function elleGruplari(gruplar: readonly IkizGrubu[], secilen?: readonly string[], gorulen: IkizPlani['satirlar'] = []) {
   const secim = elleSecimi(gruplar.map((g) => g.satir));
   const canli = new Set(secim.secilen);
   const notsuz = gruplar.filter((g) => canli.has(g.satir));
-  if (!secilen) return { gruplar: notsuz, atlanan: 0, secilmeyen: 0, disarida: secim.disarida.length, dokum: disaridaDokumu(secim.disarida) };
+  if (!secilen) return { gruplar: notsuz, atlanan: 0, artikUygun: 0, secilmeyen: 0, disarida: secim.disarida.length, dokum: disaridaDokumu(secim.disarida) };
   const istenen = new Set(secilen);
   const canliId = new Set(notsuz.map((g) => g.satir.yerelId));
   const onceNotsuz = new Set(elleSecimi(gorulen).secilen.map((s) => s.yerelId));
@@ -212,20 +213,25 @@ function elleGruplari(gruplar: readonly IkizGrubu[], secilen?: readonly string[]
   const disarida = secim.disarida.filter((d) => !istenen.has(d.satir.yerelId));
   return {
     gruplar: notsuz.filter((g) => istenen.has(g.satir.yerelId)),
-    atlanan: [...istenen].filter((id) => !canliId.has(id)).length + komutDisi.filter((g) => !onceNotsuz.has(g.satir.yerelId)).length,
+    atlanan: [...istenen].filter((id) => !canliId.has(id)).length,
+    artikUygun: komutDisi.filter((g) => !onceNotsuz.has(g.satir.yerelId)).length,
     secilmeyen: komutDisi.filter((g) => onceNotsuz.has(g.satir.yerelId)).length,
     disarida: disarida.length,
     dokum: disaridaDokumu(disarida),
   };
 }
 
+/** Görülen listede notlu olup artık uygun olan, seçilmediği için yazılmayan satırlar */
+const artikUygunMetni = (n: number) => `${n} satır artık uygulanabilir ama seçili değildi, dokunulmadı`;
+
 /**
  * Elle uygulamanın sonuç iletisi. Uzaktan'da 300 karaktere kısaltılır (`SONUC_MESAJ_EN_COK`): önemli kısım başta (yazılan
- * ve atlanan satır, geri alma), ayrıntı sonda
+ * ve seçilip atlanan satır, geri alma), ayrıntı sonda (seçilmeyip artık uygun olan satır da orada, ayrı cümleyle)
  */
 export function elleUygulamaMesaji(o: {
   satir: number;
   atlanan: number;
+  artikUygun: number;
   secilmeyen: number;
   gosterilen: number;
   gizlenen: number;
@@ -236,9 +242,10 @@ export function elleUygulamaMesaji(o: {
   yedek: string | null;
 }): string {
   return [
-    `Uygulandı: ${o.satir} satır${o.atlanan ? `; ${o.atlanan} satır o an değiştiği için atlandı` : ''}. Geri almak için “Geri al”`,
+    `Uygulandı: ${o.satir} satır${o.atlanan ? `; ${o.atlanan} seçili satır o an değiştiği için atlandı` : ''}. Geri almak için “Geri al”`,
     `. ${o.gosterilen} siteli ürün görünür, ${o.gizlenen} ürün gizlendi${o.lYeni ? `, ${o.lYeni} üründe Büyük boy bu şubede kapalı` : ''}`,
     o.secilmeyen ? `; ${o.secilmeyen} satır seçilmediği için dokunulmadı` : '',
+    o.artikUygun ? `; ${artikUygunMetni(o.artikUygun)} (listeye yeniden bakın)` : '',
     o.disarida ? `; ${o.disarida} satır dışarıda kaldı (${o.dokum})` : '',
     o.fiyatFarki ? `; ${o.fiyatFarki} ürün fiyat farkı yüzünden bekliyor` : '',
     `. Önce yedek alındı${o.yedek ? ` (${o.yedek})` : ''}`,
@@ -251,8 +258,9 @@ const onayBekliyor = () => new HttpError(409, `${IKIZ_ONAY_BEKLIYOR}; hiçbir ş
  * Elle uygulama: gün kapalı, kendiliğinden uygulama onayı beklemiyor (onay varken reddedilir, onay silinmez), kuru
  * çalıştırma var ve listesi değişmemiş, yedek alındı. Yalnız notsuz kesin satırlar yazılır (`elleSecimi`; dikkat notlu,
  * elle eşlenen, kaldırma ve temizlik dışarıda kalır); `secilen` verildiyse (Uzaktan, 0.33.1) yalnız onların o an hâlâ
- * notsuz kesin olanları; arada durumu değişen satır atlanır ve sonuçta sayılır. Önceki uygulama varsa üstüne biner (önceki
- * hâl ilk değerleriyle saklanır; geri alma hepsini döndürür)
+ * notsuz kesin olanları; seçilip arada durumu değişen satır atlanır ve sonuçta sayılır (arada uygun hâle gelen seçilmemiş
+ * satır yazılmaz, ayrı söylenir). Önceki uygulama varsa üstüne biner (önceki hâl ilk değerleriyle saklanır; geri alma
+ * hepsini döndürür)
  */
 export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama: IkizUygulamasi }> {
   if (getOpenDay(db)) throw new HttpError(409, 'Kasada gün açık: ikizler yalnız gün kapalıyken değiştirilir; hiçbir şey değişmedi', 'day_open');
@@ -269,11 +277,11 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
   }
   const ilk = elleGruplari(simdi.gruplar, o.secilen, kayit.plan.satirlar);
   if (!ilk.gruplar.length) {
-    const neden = o.secilen
-      ? `: seçilen satırlar o an değişti (${ilk.atlanan} satır atlandı); yeniden kuru çalıştırıp listeye bakın`
-      : ilk.disarida
-        ? `: ${ilk.disarida} satır dışarıda (${ilk.dokum}; nedeni listede)`
-        : ` (${ozetMetni(simdi.plan)})`;
+    if (o.secilen) {
+      const artik = ilk.artikUygun ? `; ${artikUygunMetni(ilk.artikUygun)}` : '';
+      throw new HttpError(409, `Elle uygulanacak seçili satır yok: ${ilk.atlanan} seçili satır o an değiştiği için atlandı${artik}. Yeniden kuru çalıştırıp listeye bakın; hiçbir şey değişmedi`, 'nothing');
+    }
+    const neden = ilk.disarida ? `: ${ilk.disarida} satır dışarıda (${ilk.dokum}; nedeni listede)` : ` (${ozetMetni(simdi.plan)})`;
     throw new HttpError(409, `Elle uygulanacak notsuz satır yok${neden}; hiçbir şey değişmedi`, 'nothing');
   }
   const yedek = await yedekAl(o, 'ikiz-oncesi');
@@ -287,12 +295,12 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
     // İşlemin içinde yeniden: yedek sürerken değişen ürün yazılmasın
     const p = ikizPlani(urunler(t), now, boyKapali(t));
     if (p.plan.iz !== kayit.plan!.iz) throw new HttpError(409, 'Yedek alınırken ürünler değişti; hiçbir şey değişmedi. Yeniden kuru çalıştırın', 'plan_changed');
-    const { gruplar, atlanan, secilmeyen, disarida, dokum } = elleGruplari(p.gruplar, o.secilen, kayit.plan!.satirlar);
+    const { gruplar, atlanan, artikUygun, secilmeyen, disarida, dokum } = elleGruplari(p.gruplar, o.secilen, kayit.plan!.satirlar);
     // Yedek sürerken seçilenlerin hepsi değiştiyse boş uygulama yazılmaz
-    if (!gruplar.length) throw new HttpError(409, `Yedek alınırken seçilen satırlar değişti (${atlanan} satır); hiçbir şey değişmedi. Yeniden kuru çalıştırıp listeye bakın`, 'nothing');
+    if (!gruplar.length) throw new HttpError(409, `Yedek alınırken seçilen satırlar değişti (${atlanan} seçili satır atlandı); hiçbir şey değişmedi. Yeniden kuru çalıştırıp listeye bakın`, 'nothing');
     const degisiklikler = gruplar.flatMap((g) => g.degisiklikler);
     const y = yaz(t, degisiklikler, kayit, o.kim, yedek, now);
-    const mesaj = elleUygulamaMesaji({ satir: gruplar.length, atlanan, secilmeyen, gosterilen: y.gosterilen, gizlenen: y.gizlenen, lYeni: y.lYeni, disarida, dokum, fiyatFarki: p.plan.sayilar.fiyatFarki, yedek });
+    const mesaj = elleUygulamaMesaji({ satir: gruplar.length, atlanan, artikUygun, secilmeyen, gosterilen: y.gosterilen, gizlenen: y.gizlenen, lYeni: y.lYeni, disarida, dokum, fiyatFarki: p.plan.sayilar.fiyatFarki, yedek });
     fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler, disarida, atlanan, ...(o.secilen ? { secilen: [...o.secilen] } : {}), yedek } });
     return { mesaj, uygulama: y.uygulama };
   });

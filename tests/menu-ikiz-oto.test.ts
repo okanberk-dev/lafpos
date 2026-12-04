@@ -150,7 +150,9 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
     const eski = ikizNedeni(p(ikiz(notsuz, { onay: null, sonuc: null }, false)), simdi)!;
     expect(eski).toEqual({ dene: null, uygula: IKIZ_ELLE_KASA_ESKI, geri: 'Geri alınacak bir uygulama yok', oto: null, otoIptal: 'Bekleyen bir onay yok' });
     // Elle düzeltmeyi önermez: ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz
-    expect(IKIZ_ELLE_KASA_ESKI).toBe('Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır (kasa gün sonunda kendisi güncellenir). O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz');
+    expect(IKIZ_ELLE_KASA_ESKI).toBe('Kasa eski sürümde: elle “Uygula” kasa güncellenince açılır. Kasa yeni sürümü gün kapalıyken kurar; ne zaman alacağı Merkez’deki güncelleme ayarına bağlıdır. O zamana dek ikiz ürünleri elle gizleyip açmayın: Büyük boy kapalı kalmaz');
+    // Güncellemenin kendiliğinden geleceğini söylemez: "Ben gönderince" kipinde ya da sabitlenmiş sürümde gelmez
+    expect(IKIZ_ELLE_KASA_ESKI).not.toMatch(/kendisi güncellenir|gün sonunda/);
     // Eski kasada onay beklerken: önce onay, sonra eski sürüm (onay düşünce düğme yine açılmaz)
     expect(ikizNedeni(p(ikiz(notsuz, { onay, sonuc: null }, false)), simdi)).toMatchObject({ uygula: `${IKIZ_ONAY_BEKLIYOR}. ${IKIZ_ELLE_KASA_ESKI}`, otoIptal: null });
     // `oto`yu da bilmeyen (0.26'dan eski) kasa: Uygula yine kapalı, kuru çalıştırma açık
@@ -451,7 +453,7 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(ozet().oto!.onay).toBeNull();
   });
 
-  it('Uzaktan elle uygulama yalnız onay penceresindeki satırları yazar: arada durumu değişen satır atlanır, sayılır', async () => {
+  it('Uzaktan elle uygulama yalnız onay penceresindeki satırları yazar: seçilip arada değişen satır atlanır, sayılır; arada uygun olan seçilmemiş satır ayrı söylenir', async () => {
     const P = client.schema.products;
     const settings = await import('../server/lib/settings');
     const { identity } = await import('../server/sync/merkez');
@@ -472,7 +474,8 @@ describe('kasada kendiliğinden uygulama', () => {
       // Seçilenlerin hiçbiri artık uygun değilse hiçbir şey yazılmaz
       const bos = await h.call<{ code: string; error: string }>('patron', 'POST', '/sync/menu-ikiz/uygula', { iz: plan.iz, secilen: [ids.yAmericano] });
       expect([bos.status, bos.json.code]).toEqual([409, 'nothing']);
-      expect(bos.json.error).toContain('seçilen satırlar o an değişti (2 satır atlandı)');
+      // İki durum ayrı sayılır: seçili AMERICANO atlandı (1); seçili olmayan LATTE artık uygun ama yazılmadı (1)
+      expect(bos.json.error).toBe('Elle uygulanacak seçili satır yok: 1 seçili satır o an değiştiği için atlandı; 1 satır artık uygulanabilir ama seçili değildi, dokunulmadı. Yeniden kuru çalıştırıp listeye bakın; hiçbir şey değişmedi');
       expect(urun(ids.yAmericano).hidden).toBe(false);
       // İmzalı Uzaktan komutu (bulutun temizleyip imzaladığı veri)
       const d = komutDogrula('menu.ikiz', veri);
@@ -483,8 +486,8 @@ describe('kasada kendiliğinden uygulama', () => {
       const sonuc = (settings.getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? []).find((x) => x.id === k.id)!;
       const yazilan = veri.secilen!.length - 1;
       expect(sonuc).toMatchObject({ durum: 'uygulandi' });
-      // Önemli kısım başta: yazılan, atlanan, geri alma
-      expect(sonuc.mesaj.startsWith(`Uygulandı: ${yazilan} satır; 2 satır o an değiştiği için atlandı. Geri almak için “Geri al”`)).toBe(true);
+      // Önemli kısım başta: yazılan, seçilip atlanan (yalnız AMERICANO), geri alma
+      expect(sonuc.mesaj.startsWith(`Uygulandı: ${yazilan} satır; 1 seçili satır o an değiştiği için atlandı. Geri almak için “Geri al”`)).toBe(true);
       expect(sonuc.mesaj.length).toBeLessThanOrEqual(SONUC_MESAJ_EN_COK);
       // Seçili ama artık Tükendi: yazılmadı. Seçili değildi ama artık notsuz: yazılmadı. Kalan seçililer yazıldı
       expect(urun(ids.yAmericano).hidden).toBe(false);
@@ -496,6 +499,9 @@ describe('kasada kendiliğinden uygulama', () => {
       expect(ozet().uygulama).toMatchObject({ urun: yazilan * 2 });
       const kayit = client.db.select().from(client.schema.auditLog).all().filter((a) => a.action === 'menu.ikiz' && a.message.includes('o an değiştiği için atlandı'));
       expect(kayit).toHaveLength(1);
+      // Seçilmeyip artık uygun olan LATTE atlanan sayısına girmez, ayrı cümleyle söylenir
+      expect(kayit[0]!.message).toContain('; 1 satır artık uygulanabilir ama seçili değildi, dokunulmadı (listeye yeniden bakın)');
+      expect(kayit[0]!.message).not.toContain('2 seçili satır');
     } finally {
       client.db.update(P).set({ active: true }).where(eq(P.id, ids.yAmericano)).run();
       client.db.update(P).set({ categoryId: latteOnce.categoryId, stationId: latteOnce.stationId }).where(eq(P.id, ids.yLatte)).run();
@@ -508,6 +514,7 @@ describe('kasada kendiliğinden uygulama', () => {
     const uzun = ikiz.elleUygulamaMesaji({
       satir: 150,
       atlanan: 149,
+      artikUygun: 150,
       secilmeyen: 150,
       gosterilen: 150,
       gizlenen: 150,
@@ -520,8 +527,17 @@ describe('kasada kendiliğinden uygulama', () => {
     expect(uzun.length).toBeGreaterThan(SONUC_MESAJ_EN_COK);
     const kisa = sonucMetniniKisalt(uzun);
     expect(kisa.length).toBeLessThanOrEqual(SONUC_MESAJ_EN_COK);
-    expect(kisa.startsWith('Uygulandı: 150 satır; 149 satır o an değiştiği için atlandı. Geri almak için “Geri al”. ')).toBe(true);
+    expect(kisa.startsWith('Uygulandı: 150 satır; 149 seçili satır o an değiştiği için atlandı. Geri almak için “Geri al”. ')).toBe(true);
     expect(kisa.endsWith('…')).toBe(true);
+    // İki durum ayrı: seçilip atlanan başta sayılır, seçilmeyip artık uygun olan ayrıntıda ayrı cümleyle (atlandı denmez)
+    const temel = { satir: 3, secilmeyen: 0, gosterilen: 3, gizlenen: 3, lYeni: 0, disarida: 0, dokum: '', fiyatFarki: 0, yedek: null };
+    const yalnizAtlanan = ikiz.elleUygulamaMesaji({ ...temel, atlanan: 1, artikUygun: 0 });
+    expect(yalnizAtlanan.startsWith('Uygulandı: 3 satır; 1 seçili satır o an değiştiği için atlandı. Geri almak için “Geri al”')).toBe(true);
+    expect(yalnizAtlanan).not.toContain('artık uygulanabilir');
+    const yalnizArtik = ikiz.elleUygulamaMesaji({ ...temel, atlanan: 0, artikUygun: 2 });
+    expect(yalnizArtik.startsWith('Uygulandı: 3 satır. Geri almak için “Geri al”')).toBe(true);
+    expect(yalnizArtik).toContain('; 2 satır artık uygulanabilir ama seçili değildi, dokunulmadı (listeye yeniden bakın)');
+    expect(yalnizArtik).not.toContain('atlandı');
     // Kısa ileti aynen; sınırda kesim sözcük ortasına düşmez
     expect(sonucMetniniKisalt('  Uygulandı: 1 satır  ')).toBe('Uygulandı: 1 satır');
     expect(sonucMetniniKisalt(`${'ab '.repeat(150)}`, 50)).toMatch(/^(ab )*ab…$/);

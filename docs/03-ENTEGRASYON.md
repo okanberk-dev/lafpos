@@ -2751,19 +2751,24 @@ aynı kalır.
   **Görülen satırlar (0.33.1, yalnız ekleme):** Uzaktan'ın elle `uygula`sı onay penceresinde sayılan notsuz kesin
   satırların yerel ürün kimlikleriyle gider (`{ islem: 'uygula', iz, secilen }`, `elleUygulamaVerisi`; bulut `secilen`siz
   `uygula`yı 400 ile reddeder: eski sayfa yenilenmeli). Kasa yalnız bunların o an hâlâ notsuz kesin olanlarını yazar;
-  komutta olmayan satıra dokunmaz. Parmak izi dikkat notunu, kategoriyi ve Tükendi'yi bağlamadığından arada durumu
-  değişen satır (seçili satır Tükendi oldu ya da notlu satırın kategorisi eşitlendi) atlanır ve sonuç iletisi bunu
-  sayar ("Uygulandı: N satır; M satır o an değiştiği için atlandı. Geri almak için “Geri al”…"); hiçbiri kalmadıysa 409
-  `nothing`. `secilen`siz istek (kasa ekranı, eski bulut) bugünkü gibi o anki bütün notsuz kesin satırları yazar. Özete
-  uygulanacak satırların hepsi sığmadıysa (`kesilen`) arayüz elle "Uygula"yı da kapatır (onaydaki gibi). Sonuç iletisi
-  bulutta 300 karakterde saklanır (`SONUC_MESAJ_EN_COK`; kasa da aynı sınırla sözcük sınırında kısaltır,
-  `sonucMetniniKisalt`): yazılan ve atlanan satır ile geri alma iletinin başındadır, ayrıntı sonda.
+  komutta olmayan satıra dokunmaz. Parmak izi dikkat notunu, kategoriyi ve Tükendi'yi bağlamadığından arada durum
+  değişebilir: seçili olup artık notsuz kesin olmayan satır (ör. Tükendi oldu) atlanır ve sonuç iletisi bunu başta sayar
+  ("Uygulandı: N satır; M seçili satır o an değiştiği için atlandı. Geri almak için “Geri al”…"); görülen listede notlu
+  olup artık notsuz kesin olan seçilmemiş satır (ör. kategorisi eşitlendi) yazılmaz, ayrı sayılır ve ayrıntıda ayrı
+  cümleyle söylenir ("K satır artık uygulanabilir ama seçili değildi, dokunulmadı"). Seçililerin hiçbiri kalmadıysa 409
+  `nothing` (iki sayı aynı ayrımla). `secilen`siz istek (kasa ekranı, eski bulut) bugünkü gibi o anki bütün notsuz
+  kesin satırları yazar. Özete uygulanacak satırların hepsi sığmadıysa (`kesilen`) arayüz elle "Uygula"yı da kapatır
+  (onaydaki gibi). Sonuç iletisi bulutta 300 karakterde saklanır (`SONUC_MESAJ_EN_COK`; kasa da aynı sınırla sözcük
+  sınırında kısaltır, `sonucMetniniKisalt`): yazılan ve seçilip atlanan satır ile geri alma iletinin başındadır, ayrıntı
+  sonda.
   Onay beklerken arayüz düğmeyi kapatır, bulut (özetteki `ikiz.oto.onay`; eski kasada da, yetenek kapısından önce) ve
   kasa (işlem öncesi ve işlemin içinde) 409 `oto_bekliyor` ile reddeder; onay silinmez. Metin (`IKIZ_ONAY_BEKLIYOR`,
   `ikizOnayNedeni`) onayı geri çekmeyi önermez: kasa gün kapalı olduğu ilk anda onaylı satırları kendisi uygular, o
   zamana dek elle "Uygula" kapalıdır; kasa eskiyse ikinci cümle onu söyler (geri çekmek o kasada düğmeyi açmaz, o
   geceki kendiliğinden uygulamayı iptal ederdi). Eski kasa metni (`IKIZ_ELLE_KASA_ESKI`) elle düzeltmeyi önermez: kasa
-  gün sonunda kendisi güncellenir, o zamana dek ikiz ürünleri elle gizleyip açmak Büyük boyu kapalı tutmaz. Bulut ayrıca
+  yeni sürümü gün kapalıyken kurar, ne zaman alacağı Merkez'deki güncelleme kipine bağlıdır (yalnız "Otomatik"te
+  kendiliğinden gelir; "Ben gönderince"de ya da sabitlenmiş sürümde gelmez, metin bunu vaat etmez); o zamana dek ikiz
+  ürünleri elle gizleyip açmak Büyük boyu kapalı tutmaz. Bulut ayrıca
   kuyrukta kasaya giden bir `oto` komutu varken de `uygula`yı 409 `oto_bekliyor` ile reddeder: onay kasanın özetine
   ancak kasa komutu alıp yeni özetini bildirince (bir nabız, en geç ~5 dk) girer, kuyruk eskiden yeniye işlenir.
   Bilinen pencereler: (1) kasa sonucu ve yeni özeti aynı nabızda bildirir, bulut önce sonucu işleyip komutu kuyruktan
