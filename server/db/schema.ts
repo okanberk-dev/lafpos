@@ -830,7 +830,8 @@ export const outbox = sqliteTable(
   'outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    target: text('target').$type<'lafmaliyet' | 'laffogato'>().notNull(),
+    /** `lafmaliyet-stok`: kasadan mal girişi (ST1-4k, server/sync/stok-girisi.ts); eski sürüm bu hedefi okumaz */
+    target: text('target').$type<'lafmaliyet' | 'laffogato' | 'lafmaliyet-stok'>().notNull(),
     kind: text('kind').notNull(),
     /** Aynı anahtarlı bekleyen kayıt varsa yenisiyle değiştirilir (ör. aynı günün Z'si) */
     dedupeKey: text('dedupe_key'),
