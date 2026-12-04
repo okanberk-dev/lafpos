@@ -393,10 +393,10 @@ Son güncelleme: 3 Aralık 2026.
   dokunduğu adisyon "Elle kapatılacaklar"da nedeniyle kalır. Satırdan adisyon açılır, "Geri" pencereye sayım ve notla
   döner (`GET/POST /cash/open-orders`, `tests/gun-sonu-acik-adisyon.test.ts`, `docs/02-PLAN.md`). Rehberin "Açık adisyon
   kalmasın" adımı değişti: basılı rehber (`~/Downloads/Gun-Sonu-Rehberi.html`) yeniden basılmalı.
-  **Kalan:** AsilPOS Uzaktan'ın gün sonu (`gun.sonu` komutu, `shared/kontrol.ts`) açık adisyon varken hâlâ reddedilir
-  ve nedeni Geçmiş'e yazılır; uzaktan toplu kapatma yok (kasada kişi yokken iptal ya da ödenmez kimin adına, kimin
-  onayıyla yazılacağı sahibin kararı). Yapılacaksa aynı servis (`closeOpenCheck`) uzaktan isteyenin adıyla çağrılır, liste
-  komut yanıtında tutarsız gider.
+  **Uzaktan (UG1, 0.19.0):** AsilPOS Uzaktan'ın gün sonunda "Açık adisyon kaldıysa iptal edilsin" (varsayılan işaretli;
+  sahibin kararı: isteyenin adıyla, varsayılan iptal). Aynı uçlar ve servis (`closeOpenCheck`) uzaktan kimlikle; elle
+  kapatılacak adisyon varsa hiçbiri iptal edilmez, gün sonu alınmaz; liste sonuç metninde tutarsız
+  (`docs/UZAKTAN-YONETIM.md` `gun.sonu` satırı, `tests/kontrol-kasa.test.ts`). Ödenmez uzaktan yok.
 - **2 Aralık 2026: kapanış saati gece saatleriyle, açılış nakdi düzeltmesi (KASA-24S, 0.8.0; PR açık, birleşmedi).**
   Sahibin isteği: "kapanış saatini 01:00 olunca yapamıyoruz; açılışta nakit yanlış yazılabiliyor". (a) Yönetim › Ayarlar
   › Gün sonu ve Z'de kapanış ve otomatik gün sonu saati iş günü sırasıyla açılır liste (`shared/time.ts`

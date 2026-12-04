@@ -51,6 +51,7 @@ import {
 } from '@shared/kontrol';
 import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti } from '@shared/menu-ikiz';
 import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
+import type { BulkCloseResultDTO, OpenChecksDTO } from '@shared/types';
 import { ayarOzeti } from '@shared/ayar-farki';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { ALL_PERMISSIONS, type Role, ROLES, rolePermissions } from '@shared/permissions';
@@ -181,6 +182,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     menu: panelMenuUzaktanOzeti(),
     // TUT-1 (yalnız ekleme): Uzaktan "Tümü"de şubelerin ayar farkı; yalnız listedeki ayarlar, sır yok
     ayarlar: ayarOzeti(s as unknown as Record<string, unknown>),
+    // UG1 (yalnız ekleme): uzaktan gün sonunda açık adisyonların iptali (`GunSonu.acik`)
+    gunSonuIptal: true,
   };
 }
 
@@ -540,6 +543,52 @@ async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek, basa
   }
 }
 
+/** Kör kasada olduğu gibi: uzaktan sonuç metninde tutar yok (ret iletisinde ₺ geçiyorsa genel metne iner) */
+const tutarsiz = (m: string) => (/₺/.test(m) ? 'kapatılamadı; adisyonu kasada açıp bakın' : m);
+
+/**
+ * UG1 (sahibin kararı, 29 Kasım 2026: isteyenin adıyla, varsayılan iptal): uzaktan gün sonundan önce açık adisyonlar.
+ * İkinci bir kapatma yolu değildir: gün sonu penceresinin uçları (`GET /api/cash/open-orders`, `POST
+ * /api/cash/open-orders/close`, servis `closeOpenCheck`) uzaktan kimlikle çağrılır; denetim kaydı "Uzaktan (e-posta)"
+ * adıyla, her adisyon tek tek, büyük iptal bildirimi tek tek. Elle kapatılacak adisyon varsa hiçbirine dokunulmaz.
+ * `mesaj`: sonuç metninin adisyon kısmı (ad ve numara; tutar yok). Açık adisyon yoksa `mesaj` boş
+ */
+async function acikAdisyonlariIptal(kim: string, rol: 'sahip' | 'yonetici', not: string): Promise<{ ok: boolean; mesaj: string }> {
+  const liste = await ic<OpenChecksDTO>(kim, rol, 'GET', '/api/cash/open-orders');
+  if (!liste.ok) return { ok: false, mesaj: liste.mesaj };
+  const ad = (o: { label: string; no: number }) => `${o.label} #${o.no}`;
+  const elle = liste.json.orders.filter((o) => o.manual);
+  if (elle.length) {
+    return { ok: false, mesaj: `Elle kapatılacak açık adisyon var, hiçbiri iptal edilmedi: ${elle.map((o) => `${ad(o)} (${tutarsiz(o.manual!.reason)})`).join('; ')}` };
+  }
+  if (!liste.json.orders.length) return { ok: true, mesaj: '' };
+  const reason = `Uzaktan gün sonu${not ? `: ${not}` : ''}`.slice(0, 200);
+  const r = await ic<BulkCloseResultDTO>(kim, rol, 'POST', '/api/cash/open-orders/close', { mode: 'iptal', reason, orders: liste.json.orders.map((o) => ({ id: o.id, updatedAt: o.updatedAt })) });
+  if (!r.ok) return { ok: false, mesaj: r.mesaj };
+  const kapanan = r.json.closed.length ? `${r.json.closed.length} açık adisyon iptal edildi (${r.json.closed.map(ad).join(', ')})` : '';
+  if (r.json.skipped.length) {
+    const kalan = `${r.json.skipped.length} adisyon kapatılamadı: ${r.json.skipped.map((o) => `${ad(o)} (${tutarsiz(o.reason)})`).join('; ')}`;
+    return { ok: false, mesaj: `Gün sonu alınmadı. ${[kalan, kapanan].filter(Boolean).join('. ')}` };
+  }
+  return { ok: true, mesaj: kapanan };
+}
+
+/** Uzaktan kimlikle süreç içi istek; JSON yanıtı ya da ucun ret iletisi */
+async function ic<T>(kim: string, rol: 'sahip' | 'yonetici', method: string, yol: string, govde?: unknown): Promise<{ ok: true; json: T } | { ok: false; mesaj: string }> {
+  const app = await kasa();
+  const req = new Request(`http://kasa.local${yol}`, { method, headers: { 'content-type': 'application/json' }, body: govde === undefined ? undefined : JSON.stringify(govde) });
+  internalActors.set(req, remoteActor(kim, rol));
+  try {
+    const res = await app.fetch(req);
+    const json = (await res.json().catch(() => null)) as unknown;
+    if (res.ok && isRecord(json)) return { ok: true, json: json as T };
+    const hata = isRecord(json) ? json.error : null;
+    return { ok: false, mesaj: typeof hata === 'string' && hata.trim() ? hata.trim() : `İşlem uygulanamadı (${res.status})` };
+  } finally {
+    internalActors.delete(req);
+  }
+}
+
 /** Sonuç metni kısa ve tek satır; PIN geçiyorsa gizlenir (uçların iletileri PIN içermez, yine de) */
 function temizle(mesaj: string, pin: string | null): string {
   let m = mesaj.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -686,7 +735,14 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   islenenYaz({ id, durum: 'reddedildi', mesaj: 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin', at: now, komutAt: when, ozet });
   let sonuc: { ok: boolean; mesaj: string };
   try {
-    sonuc = await uygula(by, uye === 'sahip' ? 'sahip' : 'yonetici', istekOf(d.tur, d.veri, pin), (text) => basariMesaji(d.tur, d.veri, text));
+    const kimlik = uye === 'sahip' ? 'sahip' : 'yonetici';
+    // UG1: açık adisyonlar önce iptal edilir (aynı uç ve servis, isteyenin adıyla); biri kalırsa gün sonu alınmaz
+    const once = d.tur === 'gun.sonu' && (d.veri as GunSonu).acik === 'iptal' ? await acikAdisyonlariIptal(by, kimlik, (d.veri as GunSonu).not) : null;
+    if (once && !once.ok) sonuc = once;
+    else {
+      sonuc = await uygula(by, kimlik, istekOf(d.tur, d.veri, pin), (text) => basariMesaji(d.tur, d.veri, text));
+      if (once?.mesaj) sonuc = sonuc.ok ? { ok: true, mesaj: `Gün sonu alındı; ${once.mesaj}` } : { ok: false, mesaj: `${sonuc.mesaj}. ${once.mesaj}` };
+    }
   } catch {
     sonuc = { ok: false, mesaj: 'Kasada beklenmeyen bir hata oluştu' };
   }

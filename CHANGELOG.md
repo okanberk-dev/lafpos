@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.20.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa'da gün sonu alırken kasada açık adisyon kaldıysa artık istek reddedilmiyor: "Açık adisyon
+  kaldıysa iptal edilsin" işaretliyse (varsayılan) kasa açık adisyonları sizin adınıza iptal eder (boş olanları siler),
+  her birini denetim kaydına tek tek yazar, sonra gün sonunu alır. Geçmiş'te hangi adisyonların iptal edildiği adıyla ve
+  numarasıyla yazar, tutar yazmaz. Yazarkasada bekleyen ya da fişi kesilmiş, online ödenmiş, kısmen ödenmiş, oda sayacı
+  çalışan ya da kafede az önce dokunulmuş adisyon varsa hiçbiri iptal edilmez ve gün sonu alınmaz; nedeni Geçmiş'te
+  yazar. İşareti kaldırırsanız eskisi gibi açık adisyon varken gün sonu alınmaz. Kasanın bu sürüme güncellenmesi gerekir.
+
 ## 0.19.1 (4 Aralık 2026)
 
 - Gün sonu penceresindeki ve Geçmiş günler'deki "WhatsApp için kopyala" artık Asil yönetim panelinin Kasa raporu

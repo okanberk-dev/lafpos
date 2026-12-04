@@ -781,6 +781,26 @@ describe('uzaktan gün sonu ve güncelleme', () => {
     expect(kurulum().guncelleIstek).toBeUndefined();
   });
 
+  it('UG1: açık adisyonların iptali yalnız bunu bildiren kasaya gider (eski kasada imza tutmazdı); alan saklanır', async () => {
+    await sifirla();
+    const eski = await komut(sahip, 'gun.sonu', { not: '', acik: 'iptal' });
+    expect([eski.status, eski.body.code]).toEqual([409, 'kasa_eski']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    // Yalnız `iptal`: ödenmez uzaktan yok (kayıtlı kişi ister)
+    expect((await komut(sahip, 'gun.sonu', { not: '', acik: 'odenmez' })).status).toBe(400);
+    await sifirla(durumOrnek({ gunSonuIptal: true }));
+    expect((await panel(sahip)).body.durum!.gunSonuIptal).toBe(true);
+    const ok = await komut(sahip, 'gun.sonu', { not: '', acik: 'iptal' });
+    expect(ok.status).toBe(200);
+    expect((ok.body.komut as KontrolGecmisi).ozet).toBe('Gün sonu (Z) al; açık adisyonlar iptal');
+    const [kayit] = Object.values(queueOf()).map((v) => JSON.parse(v) as { veri: unknown });
+    expect(kayit!.veri).toEqual({ not: '', acik: 'iptal' });
+    // Alansız gün sonu bugünkü gibi
+    await sifirla(durumOrnek({ gunSonuIptal: true }));
+    expect((await komut(sahip, 'gun.sonu', { not: '' })).status).toBe(200);
+    await sifirla();
+  });
+
   it('kasa çevrimdışıyken gün sonu kuyruğa girmez (saatler sonra o arada açılan günü kapatırdı); öteki işlem girer', async () => {
     await sifirla();
     const k = `${REDIS_ONEKI}merkez:durum:${kasaId}`;
