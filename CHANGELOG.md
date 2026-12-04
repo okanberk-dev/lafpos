@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.22.0 (4 Aralık 2026)
+
+- AsilPOS Uzaktan'a raporları soran sesli ve yazılı asistanın altyapısı geldi. Asistan şimdilik kapalı ve hiçbir şeyi
+  etkilemez: ElevenLabs anahtarları girilince Uzaktan yönetim › Erişim'deki "Asistan" kartından açılır (aç/kapat, deneme
+  modu, kişi başı günlük görüşme sınırı). Asistan yalnız okur (ciro, fiş, ödeme türleri, açık adisyon, en çok satanlar,
+  şube karşılaştırması gibi); hiçbir şeyi değiştiremez, maliyet ve kâr söylemez.
+
 ## 0.21.3 (4 Aralık 2026)
 
 - Siteye bağlı olmayan kasada Roller ve yetkiler, Personel ve AsilPOS Uzaktan › Roller'de bağlantı yetkisinin adı artık

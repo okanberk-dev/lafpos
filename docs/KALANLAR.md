@@ -31,6 +31,10 @@ Son güncelleme: 4 Aralık 2026.
 
 ## Main'de olanlar (bitti)
 
+- **KEL-1 Kasa Asistanı çekirdeği** (4 Aralık 2026, 0.22.0): AsilPOS Uzaktan'da `asistan-ses/*` uçları (oturum,
+  araç, webhook, ayar), on okuma aracı (mevcut rapor uçlarını sarar; maliyet yok), Uzaktan yönetim › Erişim'de "Asistan"
+  kartı, `scripts/elevenlabs-setup.ts`. Anahtarlar Vercel'e girilmeden kapalı ve zararsız. Ayrıntı `docs/ASISTAN-SES.md`.
+  Sırada KEL-2 (sağ panel, bas-konuş, Tükendi ve servis modu taslakları).
 - **4 Aralık 2026 gecesi:** 0.19.0 gün sonu kasada açılmış, panelde karşılığı olmayan ürünleri panele bildirir (K7, #269);
   0.19.1 WhatsApp gün sonu metni panelin biçiminde (TUT-1 PR-3, #270); 0.20.0 AsilPOS Uzaktan'da gün sonu alırken açık
   adisyonlar isteyenin adıyla iptal edilebilir (UG1, #271; varsayılan iptal, sahip kararı); 0.21.0 patron kafede deneme
