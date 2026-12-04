@@ -205,7 +205,7 @@ describe('siteden kurulum: AsilPOS-Kur.cmd', () => {
     expect(header).toMatch(/endlocal & exit \/b %KOD%\r\n#>$/);
     expect(header).toContain('[Text.Encoding]::UTF8');
     // Yer tutucular doldu
-    expect(text).not.toMatch(/__(GOMULU|DOSYALAR)__/);
+    expect(text).not.toMatch(/__(GOMULU|DOSYALAR|ONARIM)__/);
     expect(ps51Problems(psBody(text))).toEqual([]);
     expect(ps51Problems(read('scripts/kasa/windows/kurulum/web-kaldir.ps1'))).toEqual([]);
     expect(ps51Problems(read('scripts/kasa/windows/kurulum/yonet.ps1'))).toEqual([]);
@@ -349,7 +349,7 @@ describe('siteden kurulum: çalışan kasada', () => {
     // Geri açma: bir şey durdurulduysa. Görev yalnız vardıysa yeniden açılır; yoksa görev denenir, sunucu gelmezse başlatıcı
     // görevin komutuyla açılır
     const geri = between(ps, 'function SunucuyuGeriAc', 'function Dur(');
-    expect(geri).toContain('if (-not $SunucuDurdu) { return }');
+    expect(geri).toContain('if (-not $SunucuDurdu) { return $true }');
     const varsa = between(geri, 'if ($GorevVardi) {', '} else {');
     const yoksa = geri.slice(geri.indexOf('} else {'));
     expect(varsa).toContain("@('/Change', '/TN', $Gorev, '/ENABLE')");
@@ -464,5 +464,114 @@ describe('siteden kurulum: İndir sayfası', () => {
   it('İndir uzaktan e2e taramasında (telefon, tablet, bilgisayar, koyu; girişten önce ve sonra)', () => {
     expect(read('e2e/uzaktan.mjs')).toMatch(/REMOTE_ROUTES = \[[^\]]*'\/indir'/);
     expect(read('e2e/run.mjs')).toMatch(/await runRemote\(browser\)/);
+  });
+});
+
+/**
+ * Kurulum onarımı (KK1, kurulum-onarim.ps1): iki kurulum da sunucu görevini kapatmadan önce açılışta bir kez çalışan onarım
+ * görevini kurar, kurulum bitince (başarıyla ya da geri alınarak) siler. Kesintide görev kalır: açılışta yarım yer
+ * değiştirmeyi geri alır, sunucu görevini açar, kendini siler. Gerçek Windows'ta ci-kurulum.mjs F5c
+ */
+describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir', () => {
+  const K = 'scripts/kasa/windows/kurulum/';
+  // CI'da .ps1 dosyaları CRLF'yle gelir (.gitattributes): karşılaştırma satır sonundan bağımsız
+  const lf = (t: string) => t.replace(/\r\n/g, '\n');
+  const betik = lf(read(`${K}kurulum-onarim.ps1`));
+  const nsi = lf(read(`${K}asilpos.nsi`));
+  const web = lf(read(`${K}web-kurucu.ps1`));
+  const GOREV = 'AsilPOS Kurulum Onarimi';
+
+  it('görevin adı ve kilit dört yerde aynı; betik Windows PowerShell 5.1 ile uyumlu', () => {
+    expect(nsi).toContain(`!define ONARIM "${GOREV}"`);
+    expect(web).toContain(`$OnarimGorevi = '${GOREV}'`);
+    expect(betik).toContain(`$Onarim = '${GOREV}'`);
+    expect(read(`${K}web-kaldir.ps1`)).toContain(`/Delete /TN '${GOREV}' /F`);
+    expect(nsi).toContain('!define KILIT "Global\\AsilPOS-Kurulum"');
+    expect(betik).toContain("TryOpenExisting('Global\\AsilPOS-Kurulum', [ref]$kilit)");
+    expect(betik).toContain(`$Gorev = '${SUNUCU_GOREVI}'`);
+    expect(ps51Problems(betik)).toEqual([]);
+  });
+
+  it('betik: kurulum sürerken bir şey yapmaz; klasörlere yalnız yarım yer değiştirmede dokunur; sonda görevi açar ve kendini siler', () => {
+    const kilit = betik.indexOf('TryOpenExisting');
+    const geriAl = betik.indexOf("if ((Test-Path -LiteralPath $gecici) -and -not (Tam $app $node)) {");
+    const ac = betik.indexOf('& $schtasks /Change /TN $Gorev /ENABLE');
+    const sil = betik.indexOf('& $schtasks /Delete /TN $Onarim /F');
+    expect(kilit).toBeGreaterThan(0);
+    expect(geriAl).toBeGreaterThan(kilit);
+    expect(ac).toBeGreaterThan(geriAl);
+    expect(sil).toBeGreaterThan(ac);
+    expect(betik.indexOf('Remove-Item -LiteralPath $PSCommandPath')).toBeGreaterThan(sil);
+    // Program tam ve görev açıldıysa kendini siler; değilse kalır (sonraki açılışta yeniden dener). Taşımalar yeniden denenir
+    expect(betik).toContain('if ((Tam $app $node) -and $acildi) {');
+    expect(betik).toContain('function Dene([scriptblock]$Is) {');
+    expect(betik).toContain("Dene { Rename-Item -LiteralPath $appEski -NewName 'app' -ErrorAction Stop }");
+    // Eski sürüm yalnız tamsa geri konur; artıklar yalnız program tamken silinir
+    expect(betik).toContain("if (Test-Path -LiteralPath (Join-Path $appEski 'bekci.mjs')) {");
+    expect(betik).toContain("if (Test-Path -LiteralPath (Join-Path $nodeEski 'node.exe')) {");
+    expect(betik).toContain('if ((Test-Path -LiteralPath $gecici) -and (Tam $app $node)) {');
+    // Veri klasörüne ve başlatıcıya dokunmaz (günlük dışında); otomatik güncellemenin klasörüne (app.yeni) dokunmaz
+    const kod = betik.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    expect(kod).not.toMatch(/baslat\.cmd|app\.yeni|\.db\b/);
+    expect(kod.match(/ProgramData/g)).toHaveLength(1);
+  });
+
+  it('kurulum dosyası: onarım görevi sunucu görevi kapatılmadan önce kurulur, bitince ve her geri almada silinir', () => {
+    const bolum = between(nsi, 'Section "AsilPOS sunucusu ve kasa ekranı" SecMain', 'SectionEnd');
+    expect(bolum.indexOf('Call OnarimKur')).toBeGreaterThan(0);
+    expect(bolum.indexOf('Call OnarimKur')).toBeLessThan(bolum.indexOf('/Change /TN "${TASK}" /DISABLE'));
+    expect(between(nsi, 'Function GeriAl', 'FunctionEnd')).toContain('Call OnarimSil');
+    const son = between(nsi, 'Section "-Kisayollar ve sunucu" SecSon', 'SectionEnd');
+    expect(son.indexOf('Call OnarimSil')).toBeGreaterThan(son.indexOf('/Run /TN "${TASK}"'));
+    const kur = between(nsi, 'Function OnarimKur', 'FunctionEnd');
+    expect(kur).toContain('File "/oname=$INSTDIR\\kurulum-onarim.ps1" "${STAGE}${SEP}onarim${SEP}kurulum-onarim.ps1"');
+    // Açılış ve oturum tetiği (Hızlı Başlatma "Kapat"tan sonra açılış tetiğini çalıştırmaz); siteden kurulumda da aynı satır
+    expect(kur).toContain('<BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger>');
+    expect(web).toContain('<BootTrigger><Enabled>true</Enabled></BootTrigger><LogonTrigger><Enabled>true</Enabled></LogonTrigger>');
+    expect(kur).toContain('SetOverwrite try');
+    // Geri alma yarım kaldıysa onarım görevi ve yan klasör kalır
+    const geri = between(nsi, 'Function GeriAl', 'FunctionEnd');
+    expect(geri).toMatch(/\$\{If\} \$R5 == 0\s+\$\{AndIf\} \$R6 == 0\s+Call OnarimSil/);
+    expect(between(nsi, 'Function RollbackFiles', 'FunctionEnd')).toMatch(/\$\{If\} \$\{Errors\}\s+StrCpy \$R5 1\s+\$\{Else\}\s+RMDir \/r "\$INSTDIR\\kurulum\.gecici"/);
+    expect(kur).toContain('<UserId>S-1-5-18</UserId>');
+    expect(kur).toContain('<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>');
+    expect(kur).toContain('-ExecutionPolicy Bypass -File "$INSTDIR\\kurulum-onarim.ps1"');
+    expect(kur).toContain('/Create /TN "${ONARIM}" /XML "$PLUGINSDIR\\onarim.xml" /RU SYSTEM /F');
+    const kaldir = between(nsi, 'Section "Uninstall"', 'SectionEnd');
+    expect(kaldir).toContain('/Delete /TN "${ONARIM}" /F');
+    expect(kaldir).toContain('Delete "$INSTDIR\\kurulum-onarim.ps1"');
+  });
+
+  it('siteden kurulum: aynı sıra; görev yoksa (ilk kurulum) kurulmaz; kaldırıcı siler', () => {
+    const kur = web.indexOf('\n  OnarimKur\n');
+    expect(kur).toBeGreaterThan(0);
+    expect(kur).toBeLessThan(web.indexOf("$GorevVardi = ((Calistir $schtasks @('/Change', '/TN', $Gorev, '/DISABLE')) -eq 0)"));
+    expect(web).toContain('if ($GorevVardi) { $SunucuDurdu = $true } else { OnarimSil }');
+    expect(between(web, 'function OnarimKur {', '\n}\n')).toContain('if ($IlkKurulum) { return }');
+    // Yalnız CI denemesi onarım görevini bırakır, o da yalnız sessiz kipte
+    expect(web).toContain("$OnarimKalsin = $Sessiz -and ([string]$env:ASILPOS_KUR_ONARIM_KALSIN -eq '1')");
+    expect(between(web, 'function OnarimSil {', '\n}\n')).toContain('if ($OnarimKalsin) { return }');
+    // Geri alma yarım kaldıysa (program eksik ya da görev açılamadı) onarım görevi ve yan klasör kalır
+    expect(web).toMatch(/node\\node\.exe'\)\) -and \$gorevAcildi\) \{\r?\n {4}OnarimSil\r?\n {4}try \{ Sil \$Gecici \} catch \{ \}/);
+    const basari = between(web, "Adim 'AsilPOS sunucusu başlatılıyor'", '} catch {');
+    expect(basari).toContain('OnarimSil');
+    const hata = between(web, "Adim 'AsilPOS sunucusu başlatılıyor'", 'Dur (');
+    expect(hata.indexOf('OnarimSil', hata.indexOf('SunucuyuGeriAc'))).toBeGreaterThan(0);
+    const kaldir = lf(read(`${K}web-kaldir.ps1`));
+    expect(kaldir).toContain("'kurulum-onarim.ps1'");
+  });
+
+  it('iki kurulum aynı baytları taşır (BOM, CRLF); betik kök dosya değil (eski kaldırıcılar bilmez)', async () => {
+    const { text } = await build();
+    const { onarimBetigi, shellFiles } = await load('web-kurucu.mjs');
+    const bayt = onarimBetigi() as Buffer;
+    expect(bayt.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+    expect(/[^\r]\n/.test(bayt.toString('utf8'))).toBe(false);
+    const m = /^\$OnarimBetigi = '([A-Za-z0-9+/=]+)'\r$/m.exec(psBody(text));
+    expect(m).not.toBeNull();
+    expect(Buffer.from(m![1]!, 'base64').equals(bayt)).toBe(true);
+    expect(Object.keys(shellFiles())).not.toContain('kurulum-onarim.ps1');
+    const derle = read(`${K}derle.mjs`);
+    expect(derle).toContain("writeFileSync(join(ONARIM, 'kurulum-onarim.ps1'), onarimBetigi(ROOT));");
   });
 });
