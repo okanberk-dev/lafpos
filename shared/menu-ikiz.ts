@@ -158,7 +158,8 @@ export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly I
     }
     const grupUcretli = ucretli(g) || ucretli(h);
     if (g.tur !== h.tur || g.enCok !== h.enCok) (grupUcretli ? para : gorunum).push(`${kisa(g.ad)} grubunun seçim kuralı farklı`);
-    if (g.zorunlu !== h.zorunlu) (h.zorunlu && !ucretsizVar(h) ? para : gorunum).push(`${kisa(g.ad)} ${h.zorunlu ? `${kaynak} kopyada zorunlu` : `${kaynak} kopyada isteğe bağlı`}`);
+    // Zorunlu olan yanda ücretsiz seçenek yoksa o yanda her satışa ücret yazılır: iki yönde de ücret farkı
+    if (g.zorunlu !== h.zorunlu) ((h.zorunlu ? !ucretsizVar(h) : !ucretsizVar(g)) ? para : gorunum).push(`${kisa(g.ad)} ${h.zorunlu ? `${kaynak} kopyada zorunlu` : `${kaynak} kopyada isteğe bağlı`}`);
     const ho = new Map(h.ogeler.map((o) => [ikizAnahtari(o.ad), o]));
     const go = new Set(g.ogeler.map((o) => ikizAnahtari(o.ad)));
     for (const o of g.ogeler) {

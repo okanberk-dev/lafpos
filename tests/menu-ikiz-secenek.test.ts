@@ -42,6 +42,8 @@ describe('secenekFarki (saf)', () => {
     expect(secenekFarki([{ ...SURUP, tur: 'multi', enCok: 2 }], [SURUP]).tur).toBe('para');
     const surupUcretli = grup('Şurup', [og('Vanilya', 5000), og('Karamel', 5000)]);
     expect(secenekFarki([surupUcretli], [{ ...surupUcretli, zorunlu: true }])).toMatchObject({ tur: 'para', detay: ['Şurup siteli kopyada zorunlu'] });
+    expect(secenekFarki([{ ...surupUcretli, zorunlu: true }], [surupUcretli])).toMatchObject({ tur: 'para', detay: ['Şurup siteli kopyada isteğe bağlı'] });
+    expect(secenekFarki([{ ...SURUP, zorunlu: true }], [SURUP]).tur).toBe('gorunum');
     expect(secenekFarki([], [{ ...surupUcretli, zorunlu: true }])).toMatchObject({ tur: 'para', detay: [expect.stringContaining('zorunlu ücretli Şurup')] });
     // Ücretsiz grubun kuralı farkı ücret aynı
     expect(secenekFarki([grup('Bardak', [og('Cam'), og('Karton')])], [grup('Bardak', [og('Cam'), og('Karton')], 'multi')]).tur).toBe('gorunum');
