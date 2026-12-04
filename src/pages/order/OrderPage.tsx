@@ -643,12 +643,12 @@ export default function OrderPage() {
           type="button"
           onClick={q.onClick}
           className={cn(
-            'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[var(--r-btn)] px-1 py-1 text-center text-[11px] font-medium leading-tight text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink active:bg-press [&>svg]:size-[17px] [&>svg]:shrink-0',
+            'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-start gap-0.5 rounded-[var(--r-btn)] px-1 pb-1 pt-1.5 text-center text-[11px] font-medium leading-tight text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink active:bg-press [&>svg]:size-[17px] [&>svg]:shrink-0',
             q.wideOnly && 'max-md:hidden',
           )}
         >
           {q.icon}
-          {/* Dar kartta iki satıra kırılır ("Hesap / yazdır"), kesilmez */}
+          {/* Dar kartta iki satıra kırılır ("Hesap / yazdır"), kesilmez; simgeler üstten hizalı kalır (E2) */}
           <span className="max-w-full text-balance break-words">{q.label}</span>
         </button>
       ))}

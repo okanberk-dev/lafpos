@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, Receipt } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, PencilLine, Receipt } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
@@ -664,8 +664,8 @@ export default function CashPage() {
               <span>
                 Açılış nakdi <span className="tabular font-semibold text-ink">{tl(day.openingCash)}</span>
               </span>
-              <span aria-hidden="true">·</span>
-              <Button size="sm" variant="ghost" className="-ml-1" onClick={() => setOpeningFix(true)}>
+              {/* E2: kalem simgesiyle düğme olduğu belli (yalın metin gibi duruyordu); ayraç yok, düğme tutara yakın */}
+              <Button size="sm" variant="ghost" icon={<PencilLine className="size-4" />} onClick={() => setOpeningFix(true)}>
                 Düzelt
               </Button>
             </div>

@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.29.1 (4 Aralık 2026)
+
+- Telefonda ekranların üstündeki büyük sayılar (Masalar'da dolu masa, hesap istendi, açık hesap) satırı eşit dolduruyor.
+- Adisyondaki hızlı işlem düğmelerinin simgeleri hizalı: iki satıra inen "Hesap yazdır" artık öbürlerinden yukarıda durmuyor.
+- Kasa ekranında açılış nakdinin yanındaki "Düzelt" kalem simgesiyle düğme olduğu belli.
+
 ## 0.29.0 (4 Aralık 2026)
 
 - Getir Yemek anahtarları da Asil yönetim panelinden ve AsilPOS Uzaktan'dan (telefondan) girilebilir. Panelden
