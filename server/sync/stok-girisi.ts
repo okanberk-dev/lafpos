@@ -334,7 +334,7 @@ export function stokYaniti(status: number, json: unknown, retryAfter: string | n
   }
   if (status === 400) {
     const field = typeof b.field === 'string' ? b.field : '';
-    const metin = field === 'gun' ? STOK_METIN.gunGecti : field === 'malzeme' || field.startsWith('kalemler') ? STOK_METIN.malzeme : field === 'birim' ? STOK_METIN.birim : `Asil yönetim paneli girişi kabul etmedi${field ? ` (alan: ${field.slice(0, 40)})` : ''}`;
+    const metin = field === 'gun' ? STOK_METIN.gunGecti : field === 'donem' ? STOK_METIN.donem : field === 'malzeme' || field.startsWith('kalemler') ? STOK_METIN.malzeme : field === 'birim' ? STOK_METIN.birim : `Asil yönetim paneli girişi kabul etmedi${field ? ` (alan: ${field.slice(0, 40)})` : ''}`;
     return { ok: false, metin, bekle: PARK_MS, kalici: true };
   }
   if (status === 413) return { ok: false, metin: 'Giriş Asil yönetim paneli için çok büyük; daha az malzemeyle yeniden girin', bekle: PARK_MS, kalici: true };

@@ -222,6 +222,35 @@ describe('giriş', () => {
     expect(girisCalls().length).toBe(n);
   });
 
+  it('kalıcı ret (400 dönem, panelin mühürlü stok dönemi): gün reddiyle aynı yol; kendi metni, yeniden denenmez, listede nedeniyle durur', async () => {
+    const anahtar = stokAnahtari();
+    girisQueue.push((_c, res) => json(res, 400, { error: 'invalid', field: 'donem' }));
+    const r = await giris('mudur', { anahtar, kalemler: [sut()] });
+    expect(r.json).toMatchObject({ durum: 'reddedildi', hata: STOK_METIN.donem, sonraki: null });
+    // Kasa tarih seçtirmez: metin yeniden girişi kasada değil, panelde bugünün tarihiyle önerir
+    expect(STOK_METIN.donem).toMatch(/yeniden girmeyin/);
+    expect(STOK_METIN.donem).toMatch(/Asil yönetim panelinde .*bugünün tarihiyle/);
+    const n = girisCalls().length;
+    await h.ok('mudur', 'POST', '/sync/lafmaliyet/stok/simdi-dene');
+    await mod.stokKuyrugunuGonder();
+    expect(girisCalls().length).toBe(n);
+    // Sessizce kaybolmaz: Son girişler'de "Gönderilemedi" ve nedeniyle kalır
+    const l = await h.ok<{ girisler: StokGirisSatiri[] }>('mudur', 'GET', '/sync/lafmaliyet/stok/girisler');
+    expect(l.girisler.find((g) => g.anahtar === anahtar)).toMatchObject({ durum: 'reddedildi', hata: STOK_METIN.donem, sonraki: null });
+  });
+
+  it('400 alanına göre metin: dönem yeni; gün, malzeme, birim ve bilinmeyen alan eskisi gibi, hepsi kalıcı', () => {
+    const ret = (field?: string) => mod.stokYaniti(400, field === undefined ? { error: 'invalid' } : { error: 'invalid', field }, null, 1);
+    const yil = 365 * 86400_000;
+    expect(ret('donem')).toEqual({ ok: false, metin: STOK_METIN.donem, bekle: yil, kalici: true });
+    expect(ret('gun')).toEqual({ ok: false, metin: STOK_METIN.gunGecti, bekle: yil, kalici: true });
+    expect(ret('malzeme')).toEqual({ ok: false, metin: STOK_METIN.malzeme, bekle: yil, kalici: true });
+    expect(ret('kalemler.0.malzeme')).toEqual({ ok: false, metin: STOK_METIN.malzeme, bekle: yil, kalici: true });
+    expect(ret('birim')).toEqual({ ok: false, metin: STOK_METIN.birim, bekle: yil, kalici: true });
+    expect(ret('fatura')).toEqual({ ok: false, metin: 'Asil yönetim paneli girişi kabul etmedi (alan: fatura)', bekle: yil, kalici: true });
+    expect(ret()).toEqual({ ok: false, metin: 'Asil yönetim paneli girişi kabul etmedi', bekle: yil, kalici: true });
+  });
+
   it('429: Retry-After kadar bekler; 401 saatte bir', () => {
     const r = mod.stokYaniti(429, { error: 'rate_limited' }, '60', 1);
     expect(r).toMatchObject({ ok: false, bekle: 60_000, kalici: false });

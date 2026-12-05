@@ -301,7 +301,7 @@ export async function ikizUygula(o: Secenek): Promise<{ mesaj: string; uygulama:
     const degisiklikler = gruplar.flatMap((g) => g.degisiklikler);
     const y = yaz(t, degisiklikler, kayit, o.kim, yedek, now);
     const mesaj = elleUygulamaMesaji({ satir: gruplar.length, atlanan, artikUygun, secilmeyen, gosterilen: y.gosterilen, gizlenen: y.gizlenen, lYeni: y.lYeni, disarida, dokum, fiyatFarki: p.plan.sayilar.fiyatFarki, yedek });
-    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler, disarida, atlanan, ...(o.secilen ? { secilen: [...o.secilen] } : {}), yedek } });
+    fx.audit(t, { action: 'menu.ikiz', entity: 'products', entityId: 'menu-ikiz', message: `Yerel ikizler: ${mesaj} (${o.kim})`, data: { islem: 'uygula', iz: p.plan.iz, degisiklikler, disarida, atlanan, artikUygun, ...(o.secilen ? { secilen: [...o.secilen] } : {}), yedek } });
     return { mesaj, uygulama: y.uygulama };
   });
   fx.emit({ topic: 'menu', kind: 'menu.synced' });

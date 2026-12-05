@@ -502,6 +502,8 @@ describe('kasada kendiliğinden uygulama', () => {
       // Seçilmeyip artık uygun olan LATTE atlanan sayısına girmez, ayrı cümleyle söylenir
       expect(kayit[0]!.message).toContain('; 1 satır artık uygulanabilir ama seçili değildi, dokunulmadı (listeye yeniden bakın)');
       expect(kayit[0]!.message).not.toContain('2 seçili satır');
+      // Denetim kaydının verisi iki sayıyı da taşır
+      expect(kayit[0]!.data).toMatchObject({ islem: 'uygula', atlanan: 1, artikUygun: 1 });
     } finally {
       client.db.update(P).set({ active: true }).where(eq(P.id, ids.yAmericano)).run();
       client.db.update(P).set({ categoryId: latteOnce.categoryId, stationId: latteOnce.stationId }).where(eq(P.id, ids.yLatte)).run();

@@ -74,6 +74,11 @@ export const STOK_METIN = {
   kuyrukta: 'Asil yönetim paneline şu an ulaşılamadı; giriş kasada bekliyor ve kendiliğinden yeniden gönderilecek',
   gonderildi: 'Mal girişi Asil yönetim paneline yazıldı',
   gunGecti: 'Giriş günü geçti (panel yalnız bugünü ve dünü kabul eder): bu malı Asil yönetim panelinde Stok sayımı › Mal girişi’nden girin',
+  /**
+   * Panel 400 `field: "donem"`: giriş günü sayımla kapatılmış (mühürlü) stok dönemine düşüyor. Kasa girişi hep açık iş
+   * gününe yazar, tarih seçtirmez: bugünün tarihiyle giriş panelden yapılır (panelin ret metniyle aynı anlam)
+   */
+  donem: 'Giriş günü sayımla kapatılan stok dönemine düşüyor: sayımdan önce gelen mal o sayımda zaten sayıldı, yeniden girmeyin. Mal sayımdan sonra geldiyse Asil yönetim panelinde Stok sayımı › Mal girişi’nden bugünün tarihiyle girin',
   malzeme: 'Malzeme panelde yok ya da kullanımdan kalktı: listeyi yenileyip yeniden girin',
   birim: 'Malzemenin birimi panelde değişti: listeyi yenileyip yeniden girin',
   eskiPanelKuyruk: 'Asil yönetim paneli bu ucu henüz sunmuyor (eski sürüm); panel güncellenince kendiliğinden gönderilir',

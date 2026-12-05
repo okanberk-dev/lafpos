@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.33.2 (5 Aralık 2026)
+
+- Mal girişi: Asil yönetim paneli girişi, günü sayımla kapatılmış stok dönemine düştüğü için kabul etmezse kasa artık
+  nedenini açıkça yazar: sayımdan önce gelen mal o sayımda zaten sayıldı, yeniden girilmez; mal sayımdan sonra geldiyse
+  Asil yönetim panelinden bugünün tarihiyle girilir. Giriş Son girişler'de "Gönderilemedi" olarak nedeniyle kalır ve
+  kendiliğinden yeniden gönderilmez.
+
 ## 0.33.1 (4 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa › Yerel ikizler: gün kapalıyken kendiliğinden uygulama onayı beklerken (onay kasaya giderken

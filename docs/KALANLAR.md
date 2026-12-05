@@ -8,7 +8,8 @@ Son güncelleme: 4 Aralık 2026.
 ## 0. Şu anki durum (4 Aralık 2026 akşamı; devralan buradan başlar)
 
 - **Main:** 0.33.0 (İKİZ-SEÇENEK, #290), güncelleme kanalında (`curl -s https://lafpos.laffogato.net/guncelleme/surum.json`);
-  0.33.1 (elle ikiz koruması) PR'da. İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken (gün sonunda
+  0.33.1 (elle ikiz koruması) PR'da; 0.33.2 (mal girişinin panelde mühürlü stok dönemine düşen reddine okunur metin) onun
+  üstüne kurulu ayrı PR'da. İki şubenin kasası Merkez'de "Otomatik"; yeni sürümü gün kapalıyken (gün sonunda
   hemen) kendisi kurar. Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
@@ -19,8 +20,9 @@ Son güncelleme: 4 Aralık 2026.
   kesin satırları uygular ve yalnız bunu özetinde bildiren kasada (`ikiz.elleNotsuz`, 0.33.1) açıktır. Bulut birleşince
   hemen yeni kodla çalışır; 0.26.x–0.33.0 kasada "Uygula" kapalı kalır (bulut 409 `kasa_eski`), kuru çalıştırma, "Geri al"
   ve İKİZ-OTO aynen çalışır. Elle "Uygula" onay penceresinde görülen satırlarla gider; kasa yalnız onların o an hâlâ
-  notsuz kesin olanlarını yazar, arada değişeni atlar. Kasa güncelleme kanalındaki en yeni sürümü gün sonunda kendisi
-  kurar; bu iş kanala çıkıp kasa onu kurana dek elle "Uygula" kapalıdır → (2) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
+  notsuz kesin olanlarını yazar, arada değişeni atlar. Kasa kanalın en yeni sürümünü gün kapalıyken kendisi yalnız
+  Merkez'de güncelleme "Otomatik" iken kurar (sürüm sabitlenmemişse ve kanalın sürümü kasanın menü kipini biliyorsa);
+  "Ben gönderince"de sahip Merkez'den gönderince kurar. Bu iş kanala çıkıp kasa onu kurana dek elle "Uygula" kapalıdır → (2) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
   platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, kategori, "ücret değişir" seçenekleri), sonra "Uygula";
   elle eşlenen satırda yerel kopyanın adı siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu
   ürünleri Yönetim › Ürünler'de elle gizleyip açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar).
