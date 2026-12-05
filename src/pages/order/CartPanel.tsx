@@ -54,7 +54,7 @@ const STATUS: Record<OrderItemDTO['status'], { label: string; cls: string }> = {
 
 /**
  * Ciro dışı kalemin işareti, ikonu İşlemler ve ödeme ekranındakiyle aynı: ücretsiz verilen (ikram, ödenmez) pirinç
- * (hediye ve ödülün, damga kartının rengi), zayi (kayıp) sarı. Pembe yalnız masa planında "kısmen ödendi", kırmızı
+ * (hediye ve ödülün, damga kartının rengi), zayi (kayıp) sarı. Fuşya yalnız "kısmen ödendi", kırmızı
  * iptal; burada kullanılmaz
  */
 const COMP_MARK: Record<CompKind, { Icon: typeof Gift; cls: string }> = {

@@ -135,6 +135,7 @@
 | Tehlike | `#d11a3f` zemin `#fbeaee` | `#ff5c7a` zemin `#341c23` | Pembeye kayan kırmızı: "sil" ile "onayla" karışmaz |
 | Zamanı daralan `--admin-signal*` | turuncu yazı ve yumuşak turuncu | aynı | Hesap istendi, onay bekleyen platform siparişi |
 | Durum mavisi / mor / pirinç | `#2459e0` / `#6d28d9` / `#765923` | `#2fd6ff` / `#c9b8ff` / `#f2c94c` | Hazırlanıyor / online sipariş / ödül |
+| Kısmen ödendi `--admin-partial` | `#a3168f` zemin `#fae6f6` | `#f08ae0` zemin `#33162f` | Fuşya: tehlikeden ve online morundan en az 35° uzak (eski gül tehlikeye 12° yakındı) |
 | Dolu masa `--table-busy` | `linear-gradient(155deg, #d6410b → #c23a08 → #9f2f05)`, beyaz yazı | aynı | En açık durakta 4.5:1; işaretler beyaz hapta |
 | Marka karosu `--brand-tile` | gece degradesi `#2a2f33 → #0d1012 → #050607`, krem harf, turuncu çekirdek | bir ton açık | Uygulama ikonu (`public/favicon.svg`) |
 
@@ -265,7 +266,8 @@ Ana eylem ve marka belirteçleri (`--admin-ink-fill`, `--rail-*`) yukarıdaki "R
    mürekkep dolgu, beyaz yazı; gecede açık dolgu, mürekkep yazı); turuncu marka ve "şimdi"dir: ok halkası, etkin durum
    (anahtar, ilerleme, seçim çizgisi, odak), grafik vurgusu, dolu masa (derin turuncu degrade, beyaz yazı) ve zamanı
    daralan iş (hesap istendi, onay bekleyen platform siparişi); yeşil olumlu (hazır, ödendi, bağlı, artış), sarı uyarı ve
-   gecikme, pembeye kayan kırmızı hata ve iptal, kobalt hazırlanıyor, camgöbeği bilgi, mor online sipariş, pirinç ödül.
+   gecikme, pembeye kayan kırmızı hata ve iptal, kobalt hazırlanıyor, camgöbeği bilgi, mor online sipariş, pirinç ödül,
+   fuşya kısmen ödendi.
    Renk tek başına durum taşımaz, yanında yazı ya da ikon olur.
 3. **Sakin başlık, iri rakam:** ekranın adı başlık satırında (Inter 700, 28-32 px, büyük harf yok); öne çıkan rakamdır
    (tutar, KPI, büyük sayılar: Inter kalın, sıkı aralık).
@@ -537,7 +539,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   solda kategorilerin alt menü kartı (sayılarıyla), darda aynı sekmeler şeritte; kartta sitedeki görsel ya da (fotoğrafsızda) kategori tonunda sahnede işletmenin soluk logosu (`IsletmeLogosu`; sitesizde baş
   harf; görseller açıkken bütün kartlar aynı görsel alanlı, boy değişmez), ad, fiyat, iki boylu üründe boy düğmeleri, tükendi soluk ve rozetli. Hesap bir bakışta okunur:
   - **Başlık:** masa adı (22/700) ve numara; künye (kişi, garson, açılış saati ve süresi, müşteri, not); durum
-    çipleri (Kapandı, İptal, Birleşti; Hesap yazdırıldı sarı, Kısmen ödendi pembe, "3 kişiye bölündü", "2 ürün
+    çipleri (Kapandı, İptal, Birleşti; Hesap yazdırıldı sarı, Kısmen ödendi fuşya, "3 kişiye bölündü", "2 ürün
     gönderilmedi").
   - **Kalemler duruma göre gruplu** (`src/pages/order/cartGroups.ts`): Gönderilmedi (sarı, cihazdaki sepet, en üstte),
     Barda (kobalt nokta; bekliyor mu hazırlanıyor mu kalemde yazar), Hazır (yeşil), Teslim (nötr; bara gitmeyen kalem

@@ -509,7 +509,7 @@ export default function PatronPage() {
                 <QuietRow>Şu an açık adisyon yok</QuietRow>
               ) : (
                 d.openChecks.map((o) => {
-                  const state = o.billPrinted ? { text: 'Hesap istendi', cls: 'text-signal-ink' } : o.paid > 0 ? { text: 'Kısmen ödendi', cls: 'text-rose-ink' } : { text: 'Açık', cls: 'text-muted' };
+                  const state = o.billPrinted ? { text: 'Hesap istendi', cls: 'text-signal-ink' } : o.paid > 0 ? { text: 'Kısmen ödendi', cls: 'text-partial-ink' } : { text: 'Açık', cls: 'text-muted' };
                   return (
                     <li key={o.id}>
                       <button type="button" onClick={() => navigate(`/adisyon/${o.id}`)} className={ROW_BUTTON}>

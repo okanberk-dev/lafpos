@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.33.3 (5 Aralık 2026)
+
+- "Kısmen ödendi" artık fuşya renginde: adisyondaki durum etiketi, Siparişler'deki "₺X kaldı" ve Patron ekranının açık
+  adisyonları. Eski pembe hata ve iptalin kırmızısına çok yakındı; kalan tutar artık hata gibi görünmez. Tutarlar ve
+  ödeme durumu değişmedi.
+
 ## 0.33.2 (5 Aralık 2026)
 
 - Mal girişi: Asil yönetim paneli girişi, günü sayımla kapatılmış stok dönemine düştüğü için kabul etmezse kasa artık
