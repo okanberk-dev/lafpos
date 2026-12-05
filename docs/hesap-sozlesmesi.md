@@ -1,16 +1,16 @@
-# Hesap sözleşmesi: LafPOS ve ladmin
+# Hesap sözleşmesi: AsilPOS ve Asil yönetim paneli
 
-Bu belge iki depoda bayt bayt aynıdır: LafPOS `docs/hesap-sozlesmesi.md` ile lafmaliyet `docs/hesap-sozlesmesi.md`.
-Her depodaki bir test belgenin SHA-256 özetini sabitler (LafPOS `tests/hesap-sozlesmesi.test.ts`, lafmaliyet
+Bu belge iki depoda bayt bayt aynıdır: AsilPOS `docs/hesap-sozlesmesi.md` ile lafmaliyet `docs/hesap-sozlesmesi.md`.
+Her depodaki bir test belgenin SHA-256 özetini sabitler (AsilPOS `tests/hesap-sozlesmesi.test.ts`, lafmaliyet
 `tests/hesap-sozlesmesi.test.ts`); belge değişince iki kopya ve iki test aynı PR serisinde güncellenir.
 
 Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına bağlandığını tanımlar. Gün sonu gövdesinin
-(`POST /api/pos/gun`, sürüm 1) alan tanımı burada değil, LafPOS `docs/03-ENTEGRASYON.md` §4 ve lafmaliyet
-`docs/LAFPOS.md`'dedir.
+(`POST /api/pos/gun`, sürüm 1) alan tanımı burada değil, AsilPOS `docs/03-ENTEGRASYON.md` §4 ve lafmaliyet
+`docs/ASILPOS.md`'dedir.
 
 ## 1. Birimler
 
-- Para LafPOS'ta tam sayı kuruştur; hesap yalnız `shared/order-calc.ts` ve `shared/money.ts` ile yapılır.
+- Para AsilPOS'ta tam sayı kuruştur; hesap yalnız `shared/order-calc.ts` ve `shared/money.ts` ile yapılır.
 - Gün sonu gövdesinde tutarlar TL'dir, iki ondalık (`toTL`). lafmaliyet TL saklar ve iki ondalığa yuvarlar
   (`kurus`, bkz. §12). Ekranda iki ondalık gösterilir.
 - Saat dilimi Europe/Istanbul.
@@ -63,15 +63,15 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 | Ciro (KDV dahil) | liste değeri − indirim − ciro dışı | `z.zTotal` |
 
 - Ciro = Σ `lines[].revenue` = Σ ödeme (bahşiş hariç).
-- LafPOS'un `z.offRevenue`'su zayiyi de içerir: `offRevenue = ikramTotal + odenmezTotal + zayiTotal`.
+- AsilPOS'un `z.offRevenue`'su zayiyi de içerir: `offRevenue = ikramTotal + odenmezTotal + zayiTotal`.
 - Ödeme kırılımı: `z.cash + z.card + z.mealCard + z.online + z.other = z.zTotal`.
 - Online ödenmiş sipariş kasada tahsil edilmez ve satış listesine girmez.
 
 ## 6. KDV
 
 - Oran başına: matrah = round(Σnet_oran × 100 / (100 + oran)), KDV = Σnet_oran − matrah.
-- LafPOS KDV'yi adisyon başına yuvarlar (mali fişle aynı); gün toplamında oran başına kuruş farkı çıkabilir.
-  **Günün KDV'si LafPOS'un dökümüdür** (`z.vat[]`: oran, matrah, KDV); lafmaliyet onu yeniden hesaplamaz.
+- AsilPOS KDV'yi adisyon başına yuvarlar (mali fişle aynı); gün toplamında oran başına kuruş farkı çıkabilir.
+  **Günün KDV'si AsilPOS'un dökümüdür** (`z.vat[]`: oran, matrah, KDV); lafmaliyet onu yeniden hesaplamaz.
 - Ayın KDV'si ve KDV hariç cirosu günlerin toplamıdır. Ay düzeyinde yeniden yuvarlamak kuruş farkı verebilir:
   Marina Kasım 2026'da günlerin toplamı 30.576,15, ay cirosunun tek seferde yuvarlanması 30.576,14'tür. Esas olan
   günlerin toplamıdır.
@@ -85,14 +85,14 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 
 ## 8. Z numaraları
 
-- `z.zNo`: LafPOS'un Z serisi (ModPOS günlerinde ModPOS'un Z'si, ör. "Z-2026-010").
+- `z.zNo`: AsilPOS'un Z serisi (ModPOS günlerinde ModPOS'un Z'si, ör. "Z-2026-010").
 - `z.okcZNo`: yazarkasanın (Pavo) mali Z'si. İki alan ayrıdır; lafmaliyet'te `z_no` ve `okc_z_no`.
 
 ## 9. Kasa
 
 - Beklenen = açılış + nakit satış + nakitle cari tahsilatı + giren − harcama − gün içi teslim.
 - Fark = sayılan − beklenen.
-- Devir = sayılan − gün sonu teslim. LafPOS'ta gün sonu teslim yoktur (teslim gün içinde yazılır), devir sayılandır.
+- Devir = sayılan − gün sonu teslim. AsilPOS'ta gün sonu teslim yoktur (teslim gün içinde yazılır), devir sayılandır.
 - Ertesi günün beklenen açılışı önceki gerçek günün devridir. lafmaliyet devri düzelttiyse ertesi açılışta o
   kullanılır (`nextOpening`); ulaşılamazsa yerel zincir geçerlidir. Açılış beklenenden en az 1 TL farklıysa neden
   zorunludur (`z.openingDiff`, `z.openingReason`).
@@ -100,14 +100,14 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 ## 10. Banka POS komisyonu
 
 - Tek fonksiyon, iki sayfa (Satışlar ve Gelir-gider): komisyon = Σ şube (kart tutarı × şubenin POS oranı).
-- Kart tutarı yemek kartını içermez: LafPOS günlerinde `z.card`, ModPOS günlerinde kasa raporunun kartı.
+- Kart tutarı yemek kartını içermez: AsilPOS günlerinde `z.card`, ModPOS günlerinde kasa raporunun kartı.
 - Satırlara ciro payıyla dağıtılır: satırın payı = komisyon × satır cirosu ÷ Σ satır cirosu.
 - Süren ayda pencere farklıdır: Satışlar komisyonu satış listesinin günleri için sayar (o günlerin kasa kartı), Gelir-gider ayın bugüne kadarki bütün kasa raporlarıyla; liste kasa raporlarına yetişince iki tutar aynı olur.
 - Marina Kasım 2026: 24.774,25 × %2 = 495,49.
 
 ## 11. Tutarlılık
 
-- LafPOS günü: Σ `lines[].revenue` = `z.zTotal`. İndirim satırlardan bir daha düşülmez.
+- AsilPOS günü: Σ `lines[].revenue` = `z.zTotal`. İndirim satırlardan bir daha düşülmez.
 - ModPOS günü: ModPOS ürün listesi indirimden öncedir; Σ liste − indirim = Z.
 - Hiçbir kalem iki kez sayılmaz: "Tümü" şubelerin toplamı ve işletme geneli kalemlerin bir kez toplamıdır.
 

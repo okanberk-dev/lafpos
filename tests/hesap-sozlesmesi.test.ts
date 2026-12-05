@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Hesap sözleşmesi (docs/hesap-sozlesmesi.md): AsilPOS ile ladmin'in (lafmaliyet) ortak hesap belgesi iki depoda bayt
+ * Hesap sözleşmesi (docs/hesap-sozlesmesi.md): AsilPOS ile Asil yönetim panelinin (lafmaliyet) ortak hesap belgesi iki depoda bayt
  * bayt aynıdır. Bu test belgenin SHA-256 özetini sabitler; lafmaliyet'teki tests/hesap-sozlesmesi.test.ts aynı sabiti
  * taşır. Belge değişince iki kopya ve iki test aynı PR serisinde güncellenir.
  */
 
 /** docs/hesap-sozlesmesi.md'nin SHA-256 özeti (lafmaliyet ile aynı) */
-const HESAP_SOZLESMESI_SHA256 = '7e08ebe9b6c10eba3f9659f64850b93f0564e61df4ed226dd53154233f4ce903';
+const HESAP_SOZLESMESI_SHA256 = '17dca0a9b37dcc85e76f0749791b2c3b7f6ee56b2a979e20ff331f1c383d0917';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
 

@@ -9,7 +9,7 @@ import { ENV_ONEKI } from '@shared/pos-env';
 /**
  * Ad değişikliği (26 Kasım 2026, ürün AsilPOS oldu). Eski ad yalnız izinli yerlerde geçer:
  * - shared/eski-adlar.ts (TypeScript dosyaları değeri yalnız oradan alır),
- * - telin altın dosyaları, ladmin ile bayt bayt aynı hesap sözleşmesi ve gönderilmiş göçler (dosyanın tamamı),
+ * - telin altın dosyaları ve gönderilmiş göçler (dosyanın tamamı; hesap sözleşmesi 5 Aralık 2026'dan beri yeni adla),
  * - TypeScript dışındaki dosyalarda `ESKI_AD_METINLERI` (kurulu kasanın klasörleri, kanal, imzalar...), betikte satır
  *   sonundaki `eski-ad` notuyla işaretli küçük kopya, belgede `BELGE_ALINTILARI` (tırnaktaki tel değeri, eski PR'lar).
  * - Eski adlı ortam değişkeni yalnız `ESKI_ENV_ADLARI`'ndakiyse ya da aynı satırda yeni adıyla birlikte yazılır.
@@ -30,7 +30,6 @@ const TAM_DOSYA = new Set([
   'tests/fixtures/kabul-gunu-2026-11-22.json',
   'tests/fixtures/lafmaliyet-gun.golden.json',
   'tests/fixtures/lafmaliyet-gun-personel.golden.json',
-  'docs/hesap-sozlesmesi.md',
   'scripts/kasa/windows/kurulum/baslat.cmd',
 ]);
 const tamDosya = (f: string) => TAM_DOSYA.has(f) || f.startsWith('drizzle/');
