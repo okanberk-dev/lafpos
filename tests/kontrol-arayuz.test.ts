@@ -624,8 +624,14 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     expect(ekran).toContain("gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad })");
     // Kaldırılan ürünün geri dönüşü tek düğme: görünür yap, sonra satışa aç (kasa sırayla uygular)
     expect(ekran).toMatch(/gonder\(\{ tur: 'urun\.gorunum', veri: \{ id: p\.id, gorunur: true \}, ad: p\.name \}\);\s+await gonder\(\{ tur: 'urun\.satis', veri: \{ id: p\.id, satista: true \}, ad: p\.name \}\)/);
-    // Satış listesinin satırında (siteden gelen ürünler de orada) düzenleme yok
-    expect(read('src/pages/kontrol/MenuSekmesi.tsx')).not.toMatch(/urun\.(duzenle|kaldir)/);
+    // Satış listesinin satırında (K1) yalnız fiyat: kasada açılmış ürüne fiyatlık pencereden `urun.duzenle` (aynı rol
+    // kapısı); kaldırma yok. Siteden ya da panelden gelen ürün fiyat penceresini açar (Asil yönetim paneline yazılır)
+    const satis = read('src/pages/kontrol/MenuSekmesi.tsx');
+    expect(satis).not.toMatch(/urun\.kaldir/);
+    expect(satis.match(/'urun\.duzenle'/g)).toHaveLength(2);
+    expect(satis).toContain("const yerelNeden = neden('urun.duzenle');");
+    expect(satis).toContain("await gonder({ tur: 'urun.duzenle', veri, ad });");
+    expect(read('src/pages/kontrol/YerelFiyatPenceresi.tsx')).toContain('const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l });');
   });
 });
 

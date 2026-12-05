@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PANEL_YAZ_MS, panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
 import { signFor } from '../api/uzaktan';
 import { REDIS_ONEKI } from '../shared/eski-adlar';
-import { KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
+import { fiyatIziOku, KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
 import {
   anMetni,
   bekleyenMetni,
@@ -166,7 +166,7 @@ describe('sözleşme (saf)', () => {
     expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, NOW).durum).toBe('Kasa açık: o anda kendiliğinden geçer');
     // Hemen yazılmış, kasa henüz almamış
     const hemen = fiyatSatiri({ fiyat: 4000, fiyatL: 7500 }, { ...k, bekleyen: [] }, true, NOW);
-    expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (birkaç dakika içinde)' });
+    expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (genelde 1 dk içinde)' });
     // Anı geçmiş satır bekleyen sayılmaz; aynı fiyatta durum yok
     expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, Date.parse('2026-12-04T02:00:01Z'))).toMatchObject({ bekleyen: null, durum: null });
     // Tabana dönüş satırı
@@ -372,5 +372,71 @@ describe('Uzaktan ucu: kontrol/menu', () => {
     expect((await yaz(deps, { ...ISTEK, set: {} })).status).toBe(400);
     expect((await yaz(deps, { ...ISTEK, hedef: 'b'.repeat(24) })).body.code).toBe('hedef_uyusmuyor');
     expect(panel.gelen).toHaveLength(0);
+  });
+});
+
+describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş’in fiyat ayrıntısı', () => {
+  const sahip = async () => ({ eposta: 'sahip@ornek.test', rol: 'sahip' as const });
+
+  it('istek doğrulaması: takipci yalnız sabitle ya da birlikte; bilinmeyen değer reddedilir', () => {
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'sabitle' })).toMatchObject({ ok: true, istek: { takipci: 'sabitle' } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'birlikte' })).toMatchObject({ ok: true, istek: { takipci: 'birlikte' } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'hepsi' })).toMatchObject({ ok: false, hata: 'Öteki şubeler için seçim anlaşılamadı' });
+    const yok = fiyatIstegiDogrula(ISTEK);
+    expect(yok.ok && yok.istek).not.toHaveProperty('takipci');
+  });
+
+  it('takipci panele aynen gider; birlikte bugünkü panel için tabanOnay da taşır; sabitle taşımaz', async () => {
+    const { deps, panel } = kur({ oturum: sahip });
+    expect((await yaz(deps, { ...ISTEK, takipci: 'sabitle' })).status).toBe(200);
+    expect(panel.gelen[0]!.body).toMatchObject({ takipci: 'sabitle' });
+    expect(panel.gelen[0]!.body).not.toHaveProperty('tabanOnay');
+    expect((await yaz(deps, { ...ISTEK, requestId: '2b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', takipci: 'birlikte' })).status).toBe(200);
+    expect(panel.gelen[1]!.body).toMatchObject({ takipci: 'birlikte', tabanOnay: true });
+    // Seçimsiz yazım bugünkü gibi
+    expect((await yaz(deps, { ...ISTEK, requestId: '3b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c' })).status).toBe(200);
+    expect(panel.gelen[2]!.body).not.toHaveProperty('takipci');
+    expect(panel.gelen[2]!.body).not.toHaveProperty('tabanOnay');
+  });
+
+  it('öteki şubelerde de değiştirmek yalnız sahibin: yönetici birlikte ya da tabanOnay ile 403, panele gidilmez; sabitle serbest', async () => {
+    const { deps, panel, store } = kur();
+    for (const ek of [{ takipci: 'birlikte' }, { tabanOnay: true }]) {
+      const r = await yaz(deps, { ...ISTEK, ...ek });
+      expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+      expect(r.body.error).toMatch(/yalnız sahip/);
+    }
+    expect(panel.gelen).toHaveLength(0);
+    expect(gecmisOf(store)).toHaveLength(0);
+    expect((await yaz(deps, { ...ISTEK, takipci: 'sabitle' })).status).toBe(200);
+    expect(panel.gelen).toHaveLength(1);
+  });
+
+  it('bugünkü panel takipci’yi bilmez: "yalnız bu şube"ye de 409 taban_etkiler döner, aynen iletilir (ekran sahibe onay sorar)', async () => {
+    const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } })).f });
+    const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });
+    expect(r.body).toEqual({ error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] });
+  });
+
+  it('panelin sabitlediği şubeler yanıta yalnız kimlik ve adla geçer', async () => {
+    const yanit = { ok: true, degisti: true, mesaj: 'Tuzla · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM, sabitlenen: [{ id: 'marina', ad: 'Marina', sir: 'x' }, 'bozuk'] };
+    const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 200, json: yanit })).f });
+    const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });
+    expect(r.body.sabitlenen).toEqual([{ id: 'marina', ad: 'Marina' }]);
+    expect(r.text).not.toContain('sir');
+  });
+
+  it('Geçmiş satırı fiyat ayrıntısını taşır (şube, ürün, önceki ve yeni fiyat, Hemen): "Önceki fiyata dön" bundan', async () => {
+    const { deps, store } = kur();
+    expect((await yaz(deps, ISTEK)).status).toBe(200);
+    const g = gecmisOf(store)[0]!;
+    expect(g.fiyat).toEqual({ sube: 'marina', item: { id: '211' }, ad: 'Tea', onceki: { priceMinor: 5000, priceMinorL: 7500 }, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, hemen: true });
+    expect(fiyatIziOku(g.fiyat)).toEqual(g.fiyat);
+    // Bozuk ayrıntı okunmaz (eski satırda alan yok)
+    expect(fiyatIziOku(undefined)).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, sube: 'Kötü' })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, item: { id: '0' } })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, onceki: { priceMinor: -1, priceMinorL: 0 } })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, item: { siteMenuId: 'latte' } })).toMatchObject({ item: { siteMenuId: 'latte' } });
   });
 });

@@ -352,6 +352,40 @@ export interface KontrolGecmisi {
   durum: GecmisDurumu;
   mesaj: string | null;
   bitti: number | null;
+  /**
+   * Fiyat yazımının ayrıntısı (K1, yalnız `fiyat.panel` satırında, yalnız ekleme; eski satırda yok): hangi şubenin hangi
+   * ürünü, önceki ve sonraki fiyat (kuruş; tek boyda L 0), Hemen mi. Geçmiş'in "Önceki fiyata dön"ü bununla
+   */
+  fiyat?: KontrolFiyatIzi;
+}
+
+/** Geçmiş satırındaki fiyat yazımı (K1): Geçmiş'te "Önceki fiyata dön" ve denetim için */
+export interface KontrolFiyatIzi {
+  /** Panelin şube kimliği ("marina") */
+  sube: string;
+  item: { id: string } | { siteMenuId: string };
+  ad: string;
+  onceki: { priceMinor: number; priceMinorL: number };
+  sonraki: { priceMinor: number; priceMinorL: number };
+  hemen: boolean;
+}
+
+/** Geçmiş satırının fiyat izi biçimi tutuyorsa onu, yoksa null (ekran eski ya da bozuk satıra düğme koymaz) */
+export function fiyatIziOku(v: unknown): KontrolFiyatIzi | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const fiyat = (x: unknown) => {
+    if (!x || typeof x !== 'object') return null;
+    const f = x as Record<string, unknown>;
+    const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 100_000_000;
+    return ok(f.priceMinor) && ok(f.priceMinorL) ? { priceMinor: f.priceMinor as number, priceMinorL: f.priceMinorL as number } : null;
+  };
+  const it = o.item && typeof o.item === 'object' ? (o.item as Record<string, unknown>) : null;
+  const item = it && typeof it.siteMenuId === 'string' && /^[a-z0-9][a-z0-9-]{1,63}$/.test(it.siteMenuId) ? { siteMenuId: it.siteMenuId } : it && typeof it.id === 'string' && /^[1-9]\d{0,9}$/.test(it.id) ? { id: it.id } : null;
+  const onceki = fiyat(o.onceki);
+  const sonraki = fiyat(o.sonraki);
+  if (typeof o.sube !== 'string' || !/^[a-z0-9-]{1,24}$/.test(o.sube) || !item || !onceki || !sonraki || typeof o.ad !== 'string') return null;
+  return { sube: o.sube, item, ad: o.ad.slice(0, 80), onceki, sonraki, hemen: o.hemen === true };
 }
 
 // ─── Kasanın yönetim özeti ───────────────────────────────────────────────────
@@ -443,6 +477,11 @@ export interface KontrolDurumu {
    * Yoksa Uzaktan seçeneği göstermez, bulut `acik`lı gün sonunu reddeder
    */
   gunSonuIptal?: true;
+  /**
+   * K1 (yalnız ekleme; eski kasa göndermez): kasa Uzaktan'ın hızlı komut sorusunu biliyor (`KOMUT_SINYALI_YOLU`). Komut
+   * kasaya genelde 30 sn içinde ulaşır; yoksa 5 dakikalık nabızla (1–5 dk). Uzaktan beklenen süreyi buna göre yazar
+   */
+  hizliKomut?: true;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -591,6 +630,30 @@ export function sonucMetniniKisalt(m: string, en = SONUC_MESAJ_EN_COK): string {
 /** Komut aldıktan sonra kasa nabzı bu süre boyunca dakikada bir atar (art arda değişiklikler beklemesin) */
 export const HIZLI_NABIZ_MS = 60_000;
 export const HIZLI_SURE_MS = 10 * 60_000;
+
+/**
+ * Hızlı komut sorusu (K1): kasa Uzaktan'a "bana bekleyen komut var mı" diye sorar (Merkez nabzıyla aynı imza: kurulumun
+ * kendi anahtarı, `x-laf-kurulum`). Bulut tek Redis okumasıyla yanıtlar (kuyruk işareti, son teslim, Uzaktan açık mı);
+ * "var" derse kasa hemen Merkez nabzı atar, komutu alır. Aralığı bulut söyler (`sonra`): bu kasanın Uzaktan yönetimi son
+ * 10 dakikada açıldıysa ya da komut bekliyorsa 20 sn, değilse 60 sn. Bulut söylemezse kasa gün açıkken 20, kapalıyken 60
+ * sn'de bir sorar. Eski bulut 404 der: kasa bir saat sormaz. Hata üstel bekler (en çok 15 dk). Ayrıntı:
+ * docs/UZAKTAN-YONETIM.md "Hızlı komut sorusu"
+ */
+export const KOMUT_SINYALI_YOLU = '/api/merkez/komut-var';
+export const SINYAL_IZLENIYOR_MS = 20_000;
+export const SINYAL_BOSTA_MS = 60_000;
+/** Bulutun söylediği aralığın sınırları (kasa bunların dışını kırpar) */
+export const SINYAL_EN_AZ_MS = 15_000;
+export const SINYAL_EN_COK_MS = 5 * 60_000;
+/** Uzaktan yönetim açıldıktan sonra bu süre kasa sık sorar (bulutta işaretin ömrü) */
+export const SINYAL_IZLEME_S = 10 * 60;
+/** Bulut bu soruyu bilmiyor (eski bulut, 404): kasa bu süre sormaz */
+export const SINYAL_ESKI_BULUT_MS = 60 * 60_000;
+/** Hata sonrası bekleme: 30 sn'den başlar, her hatada iki katı, en çok 15 dk */
+export const SINYAL_HATA_ILK_MS = 30_000;
+export const SINYAL_HATA_EN_COK_MS = 15 * 60_000;
+/** Bulutun kurulum başına iki soru arasında istediği en kısa süre (sıkı sorana 429) */
+export const SINYAL_BULUT_ARA_MS = 10_000;
 
 // ─── Doğrulama ───────────────────────────────────────────────────────────────
 

@@ -66,6 +66,8 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
 
 - **Upstash bütçesi** (`tests/uzaktan-kota.test.ts`): ekran gün boyu açık kalsa da ücretsiz planın komut sınırına
   yaklaşmasın diye:
+  - **Hızlı komut sorusu (K1, docs/UZAKTAN-YONETIM.md):** kasa başına soru başına tek komut; Uzaktan yönetim kapalıyken
+    60 sn'de bir (günde ~1.440), açıkken 20 sn'de bir. Ekranın kendi yoklaması değişmedi.
   - **Sürüm kaydı:** her dükkânın özet sürümü tek bir hash'te (`lafpos:surum`, alan dükkân kimliği; kasanın son
     itmesinin anı, içerik özeti, açılış verisinin özeti, gün açık mı). Görünümün her yoklaması yalnız bunu okur
     (HGETALL, tek komut): dükkân listesi, en son veri gönderen dükkân ve sürüm aynı okumada. Eskiden istek başına

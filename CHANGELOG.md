@@ -4,6 +4,24 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.34.0 (6 Aralık 2026)
+
+- AsilPOS Uzaktan › Uzaktan yönetim › Menü: ürünün adına ya da fiyatına dokununca fiyat penceresi açılır. Kasada açılmış
+  ürünlerin fiyatı da buradan değişir (yalnız sahip); Düzenle düğmesi yerinde. Fiyat düzenlenemiyorsa nedeni listenin
+  üstünde bir kez yazar, panele ulaşılamadıysa "Yeniden dene" çıkar.
+- Fiyat penceresi değişikliği tek satırda gösterir ("Marina · Latte: 120 ₺ → 135 ₺ (+12,5 %) · Hemen") ve açık
+  adisyondaki ürünlerin eski fiyatıyla kaldığını hatırlatır. %25'ten büyük değişimde uyarı, yarıdan büyük ya da iki
+  katını aşan değişimde ayrıca onay istenir; 1 ₺'nin altı kabul edilmez.
+- Tuzla'da fiyat değişince Marina'yı da etkileyecekse pencere sorar: "Yalnız Tuzla (Marina bugünkü fiyatında kalsın)"
+  ya da "Marina'da da değişsin". İkincisini yalnız sahip seçer. Bir şubenin fiyatı artık öteki şubede kendiliğinden
+  değişmez.
+- Yazılan fiyatın kasaya geçişi ürünün satırında görünür: "Kasaya geçiyor", kasa alınca "Kasaya geçti 14:32:05".
+  Kasa almadıysa ne yapılacağını, kasa kapalıysa açılınca uygulanacağını yazar.
+- Uzaktan'dan gönderilen işlemler (Tükendi, servis modu, kasa ürününün fiyatı) güncel kasaya artık genelde 30 saniye
+  içinde ulaşır; eskiden 1–5 dakika sürerdi. Ekran beklenen süreyi kasanın sürümüne göre yazar.
+- Geçmiş'teki fiyat satırında "Önceki fiyata dön": pencere önceki fiyatla açılır, gönderince yeni bir değişiklik olarak
+  yazılır.
+
 ## 0.33.3 (5 Aralık 2026)
 
 - "Kısmen ödendi" artık fuşya renginde: adisyondaki durum etiketi, Siparişler'deki "₺X kaldı" ve Patron ekranının açık

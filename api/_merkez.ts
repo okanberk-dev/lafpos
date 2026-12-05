@@ -28,8 +28,8 @@ import { createHash } from 'node:crypto';
 import { type LicenseRecord, licenseState, normalizeBranchCode, ONLINE_MS, UPDATE_LABELS, updateLabel } from '../shared/lisans.js';
 import { fmtTime } from '../shared/time.js';
 import { HISTORY_FLAG_HASH, type HistoryStore, historyFlag, historyKey, parseHistory, readHistoryStore } from '../shared/gecmis.js';
-import { NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol } from './_kontrol.js';
-import type { GuncellemeIstegiSonucu } from '../shared/kontrol.js';
+import { komutSinyali, NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol, sinyalAnahtarlari } from './_kontrol.js';
+import { type GuncellemeIstegiSonucu, SINYAL_BULUT_ARA_MS, SINYAL_IZLENIYOR_MS } from '../shared/kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { type Sabitleme, sabitlemeOku, surumAdi, type SurumListesi } from '../shared/surum-donusu.js';
@@ -482,8 +482,71 @@ export async function sabitKaldir(deps: Pick<MerkezDeps, 'redis' | 'fetchRelease
   return json({ ok: true, kurulum: installView(next, await deps.fetchRelease(), now) });
 }
 
+// ─── Hızlı komut sorusu (K1) ─────────────────────────────────────────────────
+
+/** Hızlı sorunun gövdesi küçüktür (`{"v":1}`): büyüğü okunmaz */
+const SINYAL_GOVDE_EN_COK = 256;
+/** Aynı adresten (bu Vercel örneğinde) dakikada en çok bu kadar soru: imzasız ya da bozuk istek Redis'e gitmeden durur */
+const SINYAL_IP_DAKIKA = 30;
+/** Bellekteki sayaçların üst sınırı: dolunca sıfırlanır (örnek başına küçük harita) */
+const SINYAL_HARITA_EN_COK = 5_000;
+const sinyalIp = new Map<string, { dk: number; n: number }>();
+const sinyalSon = new Map<string, number>();
+
+/** Test için: bellekteki sayaçlar sıfırlanır */
+export function sinyalSayaclariniSifirla() {
+  sinyalIp.clear();
+  sinyalSon.clear();
+}
+
+/** Adres sınırı (imzadan ve Redis'ten önce): dakikada SINYAL_IP_DAKIKA; aşılırsa false */
+function sinyalIpGecer(ip: string, now: number): boolean {
+  if (sinyalIp.size > SINYAL_HARITA_EN_COK) sinyalIp.clear();
+  const dk = Math.floor(now / 60_000);
+  const s = sinyalIp.get(ip);
+  if (!s || s.dk !== dk) {
+    sinyalIp.set(ip, { dk, n: 1 });
+    return true;
+  }
+  s.n++;
+  return s.n <= SINYAL_IP_DAKIKA;
+}
+
+/** Kurulum sınırı (imza tuttuktan sonra: başkası bu kasanın sorusunu kilitleyemez): iki soru arası en az SINYAL_BULUT_ARA_MS */
+function sinyalKurulumGecer(id: string, now: number): boolean {
+  if (sinyalSon.size > SINYAL_HARITA_EN_COK) sinyalSon.clear();
+  const son = sinyalSon.get(id);
+  if (son != null && now - son >= 0 && now - son < SINYAL_BULUT_ARA_MS) return false;
+  sinyalSon.set(id, now);
+  return true;
+}
+
+/**
+ * `POST merkez/komut-var` (K1; shared/kontrol.ts KOMUT_SINYALI_YOLU): kasanın "bana bekleyen komut var mı" sorusu. Nabızla
+ * aynı imza (kurulumun kendi anahtarı, `x-laf-kurulum`); yanıt yalnız bu kurulumun kuyruğu: `{ ok, komut, sonra }`. Tek
+ * Redis komutu (MGET: kurulum kaydı, kuyruk işareti, son teslim, Uzaktan açık mı); yazma yok. Kayıtlı olmayan kurulum ile
+ * imzası tutmayan istek aynı 401'i alır (kimliğin kayıtlı olup olmadığı sızmaz). Sınırlar bellekte (Redis'e yük yok):
+ * adres başına dakikada 30 soru (Redis'ten önce), kurulum başına 10 sn'de bir (imzadan sonra); aşan 429 ve `sonra`
+ */
+async function komutVar(req: Request, url: URL, deps: MerkezDeps, now: number): Promise<Response> {
+  const ip = (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim().slice(0, 64);
+  if (!sinyalIpGecer(ip, now)) return json({ error: 'Çok sık soruldu; biraz sonra yeniden deneyin', code: 'rate_limited', sonra: 60_000 }, 429);
+  const id = req.headers.get('x-laf-kurulum') ?? '';
+  if (!ID_RE.test(id)) return fail(400, 'Kurulum kimliği yok', 'bad_body');
+  const raw = await req.text();
+  if (raw.length > SINYAL_GOVDE_EN_COK) return fail(413, 'Soru çok büyük', 'too_large');
+  const [rawInst, ...isaret] = ((await deps.redis('MGET', installKey(id), ...sinyalAnahtarlari(id))) as (string | null)[] | null) ?? [];
+  const inst = merged(rawInst, null);
+  if (!inst?.key || !deps.verify(inst.key, req, url, raw)) return fail(401, 'İmza geçersiz', 'bad_signature');
+  if (!sinyalKurulumGecer(id, now)) return json({ error: 'Çok sık soruldu', code: 'rate_limited', sonra: SINYAL_IZLENIYOR_MS }, 429);
+  return json({ ok: true, ...komutSinyali(isaret, now) });
+}
+
 export async function merkez(req: Request, url: URL, path: string, deps: MerkezDeps): Promise<Response> {
   const now = (deps.now ?? Date.now)();
+
+  // ─── Kasa: hızlı komut sorusu (K1; imzalı, tek okuma) ───
+  if (path === 'merkez/komut-var' && req.method === 'POST') return komutVar(req, url, deps, now);
 
   // ─── Kasa: kayıt (kafenin ortak anahtarıyla imzalı; kurulumun kendi anahtarı burada bildirilir) ───
   if (path === 'merkez/kayit' && req.method === 'POST') {

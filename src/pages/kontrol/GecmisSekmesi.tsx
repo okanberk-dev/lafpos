@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { GECMIS_TUR_ETIKET, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { fiyatIziOku, GECMIS_TUR_ETIKET, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { fiyatMetni } from '@shared/panel-fiyat';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/misc';
@@ -14,9 +15,11 @@ import { iptalNedeni, kimEtiketi } from './yardimci';
 
 /**
  * Geçmiş: kuyrukta bekleyenler (eskiden yeniye, iptal edilebilir) ve bitenler (yeniden eskiye). Reddedilen işlemde
- * kasanın nedeni yazılır. Özet gizli değer taşımaz (bulut `komutOzeti` ile kurar)
+ * kasanın nedeni yazılır. Özet gizli değer taşımaz (bulut `komutOzeti` ile kurar). Fiyat satırında (K1; ayrıntısı olan
+ * yeni satır) "Önceki fiyata dön" fiyat penceresini önceki fiyatla doldurur; yazım her zamanki yeni bir yazımdır (geri
+ * alma değil: panelin o anki fiyatı ve çakışma denetimi geçerli). İzleyici ve örnek görünümde düğme yok
  */
-export function GecmisSekmesi({ panel }: { panel: KontrolPaneli }) {
+export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; onOncekiFiyat?: (iz: KontrolFiyatIzi) => void }) {
   const qc = useQueryClient();
   const [mesgul, setMesgul] = useState<string | null>(null);
   const iptal = async (k: KontrolGecmisi) => {
@@ -67,9 +70,18 @@ export function GecmisSekmesi({ panel }: { panel: KontrolPaneli }) {
           </EmptyState>
         ) : (
           <ul>
-            {panel.gecmis.map((k) => (
-              <GecmisSatiri key={k.id} k={k} ben={panel.ben.eposta} />
-            ))}
+            {panel.gecmis.map((k) => {
+              const iz = k.tur === 'fiyat.panel' && onOncekiFiyat && !panel.demo && panel.ben.rol !== 'izleyici' ? fiyatIziOku(k.fiyat) : null;
+              return (
+                <GecmisSatiri key={k.id} k={k} ben={panel.ben.eposta}>
+                  {iz && (
+                    <Button size="sm" variant="ghost" onClick={() => onOncekiFiyat?.(iz)} title={`Pencere ${fiyatMetni(iz.onceki)} ile açılır; gönderince yeni bir yazım olur`} aria-label={`Önceki fiyata dön: ${iz.ad}`}>
+                      Önceki fiyata dön
+                    </Button>
+                  )}
+                </GecmisSatiri>
+              );
+            })}
           </ul>
         )}
       </Card>

@@ -31,6 +31,7 @@ import { runMenuSync } from './sync/menu-sync';
 import { type PriceTiming, priceInstant } from './sync/laffogato-menu';
 import { startCloudSync } from './sync/cloud';
 import { startMerkez } from './sync/merkez';
+import { startKomutSinyali } from './sync/komut-sinyali';
 import { donusTiki } from './sync/surum-donusu';
 import { startPlatformKeys } from './sync/platform-anahtar';
 import { afterDeviceEod, closingNoticeTick, startNotices } from './sync/bildirim';
@@ -425,6 +426,8 @@ export function startJobs() {
   // AsilPOS Uzaktan (Vercel): tanımlıysa canlı özet
   timers.push(...startCloudSync());
   timers.push(...startMerkez());
+  // Hızlı komut sorusu (K1): Uzaktan'dan gelen komut nabzı beklemesin (sync/komut-sinyali.ts)
+  timers.push(...startKomutSinyali());
   // Platform anahtarları buluttan: açılışta ve 10 dakikada bir (Uzaktan'ın Vercel ortamı, Redis'e dokunmaz)
   timers.push(...startPlatformKeys());
   // İnternet dönünce bekleyen bildirimler ve uzun kesinti haberi

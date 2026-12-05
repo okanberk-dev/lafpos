@@ -48,12 +48,15 @@ export function MenuDuzeni({
   bekleyenler,
   gecmis,
   cevrimici,
+  hizli = false,
   paylasilan,
 }: Pick<SekmeProps, 'neden' | 'gonder' | 'geriAl'> & {
   panel: Pick<KontrolPaneli, 'ben' | 'demo'>;
   bekleyenler: KontrolGecmisi[];
   gecmis: KontrolGecmisi[];
   cevrimici: boolean;
+  /** Kasa hızlı komut sorusunu biliyor (K1): süre "genelde 30 sn" */
+  hizli?: boolean;
   /** Aynı adlı başka satırla paylaşılan bekleyen istekler (yardimci.ts menuPaylasilan): Geri al bunları iptal etmez */
   paylasilan: Set<string>;
 }) {
@@ -111,7 +114,7 @@ export function MenuDuzeni({
   const kaldir = async (u: KasaUrunu) => {
     const ok = await confirmDialog({
       title: `${u.ad} satıştan kaldırılsın mı`,
-      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez; ${u.hizmet ? 'hizmet ürünü kasada Yönetim › Ürünler’den geri açılır' : 'bu kartta Kasada gizli › Geri koy ile geri gelir'}. ${gecisMetni(cevrimici)}`,
+      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez; ${u.hizmet ? 'hizmet ürünü kasada Yönetim › Ürünler’den geri açılır' : 'bu kartta Kasada gizli › Geri koy ile geri gelir'}. ${gecisMetni(cevrimici, hizli)}`,
       confirmLabel: 'Satıştan kaldır',
     });
     if (!ok) return;
@@ -349,7 +352,7 @@ export function MenuDuzeni({
         </section>
       )}
       <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
-      {duzenlenen && <UrunDuzenlePenceresi key={duzenlenen.id} urun={duzenlenen} kategoriler={kategoriler} cevrimici={cevrimici} bekle={mesgul} onClose={() => setDuzenlenen(null)} onSave={(veri) => void duzenle(veri, duzenlenen.ad)} />}
+      {duzenlenen && <UrunDuzenlePenceresi key={duzenlenen.id} urun={duzenlenen} kategoriler={kategoriler} cevrimici={cevrimici} hizli={hizli} bekle={mesgul} onClose={() => setDuzenlenen(null)} onSave={(veri) => void duzenle(veri, duzenlenen.ad)} />}
       <GrupPenceresi
         open={pencere === 'grup' || pencere === 'oge'}
         yeni={pencere === 'grup'}
@@ -448,6 +451,7 @@ function UrunDuzenlePenceresi({
   urun,
   kategoriler,
   cevrimici,
+  hizli,
   bekle,
   onClose,
   onSave,
@@ -455,6 +459,7 @@ function UrunDuzenlePenceresi({
   urun: KasaUrunu;
   kategoriler: { id: string; name: string }[];
   cevrimici: boolean;
+  hizli: boolean;
   bekle: boolean;
   onClose: () => void;
   onSave: (veri: UrunDuzenle) => void;
@@ -513,7 +518,7 @@ function UrunDuzenlePenceresi({
             </Select>
           </Field>
         </div>
-        <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>
+        <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici, hizli)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>
         <FormHatasi hata={hata} />
       </form>
     </Modal>

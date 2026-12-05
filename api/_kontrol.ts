@@ -25,6 +25,7 @@ import {
   type DavetYaniti,
   durumGecerli,
   durumParmakIzi,
+  fiyatIziOku,
   GECMIS_EN_COK,
   type GecmisDurumu,
   imzaMetni,
@@ -55,6 +56,9 @@ import {
   otomatikSaatGecerli,
   ozetAdi,
   sahipNedeni,
+  SINYAL_BOSTA_MS,
+  SINYAL_IZLEME_S,
+  SINYAL_IZLENIYOR_MS,
   type SonucDurumu,
   SONUC_MESAJ_EN_COK,
   type UyeRolu,
@@ -163,6 +167,8 @@ const komutKey = (id: string) => `${REDIS_ONEKI}kontrol:komut:${id}`;
 const varKey = (id: string) => `${REDIS_ONEKI}kontrol:var:${id}`;
 const teslimKey = (id: string) => `${REDIS_ONEKI}kontrol:teslim:${id}`;
 const durumKey = (id: string) => `${REDIS_ONEKI}kontrol:durum:${id}`;
+/** K1: kasanın Uzaktan yönetimi son SINYAL_IZLEME_S içinde açıldı (hızlı sorunun aralığı) */
+const izleniyorKey = (id: string) => `${REDIS_ONEKI}kontrol:izleniyor:${id}`;
 const ozetKey = (id: string) => `${REDIS_ONEKI}kontrol:ozet:${id}`;
 const gecmisKey = (id: string) => `${REDIS_ONEKI}kontrol:gecmis:${id}`;
 /** Saatlik sayaç üye başına: bir üye (ya da ele geçirilmiş hesabı) sınırı doldurup başkasını bekletemez */
@@ -305,6 +311,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     // UG1 (yalnız ekleme): yalnız `true` geçer
     ...(d.gunSonuIptal === true ? { gunSonuIptal: true as const } : {}),
+    // K1 (yalnız ekleme): kasa hızlı komut sorusunu biliyor; yalnız `true` geçer
+    ...(d.hizliKomut === true ? { hizliKomut: true as const } : {}),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
     roller: (d.roller as unknown[]).filter(isRecord).map((r) => alanlar<KontrolRol>(r, ['rol', 'izinler', 'ozel', 'kisi'])),
     // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
@@ -642,7 +650,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   const imzaAnahtari = kasaninAnahtari(anahtarlar, id, durum) ?? anahtarlar[0]!;
   const kayit: KomutKaydi = { ...temel, ozet: komutOzeti(d.tur, d.veri, adlar), imza: komutImzasi(imzaAnahtari, temel) };
   await deps.redis('HSET', komutKey(id), kayit.id, JSON.stringify(kayit));
-  await deps.redis('SET', varKey(id), '1');
+  // İşaretin değeri kuyruğa son girişin anı (K1: hızlı soru son teslimle karşılaştırır); eski okuyucu yalnız varlığına bakar
+  await deps.redis('SET', varKey(id), String(now));
   // "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"siyle aynı yol (hedef, gönderim anı ve istek), bu gün sonuna
   // bağlı: kasa güncellemeyi ancak gün sonu uygulanınca ister, reddedilen gün sonunun güncellemesi kurulmaya kalkmaz
   // Sonuç panele gider: kanalın son sürümü kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmez, gün sonu yine
@@ -723,7 +732,10 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
   if (!KURULUM_RE.test(id)) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
   // Özet, kuyruk işareti ve Merkez'in kaydı tek MGET'te; kuyruk yalnız işaret varsa okunur (işaret kuyrukla birlikte
   // tutulur: isaretTemizle)
-  const [rawDurum, rawVar, rawKurulum, rawNabiz] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id))) as unknown[] | null) ?? [];
+  const [rawDurum, rawVar, rawKurulum, rawNabiz, rawIzleniyor] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id), izleniyorKey(id))) as unknown[] | null) ?? [];
+  // K1: bu kasanın Uzaktan yönetimi açık; kasanın hızlı sorusu 10 dakika sık sorulur. Aynı okumada, yalnız yoksa yazılır
+  // (açık ekranda 10 dakikada bir SET)
+  if (rawIzleniyor == null) await deps.redis('SET', izleniyorKey(id), '1', 'EX', SINYAL_IZLEME_S);
   const gecmis = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
   const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => satir(k)) : [];
   // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
@@ -776,6 +788,8 @@ async function fiyatGecmisi(deps: KontrolDeps, id: string, requestId: string, sa
   }
 }
 const FIYAT_IZLEYICI = 'Yalnız görme yetkiniz var: fiyatı sahip ya da yönetici değiştirir';
+/** Ana şubenin fiyatını izleyen şubelerde de değiştirmek (K1; `takipci: 'birlikte'`, eski adıyla `tabanOnay`) yalnız sahibin */
+const FIYAT_BIRLIKTE_SAHIP = 'Öteki şubelerde de değiştirmeyi yalnız sahip seçer: “Yalnız bu şube” ile yazın ya da sahibe sorun';
 const FIYAT_EPOSTASIZ = 'Fiyat Asil yönetim panelinde kim olduğunuzla yazılır: e-postanızla (üye girişiyle) girin';
 /** Panelin bağlantıyla ilgili olmayan hata kodları (ekranda olduğu gibi gösterilir); öbürü 502 sayılır */
 const PANEL_HATA_DURUMLARI = new Set([400, 403, 404, 409, 413, 422, 429, 502, 503]);
@@ -816,6 +830,9 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     if (!istek.ok) return fail(400, istek.hata, 'bad_body');
   }
   const f = istek?.ok ? istek.istek : null;
+  // K1: öteki şubelerde de değiştirmek (birlikte; eski panelin `tabanOnay`'ı aynı şey) yalnız sahip. Panel de rolü yeniden
+  // denetler (PR-P1); eski panel `takipci`yi bilmez, `tabanOnay`'ı bugünkü gibi uygular: kapı burada
+  if (f && (f.takipci === 'birlikte' || f.tabanOnay) && ben.rol !== 'sahip') return fail(403, FIYAT_BIRLIKTE_SAHIP, 'not_allowed');
   const id = await hedefKasa(deps, post ? (f?.hedef ?? undefined) : (url.searchParams.get('hedef') ?? undefined));
   if (id instanceof Response) {
     if (post) return id;
@@ -849,7 +866,9 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited');
 
   const r = await panelCagir(
-    { v: 1, op: 'fiyat', requestId: f.requestId, branch: sube, actor, item: f.item, set: f.set, effectiveFrom: f.effectiveFrom, surum: f.surum, ...(f.tabanOnay ? { tabanOnay: true } : {}) },
+    // `takipci` panelin PR-P1'iyle gelir; `birlikte` eski panel için `tabanOnay` olarak da gider (eski panel `takipci`yi
+    // yok sayar). `sabitle` tek başına gider: eski panel bugünkü gibi 409 `taban_etkiler` der, ekran bugünkü onaya düşer
+    { v: 1, op: 'fiyat', requestId: f.requestId, branch: sube, actor, item: f.item, set: f.set, effectiveFrom: f.effectiveFrom, surum: f.surum, ...(f.tabanOnay || f.takipci === 'birlikte' ? { tabanOnay: true } : {}), ...(f.takipci ? { takipci: f.takipci } : {}) },
     { ...cagri, timeoutMs: PANEL_YAZ_MS },
   );
   if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod);
@@ -894,8 +913,12 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     siteyeYazildi: j.siteyeYazildi === true,
     isaret: typeof j.isaret === 'string' ? j.isaret.slice(0, 64) : null,
     item: panelKalemiOku(j.item),
+    // K1: panelin bugünkü fiyatında tuttuğu şubeler (yalnız id ve ad; eski panel göndermez)
+    ...(Array.isArray(j.sabitlenen) ? { sabitlenen: etkilenenSubeler(j.sabitlenen) } : {}),
   };
   if (yanit.degisti) {
+    // K1: yazımın ayrıntısı (Geçmiş'in "Önceki fiyata dön"ü); panelin okunamayan fiyatı (0) varsa alan yazılmaz
+    const fiyat = yanit.onceki.priceMinor > 0 && yanit.sonraki.priceMinor > 0 ? fiyatIziOku({ sube, item: f.item, ad: f.ad || yanit.item?.ad || '', onceki: yanit.onceki, sonraki: yanit.sonraki, hemen: yanit.hemen }) : null;
     await fiyatGecmisi(deps, id, f.requestId, {
       ozet: temizMetin(`Fiyat: ${yanit.mesaj}`, 200),
       kim: eposta,
@@ -903,6 +926,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
       durum: 'uygulandi',
       mesaj: `Asil yönetim paneline yazıldı${yanit.siteyeYazildi ? ' (laffogato.net’e de)' : ''}; kasa ${yanit.hemen ? 'menüyü yenileyince' : 'o anda'} alır, kapalıysa açılınca`,
       bitti: now,
+      ...(fiyat ? { fiyat } : {}),
     });
   }
   return json(yanit);
@@ -951,6 +975,25 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
 }
 
 // ─── Merkez nabzı: kasaya teslim ve sonuç ────────────────────────────────────
+
+// ─── Hızlı komut sorusu (K1) ─────────────────────────────────────────────────
+
+/** Hızlı sorunun tek MGET'ine (kurulum kaydıyla birlikte) eklenen anahtarlar: kuyruk işareti, son teslim, Uzaktan açık mı */
+export const sinyalAnahtarlari = (id: string) => [varKey(id), teslimKey(id), izleniyorKey(id)];
+
+/**
+ * Hızlı sorunun yanıtı (api/_merkez.ts `merkez/komut-var`; shared/kontrol.ts KOMUT_SINYALI_YOLU): kasaya henüz gitmemiş
+ * komut var mı ve kasa ne zaman yeniden sorsun. İşaretin değeri kuyruğa son girişin anı; son teslimden yeniyse gitmemiş
+ * komut vardır. Eski bulutun yazdığı işaret (`'1'`) son teslim yoksa "var" sayılır (kasa bir nabız atar, kuyruk okunur).
+ * Kasaya gitmiş ama sonucu gelmemiş komut "var" sayılmaz: kasa her soruda nabız atmaz. Redis'e ek komut yok
+ */
+export function komutSinyali(onceden: unknown[], _now: number): { komut: boolean; sonra: number } {
+  const [rawVar, rawTeslim, rawIzleniyor] = onceden;
+  const son = Number(rawVar);
+  const teslim = Number(rawTeslim) || 0;
+  const komut = rawVar != null && Number.isFinite(son) && son > teslim;
+  return { komut, sonra: komut || rawIzleniyor != null ? SINYAL_IZLENIYOR_MS : SINYAL_BOSTA_MS };
+}
 
 /** Merkez nabzının tek MGET'ine eklenen anahtarlar: kuyruk işareti, özetin parmak izi, son teslim */
 export const nabizAnahtarlari = (id: string) => [varKey(id), ozetKey(id), teslimKey(id)];
@@ -1036,7 +1079,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.33.3';
+export const DEMO_SURUM = '0.34.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

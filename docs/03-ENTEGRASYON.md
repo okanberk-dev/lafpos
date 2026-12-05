@@ -2312,6 +2312,13 @@ bugünkü yollarla alır (menü işareti, şubenin fiyat anı, gün açılışı
 menüsünden bütünüyle uygulanan son işaret); eski kasa göndermez, Uzaktan o zaman açılış verisindeki panel şubesini
 kullanır.
 
+**K1 (0.34.0):** panelin fiyat ucuna yazım isteği yalnız ekleme `takipci: "sabitle" | "birlikte"` taşır (ana şubenin
+yazımında öteki şubeler bugünkü fiyatında kalsın ya da birlikte değişsin; `birlikte` yalnız sahip, bugünkü panel için
+`tabanOnay: true` da gider). Panelin yanıtı isteğe bağlı `sabitlenen: { id, ad }[]` döner. `takipci`yi bilmeyen panel
+"yalnız ana şube"ye de 409 `taban_etkiler` der; Uzaktan bunu bugünkü onaya düşürür. Kasa ile Uzaktan arasında yalnız
+ekleme iki şey: kasanın özetinde `hizliKomut: true` ve kasanın imzalı küçük sorusu `POST /api/merkez/komut-var`
+(docs/UZAKTAN-YONETIM.md › "Hızlı komut sorusu"; eski bulut 404, kasa bir saat sormaz).
+
 ### Durum kartı
 
 Yönetim › Site ve Asil paneli › "Asil yönetim paneli · menü" (kasa panele bağlıyken): "Menünün kaynağı: …", "Asil

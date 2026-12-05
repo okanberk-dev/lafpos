@@ -146,6 +146,8 @@ describe('Uzaktan yönetim: kasa', () => {
     const d = k.kontrolDurumu();
     expect(durumGecerli(d)).toBe(true);
     expect(d).toMatchObject({ v: 1, acik: true, servisModu: 'masa', turler: [...KOMUT_TURLERI] });
+    // K1: kasa hızlı komut sorusunu bildiğini söyler (Uzaktan "genelde 30 sn" yazar); eski bulut alanı düşürür
+    expect(d.hizliKomut).toBe(true);
     expect(d.personel.map((p) => p.ad)).toEqual(expect.arrayContaining(['Patron', 'Müdür', 'Kasa', 'Garson']));
     for (const p of d.personel) {
       expect(Object.keys(p)).toEqual(['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris']);

@@ -259,6 +259,66 @@ Sözleşme `shared/panel-fiyat.ts`, bulut `api/_kontrol.ts` › `kontrolMenu` ve
   iletisine girmez (testle). İşlevin süre sınırı `vercel.json` › `functions` › `api/uzaktan.ts` › `maxDuration: 60`
   (her planda geçerli üst sınır): panel yazımının bekleme süresi 25 sn (`PANEL_YAZ_MS`), işlev ondan önce kesilmez.
 
+### Fiyat: dokunarak, geçişin kanıtı, hızlı komut sorusu (K1, 0.34.0)
+
+Tasarım: panelin deposunda `docs/planlar/uzaktan-fiyat-tasarim.md` §3 ve §5 Adım 2. Ekran `MenuSekmesi.tsx`,
+`FiyatPenceresi.tsx`, `YerelFiyatPenceresi.tsx`; yardımcılar `shared/panel-fiyat.ts` ve `src/pages/kontrol/yardimci.ts`.
+
+- **Satıra dokunmak:** Menü › Satışta ve tükendi'de ürünün adına ya da fiyatına dokunmak doğru pencereyi açar. Siteden
+  ya da panelden gelen ürün fiyat penceresini (Asil yönetim paneline yazılır), kasada açılmış ürün (kaynağı boş, gizli
+  değil) yalnız fiyatlık pencereyi açar: `urun.duzenle` komutu, yalnız `id`, `fiyat`, `fiyatL` (kuruş; Menüyü düzenle'nin
+  denetimi, 1 ₺ altı kabul edilmez, iki boylu üründe L boş bırakılmaz), aynı rol kapısı (yalnız sahip). Düzenle düğmesi
+  kalır. Düzenleme kapalıysa nedeni listenin üstünde bir kez yazılır ("Fiyat düzenleme kapalı"); geçici sorunda (panele
+  ulaşılamadı) "Yeniden dene", bilinen kodda ne yapılacağı (`fiyatKapaliIpucu`). Panel yolu kapalıyken de kasada açılmış
+  ürünün fiyatı değişir.
+- **Pencere:** özet satırı ("Marina · Latte: 120 ₺ → 135 ₺ (+12,5 %) · Hemen"), açık adisyon notu ("Açık adisyondaki
+  ürünler eski fiyatıyla kalır") ve değişimin büyüklüğü (`degisimOrani`): ±25 % sarı uyarı, ±50 % ya da iki katından
+  fazlası kırmızı onay ("Fiyat çok değişiyor"), 1 ₺ altı kabul edilmez. İki boyda büyük olan sayılır.
+- **Tuzla'nın iki seçeneği (`takipci`):** ana şubenin yazımında panel öteki şubelerin de etkileneceğini söylerse (409
+  `taban_etkiler`) pencerede iki seçenek çıkar: "Yalnız Tuzla (Marina bugünkü fiyatında kalsın)" (`sabitle`, varsayılan)
+  ve "Marina'da da değişsin" (`birlikte`, yalnız sahip). Seçimle yazım `takipci` taşır; `birlikte` bugünkü panel için
+  `tabanOnay: true` da taşır. Bulut `birlikte`yi ve eski `tabanOnay`'ı yalnız sahipten kabul eder (403 `not_allowed`,
+  panele gidilmez). Panel sabitlediği şubeleri `sabitlenen` ile döner, duyuruda yazılır. **Bugünkü panel** `takipci`yi
+  bilmez ve "yalnız Tuzla"ya da 409 der: pencere bunu "panel eski" sayar, sahibe bugünkü onayı sorar ("Başka şubede de
+  değişecek", sonra `birlikte`); sahip olmayan için yazım yapılmaz. Hiçbir yol öteki şubenin fiyatını sessizce değiştirmez.
+- **Geçişin kanıtı:** Hemen yazılan panel fiyatında satır "Kasaya geçiyor (genelde 1 dk içinde)" der; ekran izleme
+  sürerken (en çok 3 dk) kasanın açılış verisini 15 sn'de bir sorar (değişmediyse 304, tek Redis komutu). Kasadaki fiyat
+  yazılana gelince "Kasaya geçti hh:mm:ss" (kasanın anı). 2 dk sonra kasa açıkken "Kasa henüz almadı: kasada Menüyü
+  yenile'ye basın"; kasa çevrimdışı ya da günü kapalıysa "Kasa kapalı: açılınca uygulanır". Kasada açılmış ürünün
+  komutunda aynı satır komutun sonucundan: bekliyor, uygulandı (anıyla), reddedildi (nedeniyle); eski kasada eşik 6 dk.
+- **Geçmiş'ten "Önceki fiyata dön":** başarılı fiyat yazımının Geçmiş satırı artık ayrıntıyı da taşır (`fiyat`: şube,
+  ürün, önceki ve yeni fiyat, Hemen mi; yalnız ekleme, eski satırda yok). Düğme Menü sekmesine geçer, pencereyi önceki
+  fiyatla açar; gönderim her zamanki yeni bir yazımdır (çakışma denetimi, onaylar aynı). Başka şubenin satırıysa açılmaz.
+- **Süre metinleri:** kasa hızlı komut sorusunu biliyorsa (özetinde `hizliKomut: true`) "genelde 30 sn içinde", bilmiyorsa
+  "en geç 5 dakikada" / "1–5 dk içinde". Eski bulut alanı düşürür, ekran eski metni yazar.
+
+#### Hızlı komut sorusu
+
+Komut (kasada açılmış ürünün fiyatı, Tükendi, servis modu) bugüne dek yalnız Merkez nabzıyla gelirdi: 5 dakikada bir,
+komuttan sonra 10 dakika dakikada bir. K1'de kasa ayrıca küçük bir soru sorar: `POST /api/merkez/komut-var`
+(`server/sync/komut-sinyali.ts`, bulutta `api/_merkez.ts` `komutVar`).
+
+- **Kimlik:** nabızla aynı imza (kurulumun kendi anahtarı, `x-laf-kurulum`), gövde `{"v":1}` (en çok 256 bayt). Bilinmeyen
+  kurulum ve tutmayan imza aynı 401 `bad_signature`: hangi kurulumun var olduğu sızmaz. Yanıt yalnız `{ ok, komut, sonra }`.
+- **Maliyet:** tek Redis komutu (MGET: kurulum kaydı, `var`, `teslim`, `izleniyor`). `komut` = işaret son teslimden yeni
+  (`komutEkle` işarete girişin anını yazar; eski bulutun `'1'`i teslim yoksa "var"). Kasaya gitmiş, sonucu beklenen komut
+  "var" sayılmaz.
+- **Aralık bulutun `sonra`sı:** komut bekliyorsa ya da bu kurulumun Uzaktan yönetimi son 10 dakikada açıldıysa
+  (`lafpos:kontrol:izleniyor:<kurulum>`, ekranın okuması yoksa yazar, EX 600) 20 sn, değilse 60 sn; kasa 15 sn ile 5 dk
+  arasına kırpar. Bulut söylemezse gün açıkken 20, kapalıyken 60 sn.
+- **"Var" yanıtı:** kasa hemen bir Merkez nabzı atar (`merkezHemen`; nabız sürüyorsa ya da son nabız 10 sn'den yeniyse
+  atmaz); komut o nabızla, imzası ve denetimi değişmeden gelir, sonuç bugünkü ek nabızla döner. Art arda "var" (işaret
+  temizlenmedi) dakikada en çok bir nabız.
+- **Sınırlar:** IP başına dakikada 30 soru (Redis'e gitmeden 429), kurulum başına 10 sn'de bir (imzadan sonra; 429 ve
+  `sonra`). Sayaçlar işlevin belleğinde (Vercel örneği başına; kaba sınır). Kasa 429'da en az 60 sn bekler.
+- **Geriye uyum:** eski kasa soruyu hiç sormaz, nabzı aynı. Yeni kasa eski bulutta 404 alır: bir saat sormaz, sonra bir
+  kez yeniden dener (günlüğe bir kez, anahtarsız). Başka hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4… en çok 15 dk.
+  Kasanın günlüğüne anahtar, imza ve yanıt gövdesi yazılmaz.
+- **Beklenen gecikme:** sahip Uzaktan yönetimi açıkken soru 20 sn'de bir: komutun kasaya varışı ortalama ~10 sn, en kötü
+  ~25 sn, sonucun ekrana dönüşü ekranın 15 sn'lik yoklamasıyla birlikte genelde 30 sn içinde. Eski kasa: 1–5 dk.
+- **Bütçe:** soru başına bir komut; ekran kapalıyken kasa başına günde ~1.440 (60 sn), ekran açıkken saatte 180. Koşulsuz
+  20 sn aralığı günde ~4.320 olurdu: aralık bu yüzden ekranın açık olmasına bağlı. Komutun kendisi ve nabız aynı.
+
 ## Kasa Asistanı (KEL-1, 0.22.0)
 
 Uzaktan yönetim › Erişim'in en altında **Asistan** kartı (yalnız sahip): aç/kapat, deneme modu, kişi başı günlük görüşme
@@ -301,7 +361,8 @@ yanıtını değiştirmez. Uçlar (`asistan-ses/*`), ortam değişkenleri, güve
 | Anahtar | İçerik |
 |---|---|
 | `lafpos:kontrol:komut:<kurulum>` | HASH: komut kimliği → `KomutKaydi` JSON |
-| `lafpos:kontrol:var:<kurulum>` | Kuyrukta komut var işareti (nabzın tek MGET'ine girer). Kuyruk boş görülünce silinir ve kuyruk yeniden sayılır: arada komut girdiyse geri konur |
+| `lafpos:kontrol:var:<kurulum>` | Kuyrukta komut var işareti (nabzın tek MGET'ine girer); değeri kuyruğa son girişin anı (K1; eski bulut `'1'` yazardı). Kuyruk boş görülünce silinir ve kuyruk yeniden sayılır: arada komut girdiyse geri konur |
+| `lafpos:kontrol:izleniyor:<kurulum>` | Uzaktan yönetim son 10 dakikada açıldı (K1; EX 600, yalnız yoksa yazılır): hızlı komut sorusu 20 sn'ye iner |
 | `lafpos:kontrol:teslim:<kurulum>` | Kasaya teslim anı: nabız kuyruğu okumadan önce yazar (şimdi + 2 sn); bu andan eski komut iptal edilmez (409 `delivered`). İptal silmeden sonra yeniden bakar, arada teslim edildiyse komutu geri koyar |
 | `lafpos:kontrol:durum:<kurulum>` | Kasanın son `KontrolDurumu` |
 | `lafpos:kontrol:ozet:<kurulum>` | O özetin parmak izi (nabzın tek MGET'ine girer) |
@@ -313,6 +374,7 @@ yanıtını değiştirmez. Uçlar (`asistan-ses/*`), ortam değişkenleri, güve
 | `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim }`, EX 7 gün |
 | `lafpos:uyeler` | SET: panelden davet edilen e-postalar |
 
+Hızlı komut sorusu (K1) soru başına tek MGET; Uzaktan yönetimin açılışı işaret yoksa bir SET ekler (10 dakikada en çok bir).
 Nabız Redis komut sayısını artırmaz: kurulum, durum, `var`, `ozet` ve `teslim` anahtarları tek MGET'te okunur; kuyruk
 yalnız `var` işaretliyse okunur (teslim anı yazılır, HVALS). Sonuç ve özet yazımı yalnız değişince. Hızlı nabız
 (10 dakika boyunca her dakika) yalnız komut gelince; kasanın saati geri alınırsa nabız durmaz. Panel bekleyen işlem varken ve
@@ -333,4 +395,9 @@ gün sonu uygulanınca, siteden gelen ürünün görseli, kapalı anahtar, yöne
 yoklama, son giriş, menü erişimi, davetlinin ilk girişi, kasa ürünü listesi, formu ve bekleyen satırı),
 `tests/kontrol-kasa-urun.test.ts` (kasa ürünü düzenle ve kaldır: siteden gelen ürüne ret, denetim kaydı eski → yeni ve
 yazımla aynı işlemde, açık adisyon eski fiyatla, kaldırılan ürün silinmez, satış ekranından çıkar, raporda kalır ve geri
-gelir, eski kasa bilinmeyen işlemi reddeder). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`).
+gelir, eski kasa bilinmeyen işlemi reddeder), `tests/uzaktan-k1.test.ts` (K1: değişimin büyüklüğü, özet satırı, geçişin
+satır durumu, kasada açılmış ürünün fiyat komutu, süre metinleri, hızlı sorunun yanıtı), `tests/komut-sinyali.test.ts`
+(hızlı komut sorusu: imza ve sızıntı, tek okuma, hız sınırı, "var"da nabız, eski bulutta bir saat bekleme, üstel hata
+beklemesi, eski kasa uyumu, `hizliKomut`), `tests/uzaktan-panel-fiyat.test.ts` (K5 ve K1: `takipci`, sahip kapısı,
+`sabitlenen`, Geçmiş'in fiyat ayrıntısı). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`: büyük
+değişimin onayı, Tuzla'nın seçimi, "Kasaya geçti", kapalı bant ve kasada açılmış ürünün penceresi).

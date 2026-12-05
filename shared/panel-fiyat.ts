@@ -89,6 +89,10 @@ export interface KontrolMenuKapali {
 }
 export type KontrolMenuYaniti = KontrolMenuPaneli | KontrolMenuKapali;
 
+/** Ana şubenin fiyatını izleyen şubeler: bugünkü fiyatında kalsın ya da onlarda da değişsin */
+export type Takipci = 'sabitle' | 'birlikte';
+export const TAKIPCILER: readonly Takipci[] = ['sabitle', 'birlikte'];
+
 /** `POST /api/kontrol/menu` gövdesi */
 export interface FiyatIstegi {
   requestId: string;
@@ -97,8 +101,14 @@ export interface FiyatIstegi {
   /** null: Hemen */
   effectiveFrom: string | null;
   surum: string;
-  /** Ana şubenin fiyatı başka şubeyi de etkiler; kullanıcı onayladı */
+  /** Ana şubenin fiyatı başka şubeyi de etkiler; kullanıcı onayladı (eski panelin adı; `takipci: 'birlikte'` ile aynı) */
   tabanOnay?: boolean;
+  /**
+   * Ana şubenin (Tuzla) fiyatını izleyen şubeler ne olsun (K1; panelin PR-P1'i): `sabitle` onları bugünkü fiyatında tutar
+   * (yalnız Tuzla değişir), `birlikte` onlarda da değiştirir (yalnız sahip; bulut denetler). Yoksa panel bugünkü gibi
+   * 409 `taban_etkiler` der. Bu alanı bilmeyen eski panel onu yok sayar, yine 409 döner (ekran bugünkü onaya düşer)
+   */
+  takipci?: Takipci;
   /** Ürünün adı (yalnız Geçmiş'in metni için) */
   ad?: string;
   /** Panelin gösterdiği kasa (KontrolPaneli.kurulum): seçim o arada değiştiyse bulut reddeder */
@@ -119,6 +129,8 @@ export interface FiyatYaniti {
   siteyeYazildi: boolean;
   isaret: string | null;
   item: PanelKalem | null;
+  /** K1 (panelin PR-P1'i; eski panel göndermez): `takipci: 'sabitle'` ile bugünkü fiyatında tutulan şubeler */
+  sabitlenen?: { id: string; ad: string }[];
 }
 
 // ─── Doğrulama ───────────────────────────────────────────────────────────────
@@ -203,7 +215,12 @@ export function fiyatIstegiDogrula(v: unknown): { ok: true; istek: FiyatIstegi }
   const ad = temizMetin(v.ad, 80);
   const hedef = typeof v.hedef === 'string' && v.hedef ? v.hedef : undefined;
   const sube = typeof v.sube === 'string' && /^[a-z0-9-]{1,24}$/.test(v.sube) ? v.sube : undefined;
-  return { ok: true, istek: { requestId: v.requestId.toLowerCase(), item, set, effectiveFrom, surum: v.surum, ...(v.tabanOnay === true ? { tabanOnay: true } : {}), ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}) } };
+  if (v.takipci !== undefined && !(TAKIPCILER as readonly unknown[]).includes(v.takipci)) return { ok: false, hata: 'Öteki şubeler için seçim anlaşılamadı' };
+  const takipci = v.takipci as Takipci | undefined;
+  return {
+    ok: true,
+    istek: { requestId: v.requestId.toLowerCase(), item, set, effectiveFrom, surum: v.surum, ...(v.tabanOnay === true ? { tabanOnay: true } : {}), ...(takipci ? { takipci } : {}), ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}) },
+  };
 }
 
 // ─── Ürün ↔ panel kalemi ─────────────────────────────────────────────────────
@@ -321,8 +338,8 @@ export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: P
   const ilk = k.bekleyen.find((b) => Date.parse(b.effectiveFrom) > nowMs) ?? null;
   const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
   let durum: string | null = null;
-  if (farkli) durum = kasaAcik ? 'Kasaya geçiyor (birkaç dakika içinde)' : 'Kasa kapalı: açılınca uygulanır';
-  else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : 'Kasa kapalı: açılınca uygulanır';
+  if (farkli) durum = kasaAcik ? `Kasaya geçiyor (${PANEL_GECIS_SURESI})` : KASA_KAPALI_METNI;
+  else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : KASA_KAPALI_METNI;
   return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek)}` : null, bekleyen, durum };
 }
 
@@ -333,4 +350,122 @@ export function etkilenenSubeler(v: unknown): { id: string; ad: string }[] {
     .slice(0, 20)
     .map((s) => ({ id: temizMetin(s.id, 24), ad: temizMetin(s.ad, 60) || temizMetin(s.id, 24) }))
     .filter((s) => s.id);
+}
+
+// ─── K1: değişimin büyüklüğü, özet, kasaya geçişin kanıtı ────────────────────
+
+/** Ekranda kabul edilen en düşük yeni fiyat (kuruş): 1 ₺ altı yazım hatasıdır (sözleşme 1 kuruşu kabul eder) */
+export const FIYAT_EN_AZ = 100;
+/** Bu orandan büyük değişimde pencere uyarı satırı yazar (±25 %) */
+export const DEGISIM_UYARI = 0.25;
+/** Bu orandan büyük değişimde (±50 % ya da 2 kattan fazla) gönderimden önce kırmızı onay istenir */
+export const DEGISIM_TEHLIKE = 0.5;
+
+export interface Degisim {
+  /** (yeni − eski) / eski; eski fiyat 0 ise null */
+  oran: number | null;
+  seviye: 'yok' | 'olagan' | 'uyari' | 'tehlike';
+}
+
+/**
+ * Fiyat değişiminin büyüklüğü (tasarım §3 "Validation"): ±25 % ve üstü uyarı, ±50 % ve üstü (2 katı aşan artış da) tehlike.
+ * Eski fiyat 0 ya da bilinmiyorsa oran hesaplanmaz (`olagan`); aynı fiyat `yok`
+ */
+export function degisimOrani(eski: number | null | undefined, yeni: number): Degisim {
+  if (eski == null || !Number.isFinite(eski) || eski <= 0) return { oran: null, seviye: yeni === eski ? 'yok' : 'olagan' };
+  if (yeni === eski) return { oran: 0, seviye: 'yok' };
+  const oran = (yeni - eski) / eski;
+  const m = Math.abs(oran);
+  // Kayan noktayla 0,5'in hemen altı (ör. 0,49999…) eşik sayılır: kuruşta eşit değişim aynı seviyeyi alsın
+  const seviye = m >= DEGISIM_TEHLIKE - 1e-9 || yeni > 2 * eski ? 'tehlike' : m >= DEGISIM_UYARI - 1e-9 ? 'uyari' : 'olagan';
+  return { oran, seviye };
+}
+
+/** Birden çok boyun değişiminden en büyüğü (pencere tek uyarı yazar) */
+export function enBuyukDegisim(d: Degisim[]): Degisim {
+  const sira = { yok: 0, olagan: 1, uyari: 2, tehlike: 3 } as const;
+  return d.reduce<Degisim>((a, b) => (sira[b.seviye] > sira[a.seviye] || (sira[b.seviye] === sira[a.seviye] && Math.abs(b.oran ?? 0) > Math.abs(a.oran ?? 0)) ? b : a), { oran: 0, seviye: 'yok' });
+}
+
+/** "+12,5 %", "−40 %" (Türkçe ondalık, en çok bir hane) */
+export function oranMetni(oran: number): string {
+  const yuzde = Math.round(oran * 1000) / 10;
+  const s = Math.abs(yuzde).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+  return `${yuzde > 0 ? '+' : yuzde < 0 ? '−' : ''}${s} %`;
+}
+
+/**
+ * Pencerenin özet satırı (tasarım §3): "Marina · Latte: 120 ₺ → 135 ₺ (+12,5 %) · Hemen". İki boylu üründe değişen boylar
+ * ayrı ayrı ("M 120 ₺ → 135 ₺ (+12,5 %), L 150 ₺ → 160 ₺ (+6,7 %)"); hiçbiri değişmediyse "değişiklik yok"
+ */
+export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string }): string {
+  const parca = (etiket: string, eski: number | null, yeni: number) => {
+    const d = degisimOrani(eski, yeni);
+    return `${etiket}${eski ? lira(eski) : '—'} → ${lira(yeni)}${d.oran != null ? ` (${oranMetni(d.oran)})` : ''}`;
+  };
+  const degisen: string[] = [];
+  if (o.tek) {
+    if (o.yeni.m !== o.onceki.priceMinor) degisen.push(parca('', o.onceki.priceMinor, o.yeni.m));
+  } else {
+    if (o.yeni.m !== o.onceki.priceMinor) degisen.push(parca('M ', o.onceki.priceMinor, o.yeni.m));
+    if (o.yeni.l != null && o.yeni.l !== (o.onceki.priceMinorL ?? 0)) degisen.push(parca('L ', o.onceki.priceMinorL || null, o.yeni.l));
+  }
+  return `${o.sube} · ${o.ad}: ${degisen.length ? degisen.join(', ') : 'değişiklik yok'} · ${o.gecerlilik}`;
+}
+
+export const KASA_KAPALI_METNI = 'Kasa kapalı: açılınca uygulanır';
+/** Panel yolunun (site ya da panel işareti) olağan süresi: işaret 20 sn'de bir sorulur, iki çekim arası en az 60 sn */
+export const PANEL_GECIS_SURESI = 'genelde 1 dk içinde';
+/** Uzaktan komutunun süresi: hızlı soruyu bilen kasa (K1) ve bilmeyen eski kasa */
+export const KOMUT_GECIS_HIZLI = 'genelde 30 sn içinde';
+export const KOMUT_GECIS_ESKI = '1–5 dk içinde';
+/** Kaydedilen fiyat bu kadar sürede kasaya geçmediyse (kasa açıkken) satır "Kasa henüz almadı" der */
+export const GECIS_GECIKME_MS = 2 * 60_000;
+/** Eski kasada komut 5 dakikalık nabızla gider: gecikme sözü bundan sonra */
+export const GECIS_GECIKME_ESKI_MS = 6 * 60_000;
+/** Kayıttan sonra açılış verisi bu sürede 15 sn'de bir yeniden sorulur (kanıt gelene dek) */
+export const GECIS_IZLEME_MS = 3 * 60_000;
+export const GECIS_YOKLAMA_MS = 15_000;
+
+export interface GecisDurumu {
+  tur: 'geciyor' | 'gecti' | 'almadi' | 'kapali' | 'reddedildi';
+  metin: string;
+}
+
+/** İstanbul saatiyle "21:04:37" */
+export function saatMetni(t: number): string {
+  const d = new Date(t + 3 * 3_600_000);
+  return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((x) => String(x).padStart(2, '0')).join(':');
+}
+
+/**
+ * Kaydedilen fiyatın kasaya geçişi (tasarım §3 "Proof it reached the kasa"; K1). `yol`: `panel` (panel yazımı: kasa menü
+ * işaretiyle alır) ya da `komut` (kasada açılmış ürün: `urun.duzenle` Uzaktan komutuyla). `gecti`: kasanın yeni fiyatı
+ * açılış verisinde görüldüğü (ya da komutun uygulandığı) an. Kasa kapalıysa (çevrimdışı ya da günü kapalı) "açılınca
+ * uygulanır"; açıkken gecikme süresini aşınca kasada yapılacak iş söylenir. `hizli`: kasa Uzaktan'ın hızlı sorusunu biliyor
+ */
+export function gecisDurumu(o: { yol: 'panel' | 'komut'; kaydedildi: number; gecti: number | null; kasaAcik: boolean; now: number; hizli?: boolean; ret?: string | null }): GecisDurumu {
+  if (o.ret != null) return { tur: 'reddedildi', metin: `Kasa reddetti${o.ret ? `: ${o.ret}` : ''}` };
+  if (o.gecti != null) return { tur: 'gecti', metin: `Kasaya geçti ${saatMetni(o.gecti)}` };
+  if (!o.kasaAcik) return { tur: 'kapali', metin: KASA_KAPALI_METNI };
+  const sure = o.yol === 'panel' ? PANEL_GECIS_SURESI : o.hizli ? KOMUT_GECIS_HIZLI : KOMUT_GECIS_ESKI;
+  const esik = o.yol === 'komut' && !o.hizli ? GECIS_GECIKME_ESKI_MS : GECIS_GECIKME_MS;
+  if (o.now - o.kaydedildi > esik) {
+    return { tur: 'almadi', metin: o.yol === 'panel' ? 'Kasa henüz almadı: kasada Menüyü yenile’ye basın' : 'Kasa henüz almadı: kasanın internetine bakın, bağlanınca uygulanır' };
+  }
+  return { tur: 'geciyor', metin: `Kasaya geçiyor (${sure})` };
+}
+
+/**
+ * Türkçe bulunma eki kesme işaretiyle: "Marina’da", "Köşk’te", "Kadıköy’de". Şube adı kullanıcıdan gelir; son ünlüye ve
+ * son sese göre (sert ünsüzden sonra t). Ünlü yoksa "da"
+ */
+export function bulunmaEki(ad: string): string {
+  const s = ad.trim();
+  const kucuk = s.toLocaleLowerCase('tr-TR');
+  const unluler = [...kucuk].filter((c) => 'aıoueiöü'.includes(c));
+  const son = unluler.at(-1);
+  const ince = !!son && 'eiöü'.includes(son);
+  const sert = 'çfhkpsşt'.includes(kucuk.at(-1) ?? '');
+  return `${s}’${sert ? 't' : 'd'}${ince ? 'e' : 'a'}`;
 }
