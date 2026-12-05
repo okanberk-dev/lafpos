@@ -229,7 +229,9 @@ export interface MenuPanel {
  * Yerel ikizler (MARINA-İKİZ; shared/menu-ikiz.ts, docs/03-ENTEGRASYON.md §4h): `dene` kuru çalıştırma (hiçbir şey
  * yazılmaz, liste Uzaktan'da), `uygula` yerel kopyayı gizler, siteli kopyayı gösterir (yalnız gün kapalıyken, kuru
  * çalıştırmanın listesiyle ve adlı yedekten sonra), `geri` bütün uygulamayı geri alır. Sahip ve yönetici; yalnız kasa
- * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez
+ * bağlıyken, 30 dakikalık ömürle. Bu işten önceki kasa türü bildirmez: Uzaktan kartı göstermez, bulut göndermez.
+ * `uygula` (0.33.1) yalnız notsuz kesin satırları yazar ve yalnız bunu özetinde bildiren kasaya gider
+ * (`IkizOzeti.elleNotsuz`; yoksa bulut 409 `kasa_eski`)
  */
 export interface MenuIkiz {
   /**
@@ -244,7 +246,12 @@ export interface MenuIkiz {
    * denetlenmez; onayda zorunlu
    */
   iz?: string;
-  /** Onayda: kendiliğinden uygulanacak satırların yerel ürün kimlikleri (shared/menu-ikiz.ts `otoSecimi`'nden) */
+  /**
+   * Onayda: kendiliğinden uygulanacak satırların yerel ürün kimlikleri (shared/menu-ikiz.ts `otoSecimi`'nden). Elle
+   * uygulamada (0.33.1, yalnız ekleme; bulut ister): onay penceresinde görülen notsuz kesin satırlar (`elleSecimi`);
+   * kasa yalnız bunların o an hâlâ notsuz kesin olanlarını yazar, komutta olmayan satıra dokunmaz. Eski kasa alanı
+   * bilmez (doğrulaması alanı düşürür, imza tutmaz, uygulanmaz); bulut ona elle uygulama zaten göndermez
+   */
   secilen?: string[];
   /** Onayda: sahibin hariç tuttuğu satırların adları (gösterim ve kasada ek denetim) */
   haric?: string[];
@@ -565,6 +572,22 @@ export const KUYRUK_EN_COK = 50;
 export const SAATLIK_EN_COK = 120;
 /** Panelin gösterdiği geçmiş */
 export const GECMIS_EN_COK = 100;
+/** Kasanın bildirdiği sonuç iletisinin bulutta saklanan en uzun hâli (karakter); uzun ileti kasada kısaltılır */
+export const SONUC_MESAJ_EN_COK = 300;
+
+/**
+ * Sonuç iletisini `en` karaktere sığdırır: sığmazsa son "; " ya da boşlukta kesilir, sonuna "…" gelir (bulutun kesimi
+ * sözcük ortasına düşmesin). İletinin önemli kısmı başta olmalı
+ */
+export function sonucMetniniKisalt(m: string, en = SONUC_MESAJ_EN_COK): string {
+  const t = m.trim();
+  if (t.length <= en) return t;
+  const kes = t.slice(0, en - 1);
+  const sinir = Math.max(kes.lastIndexOf('; '), kes.lastIndexOf('. '));
+  const bosluk = kes.lastIndexOf(' ');
+  const son = sinir > en / 2 ? sinir : bosluk > en / 2 ? bosluk : kes.length;
+  return `${kes.slice(0, son).trimEnd()}…`;
+}
 /** Komut aldıktan sonra kasa nabzı bu süre boyunca dakikada bir atar (art arda değişiklikler beklemesin) */
 export const HIZLI_NABIZ_MS = 60_000;
 export const HIZLI_SURE_MS = 10 * 60_000;
@@ -813,6 +836,15 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
         const haric = ((veri.haric as string[] | undefined) ?? []).map((h) => tekSatir(h, 80)).filter(Boolean);
         return { ok: true, tur: t, veri: { islem: 'oto', iz: veri.iz, secilen: [...new Set(secilen as string[])], haric } };
       }
+      if (veri.islem === 'uygula' && veri.secilen !== undefined) {
+        // Elle uygulamada (0.33.1): kişinin onay penceresinde gördüğü notsuz kesin satırların yerel ürün kimlikleri. Kasa
+        // yalnız bunların o an hâlâ notsuz kesin olanlarını yazar; yoksa (eski bulut) canlı listenin notsuz kesin satırları
+        const secilen = veri.secilen;
+        if (!Array.isArray(secilen) || !secilen.length || secilen.length > OTO_SATIR_EN_COK || !secilen.every((id) => typeof id === 'string' && URUN_KIMLIGI_RE.test(id))) {
+          return { ok: false, hata: 'Uygulanacak satırlar anlaşılamadı' };
+        }
+        return { ok: true, tur: t, veri: { islem: 'uygula', ...(typeof veri.iz === 'string' ? { iz: veri.iz } : {}), secilen: [...new Set(secilen as string[])] } };
+      }
       return { ok: true, tur: t, veri: { islem: veri.islem, ...(veri.islem === 'uygula' && typeof veri.iz === 'string' ? { iz: veri.iz } : {}) } };
     }
   }
@@ -1004,7 +1036,11 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
         return `Yerel ikizler: gün kapalıyken kendiliğinden uygula (${v.secilen?.length ?? 0} satır${haric.length ? `; hariç: ${haric.slice(0, 3).join(', ')}${haric.length > 3 ? ` ve ${haric.length - 3} satır` : ''}` : ''})`;
       }
       if (islem === 'oto-iptal') return 'Yerel ikizler: kendiliğinden uygulama onayını geri çek';
-      return islem === 'uygula' ? 'Yerel ikizler: uygula (yerel kopya gizlenir, siteli görünür)' : islem === 'geri' ? 'Yerel ikizler: geri al' : 'Yerel ikizler: kuru çalıştır (liste)';
+      if (islem === 'uygula') {
+        const n = (veri as MenuIkiz).secilen?.length;
+        return `Yerel ikizler: uygula (${n ? `${n} satır; ` : ''}yerel kopya gizlenir, siteli görünür)`;
+      }
+      return islem === 'geri' ? 'Yerel ikizler: geri al' : 'Yerel ikizler: kuru çalıştır (liste)';
     }
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;

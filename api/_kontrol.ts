@@ -56,6 +56,7 @@ import {
   ozetAdi,
   sahipNedeni,
   type SonucDurumu,
+  SONUC_MESAJ_EN_COK,
   type UyeRolu,
   uyeYapabilir,
   type UzaktanUye,
@@ -65,7 +66,7 @@ import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
-import { ikizOzetiTemiz } from '../shared/menu-ikiz.js';
+import { IKIZ_ELLE_KASA_ESKI, ikizOnayNedeni, ikizOzetiTemiz } from '../shared/menu-ikiz.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
 import { FIYAT_SAATLIK_EN_COK, type FiyatYaniti, fiyatIstegiDogrula, type KontrolMenuYaniti, panelKalemiOku, panelOkumasi, temizMetin, etkilenenSubeler } from '../shared/panel-fiyat.js';
 import { menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
@@ -564,6 +565,24 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const ikizIstek = d.veri as MenuIkiz;
       if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez). Eski kasada da:
+      // bu kapı yetenek kapısından önce; metin onayı geri çekmeyi önermez, kasa eskiyse onu da söyler
+      const kasaEski = durum.ikiz?.elleNotsuz !== true;
+      if (ikizIstek.islem === 'uygula' && durum.ikiz?.oto?.onay) return fail(409, ikizOnayNedeni(kasaEski), 'oto_bekliyor');
+      // Onay kuyrukta, kasaya gidiyorsa da: kasa onu alıp yeni özetini bildirene dek (bir nabız) özette görünmez. Kuyruk
+      // eskiden yeniye işlenir; eski kasa önce onayı kaydeder, sonra elle uygulamada onayı düşürüp bütün satırları yazardı
+      if (ikizIstek.islem === 'uygula' && (await kuyruk(deps.redis, id)).some((k) => k.tur === 'menu.ikiz' && (k.veri as MenuIkiz).islem === 'oto')) {
+        return fail(409, `Onay kasaya gidiyor. ${ikizOnayNedeni(kasaEski)}`, 'oto_bekliyor');
+      }
+      // Elle uygulama yalnız notsuz kesin satırları yazdığını bildiren kasaya (0.33.1, `ikiz.elleNotsuz`): eski kasa dikkat
+      // notlu, elle eşlenen, kaldırma ve temizlik satırlarını da yazardı, Uzaktan'ın sözü tutmazdı. Kuyruğa girmez
+      if (ikizIstek.islem === 'uygula' && kasaEski) return fail(409, IKIZ_ELLE_KASA_ESKI, 'kasa_eski');
+      // Elle uygulama onay penceresinde görülen satırlarla gider (`secilen`): kasa yalnız onların o an hâlâ notsuz kesin
+      // olanlarını yazar. Alanı bilmeyen (0.33.1'den eski) kasanın doğrulaması onu düşürür, imza tutmaz, uygulanmaz: özet
+      // sürüm geri alındıktan sonra bir nabız eski kalsa da eski kasa elle uygulamayı yazamaz
+      if (ikizIstek.islem === 'uygula' && !ikizIstek.secilen?.length) {
+        return fail(400, 'Uygulanacak satırlar gelmedi: sayfayı yenileyip listeye yeniden bakın', 'bad_body');
+      }
       // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
       if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden uygulayın', 'plan_changed');
@@ -949,7 +968,7 @@ function sonuclariOku(v: unknown, now: number): KomutSonucu[] {
     const at = Number.isInteger(s.at) && (s.at as number) > 0 && (s.at as number) <= now + SAAT_PAYI_MS ? (s.at as number) : now;
     // Kasanın kendi adlarıyla özeti (yeni kasa): tek satır, kısa
     const ozet = typeof s.ozet === 'string' ? s.ozet.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) : '';
-    out.push({ id: s.id, durum, mesaj: typeof s.mesaj === 'string' ? s.mesaj.trim().slice(0, 300) : '', at, ...(ozet ? { ozet } : {}) });
+    out.push({ id: s.id, durum, mesaj: typeof s.mesaj === 'string' ? s.mesaj.trim().slice(0, SONUC_MESAJ_EN_COK) : '', at, ...(ozet ? { ozet } : {}) });
   }
   return out;
 }
@@ -1017,7 +1036,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.33.0';
+export const DEMO_SURUM = '0.33.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

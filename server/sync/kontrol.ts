@@ -48,6 +48,8 @@ import {
   type MenuIkiz,
   type MenuPanel,
   KONTROL_DURUM_EN_COK,
+  SONUC_MESAJ_EN_COK,
+  sonucMetniniKisalt,
 } from '@shared/kontrol';
 import { IKIZ_OZET_EN_COK_BAYT, type IkizOzeti } from '@shared/menu-ikiz';
 import type { GecisKaydi, GecisRaporu } from '@shared/panel-menu';
@@ -96,7 +98,8 @@ const ISLENEN_EN_COK = 500;
 /** Bildirilmeyi bekleyen en çok sonuç (internet yokken birikir) ve bir nabızda giden en çok sonuç (nabız gövdesi küçük kalsın) */
 const SONUC_EN_COK = 200;
 const NABIZ_SONUC_EN_COK = 20;
-const MESAJ_EN_COK = 200;
+/** Sonuç iletisi bulutun sakladığı boyda (`SONUC_MESAJ_EN_COK`); uzunu sözcük sınırında kısaltılır, önemli kısım başta */
+const MESAJ_EN_COK = SONUC_MESAJ_EN_COK;
 const SAAT_MS = 3_600_000;
 
 interface Anahtar {
@@ -597,7 +600,7 @@ async function ic<T>(kim: string, rol: 'sahip' | 'yonetici', method: string, yol
 function temizle(mesaj: string, pin: string | null): string {
   let m = mesaj.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   if (pin) m = m.split(pin).join('••••');
-  return m.slice(0, MESAJ_EN_COK) || 'Reddedildi';
+  return sonucMetniniKisalt(m, MESAJ_EN_COK) || 'Reddedildi';
 }
 
 /** Listeden düşmüş komutların alt sınırı: bundan eski ya da aynı anlı, listede olmayan komut tekrar sayılır */
@@ -625,7 +628,7 @@ function sonucYaz(sonuc: KomutSonucu) {
 
 /** Komutun son sonucu: işlenmiş listeye ve bildirilecekler listesine birlikte; özet kasanın kendi adlarıyla */
 function bitir(id: string, durum: SonucDurumu, mesaj: string, at: number, komutAt: number, ozet: string) {
-  const m = mesaj.slice(0, MESAJ_EN_COK);
+  const m = sonucMetniniKisalt(mesaj, MESAJ_EN_COK);
   tx(() => {
     islenenYaz({ id, durum, mesaj: m, at, komutAt, ozet });
     sonucYaz({ id, durum, mesaj: m, at, ozet });
