@@ -12,11 +12,13 @@ Son güncelleme: 5 Aralık 2026.
 
 ## 0. Şu anki durum (5 Aralık 2026)
 
-- **Main:** 0.33.2 (kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). 5 Aralık sabahı #291
-  (0.33.1, elle ikiz koruması) ve #292 (0.33.2, mal girişinde sayımla kapanmış dönem reddinin okunur metni) birleşti.
+- **Main ve kanal:** 0.33.3 (kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). 5 Aralık sabahı #291
+  (0.33.1, elle ikiz koruması), #292 (0.33.2, mal girişinde sayımla kapanmış dönem reddinin okunur metni) ve #293 (0.33.3,
+  "Kısmen ödendi" fuşya) birleşti. 0.33.3 Yönetim konsolundan iki şubeye ayrı ayrı istendi (Marina 10:36, Tuzla 10:39);
+  ikisi de 0.33.0'da, gün açıktı; gün kapanınca kurarlar, kurulum akşam ayrı ayrı okunur.
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** #293 (kasa küçükleri, §4 "Tasarımda küçük kalan"), #294 (hesap sözleşmesi yeni adla, §4 madde 2a).
+- **Açık PR'lar:** yok.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
@@ -36,11 +38,11 @@ Son güncelleme: 5 Aralık 2026.
   kapalı ve zararsız) → (3) §4'teki işler. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
 - **Canlıda bakılacak:** Marina İKİZ-OTO onayının (4 Aralık 13:2x, 27 satır, adı aynı ve notsuz) sonucu Uzaktan ›
   Marina › Kasa › Yerel ikizler'de okunacak (4 Aralık gecesi Uzaktan oturumu kapalıydı, okunamadı). Onay beklerken elle
-  "Uygula"ya basılmaz. Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet
-  `KALANLAR.md` §4.1.
+  "Uygula"ya basılmaz. Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk) 4 Aralık akşamı
+  geçti; GEÇİŞ Marina'nın öbür ölçütleri lafmaliyet `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
 - **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
   LOGO-KART); işletme logosu taslağının onayı (§4).
-- **Eşik (sahip, 4 Aralık 2026):** 5 saatlik ya da haftalık sayaç %90'da her şey main'e: yeşil ve incelenmiş PR'lar
+- **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
   Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
 - **Menü kipi ve sürüm:** menüsü panelden gelen (kip `karma` ya da `panel`) kasada eski sürüme inmeden önce "Menüyü yine
@@ -94,7 +96,7 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 - **Basılı gün sonu rehberi** (`~/Downloads/Gun-Sonu-Rehberi.html`): adımları kasadaki `DAY_CLOSE_STEPS`
   (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
   kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.
-- **Vercel ve Upstash kullanımı:** ekip ücretli planda (21 Kasım faturası günde ~0,4 $, AsilPOS'un payı çok küçük); kafeler
+- **Vercel ve Upstash kullanımı:** ekip Vercel'in Pro planında (5 Aralık 2026'da faturalama kaydından okundu); kafeler
   bağlandıktan bir ay sonra Vercel › Usage ve Upstash › Usage bir kez bakılır. Upstash'te tek uzaktan ekran gün boyu
   açıkken ekran ve kasanın itmesi günde ~5 bin komut (`docs/07-UZAKTAN-ERISIM.md` §4 "Upstash bütçesi"); Merkez nabzı ve
   rapor itmesi bunun üstüne.
@@ -254,16 +256,16 @@ PAVO_SERIAL=<cihazın seri numarası>
   (DS-3).
 - **Kasanın açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan beri AsilPOS; kasa ile Uzaktan aynı
   `index.html`'i paylaşır, Uzaktan derleme bayrağıyla ayrılır).
-- **Tasarımda küçük kalan:** "Kısmen ödendi" tonu: PR açık (0.33.3), #293.
+- **Belgede doğrulanmamış küçükler:** Uzaktan adresinin sabiti `ALAN_ADI` mı `VERCEL_ALANI` mı (`docs/07-UZAKTAN-ERISIM.md`
+  farklı gösteriyor); eski A4 "açılış verisinde `branchId`" doğrulanmadı; K7'nin kalanı yukarıda (panel tarafında denetim
+  lafmaliyet `KALANLAR.md` §4'te).
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i
    değiştirir. Çalışan toplu dosyayı değiştirmek güvenli değil (cmd.exe dosyayı satır satır okur). 21 Kasım'daki Node
    değişimi yeniden denemesi yeni kurulumlarda var; eski kurulumda değişim ertelenirse bir sonraki açılışta tamamlanır.
    Ad değişikliğinde (26 Kasım 2026) de baytları değişmedi: kurulu kasadakinden farklı olsaydı her açılışta "Kurulumu
    yenileyin" uyarısı çıkardı (`tests/asilpos-adi.test.ts` özeti sabitler).
-2. **Ad değişikliğinin kalanları (ladmin ile birlikte):** (a) `docs/hesap-sozlesmesi.md` ladmin'deki kopyasıyla bayt
-   bayt aynı kaldığı için eski adla duruyor; iki kopya aynı PR serisinde birlikte yeniden adlandırılır, iki depodaki
-   SHA-256 sabiti birlikte değişir. Durum: PR açık (#294; eş panel PR'ı #389). (c) Ayarlar dosyasına yazım eski adla
+2. **Ad değişikliğinin kalanı (ladmin ile birlikte):** Ayarlar dosyasına yazım eski adla
    (`shared/pos-env.ts` `yazilacakEnvAdi`); bütün kasalar bu sürümü geçince ve eski sürüme dönüş gerekmeyince yeni ada
    geçer.
 3. **Tasarım turu:** dil AsilPOS Keel'e geçti (`DESIGN.md` §0); yeni ekran ve değişiklikler `asilpos-design` kontrol
