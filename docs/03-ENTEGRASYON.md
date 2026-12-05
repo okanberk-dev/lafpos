@@ -1739,7 +1739,10 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
 - **Kuyruk ve tekrar:** giriş önce giden kutusuna (`outbox`, hedef `lafmaliyet-stok`) yazılır, sonra hemen gönderilir.
   Ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk) kendiliğinden yeniden denenir (dakikalık iş ve internet
   dönüşü); 429 `Retry-After` kadar; 401, 404, 409 `wrong_branch` ve 503 `not_configured` saatte bir. 400 ve 413
-  kalıcıdır (ekranda "Gönderilemedi" ve nedeni; `gun` reddi: girişi panelden yapın). Her deneme aynı `anahtar`ı taşır;
+  kalıcıdır (ekranda "Gönderilemedi" ve nedeni; `gun` reddi: girişi panelden yapın; `donem` reddi (panel, mühürlü stok
+  dönemi): giriş günü sayımla kapatılmış dönemde, sayımdan önce gelen mal sayımda zaten var, yeniden girilmez; mal
+  sayımdan sonra geldiyse panelde bugünün tarihiyle girilir, kasa tarih seçtirmediği için; `malzeme`/`kalemler…` ve
+  `birim`: liste yenilenip yeniden girilir; bilinmeyen alan: "girişi kabul etmedi (alan: …)"). Her deneme aynı `anahtar`ı taşır;
   panel tekrarı her denetimden önce yanıtlar (`tekrar: true`), yanıtı yolda kalan giriş ikinci kez yazılmaz. Anahtarı
   arayüz form açılınca üretir (`crypto.getRandomValues`; yerel ağdaki http sayfasında da çalışır): aynı formun ikinci
   basışı kasada da yeni kayıt açmaz. "Şimdi dene" bekleyenleri hemen gönderir.
