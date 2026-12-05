@@ -8,10 +8,10 @@ import { type Harness, PINS, startApp } from './harness';
 import { REDIS_ONEKI } from '@shared/eski-adlar';
 
 /**
- * "Geçişi tamamla" ve "Denemeyi bitir"in sildiği günler AsilPOS Uzaktan'dan da kalkar (KALANLAR §4.5): kasa silinen
- * tarihleri silmeyle aynı işlemde yazar (`cloud.reports.silinen`), sıradaki canlı bakışta o tarihlere boş gün (`n: 0`,
- * ek verisiz) iter; bulut eski deneme raporunun ve ek verisinin üstüne yazar, Uzaktan o günü listeye ve toplamlara
- * katmaz. API değişmez. Gerçek AsilPOS günü kalan ya da geçmiş ciro (ModPOS) günü olan tarih boşaltılmaz. Gidemeyen
+ * "Geçişi tamamla" ve "Denemeyi bitir"in sildiği günler AsilPOS Uzaktan'dan da kalkar (KALANLAR §1 "Denemeyi bitir"):
+ * kasa silinen tarihleri silmeyle aynı işlemde yazar (`cloud.reports.silinen`), sıradaki canlı bakışta o tarihlere boş
+ * gün (`n: 0`, ek verisiz) iter; bulut eski deneme raporunun ve ek verisinin üstüne yazar, Uzaktan o günü listeye ve
+ * toplamlara katmaz. API değişmez. Gerçek AsilPOS günü kalan ya da geçmiş ciro (ModPOS) günü olan tarih boşaltılmaz. Gidemeyen
  * tarih listede kalır, "Raporları yeniden gönder" listeyi silmez. Daha önce gönderilmiş ama kasada artık hiçbir şeyi
  * olmayan tarih (eski sürümde yapılmış geçiş) tarama ona gelince boşaltılır.
  */

@@ -1,6 +1,8 @@
 # Kalan işler (devir notu)
 
 Bitmiş işlerin anlatısı ve eski sürüm dökümleri `a8b4c5f` commit'indeki sürümde: `git show a8b4c5f:docs/KALANLAR.md`.
+Komut ve yollardaki `<SABİT>` yer tutucusu `shared/eski-adlar.ts`'teki o sabitin değeriyle doldurulur (eski ad belgede
+yazılmaz).
 
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
@@ -10,9 +12,10 @@ Son güncelleme: 5 Aralık 2026.
 
 ## 0. Şu anki durum (5 Aralık 2026)
 
-- **Main:** 0.33.2. 5 Aralık sabahı #291 (0.33.1, elle ikiz koruması) ve #292 (0.33.2, mal girişinde sayımla kapanmış
-  dönem reddinin okunur metni) birleşti. İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün
-  kapalıyken (gün sonunda hemen) kendisi kurar. Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
+- **Main:** 0.33.2 (kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). 5 Aralık sabahı #291
+  (0.33.1, elle ikiz koruması) ve #292 (0.33.2, mal girişinde sayımla kapanmış dönem reddinin okunur metni) birleşti.
+  İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
+  Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Açık PR'lar:** #293 (kasa küçükleri, §4 "Tasarımda küçük kalan"), #294 (hesap sözleşmesi yeni adla, §4 madde 2a).
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
@@ -33,7 +36,8 @@ Son güncelleme: 5 Aralık 2026.
   kapalı ve zararsız) → (3) §4'teki işler. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
 - **Canlıda bakılacak:** Marina İKİZ-OTO onayının (4 Aralık 13:2x, 27 satır, adı aynı ve notsuz) sonucu Uzaktan ›
   Marina › Kasa › Yerel ikizler'de okunacak (4 Aralık gecesi Uzaktan oturumu kapalıydı, okunamadı). Onay beklerken elle
-  "Uygula"ya basılmaz.
+  "Uygula"ya basılmaz. Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk); ayrıntı lafmaliyet
+  `KALANLAR.md` §4.1.
 - **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
   LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026):** 5 saatlik ya da haftalık sayaç %90'da her şey main'e: yeşil ve incelenmiş PR'lar
@@ -142,10 +146,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   açılıp kurulum penceresi kapanmalı (CI yalnız sessiz kipi dener). Kurulum dosyası iki kez art arda açılırsa ikincisi
   "başka bir AsilPOS kurulumu sürüyor" demeli.
 - **Siteden kurulum çalışan kasada:** `AsilPOS-Kur.cmd` sonda "kuruldu ve çalışıyor" yazıp pencere 10 sn'de
-  kendiliğinden kapanmalı.
-- **Denemeyi bitir:** gün sonu, sonra Yönetim › Ayarlar ve yedek › Denemeyi bitir; yedeğin kasanın yedek klasörüne
-  (`docs/05-KASA-BILGISAYARI.md`) yazıldığı ve kapanan hesapların Personel'den yeni PIN'le açıldığı görülür. Silinen
-  deneme günleri AsilPOS Uzaktan › Raporlar'dan da birkaç dakikada kalkmalı.
+  kendiliğinden kapanmalı. Türkçe Windows'ta görev sorgusunun neden yanıldığı (konsolun UTF-8'i mi) yalnız orada görülür:
+  komut isteminde `chcp 65001`, sonra `schtasks /Query /TN "<SUNUCU_GOREVI>"` ve `echo %errorlevel%` (0 değilse tahmin
+  doğru; kurucu artık bu sonuca dayanmıyor).
+- **Denemeyi bitir:** gün sonu, sonra Yönetim › Ayarlar ve yedek › Denemeyi bitir; yedeğin
+  `C:\ProgramData\<KURULUM_KLASORU>\backups`'a yazıldığı ve kapanan hesapların Personel'den yeni PIN'le açıldığı
+  görülür. Silinen deneme günleri AsilPOS Uzaktan › Raporlar'dan da birkaç dakikada kalkmalı.
 - **İnternet:** kafede interneti kesip bir gün sonu; üst çubukta "İnternet yok · 1 kayıt bekliyor", internet gelince
   "Bekleyenler gönderildi" ve panelde gün bir kez.
 - **Uzaktan raporlar:** kafe bağlanınca tarama yaklaşık bir saatte 400 günü iter; Raporlar › Ciro "Geçen ay"
@@ -166,7 +172,7 @@ Kafedeki bağlantı satırları (Yönetim › Bağlantı bilgileri'ne yapıştı
 ```
 LAFMALIYET_URL=https://ladmin.laffogato.net
 LAFMALIYET_SYNC_SECRET=...
-ASILPOS_CLOUD_URL=<AsilPOS Uzaktan'ın adresi>
+ASILPOS_CLOUD_URL=https://<ALAN_ADI>
 ASILPOS_CLOUD_SECRET=...
 LAFFOGATO_URL=https://laffogato.net        (deneme bittikten sonra)
 LAFFOGATO_SYNC_SECRET=...                  (deneme bittikten sonra)
@@ -221,9 +227,10 @@ PAVO_SERIAL=<cihazın seri numarası>
   (Uzaktan'da fiyat), K8 (kaldırılan ürün, "Menüyü yenile") ve GEÇ-OTO bitti.
   Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına yönlendirmesi (`/panel/urunler?kalem=` ve
   `?site=`; panelin işi, A3); (b) K3'ün panel tarafı: panelin işaret taşıyıcıları (P4: yazımdan sonra siteye
-  `POST /api/panel/menu/mark`, Uzaktan'a `POST /api/uzaktan/menu-isareti`) ve Vercel'in iki projesinde aynı değerle
-  `ASILPOS_UZAKTAN_PANEL_SECRET` (sahipte / ana oturumda; en az 32 karakter, kasa anahtarlarından farklı; girilmezse
-  tetik B kapalı kalır, A ve bağlantı sorusu sürer); (c) **K6:** görsel (`image`, `imageBase` okunmuyor); (d) **K7:**
+  `POST /api/panel/menu/mark`, Uzaktan'a `POST /api/uzaktan/menu-isareti`) ve Vercel'in iki
+  projesinde (`<VERCEL_PROJESI>` ve Asil yönetim paneli) aynı değerle `ASILPOS_UZAKTAN_PANEL_SECRET` (sahipte / ana
+  oturumda; en az 32 karakter, kasa anahtarlarından farklı, okunabilir türde, "sensitive" değil; girilmezse tetik B
+  kapalı kalır, A ve bağlantı sorusu sürer); (c) **K6:** görsel (`image`, `imageBase` okunmuyor); (d) **K7:**
   kasadaki ürün değişikliğinin panele bildirilmesi (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün
   sonunda `urunId`: panelden gelen, siteye bağlı olmayan ürün gün sonunda adıyla gider; panelde aynı adda başka bir satır
   varsa eşleşme elle yapılır. Durum: 0.18.0 (POS-KİMLİK kasa payı: gün sonu satırları panel ürününün satış kalemi
@@ -260,7 +267,8 @@ PAVO_SERIAL=<cihazın seri numarası>
    (`shared/pos-env.ts` `yazilacakEnvAdi`); bütün kasalar bu sürümü geçince ve eski sürüme dönüş gerekmeyince yeni ada
    geçer.
 3. **Tasarım turu:** dil AsilPOS Keel'e geçti (`DESIGN.md` §0); yeni ekran ve değişiklikler `asilpos-design` kontrol
-   listesine uyar. Sırada ekran ekran ince ayar: adisyon ürün karoları, yönetim formları, raporların grafikleri.
+   listesine uyar. Ekran ekran ince ayar (adisyon ürün karoları, yönetim formları, raporların grafikleri) somut kusur
+   ya da ölçü yazılı olmadığı için yapılmadı: sahip somut bir kusur gösterirse yapılır.
 4. **Merkez için iki aşamalı giriş (TOTP), tasarım notu (27 Kasım 2026; yapılmadı):** isteğe bağlı, üye başına, varsayılan
    kapalı. Bulut tarafı küçük ve tek yerde (`api/uzaktan.ts` üye girişi): üye kaydına (`UyeKaydi`) isteğe bağlı `t`
    (TOTP sırrı, `ASILPOS_CLOUD_SECRET`'ten türeyen anahtarla AES-GCM şifreli: Redis tek başına sızarsa sır açılmaz).
