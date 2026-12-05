@@ -227,24 +227,17 @@ PAVO_SERIAL=<cihazın seri numarası>
   K1, K2 (`karma` kipi), K3 (tetik A ve B), K4
   (panele geçiş: kuru çalıştırma raporu, yeniden etiketleme, yedek ve geri dönüş; `docs/03-ENTEGRASYON.md` §4f), K5
   (Uzaktan'da fiyat), K8 (kaldırılan ürün, "Menüyü yenile") ve GEÇ-OTO bitti.
-  Kalanlar: (a) panelin "Asil yönetim panelinde aç" bağlantısını ürün kartına yönlendirmesi (`/panel/urunler?kalem=` ve
-  `?site=`; panelin işi, A3); (b) K3'ün panel tarafı: panelin işaret taşıyıcıları (P4: yazımdan sonra siteye
+  Kalanlar: (a) A3 "Asil yönetim panelinde aç" ürün kartına: panelde yapıldı ✓, 5 Ara; (b) K3'ün panel tarafı: panelin işaret taşıyıcıları (P4: yazımdan sonra siteye
   `POST /api/panel/menu/mark`, Uzaktan'a `POST /api/uzaktan/menu-isareti`) ve Vercel'in iki
   projesinde (`<VERCEL_PROJESI>` ve Asil yönetim paneli) aynı değerle `ASILPOS_UZAKTAN_PANEL_SECRET` (sahipte / ana
   oturumda; en az 32 karakter, kasa anahtarlarından farklı, okunabilir türde, "sensitive" değil; girilmezse tetik B
-  kapalı kalır, A ve bağlantı sorusu sürer); (c) **K6:** görsel (`image`, `imageBase` okunmuyor); (d) **K7:**
-  kasadaki ürün değişikliğinin panele bildirilmesi (bugün panelden gelen ürünün adı ve fiyatı kasada kapalı) ve gün
-  sonunda `urunId`: panelden gelen, siteye bağlı olmayan ürün gün sonunda adıyla gider; panelde aynı adda başka bir satır
-  varsa eşleşme elle yapılır. Durum: 0.18.0 (POS-KİMLİK kasa payı: gün sonu satırları panel ürününün satış kalemi
-  kimliğini taşır) ve 0.19.0 (#269: gün sonu kasada açılmış, panelde karşılığı olmayan ürünleri panele bildirir) bu
-  maddenin bir kısmını yaptı; geriye ne kaldığı denetlenmedi. Kasanın uyguladığı işaret panele yalnız bir sonraki menü isteğinde gider (ayrı istek
-  atılmaz). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
-- **Panelin bekleyen payları (panel işi, kasa hazır):** (a) Ş-E6: panel bağlantı yanıtına `ozellikler: { garson: boolean }`
-  ekleyene dek alan gelmez, masa çağrıları görünür kalır; (b) KASA-24S: `z.openingCorrection`'ın panelde (Kasa raporu
-  açılış notu) gösterimi, panel bugün alanı atar; (c) KT1: kasa gün sonunu gönderdiğinde Kasa raporunda Z fotoğrafının
-  eksik olduğu panelde görünüyor mu, bu depodan doğrulanamadı; görünmüyorsa panelde not; (d) TERİM-1: panel kasadaki
-  düğme adlarını tırnakta anıyorsa yeni adlara geçmeli ("Menüyü panelden almayı dene", "Menüyü tamamen panelden al",
-  "Menüyü yine siteden al").
+  kapalı kalır, A ve bağlantı sorusu sürer); (c) **K6:** görsel (`image`, `imageBase` okunmuyor); (d) **K7:** panel payı (gün sonu satış kalemi kimliği `saleItemId`+`slot`, kasada açılmış ürünlerin listesi)
+  panelde yapıldı ✓, 5 Ara; kanıt panel KALANLAR §4 6a–6f. Kasada kalan (ayrı, açık): **K7-kasa:** kasada ürün
+  değişikliğinin panele bildirilmesi; bugün panelden gelen ürünün adı ve fiyatı kasada kapalı, yerel ürünler her gün
+  sonunda listeyle gider; kasada düzenleme açılacaksa bildirim kasanın işi. Kasanın uyguladığı işaret panele yalnız
+  bir sonraki menü isteğinde gider (ayrı istek atılmaz). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
+- **Panelin bekleyen payları:** panelde yapıldı ✓, 5 Ara; kanıt panel KALANLAR §4 6a–6f (Ş-E6 `ozellikler.garson`,
+  KASA-24S `openingCorrection`, KT1 Z fotoğrafı eksik notu, TERİM-1 düğme adları, A3 ürün kartı bağlantısı, K7 panel payı).
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
@@ -257,8 +250,7 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **Kasanın açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan beri AsilPOS; kasa ile Uzaktan aynı
   `index.html`'i paylaşır, Uzaktan derleme bayrağıyla ayrılır).
 - **Belgede doğrulanmamış küçükler:** Uzaktan adresinin sabiti `ALAN_ADI` mı `VERCEL_ALANI` mı (`docs/07-UZAKTAN-ERISIM.md`
-  farklı gösteriyor); eski A4 "açılış verisinde `branchId`" doğrulanmadı; K7'nin kalanı yukarıda (panel tarafında denetim
-  lafmaliyet `KALANLAR.md` §4'te).
+  farklı gösteriyor); eski A4 "açılış verisinde `branchId`" doğrulanmadı.
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i
    değiştirir. Çalışan toplu dosyayı değiştirmek güvenli değil (cmd.exe dosyayı satır satır okur). 21 Kasım'daki Node
