@@ -27,7 +27,7 @@ export function OnlineOrderBar({ order, act }: { order: OrderDTO; act: Act }) {
   };
   const readyLabel = order.extFulfillment === 'table' ? 'Masaya götürüldü' : order.extFulfillment === 'delivery' ? 'Kuryeye verildi' : 'Hazır';
   return (
-    // Online her ekranda mor (Siparişler'deki "Sitede ödendi" rozetiyle aynı); pembe masa planında "kısmen ödendi" demek.
+    // Online her ekranda mor (Siparişler'deki "Sitede ödendi" rozetiyle aynı); fuşya "kısmen ödendi" demek.
     // Kenar öteki durum şeritleri (hazır, gönderilmedi) gibi kendi çizgi belirteci
     <div className="border-b border-violet-line bg-violet-soft px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">

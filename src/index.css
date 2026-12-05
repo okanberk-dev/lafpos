@@ -83,6 +83,7 @@
  *             istendi, onay bekleyen platform siparişi); bağlantı yazısı koyu turuncu (--admin-primary-ink)
  *   yeşil     olumlu: hazır, ödendi, bağlı, artış;  sarı  uyarı ve gecikme;  pembe kırmızı  iptal, alarm, hata
  *   kobalt    durum: hazırlanıyor, bilgi;  mor  online (siteden gelen) sipariş;  pirinç  ödül
+ *   fuşya     kısmen ödendi (adisyonun kalan tutarı)
  * Kasa ekranları dokunmatik önce: her hedef en az 44 px; koyu tema gece kafesi ve bar ekranı için.
  */
 @theme {
@@ -245,6 +246,13 @@
   --admin-hue-violet-soft: #f1eaff;
   --admin-hue-green: #0f7a45;
   --admin-hue-green-soft: #e7f2ec;
+  /*
+   * Kısmen ödendi (adisyonun durum çipi, Siparişler'de "₺X kaldı", Patron ekranı): fuşya. Eskiden grup renginin gülüydü
+   * (#c8175d, ton 336°) ve tehlikenin pembe kırmızısına (348°) çok yakındı; fuşya (308°) tehlikeden de online moru
+   * (263°) da en az 35° uzak (tests/design-tokens.test.ts)
+   */
+  --admin-partial: #a3168f;
+  --admin-partial-soft: #fae6f6;
   /*
    * Grafik (pano): çizgi ve vurgulu sütun marka turuncusu (kartta 3.1:1, grafik nesnesi), öteki sütunlar gri bağlam (süs
    * tonu; değer ipucunda ve gizli tabloda), kıyas gri çizgi; turuncunun üstündeki yazı mürekkep
@@ -476,6 +484,9 @@ html[class~='dark'] {
   --admin-hue-violet-soft: #291f45;
   --admin-hue-green: #3ee08a;
   --admin-hue-green-soft: #142d23;
+  /* Kısmen ödendi gecede açık fuşya, koyu fuşya hap zemini (tehlikenin pembe kırmızısından ayrı) */
+  --admin-partial: #f08ae0;
+  --admin-partial-soft: #33162f;
   --admin-chart-line: #ff5a1f;
   --chart-soft: var(--k-chart-bar);
   --chart-on-accent: #0d1012;
@@ -655,6 +666,8 @@ html[class~='dark'] {
   --color-violet-ink: var(--admin-hue-violet);
   --color-violet-soft: var(--admin-hue-violet-soft);
   --color-violet-line: var(--admin-violet-line);
+  --color-partial-ink: var(--admin-partial);
+  --color-partial-soft: var(--admin-partial-soft);
   --color-stage: var(--admin-stage);
   --color-signal-ink: var(--admin-signal);
   --color-signal-soft: var(--admin-signal-soft);

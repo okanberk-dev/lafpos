@@ -81,6 +81,7 @@ describe('yönetim paneli (AsilPOS Sahne)', () => {
     ['hue-rose', 'hue-rose-soft'],
     ['hue-violet', 'hue-violet-soft'],
     ['hue-green', 'hue-green-soft'],
+    ['partial', 'partial-soft'],
   ] as const;
 
   for (const [name, get] of [

@@ -56,7 +56,7 @@ const hueGap = (a: string, b: string) => {
 /** Metnin durduğu her yüzey: zemin, sahne, kart, kart içi alan, kuyu, yüzen yüzey, rozet zeminleri değil */
 const SURFACES = ['admin-bg', 'admin-stage', 'admin-surface', 'admin-surface-2', 'admin-panel', 'surface-raised'];
 /** Yüzeyde okunan metin ve durum yazıları */
-const TEXTS = ['admin-text', 'admin-text-soft', 'admin-text-mute', 'admin-primary-ink', 'admin-danger-ink', 'admin-warning', 'admin-success', 'admin-info', 'admin-blue', 'admin-signal', 'admin-gold', 'admin-accent-ink', 'admin-bordo'];
+const TEXTS = ['admin-text', 'admin-text-soft', 'admin-text-mute', 'admin-primary-ink', 'admin-danger-ink', 'admin-warning', 'admin-success', 'admin-info', 'admin-blue', 'admin-signal', 'admin-gold', 'admin-accent-ink', 'admin-bordo', 'admin-partial'];
 /** Rozet ve etiketler: yazı kendi yumuşak zemininde, yumuşak zemin her yüzeyde */
 const BADGES: [string, string][] = [
   ['admin-primary-ink', 'admin-primary-soft'],
@@ -74,6 +74,7 @@ const BADGES: [string, string][] = [
   ['admin-hue-rose', 'admin-hue-rose-soft'],
   ['admin-hue-violet', 'admin-hue-violet-soft'],
   ['admin-hue-green', 'admin-hue-green-soft'],
+  ['admin-partial', 'admin-partial-soft'],
   ['menu-active-ink', 'menu-active-bg'],
 ];
 
@@ -206,6 +207,33 @@ describe('koyu tema: gece', () => {
     // Açık temada da aynı ayrım
     expect(hueGap(light['admin-danger']!, light['admin-primary']!), 'açıkta tehlike turuncudan ayrı').toBeGreaterThanOrEqual(20);
     expect(hueGap(light['admin-warning']!, light['admin-primary']!), 'açıkta uyarı turuncudan ayrı').toBeGreaterThanOrEqual(20);
+  });
+
+  it('kısmen ödendi fuşya: tehlikenin pembe kırmızısından, online morundan ve turuncudan ayrı ton (iki temada)', () => {
+    // Eskiden grup renginin gülüydü (#c8175d, 336°): tehlikeden (348°) yalnız 12° uzaktı, "kalan borç" hata gibi okunurdu
+    for (const [tema, t] of [
+      ['açık', (n: string) => light[n]!],
+      ['gece', get],
+    ] as const) {
+      const partial = t('admin-partial');
+      const h = hue(partial);
+      expect(h > 290 && h < 325, `${tema}: kısmen ödendi fuşya ${h.toFixed(0)}°`).toBe(true);
+      expect(hueGap(partial, t('admin-danger-ink')), `${tema}: tehlikeden ayrı`).toBeGreaterThanOrEqual(35);
+      expect(hueGap(partial, t('admin-hue-violet')), `${tema}: online morundan ayrı`).toBeGreaterThanOrEqual(35);
+      expect(hueGap(partial, t('admin-accent-ink')), `${tema}: online morunun yazısından ayrı`).toBeGreaterThanOrEqual(35);
+      expect(hueGap(partial, t('admin-primary')), `${tema}: turuncudan ayrı`).toBeGreaterThanOrEqual(35);
+      expect(hueGap(t('admin-partial-soft'), t('admin-danger-soft')), `${tema}: hap zemini tehlikenin zemininden ayrı`).toBeGreaterThanOrEqual(25);
+    }
+    // Açık temada da yazı her yüzeyde ve kendi zemininde okunur (gece SURFACES ve BADGES'te)
+    for (const s of ['admin-bg', 'admin-surface', 'admin-surface-2', 'admin-panel']) expect(contrast(light['admin-partial']!, light[s]!), `açık: kısmen ödendi / ${s}`).toBeGreaterThanOrEqual(4.5);
+    // Kısmen ödendi her ekranda bu tonda: adisyonun çipi (rozet tonu pink), Siparişler'in "₺X kaldı"sı, Patron ekranı
+    const misc = readFileSync(join(root, 'src/components/ui/misc.tsx'), 'utf8');
+    expect(misc).toContain("pink: 'bg-[var(--admin-partial-soft)] text-[var(--admin-partial)]'");
+    expect(misc).toContain("pink: 'bg-[var(--admin-partial)]'");
+    expect(readFileSync(join(root, 'src/pages/order/OrderPage.tsx'), 'utf8')).toContain("tone: 'pink' as const, label: 'Kısmen ödendi'");
+    expect(readFileSync(join(root, 'src/pages/OrdersPage.tsx'), 'utf8')).toMatch(/text-partial-ink">\{tl\(o\.total - o\.paid\)\} kaldı/);
+    expect(readFileSync(join(root, 'src/pages/patron/PatronPage.tsx'), 'utf8')).toContain("{ text: 'Kısmen ödendi', cls: 'text-partial-ink' }");
+    expect(css).toContain('--color-partial-ink: var(--admin-partial);');
   });
 
   it('tarayıcı çubuğu koyu zeminle aynı; müşteri ekranının gece paleti aynı gece', () => {

@@ -24,9 +24,10 @@ const tones: Record<Tone, string> = {
   green: 'bg-[var(--admin-success-soft)] text-[var(--admin-success)]',
   red: 'bg-[var(--admin-danger-soft)] text-[var(--admin-danger-ink)]',
   warn: 'bg-[var(--admin-warning-soft)] text-[var(--admin-warning)]',
-  pink: 'bg-[var(--admin-hue-rose-soft)] text-[var(--admin-hue-rose)]',
+  // pink: "kısmen ödendi"nin fuşyası (--admin-partial), tehlikenin pembe kırmızısından ayrı ton
+  pink: 'bg-[var(--admin-partial-soft)] text-[var(--admin-partial)]',
   blue: 'bg-[var(--admin-blue-soft)] text-[var(--admin-blue)]',
-  // Online (siteden gelen) sipariş her ekranda mor; pembe yalnız "kısmen ödendi"
+  // Online (siteden gelen) sipariş her ekranda mor; fuşya (pink) yalnız "kısmen ödendi"
   violet: 'bg-[var(--admin-hue-violet-soft)] text-[var(--admin-hue-violet)]',
   success: 'bg-[var(--admin-success-soft)] text-[var(--admin-success)]',
   danger: 'bg-[var(--admin-danger-soft)] text-[var(--admin-danger-ink)]',
@@ -40,7 +41,7 @@ const dots: Record<Tone, string> = {
   green: 'bg-[var(--admin-success)]',
   red: 'bg-[var(--admin-danger)]',
   warn: 'bg-[var(--admin-warning)]',
-  pink: 'bg-[var(--admin-hue-rose)]',
+  pink: 'bg-[var(--admin-partial)]',
   blue: 'bg-[var(--admin-blue)]',
   violet: 'bg-[var(--admin-hue-violet)]',
   success: 'bg-[var(--admin-success)]',

@@ -253,7 +253,7 @@ export default function OrdersPage() {
                   ) : (
                     <span className="tabular text-right font-semibold">
                       {tl(o.extPaid ? (o.extTotal ?? 0) : o.total)}
-                      {o.paid > 0 && o.paid < o.total && <span className="block text-xs font-medium text-[var(--admin-hue-rose)]">{tl(o.total - o.paid)} kaldı</span>}
+                      {o.paid > 0 && o.paid < o.total && <span className="block text-xs font-medium text-partial-ink">{tl(o.total - o.paid)} kaldı</span>}
                     </span>
                   )}
                 </button>
