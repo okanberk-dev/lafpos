@@ -187,6 +187,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     ayarlar: ayarOzeti(s as unknown as Record<string, unknown>),
     // UG1 (yalnız ekleme): uzaktan gün sonunda açık adisyonların iptali (`GunSonu.acik`)
     gunSonuIptal: true,
+    // K1 (yalnız ekleme): hızlı komut sorusu (sync/komut-sinyali.ts); Uzaktan beklenen süreyi buna göre yazar
+    hizliKomut: true,
   };
 }
 

@@ -546,6 +546,9 @@ describe('anahtarsız: Uzaktan\'ın mevcut uçları aynı', () => {
         const r = await call('GET', 'kontrol/durum', { token, headers: { 'x-laf-dukkan': KASA } });
         return { r, redis: log.filter((c) => !c.key.startsWith(`${REDIS_ONEKI}uye:`)).map((c) => `${c.cmd}:${c.key}`) };
       };
+      // K1: ilk açılış "Uzaktan yönetim açık" işaretini (10 dk) bir kez yazar; karşılaştırma işaret durduktan sonra
+      asistanKapat();
+      await tur(sahip);
       for (const token of [sahip, yonetici, izleyici]) {
         asistanKapat();
         const once = await tur(token);

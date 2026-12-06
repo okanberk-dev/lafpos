@@ -16,9 +16,14 @@ import { PANEL_ANAHTARI_ENV, panelAnahtarlari } from './_menu-isareti.js';
 
 type Vars = Readonly<Record<string, string | undefined>>;
 
-/** Okuma (Menü sekmesi açılınca) ve yazım (site yazımı 8 sn'ye kadar sürebilir, zincir tek istekte) için bekleme */
+/**
+ * Okuma (Menü sekmesi açılınca) ve yazım için bekleme. Yazımda site yazımı 8 sn'ye kadar sürebilir; Tuzla'nın
+ * `takipci: 'sabitle'`'ı arka arkaya üç site yazımı yapabilir (Marina'nın sabitlemesi, Tuzla'nın M'si ve L'si; panelin
+ * sözleşmesi en kötü 25 sn'ye yaklaşır der). 45 sn: Vercel'in 60 sn'lik süresinin (vercel.json `maxDuration`) içinde,
+ * zaman aşımı yine olursa ekran "yazılmış olabilir, yeniden deneyin" der (aynı `requestId` ikinci kez yazmaz)
+ */
 export const PANEL_OKU_MS = 10_000;
-export const PANEL_YAZ_MS = 25_000;
+export const PANEL_YAZ_MS = 45_000;
 
 /** Panelin kökeni; geçersizse null (yalnız https, yerel geliştirmede localhost) */
 export function panelAdresi(vars: Vars = process.env): string | null {
@@ -87,7 +92,14 @@ export async function panelCagir(govde: Record<string, unknown>, o: PanelCagri =
   } catch (e) {
     const zaman = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
     console.warn(`[uzaktan panel-fiyat] panele ulaşılamadı: ${zaman ? 'zaman aşımı' : e instanceof Error ? e.name : 'hata'}`);
-    return kapali(zaman ? 'Asil yönetim paneli zamanında yanıt vermedi; biraz sonra yeniden deneyin' : 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', 'panel_ulasilamadi', 502);
+    // Yazımın zaman aşımında panel (ve site) yazmış olabilir: aynı istek kimliğiyle yeniden denemek güvenli (panel ikinci kez yazmaz)
+    const yazim = govde.op === 'fiyat';
+    const metin = zaman
+      ? yazim
+        ? 'Asil yönetim paneli zamanında yanıt vermedi: fiyat yazılmış olabilir. Yeniden deneyin; aynı istek ikinci kez yazılmaz'
+        : 'Asil yönetim paneli zamanında yanıt vermedi; biraz sonra yeniden deneyin'
+      : 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin';
+    return kapali(metin, 'panel_ulasilamadi', 502);
   }
   const json = (await res.json().catch(() => null)) as unknown;
   // Eski panel: uç yok (Next'in 404 sayfası) ya da yönlendirme. `item_not_found` ise kalem yok (aşağıda geçer)

@@ -1,14 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
 import { PackageSearch, Pencil } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import type { KontrolGecmisi } from '@shared/kontrol';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KontrolFiyatIzi, KontrolGecmisi, UrunDuzenle } from '@shared/kontrol';
 import { tlCompact, tlShort } from '@shared/money';
-import { duzenleyiciOf, fiyatSatiri, type FiyatSatiri, KAYNAK_IPUCU, type KontrolMenuPaneli, type PanelKalem, panelKalemiBul, PANELDE_KARSILIGI_YOK } from '@shared/panel-fiyat';
+import {
+  duzenleyiciOf,
+  GECIS_YOKLAMA_MS,
+  gecisDurumu,
+  type GecisDurumu,
+  fiyatSatiri,
+  type FiyatSatiri,
+  KAYNAK_IPUCU,
+  type KontrolMenuPaneli,
+  type PanelKalem,
+  panelKalemiBul,
+  PANELDE_KARSILIGI_YOK,
+} from '@shared/panel-fiyat';
+import { siteMenuIdOf } from '@shared/urun-kaynagi';
+import type { BootstrapDTO } from '@shared/types';
 import { ANA_SUBE_TUKENDI_NOTU } from '@shared/tukendi';
 import { Button } from '@/components/ui/Button';
 import { SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
-import { Card, EmptyState } from '@/components/ui/misc';
-import { errorMessage } from '@/lib/api';
+import { Card, EmptyState, Notice } from '@/components/ui/misc';
+import { errorMessage, get } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
@@ -20,7 +34,29 @@ import { toast } from '@/lib/toast';
 import { FiyatPenceresi } from './FiyatPenceresi';
 import { MenuDuzeni } from './MenuDuzeni';
 import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
-import { bekleyenNotu, iptalNedeni, kasaCevrimici, menuPaylasilan, niyetKilidi, PAYLASILAN_NOTU, satisGorunumu, satisTabani, secenekGruplari, sonNiyet, sonNiyetKomutu, urunSatirlari } from './yardimci';
+import { YerelFiyatPenceresi } from './YerelFiyatPenceresi';
+import {
+  bekleyenNotu,
+  fiyatKapaliIpucu,
+  hizliKomutVar,
+  iptalNedeni,
+  izlemeSuruyor,
+  kasaCevrimici,
+  kasaUrunleri,
+  menuPaylasilan,
+  niyetKilidi,
+  PAYLASILAN_NOTU,
+  type PanelIzi,
+  panelIzleriniIlerlet,
+  satisGorunumu,
+  satisTabani,
+  secenekGruplari,
+  sonNiyet,
+  sonNiyetKomutu,
+  type UrunSatiri,
+  urunSatirlari,
+  yerelGecisDurumu,
+} from './yardimci';
 
 type Liste = 'urun' | 'secenek';
 
@@ -30,10 +66,39 @@ type Liste = 'urun' | 'secenek';
  * istek ve kasada uygulanıp özete henüz yansımamış işlem satırda görünür (yardimci.ts `satisGorunumu`). Bekleyen istek
  * anahtarı kilitlemez: yeniden basmak son niyeti uygular (yardimci.ts `sonNiyet`; kasaya gitmemiş istek iptal edilir,
  * gitmişse ters istek kuyruğa girer)
+ *
+ * Fiyat (K1): satırın adına ya da fiyatına dokunmak doğru pencereyi açar. Siteden ya da panelden gelen ürün fiyat
+ * penceresini (Asil yönetim paneline yazılır), kasada açılmış ürün yalnız fiyatlık pencereyi (`urun.duzenle` komutu;
+ * Menüyü düzenle'nin denetimiyle) açar. Düzenle düğmesi de kalır. Düzenleme kapalıysa nedeni listenin üstünde bir kez
+ * yazılır. Yazılan fiyatın kasaya geçişi satırda izlenir: "Kasaya geçiyor" → "Kasaya geçti hh:mm:ss"; panel yolunda
+ * izleme sürerken (en çok 3 dk) kasanın açılış verisi 15 sn'de bir okunur (değişmediyse 304)
  */
-export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, gonder, geriAl, dukkan }: SekmeProps) {
+export function MenuSekmesi({
+  panel,
+  durum,
+  genel,
+  neden,
+  bekleyen,
+  uygulanan,
+  gonder,
+  geriAl,
+  dukkan,
+  dolgu,
+  dolguBitti,
+}: SekmeProps & {
+  /** Geçmiş'in "Önceki fiyata dön"ü: ürünün fiyat penceresi bu fiyatla açılır */
+  dolgu?: KontrolFiyatIzi | null;
+  dolguBitti?: () => void;
+}) {
   const boot = useBoot();
-  const now = useTick(30_000);
+  // Kasaya geçiş izlenirken (izleme süresi içinde) satırın süresi (2 dk eşiği) daha sık tazelenir; süre dolunca liste
+  // yine 30 sn'de bir çizilir (geçmeyen iz kaldı diye 5 sn'de bir değil)
+  const [izler, setIzler] = useState<Record<string, PanelIzi>>({});
+  const izAcik = izlemeSuruyor(izler, Date.now());
+  const now = useTick(izAcik ? 5_000 : 30_000);
+  const izleniyor = izlemeSuruyor(izler, now);
+  // Aynı açılış verisi sorgusu: izleme sürerken 15 sn'de bir (ötekisi 5 dk); kasa yeni fiyatı aldıysa satır "geçti" olur
+  useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), enabled: izleniyor, refetchInterval: izleniyor ? GECIS_YOKLAMA_MS : false });
   const [liste, setListe] = useState<Liste>('urun');
   const [q, setQ] = useState('');
   const [kategori, setKategori] = useState('');
@@ -67,6 +132,14 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
   const panelKipi = boot.integrations.menuKipi === 'karma' || boot.integrations.menuKipi === 'panel';
   const siteBagli = !!boot.integrations.laffogatoUrl;
   const [fiyatUrunu, setFiyatUrunu] = useState<string | null>(null);
+  /** Pencere bu fiyatla açılır (Geçmiş'in "Önceki fiyata dön"ü) */
+  const [baslangic, setBaslangic] = useState<{ m: number; l: number | null } | null>(null);
+  const hizli = hizliKomutVar(durum);
+  // Kasada açılmış ürün (siteden ya da panelden gelmeyen, gizli olmayan): fiyatı `urun.duzenle` komutuyla
+  const kasaUrunu = useMemo(() => new Map(kasaUrunleri(boot).map((x) => [x.id, x])), [boot]);
+  const [yerelUrun, setYerelUrun] = useState<string | null>(null);
+  const [yerelBekle, setYerelBekle] = useState(false);
+  const yerelNeden = neden('urun.duzenle');
   const fiyatNedeni = !REMOTE
     ? 'Fiyat AsilPOS Uzaktan’dan değişir'
     : panel.demo
@@ -82,7 +155,7 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
             : menu.neden;
   const urunFiyati = (u: (typeof urunler)[number]) => {
     const d = duzenleyiciOf(u);
-    if (d === 'kasa') return { d, satir: null, neden: null, ozel: null };
+    if (d === 'kasa') return { d, satir: null, neden: kasaUrunu.has(u.id) ? yerelNeden : 'Bu ürünün fiyatı burada değişmez', ozel: null };
     const kalem = menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
     const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now) : null;
     // Ürüne özgü neden satırda yazılır; panel yolunun genel nedeni listenin üstünde bir kez
@@ -97,6 +170,60 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
   if (!acikFiyat) sonPencere.current = null;
   else if (tazeKalem && menu?.ok) sonPencere.current = { urun: acikFiyat.id, menu, kalem: tazeKalem };
   const pencere = acikFiyat && sonPencere.current?.urun === acikFiyat.id ? sonPencere.current : null;
+
+  // Kasanın açılış verisi yenilendi: izlenen satırın kasadaki fiyatı yazılan fiyata geldiyse "geçti" (kasanın anıyla)
+  useEffect(() => {
+    setIzler((i) => panelIzleriniIlerlet(i, urunler, boot.serverTime, Date.now()));
+  }, [urunler, boot.serverTime]);
+
+  const fiyatAc = (u: UrunSatiri, ilk: { m: number; l: number | null } | null = null) => {
+    if (duzenleyiciOf(u) === 'kasa') {
+      if (kasaUrunu.has(u.id)) setYerelUrun(u.id);
+      return;
+    }
+    // Pencere panelin güncel fiyatıyla açılsın (yazımın `surum`'u)
+    void fiyatlar.refetch();
+    setBaslangic(ilk);
+    setFiyatUrunu(u.id);
+  };
+  // Geçmiş'ten "Önceki fiyata dön": ürün bulunursa pencere önceki fiyatla açılır; bulunamazsa nedeni söylenir. Panelin
+  // okuması gelene dek beklenir (şube denetimi ve satırın kapıları okumayla yapılır); satır kapalıysa (yetki, panel
+  // kapalı, kalemin nedeni) pencere yerine neden söylenir
+  const [dolguBekle, setDolguBekle] = useState<KontrolFiyatIzi | null>(null);
+  useEffect(() => {
+    if (!dolgu) return;
+    dolguBitti?.();
+    setDolguBekle(dolgu);
+    // Yalnız yeni dolguda (sekmeye geçişte bir kez)
+  }, [dolgu]);
+  useEffect(() => {
+    if (!dolguBekle || (REMOTE && !menu && !fiyatlar.isError)) return;
+    setDolguBekle(null);
+    const item = dolguBekle.item;
+    const u = urunler.find((x) => ('siteMenuId' in item ? siteMenuIdOf(x) === item.siteMenuId : x.extSource === 'panel' && x.extId === item.id));
+    if (!u) return void toast.warn(`${dolguBekle.ad} bu kasanın menüsünde bulunamadı`);
+    if (menu?.ok && menu.sube !== dolguBekle.sube) return void toast.warn(`Bu yazım başka şubenin (${dolguBekle.sube}); seçili kasanın fiyatı açılmadı`);
+    const kapali = urunFiyati(u).neden;
+    if (kapali) return void toast.warn(kapali);
+    fiyatAc(u, { m: dolguBekle.onceki.priceMinor, l: dolguBekle.onceki.priceMinorL > 0 ? dolguBekle.onceki.priceMinorL : null });
+    // Okuma gelince bir kez: menü ve ürün listesi sonradan değişince yeniden açılmaz (dolgu o an temizlenir)
+  }, [dolguBekle, menu, fiyatlar.isError]);
+
+  const yerelKaydet = async (ad: string, veri: UrunDuzenle) => {
+    setYerelBekle(true);
+    try {
+      await gonder({ tur: 'urun.duzenle', veri, ad });
+      setYerelUrun(null);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setYerelBekle(false);
+    }
+  };
+  const acikYerel = yerelUrun ? kasaUrunu.get(yerelUrun) : undefined;
+  const kapaliIpucu = !menu || menu.ok ? null : fiyatKapaliIpucu(menu.kod);
+  // Kasada açılmış ürünün fiyatı ayrı kapıdan (yalnız sahip, kasa durumu): kapalıysa nedeni de bir kez (telefonda ipucu görünmez)
+  const yerelNotu = REMOTE && kasaUrunu.size > 0 && yerelNeden && yerelNeden !== fiyatNedeni && yerelNeden !== genel ? `Kasada açılmış ürünlerin fiyatı: ${yerelNeden}` : null;
   // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki).
   // Aynı adlı başka satırla paylaşılan istek iptal edilmez (öteki satırın isteği olabilir; yardimci.ts paylasilanIsler):
   // kuyrukta kalır, gerekiyorsa yalnız bu satırın kimliğiyle ters istek gider
@@ -243,14 +370,31 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
           {nedenSatiri(urunNeden)}
           {/* Uygulamanın ve webin şubesi (Tuzla): Tükendi uygulamada ve webde de satışı kapatır (kasanın açılış verisinden) */}
           {boot.integrations.anaSube && <p className="border-b border-[var(--admin-divider)] px-5 py-2.5 text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
-          {/* Fiyat (K5): hangi şubenin fiyatı ve panel yolu kapalıysa nedeni (bir kez; satırda düğme kapalı) */}
-          <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)} title={KAYNAK_IPUCU}>
-            {menu?.ok
-              ? `Fiyatlar ${menu.subeAdi} şubesinin: Düzenle ile Asil yönetim paneline yazılır, kasa oradan alır`
-              : fiyatlar.isPending && REMOTE
-                ? 'Fiyatlar Asil yönetim panelinden okunuyor…'
-                : `Fiyat düzenleme kapalı: ${fiyatNedeni}`}
-          </p>
+          {/* Fiyat (K5, K1): hangi şubenin fiyatı; düzenleme kapalıysa nedeni bir kez (satırda düğme kapalı) */}
+          {fiyatNedeni && !(fiyatlar.isPending && REMOTE) ? (
+            <div className="border-b border-[var(--admin-divider)] px-5 py-3">
+              <Notice
+                tone="info"
+                title="Fiyat düzenleme kapalı"
+                action={
+                  menu && !menu.ok && kapaliIpucu?.yeniden ? (
+                    <Button size="sm" variant="secondary" loading={fiyatlar.isFetching} onClick={() => void fiyatlar.refetch()}>
+                      Yeniden dene
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {fiyatNedeni}
+                {kapaliIpucu ? `. ${kapaliIpucu.metin}` : ''}
+                {REMOTE && !panel.demo && !yerelNeden && kasaUrunu.size > 0 ? '. Kasada açılmış ürünlerin fiyatı yine buradan değişir' : ''}
+              </Notice>
+            </div>
+          ) : (
+            <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)} title={KAYNAK_IPUCU}>
+              {menu?.ok ? `Fiyatlar ${menu.subeAdi} şubesinin: satıra dokunun, Asil yönetim paneline yazılır, kasa oradan alır` : 'Fiyatlar Asil yönetim panelinden okunuyor…'}
+            </p>
+          )}
+          {yerelNotu && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{yerelNotu}</p>}
           {gorunenUrunler.length === 0 ? (
             bos('ürün')
           ) : (
@@ -260,6 +404,17 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
                 const d = durumu(anahtar, u.satista);
                 const kilit = niyetKilidi(urunNeden, karari(anahtar, u.satista, !d.satista));
                 const f = urunFiyati(u);
+                const iz = izler[u.id];
+                const gecis: GecisDurumu | null =
+                  f.d === 'kasa'
+                    ? kasaUrunu.has(u.id)
+                      ? // Komut yolu günün açılmasını beklemez: gece de kasa çevrimiçiyse uygulanır
+                        yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli })
+                      : null
+                    : iz
+                      ? gecisDurumu({ yol: 'panel', kaydedildi: iz.kaydedildi, gecti: iz.gecti, kasaAcik, now })
+                      : null;
+                const acilir = !f.neden && (f.d !== 'kasa' || kasaUrunu.has(u.id));
                 return (
                   <SatisSatiri
                     key={u.id}
@@ -267,15 +422,9 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
                     alt={u.kategori}
                     kaynak={f.d === 'kasa' ? (panelKipi ? `Yalnız kasada · ${PANELDE_KARSILIGI_YOK}` : 'Yalnız kasada') : 'Panelden'}
                     fiyatSatiri={f.satir}
-                    onFiyat={
-                      f.d === 'kasa'
-                        ? undefined
-                        : () => {
-                            // Pencere panelin güncel fiyatıyla açılsın (yazımın `surum`'u)
-                            void fiyatlar.refetch();
-                            setFiyatUrunu(u.id);
-                          }
-                    }
+                    gecis={gecis}
+                    onFiyat={f.d === 'kasa' && !kasaUrunu.has(u.id) ? undefined : () => fiyatAc(u)}
+                    acilir={acilir}
                     fiyatNedeni={f.neden}
                     fiyatNotu={f.ozel}
                     fiyat={u.fiyatL != null ? `${tlShort(u.fiyat)} / ${tlShort(u.fiyatL)}` : tlShort(u.fiyat)}
@@ -296,7 +445,7 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} paylasilan={paylasilan} />
+    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} hizli={hizli} paylasilan={paylasilan} />
     {acikFiyat && pencere && (
       <FiyatPenceresi
         key={acikFiyat.id}
@@ -308,7 +457,25 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
         kasaAcik={kasaAcik}
         hedef={panel.kurulum}
         panelSube={panelSube}
-        onClose={() => setFiyatUrunu(null)}
+        sahip={panel.ben.rol === 'sahip'}
+        baslangic={baslangic}
+        onYazildi={(_, yeni) => setIzler((i) => ({ ...i, [acikFiyat.id]: { kaydedildi: Date.now(), hedef: yeni, gecti: null } }))}
+        onClose={() => {
+          setFiyatUrunu(null);
+          setBaslangic(null);
+        }}
+      />
+    )}
+    {acikYerel && (
+      <YerelFiyatPenceresi
+        key={acikYerel.id}
+        urun={acikYerel}
+        sube={panelSube ? (menu?.ok ? menu.subeAdi : dukkan) : dukkan}
+        cevrimici={cevrimici}
+        hizli={hizli}
+        bekle={yerelBekle}
+        onClose={() => setYerelUrun(null)}
+        onSave={(veri) => void yerelKaydet(acikYerel.ad, veri)}
       />
     )}
     </div>
@@ -320,7 +487,9 @@ export function MenuSekmesi({ panel, durum, genel, neden, bekleyen, uygulanan, g
  * kasa çevrimdışıysa süresi; telefonda ipucu görünmediği için yazıyla), fiyat ve Satışta anahtarı. Fiyat (sahibin isteği, 29 Kas 2026: "uzaktan yönetimde fiyatlar da gözüksün") anahtarın solunda, rakamlar
  * alt alta hizalı; iki boylu üründe "orta / büyük", seçenekte ek ücret. Ürünün kaynağı (`kaynak`) ve fiyat cümleleri (K5:
  * panelde şu an, panelde bekleyen, kasa kapalıysa ne zaman geçeceği) adın altında; siteden ya da panelden gelen üründe
- * "Düzenle" fiyat penceresini açar (kapalıysa nedeni ipucunda, ürüne özgüyse satırda). Telefonda düğmeler adın altına iner
+ * "Düzenle" fiyat penceresini açar (kapalıysa nedeni ipucunda, ürüne özgüyse satırda). Telefonda düğmeler adın altına iner.
+ * K1: düzenleme açıksa adın ve fiyatın kendisi de pencereyi açar (`acilir`); yazılan fiyatın kasaya geçişi (`gecis`)
+ * fiyat cümlelerinin altında, durumuna göre renkli ve ekran okuyucuya duyurulur
  */
 function SatisSatiri({
   ad,
@@ -340,6 +509,8 @@ function SatisSatiri({
   onFiyat,
   fiyatNedeni,
   fiyatNotu,
+  gecis,
+  acilir,
 }: {
   ad: string;
   alt: string | null;
@@ -365,12 +536,32 @@ function SatisSatiri({
   fiyatNedeni?: string | null;
   /** Bu ürüne özgü neden (satırda yazılır: panelde karşılığı yok, seçenek kalemi) */
   fiyatNotu?: string | null;
+  /** Buradan yazılan fiyatın kasaya geçişi (K1) */
+  gecis?: GecisDurumu | null;
+  /** Ad ve fiyat da fiyat penceresini açar (düzenleme açık) */
+  acilir?: boolean;
 }) {
-  const ek = fiyatSatiri ? [fiyatSatiri.paneldeSimdi, fiyatSatiri.bekleyen, fiyatSatiri.durum].filter((x): x is string => !!x) : [];
+  // Geçiş izleniyorsa panelin genel "Kasaya geçiyor" cümlesi yerine o yazılır
+  const ek = fiyatSatiri ? [fiyatSatiri.paneldeSimdi, fiyatSatiri.bekleyen, gecis ? null : fiyatSatiri.durum].filter((x): x is string => !!x) : [];
+  const ac = acilir && onFiyat ? onFiyat : undefined;
+  const fiyatYazisi = fiyat && (
+    <>
+      {/* Tasarım §6: panelden gelen üründe rakamın kasadaki fiyat olduğu satırda görünür (panelinki altında ayrı) */}
+      {fiyatSatiri && <span className="block text-[11px] font-normal leading-4 text-muted">Kasada şu an</span>}
+      {fiyat}
+    </>
+  );
   return (
     <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2" title={title}>
       <span className="min-w-0 flex-[1_1_12rem]">
-        <span className="block truncate font-medium">{ad}</span>
+        {ac ? (
+          // Aynı işi gören Düzenle düğmesi yanında, tam boyda: ad küçük hedef sayılmaz (WCAG 2.5.8 "eşdeğer" istisnası)
+          <button type="button" data-tap-ok onClick={ac} aria-label={`Fiyatı değiştir: ${ad}`} title="Fiyatı değiştirmek için dokunun" className="block max-w-full cursor-pointer truncate rounded-md text-left font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]">
+            {ad}
+          </button>
+        ) : (
+          <span className="block truncate font-medium">{ad}</span>
+        )}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {alt && <span className="text-muted">{alt}</span>}
           {kaynak && <span className="text-muted">{kaynak}</span>}
@@ -382,17 +573,30 @@ function SatisSatiri({
             {x}
           </span>
         ))}
+        {gecis && (
+          <span
+            role="status"
+            className={cn(
+              'mt-0.5 block text-pretty text-xs font-medium',
+              gecis.tur === 'gecti' ? 'text-[var(--admin-success)]' : gecis.tur === 'reddedildi' ? 'text-[var(--admin-danger-ink)]' : gecis.tur === 'almadi' || gecis.tur === 'kapali' ? 'text-[var(--admin-warning)]' : 'text-ink-2',
+            )}
+          >
+            {gecis.metin}
+          </span>
+        )}
         {fiyatNotu && <span className={cn('mt-0.5 block', NEDEN)}>{fiyatNotu}</span>}
         {not && <span className={cn('mt-0.5 block', NEDEN)}>{not}</span>}
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        {fiyat && (
-          <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>
-            {/* Tasarım §6: panelden gelen üründe rakamın kasadaki fiyat olduğu satırda görünür (panelinki altında ayrı) */}
-            {fiyatSatiri && <span className="block text-[11px] font-normal leading-4 text-muted">Kasada şu an</span>}
-            {fiyat}
-          </span>
-        )}
+        {fiyat &&
+          (ac ? (
+            // Fiyata dokunmak da pencereyi açar; klavyede adın düğmesi yeter (aynı işlem iki kez sekmede durmasın)
+            <button type="button" tabIndex={-1} aria-hidden="true" onClick={ac} className={cn('tabular shrink-0 cursor-pointer whitespace-nowrap rounded-md text-right text-sm font-medium underline-offset-4 hover:underline', satista ? 'text-ink-2' : 'text-muted')}>
+              {fiyatYazisi}
+            </button>
+          ) : (
+            <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>{fiyatYazisi}</span>
+          ))}
         {onFiyat && (
           <Button size="sm" variant="ghost" className="shrink-0" icon={<Pencil className="size-4" />} disabled={!!fiyatNedeni} title={fiyatNedeni ?? KAYNAK_IPUCU} onClick={onFiyat} aria-label={`Düzenle (fiyat): ${ad}`}>
             Düzenle

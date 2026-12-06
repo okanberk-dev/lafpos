@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { KomutIstegi, KomutTuru, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
+import type { KomutIstegi, KomutTuru, KontrolFiyatIzi, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
@@ -33,6 +33,7 @@ import {
   genelNeden,
   gorulmeMetni,
   hedefBulucu,
+  hizliKomutVar,
   islemNedeni,
   kasaCevrimici,
   type Sekme,
@@ -171,6 +172,9 @@ export default function KontrolPage() {
 
   const panelKasa = p?.kasa;
   const hedef = p?.kurulum;
+  const hizli = hizliKomutVar(durum);
+  // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
+  const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
   const gonder = useCallback(
     async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
@@ -179,7 +183,8 @@ export default function KontrolPage() {
       qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => (d && !d.bekleyen.some((b) => b.id === r.komut.id) ? { ...d, bekleyen: [...d.bekleyen, r.komut] } : d));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       // Tek duyuru (sekme ayrıca duyurmaz): kasa kapalıysa "5 dakikada" sözü verilmez, süresi işleme göre (siraMetni)
-      const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()));
+      // Hızlı komut sorusunu bilen kasada (K1) süre "genelde 1 dk"
+      const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli);
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
       const kip =
@@ -194,7 +199,7 @@ export default function KontrolPage() {
       }
       return r.komut;
     },
-    [qc, panelKasa?.sonGorulme, hedef],
+    [qc, panelKasa?.sonGorulme, hedef, hizli],
   );
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
@@ -332,10 +337,18 @@ export default function KontrolPage() {
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
               {sekme === 'ekip' && <EkipSekmesi {...ortak} />}
               {sekme === 'roller' && <RollerSekmesi {...ortak} />}
-              {sekme === 'menu' && <MenuSekmesi {...ortak} />}
+              {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
               {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
               {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
-              {sekme === 'gecmis' && <GecmisSekmesi panel={p} />}
+              {sekme === 'gecmis' && (
+                <GecmisSekmesi
+                  panel={p}
+                  onOncekiFiyat={(iz) => {
+                    setDolgu(iz);
+                    void sec('menu');
+                  }}
+                />
+              )}
             </div>
             {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
                 görünümde yok (oturum ucu da reddeder) */}

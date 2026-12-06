@@ -33,7 +33,9 @@ import { underBekci } from './yedek';
  *
  * Uzaktan yönetim (docs/UZAKTAN-YONETIM.md, sync/kontrol.ts) de bu nabızla gider: istekte yönetim özetinin parmak izi
  * (gerekince özet ve sonuçlar), yanıtta komutlar. Komut uygulanınca ya da bulut özeti isteyince hemen bir nabız daha
- * (sonuç beklemesin); komut geldikten sonra 10 dakika dakikada bir nabız, sonra yine 5 dakikada bir.
+ * (sonuç beklemesin); komut geldikten sonra 10 dakika dakikada bir nabız, sonra yine 5 dakikada bir. K1: kasa Uzaktan'a
+ * ayrıca küçük bir "bekleyen komut var mı" sorusu sorar (sync/komut-sinyali.ts; Uzaktan bu deponun kendi bulutudur,
+ * kural 6'daki laffogato bütçesine girmez); "var" derse `merkezHemen` nabzı beklemeden atar.
  */
 export const MERKEZ_BEAT_MS = 5 * 60_000;
 const IDENTITY = 'merkez.kimlik';
@@ -342,6 +344,25 @@ const TIK_PAYI_MS = 5_000;
 export async function merkezTick(now = Date.now()): Promise<boolean> {
   const gecen = now - sonNabiz;
   if (nabizSuruyor || (gecen >= 0 && gecen < nabizAraligi(now) - TIK_PAYI_MS)) return false;
+  nabizSuruyor = true;
+  try {
+    return await merkezBeat(now);
+  } finally {
+    nabizSuruyor = false;
+  }
+}
+
+/** Hızlı sorunun tetiklediği nabız en sık bu aralıkla (bulutun işareti bir an takılı kalsa da nabız zinciri olmaz) */
+export const HEMEN_ARA_MS = 10_000;
+
+/**
+ * Hızlı komut sorusu "var" dedi (sync/komut-sinyali.ts): aralığı beklemeden bir nabız. Nabız sürüyorsa ya da son nabız
+ * HEMEN_ARA_MS'ten yeniyse atılmaz: dönüş `null` (soru bir sonraki "var"da yeniden dener; o nabız komutu getirmediyse
+ * de beklemez). Atıldıysa dönüş nabzın başarılı olup olmadığı
+ */
+export async function merkezHemen(now = Date.now()): Promise<boolean | null> {
+  const gecen = now - sonNabiz;
+  if (nabizSuruyor || (gecen >= 0 && gecen < HEMEN_ARA_MS)) return null;
   nabizSuruyor = true;
   try {
     return await merkezBeat(now);

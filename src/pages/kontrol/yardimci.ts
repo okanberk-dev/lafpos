@@ -22,6 +22,7 @@ import {
 } from '@shared/kontrol';
 import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, ikizOnayNedeni, type IkizPlani, otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
+import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { type Role, ROLES } from '@shared/permissions';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
@@ -504,8 +505,113 @@ export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri
  * Pencerede değişikliğin kasaya ne zaman geçeceği: kasa çevrimiçiyse en geç 5 dakika (nabız; kasa bir işlem aldıktan
  * sonraki 10 dakika boyunca her dakika yeniden bakar), değilse kasa açılınca; 24 saat içinde ulaşmayan uygulanmaz
  */
-export const gecisMetni = (cevrimici: boolean) =>
-  cevrimici ? 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer' : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz`;
+export const gecisMetni = (cevrimici: boolean, hizli = false) =>
+  cevrimici
+    ? hizli
+      ? `Kasa çevrimiçi: değişiklik kasaya ${KOMUT_GECIS_HIZLI} geçer`
+      : 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer'
+    : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz`;
+
+/** Kasa Uzaktan'ın hızlı komut sorusunu biliyor mu (K1; kasanın özetinde `hizliKomut`): komut genelde 1 dk içinde gider */
+export const hizliKomutVar = (d: Pick<KontrolDurumu, 'hizliKomut'> | null | undefined) => d?.hizliKomut === true;
+
+/** Komutun kasaya beklenen süresi, kasanın sürümüne göre (K1): "genelde 1 dk içinde" ya da "1–5 dk içinde" */
+export const komutSuresi = (hizli: boolean) => (hizli ? KOMUT_GECIS_HIZLI : KOMUT_GECIS_ESKI);
+
+/**
+ * Kasada açılmış ürünün yalnız fiyatı (K1, Uzaktan › Menü'de satıra dokununca): `urunDuzenlemesi`'nin denetimi (kuruş,
+ * en çok 100.000 ₺) ve ekranın 1 ₺ alt sınırı; iki boylu üründe L boş bırakılamaz (boyu değiştirmek Menüyü düzenle'de).
+ * Gönderilen `urun.duzenle` yalnız değişen fiyatları taşır; ad, kategori ve KDV gitmez
+ */
+export function yerelFiyatDuzenlemesi(u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>, f: { fiyat: string; fiyatL: string }): { hata: { alan: 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
+  if (u.fiyatL != null && !f.fiyatL.trim()) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın (ör. 100)' }, veri: null };
+  const r = urunDuzenlemesi(u, { ad: u.ad, kategori: u.kategoriId, fiyat: f.fiyat, fiyatL: u.fiyatL == null ? '' : f.fiyatL, kdv: u.kdv });
+  if (r.hata) return { hata: r.hata.alan === 'ad' ? null : { alan: r.hata.alan, metin: r.hata.metin }, veri: null };
+  if (!r.veri) return { hata: null, veri: null };
+  if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: 'Fiyat en az 1 ₺' }, veri: null };
+  if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: 'L fiyatı en az 1 ₺' }, veri: null };
+  const veri: UrunDuzenle = { id: u.id, ...(r.veri.fiyat !== undefined ? { fiyat: r.veri.fiyat } : {}), ...(r.veri.fiyatL !== undefined ? { fiyatL: r.veri.fiyatL } : {}) };
+  return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
+}
+
+/** Kasada uygulanan ya da reddedilen düzenlemenin satırda kanıt olarak kaldığı süre */
+export const YEREL_SONUC_MS = 10 * 60_000;
+
+/**
+ * Kasada açılmış ürünün fiyat düzenlemesinin kasaya geçişi (K1; satırın durumu). Kuyrukta bekleyen `urun.duzenle`
+ * "Kasaya geçiyor (süre)", kasa çevrimiçiyken süresi aşınca "Kasa henüz almadı", çevrimdışıyken "açılınca uygulanır".
+ * Komut yolu günün açık olmasını beklemez (gece de uygulanır): kapı `cevrimici`, günün açıklığı değil. Kasanın son
+ * YEREL_SONUC_MS içindeki sonucu "Kasaya geçti hh:mm:ss" ya da "Kasa reddetti: neden". Eşleşme Geçmiş'in özet kuralıyla
+ * (`kasaUrunuIsleri`); bekleyen yoksa ve yakın sonuç yoksa null
+ */
+export function yerelGecisDurumu(
+  u: Pick<KasaUrunu, 'id' | 'ad'>,
+  bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'at'>[],
+  gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'durum' | 'bitti' | 'mesaj'>[],
+  o: { cevrimici: boolean; now: number; hizli: boolean },
+): GecisDurumu | null {
+  const duzenleme = (k: Pick<KontrolGecmisi, 'tur'>) => k.tur === 'urun.duzenle';
+  const isler = kasaUrunuIsleri(bekleyen.filter(duzenleme), [u]).get(u.id);
+  const son = isler?.at(-1);
+  if (son) return gecisDurumu({ yol: 'komut', kaydedildi: son.at, gecti: null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli });
+  // Geçmiş yeniden eskiye: ilk eşleşen en son sonuç
+  const sonuc = kasaUrunuIsleri(gecmis.filter((k) => duzenleme(k) && (k.durum === 'uygulandi' || k.durum === 'reddedildi') && k.bitti != null && o.now - k.bitti <= YEREL_SONUC_MS), [u]).get(u.id)?.[0];
+  if (!sonuc) return null;
+  return gecisDurumu({ yol: 'komut', kaydedildi: sonuc.bitti!, gecti: sonuc.durum === 'uygulandi' ? sonuc.bitti : null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli, ret: sonuc.durum === 'reddedildi' ? (sonuc.mesaj ?? '') : null });
+}
+
+/** Panele yazılan Hemen fiyatın izi (K1): kasanın açılış verisinde yeni fiyat görülünce `gecti` dolar */
+export interface PanelIzi {
+  kaydedildi: number;
+  hedef: { m: number; l: number | null };
+  gecti: number | null;
+}
+
+/**
+ * Açılış verisi yenilendi: izlenen ürünün kasadaki fiyatı hedefe ulaştıysa `gecti` o özetin anı (cihaz saatleri farklıysa
+ * şimdi). Değişen yoksa aynı nesne döner (gereksiz çizim yok)
+ */
+export function panelIzleriniIlerlet(izler: Record<string, PanelIzi>, urunler: readonly Pick<UrunSatiri, 'id' | 'fiyat' | 'fiyatL'>[], serverTime: number, now: number): Record<string, PanelIzi> {
+  let degisti = false;
+  const out: Record<string, PanelIzi> = { ...izler };
+  for (const [id, iz] of Object.entries(izler)) {
+    if (iz.gecti != null) continue;
+    const u = urunler.find((x) => x.id === id);
+    if (!u || u.fiyat !== iz.hedef.m || (iz.hedef.l != null && u.fiyatL !== iz.hedef.l)) continue;
+    out[id] = { ...iz, gecti: serverTime >= iz.kaydedildi && serverTime <= now + 60_000 ? serverTime : now };
+    degisti = true;
+  }
+  return degisti ? out : izler;
+}
+
+/**
+ * Panel yolu kapalıyken nedenin yanına ne yapılacağı (K1; panelin ya da bulutun `kod`'u). `yeniden`: geçici sorun,
+ * "Yeniden dene" düğmesi çıkar (okuma dakikada bir kendiliğinden de yinelenir). Bilinmeyen kodda ipucu yok
+ */
+export function fiyatKapaliIpucu(kod: string): { metin: string; yeniden: boolean } | null {
+  switch (kod) {
+    case 'panel_ulasilamadi':
+    case 'panel_yanit':
+    case 'panel_hata':
+      return { metin: 'Okuma dakikada bir kendiliğinden yinelenir', yeniden: true };
+    case 'sube_uyusmuyor':
+      return { metin: 'Sayfayı yenileyin', yeniden: false };
+    case 'sube_yok':
+    case 'sube_secilmeli':
+      return { metin: 'Kasa Merkez’den güncellenince açılır; o zamana dek fiyat kasada değiştirilir', yeniden: false };
+    case 'not_configured':
+    case 'panel_key_invalid':
+    case 'panel_baglanti':
+      return { metin: 'Asil yönetim paneliyle bağlantı ayarı düzelince açılır; kasada açılmış ürünler etkilenmez', yeniden: false };
+    case 'panel_eski':
+      return { metin: 'O zamana dek fiyat Asil yönetim panelinden değiştirilir', yeniden: false };
+    default:
+      return null;
+  }
+}
+
+/** İzlenen yazımlardan biri kasaya henüz geçmedi ve izleme süresi dolmadı: açılış verisi 15 sn'de bir sorulur */
+export const izlemeSuruyor = (izler: Record<string, Pick<PanelIzi, 'kaydedildi' | 'gecti'>>, now: number) => Object.values(izler).some((i) => i.gecti == null && now - i.kaydedildi < GECIS_IZLEME_MS);
 
 export interface SecenekGrubu {
   id: string;
@@ -673,8 +779,8 @@ export function ikizNedeni(
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır
  * (24 saat içinde); gün sonu ise yalnız `GUN_SONU_OMRU_MS` içinde (kasa eskisini reddeder)
  */
-export function siraMetni(tur: KomutTuru, cevrimici: boolean): { ton: 'ok' | 'warn'; metin: string } {
-  if (cevrimici) return { ton: 'ok', metin: 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
+export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false): { ton: 'ok' | 'warn'; metin: string } {
+  if (cevrimici) return { ton: 'ok', metin: hizli ? `Sıraya alındı; kasa ${KOMUT_GECIS_HIZLI} uygular` : 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
   if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
   if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
   if (tur === 'surum.sabit') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: sürüm seçimi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };

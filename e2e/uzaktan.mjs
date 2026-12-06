@@ -69,6 +69,111 @@ export const REMOTE_STATES = [
     },
   },
   {
+    // K1: büyük değişim (215 ₺ → 500 ₺, iki katından fazla) kırmızı onay ister; onaydan vazgeçilir, panele yazılmaz
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'fiyat-buyuk-degisim',
+    run: async (page) => {
+      const yazilan = [];
+      await page.route('**/api/kontrol/menu**', (r) => (r.request().method() === 'POST' ? (yazilan.push(r.request().postData()), r.fulfill({ status: 500, body: '{}' })) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(panelFiyatOrnegi()) })));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Fiyatı değiştir: Matcha Latte' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      await pencere.waitFor({ timeout: 5000 });
+      await pencere.getByRole('textbox', { name: /^Fiyat/ }).fill('500');
+      await pencere.getByText('Marina · Matcha Latte: 215 ₺ → 500 ₺ (+132,6 %) · Hemen').waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Panele yaz' }).click();
+      await page.getByRole('dialog', { name: 'Fiyat çok değişiyor' }).waitFor({ timeout: 5000 });
+      return async () => {
+        await page.getByRole('dialog', { name: 'Fiyat çok değişiyor' }).getByRole('button', { name: 'Vazgeç' }).click();
+        await page.getByRole('dialog', { name: 'Fiyat çok değişiyor' }).waitFor({ state: 'detached', timeout: 5000 });
+        if (yazilan.length) throw new Error('büyük değişim: onaysız panele yazıldı');
+        await page.unroute('**/api/kontrol/menu**');
+      };
+    },
+  },
+  {
+    // K1: ana şube (Tuzla) yazımında panel öteki şubelerin de etkileneceğini söyler: iki seçenek, "yalnız Tuzla" seçili.
+    // Seçenekler yalnız panel `takipci`yi bildiriyorsa (PR-P1); eski panelde bugünkü "Yine de değiştir" onayı
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'fiyat-tuzla-secimi',
+    run: async (page) => {
+      const yazilan = [];
+      await page.route('**/api/kontrol/menu**', (r) => {
+        if (r.request().method() !== 'POST') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...panelFiyatOrnegi(), sube: 'tuzla', subeAdi: 'Tuzla', home: true, takipci: ['sabitle', 'birlikte'] }) });
+        yazilan.push(JSON.parse(r.request().postData() ?? '{}'));
+        return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Marina şubesi bu ürünün fiyatını Tuzla’dan alıyor', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] }) });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Fiyatı değiştir: Matcha Latte' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      await pencere.getByRole('textbox', { name: /^Fiyat/ }).fill('230');
+      await page.getByRole('button', { name: 'Panele yaz' }).click();
+      const yalniz = pencere.getByRole('radio', { name: 'Yalnız Tuzla (Marina bugünkü fiyatında kalsın)' });
+      await yalniz.waitFor({ timeout: 5000 });
+      await pencere.getByRole('radio', { name: 'Marina’da da değişsin' }).waitFor({ timeout: 5000 });
+      if (!(await yalniz.isChecked())) throw new Error('Tuzla seçimi: varsayılan "yalnız Tuzla" değil');
+      if (yazilan.length !== 1 || 'takipci' in yazilan[0] || 'tabanOnay' in yazilan[0]) throw new Error('Tuzla seçimi: ilk yazım seçimsiz gitmeliydi');
+      return async () => {
+        await page.unroute('**/api/kontrol/menu**');
+      };
+    },
+  },
+  {
+    // K1: Hemen yazılan fiyatın kasaya geçişi satırda: kasa yeni fiyatı alınca (açılış verisi) "Kasaya geçti hh:mm:ss"
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'fiyat-kasaya-gecti',
+    run: async (page) => {
+      let yazildi = false;
+      await page.route('**/api/kontrol/menu**', (r) => {
+        if (r.request().method() !== 'POST') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(panelFiyatOrnegi()) });
+        yazildi = true;
+        const sonraki = { priceMinor: 23000, priceMinorL: 0 };
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, degisti: true, mesaj: 'Marina · Matcha Latte: hemen 215 ₺ → 230 ₺', onceki: { priceMinor: 21500, priceMinorL: 0 }, sonraki, effectiveFrom: new Date().toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0' }) });
+      });
+      // Kasa yeni fiyatı aldı: yazımdan sonraki açılış verisinde Matcha Latte 230 ₺ (koşullu istek yerine tam yanıt)
+      await page.route('**/api/bootstrap**', async (r) => {
+        if (!yazildi) return r.fallback();
+        const headers = { ...r.request().headers() };
+        delete headers['if-none-match'];
+        const res = await r.fetch({ headers });
+        const boot = await res.json();
+        await r.fulfill({ response: res, json: { ...boot, products: boot.products.map((p) => (p.name === 'Matcha Latte' ? { ...p, price: 23000 } : p)) } });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Fiyatı değiştir: Matcha Latte' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      await pencere.getByRole('textbox', { name: /^Fiyat/ }).fill('230');
+      await page.getByRole('button', { name: 'Panele yaz' }).click();
+      await pencere.waitFor({ state: 'detached', timeout: 5000 });
+      await page.getByRole('status').filter({ hasText: /^Kasaya geçti \d\d:\d\d:\d\d$/ }).first().waitFor({ timeout: 20_000 });
+      return async () => {
+        await page.unroute('**/api/kontrol/menu**');
+        await page.unroute('**/api/bootstrap**');
+      };
+    },
+  },
+  {
+    // K1: panel yolu kapalı (panele ulaşılamadı): neden bir kez, Yeniden dene; siteden gelen satır dokunulmaz. Kasada
+    // açılmış ürün yine açılır: yalnız fiyatlık pencere (`urun.duzenle`)
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'fiyat-kapali-ve-kasa-urunu',
+    run: async (page) => {
+      await page.route('**/api/kontrol/menu**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, neden: 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', kod: 'panel_ulasilamadi' }) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByText('Fiyat düzenleme kapalı').waitFor({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Yeniden dene' }).waitFor({ timeout: 5000 });
+      if ((await page.getByRole('button', { name: 'Fiyatı değiştir: Matcha Latte' }).count()) > 0) throw new Error('kapalı bant: siteden gelen satır yine dokunulur');
+      if (!(await page.getByRole('button', { name: 'Düzenle (fiyat): Matcha Latte' }).isDisabled())) throw new Error('kapalı bant: Düzenle açık');
+      await page.getByRole('button', { name: /^Fiyatı değiştir: / }).first().click({ timeout: 5000 });
+      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      await pencere.getByText(/yalnız bu kasada satılır$/).waitFor({ timeout: 5000 });
+      await pencere.getByRole('button', { name: 'Kasaya gönder' }).waitFor({ timeout: 5000 });
+      return async () => {
+        await page.unroute('**/api/kontrol/menu**');
+      };
+    },
+  },
+  {
     // Kasa Asistanı (KEL-2): bulut ortamı tamken kart görünür. Oturum ucu ve ElevenLabs'in WebSocket'i taklit: dışarıya
     // hiçbir istek gitmez. Ajan yanıt yazar, servis modu taslağı ve adı tutmayan bir Tükendi isteği gelir; taslak kartı
     // (Uygula, Vazgeç) taranır, Vazgeç'le hiçbir komut gönderilmez
@@ -518,7 +623,9 @@ async function open(browser, viewport) {
   page.on('pageerror', (e) => problems.push(`sayfa hatası: ${e.message.slice(0, 200)}`));
   page.on('response', (r) => {
     const u = new URL(r.url());
-    if (r.status() >= 400 && u.host !== 'laffogato.net' && !(r.status() === 503 && u.pathname === '/api/bootstrap')) problems.push(`istek ${r.status()}: ${u.pathname}`);
+    // Fiyat yazımının 409'u (panelin `taban_etkiler`i, `stale`) ekranın akışıdır: pencere seçimi ya da güncel fiyatı gösterir
+    const beklenen = (r.status() === 503 && u.pathname === '/api/bootstrap') || (r.status() === 409 && u.pathname === '/api/kontrol/menu' && r.request().method() === 'POST');
+    if (r.status() >= 400 && u.host !== 'laffogato.net' && !beklenen) problems.push(`istek ${r.status()}: ${u.pathname}`);
   });
   return { context, page, problems };
 }

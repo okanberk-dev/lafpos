@@ -48,6 +48,7 @@ export function upstashCommand(store: Map<string, string>, [cmd, key = '', ...re
     else (store.set(key, rest[0]!), (result = 'OK'));
   } else if (name === 'DEL') result = [key, ...rest].filter((k) => store.delete(k)).length;
   else if (name === 'INCR') (store.set(key, String(Number(store.get(key) ?? 0) + 1)), (result = Number(store.get(key))));
+  else if (name === 'DECR') (store.set(key, String(Number(store.get(key) ?? 0) - 1)), (result = Number(store.get(key))));
   else if (name === 'EXPIRE') result = store.has(key) ? 1 : 0;
   else if (name === 'EXISTS') result = [key, ...rest].filter((k) => store.has(k)).length;
   else if (name === 'HGET') result = hashOf(store, key)[rest[0]!] ?? null;

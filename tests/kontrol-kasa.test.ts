@@ -146,6 +146,8 @@ describe('Uzaktan yönetim: kasa', () => {
     const d = k.kontrolDurumu();
     expect(durumGecerli(d)).toBe(true);
     expect(d).toMatchObject({ v: 1, acik: true, servisModu: 'masa', turler: [...KOMUT_TURLERI] });
+    // K1: kasa hızlı komut sorusunu bildiğini söyler (Uzaktan "genelde 1 dk" yazar); eski bulut alanı düşürür
+    expect(d.hizliKomut).toBe(true);
     expect(d.personel.map((p) => p.ad)).toEqual(expect.arrayContaining(['Patron', 'Müdür', 'Kasa', 'Garson']));
     for (const p of d.personel) {
       expect(Object.keys(p)).toEqual(['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris']);
@@ -697,6 +699,23 @@ describe('Uzaktan yönetim: Merkez nabzı', () => {
     expect(await merkezTick(simdi)).toBe(true);
     expect(gelen.length).toBeGreaterThan(0);
     expect(await merkezTick(simdi + 30_000)).toBe(false);
+  });
+
+  it('hızlı sorunun nabzı (merkezHemen) Merkez nabzıyla aynı kilitte; son nabızdan HEMEN_ARA_MS geçmeden atılmaz', async () => {
+    const { merkezHemen, merkezTick, HEMEN_ARA_MS } = await import('../server/sync/merkez');
+    const t0 = Date.now() + 2 * 3_600_000;
+    gelen.length = 0;
+    // Dakikalık tik nabız atarken hızlı soru ikinci nabız atmaz (aynı komut iki kez teslim alınmasın)
+    const tik = merkezTick(t0);
+    expect(await merkezHemen(t0 + HEMEN_ARA_MS)).toBeNull();
+    expect(await tik).toBe(true);
+    const n = gelen.length;
+    expect(n).toBeGreaterThan(0);
+    // Son nabız çok yeni: atılmaz; HEMEN_ARA_MS sonra atılır
+    expect(await merkezHemen(t0 + HEMEN_ARA_MS - 1)).toBeNull();
+    expect(gelen).toHaveLength(n);
+    expect(await merkezHemen(t0 + HEMEN_ARA_MS)).toBe(true);
+    expect(gelen.length).toBeGreaterThan(n);
   });
 
   it('bulut özeti isterse hemen gönderilir; zincir en çok bir ek nabız', async () => {

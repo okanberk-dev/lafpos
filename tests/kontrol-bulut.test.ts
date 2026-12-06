@@ -454,6 +454,8 @@ describe('uzaktan yönetim: imza, nabızla teslim ve sonuç', () => {
     const sent = await komut(yonetici, 'personel.pin', { id: 'p_kasa', pin: cipher, fazla: 'düşer' });
     expect(sent.status).toBe(200);
     const row = sent.body.komut as KontrolGecmisi;
+    // K1: kuyruk işareti son girişin anı (hızlı soru teslimle karşılaştırır; eski kasa yalnız varlığına bakar)
+    expect(store.get(`${REDIS_ONEKI}kontrol:var:${kasaId}`)).toMatch(/^\d{13}$/);
     expect(Object.keys(row).sort()).toEqual(['at', 'bitti', 'durum', 'id', 'kim', 'mesaj', 'ozet', 'tur']);
     const k = JSON.parse(queueOf()[row.id]!) as KomutKaydi;
     expect(KOMUT_ID_RE.test(k.id)).toBe(true);
@@ -471,6 +473,12 @@ describe('uzaktan yönetim: imza, nabızla teslim ve sonuç', () => {
     // Panel: bekleyen satır yalnız özet alanlarıyla; şifreli PIN ve imza yanıtta yok
     log.length = 0;
     const view = await panel(sahip);
+    // K1: ilk açılışta "Uzaktan yönetim açık" işareti (10 dk) bir kez yazılır (kasanın hızlı sorusu 20 sn'ye iner);
+    // işaret durdukça açılış yine üç komut
+    expect(cmds()).toEqual(['MGET', 'SET', 'LRANGE', 'HVALS']);
+    expect(store.get(`${REDIS_ONEKI}kontrol:izleniyor:${kasaId}`)).toBe('1');
+    log.length = 0;
+    await panel(sahip);
     expect(cmds()).toEqual(['MGET', 'LRANGE', 'HVALS']);
     expect(view.body.bekleyen).toEqual([row]);
     const text = JSON.stringify(view.body);

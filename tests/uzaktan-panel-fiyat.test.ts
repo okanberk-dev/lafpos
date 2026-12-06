@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PANEL_YAZ_MS, panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
 import { signFor } from '../api/uzaktan';
 import { REDIS_ONEKI } from '../shared/eski-adlar';
-import { KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
+import { fiyatIziOku, KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontrol';
 import {
   anMetni,
   bekleyenMetni,
@@ -20,6 +20,7 @@ import {
   panelKalemiBul,
   panelKalemiOku,
   panelOkumasi,
+  takipciBilinir,
   tekBoyMu,
 } from '../shared/panel-fiyat';
 import { TUMU } from '../shared/uzaktan-sube';
@@ -166,7 +167,7 @@ describe('sözleşme (saf)', () => {
     expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, NOW).durum).toBe('Kasa açık: o anda kendiliğinden geçer');
     // Hemen yazılmış, kasa henüz almamış
     const hemen = fiyatSatiri({ fiyat: 4000, fiyatL: 7500 }, { ...k, bekleyen: [] }, true, NOW);
-    expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (birkaç dakika içinde)' });
+    expect(hemen).toMatchObject({ paneldeSimdi: 'Panelde şu an M 50 ₺ · L 75 ₺', bekleyen: null, durum: 'Kasaya geçiyor (genelde 1 dk içinde)' });
     // Anı geçmiş satır bekleyen sayılmaz; aynı fiyatta durum yok
     expect(fiyatSatiri({ fiyat: 5000, fiyatL: 7500 }, k, true, Date.parse('2026-12-04T02:00:01Z'))).toMatchObject({ bekleyen: null, durum: null });
     // Tabana dönüş satırı
@@ -372,5 +373,130 @@ describe('Uzaktan ucu: kontrol/menu', () => {
     expect((await yaz(deps, { ...ISTEK, set: {} })).status).toBe(400);
     expect((await yaz(deps, { ...ISTEK, hedef: 'b'.repeat(24) })).body.code).toBe('hedef_uyusmuyor');
     expect(panel.gelen).toHaveLength(0);
+  });
+});
+
+describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş’in fiyat ayrıntısı', () => {
+  const sahip = async () => ({ eposta: 'sahip@ornek.test', rol: 'sahip' as const });
+
+  it('istek doğrulaması: takipci yalnız sabitle ya da birlikte; bilinmeyen değer reddedilir', () => {
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'sabitle' })).toMatchObject({ ok: true, istek: { takipci: 'sabitle' } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'birlikte' })).toMatchObject({ ok: true, istek: { takipci: 'birlikte' } });
+    expect(fiyatIstegiDogrula({ ...ISTEK, takipci: 'hepsi' })).toMatchObject({ ok: false, hata: 'Öteki şubeler için seçim anlaşılamadı' });
+    const yok = fiyatIstegiDogrula(ISTEK);
+    expect(yok.ok && yok.istek).not.toHaveProperty('takipci');
+    // Sözleşme: takipci ile tabanOnay asla birlikte (panel geri alınırsa tabanOnay "birlikte" sayılırdı)
+    for (const takipci of ['sabitle', 'birlikte']) expect(fiyatIstegiDogrula({ ...ISTEK, takipci, tabanOnay: true })).toMatchObject({ ok: false });
+  });
+
+  it('takipci panele aynen gider, tabanOnay asla onunla birlikte gitmez; eski onay (tabanOnay) tek başına gider', async () => {
+    const { deps, panel } = kur({ oturum: sahip });
+    expect((await yaz(deps, { ...ISTEK, takipci: 'sabitle' })).status).toBe(200);
+    expect(panel.gelen[0]!.body).toMatchObject({ takipci: 'sabitle' });
+    expect(panel.gelen[0]!.body).not.toHaveProperty('tabanOnay');
+    expect((await yaz(deps, { ...ISTEK, requestId: '2b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', takipci: 'birlikte' })).status).toBe(200);
+    expect(panel.gelen[1]!.body).toMatchObject({ takipci: 'birlikte' });
+    expect(panel.gelen[1]!.body).not.toHaveProperty('tabanOnay');
+    // Seçimsiz yazım bugünkü gibi
+    expect((await yaz(deps, { ...ISTEK, requestId: '3b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c' })).status).toBe(200);
+    expect(panel.gelen[2]!.body).not.toHaveProperty('takipci');
+    expect(panel.gelen[2]!.body).not.toHaveProperty('tabanOnay');
+    // Eski panelin onayı (ekran `takipci` alanını görmediyse): yalnız tabanOnay
+    expect((await yaz(deps, { ...ISTEK, requestId: '4b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', tabanOnay: true })).status).toBe(200);
+    expect(panel.gelen[3]!.body).toMatchObject({ tabanOnay: true });
+    expect(panel.gelen[3]!.body).not.toHaveProperty('takipci');
+    // İkisi birden gelen istek panele hiç gitmez
+    expect((await yaz(deps, { ...ISTEK, requestId: '5b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', takipci: 'sabitle', tabanOnay: true })).status).toBe(400);
+    expect(panel.gelen).toHaveLength(4);
+  });
+
+  it('okumanın yetenek alanı: panel takipci’yi bildiriyorsa iki seçenek, eski panelde alan yok (bugünkü onay)', async () => {
+    const yeni = panelOkumasi({ ...OKU, takipci: ['sabitle', 'birlikte', 'bilinmeyen'] });
+    expect(yeni?.takipci).toEqual(['sabitle', 'birlikte']);
+    expect(takipciBilinir(yeni)).toBe(true);
+    expect(takipciBilinir(yeni, 'birlikte')).toBe(true);
+    const eski = panelOkumasi(OKU);
+    expect(eski).not.toHaveProperty('takipci');
+    expect(takipciBilinir(eski)).toBe(false);
+    expect(takipciBilinir(panelOkumasi({ ...OKU, takipci: 'sabitle' }))).toBe(false);
+    expect(takipciBilinir(panelOkumasi({ ...OKU, takipci: ['sabitle'] }), 'birlikte')).toBe(false);
+    // Bulut alanı ekrana geçirir
+    const { deps } = kur({ panelFetch: sahtePanel(() => ({ status: 200, json: { ...OKU, takipci: ['sabitle', 'birlikte'] } })).f });
+    expect((await oku(deps)).body).toMatchObject({ ok: true, takipci: ['sabitle', 'birlikte'] });
+  });
+
+  it('panelin yöneticiye not_owner’ı şubelerle, sabitlemeden sonraki hata sabitlenen şubelerle geçer', async () => {
+    const notOwner = { error: 'Marina şubesinin fiyatını da birlikte değiştirmeyi yalnız sahip onaylayabilir; Tuzla fiyatı değişmedi', code: 'not_owner', subeler: [{ id: 'marina', ad: 'Marina' }] };
+    const a = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 403, json: notOwner })).f });
+    const r1 = await yaz(a.deps, { ...ISTEK, takipci: 'birlikte' });
+    expect([r1.status, r1.body]).toEqual([403, notOwner]);
+    const site = { error: 'laffogato.net’e ulaşılamadı (Marina bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme’den geri alınabilir)', code: 'site', sabitlenen: [{ id: 'marina', ad: 'Marina', fazla: 1 }] };
+    const b = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 502, json: site })).f });
+    const r2 = await yaz(b.deps, { ...ISTEK, takipci: 'sabitle' });
+    expect([r2.status, r2.body]).toEqual([502, { error: site.error, code: 'site', sabitlenen: [{ id: 'marina', ad: 'Marina' }] }]);
+    const sabitlenemedi = { error: 'Marina şubesinin fiyatı sabitlenemedi; Tuzla fiyatı değişmedi', code: 'sabitlenemedi', subeler: [{ id: 'marina', ad: 'Marina' }], sabitlenen: [] };
+    const c = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: sabitlenemedi })).f });
+    const r3 = await yaz(c.deps, { ...ISTEK, takipci: 'sabitle' });
+    expect([r3.status, r3.body]).toEqual([409, { error: sabitlenemedi.error, code: 'sabitlenemedi', subeler: [{ id: 'marina', ad: 'Marina' }] }]);
+  });
+
+  it('yazımın zaman aşımı "yazılmış olabilir, yeniden deneyin" der (okumanınki demez)', async () => {
+    const zaman = sahtePanel(() => new DOMException('zaman', 'TimeoutError')).f;
+    expect(await panelCagir({ op: 'fiyat' }, { vars: VARS, fetch: zaman })).toMatchObject({ tur: 'kapali', kod: 'panel_ulasilamadi', neden: expect.stringMatching(/yazılmış olabilir/) });
+    expect(await panelCagir({ op: 'oku' }, { vars: VARS, fetch: zaman })).toMatchObject({ tur: 'kapali', neden: expect.not.stringMatching(/yazılmış/) });
+  });
+
+  it('öteki şubelerde de değiştirmek yalnız sahibin: yönetici birlikte ya da tabanOnay ile 403, panele gidilmez; sabitle serbest', async () => {
+    const { deps, panel, store } = kur();
+    for (const ek of [{ takipci: 'birlikte' }, { tabanOnay: true }]) {
+      const r = await yaz(deps, { ...ISTEK, ...ek });
+      expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+      expect(r.body.error).toMatch(/yalnız sahip/);
+    }
+    expect(panel.gelen).toHaveLength(0);
+    expect(gecmisOf(store)).toHaveLength(0);
+    expect((await yaz(deps, { ...ISTEK, takipci: 'sabitle' })).status).toBe(200);
+    expect(panel.gelen).toHaveLength(1);
+  });
+
+  it('409 taban_etkiler saatlik sayaca girmez (panel bir şey yazmadı): seçimli tekrarla aynı yazım bir kez sayılır', async () => {
+    const yanitlar: { status: number; json: unknown }[] = [
+      { status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } },
+      { status: 200, json: { ok: true, degisti: true, mesaj: 'Tuzla · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM } },
+    ];
+    const { deps, store } = kur({ oturum: sahip, panelFetch: sahtePanel(() => yanitlar.shift()!).f });
+    const sayac = () => Number([...store.entries()].find(([k]) => k.includes('fiyat-sayac'))?.[1] ?? 0);
+    expect((await yaz(deps, ISTEK)).body.code).toBe('taban_etkiler');
+    expect(sayac()).toBe(0);
+    expect((await yaz(deps, { ...ISTEK, requestId: '2b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', takipci: 'sabitle' })).status).toBe(200);
+    expect(sayac()).toBe(1);
+  });
+
+  it('bugünkü panel takipci’yi bilmez: "yalnız bu şube"ye de 409 taban_etkiler döner, aynen iletilir (ekran sahibe onay sorar)', async () => {
+    const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } })).f });
+    const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });
+    expect(r.body).toEqual({ error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] });
+  });
+
+  it('panelin sabitlediği şubeler yanıta yalnız kimlik ve adla geçer', async () => {
+    const yanit = { ok: true, degisti: true, mesaj: 'Tuzla · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM, sabitlenen: [{ id: 'marina', ad: 'Marina', sir: 'x' }, 'bozuk'] };
+    const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 200, json: yanit })).f });
+    const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });
+    expect(r.body.sabitlenen).toEqual([{ id: 'marina', ad: 'Marina' }]);
+    expect(r.text).not.toContain('sir');
+  });
+
+  it('Geçmiş satırı fiyat ayrıntısını taşır (şube, ürün, önceki ve yeni fiyat, Hemen): "Önceki fiyata dön" bundan', async () => {
+    const { deps, store } = kur();
+    expect((await yaz(deps, ISTEK)).status).toBe(200);
+    const g = gecmisOf(store)[0]!;
+    expect(g.fiyat).toEqual({ sube: 'marina', item: { id: '211' }, ad: 'Tea', onceki: { priceMinor: 5000, priceMinorL: 7500 }, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, hemen: true });
+    expect(fiyatIziOku(g.fiyat)).toEqual(g.fiyat);
+    // Bozuk ayrıntı okunmaz (eski satırda alan yok)
+    expect(fiyatIziOku(undefined)).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, sube: 'Kötü' })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, item: { id: '0' } })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, onceki: { priceMinor: -1, priceMinorL: 0 } })).toBeNull();
+    expect(fiyatIziOku({ ...g.fiyat, item: { siteMenuId: 'latte' } })).toMatchObject({ item: { siteMenuId: 'latte' } });
   });
 });
