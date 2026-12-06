@@ -866,9 +866,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited');
 
   const r = await panelCagir(
-    // `takipci` panelin PR-P1'iyle gelir; `birlikte` eski panel için `tabanOnay` olarak da gider (eski panel `takipci`yi
-    // yok sayar). `sabitle` tek başına gider: eski panel bugünkü gibi 409 `taban_etkiler` der, ekran bugünkü onaya düşer
-    { v: 1, op: 'fiyat', requestId: f.requestId, branch: sube, actor, item: f.item, set: f.set, effectiveFrom: f.effectiveFrom, surum: f.surum, ...(f.tabanOnay || f.takipci === 'birlikte' ? { tabanOnay: true } : {}), ...(f.takipci ? { takipci: f.takipci } : {}) },
+    // Ekran ne gönderdiyse o gider, ikisi asla birlikte değil (sözleşme: panel geri alınırsa `takipci` düşer, `tabanOnay`
+    // "birlikte" sayılırdı). `takipci`yi ekran yalnız panelin `oku` yanıtı onu bildiriyorsa gönderir (PR-P1); eski panelde
+    // bugünkü onay `tabanOnay` ile gider. İkisi birden gelen istek doğrulamada 400 alır
+    { v: 1, op: 'fiyat', requestId: f.requestId, branch: sube, actor, item: f.item, set: f.set, effectiveFrom: f.effectiveFrom, surum: f.surum, ...(f.takipci ? { takipci: f.takipci } : f.tabanOnay ? { tabanOnay: true } : {}) },
     { ...cagri, timeoutMs: PANEL_YAZ_MS },
   );
   if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod);
@@ -877,6 +878,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     // Panelin Türkçe iletisi ve ekranın ihtiyaç duyduğu ekler (güncel kalem, etkilenen şubeler, yarım yazım); başka alan geçmez
     const item = j.item === undefined ? undefined : panelKalemiOku(j.item);
     const kismi = j.kismi && typeof j.kismi === 'object' && Number.isInteger((j.kismi as { priceMinor?: unknown }).priceMinor) ? { priceMinor: (j.kismi as { priceMinor: number }).priceMinor } : undefined;
+    // K1 (PR-P1): sabitlemeden sonraki her hatada panel bugünkü fiyatında tutulan şubeleri söyler (sabitleme kalır; metnin
+    // sonunda da yazar); etkilenen şubeler `taban_etkiler`, `not_owner` ve `sabitlenemedi`de
+    const sabitlenen = Array.isArray(j.sabitlenen) ? etkilenenSubeler(j.sabitlenen) : undefined;
+    const subeli = j.code === 'taban_etkiler' || j.code === 'not_owner' || j.code === 'sabitlenemedi';
     const status = PANEL_HATA_DURUMLARI.has(r.status) ? r.status : 502;
     const hataMetni = temizMetin(j.error) || 'Fiyat Asil yönetim paneline yazılamadı; biraz sonra yeniden deneyin';
     // Yarım yazım (ana şube: M yazıldı, L yazılamadı) panelde fiyatı değiştirdi: Geçmiş'te de görünür
@@ -895,8 +900,9 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
         error: hataMetni,
         code: typeof j.code === 'string' ? j.code.slice(0, 40) : 'panel_hata',
         ...(item !== undefined ? { item } : {}),
-        ...(j.code === 'taban_etkiler' ? { subeler: etkilenenSubeler(j.subeler) } : {}),
+        ...(subeli ? { subeler: etkilenenSubeler(j.subeler) } : {}),
         ...(kismi ? { kismi } : {}),
+        ...(sabitlenen?.length ? { sabitlenen } : {}),
       },
       status,
     );

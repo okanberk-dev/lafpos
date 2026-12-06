@@ -92,13 +92,14 @@ export const REMOTE_STATES = [
     },
   },
   {
-    // K1: ana şube (Tuzla) yazımında panel öteki şubelerin de etkileneceğini söyler: iki seçenek, "yalnız Tuzla" seçili
+    // K1: ana şube (Tuzla) yazımında panel öteki şubelerin de etkileneceğini söyler: iki seçenek, "yalnız Tuzla" seçili.
+    // Seçenekler yalnız panel `takipci`yi bildiriyorsa (PR-P1); eski panelde bugünkü "Yine de değiştir" onayı
     route: '/uzaktan-yonetim?sekme=menu',
     name: 'fiyat-tuzla-secimi',
     run: async (page) => {
       const yazilan = [];
       await page.route('**/api/kontrol/menu**', (r) => {
-        if (r.request().method() !== 'POST') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...panelFiyatOrnegi(), sube: 'tuzla', subeAdi: 'Tuzla', home: true }) });
+        if (r.request().method() !== 'POST') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...panelFiyatOrnegi(), sube: 'tuzla', subeAdi: 'Tuzla', home: true, takipci: ['sabitle', 'birlikte'] }) });
         yazilan.push(JSON.parse(r.request().postData() ?? '{}'));
         return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Marina şubesi bu ürünün fiyatını Tuzla’dan alıyor', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] }) });
       });

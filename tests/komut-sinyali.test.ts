@@ -12,6 +12,7 @@ import {
   KOMUT_SINYALI_YOLU,
   SINYAL_BOSTA_MS,
   SINYAL_ESKI_BULUT_MS,
+  SINYAL_GUN_ACIK_MS,
   SINYAL_HATA_EN_COK_MS,
   SINYAL_HATA_ILK_MS,
   SINYAL_IZLENIYOR_MS,
@@ -45,6 +46,8 @@ const merkezTaklidi = vi.hoisted(() => ({
   kayitli: true,
   acik: true,
   hemen: 0,
+  /** merkezHemen'in dönüşü: null "nabız atılmadı" (biri sürüyordu ya da az önce atıldı) */
+  hemenSonuc: true as boolean | null,
   id: "",
   key: "",
 }));
@@ -56,8 +59,9 @@ vi.mock("../server/sync/merkez", () => ({
     registered: merkezTaklidi.kayitli,
   }),
   merkezHemen: async () => {
+    if (merkezTaklidi.hemenSonuc === null) return null;
     merkezTaklidi.hemen++;
-    return true;
+    return merkezTaklidi.hemenSonuc;
   },
 }));
 vi.mock("../server/env", () => ({ env: { merkezUrl: "" } }));
@@ -134,6 +138,7 @@ beforeEach(async () => {
   bulut = "yeni";
   sorular.length = 0;
   merkezTaklidi.hemen = 0;
+  merkezTaklidi.hemenSonuc = true;
   merkezTaklidi.kayitli = true;
   merkezTaklidi.acik = true;
   for (const k of [...store.keys()])
@@ -302,23 +307,44 @@ describe("bulut: merkez/komut-var", () => {
 });
 
 describe("kasa: hızlı soru (server/sync/komut-sinyali.ts)", () => {
-  it('"var" yanıtında hemen nabız; yokken nabız yok; aralık bulutun `sonra`sı', async () => {
+  it('"var" yanıtında hemen nabız; yokken nabız yok; aralık bulutun `sonra`sı (gün açıkken en çok 30 sn)', async () => {
     const { komutSinyaliTick, komutSinyaliDurumu } =
       await import("../server/sync/komut-sinyali");
     const t0 = Date.now();
     expect(await komutSinyaliTick(t0, true)).toBe("yok");
     expect(merkezTaklidi.hemen).toBe(0);
-    expect(komutSinyaliDurumu().sonraki).toBe(t0 + SINYAL_BOSTA_MS);
+    // Bulut boşta 60 sn der; gün açık: en çok 30 sn
+    expect(komutSinyaliDurumu().sonraki).toBe(t0 + SINYAL_GUN_ACIK_MS);
+    (await import("../api/_merkez")).sinyalSayaclariniSifirla();
+    expect(await komutSinyaliTick(t0 + SINYAL_GUN_ACIK_MS, false)).toBe("yok");
+    // Gün kapalı: bulutun 60 sn'si
+    expect(komutSinyaliDurumu().sonraki).toBe(
+      t0 + SINYAL_GUN_ACIK_MS + SINYAL_BOSTA_MS,
+    );
     // Sırası gelmeden sorulmaz
-    expect(await komutSinyaliTick(t0 + 5_000, true)).toBe("sorulmadi");
+    expect(await komutSinyaliTick(t0 + SINYAL_BOSTA_MS, true)).toBe("sorulmadi");
     store.set(varKey(), String(Date.now()));
     (await import("../api/_merkez")).sinyalSayaclariniSifirla();
-    expect(await komutSinyaliTick(t0 + SINYAL_BOSTA_MS, true)).toBe("var");
+    const t1 = t0 + SINYAL_GUN_ACIK_MS + SINYAL_BOSTA_MS;
+    expect(await komutSinyaliTick(t1, true)).toBe("var");
     expect(merkezTaklidi.hemen).toBe(1);
-    expect(komutSinyaliDurumu().sonraki).toBe(
-      t0 + SINYAL_BOSTA_MS + SINYAL_IZLENIYOR_MS,
-    );
-    expect(sorular.filter((p) => p === "merkez/komut-var")).toHaveLength(2);
+    expect(komutSinyaliDurumu().sonraki).toBe(t1 + SINYAL_IZLENIYOR_MS);
+    expect(sorular.filter((p) => p === "merkez/komut-var")).toHaveLength(3);
+  });
+
+  it('"var"da nabız atılamadıysa (biri sürüyordu ya da az önce atıldı) bir sonraki "var" yeniden dener', async () => {
+    const { komutSinyaliTick } = await import("../server/sync/komut-sinyali");
+    const { sinyalSayaclariniSifirla } = await import("../api/_merkez");
+    store.set(varKey(), String(Date.now()));
+    const t0 = Date.now();
+    merkezTaklidi.hemenSonuc = null;
+    expect(await komutSinyaliTick(t0, true)).toBe("var");
+    expect(merkezTaklidi.hemen).toBe(0);
+    merkezTaklidi.hemenSonuc = true;
+    sinyalSayaclariniSifirla();
+    // Dakika dolmadan: önceki "var" nabız atmadığı için sayılmaz
+    expect(await komutSinyaliTick(t0 + SINYAL_IZLENIYOR_MS, true)).toBe("var");
+    expect(merkezTaklidi.hemen).toBe(1);
   });
 
   it('temizlenmeyen işarette art arda "var" dakikada en çok bir nabız', async () => {
@@ -454,7 +480,8 @@ describe("kasa: hızlı soru (server/sync/komut-sinyali.ts)", () => {
       await komutSinyaliTick(t, true);
       expect(komutSinyaliDurumu().sonraki).toBe(t + 15_000);
       t = komutSinyaliDurumu().sonraki;
-      await komutSinyaliTick(t, true);
+      // Gün kapalıyken bulutun uzun aralığı 5 dk'ya kırpılır (gün açıkken 30 sn: ilk testte)
+      await komutSinyaliTick(t, false);
       expect(komutSinyaliDurumu().sonraki).toBe(t + 5 * 60_000);
     } finally {
       vi.stubGlobal("fetch", asil);

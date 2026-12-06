@@ -274,13 +274,21 @@ Tasarım: panelin deposunda `docs/planlar/uzaktan-fiyat-tasarim.md` §3 ve §5 A
 - **Pencere:** özet satırı ("Marina · Latte: 120 ₺ → 135 ₺ (+12,5 %) · Hemen"), açık adisyon notu ("Açık adisyondaki
   ürünler eski fiyatıyla kalır") ve değişimin büyüklüğü (`degisimOrani`): ±25 % sarı uyarı, ±50 % ya da iki katından
   fazlası kırmızı onay ("Fiyat çok değişiyor"), 1 ₺ altı kabul edilmez. İki boyda büyük olan sayılır.
-- **Tuzla'nın iki seçeneği (`takipci`):** ana şubenin yazımında panel öteki şubelerin de etkileneceğini söylerse (409
-  `taban_etkiler`) pencerede iki seçenek çıkar: "Yalnız Tuzla (Marina bugünkü fiyatında kalsın)" (`sabitle`, varsayılan)
-  ve "Marina'da da değişsin" (`birlikte`, yalnız sahip). Seçimle yazım `takipci` taşır; `birlikte` bugünkü panel için
-  `tabanOnay: true` da taşır. Bulut `birlikte`yi ve eski `tabanOnay`'ı yalnız sahipten kabul eder (403 `not_allowed`,
-  panele gidilmez). Panel sabitlediği şubeleri `sabitlenen` ile döner, duyuruda yazılır. **Bugünkü panel** `takipci`yi
-  bilmez ve "yalnız Tuzla"ya da 409 der: pencere bunu "panel eski" sayar, sahibe bugünkü onayı sorar ("Başka şubede de
-  değişecek", sonra `birlikte`); sahip olmayan için yazım yapılmaz. Hiçbir yol öteki şubenin fiyatını sessizce değiştirmez.
+- **Tuzla'nın iki seçeneği (`takipci`; panelin PR-P1'i, sözleşme panelin `docs/ASILPOS.md` › Öteki şubeler):** ilk
+  yazım seçimsiz gider. Ana şubenin yazımında panel öteki şubelerin de etkileneceğini söylerse (409 `taban_etkiler` +
+  `subeler`) ve panelin `oku` yanıtı yetenek alanını taşıyorsa (`takipci: ["sabitle", "birlikte"]`, `takipciBilinir`)
+  pencerede iki seçenek çıkar: "Yalnız Tuzla (Marina bugünkü fiyatında kalsın)" (`sabitle`, varsayılan) ve "Marina'da da
+  değişsin" (`birlikte`, yalnız sahip; yöneticide seçilemez). Seçimle yazım yalnız `takipci` taşır. Alan yoksa (PR-P1'den
+  önceki panel) bugünkü onay: sahibe "Başka şubede de değişecek / Yine de değiştir", sonra yalnız `tabanOnay: true`;
+  yöneticiye neden yazılır, yazım yapılmaz. **`takipci` ile `tabanOnay` asla birlikte gitmez** (panel geri alınırsa
+  `takipci` düşer, `tabanOnay` "birlikte" sayılır, Marina sessizce değişirdi): ikisini birden taşıyan istek bulutta 400.
+  Bulut `birlikte`yi ve eski `tabanOnay`'ı yalnız sahipten kabul eder (403 `not_allowed`, panele gidilmez); panel de
+  yeniden denetler (403 `not_owner` + `subeler`, ekrana aynen). Panel sabitlediği şubeleri `sabitlenen` ile döner (iletisi
+  " · Marina bugünkü fiyatında kaldı" ile biter); sabitlemeden sonraki her hata yanıtı da `sabitlenen` taşır, bulut onu
+  ekrana geçirir (`sabitlenemedi` ve `not_owner`'da `subeler` de). Hiçbir yol öteki şubenin fiyatını sessizce değiştirmez.
+- **Yazımın süresi:** `sabitle` arka arkaya üç site yazımı yapabilir; bulutun panel yazım beklemesi (`PANEL_YAZ_MS`) 45 sn
+  (işlevin 60 sn'lik süresinin içinde). Zaman aşımında ileti "fiyat yazılmış olabilir, yeniden deneyin" der; pencere aynı
+  gövdeyi aynı `requestId` ile yeniden gönderir, panel ikinci kez yazmaz.
 - **Geçişin kanıtı:** Hemen yazılan panel fiyatında satır "Kasaya geçiyor (genelde 1 dk içinde)" der; ekran izleme
   sürerken (en çok 3 dk) kasanın açılış verisini 15 sn'de bir sorar (değişmediyse 304, tek Redis komutu). Kasadaki fiyat
   yazılana gelince "Kasaya geçti hh:mm:ss" (kasanın anı). 2 dk sonra kasa açıkken "Kasa henüz almadı: kasada Menüyü
@@ -305,19 +313,24 @@ komuttan sonra 10 dakika dakikada bir. K1'de kasa ayrıca küçük bir soru sora
   "var" sayılmaz.
 - **Aralık bulutun `sonra`sı:** komut bekliyorsa ya da bu kurulumun Uzaktan yönetimi son 10 dakikada açıldıysa
   (`lafpos:kontrol:izleniyor:<kurulum>`, ekranın okuması yoksa yazar, EX 600) 20 sn, değilse 60 sn; kasa 15 sn ile 5 dk
-  arasına kırpar. Bulut söylemezse gün açıkken 20, kapalıyken 60 sn.
+  arasına kırpar. **Gün açıkken kasa en çok 30 sn bekler** (`SINYAL_GUN_ACIK_MS`): Uzaktan'ı yeni açan sahibin ilk komutu
+  bulutun "izleniyor" işaretinin kasaya ulaşmasını beklemez. Bulut söylemezse gün açıkken 20, kapalıyken 60 sn.
 - **"Var" yanıtı:** kasa hemen bir Merkez nabzı atar (`merkezHemen`; nabız sürüyorsa ya da son nabız 10 sn'den yeniyse
-  atmaz); komut o nabızla, imzası ve denetimi değişmeden gelir, sonuç bugünkü ek nabızla döner. Art arda "var" (işaret
-  temizlenmedi) dakikada en çok bir nabız.
+  atmaz: o zaman bir sonraki "var" yeniden dener); komut o nabızla, imzası ve denetimi değişmeden gelir, sonuç bugünkü ek
+  nabızla döner. Art arda "var" (işaret temizlenmedi) dakikada en çok bir nabız.
 - **Sınırlar:** IP başına dakikada 30 soru (Redis'e gitmeden 429), kurulum başına 10 sn'de bir (imzadan sonra; 429 ve
   `sonra`). Sayaçlar işlevin belleğinde (Vercel örneği başına; kaba sınır). Kasa 429'da en az 60 sn bekler.
 - **Geriye uyum:** eski kasa soruyu hiç sormaz, nabzı aynı. Yeni kasa eski bulutta 404 alır: bir saat sormaz, sonra bir
   kez yeniden dener (günlüğe bir kez, anahtarsız). Başka hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4… en çok 15 dk.
   Kasanın günlüğüne anahtar, imza ve yanıt gövdesi yazılmaz.
-- **Beklenen gecikme:** sahip Uzaktan yönetimi açıkken soru 20 sn'de bir: komutun kasaya varışı ortalama ~10 sn, en kötü
-  ~25 sn, sonucun ekrana dönüşü ekranın 15 sn'lik yoklamasıyla birlikte genelde 30 sn içinde. Eski kasa: 1–5 dk.
-- **Bütçe:** soru başına bir komut; ekran kapalıyken kasa başına günde ~1.440 (60 sn), ekran açıkken saatte 180. Koşulsuz
-  20 sn aralığı günde ~4.320 olurdu: aralık bu yüzden ekranın açık olmasına bağlı. Komutun kendisi ve nabız aynı.
+- **Beklenen gecikme (gün açık):** sahip Uzaktan yönetimi açıkken soru 20 sn'de bir: komutun kasaya varışı ortalama
+  ~10 sn, en kötü ~25 sn; Uzaktan yeni açıldıysa ilk komut en kötü ~35 sn (30 sn üst sınırı + nabız). Sonucun ekrana dönüşü
+  ekranın 15 sn'lik yoklamasıyla birlikte genelde 30 sn içinde. Gün kapalıyken (kasa çevrimiçi) en kötü ~65 sn. Eski kasa:
+  1–5 dk.
+- **Bütçe:** soru başına bir Redis komutu ve bir işlev çağrısı. Kasa başına: gün açıkken saatte en çok 120 (ekran açıkken
+  180), gün kapalıyken 60; günde ~2.400 (16 saat açık gün). Koşulsuz 20 sn aralığı günde ~4.320 olurdu. Komutun kendisi ve
+  nabız aynı. Neden ayrı soru: bulut özetinin itmesi (`/api/uzaktan/push`) yalnız kasada olay olunca 15 sn'de bir, sakin
+  dükkânda 5 dakikada bir gider; site sinyali laffogato'nundur (kural 6 bütçesi) ve kuyruğu bilmez.
 
 ## Kasa Asistanı (KEL-1, 0.22.0)
 

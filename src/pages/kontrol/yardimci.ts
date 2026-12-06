@@ -583,7 +583,6 @@ export function panelIzleriniIlerlet(izler: Record<string, PanelIzi>, urunler: r
   return degisti ? out : izler;
 }
 
-/** İzlenen yazımlardan biri kasaya henüz geçmedi ve izleme süresi dolmadı: açılış verisi 15 sn'de bir sorulur */
 /**
  * Panel yolu kapalıyken nedenin yanına ne yapılacağı (K1; panelin ya da bulutun `kod`'u). `yeniden`: geçici sorun,
  * "Yeniden dene" düğmesi çıkar (okuma dakikada bir kendiliğinden de yinelenir). Bilinmeyen kodda ipucu yok
@@ -610,6 +609,7 @@ export function fiyatKapaliIpucu(kod: string): { metin: string; yeniden: boolean
   }
 }
 
+/** İzlenen yazımlardan biri kasaya henüz geçmedi ve izleme süresi dolmadı: açılış verisi 15 sn'de bir sorulur */
 export const izlemeSuruyor = (izler: Record<string, Pick<PanelIzi, 'kaydedildi' | 'gecti'>>, now: number) => Object.values(izler).some((i) => i.gecti == null && now - i.kaydedildi < GECIS_IZLEME_MS);
 
 export interface SecenekGrubu {

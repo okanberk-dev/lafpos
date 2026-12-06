@@ -4,6 +4,7 @@ import {
   SINYAL_EN_AZ_MS,
   SINYAL_EN_COK_MS,
   SINYAL_ESKI_BULUT_MS,
+  SINYAL_GUN_ACIK_MS,
   SINYAL_HATA_EN_COK_MS,
   SINYAL_HATA_ILK_MS,
   SINYAL_IZLENIYOR_MS,
@@ -22,7 +23,8 @@ import { identity, merkezEnabled, merkezHemen } from './merkez';
  * "Var" derse `merkezHemen` nabzı hemen atar, komut o nabızla gelir (komutun kendisi, imzası ve denetimi değişmez).
  *
  * Aralık bulutun `sonra`sı: bu kasanın Uzaktan yönetimi açıksa ya da komut bekliyorsa 20 sn, değilse 60 sn (SINYAL_EN_AZ_MS
- * ile SINYAL_EN_COK_MS arasına kırpılır). Bulut söylemezse gün açıkken 20, kapalıyken 60 sn. Eski bulut (soruyu bilmez)
+ * ile SINYAL_EN_COK_MS arasına kırpılır); gün açıkken en çok 30 sn (SINYAL_GUN_ACIK_MS: Uzaktan'ı yeni açan sahibin ilk
+ * komutu bulutun "izleniyor" işaretini beklemesin). Bulut söylemezse gün açıkken 20, kapalıyken 60 sn. Eski bulut (soruyu bilmez)
  * 404 der: bir saat sorulmaz, sonra bir kez yeniden denenir. Başka her hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4…
  * en çok 15 dk; başarılı yanıt sayacı sıfırlar. 429'da bulutun söylediği kadar (en az 60 sn) beklenir.
  *
@@ -108,13 +110,16 @@ export async function komutSinyaliTick(now = Date.now(), gunAcik?: boolean): Pro
     if (res.status !== 200 || j?.ok !== true) throw new Error(`HTTP ${res.status}`);
     const varsayilan = acik ? SINYAL_IZLENIYOR_MS : SINYAL_BOSTA_MS;
     const sonra = typeof j.sonra === 'number' && Number.isFinite(j.sonra) ? j.sonra : varsayilan;
-    durum = { ...durum, hatalar: 0, eskiBulut: false, sonYanit: now, sonHata: null, sonraki: now + kirp(sonra) };
+    // Gün açıkken en çok SINYAL_GUN_ACIK_MS: Uzaktan'ı yeni açan sahibin ilk komutu da yarım dakikada gider
+    const aralik = acik ? Math.min(kirp(sonra), SINYAL_GUN_ACIK_MS) : kirp(sonra);
+    durum = { ...durum, hatalar: 0, eskiBulut: false, sonYanit: now, sonHata: null, sonraki: now + aralik };
     if (j.komut !== true) return 'yok';
     durum.sonKomut = now;
     const onceki = durum.sonHemen;
     if (onceki == null || now - onceki >= SINYAL_TEKRAR_MS || now < onceki) {
-      durum.sonHemen = now;
-      await merkezHemen(now);
+      // Nabız atılmadıysa (biri sürüyordu ya da az önce atıldı: `null`) sayılmaz; bir sonraki "var" yeniden dener. Yoksa
+      // komuttan hemen önce atılmış nabız komutu getirmemişken bu soru bir dakika susardı
+      if ((await merkezHemen(now)) !== null) durum.sonHemen = now;
     }
     return 'var';
   } catch (e) {

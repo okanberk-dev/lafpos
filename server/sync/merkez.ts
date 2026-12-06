@@ -357,11 +357,12 @@ export const HEMEN_ARA_MS = 10_000;
 
 /**
  * Hızlı komut sorusu "var" dedi (sync/komut-sinyali.ts): aralığı beklemeden bir nabız. Nabız sürüyorsa ya da son nabız
- * HEMEN_ARA_MS'ten yeniyse atılmaz (o nabız komutu zaten getirdi ya da getirecek). Dönüş: nabız atıldı ve başarılı mı
+ * HEMEN_ARA_MS'ten yeniyse atılmaz: dönüş `null` (soru bir sonraki "var"da yeniden dener; o nabız komutu getirmediyse
+ * de beklemez). Atıldıysa dönüş nabzın başarılı olup olmadığı
  */
-export async function merkezHemen(now = Date.now()): Promise<boolean> {
+export async function merkezHemen(now = Date.now()): Promise<boolean | null> {
   const gecen = now - sonNabiz;
-  if (nabizSuruyor || (gecen >= 0 && gecen < HEMEN_ARA_MS)) return false;
+  if (nabizSuruyor || (gecen >= 0 && gecen < HEMEN_ARA_MS)) return null;
   nabizSuruyor = true;
   try {
     return await merkezBeat(now);

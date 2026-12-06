@@ -80,6 +80,11 @@ export interface KontrolMenuPaneli {
   yarin0500: string;
   yarin0500Etiket: string;
   kalemler: PanelKalem[];
+  /**
+   * Panelin bildiği `takipci` değerleri (K1; panelin PR-P1'i, eski panel göndermez: alan yok). Ana şubenin yazımında
+   * öteki şubeler etkilenirse pencere iki seçeneği yalnız bu alan varken sunar; yoksa bugünkü onaya (`tabanOnay`) düşer
+   */
+  takipci?: Takipci[];
 }
 /** Panel yolu kapalı: neden ekranda yazılır, siteden ya da panelden gelen üründe düzenleme kapanır */
 export interface KontrolMenuKapali {
@@ -184,8 +189,13 @@ export function panelOkumasi(v: unknown): KontrolMenuPaneli | null {
     yarin0500: yarin,
     yarin0500Etiket: temizMetin(v.yarin0500Etiket, 40) || 'Yarın 05:00',
     kalemler: v.items.slice(0, 2000).map(panelKalemiOku).filter((x): x is PanelKalem => !!x),
+    // K1: yetenek alanı yalnız dizi gelirse ve yalnız bilinen değerlerle (eski panelde alan yok)
+    ...(Array.isArray(v.takipci) ? { takipci: TAKIPCILER.filter((t) => (v.takipci as unknown[]).includes(t)) } : {}),
   };
 }
+
+/** Panel öteki şubeler için iki seçeneği biliyor mu (`oku`'nun `takipci` alanı; PR-P1): yoksa bugünkü onay akışı */
+export const takipciBilinir = (m: Pick<KontrolMenuPaneli, 'takipci'> | null | undefined, t: Takipci = 'sabitle') => !!m?.takipci?.includes(t);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -216,6 +226,9 @@ export function fiyatIstegiDogrula(v: unknown): { ok: true; istek: FiyatIstegi }
   const hedef = typeof v.hedef === 'string' && v.hedef ? v.hedef : undefined;
   const sube = typeof v.sube === 'string' && /^[a-z0-9-]{1,24}$/.test(v.sube) ? v.sube : undefined;
   if (v.takipci !== undefined && !(TAKIPCILER as readonly unknown[]).includes(v.takipci)) return { ok: false, hata: 'Öteki şubeler için seçim anlaşılamadı' };
+  // Sözleşme (panelin docs/ASILPOS.md › Öteki şubeler): ikisi birlikte gitmez; panel geri alınırsa `takipci` düşer,
+  // `tabanOnay` "birlikte" sayılır ve öteki şube sessizce değişirdi
+  if (v.takipci !== undefined && v.tabanOnay !== undefined) return { ok: false, hata: 'Öteki şubeler için iki seçim birden gönderildi; sayfayı yenileyip yeniden deneyin' };
   const takipci = v.takipci as Takipci | undefined;
   return {
     ok: true,
