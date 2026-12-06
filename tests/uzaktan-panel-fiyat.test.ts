@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kontrol, type KontrolDeps } from '../api/_kontrol';
+import { FIYAT_SERI_EN_COK, kontrol, type KontrolDeps } from '../api/_kontrol';
 import { readFileSync } from 'node:fs';
 import { PANEL_YAZ_MS, panelAdresi, panelCagir, panelImzasi } from '../api/_panel-fiyat';
 import { signFor } from '../api/uzaktan';
@@ -8,11 +8,13 @@ import { fiyatIziOku, KOMUT_TURLERI, type KontrolGecmisi } from '../shared/kontr
 import {
   anMetni,
   bekleyenMetni,
+  bekleyenYerineGecerNotu,
   duzenleyiciOf,
   fiyatIstegiDogrula,
   fiyatMetni,
   fiyatSatiri,
   gonderilecekFiyat,
+  iptalIstegiDogrula,
   kalemRef,
   kaynakEtiketi,
   type KontrolMenuYaniti,
@@ -22,6 +24,14 @@ import {
   panelOkumasi,
   takipciBilinir,
   tekBoyMu,
+  TOPLU_EN_COK,
+  TOPLU_YUZDE_EN_AZ,
+  TOPLU_YUZDE_EN_COK,
+  topluBekleyen,
+  topluSatiri,
+  topluYeniFiyat,
+  tuzlaMNotu,
+  yuzdeOku,
 } from '../shared/panel-fiyat';
 import { TUMU } from '../shared/uzaktan-sube';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
@@ -361,7 +371,8 @@ describe('Uzaktan ucu: kontrol/menu', () => {
   });
 
   it('saatte 60 yazım (e-posta başına): 61. istek panele gitmez', async () => {
-    const { deps, panel } = kur();
+    // Sahip: sahip olmayanın art arda yazımı ayrıca 10 dakikada 10 ile sınırlı (dalga 2, aşağıda)
+    const { deps, panel } = kur({ oturum: async () => ({ eposta: 'selin@ornek.test', rol: 'sahip' as const }) });
     for (let i = 0; i < 60; i++) expect((await yaz(deps, { ...ISTEK, requestId: `0b6f2c1e-7a3d-4e5f-8b9c-${String(i).padStart(12, '0')}` })).status).toBe(200);
     const r = await yaz(deps, ISTEK);
     expect([r.status, r.body.code]).toEqual([429, 'rate_limited']);
@@ -498,5 +509,214 @@ describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş�
     expect(fiyatIziOku({ ...g.fiyat, item: { id: '0' } })).toBeNull();
     expect(fiyatIziOku({ ...g.fiyat, onceki: { priceMinor: -1, priceMinorL: 0 } })).toBeNull();
     expect(fiyatIziOku({ ...g.fiyat, item: { siteMenuId: 'latte' } })).toMatchObject({ item: { siteMenuId: 'latte' } });
+  });
+});
+
+describe('dalga 2: bekleyen fiyatın iptali, toplu değişiklik, notlar', () => {
+  const sahipOturum = async () => ({ eposta: 'sahip@ornek.test', rol: 'sahip' as const });
+  const IPTAL = { islem: 'iptal', requestId: '3b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', item: { id: '211' }, effectiveFrom: '2026-12-04T02:00:00.000Z', surum: '0123456789ab', ad: 'Tea', hedef: KASA };
+
+  it('iptal isteğinin doğrulaması: kimlik, ürün, an, sürüm; bilinmeyen alan geçmez', () => {
+    expect(iptalIstegiDogrula(IPTAL)).toMatchObject({ ok: true, istek: { islem: 'iptal', item: { id: '211' }, effectiveFrom: '2026-12-04T02:00:00.000Z', surum: '0123456789ab', hedef: KASA } });
+    expect(iptalIstegiDogrula({ ...IPTAL, islem: 'fiyat' })).toMatchObject({ ok: false });
+    expect(iptalIstegiDogrula({ ...IPTAL, effectiveFrom: undefined })).toMatchObject({ ok: false, hata: 'Bekleyen fiyatın anı anlaşılamadı' });
+    expect(iptalIstegiDogrula({ ...IPTAL, item: { id: '0' } })).toMatchObject({ ok: false, hata: 'Ürün anlaşılamadı' });
+    expect(iptalIstegiDogrula({ ...IPTAL, surum: 'kısa' })).toMatchObject({ ok: false });
+    const r = iptalIstegiDogrula({ ...IPTAL, set: { priceMinor: 1 }, sube: 'Kötü Şube' });
+    expect(r.ok && r.istek).not.toHaveProperty('set');
+    expect(r.ok && r.istek).not.toHaveProperty('sube');
+  });
+
+  it('okumanın iptal yeteneği yalnız panel bildiriyorsa (eski panelde alan yok)', () => {
+    expect(panelOkumasi({ ...OKU, iptal: true })!.iptal).toBe(true);
+    expect(panelOkumasi(OKU)).not.toHaveProperty('iptal');
+    expect(panelOkumasi({ ...OKU, iptal: 'evet' })).not.toHaveProperty('iptal');
+  });
+
+  it('iptal panele imzalı op iptal olarak gider; Geçmiş’e bir satır, aynı kimlikle ikinci kez yazılmaz', async () => {
+    const yanit = { ok: true, iptal: true, mesaj: 'Marina · Tea: 4 Aralık 05:00’ten bekleyen 75 ₺ / 100 ₺ iptal edildi', effectiveFrom: IPTAL.effectiveFrom, isaret: '8.0', item: { ...KALEM, bekleyen: [] }, gizli: 'x' };
+    const p = sahtePanel(() => ({ status: 200, json: yanit }));
+    const { deps, store } = kur({ panelFetch: p.f });
+    const r = await yaz(deps, IPTAL);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, iptal: true, mesaj: yanit.mesaj, effectiveFrom: IPTAL.effectiveFrom, isaret: '8.0' });
+    expect(r.text).not.toContain('gizli');
+    expect(p.gelen).toHaveLength(1);
+    expect(p.gelen[0]!.imzaTutar).toBe(true);
+    expect(p.gelen[0]!.body).toMatchObject({ v: 1, op: 'iptal', requestId: IPTAL.requestId, branch: 'marina', item: { id: '211' }, effectiveFrom: IPTAL.effectiveFrom, surum: '0123456789ab', actor: { email: 'selin@ornek.test' } });
+    expect(p.gelen[0]!.body).not.toHaveProperty('set');
+    expect(gecmisOf(store).map((g) => g.ozet)).toEqual([`Fiyat iptali: ${yanit.mesaj}`]);
+    // Aynı istek kimliğinin yeniden denemesi (panel saklı yanıtı döner): Geçmiş’e ikinci satır yok
+    expect((await yaz(deps, IPTAL)).status).toBe(200);
+    expect(gecmisOf(store)).toHaveLength(1);
+  });
+
+  it('iptalin hataları: eski panel panel_eski, Tuzla satırı Marina’yı etkiliyorsa not_owner şubelerle, stale güncel kalemle; Geçmiş’e yazılmaz', async () => {
+    const eski = kur({ panelFetch: sahtePanel(() => ({ status: 400, json: { error: 'Geçersiz istek', code: 'invalid', field: 'op' } })).f });
+    const r1 = await yaz(eski.deps, IPTAL);
+    expect([r1.status, r1.body.code]).toEqual([400, 'panel_eski']);
+    expect(r1.body.error).toMatch(/henüz bilmiyor/);
+    const sahipDegil = kur({ panelFetch: sahtePanel(() => ({ status: 403, json: { error: 'Marina de etkilenir; yalnız sahip', code: 'not_owner', subeler: [{ id: 'marina', ad: 'Marina', x: 1 }] } })).f });
+    const r2 = await yaz(sahipDegil.deps, IPTAL);
+    expect([r2.status, r2.body.code, r2.body.subeler]).toEqual([403, 'not_owner', [{ id: 'marina', ad: 'Marina' }]]);
+    const bayat = kur({ panelFetch: sahtePanel(() => ({ status: 409, json: { error: 'Bekleyen fiyat artık yok', code: 'stale', item: KALEM } })).f });
+    const r3 = await yaz(bayat.deps, IPTAL);
+    expect([r3.status, r3.body.code, (r3.body.item as PanelKalem).surum]).toEqual([409, 'stale', KALEM.surum]);
+    for (const k of [eski, sahipDegil, bayat]) expect(gecmisOf(k.store)).toHaveLength(0);
+  });
+
+  it('iptal: yalnız görür okuyamaz, bozuk istek panele gitmez', async () => {
+    const iz = kur({ oturum: async () => ({ eposta: 'iz@ornek.test', rol: 'izleyici' }) });
+    expect((await yaz(iz.deps, IPTAL)).status).toBe(403);
+    const bozuk = kur();
+    expect((await yaz(bozuk.deps, { ...IPTAL, effectiveFrom: 'yarın' })).status).toBe(400);
+    expect(iz.panel.gelen).toHaveLength(0);
+    expect(bozuk.panel.gelen).toHaveLength(0);
+  });
+
+  it('toplu yazım yalnız sahibin: yönetici 403 (panele gidilmez), sahip yazar; toplu bayrağı panele gitmez', async () => {
+    const y = kur();
+    const r = await yaz(y.deps, { ...ISTEK, toplu: true });
+    expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+    expect(r.body.error).toMatch(/yalnız sahip/);
+    expect(y.panel.gelen).toHaveLength(0);
+    const s = kur({ oturum: sahipOturum });
+    expect((await yaz(s.deps, { ...ISTEK, toplu: true })).status).toBe(200);
+    expect(s.panel.gelen).toHaveLength(1);
+    expect(s.panel.gelen[0]!.body).not.toHaveProperty('toplu');
+    expect(fiyatIstegiDogrula({ ...ISTEK, toplu: 'evet' })).toMatchObject({ ok: true, istek: expect.not.objectContaining({ toplu: expect.anything() }) });
+  });
+
+  it('art arda yazım sunucuda da toplu sayılır: sahip olmayan 10 dakikada en çok 10 ürün (bayraksız da), sahip serbest', async () => {
+    const y = kur();
+    const kimlik = (i: number) => `0b6f2c1e-7a3d-4e5f-8b9c-${String(i).padStart(12, '0')}`;
+    for (let i = 0; i < FIYAT_SERI_EN_COK; i++) expect((await yaz(y.deps, { ...ISTEK, requestId: kimlik(i) })).status).toBe(200);
+    const r = await yaz(y.deps, { ...ISTEK, requestId: kimlik(99) });
+    expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+    expect(r.body.error).toMatch(/yalnız sahip/);
+    expect(y.panel.gelen).toHaveLength(FIYAT_SERI_EN_COK);
+    // Reddedilen deneme saatlik sayaca girmez
+    expect(Number([...y.store.entries()].find(([k]) => k.includes('fiyat-sayac'))?.[1])).toBe(FIYAT_SERI_EN_COK);
+    // Daha önce sayılmış isteğin yeniden denemesi (saklı yanıt) sınır dolu olsa da geçer, yeniden sayılmaz
+    expect((await yaz(y.deps, { ...ISTEK, requestId: kimlik(3) })).status).toBe(200);
+    // Pencere geçince yeniden yazar
+    const sonra = { ...y.deps, now: () => NOW + 11 * 60_000 };
+    expect((await yaz(sonra, { ...ISTEK, requestId: kimlik(100) })).status).toBe(200);
+    const s = kur({ oturum: sahipOturum });
+    for (let i = 0; i < FIYAT_SERI_EN_COK + 2; i++) expect((await yaz(s.deps, { ...ISTEK, requestId: kimlik(i) })).status).toBe(200);
+  });
+
+  it('seri sınırında yalnız başarılı ve yeni yazım sayılır: panelin reddi, "değişmedi" ve aynı kimliğin saklı yanıtı sayılmaz', async () => {
+    const kimlik = (i: number) => `1b6f2c1e-7a3d-4e5f-8b9c-${String(i).padStart(12, '0')}`;
+    let kod = 502;
+    const tamam = { ok: true, degisti: true, mesaj: 'Marina · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM };
+    const hatalar: Record<number, unknown> = {
+      502: { error: 'Site kapalı', code: 'site' },
+      409: { error: 'Fiyat panelde bu arada değişti', code: 'stale', item: KALEM },
+      422: { error: 'Kural', code: 'rule' },
+      403: { error: 'Yönetici değil', code: 'not_admin' },
+      429: { error: 'Çok istek', code: 'rate_limited' },
+    };
+    const { deps, store, panel } = kur({
+      panelFetch: sahtePanel((b) => (b.op === 'oku' ? { status: 200, json: OKU } : kod === 200 ? { status: 200, json: tamam } : kod === 201 ? { status: 200, json: { ...tamam, degisti: false } } : { status: kod, json: hatalar[kod] })).f,
+    });
+    const seri = () => Number([...store.entries()].find(([k]) => k.includes('fiyat-seri:'))?.[1] ?? 0);
+    // Site kapalıyken ve panelin öteki retlerinde: 15 başarısız deneme sayılmaz
+    let n = 0;
+    for (const k of [502, 409, 422, 403, 429]) {
+      kod = k;
+      for (let i = 0; i < 3; i++) expect((await yaz(deps, { ...ISTEK, requestId: kimlik(n++) })).status).toBe(k);
+    }
+    // "Değişmedi" (panel bir şey yazmadı) sayılmaz
+    kod = 201;
+    expect((await yaz(deps, { ...ISTEK, requestId: kimlik(n++) })).status).toBe(200);
+    expect(seri()).toBe(0);
+    // 10 başarılı yazım; her birinin yeniden denemesi (saklı yanıt) sayılmaz
+    kod = 200;
+    for (let i = 0; i < FIYAT_SERI_EN_COK; i++) {
+      const id = kimlik(100 + i);
+      expect((await yaz(deps, { ...ISTEK, requestId: id })).status).toBe(200);
+      expect((await yaz(deps, { ...ISTEK, requestId: id })).status).toBe(200);
+    }
+    expect(seri()).toBe(FIYAT_SERI_EN_COK);
+    const gidenler = panel.gelen.length;
+    const r = await yaz(deps, { ...ISTEK, requestId: kimlik(200) });
+    expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+    expect(panel.gelen.length).toBe(gidenler);
+  });
+
+  it('okumada Tuzla’nın zamanlı yazımı ayrı alanla (anaZamanli): bu kasa zamanlı sayar, alan yoksa neden kalır', () => {
+    const neden = 'Ana şubede siteden gelen ürünün zamanlı fiyatı yok';
+    expect(panelKalemiOku({ ...SITELI, zamanli: neden, anaZamanli: true })!.zamanli).toBe(true);
+    expect(panelKalemiOku({ ...SITELI, zamanli: neden })!.zamanli).toBe(neden);
+    expect(panelKalemiOku({ ...SITELI, zamanli: neden, anaZamanli: 'evet' })!.zamanli).toBe(neden);
+    // Kalem yazılamıyorsa (can nedeni) zamanlı da açılmaz
+    expect(panelKalemiOku({ ...SITELI, can: 'Seçenek', zamanli: 'Seçenek', anaZamanli: true })!.zamanli).toBe('Seçenek');
+  });
+
+  it('toplu değişiklikte bekleyen fiyat: Hemen not, zamanlı yazımda o andan önce bekleyen engel, sonra bekleyen not', () => {
+    const b = [
+      { effectiveFrom: '2026-12-05T02:00:00.000Z', priceMinor: 16000 },
+      { effectiveFrom: '2026-12-01T02:00:00.000Z', priceMinor: 9000 },
+    ];
+    expect(topluBekleyen([], null, NOW)).toEqual({ engel: null, not: null });
+    expect(topluBekleyen([{ effectiveFrom: '2026-12-01T02:00:00.000Z', priceMinor: 9000 }], null, NOW)).toEqual({ engel: null, not: null });
+    expect(topluBekleyen(b, null, NOW)).toMatchObject({ engel: null, not: expect.stringMatching(/160.+yerine geçer/) });
+    expect(topluBekleyen(b, '2026-12-04T02:00:00.000Z', NOW)).toMatchObject({ engel: null, not: expect.stringMatching(/Sonra bekleyen/) });
+    expect(topluBekleyen(b, '2026-12-05T02:00:00.000Z', NOW)).toMatchObject({ engel: expect.stringMatching(/önce bekleyen/), not: null });
+    expect(topluBekleyen([{ effectiveFrom: '2026-12-05T02:00:00.000Z', priceMinor: null }], null, NOW).not).toMatch(/ana şubenin fiyatına dönüş/);
+    // Satır notu taşır, engelli satır taşımaz
+    expect(topluSatiri({ urun: 'u', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: null }, yuzde: 10, adim: 100, not: 'n' }).not).toBe('n');
+    expect(topluSatiri({ urun: 'u', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: null }, yuzde: 10, adim: 100, engel: 'e', not: 'n' }).not).toBeNull();
+  });
+
+  it('toplu yeni fiyat: kuruşta tam sayı, adıma yuvarlanır, en az 1 ₺; yüzde metni', () => {
+    expect(topluYeniFiyat(10000, 10, 100)).toBe(11000);
+    expect(topluYeniFiyat(13500, 7.5, 100)).toBe(14500); // 145,125 → 145
+    expect(topluYeniFiyat(13500, 7.5, 1)).toBe(14513); // 145,125 ₺ → 14512,5 kuruş yukarı
+    expect(topluYeniFiyat(13500, 10, 500)).toBe(15000); // 148,5 → 150
+    expect(topluYeniFiyat(4990, 10, 100)).toBe(5500); // 54,89 → 55
+    expect(topluYeniFiyat(150, -90, 100)).toBe(100); // 0,15 ₺ → en az 1 ₺
+    expect(topluYeniFiyat(0, 10, 100)).toBeNull();
+    expect(topluYeniFiyat(1000, Number.NaN, 100)).toBeNull();
+    // Kayan nokta: 0,1 × 3 gibi değil; 3 × 1,1 tam 3,30 ₺
+    expect(topluYeniFiyat(300, 10, 1)).toBe(330);
+    expect(yuzdeOku('10')).toBe(10);
+    expect(yuzdeOku('+7,5')).toBe(7.5);
+    expect(yuzdeOku('−5 %')).toBe(-5);
+    expect(yuzdeOku('%-12.5')).toBe(-12.5);
+    expect(yuzdeOku('7,55')).toBeNull();
+    expect(yuzdeOku('1000')).toBeNull();
+    expect(yuzdeOku('on')).toBeNull();
+    expect([TOPLU_EN_COK, TOPLU_YUZDE_EN_AZ, TOPLU_YUZDE_EN_COK]).toEqual([30, -90, 300]);
+  });
+
+  it('toplu önizleme satırı: iki boy aynı yüzdeyle, değişim seviyesi tek pencereyle aynı, yuvarlamada değişmeyen ve engelli atlanır', () => {
+    const a = topluSatiri({ urun: 'u1', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: 12000 }, yuzde: 10, adim: 100 });
+    expect(a).toMatchObject({ yeni: { m: 11000, l: 13200 }, degisim: { seviye: 'olagan' }, engel: null });
+    expect(topluSatiri({ urun: 'u1', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: null }, yuzde: 30, adim: 100 })).toMatchObject({ yeni: { m: 13000, l: null }, degisim: { seviye: 'uyari' } });
+    expect(topluSatiri({ urun: 'u1', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: null }, yuzde: -50, adim: 100 }).degisim!.seviye).toBe('tehlike');
+    expect(topluSatiri({ urun: 'u1', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: null }, yuzde: 150, adim: 100 }).degisim!.seviye).toBe('tehlike');
+    expect(topluSatiri({ urun: 'u1', ad: 'Su', yol: 'kasa', onceki: { m: 1000, l: null }, yuzde: 1, adim: 500 }).engel).toBe('Yuvarlamayla fiyat değişmiyor');
+    expect(topluSatiri({ urun: 'u1', ad: 'Su', yol: 'kasa', onceki: { m: 1000, l: null }, yuzde: 10, adim: 100, engel: 'Bu ürünün fiyatı yalnız hemen değişir' }).engel).toBe('Bu ürünün fiyatı yalnız hemen değişir');
+    // L'si 0 (ana şubeyi izliyor) ya da yok: yalnız M
+    expect(topluSatiri({ urun: 'u1', ad: 'Latte', yol: 'panel', onceki: { m: 10000, l: 0 }, yuzde: 10, adim: 100 }).yeni).toEqual({ m: 11000, l: null });
+  });
+
+  it('Tuzla notları: zamanlı L satırı M’yi taşır; Hemen yazımda bekleyen fiyat yerine geçer', () => {
+    const t = { home: true, siteli: true, hemen: false, set: { priceMinorL: 15000 }, m: 13500, an: '7 Aralık 05:00 itibarıyla' };
+    expect(tuzlaMNotu(t)).toMatch(/M fiyatını da 135/);
+    expect(tuzlaMNotu({ ...t, home: false })).toBeNull();
+    expect(tuzlaMNotu({ ...t, siteli: false })).toBeNull();
+    expect(tuzlaMNotu({ ...t, hemen: true })).toBeNull();
+    expect(tuzlaMNotu({ ...t, set: { priceMinor: 14000, priceMinorL: 15000 } })).toBeNull();
+    const b = [
+      { effectiveFrom: '2026-12-05T02:00:00.000Z', priceMinor: 16000 },
+      { effectiveFrom: '2026-12-04T02:00:00.000Z', priceMinor: 15000 },
+      { effectiveFrom: '2026-12-01T02:00:00.000Z', priceMinor: 9000 },
+    ];
+    expect(bekleyenYerineGecerNotu(b, NOW)).toMatch(/150/);
+    expect(bekleyenYerineGecerNotu([], NOW)).toBeNull();
+    expect(bekleyenYerineGecerNotu([{ effectiveFrom: '2026-12-05T02:00:00.000Z', priceMinor: null }], NOW)).toBeNull();
   });
 });

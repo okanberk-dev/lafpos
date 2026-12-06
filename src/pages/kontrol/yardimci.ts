@@ -29,7 +29,7 @@ import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
-import { satistaGorunur, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
+import { satistaGorunur, siteMenuIdOf, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**
@@ -355,6 +355,8 @@ export interface UrunSatiri {
   extSource: string | null;
   extId: string | null;
   siteMenuId?: string | null;
+  /** Ürünün görseli (dalga 2: Görsel penceresi); yoksa null */
+  gorsel?: string | null;
 }
 
 /** Kasada satılan ürünler (gizli ve hizmet kalemi hariç), kategori ve ürün sırasıyla */
@@ -364,7 +366,7 @@ export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'
   return boot.products
     .filter((p) => satistaGorunur(p) && !p.isService)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site', extSource: p.extSource, extId: p.extId, ...(p.siteMenuId !== undefined ? { siteMenuId: p.siteMenuId } : {}) }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site', extSource: p.extSource, extId: p.extId, ...(p.siteMenuId !== undefined ? { siteMenuId: p.siteMenuId } : {}), gorsel: p.image ?? null }));
 }
 
 /** Yalnız kasada satılan ürün (sitede olmayan; kasada "Yerel ürün"): Uzaktan'da adı, fiyatı ve KDV'si değişir, kaldırılır */
@@ -870,4 +872,60 @@ export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integratio
     bos: 'Kasada açılmış ürün yok. Yalnız kasada satılacak ürünü Ürün ekle ile açın',
     ekle: 'Yalnız bu kasada satılır. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
   };
+}
+
+// ─── Dalga 2: ürün görseli, şubeler yan yana, toplu değişiklik ───────────────
+
+/** Uzaktan'ın gösterdiği ve gönderdiği görsel adresi: yalnız laffogato.net (kasanın `urun.gorsel` kuralı, shared/kontrol.ts) */
+export const GORSEL_ADRESI = /^https:\/\/laffogato\.net\/[\w\-./?=&%]+$/;
+export const gorselGecerli = (v: string | null | undefined): v is string => typeof v === 'string' && v.length <= 300 && GORSEL_ADRESI.test(v);
+
+/**
+ * Kasada açılmış ürüne seçilebilecek görseller: bu kasanın menüsündeki ürünlerin laffogato.net görselleri (siteden
+ * gelenler dahil), adresiyle bir kez, ürün adıyla; ürünün kendi görseli hariç. Ada göre sıralı, en çok `enCok`
+ */
+export function gorselSecenekleri(urunler: readonly Pick<UrunSatiri, 'id' | 'ad' | 'gorsel'>[], haric: string | null, enCok = 60): { adres: string; ad: string }[] {
+  const seen = new Map<string, string>();
+  for (const u of urunler) {
+    if (!gorselGecerli(u.gorsel) || u.gorsel === haric || seen.has(u.gorsel)) continue;
+    seen.set(u.gorsel, u.ad);
+  }
+  return [...seen].map(([adres, ad]) => ({ adres, ad })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).slice(0, enCok);
+}
+
+/**
+ * Şubeler yan yana (dalga 2): iki kasanın ürünlerini aynı satırda eşleştiren anahtar. Siteden gelen ürün site kimliğiyle,
+ * panelden gelen panelin kalem kimliğiyle; kasada açılmış ürün yalnız kendi kasasında (adı aynı olsa da eşlenmez:
+ * şubeler karışmaz), anahtarı kasa ve ürün kimliği
+ */
+export function subeAnahtari(u: Pick<UrunSatiri, 'id' | 'extSource' | 'extId' | 'siteMenuId'>, kasa: string): string {
+  const site = siteMenuIdOf(u);
+  if (site) return `s:${site}`;
+  if (u.extSource === 'panel' && u.extId) return `p:${u.extId}`;
+  return `k:${kasa}:${u.id}`;
+}
+
+export interface YanYanaSatir {
+  anahtar: string;
+  ad: string;
+  kategori: string;
+  /** Şube (kurulum) başına ürün; o kasada yoksa yok */
+  urunler: Record<string, UrunSatiri>;
+}
+
+/**
+ * Şubelerin ürünleri tek listede: sıra ilk kasanınki, öteki kasada olup ilkinde olmayanlar sona (kendi sırasıyla). Ad
+ * ilk bulunan kasanın adı
+ */
+export function yanYanaSatirlar(kasalar: readonly { kasa: string; urunler: readonly UrunSatiri[] }[]): YanYanaSatir[] {
+  const out = new Map<string, YanYanaSatir>();
+  for (const { kasa, urunler } of kasalar) {
+    for (const u of urunler) {
+      const a = subeAnahtari(u, kasa);
+      const satir = out.get(a) ?? { anahtar: a, ad: u.ad, kategori: u.kategori, urunler: {} };
+      if (!satir.urunler[kasa]) satir.urunler[kasa] = u;
+      out.set(a, satir);
+    }
+  }
+  return [...out.values()];
 }

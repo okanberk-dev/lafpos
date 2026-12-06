@@ -41,6 +41,31 @@ export const REMOTE_ROUTES = [
  */
 export const REMOTE_STATES = [
   {
+    // Dalga 2: ürün görseli penceresi (satırın Görsel düğmesi)
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'gorsel-penceresi',
+    run: async (page) => {
+      await page.getByRole('button', { name: /^Görsel: / }).first().click({ timeout: 10_000 });
+      await page.getByRole('dialog', { name: 'Ürün görseli' }).waitFor({ timeout: 5000 });
+    },
+  },
+  {
+    // Dalga 2: toplu % (seçim, önizleme; gönderilmez). Panelin fiyatları örnek yanıtla
+    route: '/uzaktan-yonetim?sekme=menu',
+    name: 'toplu-penceresi',
+    run: async (page) => {
+      await page.route('**/api/kontrol/menu**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(panelFiyatOrnegi()) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Toplu % değiştir' }).click({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Görünenleri seç' }).click();
+      await page.getByRole('button', { name: 'Önizle' }).click();
+      const d = page.getByRole('dialog', { name: 'Toplu fiyat değişikliği' });
+      await d.waitFor({ timeout: 5000 });
+      await d.getByLabel(/Değişim/).fill('10');
+      await d.getByRole('region', { name: 'Önizleme' }).waitFor({ timeout: 5000 });
+    },
+  },
+  {
     route: '/uzaktan-yonetim?sekme=menu',
     name: 'kasa-urunu-duzenle',
     run: async (page) => {
