@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.35.0 (7 Aralık 2026)
+
+- Kasa › Harcama: harcamanın nasıl ödendiği seçilir: "Nakit" (bugünkü gibi, kasadan çıkar) ya da "Şirket kartı".
+  Şirket kartıyla ödenen harcama kasadaki nakitten düşmez; beklenen nakit ve kasa farkı değişmez. Kasa hareketlerinde,
+  gün sonu özetinde, Z raporunda ve fişinde, gün sonu mesajında "Şirket kartı" diye ayrı görünür. Asil yönetim paneline
+  bağlı kasada şirket kartı harcamasının kategorisi seçilir; panel onu Aylık harcamalar'a kartla ödenmiş gider olarak yazar.
+
 ## 0.34.1 (6 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa › Yerel ikizler: kuru çalıştırmanın listesi uzun olunca son satırlar Uzaktan'a ulaşmıyor ve

@@ -7,7 +7,7 @@ import { allocate, splitKdv } from '@shared/money';
 import { calcOrder, offDeviceTotals } from '@shared/order-calc';
 import { PLATFORM_FEE_POS_NAME, posNameKey, posSlotOf, soldPosName } from '@shared/pos-name';
 import { addDays, businessDate, fmtDateShort, isCalendarDate } from '@shared/time';
-import type { SelectedOption } from '@shared/types';
+import { isCompanyCardMove, type SelectedOption } from '@shared/types';
 import { db, schema, tx } from '../db/client';
 import { env } from '../env';
 import { money, toCsv } from '../lib/csv';
@@ -668,6 +668,10 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // kategorisi lafmaliyet'in kimliğiyle. Σharcama = cashOut, Σteslim = handedOver, Σgiriş ≤ cashIn (cashIn nakit
     // tahsilatı ve bahşişi de sayar)
     cashMoves: cashMovesOf(day.id),
+    // Şirket kartıyla ödenen harcamalar (sahibin isteği, 6 Aralık 2026; §4.7): kasadan çıkmadıkları için `cashMoves`'ta
+    // yoklar (Σharcama = cashOut kalır; alanı bilmeyen eski panel onları nakit saymaz, yok sayar). Yalnız böyle harcama
+    // varken: olmayan günün gövdesi bayt bayt aynı
+    ...companyCardField(day.id),
     // Gün sonu tamlığı (§4.9): yazarkasanın (ÖKC) kendi belgeleri; cihaz yoksa alan yok
     ...okcField(day.id),
     // Siparişsiz ödemeler (açık hesap tahsilatı) ödeme türüne göre, müşterisiz; vardiya sayımları kişisiz; indirimler
@@ -714,12 +718,8 @@ function workedStaffField(day: Pick<DayRow, 'id' | 'openedBy' | 'closedBy' | 'wo
  * gövde bayt bayt aynı kalır (§4.7)
  */
 function cashMovesOf(dayId: string) {
-  return db
-    .select()
-    .from(schema.cashMovements)
-    .where(eq(schema.cashMovements.dayId, dayId))
-    .orderBy(asc(schema.cashMovements.createdAt), asc(schema.cashMovements.id))
-    .all()
+  return movesOf(dayId)
+    .filter((m) => !isCompanyCardMove(m))
     .map((m) => ({
       id: m.id,
       kind: m.kind,
@@ -729,6 +729,26 @@ function cashMovesOf(dayId: string) {
       categoryId: m.kind === 'harcama' ? m.categoryId : null,
       ...(m.kind === 'teslim' && cleanRecipientName(m.recipientName) ? { recipient: cleanRecipientName(m.recipientName) } : {}),
     }));
+}
+
+const movesOf = (dayId: string) =>
+  db
+    .select()
+    .from(schema.cashMovements)
+    .where(eq(schema.cashMovements.dayId, dayId))
+    .orderBy(asc(schema.cashMovements.createdAt), asc(schema.cashMovements.id))
+    .all();
+
+/**
+ * Şirket kartıyla ödenen harcamalar (§4.7, 6 Aralık 2026): `cashMoves` satırının alanlarıyla (TL; açıklama en çok 200
+ * karakter, kategori lafmaliyet'in kimliği), yazıldığı sırayla. Panel bunları kasanın nakdine katmaz; Aylık
+ * harcamalar'a kategorisiyle "Kart" ödemesi olarak yazar. Böyle harcama yoksa alan yok (eski gövde bayt bayt aynı)
+ */
+function companyCardField(dayId: string): { companyCardExpenses?: { id: string; amount: number; description: string; at: string; categoryId: number | null }[] } {
+  const rows = movesOf(dayId)
+    .filter(isCompanyCardMove)
+    .map((m) => ({ id: m.id, amount: toTL(m.amount), description: cap(m.description) ?? '', at: new Date(m.createdAt).toISOString(), categoryId: m.categoryId }));
+  return rows.length ? { companyCardExpenses: rows } : {};
 }
 
 // ─── Gün sonu tamlığı (§4.9, 24 Kasım 2026) ──────────────────────────────────

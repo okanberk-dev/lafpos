@@ -156,6 +156,11 @@ export interface KasaRaporuMeta {
    * fark ve devir yerine "Sayılan: sayılmadı" yazar
    */
   sayimYok?: boolean;
+  /**
+   * Şirket kartıyla ödenen harcamalar (kasa, 6 Aralık 2026): kasadan çıkmadıkları için nakit hesabına girmez, metinde
+   * Kasa bloğundan sonra ayrı yazılır. Yoksa (ya da eski paket) blok yok
+   */
+  companyCard?: { amount: number; description: string | null }[] | null;
 }
 
 // ─── Hesap (lafmaliyet src/lib/cash-report.ts computeCash, src/lib/cash-revenue.ts dayRevenue) ─
@@ -258,6 +263,14 @@ function cashOutLines(lines: KasaRaporuMeta['cashOuts']): string[] {
   if (!lines?.length) return [];
   const shown = lines.slice(0, CASH_OUT_LINES_SHOWN).map((l) => `${cashOutShortLine(l)}${l.photo ? ' 📷' : ''}`);
   return lines.length > CASH_OUT_LINES_SHOWN ? [...shown, `ve ${lines.length - CASH_OUT_LINES_SHOWN} kalem daha`] : shown;
+}
+
+/** Şirket kartıyla ödenen harcamaların bloğu: toplam ve satırlar (kasa satırlarıyla aynı sınır); yoksa boş */
+function companyCardBlock(lines: KasaRaporuMeta['companyCard']): string[] {
+  if (!lines?.length) return [];
+  const total = r2(lines.reduce((a, l) => a + l.amount, 0));
+  const rows = cashOutLines(lines.map((l) => ({ kind: 'harcama' as const, amount: l.amount, store: null, description: l.description, photo: false })));
+  return ['*Şirket kartı*', `Harcama (kasadan çıkmadı): ${money(total)}`, ...rows.map((l) => `  · ${l}`)];
 }
 
 const carryDiffText = (diff: number) => `${money(Math.abs(diff))} ${diff < 0 ? 'az' : 'fazla'}`;
@@ -373,7 +386,7 @@ export function kasaRaporuMetni(rapor: KasaRaporuAlanlari, meta: KasaRaporuMeta)
   const kart = okcTextBlock(f, meta.kasa);
   const w = meta.waste;
   const waste = w?.ikram || w?.zayi ? ['*Zayi & ikram*', ...(w.ikram ? [`İkram: ${w.ikram}`] : []), ...(w.zayi ? [`Zayi: ${w.zayi}`] : [])] : [];
-  const blocks = [head, z, kasa, kart, waste, f.note ? [`Not: ${f.note}`] : []].filter((b) => b.length);
+  const blocks = [head, z, kasa, companyCardBlock(meta.companyCard), kart, waste, f.note ? [`Not: ${f.note}`] : []].filter((b) => b.length);
   return blocks.map((b) => b.join('\n')).join('\n\n');
 }
 
@@ -420,6 +433,8 @@ export interface GunSonuPaketi {
   /** İptal edilen kalemler; hazırlanmış olanlar zayidir (panelin iptalWasteLines'ı) */
   iptal?: { posName: string; qty: number; prepared: boolean }[];
   cashMoves?: { kind: string; amount: number; description: string; recipient?: string }[];
+  /** Şirket kartıyla ödenen harcamalar (`cashMoves`'ta yoklar; kasadan çıkmaz); eski pakette ve olmayan günde yok */
+  companyCardExpenses?: { amount: number; description: string }[];
   /** Yazarkasanın belgeleri; `voided` gün kapandıktan sonra cihazda iptal edilen fişler (eski gövdede yok) */
   okc?: { cash: number; card: number; total: number; voided?: { cash: number; card: number } } | null;
 }
@@ -594,6 +609,7 @@ export function kasaRaporuGirdisi(
     carry,
     next: counted && o.sonraki ? devirDenetimi(o.sonraki.date, o.sonraki.opening, { date: p.date, amount: z.countedCash! }) : null,
     ...(counted ? {} : { sayimYok: true }),
+    ...(p.companyCardExpenses?.length ? { companyCard: p.companyCardExpenses.map((m) => ({ amount: m.amount, description: m.description || null })) } : {}),
   };
   return { rapor, meta };
 }

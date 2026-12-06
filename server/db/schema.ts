@@ -4,7 +4,7 @@ import type { Role } from '@shared/permissions';
 import type { Permission } from '@shared/permissions';
 import type { OrderTotals } from '@shared/order-calc';
 import type { PlatformId, PlatformOrderPayload, PlatformOrderStatus } from '@shared/platforms';
-import type { CompKind, CompPersonKind, ProductSource, SelectedOption, ZField, ZSummary } from '@shared/types';
+import type { CashMovePayment, CompKind, CompPersonKind, ProductSource, SelectedOption, ZField, ZSummary } from '@shared/types';
 import type { RoomBookingSnapshot } from '@shared/karaoke';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 
@@ -438,6 +438,13 @@ export const cashMovements = sqliteTable(
      */
     recipientUserId: text('recipient_user_id').references(() => users.id),
     recipientName: text('recipient_name'),
+    /**
+     * Harcamanın ödeme yolu (sahibin isteği, 6 Aralık 2026: "harcamaya kredi kartı da ekle, kasadaki şirket kartı yaz"):
+     * `nakit` kasadan çıkar (bugünkü davranış, eski kayıtlar), `sirket_karti` şirketin kredi kartıyla ödendi: çekmecedeki
+     * nakitten, beklenen nakitten ve kasa farkından düşmez; Z'de ve raporlarda ayrı görünür. Teslim ve girişte hep
+     * `nakit`. Yalnız ekleme (varsayılanlı sütun): önceki sürüm sütunu okumaz. docs/03 §4.7
+     */
+    payment: text('payment').$type<CashMovePayment>().notNull().default('nakit'),
   },
   (t) => [index('cash_movements_day_idx').on(t.dayId)],
 );

@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Wallet } from 'lucide-react';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
+import { CASH_MOVE_PAYMENT_LABEL, type CashMovePayment, isCompanyCardMove } from '@shared/types';
 import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 
@@ -23,6 +24,8 @@ export interface Movement {
   /** Teslimde parayı alan (kullanıcıysa kimliği; adı yazıldığı anki hâliyle); eski teslimde ve eski sunucuda yok */
   recipientUserId?: string | null;
   recipientName?: string | null;
+  /** Harcamanın ödeme yolu: şirket kartıyla ödenen kasadan çıkmaz. Eski kayıtta ve eski sunucuda yok (nakit) */
+  payment?: CashMovePayment | null;
 }
 
 export const MOVE_LABEL: Record<MoveKind, string> = { harcama: 'Harcama', teslim: 'Teslim', giris: 'Kasaya giriş' };
@@ -41,6 +44,8 @@ export function MovementList({ movements, className, rowClassName }: { movements
     <ul className={cn('divide-y divide-[var(--admin-divider)]', className)}>
       {movements.map((m) => {
         const Icon = MOVE_ICON[m.kind];
+        // Şirket kartıyla ödenen harcama kasadan çıkmaz: işaretsiz ve soluk yazılır, ödeme yolu satırda
+        const card = isCompanyCardMove(m);
         return (
           <li key={m.id} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', rowClassName)}>
             <span className="min-w-0 flex-1">
@@ -55,11 +60,13 @@ export function MovementList({ movements, className, rowClassName }: { movements
                     <span aria-hidden="true">·</span>
                   </>
                 )}
-                <span className="min-w-0 max-w-full truncate">{joinMeta([m.kind === 'teslim' && m.recipientName ? `Kime: ${m.recipientName}` : null, m.categoryName, m.userName, fmtTime(m.createdAt)])}</span>
+                <span className="min-w-0 max-w-full truncate">
+                  {joinMeta([card ? CASH_MOVE_PAYMENT_LABEL.sirket_karti : null, m.kind === 'teslim' && m.recipientName ? `Kime: ${m.recipientName}` : null, m.categoryName, m.userName, fmtTime(m.createdAt)])}
+                </span>
               </span>
             </span>
-            <span className={cn('tabular shrink-0 text-right font-semibold', m.kind === 'giris' ? 'text-success-ink' : 'text-ink')}>
-              {m.kind === 'giris' ? '+' : '−'}
+            <span className={cn('tabular shrink-0 text-right font-semibold', m.kind === 'giris' ? 'text-success-ink' : card ? 'text-muted' : 'text-ink')}>
+              {m.kind === 'giris' ? '+' : card ? '' : '−'}
               {tl(m.amount)}
             </span>
           </li>

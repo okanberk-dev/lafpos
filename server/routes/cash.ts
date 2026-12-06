@@ -3,7 +3,7 @@ import { afterDayClose, afterDeviceEod, afterLoss, lossOf } from '../sync/bildir
 import { staleDayMessage } from '@shared/time';
 import { z } from 'zod';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { ShiftCountDTO } from '@shared/types';
+import { CASH_MOVE_PAYMENTS, type ShiftCountDTO } from '@shared/types';
 import { db, schema } from '../db/client';
 import type { BulkCloseResultDTO } from '@shared/types';
 import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, seesCashNumbers } from '../lib/auth';
@@ -441,6 +441,8 @@ cashRoutes.post('/movements', async (c) => {
       // Yalnız teslimde ve orada zorunlu: parayı alan kullanıcı (bootstrap listesinden) ya da elle yazılan ad ("Banka")
       recipientUserId: z.string().min(1).max(64).nullish(),
       recipientName: z.string().max(200).nullish(),
+      // Yalnız harcamada: ödeme yolu (yoksa nakit). Şirket kartıyla ödenen harcama kasadan çıkmaz
+      payment: z.enum(CASH_MOVE_PAYMENTS).nullish(),
       approverPin: z.string().nullish(),
     }),
   );

@@ -1,0 +1,1 @@
+ALTER TABLE `cash_movements` ADD `payment` text DEFAULT 'nakit' NOT NULL;

@@ -4,7 +4,7 @@ import { tl } from '@shared/money';
 import { cleanRecipientName, handoverByRecipient } from '@shared/teslim';
 import { calcOrder, offDeviceTotals } from '@shared/order-calc';
 import { addDays, businessDate, businessDayStartMs, fmtDateShort } from '@shared/time';
-import type { BusinessDayDTO, ShiftCountDTO } from '@shared/types';
+import { type BusinessDayDTO, type CashMovePayment, isCompanyCardMove, type ShiftCountDTO } from '@shared/types';
 import { nextZNo } from '@shared/z-no';
 import { type DB, schema, type Tx } from '../db/client';
 import type { FiscalStatus, ZField, ZSummary } from '../db/schema';
@@ -333,7 +333,7 @@ export function addCashMovement(
   t: Tx,
   actor: Actor,
   fx: Effects,
-  input: { kind: 'harcama' | 'teslim' | 'giris'; amount: number; description: string; categoryId?: number | null; recipientUserId?: string | null; recipientName?: string | null },
+  input: { kind: 'harcama' | 'teslim' | 'giris'; amount: number; description: string; categoryId?: number | null; recipientUserId?: string | null; recipientName?: string | null; payment?: CashMovePayment | null },
   categories: { id: number; name: string }[] = [],
 ) {
   const approverId = need(actor, 'kasa.hareket');
@@ -348,6 +348,11 @@ export function addCashMovement(
     category = categories.find((c) => c.id === input.categoryId) ?? null;
     if (!category) throw new HttpError(422, 'Seçilen kategori Asil yönetim panelinin listesinde yok; listeyi yenileyip yeniden seçin', 'invalid_category');
   }
+  // Ödeme yolu yalnız harcamada (sahibin isteği, 6 Aralık 2026): şirket kartıyla ödenen harcama kasadan çıkmaz. Panelde
+  // Aylık harcamalar'a kategorisiyle yazılır: kategori listesi varken (panel bağlı) kategorisi seçilmeli
+  const payment: CashMovePayment = input.payment ?? 'nakit';
+  if (payment !== 'nakit' && input.kind !== 'harcama') throw bad('Ödeme yolu yalnız harcamada seçilir', 'payment_not_allowed');
+  if (payment === 'sirket_karti' && !category && categories.length) throw bad('Şirket kartıyla ödenen harcamanın kategorisini seçin', 'category_required');
   // Teslimde paranın kime verildiği zorunlu (sahibin isteği): kullanıcıya teslimde kimliği ve o anki adı, "Banka" ya da
   // elle yazılan alıcıda yalnız ad. Harcama ve girişte alıcı olmaz
   const recipient = recipientOf(t, input);
@@ -363,9 +368,10 @@ export function addCashMovement(
     categoryName: category?.name ?? null,
     recipientUserId: recipient?.userId ?? null,
     recipientName: recipient?.name ?? null,
+    payment,
   };
   t.insert(schema.cashMovements).values(row).run();
-  const label = { harcama: 'kasadan harcama', teslim: 'kasadan teslim', giris: 'kasaya para girişi' }[input.kind];
+  const label = payment === 'sirket_karti' ? 'şirket kartıyla harcama' : { harcama: 'kasadan harcama', teslim: 'kasadan teslim', giris: 'kasaya para girişi' }[input.kind];
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -375,7 +381,7 @@ export function addCashMovement(
     entityId: row.id,
     amount,
     message: `${actor.user.name}: ${label} ${tl(amount)}${recipient ? ` → ${recipient.name}` : ''}${description ? ` (${description})` : ''}${category ? ` · ${category.name}` : ''}`,
-    ...(category ? { data: { categoryId: category.id, categoryName: category.name } } : {}),
+    ...(category || payment !== 'nakit' ? { data: { ...(category ? { categoryId: category.id, categoryName: category.name } : {}), ...(payment !== 'nakit' ? { payment } : {}) } } : {}),
     ...(recipient ? { data: { recipientUserId: recipient.userId, recipientName: recipient.name } } : {}),
   });
   fx.emit({ topic: 'cash', kind: 'movement', byUserId: actor.user.id });
@@ -574,7 +580,10 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const cashSales = salesPays.filter((p) => p.zField === 'cash').reduce((a, p) => a + p.amount + p.tip, 0);
   const cashCollections = collections.filter((p) => p.zField === 'cash').reduce((a, p) => a + p.amount, 0);
   const cashIn = moves.filter((m) => m.kind === 'giris').reduce((a, m) => a + m.amount, 0);
-  const cashOut = moves.filter((m) => m.kind === 'harcama').reduce((a, m) => a + m.amount, 0);
+  // Şirket kartıyla ödenen harcama çekmeceden çıkmaz (sahibin isteği, 6 Aralık 2026): beklenen nakde, Z'nin harcamasına
+  // ve lafmaliyet'in kasadan çıkanına girmez; ayrı toplamı `companyCard`
+  const cashOut = moves.filter((m) => m.kind === 'harcama' && !isCompanyCardMove(m)).reduce((a, m) => a + m.amount, 0);
+  const companyCard = moves.filter(isCompanyCardMove).reduce((a, m) => a + m.amount, 0);
   const handedOver = moves.filter((m) => m.kind === 'teslim').reduce((a, m) => a + m.amount, 0);
   // Teslim kime olursa olsun çekmeceden çıkar (beklenen nakit aynı formül); döküm yalnız raporda, kime ne kadar gitti
   const handedOverBy = handoverByRecipient(moves);
@@ -609,6 +618,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     cashOut,
     handedOver,
     ...(handedOverBy.length ? { handedOverBy } : {}),
+    ...(companyCard ? { companyCard } : {}),
     openingCash: day.openingCash,
     expectedCash,
     countedCash: day.countedCash,

@@ -1055,6 +1055,15 @@ reddetmez.
   teslim satırının "Kime"si (`cash_outs.store`, listede "Teslim · Patron") alıcı olur; Kime'si boş sahiplenilen ya da
   önceden yazılmış satır yeniden gönderimde dolar, panelde yazılmış Kime'ye dokunulmaz; gün görünümünde teslim kişi
   kişi.
+- `companyCardExpenses[]` (6 Aralık 2026, sahibin isteği: "harcamaya kredi kartı da ekle, kasadaki şirket kartı yaz"):
+  `{ id, amount, description, at, categoryId }`, şirket kartıyla ödenen harcamalar (`cash_movements.payment` =
+  `sirket_karti`), alanları `cashMoves` satırınınkiyle aynı anlamda. Kasadan çıkmadıkları için **`cashMoves`'ta yoktur**
+  ve `z.cashOut`'a, `z.expectedCash`'e, `z.cashDiff`'e girmez: Σ harcama = `z.cashOut` kuralı korunur. **Yalnız böyle
+  harcama varken** gider (olmayan günün gövdesi bayt bayt aynı). Ayrı üst alan bilerek seçildi: alanı bilmeyen panel onu
+  atar (`z.object`), kart harcamasını nakit "Kasadan çıkanlar" satırı yapamaz; bu yüzden kasa ile panelin birleşme sırası
+  paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
+  Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel
+  satırı Aylık harcamalar'a o kategoriyle, ödemesi "Kart" olarak yazar.
 
 **Personel alanı (24 Kasım 2026; §4.8).** İsteğe bağlı ve eklemeli; lafmaliyet bozuk geleni atar, günü reddetmez.
 
@@ -1425,6 +1434,14 @@ harcama ve teslimi kendi satırına alır (girişi değil), aynı gün yeniden g
   Beklenen nakit formülü değişmez (teslim kime olursa olsun çekmeceden çıkar); Z özeti teslimi alıcıya göre döker
   (`ZSummary.handedOverBy`, Σ = `handedOver`; alıcısız eski teslim "Belirtilmemiş"), ekran, Z fişi ve WhatsApp metni
   bunu yazar. Gövdeye yalnız ad gider (`cashMoves[].recipient`, §4 "Faz 3 alanları").
+- **Ödeme yolu (6 Aralık 2026):** harcama Nakit (varsayılan; eski kayıtlar, göç 0031 `cash_movements.payment` varsayılanı
+  `nakit`) ya da Şirket kartı ile ödenir. `POST /api/cash/movements { …, payment? }`: `nakit` | `sirket_karti`, yalnız
+  harcamada (başkasında 400 `payment_not_allowed`); şirket kartında kategori listesi varken kategori zorunlu (400
+  `category_required`). Şirket kartı harcaması çekmeceden çıkmaz: beklenen nakit, Z'nin harcaması (`cashOut`) ve kasa
+  farkı onu saymaz; Z özetinde ayrı toplam `ZSummary.companyCard` (yalnız varken), ekranda, Z fişinde ve gün sonu
+  metninde "Şirket kartı" diye ayrı yazılır. Gövdede `cashMoves` yerine `companyCardExpenses[]` (§4 "Faz 3 alanları").
+  Göç yalnız ekleme: önceki sürüme dönülürse eski sürüm sütunu okumaz ve açık gündeki kart harcamasını nakit sayar
+  (kapanmış günlerin Z'si saklıdır, değişmez).
 - **Liste:**
   ```
   GET {LAFMALIYET_URL}/api/panel/pos/gider-kategorileri[?sube=<şube>]     (imzalı, aynı anahtar; şube belliyse sorguda, §4c)
