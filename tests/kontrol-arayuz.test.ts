@@ -628,7 +628,10 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     // kapısı); kaldırma yok. Siteden ya da panelden gelen ürün fiyat penceresini açar (Asil yönetim paneline yazılır)
     const satis = read('src/pages/kontrol/MenuSekmesi.tsx');
     expect(satis).not.toMatch(/urun\.kaldir/);
-    expect(satis.match(/'urun\.duzenle'/g)).toHaveLength(2);
+    // Üçüncüsü dalga 2'nin toplu %'si: kasada açılmış ürün aynı kapıdan (engeli `yerelNeden`), sonuç pencerede (sessiz)
+    expect(satis.match(/'urun\.duzenle'/g)).toHaveLength(3);
+    expect(satis).toContain("await gonder({ tur: 'urun.duzenle', veri, ad }, { sessiz: true });");
+    expect(satis).toMatch(/engel: yerel && !kasaUrunu\.has\(u\.id\) \? 'Bu ürünün fiyatı burada değişmez' : f\.neden/);
     expect(satis).toContain("const yerelNeden = neden('urun.duzenle');");
     expect(satis).toContain("await gonder({ tur: 'urun.duzenle', veri, ad });");
     expect(read('src/pages/kontrol/YerelFiyatPenceresi.tsx')).toContain('const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l });');

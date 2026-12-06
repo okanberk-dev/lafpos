@@ -129,7 +129,7 @@ ekranındakiyle birebir aynıdır (ayrı iş kuralı yazılmaz):
 | `secenek.satis` | `POST /api/option-items/:id/sold-out` `{ soldOut }` |
 | `ayar.servis` | `PUT /api/admin/settings` `{ serviceMode }` |
 | `urun.gorunum` | `PATCH /api/admin/products/:id` `{ hidden }` (siteden gelen üründe de: kasa alanı) |
-| `urun.gorsel` | `PATCH /api/admin/products/:id` `{ image }` (yalnız `https://laffogato.net/` adresi ya da null). Yalnız kasaya özel üründe: siteden gelen ürünün görselini menü eşitlemesi her seferinde yeniden yazar, uç reddeder (409 `synced_field`, "görseli siteden gelir"). Panelde henüz düğmesi yok |
+| `urun.gorsel` | `PATCH /api/admin/products/:id` `{ image }` (yalnız `https://laffogato.net/` adresi ya da null). Yalnız kasaya özel üründe: siteden gelen ürünün görselini menü eşitlemesi her seferinde yeniden yazar, uç reddeder (409 `synced_field`, "görseli siteden gelir"). Uzaktan › Menü'de satırın **Görsel** düğmesi (dalga 2, 0.36.0) |
 | `urun.ekle` | `POST /api/admin/products` `{ categoryId, name, price, kdvRate, groupIds }` |
 | `urun.duzenle` | `PATCH /api/admin/products/:id` `{ name?, categoryId?, price?, priceL?, kdvRate? }` (yalnız değişenler; kuruş, KDV 0/10/20, `priceL: null` tek boy). Siteden ya da Asil yönetim panelinden gelen üründe 409 `synced_field` (`docs/03-ENTEGRASYON.md` §4e). Fiyat, L ve KDV değişikliği `menu.price`, ad ve kategori `menu.product` denetim kaydına eski → yeni, ürün yazımıyla aynı işlemde ("Uzaktan (e-posta) Karaoke saati fiyatını değiştirdi: ₺400,00 → ₺450,00"); kasanın Yönetim › Ürünler'i de aynı kaydı yazar. Kasada olmayan kategori 422 (`invalid_reference`), hiçbir şey yazılmaz. Ad değişince lafmaliyet adı (`posName`) boşsa eski etkin adla sabitlenir (aynı işlemde; kayıtta "panel satış adı korundu: X"), kasanın kendi düzenlemesinde de. Yalnız sahip; gizli hizmet ürününde kasa reddeder. Sonucun özeti eski değerle ("fiyat 400 → 450 ₺") |
 | `urun.kaldir` | `DELETE /api/admin/products/:id`. Uzaktan kimliğiyle hiç silmez: ürün gizlenir ve satışa kapanır (`hidden`, `active: false`), satılmamış olsa da; Kasada gizli › Geri koy ile döner. Kasanın kendi Kaldır'ı değişmedi (satılmamışı siler, satılmışı gizler). Siteden ya da Asil yönetim panelinden gelen üründe 409 `synced_field`. Denetim kaydı `menu.product_delete` aynı işlemde. Yalnız sahip; gizli hizmet ürününde kasa reddeder |
@@ -306,9 +306,50 @@ Tasarım: panelin deposunda `docs/planlar/uzaktan-fiyat-tasarim.md` §3 ve §5 A
   ürün, önceki ve yeni fiyat, Hemen mi; yalnız ekleme, eski satırda yok). Düğme Menü sekmesine geçer, pencereyi önceki
   fiyatla açar; gönderim her zamanki yeni bir yazımdır (çakışma denetimi, onaylar aynı). Başka şubenin satırıysa açılmaz.
   Düğme yalnız Hemen yazılan fiyatta: zamanlı yazımda (ör. "Yarın 05:00") o an fiyat zaten öncekidir ve yeni yazım
-  bekleyen fiyatı iptal etmez (bekleyeni iptal etmek tasarımın 2. adımında).
+  bekleyen fiyatı iptal etmez (bekleyeni iptal etmek dalga 2'de: penceredeki "İptal et").
 - **Süre metinleri:** kasa hızlı komut sorusunu biliyorsa (özetinde `hizliKomut: true`) "genelde 1 dk içinde", bilmiyorsa
   "en geç 5 dakikada" / "1–5 dk içinde". Eski bulut alanı düşürür, ekran eski metni yazar.
+
+### Fiyat: Tuzla'nın zamanlı fiyatı, iptal, şubeler yan yana, görsel, toplu % (dalga 2, 0.36.0)
+
+Sahibin isteği (5 Aralık 2026). Panelin karşılığı aynı adlı panel PR'ı (panelin `docs/ASILPOS.md` › "Uzaktan'ın fiyat
+ucu": `op: "iptal"`, okumada `iptal: true`, Tuzla'nın zamanlı satırı). Ekran `MenuSekmesi.tsx`, `FiyatPenceresi.tsx`,
+`SubelerYanYana.tsx`, `GorselPenceresi.tsx`, `TopluPenceresi.tsx`; yardımcılar `shared/panel-fiyat.ts` (dalga 2 bölümü) ve
+`src/pages/kontrol/yardimci.ts`.
+
+- **Tuzla'da zamanlı fiyat:** panel, site Tuzla'nın ileri anlı satırını bildiriyorsa (sitenin `writes.homeBranchPrice`'ı)
+  siteden gelen ürüne de "Yarın 05:00 / Başka an" verir (kalemin `zamanli: true`'su); bilmiyorsa bugünkü gibi yalnız
+  Hemen (kalemin nedeni yazar). Öteki şubeler seçimi (`takipci`) zamanlı yazımda da aynı: panel izleyen şubeleri o anki
+  duruma göre sayar. Yalnız L'nin zamanlı değişiminde satır M'yi de taşır, pencere söyler (`tuzlaMNotu`). Hemen yazılırken
+  anı gelmemiş bir fiyat bekliyorsa "anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin"
+  (`bekleyenYerineGecerNotu`).
+- **Bekleyen fiyatın iptali:** panelin okuması `iptal: true` diyorsa penceredeki her bekleyen satırda **İptal et**
+  (onayla). `POST kontrol/menu` `{ islem: "iptal", requestId, item, effectiveFrom, surum }` (`iptalIstegiDogrula`); bulut
+  panelin `op: "iptal"`'ine imzalı gönderir, saatlik sayaca girer, Geçmiş'e "Fiyat iptali: …" satırı istek başına bir kez.
+  Tuzla'nın bekleyen satırını izleyen şube varsa iptali yalnız sahip yapar (panel 403 `not_owner` + `subeler`, ekrana
+  aynen). Satır bu arada uygulandıysa ya da silindiyse 409 `stale` (güncel kalemle). Eski panel `op`'u tanımazsa bulut
+  `panel_eski` der; eski panelin okumasında alan yoktur, düğme hiç görünmez. Ağ belirsizliğinde aynı istek kimliğiyle
+  yeniden denenir.
+- **Şubeler yan yana:** birden çok şubede Menü'nün listesinde "Şubeler yan yana". Her şubenin kasasının açılış verisi,
+  panelin okuması ve oturumun o kasadaki rolü o kurulumun başlığıyla (`x-laf-dukkan`) okunur; ürünler site ya da panel
+  kimliğiyle eşlenir (`subeAnahtari`), kasada açılmış ürün yalnız kendi sütununda (adı aynı olsa da eşlenmez, buradan
+  değişmez). Hücreye dokunmak o şubenin fiyat penceresini açar: istek o kurulumun başlığıyla ve `hedef`iyle gider,
+  pencere başlığında şube adı yazar. İki kasa panelde aynı şubeyi gösteriyorsa yan yana düzenleme kapanır.
+- **Ürün görseli:** satırda **Görsel**. Kasada açılmış üründe `urun.gorsel` komutu: menüdeki laffogato.net görsellerinden
+  biri seçilir, adres yapıştırılır ya da görsel kaldırılır (komutun denetimi gönderimden önce ekranda da). Siteden ya da
+  panelden gelen üründe pencere görselin nerede değiştiğini söyler; panelden gelende panelin ürün kartını açar. Ekran
+  yalnız `https://laffogato.net/` adresli görseli çizer.
+- **Toplu % değiştir:** ürünler seçilir (bir seferde en çok 30, `TOPLU_EN_COK`: saatlik 60 yazımın yarısı), pencerede
+  yüzde (−90 ile +300 arası, bir ondalık), yuvarlama (tam lira, 5 ₺, kuruşlu) ve geçerlilik. Önizleme her ürünün eski →
+  yeni fiyatını ve değişimini tek pencereyle aynı kuralla gösterir (±25 % sarı, ±50 % ya da iki katı kırmızı); yazılamayan
+  ürün (yalnız Hemen değişen, panelde karşılığı yok, yuvarlamada değişmeyen) nedeniyle atlanır. Kırmızı değişim varsa
+  gönderimden önce kırmızı onay. **Yalnız sahip onaylar:** her panel yazımı `toplu: true` taşır, bulut sahip değilse 403
+  `not_allowed` der (panele gitmez; bayrak panele iletilmez). Onaylanan önizleme dondurulur: gönderilen fiyat ve `surum`
+  onaylanandır, bu arada panelde değişen ürün 409 `stale` ile yazılmaz. Ürünler sırayla, ürün başına sabit istek
+  kimliğiyle; panel ürünü panele, kasada açılmış ürün `urun.duzenle` komutuyla. Tuzla'da öteki şubeler seçimi bir kez
+  (varsayılan "bugünkü fiyatında kalsın"; "birlikte" yalnız sahip); panel seçimi bilmiyorsa öteki şubeyi etkileyen ürün
+  yazılmaz (409 `taban_etkiler`, kendi penceresinden). Saatlik sınıra takılınca durur, kalanlar "yazılmadı" der; sonuçta
+  yazılamayanlar yeniden denenir (aynı kimlikle).
 
 #### Hızlı komut sorusu
 
@@ -432,5 +473,7 @@ gelir, eski kasa bilinmeyen işlemi reddeder), `tests/uzaktan-k1.test.ts` (K1: d
 satır durumu, kasada açılmış ürünün fiyat komutu, süre metinleri, hızlı sorunun yanıtı), `tests/komut-sinyali.test.ts`
 (hızlı komut sorusu: imza ve sızıntı, tek okuma, hız sınırı, "var"da nabız, eski bulutta bir saat bekleme, üstel hata
 beklemesi, eski kasa uyumu, `hizliKomut`), `tests/uzaktan-panel-fiyat.test.ts` (K5 ve K1: `takipci`, sahip kapısı,
-`sabitlenen`, Geçmiş'in fiyat ayrıntısı). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`: büyük
+`sabitlenen`, Geçmiş'in fiyat ayrıntısı; dalga 2: iptalin doğrulaması, bulutu ve hataları, toplu yazımın sahip kapısı,
+toplu yeni fiyat ve önizleme satırı, Tuzla notları), `tests/uzaktan-dalga2-arayuz.test.ts` (dalga 2: şubeler yan yana
+eşleşmesi, görsel adresi ve seçenekleri). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`: büyük
 değişimin onayı, Tuzla'nın seçimi, "Kasaya geçti", kapalı bant ve kasada açılmış ürünün penceresi).

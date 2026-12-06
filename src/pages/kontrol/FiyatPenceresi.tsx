@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Store } from 'lucide-react';
+import { Store, X } from 'lucide-react';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { parseTL } from '@shared/money';
 import {
   anMetni,
   ayniFiyat,
   bekleyenMetni,
+  bekleyenYerineGecerNotu,
   birlikteEtiketi,
   boyluFiyatMetni,
   degisimOrani,
@@ -29,14 +30,17 @@ import {
   type Takipci,
   takipciBilinir,
   tekBoyMu,
+  tuzlaMNotu,
+  type PanelBekleyen,
 } from '@shared/panel-fiyat';
+import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
+import { fiyatIptal, fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { FormAlti, FormHatasi, NOT } from './ortak';
 import { fiyatGirdisi } from './yardimci';
@@ -86,6 +90,11 @@ const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).to
  * okuması değişirse (Düzenle'nin yenilemesi, dakikalık okuma) ya da panel 409 `stale` derse görülen kalem yenilenir:
  * kullanıcının dokunmadığı alan yeni değere geçer, dokunduğu kalır, "Panelde bu arada değişti" uyarısı çıkar. İki boylu
  * üründe yalnız değişen boy gönderilir (`gonderilecekFiyat`); kasada Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`)
+ *
+ * Dalga 2: panel Tuzla'nın siteli ürününe de zamanlı fiyatı açtıysa (`zamanli: true`) Tuzla'da da Yarın 05:00 ve Başka an
+ * seçilir; yalnız L'nin zamanlı değişiminde satırın M'yi de taşıdığı söylenir. Panelde bekleyen her satırın yanında "İptal
+ * et" (panelin okuması `iptal: true` derken): onayla, aynı istek kimliğiyle yeniden denenir; Tuzla'nın satırı Marina'yı da
+ * etkiliyorsa panel yalnız sahibe izin verir. `dukkan`: öteki şubenin penceresi (Şubeler yan yana) o kurulumun başlığıyla
  */
 export function FiyatPenceresi({
   urun,
@@ -98,6 +107,7 @@ export function FiyatPenceresi({
   panelSube,
   sahip,
   baslangic,
+  dukkan,
   onYazildi,
   onClose,
 }: {
@@ -113,6 +123,8 @@ export function FiyatPenceresi({
   sahip: boolean;
   /** Geçmiş'in "Önceki fiyata dön"ü: alanlar bu fiyatla açılır (kuruş; tek boyda L null) */
   baslangic?: { m: number; l: number | null } | null;
+  /** İstek seçili şube yerine bu kuruluma gider (Şubeler yan yana: öteki şubenin penceresi) */
+  dukkan?: string;
   /** Hemen yazılan fiyat (satır kasaya geçişi izler) */
   onYazildi?: (r: FiyatYaniti, yeni: { m: number; l: number | null }) => void;
   onClose: () => void;
@@ -158,6 +170,10 @@ export function FiyatPenceresi({
     setSonOkuma(kalem.surum);
     gorulenYenile(kalem);
   }
+
+  /** İptal sürüyor (satırın anı) ve iptalin istek kimliği (aynı satırın yeniden denemesi aynı kimlikle) */
+  const [iptalBekle, setIptalBekle] = useState<string | null>(null);
+  const iptalKimligi = useRef<{ ozet: string; id: string } | null>(null);
 
   const k = gorulen;
   const zamanli = k.zamanli === true;
@@ -210,7 +226,7 @@ export function FiyatPenceresi({
     son.current = { ozet, id: requestId };
     setBekle(true);
     try {
-      const r = await fiyatYaz({ requestId, ...govde });
+      const r = await fiyatYaz({ requestId, ...govde }, dukkan);
       void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       // Kasa açılış verisini hemen yeniden sorar (değişmediyse 304); satır kasaya geçişi 15 sn'de bir izler
@@ -261,6 +277,50 @@ export function FiyatPenceresi({
       setBekle(false);
     }
   };
+  /**
+   * Bekleyen satırın iptali (dalga 2): onay sorulur, panel satırı siler (siteli üründe önce sitede); pencere açık kalır,
+   * görülen kalem panelin yanıtındaki güncel kalem olur. Panel bu arada değiştiyse güncel kalem gösterilir
+   */
+  const iptalEt = async (b: PanelBekleyen) => {
+    if (bekle || iptalBekle || gonderiliyor.current) return;
+    const ne = `${menu.subeAdi} · ${urun.ad}: ${anMetni(b.effectiveFrom)} itibarıyla bekleyen ${bekleyenMetni(b, tek)}`;
+    const ok = await confirmDialog({
+      title: 'Bekleyen fiyatı iptal et',
+      body: `${ne} iptal edilsin mi? O anda fiyat değişmez, bugünkü hâliyle kalır${menu.home ? '. Bu fiyat başka şubeyi de etkiliyorsa iptali yalnız sahip yapar' : ''}`,
+      confirmLabel: 'İptal et',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    const govde = { item: kalemRef(k), effectiveFrom: b.effectiveFrom, surum: k.surum, ad: urun.ad, ...(hedef ? { hedef } : {}), ...(panelSube ? { sube: panelSube } : {}) };
+    const ozet = JSON.stringify(govde);
+    const requestId = iptalKimligi.current?.ozet === ozet ? iptalKimligi.current.id : istekKimligi();
+    iptalKimligi.current = { ozet, id: requestId };
+    setHata(null);
+    setIptalBekle(b.effectiveFrom);
+    try {
+      const r = await fiyatIptal({ requestId, ...govde }, dukkan);
+      void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
+      void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
+      toast.ok(r.mesaj);
+      if (r.item) {
+        // Panelin güncel kalemi: ekranın sonraki okuması aynı özetle gelir, "bu arada değişti" sayılmaz
+        setGorulen(r.item);
+        setSonOkuma(r.item.surum);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'stale') {
+        const yeni = panelKalemiOku(e.data.item);
+        if (yeni) gorulenYenile(yeni);
+        void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
+      }
+      const belirsiz = e instanceof ApiError && (e.status === 0 || e.status === 504 || e.code === 'panel_ulasilamadi');
+      setHata(belirsiz ? `${errorMessage(e)}. İptal yapılmış olabilir: yeniden basın, aynı istek ikinci kez işlenmez` : errorMessage(e));
+    } finally {
+      setIptalBekle(null);
+    }
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (bekle || gonderiliyor.current) return;
@@ -287,6 +347,11 @@ export function FiyatPenceresi({
   const ozetSatiri = yeniVar ? fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: ym!, l: yl }, tek, gecerlilik: gecerlilikMetni(efSecim) }) : null;
   const degisim = yeniVar ? enBuyukDegisim([degisimOrani(k.fiyat.priceMinor, ym!), ...(tek || yl == null ? [] : [degisimOrani(k.fiyat.priceMinorL || null, yl)])]) : null;
   const digerleri = secim?.subeler.length ? secim.subeler.join(', ') : 'Öteki şubeler';
+  // Dalga 2: Tuzla'nın zamanlı satırı yalnız L'yi değiştirse de M'yi taşır; Hemen yazılırken bekleyen fiyat anı gelince yerine geçer
+  const gidecekFiyat = yeniVar ? gonderilecekFiyat({ m: ym!, l: yl }, k.fiyat, tek) : null;
+  const mNotu = gidecekFiyat && efSecim ? tuzlaMNotu({ home: menu.home, siteli: !!k.siteMenuId, hemen: false, set: gidecekFiyat, m: k.fiyat.priceMinor, an: gecerlilikMetni(efSecim) }) : null;
+  const yerineNotu = !efSecim ? bekleyenYerineGecerNotu(bekleyenler, now) : null;
+  const iptalVar = menu.iptal === true;
   const radyo = 'mt-0.5 size-5 shrink-0 accent-[var(--admin-ink-fill)]';
 
   return (
@@ -313,9 +378,25 @@ export function FiyatPenceresi({
           )}
           {bekleyenler.map((b) => (
             <div key={b.effectiveFrom} className="contents">
-              <dt className="text-muted">Panelde bekleyen</dt>
-              <dd className="tabular text-ink">
-                {bekleyenMetni(b, tek)} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
+              <dt className="self-center text-muted">Panelde bekleyen</dt>
+              <dd className="tabular flex flex-wrap items-center gap-x-2 text-ink">
+                <span className="min-w-0">
+                  {bekleyenMetni(b, tek)} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
+                </span>
+                {iptalVar && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    icon={<X className="size-4" />}
+                    loading={iptalBekle === b.effectiveFrom}
+                    disabled={bekle || (iptalBekle !== null && iptalBekle !== b.effectiveFrom)}
+                    onClick={() => void iptalEt(b)}
+                    aria-label={`Bekleyen fiyatı iptal et: ${anMetni(b.effectiveFrom)}`}
+                  >
+                    İptal et
+                  </Button>
+                )}
               </dd>
             </div>
           ))}
@@ -345,6 +426,8 @@ export function FiyatPenceresi({
             {ozetSatiri}
           </p>
         )}
+        {mNotu && <p className={cn('mt-3', NOT)}>{mNotu}</p>}
+        {yerineNotu && <p className={cn('mt-3', NOT)}>{yerineNotu}</p>}
         {degisim && degisim.oran != null && (degisim.seviye === 'uyari' || degisim.seviye === 'tehlike') && (
           <Notice tone={degisim.seviye === 'tehlike' ? 'danger' : 'warn'} className="mt-3">
             Fiyat {oranMetni(degisim.oran)} değişiyor{degisim.seviye === 'tehlike' ? ': yazmadan önce onay istenir' : ''}

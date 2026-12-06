@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { PackageSearch, Pencil } from 'lucide-react';
+import { Image as ImageIcon, PackageSearch, Pencil, Percent } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KontrolFiyatIzi, KontrolGecmisi, UrunDuzenle } from '@shared/kontrol';
+import type { KontrolFiyatIzi, KontrolGecmisi, UrunDuzenle, UrunGorsel } from '@shared/kontrol';
 import { tlCompact, tlShort } from '@shared/money';
 import {
   duzenleyiciOf,
@@ -15,8 +15,9 @@ import {
   type PanelKalem,
   panelKalemiBul,
   PANELDE_KARSILIGI_YOK,
+  TOPLU_EN_COK,
 } from '@shared/panel-fiyat';
-import { siteMenuIdOf } from '@shared/urun-kaynagi';
+import { panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
 import type { BootstrapDTO } from '@shared/types';
 import { ANA_SUBE_TUKENDI_NOTU } from '@shared/tukendi';
 import { Button } from '@/components/ui/Button';
@@ -28,16 +29,20 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { kontrolMenuSorgusu } from '@/lib/kontrol';
-import { REMOTE } from '@/lib/remote';
+import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { FiyatPenceresi } from './FiyatPenceresi';
+import { GorselPenceresi } from './GorselPenceresi';
 import { MenuDuzeni } from './MenuDuzeni';
 import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
+import { SubelerYanYana } from './SubelerYanYana';
+import { TopluPenceresi, type TopluUrun } from './TopluPenceresi';
 import { YerelFiyatPenceresi } from './YerelFiyatPenceresi';
 import {
   bekleyenNotu,
   fiyatKapaliIpucu,
+  gorselSecenekleri,
   hizliKomutVar,
   iptalNedeni,
   izlemeSuruyor,
@@ -58,7 +63,7 @@ import {
   yerelGecisDurumu,
 } from './yardimci';
 
-type Liste = 'urun' | 'secenek';
+type Liste = 'urun' | 'secenek' | 'yanyana';
 
 /**
  * Menü: ürün ve seçeneklerde Satışta / Tükendi (Tükenen ürünler penceresinin uzaktaki hâli). Liste uzaktan özetin
@@ -72,6 +77,11 @@ type Liste = 'urun' | 'secenek';
  * Menüyü düzenle'nin denetimiyle) açar. Düzenle düğmesi de kalır. Düzenleme kapalıysa nedeni listenin üstünde bir kez
  * yazılır. Yazılan fiyatın kasaya geçişi satırda izlenir: "Kasaya geçiyor" → "Kasaya geçti hh:mm:ss"; panel yolunda
  * izleme sürerken (en çok 3 dk) kasanın açılış verisi 15 sn'de bir okunur (değişmediyse 304)
+ *
+ * Dalga 2 (sahibin 5 Ara isteği): birden çok şubede "Şubeler yan yana" (SubelerYanYana: iki şubenin fiyatı aynı satırda,
+ * her hücre yalnız kendi şubesine yazar); satırda "Görsel" (GorselPenceresi: kasada açılmış üründe `urun.gorsel` komutu,
+ * öteki üründe görselin nerede değiştiği); "Toplu % değiştir" ile ürün seçilir ve TopluPenceresi önizlemeyle açılır
+ * (yalnız sahip onaylar; en çok TOPLU_EN_COK ürün)
  */
 export function MenuSekmesi({
   panel,
@@ -100,6 +110,13 @@ export function MenuSekmesi({
   // Aynı açılış verisi sorgusu: izleme sürerken 15 sn'de bir (ötekisi 5 dk); kasa yeni fiyatı aldıysa satır "geçti" olur
   useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), enabled: izleniyor, refetchInterval: izleniyor ? GECIS_YOKLAMA_MS : false });
   const [liste, setListe] = useState<Liste>('urun');
+  const subeler = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
+  const cokSube = (subeler.data?.length ?? 0) > 1;
+  /** Toplu değişiklikte seçili ürünler (null: seçim kapalı) */
+  const [secili, setSecili] = useState<Set<string> | null>(null);
+  const [topluAcik, setTopluAcik] = useState(false);
+  const [gorselUrun, setGorselUrun] = useState<string | null>(null);
+  const [gorselBekle, setGorselBekle] = useState(false);
   const [q, setQ] = useState('');
   const [kategori, setKategori] = useState('');
   const [mesgul, setMesgul] = useState<string | null>(null);
@@ -112,6 +129,7 @@ export function MenuSekmesi({
   }, [urunler]);
   const k = fold(q.trim());
   const secenekListesi = liste === 'secenek' && gruplar.length > 0;
+  const yanYana = liste === 'yanyana' && cokSube;
   const gorunenUrunler = urunler.filter((u) => (!kategori || u.kategoriId === kategori) && (!k || fold(u.ad).includes(k)));
   const gorunenGruplar = gruplar
     .map((g) => ({ ...g, secenekler: !k || fold(g.ad).includes(k) ? g.secenekler : g.secenekler.filter((s) => fold(s.ad).includes(k)) }))
@@ -289,21 +307,65 @@ export function MenuSekmesi({
   };
   const gizleNeden = neden('urun.gorunum');
 
+  // Toplu % (dalga 2): ürün seçilir, pencere önizlemeyle açılır. Seçilemeyen ürünün nedeni kutunun ipucunda
+  const topluUrunu = (u: UrunSatiri): TopluUrun => {
+    const f = urunFiyati(u);
+    const yerel = f.d === 'kasa';
+    const kalem = !yerel && menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
+    return { id: u.id, ad: u.ad, fiyat: u.fiyat, fiyatL: u.fiyatL, kalem, yerel, engel: yerel && !kasaUrunu.has(u.id) ? 'Bu ürünün fiyatı burada değişmez' : f.neden };
+  };
+  const topluKapali = !REMOTE ? 'Fiyat AsilPOS Uzaktan’dan değişir' : panel.demo ? 'Örnek görünüm: fiyat değiştirilmez' : panel.ben.rol === 'izleyici' ? 'Yalnız görme yetkiniz var' : null;
+  const sahip = panel.ben.rol === 'sahip';
+  const seciliUrunler = secili ? urunler.filter((u) => secili.has(u.id)) : [];
+  const sec = (id: string, v: boolean) =>
+    setSecili((s0) => {
+      const n = new Set(s0 ?? []);
+      if (v && n.size < TOPLU_EN_COK) n.add(id);
+      else if (!v) n.delete(id);
+      return n;
+    });
+  const gorunenleriSec = () =>
+    setSecili((s0) => {
+      const n = new Set(s0 ?? []);
+      for (const u of gorunenUrunler) if (n.size < TOPLU_EN_COK && !topluUrunu(u).engel) n.add(u.id);
+      return n;
+    });
+
+  // Ürün görseli (dalga 2): kasada açılmış üründe komutla, öteki üründe nerede değiştiği
+  const gorselNeden = neden('urun.gorsel');
+  const acikGorsel = gorselUrun ? urunler.find((u) => u.id === gorselUrun) : undefined;
+  const gorselKaydet = async (veri: UrunGorsel, ad: string) => {
+    setGorselBekle(true);
+    try {
+      await gonder({ tur: 'urun.gorsel', veri, ad });
+      setGorselUrun(null);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setGorselBekle(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-[var(--grid-gap)]">
     <Card
       title="Satışta ve tükendi"
       subtitle={joinMeta([dukkan, secenekListesi ? `${tukenenSecenek} seçenek tükendi` : `${tukenenUrun} ürün tükendi`])}
       actions={
-        gruplar.length > 0 && (
+        (gruplar.length > 0 || cokSube) && (
           <Segmented<Liste>
             label="Liste"
             value={liste}
-            onChange={setListe}
+            onChange={(v) => {
+              setListe(v);
+              if (v !== 'urun') setSecili(null);
+            }}
             options={[
               { value: 'urun', label: 'Ürünler' },
-              { value: 'secenek', label: 'Seçenekler' },
+              ...(gruplar.length > 0 ? [{ value: 'secenek' as const, label: 'Seçenekler' }] : []),
+              ...(cokSube ? [{ value: 'yanyana' as const, label: 'Şubeler yan yana' }] : []),
             ]}
+            wrap
           />
         )
       }
@@ -316,7 +378,7 @@ export function MenuSekmesi({
           placeholder={secenekListesi ? 'Seçenek ara (yulaf, karamel…)' : 'Ürün ara'}
           wrapperClassName="min-w-0 flex-[1_1_14rem]"
         />
-        {!secenekListesi && kategoriler.length > 1 && (
+        {!secenekListesi && !yanYana && kategoriler.length > 1 && (
           <label className="min-w-0 flex-[1_1_10rem]">
             <span className="sr-only">Kategori</span>
             <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
@@ -329,8 +391,43 @@ export function MenuSekmesi({
             </Select>
           </label>
         )}
+        {!secenekListesi && !yanYana && (
+          <Button
+            size="sm"
+            variant={secili ? 'secondary' : 'ghost'}
+            icon={<Percent className="size-4" />}
+            disabled={!!topluKapali}
+            title={topluKapali ?? (sahip ? 'Seçili ürünlerin fiyatını aynı yüzdeyle değiştirin' : 'Önizlemeye bakabilirsiniz; toplu değişikliği yalnız sahip onaylar')}
+            aria-pressed={!!secili}
+            onClick={() => setSecili((s0) => (s0 ? null : new Set()))}
+          >
+            {secili ? 'Seçimi kapat' : 'Toplu % değiştir'}
+          </Button>
+        )}
       </div>
-      {secenekListesi ? (
+      {secili && !yanYana && !secenekListesi && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--admin-divider)] bg-surface-2 px-5 py-2.5">
+          <span className="tabular text-sm font-medium text-ink" aria-live="polite">
+            {secili.size} ürün seçili
+            {secili.size >= TOPLU_EN_COK ? ` (bir seferde en çok ${TOPLU_EN_COK})` : ''}
+          </span>
+          <Button size="sm" variant="ghost" onClick={gorunenleriSec}>
+            Görünenleri seç
+          </Button>
+          {secili.size > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setSecili(new Set())}>
+              Seçimi temizle
+            </Button>
+          )}
+          <Button size="sm" variant="primary" className="ml-auto" disabled={!secili.size} onClick={() => setTopluAcik(true)}>
+            Önizle
+          </Button>
+          {!sahip && <span className={cn('basis-full', NEDEN)}>Önizlemeye bakabilirsiniz; toplu değişikliği yalnız sahip onaylar</span>}
+        </div>
+      )}
+      {yanYana && subeler.data ? (
+        <SubelerYanYana subeler={subeler.data} ara={q} />
+      ) : secenekListesi ? (
         <>
           {nedenSatiri(secenekNeden)}
           {gorunenGruplar.length === 0
@@ -415,9 +512,20 @@ export function MenuSekmesi({
                       ? gecisDurumu({ yol: 'panel', kaydedildi: iz.kaydedildi, gecti: iz.gecti, kasaAcik, now })
                       : null;
                 const acilir = !f.neden && (f.d !== 'kasa' || kasaUrunu.has(u.id));
+                const topluEngel = secili ? topluUrunu(u).engel : null;
                 return (
                   <SatisSatiri
                     key={u.id}
+                    secim={
+                      secili
+                        ? {
+                            secili: secili.has(u.id),
+                            kapali: topluEngel ?? (!secili.has(u.id) && secili.size >= TOPLU_EN_COK ? `Bir seferde en çok ${TOPLU_EN_COK} ürün` : null),
+                            onChange: (v) => sec(u.id, v),
+                          }
+                        : undefined
+                    }
+                    onGorsel={secili ? undefined : () => setGorselUrun(u.id)}
                     ad={u.ad}
                     alt={u.kategori}
                     kaynak={f.d === 'kasa' ? (panelKipi ? `Yalnız kasada · ${PANELDE_KARSILIGI_YOK}` : 'Yalnız kasada') : 'Panelden'}
@@ -466,6 +574,36 @@ export function MenuSekmesi({
         }}
       />
     )}
+    {acikGorsel && (
+      <GorselPenceresi
+        key={acikGorsel.id}
+        urun={acikGorsel}
+        duzenleyici={duzenleyiciOf(acikGorsel)}
+        secenekler={gorselSecenekleri(urunler, acikGorsel.gorsel ?? null)}
+        panelAdresi={panelUrunAdresi(acikGorsel, boot.integrations.panel)}
+        neden={kasaUrunu.has(acikGorsel.id) ? gorselNeden : 'Bu ürünün görseli burada değişmez'}
+        bekle={gorselBekle}
+        onClose={() => setGorselUrun(null)}
+        onSave={(veri) => void gorselKaydet(veri, acikGorsel.ad)}
+      />
+    )}
+    {topluAcik && secili && seciliUrunler.length > 0 && (
+      <TopluPenceresi
+        urunler={seciliUrunler.map(topluUrunu)}
+        menu={menu?.ok ? menu : null}
+        subeAdi={menu?.ok ? menu.subeAdi : (dukkan ?? 'Bu şube')}
+        hedef={panel.kurulum}
+        panelSube={panelSube}
+        sahip={sahip}
+        gonder={async (veri, ad) => {
+          await gonder({ tur: 'urun.duzenle', veri, ad }, { sessiz: true });
+        }}
+        onClose={() => {
+          setTopluAcik(false);
+          setSecili(null);
+        }}
+      />
+    )}
     {acikYerel && (
       <YerelFiyatPenceresi
         key={acikYerel.id}
@@ -511,6 +649,8 @@ function SatisSatiri({
   fiyatNotu,
   gecis,
   acilir,
+  secim,
+  onGorsel,
 }: {
   ad: string;
   alt: string | null;
@@ -540,6 +680,10 @@ function SatisSatiri({
   gecis?: GecisDurumu | null;
   /** Ad ve fiyat da fiyat penceresini açar (düzenleme açık) */
   acilir?: boolean;
+  /** Toplu % için seçim kutusu (dalga 2); seçilemiyorsa nedeni */
+  secim?: { secili: boolean; kapali: string | null; onChange: (v: boolean) => void };
+  /** Ürün görseli penceresi (dalga 2) */
+  onGorsel?: () => void;
 }) {
   // Geçiş izleniyorsa panelin genel "Kasaya geçiyor" cümlesi yerine o yazılır
   const ek = fiyatSatiri ? [fiyatSatiri.paneldeSimdi, fiyatSatiri.bekleyen, gecis ? null : fiyatSatiri.durum].filter((x): x is string => !!x) : [];
@@ -553,6 +697,18 @@ function SatisSatiri({
   );
   return (
     <li className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2" title={title}>
+      {secim && (
+        <label className={cn('-my-2 -ml-2 grid size-11 shrink-0 place-items-center', secim.kapali ? 'cursor-not-allowed' : 'cursor-pointer')} title={secim.kapali ?? undefined}>
+          <input
+            type="checkbox"
+            className="size-5 accent-[var(--admin-ink-fill)]"
+            checked={secim.secili}
+            disabled={!!secim.kapali && !secim.secili}
+            onChange={(e) => secim.onChange(e.target.checked)}
+            aria-label={`Toplu değişikliğe seç: ${ad}`}
+          />
+        </label>
+      )}
       <span className="min-w-0 flex-[1_1_12rem]">
         {ac ? (
           // Aynı işi gören Düzenle düğmesi yanında, tam boyda: ad küçük hedef sayılmaz (WCAG 2.5.8 "eşdeğer" istisnası)
@@ -600,6 +756,11 @@ function SatisSatiri({
         {onFiyat && (
           <Button size="sm" variant="ghost" className="shrink-0" icon={<Pencil className="size-4" />} disabled={!!fiyatNedeni} title={fiyatNedeni ?? KAYNAK_IPUCU} onClick={onFiyat} aria-label={`Düzenle (fiyat): ${ad}`}>
             Düzenle
+          </Button>
+        )}
+        {onGorsel && (
+          <Button size="sm" variant="ghost" className="shrink-0" icon={<ImageIcon className="size-4" />} onClick={onGorsel} aria-label={`Görsel: ${ad}`} title="Ürün görseli">
+            <span className="max-sm:sr-only">Görsel</span>
           </Button>
         )}
         {onGizle && (

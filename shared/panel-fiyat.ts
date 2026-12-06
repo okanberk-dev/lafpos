@@ -85,6 +85,11 @@ export interface KontrolMenuPaneli {
    * öteki şubeler etkilenirse pencere iki seçeneği yalnız bu alan varken sunar; yoksa bugünkü onaya (`tabanOnay`) düşer
    */
   takipci?: Takipci[];
+  /**
+   * Panel bekleyen satırın iptalini biliyor (Uzaktan dalga 2; panelin `oku` yanıtındaki `iptal: true`). Eski panelde alan
+   * yok: ekran iptal düğmesini göstermez
+   */
+  iptal?: boolean;
 }
 /** Panel yolu kapalı: neden ekranda yazılır, siteden ya da panelden gelen üründe düzenleme kapanır */
 export interface KontrolMenuKapali {
@@ -120,6 +125,37 @@ export interface FiyatIstegi {
   hedef?: string;
   /** Eski kasa şubesini özetinde söylemiyorsa açılış verisindeki panel şubesi (bulut yalnız özet yoksa kullanır) */
   sube?: string;
+  /**
+   * Toplu % değişikliğin bir kalemi (Uzaktan dalga 2): yalnız sahip onaylar, bulut sahip değilse 403 der. Panele gitmez
+   * (panel her kalemi tek yazım olarak görür)
+   */
+  toplu?: true;
+}
+
+/**
+ * `POST /api/kontrol/menu` gövdesi, bekleyen satırın iptali (Uzaktan dalga 2; panelin `op: "iptal"`'i). Ekran yalnız
+ * panelin okuması `iptal: true` diyorsa gönderir
+ */
+export interface IptalIstegi {
+  islem: 'iptal';
+  requestId: string;
+  item: { id: string } | { siteMenuId: string };
+  /** Bekleyen satırın anı (panelin `bekleyen[].effectiveFrom`'u) */
+  effectiveFrom: string;
+  surum: string;
+  ad?: string;
+  hedef?: string;
+  sube?: string;
+}
+
+/** İptalin 200 yanıtı */
+export interface IptalYaniti {
+  ok: true;
+  iptal: true;
+  mesaj: string;
+  effectiveFrom: string;
+  isaret: string | null;
+  item: PanelKalem | null;
 }
 
 /** Panelin 200 yanıtı (bulut aynen geçirir) */
@@ -191,6 +227,8 @@ export function panelOkumasi(v: unknown): KontrolMenuPaneli | null {
     kalemler: v.items.slice(0, 2000).map(panelKalemiOku).filter((x): x is PanelKalem => !!x),
     // K1: yetenek alanı yalnız dizi gelirse ve yalnız bilinen değerlerle (eski panelde alan yok)
     ...(Array.isArray(v.takipci) ? { takipci: TAKIPCILER.filter((t) => (v.takipci as unknown[]).includes(t)) } : {}),
+    // Dalga 2: bekleyen satırın iptali (eski panelde alan yok)
+    ...(v.iptal === true ? { iptal: true } : {}),
   };
 }
 
@@ -232,8 +270,31 @@ export function fiyatIstegiDogrula(v: unknown): { ok: true; istek: FiyatIstegi }
   const takipci = v.takipci as Takipci | undefined;
   return {
     ok: true,
-    istek: { requestId: v.requestId.toLowerCase(), item, set, effectiveFrom, surum: v.surum, ...(v.tabanOnay === true ? { tabanOnay: true } : {}), ...(takipci ? { takipci } : {}), ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}) },
+    istek: { requestId: v.requestId.toLowerCase(), item, set, effectiveFrom, surum: v.surum, ...(v.tabanOnay === true ? { tabanOnay: true } : {}), ...(takipci ? { takipci } : {}), ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}), ...(v.toplu === true ? { toplu: true as const } : {}) },
   };
+}
+
+/** Kalem kimliği: siteli kalemde site kimliği, değilse panelin kalem kimliği */
+function kalemKimligi(v: unknown): FiyatIstegi['item'] | null {
+  const it = isRecord(v) ? v : null;
+  if (it && typeof it.siteMenuId === 'string' && /^[a-z0-9][a-z0-9-]{1,63}$/.test(it.siteMenuId)) return { siteMenuId: it.siteMenuId };
+  if (it && typeof it.id === 'string' && /^[1-9]\d{0,9}$/.test(it.id)) return { id: it.id };
+  return null;
+}
+
+/** Telefonun gönderdiği iptal isteği (bulut doğrular; panel yeniden doğrular): `islem: 'iptal'` ve bekleyen satırın anı */
+export function iptalIstegiDogrula(v: unknown): { ok: true; istek: IptalIstegi } | { ok: false; hata: string } {
+  if (!isRecord(v) || v.islem !== 'iptal') return { ok: false, hata: 'İstek okunamadı' };
+  if (typeof v.requestId !== 'string' || !UUID_RE.test(v.requestId)) return { ok: false, hata: 'İstek kimliği anlaşılamadı' };
+  const item = kalemKimligi(v.item);
+  if (!item) return { ok: false, hata: 'Ürün anlaşılamadı' };
+  const effectiveFrom = iso(v.effectiveFrom);
+  if (!effectiveFrom) return { ok: false, hata: 'Bekleyen fiyatın anı anlaşılamadı' };
+  if (typeof v.surum !== 'string' || !/^[0-9a-f]{12}$/.test(v.surum)) return { ok: false, hata: 'Ürünün panel bilgisi eski; ekranı yenileyin' };
+  const ad = temizMetin(v.ad, 80);
+  const hedef = typeof v.hedef === 'string' && v.hedef ? v.hedef : undefined;
+  const sube = typeof v.sube === 'string' && /^[a-z0-9-]{1,24}$/.test(v.sube) ? v.sube : undefined;
+  return { ok: true, istek: { islem: 'iptal', requestId: v.requestId.toLowerCase(), item, effectiveFrom, surum: v.surum, ...(ad ? { ad } : {}), ...(hedef ? { hedef } : {}), ...(sube ? { sube } : {}) } };
 }
 
 // ─── Ürün ↔ panel kalemi ─────────────────────────────────────────────────────
@@ -492,4 +553,77 @@ export function birlikteEtiketi(subeler: readonly string[]): string {
   if (!subeler.length) return 'Öteki şubelerde de değişsin';
   if (subeler.length === 1) return `${bulunmaEki(subeler[0]!)} da değişsin`;
   return `${subeler.join(', ')} şubelerinde de değişsin`;
+}
+
+// ─── Dalga 2: Tuzla'nın zamanlı fiyatı, toplu % değişiklik ───────────────────
+
+/**
+ * Ana şubenin (Tuzla) ileri anlı satırı yalnız L'yi değiştirse de M'yi o andaki değeriyle taşır (sitenin Tuzla satırı:
+ * M'si boş olamaz; panelin `homePinnedNote`'u). Arada M Hemen ile değişirse satırın anında eski M geri gelir: pencere
+ * söyler. Ana şube değilse, Hemen'se ya da M de değişiyorsa null
+ */
+export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; set: FiyatIstegi['set']; m: number; an: string }): string | null {
+  if (!o.home || !o.siteli || o.hemen || o.set.priceMinor !== undefined || o.set.priceMinorL === undefined) return null;
+  return `Satır M fiyatını da ${lira(o.m)} olarak taşır: ${o.an} M yeniden ${lira(o.m)} olur. Arada M’yi değiştirecekseniz M’yi de burada yazın`;
+}
+
+/** Ana şubede Hemen yazılırken anı gelmemiş fiyat varsa: anı gelince bu fiyatın yerine geçer (panelin `homePlannedNote`'u) */
+export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number): string | null {
+  const ilk = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now && b.priceMinor !== null).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom))[0];
+  return ilk ? `Bekleyen ${anMetni(ilk.effectiveFrom)} fiyatı (${lira(ilk.priceMinor!)}) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin` : null;
+}
+
+/** Toplu % değişiklikte bir seferde en çok bu kadar ürün (saatlik fiyat yazım sınırı FIYAT_SAATLIK_EN_COK'un yarısı) */
+export const TOPLU_EN_COK = 30;
+/** Yüzdenin sınırı: −90 % ile +300 % arası (yazım hatası: 1000 % gibi) */
+export const TOPLU_YUZDE_EN_AZ = -90;
+export const TOPLU_YUZDE_EN_COK = 300;
+/** Yuvarlama adımı (kuruş): tam lira, 5 lira ya da yuvarlamasız (kuruş) */
+export type TopluAdim = 100 | 500 | 1;
+
+/**
+ * Toplu değişikliğin yeni fiyatı (kuruş): eski × (1 + yüzde / 100), adıma en yakın değere yuvarlanır (yarım yukarı), en
+ * az 1 ₺. Eski fiyat yoksa ya da 0 ise null
+ */
+export function topluYeniFiyat(eski: number, yuzde: number, adim: TopluAdim): number | null {
+  if (!Number.isInteger(eski) || eski <= 0 || !Number.isFinite(yuzde)) return null;
+  // Kuruşta tam sayı hesap: eski × (100 + yüzde) / 100, yüzde en çok bir ondalık (×10)
+  const carpan = Math.round((100 + yuzde) * 10);
+  const ham = (eski * carpan) / 1000;
+  const yeni = Math.round(ham / adim) * adim;
+  return Math.max(FIYAT_EN_AZ, Math.min(100_000_000, yeni));
+}
+
+/** Yüzde metni: "+10", "-7,5", "%10" → sayı (en çok bir ondalık); anlaşılmazsa null */
+export function yuzdeOku(v: string): number | null {
+  const t = v.replace(/[%\s]/g, '').replace('−', '-').replace(',', '.');
+  if (!/^[+-]?\d{1,3}(\.\d)?$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+export interface TopluSatir {
+  /** Kasadaki ürün kimliği */
+  urun: string;
+  ad: string;
+  /** Yazım yolu: panel (siteden ya da panelden gelen) ya da kasa komutu (kasada açılmış) */
+  yol: 'panel' | 'kasa';
+  onceki: { m: number; l: number | null };
+  yeni: { m: number; l: number | null } | null;
+  degisim: Degisim | null;
+  /** Yazılamaz: neden (önizlemede gösterilir, gönderilmez) */
+  engel: string | null;
+}
+
+/**
+ * Toplu değişikliğin önizleme satırı: iki boyda iki boy da aynı yüzdeyle, tek boyda yalnız M. Değişim seviyesi tek
+ * pencereyle aynı kural (`degisimOrani`, iki boyda büyük olan). Hiçbir boy değişmiyorsa (yuvarlama) engel
+ */
+export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'; onceki: { m: number; l: number | null }; yuzde: number; adim: TopluAdim; engel?: string | null }): TopluSatir {
+  const m = topluYeniFiyat(o.onceki.m, o.yuzde, o.adim);
+  const l = o.onceki.l != null && o.onceki.l > 0 ? topluYeniFiyat(o.onceki.l, o.yuzde, o.adim) : null;
+  const yeni = m == null ? null : { m, l };
+  const degisim = yeni ? enBuyukDegisim([degisimOrani(o.onceki.m, yeni.m), ...(yeni.l != null ? [degisimOrani(o.onceki.l, yeni.l)] : [])]) : null;
+  const engel = o.engel ?? (!yeni ? 'Fiyatı okunamadı' : degisim?.seviye === 'yok' ? 'Yuvarlamayla fiyat değişmiyor' : null);
+  return { urun: o.urun, ad: o.ad, yol: o.yol, onceki: o.onceki, yeni, degisim, engel };
 }

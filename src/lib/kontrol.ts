@@ -1,8 +1,9 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
-import { type FiyatIstegi, type FiyatYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
+import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti } from '@shared/asistan';
+import type { BootstrapDTO } from '@shared/types';
 import { get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
 
@@ -82,21 +83,34 @@ export function useUzaktanErisim(): UzaktanErisim {
  * `surum`'u. Panelin veritabanı boşta uyur: sekme açıkken dakikada bir, gizliyken hiç sorulmaz; pencere açılınca ayrıca
  * yenilenir. `hedef`: panelin gösterdiği kasa; `panelSube`: eski kasa şubesini özetinde söylemiyorsa açılış verisindeki
  */
-export const kontrolMenuSorgusu = (hedef: string | undefined, panelSube: string | null | undefined) =>
+export const kontrolMenuSorgusu = (hedef: string | undefined, panelSube: string | null | undefined, dukkan?: string) =>
   queryOptions({
-    queryKey: [...kontrolAnahtari.hepsi, 'menu', hedef ?? '', panelSube ?? ''] as const,
+    queryKey: [...kontrolAnahtari.hepsi, 'menu', hedef ?? '', panelSube ?? '', dukkan ?? ''] as const,
     queryFn: () => {
       const q = new URLSearchParams();
       if (hedef) q.set('hedef', hedef);
       if (panelSube) q.set('panelSube', panelSube);
-      return get<KontrolMenuYaniti>(`${KONTROL_MENU_YOLU}${q.size ? `?${q}` : ''}`);
+      // Şubeler yan yana (dalga 2): öteki şubenin okuması o kurulumun başlığıyla (hedef de o kurulum)
+      return get<KontrolMenuYaniti>(`${KONTROL_MENU_YOLU}${q.size ? `?${q}` : ''}`, dukkan ? { dukkan } : undefined);
     },
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
 /** Fiyatı Asil yönetim paneline yazar (kasaya komut gitmez); hata Türkçe iletiyle, panelin ekleri `ApiError.data`'da */
-export const fiyatYaz = (istek: FiyatIstegi) => post<FiyatYaniti>(KONTROL_MENU_YOLU, istek);
+export const fiyatYaz = (istek: FiyatIstegi, dukkan?: string) => post<FiyatYaniti>(KONTROL_MENU_YOLU, istek, dukkan ? { dukkan } : undefined);
+
+/** Panelde bekleyen (anı gelmemiş) fiyatı iptal eder (dalga 2; panelin okuması `iptal: true` derken) */
+export const fiyatIptal = (istek: Omit<IptalIstegi, 'islem'>, dukkan?: string) => post<IptalYaniti>(KONTROL_MENU_YOLU, { islem: 'iptal', ...istek }, dukkan ? { dukkan } : undefined);
+
+/** Şubeler yan yana (dalga 2): öteki şubenin kasasının açılış verisi (ürünler ve kasadaki fiyatlar), o kurulumun başlığıyla */
+export const dukkanAcilisSorgusu = (dukkan: string) =>
+  queryOptions({
+    queryKey: ['bootstrap', 'dukkan', dukkan] as const,
+    queryFn: () => get<BootstrapDTO>('/bootstrap', { dukkan }),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
 
 /** Panele kim girer (yalnız sahip): elle değişir, yoklanmaz */
 export const uyelerSorgusu = queryOptions({
