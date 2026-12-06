@@ -597,11 +597,52 @@ describe('dalga 2: bekleyen fiyatın iptali, toplu değişiklik, notlar', () => 
     expect(y.panel.gelen).toHaveLength(FIYAT_SERI_EN_COK);
     // Reddedilen deneme saatlik sayaca girmez
     expect(Number([...y.store.entries()].find(([k]) => k.includes('fiyat-sayac'))?.[1])).toBe(FIYAT_SERI_EN_COK);
+    // Daha önce sayılmış isteğin yeniden denemesi (saklı yanıt) sınır dolu olsa da geçer, yeniden sayılmaz
+    expect((await yaz(y.deps, { ...ISTEK, requestId: kimlik(3) })).status).toBe(200);
     // Pencere geçince yeniden yazar
     const sonra = { ...y.deps, now: () => NOW + 11 * 60_000 };
     expect((await yaz(sonra, { ...ISTEK, requestId: kimlik(100) })).status).toBe(200);
     const s = kur({ oturum: sahipOturum });
     for (let i = 0; i < FIYAT_SERI_EN_COK + 2; i++) expect((await yaz(s.deps, { ...ISTEK, requestId: kimlik(i) })).status).toBe(200);
+  });
+
+  it('seri sınırında yalnız başarılı ve yeni yazım sayılır: panelin reddi, "değişmedi" ve aynı kimliğin saklı yanıtı sayılmaz', async () => {
+    const kimlik = (i: number) => `1b6f2c1e-7a3d-4e5f-8b9c-${String(i).padStart(12, '0')}`;
+    let kod = 502;
+    const tamam = { ok: true, degisti: true, mesaj: 'Marina · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM };
+    const hatalar: Record<number, unknown> = {
+      502: { error: 'Site kapalı', code: 'site' },
+      409: { error: 'Fiyat panelde bu arada değişti', code: 'stale', item: KALEM },
+      422: { error: 'Kural', code: 'rule' },
+      403: { error: 'Yönetici değil', code: 'not_admin' },
+      429: { error: 'Çok istek', code: 'rate_limited' },
+    };
+    const { deps, store, panel } = kur({
+      panelFetch: sahtePanel((b) => (b.op === 'oku' ? { status: 200, json: OKU } : kod === 200 ? { status: 200, json: tamam } : kod === 201 ? { status: 200, json: { ...tamam, degisti: false } } : { status: kod, json: hatalar[kod] })).f,
+    });
+    const seri = () => Number([...store.entries()].find(([k]) => k.includes('fiyat-seri:'))?.[1] ?? 0);
+    // Site kapalıyken ve panelin öteki retlerinde: 15 başarısız deneme sayılmaz
+    let n = 0;
+    for (const k of [502, 409, 422, 403, 429]) {
+      kod = k;
+      for (let i = 0; i < 3; i++) expect((await yaz(deps, { ...ISTEK, requestId: kimlik(n++) })).status).toBe(k);
+    }
+    // "Değişmedi" (panel bir şey yazmadı) sayılmaz
+    kod = 201;
+    expect((await yaz(deps, { ...ISTEK, requestId: kimlik(n++) })).status).toBe(200);
+    expect(seri()).toBe(0);
+    // 10 başarılı yazım; her birinin yeniden denemesi (saklı yanıt) sayılmaz
+    kod = 200;
+    for (let i = 0; i < FIYAT_SERI_EN_COK; i++) {
+      const id = kimlik(100 + i);
+      expect((await yaz(deps, { ...ISTEK, requestId: id })).status).toBe(200);
+      expect((await yaz(deps, { ...ISTEK, requestId: id })).status).toBe(200);
+    }
+    expect(seri()).toBe(FIYAT_SERI_EN_COK);
+    const gidenler = panel.gelen.length;
+    const r = await yaz(deps, { ...ISTEK, requestId: kimlik(200) });
+    expect([r.status, r.body.code]).toEqual([403, 'not_allowed']);
+    expect(panel.gelen.length).toBe(gidenler);
   });
 
   it('okumada Tuzla’nın zamanlı yazımı ayrı alanla (anaZamanli): bu kasa zamanlı sayar, alan yoksa neden kalır', () => {

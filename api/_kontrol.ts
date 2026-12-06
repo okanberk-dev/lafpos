@@ -777,11 +777,17 @@ const fiyatSayacKey = (saat: number, eposta: string) => `${REDIS_ONEKI}kontrol:f
 /**
  * Toplu değişikliğin sunucudaki karşılığı (dalga 2): sahip olmayan e-posta 10 dakikalık pencerede en çok
  * FIYAT_SERI_EN_COK fiyat yazar. Telefonun `toplu` bayrağı yalnız ekranın beyanıdır; art arda çok ürün yazmak (bayraksız
- * da) toplu sayılır ve yalnız sahibin. Kasada açılmış ürünün komut yolu (`urun.duzenle`) zaten yalnız sahip
+ * da) toplu sayılır ve yalnız sahibin. Kasada açılmış ürünün komut yolu (`urun.duzenle`) zaten yalnız sahip.
+ *
+ * Yalnız başarılı ve yeni yazım sayılır: panel fiyatı gerçekten değiştirdiyse (200, `degisti`) ve bu `requestId` ilk kez
+ * sayılıyorsa (`fiyat-seri-istek:<requestId>` NX). Panelin reddi (409, 422, 403, 429, 502…), "değişmedi" ve aynı kimliğin
+ * saklı yanıtı sayılmaz. Panele gitmeden yalnız okunur (GET): sınır dolduysa ve istek daha önce sayılmış bir yeniden
+ * deneme değilse 403
  */
 export const FIYAT_SERI_EN_COK = 10;
 const FIYAT_SERI_SN = 600;
 const fiyatSeriKey = (pencere: number, eposta: string) => `${REDIS_ONEKI}kontrol:fiyat-seri:${pencere}:${eposta}`;
+const fiyatSeriIstekKey = (requestId: string) => `${REDIS_ONEKI}kontrol:fiyat-seri-istek:${requestId}`;
 /** Bir fiyat isteğinin Geçmiş satırı bir kez yazılır: aynı `requestId`'nin yeniden denemesinde panel saklı yanıtı döner */
 const fiyatGecmisKey = (requestId: string) => `${REDIS_ONEKI}kontrol:fiyat-gecmis:${requestId}`;
 /** Panelin istek kimliği saklama süresinden uzun (panel: uzaktan-fiyat.ts) */
@@ -891,9 +897,8 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   if (!f) return fail(400, 'İstek okunamadı', 'bad_body');
   // Sahip olmayanın art arda yazımı (toplu bayrağı olmasa da): 10 dakikalık pencerede en çok FIYAT_SERI_EN_COK
   const pencere = Math.floor(now / (FIYAT_SERI_SN * 1000));
-  const seri = ben.rol === 'sahip' ? 0 : Number(await deps.redis('INCR', fiyatSeriKey(pencere, eposta)));
-  if (seri === 1) await deps.redis('EXPIRE', fiyatSeriKey(pencere, eposta), FIYAT_SERI_SN * 2);
-  if (seri > FIYAT_SERI_EN_COK) {
+  const seriSayilir = ben.rol !== 'sahip';
+  if (seriSayilir && Number(await deps.redis('GET', fiyatSeriKey(pencere, eposta))) >= FIYAT_SERI_EN_COK && !(await deps.redis('GET', fiyatSeriIstekKey(f.requestId)))) {
     await deps.redis('DECR', fiyatSayacKey(saat, eposta));
     return fail(403, FIYAT_SERI_SAHIP, 'not_allowed');
   }
@@ -909,10 +914,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   const j = r.json;
   // Panel hiçbir şey yazmadan öteki şubeler için seçim istedi (409 `taban_etkiler`): bu deneme saatlik sayaçtan düşülür,
   // seçimli tekrar tek yazım sayılır (panelin kendi kaba sınırı ayrıca durur)
-  if (r.status === 409 && j.code === 'taban_etkiler') {
-    await deps.redis('DECR', fiyatSayacKey(saat, eposta));
-    if (seri > 0) await deps.redis('DECR', fiyatSeriKey(pencere, eposta));
-  }
+  if (r.status === 409 && j.code === 'taban_etkiler') await deps.redis('DECR', fiyatSayacKey(saat, eposta));
   if (r.status !== 200 || j.ok !== true) {
     // Panelin Türkçe iletisi ve ekranın ihtiyaç duyduğu ekler (güncel kalem, etkilenen şubeler, yarım yazım); başka alan geçmez
     const item = j.item === undefined ? undefined : panelKalemiOku(j.item);
@@ -961,6 +963,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     // K1: panelin bugünkü fiyatında tuttuğu şubeler (yalnız id ve ad; eski panel göndermez)
     ...(Array.isArray(j.sabitlenen) ? { sabitlenen: etkilenenSubeler(j.sabitlenen) } : {}),
   };
+  // Seri sınırı: yalnız gerçekten değişen ve ilk kez sayılan yazım (aynı kimliğin saklı yanıtı sayılmaz)
+  if (seriSayilir && yanit.degisti && (await deps.redis('SET', fiyatSeriIstekKey(f.requestId), '1', 'NX', 'EX', FIYAT_SERI_SN * 2)) === 'OK') {
+    if (Number(await deps.redis('INCR', fiyatSeriKey(pencere, eposta))) === 1) await deps.redis('EXPIRE', fiyatSeriKey(pencere, eposta), FIYAT_SERI_SN * 2);
+  }
   if (yanit.degisti) {
     // K1: yazımın ayrıntısı (Geçmiş'in "Önceki fiyata dön"ü); panelin okunamayan fiyatı (0) varsa alan yazılmaz
     const fiyat = yanit.onceki.priceMinor > 0 && yanit.sonraki.priceMinor > 0 ? fiyatIziOku({ sube, item: f.item, ad: f.ad || yanit.item?.ad || '', onceki: yanit.onceki, sonraki: yanit.sonraki, hemen: yanit.hemen }) : null;

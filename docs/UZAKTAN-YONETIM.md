@@ -353,6 +353,8 @@ ucu": `op: "iptal"`, okumada `iptal: true`, Tuzla'nın zamanlı satırı). Ekran
   ürün gönderimden hemen önce kasanın açılış verisi ve kuyrukla karşılaştırılır: önizlemeden sonra değiştiyse ya da
   düzenlemesi bekliyorsa yazılmaz (komutun kendisi yalnız sahibin). **Sunucuda da toplu sayılır:** sahip olmayan e-posta
   10 dakikada en çok `FIYAT_SERI_EN_COK` (10) fiyat yazar, bayrak olmasa da (403 `not_allowed`; saatlik sayaca girmez).
+  Yalnız başarılı ve yeni yazım sayılır (panel değiştirdi, `requestId` ilk kez); panelin reddi, "değişmedi" ve aynı
+  kimliğin saklı yanıtı sayılmaz, sayılmış isteğin yeniden denemesi sınır dolu olsa da geçer.
   Ürünler sırayla, ürün başına sabit istek
   kimliğiyle; panel ürünü panele, kasada açılmış ürün `urun.duzenle` komutuyla. Tuzla'da öteki şubeler seçimi bir kez
   (varsayılan "bugünkü fiyatında kalsın"; "birlikte" yalnız sahip); panel seçimi bilmiyorsa öteki şubeyi etkileyen ürün
