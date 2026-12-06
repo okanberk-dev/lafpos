@@ -14,7 +14,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Ürün satırında "Görsel": kasada açılmış ürüne menüdeki görsellerden biri seçilir ya da laffogato.net adresi yapıştırılır;
   siteden ya da panelden gelen ürünün görselinin nerede değiştiği söylenir.
 - "Toplu % değiştir": seçilen ürünlerin (en çok 30) fiyatı aynı yüzdeyle değişir, tam liraya ya da 5 liraya yuvarlanır.
-  Göndermeden önce her ürünün eski ve yeni fiyatı görünür; büyük değişimde ayrıca onay istenir. Yalnız sahip onaylar.
+  Göndermeden önce her ürünün eski ve yeni fiyatı görünür; büyük değişimde ayrıca onay istenir. Panelde bekleyen fiyatı
+  olan ürün önizlemede işaretlenir. Yalnız sahip onaylar; sahip olmayan 10 dakikada en çok 10 ürünün fiyatını değiştirir.
 
 ## 0.35.0 (7 Aralık 2026)
 

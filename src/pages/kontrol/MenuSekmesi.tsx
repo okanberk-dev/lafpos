@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image as ImageIcon, PackageSearch, Pencil, Percent } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KontrolFiyatIzi, KontrolGecmisi, UrunDuzenle, UrunGorsel } from '@shared/kontrol';
@@ -28,7 +28,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
-import { kontrolMenuSorgusu } from '@/lib/kontrol';
+import { kontrolDurumSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -48,6 +48,7 @@ import {
   izlemeSuruyor,
   kasaCevrimici,
   kasaUrunleri,
+  kasaUrunuBekleyen,
   menuPaylasilan,
   niyetKilidi,
   PAYLASILAN_NOTU,
@@ -101,6 +102,7 @@ export function MenuSekmesi({
   dolguBitti?: () => void;
 }) {
   const boot = useBoot();
+  const qc = useQueryClient();
   // Kasaya geçiş izlenirken (izleme süresi içinde) satırın süresi (2 dk eşiği) daha sık tazelenir; süre dolunca liste
   // yine 30 sn'de bir çizilir (geçmeyen iz kaldı diye 5 sn'de bir değil)
   const [izler, setIzler] = useState<Record<string, PanelIzi>>({});
@@ -330,6 +332,17 @@ export function MenuSekmesi({
       for (const u of gorunenUrunler) if (n.size < TOPLU_EN_COK && !topluUrunu(u).engel) n.add(u.id);
       return n;
     });
+
+  // Toplu yazımda kasada açılmış ürünün eskimişlik denetimi: kasanın açılış verisi ve kuyruk gönderimden hemen önce
+  // yeniden okunur (önizlemeden sonra değişen ya da düzenlemesi bekleyen ürünün üzerine yazılmasın)
+  const tazeYerel = async () => {
+    const [b, p] = await Promise.all([
+      qc.fetchQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), staleTime: 0 }),
+      qc.fetchQuery({ ...kontrolDurumSorgusu, staleTime: 0 }),
+    ]);
+    const liste = kasaUrunleri(b);
+    return { fiyatlar: new Map(liste.map((x) => [x.id, { fiyat: x.fiyat, fiyatL: x.fiyatL ?? null }])), bekleyen: kasaUrunuBekleyen(p.bekleyen, liste) };
+  };
 
   // Ürün görseli (dalga 2): kasada açılmış üründe komutla, öteki üründe nerede değiştiği
   const gorselNeden = neden('urun.gorsel');
@@ -598,6 +611,7 @@ export function MenuSekmesi({
         gonder={async (veri, ad) => {
           await gonder({ tur: 'urun.duzenle', veri, ad }, { sessiz: true });
         }}
+        tazeYerel={tazeYerel}
         onClose={() => {
           setTopluAcik(false);
           setSecili(null);

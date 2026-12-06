@@ -19,6 +19,7 @@ import {
   TOPLU_YUZDE_EN_AZ,
   TOPLU_YUZDE_EN_COK,
   type TopluSatir,
+  topluBekleyen,
   topluSatiri,
   yuzdeOku,
 } from '@shared/panel-fiyat';
@@ -51,6 +52,14 @@ export interface TopluUrun {
   engel: string | null;
 }
 
+/** Onaylanan önizleme (dondurulmuş): satırlar, ürünler (kalemin `surum`'u dahil), geçerlilik anı ve öteki şubeler seçimi */
+interface Onay {
+  satirlar: TopluSatir[];
+  urunler: Map<string, TopluUrun>;
+  effectiveFrom: string | null;
+  takipci: Takipci;
+}
+
 interface Sonuc {
   urun: string;
   ad: string;
@@ -80,7 +89,12 @@ const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).to
  * Ana şubede (Tuzla) siteden gelen ürünlerde öteki şubeler için seçim tek kez yapılır (varsayılan "bugünkü fiyatında
  * kalsın"); panel bu seçimi bilmiyorsa öteki şubeyi etkileyen ürün yazılmaz (tek tek değiştirilir). Sonuçta yazılan ve
  * yazılamayan her ürün nedeniyle görünür; yeniden denemede aynı ürün aynı istek kimliğiyle gider (ikinci kez yazılmaz).
- * Saatlik fiyat yazım sınırına (FIYAT_SAATLIK_EN_COK) takılınca durur. Bir seferde en çok TOPLU_EN_COK ürün
+ * Saatlik fiyat yazım sınırına (FIYAT_SAATLIK_EN_COK) takılınca durur. Bir seferde en çok TOPLU_EN_COK ürün.
+ *
+ * Bekleyen fiyat (`topluBekleyen`): Hemen'de yazılır ama satırın altında "anı gelince yerine geçer" notu (onayda sayılır);
+ * zamanlı yazımda o andan önce bekleyen satırı olan ürün yazılmaz (o andaki fiyat önizlemedekinden farklı). Kasada
+ * açılmış ürün gönderilmeden önce kasanın güncel fiyatıyla karşılaştırılır (`tazeYerel`): önizlemeden sonra değiştiyse ya
+ * da kuyrukta bekleyen düzenlemesi varsa yazılmaz
  */
 export function TopluPenceresi({
   urunler,
@@ -90,6 +104,7 @@ export function TopluPenceresi({
   panelSube,
   sahip,
   gonder,
+  tazeYerel,
   onClose,
 }: {
   urunler: readonly TopluUrun[];
@@ -101,6 +116,8 @@ export function TopluPenceresi({
   sahip: boolean;
   /** Kasada açılmış ürünün komutu (sessiz: sonuç bu pencerede) */
   gonder: (veri: UrunDuzenle, ad: string) => Promise<void>;
+  /** Kasada açılmış ürünlerin güncel fiyatı (kasanın açılış verisi yeniden okunur) ve kuyrukta düzenlemesi bekleyenler */
+  tazeYerel: () => Promise<{ fiyatlar: Map<string, { fiyat: number; fiyatL: number | null }>; bekleyen: Set<string> }>;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -132,26 +149,34 @@ export function TopluPenceresi({
       const tek = u.fiyatL == null || (u.kalem ? u.kalem.tekBoy : false);
       // Panel kaleminde önceki fiyat panelin şimdiki fiyatıdır (yazım onun üzerinden), kasada açılmışta kasanınki
       const onceki = u.kalem ? { m: u.kalem.fiyat.priceMinor, l: tek ? null : u.kalem.fiyat.priceMinorL || null } : { m: u.fiyat, l: u.fiyatL };
-      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : 'Bu ürünün fiyatı yalnız hemen değişir') : null);
-      return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel });
+      const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now()) : { engel: null, not: null };
+      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : 'Bu ürünün fiyatı yalnız hemen değişir') : bek.engel);
+      return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel, not: bek.not });
     });
-  }, [urunler, y, yuzdeHatasi, adim, zamanli]);
+  }, [urunler, y, yuzdeHatasi, adim, zamanli, effectiveFrom]);
   const yazilacak = satirlar.filter((s) => !s.engel && s.yeni);
   const atlanan = satirlar.filter((s) => s.engel);
   const tehlike = yazilacak.filter((s) => s.degisim?.seviye === 'tehlike');
   const uyari = yazilacak.filter((s) => s.degisim?.seviye === 'uyari');
+  const notlu = yazilacak.filter((s) => s.not);
 
   /**
    * Sahibin onayladığı önizleme: ürünler (kalemin `surum`'u dahil) ve satırlar onay anında dondurulur. Panelin dakikalık
    * okuması pencere açıkken yenilense de gönderilen fiyat onaylanandır; bu arada panelde değişen ürün 409 `stale` ile
-   * yazılmaz. Yeniden deneme de aynı dondurulmuş önizlemeyle (aynı istek kimliği)
+   * yazılmaz. Geçerlilik anı (`yarin0500` gece yarısından sonra bir sonraki güne geçer) ve öteki şubeler seçimi de
+   * dondurulur: yeniden deneme aynı güne, aynı seçimle, aynı istek kimliğiyle yazar
    */
-  const onaylanan = useRef<{ satirlar: TopluSatir[]; urunler: Map<string, TopluUrun> } | null>(null);
+  const onaylanan = useRef<Onay | null>(null);
 
-  const birUrun = async (s: TopluSatir, anlik: Map<string, TopluUrun>): Promise<Sonuc> => {
-    const u = anlik.get(s.urun)!;
+  const birUrun = async (s: TopluSatir, o: Onay, yerel: Awaited<ReturnType<typeof tazeYerel>> | null): Promise<Sonuc> => {
+    const u = o.urunler.get(s.urun)!;
     const yeni = s.yeni!;
     if (s.yol === 'kasa') {
+      // Önizlemeden sonra kasada değişen ya da kuyrukta düzenlemesi bekleyen ürünün üzerine yazılmaz
+      const taze = yerel?.fiyatlar.get(u.id);
+      if (!yerel || !taze) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasanın güncel fiyatı okunamadı: yazılmadı, yeniden deneyin' };
+      if (yerel.bekleyen.has(u.id)) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasada bekleyen bir düzenlemesi var: yazılmadı, sonuçlanınca yeniden deneyin' };
+      if (taze.fiyat !== u.fiyat || (taze.fiyatL ?? null) !== (u.fiyatL ?? null)) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasada bu arada değişti: yazılmadı, ürünün penceresinden bakın' };
       const veri: UrunDuzenle = { id: u.id, fiyat: yeni.m, ...(u.fiyatL != null && yeni.l != null ? { fiyatL: yeni.l } : {}) };
       await gonder(veri, u.ad);
       return { urun: u.id, ad: u.ad, ok: true, metin: 'Kasaya gönderildi' };
@@ -161,10 +186,10 @@ export function TopluPenceresi({
     const govde: Omit<FiyatIstegi, 'requestId'> = {
       item: kalemRef(k),
       set: gonderilecekFiyat({ m: yeni.m, l: tek ? null : yeni.l }, k.fiyat, tek),
-      effectiveFrom,
+      effectiveFrom: o.effectiveFrom,
       surum: k.surum,
       // Ana şubede siteden gelen üründe öteki şubeler için tek seçim (panel biliyorsa); Marina'da gönderilmez
-      ...(menu?.home && k.siteMenuId && ikiSecenek ? { takipci: takipci === 'birlikte' && sahip ? ('birlikte' as const) : ('sabitle' as const) } : {}),
+      ...(menu?.home && k.siteMenuId && ikiSecenek ? { takipci: o.takipci } : {}),
       ad: u.ad,
       toplu: true,
       ...(hedef ? { hedef } : {}),
@@ -178,18 +203,19 @@ export function TopluPenceresi({
     return { urun: u.id, ad: u.ad, ok: true, metin: r.mesaj };
   };
 
-  const calistir = async (liste: TopluSatir[], anlik: Map<string, TopluUrun>) => {
+  const calistir = async (liste: TopluSatir[], o: Onay) => {
     setBekle(true);
     setIlerleme(0);
     const out: Sonuc[] = [];
     let durdu = false;
+    const yerel = liste.some((s) => s.yol === 'kasa') ? await tazeYerel().catch(() => null) : null;
     for (const s of liste) {
       if (durdu) {
         out.push({ urun: s.urun, ad: s.ad, ok: false, metin: 'Yazılmadı: saatlik fiyat sınırı doldu, biraz sonra yeniden deneyin' });
         continue;
       }
       try {
-        out.push(await birUrun(s, anlik));
+        out.push(await birUrun(s, o, yerel));
       } catch (e) {
         const kod = e instanceof ApiError ? e.code : null;
         if (kod === 'rate_limited') durdu = true;
@@ -221,25 +247,25 @@ export function TopluPenceresi({
     if (zamanli && (!effectiveFrom || Date.parse(effectiveFrom) < Date.now() - 5 * 60_000)) return setHata('Geçerlilik anını seçin (geçmiş olamaz)');
     if (!yazilacak.length) return setHata('Değişecek ürün yok');
     setHata(null);
-    // Önizlemenin (bu çizimin) ürünleri: onaydan sonra okuma yenilense de gönderilen bunlar
-    const anlik = new Map(urunler.map((u) => [u.id, u]));
+    // Önizlemenin (bu çizimin) ürünleri, anı ve seçimi: onaydan sonra okuma yenilense de gönderilen bunlar
+    const anlik: Onay = { satirlar: yazilacak, urunler: new Map(urunler.map((u) => [u.id, u])), effectiveFrom, takipci: takipci === 'birlikte' && sahip ? 'birlikte' : 'sabitle' };
     const ozet = `${subeAdi} · ${yazilacak.length} ürün ${oranMetni(y / 100)} · ${gecerlilikMetni}`;
     const ok = await confirmDialog({
       title: tehlike.length ? 'Fiyatlar çok değişiyor' : 'Toplu fiyat değişikliği',
-      body: `${ozet}.${tehlike.length ? ` ${tehlike.length} üründe değişim yarıdan büyük ya da iki katını aşıyor: yazım hatası olmadığından emin olun.` : ''}${atlanan.length ? ` ${atlanan.length} ürün değişmeyecek.` : ''} Açık adisyondaki ürünler eski fiyatıyla kalır`,
+      body: `${ozet}.${tehlike.length ? ` ${tehlike.length} üründe değişim yarıdan büyük ya da iki katını aşıyor: yazım hatası olmadığından emin olun.` : ''}${notlu.length ? ` ${notlu.length} üründe bekleyen fiyat var: anı gelince yeni fiyatın yerine geçer.` : ''}${atlanan.length ? ` ${atlanan.length} ürün değişmeyecek.` : ''} Açık adisyondaki ürünler eski fiyatıyla kalır`,
       confirmLabel: `${yazilacak.length} ürünü değiştir`,
       tone: tehlike.length ? 'danger' : 'primary',
     });
     if (!ok) return;
-    onaylanan.current = { satirlar: yazilacak, urunler: new Map(anlik) };
-    await calistir(yazilacak, onaylanan.current.urunler);
+    onaylanan.current = anlik;
+    await calistir(anlik.satirlar, anlik);
   };
 
   const yeniden = () => {
     const kalan = new Set((sonuclar ?? []).filter((x) => !x.ok).map((x) => x.urun));
     const o = onaylanan.current;
     const liste = o ? o.satirlar.filter((s) => kalan.has(s.urun)) : [];
-    if (o && liste.length) void calistir(liste, o.urunler);
+    if (o && liste.length) void calistir(liste, o);
   };
 
   const fiyatYazisi = (p: { m: number; l: number | null }) => fiyatMetni({ priceMinor: p.m, priceMinorL: p.l });
@@ -372,6 +398,11 @@ export function TopluPenceresi({
                 {tehlike.length ? `${tehlike.length} üründe fiyat yarıdan fazla ya da iki katından çok değişiyor: göndermeden önce onay istenir` : `${uyari.length} üründe fiyat %25'ten fazla değişiyor`}
               </Notice>
             )}
+            {notlu.length > 0 && (
+              <Notice tone="warn" className="mt-2">
+                {notlu.length} üründe panelde bekleyen fiyat var: anı gelince bu değişikliğin yerine geçer (satırın altında). İstemiyorsanız önce ürünün penceresinden iptal edin
+              </Notice>
+            )}
             <ul className="mt-2 max-h-72 divide-y divide-[var(--admin-divider)] overflow-y-auto rounded-2xl border border-[var(--admin-border)]">
               {satirlar.map((s) => (
                 <li key={s.urun} className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-[13px]">
@@ -388,6 +419,7 @@ export function TopluPenceresi({
                       )}
                     </span>
                   )}
+                  {s.not && <span className="basis-full text-pretty text-xs font-medium text-[var(--admin-warning)]">{s.not}</span>}
                 </li>
               ))}
             </ul>

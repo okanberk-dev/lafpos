@@ -318,8 +318,9 @@ ucu": `op: "iptal"`, okumada `iptal: true`, Tuzla'nın zamanlı satırı). Ekran
 `src/pages/kontrol/yardimci.ts`.
 
 - **Tuzla'da zamanlı fiyat:** panel, site Tuzla'nın ileri anlı satırını bildiriyorsa (sitenin `writes.homeBranchPrice`'ı)
-  siteden gelen ürüne de "Yarın 05:00 / Başka an" verir (kalemin `zamanli: true`'su); bilmiyorsa bugünkü gibi yalnız
-  Hemen (kalemin nedeni yazar). Öteki şubeler seçimi (`takipci`) zamanlı yazımda da aynı: panel izleyen şubeleri o anki
+  siteden gelen üründe ayrı bir alan gönderir (`anaZamanli: true`); `zamanli` eski kasa için nedenini korur (0.36.0'dan
+  önceki Uzaktan Tuzla notlarını göstermez, zamanlı pencereyi açmamalı). Bu kasa `panelKalemiOku`'da `anaZamanli`yi
+  `zamanli: true` sayar ve "Yarın 05:00 / Başka an" verir; alan yoksa bugünkü gibi yalnız Hemen (kalemin nedeni yazar). Öteki şubeler seçimi (`takipci`) zamanlı yazımda da aynı: panel izleyen şubeleri o anki
   duruma göre sayar. Yalnız L'nin zamanlı değişiminde satır M'yi de taşır, pencere söyler (`tuzlaMNotu`). Hemen yazılırken
   anı gelmemiş bir fiyat bekliyorsa "anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin"
   (`bekleyenYerineGecerNotu`).
@@ -327,7 +328,8 @@ ucu": `op: "iptal"`, okumada `iptal: true`, Tuzla'nın zamanlı satırı). Ekran
   (onayla). `POST kontrol/menu` `{ islem: "iptal", requestId, item, effectiveFrom, surum }` (`iptalIstegiDogrula`); bulut
   panelin `op: "iptal"`'ine imzalı gönderir, saatlik sayaca girer, Geçmiş'e "Fiyat iptali: …" satırı istek başına bir kez.
   Tuzla'nın bekleyen satırını izleyen şube varsa iptali yalnız sahip yapar (panel 403 `not_owner` + `subeler`, ekrana
-  aynen). Satır bu arada uygulandıysa ya da silindiyse 409 `stale` (güncel kalemle). Eski panel `op`'u tanımazsa bulut
+  aynen). Marina'nın kendi bekleyen satırı iptal edilince Marina tabanı izlemeye dönüp Tuzla'nın bekleyen fiyatını alacaksa
+  da yalnız sahip (panel denetler). Satır bu arada uygulandıysa ya da silindiyse 409 `stale` (güncel kalemle). Eski panel `op`'u tanımazsa bulut
   `panel_eski` der; eski panelin okumasında alan yoktur, düğme hiç görünmez. Ağ belirsizliğinde aynı istek kimliğiyle
   yeniden denenir.
 - **Şubeler yan yana:** birden çok şubede Menü'nün listesinde "Şubeler yan yana". Her şubenin kasasının açılış verisi,
@@ -345,7 +347,13 @@ ucu": `op: "iptal"`, okumada `iptal: true`, Tuzla'nın zamanlı satırı). Ekran
   ürün (yalnız Hemen değişen, panelde karşılığı yok, yuvarlamada değişmeyen) nedeniyle atlanır. Kırmızı değişim varsa
   gönderimden önce kırmızı onay. **Yalnız sahip onaylar:** her panel yazımı `toplu: true` taşır, bulut sahip değilse 403
   `not_allowed` der (panele gitmez; bayrak panele iletilmez). Onaylanan önizleme dondurulur: gönderilen fiyat ve `surum`
-  onaylanandır, bu arada panelde değişen ürün 409 `stale` ile yazılmaz. Ürünler sırayla, ürün başına sabit istek
+  onaylanandır, bu arada panelde değişen ürün 409 `stale` ile yazılmaz; geçerlilik anı ve öteki şubeler seçimi de onayda
+  dondurulur (yeniden deneme başka güne yazmaz). Bekleyen fiyat (`topluBekleyen`): Hemen'de satırın altında "anı gelince
+  yerine geçer" notu ve onayda sayısı; zamanlı yazımda o andan önce bekleyen satırı olan ürün yazılmaz. Kasada açılmış
+  ürün gönderimden hemen önce kasanın açılış verisi ve kuyrukla karşılaştırılır: önizlemeden sonra değiştiyse ya da
+  düzenlemesi bekliyorsa yazılmaz (komutun kendisi yalnız sahibin). **Sunucuda da toplu sayılır:** sahip olmayan e-posta
+  10 dakikada en çok `FIYAT_SERI_EN_COK` (10) fiyat yazar, bayrak olmasa da (403 `not_allowed`; saatlik sayaca girmez).
+  Ürünler sırayla, ürün başına sabit istek
   kimliğiyle; panel ürünü panele, kasada açılmış ürün `urun.duzenle` komutuyla. Tuzla'da öteki şubeler seçimi bir kez
   (varsayılan "bugünkü fiyatında kalsın"; "birlikte" yalnız sahip); panel seçimi bilmiyorsa öteki şubeyi etkileyen ürün
   yazılmaz (409 `taban_etkiler`, kendi penceresinden). Saatlik sınıra takılınca durur, kalanlar "yazılmadı" der; sonuçta
@@ -474,6 +482,7 @@ satır durumu, kasada açılmış ürünün fiyat komutu, süre metinleri, hızl
 (hızlı komut sorusu: imza ve sızıntı, tek okuma, hız sınırı, "var"da nabız, eski bulutta bir saat bekleme, üstel hata
 beklemesi, eski kasa uyumu, `hizliKomut`), `tests/uzaktan-panel-fiyat.test.ts` (K5 ve K1: `takipci`, sahip kapısı,
 `sabitlenen`, Geçmiş'in fiyat ayrıntısı; dalga 2: iptalin doğrulaması, bulutu ve hataları, toplu yazımın sahip kapısı,
-toplu yeni fiyat ve önizleme satırı, Tuzla notları), `tests/uzaktan-dalga2-arayuz.test.ts` (dalga 2: şubeler yan yana
+toplu yeni fiyat ve önizleme satırı, Tuzla notları, `anaZamanli`, bekleyen fiyatın toplu kuralı, sahip olmayanın art arda
+yazım sınırı), `tests/uzaktan-dalga2-arayuz.test.ts` (dalga 2: şubeler yan yana
 eşleşmesi, görsel adresi ve seçenekleri). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`: büyük
 değişimin onayı, Tuzla'nın seçimi, "Kasaya geçti", kapalı bant ve kasada açılmış ürünün penceresi).

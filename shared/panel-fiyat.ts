@@ -54,7 +54,11 @@ export interface PanelKalem {
   surum: string;
   /** Fiyat buradan değişir mi (true) ya da nedeni */
   can: true | string;
-  /** Zamanlı fiyat (Yarın 05:00, başka an) seçilir mi ya da nedeni */
+  /**
+   * Zamanlı fiyat (Yarın 05:00, başka an) seçilir mi ya da nedeni. Tuzla'nın siteli kaleminde panel zamanlı yazımı ayrı
+   * alanla duyurur (`anaZamanli: true`; `zamanli` eski kasa için nedeni taşır, notsuz pencere açılmasın): bu kasa Tuzla
+   * notlarını bildiği için okurken `zamanli: true` sayar (`panelKalemiOku`)
+   */
   zamanli: true | string;
 }
 
@@ -204,7 +208,7 @@ export function panelKalemiOku(v: unknown): PanelKalem | null {
       return [{ effectiveFrom: an, priceMinor: b.priceMinor as number | null, priceMinorL: b.priceMinorL, kim: temizMetin(b.kim, 80) || null }];
     });
   const neden = (x: unknown): true | string => (x === true ? true : temizMetin(x) || 'Bu ürünün fiyatı buradan değişmez');
-  return { id, siteMenuId, ad, kaynak: v.kaynak, tekBoy: v.tekBoy === true, fiyat, kendi: v.kendi === true, bekleyen, surum, can: neden(v.can), zamanli: neden(v.zamanli) };
+  return { id, siteMenuId, ad, kaynak: v.kaynak, tekBoy: v.tekBoy === true, fiyat, kendi: v.kendi === true, bekleyen, surum, can: neden(v.can), zamanli: v.anaZamanli === true && v.can === true ? true : neden(v.zamanli) };
 }
 
 /** Panelin `oku` yanıtı → ekranın verisi; biçimi tutmazsa null */
@@ -613,17 +617,37 @@ export interface TopluSatir {
   degisim: Degisim | null;
   /** Yazılamaz: neden (önizlemede gösterilir, gönderilmez) */
   engel: string | null;
+  /** Yazılır ama bilinmesi gereken: bekleyen fiyat (önizlemede satırın altında, onayda sayılır) */
+  not: string | null;
 }
 
 /**
  * Toplu değişikliğin önizleme satırı: iki boyda iki boy da aynı yüzdeyle, tek boyda yalnız M. Değişim seviyesi tek
  * pencereyle aynı kural (`degisimOrani`, iki boyda büyük olan). Hiçbir boy değişmiyorsa (yuvarlama) engel
  */
-export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'; onceki: { m: number; l: number | null }; yuzde: number; adim: TopluAdim; engel?: string | null }): TopluSatir {
+export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'; onceki: { m: number; l: number | null }; yuzde: number; adim: TopluAdim; engel?: string | null; not?: string | null }): TopluSatir {
   const m = topluYeniFiyat(o.onceki.m, o.yuzde, o.adim);
   const l = o.onceki.l != null && o.onceki.l > 0 ? topluYeniFiyat(o.onceki.l, o.yuzde, o.adim) : null;
   const yeni = m == null ? null : { m, l };
   const degisim = yeni ? enBuyukDegisim([degisimOrani(o.onceki.m, yeni.m), ...(yeni.l != null ? [degisimOrani(o.onceki.l, yeni.l)] : [])]) : null;
   const engel = o.engel ?? (!yeni ? 'Fiyatı okunamadı' : degisim?.seviye === 'yok' ? 'Yuvarlamayla fiyat değişmiyor' : null);
-  return { urun: o.urun, ad: o.ad, yol: o.yol, onceki: o.onceki, yeni, degisim, engel };
+  return { urun: o.urun, ad: o.ad, yol: o.yol, onceki: o.onceki, yeni, degisim, engel, not: engel ? null : (o.not ?? null) };
+}
+
+/**
+ * Toplu değişiklikte ürünün panelde bekleyen (anı gelmemiş) fiyatı. Önizlemenin "eski"si bugünkü fiyattır; bekleyen satır
+ * o hesabı bozar:
+ * - Hemen: yazılır, ama bekleyen fiyat anı gelince yenisinin yerine geçer (not; tek penceredeki uyarının aynısı).
+ * - Zamanlı (an T): T'den önce ya da T'de bekleyen satır varsa T'deki fiyat önizlemedekinden farklıdır: yazılmaz (engel;
+ *   ürün kendi penceresinden). Yalnız T'den sonra bekleyen satır varsa yazılır, o satır anı gelince yerine geçer (not)
+ */
+export function topluBekleyen(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], effectiveFrom: string | null, now: number): { engel: string | null; not: string | null } {
+  const ileri = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom));
+  const metin = (b: Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>) => `${anMetni(b.effectiveFrom)}: ${b.priceMinor === null ? 'ana şubenin fiyatına dönüş' : lira(b.priceMinor)}`;
+  if (!ileri.length) return { engel: null, not: null };
+  if (effectiveFrom === null) return { engel: null, not: `Bekleyen fiyat var (${metin(ileri[0]!)}): anı gelince bu yeni fiyatın yerine geçer` };
+  const t = Date.parse(effectiveFrom);
+  const once = ileri.filter((b) => Date.parse(b.effectiveFrom) <= t);
+  if (once.length) return { engel: `Bu andan önce bekleyen fiyatı var (${metin(once[0]!)}): o andaki fiyat önizlemedekinden farklı olur; kendi penceresinden değiştirin`, not: null };
+  return { engel: null, not: `Sonra bekleyen fiyat var (${metin(ileri[0]!)}): anı gelince bunun yerine geçer` };
 }
