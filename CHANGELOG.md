@@ -7,8 +7,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.34.1 (6 Aralık 2026)
 
 - AsilPOS Uzaktan › Kasa › Yerel ikizler: kuru çalıştırmanın listesi uzun olunca son satırlar Uzaktan'a ulaşmıyor ve
-  "Gün kapalıyken kendiliğinden uygula" onayı kilitli kalıyordu. Kasa artık 120'yi aşkın satırlık listeyi eksiksiz
-  gönderir; Marina'nın 101 satırlık listesi tam görünür ve onay verilebilir.
+  "Gün kapalıyken kendiliğinden uygula" onayı kilitli kalıyordu. Kasa artık daha uzun listeyi eksiksiz gönderir;
+  Marina'nın 101 satırlık listesi tam görünür ve onay verilebilir.
 
 ## 0.34.0 (6 Aralık 2026)
 

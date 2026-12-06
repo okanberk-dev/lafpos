@@ -129,19 +129,14 @@ describe('eşleme kuralları (saf)', () => {
 
   it('Marina boyutunda liste (99 uygulanır, 1 fiyat farkı, 1 zaten) Uzaktan özetine kesilmeden sığar', () => {
     // 6 Aralık: Marina'nın 101 satırı 40 KB'a sığmadı, son 11 satır Uzaktan'a ulaşmadı ve onay kilitli kaldı. Satırlar
-    // gerçek listedeki gibi: ULID kimlik, Büyük boyu kapanan siteli kopya, KDV, ad farkı; üçte ikisinde dikkat notu
+    // gerçek listedeki gibi (satır başı ~445 bayt): ULID kimlik, Büyük boyu kapanan siteli kopya, KDV, ad farkı; üçte
+    // ikisinde dikkat notu
     const ulid = (on: string, i: number) => `01M7ZR${on}${String(i).padStart(4, '0')}HVJ8C52W9DRVQ`;
     const urunler: IkizUrunu[] = [];
     for (let i = 0; i < 99; i++) {
-      const ad = `ÇİKOLATALI BUZLU İÇECEK ${i}`;
       urunler.push(
-        { ...u(ulid('Y', i), ad, null, 18500 + i * 100), kdvRate: 10, istasyon: 'Bar', kategori: 'SOĞUK İÇECEKLER' },
-        {
-          ...u(ulid('S', i), `Çikolatalı Buzlu İçecek ${i}`, 'laffogato', 18500 + i * 100, 20500 + i * 100, true),
-          kdvRate: 10,
-          istasyon: i % 3 ? 'Mutfak' : 'Bar',
-          kategori: i % 3 ? 'Soğuk Kahveler' : 'SOĞUK İÇECEKLER',
-        },
+        { ...u(ulid('Y', i), `BUZLU LATTE ${i}`, null, 18500 + i * 100), kdvRate: 10, istasyon: 'Bar' },
+        { ...u(ulid('S', i), `Buzlu Latte ${i}`, 'laffogato', 18500 + i * 100, 20500 + i * 100, true), kdvRate: 10, istasyon: i % 3 ? 'Mutfak' : 'Bar' },
       );
     }
     urunler.push(u(ulid('Y', 990), 'TEA', null, 5000, 7500), u(ulid('S', 990), 'Tea', 'laffogato', 7500, 10000, true));
@@ -150,8 +145,9 @@ describe('eşleme kuralları (saf)', () => {
     expect(plan.sayilar).toEqual({ uygulanir: 99, fiyatFarki: 1, belirsiz: 0, zaten: 1 });
     const ozet = { aday: 100, plan, uygulama: null, geri: null };
     const bayt = new TextEncoder().encode(JSON.stringify(ozet)).length;
-    // Eski 40 KB sınırı bu listeyi keserdi
+    // Eski 40 KB sınırı bu listeyi keserdi; yeni bütçede satır başı ~80 bayttan çok pay kalır (notlar biraz uzasa da sığar)
     expect(bayt).toBeGreaterThan(40 * 1024);
+    expect(bayt).toBeLessThan(IKIZ_OZET_EN_COK_BAYT - 80 * 101);
     const sigan = ikizOzetiniSigdir(ozet);
     expect(sigan).toBe(ozet);
     expect(sigan.plan!.kesilen).toBe(0);
