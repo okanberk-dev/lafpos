@@ -257,7 +257,7 @@ Sözleşme `shared/panel-fiyat.ts`, bulut `api/_kontrol.ts` › `kontrolMenu` ve
 - **Ortam:** Uzaktan'ın Vercel projesinde `ASILPOS_UZAKTAN_PANEL_SECRET` (menü işaretiyle aynı, zaten tanımlı) ve
   isteğe bağlı `ASILPOS_PANEL_URL` (yalnız https; tanımsızsa panelin canlı adresi). Anahtar yanıta, günlüğe ve hata
   iletisine girmez (testle). İşlevin süre sınırı `vercel.json` › `functions` › `api/uzaktan.ts` › `maxDuration: 60`
-  (her planda geçerli üst sınır): panel yazımının bekleme süresi 25 sn (`PANEL_YAZ_MS`), işlev ondan önce kesilmez.
+  (her planda geçerli üst sınır): panel yazımının bekleme süresi 45 sn (`PANEL_YAZ_MS`), işlev ondan önce kesilmez.
 
 ### Fiyat: dokunarak, geçişin kanıtı, hızlı komut sorusu (K1, 0.34.0)
 
@@ -294,10 +294,20 @@ Tasarım: panelin deposunda `docs/planlar/uzaktan-fiyat-tasarim.md` §3 ve §5 A
   yazılana gelince "Kasaya geçti hh:mm:ss" (kasanın anı). 2 dk sonra kasa açıkken "Kasa henüz almadı: kasada Menüyü
   yenile'ye basın"; kasa çevrimdışı ya da günü kapalıysa "Kasa kapalı: açılınca uygulanır". Kasada açılmış ürünün
   komutunda aynı satır komutun sonucundan: bekliyor, uygulandı (anıyla), reddedildi (nedeniyle); eski kasada eşik 6 dk.
+  Komut günün açılmasını beklemez: bu satır yalnız kasa çevrimdışıyken "açılınca uygulanır" der (gece, gün kapalıyken
+  çevrimiçi kasada "Kasaya geçiyor").
+- **Tuzla'da öteki şubeler seçimi:** büyük değişimin kırmızı onayı verildiyse panelin 409 `taban_etkiler`inden sonra
+  seçimle yeniden gönderilen aynı yazım bir daha sorulmaz (fiyat, geçerlilik ya da paneldeki önceki fiyat değişirse
+  sorulur). 409 `taban_etkiler` denemesi saatlik sayaçtan düşülür (panel bir şey yazmadı): yazım bir kez sayılır. Panel
+  şube listesi göndermezse seçenek "Öteki şubelerde de değişsin" der.
+- **Geçmiş'ten açılan pencere:** panelin okuması gelene dek bekler; şubeyi ve satırın kapısını (yetki, panel kapalı,
+  kalemin nedeni) okumayla denetler, kapalıysa pencere yerine nedeni söyler.
 - **Geçmiş'ten "Önceki fiyata dön":** başarılı fiyat yazımının Geçmiş satırı artık ayrıntıyı da taşır (`fiyat`: şube,
   ürün, önceki ve yeni fiyat, Hemen mi; yalnız ekleme, eski satırda yok). Düğme Menü sekmesine geçer, pencereyi önceki
   fiyatla açar; gönderim her zamanki yeni bir yazımdır (çakışma denetimi, onaylar aynı). Başka şubenin satırıysa açılmaz.
-- **Süre metinleri:** kasa hızlı komut sorusunu biliyorsa (özetinde `hizliKomut: true`) "genelde 30 sn içinde", bilmiyorsa
+  Düğme yalnız Hemen yazılan fiyatta: zamanlı yazımda (ör. "Yarın 05:00") o an fiyat zaten öncekidir ve yeni yazım
+  bekleyen fiyatı iptal etmez (bekleyeni iptal etmek tasarımın 2. adımında).
+- **Süre metinleri:** kasa hızlı komut sorusunu biliyorsa (özetinde `hizliKomut: true`) "genelde 1 dk içinde", bilmiyorsa
   "en geç 5 dakikada" / "1–5 dk içinde". Eski bulut alanı düşürür, ekran eski metni yazar.
 
 #### Hızlı komut sorusu
@@ -313,8 +323,9 @@ komuttan sonra 10 dakika dakikada bir. K1'de kasa ayrıca küçük bir soru sora
   "var" sayılmaz.
 - **Aralık bulutun `sonra`sı:** komut bekliyorsa ya da bu kurulumun Uzaktan yönetimi son 10 dakikada açıldıysa
   (`lafpos:kontrol:izleniyor:<kurulum>`, ekranın okuması yoksa yazar, EX 600) 20 sn, değilse 60 sn; kasa 15 sn ile 5 dk
-  arasına kırpar. **Gün açıkken kasa en çok 30 sn bekler** (`SINYAL_GUN_ACIK_MS`): Uzaktan'ı yeni açan sahibin ilk komutu
-  bulutun "izleniyor" işaretinin kasaya ulaşmasını beklemez. Bulut söylemezse gün açıkken 20, kapalıyken 60 sn.
+  arasına kırpar. Günün açık ya da kapalı olmasına bakılmaz (komut gün kapalıyken de uygulanır); bulut söylemezse 60 sn.
+  Kasada uzaktan yönetim kapalıysa (Yönetim › Ağ ve uzaktan erişim; `remoteControl === false`) soru hiç gitmez: bulut o
+  kasaya komut kabul etmez. Ayar 60 sn'de bir yeniden okunur, açılınca en geç bir dakikada sorulur.
 - **"Var" yanıtı:** kasa hemen bir Merkez nabzı atar (`merkezHemen`; nabız sürüyorsa ya da son nabız 10 sn'den yeniyse
   atmaz: o zaman bir sonraki "var" yeniden dener); komut o nabızla, imzası ve denetimi değişmeden gelir, sonuç bugünkü ek
   nabızla döner. Art arda "var" (işaret temizlenmedi) dakikada en çok bir nabız.
@@ -322,14 +333,23 @@ komuttan sonra 10 dakika dakikada bir. K1'de kasa ayrıca küçük bir soru sora
   `sonra`). Sayaçlar işlevin belleğinde (Vercel örneği başına; kaba sınır). Kasa 429'da en az 60 sn bekler.
 - **Geriye uyum:** eski kasa soruyu hiç sormaz, nabzı aynı. Yeni kasa eski bulutta 404 alır: bir saat sormaz, sonra bir
   kez yeniden dener (günlüğe bir kez, anahtarsız). Başka hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4… en çok 15 dk.
-  Kasanın günlüğüne anahtar, imza ve yanıt gövdesi yazılmaz.
-- **Beklenen gecikme (gün açık):** sahip Uzaktan yönetimi açıkken soru 20 sn'de bir: komutun kasaya varışı ortalama
-  ~10 sn, en kötü ~25 sn; Uzaktan yeni açıldıysa ilk komut en kötü ~35 sn (30 sn üst sınırı + nabız). Sonucun ekrana dönüşü
-  ekranın 15 sn'lik yoklamasıyla birlikte genelde 30 sn içinde. Gün kapalıyken (kasa çevrimiçi) en kötü ~65 sn. Eski kasa:
-  1–5 dk.
-- **Bütçe:** soru başına bir Redis komutu ve bir işlev çağrısı. Kasa başına: gün açıkken saatte en çok 120 (ekran açıkken
-  180), gün kapalıyken 60; günde ~2.400 (16 saat açık gün). Koşulsuz 20 sn aralığı günde ~4.320 olurdu. Komutun kendisi ve
-  nabız aynı. Neden ayrı soru: bulut özetinin itmesi (`/api/uzaktan/push`) yalnız kasada olay olunca 15 sn'de bir, sakin
+  Kasanın günlüğüne anahtar, imza ve yanıt gövdesi yazılmaz. Zaman aşımı nabızla aynı (8 sn); bu sorunun zaman aşımı ya
+  da ağ hatası kasanın internet durumunu "yok"a çevirmez (en sık giden istek: yanlış "İnternet yok" şeridi çıkmasın;
+  durumu nabız, site ve öbür istekler yazar), yanıt gelirse "var" yazar. Tik hiçbir yolda atmaz (kimlik ya da ayar
+  okunamazsa hata beklemesi): kasanın süreci bu yüzden düşmez.
+- **Bozuk kuyruk kaydı:** nabız kuyruğu boş görünce işareti siler; kuyrukta kayıt kaldıysa işareti yalnız teslim
+  edilebilir komut varsa geri koyar. Okunamayan (bozuk ya da eski biçim) kayıt işareti tutmaz: soru "yok" der, kasa
+  boşuna nabız atmaz. Kayıt silinmez.
+- **Beklenen gecikme (kasa çevrimiçi, gün açık ya da kapalı):** sahip Uzaktan yönetimi açıkken soru 20 sn'de bir: komutun
+  kasaya varışı ortalama ~10 sn, en kötü ~25 sn (20 sn + soru + nabız). Uzaktan'ı yeni açan sahibin ilk komutu kasanın
+  60 sn'lik sorusuna denk gelebilir: **en kötü ~75 sn** (60 sn + soru ≤ 8 sn + nabız). Tek soru kaybolursa (zaman aşımı,
+  30 sn hata beklemesi) en kötü ~2 dk; 5 dakikalık nabız her zaman yedektir. Ekran "genelde 1 dk içinde" yazar, 2 dk'yı
+  aşınca "Kasa henüz almadı". Sonucun ekrana dönüşü ekranın 15 sn'lik yoklamasıyla. Eski kasa: 1–5 dk.
+- **Bütçe:** soru başına bir Redis komutu (MGET) ve bir işlev çağrısı. Kasa başına boşta 60 sn'de bir: **günde ~1.440**
+  (ayda ~43 bin); Uzaktan yönetimin açık olduğu her saat +120 (20 sn'de bir: saatte 180). Örnek: Tuzla ve Marina, sahip
+  günde bir saat Uzaktan'da: günde ~3.100, ayda ~93 bin Redis komutu ve aynı sayıda işlev çağrısı. Önceki sürümün gün
+  açıkken 30 sn'lik üst sınırı kasa başına ~2.400/gün ederdi (iki kasa ~4.800); koşulsuz 20 sn ~4.320/gün. Uzaktan yönetimi
+  kapalı kasa hiç sormaz. Komutun kendisi ve nabız aynı. Neden ayrı soru: bulut özetinin itmesi (`/api/uzaktan/push`) yalnız kasada olay olunca 15 sn'de bir, sakin
   dükkânda 5 dakikada bir gider; site sinyali laffogato'nundur (kural 6 bütçesi) ve kuyruğu bilmez.
 
 ## Kasa Asistanı (KEL-1, 0.22.0)

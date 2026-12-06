@@ -4,15 +4,13 @@ import {
   SINYAL_EN_AZ_MS,
   SINYAL_EN_COK_MS,
   SINYAL_ESKI_BULUT_MS,
-  SINYAL_GUN_ACIK_MS,
   SINYAL_HATA_EN_COK_MS,
   SINYAL_HATA_ILK_MS,
   SINYAL_IZLENIYOR_MS,
 } from '@shared/kontrol';
-import { db } from '../db/client';
 import { env } from '../env';
+import { getSettings } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
-import { getOpenDay } from '../services/orders';
 import { identity, merkezEnabled, merkezHemen } from './merkez';
 
 /**
@@ -22,11 +20,17 @@ import { identity, merkezEnabled, merkezHemen } from './merkez';
  * Merkez nabzıyla aynı imzayla (kurulumun kendi anahtarı) gider, gövdesi `{"v":1}`; bulut tek Redis okumasıyla yanıtlar.
  * "Var" derse `merkezHemen` nabzı hemen atar, komut o nabızla gelir (komutun kendisi, imzası ve denetimi değişmez).
  *
- * Aralık bulutun `sonra`sı: bu kasanın Uzaktan yönetimi açıksa ya da komut bekliyorsa 20 sn, değilse 60 sn (SINYAL_EN_AZ_MS
- * ile SINYAL_EN_COK_MS arasına kırpılır); gün açıkken en çok 30 sn (SINYAL_GUN_ACIK_MS: Uzaktan'ı yeni açan sahibin ilk
- * komutu bulutun "izleniyor" işaretini beklemesin). Bulut söylemezse gün açıkken 20, kapalıyken 60 sn. Eski bulut (soruyu bilmez)
- * 404 der: bir saat sorulmaz, sonra bir kez yeniden denenir. Başka her hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4…
- * en çok 15 dk; başarılı yanıt sayacı sıfırlar. 429'da bulutun söylediği kadar (en az 60 sn) beklenir.
+ * Aralık bulutun `sonra`sı: bu kasanın Uzaktan yönetimi son 10 dakikada açıldıysa (ekranı açık) ya da komut bekliyorsa
+ * 20 sn, değilse 60 sn (SINYAL_EN_AZ_MS ile SINYAL_EN_COK_MS arasına kırpılır); günün açık olup olmamasına bakılmaz (komut
+ * gün kapalıyken de uygulanır). Bulut söylemezse 60 sn. Komutun kasaya en kötü süresi ~75 sn (60 sn + soru + nabız; tek
+ * soru kaybolursa ~2 dk), olağanı Uzaktan açıkken ~20 sn. Kasada uzaktan yönetim kapalıysa (`remoteControl === false`;
+ * bulut o kasaya komut kabul etmez) soru hiç gitmez, ayar 60 sn'de bir yeniden okunur. Eski bulut (soruyu bilmez) 404 der:
+ * bir saat sorulmaz, sonra bir kez yeniden denenir. Başka her hata (ağ, 401, 5xx) üstel bekler: 30 sn, 1, 2, 4… en çok
+ * 15 dk; başarılı yanıt sayacı sıfırlar. 429'da bulutun söylediği kadar (en az 60 sn) beklenir.
+ *
+ * Zaman aşımı nabızla aynı (8 sn). Bu soru en sık giden dış istek olduğundan zaman aşımı ya da ağ hatası kasanın internet
+ * durumunu "yok"a çevirmez (yanlış "İnternet yok" şeridi çıkmasın; durumu nabız, site ve öbür istekler yazar); yanıt
+ * gelirse "var" yazılır. Tikin tamamı `try` içinde: kimlik ya da ayar okunamasa da süreç düşmez, hata beklemesine girer.
  *
  * Merkez kapalıysa (anahtar ya da adres yok) ya da kurulum henüz kaydolmadıysa soru gitmez. Günlüğe yalnız durum kodu
  * yazılır; anahtar, imza ve yanıt gövdesi yazılmaz. Uzaktan bu deponun kendi bulutudur (AGENTS.md kural 6'daki bütçe
@@ -34,7 +38,8 @@ import { identity, merkezEnabled, merkezHemen } from './merkez';
  */
 const TIK_MS = 5_000;
 const ILK_SORU_MS = 15_000;
-const ZAMAN_ASIMI_MS = 5_000;
+/** Merkez nabzı ve site sinyaliyle aynı (signedFetch'in varsayılanı) */
+const ZAMAN_ASIMI_MS = 8_000;
 /**
  * Art arda "var" yanıtında nabız en çok dakikada bir: olağan akışta nabız işareti temizler, ikinci soru "yok" alır.
  * Temizlenmeyen işaret (nabzın yönetim kısmı hazırlanamadı) kasayı 20 sn'de bir nabza sokmasın; komuttan sonraki
@@ -79,49 +84,13 @@ export type SinyalSonucu = 'sorulmadi' | 'yok' | 'var' | 'eski' | 'hata';
 
 /**
  * Beş saniyelik tik: sırası geldiyse bir soru. Kasanın saati geri alındıysa (sıradaki soru en uzun beklemeden de ileride)
- * hemen sorulur. `gunAcik` testte verilir; yoksa veritabanından
+ * hemen sorulur. Hiçbir yol atmaz: beklenmeyen hata (kimlik ya da ayar okunamadı) hata beklemesine girer
  */
-export async function komutSinyaliTick(now = Date.now(), gunAcik?: boolean): Promise<SinyalSonucu> {
-  if (!merkezEnabled() || soruluyor) return 'sorulmadi';
-  if (now < durum.sonraki && durum.sonraki - now <= SINYAL_ESKI_BULUT_MS) return 'sorulmadi';
-  const me = identity(now);
-  // Kaydolmamış kurulum: nabız önce kaydeder; soru boşa gitmesin
-  if (!me.registered) {
-    durum.sonraki = now + SINYAL_BOSTA_MS;
-    return 'sorulmadi';
-  }
-  const acik = gunAcik ?? !!getOpenDay(db);
+export async function komutSinyaliTick(now = Date.now()): Promise<SinyalSonucu> {
+  if (soruluyor) return 'sorulmadi';
   soruluyor = true;
-  durum.sonSoru = now;
   try {
-    const res = await signedFetch(me.key, 'POST', new URL(KOMUT_SINYALI_YOLU, env.merkezUrl), { v: 1 }, ZAMAN_ASIMI_MS, { 'x-laf-kurulum': me.id });
-    if (res.status === 404) {
-      // Eski bulut: soruyu bilmiyor. Bir saat sorulmaz; nabız eskisi gibi komutları getirir
-      if (!durum.eskiBulut) console.info('[komut-sinyali] Uzaktan bu soruyu henüz bilmiyor (404): bir saat sorulmayacak');
-      durum = { ...durum, eskiBulut: true, hatalar: 0, sonHata: 'HTTP 404', sonraki: now + SINYAL_ESKI_BULUT_MS };
-      return 'eski';
-    }
-    const j = isRecord(res.json) ? res.json : null;
-    if (res.status === 429) {
-      const sonra = typeof j?.sonra === 'number' && Number.isFinite(j.sonra) ? j.sonra : SINYAL_BOSTA_MS;
-      durum = { ...durum, sonHata: 'HTTP 429', sonraki: now + kirp(Math.max(sonra, SINYAL_BOSTA_MS)) };
-      return 'hata';
-    }
-    if (res.status !== 200 || j?.ok !== true) throw new Error(`HTTP ${res.status}`);
-    const varsayilan = acik ? SINYAL_IZLENIYOR_MS : SINYAL_BOSTA_MS;
-    const sonra = typeof j.sonra === 'number' && Number.isFinite(j.sonra) ? j.sonra : varsayilan;
-    // Gün açıkken en çok SINYAL_GUN_ACIK_MS: Uzaktan'ı yeni açan sahibin ilk komutu da yarım dakikada gider
-    const aralik = acik ? Math.min(kirp(sonra), SINYAL_GUN_ACIK_MS) : kirp(sonra);
-    durum = { ...durum, hatalar: 0, eskiBulut: false, sonYanit: now, sonHata: null, sonraki: now + aralik };
-    if (j.komut !== true) return 'yok';
-    durum.sonKomut = now;
-    const onceki = durum.sonHemen;
-    if (onceki == null || now - onceki >= SINYAL_TEKRAR_MS || now < onceki) {
-      // Nabız atılmadıysa (biri sürüyordu ya da az önce atıldı: `null`) sayılmaz; bir sonraki "var" yeniden dener. Yoksa
-      // komuttan hemen önce atılmış nabız komutu getirmemişken bu soru bir dakika susardı
-      if ((await merkezHemen(now)) !== null) durum.sonHemen = now;
-    }
-    return 'var';
+    return await sor(now);
   } catch (e) {
     const hatalar = durum.hatalar + 1;
     // Yalnız kısa ileti (durum kodu ya da ağ hatasının adı): anahtar ve imza hiçbir iletide yok
@@ -132,9 +101,53 @@ export async function komutSinyaliTick(now = Date.now(), gunAcik?: boolean): Pro
   }
 }
 
+async function sor(now: number): Promise<SinyalSonucu> {
+  if (!merkezEnabled()) return 'sorulmadi';
+  if (now < durum.sonraki && durum.sonraki - now <= SINYAL_ESKI_BULUT_MS) return 'sorulmadi';
+  // Kasada uzaktan yönetim kapalı: bulut komut kabul etmez, soru boşa gider. Ayar açılınca en geç bir dakikada sorulur
+  if (getSettings().remoteControl === false) {
+    durum.sonraki = now + SINYAL_BOSTA_MS;
+    return 'sorulmadi';
+  }
+  const me = identity(now);
+  // Kaydolmamış kurulum: nabız önce kaydeder; soru boşa gitmesin
+  if (!me.registered) {
+    durum.sonraki = now + SINYAL_BOSTA_MS;
+    return 'sorulmadi';
+  }
+  durum.sonSoru = now;
+  const res = await signedFetch(me.key, 'POST', new URL(KOMUT_SINYALI_YOLU, env.merkezUrl), { v: 1 }, ZAMAN_ASIMI_MS, { 'x-laf-kurulum': me.id }, { agHatasiniYazma: true });
+  if (res.status === 404) {
+    // Eski bulut: soruyu bilmiyor. Bir saat sorulmaz; nabız eskisi gibi komutları getirir
+    if (!durum.eskiBulut) console.info('[komut-sinyali] Uzaktan bu soruyu henüz bilmiyor (404): bir saat sorulmayacak');
+    durum = { ...durum, eskiBulut: true, hatalar: 0, sonHata: 'HTTP 404', sonraki: now + SINYAL_ESKI_BULUT_MS };
+    return 'eski';
+  }
+  const j = isRecord(res.json) ? res.json : null;
+  if (res.status === 429) {
+    const sonra = typeof j?.sonra === 'number' && Number.isFinite(j.sonra) ? j.sonra : SINYAL_BOSTA_MS;
+    durum = { ...durum, sonHata: 'HTTP 429', sonraki: now + kirp(Math.max(sonra, SINYAL_BOSTA_MS)) };
+    return 'hata';
+  }
+  if (res.status !== 200 || j?.ok !== true) throw new Error(`HTTP ${res.status}`);
+  // Aralığı bulut söyler (Uzaktan açıksa ya da komut bekliyorsa 20, değilse 60 sn); söylemezse 60 sn
+  const sonra = typeof j.sonra === 'number' && Number.isFinite(j.sonra) ? j.sonra : SINYAL_BOSTA_MS;
+  durum = { ...durum, hatalar: 0, eskiBulut: false, sonYanit: now, sonHata: null, sonraki: now + kirp(sonra) };
+  if (j.komut !== true) return 'yok';
+  durum.sonKomut = now;
+  const onceki = durum.sonHemen;
+  if (onceki == null || now - onceki >= SINYAL_TEKRAR_MS || now < onceki) {
+    // Nabız atılmadıysa (biri sürüyordu ya da az önce atıldı: `null`) sayılmaz; bir sonraki "var" yeniden dener. Yoksa
+    // komuttan hemen önce atılmış nabız komutu getirmemişken bu soru bir dakika susardı
+    if ((await merkezHemen(now)) !== null) durum.sonHemen = now;
+  }
+  return 'var';
+}
+
 /** Merkez açıksa beş saniyelik tik; ilk soru açılıştan 15 sn sonra */
 export function startKomutSinyali(): NodeJS.Timeout[] {
   if (!merkezEnabled()) return [];
   komutSinyaliniSifirla();
-  return [setInterval(() => void komutSinyaliTick(), TIK_MS)];
+  // `catch`: tik zaten atmaz; yine de sahipsiz ret süreci düşürmesin
+  return [setInterval(() => void komutSinyaliTick().catch(() => {}), TIK_MS)];
 }

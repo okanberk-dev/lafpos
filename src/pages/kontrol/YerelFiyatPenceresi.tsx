@@ -30,7 +30,7 @@ export function YerelFiyatPenceresi({
   /** Şubenin adı (özet satırı); bilinmiyorsa "Bu kasa" */
   sube: string | undefined;
   cevrimici: boolean;
-  /** Kasa hızlı komut sorusunu biliyor (genelde 30 sn) */
+  /** Kasa hızlı komut sorusunu biliyor (genelde 1 dk) */
   hizli: boolean;
   bekle: boolean;
   onClose: () => void;

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { komutOzeti, type KontrolGecmisi } from '../shared/kontrol';
 import {
+  birlikteEtiketi,
   bulunmaEki,
   degisimOrani,
   enBuyukDegisim,
@@ -74,6 +77,12 @@ describe('özet satırı ve şube adı', () => {
     expect(bulunmaEki('Köşk')).toBe('Köşk’te');
     expect(bulunmaEki('Kadıköy')).toBe('Kadıköy’de');
   });
+  it('öteki şubelerde de değiştirme seçeneği: tek şube, birden çok şube, panel şube listesi göndermediyse', () => {
+    expect(birlikteEtiketi(['Marina'])).toBe('Marina’da da değişsin');
+    expect(birlikteEtiketi(['Marina', 'Köşk'])).toBe('Marina, Köşk şubelerinde de değişsin');
+    // Eskiden "Öteki şubeler şubelerinde de değişsin" yazıyordu
+    expect(birlikteEtiketi([])).toBe('Öteki şubelerde de değişsin');
+  });
   it('saat İstanbul saatiyle', () => {
     expect(saatMetni(T)).toBe('12:30:15');
   });
@@ -90,7 +99,7 @@ describe('kasaya geçişin satır durumu (gecisDurumu)', () => {
   });
   it('komut yolu: süre kasanın sürümüne göre; eski kasada eşik 6 dk; ret nedeniyle', () => {
     const komut = (o: Partial<Parameters<typeof gecisDurumu>[0]>) => gecisDurumu({ yol: 'komut', kaydedildi: T, gecti: null, kasaAcik: true, now: T + 10_000, ...o });
-    expect(komut({ hizli: true }).metin).toBe('Kasaya geçiyor (genelde 30 sn içinde)');
+    expect(komut({ hizli: true }).metin).toBe('Kasaya geçiyor (genelde 1 dk içinde)');
     expect(komut({ hizli: false }).metin).toBe('Kasaya geçiyor (1–5 dk içinde)');
     expect(komut({ hizli: true, now: T + GECIS_GECIKME_MS + 1 }).tur).toBe('almadi');
     expect(komut({ hizli: false, now: T + GECIS_GECIKME_MS + 1 }).tur).toBe('geciyor');
@@ -145,9 +154,10 @@ describe('kasada açılmış ürünün fiyatı (urun.duzenle)', () => {
   it('satır durumu bekleyen komuttan ve sonucundan: geçiyor, geçti hh:mm:ss, reddetti; 10 dk sonra yazılmaz', () => {
     const ozet = komutOzeti('urun.duzenle', { id: 'k1', fiyat: 45000 }, { urun: { k1: 'Karaoke saati' } });
     const bekleyen = [{ tur: 'urun.duzenle' as const, ozet, at: T }];
-    const o = { kasaAcik: true, now: T + 5_000, hizli: true };
-    expect(yerelGecisDurumu(u, bekleyen, [], o)).toEqual({ tur: 'geciyor', metin: 'Kasaya geçiyor (genelde 30 sn içinde)' });
-    expect(yerelGecisDurumu(u, bekleyen, [], { ...o, kasaAcik: false })?.tur).toBe('kapali');
+    const o = { cevrimici: true, now: T + 5_000, hizli: true };
+    expect(yerelGecisDurumu(u, bekleyen, [], o)).toEqual({ tur: 'geciyor', metin: 'Kasaya geçiyor (genelde 1 dk içinde)' });
+    // Yalnız çevrimdışı kasada "açılınca uygulanır"
+    expect(yerelGecisDurumu(u, bekleyen, [], { ...o, cevrimici: false })?.tur).toBe('kapali');
     const gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'durum' | 'bitti' | 'mesaj'>[] = [{ tur: 'urun.duzenle', ozet, durum: 'uygulandi', bitti: T + 20_000, mesaj: null }];
     expect(yerelGecisDurumu(u, [], gecmis, { ...o, now: T + 30_000 })).toEqual({ tur: 'gecti', metin: 'Kasaya geçti 12:30:35' });
     expect(yerelGecisDurumu(u, [], [{ ...gecmis[0]!, durum: 'reddedildi', mesaj: 'Ürün bulunamadı' }], { ...o, now: T + 30_000 })).toEqual({ tur: 'reddedildi', metin: 'Kasa reddetti: Ürün bulunamadı' });
@@ -159,15 +169,15 @@ describe('kasada açılmış ürünün fiyatı (urun.duzenle)', () => {
 });
 
 describe('süre metinleri ve kasanın yeteneği', () => {
-  it('hızlı soruyu bilen kasada "genelde 30 sn", eskisinde bugünkü metin', () => {
+  it('hızlı soruyu bilen kasada "genelde 1 dk", eskisinde bugünkü metin', () => {
     expect(hizliKomutVar({ hizliKomut: true })).toBe(true);
     expect(hizliKomutVar({})).toBe(false);
     expect(hizliKomutVar(null)).toBe(false);
-    expect(komutSuresi(true)).toBe('genelde 30 sn içinde');
+    expect(komutSuresi(true)).toBe('genelde 1 dk içinde');
     expect(komutSuresi(false)).toBe('1–5 dk içinde');
-    expect(siraMetni('urun.duzenle', true, true).metin).toBe('Sıraya alındı; kasa genelde 30 sn içinde uygular');
+    expect(siraMetni('urun.duzenle', true, true).metin).toBe('Sıraya alındı; kasa genelde 1 dk içinde uygular');
     expect(siraMetni('urun.duzenle', true).metin).toBe('Sıraya alındı; kasa en geç 5 dakikada uygular');
-    expect(gecisMetni(true, true)).toBe('Kasa çevrimiçi: değişiklik kasaya genelde 30 sn içinde geçer');
+    expect(gecisMetni(true, true)).toBe('Kasa çevrimiçi: değişiklik kasaya genelde 1 dk içinde geçer');
     expect(gecisMetni(true)).toBe('Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer');
     // Çevrimdışıyken hızlı soru bir şey değiştirmez
     expect(gecisMetni(false, true)).toBe(gecisMetni(false));
@@ -191,5 +201,32 @@ describe('hızlı sorunun yanıtı (komutSinyali)', () => {
     expect(komutSinyali(['1', String(T), null], T).komut).toBe(false);
     expect(komutSinyali([null, null, '1'], T)).toEqual({ komut: false, sonra: SINYAL_IZLENIYOR_MS });
     expect(komutSinyali(['bozuk', null, null], T).komut).toBe(false);
+  });
+});
+
+describe('ekranın akışı (kaynak)', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
+  it('kasada açılmış ürünün satırı günün açıklığına değil kasanın çevrimiçi olmasına bakar (komut gece de uygulanır)', () => {
+    const menu = read('src/pages/kontrol/MenuSekmesi.tsx');
+    expect(menu).toContain('yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli })');
+    expect(menu).not.toMatch(/yerelGecisDurumu\([^)]*kasaAcik/);
+  });
+  it('Tuzla: büyük değişim onayı verilen yazım, öteki şubeler seçimiyle yeniden gönderilince ikinci kez sorulmaz', () => {
+    const p = read('src/pages/kontrol/FiyatPenceresi.tsx');
+    expect(p).toContain('if (!onaylandi && onayli.current !== onayAnahtari && d.seviye === \'tehlike\' && d.oran != null) {');
+    expect(p).toContain('onayli.current = onayAnahtari;');
+    // Anahtar fiyatlardan, geçerlilikten ve paneldeki önceki fiyattan: biri değişince yeniden sorulur
+    expect(p).toContain('const onayAnahtari = JSON.stringify([pm, pl, effectiveFrom, k.fiyat.priceMinor, k.fiyat.priceMinorL]);');
+    expect(p).toContain('{birlikteEtiketi(secim.subeler)}');
+  });
+  it('Geçmiş’ten açılan pencere panelin okumasını bekler, şubeyi ve satırın kapısını denetler; hızlı tik yalnız izleme süresinde', () => {
+    const menu = read('src/pages/kontrol/MenuSekmesi.tsx');
+    expect(menu).toContain('if (!dolguBekle || (REMOTE && !menu && !fiyatlar.isError)) return;');
+    expect(menu).toContain('const kapali = urunFiyati(u).neden;');
+    expect(menu).toContain('const izAcik = izlemeSuruyor(izler, Date.now());');
+  });
+  it('Geçmiş: "Önceki fiyata dön" yalnız Hemen yazılan fiyatta (zamanlı yazımda bekleyen fiyat iptal edilmezdi)', () => {
+    const g = read('src/pages/kontrol/GecmisSekmesi.tsx');
+    expect(g).toContain('const iz = izi?.hemen ? izi : null;');
   });
 });

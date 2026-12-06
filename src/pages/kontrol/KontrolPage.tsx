@@ -183,7 +183,7 @@ export default function KontrolPage() {
       qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => (d && !d.bekleyen.some((b) => b.id === r.komut.id) ? { ...d, bekleyen: [...d.bekleyen, r.komut] } : d));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       // Tek duyuru (sekme ayrıca duyurmaz): kasa kapalıysa "5 dakikada" sözü verilmez, süresi işleme göre (siraMetni)
-      // Hızlı komut sorusunu bilen kasada (K1) süre "genelde 30 sn"
+      // Hızlı komut sorusunu bilen kasada (K1) süre "genelde 1 dk"
       const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli);
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda

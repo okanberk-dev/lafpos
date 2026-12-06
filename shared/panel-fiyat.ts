@@ -430,7 +430,8 @@ export const KASA_KAPALI_METNI = 'Kasa kapalı: açılınca uygulanır';
 /** Panel yolunun (site ya da panel işareti) olağan süresi: işaret 20 sn'de bir sorulur, iki çekim arası en az 60 sn */
 export const PANEL_GECIS_SURESI = 'genelde 1 dk içinde';
 /** Uzaktan komutunun süresi: hızlı soruyu bilen kasa (K1) ve bilmeyen eski kasa */
-export const KOMUT_GECIS_HIZLI = 'genelde 30 sn içinde';
+/** Hızlı soru Uzaktan açıkken 20 sn'de, değilken 60 sn'de bir sorulur (en kötü ~75 sn): söz "1 dk" */
+export const KOMUT_GECIS_HIZLI = 'genelde 1 dk içinde';
 export const KOMUT_GECIS_ESKI = '1–5 dk içinde';
 /** Kaydedilen fiyat bu kadar sürede kasaya geçmediyse (kasa açıkken) satır "Kasa henüz almadı" der */
 export const GECIS_GECIKME_MS = 2 * 60_000;
@@ -481,4 +482,14 @@ export function bulunmaEki(ad: string): string {
   const ince = !!son && 'eiöü'.includes(son);
   const sert = 'çfhkpsşt'.includes(kucuk.at(-1) ?? '');
   return `${s}’${sert ? 't' : 'd'}${ince ? 'e' : 'a'}`;
+}
+
+/**
+ * Öteki şubeler seçiminin "onlarda da değişsin" seçeneği (K1): tek şube "Marina’da da değişsin", birden çok "Marina, Köşk
+ * şubelerinde de değişsin"; panel şube listesi göndermediyse "Öteki şubelerde de değişsin"
+ */
+export function birlikteEtiketi(subeler: readonly string[]): string {
+  if (!subeler.length) return 'Öteki şubelerde de değişsin';
+  if (subeler.length === 1) return `${bulunmaEki(subeler[0]!)} da değişsin`;
+  return `${subeler.join(', ')} şubelerinde de değişsin`;
 }

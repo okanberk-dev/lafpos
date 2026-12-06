@@ -17,8 +17,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   değişmez.
 - Yazılan fiyatın kasaya geçişi ürünün satırında görünür: "Kasaya geçiyor", kasa alınca "Kasaya geçti 14:32:05".
   Kasa almadıysa ne yapılacağını, kasa kapalıysa açılınca uygulanacağını yazar.
-- Uzaktan'dan gönderilen işlemler (Tükendi, servis modu, kasa ürününün fiyatı) güncel kasaya artık genelde 30 saniye
-  içinde ulaşır; eskiden 1–5 dakika sürerdi. Ekran beklenen süreyi kasanın sürümüne göre yazar.
+- Uzaktan'dan gönderilen işlemler (Tükendi, servis modu, kasa ürününün fiyatı) güncel kasaya artık genelde 1 dakika
+  içinde ulaşır, gece gün kapalıyken de; eskiden 1–5 dakika sürerdi. Ekran beklenen süreyi kasanın sürümüne göre yazar.
+  Kasada uzaktan yönetim kapalıysa kasa Uzaktan'a hiç sormaz; bu soru yüzünden kasada yanlışlıkla "İnternet yok" yazmaz.
 - Geçmiş'teki fiyat satırında "Önceki fiyata dön": pencere önceki fiyatla açılır, gönderince yeni bir değişiklik olarak
   yazılır.
 

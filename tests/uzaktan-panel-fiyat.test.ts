@@ -459,6 +459,19 @@ describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş�
     expect(panel.gelen).toHaveLength(1);
   });
 
+  it('409 taban_etkiler saatlik sayaca girmez (panel bir şey yazmadı): seçimli tekrarla aynı yazım bir kez sayılır', async () => {
+    const yanitlar: { status: number; json: unknown }[] = [
+      { status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } },
+      { status: 200, json: { ok: true, degisti: true, mesaj: 'Tuzla · Tea', onceki: KALEM.fiyat, sonraki: { priceMinor: 7500, priceMinorL: 10000 }, effectiveFrom: new Date(NOW).toISOString(), hemen: true, siteyeYazildi: false, isaret: '7.0', item: KALEM } },
+    ];
+    const { deps, store } = kur({ oturum: sahip, panelFetch: sahtePanel(() => yanitlar.shift()!).f });
+    const sayac = () => Number([...store.entries()].find(([k]) => k.includes('fiyat-sayac'))?.[1] ?? 0);
+    expect((await yaz(deps, ISTEK)).body.code).toBe('taban_etkiler');
+    expect(sayac()).toBe(0);
+    expect((await yaz(deps, { ...ISTEK, requestId: '2b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', takipci: 'sabitle' })).status).toBe(200);
+    expect(sayac()).toBe(1);
+  });
+
   it('bugünkü panel takipci’yi bilmez: "yalnız bu şube"ye de 409 taban_etkiler döner, aynen iletilir (ekran sahibe onay sorar)', async () => {
     const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } })).f });
     const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });

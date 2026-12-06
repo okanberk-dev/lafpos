@@ -49,7 +49,9 @@ export function signedHeaders(secret: string, method: string, url: URL, body: st
 
 /**
  * İmzalı istek; zaman aşımı 8 sn (lafmaliyet'in site bağlantısıyla aynı). `headers`: yanıtın başlıkları (koşullu
- * isteğin `ETag`'i, hız sınırının `Retry-After`'ı); gövdeyi okumayan çağıranlar için isteğe bağlı
+ * isteğin `ETag`'i, hız sınırının `Retry-After`'ı); gövdeyi okumayan çağıranlar için isteğe bağlı. `agHatasiniYazma`:
+ * ağ hatası ve zaman aşımı internet durumunu "yok"a çevirmez (sık giden küçük soru: sync/komut-sinyali.ts); yanıt gelirse
+ * yine "var" yazılır
  */
 export async function signedFetch(
   secret: string,
@@ -58,6 +60,7 @@ export async function signedFetch(
   body?: unknown,
   timeoutMs = 8000,
   extraHeaders: Record<string, string> = {},
+  opts: { agHatasiniYazma?: boolean } = {},
 ): Promise<{ status: number; json: unknown; headers?: Headers }> {
   if (secret.length < MIN_SECRET_LENGTH) throw new Error('İmza anahtarı tanımlı değil');
   const raw = body === undefined ? '' : JSON.stringify(body);
@@ -68,7 +71,7 @@ export async function signedFetch(
     res = await fetch(url, { method, headers, body: raw || undefined, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
   } catch (e) {
     // İnternet durumu (server/lib/internet.ts): yanıt hiç gelmediyse "yok"
-    if (isNetworkError(e)) noteUnreachable(e);
+    if (isNetworkError(e) && !opts.agHatasiniYazma) noteUnreachable(e);
     throw e;
   }
   noteReachable();

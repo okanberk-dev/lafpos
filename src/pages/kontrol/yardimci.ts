@@ -512,10 +512,10 @@ export const gecisMetni = (cevrimici: boolean, hizli = false) =>
       : 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer'
     : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz`;
 
-/** Kasa Uzaktan'ın hızlı komut sorusunu biliyor mu (K1; kasanın özetinde `hizliKomut`): komut genelde 30 sn içinde gider */
+/** Kasa Uzaktan'ın hızlı komut sorusunu biliyor mu (K1; kasanın özetinde `hizliKomut`): komut genelde 1 dk içinde gider */
 export const hizliKomutVar = (d: Pick<KontrolDurumu, 'hizliKomut'> | null | undefined) => d?.hizliKomut === true;
 
-/** Komutun kasaya beklenen süresi, kasanın sürümüne göre (K1): "genelde 30 sn içinde" ya da "1–5 dk içinde" */
+/** Komutun kasaya beklenen süresi, kasanın sürümüne göre (K1): "genelde 1 dk içinde" ya da "1–5 dk içinde" */
 export const komutSuresi = (hizli: boolean) => (hizli ? KOMUT_GECIS_HIZLI : KOMUT_GECIS_ESKI);
 
 /**
@@ -539,7 +539,8 @@ export const YEREL_SONUC_MS = 10 * 60_000;
 
 /**
  * Kasada açılmış ürünün fiyat düzenlemesinin kasaya geçişi (K1; satırın durumu). Kuyrukta bekleyen `urun.duzenle`
- * "Kasaya geçiyor (süre)", kasa açıkken süresi aşınca "Kasa henüz almadı", kapalıyken "açılınca uygulanır"; kasanın son
+ * "Kasaya geçiyor (süre)", kasa çevrimiçiyken süresi aşınca "Kasa henüz almadı", çevrimdışıyken "açılınca uygulanır".
+ * Komut yolu günün açık olmasını beklemez (gece de uygulanır): kapı `cevrimici`, günün açıklığı değil. Kasanın son
  * YEREL_SONUC_MS içindeki sonucu "Kasaya geçti hh:mm:ss" ya da "Kasa reddetti: neden". Eşleşme Geçmiş'in özet kuralıyla
  * (`kasaUrunuIsleri`); bekleyen yoksa ve yakın sonuç yoksa null
  */
@@ -547,16 +548,16 @@ export function yerelGecisDurumu(
   u: Pick<KasaUrunu, 'id' | 'ad'>,
   bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'at'>[],
   gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'durum' | 'bitti' | 'mesaj'>[],
-  o: { kasaAcik: boolean; now: number; hizli: boolean },
+  o: { cevrimici: boolean; now: number; hizli: boolean },
 ): GecisDurumu | null {
   const duzenleme = (k: Pick<KontrolGecmisi, 'tur'>) => k.tur === 'urun.duzenle';
   const isler = kasaUrunuIsleri(bekleyen.filter(duzenleme), [u]).get(u.id);
   const son = isler?.at(-1);
-  if (son) return gecisDurumu({ yol: 'komut', kaydedildi: son.at, gecti: null, kasaAcik: o.kasaAcik, now: o.now, hizli: o.hizli });
+  if (son) return gecisDurumu({ yol: 'komut', kaydedildi: son.at, gecti: null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli });
   // Geçmiş yeniden eskiye: ilk eşleşen en son sonuç
   const sonuc = kasaUrunuIsleri(gecmis.filter((k) => duzenleme(k) && (k.durum === 'uygulandi' || k.durum === 'reddedildi') && k.bitti != null && o.now - k.bitti <= YEREL_SONUC_MS), [u]).get(u.id)?.[0];
   if (!sonuc) return null;
-  return gecisDurumu({ yol: 'komut', kaydedildi: sonuc.bitti!, gecti: sonuc.durum === 'uygulandi' ? sonuc.bitti : null, kasaAcik: o.kasaAcik, now: o.now, hizli: o.hizli, ret: sonuc.durum === 'reddedildi' ? (sonuc.mesaj ?? '') : null });
+  return gecisDurumu({ yol: 'komut', kaydedildi: sonuc.bitti!, gecti: sonuc.durum === 'uygulandi' ? sonuc.bitti : null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli, ret: sonuc.durum === 'reddedildi' ? (sonuc.mesaj ?? '') : null });
 }
 
 /** Panele yazılan Hemen fiyatın izi (K1): kasanın açılış verisinde yeni fiyat görülünce `gecti` dolar */

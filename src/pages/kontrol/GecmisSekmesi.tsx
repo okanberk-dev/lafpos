@@ -71,7 +71,9 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
         ) : (
           <ul>
             {panel.gecmis.map((k) => {
-              const iz = k.tur === 'fiyat.panel' && onOncekiFiyat && !panel.demo && panel.ben.rol !== 'izleyici' ? fiyatIziOku(k.fiyat) : null;
+              // Zamanlı yazımda (ör. "Yarın 05:00") düğme yok: o an fiyat zaten öncekidir, yeni yazım bekleyen fiyatı iptal etmez
+              const izi = k.tur === 'fiyat.panel' && onOncekiFiyat && !panel.demo && panel.ben.rol !== 'izleyici' ? fiyatIziOku(k.fiyat) : null;
+              const iz = izi?.hemen ? izi : null;
               return (
                 <GecmisSatiri key={k.id} k={k} ben={panel.ben.eposta}>
                   {iz && (

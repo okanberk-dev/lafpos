@@ -287,12 +287,15 @@ async function gecmiseYaz(redis: Redis, id: string, satirlar: KontrolGecmisi[]) 
 }
 
 /**
- * Kuyruk boş görüldü: işaret ve teslim anı silinir, sonra kuyruk yeniden sayılır. Arada komut girdiyse (komutEkle önce
- * HSET, sonra işaret yazar) işaret geri konur: silme ile yeni komutun işareti yarışıp komut işaretsiz kalmaz
+ * Kuyruk boş görüldü: işaret ve teslim anı silinir, sonra kuyruk yeniden okunur. Arada komut girdiyse (komutEkle önce
+ * HSET, sonra işaret yazar) işaret geri konur: silme ile yeni komutun işareti yarışıp komut işaretsiz kalmaz. İşaret
+ * yalnız teslim edilebilir komut varsa geri konur: okunamayan (bozuk ya da eski biçim) kayıt işareti sonsuza dek tutmaz
+ * (yoksa hızlı soru her seferinde "var" der, kasa dakikada bir boşuna nabız atardı). Bozuk kayıt silinmez, yalnız
+ * işaret tutmaz; ek okuma yalnız kuyrukta kayıt kaldıysa
  */
 async function isaretTemizle(redis: Redis, id: string) {
   await redis('DEL', varKey(id), teslimKey(id));
-  if (Number(await redis('HLEN', komutKey(id))) > 0) await redis('SET', varKey(id), '1');
+  if (Number(await redis('HLEN', komutKey(id))) > 0 && (await kuyruk(redis, id)).length > 0) await redis('SET', varKey(id), '1');
 }
 
 /** Yalnız sözleşmenin alanları saklanır (kasa fazladan bir şey gönderse de panele gitmez) */
@@ -874,6 +877,9 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   );
   if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod);
   const j = r.json;
+  // Panel hiçbir şey yazmadan öteki şubeler için seçim istedi (409 `taban_etkiler`): bu deneme saatlik sayaçtan düşülür,
+  // seçimli tekrar tek yazım sayılır (panelin kendi kaba sınırı ayrıca durur)
+  if (r.status === 409 && j.code === 'taban_etkiler') await deps.redis('DECR', fiyatSayacKey(saat, eposta));
   if (r.status !== 200 || j.ok !== true) {
     // Panelin Türkçe iletisi ve ekranın ihtiyaç duyduğu ekler (güncel kalem, etkilenen şubeler, yarım yazım); başka alan geçmez
     const item = j.item === undefined ? undefined : panelKalemiOku(j.item);

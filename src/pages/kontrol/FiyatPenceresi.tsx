@@ -6,8 +6,8 @@ import {
   anMetni,
   ayniFiyat,
   bekleyenMetni,
+  birlikteEtiketi,
   boyluFiyatMetni,
-  bulunmaEki,
   degisimOrani,
   type Duzenleyici,
   enBuyukDegisim,
@@ -137,6 +137,11 @@ export function FiyatPenceresi({
   const gonderiliyor = useRef(false);
   /** Aynı gövdenin yeniden denemesi aynı istek kimliğiyle (zaman aşımından sonra panel ikinci satır yazmaz) */
   const son = useRef<{ ozet: string; id: string } | null>(null);
+  /**
+   * Büyük değişim onayının verildiği yazım (fiyatlar, geçerlilik, paneldeki önceki fiyat): panel 409 `taban_etkiler`
+   * deyip öteki şubeler için seçim istediğinde aynı yazım yeniden onaya sorulmaz; fiyat ya da önceki değişirse sorulur
+   */
+  const onayli = useRef<string | null>(null);
 
   /** Panelin daha yeni okuması: dokunulmamış alan yeni değere geçer, dokunulan kalır; uyarı çıkar */
   const gorulenYenile = (yeni: PanelKalem) => {
@@ -183,10 +188,12 @@ export function FiyatPenceresi({
     setHata(null);
     // Büyük değişim (±50 % ya da 2 katı): yazım hatası olmasın, kırmızı onay (tasarım §3)
     const d = enBuyukDegisim([degisimOrani(k.fiyat.priceMinor, pm), ...(tek || pl == null ? [] : [degisimOrani(k.fiyat.priceMinorL || null, pl)])]);
-    if (!onaylandi && d.seviye === 'tehlike' && d.oran != null) {
+    const onayAnahtari = JSON.stringify([pm, pl, effectiveFrom, k.fiyat.priceMinor, k.fiyat.priceMinorL]);
+    if (!onaylandi && onayli.current !== onayAnahtari && d.seviye === 'tehlike' && d.oran != null) {
       const ozet = fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: pm, l: pl }, tek, gecerlilik: gecerlilikMetni(effectiveFrom) });
       const ok = await confirmDialog({ title: 'Fiyat çok değişiyor', body: `${ozet}. Değişim ${oranMetni(d.oran)}: yazım hatası olmadığından emin olun`, confirmLabel: 'Yine de yaz', tone: 'danger' });
       if (!ok) return;
+      onayli.current = onayAnahtari;
     }
     const govde: Omit<FiyatIstegi, 'requestId'> = {
       item: kalemRef(k),
@@ -360,7 +367,7 @@ export function FiyatPenceresi({
                 <label className={cn('flex min-h-11 items-start gap-3 py-1.5 text-sm', sahip ? 'cursor-pointer text-ink' : 'text-muted')}>
                   <input type="radio" name={`${formId}-takipci`} className={radyo} checked={takipci === 'birlikte'} disabled={!sahip} onChange={() => setTakipci('birlikte')} />
                   <span>
-                    {secim.subeler.length === 1 ? `${bulunmaEki(secim.subeler[0]!)} da değişsin` : `${digerleri} şubelerinde de değişsin`}
+                    {birlikteEtiketi(secim.subeler)}
                     {!sahip && <span className="mt-0.5 block text-xs">Yalnız sahip seçer</span>}
                   </span>
                 </label>

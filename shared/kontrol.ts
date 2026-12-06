@@ -479,7 +479,7 @@ export interface KontrolDurumu {
   gunSonuIptal?: true;
   /**
    * K1 (yalnız ekleme; eski kasa göndermez): kasa Uzaktan'ın hızlı komut sorusunu biliyor (`KOMUT_SINYALI_YOLU`). Komut
-   * kasaya genelde 30 sn içinde ulaşır; yoksa 5 dakikalık nabızla (1–5 dk). Uzaktan beklenen süreyi buna göre yazar
+   * kasaya genelde 1 dk içinde ulaşır; yoksa 5 dakikalık nabızla (1–5 dk). Uzaktan beklenen süreyi buna göre yazar
    */
   hizliKomut?: true;
 }
@@ -635,15 +635,13 @@ export const HIZLI_SURE_MS = 10 * 60_000;
  * Hızlı komut sorusu (K1): kasa Uzaktan'a "bana bekleyen komut var mı" diye sorar (Merkez nabzıyla aynı imza: kurulumun
  * kendi anahtarı, `x-laf-kurulum`). Bulut tek Redis okumasıyla yanıtlar (kuyruk işareti, son teslim, Uzaktan açık mı);
  * "var" derse kasa hemen Merkez nabzı atar, komutu alır. Aralığı bulut söyler (`sonra`): bu kasanın Uzaktan yönetimi son
- * 10 dakikada açıldıysa ya da komut bekliyorsa 20 sn, değilse 60 sn; gün açıkken kasa en çok 30 sn bekler. Bulut
- * söylemezse kasa gün açıkken 20, kapalıyken 60 sn'de bir sorar. Eski bulut 404 der: kasa bir saat sormaz. Hata üstel bekler (en çok 15 dk). Ayrıntı:
- * docs/UZAKTAN-YONETIM.md "Hızlı komut sorusu"
+ * 10 dakikada açıldıysa ya da komut bekliyorsa 20 sn, değilse 60 sn (gün açık ya da kapalı fark etmez). Bulut söylemezse
+ * 60 sn. Kasada uzaktan yönetim kapalıysa soru gitmez. Eski bulut 404 der: kasa bir saat sormaz. Hata üstel bekler (en çok
+ * 15 dk). Kasa başına günde ~1.440 soru (Uzaktan açık her saat +120). Ayrıntı: docs/UZAKTAN-YONETIM.md "Hızlı komut sorusu"
  */
 export const KOMUT_SINYALI_YOLU = '/api/merkez/komut-var';
 export const SINYAL_IZLENIYOR_MS = 20_000;
 export const SINYAL_BOSTA_MS = 60_000;
-/** Gün açıkken iki soru arası en çok bu (bulut boşta 60 sn dese de): Uzaktan'ı yeni açan sahibin ilk komutu da çabuk gider */
-export const SINYAL_GUN_ACIK_MS = 30_000;
 /** Bulutun söylediği aralığın sınırları (kasa bunların dışını kırpar) */
 export const SINYAL_EN_AZ_MS = 15_000;
 export const SINYAL_EN_COK_MS = 5 * 60_000;

@@ -55,7 +55,7 @@ export function MenuDuzeni({
   bekleyenler: KontrolGecmisi[];
   gecmis: KontrolGecmisi[];
   cevrimici: boolean;
-  /** Kasa hızlı komut sorusunu biliyor (K1): süre "genelde 30 sn" */
+  /** Kasa hızlı komut sorusunu biliyor (K1): süre "genelde 1 dk" */
   hizli?: boolean;
   /** Aynı adlı başka satırla paylaşılan bekleyen istekler (yardimci.ts menuPaylasilan): Geri al bunları iptal etmez */
   paylasilan: Set<string>;

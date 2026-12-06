@@ -91,9 +91,10 @@ export function MenuSekmesi({
   dolguBitti?: () => void;
 }) {
   const boot = useBoot();
-  // Kasaya geçiş izlenirken satırın süresi (2 dk eşiği) daha sık tazelenir
+  // Kasaya geçiş izlenirken (izleme süresi içinde) satırın süresi (2 dk eşiği) daha sık tazelenir; süre dolunca liste
+  // yine 30 sn'de bir çizilir (geçmeyen iz kaldı diye 5 sn'de bir değil)
   const [izler, setIzler] = useState<Record<string, PanelIzi>>({});
-  const izAcik = Object.values(izler).some((i) => i.gecti == null);
+  const izAcik = izlemeSuruyor(izler, Date.now());
   const now = useTick(izAcik ? 5_000 : 30_000);
   const izleniyor = izlemeSuruyor(izler, now);
   // Aynı açılış verisi sorgusu: izleme sürerken 15 sn'de bir (ötekisi 5 dk); kasa yeni fiyatı aldıysa satır "geçti" olur
@@ -185,17 +186,28 @@ export function MenuSekmesi({
     setBaslangic(ilk);
     setFiyatUrunu(u.id);
   };
-  // Geçmiş'ten "Önceki fiyata dön": ürün bulunursa pencere önceki fiyatla açılır; bulunamazsa nedeni söylenir
+  // Geçmiş'ten "Önceki fiyata dön": ürün bulunursa pencere önceki fiyatla açılır; bulunamazsa nedeni söylenir. Panelin
+  // okuması gelene dek beklenir (şube denetimi ve satırın kapıları okumayla yapılır); satır kapalıysa (yetki, panel
+  // kapalı, kalemin nedeni) pencere yerine neden söylenir
+  const [dolguBekle, setDolguBekle] = useState<KontrolFiyatIzi | null>(null);
   useEffect(() => {
     if (!dolgu) return;
     dolguBitti?.();
-    const item = dolgu.item;
-    const u = urunler.find((x) => ('siteMenuId' in item ? siteMenuIdOf(x) === item.siteMenuId : x.extSource === 'panel' && x.extId === item.id));
-    if (!u) return void toast.warn(`${dolgu.ad} bu kasanın menüsünde bulunamadı`);
-    if (menu?.ok && menu.sube !== dolgu.sube) return void toast.warn(`Bu yazım başka şubenin (${dolgu.sube}); seçili kasanın fiyatı açılmadı`);
-    fiyatAc(u, { m: dolgu.onceki.priceMinor, l: dolgu.onceki.priceMinorL > 0 ? dolgu.onceki.priceMinorL : null });
-    // Yalnız yeni dolguda (sekmeye geçişte bir kez): menü ve ürün listesi değişince yeniden açılmaz
+    setDolguBekle(dolgu);
+    // Yalnız yeni dolguda (sekmeye geçişte bir kez)
   }, [dolgu]);
+  useEffect(() => {
+    if (!dolguBekle || (REMOTE && !menu && !fiyatlar.isError)) return;
+    setDolguBekle(null);
+    const item = dolguBekle.item;
+    const u = urunler.find((x) => ('siteMenuId' in item ? siteMenuIdOf(x) === item.siteMenuId : x.extSource === 'panel' && x.extId === item.id));
+    if (!u) return void toast.warn(`${dolguBekle.ad} bu kasanın menüsünde bulunamadı`);
+    if (menu?.ok && menu.sube !== dolguBekle.sube) return void toast.warn(`Bu yazım başka şubenin (${dolguBekle.sube}); seçili kasanın fiyatı açılmadı`);
+    const kapali = urunFiyati(u).neden;
+    if (kapali) return void toast.warn(kapali);
+    fiyatAc(u, { m: dolguBekle.onceki.priceMinor, l: dolguBekle.onceki.priceMinorL > 0 ? dolguBekle.onceki.priceMinorL : null });
+    // Okuma gelince bir kez: menü ve ürün listesi sonradan değişince yeniden açılmaz (dolgu o an temizlenir)
+  }, [dolguBekle, menu, fiyatlar.isError]);
 
   const yerelKaydet = async (ad: string, veri: UrunDuzenle) => {
     setYerelBekle(true);
@@ -396,7 +408,8 @@ export function MenuSekmesi({
                 const gecis: GecisDurumu | null =
                   f.d === 'kasa'
                     ? kasaUrunu.has(u.id)
-                      ? yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { kasaAcik, now, hizli })
+                      ? // Komut yolu günün açılmasını beklemez: gece de kasa çevrimiçiyse uygulanır
+                        yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli })
                       : null
                     : iz
                       ? gecisDurumu({ yol: 'panel', kaydedildi: iz.kaydedildi, gecti: iz.gecti, kasaAcik, now })
