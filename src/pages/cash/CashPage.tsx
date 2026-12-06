@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
 import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
 import { fmtDateLong, fmtDateShort, fmtTime } from '@shared/time';
-import type { BusinessDayDTO, ShiftCountDTO, ZSummary } from '@shared/types';
+import { type BusinessDayDTO, CASH_MOVE_PAYMENT_LABEL, CASH_MOVE_PAYMENTS, type CashMovePayment, type ShiftCountDTO, type ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -103,6 +103,8 @@ interface DayDetail {
 const MOVE_KINDS: MoveKind[] = ['harcama', 'teslim', 'giris'];
 const MOVE_HINT: Record<MoveKind, string> = { harcama: 'Kasadan nakit çıkan masraf', teslim: 'Patrona, müdüre ya da bankaya verilen nakit', giris: 'Kasaya eklenen nakit (bozuk para gibi)' };
 const MOVE_SAVE: Record<MoveKind, string> = { harcama: 'Harcamayı kaydet', teslim: 'Teslimi kaydet', giris: 'Girişi kaydet' };
+/** Şirket kartıyla ödenen harcamanın alt başlığı: kasadan çıkmaz (sahibin isteği, 6 Aralık 2026) */
+const CARD_HINT = 'Şirket kartıyla ödenen masraf; kasadaki nakitten düşmez';
 
 /** En az bu kadar farkta (kuruş) açılışın nedeni zorunlu (sunucudaki `OPENING_REASON_MIN`, lafmaliyet'in 1 TL toleransı) */
 const OPENING_REASON_MIN = 100;
@@ -132,6 +134,8 @@ export default function CashPage() {
   const [moveAmount, setMoveAmount] = useState('');
   const [moveDesc, setMoveDesc] = useState('');
   const [moveCategory, setMoveCategory] = useState<number | null>(null);
+  // Harcamanın ödeme yolu: Nakit (varsayılan, kasadan çıkar) ya da Şirket kartı (kasadan çıkmaz)
+  const [movePayment, setMovePayment] = useState<CashMovePayment>('nakit');
   // Teslimde paranın kime verildiği (zorunlu): hesap, Banka ya da elle yazılan ad
   const [moveRecipient, setMoveRecipient] = useState<RecipientPick>(null);
   const [moveRecipientText, setMoveRecipientText] = useState('');
@@ -205,7 +209,7 @@ export default function CashPage() {
   const [reopenReason, setReopenReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
-  const [moveError, setMoveError] = useState<{ amount?: string; desc?: string; recipient?: string }>({});
+  const [moveError, setMoveError] = useState<{ amount?: string; desc?: string; recipient?: string; category?: string }>({});
   const descRef = useRef<HTMLInputElement>(null);
   // Kasa hareketi Enter'la da kaydedilir: istek sürerken ikinci basış ikinci hareketi yazmasın
   const moveBusy = useRef(false);
@@ -285,6 +289,7 @@ export default function CashPage() {
   const openMove = (kind: MoveKind) => {
     setMoveError({});
     setMoveCategory(null);
+    setMovePayment('nakit');
     setMoveRecipient(null);
     setMoveRecipientText('');
     setMoveKind(kind);
@@ -305,12 +310,15 @@ export default function CashPage() {
   const addMove = async () => {
     if (!moveKind) return;
     const recipientMissing = moveKind === 'teslim' && (!moveRecipient || (moveRecipient.kind === 'other' && !cleanRecipientName(moveRecipientText)));
+    const card = moveKind === 'harcama' && movePayment === 'sirket_karti';
     const err = {
       amount: parseTL(moveAmount || '0') ? undefined : 'Tutarı girin',
       desc: moveKind === 'harcama' && !moveDesc.trim() ? 'Harcamanın açıklaması gerekli' : undefined,
       recipient: recipientMissing ? (moveRecipient?.kind === 'other' ? 'Teslim alanın adını yazın' : 'Kime teslim edildiğini seçin') : undefined,
+      // Şirket kartı harcaması panelde Aylık harcamalar'a kategorisiyle yazılır: liste varken kategori seçilmeli
+      category: card && moveCategory == null && !!categories.data?.items.length ? 'Şirket kartı harcamasının kategorisini seçin' : undefined,
     };
-    if (err.amount || err.desc || err.recipient) {
+    if (err.amount || err.desc || err.recipient || err.category) {
       setMoveError(err);
       if (!err.amount && err.recipient && moveRecipient?.kind === 'other') recipientRef.current?.focus();
       else if (!err.amount && !err.recipient && err.desc) descRef.current?.focus();
@@ -321,13 +329,16 @@ export default function CashPage() {
     setMoveSaving(true);
     try {
       const categoryId = moveKind === 'harcama' ? moveCategory : null;
-      const res = await withApproval((pin) => post('/cash/movements', { kind: moveKind, amount: parseTL(moveAmount) ?? 0, description: moveDesc, categoryId, ...recipientBody(), approverPin: pin }));
+      // Ödeme yolu yalnız şirket kartında gider (nakit varsayılan; eski sunucu alanı bilmez)
+      const payment = card ? { payment: movePayment } : {};
+      const res = await withApproval((pin) => post('/cash/movements', { kind: moveKind, amount: parseTL(moveAmount) ?? 0, description: moveDesc, categoryId, ...payment, ...recipientBody(), approverPin: pin }));
       if (res === null) return;
-      toast.ok(`${MOVE_LABEL[moveKind]} kaydedildi`);
+      toast.ok(card ? 'Şirket kartı harcaması kaydedildi' : `${MOVE_LABEL[moveKind]} kaydedildi`);
       setMoveKind(null);
       setMoveAmount('');
       setMoveDesc('');
       setMoveCategory(null);
+      setMovePayment('nakit');
       setMoveRecipient(null);
       setMoveRecipientText('');
       refresh();
@@ -783,7 +794,13 @@ export default function CashPage() {
         </div>
       )}
 
-      <Modal open={!!moveKind} onClose={() => setMoveKind(null)} size="sm" title={moveKind ? MOVE_LABEL[moveKind] : ''} subtitle={moveKind ? MOVE_HINT[moveKind] : undefined}>
+      <Modal
+        open={!!moveKind}
+        onClose={() => setMoveKind(null)}
+        size="sm"
+        title={moveKind ? MOVE_LABEL[moveKind] : ''}
+        subtitle={moveKind === 'harcama' && movePayment === 'sirket_karti' ? CARD_HINT : moveKind ? MOVE_HINT[moveKind] : undefined}
+      >
         <div className="space-y-3 p-4">
           <div>
             <output
@@ -810,19 +827,59 @@ export default function CashPage() {
               setMoveError((e) => ({ ...e, amount: undefined }));
             }}
           />
+          {moveKind === 'harcama' && (
+            // Ödeme yolu (sahibin isteği, 6 Aralık 2026): Nakit kasadan çıkar; Şirket kartı kasadaki nakitten düşmez,
+            // Z'de ve raporlarda ayrı görünür
+            <div role="group" aria-labelledby="harcama-odeme">
+              <Label>
+                <span id="harcama-odeme">Ödeme</span>
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                {CASH_MOVE_PAYMENTS.map((p) => (
+                  <Chip
+                    key={p}
+                    on={movePayment === p}
+                    tone="ink"
+                    className="pointer-fine:min-h-11"
+                    onClick={() => {
+                      setMovePayment(p);
+                      setMoveError((x) => ({ ...x, category: undefined }));
+                    }}
+                  >
+                    {CASH_MOVE_PAYMENT_LABEL[p]}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
           {moveKind === 'harcama' && !!categories.data?.items.length && (
-            // lafmaliyet'in personel gider kategorileri (isteğe bağlı): satır "Kasadan çıkanlar"a bu kategoriyle gider
+            // lafmaliyet'in personel gider kategorileri: satır "Kasadan çıkanlar"a bu kategoriyle gider (isteğe bağlı);
+            // şirket kartıyla ödenende zorunlu (panelde Aylık harcamalar'a kategorisiyle yazılır)
             <div role="group" aria-labelledby="harcama-kategori">
-              <Label hint="isteğe bağlı">
+              <Label hint={movePayment === 'sirket_karti' ? 'zorunlu' : 'isteğe bağlı'}>
                 <span id="harcama-kategori">Kategori</span>
               </Label>
               <div className="flex flex-wrap gap-2">
                 {categories.data.items.map((cat) => (
-                  <Chip key={cat.id} on={moveCategory === cat.id} tone="ink" className="pointer-fine:min-h-11" onClick={() => setMoveCategory(moveCategory === cat.id ? null : cat.id)}>
+                  <Chip
+                    key={cat.id}
+                    on={moveCategory === cat.id}
+                    tone="ink"
+                    className="pointer-fine:min-h-11"
+                    onClick={() => {
+                      setMoveCategory(moveCategory === cat.id ? null : cat.id);
+                      setMoveError((x) => ({ ...x, category: undefined }));
+                    }}
+                  >
                     {cat.name}
                   </Chip>
                 ))}
               </div>
+              {moveError.category && (
+                <p role="alert" className="mt-1.5 text-[13px] text-danger-ink">
+                  {moveError.category}
+                </p>
+              )}
             </div>
           )}
           {moveKind === 'teslim' && (
@@ -858,8 +915,13 @@ export default function CashPage() {
           <Button variant="primary" block loading={moveSaving} onClick={addMove}>
             {moveKind ? MOVE_SAVE[moveKind] : 'Kaydet'}
           </Button>
-          {/* Harcama ve teslim lafmaliyet'in "Kasadan çıkanlar"ına satır satır gider (gün sonu paketiyle) */}
-          {ladminPush && moveKind !== 'giris' && <p className="text-center text-xs text-muted">Gün sonunda Asil yönetim paneline satır satır gider</p>}
+          {/* Harcama ve teslim lafmaliyet'in "Kasadan çıkanlar"ına satır satır gider (gün sonu paketiyle); şirket kartı
+              harcaması Aylık harcamalar'a */}
+          {ladminPush && moveKind !== 'giris' && (
+            <p className="text-center text-xs text-muted">
+              {moveKind === 'harcama' && movePayment === 'sirket_karti' ? 'Gün sonunda Asil yönetim panelinin Aylık harcamalar’ına gider' : 'Gün sonunda Asil yönetim paneline satır satır gider'}
+            </p>
+          )}
         </div>
       </Modal>
 

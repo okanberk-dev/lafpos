@@ -540,6 +540,8 @@ export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO;
       {(s.handedOverBy ?? []).map((r) => (
         <Row small key={r.userId ?? `ad:${r.name}`} l={`· Kime: ${r.name}`} r={`-${tlPlain(r.amount)}`} />
       ))}
+      {/* Şirket kartıyla ödenen harcama kasadan çıkmaz: işaretsiz, beklenen nakde girmez (eski Z'de yok) */}
+      {(s.companyCard ?? 0) > 0 && <Row l="Şirket kartı harcama" r={tlPlain(s.companyCard ?? 0)} />}
       {s.cariCollections > 0 && <Row l="Açık hesap tahsilatı" r={tlPlain(s.cariCollections)} />}
       <Row strong l="Beklenen nakit" r={tlPlain(s.expectedCash)} />
       {s.countedCash != null && <Row l="Sayılan nakit" r={tlPlain(s.countedCash)} />}

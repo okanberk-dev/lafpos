@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { parseTL, tl, tlCompact, tlPlain } from '@shared/money';
 import { bankEodSlipHere, isKasaHost } from '@shared/odeme-fisi';
 import { fmtTime } from '@shared/time';
-import type { BootstrapDTO, BusinessDayDTO, OpenChecksDTO, ZSummary } from '@shared/types';
+import { type BootstrapDTO, type BusinessDayDTO, isCompanyCardMove, type OpenChecksDTO, type ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -598,12 +598,13 @@ function BekoNotice({ photo }: { photo: boolean }) {
 }
 
 /** "2 harcama ₺180,00 · 1 teslim ₺2.000,00 (Ahmet)": günün hareketleri tek satırda; hareket yoksa boş */
-export function movesLine(movements: Pick<Movement, 'kind' | 'amount' | 'recipientName'>[]): string {
-  const part = (kind: Movement['kind'], label: string) => {
-    const rows = movements.filter((m) => m.kind === kind);
+export function movesLine(movements: Pick<Movement, 'kind' | 'amount' | 'recipientName' | 'payment'>[]): string {
+  // Şirket kartıyla ödenen harcama kasadan çıkmaz: nakit harcamadan ayrı yazılır
+  const part = (kind: Movement['kind'], label: string, card = false) => {
+    const rows = movements.filter((m) => m.kind === kind && isCompanyCardMove(m) === card);
     if (!rows.length) return null;
     const names = kind === 'teslim' ? [...new Set(rows.map((m) => m.recipientName).filter(Boolean))] : [];
     return `${rows.length} ${label} ${tl(rows.reduce((a, m) => a + m.amount, 0))}${names.length ? ` (${names.join(', ')})` : ''}`;
   };
-  return [part('harcama', 'harcama'), part('teslim', 'teslim'), part('giris', 'giriş')].filter(Boolean).join(' · ');
+  return [part('harcama', 'harcama'), part('harcama', 'şirket kartı harcaması', true), part('teslim', 'teslim'), part('giris', 'giriş')].filter(Boolean).join(' · ');
 }

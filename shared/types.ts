@@ -280,6 +280,17 @@ export interface PublicSettings {
 }
 
 /** Müşteri ekranının teması: gece (koyu, varsayılan), porselen (açık, sitenin zemini), yeşil (marka yüzeyi) */
+/**
+ * Harcamanın ödeme yolu (sahibin isteği, 6 Aralık 2026): `nakit` kasadan çıkar (varsayılan, eski kayıtlar);
+ * `sirket_karti` şirketin kredi kartıyla ödendi, çekmecedeki nakitten düşmez. Teslim ve giriş hep nakit
+ */
+export type CashMovePayment = 'nakit' | 'sirket_karti';
+export const CASH_MOVE_PAYMENTS = ['nakit', 'sirket_karti'] as const satisfies readonly CashMovePayment[];
+/** Ekrandaki adı (kasada "Şirket kartı") */
+export const CASH_MOVE_PAYMENT_LABEL: Record<CashMovePayment, string> = { nakit: 'Nakit', sirket_karti: 'Şirket kartı' };
+/** Hareket şirket kartıyla ödenmiş harcama mı (kasadan çıkmaz); eski kayıt ve alanı olmayan satır nakit sayılır */
+export const isCompanyCardMove = (m: { kind: string; payment?: string | null }): boolean => m.kind === 'harcama' && m.payment === 'sirket_karti';
+
 export const CUSTOMER_DISPLAY_THEMES = ['gece', 'porselen', 'yesil'] as const;
 export type CustomerDisplayTheme = (typeof CUSTOMER_DISPLAY_THEMES)[number];
 
@@ -780,6 +791,11 @@ export interface ZSummary {
    * eski Z'lerde ve teslimsiz günde yok. Alıcısız eski teslim "Belirtilmemiş"
    */
   handedOverBy?: HandoverRecipient[];
+  /**
+   * Şirket kartıyla ödenen harcamaların toplamı (kuruş; kasa hareketinin `payment` = `sirket_karti`): `cashOut`'a ve
+   * beklenen nakde girmez, kasadan çıkmaz. Yalnız böyle harcama varken; eski Z'lerde ve olmayan günde yok
+   */
+  companyCard?: number;
   openingCash: number;
   expectedCash: number;
   countedCash: number | null;

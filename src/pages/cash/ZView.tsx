@@ -224,6 +224,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
                 <span className="tabular whitespace-nowrap">{tl(r.amount)}</span>
               </li>
             ))}
+            {/* Şirket kartıyla ödenen harcama: kasadan çıkmaz, beklenen nakde girmez (yalnız varken; eski Z'lerde yok) */}
+            {(summary.companyCard ?? 0) > 0 && <Line l="Şirket kartıyla harcama (kasadan çıkmaz)" k={summary.companyCard ?? 0} />}
             {/* Kart ve havaleyle alınan tahsilat da bu tutarda (çekmeceye yalnız nakdi girer, beklenen nakit onu sayar) */}
             {summary.cariCollections > 0 && <Line l="Açık hesap tahsilatı (tüm ödeme türleri)" k={summary.cariCollections} />}
             {summary.kdv.length > 0 && <Group>KDV</Group>}
