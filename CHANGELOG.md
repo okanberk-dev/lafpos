@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.34.1 (6 Aralık 2026)
+
+- AsilPOS Uzaktan › Kasa › Yerel ikizler: kuru çalıştırmanın listesi uzun olunca son satırlar Uzaktan'a ulaşmıyor ve
+  "Gün kapalıyken kendiliğinden uygula" onayı kilitli kalıyordu. Kasa artık 120'yi aşkın satırlık listeyi eksiksiz
+  gönderir; Marina'nın 101 satırlık listesi tam görünür ve onay verilebilir.
+
 ## 0.34.0 (6 Aralık 2026)
 
 - AsilPOS Uzaktan › Uzaktan yönetim › Menü: ürünün adına ya da fiyatına dokununca fiyat penceresi açılır. Kasada açılmış
