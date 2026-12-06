@@ -701,9 +701,12 @@ function otoTemiz(v: unknown): IkizOtoDurumu | undefined {
 
 /**
  * Uzaktan özetinin bayt sınırı. Bulut kasanın bütün özetini 64 KB'a kadar saklar (api/_kontrol.ts `DURUM_EN_COK`); ikiz
- * listesi onun bir parçası, sınırı aşarsa özetin tamamı (gün, personel) eskide kalırdı. Liste bu bütçeye sığdırılır
+ * listesi onun bir parçası, sınırı aşarsa özetin tamamı (gün, personel) eskide kalırdı. Liste bu bütçeye sığdırılır;
+ * kasa ayrıca özetin geri kalanını ölçüp bütçeyi ona göre daraltır (server/sync/kontrol.ts `ikizAlani`).
+ * 40 KB'tı: Marina'nın 6 Aralık listesi (101 satır, satır başı ~445 bayt) sığmadı, son 11 satır Uzaktan'a ulaşmadı ve
+ * kendiliğinden uygulama onayı kilitli kaldı. Özetin geri kalanı ~5 KB (personel, roller, ayarlar): 56 KB ~125 satır taşır
  */
-export const IKIZ_OZET_EN_COK_BAYT = 40 * 1024;
+export const IKIZ_OZET_EN_COK_BAYT = 56 * 1024;
 
 const bayt = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 
