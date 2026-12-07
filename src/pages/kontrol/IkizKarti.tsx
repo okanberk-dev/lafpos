@@ -134,6 +134,7 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
                 </div>
                 <p className={cn('mt-0.5', NOT)}>{s.not}</p>
                 {s.uyari && <p className={cn('mt-0.5', NEDEN)}>Dikkat: {s.uyari}</p>}
+                {s.bilgi && <p className={cn('mt-0.5', NOT)}>Bilgi: {s.bilgi}</p>}
                 {notsuz && disaridaNedeni.has(s) && <p className={cn('mt-0.5', NOT)}>“Uygula” dışında: {disaridaNedeni.get(s)}</p>}
               </li>
             ))}
@@ -279,6 +280,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
                         {s.yerel}
                         {s.ikiz && s.ikiz !== s.yerel ? ` → ${s.ikiz}` : ''}
                         <span className="text-muted"> · {s.yerelFiyat}{s.lKapanir ? ' · Büyük boy kapalı kalır' : ''}</span>
+                        {s.bilgi && <span className="block text-[13px] text-muted">{s.bilgi}</span>}
                       </span>
                     </label>
                   </li>
@@ -302,7 +304,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
         </div>
       )}
       <p className={cn('px-5 pb-3', NEDEN)}>
-        Kasa gün sonundan hemen sonra kapatılıyorsa “Uygula” anı yakalanamaz: onay verilince kasa işi kendisi yapar. Yalnız adı aynı, fiyatı ve KDV’si aynı, dikkat notu olmayan satırlar; {OTO_HARIC.join(' ve ')} her zaman hariç. Onayı yalnız sahip verir.
+        Kasa gün sonundan hemen sonra kapatılıyorsa “Uygula” anı yakalanamaz: onay verilince kasa işi kendisi yapar. Yalnız adı aynı, fiyatı ve KDV’si aynı, dikkat notu olmayan satırlar (kategori değişmesi ve siteli kopyada fazladan seçenek yalnız bilgidir, engellemez); {OTO_HARIC.join(' ve ')} her zaman hariç. Onayı yalnız sahip verir.
       </p>
     </section>
   );

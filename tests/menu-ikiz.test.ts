@@ -103,13 +103,16 @@ describe('eşleme kuralları (saf)', () => {
     expect(satir('y5').not).toContain('KDV %10');
     expect(satir('y5').not).toContain('adı ekranda ve fişte “Chai Latte” olur');
     expect(satir('y5').uyari).toContain('kasada “Bar”, siteli kopyada “Mutfak”');
-    expect(satir('y5').uyari).toContain('Kategori değişir');
     expect(satir('y5').uyari).toContain('Ürün eşleme');
+    // Kategori değişmesi dikkat notu değil, engellemeyen bilgi (8 Aralık 2026)
+    expect(satir('y5').uyari).not.toContain('Kategori');
+    expect(satir('y5').bilgi).toBe('Kategori değişir: “Kahveler” → “Sıcaklar” (satış ekranındaki sekme ve rapordaki kategori)');
     // Yalnız uygulanır satırın ürünleri değişir
     expect(new Set(degisiklikler.map((d) => d.urunId))).toEqual(new Set(['y5', 's5']));
     expect(plan.sayilar).toEqual({ uygulanir: 1, fiyatFarki: 1, belirsiz: 2, zaten: 1 });
     // Uzaktan özeti uyarıyı taşır
     expect(ikizOzetiTemiz({ aday: 1, plan, uygulama: null, geri: null })?.plan?.satirlar.find((s) => s.yerelId === 'y5')?.uyari).toBe(satir('y5').uyari);
+    expect(ikizOzetiTemiz({ aday: 1, plan, uygulama: null, geri: null })?.plan?.satirlar.find((s) => s.yerelId === 'y5')?.bilgi).toBe(satir('y5').bilgi);
   });
 
   it('Uzaktan özeti bayt bütçesine sığar: liste sondan kısalır, sayılar ve parmak izi aynı kalır', () => {

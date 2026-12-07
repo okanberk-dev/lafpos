@@ -24,9 +24,9 @@ describe('seçim kuralları (saf)', () => {
       // Elle eşlenen ad
       u('y2', 'LOTUS MAGNOLYA', null, 29000),
       u('s2', 'Lotus Magnolia', 'laffogato', 29000, null, true),
-      // Dikkat notu: kategori değişir
-      { ...u('y3', 'LATTE', null, 20000), kategori: 'Kahve' },
-      { ...u('s3', 'Latte', 'laffogato', 20000, null, true), kategori: 'Sıcaklar' },
+      // Dikkat notu: sipariş fişi başka yere düşer
+      { ...u('y3', 'LATTE', null, 20000), istasyon: 'Bar' },
+      { ...u('s3', 'Latte', 'laffogato', 20000, null, true), istasyon: 'Mutfak' },
       // Fiyat farkı: zaten uygulanmaz, listede yok
       u('y4', 'TEA', null, 5000),
       u('s4', 'Tea', 'laffogato', 7500, null, true),
@@ -129,7 +129,7 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
     const { ikizNedeni } = await import('../src/pages/kontrol/yardimci');
     const simdi = 10_000_000;
     const notsuz = ikizPlani([u('y1', 'AMERICANO', null, 18500), u('s1', 'Americano', 'laffogato', 18500, null, true)], 1).plan;
-    const notlu = ikizPlani([{ ...u('y1', 'LATTE', null, 100), kategori: 'Kahve' }, { ...u('s1', 'Latte', 'laffogato', 100, null, true), kategori: 'Sıcaklar' }, u('y2', 'LOTUS MAGNOLYA', null, 100), u('s2', 'Lotus Magnolia', 'laffogato', 100, null, true)], 1).plan;
+    const notlu = ikizPlani([{ ...u('y1', 'LATTE', null, 100), istasyon: 'Bar' }, { ...u('s1', 'Latte', 'laffogato', 100, null, true), istasyon: 'Mutfak' }, u('y2', 'LOTUS MAGNOLYA', null, 100), u('s2', 'Lotus Magnolia', 'laffogato', 100, null, true)], 1).plan;
     const onay = { at: 1, kim: 'Uzaktan (sahip@ornek.example)', iz: notsuz.iz, satir: 1, haric: [] };
     const p = (ikiz: Record<string, unknown>, rol = 'sahip') =>
       ({ ben: { eposta: 's@ornek.test', rol }, demo: false, kasa: { sonGorulme: simdi - 1000 }, bekleyen: [], durum: { v: KONTROL_SURUM, at: 1, acik: true, turler: [...KOMUT_TURLERI], anahtar: 'x', personel: [], roller: [], servisModu: 'masa', gun: null, ikiz } }) as unknown as Parameters<typeof ikizNedeni>[0];
@@ -165,7 +165,7 @@ describe('AsilPOS Uzaktan: Yerel ikizler kartında elle "Uygula"', () => {
   it('komut onay penceresinde sayılan notsuz kesin satırlarla gider; kasa doğrulaması aynı veriyi verir (imza tutar)', async () => {
     const { elleUygulamaVerisi } = await import('../src/pages/kontrol/yardimci');
     const plan = ikizPlani(
-      [u('y1', 'AMERICANO', null, 100), u('s1', 'Americano', 'laffogato', 100, null, true), { ...u('y2', 'LATTE', null, 100), kategori: 'Kahve' }, { ...u('s2', 'Latte', 'laffogato', 100, null, true), kategori: 'Sıcaklar' }],
+      [u('y1', 'AMERICANO', null, 100), u('s1', 'Americano', 'laffogato', 100, null, true), { ...u('y2', 'LATTE', null, 100), istasyon: 'Bar' }, { ...u('s2', 'Latte', 'laffogato', 100, null, true), istasyon: 'Mutfak' }],
       1,
     ).plan;
     const veri = elleUygulamaVerisi(plan);
@@ -208,13 +208,16 @@ describe('kasada kendiliğinden uygulama', () => {
     const P = schema.products;
     const kategoriler = db.select().from(schema.categories).all();
     // Marina gibi: siteli kopyalar gizli, aynı adlı yerel kopyalar satılıyor. Yerel kopya siteli ikizin kategorisinde,
-    // hazırlık yerinde ve KDV'sinde (dikkat notu yok); LATTE başka kategoride (dikkat notu), ÇAY başka fiyatta
+    // hazırlık yerinde ve KDV'sinde (dikkat notu yok); LATTE başka kategoride ve başka hazırlık yerinde (dikkat notu: sipariş
+    // fişi başka yere düşer; kategori yalnız bilgi), ÇAY başka fiyatta
+    const istasyonlar = db.select().from(schema.stations).all();
     const yerel = async (name: string, ikizAdi: string, ayni: boolean, price?: number) => {
       const s = adla(ikizAdi);
       db.update(P).set({ hidden: true }).where(eq(P.id, s.id)).run();
       const kat = ayni ? s.categoryId : kategoriler.find((k) => k.id !== s.categoryId)!.id;
       const { id } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { name, categoryId: kat, price: price ?? s.price, kdvRate: s.kdvRate });
-      db.update(P).set({ stationId: s.stationId, ...(ayni ? {} : { stationId: null }) }).where(eq(P.id, id)).run();
+      const siteninYeri = s.stationId ?? kategoriler.find((k) => k.id === s.categoryId)?.stationId ?? null;
+      db.update(P).set({ stationId: ayni ? s.stationId : istasyonlar.find((st) => st.id !== siteninYeri)!.id }).where(eq(P.id, id)).run();
       // Seçenek grupları da aynı (farklıysa satır dikkat notu taşır)
       const POG = schema.productOptionGroups;
       for (const g of db.select().from(POG).where(eq(POG.productId, s.id)).all()) db.insert(POG).values({ ...g, productId: id }).run();
