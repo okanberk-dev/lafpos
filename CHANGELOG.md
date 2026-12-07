@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.38.0 (7 Aralık 2026)
+
+- Müşteri ekranına görsel eklenebiliyor: Yönetim › Müşteri ekranı › Ekran görselleri'nden en çok 5 görsel (afiş,
+  kampanya, menü görseli). Ekran boştayken karşılama yerine eklenen görsel tam ekran görünür, birden çoksa 10 saniyede bir
+  döner; adisyon açılınca sipariş ve tutar, ödemeden sonra teşekkür her zamanki gibi. "Asil Pos · asilpos.com" yazısı artık
+  her görünümde sağ alt köşede soluk bir yazı filigranı.
+
 ## 0.37.0 (7 Aralık 2026)
 
 - Menüyü Asil yönetim panelinden alan kasada ürün kartlarındaki fotoğraf da panelden gelir: laffogato.net'teki ürünün

@@ -78,6 +78,9 @@ export function createApp() {
 
   app.use('/api/*', async (c, next) => {
     await next();
+    // Müşteri ekranının görseli değişmez (adresi baytlarının özeti): kendi kalıcı önbellek başlığı kalır. /api altında
+    // durur çünkü tarayıcı demosunda yalnız /api istekleri sunucuya gider
+    if (c.req.path.startsWith('/api/public/display-image/') && c.res.status === 200) return;
     c.header('cache-control', 'no-store');
   });
   app.use('/api/*', authMiddleware);

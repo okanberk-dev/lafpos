@@ -26,14 +26,14 @@ export async function startApp(extraEnv: Record<string, string> = {}, opts: { br
   const app = createApp();
   const tokens: Record<string, string> = {};
 
-  async function call<T = unknown>(who: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: T }> {
+  async function call<T = unknown>(who: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: T; headers: Headers }> {
     const res = await app.request(`/api${path}`, {
       method,
       headers: { 'content-type': 'application/json', ...(tokens[who] ? { authorization: `Bearer ${tokens[who]}` } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    return { status: res.status, json: (text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text) as T };
+    return { status: res.status, json: (text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text) as T, headers: res.headers };
   }
 
   async function ok<T = unknown>(who: string, method: string, path: string, body?: unknown): Promise<T> {

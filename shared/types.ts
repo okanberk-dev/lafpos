@@ -319,6 +319,11 @@ export interface CustomerDisplaySettings {
 /** `GET /api/public/display-config`: müşteri ekranının ayarları ve işletme adı */
 export interface DisplayConfigDTO extends CustomerDisplaySettings {
   businessName: string;
+  /**
+   * Boştayken karşılama yerine sırayla gösterilen görsellerin kimlikleri (shared/musteri-gorselleri.ts; Yönetim › Müşteri
+   * ekranı). Boşsa karşılama; eski sunucu göndermez
+   */
+  images?: string[];
 }
 
 export interface BootstrapDTO {

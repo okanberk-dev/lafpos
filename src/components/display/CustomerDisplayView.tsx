@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { tl } from '@shared/money';
+import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
 import { LafMark } from '@/components/LafMark';
@@ -131,12 +132,15 @@ export function CustomerDisplayView({
   config,
   businessName,
   now,
+  images = [],
   className,
 }: {
   state: DisplayStateDTO;
   config: CustomerDisplaySettings;
   businessName: string;
   now: number;
+  /** Boştayken karşılama yerine sırayla gösterilen görsellerin adresleri (Yönetim › Müşteri ekranı › Ekran görselleri) */
+  images?: readonly string[];
   className?: string;
 }) {
   const messages = config.messages.filter((m) => m.trim());
@@ -294,6 +298,8 @@ export function CustomerDisplayView({
             )}
           </section>
         </div>
+      ) : state.kind === 'idle' && images.length > 0 ? (
+        <ImageScreen images={images} />
       ) : (
         <div className="relative flex h-full flex-col">
           <div className="flex items-center justify-between gap-4 px-6 pt-5 @3xl:px-10 @3xl:pt-8 [@container(height<36rem)]:px-6! [@container(height<36rem)]:pt-3!">
@@ -355,11 +361,35 @@ export function CustomerDisplayView({
         </div>
       )}
       {/* Asil Pos imzası (sahibin isteği, 29 Kas 2026: "köşede asilpos ve asilpos.com yazsın, göze batmayan ama müşterinin
-          görebileceği gibi"): her temada ve her görünümde, kabın alt payında küçük işaret ve soluk yazı. Ayar değildir:
-          Yönetim › Müşteri ekranı'nda seçeneği yok, kapatılamaz */}
-      <p className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center text-[11px] leading-3 text-[var(--d-mute)] @3xl:bottom-1 @3xl:text-[13px] @3xl:leading-4 @6xl:text-sm">
-        <AsilPosImza />
+          görebileceği gibi"; 7 Ara 2026: "sağ altta Asil Pos yazsın, yazı filigranı olsun"): her temada ve her görünümde
+          sağ alt köşede, kabın alt payında soluk yazı filigranı (işaretsiz). Görselin üstünde açık yazı, hafif gölgeli.
+          Ayar değildir: Yönetim › Müşteri ekranı'nda seçeneği yok, kapatılamaz */}
+      <p
+        data-filigran=""
+        className={cn(
+          'pointer-events-none absolute bottom-0 right-3 text-[11px] leading-3 opacity-70 @3xl:bottom-1 @3xl:right-5 @3xl:text-[13px] @3xl:leading-4 @6xl:text-sm [@container(height<36rem)]:bottom-0!',
+          state.kind === 'idle' && images.length > 0 ? 'text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]' : 'text-[var(--d-mute)]',
+        )}
+      >
+        <AsilPosImza isaretsiz />
       </p>
+    </div>
+  );
+}
+
+/**
+ * Boştaki görsel ekranı (sahibin isteği, 7 Ara 2026: "biz hangi ekranı eklersek o gözüksün"): eklenen görsel kabı
+ * kesilmeden doldurur (`object-contain`); arta kalan kenarı aynı görselin bulanık ve koyulaşmış büyüğü doldurur (dikey
+ * afiş yatay ekranda da boş şerit bırakmaz). Birden çok görsel 10 sn'de bir belirerek döner; aynı anda tek görsel
+ * çizilir (kasa bilgisayarının ekran kartı yorulmasın)
+ */
+function ImageScreen({ images }: { images: readonly string[] }) {
+  const i = useRotation(images.length, MUSTERI_GORSEL_DONME_MS);
+  const src = images[i] ?? images[0]!;
+  return (
+    <div key={src} data-gorsel-ekrani="" className="animate-fade absolute inset-0 bg-black">
+      <img src={src} alt="" aria-hidden="true" draggable={false} className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
+      <img src={src} alt="" draggable={false} className="absolute inset-0 size-full object-contain" />
     </div>
   );
 }

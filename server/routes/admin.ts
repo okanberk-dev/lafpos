@@ -6,6 +6,9 @@ import { cloudBackupState, listCloudBackups, restartForRestore, stageRestore, un
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { MUSTERI_GORSEL_MAX, MUSTERI_GORSEL_METIN } from '@shared/musteri-gorselleri';
+import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
@@ -1284,6 +1287,24 @@ function sameSetting(a: unknown, b: unknown): boolean {
  * izin verir; personel ve PIN değiştirir)
  */
 const PATRON_SETTINGS = ['branchId', 'zNoStart', 'autoDayEnd', 'demoMode', 'remoteControl'] as const;
+
+/**
+ * Yönetim › Müşteri ekranı › Ekran görselleri (shared/musteri-gorselleri.ts): sıralı liste bütün olarak gelir; öğe var
+ * olan görselin kimliği ya da yeni görselin base64'ü (tarayıcıda küçültülmüş). Ayar yetkisi; denetim kaydına sayı düşer.
+ * Ekran yeni listeyi yarım dakika içinde alır
+ */
+adminRoutes.put(
+  '/display-images',
+  bodyLimit({ maxSize: 10 * 1024 * 1024, onError: (c) => c.json({ error: MUSTERI_GORSEL_METIN.buyuk, code: 'too_large' }, 413) }),
+  async (c) => {
+    const user = c.get('user');
+    requirePermission(user, 'ayar.yonet');
+    const input = await body(c, z.object({ gorseller: z.array(z.string().min(1).max(3_000_000)).max(MUSTERI_GORSEL_MAX) }));
+    const ids = musteriGorselleriniYaz(input.gorseller);
+    changed('settings', 'display_images', user.id, { action: 'settings.display_images', message: `${user.name} müşteri ekranının görsellerini değiştirdi (${ids.length} görsel)` });
+    return c.json({ images: ids });
+  },
+);
 
 adminRoutes.put('/settings', async (c) => {
   const user = c.get('user');

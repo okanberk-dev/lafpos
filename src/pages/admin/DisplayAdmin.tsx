@@ -1,17 +1,19 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayStateDTO } from '@shared/types';
+import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
+import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
 import { Badge, Card, CODE, PageHeader, Segmented, SetupNotes } from '@/components/admin/ui';
 import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/CustomerDisplayView';
 import { QrCode } from '@/components/QrCode';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
-import { errorMessage, put } from '@/lib/api';
+import { errorMessage, get, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { appUrl } from '@/lib/demo';
 import { useTick } from '@/lib/hooks';
+import { GorselHatasi, musteriGorseliHazirla, useMusteriGorselListesi } from '@/lib/musteriGorselleri';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 
@@ -68,6 +70,112 @@ function ScaledScreen({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Ekran görselleri (sahibin isteği, 7 Ara 2026; shared/musteri-gorselleri.ts): eklenen görsel boştaki ekranda karşılama
+ * yerine tam ekran görünür, birden çoksa 10 sn'de bir döner. Ekleme ve kaldırma hemen kaydedilir (Kaydet'i beklemez):
+ * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos yazısı görselin üstünde kalır
+ */
+function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thumbs: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Sunucuya giden liste kayıtlı kimliklerden kurulur, inen küçük resimlerden değil: liste yüklenmeden ya da bir küçük
+  // resim inmeden yapılan ekleme/kaldırma kayıtlı görseli sessizce silmesin (bağımsız inceleme, #304)
+  const saved = ids ?? [];
+  const loading = ids === undefined;
+  const full = saved.length >= MUSTERI_GORSEL_MAX;
+  const write = async (list: string[], done: string) => {
+    setBusy(true);
+    try {
+      await put('/admin/display-images', { gorseller: list });
+      await onChange();
+      toast.ok(done);
+    } catch (e) {
+      toast.err(e instanceof GorselHatasi ? e.message : errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    if (loading) return;
+    const room = MUSTERI_GORSEL_MAX - saved.length;
+    const picked = Array.from(files).slice(0, room);
+    setBusy(true);
+    let prepared: string[];
+    try {
+      prepared = await Promise.all(picked.map((f) => musteriGorseliHazirla(f)));
+    } catch (e) {
+      setBusy(false);
+      toast.err(e instanceof GorselHatasi ? e.message : errorMessage(e));
+      return;
+    }
+    if (files.length > room) toast.err(`En çok ${MUSTERI_GORSEL_MAX} görsel: ilk ${room} tanesi eklendi`);
+    await write([...saved, ...prepared], 'Görsel eklendi; ekran yarım dakika içinde gösterir');
+  };
+  return (
+    <Card
+      title="Ekran görselleri"
+      subtitle="Ekran boştayken karşılama yerine eklediğiniz görsel tam ekran görünür; birden çoksa 10 saniyede bir döner. Sağ altta Asil Pos yazısı kalır"
+      actions={
+        <Badge>
+          <span className="tabular-nums">
+            {saved.length} / {MUSTERI_GORSEL_MAX}
+          </span>
+          <span className="sr-only"> görsel</span>
+        </Badge>
+      }
+    >
+      {saved.length > 0 && (
+        <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {saved.map((id, i) => {
+            const url = thumbs.find((t) => t.id === id)?.url;
+            return (
+              <li key={id} className="relative overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-black">
+                {url ? (
+                  <img src={url} alt={`Görsel ${i + 1}`} className="aspect-video w-full object-contain" draggable={false} />
+                ) : (
+                  <div role="img" aria-label={`Görsel ${i + 1} yükleniyor`} className="aspect-video w-full animate-pulse bg-[var(--admin-surface-2)]" />
+                )}
+                <span aria-hidden="true" className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)]">
+                  {i + 1}
+                </span>
+                <span className="absolute right-1 top-1">
+                  <IconButton
+                    label={`Görsel ${i + 1}'i kaldır`}
+                    size="sm"
+                    disabled={busy}
+                    className="bg-[var(--admin-surface)]"
+                    onClick={() => void write(saved.filter((x) => x !== id), 'Görsel kaldırıldı')}
+                  >
+                    <X className="size-4" />
+                  </IconButton>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          void add(e.currentTarget.files);
+          e.currentTarget.value = '';
+        }}
+      />
+      <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full || loading} onClick={() => input.current?.click()}>
+        {full ? `En çok ${MUSTERI_GORSEL_MAX} görsel` : 'Görsel ekle'}
+      </Button>
+      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar</p>
+    </Card>
+  );
+}
+
+/**
  * Yönetim › Müşteri ekranı: iki ekranlı kasanın müşteriye dönük ekranı. Tema, karşılama ve teşekkür metni, dönen
  * duyurular, karekod ve saat; sağda gerçek ekranın canlı önizlemesi (karşılama, sipariş, teşekkür). Kayıt bütün
  * ayarı yazar, ekran yarım dakika içinde yeni görünüme geçer.
@@ -82,6 +190,9 @@ export default function DisplayAdmin() {
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
   const now = useTick(30_000);
+  // Ekran görselleri ekranın okuduğu ayardan (kimlikler); görsel bir kez iner
+  const displayConfig = useQuery({ queryKey: ['display-config'], queryFn: () => get<DisplayConfigDTO>('/public/display-config') });
+  const images = useMusteriGorselListesi(displayConfig.data?.images);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useUnsavedGuard(dirty);
   // Başka bir cihaz kaydederse (canlı ayar olayı) ve burada değişiklik yoksa taslak yenilenir
@@ -155,7 +266,7 @@ export default function DisplayAdmin() {
     <>
       <PageHeader
         title="Müşteri ekranı"
-        description="İki ekranlı kasada müşteriye dönük ekran: görünüm, karşılama ve teşekkür metni, duyurular ve karekod"
+        description="İki ekranlı kasada müşteriye dönük ekran: görünüm, görseller, karşılama ve teşekkür metni, duyurular ve karekod"
         actions={
           <>
             <a href={screenUrl} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'md')}>
@@ -187,7 +298,7 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} />
+              <CustomerDisplayView state={SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} />
             </ScaledScreen>
           </Card>
         </div>
@@ -246,6 +357,8 @@ export default function DisplayAdmin() {
               <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label="Seçenekleri göster" hint="Siparişte süt, şurup gibi seçimler satırın altında" />
             </div>
           </Card>
+
+          <ImagesCard ids={displayConfig.data?.images} thumbs={images} onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })} />
 
           <Card title="Metinler" subtitle="Boş başlık varsayılana döner">
             <div className="space-y-4">
