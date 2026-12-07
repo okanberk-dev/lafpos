@@ -1140,13 +1140,16 @@ if ($Ac) {
   } finally {
     Stop-Splash $splash
   }
-  # Kasa penceresinden sonra (28 Kas 2026): bekci, musteri ekrani, yazicilar. Musteri ekrani yeni acildiysa kasa penceresi
-  # yeniden one gelir (klavye ve barkod okuyucu kasaya yazsin)
+  # Kasa penceresinden sonra (28 Kas 2026): bekci, musteri ekrani, yazicilar. Musteri ekrani yeni acildiysa ya da kasa
+  # penceresini bu kisayol actiysa kasa penceresi yeniden one gelir (klavye ve barkod okuyucu kasaya yazsin). Bekci 11'den
+  # beri musteri ekranini kasa penceresinden once de acabilir (oturum acilisinda iki kisayol birlikte): o zaman buradaki
+  # acis yeni degildir ama musteri ekrani one gecmis olabilir (bagimsiz inceleme, 7 Ara 2026)
   $psSurecleri = $null
   try { $psSurecleri = @(Get-PowerShellSurecleri) } catch { Write-Hata 'powershell surecleri' $_ }
   if (-not $bekciBakildi) { Start-WatcherIfNeeded $psSurecleri; Add-Adim 'bekci' }
   if ($hazir) {
-    if ((Start-CustomerDisplay $displayBase) -and $kasa) { Show-KasaWindow $kasa }
+    $yeniMusteri = [bool](Start-CustomerDisplay $displayBase)
+    if ($kasa -and ($yeniMusteri -or -not $acik)) { Show-KasaWindow $kasa }
     Add-Adim 'musteri ekrani'
     Send-Printers $displayBase
     Add-Adim 'yazicilar'

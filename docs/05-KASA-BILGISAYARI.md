@@ -463,8 +463,10 @@ açıksa yeniden açmaz. Kasa penceresi (Windows'ta, sunucunun çalıştığı b
 adisyon açıkken kalemler ve tutar, ödemeden sonra teşekkür. İkinci ekranda Windows masaüstü görünüyorsa: ekranın
 Windows'ta "Genişlet" modunda olduğuna bakın (Win + P › Genişlet) ve kasa kısayolunu kapatıp yeniden açın. Görünüm,
 metinler ve boştayken gösterilen görseller (en çok 5, 10 sn'de bir döner; `shared/musteri-gorselleri.ts`) Yönetim ›
-Müşteri ekranı'ndan. Müşteri ekranı yalnız kasa penceresi açıkken açık kalır: kasa kapalıyken ikinci ekranda masaüstü ve
-duvar kâğıdı (§10, Kasa bilgisayarı modu) görünür.
+Müşteri ekranı'ndan. Müşteri ekranı kasa penceresi kapalıyken de açık kalır (bekçi sürümü 11, 7 Aralık 2026; §3 "Müşteri ekranı hep
+açık"): ikinci ekranda masaüstü ve duvar kâğıdı (§10, Kasa bilgisayarı modu) yalnız müşteri ekranı henüz açılmamışken
+görünür (sunucu kalkmadan ya da bekçi çalışmıyorken). Kasa penceresi adisyon ekrandayken kapatılırsa adisyon görüntüsü
+yenilenmez; ekran 90 sn sonra karşılamaya döner (`DISPLAY_ORDER_STALE_MS`, kalemler ve tutar müşteriye süresiz kalmaz).
 
 Tarayıcı sayfayı çevirmeyi önermez: `index.html` sayfayı çevrilmez diye işaretler (`translate="no"` ve
 `<meta name="google" content="notranslate">`). Pencere `--disable-features=Translate` ile açılsa da tarayıcının dili

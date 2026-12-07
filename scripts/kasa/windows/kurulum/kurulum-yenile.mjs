@@ -64,7 +64,8 @@ export const MENU = { yeni: 'AsilPOS', eski: 'LafPOS' }; // eski-ad
  * (duvar kâğıdı, ekran koruyucu, başlangıç gecikmesi, bildirimler, dokunmatik klavye; kasa-bilgisayari.ps1). 9 (28 Kas
  * 2026): kasa açıkken Windows'a eklenen ya da kaldırılan yazıcıyı yarım dakika içinde yeniden bildirir ("Kurulumu yap"
  * görsün). 10 (30 Kasım 2026): "Uyarı sesleri yalnız bu bilgisayarın hoparlöründen" seçildiyse Windows'un varsayılan ses
- * çıkışını dakikada bir denetletir (kasa-bilgisayari.ps1 -Denetle, ayrı süreçte)
+ * çıkışını dakikada bir denetletir (kasa-bilgisayari.ps1 -Denetle, ayrı süreçte). 11 (7 Aralık 2026, sahibin isteği: iki
+ * şubenin müşteri ekranı "bir olsun"): müşteri ekranı kasa penceresine bağlı değil, kasa kapalıyken de açık kalır
  */
 export const WATCHER_VERSION = 11;
 /** Kurulumların isteğe bağlı kısayol grupları: masaüstündeki kasa ve oturum açılınca kasa (bekçisiyle) */
@@ -117,7 +118,7 @@ export function shortcutSpec(installDir, systemRoot = 'C:\\Windows') {
       hedef: ps,
       dosya: j(installDir, launcher),
       arguman: psFile(launcher, ` -Bekci -BekciSurum ${WATCHER_VERSION}`),
-      aciklama: 'Kasa kısayolunun istediği pencereyi sunucu gelince açar; müşteri ekranını kasa açıkken tutar',
+      aciklama: 'Kasa kısayolunun istediği pencereyi sunucu gelince açar; müşteri ekranını açık tutar',
       pencere: 7,
     },
   ];

@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.39.0 (7 Aralık 2026)
+
+- Müşteri ekranı artık kasa penceresine bağlı değil: kasa programı kapatılsa da ikinci ekranda karşılama ya da eklenen
+  görsel kalır, müşteri Windows masaüstünü görmez. Kasa penceresini kapatmak yine yalnız kasayı kapatır; "AsilPOS Kasa"
+  kısayoluyla yeniden açılır. İki şubenin müşteri ekranı artık aynı görünür. Kasa penceresi bir adisyon ekrandayken
+  kapatılırsa müşteri ekranı bir buçuk dakika içinde karşılamaya döner (son adisyonun tutarı ekranda kalmaz).
+
 ## 0.38.0 (7 Aralık 2026)
 
 - Müşteri ekranına görsel eklenebiliyor: Yönetim › Müşteri ekranı › Ekran görselleri'nden en çok 5 görsel (afiş,

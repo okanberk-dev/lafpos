@@ -115,7 +115,8 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
       '$kasa = Wait-KasaPenceresi 5',
       'Stop-Splash $splash',
       'if (-not $bekciBakildi) { Start-WatcherIfNeeded $psSurecleri',
-      'if ((Start-CustomerDisplay $displayBase) -and $kasa) { Show-KasaWindow $kasa }',
+      '$yeniMusteri = [bool](Start-CustomerDisplay $displayBase)',
+      'if ($kasa -and ($yeniMusteri -or -not $acik)) { Show-KasaWindow $kasa }',
       'Send-Printers $displayBase',
       'Stop-TemporaryDisplayWatcher $psSurecleri',
       'Remove-UserPrepShortcut',
@@ -135,7 +136,7 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     expect(soguk).toContain('$bekciBakildi = $true');
     // Sunucu 90 sn'de gelmezse pencere açılmaz (bekçi isteği yerine getirir), müşteri ekranı ve yazıcılar da beklenmez
     expect(ac).toContain('if ($hazir) {\n        if (Open-KasaWindow $false $true) { Clear-KasaAcIstegi }');
-    expect(between(ac, '# Kasa penceresinden sonra', 'Stop-TemporaryDisplayWatcher')).toMatch(/if \(\$hazir\) \{\n\s+if \(\(Start-CustomerDisplay/);
+    expect(between(ac, '# Kasa penceresinden sonra', 'Stop-TemporaryDisplayWatcher')).toMatch(/if \(\$hazir\) \{\n\s+\$yeniMusteri = \[bool\]\(Start-CustomerDisplay/);
     // Yazıcı adımı işlev oldu: içinde script'i bitiren exit yok
     expect(between(ps1, 'function Send-Printers', '# Sunucu IPv4 dinler')).not.toMatch(/\bexit\b/);
   });
@@ -834,8 +835,10 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
     }
     // Kurulum dosyasında seçenek sayfası yok (28 Kasım 2026): açıklama metni de yok
     expect(metinler.nsi).not.toContain('MUI_DESCRIPTION_TEXT');
-    expect(metinler.benioku).toContain('Kapatınca kapanır (müşteri ekranı da), kendiliğinden yeniden açılmaz');
-    expect(metinler.readme).toContain('kapatınca kapanır (müşteri ekranı da)');
+    // Müşteri ekranı kasa penceresiyle kapanmaz (bekçi 11, sahibin isteği 7 Ara 2026)
+    expect(metinler.benioku).toContain('Kapatınca kapanır, kendiliğinden yeniden açılmaz; yeniden açmak için AsilPOS Kasa. Müşteri ekranı açık kalır');
+    expect(metinler.readme).toContain('kapatınca kapanır (müşteri ekranı açık kalır)');
+    for (const t of [metinler.benioku, metinler.readme, metinler.kasa]) expect(t).not.toContain('müşteri ekranı da');
     expect(metinler.ag).toContain('Kasa penceresi kapatılınca kapanır, kendiliğinden yeniden açılmaz');
     expect(metinler.ag).not.toContain('Süre bitince kendiliğinden açılır');
     // Güncelleme denetimi guncelle.mjs'teki aralık (3 dk); "yarım saat" yazmaz
