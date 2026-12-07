@@ -17,6 +17,12 @@ const CLOUD = 'https://modpos-uzak.test';
 const LADMIN = 'https://ladmin.test';
 const SECRET = 'u'.repeat(40);
 const SYNC = 's'.repeat(40);
+/**
+ * Sabit saat (22 Kasım 2026 Pazar 14:00; tablonun günleri §6'daki gibi 13-21 Kasım). Kıyas dönemi bugünün tarihine
+ * bağlı: ayın 7'sinde "son 7 gün" ayın 1'inden başlar ve `comparison` onu önceki ayın aynı günleriyle kıyaslar, geçen
+ * haftayla değil; gerçek saatle test o gün düşerdi.
+ */
+const NOW = new Date('2026-11-22T14:00:00+03:00');
 const PASSWORD = 'modpos-kasa-parola-1';
 const store = new Map<string, string>();
 const ladminCalls: { path: string; query: string; signed: boolean }[] = [];
@@ -68,6 +74,8 @@ function ladminBody(over: Record<string, unknown> = {}) {
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   h = await startApp();
   const { env } = await import('../server/env');
   Object.assign(env, { cloudUrl: CLOUD, cloudSecret: SECRET, merkezUrl: '', lafmaliyetUrl: '', lafmaliyetToken: SYNC });
@@ -102,6 +110,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   h.cleanup();
 });
 beforeEach(() => {
