@@ -72,6 +72,8 @@ export interface SahteMenuPaneli {
   yanitSubesi: string | null;
   /** Yanıtın `version` alanı */
   version: unknown;
+  /** Yanıtın `imageBase`'i (panel 0.61.0: sitenin kökü); null: eski panel, görsel duyurulmaz */
+  imageBase: unknown;
   /** Bağlantı yanıtında `menu` alanı var mı (false: eski panel) */
   menuAlani: boolean;
   /** Menü ucu var mı (false: eski panel, JSON'suz 404) */
@@ -119,6 +121,7 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
     nextPriceAt: null,
     yanitSubesi: null,
     version: 1,
+    imageBase: null,
     menuAlani: true,
     menuUcu: true,
     zorla: null,
@@ -194,7 +197,7 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
         nextPriceAt: p.nextPriceAt,
         complete,
         ...(complete ? {} : { nextAfter: String((liste[liste.length - 1] as { id?: unknown } | undefined)?.id ?? '') }),
-        imageBase: null,
+        imageBase: p.imageBase,
         categories: p.kaynak === 'site' ? [] : p.categories,
         items: liste,
       },

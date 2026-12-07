@@ -300,7 +300,15 @@ export interface PanelKalemi {
   sort: number;
   siteMenuId: string | null;
   service: boolean;
+  /**
+   * Ürün kartının görseli (https, yanıtın `imageBase` kökünde) ya da null. `undefined`: panel görsel duyurmadı
+   * (`imageBase` yok; 0.61.0'dan eski panel): kasadaki görsele dokunulmaz
+   */
+  image?: string | null;
 }
+
+/** Görsel adresinin en uzun hâli (Yönetim'in ve Uzaktan'ın `image` alanıyla aynı) */
+const GORSEL_UST = 300;
 
 export interface AtlananKalem {
   id: string | null;
@@ -343,7 +351,41 @@ function kategoriOku(raw: unknown): PanelKategorisi | null {
  * Bilinmeyen alanlar okunmaz. `siteMenuId` alanı zorunludur (boşsa `null`): alan hiç yoksa kalemin siteye bağlı olup
  * olmadığı bilinemez, siteden gelen bir ürünün ikizi açılabilirdi
  */
-function kalemOku(raw: unknown, categories: Map<string, PanelKategorisi>, seen: Set<string>): { ok: true; item: PanelKalemi } | { ok: false; id: string | null; ad: string | null; neden: string } {
+/**
+ * Yanıtın `imageBase`'i: görsellerin kabul edilen kökü (`https://laffogato.net/`). Yalnız https, kullanıcı adı ve sorgu
+ * olmadan, `/` ile biten kök; değilse null (görseller okunmaz, kasadakine dokunulmaz)
+ */
+export function gorselKokuOku(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 200 || !v.endsWith('/')) return null;
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return null;
+    return u.href === v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Kalemin görseli: `imageBase` yoksa `undefined` (okunmaz); varsa kökte bir https adresi ya da null. Bozuk ya da kök
+ * dışındaki adres kalemi atlatmaz, görselsiz sayılır (küçük kopya zaten yalnız sitenin adresinden iner: media.ts)
+ */
+function gorselOku(v: unknown, kok: string | null): string | null | undefined {
+  if (kok === null) return undefined;
+  if (typeof v !== 'string' || v.length > GORSEL_UST || !v.startsWith(kok)) return null;
+  try {
+    return new URL(v).href === v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function kalemOku(
+  raw: unknown,
+  categories: Map<string, PanelKategorisi>,
+  seen: Set<string>,
+  gorselKoku: string | null = null,
+): { ok: true; item: PanelKalemi } | { ok: false; id: string | null; ad: string | null; neden: string } {
   const o = nesne(raw);
   if (!o) return { ok: false, id: null, ad: null, neden: 'kalem okunamadı' };
   const id = typeof o.id === 'string' && KALEM_KIMLIGI.test(o.id) ? o.id : null;
@@ -377,6 +419,7 @@ function kalemOku(raw: unknown, categories: Map<string, PanelKategorisi>, seen: 
       sort: tamSayi(o.sort) ? o.sort : 0,
       siteMenuId,
       service: o.service === true,
+      ...(gorselKoku !== null ? { image: gorselOku(o.image, gorselKoku) } : {}),
     },
   };
 }
@@ -387,7 +430,8 @@ const isoAn = (v: unknown): string | null => (typeof v === 'string' && Number.is
  * Menü ucunun 200 yanıtı (panel `src/server/asilpos/menu.ts` › `servePosMenu`): `{ version: 1, now, sube, kaynak,
  * isaret, nextPriceAt, complete, nextAfter?, imageBase, categories, items }`. Zarf tanınmıyorsa (sürüm, şube, kip,
  * işaret, listeler) hiçbir şey uygulanmaz; kalemler tek tek doğrulanır, bozuk kalem atlanır, kalanlar uygulanır.
- * Görsel (`image`, `imageBase`) bu sürümde okunmaz
+ * Görsel (`image`) yalnız `imageBase` doluyken ve o kökte okunur (panel 0.61.0); `imageBase` yoksa görsel okunmaz,
+ * kasadaki görsele dokunulmaz
  */
 export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: PanelMenuListesi } | { ok: false; hata: string } {
   const o = nesne(json);
@@ -408,8 +452,9 @@ export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: Pa
   const items: PanelKalemi[] = [];
   const atlanan: AtlananKalem[] = [];
   let kimliksiz = 0;
+  const gorselKoku = gorselKokuOku(o.imageBase);
   for (const raw of o.items) {
-    const r = kalemOku(raw, categories, seen);
+    const r = kalemOku(raw, categories, seen, gorselKoku);
     if (r.ok) {
       seen.add(r.item.id);
       items.push(r.item);
@@ -474,7 +519,8 @@ const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
  * Kimliği o sırada başka bir ürün taşıyorsa (site eşitlemesi daha önce açmış) panel ürünü yerini ona bırakır: menüden
  * kaldırılmış sayılır. Ürünler adla birleştirilmez: aynı adda iki ayrı kalem iki ayrı üründür.
  *
- * Yalnız değişen satır yazılır (ad, kategori, fiyat, L, KDV, hizmet, site kimliği, `ext_rev`, menüde mi). `onMenu: false`
+ * Yalnız değişen satır yazılır (ad, kategori, fiyat, L, KDV, hizmet, site kimliği, görsel, `ext_rev`, menüde mi). Görsel
+ * yalnız panel duyurduysa (`imageBase`) yazılır; yoksa kasadaki görsel olduğu gibi kalır. `onMenu: false`
  * `ext_removed_at` yazar, `true` boşaltır; `active` (Tükendi), `hidden` ve öteki kasa alanları değişmez. Listede hiç
  * olmayan ürün yalnız tam listede ve art arda iki çekimde yoksa kaldırılır; satır silinmez.
  *
@@ -602,6 +648,7 @@ export function applyPanelMenu(
           extRev: i.rev,
           // `karma`da buraya yalnız siteye bağlı olmayan kalem gelir; `panel`de bağlı kalem site kimliğiyle açılır
           siteMenuId: i.siteMenuId,
+          image: i.image ?? null,
           syncedAt: now,
           createdAt: now,
           updatedAt: now,
@@ -642,10 +689,25 @@ export function applyPanelMenu(
     if (p.categoryId !== categoryId) kayit('kategori', `${adOf(p.categoryId)} → ${adOf(categoryId)}`);
     if (p.extRemovedAt == null && extRemovedAt != null) kayit('kaldirildi', 'Şubenin menüsünden kaldırıldı');
     if (p.extRemovedAt != null && extRemovedAt == null) kayit('geri', 'Yeniden şubenin menüsünde');
-    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev;
+    // Görsel sessiz yazılır (değişiklik listesine girmez): panel görseli duyurmadıysa (`undefined`) kasadakine dokunulmaz
+    const gorselDegisti = i.image !== undefined && (p.image ?? null) !== i.image;
+    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti;
     if (!degisen.length && !sessiz) continue;
     t.update(P)
-      .set({ categoryId, name: i.name, price: i.priceMinor, priceL, kdvRate: i.kdv, isService: i.service, siteMenuId: i.siteMenuId, extRev: i.rev, extRemovedAt, syncedAt: now, updatedAt: now })
+      .set({
+        categoryId,
+        name: i.name,
+        price: i.priceMinor,
+        priceL,
+        kdvRate: i.kdv,
+        isService: i.service,
+        siteMenuId: i.siteMenuId,
+        ...(i.image !== undefined ? { image: i.image } : {}),
+        extRev: i.rev,
+        extRemovedAt,
+        syncedAt: now,
+        updatedAt: now,
+      })
       .where(eq(P.id, p.id))
       .run();
     if (p.siteMenuId && p.siteMenuId !== i.siteMenuId) siteSahibi.delete(p.siteMenuId);
