@@ -9,8 +9,8 @@
 #            ve markali"): tam ekran markali acilis penceresi, sunucu (en cok 90 sn), KASA PENCERESI (acilis penceresi
 #            kapanir), musteri ekrani, yazicilar. Yazici sorgusu 15 sn'ye kadar surebilir: pencereyi bekletmez. Sunucu 90
 #            sn'de acilmazsa pencere acilmaz: bekci sunucu gelince acar (hata sayfasi kalmaz).
-#   -Bekci   Arka plan bekcisi: kisayolun istedigi kasa penceresini sunucu gelince acar, musteri ekranini kasa penceresi
-#            aciktayken acik tutar (tek bekci); kasa acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ, musteri ekranini da kapatir
+#   -Bekci   Arka plan bekcisi: kisayolun istedigi kasa penceresini sunucu gelince acar, musteri ekranini sunucu calistikca
+#            acik tutar (tek bekci; 7 Ara 2026'dan beri kasa penceresi kapaliyken de); kasa acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir. Kullanici kasa penceresini kapatirsa yeniden ACMAZ
 #            (sahibin istegi, 28 Kas 2026: kapatinca kapansin, ben acinca acilsin). Pencere COKERSE (tarayici sureci hatayla
 #            ya da zorla biterse) yeniden acar (28 Kas 2026; Get-KasaKapanis). Diskteki betik degisirse (otomatik guncelleme)
 #            yenisiyle yeniden baslar: yeni surum oturum kapanmayi beklemez. Kasa bilgisayari modunun kullanici bolumunu
@@ -271,8 +271,10 @@ function Stop-TemporaryDisplayWatcher($surecler = $null) {
 # 7 (28 Kas 2026): coken kasa penceresini yeniden acar (kullanicinin kapattigini acmaz), kararlarini gunluge yazar;
 # 8 (28 Kas 2026): kasa bilgisayari modunun kullanici bolumunu uygular (Sync-BilgisayarModu); 9 (28 Kas 2026): kasa
 # acikken Windows'a eklenen ya da kaldirilan yaziciyi yeniden bildirir (Get-YaziciImzasi; Yonetim > Yazarkasa POS > Kurulumu yap);
-# 10 (30 Kas 2026): uyari sesleri hoparlorde secildiyse ses cikisini dakikada bir denetletir (Invoke-HoparlorDenetimi)
-$BekciSurumu = 10
+# 10 (30 Kas 2026): uyari sesleri hoparlorde secildiyse ses cikisini dakikada bir denetletir (Invoke-HoparlorDenetimi);
+# 11 (7 Ara 2026, sahibin istegi: iki subenin musteri ekrani "bir olsun"): musteri ekrani kasa penceresine bagli degil,
+# sunucu calisip ikinci ekran takiliyken hep acik (kasa kapaliyken musteriye masaustu gorunmez)
+$BekciSurumu = 11
 $BekciKisayolu = 'AsilPOS Kasa Bekcisi.lnk'
 $EskiAd = 'LafPOS' # eski-ad: ad degisikliginden onceki kisayol ve menu adi
 $EskiBekciKisayolu = $EskiAd + ' Kasa Bekcisi.lnk'
@@ -364,12 +366,6 @@ function Test-KasaAcIstegi {
   }
 }
 
-# Musteri ekranini kapatir (kasa penceresi kullanici tarafindan kapatilinca: uygulama butunuyle kapansin)
-function Stop-CustomerDisplay {
-  try {
-    Get-CimInstance -ClassName Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*chrome-musteri*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  } catch { Write-Hata 'musteri ekranini kapatma' $_ }
-}
 
 # Acilis penceresi (kasa kisayolu, -Ac; 28 Kas 2026, sahibin istegi: "estetiklestir"): tam ekran, gece degradesi
 # (DESIGN.md kasa bilgisayarinin gecesi #14181B > #0D1012 > #050607), ortada AsilPOS simgesi (asilpos.ico), "AsilPOS aciliyor" ve alt
@@ -702,7 +698,7 @@ function Start-WatcherIfNeeded($surecler = $null) {
       $k.WorkingDirectory = $KurulumKlasoru
       $k.IconLocation = (Join-Path $KurulumKlasoru 'asilpos.ico') + ',0'
       $k.WindowStyle = 7
-      $k.Description = 'Kasa kisayolunun istedigi pencereyi sunucu gelince acar; musteri ekranini kasa acikken tutar'
+      $k.Description = 'Kasa kisayolunun istedigi pencereyi sunucu gelince acar; musteri ekranini acik tutar'
       $k.Save()
     }
   } catch { Write-Hata 'bekci' $_ }
@@ -963,8 +959,8 @@ if ($KasaAc) {
 }
 
 if ($Bekci) {
-  # Arka plan bekcisi: kisayolun istedigi kasa penceresini acar, coken pencereyi yeniden acar, musteri ekranini kasa
-  # acikken tutar. Tek bekci
+  # Arka plan bekcisi: kisayolun istedigi kasa penceresini acar, coken pencereyi yeniden acar, musteri ekranini acik
+  # tutar (kasa penceresi kapaliyken de). Tek bekci
   $tek = New-Object System.Threading.Mutex($false, 'Local\LafPOS-KasaBekci')
   $own = $false
   try { $own = $tek.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $own = $true }
@@ -1035,11 +1031,11 @@ if ($Bekci) {
         # Pencere acik: bekleyen istek yerine gelmis sayilir (sonra kullanicinin kapattigi pencere bu istekle yeniden acilmaz)
         if (Test-KasaAcIstegi) { Clear-KasaAcIstegi }
         $cokmeOne = $false
-        if (-not (Test-CustomerDisplay $surecler)) { [void](Start-CustomerDisplay $displayBase) }
-      } elseif ($kasaAcikti) {
-        # Kullanici kasa penceresini kapatti: yeniden acilmaz, musteri ekrani da kapanir (sahibin istegi, 28 Kas 2026)
-        Stop-CustomerDisplay
       }
+      # Musteri ekrani (bekci 11, sahibin istegi 7 Ara 2026): kasa penceresi kapali olsa da acik tutulur; musteriye
+      # masaustu degil karsilama ya da eklenen gorsel gorunur. Kullanicinin kapattigi kasa penceresi yine yeniden acilmaz
+      # (28 Kas 2026). Ikinci ekran yoksa ya da sunucu cevap vermiyorsa Start-CustomerDisplay acmaz, sonraki turda bakar
+      if (-not (Test-CustomerDisplay $surecler)) { [void](Start-CustomerDisplay $displayBase) }
       $kasaAcikti = $kasaAcik
       $sonHata = ''
     } catch {

@@ -334,11 +334,11 @@ describe('kasa bekçisi: kasa-yazici.ps1 (sürüm 10)', () => {
   const f = between(ky, 'function Sync-BilgisayarModu', '\n}\n');
   const den = between(ky, 'function Invoke-HoparlorDenetimi', '\n}\n');
 
-  it('ASCII ve CRLF; bekçi sürümü 10 (kurulum-yenile.mjs ile aynı)', async () => {
+  it('ASCII ve CRLF; bekçi sürümü 11 (kurulum-yenile.mjs ile aynı)', async () => {
     expect(/^[\x00-\x7f]*$/.test(raw(`${K}kasa-yazici.ps1`))).toBe(true);
     expect(raw(`${K}kasa-yazici.ps1`).includes('\r\n') && !/[^\r]\n/.test(raw(`${K}kasa-yazici.ps1`))).toBe(true);
-    expect(ky).toMatch(/^\$BekciSurumu = 10$/m);
-    expect((await load('kurulum-yenile.mjs')).WATCHER_VERSION).toBe(10);
+    expect(ky).toMatch(/^\$BekciSurumu = 11$/m);
+    expect((await load('kurulum-yenile.mjs')).WATCHER_VERSION).toBe(11);
   });
 
   it("-Denetle'yi yalnız mod açık, 'hoparlor' istenirken ve betik o turda çalışmadıysa çağırır; öğe kapalıyken bugünkü gibi", () => {

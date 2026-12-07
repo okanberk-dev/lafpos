@@ -66,7 +66,7 @@ export const MENU = { yeni: 'AsilPOS', eski: 'LafPOS' }; // eski-ad
  * görsün). 10 (30 Kasım 2026): "Uyarı sesleri yalnız bu bilgisayarın hoparlöründen" seçildiyse Windows'un varsayılan ses
  * çıkışını dakikada bir denetletir (kasa-bilgisayari.ps1 -Denetle, ayrı süreçte)
  */
-export const WATCHER_VERSION = 10;
+export const WATCHER_VERSION = 11;
 /** Kurulumların isteğe bağlı kısayol grupları: masaüstündeki kasa ve oturum açılınca kasa (bekçisiyle) */
 export const INSTALL_GROUPS = ['masaustu', 'baslangic'];
 /** Kasa kısayollarının açtığı program kipi (kasa-yazici.ps1) */
