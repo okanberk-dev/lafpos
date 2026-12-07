@@ -42,9 +42,19 @@ const stateShape = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('thanks'), total: kurus, call: text(16).optional() }),
 ]);
 
+/**
+ * Adisyon görüntüsü bu kadar yenilenmezse ekran karşılamaya döner. Kasa açık adisyonu 10 sn'de bir yeniden gönderir
+ * (src/lib/display.ts `REFRESH_MS`); kasa penceresi adisyon ekrandayken kapatılırsa "boş" gönderen olmaz. Müşteri ekranı
+ * kasa penceresi kapalıyken de açık kaldığından (bekçi 11, 7 Ara 2026; bağımsız inceleme) son adisyonun kalemleri ve
+ * tutarı müşteriye süresiz görünmesin
+ */
+export const DISPLAY_ORDER_STALE_MS = 90_000;
+
 displayPublicRoutes.get('/display/:code', (c) => {
   const k = codeOf(c.req.param('code'));
-  return c.json(states.get(k) ?? ({ kind: 'idle', at: 0 } satisfies DisplayStateDTO));
+  const s = states.get(k);
+  if (!s || (s.kind === 'order' && Date.now() - s.at > DISPLAY_ORDER_STALE_MS)) return c.json({ kind: 'idle', at: s?.at ?? 0 } satisfies DisplayStateDTO);
+  return c.json(s);
 });
 
 displayRoutes.put('/:code', async (c) => {

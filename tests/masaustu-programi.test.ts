@@ -91,12 +91,13 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     for (const t of ['SetForegroundWindow', 'if ($y::IsIconic($h)) { [void]$y::ShowWindowAsync($h, 9) }', 'MainWindowHandle']) expect(show, t).toContain(t);
     // Kasa kısayolunun eski yolu da öne getirir; bekçi getirmez (arka planda pencere öne fırlamaz)
     expect(between(ps1, 'if ($KasaAc) {', 'if ($Bekci) {')).toContain('Open-KasaWindow $false $true');
-    // Bekçi pencereyi yalnız kısayolun isteğiyle açar; kullanıcının kapattığını açmaz, müşteri ekranını kapatır (28 Kas 2026)
+    // Bekçi pencereyi yalnız kısayolun isteğiyle açar; kullanıcının kapattığını açmaz (28 Kas 2026). Müşteri ekranı kasa
+    // penceresine bağlı değil (sahibin isteği, 7 Ara 2026: iki şubenin ekranı bir olsun): kapatılmaz, hep açık tutulur
     const bekci = between(ps1, 'if ($Bekci) {', 'if ($Ac) {');
     expect(bekci).toContain('(Test-KasaAcIstegi) -and -not (Test-KasaWindow)');
     expect(bekci).toContain('if (Open-KasaWindow $true) { Clear-KasaAcIstegi }');
-    expect(bekci).toContain('} elseif ($kasaAcikti) {');
-    expect(bekci).toContain('Stop-CustomerDisplay');
+    expect(bekci).not.toContain('Stop-CustomerDisplay');
+    expect(ps1).not.toContain('function Stop-CustomerDisplay');
     expect(bekci).not.toContain('Open-KasaWindow $true | Out-Null');
     const open = between(ps1, 'function Open-KasaWindow', 'function Remove-TemporaryKasaWatcher');
     expect(open).toContain('if ($OneGetir) { Show-KasaWindow $acik }');
@@ -114,7 +115,8 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
       '$kasa = Wait-KasaPenceresi 5',
       'Stop-Splash $splash',
       'if (-not $bekciBakildi) { Start-WatcherIfNeeded $psSurecleri',
-      'if ((Start-CustomerDisplay $displayBase) -and $kasa) { Show-KasaWindow $kasa }',
+      '$yeniMusteri = [bool](Start-CustomerDisplay $displayBase)',
+      'if ($kasa -and ($yeniMusteri -or -not $acik)) { Show-KasaWindow $kasa }',
       'Send-Printers $displayBase',
       'Stop-TemporaryDisplayWatcher $psSurecleri',
       'Remove-UserPrepShortcut',
@@ -134,7 +136,7 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     expect(soguk).toContain('$bekciBakildi = $true');
     // Sunucu 90 sn'de gelmezse pencere açılmaz (bekçi isteği yerine getirir), müşteri ekranı ve yazıcılar da beklenmez
     expect(ac).toContain('if ($hazir) {\n        if (Open-KasaWindow $false $true) { Clear-KasaAcIstegi }');
-    expect(between(ac, '# Kasa penceresinden sonra', 'Stop-TemporaryDisplayWatcher')).toMatch(/if \(\$hazir\) \{\n\s+if \(\(Start-CustomerDisplay/);
+    expect(between(ac, '# Kasa penceresinden sonra', 'Stop-TemporaryDisplayWatcher')).toMatch(/if \(\$hazir\) \{\n\s+\$yeniMusteri = \[bool\]\(Start-CustomerDisplay/);
     // Yazıcı adımı işlev oldu: içinde script'i bitiren exit yok
     expect(between(ps1, 'function Send-Printers', '# Sunucu IPv4 dinler')).not.toMatch(/\bexit\b/);
   });
@@ -230,7 +232,7 @@ describe('kasa programı: kasa-yazici.ps1 -Ac', () => {
     expect(m).toBe(true);
     const { WATCHER_VERSION } = await load('kurulum-yenile.mjs');
     expect(new RegExp('^\\$BekciSurumu = (\\d+)', 'm').exec(ps1)?.[1]).toBe(String(WATCHER_VERSION));
-    expect(WATCHER_VERSION).toBe(10);
+    expect(WATCHER_VERSION).toBe(11);
   });
 });
 
@@ -334,7 +336,7 @@ describe('kasa programı: hızlı ve markalı açılış, günlük, çöken penc
     const bos = [...ps1.matchAll(/catch \{\s*\}/g)].map((m) => ps1.slice(ps1.lastIndexOf('\n', m.index!) + 1, ps1.indexOf('\n', m.index!)).trim());
     expect(bos.every((l) => l === 'if ($own) { try { $mx.ReleaseMutex() } catch { } }' || l === 'try { $tek.ReleaseMutex() } catch { }'), JSON.stringify(bos)).toBe(true);
     expect(between(log, '} catch {', '\n  }\n')).toMatch(/^\} catch \{\n\s+# Gunluk yazilamadi/);
-    for (const f of ['Start-CustomerDisplay', 'Stop-TemporaryDisplayWatcher', 'Show-KasaWindow', 'Set-KasaAcIstegi', 'Stop-CustomerDisplay', 'Open-KasaWindow', 'Remove-TemporaryKasaWatcher', 'Start-WatcherIfNeeded', 'Remove-UserPrepShortcut', 'Send-Printers', 'Clear-BrowserCache', 'Show-Message']) {
+    for (const f of ['Start-CustomerDisplay', 'Stop-TemporaryDisplayWatcher', 'Show-KasaWindow', 'Set-KasaAcIstegi', 'Open-KasaWindow', 'Remove-TemporaryKasaWatcher', 'Start-WatcherIfNeeded', 'Remove-UserPrepShortcut', 'Send-Printers', 'Clear-BrowserCache', 'Show-Message']) {
       const govde = ps1.slice(ps1.indexOf(`function ${f}`), ps1.indexOf('\n}\n', ps1.indexOf(`function ${f}`)));
       expect(govde, f).toMatch(/catch \{\s*Write-Hata '/);
     }
@@ -380,8 +382,13 @@ describe('kasa programı: hızlı ve markalı açılış, günlük, çöken penc
     // Pencere açıkken bekleyen istek silinir: kullanıcının sonra kapattığı pencere eski bir istekle yeniden açılmaz
     expect(bekci).toContain('if ($kasaAcik) {\n        # Pencere acik: bekleyen istek yerine gelmis sayilir');
     expect(bekci).toContain('if (Test-KasaAcIstegi) { Clear-KasaAcIstegi }');
-    // Kullanıcının kapattığı pencere: istek yok, müşteri ekranı kapanır (#195)
-    expect(bekci).toContain('} elseif ($kasaAcikti) {\n        # Kullanici kasa penceresini kapatti: yeniden acilmaz, musteri ekrani da kapanir');
+    // Kullanıcının kapattığı pencere: istek yok (#195); müşteri ekranı kasa açık olsun olmasın her turda açık tutulur
+    // (kasanın dalının dışında: kasa kapalıyken müşteriye masaüstü görünmez)
+    const tut = "\n      if (-not (Test-CustomerDisplay $surecler)) { [void](Start-CustomerDisplay $displayBase) }";
+    expect(bekci).toContain(tut);
+    expect(bekci.indexOf(tut)).toBeGreaterThan(bekci.indexOf('if ($kasaAcik) {\n        # Pencere acik'));
+    expect(bekci.slice(bekci.indexOf('if ($kasaAcik) {\n        # Pencere acik'), bekci.indexOf(tut))).not.toContain('[void](Start-CustomerDisplay');
+    expect(bekci).not.toContain('} elseif ($kasaAcikti) {');
     // Bir turun hatası bekçiyi durdurmaz (aynı hata tekrar tekrar yazılmaz)
     expect(bekci).toContain('if ($m -ne $sonHata) { Write-Log $m }');
   });
@@ -828,8 +835,10 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
     }
     // Kurulum dosyasında seçenek sayfası yok (28 Kasım 2026): açıklama metni de yok
     expect(metinler.nsi).not.toContain('MUI_DESCRIPTION_TEXT');
-    expect(metinler.benioku).toContain('Kapatınca kapanır (müşteri ekranı da), kendiliğinden yeniden açılmaz');
-    expect(metinler.readme).toContain('kapatınca kapanır (müşteri ekranı da)');
+    // Müşteri ekranı kasa penceresiyle kapanmaz (bekçi 11, sahibin isteği 7 Ara 2026)
+    expect(metinler.benioku).toContain('Kapatınca kapanır, kendiliğinden yeniden açılmaz; yeniden açmak için AsilPOS Kasa. Müşteri ekranı açık kalır');
+    expect(metinler.readme).toContain('kapatınca kapanır (müşteri ekranı açık kalır)');
+    for (const t of [metinler.benioku, metinler.readme, metinler.kasa]) expect(t).not.toContain('müşteri ekranı da');
     expect(metinler.ag).toContain('Kasa penceresi kapatılınca kapanır, kendiliğinden yeniden açılmaz');
     expect(metinler.ag).not.toContain('Süre bitince kendiliğinden açılır');
     // Güncelleme denetimi guncelle.mjs'teki aralık (3 dk); "yarım saat" yazmaz

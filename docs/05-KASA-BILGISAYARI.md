@@ -290,8 +290,11 @@ menüsündeki ve Başlangıç'taki **AsilPOS Kasa** kısayolu konsolsuz PowerShe
    sonra bakılır; değilse beklemeden önce (sunucu geç gelirse pencereyi o açar).
 
 **Kapatınca kapanır** (sahibin isteği, 28 Kasım 2026; bekçi sürümü 6): kullanıcı kasa penceresini kapatırsa bekçi onu
-yeniden açmaz (eskiden 15 sn içinde açıyordu) ve müşteri ekranını da kapatır; uygulama "AsilPOS Kasa" kısayoluyla
-yeniden açılır. Bekçi müşteri ekranını yalnız kasa penceresi açıkken açık tutar. Güncelleme pencereyi kapatmaz
+yeniden açmaz (eskiden 15 sn içinde açıyordu); uygulama "AsilPOS Kasa" kısayoluyla yeniden açılır. **Müşteri ekranı
+hep açık** (sahibin isteği, 7 Aralık 2026: iki şubenin müşteri ekranı "bir olsun"; bekçi sürümü 11): bekçi müşteri
+ekranını kasa penceresine bağlı tutmaz, sunucu çalışıp ikinci ekran takılıyken kasa kapalıyken de açık tutar (müşteri
+masaüstünü değil karşılamayı ya da eklenen görseli görür). Sürüm 6–10 kasa kapatılınca müşteri ekranını da kapatıyordu;
+Marina'da kasa kapalıyken müşteriye duvar kâğıdı görünüyordu. Güncelleme pencereyi kapatmaz
 (sayfa yeni sürümü kendisi yükler); güncellemeyle gelen yeni betik bekçiyi oturum kapanmadan yeniler.
 
 **Çöken pencere geri gelir** (28 Kasım 2026; bekçi sürümü 7). Sürüm 6 kullanıcının kapattığıyla çökeni ayırmıyordu:
@@ -460,8 +463,10 @@ açıksa yeniden açmaz. Kasa penceresi (Windows'ta, sunucunun çalıştığı b
 adisyon açıkken kalemler ve tutar, ödemeden sonra teşekkür. İkinci ekranda Windows masaüstü görünüyorsa: ekranın
 Windows'ta "Genişlet" modunda olduğuna bakın (Win + P › Genişlet) ve kasa kısayolunu kapatıp yeniden açın. Görünüm,
 metinler ve boştayken gösterilen görseller (en çok 5, 10 sn'de bir döner; `shared/musteri-gorselleri.ts`) Yönetim ›
-Müşteri ekranı'ndan. Müşteri ekranı yalnız kasa penceresi açıkken açık kalır: kasa kapalıyken ikinci ekranda masaüstü ve
-duvar kâğıdı (§10, Kasa bilgisayarı modu) görünür.
+Müşteri ekranı'ndan. Müşteri ekranı kasa penceresi kapalıyken de açık kalır (bekçi sürümü 11, 7 Aralık 2026; §3 "Müşteri ekranı hep
+açık"): ikinci ekranda masaüstü ve duvar kâğıdı (§10, Kasa bilgisayarı modu) yalnız müşteri ekranı henüz açılmamışken
+görünür (sunucu kalkmadan ya da bekçi çalışmıyorken). Kasa penceresi adisyon ekrandayken kapatılırsa adisyon görüntüsü
+yenilenmez; ekran 90 sn sonra karşılamaya döner (`DISPLAY_ORDER_STALE_MS`, kalemler ve tutar müşteriye süresiz kalmaz).
 
 Tarayıcı sayfayı çevirmeyi önermez: `index.html` sayfayı çevrilmez diye işaretler (`translate="no"` ve
 `<meta name="google" content="notranslate">`). Pencere `--disable-features=Translate` ile açılsa da tarayıcının dili
@@ -821,7 +826,7 @@ aynı şekilde kurup çalıştırabilmeli; bu iki şeye de uyumlu olsun."_
 
 **Program.** Kasa ekranı bir program gibi davranır (§3): kendi kısayolu ve simgesi, konsolsuz açılış ve "AsilPOS
 açılıyor" penceresi, tek pencere (ikinci tıklama öne getirir), Windows açılınca kendiliğinden (Başlangıç; oturum açılması
-gerekir: otomatik oturum Başlat › AsilPOS › Kasa hazırlığı'nda), kullanıcı kapatınca kapanır (bekçi yeniden açmaz, müşteri ekranı da kapanır), çökerse bekçi yeniden açar, adres çubuğu yok,
+gerekir: otomatik oturum Başlat › AsilPOS › Kasa hazırlığı'nda), kullanıcı kapatınca kapanır (bekçi yeniden açmaz; müşteri ekranı açık kalır), çökerse bekçi yeniden açar, adres çubuğu yok,
 Chrome güncellemesinden etkilenmez (kasa profili ayrı), Edge'de oturum ve sepet kalır.
 
 **Aynı program, iki yol.** Kurulum dosyası (`AsilPOS-Kurulum.exe`, `asilpos.nsi`) ve siteden kurulum (`AsilPOS-Kur.cmd`,

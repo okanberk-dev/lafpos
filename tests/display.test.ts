@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@shared/events';
 import type { DisplayStateDTO } from '@shared/types';
 import { staleReload } from '../src/lib/staleReload';
@@ -46,6 +46,28 @@ describe('müşteri ekranı', () => {
     // Olay her cihazda adisyon ve masa sorgularını yeniletiyor, Uzaktan özetini kuruyordu
     expect(events).toEqual([]);
     expect(await h.ok<DisplayStateDTO>('', 'GET', '/public/display/kasa')).toMatchObject({ kind: 'thanks', total: 19500 });
+  });
+
+  it('yenilenmeyen adisyon görüntüsü 90 sn sonra karşılamaya döner (kasa penceresi adisyon ekrandayken kapatıldı; bekçi 11)', async () => {
+    const { DISPLAY_ORDER_STALE_MS } = await import('../server/routes/display');
+    const order = { kind: 'order', label: 'Masa 4', lines: [{ name: 'Latte', size: null, qty: 1, options: '', total: 19500 }], discount: 0, total: 19500, paid: 0, due: 19500 };
+    await h.ok('kasa', 'PUT', '/display/kasa', order);
+    const t0 = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      // Kasa 10 sn'de bir yeniden gönderir: süre içinde adisyon görünür
+      now.mockReturnValue(t0 + DISPLAY_ORDER_STALE_MS - 1_000);
+      expect((await h.ok<DisplayStateDTO>('', 'GET', '/public/display/kasa')).kind).toBe('order');
+      // Gönderen kalmadı: kalemler ve tutar müşteriye süresiz görünmez
+      now.mockReturnValue(t0 + DISPLAY_ORDER_STALE_MS + 1_000);
+      const idle = await h.ok<DisplayStateDTO>('', 'GET', '/public/display/kasa');
+      expect(idle.kind).toBe('idle');
+      expect(JSON.stringify(idle)).not.toContain('Latte');
+    } finally {
+      now.mockRestore();
+    }
+    // Teşekkür sayfanın kendi süresiyle kapanır; sunucu ona dokunmaz
+    await h.ok('kasa', 'PUT', '/display/kasa', { kind: 'idle' });
   });
 
   it('teşekkürde self servisin çağrı numarası; eski kasa göndermezse yok, uzunu reddedilir', async () => {
