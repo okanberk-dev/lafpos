@@ -265,6 +265,68 @@ describe('değişiklikler', () => {
   });
 });
 
+describe('görsel (panel 0.61.0: imageBase ve image)', () => {
+  const GORSEL = 'https://laffogato.net/menu/studio/latte.webp';
+  const gorselli = (id: string, image: unknown, rev: number) =>
+    panel.degistir((p) => (p.items = p.items.map((i) => ((i as { id: string }).id === id ? { ...(i as object), image, rev } : i))));
+  const resim = (id: string) => panelUrunu(id)!.image;
+
+  it('imageBase yokken (eski panel) görsel okunmaz, kasadaki görsele dokunulmaz', async () => {
+    const { db, schema } = client;
+    const bilet = panelUrunu('184')!;
+    db.update(schema.products).set({ image: 'https://laffogato.net/eski.webp' }).where(eq(schema.products.id, bilet.id)).run();
+    panel.imageBase = null;
+    gorselli('184', null, 40);
+    expect(await tur()).toMatchObject({ durum: 'uygulandi' });
+    expect(panelUrunu('184')).toMatchObject({ extRev: 40, image: 'https://laffogato.net/eski.webp' });
+  });
+
+  it('imageBase varken görsel yazılır (değişiklik listesine girmeden); kök dışı adres görselsiz sayılır, kalem atlanmaz; null kaldırır', async () => {
+    panel.imageBase = 'https://laffogato.net/';
+    const kayit = denetim().length;
+    gorselli('184', GORSEL, 41);
+    const r = await tur();
+    expect(r).toMatchObject({ durum: 'uygulandi', atlanan: [] });
+    expect(resim('184')).toBe(GORSEL);
+    expect(denetim().slice(kayit).flatMap((a) => (a.data as { changes?: { kind: string }[] } | null)?.changes ?? [])).toEqual([]);
+
+    // Aynı görsel: ürün yeniden yazılmaz
+    const once = panelUrunu('184')!.updatedAt;
+    panel.degistir(() => undefined);
+    await tur();
+    expect(panelUrunu('184')!.updatedAt).toBe(once);
+
+    gorselli('184', 'https://baska.example/latte.webp', 42);
+    expect(await tur()).toMatchObject({ durum: 'uygulandi', atlanan: [] });
+    expect(panelUrunu('184')).toMatchObject({ extRev: 42, image: null });
+
+    gorselli('184', `${GORSEL}?v=${'a'.repeat(300)}`, 43);
+    await tur();
+    expect(resim('184')).toBeNull();
+
+    gorselli('184', GORSEL, 44);
+    await tur();
+    expect(resim('184')).toBe(GORSEL);
+    gorselli('184', null, 45);
+    await tur();
+    expect(resim('184')).toBeNull();
+  });
+
+  it('yeni panel ürünü görseliyle açılır; bozuk imageBase görseli okutmaz', async () => {
+    panel.degistir((p) => (p.items = [...p.items, { ...kalem('390', 'Kurabiye', 6000), image: 'https://laffogato.net/menu/studio/kurabiye.webp' }]));
+    expect(await tur()).toMatchObject({ durum: 'uygulandi' });
+    expect(resim('390')).toBe('https://laffogato.net/menu/studio/kurabiye.webp');
+
+    for (const [n, bozuk] of ['http://laffogato.net/', 'https://laffogato.net', 'https://laffogato.net/?x=1', 42].entries()) {
+      panel.imageBase = bozuk;
+      gorselli('390', null, 50 + n);
+      await tur();
+      expect(resim('390'), String(bozuk)).toBe('https://laffogato.net/menu/studio/kurabiye.webp');
+    }
+    panel.imageBase = null;
+  });
+});
+
 describe('bozuk ya da eksik kalem', () => {
   it('bozuk kalem atlanır, kalanlar yazılır; sıfır ya da eksi fiyat ve geçersiz KDV asla yazılmaz', async () => {
     const limonata = panelUrunu('301')!;

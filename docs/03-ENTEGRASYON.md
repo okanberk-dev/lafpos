@@ -2263,9 +2263,14 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 | `sort` | tam sayı (yoksa 0) | `sort`, **yalnız ürün ilk gelirken**; sonra kasanın |
 | `siteMenuId` | alan zorunlu: `null` ya da metin | iki kaynak kuralı (aşağıda) |
 | `service` | boolean (yoksa `false`) | `isService` |
+| `image` | https adresi ya da `null`; yalnız `imageBase` doluyken okunur (0.37.0) | `image`, sessiz (değişiklik listesine girmez) |
 
-`image` ve `imageBase` bu sürümde okunmaz (görselin küçük kopyası yalnız sitenin kökünden iner: `server/services/media.ts`;
-panelin görsel deposu sonraki adım). Site seçenek grupları (süt, şurup, shot) panelden gelen ürüne bağlanmaz: `karma`da
+**Görsel (0.37.0, panel 0.61.0):** zarfın `imageBase`'i görsellerin kökü (panel bugün sitenin kökünü yazar:
+`https://laffogato.net/`). Kök https, sorgusuz ve `/` ile biten bir adres değilse (ya da `null`: eski panel) hiçbir kalemin
+`image`'ı okunmaz, kasadaki görsele dokunulmaz. Kök geçerliyse kalemin `image`'ı kökte başlayan, en çok 300 karakterlik bir
+adresse yazılır; değilse görselsiz sayılır (kalem atlanmaz). Panelin `image`'ı: panelde ürüne elle verilen görsel, yoksa
+siteye bağlı kalemde laffogato.net'teki fotoğraf. Küçük kopya yine yalnız sitenin kökünden iner (`server/services/media.ts`,
+kural değişmedi); `karma`da siteye bağlı kalemin görseli bugünkü gibi site eşitlemesinden gelir. Site seçenek grupları (süt, şurup, shot) panelden gelen ürüne bağlanmaz: `karma`da
 uygulanan kalemin site kategorisi olmaz.
 
 ### Uygulama

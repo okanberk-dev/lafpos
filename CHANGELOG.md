@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.37.0 (7 Aralık 2026)
+
+- Menüyü Asil yönetim panelinden alan kasada ürün kartlarındaki fotoğraf da panelden gelir: laffogato.net'teki ürünün
+  fotoğrafı ya da panelde ürüne verilen görsel. Tuzla Köşk ve Tuzla Viaport Marina'da aynı. Fotoğraf yine kasa
+  bilgisayarında saklanır, internet kesikken de görünür; görsel yalnız laffogato.net'ten alınır.
+
 ## 0.36.0 (8 Aralık 2026)
 
 - AsilPOS Uzaktan › Uzaktan yönetim › Menü: Tuzla'da da ileri tarihli fiyat yazılır ("Yarın 05:00" ya da seçilen an).
