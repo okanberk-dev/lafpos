@@ -166,9 +166,9 @@ export const FARK_IPUCU_ESIK = 100;
  */
 export type FarkIpucu =
   | { kind: 'kart-bahsis' | 'nakit-bahsis'; amount: number }
-  | { kind: 'nakit-kart' | 'kart-nakit'; amount: number; method: string };
+  | { kind: 'nakit-kart' | 'kart-nakit'; amount: number; method: string; methodId: string };
 
-export function farkIpuclari(diff: number | null, summary: ZSummary | null, methods: PaymentMethodDTO[], slips: Record<string, number>): FarkIpucu[] {
+export function farkIpuclari(diff: number | null, summary: ZSummary | null, methods: PaymentMethodDTO[], slips: Record<string, number>, hidden: ReadonlySet<string> = new Set()): FarkIpucu[] {
   if (diff == null || !summary || Math.abs(diff) < FARK_IPUCU_ESIK) return [];
   const near = (a: number, b: number) => Math.abs(a - b) <= FARK_IPUCU_ESIK;
   const cari = new Set(methods.filter((m) => m.kind === 'cari').map((m) => m.id));
@@ -180,11 +180,12 @@ export function farkIpuclari(diff: number | null, summary: ZSummary | null, meth
     if (cashTips > 0 && near(-diff, cashTips)) out.push({ kind: 'nakit-bahsis', amount: cashTips });
   }
   for (const row of slipRows(summary, methods)) {
-    if (cari.has(row.methodId)) continue;
+    // Açık hesap slipe değil deftere bakar; ekranda gizli satır (Pavo banka gün sonunu kendisi alırken kart) kıyaslanmaz
+    if (cari.has(row.methodId) || hidden.has(row.methodId)) continue;
     const d = slipDiff(row, slips[row.methodId]);
     if (d == null || Math.abs(d) < FARK_IPUCU_ESIK) continue;
-    if (diff < 0 && d > 0 && near(d, -diff)) out.push({ kind: 'nakit-kart', amount: d, method: row.name });
-    if (diff > 0 && d < 0 && near(-d, diff)) out.push({ kind: 'kart-nakit', amount: -d, method: row.name });
+    if (diff < 0 && d > 0 && near(d, -diff)) out.push({ kind: 'nakit-kart', amount: d, method: row.name, methodId: row.methodId });
+    if (diff > 0 && d < 0 && near(-d, diff)) out.push({ kind: 'kart-nakit', amount: -d, method: row.name, methodId: row.methodId });
   }
   return out;
 }
