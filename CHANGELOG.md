@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.41.0 (8 Aralık 2026)
+
+- Gün sonunda sayılan nakit beklenenden 100 ₺ ya da daha çok farklıysa kasa farkın olası nedenini gösterir: farkı
+  karta eklenmiş bahşişler kadarsa bahşişin kasadan çıkan olarak girilmesini, kart slibi o kadar fazlaysa bir ödemenin
+  yanlış türle (nakit yerine kart ya da tersi) alınmış olabileceğini söyler; özetten "Sayıma dön"le geri dönülür. Bu
+  yalnız bir ipucudur: beklenen tutar ve fark hesabı değişmedi.
+
 ## 0.40.0 (8 Aralık 2026)
 
 - Yerel ikizler (Tuzla Viaport Marina): yalnız kategorisi değişen ürünle, siteli kopyasında fazladan seçenek olan ürün
