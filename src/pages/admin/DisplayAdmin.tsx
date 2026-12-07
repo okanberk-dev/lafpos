@@ -74,10 +74,14 @@ function ScaledScreen({ children }: { children: ReactNode }) {
  * yerine tam ekran görünür, birden çoksa 10 sn'de bir döner. Ekleme ve kaldırma hemen kaydedilir (Kaydet'i beklemez):
  * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos yazısı görselin üstünde kalır
  */
-function ImagesCard({ images, onChange }: { images: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
+function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thumbs: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const full = images.length >= MUSTERI_GORSEL_MAX;
+  // Sunucuya giden liste kayıtlı kimliklerden kurulur, inen küçük resimlerden değil: liste yüklenmeden ya da bir küçük
+  // resim inmeden yapılan ekleme/kaldırma kayıtlı görseli sessizce silmesin (bağımsız inceleme, #304)
+  const saved = ids ?? [];
+  const loading = ids === undefined;
+  const full = saved.length >= MUSTERI_GORSEL_MAX;
   const write = async (list: string[], done: string) => {
     setBusy(true);
     try {
@@ -92,7 +96,8 @@ function ImagesCard({ images, onChange }: { images: { id: string; url: string }[
   };
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
-    const room = MUSTERI_GORSEL_MAX - images.length;
+    if (loading) return;
+    const room = MUSTERI_GORSEL_MAX - saved.length;
     const picked = Array.from(files).slice(0, room);
     setBusy(true);
     let prepared: string[];
@@ -104,7 +109,7 @@ function ImagesCard({ images, onChange }: { images: { id: string; url: string }[
       return;
     }
     if (files.length > room) toast.err(`En çok ${MUSTERI_GORSEL_MAX} görsel: ilk ${room} tanesi eklendi`);
-    await write([...images.map((g) => g.id), ...prepared], 'Görsel eklendi; ekran yarım dakika içinde gösterir');
+    await write([...saved, ...prepared], 'Görsel eklendi; ekran yarım dakika içinde gösterir');
   };
   return (
     <Card
@@ -113,33 +118,40 @@ function ImagesCard({ images, onChange }: { images: { id: string; url: string }[
       actions={
         <Badge>
           <span className="tabular-nums">
-            {images.length} / {MUSTERI_GORSEL_MAX}
+            {saved.length} / {MUSTERI_GORSEL_MAX}
           </span>
           <span className="sr-only"> görsel</span>
         </Badge>
       }
     >
-      {images.length > 0 && (
+      {saved.length > 0 && (
         <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {images.map((g, i) => (
-            <li key={g.id} className="relative overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-black">
-              <img src={g.url} alt={`Görsel ${i + 1}`} className="aspect-video w-full object-contain" draggable={false} />
-              <span aria-hidden="true" className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)]">
-                {i + 1}
-              </span>
-              <span className="absolute right-1 top-1">
-                <IconButton
-                  label={`Görsel ${i + 1}'i kaldır`}
-                  size="sm"
-                  disabled={busy}
-                  className="bg-[var(--admin-surface)]"
-                  onClick={() => void write(images.filter((x) => x.id !== g.id).map((x) => x.id), 'Görsel kaldırıldı')}
-                >
-                  <X className="size-4" />
-                </IconButton>
-              </span>
-            </li>
-          ))}
+          {saved.map((id, i) => {
+            const url = thumbs.find((t) => t.id === id)?.url;
+            return (
+              <li key={id} className="relative overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-black">
+                {url ? (
+                  <img src={url} alt={`Görsel ${i + 1}`} className="aspect-video w-full object-contain" draggable={false} />
+                ) : (
+                  <div role="img" aria-label={`Görsel ${i + 1} yükleniyor`} className="aspect-video w-full animate-pulse bg-[var(--admin-surface-2)]" />
+                )}
+                <span aria-hidden="true" className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)]">
+                  {i + 1}
+                </span>
+                <span className="absolute right-1 top-1">
+                  <IconButton
+                    label={`Görsel ${i + 1}'i kaldır`}
+                    size="sm"
+                    disabled={busy}
+                    className="bg-[var(--admin-surface)]"
+                    onClick={() => void write(saved.filter((x) => x !== id), 'Görsel kaldırıldı')}
+                  >
+                    <X className="size-4" />
+                  </IconButton>
+                </span>
+              </li>
+            );
+          })}
         </ol>
       )}
       <input
@@ -155,7 +167,7 @@ function ImagesCard({ images, onChange }: { images: { id: string; url: string }[
           e.currentTarget.value = '';
         }}
       />
-      <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full} onClick={() => input.current?.click()}>
+      <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full || loading} onClick={() => input.current?.click()}>
         {full ? `En çok ${MUSTERI_GORSEL_MAX} görsel` : 'Görsel ekle'}
       </Button>
       <p className="mt-2 text-xs text-[var(--admin-text-mute)]">JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar</p>
@@ -346,7 +358,7 @@ export default function DisplayAdmin() {
             </div>
           </Card>
 
-          <ImagesCard images={images} onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })} />
+          <ImagesCard ids={displayConfig.data?.images} thumbs={images} onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })} />
 
           <Card title="Metinler" subtitle="Boş başlık varsayılana döner">
             <div className="space-y-4">

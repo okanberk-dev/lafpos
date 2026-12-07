@@ -33,7 +33,12 @@ describe('müşteri ekranı görselleri', () => {
     for (const id of r.images) expect(id).toMatch(/^[a-f0-9]{16}$/);
     const c = await h.ok<DisplayConfigDTO>('', 'GET', '/public/display-config');
     expect(c.images).toEqual(r.images);
-    expect((await h.call('', 'GET', `/public/display-image/${r.images[0]}`)).status).toBe(200);
+    const img = await h.call('', 'GET', `/public/display-image/${r.images[0]}`);
+    expect(img.status).toBe(200);
+    // /api'nin no-store'u görselin kalıcı önbelleğini ezmez (ekran her yenilemede yeniden indirmesin); 404 önbelleğe girmez
+    expect(img.headers.get('cache-control')).toContain('immutable');
+    expect(img.headers.get('content-type')).toBe('image/jpeg');
+    expect((await h.call('', 'GET', '/public/display-image/0123456789abcdef')).headers.get('cache-control')).toBe('no-store');
     // Açılış verisi ve ekranın ayarı görselin baytlarını taşımaz (her cihazda ve yarım dakikada bir gider)
     const boot = await h.ok('kasa', 'GET', '/bootstrap');
     expect(JSON.stringify(boot)).not.toContain(png.slice(0, 24));
@@ -88,5 +93,12 @@ describe('müşteri ekranının görsel ekranı ve filigranı', () => {
     expect(src('src/lib/musteriGorselleri.ts')).toContain('await fetch(`/api${musteriGorselYolu(id)}`)');
     expect(src('src/pages/CustomerDisplayPage.tsx')).toContain('images={images}');
     expect(src('src/pages/admin/DisplayAdmin.tsx')).toContain("images={images.map((g) => g.url)}");
+  });
+
+  it('yönetim listeyi kayıtlı kimliklerden kurar: inmemiş küçük resim kayıtlı görseli silmez', () => {
+    const admin = src('src/pages/admin/DisplayAdmin.tsx');
+    expect(admin).toContain('await write([...saved, ...prepared]');
+    expect(admin).toContain('write(saved.filter((x) => x !== id)');
+    expect(admin).toContain('disabled={full || loading}');
   });
 });

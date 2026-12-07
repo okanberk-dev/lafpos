@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MUSTERI_GORSEL_KISA_KENAR_MIN, MUSTERI_GORSEL_KUCULT, MUSTERI_GORSEL_MAX_BAYT, MUSTERI_GORSEL_METIN, musteriGorselYolu } from '@shared/musteri-gorselleri';
 import { base64Of } from './gunFotografi';
 
@@ -64,38 +64,53 @@ export function useMusteriGorselleri(ids: readonly string[] | undefined): string
   return useMusteriGorselListesi(ids).map((g) => g.url);
 }
 
-/** Kimliği ve adresiyle (yönetimdeki küçük resimler: kaldırılacak görsel kimliğiyle gider) */
+/**
+ * Kimliği ve adresiyle (yönetimdeki küçük resimler: kaldırılacak görsel kimliğiyle gider). Eski adresler yeni liste
+ * çizildikten sonra bırakılır (önce bırakılırsa dönen ekran kırık görsel gösterirdi); inmeyen görsel yarım dakika sonra
+ * yeniden istenir (sunucu kalıcı önbellek başlığı verir: inmiş olanlar ağa çıkmaz)
+ */
 export function useMusteriGorselListesi(ids: readonly string[] | undefined): { id: string; url: string }[] {
   const key = (ids ?? []).join(',');
-  const [urls, setUrls] = useState<{ key: string; list: { id: string; url: string }[] }>({ key: '', list: [] });
+  const [deneme, setDeneme] = useState(0);
+  const [list, setList] = useState<{ id: string; url: string }[]>([]);
   useEffect(() => {
-    const list = key ? key.split(',') : [];
-    if (!list.length) {
-      setUrls({ key, list: [] });
+    const want = key ? key.split(',') : [];
+    if (!want.length) {
+      setList([]);
       return;
     }
     let live = true;
-    const made: string[] = [];
+    let retry: ReturnType<typeof setTimeout> | undefined;
     void Promise.all(
-      list.map(async (id) => {
+      want.map(async (id) => {
         try {
           const res = await fetch(`/api${musteriGorselYolu(id)}`);
-          if (!res.ok) return null;
-          const url = URL.createObjectURL(await res.blob());
-          made.push(url);
-          return { id, url };
+          return res.ok ? { id, url: URL.createObjectURL(await res.blob()) } : null;
         } catch {
           return null;
         }
       }),
     ).then((got) => {
-      if (live) setUrls({ key, list: got.filter((g): g is { id: string; url: string } => g !== null) });
+      const ok = got.filter((g): g is { id: string; url: string } => g !== null);
+      if (!live) {
+        ok.forEach((g) => URL.revokeObjectURL(g.url));
+        return;
+      }
+      setList(ok);
+      if (ok.length < want.length) retry = setTimeout(() => setDeneme((d) => d + 1), 30_000);
     });
     return () => {
       live = false;
-      // Bir sonraki liste çizilene dek eskisi görünür; bırakma bir sonraki karede (yanıp sönmesin)
-      setTimeout(() => made.forEach((u) => URL.revokeObjectURL(u)), 2_000);
+      clearTimeout(retry);
     };
-  }, [key]);
-  return urls.list;
+  }, [key, deneme]);
+  // Çizilen listeden çıkan adres bir sonraki listeyle değiştikten sonra bırakılır; bileşen kapanınca hepsi
+  const shown = useRef<string[]>([]);
+  useEffect(() => {
+    const now = list.map((g) => g.url);
+    shown.current.filter((u) => !now.includes(u)).forEach((u) => URL.revokeObjectURL(u));
+    shown.current = now;
+  }, [list]);
+  useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  return list;
 }

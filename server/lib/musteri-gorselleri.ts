@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
 import { MUSTERI_GORSEL_KIMLIK, MUSTERI_GORSEL_MAX, MUSTERI_GORSEL_MAX_BAYT, MUSTERI_GORSEL_METIN } from '@shared/musteri-gorselleri';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../db/client';
 import { getSyncState, setSyncState } from './settings';
 import { HttpError } from './http';
 
 /**
- * Müşteri ekranının görselleri (shared/musteri-gorselleri.ts): `sync_state`'te tek kayıt, sırasıyla. Ayarların dışında
- * durur: ekranın yarım dakikada bir okuduğu ayar ve her cihazın açılış verisi görselin baytlarını taşımaz, yalnız
- * kimlikleri. Yedekle birlikte gider (veritabanının içinde).
+ * Müşteri ekranının görselleri (shared/musteri-gorselleri.ts), `sync_state`'te: sıralı kimlik listesi tek küçük kayıtta,
+ * her görsel kendi kaydında. Ekranın yarım dakikada bir okuduğu ayar ve görselin adresi yalnız küçük listeyi çözer;
+ * görselin baytları yalnız o görsel istenince okunur (bilinmeyen kimlik büyük kayda dokunmadan 404). Ayarların dışında
+ * durur; yedekle birlikte gider (veritabanının içinde).
  */
-const KEY = 'musteri.gorseller';
+const LISTE = 'musteri.gorseller';
+const gorselKey = (id: string) => `musteri.gorsel.${id}`;
 
 interface Kayit {
   id: string;
@@ -17,20 +21,21 @@ interface Kayit {
   veri: string;
 }
 
-function kayitlar(): Kayit[] {
-  const v = getSyncState<{ gorseller?: Kayit[] }>(KEY)?.gorseller;
-  return Array.isArray(v) ? v.filter((g) => typeof g?.id === 'string' && typeof g.veri === 'string') : [];
-}
-
 /** Ekranın sırasıyla göstereceği görsellerin kimlikleri */
 export function musteriGorselleri(): string[] {
-  return kayitlar().map((g) => g.id);
+  const v = getSyncState<{ ids?: unknown }>(LISTE)?.ids;
+  return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && MUSTERI_GORSEL_KIMLIK.test(id)) : [];
+}
+
+function kayit(id: string): Kayit | null {
+  const g = getSyncState<Kayit>(gorselKey(id));
+  return g && typeof g.veri === 'string' && typeof g.tur === 'string' ? g : null;
 }
 
 /** Bir görselin baytları ve türü; yoksa null */
 export function musteriGorseli(id: string): { tur: string; bytes: Uint8Array } | null {
-  if (!MUSTERI_GORSEL_KIMLIK.test(id)) return null;
-  const g = kayitlar().find((x) => x.id === id);
+  if (!MUSTERI_GORSEL_KIMLIK.test(id) || !musteriGorselleri().includes(id)) return null;
+  const g = kayit(id);
   return g ? { tur: g.tur, bytes: baytlar(g.veri) } : null;
 }
 
@@ -54,13 +59,14 @@ const kimlikOf = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
  */
 export function musteriGorselleriniYaz(liste: readonly string[]): string[] {
   if (liste.length > MUSTERI_GORSEL_MAX) throw new HttpError(422, MUSTERI_GORSEL_METIN.sinir, 'display_image_limit');
-  const eski = new Map(kayitlar().map((g) => [g.id, g]));
-  const yeni: Kayit[] = [];
+  const eski = musteriGorselleri();
+  const yeni: string[] = [];
+  const eklenen: Kayit[] = [];
   for (const oge of liste) {
-    let kayit: Kayit | undefined;
+    let id: string;
     if (MUSTERI_GORSEL_KIMLIK.test(oge)) {
-      kayit = eski.get(oge);
-      if (!kayit) throw new HttpError(422, 'Görsel bulunamadı; sayfayı yenileyip yeniden deneyin', 'display_image_missing');
+      id = oge;
+      if (!eski.includes(id)) throw new HttpError(422, 'Görsel bulunamadı; sayfayı yenileyip yeniden deneyin', 'display_image_missing');
     } else {
       if (!/^[A-Za-z0-9+/]+={0,2}$/.test(oge)) throw new HttpError(422, MUSTERI_GORSEL_METIN.bozuk, 'display_image_invalid');
       // Boyut çözmeden: base64'ün 4 harfi 3 bayt (büyük gövde çözülmeden reddedilir)
@@ -74,10 +80,14 @@ export function musteriGorselleriniYaz(liste: readonly string[]): string[] {
       if (bytes.length > MUSTERI_GORSEL_MAX_BAYT) throw new HttpError(422, MUSTERI_GORSEL_METIN.buyuk, 'display_image_large');
       const tur = gorselTuru(bytes);
       if (!tur) throw new HttpError(422, MUSTERI_GORSEL_METIN.tur, 'display_image_type');
-      kayit = { id: kimlikOf(bytes), tur, veri: oge };
+      id = kimlikOf(bytes);
+      if (!eski.includes(id) && !eklenen.some((g) => g.id === id)) eklenen.push({ id, tur, veri: oge });
     }
-    if (!yeni.some((g) => g.id === kayit.id)) yeni.push(kayit);
+    if (!yeni.includes(id)) yeni.push(id);
   }
-  setSyncState(KEY, { gorseller: yeni, at: Date.now() });
-  return yeni.map((g) => g.id);
+  // Önce yeni görseller, sonra liste, en son listeden çıkanlar: yarıda kalan yazma listede olmayan görseli göstermez
+  for (const g of eklenen) setSyncState(gorselKey(g.id), g);
+  setSyncState(LISTE, { ids: yeni, at: Date.now() });
+  for (const id of eski) if (!yeni.includes(id)) db.delete(schema.syncState).where(eq(schema.syncState.key, gorselKey(id))).run();
+  return yeni;
 }
