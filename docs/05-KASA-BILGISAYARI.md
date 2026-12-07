@@ -458,8 +458,10 @@ Kasa bilgisayarına ikinci bir ekran takılıysa kasa programı (`app\kasa-yazic
 ekranını o ekranda tam ekran açar (`/musteri-ekrani?ekran=kasa`, ayrı Chrome profili `LafPOS\chrome-musteri`); zaten
 açıksa yeniden açmaz. Kasa penceresi (Windows'ta, sunucunun çalıştığı bilgisayarda) bu ekrana kendiliğinden yansıtır:
 adisyon açıkken kalemler ve tutar, ödemeden sonra teşekkür. İkinci ekranda Windows masaüstü görünüyorsa: ekranın
-Windows'ta "Genişlet" modunda olduğuna bakın (Win + P › Genişlet) ve kasa kısayolunu kapatıp yeniden açın. Görünüm ve
-metinler Yönetim › Müşteri ekranı'ndan.
+Windows'ta "Genişlet" modunda olduğuna bakın (Win + P › Genişlet) ve kasa kısayolunu kapatıp yeniden açın. Görünüm,
+metinler ve boştayken gösterilen görseller (en çok 5, 10 sn'de bir döner; `shared/musteri-gorselleri.ts`) Yönetim ›
+Müşteri ekranı'ndan. Müşteri ekranı yalnız kasa penceresi açıkken açık kalır: kasa kapalıyken ikinci ekranda masaüstü ve
+duvar kâğıdı (§10, Kasa bilgisayarı modu) görünür.
 
 Tarayıcı sayfayı çevirmeyi önermez: `index.html` sayfayı çevrilmez diye işaretler (`translate="no"` ve
 `<meta name="google" content="notranslate">`). Pencere `--disable-features=Translate` ile açılsa da tarayıcının dili

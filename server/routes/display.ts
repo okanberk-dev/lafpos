@@ -5,7 +5,8 @@ import { getPublicSettings } from '../lib/settings';
 import { db } from '../db/client';
 import { pickupBoard } from '../services/floor';
 import { type AppEnv, requirePermission } from '../lib/auth';
-import { bad, body, kurus } from '../lib/http';
+import { bad, body, kurus, notFound } from '../lib/http';
+import { musteriGorseli, musteriGorselleri } from '../lib/musteri-gorselleri';
 
 /**
  * Müşteri ekranı: kasa adisyonu ekrana yansıtır, ekran (ikinci monitör ya da müşteriye dönük tablet) okur.
@@ -66,7 +67,21 @@ displayRoutes.put('/:code', async (c) => {
  */
 displayPublicRoutes.get('/display-config', (c) => {
   const s = getPublicSettings();
-  return c.json({ ...s.customerDisplay, businessName: s.businessName } satisfies DisplayConfigDTO);
+  return c.json({ ...s.customerDisplay, businessName: s.businessName, images: musteriGorselleri() } satisfies DisplayConfigDTO);
+});
+
+/**
+ * Müşteri ekranının görseli (oturumsuz; shared/musteri-gorselleri.ts): kimlik görselin baytlarının özeti, aynı adres hep
+ * aynı görsel; tarayıcı bir kez indirir, kalıcı saklar
+ */
+displayPublicRoutes.get('/display-image/:id', (c) => {
+  const g = musteriGorseli(c.req.param('id'));
+  if (!g) throw notFound('Görsel bulunamadı');
+  return c.body(g.bytes as Uint8Array<ArrayBuffer>, 200, {
+    'Content-Type': g.tur,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
 });
 
 /** Çağrı ekranı (oturumsuz): numara ve yalnız ad; televizyonda zaten herkes görür */

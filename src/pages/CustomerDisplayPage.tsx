@@ -6,6 +6,7 @@ import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/Cust
 import { get } from '@/lib/api';
 import { DISPLAY_CONFIG_KEY } from '@/lib/bootDark';
 import { useTick } from '@/lib/hooks';
+import { useMusteriGorselleri } from '@/lib/musteriGorselleri';
 import { useBusinessName } from '@/lib/publicInfo';
 import { staleReload } from '@/lib/staleReload';
 import { useTheme } from '@/lib/theme';
@@ -48,7 +49,8 @@ function cachedConfig(): DisplayConfigDTO | undefined {
 /**
  * Müşteri ekranı (iki ekranlı kasanın ikinci monitörü ya da müşteriye dönük tablet): kasadaki adisyonun kalemleri ve
  * tutarı, ödeme bitince teşekkür, boşta karşılama. Kasa Adisyon › İşlemler › Müşteri ekranı'ndan yansıtır; ekran adı
- * ?ekran=. Personel girişi istemez. Görünüm Yönetim › Müşteri ekranı'ndan (tema, metinler, duyurular, karekod);
+ * ?ekran=. Personel girişi istemez. Görünüm Yönetim › Müşteri ekranı'ndan (tema, metinler, duyurular, karekod, boştaki
+ * görseller);
  * `?tema=acik` ayarın temasını porselene çevirir (eski kurulum adresleri).
  */
 export default function CustomerDisplayPage() {
@@ -107,5 +109,7 @@ export default function CustomerDisplayPage() {
   const thanksAge = s?.kind !== 'thanks' || seen?.at !== s.at ? 0 : seen.initial ? Math.max(now - seen.localAt, now - s.at) : now - seen.localAt;
   const state: DisplayStateDTO = !s || (s.kind === 'thanks' && thanksAge > (s.call ? THANKS_CALL_MS : THANKS_MS)) ? { kind: 'idle', at: 0 } : s;
 
-  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} />;
+  // Boştaki görseller (Yönetim › Müşteri ekranı › Ekran görselleri): kimlikler ayarla gelir, görsel bir kez iner
+  const images = useMusteriGorselleri(config.data?.images);
+  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} />;
 }
