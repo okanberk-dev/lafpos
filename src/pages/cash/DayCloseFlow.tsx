@@ -14,7 +14,7 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { closeFlowBody, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
+import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
 import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
@@ -147,6 +147,8 @@ export function DayCloseFlow({
   const toName = recipientLabel(d.recipient, d.recipientText, users);
   // Rakam gören: beklenen nakit (teslimden önce) ve canlı fark
   const expected = summary?.expectedCash ?? null;
+  // Farkın olası nedeni (sahibin isteği, 7 Ara 2026): yalnız fark görene (kör sayımda summary yok), sayım yazılınca
+  const ipuclari = farkIpuclari(expected != null && d.totalText !== '' ? total - expected : null, summary, boot.paymentMethods, d.count.methodCounts);
 
   const go = (step: DayCloseStep) => {
     setError(null);
@@ -383,6 +385,7 @@ export function DayCloseFlow({
               )}
             </div>
             {summary && d.totalText !== '' && <LiveDiff expected={summary.expectedCash} counted={total} />}
+            <FarkIpuclari ipuclari={ipuclari} />
             {!counter && <Numpad size="md" decimal keyboard onEnter={toSplit} onKey={typeTotal} />}
             <div className="flex flex-wrap gap-2">
               {banknotes && (
@@ -495,6 +498,7 @@ export function DayCloseFlow({
                 <Line label="Sayılan" value="Sayılmadı" />
               )}
             </dl>
+            {counted && <FarkIpuclari ipuclari={ipuclari} geri={() => go(1)} />}
             {moveLine && <p className="text-pretty text-sm text-ink-2">Bugünkü hareketler: {moveLine}</p>}
             {!counted && (
               <Notice tone="warn" title="Sayım girilmeden kapanacak">
@@ -572,6 +576,48 @@ function LiveDiff({ expected, counted }: { expected: number; counted: number }) 
       </div>
     </div>
   );
+}
+
+/** Farkın olası nedeni ve düzeltme yolu (src/lib/cashCount.ts `farkIpuclari`); özet adımında sayıma dönüş düğmesiyle */
+function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => void }) {
+  if (!ipuclari.length) return null;
+  return (
+    <Notice
+      tone="info"
+      role="status"
+      title="Farkın olası nedeni"
+      action={
+        geri && (
+          <Button size="sm" icon={<RotateCcw className="size-4" />} onClick={geri}>
+            Sayıma dön
+          </Button>
+        )
+      }
+    >
+      <ul className="mt-1 space-y-1.5">
+        {ipuclari.map((i) => (
+          <li key={i.kind + ('method' in i ? i.method : '')} className="text-pretty">
+            {farkIpucuMetni(i)}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
+const ODEME_TURU_YOLU = 'Kapanan adisyonlarda bu tutardaki ödemenin türüne bakın; yanlışsa yetkiliyle düzeltin (Yeniden aç › Ödeme türü yanlış girildi)';
+
+function farkIpucuMetni(i: FarkIpucu): string {
+  switch (i.kind) {
+    case 'kart-bahsis':
+      return `Kartla alınan bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden nakit verildiyse "Harcama ekle" ile girin`;
+    case 'nakit-bahsis':
+      return `Nakit bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden alındıysa "Harcama ekle" ile girin`;
+    case 'nakit-kart':
+      return `${i.method} slipi ${tl(i.amount)} fazla, nakit o kadar eksik: bir ödeme Nakit girilmiş ama ${i.method} ile alınmış olabilir. ${ODEME_TURU_YOLU}`;
+    case 'kart-nakit':
+      return `${i.method} slipi ${tl(i.amount)} eksik, nakit o kadar fazla: bir ödeme ${i.method} girilmiş ama nakit alınmış olabilir. ${ODEME_TURU_YOLU}`;
+  }
 }
 
 const diffHint = (diff: number) => (diff > 0 ? 'Kasada fazla' : diff < 0 ? 'Kasada eksik' : 'Kasa tuttu');

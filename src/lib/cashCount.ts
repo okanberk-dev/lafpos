@@ -151,3 +151,40 @@ export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]):
 export function slipDiff(row: SlipRow, counted: number | undefined): number | null {
   return counted == null || row.expected == null ? null : counted - row.expected;
 }
+
+/** Farkın olası nedeni: tutarlar bu kadar (₺1) yakınsa aynı sayılır */
+export const FARK_IPUCU_ESIK = 100;
+
+/**
+ * Sayım farkının olası nedeni (sahibin isteği, 7 Aralık 2026: "kasayı kapatırken açık az çıksın"). Fark hesabı değişmez;
+ * fark, günün bilinen bir tutarıyla aynıysa kasiyere nedenini ve düzeltme yolunu söyler, sayım kapanmadan düzeltilir:
+ * - kart bahşişi (`kart-bahsis`): eksik, kartla alınan bahşişle aynı (bahşiş çekmeceden nakit verilmiş, girilmemiş)
+ * - nakit bahşiş (`nakit-bahsis`): eksik, nakit bahşişle aynı (bahşiş beklenen nakde girer, çekmeceden alınmış)
+ * - ödeme türü (`nakit-kart`): nakit eksik, bir kart ya da yemek kartı slipi aynı tutarda fazla (Nakit girilmiş, kartla
+ *   alınmış); `kart-nakit` tersi (nakit fazla, slip aynı tutarda eksik)
+ * Saf; yalnız fark görene çizilir (kör sayımda `summary` yok). Test: tests/kasa-fark-ipucu.test.ts
+ */
+export type FarkIpucu =
+  | { kind: 'kart-bahsis' | 'nakit-bahsis'; amount: number }
+  | { kind: 'nakit-kart' | 'kart-nakit'; amount: number; method: string };
+
+export function farkIpuclari(diff: number | null, summary: ZSummary | null, methods: PaymentMethodDTO[], slips: Record<string, number>): FarkIpucu[] {
+  if (diff == null || !summary || Math.abs(diff) < FARK_IPUCU_ESIK) return [];
+  const near = (a: number, b: number) => Math.abs(a - b) <= FARK_IPUCU_ESIK;
+  const cari = new Set(methods.filter((m) => m.kind === 'cari').map((m) => m.id));
+  const out: FarkIpucu[] = [];
+  if (diff < 0) {
+    const cardTips = summary.payments.filter((p) => p.zField !== 'cash' && !cari.has(p.methodId)).reduce((a, p) => a + p.tips, 0);
+    const cashTips = summary.payments.filter((p) => p.zField === 'cash').reduce((a, p) => a + p.tips, 0);
+    if (cardTips > 0 && near(-diff, cardTips)) out.push({ kind: 'kart-bahsis', amount: cardTips });
+    if (cashTips > 0 && near(-diff, cashTips)) out.push({ kind: 'nakit-bahsis', amount: cashTips });
+  }
+  for (const row of slipRows(summary, methods)) {
+    if (cari.has(row.methodId)) continue;
+    const d = slipDiff(row, slips[row.methodId]);
+    if (d == null || Math.abs(d) < FARK_IPUCU_ESIK) continue;
+    if (diff < 0 && d > 0 && near(d, -diff)) out.push({ kind: 'nakit-kart', amount: d, method: row.name });
+    if (diff > 0 && d < 0 && near(-d, diff)) out.push({ kind: 'kart-nakit', amount: -d, method: row.name });
+  }
+  return out;
+}
