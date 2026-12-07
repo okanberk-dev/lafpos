@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addDays, businessDate, businessDayStartMs } from '@shared/time';
 import { monthStart, type PatronStats, sameDayLastMonth, todayStats, topCompare, weekStart } from '@shared/today-stats';
 import type { OrderDTO } from '@shared/types';
@@ -13,11 +13,21 @@ import { type Harness, PINS, startApp } from './harness';
  */
 let h: Harness;
 const MUDUR = PINS.mudur;
+/**
+ * Sabit saat (25 Kasım 2026 Çarşamba 14:00): kıyaslar bugünün tarihine bağlı (hafta ve ay başı, geçen ayın aynı günü,
+ * "son 7 gün"ün ayın 1'inden başlaması); gerçek saatle sonuç güne göre değişirdi.
+ */
+const NOW = new Date('2026-11-25T14:00:00+03:00');
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   h = await startApp();
 });
-afterAll(() => h.cleanup());
+afterAll(() => {
+  vi.useRealTimers();
+  h.cleanup();
+});
 
 const product = (name: string) => h.boot.products.find((p) => p.name === name)!;
 const method = (name: string) => h.boot.paymentMethods.find((m) => m.name === name)!;
@@ -165,6 +175,9 @@ describe('patron "Bugün" kıyasları', () => {
         netSales: s.netSales,
         receipts: s.receipts,
       });
+      // Ayın 1'inden başlayan dönemi Raporlar (= "Bu ay") önceki ayın aynı günleriyle kıyaslar; panelin "Hafta başından"ı
+      // (hafta ayın 1'i Pazartesi başlarsa) geçen haftayla, "Son 7 gün"ü (ayın 7'sinde) önceki 7 günle: kıyaslar ayrı dönem
+      if (p.key !== 'ay' && range.from.endsWith('-01')) continue;
       expect({ netSales: p.prev.netSales, receipts: p.prev.receipts }).toEqual({
         netSales: s.previous.netSales,
         receipts: s.previous.receipts,
