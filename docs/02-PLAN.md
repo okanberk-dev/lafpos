@@ -491,7 +491,13 @@ yanlış devir görüyordu. Gün sonu penceresi (`src/pages/cash/DayCloseFlow.ts
 **Adım 0** açık adisyonlar (yalnız varsa; liste ve "Hepsini kapat" aynen, liste boşalmadan "Devam" kapalı). **Adım 1
 Kasayı say:** çekmecedeki bütün nakit tek toplamla, "Günü aç" gibi büyük tutar kutusu ve tuş takımı (klavyeyle de);
 banknot banknot sayım ayarı açıkken "Banknot banknot say" sayacı toplamı doldurur. Rakam görene canlı "Beklenen nakit"
-ve fark (kör kasada yok); günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle"; kart ve yemek kartı tutarları
+ve fark (kör kasada yok); fark günün bilinen bir tutarıyla aynıysa (₺1 içinde) altında **"Farkın olası nedeni"** (sahibin
+isteği, 7 Aralık 2026: "kasayı kapatırken açık az çıksın"; fark hesabı değişmez, `src/lib/cashCount.ts` `farkIpuclari`):
+eksik kart ve yemek kartı bahşişiyle ya da nakit bahşişle aynıysa kasadan çıkan olarak girilmesi (gider değil: "Teslim
+ekle", Kime: Başka), nakit eksik ve bir kart/yemek kartı toplamı aynı tutarda fazlaysa (ya da tersi) ödeme türünün yanlış
+girildiği ve yetkiliyle düzeltme yolu (Yeniden aç › Ödeme türü yanlış girildi, sonra Alınan ödemeler'den iptal ve doğru
+türle yeniden alma); ipucu tuş takımının altında (tuşlar kaymaz), Pavo'nun gizlediği kart satırı kıyaslanmaz; özet
+adımında da "Sayıma dön"le (neden istendiyse yalnız "Yeniden say"); günün kasa hareketleri ve "Harcama ekle" / "Teslim ekle"; kart ve yemek kartı tutarları
 (isteğe bağlı; Pavo bağlı kasada, sunucu gün kapanınca banka gün sonunu kendiliğinden alacağını söylüyorsa
 (`integrations.okc.autoEod`) kart satırı yok, "Kart: Pavo banka gün sonunu kapanınca kendisi alır"; almayacaksa ya da karar
 yoksa kart satırı görünür ve "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle alın ve slibi yazın" ile nedeni
