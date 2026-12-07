@@ -2868,6 +2868,19 @@ aynı kalır.
   `syrup`, `extraShot`) taşır; Asil yönetim paneline giden satışta süt, şurup ve shot ekleri maliyet satırı olarak gider
   (`server/sync/lafmaliyet.ts` `addonsOf`) ve fiş metni sitenin biçiminde yazar ("+1 shot", "Yoğun kavrum"). İçerik iki
   kopyada yoksa (eski çağıran) kimlik karşılaştırması aynen.
+- **Bilgi notu (İKİZ-BİLGİ, 0.40.0, 8 Aralık 2026; sahibin kararı):** iki not artık dikkat notu (`uyari`) değil, satırın
+  yeni `bilgi` alanındadır (yalnız ekleme) ve toplu uygulamayı engellemez: (1) "Kategori değişir" (yalnız satış ekranındaki
+  sekme ve rapordaki kategori değişir); (2) yalnız siteli kopyada fazladan seçenek (B türü, `yalnizFazlaSecenek`): yerel
+  kopyanın her grubu siteli kopyada aynı tür, en çok seçim ve zorunlulukla, her seçeneği aynı ek fiyat, en çok adet ve
+  varsayılanla var; siteli kopyada ayrıca grup ya da seçenek var; fazladan grup isteğe bağlı ya da zorunluysa tek
+  seçimlik ve varsayılanı ücretsiz; seçim yapılmadan eklenince yazılan ücret aynı. Metin: "Siteli kopyada fazladan seçenek:
+  Süt, Şurup (ücretli seçim isteğe bağlı)". Öbür seçenek farkları dikkat notu kalır (C türü: "Seçenekler farklı, ücret
+  değişir. Yerelde olup siteli kopyada olmayan: Ekstra shot (+20 ₺)" ya da ek fiyat farkı; ücretsiz de olsa yerelde olup
+  siteli kopyada olmayan grup ya da seçenek, aynı grubun kuralı, zorunluluğu ya da varsayılanı farkı "ücret aynı" dikkat
+  notudur). Sipariş fişinin yeri, Tükendi, porsiyon sayacı, paket platformu, KDV, happy hour aynen. Uyum: seçim
+  (`notsuzKesinler`) yalnız `uyari`ya bakar ve kasa, bulut ve Uzaktan aynı paylaşılan işlevle seçer. Eski kasa bu notları
+  yine `uyari` gönderir: her yer dışarıda bırakır. Yeni kasa `bilgi` gönderir: eski bulut ya da arayüz alanı düşürür
+  (`ikizOzetiTemiz`), satırda uyarı olmadığı için kasa gibi seçer. Değişiklik listesi ve parmak izi aynı kalır.
 - **Uygulamadan önce panelde (veri adımı, kasa yapmaz):** uygulamadan sonra siteli kopyanın Marina fiyatı panelden ve
   siteden gelir. (1) Marina'nın anı gelmemiş (ileri tarihli) şube fiyatı satırları o saatte Marina fiyatını kendiliğinden
   değiştirir; uygulamadan önce bakılmalı. (2) Marina'nın kendi şube fiyatı satırı olmayan üründe taban (Tuzla) fiyatı

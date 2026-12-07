@@ -29,8 +29,11 @@ Son güncelleme: 5 Aralık 2026.
   çalıştırma, "Geri al" ve İKİZ-OTO aynen çalışır. Kasa kanalın en yeni sürümünü yalnız Merkez'de güncelleme
   "Otomatik" iken kendisi kurar (sürüm sabitlenmemişse ve kanalın sürümü kasanın menü kipini biliyorsa); "Ben
   gönderince"de sahip Merkez'den gönderince kurar.
-- **Sıra:** (1) Marina'da dışarıda kalan ikiz satırları: dikkat notlu satırda notun nedeni giderilir (paket
-  platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, kategori, "ücret değişir" seçenekleri), sonra "Uygula";
+- **Sıra:** (1) Marina'da dışarıda kalan ikiz satırları: 0.40.0'dan (`ikiz-secenek-icerik` PR'ı) sonra yalnız kategori
+  değişen ve siteli kopyada yalnız fazladan seçenek olan satırlar "Bilgi" notuyla toplu uygulanır (Marina 0.40.0'ı
+  kurduktan sonra kuru çalıştırma yeniden yapılır, dağılım okunur). Dikkat notlu satırda notun nedeni giderilir (paket
+  platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, "ücret değişir" ya da yerelde olup siteli kopyada olmayan
+  seçenekler), sonra "Uygula";
   elle eşlenen satırda yerel kopyanın adı siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu
   ürünleri Yönetim › Ürünler'de elle gizleyip açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar).
   Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu gizlenmez, tek tek gizlenir → (2) KEL-2b/KEL-3 (Kasa Asistanının

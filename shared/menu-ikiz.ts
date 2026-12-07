@@ -148,12 +148,18 @@ export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly I
   if (vy !== vd) para.push(`seçim yapılmadan eklenince ek ücret kasada ${ek(vy)}, ${kaynak} kopyada ${ek(vd)}`);
   const D = new Map(dis.map((g) => [ikizAnahtari(g.ad), g]));
   const Y = new Set(yerel.map((g) => ikizAnahtari(g.ad)));
+  // Yerelde olup siteli kopyada olmayan grup ve seçenekler tek maddede: ücretliler (satışı ve fiyatı etkiler) ve ücretsizler
+  const eksikUcretli: string[] = [];
+  const eksikUcretsiz: string[] = [];
   for (const g of yerel) {
     const h = D.get(ikizAnahtari(g.ad));
     if (!h) {
       const ucretliler = g.ogeler.filter((o) => o.fiyat > 0);
-      if (ucretliler.length) para.push(`${kisa(g.ad)} (${ucretliler.slice(0, 2).map((o) => `${kisa(o.ad)} ${ek(o.fiyat)}`).join(', ')}) ${kaynak} kopyada yok`);
-      else gorunum.push(`${kisa(g.ad)} ${kaynak} kopyada yok`);
+      // Tek seçenekli grup seçenekle aynı adı taşıyorsa ("Ekstra shot") ad bir kez yazılır
+      const tek = ucretliler.length === 1 && g.ogeler.length === 1 && ikizAnahtari(ucretliler[0]!.ad) === ikizAnahtari(g.ad);
+      if (tek) eksikUcretli.push(`${kisa(g.ad)} (${ek(ucretliler[0]!.fiyat)})`);
+      else if (ucretliler.length) eksikUcretli.push(`${kisa(g.ad)} (${ucretliler.slice(0, 2).map((o) => `${kisa(o.ad)} ${ek(o.fiyat)}`).join(', ')}${ucretliler.length > 2 ? ', …' : ''})`);
+      else eksikUcretsiz.push(kisa(g.ad));
       continue;
     }
     const grupUcretli = ucretli(g) || ucretli(h);
@@ -164,7 +170,7 @@ export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly I
     const go = new Set(g.ogeler.map((o) => ikizAnahtari(o.ad)));
     for (const o of g.ogeler) {
       const x = ho.get(ikizAnahtari(o.ad));
-      if (!x) (o.fiyat > 0 ? para : gorunum).push(`${kisa(o.ad)}${o.fiyat > 0 ? ` (${ek(o.fiyat)})` : ''} ${kaynak} kopyada yok`);
+      if (!x) (o.fiyat > 0 ? eksikUcretli : eksikUcretsiz).push(`${kisa(g.ad)} grubunda ${kisa(o.ad)}${o.fiyat > 0 ? ` (${ek(o.fiyat)})` : ''}`);
       else if (x.fiyat !== o.fiyat) para.push(`${kisa(o.ad)} kasada ${ek(o.fiyat)}, ${kaynak} kopyada ${ek(x.fiyat)}`);
       else if (x.enCok !== o.enCok) (o.fiyat > 0 ? para : gorunum).push(`${kisa(o.ad)} en çok ${o.enCok} yerine ${x.enCok}`);
       else if (x.varsayilan !== o.varsayilan) gorunum.push(`${kisa(g.ad)} varsayılanı farklı`);
@@ -172,6 +178,9 @@ export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly I
     const fazla = h.ogeler.filter((o) => !go.has(ikizAnahtari(o.ad)));
     if (fazla.length) gorunum.push(`${kaynak} kopyada fazladan ${fazla.slice(0, 2).map((o) => kisa(o.ad)).join(', ')}${fazla.length > 2 ? ` ve ${fazla.length - 2} seçenek` : ''}`);
   }
+  const liste = (l: string[]) => `${l.slice(0, 3).join(', ')}${l.length > 3 ? ` ve ${l.length - 3} seçenek daha` : ''}`;
+  if (eksikUcretli.length) para.unshift(`yerelde olup ${kaynak} kopyada olmayan: ${liste(eksikUcretli)}`);
+  if (eksikUcretsiz.length) gorunum.unshift(`yerelde olup ${kaynak} kopyada olmayan (ücretsiz): ${liste(eksikUcretsiz)}`);
   const fazlaGrup = dis.filter((g) => !Y.has(ikizAnahtari(g.ad)));
   // Siteli kopyada fazladan zorunlu grup, ücretsiz seçeneği yoksa her satışa ücret ekler
   const zorunluUcretli = fazlaGrup.filter((g) => g.zorunlu && !ucretsizVar(g));
@@ -183,15 +192,69 @@ export function secenekFarki(yerel: readonly IkizSecenekGrubu[], dis: readonly I
   return { tur: 'ayni', detay: [] };
 }
 
-/** Uyarı metni: seçenek farkı (içerikle; iki kopyada da içerik yoksa eski kimlik karşılaştırması) */
-function secenekUyarisi(y: IkizUrunu, d: IkizUrunu, kaynak: string): string | null {
+/**
+ * Yalnız siteli kopyada fazladan seçenek (İKİZ-SEÇENEK B türü, sahibin kararı 8 Aralık 2026): yerel kopyanın her grubu
+ * siteli kopyada aynı kuralla (tür, en çok seçim, zorunlu) ve her seçeneği aynı ek fiyat, en çok adet ve varsayılanla var;
+ * siteli kopyada ayrıca grup ya da seçenek var ve fazladan grup isteğe bağlı ya da zorunluysa tek seçimlik ve varsayılanı
+ * ücretsiz. Dokunulmazsa ücret aynı, kasiyer isterse ücretli seçeneği ekler (sitede ve Tuzla'da zaten böyle): satır
+ * engellenmez, bilgi notu taşır. Değilse null (A: fark yok; C ya da öbür görünüm farkı: dikkat notu)
+ */
+export function yalnizFazlaSecenek(yerel: readonly IkizSecenekGrubu[], dis: readonly IkizSecenekGrubu[]): { adlar: string[]; ucretli: boolean; zorunlu: boolean } | null {
+  // Ücret farkı, aynı adlı iki grup ya da seçenek, farklı seçimsiz ücret: B değildir
+  if (secenekFarki(yerel, dis).tur !== 'gorunum') return null;
+  const D = new Map(dis.map((g) => [ikizAnahtari(g.ad), g]));
+  const Y = new Set(yerel.map((g) => ikizAnahtari(g.ad)));
+  const adlar: string[] = [];
+  let ucretli = false;
+  let zorunlu = false;
+  for (const g of yerel) {
+    const h = D.get(ikizAnahtari(g.ad));
+    if (!h || h.tur !== g.tur || h.enCok !== g.enCok || h.zorunlu !== g.zorunlu) return null;
+    const ho = new Map(h.ogeler.map((o) => [ikizAnahtari(o.ad), o]));
+    for (const o of g.ogeler) {
+      const x = ho.get(ikizAnahtari(o.ad));
+      if (!x || x.fiyat !== o.fiyat || x.enCok !== o.enCok || x.varsayilan !== o.varsayilan) return null;
+    }
+    const go = new Set(g.ogeler.map((o) => ikizAnahtari(o.ad)));
+    const fazla = h.ogeler.filter((o) => !go.has(ikizAnahtari(o.ad)));
+    if (!fazla.length) continue;
+    adlar.push(`${h.ad} grubunda ${fazla.slice(0, 2).map((o) => o.ad).join(', ')}${fazla.length > 2 ? ` ve ${fazla.length - 2} seçenek` : ''}`);
+    if (fazla.some((o) => o.fiyat > 0)) ucretli = true;
+  }
+  for (const h of dis) {
+    if (Y.has(ikizAnahtari(h.ad))) continue;
+    if (h.zorunlu) {
+      // Zorunlu fazladan grup yalnız tek seçimlik ve varsayılanı ücretsizse: seçim yapılmadan eklenince ücretsiz varsayılan yazılır
+      const v = h.ogeler.find((o) => o.varsayilan);
+      if (h.tur !== 'single' || !v || v.fiyat !== 0) return null;
+      zorunlu = true;
+    }
+    adlar.push(h.ad);
+    if (h.ogeler.some((o) => o.fiyat > 0)) ucretli = true;
+  }
+  return adlar.length ? { adlar, ucretli, zorunlu } : null;
+}
+
+const buyukBasla = (s: string) => (s ? s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1) : s);
+
+/**
+ * Seçenek farkının notu (içerikle; iki kopyada da içerik yoksa eski kimlik karşılaştırması, o zaman hep dikkat notu):
+ * `uyari` dikkat notu (toplu uygulanmaz), `bilgi` engellemeyen bilgi (yalnız siteli kopyada fazladan seçenek)
+ */
+function secenekNotu(y: IkizUrunu, d: IkizUrunu, kaynak: string): { uyari?: string; bilgi?: string } {
   if (y.secenekIcerik && d.secenekIcerik) {
     const f = secenekFarki(y.secenekIcerik, d.secenekIcerik, kaynak);
-    if (f.tur === 'ayni') return null;
-    const ozet = f.detay.slice(0, 2).join('; ') + (f.detay.length > 2 ? ` (+${f.detay.length - 2})` : '');
-    return f.tur === 'para' ? `Seçenekler farklı, ücret değişir: ${ozet}` : `Seçenekler farklı, ücret aynı: ${ozet}`;
+    if (f.tur === 'ayni') return {};
+    const b = f.tur === 'gorunum' ? yalnizFazlaSecenek(y.secenekIcerik, d.secenekIcerik) : null;
+    if (b) {
+      const adlar = `${b.adlar.slice(0, 4).join(', ')}${b.adlar.length > 4 ? ` ve ${b.adlar.length - 4} grup daha` : ''}`;
+      const ek = [b.ucretli ? 'ücretli seçim isteğe bağlı' : 'hepsi ücretsiz', ...(b.zorunlu ? ['zorunlu seçimin varsayılanı ücretsiz'] : [])].join('; ');
+      return { bilgi: `${buyukBasla(kaynak)} kopyada fazladan seçenek: ${adlar} (${ek})` };
+    }
+    const ozet = buyukBasla(f.detay.slice(0, 2).join('; ')) + (f.detay.length > 2 ? ` (+${f.detay.length - 2})` : '');
+    return { uyari: f.tur === 'para' ? `Seçenekler farklı, ücret değişir. ${ozet}` : `Seçenekler farklı, ücret aynı. ${ozet}` };
   }
-  return y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? 'Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir' : null;
+  return y.secenekler !== undefined && d.secenekler !== undefined && y.secenekler !== d.secenekler ? { uyari: 'Seçenekler farklı: kasada seçilebilenler ve ek fiyatları değişir' } : {};
 }
 
 export type IkizTuru =
@@ -234,10 +297,18 @@ export interface IkizSatiri {
   /** Sade Türkçe açıklama */
   not: string;
   /**
-   * Uygulanır ama dikkat (yalnız ekleme; yoksa alan yok): sipariş fişinin düştüğü yer ya da kategori değişir, paket
-   * platformunun ürün eşlemesi yerel kopyaya bağlı
+   * Uygulanır ama dikkat (yalnız ekleme; yoksa alan yok): sipariş fişinin düştüğü yer değişir, yerel kopya Tükendi ya da
+   * porsiyon sayaçlı, seçenekler farklı (siteli kopyada yalnız fazladan seçenek dışında), paket platformunun ürün eşlemesi
+   * yerel kopyaya bağlı. Bu alan olan satır toplu uygulanmaz (`notsuzKesinler`)
    */
   uyari?: string;
+  /**
+   * Engellemeyen bilgi (8 Aralık 2026, yalnız ekleme; yoksa alan yok): kategori değişir, siteli kopyada fazladan seçenek
+   * (`yalnizFazlaSecenek`). Toplu uygulamaya bakmaz. Bu sürümden önce bu notlar `uyari`ydı: eski kasa onları yine `uyari`
+   * gönderir ve kasa da Uzaktan da o satırı dışarıda bırakır; yeni kasa `bilgi` gönderir, eski Uzaktan alanı düşürür ama
+   * satırı kasa gibi seçer (uyarı yok)
+   */
+  bilgi?: string;
 }
 
 /** Uygulamanın ürüne tek yazımı: gizle/göster ve Büyük boyu kapat */
@@ -384,14 +455,20 @@ export function ikizPlani(
       ekle({ ...temel, durum: 'belirsiz', lKapanir, not: `${engel}; elle bakılmalı, dokunulmaz` }, []);
       continue;
     }
+    const sn = secenekNotu(y, d, kaynak);
     const uyarilar = [
       ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`Sipariş fişi başka yere düşer: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
-      ...(y.kategori !== undefined && d.kategori !== undefined && y.kategori !== d.kategori ? [`Kategori değişir: “${y.kategori ?? '-'}” → “${d.kategori ?? '-'}”`] : []),
       // Kasada bugün Tükendi ya da porsiyonla satılan yerel kopya: siteli kopya satışa açık görünür, sayaç taşınmaz
       ...(y.satista === false ? [`Yerel kopya bugün satışta değil (Tükendi): ${kaynak} kopya satışa açık görünür`] : []),
       ...(y.porsiyon ? [`Yerel kopyada porsiyon sayacı var: ${kaynak} kopyaya taşınmaz`] : []),
-      ...[secenekUyarisi(y, d, kaynak)].filter((x): x is string => !!x),
+      ...(sn.uyari ? [sn.uyari] : []),
       ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
+    ];
+    // Engellemeyen bilgi (sahibin kararı, 8 Aralık 2026): kategori yalnız satış ekranındaki sekmeyi ve rapordaki kategoriyi
+    // değiştirir; siteli kopyada fazladan seçenekte dokunulmazsa ücret aynı
+    const bilgiler = [
+      ...(y.kategori !== undefined && d.kategori !== undefined && y.kategori !== d.kategori ? [`Kategori değişir: “${y.kategori ?? '-'}” → “${d.kategori ?? '-'}” (satış ekranındaki sekme ve rapordaki kategori)`] : []),
+      ...(sn.bilgi ? [sn.bilgi] : []),
     ];
     const adNotu = d.name !== y.name ? `; adı ekranda ve fişte “${d.name}” olur` : '';
     const kdvNotu = y.kdvRate != null ? `, KDV %${y.kdvRate}` : '';
@@ -402,6 +479,7 @@ export function ikizPlani(
         lKapanir,
         not: `${Kaynak} kopya görünür, yerel kopya gizlenir; fiyat aynı (${yerelFiyat}${kdvNotu})${lKapanir ? `; Büyük boy (${lira(d.priceL!)}) bu şubede kapalı kalır` : ''}${adNotu}`,
         ...(uyarilar.length ? { uyari: uyarilar.join('. ') } : {}),
+        ...(bilgiler.length ? { bilgi: bilgiler.join('. ') } : {}),
       },
       [
         ...(y.hidden ? [] : [{ urunId: y.id, hidden: true, lKapat: false }]),
@@ -473,7 +551,8 @@ export const OTO_ONAY_OMRU_MS = 7 * 86_400_000;
 
 /**
  * Kendiliğinden uygulamaya giren satırlar ve dışarıda kalan "Uygulanır" satırlarının nedeni. Yalnız adı birebir aynı
- * (`kesin`), dikkat notu taşımayan ve hariç listesinde olmayan "Uygulanır" satırları girer. Fiyat ya da KDV farkı ve
+ * (`kesin`), dikkat notu (`uyari`) taşımayan ve hariç listesinde olmayan "Uygulanır" satırları girer; bilgi notu (`bilgi`)
+ * engellemez. Fiyat ya da KDV farkı ve
  * "elle bakılmalı" satırlar zaten uygulanmaz (burada listelenmez). `haric`: onaydaki adlar (yerel ya da siteli kopyanın
  * adı; `OTO_HARIC` her zaman eklenir). Kasa uygulamada, Uzaktan önizlemede aynı kuralla seçer; elle "Uygula" da
  * (`elleSecimi`)
@@ -484,8 +563,9 @@ export function otoSecimi(satirlar: readonly IkizSatiri[], haric: readonly strin
 
 /**
  * Elle "Uygula"nın satırları (4 Aralık 2026 akşam, kasa 0.33.1; özette `IkizOzeti.elleNotsuz`): kendiliğinden uygulamayla
- * aynı kural, sahibin hariç tuttukları yok (`OTO_HARIC` yine dışarıda). Dikkat notlu satır (sipariş fişinin yeri, kategori,
- * seçenekler ve ücret, paket platformu), elle eşlenen ad, sahibin kaldırdığı ve temizlenecek ürün toplu uygulanmaz.
+ * aynı kural, sahibin hariç tuttukları yok (`OTO_HARIC` yine dışarıda). Dikkat notlu satır (sipariş fişinin yeri, Tükendi,
+ * porsiyon, seçenekler ve ücret, paket platformu), elle eşlenen ad, sahibin kaldırdığı ve temizlenecek ürün toplu
+ * uygulanmaz. Yalnız bilgi notu (`bilgi`: kategori, siteli kopyada fazladan seçenek) taşıyan satır uygulanır.
  * Dikkat notlu satır notun nedeni giderilince, elle eşlenen satır yerel kopyanın adı siteli kopyanınkiyle aynı yapılınca
  * (`kesin` olur) toplu uygulanır; ürünü elle gizleyip açmak Büyük boyu kapalı tutmaz (`BOY_KAPALI`'ye yalnız uygulama
  * yazar). `disarida` kartta nedene göre sayılır (`disaridaDokumu`). Parmak izi (`IkizPlani.iz`) bütün "Uygulanır"
@@ -526,7 +606,7 @@ function notsuzKesinler(satirlar: readonly IkizSatiri[], haric: readonly string[
           : haricler.has(ikizAnahtari(s.yerel)) || (s.ikiz != null && haricler.has(ikizAnahtari(s.ikiz)))
             ? ['haric', haricNedeni]
             : s.uyari
-              ? ['notlu', `Dikkat notu var (sipariş fişinin yeri, kategori, seçenekler ya da paket platformu): toplu uygulanmaz; notun nedeni giderilince toplu uygulanır${boyNotu(s)}`]
+              ? ['notlu', `Dikkat notu var (sipariş fişinin yeri, Tükendi, porsiyon sayacı, seçenekler ya da paket platformu): toplu uygulanmaz; notun nedeni giderilince toplu uygulanır${boyNotu(s)}`]
               : /kdv farkl|happy hour|istasyon/i.test(s.not)
                 ? ['notlu', `KDV, istasyon ya da happy hour notu var: toplu uygulanmaz; notun nedeni giderilince toplu uygulanır${boyNotu(s)}`]
                 : null;
@@ -665,6 +745,7 @@ export function ikizOzetiTemiz(v: unknown): IkizOzeti | undefined {
         lKapanir: r.lKapanir === true,
         not: metin(r.not, 300) ?? '',
         ...(typeof r.uyari === 'string' && r.uyari ? { uyari: metin(r.uyari, 300)! } : {}),
+        ...(typeof r.bilgi === 'string' && r.bilgi ? { bilgi: metin(r.bilgi, 300)! } : {}),
       });
     }
     if (sayi(s.uygulanir) && sayi(s.fiyatFarki) && sayi(s.belirsiz) && sayi(s.zaten)) {

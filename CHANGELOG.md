@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.40.0 (8 Aralık 2026)
+
+- Yerel ikizler (Tuzla Viaport Marina): yalnız kategorisi değişen ürünle, siteli kopyasında fazladan seçenek olan ürün
+  (yerel kopyadaki seçeneklerin hepsi aynı ek fiyatla siteli kopyada da var, fazladan seçim isteğe bağlı) artık "Uygula"
+  ve gün kapalıyken kendiliğinden uygulamaya girer; satırda "Bilgi" olarak yazar. Yerelde olup siteli kopyada olmayan ya
+  da ek fiyatı farklı seçenek "Dikkat" kalır ve hangi seçeneğin eksik olduğunu, ücretiyle söyler.
+
 ## 0.39.0 (7 Aralık 2026)
 
 - Müşteri ekranı artık kasa penceresine bağlı değil: kasa programı kapatılsa da ikinci ekranda karşılama ya da eklenen
