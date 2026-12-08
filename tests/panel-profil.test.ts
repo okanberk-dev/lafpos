@@ -171,6 +171,26 @@ describe('kasada', () => {
     expect(await profil()).toEqual(KE);
   });
 
+  it('gün kapanış olayı bekleyen profili kendiliğinden uygular', async () => {
+    const { bus } = await import('../server/lib/events');
+    const { onJobEvent } = await import('../server/jobs');
+    await gunAc();
+    const KE_TR = { ...KE, dil: 'tr' };
+    await pull(answer({ profil: KE_TR }));
+    expect(await profil()).toEqual(KE);
+    bus.on('event', onJobEvent);
+    try {
+      await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+      for (let i = 0; i < 400 && (await kayit())?.bekleyen; i++) await new Promise((res) => setTimeout(res, 10));
+    } finally {
+      bus.off('event', onJobEvent);
+    }
+    expect(await profil()).toEqual(KE_TR);
+    expect((await kayit())?.bekleyen).toBeNull();
+    await pull(answer({ profil: KE }));
+    expect(await profil()).toEqual(KE);
+  });
+
   it('kurulum başka şubeye geçirince alansız yanıt yeni şubenin varsayılan profilidir', async () => {
     const { kurulumuUygula, readRedeemAnswer } = await import('../server/sync/kurulum-kodu');
     const { VARSAYILAN_PROFIL } = await import('@shared/profil');
