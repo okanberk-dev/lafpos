@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
-import { elleUygulamaVerisi } from './yardimci';
+import { elleUygulamaVerisi, ikizIstasyonDuzeltmesi, ikizPlatformDuzeltmesi } from './yardimci';
 
 const DURUM_ETIKET: Record<IkizSatirDurumu, string> = { uygulanir: 'Uygulanır', 'fiyat-farki': 'Fiyat ya da KDV farkı', belirsiz: 'Elle bakılmalı', zaten: 'Zaten tamam' };
 const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutral'> = { uygulanir: 'info', 'fiyat-farki': 'warning', belirsiz: 'danger', zaten: 'neutral' };
@@ -23,9 +24,17 @@ const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutra
  * "Uygulanır" satırlarını yazardı. "Geri al" hepsini döndürür. Sonuçlar Geçmiş'te
  */
 type Nedenler = { dene: string | null; uygula: string | null; geri: string | null; oto: string | null; otoIptal: string | null };
+/**
+ * Satır düzeltmeleri (0.42.0, yardimci.ts `ikizDuzeltmeNedeni`): alan yoksa düğme görünmez (kasa işlemi bilmiyor), null
+ * açık, metin kapalı düğmenin nedeni
+ */
+type Duzeltmeler = { istasyon?: string | null; platform?: string | null };
 
-export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenler: Nedenler; gonder: SekmeProps['gonder'] }) {
+export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: IkizOzeti; nedenler: Nedenler; duzeltme?: Duzeltmeler; gonder: SekmeProps['gonder'] }) {
+  const boot = useBoot();
   const [bekle, setBekle] = useState<'dene' | 'uygula' | 'geri' | null>(null);
+  // Gönderilmekte olan satır düzeltmesi (`istasyon:<yerelId>` ya da `platform:<yerelId>`)
+  const [duzeltilen, setDuzeltilen] = useState<string | null>(null);
   const [tumu, setTumu] = useState(false);
   const plan = ikiz.plan;
   // Elle "Uygula"nın satırları: dikkat notlu, elle eşlenen, kaldırma ve temizlik dışarıda (nedeni ve yolu satırda). Yalnız
@@ -73,6 +82,50 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
       toast.err(errorMessage(e));
     } finally {
       setBekle(null);
+    }
+  };
+
+  /**
+   * Dikkat notunu gideren tek dokunuş (0.42.0): fişin yeri siteli kopyaya yerel kopyanınki yazılarak (`urun.duzenle`
+   * istasyonu), paket eşlemesi siteli kopyaya taşınarak (`platform.ikiz`). Onaydan sonra komut gider; kasa uygulayınca
+   * yeniden kuru çalıştırılır, satırda o not kalkar
+   */
+  const istasyonEsitle = async (s: IkizSatiri) => {
+    const r = ikizIstasyonDuzeltmesi(s, boot);
+    if (!r || !('veri' in r) || duzeltilen || duzeltme.istasyon) return;
+    const ok = await confirmDialog({
+      title: 'Sipariş fişinin yeri eşitlensin mi',
+      body: `${s.ikiz} (siteli kopya) siparişinin fişi bundan sonra ${r.yer} yerine düşer; yerel kopya ${s.yerel} bugün oraya düşüyor. Kasa bunu Yönetim › Ürünler’deki gibi yazar ve denetim kaydına geçirir; site eşitlemesi istasyonu değiştirmez. Kasa uygulayınca “Kuru çalıştır”la listeyi yenileyin: satırda bu not kalkar`,
+      confirmLabel: 'Fişin yerini eşitle',
+      tone: 'primary',
+    });
+    if (!ok) return;
+    setDuzeltilen(`istasyon:${s.yerelId}`);
+    try {
+      await gonder({ tur: 'urun.duzenle', veri: r.veri, ad: s.ikiz ?? undefined });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setDuzeltilen(null);
+    }
+  };
+  const platformTasi = async (s: IkizSatiri) => {
+    const veri = ikizPlatformDuzeltmesi(s);
+    if (!veri || duzeltilen || duzeltme.platform) return;
+    const ok = await confirmDialog({
+      title: 'Paket eşlemesi siteli kopyaya taşınsın mı',
+      body: `Paket platformlarında ${s.yerel} (yerel kopya) ürününe bağlı bütün eşlemeler ${s.ikiz} siteli kopyasına bağlanır; platform siparişi bundan sonra siteli kopyaya düşer, fiyat aynı. Kasa tek seferde yazar ve denetim kaydına geçirir; geri almak için kasada Yönetim › Paket platformları › Ürün eşleme. Kasa uygulayınca “Kuru çalıştır”la listeyi yenileyin: satırda bu not kalkar`,
+      confirmLabel: 'Eşlemeyi taşı',
+      tone: 'primary',
+    });
+    if (!ok) return;
+    setDuzeltilen(`platform:${s.yerelId}`);
+    try {
+      await gonder({ tur: 'platform.ikiz', veri, ad: s.yerel });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setDuzeltilen(null);
     }
   };
 
@@ -134,6 +187,15 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
                 </div>
                 <p className={cn('mt-0.5', NOT)}>{s.not}</p>
                 {s.uyari && <p className={cn('mt-0.5', NEDEN)}>Dikkat: {s.uyari}</p>}
+                <SatirDuzeltmesi
+                  istasyon={duzeltme.istasyon !== undefined ? ikizIstasyonDuzeltmesi(s, boot) : null}
+                  platform={duzeltme.platform !== undefined && !!ikizPlatformDuzeltmesi(s)}
+                  nedenler={duzeltme}
+                  bekleyen={duzeltilen}
+                  yerelId={s.yerelId}
+                  onIstasyon={() => void istasyonEsitle(s)}
+                  onPlatform={() => void platformTasi(s)}
+                />
                 {s.bilgi && <p className={cn('mt-0.5', NOT)}>Bilgi: {s.bilgi}</p>}
                 {notsuz && disaridaNedeni.has(s) && <p className={cn('mt-0.5', NOT)}>“Uygula” dışında: {disaridaNedeni.get(s)}</p>}
               </li>
@@ -158,6 +220,44 @@ export function IkizKarti({ ikiz, nedenler, gonder }: { ikiz: IkizOzeti; nedenle
         Fiyatı ya da KDV’si farklı ürüne dokunulmaz (önce Asil yönetim panelinde bu şubenin fiyatı kasadaki fiyata eşitlenir), Büyük boyu olmayan ürünün Büyük boyu bu şubede kapalı kalır. Kasa önceki bir sürüme döndürülecekse önce “Geri al”: eski sürüm kapalı Büyük boyu bilmez, siteden yeniden açar.
       </p>
     </Card>
+  );
+}
+
+/** Satırın düzeltme düğmeleri (fiş yeri, paket eşlemesi); düzeltilecek bir şey yoksa hiçbir şey çizilmez */
+function SatirDuzeltmesi({
+  istasyon,
+  platform,
+  nedenler,
+  bekleyen,
+  yerelId,
+  onIstasyon,
+  onPlatform,
+}: {
+  istasyon: ReturnType<typeof ikizIstasyonDuzeltmesi>;
+  platform: boolean;
+  nedenler: Duzeltmeler;
+  bekleyen: string | null;
+  yerelId: string;
+  onIstasyon: () => void;
+  onPlatform: () => void;
+}) {
+  if (!istasyon && !platform) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      {istasyon &&
+        ('veri' in istasyon ? (
+          <Button size="sm" variant="secondary" disabled={!!nedenler.istasyon || bekleyen !== null} title={nedenler.istasyon ?? undefined} loading={bekleyen === `istasyon:${yerelId}`} onClick={onIstasyon}>
+            Fişin yerini eşitle
+          </Button>
+        ) : (
+          <p className={NOT}>Fişin yeri buradan eşitlenemez: {istasyon.neden}</p>
+        ))}
+      {platform && (
+        <Button size="sm" variant="secondary" disabled={!!nedenler.platform || bekleyen !== null} title={nedenler.platform ?? undefined} loading={bekleyen === `platform:${yerelId}`} onClick={onPlatform}>
+          Paket eşlemesini siteli kopyaya taşı
+        </Button>
+      )}
+    </div>
   );
 }
 

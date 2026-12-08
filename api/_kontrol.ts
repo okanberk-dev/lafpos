@@ -44,6 +44,9 @@ import {
   type KontrolDurumu,
   type MenuIkiz,
   type GunSonu,
+  ISTASYON_KASA_ESKI,
+  type PlatformIkiz,
+  type UrunDuzenle,
   type KontrolGecmisi,
   type KontrolPaneli,
   type KontrolPersonel,
@@ -316,6 +319,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(d.gunSonuIptal === true ? { gunSonuIptal: true as const } : {}),
     // K1 (yalnız ekleme): kasa hızlı komut sorusunu biliyor; yalnız `true` geçer
     ...(d.hizliKomut === true ? { hizliKomut: true as const } : {}),
+    // 0.42.0 (yalnız ekleme): kasa `urun.duzenle`'nin istasyon alanını biliyor; yalnız `true` geçer
+    ...(d.urunIstasyon === true ? { urunIstasyon: true as const } : {}),
     personel: (d.personel as unknown[]).filter(isRecord).map((p) => alanlar<KontrolPersonel>(p, ['id', 'ad', 'rol', 'renk', 'aktif', 'indirim', 'sonGiris'])),
     roller: (d.roller as unknown[]).filter(isRecord).map((r) => alanlar<KontrolRol>(r, ['rol', 'izinler', 'ozel', 'kisi'])),
     // KASA-24S (yalnız ekleme): eski kasa göndermez; bozuksa alan düşer (panel düğmeyi göstermez)
@@ -518,7 +523,7 @@ async function hedefKasa(deps: KontrolDeps, govdeHedefi: unknown): Promise<strin
  * Özetinde ürün ya da seçeneğin adını taşıyan komutlar: ad istekten gelir (doğrulanmaz, yalnız bekleyen satırın metni);
  * arayüz bekleyen satırı bu adla eşler (src/pages/kontrol/yardimci.ts)
  */
-const ADLI_TURLER: ReadonlySet<KomutTuru> = new Set<KomutTuru>(['urun.satis', 'urun.gorunum', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'secenek.satis']);
+const ADLI_TURLER: ReadonlySet<KomutTuru> = new Set<KomutTuru>(['urun.satis', 'urun.gorunum', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'secenek.satis', 'platform.ikiz']);
 
 async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   if (ben.rol === 'izleyici') return fail(403, 'Yalnız görme yetkiniz var; değişiklik yapamazsınız', 'remote_readonly');
@@ -538,6 +543,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
 
   const d = komutDogrula(tur, body.veri);
   if (!d.ok) return fail(400, d.hata, 'bad_body');
+  // İstasyonlu düzenleme yalnız `urunIstasyon` bildiren kasaya: eski kasanın doğrulaması alanı düşürür, imza tutmaz; kuyruğa girmez
+  if (d.tur === 'urun.duzenle' && (d.veri as UrunDuzenle).istasyon !== undefined && durum.urunIstasyon !== true) return fail(409, ISTASYON_KASA_ESKI, 'kasa_eski');
   const veri = d.veri as { id?: string; rol?: Role };
 
   // Rol kapısı: düzenleme ve PIN'de hedefin kasadaki rolü, eklemede ve rol değişiminde yeni rol
@@ -645,7 +652,9 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // sonuçla kendi adını gönderir ve geçmişe o yazılır)
   const adlar: OzetAdlari = { personel: adHaritasi([...kisi].map(([pid, p]): [string, string] => [pid, String(p.ad)])) };
   const ad = typeof body.ad === 'string' ? ozetAdi(body.ad) : '';
-  if (ad && veri.id && ADLI_TURLER.has(d.tur)) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[veri.id, ad]]);
+  // Paket eşlemesinin taşınmasında ad yerel kopyanınki (özet "…: AMERICANO")
+  const adId = d.tur === 'platform.ikiz' ? (d.veri as PlatformIkiz).yerelId : veri.id;
+  if (ad && adId && ADLI_TURLER.has(d.tur)) adlar[d.tur === 'secenek.satis' ? 'secenek' : 'urun'] = adHaritasi([[adId, ad]]);
   const temel = { id: `k_${randomBytes(18).toString('base64url')}`, tur: d.tur, veri: d.veri, at: now, kim, kurulum: id, rol: ben.rol };
   // İmza kasanın şu an kullandığı anahtarla (son özetindeki açık anahtar imzası hangisiyle tutuyorsa; anahtar değişiminde
   // önceki değer olabilir), özet imzasızsa şimdiki anahtarla
@@ -1183,7 +1192,7 @@ const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.41.0';
+export const DEMO_SURUM = '0.42.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1220,6 +1229,7 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
       kapanis: { saat: '01:00', otomatik: false, otomatikSaat: 6 },
       gun: { id: 'ornek-gun', z: 128, acilis: 150_000, acan: 'Zeynep Aksoy' },
       gunSonuIptal: true,
+      urunIstasyon: true,
     },
     bekleyen: [row('5', 'urun.satis', komutOzeti('urun.satis', { id: 'ornek-limonata', satista: false }, adlar), DEMO_MUDUR, now - 2 * dk, 'bekliyor', null, null)],
     gecmis: [

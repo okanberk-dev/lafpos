@@ -14,6 +14,7 @@ import {
   listPlatformOrders,
   listPlatformProducts,
   mapPlatformProduct,
+  movePlatformMappings,
   platformCancelled,
   platformSettings,
   rejectPlatformOrder,
@@ -68,6 +69,19 @@ platformRoutes.put('/products/:id', async (c) => {
   const input = await body(c, z.object({ productId: z.string().max(40).nullable() }));
   write((t, fx) => mapPlatformProduct(t, actorFrom(c), fx, c.req.param('id'), input.productId));
   return c.json({ ok: true });
+});
+
+/**
+ * Yerel ikizin bütün eşlemeleri siteli kopyaya (Uzaktan `platform.ikiz`; server/delivery/service.ts movePlatformMappings).
+ * Ürün eşlemenin yetkisiyle; tek işlem, tek denetim kaydı. `mesaj` Uzaktan Geçmiş'te görünür
+ */
+platformRoutes.post('/products/ikiz', async (c) => {
+  const user = c.get('user');
+  if (!can(user, 'menu.yonet')) requirePermission(user, 'senkron.yonet');
+  const input = await body(c, z.object({ yerelId: z.string().min(1).max(64), ikizId: z.string().min(1).max(64) }));
+  const r = write((t, fx) => movePlatformMappings(t, actorFrom(c), fx, input.yerelId, input.ikizId));
+  const mesaj = r.tasinan ? `${r.tasinan} paket platformu eşlemesi (${r.platformlar.join(', ')}) siteli kopyaya taşındı` : 'Yerel kopyaya bağlı paket eşlemesi yoktu; hiçbir şey değişmedi';
+  return c.json({ ok: true, tasinan: r.tasinan, mesaj });
 });
 
 const settingsShape = patchOf(

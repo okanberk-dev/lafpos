@@ -532,7 +532,7 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
 
   it('yalnız sitede olmayan ve kasada görünen ürünler (hizmet dahil); siteden gelen ve gizli yok; kategori ve ürün sırasıyla', () => {
     expect(liste.map((u) => u.id)).toEqual(['k3', 'k1', 'k2']);
-    expect(liste[0]).toEqual({ id: 'k3', ad: 'Yenilebilir bardak', kategoriId: 'c1', kategori: 'Hizmet', fiyat: 8050, fiyatL: 9000, kdv: 10, satista: true, hizmet: false, posName: 'BARDAK' });
+    expect(liste[0]).toEqual({ id: 'k3', ad: 'Yenilebilir bardak', kategoriId: 'c1', kategori: 'Hizmet', fiyat: 8050, fiyatL: 9000, kdv: 10, satista: true, hizmet: false, posName: 'BARDAK', istasyonId: null });
     expect(liste.find((u) => u.id === 'k2')).toMatchObject({ satista: false, hizmet: true, kategori: 'Etkinlik' });
   });
 

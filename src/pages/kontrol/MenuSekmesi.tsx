@@ -566,7 +566,7 @@ export function MenuSekmesi({
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} hizli={hizli} paylasilan={paylasilan} />
+    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} hizli={hizli} istasyonlu={durum?.urunIstasyon === true} paylasilan={paylasilan} />
     {acikFiyat && pencere && (
       <FiyatPenceresi
         key={acikFiyat.id}

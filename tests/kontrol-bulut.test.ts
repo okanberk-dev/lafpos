@@ -7,6 +7,8 @@ import {
   durumParmakIzi,
   GECMIS_EN_COK,
   imzaMetni,
+  IKIZ_DUZELTME_YALNIZ_SAHIP,
+  ISTASYON_KASA_ESKI,
   KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_ID_RE,
   KOMUT_TURLERI,
@@ -806,6 +808,44 @@ describe('uzaktan gün sonu ve güncelleme', () => {
     // Alansız gün sonu bugünkü gibi
     await sifirla(durumOrnek({ gunSonuIptal: true }));
     expect((await komut(sahip, 'gun.sonu', { not: '' })).status).toBe(200);
+    await sifirla();
+  });
+
+  it('0.42.0: istasyonlu ürün düzenlemesi ve paket eşlemesi yalnız bunları bilen kasaya; ikisi de yalnız sahibin; alan saklanır', async () => {
+    // Eski kasa: `urunIstasyon` yok, `platform.ikiz` türlerde yok. İstasyonsuz düzenleme bugünkü gibi gider
+    await sifirla(durumOrnek({ turler: KOMUT_TURLERI.filter((t) => t !== 'platform.ikiz') }));
+    const eskiYer = await komut(sahip, 'urun.duzenle', { id: 's1', istasyon: 'bar' }, { ad: 'Americano' });
+    expect([eskiYer.status, eskiYer.body.code, eskiYer.body.error]).toEqual([409, 'kasa_eski', ISTASYON_KASA_ESKI]);
+    const eskiEsleme = await komut(sahip, 'platform.ikiz', { yerelId: 'y1', ikizId: 's1' }, { ad: 'AMERICANO' });
+    expect([eskiEsleme.status, eskiEsleme.body.code]).toEqual([409, 'kasa_eski']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    expect((await komut(sahip, 'urun.duzenle', { id: 'u1', fiyat: 45000 })).status).toBe(200);
+    // Yeni kasa: alan panele geçer (yalnız `true`)
+    await sifirla(durumOrnek({ urunIstasyon: true }));
+    expect((await panel(sahip)).body.durum!.urunIstasyon).toBe(true);
+    await sifirla(durumOrnek({ urunIstasyon: 'evet' as unknown as true }));
+    expect((await panel(sahip)).body.durum!.urunIstasyon).toBeUndefined();
+    await sifirla(durumOrnek({ urunIstasyon: true }));
+    // Yönetici ikisini de veremez (kasa ve arayüzle aynı neden)
+    const yYer = await komut(yonetici, 'urun.duzenle', { id: 's1', istasyon: 'bar' }, { ad: 'Americano' });
+    expect([yYer.status, yYer.body.error]).toEqual([403, KASA_URUNU_YALNIZ_SAHIP]);
+    const yEsleme = await komut(yonetici, 'platform.ikiz', { yerelId: 'y1', ikizId: 's1' }, { ad: 'AMERICANO' });
+    expect([yEsleme.status, yEsleme.body.error]).toEqual([403, IKIZ_DUZELTME_YALNIZ_SAHIP]);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    const yer = await komut(sahip, 'urun.duzenle', { id: 's1', istasyon: 'bar' }, { ad: 'Americano' });
+    expect(yer.status).toBe(200);
+    expect((yer.body.komut as KontrolGecmisi).ozet).toBe('Ürün düzenle: Americano (fiş yeri değişti)');
+    const kat = await komut(sahip, 'urun.duzenle', { id: 's1', istasyon: null }, { ad: 'Americano' });
+    expect((kat.body.komut as KontrolGecmisi).ozet).toBe('Ürün düzenle: Americano (fiş yeri kategorinin yeri)');
+    const esleme = await komut(sahip, 'platform.ikiz', { yerelId: 'y1', ikizId: 's1', fazla: 1 }, { ad: 'AMERICANO' });
+    expect(esleme.status).toBe(200);
+    expect((esleme.body.komut as KontrolGecmisi).ozet).toBe('Paket eşlemesini siteli kopyaya taşı: AMERICANO');
+    const kayitlar = Object.values(queueOf()).map((v) => JSON.parse(v) as KomutKaydi);
+    expect(kayitlar.map((k) => k.veri)).toEqual(expect.arrayContaining([{ id: 's1', istasyon: 'bar' }, { id: 's1', istasyon: null }, { yerelId: 'y1', ikizId: 's1' }]));
+    for (const k of kayitlar) expect(k.imza).toBe(createHmac('sha256', SECRET).update(imzaMetni(k)).digest('base64url'));
+    // Bozuk veri 400
+    expect((await komut(sahip, 'platform.ikiz', { yerelId: 'y1', ikizId: 'y1' })).status).toBe(400);
+    expect((await komut(sahip, 'urun.duzenle', { id: 's1', istasyon: 'b a r' })).body.error).toBe('Hazırlık yeri (istasyon) anlaşılamadı');
     await sifirla();
   });
 

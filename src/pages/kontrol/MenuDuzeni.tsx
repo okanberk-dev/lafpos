@@ -49,6 +49,7 @@ export function MenuDuzeni({
   gecmis,
   cevrimici,
   hizli = false,
+  istasyonlu = false,
   paylasilan,
 }: Pick<SekmeProps, 'neden' | 'gonder' | 'geriAl'> & {
   panel: Pick<KontrolPaneli, 'ben' | 'demo'>;
@@ -57,6 +58,8 @@ export function MenuDuzeni({
   cevrimici: boolean;
   /** Kasa hızlı komut sorusunu biliyor (K1): süre "genelde 1 dk" */
   hizli?: boolean;
+  /** Kasa `urun.duzenle`'nin istasyon alanını biliyor (`urunIstasyon`, 0.42.0): düzenleme penceresinde fiş yeri seçilir */
+  istasyonlu?: boolean;
   /** Aynı adlı başka satırla paylaşılan bekleyen istekler (yardimci.ts menuPaylasilan): Geri al bunları iptal etmez */
   paylasilan: Set<string>;
 }) {
@@ -352,7 +355,19 @@ export function MenuDuzeni({
         </section>
       )}
       <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
-      {duzenlenen && <UrunDuzenlePenceresi key={duzenlenen.id} urun={duzenlenen} kategoriler={kategoriler} cevrimici={cevrimici} hizli={hizli} bekle={mesgul} onClose={() => setDuzenlenen(null)} onSave={(veri) => void duzenle(veri, duzenlenen.ad)} />}
+      {duzenlenen && (
+        <UrunDuzenlePenceresi
+          key={duzenlenen.id}
+          urun={duzenlenen}
+          kategoriler={kategoriler}
+          istasyonlar={istasyonlu ? boot.stations : null}
+          cevrimici={cevrimici}
+          hizli={hizli}
+          bekle={mesgul}
+          onClose={() => setDuzenlenen(null)}
+          onSave={(veri) => void duzenle(veri, duzenlenen.ad)}
+        />
+      )}
       <GrupPenceresi
         open={pencere === 'grup' || pencere === 'oge'}
         yeni={pencere === 'grup'}
@@ -444,12 +459,14 @@ function UrunEkle({
 }
 
 /**
- * Kasa ürününü düzenle: ad, kategori, fiyat, L fiyatı (boşsa tek boy) ve KDV; yalnız değişen alanlar kuruş olarak gider
- * (`urunDuzenlemesi`). Kasa yönetim ekranının kuralıyla uygular; fiyat değişikliği kasanın denetim kaydına eski → yeni
+ * Kasa ürününü düzenle: ad, kategori, fiyat, L fiyatı (boşsa tek boy), KDV ve (kasa bildiriyorsa, 0.42.0) sipariş
+ * fişinin yeri; yalnız değişen alanlar kuruş olarak gider (`urunDuzenlemesi`). Kasa yönetim ekranının kuralıyla uygular;
+ * fiyat ve fiş yeri değişikliği kasanın denetim kaydına eski → yeni
  */
 function UrunDuzenlePenceresi({
   urun,
   kategoriler,
+  istasyonlar,
   cevrimici,
   hizli,
   bekle,
@@ -457,7 +474,9 @@ function UrunDuzenlePenceresi({
   onSave,
 }: {
   urun: KasaUrunu;
-  kategoriler: { id: string; name: string }[];
+  kategoriler: { id: string; name: string; stationId?: string | null }[];
+  /** Kasanın istasyonları; null: kasa alanı bilmiyor, seçim görünmez */
+  istasyonlar: { id: string; name: string }[] | null;
   cevrimici: boolean;
   hizli: boolean;
   bekle: boolean;
@@ -470,12 +489,14 @@ function UrunDuzenlePenceresi({
   const [fiyat, setFiyat] = useState(fiyatGirdisi(urun.fiyat));
   const [fiyatL, setFiyatL] = useState(fiyatGirdisi(urun.fiyatL));
   const [kdv, setKdv] = useState(urun.kdv);
+  // '' kategorinin yeri (ürünün kendi istasyonu yok)
+  const [istasyon, setIstasyon] = useState(urun.istasyonId ?? '');
   const [alanHatasi, setAlanHatasi] = useState<{ alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv });
+    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv, ...(istasyonlar ? { istasyon } : {}) });
     setAlanHatasi(r.hata);
     if (r.hata) return setHata(null);
     if (!r.veri) return setHata('Değişiklik yok');
@@ -486,6 +507,9 @@ function UrunDuzenlePenceresi({
     onSave(r.veri);
   };
   const alanin = (alan: 'ad' | 'fiyat' | 'fiyatL') => (alanHatasi?.alan === alan ? alanHatasi.metin : null);
+  // Kategorinin yeri seçilen kategoriye göre ("Kategorinin yeri (Bar)")
+  const katYeri = kategoriler.find((c) => c.id === kategori)?.stationId ?? null;
+  const katYeriAdi = katYeri ? (istasyonlar?.find((x) => x.id === katYeri)?.name ?? 'bilinmeyen yer') : 'hazırlık yeri yok';
   return (
     <Modal open onClose={onClose} title="Ürünü düzenle" subtitle={`${urun.ad} · yalnız bu kasada satılır`} footer={<FormAlti formId={formId} bekle={bekle} etiket="Kasaya gönder" onClose={onClose} />}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
@@ -517,6 +541,19 @@ function UrunDuzenlePenceresi({
               <option value="0">%0</option>
             </Select>
           </Field>
+          {istasyonlar && (
+            <Field label="Sipariş fişinin yeri" hint="istasyon" className="sm:col-span-2">
+              <Select value={istasyon} onChange={(e) => setIstasyon(e.target.value)}>
+                <option value="">Kategorinin yeri ({katYeriAdi})</option>
+                {urun.istasyonId && !istasyonlar.some((x) => x.id === urun.istasyonId) && <option value={urun.istasyonId}>Bilinmeyen yer</option>}
+                {istasyonlar.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
         </div>
         <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici, hizli)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>
         <FormHatasi hata={hata} />

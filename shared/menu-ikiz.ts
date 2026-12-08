@@ -336,6 +336,13 @@ const SIRA: IkizSatirDurumu[] = ['uygulanir', 'fiyat-farki', 'belirsiz', 'zaten'
 const lira = (k: number) => `${(k / 100).toLocaleString('tr-TR')} ₺`;
 /** "185 ₺" ya da "50 / 75 ₺" */
 export const fiyatMetni = (price: number, priceL: number | null) => (priceL != null ? `${(price / 100).toLocaleString('tr-TR')} / ${lira(priceL)}` : lira(price));
+/**
+ * Uzaktan'ın ikiz kartında tek dokunuşla giderilen dikkat notlarının başı (0.42.0): sipariş fişinin yeri ("Fişin yerini
+ * eşitle", `urun.duzenle` istasyonu) ve paket platformu eşlemesi ("Paket eşlemesini siteli kopyaya taşı", `platform.ikiz`).
+ * Not metni bu sürümden önce de aynıydı: eski kasanın notu da tanınır
+ */
+export const IKIZ_ISTASYON_NOTU = 'Sipariş fişi başka yere düşer';
+export const IKIZ_PLATFORM_NOTU = 'Paket platformunun ürün eşlemesi yerel kopyaya bağlı';
 const kaynakAdi = (s: string | null) => (s === 'panel' ? 'panelli' : 'siteli');
 const yerAdi = (s: string | null | undefined) => (s ? `“${s}”` : 'hazırlık yeri yok');
 
@@ -457,12 +464,12 @@ export function ikizPlani(
     }
     const sn = secenekNotu(y, d, kaynak);
     const uyarilar = [
-      ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`Sipariş fişi başka yere düşer: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
+      ...(y.istasyon !== undefined && d.istasyon !== undefined && y.istasyon !== d.istasyon ? [`${IKIZ_ISTASYON_NOTU}: kasada ${yerAdi(y.istasyon)}, ${kaynak} kopyada ${yerAdi(d.istasyon)}`] : []),
       // Kasada bugün Tükendi ya da porsiyonla satılan yerel kopya: siteli kopya satışa açık görünür, sayaç taşınmaz
       ...(y.satista === false ? [`Yerel kopya bugün satışta değil (Tükendi): ${kaynak} kopya satışa açık görünür`] : []),
       ...(y.porsiyon ? [`Yerel kopyada porsiyon sayacı var: ${kaynak} kopyaya taşınmaz`] : []),
       ...(sn.uyari ? [sn.uyari] : []),
-      ...(y.platform ? [`Paket platformunun ürün eşlemesi yerel kopyaya bağlı: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
+      ...(y.platform ? [`${IKIZ_PLATFORM_NOTU}: platform siparişi gizli yerel kopyaya düşer (Yönetim › Paket platformları › Ürün eşleme'de ${kaynak} kopyaya bağlanmalı)`] : []),
     ];
     // Engellemeyen bilgi (sahibin kararı, 8 Aralık 2026): kategori yalnız satış ekranındaki sekmeyi ve rapordaki kategoriyi
     // değiştirir; siteli kopyada fazladan seçenekte dokunulmazsa ücret aynı
