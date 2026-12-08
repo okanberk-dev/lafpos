@@ -33,19 +33,20 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 01:30)
+## Durum (9 Aralık 2026, 02:15)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
 | Plan ve KP-1 (sözleşme, `docs/03-ENTEGRASYON.md` §4i) | kasa | `claude/busy-planck-ln0xvk` | okanberk-dev/lafpos#309 | Yazıldı; denetim yeşil |
 | KP-41 Kart başka POS'tan çekildi (0.43.0) | kasa | `kart-baska-pos` | okanberk-dev/lafpos#310 | Yazıldı, bağımsız inceleme temiz; denetim ve windows yeşil |
-| KP-4 Şube profili: oku, sakla, uygula | kasa | `sube-profili` | açılacak | Yazıldı; inceleme üç bulgu verdi, üçü düzeltildi; tip denetimi ve 6.644 test geçti |
-| KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | açılacak | Yazıldı, inceleme ve doğrulama temiz; göç `lm_yedek_prova`'da denenmedi |
+| KP-4 Şube profili: oku, sakla, uygula | kasa | `sube-profili` | okanberk-dev/lafpos#311 | Yazıldı; inceleme üç bulgu verdi, üçü düzeltildi; açık varsayılan profil testi bir hata daha yakaladı, düzeltildi; tip denetimi ve 6.650 test geçti |
+| KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | okanberk-dev/lafmaliyet#437 | Yazıldı, iki inceleme ve iki doğrulama turu temiz; göç `lm_yedek_prova`'da denenmedi |
 | KP-7 Dil seçimi (TR / EN) | kasa | `dil-secimi` | açılacak | Yazılıyor |
-| KP-4 ikinci parça (profil seviyesi), KP-10 (panel: iş türüne göre ekranlar, örtük Tuzla bağı) | kasa, panel | | | Sırada |
+| KP-10 İş türüne göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | açılacak | Yazılıyor |
+| KP-4 ikinci parça (profil seviyesi) | kasa | `sube-profili` üstüne | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
-birleştirme (ajan birleştirmez). Sıra: lafpos#309 → lafpos#310 → şube profili → panel şube tipi → dil seçimi; aynı depoda
+birleştirme (ajan birleştirmez). Sıra: lafpos#309 → lafpos#310 → lafpos#311 → lafmaliyet#437 → dil seçimi; aynı depoda
 sonra birleşen PR'da sürüm ve CHANGELOG çakışması beklenir (ana dal dala alınarak çözülür).
 
 ## Özet

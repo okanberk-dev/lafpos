@@ -2932,7 +2932,9 @@ değişmedi.**
 - **Varsayılana dönüş açıkça gelir.** Profili panelde bir kez düzenlenmiş şube (şubede "profil değişti" damgası; şube
   açılırken yazılmaz) varsayılana dönerse panel varsayılan profili açıkça gönderir (`ulke: "TR"`, `isTuru: "kafe"`,
   `paraBirimi: "TRY"`, `dil: "tr"`; sektör ve vergi yok). Yoksa kasa "alan yok = değişiklik yok" kuralıyla eski profilde
-  kalırdı (ör. dili İngilizce yapılıp yeniden Türkçe'ye alınan şube). Hiç düzenlenmemiş varsayılan şubede alan yoktur.
+  kalırdı (ör. dili İngilizce yapılıp yeniden Türkçe'ye alınan şube). Hiç düzenlenmemiş varsayılan şubede alan yoktur. Kasa
+  açıkça gelen varsayılan profili alanı hiç gelmeyen kasanın profiline indirger: kayıt boşalır, açılış verisinde alan kalmaz;
+  varsayılan profilde `ozellikler` kasada saklanmaz (kafe özellikleri bugünkü `ozellikler` nesnesiyle gelir).
 - **Taşıyan üç yanıt** (yeni istek yok, kural 6): kurulum kodunun yanıtı ve Yönetim konsolu hesabıyla bağlama (§4b, §4d;
   üst düzeyde, `site` ve `kip`'in yanında) ve 10 dakikalık bağlantı sorusu (`GET /api/panel/pos/baglanti`; `ozellikler`
   ve `kimlik`'in yanında). Yalnız ekleme: eski kasa alanı yok sayar, eski panel göndermez.
