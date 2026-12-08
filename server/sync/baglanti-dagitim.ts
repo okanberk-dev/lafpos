@@ -16,6 +16,7 @@ import { modposHaber } from './modpos';
 import { panelMenuHaber, panelMenuTuru } from './panel-menu';
 import { kimlikHaber } from './panel-kimlik';
 import { ozellikleriHaber } from './panel-ozellikler';
+import { applyPendingProfil, profilYanittanHaber } from './panel-profil';
 import { applyPanelKeys } from './platform-anahtar';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
@@ -159,6 +160,18 @@ function panelOzellikler(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `profil` alanı (şube profili; server/sync/panel-profil.ts): yalnız geçerli yanıtta, gün açıkken bekler, alan
+ * yoksa değişiklik yok. Hata bağlantı sorusunu durdurmaz
+ */
+function panelProfil(json: unknown, now?: number) {
+  try {
+    profilYanittanHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin şube profili işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -209,6 +222,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   panelModpos(res.json, opts.now);
   panelOzellikler(res.json, opts.now);
   panelKimlik(res.json, opts.now);
+  panelProfil(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {
@@ -290,6 +304,12 @@ export async function connectionsTick() {
   try {
     await pullConnections().catch((e) => console.error('[bağlantı] ladmin sorulamadı', e instanceof Error ? e.message : e));
     applyPendingConnections();
+    // Gün açıkken gelen şube profili: gün kapalıysa şimdi (gün kapanışını kaçıran kasa için)
+    try {
+      applyPendingProfil();
+    } catch (e) {
+      console.error('[bağlantı] bekleyen şube profili uygulanamadı', e instanceof Error ? e.message : e);
+    }
     void panelSinamaTuru();
     void panelMenuTuru();
   } finally {

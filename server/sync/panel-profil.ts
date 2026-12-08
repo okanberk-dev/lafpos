@@ -1,0 +1,148 @@
+import { eq, sql } from 'drizzle-orm';
+import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import { type DB, db, schema, tx, type Tx } from '../db/client';
+import { Effects } from '../lib/effects';
+import { PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
+import { trainingDayNow } from '../lib/settings';
+import { getOpenDay } from '../services/orders';
+
+/**
+ * Şube profilinin Asil yönetim panelinden alınması (KP-4; docs/03-ENTEGRASYON.md §4i). Profil üç yanıtta gelir: kurulum
+ * kodunun yanıtı ve Yönetim konsolu hesabıyla bağlama (üst düzeyde; server/sync/kurulum-kodu.ts) ve 10 dakikalık bağlantı
+ * sorusu (server/sync/baglanti-dagitim.ts). Yeni istek ve zamanlayıcı yok (kural 6).
+ *
+ * - Alan yoksa değişiklik yok: uygulanmış profil düşmez, bağlantı kaldırılınca da (server/lib/profil.ts).
+ * - Gün açıkken gelen profil bekler (`bekleyen`), gün kapanınca uygulanır (bekleyen bağlantının emsali); gün kapalıyken
+ *   (ilk kurulumda gün hiç açılmamışken de) hemen uygulanır.
+ * - Kilit: kasada gerçek kullanımda açılmış bir adisyon ya da kapanmış gerçek bir gün varken ülke, para birimi ve iş türü
+ *   değişmez; eldeki korunur, denetime uyarı (`profil.kilitli`). Eğitim günü sayılmaz. Dil, vergi ve özellikler kilitlenmez.
+ * - Geçersiz profil bütünüyle uygulanmaz, eldeki korunur, denetime uyarı (`profil.gecersiz`).
+ * Aynı uyarı her soruda yeniden yazılmaz (kayıttaki `uyarilan`).
+ */
+
+export type ProfilSonucu = 'yok' | 'gecersiz' | 'kilitli' | 'ayni' | 'bekliyor' | 'uygulandi';
+
+const say = (r: { n: number } | undefined) => Number(r?.n ?? 0);
+
+/** Gerçek kullanım başladı mı: kapanmış gerçek gün ya da gerçek kullanımdaki açık günde adisyon (eğitim günü sayılmaz) */
+export function gercekKullanim(t: Tx | DB = db): boolean {
+  if (say(t.select({ n: sql<number>`count(*)` }).from(schema.businessDays).where(eq(schema.businessDays.trainingDay, false)).get())) return true;
+  const acik = getOpenDay(t);
+  if (!acik || trainingDayNow()) return false;
+  return say(t.select({ n: sql<number>`count(*)` }).from(schema.orders).where(eq(schema.orders.dayId, acik.id)).get()) > 0;
+}
+
+function yaz(t: Tx, kayit: ProfilKaydi) {
+  const now = Date.now();
+  t.insert(schema.syncState)
+    .values({ key: PROFIL_KEY, value: kayit, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
+    .run();
+}
+
+const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;
+
+function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
+  yaz(t, { uygulanan: yeni, bekleyen: null, at: now, uyarilan: null });
+  fx.audit(t, {
+    action: 'profil.uygulandi',
+    severity: 'uyari',
+    entity: 'settings',
+    entityId: 'profil',
+    message: `Şube profili Asil yönetim panelinden uygulandı (gün kapalıyken): ${ozet(yeni)}`,
+    data: { profil: yeni },
+  });
+  fx.emit({ topic: 'settings', kind: 'settings.updated' });
+}
+
+/** Kilitli alanı değiştiren profil reddedilir; bekleyen de düşer (panelin şimdiki isteği o değil) */
+function reddet(t: Tx, fx: Effects, k: ProfilKaydi, yeni: SubeProfili, eldeki: SubeProfili, now: number) {
+  const imza = `kilitli:${profilImzasi(yeni)}`;
+  const alanlar = kilitliFark(eldeki, yeni);
+  if (k.uyarilan !== imza) {
+    fx.audit(t, {
+      action: 'profil.kilitli',
+      severity: 'uyari',
+      entity: 'settings',
+      entityId: 'profil',
+      message: `Asil yönetim paneli şube profilini değiştirmek istedi (${alanlar.map((a) => `${a}: ${eldeki[a]} → ${yeni[a]}`).join(', ')}) ama kasa gerçek kullanımda; eldeki profil korundu`,
+      data: { alanlar, eldeki: ozet(eldeki), istenen: ozet(yeni) },
+    });
+  }
+  if (k.uyarilan !== imza || k.bekleyen) yaz(t, { ...k, bekleyen: null, at: now, uyarilan: imza });
+}
+
+/**
+ * Yanıttaki profil (ham; `undefined` alan yok) okunur ve saklanır. Uygulanınca açık ekranlar ayarları yeniden alsın diye
+ * `settings` konusu yayılır. Saklama tek işlemde, olaylar işlem bittikten sonra
+ */
+export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
+  const r = profilOku(ham);
+  if (r.durum === 'yok') return 'yok';
+  const fx = new Effects();
+  const sonuc = tx((t): ProfilSonucu => {
+    const k = profilKaydi(t);
+    if (r.durum === 'gecersiz') {
+      const imza = `gecersiz:${r.neden}`;
+      if (k.uyarilan !== imza) {
+        fx.audit(t, {
+          action: 'profil.gecersiz',
+          severity: 'uyari',
+          entity: 'settings',
+          entityId: 'profil',
+          message: `Asil yönetim panelinden gelen şube profili anlaşılmadı (${r.neden}); eldeki profil korundu`,
+          data: { neden: r.neden },
+        });
+        yaz(t, { ...k, uyarilan: imza });
+      }
+      return 'gecersiz';
+    }
+    const yeni = r.profil;
+    const eldeki = k.uygulanan ?? VARSAYILAN_PROFIL;
+    if (profilImzasi(yeni) === profilImzasi(eldeki)) {
+      // Panel bekleyen değişikliği geri aldı ya da eskiden uyarılan durum düzeldi; hiç kayıt yoksa bir şey yazılmaz
+      if (k.bekleyen || k.uyarilan) yaz(t, { ...k, bekleyen: null, uyarilan: null, at: now });
+      return 'ayni';
+    }
+    if (kilitliFark(eldeki, yeni).length && gercekKullanim(t)) {
+      reddet(t, fx, k, yeni, eldeki, now);
+      return 'kilitli';
+    }
+    if (getOpenDay(t)) {
+      if (!k.bekleyen || profilImzasi(k.bekleyen) !== profilImzasi(yeni) || k.uyarilan) yaz(t, { ...k, bekleyen: yeni, uyarilan: null, at: now });
+      return 'bekliyor';
+    }
+    uygula(t, fx, yeni, now);
+    return 'uygulandi';
+  });
+  fx.flush();
+  return sonuc;
+}
+
+/** Bağlantı sorusunun yanıtından: yalnız geçerli yanıtta (`ok: true`); alan yoksa değişiklik yok */
+export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonucu {
+  if (!json || typeof json !== 'object' || (json as { ok?: unknown }).ok !== true) return 'yok';
+  return profilHaber((json as { profil?: unknown }).profil, now);
+}
+
+/**
+ * Bekleyen profili uygular: yalnız gün kapalıyken (gün kapanınca ve bağlantı turunda çağrılır). Bu arada gerçek kullanım
+ * başladıysa ve profil kilitli alanı değiştiriyorsa reddedilir
+ */
+export function applyPendingProfil(now = Date.now()): boolean {
+  if (!profilKaydi().bekleyen) return false;
+  const fx = new Effects();
+  const uygulandi = tx((t) => {
+    const k = profilKaydi(t);
+    if (!k.bekleyen || getOpenDay(t)) return false;
+    const eldeki = k.uygulanan ?? VARSAYILAN_PROFIL;
+    if (kilitliFark(eldeki, k.bekleyen).length && gercekKullanim(t)) {
+      reddet(t, fx, k, k.bekleyen, eldeki, now);
+      return false;
+    }
+    uygula(t, fx, k.bekleyen, now);
+    return true;
+  });
+  fx.flush();
+  return uygulandi;
+}
