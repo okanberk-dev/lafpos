@@ -18,7 +18,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'giris.yenidenDene': 'Try again',
   'giris.hosgeldiniz': 'Welcome',
   'giris.pinGirin': 'Enter your PIN to continue',
-  'giris.giris': 'Sign in',
+  'giris.giris': 'Enter',
   'giris.demoBaslik': 'Trial mode: sample PINs',
   'giris.demoNot': 'When the trial is over, the owner chooses Management › Settings and backup › “End the trial, start real use”; the sample PINs stop working',
 

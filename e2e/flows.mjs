@@ -245,11 +245,18 @@ export async function runFlows(ctx) {
           await secim.getByRole('button', { name: /^EN\b/ }).click();
           await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
           await page.getByText('Enter your PIN to continue', { exact: true }).waitFor();
-          await page.getByRole('button', { name: /^Sign in/ }).waitFor();
+          await page.getByRole('button', { name: /^Enter\b/ }).waitFor();
           assert((await lang()) === 'en', `İngilizcede lang: ${await lang()}`);
           assert(!(await page.getByText('Hoş geldiniz', { exact: true }).count()), 'İngilizcede Türkçe başlık kaldı');
-          const small = await smallTargets(page);
-          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          // Seçimin iki düğmesi fareyle de en az 44 px (deneme PIN'lerinin çipleri yalnız dokunmatikte 44 px: taramanın işi)
+          for (const b of await page.getByRole('group', { name: 'Language', exact: true }).getByRole('button').all()) {
+            const box = await b.boundingBox();
+            assert(box && box.width >= 44 && box.height >= 44, `dil düğmesi 44 px altı: ${JSON.stringify(box)}`);
+          }
+          if (boyut === 'telefon') {
+            const small = await smallTargets(page);
+            assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          }
           // Seçim cihazda: sayfa yeniden açılınca İngilizce
           await page.reload({ waitUntil: 'domcontentloaded' });
           await settle(page);
