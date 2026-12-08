@@ -15,6 +15,8 @@ beforeAll(async () => {
 afterAll(() => h.cleanup());
 
 const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'stok'] };
+/** Profili bir kez düzenlenmiş şube varsayılana dönünce panelin açıkça gönderdiği profil (kafenin özellik kümesiyle) */
+const ACIK_VARSAYILAN = { v: 1, ulke: 'TR', isTuru: 'kafe', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', ozellikler: ['garson', 'masa', 'mutfak'] };
 const answer = (extra: Record<string, unknown> = {}) => ({ ok: true, surum: 'abcdef0123456789', ...extra });
 const reply = (status: number, json: unknown) => (async () => ({ status, json })) as never;
 async function pull(json: unknown, status = 200) {
@@ -31,6 +33,20 @@ async function denetim(action: string) {
   const { db, schema } = await import('../server/db/client');
   const { eq } = await import('drizzle-orm');
   return db.select().from(schema.auditLog).where(eq(schema.auditLog.action, action)).all();
+}
+
+/** Gövde süresince yayılan olaylar (yayın yalnız işlem bittikten sonra, eşzamanlı) */
+async function olaylar(govde: () => Promise<void>) {
+  const { bus } = await import('../server/lib/events');
+  const gelen: { topic: string; kind: string }[] = [];
+  const dinle = (e: { topic: string; kind: string }) => gelen.push(e);
+  bus.on('event', dinle);
+  try {
+    await govde();
+  } finally {
+    bus.off('event', dinle);
+  }
+  return gelen;
 }
 
 /** Günü açar; bugünün gün sonu alındıysa o deneme günü yeniden açık sayılır (aynı gün ikinci açılış reddedilir) */
@@ -74,6 +90,13 @@ describe('okuyucu (saf)', () => {
     if (tr.durum === 'gecerli') expect(varsayilanProfilMi(tr.profil)).toBe(true);
     const en = profilOku({ v: 1, ulke: 'TR', isTuru: 'kafe', paraBirimi: 'TRY', dil: 'en' });
     if (en.durum === 'gecerli') expect(varsayilanProfilMi(en.profil)).toBe(false);
+    // Açık varsayılan (kafenin özellik kümesiyle) alanı hiç gelmeyen kasanın profiline indirgenir
+    expect(profilOku(ACIK_VARSAYILAN)).toEqual({ durum: 'gecerli', profil: VARSAYILAN_PROFIL });
+    // Varsayılanın dışındaki bir alan indirgemeyi bozar
+    for (const fark of [{ kesir: 0 }, { yerel: 'en-GB' }, { vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 10 }] } }]) {
+      const r2 = profilOku({ ...ACIK_VARSAYILAN, ...fark });
+      expect(r2.durum === 'gecerli' && varsayilanProfilMi(r2.profil)).toBe(false);
+    }
   });
 
   it('kurulum yanıtı profili yalnız alan varken taşır', async () => {
@@ -94,6 +117,22 @@ describe('kasada', () => {
     expect(await boot()).not.toHaveProperty('profil');
     const { VARSAYILAN_PROFIL } = await import('@shared/profil');
     expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+  });
+
+  it('hiç profil uygulanmamış kasaya açık varsayılan gelince görünür değişiklik, denetim kaydı ve yayın olmaz', async () => {
+    const { profilKurulumdan, profilYanittanHaber } = await import('../server/sync/panel-profil');
+    const { VARSAYILAN_PROFIL } = await import('@shared/profil');
+    const gelen = await olaylar(async () => {
+      expect(profilYanittanHaber(answer({ profil: ACIK_VARSAYILAN }))).toBe('ayni');
+      await pull(answer({ profil: ACIK_VARSAYILAN }));
+      expect(profilKurulumdan({ profil: ACIK_VARSAYILAN }, false)).toBe('ayni');
+      expect(profilKurulumdan({ profil: ACIK_VARSAYILAN }, true)).toBe('ayni');
+    });
+    expect(gelen.filter((e) => e.topic === 'settings' || e.kind.startsWith('profil.'))).toEqual([]);
+    expect(await kayit()).toBeNull();
+    expect(await boot()).not.toHaveProperty('profil');
+    expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+    for (const a of ['profil.uygulandi', 'profil.kilitli', 'profil.gecersiz']) expect(await denetim(a)).toHaveLength(0);
   });
 
   it('gün kapalıyken hemen uygulanır ve açılış verisine girer', async () => {
@@ -219,6 +258,46 @@ describe('kasada', () => {
     expect(await profil()).toEqual(KE);
   });
 
+  it('varsayılana dönen şubenin açık profili gün kapalıyken hemen, açıkken gün kapanınca uygulanır', async () => {
+    const { applyPendingProfil, gercekKullanim, profilYanittanHaber } = await import('../server/sync/panel-profil');
+    const { VARSAYILAN_PROFIL } = await import('@shared/profil');
+    expect(gercekKullanim()).toBe(false);
+    const TR_EN = { v: 1, ulke: 'TR', isTuru: 'kafe', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'en', ozellikler: ['garson'] };
+    expect(profilYanittanHaber(answer({ profil: TR_EN }))).toBe('uygulandi');
+    expect((await boot()).profil).toEqual(TR_EN);
+    // Gün kapalı: hemen; kayıt boşalır, açılış verisinde alan kalmaz, ekranlara ayar yayını gider
+    const n = (await denetim('profil.uygulandi')).length;
+    const gelen = await olaylar(async () => {
+      expect(profilYanittanHaber(answer({ profil: ACIK_VARSAYILAN }))).toBe('uygulandi');
+    });
+    expect(gelen.some((e) => e.topic === 'settings' && e.kind === 'settings.updated')).toBe(true);
+    expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+    expect((await kayit())?.uygulanan).toBeNull();
+    expect(await boot()).not.toHaveProperty('profil');
+    expect(await denetim('profil.uygulandi')).toHaveLength(n + 1);
+    // Yeniden gelince bir şey yazılmaz
+    expect(profilYanittanHaber(answer({ profil: ACIK_VARSAYILAN }))).toBe('ayni');
+    expect(await denetim('profil.uygulandi')).toHaveLength(n + 1);
+
+    // Gün açık: bekler; alansız yanıt varsayılan bekleyeni düşürmez; gün kapanınca uygulanır
+    expect(profilYanittanHaber(answer({ profil: TR_EN }))).toBe('uygulandi');
+    await gunAc();
+    expect(profilYanittanHaber(answer({ profil: ACIK_VARSAYILAN }))).toBe('bekliyor');
+    expect(await profil()).toEqual(TR_EN);
+    expect((await boot()).profil).toEqual(TR_EN);
+    await pull(answer());
+    expect((await kayit())?.bekleyen).toEqual(VARSAYILAN_PROFIL);
+    expect(applyPendingProfil()).toBe(false);
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    expect(applyPendingProfil()).toBe(true);
+    expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+    expect(await kayit()).toMatchObject({ uygulanan: null, bekleyen: null });
+    expect(await boot()).not.toHaveProperty('profil');
+    // Sonraki testler için KE'ye dönülür (gerçek gün yok, kilit yok)
+    await pull(answer({ profil: KE }));
+    expect(await profil()).toEqual(KE);
+  });
+
   it('gerçek kullanımda ülke, para birimi ve iş türü kilitli; dil, vergi ve özellikler değil', async () => {
     const { db, schema } = await import('../server/db/client');
     const { gercekKullanim } = await import('../server/sync/panel-profil');
@@ -255,5 +334,29 @@ describe('kasada', () => {
     const k = await denetim('profil.kilitli');
     expect(k).toHaveLength(n + 1);
     expect(k.at(-1)!.message).toContain('ulke: KE → TR');
+  });
+
+  it('gerçek kullanımdaki KE/KES/perakende kasaya açık varsayılan gelince kilitle reddedilir, eldeki korunur', async () => {
+    const { gercekKullanim, profilYanittanHaber } = await import('../server/sync/panel-profil');
+    expect(gercekKullanim()).toBe(true);
+    const eldeki = await profil();
+    expect(eldeki).toMatchObject({ ulke: 'KE', paraBirimi: 'KES', isTuru: 'perakende' });
+    // Önceki uyarı (şube geçişinin varsayılana dönüşü) düzelmiş sayılsın: eldekiyle aynı profil uyarıyı temizler
+    expect(profilYanittanHaber(answer({ profil: eldeki }))).toBe('ayni');
+    const n = (await denetim('profil.kilitli')).length;
+    const gelen = await olaylar(async () => {
+      expect(profilYanittanHaber(answer({ profil: ACIK_VARSAYILAN }))).toBe('kilitli');
+      await pull(answer({ profil: ACIK_VARSAYILAN }));
+    });
+    expect(gelen.some((e) => e.topic === 'settings')).toBe(false);
+    expect(await profil()).toEqual(eldeki);
+    expect((await boot()).profil).toEqual(eldeki);
+    expect((await kayit())?.bekleyen).toBeNull();
+    const k = await denetim('profil.kilitli');
+    expect(k).toHaveLength(n + 1);
+    expect(k.at(-1)).toMatchObject({ severity: 'uyari' });
+    expect(k.at(-1)!.message).toContain('ulke: KE → TR');
+    expect(k.at(-1)!.message).toContain('paraBirimi: KES → TRY');
+    expect(k.at(-1)!.message).toContain('isTuru: perakende → kafe');
   });
 });

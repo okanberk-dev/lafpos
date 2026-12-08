@@ -15,6 +15,9 @@ import { getOpenDay } from '../services/orders';
  *   şubede alanı hiç göndermediğinden geçerli yanıtta alanın yokluğu "şube varsayılanda" demektir: varsayılan dışı
  *   bekleyen (gün açıkken istenip geri alınan) düşer, uygulanan değişmez. Kurulum ya da bağlama başka şubeye geçirdiyse
  *   alansız yanıt yeni şubenin varsayılan profilidir (eski şubenin profili kasada kalmaz; kilit yine geçerli).
+ * - Profili bir kez düzenlenmiş şube varsayılana dönünce panel varsayılanı açıkça gönderir (kafenin özellik kümesiyle);
+ *   okuyucu onu alanı hiç gelmeyen kasanın profiline indirger: uygulanınca kayıt boşalır, açılış verisinde alan kalmaz;
+ *   profili hiç uygulanmamış kasada değişiklik, denetim kaydı ve yayın yoktur.
  * - Gün açıkken gelen profil bekler (`bekleyen`), gün kapanınca uygulanır (bekleyen bağlantının emsali); gün kapalıyken
  *   (ilk kurulumda gün hiç açılmamışken de) hemen uygulanır.
  * - Kilit: kasada gerçek kullanımda açılmış bir adisyon ya da kapanmış gerçek bir gün varken ülke, para birimi ve iş türü
@@ -46,7 +49,8 @@ function yaz(t: Tx, kayit: ProfilKaydi) {
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;
 
 function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
-  yaz(t, { uygulanan: yeni, bekleyen: null, at: now, uyarilan: null });
+  // Varsayılana dönüş kaydı boşaltır: profil hiç gelmemiş kasanınkiyle aynı
+  yaz(t, { uygulanan: varsayilanProfilMi(yeni) ? null : yeni, bekleyen: null, at: now, uyarilan: null });
   fx.audit(t, {
     action: 'profil.uygulandi',
     severity: 'uyari',

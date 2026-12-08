@@ -101,26 +101,31 @@ export function profilOku(ham: unknown): ProfilOkuma {
   const yerel = typeof ham.yerel === 'string' && YEREL_RE.test(ham.yerel) ? ham.yerel : ULKE_YEREL[ham.ulke];
   const sektor = ham.isTuru === 'perakende' && typeof ham.sektor === 'string' && KIMLIK_RE.test(ham.sektor) ? ham.sektor : undefined;
   const ozellikler = Array.isArray(ham.ozellikler) ? [...new Set(ham.ozellikler.filter((o): o is string => typeof o === 'string' && KIMLIK_RE.test(o)))].slice(0, 100) : [];
-  return {
-    durum: 'gecerli',
-    profil: {
-      v: Math.min(ham.v, PROFIL_SURUMU),
-      ulke: ham.ulke,
-      isTuru: ham.isTuru,
-      ...(sektor ? { sektor } : {}),
-      paraBirimi: ham.paraBirimi,
-      yerel,
-      kesir,
-      dil: ham.dil,
-      ...(vergi ? { vergi } : {}),
-      ozellikler,
-    },
+  const profil: SubeProfili = {
+    v: Math.min(ham.v, PROFIL_SURUMU),
+    ulke: ham.ulke,
+    isTuru: ham.isTuru,
+    ...(sektor ? { sektor } : {}),
+    paraBirimi: ham.paraBirimi,
+    yerel,
+    kesir,
+    dil: ham.dil,
+    ...(vergi ? { vergi } : {}),
+    ozellikler,
   };
+  // Varsayılana dönen şubenin açık profili (kafenin özellik kümesiyle) alanı hiç gelmeyen kasanın profilidir
+  return { durum: 'gecerli', profil: varsayilanProfilMi(profil) ? { ...VARSAYILAN_PROFIL, ozellikler: [] } : profil };
 }
 
-/** Profil varsayılan mı (alanı hiç gelmeyen kasanınkiyle aynı): öyleyse açılış verisi `profil` taşımaz */
+/**
+ * Profil varsayılan mı (alanı hiç gelmeyen kasanınkiyle aynı): öyleyse açılış verisi `profil` taşımaz. Panelin varsayılanı
+ * ülke `TR`, iş türü `kafe`, para birimi `TRY` ve dil `tr`'dir (olağan yerel ve kesirle, vergisiz); özellik dizisine
+ * bakılmaz: panel böyle şubede alanı ya hiç göndermez ya da bir kez düzenlenmiş şube varsayılana dönünce kafenin özellik
+ * kümesiyle açıkça gönderir, ikisi de bugünkü kasadır
+ */
 export function varsayilanProfilMi(p: SubeProfili): boolean {
-  return profilImzasi(p) === profilImzasi(VARSAYILAN_PROFIL);
+  const v = VARSAYILAN_PROFIL;
+  return p.ulke === v.ulke && p.isTuru === v.isTuru && p.paraBirimi === v.paraBirimi && p.dil === v.dil && p.yerel === v.yerel && p.kesir === v.kesir && !p.sektor && !p.vergi;
 }
 
 /** Karşılaştırma için sabit sıralı metin */
