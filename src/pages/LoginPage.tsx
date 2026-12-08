@@ -7,7 +7,9 @@ import { Avatar, Notice } from '@/components/ui/misc';
 import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { businessDate, fmtDateLong, fmtTime } from '@shared/time';
+import { type Ceviri, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { businessDate, fmtTime } from '@shared/time';
+import { DilSecimi } from '@/components/DilSecimi';
 
 interface LoginInfo {
   users: { id: string; name: string; role: string; color: string }[];
@@ -16,16 +18,19 @@ interface LoginInfo {
 }
 
 /** Saate göre selam (İstanbul saati): giriş kartında saatin üstünde */
-function greeting(ms: number): string {
+function greeting(ms: number, t: Ceviri): string {
   const h = Number(fmtTime(ms).slice(0, 2));
-  return h >= 5 && h < 11 ? 'Günaydın' : h >= 11 && h < 18 ? 'İyi günler' : h >= 18 && h < 23 ? 'İyi akşamlar' : 'İyi geceler';
+  return t(h >= 5 && h < 11 ? 'giris.selam.sabah' : h >= 11 && h < 18 ? 'giris.selam.gun' : h >= 18 && h < 23 ? 'giris.selam.aksam' : 'giris.selam.gece');
 }
 
 export function LoginPage() {
   const login = useAuth((s) => s.login);
   const navigate = useNavigate();
+  const t = useT();
+  const dil = useDilDegeri();
   const [pin, setPin] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  // Hata nesnesi saklanır, metni çizerken kurulur: dil değişince ileti de o dilde görünür
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const info = useQuery({
@@ -50,7 +55,7 @@ export function LoginPage() {
       await login(value);
       navigate('/', { replace: true });
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
       setPin('');
     } finally {
       setBusy(false);
@@ -95,22 +100,22 @@ export function LoginPage() {
             <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />
             <span className="min-w-0">
               <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">{info.data?.businessName ?? "L'Affogato"}</span>
-              <span className="block text-xs text-[var(--band-muted)]">AsilPOS · kasa</span>
+              <span className="block text-xs text-[var(--band-muted)]">{t('giris.urun')}</span>
             </span>
           </div>
           <div className="shrink-0 text-right lg:text-left">
-            <div className="mb-3 hidden text-[15px] font-medium text-[var(--band-muted)] lg:block">{greeting(now)}</div>
+            <div className="mb-3 hidden text-[15px] font-medium text-[var(--band-muted)] lg:block">{greeting(now, t)}</div>
             <div className="tabular font-headline text-3xl font-light leading-none tracking-[-0.04em] lg:text-[112px]">
               {fmtTime(now).slice(0, 2)}
               <span className="text-[var(--band-muted)]">:</span>
               {fmtTime(now).slice(3)}
             </div>
-            <div className="mt-1 hidden text-sm text-[var(--band-muted)] sm:block lg:mt-4 lg:text-base">{fmtDateLong(today)}</div>
+            <div className="mt-1 hidden text-sm text-[var(--band-muted)] sm:block lg:mt-4 lg:text-base">{uzunTarih(today, dil)}</div>
           </div>
           {!!users.length && (
             // Ekip bir liste: düğme gibi kapsül değil (dokunmatik kasada adına dokunan bir şey olacağını sanmasın)
             <div className="hidden lg:block">
-              <div className="mb-3 text-[13px] font-medium text-[var(--band-muted)]">Ekip</div>
+              <div className="mb-3 text-[13px] font-medium text-[var(--band-muted)]">{t('giris.ekip')}</div>
               <ul className="flex flex-wrap gap-x-5 gap-y-2.5">
                 {users.map((u) => (
                   <li key={u.id} className="inline-flex items-center gap-2 text-sm font-medium text-[var(--band-text)]">
@@ -135,26 +140,30 @@ export function LoginPage() {
                 className="mb-4"
                 action={
                   <Button size="sm" loading={info.isFetching} onClick={() => void info.refetch()}>
-                    Yeniden dene
+                    {t('giris.yenidenDene')}
                   </Button>
                 }
               >
-                Kasa sunucusuna ulaşılamıyor; AsilPOS bilgisayarının açık ve aynı ağda olduğunu kontrol edin
+                {t('giris.sunucuYok')}
               </Notice>
             )}
-            <div className="mb-5">
-              <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">Hoş geldiniz</h1>
-              <p className="mt-1 text-[13px] text-muted">Devam etmek için PIN kodunuzu girin</p>
+            {/* Başlığın sağında dil seçimi (TR | EN): bu cihazda saklanır, anında uygulanır */}
+            <div className="mb-5 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{t('giris.hosgeldiniz')}</h1>
+                <p className="mt-1 text-[13px] text-muted">{t('giris.pinGirin')}</p>
+              </div>
+              <DilSecimi className="shrink-0" />
             </div>
             <PinDots filled={pin.length} className="mb-2 justify-start gap-3.5 [&>span]:size-3.5" />
             <div role="alert" className="mb-3 min-h-5 text-balance text-[13px] font-medium text-[var(--admin-danger-ink)]">
-              {error}
+              {error != null && errorMessage(error)}
             </div>
             {/* Ortak tuş takımı; fiziksel klavye de girer (rakam, Backspace, Delete, Enter) */}
-            <Numpad size="lg" keyboard onKey={press} confirm={{ label: 'Giriş', disabled: pin.length < 4 || busy, onPress: () => press('ok') }} />
+            <Numpad size="lg" keyboard onKey={press} confirm={{ label: t('giris.giris'), disabled: pin.length < 4 || busy, onPress: () => press('ok') }} />
             {info.data?.demoPins && (
               // Deneme modu: örnek PIN'e dokunmak o kişiyle oturum açar
-              <Notice tone="warn" className="mt-4" title="Deneme modu: örnek PIN’ler">
+              <Notice tone="warn" className="mt-4" title={t('giris.demoBaslik')}>
                 {/* Gövde ikonun altından başlar (kitin ikon payı 16 + 12 px): telefonda örnek PIN'ler iki satıra sığar */}
                 <div className="-ml-7">
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -174,7 +183,7 @@ export function LoginPage() {
                       </button>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs">Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır</p>
+                  <p className="mt-2 text-xs">{t('giris.demoNot')}</p>
                 </div>
               </Notice>
             )}

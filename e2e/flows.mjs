@@ -231,6 +231,37 @@ export async function runFlows(ctx) {
           await page.getByRole('navigation').getByText('Masalar').first().waitFor();
         }),
     ],
+    // Dil seçimi (KP-7): giriş ekranında EN seçilir, ekran yenilenmeden İngilizce olur (lang "en"), cihazda saklanır
+    // (yeniden açılışta İngilizce); TR'ye dönülünce Türkçe geri gelir. Telefonda ve bilgisayarda; seçim hedefleri 44 px
+    ...['telefon', 'bilgisayar'].map((boyut) => [
+      `Dil seçimi (${boyut}): girişte EN İngilizce, TR Türkçe; seçim cihazda kalır`,
+      () =>
+        withPage(ctx, boyut, null, async (page) => {
+          await go(ctx, page, '/giris');
+          const lang = () => page.evaluate(() => document.documentElement.lang);
+          await page.getByRole('heading', { name: 'Hoş geldiniz', exact: true }).waitFor();
+          assert((await lang()) === 'tr', `ilk açılışta lang: ${await lang()}`);
+          const secim = page.getByRole('group', { name: 'Dil', exact: true });
+          await secim.getByRole('button', { name: /^EN\b/ }).click();
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          await page.getByText('Enter your PIN to continue', { exact: true }).waitFor();
+          await page.getByRole('button', { name: /^Sign in/ }).waitFor();
+          assert((await lang()) === 'en', `İngilizcede lang: ${await lang()}`);
+          assert(!(await page.getByText('Hoş geldiniz', { exact: true }).count()), 'İngilizcede Türkçe başlık kaldı');
+          const small = await smallTargets(page);
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          // Seçim cihazda: sayfa yeniden açılınca İngilizce
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          assert((await lang()) === 'en', `yeniden açılışta lang: ${await lang()}`);
+          await page.getByRole('group', { name: 'Language', exact: true }).getByRole('button', { name: /^TR\b/ }).click();
+          await page.getByRole('heading', { name: 'Hoş geldiniz', exact: true }).waitFor({ timeout: 4000 });
+          await page.getByText('Devam etmek için PIN kodunuzu girin', { exact: true }).waitFor();
+          await page.getByRole('button', { name: /^Giriş/ }).waitFor();
+          assert((await lang()) === 'tr', `Türkçeye dönünce lang: ${await lang()}`);
+        }),
+    ]),
     [
       'Telefonda garson: boş masayı açar, ürün ekler, bara gönderir',
       () =>

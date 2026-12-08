@@ -1,4 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
+import { cevirisiVar, etkinDil, t } from '@shared/dil';
 
 export class ApiError extends Error {
   constructor(
@@ -116,15 +117,11 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   return data as T;
 }
 
-/** Sunucu metin göndermediyse kodun anlamı ve ne yapılacağı (kullanıcıya "Hata (500)" yazılmaz) */
+/** Sunucu metin göndermediyse kodun anlamı ve ne yapılacağı (kullanıcıya "Hata (500)" yazılmaz); metin sözlükten */
 export function statusMessage(status: number): string {
-  if (status === 401) return 'Oturum kapandı. Yeniden giriş yapın';
-  if (status === 403) return 'Bu işlem için yetkiniz yok';
-  if (status === 404) return 'Kayıt bulunamadı; ekranı yenileyin';
-  if (status === 409) return 'Kayıt başka bir ekranda değişti; ekranı yenileyip yeniden deneyin';
-  if (status === 429) return 'Çok sık denendi. Biraz bekleyip yeniden deneyin';
-  if (status >= 500) return "Kasa sunucusunda bir sorun oldu. Biraz sonra yeniden deneyin; sürerse AsilPOS'u yeniden başlatın";
-  return `İşlem tamamlanamadı (hata ${status}). Yeniden deneyin`;
+  if (status === 401 || status === 403 || status === 404 || status === 409 || status === 429) return t(`hata.http.${status}` as const);
+  if (status >= 500) return t('hata.http.500');
+  return t('hata.http', { durum: status });
 }
 
 export const get = <T>(path: string, secenek?: ApiSecenek) => api<T>('GET', path, undefined, secenek);
@@ -133,8 +130,20 @@ export const patch = <T>(path: string, body?: unknown) => api<T>('PATCH', path, 
 export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body ?? {});
 export const del = <T>(path: string) => api<T>('DELETE', path);
 
+/**
+ * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce sözlükte `hata.<code>`
+ * aranır (sunucunun `HttpError` kodu), yoksa sunucunun Türkçe iletisi gösterilir
+ */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return e.message;
+  if (e instanceof ApiError) return hataCevirisi(e.code) ?? e.message;
   if (e instanceof Error) return e.message;
-  return 'Beklenmeyen bir sorun oldu. Yeniden deneyin';
+  return t('hata.beklenmeyen');
+}
+
+/** Hata kodunun etkin dildeki karşılığı; Türkçede ya da sözlükte yoksa null (sunucunun iletisi kalır) */
+export function hataCevirisi(code: string | null | undefined): string | null {
+  const dil = etkinDil();
+  if (!code || dil === 'tr') return null;
+  const anahtar = `hata.${code}`;
+  return cevirisiVar(dil, anahtar) ? t(anahtar) : null;
 }
