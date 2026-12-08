@@ -231,6 +231,37 @@ export function mapPlatformProduct(t: Tx, actor: Actor, fx: Effects, id: string,
   fx.emit({ topic: 'settings', kind: 'platform.products', byUserId: actor.user.id });
 }
 
+/**
+ * Yerel ikizin paket eşlemesini siteli kopyaya taşır (Uzaktan `platform.ikiz`, 0.42.0): yerel kopyaya (`yerelId`, kasada
+ * açılmış) bağlı bütün platform ürün eşlemeleri (bütün platformlar) siteli ya da panelli kopyaya (`ikizId`) bağlanır. Tek
+ * işlemde (çağıranın `t`'si), tek denetim kaydıyla; taşınan eşleme sayısı döner (yoksa 0, hiçbir şey yazılmaz). Yalnız
+ * yerel → siteli/panelli: ters yön ya da menüden kaldırılmış ikiz reddedilir
+ */
+export function movePlatformMappings(t: Tx, actor: Actor, fx: Effects, yerelId: string, ikizId: string): { tasinan: number; platformlar: string[] } {
+  if (yerelId === ikizId) throw bad('Yerel ve siteli kopya aynı ürün olamaz');
+  const urun = (id: string) => t.select({ id: schema.products.id, name: schema.products.name, extSource: schema.products.extSource, extRemovedAt: schema.products.extRemovedAt }).from(schema.products).where(eq(schema.products.id, id)).get();
+  const yerel = urun(yerelId);
+  const ikiz = urun(ikizId);
+  if (!yerel) throw notFound('Yerel kopya');
+  if (!ikiz) throw notFound('Siteli kopya');
+  if (yerel.extSource) throw conflict(`${yerel.name} kasada açılmış bir ürün değil: eşleme yalnız yerel kopyadan siteli kopyaya taşınır`, 'not_local');
+  if (!ikiz.extSource || ikiz.extRemovedAt != null) throw conflict(`${ikiz.name} siteden ya da Asil yönetim panelinden gelen, menüde duran bir ürün değil: eşleme ona taşınmaz`, 'not_synced');
+  const rows = t.select().from(schema.platformProducts).where(eq(schema.platformProducts.productId, yerel.id)).all();
+  if (!rows.length) return { tasinan: 0, platformlar: [] };
+  t.update(schema.platformProducts).set({ productId: ikiz.id }).where(eq(schema.platformProducts.productId, yerel.id)).run();
+  const platformlar = [...new Set(rows.map((r) => PLATFORM_LABEL[r.platform]))];
+  fx.audit(t, {
+    userId: actor.user.id,
+    action: 'platform.product_map',
+    entity: 'product',
+    entityId: ikiz.id,
+    message: `${actor.user.name} ${yerel.name} ürününe bağlı ${rows.length} paket platformu eşlemesini (${platformlar.join(', ')}) ${ikiz.name} siteli kopyasına taşıdı: ${rows.map((r) => `“${r.name}”`).join(', ')}`,
+    data: { yerelId: yerel.id, ikizId: ikiz.id, eslemeler: rows.map((r) => r.id) },
+  });
+  fx.emit({ topic: 'settings', kind: 'platform.products', byUserId: actor.user.id });
+  return { tasinan: rows.length, platformlar };
+}
+
 /** Eşleşmeyen platform kalemi için gizli ürün: satır platformun adı ve fiyatıyla açılır (adı notta) */
 function unmatchedProductId(t: Tx): string {
   const existing = t.select({ id: schema.products.id }).from(schema.products).where(eq(schema.products.posName, PLATFORM_UNMATCHED_POS_NAME)).get();

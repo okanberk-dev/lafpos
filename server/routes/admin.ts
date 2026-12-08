@@ -272,6 +272,10 @@ adminRoutes.patch('/products/:id', async (c) => {
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
+  // Bilinmeyen istasyon yazılmaz (uzaktan `urun.duzenle` istasyonu da bu uçtan): genel yabancı anahtar iletisi yerine adıyla
+  if (input.stationId && !db.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.id, input.stationId)).get()) {
+    throw new HttpError(422, 'Hazırlık yeri (istasyon) kasada yok; ekranı yenileyip yeniden deneyin', 'invalid_reference');
+  }
   // Ürünü kasa yönetmiyorsa (siteden ya da Asil yönetim panelinden geliyor) sahibinin alanları kasada değişmez: sonraki
   // eşitleme kasadaki değişikliği sessizce ezerdi. Kasa alanları (istasyon, kısa ad, renk, Gizle, porsiyon) serbest. Panelden
   // gelmiş ürün kip `site` iken (panel şubeyi siteye aldı) kasada düzenlenir: artık hiçbir eşitleme onu yazmaz (K2 notu b)
@@ -351,23 +355,35 @@ adminRoutes.patch('/products/:id', async (c) => {
  * alanları kasada değişmez (409 `synced_field`; siteden ya da Asil yönetim panelinden gelen fiyat "menü senkronu" kaydıyla). Uzaktan'dan gelende kişi
  * "Uzaktan (e-posta)" (remoteActor). Kayıt yeni fiyatı adisyona taşımaz: açık adisyondaki kalem eklendiği fiyatla kalır
  */
-function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number }, keptPosName: string | null) {
+function auditProductEdit(
+  t: Tx,
+  fx: Effects,
+  user: AuthUser,
+  p: ProductRow,
+  input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number; stationId?: string | null },
+  keptPosName: string | null,
+) {
   const nextL = input.priceL !== undefined ? (input.priceL ?? null) : p.priceL;
   const price = input.price !== undefined && input.price !== p.price ? input.price : null;
   const sizeL = nextL !== p.priceL;
   const kdv = input.kdvRate !== undefined && input.kdvRate !== p.kdvRate ? input.kdvRate : null;
   const name = input.name !== undefined && input.name !== p.name ? input.name : null;
   const categoryId = input.categoryId !== undefined && input.categoryId !== p.categoryId ? input.categoryId : null;
-  if (price === null && !sizeL && kdv === null && name === null && categoryId === null) return;
+  // Sipariş fişinin yeri (0.42.0): yalnız değişince; uzaktan "Fişin yerini eşitle" de bu uçtan, kayıtta eski → yeni
+  const station = input.stationId !== undefined && (input.stationId ?? null) !== p.stationId;
+  const nextStation = station ? (input.stationId ?? null) : p.stationId;
+  if (price === null && !sizeL && kdv === null && name === null && categoryId === null && !station) return;
   const sized = p.priceL != null || nextL != null;
   const money = (k: number | null) => (k == null ? 'yok' : tl(k));
   const catName = (id: string) => t.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, id)).get()?.name ?? 'bilinmeyen kategori';
+  const stationName = (id: string | null) => (id == null ? 'kategorinin yeri' : `“${t.select({ name: schema.stations.name }).from(schema.stations).where(eq(schema.stations.id, id)).get()?.name ?? 'bilinmeyen istasyon'}”`);
   const prices = [price !== null && `${sized ? 'M ' : ''}${tl(p.price)} → ${tl(price)}`, sizeL && `L ${money(p.priceL)} → ${money(nextL)}`].filter((x): x is string => !!x);
   const others = [
     kdv !== null && `KDV %${p.kdvRate} → %${kdv}`,
     name !== null && `ad “${p.name}” → “${name}”`,
     categoryId !== null && `kategori ${catName(p.categoryId)} → ${catName(categoryId)}`,
     keptPosName !== null && `panel satış adı korundu: ${keptPosName}`,
+    station && `sipariş fişinin yeri ${stationName(p.stationId)} → ${stationName(nextStation)}`,
   ].filter((x): x is string => !!x);
   const verb = prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
   const from: Record<string, unknown> = {};
@@ -378,6 +394,7 @@ function auditProductEdit(t: Tx, fx: Effects, user: AuthUser, p: ProductRow, inp
   if (name !== null) [from.name, to.name] = [p.name, name];
   if (categoryId !== null) [from.categoryId, to.categoryId] = [p.categoryId, categoryId];
   if (keptPosName !== null) [from.posName, to.posName] = [p.posName, keptPosName];
+  if (station) [from.stationId, to.stationId] = [p.stationId, nextStation];
   fx.audit(t, {
     userId: user.id,
     action: prices.length || kdv !== null ? 'menu.price' : 'menu.product',

@@ -26,7 +26,7 @@ export const KONTROL_SURUM = 1;
 export const KONTROL_DURUM_EN_COK = 64 * 1024;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz', 'platform.ikiz'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
@@ -51,6 +51,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'surum.sabit': 'Sürümde kalma (sabitleme)',
   'menu.panel': 'Menünün panelden alınması',
   'menu.ikiz': 'Yerel ikizler',
+  'platform.ikiz': 'Paket eşlemesini siteli kopyaya taşıma',
 };
 
 /**
@@ -139,6 +140,12 @@ export interface UrunDuzenle {
   fiyat?: number;
   fiyatL?: number | null;
   kdv?: number;
+  /**
+   * Sipariş fişinin düştüğü hazırlık yeri (istasyon; yalnız ekleme, 0.42.0): kasadaki istasyon kimliği, null kategorinin
+   * yeri. Kasa alanıdır: siteden gelen üründe de yazılır (site eşitlemesi ürünün istasyonuna dokunmaz). Yalnız özetinde
+   * `urunIstasyon` bildiren kasaya gönderilir: eski kasanın doğrulaması alanı düşürür, imza tutmaz, uygulanmaz
+   */
+  istasyon?: string | null;
 }
 /**
  * Yalnız kasada satılan ürünü satıştan kaldırır. Silmez: kasada gizlenir ve satışa kapanır; geçmiş satışlar ve raporlar
@@ -256,6 +263,22 @@ export interface MenuIkiz {
   /** Onayda: sahibin hariç tuttuğu satırların adları (gösterim ve kasada ek denetim) */
   haric?: string[];
 }
+/**
+ * Yerel ikizin paket platformu eşlemesini siteli kopyaya taşır (0.42.0): platform ürün eşlemelerinden yerel kopyaya
+ * (`yerelId`) bağlı olanların hepsi (bütün platformlar) siteli ya da panelli kopyaya (`ikizId`) bağlanır; tek işlemde,
+ * denetim kaydıyla. Yalnız sahip. Bu işten önceki kasa türü bildirmez: Uzaktan düğmeyi göstermez, bulut göndermez
+ */
+export interface PlatformIkiz {
+  yerelId: string;
+  ikizId: string;
+}
+/** Paket eşlemesinin taşınması yalnız sahibin (fiş yeri `urun.duzenle` ile, o da yalnız sahip); bulut, kasa ve arayüz aynı metni yazar */
+export const IKIZ_DUZELTME_YALNIZ_SAHIP = 'Paket eşlemesini yalnız sahip taşır';
+/**
+ * Sipariş fişinin yeri (`urun.duzenle` istasyonu) yalnız `urunIstasyon` bildiren kasaya (0.42.0): eski kasa alanı bilmez,
+ * imza tutmazdı. Bulut reddeder (409 `kasa_eski`), arayüz düğmeyi göstermez; metin aynı
+ */
+export const ISTASYON_KASA_ESKI = 'Kasa güncel değil: ürünün sipariş fişi yerini uzaktan değiştirmek için önce Merkez’den güncelleme gönderin';
 /** Kendiliğinden uygulama onayını yalnız sahip verir (bulut, kasa ve arayüz aynı metni yazar) */
 export const IKIZ_OTO_YALNIZ_SAHIP = 'Yerel ikizlerin kendiliğinden uygulanmasını yalnız sahip onaylar';
 /** Onaydaki ürün kimliği: kasanın ürün kimliği biçimi (harf, rakam, `-`, `_`, `:`, `.`) */
@@ -290,6 +313,7 @@ export interface KomutVerileri {
   'surum.sabit': SurumSabit;
   'menu.panel': MenuPanel;
   'menu.ikiz': MenuIkiz;
+  'platform.ikiz': PlatformIkiz;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -482,6 +506,12 @@ export interface KontrolDurumu {
    * kasaya genelde 1 dk içinde ulaşır; yoksa 5 dakikalık nabızla (1–5 dk). Uzaktan beklenen süreyi buna göre yazar
    */
   hizliKomut?: true;
+  /**
+   * 0.42.0 (yalnız ekleme; eski kasa göndermez): kasa `urun.duzenle`'nin `istasyon` alanını biliyor (sipariş fişinin yeri,
+   * siteden gelen üründe de). Yoksa Uzaktan istasyon seçimini ve ikiz kartının "Fişin yerini eşitle"sini göstermez, bulut
+   * istasyonlu düzenlemeyi reddeder (409 `kasa_eski`)
+   */
+  urunIstasyon?: true;
 }
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
@@ -835,6 +865,11 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
         if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
         out.kdv = veri.kdv as number;
       }
+      // Yalnız ekleme (0.42.0): sıranın sonunda, eski alanların imza metni değişmez
+      if (veri.istasyon !== undefined) {
+        if (veri.istasyon !== null && (typeof veri.istasyon !== 'string' || !ID_RE.test(veri.istasyon))) return { ok: false, hata: 'Hazırlık yeri (istasyon) anlaşılamadı' };
+        out.istasyon = veri.istasyon;
+      }
       if (Object.keys(out).length === 1) return { ok: false, hata: 'Değişiklik yok' };
       return { ok: true, tur: t, veri: out };
     }
@@ -910,6 +945,13 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       }
       return { ok: true, tur: t, veri: { islem: veri.islem, ...(veri.islem === 'uygula' && typeof veri.iz === 'string' ? { iz: veri.iz } : {}) } };
     }
+    case 'platform.ikiz': {
+      if (typeof veri.yerelId !== 'string' || !URUN_KIMLIGI_RE.test(veri.yerelId)) return { ok: false, hata: 'Yerel kopya anlaşılamadı' };
+      if (typeof veri.ikizId !== 'string' || !URUN_KIMLIGI_RE.test(veri.ikizId)) return { ok: false, hata: 'Siteli kopya anlaşılamadı' };
+      if (veri.yerelId === veri.ikizId) return { ok: false, hata: 'Yerel ve siteli kopya aynı ürün olamaz' };
+      // Alan sırası sabit (yerelId, ikizId): imza metni iki tarafta aynı çıkar
+      return { ok: true, tur: t, veri: { yerelId: veri.yerelId, ikizId: veri.ikizId } };
+    }
   }
 }
 
@@ -949,6 +991,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'surum.sabit') return 'Sürüm seçimini uzaktan yalnız sahip yapar';
   if (tur === 'ayar.kapanis') return OTOMATIK_GUN_SONU_YALNIZ_SAHIP;
   if (tur === 'menu.ikiz') return IKIZ_OTO_YALNIZ_SAHIP;
+  if (tur === 'platform.ikiz') return IKIZ_DUZELTME_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
@@ -960,7 +1003,7 @@ export function sahipNedeni(tur: KomutTuru): string {
 export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = [], veri?: unknown): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
-  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit') return false;
+  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit' || tur === 'platform.ikiz') return false;
   if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
   // Yerel ikizlerin kendiliğinden uygulanması sahibin onayıdır; onayı geri çekmek (oto-iptal) yöneticiye de açık
   if (tur === 'menu.ikiz' && isRecord(veri) && veri.islem === 'oto') return false;
@@ -980,7 +1023,9 @@ export interface OzetAdlari {
    * Ürünün düzenlemeden önceki değerleri: yalnız kasa bilir (bulutun özeti yeni değeri yazar, kasanınki "400 → 450 ₺").
    * `kategori` kategorinin kimliği
    */
-  urunOnce?: Record<string, { fiyat: number; fiyatL: number | null; kdv: number; kategori: string }>;
+  urunOnce?: Record<string, { fiyat: number; fiyatL: number | null; kdv: number; kategori: string; istasyon?: string | null }>;
+  /** İstasyon adları (ürün düzenlemede, 0.42.0); bulut bilmez, kasa verir */
+  istasyon?: Record<string, string>;
 }
 
 /** Özetteki ürün ya da seçenek adı: boşluklar teke iner, en çok 60 karakter (bulut, kasa ve arayüz aynı kuralla) */
@@ -1057,12 +1102,14 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       const v = veri as UrunDuzenle;
       const once = adlar.urunOnce?.[v.id];
       const kategori = (id: string | undefined) => (id === undefined ? undefined : adlar.kategori?.[id]);
+      const istasyonAdi = (id: string | null) => (id === null ? 'kategorinin yeri' : (adlar.istasyon?.[id] ?? 'değişti'));
       const parts = [
         v.ad !== undefined && `ad “${v.ad}”`,
         v.kategori !== undefined && `kategori ${degisim(kategori(once?.kategori), kategori(v.kategori) ?? 'değişti')}`,
         v.fiyat !== undefined && `fiyat ${degisim(once && lira(once.fiyat), lira(v.fiyat))} ₺`,
         v.fiyatL !== undefined && (v.fiyatL === null ? 'tek boy' : `L ${degisim(once?.fiyatL != null ? lira(once.fiyatL) : undefined, lira(v.fiyatL))} ₺`),
         v.kdv !== undefined && `KDV ${degisim(once && `%${once.kdv}`, `%${v.kdv}`)}`,
+        v.istasyon !== undefined && `fiş yeri ${degisim(once && once.istasyon !== undefined ? istasyonAdi(once.istasyon) : undefined, istasyonAdi(v.istasyon))}`,
       ].filter(Boolean);
       return `Ürün düzenle: ${adlar.urun?.[v.id] ?? 'ürün'} (${parts.join(', ')})`;
     }
@@ -1109,6 +1156,8 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       const v = veri as SecenekGrubu;
       return `Seçenek grubu: ${v.ad} (${v.ogeler.map((o) => o.ad).join(', ')}; ${v.urunler.length} ürün)`;
     }
+    case 'platform.ikiz':
+      return `Paket eşlemesini siteli kopyaya taşı: ${adlar.urun?.[(veri as PlatformIkiz).yerelId] ?? 'ürün'}`;
     default:
       return KOMUT_ETIKET[tur];
   }

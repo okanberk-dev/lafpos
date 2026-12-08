@@ -2,7 +2,9 @@ import {
   durumGecerli,
   type GecmisDurumu,
   GUN_SONU_OMRU_MS,
+  IKIZ_DUZELTME_YALNIZ_SAHIP,
   IKIZ_OTO_YALNIZ_SAHIP,
+  ISTASYON_KASA_ESKI,
   KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
@@ -14,13 +16,14 @@ import {
   type KontrolPaneli,
   type MenuIkiz,
   ozetAdi,
+  type PlatformIkiz,
   secenekOzetAdi,
   URUN_FIYAT_EN_COK,
   type UrunDuzenle,
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
-import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, ikizOnayNedeni, type IkizPlani, otoSecimi } from '@shared/menu-ikiz';
+import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, ikizOnayNedeni, type IkizPlani, type IkizSatiri, otoSecimi } from '@shared/menu-ikiz';
 import { parseTL } from '@shared/money';
 import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
@@ -112,7 +115,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return 'Kasanın PIN anahtarı henüz gelmedi ya da doğrulanamadı; kasa bir sonraki bağlantısında yeniler';
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : tur === 'surum.sabit' ? 'Sürüm seçimini uzaktan yalnız sahip yapar' : 'Patron hesabına yalnız sahip dokunur';
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'platform.ikiz' ? IKIZ_DUZELTME_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : tur === 'surum.sabit' ? 'Sürüm seçimini uzaktan yalnız sahip yapar' : 'Patron hesabına yalnız sahip dokunur';
   return null;
 }
 
@@ -385,6 +388,8 @@ export interface KasaUrunu {
   hizmet: boolean;
   /** Paneldeki (lafmaliyet) satış adı; boşsa addan */
   posName: string | null;
+  /** Ürünün kendi istasyonu (sipariş fişinin yeri); null kategorinin yeri */
+  istasyonId?: string | null;
 }
 
 /**
@@ -397,7 +402,7 @@ export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>
   return boot.products
     .filter((p) => !p.extSource && !p.hidden)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName, istasyonId: p.stationId ?? null }));
 }
 
 /**
@@ -461,8 +466,9 @@ export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 1
  * altında; ikisi de yoksa değişiklik yok
  */
 export function urunDuzenlemesi(
-  u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>,
-  f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number },
+  u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'> & { istasyonId?: string | null },
+  /** `istasyon`: seçilen istasyon kimliği, '' kategorinin yeri; yoksa (alanı bilmeyen kasa) gönderilmez */
+  f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number; istasyon?: string },
 ): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
   const ad = temizAd(f.ad);
   if (ad !== u.ad && !ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
@@ -483,6 +489,7 @@ export function urunDuzenlemesi(
   if (fiyat != null && fiyat !== u.fiyat) veri.fiyat = fiyat;
   if (fiyatL !== u.fiyatL) veri.fiyatL = fiyatL;
   if (f.kdv !== u.kdv) veri.kdv = f.kdv;
+  if (f.istasyon !== undefined && (f.istasyon || null) !== (u.istasyonId ?? null)) veri.istasyon = f.istasyon || null;
   return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
 }
 
@@ -776,6 +783,53 @@ export function ikizNedeni(
   const otoIptal = !oto ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor' : (dene ?? (oto.onay ? null : 'Bekleyen bir onay yok'));
   return { dene, uygula, geri, oto: otoN, otoIptal };
 }
+
+/**
+ * İkiz kartının satır düzeltmeleri (0.42.0): "Fişin yerini eşitle" (`urun.duzenle` istasyonu) ve "Paket eşlemesini siteli
+ * kopyaya taşı" (`platform.ikiz`). Alan yoksa düğme hiç görünmez (kasa işlemi bilmiyor: istasyonda `urunIstasyon`, eşlemede
+ * tür listesi); null açık, metin kapalı düğmenin nedeni (yalnız sahip, örnek görünüm, bekleyen ikiz isteği)
+ */
+export function ikizDuzeltmeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }): { istasyon?: string | null; platform?: string | null } {
+  const d = gecerliDurum(p.durum);
+  if (!d) return {};
+  const sirada = p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca yeniden kuru çalıştırın' : null;
+  return {
+    ...(d.urunIstasyon === true && d.turler.includes('urun.duzenle') ? { istasyon: islemNedeni(p, 'urun.duzenle') ?? sirada } : {}),
+    ...(d.turler.includes('platform.ikiz') ? { platform: islemNedeni(p, 'platform.ikiz') ?? sirada } : {}),
+  };
+}
+
+type IstasyonBoot = Pick<BootstrapDTO, 'products' | 'categories' | 'stations'>;
+
+/**
+ * "Fişin yerini eşitle": siteli kopyanın istasyonu yerel kopyanın fişinin bugün düştüğü yere (ürünün ya da kategorisinin
+ * istasyonu) yazılır; yerel kopyanın yeri siteli kopyanın kategorisininkiyle aynıysa siteli kopya kategorinin yerine
+ * döner (null). Yerel kopyanın fişi hiçbir yere düşmüyor ama siteli kopyanın kategorisi bir yere gönderiyorsa istasyonla
+ * eşitlenemez: `neden`. Satırda fiş yeri notu yoksa null. `yer`: onay penceresindeki ad
+ */
+export function ikizIstasyonDuzeltmesi(s: Pick<IkizSatiri, 'yerelId' | 'ikizId' | 'uyari'>, boot: IstasyonBoot): { veri: UrunDuzenle; yer: string } | { neden: string } | null {
+  if (!s.ikizId || !s.uyari?.includes(IKIZ_ISTASYON_NOTU)) return null;
+  const urun = (id: string) => boot.products.find((p) => p.id === id);
+  const katYeri = (categoryId: string) => boot.categories.find((c) => c.id === categoryId)?.stationId ?? null;
+  const ad = (id: string | null) => (id ? `“${boot.stations.find((x) => x.id === id)?.name ?? 'bilinmeyen yer'}”` : 'hazırlık yeri yok');
+  const y = urun(s.yerelId);
+  const d = urun(s.ikizId);
+  if (!y || !d) return { neden: 'Ürün kasanın son özetinde yok: özet yenilenince yeniden deneyin' };
+  const hedef = y.stationId ?? katYeri(y.categoryId);
+  const dKat = katYeri(d.categoryId);
+  if (hedef == null && dKat != null) return { neden: `Yerel kopyanın fişi hiçbir yere düşmüyor, siteli kopyanın kategorisi ${ad(dKat)} yerine gönderiyor: kasada Yönetim › Ürünler'den bakılmalı` };
+  const istasyon = hedef === dKat ? null : hedef;
+  if ((d.stationId ?? null) === istasyon) return { neden: 'Siteli kopyanın fiş yeri zaten aynı: listeyi yenilemek için yeniden kuru çalıştırın' };
+  return { veri: { id: d.id, istasyon }, yer: ad(hedef) };
+}
+
+/** "Paket eşlemesini siteli kopyaya taşı": satırda paket platformu notu varsa komutun verisi, yoksa null */
+export function ikizPlatformDuzeltmesi(s: Pick<IkizSatiri, 'yerelId' | 'ikizId' | 'uyari'>): PlatformIkiz | null {
+  return s.ikizId && s.uyari?.includes(IKIZ_PLATFORM_NOTU) ? { yerelId: s.yerelId, ikizId: s.ikizId } : null;
+}
+
+/** İstasyonlu düzenleme yalnız alanı bilen kasaya (bulut da aynı metinle reddeder) */
+export const istasyonNedeni = (d: Pick<KontrolDurumu, 'urunIstasyon'> | null | undefined): string | null => (d?.urunIstasyon === true ? null : ISTASYON_KASA_ESKI);
 
 /**
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır

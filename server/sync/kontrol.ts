@@ -47,6 +47,7 @@ import {
   type GunAcilis,
   type MenuIkiz,
   type MenuPanel,
+  type PlatformIkiz,
   KONTROL_DURUM_EN_COK,
   SONUC_MESAJ_EN_COK,
   sonucMetniniKisalt,
@@ -189,6 +190,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     gunSonuIptal: true,
     // K1 (yalnız ekleme): hızlı komut sorusu (sync/komut-sinyali.ts); Uzaktan beklenen süreyi buna göre yazar
     hizliKomut: true,
+    // 0.42.0 (yalnız ekleme): `urun.duzenle`'nin `istasyon` alanı (sipariş fişinin yeri; ikiz kartının "Fişin yerini eşitle"si)
+    urunIstasyon: true,
   };
 }
 
@@ -302,7 +305,13 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
       if (p) adlar.urun = { [id]: ozetAdi(p.name) };
       // Düzenlemenin özeti eski değerle: "fiyat 400 → 450 ₺" (uygulamadan önce okunur)
       if (p && tur === 'urun.duzenle') {
-        adlar.urunOnce = { [id]: { fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, kategori: p.categoryId } };
+        adlar.urunOnce = { [id]: { fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, kategori: p.categoryId, istasyon: p.stationId } };
+        const yeniYer = (veri as UrunDuzenle).istasyon;
+        if (yeniYer !== undefined) {
+          const yerler = [p.stationId, yeniYer].filter((x): x is string => !!x);
+          const istasyonlar = yerler.length ? db.select({ id: schema.stations.id, name: schema.stations.name }).from(schema.stations).where(inArray(schema.stations.id, yerler)).all() : [];
+          adlar.istasyon = Object.fromEntries(istasyonlar.map((s) => [s.id, ozetAdi(s.name)]));
+        }
         const yeni = (veri as UrunDuzenle).kategori;
         if (yeni !== undefined) {
           const kategoriler = db.select({ id: schema.categories.id, name: schema.categories.name }).from(schema.categories).where(inArray(schema.categories.id, [p.categoryId, yeni])).all();
@@ -318,6 +327,11 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
         .get();
       if (o) adlar.secenek = { [id]: ozetAdi(secenekOzetAdi(o.name, o.grup)) };
     }
+  }
+  if (tur === 'platform.ikiz') {
+    const yerelId = (veri as PlatformIkiz).yerelId;
+    const p = db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, yerelId)).get();
+    if (p) adlar.urun = { [yerelId]: ozetAdi(p.name) };
   }
   return komutOzeti(tur, veri, adlar);
 }
@@ -440,6 +454,8 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       if (v.fiyat !== undefined) govde.price = v.fiyat;
       if (v.fiyatL !== undefined) govde.priceL = v.fiyatL;
       if (v.kdv !== undefined) govde.kdvRate = v.kdv;
+      // Sipariş fişinin yeri (0.42.0): kasa alanı, siteden gelen üründe de yazılır; değişikliği uç denetim kaydına yazar
+      if (v.istasyon !== undefined) govde.stationId = v.istasyon;
       return { method: 'PATCH', yol: `/api/admin/products/${id(v)}`, govde };
     }
     case 'urun.kaldir':
@@ -479,6 +495,12 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
       return { method: 'POST', yol: (veri as MenuPanel).islem === 'gec' ? '/api/sync/panel-menu/gecis' : '/api/sync/panel-menu/gecis/dene', govde: {} };
+    case 'platform.ikiz': {
+      // Yerel ikizin paket eşlemeleri siteli kopyaya (Yönetim › Paket platformları › Ürün eşleme'nin yetkisiyle): tek işlem,
+      // denetim kaydı uçta
+      const v = veri as PlatformIkiz;
+      return { method: 'POST', yol: '/api/platforms/products/ikiz', govde: { yerelId: v.yerelId, ikizId: v.ikizId } };
+    }
     case 'gun.acilis': {
       // Kasa › Kasa'nın "Açılış nakdi · Düzelt"i: gün ve eski tutar kasada yeniden denetlenir (day_changed, opening_changed)
       const v = veri as GunAcilis;
@@ -511,7 +533,7 @@ function kasa(): Promise<Kasa> {
  * ("Uygulandı"). `menu.panel`: raporun engel sayısı ve panele gidişi ya da geçişin ürün sayıları
  */
 function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string | null {
-  if (tur !== 'menu.panel' && tur !== 'menu.ikiz') return null;
+  if (tur !== 'menu.panel' && tur !== 'menu.ikiz' && tur !== 'platform.ikiz') return null;
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -520,7 +542,7 @@ function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string |
   }
   if (!isRecord(json)) return null;
   // Yerel ikizler: ucun kendi sade Türkçe sonucu (kuru çalıştırmanın sayıları, uygulamanın ya da geri almanın özeti)
-  if (tur === 'menu.ikiz') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
+  if (tur === 'menu.ikiz' || tur === 'platform.ikiz') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
   if ((veri as MenuPanel).islem === 'gec') {
     const g = json.gecis as GecisKaydi | undefined;
     if (!isRecord(g)) return null;

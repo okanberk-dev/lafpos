@@ -8,6 +8,7 @@ import {
   anahtarImzaMetni,
   durumGecerli,
   durumParmakIzi,
+  IKIZ_DUZELTME_YALNIZ_SAHIP,
   imzaMetni,
   KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_TURLERI,
@@ -134,6 +135,35 @@ describe('komutDogrula', () => {
     for (const kdv of [1, 18, '10', null]) expect(hata('urun.duzenle', { id: 'p1', kdv })).toBe('KDV 0, 10 ya da 20 olmalı');
   });
 
+  it('urun.duzenle istasyonu (0.42.0): sıranın sonunda; kimlik ya da null (kategorinin yeri); eski alanların imza metni değişmez', () => {
+    const d = ok('urun.duzenle', { istasyon: 'st_bar', kdv: 10, id: 'p1' });
+    expect(Object.keys(d.veri)).toEqual(['id', 'kdv', 'istasyon']);
+    expect(ok('urun.duzenle', { id: 'p1', istasyon: null }).veri).toEqual({ id: 'p1', istasyon: null });
+    // Yalnız istasyon da bir değişikliktir (siteden gelen ürünün fiş yeri)
+    expect(ok('urun.duzenle', { id: 's1', istasyon: 'st_bar' }).veri).toEqual({ id: 's1', istasyon: 'st_bar' });
+    for (const istasyon of ['b a r', '../x', 5, '', true]) expect(hata('urun.duzenle', { id: 'p1', istasyon })).toBe('Hazırlık yeri (istasyon) anlaşılamadı');
+    // İstasyonsuz düzenlemenin verisi ve imza metni bugünkü gibi (eski kasa aynı metni kurar)
+    expect(JSON.stringify(ok('urun.duzenle', { id: 'p1', fiyat: 45000 }).veri)).toBe('{"id":"p1","fiyat":45000}');
+    // Özet: kasa eski → yeni yer adıyla, bulut yalnız "değişti"
+    const once = { urun: { s1: 'Americano' }, istasyon: { st_bar: 'Bar', st_mut: 'Mutfak' }, urunOnce: { s1: { fiyat: 1, fiyatL: null, kdv: 10, kategori: 'c1', istasyon: 'st_mut' } } };
+    expect(komutOzeti('urun.duzenle', { id: 's1', istasyon: 'st_bar' }, once)).toBe('Ürün düzenle: Americano (fiş yeri Mutfak → Bar)');
+    expect(komutOzeti('urun.duzenle', { id: 's1', istasyon: null }, once)).toBe('Ürün düzenle: Americano (fiş yeri Mutfak → kategorinin yeri)');
+    expect(komutOzeti('urun.duzenle', { id: 's1', istasyon: 'st_bar' }, { urun: { s1: 'Americano' } })).toBe('Ürün düzenle: Americano (fiş yeri değişti)');
+  });
+
+  it('platform.ikiz (0.42.0): yerel ve siteli kopyanın kimliği, sabit sırayla; ikisi aynı olamaz; yalnız sahip', () => {
+    const d = ok('platform.ikiz', { ikizId: 's1', yerelId: 'y1', fazla: 1 });
+    expect(d.veri).toEqual({ yerelId: 'y1', ikizId: 's1' });
+    expect(Object.keys(d.veri)).toEqual(['yerelId', 'ikizId']);
+    expect(hata('platform.ikiz', { yerelId: 'y 1', ikizId: 's1' })).toBe('Yerel kopya anlaşılamadı');
+    expect(hata('platform.ikiz', { yerelId: 'y1' })).toBe('Siteli kopya anlaşılamadı');
+    expect(hata('platform.ikiz', { yerelId: 'y1', ikizId: 'y1' })).toBe('Yerel ve siteli kopya aynı ürün olamaz');
+    expect(uyeYapabilir('yonetici', 'platform.ikiz')).toBe(false);
+    expect(uyeYapabilir('sahip', 'platform.ikiz')).toBe(true);
+    expect(sahipNedeni('platform.ikiz')).toBe(IKIZ_DUZELTME_YALNIZ_SAHIP);
+    expect(komutOzeti('platform.ikiz', d.veri as never, { urun: { y1: 'AMERICANO' } })).toBe('Paket eşlemesini siteli kopyaya taşı: AMERICANO');
+  });
+
   it('urun.kaldir: yalnız kimlik', () => {
     expect(ok('urun.kaldir', { id: 'p1', sil: true, ad: 'Karaoke saati' }).veri).toEqual({ id: 'p1' });
     expect(hata('urun.kaldir', { id: '../p1' })).toBe('Ürün anlaşılamadı');
@@ -182,7 +212,7 @@ describe('komutDogrula', () => {
 
   it('yeni türler listenin sonunda: eski türlerin sırası ve adları değişmez', () => {
     expect(KOMUT_TURLERI.slice(0, 13)).toEqual(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel']);
-    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz']);
+    expect(KOMUT_TURLERI.slice(13)).toEqual(['urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz', 'platform.ikiz']);
     // Yeni tür sözleşmenin sürümünü değiştirmez (imza metni v1 kalır; eski kasa bilmediği türü kendisi reddeder, bulut
     // kasanın bildirdiği `turler`e bakar)
     expect(KONTROL_SURUM).toBe(1);

@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
-import { acilisNedeni, gunSonuNedeni, iptalNedeni, kapanisNedenleri, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, gunSonuNedeni, iptalNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
 import { IkizKarti } from './IkizKarti';
@@ -174,7 +174,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}
-    {ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} gonder={gonder} />}
+    {ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} duzeltme={ikizDuzeltmeNedeni(panel)} gonder={gonder} />}
     {/* PS1-tel: paket servis anahtarları telefondan; yalnız sahip (uç da denetler), örnek görünümde yok */}
     {panel.ben.rol === 'sahip' && !panel.demo && <PaketAnahtarKarti sube={durum.sube ?? null} />}
     <Card
