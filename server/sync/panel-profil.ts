@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
@@ -11,7 +11,10 @@ import { getOpenDay } from '../services/orders';
  * kodunun yanıtı ve Yönetim konsolu hesabıyla bağlama (üst düzeyde; server/sync/kurulum-kodu.ts) ve 10 dakikalık bağlantı
  * sorusu (server/sync/baglanti-dagitim.ts). Yeni istek ve zamanlayıcı yok (kural 6).
  *
- * - Alan yoksa değişiklik yok: uygulanmış profil düşmez, bağlantı kaldırılınca da (server/lib/profil.ts).
+ * - Alan yoksa değişiklik yok: uygulanmış profil düşmez, bağlantı kaldırılınca da (server/lib/profil.ts). Panel varsayılan
+ *   şubede alanı hiç göndermediğinden geçerli yanıtta alanın yokluğu "şube varsayılanda" demektir: varsayılan dışı
+ *   bekleyen (gün açıkken istenip geri alınan) düşer, uygulanan değişmez. Kurulum ya da bağlama başka şubeye geçirdiyse
+ *   alansız yanıt yeni şubenin varsayılan profilidir (eski şubenin profili kasada kalmaz; kilit yine geçerli).
  * - Gün açıkken gelen profil bekler (`bekleyen`), gün kapanınca uygulanır (bekleyen bağlantının emsali); gün kapalıyken
  *   (ilk kurulumda gün hiç açılmamışken de) hemen uygulanır.
  * - Kilit: kasada gerçek kullanımda açılmış bir adisyon ya da kapanmış gerçek bir gün varken ülke, para birimi ve iş türü
@@ -119,10 +122,35 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   return sonuc;
 }
 
-/** Bağlantı sorusunun yanıtından: yalnız geçerli yanıtta (`ok: true`); alan yoksa değişiklik yok */
+/**
+ * Geçerli yanıtta alan yok: panelde şube varsayılanda. Uygulanan profil değişmez; varsayılan dışı bekleyen geri alınmıştır,
+ * düşer (varsayılan bekleyen, yani şube değişiminden kalan dönüş, alanın yokluğuyla uyuşur ve kalır)
+ */
+function alanYok(now: number): ProfilSonucu {
+  const geriAlindi = (k: ProfilKaydi) => !!k.bekleyen && !varsayilanProfilMi(k.bekleyen);
+  if (!geriAlindi(profilKaydi())) return 'yok';
+  tx((t) => {
+    const k = profilKaydi(t);
+    if (geriAlindi(k)) yaz(t, { ...k, bekleyen: null, at: now });
+  });
+  return 'yok';
+}
+
+/** Bağlantı sorusunun yanıtından: yalnız geçerli yanıtta (`ok: true`); alan yoksa uygulanan değişmez, bekleyen düşer */
 export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonucu {
   if (!json || typeof json !== 'object' || (json as { ok?: unknown }).ok !== true) return 'yok';
-  return profilHaber((json as { profil?: unknown }).profil, now);
+  const ham = (json as { profil?: unknown }).profil;
+  return ham === undefined ? alanYok(now) : profilHaber(ham, now);
+}
+
+/**
+ * Kurulum kodunun ve Yönetim konsolu hesabıyla bağlamanın yanıtından (şube kilitli değilken; server/sync/kurulum-kodu.ts).
+ * Alan varsa okunur. Yoksa ve kasa başka şubeye geçtiyse yeni şubenin profili varsayılandır (gün açıksa bekler, gerçek
+ * kullanımda ülke, para birimi ve iş türü yine kilitli); şube aynıysa bağlantı sorusundaki gibi yalnız bekleyen düşer
+ */
+export function profilKurulumdan(answer: { profil?: unknown }, subeDegisti: boolean, now = Date.now()): ProfilSonucu {
+  if ('profil' in answer) return profilHaber(answer.profil, now);
+  return subeDegisti ? profilHaber(VARSAYILAN_PROFIL, now) : alanYok(now);
 }
 
 /**

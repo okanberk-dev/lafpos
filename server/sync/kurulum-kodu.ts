@@ -14,7 +14,7 @@ import { ESKI_KURULUM_YOLU } from '@shared/eski-adlar';
 import { yeniAdlarla } from '@shared/pos-env';
 import { personeliSakla } from '../services/ilk-personel';
 import { kasaAlani, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
-import { profilHaber } from './panel-profil';
+import { profilKurulumdan } from './panel-profil';
 import { type KurulumKipi, kurulumKipiOku, sitesizKurulum } from './sitesiz-kurulum';
 
 /**
@@ -245,10 +245,11 @@ function apply(answer: KurulumYaniti, now: number, retire: () => void): KurulumD
   const changed = !locked && before !== answer.sube.id;
   const fx = new Effects();
   if (changed) updateSettings({ branchId: answer.sube.id });
-  // Şube profili (KP-4): yanıtta alan varsa; gün kapalıyken (ilk kurulumda) hemen uygulanır, açıksa bekler
-  if (!locked && 'profil' in answer) {
+  // Şube profili (KP-4): gün kapalıyken (ilk kurulumda) hemen uygulanır, açıksa bekler; başka şubeye geçen kasada alan
+  // yoksa yeni şubenin profili varsayılandır (eski şubeninki kalmaz)
+  if (!locked) {
     try {
-      profilHaber(answer.profil, now);
+      profilKurulumdan(answer, changed, now);
     } catch (e) {
       console.warn('[kurulum] şube profili işlenemedi:', e instanceof Error ? e.message : e);
     }

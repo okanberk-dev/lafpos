@@ -33,6 +33,15 @@ async function denetim(action: string) {
   return db.select().from(schema.auditLog).where(eq(schema.auditLog.action, action)).all();
 }
 
+/** Günü açar; bugünün gün sonu alındıysa o deneme günü yeniden açık sayılır (aynı gün ikinci açılış reddedilir) */
+async function gunAc() {
+  const { db, schema } = await import('../server/db/client');
+  const { eq } = await import('drizzle-orm');
+  const kapali = db.select().from(schema.businessDays).where(eq(schema.businessDays.trainingDay, true)).all().find((d) => d.closedAt);
+  if (kapali) db.update(schema.businessDays).set({ closedAt: null }).where(eq(schema.businessDays.id, kapali.id)).run();
+  else await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+}
+
 describe('okuyucu (saf)', () => {
   it('alan yok, nesne değil, tanınmayan ya da eksik değer, bozuk vergi', async () => {
     const { profilOku } = await import('@shared/profil');
@@ -145,6 +154,51 @@ describe('kasada', () => {
     expect(await profil()).toEqual(KE);
   });
 
+  it('gün açıkken istenip geri alınan profil gün kapanınca uygulanmaz (geçerli yanıtta alan yok)', async () => {
+    const { applyPendingProfil } = await import('../server/sync/panel-profil');
+    await gunAc();
+    const KE_TR = { ...KE, dil: 'tr' };
+    await pull(answer({ profil: KE_TR }));
+    expect((await kayit())?.bekleyen).toMatchObject(KE_TR);
+    // Geçersiz yanıt bekleyene dokunmaz
+    await pull({ ok: false });
+    expect((await kayit())?.bekleyen).toMatchObject(KE_TR);
+    // Panel geri aldı: alan yok; bekleyen düşer, uygulanan değişmez
+    await pull(answer());
+    expect((await kayit())?.bekleyen).toBeNull();
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    expect(applyPendingProfil()).toBe(false);
+    expect(await profil()).toEqual(KE);
+  });
+
+  it('kurulum başka şubeye geçirince alansız yanıt yeni şubenin varsayılan profilidir', async () => {
+    const { kurulumuUygula, readRedeemAnswer } = await import('../server/sync/kurulum-kodu');
+    const { VARSAYILAN_PROFIL } = await import('@shared/profil');
+    const { getSettings } = await import('../server/lib/settings');
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'nairobi', ad: 'Nairobi' }, profil: KE })!, Date.now());
+    expect(await profil()).toEqual(KE);
+    // Aynı şubenin alansız yanıtı uygulanana dokunmaz
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'nairobi', ad: 'Nairobi' } })!, Date.now());
+    expect(await profil()).toEqual(KE);
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'tuzla', ad: 'Tuzla' } })!, Date.now());
+    expect(getSettings().branchId).toBe('tuzla');
+    expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+    expect(await boot()).not.toHaveProperty('profil');
+    // Gün açıkken geçiş bekler; varsayılan bekleyen bağlantı sorusundaki alansız yanıtla düşmez, gün kapanınca uygulanır
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'nairobi', ad: 'Nairobi' }, profil: KE })!, Date.now());
+    await gunAc();
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'tuzla', ad: 'Tuzla' } })!, Date.now());
+    expect(await profil()).toEqual(KE);
+    await pull(answer());
+    expect((await kayit())?.bekleyen).toMatchObject({ ulke: 'TR', paraBirimi: 'TRY' });
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    const { applyPendingProfil } = await import('../server/sync/panel-profil');
+    expect(applyPendingProfil()).toBe(true);
+    expect(await profil()).toEqual(VARSAYILAN_PROFIL);
+    await pull(answer({ profil: KE }));
+    expect(await profil()).toEqual(KE);
+  });
+
   it('gerçek kullanımda ülke, para birimi ve iş türü kilitli; dil, vergi ve özellikler değil', async () => {
     const { db, schema } = await import('../server/db/client');
     const { gercekKullanim } = await import('../server/sync/panel-profil');
@@ -169,5 +223,17 @@ describe('kasada', () => {
     const a = readRedeemAnswer({ ok: true, sube: { id: 'marina', ad: 'Marina' }, profil: { ...KE, dil: 'en', ozellikler: [] } })!;
     kurulumuUygula(a, Date.now());
     expect(await profil()).toMatchObject({ dil: 'en', ozellikler: [] });
+  });
+
+  it('gerçek kullanımda başka şubeye geçen kasada varsayılana dönüş de kilitli', async () => {
+    const { kurulumuUygula, readRedeemAnswer } = await import('../server/sync/kurulum-kodu');
+    const once = await profil();
+    expect(once.ulke).toBe('KE');
+    const n = (await denetim('profil.kilitli')).length;
+    kurulumuUygula(readRedeemAnswer({ ok: true, sube: { id: 'tuzla', ad: 'Tuzla' } })!, Date.now());
+    expect(await profil()).toEqual(once);
+    const k = await denetim('profil.kilitli');
+    expect(k).toHaveLength(n + 1);
+    expect(k.at(-1)!.message).toContain('ulke: KE → TR');
   });
 });
