@@ -130,7 +130,12 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const hasTabs = tabClaims > 0;
   // Ekran değişince gezinme sayfaları kapanır: kaydedilmemiş değişiklik koruması bağlantının tıklamasını yakalayıp
   // onaydan sonra kendisi gezdiğinde bağlantının onClick'i (sayfayı kapat) çalışmamış olur
+  // Kökten açılış ekranına yönlendirme (girişten sonra / → /masalar) gezinme değildir: o arada açılan menü açık kalır
+  const prevPath = useRef(location.pathname);
   useEffect(() => {
+    const from = prevPath.current;
+    prevPath.current = location.pathname;
+    if (from === '/' && from !== location.pathname) return;
     setMoreOpen(false);
     setMenuOpen(false);
   }, [location.pathname, setMenuOpen]);
