@@ -2929,6 +2929,10 @@ değişmedi.**
 
 - **Alan yoksa bugünkü kasa.** Panel profili yalnız şube varsayılanın dışındaysa gönderir (ülke `TR`, para birimi `TRY`,
   iş türü `kafe`, dil `tr` olan şubede alan hiç yoktur): Tuzla'nın ve Marina'nın yanıtı bayt bayt aynı kalır.
+- **Varsayılana dönüş açıkça gelir.** Profili panelde bir kez düzenlenmiş şube (şubede "profil değişti" damgası; şube
+  açılırken yazılmaz) varsayılana dönerse panel varsayılan profili açıkça gönderir (`ulke: "TR"`, `isTuru: "kafe"`,
+  `paraBirimi: "TRY"`, `dil: "tr"`; sektör ve vergi yok). Yoksa kasa "alan yok = değişiklik yok" kuralıyla eski profilde
+  kalırdı (ör. dili İngilizce yapılıp yeniden Türkçe'ye alınan şube). Hiç düzenlenmemiş varsayılan şubede alan yoktur.
 - **Taşıyan üç yanıt** (yeni istek yok, kural 6): kurulum kodunun yanıtı ve Yönetim konsolu hesabıyla bağlama (§4b, §4d;
   üst düzeyde, `site` ve `kip`'in yanında) ve 10 dakikalık bağlantı sorusu (`GET /api/panel/pos/baglanti`; `ozellikler`
   ve `kimlik`'in yanında). Yalnız ekleme: eski kasa alanı yok sayar, eski panel göndermez.
@@ -2945,16 +2949,24 @@ değişmedi.**
 
 ### Kasada
 
-- **Okuma:** `profil` nesne değilse ya da `ulke`, `isTuru`, `paraBirimi`, `dil` tanınmayan bir değer taşıyorsa profil
-  bütünüyle uygulanmaz, eldeki korunur ve denetime uyarı düşer (`profil.gecersiz`). `v` bilinenden büyükse bilinen
-  alanlar okunur. Alanın yokluğu "değişiklik yok" demektir: profil bir kez uygulandıktan sonra alan gelmese de düşmez
-  (bağlantı kaldırılınca KES kasası TRY'ye dönmez).
+- **Okuma:** `profil` nesne değilse, `ulke`, `isTuru`, `paraBirimi`, `dil` tanınmayan bir değer taşıyorsa ya da `vergi`
+  bölümü gelmiş ama bozuksa profil bütünüyle uygulanmaz, eldeki korunur ve denetime uyarı düşer (`profil.gecersiz`; aynı
+  uyarı her soruda yinelenmez). `v` bilinenden büyükse bilinen alanlar okunur. Bozuk `yerel` ya da `kesir` ülkenin ve para
+  biriminin olağan değerine döner.
+- **Alanın yokluğu "değişiklik yok" demektir:** profil bir kez uygulandıktan sonra alan gelmese de düşmez (bağlantı
+  kaldırılınca KES kasası TRY'ye dönmez). Tek istisna henüz uygulanmamış **bekleyen** profildir: geçerli bir yanıtta alan
+  yoksa varsayılan dışı bekleyen düşer (panelde aynı gün geri alınan değişiklik gece uygulanmasın).
+- **Şube değişirse** (kurulum ya da bağlama kasayı başka şubeye geçirdi) ve yanıtta profil yoksa yeni şubenin profili
+  varsayılan sayılır: yanlış şubenin koduyla kurulup düzeltilen kasa eski şubenin profilinde kalmaz. Kilit kuralı burada
+  da geçerlidir.
 - **Saklama:** `sync_state` `panel.profil` (`uygulanan`, `bekleyen`, `at`).
 - **Uygulama gün kapalıyken.** Gün açıkken gelen profil `bekleyen` olur, gün kapanınca uygulanır (§4c'deki bekleyen
   bağlantı düzeni). İlk kurulumda (gün hiç açılmamışken) hemen uygulanır.
 - **Kilit.** Kasada gerçek kullanımda açılmış bir adisyon ya da kapanmış gerçek bir gün varken `ulke`, `paraBirimi` ve
-  `isTuru` değişikliği reddedilir, eldeki korunur, denetime uyarı düşer (`profil.kilitli`) ve yöneticiye uyarı gider.
-  Eğitim günü sayılmaz. `dil`, `vergi` ve `ozellikler` kilitlenmez.
+  `isTuru` değişikliği reddedilir: o profilin **tamamı** uygulanmaz (başka ülkenin vergi listesi ve dili kilitli kasaya
+  girmesin), eldeki korunur, denetime uyarı düşer (`profil.kilitli`, uyarı önemiyle: yöneticinin uyarılarında görünür).
+  Eğitim günü sayılmaz. Kilitli alanları aynı kalan profilde `dil`, `vergi` ve `ozellikler` serbestçe değişir.
+- **Uygulanınca** denetime `profil.uygulandi` yazılır ve ayarların değiştiği yayılır; değer değişmiyorsa olay yoktur.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
   yazılmaz).
