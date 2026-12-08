@@ -22,8 +22,8 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
    onlarsız okunur. Kasa o güne kadar KRA'ya bildirim yapmaz: mağazanın satış belgesini başka yoldan (KRA'nın kendi
    eTIMS uygulaması ya da var olan çözümü) kesmesi mağazanın sorumluluğudur; mali müşavire sorulacaklara (§7.2) eklenir.
 3. **Dil Türkçe ve İngilizce arasında seçilir** (K6 kapandı). Şubenin varsayılan dili profilden gelir; kasada cihaz
-   düzeyinde değiştirilebilir (giriş ekranı ve kullanıcı menüsü). Panelde önce şube sihirbazı iki dillidir, ekranlar
-   sırayla gelir.
+   düzeyinde değiştirilebilir (giriş ekranı ve kullanıcı menüsü; KP-7). Panelde sihirbaz şubenin dilini sorar; panelin
+   kendi arayüzünün İngilizcesi ayrı görevdir (KP-34).
 4. **Franchise kapsamda.** Sihirbazda sahiplik (kendi şubemiz / franchise) seçilir; "Şube sahibi" rolü (DS-4, DS-5) ve
    Uzaktan'da şube kapsamı (DS-6) koşullu olmaktan çıktı, sıraya girdi (KP-34).
 5. **Şube tipi genişler.** Bugün iki iş türü: **kafe** ve **perakende**; perakendenin sektörü **ev ve yaşam** (Madame
@@ -298,7 +298,7 @@ numarası sıra değildir: bağlayıcı olan **Bağımlı** sütunudur.
 | # | Depo | İş | Bağımlı | Boyut | Kabul ölçütü |
 | --- | --- | --- | --- | --- | --- |
 | KP-41 | kasa | **Kart başka POS'tan çekildi** (genel, her kasa). Yazarkasa bağlıyken tam tutarlı kartta ikincil düğme: ödeme cihaza gitmeden "Kart" olarak yazılır, isteğe bağlı onay kodu nota düşer, denetim kaydına yazılır. Z ve banka kıyası var olan "yazarkasadan geçmeyen" hesabını kullanır | — | M | Yazarkasası kapalı kasada hiçbir şey değişmez; elle kart Z'de "yazarkasadan geçmeyen › Kart"ta, Pavo kıyasında düşülmüş; her kayıt denetimde |
-| KP-42 | panel | **Şube açma sihirbazı** (konsol, `/yonetim/yeni-sube`): tip (iş türü, sektör) → ülke ve dil → kimlik ve fiş → özellikler (tipin kümesi, §3.4) → sahiplik → kasa ve ilk personel → gözden geçir. Var olan `wizard.tsx`; bitirince tek `createBranch`. Eski form "Hızlı ekle" olarak kalır. Sihirbazın metinleri iki dilli | KP-2 | L | Türkiye'de kafe şubesi sihirbazla bugünkü formla aynı kaydı üretir; telefon ve bilgisayar taraması; `tests/sihirbaz-cift-dokunus.test.ts` |
+| KP-42 | panel | **Şube açma sihirbazı** (konsol, `/yonetim/yeni-sube`): tip (iş türü, sektör) → ülke ve dil → kimlik ve fiş → özellikler (tipin kümesi, §3.4) → sahiplik → kasa ve ilk personel → gözden geçir. Var olan `wizard.tsx`; bitirince tek `createBranch`. Eski form "Hızlı ekle" olarak kalır | KP-2 | L | Türkiye'de kafe şubesi sihirbazla bugünkü formla aynı kaydı üretir; telefon ve bilgisayar taraması; `tests/sihirbaz-cift-dokunus.test.ts` |
 | KP-43 | panel, kasa | **Özellik kataloğu:** tip başına özellik kümesi tek kayıtta (panel `src/lib/sube-tipi.ts`); yeni kimlikler tipe bağlıdır (kafe şubelerinin kayıtlı dizisi, kartı ve çipleri değişmez); şubenin seçimi `profil.ozellikler` ile kasaya gider, kasa bilmediğini yok sayar | KP-2, KP-3 | M | Tuzla ve Marina'nın Özellikler kartı PR öncesiyle aynı (test); perakende şube kafe özelliklerini görmez |
 | KP-44 | panel | **Sahiplik (franchise ilk dilim):** şubede sahiplik alanı ve franchise sahibinin adı, e-postası. Davet ve rol yok (KP-34) | KP-2 | S | Sahiplik sihirbazda ve konsolun şube sayfasında görünür; hiçbir yetki değişmez |
 
