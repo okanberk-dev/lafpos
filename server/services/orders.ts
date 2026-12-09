@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
-import { allocate, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
+import { allocate, birimAdimi, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
 import {
   discountGrowth,
   happyHourUnit,
@@ -880,8 +880,9 @@ function orderDiscountOf(t: Tx | DB, ...orderIds: string[]): number {
  * olan garson başka masanın hesabını indirimli adisyona alıp indirimsiz kalemleri indirimli kapatırdı.
  */
 function approveDiscountGrowth(t: Tx, actor: Actor, fx: Effects, target: OrderRow, growth: number, what: string) {
-  // Aynı oranlı iki indirimli adisyon birleşince yüzdenin yuvarlaması toplamı 1-2 kuruş oynatabilir: indirim büyümesi değil
-  if (growth <= 2) return;
+  // Aynı oranlı iki indirimli adisyon birleşince yüzdenin yuvarlaması toplamı 1-2 kuruş oynatabilir: indirim büyümesi değil.
+  // Tam şilinde (kesir 0) yuvarlama birimi ana birimdir
+  if (growth <= 2 * birimAdimi(paraKesri())) return;
   const pct = totalDiscountPct(calcFor(target, orderItems(t, target.id)));
   const approverId = discountApproval(actor, pct, 'İndirimli adisyona gelen kalemler de indirimli olur; yetkili onayı gerektirir');
   fx.audit(t, {
@@ -907,8 +908,8 @@ function approveDiscountShrink(t: Tx, actor: Actor, fx: Effects, orderId: string
   const o = loadOrder(t, orderId);
   const after = calcFor(o, orderItems(t, orderId));
   const growth = discountGrowth(before, after);
-  // Yüzde indirimlerin yuvarlaması 1-2 kuruş oynatabilir: indirim büyümesi değil
-  if (growth <= 2) return;
+  // Yüzde indirimlerin yuvarlaması 1-2 kuruş oynatabilir: indirim büyümesi değil (tam şilinde 1-2 şilin)
+  if (growth <= 2 * birimAdimi(paraKesri())) return;
   const was = Math.round(totalDiscountPct(before) * 10) / 10;
   const pct = totalDiscountPct(after);
   const shown = Math.round(pct * 10) / 10;
