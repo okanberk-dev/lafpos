@@ -46,8 +46,26 @@ export interface UrunNiteligi {
   value: string;
 }
 
-/** Aynı ad iki kez yazılmaz (büyük / küçük harf ayrımı yok) */
-export const nitelikAnahtari = (ad: string): string => ad.trim().toLocaleLowerCase('tr-TR');
+/**
+ * Nitelik adının karşılaştırma anahtarı: aynı ad iki kez yazılmaz (büyük / küçük harf ayrımı yok, dilden bağımsız). Türkçe
+ * kuralıyla küçültülür (İ → i), ardından ı da i sayılır: Türkçe kuralında büyük I küçük ı olur ve 'SIZE' 'sıze' kalırdı,
+ * 'Size' ile eşleşmezdi (inceleme, 9 Ara 2026). Böylece 'Size' / 'SIZE', 'Fabric' / 'FABRIC' ve 'İpek' / 'ipek' aynı ad
+ */
+export const nitelikAnahtari = (ad: string): string => ad.trim().normalize('NFC').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+
+/**
+ * Stok kodu ve grup kodunun saklanan hali: baştaki ve sondaki boşluk atılır, iç boşluklar teke iner, harfler büyür (dilden
+ * bağımsız `toUpperCase`): 'nv-bej-200', 'NV-BEJ-200' ve 'NV-BEJ-200 ' aynı kod, ürünler arasındaki tekillik ve grup
+ * eşleşmesi buna bakar. Boş metin `null`. Arama ve okutma (KP-14, KP-15) aranan metni aynı yardımcıyla çevirir
+ */
+export const urunKoduYaz = (s: string): string | null => s.trim().replace(/\s+/g, ' ').toUpperCase() || null;
+
+/**
+ * Mağaza kasasında barkodun saklanan hali: bütün boşluklar atılır, harfler büyür (elle yazılan "6 001234 567890" ve Caps Lock
+ * açıkken harfleri ters gönderen okutucu aynı barkodu bulsun). Boş metin `null`. Kafe kasasında barkod olduğu gibi saklanır.
+ * Okutma ucu (KP-14) okunan metni aynı yardımcıyla çevirir
+ */
+export const barkodYaz = (s: string): string | null => s.replace(/\s+/g, '').toUpperCase() || null;
 
 /**
  * Nitelik listesi sınırların içinde mi: dizi, en çok 8 çift, her çiftte boş olmayan ad (en çok 30) ve değer (en çok 60)
@@ -69,8 +87,10 @@ export function niteliklerGecerli(x: unknown): x is UrunNiteligi[] {
 }
 
 /**
- * Ürün kaydındaki nitelik metnini okur. Boş, bozuk JSON ya da sınır dışı metin `null` döner (ürün listesi düşmez; kayıt
- * yazılırken yeniden doğrulanır)
+ * Ürün kaydındaki nitelik metnini okur. Okuma hoşgörülüdür (ileri uyum, §4g bilinçli dönüş): sınırların dışındaki liste
+ * (yeni bir sürümün yazdığı 9. çift, daha uzun değer, aynı adın iki kez geçmesi) ve çiftteki fazla alan da okunur, ekranda
+ * görünür ve kayıt sessizce silinmez; yazım sınırlara bakar (`niteliklerGecerli`, sunucuda Zod). Boş liste, bozuk JSON ya da
+ * biçimi tanınmayan metin (dizi değil, adı ya da değeri metin olmayan çift) `null` döner: ürün listesi düşmez
  */
 export function niteliklerOku(metin: string | null | undefined): UrunNiteligi[] | null {
   if (!metin) return null;
@@ -80,7 +100,15 @@ export function niteliklerOku(metin: string | null | undefined): UrunNiteligi[] 
   } catch {
     return null;
   }
-  return niteliklerGecerli(x) && x.length ? x.map((n) => ({ name: n.name, value: n.value })) : null;
+  if (!Array.isArray(x)) return null;
+  const out: UrunNiteligi[] = [];
+  for (const n of x) {
+    if (!n || typeof n !== 'object' || Array.isArray(n)) return null;
+    const { name, value } = n as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof value !== 'string') return null;
+    out.push({ name, value });
+  }
+  return out.length ? out : null;
 }
 
 /** Nitelik listesinin saklanan metni; boş liste `null` (sütun boş kalır) */
@@ -116,6 +144,34 @@ export function urunMagazaAlanlari(p: UrunMagazaSatiri): UrunMagazaAlanlari {
   if (n) out.attributes = n;
   if (p.saleUnit) out.saleUnit = p.saleUnit;
   if (p.listPrice != null) out.listPrice = p.listPrice;
+  return out;
+}
+
+/** Çekmecenin mağaza alanları, gönderilecek haliyle (boş metin `null`, nitelikler kırpılmış) */
+export interface MagazaTaslakAlanlari {
+  sku: string | null;
+  groupCode: string | null;
+  attributes: UrunNiteligi[];
+  saleUnit: string | null;
+  listPrice: number | null;
+}
+
+const kirp = (n: readonly UrunNiteligi[] | null | undefined) => JSON.stringify((n ?? []).map((x) => ({ name: x.name.trim(), value: x.value.trim() })));
+
+/**
+ * Yönetim › Ürünler çekmecesinin göndereceği mağaza alanları: yeni üründe hepsi, düzenlemede KDV gibi yalnız kayıtlı değerden
+ * farklı olanlar. Sonraki bir sürümün yazdığı değer (bu sürümün bilmediği satış birimi, sınır dışı nitelik listesi) başka bir
+ * alanın kaydını engellemez, dokunulmadıkça gönderilmez ve sessizce silinmez (§4j "İleri uyum"); fiyatı sonradan liste fiyatını
+ * aşan ürünün liste fiyatı da yeniden denetlenmez
+ */
+export function magazaDegisenAlanlar(yeni: MagazaTaslakAlanlari, kayitli: UrunMagazaAlanlari | null): Partial<MagazaTaslakAlanlari> {
+  if (!kayitli) return { ...yeni };
+  const out: Partial<MagazaTaslakAlanlari> = {};
+  if (yeni.sku !== (kayitli.sku ?? null)) out.sku = yeni.sku;
+  if (yeni.groupCode !== (kayitli.groupCode ?? null)) out.groupCode = yeni.groupCode;
+  if (kirp(yeni.attributes) !== kirp(kayitli.attributes)) out.attributes = yeni.attributes;
+  if (yeni.saleUnit !== (kayitli.saleUnit ?? null)) out.saleUnit = yeni.saleUnit;
+  if (yeni.listPrice !== (kayitli.listPrice ?? null)) out.listPrice = yeni.listPrice;
   return out;
 }
 

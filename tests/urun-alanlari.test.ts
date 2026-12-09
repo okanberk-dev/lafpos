@@ -4,10 +4,13 @@ import { ekAcik, PROFIL_EK_ANAHTARLARI, PROFIL_EKLERI, PROFIL_KAPI_ANAHTARLARI }
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import type { BootstrapDTO, ProductDTO } from '@shared/types';
 import {
+  barkodYaz,
   listeFiyatiIndirimli,
+  magazaDegisenAlanlar,
   NITELIK_ADI_EN_COK,
   NITELIK_DEGERI_EN_COK,
   NITELIK_EN_COK,
+  nitelikAnahtari,
   niteliklerGecerli,
   niteliklerMetni,
   niteliklerOku,
@@ -15,6 +18,7 @@ import {
   SATIS_BIRIMLERI,
   satisBirimiAdi,
   URUN_KODU_EN_COK,
+  urunKoduYaz,
   urunMagazaAlanlari,
 } from '@shared/urun-alanlari';
 import { type Harness, PINS, startApp } from './harness';
@@ -55,13 +59,38 @@ describe('saf yardımcılar (shared/urun-alanlari.ts)', () => {
     expect(niteliklerGecerli({ name: 'a', value: 'b' })).toBe(false);
   });
 
+  it('nitelik adının anahtarı dilden bağımsız: I içeren İngilizce ad büyük ve küçük yazımıyla aynı ad (Türkçe I → ı tuzağı)', () => {
+    // Türkçe kuralında 'SIZE' 'sıze' olur: anahtar ı'yı i sayar
+    expect(nitelikAnahtari('SIZE')).toBe(nitelikAnahtari('Size'));
+    expect(nitelikAnahtari('FABRIC')).toBe(nitelikAnahtari('Fabric'));
+    expect(nitelikAnahtari('İpek')).toBe(nitelikAnahtari('ipek'));
+    expect(nitelikAnahtari('IPEK')).toBe(nitelikAnahtari('ipek'));
+    expect(nitelikAnahtari(' Colour ')).toBe(nitelikAnahtari('COLOUR'));
+    expect(nitelikAnahtari('Size')).not.toBe(nitelikAnahtari('Colour'));
+    expect(niteliklerGecerli([{ name: 'Size', value: '200x220' }, { name: 'SIZE', value: '50x70' }])).toBe(false);
+    expect(niteliklerGecerli([{ name: 'Fabric', value: 'Cotton' }, { name: 'FABRIC', value: 'Linen' }])).toBe(false);
+    expect(niteliklerGecerli([{ name: 'İpek', value: 'evet' }, { name: 'ipek', value: 'hayır' }])).toBe(false);
+  });
+
+  it('stok kodu ve grup kodu büyük harfle, tek boşluklu; mağaza barkodu boşluksuz ve büyük harfle saklanır', () => {
+    expect(urunKoduYaz(' nv-bej-200 ')).toBe('NV-BEJ-200');
+    expect(urunKoduYaz('NV  1')).toBe('NV 1');
+    expect(urunKoduYaz('nv\t 1')).toBe('NV 1');
+    expect(urunKoduYaz('   ')).toBeNull();
+    expect(barkodYaz(' 6 001234 567890 ')).toBe('6001234567890');
+    expect(barkodYaz('ab12')).toBe('AB12');
+    expect(barkodYaz(' ')).toBeNull();
+  });
+
   it('bozuk nitelik metni okunmaz (null), ürün listesi düşmez; boş liste saklanmaz', () => {
     expect(niteliklerOku(null)).toBeNull();
     expect(niteliklerOku('')).toBeNull();
     expect(niteliklerOku('{bozuk')).toBeNull();
     expect(niteliklerOku('"metin"')).toBeNull();
     expect(niteliklerOku('[]')).toBeNull();
-    expect(niteliklerOku(JSON.stringify([{ name: 'a', value: 'b', fazla: 1 }]))).toBeNull();
+    expect(niteliklerOku('[{"name":"a"}]')).toBeNull();
+    expect(niteliklerOku('[{"name":"a","value":1}]')).toBeNull();
+    expect(niteliklerOku('[null]')).toBeNull();
     expect(niteliklerOku('[{"name":"Colour","value":"Beige"},{"name":"Size","value":"200x220"}]')).toEqual([
       { name: 'Colour', value: 'Beige' },
       { name: 'Size', value: '200x220' },
@@ -71,6 +100,29 @@ describe('saf yardımcılar (shared/urun-alanlari.ts)', () => {
     expect(niteliklerMetni([{ name: 'Colour', value: 'Beige' }])).toBe('[{"name":"Colour","value":"Beige"}]');
     expect(niteliklerOzeti([{ name: 'Colour', value: 'Beige' }, { name: 'Size', value: '200x220' }])).toBe('Beige · 200x220');
     expect(niteliklerOzeti(undefined)).toBe('');
+  });
+
+  it('okuma hoşgörülü (ileri uyum): sonraki sürümün sınır dışı listesi ve fazla alanı okunur, yazım sınırlara bakar', () => {
+    const dokuz = Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, value: 'v' }));
+    expect(niteliklerOku(JSON.stringify(dokuz))).toEqual(dokuz);
+    expect(niteliklerGecerli(dokuz)).toBe(false);
+    expect(niteliklerOku(JSON.stringify([{ name: 'a', value: 'b', kod: 'X1' }]))).toEqual([{ name: 'a', value: 'b' }]);
+    expect(niteliklerOku(JSON.stringify([{ name: 'Size', value: 'S' }, { name: 'SIZE', value: 'M' }]))).toHaveLength(2);
+    expect(niteliklerOku(JSON.stringify([{ name: 'a', value: 'b'.repeat(100) }]))).toEqual([{ name: 'a', value: 'b'.repeat(100) }]);
+  });
+
+  it('çekmece mağaza alanlarını yalnız değiştiyse gönderir (yeni üründe hepsi): sonraki sürümün değeri dokunulmadıkça gitmez', () => {
+    const taslak = { sku: 'NV-1', groupCode: 'NV', attributes: [{ name: 'Colour', value: 'Beige' }], saleUnit: 'litre', listPrice: 650000 };
+    expect(magazaDegisenAlanlar(taslak, null)).toEqual(taslak);
+    const dokuz = Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, value: 'v' }));
+    const kayitli = { sku: 'NV-1', groupCode: 'NV', attributes: dokuz, saleUnit: 'litre', listPrice: 650000 };
+    // Hiçbiri değişmedi: hiçbiri gitmez (bilinmeyen birim, 9 çift, fiyatın aştığı liste fiyatı yerinde)
+    expect(magazaDegisenAlanlar({ ...taslak, attributes: dokuz }, kayitli)).toEqual({});
+    expect(magazaDegisenAlanlar({ ...taslak, attributes: dokuz, sku: 'NV-2' }, kayitli)).toEqual({ sku: 'NV-2' });
+    expect(magazaDegisenAlanlar({ ...taslak, attributes: dokuz.slice(0, 8), listPrice: null }, kayitli)).toEqual({ attributes: dokuz.slice(0, 8), listPrice: null });
+    // Kafe ürünü gibi boş kayıt: boş taslak hiçbir şey göndermez
+    expect(magazaDegisenAlanlar({ sku: null, groupCode: null, attributes: [], saleUnit: null, listPrice: null }, {})).toEqual({});
+    expect(magazaDegisenAlanlar({ sku: null, groupCode: null, attributes: [{ name: ' Size ', value: 'M' }], saleUnit: null, listPrice: null }, { attributes: [{ name: 'Size', value: 'M' }] })).toEqual({});
   });
 
   it('ürün kaydına yalnız dolu alanlar gider: kafe ürününde hiçbiri (null olarak da değil)', () => {
@@ -239,6 +291,10 @@ describe('mağaza kasasında (Kenya, KES)', () => {
       { attributes: [{ name: 'Size', value: 'x'.repeat(61) }] },
       { attributes: [{ name: 'Size', value: ' ' }] },
       { attributes: [{ name: 'Size', value: 'S' }, { name: 'size', value: 'M' }] },
+      // Türkçe I → ı tuzağı: 'SIZE' de 'Size' ile aynı ad
+      { attributes: [{ name: 'Size', value: '200x220' }, { name: 'SIZE', value: '50x70' }] },
+      { attributes: [{ name: 'Fabric', value: 'Cotton' }, { name: 'FABRIC', value: 'Linen' }] },
+      { attributes: [{ name: 'İpek', value: 'evet' }, { name: 'ipek', value: 'hayır' }] },
       { attributes: [{ name: 'Size', value: 'S', fazla: 1 }] },
       { attributes: '[{"name":"Size","value":"S"}]' },
       { attributes: { name: 'Size', value: 'S' } },
@@ -256,7 +312,7 @@ describe('mağaza kasasında (Kenya, KES)', () => {
     await h.ok('patron', 'PATCH', `/admin/products/${nevresim}`, { sku: 'NV-BEJ-200', attributes: [{ name: 'Colour', value: 'Beige' }, { name: 'Size', value: '200x220' }] });
   });
 
-  it('liste fiyatı: KES tam şilin; satış fiyatından küçük olamaz (eşit ve boş serbest); fiyat değişikliğinde de', async () => {
+  it('liste fiyatı: KES tam şilin; satış fiyatından küçük olamaz (eşit ve boş serbest); kural yalnız liste fiyatı değişirken', async () => {
     const tam = await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: 650050 });
     expect([tam.status, tam.json.code]).toEqual([400, 'tam_birim']);
     const kucuk = await h.call<{ code: string; error: string }>('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: 400000 });
@@ -266,8 +322,16 @@ describe('mağaza kasasında (Kenya, KES)', () => {
     expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: null })).status).toBe(200);
     expect(await urunu(nevresim)).not.toHaveProperty('listPrice');
     expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: 650000 })).status).toBe(200);
-    // Satış fiyatı liste fiyatını aşamaz; ikisi birlikte değişirse yeni değerlerle
-    expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${nevresim}`, { price: 700000 })).json.code).toBe('list_price_below_price');
+    // Satış fiyatını liste fiyatının üstüne çıkaran yazım engellenmez (AsilPOS Uzaktan'ın fiyat komutu da bu uçtan yalnız
+    // `price` gönderir; panel ve site eşitlemesi de fiyatı değiştirir): indirim gösterilmez, liste fiyatı yerinde
+    expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { price: 700000 })).status).toBe(200);
+    const asan = await urunu(nevresim);
+    expect([asan.price, asan.listPrice, listeFiyatiIndirimli(asan)]).toEqual([700000, 650000, false]);
+    // Kayıtlı liste fiyatını yeniden gönderen form (değişmedi) öbür alanlarla kaydedilir
+    expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: 650000, groupCode: 'NV-200' })).status).toBe(200);
+    // Liste fiyatı değişirken kayıtlı fiyatla; ikisi birlikte değişirse yeni değerlerle
+    expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${nevresim}`, { listPrice: 690000 })).json.code).toBe('list_price_below_price');
+    expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${nevresim}`, { price: 900000, listPrice: 800000 })).json.code).toBe('list_price_below_price');
     expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { price: 700000, listPrice: 800000 })).status).toBe(200);
     expect((await h.call('patron', 'PATCH', `/admin/products/${nevresim}`, { price: 500000, listPrice: 650000 })).status).toBe(200);
     // Yeni üründe de
@@ -322,6 +386,56 @@ describe('mağaza kasasında (Kenya, KES)', () => {
     const { id: eski } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategori(), name: 'Eski kayıt', price: 1000, kdvRate: 16 });
     await yaz(eski, { barcode: '6001234567890' });
     expect((await h.call('patron', 'PATCH', `/admin/products/${eski}`, { name: 'Eski kayıt 2', barcode: '6001234567890' })).status).toBe(200);
+  });
+
+  it('bilinmeyen satış birimi: kayıtlı kodun aynısı geçer (sonraki sürümün birimi, bilinçli dönüş), başka bilinmeyen kod 422', async () => {
+    const { id } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategori(), name: 'Masa örtüsü', price: 90000, kdvRate: 16 });
+    // Sonraki bir sürüm 'litre' birimini eklemiş ve ürünü onunla kaydetmiş; kasa bu derlemeye inmiş
+    await yaz(id, { saleUnit: 'litre' });
+    expect((await urunu(id)).saleUnit).toBe('litre');
+    const r = await h.call('patron', 'PATCH', `/admin/products/${id}`, { saleUnit: 'litre', attributes: [{ name: 'Colour', value: 'Red' }] });
+    expect(r.status).toBe(200);
+    expect(await satir(id)).toMatchObject({ saleUnit: 'litre', attributes: '[{"name":"Colour","value":"Red"}]' });
+    const kotu = await h.call<{ code: string; error: string }>('patron', 'PATCH', `/admin/products/${id}`, { saleUnit: 'galon' });
+    expect([kotu.status, kotu.json.code]).toEqual([422, 'validation']);
+    expect(kotu.json.error).toMatch(/^Geçersiz alan: saleUnit \(bilinmeyen satış birimi “galon”; adet, cift, takim, paket, metre, kg olmalı\)$/);
+    expect((await h.call<{ code: string }>('patron', 'POST', '/admin/products', { categoryId: kategori(), name: 'Masa örtüsü 2', price: 90000, kdvRate: 16, saleUnit: 'litre' })).json.code).toBe('validation');
+    // Bilinen koda geçmek ve boşaltmak serbest
+    expect((await h.call('patron', 'PATCH', `/admin/products/${id}`, { saleUnit: 'adet' })).status).toBe(200);
+    expect((await h.call('patron', 'PATCH', `/admin/products/${id}`, { saleUnit: null })).status).toBe(200);
+    expect(await urunu(id)).not.toHaveProperty('saleUnit');
+  });
+
+  it('sonraki sürümün sınır dışı nitelik listesi okunur ve nitelik gönderilmeyen kayıtta yerinde kalır; değiştirilirken sınırlara bakılır', async () => {
+    const { id } = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategori(), name: 'Battaniye', price: 300000, kdvRate: 16 });
+    const dokuz = Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, value: 'v' }));
+    await yaz(id, { attributes: JSON.stringify(dokuz) });
+    expect((await urunu(id)).attributes).toEqual(dokuz);
+    expect((await h.call('patron', 'PATCH', `/admin/products/${id}`, { name: 'Battaniye Gri', sku: 'BTN-GRI' })).status).toBe(200);
+    expect((await satir(id)).attributes).toBe(JSON.stringify(dokuz));
+    expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${id}`, { attributes: dokuz })).json.code).toBe('validation');
+    expect((await h.call('patron', 'PATCH', `/admin/products/${id}`, { attributes: dokuz.slice(0, 8) })).status).toBe(200);
+  });
+
+  it('stok kodu ve barkod büyük / küçük harf ve boşluk farkı gözetmeden tekil; grup kodu da aynı biçimde saklanır', async () => {
+    const yeni = (name: string, govde: Record<string, unknown>) => h.call<{ id: string; code: string; error: string }>('patron', 'POST', '/admin/products', { categoryId: kategori(), name, price: 100000, kdvRate: 16, ...govde });
+    const a = await yeni('Havlu Mavi', { sku: ' hv-mavi  50 ', groupCode: 'hv-50', barcode: 'ab 12' });
+    expect(a.status).toBe(200);
+    expect(await urunu(a.json.id)).toMatchObject({ sku: 'HV-MAVI 50', groupCode: 'HV-50', barcode: 'AB12' });
+    const sku = await yeni('Havlu Mavi 2', { sku: 'HV-MAVI 50' });
+    expect([sku.status, sku.json.code]).toEqual([409, 'sku_taken']);
+    expect(sku.json.error).toBe('Stok kodu HV-MAVI 50 Havlu Mavi ürününde kullanılıyor; aynı stok kodu iki üründe olamaz');
+    expect((await yeni('Havlu Mavi 3', { sku: 'hv-mavi 50' })).json.code).toBe('sku_taken');
+    expect((await yeni('Havlu Mavi 4', { barcode: 'AB12' })).json.code).toBe('barcode_taken');
+    expect((await yeni('Havlu Mavi 5', { barcode: 'ab12' })).json.code).toBe('barcode_taken');
+    // Ürünün kendisi: başka yazımla aynı kod yeniden gönderilir
+    expect((await h.call('patron', 'PATCH', `/admin/products/${a.json.id}`, { sku: 'hv-mavi 50', barcode: ' ab12' })).status).toBe(200);
+    // Aynı grup kodu başka yazımla: aynı grup
+    const b = await yeni('Havlu Yeşil', { sku: 'HV-YESIL-50', groupCode: ' HV-50' });
+    expect((await urunu(b.json.id)).groupCode).toBe('HV-50');
+    // Çevrilmiş halin sınırı: 40 harf
+    expect((await yeni('Uzun', { sku: ` ${'a'.repeat(40)} ` })).status).toBe(200);
+    expect((await yeni('Uzun 2', { sku: 'b'.repeat(41) })).json.code).toBe('validation');
   });
 
   it('bozuk nitelik metni açılış verisini düşürmez: alan yazılmaz; ürün yeniden kaydedilebilir', async () => {

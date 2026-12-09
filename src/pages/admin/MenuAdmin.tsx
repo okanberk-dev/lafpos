@@ -9,7 +9,7 @@ import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { etkinVarsayilanVergiOrani, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
-import { NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
+import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
@@ -734,9 +734,19 @@ function ProductDrawer({
   // Mağaza bilgileri: liste fiyatı satış fiyatından küçük olamaz (sunucu da denetler); nitelikte ad ve değer birlikte, ad tekil
   const listPrice = m.listPrice.trim() ? parseTL(m.listPrice) : null;
   const salePrice = synced ? (product?.price ?? 0) : (parseTL(f.price || '0') ?? 0);
-  const listError = !magaza || !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
   const attrRows = m.attributes.filter((n) => n.name.trim() || n.value.trim());
-  const attrError = !magaza
+  // Mağaza alanları KDV gibi yalnız değiştiyse gönderilir ve denetlenir (yeni üründe hepsi; `magazaDegisenAlanlar`): sonraki bir
+  // sürümün yazdığı değer (bilinmeyen satış birimi, 9. nitelik çifti) dokunulmadıkça yerinde kalır
+  const magazaDegisen = magaza
+    ? magazaDegisenAlanlar(
+        { sku: m.sku.trim() || null, groupCode: m.groupCode.trim() || null, attributes: attrRows.map((n) => ({ name: n.name.trim(), value: n.value.trim() })), saleUnit: m.saleUnit || null, listPrice },
+        product ?? null,
+      )
+    : {};
+  // Liste fiyatı kuralı yalnız liste fiyatı değişirken (sunucuyla aynı): fiyatı sonradan liste fiyatını aşan ürün öbür alanlarıyla kaydedilir
+  const listError =
+    !magaza || !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : 'listPrice' in magazaDegisen && listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
+  const attrError = !magaza || !('attributes' in magazaDegisen)
     ? null
     : attrRows.some((n) => !n.name.trim() || !n.value.trim())
       ? 'Her nitelikte ad ve değer birlikte yazılır'
@@ -754,22 +764,14 @@ function ProductDrawer({
       const pos = {
         shortName: f.shortName || null,
         posName: f.posName || null,
-        barcode: f.barcode || null,
+        // Mağaza kasasında barkodun boşluğu atılır (KP-13)
+        barcode: magaza ? f.barcode.trim() || null : f.barcode || null,
         // Gizli alan gönderilmez (mağazada porsiyon ve istasyon; KP-12): kafe iken yazılmış değer yerinde kalır
         ...(porsiyonAcik ? { portionsLeft: f.portionsLeft === '' ? null : Number(f.portionsLeft) } : {}),
         ...(istasyonAcik ? { stationId: f.stationId || null } : {}),
         color: f.color || null,
-        // Mağaza kasasında barkodun boşluğu atılır; stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı (KP-13)
-        ...(magaza
-          ? {
-              barcode: f.barcode.trim() || null,
-              sku: m.sku.trim() || null,
-              groupCode: m.groupCode.trim() || null,
-              attributes: attrRows.map((n) => ({ name: n.name.trim(), value: n.value.trim() })),
-              saleUnit: m.saleUnit || null,
-              listPrice,
-            }
-          : {}),
+        // Mağaza kasasında stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı (KP-13; değişenler)
+        ...magazaDegisen,
       };
       // KDV yalnız değiştiyse gönderilir: oranı profilin listesinde olmayan ürün (profilden önce açılmış) de kaydedilebilir
       const kdv = !product || f.kdvRate !== product.kdvRate ? { kdvRate: f.kdvRate } : {};
