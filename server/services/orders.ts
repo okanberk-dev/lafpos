@@ -44,6 +44,7 @@ import {
   stationFor,
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
+import { otherPosCode } from '@shared/odeme-fisi';
 
 type OrderRow = typeof schema.orders.$inferSelect;
 type ItemRow = typeof schema.orderItems.$inferSelect;
@@ -1371,6 +1372,11 @@ export interface PaymentInput {
   shareNo?: number;
   /** Ödeme denemesinin istemcideki kimliği: aynı kimlikle gelen istek yeniden yazılmaz, ilk sonuç döner */
   requestId?: string | null;
+  /**
+   * "Başka POS'tan çekildi": yazarkasaya gidecek kart başka bir POS cihazından çekildi (onay kodu `note`'ta). Ödeme
+   * bugünkü gibi yazılır; yazarkasa bağlıyken kart ödemesi denetim kaydına da girer (`payment.off_device`)
+   */
+  cihazDisi?: boolean;
 }
 
 /**
@@ -1667,6 +1673,19 @@ export function addPayment(
       requestId: input.requestId ?? null,
     })
     .run();
+  // Kart yazarkasa bağlıyken başka POS'tan çekildi: yazarkasadan geçmeyen satırına zaten girer (fişi cihazda yok); kim,
+  // ne kadar ve hangi onay koduyla kaydetti denetimde durur. Bilgi düzeyi: patron panelinin uyarı listesine düşmez
+  if (input.cihazDisi && method.zField === 'card' && getSettings().okcProvider !== 'kapali') {
+    const code = otherPosCode(input.note);
+    fx.audit(t, {
+      userId: actor.user.id,
+      action: 'payment.off_device',
+      orderId,
+      amount: amount + tip,
+      message: `#${o.no} adisyonun ${tl(amount + tip)} ${method.name} ödemesi başka POS'tan çekildi${code ? ` (onay ${code})` : ''}; mali fiş yazarkasadan ayrıca`,
+      data: { paymentId, methodId: method.id, methodName: method.name, zField: method.zField, amount, tip, code },
+    });
+  }
   // Pay ödendi: elle paylarda sıradaki pay başa geçer; "paylar yeniden eşit bölündü" notu görülmüş sayılır. Pay dışı
   // ödeme (bölüş yokken ya da bütün paylar ödendikten sonra) elle tutarları geçersiz kılar: düşer
   if (share || o.splitAmounts) {

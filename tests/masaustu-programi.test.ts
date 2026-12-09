@@ -854,7 +854,8 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
   it('kullanıcı menüsünde yalnız yol varken; olay ilk iş yakalanır, kasa bilgisayarında saklanmaz', () => {
     const shell = read('src/components/AppShell.tsx');
     expect(shell).toContain('{installOffer && !DEMO && (');
-    expect(shell).toContain('<DrawerLabel hint={installOffer.hint}>Ana ekrana ekle</DrawerLabel>');
+    // Ad ve ipucu sözlükten (shared/dil: cekmece.anaEkranaEkle = "Ana ekrana ekle", cekmece.kur.<yol> = INSTALL_HINT)
+    expect(shell).toContain("<DrawerLabel hint={installOffer.way ? t(`cekmece.kur.${installOffer.way}` as const) : installOffer.hint}>{t('cekmece.anaEkranaEkle')}</DrawerLabel>");
     expect(read('src/main.tsx')).toContain('listenInstallPrompt();');
     const pwa = read('src/lib/pwa.ts');
     expect(pwa).toContain('e.preventDefault();');

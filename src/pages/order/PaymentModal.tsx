@@ -13,7 +13,7 @@ import { applyNumpadKey, Numpad, useNumpadKeys } from '@/components/ui/Numpad';
 import { Badge, Notice } from '@/components/ui/misc';
 import { typeOverPrefill } from '@/lib/numpad';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
-import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto } from '@shared/odeme-fisi';
+import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto, otherPosButton, otherPosNote } from '@shared/odeme-fisi';
 import { payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
 import { mealPosCashierWarning, tokenOperatorFor } from '@shared/yemek-karti';
 import { REMOTE } from '@/lib/remote';
@@ -115,7 +115,16 @@ export function PaymentModal({
   /** Süren ödeme denemesi: ekranda görülenler (tür, tutar, pay, kalemler, bahşiş, ödeme listesi) ve kimliği */
   const attempt = useRef<{ key: string; id: string } | null>(null);
   /** Öde'nin onay kapısı: onay açıkken ikinci basış yeni pencere açmaz; vazgeçilirse ödeme hiç yapılmaz */
-  const confirmGate = useRef(payConfirmGate(confirmDialog));
+  // "Başka POS'tan çekildi" onayı onay kodunu da sorar (isteğe bağlı): girilen kod ödemenin notuna gider
+  const otherPosCodeRef = useRef('');
+  const confirmGate = useRef(
+    payConfirmGate(async (ask) => {
+      if (!ask.field) return confirmDialog(ask);
+      const code = await promptDialog({ ...ask, label: ask.field.label, maxLength: ask.field.maxLength });
+      otherPosCodeRef.current = code ?? '';
+      return code != null;
+    }),
+  );
   // Yazarkasada bekleyen sepet: sunucu bu adisyonda ödemeyi, ciro dışı kapanışı ve ödeme iptalini reddeder (okc_pending)
   const okc = useOkcReceipts(order, open);
   const devicePending = !!okc.pending;
@@ -379,22 +388,24 @@ export function PaymentModal({
    * `withoutDevice`: cihaz reddettikten ya da ulaşılamadıktan sonra ödeme yazarkasasız AsilPOS'a yazılır (bugünkü yetki
    * kuralı). Önce onay (`shared/odeme-onay.ts`): telefondan alınan yemek kartında "Ödemeyi aldığınıza emin misiniz?",
    * cihazsız kartta "Para yazarkasada alınmadı"; ikisi aynı ödemede üst üste çıkmaz. Vazgeçilirse ne ödeme isteği ne
-   * cihaza sepet gider; Enter kısayolu, Tutar, Kalem ve Paylaş aynı yoldan geçer
+   * cihaza sepet gider; Enter kısayolu, Tutar, Kalem ve Paylaş aynı yoldan geçer. `otherPos`: cihaza gidecek kart başka
+   * POS'tan çekildi; cihazsız yazılır, onay kodu nota ve sunucu denetime yazar
    */
-  const pay = async (withoutDevice = false) => {
+  const pay = async (withoutDevice = false, otherPos = false) => {
     if (!method || !valid) return;
-    const ask = payConfirmFor({ method, amount, tip, withoutDevice, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send });
+    const ask = payConfirmFor({ method, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos });
     // Onay anahtarı ekranın gösterdiği denemedir (tür, tutar, kip, pay, kalemler, bahşiş, ödeme listesi): telefon yemek
     // kartı onaylanıp cihazda düşerse (cihaz hatası görünürken) "Yeniden dene" yeniden sormaz. "Başka yoldan aldım"
     // fişin ayrıca kesileceğini söyleyen metinle yeniden sorar; sepet AsilPOS'tan iptal edildiyse ya da kayıt yazılamadıysa
     // (cihaz hatası yok) sonraki Öde de yeniden sorar
     const shownNow = order.payments.map((p) => `${p.id}:${p.refundedAt ?? ''}`).join(',');
     const confirmKey = JSON.stringify([mode, method.id, amount, mode === 'paylas' && !!split ? freeNos[0] : null, mode === 'kalem' ? picked : null, tip, shownNow]);
-    await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()), { retry: !!deviceError && !withoutDevice });
+    const go = () => (otherPos ? record({ cihazDisi: true, note: otherPosNote(otherPosCodeRef.current) }) : route.send && !withoutDevice ? payOnDevice() : record());
+    await confirmGate.current.run(ask, confirmKey, go, { retry: !!deviceError && !withoutDevice && !otherPos });
   };
 
-  /** Ödemeyi AsilPOS'a yazar (onaydan sonra; cihaza gitmeyen ödeme) */
-  const record = async () => {
+  /** Ödemeyi AsilPOS'a yazar (onaydan sonra; cihaza gitmeyen ödeme). `offPos`: başka POS'tan çekilen kart */
+  const record = async (offPos?: { cihazDisi: true; note: string }) => {
     if (!method) return;
     setDeviceError(null);
     setBusy(true);
@@ -417,6 +428,7 @@ export function PaymentModal({
           items,
           // Pay: ekrandaki tutar ve numara gider; sunucunun hesabı tutmazsa 409 split_changed, ekran yenilenir
           ...(sharing ? { share: true, shareNo: freeNos[0] } : {}),
+          ...(offPos ?? {}),
           requestId,
           approverPin: pin,
         });
@@ -672,6 +684,12 @@ export function PaymentModal({
       {deviceError && route.send && (
         <Button size="xl" variant="ghost" block wrap className="sm:w-auto" disabled={!valid || busy} onClick={() => void pay(true)}>
           Başka yoldan aldım
+        </Button>
+      )}
+      {/* Kart başka bir POS cihazından çekildi: cihazsız yazılır, onay kodu nota (yalnız kart cihaza giderken) */}
+      {otherPosButton(route, method) && !deviceError && !payStep && (
+        <Button size="xl" variant="ghost" block wrap className="sm:w-auto" disabled={!valid || busy || !!splitBusy} onClick={() => void pay(false, true)}>
+          Başka POS’tan çekildi
         </Button>
       )}
     </div>
