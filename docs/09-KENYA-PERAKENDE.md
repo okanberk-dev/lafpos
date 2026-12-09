@@ -401,7 +401,9 @@ Tasarım koda karşı sınandı (9 Aralık). Kararlar:
   bağlam. Bağlamın varsayılanı TRY değil "bilinmiyor"dur: sağlayıcı yokken yabancı şubede tutar "—" yazılır, ₺ yazılmaz.
   Modül değişkeni (eşzamanlı isteklerde güvensiz), AsyncLocalStorage ve React `cache` kutusu (sessizce TRY'ye düşer)
   reddedildi.
-- **KES gösterimi:** "12.345 KSh", kesir yok; sayı panelin dilinde gruplanır. Kasa KP-5 aynı simgeyi kullanır.
+- **KES gösterimi:** simge yerine kod, mağazanın kendi sitesindeki gibi ("KES 5,260"). Kasada şubenin yereliyle
+  "KES 5,260", panelde panelin diliyle "5.260 KES"; kesir yok. Biçim `Intl`'in para birimi stiline bırakılmaz (sürüme göre
+  "Ksh" ya da "KES" yazar): sayı yerelin biçimleyicisinden, kod tablodan gelir.
 - **"Tümü"** yalnız ana para birimindeki (TRY) şubeleri toplar. `branchWhere` DEĞİŞMEZ (denetim kaydı, bildirim günlüğü,
   personel, vardiya ve özel günler "Tümü"de Kenya'yı göstermeye devam eder); para tabloları yeni `paraBranchWhere` ve
   `paraBranchWhereWithShared`'den okur, şube listesi üstünden toplayanlar `toplamaSubeleri()`'nden.
