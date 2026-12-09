@@ -38,7 +38,8 @@ Ek (9 Aralık 2026, sabah):
 9. **Kenya şubesinde fatura ve muhasebe bağlantısı (Paraşüt ve benzeri) kendiliğinden gelmez ve zorunlu değildir;**
    şube isterse kendisi ekler.
 
-8 ve 9'un tasarımı (9 Aralık; dört keşif, tasarım ve koda karşı eleştiri; ayrıntı §4 "Dalga 2b"):
+8 ve 9'un tasarımı (9 Aralık; dört keşif, tasarım ve koda karşı eleştiri; görevler §4 "Dalga 2b", çalışma belgeleri
+`docs/kenya/magaza-stok-*.md`):
 
 - **Stoğun defteri kasada kalır; sayım, mal kabul ve stok çıkışı panelde belge olarak barkod okutularak yapılır.**
   Telefonla (kamera ya da Bluetooth okuyucu) panelde, ya da kasa bilgisayarında okuyucuyla aynı belgeye (KP-55). Kasa
