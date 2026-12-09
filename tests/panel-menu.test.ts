@@ -128,6 +128,8 @@ describe('işaret, koşullu istek ve kasanın raporu', () => {
   it('aynı işaret ikinci kez çekilmez; işaret değişince koşullu çekilir ve kasa uyguladığını bildirir', async () => {
     const ilk = panel.isaret();
     expect(durum()).toMatchObject({ uygulanan: ilk, gorulen: ilk, isaret: ilk });
+    // Türkiye kasası: oran izi kayda yazılmaz (KP-6a; yalnız profilin oranları Türkiye'ninkinden farklıysa)
+    expect(durum()).not.toHaveProperty('vergi');
     const once = panel.menuIstekleri().length;
     expect(await tur()).toBeNull();
     expect(await tur()).toBeNull();

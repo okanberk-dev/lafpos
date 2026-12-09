@@ -2320,6 +2320,14 @@ sütunu KP-6b). Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye
 komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
 vergi listesi KP-11). Profil seviyesi 5 (§4f).
 
+Oranı yüzünden atlanan kalem, profilin oranları değişince kasaya iner: kasa bütünüyle uyguladığı işaretin yanına o listeyi
+hangi oranlarla değerlendirdiğini yazar (`panel.menu` › `vergi`; yalnız Türkiye'nin listesinden farklıysa, Türkiye
+kasasının kaydı aynı). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
+bir derlemeden geldi) sıradaki olağan çekim (gün açılışı, yeniden başlama, fiyat anı, yeni işaret) `If-None-Match`'siz
+gider ve liste yeniden değerlendirilir; kendiliğinden geçiş raporu da az önce uygulanan listeyi o zaman yeniden kullanmaz.
+Yeni tetik ve yeni zamanlayıcı yoktur (kural 6'nın bütçesi aynı): profil yalnız gün kapalıyken uygulandığından değişikliği
+gün açılış çekimi karşılar.
+
 **Görsel (0.37.0, panel 0.61.0):** zarfın `imageBase`'i görsellerin kökü (panel bugün sitenin kökünü yazar:
 `https://laffogato.net/`). Kök https, sorgusuz ve `/` ile biten bir adres değilse (ya da `null`: eski panel) hiçbir kalemin
 `image`'ı okunmaz, kasadaki görsele dokunulmaz. Kök geçerliyse kalemin `image`'ı kökte başlayan, en çok 300 karakterlik bir
