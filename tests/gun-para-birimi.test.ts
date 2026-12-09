@@ -314,15 +314,21 @@ describe('Kenya profili (KES, kesir 0)', () => {
     expect(lm.lafmaliyetStatus()).not.toHaveProperty('waiting');
   });
 
-  it('409 currency_mismatch: wrong_branch gibi (park yok, alarm yok, günde bir); şube profili uygulanınca hemen yeniden', async () => {
+  it('409 currency_mismatch: wrong_branch gibi (park yok, alarm yok, günde bir); panel şubenin para birimini düzeltince hemen yeniden', async () => {
     const { lm, outRow, audits } = await mod();
+    const { profilHaber } = await import('../server/sync/panel-profil');
     const rejectedBefore = audits('sync.lafmaliyet_rejected').length;
-    dayReply = () => ({ status: 409, body: { error: 'currency_mismatch', currency: 'KES', expected: 'TRY' } });
+    // Sahte panel para birimini gerçekten karşılaştırır: gövdenin birimi (yoksa TRY) şubeninkiyle aynı değilse 409
+    let subeninBirimi = 'TRY';
+    dayReply = (body) => {
+      const currency = (body as { currency?: string } | null)?.currency ?? 'TRY';
+      return currency === subeninBirimi ? ok200(body) : { status: 409, body: { error: 'currency_mismatch', currency, expected: subeninBirimi } };
+    };
     const d = await closeBack(500000);
     await lm.flushOutbox();
     const row = outRow(d.date);
     expect(row.sentAt).toBeNull();
-    expect(row.response).toEqual({ parked: 'currency_mismatch' });
+    expect(row.response).toEqual({ parked: 'currency_mismatch', expected: 'TRY' });
     expect(row.lastError).toBe(MISMATCH);
     const wait = row.nextAttemptAt - Date.now();
     expect(wait).toBeGreaterThan(lm.WRONG_BRANCH_RETRY_MS - 60_000);
@@ -331,13 +337,44 @@ describe('Kenya profili (KES, kesir 0)', () => {
     expect(lm.lafmaliyetStatus()).toMatchObject({ failing: 0, waiting: 1, waitingReason: MISMATCH });
     const push = await h.call<{ error: string }>('patron', 'POST', `/sync/lafmaliyet/gun/${d.id}/push`);
     expect(push.json.error).toBe(`Gün gönderilmedi: ${MISMATCH}`);
-    // Şube profili uygulanınca (gün kapalı; kilitsiz alan: dil) kayıt öne alınır, var olan zamanlayıcı gönderir
-    const { profilHaber } = await import('../server/sync/panel-profil');
-    expect(profilHaber({ ...KE, dil: 'tr' })).toBe('uygulandi');
-    expect(outRow(d.date).nextAttemptAt).toBeLessThanOrEqual(Date.now());
-    dayReply = ok200;
+    const bekleyen = () => outRow(d.date).nextAttemptAt - Date.now();
+    // Panelin TRY profili kasada kilitli (gerçek kullanım): gövde KES kalır, öne alınmaz (aynı gövde yine 409 alırdı)
+    expect(profilHaber({ ...KE, paraBirimi: 'TRY', kesir: 2 })).toBe('kilitli');
+    expect(bekleyen()).toBeGreaterThan(lm.WRONG_BRANCH_RETRY_MS - 60_000);
+    // Yalnız dil değişse de (uygulandı) şubenin birimi hâlâ TRY: öne alınmaz
+    expect(profilHaber({ ...KE, paraBirimi: 'TRY', kesir: 2, dil: 'tr' })).toBe('kilitli');
+    expect(bekleyen()).toBeGreaterThan(lm.WRONG_BRANCH_RETRY_MS - 60_000);
+    // Panel şubeyi KES'e düzeltti: profil kasadakiyle aynı ('ayni') ama gün hemen öne alınır, zamanlayıcı gönderir
+    subeninBirimi = 'KES';
+    const sent = posts.length;
+    expect(profilHaber(KE)).toBe('ayni');
+    expect(bekleyen()).toBeLessThanOrEqual(0);
+    expect(outRow(d.date).response).toEqual({ parked: 'currency_mismatch', expected: 'TRY', denendi: 'KES' });
     await lm.flushOutbox();
     expect(outRow(d.date).sentAt).not.toBeNull();
+    expect(posts.slice(sent).map((p) => p.currency)).toEqual(['KES']);
+
+    // Aynı haber günü bir kez öne alır: profil KES derken panel hâlâ TRY bekliyorsa (tutarsız panel) bir deneme, sonra
+    // günlük deneme; her 10 dakikalık soruda yeniden gitmez
+    subeninBirimi = 'TRY';
+    const e = await closeBack(500000);
+    await lm.flushOutbox();
+    expect(outRow(e.date).response).toEqual({ parked: 'currency_mismatch', expected: 'TRY' });
+    expect(profilHaber(KE)).toBe('ayni');
+    expect(outRow(e.date).nextAttemptAt).toBeLessThanOrEqual(Date.now());
+    const once = posts.length;
+    await lm.flushOutbox();
+    expect(posts.length).toBe(once + 1);
+    expect(outRow(e.date).response).toEqual({ parked: 'currency_mismatch', expected: 'TRY', denendi: 'KES' });
+    expect(profilHaber(KE)).toBe('ayni');
+    expect(outRow(e.date).nextAttemptAt - Date.now()).toBeGreaterThan(lm.WRONG_BRANCH_RETRY_MS - 60_000);
+    // Günlük deneme sırası gelince gider (panel düzeldi)
+    subeninBirimi = 'KES';
+    const { db, schema, eq } = await mod();
+    db.update(schema.outbox).set({ nextAttemptAt: 0 }).where(eq(schema.outbox.dedupeKey, `gun:${e.date}`)).run();
+    await lm.flushOutbox();
+    expect(outRow(e.date).sentAt).not.toBeNull();
+    dayReply = ok200;
   });
 
   it('409 currency_mismatch şube değişince de hemen yeniden (retryWrongBranch)', async () => {
@@ -345,9 +382,9 @@ describe('Kenya profili (KES, kesir 0)', () => {
     dayReply = () => ({ status: 409, body: { error: 'currency_mismatch', currency: 'KES', expected: 'TRY' } });
     const d = await closeBack(500000);
     await lm.flushOutbox();
-    expect(outRow(d.date).response).toEqual({ parked: 'currency_mismatch' });
+    expect(outRow(d.date).response).toEqual({ parked: 'currency_mismatch', expected: 'TRY' });
     expect(lm.retryWrongBranch()).toBe(1);
-    expect(lm.retryCurrencyMismatch()).toBe(0);
+    expect(lm.retryCurrencyMismatch('KES')).toBe(0);
     dayReply = ok200;
     await lm.flushOutbox();
     expect(outRow(d.date).sentAt).not.toBeNull();

@@ -802,7 +802,10 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   değişmez (tutarlar o birimdedir; profilin para birimi gerçek kullanımdan sonra zaten değişmez).
 - **Tutarlar** şubenin para biriminin ana birimindedir. TRY'de bugünkü `toTL` (iki ondalık). Kesri olmayan birimde (KES,
   profilin `kesir`'i 0) tutar tam sayıdır; yalnız KDV dökümünün vergi tutarı (`z.vat[].vat`, yazarkasa belgelerinde
-  `okc.vat[].vat`) iki ondalıktır, matrah (`z.vat[].base`) ana birime yarım-yukarı yuvarlanır. Kalemi parçalara bölen
+  `okc.vat[].vat`) iki ondalıktır. KDV dökümünde matrah (`z.vat[].base`) ana birime yarım-yukarı yuvarlanır, vergi oranın
+  netinden yuvarlanmış matrahın farkıdır (hesap sözleşmesi §6: KDV = Σnet_oran − matrah): her oranda matrah + vergi =
+  oranın neti, Σ(matrah + vergi) = `zTotal` (panel dökümü yalnız böyleyken kullanır, yoksa günün KDV'sini ülkenin standart
+  oranıyla cirodan yeniden hesaplar). TRY'de matrah ve vergi bugünkü gibi ayrı ayrı `toTL`. Kalemi parçalara bölen
   dağıtım (`allocate`, ek ve indirim payı) kesirle böler: parçalar da tam ana birimdir. Tam ana birim olmayan bir tutar
   (KP-5a buna izin vermez) **sessizce yuvarlanmaz**: gövde kurulmaz, neden (alan ve tutar) günlüğe, denetim kaydına
   (`sync.lafmaliyet_failed`, alarm) ve patrona gider (§4.11); "Gönder" ve "Geçmiş günleri gönder" 422 `tam_birim` alır.
@@ -814,11 +817,17 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   - `503 {"error":"currency_not_ready","currency":"KES"}` (`Retry-After: 3600`): panel bu para birimini henüz kabul
     etmiyor. Geçicidir: park yok, alarm yok; var olan üstel beklemeyle (2 dk'dan 6 saate) yeniden denenir, `Retry-After`
     beklemeye taban olur (üst sınır aynı). Kayıt `response: { parked: "currency_not_ready" }` ile işaretlenir; sıradaki
-    günler tıkanmaz. Metin: "Asil yönetim paneli bu şubenin para birimini (KES) henüz kabul etmiyor; gün bekliyor, panel
+    günler tıkanmaz. İnternet dönüşü (`server/sync/catch-up.ts`) bu kaydın beklemesini kısaltmaz ve onu internet bekleyen
+    kayıt saymaz: kapı panelin ayarıdır, internetle açılmaz. Metin: "Asil yönetim paneli bu şubenin para birimini (KES) henüz kabul etmiyor; gün bekliyor, panel
     hazır olunca kendiliğinden gidecek".
   - `409 {"error":"currency_mismatch","currency","expected"}`: `wrong_branch` gibi: 365 gün park yok, alarm yok, günde
-    bir ve şube profili uygulanınca (`server/sync/panel-profil.ts`), şube ya da anahtar değişince hemen yeniden denenir
-    (`retryCurrencyMismatch`, `retryWrongBranch`; kayıtlar öne alınır, dakikalık zamanlayıcı gönderir). Metin: "Kasanın
+    bir yeniden denenir; şube ya da anahtar değişince hemen (`retryWrongBranch`). Kayıt `response: { parked:
+    "currency_mismatch", expected }` ile işaretlenir. Gövdenin birimi kuyruğa girerken donar ve kasanın para birimi gerçek
+    kullanımda kilitlidir: uyuşmazlığı panelin şubenin para birimini düzeltmesi çözer. Bu yüzden panelden gelen şube
+    profili (§4i; uygulansa da, kasadakiyle aynı ya da kilitli olsa da; alan yoksa TRY) şubenin birimini gövdenin birimi
+    yapmışsa ve bu birim panelin reddederken beklediği değilse gün hemen yeniden denenir (`retryCurrencyMismatch`,
+    `server/sync/panel-profil.ts`); aynı haber günü bir kez öne alır (`denendi`), yeniden 409 gelirse günlük denemeye
+    döner. Kayıtlar öne alınır, dakikalık zamanlayıcı gönderir. Metin: "Kasanın
     para birimi (KES) şubeninkiyle (TRY) uyuşmuyor; şube profili gelince gün yeniden gönderilecek".
   - Öteki yanıtların (400, 409 `z_conflict`, 409 `wrong_branch`, 413, 422, öteki 503'ler, 5xx, ağ hatası) işlenişi
     değişmedi. Yönetim › Entegrasyon ve Genel bakış bu iki durumdaki günleri hata saymaz: "bekliyor" ve nedeni
@@ -2979,7 +2988,7 @@ aynı kalır.
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
-| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube, anahtar ya da profil değişince hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
+| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |
 | lafmaliyet devir okuma (§4.6) | yalnız Kasa ekranı gün kapalıyken sorunca (tembel), en sık 5 dakikada bir; gün açıkken, bugünün günü kapandıktan sonra (gece), devrin günü yokken ya da günün gönderilmemiş kaydı varken hiç; bağlantı yoksa hiç | yok |

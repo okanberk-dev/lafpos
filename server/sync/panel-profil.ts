@@ -30,12 +30,14 @@ import { retryCurrencyMismatch } from './lafmaliyet';
  */
 
 /**
- * Profil uygulandıktan sonra (işlem bitti, para biçimi kuruldu): para birimi uyuşmazlığıyla (409 `currency_mismatch`)
- * bekleyen günler öne alınır (KP-8): günlük denemeyi beklemezler, var olan zamanlayıcı gönderir (yeni istek yok)
+ * Panelden şube profili geldi (işlem bitti; sonucu ne olursa olsun: uygulandı, aynı, kilitli, bekliyor): şubenin para
+ * birimi artık gövdenin birimiyse para birimi uyuşmazlığıyla (409 `currency_mismatch`) bekleyen günler öne alınır (KP-8):
+ * günlük denemeyi beklemezler, var olan zamanlayıcı gönderir (yeni istek yok; server/sync/lafmaliyet.ts
+ * `retryCurrencyMismatch`). Alan yoksa şube varsayılanda: TRY
  */
-function uyusmayanGunleriOneAl() {
+function uyusmayanGunleriOneAl(paraBirimi: string) {
   try {
-    retryCurrencyMismatch();
+    retryCurrencyMismatch(paraBirimi);
   } catch (e) {
     console.warn('[profil] bekleyen günler öne alınamadı:', e instanceof Error ? e.message : e);
   }
@@ -160,7 +162,7 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
   // açılış verisini yeniden almadan önce
   if (sonuc === 'uygulandi') paraProfiliniKur();
-  if (sonuc === 'uygulandi') uyusmayanGunleriOneAl();
+  if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
   return sonuc;
 }
@@ -170,6 +172,7 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
  * düşer (varsayılan bekleyen, yani şube değişiminden kalan dönüş, alanın yokluğuyla uyuşur ve kalır)
  */
 function alanYok(now: number): ProfilSonucu {
+  uyusmayanGunleriOneAl(VARSAYILAN_PROFIL.paraBirimi);
   const geriAlindi = (k: ProfilKaydi) => !!k.bekleyen && !varsayilanProfilMi(k.bekleyen);
   if (!geriAlindi(profilKaydi())) return 'yok';
   tx((t) => {
@@ -215,7 +218,6 @@ export function applyPendingProfil(now = Date.now()): boolean {
     return true;
   });
   if (uygulandi) paraProfiliniKur();
-  if (uygulandi) uyusmayanGunleriOneAl();
   fx.flush();
   return uygulandi;
 }

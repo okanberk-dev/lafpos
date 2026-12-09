@@ -1111,10 +1111,10 @@ const RESEND = 'Kasa › Geçmiş günler › Z › Gönder';
 
 /**
  * Panelin para birimi retleri günü kaybettirmez. 409 `currency_mismatch` (gövdenin para birimi şubeninkiyle uyuşmuyor)
- * `wrong_branch` gibi işlenir: park edilmez, alarm yok, günde bir ve şube profili uygulanınca ya da şube değişince hemen
- * yeniden denenir (`retryCurrencyMismatch`, `retryWrongBranch`). 503 `currency_not_ready` (panel bu para birimini henüz
- * kabul etmiyor) geçicidir: var olan üstel bekleme düzeniyle yeniden denenir, `Retry-After` beklemeye taban olur (üst
- * sınır aynı). İkisi de kaydın `response`'unda işaretlenir; Entegrasyon onları "bekliyor" gösterir, hata saymaz
+ * `wrong_branch` gibi işlenir: park edilmez, alarm yok, günde bir; şube değişince ya da panelin şube profili şubenin para
+ * birimini gövdeninkine çevirince hemen yeniden denenir (`retryWrongBranch`, `retryCurrencyMismatch`). 503
+ * `currency_not_ready` (panel bu para birimini henüz kabul etmiyor) geçicidir: var olan üstel bekleme düzeniyle yeniden
+ * denenir, `Retry-After` beklemeye taban olur (üst sınır aynı); internet dönüşü bu beklemeyi kısaltmaz. İkisi de kaydın `response`'unda işaretlenir; Entegrasyon onları "bekliyor" gösterir, hata saymaz
  */
 const CURRENCY_MISMATCH_MARK = 'currency_mismatch';
 const CURRENCY_NOT_READY_MARK = 'currency_not_ready';
@@ -1129,6 +1129,21 @@ const currencyWaiting = (response: unknown) => parkMarkOf(response) === CURRENCY
  * dönüşü (server/sync/catch-up.ts) beklemesini kısaltmaz ve onu internet bekleyen kayıt saymaz
  */
 export const awaitsPanelCurrency = (response: unknown) => parkMarkOf(response) === CURRENCY_NOT_READY_MARK;
+
+/**
+ * Para birimi uyuşmazlığının işareti: panelin beklediği birim (`expected`, şubenin para birimi) ve profil haberiyle öne
+ * alınmışsa o haberin birimi (`denendi`; yeniden 409 gelse de korunur: aynı haber günü ikinci kez öne almaz)
+ */
+type MismatchMark = {
+  parked: typeof CURRENCY_MISMATCH_MARK;
+  expected: string | null;
+  denendi?: string;
+};
+const asMismatch = (response: unknown): MismatchMark | null => (parkMarkOf(response) === CURRENCY_MISMATCH_MARK ? (response as MismatchMark) : null);
+function mismatchMark(json: unknown, prev: unknown): MismatchMark {
+  const denendi = asMismatch(prev)?.denendi;
+  return { parked: CURRENCY_MISMATCH_MARK, expected: currencyCode((json as { expected?: unknown } | null)?.expected), ...(denendi ? { denendi } : {}) };
+}
 
 /** Geçici hatanın bekleme üst sınırı */
 export const RETRY_MAX_MS = 6 * 3600_000;
@@ -1420,13 +1435,14 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       // elle düzeltilip yeniden gönderilir (Kasa › Geçmiş günler › Z › Gönder)
       if (PERMANENT.has(status)) {
         const text = pushErrorText(status, json, row.payload);
-        // Şube reti ve para birimi uyuşmazlığı günde bir yeniden denenir (işaretle; şube ya da profil değişince hemen),
+        // Şube reti ve para birimi uyuşmazlığı günde bir yeniden denenir (işaretle; şube değişince ya da panel şubenin para
+        // birimini düzeltince hemen),
         // öbür kalıcı retler park edilir
         const wrongBranch = isWrongBranch(status, json);
         const mismatch = isCurrencyMismatch(status, json);
         const mark = wrongBranch ? WRONG_BRANCH_MARK : mismatch ? CURRENCY_MISMATCH_MARK : null;
         db.update(schema.outbox)
-          .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (mark ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: mark ? { parked: mark } : null })
+          .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (mark ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: mismatch ? mismatchMark(json, row.response) : mark ? { parked: mark } : null })
           .where(eq(schema.outbox.id, row.id))
           .run();
         // Park edilen kayıt patrona bildirilir (bir kez); yerine yenisi girdiyse ya da gün yeniden açıldıysa bayattır.
@@ -1587,12 +1603,31 @@ export function retryWrongBranch(now = Date.now()): number {
 }
 
 /**
- * Para birimi uyuşmazlığıyla (409 `currency_mismatch`) bekleyen günler hemen yeniden denensin: şube profili uygulanınca
- * (server/sync/panel-profil.ts) günlük denemeyi beklemezler. Yeni istek yok: kayıtlar öne alınır, var olan zamanlayıcı
- * (dakikada bir `flushOutbox`) gönderir. Kaç kayıt öne alındıysa onu döner
+ * Panelden şube profili geldi (server/sync/panel-profil.ts; alan yoksa şube varsayılanda, TRY): para birimi uyuşmazlığıyla
+ * (409 `currency_mismatch`) bekleyen gün, şubenin birimi artık gövdenin birimiyse ve panelin reddederken beklediği birim
+ * bu değilse (panel şubenin para birimini düzeltti) hemen yeniden denenir, günlük denemeyi beklemez. Gövdenin birimi ve
+ * tutarları kuyruğa girerken donar, kasanın para birimi de gerçek kullanımda kilitlidir: uyuşmazlığı ancak panelin
+ * düzeltmesi çözer; profil uygulanıp uygulanmaması (aynı, kilitli, bekliyor) bakılmaz. Aynı haber günü bir kez öne alır
+ * (`denendi`): yeniden 409 gelirse günlük denemeye döner, her 10 dakikalık soruda yeniden gitmez. Yeni istek yok: kayıtlar
+ * öne alınır, var olan zamanlayıcı (dakikada bir `flushOutbox`) gönderir. Kaç kayıt öne alındıysa onu döner
  */
-export function retryCurrencyMismatch(now = Date.now()): number {
-  return retryParked([CURRENCY_MISMATCH_MARK], now);
+export function retryCurrencyMismatch(paraBirimi: string, now = Date.now()): number {
+  const rows = db
+    .select({ id: schema.outbox.id, payload: schema.outbox.payload, response: schema.outbox.response })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, 'lafmaliyet'), isNull(schema.outbox.sentAt), gt(schema.outbox.nextAttemptAt, now)))
+    .all();
+  let n = 0;
+  for (const r of rows) {
+    const m = asMismatch(r.response);
+    if (!m || (sentCurrency(r.payload) ?? 'TRY') !== paraBirimi || m.expected === paraBirimi || m.denendi === paraBirimi) continue;
+    db.update(schema.outbox)
+      .set({ nextAttemptAt: now, response: { ...m, denendi: paraBirimi } })
+      .where(eq(schema.outbox.id, r.id))
+      .run();
+    n++;
+  }
+  return n;
 }
 
 /** lafmaliyet bağlantısının son açılıştaki özeti (`sync_state`): `{ iz, at }`; anahtarın kendisi tutulmaz */
