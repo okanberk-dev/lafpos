@@ -6,6 +6,7 @@ import type { ServiceMode } from './service-mode';
 import type { RoomBookingSnapshot, SiteKaraokeBooking } from './karaoke';
 import type { TableCallDTO } from './site-alerts';
 import type { HistoryBoot } from './gecmis';
+import type { SubeProfili } from './profil';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -355,6 +356,11 @@ export interface BootstrapDTO {
    * bundan yazar (yeni istek yok). Geçmişi olmayan dükkânda ve eski sunucuda alan yok
    */
   history?: HistoryBoot;
+  /**
+   * Şube profili (KP-4; docs/03-ENTEGRASYON.md §4i): ülke, iş türü, para birimi, dil, vergi kodları ve açık özellikler.
+   * Yalnız uygulanan profil varsayılan (Türkiye kafesi) değilse; yoksa alan yok ve kasa bugünkü gibi
+   */
+  profil?: SubeProfili;
   integrations: {
     /** `auto`: "Ödemeyi al" sepeti kendiliğinden cihaza yollar (Yönetim › Yazarkasa POS) */
     okc: {

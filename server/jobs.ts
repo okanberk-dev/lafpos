@@ -16,6 +16,7 @@ import { syncTokenKablo } from './okc/token-kablo-servis';
 import { redeemInstallCode } from './sync/kurulum-kodu';
 import { teslimYinele } from './sync/acilis-kasa';
 import { applyPendingConnections, connectionsTick, PULL_MS } from './sync/baglanti-dagitim';
+import { applyPendingProfil } from './sync/panel-profil';
 import { onPanelMenuDayClosed, onPanelMenuDayOpened, resetPanelMenu } from './sync/panel-menu';
 import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
@@ -478,6 +479,12 @@ export function onJobEvent(e: LiveEvent) {
       applyPendingConnections();
     } catch (err) {
       console.error('[bağlantı] bekleyen yazılamadı', err);
+    }
+    // Gün açıkken panelden gelen şube profili (server/sync/panel-profil.ts)
+    try {
+      applyPendingProfil();
+    } catch (err) {
+      console.error('[profil] bekleyen uygulanamadı', err);
     }
     // Asil yönetim panelinin istediği menü kipi (geçiş dönemi) yalnız gün kapalıyken, yedekten sonra uygulanır; SONRA
     // panel `panel` istiyorsa ve engel yoksa kasa kendisi geçer (GEÇ-OTO; kip `site` iken hiçbir şey yapmaz, hata atmaz)

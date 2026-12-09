@@ -12,6 +12,7 @@ import { historyBoot } from '@shared/gecmis';
 import { historyStore } from '../sync/modpos';
 import { merkezBranch } from '../sync/merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
+import { acilisProfili } from '../lib/profil';
 import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
 import { autoEodForecast } from '../okc/service';
@@ -88,6 +89,7 @@ export function menuOptionGroups(t: Tx | DB): OptionGroupDTO[] {
 export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
   // AsilPOS öncesi günler (ModPOS): yalnız varsa; Raporlar "Bugün" iken Tarih seç ipucunu bundan yazar. Ağ yok, yerel kayıt
   const history = historyBoot(historyStore());
+  const profil = acilisProfili(t);
   return {
     me: meDTO(user),
     settings: getPublicSettings(),
@@ -157,6 +159,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
     branch: merkezBranch(),
     branchName: subeAdi(),
     ...(history ? { history } : {}),
+    // Şube profili (KP-4): yalnız varsayılan değilse; profili gelmeyen kasanın açılış verisi bugünkü gibi
+    ...(profil ? { profil } : {}),
     integrations: {
       okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
       receiptPrinter: receiptPrinterKnown(),

@@ -14,6 +14,7 @@ import { ESKI_KURULUM_YOLU } from '@shared/eski-adlar';
 import { yeniAdlarla } from '@shared/pos-env';
 import { personeliSakla } from '../services/ilk-personel';
 import { kasaAlani, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
+import { profilKurulumdan } from './panel-profil';
 import { type KurulumKipi, kurulumKipiOku, sitesizKurulum } from './sitesiz-kurulum';
 
 /**
@@ -97,7 +98,12 @@ export function readKodFile(text: string): { adres: string; kod: string } | null
 }
 
 /** Panelin kurulum yanıtının kasada kullanılan hâli: şube, yazılacak bağlantılar ve (DS-1 alanları) site bağı ile kip */
-export type KurulumYaniti = { sube: { id: string; ad: string }; edits: Record<string, string> } & KurulumKipi;
+export type KurulumYaniti = {
+  sube: { id: string; ad: string };
+  edits: Record<string, string>;
+  /** Şube profili, ham (KP-4; server/sync/panel-profil.ts okur). Yalnız yanıtta alan varsa */
+  profil?: unknown;
+} & KurulumKipi;
 
 /**
  * ladmin'in yanıtı → şube, yazılacak bağlantılar (tanınmayan ya da geçersiz alan düşer) ve üst düzeydeki `site`, `kip`
@@ -117,7 +123,7 @@ export function readRedeemAnswer(json: unknown): KurulumYaniti | null {
     const checked = checkConnValue(field, v);
     if ('value' in checked && checked.value) edits[key] = checked.value;
   }
-  return { sube: { id: sube.id, ad: sube.ad.trim().slice(0, 60) }, edits, ...kurulumKipiOku(o) };
+  return { sube: { id: sube.id, ad: sube.ad.trim().slice(0, 60) }, edits, ...kurulumKipiOku(o), ...('profil' in o ? { profil: o.profil } : {}) };
 }
 
 let running = false;
@@ -239,6 +245,15 @@ function apply(answer: KurulumYaniti, now: number, retire: () => void): KurulumD
   const changed = !locked && before !== answer.sube.id;
   const fx = new Effects();
   if (changed) updateSettings({ branchId: answer.sube.id });
+  // Şube profili (KP-4): gün kapalıyken (ilk kurulumda) hemen uygulanır, açıksa bekler; başka şubeye geçen kasada alan
+  // yoksa yeni şubenin profili varsayılandır (eski şubeninki kalmaz)
+  if (!locked) {
+    try {
+      profilKurulumdan(answer, changed, now);
+    } catch (e) {
+      console.warn('[kurulum] şube profili işlenemedi:', e instanceof Error ? e.message : e);
+    }
+  }
   const file = settingsFile();
   const written = file && Object.keys(answer.edits).length ? Object.keys(answer.edits) : [];
   // Sitesiz kurulum: bağlantılar yazılmadan önce (ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır)
