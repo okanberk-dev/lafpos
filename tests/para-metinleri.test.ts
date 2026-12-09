@@ -4,6 +4,7 @@ import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  birimeYuvarla,
   kupurler,
   paraAdi,
   paraAyarla,
@@ -18,8 +19,11 @@ import {
   tlParcalari,
   tlPlain,
   parseTL,
+  splitEven,
+  tlKesinPlain,
   tutarIcerir,
 } from '@shared/money';
+import { calcOrder } from '@shared/order-calc';
 import { money } from '@shared/kasa-raporu-metni';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
 import { denominations, savedCount } from '../src/lib/cashCount';
@@ -212,6 +216,73 @@ const FIS_KES = new URL('./fixtures/fis-kes.golden.json', import.meta.url);
 const GIRDI = new URL('./fixtures/fis-girdileri.json', import.meta.url);
 const AN = Date.parse('2026-10-26T23:45:00+03:00');
 
+/**
+ * Kenya şilini fişlerinin girdisi: Türkiye fişlerinin girdisinden (fis-girdileri.json) gerçek bir Kenya kasasının
+ * yazacağı gibi türetilir. Birim fiyat, seçenek farkı, tutar indirimi, ödeme ve kasa tutarları tam şilin; adisyonun
+ * toplamları order-calc'tan kesir 0 ile (sunucunun her yazmada yaptığı gibi); gün sonu raporu bu iki adisyondan toplanır
+ * (net satış = brüt − indirim + servis, ödemeler ve KDV tablosu net satışa, beklenen nakit kasanın hareketlerine eşit)
+ */
+function kesGirdileri(g: { a: OrderDTO; b: OrderDTO; z: ZSummary }) {
+  const birim = (k: number) => birimeYuvarla(k, 0);
+  const siparis = (o: OrderDTO, tamOdendi: boolean): OrderDTO => {
+    const items = o.items.map((i) => ({ ...i, unitPrice: birim(i.unitPrice), basePrice: birim(i.basePrice), discount: birim(i.discount), options: i.options.map((x) => ({ ...x, price: birim(x.price) })) }));
+    const discountValue = o.discountType === 'amount' && o.discountValue != null ? birim(o.discountValue) : o.discountValue;
+    const totals = calcOrder({
+      lines: items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
+      discount: o.discountType && discountValue != null ? { type: o.discountType, value: discountValue } : null,
+      serviceRate: o.serviceRate,
+      kesir: 0,
+    });
+    const payments = o.payments.map((p) => ({ ...p, amount: tamOdendi ? totals.total : birim(p.amount), tip: birim(p.tip) }));
+    const paid = payments.reduce((t, p) => t + p.amount, 0);
+    return { ...o, items, discountValue, totals, total: totals.total, payments, paid };
+  };
+  const a = siparis(g.a, false);
+  const b = siparis(g.b, true);
+  const ikisi = [a, b];
+  const topla = (f: (o: OrderDTO) => number) => ikisi.reduce((t, o) => t + f(o), 0);
+  const netSales = topla((o) => o.total);
+  const nakit = topla((o) => o.payments.filter((p) => p.zField === 'cash').reduce((t, p) => t + p.amount, 0));
+  const kart = netSales - nakit;
+  const kdvMap = new Map<number, { rate: number; gross: number; base: number; kdv: number }>();
+  for (const r of ikisi.flatMap((o) => o.totals.kdv)) {
+    const m = kdvMap.get(r.rate) ?? { rate: r.rate, gross: 0, base: 0, kdv: 0 };
+    kdvMap.set(r.rate, { rate: r.rate, gross: m.gross + r.gross, base: m.base + r.base, kdv: m.kdv + r.kdv });
+  }
+  const urun = new Map<string, number>();
+  for (const o of ikisi)
+    for (const i of o.items) {
+      const ad = i.size && i.size !== 'TEK' ? `${i.name} ${i.size}` : i.name;
+      urun.set(ad, (urun.get(ad) ?? 0) + (o.totals.lineNet[i.id] ?? 0));
+    }
+  const z = g.z;
+  const openingCash = birim(z.openingCash);
+  const cashOut = birim(z.cashOut);
+  const expectedCash = openingCash + nakit + z.cashIn - cashOut - z.handedOver;
+  const countedCash = birim(z.countedCash ?? 0);
+  const kes: ZSummary = {
+    ...z,
+    gross: topla((o) => o.totals.gross),
+    discounts: topla((o) => o.totals.lineDiscounts + o.totals.orderDiscount),
+    complimentary: topla((o) => o.totals.complimentary),
+    voided: topla((o) => o.totals.voided),
+    service: topla((o) => o.totals.service),
+    netSales,
+    payments: z.payments.map((p) => ({ ...p, amount: p.zField === 'cash' ? nakit : kart, tips: birim(p.tips) })),
+    byZField: { ...z.byZField, cash: nakit, card: kart },
+    offDevice: { ...z.offDevice, card: kart, cash: nakit },
+    kdv: [...kdvMap.values()],
+    openingCash,
+    cashOut,
+    expectedCash,
+    countedCash,
+    cashDiff: countedCash - expectedCash,
+    topProducts: z.topProducts.map((t) => ({ ...t, amount: urun.get(t.name) ?? 0 })),
+    byUser: z.byUser.map((u, i) => ({ ...u, amount: ikisi[i]!.total })),
+  };
+  return { a, b, z: kes };
+}
+
 describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
   let simdi: ReturnType<typeof vi.spyOn>;
   beforeAll(() => {
@@ -222,8 +293,26 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
   it('her fişin HTML’i dosyayla aynı; "₺" ve "TL" yok, toplamlar "KES" önde ve kesirsiz', async () => {
     paraAyarla(KES);
     const p = (await import(/* @vite-ignore */ PRINT)) as Print;
-    const g = JSON.parse(readFileSync(GIRDI, 'utf8')) as { boot: Pick<BootstrapDTO, 'settings' | 'branch'>; a: OrderDTO; b: OrderDTO; x: ZSummary; z: ZSummary };
-    const boot = g.boot as BootstrapDTO;
+    const tr = JSON.parse(readFileSync(GIRDI, 'utf8')) as { boot: Pick<BootstrapDTO, 'settings' | 'branch'>; a: OrderDTO; b: OrderDTO; x: ZSummary; z: ZSummary };
+    const boot = tr.boot as BootstrapDTO;
+    const g = kesGirdileri(tr);
+    // Girdi gerçek bir Kenya kasasınınki gibi tutarlı: toplam tam şilin, matrah + KDV = toplam, ödenen + kalan = toplam,
+    // ara toplam − indirim + servis = toplam; gün sonunda ödemeler ve KDV tablosu net satışa eşit
+    for (const o of [g.a, g.b]) {
+      const t = o.totals;
+      expect(o.total % 100).toBe(0);
+      expect(t.kdv.reduce((x, r) => x + r.base + r.kdv, 0)).toBe(o.total);
+      expect(t.gross - t.lineDiscounts - t.orderDiscount + t.service).toBe(o.total);
+      expect(o.payments.reduce((x, p) => x + p.amount, 0) + (o.total - o.paid)).toBe(o.total);
+      for (const p of o.payments) expect(p.amount % 100).toBe(0);
+    }
+    expect(g.a.total - g.a.paid).toBeGreaterThan(0);
+    expect(g.b.paid).toBe(g.b.total);
+    expect(g.z.gross - g.z.discounts + g.z.service).toBe(g.z.netSales);
+    expect(g.z.payments.reduce((x, p) => x + p.amount, 0)).toBe(g.z.netSales);
+    expect(g.z.kdv.reduce((x, r) => x + r.base + r.kdv, 0)).toBe(g.z.netSales);
+    expect(g.z.topProducts.reduce((x, t) => x + t.amount, 0)).toBe(g.z.netSales - g.z.service);
+    const pay = splitEven(g.a.total - g.a.paid, 3, 0);
     const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
     const html = (c: FC<Props>, props: Props) => renderToStaticMarkup(createElement(c, props));
     const kapanis = Date.parse('2026-10-27T00:12:00+03:00');
@@ -239,7 +328,7 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
     };
     const f = {
       adisyon: html(p.BillReceipt, { order: g.a, boot, sizeLabel }),
-      adisyonPay: html(p.BillReceipt, { order: g.a, boot, sizeLabel, share: { no: 2, of: 3, amount: 36600 } }),
+      adisyonPay: html(p.BillReceipt, { order: g.a, boot, sizeLabel, share: { no: 2, of: 3, amount: pay[1]! } }),
       musteriNushasi: html(p.BillReceipt, { order: g.b, boot, sizeLabel, copy: true }),
       isyeriNushasi: html(p.StoreCopyReceipt, { order: g.b, boot, payments: g.b.payments, cashier: 'Kasa', at: AN }),
       isyeriNushasiKalan: html(p.StoreCopyReceipt, { order: g.a, boot, payments: g.a.payments, cashier: null, at: AN }),
@@ -254,6 +343,16 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
       expect([ad, /₺|\bTL\b/.test(h)]).toEqual([ad, false]);
     }
     expect(f.adisyon).toMatch(new RegExp(`class="rc-r">KES${NB}[\\d,]+</span>`));
+    // Fişin rakamları girdinin tutarlı tutarları: TOPLAM, Ödenen, Kalan, PAYINIZ ve KDV tablosunun matrahı ve vergisi
+    expect(f.adisyon).toContain(`class="rc-r">${tlFis(g.a.total)}</span>`);
+    expect(f.adisyon).toContain(`>${tlPlain(g.a.paid)}<`);
+    expect(f.adisyon).toContain(`>${tlFis(g.a.total - g.a.paid)}<`);
+    expect(f.adisyonPay).toContain(tlFis(pay[1]!));
+    for (const r of g.a.totals.kdv) {
+      expect(f.adisyon).toContain(tlKesinPlain(r.base));
+      expect(f.adisyon).toContain(tlKesinPlain(r.kdv));
+    }
+    expect(f.gunSonu).toContain(tlFis(g.z.netSales));
     expect(f.teslim).toContain(`KES${NB}1,234,560`);
     expect(f.isyeriNushasiIkram).toContain(`KES${NB}0`);
     expect(f.deneme).toContain(`>0<`);
