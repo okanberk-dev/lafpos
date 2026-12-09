@@ -1035,6 +1035,17 @@ export const secenekOzetAdi = (secenek: string, grup: string) => `${secenek} (${
 
 /** Özetteki tutar: kuruştan lira, gereksiz kuruşsuz ("400", "450,5") */
 const lira = (k: number) => (k / 100).toLocaleString('tr-TR');
+/**
+ * Özetteki tutarın yazımı: `sayi` tek tutarı simgesiz yazar, `yaz` bir ya da iki tutarlı parçaya ("400 → 450") birimi
+ * ekler. Varsayılanı bugünkü Türk lirası yazımı ("400 → 450 ₺"; AsilPOS Uzaktan ve Türkiye kasası); başka para
+ * birimli kasa kendi profilinin yazımını verir (server/lib/para.ts `ozetParasi`: "KES 5,260 → 5,300"), çünkü o özet kasanın
+ * kendi denetim kaydına da yazılır
+ */
+export interface OzetParasi {
+  sayi: (k: number) => string;
+  yaz: (metin: string) => string;
+}
+export const LIRA_OZETI: OzetParasi = { sayi: lira, yaz: (m) => `${m} ₺` };
 /** Otomatik gün sonu saatinin metni: 22.5 → "22:30" */
 export const otomatikSaatMetni = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
 /** Gece yarısından sonra, 05:00 dahil ("o gecenin" saati; shared/time.ts `isGunuSaatleri` ile aynı) */
@@ -1046,7 +1057,7 @@ const hmGece = (hm: string) => {
 const degisim = (eski: string | undefined, yeni: string) => (eski === undefined || eski === yeni ? yeni : `${eski} → ${yeni}`);
 
 /** Geçmişte görünen kısa metin ("PIN değişikliği: Ayşe"); gizli değer içermez */
-export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], adlar: OzetAdlari = {}): string {
+export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], adlar: OzetAdlari = {}, para: OzetParasi = LIRA_OZETI): string {
   const kisi = (id: string) => adlar.personel?.[id] ?? 'bilinmeyen personel';
   switch (tur) {
     case 'personel.ekle': {
@@ -1095,7 +1106,7 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'urun.ekle': {
       const v = veri as UrunEkle;
-      return `Ürün ekle: ${v.ad} (${lira(v.fiyat)} ₺)`;
+      return `Ürün ekle: ${v.ad} (${para.yaz(para.sayi(v.fiyat))})`;
     }
     case 'urun.duzenle': {
       // "Ürün düzenle: Karaoke saati (fiyat 400 → 450 ₺)": eski değer yalnız kasanın özetinde (adlar.urunOnce)
@@ -1106,8 +1117,8 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
       const parts = [
         v.ad !== undefined && `ad “${v.ad}”`,
         v.kategori !== undefined && `kategori ${degisim(kategori(once?.kategori), kategori(v.kategori) ?? 'değişti')}`,
-        v.fiyat !== undefined && `fiyat ${degisim(once && lira(once.fiyat), lira(v.fiyat))} ₺`,
-        v.fiyatL !== undefined && (v.fiyatL === null ? 'tek boy' : `L ${degisim(once?.fiyatL != null ? lira(once.fiyatL) : undefined, lira(v.fiyatL))} ₺`),
+        v.fiyat !== undefined && `fiyat ${para.yaz(degisim(once && para.sayi(once.fiyat), para.sayi(v.fiyat)))}`,
+        v.fiyatL !== undefined && (v.fiyatL === null ? 'tek boy' : `L ${para.yaz(degisim(once?.fiyatL != null ? para.sayi(once.fiyatL) : undefined, para.sayi(v.fiyatL)))}`),
         v.kdv !== undefined && `KDV ${degisim(once && `%${once.kdv}`, `%${v.kdv}`)}`,
         v.istasyon !== undefined && `fiş yeri ${degisim(once && once.istasyon !== undefined ? istasyonAdi(once.istasyon) : undefined, istasyonAdi(v.istasyon))}`,
       ].filter(Boolean);
@@ -1134,7 +1145,7 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'gun.acilis': {
       const v = veri as GunAcilis;
-      return `Açılış nakdini düzelt: ${lira(v.eski)} → ${lira(v.yeni)} ₺${v.neden ? ` (${v.neden.slice(0, 80)})` : ''}`;
+      return `Açılış nakdini düzelt: ${para.yaz(`${para.sayi(v.eski)} → ${para.sayi(v.yeni)}`)}${v.neden ? ` (${v.neden.slice(0, 80)})` : ''}`;
     }
     case 'menu.panel':
       return (veri as MenuPanel).islem === 'gec' ? 'Menüyü tamamen panelden al' : 'Menüyü panelden almayı dene (rapor)';

@@ -67,6 +67,7 @@ import { Effects } from '../lib/effects';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
+import { ozetParasi } from '../lib/para';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -334,7 +335,7 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
     const p = db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, yerelId)).get();
     if (p) adlar.urun = { [yerelId]: ozetAdi(p.name) };
   }
-  return komutOzeti(tur, veri, adlar);
+  return komutOzeti(tur, veri, adlar, ozetParasi());
 }
 
 const GIZLI_HIZMET = 'Gizli hizmet ürünü (saatlik oda ücreti gibi) uzaktan değiştirilmez ve kaldırılmaz; kasada Yönetim › Ürünler’den düzenlenir';
