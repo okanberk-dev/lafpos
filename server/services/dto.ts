@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm';
+import { paraKesri } from '@shared/money';
 import { type CalcInput, calcOrder, splitState } from '@shared/order-calc';
 import type { CompPersonDTO, CompPersonKind, OrderDTO, OrderItemDTO, PaymentDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
@@ -97,6 +98,8 @@ export function calcInputFor(order: Pick<OrderRow, 'discountType' | 'discountVal
     })),
     discount: order.discountType && order.discountValue != null ? { type: order.discountType, value: order.discountValue } : null,
     serviceRate: order.serviceRate,
+    // Şube profilinin kesri (KP-5a): 0'da toplamlar tam şilin; Türk lirasında hesap aynı
+    kesir: paraKesri(),
   };
 }
 
@@ -162,7 +165,7 @@ export function orderToDTO(t: Tx | DB, order: OrderRow): OrderDTO {
     // Elle paylar yalnız kalan tutarla tutarlıysa kullanılır (splitState); `reset`: hesap değişti, paylar yeniden eşit
     split: order.splitPeople
       ? {
-          ...splitState(order.splitPeople, pays.filter((p) => !p.refundedAt && p.shareNo != null).length, order.total - order.paid, order.splitAmounts),
+          ...splitState(order.splitPeople, pays.filter((p) => !p.refundedAt && p.shareNo != null).length, order.total - order.paid, order.splitAmounts, paraKesri()),
           reset: order.splitResetAt != null,
         }
       : null,

@@ -23,9 +23,9 @@ export const VARSAYILAN_PARA: Readonly<ParaProfili> = Object.freeze({ paraBirimi
  * ("KES 5,260", madamecoco.co.ke'nin yazımı); Intl'in para birimi biçimine güvenilmez (ICU sürümüne göre "Ksh" ya da
  * "KES" ve boşluk değişir; Node, tarayıcı ve yazıcı çıktısı aynı olmalı)
  */
-export const PARA_SIMGELERI: Record<string, { simge: string; ara: string; yerel: string; kesir: number }> = {
-  TRY: { simge: '₺', ara: '', yerel: 'tr-TR', kesir: 2 },
-  KES: { simge: 'KES', ara: '\u00a0', yerel: 'en-KE', kesir: 0 },
+export const PARA_SIMGELERI: Record<string, { simge: string; ara: string; yerel: string; kesir: number; /** Ana birimin Türkçe adı (hata metni) */ ad: string }> = {
+  TRY: { simge: '₺', ara: '', yerel: 'tr-TR', kesir: 2, ad: 'lira' },
+  KES: { simge: 'KES', ara: '\u00a0', yerel: 'en-KE', kesir: 0, ad: 'şilin' },
 };
 
 /** Ayrıştırıcının tutardan sildiği simge ve kodlar (büyük-küçük harf fark etmez) */
@@ -82,6 +82,15 @@ export function birimeYuvarla(k: Kurus, kesir: number): Kurus {
 /** Tutar profilin yazılabilir birimi mi (kesir 0'da 100'ün katı); kesir 2'de her tam sayı kuruş */
 export function tamBirimMi(k: Kurus, kesir: number): boolean {
   return Number.isInteger(k) && k % birimAdimi(kesir) === 0;
+}
+
+/**
+ * Ana birimin katı olmayan tutarın hata metni (sunucu 400 `tam_birim`; ekran aynı metni gösterir): "Ödeme tutarı tam şilin
+ * olmalı (ör. KES 5,260)". Kesir 1'de "tek ondalıklı"
+ */
+export function tamBirimMetni(alan: string, kesir = paraKesri()): string {
+  const ad = PARA_SIMGELERI[etkin.paraBirimi]?.ad ?? 'birim';
+  return kesir === 1 ? `${alan} en çok bir ondalıklı olmalı (ör. ${etkin.tl(526050)})` : `${alan} tam ${ad} olmalı (ör. ${etkin.tl(526000)})`;
 }
 
 /**
@@ -321,9 +330,19 @@ export function netMarginPct(gross: Kurus, ratePct: number, cost: Kurus): number
 
 /**
  * Toplamı ağırlıklara göre kuruşu kuruşuna dağıtır (en büyük kalan yöntemi). Dağıtılan parçaların toplamı
- * her zaman `total`a eşittir. Ağırlıkların hepsi sıfırsa eşit dağıtır.
+ * her zaman `total`a eşittir. Ağırlıkların hepsi sıfırsa eşit dağıtır. `kesir` 0 iken (tam şilin) parçalar ana birimin
+ * katıdır; toplam katı değilse artan ilk parçaya eklenir. Kesir 2'de (varsayılan) kuruş kuruş
  */
-export function allocate(total: Kurus, weights: number[]): Kurus[] {
+export function allocate(total: Kurus, weights: number[], kesir = 2): Kurus[] {
+  const adim = birimAdimi(kesir);
+  if (adim === 1) return allocateKurus(total, weights);
+  const artan = total % adim;
+  const parts = allocateKurus((total - artan) / adim, weights).map((x) => x * adim);
+  if (artan && parts.length) parts[0] = parts[0]! + artan;
+  return parts;
+}
+
+function allocateKurus(total: Kurus, weights: number[]): Kurus[] {
   const n = weights.length;
   if (n === 0) return [];
   const sumW = weights.reduce((a, b) => a + Math.max(0, b), 0);
@@ -341,10 +360,10 @@ export function allocate(total: Kurus, weights: number[]): Kurus[] {
   return base.map((x) => x * sign);
 }
 
-/** Toplamı n eşit parçaya böler; artan kuruşlar ilk parçalara gider. splitEven(1000, 3) = [334, 333, 333] */
-export function splitEven(total: Kurus, parts: number): Kurus[] {
+/** Toplamı n eşit parçaya böler; artan kuruşlar ilk parçalara gider. splitEven(1000, 3) = [334, 333, 333]. `kesir` 0'da tam şilin */
+export function splitEven(total: Kurus, parts: number, kesir = 2): Kurus[] {
   if (parts < 1) return [];
-  return allocate(total, Array.from({ length: parts }, () => 1));
+  return allocate(total, Array.from({ length: parts }, () => 1), kesir);
 }
 
 /** Nakit ödemede para üstü: verilen tutar ödenecekten azsa 0. */

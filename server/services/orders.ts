@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
-import { allocate, percentOf, tl } from '@shared/money';
+import { allocate, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
 import {
   discountGrowth,
   happyHourUnit,
@@ -430,7 +430,7 @@ export function addItems(
     } else {
       const pct = happyHourPercent(t, p, now);
       if (pct > 0) {
-        unit = happyHourUnit(unit, pct);
+        unit = happyHourUnit(unit, pct, paraKesri());
         happy = true;
       }
     }
@@ -962,7 +962,10 @@ export function setItemDiscount(
   if (it.voided || it.complimentary) throw conflict('İptal ya da ikram kalemine indirim yapılamaz');
   if (it.paidQty > 0) throw conflict('Ödemesi alınmış kaleme indirim yapılamaz', 'item_paid');
   const gross = lineGross(it);
-  const amount = input.type === 'percent' ? percentOf(gross, Math.min(100, Math.max(0, input.value))) : Math.min(gross, Math.max(0, Math.trunc(input.value)));
+  const raw = input.type === 'percent' ? percentOf(gross, Math.min(100, Math.max(0, input.value))) : Math.min(gross, Math.max(0, Math.trunc(input.value)));
+  // Kesir 0 (tam şilin): indirim sonrası satır tam ana birim, indirim de ona göre saklanır (calcOrder ile aynı); Türk
+  // lirasında tutar aynı
+  const amount = raw > 0 ? Math.min(gross, Math.max(0, gross - birimeYuvarla(gross - raw, paraKesri()))) : raw;
   const pct = gross > 0 ? (amount * 100) / gross : 0;
   // Sınır adisyondaki toplam indirime de uygulanır: kalem indirimi adisyon indiriminin üstüne biner
   const total = totalDiscountPct(calcFor(o, orderItems(t, orderId).map((i) => (i.id === it.id ? { ...i, discount: amount } : i))));
@@ -1042,7 +1045,9 @@ export function setOrderDiscount(
   const subtotal = before.gross - before.lineDiscounts;
   // Boş adisyona indirim verilmez: yetki ve uyarı eşiği tutara göre ölçülür, sonra eklenen kalemlere sessizce uygulanırdı
   if (subtotal <= 0) throw bad('Önce ürün ekleyin; indirim boş adisyona verilmez', 'empty_order');
-  const amount = input.type === 'percent' ? percentOf(subtotal, value) : Math.min(subtotal, value);
+  const raw = input.type === 'percent' ? percentOf(subtotal, value) : Math.min(subtotal, value);
+  // Kesir 0: indirim sonrası ara toplam tam ana birim (calcOrder ile aynı); Türk lirasında tutar aynı
+  const amount = raw > 0 ? Math.min(subtotal, Math.max(0, subtotal - birimeYuvarla(subtotal - raw, paraKesri()))) : raw;
   // Tutar indirimi uygulanan tutarla saklanır: ara toplamdan büyük tutar (₺19,50 yerine ₺1.950) %100 olarak onaylanır,
   // fazlası saklansaydı sonra eklenen kalemler onaysız ve denetime yazılmadan indirimli olurdu (yüzde de 100'e kırpılır)
   const stored = input.type === 'amount' ? amount : value;
@@ -1397,7 +1402,7 @@ function sharePayments(t: Tx | DB, orderId: string) {
 
 /** Hesap kişilere bölünmüş ve ödenmemiş pay kalmış mı (kalan tutar paylara dağılır) */
 export function splitActive(t: Tx | DB, o: OrderRow, remaining: number): boolean {
-  return !!o.splitPeople && splitState(o.splitPeople, sharePayments(t, o.id).length, remaining).shares.length > 0;
+  return !!o.splitPeople && splitState(o.splitPeople, sharePayments(t, o.id).length, remaining, null, paraKesri()).shares.length > 0;
 }
 
 /**
@@ -1421,7 +1426,7 @@ export function setSplit(t: Tx, actor: Actor, fx: Effects, orderId: string, peop
     people = n;
     if (amounts) {
       if (remaining <= 0) throw conflict('Bu adisyonun ödenecek tutarı kalmadı', 'nothing_due');
-      const err = splitAmountsError(amounts, people - paid, remaining);
+      const err = splitAmountsError(amounts, people - paid, remaining, paraKesri());
       if (err) throw bad(err.message, err.code);
     }
   }
@@ -1430,7 +1435,7 @@ export function setSplit(t: Tx, actor: Actor, fx: Effects, orderId: string, peop
     .set({ splitPeople: people, splitAmounts: manual ? [...amounts!] : null, splitResetAt: null, updatedAt: Date.now(), version: sql`${schema.orders.version} + 1` })
     .where(eq(schema.orders.id, orderId))
     .run();
-  const state = people != null ? splitState(people, paid, remaining, manual ? amounts : null) : null;
+  const state = people != null ? splitState(people, paid, remaining, manual ? amounts : null, paraKesri()) : null;
   const shares = state?.shares ?? [];
   const paidNote = paid ? ` (${paid} pay ödendi)` : '';
   fx.audit(t, {
@@ -1563,7 +1568,7 @@ export function addPayment(
     if (!o.splitPeople) throw bad('Hesap paylaşılmadı; önce kişi sayısını seçin', 'split_off');
     if (wanted.length) throw bad('Pay ödemesinde kalem seçilmez', 'split_items');
     const paid = sharePayments(t, orderId);
-    const state = splitState(o.splitPeople, paid.length, remaining, o.splitAmounts);
+    const state = splitState(o.splitPeople, paid.length, remaining, o.splitAmounts, paraKesri());
     if (!state.shares.length) throw conflict('Bütün paylar ödendi; kalan tutarı "Tutar" ile alın', 'split_done');
     sharesAfter = state.manual && state.shares.length > 1 ? state.shares.slice(1) : null;
     // Pay tutarını sunucu belirler; numara ilk boş pay (iptal edilen payın numarası yeniden kullanılır)
@@ -1594,6 +1599,7 @@ export function addPayment(
       totals,
       lines,
       wanted.map((s) => ({ lineId: s.itemId, qty: s.qty })),
+      paraKesri(),
     );
     const expected = breakdown.reduce((a, l) => a + l.amount, 0);
     if (expected <= 0) throw bad('Seçilen kalemler ödenmiş ya da ücretsiz');
@@ -1604,7 +1610,7 @@ export function addPayment(
       throw conflict(`Seçilen kalemlerin tutarı değişti: ${tl(amount)}. Ekran yenilendi, yeniden alın`, 'items_changed');
     }
     // Kalan tutar seçilenden azsa (araya tutar ödemesi girdi) satır tutarları alınana oranla iner
-    const lineAmounts = amount < expected ? allocate(amount, breakdown.map((l) => l.amount)) : breakdown.map((l) => l.amount);
+    const lineAmounts = amount < expected ? allocate(amount, breakdown.map((l) => l.amount), paraKesri()) : breakdown.map((l) => l.amount);
     selection = breakdown.map((l, i) => ({ itemId: l.lineId, qty: l.qty, amount: lineAmounts[i] ?? 0 }));
     for (const l of breakdown) {
       const it = items.find((i) => i.id === l.lineId)!;
@@ -2197,7 +2203,7 @@ export function addExternalPayments(
   const lineAmounts = marked.map((m) => m.amount);
   if (lineAmounts.every((a): a is number => a != null)) {
     const expected = lineAmounts.reduce((a, b) => a + b, 0);
-    const scaled = sum < expected ? allocate(sum, lineAmounts) : lineAmounts;
+    const scaled = sum < expected ? allocate(sum, lineAmounts, paraKesri()) : lineAmounts;
     marked.forEach((m, i) => (m.amount = scaled[i] ?? 0));
   } else {
     for (const m of marked) delete m.amount;

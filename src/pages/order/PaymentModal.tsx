@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, COMP_LABEL, compCloseSubtitle, compReasonsOf } from '@shared/comp';
-import { parseTL, splitEven, suggestCash, tl, tlShort } from '@shared/money';
+import { paraKesri, parseTL, splitEven, suggestCash, tl, tlShort } from '@shared/money';
 import { amountForItems, itemPayLines, unpaidLineAmount } from '@shared/order-calc';
 import { fmtTime } from '@shared/time';
 import type { BootstrapDTO, CompKind, CompPersonKind, OrderDTO, PaymentMethodDTO } from '@shared/types';
@@ -218,6 +218,7 @@ export function PaymentModal({
         order.totals,
         payLines,
         picked.map((s) => ({ lineId: s.itemId, qty: s.qty })),
+        paraKesri(),
       ),
     [order, payLines, picked],
   );
@@ -805,7 +806,7 @@ export function PaymentModal({
                             {i.name} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
                           </span>
                           <span className="tabular block text-xs text-muted">
-                            {left} adet · {tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining))}
+                            {left} adet · {tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining, paraKesri()))}
                           </span>
                         </button>
                         <Stepper value={sel} max={left} label={`${i.name} adedi`} onChange={(v) => setSelection({ ...selection, [i.id]: v })} />
@@ -961,7 +962,7 @@ export function PaymentModal({
                   <QuickButton
                     onClick={() => {
                       // Yarısı sunucunun bölüşüyle (shared/money splitEven): tek kuruş artığı bu yarıya
-                      prefillAmount(splitEven(remaining, 2)[0] ?? 0);
+                      prefillAmount(splitEven(remaining, 2, paraKesri())[0] ?? 0);
                       setFocus('tutar');
                       focusTyped('tutar');
                     }}

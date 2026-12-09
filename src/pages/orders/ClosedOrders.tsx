@@ -3,7 +3,7 @@ import { Bike, Globe, Minus, Plus, Printer, ReceiptText, ShoppingBag, Store, Tra
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, HISTORY_QUERY_MAX } from '@shared/history';
-import { tl } from '@shared/money';
+import { paraKesri, tl } from '@shared/money';
 import { refundCalc, refundKeeps } from '@shared/order-calc';
 import type { OrderDTO } from '@shared/types';
 import { fmtTime } from '@shared/time';
@@ -452,6 +452,7 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
       lines: order.items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
       discount: order.discountType && order.discountValue != null ? { type: order.discountType, value: order.discountValue } : null,
       serviceRate: order.serviceRate,
+      kesir: paraKesri(),
     },
     secili.map((i) => ({ lineId: i.id, qty: adet[i.id] ?? 0 })),
   );

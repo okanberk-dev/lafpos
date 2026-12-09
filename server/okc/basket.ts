@@ -1,3 +1,4 @@
+import { paraKesri } from '@shared/money';
 import { itemPayLines, itemsBreakdown, type OrderTotals, type PaidItem, SERVICE_KDV_RATE } from '@shared/order-calc';
 import { kisimOrani } from '@shared/okc-kisim';
 import { TOKENX_PAYMENT, type TokenxBasket, type TokenxItem, type TokenxSale } from './tokenx';
@@ -100,7 +101,7 @@ export function buildBasket(input: BuildBasketInput): BuiltBasket {
     if (qty <= 0) continue;
     const net = input.totals.lineNet[it.id] ?? 0;
     if (net <= 0) continue;
-    const partNet = itemsBreakdown(input.totals, payLines, [{ lineId: it.id, qty }])[0]?.amount ?? 0;
+    const partNet = itemsBreakdown(input.totals, payLines, [{ lineId: it.id, qty }], paraKesri())[0]?.amount ?? 0;
     const gross = it.unitPrice * qty;
     const label = it.size === 'TEK' ? it.name : `${it.name} ${input.sizeLabels[it.size]}`;
     const item: TokenxItem = {
