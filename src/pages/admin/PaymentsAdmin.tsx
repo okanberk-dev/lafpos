@@ -3,6 +3,7 @@ import { Banknote, CreditCard, Globe, Landmark, type LucideIcon, NotebookPen, Pe
 import { useState } from 'react';
 import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
+import { mobilParaAcik } from '@shared/profil';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
@@ -12,6 +13,7 @@ import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field
 import { ErrorState } from '@/components/ui/misc';
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useBootQuery } from '@/lib/boot';
 import { useFinePointer } from '@/lib/hooks';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -20,15 +22,18 @@ import { toast } from '@/lib/toast';
 type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu; pos?: MealPosPlan; phone?: ExternalMealPlan; deviceAuto?: boolean };
 type Draft = Omit<Method, 'id'> & { id?: string };
 
-const KIND = { nakit: 'Nakit', kart: 'Kredi kartı', yemek: 'Yemek kartı', havale: 'Havale / EFT', cari: 'Açık hesap', online: 'Yemek platformu', diger: 'Diğer' };
+/** Türler; `mobil` (mobil para, M-Pesa; KP-8) seçicide yalnız profili varsayılan olmayan şubede görünür (shared/profil.ts `mobilParaAcik`) */
+const KIND: Record<Method['kind'], string> = { nakit: 'Nakit', kart: 'Kredi kartı', yemek: 'Yemek kartı', havale: 'Havale / EFT', cari: 'Açık hesap', online: 'Yemek platformu', diger: 'Diğer', mobil: 'Mobil para' };
 const ZFIELD = { cash: 'Nakit', card: 'Kredi kartı', meal_card: 'Yemek kartı', online: 'Online', other: 'Diğer' };
 /** Türün olağan lafmaliyet alanı: tür değişince alan da ona geçer (nakit türü yalnız Nakit alanına gider) */
-const ZFIELD_OF: Record<Method['kind'], Method['zField']> = { nakit: 'cash', kart: 'card', yemek: 'meal_card', havale: 'other', cari: 'other', online: 'online', diger: 'other' };
+const ZFIELD_OF: Record<Method['kind'], Method['zField']> = { nakit: 'cash', kart: 'card', yemek: 'meal_card', havale: 'other', cari: 'other', online: 'online', diger: 'other', mobil: 'other' };
+/** Türün bağlanabildiği tek alan: nakit yalnız Nakit'e, mobil para yalnız Diğer'e (sunucu da denetler) */
+const ONLY_FIELD: Partial<Record<Method['kind'], Method['zField']>> = { nakit: 'cash', mobil: 'other' };
 /** Komisyon kanalının ekrandaki adı (kayıtta lafmaliyet'in anahtarı durur: pluxee, getir…); platformlar Paket platformlarındaki adla */
 const CHANNEL_LABEL: Record<PaymentChannel, string> = { pluxee: 'Pluxee', multinet: 'Multinet', edenred: 'Edenred', setcard: 'Setcard', metropol: 'Metropol', ...PLATFORM_LABEL };
 const channelName = (c: string) => CHANNEL_LABEL[c as PaymentChannel] ?? c;
 /** Türün ikonu: kasanın ödeme penceresindeki karoyla aynı (PaymentModal PAY_ICON) */
-const KIND_ICON: Record<Method['kind'], LucideIcon> = { nakit: Banknote, kart: CreditCard, yemek: UtensilsCrossed, havale: Landmark, cari: NotebookPen, online: Globe, diger: Wallet };
+const KIND_ICON: Record<Method['kind'], LucideIcon> = { nakit: Banknote, kart: CreditCard, yemek: UtensilsCrossed, havale: Landmark, cari: NotebookPen, online: Globe, diger: Wallet, mobil: Smartphone };
 
 /**
  * Türün karosu, kasadaki gibi (PaymentModal PayIcon): rengin açık tonunda yumuşak kare, içinde türün ikonu rengin koyu
@@ -85,6 +90,8 @@ export default function PaymentsAdmin() {
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'methods'], queryFn: () => get<Method[]>('/admin/payment-methods') });
   const fine = useFinePointer();
+  // Mobil para yalnız profili varsayılan olmayan şubede seçilir: Türkiye'nin seçicisi bugünkü yedi tür
+  const mobilAcik = mobilParaAcik(useBootQuery().data?.profil);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
@@ -288,14 +295,16 @@ export default function PaymentsAdmin() {
                     onChange={(e) => {
                       const kind = e.target.value as Method['kind'];
                       // Yemek kartına geçen türün yolu varsayılandan (telefon), öteki türler hep cihaz
-                      setEdit({ ...edit, kind, zField: kind === 'nakit' || edit.zField === 'cash' ? ZFIELD_OF[kind] : edit.zField, collectVia: kind === 'yemek' ? (edit.kind === 'yemek' ? edit.collectVia : 'harici') : 'cihaz' });
+                      setEdit({ ...edit, kind, zField: ONLY_FIELD[kind] || edit.zField === 'cash' ? ZFIELD_OF[kind] : edit.zField, collectVia: kind === 'yemek' ? (edit.kind === 'yemek' ? edit.collectVia : 'harici') : 'cihaz' });
                     }}
                   >
-                    {Object.entries(KIND).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
+                    {Object.entries(KIND)
+                      .filter(([k]) => k !== 'mobil' || mobilAcik || edit.kind === 'mobil')
+                      .map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
                   </Select>
                 </Field>
                 <Field label="Sıra" hint="küçük olan önce">
@@ -348,7 +357,7 @@ export default function PaymentsAdmin() {
                 <Field label="Asil paneli alanı">
                   <Select value={edit.zField} onChange={(e) => setEdit({ ...edit, zField: e.target.value as Method['zField'] })}>
                     {Object.entries(ZFIELD).map(([k, v]) => (
-                      <option key={k} value={k} disabled={(edit.kind === 'nakit') !== (k === 'cash')}>
+                      <option key={k} value={k} disabled={ONLY_FIELD[edit.kind] ? ONLY_FIELD[edit.kind] !== k : k === 'cash'}>
                         {v}
                       </option>
                     ))}

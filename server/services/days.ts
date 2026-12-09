@@ -903,29 +903,32 @@ export function getDay(t: Tx | DB, id: string): DayRow {
 
 const toTL = (k: number) => Math.round(k) / 100;
 
-/** lafmaliyet Kasa raporu alanları, formdaki sırayla (TL, iki ondalık). docs/03-ENTEGRASYON.md §3.2 */
-export function lafmaliyetZ(day: DayRow, s: ZSummary) {
+/**
+ * lafmaliyet Kasa raporu alanları, formdaki sırayla (TL, iki ondalık). docs/03-ENTEGRASYON.md §3.2. Gün sonu gövdesi
+ * `tutar`'ı şubenin para biriminden verir (KP-8; server/sync/gun-parasi.ts): kesri olmayan birimde tam ana birim
+ */
+export function lafmaliyetZ(day: DayRow, s: ZSummary, tutar: (k: number, alan: string) => number = (k) => toTL(k)) {
   return {
     date: day.date,
     z_no: day.zNo,
     receipts: s.receipts,
-    z_total: toTL(Object.values(s.byZField).reduce((a, b) => a + b, 0)),
-    cash: toTL(s.byZField.cash),
-    card: toTL(s.byZField.card),
-    meal_card: toTL(s.byZField.meal_card),
-    online: toTL(s.byZField.online),
-    other: toTL(s.byZField.other),
-    off_revenue: toTL(s.complimentary),
-    discounts: toTL(s.discounts),
-    opening_cash: toTL(s.openingCash),
-    cash_out: toTL(s.cashOut),
-    counted_cash: s.countedCash == null ? null : toTL(s.countedCash),
-    handed_over: toTL(s.handedOver),
+    z_total: tutar(Object.values(s.byZField).reduce((a, b) => a + b, 0), 'z.zTotal'),
+    cash: tutar(s.byZField.cash, 'z.cash'),
+    card: tutar(s.byZField.card, 'z.card'),
+    meal_card: tutar(s.byZField.meal_card, 'z.mealCard'),
+    online: tutar(s.byZField.online, 'z.online'),
+    other: tutar(s.byZField.other, 'z.other'),
+    off_revenue: tutar(s.complimentary, 'z.offRevenue'),
+    discounts: tutar(s.discounts, 'z.discounts'),
+    opening_cash: tutar(s.openingCash, 'z.openingCash'),
+    cash_out: tutar(s.cashOut, 'z.cashOut'),
+    counted_cash: s.countedCash == null ? null : tutar(s.countedCash, 'z.countedCash'),
+    handed_over: tutar(s.handedOver, 'z.handedOver'),
     // Satış dışında çekmeceye giren nakit (giriş, nakit cari tahsilatı, nakit bahşiş): lafmaliyet beklenen nakdi
     // bununla AsilPOS'unkine eşitler (açılış + nakit satış + kasaya giren − harcama − teslim)
-    cash_in: toTL(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver)),
-    expected_cash: toTL(s.expectedCash),
-    cash_diff: s.cashDiff == null ? null : toTL(s.cashDiff),
+    cash_in: tutar(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver), 'z.cashIn'),
+    expected_cash: tutar(s.expectedCash, 'z.expectedCash'),
+    cash_diff: s.cashDiff == null ? null : tutar(s.cashDiff, 'z.cashDiff'),
   };
 }
 

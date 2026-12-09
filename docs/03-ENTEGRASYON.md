@@ -792,6 +792,51 @@ Yönetim › Ayarlar ve yedek › Şube kimliği kilidi alanın altında yazar (
 gövdenin şubesidir (şu anki kimlik değil: yanlış bir değişiklikten sonra ikisi ayrılır); not, onay penceresi ve 409
 metni onu söyler, ona dönmek onay istemez. Hiç gün kabul edilmemişse (ya da deneme bitince) kilit yoktur.
 
+**Para birimi ve mobil para (KP-8, 9 Aralık 2026).** Panelin payı lafmaliyet `docs/ASILPOS.md` › Para birimi; birim ve
+yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`server/sync/gun-parasi.ts`,
+`server/sync/lafmaliyet.ts`):
+
+- **`currency`** (ISO 4217, üç büyük harf; `sube`'nin ardından): yalnız kasanın uygulanan şube profilinin para birimi
+  TRY değilken gider. Profili varsayılan (ya da hiç profil almamış) kasanın gövdesinde alan **hiç yoktur**: Türkiye'nin
+  gövdesi bayt bayt aynı (altın gövdeler), panel alansız gövdeyi TRY sayar. Gövde kurulurken yazılır, gönderilirken
+  değişmez (tutarlar o birimdedir; profilin para birimi gerçek kullanımdan sonra zaten değişmez).
+- **Tutarlar** şubenin para biriminin ana birimindedir. TRY'de bugünkü `toTL` (iki ondalık). Kesri olmayan birimde (KES,
+  profilin `kesir`'i 0) tutar tam sayıdır; yalnız KDV dökümünün vergi tutarı (`z.vat[].vat`, yazarkasa belgelerinde
+  `okc.vat[].vat`) iki ondalıktır. KDV dökümünde matrah (`z.vat[].base`) ana birime yarım-yukarı yuvarlanır, vergi oranın
+  netinden yuvarlanmış matrahın farkıdır (hesap sözleşmesi §6: KDV = Σnet_oran − matrah): her oranda matrah + vergi =
+  oranın neti, Σ(matrah + vergi) = `zTotal` (panel dökümü yalnız böyleyken kullanır, yoksa günün KDV'sini ülkenin standart
+  oranıyla cirodan yeniden hesaplar). TRY'de matrah ve vergi bugünkü gibi ayrı ayrı `toTL`. Kalemi parçalara bölen
+  dağıtım (`allocate`, ek ve indirim payı) kesirle böler: parçalar da tam ana birimdir. Tam ana birim olmayan bir tutar
+  (KP-5a buna izin vermez) **sessizce yuvarlanmaz**: gövde kurulmaz, neden (alan ve tutar) günlüğe, denetim kaydına
+  (`sync.lafmaliyet_failed`, alarm) ve patrona gider (§4.11); "Gönder" 422 `tam_birim` alır, "Geçmiş günleri gönder" o
+  günü atlar (yanıtta `failed`, `failedDays`; ekran sayar), aralıktaki sağlam günleri kuyruğa koyar.
+- **Mobil para:** ödeme türünün cinsi `mobil` (M-Pesa gibi; Yönetim › Ödeme türleri'nde yalnız profili varsayılan olmayan
+  şubede seçilir, yalnız Diğer alanına bağlanır). Yeni Z alanı yok: ödeme satırı `zField: "other"`, `kind: "mobil"` ile
+  gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. KP-12
+  perakende tohumunda M-Pesa türünü bu cinsle açar.
+- **Panelin iki yanıtı günü kaybettirmez:**
+  - `503 {"error":"currency_not_ready","currency":"KES"}` (`Retry-After: 3600`): panel bu para birimini henüz kabul
+    etmiyor. Geçicidir: park yok, alarm yok; var olan üstel beklemeyle (2 dk'dan 6 saate) yeniden denenir, `Retry-After`
+    beklemeye taban olur (üst sınır aynı). Kayıt `response: { parked: "currency_not_ready" }` ile işaretlenir; sıradaki
+    günler tıkanmaz. İnternet dönüşü (`server/sync/catch-up.ts`) bu kaydın beklemesini kısaltmaz ve onu internet bekleyen
+    kayıt saymaz: kapı panelin ayarıdır, internetle açılmaz. Metin: "Asil yönetim paneli bu şubenin para birimini (KES) henüz kabul etmiyor; gün bekliyor, panel
+    hazır olunca kendiliğinden gidecek".
+  - `409 {"error":"currency_mismatch","currency","expected"}`: `wrong_branch` gibi: 365 gün park yok, alarm yok, günde
+    bir yeniden denenir; şube ya da anahtar değişince hemen (`retryWrongBranch`). Kayıt `response: { parked:
+    "currency_mismatch", expected }` ile işaretlenir. Gövdenin birimi kuyruğa girerken donar ve kasanın para birimi gerçek
+    kullanımda kilitlidir: uyuşmazlığı panelin şubenin para birimini düzeltmesi çözer. Bu yüzden panelden gelen şube
+    profili (§4i; uygulansa da, kasadakiyle aynı ya da kilitli olsa da; alan yoksa TRY) şubenin birimini gövdenin birimi
+    yapmışsa ve bu birim panelin reddederken beklediği değilse gün hemen yeniden denenir (`retryCurrencyMismatch`,
+    `server/sync/panel-profil.ts`); aynı haber günü bir kez öne alır (`denendi`), yeniden 409 gelirse günlük denemeye
+    döner. Kayıtlar öne alınır, dakikalık zamanlayıcı gönderir. Metin: "Kasanın
+    para birimi (KES) şubeninkiyle (TRY) uyuşmuyor; şube profili gelince gün yeniden gönderilecek".
+  - Öteki yanıtların (400, 409 `z_conflict`, 409 `wrong_branch`, 413, 422, öteki 503'ler, 5xx, ağ hatası) işlenişi
+    değişmedi. Yönetim › Entegrasyon ve Genel bakış bu iki durumdaki günleri hata saymaz: "bekliyor" ve nedeni
+    (`lafmaliyetStatus` `waiting`, `waitingDays`, `waitingReason`; yalnız böyle gün varken). Kasa › Z › "Gönder" nedeni
+    yazar ("Gün gönderilmedi: …").
+- Yeni istek yok (§5): bekleyen günün yeniden denemesi var olan giden kutusu zamanlayıcısıyla.
+- Profil seviyesi 4 (§4f): gün sonu gövdesi profile bağlandı.
+
 ```
 POST {LAFMALIYET_URL}/api/pos/gun
 x-laf-timestamp, x-laf-signature (aynı kural; anahtar: lafmaliyet'te ASILPOS_SYNC_SECRET ya da eski adıyla LAFPOS_SYNC_SECRET, AsilPOS'ta LAFMALIYET_SYNC_SECRET)
@@ -1562,8 +1607,9 @@ AsilPOS'ta alanlar yoktur. Tutarlar TL, iki ondalık; kişi adı ve kimliği git
 - `z.methodCounts[]`: `{ name, zField, channel, counted }`, föyde ödeme türü başına yazılan tutarlar (banka POS slipi,
   yemek kartı raporu; `cash_counts` `m:<tür>`). Hiçbiri yazılmadıysa alan yok. lafmaliyet yalnız bilgi olarak Banka POS ve
   Yemek kartı'nın yanında gösterir; Banka POS'u bununla doldurmak sahibin kararıdır (varsayılan: hayır).
-- `payments[].kind`: ödeme türünün türü (`"nakit" | "kart" | "yemek" | "havale" | "cari" | "online" | "diger"`,
-  `payment_methods.kind`): "Diğer"deki açık hesap ile havale ada bakmadan ayrılır.
+- `payments[].kind`: ödeme türünün türü (`"nakit" | "kart" | "yemek" | "havale" | "cari" | "online" | "diger"`; KP-8'den
+  `"mobil"`, mobil para, yalnız profili varsayılan olmayan şubede, `zField: "other"`; `payment_methods.kind`): "Diğer"deki
+  açık hesap ile havale ada bakmadan ayrılır.
 - `collections[]`: `{ name, zField, channel, kind, count, amount }`, siparişsiz iade edilmemiş ödemeler (açık hesap
   tahsilatı) ödeme türüne göre, en çok 200 satır. Hep gider (`[]`). Kart satırlarının toplamı `z.cardCollections`; nakit
   tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez.
@@ -2616,8 +2662,9 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 3: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
-  yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b). **Para,
+  tutar; bugün 4: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
+  profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -3049,7 +3096,7 @@ güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
-| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` alan gün günde bir | yok (lafmaliyet'in kendi veritabanı) |
+| lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |
 | lafmaliyet devir okuma (§4.6) | yalnız Kasa ekranı gün kapalıyken sorunca (tembel), en sık 5 dakikada bir; gün açıkken, bugünün günü kapandıktan sonra (gece), devrin günü yokken ya da günün gönderilmemiş kaydı varken hiç; bağlantı yoksa hiç | yok |

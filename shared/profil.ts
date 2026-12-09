@@ -128,6 +128,16 @@ export function varsayilanProfilMi(p: SubeProfili): boolean {
   return p.ulke === v.ulke && p.isTuru === v.isTuru && p.paraBirimi === v.paraBirimi && p.dil === v.dil && p.yerel === v.yerel && p.kesir === v.kesir && !p.sektor && !p.vergi;
 }
 
+/**
+ * Ödeme türünün "mobil para" niteliği (KP-8; M-Pesa gibi) seçilebilir mi: yalnız profili varsayılan olmayan şubede. Türkiye'nin
+ * kasasında ödeme ayarları ekranı ve gün sonu gövdesi bugünkü gibi kalır. Mobil para yeni Z alanı açmaz: tür `zField: other`
+ * ile Diğer'e gider, gün sonu gövdesinde ödeme satırı `kind: "mobil"` taşır (docs/hesap-sozlesmesi.md §5). KP-12 perakende
+ * tohumunda M-Pesa türünü bu nitelikle (`kind: 'mobil'`, `zField: 'other'`) açar
+ */
+export function mobilParaAcik(p: SubeProfili | null | undefined): boolean {
+  return !!p && !varsayilanProfilMi(p);
+}
+
 /** Karşılaştırma için sabit sıralı metin */
 export function profilImzasi(p: SubeProfili): string {
   return JSON.stringify([p.ulke, p.isTuru, p.sektor ?? null, p.paraBirimi, p.yerel, p.kesir, p.dil, p.vergi ?? null, p.ozellikler]);
@@ -148,7 +158,8 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * eşi. Para, vergi, vergi bildirimi ya da stok davranışını profile bağlayan her PR bunu **bir artırır**; böyle bir PR geri
  * alınınca (revert) seviye de kendiliğinden düşer. 1: profil okunur ve saklanır (KP-4). 2: para biçimi ve tutarların
  * yuvarlaması profilden (KP-5a; kesir 0'da tam şilin). 3: elle yazılan simge, fişin son eki, sayımın küpürleri, nakit
- * önerisi ve tuş takımı profilden (KP-5b).
+ * önerisi ve tuş takımı profilden (KP-5b). 4: gün sonu gövdesi profilden: `currency`, tutarlar şubenin para biriminin ana
+ * biriminde, mobil para (KP-8).
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -157,7 +168,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 3;
+export const PROFIL_SEVIYESI = 4;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

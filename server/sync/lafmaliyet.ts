@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or } from
 import { z } from 'zod';
 import { cleanRecipientName } from '@shared/teslim';
 import { compReasonText } from '@shared/comp';
-import { allocate, splitKdv } from '@shared/money';
+import { allocate, paraKesri, splitKdv } from '@shared/money';
 import { calcOrder, offDeviceTotals } from '@shared/order-calc';
 import { PLATFORM_FEE_POS_NAME, posNameKey, posSlotOf, soldPosName } from '@shared/pos-name';
 import { addDays, businessDate, fmtDateShort, isCalendarDate } from '@shared/time';
@@ -30,6 +30,8 @@ import { yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
+import { kasaProfili } from '../lib/profil';
+import { type GunParasi, GunParaHatasi, gunParasi } from './gun-parasi';
 
 /**
  * AsilPOS → lafmaliyet. Gün sonu giden kutusundan imzalı `POST /api/pos/gun` ile gider (lafmaliyet'te canlı); maliyet
@@ -201,11 +203,12 @@ interface Part {
  * satıldı) `slot` site bağı olmasa da yazılır, panel boyu bilmeden L satışını M'ye yazmasın. Hizmet satırına ve ek
  * parçasına kimlik yazılmaz
  */
-function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty'>, value: number, ids: PartIds): Part[] {
+function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty'>, value: number, ids: PartIds, kesir = 2): Part[] {
   const addonIds = ids.addon;
   const addons = addonsOf(i.options);
   const weights = [i.unitPrice - addons.reduce((a, op) => a + op.price * op.qty, 0), ...addons.map((op) => op.price * op.qty)];
-  const shares = allocate(value, weights);
+  // Kesri olmayan birimde (KES) parçalar da tam ana birim (KP-8; gövdede tutar yuvarlanmaz); kesir 2'de bugünkü gibi kuruş kuruş
+  const shares = allocate(value, weights, kesir);
   const size = i.size === 'L' ? 'L' : i.size === 'M' ? 'M' : 'TEK';
   const posName = soldPosName(i.posName, i.name, size, getSettings().posSizeSuffix);
   // Platform ücreti hizmettir (mal maliyeti yok, KDV hizmet oranıyla); ürünün işareti oda sayacı için bilerek kapalı
@@ -298,7 +301,7 @@ function closedPosOrders(dayIds: string[]) {
   return db.select().from(schema.orders).where(closedPosWhere(dayIds)).all();
 }
 
-function salesOf(dayIds: string[], ids = partIds()) {
+function salesOf(dayIds: string[], ids = partIds(), kesir = paraKesri()) {
   const orders = closedPosOrders(dayIds);
   if (!orders.length) return { lines: [], names: new Map<string, string>() };
   // Kalemler alt sorguyla: adisyon kimlikleri bağlanmaz (SQLite bir sorguda en çok 32.766 değişken alır)
@@ -309,8 +312,8 @@ function salesOf(dayIds: string[], ids = partIds()) {
   for (const i of items) {
     if (i.voided || i.complimentary) continue;
     // Liste değeri aynı oranla bölünür (indirim öncesi): satırın liste − ciro farkı indirim payıdır
-    const gross = itemParts(i, i.qty * i.unitPrice, ids);
-    parts.push(...itemParts(i, totals.get(i.orderId)?.lineNet[i.id] ?? 0, ids).map((p, k) => ({ ...p, gross: gross[k]?.value ?? 0 })));
+    const gross = itemParts(i, i.qty * i.unitPrice, ids, kesir);
+    parts.push(...itemParts(i, totals.get(i.orderId)?.lineNet[i.id] ?? 0, ids, kesir).map((p, k) => ({ ...p, gross: gross[k]?.value ?? 0 })));
   }
   // Servis ücreti ayrı hizmet satırı, adedi servis ücretli adisyon sayısı
   for (const t of totals.values()) {
@@ -346,7 +349,6 @@ export function salesCsv(from: string, to: string): string {
   return toCsv([['Ürün', 'Adet', 'Tutar'], ...lines.map((l) => [name(l.posName), l.qty, money(l.revenue)])]);
 }
 
-const toTL = (k: number) => Math.round(k) / 100;
 
 /** Gövdedeki serbest metin (neden) en çok 200 karakter (docs/03-ENTEGRASYON.md §4) */
 const cap = (text: string | null | undefined) => (text == null ? null : text.slice(0, 200));
@@ -360,10 +362,10 @@ const LIST_PRICES_MAX = 20;
  * 20'den çok fiyat varsa en çok satılan 20'si (eşitlikte ucuzu) kalır; fiyatsız satırda (hizmet: servis, platform ücreti,
  * oda) alan yok. Ad, kişi yok
  */
-function listPricesOf(prices: Map<number, number>): { listPrices?: { price: number; qty: number }[] } {
+function listPricesOf(prices: Map<number, number>, para: GunParasi): { listPrices?: { price: number; qty: number }[] } {
   if (!prices.size) return {};
   const kept = [...prices.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, LIST_PRICES_MAX);
-  return { listPrices: kept.sort((a, b) => a[0] - b[0]).map(([price, qty]) => ({ price: toTL(price), qty })) };
+  return { listPrices: kept.sort((a, b) => a[0] - b[0]).map(([price, qty]) => ({ price: para.tutar(price, 'lines.listPrices.price'), qty })) };
 }
 
 /**
@@ -433,7 +435,7 @@ function correctionFor(day: DayCorrectionState, builtAt: number): { kind: 'reope
  * Günün iadeleri (iptal edilen ödemeler): kalem iadesinde iptal edilip kalanı yeniden yazılan ödemenin yeniden yazılan
  * kısmı düşer, iade raporundaki gibi (reports.ts `refundReport`). Ad ödeme türünün adıdır, kişi değil
  */
-function refundsOf(dayId: string) {
+function refundsOf(dayId: string, para: GunParasi) {
   const pays = db.select().from(schema.payments).where(eq(schema.payments.dayId, dayId)).orderBy(asc(schema.payments.createdAt), asc(schema.payments.id)).all();
   const channels = new Map(db.select({ id: schema.paymentMethods.id, channel: schema.paymentMethods.channel }).from(schema.paymentMethods).all().map((m) => [m.id, m.channel]));
   const rewritten = new Map<string, number>();
@@ -442,7 +444,7 @@ function refundsOf(dayId: string) {
     .filter((p) => p.refundedAt != null && p.amount - (rewritten.get(p.id) ?? 0) > 0)
     .sort((a, b) => a.refundedAt! - b.refundedAt! || a.id.localeCompare(b.id))
     .slice(0, LIST_MAX)
-    .map((p) => ({ amount: toTL(p.amount - (rewritten.get(p.id) ?? 0)), zField: p.zField, name: p.methodName, channel: channels.get(p.methodId) ?? null, reason: cap(p.refundReason) }));
+    .map((p) => ({ amount: para.tutar(p.amount - (rewritten.get(p.id) ?? 0), 'refunds.amount'), zField: p.zField, name: p.methodName, channel: channels.get(p.methodId) ?? null, reason: cap(p.refundReason) }));
 }
 
 /**
@@ -473,9 +475,12 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
   const day = db.select().from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (!day) throw notFound('Gün');
   const summary = day.summary ?? computeSummary(db, day);
-  const z = lafmaliyetZ(day, summary);
+  // Gövdenin parası şubenin uygulanan profilinden (KP-8): Türk lirasında bugünkü toTL ve `currency` yok; kesri olmayan
+  // birimde (KES) tutar tam ana birim, tam olmayan tutar gövdeyi kurdurmaz (server/sync/gun-parasi.ts)
+  const para = gunParasi(kasaProfili());
+  const z = lafmaliyetZ(day, summary, para.tutar);
   const ids = partIds();
-  const { lines, names } = salesOf([day.id], ids);
+  const { lines, names } = salesOf([day.id], ids, para.kesir);
   // İkram: Z'nin `offRevenue`'u gibi yalnız kapanmış adisyonlardan (iptal edilen adisyonun ikramı tüketim değil);
   // içeceğin ekleri ayrı kayıt, menü değeri satıştaki oranla bölünür
   const closedIds = closedPosOrders([day.id]).map((o) => o.id);
@@ -531,10 +536,10 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
           status: eod.status,
           batchNo: eod.batchNo,
           at: new Date(eod.at).toISOString(),
-          pavoCard: eod.grandTotalKurus != null ? toTL(eod.grandTotalKurus) : null,
-          [TEL_KART_ALANI]: eod.dayCardKurus != null ? toTL(eod.dayCardKurus) : null,
-          diff: eod.grandTotalKurus != null && eod.dayCardKurus != null ? toTL(eod.grandTotalKurus - eod.dayCardKurus) : null,
-          acquirers: eod.acquirers.map((a) => ({ name: a.name, count: a.count, total: a.totalKurus != null ? toTL(a.totalKurus) : null })),
+          pavoCard: eod.grandTotalKurus != null ? para.tutar(eod.grandTotalKurus, 'bankPos.pavoCard') : null,
+          [TEL_KART_ALANI]: eod.dayCardKurus != null ? para.tutar(eod.dayCardKurus, 'bankPos.dayCard') : null,
+          diff: eod.grandTotalKurus != null && eod.dayCardKurus != null ? para.tutar(eod.grandTotalKurus - eod.dayCardKurus, 'bankPos.diff') : null,
+          acquirers: eod.acquirers.map((a) => ({ name: a.name, count: a.count, total: a.totalKurus != null ? para.tutar(a.totalKurus, 'bankPos.acquirers.total') : null })),
           message: eod.message,
           // Cihazın hata kodu (alınamayan gün sonu, ör. 5085); alındıysa boş
           errorCode: eod.errorCode ?? null,
@@ -545,13 +550,13 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
             .map((b) => ({
               batchNo: b.batchNo,
               at: new Date(b.at).toISOString(),
-              total: b.grandTotalKurus != null ? toTL(b.grandTotalKurus) : null,
+              total: b.grandTotalKurus != null ? para.tutar(b.grandTotalKurus, 'bankPos.batches.total') : null,
               trigger: b.trigger === 'elle' ? ('elle' as const) : ('otomatik' as const),
               dayClosed: b.dayClosed !== false,
             })),
           // AsilPOS'ta günün bankaya giden bütün kartı (Z kartı + kart bahşişi + kartla tahsilat − yazarkasadan geçmeyen,
           // bahşişiyle − cihazda fişi iptal edilen); gün açıkken null
-          dayCard: dayCardOf(day.id),
+          dayCard: dayCardOf(day.id, para),
         }
       : null;
   return {
@@ -571,6 +576,9 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // wrong_branch (docs/03-ENTEGRASYON.md §4, §4c). Gönderirken güncel ayardan yeniden yazılır (sendDue); şube seçilmemiş
     // kasa göndermez (`flushOutbox`)
     sube: kasaSubesi(),
+    // Günün para birimi (KP-8; ISO 4217): yalnız şube profilinin para birimi TRY değilken. Türkiye'nin gövdesinde alan
+    // yok (panel alansız gövdeyi TRY sayar; altın gövde bayt bayt aynı). Gövde kurulurken yazılır: tutarlar bu birimdedir
+    ...(para.currency ? { currency: para.currency } : {}),
     date: day.date,
     z: {
       zNo: z.z_no,
@@ -592,23 +600,25 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       cashIn: z.cash_in,
       expectedCash: z.expected_cash,
       // Kartla bahşiş ve kartla cari tahsilatı: banka POS'unda var, Z'nin `card` alanında yok (isteğe bağlı alanlar)
-      cardTips: toTL(cardPays.reduce((a, p) => a + (p.orderId ? p.tip : 0), 0)),
-      cardCollections: toTL(cardPays.reduce((a, p) => a + (p.orderId ? 0 : p.amount), 0)),
+      cardTips: para.tutar(cardPays.reduce((a, p) => a + (p.orderId ? p.tip : 0), 0), 'z.cardTips'),
+      cardCollections: para.tutar(cardPays.reduce((a, p) => a + (p.orderId ? 0 : p.amount), 0), 'z.cardCollections'),
       // Hesap sözleşmesi §5 (docs/hesap-sozlesmesi.md): liste değeri = satılan + ikram + ödenmez (servis dahil, zayi
       // hariç); ciro = liste − indirim − ikram − ödenmez; ikram + ödenmez + zayi = offRevenue
-      listValue: toTL(lines.reduce((a, l) => a + l.gross, 0) + ikramTotal + odenmezTotal),
-      ikramTotal: toTL(ikramTotal),
-      odenmezTotal: toTL(odenmezTotal),
-      zayiTotal: toTL(compTotal('zayi')),
-      // Günün KDV'si AsilPOS'un dökümü (adisyon başına yuvarlanmış, oran başına toplam); lafmaliyet yeniden hesaplamaz
-      vat: (summary.kdv ?? []).map((k) => ({ rate: k.rate, base: toTL(k.base), vat: toTL(k.kdv) })),
+      listValue: para.tutar(lines.reduce((a, l) => a + l.gross, 0) + ikramTotal + odenmezTotal, 'z.listValue'),
+      ikramTotal: para.tutar(ikramTotal, 'z.ikramTotal'),
+      odenmezTotal: para.tutar(odenmezTotal, 'z.odenmezTotal'),
+      zayiTotal: para.tutar(compTotal('zayi'), 'z.zayiTotal'),
+      // Günün KDV'si AsilPOS'un dökümü (adisyon başına yuvarlanmış, oran başına toplam); lafmaliyet yeniden hesaplamaz.
+      // Matrah öteki tutarlar gibi ana birimde, vergi her birimde en çok iki ondalık ve oranın netinden matrahın farkı:
+      // her oranda matrah + vergi = net (hesap sözleşmesi §1, §6; server/sync/gun-parasi.ts `kdvSatiri`)
+      vat: (summary.kdv ?? []).map((k) => ({ rate: k.rate, ...para.kdvSatiri(k.base, k.kdv) })),
       openedAt: new Date(day.openedAt).toISOString(),
       closedAt: day.closedAt != null ? new Date(day.closedAt).toISOString() : null,
       okcZNo: okc?.zNo != null ? String(okc.zNo) : null,
       // Kasa zinciri (§4.6): açılışta beklenen nakit (önceki gerçek günün devri), fark (açılış − beklenen, işaretli) ve
       // en az ₺1,00 farkta yazılan neden. Beklenen bilinmiyorsa üçü de null
-      expectedOpening: day.expectedOpening != null ? toTL(day.expectedOpening) : null,
-      openingDiff: day.openingDiff != null ? toTL(day.openingDiff) : null,
+      expectedOpening: day.expectedOpening != null ? para.tutar(day.expectedOpening, 'z.expectedOpening') : null,
+      openingDiff: day.openingDiff != null ? para.tutar(day.openingDiff, 'z.openingDiff') : null,
       openingReason: cap(day.openingReason),
       // Açılış nakdi düzeltildiyse (KASA-24S, yalnız ekleme; yalnız düzeltilmiş günde): "Açılış ₺1.500,00 yazılmıştı,
       // ₺150,00 olarak düzeltildi". `openingCash` ve fark zaten düzeltilmiş tutarla; bugünkü panel alanı bilmez ve atar
@@ -618,20 +628,20 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       })(),
       // Gün sonu tamlığı (§4.9): nakit satışın bahşişi (cashIn'in içinde kalır), gün sonu ya da föy notu, föyde ödeme
       // türü başına yazılan tutarlar (banka POS slipi, yemek kartı raporu; yazılmadıysa alan yok)
-      cashTips: toTL(cashTipsOf(day.id)),
+      cashTips: para.tutar(cashTipsOf(day.id), 'z.cashTips'),
       closeNote: cap(day.note?.trim() || null),
-      ...methodCountsOf(day.cashCounts, methods),
+      ...methodCountsOf(day.cashCounts, methods, para),
     },
-    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: toTL(l.revenue), gross: toTL(l.gross), isService: l.isService, isAddon: l.isAddon, ...saleItemField(l.saleItemId), ...listPricesOf(l.listPrices) })),
+    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: para.tutar(l.revenue, 'lines.revenue'), gross: para.tutar(l.gross, 'lines.gross'), isService: l.isService, isAddon: l.isAddon, ...saleItemField(l.saleItemId), ...listPricesOf(l.listPrices, para) })),
     ikram: comps.flatMap((i) =>
-      itemParts(i, i.qty * i.unitPrice, ids).map((p) => ({
+      itemParts(i, i.qty * i.unitPrice, ids, para.kesir).map((p) => ({
         // Satış satırı yeniden adlandırıldıysa (aynı ad iki kaleme düştü) ikram da aynı adı taşır
         posName: names.get(partKey(p)) ?? p.posName,
         siteMenuId: p.siteMenuId,
         slot: p.slot,
         ...saleItemField(p.saleItemId),
         qty: p.qty,
-        menuValue: toTL(p.value),
+        menuValue: para.tutar(p.value, 'ikram.menuValue'),
         // Ödenmez ve zayi nedenin başında da yazılır (`kind`'ı bilmeyen eski lafmaliyet buradan okur); önekiyle en çok
         // 200 karakter (neden 200'e kadar yazılır, "Ödenmez: " onu aşırırdı)
         reason: cap(compReasonText(i.compKind, i.compReason)),
@@ -640,23 +650,23 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       })),
     ),
     // `kind` ödeme türünün türü (açık hesap ile havale ikisi de "Diğer"de; lafmaliyet ada bakmadan ayırır)
-    payments: summary.payments.map((p) => ({ name: p.name, zField: p.zField, channel: p.channel ?? null, count: p.count, amount: toTL(p.amount), kind: kindOf(methods, p.methodId, p.zField) })),
+    payments: summary.payments.map((p) => ({ name: p.name, zField: p.zField, channel: p.channel ?? null, count: p.count, amount: para.tutar(p.amount, 'payments.amount'), kind: kindOf(methods, p.methodId, p.zField) })),
     // Mali fişi yazarkasada kesilmeyen satış ödemeleri (bahşiş hariç): banka POS'u ve ÖKC kıyasında açıklanır
     // `cardTips`: o kart satışlarının bahşişi (bankanın batch'inde yok; lafmaliyet kart farkını bununla açıklar)
-    offDevice: { card: toTL(offDevice.card), cash: toTL(offDevice.cash), cardTips: toTL(offDeviceCardTips(day.id)) },
-    refunds: refundsOf(day.id),
+    offDevice: { card: para.tutar(offDevice.card, 'offDevice.card'), cash: para.tutar(offDevice.cash, 'offDevice.cash'), cardTips: para.tutar(offDeviceCardTips(day.id), 'offDevice.cardTips') },
+    refunds: refundsOf(day.id, para),
     // İptal edilen kalemler ana ürün ve ek parçalarına bölünür (satır anahtarıyla). Hazırlanmış: bar ya da mutfak
     // başlamıştı (`startedAt`) ya da hazırdı (`readyAt`); "bara gönderildi" hazırlandı demek değil. Kalem iadesi
     // (`İade: `) `refunds[]`'ta da görünür
     iptal: voids
       .flatMap((i) =>
-        itemParts(i, i.qty * i.unitPrice, ids).map((p) => ({
+        itemParts(i, i.qty * i.unitPrice, ids, para.kesir).map((p) => ({
           posName: names.get(partKey(p)) ?? p.posName,
           siteMenuId: p.siteMenuId,
           slot: p.slot,
           ...saleItemField(p.saleItemId),
           qty: p.qty,
-          listValue: toTL(p.value),
+          listValue: para.tutar(p.value, 'iptal.listValue'),
           prepared: i.startedAt != null || i.readyAt != null,
           reason: cap(i.voidReason),
           refund: !!i.voidReason?.startsWith(REFUND_VOID),
@@ -667,20 +677,20 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // AsilPOS'tan ayrılsın). Yazan kişi gitmez; teslimde parayı alan (`recipient`, sahibin kararı) gider; harcamanın
     // kategorisi lafmaliyet'in kimliğiyle. Σharcama = cashOut, Σteslim = handedOver, Σgiriş ≤ cashIn (cashIn nakit
     // tahsilatı ve bahşişi de sayar)
-    cashMoves: cashMovesOf(day.id),
+    cashMoves: cashMovesOf(day.id, para),
     // Şirket kartıyla ödenen harcamalar (sahibin isteği, 6 Aralık 2026; §4.7): kasadan çıkmadıkları için `cashMoves`'ta
     // yoklar (Σharcama = cashOut kalır; alanı bilmeyen eski panel onları nakit saymaz, yok sayar). Yalnız böyle harcama
     // varken: olmayan günün gövdesi bayt bayt aynı
-    ...companyCardField(day.id),
+    ...companyCardField(day.id, para),
     // Gün sonu tamlığı (§4.9): yazarkasanın (ÖKC) kendi belgeleri; cihaz yoksa alan yok
-    ...okcField(day.id),
+    ...okcField(day.id, para),
     // Siparişsiz ödemeler (açık hesap tahsilatı) ödeme türüne göre, müşterisiz; vardiya sayımları kişisiz; indirimler
     // satır satır nedeniyle (indirimi yapan gitmez). Üçü de hep gider, yoksa boş dizi
-    collections: collectionsOf(day.id, methods),
+    collections: collectionsOf(day.id, methods, para),
     shiftCounts: shiftCountsOf(db, day.id)
       .slice(0, SHIFT_MAX)
-      .map((s) => ({ at: new Date(s.createdAt).toISOString(), counted: toTL(s.counted), expected: toTL(s.expected), diff: toTL(s.diff), confirmed: s.confirmed })),
-    discountLines: discountLinesOf(day.id, names, ids),
+      .map((s) => ({ at: new Date(s.createdAt).toISOString(), counted: para.tutar(s.counted, 'shiftCounts.counted'), expected: para.tutar(s.expected, 'shiftCounts.expected'), diff: para.tutar(s.diff, 'shiftCounts.diff'), confirmed: s.confirmed })),
+    discountLines: discountLinesOf(day.id, names, ids, para),
     // O gün çalışanların lafmaliyet personel kimlikleri (§4.8): yalnız en az bir kullanıcı bağlıyken; ad gitmez.
     // Gönderirken güncel bağlantıdan yeniden çözülür (finalBody)
     ...workedStaffField(day),
@@ -717,13 +727,13 @@ function workedStaffField(day: Pick<DayRow, 'id' | 'openedBy' | 'closedBy' | 'wo
  * (`recipient`, sahibin isteği 25 Kasım 2026) satırın sonunda ve yalnız yazılmışsa: alıcısız eski teslimin satırı ve
  * gövde bayt bayt aynı kalır (§4.7)
  */
-function cashMovesOf(dayId: string) {
+function cashMovesOf(dayId: string, para: GunParasi) {
   return movesOf(dayId)
     .filter((m) => !isCompanyCardMove(m))
     .map((m) => ({
       id: m.id,
       kind: m.kind,
-      amount: toTL(m.amount),
+      amount: para.tutar(m.amount, 'cashMoves.amount'),
       description: cap(m.description) ?? '',
       at: new Date(m.createdAt).toISOString(),
       categoryId: m.kind === 'harcama' ? m.categoryId : null,
@@ -744,10 +754,10 @@ const movesOf = (dayId: string) =>
  * karakter, kategori lafmaliyet'in kimliği), yazıldığı sırayla. Panel bunları kasanın nakdine katmaz; Aylık
  * harcamalar'a kategorisiyle "Kart" ödemesi olarak yazar. Böyle harcama yoksa alan yok (eski gövde bayt bayt aynı)
  */
-function companyCardField(dayId: string): { companyCardExpenses?: { id: string; amount: number; description: string; at: string; categoryId: number | null }[] } {
+function companyCardField(dayId: string, para: GunParasi): { companyCardExpenses?: { id: string; amount: number; description: string; at: string; categoryId: number | null }[] } {
   const rows = movesOf(dayId)
     .filter(isCompanyCardMove)
-    .map((m) => ({ id: m.id, amount: toTL(m.amount), description: cap(m.description) ?? '', at: new Date(m.createdAt).toISOString(), categoryId: m.categoryId }));
+    .map((m) => ({ id: m.id, amount: para.tutar(m.amount, 'companyCardExpenses.amount'), description: cap(m.description) ?? '', at: new Date(m.createdAt).toISOString(), categoryId: m.categoryId }));
   return rows.length ? { companyCardExpenses: rows } : {};
 }
 
@@ -777,9 +787,9 @@ const kindOf = (methods: Map<string, MethodRow>, methodId: string | undefined, z
   (methodId ? methods.get(methodId)?.kind : undefined) ?? KIND_OF_FIELD[zField] ?? 'diger';
 
 /** AsilPOS'un günün bütün kartıyla kıyas tutarı (okc/card-basis.ts `cardBasis`, önceki batch'siz); gün açıkken null */
-function dayCardOf(dayId: string): number | null {
+function dayCardOf(dayId: string, para: GunParasi): number | null {
   const k = cardBasis(dayId, []).dayCardKurus;
-  return k == null ? null : toTL(k);
+  return k == null ? null : para.tutar(k, 'bankPos.dayCard');
 }
 
 /** İade edilmemiş satış ödemeleri (açık hesap tahsilatı hariç) */
@@ -800,7 +810,7 @@ function offDeviceCardTips(dayId: string): number {
 }
 
 /** Föyde (gün sonu ya da sonradan) ödeme türü başına yazılan tutarlar (`m:<tür>`); yazılmadıysa alan yok */
-function methodCountsOf(counts: Record<string, number> | null, methods: Map<string, MethodRow>): { methodCounts?: { name: string; zField: string; channel: string | null; counted: number }[] } {
+function methodCountsOf(counts: Record<string, number> | null, methods: Map<string, MethodRow>, para: GunParasi): { methodCounts?: { name: string; zField: string; channel: string | null; counted: number }[] } {
   const rows = Object.entries(counts ?? {})
     .filter(([k]) => k.startsWith('m:'))
     .flatMap(([k, v]) => {
@@ -808,11 +818,11 @@ function methodCountsOf(counts: Record<string, number> | null, methods: Map<stri
       return m ? [{ m, v }] : [];
     })
     .sort((a, b) => a.m.sort - b.m.sort || a.m.name.localeCompare(b.m.name, 'tr'));
-  return rows.length ? { methodCounts: rows.map(({ m, v }) => ({ name: m.name, zField: m.zField, channel: m.channel ?? null, counted: toTL(v) })) } : {};
+  return rows.length ? { methodCounts: rows.map(({ m, v }) => ({ name: m.name, zField: m.zField, channel: m.channel ?? null, counted: para.tutar(v, 'z.methodCounts.counted') })) } : {};
 }
 
 /** Siparişsiz ödemeler (açık hesap tahsilatı), ödeme türü ve Z alanı başına; müşteri gitmez */
-function collectionsOf(dayId: string, methods: Map<string, MethodRow>) {
+function collectionsOf(dayId: string, methods: Map<string, MethodRow>, para: GunParasi) {
   const p = schema.payments;
   const rows = db
     .select({ methodId: p.methodId, methodName: p.methodName, zField: p.zField, amount: p.amount })
@@ -831,14 +841,14 @@ function collectionsOf(dayId: string, methods: Map<string, MethodRow>) {
   return [...groups.values()]
     .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'tr'))
     .slice(0, COLLECTIONS_MAX)
-    .map((g) => ({ ...g, amount: toTL(g.amount) }));
+    .map((g) => ({ ...g, amount: para.tutar(g.amount, 'collections.amount') }));
 }
 
 /**
  * İndirimler satır satır (kapanmış kasa adisyonları; Z'nin `discounts`'uyla aynı kapsam, toplamı ona eşit): adisyon
  * indirimi türüyle (yüzde ya da tutar) ve kalem indirimi (tutar olarak saklanır), nedeniyle. İndirimi yapan gitmez
  */
-function discountLinesOf(dayId: string, names: Map<string, string>, ids: PartIds) {
+function discountLinesOf(dayId: string, names: Map<string, string>, ids: PartIds, para: GunParasi) {
   const orders = closedPosOrders([dayId]).sort((a, b) => a.no - b.no || a.id.localeCompare(b.id));
   if (!orders.length) return [];
   const saleIds = db.select({ id: schema.orders.id }).from(schema.orders).where(closedPosWhere([dayId]));
@@ -853,12 +863,12 @@ function discountLinesOf(dayId: string, names: Map<string, string>, ids: PartIds
     const totals = o.totals ?? calcOrder({ lines: [] });
     if (totals.orderDiscount > 0) {
       const percent = o.discountType === 'percent';
-      out.push({ scope: 'order', posName: null, type: percent ? 'percent' : 'amount', value: percent ? (o.discountValue ?? 0) : toTL(o.discountValue ?? totals.orderDiscount), amount: toTL(totals.orderDiscount), reason: cap(o.discountReason) });
+      out.push({ scope: 'order', posName: null, type: percent ? 'percent' : 'amount', value: percent ? (o.discountValue ?? 0) : para.tutar(o.discountValue ?? totals.orderDiscount, 'discountLines.value'), amount: para.tutar(totals.orderDiscount, 'discountLines.amount'), reason: cap(o.discountReason) });
     }
     for (const i of discounted) {
       if (i.orderId !== o.id) continue;
       const main = itemParts(i, 0, ids)[0]!;
-      out.push({ scope: 'item', posName: names.get(partKey(main)) ?? main.posName, type: 'amount', value: toTL(i.discount), amount: toTL(Math.min(i.discount, i.qty * i.unitPrice)), reason: cap(i.discountReason) });
+      out.push({ scope: 'item', posName: names.get(partKey(main)) ?? main.posName, type: 'amount', value: para.tutar(i.discount, 'discountLines.value'), amount: para.tutar(Math.min(i.discount, i.qty * i.unitPrice), 'discountLines.amount'), reason: cap(i.discountReason) });
     }
   }
   return out.slice(0, LIST_MAX);
@@ -871,7 +881,7 @@ function discountLinesOf(dayId: string, names: Map<string, string>, ids: PartIds
  * `cash = z.cash − offDevice.cash − voided.cash`, `card = z.card − offDevice.card − voided.card`. KDV tamamlanan
  * belgelerin sepetlerinden, belge başına yuvarlanmış (cihaz gibi); sepet okunamazsa null
  */
-function okcField(dayId: string) {
+function okcField(dayId: string, para: GunParasi) {
   const r = schema.fiscalReceipts;
   const dayOrders = db.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.dayId, dayId));
   const paidOrders = db.select({ id: schema.payments.orderId }).from(schema.payments).where(eq(schema.payments.dayId, dayId));
@@ -904,19 +914,19 @@ function okcField(dayId: string) {
       // Token yazarkasası mali Z basar; Pavo (VUK 507, e-Arşiv) basmaz: personelin fotoğrafı yalnız gün sonu fişi
       zReport: provider === 'tokenx' || provider === 'tokenkablo',
       docs: completed.length,
-      cash: toTL(sums.cash),
-      card: toTL(sums.card),
-      mealCard: toTL(sums.mealCard),
-      other: toTL(sums.other),
-      total: toTL(sums.cash + sums.card + sums.mealCard + sums.other),
-      voided: { count: receipts.filter((x) => x.status === 'fis_iptal').length, cash: toTL(voided.cash), card: toTL(voided.card) },
-      vat: receiptVat(completed.map((x) => x.basket)),
+      cash: para.tutar(sums.cash, 'okc.cash'),
+      card: para.tutar(sums.card, 'okc.card'),
+      mealCard: para.tutar(sums.mealCard, 'okc.mealCard'),
+      other: para.tutar(sums.other, 'okc.other'),
+      total: para.tutar(sums.cash + sums.card + sums.mealCard + sums.other, 'okc.total'),
+      voided: { count: receipts.filter((x) => x.status === 'fis_iptal').length, cash: para.tutar(voided.cash, 'okc.voided.cash'), card: para.tutar(voided.card, 'okc.voided.card') },
+      vat: receiptVat(completed.map((x) => x.basket), para),
     },
   };
 }
 
 /** Belgelerin KDV dökümü: oran başına KDV dahil toplam ve KDV (belge başına yuvarlanır); okunamayan sepette null */
-function receiptVat(baskets: unknown[]): { rate: number; total: number; vat: number }[] | null {
+function receiptVat(baskets: unknown[], para: GunParasi): { rate: number; total: number; vat: number }[] | null {
   const rates = new Map<number, { gross: number; vat: number }>();
   for (const b of baskets) {
     if (!b || typeof b !== 'object' || !Array.isArray((b as { items?: unknown }).items)) return null;
@@ -930,7 +940,7 @@ function receiptVat(baskets: unknown[]): { rate: number; total: number; vat: num
       rates.set(rate, row);
     }
   }
-  return [...rates.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, total: toTL(v.gross), vat: toTL(v.vat) }));
+  return [...rates.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, total: para.tutar(v.gross, 'okc.vat.total'), vat: para.vergi(v.vat) }));
 }
 
 
@@ -964,7 +974,16 @@ export function enqueueDay(dayId: string, opts: { eodAtClose?: boolean; holdMs?:
   if (!configured() || trainingDayNow()) return null;
   const day = db.select({ trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (day && !realDay(day)) return null;
-  const payload = buildDayPayload(dayId, { eodAtClose: opts.eodAtClose });
+  let payload: ReturnType<typeof buildDayPayload>;
+  try {
+    payload = buildDayPayload(dayId, { eodAtClose: opts.eodAtClose });
+  } catch (e) {
+    // Kesri olmayan birimde tam ana birim olmayan tutar (KP-8): gövde yuvarlanıp gönderilmez; neden günlüğe, denetim
+    // kaydına ve patrona (gün kapanışında, "Gönder"de ve geçmiş günlerde aynı). Çağıran hatayı yine alır; bir işlemin
+    // içinden çağıran onu yakalamalı, yoksa denetim kaydı ve bildirim işareti işlemle geri alınır (`backfillDays`)
+    if (e instanceof GunParaHatasi) dayPrepFailed(dayId, e);
+    throw e;
+  }
   const key = `gun:${payload.date}`;
   const now = Date.now();
   tx((t) => {
@@ -1089,6 +1108,76 @@ const WRONG_BRANCH_MARK = 'wrong_branch';
 const isWrongBranch = (status: number, json: unknown) => status === 409 && (json as { error?: unknown } | null)?.error === 'wrong_branch';
 const RESEND = 'Kasa › Geçmiş günler › Z › Gönder';
 
+// ─── Para birimi retleri (KP-8; docs/03-ENTEGRASYON.md §4 "Para birimi") ──────────────────────────────────────────
+
+/**
+ * Panelin para birimi retleri günü kaybettirmez. 409 `currency_mismatch` (gövdenin para birimi şubeninkiyle uyuşmuyor)
+ * `wrong_branch` gibi işlenir: park edilmez, alarm yok, günde bir; şube değişince ya da panelin şube profili şubenin para
+ * birimini gövdeninkine çevirince hemen yeniden denenir (`retryWrongBranch`, `retryCurrencyMismatch`). 503
+ * `currency_not_ready` (panel bu para birimini henüz kabul etmiyor) geçicidir: var olan üstel bekleme düzeniyle yeniden
+ * denenir, `Retry-After` beklemeye taban olur (üst sınır aynı); internet dönüşü bu beklemeyi kısaltmaz. İkisi de kaydın `response`'unda işaretlenir; Entegrasyon onları "bekliyor" gösterir, hata saymaz
+ */
+const CURRENCY_MISMATCH_MARK = 'currency_mismatch';
+const CURRENCY_NOT_READY_MARK = 'currency_not_ready';
+const errorCodeOf = (json: unknown) => (json as { error?: unknown } | null)?.error;
+const isCurrencyMismatch = (status: number, json: unknown) => status === 409 && errorCodeOf(json) === 'currency_mismatch';
+const isCurrencyNotReady = (status: number, json: unknown) => status === 503 && errorCodeOf(json) === 'currency_not_ready';
+const parkMarkOf = (response: unknown) => (response as { parked?: unknown } | null)?.parked;
+/** Kayıt para birimi yüzünden mi bekliyor (hata değil, "bekliyor") */
+const currencyWaiting = (response: unknown) => parkMarkOf(response) === CURRENCY_MISMATCH_MARK || parkMarkOf(response) === CURRENCY_NOT_READY_MARK;
+/**
+ * Kayıt panelin para birimi kapısını mı bekliyor (503 `currency_not_ready`): internetin dönmesi kapıyı açmaz, internet
+ * dönüşü (server/sync/catch-up.ts) beklemesini kısaltmaz ve onu internet bekleyen kayıt saymaz
+ */
+export const awaitsPanelCurrency = (response: unknown) => parkMarkOf(response) === CURRENCY_NOT_READY_MARK;
+
+/**
+ * Para birimi uyuşmazlığının işareti: panelin beklediği birim (`expected`, şubenin para birimi) ve profil haberiyle öne
+ * alınmışsa o haberin birimi (`denendi`; yeniden 409 gelse de korunur: aynı haber günü ikinci kez öne almaz)
+ */
+type MismatchMark = {
+  parked: typeof CURRENCY_MISMATCH_MARK;
+  expected: string | null;
+  denendi?: string;
+};
+const asMismatch = (response: unknown): MismatchMark | null => (parkMarkOf(response) === CURRENCY_MISMATCH_MARK ? (response as MismatchMark) : null);
+function mismatchMark(json: unknown, prev: unknown): MismatchMark {
+  const denendi = asMismatch(prev)?.denendi;
+  return { parked: CURRENCY_MISMATCH_MARK, expected: currencyCode((json as { expected?: unknown } | null)?.expected), ...(denendi ? { denendi } : {}) };
+}
+
+/** Geçici hatanın bekleme üst sınırı */
+export const RETRY_MAX_MS = 6 * 3600_000;
+/** Geçici hatanın beklemesi: deneme sayısıyla üstel artar (2 dk, 4 dk, … en çok 6 saat) */
+const retryWait = (attempts: number) => Math.min(RETRY_MAX_MS, 60_000 * 2 ** Math.min(attempts, 8));
+
+/** `Retry-After` başlığı (saniye ya da HTTP tarihi) milisaniye; yoksa ya da okunamazsa 0 */
+export function retryAfterMs(headers: Pick<Headers, 'get'> | undefined, now = Date.now()): number {
+  const v = headers?.get('retry-after')?.trim();
+  if (!v) return 0;
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const at = Date.parse(v);
+  return Number.isFinite(at) ? Math.max(0, at - now) : 0;
+}
+
+/** Yanıttaki ya da gövdedeki para birimi kodu (üç büyük harf); yoksa null */
+const currencyCode = (v: unknown) => (typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null);
+const sentCurrency = (payload: unknown) => currencyCode((payload as { currency?: unknown } | null)?.currency);
+
+/** 503 `currency_not_ready` metni: gün kaybolmaz, panel hazır olunca kendiliğinden gider */
+export function currencyNotReadyText(json: unknown, payload: unknown): string {
+  const c = currencyCode((json as { currency?: unknown } | null)?.currency) ?? sentCurrency(payload);
+  return `Asil yönetim paneli bu şubenin para birimini${c ? ` (${c})` : ''} henüz kabul etmiyor; gün bekliyor, panel hazır olunca kendiliğinden gidecek`;
+}
+
+/** 409 `currency_mismatch` metni: gün bekler, şube profili gelince (ya da günde bir) yeniden gönderilir */
+export function currencyMismatchText(json: unknown, payload: unknown): string {
+  const b = (json && typeof json === 'object' ? json : {}) as { currency?: unknown; expected?: unknown };
+  const c = currencyCode(b.currency) ?? sentCurrency(payload) ?? (payload && typeof payload === 'object' ? 'TRY' : null);
+  const e = currencyCode(b.expected);
+  return `Kasanın para birimi${c ? ` (${c})` : ''} şubeninkiyle${e ? ` (${e})` : ''} uyuşmuyor; şube profili gelince gün yeniden gönderilecek`;
+}
+
 /** HTTP hatasının kısa açıklaması (gün sonu ve maliyet ortak): 401 ve 503'te neden ve ne yapılacağı */
 export function httpErrorText(status: number, json: unknown): string {
   const detail = errorDetail(json);
@@ -1119,6 +1208,9 @@ export function networkErrorText(e: unknown): string {
  */
 export function pushErrorText(status: number, json: unknown, payload: unknown): string {
   const detail = errorDetail(json);
+  // Para birimi retleri (KP-8): gün bekler, kalıcı ret ya da "yanıt vermiyor" değildir
+  if (isCurrencyNotReady(status, json)) return currencyNotReadyText(json, payload);
+  if (isCurrencyMismatch(status, json)) return currencyMismatchText(json, payload);
   if (isWrongBranch(status, json)) {
     const b = json as { sube?: unknown; expected?: unknown };
     return `Asil yönetim paneli bu kasanın gün sonunu almıyor: bu kasa "${String(b.sube)}" şubesine ayarlı, Asil yönetim paneli yalnız "${String(b.expected)}" şubesini alıyor. Bu kasa "${String(b.expected)}" şubesininse Yönetim › Ayarlar ve yedek › Şube kimliği'ni düzeltin; "${String(b.sube)}" şubesininse Asil yönetim panelinde bu şubenin kurulum bağlantısıyla kendi anahtarını alın. Gün günde bir kendiliğinden yeniden denenir; şube ya da anahtar düzelince hemen gider`;
@@ -1339,19 +1431,38 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
     const body = finalBody(row);
     takeOff(row.id);
     try {
-      const { status, json } = await signedFetch(env.lafmaliyetToken, 'POST', new URL('/api/pos/gun', env.lafmaliyetUrl), body, 15_000);
+      const { status, json, headers } = await signedFetch(env.lafmaliyetToken, 'POST', new URL('/api/pos/gun', env.lafmaliyetUrl), body, 15_000);
       // 400/413/422 kalıcıdır (veri hatalı ya da büyük), 409 aynı tarihte başka Z (z_conflict): tekrar denenmez,
       // elle düzeltilip yeniden gönderilir (Kasa › Geçmiş günler › Z › Gönder)
       if (PERMANENT.has(status)) {
         const text = pushErrorText(status, json, row.payload);
-        // Şube reti günde bir yeniden denenir (işaretle; şube değişince hemen), öbür kalıcı retler park edilir
+        // Şube reti ve para birimi uyuşmazlığı günde bir yeniden denenir (işaretle; şube değişince ya da panel şubenin para
+        // birimini düzeltince hemen),
+        // öbür kalıcı retler park edilir
         const wrongBranch = isWrongBranch(status, json);
+        const mismatch = isCurrencyMismatch(status, json);
+        const mark = wrongBranch ? WRONG_BRANCH_MARK : mismatch ? CURRENCY_MISMATCH_MARK : null;
         db.update(schema.outbox)
-          .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (wrongBranch ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: wrongBranch ? { parked: WRONG_BRANCH_MARK } : null })
+          .set({ attempts: row.attempts + 1, lastError: text, nextAttemptAt: Date.now() + (mark ? WRONG_BRANCH_RETRY_MS : PARKED_MS), response: mismatch ? mismatchMark(json, row.response) : mark ? { parked: mark } : null })
           .where(eq(schema.outbox.id, row.id))
           .run();
-        // Park edilen kayıt patrona bildirilir (bir kez); yerine yenisi girdiyse ya da gün yeniden açıldıysa bayattır
-        if (!dropIfStale(row)) parkedAlarm(row.payload, status, json, text);
+        // Park edilen kayıt patrona bildirilir (bir kez); yerine yenisi girdiyse ya da gün yeniden açıldıysa bayattır.
+        // Para birimi uyuşmazlığı park değildir, alarm yok (gün bekler; Entegrasyon nedenini söyler)
+        if (!dropIfStale(row) && !mismatch) parkedAlarm(row.payload, status, json, text);
+        failed++;
+        continue;
+      }
+      // Panel bu para birimini henüz kabul etmiyor (KP-8): geçici; gün kuyrukta bekler (park ve alarm yok), sıradaki
+      // günler tıkanmaz. Bekleme bugünkü üstel düzen, `Retry-After` ona taban (üst sınır aynı)
+      if (isCurrencyNotReady(status, json)) {
+        const attempts = row.attempts + 1;
+        const wait = Math.min(RETRY_MAX_MS, Math.max(retryWait(attempts), retryAfterMs(headers)));
+        db.update(schema.outbox)
+          .set({ attempts, lastError: pushErrorText(status, json, row.payload), nextAttemptAt: Date.now() + wait, response: { parked: CURRENCY_NOT_READY_MARK } })
+          .where(eq(schema.outbox.id, row.id))
+          .run();
+        console.warn(`[lafmaliyet] ${dateOf(row.payload)} bekliyor: panel para birimini henüz kabul etmiyor (503 currency_not_ready)`);
+        dropIfStale(row);
         failed++;
         continue;
       }
@@ -1381,9 +1492,10 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
       sent++;
     } catch (e) {
       const attempts = row.attempts + 1;
-      const wait = Math.min(6 * 3600_000, 60_000 * 2 ** Math.min(attempts, 8));
+      const wait = retryWait(attempts);
       db.update(schema.outbox)
-        .set({ attempts, lastError: networkErrorText(e), nextAttemptAt: Date.now() + wait })
+        // Para birimi beklemesinin işareti başka bir hatada düşer (artık o nedenle beklemiyor); öbür işaretler aynen kalır
+        .set({ attempts, lastError: networkErrorText(e), nextAttemptAt: Date.now() + wait, ...(parkMarkOf(row.response) === CURRENCY_NOT_READY_MARK ? { response: null } : {}) })
         .where(eq(schema.outbox.id, row.id))
         .run();
       dropIfStale(row);
@@ -1444,6 +1556,8 @@ export async function pushDayNow(dayId: string) {
     if (!r.sent && !r.failed) break;
   }
   if (!row?.sentAt) {
+    // Para birimi yüzünden bekleyen gün (KP-8): metni zaten bekleyişi ve ne zaman gideceğini söyler
+    if (row && currencyWaiting(row.response)) throw new HttpError(502, `Gün gönderilmedi: ${row.lastError ?? 'para birimi bekleniyor'}`, 'lafmaliyet_push');
     // Kalıcı ret (400/409/413/422) yeniden denenmez: metni zaten ne yapılacağını söyler
     const parked = !!row && row.nextAttemptAt - Date.now() > 86400_000;
     throw new HttpError(502, `Asil yönetim paneline gönderilemedi: ${row?.lastError ?? 'sırası gelmedi'}${parked ? '' : '. Giden kutusunda bekliyor, sonra tekrar denenecek'}`, 'lafmaliyet_push');
@@ -1464,23 +1578,57 @@ export function branchLocked(): boolean {
     .get();
 }
 
-/**
- * Şube retiyle (409 `wrong_branch`) bekleyen günler hemen yeniden denensin: kasanın şubesi değişince (Ayarlar, ladmin
- * kurulumu) günlük denemeyi beklemezler. Kaç kayıt öne alındıysa onu döner; gönderimi çağıran başlatır (`flushOutbox`)
- */
-export function retryWrongBranch(now = Date.now()): number {
+/** İşaretli (günde bir denenen) bekleyen kayıtları öne alır; kaç kayıt öne alındıysa onu döner */
+function retryParked(marks: readonly string[], now: number): number {
   const rows = db
     .select({ id: schema.outbox.id, response: schema.outbox.response })
     .from(schema.outbox)
     .where(and(eq(schema.outbox.target, 'lafmaliyet'), isNull(schema.outbox.sentAt), gt(schema.outbox.nextAttemptAt, now)))
     .all()
-    .filter((r) => (r.response as { parked?: unknown } | null)?.parked === WRONG_BRANCH_MARK);
+    .filter((r) => marks.includes(String(parkMarkOf(r.response))));
   if (!rows.length) return 0;
   db.update(schema.outbox)
     .set({ nextAttemptAt: now })
     .where(inArray(schema.outbox.id, rows.map((r) => r.id)))
     .run();
   return rows.length;
+}
+
+/**
+ * Şube retiyle (409 `wrong_branch`) bekleyen günler hemen yeniden denensin: kasanın şubesi değişince (Ayarlar, ladmin
+ * kurulumu) günlük denemeyi beklemezler. Para birimi uyuşmazlığıyla (409 `currency_mismatch`) bekleyenler de: doğru şubenin
+ * para birimi başka olabilir. Kaç kayıt öne alındıysa onu döner; gönderimi çağıran başlatır (`flushOutbox`)
+ */
+export function retryWrongBranch(now = Date.now()): number {
+  return retryParked([WRONG_BRANCH_MARK, CURRENCY_MISMATCH_MARK], now);
+}
+
+/**
+ * Panelden şube profili geldi (server/sync/panel-profil.ts; alan yoksa şube varsayılanda, TRY): para birimi uyuşmazlığıyla
+ * (409 `currency_mismatch`) bekleyen gün, şubenin birimi artık gövdenin birimiyse ve panelin reddederken beklediği birim
+ * bu değilse (panel şubenin para birimini düzeltti) hemen yeniden denenir, günlük denemeyi beklemez. Gövdenin birimi ve
+ * tutarları kuyruğa girerken donar, kasanın para birimi de gerçek kullanımda kilitlidir: uyuşmazlığı ancak panelin
+ * düzeltmesi çözer; profil uygulanıp uygulanmaması (aynı, kilitli, bekliyor) bakılmaz. Aynı haber günü bir kez öne alır
+ * (`denendi`): yeniden 409 gelirse günlük denemeye döner, her 10 dakikalık soruda yeniden gitmez. Yeni istek yok: kayıtlar
+ * öne alınır, var olan zamanlayıcı (dakikada bir `flushOutbox`) gönderir. Kaç kayıt öne alındıysa onu döner
+ */
+export function retryCurrencyMismatch(paraBirimi: string, now = Date.now()): number {
+  const rows = db
+    .select({ id: schema.outbox.id, payload: schema.outbox.payload, response: schema.outbox.response })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, 'lafmaliyet'), isNull(schema.outbox.sentAt), gt(schema.outbox.nextAttemptAt, now)))
+    .all();
+  let n = 0;
+  for (const r of rows) {
+    const m = asMismatch(r.response);
+    if (!m || (sentCurrency(r.payload) ?? 'TRY') !== paraBirimi || m.expected === paraBirimi || m.denendi === paraBirimi) continue;
+    db.update(schema.outbox)
+      .set({ nextAttemptAt: now, response: { ...m, denendi: paraBirimi } })
+      .where(eq(schema.outbox.id, r.id))
+      .run();
+    n++;
+  }
+  return n;
 }
 
 /** lafmaliyet bağlantısının son açılıştaki özeti (`sync_state`): `{ iz, at }`; anahtarın kendisi tutulmaz */
@@ -1598,23 +1746,37 @@ export function backfillDays(input: { from: string; to: string }, actor: { id: s
   const fx = new Effects();
   const all = closedUnexported(input.from, input.to);
   const training = all.length - all.filter(realDay).length;
+  const failed: string[] = [];
   const queued = tx((t) => {
     const days = all.filter(realDay);
     if (!days.length) return [];
-    for (const d of days) enqueueDay(d.id);
-    fx.audit(t, {
-      userId: actor.id,
-      action: 'sync.lafmaliyet_backfill',
-      message: `Asil yönetim paneline geçmiş günler kuyruğa alındı: ${days.length} gün (${input.from} ile ${input.to} arası)`,
-      data: { from: input.from, to: input.to, days: days.map((d) => d.date) },
-    });
+    const ok: string[] = [];
+    for (const d of days) {
+      // Gövdesi kurulamayan gün (kesri olmayan birimde tam ana birim olmayan tutar, KP-8) atlanır, öbürleri kuyruğa girer.
+      // Hata burada yakalanır: işlem geri alınmaz, nedenin denetim kaydı (`dayPrepFailed`) ve tek bildirim işareti kalır
+      try {
+        enqueueDay(d.id);
+        ok.push(d.date);
+      } catch (e) {
+        if (!(e instanceof GunParaHatasi)) throw e;
+        failed.push(d.date);
+      }
+    }
+    if (ok.length) {
+      fx.audit(t, {
+        userId: actor.id,
+        action: 'sync.lafmaliyet_backfill',
+        message: `Asil yönetim paneline geçmiş günler kuyruğa alındı: ${ok.length} gün (${input.from} ile ${input.to} arası)${failed.length ? `; ${failed.length} günün gövdesi kurulamadı, gönderilmedi` : ''}`,
+        data: { from: input.from, to: input.to, days: ok, ...(failed.length ? { failed } : {}) },
+      });
+    }
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.backfill' });
-    return days.map((d) => d.date);
+    return ok;
   });
   fx.flush();
   if (queued.length) void flushOutbox();
-  // Aralıktaki eğitim günleri sayılır, gönderilmez (ekran söyler)
-  return { queued: queued.length, days: queued, training };
+  // Aralıktaki eğitim günleri sayılır, gönderilmez (ekran söyler); gövdesi kurulamayan günler de (nedeni denetim kaydında)
+  return { queued: queued.length, days: queued, training, ...(failed.length ? { failed: failed.length, failedDays: failed } : {}) };
 }
 
 // ─── Maliyet (lafmaliyet → AsilPOS) ──────────────────────────────────────────
@@ -1726,7 +1888,8 @@ export function afterDayClosed(dayId: string, opts: { eodExpected?: boolean } = 
     if (opts.eodExpected) enqueueDay(dayId, { eodAtClose: true, holdMs: EOD_FIRST_PUSH_HOLD_MS });
     else if (enqueueDay(dayId)) void flushOutbox();
   } catch (e) {
-    dayPrepFailed(dayId, e);
+    // Para hatasını enqueueDay zaten bildirdi
+    if (!(e instanceof GunParaHatasi)) dayPrepFailed(dayId, e);
   }
   void pullCostsIfStale();
 }
@@ -1902,10 +2065,14 @@ async function pullExpenseCategories() {
  */
 export function lafmaliyetStatus(withCost = false, withCash = false, withStaff = false) {
   const pending = db
-    .select({ id: schema.outbox.id, lastError: schema.outbox.lastError, attempts: schema.outbox.attempts, dedupeKey: schema.outbox.dedupeKey })
+    .select({ id: schema.outbox.id, lastError: schema.outbox.lastError, attempts: schema.outbox.attempts, dedupeKey: schema.outbox.dedupeKey, response: schema.outbox.response })
     .from(schema.outbox)
     .where(and(eq(schema.outbox.target, 'lafmaliyet'), isNull(schema.outbox.sentAt)))
     .all();
+  // Para birimi yüzünden bekleyen günler (KP-8) hata değil, "bekliyor": ayrı sayılır ve nedeniyle. Türkiye'nin kasasında
+  // böyle kayıt yok, alanlar hiç gitmez (yanıt bugünkü gibi)
+  const waiting = pending.filter((p) => currencyWaiting(p.response));
+  const others = pending.filter((p) => !currencyWaiting(p.response));
   const push = getSyncState<PushState>('lafmaliyet.push');
   const costs = costsState();
   const range = backfillDefaults();
@@ -1917,9 +2084,10 @@ export function lafmaliyetStatus(withCost = false, withCash = false, withStaff =
     training: trainingMode(),
     pending: pending.length,
     /** Denenip gidemeyenler (hata ya da kalıcı ret); yeni kuyruğa girip sırasını bekleyen gün hata değildir */
-    failing: pending.filter((p) => p.attempts > 0 || p.lastError).length,
+    failing: others.filter((p) => p.attempts > 0 || p.lastError).length,
     pendingDays: pending.map((p) => p.dedupeKey),
-    lastError: pending.find((p) => p.lastError)?.lastError ?? null,
+    lastError: others.find((p) => p.lastError)?.lastError ?? null,
+    ...(waiting.length ? { waiting: waiting.length, waitingDays: waiting.map((p) => p.dedupeKey), waitingReason: waiting.find((p) => p.lastError)?.lastError ?? null } : {}),
     push: push ? { lastRunAt: push.lastRunAt, lastSuccessAt: push.lastSuccessAt, sent: push.sent, failed: push.failed } : null,
     answer: answerFor(push?.lastAnswer ?? null, withCash, withStaff),
     ...(withStaff ? { staffIssues: staffIssuesOf(push?.lastAnswer ?? null) } : {}),

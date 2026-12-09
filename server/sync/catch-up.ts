@@ -1,12 +1,12 @@
 import { connect } from 'node:net';
-import { and, eq, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { env } from '../env';
 import { bus } from '../lib/events';
 import { internetState, noteReachable, onInternetBack } from '../lib/internet';
 import { cloudEnabled, cloudState, pushSnapshot } from './cloud';
 import { pendingReportDays, reportTick } from './cloud-reports';
-import { flushOutbox } from './lafmaliyet';
+import { awaitsPanelCurrency, flushOutbox } from './lafmaliyet';
 import { siteSigned } from './laffogato-link';
 import { onlineOrdersTick } from './laffogato-orders';
 import { flushSiteOutbox } from './site-outbox';
@@ -43,15 +43,19 @@ export interface CatchUpResult {
   after: number;
 }
 
-/** Dışarı gidecek, bekleyen kayıtlar (kalıcı reddedilenler sayılmaz) */
+/**
+ * Dışarı gidecek, bekleyen kayıtlar (kalıcı reddedilenler sayılmaz; panelin para birimi kapısını bekleyen gün de sayılmaz:
+ * internet değil panel bekleniyor, Entegrasyon onu ayrıca "bekliyor" gösterir)
+ */
 export function pendingCounts(now = Date.now()) {
   const limit = now + BACKOFF_MAX_MS + 60_000;
   const count = (target: 'lafmaliyet' | 'laffogato') =>
     db
-      .select({ id: schema.outbox.id })
+      .select({ id: schema.outbox.id, response: schema.outbox.response })
       .from(schema.outbox)
       .where(and(eq(schema.outbox.target, target), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, limit)))
-      .all().length;
+      .all()
+      .filter((r) => target !== 'lafmaliyet' || !awaitsPanelCurrency(r.response)).length;
   const lafmaliyet = env.lafmaliyetUrl ? count('lafmaliyet') : 0;
   const site = siteSigned() ? count('laffogato') : 0;
   const cloud = cloudEnabled() && cloudState().lastError ? 1 : 0;
@@ -62,13 +66,19 @@ export function pendingCounts(now = Date.now()) {
 
 /**
  * Artan beklemedeki kayıtları "şimdi" yapar: yalnız bir hatadan sonra bekleyenler (`lastError`, beklemesi 6 saatten
- * kısa). Kalıcı ret ve sitenin henüz tanımadığı uç (`lastError` boş, 6 saat) olduğu gibi kalır
+ * kısa). Kalıcı ret, sitenin henüz tanımadığı uç (`lastError` boş, 6 saat) ve panelin para birimi kapısını bekleyen gün
+ * (503 `currency_not_ready`: kapı panelin ayarıdır, internetle açılmaz; `Retry-After` tabanı ve üstel bekleme korunur)
+ * olduğu gibi kalır
  */
 function releaseBackoff(now: number) {
-  db.update(schema.outbox)
-    .set({ nextAttemptAt: now })
+  const ids = db
+    .select({ id: schema.outbox.id, target: schema.outbox.target, response: schema.outbox.response })
+    .from(schema.outbox)
     .where(and(isNull(schema.outbox.sentAt), isNotNull(schema.outbox.lastError), lte(schema.outbox.nextAttemptAt, now + BACKOFF_MAX_MS + 60_000)))
-    .run();
+    .all()
+    .filter((r) => r.target !== 'lafmaliyet' || !awaitsPanelCurrency(r.response))
+    .map((r) => r.id);
+  if (ids.length) db.update(schema.outbox).set({ nextAttemptAt: now }).where(inArray(schema.outbox.id, ids)).run();
 }
 
 /** Bekleyenleri bir kez gönderir (bütçe: en sık 5 dakikada bir; sürmekte olan eşitleme varsa onu bekler) */

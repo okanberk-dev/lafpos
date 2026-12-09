@@ -162,7 +162,8 @@ export interface OptionGroupDTO {
 export interface PaymentMethodDTO {
   id: string;
   name: string;
-  kind: 'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger';
+  /** `mobil`: mobil para (M-Pesa; KP-8), yalnız profili varsayılan olmayan şubede seçilir (shared/profil.ts `mobilParaAcik`) */
+  kind: 'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger' | 'mobil';
   zField: 'cash' | 'card' | 'meal_card' | 'online' | 'other';
   channel: string | null;
   color: string;

@@ -16,7 +16,7 @@ export interface DeviceRouteInput {
   auto: boolean;
   /** Kullanıcının cihaza sepet gönderme yetkisi (`odeme.al`) */
   canSend: boolean;
-  methodKind: 'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger' | null;
+  methodKind: 'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger' | 'mobil' | null;
   tip: number;
   payMode: PayMode;
   /** Hesap kişilere bölünmüş ve ödenmemiş pay var */

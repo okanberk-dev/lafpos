@@ -45,6 +45,13 @@ interface SyncStatus {
     failing: number;
     pendingDays: string[];
     lastError: string | null;
+    /**
+     * Para birimi yüzünden bekleyen günler (KP-8: panel para birimini henüz kabul etmiyor ya da şubeninkiyle uyuşmuyor):
+     * hata sayılmaz (`failing`'e girmez), nedeniyle ayrı gösterilir. Yalnız böyle gün varken gelir
+     */
+    waiting?: number;
+    waitingDays?: string[];
+    waitingReason?: string | null;
     push: { lastRunAt?: number; sent?: number; failed?: number } | null;
     /** Son gönderilen günün lafmaliyet yanıtı */
     answer: DayAnswer | null;
@@ -627,15 +634,21 @@ function LafmaliyetCard({
   const answer = s.answer ? answerText(s.answer) : null;
   const unmatched = s.answer ? unmatchedCount(s.answer) : 0;
   const staff = s.answer ? staffAnswerText(s.answer, s.staffIssues) : null;
+  // Para birimi yüzünden bekleyen günler kendi satırında; giden kutusu satırı ötekileri sayar (bekleyen yoksa bugünkü gibi)
+  const waitingDays = s.waitingDays ?? [];
+  const queued = s.pending - (s.waiting ?? 0);
+  const queuedDays = s.pendingDays.filter((d) => !waitingDays.includes(d));
   // Son başarılı çekimden sonraki hata (gün sonundaki kendiliğinden çekim de yazar)
   const costsError = s.costsError && (!s.costsAt || (s.costsError.at ?? 0) > s.costsAt) ? s.costsError.message : null;
   const backfill = async () => {
     setSending(true);
     try {
-      const r = await post<{ queued: number; training?: number }>('/sync/lafmaliyet/backfill', { from, to });
-      // Kurulum modunda kapanan günler hiç gitmez (eğitim günü)
+      const r = await post<{ queued: number; training?: number; failed?: number }>('/sync/lafmaliyet/backfill', { from, to });
+      // Kurulum modunda kapanan günler hiç gitmez (eğitim günü); gövdesi kurulamayan günün nedeni denetim kaydında
       const training = r.training ? `; ${r.training} eğitim günü (kurulum modunda kapandı) gönderilmez` : '';
-      if (r.queued) toast.ok(`${r.queued} gün kuyruğa alındı, gönderim başladı${training}`);
+      const failed = r.failed ? `; ${r.failed} günün gövdesi kurulamadı, gönderilmedi (nedeni denetim kaydında)` : '';
+      if (r.queued) toast.ok(`${r.queued} gün kuyruğa alındı, gönderim başladı${training}${failed}`);
+      else if (r.failed) toast.err(`Gün gönderilmedi: ${r.failed} günün gövdesi kurulamadı (nedeni denetim kaydında)${training}`);
       else toast.info(`Bu aralıkta gönderilecek kapanmış gün yok${training}`);
       setRange(null);
     } catch (e) {
@@ -664,14 +677,22 @@ function LafmaliyetCard({
                   Kurulum modu: günler Asil yönetim paneline gönderilmez (örnek PIN’ler açık ya da yazarkasa eğitim simülatöründe). Bu modda kapanan gün eğitim günüdür, kurulum modu kapansa da hiç gitmez.{canCost ? ' Bağlantıyı denemek için “Maliyetleri çek” yeterli.' : ''} Gerçek ilk gün kurulum modu kapandıktan sonra açılıp kapanınca gider
                 </Status>
               )}
-              <Status ok={!s.failing} idle={!!s.pending && !s.failing} error={!!s.failing}>
-                {!s.pending
-                  ? 'Giden kutusu boş'
-                  : s.failing
-                    ? `Giden kutusunda ${s.pending} gün, ${s.failing} gün gönderilemedi (${s.pendingDays.join(', ')})`
-                    : `Giden kutusunda ${s.pending} gün sırasını bekliyor, dakikada 20 gün gider (${s.pendingDays.join(', ')})`}
-                {s.lastError && <span className={ERR}>Son hata: {s.lastError}</span>}
-              </Status>
+              {(queued > 0 || !waitingDays.length) && (
+                <Status ok={!s.failing} idle={!!queued && !s.failing} error={!!s.failing}>
+                  {!queued
+                    ? 'Giden kutusu boş'
+                    : s.failing
+                      ? `Giden kutusunda ${queued} gün, ${s.failing} gün gönderilemedi (${queuedDays.join(', ')})`
+                      : `Giden kutusunda ${queued} gün sırasını bekliyor, dakikada 20 gün gider (${queuedDays.join(', ')})`}
+                  {s.lastError && <span className={ERR}>Son hata: {s.lastError}</span>}
+                </Status>
+              )}
+              {waitingDays.length > 0 && (
+                <Status idle>
+                  {`Giden kutusunda ${waitingDays.length} gün bekliyor, kendiliğinden yeniden gönderilecek (${waitingDays.join(', ')})`}
+                  {s.waitingReason && <span className={DETAIL}>{s.waitingReason}</span>}
+                </Status>
+              )}
               {answer && (
                 <Status ok idle={answer.tone === 'idle'}>
                   {answer.text}

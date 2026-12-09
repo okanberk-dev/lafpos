@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 /** docs/hesap-sozlesmesi.md'nin SHA-256 özeti (lafmaliyet ile aynı) */
-const HESAP_SOZLESMESI_SHA256 = '17dca0a9b37dcc85e76f0749791b2c3b7f6ee56b2a979e20ff331f1c383d0917';
+const HESAP_SOZLESMESI_SHA256 = 'f523070a3ab7c48740f00a41b710b7962ad675b6c97daab635d0803e636c0753';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
 
