@@ -2,7 +2,7 @@ import { SwipeRow } from '@/components/ui/SwipeRow';
 import { ArrowRightLeft, Check, ChefHat, CircleDot, Droplets, Gift, HandCoins, Percent, StickyNote, Undo2, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { COMP_LABEL, compReasonsOf } from '@shared/comp';
-import { tl } from '@shared/money';
+import { paraSimgesi, tl } from '@shared/money';
 import { holdsUntilPaid } from '@shared/service-mode';
 import { fmtTime } from '@shared/time';
 import type { CompKind, OrderDTO, OrderItemDTO } from '@shared/types';
@@ -509,7 +509,7 @@ function ItemSheet({
                 onChange={setDiscType}
                 options={[
                   { value: 'percent', label: 'Yüzde (%)' },
-                  { value: 'amount', label: 'Tutar (₺)' },
+                  { value: 'amount', label: `Tutar (${paraSimgesi()})` },
                 ]}
               />
               {/* İşaret başta, sönük (₺120, %10); klavyeyle de yazılır */}

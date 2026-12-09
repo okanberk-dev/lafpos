@@ -1,3 +1,4 @@
+import { tutarIcerir } from '@shared/money';
 import { constants, createHmac, generateKeyPairSync, privateDecrypt, timingSafeEqual } from 'node:crypto';
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
@@ -574,8 +575,8 @@ async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek, basa
   }
 }
 
-/** Kör kasada olduğu gibi: uzaktan sonuç metninde tutar yok (ret iletisinde ₺ geçiyorsa genel metne iner) */
-const tutarsiz = (m: string) => (/₺/.test(m) ? 'kapatılamadı; adisyonu kasada açıp bakın' : m);
+/** Kör kasada olduğu gibi: uzaktan sonuç metninde tutar yok (ret iletisinde para birimi simgesi ya da kodu geçiyorsa genel metne iner) */
+const tutarsiz = (m: string) => (tutarIcerir(m) ? 'kapatılamadı; adisyonu kasada açıp bakın' : m);
 
 /**
  * UG1 (sahibin kararı, 29 Kasım 2026: isteyenin adıyla, varsayılan iptal): uzaktan gün sonundan önce açık adisyonlar.

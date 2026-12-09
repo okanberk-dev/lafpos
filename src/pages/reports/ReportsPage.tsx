@@ -17,7 +17,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { COMP_LABEL } from '@shared/comp';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
-import { tl, tlKesin, tlShort } from '@shared/money';
+import { paraOndalikAyraci, tl, tlKesin, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
@@ -262,7 +262,7 @@ const deltaOf = (c: number | null): KpiCell['delta'] => (c == null ? null : { te
  * değişince ya da gün içinde yenilenince basamaklar kayan sayaçla döner (yazı tl/tlShort'un aynısı)
  */
 function KpiAmount({ value }: { value: number }) {
-  return Math.abs(value) >= 100_000_000 ? <AnimatedCounter title={tl(value)} value={Math.round(value / 100) * 100} format={tlShort} /> : <AnimatedCounter value={value} format={tl} />;
+  return Math.abs(value) >= 100_000_000 ? <AnimatedCounter title={tl(value)} value={Math.round(value / 100) * 100} format={tlShort} decimal={paraOndalikAyraci()} /> : <AnimatedCounter value={value} format={tl} decimal={paraOndalikAyraci()} />;
 }
 
 /** KPI sayısı (adisyon, satılan ürün, sipariş): `fmtN` yazısıyla kayan sayaç */

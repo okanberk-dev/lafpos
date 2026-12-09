@@ -3,7 +3,7 @@ import { AlertOctagon, AlertTriangle, ArrowUpRight, BarChart3, CheckCircle2, Che
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { subeGunu } from '@shared/gun-durumu';
-import { tl, tlShort } from '@shared/money';
+import { paraOndalikAyraci, tl, tlParcalari, tlShort } from '@shared/money';
 import { businessHourIndex } from '@shared/time';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import { fmtAgo, fmtDateLong, fmtTime, TZ } from '@shared/time';
@@ -124,15 +124,20 @@ function Pairs({ parts }: { parts: (string | false | null | undefined)[] }) {
  * taşmaz (rakam başına ~0,64 em, nokta ~0,3 em)
  */
 function HeroAmount({ k }: { k: number }) {
-  const [, int = '0', frac = ''] = /^\D*([\d.]+)(,\d+)?$/.exec(tl(k)) ?? [];
-  const cents = k % 100 !== 0;
-  const dots = int.split('.').length - 1;
-  const units = 0.64 * (int.length - dots + 1) + 0.3 * dots + (cents ? 0.85 : 0);
+  // Simge, tam kısım ve kuruş biçimleyiciden (₺ / 12.450 / ,50; KES / 5,260 / kuyruksuz)
+  const { simge, tam, kesir: frac } = tlParcalari(k);
+  // Eksi işaret yazılmaz (bugünkü gibi: ciro eksiye düşmez)
+  const int = tam.replace(/^-/, '');
+  const cents = k % 100 !== 0 && frac !== '';
+  const digits = int.replace(/\D/g, '').length;
+  const dots = int.length - digits;
+  // Kodla yazılan simge ("KES ") harf başına bir rakamdan biraz dar yer tutar
+  const units = 0.64 * (digits + 1) + 0.3 * dots + (cents ? 0.85 : 0) + 0.55 * Math.max(0, simge.trim().length - 1);
   return (
     <p className="tabular whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em] text-ink" style={{ fontSize: `min(4.75rem, calc(100cqi / ${units.toFixed(2)}))` }}>
       <span className="sr-only">Bugünkü ciro {tl(k)}</span>
       <span aria-hidden="true">
-        <span className="text-[var(--k-faint)]">₺</span>
+        <span className="text-[var(--k-faint)]">{simge}</span>
         {int}
         {cents && <span className="text-[var(--k-faint)]">{frac}</span>}
       </span>
@@ -279,7 +284,7 @@ export default function PatronPage() {
   const haftaDonem = st?.periods.find((p) => p.key === 'hafta');
   // Rakamlar yenilenince kayan sayaçla döner (yazı tl/tlShort'un aynısı); anahtar karonun kendisi, etiketteki sayı değil
   const count = (n: number) => n.toLocaleString('tr-TR');
-  const roll = (k: number) => <AnimatedCounter value={k} format={tlShort} />;
+  const roll = (k: number) => <AnimatedCounter value={k} format={tlShort} decimal={paraOndalikAyraci()} />;
   const tiles: { id: string; label: string; value: ReactNode; pill?: ReactNode }[] = [
     {
       id: 'fis',

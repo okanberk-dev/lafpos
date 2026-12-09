@@ -15,6 +15,9 @@
  * Marina aynı kuraldan geçer; farkı yalnız şubenin adı ve cihazın rakamları yapar).
  */
 
+// Göreli yol `.js` uzantılı (shared/kontrol.ts'in notu: tarayıcıda ve Node ESM'de aynı)
+import { paraAyari, VARSAYILAN_PARA } from './money.js';
+
 // ─── Biçim (lafmaliyet src/lib/format.ts, src/lib/reminders.ts) ──────────────
 
 const NBSP = ' ';
@@ -30,9 +33,15 @@ function num(v: number, digits: number): string {
   return f.format(r);
 }
 
-/** Panelin tutar biçimi: küsuratlıysa iki ondalık ("12.500,50 ₺"), değilse tam ("12.500 ₺"); ₺ önünde bölünmez boşluk */
+/**
+ * Panelin tutar biçimi: küsuratlıysa iki ondalık ("12.500,50 ₺"), değilse tam ("12.500 ₺"); ₺ önünde bölünmez boşluk.
+ * Türk lirası dışındaki şube profilinde (KP-5b) kasanın para biçimiyle ("KES 5,260"): panelin bu metni o para birimi
+ * için henüz yazmadığından kasa kendi biçimini kullanır; Türk lirasında panelin biçimi bayt bayt aynı
+ */
 export function money(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '–';
+  const para = paraAyari();
+  if (para.paraBirimi !== VARSAYILAN_PARA.paraBirimi) return para.tl(Math.round(v * 100));
   return `${num(v, Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2)}${NBSP}₺`;
 }
 

@@ -1,4 +1,4 @@
-import { allocate, birimAdimi, birimeYuvarla, type Kurus, percentOf, splitEven, splitKdv, tamBirimMi, tamBirimMetni, tl } from './money';
+import { allocate, birimAdimi, birimeYuvarla, type Kurus, paraAdi, percentOf, splitEven, splitKdv, tamBirimMi, tamBirimMetni, tl } from './money';
 import { hmToMinutes, istanbulParts } from './time';
 
 /** Servis ücretinin KDV oranı (yiyecek-içecek servisi; yazarkasa sepetindeki servis satırı da bunu kullanır) */
@@ -493,7 +493,7 @@ export function splitAmountsError(amounts: readonly number[], left: number, rema
   if (amounts.length !== left) {
     return { code: 'split_amounts_count', message: `Ödenmemiş ${left} pay var; her paya bir tutar girin (${amounts.length} tutar geldi)` };
   }
-  if (amounts.some((a) => !Number.isSafeInteger(a))) return { code: 'split_amount_kurus', message: 'Pay tutarı tam kuruş olmalı' };
+  if (amounts.some((a) => !Number.isSafeInteger(a))) return { code: 'split_amount_kurus', message: `Pay tutarı tam ${paraAdi().alt ?? paraAdi().ana} olmalı` };
   if (amounts.some((a) => a <= 0)) return { code: 'split_amount_positive', message: 'Pay sıfır ya da eksi olamaz' };
   // Kesir 0 (tam şilin): pay ödeme tutarıdır, ana birimin katı olmalı. Kesir 2'de her tam kuruş geçer
   if (amounts.some((a) => !tamBirimMi(a, kesir))) return { code: 'tam_birim', message: tamBirimMetni('Pay tutarı', kesir) };

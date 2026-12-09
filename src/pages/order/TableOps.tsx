@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { parseTL, tl } from '@shared/money';
+import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { FloorStateDTO, OrderDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -278,7 +278,7 @@ export function OrderDiscountModal({ order, open, onClose, act }: { order: Order
           onChange={setType}
           options={[
             { value: 'percent', label: 'Yüzde (%)' },
-            { value: 'amount', label: 'Tutar (₺)' },
+            { value: 'amount', label: `Tutar (${paraSimgesi()})` },
           ]}
         />
         {/* İşaret başta, sönük (₺120, %10); klavyeyle de yazılır */}

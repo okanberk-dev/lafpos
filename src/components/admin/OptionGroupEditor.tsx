@@ -1,6 +1,6 @@
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
-import { parseTL } from '@shared/money';
+import { paraSimgesi, parseTL } from '@shared/money';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Input, Label, NumberInput, SearchInput, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -163,7 +163,7 @@ export function OptionGroupEditor({
           {/* Sütun adları: satırdaki alanlar yalnız yer tutucu taşımasın */}
           <div className="flex items-center gap-2 text-xs font-medium text-[var(--admin-text-mute)]" aria-hidden="true">
             <span className="min-w-0 flex-1">Seçenek</span>
-            <span className="w-20 shrink-0 text-right">Ek fiyat (₺)</span>
+            <span className="w-20 shrink-0 text-right">Ek fiyat ({paraSimgesi()})</span>
             {edit.kind === 'single' && <span className="w-[4.5rem] shrink-0 text-center">Varsayılan</span>}
             {edit.kind === 'counter' && <span className="w-16 shrink-0 text-right">En çok</span>}
             <span className="w-11 shrink-0 pointer-fine:w-9" />
@@ -172,7 +172,7 @@ export function OptionGroupEditor({
             <div key={i} className="flex items-center gap-2">
               {/* Kısa örnek: telefonda ad alanı ~130 px kalır, uzun örnek yarıda kesilirdi */}
               <Input value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} placeholder="Ör. yulaf" aria-label={`${i + 1}. seçenek adı`} maxLength={40} className="min-w-0 flex-1" />
-              <Input value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} placeholder="0" aria-label={`${i + 1}. seçenek ek fiyatı (₺)`} className="tabular w-20 shrink-0 text-right" inputMode="decimal" />
+              <Input value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} placeholder="0" aria-label={`${i + 1}. seçenek ek fiyatı (${paraSimgesi()})`} className="tabular w-20 shrink-0 text-right" inputMode="decimal" />
               {edit.kind === 'single' && (
                 // Bütün hücre dokunma alanı (44 px); sütun adı üstte, ekran okuyucuya satırın kendi adı
                 <label className="flex min-h-11 w-[4.5rem] shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-hover pointer-fine:min-h-9">

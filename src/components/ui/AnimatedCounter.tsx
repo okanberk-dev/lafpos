@@ -136,12 +136,17 @@ export type AnimatedCounterProps = Omit<ComponentProps<'span'>, 'children' | 'on
   fractionClassName?: string;
   /** Ekran okuyucunun okuyacağı ek (ör. "Bugünkü ciro"); yoksa yalnız değer */
   srPrefix?: ReactNode;
+  /**
+   * Kuruşu başlatan ayraç (varsayılan Türkçe virgül). Tutar yazan sayaç şube profilininkini verir (shared/money.ts
+   * `paraOndalikAyraci`): kesirsiz birimde "" (KES 5,260'ın virgülü binliktir, kuruş değil)
+   */
+  decimal?: string;
 };
 
-export function AnimatedCounter({ value, format, fractionClassName, srPrefix, className, ...props }: AnimatedCounterProps) {
+export function AnimatedCounter({ value, format, fractionClassName, srPrefix, decimal = ',', className, ...props }: AnimatedCounterProps) {
   const calm = useReducedMotion() ?? false;
   const text = format(value);
-  const cells = toCells(text);
+  const cells = toCells(text, decimal);
 
   const [previous, setPrevious] = useState(value);
   const [dir, setDir] = useState(1);

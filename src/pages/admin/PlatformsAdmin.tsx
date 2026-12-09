@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bike, ChevronRight, PackageSearch, Send } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
-import { tl } from '@shared/money';
+import { paraSimgesi, tl } from '@shared/money';
 import {
   AUTO_ACCEPT_MAX_DEFAULT,
   AUTO_ACCEPT_MAX_LIMIT,
@@ -385,7 +385,7 @@ function PlatformCard({
                   {staleAcceptor && <option value={acceptorId}>{staleAcceptor} (etkin değil ya da yetkisiz)</option>}
                 </Select>
               </Field>
-              <Field label="En yüksek tutar (₺)">
+              <Field label={`En yüksek tutar (${paraSimgesi()})`}>
                 <NumberInput
                   value={Math.round(settings.autoAcceptMaxKurus / 100)}
                   min={1}

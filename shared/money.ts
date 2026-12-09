@@ -413,6 +413,16 @@ export function tlParcalari(k: Kurus): { simge: string; tam: string; kesir: stri
   return etkin.tlParcalari(k);
 }
 
+/** Süreçteki yerelin ondalık ve binlik ayracı (tuş takımıyla yazılan tutarın gösterimi): TRY "," ve ".", en-KE "." ve "," */
+export function paraAyraclari(): { ondalik: string; binlik: string } {
+  return ayraclar(etkin.yerel);
+}
+
+/** Tutar metninde kuruşu başlatan ayraç: TRY ","; kesirsiz birimde (tam şilin) "" (kuruş kuyruğu yok) */
+export function paraOndalikAyraci(): string {
+  return etkin.kesir > 0 ? ayraclar(etkin.yerel).ondalik : '';
+}
+
 /** Kasa sayımının banknot ve madeni paraları (alt birim), büyükten küçüğe; TRY bugünkü liste ve sıra */
 export function kupurler(): readonly Kurus[] {
   return (PARA_SIMGELERI[etkin.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!).kupurler;

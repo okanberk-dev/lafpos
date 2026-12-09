@@ -1,3 +1,5 @@
+import { paraAyraclari } from '@shared/money';
+
 /**
  * Tuş takımının saf kuralları (Numpad, useNumpadKeys, ödeme penceresi): tuşun metne uygulanması ve fiziksel klavye
  * tuşunun tuş takımı tuşuna çevrilmesi. DOM'a dokunmaz; testler doğrudan çağırır.
@@ -69,7 +71,9 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
  */
 export function groupTyped(text: string): string {
   if (!text) return '0';
+  // Ayraçlar şube profilinin yerelinden (Türk lirası "1.250,5"; en-KE "1,250")
+  const { ondalik, binlik } = paraAyraclari();
   const [int, frac] = text.replace('.', ',').split(',');
-  const grouped = (int || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return frac === undefined ? grouped : `${grouped},${frac}`;
+  const grouped = (int || '0').replace(/\B(?=(\d{3})+(?!\d))/g, binlik);
+  return frac === undefined ? grouped : `${grouped}${ondalik}${frac}`;
 }

@@ -1,4 +1,4 @@
-import { tl, tlShort } from '@shared/money';
+import { paraOndalikAyraci, tl, tlParcala, tlShort } from '@shared/money';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { KPill } from '@/components/ui/misc';
@@ -38,16 +38,14 @@ export function KpiTile({ value, label, pill, className }: { value: ReactNode; l
  * (rakam başına ~0,62 em): telefonda taşmaz, geniş ekranda 96 px'e dek büyür
  */
 export function HeroNumber({ k, label }: { k: number; label: string }) {
-  const text = tl(k);
-  const cut = text.lastIndexOf(',');
-  const int = cut > 0 ? text.slice(0, cut) : text;
-  const frac = cut > 0 ? text.slice(cut) : '';
-  const digits = int.replace(/[^\d₺-]/g, '').length + frac.length;
-  const units = 0.62 * digits + 0.28 * (int.split('.').length - 1) + 0.1;
+  // Tam kısım ve kuruş biçimleyiciden (Türk lirası "₺1.234" / ",50"; KES kuyruksuz); simgenin harfleri de yer tutar
+  const [int, frac] = tlParcala(k);
+  const digits = int.replace(/[^\d\p{L}\p{Sc}-]/gu, '').length + frac.length;
+  const units = 0.62 * digits + 0.28 * (int.match(/[.,]/g)?.length ?? 0) + 0.1;
   // Ciro yenilenince basamaklar kendi çarkında döner (kayan sayaç); yazı tl()'nin aynısı, kuruş soluk
   return (
     <p className="tabular whitespace-nowrap font-headline font-medium leading-[0.95] tracking-[-0.045em] text-ink" style={{ fontSize: `min(6rem, calc(100cqi / ${units.toFixed(2)}))` }}>
-      <AnimatedCounter value={k} format={tl} srPrefix={label} fractionClassName="text-[var(--k-faint)]" />
+      <AnimatedCounter value={k} format={tl} srPrefix={label} fractionClassName="text-[var(--k-faint)]" decimal={paraOndalikAyraci()} />
     </p>
   );
 }

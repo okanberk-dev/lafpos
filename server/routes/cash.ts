@@ -1,3 +1,4 @@
+import { tutarIcerir } from '@shared/money';
 import { Hono } from 'hono';
 import { afterDayClose, afterDeviceEod, afterLoss, lossOf } from '../sync/bildirim';
 import { staleDayMessage } from '@shared/time';
@@ -375,8 +376,8 @@ cashRoutes.post('/open-orders/close', async (c) => {
         res.alreadyClosed++;
         continue;
       }
-      // Kör kasada tutarlı ret iletisi (ör. "Ödenecek ₺… kaldı") genel metne iner
-      const reasonText = blind && /₺/.test(e.message) ? 'Kapatılamadı; adisyonu açıp bakın' : e.message;
+      // Kör kasada tutarlı ret iletisi (ör. "Ödenecek ₺… kaldı"; para biriminin simgesi ya da kodu) genel metne iner
+      const reasonText = blind && tutarIcerir(e.message) ? 'Kapatılamadı; adisyonu açıp bakın' : e.message;
       res.skipped.push({ id, no: check.no, label: check.label, code: e.code ?? 'error', reason: reasonText });
     }
   }

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutGrid, Mic2, Plus, Printer, QrCode as QrCodeIcon, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { parseTL, tl } from '@shared/money';
+import { paraSimgesi, parseTL, tl } from '@shared/money';
 import { tableQrUrl } from '@shared/table-qr';
 import { Badge, CARD, DefRow, EmptyState, PageHeader, StatusTabs } from '@/components/admin/ui';
 import { QrCode } from '@/components/QrCode';
@@ -542,7 +542,7 @@ export default function FloorAdmin() {
                 </Select>
               </Field>
               {sel.kind === 'oda' && (
-                <Field label="Saatlik ücret (₺)" hint={siteHourly != null ? `Sitede ${tl(siteHourly)}` : undefined}>
+                <Field label={`Saatlik ücret (${paraSimgesi()})`} hint={siteHourly != null ? `Sitede ${tl(siteHourly)}` : undefined}>
                   <Input defaultValue={sel.hourlyRate ? String(sel.hourlyRate / 100) : ''} key={`r${sel.id}`} inputMode="decimal" onBlur={(e) => updateTable(sel.id, { hourlyRate: parseTL(e.target.value || '0') || null })} />
                 </Field>
               )}
