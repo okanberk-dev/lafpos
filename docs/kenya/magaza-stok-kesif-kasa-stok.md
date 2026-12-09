@@ -54,7 +54,7 @@ plan dalı). Panelden yalnız karşılaştırma için birkaç dosya okundu (`pan
   rev, ad, kategori, kdv, fiyat, L fiyat, onMenu, sıra, siteMenuId, hizmet, görsel). `kalemOku` (`383-429`) barkodu
   okumuyor. Panelden gelen üründe barkod kasada elle girilebiliyor: barkod, panelin sahip olduğu alanlar arasında
   değil (`panel-menu.ts:271-278`). KP-22 barkodu menü kalemine eklemeyi planlıyor (sözleşme taslağı:
-  lafpos-belge `docs/03-ENTEGRASYON.md:2991`).
+  plan dalı `docs/03-ENTEGRASYON.md:2991`).
 - Yan bulgu: `PANEL_KDV = [0, 1, 10, 20]` (`panel-menu.ts:80`, denetim `400`). Bu yüzden %16 KDV'li Kenya kalemi
   bugün atlanır. Plan bunu KP-22'de profilden okumaya bağlamış.
 - Yazarkasa (Token) sepet türünde `barcode?` alanı var (`server/okc/tokenx.ts:32`) ama hiçbir yerde doldurulmuyor.
@@ -118,7 +118,7 @@ bağlayan PR bu seviyeyi bir artırır (`148-150`; plan §3.3 kural 3).
   ve barkod yok.** Panel stoğu bu satış satırlarından reçeteyle düşüyor. Kafede bu yeterli; perakendede her satır
   tek ürünü bire bir düşürür.
 - KP-1 taslağının eklemeyi planladığı alanlar: satırda `perakendeId` ve `barcode` (KP-20b), satışta `kanal`
-  (lafpos-belge `docs/03-ENTEGRASYON.md:2989-2990`). Stok özeti alanı sözleşmede adlandırılmamış; KP-24'e bırakılmış.
+  (plan dalı `docs/03-ENTEGRASYON.md:2989-2990`). Stok özeti alanı sözleşmede adlandırılmamış; KP-24'e bırakılmış.
 - **Mal girişi** `POST /api/panel/pos/stok/giris` (`stok-girisi.ts:36-37`).
 
 ### 3.3 Panelden kasaya komut yolu
