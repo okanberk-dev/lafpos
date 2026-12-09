@@ -38,7 +38,20 @@ Ek (9 Aralık 2026, sabah):
 9. **Kenya şubesinde fatura ve muhasebe bağlantısı (Paraşüt ve benzeri) kendiliğinden gelmez ve zorunlu değildir;**
    şube isterse kendisi ekler.
 
-8 ve 9'un tasarımı yazılıyor (keşif, tasarım, koda karşı eleştiri); görev satırları tasarım bitince §4'e girer.
+8 ve 9'un tasarımı (9 Aralık; dört keşif, tasarım ve koda karşı eleştiri; ayrıntı §4 "Dalga 2b"):
+
+- **Stoğun defteri kasada kalır; sayım, mal kabul ve stok çıkışı panelde belge olarak barkod okutularak yapılır.**
+  Telefonla (kamera ya da Bluetooth okuyucu) panelde, ya da kasa bilgisayarında okuyucuyla aynı belgeye (KP-55). Kasa
+  belgeyi çeker, farkı kendi defterinden hesaplar, yetkili panelde onaylar, kasa tek işlemde uygular. Neden panel: telefon
+  kamerası yalnız `https`'te açılır (panel `https`, kasanın yerel ağ sayfası `http`), telefon kasadan bağımsız çalışır,
+  birden çok kişi aynı sayıma katılır, onay uzaktan verilir. Bugün panelde mağaza hiçbir şey sayamıyor: sayım yalnız
+  kafenin aylık hammadde sayımı, barkod alanı ve okuyucu yok.
+- **Fatura ve muhasebe bağlantısı Kenya'da kapalı doğar ve zorunlu değildir.** Bugün eklenebilecek hazır bir bağlantı
+  yok: Paraşüt Kenya şilinini desteklemediği için Kenya şubesinde açılamaz; başka sağlayıcı yazılmadı. İlk adımda şube
+  ayarlarında durumu açıkça söyleyen kart ve muhasebeciye aylık Excel dışa aktarımı gelir (KP-51, KP-50); mağazanın
+  seçeceği yazılıma bağlantı ayrı iştir ve o şubenin kendi yetkilisi bağlar (KP-54). KRA'ya satış bildirimi (eTIMS) bu
+  bağlantı değildir, 2. karardaki gibi ayrı dalgadır.
+- Yanıtı tasarımı değiştiren sorular §9'da (12–17); yanıt gelene dek oradaki varsayımla ilerlenir.
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
@@ -57,6 +70,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | P1 Tuzla ve Marina'nın bugünkü çıktısını sabitleyen testler; "Kenya şubesi var" durumunun ölçümü | panel | `para-altin-testleri` (#438'in üstüne) | okanberk-dev/lafmaliyet#439 | Yazıldı; bağımsız doğrulama kodu bozarak denedi, yakalanmayan yedi yer eklendi |
 | P2 Gün yükünde para birimi ve mobil para, kabul kapısı, para birimi kilidi, hesap sözleşmesi | panel | `kp8-gun-para-birimi` (P1'in üstüne) | | Yazılıyor |
 | P3 … P12 (§5.1) | panel | | | Sırada |
+| Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | | Yazıldı; bağımsız inceleme sürüyor |
 | KP-5b Elle yazılmış simgeler ve banknot listeleri, KP-6 Vergi | kasa | | | Sırada |
 
@@ -179,7 +193,7 @@ Kaynak: KRA'nın OSCU, VSCU ve TIS şartnameleri (v2.0), KRA duyuruları; KDV ve
 | --- | --- | --- | --- |
 | K1 (kapandı: aynı panel) | Aynı panel mi, ayrı panel mi | **Aynı panelde şube** | 1 Aralık kararı marka dışı işletmeye ayrı panel diyordu. İki yolda ortak: KP-0…KP-8, KP-11…KP-19, KP-21…KP-33 (KP-20 ve KP-20b iki yolda da var, tasarımı K1'e göre değişir). Yalnız aynı panelde: KP-9 (b, c), KP-10'un örtük bağ payı, KP-34. Yalnız ayrı panelde: DS-8 ve DS-9 (kod), DS-10…12 (kurulum). **Kilitler: KP-9, KP-20, KP-20b, KP-34** |
 | K2 | Kataloğun sahibi | **Panel** (menü kipi `panel`); dosyadan toplu aktarma; kasada yerel kopya | Sitesiz şubenin var olan yolu bu; çok mağazaya hazır; site API vermiyor |
-| K3 | Stoğun sahibi | **Kasa** (mağazanın defteri); panele gün sonuyla özet | İnternet yokken de doğru; eTIMS stok bildirimini kasa yapar |
+| K3 | Stoğun sahibi | **Kasa** defteri tutar (satışta ve iadede aynı işlemde); **sayım, mal kabul ve stok çıkışı panelde belge** olarak barkod okutularak yapılır, kasa çeker ve uygular; panele gün sonu ve belge sonrası özet (sahibin 9 Aralık isteği) | İnternet yokken satış doğru düşer; kamera yalnız `https`'te (panel) açılır, telefon kasadan bağımsız çalışır; kör sayım ve uzaktan onay; eTIMS stok bildirimini kasa yapar. Kasanın sözleşmesindeki "stok lafmaliyet'te" kuralına perakende istisnası KP-45'te yazılır. Reddedilenler: defter panelde (panel satışı gün sonunda öğrenir, internetsiz stok olmaz); sayım yalnız kasada (`http`'de kamera açılmaz, sahibin isteğini karşılamaz) |
 | K4 (ertelendi) | eTIMS yolu | İlk açılışta yok. Sırası gelince: **OSCU, kasadan doğrudan**, değiştirilebilir bağdaştırıcıyla | En az parça. Bedeli: internet kesilince fiş yok, satış bekler; yedek hat (4G) şart. Kesintide satış şartsa seçim VSCU'dur; hızlı başlangıç şartsa onaylı aracı firma. KP-0 bu kararı besler. **Kilitler: KP-27, KP-29** |
 | K5 | Kart ve M-Pesa | Önce **elle işaret + işlem kodu**; M-Pesa otomatik onayı ve kart cihazı ayrı görev | Cihaz belirsiz; satış buna beklemez |
 | K6 (kapandı: seçilebilir) | Dil | **Türkçe ve İngilizce seçilir**: şubenin varsayılanı profilden, kasada cihaz düzeyinde değişir; çeviri ekran ekran gelir (önce perakende yüzü ve sihirbaz) | ~10.000 metnin tamamı yerine kasiyerin gördüğü ekranlar. `AGENTS.md` kural 8 buna göre güncellenir. Çeviri altyapısı (KP-7) dilden bağımsızdır. **Kilitler: KP-32** |
@@ -232,7 +246,8 @@ Kurallar:
 | --- | --- | --- |
 | Katalog (ürün, fiyat, vergi kodu, barkod; KRA için menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | Panel | Dosyadan panele → menü ucuyla kasaya (ek alanlarla) |
 | KRA ürün kodu | Kasa | Ürün KRA'ya kaydedilirken bir kez üretilir, değişmez; menü eşitlemesi dokunmaz |
-| Stok | Kasa | Satış, iade, mal kabul, sayım kasada → gün sonuyla panele özet |
+| Stok defteri | Kasa | Satış, iptal ve iade kasada aynı işlemde; sayım, mal kabul ve çıkış panelden belge olarak gelir; gün sonu ve belge sonrası özet panele |
+| Stok belgeleri (sayım, mal kabul, çıkış) | Panel | Barkod okutulur (telefon ya da kasadaki okuyucu) → kasa çeker (bağlantı sorusunun işareti) → sayımda fark kasadan panele → yetkili onayı → kasa tek işlemde uygular ve sonucu bildirir |
 | Satış ve iade | Kasa | Bugünkü gibi: tek veritabanı işlemi, sunucu toplamı yeniden hesaplar |
 | Vergi bildirimi (eTIMS) | Kasa | Ödeme alınır → KRA'ya bildirilir → **başarı yanıtıyla** satış kapanır ve fiş basılır. Yanıt yoksa satış "KRA bekleniyor" durumunda kalır |
 | M-Pesa otomatik onay | Kasa + Uzaktan | Kasa isteği yollar ve sorar; geri çağrıyı Uzaktan karşılar |
@@ -301,6 +316,11 @@ kurumsal satış. Kenya açılışında pazaryeri, hediye kartı ve sadakat kapa
 kurulanlar: varyant = grup + serbest nitelik, miktarda birim alanı, stok hareket defteri, satışta kanal, tek bakiye
 defteri.
 
+Fatura ve muhasebe bağlantısı (Paraşüt; ileride ülkenin sağlayıcısı) özellik kimliği değildir: kasaya gitmez, bir hesaba
+bağlanır; Şube ayarları'ndaki kartta "bağlı / bağlı değil" olarak durur (KP-51). Yurt dışı şubede kapalı doğar, zorunlu
+değildir. KRA eTIMS ayrıdır (Dalga 3). `stok`, `malkabul` ve `sayim` özelliklerinin defteri kasada (KP-16), belgeleri
+panelde yazılır (KP-46, KP-48, KP-49); `barkod` kasada satışta (KP-15), panelde okuyucu bileşeninde (KP-47).
+
 ## 4. Görevler
 
 Boyut: **S** bir günden az, **M** 1–3 gün, **L** 3 günden fazla (tahmin, ölçülmedi). Her satır ayrı dal ve ayrı PR
@@ -337,27 +357,44 @@ numarası sıra değildir: bağlayıcı olan **Bağımlı** sütunudur.
 | KP-42 | panel | **Şube açma sihirbazı** (konsol, `/yonetim/yeni-sube`): tip (iş türü, sektör) → ülke ve dil → kimlik ve fiş → özellikler (tipin kümesi, §3.4) → sahiplik → kasa ve ilk personel → gözden geçir. Var olan `wizard.tsx`; bitirince tek `createBranch`. Eski form "Hızlı ekle" olarak kalır | KP-2 | L | Türkiye'de kafe şubesi sihirbazla bugünkü formla aynı kaydı üretir; telefon ve bilgisayar taraması; `tests/sihirbaz-cift-dokunus.test.ts` |
 | KP-43 | panel, kasa | **Özellik kataloğu:** tip başına özellik kümesi tek kayıtta (panel `src/lib/sube-tipi.ts`); yeni kimlikler tipe bağlıdır (kafe şubelerinin kayıtlı dizisi, kartı ve çipleri değişmez); şubenin seçimi `profil.ozellikler` ile kasaya gider, kasa bilmediğini yok sayar | KP-2, KP-3 | M | Tuzla ve Marina'nın Özellikler kartı PR öncesiyle aynı (test); perakende şube kafe özelliklerini görmez |
 | KP-44 | panel | **Sahiplik (franchise ilk dilim):** şubede sahiplik alanı ve franchise sahibinin adı, e-postası. Davet ve rol yok (KP-34) | KP-2 | S | Sahiplik sihirbazda ve konsolun şube sayfasında görünür; hiçbir yetki değişmez |
+| KP-51 | panel | **Fatura ve muhasebe bağlantısı isteğe bağlı (yurt dışı şube).** (a) Paraşüt bağlantısında ülkesi TR olmayan şube ne bağlanan ne hedef olur (bugün Kenya şubesi Tuzla'ya, bir Türk şubesi Kenya'ya "aynı" bağlanabiliyor); (b) yurt dışı şubenin Şube ayarları'nda düz bilgi kartı: "Fatura ve muhasebe bağlantısı: bağlı değil (isteğe bağlı)"; Paraşüt'ün bu para biriminde kullanılamadığını, ülkede hazır bağlantı olmadığını, eTIMS'in ayrı olduğunu ve verinin Excel'le dışarı alınabildiğini (KP-50) söyler; (c) belgede fatura ile ilgili her yüzeyin (Faturalar, Tedarikçiler, fotoğraftan fiş, e-Arşiv ve Z okuma, muhasebe paketi, faturalı satış özelliği) Kenya'daki durumu ve onu kapatan görev. Sağlayıcı kaydı ve yazılım seçimi bu işte yok (KP-54) | KP-10 | S | Tuzla ve Marina'nın Şube ayarları sayfası ve Paraşüt hesapları aynı (test); Kenya şubesi Tuzla'ya, Türk şubesi Kenya'ya bağlanamaz; P9'dan önce yayında |
 
 ### Dalga 2: perakende çekirdeği
 
 | # | Depo | İş | Bağımlı | Boyut | Kabul ölçütü |
 | --- | --- | --- | --- | --- | --- |
-| KP-12 | kasa | **Perakende ön ayarı.** `isTuru = perakende` → masasız kip, bar ve bahşiş kapalı; Masalar, Mutfak/Bar, rezervasyon, çağrı ekranı, karaoke, platformlar, seçenekler, yemek kartı, yazarkasa cihazı ayarı gizli ve uçları kapalı. Tohum değişmez: `server/sync/sitesiz-kurulum.ts` temizliği kurulum ve açılış yanıtındaki profili okur; perakendede masa yazmaz, tohumun ödeme türlerini Cash, Card, M-Pesa ile değiştirir (aynı tek işlemde). Temizlikten sonra gelen profil bunları değiştirmez, yöneticiye uyarı düşer. Eğitim kipi `demoMode`'a ve vergi bildirimi durumuna bağlanır | KP-3, KP-4 | M | Perakende kasada bu ekranlar ve uçlar yok; kafe kasasında aynı; e2e perakende taraması |
+| KP-12 | kasa | **Perakende ön ayarı.** `isTuru = perakende` → masasız kip, bar ve bahşiş kapalı; Masalar, Mutfak/Bar, rezervasyon, çağrı ekranı, karaoke, platformlar, seçenekler, yemek kartı, yazarkasa cihazı ayarı ve **Mal girişi (panelin hammadde defterine yazan ekran)** gizli ve uçları kapalı; perakende mal kabul panelde (KP-49). Tohum değişmez: `server/sync/sitesiz-kurulum.ts` temizliği kurulum ve açılış yanıtındaki profili okur; perakendede masa yazmaz, tohumun ödeme türlerini Cash, Card, M-Pesa ile değiştirir (aynı tek işlemde). Temizlikten sonra gelen profil bunları değiştirmez, yöneticiye uyarı düşer. Eğitim kipi `demoMode`'a ve vergi bildirimi durumuna bağlanır | KP-3, KP-4 | M | Perakende kasada bu ekranlar ve uçlar yok; kafe kasasında aynı; e2e perakende taraması |
 | KP-13 | kasa | **Ürün alanları:** `sku`, grup kodu, serbest nitelikler (ad, değer: renk, ebat), satış birimi, liste fiyatı (boş bırakılabilir sütunlar), barkod dizini. KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu, KRA ürün kodu) eTIMS dalgasında | — | S | Göç yalnız ekleme (`tests/geri-donus.test.ts`); kafe ürünleri etkilenmez |
 | KP-14 | kasa | **Büyük katalog:** 3.500 ve 10.000 ürünle ölçüm (açılış yükü, arama); barkodla ürün ucu; sunucuda arama; ürün yükü koşullu | KP-13 | M | Ölçüm belgede; 10.000 üründe barkod okutmadan satıra süre ve açılış yükü hedefi ölçümle konur ve tutulur |
 | KP-15 | kasa | **Perakende satış ekranı.** (a) Okut → satır, arama, adet, indirim, ödeme, fiş; (b) beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i. Var olan sipariş ve ödeme servisleri; "adisyon" ve "masa" sözü yok | KP-7, KP-12, KP-14 | L | Klavye gibi çalışan okuyucuyla odak nerede olursa olsun ürün eklenir; 320 px ve kasa ekranında e2e; toplamı sunucu hesaplar |
-| KP-16 | kasa | **Stok defteri.** (a) Hareket tablosu; satışta düşme ve iadede geri alma aynı işlemde. (b) Mal kabul ve sayım ekranları: her mal kabul kaynak taşır (ithalat beyanı no, tedarikçi faturası no ya da düzeltme nedeni); hareket türleri KRA'nın stok kodlarıyla eşlenebilir; açılış sayımı dosyadan toplu girilir. (c) Stok raporu; "stok yetersizse satma" (eTIMS açıkken kilitli açık; yetkili onayıyla anında sayım düzeltmesi) | KP-13 | L | Satış ve stok tek işlemde; her düzeltme denetim kaydında; "Denemeyi bitir" stok tablolarını da temizler; kafe kasasında stok kapalı ve davranış aynı |
-| KP-17 | kasa, panel | **Günler arası iade ve değişim.** (a) Fişi bul, satır seç, neden, süre ve hijyen kuralı, yetkili onayı, iade yolu: asıl fişe bağlı ayrı iade belgesi (yalnız eksi tutar, neden kodu ve alıcı adı). (b) Değişim iki kayıttır: iade belgesi + yeni satış, fark yeni satışın ödemesidir; mağaza kredisi. (c) Gün yükünde önceki gün iadesi ayrı blok; panel kabul eder, Kasa raporu ve Satışlar'da ayrı gösterir; hesap sözleşmesi | KP-8, KP-16 | L | Aynı satır iki kez iade edilemez; stok geri gelir; iade asıl günün ve bugünün cirosunu bozmaz; kafede "önceki gün iade edilemez" kuralı aynı; "Denemeyi bitir" iade ve kredi kayıtlarını temizler |
+| KP-16 | kasa | **Stok defteri.** (a) Hareket, bakiye ve uygulanan belge tabloları (göç yalnız ekleme); satışta düşme, iptalde ve iadede geri alma aynı işlemde; hareket yazıldığı anla durur, panelden gelen harekette ayrıca **etkin an** (panelin onay anı, kasa saatine çevrilmiş); yalnız profil perakende ve `stok` açıkken; profil seviyesi +1; Yönetim › Stok: bakiye listesi, okuyucuyla arama, hareket geçmişi (`stok.yonet`). (b) **Panelden stok belgesi:** bağlantı yanıtındaki stok işareti, belge çekimi (bütçe satırı KP-45), bekleyen mal kabul ve çıkışlar sayım sonucundan ÖNCE uygulanır, sayımda ürün başına ilk okutma anındaki bakiyeye göre fark (etkin ana bakılır), sonuç, durum (bekliyor + neden) ve uygulandı bildirimleri giden kutusundan, onaylı belgeyi yeniden hesaplayıp tek işlemde uygulama; kasada karşılığı olmayan satır "uygulanmadı" diye bildirilir, kalanı uygulanır; "sayılmayanları sıfırla" bitiş anındaki beklenene göre eksi hareket yazar; eğitim işareti. (c) **eTIMS dalgasına taşındı:** "stok yetersizse satma" ve yetkili onayıyla anında düzeltme | (a) KP-13; (b) KP-16a, KP-22, KP-45 | M + M | Satış ve stok tek işlemde; aynı belge iki kez uygulanmaz; sayım açıkken tamamlanıp ilk okutmadan sonra uygulanan mal kabul farka girmez (test); bitişten sonra gelen mal kabul sıfırlamada kaybolmaz (test); menüde olmayan ürün şubeyi kilitlemez (test); her uygulama denetim kaydında; "Denemeyi bitir" stok tablolarını temizler; kafe kasasında stok kapalı ve davranış aynı; profilsiz kasada panele stok isteği gitmez |
+| KP-17 | kasa, panel | **Günler arası iade ve değişim.** (a) Fişi bul, satır seç, neden, süre ve hijyen kuralı, yetkili onayı, iade yolu: asıl fişe bağlı ayrı iade belgesi (yalnız eksi tutar, neden kodu ve alıcı adı). **Satılabilir iadede stok geri gelir; hasarlı ya da satılamaz iadede gelmez** (aynı işlemde ayrı hareket türü). (b) Değişim iki kayıttır: iade belgesi + yeni satış, fark yeni satışın ödemesidir; mağaza kredisi. (c) Gün yükünde önceki gün iadesi ayrı blok; panel kabul eder, Kasa raporu ve Satışlar'da ayrı gösterir; hesap sözleşmesi | KP-8, KP-16a | L | Aynı satır iki kez iade edilemez; satılabilir iade stoğa döner, hasarlı dönmez; iade asıl günün ve bugünün cirosunu bozmaz; kafede "önceki gün iade edilemez" kuralı aynı; "Denemeyi bitir" iade ve kredi kayıtlarını temizler |
 | KP-18 | kasa | **Ödemede işlem kodu:** ödeme kaydında referans alanı (M-Pesa kodu, kart onay kodu). Kod tür içinde tekildir; ikinci kullanım reddedilir, yetkili onayıyla aşılır ve denetim kaydına yazılır | KP-12 | S | Gün sonu M-Pesa ve kart için işlem listesi verir (kod, tutar, saat, kasiyer) ve dışa aktarılır |
 | KP-19 | kasa | **Fiş:** dil ve para profili; oran başına matrah ve vergi tablosu (2 ondalık); mağaza adı, adresi ve PIN'i; iade fişi; eğitim fişi "THIS IS NOT AN OFFICIAL RECEIPT"; eTIMS alanları için yer | KP-5, KP-6, KP-7 | M | TR fişinin HTML'i bayt bayt aynı (KP-5a'nın testi); KES fişinde Türkçe sözcük yok |
 | KP-20 | panel | **Perakende kataloğu:** şubeye bağlı, kafe ürün tablolarından ayrı model (barkod, SKU, ad, grup, renk, ebat, kategori yolu, liste ve satış fiyatı, vergi kodu, alış maliyeti; KRA alanları); kısa tasarım notu + göç | KP-2, K1 | M | Kafe ekranlarında tek perakende kalemi görünmez (tarama testi); barkod şubede tekil |
 | KP-20b | panel | **Gün alımında perakende satırı:** satır şubenin perakende kataloğuna bağlanır; `resolvePosLine`'ın kafe adımları (kalem, site, ad eşleştirmesi) perakende şubede atlanır; Satışlar ve kâr bu katalogla hesaplanır | KP-8, KP-20 | M | Kenya gününün hiçbir satırı `products`'a bağlanmaz (test); Satışlar perakende şubede dolu |
 | KP-21 | panel | **Toplu içe aktarma** (CSV/XLSX): şablon (KRA sütunları dahil), önizleme, doğrulama (tekillik, fiyat, vergi kodu; EAN-13 ise sağlama, başka biçim uyarıyla kabul), fark raporu, geri alma | KP-20 | M | 3.500 satırlık dosya önizlenir ve tek işlemde yazılır; hatalı satır nedeni ile listelenir; ikinci aktarım yalnız farkı yazar |
 | KP-22 | panel, kasa | **Menü ucunda perakende kalemi:** kalemde barkod, SKU, grup, renk, ebat, vergi kodu, liste fiyatı, KRA alanları; sayfa tavanı; kasa okur ve ürünlere yazar (KRA ürün koduna dokunmaz); `PANEL_KDV` profildeki oranlardan. Menü kipi seviyesi artmaz (§3.3 kural 3) | KP-6, KP-13, KP-20 | M + M | Eski kasa ek alanları yok sayar; 3.500 kalem kasaya eksiksiz iner |
-| KP-23 | panel | **Perakende ürün ekranı:** arama, kategori ağacı, grup, toplu fiyat ve indirimli fiyat, vergi kodu, kategoriye toplu sınıflandırma kodu atama | KP-20 | M | 3.500 kalemde liste akıcı (ölçüm); fiyat değişikliği denetim kaydında |
-| KP-24 | kasa, panel | **Stok özeti panelde:** kasa gün sonuyla stok özetini yollar; panelde perakende stok ekranı (kalan, tükenen, hareket toplamı) | KP-17, KP-20 | M + M | Yük 256 KB sınırını aşmaz (sayfalı ya da ayrı uç: PR'da karar); kafe şubesinde ekran yok |
+| KP-23 | panel | **Perakende ürün ekranı:** arama, **barkodla bulma (kamera ya da okuyucu: fiyat, öbür renk ve ebatlar, son bilinen stok)**, kategori ağacı, grup, toplu fiyat ve indirimli fiyat, vergi kodu, kategoriye toplu sınıflandırma kodu atama. Kim ne görür KP-56'nın tablosundan: stok adedi açık sayımın kapsamındaki üründe sayan personele gösterilmez (kör sayım), maliyet yalnız yetkiliye | KP-20, KP-47 | M | 3.500 kalemde liste akıcı (ölçüm); okutulan barkod ürünü açar; fiyat değişikliği denetim kaydında |
+| KP-24 | kasa, panel | **Stok özeti panelde:** kasa gün sonunda ve her belge uygulamasından sonra ayrı uçla (gün yükünden ayrı; sözleşmesi KP-45'te) yollar; panelde Stok ekranı: kalan, tükenen, eksiye düşen, son sayım tarihi; stok değeri yalnız yöneticiye; açılış sayımının yapılıp yapılmadığı buradan okunur | KP-16a, KP-20, KP-46 | M + M | 10.000 üründe yük tek istekte 1 MB altında; kafe şubesinde ekran ve istek yok; özet kasanın bakiyesiyle aynı (test) |
 | KP-32 | kasa | **Ortak ekranların İngilizcesi:** giriş, ödeme, kasa ve gün sonu, sunucunun perakende yollarındaki hata iletileri (kod + sözlük), bildirimler | KP-7, K6 | L | Kasiyerin bir günde gördüğü her ekran İngilizce (e2e akışı); TR çıktısı aynı |
 | KP-25 | kasa | **Demo ve e2e:** tarayıcı demosunda Kenya perakende profili (`docs/DEMO.md`), e2e'de perakende rotaları ve İngilizce tarama | KP-15, KP-32 | M | Sahip demoyu tarayıcıda açıp satış, iade ve gün sonunu dener; perakende rotalarında Türkçe metin kalmaz |
+
+### Dalga 2b: mağaza stoğu panelde, barkodla (sahibin 9 Aralık isteği)
+
+| # | Depo | İş | Bağımlı | Boyut | Kabul ölçütü |
+| --- | --- | --- | --- | --- | --- |
+| KP-45 | kasa, panel (belge) | **Stok belgesi sözleşmesi:** kasanın `docs/03-ENTEGRASYON.md`'sinde yeni bölüm (sahiplik satırına perakende istisnası: defter kasada, belge panelde), senkron bütçesine satır ve AGENTS.md kural 6'ya çekim kuralı; panelde `docs/ASILPOS.md` bölümü. Bağlantı yanıtında stok işareti (yalnız perakende şubede, belgesi varken); kasa için imzalı uçlar: belgeleri çek, sayım sonucu, durum (bekliyor + neden), uygulandı, stok özeti, kasadan okutma olayı; dizi biçimleri, saat farkı, ilk okutma anı ve etkin an kuralları, hata kodları, eğitim işareti. **Şube yalnız imzadaki anahtardan bulunur; sorgudaki şube yalnız denetimdir.** Kasa, kurulumda ürettiği sır olmayan kasa kimliğiyle tanınır | KP-1 | S | İki depoda aynı alan adları; her alan için "yokken ne olur"; Tuzla ve Marina'nın bağlantı yanıtının değişmediği yazılı |
+| KP-46a | panel | **Stok belgesi modeli ve eylemleri:** göç (belge, okutma olayı ve satır tabloları; yalnız ekleme; şubede tek açık sayım); durum makinesi ve sunucu eylemleri (yetki tablosu KP-56'dan); onaylı ama uygulanmamış belge nedenli "geri çek" ile geri alınır (stoğa etkisiz, işlem geçmişinde); bitirdikten sonra gelen okutma atılmaz, "geç gelen" diye yazılır ve belge yeniden kasaya gider (yalnız onaydan sonra reddedilir); mağaza eylemleri şubeyi belgeden alır, kapsam "Tümü" ise ya da şube perakende değilse reddeder; `docs/MAGAZA-STOK.md` | KP-20, KP-45 | M | Aynı olay iki kez gelince bir kez yazılır; "Tümü"de ve kafe şubesinde stok belgesi açılamaz (test); müdür başka şubenin belgesini hiçbir yoldan okuyamaz; menüde olmayan ürünlü belge şubeyi kilitlemez |
+| KP-46b | panel | **Kasa uçları:** bağlantı yanıtına stok işareti (sorgu yalnız perakende şubede yapılır; okunamazsa alan gitmez); KP-45'teki imzalı uçlar; hammadde mal girişi ucu perakende şubeden 409; kasanın sürümü stok belgesini bilmiyorsa panel "kasanın sürümü desteklemiyor" der | KP-46a | M | Tuzla ve Marina'nın bağlantı yanıtı bayt bayt aynı ve sorularında stok tablosu okunmaz (altın test); başka şubenin anahtarıyla gelen istek o şubenin belgesini alamaz (test) |
+| KP-47 | panel | **Barkod okuyucu bileşeni:** klavye gibi çalışan okuyucu dinleyicisi (zamanlama eşiği, Enter son eki, olayı yutma), kamera (tarayıcının kendi okuyucusu; yoksa çoklu doldurucu, WASM panelden sunulur), sağlama hanesi, aynı kod susturması, ses ve titreşim; güvenlik başlığına WASM izni yalnız mağaza sayfalarında | — | M | Android Chrome, iPhone Safari ve masaüstü Chrome'da EAN-13 okunur (elle deneme listesi PR'da); okuyucunun yazdığı kod odaktaki kutuya düşmez, insan yazımı düşer; Tuzla ve Marina'nın sayfalarında güvenlik başlığı aynı (test) |
+| KP-48a | panel | **Mağaza sayımı, okutma** (telefon önce): Sayımlar, sayım aç (tam ya da bölüm), okut → adet, bilinmeyen barkod, elle adet ("geri al + yeni olay"), ilerleme; okutmalar sabit sözleşmeli uçla gider (sunucu eylemi değil: yeni yayın kuyruğu bozmaz), çevrimdışı kuyruk telefonda bekler; kör sayım: sayan personel, açık sayımın kapsamındaki ürünün beklenen miktarını hiçbir yanıtta almaz; iki dilli metin (şubenin dili); menüde ve telefonun alt menüsünde Sayım (boş hücre yok); "Tümü"de gizli | KP-46a, KP-47 | M | Tuzla ve Marina'nın menü ağacı ve "Tümü" menüsü aynı (test); iki cihazın aynı ürünü saydığı ve çevrimdışı kuyruğun boşaldığı e2e; sayım sürerken yeni yayın veri kaybettirmez; 3.500 ürünlü sözlükte okutmadan satıra 100 ms (ölçüm PR'da); 320 px'te tarama |
+| KP-48b | panel | **Mağaza sayımı, bitiş ve onay:** Bitir (geride kalan cihazı adıyla söyler), fark listesi, tam sayımda sayılmayanlar için zorunlu seçim ("Değiştirme" ya da "Sıfırla"; varsayılan yok), yetkili onayı, iptal ve geri çek; aynı bölümde iki cihazdan gelen okutma "iki kez sayılmış olabilir" süzgecinde; eğitim kipinde onay uyarısı | KP-48a, KP-46b | M | Seçim yapılmadan onay olmaz; onay geri alınamaz, uygulanmamış belge geri çekilebilir; onaylanan belge kasada uygulanınca durumu "uygulandı" |
+| KP-48c | panel | **Açılış sayımı dosyadan:** CSV/XLSX (barkod, adet, sayım zamanı), önizleme ve doğrulama, belgeye olay olarak yazma | KP-48a | S | 3.500 satır önizlenir; bilinmeyen barkod nedeniyle listelenir; sayım zamanı yükleme anı değil dosyadaki andır |
+| KP-49 | panel | **Mal kabul ve stok çıkışı ekranları:** okut → adet, kaynak türü ve no (ithalat beyanı, tedarikçi faturası ya da düzeltme nedeni), serbest tedarikçi adı, Tamamla; çıkış nedenleri (hasar, kayıp, numune, mağaza kullanımı; yetkili); perakende şubede panelin kafeye özgü Zayi ekranı kapanır; katalogda `malkabul` metni "telefonla ya da okuyucuyla okutularak" | KP-46a, KP-47 | M | Tamamlanan belge kasada uygulanınca durumu "uygulandı"; kafe şubesinde Zayi aynı; alt menüde boş hücre kalmaz |
+| KP-55 | kasa | **Kasa bilgisayarında okuyucuyla sayım ve mal kabul:** Yönetim › Stok'ta "Okuyucuyla say" ve "Mal kabul": okutmalar panelin AYNI belgesine imzalı uçla, giden kutusundan olay olarak gider (internet yokken bekler); kasa tam ekran kipinden çıkmaz, panel girişi gerekmez; kör sayım kuralı aynı | KP-15, KP-16b, KP-46b | M | Telefondan ve kasadan aynı sayıma okutulan adetler tek belgede toplanır; internet kesilip gelince olaylar bir kez yazılır; kafe kasasında ekran yok |
+| KP-56 | panel | **Mağaza şubesinde kim ne görür, ne yapar:** rol × ekran × eylem tablosu belgede ve kodda (müdür kendi şubesinin ürün ve fiyatını yönetir mi: §9 soru 13; personel sayar ve mal kabul eder; fark, onay ve stok değeri yetkilide; kasiyer stok adedini görür mü: §9 soru 16); mağazanın Bugün ekranı ve telefon alt menüsü; yurt dışı ya da perakende şubenin personeli şubesiz kaydedilemez | KP-23, KP-48a | S | Tablodaki her hücre testle bağlı; şubesiz personel mağaza ekranlarını açamaz |
+| KP-53 | panel | **Mağaza hesaplarının görünürlük taraması:** müdür ve personel rolüyle Kenya şubesi seçiliyken L'Affogato'nun ürün, fiyat, hammadde, tedarikçi ve rakamlarının hiçbir ekranda, eylemde, asistanda ve dışa aktarımda görünmediği test (şubesiz personel durumu dahil); bulunan açıklar aynı PR'da ya da adı konmuş görevle kapanır | KP-20, KP-23, KP-48a, KP-56 | S | Tarama yeşil; Kenya personeline panel hesabı bu PR'dan sonra açılır |
 
 ### Dalga 3: Kenya uyumu (KP-26…KP-29 ve KP-0 ertelendi: eTIMS ilk açılışta yok)
 
@@ -376,6 +413,7 @@ numarası sıra değildir: bağlayıcı olan **Bağımlı** sütunudur.
 | --- | --- | --- | --- | --- | --- |
 | KP-33 | kasa | **Perakendeye gereken yönetim ekranları İngilizce:** ürün, personel, ödeme türleri, stok, ayarlar | KP-32 | M | Mağaza müdürü kasadan bu ekranları İngilizce kullanır |
 | KP-34 | panel (+ Uzaktan) | **"Şube sahibi" rolü (DS-4/5), Uzaktan'da şube kapsamı (DS-6) ve panelin dar kapsamlı İngilizcesi** (giriş, Bugün, Kasa raporu, Stok, e-postalar). Franchise kapsamda olduğu için koşulsuz | KP-9, KP-10, KP-44 | L | Bu rol öbür şubelerin hiçbir rakamını hiçbir yoldan okuyamaz (uç uç test) |
+| KP-50 | panel | **Muhasebeci için dışa aktarım (yurt dışı şube):** aylık Excel: gün gün brüt satış, vergi koduna göre matrah ve vergi, ödeme türleri (M-Pesa ayrı), iadeler, stok çıkışları; şubenin para biriminde; KP-51 kartında düğme. Mağazanın bugün kendi başına yapabildiği tek "bağlantı" budur: açılışın hemen ardından | P6, P11, KP-6b, KP-17 | M | Tutarlar kasanın Z'leriyle aynı (test); TL ile KES hiçbir dosyada birleşmez; Türkiye'nin muhasebe paketi aynı |
 
 ### Dalga 5: sonrası (sahip isterse)
 
@@ -387,6 +425,8 @@ numarası sıra değildir: bağlayıcı olan **Bağımlı** sütunudur.
 | KP-38 | kasa, panel | Mağazalar arası stok aktarımı (ikinci mağaza açılırsa) |
 | KP-39 | kasa | El terminali: AsilPOS'u açan, cihazın yazıcısını ve kartını kullanan Android uygulaması (cihaz belli olunca) |
 | KP-40 | kasa, panel | Sürüm halkası (DS-12): Kenya kasası güncellemeyi ileri alınınca alır |
+| KP-52 | panel | Etiket basımı: raf etiketi (ad, fiyat, barkod) ve barkodsuz ürüne mağaza içi kod, A4 etiket kâğıdına PDF. **Koşul:** §9 soru 6'nın yanıtı "barkodsuz ürün var" ise ilk açılış kümesine girer |
+| KP-54 | panel | Yurt dışı şubenin muhasebe sağlayıcısı bağlantısı (mağazanın seçtiği yazılım; §9 soru 14): şubenin kendi yetkilisi bağlar ve ayırır (KP-34), "ayır" belirteci sağlayıcıda iptal eder, belirtecin her kullanımı işlem geçmişinde, sır yedeğe girmez; faturalara para birimi (yalnız ekleme) ve o şube için ilgili ekranların açılması; L'Affogato yöneticisinin bu veriye erişimi sahibin kararı (§9 soru 13). **Koşul:** soru 14'ün yanıtı ve müşavirin onayı; P3, P4, KP-20 yayında |
 
 ## 5. Sıra
 
@@ -395,6 +435,9 @@ Bağlayıcı olan §4'teki **Bağımlı** sütunudur. Üç kol paralel yürür:
 - **Panel:** KP-2 → KP-3; KP-2 → KP-10; K1 gelince KP-9 ve KP-20 → KP-20b, KP-21, KP-23.
 - **Kasa:** KP-4 → KP-5, KP-6, KP-7, KP-12; KP-13 → KP-14 → KP-15; KP-13 → KP-16 → KP-17.
 - **Süreç:** KP-0 ilk gün başlar (kod beklemez).
+- **Mağaza stoğu (Dalga 2b):** panelde KP-20 → KP-46a → KP-46b, KP-48a → KP-48b, KP-48c, KP-49 → KP-56 → KP-53; KP-47
+  bağımsız, KP-48a ve KP-49'dan önce; KP-51 her an, P9'dan önce. Kasada KP-13 → KP-16a → KP-16b → KP-55. Sözleşme (KP-45)
+  hepsinden önce. Panelde göç sırası: KP-20 → KP-46a → KP-24.
 
 **Kritik yol:** KP-13 → KP-16 → KP-17 → KP-26 → KP-27 → KP-28 → KP-29 (a, b). KP-27 ayrıca K4'e ve test hesabına,
 KP-29b KRA'nın inceleme süresine bağlıdır.
@@ -454,9 +497,9 @@ bitir" stok, iade, kredi ve vergi kuyruğu kayıtlarını temizler; açılış s
 
 ## 6. İlk açılış kümesi
 
-Mağazada ilk satış için gerekenler (eTIMS'siz, sahibin 8 Aralık kararı): **KP-1 … KP-22 (KP-20b dahil), KP-32,
-KP-41 … KP-44.** eTIMS dalgası (KP-0, KP-26 … KP-29) sonradan gelir; o güne kadar satış belgesini mağaza başka yoldan
-keser.
+Mağazada ilk satış için gerekenler (eTIMS'siz, sahibin 8 Aralık kararı): **KP-1 … KP-23 (KP-20b dahil; KP-16c hariç,
+eTIMS dalgasına geçti), KP-32, KP-41 … KP-49 (KP-46a/b, KP-48a/b/c), KP-51, KP-53, KP-55, KP-56.** eTIMS dalgası (KP-0,
+KP-16c, KP-26 … KP-29) sonradan gelir; o güne kadar satış belgesini mağaza başka yoldan keser.
 
 Açılış koşulları (görev değil, denetim listesi):
 
@@ -465,8 +508,12 @@ Açılış koşulları (görev değil, denetim listesi):
 3. Kenya kasası canlı başlatmadan önce elle gönderime alınır (K9); güncelleme, eTIMS sözleşme testleri o derlemede
    geçtikten sonra gönderilir.
 4. §7'deki müşavir teyitleri alındı.
+5. Kenya personeline ve müdürüne panel hesabı KP-53'ün taraması yeşil olduktan sonra açılır.
+6. Açılış sayımı panelde (KP-48, dosyadan ya da okutarak) kasa gerçek kullanıma geçtikten sonra yapılır ve uygulanır;
+   stok defteri bundan doğar.
 
-Açılışı beklemeyenler: KP-23, KP-24, KP-25, KP-30, KP-33 açılıştan hemen sonra; KP-31, KP-34 ve Dalga 5 koşula bağlı.
+Açılışı beklemeyenler: KP-24, KP-25, KP-30, KP-33 ve KP-50 açılıştan hemen sonra; KP-31, KP-34 ve Dalga 5 (KP-52, KP-54
+dahil) koşula bağlı.
 
 ## 7. Kod dışı ön koşullar (mağaza ve sahip)
 
@@ -515,6 +562,19 @@ Açılışı beklemeyenler: KP-23, KP-24, KP-25, KP-30, KP-33 açılıştan heme
 9. İade kuralı sitedekiyle aynı mı (14 gün, mağaza kredisi)?
 10. Kenya'nın rakamları sabah e-postasına ve "Tümü"ye girsin mi (öneri: ayrı gösterilsin, toplanmasın)?
 11. Panelde alış maliyeti ve kâr izlenecek mi; alış hangi para biriminde?
+12. "Fatura entegrasyonu olmasın" derken KRA'ya satış bildirimi (eTIMS) de mi isteğe bağlı, yoksa yalnız Paraşüt gibi
+    muhasebe ve alış faturası bağlantısı mı? **Varsayım:** yalnız muhasebe bağlantısı; eTIMS 2. karardaki gibi ayrı dalga.
+13. Kenya şubesinin ayarlarını, ürün ve fiyatını ve ilerideki muhasebe bağlantısını kim yönetecek: Asil'in yöneticisi
+    mi, mağazanın kendi yöneticisi mi? L'Affogato'nun yöneticileri mağazanın muhasebe bağlantısını görebilsin mi?
+    **Varsayım:** bugün Asil'in yöneticisi; "Şube sahibi" rolü (KP-34) gelince mağaza kendi şubesinde kendisi yönetir.
+14. Kenya mağazası ya da muhasebecisi hangi muhasebe yazılımını kullanıyor ya da kullanacak? **Varsayım:** bağlantı
+    yazılmaz; aylık Excel dışa aktarımı (KP-50) yeter, KP-54 bekler.
+15. Sayım mağazada neyle yapılıyor: telefon, el terminali, kasa bilgisayarındaki okuyucu? **Varsayım:** ikisi de;
+    telefonla panelde (KP-48) ve kasadaki okuyucuyla (KP-55), aynı belgeye.
+16. Kasiyer satış ekranında stok adedini görsün mü ("mavisi var mı?")? **Varsayım:** görür; yalnız açık sayım sırasında,
+    sayımın kapsamındaki üründe sayan kişiye gösterilmez.
+17. Paraşüt Kenya şubesinde hiç açılabilsin mi? Paraşüt Kenya şilinini desteklemiyor. **Varsayım:** açılamaz
+    (sağlayıcının sınırı); mağaza Türkiye'deki bir şirket adına Paraşüt kullanacaksa söyleyin.
 
 ## 10. Bu belgede doğrulanmayanlar
 
@@ -527,6 +587,12 @@ Açılışı beklemeyenler: KP-23, KP-24, KP-25, KP-30, KP-33 açılıştan heme
 - Mağaza sayısı, adresi, işleten şirket; ürünlerin etiket barkodu; sitedeki fiyat ve stokların gerçekliği.
 - Kasada 3.500–10.000 ürünle açılış yükü ve arama hızı; panelde aynı ölçekte ekran hızı.
 - Boyutlar tahmindir.
+- Panelde kamerayla barkod okutma: iPhone Safari'de çoklu doldurucunun hızı; Bluetooth okuyucunun tuş aralığı; WASM
+  izninin yalnız mağaza sayfalarına verilebildiği.
+- Madame Coco'da adetle satılmayan ürün (metre gibi) olup olmadığı.
+- Paraşüt'ün Kenya şilinini desteklemediği dış kaynaktan okundu; hesap üstünde denenmedi.
+- Panelin yayın sırasında açık sayfaların eski sürümle çalışmayı sürdürüp sürdürmediği (okutma ucu bu yüzden sabit
+  sözleşmeli yazılır).
 
 ## 11. Kaynaklar
 
