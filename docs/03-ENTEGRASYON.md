@@ -2983,7 +2983,7 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 
 | Nerede | Alan | Görev | Kural |
 | --- | --- | --- | --- |
-| Gün yükü (§4) | `currency` | KP-8 | Yoksa `TRY`. Panel, para birimi şubeninkiyle uyuşmayan günü kabul etmez (409 `currency_mismatch`); o para birimini göstermeye hazır değilse ya da tanımıyorsa 503 `currency_not_ready` döner. İkisinde de hiçbir şey yazılmaz ve gün kasada bekler, kalıcı ret sayılmaz |
+| Gün yükü (§4) | `currency` | KP-8 | Yoksa `TRY`. Panel, para birimi şubeninkiyle uyuşmayan günü kabul etmez (409 `currency_mismatch`); o para birimini göstermeye hazır değilse ya da tanımıyorsa 503 `currency_not_ready` döner. İkisinde de hiçbir şey yazılmaz ve gün kasada bekler, kalıcı ret sayılmaz. Kasa alanı yalnız profilin para birimi `TRY` değilken gönderir; tutarlar ana birimdedir (KES'te tam şilin; KDV dökümünde vergi = oranın neti − yuvarlanmış matrah) |
 | Gün yükü, ödeme | `kind: "mobil"` | KP-8 | Yeni Z alanı açılmaz: M-Pesa `zField: "other"` ile gider |
 | Gün yükü | `oncekiGunIadeleri` | KP-17 | Önceki günün iadesi bugünün satırına ve ödeme alanına eksi yazılmaz; ayrı bloktur |
 | Gün yükü, satır | `perakendeId`, `barcode` | KP-20b | Perakende satırı `saleItemId` göndermez: kafe ürünlerinin kimlik alanını paylaşmaz |

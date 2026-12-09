@@ -56,7 +56,7 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 13:15)
+## Durum (9 Aralık 2026, 14:10)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -76,8 +76,9 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
 | KP-5b Elle yazılmış simgeler, fiş son ekleri, banknot listeleri, Kenya profilli ekran taraması (kasa 0.45.0, profil seviyesi 3) | kasa | `para-metinleri` (KP-5a'nın üstüne) | okanberk-dev/lafpos#315 | Yazıldı; incelemenin beş bulgusu düzeltildi; Türkiye taraması 918 ekran, Kenya taraması 116 ekran, ikisi de sorunsuz |
-| K1 … K4 Gün yükünde para birimi (kasanın payı): alan, iki yanıtın bekletilmesi, mobil para, hesap sözleşmesi | kasa | `gun-para-birimi` (KP-5b'nin üstüne) | | Yazılıyor |
-| KP-6 Vergi, KP-12 Perakende ön ayarı | kasa | | | Sırada |
+| K1 … K4 Gün yükünde para birimi (kasanın payı): alan, iki yanıtın bekletilmesi, mobil para, hesap sözleşmesi (profil seviyesi 4) | kasa | `gun-para-birimi` (KP-5b'nin üstüne) | okanberk-dev/lafpos#316 | Yazıldı; gerçek Kenya gövdesi panelin şema okuyucusundan geçti; incelemenin dört bulgusu düzeltildi |
+| KP-6a Vergi oranı listeleri tek kaynaktan ve profilden | kasa | `vergi-oranlari` (K1 … K4'ün üstüne) | | Yazılıyor |
+| KP-6b Vergi kodu sütunu, KP-12 Perakende ön ayarı | kasa | | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312; panelde lafmaliyet#437 → #438.
