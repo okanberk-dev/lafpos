@@ -4,11 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.44.0 (8 Aralık 2026)
+## 0.44.0 (9 Aralık 2026)
 
 - Kasada dil Türkçe ya da İngilizce seçilebiliyor: giriş ekranında ve Araçlar menüsünde "TR | EN" seçimi bu cihazda
   saklanır, hemen uygulanır. Bu sürümde giriş ekranı, ana menü ve Araçlar menüsü İngilizce; öbür ekranlar şimdilik
   Türkçe. Varsayılan Türkçe, Türkçe ekranlar değişmedi.
+
+## 0.43.0 (8 Aralık 2026)
+
+- Kart başka bir POS'tan çekildiğinde yazarkasa bağlı kasada ödeme penceresindeki "Başka POS'tan çekildi" düğmesiyle
+  kaydedilebiliyor; isteğe bağlı onay kodu ödemenin notuna ve denetim kaydına yazılır, mali fişi yazarkasadan ayrıca kesin.
 
 ## 0.42.0 (8 Aralık 2026)
 
