@@ -13,7 +13,9 @@ import { useOutbox } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
 import { useLive } from '@/lib/live';
-import { EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
+import { EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { cevir, cevirisiVar } from '@shared/dil';
 import { useBarEnabled, useServiceMode, useTablesInUse } from '@/lib/serviceMode';
 import { useShell } from '@/lib/shell';
 import { alertPerms } from '@/lib/siteAlerts';
@@ -35,6 +37,7 @@ import { RemoteShopBar } from './RemoteShopPicker';
 import { useTumuGate } from './TumuGate';
 import { SiteInbox } from './SiteInbox';
 import { AlertSoundGroup, DrawerArrow, DrawerGroup, DrawerLabel, drawerRow, ToolsDrawer } from './ToolsDrawer';
+import { DilSecimi } from './DilSecimi';
 import { Segmented } from './ui/Field';
 import { Avatar } from './ui/misc';
 import { useUzaktanErisim } from '@/lib/kontrol';
@@ -104,6 +107,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const logout = useAuth((s) => s.logout);
   const live = useLive((s) => s.status);
   const { theme, setTheme } = useTheme();
+  // Arayüz dili (bu cihazın tercihi): menü adları, ray ve Araçlar çekmecesi; öbür ekranlar henüz Türkçe
+  const t = useT();
+  const dil = useDilDegeri();
   const barDark = useTheme((s) => s.force === 'dark');
   const navigate = useNavigate();
   const location = useLocation();
@@ -149,7 +155,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const toggleFull = () => {
     setMenuOpen(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => null);
-    else void document.documentElement.requestFullscreen().catch(() => toast.warn('Tarayıcı tam ekrana izin vermedi'));
+    else void document.documentElement.requestFullscreen().catch(() => toast.warn(t('kabuk.tamEkranIzinYok')));
   };
   // Ana ekrana ekle: Chrome ve Edge'de tarayıcının yükleme penceresi, Safari'de ve http'deki Android'de yol tarifi
   const installOffer = useInstallOffer();
@@ -157,11 +163,11 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     if (!installOffer) return;
     setMenuOpen(false);
     if (installOffer.way !== 'prompt') {
-      toast.info(installOffer.hint);
+      toast.info(installOffer.way ? t(`cekmece.kur.${installOffer.way}` as const) : installOffer.hint);
       return;
     }
     void installOffer.install().then((ok) => {
-      if (ok) toast.ok('AsilPOS ana ekrana eklendi');
+      if (ok) toast.ok(t('kabuk.anaEkranaEklendi'));
     });
   };
 
@@ -174,7 +180,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const erisim = useUzaktanErisim();
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
   const profil = useProfil();
-  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim);
+  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim).map((n) => navMetni(n, dil));
   const { tabs, more } = phoneTabs(items);
   const isAt = (to: string) => location.pathname === to || location.pathname.startsWith(`${to}/`);
   // Menüde olmayan ekranın menüdeki yeri (navAlias): adisyon açıkken geldiği ekran (Masalar, Tezgâh satışı ya da
@@ -203,8 +209,12 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const onBar = location.pathname === '/mutfak';
 
   // Bağlantı: canlıyken yeşil nokta; koptuğunda yazıyla (dokunmatikte ipucu görünmez, yalnız ikon süs gibi okunurdu)
-  const liveLabel = live === 'canli' ? 'Canlı bağlantı' : live === 'baglaniyor' ? 'Bağlanıyor…' : 'Bağlantı koptu; yeniden deneniyor';
-  const dayText = boot.day ? `Z ${boot.day.zNo}` : 'Gün kapalı';
+  const liveLabel = t(live === 'canli' ? 'kabuk.canli' : live === 'baglaniyor' ? 'kabuk.baglaniyor' : 'kabuk.koptuDeneniyor');
+  const dayText = boot.day ? `Z ${boot.day.zNo}` : t('cekmece.gunKapali');
+  // Gün durumu küçük harfle (ekran okuyucu etiketi) ve kasa hapının ipucu
+  const dayAria = boot.day ? t('cekmece.gunAcik', { no: boot.day.zNo }) : t('kabuk.gunKapaliKucuk');
+  const kasaTitle = boot.day ? `${t('nav.kasa.baslik')} · ${liveLabel}` : `${t('kabuk.gunKapaliKasada')} · ${liveLabel}`;
+  const kasaAria = `${liveLabel}, ${dayAria}; ${t('kabuk.kasaGunSonuKucuk')}`;
   // Kasaya girebilene durum hapı kasaya götürür (Z no); giremeyene yalnız durum
   const canKasa = (['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor'] as const).some((p) => can(p));
   /**
@@ -220,16 +230,16 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   ) : live === 'kopuk' ? (
     <span role="status" className="inline-flex items-center gap-1 font-medium text-danger-ink">
       <WifiOff aria-hidden="true" className="size-3.5" />
-      Bağlantı koptu
+      {t('kabuk.koptu')}
     </span>
   ) : (
-    <span role="status" aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}`} className={cn('inline-flex items-center gap-1.5', !boot.day && 'font-medium text-warning-ink')}>
+    <span role="status" aria-label={`${liveLabel}, ${dayAria}`} className={cn('inline-flex items-center gap-1.5', !boot.day && 'font-medium text-warning-ink')}>
       {boot.day ? (
         <span aria-hidden="true" className={cn('size-1.5 rounded-full', live === 'canli' ? 'bg-[var(--admin-success)]' : 'bg-[var(--admin-warning)]')} />
       ) : (
         <Lock aria-hidden="true" className="size-3 stroke-2" />
       )}
-      <span className="tabular">{boot.day ? (live === 'baglaniyor' ? `Bağlanıyor… · Z ${boot.day.zNo}` : `Z ${boot.day.zNo} açık`) : 'Gün kapalı'}</span>
+      <span className="tabular">{boot.day ? (live === 'baglaniyor' ? `${t('kabuk.baglaniyor')} · Z ${boot.day.zNo}` : t('cekmece.gunAcik', { no: boot.day.zNo })) : t('cekmece.gunKapali')}</span>
     </span>
   );
   /**
@@ -254,7 +264,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
   const healthSep = <span aria-hidden="true" className="h-3.5 w-px bg-current opacity-25" />;
   const healthBody = lost ? (
-    <span>Bağlantı koptu</span>
+    <span>{t('kabuk.koptu')}</span>
   ) : (
     <>
       <span className={cn('tabular text-sm font-semibold', healthCalm && 'text-ink')}>{fmtTime(now)}</span>
@@ -264,7 +274,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
   const healthPill =
     canKasa && !REMOTE ? (
-      <NavLink to="/kasa" title={boot.day ? `Kasa ve gün sonu · ${liveLabel}` : `Gün kapalı; kasada açılır · ${liveLabel}`} aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}; kasa ve gün sonu`} className={cn(healthCls, 'transition-[color,background-color,filter] duration-150', healthCalm ? 'hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] hover:text-ink' : 'hover:brightness-95')}>
+      <NavLink to="/kasa" title={kasaTitle} aria-label={kasaAria} className={cn(healthCls, 'transition-[color,background-color,filter] duration-150', healthCalm ? 'hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] hover:text-ink' : 'hover:brightness-95')}>
         {healthDot}
         {healthBody}
       </NavLink>
@@ -288,8 +298,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     );
   const tabPill = (_on: boolean) => 'grid h-7 place-items-center';
   // Menünün başlığı kişi: adı ve rolü (tek şubeli kasada işletmenin adı bilgi taşımaz)
-  const roleLabel = ROLE_LABELS[me.role];
-  const menuSubtitle = REMOTE ? 'Yalnız görüntüleme' : (roleLabel !== me.name ? roleLabel : undefined);
+  const rolAnahtari = `rol.${me.role}`;
+  const roleLabel = cevirisiVar(dil, rolAnahtari) ? cevir(dil, rolAnahtari) : ROLE_LABELS[me.role];
+  const menuSubtitle = REMOTE ? t('cekmece.yalnizGoruntuleme') : (roleLabel !== me.name ? roleLabel : undefined);
   // Uzaktan giriş ekranı parola sormadan giriyorsa (demo ya da parolasız görünüm) çıkış aynı oturumu yeniden açar: satır yok
   const remoteSignOut = useRemoteSignOut();
 
@@ -304,7 +315,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
       key={n.to}
       to={n.to}
       onClick={closeTools}
-      aria-label={navAriaLabel(n)}
+      aria-label={navAriaLabel(n, dil)}
       aria-current={on(n.to, isAt(n.to)) ? 'page' : undefined}
       style={{ animationDelay: `${120 + i * 35}ms` }}
       className={cn(drawerRow, on(n.to, isAt(n.to)) && 'text-[var(--band-accent)]')}
@@ -321,7 +332,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
         key={n.to}
         to={n.to}
         onClick={closeTools}
-        aria-label={navAriaLabel(n)}
+        aria-label={navAriaLabel(n, dil)}
         aria-current={here ? 'page' : undefined}
         className={cn(
           'flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-[1.125rem] px-1 text-center text-[13px] font-medium leading-4 transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100',
@@ -338,31 +349,41 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const themeRow = (
     // Tema: üç seçenek (Cihaz bir dokunuşta kaybolmasın); bar ekranında bu cihazın bar tercihi
     <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={{ animationDelay: `${120 + items.length * 35}ms` }}>
-      <DrawerLabel hint={onBar ? 'Bu cihazda saklanır' : undefined}>{onBar ? 'Bar teması' : 'Tema'}</DrawerLabel>
+      <DrawerLabel hint={onBar ? t('cekmece.cihazdaSaklanir') : undefined}>{onBar ? t('cekmece.barTema') : t('cekmece.tema')}</DrawerLabel>
       {/* Çekmece uygulamanın yüzeyinde (.lp-drawer): segment kartın içindeki gibi, ayrı renk ezmesi yok */}
       <span>
         {onBar ? (
           <Segmented<KdsTheme>
-            label="Bar ekranı teması"
+            label={t('cekmece.barTemaEtiket')}
             value={barDark ? 'koyu' : 'acik'}
             onChange={setBarTheme}
             options={[
-              { value: 'acik', label: 'Açık' },
-              { value: 'koyu', label: 'Koyu' },
+              { value: 'acik', label: t('cekmece.temaAcik') },
+              { value: 'koyu', label: t('cekmece.temaKoyu') },
             ]}
           />
         ) : (
           <Segmented<typeof theme>
-            label="Tema"
+            label={t('cekmece.tema')}
             value={theme}
             onChange={setTheme}
             options={[
-              { value: 'acik', label: 'Açık' },
-              { value: 'koyu', label: 'Koyu' },
-              { value: 'sistem', label: 'Cihaz' },
+              { value: 'acik', label: t('cekmece.temaAcik') },
+              { value: 'koyu', label: t('cekmece.temaKoyu') },
+              { value: 'sistem', label: t('cekmece.temaCihaz') },
             ]}
           />
         )}
+      </span>
+    </div>
+  );
+
+  const dilRow = (
+    // Dil: Türkçe ya da İngilizce (bu cihazda saklanır, anında uygulanır); tema satırının kalıbında
+    <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={{ animationDelay: `${155 + items.length * 35}ms` }}>
+      <DrawerLabel hint={t('dil.ipucu')}>{t('dil.etiket')}</DrawerLabel>
+      <span>
+        <DilSecimi />
       </span>
     </div>
   );
@@ -386,26 +407,26 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
           </div>
           {!REMOTE && <InternetBadge compact />}
-          <IconButton label="Ara ya da git" size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
+          <IconButton label={t('kabuk.ara')} size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
             <Search className="size-5" />
           </IconButton>
-          <button type="button" onClick={() => setMenuOpen(true)} aria-label={`${me.name} menüsü`} className="grid size-11 shrink-0 place-items-center rounded-full">
+          <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className="grid size-11 shrink-0 place-items-center rounded-full">
             {avatar('lg')}
           </button>
         </header>
       )}
       <div className="flex min-h-0 flex-1 md:gap-[var(--shell-gap)] md:p-[var(--shell-gap)] md:pb-[max(var(--shell-gap),env(safe-area-inset-bottom))]">
         {/* Tablet ve bilgisayar: marka rayı (panonun menüsü). Ekranlar ikon ve kısa adla; dipte Araçlar ve Kilitle */}
-        <nav aria-label="Ekranlar" className="lp-rail">
+        <nav aria-label={t('nav.ekranlar')} className="lp-rail">
           {/* Marka karosu rayın başında (her ekranda aynı yerde; ana ekrana götürür) */}
-          <NavLink to="/" title={REMOTE ? 'AsilPOS Uzaktan' : "L'Affogato · AsilPOS"} aria-label="Ana ekran" className="lp-rail-brand">
+          <NavLink to="/" title={REMOTE ? 'AsilPOS Uzaktan' : "L'Affogato · AsilPOS"} aria-label={t('nav.anaEkran')} className="lp-rail-brand">
             {REMOTE ? <AsilPosKaro size="md" /> : <LafTile size="md" />}
           </NavLink>
           <div className="lp-rail-list">
             {items.map((n) => (
               // Seçili görünüm data-on'da: menüde olmayan ekranın yeri de (adisyonun geldiği ekran, Eğitim cihazında Kasa)
               // etkin görünür; aria-current'ı NavLink yalnız adresin ekranına verir
-              <NavLink key={n.to} to={n.to} title={n.title} aria-label={navAriaLabel(n)} data-on={on(n.to, isAt(n.to)) || undefined} className="lp-rail-item">
+              <NavLink key={n.to} to={n.to} title={n.title} aria-label={navAriaLabel(n, dil)} data-on={on(n.to, isAt(n.to)) || undefined} className="lp-rail-item">
                 <span aria-hidden="true" className="lp-rail-icon">
                   <n.icon />
                 </span>
@@ -430,22 +451,22 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                   {canKasa && !REMOTE ? (
                     <NavLink
                       to="/kasa"
-                      title={boot.day ? `Kasa ve gün sonu · ${liveLabel}` : `Gün kapalı; kasada açılır · ${liveLabel}`}
-                      aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}; kasa ve gün sonu`}
+                      title={kasaTitle}
+                      aria-label={kasaAria}
                       className="lp-rail-item min-h-11 min-w-0 flex-1 flex-row gap-1.5 px-1"
                     >
                       {healthDot}
-                      <span className="tabular min-w-0 truncate text-xs">{live === 'kopuk' ? 'Koptu' : boot.day ? fmtTime(now) : 'Kapalı'}</span>
+                      <span className="tabular min-w-0 truncate text-xs">{live === 'kopuk' ? t('kabuk.koptuKisa') : boot.day ? fmtTime(now) : t('kabuk.kapaliKisa')}</span>
                     </NavLink>
                   ) : (
                     <span role="status" title={liveLabel} className="lp-rail-item min-h-11 min-w-0 flex-1 cursor-default flex-row gap-1.5 px-1">
                       {healthDot}
-                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? 'Uzaktan' : live === 'kopuk' ? 'Koptu' : fmtTime(now)}</span>
+                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? 'Uzaktan' : live === 'kopuk' ? t('kabuk.koptuKisa') : fmtTime(now)}</span>
                       <span className="sr-only">, {liveLabel}</span>
                     </span>
                   )}
                   {!REMOTE && (
-                    <button type="button" onClick={() => setPalette(true)} title="Ara ya da git (Ctrl K)" aria-label="Ara ya da git" className="lp-rail-item hidden h-9 min-h-0 w-full shrink-0 p-0 [@media(min-width:64rem)_and_(min-height:860px)_and_(pointer:fine)]:flex">
+                    <button type="button" onClick={() => setPalette(true)} title={`${t('kabuk.ara')} (Ctrl K)`} aria-label={t('kabuk.ara')} className="lp-rail-item hidden h-9 min-h-0 w-full shrink-0 p-0 [@media(min-width:64rem)_and_(min-height:860px)_and_(pointer:fine)]:flex">
                       <Search aria-hidden="true" className="size-[18px]" />
                     </button>
                   )}
@@ -456,22 +477,22 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
              * Yenile: kasa programının penceresinde tarayıcının yenile düğmesi yok (sahibin isteği, 28 Kas 2026). Sayfa
              * yeniden yüklenir; gönderilmemiş kalemler cihazda durur (src/lib/cart.ts), kaydedilmemiş ayar varsa tarayıcı sorar
              */}
-            <button type="button" onClick={reload} title="Ekranı yenile: sayfa yeniden yüklenir, gönderilmemiş kalemler kaybolmaz" aria-label="Ekranı yenile" className="lp-rail-item">
+            <button type="button" onClick={reload} title={t('ray.yenileIpucu')} aria-label={t('cekmece.yenile')} className="lp-rail-item">
               <span aria-hidden="true" className="lp-rail-icon">
                 <RotateCw />
               </span>
-              <span className="lp-rail-label">Yenile</span>
+              <span className="lp-rail-label">{t('ray.yenile')}</span>
             </button>
             {/* Üst çubuk yokken kimin oturumda olduğu burada: kişinin avatarı ve adı (menüsünü açar); varken Araçlar */}
             {hasTabs ? (
-              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} title="Araçlar: tema, tam ekran, kilit" className="lp-rail-item">
+              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} title={t('ray.araclarIpucu')} className="lp-rail-item">
                 <span aria-hidden="true" className="lp-rail-icon">
                   <SlidersHorizontal />
                 </span>
-                <span className="lp-rail-label">Araçlar</span>
+                <span className="lp-rail-label">{t('ray.araclar')}</span>
               </button>
             ) : (
-              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} aria-label={`${me.name} menüsü · Araçlar`} title={`${me.name} · ${roleLabel} · Araçlar`} className="lp-rail-item">
+              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} aria-label={`${t('cekmece.menusu', { ad: me.name })} · ${t('ray.araclar')}`} title={`${me.name} · ${roleLabel} · ${t('ray.araclar')}`} className="lp-rail-item">
                 <span className="lp-rail-icon lp-rail-avatar">{avatar('xs', true)}</span>
                 <span aria-hidden="true" className="lp-rail-label max-w-full truncate">
                   {me.name.split(' ')[0]}
@@ -479,19 +500,19 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               </button>
             )}
             {!REMOTE && (
-              <button type="button" onClick={lock} title={DEMO ? 'Oturum kapanır; başka bir rolle devam edilir' : 'Oturum kapanır; sıradaki kişi PIN’iyle girer'} className="lp-rail-item">
+              <button type="button" onClick={lock} title={DEMO ? t('cekmece.kilitleIpucuDemo') : t('cekmece.kilitleIpucu')} className="lp-rail-item">
                 <span aria-hidden="true" className="lp-rail-icon">
                   <LogOut />
                 </span>
-                <span className="lp-rail-label">Kilitle</span>
+                <span className="lp-rail-label">{t('ray.kilitle')}</span>
               </button>
             )}
             {remoteSignOut && (
-              <button type="button" onClick={lock} title="Bu tarayıcıdaki uzaktan oturum kapanır" className="lp-rail-item">
+              <button type="button" onClick={lock} title={t('cekmece.cikisIpucu')} className="lp-rail-item">
                 <span aria-hidden="true" className="lp-rail-icon">
                   <LogOut />
                 </span>
-                <span className="lp-rail-label">Çıkış</span>
+                <span className="lp-rail-label">{t('ray.cikis')}</span>
               </button>
             )}
           </div>
@@ -526,13 +547,13 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               <button
                 type="button"
                 onClick={() => setPalette(true)}
-                aria-label="Ara ya da git"
-                title="Ara ya da git (Ctrl K)"
+                aria-label={t('kabuk.ara')}
+                title={`${t('kabuk.ara')} (Ctrl K)`}
                 className={cn(TOP_BTN, 'lp-top-pill inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 transition-colors duration-150 xl:min-w-36 xl:justify-start xl:pl-3.5 xl:pr-2')}
               >
                 <Search aria-hidden="true" className="size-[18px] text-ink-2" />
                 <span aria-hidden="true" className="hidden flex-1 text-left text-[13px] font-medium text-muted xl:inline">
-                  Ara
+                  {t('kabuk.araKisa')}
                 </span>
                 <kbd aria-hidden="true" className="hidden h-6 items-center rounded-md border border-line bg-surface px-1.5 font-sans text-[11px] font-medium text-muted xl:pointer-fine:inline-flex">
                   Ctrl K
@@ -546,7 +567,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                 type="button"
                 onClick={() => setMenuOpen(true)}
                 aria-expanded={toolsOpen}
-                aria-label={`${me.name} menüsü · Araçlar`}
+                aria-label={`${t('cekmece.menusu', { ad: me.name })} · ${t('ray.araclar')}`}
                 title={`${me.name} · ${roleLabel}`}
                 className={cn(TOP_BTN, 'lp-top-pill inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2.5 rounded-full p-1 transition-colors duration-150 xl:justify-start xl:rounded-[var(--r-segment)] xl:pr-2.5')}
               >
@@ -656,11 +677,11 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
        */}
       {showTabs && (
         <nav
-          aria-label="Ekranlar"
+          aria-label={t('nav.ekranlar')}
           className="mx-2.5 mb-[max(0.5rem,env(safe-area-inset-bottom))] mt-1.5 flex shrink-0 gap-0.5 rounded-[1.5rem] border border-line bg-surface p-1 shadow-[0_12px_32px_-16px_rgb(13_16_18/0.4)] md:hidden dark:shadow-none"
         >
           {tabs.map((n) => (
-            <NavLink key={n.to} to={n.to} aria-label={navAriaLabel(n)} className={({ isActive }) => tab(on(n.to, isActive))}>
+            <NavLink key={n.to} to={n.to} aria-label={navAriaLabel(n, dil)} className={({ isActive }) => tab(on(n.to, isActive))}>
               {({ isActive }) => (
                 <>
                   <span className={tabPill(on(n.to, isActive))}>
@@ -676,11 +697,11 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               <span className={tabPill(moreActive)}>
                 <MoreHorizontal className={cn('size-[22px]', moreActive && 'stroke-[2.25]')} />
               </span>
-              Daha
+              {t('nav.daha')}
             </button>
           )}
           {meTab && (
-            <button type="button" onClick={() => setMenuOpen(true)} aria-label={`${me.name} menüsü`} className={tab(false)}>
+            <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className={tab(false)}>
               <span className={tabPill(false)}>{avatar('xs')}</span>
               <span className="max-w-full truncate px-1">{me.name}</span>
             </button>
@@ -702,52 +723,53 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </span>
           </span>
         }
-        foot={`L’Affogato · AsilPOS · ${dayText}${boot.day ? ' açık' : ''} · ${fmtTime(now)}`}
+        foot={`L’Affogato · AsilPOS · ${boot.day ? t('cekmece.gunAcik', { no: boot.day.zNo }) : t('cekmece.gunKapali')} · ${fmtTime(now)}`}
       >
-        <DrawerGroup label="Ekranlar" className="max-md:hidden">
+        <DrawerGroup label={t('nav.ekranlar')} className="max-md:hidden">
           {drawerRows}
         </DrawerGroup>
-        <section aria-label="Ekranlar" className="mt-4 md:hidden">
-          <h2 className="mb-2 font-sans text-xs font-medium tracking-normal text-[var(--band-muted)]">Ekranlar</h2>
+        <section aria-label={t('nav.ekranlar')} className="mt-4 md:hidden">
+          <h2 className="mb-2 font-sans text-xs font-medium tracking-normal text-[var(--band-muted)]">{t('nav.ekranlar')}</h2>
           <div className="grid grid-cols-3 gap-2">{drawerTiles}</div>
         </section>
-        <DrawerGroup label="Bu cihaz ve oturum">
+        <DrawerGroup label={t('cekmece.cihazOturum')}>
           {REMOTE && (
             // Uzaktan görünüm salt okunur; kasanın kendisi tarayıcı demosunda denenir (ayrı adres, ayrı veri)
             <a href="/demo/" className={drawerRow}>
-              <DrawerLabel hint="Gerçek AsilPOS tarayıcıda çalışır; PIN yok, veriler yalnız bu tarayıcıda">Kasa ekranını dene</DrawerLabel>
+              <DrawerLabel hint={t('cekmece.kasaDeneIpucu')}>{t('cekmece.kasaDene')}</DrawerLabel>
               <DrawerArrow />
             </a>
           )}
           {/* Kilit ve çıkış tek satır: ikisi de oturumu kapatıp giriş ekranına döner */}
           {!REMOTE && (
             <button type="button" onClick={lock} className={drawerRow}>
-              <DrawerLabel hint={DEMO ? 'Oturum kapanır; başka bir rolle devam edilir' : 'Oturum kapanır; sıradaki kişi PIN’iyle girer'}>Ekranı kilitle</DrawerLabel>
+              <DrawerLabel hint={DEMO ? t('cekmece.kilitleIpucuDemo') : t('cekmece.kilitleIpucu')}>{t('cekmece.kilitle')}</DrawerLabel>
               <Lock aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
             </button>
           )}
           {remoteSignOut && (
             <button type="button" onClick={lock} className={drawerRow}>
-              <DrawerLabel hint="Bu tarayıcıdaki uzaktan oturum kapanır">Çıkış yap</DrawerLabel>
+              <DrawerLabel hint={t('cekmece.cikisIpucu')}>{t('cekmece.cikis')}</DrawerLabel>
               <LogOut aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
             </button>
           )}
           {/* Telefonda ray yok: yenile burada */}
           <button type="button" onClick={reload} className={drawerRow}>
-            <DrawerLabel hint="Sayfa yeniden yüklenir; gönderilmemiş kalemler kaybolmaz">Ekranı yenile</DrawerLabel>
+            <DrawerLabel hint={t('cekmece.yenileIpucu')}>{t('cekmece.yenile')}</DrawerLabel>
             <RotateCw aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
           </button>
           {themeRow}
+          {!REMOTE && dilRow}
           {typeof document !== 'undefined' && document.fullscreenEnabled && (
             <button type="button" onClick={toggleFull} className={drawerRow}>
-              <DrawerLabel hint={full ? 'Tarayıcının sekme ve adres çubuğu geri gelir' : 'Tarayıcının sekme ve adres çubuğu gizlenir'}>{full ? 'Tam ekrandan çık' : 'Tam ekran'}</DrawerLabel>
+              <DrawerLabel hint={full ? t('cekmece.tamEkrandanCikIpucu') : t('cekmece.tamEkranIpucu')}>{full ? t('cekmece.tamEkrandanCik') : t('cekmece.tamEkran')}</DrawerLabel>
               {full ? <Shrink aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" /> : <Expand aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />}
             </button>
           )}
           {/* Tablet ve telefonda ana ekrana ekleme (src/lib/pwa.ts); kasa bilgisayarında AsilPOS zaten kurulu program */}
           {installOffer && !DEMO && (
             <button type="button" onClick={addToHome} className={drawerRow}>
-              <DrawerLabel hint={installOffer.hint}>Ana ekrana ekle</DrawerLabel>
+              <DrawerLabel hint={installOffer.way ? t(`cekmece.kur.${installOffer.way}` as const) : installOffer.hint}>{t('cekmece.anaEkranaEkle')}</DrawerLabel>
               <SquarePlus aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
             </button>
           )}
@@ -755,9 +777,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
         {!REMOTE && <AlertSoundGroup {...alertPerms(can)} site={!!boot.integrations.laffogatoUrl} delay={160 + items.length * 35} />}
         {/* Yardım en sonda: sık sorulan sorular, kişinin yetkisine göre (src/lib/faq.ts); uzaktan görünümde yok */}
         {!REMOTE && (
-          <DrawerGroup label="Yardım">
+          <DrawerGroup label={t('cekmece.yardim')}>
             <NavLink to="/yardim" onClick={closeTools} aria-current={isAt('/yardim') ? 'page' : undefined} className={cn(drawerRow, isAt('/yardim') && 'text-[var(--band-accent)]')}>
-              <DrawerLabel hint="Gün sonu, iade, yazıcı, PIN… yanıtlar ekrandaki adlarla">Sık sorulan sorular</DrawerLabel>
+              <DrawerLabel hint={t('cekmece.sssIpucu')}>{t('cekmece.sss')}</DrawerLabel>
               <DrawerArrow />
             </NavLink>
           </DrawerGroup>

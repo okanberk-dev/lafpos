@@ -406,7 +406,8 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
   it('marka rayı (pano, operatör 20 Kas 2026: "menüsüne kadar 1:1"): ikon üstte kısa ad altta, seçili ekran zeminsiz, turuncu ikon (29 Kas 2026)', () => {
     const shell = src('components/AppShell.tsx');
     // Ray temanın kendi belirteçleriyle çizilir: açıkta açık ray, gecede mürekkep panel (zorla gece yok)
-    expect(shell).toContain('<nav aria-label="Ekranlar" className="lp-rail">');
+    // Ad sözlükten (shared/dil: nav.ekranlar = "Ekranlar")
+    expect(shell).toContain('<nav aria-label={t(\'nav.ekranlar\')} className="lp-rail">');
     expect(shell).not.toContain('lp-rail dark');
     expect(shell).toMatch(/className="lp-rail-item">\s*<span aria-hidden="true" className="lp-rail-icon">\s*<n\.icon \/>/);
     expect(shell).toContain('<span className="lp-rail-label">{n.label}</span>');
