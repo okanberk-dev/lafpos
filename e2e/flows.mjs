@@ -471,6 +471,11 @@ export async function runFlows(ctx) {
           await page.getByRole('button', { name: 'Yerel ürün', exact: true }).click();
           const drawer = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
           await drawer.waitFor();
+          // KDV seçenekleri ve sırası Türkiye'de bugünkü gibi: %0, %10, %20; yeni üründe %10 seçili (KP-6a sabitler)
+          const kdv = drawer.getByRole('combobox', { name: 'KDV', exact: true });
+          const kdvSecenekleri = await kdv.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
+          assert(JSON.stringify(kdvSecenekleri) === JSON.stringify(['0=%0', '10=%10', '20=%20']), `KDV seçenekleri değişti: ${JSON.stringify(kdvSecenekleri)}`);
+          assert((await kdv.inputValue()) === '10', `yeni ürünün KDV'si %10 değil: ${await kdv.inputValue()}`);
           await drawer.getByRole('textbox', { name: /^Ad/ }).fill('E2E etkinlik');
           await drawer.getByRole('textbox', { name: /^Fiyat/ }).fill('150');
           await drawer.getByRole('button', { name: 'Yeni grup', exact: true }).click();
@@ -490,6 +495,7 @@ export async function runFlows(ctx) {
           const group = menu.optionGroups.find((g) => g.name === 'E2E bilet');
           const product = menu.products.find((p) => p.name === 'E2E etkinlik');
           assert(group && product, 'grup ya da ürün oluşmadı');
+          assert(product.kdvRate === 10, `yeni ürün %10 KDV ile kaydedilmedi: %${product.kdvRate}`);
           assert(JSON.stringify(product.optionGroupIds) === JSON.stringify([group.id]), `grup ürüne bağlanmadı: ${JSON.stringify(product.optionGroupIds)}`);
           assert(menu.optionItems.some((i) => i.groupId === group.id && i.price === 2000), 'seçeneğin ek fiyatı kaydedilmedi');
         }),
