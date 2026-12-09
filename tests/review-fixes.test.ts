@@ -386,9 +386,12 @@ describe('inceleme düzeltmeleri', () => {
     for (let i = 0; i < 5; i++) {
       expect((await h.call('', 'POST', '/auth/login', { pin: '9090' }, { 'x-forwarded-for': `10.0.0.${i}` })).status).toBe(401);
     }
-    const locked = await h.call<{ code: string }>('', 'POST', '/auth/login', { pin: PINS.kasa }, { 'x-forwarded-for': '10.0.0.99' });
+    const locked = await h.call<{ code: string; error: string; beklemeSn: number }>('', 'POST', '/auth/login', { pin: PINS.kasa }, { 'x-forwarded-for': '10.0.0.99' });
     expect(locked.status).toBe(429);
     expect(locked.json.code).toBe('rate_limited');
+    // Süre sayı olarak da gider: İngilizce arayüz iletiyi süresiyle yazar (src/lib/api.ts hataCevirisi); Türkçesi aynı
+    expect(locked.json.error).toMatch(/^Çok fazla hatalı PIN\. \d+ (saniye|dakika) sonra tekrar deneyin$/);
+    expect(locked.json.beklemeSn).toBeGreaterThan(0);
 
     resetFailures();
     for (let i = 0; i < 30; i++) recordFailure('giris', `192.168.1.${i}`);

@@ -189,6 +189,16 @@ Sahip gün içinde cihazdan geçmeyen satışı görür: satış ödemelerinden 
   ödenen sepet, `okc.late_paid`) kalanı kasadan alınan tutar yazarkasadan geçmeyen görünür, oysa fişi cihazda kesilmiştir.
   AsilPOS hangi kasa ödemesinin o fişe düştüğünü bilmez; alarm durumu ayrıca söyler.
 
+**Başka POS'tan çekildi (Aralık 2026):** kart cihaza gidecekken (otomatik gönderim açık, tam tutar ya da kalem) ödeme
+penceresinde ana düğmenin yanında "Başka POS’tan çekildi" düğmesi çıkar (`otherPosButton`, `shared/odeme-fisi.ts`). Bugünkü
+"Para yazarkasada alınmadı" onayını sorar; gövdede isteğe bağlı "Onay kodu" alanı var ve mali fişin yazarkasadan ayrıca
+kesileceğini söyler. Ödeme "Başka yoldan aldım" yoluyla cihazsız yazılır; istek gövdesine yalnız `cihazDisi: true` eklenir,
+kod `note`'a gider ("Başka POS · onay 123456", kod yoksa "Başka POS"). Sunucu kart (Z alanı `card`) ve yazarkasa kapalı
+değilken aynı işlemde `payment.off_device` denetim kaydı yazar (tutar, tür, onay kodu; bilgi düzeyi, patron panelinin
+uyarı listesine düşmez). Yeni izin yok (`odeme.al`), göç yok. Ödeme hiçbir cihaz fişinde olmadığından yukarıdaki "Kart"
+satırına zaten girer; X, Z, banka kıyası (`cardBasis`, §8.5) ve lafmaliyet gövdesi değişmez. Yazarkasası kapalı kasada ve
+cihaza gitmeyen ödemede düğme yoktur. Test: `tests/kart-elle.test.ts`.
+
 | Nerede | Ne görünür |
 |---|---|
 | Kasa › Ara rapor (X) ve Z ekranı | Ödeme türleri kartında "Yazarkasadan geçmeyen": Kart, Nakit ve tek cümle açıklama |

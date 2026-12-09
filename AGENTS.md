@@ -48,7 +48,9 @@ Bu repoda çalışan her ajan ve geliştirici için.
    kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),
    çekimler arası en az 5 dakika (docs/03-ENTEGRASYON.md §4.5).
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
-8. **Arayüz metinleri Türkçe ve doğal**; başlıklarda sonda nokta yok. Dokunmatik hedefler en az 44 px.
+8. **Arayüz metinleri Türkçe ve doğal**; İngilizcesi `shared/dil` sözlüğünden gelir (`t('ekran.ad')`), İngilizcede eksik
+   anahtar Türkçeye düşer. Yeni ekran metni sözlükle yazılır. Başlıklarda sonda nokta yok ve dokunmatik hedefler en az
+   44 px; ikisi de iki dilde geçerli.
 9. Şema değişince `npm run db:generate` ile göç üretilir ve commit'lenir; elle SQL yazılmaz. Düzenleme (PATCH)
    gövdesi `patchOf(şema)` ile doğrulanır, `.partial()` ile değil: Zod 4'te `.partial()` varsayılanları uygular,
    gönderilmeyen alan varsayılanla ezilir (`tests/review-fixes.test.ts` denetler).

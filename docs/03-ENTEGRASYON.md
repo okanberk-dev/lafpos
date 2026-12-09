@@ -2972,6 +2972,113 @@ aynı kalır.
   fiyatı satırı gerekir (sahibin kararı). (3) Fiyat farkı için girilen Marina şube fiyatı siteye de yazılır: sitedeki
   Marina online fiyatı da değişir. Marina'da istasyon, happy hour ve Ürün eşleme kuru çalıştırmanın notlarında.
 
+## 4i. Şube profili (KP-1, 8 Aralık 2026)
+
+Şubenin ülkesi, iş türü, para birimi, dili ve açık özellikleri Asil yönetim panelinde durur ve kasaya **şube profili**
+olarak gelir. Plan ve görevler: `docs/09-KENYA-PERAKENDE.md`. Bu bölüm sözleşmedir; kasa payı KP-4, panel payı KP-2 ve
+KP-3'tür (panelde `docs/ASILPOS.md` › Şube profili aynı alanları anlatır). **Yalnız sözleşme: bu bölüm yazıldığında kod
+değişmedi.**
+
+### Panelde şubenin alanları
+
+| Alan | Değerler | Varsayılan | Not |
+| --- | --- | --- | --- |
+| ülke | `TR`, `KE` | `TR` | İlk satıştan sonra değişmez |
+| para birimi | `TRY`, `KES` | `TRY` | Ülkeden gelir; ilk satıştan sonra değişmez |
+| iş türü | `kafe`, `perakende` | `kafe` | İlk satıştan sonra değişmez |
+| sektör | yok, `ev_yasam` (ileride `market`, `giyim`) | yok | Yalnız perakendede; liste kodda durur, yeni sektör göç istemez |
+| dil | `tr`, `en` | `tr` | Şubenin varsayılan dili; kasada cihaz düzeyinde değiştirilebilir |
+| sahiplik | `kendi`, `franchise` | `kendi` | Kasaya gitmez |
+| özellikler | plan §3.4'teki kimlikler | iş türünün varsayılan kümesi | Kafe şubelerinin bugünkü kayıtlı dizisi değişmez |
+
+### Kasaya giden nesne
+
+```
+"profil": {
+  "v": 1,
+  "ulke": "KE",                 // ISO 3166-1 alpha-2
+  "isTuru": "perakende",        // kafe | perakende
+  "sektor": "ev_yasam",         // yalnız perakendede; kafede alan yok
+  "paraBirimi": "KES",          // ISO 4217
+  "yerel": "en-KE",             // sayı ve tarih biçimi (BCP 47)
+  "kesir": 0,                   // fiyat ve toplam gösteriminde ondalık hane; saklanan tutar hep alt birim tam sayıdır
+  "dil": "en",                  // tr | en: arayüzün ve fişin varsayılan dili
+  "vergi": {
+    "varsayilan": "B",
+    "kodlar": [ { "kod": "B", "oran": 16 }, { "kod": "C", "oran": 0 }, { "kod": "A", "oran": 0, "muaf": true } ]
+  },
+  "ozellikler": ["barkod", "stok", "iade", "mobilpara", "haricikart"]
+}
+```
+
+- **Alan yoksa bugünkü kasa.** Panel profili yalnız şube varsayılanın dışındaysa gönderir (ülke `TR`, para birimi `TRY`,
+  iş türü `kafe`, dil `tr` olan şubede alan hiç yoktur): Tuzla'nın ve Marina'nın yanıtı bayt bayt aynı kalır.
+- **Varsayılana dönüş açıkça gelir.** Profili panelde bir kez düzenlenmiş şube (şubede "profil değişti" damgası; şube
+  açılırken yazılmaz) varsayılana dönerse panel varsayılan profili açıkça gönderir (`ulke: "TR"`, `isTuru: "kafe"`,
+  `paraBirimi: "TRY"`, `dil: "tr"`; sektör ve vergi yok). Yoksa kasa "alan yok = değişiklik yok" kuralıyla eski profilde
+  kalırdı (ör. dili İngilizce yapılıp yeniden Türkçe'ye alınan şube). Hiç düzenlenmemiş varsayılan şubede alan yoktur. Kasa
+  açıkça gelen varsayılan profili alanı hiç gelmeyen kasanın profiline indirger: kayıt boşalır, açılış verisinde alan kalmaz;
+  varsayılan profilde `ozellikler` kasada saklanmaz (kafe özellikleri bugünkü `ozellikler` nesnesiyle gelir).
+- **Taşıyan üç yanıt** (yeni istek yok, kural 6): kurulum kodunun yanıtı ve Yönetim konsolu hesabıyla bağlama (§4b, §4d;
+  üst düzeyde, `site` ve `kip`'in yanında) ve 10 dakikalık bağlantı sorusu (`GET /api/panel/pos/baglanti`; `ozellikler`
+  ve `kimlik`'in yanında). Yalnız ekleme: eski kasa alanı yok sayar, eski panel göndermez.
+- **`vergi`** bugün yalnız `KE` için dolar; `TR`'de alan yoktur ve kasanın bugünkü KDV listeleri geçerlidir. Varsayılan
+  kod, mağazanın mali müşaviri KDV kaydını ve oranı teyit edince panelde yazılır. Kod kaleme satış anında dondurulur
+  (kural 2'nin eşi; kasa payı KP-6).
+- **`ozellikler`** şubede açık özellik kimlikleridir (plan §3.4). Kasa bilmediği kimliği yok sayar; bir özelliğin
+  davranışı kendi göreviyle gelir. Bugün `baglanti` yanıtındaki `ozellikler: { garson }` nesnesi aynen kalır: bu dizi onun
+  yerine geçmez, profilin içindedir.
+- **`vergiBildirimi`** (eTIMS) bugün gönderilmez; eTIMS dalgasında eklenir.
+- **`kimlik`:** ülkesi `TR` olmayan ya da iş türü `perakende` olan şube panelde işletme adı ve fiş başlığı girilmeden
+  açılamaz; `kimlik` bu şubelerde kurulum ve bağlama yanıtında da gelir (bugün yalnız bağlantı sorusunda; yoksa yeni
+  kasa L'Affogato başlıklı fiş basar).
+
+### Kasada
+
+- **Okuma:** `profil` nesne değilse, `ulke`, `isTuru`, `paraBirimi`, `dil` tanınmayan bir değer taşıyorsa ya da `vergi`
+  bölümü gelmiş ama bozuksa profil bütünüyle uygulanmaz, eldeki korunur ve denetime uyarı düşer (`profil.gecersiz`; aynı
+  uyarı her soruda yinelenmez). `v` bilinenden büyükse bilinen alanlar okunur. Bozuk `yerel` ya da `kesir` ülkenin ve para
+  biriminin olağan değerine döner.
+- **Alanın yokluğu "değişiklik yok" demektir:** profil bir kez uygulandıktan sonra alan gelmese de düşmez (bağlantı
+  kaldırılınca KES kasası TRY'ye dönmez). Tek istisna henüz uygulanmamış **bekleyen** profildir: geçerli bir yanıtta alan
+  yoksa varsayılan dışı bekleyen düşer (panelde aynı gün geri alınan değişiklik gece uygulanmasın).
+- **Şube değişirse** (kurulum ya da bağlama kasayı başka şubeye geçirdi) ve yanıtta profil yoksa yeni şubenin profili
+  varsayılan sayılır: yanlış şubenin koduyla kurulup düzeltilen kasa eski şubenin profilinde kalmaz. Kilit kuralı burada
+  da geçerlidir.
+- **Saklama:** `sync_state` `panel.profil` (`uygulanan`, `bekleyen`, `at`).
+- **Uygulama gün kapalıyken.** Gün açıkken gelen profil `bekleyen` olur, gün kapanınca uygulanır (§4c'deki bekleyen
+  bağlantı düzeni). İlk kurulumda (gün hiç açılmamışken) hemen uygulanır.
+- **Kilit.** Kasada gerçek kullanımda açılmış bir adisyon ya da kapanmış gerçek bir gün varken `ulke`, `paraBirimi` ve
+  `isTuru` değişikliği reddedilir: o profilin **tamamı** uygulanmaz (başka ülkenin vergi listesi ve dili kilitli kasaya
+  girmesin), eldeki korunur, denetime uyarı düşer (`profil.kilitli`, uyarı önemiyle: yöneticinin uyarılarında görünür).
+  Eğitim günü sayılmaz. Kilitli alanları aynı kalan profilde `dil`, `vergi` ve `ozellikler` serbestçe değişir.
+- **Uygulanınca** denetime `profil.uygulandi` yazılır ve ayarların değiştiği yayılır; değer değişmiyorsa olay yoktur.
+- **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
+- **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
+  yazılmaz).
+- **Profil seviyesi** (KP-4'ün ikinci parçası): profili varsayılan olmayan kasa, profilini uygulayamayan derlemeye
+  dönmez ve onu kurmaz (§4f "Menü kipini bilmeyen sürüme inilmez"in eşi; derlemenin seviyesi `surum.json`'da). Para,
+  vergi, bildirim ve stok davranışını profile bağlayan her PR seviyeyi artırır. Profilsiz kasada bu denetim hiçbir şeyi
+  engellemez.
+
+### Sonraki görevlerin bu sözleşmeye ekleyecekleri
+
+Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gönderilmez.
+
+| Nerede | Alan | Görev | Kural |
+| --- | --- | --- | --- |
+| Gün yükü (§4) | `currency` | KP-8 | Yoksa `TRY`. Panel, para birimi şubeninkiyle uyuşmayan günü kabul etmez (409 `currency_mismatch`); o para birimini göstermeye hazır değilse ya da tanımıyorsa 503 `currency_not_ready` döner. İkisinde de hiçbir şey yazılmaz ve gün kasada bekler, kalıcı ret sayılmaz. Kasa alanı yalnız profilin para birimi `TRY` değilken gönderir; tutarlar ana birimdedir (KES'te tam şilin; KDV dökümünde vergi = oranın neti − yuvarlanmış matrah) |
+| Gün yükü, ödeme | `kind: "mobil"` | KP-8 | Yeni Z alanı açılmaz: M-Pesa `zField: "other"` ile gider |
+| Gün yükü | `oncekiGunIadeleri` | KP-17 | Önceki günün iadesi bugünün satırına ve ödeme alanına eksi yazılmaz; ayrı bloktur |
+| Gün yükü, satır | `perakendeId`, `barcode` | KP-20b | Perakende satırı `saleItemId` göndermez: kafe ürünlerinin kimlik alanını paylaşmaz |
+| Gün yükü, satış | `kanal` | KP-15 | `magaza`, `telefon`, `site`, `pazaryeri`; yoksa `magaza` |
+| Menü kalemi (§4e) | `barcode`, `sku`, `grup`, `nitelikler` (ad ve değer listesi), `birim`, `taxCode`, `listPriceMinor` | KP-22 | Eski kasa yok sayar. Menü kipi seviyesi artmaz |
+| Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
+
+Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
+birimi), KP-6 (§6 vergi kodlu döküm), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki depoda aynı PR serisinde
+güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).
