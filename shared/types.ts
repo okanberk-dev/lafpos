@@ -8,6 +8,7 @@ import type { TableCallDTO } from './site-alerts';
 import type { HistoryBoot } from './gecmis';
 import type { SubeProfili } from './profil';
 import type { ParaProfili } from './money';
+import type { UrunNiteligi } from './urun-alanlari';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -131,6 +132,18 @@ export interface ProductDTO {
    */
   extRemovedAt?: number | null;
   posName: string | null;
+  // ── Mağaza ürün alanları (KP-13; shared/urun-alanlari.ts). İsteğe bağlı: alan boşsa kayıtta HİÇ yoktur (null değil), kafe
+  // kasasının yanıtı bayt bayt aynı kalır. Yalnız mağaza kasasında yazılır ──
+  /** Stok kodu (SKU); mağaza kasasında ürünler arasında tekil */
+  sku?: string;
+  /** Grup kodu: aynı grup kodunu taşıyan ürünler birbirinin çeşididir (renk, ebat) */
+  groupCode?: string;
+  /** Nitelikler (ad ve değer; en çok 8 çift) */
+  attributes?: UrunNiteligi[];
+  /** Satış birimi kodu (`SATIS_BIRIMLERI`; bilinmeyen kod yeni sürümden kalmış olabilir) */
+  saleUnit?: string;
+  /** Liste fiyatı (üstü çizili eski fiyat): alt birim, KDV dahil; satış fiyatından küçük değil */
+  listPrice?: number;
   /** Yalnız rapor.maliyet yetkisi olana dolu gelir */
   cost?: number | null;
   /** Bağlı seçenek grupları (sıralı) */

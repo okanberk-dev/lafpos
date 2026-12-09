@@ -18,6 +18,7 @@ import { externalMealPlanFor } from '../okc/yemek-harici';
 import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
+import { urunMagazaAlanlari } from '@shared/urun-alanlari';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
@@ -61,6 +62,8 @@ export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
       siteMenuId: p.siteMenuId,
       extRemovedAt: p.extRemovedAt ?? null,
       posName: p.posName,
+      // Mağaza ürün alanları (KP-13): yalnız dolu olanlar; kafede hiçbiri yazılmaz (yanıt aynı)
+      ...urunMagazaAlanlari(p),
       ...(withCost ? { cost: p.cost } : {}),
       optionGroupIds: byProduct.get(p.id) ?? [],
     }));

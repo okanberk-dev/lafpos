@@ -101,6 +101,35 @@ export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | nul
   return `${PROFIL_KAPILARI[kapi].ad} ${neden} kullanılmıyor`;
 }
 
+// ─── Mağazaya özel olanlar (ters kapı) ──────────────────────────────────────
+
+/**
+ * Yalnız belli iş türünde AÇIK olanlar (KP-13): kapıların tersi. Kapı varsayılan profilde hep açıktır (kafeye özel olan
+ * mağazada kapanır); ek varsayılan profilde hep KAPALIDIR (mağazaya özel olan kafede yoktur). Kapı tablosuna girmez:
+ * `PROFIL_KAPI_ANAHTARLARI`'nı tarayan yardımcılar ("profil kafe ekranlarını kapatıyor mu",
+ * server/sync/sitesiz-kurulum.ts) ekleri saymaz. Kapalı ekin ucu ya da alanı 403 `profil_kapali` alır
+ * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`)
+ */
+export const PROFIL_EKLERI = {
+  magazaUrun: {
+    ad: 'Mağaza ürün bilgileri',
+    isTurleri: ['perakende'],
+    kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
+  },
+} as const satisfies Record<string, { ad: string; isTurleri: readonly IsTuru[]; kapsam: string }>;
+
+export type ProfilEkAnahtari = keyof typeof PROFIL_EKLERI;
+export const PROFIL_EK_ANAHTARLARI = Object.keys(PROFIL_EKLERI) as ProfilEkAnahtari[];
+
+/** Ek açık mı: profil varsayılan değil ve iş türü ekin türlerinden biri. Profil yoksa ya da varsayılansa hiçbir ek açık değil */
+export function ekAcik(ek: ProfilEkAnahtari, p: SubeProfili | null | undefined): boolean {
+  if (etkisiz(p)) return false;
+  return (PROFIL_EKLERI[ek].isTurleri as readonly IsTuru[]).includes(p.isTuru);
+}
+
+/** Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır" */
+export const profilEkKapaliMetni = (ek: ProfilEkAnahtari): string => `${PROFIL_EKLERI[ek].ad} yalnız mağaza şubesinde kullanılır`;
+
 // ─── Ekranlar ───────────────────────────────────────────────────────────────
 
 /**
