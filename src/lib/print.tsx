@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { COMP_LABEL } from '@shared/comp';
-import { tlPlain } from '@shared/money';
+import { tlKesinPlain, tlPlain } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO, OrderDTO, PublicSettings } from '@shared/types';
@@ -272,13 +272,13 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   );
 }
 
-/** KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı) */
+/** KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı). Matrah ve KDV kuruş hassasiyetinde: tam şilinde de iki ondalık */
 const KdvRows = ({ rows }: { rows: { rate: number; base: number; kdv: number }[] }) =>
   rows.length ? (
     <div className="rc-block">
       <Row small l="KDV oranı / matrah" r="KDV" />
       {rows.map((k) => (
-        <Row key={k.rate} small l={`%${k.rate} / ${tlPlain(k.base)}`} r={tlPlain(k.kdv)} />
+        <Row key={k.rate} small l={`%${k.rate} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
       ))}
     </div>
   ) : null;

@@ -2,7 +2,7 @@ import { PaymentBar } from '@/pages/patron/TodayStats';
 import { Check, ClipboardCopy, Download, MessageCircle, Printer, Send } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { roundHalfUp, tl } from '@shared/money';
+import { roundHalfUp, tl, tlKesin } from '@shared/money';
 import { fmtDateLong, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
 import type { BusinessDayDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
@@ -230,7 +230,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             {summary.cariCollections > 0 && <Line l="Açık hesap tahsilatı (tüm ödeme türleri)" k={summary.cariCollections} />}
             {summary.kdv.length > 0 && <Group>KDV</Group>}
             {summary.kdv.map((k) => (
-              <Line key={k.rate} l={`%${k.rate} · matrah ${tl(k.base)}`} k={k.kdv} />
+              <Line key={k.rate} l={`%${k.rate} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
             ))}
           </ul>
         </Card>
@@ -297,9 +297,10 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
 const Group = ({ children }: { children: ReactNode }) => <li className="bg-surface-2 px-4 pb-1 pt-2.5 text-xs font-medium text-muted">{children}</li>;
 
 /** Döküm satırı: sıfır tutarlı satır soluk (yapı sabit kalır, göz dolu satırlara gider); `minus` düşülen tutar (yalnız sıfırdan büyükse eksi) */
-const Line = ({ l, k, minus }: { l: string; k: number; minus?: boolean }) => (
+/** `kesin`: KDV matrahı ve vergisi, tam şilinde de iki ondalık (tlKesin; Türk lirasında tl ile aynı) */
+const Line = ({ l, k, minus, kesin }: { l: string; k: number; minus?: boolean; kesin?: boolean }) => (
   <li className={cn('flex justify-between gap-3 px-4 py-2', k === 0 && 'text-muted')}>
     <span className={cn('min-w-0', k !== 0 && 'text-ink-2')}>{l}</span>
-    <span className="tabular whitespace-nowrap font-medium">{minus && k > 0 ? `−${tl(k)}` : tl(k)}</span>
+    <span className="tabular whitespace-nowrap font-medium">{minus && k > 0 ? `−${tl(k)}` : kesin ? tlKesin(k) : tl(k)}</span>
   </li>
 );
