@@ -145,10 +145,10 @@ describe('gövdenin parası (saf)', () => {
   });
 });
 
-describe('profil seviyesi 4 (gün sonu gövdesi profile bağlandı)', () => {
-  it('iki kopya eşit ve 4; varsayılan profilli kasanın güncellemesi engellenmez', async () => {
-    expect(PROFIL_SEVIYESI).toBe(4);
-    expect(readFileSync('scripts/kasa/windows/kurulum/guncelle.mjs', 'utf8')).toContain('export const PROFIL_SEVIYESI = 4;');
+describe('profil seviyesi (gün sonu gövdesi profile bağlandı: 4; vergi oranları profilden: 5, tests/vergi-oranlari.test.ts)', () => {
+  it('iki kopya eşit ve en az 4; varsayılan profilli kasanın güncellemesi engellenmez', async () => {
+    expect(PROFIL_SEVIYESI).toBeGreaterThanOrEqual(4);
+    expect(readFileSync('scripts/kasa/windows/kurulum/guncelle.mjs', 'utf8')).toContain(`export const PROFIL_SEVIYESI = ${PROFIL_SEVIYESI};`);
     expect(gerekenProfilSeviyesi(null)).toBe(0);
     expect(gerekenProfilSeviyesi(VARSAYILAN_PROFIL)).toBe(0);
     // Profilsiz kasa seviyesi 0 (eski) derlemeye de iner, Kenya kasası 3'e inmez

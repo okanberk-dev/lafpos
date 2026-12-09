@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru } from '@shared/kontrol';
 import { paraAyarla } from '@shared/money';
-import { profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
 import { etkinVarsayilanVergiOrani, etkinVergiOranlari, kdvOranHatasi, oranlarMetni, TR_KDV_ORANLARI, TR_VARSAYILAN_KDV, varsayilanVergiOrani, vergiAyarla, vergiOranlari } from '@shared/vergi';
 import { type Harness, startApp } from './harness';
@@ -65,6 +65,17 @@ describe('tek kaynak (saf)', () => {
     vergiAyarla(keProfili());
     vergiAyarla(null);
     expect(etkinVergiOranlari('urun')).toEqual([0, 10, 20]);
+  });
+});
+
+describe('profil seviyesi 5 (vergi oranları profile bağlandı)', () => {
+  it('iki kopya 5; Kenya kasası %16\'yı atlayan seviye 4 derlemeye inmez; profilsiz kasa engellenmez', () => {
+    expect(PROFIL_SEVIYESI).toBe(5);
+    expect(readFileSync(join(__dirname, '..', 'scripts/kasa/windows/kurulum/guncelle.mjs'), 'utf8')).toContain('export const PROFIL_SEVIYESI = 5;');
+    expect(profilEngeli(gerekenProfilSeviyesi(keProfili()), 4)).toBe(true);
+    expect(profilEngeli(gerekenProfilSeviyesi(keProfili()), 5)).toBe(false);
+    expect(profilEngeli(gerekenProfilSeviyesi(null), 4)).toBe(false);
+    expect(profilEngeli(gerekenProfilSeviyesi(VARSAYILAN_PROFIL), 0)).toBe(false);
   });
 });
 

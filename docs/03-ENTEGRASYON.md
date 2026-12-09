@@ -2302,7 +2302,7 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 | `rev` | tam sayı ≥ 0 | `products.ext_rev` |
 | `name` | 1–120 karakter | `name` |
 | `category` | `categories[]`'te olan anahtar | `categoryId`: `siteKey` varsa kasadaki site kategorisi, yoksa `extSource = 'panel'`, `extKey = key` kategori (yoksa açılır: ad ve sıra panelin, istasyon bar; sonra istasyon, renk ve görünürlük kasanın) |
-| `kdv` | 0, 1, 10 ya da 20 | `kdvRate` (satış anında kaleme dondurulur) |
+| `kdv` | şube profilinin oranlarından biri (aşağıda "KDV oranları"); Türkiye'de 0, 1, 10 ya da 20 | `kdvRate` (satış anında kaleme dondurulur) |
 | `priceMinor` | tam sayı, > 0 | `price` (kuruş, KDV dahil) |
 | `priceMinorL` | tam sayı, ≥ 0 | `priceL` (0 → boş, tek boy) |
 | `onMenu` | boolean (zorunlu) | `false`: `ext_removed_at` yazılır; `true`: boşaltılır |
@@ -2310,6 +2310,15 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 | `siteMenuId` | alan zorunlu: `null` ya da metin | iki kaynak kuralı (aşağıda) |
 | `service` | boolean (yoksa `false`) | `isService` |
 | `image` | https adresi ya da `null`; yalnız `imageBase` doluyken okunur (0.37.0) | `image`, sessiz (değişiklik listesine girmez) |
+
+**KDV oranları (KP-6a, 9 Aralık 2026).** Kabul edilen oranlar kasanın şube profilinden gelir (§4i; tek kaynak
+`shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
+Profilde vergi bölümü varsa (Kenya: B %16, C %0, A muaf) yalnız profilin oranları kabul edilir (16, 0); başka oranlı
+kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Kasa bu işte kalemin vergi
+kodunu saklamaz, yalnız oranı: %0'lı C ile muaf A kasada ayırt edilmez (kalemdeki `taxCode` KP-22, kasadaki vergi kodu
+sütunu KP-6b). Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
+komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
+vergi listesi KP-11). Profil seviyesi 5 (§4f).
 
 **Görsel (0.37.0, panel 0.61.0):** zarfın `imageBase`'i görsellerin kökü (panel bugün sitenin kökünü yazar:
 `https://laffogato.net/`). Kök https, sorgusuz ve `/` ile biten bir adres değilse (ya da `null`: eski panel) hiçbir kalemin
@@ -2662,9 +2671,11 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 4: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 5: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
-  profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"). **Para,
+  profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
+  oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
+  KP-6a, §4e "KDV oranları" ve §4i). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
