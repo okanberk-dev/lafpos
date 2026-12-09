@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { imzaMetni, KASA_URUNU_YALNIZ_SAHIP, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru, type UyeRolu } from '@shared/kontrol';
-import { tl } from '@shared/money';
+import { paraAyarla, tl } from '@shared/money';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
 
@@ -272,5 +272,31 @@ describe('Uzaktan: kasa ürünü düzenle ve kaldır', () => {
     const [imzasiz] = await uygula(sahte);
     expect(imzasiz!.durum).toBe('reddedildi');
     expect(await urun(id)).toMatchObject({ price: 5000, hidden: false, active: true });
+  });
+  it('Kenya şilini profilli kasada reddin denetim kaydı ve özeti şilinle: "₺" ve lira biçimi yok', async () => {
+    const id = await yerelUrun('Kikoy Throw', 526000);
+    paraAyarla({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 });
+    try {
+      // Uzaktan henüz Türk lirası varsayıp kuruşlu fiyat gönderir: kasa tam şilin ister, ürün değişmez
+      const [kurus] = await uygula(komut('urun.duzenle', { id, fiyat: 5260 }));
+      expect(kurus!.durum).toBe('reddedildi');
+      expect(kurus!.ozet).toBe('Ürün düzenle: Kikoy Throw (fiyat KES\u00a05,260 → 52.60)');
+      const red = (await kayitlar('uzaktan.red', kurus!.id)).at(-1)!.message;
+      expect(red).toMatch(/^Uzaktan \(sahip@laffogato\.test\) isteği reddedildi: Ürün düzenle: Kikoy Throw \(fiyat KES\u00a05,260 → 52\.60\)\. Neden: /);
+      expect(red).not.toMatch(/₺|\bTL\b|5\.260/);
+      expect(await urun(id)).toMatchObject({ price: 526000 });
+      // Ret yolundaki açılış özeti de (gün açıkken düzeltme kasada başka nedenle reddedilebilir)
+      const { komutOzeti } = await import('@shared/kontrol');
+      const { ozetParasi } = await import('../server/lib/para');
+      expect(komutOzeti('gun.acilis', { gun: 'g', eski: 500000, yeni: 600000, neden: 'Sayım' }, {}, ozetParasi())).toBe('Açılış nakdini düzelt: KES\u00a05,000 → 6,000 (Sayım)');
+      expect(komutOzeti('urun.ekle', { ad: 'Kikoy', fiyat: 526000, kategori: 'x', kdv: 16 } as never, {}, ozetParasi())).toBe('Ürün ekle: Kikoy (KES\u00a05,260)');
+    } finally {
+      paraAyarla(null);
+    }
+    // Türk lirasında bugünkü yazım (bulutun ve Türkiye kasasının özeti)
+    const { komutOzeti } = await import('@shared/kontrol');
+    const { ozetParasi } = await import('../server/lib/para');
+    expect(ozetParasi()).toBeUndefined();
+    expect(komutOzeti('gun.acilis', { gun: 'g', eski: 500000, yeni: 600050, neden: 'Sayım' })).toBe('Açılış nakdini düzelt: 5.000 → 6.000,5 ₺ (Sayım)');
   });
 });

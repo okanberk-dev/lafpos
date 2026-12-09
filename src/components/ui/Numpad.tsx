@@ -1,5 +1,6 @@
 import { ArrowUpRight, Delete } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { paraKesri } from '@shared/money';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
 import { isTopLayer, isTypingTarget } from '@/lib/focus';
@@ -31,8 +32,11 @@ interface NumpadProps {
 }
 
 /** Dokunmatik sayı tuş takımı. Tuşlar: 0-9, ",", "00", "back", "clear". */
-export function Numpad({ onKey, decimal, doubleZero, className, size = 'lg', confirm, keyboard, onEnter }: NumpadProps) {
+export function Numpad({ onKey, decimal: tutar, doubleZero: ciftSifir, className, size = 'lg', confirm, keyboard, onEnter }: NumpadProps) {
   const root = useRef<HTMLDivElement>(null);
+  // Kesirsiz para biriminde (tam şilin) tutar tuş takımında "," yok, yerinde "00"; Türk lirasında bugünkü gibi
+  const decimal = tutar && paraKesri() > 0;
+  const doubleZero = ciftSifir || (tutar && !decimal);
   const t = useT();
   const keys = confirm ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'] : ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimal ? ',' : doubleZero ? '00' : 'clear', '0', 'back'];
   useNumpadKeys({

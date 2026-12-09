@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { paraSimgesi } from '@shared/money';
 import { Badge, Card } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, NumberInput, Toggle } from '@/components/ui/Field';
@@ -62,9 +63,9 @@ export function NotifyCard() {
         <div className="grid gap-4">
           <Toggle checked={s.enabled} onChange={(v) => save.mutate({ enabled: v })} label="Bildirim gönder" disabled={!d?.ready} />
           <div className="grid gap-3 sm:grid-cols-2">
-            {tlField('İptal en az (₺)', 'voidMin')}
-            {tlField('İkram en az (₺)', 'compMin')}
-            {tlField('Kasa farkı en az (₺)', 'cashDiffMin')}
+            {tlField(`İptal en az (${paraSimgesi()})`, 'voidMin')}
+            {tlField(`İkram en az (${paraSimgesi()})`, 'compMin')}
+            {tlField(`Kasa farkı en az (${paraSimgesi()})`, 'cashDiffMin')}
             <Field label="İnternet kesintisi en az (dakika)">
               <NumberInput value={s.internetMin} min={1} max={1440} fallback={s.internetMin} disabled={!s.enabled} onCommit={(v) => save.mutate({ internetMin: Math.round(v) })} />
             </Field>

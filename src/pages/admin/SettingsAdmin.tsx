@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, HardDrive, Loader2, Lock, type LucideIcon, QrCode, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { parseTL, tlCompact } from '@shared/money';
+import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { nextZNo, zStartPlaceholder } from '@shared/z-no';
@@ -652,7 +652,7 @@ export default function SettingsAdmin() {
               </div>
             </Group>
             <Group title="Ödeme ve kilit">
-              <Field label="Hızlı nakit düğmeleri (₺, satır satır)">
+              <Field label={`Hızlı nakit düğmeleri (${paraSimgesi()}, satır satır)`}>
                 <LinesTextarea value={s.quickCash} format={formatQuickCash} parse={parseQuickCash} onChange={(quickCash) => set({ quickCash })} className={LIST_AREA} />
               </Field>
               {/* İkisinin açıklaması da alanın altında: etiketler tek satır kalır, alanlar her genişlikte aynı hizada */}
@@ -709,7 +709,7 @@ export default function SettingsAdmin() {
                 <Field label="İndirim uyarısı (%)" hint="bu oran ve üstü uyarı düşer">
                   <NumberInput commitOnChange value={s.alertDiscountPct} min={1} max={100} onCommit={(alertDiscountPct) => set({ alertDiscountPct })} />
                 </Field>
-                <Field label="Kasa farkı alarmı (₺)">
+                <Field label={`Kasa farkı alarmı (${paraSimgesi()})`}>
                   <TlInput value={s.alertCashDiffKurus} onCommit={(alertCashDiffKurus) => set({ alertCashDiffKurus })} />
                 </Field>
               </div>

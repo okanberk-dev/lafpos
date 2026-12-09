@@ -1,14 +1,14 @@
 import { Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { parseTL, tl, tlShort } from '@shared/money';
+import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
 import type { ZSummary } from '@shared/types';
 import { useBoot } from '@/lib/boot';
-import { countStarted, type CountResult, DENOMINATIONS, slipDiff, slipRows } from '@/lib/cashCount';
+import { countStarted, type CountResult, denominations, slipDiff, slipRows } from '@/lib/cashCount';
 import { fieldClass, Segmented } from '@/components/ui/Field';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 
-export { DENOMINATIONS, type CountResult };
+export { denominations, type CountResult };
 
 /** İşaretli tutar: "+₺50,00", "−₺150,00" (eksi işareti, kısa çizgi değil), "₺0,00"; fazla mı eksik mi ilk bakışta okunur */
 export const signedTL = (k: number) => (k > 0 ? `+${tl(k)}` : k < 0 ? `−${tl(-k)}` : tl(0));
@@ -154,21 +154,23 @@ export function CashCount({
 /** Bir banknotun adedi değişince adetler ve toplam: sayaç toplamı doldurur */
 export function withBanknote(banknotes: Record<string, number>, d: number, n: number): { banknotes: Record<string, number>; countedCash: number } {
   const next = { ...banknotes, [String(d)]: Math.max(0, n) };
-  return { banknotes: next, countedCash: DENOMINATIONS.reduce((a, x) => a + x * (next[String(x)] ?? 0), 0) };
+  return { banknotes: next, countedCash: denominations().reduce((a, x) => a + x * (next[String(x)] ?? 0), 0) };
 }
 
 /** Banknot ve madeni para satırları (adet adet sayım; yalnız banknot banknot sayım ayarı açıkken) */
 export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, number>; onSet: (d: number, n: number) => void }) {
+  // Kodla yazılan para biriminde ("KES 1,000") etiket sütunu geniş; tek harfli simgede bugünkü gibi
+  const labelWidth = paraSimgesi().length > 1 ? 'w-[5.25rem] whitespace-nowrap' : 'w-14';
   return (
     <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3">
-      {DENOMINATIONS.map((d) => {
+      {denominations().map((d) => {
         const n = banknotes[String(d)] ?? 0;
         // ₺ başta, uygulamanın her yerindeki gibi (₺200, ₺0,50)
         const label = tlShort(d);
         return (
           // Satır tek kutu (kuyu); etiket sütunu sabit, adet alanı kalanı alır: eksi, alan ve artı her satırda aynı yerde
           <div key={d} className="flex items-center gap-2 rounded-xl bg-surface-2 px-2 py-1.5">
-            <span className="tabular w-14 shrink-0 text-sm font-semibold">{label}</span>
+            <span className={`tabular ${labelWidth} shrink-0 text-sm font-semibold`}>{label}</span>
             <button type="button" aria-label={`${label} bir azalt`} className={STEP} disabled={!n} onClick={() => onSet(d, n - 1)}>
               <Minus className="size-3.5" />
             </button>

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { netMarginPct, parseTL, tl } from '@shared/money';
+import { netMarginPct, paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
@@ -691,7 +691,7 @@ function ProductDrawer({
     groupIds: product?.optionGroupIds ?? [],
   });
   const nameError = !f.name.trim() ? 'Ad gerekli' : null;
-  const priceError = synced ? null : !parseTL(f.price || '0') ? 'Fiyat gerekli (ör. 85 ya da 85,50)' : null;
+  const priceError = synced ? null : !parseTL(f.price || '0') ? (paraKesri() > 0 ? 'Fiyat gerekli (ör. 85 ya da 85,50)' : `Fiyat gerekli (ör. ${tlPlain(8500)})`) : null;
 
   const save = async () => {
     if (nameError || priceError) {
@@ -833,10 +833,10 @@ function ProductDrawer({
                   ))}
                 </Select>
               </Field>
-              <Field label="Fiyat (₺)" hint="M ya da tek boy" error={tried ? priceError : null}>
+              <Field label={`Fiyat (${paraSimgesi()})`} hint="M ya da tek boy" error={tried ? priceError : null}>
                 <Input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} inputMode="decimal" />
               </Field>
-              <Field label="L fiyatı (₺)" hint="boşsa tek boy">
+              <Field label={`L fiyatı (${paraSimgesi()})`} hint="boşsa tek boy">
                 <Input value={f.priceL} onChange={(e) => setF({ ...f, priceL: e.target.value })} inputMode="decimal" />
               </Field>
               {oranUyarisi(f.kdvRate, okc.data?.kisim) && (

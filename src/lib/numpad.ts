@@ -1,3 +1,5 @@
+import { paraAyraclari, paraKesri } from '@shared/money';
+
 /**
  * Tuş takımının saf kuralları (Numpad, useNumpadKeys, ödeme penceresi): tuşun metne uygulanması ve fiziksel klavye
  * tuşunun tuş takımı tuşuna çevrilmesi. DOM'a dokunmaz; testler doğrudan çağırır.
@@ -8,23 +10,29 @@
  * shared/money.ts parseTL'nin kuralıyla okunur: ardından tam üç hane gelirse binlik ayırıcıdır ve düşer ("2.000" →
  * "2000"), daha azında ondalıktır ve metinde kalır ("45.90" → parseTL 4590 kuruş). Metindeki "." bu yüzden hep
  * ondalık adayıdır; gösterim (groupTyped) onu virgül yazar.
+ *
+ * `decimal` tutar alanıdır: şube profilinin kesri 0 iken (tam şilin) "," ve "." hiç yazılmaz, kesir hanesi yoktur
+ * ("1,000" → "1000"; en-KE alışkanlığıyla yazılan binlik ayırıcı ondalık sanılıp tutarı küçültmez). Kesirli para
+ * biriminde ondalık hane sayısı kesir kadardır (Türk lirası 2, bugünkü gibi).
  */
 export function applyNumpadKey(value: string, key: string, opts: { decimal?: boolean; maxLength?: number } = {}): string {
   const max = opts.maxLength ?? 9;
+  const kesir = opts.decimal ? paraKesri() : 0;
+  const decimal = kesir > 0;
   if (key === 'back') return value.slice(0, -1);
   if (key === 'clear') return '';
   if (key === ',' || key === '.') {
-    if (!opts.decimal || value.includes(',') || value.includes('.')) return value;
+    if (!decimal || value.includes(',') || value.includes('.')) return value;
     // "0." ve ".5" binlik olamaz: doğrudan ondalık
     if (key === ',' || value === '' || value === '0') return (value || '0') + ',';
     return value + '.';
   }
   let next = value === '0' && key !== '00' ? key : value + key;
-  if (opts.decimal && next.includes(',')) {
+  if (decimal && next.includes(',')) {
     const [, frac] = next.split(',');
-    if (frac.length > 2) return value;
+    if (frac.length > kesir) return value;
   }
-  if (opts.decimal && next.includes('.')) {
+  if (decimal && next.includes('.')) {
     const [, frac] = next.split('.');
     if (frac.length > 3) return value;
     if (frac.length === 3) next = next.replace('.', '');
@@ -47,7 +55,8 @@ export type NumpadKeyAction = { type: 'key'; key: string } | { type: 'enter' } |
  * Fiziksel klavye tuşunun tuş takımındaki karşılığı. 0-9 → rakam; "," ve sayısal tuş takımının ondalık tuşu → ","
  * (`decimal`); ana sıradaki "." → "." (applyNumpadKey parseTL kuralıyla binlik ya da ondalık okur); Backspace → "back",
  * Delete → "clear" (NumLock kapalıyken sayısal tuş takımının Del'i de: kodu NumpadDecimal, tuşu Delete), Enter →
- * `enter`. Karşılığı olmayan tuş `null` (tarayıcıya bırakılır).
+ * `enter`. Karşılığı olmayan tuş `null` (tarayıcıya bırakılır). Şube profilinin kesri 0 iken (tam şilin) "," ve "."
+ * tutar alanında da karşılıksızdır.
  */
 export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean): NumpadKeyAction {
   if (/^\d$/.test(e.key)) return { type: 'key', key: e.key };
@@ -55,7 +64,7 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
   if (e.key === 'Delete') return { type: 'key', key: 'clear' };
   if (e.key === 'Enter') return { type: 'enter' };
   if (e.key === ',' || e.key === '.') {
-    if (!decimal) return null;
+    if (!decimal || paraKesri() === 0) return null;
     return { type: 'key', key: e.key === ',' || e.code === 'NumpadDecimal' ? ',' : '.' };
   }
   return null;
@@ -69,7 +78,9 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
  */
 export function groupTyped(text: string): string {
   if (!text) return '0';
+  // Ayraçlar şube profilinin yerelinden (Türk lirası "1.250,5"; en-KE "1,250")
+  const { ondalik, binlik } = paraAyraclari();
   const [int, frac] = text.replace('.', ',').split(',');
-  const grouped = (int || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return frac === undefined ? grouped : `${grouped},${frac}`;
+  const grouped = (int || '0').replace(/\B(?=(\d{3})+(?!\d))/g, binlik);
+  return frac === undefined ? grouped : `${grouped}${ondalik}${frac}`;
 }

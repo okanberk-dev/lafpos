@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Receipt, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { parseTL, tl } from '@shared/money';
+import { paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
 import { collectConfirmFor } from '@shared/odeme-onay';
 import { Button } from '@/components/ui/Button';
@@ -42,7 +42,8 @@ interface Detail {
 
 const LEDGER_LABEL = { borc: 'Borç', tahsilat: 'Tahsilat', duzeltme: 'Düzeltme' };
 const emptyForm = () => ({ name: '', phone: '', email: '', birthday: '', note: '', creditLimit: '' });
-const MONEY_HINT = 'Tutarı ör. 500 ya da 1.250,50 biçiminde yazın';
+/** Tutar alanının ipucu; tam ana birimli para biriminde (kesir 0) kuruşsuz örnekle */
+const moneyHint = () => (paraKesri() > 0 ? 'Tutarı ör. 500 ya da 1.250,50 biçiminde yazın' : `Tutarı ör. 500 ya da ${tlPlain(125000)} biçiminde yazın`);
 const birthdayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 /** Doğum günü yılsız: "14 Mayıs" */
 const fmtBirthday = (d: string) => (isCalendarDate(d) ? birthdayFmt.format(new Date(`${d}T12:00:00Z`)) : d);
@@ -108,7 +109,7 @@ export default function CustomersPage() {
     // Zorunlu alan eksikse ileti alanın altında (düğme sessizce soluk kalmaz); yazılamayan sınır "sınırsız" sayılmaz
     const limitBad = !!form.creditLimit.trim() && parseTL(form.creditLimit) == null;
     if (!form.name.trim() || limitBad) {
-      setFormError({ name: form.name.trim() ? undefined : 'Ad soyad gerekli', creditLimit: limitBad ? MONEY_HINT : undefined });
+      setFormError({ name: form.name.trim() ? undefined : 'Ad soyad gerekli', creditLimit: limitBad ? moneyHint() : undefined });
       if (!form.name.trim()) nameRef.current?.focus();
       return;
     }
@@ -212,12 +213,12 @@ export default function CustomersPage() {
     const limit = await promptDialog({
       title: 'Açık hesap sınırı',
       body: cust.name,
-      label: 'Açık hesap sınırı (₺)',
+      label: `Açık hesap sınırı (${paraSimgesi()})`,
       hint: 'boşsa sınırsız',
       placeholder: 'Ör. 500',
       initial: cust.creditLimit != null ? String(cust.creditLimit / 100).replace('.', ',') : '',
       inputMode: 'decimal',
-      validate: (v) => (v && parseTL(v) == null ? MONEY_HINT : null),
+      validate: (v) => (v && parseTL(v) == null ? moneyHint() : null),
       confirmLabel: 'Sınırı kaydet',
       tone: 'primary',
     });
@@ -522,7 +523,7 @@ export default function CustomersPage() {
             <Input value={form.birthday} onChange={(e) => setForm({ ...form, birthday: e.target.value })} type="date" />
           </Field>
           {can('cari.yonet') && (
-            <Field label="Açık hesap sınırı (₺)" hint="boşsa sınırsız" error={formError.creditLimit}>
+            <Field label={`Açık hesap sınırı (${paraSimgesi()})`} hint="boşsa sınırsız" error={formError.creditLimit}>
               <Input
                 value={form.creditLimit}
                 onChange={(e) => {
@@ -569,7 +570,7 @@ export default function CustomersPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Tutar (₺)" error={collectError}>
+            <Field label={`Tutar (${paraSimgesi()})`} error={collectError}>
               <Input
                 value={collect.amount}
                 onChange={(e) => {

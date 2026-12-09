@@ -1,3 +1,4 @@
+import { tutarIcerir } from '@shared/money';
 import { constants, createHmac, generateKeyPairSync, privateDecrypt, timingSafeEqual } from 'node:crypto';
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
@@ -66,6 +67,7 @@ import { Effects } from '../lib/effects';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
+import { ozetParasi } from '../lib/para';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -333,7 +335,7 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
     const p = db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, yerelId)).get();
     if (p) adlar.urun = { [yerelId]: ozetAdi(p.name) };
   }
-  return komutOzeti(tur, veri, adlar);
+  return komutOzeti(tur, veri, adlar, ozetParasi());
 }
 
 const GIZLI_HIZMET = 'Gizli hizmet ürünü (saatlik oda ücreti gibi) uzaktan değiştirilmez ve kaldırılmaz; kasada Yönetim › Ürünler’den düzenlenir';
@@ -574,8 +576,8 @@ async function uygula(kim: string, rol: 'sahip' | 'yonetici', istek: Istek, basa
   }
 }
 
-/** Kör kasada olduğu gibi: uzaktan sonuç metninde tutar yok (ret iletisinde ₺ geçiyorsa genel metne iner) */
-const tutarsiz = (m: string) => (/₺/.test(m) ? 'kapatılamadı; adisyonu kasada açıp bakın' : m);
+/** Kör kasada olduğu gibi: uzaktan sonuç metninde tutar yok (ret iletisinde para birimi simgesi ya da kodu geçiyorsa genel metne iner) */
+const tutarsiz = (m: string) => (tutarIcerir(m) ? 'kapatılamadı; adisyonu kasada açıp bakın' : m);
 
 /**
  * UG1 (sahibin kararı, 29 Kasım 2026: isteyenin adıyla, varsayılan iptal): uzaktan gün sonundan önce açık adisyonlar.

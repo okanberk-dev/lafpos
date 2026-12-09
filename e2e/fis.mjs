@@ -7,6 +7,9 @@
  * 3. Dar kâğıt: aynı biçem 48 mm yazı alanında (58 mm kâğıt). Üründe 58 mm seçeneği yok; biçemin dar kâğıtta da
  *    taşmadığı denenir.
  *
+ * Her fiş Türk lirasıyla ve Kenya şilini profiliyle (`kes-`; KP-5b) çizilir: KES fişinde "₺" ya da "TL" hata sayılır,
+ * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer.
+ *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
  * toplamda gövdeden büyük olmayan yazı; ürün adından küçük seçenek ve not; siyah dışında renk ve zemin; geniş kâğıtta
@@ -31,7 +34,8 @@ const OUT = join(ROOT, 'e2e/out');
  */
 async function loadPrint() {
   const built = await build({
-    entryPoints: [join(ROOT, 'src/lib/print.tsx')],
+    // Para ayarı fiş bileşenleriyle aynı modülden: Kenya şilini örnekleri aynı paketle çizilir
+    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
     bundle: true,
     write: false,
     platform: 'node',
@@ -185,9 +189,26 @@ const bankaGunSonu = {
   at: AT,
 };
 
-/** Örnek fişler: ad ve çizilmiş HTML (basılan bütün fiş türleri; `.rc-*` sınıflarının hepsi en az birinde) */
+/** Kenya şilini profili (KP-5b): fişler "KES 1,234,568" yazar, son ek ve kuruş yok; en uzun tutar sağ sütunda taşmamalı */
+const KES = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
+
+/**
+ * Örnek fişler: ad ve çizilmiş HTML (basılan bütün fiş türleri; `.rc-*` sınıflarının hepsi en az birinde). Türk lirası
+ * örneklerinin ardından aynı fişler Kenya şilini profiliyle (`kes-` önekli): tutarlar kodla ve binlik virgülle
+ */
 export async function receiptSamples() {
-  const { BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt } = await loadPrint();
+  const print = await loadPrint();
+  const tr = sampleSet(print);
+  print.paraAyarla(KES);
+  try {
+    const kes = sampleSet(print).map((s) => ({ ...s, name: `kes-${s.name}` }));
+    return [...tr, ...kes];
+  } finally {
+    print.paraAyarla(null);
+  }
+}
+
+function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt }) {
   const masali = boot();
   const sizeLabel = (s) => masali.settings.sizeLabels[s] ?? s;
   const samples = [
@@ -371,6 +392,8 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
         for (const s of samples) {
           const name = `${paper.label}: ${s.name}`;
           try {
+            // Kenya şilini fişinde Türk lirasının simgesi ve son eki yok
+            if (s.name.startsWith('kes-') && /₺|(?<![\p{L}])TL(?![\p{L}])/u.test(s.html)) throw new Error('Kenya şilini fişinde ₺ ya da TL');
             const host = page.locator(`[data-fis="${s.name}"]`);
             const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, wide: paper.wide, bold: BOLD, big: BIG });
             for (const x of found.seen) seen.add(x);

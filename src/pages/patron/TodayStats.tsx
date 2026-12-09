@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
-import { tl, tlShort } from '@shared/money';
+import { paraAyari, paraSimgeOnu, tl, tlShort } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { changeText, type Compare, dayLabel, monthName, type Period, type StatsMode, type todayStats } from '@shared/today-stats';
 import { cn } from '@/lib/cn';
@@ -332,7 +332,14 @@ const compact = new Intl.NumberFormat('tr-TR', {
   notation: 'compact',
   maximumFractionDigits: 1,
 });
-const axisTl = (k: number) => `₺${compact.format(k / 100)}`;
+const compacts = new Map<string, Intl.NumberFormat>([['tr-TR', compact]]);
+/** Eksen etiketi: "₺1,2 B"; sayı şube profilinin yerelinde, simge önde ("KES 1.2K") */
+const axisTl = (k: number) => {
+  const { yerel } = paraAyari();
+  let f = compacts.get(yerel);
+  if (!f) compacts.set(yerel, (f = new Intl.NumberFormat(yerel, { notation: 'compact', maximumFractionDigits: 1 })));
+  return `${paraSimgeOnu()}${f.format(k / 100)}`;
+};
 const clock = (offset: number) => `${String((offset + 5) % 24).padStart(2, '0')}:00`;
 function niceTop(max: number) {
   if (max <= 0) return 100_00;
