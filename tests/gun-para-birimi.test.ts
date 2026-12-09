@@ -101,7 +101,7 @@ describe('gövdenin parası (saf)', () => {
     for (const k of [0, 1, 1050, 8550, -1234, 526049, 12.6]) {
       expect(p.tutar(k, 'x')).toBe(toTL(k));
       expect(p.vergi(k)).toBe(toTL(k));
-      expect(p.matrah(k)).toBe(toTL(k));
+      expect(p.kdvSatiri(k, 1050)).toEqual({ base: toTL(k), vat: toTL(1050) });
       expect(toTL(k)).toBe(Math.round(k) / 100);
     }
   });
@@ -122,10 +122,17 @@ describe('gövdenin parası (saf)', () => {
     expect((err as GunParaHatasi).status).toBe(422);
     expect((err as GunParaHatasi).code).toBe('tam_birim');
     expect((err as Error).message).toBe('z.cash tutarı (5260.50 KES) tam şilin değil; tutarlar yuvarlanmadan gönderilmez, gün sonu gövdesi kurulmadı');
-    // KDV: vergi iki ondalık, matrah tam şiline yarım-yukarı (hesap sözleşmesi §1)
+    // KDV: matrah tam şiline yarım-yukarı (hesap sözleşmesi §1), vergi = oranın neti − matrah (§6), en çok iki ondalık;
+    // matrah + vergi = net (panel dökümü yalnız Σ(matrah + vergi) = ciro iken kullanır)
     expect(p.vergi(72552)).toBe(725.52);
-    expect(p.matrah(453448)).toBe(4534);
-    expect(p.matrah(453450)).toBe(4535);
+    expect(p.kdvSatiri(453448, 72552)).toEqual({ base: 4534, vat: 726 });
+    expect(p.kdvSatiri(453450, 72550)).toEqual({ base: 4535, vat: 725 });
+    // İncelemenin örneği: %10, net 10.167 şilin (matrah 9.242,73 → 9.243, vergi 924,27 değil 924)
+    expect(p.kdvSatiri(924273, 92427)).toEqual({ base: 9243, vat: 924 });
+    // Net tam şilin değilse vergi iki ondalık kalır, toplam yine net
+    const kesirli = p.kdvSatiri(924273, 92477);
+    expect(kesirli).toEqual({ base: 9243, vat: 924.5 });
+    expect(Math.round((kesirli.base + kesirli.vat) * 100)).toBe(924273 + 92477);
   });
 
   it('kesir 1: en çok bir ondalık; TRY dışında kesir 2 de denetimsiz ama alanlı', () => {
@@ -227,13 +234,13 @@ describe('Kenya profili (KES, kesir 0)', () => {
     }
     expect(body.lines.find((l) => l.listPrices)?.listPrices).toEqual([{ price: 5260, qty: 3 }]);
     for (const d of body.discountLines) expect(Number.isInteger(d.amount)).toBe(true);
-    // KDV: vergi iki ondalık, matrah tam şilin; Σ(matrah + vergi) zTotal'dan şilinin altında sapar
+    // KDV: matrah tam şilin, vergi en çok iki ondalık; matrah + vergi = ciro (sapma yok)
     expect(body.z.vat).toHaveLength(1);
     const [vat] = body.z.vat;
     expect(vat!.rate).toBe(10);
     expect(Number.isInteger(vat!.base)).toBe(true);
     expect(decimals(vat!.vat)).toBeLessThanOrEqual(2);
-    expect(Math.abs(vat!.base + vat!.vat - body.z.zTotal)).toBeLessThan(1);
+    expect(Math.round((vat!.base + vat!.vat) * 100)).toBe(body.z.zTotal * 100);
     // Mobil para: Diğer'in içinde, kind mobil
     const m = body.payments.find((p) => p.name === 'M-Pesa')!;
     expect(m).toEqual({ name: 'M-Pesa', zField: 'other', channel: null, count: 1, amount: 9675, kind: 'mobil' });
@@ -392,5 +399,37 @@ describe('Kenya profili (KES, kesir 0)', () => {
     const failed = audits('sync.lafmaliyet_failed').filter((a) => a.entityId === d.id);
     expect(failed).toHaveLength(1);
     expect(failed[0]!.message).toMatch(/gövde kurulamadı \(z\.expectedOpening tutarı \(5000\.50 KES\) tam şilin değil/);
+  });
+
+  it('karışık oranlı gün (%0, %10, %20, adisyon indirimi, M-Pesa): her oranda matrah + vergi = oranın neti, toplam = ciro', async () => {
+    const { lm } = await mod();
+    dayReply = ok200;
+    const cat = h.boot.categories[0]!.id;
+    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Sabuni', price: 35000, kdvRate: 20 });
+    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Unga', price: 21700, kdvRate: 0 });
+    Object.assign(h.boot, await h.ok('kasa', 'GET', '/bootstrap'));
+    const urun = (name: string) => h.boot.products.find((p) => p.name === name)!.id;
+    const d = await closeBack(500000, async () => {
+      let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
+      o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items`, {
+        items: [
+          { productId: urun('Kikoy Throw'), qty: 1 },
+          { productId: urun('Sabuni'), qty: 7 },
+          { productId: urun('Unga'), qty: 3 },
+        ],
+      });
+      o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 7, reason: 'Müdavim' });
+      await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: mpesa.id, amount: o.total });
+    });
+    const body = lm.buildDayPayload(d.id) as { z: { vat: { rate: number; base: number; vat: number }[]; zTotal: number }; payments: { kind?: string; amount: number }[] };
+    expect(body.z.vat.map((v) => v.rate)).toEqual([0, 10, 20]);
+    let toplam = 0;
+    for (const v of body.z.vat) {
+      expect([v.rate, Number.isInteger(v.base), decimals(v.vat) <= 2]).toEqual([v.rate, true, true]);
+      toplam += Math.round((v.base + v.vat) * 100);
+    }
+    expect(body.z.vat.find((v) => v.rate === 0)!.vat).toBe(0);
+    expect(toplam).toBe(body.z.zTotal * 100);
+    expect(body.payments.find((p) => p.kind === 'mobil')?.amount).toBe(body.z.zTotal);
   });
 });

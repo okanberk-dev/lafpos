@@ -10,9 +10,12 @@ import { HttpError } from '../lib/http';
  * - **Kesri olmayan birim (KES, kesir 0):** tutar tam ana birimdir (`k / 100`, tam sayı). Tam şilin olmayan bir tutar
  *   (KP-5a buna izin vermez; çıkarsa bir hata vardır) sessizce yuvarlanmaz: gövde kurulmaz (`GunParaHatasi`), neden günlüğe
  *   ve denetim kaydına düşer (server/sync/lafmaliyet.ts `dayPrepFailed`). Kesir 1'de tutar en çok bir ondalıklıdır.
- * - **KDV dökümü:** vergi tutarı (`z.vat[].vat`) her birimde iki ondalıktır (`vergi`); matrah (`z.vat[].base`) öteki tutarlar
- *   gibi tam ana birimdir, kesri olmayan birimde ana birime yarım-yukarı yuvarlanır (`matrah`; sözleşme §1: "yalnız KDV
- *   dökümünün vergi tutarı iki ondalıktır"). Bu yüzden KES'te Σ(matrah + vergi) zTotal'dan şilinin altında sapabilir.
+ * - **KDV dökümü (`kdvSatiri`):** matrah (`z.vat[].base`) öteki tutarlar gibi ana birimdir, kesri olmayan birimde ana birime
+ *   yarım-yukarı yuvarlanır; vergi tutarı (`z.vat[].vat`) oranın netinden yuvarlanmış matrahın farkıdır (sözleşme §6:
+ *   "KDV = Σnet_oran − matrah") ve her birimde en çok iki ondalıktır (§1). Böylece her oranda matrah + vergi = oranın neti,
+ *   Σ(matrah + vergi) = zTotal: panel dökümü ancak böyle kullanır (aksi hâlde günün KDV'sini standart oranla cirodan
+ *   yeniden hesaplar). Türk lirasında matrah ve vergi bugünkü gibi ayrı ayrı `toTL` (adisyon başına yuvarlanmış kuruşlar;
+ *   toplamları zaten net).
  *
  * `currency` yalnız profilin para birimi TRY değilken dolu: Türkiye'nin gövdesinde alan hiç yoktur (panel alansız gövdeyi
  * TRY sayar).
@@ -26,10 +29,13 @@ export interface GunParasi {
   readonly kesir: number;
   /** Alt birim → ana birim. Kesir 2 ve üstünde bugünkü `toTL`; altında tutar profilin birimi değilse `GunParaHatasi` */
   tutar(k: number, alan: string): number;
-  /** KDV dökümünün vergi tutarı: her birimde iki ondalık */
+  /** Vergi tutarı (KDV dökümü, ÖKC fişlerinin KDV'si): her birimde iki ondalık */
   vergi(k: number): number;
-  /** KDV dökümünün matrahı: kesir 2'de iki ondalık, kesri olmayan birimde ana birime yarım-yukarı yuvarlanmış */
-  matrah(k: number): number;
+  /**
+   * KDV dökümünün bir oranı (alt birimde matrah ve vergi, adisyon başına yuvarlanmış toplamlar): kesir 2'de ikisi de
+   * `toTL`; kesri olmayan birimde matrah ana birime yarım-yukarı, vergi = net − yuvarlanmış matrah (iki ondalık)
+   */
+  kdvSatiri(base: number, kdv: number): { base: number; vat: number };
 }
 
 /** Bugünkü Türk lirası çevirisi (iki ondalık; fazlası yuvarlanır) */
@@ -56,7 +62,13 @@ export class GunParaHatasi extends HttpError {
 }
 
 /** Türk lirası gövdesi (profilsiz kasa): bugünkü çeviri, alan yok */
-export const TRY_GOVDESI: GunParasi = Object.freeze({ currency: null, kesir: 2, tutar: (k: number) => toTL(k), vergi: toTL, matrah: toTL });
+export const TRY_GOVDESI: GunParasi = Object.freeze({
+  currency: null,
+  kesir: 2,
+  tutar: (k: number) => toTL(k),
+  vergi: toTL,
+  kdvSatiri: (base: number, kdv: number) => ({ base: toTL(base), vat: toTL(kdv) }),
+});
 
 /** Profilin gövde parası (saf) */
 export function gunParasi(profil: Pick<SubeProfili, 'paraBirimi' | 'kesir'>): GunParasi {
@@ -71,6 +83,9 @@ export function gunParasi(profil: Pick<SubeProfili, 'paraBirimi' | 'kesir'>): Gu
       return k / 100;
     },
     vergi: toTL,
-    matrah: (k) => birimeYuvarla(Math.round(k), kesir) / 100,
+    kdvSatiri(base, kdv) {
+      const matrah = birimeYuvarla(Math.round(base), kesir);
+      return { base: matrah / 100, vat: toTL(Math.round(base) + Math.round(kdv) - matrah) };
+    },
   };
 }
