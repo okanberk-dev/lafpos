@@ -277,6 +277,16 @@ describe('Kenya profili (KES, kesir 0)', () => {
       expect(wait).toBeLessThanOrEqual(3600_000);
     }
     expect(audits('sync.lafmaliyet_rejected')).toHaveLength(rejectedBefore);
+    // İnternet dönüşü panelin kapısını açmaz: eşitleme bu günleri yeniden göndermez, beklemeleri (Retry-After tabanı)
+    // değişmez, internet bekleyen kayıt da sayılmazlar
+    const cu = await import('../server/sync/catch-up');
+    cu.resetCatchUp();
+    const waits = [a, b].map((d) => outRow(d.date).nextAttemptAt);
+    const beforeCatchUp = posts.length;
+    await cu.catchUp();
+    expect(posts.length).toBe(beforeCatchUp);
+    expect([a, b].map((d) => outRow(d.date).nextAttemptAt)).toEqual(waits);
+    expect(cu.pendingCounts().lafmaliyet).toBe(0);
     // Durum: hata değil, "bekliyor" ve nedeni
     const st = lm.lafmaliyetStatus();
     expect(st.failing).toBe(0);

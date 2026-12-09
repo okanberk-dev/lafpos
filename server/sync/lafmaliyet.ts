@@ -1124,6 +1124,11 @@ const isCurrencyNotReady = (status: number, json: unknown) => status === 503 && 
 const parkMarkOf = (response: unknown) => (response as { parked?: unknown } | null)?.parked;
 /** Kayıt para birimi yüzünden mi bekliyor (hata değil, "bekliyor") */
 const currencyWaiting = (response: unknown) => parkMarkOf(response) === CURRENCY_MISMATCH_MARK || parkMarkOf(response) === CURRENCY_NOT_READY_MARK;
+/**
+ * Kayıt panelin para birimi kapısını mı bekliyor (503 `currency_not_ready`): internetin dönmesi kapıyı açmaz, internet
+ * dönüşü (server/sync/catch-up.ts) beklemesini kısaltmaz ve onu internet bekleyen kayıt saymaz
+ */
+export const awaitsPanelCurrency = (response: unknown) => parkMarkOf(response) === CURRENCY_NOT_READY_MARK;
 
 /** Geçici hatanın bekleme üst sınırı */
 export const RETRY_MAX_MS = 6 * 3600_000;
