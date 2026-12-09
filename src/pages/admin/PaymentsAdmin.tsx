@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { mobilParaAcik } from '@shared/profil';
+import { useKapi } from '@/lib/profilKapisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
@@ -92,6 +93,9 @@ export default function PaymentsAdmin() {
   const fine = useFinePointer();
   // Mobil para yalnız profili varsayılan olmayan şubede seçilir: Türkiye'nin seçicisi bugünkü yedi tür
   const mobilAcik = mobilParaAcik(useBootQuery().data?.profil);
+  // Yemek kartı, platform türü ve komisyon kanalları Türkiye kafesinin (KP-12): mağazada ve yurt dışında seçicide yok
+  const yemekAcik = useKapi('yemekKarti');
+  const platformAcik = useKapi('paketPlatform');
   const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
@@ -195,7 +199,8 @@ export default function PaymentsAdmin() {
     { key: 'durum', header: 'Durum', cell: (m) => <Badge tone={m.active ? 'success' : 'neutral'} dot>{m.active ? 'Etkin' : 'Kapalı'}</Badge> },
   ];
 
-  const newMethod = () => openEdit({ name: '', kind: 'yemek', zField: 'meal_card', channel: null, color: '#3f6b8a', sort: 20, active: true, collectVia: 'harici' });
+  // Yeni tür yemek kartıyla açılır; yemek kartı olmayan kasada (KP-12) kartla
+  const newMethod = () => openEdit(yemekAcik ? { name: '', kind: 'yemek', zField: 'meal_card', channel: null, color: '#3f6b8a', sort: 20, active: true, collectVia: 'harici' } : { name: '', kind: 'kart', zField: 'card', channel: null, color: '#3f6b8a', sort: 20, active: true, collectVia: 'cihaz' });
 
   return (
     <>
@@ -299,7 +304,7 @@ export default function PaymentsAdmin() {
                     }}
                   >
                     {Object.entries(KIND)
-                      .filter(([k]) => k !== 'mobil' || mobilAcik || edit.kind === 'mobil')
+                      .filter(([k]) => (k !== 'mobil' || mobilAcik || edit.kind === 'mobil') && (k !== 'yemek' || yemekAcik || edit.kind === 'yemek') && (k !== 'online' || platformAcik || edit.kind === 'online'))
                       .map(([k, v]) => (
                         <option key={k} value={k}>
                           {v}
@@ -356,23 +361,27 @@ export default function PaymentsAdmin() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Asil paneli alanı">
                   <Select value={edit.zField} onChange={(e) => setEdit({ ...edit, zField: e.target.value as Method['zField'] })}>
-                    {Object.entries(ZFIELD).map(([k, v]) => (
+                    {Object.entries(ZFIELD)
+                      .filter(([k]) => (k !== 'meal_card' || yemekAcik || edit.zField === 'meal_card') && (k !== 'online' || platformAcik || edit.zField === 'online'))
+                      .map(([k, v]) => (
                       <option key={k} value={k} disabled={ONLY_FIELD[edit.kind] ? ONLY_FIELD[edit.kind] !== k : k === 'cash'}>
                         {v}
                       </option>
                     ))}
                   </Select>
                 </Field>
-                <Field label="Komisyon kanalı">
-                  <Select value={edit.channel ?? ''} onChange={(e) => setEdit({ ...edit, channel: e.target.value || null })}>
-                    <option value="">Yok</option>
-                    {PAYMENT_CHANNELS.map((c) => (
-                      <option key={c} value={c}>
-                        {CHANNEL_LABEL[c]}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                {(yemekAcik || !!edit.channel) && (
+                  <Field label="Komisyon kanalı">
+                    <Select value={edit.channel ?? ''} onChange={(e) => setEdit({ ...edit, channel: e.target.value || null })}>
+                      <option value="">Yok</option>
+                      {PAYMENT_CHANNELS.map((c) => (
+                        <option key={c} value={c}>
+                          {CHANNEL_LABEL[c]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
               </div>
             </section>
           </div>

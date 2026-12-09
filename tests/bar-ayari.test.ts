@@ -61,6 +61,6 @@ describe('bar ayarı', () => {
     const admin = readFileSync(new URL('../src/pages/admin/SettingsAdmin.tsx', import.meta.url), 'utf8');
     expect(admin).toMatch(/checked=\{s\.barEnabled\}\s*onChange=\{\(v\) => set\(\{ barEnabled: v \}\)\}/);
     const shell = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
-    expect(shell).toContain('visibleNav(can, mode, { tablesInUse, bar })');
+    expect(shell).toContain('visibleNav(can, mode, { tablesInUse, bar, profil })');
   });
 });

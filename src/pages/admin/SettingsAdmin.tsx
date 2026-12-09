@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, HardDrive, Loader2, Lock, type LucideIcon, QrCode, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
+import { useKart } from '@/lib/profilKapisi';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { nextZNo, zStartPlaceholder } from '@shared/z-no';
@@ -78,6 +79,9 @@ type Settings = Record<string, unknown> & {
 const lines = (a: string[]) => a.join('\n');
 /** Kaydedilmemiş değişiklik karşılaştırması: servis modu seçilince kendisi kaydedilir, sayılmaz */
 // Servis modu ve müşteri ekranı kendi ekranlarında kaydedilir: bu taslağın değişikliği sayılmaz, kayıtla gitmez
+/** Kartın başlığı büyük harfle başlar ("Bar ekranı, karaoke, uyarılar"; bar kapalıysa "Karaoke, uyarılar") */
+const buyukBas = (t: string) => t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1);
+
 const comparable = (x: Settings) => JSON.stringify({ ...x, serviceMode: null, customerDisplay: null });
 
 /**
@@ -211,6 +215,12 @@ export default function SettingsAdmin() {
   });
   // Kasa açılışında Yönetim konsolundan bağlanan kasa (docs/03-ENTEGRASYON.md §4d): şube elle değişmez (sunucu da 409)
   const ladmin = (branchLock.data as { ladmin?: { sube: { id: string; ad: string } } } | undefined)?.ladmin ?? null;
+  // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts PROFIL_KARTLARI): mağazada servis modu, bar ve karaoke,
+  // mağazada ve yurt dışında servis ücreti yok. Kafe ve Türkiye kasasında her kart bugünkü gibi
+  const servisModuKarti = useKart('servisModu');
+  const servisUcretiKarti = useKart('servisUcreti');
+  const barKarti = useKart('bar');
+  const odaKarti = useKart('odaUcreti');
   const [s, setS] = useState<Settings | null>(null);
   const [modeBusy, setModeBusy] = useState<ServiceMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -265,6 +275,7 @@ export default function SettingsAdmin() {
   }
   const set = (patch: Partial<Settings>) => setS({ ...s, ...patch });
   const mode = serviceModeOf(s);
+  const uyariKartiBasligi = buyukBas([barKarti && 'Bar ekranı', odaKarti && 'karaoke', boot.integrations.localStamps && 'damga', 'uyarılar'].filter(Boolean).join(', '));
   // QR + self servis sitenin masa QR'ıyla çalışır: site bağı olmayan kasada seçenek yok (DS-2; seçiliyse görünür kalır)
   const modes = SERVICE_MODES.filter((m) => m !== 'qr_self' || !!boot.integrations.laffogatoUrl || m === mode);
   // İlk Z numarası yalnız değiştiyse denetlenir (sunucu da öyle): zincir geri alınmaz
@@ -388,6 +399,8 @@ export default function SettingsAdmin() {
           <Toggle block className="mt-2" checked={s.demoMode} onChange={(v) => set({ demoMode: v })} label="Kurulum modu" />
         </Notice>
       )}
+      {/* Mağaza şubesinde servis modu yok (KP-12): satış tezgâhta, masa yok */}
+      {servisModuKarti && (
       <Card title="Servis modu" subtitle="Seçince hemen uygulanır; açılış ekranı, menü ve tezgâh satışı buna göre değişir">
         <div role="radiogroup" aria-label="Servis modu" className={cn('grid gap-3 sm:grid-cols-2', modes.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
           {modes.map((m) => {
@@ -443,6 +456,7 @@ export default function SettingsAdmin() {
           })}
         </div>
       </Card>
+      )}
       {/* Geniş ekranda iki sütun: uzun Kasa ve gün sağda iki satır boyu, solda İşletme ve fiş ile Bar ekranı alt alta.
           Nedenler beş liste yan yana olduğu için tam genişlikte, ayrı kartta (yarım kartta her liste 76 px'e iniyordu) */}
       <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -496,7 +510,7 @@ export default function SettingsAdmin() {
         <Card title="Kasa ve gün" className="xl:row-span-2">
           <div className="grid gap-3">
             <Toggle block checked={s.requireDayOpen} onChange={(v) => set({ requireDayOpen: v })} label="Satış için gün açılmış olmalı" />
-            <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label="Ekran kararmasın" hint="kasa bilgisayarı, bar ve tablet ekranları" />
+            <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label="Ekran kararmasın" hint={barKarti ? 'kasa bilgisayarı, bar ve tablet ekranları' : 'kasa bilgisayarı ve tablet ekranları'} />
             {/* Görsel sitenin fotoğrafıdır (ProductPanel yalnız site bağlıyken çizer): site bağı olmayan kasada anahtar yok (DS-2) */}
             {!!boot.integrations.laffogatoUrl && (
               <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />
@@ -657,9 +671,12 @@ export default function SettingsAdmin() {
               </Field>
               {/* İkisinin açıklaması da alanın altında: etiketler tek satır kalır, alanlar her genişlikte aynı hizada */}
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Servis ücreti (%)" hint="masa adisyonlarına eklenir">
-                  <NumberInput commitOnChange value={s.serviceRate} min={0} max={30} fallback={0} onCommit={(serviceRate) => set({ serviceRate })} />
-                </Field>
+                {/* Servis ücreti Türkiye kafesinin (KP-12): oranı Türkiye KDV'siyle, masa siparişine biner */}
+                {servisUcretiKarti && (
+                  <Field label="Servis ücreti (%)" hint="masa adisyonlarına eklenir">
+                    <NumberInput commitOnChange value={s.serviceRate} min={0} max={30} fallback={0} onCommit={(serviceRate) => set({ serviceRate })} />
+                  </Field>
+                )}
                 <Field label="Otomatik kilit (dk)" hint="0 yazılırsa kilitlenmez">
                   <NumberInput commitOnChange value={s.autoLockMinutes} min={0} max={120} fallback={0} onCommit={(autoLockMinutes) => set({ autoLockMinutes })} />
                 </Field>
@@ -669,25 +686,30 @@ export default function SettingsAdmin() {
         </Card>
         {/* Eşik adı ne olacağını söyler (sarı, kırmızı, uyarı, alarm); açıklamalar alanın altında, etiketler tek satır.
             Üç bölüm: bar ekranı ve fiş süreleri, karaoke odası, uyarılar */}
-        <Card title={boot.integrations.localStamps ? 'Bar ekranı, karaoke, damga, uyarılar' : 'Bar ekranı, karaoke, uyarılar'}>
+        <Card title={uyariKartiBasligi}>
           <div className="grid gap-3">
             {/* Bar ekranı olmayan işletme kapatır (operatör 20 Kas 2026): sipariş bara gitmez, adisyonda "Bara gönder"
                 yerine "Kaydet", Bar menüden kalkar; fiş süreleri o zaman kullanılmaz */}
-            <Toggle
-              block
-              checked={s.barEnabled}
-              onChange={(v) => set({ barEnabled: v })}
-              label="Bar ekranı ve “Bara gönder”"
-              hint="kapalıyken sipariş bara gitmez, adisyonda “Kaydet” çıkar ve Bar menüden kalkar"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Bar fişi uyarısı (dk)" hint="bu süreyi geçen fiş sarıya döner">
-                <NumberInput commitOnChange value={s.kitchenWarnMinutes} min={1} max={120} onCommit={(kitchenWarnMinutes) => set({ kitchenWarnMinutes })} />
-              </Field>
-              <Field label="Bar fişi alarmı (dk)" hint="bu süreyi geçen fiş kırmızıya döner" error={kitchenError}>
-                <NumberInput commitOnChange value={s.kitchenAlarmMinutes} min={1} max={240} onCommit={(kitchenAlarmMinutes) => set({ kitchenAlarmMinutes })} />
-              </Field>
-            </div>
+            {barKarti && (
+              <>
+                <Toggle
+                  block
+                  checked={s.barEnabled}
+                  onChange={(v) => set({ barEnabled: v })}
+                  label="Bar ekranı ve “Bara gönder”"
+                  hint="kapalıyken sipariş bara gitmez, adisyonda “Kaydet” çıkar ve Bar menüden kalkar"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Bar fişi uyarısı (dk)" hint="bu süreyi geçen fiş sarıya döner">
+                    <NumberInput commitOnChange value={s.kitchenWarnMinutes} min={1} max={120} onCommit={(kitchenWarnMinutes) => set({ kitchenWarnMinutes })} />
+                  </Field>
+                  <Field label="Bar fişi alarmı (dk)" hint="bu süreyi geçen fiş kırmızıya döner" error={kitchenError}>
+                    <NumberInput commitOnChange value={s.kitchenAlarmMinutes} min={1} max={240} onCommit={(kitchenAlarmMinutes) => set({ kitchenAlarmMinutes })} />
+                  </Field>
+                </div>
+              </>
+            )}
+            {odaKarti && (
             <Group title="Karaoke odası">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Oda ücret adımı (dk)">
@@ -698,6 +720,7 @@ export default function SettingsAdmin() {
                 </Field>
               </div>
             </Group>
+            )}
             <Group title={boot.integrations.localStamps ? 'Damga ve uyarılar' : 'Uyarılar'}>
               <div className="grid grid-cols-2 gap-3">
                 {/* Yerel damga kartı varsayılan kapalı, site bağlantısı kuruluyken hiç yok (tek sadakat programı uygulamada) */}

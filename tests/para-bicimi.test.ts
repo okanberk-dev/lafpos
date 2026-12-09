@@ -258,7 +258,9 @@ describe('adisyon hesabı kesir 0 (tam şilin)', () => {
 
 // ─── Kasa sunucusu: ayar profil uygulanınca ve şube değişince; tam birim koruması ───────────────────────────
 
-const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
+// Kafe ve Kenya (KP-12'den sonra): bu bölüm para korumasını masa ve hesap bölme dahil dener; mağaza şubesinde masa ve hesap
+// bölme kapalı (tests/perakende-on-ayari.test.ts)
+const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'kafe', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
 
 describe('kasa sunucusu (profil, koruma)', () => {
   let h: Harness;

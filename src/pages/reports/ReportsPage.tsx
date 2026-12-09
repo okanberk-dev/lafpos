@@ -45,6 +45,8 @@ import { byBusinessHour, fmtShortDate, hourTitle, PERIOD_LABELS, type PeriodKey,
 import { toast } from '@/lib/toast';
 import { lossParts, previousShort } from '@/lib/reportLabels';
 import { REMOTE, REMOTE_REPORTS, storedShop } from '@/lib/remote';
+import { useProfil } from '@/lib/profilKapisi';
+import { kapiAcik, PROFIL_RAPORLARI } from '@shared/profil-ekranlari';
 
 type ReportKey = 'ciro' | 'urunler' | 'saatlik' | 'hazirlama' | 'adisyon' | 'platformlar' | 'kayip' | 'happy' | 'personel' | 'aktarim';
 type ProductView = 'urun' | 'kategori';
@@ -114,7 +116,9 @@ export default function ReportsPage() {
   const range = period === 'ozel' ? custom : periodRange(period, today);
   // Uzaktan (AsilPOS Uzaktan): yalnız günlük özetlerden toplanan sekmeler; Personel orada maliyetsiz satış tablosu
   // (patronun görünümü), maliyet ve kâr hiçbir sekmede yok
-  const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => !r.perm || can(r.perm));
+  // Şube profilinin kapısı kapalı sekme (mağazada hazırlama süresi ve happy hour, yurt dışında paket platformları; KP-12) yok
+  const profil = useProfil();
+  const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => (!r.perm || can(r.perm)) && kapiAcik(PROFIL_RAPORLARI[r.key], profil));
   const current = visible.find((r) => r.key === report) ?? visible[0];
   // Dönem değişince açıklamada küçük gösterge (yerelde çoğu istek 50 ms; kısa yüklemede görünmez)
   const fetching = useDelayed(useIsFetching({ queryKey: ['reports'] }) > 0, 300);

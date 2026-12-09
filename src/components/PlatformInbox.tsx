@@ -1,3 +1,4 @@
+import { useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Bike, PackageCheck, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -88,7 +89,9 @@ const NOTE = 'mt-2 px-3 py-2 text-[13px]';
  */
 export function PlatformInbox() {
   const can = useCan();
-  const allowed = can('paket.yonet');
+  // Paket platformları Türkiye kafesinin (KP-12): mağaza ve yurt dışı kasada şerit yok, istek gitmez
+  const platformAcik = useKapi('paketPlatform');
+  const allowed = can('paket.yonet') && platformAcik;
   const data = usePlatforms(allowed);
 
   useEffect(() => {

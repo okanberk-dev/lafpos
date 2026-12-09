@@ -1,3 +1,5 @@
+import { kapiAcik } from '@shared/profil-ekranlari';
+import { kasaProfili } from '../lib/profil';
 import { isNotNull } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { DEMO_USERS } from '../db/seed';
@@ -87,7 +89,13 @@ export function setupSteps(): { steps: SetupStep[]; hidden: boolean } {
       to: '/yonetim/ayarlar',
     },
   ];
-  return { steps, hidden: getSyncState<boolean>(HIDDEN) === true };
+  // Şube profilinin kapısı kapalı adım (mağazada masa planı, Türkiye dışında yazarkasa; KP-12) yok; fiş adımı masasız
+  // kasada tezgâh satışına götürür. Profil varsayılansa liste bugünkü gibi
+  const p = kasaProfili();
+  const gorunur = steps
+    .filter((st) => (st.key !== 'masa' || kapiAcik('masa', p)) && (st.key !== 'pavo' || kapiAcik('yazarkasa', p)))
+    .map((st) => (st.key === 'fis' && !kapiAcik('masa', p) ? { ...st, to: '/satis' } : st));
+  return { steps: gorunur, hidden: getSyncState<boolean>(HIDDEN) === true };
 }
 
 const HIDDEN = 'kurulum.gizli';

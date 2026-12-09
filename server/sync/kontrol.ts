@@ -1,3 +1,6 @@
+import { komutKapisi, profilKapaliMetni } from '@shared/profil-ekranlari';
+import { kasadaAcik } from '../lib/profil-kapisi';
+import { kasaProfili } from '../lib/profil';
 import { tutarIcerir } from '@shared/money';
 import { constants, createHmac, generateKeyPairSync, privateDecrypt, timingSafeEqual } from 'node:crypto';
 import { asc, eq, inArray } from 'drizzle-orm';
@@ -756,6 +759,11 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // rolü şimdiki kayıttan; önceki komutlar sırayla uygulandığından aynı yanıttaki değişiklik de görülür
   if (uye === 'izleyici') return red('Yalnız görme yetkisi olan üye değişiklik yapamaz');
   if (!uyeYapabilir(uye, d.tur, hedefRolleri(d.tur, d.veri), d.veri)) return red(sahipNedeni(d.tur));
+  // Şube profilinin kapısı (KP-12; shared/profil-ekranlari.ts PROFIL_KOMUTLARI): mağaza kasası servis modu ve seçenek
+  // komutunu, Türkiye dışındaki kasa paket ve ikiz komutunu uygulamaz; ret denetim kaydına yazılır. Komutun çağırdığı uç
+  // da aynı kapıdan geçer (`uygula`). Profil varsayılansa hiçbir komut reddedilmez
+  const kapi = komutKapisi(d.tur);
+  if (kapi && !kasadaAcik(kapi)) return red(profilKapaliMetni(kapi, kasaProfili()));
   // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
   // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
   if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);

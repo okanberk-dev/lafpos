@@ -14,6 +14,8 @@ import { useBootQuery } from './lib/boot';
 import { useStalePageWatch } from './lib/buildWatch';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from './lib/download';
 import { useHomePath } from './lib/serviceMode';
+import { useProfil } from './lib/profilKapisi';
+import { ekranAcik } from '@shared/profil-ekranlari';
 import { onLive, startLive, stopLive } from './lib/live';
 import { REMOTE, REMOTE_PATHS, useRemoteSignOut } from './lib/remote';
 import { isBootDarkPath, useTheme } from './lib/theme';
@@ -71,6 +73,7 @@ function Authed() {
   const home = useHomePath();
   const location = useLocation();
   const remoteSignOut = useRemoteSignOut();
+  const profil = useProfil();
 
   useEffect(() => {
     // Uzaktan görünümde canlı bağlantı yok: veri kafeden gelen özette, sorgular kısa aralıkla yenilenir
@@ -123,6 +126,9 @@ function Authed() {
   }
 
   if (REMOTE && !REMOTE_PATHS.includes(location.pathname) && !location.pathname.startsWith('/adisyon/')) return <Yonlendir to="/patron" replace />;
+  // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; yurt dışında yazarkasa, platformlar; KP-12,
+  // shared/profil-ekranlari.ts) adresle de açılmaz: kişi ana ekranına döner. Asıl kapı sunucuda
+  if (!ekranAcik(location.pathname, profil)) return <Yonlendir to={home} replace />;
 
   const demo = REMOTE && sessionStorage.getItem('asilpos.demo') === '1';
   return (

@@ -160,7 +160,10 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * yuvarlaması profilden (KP-5a; kesir 0'da tam şilin). 3: elle yazılan simge, fişin son eki, sayımın küpürleri, nakit
  * önerisi ve tuş takımı profilden (KP-5b). 4: gün sonu gövdesi profilden: `currency`, tutarlar şubenin para biriminin ana
  * biriminde, mobil para (KP-8). 5: vergi oranı listeleri profilden (KP-6a; shared/vergi.ts): ürün ekranı, ürün yazımı,
- * panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması profilin oranlarıyla (Kenya %16, %0).
+ * panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması profilin oranlarıyla (Kenya %16, %0). 6: mağaza ve
+ * yurt dışı ön ayarı (KP-12; shared/profil-ekranlari.ts): servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa (Türkiye'nin
+ * mali cihazı, vergi bildirimi) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı; bunu bilmeyen derleme Kenya
+ * kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -169,7 +172,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 5;
+export const PROFIL_SEVIYESI = 6;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

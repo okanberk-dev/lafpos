@@ -1,3 +1,4 @@
+import { useProfil } from '@/lib/profilKapisi';
 import { ChevronDown, Expand, Lock, LogOut, MoreHorizontal, RotateCw, Search, Shrink, SlidersHorizontal, SquarePlus, WifiOff } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
@@ -171,7 +172,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const bar = useBarEnabled();
   // Uzakta Merkez yalnız panelin sahibine, Uzaktan yönetim parolasız görünümde hiç (kasada etkisiz)
   const erisim = useUzaktanErisim();
-  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar }), REMOTE, erisim);
+  // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
+  const profil = useProfil();
+  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim);
   const { tabs, more } = phoneTabs(items);
   const isAt = (to: string) => location.pathname === to || location.pathname.startsWith(`${to}/`);
   // Menüde olmayan ekranın menüdeki yeri (navAlias): adisyon açıkken geldiği ekran (Masalar, Tezgâh satışı ya da

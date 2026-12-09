@@ -1,3 +1,4 @@
+import { useProfil } from './profilKapisi';
 import { useQuery } from '@tanstack/react-query';
 import { type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import type { FloorStateDTO } from '@shared/types';
@@ -22,7 +23,7 @@ export function useBarEnabled(): boolean {
 /** Bu kişinin servis moduna göre açılış sayfası */
 export function useHomePath(): string {
   const can = useCan();
-  return homePath(can, useServiceMode());
+  return homePath(can, useServiceMode(), useProfil());
 }
 
 /**

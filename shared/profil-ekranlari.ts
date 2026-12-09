@@ -1,0 +1,380 @@
+import type { KomutTuru } from './kontrol';
+import type { Permission, Role } from './permissions';
+import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
+
+/**
+ * Şube profiline bağlı ekranlar, uçlar, ayarlar ve komutlar (KP-12; docs/09-KENYA-PERAKENDE.md, docs/03-ENTEGRASYON.md §4i
+ * "Perakende ve yurt dışı ön ayarı"). Panelin KP-10'undaki düzenin (lafmaliyet src/lib/sube-tipi.ts `TIPLI_EKRANLAR`) kasadaki
+ * eşi: TEK tablo, iki ayrı boyut.
+ *
+ * - **İş türü** (`isTuru`): kafeye özel olan (masa, bar ve mutfak ekranı, bahşiş, rezervasyon, çağrı ekranı, karaoke, seçenek
+ *   grupları, Mal girişi, porsiyon sayacı) mağaza (`perakende`) şubesinde kapalı.
+ * - **Ülke** (`ulke`): Türkiye'ye özel olan (yazarkasa ve eğitim cihazı, AsilPOS öncesi dönemin günleri) Türkiye dışındaki
+ *   şubede kapalı.
+ * - **İkisi birden**: Türkiye kafesinin parçası olan (yemek kartı, paket platformları, laffogato sitesi, servis ücreti) hem
+ *   mağazada hem Türkiye dışında kapalı. Servis ücreti: oranı Türkiye'nin KDV'sine sabit (shared/order-calc.ts
+ *   SERVICE_KDV_RATE = 10, yurt dışında yanlış vergi) ve yalnız masa siparişine biner (mağazada masa yok); Kenya'nın Z'sinde
+ *   %10'luk satır çıkmasın. Oranı profile bağlamak bu işin dışında.
+ *
+ * Kafe ve Türkiye (varsayılan profil, bugünkü her kasa) → hiçbir kapı kapanmaz: bu dosyanın her yardımcısı profil yoksa ya da
+ * varsayılansa girdiyi aynen döner (tests/profil-kapilari-sabit.test.ts). Mağaza ve Türkiye → yalnız iş türü kapıları (ve
+ * ikisi birden olanlar); kafe ve Kenya → yalnız ülke kapıları (ve ikisi birden olanlar).
+ *
+ * Kapıyı sunucu uygular (kural 3): kapalı ekranın ucu 403 `profil_kapali` ("Masalar mağaza şubesinde kullanılmıyor") döner,
+ * veri vermez ve yazmaz (server/lib/profil-kapisi.ts). Arayüzün menüsü, rotaları, komut paleti, yönetim bölümleri, rapor
+ * sekmeleri ve ayar kartları aynı tabloya bakar (src/lib/profilKapisi.ts). AsilPOS Uzaktan komutları kasada aynı kapıdan
+ * geçer (server/sync/kontrol.ts); Uzaktan'ın kendi arayüzü değişmez (KP-11).
+ */
+
+export interface ProfilKosulu {
+  /** Yalnız bu iş türlerinde açık (kafeye özel) */
+  isTurleri?: readonly IsTuru[];
+  /** Yalnız bu ülkelerde açık (Türkiye'ye özel) */
+  ulkeler?: readonly Ulke[];
+}
+
+const KAFEDE: ProfilKosulu = { isTurleri: ['kafe'] };
+const TURKIYEDE: ProfilKosulu = { ulkeler: ['TR'] };
+const KAFEDE_TURKIYEDE: ProfilKosulu = { isTurleri: ['kafe'], ulkeler: ['TR'] };
+
+export interface ProfilKapisi {
+  /** Kapalı olanın adı (hata metninin öznesi): "Masalar mağaza şubesinde kullanılmıyor" */
+  ad: string;
+  kosul: ProfilKosulu;
+  /** Kapının kapattıkları (belge ve rapor için tek satır) */
+  kapsam: string;
+}
+
+export const PROFIL_KAPILARI = {
+  masa: { ad: 'Masalar', kosul: KAFEDE, kapsam: 'masa planı, masa siparişi, masa taşıma ve birleştirme, kalem aktarma, masa no, kişi sayısı ve hesap bölme, servis modu (mağaza self serviste: tezgâh satışı)' },
+  mutfak: { ad: 'Bar ve mutfak ekranı', kosul: KAFEDE, kapsam: 'bar ekranı, istasyonlar, bara gönder ve bar fişi (kalem istasyonsuz, teslim sayılır), hazırlama süresi raporu' },
+  bahsis: { ad: 'Bahşiş', kosul: KAFEDE, kapsam: 'ödemede bahşiş alanı ve ayarı' },
+  rezervasyon: { ad: 'Rezervasyonlar', kosul: KAFEDE, kapsam: 'rezervasyon ekranı' },
+  cagri: { ad: 'Çağrı ekranı', kosul: KAFEDE, kapsam: 'müşteri numarası çağrı ekranı' },
+  karaoke: { ad: 'Karaoke', kosul: KAFEDE, kapsam: 'oda sayacı, site karaoke rezervasyonları, oda ücreti' },
+  secenek: { ad: 'Seçenek grupları ve happy hour', kosul: KAFEDE, kapsam: 'seçenek grupları (süt, şurup), seçenek tükendisi, happy hour' },
+  malGirisi: { ad: 'Mal girişi', kosul: KAFEDE, kapsam: 'panelin hammadde defterine yazan ekran (mağazada mal kabul panelde, KP-49)' },
+  porsiyon: { ad: 'Günlük porsiyon sayacı', kosul: KAFEDE, kapsam: 'ürünün günlük porsiyon sayacı (kafenin stok parçası)' },
+  servisUcreti: { ad: 'Servis ücreti', kosul: KAFEDE_TURKIYEDE, kapsam: 'masa siparişine eklenen servis ücreti (Türkiye KDV oranıyla)' },
+  yemekKarti: { ad: 'Yemek kartı', kosul: KAFEDE_TURKIYEDE, kapsam: 'yemek kartı ödeme türleri (Pluxee, Multinet …) ve ödemesi' },
+  paketPlatform: { ad: 'Paket platformları', kosul: KAFEDE_TURKIYEDE, kapsam: 'Yemeksepeti, Getir, Trendyol Go: ayar, ürün eşleme, siparişler, rapor' },
+  site: { ad: 'laffogato sitesi', kosul: KAFEDE_TURKIYEDE, kapsam: 'site menüsü, online sipariş ve masa çağrısı, yerel ikizler (site bağlantısı kurulmamış sayılır)' },
+  yazarkasa: { ad: 'Yazarkasa POS', kosul: TURKIYEDE, kapsam: 'ÖKC (Pavo, TokenX, Token kablolu), eğitim cihazı, e-arşiv fişi, banka gün sonu' },
+  oncekiDonem: { ad: 'Önceki kasa programının günleri', kosul: TURKIYEDE, kapsam: 'AsilPOS öncesi dönemin günlerinin Asil yönetim panelinden alınması (Türkiye şubeleri)' },
+} as const satisfies Record<string, ProfilKapisi>;
+
+export type ProfilKapiAnahtari = keyof typeof PROFIL_KAPILARI;
+export const PROFIL_KAPI_ANAHTARLARI = Object.keys(PROFIL_KAPILARI) as ProfilKapiAnahtari[];
+
+/** Kapalı ucun kararlı hata kodu (403; çeviri anahtarı `hata.profil_kapali.403`) */
+export const PROFIL_KAPALI = 'profil_kapali';
+
+/** Kapının bağlı olduğu boyut: `isTuru` (kafeye özel), `ulke` (Türkiye'ye özel) ya da `ikisi` */
+export function kapiBoyutu(kapi: ProfilKapiAnahtari): 'isTuru' | 'ulke' | 'ikisi' {
+  const k: ProfilKosulu = PROFIL_KAPILARI[kapi].kosul;
+  return k.isTurleri && k.ulkeler ? 'ikisi' : k.isTurleri ? 'isTuru' : 'ulke';
+}
+
+/** Profil yok ya da varsayılan: hiçbir kapı çalışmaz (bugünkü kasa) */
+const etkisiz = (p: SubeProfili | null | undefined): p is null | undefined => !p || varsayilanProfilMi(p);
+
+/** Koşul profilde tutuyor mu; profil yoksa ya da varsayılansa her zaman */
+export function profilKosuluTutar(kosul: ProfilKosulu, p: SubeProfili | null | undefined): boolean {
+  if (etkisiz(p)) return true;
+  if (kosul.isTurleri && !kosul.isTurleri.includes(p.isTuru)) return false;
+  if (kosul.ulkeler && !kosul.ulkeler.includes(p.ulke)) return false;
+  return true;
+}
+
+/** Kapı açık mı; `null` kapı (sınıfı "her profilde") her zaman açık */
+export function kapiAcik(kapi: ProfilKapiAnahtari | null | undefined, p: SubeProfili | null | undefined): boolean {
+  return !kapi || profilKosuluTutar(PROFIL_KAPILARI[kapi].kosul, p);
+}
+
+/**
+ * Kapalı kapının metni (hata iletisi, adresle açılan kapalı ekran): nedeni önce iş türü ("Masalar mağaza şubesinde
+ * kullanılmıyor"), sonra ülke ("Yazarkasa POS Türkiye dışındaki şubede kullanılmıyor")
+ */
+export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | null | undefined): string {
+  const k: ProfilKosulu = PROFIL_KAPILARI[kapi].kosul;
+  const neden = p && k.isTurleri && !k.isTurleri.includes(p.isTuru) ? 'mağaza şubesinde' : 'Türkiye dışındaki şubede';
+  return `${PROFIL_KAPILARI[kapi].ad} ${neden} kullanılmıyor`;
+}
+
+// ─── Ekranlar ───────────────────────────────────────────────────────────────
+
+/**
+ * Ekran sınıfı: `kapi` (o kapı kapalıysa ekran menüde yok ve adresle açılmaz), `ortak` (her profilde açık, kafe öğesi
+ * içermez ya da içindeki kafe öğeleri kendi kapısıyla gizlenir) ya da `kp15` (her profilde açık; satış ekranı, mağazanın
+ * satış ekranı gelene dek (KP-15) kafe sözlüğüyle: "adisyon", "masa").
+ */
+export type EkranSinifi = { kapi: ProfilKapiAnahtari } | { ortak: true } | { kp15: true };
+
+/**
+ * Kasanın HER ekranı (src/App.tsx rotaları, yönetim bölümleri, e2e/run.mjs ROUTES'taki adresler) burada bir sınıfla
+ * durur: yeni ekran bu tabloya girmeden eklenemez (tests/profil-ekranlari.test.ts). Alt adresler en uzun eşleşmeyle
+ */
+export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
+  '/': { ortak: true },
+  '/giris': { ortak: true },
+  '/masalar': { kapi: 'masa' },
+  '/satis': { kp15: true },
+  '/adisyon': { kp15: true },
+  '/siparisler': { kp15: true },
+  '/mutfak': { kapi: 'mutfak' },
+  '/kasa': { ortak: true },
+  '/cihaz': { kapi: 'yazarkasa' },
+  '/musteriler': { ortak: true },
+  '/rezervasyon': { kapi: 'rezervasyon' },
+  '/raporlar': { ortak: true },
+  '/patron': { ortak: true },
+  '/yardim': { ortak: true },
+  '/cagri': { kapi: 'cagri' },
+  '/musteri-ekrani': { ortak: true },
+  // Yalnız AsilPOS Uzaktan'da (kasada yok); Uzaktan'ın arayüzü KP-11'in işi
+  '/indir': { ortak: true },
+  '/merkez': { ortak: true },
+  '/uzaktan-yonetim': { ortak: true },
+  '/yonetim': { ortak: true },
+  '/yonetim/genel': { ortak: true },
+  '/yonetim/menu': { ortak: true },
+  '/yonetim/secenekler': { kapi: 'secenek' },
+  '/yonetim/mal-girisi': { kapi: 'malGirisi' },
+  '/yonetim/masa-plani': { kapi: 'masa' },
+  '/yonetim/musteri-ekrani': { ortak: true },
+  '/yonetim/odeme': { ortak: true },
+  '/yonetim/personel': { ortak: true },
+  '/yonetim/roller': { ortak: true },
+  '/yonetim/yazarkasa': { kapi: 'yazarkasa' },
+  '/yonetim/entegrasyon': { ortak: true },
+  '/yonetim/platformlar': { kapi: 'paketPlatform' },
+  '/yonetim/baglanti-bilgileri': { ortak: true },
+  '/yonetim/ag': { ortak: true },
+  '/yonetim/ayarlar': { ortak: true },
+  '/yonetim/denetim': { ortak: true },
+  '/yonetim/hata-kaydi': { ortak: true },
+};
+
+/** Adresin sınıfı (sorgu ve kare atılır; en uzun eşleşen kayıt); tabloda yoksa null */
+export function ekranSinifi(path: string): EkranSinifi | null {
+  const yol = path.split(/[?#]/)[0]!.replace(/(.)\/+$/, '$1');
+  let bulunan: string | null = null;
+  for (const k of Object.keys(PROFIL_EKRANLARI)) {
+    if ((yol === k || (k !== '/' && yol.startsWith(`${k}/`))) && (!bulunan || k.length > bulunan.length)) bulunan = k;
+  }
+  return bulunan ? PROFIL_EKRANLARI[bulunan]! : null;
+}
+
+/** Ekranın kapısı (yoksa null: her profilde açık) */
+export function ekranKapisi(path: string): ProfilKapiAnahtari | null {
+  const s = ekranSinifi(path);
+  return s && 'kapi' in s ? s.kapi : null;
+}
+
+/** Ekran bu profilde açık mı */
+export const ekranAcik = (path: string, p: SubeProfili | null | undefined): boolean => kapiAcik(ekranKapisi(path), p);
+
+// ─── Sunucu uçları ──────────────────────────────────────────────────────────
+
+/**
+ * Kapıya bağlı uçlar (`/api` sonrası yol; `:x` tek parça, sonda `*` alt yollar). `yontem` yoksa her yöntem. `kapi: null`
+ * istisnadır: daha genel bir kaydın altında her profilde açık kalan uç (ödeme sonrası nüsha kuyruğu her ekranda sorulur,
+ * yazarkasası olmayan kasada boş döner). En uzun (en özel) kayıt geçer. Gövdeye bağlı kapılar (masa siparişi, kişi sayısı,
+ * yemek kartı ödemesi, ayar alanları, porsiyon) kendi uçlarında denetlenir (server/lib/profil-kapisi.ts)
+ */
+export const PROFIL_UCLARI: readonly { yol: string; yontem?: string; kapi: ProfilKapiAnahtari | null }[] = [
+  // Masa
+  { yol: '/floor', kapi: 'masa' },
+  { yol: '/admin/floor', kapi: 'masa' },
+  { yol: '/admin/sections*', kapi: 'masa' },
+  { yol: '/admin/tables*', kapi: 'masa' },
+  { yol: '/orders/:id/move', kapi: 'masa' },
+  { yol: '/orders/:id/merge', kapi: 'masa' },
+  { yol: '/orders/:id/transfer', kapi: 'masa' },
+  { yol: '/orders/:id/split', kapi: 'masa' },
+  { yol: '/orders/:id/numarator', kapi: 'masa' },
+  // Bar ve mutfak
+  { yol: '/kitchen*', kapi: 'mutfak' },
+  { yol: '/admin/stations*', kapi: 'mutfak' },
+  { yol: '/reports/prep', kapi: 'mutfak' },
+  // Rezervasyon, çağrı ekranı, karaoke
+  { yol: '/reservations*', kapi: 'rezervasyon' },
+  { yol: '/public/board', kapi: 'cagri' },
+  { yol: '/orders/:id/room/*', kapi: 'karaoke' },
+  { yol: '/sync/karaoke*', kapi: 'karaoke' },
+  { yol: '/admin/floor/site-karaoke-price', kapi: 'karaoke' },
+  // Seçenek grupları ve happy hour
+  { yol: '/admin/option-groups*', kapi: 'secenek' },
+  { yol: '/admin/products/:id/groups', kapi: 'secenek' },
+  { yol: '/admin/happy-hours*', kapi: 'secenek' },
+  { yol: '/option-items/:id/sold-out', kapi: 'secenek' },
+  // Mal girişi (panelin hammadde defteri)
+  { yol: '/sync/lafmaliyet/stok/*', kapi: 'malGirisi' },
+  // Paket platformları
+  { yol: '/platforms*', kapi: 'paketPlatform' },
+  { yol: '/reports/platforms', kapi: 'paketPlatform' },
+  // laffogato sitesi
+  { yol: '/sync/menu/preview', kapi: 'site' },
+  { yol: '/sync/menu/apply', kapi: 'site' },
+  { yol: '/sync/menu-ikiz/*', kapi: 'site' },
+  { yol: '/sync/online/*', kapi: 'site' },
+  { yol: '/sync/calls/*', kapi: 'site' },
+  // Yazarkasa (eğitim cihazı dahil); ödeme sonrası nüsha kuyruğu her profilde
+  { yol: '/okc/*', kapi: 'yazarkasa' },
+  { yol: '/okc/store-copies*', kapi: null },
+  { yol: '/public/okc/*', kapi: 'yazarkasa' },
+  // AsilPOS öncesi dönemin günleri
+  { yol: '/sync/lafmaliyet/modpos/*', kapi: 'oncekiDonem' },
+];
+
+const desenler = PROFIL_UCLARI.map((u) => {
+  const hepsi = u.yol.endsWith('*');
+  const govde = (hepsi ? u.yol.slice(0, -1) : u.yol).replace(/\/$/, '');
+  const re = new RegExp(`^${govde.split('/').map((p) => (p.startsWith(':') ? '[^/]+' : p.replace(/[.+?^${}()|[\]\\-]/g, '\\$&'))).join('/')}${hepsi ? '(?:/.*)?' : ''}$`);
+  return { ...u, re, agirlik: govde.length + (hepsi ? 0 : 0.5) };
+});
+
+/** Ucun kapısı (`/api` sonrası yol); kayıt yoksa ya da istisnaysa null */
+export function ucKapisi(yontem: string, yol: string): ProfilKapiAnahtari | null {
+  let bulunan: (typeof desenler)[number] | null = null;
+  for (const d of desenler) {
+    if (d.yontem && d.yontem !== yontem) continue;
+    if (d.re.test(yol) && (!bulunan || d.agirlik > bulunan.agirlik)) bulunan = d;
+  }
+  return bulunan?.kapi ?? null;
+}
+
+// ─── Ayarlar ────────────────────────────────────────────────────────────────
+
+/**
+ * Kapısı kapalıyken etkin değeri sabit olan ayarlar: kayıtlı değer değişmez (profil varsayılana dönerse yerinde), sunucu
+ * okurken kapalı değeri verir (server/lib/settings.ts `getSettings`), Yönetim › Ayarlar'da kartı görünmez, değiştirme isteği
+ * 403 `profil_kapali` alır. Servis modu mağazada self servis (masasız kip: yeni satış tezgâhta), bar ekranı kapalı (kalem
+ * istasyonsuz yazılır, teslim sayılır), bahşiş ve servis ücreti yok, yazarkasa kapalı, site eşitlemesi kapalı
+ */
+export const PROFIL_AYARLARI: Readonly<Record<string, { kapi: ProfilKapiAnahtari; kapali: unknown }>> = {
+  serviceMode: { kapi: 'masa', kapali: 'self' },
+  barEnabled: { kapi: 'mutfak', kapali: false },
+  kitchenWarnMinutes: { kapi: 'mutfak', kapali: undefined },
+  kitchenAlarmMinutes: { kapi: 'mutfak', kapali: undefined },
+  tipsEnabled: { kapi: 'bahsis', kapali: false },
+  serviceRate: { kapi: 'servisUcreti', kapali: 0 },
+  roomBillingStepMinutes: { kapi: 'karaoke', kapali: undefined },
+  roomMinimumMinutes: { kapi: 'karaoke', kapali: undefined },
+  okcProvider: { kapi: 'yazarkasa', kapali: 'kapali' },
+  okcTokenKabloOto: { kapi: 'yazarkasa', kapali: false },
+  menuAutoSync: { kapi: 'site', kapali: false },
+  onlineOrdersSync: { kapi: 'site', kapali: false },
+};
+
+/**
+ * Ayarların etkin değeri: kapısı kapalı ayar kapalı değerini alır (`undefined` kapalı değer kayıtlı değeri bırakır: ayar
+ * yalnız gizlenir, etkisi zaten yoktur). Profil yoksa ya da varsayılansa girdinin kendisi döner (aynı nesne)
+ */
+export function profilAyarlari<T extends object>(s: T, p: SubeProfili | null | undefined): T {
+  if (etkisiz(p)) return s;
+  let out: T | null = null;
+  for (const [k, v] of Object.entries(PROFIL_AYARLARI)) {
+    if (v.kapali === undefined || !(k in s) || kapiAcik(v.kapi, p)) continue;
+    out ??= { ...s };
+    (out as Record<string, unknown>)[k] = v.kapali;
+  }
+  return out ?? s;
+}
+
+/** Ayarın kapısı (yoksa null) */
+export const ayarKapisi = (key: string): ProfilKapiAnahtari | null => PROFIL_AYARLARI[key]?.kapi ?? null;
+
+// ─── Yetkiler, roller, ödeme türleri ────────────────────────────────────────
+
+/**
+ * Yalnız kapalı ekranın işine yarayan yetkiler: rol ve personel ekranında görünmez; kayıtlı rol setinde ve kişinin ek ya
+ * da kaldırılan yetkilerinde olduğu gibi kalır (düzenleme onları silmez: server/routes/admin.ts). Profil varsayılana dönünce
+ * yeniden görünür
+ */
+export const PROFIL_YETKILERI: Readonly<Partial<Record<Permission, ProfilKapiAnahtari>>> = {
+  'masa.islem': 'masa',
+  'mutfak.ekran': 'mutfak',
+  'rezervasyon.yonet': 'rezervasyon',
+};
+
+/**
+ * Mağaza şubesinde (kapısı kapalıyken) yetkinin ve yetki grubunun görünen adı: kafe sözü geçmeden ("Masa açma, ürün
+ * ekleme, mutfağa gönderme" → "Satış açma ve ürün ekleme"). Anahtar ve kayıtlı rol setleri değişmez, yalnız ad
+ */
+export const PROFIL_YETKI_ADLARI: Readonly<Partial<Record<Permission, { kapi: ProfilKapiAnahtari; ad: string }>>> = {
+  'siparis.al': { kapi: 'masa', ad: 'Satış açma ve ürün ekleme' },
+  'urun.tukendi': { kapi: 'mutfak', ad: 'Ürünü kasadan tükendi işaretleme, satışa açma' },
+  'menu.yonet': { kapi: 'secenek', ad: 'Ürün ve fiyat yönetimi' },
+  'stok.yonet': { kapi: 'malGirisi', ad: 'Stok, sayım ve zayi' },
+  'ayar.yonet': { kapi: 'masa', ad: 'Yazıcı ve genel ayarlar' },
+};
+
+export function profilYetkiAdi(perm: Permission, ad: string, p: SubeProfili | null | undefined): string {
+  const k = PROFIL_YETKI_ADLARI[perm];
+  return k && !kapiAcik(k.kapi, p) ? k.ad : ad;
+}
+
+/** Yetki grubunun adı: mağazada "Bar ve mutfak" grubunda yalnız tükendi kalır */
+export function profilYetkiGrubuAdi(key: string, ad: string, p: SubeProfili | null | undefined): string {
+  return key === 'bar' && !kapiAcik('mutfak', p) ? 'Ürün durumu' : ad;
+}
+
+/** Yetki bu profilde görünür mü */
+export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_YETKILERI[perm], p);
+
+/**
+ * İşi kapalı ekranda olan roller (garson masada, bar ekranı rolü barda): yeni personele ve rol değişikliğinde seçilemez
+ * (403); var olan hesap olduğu gibi kalır
+ */
+export const PROFIL_ROLLERI: Readonly<Partial<Record<Role, ProfilKapiAnahtari>>> = {
+  garson: 'masa',
+  mutfak: 'mutfak',
+};
+
+export const rolAcik = (rol: Role, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_ROLLERI[rol], p);
+
+/** Kapıya bağlı ödeme türü cinsleri: yemek kartı ve yemek platformu Türkiye kafesinin */
+export const PROFIL_ODEME_CINSLERI: Readonly<Record<string, ProfilKapiAnahtari>> = { yemek: 'yemekKarti', online: 'paketPlatform' };
+
+export const odemeCinsiAcik = (kind: string, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_ODEME_CINSLERI[kind], p);
+
+// ─── Rapor sekmeleri ve ayar kartları (arayüz) ──────────────────────────────
+
+/** Raporlar'ın kapıya bağlı sekmeleri (src/pages/reports/ReportsPage.tsx) */
+export const PROFIL_RAPORLARI: Readonly<Record<string, ProfilKapiAnahtari>> = {
+  hazirlama: 'mutfak',
+  platformlar: 'paketPlatform',
+  happy: 'secenek',
+};
+
+/** Yönetim › Ayarlar'ın kapıya bağlı kartları ve satırları (src/pages/admin/SettingsAdmin.tsx) */
+export const PROFIL_KARTLARI = {
+  servisModu: 'masa',
+  bar: 'mutfak',
+  mutfakSureleri: 'mutfak',
+  bahsis: 'bahsis',
+  servisUcreti: 'servisUcreti',
+  odaUcreti: 'karaoke',
+  siteEsitleme: 'site',
+} as const satisfies Record<string, ProfilKapiAnahtari>;
+
+export type ProfilKarti = keyof typeof PROFIL_KARTLARI;
+export const kartAcik = (kart: ProfilKarti, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_KARTLARI[kart], p);
+
+// ─── AsilPOS Uzaktan komutları ──────────────────────────────────────────────
+
+/**
+ * Kapıya bağlı Uzaktan komutları: kasa kapalı kapının komutunu uygulamaz, reddeder ve denetim kaydına yazar
+ * (server/sync/kontrol.ts). Komutun çağırdığı uç da aynı kapıdan geçer (iki kat)
+ */
+export const PROFIL_KOMUTLARI: Readonly<Partial<Record<KomutTuru, ProfilKapiAnahtari>>> = {
+  'ayar.servis': 'masa',
+  'secenek.satis': 'secenek',
+  'secenek.grubu': 'secenek',
+  'secenek.duzenle': 'secenek',
+  'menu.ikiz': 'site',
+  'platform.ikiz': 'paketPlatform',
+};
+
+export const komutKapisi = (tur: KomutTuru): ProfilKapiAnahtari | null => PROFIL_KOMUTLARI[tur] ?? null;

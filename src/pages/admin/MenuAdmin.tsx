@@ -1,3 +1,4 @@
+import { useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -671,7 +672,12 @@ function ProductDrawer({
   // Paneldeki ürün kartına bağlantı (M-A4'ün kalanı); panel bağlı değilse ya da yerel üründe yok
   const panelHref = product ? panelUrunAdresi(product, boot.integrations.panel) : null;
   // Yazarkasanın alamayacağı KDV oranı formda söylenir (cihazda kısmı yok, Pavo grubu yok, eski oran); kaydı engellemez
-  const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet'), staleTime: 60_000 });
+  // Şube profilinin kapıları (KP-12): yazarkasa Türkiye'de; istasyon, günlük porsiyon ve seçenek grupları kafede
+  const yazarkasaAcik = useKapi('yazarkasa');
+  const istasyonAcik = useKapi('mutfak');
+  const porsiyonAcik = useKapi('porsiyon');
+  const secenekAcik = useKapi('secenek');
+  const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
   const [tried, setTried] = useState(false);
@@ -859,25 +865,30 @@ function ProductDrawer({
           </Field>
           {/* İpucu yok: boş seçenek zaten "Kategoriden" der. Uzun ipucu alanın altına inip satırı yanındaki Günlük
               porsiyon'dan uzatıyordu */}
-          <Field label="İstasyon">
-            <Select value={f.stationId} onChange={(e) => setF({ ...f, stationId: e.target.value })}>
-              <option value="">Kategoriden</option>
-              {boot.stations.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          {istasyonAcik && (
+            <Field label="İstasyon">
+              <Select value={f.stationId} onChange={(e) => setF({ ...f, stationId: e.target.value })}>
+                <option value="">Kategoriden</option>
+                {boot.stations.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {/* Kısa ipucu tek satırda kalır: alan yanındaki İstasyon'la aynı hizada */}
-          <Field label="Günlük porsiyon" hint="boşsa sınırsız">
-            <Input value={f.portionsLeft} onChange={(e) => setF({ ...f, portionsLeft: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
-          </Field>
+          {porsiyonAcik && (
+            <Field label="Günlük porsiyon" hint="boşsa sınırsız">
+              <Input value={f.portionsLeft} onChange={(e) => setF({ ...f, portionsLeft: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
+            </Field>
+          )}
           {/* Tek sayılı son alan iki sütunu kaplar: sağında boş yarım satır kalmaz */}
           <Field label="Barkod" className="sm:col-span-2">
             <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} spellCheck={false} />
           </Field>
         </div>
+        {secenekAcik && (
         <div>
           <Label>Seçenek grupları</Label>
           <div className="flex flex-wrap gap-1.5">
@@ -905,6 +916,7 @@ function ProductDrawer({
             </button>
           </div>
         </div>
+        )}
       </div>
       {newGroup && (
         <OptionGroupEditor

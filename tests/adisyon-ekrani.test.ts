@@ -78,8 +78,8 @@ describe('ekranın kuralları (kaynak)', () => {
     for (const label of ["label: 'Böl'", "label: 'İndirim'", "label: 'Taşı'", "label: 'Hesap yazdır'", "label: 'İşlemler'"]) expect(page).toContain(label);
     expect(page).toMatch(/aria-label="Hızlı işlemler"/);
     // Self serviste Taşı şeritte yok (masa taşımak orada seyrek iş); İşlemler menüsünde her modda durur
-    expect(page).toContain("{ key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && showsTables(mode) },");
-    expect(page).toContain("label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable },");
+    expect(page).toContain("{ key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && masaAcik && showsTables(mode) },");
+    expect(page).toContain("label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable && masaAcik },");
     expect(page).toMatch(/<div className="md:hidden">\s*<IconButton label="İşlemler"/);
   });
 
@@ -115,7 +115,7 @@ describe('ekranın kuralları (kaynak)', () => {
   });
 
   it('kalem penceresinde taşı ve not yalnız sipariş alınabilen adisyonda (yalnız ödeme alan rolde, kapanmış, online yok)', () => {
-    expect(page).toMatch(/onMoveItem=\{\s*editable\s*\?/);
+    expect(page).toMatch(/onMoveItem=\{\s*editable && masaAcik\s*\?/);
     expect(page).toContain('canNote={editable}');
     expect(cart).toContain('{canNote && (');
   });

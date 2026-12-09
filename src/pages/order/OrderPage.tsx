@@ -76,6 +76,7 @@ import { NumaratorModal } from './NumaratorModal';
 import { appUrl } from '@/lib/demo';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { RoomBox } from './RoomBox';
+import { useKapi } from '@/lib/profilKapisi';
 
 type Dialog = null | 'tukendi' | 'menu' | 'ekran' | 'odeme' | 'tasi' | 'bol' | 'indirim' | 'kisi' | 'iptal' | CompKind | 'yenidenac' | 'not' | 'musteri' | 'cikis' | 'numarator';
 
@@ -133,6 +134,8 @@ export default function OrderPage() {
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const mode = useServiceMode();
+  // Şube profilinin kapısı (KP-12): mağazada masa işlemleri yok
+  const masaAcik = useKapi('masa');
   // Yarı self servis: masa no / numaratör bir kez sorulur; "Numarasız devam" denen adisyonda yeniden sorulmaz
   const numaratorAsked = useRef(new Set<string>());
   // Gönderim akışı tek seferlik: masa no kaydedilirken ya da kalemler giderken ikinci basış kalemi yinelemez
@@ -411,8 +414,9 @@ export default function OrderPage() {
   const compable = editable && order.paid === 0 && !order.room && (pending.length > 0 || order.items.some((i) => !i.voided && !i.complimentary));
   const compAll = (kind: CompKind) => (pending.length ? toast.warn('Önce gönderilmemiş kalemleri gönderin ya da silin') : setDialog(kind));
   const menuItems: { group: MenuGroup; icon: React.ReactNode; label: string; hint?: string; onClick: () => void; show: boolean; danger?: boolean }[] = [
-    { group: 'adisyon', icon: <Merge className="size-5" />, label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable },
-    { group: 'adisyon', icon: <Split className="size-5" />, label: 'Hesabı böl / kalem taşı', onClick: () => setDialog('bol'), show: editable && order.items.some((i) => !i.voided) },
+    // Masa taşıma, birleştirme, hesap bölme ve kalem taşıma masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
+    { group: 'adisyon', icon: <Merge className="size-5" />, label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable && masaAcik },
+    { group: 'adisyon', icon: <Split className="size-5" />, label: 'Hesabı böl / kalem taşı', onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided) },
     { group: 'adisyon', icon: <Percent className="size-5" />, label: order.discountType ? 'Adisyon indirimini değiştir' : 'Adisyon indirimi', onClick: openDiscount, show: editable },
     // Kişi sayısı yalnız masada anlamlı (raporlar da yalnız masa adisyonunun kişisini sayar)
     { group: 'adisyon', icon: <Users className="size-5" />, label: `Kişi sayısı: ${order.guests}`, onClick: () => setDialog('kisi'), show: editable && order.type === 'masa' },
@@ -629,9 +633,9 @@ export default function OrderPage() {
   // eylemi hesabı yazdırmaksa burada yinelenmez; İşlemler telefonda başlıkta (ürünler görünümünde de erişilsin)
   const printIsPrimary = isOpen && !isOnline && !canPay && !zeroClose && !pending.length;
   const quickActions = [
-    { key: 'bol', label: 'Böl', icon: <Split />, onClick: () => setDialog('bol'), show: editable && order.items.some((i) => !i.voided && i.qty - i.paidQty > 0) },
+    { key: 'bol', label: 'Böl', icon: <Split />, onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided && i.qty - i.paidQty > 0) },
     { key: 'indirim', label: 'İndirim', icon: <Percent />, onClick: openDiscount, show: editable && (hasItems || pending.length > 0) },
-    { key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && showsTables(mode) },
+    { key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && masaAcik && showsTables(mode) },
     { key: 'yazdir', label: 'Hesap yazdır', icon: <Printer />, onClick: printBill, show: !isOnline && !REMOTE && hasItems && !printIsPrimary },
     { key: 'islemler', label: 'İşlemler', icon: <MoreHorizontal />, onClick: () => setDialog('menu'), show: !REMOTE, wideOnly: true },
   ].filter((q) => q.show);
@@ -722,8 +726,9 @@ export default function OrderPage() {
           if (p) setOptions({ product: p, size: l.size, editing: l });
         }}
         // Taşı ve not sipariş işi: ürün eklenemeyen adisyonda (yalnız ödeme alan rol, kapanmış, online) kalem penceresinde yok
+        // Kalem taşıma masa kavramı: mağaza şubesinde yok (KP-12)
         onMoveItem={
-          editable
+          editable && masaAcik
             ? (item) => {
                 setMoveItem({ itemId: item.id, qty: item.qty - item.paidQty });
                 setDialog('bol');

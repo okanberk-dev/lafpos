@@ -1,10 +1,15 @@
 import { and, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { menuKipiOku, type MenuKipi } from '@shared/panel-menu';
-import { db, schema, tx } from '../db/client';
-import { salonMasalari, TOHUM_KEY, type TohumKaydi } from '../db/seed';
+import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import { kapiAcik, PROFIL_KAPI_ANAHTARLARI, PROFIL_ROLLERI } from '@shared/profil-ekranlari';
+import { vergiOranlari } from '@shared/vergi';
+import { type DB, db, schema, tx, type Tx } from '../db/client';
+import { DEMO_USERS, salonMasalari, TOHUM_KEY, TOHUM_ODEME_TURLERI, type TohumKaydi } from '../db/seed';
 import { Effects } from '../lib/effects';
 import { ulid } from '../lib/ids';
+import { kasaProfili } from '../lib/profil';
 import { getSettings, getSyncState, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
+import { notify } from './bildirim';
 import { kurulumdaPaneleAl } from './panel-menu';
 
 /**
@@ -22,9 +27,24 @@ import { kurulumdaPaneleAl } from './panel-menu';
  * kasada o gruplar sitenin sabit listesidir ve kasada düzenlenmez; panel kipinde siteye bağlı kalem bunları bulamazsa
  * seçeneksiz açılır, grup kasada (Seçenek ve happy hour) açılıp bağlanır (docs/KALANLAR.md DS-2).
  *
- * Değişmeyenler: `site` alanı yoksa (eski panel) ya da `true` ise (Tuzla, Marina) hiçbir şey yapılmaz; tohum kaydı yoksa
- * (bu sürümden önce kurulmuş kasa), deneme modu bitmişse ya da kasada bir adisyon, gün, oda oturumu veya rezervasyon
- * varsa temizlik yapılmaz, neden kayda yazılır (DS-3'ün yolu). Temizlik bir kez yapılır.
+ * Değişmeyenler: `site` alanı yoksa (eski panel) ya da `true` ise (Tuzla, Marina) ve şube profili varsayılansa hiçbir şey
+ * yapılmaz; tohum kaydı yoksa (bu sürümden önce kurulmuş kasa), deneme modu bitmişse ya da kasada bir adisyon, gün, oda
+ * oturumu veya rezervasyon varsa temizlik yapılmaz, neden kayda yazılır (DS-3'ün yolu). Temizlik bir kez yapılır.
+ *
+ * **Mağaza ve yurt dışı ön ayarı (KP-12; docs/03-ENTEGRASYON.md §4i):** temizlik kurulum ve bağlama yanıtıyla uygulanan
+ * şube profilini okur. Profil varsayılan değilse (mağaza ya da Türkiye dışı; laffogato sitesine bağlanamaz) yanıt `site`
+ * demese de temizlik yapılır ve AYNI işlemde: mağazada (`isTuru: perakende`) masa ve bölüm yazılmaz (masasız kip), garson
+ * ve bar ekranı örnek hesapları kapatılır; tohumun ödeme türleri şubenin diliyle Nakit ve Kart (en: Cash, Card), Kenya'da
+ * ayrıca M-Pesa (cinsi `mobil`, Z alanı Diğer) olur; kasada kalan ürünlerden oranı profilin listesinde olmayan (Türkiye'nin
+ * %10'u Kenya'da) satılmamışsa kaldırılır, satılmışsa satıştan kalkar. Tohumun kafeye özgü yerel ürünleri (karaoke saati
+ * ve kişi başı, etkinlik ücreti, yenilebilir bardak) tohumla zaten kalkar. Tohumun kendisi değişmez: kafe ve Türkiye
+ * kurulumu bayt bayt aynı (tests/profil-kapilari-sabit.test.ts).
+ *
+ * Temizlik bir kez yapılır; sonradan gelen ya da değişen profil (bağlantı sorusu, gün kapanınca bekleyen, gerçek
+ * kullanımdan önce de) masalara, ödeme türlerine, ürünlere ve hesaplara dokunmaz. Profil kasanın kurulduğu iş türünden ya da
+ * ülkeden başkaysa yöneticiye uyarı düşer (`kurulumUyumu`: denetim kaydı, uyarı önemiyle, ve telefon bildirimi; aynı durum
+ * için bir kez). Ekranlar profilin kapılarıyla zaten kapanır (shared/profil-ekranlari.ts); ödeme türleri Yönetim › Ödeme
+ * türleri'nde elle düzenlenir.
  */
 
 export const SITESIZ_KEY = 'kurulum.sitesiz';
@@ -55,6 +75,23 @@ export interface SitesizDurum {
   neden: string | null;
   /** Menünün kaynağı kurulumda panel oldu mu */
   panel: boolean;
+  /** Temizliğin uygulandığı profil (KP-12; yalnız varsayılan değilse): mağaza ve yurt dışı ön ayarı yapıldı */
+  profil?: { isTuru: SubeProfili['isTuru']; ulke: SubeProfili['ulke'] };
+}
+
+/** Profil varsayılan dışı mı (mağaza ya da Türkiye dışı): kurulum temizliği ön ayarla yapılır (KP-12) */
+export function profilOnAyariGerekir(p: SubeProfili): boolean {
+  return PROFIL_KAPI_ANAHTARLARI.some((k) => !kapiAcik(k, p));
+}
+
+/** Mağaza ve yurt dışı kurulumunun ödeme türleri: şubenin diliyle Nakit ve Kart; Kenya'da M-Pesa (mobil para, Z'de Diğer) */
+export function onAyarOdemeTurleri(p: SubeProfili): Omit<typeof schema.paymentMethods.$inferInsert, 'id'>[] {
+  const en = p.dil === 'en';
+  return [
+    { name: en ? 'Cash' : 'Nakit', kind: 'nakit', zField: 'cash', color: '#2f7354', sort: 0 },
+    { name: en ? 'Card' : 'Kart', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1 },
+    ...(p.ulke === 'KE' ? [{ name: 'M-Pesa', kind: 'mobil' as const, zField: 'other' as const, color: '#3f8f3a', sort: 2 }] : []),
+  ];
 }
 
 export const sitesizDurumu = () => getSyncState<SitesizDurum>(SITESIZ_KEY);
@@ -111,6 +148,8 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
     const panel = input.kip === 'panel' && !once.panel ? kurulumdaPaneleAl(now) : once.panel;
     return kaydet({ ...once, panel });
   }
+  const profil = kasaProfili();
+  const onAyar = profilOnAyariGerekir(profil);
   const tohum = getSyncState<TohumKaydi>(TOHUM_KEY);
   const neden = engel(tohum);
   const fx = new Effects();
@@ -138,20 +177,24 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
       const dolubolum = t.select({ id: schema.tables.sectionId }).from(schema.tables).all().map((r) => r.id);
       const bolumler = tohum.bolumler.filter((id) => !dolubolum.includes(id));
       if (bolumler.length) t.delete(schema.sections).where(and(inArray(schema.sections.id, bolumler), notInArray(schema.sections.id, dolubolum.length ? dolubolum : ['-']))).run();
-      // Tek bölüm: Salon ve 8 masa (kasada sonradan bölüm açılmadıysa)
-      if (!t.select({ id: schema.sections.id }).from(schema.sections).get()) {
+      // Tek bölüm: Salon ve 8 masa (kasada sonradan bölüm açılmadıysa); mağazada masa yok (KP-12)
+      if (kapiAcik('masa', profil) && !t.select({ id: schema.sections.id }).from(schema.sections).get()) {
         const salon = ulid();
         t.insert(schema.sections).values({ id: salon, name: 'Salon', sort: 0 }).run();
         t.insert(schema.tables).values(salonMasalari(salon)).run();
       }
+      const ayar = onAyar ? onAyarUygula(t, profil) : null;
       const adlar = adlariYaz(t, input.isletme);
       // Bilgi kaydı (uyarı değil): beklenen kurulum adımı, Genel bakış'ın dikkat isteyenlerine düşmez
+      const isletmeNotu = input.isletme && adlar.includes('businessName') ? `; işletme adı ${input.isletme}` : '';
       fx.audit(t, {
         action: 'kurulum.sitesiz',
         entity: 'settings',
         entityId: 'kurulum',
-        message: `Şube kurulumu (${input.sube.ad}): ilk kurulumun örnek menüsü (${urun} ürün), masa planı ve karaoke kaldırıldı; tek bölüm Salon${input.isletme && adlar.includes('businessName') ? `; işletme adı ${input.isletme}` : ''}`,
-        data: { sube: input.sube.id, site: false, urun, masa, adlar },
+        message: ayar
+          ? `Şube kurulumu (${input.sube.ad}, ${ayar.ad}): ilk kurulumun örnek menüsü (${urun} ürün), masa planı ve karaoke kaldırıldı; ${kapiAcik('masa', profil) ? 'tek bölüm Salon' : 'masa yok'}; ödeme türleri ${ayar.odeme.join(', ')}${ayar.urun ? `; şubenin vergi oranlarında olmayan ${ayar.urun} ürün kaldırıldı` : ''}${ayar.hesap.length ? `; örnek hesaplar kapatıldı: ${ayar.hesap.join(', ')}` : ''}${isletmeNotu}`
+          : `Şube kurulumu (${input.sube.ad}): ilk kurulumun örnek menüsü (${urun} ürün), masa planı ve karaoke kaldırıldı; tek bölüm Salon${isletmeNotu}`,
+        data: { sube: input.sube.id, site: false, urun, masa, adlar, ...(ayar ? { profil: { isTuru: profil.isTuru, ulke: profil.ulke }, odeme: ayar.odeme, oranDisi: ayar.urun, hesap: ayar.hesap } : {}) },
       });
       return { urun, masa, adlar };
     });
@@ -172,7 +215,85 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
   fx.flush();
   console.log(`[kurulum] şube siteye bağlı değil: ilk kurulumun menüsü (${sonuc.urun} ürün) ve masa planı kaldırıldı`);
   const panel = input.kip === 'panel' ? kurulumdaPaneleAl(now) : false;
-  return kaydet({ at: now, temizlendi: true, neden: null, panel });
+  return kaydet({ at: now, temizlendi: true, neden: null, panel, ...(onAyar ? { profil: { isTuru: profil.isTuru, ulke: profil.ulke } } : {}) });
+}
+
+const ISTURU_ADI: Record<SubeProfili['isTuru'], string> = { kafe: 'kafe', perakende: 'mağaza' };
+const profilAdi = (p: Pick<SubeProfili, 'isTuru' | 'ulke'>) => `${ISTURU_ADI[p.isTuru]}, ${p.ulke}`;
+
+/**
+ * Mağaza ve yurt dışı ön ayarı, temizliğin işleminde (KP-12): ödeme türleri, şubenin oranlarında olmayan ürünler, kafe
+ * rollerinin örnek hesapları. Hata fırlatırsa bütün temizlik geri alınır
+ */
+function onAyarUygula(t: Tx, profil: SubeProfili): { ad: string; odeme: string[]; urun: number; hesap: string[] } {
+  // Tohumun ödeme türleri (adı, cinsi ve kanalıyla eşleşen); kasada sonradan açılan tür kalır. Kasada hiç adisyon yok
+  // (engel), ödemeye bağlı kayıt yok
+  const tohum = new Set(TOHUM_ODEME_TURLERI.map((m) => `${m.name}|${m.kind}|${m.channel ?? ''}`));
+  const eski = t.select().from(schema.paymentMethods).all().filter((m) => tohum.has(`${m.name}|${m.kind}|${m.channel ?? ''}`));
+  if (eski.length) t.delete(schema.paymentMethods).where(inArray(schema.paymentMethods.id, eski.map((m) => m.id))).run();
+  const yeni = onAyarOdemeTurleri(profil);
+  t.insert(schema.paymentMethods).values(yeni.map((m) => ({ id: ulid(), ...m }))).run();
+  // Oranı profilin listesinde olmayan ürün (tohumdan sonra kasada açılmış ya da panelden gelmiş): satışı yoksa kaldırılır,
+  // varsa satıştan kalkar. Bağlı seçenek bağları önce
+  const oranlar = vergiOranlari(profil, 'urun');
+  const disi = t.select({ id: schema.products.id, kdvRate: schema.products.kdvRate }).from(schema.products).all().filter((p) => !oranlar.includes(p.kdvRate));
+  let urun = 0;
+  for (const p of disi) {
+    const satildi = t.select({ id: schema.orderItems.id }).from(schema.orderItems).where(eq(schema.orderItems.productId, p.id)).get();
+    if (satildi) {
+      t.update(schema.products).set({ active: false }).where(eq(schema.products.id, p.id)).run();
+    } else {
+      t.delete(schema.productOptionGroups).where(eq(schema.productOptionGroups.productId, p.id)).run();
+      t.delete(schema.products).where(eq(schema.products.id, p.id)).run();
+    }
+    urun++;
+  }
+  // İşi kapalı ekranda olan rollerin örnek hesapları (garson, bar ekranı): giriş ekranında görünmesin. Kayıt kalır
+  const hesap: string[] = [];
+  for (const u of DEMO_USERS) {
+    const kapi = PROFIL_ROLLERI[u.role];
+    if (!kapi || kapiAcik(kapi, profil)) continue;
+    const r = t.update(schema.users).set({ active: false }).where(and(eq(schema.users.name, u.name), eq(schema.users.role, u.role), eq(schema.users.active, true))).run();
+    if (r.changes) hesap.push(u.name);
+  }
+  return { ad: profilAdi(profil), odeme: yeni.map((m) => m.name), urun, hesap };
+}
+
+export const KURULUM_UYUMU_KEY = 'kurulum.profil-uyari';
+
+/**
+ * Kasanın kurulduğu iş türü ve ülke: ön ayarlı temizlik yapıldıysa onun profili, yoksa kafe ve Türkiye (tohum kafe
+ * kurulumudur)
+ */
+export function kurulumProfili(): { isTuru: SubeProfili['isTuru']; ulke: SubeProfili['ulke'] } {
+  const d = sitesizDurumu();
+  return d?.temizlendi && d.profil ? d.profil : { isTuru: VARSAYILAN_PROFIL.isTuru, ulke: VARSAYILAN_PROFIL.ulke };
+}
+
+/**
+ * Sonradan gelen ya da değişen profil kurulumu değiştirmez (KP-12): uygulanan profilin iş türü ya da ülkesi kasanın
+ * kurulduğundan başkaysa yöneticiye uyarı düşer (denetim kaydı, uyarı önemiyle; telefon bildirimi). Aynı durum için bir
+ * kez; uyumlu olunca kayıt temizlenir. Profil uygulandıktan sonra çağrılır (bağlantı sorusu, gün kapanınca bekleyen,
+ * kurulum ve bağlama yanıtı). Döner: uyarı yazıldı mı
+ */
+export function kurulumUyumu(t: DB = db, now = Date.now()): boolean {
+  const p = kasaProfili(t);
+  const kurulus = kurulumProfili();
+  const imza = `${p.isTuru}|${p.ulke}`;
+  const once = getSyncState<{ imza: string }>(KURULUM_UYUMU_KEY);
+  if (p.isTuru === kurulus.isTuru && p.ulke === kurulus.ulke) {
+    if (once) t.delete(schema.syncState).where(eq(schema.syncState.key, KURULUM_UYUMU_KEY)).run();
+    return false;
+  }
+  if (once?.imza === imza) return false;
+  const yapilacak = p.isTuru === 'perakende' ? 'masa planı ve bar ekranı mağazada kullanılmıyor, ' : kurulus.isTuru === 'perakende' ? 'masa planı Yönetim › Masa planı’ndan kurulur, ' : '';
+  const message = `Şube profili kasanın kurulumundan farklı (kurulum: ${profilAdi(kurulus)}; şimdi: ${profilAdi(p)}). Masalar, ödeme türleri ve ürünler değişmedi: ${yapilacak}ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir`;
+  const fx = new Effects();
+  fx.audit(t, { action: 'kurulum.profil', severity: 'uyari', entity: 'settings', entityId: 'profil', message, data: { kurulum: kurulus, profil: { isTuru: p.isTuru, ulke: p.ulke } } });
+  fx.flush();
+  setSyncState(KURULUM_UYUMU_KEY, { imza, at: now });
+  void notify({ kind: 'lafmaliyet', title: 'Şube profili kurulumdan farklı', body: message.slice(0, 240) }).catch(() => undefined);
+  return true;
 }
 
 function kaydet(d: SitesizDurum): SitesizDurum {

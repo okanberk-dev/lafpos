@@ -1,7 +1,10 @@
 /**
- * Kenya şilini profilli kasa (KP-5b; docs/09-KENYA-PERAKENDE.md KP-5). Sahte Asil yönetim paneli kurulum kodunun
- * yanıtında şube profilini (KE, KES, en-KE, kesir 0) verir; ilk açılışta gün kapalı olduğundan profil hemen uygulanır
- * (server/sync/panel-profil.ts, sync_state `panel.profil`'in `uygulanan` kaydı). Tohum (menü, masalar) kalır.
+ * Kenya şilini profilli kasa (KP-5b; docs/09-KENYA-PERAKENDE.md KP-5). Kasa kafe olarak kurulur (kurulum kodunun yanıtında
+ * profil yok: tohum, yani menü ve masalar kalır); sahte Asil yönetim paneli şube profilini (kafe, KE, KES, en-KE, kesir 0)
+ * bağlantı sorusunun yanıtında verir ("Panelden şimdi al"), gün kapalı olduğundan profil hemen uygulanır
+ * (server/sync/panel-profil.ts, sync_state `panel.profil`'in `uygulanan` kaydı). Profil kafedir (KP-12'den sonra): bu
+ * geçiş para birimini masa kartı ve masa adisyonu dahil dener; mağaza (perakende) profili kurulumda masasız ve menüsüz
+ * açılır, onun taraması e2e/perakende.mjs.
  *
  * Ana ekranlar telefon ve bilgisayarda, açık ve koyu temada gezilir: giriş, masalar, satış ve adisyon, ödeme (nakit
  * önerileri dahil), kasa, vardiya devri ve gün sonu sayımı (banknot banknot), raporlar, Yönetim'de ürünler, ödeme
@@ -13,16 +16,17 @@
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
  *
  * Dar yerler uzun tutarla denenir: masa kartı ve ürün düğmesi "KES 1,234,560" ve "KES 5,260", sepet satırı, ödeme
- * tuş takımı. Türkiye'ye özel ekranlar (yazarkasa, paket platformları, entegrasyon, yemek kartı çekmecesi, Uzaktan)
- * bu geçişte gezilmez (yabancı şubede gizlenmeleri KP-12'nin işi). Görüntüler e2e/out/kes-*.png.
+ * tuş takımı. Türkiye'ye özel ekranlar (yazarkasa, paket platformları, yemek kartı) Türkiye dışındaki şubede kapalı
+ * (KP-12; shared/profil-ekranlari.ts): ekranlar onların uçlarını hiç çağırmaz (her 4xx istek sorun sayılır). Görüntüler
+ * e2e/out/kes-*.png.
  */
 import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiClient, freePort, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
-/** Sahte panelin verdiği profil (tests/para-bicimi.test.ts KE_PROFIL'i; vergi kodları tests/vergi-oranlari.test.ts'teki gibi) */
-const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod'] };
+/** Sahte panelin verdiği profil: Kenya kafesi (tests/para-bicimi.test.ts KE_PROFIL'i; vergi kodları tests/vergi-oranlari.test.ts'teki gibi) */
+const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'kafe', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: [] };
 
 const NB = ' ';
 /** Sayımın beklenen küpür etiketleri (tlShort): "KES 1,000" … "KES 1" */
@@ -134,7 +138,7 @@ const ROUTES = {
   ],
 };
 
-/** Sahte panel: kurulum kodunu KES profilli şube yanıtıyla karşılar; başka her uca 404 */
+/** Sahte panel: kurulum kodunu profilsiz (kafe olarak), bağlantı sorusunu KES profiliyle karşılar; başka her uca 404 */
 function fakePanel(port) {
   const seen = [];
   const server = createServer((req, res) => {
@@ -144,7 +148,8 @@ function fakePanel(port) {
       const url = new URL(req.url ?? '/', 'http://x');
       seen.push(`${req.method} ${url.pathname}`);
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'nairobi', ad: 'Nairobi' }, baglanti: {}, profil: KE_PROFIL });
+      if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'nairobi', ad: 'Nairobi' }, baglanti: {} });
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: KE_PROFIL });
       return send(404, { ok: false, error: 'not_found' });
     });
   });
@@ -252,6 +257,8 @@ export async function runKenya(browser) {
   try {
     const api = apiClient(server.base);
     await api.loginAll();
+    // Kurulum şubeyi verince profil bağlantı sorusuyla ("Panelden şimdi al") gelir
+    await until(() => api.call('patron', 'POST', '/admin/baglanti/panelden-al'), 20_000, `bağlantı sorusu yapılamadı (panelin gördüğü: ${fake.seen.join(', ')})`);
     const boot = await until(
       async () => {
         const b = await api.call('patron', 'GET', '/bootstrap');

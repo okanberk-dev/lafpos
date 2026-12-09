@@ -17,6 +17,7 @@ import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
 import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
+import { kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
@@ -87,35 +88,40 @@ export function menuOptionGroups(t: Tx | DB): OptionGroupDTO[] {
 }
 
 export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
-  // AsilPOS öncesi günler (ModPOS): yalnız varsa; Raporlar "Bugün" iken Tarih seç ipucunu bundan yazar. Ağ yok, yerel kayıt
-  const history = historyBoot(historyStore());
   const profil = acilisProfili(t);
+  // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts): mağaza şubesinde masa planı yok (masasız kip), Türkiye
+  // dışında ModPOS geçmişi yok; yemek kartı türleri mağazada ve yurt dışında listede yok. Profil varsayılansa hepsi açık
+  const masa = kapiAcik('masa', profil);
+  // AsilPOS öncesi günler (ModPOS): yalnız varsa; Raporlar "Bugün" iken Tarih seç ipucunu bundan yazar. Ağ yok, yerel kayıt
+  const history = kapiAcik('oncekiDonem', profil) ? historyBoot(historyStore()) : null;
   return {
     me: meDTO(user),
     settings: getPublicSettings(),
-    sections: t.select().from(schema.sections).where(eq(schema.sections.active, true)).orderBy(asc(schema.sections.sort)).all(),
-    tables: t
-      .select()
-      .from(schema.tables)
-      .where(eq(schema.tables.active, true))
-      .orderBy(asc(schema.tables.sort))
-      .all()
-      .map((x) => ({
-        id: x.id,
-        sectionId: x.sectionId,
-        name: x.name,
-        seats: x.seats,
-        shape: x.shape,
-        x: x.x,
-        y: x.y,
-        w: x.w,
-        h: x.h,
-        kind: x.kind,
-        hourlyRate: x.hourlyRate,
-        siteTableCode: x.siteTableCode,
-        qrCode: x.qrCode,
-        sort: x.sort,
-      })),
+    sections: masa ? t.select().from(schema.sections).where(eq(schema.sections.active, true)).orderBy(asc(schema.sections.sort)).all() : [],
+    tables: masa
+      ? t
+        .select()
+        .from(schema.tables)
+        .where(eq(schema.tables.active, true))
+        .orderBy(asc(schema.tables.sort))
+        .all()
+        .map((x) => ({
+          id: x.id,
+          sectionId: x.sectionId,
+          name: x.name,
+          seats: x.seats,
+          shape: x.shape,
+          x: x.x,
+          y: x.y,
+          w: x.w,
+          h: x.h,
+          kind: x.kind,
+          hourlyRate: x.hourlyRate,
+          siteTableCode: x.siteTableCode,
+          qrCode: x.qrCode,
+          sort: x.sort,
+        }))
+      : [],
     stations: t
       .select()
       .from(schema.stations)
@@ -147,6 +153,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       .where(eq(schema.paymentMethods.active, true))
       .orderBy(asc(schema.paymentMethods.sort))
       .all()
+      .filter((m) => odemeCinsiAcik(m.kind, profil))
       .map((m) => ({ id: m.id, name: m.name, kind: m.kind, zField: m.zField, channel: m.channel, color: m.color, collectVia: tahsilatYolu(m) })),
     happyHours: t.select().from(schema.happyHours).all(),
     users: t
@@ -166,7 +173,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       receiptPrinter: receiptPrinterKnown(),
       laffogatoPanel: siteSigned(),
       lafmaliyetPush: !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32,
-      laffogatoUrl: env.laffogatoUrl,
+      // Site Türkiye kafesinin (KP-12): mağaza ve yurt dışı kasada adres yazılı olsa da bağlı sayılmaz (`siteLinked`)
+      laffogatoUrl: siteLinked() ? env.laffogatoUrl : '',
       localStamps: localStampsOn(),
       siteKaraoke: siteKaraokeOn(),
       deneme: trainingMode(),

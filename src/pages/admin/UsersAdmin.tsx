@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { profilYetkiAdi, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -295,6 +297,10 @@ function UserDrawer({
   const [tried, setTried] = useState(false);
   // Sayım taslaktan: rol, indirim ya da yetki değişince başlıktaki sayı da değişir (kayıtlı değer formla çelişmez)
   const effective = effectivePermissions(d.role, { grant: d.permGrant, revoke: d.permRevoke }, matrix);
+  // Şube profilinin kapısı kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) görünmez, kayıttaki hâlleri
+  // sunucuda korunur; işi kapalı ekranda olan rol (garson, bar ekranı) yeni seçimde yok
+  const profil = useProfil();
+  const gruplar = PERMISSION_GROUPS.map((g) => ({ ...g, label: profilYetkiGrubuAdi(g.key, g.label, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length);
   const roleBase = (role: Role) => (role === 'patron' ? ALL_PERMISSIONS : (matrix[role] ?? ROLE_DEFAULTS[role]));
   const pinOk = user ? !d.pin || /^\d{4,6}$/.test(d.pin) : /^\d{4,6}$/.test(d.pin);
   const toggle = (p: Permission) => {
@@ -365,7 +371,7 @@ function UserDrawer({
           </Field>
           <Field label="Rol">
             <Select value={d.role} disabled={isMe} onChange={(e) => setD({ ...d, role: e.target.value as Role, permGrant: [], permRevoke: [] })}>
-              {ROLES.map((r) => (
+              {ROLES.filter((r) => rolAcik(r, profil) || r === user?.role).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABELS[r]}
                 </option>
@@ -420,11 +426,11 @@ function UserDrawer({
           </span>
         </h3>
         <div className="mt-2">
-          <PermMeter on={effective.size} total={ALL_PERMISSIONS.length} />
+          <PermMeter on={gruplar.reduce((n, g) => n + g.permissions.filter((p) => effective.has(p)).length, 0)} total={gruplar.reduce((n, g) => n + g.permissions.length, 0)} />
         </div>
         {!isMe && <p className="mt-2.5 text-[13px] text-[var(--admin-text-mute)]">İşaretliler rolden gelir; burada değiştirilen yalnız bu kişiye uygulanır (rol setleri: Roller ve yetkiler)</p>}
         <div className="mt-4 space-y-3">
-          {PERMISSION_GROUPS.map((g) => (
+          {gruplar.map((g) => (
             // Grup karosu (köşe 12): başlık şeridi gri, sağında grubun açık yetkisi
             <div key={g.key} className="overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)]">
               <div className="flex items-center justify-between gap-3 bg-[var(--admin-panel)] px-3 py-2">
@@ -442,7 +448,7 @@ function UserDrawer({
                 return (
                   <label key={p} className={cn('flex min-h-11 items-center gap-3 border-t border-[var(--admin-divider)] px-3 py-2 text-sm', isMe ? 'opacity-70' : 'cursor-pointer transition-colors hover:bg-hover')}>
                     <input type="checkbox" checked={on} disabled={isMe} onChange={() => toggle(p)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-                    <span className="min-w-0 flex-1">{permissionLabel(p, site)}</span>
+                    <span className="min-w-0 flex-1">{profilYetkiAdi(p, permissionLabel(p, site), profil)}</span>
                     {source && <Badge tone={source.tone}>{source.text}</Badge>}
                   </label>
                 );

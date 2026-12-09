@@ -1,3 +1,5 @@
+import type { SubeProfili } from '@shared/profil';
+import { kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
 import { ALAN_ADI } from '@shared/eski-adlar';
 
@@ -21,7 +23,32 @@ export interface FaqContext {
   tips: boolean;
   /** Bar ekranı ve "Bara gönder" açık mı (ayarlarda `barEnabled`) */
   bar: boolean;
+  /** Şube profili (KP-12): kapısı kapalı konunun sorusu (mağazada hesap bölme ve bar, yurt dışında yazarkasa) yok */
+  profil?: SubeProfili | null;
 }
+
+/** İnternetsiz sürenler: Türkiye kafesinde "satış, masa, ödeme ve Pavo"; mağazada masa, yurt dışında Pavo yok (KP-12) */
+function internetsizSurenler(p: SubeProfili | null | undefined): string {
+  const list = ['satış', ...(kapiAcik('masa', p) ? ['masa'] : []), 'ödeme', ...(kapiAcik('yazarkasa', p) ? ['Pavo'] : [])];
+  return `${list.slice(0, -1).join(', ')} ve ${list.at(-1)}`;
+}
+
+/** Grubun adı: mağaza şubesinde bar yok, "Bar ve siparişler" "Siparişler" olur (KP-12) */
+export function faqGrupAdi(g: (typeof FAQ_GROUPS)[number], p: SubeProfili | null | undefined): string {
+  return g.key === 'siparis' && !kapiAcik('mutfak', p) ? 'Siparişler' : g.label;
+}
+
+/** Sorunun bağlı olduğu profil kapısı (shared/profil-ekranlari.ts); listede olmayan soru her profilde */
+const SORU_KAPILARI: Readonly<Record<string, ProfilKapiAnahtari>> = {
+  'hesap-bol': 'masa',
+  bahsis: 'bahsis',
+  'bara-gonder': 'mutfak',
+  'bar-ekrani': 'mutfak',
+  online: 'site',
+  platform: 'paketPlatform',
+  'pavo-gun-sonu': 'yazarkasa',
+  yazarkasa: 'yazarkasa',
+};
 
 export const FAQ_GROUPS = [
   { key: 'gun', label: 'Gün ve kasa' },
@@ -243,8 +270,11 @@ const ENTRIES: Entry[] = [
     group: 'siparis',
     show: any('urun.tukendi'),
     question: 'Biten ürünü nasıl tükendi yaparım?',
-    answer: () =>
-      'Bar ekranında [[Tükendi]]’ye ya da adisyonda [[İşlemler › Tükenen ürünler]]’e basın; ürünü ya da yulaf sütü gibi bir seçeneği işaretleyin. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir, site internet gelince güncellenir.',
+    answer: (c) =>
+      kapiAcik('mutfak', c.profil)
+        ? 'Bar ekranında [[Tükendi]]’ye ya da adisyonda [[İşlemler › Tükenen ürünler]]’e basın; ürünü ya da yulaf sütü gibi bir seçeneği işaretleyin. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir, site internet gelince güncellenir.'
+        : // Mağaza şubesi (KP-12): bar ekranı ve seçenek yok, site yok
+          'Satışta [[İşlemler › Tükenen ürünler]]’e basın ve ürünü işaretleyin. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir.',
   },
 
   // ——— Cihaz ve internet
@@ -253,8 +283,9 @@ const ENTRIES: Entry[] = [
     group: 'cihaz',
     show: all,
     question: 'İnternet giderse satış durur mu?',
-    answer: () =>
-      'Hayır. Kasa kendi bilgisayarında çalışır: satış, masa, ödeme ve Pavo internetsiz sürer. Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
+    answer: (c) =>
+      `Hayır. Kasa kendi bilgisayarında çalışır: ${internetsizSurenler(c.profil)} internetsiz sürer.` +
+      ' Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
   },
   {
     id: 'yazarkasa',
@@ -324,14 +355,14 @@ const ENTRIES: Entry[] = [
     show: any('patron.panel'),
     question: 'Kafede değilken rakamlara nasıl bakarım?',
     answer: (c) =>
-      `AsilPOS Uzaktan’dan (${ALAN_ADI}): telefonun tarayıcısından girersiniz; patron paneli, masalar, bar kuyruğu ve raporlar kasadan gelen özetle görünür, işlem yapılmaz.${c.can('rapor.maliyet') ? ' Maliyet ve kâr, PIN’ler ve müşteri telefonları buluta gitmez.' : ' PIN’ler ve müşteri telefonları buluta gitmez.'}`,
+      `AsilPOS Uzaktan’dan (${ALAN_ADI}): telefonun tarayıcısından girersiniz; ${kapiAcik('masa', c.profil) ? 'patron paneli, masalar, bar kuyruğu ve raporlar' : 'patron paneli ve raporlar'} kasadan gelen özetle görünür, işlem yapılmaz.${c.can('rapor.maliyet') ? ' Maliyet ve kâr, PIN’ler ve müşteri telefonları buluta gitmez.' : ' PIN’ler ve müşteri telefonları buluta gitmez.'}`,
   },
 ];
 
 /** Kişiye görünen sorular, grup sırasıyla */
 export function faqFor(c: FaqContext): FaqItem[] {
   const order = FAQ_GROUPS.map((g) => g.key);
-  return ENTRIES.filter((e) => e.show(c))
+  return ENTRIES.filter((e) => e.show(c) && kapiAcik(SORU_KAPILARI[e.id], c.profil))
     .map((e) => ({ id: e.id, group: e.group, question: typeof e.question === 'function' ? e.question(c) : e.question, answer: e.answer(c) }))
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
 }

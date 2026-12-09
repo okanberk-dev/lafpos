@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.46.0 (9 Aralık 2026)
+
+- Mağaza şubesinin kasası kafe ekranları olmadan açılır: masa, bar ve mutfak ekranı, rezervasyon, çağrı ekranı, karaoke,
+  seçenek grupları ve bahşiş yok, satış tezgâhta başlar. Türkiye dışındaki şubede yazarkasa, yemek kartı ve paket
+  platformları görünmez. Kurulumda ödeme türleri Nakit ve Kart gelir, Kenya'da ayrıca M-Pesa. Kafe kasalarında hiçbir şey
+  değişmedi.
+
 ## 0.45.1 (9 Aralık 2026)
 
 - Yönetim › Ürünler'de KDV oranı kasanın listesinde olmayan ürün artık kendi oranını gösterir ve oranına dokunulmadan

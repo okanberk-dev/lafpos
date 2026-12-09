@@ -1,3 +1,4 @@
+import { useProfil } from '@/lib/profilKapisi';
 import { useQuery } from '@tanstack/react-query';
 import { CircleQuestionMark, Coffee, CornerDownLeft, Lock, LogOut, Moon, Plus, Search, Sun, UserPlus, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,6 +65,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const onBar = useLocation().pathname === '/mutfak';
   const mode = useServiceMode();
   const bar = useBarEnabled();
+  const profil = useProfil();
   const remoteSignOut = useRemoteSignOut();
   const erisim = useUzaktanErisim();
   const [q, setQ] = useState('');
@@ -93,12 +95,12 @@ function Palette({ onClose }: { onClose: () => void }) {
   const entries = useMemo<Entry[]>(() => {
     const out: Entry[] = [];
     // Paletten her ekran bulunur (self serviste kullanılmayan Masalar da); uzaktan görünümde yalnız oradaki ekranlar
-    for (const n of remoteNav(navFor(mode, { tablesInUse: true, bar }), REMOTE, erisim)) {
+    for (const n of remoteNav(navFor(mode, { tablesInUse: true, bar, profil }), REMOTE, erisim)) {
       if (n.to === '/yonetim' || !navAllowed(n, can)) continue;
       out.push({ id: `ekran:${n.to}`, group: 'Ekranlar', label: n.title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
     }
     // Bölümün açıklaması satırda yazılmaz (dar satırda yarım kalırdı), aramada bulunur ("süt" Seçenekler'i bulur)
-    for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush)) {
+    for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, profil)) {
       if (out.some((e) => e.id === `ekran:${s.to}`)) continue;
       out.push({ id: `yonetim:${s.key}`, group: 'Yönetim', label: s.label, icon: <s.icon />, keywords: `${s.keywords ?? ''} ${s.desc}`, run: go(s.to) });
     }
@@ -153,7 +155,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.products, users.data, theme, mode, bar, onBar, barDark, remoteSignOut, erisim]);
+  }, [boot.products, users.data, theme, mode, bar, profil, onBar, barDark, remoteSignOut, erisim]);
 
   const results = useMemo(() => {
     const k = fold(q.trim());

@@ -2,19 +2,27 @@ import { BarChart3, CalendarClock, ChefHat, ClipboardList, Gauge, LayoutGrid, Se
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Permission } from '@shared/permissions';
+import type { SubeProfili } from '@shared/profil';
+import { ekranAcik, kapiAcik } from '@shared/profil-ekranlari';
 import { DEFAULT_SERVICE_MODE, isCounterFirst, type ServiceMode, showsTables } from '@shared/service-mode';
 
 /**
  * Rolüne ve servis moduna göre açılış sayfası. Masaya serviste sipariş alan masa planında açar; self ve yarı self
  * serviste doğrudan yeni tezgâh satışında (`/satis` boş satışı açıp adisyona geçer).
  */
-export function homePath(can: (p: Permission) => boolean, mode: ServiceMode = DEFAULT_SERVICE_MODE): string {
+export function homePath(can: (p: Permission) => boolean, mode: ServiceMode = DEFAULT_SERVICE_MODE, profil?: SubeProfili | null): string {
   if (can('siparis.al')) return isCounterFirst(mode) ? '/satis' : '/masalar';
-  if (can('mutfak.ekran')) return '/mutfak';
+  // Şube profilinin kapısı (KP-12): mağazada bar ekranı yok, servis modu self (yeni satış tezgâhta)
+  if (can('mutfak.ekran') && ekranAcik('/mutfak', profil)) return '/mutfak';
   if (can('patron.panel')) return '/patron';
   if (can('paket.yonet')) return '/siparisler';
+  // Kasa ekranını da açamayan (mağazada bar ekranı rolü) yardıma: kasa rotası geri çevirip döngü kurmasın
+  if (!kapiAcik('mutfak', profil) && !KASA_IZINLERI.some((p) => can(p))) return '/yardim';
   return '/kasa';
 }
+
+/** Kasa ekranının rotasına girebilen yetkiler (src/App.tsx `/kasa`) */
+const KASA_IZINLERI: Permission[] = ['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor'];
 
 export interface NavItem {
   to: string;
@@ -47,12 +55,23 @@ export const POS_NAV: NavItem[] = [
 export const SALE_NAV: NavItem = { to: '/satis', label: 'Satış', title: 'Tezgâh satışı', icon: Store, perms: ['siparis.al'], primary: true, keywords: 'yeni satış' };
 
 /**
+ * Menünün seçenekleri: masa kullanımda mı (self servis), bar ekranı açık mı, şube profili (KP-12; profil verilir ve varsayılan
+ * değilse kapalı ekran menüde yok: shared/profil-ekranlari.ts)
+ */
+export interface NavOpts {
+  tablesInUse?: boolean;
+  bar?: boolean;
+  profil?: SubeProfili | null;
+}
+
+/**
  * Servis moduna göre kasa menüsü. Masaya servis bugünkü menü. Yarı self ve QR + self: "Satış" başta, Masalar kalır
  * (doluluk; QR siparişi masaya düşer) ama telefonda alt sekmeden "Daha"ya iner. Self: Masalar yalnız masada açık
  * adisyon varsa (masa kullanılıyorsa) görünür. Bar ekranı ayardan kapalıysa (`bar: false`) Bar menüde yok.
  */
-export function navFor(mode: ServiceMode, opts: { tablesInUse?: boolean; bar?: boolean } = {}): NavItem[] {
-  const pos = opts.bar === false ? POS_NAV.filter((n) => n.to !== '/mutfak') : POS_NAV;
+export function navFor(mode: ServiceMode, opts: NavOpts = {}): NavItem[] {
+  const acik = opts.profil ? POS_NAV.filter((n) => ekranAcik(n.to, opts.profil)) : POS_NAV;
+  const pos = opts.bar === false ? acik.filter((n) => n.to !== '/mutfak') : acik;
   if (!isCounterFirst(mode)) return pos;
   const out: NavItem[] = [SALE_NAV];
   for (const n of pos) {
@@ -66,7 +85,7 @@ export function navFor(mode: ServiceMode, opts: { tablesInUse?: boolean; bar?: b
 export const navAllowed = (n: NavItem, can: (p: Permission) => boolean) => n.perms.length === 0 || n.perms.some((p) => can(p));
 
 /** Kişinin yetkisine göre süzülmüş menü */
-export function visibleNav(can: (p: Permission) => boolean, mode: ServiceMode, opts: { tablesInUse?: boolean; bar?: boolean } = {}): NavItem[] {
+export function visibleNav(can: (p: Permission) => boolean, mode: ServiceMode, opts: NavOpts = {}): NavItem[] {
   return navFor(mode, opts).filter((n) => navAllowed(n, can));
 }
 

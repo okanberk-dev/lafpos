@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -22,6 +24,8 @@ import { toast } from '@/lib/toast';
 export function PrinterCard() {
   const qc = useQueryClient();
   const boot = useBoot();
+  // Mağaza ve yurt dışı şubede masa kartı, bar ve yazarkasa yok (KP-12): ipuçları onları anmaz
+  const profil = useProfil();
   const q = useQuery(printerQuery);
   const test = useTestReceipt();
   const { hash } = useLocation();
@@ -148,7 +152,7 @@ export function PrinterCard() {
               disabled={savingOpt}
               onChange={(v) => void setOpt({ receiptDirect: v }, v ? 'Fişler doğrudan yazıcıya gidecek' : 'Fişler tarayıcının yazdırmasıyla basılacak')}
               label="Fişi doğrudan yazıcıya gönder (yazdırma penceresi açılmaz)"
-              hint="ağdaki fiş yazıcısına (IP adresli port); ulaşılamazsa fiş tarayıcıdan basılır, kaybolmaz. Masa kartları hep tarayıcıdan"
+              hint={`ağdaki fiş yazıcısına (IP adresli port); ulaşılamazsa fiş tarayıcıdan basılır, kaybolmaz${kapiAcik('masa', profil) ? '. Masa kartları hep tarayıcıdan' : ''}`}
             />
             <Toggle
               block
@@ -156,7 +160,7 @@ export function PrinterCard() {
               disabled={savingOpt}
               onChange={(v) => void setOpt({ receiptStoreCopy: v }, v ? 'Ödemeden sonra işyeri nüshası çıkacak' : 'İşyeri nüshası çıkmayacak')}
               label="Ödeme sonrası işyeri nüshası"
-              hint="bar ve hazırlık için: adisyon no, kalemler ve seçenekler, toplam, ödeme türleri, yazarkasa fiş no"
+              hint={`${kapiAcik('mutfak', profil) ? 'bar ve hazırlık için: adisyon no, kalemler ve seçenekler' : 'kalem dökümü: satış no, kalemler'}, toplam, ödeme türleri${kapiAcik('yazarkasa', profil) ? ', yazarkasa fiş no' : ''}`}
             />
             <Toggle
               block

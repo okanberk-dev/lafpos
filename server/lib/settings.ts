@@ -4,7 +4,9 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
+import { profilAyarlari } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
+import { kasaProfili } from './profil';
 
 /** Arayüze giden ayarlar (herkes görür) */
 export const PUBLIC_DEFAULTS: PublicSettings = {
@@ -262,14 +264,24 @@ export function getLocalSettings(): AllSettings {
   return merged as unknown as AllSettings;
 }
 
-/** Geçerli ayarlar: kasanın kayıtlı ayarları, üstünde panelden gelen kimlik */
+/**
+ * Geçerli ayarlar: kasanın kayıtlı ayarları, üstünde panelden gelen kimlik, en üstte şube profilinin kapıları (KP-12;
+ * shared/profil-ekranlari.ts `PROFIL_AYARLARI`): mağaza şubesinde servis modu self servis, bar ekranı, bahşiş ve servis
+ * ücreti kapalı; Türkiye dışında yazarkasa ve site eşitlemesi kapalı. Kayıtlı değer değişmez (yazım yalnız gönderilen
+ * anahtarları yazar). Profil varsayılansa (bugünkü her kasa) kapılar hiçbir alanı değiştirmez
+ */
 export function getSettings(): AllSettings {
   if (cache) return cache;
   // Önce yerel ayarlar önbelleğe: kimliğin koşulu (bağlantı kurulu mu) şubeyi ayardan okur, o okuma yerel değeri görür
   const local = getLocalSettings();
   cache = local;
-  cache = { ...local, ...panelKimligi() };
+  cache = profilAyarlari({ ...local, ...panelKimligi() }, kasaProfili());
   return cache;
+}
+
+/** Şube profili değişti (server/sync/panel-profil.ts, server/lib/para.ts): sonraki okuma kapıları yeniden uygular */
+export function ayarOnbelleginiBirak() {
+  cache = null;
 }
 
 /**
@@ -282,6 +294,13 @@ export function okcAutoOn(s: Pick<AllSettings, 'okcAuto' | 'okcProvider'> = getS
   return s.okcAuto ?? s.okcProvider !== 'simulator';
 }
 
+/**
+ * Eğitim (deneme) kipinin TEK okuma noktası (KP-12): mağaza ve yurt dışı kasada da `demoMode` ("Denemeyi bitir") ile çalışır;
+ * Türkiye dışında yazarkasa kapalı olduğundan (getSettings, kapı `yazarkasa`) eğitim cihazı kipi açmaz. Vergi bildirimi
+ * (Kenya'da KRA eTIMS) bu sürümde yok; geldiğinde eğitim kipi buradan ona bağlanır: deneme modunda satış vergi idaresine
+ * bildirilmez (ya da eTIMS'in deneme ortamına gider), profilin `vergiBildirimi` alanı bu işlevin yanında okunur. Eğitim
+ * gününü (lafmaliyet'e gitmeyen gün) `trainingDayNow` bundan türetir
+ */
 export function trainingMode(s: Pick<AllSettings, 'demoMode' | 'okcProvider'> = getSettings()): boolean {
   return s.demoMode || s.okcProvider === 'simulator';
 }

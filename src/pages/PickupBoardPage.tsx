@@ -1,3 +1,4 @@
+import { PROFIL_KAPALI } from '@shared/profil-ekranlari';
 import { useQuery } from '@tanstack/react-query';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { LafTile } from '@/components/LafMark';
 import { IconButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
 import { AsilPosImza } from '@/components/AsilPosImza';
-import { get } from '@/lib/api';
+import { ApiError, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { useBusinessName } from '@/lib/publicInfo';
@@ -37,7 +38,7 @@ export default function PickupBoardPage() {
     return () => setForce(null);
   }, [setForce]);
   // Oturumsuz ekran: canlı bağlantı yok, birkaç saniyede bir yoklanır
-  const board = useQuery({ queryKey: ['pickup-board'], queryFn: () => get<PickupBoardDTO>('/public/board'), refetchInterval: 3_000 });
+  const board = useQuery({ queryKey: ['pickup-board'], queryFn: () => get<PickupBoardDTO>('/public/board'), refetchInterval: (q) => (kapali(q.state.error) ? false : 3_000) });
 
   // Yeni hazır olan için ses (ilk yüklemede çalmaz)
   const known = useRef<Set<string> | null>(null);
@@ -53,6 +54,17 @@ export default function PickupBoardPage() {
   // İlk yüklemede iskelet; hiç veri gelmeden bağlantı koptuysa sütun bunu söyler: bekleyen müşteri sahte "sipariş yok" görmesin
   const loading = board.isPending;
   const offline = board.isError && !board.data;
+
+  // Şube profilinin kapısı (KP-12): mağaza şubesinde çağrı ekranı yok; sunucu 403 `profil_kapali` ve nedenini söyler
+  if (kapali(board.error)) {
+    return (
+      <div className="grid h-full place-items-center bg-bg p-6">
+        <p role="status" className="max-w-[32ch] text-balance text-center text-xl text-muted md:text-2xl">
+          {board.error.message}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-3 bg-bg p-3 md:p-5" onPointerDown={unlockAudio}>
@@ -96,6 +108,9 @@ export default function PickupBoardPage() {
     </div>
   );
 }
+
+/** Çağrı ekranı bu şubede kapalı mı (sunucunun profil kapısı) */
+const kapali = (e: unknown): e is ApiError => e instanceof ApiError && e.code === PROFIL_KAPALI;
 
 function Column({ title, count, tone, loading, empty, children }: { title: string; count: number; tone: 'muted' | 'ready'; loading: boolean; empty: string; children: React.ReactNode }) {
   return (
