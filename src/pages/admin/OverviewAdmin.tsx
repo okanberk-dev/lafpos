@@ -23,7 +23,7 @@ import type { PatronData } from '@/pages/patron/PatronPage';
 interface SyncStatus {
   menu: { linked: boolean; auto: boolean; state: { lastSuccessAt?: number; lastCheckAt?: number; lastError?: string | null; lastErrorAt?: number } | null };
   online: { configured: boolean; enabled: boolean; open: number; state: { lastSuccessAt?: number; lastError?: string | null } | null; soldOutPush: { pending: number; rejected: number; lastError: string | null } };
-  lafmaliyet: { configured: boolean; training: boolean; pending: number; failing: number; pendingDays: string[]; lastError: string | null; push: { lastRunAt?: number; lastSuccessAt?: number; sent?: number; failed?: number } | null };
+  lafmaliyet: { configured: boolean; training: boolean; pending: number; failing: number; pendingDays: string[]; lastError: string | null; waitingReason?: string | null; push: { lastRunAt?: number; lastSuccessAt?: number; sent?: number; failed?: number } | null };
   internet: {
     configured: boolean;
     state: 'bilinmiyor' | 'var' | 'yok';
@@ -235,7 +235,7 @@ export default function OverviewAdmin() {
                   : 'Güncel',
           detail: !s.lafmaliyet.configured
             ? 'Gün sonu gitmiyor; elle aktarım'
-            : (s.lafmaliyet.lastError ?? (s.lafmaliyet.training ? 'Kurulum modunda gün Asil yönetim paneline gitmez' : `Son başarılı gönderim ${ago(s.lafmaliyet.push?.lastSuccessAt)}`)),
+            : (s.lafmaliyet.lastError ?? s.lafmaliyet.waitingReason ?? (s.lafmaliyet.training ? 'Kurulum modunda gün Asil yönetim paneline gitmez' : `Son başarılı gönderim ${ago(s.lafmaliyet.push?.lastSuccessAt)}`)),
         },
         ...(s.cloud.configured
           ? [
