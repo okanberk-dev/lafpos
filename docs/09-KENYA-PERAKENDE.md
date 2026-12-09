@@ -33,21 +33,28 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 02:15)
+## Durum (9 Aralık 2026, 05:05)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
 | Plan ve KP-1 (sözleşme, `docs/03-ENTEGRASYON.md` §4i) | kasa | `claude/busy-planck-ln0xvk` | okanberk-dev/lafpos#309 | Yazıldı; denetim yeşil |
-| KP-41 Kart başka POS'tan çekildi (0.43.0) | kasa | `kart-baska-pos` | okanberk-dev/lafpos#310 | Yazıldı, bağımsız inceleme temiz; denetim ve windows yeşil |
-| KP-4 Şube profili: oku, sakla, uygula | kasa | `sube-profili` | okanberk-dev/lafpos#311 | Yazıldı; inceleme üç bulgu verdi, üçü düzeltildi; açık varsayılan profil testi bir hata daha yakaladı, düzeltildi; tip denetimi ve 6.650 test geçti |
-| KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | okanberk-dev/lafmaliyet#437 | Yazıldı, iki inceleme ve iki doğrulama turu temiz; göç `lm_yedek_prova`'da denenmedi |
-| KP-7 Dil seçimi (TR / EN) | kasa | `dil-secimi` | açılacak | Yazılıyor |
-| KP-10 İş türüne göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | açılacak | Yazılıyor |
-| KP-4 ikinci parça (profil seviyesi) | kasa | `sube-profili` üstüne | | Sırada |
+| KP-41 Kart başka POS'tan çekildi (0.43.0) | kasa | `kart-baska-pos` | okanberk-dev/lafpos#310 | İnceleme temiz; denetim ve windows yeşil |
+| KP-4 Şube profili: oku, sakla, uygula | kasa | `sube-profili` | okanberk-dev/lafpos#311 | İncelemenin üç bulgusu ve testin yakaladığı bir hata düzeltildi; denetim ve windows yeşil |
+| KP-7 Dil seçimi TR / EN (0.44.0) | kasa | `dil-secimi` | okanberk-dev/lafpos#312 | İncelemenin altı bulgusu düzeltildi; tam e2e, denetim ve windows yeşil |
+| KP-4 ikinci parça: profil seviyesi | kasa | `profil-seviyesi` (#311'in üstüne) | okanberk-dev/lafpos#313 | İnceleme temiz, iki küçük düzeltme; windows işi kurulum betiklerini deneyecek |
+| KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | okanberk-dev/lafmaliyet#437 | İki inceleme ve iki doğrulama turu temiz; denetim yeşil; göç `lm_yedek_prova`'da denenmedi |
+| KP-10 Şube tipine göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | okanberk-dev/lafmaliyet#438 | İncelemenin dört bulgusu ve sekiz küçük açık kapandı |
+| KP-8 ve KP-9 Para birimine göre gösterim, "Tümü" ayrımı, gün yükünde para birimi | panel | | | Tasarım yazılıyor ve koda karşı sınanıyor |
+| KP-5 Para biçimi, KP-6 Vergi | kasa | `profil-seviyesi` üstüne | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
-birleştirme (ajan birleştirmez). Sıra: lafpos#309 → lafpos#310 → lafpos#311 → lafmaliyet#437 → dil seçimi; aynı depoda
-sonra birleşen PR'da sürüm ve CHANGELOG çakışması beklenir (ana dal dala alınarak çözülür).
+birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312; panelde lafmaliyet#437 → #438.
+Kasada sonra birleşen PR'da sürüm ve CHANGELOG çakışması beklenir (ana dal dala alınarak çözülür). Kasa ve panel PR'ları
+birbirini beklemez: eski kasa profil alanını yok sayar, eski panel göndermez.
+
+Bilinen açıklar (sıradaki işlerde kapanacak): kasada varsayılan dilin şube profilinden bağlanması (#311 ve #312
+birleşince tek satır); panelde perakende şubede Ürünler, Fiyatlar ve Analiz ekranları kafenin ürünlerini gösteriyor
+(perakende kataloğu KP-20 ile); yurt dışı şubenin çalışanı Türkiye'nin SGK oranlarıyla hesaplanıyor (ülkeye göre bordro).
 
 ## Özet
 
