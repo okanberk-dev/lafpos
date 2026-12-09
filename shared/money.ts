@@ -23,10 +23,59 @@ export const VARSAYILAN_PARA: Readonly<ParaProfili> = Object.freeze({ paraBirimi
  * ("KES 5,260", madamecoco.co.ke'nin yazımı); Intl'in para birimi biçimine güvenilmez (ICU sürümüne göre "Ksh" ya da
  * "KES" ve boşluk değişir; Node, tarayıcı ve yazıcı çıktısı aynı olmalı)
  */
-export const PARA_SIMGELERI: Record<string, { simge: string; ara: string; yerel: string; kesir: number; /** Ana birimin Türkçe adı (hata metni) */ ad: string }> = {
-  TRY: { simge: '₺', ara: '', yerel: 'tr-TR', kesir: 2, ad: 'lira' },
-  KES: { simge: 'KES', ara: '\u00a0', yerel: 'en-KE', kesir: 0, ad: 'şilin' },
+export const PARA_SIMGELERI: Record<string, ParaBirimiTanimi> = {
+  TRY: {
+    simge: '₺',
+    ara: '',
+    yerel: 'tr-TR',
+    kesir: 2,
+    ad: 'lira',
+    adEn: 'lira',
+    altAd: 'kuruş',
+    altAdEn: 'kurus',
+    fisEki: 'TL',
+    // Bugünkü sayım listesi ve sırası (src/lib/cashCount.ts'ten taşındı; saklanan `b:<kuruş>` anahtarları aynı)
+    kupurler: [20000, 10000, 5000, 2000, 1000, 500, 100, 50, 25, 10, 5],
+    oneriNotlari: [1000, 2000, 5000, 10000, 20000],
+  },
+  KES: {
+    simge: 'KES',
+    ara: '\u00a0',
+    yerel: 'en-KE',
+    kesir: 0,
+    ad: 'şilin',
+    adEn: 'shilling',
+    altAd: 'sent',
+    altAdEn: 'cent',
+    fisEki: null,
+    // Banknot 1000, 500, 200, 100, 50; madeni 40, 20, 10, 5, 1 (tam şilin: kuruşlu küpür yok)
+    kupurler: [100000, 50000, 20000, 10000, 5000, 4000, 2000, 1000, 500, 100],
+    oneriNotlari: [5000, 10000, 20000, 50000, 100000],
+  },
 };
+
+/** Para biriminin tablo satırı (simge, adlar, küpürler); yazımı biçimleyici yapar */
+export interface ParaBirimiTanimi {
+  /** Tutarın önündeki simge ya da kod */
+  simge: string;
+  /** Simge ile sayı arasındaki boşluk */
+  ara: string;
+  yerel: string;
+  kesir: number;
+  /** Ana birimin Türkçe adı (hata metni): "lira", "şilin" */
+  ad: string;
+  /** Ana birimin İngilizce adı */
+  adEn: string;
+  /** Alt birimin Türkçe adı; yalnız kesir > 0 iken anılır */
+  altAd: string;
+  altAdEn: string;
+  /** Fişte tutarın ardındaki son ek (Türk lirasının "1.234,50 TL" yazımı); yoksa fiş simgeli tutarı yazar */
+  fisEki: string | null;
+  /** Kasa sayımının banknot ve madeni paraları (alt birim), büyükten küçüğe: sayım satırları bu sırayla */
+  kupurler: readonly Kurus[];
+  /** Nakit önerisinin yuvarladığı banknotlar (alt birim), küçükten büyüğe (`suggestCash`) */
+  oneriNotlari: readonly Kurus[];
+}
 
 /** Ayrıştırıcının tutardan sildiği simge ve kodlar (büyük-küçük harf fark etmez) */
 const SIMGE_RE = /KES|KSh|TL|₺/gi;
@@ -49,6 +98,16 @@ export interface ParaBicimi {
   tlKesinPlain(k: Kurus): string;
   /** Kullanıcının yazdığı tutar → alt birim; tanınmazsa null. Kesir 0'da tam ana birime yarım-yukarı yuvarlanır */
   parse(input: string): Kurus | null;
+  /** Simge ya da kod tek başına (girdi alanı eki, tablo başlığı): "₺", "KES" */
+  readonly simge: string;
+  /** Simge ile sayı arasındaki boşluk ("" ya da bölünmez boşluk) */
+  readonly ara: string;
+  /** Fişin son ekli yazımı: TRY "1.234,50 TL" (bugünkü `${tlPlain(k)} TL`); son eki olmayan birim simgeli ("KES 5,260") */
+  tlFis(k: Kurus): string;
+  /** Tutar girdisinin yer tutucusu: "0,00", "0" */
+  readonly yerTutucu: string;
+  /** Simgeli tutarı, simgeyi ve tutarı parça parça verir: ["₺", "1.234", ",50"], ["KES\u00a0", "5,260", ""]; eksi işaret sayıda */
+  tlParcalari(k: Kurus): { simge: string; tam: string; kesir: string };
 }
 
 /**
@@ -121,7 +180,25 @@ function turkLirasi(): ParaBicimi {
     tlKesin: tl,
     tlKesinPlain: tlPlain,
     parse: parseTurkLirasi,
+    simge: '₺',
+    ara: '',
+    /** 123450 -> "1.234,50 TL" (fişlerin bugünkü yazımı) */
+    tlFis: (k) => `${tlPlain(k)} TL`,
+    yerTutucu: '0,00',
+    tlParcalari: (k) => parcalara(tl(k), '₺', '', 2),
   };
+}
+
+/**
+ * Simgeli metni simge, tam kısım ve ondalık kuyruğa ayırır: "₺1.234,50" → ₺ / 1.234 / ,50; "-₺1,50" → ₺ / -1 / ,50;
+ * "KES 5,260" → "KES " / 5,260 / ""
+ */
+function parcalara(metin: string, simge: string, ara: string, kesir: number): { simge: string; tam: string; kesir: string } {
+  const eksi = metin.startsWith('-');
+  const govde = (eksi ? metin.slice(1) : metin).slice(simge.length + ara.length);
+  const n = kesir > 0 ? kesir + 1 : 0;
+  const tam = n ? govde.slice(0, -n) : govde;
+  return { simge: `${simge}${ara}`, tam: eksi ? `-${tam}` : tam, kesir: n ? govde.slice(-n) : '' };
 }
 
 /**
@@ -171,7 +248,7 @@ function ayraclar(yerel: string): { ondalik: string; binlik: string } {
  * tablodan elle (`PARA_SIMGELERI`). Eksi işaret simgenin önünde ("-KES 5,260")
  */
 function genelBicim(p: ParaProfili): ParaBicimi {
-  const { simge, ara } = PARA_SIMGELERI[p.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!;
+  const { simge, ara, fisEki } = PARA_SIMGELERI[p.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!;
   const sabit = (n: number) => new Intl.NumberFormat(p.yerel, { minimumFractionDigits: n, maximumFractionDigits: n });
   const duz = sabit(p.kesir);
   const kesin = sabit(2);
@@ -196,6 +273,11 @@ function genelBicim(p: ParaProfili): ParaBicimi {
     tlShort: (k) => (k % 100 === 0 ? simgeli(kisa, k) : tl(k)),
     tlKesin: (k) => simgeli(kesin, k),
     tlKesinPlain: (k) => sayi(kesin, k),
+    simge,
+    ara,
+    tlFis: (k) => (fisEki ? `${sayi(duz, k)} ${fisEki}` : tl(k)),
+    yerTutucu: sayi(duz, 0),
+    tlParcalari: (k) => parcalara(tl(k), simge, ara, p.kesir),
     parse(input) {
       let s = input.replace(SIMGE_RE, '').replace(/\s/g, '').trim();
       if (!s) return null;
@@ -297,6 +379,54 @@ export function tlKesinPlain(k: Kurus): string {
   return etkin.tlKesinPlain(k);
 }
 
+/** Süreçteki para biriminin simgesi ya da kodu tek başına (girdi alanı eki, tablo başlığı "Tutar (₺)"): "₺", "KES" */
+export function paraSimgesi(): string {
+  return etkin.simge;
+}
+
+/** Simge parçası, sayının önüne konduğu biçimiyle (boşluk dahil): "₺", "KES\u00a0" */
+export function paraSimgeOnu(): string {
+  return `${etkin.simge}${etkin.ara}`;
+}
+
+/**
+ * Para biriminin adı: ana birim ve (kesir > 0 iken) alt birim. Türkçe "lira" / "kuruş", "şilin" / null (tam şilin);
+ * İngilizce "lira" / "kurus", "shilling" / null
+ */
+export function paraAdi(dil: 'tr' | 'en' = 'tr', p: Pick<ParaBicimi, 'paraBirimi' | 'kesir'> = etkin): { ana: string; alt: string | null } {
+  const t = PARA_SIMGELERI[p.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!;
+  return dil === 'en' ? { ana: t.adEn, alt: p.kesir > 0 ? t.altAdEn : null } : { ana: t.ad, alt: p.kesir > 0 ? t.altAd : null };
+}
+
+/** Fişin son ekli tutarı: TRY "1.234,50 TL" (bugünkü fiş yazımı, bayt bayt), KES "KES 5,260" */
+export function tlFis(k: Kurus): string {
+  return etkin.tlFis(k);
+}
+
+/** Tutar girdisinin yer tutucusu: TRY "0,00", KES "0" */
+export function paraYerTutucu(): string {
+  return etkin.yerTutucu;
+}
+
+/** Simgeli tutarın parçaları (rakam iri, simge ve kuruş soluk): TRY ₺ / 1.234 / ,50; KES "KES " / 5,260 / "" */
+export function tlParcalari(k: Kurus): { simge: string; tam: string; kesir: string } {
+  return etkin.tlParcalari(k);
+}
+
+/** Kasa sayımının banknot ve madeni paraları (alt birim), büyükten küçüğe; TRY bugünkü liste ve sıra */
+export function kupurler(): readonly Kurus[] {
+  return (PARA_SIMGELERI[etkin.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!).kupurler;
+}
+
+/**
+ * Metin süreçteki para biriminde bir tutar yazıyor mu (kör kasiyere tutar gösterilmez): TRY "₺", KES "KES" kodu.
+ * Simgesi tablodan; sözcük içindeki harf dizisi sayılmaz
+ */
+export function tutarIcerir(metin: string): boolean {
+  const s = etkin.simge;
+  return /^[A-Z]+$/.test(s) ? new RegExp(`(^|[^\\p{L}])${s}(?![\\p{L}])`, 'u').test(metin) : metin.includes(s);
+}
+
 /**
  * Kullanıcının yazdığı tutarı kuruşa çevirir. "12", "12,5", "12.50", "1.234,56", "₺ 1 234,56" kabul edilir.
  * Tanınmayan girdi için null döner. Kesir 0'da (KES) "KES 5,260", "Ksh 5,260" de; tam ana birime yuvarlanır
@@ -381,17 +511,15 @@ export function changeDue(due: Kurus, given: Kurus): Kurus {
   return Math.max(0, given - due);
 }
 
-/** Türk lirası banknotları (kuruş) */
-const NOTES: Kurus[] = [1000, 2000, 5000, 10000, 20000];
-
 /**
  * Nakitte müşterinin büyük olasılıkla vereceği tutarlar: tutar her banknotun katına yukarı yuvarlanır (₺187,50 →
- * ₺190, ₺200), eksik kalırsa ayarlardaki sabit tutarlarla tamamlanır. Tam tutar ayrı düğmede olduğundan dışarıda.
+ * ₺190, ₺200; KES 5,260 → 5,300, 5,400, 5,500, 6,000), eksik kalırsa ayarlardaki sabit tutarlarla tamamlanır. Tam tutar
+ * ayrı düğmede olduğundan dışarıda. Banknotlar süreçteki para biriminin tablosundan (`PARA_SIMGELERI`)
  */
 export function suggestCash(due: Kurus, fixed: Kurus[] = [], max = 4): Kurus[] {
   if (due <= 0) return [];
   const out = new Set<Kurus>();
-  for (const n of NOTES) out.add(Math.ceil(due / n) * n);
+  for (const n of (PARA_SIMGELERI[etkin.paraBirimi] ?? PARA_SIMGELERI[VARSAYILAN_PARA.paraBirimi]!).oneriNotlari) out.add(Math.ceil(due / n) * n);
   for (const f of fixed) out.add(f);
   return [...out].filter((v) => v > due).sort((a, b) => a - b).slice(0, max);
 }

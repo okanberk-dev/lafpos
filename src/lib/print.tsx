@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { COMP_LABEL } from '@shared/comp';
-import { tlKesinPlain, tlPlain } from '@shared/money';
+import { tlFis, tlKesinPlain, tlPlain } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO, OrderDTO, PublicSettings } from '@shared/types';
@@ -348,7 +348,7 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
       {t.service > 0 && <Row l={`Servis %${order.serviceRate}`} r={tlPlain(t.service)} />}
       <div className="rc-total">
         <span>TOPLAM</span>
-        <span className="rc-r">{tlPlain(t.total)} TL</span>
+        <span className="rc-r">{tlFis(t.total)}</span>
       </div>
       {payments.length > 0 && (
         <div className="rc-block">
@@ -360,13 +360,13 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
       {order.paid > 0 && order.paid < order.total && (
         <>
           <Row l="Ödenen" r={tlPlain(order.paid)} />
-          <Row strong l="Kalan" r={`${tlPlain(order.total - order.paid)} TL`} />
+          <Row strong l="Kalan" r={tlFis(order.total - order.paid)} />
         </>
       )}
       {share && (
         <>
           <Hr />
-          <Row strong l={`PAYINIZ (${share.no}/${share.of})`} r={`${tlPlain(share.amount)} TL`} />
+          <Row strong l={`PAYINIZ (${share.no}/${share.of})`} r={tlFis(share.amount)} />
           <div className="rc-small">Hesap {share.of} kişiye eşit bölündü</div>
         </>
       )}
@@ -463,15 +463,15 @@ export function StoreCopyReceipt({
       {comp ? (
         <div className="rc-total">
           <span>{comp.toLocaleUpperCase('tr-TR')}</span>
-          <span className="rc-r">0,00 TL</span>
+          <span className="rc-r">{tlFis(0)}</span>
         </div>
       ) : (
         <>
           <div className="rc-total">
             <span>ALINAN</span>
-            <span className="rc-r">{tlPlain(paid)} TL</span>
+            <span className="rc-r">{tlFis(paid)}</span>
           </div>
-          {order.total - order.paid > 0 && <Row strong l="Kalan" r={`${tlPlain(order.total - order.paid)} TL`} />}
+          {order.total - order.paid > 0 && <Row strong l="Kalan" r={tlFis(order.total - order.paid)} />}
         </>
       )}
       {device && (device.receiptNo != null || device.zNo != null || device.docId) && (
@@ -504,7 +504,7 @@ export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO;
       {s.service > 0 && <Row l="Servis" r={tlPlain(s.service)} />}
       <div className="rc-total">
         <span>NET CİRO</span>
-        <span className="rc-r">{tlPlain(s.netSales)} TL</span>
+        <span className="rc-r">{tlFis(s.netSales)}</span>
       </div>
       <Row l="Adisyon / kişi" r={`${s.receipts} / ${s.guests}`} />
       <Hr />
@@ -577,7 +577,7 @@ export function TeslimReceipt({ boot, date, zNo, closedAt, by, to, amount, keep 
       <Row l="Kime" r={to} />
       <div className="rc-total">
         <span>TESLİM EDİLEN NAKİT</span>
-        <span className="rc-r">{tlPlain(amount)} TL</span>
+        <span className="rc-r">{tlFis(amount)}</span>
       </div>
       {keep != null && <Row l="Kasada kalan (yarına devreden)" r={tlPlain(keep)} />}
       <Hr />
@@ -619,7 +619,7 @@ export function BankEodReceipt({ boot, slip }: { boot: BootstrapDTO; slip: BankE
       )}
       <div className="rc-total">
         <span>TOPLAM</span>
-        <span className="rc-r">{slip.grandTotalKurus != null ? `${tlPlain(slip.grandTotalKurus)} TL` : '-'}</span>
+        <span className="rc-r">{slip.grandTotalKurus != null ? tlFis(slip.grandTotalKurus) : '-'}</span>
       </div>
       <Hr />
       {/* Kayıt için kıyas: Pavo'nun (bankanın) kart toplamı ile AsilPOS'ta kartla alınan; fark çıkmamalı. ladmin'in kâğıt
@@ -661,18 +661,18 @@ export function TestReceipt({ boot, printer }: { boot: BootstrapDTO; printer: st
         <div className="rc-item">
           <span className="rc-qty">1x</span>
           <span className="rc-item-name">Örnek ürün</span>
-          <span className="rc-r">0,00</span>
+          <span className="rc-r">{tlPlain(0)}</span>
         </div>
         <div className="rc-item">
           <span className="rc-qty">12x</span>
           <span className="rc-item-name">Uzun adlı örnek ürün: satıra sığmayan ad kesilmez, alta kayar</span>
-          <span className="rc-r">0,00</span>
+          <span className="rc-r">{tlPlain(0)}</span>
           <span className="rc-item-sub">Seçenek ve not girintili yazılır</span>
         </div>
       </div>
       <div className="rc-total">
         <span>TOPLAM</span>
-        <span className="rc-r">0,00 TL</span>
+        <span className="rc-r">{tlFis(0)}</span>
       </div>
       <div className="rc-foot">
         <div className="rc-strong">Yazıcı çalışıyor</div>

@@ -1,7 +1,11 @@
+import { kupurler } from '@shared/money';
 import type { PaymentMethodDTO, ZSummary } from '@shared/types';
 
-/** Türk lirası banknot ve madeni paralar (kuruş) */
-export const DENOMINATIONS = [20000, 10000, 5000, 2000, 1000, 500, 100, 50, 25, 10, 5];
+/**
+ * Sayımın banknot ve madeni paraları (alt birim), büyükten küçüğe: şube profilinin para biriminden (shared/money.ts
+ * `PARA_SIMGELERI`). Türk lirasında bugünkü liste ve sıra; saklanan `b:<kuruş>` anahtarları değişmez
+ */
+export const denominations = (): readonly number[] => kupurler();
 
 /** Kasa sayımı: banknot adetleri (kuruş değeri → adet), sayılan nakit, ödeme türü bazında sayılan tutarlar */
 export interface CountResult {
@@ -105,8 +109,10 @@ export function savedCount(countedCash: number | null, cashCounts: Record<string
   if (countedCash == null) return { countedCash: 0, banknotes: {}, methodCounts };
   const saved = of('b:');
   const notes: Record<string, number> = {};
-  for (const d of DENOMINATIONS) if ((saved[String(d)] ?? 0) > 0) notes[String(d)] = saved[String(d)];
-  const fromNotes = DENOMINATIONS.reduce((a, d) => a + d * (notes[String(d)] ?? 0), 0);
+  // Bu para biriminin küpürü olmayan anahtar (bozuk ya da başka birimin kaydı) alınmaz: sayım toplamla açılır
+  const list = denominations();
+  for (const d of list) if ((saved[String(d)] ?? 0) > 0) notes[String(d)] = saved[String(d)];
+  const fromNotes = list.reduce((a, d) => a + d * (notes[String(d)] ?? 0), 0);
   return { countedCash, banknotes: fromNotes === countedCash ? notes : {}, methodCounts, touched: true };
 }
 

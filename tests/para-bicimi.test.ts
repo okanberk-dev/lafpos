@@ -380,7 +380,8 @@ describe('kasa sunucusu (profil, koruma)', () => {
     o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 13, reason: 'Müdavim' });
     const html = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
     expect(html).not.toContain('₺');
-    expect(html).toContain(`>${tlPlain(o.total)} TL<`);
+    expect(html).not.toMatch(/\bTL\b/);
+    expect(html).toContain(`>KES${NB}${tlPlain(o.total)}<`);
     expect(tlPlain(o.total)).toMatch(/^[\d,]+$/);
     for (const r of o.totals.kdv) expect(html).toContain(tlKesinPlain(r.kdv));
     expect(tlKesinPlain(o.totals.kdv[0]!.kdv)).toMatch(/\.\d\d$/);
