@@ -20,7 +20,7 @@ import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari,
 import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { gizliYetkileriKoru, kasadaAcik, kasadaEkAcik, odemeCinsiKapisi, profilEkKapaliHatasi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
-import { NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, type UrunNiteligi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
+import { barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, satisBirimiMi, type UrunNiteligi, URUN_KODU_EN_COK, urunKoduYaz } from '@shared/urun-alanlari';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -199,13 +199,15 @@ type ProductRow = typeof schema.products.$inferSelect;
 
 // ─── Mağaza ürün alanları (KP-13) ───────────────────────────────────────────
 
-/** Stok kodu ve grup kodu: baştaki ve sondaki boşluk atılır, boş metin alanı boşaltır */
+/**
+ * Stok kodu ve grup kodu: saklanan hali `urunKoduYaz` (boşluk atılır, iç boşluklar teke iner, harfler büyür: 'nv-bej-200' ile
+ * 'NV-BEJ-200' aynı kod), boş metin alanı boşaltır; sınır çevrilmiş metinde
+ */
 const urunKodu = z
   .string()
-  .trim()
-  .max(URUN_KODU_EN_COK)
   .nullish()
-  .transform((v) => (v === '' ? null : v));
+  .transform((v) => (v == null ? v : urunKoduYaz(v)))
+  .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı` });
 const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK_ADI_EN_COK), value: z.string().trim().min(1).max(NITELIK_DEGERI_EN_COK) });
 /**
  * Ürünün mağaza alanları (sınırlar shared/urun-alanlari.ts): stok kodu, grup kodu, nitelikler (en çok 8 çift, ad tekil),
@@ -224,10 +226,11 @@ const productMagaza = z.object({
     })
     .nullish()
     .transform((v) => (v && !v.length ? null : v)),
-  saleUnit: z.enum(SATIS_BIRIMLERI).nullish(),
+  // Kod listesi `satisBirimiKurali`'nda: kayıtlı kodun aynısı (yeni sürümün birimi) bu sürümde de geçer
+  saleUnit: z.string().max(20).nullish(),
   listPrice: kurus.nullish(),
 });
-type MagazaGirdisi = { sku?: string | null; groupCode?: string | null; attributes?: UrunNiteligi[] | null; saleUnit?: (typeof SATIS_BIRIMLERI)[number] | null; listPrice?: number | null };
+type MagazaGirdisi = { sku?: string | null; groupCode?: string | null; attributes?: UrunNiteligi[] | null; saleUnit?: string | null; listPrice?: number | null };
 const MAGAZA_ALANLARI = ['sku', 'groupCode', 'attributes', 'saleUnit', 'listPrice'] as const;
 
 /**
@@ -238,6 +241,21 @@ const MAGAZA_ALANLARI = ['sku', 'groupCode', 'attributes', 'saleUnit', 'listPric
 function magazaAlanKapisi(m: MagazaGirdisi, p: ProductRow | null): void {
   const kayitli = { sku: p?.sku ?? null, groupCode: p?.groupCode ?? null, attributes: niteliklerOku(p?.attributes), saleUnit: p?.saleUnit ?? null, listPrice: p?.listPrice ?? null };
   for (const k of MAGAZA_ALANLARI) kapaliAlanKurali(m, k, kayitli[k], () => kasadaEkAcik('magazaUrun'), () => profilEkKapaliHatasi('magazaUrun'));
+}
+
+/**
+ * Satış birimi bu sürümün kod listesinden (`SATIS_BIRIMLERI`). Kayıtlı kodun aynısı geçer ve yazılmaz (KP-12 `kapaliAlan`
+ * düzeni): sonraki bir sürümün birimiyle kaydedilmiş ürün, bilinçli dönüşle (§4g) inilen bu derlemede de öbür alanlarıyla
+ * kaydedilebilir. Başka bilinmeyen kod 422 `validation`
+ */
+function satisBirimiKurali(m: MagazaGirdisi, p: ProductRow | null): void {
+  const v = m.saleUnit;
+  if (v == null || satisBirimiMi(v)) return;
+  if (p && v === p.saleUnit) {
+    delete m.saleUnit;
+    return;
+  }
+  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation');
 }
 
 /** Mağaza alanlarının ürün tablosuna yazılan hali: gönderilmeyen alan yok, nitelikler JSON metni */
@@ -255,7 +273,9 @@ function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA
  * Mağaza kasasında barkod ve stok kodu ürünler arasında tekildir (KP-14'ün okutması tek ürün bulsun). Veritabanında tekil
  * dizin YOK (canlı kafede yinelenen barkod olabilir, göç düşmesin): yazma anında denetlenir, yalnız değişen değer için (eski
  * bir yinelenme ilgisiz kaydı engellemez), ürünün kendisi hariç. Kasada gizli ve şubenin menüsünden kaldırılmış ürün de
- * sayılır (geri gelebilir, okutma onu bulur); silinmiş ürün sayılmaz. Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
+ * sayılır (geri gelebilir, okutma onu bulur); silinmiş ürün sayılmaz. Karşılaştırma saklanan haliyle ve dizinle: stok kodu
+ * `urunKoduYaz`, barkod `barkodYaz` ile çevrildiği için ikisi de büyük / küçük harf ve boşluk farkı gözetmez ('nv-bej-200'
+ * 'NV-BEJ-200'ye takılır). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
  * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de
  */
 function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: string | null }, selfId: string | null): void {
@@ -281,22 +301,27 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
 
 /**
  * Liste fiyatı (üstü çizili eski fiyat): kesri olmayan para biriminde tam ana birim (KES'te tam şilin; `tamBirim`) ve
- * mağaza kasasında satış fiyatından küçük olamaz (eşitse ya da boşsa indirim yok). Fiyat ya da liste fiyatı değişirken
- * denetlenir; ikisinin kayıtlı değerleri yeni değerle birleşir. 422 `list_price_below_price`
+ * mağaza kasasında satış fiyatından küçük olamaz (eşitse ya da boşsa indirim yok). Kural YALNIZ liste fiyatının kendisi
+ * değişirken (yeni üründe dolu gelince, düzenlemede kayıtlı değerden farklı gelince) uygulanır; aynı istekte fiyat da
+ * değişiyorsa yeni fiyatla, değişmiyorsa kayıtlı fiyatla karşılaştırılır. Satış fiyatını yükselten yazım (bu uç, AsilPOS
+ * Uzaktan'ın fiyat komutu, panel ve site eşitlemesi) liste fiyatına bakmaz: satış fiyatı liste fiyatına ulaşınca ya da onu
+ * aşınca indirim gösterilmez (`listeFiyatiIndirimli`), kayıt engellenmez. Bu yüzden kural bir veri değişmezi değil, girilen
+ * liste fiyatının yazma anındaki denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir.
+ * 422 `list_price_below_price`
  */
 function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: ProductRow | null): void {
   tamBirim('Liste fiyatı', m.listPrice);
-  if ((m.listPrice === undefined && price === undefined) || !kasadaEkAcik('magazaUrun')) return;
-  const liste = m.listPrice !== undefined ? m.listPrice : (p?.listPrice ?? null);
+  if (m.listPrice == null || m.listPrice === (p?.listPrice ?? null) || !kasadaEkAcik('magazaUrun')) return;
+  const liste = m.listPrice;
   const satis = price ?? p?.price ?? 0;
-  if (liste != null && liste < satis) {
+  if (liste < satis) {
     throw new HttpError(422, `Liste fiyatı (${tl(liste)}) satış fiyatından (${tl(satis)}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)`, 'list_price_below_price');
   }
 }
 
-/** Mağaza kasasında barkodun baştaki ve sondaki boşluğu atılır, boş metin barkodu boşaltır (kafede barkod bugünkü gibi) */
+/** Mağaza kasasında barkodun saklanan hali `barkodYaz` (boşluklar atılır, harfler büyür); boş metin barkodu boşaltır (kafede barkod bugünkü gibi) */
 function magazaBarkodu<T extends { barcode?: string | null }>(input: T): void {
-  if (typeof input.barcode === 'string' && kasadaEkAcik('magazaUrun')) input.barcode = input.barcode.trim() || null;
+  if (typeof input.barcode === 'string' && kasadaEkAcik('magazaUrun')) input.barcode = barkodYaz(input.barcode);
 }
 
 /**
@@ -398,6 +423,7 @@ adminRoutes.post('/products', async (c) => {
   // Mağaza alanları (KP-13) yalnız mağaza kasasında; orada barkod ve stok kodu tekil, liste fiyatı satış fiyatından küçük değil
   const magaza: MagazaGirdisi = { sku, groupCode, attributes, saleUnit, listPrice };
   magazaAlanKapisi(magaza, null);
+  satisBirimiKurali(magaza, null);
   magazaBarkodu(input);
   listeFiyatiKurali(magaza, input.price, null);
   magazaTekilligi(db, { barcode: input.barcode, sku: magaza.sku }, null);
@@ -435,6 +461,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   // Mağaza alanları (KP-13): ürünün kaynağı ne olursa olsun kasa alanı (panel ve site eşitlemesi dokunmaz)
   const magaza: MagazaGirdisi = { sku, groupCode, attributes, saleUnit, listPrice };
   magazaAlanKapisi(magaza, p);
+  satisBirimiKurali(magaza, p);
   magazaBarkodu(input);
   listeFiyatiKurali(magaza, input.price, p);
   // Tekillik yalnız değişen değer için: kayıtlı değeri yeniden gönderen form eski bir yinelenmeye takılmaz
