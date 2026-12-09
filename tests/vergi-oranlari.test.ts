@@ -104,8 +104,28 @@ const KAYNAK_KOKLERI = ['server', 'shared', 'src', 'api', 'demo', 'scripts', 'e2
 /** Tek kaynak ve Türkiye yazarkasasının kısımları (Pavo oranları; KP-6 kapsamı dışında) */
 const MUAF = new Set(['shared/vergi.ts', 'shared/okc-kisim.ts']);
 const ORAN = '(?:0|1|5|8|10|16|18|20)';
-/** Üç ya da daha çok KDV oranından oluşan dizi yazımı ([0, 10, 20], [0, 1, 10, 20], [10, 20, 0], [16, 0, 8] …) */
-const LISTE_RE = new RegExp(`\\[\\s*${ORAN}(?:\\s*,\\s*${ORAN}){2,}\\s*,?\\s*\\]`, 'g');
+/** İki ya da daha çok KDV oranından oluşan dizi yazımı ([0, 10, 20], [0, 1, 10, 20], [10, 20, 0], [16, 0, 8], [16, 0] …) */
+const LISTE_RE = new RegExp(`\\[\\s*${ORAN}(?:\\s*,\\s*${ORAN})+\\s*,?\\s*\\]`, 'g');
+/** İki elemanlı dizide oran listesi sayılan çiftler (Türkiye'nin oranlarından); 16'lı her çift de (Kenya: [16, 0]) */
+const ORAN_CIFTLERI = new Set(['0,10', '0,20', '10,20']);
+/**
+ * Dizi bir oran listesi mi: en az iki farklı sayı (sıfır dizisi değil). Üç ve daha çok elemanda biri 10, 16 ya da 20;
+ * iki elemanda 16'lı ya da Türkiye'nin oran çiftlerinden biri. Koordinat ve boyut çiftleri ([14, 10], [18, 10], [10, 18];
+ * src/lib/imza.ts) bu kurala girmez: 14'lü ve 18'li çift oran listesi sayılmaz
+ */
+function oranListesiMi(dizi: string): boolean {
+  const sayilar = dizi.match(/\d+/g)!.map(Number);
+  const farkli = [...new Set(sayilar)].sort((a, b) => a - b);
+  if (farkli.length < 2) return false;
+  if (sayilar.length === 2) return farkli.includes(16) || ORAN_CIFTLERI.has(farkli.join(','));
+  return sayilar.some((n) => n === 10 || n === 16 || n === 20);
+}
+/** Ret metni elle yazılmaz, listeden kurulur (kdvOranHatasi): Türkiye'nin de Kenya'nın da biçimi ("KDV 16 ya da 0 olmalı") */
+const RET_METNI_RE = /KDV \d+(?:, \d+)* ya da \d+ olmalı/;
+/** Yorum satırı (belgeleme) taranmaz: metin orada yalnız anılır */
+const yorumMu = (satir: string) => /^\s*(?:\/\/|\*|\/\*)/.test(satir);
+/** Satırlardaki ret metinleri (yorum satırları hariç) */
+const retMetinleri = (metin: string) => metin.split('\n').filter((l) => !yorumMu(l) && RET_METNI_RE.test(l)).map((l) => l.match(RET_METNI_RE)![0]);
 
 function dosyalar(dir: string): string[] {
   const out: string[] = [];
@@ -126,28 +146,44 @@ describe('tarama: KDV oranı listesi tek kaynak dışında yazılmaz', () => {
         const rel = relative(ROOT, p).split('\\').join('/');
         if (MUAF.has(rel)) continue;
         const metin = readFileSync(p, 'utf8');
-        for (const m of metin.matchAll(LISTE_RE)) {
-          // Aynı sayının tekrarı (sıfır dizisi gibi) oran listesi değildir: en az iki farklı oran ve biri 10, 16 ya da 20
-          const sayilar = m[0].match(/\d+/g)!.map(Number);
-          if (new Set(sayilar).size < 2 || !sayilar.some((n) => n === 10 || n === 16 || n === 20)) continue;
-          bulunan.push(`${rel}: ${m[0]}`);
-        }
+        for (const m of metin.matchAll(LISTE_RE)) if (oranListesiMi(m[0])) bulunan.push(`${rel}: ${m[0]}`);
         if (/\bPANEL_KDV\b/.test(metin)) bulunan.push(`${rel}: PANEL_KDV`);
         if (/KDV_ORANLARI\s*(?::[^=]+)?=\s*\[/.test(metin)) bulunan.push(`${rel}: KDV_ORANLARI = [...]`);
-        // Ret metni elle yazılmaz: listeden kurulur (kdvOranHatasi)
-        if (/'KDV 0, 10 ya da 20 olmalı'/.test(metin)) bulunan.push(`${rel}: 'KDV 0, 10 ya da 20 olmalı'`);
+        for (const r of retMetinleri(metin)) bulunan.push(`${rel}: '${r}'`);
       }
     }
     expect(bulunan).toEqual([]);
   });
 
-  it('taramanın kendisi: bilinen biçimleri yakalar, sıfır dizisini ve koordinatı yakalamaz', () => {
-    const yakalar = (s: string) => [...s.matchAll(LISTE_RE)].some((m) => {
-      const n = m[0].match(/\d+/g)!.map(Number);
-      return new Set(n).size >= 2 && n.some((x) => x === 10 || x === 16 || x === 20);
-    });
-    expect(['[0, 10, 20]', '[0, 1, 10, 20]', '[10,20,0]', '[16, 0, 8]', '[0, 10, 20,]'].map(yakalar)).toEqual([true, true, true, true, true]);
-    expect(['[0, 0, 0, 0, 0, 0]', '[14, 10]', '[10, 18]', '[0, 100, 200]'].map(yakalar)).toEqual([false, false, false, false]);
+  it('taramanın kendisi: bilinen biçimleri yakalar (Kenya\'nın iki elemanlı listesi ve ret metni dahil), sıfır dizisini ve koordinatı yakalamaz', () => {
+    const yakalar = (s: string) => [...s.matchAll(LISTE_RE)].some((m) => oranListesiMi(m[0]));
+    expect(['[0, 10, 20]', '[0, 1, 10, 20]', '[10,20,0]', '[16, 0, 8]', '[0, 10, 20,]', '[16, 0]', '[0, 16]', '[16, 8]', '[10, 20]', '[0, 10]', '[20, 0]'].map(yakalar)).toEqual(
+      Array(11).fill(true),
+    );
+    // Sıfır dizisi, imzanın koordinatları (src/lib/imza.ts), oran olmayan sayılar, tek oran
+    expect(['[0, 0, 0, 0, 0, 0]', '[14, 10]', '[18, 10]', '[10, 18]', '[22, 10]', '[0, 100, 200]', '[0, 1]', '[8, 18]', '[10]', '[10, 10]'].map(yakalar)).toEqual(Array(10).fill(false));
+    expect(retMetinleri(["  const a = 'KDV 0, 10 ya da 20 olmalı';", "x('KDV 16 ya da 0 olmalı')", '`KDV 16, 8 ya da 0 olmalı`', '  // örnek: "KDV 0, 10 ya da 20 olmalı"', '   * KDV 16 ya da 0 olmalı', 'kdvOranHatasi(oranlar)'].join('\n'))).toEqual([
+      'KDV 0, 10 ya da 20 olmalı',
+      'KDV 16 ya da 0 olmalı',
+      'KDV 16, 8 ya da 0 olmalı',
+    ]);
+  });
+
+  it('vergi listesi yalnız kasa sunucusunda ve kasa ekranında kurulur: vergiAyarla iki dosyada; api/ ve src/pages/kontrol/ süreçteki listeyi anmaz', () => {
+    const cagiranlar = KAYNAK_KOKLERI.flatMap((k) => dosyalar(join(ROOT, k)))
+      .filter((f) => /\bvergiAyarla\s*\(/.test(readFileSync(f, 'utf8').replace(/export function vergiAyarla\(/, '')))
+      .map((f) => relative(ROOT, f).split('\\').join('/'))
+      .sort();
+    expect(cagiranlar).toEqual(['server/lib/para.ts', 'src/lib/para.ts']);
+    // AsilPOS Uzaktan (tek süreç, çok kasa) profil okumaz: Türkiye listesiyle doğrular (TR_KDV_ORANLARI; kasa başına liste KP-11)
+    for (const f of [...dosyalar(join(ROOT, 'api')), ...dosyalar(join(ROOT, 'src/pages/kontrol'))]) {
+      const metin = readFileSync(f, 'utf8');
+      expect([relative(ROOT, f), /\b(?:vergiAyarla|etkinVergiOranlari|etkinVarsayilanVergiOrani|paraProfiliniKur)\b/.test(metin)]).toEqual([relative(ROOT, f), false]);
+    }
+    // Kasa ekranı Uzaktan derlemesinde (REMOTE) kurmaz: para ayarıyla birlikte, REMOTE dönüşünden sonra
+    expect(readFileSync(join(ROOT, 'src/lib/para.ts'), 'utf8')).toMatch(/if \(REMOTE\) return;\s*paraAyarla\(boot\.profil \?\? null\);\s*vergiAyarla\(boot\.profil \?\? null\);/);
+    // Sunucu para ayarıyla aynı anda kurar (açılışta ve profil uygulanınca)
+    expect(readFileSync(join(ROOT, 'server/lib/para.ts'), 'utf8')).toMatch(/paraAyarla\(profil\);\s*vergiAyarla\(profil\);/);
   });
 });
 
