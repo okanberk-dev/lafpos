@@ -1,5 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
-import { cevirisiVar, etkinDil, t } from '@shared/dil';
+import { cevirisiVar, type Degerler, type DilAnahtari, etkinDil, t } from '@shared/dil';
 
 export class ApiError extends Error {
   constructor(
@@ -131,19 +131,34 @@ export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body
 export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /**
- * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce sözlükte `hata.<code>`
- * aranır (sunucunun `HttpError` kodu), yoksa sunucunun Türkçe iletisi gösterilir
+ * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce sözlükte hata kodunun
+ * karşılığı aranır (`hataCevirisi`), yoksa sunucunun Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return hataCevirisi(e.code) ?? e.message;
+  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data) ?? e.message;
   if (e instanceof Error) return e.message;
   return t('hata.beklenmeyen');
 }
 
-/** Hata kodunun etkin dildeki karşılığı; Türkçede ya da sözlükte yoksa null (sunucunun iletisi kalır) */
-export function hataCevirisi(code: string | null | undefined): string | null {
+/**
+ * Hata kodunun etkin dildeki karşılığı: önce `hata.<code>.<durum>`, sonra `hata.<code>`. Aynı kod başka işlerde başka
+ * anlamla da gelir (`pin_invalid` girişte 401 "PIN hatalı", personel PIN'inin biçiminde 400; `rate_limited` PIN kilidinde
+ * de Uzaktan'ın saatlik sınırında da), bu yüzden anlamı tek olan kod ve durum çifti çevrilir. Metnin yer tutucusu yanıtın
+ * alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre kaybolmasın, sunucunun iletisi kalır.
+ * Türkçede ya da sözlükte yoksa null
+ */
+export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>): string | null {
   const dil = etkinDil();
   if (!code || dil === 'tr') return null;
-  const anahtar = `hata.${code}`;
-  return cevirisiVar(dil, anahtar) ? t(anahtar) : null;
+  const anahtar = [durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find((a): a is DilAnahtari => !!a && cevirisiVar(dil, a));
+  if (!anahtar) return null;
+  const metin = t(anahtar, hataDegerleri(veri));
+  return /\{\w+\}/.test(metin) ? null : metin;
+}
+
+/** Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds") */
+function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
+  const sn = veri?.beklemeSn;
+  if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return {};
+  return { sure: sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) }) };
 }

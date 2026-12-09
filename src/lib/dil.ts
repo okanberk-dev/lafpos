@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { fmtDateLong } from '@shared/time';
 import { readLocalPref, writeLocalPref } from './hooks';
+import { REMOTE } from './remote';
 
 export { buyuk, kucuk, t, type Dil, type DilAnahtari } from '@shared/dil';
 
@@ -17,8 +18,12 @@ export function varsayilanDil(): Dil {
   return VARSAYILAN_DIL;
 }
 
-/** Bu cihazın dili: kayıtlı ve geçerli tercih, yoksa varsayılan */
+/**
+ * Bu cihazın dili: kayıtlı ve geçerli tercih, yoksa varsayılan. AsilPOS Uzaktan Türkçe kalır: dil seçimi kasanın
+ * (Uzaktan'ın ekranları ve bulut ucunun hata iletileri çevrilmedi; aynı adreste açılan demonun seçimi oraya taşınmaz)
+ */
 export function dilOku(): Dil {
+  if (REMOTE) return VARSAYILAN_DIL;
   const v = readLocalPref<unknown>(DIL_PREF, null);
   return gecerliDil(v) ? v : varsayilanDil();
 }

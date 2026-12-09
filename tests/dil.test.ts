@@ -28,8 +28,8 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
   varsayilanDil: () => string;
 };
 
-/** Bu PR'ın çevirdiği ekranlar: giriş, tuş takımı, ana menü, ray, Araçlar çekmecesi ve giriş akışının hataları */
-const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'rol.', 'cekmece.', 'ses.', 'hata.'];
+/** Bu PR'ın çevirdiği ekranlar: giriş, tuş takımı, ana menü, ray ve kabuğun durumu, Araçlar çekmecesi ve giriş akışının hataları */
+const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.'];
 const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -207,19 +207,37 @@ describe('büyük harf ve tarih', () => {
 describe('sunucu hatalarının çevirisi', () => {
   afterEach(() => etkinDiliKur('tr'));
 
-  it('Türkçede sunucunun iletisi aynen; İngilizcede hata.<code>, sözlükte yoksa sunucunun iletisi', () => {
+  it('Türkçede sunucunun iletisi aynen; İngilizcede hata.<code>.<durum> ya da hata.<code>, sözlükte yoksa sunucunun iletisi', () => {
     const pin = new ApiError(401, 'PIN hatalı', 'pin_invalid', {});
     const bilinmeyen = new ApiError(422, 'Masa dolu', 'masa_dolu', {});
     const kodsuz = new ApiError(400, 'Bir şey oldu', null, {});
     expect(errorMessage(pin)).toBe('PIN hatalı');
-    expect(hataCevirisi('pin_invalid')).toBeNull();
+    expect(hataCevirisi('pin_invalid', 401)).toBeNull();
     etkinDiliKur('en');
     expect(errorMessage(pin)).toBe('Wrong PIN');
-    expect(errorMessage(new ApiError(429, 'Çok fazla hatalı PIN. 30 sn sonra tekrar deneyin', 'rate_limited', {}))).toBe('Too many wrong attempts. Wait a little and try again');
     expect(errorMessage(new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', {}))).toMatch(/^Couldn’t reach the server/);
     expect(errorMessage(bilinmeyen)).toBe('Masa dolu');
     expect(errorMessage(kodsuz)).toBe('Bir şey oldu');
     expect(errorMessage('?')).toBe('Something unexpected went wrong. Try again');
+  });
+
+  it('aynı kod başka işte başka anlamla gelirse çevrilmez: sunucunun iletisi kalır (inceleme, 9 Ara 2026)', () => {
+    etkinDiliKur('en');
+    // Personel PIN'inin biçimi (Yönetim › Personel, 400) ve denemeyi bitirmedeki yeni PIN (422): "Wrong PIN" değil
+    expect(errorMessage(new ApiError(400, 'PIN 4-6 haneli rakam olmalı', 'pin_invalid', {}))).toBe('PIN 4-6 haneli rakam olmalı');
+    expect(errorMessage(new ApiError(422, 'Yeni PIN 4-6 haneli rakam olmalı', 'pin_invalid', {}))).toBe('Yeni PIN 4-6 haneli rakam olmalı');
+    // Uzaktan'ın saatlik fiyat sınırı ve kasanın bağlantı dağıtımı: süresiz 429, hatalı deneme yok
+    const sinir = 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin';
+    expect(errorMessage(new ApiError(429, sinir, 'rate_limited', { error: sinir, code: 'rate_limited' }))).toBe(sinir);
+    expect(hataCevirisi('rate_limited', 429)).toBeNull();
+  });
+
+  it('PIN kilidi: İngilizcede süresiyle (beklemeSn), saniye ya da dakika', () => {
+    expect(errorMessage(new ApiError(429, 'Çok fazla hatalı PIN. 5 dakika sonra tekrar deneyin', 'rate_limited', { beklemeSn: 300 }))).toBe('Çok fazla hatalı PIN. 5 dakika sonra tekrar deneyin');
+    etkinDiliKur('en');
+    expect(errorMessage(new ApiError(429, 'Çok fazla hatalı PIN. 5 dakika sonra tekrar deneyin', 'rate_limited', { beklemeSn: 300 }))).toBe('Too many attempts. Try again in 5 minutes');
+    expect(errorMessage(new ApiError(429, 'Çok fazla hatalı PIN. 30 saniye sonra tekrar deneyin', 'rate_limited', { beklemeSn: 30 }))).toBe('Too many attempts. Try again in 30 seconds');
+    expect(errorMessage(new ApiError(429, 'Çok fazla PIN değişikliği denendi. 2 dakika sonra tekrar deneyin', 'rate_limited', { beklemeSn: 119.2 }))).toBe('Too many attempts. Try again in 120 seconds');
   });
 
   it('durum iletileri: Türkçesi eskisinin aynısı, İngilizcesi sözlükten', () => {
@@ -268,10 +286,33 @@ describe('bileşenler', () => {
     expect(renderToStaticMarkup(createElement(DilSecimi))).toContain('aria-label="Language"');
   });
 
-  it('giriş ekranında ve Araçlar çekmecesinde dil seçimi var', () => {
+  it('giriş ekranında ve kasanın Araçlar çekmecesinde dil seçimi var; AsilPOS Uzaktan Türkçe kalır', async () => {
     expect(read('src/pages/LoginPage.tsx')).toContain('<DilSecimi');
     const shell = read('src/components/AppShell.tsx');
-    expect(shell).toContain('{dilRow}');
+    expect(shell).toContain('{!REMOTE && dilRow}');
     expect(shell).toMatch(/const dilRow = \([\s\S]*?<DilSecimi \/>/);
+    expect(read('src/lib/dil.ts')).toMatch(/export function dilOku\(\): Dil \{\n  if \(REMOTE\) return VARSAYILAN_DIL;/);
+  });
+
+  it('giriş ekranında dil düğmesi odağı bırakır: klavyedeki Enter PIN\'i gönderir (inceleme, 9 Ara 2026)', () => {
+    expect(read('src/pages/LoginPage.tsx')).toContain('<DilSecimi className="shrink-0" odakBirak />');
+    expect(read('src/components/DilSecimi.tsx')).toMatch(/setDil\(d\);[\s\S]*?if \(odakBirak && document\.activeElement instanceof HTMLElement\) document\.activeElement\.blur\(\);/);
+    // Çekmecede odak düğmede kalır (diyalogun içinde klavyeyle gezinilir)
+    expect(read('src/components/AppShell.tsx')).not.toContain('odakBirak');
+  });
+
+  it('selam: Türkçede eski aralıklar; İngilizcede öğleye dek sabah, gece de akşam selamı', async () => {
+    const { greeting } = (await load('src/pages/LoginPage.tsx')) as { greeting: (ms: number, t: (k: DilAnahtari) => string, dil?: string) => string };
+    // İstanbul saati UTC+3
+    const saat = (h: number) => Date.UTC(2026, 11, 9, (h + 21) % 24, 30);
+    const trT = (k: DilAnahtari) => cevir('tr', k);
+    const enT = (k: DilAnahtari) => cevir('en', k);
+    expect([2, 6, 11, 15, 20, 23].map((h) => greeting(saat(h), trT, 'tr'))).toEqual(['İyi geceler', 'Günaydın', 'İyi günler', 'İyi günler', 'İyi akşamlar', 'İyi geceler']);
+    expect([2, 6, 11, 12, 15, 20, 23].map((h) => greeting(saat(h), enT, 'en'))).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+  });
+
+  it('İngilizce notlar henüz Türkçe kalan ekranların adını Türkçe verir; menünün adı sözlükteki gibi', () => {
+    expect(en['giris.demoNot']).toContain(`${en['nav.yonetim.ad']} › ${tr['giris.demoNot'].match(/› (Ayarlar ve yedek) ›/)![1]} › “Denemeyi bitir, gerçek kullanıma başla”`);
+    expect(en['ses.onlineIpucu']).toContain('“Gördüm”');
   });
 });

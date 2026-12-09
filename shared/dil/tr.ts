@@ -125,10 +125,28 @@ export const tr = {
   'ses.deneIpucu': 'Zil bir kez çalar; tarayıcı sesi kapattıysa açar',
   'ses.tarayiciAcmadi': 'Tarayıcı sesi açmadı; ekrana bir kez dokunup yeniden deneyin',
 
-  // Sunucu ve bağlantı hataları: anahtar `hata.<code>` (sunucunun HttpError kodu). Türkçede sunucunun kendi iletisi
-  // gösterilir; bu değerler yalnız İngilizcenin karşılığını tutar ve sözlük denetimi için burada
-  'hata.pin_invalid': 'PIN hatalı',
-  'hata.rate_limited': 'Çok fazla hatalı deneme. Biraz bekleyip yeniden deneyin',
+  // Kabuğun durumu ve arama (üst şerit, ray, durum hapı)
+  'kabuk.canli': 'Canlı bağlantı',
+  'kabuk.baglaniyor': 'Bağlanıyor…',
+  'kabuk.koptuDeneniyor': 'Bağlantı koptu; yeniden deneniyor',
+  'kabuk.koptu': 'Bağlantı koptu',
+  'kabuk.koptuKisa': 'Koptu',
+  'kabuk.kapaliKisa': 'Kapalı',
+  'kabuk.gunKapaliKucuk': 'gün kapalı',
+  'kabuk.gunKapaliKasada': 'Gün kapalı; kasada açılır',
+  'kabuk.kasaGunSonuKucuk': 'kasa ve gün sonu',
+  'kabuk.ara': 'Ara ya da git',
+  'kabuk.araKisa': 'Ara',
+  'kabuk.anaEkranaEklendi': 'AsilPOS ana ekrana eklendi',
+  'kabuk.tamEkranIzinYok': 'Tarayıcı tam ekrana izin vermedi',
+
+  // Sunucu ve bağlantı hataları: anahtar `hata.<code>.<durum>` ya da `hata.<code>` (sunucunun HttpError kodu; aynı kod
+  // başka işte başka anlamla geliyorsa durumla birlikte). Türkçede sunucunun kendi iletisi gösterilir; bu değerler yalnız
+  // İngilizcenin karşılığını tutar ve sözlük denetimi için burada. `{sure}` PIN kilidinin `beklemeSn`'inden (src/lib/api.ts)
+  'hata.pin_invalid.401': 'PIN hatalı',
+  'hata.rate_limited.429': 'Çok fazla deneme. {sure} sonra yeniden deneyin',
+  'hata.sure.saniye': '{sayi} saniye',
+  'hata.sure.dakika': '{sayi} dakika',
   'hata.network': 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin',
   'hata.internal': 'Beklenmeyen bir hata oluştu',
   'hata.beklenmeyen': 'Beklenmeyen bir sorun oldu. Yeniden deneyin',

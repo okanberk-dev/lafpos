@@ -130,12 +130,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const hasTabs = tabClaims > 0;
   // Ekran değişince gezinme sayfaları kapanır: kaydedilmemiş değişiklik koruması bağlantının tıklamasını yakalayıp
   // onaydan sonra kendisi gezdiğinde bağlantının onClick'i (sayfayı kapat) çalışmamış olur
-  // Kökten açılış ekranına yönlendirme (girişten sonra / → /masalar) gezinme değildir: o arada açılan menü açık kalır
-  const prevPath = useRef(location.pathname);
   useEffect(() => {
-    const from = prevPath.current;
-    prevPath.current = location.pathname;
-    if (from === '/' && from !== location.pathname) return;
     setMoreOpen(false);
     setMenuOpen(false);
   }, [location.pathname, setMenuOpen]);
@@ -159,7 +154,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const toggleFull = () => {
     setMenuOpen(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => null);
-    else void document.documentElement.requestFullscreen().catch(() => toast.warn('Tarayıcı tam ekrana izin vermedi'));
+    else void document.documentElement.requestFullscreen().catch(() => toast.warn(t('kabuk.tamEkranIzinYok')));
   };
   // Ana ekrana ekle: Chrome ve Edge'de tarayıcının yükleme penceresi, Safari'de ve http'deki Android'de yol tarifi
   const installOffer = useInstallOffer();
@@ -167,11 +162,11 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     if (!installOffer) return;
     setMenuOpen(false);
     if (installOffer.way !== 'prompt') {
-      toast.info(installOffer.hint);
+      toast.info(installOffer.way ? t(`cekmece.kur.${installOffer.way}` as const) : installOffer.hint);
       return;
     }
     void installOffer.install().then((ok) => {
-      if (ok) toast.ok('AsilPOS ana ekrana eklendi');
+      if (ok) toast.ok(t('kabuk.anaEkranaEklendi'));
     });
   };
 
@@ -211,8 +206,12 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const onBar = location.pathname === '/mutfak';
 
   // Bağlantı: canlıyken yeşil nokta; koptuğunda yazıyla (dokunmatikte ipucu görünmez, yalnız ikon süs gibi okunurdu)
-  const liveLabel = live === 'canli' ? 'Canlı bağlantı' : live === 'baglaniyor' ? 'Bağlanıyor…' : 'Bağlantı koptu; yeniden deneniyor';
-  const dayText = boot.day ? `Z ${boot.day.zNo}` : 'Gün kapalı';
+  const liveLabel = t(live === 'canli' ? 'kabuk.canli' : live === 'baglaniyor' ? 'kabuk.baglaniyor' : 'kabuk.koptuDeneniyor');
+  const dayText = boot.day ? `Z ${boot.day.zNo}` : t('cekmece.gunKapali');
+  // Gün durumu küçük harfle (ekran okuyucu etiketi) ve kasa hapının ipucu
+  const dayAria = boot.day ? t('cekmece.gunAcik', { no: boot.day.zNo }) : t('kabuk.gunKapaliKucuk');
+  const kasaTitle = boot.day ? `${t('nav.kasa.baslik')} · ${liveLabel}` : `${t('kabuk.gunKapaliKasada')} · ${liveLabel}`;
+  const kasaAria = `${liveLabel}, ${dayAria}; ${t('kabuk.kasaGunSonuKucuk')}`;
   // Kasaya girebilene durum hapı kasaya götürür (Z no); giremeyene yalnız durum
   const canKasa = (['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor'] as const).some((p) => can(p));
   /**
@@ -228,16 +227,16 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   ) : live === 'kopuk' ? (
     <span role="status" className="inline-flex items-center gap-1 font-medium text-danger-ink">
       <WifiOff aria-hidden="true" className="size-3.5" />
-      Bağlantı koptu
+      {t('kabuk.koptu')}
     </span>
   ) : (
-    <span role="status" aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}`} className={cn('inline-flex items-center gap-1.5', !boot.day && 'font-medium text-warning-ink')}>
+    <span role="status" aria-label={`${liveLabel}, ${dayAria}`} className={cn('inline-flex items-center gap-1.5', !boot.day && 'font-medium text-warning-ink')}>
       {boot.day ? (
         <span aria-hidden="true" className={cn('size-1.5 rounded-full', live === 'canli' ? 'bg-[var(--admin-success)]' : 'bg-[var(--admin-warning)]')} />
       ) : (
         <Lock aria-hidden="true" className="size-3 stroke-2" />
       )}
-      <span className="tabular">{boot.day ? (live === 'baglaniyor' ? `Bağlanıyor… · Z ${boot.day.zNo}` : `Z ${boot.day.zNo} açık`) : 'Gün kapalı'}</span>
+      <span className="tabular">{boot.day ? (live === 'baglaniyor' ? `${t('kabuk.baglaniyor')} · Z ${boot.day.zNo}` : t('cekmece.gunAcik', { no: boot.day.zNo })) : t('cekmece.gunKapali')}</span>
     </span>
   );
   /**
@@ -262,7 +261,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
   const healthSep = <span aria-hidden="true" className="h-3.5 w-px bg-current opacity-25" />;
   const healthBody = lost ? (
-    <span>Bağlantı koptu</span>
+    <span>{t('kabuk.koptu')}</span>
   ) : (
     <>
       <span className={cn('tabular text-sm font-semibold', healthCalm && 'text-ink')}>{fmtTime(now)}</span>
@@ -272,7 +271,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
   const healthPill =
     canKasa && !REMOTE ? (
-      <NavLink to="/kasa" title={boot.day ? `Kasa ve gün sonu · ${liveLabel}` : `Gün kapalı; kasada açılır · ${liveLabel}`} aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}; kasa ve gün sonu`} className={cn(healthCls, 'transition-[color,background-color,filter] duration-150', healthCalm ? 'hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] hover:text-ink' : 'hover:brightness-95')}>
+      <NavLink to="/kasa" title={kasaTitle} aria-label={kasaAria} className={cn(healthCls, 'transition-[color,background-color,filter] duration-150', healthCalm ? 'hover:bg-[color-mix(in_oklab,var(--k-tab-bg),var(--k-ink)_5%)] hover:text-ink' : 'hover:brightness-95')}>
         {healthDot}
         {healthBody}
       </NavLink>
@@ -405,7 +404,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
           </div>
           {!REMOTE && <InternetBadge compact />}
-          <IconButton label="Ara ya da git" size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
+          <IconButton label={t('kabuk.ara')} size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
             <Search className="size-5" />
           </IconButton>
           <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className="grid size-11 shrink-0 place-items-center rounded-full">
@@ -449,22 +448,22 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                   {canKasa && !REMOTE ? (
                     <NavLink
                       to="/kasa"
-                      title={boot.day ? `Kasa ve gün sonu · ${liveLabel}` : `Gün kapalı; kasada açılır · ${liveLabel}`}
-                      aria-label={`${liveLabel}, ${boot.day ? `Z ${boot.day.zNo} açık` : 'gün kapalı'}; kasa ve gün sonu`}
+                      title={kasaTitle}
+                      aria-label={kasaAria}
                       className="lp-rail-item min-h-11 min-w-0 flex-1 flex-row gap-1.5 px-1"
                     >
                       {healthDot}
-                      <span className="tabular min-w-0 truncate text-xs">{live === 'kopuk' ? 'Koptu' : boot.day ? fmtTime(now) : 'Kapalı'}</span>
+                      <span className="tabular min-w-0 truncate text-xs">{live === 'kopuk' ? t('kabuk.koptuKisa') : boot.day ? fmtTime(now) : t('kabuk.kapaliKisa')}</span>
                     </NavLink>
                   ) : (
                     <span role="status" title={liveLabel} className="lp-rail-item min-h-11 min-w-0 flex-1 cursor-default flex-row gap-1.5 px-1">
                       {healthDot}
-                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? 'Uzaktan' : live === 'kopuk' ? 'Koptu' : fmtTime(now)}</span>
+                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? 'Uzaktan' : live === 'kopuk' ? t('kabuk.koptuKisa') : fmtTime(now)}</span>
                       <span className="sr-only">, {liveLabel}</span>
                     </span>
                   )}
                   {!REMOTE && (
-                    <button type="button" onClick={() => setPalette(true)} title="Ara ya da git (Ctrl K)" aria-label="Ara ya da git" className="lp-rail-item hidden h-9 min-h-0 w-full shrink-0 p-0 [@media(min-width:64rem)_and_(min-height:860px)_and_(pointer:fine)]:flex">
+                    <button type="button" onClick={() => setPalette(true)} title={`${t('kabuk.ara')} (Ctrl K)`} aria-label={t('kabuk.ara')} className="lp-rail-item hidden h-9 min-h-0 w-full shrink-0 p-0 [@media(min-width:64rem)_and_(min-height:860px)_and_(pointer:fine)]:flex">
                       <Search aria-hidden="true" className="size-[18px]" />
                     </button>
                   )}
@@ -545,13 +544,13 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               <button
                 type="button"
                 onClick={() => setPalette(true)}
-                aria-label="Ara ya da git"
-                title="Ara ya da git (Ctrl K)"
+                aria-label={t('kabuk.ara')}
+                title={`${t('kabuk.ara')} (Ctrl K)`}
                 className={cn(TOP_BTN, 'lp-top-pill inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 transition-colors duration-150 xl:min-w-36 xl:justify-start xl:pl-3.5 xl:pr-2')}
               >
                 <Search aria-hidden="true" className="size-[18px] text-ink-2" />
                 <span aria-hidden="true" className="hidden flex-1 text-left text-[13px] font-medium text-muted xl:inline">
-                  Ara
+                  {t('kabuk.araKisa')}
                 </span>
                 <kbd aria-hidden="true" className="hidden h-6 items-center rounded-md border border-line bg-surface px-1.5 font-sans text-[11px] font-medium text-muted xl:pointer-fine:inline-flex">
                   Ctrl K
@@ -757,7 +756,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             <RotateCw aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
           </button>
           {themeRow}
-          {dilRow}
+          {!REMOTE && dilRow}
           {typeof document !== 'undefined' && document.fullscreenEnabled && (
             <button type="button" onClick={toggleFull} className={drawerRow}>
               <DrawerLabel hint={full ? t('cekmece.tamEkrandanCikIpucu') : t('cekmece.tamEkranIpucu')}>{full ? t('cekmece.tamEkrandanCik') : t('cekmece.tamEkran')}</DrawerLabel>

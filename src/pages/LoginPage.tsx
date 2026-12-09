@@ -7,7 +7,7 @@ import { Avatar, Notice } from '@/components/ui/misc';
 import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { type Ceviri, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, type Dil, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
 import { businessDate, fmtTime } from '@shared/time';
 import { DilSecimi } from '@/components/DilSecimi';
 
@@ -17,9 +17,13 @@ interface LoginInfo {
   demoPins: { name: string; pin: string }[] | null;
 }
 
-/** Saate göre selam (İstanbul saati): giriş kartında saatin üstünde */
-function greeting(ms: number, t: Ceviri): string {
+/**
+ * Saate göre selam (İstanbul saati): giriş kartında saatin üstünde. İngilizcede aralıklar dilin kendi alışkanlığı:
+ * öğleye dek "Good morning", 18'e dek "Good afternoon", sonra "Good evening" ("Good night" vedadır, selam değil)
+ */
+export function greeting(ms: number, t: Ceviri, dil: Dil = 'tr'): string {
   const h = Number(fmtTime(ms).slice(0, 2));
+  if (dil === 'en') return t(h >= 5 && h < 12 ? 'giris.selam.sabah' : h >= 12 && h < 18 ? 'giris.selam.gun' : 'giris.selam.aksam');
   return t(h >= 5 && h < 11 ? 'giris.selam.sabah' : h >= 11 && h < 18 ? 'giris.selam.gun' : h >= 18 && h < 23 ? 'giris.selam.aksam' : 'giris.selam.gece');
 }
 
@@ -104,7 +108,7 @@ export function LoginPage() {
             </span>
           </div>
           <div className="shrink-0 text-right lg:text-left">
-            <div className="mb-3 hidden text-[15px] font-medium text-[var(--band-muted)] lg:block">{greeting(now, t)}</div>
+            <div className="mb-3 hidden text-[15px] font-medium text-[var(--band-muted)] lg:block">{greeting(now, t, dil)}</div>
             <div className="tabular font-headline text-3xl font-light leading-none tracking-[-0.04em] lg:text-[112px]">
               {fmtTime(now).slice(0, 2)}
               <span className="text-[var(--band-muted)]">:</span>
@@ -153,7 +157,9 @@ export function LoginPage() {
                 <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{t('giris.hosgeldiniz')}</h1>
                 <p className="mt-1 text-[13px] text-muted">{t('giris.pinGirin')}</p>
               </div>
-              <DilSecimi className="shrink-0" />
+              {/* Odak bırakılır: fareyle seçilen dil düğmesi odakta kalırsa klavyeyle yazılan PIN'in Enter'ı girişe değil
+                  düğmeye basar (useNumpadKeys odaktaki başka düğmenin Enter'ını bırakır; örnek PIN çipleriyle aynı) */}
+              <DilSecimi className="shrink-0" odakBirak />
             </div>
             <PinDots filled={pin.length} className="mb-2 justify-start gap-3.5 [&>span]:size-3.5" />
             <div role="alert" className="mb-3 min-h-5 text-balance text-[13px] font-medium text-[var(--admin-danger-ink)]">

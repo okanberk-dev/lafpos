@@ -267,6 +267,15 @@ export async function runFlows(ctx) {
           await page.getByText('Devam etmek için PIN kodunuzu girin', { exact: true }).waitFor();
           await page.getByRole('button', { name: /^Giriş/ }).waitFor();
           assert((await lang()) === 'tr', `Türkçeye dönünce lang: ${await lang()}`);
+          // Fareyle seçilen dil düğmesi odakta kalmaz: klavyeyle yazılan PIN'in Enter'ı girişi yapar (düğmeye basmaz)
+          await page.getByRole('group', { name: 'Dil', exact: true }).getByRole('button', { name: /^EN\b/ }).click();
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          assert(await page.evaluate(() => !document.activeElement?.closest('[role=group]')), 'dil düğmesi odakta kaldı');
+          await page.keyboard.type(PINS.garson);
+          if (PINS.garson.length < 6) await page.keyboard.press('Enter');
+          await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+          // Sonraki akışlar Türkçe: seçim bu tarayıcı bağlamında kalır, yine de Türkçeye dönülür
+          await page.evaluate(() => localStorage.removeItem('asilpos.pref.dil'));
         }),
     ]),
     [
@@ -1410,7 +1419,8 @@ export async function runFlows(ctx) {
           assert(!(await page.getByRole('button', { name: 'Mesai', exact: true }).count()), 'kilit ekranında Mesai sekmesi var');
           for (const d of PINS.garson) await page.getByRole('button', { name: d, exact: true }).click();
           if (PINS.garson.length < 6) await page.getByRole('button', { name: 'Giriş', exact: true }).click();
-          await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+          // Kökten açılış ekranına yönlendirme (/ → /masalar) bitmeden açılan menü o geçişte kapanır: son adres beklenir
+          await page.waitForURL((u) => u.pathname !== '/giris' && u.pathname !== '/', { timeout: 8000 });
           await page.getByRole('button', { name: /menüsü$/ }).first().click();
           await page.getByRole('button', { name: /^Ekranı kilitle/ }).waitFor({ timeout: 8000 });
           assert(!(await page.getByRole('button', { name: /^Mesaiyi/ }).count()), 'kullanıcı menüsünde mesai satırı var');

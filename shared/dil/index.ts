@@ -6,7 +6,7 @@ export { en } from './en';
 
 /**
  * Arayüz dili (KP-7). Türkçe kaynak ve varsayılan; İngilizcede sözlükte olmayan anahtar Türkçe gösterilir. Sunucu
- * metinleri çevirmez: istemci hata kodundan (`hata.<code>`) çevirir (src/lib/api.ts).
+ * metinleri çevirmez: istemci hata kodundan (`hata.<code>.<durum>` ya da `hata.<code>`) çevirir (src/lib/api.ts).
  */
 export const DILLER = ['tr', 'en'] as const;
 export type Dil = (typeof DILLER)[number];
