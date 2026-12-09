@@ -15,6 +15,8 @@ import { tl } from '@shared/money';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
+import { mobilParaAcik } from '@shared/profil';
+import { kasaProfili } from '../lib/profil';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -1111,7 +1113,8 @@ adminRoutes.patch('/users/:id', async (c) => {
 
 const methodShape = z.object({
   name: z.string().min(1).max(30),
-  kind: z.enum(['nakit', 'kart', 'yemek', 'havale', 'cari', 'online', 'diger']),
+  // `mobil` (mobil para, KP-8) yalnız profili varsayılan olmayan şubede seçilir (`assertMobil`)
+  kind: z.enum(['nakit', 'kart', 'yemek', 'havale', 'cari', 'online', 'diger', 'mobil']),
   zField: z.enum(['cash', 'card', 'meal_card', 'online', 'other']),
   // lafmaliyet'in komisyon anahtarı: serbest metin değil, seçim (lafmaliyet src/lib/commission/channels.ts)
   channel: z.enum(PAYMENT_CHANNELS).nullish(),
@@ -1128,6 +1131,18 @@ const methodShape = z.object({
  */
 function assertCashPair(kind: string, zField: string) {
   if ((kind === 'nakit') !== (zField === 'cash')) throw bad('Nakit türü yalnız Asil yönetim panelinin Nakit alanına bağlanır; Nakit alanına da yalnız nakit türü', 'cash_pair');
+}
+
+/**
+ * Mobil para (M-Pesa; KP-8, shared/profil.ts `mobilParaAcik`): yalnız profili varsayılan olmayan şubede seçilir (Türkiye'nin
+ * ödeme ayarları aynı) ve yalnız Asil yönetim panelinin Diğer alanına bağlanır (yeni Z alanı yok; gün sonu gövdesinde
+ * `zField: other`, `kind: mobil`). `yeni`: tür mobil paraya şimdi çevriliyor (düzenlemede zaten mobil olan türün adı
+ * değişebilir, profil sonradan varsayılana dönse de)
+ */
+function assertMobil(kind: string, zField: string, yeni: boolean) {
+  if (kind !== 'mobil') return;
+  if (yeni && !mobilParaAcik(kasaProfili())) throw bad('Mobil para yalnız Türkiye dışındaki şubede seçilir (şube profili Asil yönetim panelinden gelir)', 'mobil_profil');
+  if (zField !== 'other') throw bad('Mobil para Asil yönetim panelinin Diğer alanına bağlanır', 'mobil_alan');
 }
 
 /**
@@ -1151,6 +1166,7 @@ adminRoutes.post('/payment-methods', async (c) => {
   requirePermission(user, 'ayar.yonet');
   const input = await body(c, methodShape);
   assertCashPair(input.kind, input.zField);
+  assertMobil(input.kind, input.zField, true);
   const id = ulid();
   db.insert(schema.paymentMethods).values({ id, ...input, channel: input.channel ?? null, collectVia: input.kind === 'yemek' ? (input.collectVia ?? null) : null }).run();
   changed('settings', 'method.created', user.id);
@@ -1164,6 +1180,7 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
   if (!m) throw notFound('Ödeme türü');
   // Yalnız tür ya da alan değişiyorsa: eski bir uyumsuz kayıt kapatılabilsin ("Kapat" yalnız `active` gönderir)
   if (input.kind !== undefined || input.zField !== undefined) assertCashPair(input.kind ?? m.kind, input.zField ?? m.zField);
+  if (input.kind !== undefined || input.zField !== undefined) assertMobil(input.kind ?? m.kind, input.zField ?? m.zField, input.kind === 'mobil' && m.kind !== 'mobil');
   const kind = input.kind ?? m.kind;
   if (input.collectVia === 'harici' && kind !== 'yemek') throw bad('Cihaz dışında tahsilat yalnız yemek kartı türlerinde seçilir', 'collect_via_kind');
   // Tahsilat yolu yalnız yemek kartında saklanır; tür yemek kartından çıkınca silinir (varsayılanı "cihaz")

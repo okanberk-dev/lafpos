@@ -324,7 +324,8 @@ export const happyHours = sqliteTable('happy_hours', {
 export const paymentMethods = sqliteTable('payment_methods', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  kind: text('kind').$type<'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger'>().notNull(),
+  /** `mobil`: mobil para (M-Pesa; KP-8), Z'nin Diğer alanına gider; sütun metin, göç yok */
+  kind: text('kind').$type<'nakit' | 'kart' | 'yemek' | 'havale' | 'cari' | 'online' | 'diger' | 'mobil'>().notNull(),
   /** lafmaliyet Kasa raporundaki alan */
   zField: text('z_field').$type<ZField>().notNull(),
   /** lafmaliyet komisyon kanalı (pluxee, multinet, edenred, setcard, metropol, yemeksepeti…) */

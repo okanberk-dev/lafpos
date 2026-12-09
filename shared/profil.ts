@@ -128,6 +128,16 @@ export function varsayilanProfilMi(p: SubeProfili): boolean {
   return p.ulke === v.ulke && p.isTuru === v.isTuru && p.paraBirimi === v.paraBirimi && p.dil === v.dil && p.yerel === v.yerel && p.kesir === v.kesir && !p.sektor && !p.vergi;
 }
 
+/**
+ * Ödeme türünün "mobil para" niteliği (KP-8; M-Pesa gibi) seçilebilir mi: yalnız profili varsayılan olmayan şubede. Türkiye'nin
+ * kasasında ödeme ayarları ekranı ve gün sonu gövdesi bugünkü gibi kalır. Mobil para yeni Z alanı açmaz: tür `zField: other`
+ * ile Diğer'e gider, gün sonu gövdesinde ödeme satırı `kind: "mobil"` taşır (docs/hesap-sozlesmesi.md §5). KP-12 perakende
+ * tohumunda M-Pesa türünü bu nitelikle (`kind: 'mobil'`, `zField: 'other'`) açar
+ */
+export function mobilParaAcik(p: SubeProfili | null | undefined): boolean {
+  return !!p && !varsayilanProfilMi(p);
+}
+
 /** Karşılaştırma için sabit sıralı metin */
 export function profilImzasi(p: SubeProfili): string {
   return JSON.stringify([p.ulke, p.isTuru, p.sektor ?? null, p.paraBirimi, p.yerel, p.kesir, p.dil, p.vergi ?? null, p.ozellikler]);
