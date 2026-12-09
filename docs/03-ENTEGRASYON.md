@@ -2320,7 +2320,10 @@ kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var ol
 kodunu saklamaz, yalnız oranı: %0'lı C ile muaf A kasada ayırt edilmez (kalemdeki `taxCode` KP-22, kasadaki vergi kodu
 sütunu KP-6b). Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
 komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
-vergi listesi KP-11). Profil seviyesi 5 (§4f).
+vergi listesi KP-11). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
+düzenlenen %1'li panel ürünü) Yönetim › Ürünler çekmecesinde kendi oranını başta ek seçenek olarak görür ve oran
+değişmedikçe çekmece onu göndermez: ürünün öteki alanları kaydedilir, yeni oran yine profilin listesinden olmalıdır.
+Profil seviyesi 5 (§4f).
 
 Oranı yüzünden atlanan kalem, profilin oranları değişince kasaya iner: kasa bütünüyle uyguladığı işaretin yanına o listeyi
 hangi oranlarla değerlendirdiğini yazar (`panel.menu` › `vergi`; yalnız Türkiye'nin listesinden farklıysa, Türkiye

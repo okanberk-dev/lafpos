@@ -8,7 +8,7 @@ import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutT
 import { paraAyarla } from '@shared/money';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
-import { etkinVarsayilanVergiOrani, etkinVergiOranlari, kdvOranHatasi, oranlarMetni, TR_KDV_ORANLARI, TR_VARSAYILAN_KDV, varsayilanVergiOrani, vergiAyarla, vergiOranlari } from '@shared/vergi';
+import { etkinVarsayilanVergiOrani, etkinVergiOranlari, kdvOranHatasi, oranlarMetni, oranSecenekleri, TR_KDV_ORANLARI, TR_VARSAYILAN_KDV, varsayilanVergiOrani, vergiAyarla, vergiOranlari } from '@shared/vergi';
 import { type Harness, startApp } from './harness';
 import { kalem } from './sahte-panel-menu';
 
@@ -54,6 +54,24 @@ describe('tek kaynak (saf)', () => {
     expect(vergiOranlari({ vergi: { varsayilan: 'X', kodlar: [{ kod: 'X', oran: 7.5 }, { kod: 'E', oran: 8 }] } }, 'urun')).toEqual([8]);
     expect(varsayilanVergiOrani({ vergi: { varsayilan: 'X', kodlar: [{ kod: 'X', oran: 7.5 }, { kod: 'E', oran: 8 }] } })).toBe(8);
     expect([oranlarMetni([16]), oranlarMetni([16, 8, 0]), oranlarMetni([])]).toEqual(['16', '16, 8 ya da 0', '']);
+  });
+
+  it('ürün ekranının seçenekleri: yeni üründe ve listedeki oranlı üründe liste aynen; liste dışı oranlı ürünün oranı başta ek seçenek', () => {
+    // Türkiye: bugünkü liste ve sırası (yeni ürün; %0, %10, %20'li ürün)
+    for (const mevcut of [undefined, null, 0, 10, 20]) expect(oranSecenekleri(TR_KDV_ORANLARI.urun, mevcut)).toEqual([0, 10, 20]);
+    expect(oranSecenekleri(TR_KDV_ORANLARI.urun, 10)).toBe(TR_KDV_ORANLARI.urun);
+    // Kip `site`e dönünce kasada düzenlenen %1'li panel ürünü kendi oranını görür (Uzaktan'ın penceresindeki gibi)
+    expect(oranSecenekleri(TR_KDV_ORANLARI.urun, 1)).toEqual([1, 0, 10, 20]);
+    // Kenya: profilden önce açılmış %20'li ürün
+    const ke = vergiOranlari(keProfili(), 'urun');
+    expect([oranSecenekleri(ke, 16), oranSecenekleri(ke, 20), oranSecenekleri(ke, undefined)]).toEqual([[16, 0], [20, 16, 0], [16, 0]]);
+  });
+
+  it('ürün çekmecesi: seçenekler ürünün oranıyla kurulur; KDV yalnız değiştiyse (ya da yeni üründe) gönderilir', () => {
+    const sayfa = readFileSync(join(__dirname, '../src/pages/admin/MenuAdmin.tsx'), 'utf8');
+    expect(sayfa).toContain("oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map(");
+    expect(sayfa).toContain('const kdv = !product || f.kdvRate !== product.kdvRate ? { kdvRate: f.kdvRate } : {};');
+    expect(sayfa).not.toMatch(/kdvRate: f\.kdvRate, isService/);
   });
 
   it('süreçteki profil: vergi bölümü yoksa Türkiye, varsa profil; sıfırlanınca Türkiye', () => {
@@ -180,7 +198,16 @@ async function urunSatiri(id: string) {
 
 const urunEkle = (name: string, price: number, kdvRate: number) => h.call<{ id: string; error: string; code: string }>('patron', 'POST', '/admin/products', { categoryId, name, price, kdvRate });
 
+let eskiUrunId = '';
+
 describe('Türkiye kasası (profil varsayılan): Uzaktan komutunu kasa da aynı listeyle kabul eder', () => {
+  it('Türkiye\'de %20\'li yerel ürün açılır (Kenya profilinden önce; aşağıda çekmeceden düzenlenir)', async () => {
+    const r = await urunEkle('Etkinlik ücreti', 30000, 20);
+    expect(r.status).toBe(200);
+    eskiUrunId = r.json.id;
+  });
+
+
   it('%20 ve %0 ürün Uzaktan\'dan yazılır; kasanın profil denetimi hiçbir komutu reddetmez', async () => {
     const r = await uygula(komut('urun.ekle', { ad: 'Uzaktan TR', kategori: categoryId, fiyat: 25000, kdv: 20, gruplar: [] }));
     expect(r.durum).toBe('uygulandi');
@@ -218,6 +245,20 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const p = await h.call<{ error: string }>('patron', 'PATCH', `/admin/products/${a.json.id}`, { kdvRate: 10 });
     expect([p.status, p.json.error]).toEqual([422, 'Geçersiz alan: kdvRate (KDV 16 ya da 0 olmalı)']);
     expect((await urunSatiri(a.json.id))!.kdvRate).toBe(16);
+  });
+
+  it('profilden önce açılmış %20\'li yerel ürün: çekmecenin gövdesiyle (KDV değişmedi, gönderilmez) yalnız rengi değişir; %10\'a çevirmek reddedilir', async () => {
+    const eski = await urunSatiri(eskiUrunId);
+    expect(eski!.kdvRate).toBe(20);
+    const r = await h.call('patron', 'PATCH', `/admin/products/${eskiUrunId}`, { categoryId: eski!.categoryId, name: eski!.name, price: eski!.price, priceL: null, isService: false, color: '#123456' });
+    expect(r.status).toBe(200);
+    expect(await urunSatiri(eskiUrunId)).toMatchObject({ color: '#123456', kdvRate: 20 });
+    const red = await h.call<{ error: string }>('patron', 'PATCH', `/admin/products/${eskiUrunId}`, { kdvRate: 10, color: '#654321' });
+    expect([red.status, red.json.error]).toEqual([422, 'Geçersiz alan: kdvRate (KDV 16 ya da 0 olmalı)']);
+    expect(await urunSatiri(eskiUrunId)).toMatchObject({ color: '#123456', kdvRate: 20 });
+    // %16'ya çevirmek geçer
+    expect((await h.call('patron', 'PATCH', `/admin/products/${eskiUrunId}`, { kdvRate: 16 })).status).toBe(200);
+    expect((await urunSatiri(eskiUrunId))!.kdvRate).toBe(16);
   });
 
   it('panel menüsü: %16 ve %0 kalem kabul; %10, %1, %20 kalem "KDV oranı geçersiz (oran)" nedeniyle atlanır', async () => {

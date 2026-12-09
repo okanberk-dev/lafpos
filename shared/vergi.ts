@@ -58,6 +58,15 @@ export function varsayilanVergiOrani(profil: VergiProfili): number {
   return oran !== undefined && Number.isInteger(oran) ? oran : (vergiOranlari(profil, 'urun')[0] ?? TR_VARSAYILAN_KDV);
 }
 
+/**
+ * Ürün ekranının oran seçenekleri (saf): yüzeyin listesi; düzenlenen ürünün kendi oranı listede yoksa (profilden önce
+ * açılmış ürün; Türkiye'de kip `site`e dönünce kasada düzenlenen %1'li panel ürünü) o oran da başta ek seçenek olarak,
+ * AsilPOS Uzaktan'ın ürün penceresindeki gibi. Listedeki oranlı üründe ve yeni üründe liste aynen
+ */
+export function oranSecenekleri(oranlar: readonly number[], mevcut?: number | null): readonly number[] {
+  return mevcut == null || oranlar.includes(mevcut) ? oranlar : [mevcut, ...oranlar];
+}
+
 /** Oran listesinin metni: [0, 10, 20] → "0, 10 ya da 20"; [16, 0] → "16 ya da 0" */
 export function oranlarMetni(oranlar: readonly number[]): string {
   if (oranlar.length <= 1) return oranlar.map(String).join('');
