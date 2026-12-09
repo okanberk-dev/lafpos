@@ -56,7 +56,7 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 18:25)
+## Durum (9 Aralık 2026, 21:15)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -72,8 +72,9 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | P2 Gün yükünde para birimi ve mobil para, kabul kapısı, para birimi kilidi, hesap sözleşmesi (panel 0.67.1) | panel | `kp8-gun-para-birimi` (P1'in üstüne) | okanberk-dev/lafmaliyet#440 | Yazıldı; inceleme Tuzla ve Marina'nın yanıtını ve gün özetini taban dalla aynı buldu, üç bulgu düzeltildi. Hesap sözleşmesinin yeni baytlarını kasa K4'te alacak |
 | P3 Dönüşmemiş para ekranları yabancı para birimli şubede kapalı; oraya tutar da yazılamaz (panel 0.67.2) | panel | `para-hazir-ekranlar` (P2'nin üstüne) | okanberk-dev/lafmaliyet#441 | Yazıldı; 59 ekran sınıflı (17 parasız, 42 para, hazır yok); incelemenin altı bulgusu düzeltildi (ikisi tutar yazan açık yoldu) |
 | P4 "Tümü" yalnız ana para birimini toplar; yabancı şube seçicide ayrı grupta (panel 0.68.0) | panel | `tumu-ana-para` (P3'ün üstüne) | okanberk-dev/lafmaliyet#442 | Yazıldı; yabancı şube yokken 4.048 veri sorgusu taban dalla bayt bayt aynı; incelemenin üç bulgusu düzeltildi; "Kenya şubesi var" ölçümünde kalan satırların hepsi P6'nın. Düzeltme turunda eklenen istek belleği gerçek sunucuda ayrıca doğrulandı (33 sayfa × kapsam, dışa aktarım, zil, iki eylem: veri sorguları ve çıktı aynı; istekler arası sızıntı yok); denetim yeşil |
-| P5 Para biçimleyicisinin temeli | panel | `para-bicimi-temel` (P4'ün üstüne) | | Yazılıyor |
-| P6 … P12 (§5.1) | panel | | | Sırada |
+| P5 Para biçimleyicisinin temeli: `paraBicimi`, `seciliPara`, sayfa sağlayıcısı `SayfaParasi` ve `useParaBicimi`, kılavuz (panel 0.68.1) | panel | `para-bicimi-temel` (P4'ün üstüne) | okanberk-dev/lafmaliyet#443 | Yazıldı; hiçbir ekran dönüşmedi, Türkiye çıktısı aynı. İncelemenin beş bulgusu düzeltildi; en önemlisi: kabuktaki tek sağlayıcı gezinmede eski şubede kalıyordu (iki sekmeyle gösterildi), sağlayıcı sayfaya alındı |
+| P6 Özet e-postaları, asistan, MCP, dışa aktarım, muhasebe paketi | panel | `tumu-eposta-asistan-mcp` (P5'in üstüne) | | Sırada (betik hazır) |
+| P7 … P12 (§5.1) | panel | | | Sırada |
 | Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
 | KP-5b Elle yazılmış simgeler, fiş son ekleri, banknot listeleri, Kenya profilli ekran taraması (kasa 0.45.0, profil seviyesi 3) | kasa | `para-metinleri` (KP-5a'nın üstüne) | okanberk-dev/lafpos#315 | Yazıldı; incelemenin beş bulgusu düzeltildi; Türkiye taraması 918 ekran, Kenya taraması 116 ekran, ikisi de sorunsuz |
@@ -84,7 +85,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312 → #314 → #315 → #316 → #317; panelde
-lafmaliyet#437 → #438 → #439 → #440 → #441 → #442.
+lafmaliyet#437 → #438 → #439 → #440 → #441 → #442 → #443.
 Kasada sonra birleşen PR'da sürüm ve CHANGELOG çakışması beklenir (ana dal dala alınarak çözülür). Kasa ve panel PR'ları
 birbirini beklemez: eski kasa profil alanını yok sayar, eski panel göndermez.
 
@@ -464,6 +465,8 @@ Tasarım koda karşı sınandı (9 Aralık). Kararlar:
 - **Biçim:** açık biçimleyici, `paraBicimi(birim)`. TRY'de bugünkü `tl`, `tl2`, `tlUnit`, `money` fonksiyonlarının kendisi
   döner (kimlik eşitliği testle sabit), bugünkü çağrılar değişmez. Sunucuda `seciliPara()`; istemcide sayfanın koyduğu
   bağlam. Bağlamın varsayılanı TRY değil "bilinmiyor"dur: sağlayıcı yokken yabancı şubede tutar "—" yazılır, ₺ yazılmaz.
+  Sağlayıcı panelin kabuğunda değil sayfadadır (P5'in incelemesi: Next gezinmede düzeni yeniden çizmez, kabuktaki değer
+  başka sekmede şube değişince eski şubede kalır); zil ve asistan tutarı kendi eylemlerinde `seciliPara()` ile üretir.
   Modül değişkeni (eşzamanlı isteklerde güvensiz), AsyncLocalStorage ve React `cache` kutusu (sessizce TRY'ye düşer)
   reddedildi.
 - **KES gösterimi:** simge yerine kod, mağazanın kendi sitesindeki gibi ("KES 5,260"). Kasada şubenin yereliyle
