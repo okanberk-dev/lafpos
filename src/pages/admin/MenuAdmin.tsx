@@ -1,4 +1,4 @@
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,9 +9,10 @@ import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { etkinVarsayilanVergiOrani, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
+import { NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
-import { Button, buttonClass } from '@/components/ui/Button';
+import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Chip, Field, Input, Label, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -103,8 +104,9 @@ function ProductMark({ name, color }: { name: string; color: string }) {
 
 /** Boş hücre: tire değil, kitin soluk uzun çizgisi */
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
-function ProductSource({ p }: { p: ProductDTO }) {
-  const text = [SOURCE_LABEL[sourceOf(p)], p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
+function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
+  // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır
+  const text = [SOURCE_LABEL[sourceOf(p)], magaza && p.sku, magaza && niteliklerOzeti(p.attributes), p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
   return (
     <span className="block truncate text-xs text-[var(--admin-text-mute)]" title={text}>
       {text}
@@ -132,6 +134,8 @@ export default function MenuAdmin() {
   const istasyonAcik = useKapi('mutfak');
   const porsiyonAcik = useKapi('porsiyon');
   const secenekAcik = useKapi('secenek');
+  // Mağaza ürün alanları (KP-13): yalnız mağaza kasasında listede stok kodu ve nitelikler, aramada barkod ve stok kodu
+  const magaza = useEk('magazaUrun');
   const [tab, setTab] = useState<Tab>('tumu');
   const [catId, setCatId] = useState('');
   const [source, setSource] = useState<Source>('');
@@ -176,7 +180,7 @@ export default function MenuAdmin() {
     const k = fold(q.trim());
     return all.filter((p) => {
       // lafmaliyet adı da aranır (yer tutucuda yazmasa da)
-      if (k && !fold(`${p.name} ${p.shortName ?? ''} ${p.posName ?? ''}`).includes(k)) return false;
+      if (k && !fold(`${p.name} ${p.shortName ?? ''} ${p.posName ?? ''}${magaza ? ` ${p.barcode ?? ''} ${p.sku ?? ''}` : ''}`).includes(k)) return false;
       if (catId && p.categoryId !== catId) return false;
       if (src && sourceOf(p) !== src) return false;
       if (tab === 'kaldirilan') return menudenKaldirildi(p);
@@ -186,7 +190,7 @@ export default function MenuAdmin() {
       if (tab === 'gizli') return p.hidden;
       return true;
     });
-  }, [all, q, catId, src, tab]);
+  }, [all, q, catId, src, tab, magaza]);
   // Porsiyon sütunu yalnız günlük porsiyonu izlenen ürün varken (yoksa baştan sona boş sütun)
   const portions = porsiyonAcik && all.some((p) => p.portionsLeft != null);
 
@@ -258,7 +262,7 @@ export default function MenuAdmin() {
               {p.hidden && <EyeOff role="img" aria-label="POS’ta gizli" className="size-3.5 shrink-0 text-[var(--admin-text-mute)]" />}
               {p.favorite && <Star aria-label="Sık kullanılan" className="size-3.5 shrink-0 fill-[var(--admin-warning)] text-[var(--admin-warning)]" />}
             </span>
-            <ProductSource p={p} />
+            <ProductSource p={p} magaza={magaza} />
           </span>
         </span>
       ),
@@ -379,7 +383,7 @@ export default function MenuAdmin() {
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder="Ürün ya da kısa ad ara" label="Ürün ara" />
+        <SearchField value={q} onChange={setQ} placeholder={magaza ? 'Ürün, barkod ya da stok kodu ara' : 'Ürün ya da kısa ad ara'} label="Ürün ara" />
         <label className="min-w-0 flex-1 sm:w-56 sm:flex-none">
           <span className="sr-only">Kategori</span>
           <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="[[data-area=admin]_&]:pointer-fine:h-9">
@@ -694,6 +698,9 @@ function ProductDrawer({
   const porsiyonAcik = useKapi('porsiyon');
   const secenekAcik = useKapi('secenek');
   const karaokeAcik = useKapi('karaoke');
+  // Mağaza ürün alanları (KP-13; shared/urun-alanlari.ts): yalnız mağaza kasasında "Mağaza bilgileri" bölümü. Kafe kasasında
+  // çekmece bugünkü gibi (barkod yerinde, istekte yeni alan yok)
+  const magaza = useEk('magazaUrun');
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
@@ -715,11 +722,30 @@ function ProductDrawer({
     color: product?.color ?? '',
     groupIds: product?.optionGroupIds ?? [],
   });
+  const [m, setM] = useState(() => ({
+    sku: product?.sku ?? '',
+    groupCode: product?.groupCode ?? '',
+    saleUnit: product?.saleUnit ?? '',
+    listPrice: product?.listPrice != null ? String(product.listPrice / 100).replace('.', ',') : '',
+    attributes: (product?.attributes ?? []).map((n) => ({ ...n })),
+  }));
   const nameError = !f.name.trim() ? 'Ad gerekli' : null;
   const priceError = synced ? null : !parseTL(f.price || '0') ? (paraKesri() > 0 ? 'Fiyat gerekli (ör. 85 ya da 85,50)' : `Fiyat gerekli (ör. ${tlPlain(8500)})`) : null;
+  // Mağaza bilgileri: liste fiyatı satış fiyatından küçük olamaz (sunucu da denetler); nitelikte ad ve değer birlikte, ad tekil
+  const listPrice = m.listPrice.trim() ? parseTL(m.listPrice) : null;
+  const salePrice = synced ? (product?.price ?? 0) : (parseTL(f.price || '0') ?? 0);
+  const listError = !magaza || !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
+  const attrRows = m.attributes.filter((n) => n.name.trim() || n.value.trim());
+  const attrError = !magaza
+    ? null
+    : attrRows.some((n) => !n.name.trim() || !n.value.trim())
+      ? 'Her nitelikte ad ve değer birlikte yazılır'
+      : new Set(attrRows.map((n) => nitelikAnahtari(n.name))).size !== attrRows.length
+        ? 'Aynı nitelik adı iki kez yazılamaz'
+        : null;
 
   const save = async () => {
-    if (nameError || priceError) {
+    if (nameError || priceError || listError || attrError) {
       setTried(true);
       return;
     }
@@ -733,6 +759,17 @@ function ProductDrawer({
         ...(porsiyonAcik ? { portionsLeft: f.portionsLeft === '' ? null : Number(f.portionsLeft) } : {}),
         ...(istasyonAcik ? { stationId: f.stationId || null } : {}),
         color: f.color || null,
+        // Mağaza kasasında barkodun boşluğu atılır; stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı (KP-13)
+        ...(magaza
+          ? {
+              barcode: f.barcode.trim() || null,
+              sku: m.sku.trim() || null,
+              groupCode: m.groupCode.trim() || null,
+              attributes: attrRows.map((n) => ({ name: n.name.trim(), value: n.value.trim() })),
+              saleUnit: m.saleUnit || null,
+              listPrice,
+            }
+          : {}),
       };
       // KDV yalnız değiştiyse gönderilir: oranı profilin listesinde olmayan ürün (profilden önce açılmış) de kaydedilebilir
       const kdv = !product || f.kdvRate !== product.kdvRate ? { kdvRate: f.kdvRate } : {};
@@ -901,11 +938,23 @@ function ProductDrawer({
               <Input value={f.portionsLeft} onChange={(e) => setF({ ...f, portionsLeft: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
             </Field>
           )}
-          {/* Tek sayılı son alan iki sütunu kaplar: sağında boş yarım satır kalmaz */}
-          <Field label="Barkod" className="sm:col-span-2">
-            <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} spellCheck={false} />
-          </Field>
+          {/* Tek sayılı son alan iki sütunu kaplar: sağında boş yarım satır kalmaz. Mağaza kasasında barkod Mağaza bilgileri'nde */}
+          {!magaza && (
+            <Field label="Barkod" className="sm:col-span-2">
+              <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} spellCheck={false} />
+            </Field>
+          )}
         </div>
+        {magaza && (
+          <MagazaBilgileri
+            barcode={f.barcode}
+            onBarcode={(barcode) => setF({ ...f, barcode })}
+            value={m}
+            onChange={setM}
+            listError={tried ? listError : null}
+            attrError={tried ? attrError : null}
+          />
+        )}
         {secenekAcik && (
         <div>
           <Label>Seçenek grupları</Label>
@@ -951,5 +1000,89 @@ function ProductDrawer({
         />
       )}
     </QuickLook>
+  );
+}
+
+/**
+ * Yönetim › Ürünler çekmecesinde "Mağaza bilgileri" (KP-13; yalnız mağaza kasasında): barkod, stok kodu, grup kodu, satış
+ * birimi, liste fiyatı (şubenin parasıyla) ve nitelikler (ad ve değer; çift ekle ve sil, en çok 8). Sınırlar
+ * shared/urun-alanlari.ts'ten; sunucu aynı kuralları denetler, barkod ve stok kodunun tekilliği dahil
+ */
+type MagazaTaslagi = { sku: string; groupCode: string; saleUnit: string; listPrice: string; attributes: { name: string; value: string }[] };
+function MagazaBilgileri({
+  barcode,
+  onBarcode,
+  value: m,
+  onChange,
+  listError,
+  attrError,
+}: {
+  barcode: string;
+  onBarcode: (v: string) => void;
+  value: MagazaTaslagi;
+  onChange: (next: MagazaTaslagi) => void;
+  listError: string | null;
+  attrError: string | null;
+}) {
+  const setAttr = (i: number, key: 'name' | 'value', v: string) => onChange({ ...m, attributes: m.attributes.map((n, j) => (j === i ? { ...n, [key]: v } : n)) });
+  const full = m.attributes.length >= NITELIK_EN_COK;
+  return (
+    <section aria-labelledby="magaza-bilgileri" className="space-y-3 pt-3">
+      <h3 id="magaza-bilgileri" className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">
+        Mağaza bilgileri
+      </h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Barkod">
+          <Input value={barcode} onChange={(e) => onBarcode(e.target.value)} spellCheck={false} maxLength={40} inputMode="numeric" />
+        </Field>
+        <Field label="Stok kodu" hint="mağazanın kodu (SKU)">
+          <Input value={m.sku} onChange={(e) => onChange({ ...m, sku: e.target.value })} spellCheck={false} maxLength={URUN_KODU_EN_COK} />
+        </Field>
+        <Field label="Grup kodu" hint="renk ve ebat çeşitlerini bağlar">
+          <Input value={m.groupCode} onChange={(e) => onChange({ ...m, groupCode: e.target.value })} spellCheck={false} maxLength={URUN_KODU_EN_COK} />
+        </Field>
+        <Field label="Satış birimi">
+          <Select value={m.saleUnit} onChange={(e) => onChange({ ...m, saleUnit: e.target.value })}>
+            <option value="">Seçilmedi</option>
+            {SATIS_BIRIMLERI.map((b) => (
+              <option key={b} value={b}>
+                {SATIS_BIRIMI_ADLARI[b].tr}
+              </option>
+            ))}
+            {/* Bu sürümün bilmediği kod (yeni sürümden kalmış): yerinde kalsın */}
+            {m.saleUnit && !satisBirimiMi(m.saleUnit) && <option value={m.saleUnit}>{m.saleUnit}</option>}
+          </Select>
+        </Field>
+        <Field label={`Liste fiyatı (${paraSimgesi()})`} hint="üstü çizili eski fiyat; boşsa indirim yok" error={listError} className="sm:col-span-2">
+          <Input value={m.listPrice} onChange={(e) => onChange({ ...m, listPrice: e.target.value })} inputMode="decimal" />
+        </Field>
+      </div>
+      <div>
+        <Label>Nitelikler</Label>
+        {m.attributes.length > 0 && (
+          <ul className="mb-2 space-y-2">
+            {m.attributes.map((n, i) => (
+              <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+                <Input value={n.name} onChange={(e) => setAttr(i, 'name', e.target.value)} placeholder="Ad (ör. Renk)" aria-label={`${i + 1}. nitelik adı`} maxLength={NITELIK_ADI_EN_COK} />
+                <Input value={n.value} onChange={(e) => setAttr(i, 'value', e.target.value)} placeholder="Değer (ör. Bej)" aria-label={`${i + 1}. nitelik değeri`} maxLength={NITELIK_DEGERI_EN_COK} />
+                <IconButton label={`${i + 1}. niteliği sil`} onClick={() => onChange({ ...m, attributes: m.attributes.filter((_, j) => j !== i) })}>
+                  <Trash2 className="size-4" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {attrError && <p className="mb-2 text-xs font-medium text-[var(--admin-danger-ink)]">{attrError}</p>}
+        <button
+          type="button"
+          disabled={full}
+          onClick={() => onChange({ ...m, attributes: [...m.attributes, { name: '', value: '' }] })}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--r-btn)] border border-dashed border-[var(--admin-border-field)] px-3.5 text-[13px] font-medium text-[var(--admin-text-soft)] transition-colors duration-150 hover:border-[var(--admin-text-mute)] hover:bg-surface-2 hover:text-[var(--admin-text)] active:bg-press disabled:cursor-not-allowed disabled:opacity-60 pointer-fine:min-h-9"
+        >
+          <Plus aria-hidden="true" className="size-3.5" />
+          {full ? `En çok ${NITELIK_EN_COK} nitelik` : 'Nitelik ekle'}
+        </button>
+      </div>
+    </section>
   );
 }
