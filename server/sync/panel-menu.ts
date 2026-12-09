@@ -16,6 +16,7 @@ import {
 import { gerekenKipler } from '@shared/menu-kipi-uyumu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
+import { etkinVergiOranlari } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -76,8 +77,6 @@ const FIYAT_UFKU_MS = 24 * 3600_000;
 const SAAT_KAYMASI_MS = 10 * 60_000;
 /** Tamamlanmayan listede (2.000 kalemi aşan şube) en çok bu kadar sayfa; hız sınırının (dakikada 12) altında */
 const SAYFA_SINIRI = 5;
-/** Kabul edilen KDV oranları (panelin satış kalemi: 0, 1, 10, 20) */
-export const PANEL_KDV = [0, 1, 10, 20] as const;
 /** Kuruş üst sınırı: yönetim ekranının `kurus` kuralıyla aynı */
 const FIYAT_UST = 1_000_000_000;
 
@@ -397,7 +396,9 @@ function kalemOku(
   const name = typeof o.name === 'string' ? o.name.trim() : '';
   if (!name || name.length > 120) return red('adı boş ya da çok uzun');
   if (typeof o.category !== 'string' || !categories.has(o.category)) return red('kategorisi listede yok');
-  if (!tamSayi(o.kdv) || !(PANEL_KDV as readonly number[]).includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
+  // Kabul edilen oranlar şube profilinden (KP-6a; shared/vergi.ts): Türkiye'de panelin satış kalemi gibi 0, 1, 10, 20;
+  // profilde vergi bölümü varsa (Kenya) yalnız profilin oranları. Listede olmayan oranlı kalem nedeniyle atlanır
+  if (!tamSayi(o.kdv) || !etkinVergiOranlari('panelMenu').includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
   if (!tamSayi(o.priceMinor) || o.priceMinor <= 0 || o.priceMinor > FIYAT_UST) return red(`fiyatı geçersiz (${kisa(o.priceMinor)})`);
   if (!tamSayi(o.priceMinorL) || o.priceMinorL < 0 || o.priceMinorL > FIYAT_UST) return red(`L fiyatı geçersiz (${kisa(o.priceMinorL)})`);
   // Kesir 0'da (tam şilin) ana birimin katı olmayan fiyat kasaya yazılmaz: elle girilen fiyat da yazılamaz (400 `tam_birim`);

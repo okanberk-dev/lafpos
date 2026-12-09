@@ -18,6 +18,7 @@ import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-m
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
 import { type IkizOzeti, OTO_SATIR_EN_COK } from './menu-ikiz.js';
+import { kdvOranHatasi, TR_KDV_ORANLARI } from './vergi.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
@@ -700,7 +701,13 @@ const isPct = (v: unknown): v is number => Number.isInteger(v) && (v as number) 
 /** Kasa ürününün fiyatı: kuruş, tam sayı, 0-100.000 ₺ (`urun.ekle` ve `urun.duzenle`) */
 export const URUN_FIYAT_EN_COK = 10_000_000;
 const isFiyat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= URUN_FIYAT_EN_COK;
-const KDV_ORANLARI: readonly unknown[] = [0, 10, 20];
+/**
+ * Ürün komutlarının KDV oranları: Türkiye'nin Uzaktan listesi (shared/vergi.ts `TR_KDV_ORANLARI.uzaktan`; 0, 10, 20).
+ * Uzaktan profil okumaz (tek süreç birçok kasa); kasa komutu ayrıca kendi profilinin oranlarıyla doğrular
+ * (server/sync/kontrol.ts). Kasa başına vergi listesi KP-11'in işi
+ */
+const KDV_ORANLARI: readonly unknown[] = TR_KDV_ORANLARI.uzaktan;
+const KDV_HATASI = kdvOranHatasi(TR_KDV_ORANLARI.uzaktan);
 /** Kapanış saati "SS:DD" (00:00–23:59; kasanın `clockTime` kuralı) */
 export const KAPANIS_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Otomatik gün sonu saati: 0–23,5, yarım saatte bir (kasanın `autoDayEndHour` kuralı) */
@@ -836,7 +843,7 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       if (name.length < 1 || name.length > 80) return { ok: false, hata: 'Ürün adı 1-80 karakter olmalı' };
       if (typeof veri.kategori !== 'string' || !ID_RE.test(veri.kategori)) return { ok: false, hata: 'Kategori anlaşılamadı' };
       if (!isFiyat(veri.fiyat)) return { ok: false, hata: 'Fiyat kuruş olarak tam sayı olmalı' };
-      if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
+      if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: KDV_HATASI };
       if (!Array.isArray(veri.gruplar) || veri.gruplar.length > 20 || veri.gruplar.some((g) => typeof g !== 'string' || !ID_RE.test(g))) return { ok: false, hata: 'Seçenek grupları anlaşılamadı' };
       return { ok: true, tur: t, veri: { ad: name, kategori: veri.kategori, fiyat: veri.fiyat as number, kdv: veri.kdv as number, gruplar: [...new Set(veri.gruplar as string[])] } };
     }
@@ -862,7 +869,7 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
         out.fiyatL = veri.fiyatL;
       }
       if (veri.kdv !== undefined) {
-        if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: 'KDV 0, 10 ya da 20 olmalı' };
+        if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: KDV_HATASI };
         out.kdv = veri.kdv as number;
       }
       // Yalnız ekleme (0.42.0): sıranın sonunda, eski alanların imza metni değişmez

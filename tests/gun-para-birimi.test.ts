@@ -33,7 +33,7 @@ let dayReply: (body: { date?: string } | null) => Reply = ok200;
 const today = businessDate(Date.now());
 let back = 0;
 
-const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
+const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'E', oran: 8 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod'] };
 const NOT_READY = 'Asil yönetim paneli bu şubenin para birimini (KES) henüz kabul etmiyor; gün bekliyor, panel hazır olunca kendiliğinden gidecek';
 const MISMATCH = 'Kasanın para birimi (KES) şubeninkiyle (TRY) uyuşmuyor; şube profili gelince gün yeniden gönderilecek';
 
@@ -195,7 +195,7 @@ describe('Kenya profili (KES, kesir 0)', () => {
     const bad = await h.call<{ code: string }>('patron', 'POST', '/admin/payment-methods', { name: 'M-Pesa', kind: 'mobil', zField: 'card' });
     expect([bad.status, bad.json.code]).toEqual([400, 'mobil_alan']);
     await h.ok('patron', 'POST', '/admin/payment-methods', { name: 'M-Pesa', kind: 'mobil', zField: 'other', color: '#2e7d32', sort: 5 });
-    await h.ok('patron', 'POST', '/admin/products', { categoryId: h.boot.categories[0]!.id, name: 'Kikoy Throw', price: 526000, kdvRate: 10 });
+    await h.ok('patron', 'POST', '/admin/products', { categoryId: h.boot.categories[0]!.id, name: 'Kikoy Throw', price: 526000, kdvRate: 16 });
     Object.assign(h.boot, await h.ok('kasa', 'GET', '/bootstrap'));
     mpesa = h.boot.paymentMethods.find((m) => m.name === 'M-Pesa')!;
     expect(mpesa.kind).toBe('mobil');
@@ -237,7 +237,7 @@ describe('Kenya profili (KES, kesir 0)', () => {
     // KDV: matrah tam şilin, vergi en çok iki ondalık; matrah + vergi = ciro (sapma yok)
     expect(body.z.vat).toHaveLength(1);
     const [vat] = body.z.vat;
-    expect(vat!.rate).toBe(10);
+    expect(vat!.rate).toBe(16);
     expect(Number.isInteger(vat!.base)).toBe(true);
     expect(decimals(vat!.vat)).toBeLessThanOrEqual(2);
     expect(Math.round((vat!.base + vat!.vat) * 100)).toBe(body.z.zTotal * 100);
@@ -448,11 +448,11 @@ describe('Kenya profili (KES, kesir 0)', () => {
     expect(failed[0]!.message).toMatch(/gövde kurulamadı \(z\.expectedOpening tutarı \(5000\.50 KES\) tam şilin değil/);
   });
 
-  it('karışık oranlı gün (%0, %10, %20, adisyon indirimi, M-Pesa): her oranda matrah + vergi = oranın neti, toplam = ciro', async () => {
+  it('karışık oranlı gün (%0, %8, %16, adisyon indirimi, M-Pesa): her oranda matrah + vergi = oranın neti, toplam = ciro', async () => {
     const { lm } = await mod();
     dayReply = ok200;
     const cat = h.boot.categories[0]!.id;
-    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Sabuni', price: 35000, kdvRate: 20 });
+    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Sabuni', price: 35000, kdvRate: 8 });
     await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Unga', price: 21700, kdvRate: 0 });
     Object.assign(h.boot, await h.ok('kasa', 'GET', '/bootstrap'));
     const urun = (name: string) => h.boot.products.find((p) => p.name === name)!.id;
@@ -469,7 +469,7 @@ describe('Kenya profili (KES, kesir 0)', () => {
       await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: mpesa.id, amount: o.total });
     });
     const body = lm.buildDayPayload(d.id) as { z: { vat: { rate: number; base: number; vat: number }[]; zTotal: number }; payments: { kind?: string; amount: number }[] };
-    expect(body.z.vat.map((v) => v.rate)).toEqual([0, 10, 20]);
+    expect(body.z.vat.map((v) => v.rate)).toEqual([0, 8, 16]);
     let toplam = 0;
     for (const v of body.z.vat) {
       expect([v.rate, Number.isInteger(v.base), decimals(v.vat) <= 2]).toEqual([v.rate, true, true]);

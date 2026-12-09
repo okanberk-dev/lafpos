@@ -7,6 +7,7 @@ import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi'
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
+import { etkinVarsayilanVergiOrani, etkinVergiOranlari } from '@shared/vergi';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -680,7 +681,8 @@ function ProductDrawer({
     name: product?.name ?? '',
     price: product ? String(product.price / 100).replace('.', ',') : '',
     priceL: product?.priceL != null ? String(product.priceL / 100).replace('.', ',') : '',
-    kdvRate: product?.kdvRate ?? 10,
+    // Yeni ürünün oranı şube profilinden (KP-6a): Türkiye'de %10, Kenya'da varsayılan vergi kodunun oranı
+    kdvRate: product?.kdvRate ?? etkinVarsayilanVergiOrani(),
     isService: product?.isService ?? false,
     shortName: product?.shortName ?? '',
     posName: product?.posName ?? '',
@@ -826,7 +828,7 @@ function ProductDrawer({
               </Field>
               <Field label="KDV">
                 <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
-                  {[0, 10, 20].map((r) => (
+                  {etkinVergiOranlari('urun').map((r) => (
                     <option key={r} value={r}>
                       %{r}
                     </option>

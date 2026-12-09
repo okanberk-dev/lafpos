@@ -1,0 +1,304 @@
+import { createHmac } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { createElement, type FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru } from '@shared/kontrol';
+import { paraAyarla } from '@shared/money';
+import { profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
+import { etkinVarsayilanVergiOrani, etkinVergiOranlari, kdvOranHatasi, oranlarMetni, TR_KDV_ORANLARI, TR_VARSAYILAN_KDV, varsayilanVergiOrani, vergiAyarla, vergiOranlari } from '@shared/vergi';
+import { type Harness, startApp } from './harness';
+import { kalem } from './sahte-panel-menu';
+
+/**
+ * Vergi oranı listeleri tek kaynaktan ve şube profilinden (KP-6a; shared/vergi.ts, docs/09-KENYA-PERAKENDE.md KP-6).
+ * Türkiye'nin listeleri ve metinleri aynı (sabitleyen test: tests/vergi-oranlari-tr.test.ts). Kenya profilinde (B %16,
+ * C %0, A muaf %0) ürün ekranı, ürün yazımı, panel menüsü ve kasanın Uzaktan komutu doğrulaması profilin oranlarını
+ * kullanır; kalemde oran satış anında donar; Z'de ve fişte %16 ile %0 ayrı satırdır ve matrah + vergi = toplam (tam
+ * şilin). Kod saklanmaz: %0'lı C ile muaf A bugün ayırt edilmez (KP-6b).
+ */
+
+const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true as const }] };
+const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: KE_VERGI, ozellikler: ['barkod'] };
+const keProfili = (): SubeProfili => {
+  const r = profilOku(KE);
+  if (r.durum !== 'gecerli') throw new Error('KE profili okunamadı');
+  return r.profil;
+};
+
+describe('tek kaynak (saf)', () => {
+  it('Türkiye: her yüzeyin bugünkü listesi ve sırası, birleştirilmeden; varsayılan %10; ret metni bayt bayt aynı', () => {
+    expect(vergiOranlari(VARSAYILAN_PROFIL, 'urun')).toEqual([0, 10, 20]);
+    expect(vergiOranlari(VARSAYILAN_PROFIL, 'panelMenu')).toEqual([0, 1, 10, 20]);
+    expect(vergiOranlari(null, 'urun')).toEqual([0, 10, 20]);
+    expect(vergiOranlari(undefined, 'panelMenu')).toEqual([0, 1, 10, 20]);
+    expect(TR_KDV_ORANLARI.uzaktan).toEqual([0, 10, 20]);
+    expect(TR_KDV_ORANLARI.uzaktanSecenek).toEqual([10, 20, 0]);
+    expect(varsayilanVergiOrani(VARSAYILAN_PROFIL)).toBe(10);
+    expect(TR_VARSAYILAN_KDV).toBe(10);
+    expect(kdvOranHatasi(TR_KDV_ORANLARI.urun)).toBe('KDV 0, 10 ya da 20 olmalı');
+    expect(kdvOranHatasi(TR_KDV_ORANLARI.uzaktan)).toBe('KDV 0, 10 ya da 20 olmalı');
+    expect(Object.isFrozen(TR_KDV_ORANLARI) && Object.isFrozen(TR_KDV_ORANLARI.urun)).toBe(true);
+  });
+
+  it('Kenya: profilin oranları, profildeki sırayla, aynı oran bir kez (muaf %0 ayrı kod değil); varsayılan kodun oranı', () => {
+    const ke = keProfili();
+    expect(vergiOranlari(ke, 'urun')).toEqual([16, 0]);
+    expect(vergiOranlari(ke, 'panelMenu')).toEqual([16, 0]);
+    expect(varsayilanVergiOrani(ke)).toBe(16);
+    expect(varsayilanVergiOrani({ vergi: { varsayilan: 'C', kodlar: KE_VERGI.kodlar } })).toBe(0);
+    expect(kdvOranHatasi(vergiOranlari(ke, 'urun'))).toBe('KDV 16 ya da 0 olmalı');
+    // Tam sayı olmayan oran düşer (kalemin oranı tam sayı yüzde saklanır)
+    expect(vergiOranlari({ vergi: { varsayilan: 'X', kodlar: [{ kod: 'X', oran: 7.5 }, { kod: 'E', oran: 8 }] } }, 'urun')).toEqual([8]);
+    expect(varsayilanVergiOrani({ vergi: { varsayilan: 'X', kodlar: [{ kod: 'X', oran: 7.5 }, { kod: 'E', oran: 8 }] } })).toBe(8);
+    expect([oranlarMetni([16]), oranlarMetni([16, 8, 0]), oranlarMetni([])]).toEqual(['16', '16, 8 ya da 0', '']);
+  });
+
+  it('süreçteki profil: vergi bölümü yoksa Türkiye, varsa profil; sıfırlanınca Türkiye', () => {
+    expect([etkinVergiOranlari('urun'), etkinVarsayilanVergiOrani()]).toEqual([[0, 10, 20], 10]);
+    vergiAyarla(keProfili());
+    expect([etkinVergiOranlari('urun'), etkinVergiOranlari('panelMenu'), etkinVarsayilanVergiOrani()]).toEqual([[16, 0], [16, 0], 16]);
+    vergiAyarla(VARSAYILAN_PROFIL);
+    expect([etkinVergiOranlari('urun'), etkinVergiOranlari('panelMenu')]).toEqual([[0, 10, 20], [0, 1, 10, 20]]);
+    vergiAyarla(keProfili());
+    vergiAyarla(null);
+    expect(etkinVergiOranlari('urun')).toEqual([0, 10, 20]);
+  });
+});
+
+// ─── Tarama: oran listesi tek kaynak dışında yazılmaz ────────────────────────────────────────────
+
+const ROOT = join(__dirname, '..');
+const KAYNAK_KOKLERI = ['server', 'shared', 'src', 'api', 'demo', 'scripts', 'e2e'];
+/** Tek kaynak ve Türkiye yazarkasasının kısımları (Pavo oranları; KP-6 kapsamı dışında) */
+const MUAF = new Set(['shared/vergi.ts', 'shared/okc-kisim.ts']);
+const ORAN = '(?:0|1|5|8|10|16|18|20)';
+/** Üç ya da daha çok KDV oranından oluşan dizi yazımı ([0, 10, 20], [0, 1, 10, 20], [10, 20, 0], [16, 0, 8] …) */
+const LISTE_RE = new RegExp(`\\[\\s*${ORAN}(?:\\s*,\\s*${ORAN}){2,}\\s*,?\\s*\\]`, 'g');
+
+function dosyalar(dir: string): string[] {
+  const out: string[] = [];
+  for (const ad of readdirSync(dir)) {
+    if (ad === 'node_modules' || ad === 'out' || ad.startsWith('.')) continue;
+    const p = join(dir, ad);
+    if (statSync(p).isDirectory()) out.push(...dosyalar(p));
+    else if (/\.(ts|tsx|mjs|js)$/.test(ad)) out.push(p);
+  }
+  return out;
+}
+
+describe('tarama: KDV oranı listesi tek kaynak dışında yazılmaz', () => {
+  it('kaynakta oran listesi yalnız shared/vergi.ts\'te (okc-kisim.ts hariç); eski sabit adları yok', () => {
+    const bulunan: string[] = [];
+    for (const kok of KAYNAK_KOKLERI) {
+      for (const p of dosyalar(join(ROOT, kok))) {
+        const rel = relative(ROOT, p).split('\\').join('/');
+        if (MUAF.has(rel)) continue;
+        const metin = readFileSync(p, 'utf8');
+        for (const m of metin.matchAll(LISTE_RE)) {
+          // Aynı sayının tekrarı (sıfır dizisi gibi) oran listesi değildir: en az iki farklı oran ve biri 10, 16 ya da 20
+          const sayilar = m[0].match(/\d+/g)!.map(Number);
+          if (new Set(sayilar).size < 2 || !sayilar.some((n) => n === 10 || n === 16 || n === 20)) continue;
+          bulunan.push(`${rel}: ${m[0]}`);
+        }
+        if (/\bPANEL_KDV\b/.test(metin)) bulunan.push(`${rel}: PANEL_KDV`);
+        if (/KDV_ORANLARI\s*(?::[^=]+)?=\s*\[/.test(metin)) bulunan.push(`${rel}: KDV_ORANLARI = [...]`);
+        // Ret metni elle yazılmaz: listeden kurulur (kdvOranHatasi)
+        if (/'KDV 0, 10 ya da 20 olmalı'/.test(metin)) bulunan.push(`${rel}: 'KDV 0, 10 ya da 20 olmalı'`);
+      }
+    }
+    expect(bulunan).toEqual([]);
+  });
+
+  it('taramanın kendisi: bilinen biçimleri yakalar, sıfır dizisini ve koordinatı yakalamaz', () => {
+    const yakalar = (s: string) => [...s.matchAll(LISTE_RE)].some((m) => {
+      const n = m[0].match(/\d+/g)!.map(Number);
+      return new Set(n).size >= 2 && n.some((x) => x === 10 || x === 16 || x === 20);
+    });
+    expect(['[0, 10, 20]', '[0, 1, 10, 20]', '[10,20,0]', '[16, 0, 8]', '[0, 10, 20,]'].map(yakalar)).toEqual([true, true, true, true, true]);
+    expect(['[0, 0, 0, 0, 0, 0]', '[14, 10]', '[10, 18]', '[0, 100, 200]'].map(yakalar)).toEqual([false, false, false, false]);
+  });
+});
+
+// ─── Kenya kasası ─────────────────────────────────────────────────────────────────────────────────
+
+const SECRET = 'v'.repeat(40);
+const KIM = 'sahip@laffogato.test';
+let h: Harness;
+let kurulum = '';
+let categoryId = '';
+
+beforeAll(async () => {
+  h = await startApp();
+  const { env } = await import('../server/env');
+  Object.assign(env, { merkezUrl: 'https://merkez-vergi.test', cloudSecret: SECRET });
+  kurulum = (await import('../server/sync/merkez')).identity().id;
+  const { updateSettings } = await import('../server/lib/settings');
+  updateSettings({ demoMode: false, okcProvider: 'kapali' });
+  categoryId = h.boot.categories[0]!.id;
+}, 60_000);
+
+afterAll(() => {
+  paraAyarla(null);
+  vergiAyarla(null);
+  h?.cleanup();
+});
+
+let seq = 0;
+function komut(tur: KomutTuru, veri: unknown): KomutKaydi {
+  const d = komutDogrula(tur, veri);
+  if (!d.ok) throw new Error(d.hata);
+  const base = { id: `k_vergi${String(++seq).padStart(4, '0')}abcdefghijk`, tur: d.tur, veri: d.veri, at: Date.now(), kim: KIM, kurulum, rol: 'sahip' as const };
+  return { ...base, ozet: 'Bulutun özeti', imza: createHmac('sha256', SECRET).update(imzaMetni(base)).digest('base64url') };
+}
+
+async function uygula(k: KomutKaydi): Promise<KomutSonucu> {
+  const { kontrolYaniti } = await import('../server/sync/kontrol');
+  await kontrolYaniti({ durumIste: false, komutlar: [k] });
+  const { getSyncState } = await import('../server/lib/settings');
+  return (getSyncState<KomutSonucu[]>('kontrol.sonuclar') ?? []).find((s) => s.id === k.id)!;
+}
+
+async function urunSatiri(id: string) {
+  const { db, schema } = await import('../server/db/client');
+  const { eq } = await import('drizzle-orm');
+  return db.select().from(schema.products).where(eq(schema.products.id, id)).get();
+}
+
+const urunEkle = (name: string, price: number, kdvRate: number) => h.call<{ id: string; error: string; code: string }>('patron', 'POST', '/admin/products', { categoryId, name, price, kdvRate });
+
+describe('Türkiye kasası (profil varsayılan): Uzaktan komutunu kasa da aynı listeyle kabul eder', () => {
+  it('%20 ve %0 ürün Uzaktan\'dan yazılır; kasanın profil denetimi hiçbir komutu reddetmez', async () => {
+    const r = await uygula(komut('urun.ekle', { ad: 'Uzaktan TR', kategori: categoryId, fiyat: 25000, kdv: 20, gruplar: [] }));
+    expect(r.durum).toBe('uygulandi');
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const p = boot.products.find((x) => x.name === 'Uzaktan TR')!;
+    expect(p.kdvRate).toBe(20);
+    expect((await uygula(komut('urun.duzenle', { id: p.id, kdv: 0 }))).durum).toBe('uygulandi');
+    expect((await urunSatiri(p.id))!.kdvRate).toBe(0);
+  });
+});
+
+describe('Kenya profili (B %16, C %0, A muaf)', () => {
+  beforeAll(async () => {
+    const { profilHaber } = await import('../server/sync/panel-profil');
+    expect(profilHaber(KE)).toBe('uygulandi');
+  });
+
+  it('açılış verisi profilin vergi bölümünü taşır: kasa ekranı sunucuyla aynı listeyi kurar (%16, %0; yeni ürün %16)', async () => {
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(boot.profil?.vergi).toEqual(KE_VERGI);
+    // Ekranın kurduğu liste (src/lib/para.ts paraProfiliniKur → vergiAyarla(boot.profil)); sunucu sürecinde de aynı
+    expect(vergiOranlari(boot.profil, 'urun')).toEqual([16, 0]);
+    expect(varsayilanVergiOrani(boot.profil)).toBe(16);
+    expect([etkinVergiOranlari('urun'), etkinVarsayilanVergiOrani()]).toEqual([[16, 0], 16]);
+  });
+
+  it('ürün yazımı: %16 ve %0 kabul; %10, %20, %1 "KDV 16 ya da 0 olmalı" ile reddedilir (ekleme ve düzenleme)', async () => {
+    const a = await urunEkle('Kikoy Throw', 526000, 16);
+    expect(a.status).toBe(200);
+    expect((await urunEkle('Unga', 21700, 0)).status).toBe(200);
+    for (const kdvRate of [10, 20, 1, 8]) {
+      const r = await urunEkle(`Ret ${kdvRate}`, 5000, kdvRate);
+      expect([kdvRate, r.status, r.json.error]).toEqual([kdvRate, 422, 'Geçersiz alan: kdvRate (KDV 16 ya da 0 olmalı)']);
+    }
+    const p = await h.call<{ error: string }>('patron', 'PATCH', `/admin/products/${a.json.id}`, { kdvRate: 10 });
+    expect([p.status, p.json.error]).toEqual([422, 'Geçersiz alan: kdvRate (KDV 16 ya da 0 olmalı)']);
+    expect((await urunSatiri(a.json.id))!.kdvRate).toBe(16);
+  });
+
+  it('panel menüsü: %16 ve %0 kalem kabul; %10, %1, %20 kalem "KDV oranı geçersiz (oran)" nedeniyle atlanır', async () => {
+    const { panelMenuOku } = await import('../server/sync/panel-menu');
+    const oranlar = [16, 0, 10, 1, 20];
+    const r = panelMenuOku(
+      { version: 1, sube: 'marina', kaynak: 'panel', isaret: '2.1', complete: true, categories: [{ key: 'pc-14', name: 'Textiles' }], items: oranlar.map((kdv, i) => kalem(String(500 + i), `Rate ${kdv}`, 526000, { kdv })) },
+      'marina',
+    );
+    if (!r.ok) throw new Error(r.hata);
+    expect(r.liste.items.map((i) => [i.id, i.kdv])).toEqual([
+      ['500', 16],
+      ['501', 0],
+    ]);
+    expect(r.liste.atlanan).toEqual([
+      { id: '502', ad: 'Rate 10', neden: 'KDV oranı geçersiz (10)' },
+      { id: '503', ad: 'Rate 1', neden: 'KDV oranı geçersiz (1)' },
+      { id: '504', ad: 'Rate 20', neden: 'KDV oranı geçersiz (20)' },
+    ]);
+  });
+
+  it('Uzaktan komutu: Türkiye listesiyle gelen %10 kasada profille reddedilir, ürün yazılmaz; %0 uygulanır', async () => {
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const kikoy = boot.products.find((p) => p.name === 'Kikoy Throw')!;
+    const ekle = await uygula(komut('urun.ekle', { ad: 'Kanga', kategori: categoryId, fiyat: 150000, kdv: 10, gruplar: [] }));
+    expect([ekle.durum, ekle.mesaj]).toEqual(['reddedildi', 'KDV 16 ya da 0 olmalı']);
+    expect((await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap')).products.some((p) => p.name === 'Kanga')).toBe(false);
+    const duzenle = await uygula(komut('urun.duzenle', { id: kikoy.id, kdv: 20 }));
+    expect([duzenle.durum, duzenle.mesaj]).toEqual(['reddedildi', 'KDV 16 ya da 0 olmalı']);
+    expect((await urunSatiri(kikoy.id))!.kdvRate).toBe(16);
+    // Ret denetim kaydına düşer
+    const { db, schema } = await import('../server/db/client');
+    const red = db.select().from(schema.auditLog).all().filter((a) => a.action === 'uzaktan.red' && a.entityId === duzenle.id);
+    expect(red.at(-1)?.message).toMatch(/Neden: KDV 16 ya da 0 olmalı/);
+    // Uzaktan'ın listesinde de olan %0 kasada da geçer
+    const sifir = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
+    expect(sifir.durum).toBe('uygulandi');
+    expect((await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap')).products.find((p) => p.name === 'Sukuma')?.kdvRate).toBe(0);
+  });
+
+  it('kalemde oran satışta donar; Z\'de ve fişte %16 ile %0 ayrı satır, matrah + vergi = toplam (tam şilin)', async () => {
+    let boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const urun = (ad: string) => boot.products.find((p) => p.name === ad)!;
+    const { db, schema } = await import('../server/db/client');
+    const { isNull } = await import('drizzle-orm');
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 500000 });
+    const gun = db.select().from(schema.businessDays).where(isNull(schema.businessDays.closedAt)).get()!;
+    let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
+    o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items`, {
+      items: [
+        { productId: urun('Kikoy Throw').id, qty: 3 },
+        { productId: urun('Unga').id, qty: 7 },
+      ],
+    });
+    // Ürünün oranı sonra değişir: eklenmiş kalem %16'da kalır, sonra eklenen yeni oranla gelir
+    await h.ok('patron', 'PATCH', `/admin/products/${urun('Kikoy Throw').id}`, { kdvRate: 0 });
+    o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun('Kikoy Throw').id, qty: 1 }] });
+    expect(o.items.filter((i) => i.productId === urun('Kikoy Throw').id).map((i) => [i.qty, i.kdvRate])).toEqual([
+      [3, 16],
+      [1, 0],
+    ]);
+    await h.ok('patron', 'PATCH', `/admin/products/${urun('Kikoy Throw').id}`, { kdvRate: 16 });
+    o = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`);
+    expect(o.items.find((i) => i.qty === 1 && i.productId === urun('Kikoy Throw').id)?.kdvRate).toBe(0);
+    // Yüzde indirim tam şiline yuvarlanır; adisyonun KDV dökümü oran başına
+    o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 7, reason: 'Müdavim' });
+    expect(o.total % 100).toBe(0);
+    expect(o.totals.kdv.map((r) => r.rate)).toEqual([0, 16]);
+    for (const r of o.totals.kdv) expect([r.rate, r.base + r.kdv]).toEqual([r.rate, r.gross]);
+    expect(o.totals.kdv.reduce((a, r) => a + r.gross, 0)).toBe(o.total);
+    expect(o.totals.kdv.find((r) => r.rate === 0)!.kdv).toBe(0);
+
+    // Fiş: oran başına satır, Türkçe döküm başlığı bugünkü gibi (dil KP-19)
+    boot = await h.ok<BootstrapDTO>('mudur', 'GET', '/bootstrap');
+    const PRINT = '../src/lib/print';
+    const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
+    const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
+    expect(fis).toMatch(/%16 \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/%0 \/ [\d,]+\.\d\d/);
+
+    await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: boot.paymentMethods.find((m) => m.name === 'Nakit')!.id, amount: o.total });
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: null });
+    const z = await h.ok<{ day: { date: string; zNo: number; closedAt: number | null }; summary: ZSummary }>('patron', 'GET', `/cash/days/${gun.id}`);
+    expect(z.summary.kdv.map((r) => r.rate)).toEqual([0, 16]);
+    for (const r of z.summary.kdv) {
+      expect([r.rate, r.base + r.kdv]).toEqual([r.rate, r.gross]);
+      expect(r.gross % 100).toBe(0);
+    }
+    expect(z.summary.kdv.reduce((a, r) => a + r.gross, 0)).toBe(z.summary.netSales);
+    expect(z.summary.netSales).toBe(o.total);
+    const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
+    expect(zFis).toMatch(/%16 \/ [\d,]+\.\d\d/);
+    expect(zFis).toMatch(/%0 \/ [\d,]+\.\d\d/);
+  });
+});

@@ -311,8 +311,8 @@ describe('kasa sunucusu (profil, koruma)', () => {
     expect(await red('kasa', 'POST', '/cash/day/open', { openingCash: 10050 })).toBe(`Açılış nakiti tam şilin olmalı (ör. KES${NB}5,260)`);
     await gunAc();
     const cat = h.boot.categories[0]!;
-    await red('patron', 'POST', '/admin/products', { categoryId: cat.id, name: 'Yastık kılıfı', price: 526050, kdvRate: 10 });
-    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat.id, name: 'Yastık kılıfı', price: 526000, kdvRate: 10 });
+    await red('patron', 'POST', '/admin/products', { categoryId: cat.id, name: 'Yastık kılıfı', price: 526050, kdvRate: 16 });
+    await h.ok('patron', 'POST', '/admin/products', { categoryId: cat.id, name: 'Yastık kılıfı', price: 526000, kdvRate: 16 });
     await red('mudur', 'POST', '/cash/movements', { kind: 'giris', amount: 1050, description: 'Bozuk' });
     let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
     o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items`, { items: [{ productId: product('Brownie').id, qty: 3 }] });
@@ -354,8 +354,8 @@ describe('kasa sunucusu (profil, koruma)', () => {
         complete: true,
         categories: [{ key: 'pc-1', name: 'Yastık', sort: 0 }],
         items: [
-          { id: '901', rev: 1, name: 'Kılıf', category: 'pc-1', kdv: 10, priceMinor: 526000, priceMinorL: 0, onMenu: true, siteMenuId: null },
-          { id: '902', rev: 1, name: 'Örtü', category: 'pc-1', kdv: 10, priceMinor: 5050, priceMinorL: 0, onMenu: true, siteMenuId: null },
+          { id: '901', rev: 1, name: 'Kılıf', category: 'pc-1', kdv: 16, priceMinor: 526000, priceMinorL: 0, onMenu: true, siteMenuId: null },
+          { id: '902', rev: 1, name: 'Örtü', category: 'pc-1', kdv: 16, priceMinor: 5050, priceMinorL: 0, onMenu: true, siteMenuId: null },
         ],
       },
       'marina',

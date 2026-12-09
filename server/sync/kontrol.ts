@@ -68,6 +68,7 @@ import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { ozetParasi } from '../lib/para';
+import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -758,6 +759,13 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
   // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
   if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);
+  // KDV oranı kasanın şube profiliyle de (KP-6a; shared/vergi.ts): Uzaktan Türkiye listesiyle doğrular, Kenya kasasına %10'luk
+  // ürün yazılmasın. Türkiye'de kasanın listesi Uzaktan'ınkiyle aynı (0, 10, 20): bu denetim hiçbir komutu reddetmez
+  if (d.tur === 'urun.ekle' || d.tur === 'urun.duzenle') {
+    const kdv = (d.veri as UrunEkle | UrunDuzenle).kdv;
+    const oranlar = etkinVergiOranlari('urun');
+    if (kdv !== undefined && !oranlar.includes(kdv)) return red(kdvOranHatasi(oranlar));
+  }
   let pin: string | null = null;
   if (d.tur === 'personel.ekle' || d.tur === 'personel.pin') {
     pin = pinCoz((d.veri as PersonelEkle | PersonelPin).pin);

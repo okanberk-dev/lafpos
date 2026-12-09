@@ -2,6 +2,7 @@ import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, RotateCcw, S
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { type KontrolGecmisi, type KontrolPaneli, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
 import { parseTL, tl, tlShort } from '@shared/money';
+import { TR_KDV_ORANLARI, TR_VARSAYILAN_KDV } from '@shared/vergi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
@@ -401,7 +402,8 @@ function UrunEkle({
   const [ad, setAd] = useState('');
   const [kategori, setKategori] = useState('');
   const [fiyat, setFiyat] = useState('');
-  const [kdv, setKdv] = useState('10');
+  // Uzaktan profil okumaz: Türkiye'nin varsayılanı (kasa başına vergi listesi KP-11'in işi)
+  const [kdv, setKdv] = useState(String(TR_VARSAYILAN_KDV));
   const [hata, setHata] = useState<string | null>(null);
   const kaydet = () => {
     const k = parseTL(fiyat);
@@ -446,9 +448,9 @@ function UrunEkle({
           </Field>
           <Field label="KDV">
             <Select value={kdv} onChange={(e) => setKdv(e.target.value)}>
-              <option value="10">%10</option>
-              <option value="20">%20</option>
-              <option value="0">%0</option>
+              {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
+                <option key={r} value={String(r)}>{`%${r}`}</option>
+              ))}
             </Select>
           </Field>
         </div>
@@ -535,10 +537,10 @@ function UrunDuzenlePenceresi({
           </Field>
           <Field label="KDV" hint="fiyata dahil">
             <Select value={String(kdv)} onChange={(e) => setKdv(Number(e.target.value))}>
-              {![0, 10, 20].includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
-              <option value="10">%10</option>
-              <option value="20">%20</option>
-              <option value="0">%0</option>
+              {!TR_KDV_ORANLARI.uzaktan.includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
+              {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
+                <option key={r} value={String(r)}>{`%${r}`}</option>
+              ))}
             </Select>
           </Field>
           {istasyonlar && (
