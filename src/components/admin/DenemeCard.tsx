@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FlaskConical, KeyRound, Rocket } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -34,6 +36,7 @@ export function DenemeCard() {
   // Açılış verisi kartın çizileceğini önceden söyler (deneme ya da yarım geçiş): yüklenirken yeri ayrılır, kart sonradan
   // gelip sayfayı aşağı itmez (Ayarlar'da kayma)
   const boot = useBoot();
+  const profil = useProfil();
   const expected = boot.integrations.deneme || boot.integrations.goLivePending;
   const d = status.data;
   if (!d && expected && status.isPending) return <div aria-hidden="true" className="skeleton h-[26rem] rounded-[var(--r-card)] sm:h-[22rem]" />;
@@ -48,12 +51,12 @@ export function DenemeCard() {
           Deneme modu <Badge tone="info">Açık</Badge>
         </span>
       }
-      subtitle="Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz"
+      subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
     >
       <div className="grid gap-3 text-sm">
         <p className="text-ink-2">
-          Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, yazarkasa eğitim simülatöründedir, giriş ekranında örnek PIN’ler durur. Denemeniz bitince
-          aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz (menü, personel, masalar, ayarlar) kalır.
+          Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {kapiAcik('yazarkasa', profil) ? 'yazarkasa eğitim simülatöründedir, ' : ''}giriş ekranında örnek PIN’ler durur. Denemeniz bitince
+          aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kapiAcik('masa', profil) ? 'menü, personel, masalar, ayarlar' : 'menü, personel, ayarlar'}) kalır.
         </p>
         <p className="tabular text-[13px] text-muted">
           Şu ana kadar: {n(c.orders)} adisyon, {n(c.payments)} ödeme, {n(c.days)} gün
@@ -212,6 +215,8 @@ function PinAdimi({
   onLadminGerekli: () => void;
 }) {
   const qc = useQueryClient();
+  // Mağaza ve yurt dışı şubede masa planı, istasyon ve QR yok (KP-12): kalacaklar listesi onları saymaz
+  const profil = useProfil();
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newPin2, setNewPin2] = useState('');
@@ -358,8 +363,8 @@ function PinAdimi({
             <section>
               <h3 className="font-semibold">Kalacaklar</h3>
               <p className="mt-1.5 text-ink-2">
-                {!early || !purgeReal ? `Gerçek günler (${n(status.realDays)}) ve kayıtları. ` : ''}Menü ve fiyatlar, personel ve roller, masa planı, ödeme türleri, yazıcılar, müşteriler ve
-                bütün ayarlar.
+                {!early || !purgeReal ? `Gerçek günler (${n(status.realDays)}) ve kayıtları. ` : ''}Menü ve fiyatlar, personel ve roller, {kapiAcik('masa', profil) ? 'masa planı, ' : ''}ödeme türleri, yazıcılar, müşteriler
+                ve bütün ayarlar.
               </p>
             </section>
             {status.samplePinUsers.length > 0 && (
@@ -388,7 +393,9 @@ function PinAdimi({
         </section>
         <section>
           <h3 className="font-semibold">Kalacaklar</h3>
-          <p className="mt-1.5 text-ink-2">Menü ve fiyatlar, personel ve roller, masa planı ve QR kodları, ödeme türleri, istasyonlar, yazıcılar ve bütün ayarlar.</p>
+          <p className="mt-1.5 text-ink-2">
+            Menü ve fiyatlar, personel ve roller, {kapiAcik('masa', profil) ? 'masa planı ve QR kodları, ' : ''}ödeme türleri, {kapiAcik('mutfak', profil) ? 'istasyonlar, ' : ''}yazıcılar ve bütün ayarlar.
+          </p>
         </section>
         <section>
           <h3 className="font-semibold">Ayrıca</h3>

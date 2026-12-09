@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SetupCard } from '@/components/admin/SetupCard';
 import { AlertTriangle, ChevronRight, Cloud, Globe, HardDrive, Info, MonitorSmartphone, PlugZap, ShieldAlert, ShoppingBag, Wifi } from 'lucide-react';
@@ -84,6 +86,7 @@ export default function OverviewAdmin() {
   const qc = useQueryClient();
   // Boyun ayardaki adı (Orta, Büyük): Raporlar ve Patron'daki gibi
   const boot = useBoot();
+  const profil = useProfil();
   const sizeLabels = boot.settings.sizeLabels;
   // Site bağı olmayan kasada (DS-2, Ş-E9) site menüsü, online sipariş satırları ve Online karosu yok: o kasaya site
   // siparişi düşmez. Online sipariş yine görünmüşse (bağ sonradan kalktı) karo kalır
@@ -93,9 +96,9 @@ export default function OverviewAdmin() {
   const backups = useQuery({ queryKey: ['admin', 'backups'], queryFn: () => get<{ files: { name: string; at: number }[] }>('/admin/backups'), enabled: can('ayar.yonet') });
   // Onay bekleyen platform siparişi: üstteki şeridin sorgusu (aynı anahtar ve aynı yetki); yoklamayı şerit yapar,
   // burada ayrı yoklama yok
-  const platforms = useQuery({ queryKey: ['platforms'], queryFn: () => get<PlatformsData>('/platforms'), enabled: !REMOTE && can('paket.yonet') });
+  const platforms = useQuery({ queryKey: ['platforms'], queryFn: () => get<PlatformsData>('/platforms'), enabled: !REMOTE && can('paket.yonet') && kapiAcik('paketPlatform', profil) });
   // Bağlantı yalnız açılabilecek bölüme (izni olmayan bölüm yönetim listesine döner)
-  const reach = new Set(visibleSections(can, true, !!boot.integrations.lafmaliyetPush).map((s) => s.to));
+  const reach = new Set(visibleSections(can, true, !!boot.integrations.lafmaliyetPush, profil).map((s) => s.to));
   const to = (path: string) => (reach.has(path) ? path : undefined);
 
   useEffect(

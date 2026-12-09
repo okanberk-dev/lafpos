@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { ekranAcik } from '@shared/profil-ekranlari';
 import { ChevronRight } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router';
@@ -54,7 +56,9 @@ const PAGES: Record<string, ReactNode> = {
 function SectionRoute({ sectionKey }: { sectionKey: string }) {
   const can = useCan();
   const section = ADMIN_SECTIONS.find((s) => s.key === sectionKey)!;
-  if (!section.perm.some((p) => can(p))) return <Navigate to="/yonetim" replace />;
+  const profil = useProfil();
+  // Şube profilinin kapısı kapalı bölüm (KP-12) adresle de açılmaz
+  if (!section.perm.some((p) => can(p)) || !ekranAcik(section.to, profil)) return <Navigate to="/yonetim" replace />;
   return <>{PAGES[sectionKey]}</>;
 }
 
@@ -66,7 +70,7 @@ function AdminIndex() {
   const can = useCan();
   const wide = useMediaQuery('(min-width: 768px)');
   const boot = useBoot();
-  const sections = visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush);
+  const sections = visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, useProfil());
   if (!sections.length) return <Navigate to="/" replace />;
   if (wide) return <Navigate to={sections[0].to} replace />;
   return (

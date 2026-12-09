@@ -15,7 +15,8 @@ import { yeniAdlarla } from '@shared/pos-env';
 import { personeliSakla } from '../services/ilk-personel';
 import { kasaAlani, personelAlinir, personeliCoz, TESLIM_KEY, teslimGonder, yeniKasa } from './acilis-kasa';
 import { profilKurulumdan } from './panel-profil';
-import { type KurulumKipi, kurulumKipiOku, sitesizKurulum } from './sitesiz-kurulum';
+import { kasaProfili } from '../lib/profil';
+import { type KurulumKipi, kurulumKipiOku, kurulumUyumu, profilOnAyariGerekir, sitesizKurulum } from './sitesiz-kurulum';
 
 /**
  * Şube kurulumu (ladmin › Ayarlar › Şubeler): ana yönetici şubeyi ekleyince şubeye özel kurucu (AsilPOS-Kur.cmd) üretilir,
@@ -256,12 +257,21 @@ function apply(answer: KurulumYaniti, now: number, retire: () => void): KurulumD
   }
   const file = settingsFile();
   const written = file && Object.keys(answer.edits).length ? Object.keys(answer.edits) : [];
-  // Sitesiz kurulum: bağlantılar yazılmadan önce (ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır)
-  if (!locked && answer.site === false) {
+  // Sitesiz kurulum: bağlantılar yazılmadan önce (ayarlar dosyası değişince bekçi sunucuyu yeniden başlatır). Mağaza ya da
+  // Türkiye dışındaki şube (profil yukarıda uygulandı) siteye bağlanamaz: yanıt `site` demese de temizlik ön ayarıyla yapılır
+  // (KP-12). Sonra profil kasanın kurulduğundan başkaysa (temizlik daha önce yapıldı ya da yapılamadı) yöneticiye uyarı
+  if (!locked && (answer.site === false || profilOnAyariGerekir(kasaProfili()))) {
     try {
       sitesizKurulum({ sube: answer.sube, kip: answer.kip, isletme: answer.isletme }, now);
     } catch (e) {
       console.warn('[kurulum] sitesiz kurulum uygulanamadı:', e instanceof Error ? e.message : e);
+    }
+  }
+  if (!locked) {
+    try {
+      kurulumUyumu(db, now);
+    } catch (e) {
+      console.warn('[kurulum] kurulum uyumu denetlenemedi:', e instanceof Error ? e.message : e);
     }
   }
   if (file && written.length) writeEnvEdits(file, answer.edits);

@@ -45,6 +45,8 @@ import { byBusinessHour, fmtShortDate, hourTitle, PERIOD_LABELS, type PeriodKey,
 import { toast } from '@/lib/toast';
 import { lossParts, previousShort } from '@/lib/reportLabels';
 import { REMOTE, REMOTE_REPORTS, storedShop } from '@/lib/remote';
+import { useProfil } from '@/lib/profilKapisi';
+import { kapiAcik, PROFIL_RAPORLARI } from '@shared/profil-ekranlari';
 
 type ReportKey = 'ciro' | 'urunler' | 'saatlik' | 'hazirlama' | 'adisyon' | 'platformlar' | 'kayip' | 'happy' | 'personel' | 'aktarim';
 type ProductView = 'urun' | 'kategori';
@@ -114,7 +116,9 @@ export default function ReportsPage() {
   const range = period === 'ozel' ? custom : periodRange(period, today);
   // Uzaktan (AsilPOS Uzaktan): yalnız günlük özetlerden toplanan sekmeler; Personel orada maliyetsiz satış tablosu
   // (patronun görünümü), maliyet ve kâr hiçbir sekmede yok
-  const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => !r.perm || can(r.perm));
+  // Şube profilinin kapısı kapalı sekme (mağazada hazırlama süresi ve happy hour, yurt dışında paket platformları; KP-12) yok
+  const profil = useProfil();
+  const visible = REMOTE ? REPORTS.filter((r) => (REMOTE_REPORTS as readonly string[]).includes(r.key)) : REPORTS.filter((r) => (!r.perm || can(r.perm)) && kapiAcik(PROFIL_RAPORLARI[r.key], profil));
   const current = visible.find((r) => r.key === report) ?? visible[0];
   // Dönem değişince açıklamada küçük gösterge (yerelde çoğu istek 50 ms; kısa yüklemede görünmez)
   const fetching = useDelayed(useIsFetching({ queryKey: ['reports'] }) > 0, 300);
@@ -1358,6 +1362,8 @@ type CheckRow = ChecksData['rows'][number];
 
 function ChecksReport({ range, today, onExport, exporting }: { range: Range; today: string; onExport: () => void; exporting: boolean }) {
   const can = useCan();
+  // Mağaza şubesinde garson yok (KP-12): satışı açan kasiyerdir
+  const masa = kapiAcik('masa', useProfil());
   const data = useReport<ChecksData>(['checks', range], `/reports/checks?${qs(range)}`);
   // Garsona göre adisyon listesi personel tutarıdır: maliyet yetkisi olmayana sunucu garsonu göndermez
   const withWaiter = can('rapor.maliyet');
@@ -1365,7 +1371,7 @@ function ChecksReport({ range, today, onExport, exporting }: { range: Range; tod
   // Çok günlü dönemde numaralar her gün baştan başlar: açılış günüyle ayrılır ("26 Eki 23:46 – 00:36")
   const span = (o: CheckRow) => `${at(o.openedAt)}${o.closedAt ? ` – ${fmtTime(o.closedAt)}` : ''}`;
   const place = (o: CheckRow) => o.place ?? TYPE_LABEL[o.type] ?? o.type;
-  const waiterCol: Column<CheckRow> = { key: 'garson', header: 'Garson', hideBelow: 'lg', cell: (o) => o.waiter ?? <Dash /> };
+  const waiterCol: Column<CheckRow> = { key: 'garson', header: masa ? 'Garson' : 'Kasiyer', hideBelow: 'lg', cell: (o) => o.waiter ?? <Dash /> };
   const columns: Column<CheckRow>[] = [
     {
       key: 'no',
@@ -1813,6 +1819,7 @@ const valueWithUnits = (value: number, units: number) =>
   );
 
 function StaffReport({ range, today }: { range: Range; today: string }) {
+  const masa = kapiAcik('masa', useProfil());
   const data = useReport<{ staff: StaffRow[] }>(['staff', range], `/reports/staff?${qs(range)}`);
   const avg = (r: { orders: number; revenue: number }) => (r.orders ? tl(Math.round(r.revenue / r.orders)) : <Dash />);
   // Satır kartı (telefon ve tablet) tablonun bütün tutarlarını taşır: ortalama ve indirim de
@@ -1853,7 +1860,7 @@ function StaffReport({ range, today }: { range: Range; today: string }) {
           { orders: 0, revenue: 0, voids: 0, voidValue: 0, comps: 0, compValue: 0, discounts: 0, odenmez: 0, odenmezValue: 0 },
         );
         return (
-          <Card flush title="Personel" subtitle={rows.length ? 'Ciro ve indirim garsona, iptal ve ikram işlemi yapana, ödenmez adına yazılana' : undefined} className="overflow-hidden">
+          <Card flush title="Personel" subtitle={rows.length ? `Ciro ve indirim ${masa ? 'garsona' : 'satışı açana'}, iptal ve ikram işlemi yapana, ödenmez adına yazılana` : undefined} className="overflow-hidden">
             {rows.length === 0 ? (
               <EmptyState compact icon={<Users />} title={emptyTitle(range, today, 'personel satışı')}>
                 {emptyHint(range, today, 'Açık adisyonlar kapanınca burada sayılır')}
@@ -1901,6 +1908,8 @@ const SETUP = ADMIN_SECTIONS.find((s) => s.key === 'entegrasyon');
  */
 function ExportReport({ range, linked, onDownload, downloading }: { range: Range; linked: boolean; onDownload: () => void; downloading: boolean }) {
   const site = !!useBoot().integrations.laffogatoUrl;
+  // Seçenek (shot, şurup, süt) mağazada yok (KP-12): ayrı satırı da yok
+  const secenek = kapiAcik('secenek', useProfil());
   const can = useCan();
   // Kurulum belge yolu değil, bağlantının kurulduğu ekran: yalnız o ekranı açabilene bağlantı
   const setup = SETUP && SETUP.perm.some((p) => can(p)) ? SETUP : null;
@@ -1921,7 +1930,7 @@ function ExportReport({ range, linked, onDownload, downloading }: { range: Range
             ['Dönem', rangeLabel(range)],
             ['Sütunlar', 'Ürün; Adet; Tutar (KDV dahil)'],
             ['Listeye girmez', site ? 'İkram, iptal ve sitede ödenmiş online siparişler' : 'İkram ve iptal'],
-            ['Ayrı satır', 'Ekstra shot, şurup ve alternatif süt'],
+            ...(secenek ? [['Ayrı satır', 'Ekstra shot, şurup ve alternatif süt']] : []),
           ].map(([term, text]) => (
             <div key={term} className="grid gap-0.5 px-3 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-3 sm:px-4">
               <dt className="text-[13px] text-muted">{term}</dt>

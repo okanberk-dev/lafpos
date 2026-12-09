@@ -3,6 +3,7 @@ import { paraAyari, paraAyarla, paraKesri, paraSimgeOnu, tamBirimMi, tlKesinPlai
 import { vergiAyarla } from '@shared/vergi';
 import { type DB, db, type Tx } from '../db/client';
 import { kasaProfili } from './profil';
+import { ayarOnbelleginiBirak } from './settings';
 
 /**
  * Kasa sunucusunun para biçimi şube profilinden (KP-5a; shared/money.ts `paraAyarla`): açılışta (server/index.ts, demoda
@@ -18,6 +19,8 @@ export function paraProfiliniKur(t: Tx | DB = db): void {
   const profil = kasaProfili(t);
   paraAyarla(profil);
   vergiAyarla(profil);
+  // Ayarların profil kapıları da (KP-12; server/lib/settings.ts getSettings)
+  ayarOnbelleginiBirak();
 }
 
 /**

@@ -9,6 +9,7 @@ import { escposRaster, printerAddress, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw 
 import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
+import { profilKapisiMiddleware } from './lib/profil-kapisi';
 import { body, constraintError, HttpError } from './lib/http';
 import { isNetworkError, NETWORK_ERROR_TEXT } from './lib/internet';
 import { adminRoutes } from './routes/admin';
@@ -86,6 +87,9 @@ export function createApp() {
   app.use('/api/*', authMiddleware);
   // Satış/ödeme yazmaları sayılır: güncelleme satış sürerken kurulmaz (lib/mesgul.ts)
   app.use('/api/*', activityMiddleware);
+  // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts): mağaza ve yurt dışı kasada kapalı ekranın ucu 403
+  // `profil_kapali`. Profil varsayılansa hiçbir uç kapanmaz
+  app.use('/api/*', profilKapisiMiddleware);
 
   // Derleme numarası: güncelleyici yeni sürümün gerçekten açıldığını buradan anlar (guncelle.mjs)
   app.get('/api/health', (c) => c.json({ ok: true, time: Date.now(), build: installedVersion().build }));

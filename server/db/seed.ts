@@ -77,17 +77,7 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
     t.insert(schema.tables).values(tables).run();
 
     t.insert(schema.paymentMethods)
-      .values([
-        { id: ulid(), name: 'Nakit', kind: 'nakit', zField: 'cash', color: '#2f7354', sort: 0 },
-        { id: ulid(), name: 'Kredi kartı', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1 },
-        { id: ulid(), name: 'Pluxee', kind: 'yemek', zField: 'meal_card', channel: 'pluxee', color: '#3f6b8a', sort: 2 },
-        { id: ulid(), name: 'Multinet', kind: 'yemek', zField: 'meal_card', channel: 'multinet', color: '#a23e6b', sort: 3 },
-        { id: ulid(), name: 'Edenred', kind: 'yemek', zField: 'meal_card', channel: 'edenred', color: '#9a3b2f', sort: 4 },
-        { id: ulid(), name: 'Setcard', kind: 'yemek', zField: 'meal_card', channel: 'setcard', color: '#b07a1f', sort: 5 },
-        { id: ulid(), name: 'Metropol', kind: 'yemek', zField: 'meal_card', channel: 'metropol', color: '#5e8f45', sort: 6 },
-        { id: ulid(), name: 'Havale / EFT', kind: 'havale', zField: 'other', color: '#7a6a5f', sort: 7 },
-        { id: ulid(), name: 'Açık hesap', kind: 'cari', zField: 'other', color: '#6b1a2b', sort: 8 },
-      ])
+      .values(TOHUM_ODEME_TURLERI.map((m) => ({ id: ulid(), ...m })))
       .run();
 
     t.insert(schema.users)
@@ -171,6 +161,22 @@ export function seedIfEmpty(opts: { demo?: boolean } = {}): boolean {
   if (demo) updateSettings({ branchId: 'marina' });
   return true;
 }
+
+/**
+ * Kafe kurulumunun ödeme türleri (sırasıyla). Mağaza ve Türkiye dışındaki şubenin kurulum temizliği yalnız bunları
+ * değiştirir (server/sync/sitesiz-kurulum.ts); kasada sonradan açılan tür kalır
+ */
+export const TOHUM_ODEME_TURLERI: readonly Omit<typeof schema.paymentMethods.$inferInsert, 'id'>[] = [
+  { name: 'Nakit', kind: 'nakit', zField: 'cash', color: '#2f7354', sort: 0 },
+  { name: 'Kredi kartı', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1 },
+  { name: 'Pluxee', kind: 'yemek', zField: 'meal_card', channel: 'pluxee', color: '#3f6b8a', sort: 2 },
+  { name: 'Multinet', kind: 'yemek', zField: 'meal_card', channel: 'multinet', color: '#a23e6b', sort: 3 },
+  { name: 'Edenred', kind: 'yemek', zField: 'meal_card', channel: 'edenred', color: '#9a3b2f', sort: 4 },
+  { name: 'Setcard', kind: 'yemek', zField: 'meal_card', channel: 'setcard', color: '#b07a1f', sort: 5 },
+  { name: 'Metropol', kind: 'yemek', zField: 'meal_card', channel: 'metropol', color: '#5e8f45', sort: 6 },
+  { name: 'Havale / EFT', kind: 'havale', zField: 'other', color: '#7a6a5f', sort: 7 },
+  { name: 'Açık hesap', kind: 'cari', zField: 'other', color: '#6b1a2b', sort: 8 },
+];
 
 /** Salonun 8 masası (2 sıra x 4); köşkün planı ve sitesiz kurulumun tek bölümü aynı yerleşimle */
 export function salonMasalari(sectionId: string): (typeof schema.tables.$inferInsert)[] {

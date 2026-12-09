@@ -1,3 +1,4 @@
+import { useProfil } from '@/lib/profilKapisi';
 import { AnimatePresence, motion, type Transition, useReducedMotion } from 'motion/react';
 import { Fragment, type KeyboardEvent, useId, useMemo, useState } from 'react';
 import { LafTile } from '@/components/LafMark';
@@ -7,7 +8,7 @@ import { Stage } from '@/components/ui/Stage';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor } from '@/lib/faq';
+import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor, faqGrupAdi } from '@/lib/faq';
 import { useBarEnabled } from '@/lib/serviceMode';
 import { fold } from '@/lib/shell';
 import { terimlerBolumlu } from '@shared/terimler';
@@ -114,7 +115,8 @@ export default function HelpPage() {
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar }), [perms, tips, bar]);
+  const profil = useProfil();
+  const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar, profil }), [perms, tips, bar, profil]);
   const needle = fold(q.trim());
   const shown = needle ? items.filter((i) => fold(`${i.question} ${answerText(i.answer)}`).includes(needle)) : items;
   // Terimler: ekranda kesik alt çizgiyle yazılan sözcüklerin açıklaması (shared/terimler.ts); aynı arama süzer
@@ -122,7 +124,7 @@ export default function HelpPage() {
     .map((b) => ({ ...b, terimler: needle ? b.terimler.filter((t) => fold(`${t.tanim.ad} ${t.tanim.aciklama}`).includes(needle)) : b.terimler }))
     .filter((b) => b.terimler.length > 0);
   const terimSayisi = terimBolumleri.reduce((n, b) => n + b.terimler.length, 0);
-  const groups = FAQ_GROUPS.map((g) => ({ ...g, items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
+  const groups = FAQ_GROUPS.map((g) => ({ ...g, label: faqGrupAdi(g, profil), items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = KEY_STEPS[e.key];

@@ -4,10 +4,11 @@ import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
 import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
-import { trainingDayNow } from '../lib/settings';
+import { ayarOnbelleginiBirak, trainingDayNow } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
 import { retryCurrencyMismatch } from './lafmaliyet';
+import { kurulumUyumu } from './sitesiz-kurulum';
 
 /**
  * Şube profilinin Asil yönetim panelinden alınması (KP-4; docs/03-ENTEGRASYON.md §4i). Profil üç yanıtta gelir: kurulum
@@ -61,6 +62,8 @@ function yaz(t: Tx, kayit: ProfilKaydi) {
     .values({ key: PROFIL_KEY, value: kayit, updatedAt: now })
     .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
     .run();
+  // Ayarların profil kapıları (KP-12) sonraki okumada yeni profille
+  ayarOnbelleginiBirak();
   // Profil seviyesi dosyası işlem bittikten sonra, kaydedilmiş hâlden (geri alınan işlem dosyayı değiştirmez)
   queueMicrotask(profilSeviyesiDosyasi);
 }
@@ -186,7 +189,18 @@ function alanYok(now: number): ProfilSonucu {
 export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonucu {
   if (!json || typeof json !== 'object' || (json as { ok?: unknown }).ok !== true) return 'yok';
   const ham = (json as { profil?: unknown }).profil;
-  return ham === undefined ? alanYok(now) : profilHaber(ham, now);
+  const sonuc = ham === undefined ? alanYok(now) : profilHaber(ham, now);
+  // Sonradan gelen profil kurulumu değiştirmez; kasanın kurulduğundan başkaysa yöneticiye uyarı (KP-12)
+  if (sonuc === 'uygulandi') kurulumUyumuDene(now);
+  return sonuc;
+}
+
+function kurulumUyumuDene(now: number) {
+  try {
+    kurulumUyumu(db, now);
+  } catch (e) {
+    console.warn('[profil] kurulum uyumu denetlenemedi:', e instanceof Error ? e.message : e);
+  }
 }
 
 /**
@@ -219,5 +233,6 @@ export function applyPendingProfil(now = Date.now()): boolean {
   });
   if (uygulandi) paraProfiliniKur();
   fx.flush();
+  if (uygulandi) kurulumUyumuDene(now);
   return uygulandi;
 }

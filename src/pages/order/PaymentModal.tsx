@@ -1,3 +1,4 @@
+import { useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, Smartphone, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -79,6 +80,7 @@ export function PaymentModal({
   doneLabel?: string;
 }) {
   const boot = useBoot();
+  const paylasAcik = useKapi('masa');
   const can = useCan();
   const qc = useQueryClient();
   const serviceMode = useServiceMode();
@@ -774,7 +776,8 @@ export function PaymentModal({
               options={[
                 { value: 'tutar', label: 'Tutar' },
                 { value: 'kalem', label: 'Kalem seç' },
-                { value: 'paylas', label: 'Paylaş' },
+                // Hesabı kişilere bölmek masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
+                ...(paylasAcik ? [{ value: 'paylas' as const, label: 'Paylaş' }] : []),
               ]}
             />
             {/* Tek satır: solda ne girildiği, sağda kalan (dar sütunda iki satıra kırılmaz) */}

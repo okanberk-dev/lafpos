@@ -1,5 +1,7 @@
 import { BadgePercent, BarChart3, Bike, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
 import type { Permission } from '@shared/permissions';
+import type { SubeProfili } from '@shared/profil';
+import { ekranAcik } from '@shared/profil-ekranlari';
 
 /** Kenar çubuğu grupları (Innex §3 fikir 1: büyük harfli gruplar) */
 export const ADMIN_GROUPS = [
@@ -67,9 +69,10 @@ const SITESIZ: Partial<Record<string, Pick<AdminSection, 'desc'> & Partial<Pick<
 
 /**
  * Kişinin görebildiği bölümler; `site: false` (kasa siteye bağlı değil) bölüm adları site sözü geçmeden, `panel: false`
- * (Asil yönetim paneline bağlı değil) panelin bölümleri (Mal girişi) yok
+ * (Asil yönetim paneline bağlı değil) panelin bölümleri (Mal girişi) yok; `profil` (KP-12) kapısı kapalı bölüm yok
  */
-export function visibleSections(can: (p: Permission) => boolean, site = true, panel = true): AdminSection[] {
-  const list = ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)) && (panel || !s.panel));
+export function visibleSections(can: (p: Permission) => boolean, site = true, panel = true, profil?: SubeProfili | null): AdminSection[] {
+  // Şube profilinin kapısı kapalı bölüm (mağazada masa planı, seçenekler, Mal girişi; yurt dışında yazarkasa, platformlar) yok
+  const list = ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)) && (panel || !s.panel) && (!profil || ekranAcik(s.to, profil)));
   return site ? list : list.map((s) => (SITESIZ[s.key] ? { ...s, ...SITESIZ[s.key] } : s));
 }

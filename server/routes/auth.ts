@@ -1,3 +1,5 @@
+import { rolAcik } from '@shared/profil-ekranlari';
+import { kasaProfili } from '../lib/profil';
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -23,7 +25,8 @@ authRoutes.get('/users', (c) => {
   return c.json({
     users,
     businessName: s.businessName,
-    demoPins: s.demoMode ? DEMO_USERS.map((u) => ({ name: u.name, pin: u.pin })) : null,
+    // Mağaza şubesinde garson ve bar ekranı örnek hesapları kapalı (KP-12): örnek PIN'leri de listede yok
+    demoPins: s.demoMode ? DEMO_USERS.filter((u) => rolAcik(u.role, kasaProfili())).map((u) => ({ name: u.name, pin: u.pin })) : null,
   });
 });
 

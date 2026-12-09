@@ -86,12 +86,12 @@ describe('tek kaynak (saf)', () => {
   });
 });
 
-describe('profil seviyesi 5 (vergi oranları profile bağlandı)', () => {
-  it('iki kopya 5; Kenya kasası %16\'yı atlayan seviye 4 derlemeye inmez; profilsiz kasa engellenmez', () => {
-    expect(PROFIL_SEVIYESI).toBe(5);
-    expect(readFileSync(join(__dirname, '..', 'scripts/kasa/windows/kurulum/guncelle.mjs'), 'utf8')).toContain('export const PROFIL_SEVIYESI = 5;');
+describe('profil seviyesi en az 5 (vergi oranları profile bağlandı; KP-12 6)', () => {
+  it('iki kopya aynı ve en az 5; Kenya kasası %16\'yı atlayan seviye 4 derlemeye inmez; profilsiz kasa engellenmez', () => {
+    expect(PROFIL_SEVIYESI).toBeGreaterThanOrEqual(5);
+    expect(readFileSync(join(__dirname, '..', 'scripts/kasa/windows/kurulum/guncelle.mjs'), 'utf8')).toContain(`export const PROFIL_SEVIYESI = ${PROFIL_SEVIYESI};`);
     expect(profilEngeli(gerekenProfilSeviyesi(keProfili()), 4)).toBe(true);
-    expect(profilEngeli(gerekenProfilSeviyesi(keProfili()), 5)).toBe(false);
+    expect(profilEngeli(gerekenProfilSeviyesi(keProfili()), PROFIL_SEVIYESI)).toBe(false);
     expect(profilEngeli(gerekenProfilSeviyesi(null), 4)).toBe(false);
     expect(profilEngeli(gerekenProfilSeviyesi(VARSAYILAN_PROFIL), 0)).toBe(false);
   });

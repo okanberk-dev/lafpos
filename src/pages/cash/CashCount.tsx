@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
 import type { ZSummary } from '@shared/types';
 import { useBoot } from '@/lib/boot';
+import { useKapi } from '@/lib/profilKapisi';
 import { countStarted, type CountResult, denominations, slipDiff, slipRows } from '@/lib/cashCount';
 import { fieldClass, Segmented } from '@/components/ui/Field';
 import { Terim } from '@/components/ui/Terim';
@@ -218,6 +219,7 @@ export function SlipCounts({
   autoEod?: boolean | null;
 }) {
   const boot = useBoot();
+  const yemekKarti = useKapi('yemekKarti');
   const blind = !summary;
   const provider = boot.integrations.okc.provider;
   const pavo = provider === 'pavo';
@@ -243,7 +245,18 @@ export function SlipCounts({
       )}
       {methods.length > 0 && (
         <p className="mb-2 text-xs text-muted">
-          {pavoAuto ? 'Yemek kartı raporlarındaki tutarları yazın' : beko ? BEKO_SLIP_TEXT : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'}
+          {yemekKarti
+            ? pavoAuto
+              ? 'Yemek kartı raporlarındaki tutarları yazın'
+              : beko
+                ? BEKO_SLIP_TEXT
+                : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'
+            : // Mağazada ve yurt dışında yemek kartı yok (KP-12)
+              pavoAuto
+              ? 'Öteki ödeme türlerinin günlük tutarlarını yazın'
+              : beko
+                ? 'Beko banka gün sonu slibindeki kart toplamını ve öteki ödeme türlerinin tutarlarını yazın'
+                : 'Banka POS gün sonu slibindeki ve öteki ödeme türlerinin günlük tutarlarını yazın'}
           {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
         </p>
       )}

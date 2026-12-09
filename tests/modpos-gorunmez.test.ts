@@ -27,6 +27,7 @@ const IZIN: Izin[] = [
   { dosya: 'shared/gecmis.ts', metin: 'lafmaliyet.modpos', neden: 'MODPOS_KEY: sync_state anahtarı (uyumluluk)' },
   { dosya: 'shared/eski-adlar.ts', metin: 'modpos-uyari.txt', neden: 'eski sürümün kurulum klasöründe bıraktığı dosyanın adı (temizlik listesi)' },
   { dosya: 'server/routes/sync.ts', metin: '/lafmaliyet/modpos/pull', neden: 'eski kasa ve Uzaktan çağırabilir; uç kalır, arayüz çağırmaz' },
+  { dosya: 'shared/profil-ekranlari.ts', metin: '/sync/lafmaliyet/modpos/*', neden: 'şube profilinin uç kapısı: yukarıdaki ucun yolu (KP-12; makine okur, ekrana çıkmaz)' },
   { dosya: 'server/sync/modpos.ts', metin: '/api/panel/pos/modpos-gunler', neden: 'Asil yönetim panelinin uç yolu (uyumluluk)' },
   { dosya: 'server/sync/modpos.ts', metin: 'lafmaliyet.modpos.haber', neden: 'sync_state anahtarı' },
   { dosya: 'server/sync/modpos.ts', metin: 'lafmaliyet.modpos.oto', neden: 'sync_state anahtarı' },

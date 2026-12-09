@@ -11,6 +11,8 @@ import { db, schema } from '../db/client';
 import { type AppEnv, type AuthUser, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { body, HttpError, isoDate, patchOf, query } from '../lib/http';
 import { getSyncState, updateSettings } from '../lib/settings';
+import { kasadaAcik, profilKapaliHatasi } from '../lib/profil-kapisi';
+import { ayarKapisi } from '@shared/profil-ekranlari';
 import { okcStatus } from '../okc/service';
 import { answerFor, backfillDays, buildDayPayload, lafmaliyetStatus, pullCosts, pushDayNow, salesCsv } from '../sync/lafmaliyet';
 import { modposStatus, pullModposNow } from '../sync/modpos';
@@ -188,6 +190,15 @@ syncRoutes.get('/internet', (c) => {
 syncRoutes.put('/settings', async (c) => {
   requirePermission(c.get('user'), 'senkron.yonet');
   const input = await body(c, z.object({ menuAutoSync: z.boolean().optional(), onlineOrdersSync: z.boolean().optional() }));
+  // Şube profilinin kapısı (KP-12): mağaza ve yurt dışı kasada site eşitlemesi kapalı. PUT /admin/settings ile aynı kural:
+  // etkin değerden farklı değer 403 `profil_kapali`, aynısı yazılmaz (kayıtlı değer yerinde kalır)
+  const etkin = getSettings();
+  for (const k of ['menuAutoSync', 'onlineOrdersSync'] as const) {
+    const kapi = ayarKapisi(k);
+    if (input[k] === undefined || !kapi || kasadaAcik(kapi)) continue;
+    if (input[k] !== etkin[k]) throw profilKapaliHatasi(kapi);
+    delete input[k];
+  }
   updateSettings(input);
   return c.json({ ok: true });
 });

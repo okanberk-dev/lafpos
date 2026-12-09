@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { db, schema, type Tx, tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, can, needDirect, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
+import { odemeTuruKapisi, profilKapisi } from '../lib/profil-kapisi';
 import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { addDays, isCalendarDate } from '@shared/time';
@@ -129,6 +130,8 @@ posRoutes.post('/orders', async (c) => {
       scheduledFor: isoDateTime.nullish(),
     }),
   );
+  // Mağaza şubesinde masa yok (KP-12): masa siparişi ve masaya bağlı yeni adisyon 403 `profil_kapali`
+  if (input.type === 'masa' || input.tableId) profilKapisi('masa');
   const actor = actorFrom(c);
   const order = write((t, fx) => orders.createOrder(t, actor, fx, input));
   return c.json(dto(c, order.id));
@@ -145,6 +148,8 @@ posRoutes.patch('/orders/:id', async (c) => {
       ...approver,
     }),
   );
+  // Kişi sayısı ve garson ataması masa kavramı (KP-12): mağaza şubesinde 403 `profil_kapali`
+  if (input.guests != null || input.waiterId) profilKapisi('masa');
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => orders.updateOrder(t, actor, fx, c.req.param('id'), input));
   return c.json(dto(c, c.req.param('id')));
@@ -337,6 +342,8 @@ posRoutes.post('/orders/:id/payments', async (c) => {
     }),
   );
   tamBirim('Ödeme tutarı', input.amount, input.tip, input.given);
+  // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında o türle ödeme 403 `profil_kapali`
+  odemeTuruKapisi(input.methodId);
   const actor = actorFrom(c, input.approverPin);
   const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), input));
   // Kaydedilen tutar ve pay da döner: kör kasada kapanan adisyonun ödeme dökümü gizlidir, ekran bunu gösterir. Bu

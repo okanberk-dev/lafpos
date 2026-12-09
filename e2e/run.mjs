@@ -22,8 +22,11 @@
  * 9. Kenya şilini profilli kasa: e2e/kenya.mjs (sahte panel KES profilini verir; ana ekranlar telefon ve bilgisayarda, açık
  *    ve koyu temada: "₺" ve "TL" yok, sayımda yalnız şilin küpürleri, uzun tutarla taşma ve 44 px). Türkiye taraması
  *    (1) bundan etkilenmez.
+ * 10. Mağaza (perakende) profilli Kenya kasası: e2e/perakende.mjs (sahte panel kurulumda mağaza profilini verir: masa,
+ *    bar, rezervasyon, yazarkasa, platformlar menüde yok ve adresle açılmaz; açık ekranlarda kafe sözü yok, satış ekranı
+ *    KP-15'e dek raporlanır; taşma ve 44 px). Türkiye taraması (1) bundan etkilenmez.
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|kes  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|kes|perakende  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -37,6 +40,7 @@ import { runStaffLink } from './personel.mjs';
 import { runReceipts } from './fis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
 import { runKenya } from './kenya.mjs';
+import { runPerakende } from './perakende.mjs';
 import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -913,6 +917,14 @@ try {
       const { failures, pages } = await runKenya(browser);
       for (const f of failures) console.log(`  HATA   ${f}`);
       console.log(`Kenya şilini: ${pages} ekran, ${failures.length} sorun`);
+      if (failures.length || !pages) exitCode = 1;
+    }
+    if (!args.only || args.only === 'perakende') {
+      const { failures, pages, kp15 } = await runPerakende(browser);
+      for (const f of failures) console.log(`  HATA   ${f}`);
+      // Satış ekranı mağazanın satış ekranı gelene dek (KP-15) kafe sözlüğüyle: gezilen yer ve bulunan sözcükler
+      for (const k of kp15) console.log(`  KP-15  ${k}`);
+      console.log(`Mağaza (perakende): ${pages} ekran, ${failures.length} sorun, ${kp15.length} yer KP-15'e bırakıldı`);
       if (failures.length || !pages) exitCode = 1;
     }
     if (!args.only || args.only === 'uzaktan') {

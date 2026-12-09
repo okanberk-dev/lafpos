@@ -9,6 +9,7 @@ import { conflict, HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
+import { kasadaAcik } from '../lib/profil-kapisi';
 import { httpErrorText, networkErrorText } from './lafmaliyet';
 
 /**
@@ -370,6 +371,8 @@ let otoSuruyor = false;
  */
 export async function modposTick(now = Date.now()): Promise<'off' | 'skip' | 'ok' | 'error'> {
   if (!configured()) return 'off';
+  // ModPOS dönemi Türkiye şubelerinin (KP-12; kapı `oncekiDonem`): Türkiye dışındaki şubenin kasası sormaz
+  if (!kasadaAcik('oncekiDonem')) return 'off';
   // Dönem şubenindir: şube seçilmemiş yeni kasa sormaz (durum Entegrasyon'da; hata döngüsü yok)
   if (!kasaSubesi()) return 'skip';
   // Önceki turun çekimi sürüyorsa ikinci deneme sayılmaz

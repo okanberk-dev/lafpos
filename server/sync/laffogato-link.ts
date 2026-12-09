@@ -4,6 +4,8 @@ import { conflict } from '../lib/http';
 import { getSettings } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
+import { kasaProfili } from '../lib/profil';
+import { kapiAcik } from '@shared/profil-ekranlari';
 
 /**
  * Site bağlantısının iki kapısı (sahibin 26 Ekim kararı: AsilPOS yalnız sahip açınca devreye girer).
@@ -12,8 +14,11 @@ import { kasaSubesi } from '../lib/sube';
  * - `siteSigned`: adres, en az 32 karakterlik `LAFFOGATO_SYNC_SECRET` ve kasanın şubesi; imzalı uçlar (online
  *   siparişler, Tükendi yazımı, panel menüsü, masa çağrıları, karaoke) bunu ister. Site şubelidir: şube seçilmemiş yeni
  *   kasa imzalı uçlara hiç gitmez, şube belli olunca başlar (server/lib/sube.ts).
+ *
+ * laffogato sitesi Türkiye kafesinindir (KP-12; shared/profil-ekranlari.ts kapı `site`): mağaza ya da Türkiye dışındaki
+ * şubenin kasasında adres yazılı olsa da bağlantı kurulmamış sayılır, siteye istek gitmez. Adres yoksa profil okunmaz
  */
-export const siteLinked = () => env.laffogatoUrl !== '';
+export const siteLinked = () => env.laffogatoUrl !== '' && kapiAcik('site', kasaProfili());
 const siteKeyed = () => siteLinked() && env.laffogatoPanelSecret.length >= MIN_SECRET_LENGTH;
 export const siteSigned = () => siteKeyed() && kasaSubesi() !== null;
 

@@ -25,6 +25,7 @@ import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
+import { kasadaAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
@@ -390,6 +391,7 @@ export function addItems(
   const batch = nextBatch(t, orderId);
   const stations = new Set<string>();
   const soldOut: string[] = [];
+  const porsiyonSayilir = kasadaAcik('porsiyon', t);
 
   for (const line of lines) {
     const qty = Math.trunc(line.qty);
@@ -436,7 +438,8 @@ export function addItems(
       }
     }
 
-    if (p.portionsLeft != null) {
+    // Mağaza şubesinde günlük porsiyon sayacı yok (KP-12): kafe iken yazılmış sayaç kayıtta kalır, satışta sayılmaz
+    if (p.portionsLeft != null && porsiyonSayilir) {
       if (p.portionsLeft < qty) throw conflict(`${p.name}: son ${p.portionsLeft} porsiyon kaldı`, 'portions');
       const left = p.portionsLeft - qty;
       t.update(schema.products)
@@ -601,7 +604,7 @@ function releasePortions(t: Tx, fx: Effects, userId: string, lines: { productId:
       .from(schema.products)
       .where(eq(schema.products.id, l.productId))
       .get();
-    if (p?.portionsLeft == null) continue;
+    if (p?.portionsLeft == null || !kasadaAcik('porsiyon', t)) continue;
     // Şubenin menüsünden kaldırılan ürün (K8) yalnız sayacını geri alır: satışa açılmaz, siteye "Satışa aç" gitmez
     const reopen = p.portionsLeft === 0 && p.extRemovedAt == null;
     t.update(schema.products)

@@ -14,6 +14,7 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useKapi } from '@/lib/profilKapisi';
 import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
 import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/dayCloseDraft';
@@ -101,6 +102,8 @@ export function DayCloseFlow({
   onDone: () => void;
 }) {
   const boot = useBoot();
+  // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında sayım başlığı ve ipuçları onu anmaz
+  const yemekKarti = useKapi('yemekKarti');
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const d = useDayCloseDraft();
@@ -404,7 +407,7 @@ export function DayCloseFlow({
             <FarkIpuclari ipuclari={ipuclari} />
             <MovesBlock movements={movements} onAdd={onAdd} className="bg-surface-2" />
             <SlipCounts
-              title="Kart ve yemek kartı"
+              title={yemekKarti ? 'Kart ve yemek kartı' : boot.paymentMethods.some((m) => m.kind === 'mobil') ? 'Kart ve mobil para' : 'Kart'}
               autoEod={boot.integrations.okc.autoEod ?? null}
               summary={summary}
               value={d.count}
@@ -597,6 +600,7 @@ function LiveDiff({ expected, counted }: { expected: number; counted: number }) 
 
 /** Farkın olası nedeni ve düzeltme yolu (src/lib/cashCount.ts `farkIpuclari`); özet adımında sayıma dönüş düğmesiyle */
 function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => void }) {
+  const yemekKarti = useKapi('yemekKarti');
   if (!ipuclari.length) return null;
   return (
     <Notice
@@ -614,7 +618,7 @@ function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => 
       <ul className="mt-1 space-y-1.5">
         {ipuclari.map((i) => (
           <li key={i.kind + ('methodId' in i ? i.methodId : '')} className="text-pretty">
-            {farkIpucuMetni(i)}
+            {farkIpucuMetni(i, yemekKarti)}
           </li>
         ))}
       </ul>
@@ -625,10 +629,10 @@ function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => 
 const ODEME_TURU_YOLU =
   'Kapanan adisyonlarda bu tutardaki ödemenin türüne bakın; yanlışsa yetkiliyle düzeltin: adisyonu Yeniden aç (Ödeme türü yanlış girildi), Alınan ödemeler\'den ödemeyi iptal edip doğru türle yeniden alın';
 
-function farkIpucuMetni(i: FarkIpucu): string {
+function farkIpucuMetni(i: FarkIpucu, yemekKarti: boolean): string {
   switch (i.kind) {
     case 'kart-bahsis':
-      return `Kart ve yemek kartıyla alınan bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden nakit verildiyse kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)`;
+      return `${yemekKarti ? 'Kart ve yemek kartıyla' : 'Kartla'} alınan bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden nakit verildiyse kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)`;
     case 'nakit-bahsis':
       return `Nakit bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden alındıysa kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)`;
     case 'nakit-kart':

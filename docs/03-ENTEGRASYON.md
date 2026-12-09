@@ -812,8 +812,8 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   günü atlar (yanıtta `failed`, `failedDays`; ekran sayar), aralıktaki sağlam günleri kuyruğa koyar.
 - **Mobil para:** ödeme türünün cinsi `mobil` (M-Pesa gibi; Yönetim › Ödeme türleri'nde yalnız profili varsayılan olmayan
   şubede seçilir, yalnız Diğer alanına bağlanır). Yeni Z alanı yok: ödeme satırı `zField: "other"`, `kind: "mobil"` ile
-  gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. KP-12
-  perakende tohumunda M-Pesa türünü bu cinsle açar.
+  gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. Kenya
+  şubesinin kurulum temizliği (KP-12, §4b "Mağaza ve yurt dışı ön ayarı") M-Pesa türünü bu cinsle açar.
 - **Panelin iki yanıtı günü kaybettirmez:**
   - `503 {"error":"currency_not_ready","currency":"KES"}` (`Retry-After: 3600`): panel bu para birimini henüz kabul
     etmiyor. Geçicidir: park yok, alarm yok; var olan üstel beklemeyle (2 dk'dan 6 saate) yeniden denenir, `Retry-After`
@@ -1875,6 +1875,27 @@ göndermez, eski kasa yok sayar):
   L'Affogato'dur (tasarım K-5, P-15); satılan işletmenin adı DS-8'in işletme profiliyle. Değiştirilmiş ayara dokunulmaz.
 - `site: true` (Tuzla, Marina), alan yok (eski panel) ya da tanınmayan değer: bugünkü gibi, tohum aynen kalır, kip
   değişmez (`tests/sitesiz-kurulum-siteli.test.ts`).
+- **Mağaza ve yurt dışı ön ayarı (KP-12, 9 Aralık 2026).** Temizlik kurulum ve bağlama yanıtıyla uygulanan şube
+  profilini (§4i; `profil` aynı yanıtta, temizlikten önce uygulanır) okur. Profil varsayılan değilse (iş türü `perakende`
+  ya da ülke `TR` değil; laffogato sitesine bağlanamaz) yanıt `site` demese de temizlik yapılır ve AYNI tek işlemde:
+  mağazada masa ve bölüm yazılmaz (masasız kip), garson ve bar ekranı örnek hesapları kapatılır (kayıt kalır); tohumun
+  ödeme türleri (adı, cinsi ve kanalıyla eşleşen dokuzu; kasada sonradan açılan tür kalır) şubenin diliyle Nakit ve Kart
+  (`en`: Cash, Card), ülke `KE` iken ayrıca M-Pesa (`kind: "mobil"`, `zField: "other"`) olur; kasada kalan ürünlerden
+  oranı profilin listesinde olmayan (Türkiye'nin %10'u Kenya'da) satılmamışsa kaldırılır, satılmışsa satıştan kalkar. Tohumun
+  kafeye özgü yerel ürünleri (Karaoke odası, Karaoke kişi başı, Etkinlik ücreti %20; Yenilebilir bardak %10) tohumla zaten
+  kalkar: temizlikten sonra kasada profilin listesinde olmayan oranlı satışta ürün yoktur (KP-6a'nın açık noktası).
+  Yabancı anahtar ya da disk yüzünden işlem geri dönerse hiçbir şey değişmez (ödeme türleri dahil), neden yukarıdaki gibi
+  yazılır. Tohumun kendisi değişmez: kafe ve Türkiye kurulumu bayt bayt aynı (`tests/profil-kapilari-sabit.test.ts`).
+  Kayıt: `kurulum.sitesiz`'in `profil` alanı (`{isTuru, ulke}`); denetim iletisi "Şube kurulumu (Nairobi, mağaza, KE): …
+  masa yok; ödeme türleri Cash, Card, M-Pesa".
+- **Sonradan gelen profil kurulumu değiştirmez.** Temizlik bir kez yapılır. Bağlantı sorusuyla (§4b), gün kapanınca
+  bekleyen olarak ya da yeniden kurulumla gelen ya da değişen profil, gerçek kullanımdan önce de (gün kapalı, satış yok;
+  kilit yalnız gerçek kullanımda, §4i), masalara, ödeme türlerine, ürünlere ve hesaplara dokunmaz. Uygulanan profilin iş
+  türü ya da ülkesi kasanın kurulduğundan (ön ayarlı temizliğin profili, yoksa kafe ve Türkiye) başkaysa yöneticiye uyarı
+  düşer: denetim kaydı (`kurulum.profil`, uyarı önemiyle: Genel bakış'ta görünür) ve AsilPOS Uzaktan kuruluysa telefon
+  bildirimi; aynı durum için bir kez (`sync_state` `kurulum.profil-uyari`), kurulduğu profile dönünce kayıt temizlenir.
+  Ekranlar ve uçlar profilin kapılarıyla hemen kapanır (§4i "Perakende ve yurt dışı ön ayarı"); ödeme türleri Yönetim ›
+  Ödeme türleri'nde elle düzenlenir (`tests/perakende-kurulum.test.ts`, `tests/perakende-kurulum-sonra.test.ts`).
 - Site bağı olmayan kasada (`siteLinked()`: ayarlarda `LAFFOGATO_URL` yok) site öğeleri görünmez: Siparişler'in Online
   sekmesi, Masalar'ın "Online" işareti, Masa planı'nın QR düğmeleri, "Sitedeki masa adı" ve sitenin karaoke ücreti,
   Site ve Asil paneli ekranının iki site kartı (ekranın ve menüdeki bölümün adı "Asil paneli" olur), Ürünler'in site
@@ -2684,11 +2705,12 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 5: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 6: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
-  KP-6a, §4e "KDV oranları" ve §4i). **Para,
+  KP-6a, §4e "KDV oranları" ve §4i; 6 mağaza ve yurt dışı ön ayarı: servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa
+  (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -3102,6 +3124,55 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
 birimi), KP-6 (§6 vergi kodlu döküm), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki depoda aynı PR serisinde
 güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
+
+### Kasa payı: mağaza ve yurt dışı ön ayarı (KP-12, 9 Aralık 2026)
+
+Sözleşmenin tamamı (profil nesnesi, okuma, kilit, seviye) yukarıda; burada kasanın profile bağladığı ekranlar ve
+kurulum. **Kafe ve Türkiye kasasında (varsayılan profil, bugünkü her kasa) hiçbir şey
+değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, kurulum kayıtları ve uçların yanıtı dosyada).
+
+- **Tek tablo, iki boyut** (`shared/profil-ekranlari.ts`; panelin KP-10'undaki `TIPLI_EKRANLAR`'ın eşi): iş türü
+  `perakende` iken kafeye özel olan kapalı (masa ve masa planı, bar ve mutfak ekranı, istasyonlar, bahşiş, rezervasyon,
+  çağrı ekranı, karaoke, seçenek grupları ve happy hour, Mal girişi, günlük porsiyon sayacı); ülke `TR` değilken Türkiye'ye
+  özel olan kapalı (yazarkasa ve eğitim cihazı, AsilPOS öncesi dönemin günleri); ikisinde birden Türkiye kafesinin parçası
+  olan kapalı (yemek kartı, paket platformları, laffogato sitesi, servis ücreti). Servis ücreti ikisine bağlıdır: oranı
+  Türkiye'nin KDV'sine sabit (`SERVICE_KDV_RATE`, yurt dışında yanlış vergi) ve yalnız masa siparişine biner (mağazada masa
+  yok); Kenya'nın Z'sinde %10'luk satır çıkmaz. Tablo kasanın her ekranına bir sınıf verir (`kapi`, `ortak` ya da `kp15`):
+  yeni ekran tabloya girmeden eklenemez (`tests/perakende-on-ayari.test.ts`).
+- **Kapı sunucuda** (`server/lib/profil-kapisi.ts`, kural 3): kapalı ekranın ucu `403 {"error":"Masalar mağaza
+  şubesinde kullanılmıyor","code":"profil_kapali","kapi":"masa"}` döner (ülke kapısında "… Türkiye dışındaki şubede
+  kullanılmıyor"; çeviri anahtarı `hata.profil_kapali.403`), veri vermez, yazmaz. Gövdeye bağlı kapılar kendi ucunda:
+  masa siparişi ve masaya bağlı yeni adisyon, kişi sayısı ve garson ataması, yemek kartı ve yemek platformu türüyle ödeme
+  ve o cinste tür açma, dolu seçenek grubu, kapısı kapalı ayarın farklı değeri (`PUT /api/admin/settings` ve
+  `PUT /api/sync/settings` aynı kuralla), kapısı kapalı ürün ve kategori alanı (mağazada porsiyon ve istasyon: kayıtlı
+  değerden farklı dolu değer 403, aynısı yazılmaz ve kayıt yine yazılır, boşaltmak serbest), Yönetim › Bağlantı
+  bilgileri'nin kapalı kartının anahtarı (yurt dışında Token yazarkasası, mağazada ve yurt dışında paket platformları ve
+  site; kart görünümde de yok, `PROFIL_BAGLANTILARI`). Kafe iken açılmış happy hour ve yazılmış porsiyon sayacı mağazada
+  uygulanmaz (fiyata binmez, satışta sayılmaz, açılış verisinde yok); kayıtları yerinde kalır. Ayarların etkin değeri
+  (`getSettings`): mağazada servis modu self (yeni satış tezgâhta), bar ekranı, bahşiş ve servis ücreti kapalı; Türkiye
+  dışında yazarkasa `kapali`, site eşitlemesi kapalı. Kayıtlı değer değişmez; profil varsayılana dönerse yerindedir.
+  Açılış verisi mağazada masa ve bölüm, mağazada ve yurt dışında yemek kartı türlerini taşımaz; site bağlantısı mağaza ve
+  yurt dışında kurulmamış sayılır (`siteLinked`). Ödeme sonrası nüsha kuyruğu (`/api/okc/store-copies`) her profilde açık.
+- **Ekran aynı tabloya bakar** (`src/lib/profilKapisi.ts`): menü, rotalar (kapalı adres ana ekrana döner), komut paleti,
+  yönetim bölümleri, rapor sekmeleri (hazırlama süresi, happy hour, paket platformları), Yönetim › Ayarlar'ın kartları,
+  ödeme türü seçicisi, ürün çekmecesi (istasyon, porsiyon, seçenek grupları), adisyonun masa işlemleri (taşı, böl, kalem
+  taşı, paylaş), kategori çubuğunun istasyonu, Bağlantı bilgileri'nin kartları, gün sonunun sayım metni ve Z'nin panel
+  alanları tablosu (yemek kartı ve online satırı; gövde ve "Kopyala" metni değişmez), Sık sorulan sorular ve karşılama
+  sihirbazının adımları. Çağrı ekranı (oturumsuz) sunucunun nedenini yazar.
+- **Yetkiler ve roller:** kapalı ekranın yetkileri (`masa.islem`, `mutfak.ekran`, `rezervasyon.yonet`) rol ve personel
+  ekranında görünmez; düzenleme onları ne siler ne ekler (kayıtlı rol setleri ve kişinin ek ya da kaldırılan yetkileri
+  korunur). İşi kapalı ekranda olan rol (garson, bar ekranı) yeni personele ve rol değişikliğinde seçilemez (403); var olan
+  hesap rolünde kalır. Mağazada yetki adları kafe sözü geçmeden ("Satış açma ve ürün ekleme").
+- **AsilPOS Uzaktan komutları** kasada aynı kapıdan geçer: servis modu ve seçenek komutları mağazada, yerel ikiz ve paket
+  eşlemesi komutu mağazada ve yurt dışında reddedilir, ret kasanın denetim kaydına yazılır (`uzaktan.red`); komutun
+  çağırdığı uç da aynı uç kapısından geçer. Uzaktan'ın kendi arayüzü değişmez (KP-11).
+- **Eğitim kipi:** deneme modu (`demoMode`, "Denemeyi bitir") mağaza ve yurt dışı kasada da çalışır; Türkiye dışında
+  yazarkasa kapalı olduğundan eğitim cihazı kipi açmaz. Vergi bildirimi (KRA eTIMS) bu sürümde yok; eğitim kipinin tek okuma
+  noktası `server/lib/settings.ts` `trainingMode` (vergi bildirimi geldiğinde ona oradan bağlanır).
+- **Kurulum:** §4b "Mağaza ve yurt dışı ön ayarı" ve "Sonradan gelen profil kurulumu değiştirmez". Sonradan gelen
+  profilin uyarısı kafeden kalan etkin happy hour ve porsiyon sayaçlı ürünleri de sayar (mağazada uygulanmazlar).
+- **Profil seviyesi 6** (§4f): servis ücreti ve yazarkasa (vergi bildirimi) profile bağlandı; bunu bilmeyen derleme Kenya
+  kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar.
 
 ## 5. Sıklık ve bütçe
 

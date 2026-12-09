@@ -1,3 +1,5 @@
+import { useProfil } from '@/lib/profilKapisi';
+import { profilYetkiAdi } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, RotateCcw, Save } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -70,6 +72,9 @@ function PermMeter({ on, total }: { on: number; total: number }) {
  */
 export default function RolesAdmin() {
   const site = useSiteBagli();
+  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts)
+  const profil = useProfil();
+  const ad = (p: Permission) => profilYetkiAdi(p, permissionLabel(p, site), profil);
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => get<RolesData>('/admin/roles') });
   const [draft, setDraft] = useState<Partial<Record<Role, Permission[]>>>({});
@@ -276,7 +281,7 @@ export default function RolesAdmin() {
                       <label className={cn('flex min-h-14 items-center gap-3 px-4 py-2.5 text-sm', !phone.locked && 'cursor-pointer')}>
                         <input type="checkbox" checked={on} disabled={phone.locked} onChange={() => toggle(phone, p)} className={cn('size-5 shrink-0 accent-[var(--admin-primary)]', phone.locked && 'sr-only')} />
                         {phone.locked && <LockedMark on={on} className="size-5" />}
-                        <span className="min-w-0 flex-1">{permissionLabel(p, site)}</span>
+                        <span className="min-w-0 flex-1">{ad(p)}</span>
                         {/* Varsayılandan fark: seçim olağan bir karar, alarm değil (kırmızı yalnız alarm ve iptal) */}
                         {!phone.locked && on !== phone.defaults.includes(p) && <Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Eklendi' : 'Kaldırıldı'}</Badge>}
                       </label>
@@ -329,6 +334,9 @@ function GroupRows({
   toggle: (r: RoleRow, p: Permission) => void;
 }) {
   const site = useSiteBagli();
+  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts)
+  const profil = useProfil();
+  const ad = (p: Permission) => profilYetkiAdi(p, permissionLabel(p, site), profil);
   // Her grup kendi gövdesi: grup başlığı yalnız kendi satırlarına (rowgroup); ilk sütun yatay kaydırmada yerinde kalır
   return (
     <tbody>
@@ -346,7 +354,7 @@ function GroupRows({
       {group.permissions.map((p) => (
         <tr key={p} className="group border-t border-[var(--admin-divider)] hover:bg-[var(--hover-solid)]">
           <th scope="row" className="sticky left-0 z-[1] bg-[var(--admin-surface)] px-4 py-2 text-left font-normal text-[var(--admin-text)] group-hover:bg-[var(--hover-solid)]">
-            {permissionLabel(p, site)}
+            {ad(p)}
           </th>
           {roles.map((r) => {
             const on = current(r).includes(p);
@@ -359,7 +367,7 @@ function GroupRows({
                     checked={on}
                     disabled={r.locked}
                     onChange={() => toggle(r, p)}
-                    aria-label={`${r.label}: ${permissionLabel(p, site)}`}
+                    aria-label={`${r.label}: ${ad(p)}`}
                     className={cn('size-4 accent-[var(--admin-primary)]', r.locked && 'sr-only')}
                   />
                   {r.locked && <LockedMark on={on} className="size-4" />}

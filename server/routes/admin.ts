@@ -16,8 +16,10 @@ import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
 import { mobilParaAcik } from '@shared/profil';
+import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
+import { gizliYetkileriKoru, kasadaAcik, odemeCinsiKapisi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -33,7 +35,7 @@ import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
-import { checkConnValue, connField } from '@shared/baglanti';
+import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
 import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
 import { ulid } from '../lib/ids';
@@ -111,10 +113,26 @@ const categoryShape = z.object({
   customizable: z.boolean().optional(),
 });
 
+/**
+ * Kapısı kapalı ürün ve kategori alanı (KP-12; mağaza şubesinde istasyon `mutfak`, günlük porsiyon `porsiyon`): kayıtlı
+ * değerden farklı dolu değer 403 `profil_kapali`; kayıtlı değerin aynısı (bütün formu yeniden gönderen kayıt, kafe iken
+ * yazılmış değer) yazılmaz, yerinde kalır; boşaltmak serbesttir. Yeni kayıtta kayıtlı değer `null`. Kapı açıksa dokunmaz
+ */
+function kapaliAlan<T extends object>(input: T, key: keyof T & string, kayitli: unknown, kapi: ProfilKapiAnahtari): void {
+  const v = (input as Record<string, unknown>)[key];
+  if (v === undefined || kasadaAcik(kapi)) return;
+  if (v === (kayitli ?? null)) {
+    delete (input as Record<string, unknown>)[key];
+    return;
+  }
+  if (v !== null) throw profilKapaliHatasi(kapi);
+}
+
 adminRoutes.post('/categories', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   const input = await body(c, categoryShape);
+  kapaliAlan(input, 'stationId', null, 'mutfak');
   const id = ulid();
   db.insert(schema.categories).values({ id, name: input.name, color: input.color ?? '#245c43', stationId: input.stationId ?? null, sort: input.sort ?? 50, active: input.active ?? true, customizable: input.customizable ?? false }).run();
   changed('menu', 'category.created', user.id, { action: 'menu.category', message: `${user.name} "${input.name}" kategorisini ekledi` });
@@ -127,6 +145,7 @@ adminRoutes.patch('/categories/:id', async (c) => {
   const input = await body(c, patchOf(categoryShape));
   const cat = db.select().from(schema.categories).where(eq(schema.categories.id, c.req.param('id'))).get();
   if (!cat) throw notFound('Kategori');
+  kapaliAlan(input, 'stationId', cat.stationId, 'mutfak');
   // Siteden gelen kategoride ad ve sıra sitenin; AsilPOS'ta yalnız renk, istasyon ve görünürlük değişir
   const patch = cat.extSource ? { color: input.color, stationId: input.stationId, active: input.active } : input;
   db.update(schema.categories).set(patchFields(patch)).where(eq(schema.categories.id, cat.id)).run();
@@ -260,6 +279,10 @@ adminRoutes.post('/products', async (c) => {
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
   const { groupIds, ...input } = await body(c, productLocal.merge(productPos).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
+  // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
+  if (groupIds?.length) profilKapisi('secenek');
+  kapaliAlan(input, 'portionsLeft', null, 'porsiyon');
+  kapaliAlan(input, 'stationId', null, 'mutfak');
   if (!db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) throw notFound('Kategori');
   assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, siteMenuId: null });
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
@@ -284,6 +307,9 @@ adminRoutes.patch('/products/:id', async (c) => {
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
+  if (groupIds?.length) profilKapisi('secenek');
+  kapaliAlan(input, 'portionsLeft', p.portionsLeft, 'porsiyon');
+  kapaliAlan(input, 'stationId', p.stationId, 'mutfak');
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   // Bilinmeyen istasyon yazılmaz (uzaktan `urun.duzenle` istasyonu da bu uçtan): genel yabancı anahtar iletisi yerine adıyla
   if (input.stationId && !db.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.id, input.stationId)).get()) {
@@ -905,9 +931,12 @@ adminRoutes.get('/roles', (c) => {
     .where(eq(schema.users.active, true))
     .groupBy(schema.users.role)
     .all();
+  // Şube profilinin kapısı kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) rol ekranında görünmez; işi
+  // kapalı ekranda olan rol (garson, bar ekranı) hesabı yoksa listede yok. Kayıtlı setler olduğu gibi döner
+  const profil = kasaProfili();
   return c.json({
-    groups: PERMISSION_GROUPS,
-    roles: ROLES.map((role) => ({
+    groups: PERMISSION_GROUPS.map((g) => ({ ...g, label: profilYetkiGrubuAdi(g.key, g.label, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length),
+    roles: ROLES.filter((role) => rolAcik(role, profil) || counts.some((x) => x.role === role && x.n > 0)).map((role) => ({
       role,
       label: ROLE_LABELS[role],
       locked: LOCKED_ROLES.includes(role),
@@ -927,9 +956,11 @@ adminRoutes.put('/roles/:role', async (c) => {
   if (!role) throw notFound('Rol bulunamadı');
   if (LOCKED_ROLES.includes(role)) throw bad('Patron rolü her yetkiye sahiptir, değiştirilemez', 'role_locked');
   const input = await body(c, z.object({ permissions: permList }));
-  const next = ALL_PERMISSIONS.filter((p) => (input.permissions as string[]).includes(p));
   const matrix = { ...getSettings().rolePermissions };
   const before = rolePermissions(role, matrix);
+  // Kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) rol ekranında görünmez: kayıtlı setteki hâlleri korunur
+  const kept = gizliYetkileriKoru(ALL_PERMISSIONS.filter((p) => (input.permissions as string[]).includes(p)), before);
+  const next = ALL_PERMISSIONS.filter((p) => kept.includes(p));
   const defaults = ROLE_DEFAULTS[role];
   assertCanManage(user, before, undefined, 'rolü');
   assertCanGrant(user, next.filter((p) => !before.includes(p)));
@@ -1033,6 +1064,10 @@ adminRoutes.post('/users', async (c) => {
   requirePermission(user, 'personel.yonet');
   const input = await body(c, userShape.extend({ pin: z.string() }));
   if (input.role === 'patron' && user.role !== 'patron') throw conflict('Patron hesabını yalnız patron açabilir');
+  // Mağaza şubesinde garson ve bar ekranı rolü açılmaz; kapalı ekranın yetkisi kişiye verilmez (KP-12)
+  rolKapisi(input.role);
+  input.permGrant = gizliYetkileriKoru(input.permGrant as Permission[], []);
+  input.permRevoke = gizliYetkileriKoru(input.permRevoke as Permission[], []);
   assertCanGrant(user, [...userPermissions({ role: input.role, permGrant: input.permGrant as Permission[], permRevoke: input.permRevoke as Permission[] })]);
   assertDiscountCap(user, input.maxDiscountPct);
   pinFree(c, input.pin, { name: input.name });
@@ -1058,6 +1093,11 @@ adminRoutes.patch('/users/:id', async (c) => {
   const target = db.select().from(schema.users).where(eq(schema.users.id, c.req.param('id'))).get();
   if (!target) throw notFound('Personel');
   if ((target.role === 'patron' || input.role === 'patron') && user.role !== 'patron') throw conflict('Patron hesabını yalnız patron değiştirebilir');
+  // Mağaza şubesinde garson ve bar ekranı rolüne geçilmez; kapalı ekranın yetkileri görünmez, kişinin kaydındaki hâlleri
+  // korunur (KP-12). Var olan hesap rolünde kalır
+  if (input.role !== undefined && input.role !== target.role) rolKapisi(input.role);
+  if (input.permGrant) input.permGrant = gizliYetkileriKoru(input.permGrant as Permission[], target.permGrant);
+  if (input.permRevoke) input.permRevoke = gizliYetkileriKoru(input.permRevoke as Permission[], target.permRevoke);
   if (input.active === false && target.id === user.id) throw conflict('Kendi hesabınızı kapatamazsınız');
   // Denemeden sonra örnek PIN'iyle kapatılan hesap yeni PIN'siz açılmaz
   if (input.active === true && !target.active && !input.pin && getSettings().liveSince != null && isSamplePinHash(target.pinHash)) {
@@ -1174,6 +1214,8 @@ adminRoutes.post('/payment-methods', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'ayar.yonet');
   const input = await body(c, methodShape);
+  // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında bu cinste tür açılmaz
+  odemeCinsiKapisi(input.kind);
   assertCashPair(input.kind, input.zField);
   assertMobil(input.kind, input.zField, true);
   const id = ulid();
@@ -1187,6 +1229,8 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
   const input = await body(c, patchOf(methodShape));
   const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, c.req.param('id'))).get();
   if (!m) throw notFound('Ödeme türü');
+  // Tür yemek kartına çevrilmez (KP-12); var olan yemek kartı türü kapatılabilir
+  if (input.kind !== undefined && input.kind !== m.kind) odemeCinsiKapisi(input.kind);
   // Yalnız tür ya da alan değişiyorsa: eski bir uyumsuz kayıt kapatılabilsin ("Kapat" yalnız `active` gönderir)
   if (input.kind !== undefined || input.zField !== undefined) assertCashPair(input.kind ?? m.kind, input.zField ?? m.zField);
   if (input.kind !== undefined || input.zField !== undefined) assertMobil(input.kind ?? m.kind, input.zField ?? m.zField, input.kind === 'mobil' && m.kind !== 'mobil');
@@ -1361,8 +1405,16 @@ adminRoutes.put('/settings', async (c) => {
   // Panelden gelen kimlik alanı kasada yazılmaz (TUT-1): bütün formu yeniden gönderen kayıt yerel değeri ezmesin
   const panelden = panelKimligi();
   for (const k of KIMLIK_AYARLARI) if (panelden[k] !== undefined) delete (input as Record<string, unknown>)[k];
-  if (input.menuAutoSync !== undefined || input.onlineOrdersSync !== undefined) requirePermission(user, 'senkron.yonet');
   const prev = getSettings();
+  // Şube profilinin kapısı kapalı ayarı (mağazada servis modu, bar, bahşiş; yurt dışında yazarkasa; KP-12) değişmez: farklı
+  // değer 403 `profil_kapali`, etkin değerin aynısı (bütün formu gönderen kayıt) yazılmaz, kayıtlı değer yerinde kalır
+  for (const k of Object.keys(input)) {
+    const kapi = ayarKapisi(k);
+    if (!kapi || kasadaAcik(kapi)) continue;
+    if (!sameSetting((input as Record<string, unknown>)[k], (prev as unknown as Record<string, unknown>)[k])) throw profilKapaliHatasi(kapi);
+    delete (input as Record<string, unknown>)[k];
+  }
+  if (input.menuAutoSync !== undefined || input.onlineOrdersSync !== undefined) requirePermission(user, 'senkron.yonet');
   // Bar fişi alarmı uyarıdan uzun olmalı: bar ekranı önce alarma bakar, kısa ya da eşit alarmda fiş amberi hiç
   // göstermez. Yalnız çift değişiyorsa denetlenir (bütün formu yeniden gönderen kayıt eski bir çifte takılmasın)
   const warn = input.kitchenWarnMinutes ?? prev.kitchenWarnMinutes;
@@ -1889,7 +1941,14 @@ adminRoutes.get('/baglanti', (c) => {
  * Bağlantı bilgileri, şube kurulumunun durumu (ladmin kurulum kodu, şube, hata; sync/kurulum-kodu.ts) ve Asil yönetim
  * panelinden gelen paket servis anahtarlarının durumu (sınama sonucu; değersiz, sync/platform-sinama.ts)
  */
-const baglantiView = () => ({ ...connectionView(), kurulum: kurulumGorunumu(), panel: panelGorunumu() });
+const baglantiView = () => {
+  const v = connectionView();
+  // Şube profilinin kapısı (KP-12): kapısı kapalı kart (yurt dışında Token yazarkasası; mağazada ve yurt dışında paket
+  // platformları ve site) görünümde yok. Profil varsayılansa görünüm aynen
+  const p = kasaProfili();
+  const groups = v.groups.every((g) => baglantiAcik(g.id, p)) ? v.groups : v.groups.filter((g) => baglantiAcik(g.id, p));
+  return { ...v, groups, kurulum: kurulumGorunumu(), panel: panelGorunumu() };
+};
 
 /**
  * "Panelden şimdi al": Asil yönetim paneline bağlantı sorusunu bir kez hemen sorar, paket servis anahtarlarını uygular ve
@@ -1924,6 +1983,9 @@ adminRoutes.put('/baglanti', async (c) => {
   for (const [key, raw] of Object.entries(input.values)) {
     const field = connField(key);
     if (!field) throw bad(`Bilinmeyen ayar: ${key}`, 'unknown_key');
+    // Kapısı kapalı kartın anahtarı yazılmaz (KP-12; shared/profil-ekranlari.ts `PROFIL_BAGLANTILARI`)
+    const kapi = PROFIL_BAGLANTILARI[CONN_GROUPS.find((g) => g.fields.some((f) => f.key === key))?.id ?? ''];
+    if (kapi) profilKapisi(kapi);
     const r = checkConnValue(field, raw ?? '');
     if ('error' in r) throw bad(r.error, 'invalid_value');
     edits[key] = r.value;
