@@ -268,6 +268,13 @@ describe('Merkez: profili uygulayamayan son sürüm dükkâna gönderilmez', () 
     release = rel();
     expect(await nabiz({ surum: '0.4.0', build: 2000, kesinHedef: true, profilSeviyesi: 0 })).toMatchObject({ hedef: 3000 });
   });
+
+  it("gönderimin bildirimi `kipEngeli` sayısının iki nedenini de söyler (profil engeli de o sayıya girer)", () => {
+    const merkezSayfasi = read('src/pages/MerkezPage.tsx');
+    const sentText = merkezSayfasi.slice(merkezSayfasi.indexOf('function sentText'), merkezSayfasi.indexOf('function sentText') + 600);
+    expect(sentText).toContain('dükkâna gönderilmedi: son sürüm bu dükkânın menü kaynağını ya da şube profilini bilmiyor');
+    expect(sentText).not.toContain('menünün Asil yönetim panelinden alınmasını bilmiyor');
+  });
 });
 
 describe('kurulum dosyaları da sorar', () => {

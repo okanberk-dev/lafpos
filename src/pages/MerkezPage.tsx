@@ -70,11 +70,14 @@ const isCurrent = (r: Pick<Row, 'build'>, enYeni: Data['enYeni']) => !!enYeni &&
 const isBlocked = (r: Pick<Row, 'kipEngeli'> | undefined) => !!r?.kipEngeli;
 
 type SendResult = { istenen: number; guncel?: number; kipEngeli?: number; sabit?: number; surum?: string | null };
-/** Gönderimin sonucu: kaç dükkâna gitti, kaçı zaten en güncel sürümdeydi, kaçına menü kipi yüzünden gönderilmedi */
+/**
+ * Gönderimin sonucu: kaç dükkâna gitti, kaçı zaten en güncel sürümdeydi, kaçına uyum engeli yüzünden gönderilmedi. Sunucu
+ * `kipEngeli`'ne menü kipi (MO-51a) ve şube profili (KP-4) engelini birlikte sayar: metin ikisini de söyler, nedeni satırın notu
+ */
 function sentText(r: SendResult): string {
   const surum = r.surum ? ` (${r.surum})` : '';
   const kip = [
-    r.kipEngeli ? `${r.kipEngeli} dükkâna gönderilmedi: son sürüm menünün Asil yönetim panelinden alınmasını bilmiyor` : '',
+    r.kipEngeli ? `${r.kipEngeli} dükkâna gönderilmedi: son sürüm bu dükkânın menü kaynağını ya da şube profilini bilmiyor` : '',
     r.sabit ? `${r.sabit} dükkânın sürümü sabit; önce sabitlemeyi kaldırın` : '',
   ]
     .filter(Boolean)
