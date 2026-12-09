@@ -212,6 +212,8 @@ async function setup(
     menuKipleri?: string[];
     /** Kanaldaki derlemenin kip yetenek seviyesi; verilmezse alan yok (0) */
     menuKipSeviyesi?: number;
+    /** Kanaldaki derlemenin profil yetenek seviyesi (KP-4); verilmezse alan yok (0) */
+    profilSeviyesi?: number;
   } = {},
 ) {
   const { zipFiles } = await load('arsiv.mjs');
@@ -236,7 +238,7 @@ async function setup(
     { name: 'bekci.mjs', data: Buffer.from('// yeni') },
     { name: 'server/index.mjs', data: Buffer.from('// yeni') },
   ]);
-  const surum = manifest({ app: { file: `${UYGULAMA_ZIP_ONEKI}${BUILD_NEW}.zip`, sha256: opts.zipSha ?? sha(zip), size: zip.length }, ...(opts.menuKipleri ? { menuKipleri: opts.menuKipleri } : {}), ...(opts.menuKipSeviyesi !== undefined ? { menuKipSeviyesi: opts.menuKipSeviyesi } : {}) });
+  const surum = manifest({ app: { file: `${UYGULAMA_ZIP_ONEKI}${BUILD_NEW}.zip`, sha256: opts.zipSha ?? sha(zip), size: zip.length }, ...(opts.menuKipleri ? { menuKipleri: opts.menuKipleri } : {}), ...(opts.menuKipSeviyesi !== undefined ? { menuKipSeviyesi: opts.menuKipSeviyesi } : {}), ...(opts.profilSeviyesi !== undefined ? { profilSeviyesi: opts.profilSeviyesi } : {}) });
   const requests: string[] = [];
   let trialRunning = false;
   const fetchImpl = async (url: string) => {
@@ -679,6 +681,69 @@ describe('güncelleme: menünün kaynağı (MO-51a)', () => {
     b.updater.start();
     await b.updater.check();
     expect(kurulu(b.app)).toBe(BUILD_NEW);
+  });
+});
+
+describe('güncelleme: şube profili (KP-4, profil seviyesi)', () => {
+  /** Sunucunun yazdığı kayıt (server/lib/surum.ts writeProfilSeviyesi); profil varsayılanken dosya yoktur */
+  const profilYaz = (home: string, seviye: unknown) => {
+    mkdirSync(join(home, 'guncelleme'), { recursive: true });
+    writeFileSync(join(home, 'guncelleme', 'profil.json'), JSON.stringify({ seviye, at: new Date().toISOString() }));
+  };
+  const kurulu = (app: string) => JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).build;
+  const NOT = `Yeni sürüm 0.2.0 (${BUILD_NEW}) kurulmadı: şube profilini (ülke, para birimi, vergi) bilmiyor, tutarlar ve vergi yanlış görünmesin diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`;
+
+  it('profil varsayılan (dosya yok, seviye 0 ya da bozuk): alanı olmayan derleme de bugünkü gibi kurulur', async () => {
+    for (const yaz of [null, 0, 'bozuk']) {
+      const t = await setup();
+      if (yaz === 'bozuk') {
+        mkdirSync(join(t.home, 'guncelleme'), { recursive: true });
+        writeFileSync(join(t.home, 'guncelleme', 'profil.json'), '{bozuk');
+      } else if (yaz !== null) profilYaz(t.home, yaz);
+      t.updater.start();
+      await t.updater.check();
+      expect(kurulu(t.app)).toBe(BUILD_NEW);
+      expect(t.exits).toEqual([75]);
+    }
+  });
+
+  it('profilli kasa: alanı olmayan ya da seviyesi düşük derleme indirilmez, kurulmaz; Merkez gönderse ve elle istense de; neden Türkçe', async () => {
+    for (const profilSeviyesi of [undefined, 1]) {
+      const t = await setup({ ...(profilSeviyesi !== undefined ? { profilSeviyesi } : {}), merkez: { enabled: true, hedef: BUILD_NEW } });
+      profilYaz(t.home, 2);
+      t.updater.start();
+      await t.updater.check();
+      expect(t.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+      expect(t.events).toEqual([]);
+      expect(kurulu(t.app)).toBe(BUILD_OLD);
+      expect(t.status()).toMatchObject({ durum: 'guncel', yeni: null, mesaj: NOT });
+      await t.updater.requestNow({ force: true });
+      expect(kurulu(t.app)).toBe(BUILD_OLD);
+    }
+  });
+
+  it('profilli kasa: seviyesi eşit ya da yüksek derleme kurulur', async () => {
+    for (const profilSeviyesi of [1, 2]) {
+      const t = await setup({ profilSeviyesi });
+      profilYaz(t.home, 1);
+      t.updater.start();
+      await t.updater.check();
+      expect(kurulu(t.app)).toBe(BUILD_NEW);
+      expect(t.exits).toEqual([75]);
+    }
+  });
+
+  it('indirildikten sonra profil geldiyse (gün kapanınca uygulandı) kurulmaz', async () => {
+    const t = await setup({ dayOpen: true });
+    t.updater.start();
+    await t.updater.check();
+    expect(t.status().durum).toBe('bekliyor');
+    profilYaz(t.home, 1);
+    t.opts.dayOpen = false;
+    await t.updater.tryInstall();
+    expect(t.events).toEqual([]);
+    expect(kurulu(t.app)).toBe(BUILD_OLD);
+    expect(t.status()).toMatchObject({ durum: 'guncel', yeni: null, mesaj: NOT });
   });
 });
 

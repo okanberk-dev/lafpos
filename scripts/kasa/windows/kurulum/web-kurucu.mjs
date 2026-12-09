@@ -103,6 +103,8 @@ export function webInstaller({ manifest: m, files = shellFiles(), onarim = onari
     `  menuKipleri = ${psq(`,${(Array.isArray(m.menuKipleri) ? m.menuKipleri.filter((k) => typeof k === 'string' && /^[a-z][a-z0-9-]{0,19}$/.test(k)) : []).join(',')},`)}`,
     // Kip yetenek seviyesi (alan yoksa 0): kasadaki kayıttan düşükse kurulmaz
     `  menuKipSeviyesi = [int]${Number.isInteger(m.menuKipSeviyesi) && m.menuKipSeviyesi > 0 && m.menuKipSeviyesi <= 1_000_000 ? m.menuKipSeviyesi : 0}`,
+    // Profil yetenek seviyesi (KP-4; alan yoksa 0): şube profili olan kasadaki kayıttan düşükse kurulmaz
+    `  profilSeviyesi = [int]${Number.isInteger(m.profilSeviyesi) && m.profilSeviyesi > 0 && m.profilSeviyesi <= 1_000_000 ? m.profilSeviyesi : 0}`,
     '}',
   ].join('\n');
   const names = Object.keys(files).sort();

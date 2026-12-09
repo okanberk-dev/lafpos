@@ -16,6 +16,7 @@ import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
+import { kasaProfilSeviyesi } from '../lib/profil';
 import { bekleyenDonusuBirak, dbGocSonu, nabizSonrasi } from './surum-donusu';
 import { readSabit } from '../lib/surum';
 import { underBekci } from './yedek';
@@ -436,6 +437,9 @@ export async function merkezBeat(now = Date.now(), ek = false): Promise<boolean>
       gerekenKipler: panelMenuGerekenKipler(),
       // Bu sürümün kip yetenek seviyesi: kip `site` değilken Merkez seviyesi bundan düşük sürümü göndermez
       menuKipSeviyesi: MENU_KIP_SEVIYESI,
+      // Şube profili (KP-4, profil seviyesi): profil varsayılan değilse bu sürümün profil seviyesi, yoksa 0. Merkez seviyesi
+      // bundan düşük sürümü bu dükkâna göndermez (0 iken hiçbir şeyi engellemez; eski Merkez alanı yok sayar)
+      profilSeviyesi: kasaProfilSeviyesi(),
       // Elimizdeki geçmiş cironun anı (Merkez yalnız değiştiyse gönderir; shared/gecmis.ts)
       gecmisAt: historyAtForBeat(),
       // Sürüm sabitleme (GERİ1): Merkez sabitlenen derlemeyi hedef tutar (sabitlemeyi bilmeyen eski sürüm de o derlemede

@@ -25,6 +25,7 @@ import { bildirim, broadcast } from './_bildirim.js';
 import { yedek } from './_yedek.js';
 import { etkinSabit, kurulumAnahtari, merkez, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
 import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
+import { profilSeviyesi } from '../shared/profil.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { gerideKalma } from '../shared/surum-geride.js';
 import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
@@ -261,11 +262,20 @@ async function latestRelease(origin: string): Promise<Release | null> {
   let value: Release | null = null;
   try {
     const res = await fetch(`${origin}/guncelleme/surum.json`, { signal: AbortSignal.timeout(5000) });
-    const m = res.ok ? ((await res.json()) as { version?: unknown; build?: unknown; date?: unknown; not?: unknown; menuKipleri?: unknown; menuKipSeviyesi?: unknown }) : null;
+    const m = res.ok ? ((await res.json()) as { version?: unknown; build?: unknown; date?: unknown; not?: unknown; menuKipleri?: unknown; menuKipSeviyesi?: unknown; profilSeviyesi?: unknown }) : null;
     if (m && typeof m.version === 'string' && Number.isInteger(m.build)) {
       // `menuKipleri`: derlemenin bildiği menü kipleri (MO-51a); alan yoksa null. `menuKipSeviyesi`: kip yetenek
-      // seviyesi; alan yoksa 0
-      value = { version: m.version, build: m.build as number, date: typeof m.date === 'string' ? m.date : '', not: typeof m.not === 'string' ? m.not.slice(0, 300) : null, menuKipleri: kipListesi(m.menuKipleri), menuKipSeviyesi: kipSeviyesi(m.menuKipSeviyesi) };
+      // seviyesi; alan yoksa 0. `profilSeviyesi`: profil yetenek seviyesi (KP-4); alan yoksa 0, profili varsayılan
+      // olmayan kasaya gönderilmez
+      value = {
+        version: m.version,
+        build: m.build as number,
+        date: typeof m.date === 'string' ? m.date : '',
+        not: typeof m.not === 'string' ? m.not.slice(0, 300) : null,
+        menuKipleri: kipListesi(m.menuKipleri),
+        menuKipSeviyesi: kipSeviyesi(m.menuKipSeviyesi),
+        profilSeviyesi: profilSeviyesi(m.profilSeviyesi),
+      };
     }
   } catch {
     value = null;

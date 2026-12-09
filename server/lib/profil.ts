@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
+import { gerekenProfilSeviyesi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { type DB, db, schema, type Tx } from '../db/client';
 
 /**
@@ -41,4 +41,14 @@ export function kasaProfili(t: Tx | DB = db): SubeProfili {
 export function acilisProfili(t: Tx | DB = db): SubeProfili | undefined {
   const p = kasaProfili(t);
   return varsayilanProfilMi(p) ? undefined : p;
+}
+
+/**
+ * Kasanın gerektirdiği profil seviyesi (profil seviyesi; shared/profil.ts): uygulanan ya da bekleyen profil varsayılan
+ * değilse bu derlemenin `PROFIL_SEVIYESI`'si, yoksa 0. Güncelleyiciye (guncelleme/profil.json), Merkez nabzına ve önceki
+ * sürüme dönüşün denetimine gider
+ */
+export function kasaProfilSeviyesi(t: Tx | DB = db): number {
+  const k = profilKaydi(t);
+  return gerekenProfilSeviyesi(k.uygulanan, k.bekleyen);
 }

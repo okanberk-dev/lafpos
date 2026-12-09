@@ -32,6 +32,7 @@ import { komutSinyali, NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol, sinya
 import { type GuncellemeIstegiSonucu, SINYAL_BULUT_ARA_MS, SINYAL_IZLENIYOR_MS } from '../shared/kontrol.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
+import { profilEngeli, profilEngeliNotu, profilSeviyesi } from '../shared/profil.js';
 import { type Sabitleme, sabitlemeOku, surumAdi, type SurumListesi } from '../shared/surum-donusu.js';
 import { gerideGun, gerideKalma } from '../shared/surum-geride.js';
 
@@ -81,6 +82,12 @@ export interface Install {
    */
   menuKipSeviyesi?: number;
   /**
+   * Şube profili (KP-4, profil seviyesi; nabızda `profilSeviyesi`, shared/profil.ts): profili varsayılan olmayan kasanın
+   * gerektirdiği seviye. Kanalın son sürümünün seviyesi bundan düşükse o sürüm gönderilmez. Profili varsayılan olan kasa
+   * 0 gönderir, eski kasa hiç göndermez: 0, hiçbir şey engellenmez
+   */
+  profilSeviyesi?: number;
+  /**
    * Kasanın sabitlediği sürüm (GERİ1; nabızda `sabit`): Merkez hedefi o derlemede tutar, "Şimdi güncelle" ve "Güncelleme
    * gönder" sabit kasaya gitmez. Sabitlemeyi bilmeyen eski sürüm alanı göndermez: son bildirilen korunur (önceki sürüme
    * dönülen kasa tam da böyledir)
@@ -111,6 +118,8 @@ export interface Release {
   menuKipleri?: string[] | null;
   /** Derlemenin kip yetenek seviyesi (surum.json `menuKipSeviyesi`); alan yoksa 0 */
   menuKipSeviyesi?: number;
+  /** Derlemenin profil yetenek seviyesi (surum.json `profilSeviyesi`); alan yoksa 0: profili olan kasaya gitmez */
+  profilSeviyesi?: number;
 }
 
 export interface MerkezDeps {
@@ -179,7 +188,7 @@ export async function kurulumAnahtari(redis: MerkezDeps['redis'], id: string): P
 }
 
 /** Nabzın yazdığı alanlar (ayrı anahtar) */
-type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'gocSon'>;
+type Beat = Pick<Install, 'lastSeen' | 'surum' | 'build' | 'gunAcik' | 'guncelleme' | 'istekAlindi' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi' | 'sabit' | 'gocSon'>;
 
 function merged(raw: string | null | undefined, beat: string | null | undefined): Install | null {
   if (!raw) return null;
@@ -233,7 +242,7 @@ export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string
     sonuc: r.ask,
     not:
       r.ask === 'kip' && release
-        ? kipEngeliNotu(release.version, kipEngeliFor(r.inst, release), 'merkez')
+        ? uyumEngeliNotu(r.inst, release)
         : r.ask === 'sabit' && s
           ? `Kasanın sürümü sabit (${surumAdi(s)}); güncellemek için önce sabitlemeyi kaldırın`
           : r.ask === 'istendi' && s
@@ -244,7 +253,8 @@ export async function requestUpdateNowFor(redis: MerkezDeps['redis'], id: string
 
 /**
  * "Şimdi güncelle"nin sonucu: istendi, kasa zaten en güncel derlemede, kanalın son sürümü kasanın menü kipini
- * bilmiyor (`kip`, MO-51a) ya da kasanın sürümü sabit (`sabit`, GERİ1): son üçünde gönderilmez
+ * bilmiyor ya da şube profilini uygulayamıyor (`kip`: uyum engeli, MO-51a ve KP-4; nedeni `uyumEngeliNotu`) ya da
+ * kasanın sürümü sabit (`sabit`, GERİ1): son üçünde gönderilmez
  */
 export type UpdateAsk = 'istendi' | 'guncel' | 'kip' | 'sabit';
 
@@ -258,19 +268,38 @@ export function kipEngeliFor(i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi
 }
 
 /**
+ * Kanalın son sürümü kasanın şube profilini uygulayamıyor mu (KP-4, profil seviyesi; shared/profil.ts): seviyesi (alan
+ * yoksa 0) kasanın gerektirdiğinden düşükse. Kanal okunamadıysa ya da kasa profilsizse (seviye 0, eski kasa) hiçbir zaman
+ */
+export function profilEngeliFor(i: Pick<Install, 'profilSeviyesi'>, release: Release | null): boolean {
+  return !!release && profilEngeli(i.profilSeviyesi ?? 0, release.profilSeviyesi ?? 0);
+}
+
+/** Uyum engeli var mı: menü kipi (MO-51a) ya da şube profili (KP-4). İkisinde de son sürüm bu dükkâna gönderilmez */
+const uyumEngeli = (i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi'>, release: Release | null) => kipEngeliFor(i, release).length > 0 || profilEngeliFor(i, release);
+
+/** Uyum engelinin Merkez satırındaki notu (önce menü kipi); engel yoksa null */
+export function uyumEngeliNotu(i: Pick<Install, 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi'>, release: Release | null): string | null {
+  if (!release) return null;
+  const kipler = kipEngeliFor(i, release);
+  if (kipler.length) return kipEngeliNotu(release.version, kipler, 'merkez');
+  return profilEngeliFor(i, release) ? profilEngeliNotu(release.version, 'merkez') : null;
+}
+
+/**
  * Güncelleme yeniden istenir mi (sahibin isteği, 23 Kas 2026: güncel sürüm kuruluysa tekrar tekrar gönderilmesin). Kurulu
  * derleme kanalın son derlemesi ya da daha yenisiyse `guncel`: istek ve hedef yazılmaz. Kanal okunamadıysa (release
  * null) karar verilemez: istenir, kasa kendisi denetler. Bekleyen isteğin üstüne yeniden istemek serbesttir (Merkez'in
  * düğmesi gün sonuna bağlı isteği bağsız yapar; Merkez'de bekleyen satırın düğmesi zaten kapalı)
  */
-export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null, sabitliKurar = false): UpdateAsk {
+export function updateAskFor(i: Pick<Install, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null, sabitliKurar = false): UpdateAsk {
   if (release && i.build != null && i.build >= release.build) return 'guncel';
   const sabit = etkinSabit(i);
   // "Şimdi güncelle" (sabitliKurar): sürüm kurulu sürümden yeni bir derlemeye sabitlendiyse ("Bu sürümde kalsın") o
   // derleme istenir; kasanın güncelleyicisi kanalın son sürümünü değil onu kurar (guncelle.mjs sabitHedefi), gün açıkken
   // asla. Menü kipini sabitlerken kasa denetledi, kurarken yeniden denetler. "Güncelleme gönder" sabit kasaya gitmez
   if (sabit) return sabitliKurar && i.build != null && sabit.build > i.build ? 'istendi' : 'sabit';
-  return kipEngeliFor(i, release).length ? 'kip' : 'istendi';
+  return uyumEngeli(i, release) ? 'kip' : 'istendi';
 }
 
 /**
@@ -301,14 +330,14 @@ const intOrNull = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v
  * main'e giren PR) hiç kurmaz ve panel de "gönderildi" görürdü. Ona, kurulu derlemeden yeni bir gönderim varken
  * kanalın son derlemesi söylenir: geçişte gönderilen güncelleme kaybolmaz
  */
-export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null): number | null {
+export function targetFor(i: Pick<Install, 'mod' | 'hedef' | 'build' | 'kesinHedef' | 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi' | 'sabit' | 'sabitKaldirildi'>, release: Release | null): number | null {
   // Sürüm sabit (GERİ1): kasa sabitlenen derlemede kalır. Sabitlemeyi bilmeyen eski sürüm (önceki sürüme dönülen kasa)
   // Merkez'in hedefini üst sınır sayar (guncelle.mjs merkezCap): kanal ilerlese de o derlemeden yenisini kurmaz
   const sabit = etkinSabit(i);
   if (sabit) return sabit.build;
-  // Kanalın son sürümü kasanın menü kipini bilmiyor (MO-51a): ona taşınmaz. Başka bir gönderilmiş derleme varsa o kalır
-  // (kasa kendisi de denetler), yoksa kasa kurulu derlemesinde kalır
-  if (kipEngeliFor(i, release).length) return i.mod !== 'otomatik' && i.hedef != null && i.hedef !== release!.build ? i.hedef : (i.build ?? i.hedef);
+  // Kanalın son sürümü kasanın menü kipini bilmiyor (MO-51a) ya da şube profilini uygulayamıyor (KP-4): ona taşınmaz.
+  // Başka bir gönderilmiş derleme varsa o kalır (kasa kendisi de denetler), yoksa kasa kurulu derlemesinde kalır
+  if (uyumEngeli(i, release)) return i.mod !== 'otomatik' && i.hedef != null && i.hedef !== release!.build ? i.hedef : (i.build ?? i.hedef);
   if (i.mod === 'otomatik') return release?.build ?? i.hedef;
   if (!i.kesinHedef && release && i.hedef != null && i.build != null && i.hedef > i.build && release.build > i.hedef) return release.build;
   return i.hedef;
@@ -353,7 +382,8 @@ export function installView(i: Install, release: Release | null, now: number) {
   // Kasanın son görülmesi onay anıdır: çevrimdışı kasada satış kapanmaz, panel de bunu gösterir (shared/lisans.ts)
   const lic = licenseState(i.lisans, { installedAt: i.createdAt, now, confirmedAt: i.lastSeen });
   const behind = release != null && i.build != null && i.build < release.build;
-  const kipler = behind ? kipEngeliFor(i, release) : [];
+  // Uyum engeli (menü kipi ya da şube profili): son sürüm bu dükkâna gönderilmez, satırdaki not nedenini söyler
+  const engelNotu = behind ? uyumEngeliNotu(i, release) : null;
   return {
     id: i.id,
     ad: i.ad,
@@ -369,7 +399,7 @@ export function installView(i: Install, release: Release | null, now: number) {
      * ve o sürüm sonradan dükkânın menü kipini bilmez olduysa (panel geçiş dönemini gönderimden sonra açtı) adım
      * gösterilmez: kasa o sürümü kurmaz, "Gönderildi" kalıcı olur ve `kipEngeli` notuyla çelişirdi
      */
-    gonderim: kipler.length && i.hedef === release!.build ? null : deliveryStatus(i),
+    gonderim: engelNotu && i.hedef === release!.build ? null : deliveryStatus(i),
     lisans: { ...i.lisans, ...lic },
     mod: i.mod,
     hedef: i.hedef,
@@ -383,9 +413,12 @@ export function installView(i: Install, release: Release | null, now: number) {
      * kanaldan düştü (kasa yalnız gönderileni kurar; kanal ilerlediyse yeniden gönderilmeli). Kanalın son sürümü kasanın
      * menü kipini bilmiyorsa bekleyen sayılmaz (gönderilemez; `kipEngeli` nedenini söyler)
      */
-    bekleyen: behind && !kipler.length && !etkinSabit(i) && targetFor(i, release) !== release!.build,
-    /** Kanalın son sürümü bu dükkânın menü kipini bilmiyor: gönderilmez, satırda bu not (MO-51a); yoksa null */
-    kipEngeli: kipler.length ? kipEngeliNotu(release!.version, kipler, 'merkez') : null,
+    bekleyen: behind && !engelNotu && !etkinSabit(i) && targetFor(i, release) !== release!.build,
+    /**
+     * Kanalın son sürümü bu dükkânın menü kipini bilmiyor (MO-51a) ya da şube profilini uygulayamıyor (KP-4): gönderilmez,
+     * satırda bu not; yoksa null. Alanın adı eski (ekran ve eski panel onu okur)
+     */
+    kipEngeli: engelNotu,
     /** Sabitlenen sürüm (GERİ1) ve kasa o derlemede mi (önceki sürüme dönüldü); sabit değilse null */
     sabit: sabitGorunumu(i),
   };
@@ -657,6 +690,8 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       // Menünün kaynağı (MO-51a); eski kasa göndermez: boş (bugünkü davranış)
       gerekenKipler: kipListesi(body.gerekenKipler) ?? [],
       menuKipSeviyesi: kipSeviyesi(body.menuKipSeviyesi),
+      // Şube profili (KP-4): profili varsayılan olmayan kasanın gerektirdiği seviye; profilsiz ya da eski kasa: 0
+      profilSeviyesi: profilSeviyesi(body.profilSeviyesi),
       // Sürüm sabitleme ve veritabanının son göçü (GERİ1). Alan yoksa (eski sürüm) son bildirilen kalır: önceki sürüme
       // dönülen kasa sabitlemeyi bildirmez, Merkez onu korur
       sabit: 'sabit' in body ? sabitlemeOku(body.sabit) : (inst.sabit ?? null),
@@ -815,7 +850,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       const inst = await readInstall(deps, id);
       if (!inst) continue;
       // En güncel derleme kuruluysa yeniden gönderilmez ("Gönderildi" adımı açılmaz); kanalın son sürümü dükkânın menü
-      // kipini bilmiyorsa da gönderilmez (MO-51a)
+      // kipini bilmiyorsa (MO-51a) ya da şube profilini uygulayamıyorsa (KP-4) da gönderilmez
       const ask = updateAskFor(inst, release);
       if (ask !== 'istendi') {
         if (ask === 'guncel') current++;

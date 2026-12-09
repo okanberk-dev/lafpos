@@ -46,7 +46,7 @@ const kod = (h: SurumKaydi, k: DonusKasasi, g = gocler) => donusDenetimleri(h, k
 describe('dönüşün denetimleri (shared/surum-donusu.ts)', () => {
   it('hepsi geçince dönülebilir; satırlar sırasıyla', () => {
     const d = donusDenetimleri(hedef(), kasa(), gocler);
-    expect(d.map((x) => x.kod)).toEqual(['surum', 'gun', 'goc', 'kip', 'sabitleme']);
+    expect(d.map((x) => x.kod)).toEqual(['surum', 'gun', 'goc', 'kip', 'profil', 'sabitleme']);
     expect(d.every((x) => x.tamam)).toBe(true);
     expect(donusEngeli(d)).toBeNull();
   });
@@ -233,7 +233,7 @@ function manifest(build: number, zip: Buffer, over: Record<string, any> = {}) {
   };
 }
 
-async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: boolean; menuKipi?: string; hedefKipleri?: string[] | null; kanal?: number; araKipleri?: string[] | null } = {}) {
+async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: boolean; menuKipi?: string; hedefKipleri?: string[] | null; kanal?: number; araKipleri?: string[] | null; profil?: number; hedefProfil?: number; zipIndirilince?: (home: string) => void } = {}) {
   const { zipFiles } = await load('arsiv.mjs');
   const { createUpdater } = await load('guncelle.mjs');
   const base = mkdtempSync(join(tmpdir(), `${YEDEK_DOSYA_ONEKI}donus-`));
@@ -251,13 +251,15 @@ async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: bo
   mkdirSync(join(home, 'guncelleme'), { recursive: true });
   writeFileSync(join(home, VERITABANI_DOSYASI), 'veritabanı');
   if (opts.menuKipi) writeFileSync(join(home, 'guncelleme/menu-kipi.json'), JSON.stringify({ kip: opts.menuKipi, bekleyen: null, seviye: 1 }));
+  // Şube profili varsayılan olmayan kasa (KP-4): sunucunun yazdığı profil seviyesi
+  if (opts.profil !== undefined) writeFileSync(join(home, 'guncelleme/profil.json'), JSON.stringify({ seviye: opts.profil }));
   const zipOf = (build: number) => zipFiles([
     { name: 'package.json', data: Buffer.from(pkg(build)) },
     { name: 'bekci.mjs', data: Buffer.from(`// ${build}`) },
     { name: 'server/index.mjs', data: Buffer.from(`// ${build}`) },
   ]);
   const zips = new Map([HEDEF, ARA, YENI].map((b) => [b, zipOf(b)]));
-  const hedefKip = opts.hedefKipleri === null ? {} : { menuKipleri: opts.hedefKipleri ?? ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
+  const hedefKip = { ...(opts.hedefKipleri === null ? {} : { menuKipleri: opts.hedefKipleri ?? ['site', 'karma', 'panel'], menuKipSeviyesi: 1 }), ...(opts.hedefProfil !== undefined ? { profilSeviyesi: opts.hedefProfil } : {}) };
   const araKip = opts.araKipleri === null ? {} : { menuKipleri: opts.araKipleri ?? ['site', 'karma', 'panel'], menuKipSeviyesi: 1 };
   // Kanalın listesi: kurulu, önceki (HEDEF) ve kurulu ile kanalın sonu arasında bir derleme (ARA; "Bu sürümde kalsın")
   const liste = { v: 1, surumler: [manifest(ARA, zips.get(ARA)!, araKip), manifest(KURULU, Buffer.from('k'), { menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 1 }), manifest(HEDEF, zips.get(HEDEF)!, hedefKip)] };
@@ -275,7 +277,10 @@ async function setup(opts: { dayOpen?: boolean; healthy?: boolean; listeYok?: bo
     if (url === 'https://kanal.test/guncelleme/surum.json') return Response.json(manifest(kanalBuild, zips.get(kanalBuild) ?? Buffer.from('k')));
     if (url === 'https://kanal.test/guncelleme/surumler.json') return opts.listeYok ? new Response('yok', { status: 404 }) : Response.json(liste);
     const m = new RegExp(`${UYGULAMA_ZIP_ONEKI}(\\d+)\\.zip$`).exec(url);
-    if (m && zips.has(Number(m[1]))) return new Response(new Uint8Array(zips.get(Number(m[1]))!));
+    if (m && zips.has(Number(m[1]))) {
+      opts.zipIndirilince?.(home);
+      return new Response(new Uint8Array(zips.get(Number(m[1]))!));
+    }
     return new Response('yok', { status: 404 });
   };
   const events: string[] = [];
@@ -356,6 +361,54 @@ describe('güncelleyici: önceki sürüme dönüş (guncelle.mjs)', () => {
     expect(t.kurulu()).toBe(KURULU);
     expect(t.sabitVar()).toBe(false);
     expect(t.status().mesaj).toMatch(/Asil yönetim panelinden alınmasını bilmiyor/);
+  });
+
+  it('şube profili (KP-4): profilli kasa profili bilmeyen (alansız ya da düşük seviyeli) sürüme dönmez; bilen sürüme döner', async () => {
+    for (const hedefProfil of [undefined, 0]) {
+      const t = await setup({ profil: 1, ...(hedefProfil !== undefined ? { hedefProfil } : {}) });
+      t.updater.start();
+      t.sabitle();
+      await t.updater.requestNow({ donus: { build: HEDEF, surum: '0.4.1' } });
+      expect(t.kurulu()).toBe(KURULU);
+      expect(t.requests.some((u) => u.endsWith('.zip'))).toBe(false);
+      expect(t.sabitVar()).toBe(false);
+      expect(t.status().mesaj).toMatch(/şube profilini \(ülke, para birimi, vergi\) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez/);
+    }
+    const ok = await setup({ profil: 1, hedefProfil: 1 });
+    ok.updater.start();
+    ok.sabitle();
+    await ok.updater.requestNow({ donus: { build: HEDEF, surum: '0.4.1' } });
+    expect(ok.kurulu()).toBe(HEDEF);
+    // Profilsiz kasa (dosya yok ya da seviye 0): alansız sürüme de dönülür (bugünkü her Türkiye kasası)
+    for (const profil of [undefined, 0]) {
+      const tr = await setup(profil !== undefined ? { profil } : {});
+      tr.updater.start();
+      tr.sabitle();
+      await tr.updater.requestNow({ donus: { build: HEDEF, surum: '0.4.1' } });
+      expect(tr.kurulu()).toBe(HEDEF);
+    }
+  });
+
+  it('indirme sürerken (gün kapalı) gelen şube profili ya da menü kipi uygulanırsa kurmadan hemen önce yeniden bakılır: dönülmez', async () => {
+    const p = await setup({ zipIndirilince: (home) => writeFileSync(join(home, 'guncelleme/profil.json'), JSON.stringify({ seviye: 1 })) });
+    p.updater.start();
+    p.sabitle();
+    await p.updater.requestNow({ donus: { build: HEDEF, surum: '0.4.1' } });
+    expect(p.requests.some((u) => u.endsWith('.zip'))).toBe(true);
+    expect(p.kurulu()).toBe(KURULU);
+    expect(p.events).toEqual([]);
+    expect(p.exits).toEqual([]);
+    expect(p.sabitVar()).toBe(false);
+    expect(existsSync(join(p.installDir, 'app.yeni'))).toBe(false);
+    expect(p.status()).toMatchObject({ durum: 'guncel', mesaj: expect.stringMatching(/şube profilini \(ülke, para birimi, vergi\) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez/), donus: { durum: 'reddedildi' } });
+    const k = await setup({ hedefKipleri: null, zipIndirilince: (home) => writeFileSync(join(home, 'guncelleme/menu-kipi.json'), JSON.stringify({ kip: 'panel', bekleyen: null, seviye: 1 })) });
+    k.updater.start();
+    k.sabitle();
+    await k.updater.requestNow({ donus: { build: HEDEF, surum: '0.4.1' } });
+    expect(k.kurulu()).toBe(KURULU);
+    expect(k.events).toEqual([]);
+    expect(k.sabitVar()).toBe(false);
+    expect(k.status().mesaj).toMatch(/Asil yönetim panelinden alınmasını bilmiyor/);
   });
 
   it('liste okunamazsa ya da hedef listede yoksa ya da kurulu sürümden eski değilse dönülmez', async () => {

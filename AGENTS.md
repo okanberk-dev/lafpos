@@ -85,6 +85,10 @@ Bu repoda çalışan her ajan ve geliştirici için.
   `MENU_KIP_SEVIYESI`'yi ve guncelle.mjs'deki kopyasını bir artırır; yeni kip `UYGULANAN_KIPLER`'e ve guncelle.mjs
   `MENU_KIPLERI`'ne birlikte eklenir. Menüsü panelden gelen kasa seviyesi kendisininkinden düşük derlemeye inmez; o PR geri
   alınırsa seviye de düşer (docs/03-ENTEGRASYON.md §4f "Menü kipini bilmeyen sürüme inilmez").
+- **Profil seviyesi:** para, vergi, vergi bildirimi ve stok davranışını şube profiline bağlayan PR `shared/profil.ts`
+  `PROFIL_SEVIYESI`'yi ve guncelle.mjs'deki kopyasını bir artırır. Profili varsayılan olmayan kasa seviyesi kendisininkinden
+  düşük derlemeye inmez, dönmez, Merkez'den almaz; profili varsayılan olan kasada denetim hiçbir şeyi engellemez. O PR geri
+  alınırsa seviye de düşer (docs/03-ENTEGRASYON.md §4f "Şube profilini bilmeyen sürüme inilmez").
 - CI'ın "sürüm uyarısı" işi (zorunlu değil, iş düşmez): `src/`, `server/`, `shared/` ya da `api/` değişip sürüm ana daldakinden
   büyük değilse, ya da `CHANGELOG.md` değişmediyse PR'a uyarı yazar. Yalnız belge, test ya da betik değişen PR sürümü artırmaz.
 

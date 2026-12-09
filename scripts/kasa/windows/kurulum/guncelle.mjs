@@ -15,6 +15,9 @@
 // Menünün kaynağı (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa (veri klasöründe guncelleme\menu-kipi.json,
 // sunucu yazar) o kipi bilmeyen sürüm kurulmaz; kanaldaki derlemenin bildiği kipler surum.json'da `menuKipleri`, kip
 // yetenek seviyesi `menuKipSeviyesi` (kayıttakinden düşükse de kurulmaz).
+// Şube profili (KP-4, profil seviyesi): profili varsayılan olmayan kasa (veri klasöründe guncelleme\profil.json, sunucu
+// yazar) profil seviyesi kayıttakinden düşük sürümü kurmaz ve ona dönmez; derlemenin seviyesi surum.json'da
+// `profilSeviyesi` (alan yoksa 0). Dosya yoksa (profil varsayılan) hiçbir şey engellenmez.
 // Önceki sürüme bilinçli dönüş (GERİ1): sunucu istek.json'a `donus` yazar (patron ya da yönetici kasada, sahip Uzaktan'dan;
 // denetimleri sunucu yapar: shared/surum-donusu.ts). Güncelleyici kanalın surumler.json'undan o derlemeyi bulur, gün kapalı
 // ve menü kipi uyumluyken indirip olağan kurulum yolundan (yedek, klasör değişimi, deneme) kurar: "daha eski" denetimi
@@ -165,6 +168,50 @@ export function readMenuKipi(home) {
 /** Kasanın kaydına (`gereken`: readMenuKipi) göre hedef manifestin bilmediği kipler (boşsa kurulabilir) */
 export const kipEngeliOf = (gereken, manifest) => bilinmeyenKipler(gereken?.kipler, manifest?.menuKipleri, gereken?.seviye, manifest?.menuKipSeviyesi);
 
+// ─── Şube profili ve sürüm uyumu (KP-4, profil seviyesi) ─────────────────────
+// shared/profil.ts'nin profil seviyesi kurallarının bağımlılıksız kopyası; tests/profil-seviyesi.test.ts ikisinin aynı
+// karar verdiğini ve PROFIL_SEVIYESI'nin oradakiyle aynı olduğunu denetler.
+
+/**
+ * Bu derlemenin profil yetenek seviyesi (shared/profil.ts PROFIL_SEVIYESI): para, vergi, vergi bildirimi ya da stok
+ * davranışını profile bağlayan her PR ikisini birlikte artırır, geri alınınca ikisi birlikte düşer. Manifeste
+ * `profilSeviyesi`, kurulum dosyasına -DPROFIL_SEVIYESI olarak yazılır; profili olan kasaya seviyesi kayıttakinden düşük
+ * derleme kurulmaz
+ */
+export const PROFIL_SEVIYESI = 1;
+
+/** Profil seviyesi (manifestin `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
+export function profilSeviyesi(v) {
+  return Number.isInteger(v) && v > 0 && v <= 1_000_000 ? v : 0;
+}
+
+/** Hedefin seviyesi (alan yoksa 0) kasanın gerektirdiğinden düşükse profili uygulayamaz; gereken 0 iken hiçbir zaman */
+export function profilEngeli(gereken, hedef) {
+  return profilSeviyesi(hedef) < profilSeviyesi(gereken);
+}
+
+/** Profil yüzünden reddedilen inmenin notu (durum.json; kasada ve Merkez'de görünür) */
+export function profilEngeliNotu(surum) {
+  return `Yeni sürüm ${surum} kurulmadı: şube profilini (ülke, para birimi, vergi) bilmiyor, tutarlar ve vergi yanlış görünmesin diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`;
+}
+
+/**
+ * Veri klasöründeki guncelleme\profil.json (sunucu yazar: server/lib/surum.ts writeProfilSeviyesi) → kasanın gerektirdiği
+ * profil seviyesi. Dosya yoksa ya da okunamazsa 0: profil varsayılan (bugünkü davranış; bu işten önceki sunucu dosyayı
+ * yazmaz), hiçbir şey engellenmez
+ */
+export function readProfil(home) {
+  try {
+    const p = JSON.parse(readFileSync(join(home, 'guncelleme', 'profil.json'), 'utf8'));
+    return p && typeof p === 'object' ? profilSeviyesi(p.seviye) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Kasanın kaydına (`gerekenProfil`: readProfil) göre hedef manifest profili uygulayamıyor mu */
+export const profilEngeliOf = (gerekenProfil, manifest) => profilEngeli(gerekenProfil ?? 0, manifest?.profilSeviyesi);
+
 // ─── Sürüm sabitleme ve sürüm listesi (GERİ1) ────────────────────────────────
 
 /** Veri klasöründe guncelleme\sabit.json: sabitlenen derleme (sunucu yazar ve kaldırır; başarısız dönüşte güncelleyici kaldırır) */
@@ -281,6 +328,8 @@ export function parseManifest(json, manifestUrl) {
     menuKipleri: kipListesi(m.menuKipleri),
     // Kip yetenek seviyesi; alan yoksa 0 (kip `site` değilken seviyesi kayıttakinden düşük derleme kurulmaz)
     menuKipSeviyesi: kipSeviyesi(m.menuKipSeviyesi),
+    // Profil yetenek seviyesi; alan yoksa 0 (profili varsayılan olmayan kasaya seviyesi kayıttakinden düşük derleme kurulmaz)
+    profilSeviyesi: profilSeviyesi(m.profilSeviyesi),
     app: { file: app.file, url: url.href, sha256: app.sha256, size: app.size },
     node: { version: node.version, abi: String(node.abi), sha256: node.sha256, url: nodeZipUrl(node.version) },
     sqlite: { version: sqlite.version, sha256: sqlite.sha256, url: sqliteTarUrl(sqlite.version, node.abi) },
@@ -318,12 +367,13 @@ export function readInstalled(appDir) {
 /**
  * Ne kurulacak (saf): manifestteki derleme kurulandan yeni değilse ya da daha önce denenip geri dönüldüyse hiçbir şey.
  * Kasanın menü kipini (`gereken`: readMenuKipi; {kipler, seviye}) bilmeyen ya da seviyesi kasadakinden düşük derleme de
- * kurulmaz (MO-51a; kip `site` iken gereken kip yok).
+ * kurulmaz (MO-51a; kip `site` iken gereken kip yok). Şube profilini uygulayamayan da (`profil`: readProfil, kasanın
+ * gerektirdiği profil seviyesi; profil varsayılanken 0, hiçbir şey engellenmez).
  * Node, çalışan Node'dan farklıysa değişir; better-sqlite3 sürümü ya da Node ABI'si değişince yerel modül de
  */
-export function planUpdate({ installed, nodeVersion, manifest, failed = [], cap = Infinity, gereken = null }) {
+export function planUpdate({ installed, nodeVersion, manifest, failed = [], cap = Infinity, gereken = null, profil = 0 }) {
   if (!manifest || manifest.build <= installed.build || failed.includes(manifest.build) || manifest.build > cap) return null;
-  if (kipEngeliOf(gereken, manifest).length) return null;
+  if (kipEngeliOf(gereken, manifest).length || profilEngeliOf(profil, manifest)) return null;
   return {
     build: manifest.build,
     version: manifest.version,
@@ -406,6 +456,7 @@ const label = (x) => (x ? `${x.surum} (${x.build})` : '');
  * kontrol-hata {mesaj, now} · indiriliyor {yeni} · hazir {yeni} · gun-acik · kuruluyor {yeni, now} ·
  * kuruldu {kurulu, now} · geri-dondu {yeni, neden, now} · hata {mesaj, now} · mod {mode} · istek {simdi, now} ·
  * kip-engeli {yeni, kipler} (indirilen sürüm kasanın menü kipini bilmiyor; kontrol'de de `kipEngeli`) ·
+ * profil-engeli {yeni} (indirilen sürüm kasanın şube profilini uygulayamıyor; kontrol'de de `profilEngeli`) ·
  * kurulum {uyari} (kök dosyalar ya da kısayollar yenilenemedi: kurulum-yenile.mjs; null: sorun yok) ·
  * donus {hedef, now} (önceki sürüme dönüş başladı) · donus-red {mesaj, now, hedef?, mesgul?} (dönülmedi; kurulu sürüm
  * çalışıyor; `mesgul`: dönüş hiç başlamadı, iz `hedef`le yazılır). `kuruldu` ve
@@ -452,6 +503,10 @@ export function nextStatus(prev, ev) {
       if (ev.manifest && Array.isArray(ev.kipEngeli) && ev.kipEngeli.length) {
         return { ...base, durum: 'guncel', yeni: null, mesaj: kipEngeliNotu(label({ surum: ev.manifest.version, build: ev.manifest.build }), ev.kipEngeli) };
       }
+      // Kanaldaki yeni sürüm kasanın şube profilini uygulayamıyor (KP-4): kurulmaz
+      if (ev.manifest && ev.profilEngeli === true) {
+        return { ...base, durum: 'guncel', yeni: null, mesaj: profilEngeliNotu(label({ surum: ev.manifest.version, build: ev.manifest.build })) };
+      }
       // Kanalda yeni sürüm var ama Merkez bu dükkâna henüz göndermedi
       if (ev.held && ev.manifest && ev.kanalIlerledi) {
         return { ...base, durum: 'guncel', yeni: null, mesaj: `Gönderilen derleme (${ev.gonderilen}) kanalda yok, kanal ${label({ surum: ev.manifest.version, build: ev.manifest.build })} sürümüne ilerledi; Merkez'den yeniden gönderin` };
@@ -465,6 +520,9 @@ export function nextStatus(prev, ev) {
     case 'kip-engeli':
       // İndirilmiş sürüm kurulacakken kasanın menü kipi değişti (gün içinde panel geçiş dönemini açtı): kurulmaz
       return { ...p, durum: 'guncel', yeni: null, mesaj: kipEngeliNotu(label(ev.yeni), ev.kipler ?? []) };
+    case 'profil-engeli':
+      // İndirilmiş sürüm kurulacakken kasanın şube profili değişti (gün içinde gelen profil gün kapanınca uygulandı): kurulmaz
+      return { ...p, durum: 'guncel', yeni: null, mesaj: profilEngeliNotu(label(ev.yeni)) };
     case 'kontrol-hata':
       return { ...p, sonKontrol: iso(ev.now), sonHata: { mesaj: String(ev.mesaj ?? '').slice(0, 300), at: iso(ev.now) } };
     case 'indiriliyor':
@@ -831,15 +889,18 @@ export function createUpdater(deps) {
       const cap = sabit ? Math.min(m0.cap, sabit.build) : m0.cap;
       // Menünün kaynağı (MO-51a): kasanın kipini bilmeyen derleme kurulmaz; elle istek ("Şimdi güncelle") de aşamaz
       const gereken = readMenuKipi(deps.home);
-      const fresh = planUpdate({ installed: inst, nodeVersion, manifest, failed: status?.basarisiz ?? [], cap, gereken });
+      // Şube profili (KP-4): profili uygulayamayan derleme de kurulmaz; elle istek de aşamaz
+      const profil = readProfil(deps.home);
+      const fresh = planUpdate({ installed: inst, nodeVersion, manifest, failed: status?.basarisiz ?? [], cap, gereken, profil });
       // Gönderilen derlemenin yükü hazır ama kanal ilerledi: gönderilen kurulur (yeniden indirilmez, silinmez)
       const sent = merkez?.acik && Number.isInteger(merkez.hedef) && merkez.hedef > (inst.build ?? 0) ? merkez.hedef : null;
-      const readyOk = ready && !kipEngeliOf(gereken, ready.manifest).length;
+      const readyOk = ready && !kipEngeliOf(gereken, ready.manifest).length && !profilEngeliOf(profil, ready.manifest);
       const plan = fresh ?? (!manual && !sabit && sent != null && readyOk && ready.plan.build === sent ? ready.plan : null);
       const kipEngeli = !plan && newer ? kipEngeliOf(gereken, manifest) : [];
+      const profilUyumsuz = !plan && newer && profilEngeliOf(profil, manifest);
       const held = !sabit && !plan && manifest.build > (inst.build ?? 0) && manifest.build > cap && !(status?.basarisiz ?? []).includes(manifest.build);
       const kanalIlerledi = held && sent != null && manifest.build > sent;
-      set({ type: 'kontrol', plan, manifest: sabitYok ? son : manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli, sabit, sabitYok });
+      set({ type: 'kontrol', plan, manifest: sabitYok ? son : manifest, now: now(), merkez, held, kanalIlerledi, gonderilen: sent, kipEngeli, profilEngeli: profilUyumsuz, sabit, sabitYok });
       if (!plan) {
         ready = null;
         manual = null;
@@ -879,6 +940,15 @@ export function createUpdater(deps) {
       manual = null;
       cleanDownloads(null);
       set({ type: 'kip-engeli', yeni, kipler: kipEngeli });
+      return;
+    }
+    // Şube profili de (KP-4): indirildikten sonra gelen profil gün kapanınca uygulanmış olabilir
+    if (profilEngeliOf(readProfil(deps.home), ready.manifest)) {
+      const yeni = ready.yeni;
+      ready = null;
+      manual = null;
+      cleanDownloads(null);
+      set({ type: 'profil-engeli', yeni });
       return;
     }
     // İndirildikten sonra sürüm sabitlendi (GERİ1): sabitlenen derlemeden yenisi kurulmaz
@@ -1030,6 +1100,16 @@ export function createUpdater(deps) {
     }
   };
 
+  /**
+   * Bilinçli dönüşün hedefi kasanın menü kipini (MO-51a) ya da şube profilini (KP-4) bilmiyor mu: nedeni ya da null.
+   * İndirmeden önce ve kurmadan hemen önce bakılır (indirme sürerken gün kapalıyken gelen kip ya da profil uygulanmış olabilir)
+   */
+  function donusEngeli(m) {
+    if (kipEngeliOf(readMenuKipi(deps.home), m).length) return `${label({ surum: m.version, build: m.build })} menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez`;
+    if (profilEngeliOf(readProfil(deps.home), m)) return `${label({ surum: m.version, build: m.build })} şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez`;
+    return null;
+  }
+
   /** Dönüş kurulmadan bitti: sabitleme kaldırılır (kasa kurulu sürümde, olağan güncellemeye döner), neden durumda */
   function donusBitti(job, mesaj) {
     clearSabit(deps.home, job.plan.build);
@@ -1060,6 +1140,17 @@ export function createUpdater(deps) {
       }
       set({ type: 'gun-acik' });
       schedule('install', DAY_POLL_MS, tryInstall);
+      return;
+    }
+    // Dönüşün indirmesi ve hazırlığı sürerken gün kapalıyken gelen menü kipi ya da şube profili uygulanmış olabilir: kurmadan
+    // hemen önce yeniden bakılır (olağan kurulumda tryInstall bakar)
+    const donusEngel = job.donus ? donusEngeli(job.manifest) : null;
+    if (donusEngel) {
+      rmDirSafe(appNew);
+      rmDirSafe(nodeNew);
+      ready = null;
+      manual = null;
+      donusBitti(job, donusEngel);
       return;
     }
     set({ type: 'kuruluyor', yeni, now: now() });
@@ -1156,8 +1247,8 @@ export function createUpdater(deps) {
 
   /**
    * Önceki sürüme bilinçli dönüş (GERİ1). Denetimleri sunucu yaptı (gün, veritabanı, menü kipi, sabitleme, yedek); burada
-   * kurmadan hemen önce yeniden bakılanlar: hedef kurulu derlemeden eski ve kanalın listesinde, menü kipi uyumlu (MO-51a),
-   * gün kapalı ve banka gün sonu sürmüyor. Kurulum olağan yoldan (yedek, klasör değişimi, deneme). Kurulmazsa sabitleme
+   * kurmadan hemen önce yeniden bakılanlar: hedef kurulu derlemeden eski ve kanalın listesinde, menü kipi (MO-51a) ve şube
+   * profiliyle (KP-4) uyumlu (bu ikisi indirmeden sonra install'da yeniden), gün kapalı ve banka gün sonu sürmüyor. Kurulum olağan yoldan (yedek, klasör değişimi, deneme). Kurulmazsa sabitleme
    * kaldırılır (kasa kurulu sürümde kalır, olağan güncellemeye döner) ve neden durumda yazılır
    */
   async function rollback(req) {
@@ -1181,9 +1272,9 @@ export function createUpdater(deps) {
       const list = await fetchSurumler();
       const m = list.get(build);
       if (!m) throw new Error('Bu sürüm güncelleme kanalının listesinde artık yok (son 10 sürüm tutulur)');
-      // Menünün kaynağı (MO-51a): bilinçli dönüş de kasanın menü kipini bilmeyen sürüme inmez
-      const kipler = kipEngeliOf(readMenuKipi(deps.home), m);
-      if (kipler.length) throw new Error(`${label({ surum: m.version, build: m.build })} menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez`);
+      // Menünün kaynağı (MO-51a) ve şube profili (KP-4): bilinçli dönüş de bunları bilmeyen sürüme inmez
+      const engel = donusEngeli(m);
+      if (engel) throw new Error(engel);
       const asked = await askServer();
       if (asked?.dayOpen !== false) throw new Error(asked?.dayOpen === true ? 'Gün açık: önceki sürüme dönüş gün sonundan sonra yapılır' : 'Kasanın sunucusuna gün sorulamadı');
       if (asked?.eod === true) throw new Error('Cihazda banka gün sonu sürüyor; birkaç dakika sonra yeniden deneyin');

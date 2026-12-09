@@ -140,3 +140,47 @@ export const KILITLI_ALANLAR = ['ulke', 'paraBirimi', 'isTuru'] as const;
 export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILITLI_ALANLAR)[number][] {
   return KILITLI_ALANLAR.filter((k) => eski[k] !== yeni[k]);
 }
+
+// ─── Profil seviyesi (KP-4; docs/03-ENTEGRASYON.md §4f "Şube profilini bilmeyen sürüme inilmez") ─
+
+/**
+ * Bu derlemenin profil yetenek seviyesi: "Menü kipini bilmeyen sürüme inilmez"in (shared/panel-menu.ts MENU_KIP_SEVIYESI)
+ * eşi. Para, vergi, vergi bildirimi ya da stok davranışını profile bağlayan her PR bunu **bir artırır**; böyle bir PR geri
+ * alınınca (revert) seviye de kendiliğinden düşer. 1: profil okunur ve saklanır (KP-4).
+ *
+ * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
+ * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
+ * 0). Seviyesi kasanınkinden düşük derleme o kasaya kurulmaz, dönülmez, Merkez'den gönderilmez. Profili varsayılan olan
+ * (ya da hiç profil almamış) kasada gereken seviye 0'dır: bu denetim hiçbir şeyi engellemez (bugünkü her Türkiye kasası).
+ * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
+ * eşitliğini denetler)
+ */
+export const PROFIL_SEVIYESI = 1;
+
+/** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
+export function profilSeviyesi(v: unknown): number {
+  return Number.isInteger(v) && (v as number) > 0 && (v as number) <= 1_000_000 ? (v as number) : 0;
+}
+
+/**
+ * Kasanın gerektirdiği profil seviyesi: uygulanan ya da gün kapanınca uygulanacak profil varsayılan değilse bu derlemenin
+ * seviyesi, yoksa 0 (hiçbir şey engellenmez). `null`: profil yok (varsayılan)
+ */
+export function gerekenProfilSeviyesi(uygulanan: SubeProfili | null | undefined, bekleyen?: SubeProfili | null): number {
+  return [uygulanan, bekleyen].some((p) => p && !varsayilanProfilMi(p)) ? PROFIL_SEVIYESI : 0;
+}
+
+/**
+ * Hedef derleme kasanın profilini uygulayamaz mı: seviyesi (`hedef`; alan yoksa 0) kasanın gerektirdiğinden (`gereken`)
+ * düşükse. Gereken 0 iken (profilsiz kasa) hiçbir zaman
+ */
+export function profilEngeli(gereken: unknown, hedef: unknown): boolean {
+  return profilSeviyesi(hedef) < profilSeviyesi(gereken);
+}
+
+/** Profil yüzünden reddedilen inmenin notu (`kasa`: güncelleme durumu; `merkez`: Merkez'de dükkânın satırı) */
+export function profilEngeliNotu(surum: string, yer: 'kasa' | 'merkez' = 'kasa'): string {
+  return yer === 'merkez'
+    ? `Son sürüm ${surum} bu dükkânın şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye o sürüm gönderilmez. Daha yeni bir sürüm çıkınca gönderilebilir`
+    : `Yeni sürüm ${surum} kurulmadı: şube profilini (ülke, para birimi, vergi) bilmiyor, tutarlar ve vergi yanlış görünmesin diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur`;
+}
