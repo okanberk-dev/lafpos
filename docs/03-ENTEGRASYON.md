@@ -2256,7 +2256,9 @@ If-None-Match: "41.1796436000"
   `server/sync/cloud.ts` (itme). Tetiklerin kuralları:
   - **İşaret başına bir kez, koşullu:** A'nın ilk görülen değeri yalnız kaydedilir (kasa yeniden başlayınca zaten bir kez
     çeker); aynı değer ikinci kez çekmez. B'nin değeri panelin işaretidir: kasanın uyguladığına eşitse ya da daha önce
-    görüldüyse çekmez. Çekim `If-None-Match` ile: değişiklik yoksa 304, hiçbir şey yazılmaz.
+    görüldüyse çekmez. Çekim `If-None-Match` ile: değişiklik yoksa 304, hiçbir şey yazılmaz. Tek istisna: şube profilinin
+    oranları uygulanan işaretin listesini değerlendirdiğinden beri değiştiyse sıradaki olağan çekim koşulsuzdur (aşağıda
+    "KDV oranları"; yeni tetik yok).
   - **Tek çekim:** aynı değişikliği A ve B birlikte getirirse tek çekim: tur tek uçuştur, istekler arası 60 sn; önce A
     çekerse B'nin aynı işareti uygulanmış sayılır (A'nın çekimi sürerken gelse de bekleyen tetiği düşer); önce B çekerse
     A'nın en çok 25 sn sonra görülen değişikliği aynı yazımdan sayılır (o kısa arada panelde ikinci bir yazım olduysa onu B
