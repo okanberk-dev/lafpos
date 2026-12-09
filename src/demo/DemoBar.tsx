@@ -4,14 +4,14 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { PLATFORM_LABEL, type PlatformId } from '@shared/platforms';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
-import type { BootstrapDTO } from '@shared/types';
 import { AcilisEkrani } from '@/components/Acilis';
 import { Button, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Select } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
-import { errorMessage, get } from '@/lib/api';
+import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { fetchBoot } from '@/lib/boot';
 import { appUrl, asDemoPatron, enterAs, useDemo } from '@/lib/demo';
 import { toast } from '@/lib/toast';
 
@@ -36,7 +36,7 @@ function DemoBar() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   // Servis modu ve deneme siparişi oturum açıkken (rol seçimi ekranında şerit yalnız rolü gösterir)
-  const boot = useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), enabled: !!me, staleTime: 5 * 60_000 });
+  const boot = useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, enabled: !!me, staleTime: 5 * 60_000 });
   const mode = serviceModeOf(boot.data?.settings);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);

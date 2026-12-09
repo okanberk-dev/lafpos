@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db, schema, type Tx, tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, can, needDirect, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { body, isoDateTime, kurus, query } from '../lib/http';
+import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { addDays, isCalendarDate } from '@shared/time';
 import { productReport, reportToday } from '../services/reports';
@@ -201,6 +201,7 @@ posRoutes.post('/orders/:id/items', async (c) => {
       ...approver,
     }),
   );
+  tamBirim('Elle girilen fiyat', ...input.items.map((i) => i.priceOverride));
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => {
     if (input.clientBatchId && !firstSend(t, c.req.param('id'), input.clientBatchId)) return;
@@ -265,6 +266,7 @@ const discountShape = { type: z.enum(['percent', 'amount']), value: z.number().m
 
 posRoutes.post('/orders/:id/items/:itemId/discount', async (c) => {
   const input = await body(c, z.object(discountShape));
+  if (input.type === 'amount') tamBirim('İndirim tutarı', input.value);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => orders.setItemDiscount(t, actor, fx, c.req.param('id'), { itemId: c.req.param('itemId'), type: input.type, value: input.value, reason: input.reason }));
   return c.json(dto(c, c.req.param('id')));
@@ -272,6 +274,7 @@ posRoutes.post('/orders/:id/items/:itemId/discount', async (c) => {
 
 posRoutes.post('/orders/:id/discount', async (c) => {
   const input = await body(c, z.object({ ...discountShape, remove: z.boolean().optional() }));
+  if (input.type === 'amount' && !input.remove) tamBirim('İndirim tutarı', input.value);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => orders.setOrderDiscount(t, actor, fx, c.req.param('id'), input.remove ? null : { type: input.type, value: input.value, reason: input.reason }));
   return c.json(dto(c, c.req.param('id')));
@@ -331,6 +334,7 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       ...approver,
     }),
   );
+  tamBirim('Ödeme tutarı', input.amount, input.tip, input.given);
   const actor = actorFrom(c, input.approverPin);
   const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), input));
   // Kaydedilen tutar ve pay da döner: kör kasada kapanan adisyonun ödeme dökümü gizlidir, ekran bunu gösterir. Bu

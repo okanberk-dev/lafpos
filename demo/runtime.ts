@@ -123,6 +123,8 @@ async function startServer() {
   upgradeRoleSets();
   upgradeStoredSettings();
   (await import('../server/sync/option-profile')).upgradeOptionProfiles();
+  // Para biçimi şube profilinden (server/index.ts gibi; demonun profili yoktur, Türk lirası)
+  (await import('../server/lib/para')).paraProfiliniKur();
   const app = createApp();
   if (fresh) {
     await seedDemoDay((req) => app.fetch(req));

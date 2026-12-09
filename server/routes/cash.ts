@@ -7,7 +7,7 @@ import { CASH_MOVE_PAYMENTS, type ShiftCountDTO } from '@shared/types';
 import { db, schema } from '../db/client';
 import type { BulkCloseResultDTO } from '@shared/types';
 import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, seesCashNumbers } from '../lib/auth';
-import { bad, body, HttpError, kurus, query } from '../lib/http';
+import { bad, body, HttpError, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
 import {
   addCashMovement,
@@ -158,6 +158,7 @@ cashRoutes.post('/shift-counts', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
+  tamBirim('Sayılan nakit', input.countedCash);
   const actor = actorFrom(c, input.approverPin);
   const row = write((t, fx) => recordShiftCount(t, actor, fx, input));
   return c.json(shiftCountsFor(c.get('user'), row.dayId).find((s) => s.id === row.id));
@@ -180,6 +181,7 @@ cashRoutes.get('/shift-counts', (c) => {
 cashRoutes.post('/day/open', async (c) => {
   // `reason`: açılış beklenenden en az ₺1,00 farklıysa zorunlu (docs/03-ENTEGRASYON.md §4.6)
   const input = await body(c, z.object({ openingCash: kurus, reason: z.string().max(200).nullish() }));
+  tamBirim('Açılış nakiti', input.openingCash);
   const actor = actorFrom(c);
   let day;
   try {
@@ -205,6 +207,7 @@ cashRoutes.post('/day/opening', async (c) => {
     c,
     z.object({ dayId: z.string().min(1).max(40), from: kurus, openingCash: kurus, reason: z.string().max(200).nullish(), approverPin: z.string().nullish() }),
   );
+  tamBirim('Açılış nakiti', input.openingCash);
   const actor = actorFrom(c, input.approverPin);
   let day;
   try {
@@ -244,6 +247,7 @@ cashRoutes.post('/day/close', async (c) => {
     }),
   );
   const { handover, askReason, approverPin, ...closeInput } = input;
+  tamBirim('Sayılan tutar', input.countedCash, handover?.amount, ...Object.values(input.cashCounts ?? {}));
   const actor = actorFrom(c, approverPin);
   // Uzaktan gün sonu (kontrol komutu `gun.sonu`): kasada kişi yok, kapanış sistem kapanışı gibi (closedBy boş: personel
   // tablosuna bağlı). Denetim kaydı isteyenin adıyla, `uzaktan` kimliğiyle: otomatik gün sonuyla karışmasın (inceleme,
@@ -422,6 +426,7 @@ cashRoutes.post('/days/:id/count', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
+  tamBirim('Sayılan tutar', input.countedCash, ...Object.values(input.methodCounts ?? {}));
   const actor = actorFrom(c, input.approverPin);
   const day = write((t, fx) => recordCount(t, actor, fx, c.req.param('id'), input));
   if (enqueueDay(day.id)) void flushOutbox();
@@ -446,6 +451,7 @@ cashRoutes.post('/movements', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
+  tamBirim('Kasa hareketi tutarı', input.amount);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => addCashMovement(t, actor, fx, input, expenseCategories()));
   return c.json({ ok: true });
@@ -476,6 +482,7 @@ cashRoutes.post('/collect', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
+  tamBirim('Tahsilat tutarı', input.amount);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => collectCustomerPayment(t, actor, fx, input));
   return c.json({ ok: true });
