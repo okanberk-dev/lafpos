@@ -1,4 +1,4 @@
-import { paraOndalikAyraci, tl, tlParcala, tlShort } from '@shared/money';
+import { paraOndalikAyraci, paraSimgesi, tl, tlParcala, tlShort } from '@shared/money';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { KPill } from '@/components/ui/misc';
@@ -19,13 +19,20 @@ export function PctPill({ value }: { value: number | null | undefined }) {
   return <KPill dir={value > 0 ? 'up' : value < 0 ? 'down' : 'flat'}>%{Math.abs(value).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}</KPill>;
 }
 
-/** Küçük karo: rakam solda, hap sağ üstte, etiket altta */
-export function KpiTile({ value, label, pill, className }: { value: ReactNode; label: ReactNode; pill?: ReactNode; className?: string }) {
+/**
+ * Küçük karo: rakam solda, hap sağ üstte, etiket altta. `fit`: tutarın yazısı; para birimi kodla yazılıyorsa ("KES
+ * 1,240,660", Türk lirasının "₺"sinden üç harf uzun) rakam karoya sığacak kadar küçülür (kabın enine göre); tek harfli
+ * simgede bugünkü gibi
+ */
+export function KpiTile({ value, label, pill, className, fit }: { value: ReactNode; label: ReactNode; pill?: ReactNode; className?: string; fit?: string }) {
+  const kod = fit != null && paraSimgesi().length > 1;
   return (
     <div className={cn('k-tile min-w-0 rounded-[var(--k-r-tile)] px-4 py-4 sm:px-5', className)}>
       {/* Rakam asla kısalmaz ("₺26…" olmaz): hap yanına sığmazsa rakamın altına iner */}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="tabular whitespace-nowrap font-headline text-[26px] font-medium leading-8 tracking-[-0.035em] text-ink">{value}</span>
+      <div className={kod ? 'flex min-h-8 flex-wrap items-center justify-between gap-x-2 gap-y-1 [container-type:inline-size]' : 'flex min-h-8 flex-wrap items-center justify-between gap-x-2 gap-y-1'}>
+        <span className="tabular whitespace-nowrap font-headline text-[26px] font-medium leading-8 tracking-[-0.035em] text-ink" style={kod ? { fontSize: `min(26px, calc(100cqi / ${(0.6 * fit.length).toFixed(2)}))` } : undefined}>
+          {value}
+        </span>
         {pill}
       </div>
       <p className="mt-1 truncate text-[13px] leading-5 text-muted">{label}</p>

@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BellRing, Bike, CalendarClock, Check, ChefHat, Clock3, Globe, LayoutGrid, List, Lock, Mic2, Plus, Receipt, ShoppingBag, Store, Users } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { tlShort } from '@shared/money';
+import { paraSimgesi, tlShort } from '@shared/money';
 import { bookingHours, bookingPayment } from '@shared/karaoke';
 import { TABLE_CALL_OPEN_MS, type TableCallDTO, tableCallReasonText } from '@shared/site-alerts';
 import { fmtAgo, fmtElapsed } from '@shared/time';
@@ -545,7 +545,7 @@ function TableTile({
           ) : empty ? (
             <div className={cn('text-[13px] font-medium leading-tight', soft)}>Boş adisyon</div>
           ) : (
-            <div className="tabular font-headline text-[20px] font-bold leading-none tracking-[-0.045em] @min-[6rem]:text-[26px] tile-short:text-[20px]!">{tlShort(total)}</div>
+            <TableAmount text={tlShort(total)} />
           )}
           {partial ? (
             // Kısmen ödendi: renk tek başına taşımaz, kalan tutar yazılır (süre satırının yerinde); altta ödenen pay çubuğu
@@ -665,5 +665,21 @@ function TakeawayModal({
         </Field>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Masa kartının tutarı. Para birimi kodla yazılıyorsa ("KES 1,234,560", Türk lirasının "₺"sinden üç harf uzun) yazı kartın
+ * enine sığacak kadar küçülür (kap sorgusu birimi, kartın iç boşluğu düşülür); tek harfli simgede bugünkü boylar
+ */
+function TableAmount({ text }: { text: string }) {
+  if (paraSimgesi().length <= 1) return <div className="tabular font-headline text-[20px] font-bold leading-none tracking-[-0.045em] @min-[6rem]:text-[26px] tile-short:text-[20px]!">{text}</div>;
+  return (
+    <div
+      className="tabular whitespace-nowrap font-headline text-[length:min(20px,var(--tutar-sigar))] font-bold leading-none tracking-[-0.045em] @min-[6rem]:text-[length:min(26px,var(--tutar-sigar))] tile-short:text-[length:min(20px,var(--tutar-sigar))]!"
+      style={{ '--tutar-sigar': `calc((100cqi - 1.5rem) / ${(0.6 * text.length).toFixed(2)})` } as CSSProperties}
+    >
+      {text}
+    </div>
   );
 }

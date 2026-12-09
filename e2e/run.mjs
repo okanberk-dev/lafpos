@@ -19,7 +19,11 @@
  *    ekranlarında ve Araçlar çekmecesinde "site", "uygulama", "web", "laffogato" sözü, Online sekmesi ve QR düğmeleri
  *    yok). Karşılaştırma: siteli kasada (LAFFOGATO_URL) Online sekmesi, masa QR'ı ve site kartları bugünkü gibi.
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * 9. Kenya şilini profilli kasa: e2e/kenya.mjs (sahte panel KES profilini verir; ana ekranlar telefon ve bilgisayarda, açık
+ *    ve koyu temada: "₺" ve "TL" yok, sayımda yalnız şilin küpürleri, uzun tutarla taşma ve 44 px). Türkiye taraması
+ *    (1) bundan etkilenmez.
+ *
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|kes  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -32,6 +36,7 @@ import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
 import { runReceipts } from './fis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
+import { runKenya } from './kenya.mjs';
 import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -903,6 +908,12 @@ try {
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Sitesiz kurulum: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 3) exitCode = 1;
+    }
+    if (!args.only || args.only === 'kes') {
+      const { failures, pages } = await runKenya(browser);
+      for (const f of failures) console.log(`  HATA   ${f}`);
+      console.log(`Kenya şilini: ${pages} ekran, ${failures.length} sorun`);
+      if (failures.length || !pages) exitCode = 1;
     }
     if (!args.only || args.only === 'uzaktan') {
       const { failures, pages } = await runRemote(browser);
