@@ -263,8 +263,10 @@ describe('ödeme penceresinin kaynağı', () => {
   it('Öde (düğme, Enter kısayolu, Başka yoldan aldım) tek yoldan geçer: önce onay, sonra cihaza gönderim ya da ödeme kaydı', () => {
     expect(src).toMatch(/onEnter: \(\) => \{\s*if \(valid && !busy && !splitBusy\) void pay\(\);/);
     expect(src).toContain('onClick={() => void pay(true)}');
-    expect(src).toContain('const ask = payConfirmFor({ method, amount, tip, withoutDevice, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send });');
-    expect(src).toContain('await confirmGate.current.run(ask, confirmKey, () => (route.send && !withoutDevice ? payOnDevice() : record()), { retry: !!deviceError && !withoutDevice });');
+    expect(src).toContain('const ask = payConfirmFor({ method, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos });');
+    // "Başka POS'tan çekildi" (tests/kart-elle.test.ts) aynı kapıdan geçer: cihazsız kayıt, onay kodu notta
+    expect(src).toContain('const go = () => (otherPos ? record({ cihazDisi: true, note: otherPosNote(otherPosCodeRef.current) }) : route.send && !withoutDevice ? payOnDevice() : record());');
+    expect(src).toContain('await confirmGate.current.run(ask, confirmKey, go, { retry: !!deviceError && !withoutDevice && !otherPos });');
     // Ödeme kaydı ve cihaza gönderim yalnız kapının içinden çağrılır; pencere eski onayı ayrıca açmaz
     expect(src.match(/\brecord\(\)/g)).toHaveLength(1);
     expect(src.match(/\bpayOnDevice\(\)/g)).toHaveLength(1);

@@ -130,6 +130,7 @@ const ACTION_LABEL: Record<string, string> = {
   'order.transfer': 'Aktarma',
   'order.waiter': 'Garson değişikliği',
   'order.zayi': 'Zayi',
+  'payment.off_device': 'Başka POS’ta kart',
   'payment.refund': 'Ödeme iptali',
   'platform.accept': 'Platform kabulü',
   'platform.auto_accept': 'Otomatik kabul',
