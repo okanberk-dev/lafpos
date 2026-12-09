@@ -479,4 +479,33 @@ describe('Kenya profili (KES, kesir 0)', () => {
     expect(toplam).toBe(body.z.zTotal * 100);
     expect(body.payments.find((p) => p.kind === 'mobil')?.amount).toBe(body.z.zTotal);
   });
+
+  it('"Geçmiş günleri gönder": gövdesi kurulamayan gün atlanır, nedeni denetim kaydında kalır; sağlam günler kuyruğa girer', async () => {
+    const { lm, db, schema, eq, outRow, audits } = await mod();
+    dayReply = ok200;
+    const bad = await closeBack(500000);
+    const good = await closeBack(500000);
+    // Kapanışta kuyruğa giren kayıtlar silinir (gönderilmemiş kapanmış günler), sonra biri bozulur (KP-5a buna izin vermez)
+    for (const d of [bad, good]) db.delete(schema.outbox).where(eq(schema.outbox.dedupeKey, `gun:${d.date}`)).run();
+    db.update(schema.businessDays).set({ expectedOpening: 500050 }).where(eq(schema.businessDays.id, bad.id)).run();
+    const failedBefore = audits('sync.lafmaliyet_failed').filter((a) => a.entityId === bad.id).length;
+    const r = await h.call<{ queued: number; days: string[]; training: number; failed?: number; failedDays?: string[] }>('patron', 'POST', '/sync/lafmaliyet/backfill', { from: bad.date, to: good.date });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ queued: 1, days: [good.date], training: 0, failed: 1, failedDays: [bad.date] });
+    // Neden denetim kaydında (işlem geri alınmadı), geçmiş gün kaydı atlananı sayar
+    const failed = audits('sync.lafmaliyet_failed').filter((a) => a.entityId === bad.id);
+    expect(failed).toHaveLength(failedBefore + 1);
+    expect(failed.at(-1)!.message).toMatch(/gövde kurulamadı \(z\.expectedOpening tutarı \(5000\.50 KES\) tam şilin değil/);
+    const backfill = audits('sync.lafmaliyet_backfill').at(-1)!;
+    expect(backfill.message).toMatch(/: 1 gün \(.+\); 1 günün gövdesi kurulamadı, gönderilmedi$/);
+    expect(backfill.data).toMatchObject({ days: [good.date], failed: [bad.date] });
+    // Sağlam gün gider; bozuk günün kaydı yok
+    await lm.flushOutbox();
+    expect(outRow(good.date).sentAt).not.toBeNull();
+    expect(db.select().from(schema.outbox).where(eq(schema.outbox.dedupeKey, `gun:${bad.date}`)).get()).toBeUndefined();
+    // Yeniden basmak alarmı ikinci kez yazmaz (bildirim işareti de kaldı); yalnız bozuk gün kaldıysa hata söylenir
+    const again = await h.call<{ queued: number; failed?: number }>('patron', 'POST', '/sync/lafmaliyet/backfill', { from: bad.date, to: good.date });
+    expect(again.json).toMatchObject({ queued: 0, failed: 1 });
+    expect(audits('sync.lafmaliyet_failed').filter((a) => a.entityId === bad.id)).toHaveLength(failedBefore + 1);
+  });
 });

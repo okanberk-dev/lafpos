@@ -808,7 +808,8 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   oranıyla cirodan yeniden hesaplar). TRY'de matrah ve vergi bugünkü gibi ayrı ayrı `toTL`. Kalemi parçalara bölen
   dağıtım (`allocate`, ek ve indirim payı) kesirle böler: parçalar da tam ana birimdir. Tam ana birim olmayan bir tutar
   (KP-5a buna izin vermez) **sessizce yuvarlanmaz**: gövde kurulmaz, neden (alan ve tutar) günlüğe, denetim kaydına
-  (`sync.lafmaliyet_failed`, alarm) ve patrona gider (§4.11); "Gönder" ve "Geçmiş günleri gönder" 422 `tam_birim` alır.
+  (`sync.lafmaliyet_failed`, alarm) ve patrona gider (§4.11); "Gönder" 422 `tam_birim` alır, "Geçmiş günleri gönder" o
+  günü atlar (yanıtta `failed`, `failedDays`; ekran sayar), aralıktaki sağlam günleri kuyruğa koyar.
 - **Mobil para:** ödeme türünün cinsi `mobil` (M-Pesa gibi; Yönetim › Ödeme türleri'nde yalnız profili varsayılan olmayan
   şubede seçilir, yalnız Diğer alanına bağlanır). Yeni Z alanı yok: ödeme satırı `zField: "other"`, `kind: "mobil"` ile
   gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. KP-12

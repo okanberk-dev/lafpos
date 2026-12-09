@@ -643,10 +643,12 @@ function LafmaliyetCard({
   const backfill = async () => {
     setSending(true);
     try {
-      const r = await post<{ queued: number; training?: number }>('/sync/lafmaliyet/backfill', { from, to });
-      // Kurulum modunda kapanan günler hiç gitmez (eğitim günü)
+      const r = await post<{ queued: number; training?: number; failed?: number }>('/sync/lafmaliyet/backfill', { from, to });
+      // Kurulum modunda kapanan günler hiç gitmez (eğitim günü); gövdesi kurulamayan günün nedeni denetim kaydında
       const training = r.training ? `; ${r.training} eğitim günü (kurulum modunda kapandı) gönderilmez` : '';
-      if (r.queued) toast.ok(`${r.queued} gün kuyruğa alındı, gönderim başladı${training}`);
+      const failed = r.failed ? `; ${r.failed} günün gövdesi kurulamadı, gönderilmedi (nedeni denetim kaydında)` : '';
+      if (r.queued) toast.ok(`${r.queued} gün kuyruğa alındı, gönderim başladı${training}${failed}`);
+      else if (r.failed) toast.err(`Gün gönderilmedi: ${r.failed} günün gövdesi kurulamadı (nedeni denetim kaydında)${training}`);
       else toast.info(`Bu aralıkta gönderilecek kapanmış gün yok${training}`);
       setRange(null);
     } catch (e) {

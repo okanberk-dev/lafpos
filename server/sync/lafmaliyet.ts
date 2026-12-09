@@ -979,7 +979,8 @@ export function enqueueDay(dayId: string, opts: { eodAtClose?: boolean; holdMs?:
     payload = buildDayPayload(dayId, { eodAtClose: opts.eodAtClose });
   } catch (e) {
     // Kesri olmayan birimde tam ana birim olmayan tutar (KP-8): gövde yuvarlanıp gönderilmez; neden günlüğe, denetim
-    // kaydına ve patrona (gün kapanışında, "Gönder"de ve geçmiş günlerde aynı). Çağıran hatayı yine alır
+    // kaydına ve patrona (gün kapanışında, "Gönder"de ve geçmiş günlerde aynı). Çağıran hatayı yine alır; bir işlemin
+    // içinden çağıran onu yakalamalı, yoksa denetim kaydı ve bildirim işareti işlemle geri alınır (`backfillDays`)
     if (e instanceof GunParaHatasi) dayPrepFailed(dayId, e);
     throw e;
   }
@@ -1745,23 +1746,37 @@ export function backfillDays(input: { from: string; to: string }, actor: { id: s
   const fx = new Effects();
   const all = closedUnexported(input.from, input.to);
   const training = all.length - all.filter(realDay).length;
+  const failed: string[] = [];
   const queued = tx((t) => {
     const days = all.filter(realDay);
     if (!days.length) return [];
-    for (const d of days) enqueueDay(d.id);
-    fx.audit(t, {
-      userId: actor.id,
-      action: 'sync.lafmaliyet_backfill',
-      message: `Asil yönetim paneline geçmiş günler kuyruğa alındı: ${days.length} gün (${input.from} ile ${input.to} arası)`,
-      data: { from: input.from, to: input.to, days: days.map((d) => d.date) },
-    });
+    const ok: string[] = [];
+    for (const d of days) {
+      // Gövdesi kurulamayan gün (kesri olmayan birimde tam ana birim olmayan tutar, KP-8) atlanır, öbürleri kuyruğa girer.
+      // Hata burada yakalanır: işlem geri alınmaz, nedenin denetim kaydı (`dayPrepFailed`) ve tek bildirim işareti kalır
+      try {
+        enqueueDay(d.id);
+        ok.push(d.date);
+      } catch (e) {
+        if (!(e instanceof GunParaHatasi)) throw e;
+        failed.push(d.date);
+      }
+    }
+    if (ok.length) {
+      fx.audit(t, {
+        userId: actor.id,
+        action: 'sync.lafmaliyet_backfill',
+        message: `Asil yönetim paneline geçmiş günler kuyruğa alındı: ${ok.length} gün (${input.from} ile ${input.to} arası)${failed.length ? `; ${failed.length} günün gövdesi kurulamadı, gönderilmedi` : ''}`,
+        data: { from: input.from, to: input.to, days: ok, ...(failed.length ? { failed } : {}) },
+      });
+    }
     fx.emit({ topic: 'sync', kind: 'lafmaliyet.backfill' });
-    return days.map((d) => d.date);
+    return ok;
   });
   fx.flush();
   if (queued.length) void flushOutbox();
-  // Aralıktaki eğitim günleri sayılır, gönderilmez (ekran söyler)
-  return { queued: queued.length, days: queued, training };
+  // Aralıktaki eğitim günleri sayılır, gönderilmez (ekran söyler); gövdesi kurulamayan günler de (nedeni denetim kaydında)
+  return { queued: queued.length, days: queued, training, ...(failed.length ? { failed: failed.length, failedDays: failed } : {}) };
 }
 
 // ─── Maliyet (lafmaliyet → AsilPOS) ──────────────────────────────────────────
