@@ -33,7 +33,7 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 05:05)
+## Durum (9 Aralık 2026, 06:10)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -44,8 +44,9 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | KP-4 ikinci parça: profil seviyesi | kasa | `profil-seviyesi` (#311'in üstüne) | okanberk-dev/lafpos#313 | İnceleme temiz, iki küçük düzeltme; windows işi kurulum betiklerini deneyecek |
 | KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | okanberk-dev/lafmaliyet#437 | İki inceleme ve iki doğrulama turu temiz; denetim yeşil; göç `lm_yedek_prova`'da denenmedi |
 | KP-10 Şube tipine göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | okanberk-dev/lafmaliyet#438 | İncelemenin dört bulgusu ve sekiz küçük açık kapandı |
-| KP-8 ve KP-9 Para birimine göre gösterim, "Tümü" ayrımı, gün yükünde para birimi | panel | §5.1'deki on üç dal | | Tasarım koda karşı sınandı, sıra kesin (§5.1). P0 (şube açılış kapısı) #437 ve #438'in dallarına yazılıyor |
-| KP-5 Para biçimi, KP-6 Vergi | kasa | `profil-seviyesi` üstüne | | Sırada |
+| P0 Şube açılış kapısı: yabancı para birimli şube henüz açılamaz, sihirbazda Kenya "Yakında" | panel | `sube-tipi-sihirbazi` ve `is-turu-ekranlari` | okanberk-dev/lafmaliyet#437, #438 | Yazıldı; bağımsız doğrulama kapıyı delemedi, iki küçük not düzeltildi; denetimler yeşil |
+| KP-8 ve KP-9 Para birimine göre gösterim, "Tümü" ayrımı, gün yükünde para birimi | panel | §5.1'deki dallar | | Tasarım koda karşı sınandı, sıra kesin (§5.1). Sırada P1 (sabitleyen testler) |
+| KP-5 Para biçimi (a: biçimleyici ve tam şilin yuvarlaması; b: elle yazılmış simgeler), KP-6 Vergi | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | | KP-5a sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312; panelde lafmaliyet#437 → #438.
