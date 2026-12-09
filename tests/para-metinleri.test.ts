@@ -363,26 +363,29 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
 // ─── Kaynak taraması: elle "₺" ve "TL" yalnız Türkiye'ye özel dosyalarda ─────────────────────────────────────
 
 /**
- * Yorum dışında "₺" ya da sözcük olarak "TL" yazabilen dosyalar. Her biri Türkiye'ye özel (gerekçe envanterde:
- * yazarkasa, Uzaktan'ın kasa başına para birimi KP-11'de, panelin Türk lirası metni) ya da biçimleyicinin tablosu ve
- * ayrıştırıcısı. Yeni elle yazım bu testi düşürür: biçimleyiciden (shared/money.ts) yazın
+ * Yorum dışında "₺" ya da sözcük olarak "TL" yazabilen dosyalar ve her birinde kaç kez. Her biri Türkiye'ye özel
+ * (gerekçe envanterde: yazarkasa, Uzaktan'ın kasa başına para birimi KP-11'de, panelin Türk lirası metni) ya da
+ * biçimleyicinin tablosu ve ayrıştırıcısı (shared/money.ts: Türk lirasının simgesi ve fiş eki, bugünkü yazımı bayt bayt
+ * koruyan Türk lirası biçimi, simge ayıklayıcı ve parseTL). Sayı dosya düzeyinde değil geçiş düzeyinde: izinli dosyaya
+ * eklenen yeni elle yazım da bu testi düşürür; biçimleyiciden (shared/money.ts) yazın
  */
-const IZINLI = [
-  'server/okc/providers/pavo.ts',
-  'shared/ayar-farki.ts',
-  'shared/kasa-raporu-metni.ts',
-  'shared/kontrol.ts',
-  'shared/menu-ikiz.ts',
-  'shared/money.ts',
-  'shared/panel-fiyat.ts',
-  'shared/surum-donusu.ts',
-  'src/pages/kontrol/FiyatPenceresi.tsx',
-  'src/pages/kontrol/KasaGunAyarlari.tsx',
-  'src/pages/kontrol/MenuDuzeni.tsx',
-  'src/pages/kontrol/TopluPenceresi.tsx',
-  'src/pages/kontrol/YerelFiyatPenceresi.tsx',
-  'src/pages/kontrol/yardimci.ts',
-];
+const IZINLI: Record<string, number> = {
+  'server/okc/providers/pavo.ts': 1,
+  'shared/ayar-farki.ts': 1,
+  'shared/kasa-raporu-metni.ts': 1,
+  // Yalnız varsayılan özet yazımı (`LIRA_OZETI`: Uzaktan ve Türkiye kasası); başka para birimli kasa kendi yazımını verir
+  'shared/kontrol.ts': 1,
+  'shared/menu-ikiz.ts': 2,
+  'shared/money.ts': 10,
+  'shared/panel-fiyat.ts': 1,
+  'shared/surum-donusu.ts': 1,
+  'src/pages/kontrol/FiyatPenceresi.tsx': 5,
+  'src/pages/kontrol/KasaGunAyarlari.tsx': 1,
+  'src/pages/kontrol/MenuDuzeni.tsx': 4,
+  'src/pages/kontrol/TopluPenceresi.tsx': 1,
+  'src/pages/kontrol/YerelFiyatPenceresi.tsx': 3,
+  'src/pages/kontrol/yardimci.ts': 4,
+};
 
 function dosyalar(kok: string): string[] {
   return readdirSync(kok).flatMap((ad) => {
@@ -395,13 +398,22 @@ function dosyalar(kok: string): string[] {
 const yorumsuz = (metin: string) => metin.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 describe('kaynak taraması (kasa: src, server, shared)', () => {
-  it('yorum dışında "₺" ve "TL" yalnız izinli dosyalarda', () => {
-    const bulunan = ['src', 'server', 'shared']
-      .flatMap(dosyalar)
-      .map((f) => f.split('\\').join('/'))
-      .filter((f) => /₺|(?<![\p{L}\d_])TL(?![\p{L}\d_])/u.test(yorumsuz(readFileSync(f, 'utf8'))))
-      .sort();
+  it('yorum dışında "₺" ve "TL" yalnız izinli dosyalarda ve izinli sayıda', () => {
+    const bulunan = Object.fromEntries(
+      ['src', 'server', 'shared']
+        .flatMap(dosyalar)
+        .map((f) => f.split('\\').join('/'))
+        .sort()
+        .map((f) => [f, (yorumsuz(readFileSync(f, 'utf8')).match(/₺|(?<![\p{L}\d_])TL(?![\p{L}\d_])/gu) ?? []).length] as const)
+        .filter(([, n]) => n > 0),
+    );
     expect(bulunan).toEqual(IZINLI);
+  });
+
+  it('sayaç geçişi sayar: izinli dosyaya eklenen ikinci elle yazım da yakalanır', () => {
+    const say = (m: string) => (yorumsuz(m).match(/₺|(?<![\p{L}\d_])TL(?![\p{L}\d_])/gu) ?? []).length;
+    expect(say("const a = `${x} ₺`;\nconst b = (k) => `${tlPlain(k)} TL`; // ₺ yorumda")).toBe(2);
+    expect(say("const c = 'TLS ve KTL sayılmaz';")).toBe(0);
   });
 
   it('banknot listesi tek yerde (shared/money.ts PARA_SIMGELERI): sayım ve nakit önerisi elle liste tutmaz', () => {

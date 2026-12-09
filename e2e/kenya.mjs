@@ -29,8 +29,8 @@ const NB = ' ';
 const KUPURLER = [1000, 500, 200, 100, 50, 40, 20, 10, 5, 1].map((n) => `KES${NB}${n.toLocaleString('en-KE')}`);
 
 /**
- * Görünen metinde Türk lirasının simgesi (her yerde, süs öğesinde de) ya da sözcük olarak "TL" (adın baş harfleri
- * avatarı süs öğesidir, "Tiramisu Latte" → "TL": sayılmaz)
+ * Görünen metinde Türk lirasının simgesi (her yerde, süs öğesinde de) ya da sözcük olarak "TL" (yalnız süs öğesinde
+ * tek başına duran adın baş harfleri sayılmaz: "Tiramisu Latte" → "TL"; aria-hidden tutar kopyası sayılır)
  */
 const SIMGE = /₺/u;
 const KOD = /(?<![\p{L}\d])TL(?![\p{L}\d])/u;
@@ -168,7 +168,10 @@ async function yasakMetinler(page) {
         const text = node.nodeValue ?? '';
         const el = node.parentElement;
         if (skip(el)) continue;
-        if (sx.test(text) || (kx.test(text) && !el.closest('[aria-hidden="true"]'))) out.add(text.trim().replace(/\s+/g, ' ').slice(0, 80));
+        // Muaf olan yalnız baş harf avatarı: süs öğesinde (aria-hidden) tek başına duran iki harf ("Tiramisu Latte" → "TL").
+        // Rakamlı ya da başka sözcüklü her "TL" (aria-hidden bir görsel tutar kopyası dahil) sayılır
+        const basHarf = /^\s*TL\s*$/u.test(text) && !!el.closest('[aria-hidden="true"]');
+        if (sx.test(text) || (kx.test(text) && !basHarf)) out.add(text.trim().replace(/\s+/g, ' ').slice(0, 80));
       }
       for (const el of document.querySelectorAll('[aria-label], [title], [placeholder]')) {
         if (skip(el)) continue;
