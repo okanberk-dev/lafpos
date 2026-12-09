@@ -16,6 +16,7 @@ import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
 import { REMOTE } from './lib/remote';
 import { onSessionEnd } from './lib/sessionEnd';
+import { initDil } from './lib/dil';
 import { initTheme } from './lib/theme';
 import { Toaster } from './lib/toast';
 import './index.css';
@@ -25,6 +26,8 @@ const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || undefined;
 
 // Bar ekranı (/mutfak) ilk karede de koyu: sayfa kendi koyusunu kurana dek beyaz flaş olmasın
 initTheme(basename && window.location.pathname.startsWith(basename) ? window.location.pathname.slice(basename.length) || '/' : window.location.pathname);
+// Arayüz dili bu cihazın tercihinden (varsayılan Türkçe): ilk kare de seçilen dilde, <html lang> ona göre
+initDil();
 
 // AsilPOS güncellenince açık kalan tabletin istediği eski parça dosyası artık yoktur: sayfa bir kez yenilenip yeni
 // sürümü alır (aynı dakikada ikinci kez yenilemez, döngüye girmez)

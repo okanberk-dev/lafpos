@@ -1,6 +1,7 @@
 import { BarChart3, CalendarClock, ChefHat, ClipboardList, Gauge, LayoutGrid, Settings, Store, Users, Wallet } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { cevir, cevirisiVar, type Dil, kucuk } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import { DEFAULT_SERVICE_MODE, isCounterFirst, type ServiceMode, showsTables } from '@shared/service-mode';
 
@@ -88,9 +89,25 @@ export function phoneTabs(items: NavItem[]): { tabs: NavItem[]; more: NavItem[] 
  * Ekran okuyucunun ve sesle kullanımın adı: tam ad görünen kısa adla başlıyorsa tam ad ("Rezerv." → "Rezervasyonlar",
  * "Bar" → "Bar ve mutfak ekranı"); başlamıyorsa görünen ad kalır (WCAG 2.5.3: söylenen etiket adın başında).
  */
-export function navAriaLabel(n: NavItem): string | undefined {
-  const short = n.label.replace(/\.$/, '').toLocaleLowerCase('tr-TR');
-  return n.title !== n.label && n.title.toLocaleLowerCase('tr-TR').startsWith(short) ? n.title : undefined;
+export function navAriaLabel(n: NavItem, dil: Dil = 'tr'): string | undefined {
+  const short = kucuk(n.label.replace(/\.$/, ''), dil);
+  return n.title !== n.label && kucuk(n.title, dil).startsWith(short) ? n.title : undefined;
+}
+
+/**
+ * Menü öğesinin seçili dildeki adları (sözlükte `nav.<yol>.ad` ve `nav.<yol>.baslik`). Türkçede öğe olduğu gibi döner;
+ * sözlükte olmayan ekran (Uzaktan'ın Merkez ve İndir'i) Türkçe kalır. Menünün kendisi (yetki, sıra, sekmeler) değişmez
+ */
+export function navMetni(n: NavItem, dil: Dil): NavItem {
+  if (dil === 'tr') return n;
+  const yol = n.to.slice(1);
+  const ad = `nav.${yol}.ad`;
+  const baslik = `nav.${yol}.baslik`;
+  return {
+    ...n,
+    label: cevirisiVar(dil, ad) ? cevir(dil, ad) : n.label,
+    title: cevirisiVar(dil, baslik) ? cevir(dil, baslik) : n.title,
+  };
 }
 
 /** Adisyonun geldiği ekran: rayda ve alt sekmede o ekran etkin görünür */
