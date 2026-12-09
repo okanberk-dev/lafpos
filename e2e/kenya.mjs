@@ -21,8 +21,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiClient, freePort, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
-/** Sahte panelin verdiği profil (tests/para-bicimi.test.ts KE_PROFIL'i) */
-const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
+/** Sahte panelin verdiği profil (tests/para-bicimi.test.ts KE_PROFIL'i; vergi kodları tests/vergi-oranlari.test.ts'teki gibi) */
+const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod'] };
 
 const NB = ' ';
 /** Sayımın beklenen küpür etiketleri (tlShort): "KES 1,000" … "KES 1" */
@@ -119,7 +119,13 @@ const ROUTES = {
     '/yonetim/menu',
     state('/yonetim/menu', 'yeni-urun', async (page) => {
       await page.getByRole('button', { name: 'Yerel ürün', exact: true }).first().click({ timeout: 5000 });
-      await page.getByRole('dialog', { name: 'Yeni yerel ürün' }).waitFor({ timeout: 5000 });
+      const drawer = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
+      await drawer.waitFor({ timeout: 5000 });
+      // KDV seçenekleri profilin oranları (KP-6a): %16, %0; yeni ürün varsayılan kodun oranıyla (%16)
+      const kdv = drawer.getByRole('combobox', { name: 'KDV', exact: true });
+      const secenekler = await kdv.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
+      if (JSON.stringify(secenekler) !== JSON.stringify(['16=%16', '0=%0'])) throw new Error(`KDV seçenekleri profilin oranları değil: ${JSON.stringify(secenekler)}`);
+      if ((await kdv.inputValue()) !== '16') throw new Error(`yeni ürünün KDV'si %16 değil: ${await kdv.inputValue()}`);
     }),
     '/yonetim/secenekler',
     '/yonetim/odeme',

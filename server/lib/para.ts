@@ -1,5 +1,6 @@
 import type { OzetParasi } from '@shared/kontrol';
 import { paraAyari, paraAyarla, paraKesri, paraSimgeOnu, tamBirimMi, tlKesinPlain, tlPlain, VARSAYILAN_PARA } from '@shared/money';
+import { vergiAyarla } from '@shared/vergi';
 import { type DB, db, type Tx } from '../db/client';
 import { kasaProfili } from './profil';
 
@@ -8,10 +9,15 @@ import { kasaProfili } from './profil';
  * demo/runtime.ts) ve profil kaydı değişince (server/sync/panel-profil.ts: uygulanınca, gün kapanınca bekleyen
  * uygulanınca, şube değişince). Denetim kaydı, bildirim ve hata metinlerindeki tutar (`tl`) ile adisyon hesabının kesri
  * (`paraKesri`) bunu izler. Profil yoksa (bugünkü her Türkiye kasası) Türk lirası; kurulum bayt bayt aynı çıktıyı verir.
- * AsilPOS Uzaktan ve Merkez (`api/`) bunu hiç çağırmaz
+ * AsilPOS Uzaktan ve Merkez (`api/`) bunu hiç çağırmaz.
+ *
+ * Vergi oranı listesi de aynı anda kurulur (KP-6a; shared/vergi.ts `vergiAyarla`): ürün yazımının ve panel menüsünün
+ * kabul ettiği oranlar, kasanın Uzaktan ürün komutunu doğrulaması. Profilde vergi bölümü yoksa Türkiye'nin listeleri
  */
 export function paraProfiliniKur(t: Tx | DB = db): void {
-  paraAyarla(kasaProfili(t));
+  const profil = kasaProfili(t);
+  paraAyarla(profil);
+  vergiAyarla(profil);
 }
 
 /**

@@ -16,6 +16,7 @@ import {
 import { gerekenKipler } from '@shared/menu-kipi-uyumu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
+import { etkinVergiOranlari, TR_KDV_ORANLARI } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -76,8 +77,6 @@ const FIYAT_UFKU_MS = 24 * 3600_000;
 const SAAT_KAYMASI_MS = 10 * 60_000;
 /** Tamamlanmayan listede (2.000 kalemi aşan şube) en çok bu kadar sayfa; hız sınırının (dakikada 12) altında */
 const SAYFA_SINIRI = 5;
-/** Kabul edilen KDV oranları (panelin satış kalemi: 0, 1, 10, 20) */
-export const PANEL_KDV = [0, 1, 10, 20] as const;
 /** Kuruş üst sınırı: yönetim ekranının `kurus` kuralıyla aynı */
 const FIYAT_UST = 1_000_000_000;
 
@@ -105,6 +104,11 @@ interface Durum {
   uygulanan?: string | null;
   /** Çekimi sonuçlanan son bağlantı işareti: aynı işaret ikinci kez çekilmez */
   gorulen?: string | null;
+  /**
+   * `uygulanan` işaretin listesi hangi oranlarla değerlendirildi (KP-6a; panel menüsünün kabul ettiği oranlar, virgülle).
+   * Yalnız Türkiye'nin listesinden farklıysa yazılır; yoksa (Türkiye kasası, bu sürümden önceki kayıt) Türkiye'nin listesi
+   */
+  vergi?: string;
   lastCheckAt?: number;
   lastSuccessAt?: number;
   lastError?: string | null;
@@ -154,6 +158,19 @@ interface OtoDurum {
 }
 
 const oku = (): Durum => getSyncState<Durum>(STATE) ?? {};
+
+/** Panel menüsünün bugün kabul ettiği oranların izi (KP-6a; şube profilinden, shared/vergi.ts) */
+const vergiIzi = (): string => etkinVergiOranlari('panelMenu').join(',');
+const TR_VERGI_IZI = TR_KDV_ORANLARI.panelMenu.join(',');
+/** Bütünüyle uygulanan listenin oran izi kayda: Türkiye'nin listesiyse alan yazılmaz (Türkiye kasasının kaydı aynı kalır) */
+const vergiKaydi = (): string | undefined => (vergiIzi() === TR_VERGI_IZI ? undefined : vergiIzi());
+/**
+ * Uygulanan işaret bugünkü oran listesiyle mi değerlendirildi. Değilse (şube profili uygulandı ve panel menüsünün oranları
+ * değişti; ya da kasa %16'yı bilmeyen bir derlemeden geldi) eski listede oranı yüzünden atlanan kalem artık geçerli
+ * olabilir: sıradaki olağan çekim (gün açılışı, yeniden başlama, fiyat anı, yeni işaret) koşulsuz gider ve liste yeniden
+ * değerlendirilir. Yeni istek doğmaz; profil gün kapalıyken uygulandığından gün açılışı çekimi bunu karşılar
+ */
+const vergiUyar = (d: Durum): boolean => (d.vergi ?? TR_VERGI_IZI) === vergiIzi();
 
 /**
  * Kayıttaki kip bu sürümün tanımadığı bir değerse o değer (MO-51a, açılış denetimi): kasa o kipi yazan daha yeni bir
@@ -397,7 +414,9 @@ function kalemOku(
   const name = typeof o.name === 'string' ? o.name.trim() : '';
   if (!name || name.length > 120) return red('adı boş ya da çok uzun');
   if (typeof o.category !== 'string' || !categories.has(o.category)) return red('kategorisi listede yok');
-  if (!tamSayi(o.kdv) || !(PANEL_KDV as readonly number[]).includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
+  // Kabul edilen oranlar şube profilinden (KP-6a; shared/vergi.ts): Türkiye'de panelin satış kalemi gibi 0, 1, 10, 20;
+  // profilde vergi bölümü varsa (Kenya) yalnız profilin oranları. Listede olmayan oranlı kalem nedeniyle atlanır
+  if (!tamSayi(o.kdv) || !etkinVergiOranlari('panelMenu').includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
   if (!tamSayi(o.priceMinor) || o.priceMinor <= 0 || o.priceMinor > FIYAT_UST) return red(`fiyatı geçersiz (${kisa(o.priceMinor)})`);
   if (!tamSayi(o.priceMinorL) || o.priceMinorL < 0 || o.priceMinorL > FIYAT_UST) return red(`L fiyatı geçersiz (${kisa(o.priceMinorL)})`);
   // Kesir 0'da (tam şilin) ana birimin katı olmayan fiyat kasaya yazılmaz: elle girilen fiyat da yazılamaz (400 `tam_birim`);
@@ -1107,7 +1126,8 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   sonIstekAt = now;
   // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
   const hedef = d.isaret ?? null;
-  const alinan = await listeyiAl(d, sube, opts, true);
+  // Oran listesi uygulanan işaretinkinden farklıysa (KP-6a) koşulsuz: işaret aynı olsa da liste yeniden değerlendirilir
+  const alinan = await listeyiAl(d, sube, opts, vergiUyar(d));
   if (alinan.tur === 'ag') return hata(now, `${PANEL_ADI}ne ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak`);
   if (alinan.tur === 'hata') return hata(now, alinan.hata, 200);
   if (alinan.tur === 'durum') return durumHatasi(alinan.res, now, sube, hedef);
@@ -1146,6 +1166,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
         istenen: liste.kaynak,
         uygulanan: tamam ? liste.isaret : (d.uygulanan ?? null),
         gorulen: tamam ? hedef : (d.gorulen ?? null),
+        ...(tamam ? { vergi: vergiKaydi() } : {}),
         eksik: u.eksik,
         lastCheckAt: now,
         lastSuccessAt: now,
@@ -1813,6 +1834,7 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
         eksik: u.eksik,
         uygulanan: tamam ? liste.isaret : (d.uygulanan ?? null),
         gorulen: tamam ? (d.isaret ?? null) : (d.gorulen ?? null),
+        ...(tamam ? { vergi: vergiKaydi() } : {}),
         lastCheckAt: now,
         lastSuccessAt: now,
         lastError: null,
@@ -1950,8 +1972,9 @@ export async function otomatikTur(opts: PanelMenuSecenekleri = {}, o: { gunKapan
       if (!otoRaporGerekli(simdi, now)) return null;
       otoYaz({ denemeAt: now });
       try {
-        // Kasanın az önce bütünüyle uyguladığı listenin işareti buysa liste yeniden istenmez
-        const hazir = sonListe && simdi.uygulanan && sonListe.isaret === simdi.uygulanan ? sonListe : null;
+        // Kasanın az önce bütünüyle uyguladığı listenin işareti buysa liste yeniden istenmez (oran listesi o listeden beri
+        // değişmediyse; KP-6a)
+        const hazir = sonListe && simdi.uygulanan && sonListe.isaret === simdi.uygulanan && vergiUyar(simdi) ? sonListe : null;
         const r = await raporuCikar(simdi, kasaSubesi()!, opts, now, true, hazir);
         if (r.panele === 'hata') otoYaz({ hata: `Geçiş raporu ${PANEL_ADI}ne gönderilemedi; sonraki tetikte yeniden denenecek`, hataAt: now });
         else otoYaz({ raporAt: now, isaret: r.isaret, hata: null });

@@ -16,6 +16,7 @@ import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
 import { mobilParaAcik } from '@shared/profil';
+import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
@@ -139,8 +140,16 @@ const productLocal = z.object({
   description: z.string().max(300).nullish(),
   price: kurus,
   priceL: kurus.nullish(),
-  // %1 kullanılmaz: köşkün sattığı bütün gıda %10 (laffogato CLAUDE.md "KDV": %1 hiçbir üründe kullanılmaz)
-  kdvRate: z.number().int().refine((v) => [0, 10, 20].includes(v), 'KDV 0, 10 ya da 20 olmalı'),
+  // Oranlar şube profilinden (KP-6a; shared/vergi.ts): Türkiye'de 0, 10, 20 ("KDV 0, 10 ya da 20 olmalı"); %1 kullanılmaz:
+  // köşkün sattığı bütün gıda %10 (laffogato CLAUDE.md "KDV": %1 hiçbir üründe kullanılmaz). Profilde vergi bölümü varsa
+  // (Kenya) yalnız profilin oranları (16, 0); Uzaktan'ın ürün komutu da bu uçtan yazılır
+  kdvRate: z
+    .number()
+    .int()
+    .superRefine((v, ctx) => {
+      const oranlar = etkinVergiOranlari('urun');
+      if (!oranlar.includes(v)) ctx.addIssue({ code: 'custom', message: kdvOranHatasi(oranlar) });
+    }),
   isService: z.boolean().optional(),
 });
 const productPos = z.object({
