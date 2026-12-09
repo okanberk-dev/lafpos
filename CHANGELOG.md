@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.45.1 (9 Aralık 2026)
+
+- Yönetim › Ürünler'de KDV oranı kasanın listesinde olmayan ürün artık kendi oranını gösterir ve oranına dokunulmadan
+  kaydedilebilir (önce yanlış oran görünüyor, kayıt reddediliyordu). Türkiye dışındaki şubede ürünün vergi oranı o
+  ülkenin oranlarından seçilir (Kenya'da %16 ve %0); Türkiye'deki kasalarda oranlar aynı.
+
 ## 0.45.0 (9 Aralık 2026)
 
 - Kasa şubenin para birimiyle çalışır: Türkiye dışındaki şubede tutarlar, fişler ve nakit sayımı o ülkenin parasıyla
