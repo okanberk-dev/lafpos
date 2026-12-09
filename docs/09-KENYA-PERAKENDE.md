@@ -56,7 +56,7 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 17:50)
+## Durum (9 Aralık 2026, 18:25)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -71,8 +71,8 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | P1 Tuzla ve Marina'nın bugünkü çıktısını sabitleyen testler; "Kenya şubesi var" durumunun ölçümü | panel | `para-altin-testleri` (#438'in üstüne) | okanberk-dev/lafmaliyet#439 | Yazıldı; bağımsız doğrulama kodu bozarak denedi, yakalanmayan yedi yer eklendi |
 | P2 Gün yükünde para birimi ve mobil para, kabul kapısı, para birimi kilidi, hesap sözleşmesi (panel 0.67.1) | panel | `kp8-gun-para-birimi` (P1'in üstüne) | okanberk-dev/lafmaliyet#440 | Yazıldı; inceleme Tuzla ve Marina'nın yanıtını ve gün özetini taban dalla aynı buldu, üç bulgu düzeltildi. Hesap sözleşmesinin yeni baytlarını kasa K4'te alacak |
 | P3 Dönüşmemiş para ekranları yabancı para birimli şubede kapalı; oraya tutar da yazılamaz (panel 0.67.2) | panel | `para-hazir-ekranlar` (P2'nin üstüne) | okanberk-dev/lafmaliyet#441 | Yazıldı; 59 ekran sınıflı (17 parasız, 42 para, hazır yok); incelemenin altı bulgusu düzeltildi (ikisi tutar yazan açık yoldu) |
-| P4 "Tümü" yalnız ana para birimini toplar; yabancı şube seçicide ayrı grupta (panel 0.68.0) | panel | `tumu-ana-para` (P3'ün üstüne) | okanberk-dev/lafmaliyet#442 | Yazıldı; yabancı şube yokken 4.048 veri sorgusu taban dalla bayt bayt aynı; incelemenin üç bulgusu düzeltildi; "Kenya şubesi var" ölçümünde kalan satırların hepsi P6'nın. Düzeltme turunda eklenen istek belleği ayrıca doğrulanıyor |
-| P5 Para biçimleyicisinin temeli | panel | `para-bicimi-temel` (P4'ün üstüne) | | Sırada (betik hazır) |
+| P4 "Tümü" yalnız ana para birimini toplar; yabancı şube seçicide ayrı grupta (panel 0.68.0) | panel | `tumu-ana-para` (P3'ün üstüne) | okanberk-dev/lafmaliyet#442 | Yazıldı; yabancı şube yokken 4.048 veri sorgusu taban dalla bayt bayt aynı; incelemenin üç bulgusu düzeltildi; "Kenya şubesi var" ölçümünde kalan satırların hepsi P6'nın. Düzeltme turunda eklenen istek belleği gerçek sunucuda ayrıca doğrulandı (33 sayfa × kapsam, dışa aktarım, zil, iki eylem: veri sorguları ve çıktı aynı; istekler arası sızıntı yok); denetim yeşil |
+| P5 Para biçimleyicisinin temeli | panel | `para-bicimi-temel` (P4'ün üstüne) | | Yazılıyor |
 | P6 … P12 (§5.1) | panel | | | Sırada |
 | Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
