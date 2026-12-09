@@ -7,6 +7,7 @@ import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '.
 import { trainingDayNow } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
+import { retryCurrencyMismatch } from './lafmaliyet';
 
 /**
  * Şube profilinin Asil yönetim panelinden alınması (KP-4; docs/03-ENTEGRASYON.md §4i). Profil üç yanıtta gelir: kurulum
@@ -27,6 +28,18 @@ import { getOpenDay } from '../services/orders';
  * - Geçersiz profil bütünüyle uygulanmaz, eldeki korunur, denetime uyarı (`profil.gecersiz`).
  * Aynı uyarı her soruda yeniden yazılmaz (kayıttaki `uyarilan`).
  */
+
+/**
+ * Profil uygulandıktan sonra (işlem bitti, para biçimi kuruldu): para birimi uyuşmazlığıyla (409 `currency_mismatch`)
+ * bekleyen günler öne alınır (KP-8): günlük denemeyi beklemezler, var olan zamanlayıcı gönderir (yeni istek yok)
+ */
+function uyusmayanGunleriOneAl() {
+  try {
+    retryCurrencyMismatch();
+  } catch (e) {
+    console.warn('[profil] bekleyen günler öne alınamadı:', e instanceof Error ? e.message : e);
+  }
+}
 
 export type ProfilSonucu = 'yok' | 'gecersiz' | 'kilitli' | 'ayni' | 'bekliyor' | 'uygulandi';
 
@@ -147,6 +160,7 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
   // açılış verisini yeniden almadan önce
   if (sonuc === 'uygulandi') paraProfiliniKur();
+  if (sonuc === 'uygulandi') uyusmayanGunleriOneAl();
   fx.flush();
   return sonuc;
 }
@@ -201,6 +215,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
     return true;
   });
   if (uygulandi) paraProfiliniKur();
+  if (uygulandi) uyusmayanGunleriOneAl();
   fx.flush();
   return uygulandi;
 }
