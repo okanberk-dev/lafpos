@@ -11,8 +11,10 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 ## 1. Birimler
 
 - Para AsilPOS'ta tam sayı kuruştur; hesap yalnız `shared/order-calc.ts` ve `shared/money.ts` ile yapılır.
-- Gün sonu gövdesinde tutarlar TL'dir, iki ondalık (`toTL`). lafmaliyet TL saklar ve iki ondalığa yuvarlar
-  (`kurus`, bkz. §12). Ekranda iki ondalık gösterilir.
+- Gün sonu gövdesinde tutarlar şubenin para biriminin ana birimidir. Birim gövdenin `currency` alanıdır (ISO 4217);
+  alan yoksa TRY'dir. TRY'de tutarlar TL'dir, iki ondalık (`toTL`). lafmaliyet TL saklar ve iki ondalığa yuvarlar
+  (`kurus`, bkz. §12). TRY'de ekranda iki ondalık gösterilir. Kesri olmayan birimde (KES) tutarlar gövdede ve ekranda
+  tam sayıdır; yalnız KDV dökümünün vergi tutarı (`z.vat[].vat`) iki ondalıktır.
 - Saat dilimi Europe/Istanbul.
 - Fiyatlar KDV dahildir. KDV oranı satış anında kaleme dondurulur; ürünün oranı sonradan değişse de eski kalem
   değişmez.
@@ -65,6 +67,7 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 - Ciro = Σ `lines[].revenue` = Σ ödeme (bahşiş hariç).
 - AsilPOS'un `z.offRevenue`'su zayiyi de içerir: `offRevenue = ikramTotal + odenmezTotal + zayiTotal`.
 - Ödeme kırılımı: `z.cash + z.card + z.mealCard + z.online + z.other = z.zTotal`.
+- Mobil para (M-Pesa) yeni Z alanı açmaz: `z.other`'ın içindedir, ödeme satırı `zField: other`, `kind: mobil` ile gider.
 - Online ödenmiş sipariş kasada tahsil edilmez ve satış listesine girmez.
 
 ## 6. KDV
@@ -76,6 +79,7 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
   Marina Kasım 2026'da günlerin toplamı 30.576,15, ay cirosunun tek seferde yuvarlanması 30.576,14'tür. Esas olan
   günlerin toplamıdır.
 - ModPOS günlerinde KDV dökümü yoksa ciro günün tek oranıyla (%10) bölünür, aynı formülle.
+- Türkiye dışındaki şubede KDV dökümü olmayan gün ülkenin standart oranıyla hesaplanır (Kenya %16), aynı formülle.
 
 ## 7. Fiş sayısı
 
