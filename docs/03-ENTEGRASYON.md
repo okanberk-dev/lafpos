@@ -3036,7 +3036,12 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
   şubesinde kullanılmıyor","code":"profil_kapali","kapi":"masa"}` döner (ülke kapısında "… Türkiye dışındaki şubede
   kullanılmıyor"; çeviri anahtarı `hata.profil_kapali.403`), veri vermez, yazmaz. Gövdeye bağlı kapılar kendi ucunda:
   masa siparişi ve masaya bağlı yeni adisyon, kişi sayısı ve garson ataması, yemek kartı ve yemek platformu türüyle ödeme
-  ve o cinste tür açma, dolu seçenek grubu ve porsiyon, kapısı kapalı ayarın farklı değeri. Ayarların etkin değeri
+  ve o cinste tür açma, dolu seçenek grubu, kapısı kapalı ayarın farklı değeri (`PUT /api/admin/settings` ve
+  `PUT /api/sync/settings` aynı kuralla), kapısı kapalı ürün ve kategori alanı (mağazada porsiyon ve istasyon: kayıtlı
+  değerden farklı dolu değer 403, aynısı yazılmaz ve kayıt yine yazılır, boşaltmak serbest), Yönetim › Bağlantı
+  bilgileri'nin kapalı kartının anahtarı (yurt dışında Token yazarkasası, mağazada ve yurt dışında paket platformları ve
+  site; kart görünümde de yok, `PROFIL_BAGLANTILARI`). Kafe iken açılmış happy hour ve yazılmış porsiyon sayacı mağazada
+  uygulanmaz (fiyata binmez, satışta sayılmaz, açılış verisinde yok); kayıtları yerinde kalır. Ayarların etkin değeri
   (`getSettings`): mağazada servis modu self (yeni satış tezgâhta), bar ekranı, bahşiş ve servis ücreti kapalı; Türkiye
   dışında yazarkasa `kapali`, site eşitlemesi kapalı. Kayıtlı değer değişmez; profil varsayılana dönerse yerindedir.
   Açılış verisi mağazada masa ve bölüm, mağazada ve yurt dışında yemek kartı türlerini taşımaz; site bağlantısı mağaza ve
@@ -3044,7 +3049,9 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
 - **Ekran aynı tabloya bakar** (`src/lib/profilKapisi.ts`): menü, rotalar (kapalı adres ana ekrana döner), komut paleti,
   yönetim bölümleri, rapor sekmeleri (hazırlama süresi, happy hour, paket platformları), Yönetim › Ayarlar'ın kartları,
   ödeme türü seçicisi, ürün çekmecesi (istasyon, porsiyon, seçenek grupları), adisyonun masa işlemleri (taşı, böl, kalem
-  taşı, paylaş), Sık sorulan sorular ve karşılama sihirbazının adımları. Çağrı ekranı (oturumsuz) sunucunun nedenini yazar.
+  taşı, paylaş), kategori çubuğunun istasyonu, Bağlantı bilgileri'nin kartları, gün sonunun sayım metni ve Z'nin panel
+  alanları tablosu (yemek kartı ve online satırı; gövde ve "Kopyala" metni değişmez), Sık sorulan sorular ve karşılama
+  sihirbazının adımları. Çağrı ekranı (oturumsuz) sunucunun nedenini yazar.
 - **Yetkiler ve roller:** kapalı ekranın yetkileri (`masa.islem`, `mutfak.ekran`, `rezervasyon.yonet`) rol ve personel
   ekranında görünmez; düzenleme onları ne siler ne ekler (kayıtlı rol setleri ve kişinin ek ya da kaldırılan yetkileri
   korunur). İşi kapalı ekranda olan rol (garson, bar ekranı) yeni personele ve rol değişikliğinde seçilemez (403); var olan
@@ -3055,7 +3062,8 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
 - **Eğitim kipi:** deneme modu (`demoMode`, "Denemeyi bitir") mağaza ve yurt dışı kasada da çalışır; Türkiye dışında
   yazarkasa kapalı olduğundan eğitim cihazı kipi açmaz. Vergi bildirimi (KRA eTIMS) bu sürümde yok; eğitim kipinin tek okuma
   noktası `server/lib/settings.ts` `trainingMode` (vergi bildirimi geldiğinde ona oradan bağlanır).
-- **Kurulum:** §4b "Mağaza ve yurt dışı ön ayarı" ve "Sonradan gelen profil kurulumu değiştirmez".
+- **Kurulum:** §4b "Mağaza ve yurt dışı ön ayarı" ve "Sonradan gelen profil kurulumu değiştirmez". Sonradan gelen
+  profilin uyarısı kafeden kalan etkin happy hour ve porsiyon sayaçlı ürünleri de sayar (mağazada uygulanmazlar).
 - **Profil seviyesi 6** (§4f): servis ücreti ve yazarkasa (vergi bildirimi) profile bağlandı; bunu bilmeyen derleme Kenya
   kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar.
 

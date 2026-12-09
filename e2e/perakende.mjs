@@ -7,7 +7,10 @@
  * - Kapalı ekranlar (masalar, bar ekranı, rezervasyon, eğitim cihazı, masa planı, seçenekler, Mal girişi, yazarkasa,
  *   paket platformları) menüde yok ve adresle açılmaz (kişi ana ekranına döner); çağrı ekranı nedenini söyler.
  * - Ekran kapalı bir ucu hiç çağırmaz: her 4xx/5xx istek sorun sayılır (çağrı ekranının bilerek aldığı 403 dışında).
- * - Açık ekranlarda "masa", "garson", "mutfak", "bar" sözcükleri ve kafe öğeleri görünmez (`temiz`). Satış ekranları
+ * - Açık ekranlarda "masa", "garson", "mutfak", "bar", "kafe", "karaoke", "süt", "şeker" sözcükleri ve kafe öğeleri
+ *   görünmez (`temiz`); seçim kutularının seçenekleri ve kapalı açılır bölümler ("Menü nasıl çalışır") de okunur. Yalnız ilk
+ *   görünüm değil: Raporlar'ın sekmeleri, Ürünler'in kategori çubuğu ve ürün çekmecesi, müşteri ekranının sipariş önizlemesi
+ *   ve gün sonunun üç adımı (sayım, devir, özet; gün kapanmaz) da gezilir. Satış ekranları
  *   (tezgâh satışı, adisyon, ödeme, siparişler) mağazanın satış ekranı gelene dek (KP-15) kafe sözlüğüyle kalır: gezilir,
  *   bulunan sözcükler adıyla raporlanır, sorun sayılmaz (`kp15`). "Adisyon" satış belgesinin adıdır (kasa, raporlar ve
  *   patron panelinde de geçer): satış sözlüğüyle birlikte KP-15'te değişir, bulunduğu her ekran adıyla raporlanır. Denetim
@@ -30,10 +33,11 @@ const GORUNUMLER = ['telefon', 'bilgisayar', 'koyu-telefon', 'koyu'];
 const KAPALI = ['/masalar', '/mutfak', '/rezervasyon', '/cihaz', '/yonetim/masa-plani', '/yonetim/secenekler', '/yonetim/mal-girisi', '/yonetim/yazarkasa', '/yonetim/platformlar'];
 
 /**
- * Kafe sözlüğü: sözcük başında; "bar" yalnız tek başına ya da ekiyle ("Barkod", "Barista" değil), "masa" masaüstü değil.
+ * Kafe sözlüğü: sözcük başında; "bar" yalnız tek başına ya da ekiyle ("Barkod", "Barista" değil), "masa" masaüstü değil,
+ * "süt" sütun değil; kafe, karaoke ve şeker (seçenek örnekleri) de.
  * "adisyon" satış belgesinin adıdır: satış sözlüğü KP-15'in çeviri sözlüğüyle değişir, her yerde raporlanır
  */
-const KAFE_SOZU = /(?<![\p{L}\d])(?:masa(?!üst)|adisyon|garson|mutfak)\p{L}*|(?<![\p{L}\d])bar(?:a|da|dan|ın|ı|lar)?(?![\p{L}\d])/giu;
+const KAFE_SOZU = /(?<![\p{L}\d])(?:masa(?!üst)|adisyon|garson|mutfak|kafe|karaoke|şeker|süt(?!un))\p{L}*|(?<![\p{L}\d])bar(?:a|da|dan|ın|ı|lar)?(?![\p{L}\d])/giu;
 const SATIS_SOZU = /^adisyon/u;
 
 const state = (path, name, act) => ({ path, name, act });
@@ -53,6 +57,33 @@ const islemler = state('@satis', 'islemler', async (page) => {
   await page.getByRole('dialog', { name: 'İşlemler' }).waitFor({ timeout: 5000 });
 });
 
+/** Ürünler'de kategori seçimi: kategori çubuğu (renk, istasyon, görünürlük) */
+const kategori = state('/yonetim/menu', 'kategori', async (page) => {
+  await page.getByRole('combobox', { name: 'Kategori' }).selectOption({ label: 'Bedding' }, { timeout: 5000 });
+  await page.getByText('POS’ta göster').first().waitFor({ timeout: 5000 });
+});
+
+/** Ürün çekmecesi (var olan ürün ve yeni yerel ürün) */
+const urun = state('@urun', 'urun', async (page) => {
+  await page.getByRole('dialog', { name: 'Cotton Pillow ayrıntısı' }).waitFor({ timeout: 5000 });
+});
+const yeniUrun = state('/yonetim/menu?urun=yeni', 'yeni-urun', async (page) => {
+  await page.getByRole('dialog', { name: 'Yeni yerel ürün' }).waitFor({ timeout: 5000 });
+});
+
+/** Raporlar'ın sekmeleri (ilk görünüm Ciro; sekmeye dokunulur) */
+const RAPOR_SEKMELERI = { urunler: 'Ürünler', saatlik: 'Saatlik', adisyon: 'Adisyonlar', kayip: 'İptal ve indirim', personel: 'Personel', aktarim: 'Asil paneline aktarım' };
+const raporSekmesi = (k, ad) =>
+  state('/raporlar', `rapor-${k}`, async (page) => {
+    await page.getByRole('tablist', { name: 'Rapor' }).getByRole('tab', { name: ad }).click({ timeout: 5000 });
+    await page.getByRole('tab', { name: ad, selected: true }).waitFor({ timeout: 5000 });
+  });
+
+/** Müşteri ekranının sipariş önizlemesi (mağazada tezgâh satışı) */
+const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', async (page) => {
+  await page.getByRole('radiogroup', { name: 'Önizlenen durum' }).getByRole('radio', { name: 'Sipariş' }).click({ timeout: 5000 });
+});
+
 /**
  * Rol başına taranan ekranlar ve sınıfı: `temiz` (kafe sözü yok), `kp15` (satış ekranı, raporlanır), `veri` (kayıt metni).
  * `@satis`: içinde iki ürün olan açık tezgâh satışı
@@ -64,14 +95,22 @@ const ROUTES = {
     sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
     sinif('/raporlar', 'temiz'),
+    ...Object.entries(RAPOR_SEKMELERI).map(([k, ad]) => sinif(raporSekmesi(k, ad), 'temiz')),
     sinif('/yonetim/genel', 'temiz'),
     sinif('/yonetim/menu', 'temiz'),
+    sinif(kategori, 'temiz'),
+    sinif(urun, 'temiz'),
+    sinif(yeniUrun, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
     sinif('/yonetim/roller', 'temiz'),
     sinif('/yonetim/ayarlar', 'temiz'),
     sinif('/yonetim/musteri-ekrani', 'temiz'),
+    sinif(musteriSiparisi, 'temiz'),
     sinif('/yonetim/entegrasyon', 'temiz'),
+    sinif('/yonetim/baglanti-bilgileri', 'temiz'),
+    sinif('/yonetim/ag', 'temiz'),
+    sinif('/yonetim/hata-kaydi', 'temiz'),
     sinif('/yonetim/denetim', 'veri'),
   ],
 };
@@ -124,6 +163,9 @@ async function kafeSozleri(page) {
   return page.evaluate((kaynak) => {
     const re = new RegExp(kaynak, 'giu');
     const out = new Set();
+    // Kapalı açılır bölümler ("Menü nasıl çalışır") de okunur: açılıp taranır, sonra eski hâline döner
+    const kapali = [...document.querySelectorAll('details:not([open])')];
+    for (const d of kapali) d.open = true;
     const skip = (el) => !el || !!el.closest('script, style, noscript, [hidden], .sr-only') || el.getClientRects().length === 0;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -134,6 +176,12 @@ async function kafeSozleri(page) {
       if (el.closest('script, style, noscript, [hidden]')) continue;
       for (const v of [el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('placeholder')]) for (const m of (v ?? '').matchAll(re)) out.add(m[0].toLocaleLowerCase('tr-TR'));
     }
+    // Seçim kutularının seçenekleri (seçili değer TreeWalker'a girmez; açılınca hepsi görünür)
+    for (const sel of document.querySelectorAll('select')) {
+      if (skip(sel)) continue;
+      for (const o of sel.options) for (const m of (o.textContent ?? '').matchAll(re)) out.add(m[0].toLocaleLowerCase('tr-TR'));
+    }
+    for (const d of kapali) d.open = false;
     return [...out].sort();
   }, KAFE_SOZU.source);
 }
@@ -166,6 +214,33 @@ export async function runPerakende(browser) {
   const fake = fakePanel(port);
   await fake.listen();
   const adres = `http://127.0.0.1:${port}`;
+  /**
+   * Görünen ekranın denetimi: kafe sözlüğü (temiz ekranda sorun, satış sözü ve KP-15 ekranları raporlanır), menüde kapalı
+   * ekran, kafe öğesi, yatay taşma, 44 px kuralı ve ekran görüntüsü
+   */
+  async function denetle(page, problems, { viewport, role, ad, sinif: tur, slug }) {
+    const where = `perakende · ${viewport} · ${role} · ${ad}`;
+    const sozler = await kafeSozleri(page);
+    // Temiz ekranda masa, garson, mutfak ve bar hiç yok; satış sözlüğü (adisyon) ve satış ekranlarının bütün
+    // sözleri KP-15'e bırakılır, adıyla raporlanır
+    const kafe = tur === 'temiz' ? sozler.filter((w) => !SATIS_SOZU.test(w)) : [];
+    if (kafe.length) problems.push(`kafe sözü: ${kafe.join(', ')}`);
+    const birakilan = tur === 'kp15' ? sozler : tur === 'temiz' ? sozler.filter((w) => SATIS_SOZU.test(w)) : [];
+    if (birakilan.length) kp15.set(ad, new Set([...(kp15.get(ad) ?? []), ...birakilan]));
+    for (const k of await kapaliBaglantilar(page)) problems.push(`menüde kapalı ekran: ${k}`);
+    for (const d of await kafeDugmeleri(page)) problems.push(`kafe öğesi: ${d}`);
+    const overflow = await overflowReport(page);
+    if (overflow.page > 1) problems.push(`sayfa ${overflow.page} px yatay taşıyor`);
+    for (const o of overflow.items) problems.push(`${o.kind ?? 'taşan öğe'}: ${o.text} (sol ${o.left}, sağ ${o.right})`);
+    if (SWEEP_VIEWPORTS[viewport].hasTouch) {
+      const small = await smallTargets(page);
+      if (small.length) problems.push(`44 px altı ${small.length} hedef: ${small.slice(0, 6).join(', ')}`);
+    }
+    const dosya = slug.replace(/^[/@]/, '').replace(/[^\p{L}\d]+/gu, '-');
+    await page.screenshot({ path: join(ROOT, `e2e/out/perakende-${viewport}-${role}-${dosya}.png`) });
+    pages++;
+    for (const p of problems) failures.push(`${where}: ${p}`);
+  }
   const server = await startServer({
     jobs: true,
     env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40) },
@@ -204,7 +279,7 @@ export async function runPerakende(browser) {
     await a.call('kasa', 'POST', `/orders/${kapanan.id}/payments`, { methodId: cash.id, amount: k2.total });
     const acik = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
     await a.call('kasa', 'POST', `/orders/${acik.id}/items`, { items: [{ productId: yastik.id, qty: 1 }, { productId: nevresim.id, qty: 1 }] });
-    const yollar = { '@satis': `/adisyon/${acik.id}` };
+    const yollar = { '@satis': `/adisyon/${acik.id}`, '@urun': `/yonetim/menu?urun=${yastik.id}` };
 
     for (const viewport of GORUNUMLER) {
       for (const role of Object.keys(ROUTES)) {
@@ -225,28 +300,7 @@ export async function runPerakende(browser) {
                 problems.push(`durum kurulamadı (${extra.name}): ${String(e?.message ?? e).split('\n')[0]}`);
               }
             }
-            const ad = `${route}${extra ? ` › ${extra.name}` : ''}`;
-            const where = `perakende · ${viewport} · ${role} · ${ad}`;
-            const sozler = await kafeSozleri(page);
-            // Temiz ekranda masa, garson, mutfak ve bar hiç yok; satış sözlüğü (adisyon) ve satış ekranlarının bütün
-            // sözleri KP-15'e bırakılır, adıyla raporlanır
-            const kafe = entry.sinif === 'temiz' ? sozler.filter((w) => !SATIS_SOZU.test(w)) : [];
-            if (kafe.length) problems.push(`kafe sözü: ${kafe.join(', ')}`);
-            const birakilan = entry.sinif === 'kp15' ? sozler : entry.sinif === 'temiz' ? sozler.filter((w) => SATIS_SOZU.test(w)) : [];
-            if (birakilan.length) kp15.set(ad, new Set([...(kp15.get(ad) ?? []), ...birakilan]));
-            for (const k of await kapaliBaglantilar(page)) problems.push(`menüde kapalı ekran: ${k}`);
-            for (const d of await kafeDugmeleri(page)) problems.push(`kafe öğesi: ${d}`);
-            const overflow = await overflowReport(page);
-            if (overflow.page > 1) problems.push(`sayfa ${overflow.page} px yatay taşıyor`);
-            for (const o of overflow.items) problems.push(`${o.kind ?? 'taşan öğe'}: ${o.text} (sol ${o.left}, sağ ${o.right})`);
-            if (SWEEP_VIEWPORTS[viewport].hasTouch) {
-              const small = await smallTargets(page);
-              if (small.length) problems.push(`44 px altı ${small.length} hedef: ${small.slice(0, 6).join(', ')}`);
-            }
-            const slug = `${route}${extra ? `-${extra.name}` : ''}`.replace(/^[/@]/, '').replace(/[^\p{L}\d]+/gu, '-');
-            await page.screenshot({ path: join(ROOT, `e2e/out/perakende-${viewport}-${role}-${slug}.png`) });
-            pages++;
-            for (const p of problems) failures.push(`${where}: ${p}`);
+            await denetle(page, problems, { viewport, role, route, ad: `${route}${extra ? ` › ${extra.name}` : ''}`, sinif: entry.sinif, slug: `${route}${extra ? `-${extra.name}` : ''}` });
           }
           // Kapalı ekranlar adresle açılmaz: kişi ana ekranına döner (telefon ve bilgisayarda bir kez yeter)
           if (role !== 'giris' && (viewport === 'telefon' || viewport === 'bilgisayar')) {
@@ -258,6 +312,50 @@ export async function runPerakende(browser) {
               if (yer === kapali || yer.startsWith(`${kapali}/`)) problems.push('kapalı ekran adresle açıldı');
               for (const p of problems) failures.push(`perakende · ${viewport} · ${role} · ${kapali}: ${p}`);
             }
+          }
+        } finally {
+          await context.close();
+        }
+      }
+    }
+    // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
+    // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
+    {
+      const s2 = await a.call('kasa', 'GET', `/orders/${acik.id}`);
+      await a.call('kasa', 'POST', `/orders/${acik.id}/payments`, { methodId: cash.id, amount: s2.total });
+      // Tezgâh satışı ekranının her açılışı boş bir satış açar: gün sonunu tutmasınlar
+      for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
+      for (const viewport of GORUNUMLER) {
+        const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
+        try {
+          problems.length = 0;
+          await page.goto(`${server.base}/kasa`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          const adimlar = [
+            ['say', async () => {
+              await page.getByRole('button', { name: 'Gün sonu (Z)' }).filter({ visible: true }).first().click({ timeout: 5000 });
+              await page.getByText('Kasayı say', { exact: true }).first().waitFor({ timeout: 8000 });
+            }],
+            ['devir', async () => {
+              const pencere = page.getByRole('dialog', { name: /^Gün sonu · Z/ });
+              await pencere.getByRole('button', { name: '0', exact: true }).filter({ visible: true }).first().click({ timeout: 5000 });
+              await pencere.getByRole('button', { name: 'Devam', exact: true }).click({ timeout: 5000 });
+              await page.getByText('Devredecek nakit', { exact: true }).first().waitFor({ timeout: 5000 });
+            }],
+            ['ozet', async () => {
+              await page.getByRole('dialog', { name: /^Gün sonu · Z/ }).getByRole('button', { name: 'Devam', exact: true }).click({ timeout: 5000 });
+              await page.getByText(/^Günü kapat · Z/).first().waitFor({ timeout: 5000 });
+            }],
+          ];
+          for (const [ad, act] of adimlar) {
+            problems.length = 0;
+            try {
+              await act();
+              await settle(page);
+            } catch (e) {
+              problems.push(`durum kurulamadı (gün sonu ${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+            }
+            await denetle(page, problems, { viewport, role: 'patron', ad: `/kasa › gün sonu ${ad}`, sinif: 'temiz', slug: `kasa-gun-sonu-${ad}` });
           }
         } finally {
           await context.close();

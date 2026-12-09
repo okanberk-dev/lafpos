@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { menuKipiOku, type MenuKipi } from '@shared/panel-menu';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { kapiAcik, PROFIL_KAPI_ANAHTARLARI, PROFIL_ROLLERI } from '@shared/profil-ekranlari';
@@ -287,7 +287,18 @@ export function kurulumUyumu(t: DB = db, now = Date.now()): boolean {
   }
   if (once?.imza === imza) return false;
   const yapilacak = p.isTuru === 'perakende' ? 'masa planı ve bar ekranı mağazada kullanılmıyor, ' : kurulus.isTuru === 'perakende' ? 'masa planı Yönetim › Masa planı’ndan kurulur, ' : '';
-  const message = `Şube profili kasanın kurulumundan farklı (kurulum: ${profilAdi(kurulus)}; şimdi: ${profilAdi(p)}). Masalar, ödeme türleri ve ürünler değişmedi: ${yapilacak}ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir`;
+  // Kafe iken açılmış happy hour ve porsiyon sayacı mağazada uygulanmaz (kayıtları yerinde; services/menu.ts, orders.ts)
+  const kafeKalanlari: string[] = [];
+  if (!kapiAcik('secenek', p)) {
+    const hh = say(t.select({ n: sql<number>`count(*)` }).from(schema.happyHours).where(eq(schema.happyHours.active, true)).get());
+    if (hh) kafeKalanlari.push(`${hh} etkin happy hour fiyata binmez`);
+  }
+  if (!kapiAcik('porsiyon', p)) {
+    const pr = say(t.select({ n: sql<number>`count(*)` }).from(schema.products).where(isNotNull(schema.products.portionsLeft)).get());
+    if (pr) kafeKalanlari.push(`${pr} üründeki porsiyon sayacı satışta sayılmaz`);
+  }
+  const kalan = kafeKalanlari.length ? `. Kafeden kalanlar mağazada uygulanmaz, kayıtları yerinde: ${kafeKalanlari.join(', ')}` : '';
+  const message = `Şube profili kasanın kurulumundan farklı (kurulum: ${profilAdi(kurulus)}; şimdi: ${profilAdi(p)}). Masalar, ödeme türleri ve ürünler değişmedi: ${yapilacak}ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir${kalan}`;
   const fx = new Effects();
   fx.audit(t, { action: 'kurulum.profil', severity: 'uyari', entity: 'settings', entityId: 'profil', message, data: { kurulum: kurulus, profil: { isTuru: p.isTuru, ulke: p.ulke } } });
   fx.flush();

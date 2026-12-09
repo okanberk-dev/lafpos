@@ -16,7 +16,7 @@ import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
 import { mobilParaAcik } from '@shared/profil';
-import { ayarKapisi, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
+import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { gizliYetkileriKoru, kasadaAcik, odemeCinsiKapisi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
@@ -35,7 +35,7 @@ import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
-import { checkConnValue, connField } from '@shared/baglanti';
+import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
 import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
 import { ulid } from '../lib/ids';
@@ -113,10 +113,26 @@ const categoryShape = z.object({
   customizable: z.boolean().optional(),
 });
 
+/**
+ * Kapısı kapalı ürün ve kategori alanı (KP-12; mağaza şubesinde istasyon `mutfak`, günlük porsiyon `porsiyon`): kayıtlı
+ * değerden farklı dolu değer 403 `profil_kapali`; kayıtlı değerin aynısı (bütün formu yeniden gönderen kayıt, kafe iken
+ * yazılmış değer) yazılmaz, yerinde kalır; boşaltmak serbesttir. Yeni kayıtta kayıtlı değer `null`. Kapı açıksa dokunmaz
+ */
+function kapaliAlan<T extends object>(input: T, key: keyof T & string, kayitli: unknown, kapi: ProfilKapiAnahtari): void {
+  const v = (input as Record<string, unknown>)[key];
+  if (v === undefined || kasadaAcik(kapi)) return;
+  if (v === (kayitli ?? null)) {
+    delete (input as Record<string, unknown>)[key];
+    return;
+  }
+  if (v !== null) throw profilKapaliHatasi(kapi);
+}
+
 adminRoutes.post('/categories', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   const input = await body(c, categoryShape);
+  kapaliAlan(input, 'stationId', null, 'mutfak');
   const id = ulid();
   db.insert(schema.categories).values({ id, name: input.name, color: input.color ?? '#245c43', stationId: input.stationId ?? null, sort: input.sort ?? 50, active: input.active ?? true, customizable: input.customizable ?? false }).run();
   changed('menu', 'category.created', user.id, { action: 'menu.category', message: `${user.name} "${input.name}" kategorisini ekledi` });
@@ -129,6 +145,7 @@ adminRoutes.patch('/categories/:id', async (c) => {
   const input = await body(c, patchOf(categoryShape));
   const cat = db.select().from(schema.categories).where(eq(schema.categories.id, c.req.param('id'))).get();
   if (!cat) throw notFound('Kategori');
+  kapaliAlan(input, 'stationId', cat.stationId, 'mutfak');
   // Siteden gelen kategoride ad ve sıra sitenin; AsilPOS'ta yalnız renk, istasyon ve görünürlük değişir
   const patch = cat.extSource ? { color: input.color, stationId: input.stationId, active: input.active } : input;
   db.update(schema.categories).set(patchFields(patch)).where(eq(schema.categories.id, cat.id)).run();
@@ -262,9 +279,10 @@ adminRoutes.post('/products', async (c) => {
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
   const { groupIds, ...input } = await body(c, productLocal.merge(productPos).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
-  // Mağaza şubesinde seçenek grubu ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
+  // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
   if (groupIds?.length) profilKapisi('secenek');
-  if (input.portionsLeft != null) profilKapisi('porsiyon');
+  kapaliAlan(input, 'portionsLeft', null, 'porsiyon');
+  kapaliAlan(input, 'stationId', null, 'mutfak');
   if (!db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) throw notFound('Kategori');
   assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, siteMenuId: null });
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
@@ -290,7 +308,8 @@ adminRoutes.patch('/products/:id', async (c) => {
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   if (groupIds?.length) profilKapisi('secenek');
-  if (input.portionsLeft != null) profilKapisi('porsiyon');
+  kapaliAlan(input, 'portionsLeft', p.portionsLeft, 'porsiyon');
+  kapaliAlan(input, 'stationId', p.stationId, 'mutfak');
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   // Bilinmeyen istasyon yazılmaz (uzaktan `urun.duzenle` istasyonu da bu uçtan): genel yabancı anahtar iletisi yerine adıyla
   if (input.stationId && !db.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.id, input.stationId)).get()) {
@@ -1922,7 +1941,14 @@ adminRoutes.get('/baglanti', (c) => {
  * Bağlantı bilgileri, şube kurulumunun durumu (ladmin kurulum kodu, şube, hata; sync/kurulum-kodu.ts) ve Asil yönetim
  * panelinden gelen paket servis anahtarlarının durumu (sınama sonucu; değersiz, sync/platform-sinama.ts)
  */
-const baglantiView = () => ({ ...connectionView(), kurulum: kurulumGorunumu(), panel: panelGorunumu() });
+const baglantiView = () => {
+  const v = connectionView();
+  // Şube profilinin kapısı (KP-12): kapısı kapalı kart (yurt dışında Token yazarkasası; mağazada ve yurt dışında paket
+  // platformları ve site) görünümde yok. Profil varsayılansa görünüm aynen
+  const p = kasaProfili();
+  const groups = v.groups.every((g) => baglantiAcik(g.id, p)) ? v.groups : v.groups.filter((g) => baglantiAcik(g.id, p));
+  return { ...v, groups, kurulum: kurulumGorunumu(), panel: panelGorunumu() };
+};
 
 /**
  * "Panelden şimdi al": Asil yönetim paneline bağlantı sorusunu bir kez hemen sorar, paket servis anahtarlarını uygular ve
@@ -1957,6 +1983,9 @@ adminRoutes.put('/baglanti', async (c) => {
   for (const [key, raw] of Object.entries(input.values)) {
     const field = connField(key);
     if (!field) throw bad(`Bilinmeyen ayar: ${key}`, 'unknown_key');
+    // Kapısı kapalı kartın anahtarı yazılmaz (KP-12; shared/profil-ekranlari.ts `PROFIL_BAGLANTILARI`)
+    const kapi = PROFIL_BAGLANTILARI[CONN_GROUPS.find((g) => g.fields.some((f) => f.key === key))?.id ?? ''];
+    if (kapi) profilKapisi(kapi);
     const r = checkConnValue(field, raw ?? '');
     if ('error' in r) throw bad(r.error, 'invalid_value');
     edits[key] = r.value;

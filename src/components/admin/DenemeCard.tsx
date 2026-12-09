@@ -51,7 +51,7 @@ export function DenemeCard() {
           Deneme modu <Badge tone="info">Açık</Badge>
         </span>
       }
-      subtitle="Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz"
+      subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
     >
       <div className="grid gap-3 text-sm">
         <p className="text-ink-2">

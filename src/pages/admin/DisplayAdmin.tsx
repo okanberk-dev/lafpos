@@ -10,6 +10,7 @@ import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
 import { errorMessage, get, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { useKapi } from '@/lib/profilKapisi';
 import { cn } from '@/lib/cn';
 import { appUrl } from '@/lib/demo';
 import { useTick } from '@/lib/hooks';
@@ -43,6 +44,17 @@ const SAMPLE: Record<Preview, DisplayStateDTO> = {
   },
   tesekkur: { kind: 'thanks', at: 0, total: 103000, call: 'No 34' },
 };
+
+/** Mağaza şubesinin önizleme siparişi (KP-12): masa ve kahve yerine tezgâh satışı */
+const MAGAZA_SIPARISI = {
+  ...SAMPLE.siparis,
+  label: 'Tezgâh',
+  lines: [
+    { name: 'Pamuk yastık', size: null, qty: 2, options: '', total: 49000 },
+    { name: 'Nevresim takımı', size: null, qty: 1, options: '', total: 28000 },
+    { name: 'Hediye paketi', size: null, qty: 1, options: '', total: 26000 },
+  ],
+} as DisplayStateDTO;
 
 /**
  * 1280×720'lik ekranı kabın genişliğine ölçekleyen çerçeve: önizleme gerçek ekranın birebir küçüğüdür. Ekran ince bir
@@ -182,6 +194,9 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
  */
 export default function DisplayAdmin() {
   const boot = useBoot();
+  // Mağaza şubesinde (KP-12) seçenek grubu yok, önizleme siparişi tezgâh satışı
+  const secenekAcik = useKapi('secenek');
+  const kafe = useKapi('masa');
   const qc = useQueryClient();
   const saved = { ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay };
   const [draft, setDraft] = useState<CustomerDisplaySettings>(saved);
@@ -298,7 +313,7 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} />
+              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} />
             </ScaledScreen>
           </Card>
         </div>
@@ -354,7 +369,7 @@ export default function DisplayAdmin() {
             </div>
             <div className="mt-4 space-y-3 border-t border-[var(--admin-divider)] pt-4">
               <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label="Saat" hint="Sağ üstte büyük saat" />
-              <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label="Seçenekleri göster" hint="Siparişte süt, şurup gibi seçimler satırın altında" />
+              {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label="Seçenekleri göster" hint="Siparişte süt, şurup gibi seçimler satırın altında" />}
             </div>
           </Card>
 

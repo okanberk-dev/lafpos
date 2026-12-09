@@ -261,7 +261,9 @@ describe.each(Object.keys(BIRLESIMLER) as Birlesim[])('sunucu: %s', (b) => {
     await h.ok('patron', 'PUT', '/admin/settings', { serviceRate: 0 });
     expect((await import('../server/lib/settings')).getLocalSettings().serviceRate).toBe(once.serviceRate);
     const urun = h.boot.products.find((p) => !p.extSource)!;
-    const porsiyon = await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${urun.id}`, { portionsLeft: 5 });
+    // Kayıtlı değerden farklı porsiyon (aynısı yazılmadan geçer: tests/perakende-kafe-kalanlari.test.ts)
+    const kayitli = db.select().from(schema.products).all().find((p) => p.id === urun.id)!.portionsLeft;
+    const porsiyon = await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${urun.id}`, { portionsLeft: (kayitli ?? 0) + 5 });
     expect(porsiyon.json.code === 'profil_kapali').toBe(b !== 'kafeKE');
     if (b !== 'kafeKE') {
       const kisi = await h.call<{ code: string }>('kasa', 'PATCH', '/orders/yok', { guests: 3 });

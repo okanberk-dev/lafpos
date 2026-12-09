@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, parseEnvLines } from '@shared/baglanti';
 import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni, type PanelTonu } from '@shared/platform-panel';
 import { PLATFORM_LABEL } from '@shared/platforms';
+import { baglantiAcik, kapiAcik } from '@shared/profil-ekranlari';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +17,7 @@ import { Badge, Card, CARD, CODE, PageHeader } from '@/components/admin/ui';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { useProfil } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 
 /** Sunucunun görünümü (server/lib/ayar-dosyasi.ts `connectionView`): gizli alanın değeri hiç gelmez */
@@ -79,6 +81,19 @@ function subeAnahtariLine(s: SubeAnahtari | undefined): string | null {
 }
 
 const QUERY = ['admin', 'baglanti'] as const;
+
+/** Satırın kartı (CONN_GROUPS kimliği); bilinmeyen anahtarda boş */
+const grupOf = (key: string) => CONN_GROUPS.find((g) => g.fields.some((f) => f.key === key))?.id ?? '';
+
+/**
+ * Başlığın açıklaması: "a, b ve c'nin adresleri ve gizli kodları"; ilgi eki yalnız sonuncuda (boş öğeler atlanır). Her öğe
+ * [ad, ilgi ekli ad]
+ */
+function adresMetni(parcalar: ([string, string] | false)[]): string {
+  const p = parcalar.filter((x): x is [string, string] => !!x);
+  const son = p[p.length - 1]![1];
+  return `${p.length < 2 ? son : `${p.slice(0, -1).map((x) => x[0]).join(', ')} ve ${son}`} adresleri ve gizli kodları`;
+}
 
 /** Kaydedince ne olur: Windows kurulumunda bekçi yeniden başlatır, değilse elle */
 const savedText = (v: ConnView) => (v.restart === 'otomatik' ? 'Kaydedildi; AsilPOS yeni bilgilerle yeniden başlıyor' : 'Kaydedildi; sunucu yeniden başlatılınca geçerli olur');
@@ -367,14 +382,20 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
 
+  const profil = useProfil();
   const apply = async () => {
     if (busy) return;
-    const { values, unknown, later } = parseEnvLines(text);
-    const { PAVO_URL, PAVO_SERIAL, ...rest } = values;
+    const { values, unknown: tanimsiz, later } = parseEnvLines(text);
+    const { PAVO_URL: pavoUrl, PAVO_SERIAL: pavoSerial, ...rest } = values;
+    // Şube profilinin kapısı kapalı kartın satırları (yurt dışında Pavo ve Token; mağazada paket platformları) yazılmaz,
+    // tanınmayan satır gibi söylenir (KP-12; sunucu da 403 verir)
+    const kullanilmayan = Object.keys(values).filter((k) => (k.startsWith('PAVO_') ? !kapiAcik('yazarkasa', profil) : !baglantiAcik(grupOf(k), profil)));
+    const unknown = [...tanimsiz, ...kullanilmayan];
+    const [PAVO_URL, PAVO_SERIAL] = kapiAcik('yazarkasa', profil) ? [pavoUrl, pavoSerial] : [undefined, undefined];
     const conn: Record<string, string | null> = {};
     const bad: string[] = [];
     for (const [key, raw] of Object.entries(rest)) {
-      if (key.startsWith('PAVO_')) continue;
+      if (key.startsWith('PAVO_') || kullanilmayan.includes(key)) continue;
       const r = checkConnValue(connField(key)!, raw);
       if ('error' in r) bad.push(r.error);
       else if (r.value != null) conn[key] = r.value;
@@ -431,8 +452,8 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
 }
 
 /**
- * Yönetim › Bağlantı bilgileri: lafmaliyet, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları.
- * Ayarlar dosyasına yazılır (server/lib/ayar-dosyasi.ts); Windows kurulumunda bekçi AsilPOS'u birkaç saniyede yeni
+ * Yönetim › Bağlantı bilgileri: lafmaliyet, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve anahtarları
+ * (şube profilinin kapısı kapalı kartlar yok: shared/profil-ekranlari.ts `PROFIL_BAGLANTILARI`). Ayarlar dosyasına yazılır (server/lib/ayar-dosyasi.ts); Windows kurulumunda bekçi AsilPOS'u birkaç saniyede yeni
  * bilgilerle açar, ekran o sırada durumu yoklar. Görme ayar yetkisiyle, yazma yalnız patron
  */
 export default function ConnectionsAdmin() {
@@ -459,6 +480,8 @@ export default function ConnectionsAdmin() {
     if (v.pending && v.restart === 'otomatik') setWaiting(true);
   };
   const patron = me?.role === 'patron';
+  const profil = useProfil();
+  const yazarkasa = kapiAcik('yazarkasa', profil);
 
   // "Panelden şimdi al": sunucu 30 saniyede bir kabul eder; düğme o sürede bekler (iki kartta birlikte)
   const [pulling, setPulling] = useState(false);
@@ -491,14 +514,20 @@ export default function ConnectionsAdmin() {
   };
   // Site kartı yalnız siteye bağlı kasada (DS-2, Ş-E9): site adresi ya da anahtarı tanımlıysa görünür. Sitesiz kasada kart
   // ve site sözü yok; site bağı gerekirse satır "Hazır satırları yapıştır" ile girilir (LAFFOGATO_URL), sonra kart kendiliğinden gelir
-  const site = !d || !!d.groups.find((g) => g.id === 'site')?.fields.some((f) => f.set);
-  const groups = site ? CONN_GROUPS : CONN_GROUPS.filter((g) => g.id !== 'site');
-  const header = (
-    <PageHeader
-      title="Bağlantı bilgileri"
-      description={site ? 'Asil yönetim paneli, AsilPOS Uzaktan, site, Token ve paket platformlarının adresleri ve gizli kodları' : 'Asil yönetim paneli, AsilPOS Uzaktan, Token ve paket platformlarının adresleri ve gizli kodları'}
-    />
-  );
+  // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts `PROFIL_BAGLANTILARI`): yurt dışında Token yazarkasası,
+  // mağazada ve yurt dışında paket platformları ve site kartı yok (sunucu da görünümde vermez, anahtarı yazmaz)
+  const site = (!d || !!d.groups.find((g) => g.id === 'site')?.fields.some((f) => f.set)) && baglantiAcik('site', profil);
+  const groups = CONN_GROUPS.filter((g) => (g.id === 'site' ? site : baglantiAcik(g.id, profil)));
+  const token = baglantiAcik('tokenx', profil);
+  const platform = ['yemeksepeti', 'getir', 'trendyol'].some((g) => baglantiAcik(g, profil));
+  const aciklama = adresMetni([
+    ['Asil yönetim paneli', 'Asil yönetim panelinin'],
+    ['AsilPOS Uzaktan', 'AsilPOS Uzaktan’ın'],
+    site && ['site', 'sitenin'],
+    token && ['Token', 'Token’ın'],
+    platform && ['paket platformları', 'paket platformlarının'],
+  ]);
+  const header = <PageHeader title="Bağlantı bilgileri" description={aciklama} />;
 
   if (!d)
     return (
@@ -532,7 +561,12 @@ export default function ConnectionsAdmin() {
       )}
       {d.available && !patron && <Notice tone="info">Bilgileri yalnız patron değiştirir; burada tanımlı olup olmadıkları görünür</Notice>}
       <p className="text-sm text-muted">
-        Pavo cihazının adresi ve seri numarası <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">Yazarkasa POS</Link>’tan girilir. Gizli anahtarlar burada hiç gösterilmez; yalnız tanımlı olup olmadıkları
+        {yazarkasa && (
+          <>
+            Pavo cihazının adresi ve seri numarası <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">Yazarkasa POS</Link>’tan girilir.{' '}
+          </>
+        )}
+        Gizli anahtarlar burada hiç gösterilmez; yalnız tanımlı olup olmadıkları
       </p>
       {d.kurulum && <KurulumCard k={d.kurulum} />}
       {editable && <PasteCard onSaved={onSaved} />}

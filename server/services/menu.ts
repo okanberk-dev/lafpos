@@ -5,6 +5,7 @@ import type { SelectedOption, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
 import { bad, conflict, notFound } from '../lib/http';
+import { kasadaAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 
 type Product = typeof schema.products.$inferSelect;
@@ -187,8 +188,12 @@ export function optionsUnitTotal(opts: SelectedOption[]): number {
   return opts.reduce((a, o) => a + o.price * o.qty, 0);
 }
 
-/** Şu an geçerli happy hour indirimi (yüzde); kural eşleşmesi istemcinin tahminiyle ortak (`happyHourPercentAt`) */
+/**
+ * Şu an geçerli happy hour indirimi (yüzde); kural eşleşmesi istemcinin tahminiyle ortak (`happyHourPercentAt`). Mağaza
+ * şubesinde happy hour yok (KP-12, kapı `secenek`): kafe iken açılmış kural kayıtta kalır, fiyata binmez
+ */
 export function happyHourPercent(t: Tx | DB, product: Product, nowMs = Date.now()): number {
+  if (!kasadaAcik('secenek', t)) return 0;
   const rules = t.select().from(schema.happyHours).where(eq(schema.happyHours.active, true)).all();
   return rules.length ? happyHourPercentAt(rules, product, nowMs) : 0;
 }

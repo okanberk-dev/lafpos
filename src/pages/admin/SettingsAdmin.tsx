@@ -221,6 +221,7 @@ export default function SettingsAdmin() {
   const servisUcretiKarti = useKart('servisUcreti');
   const barKarti = useKart('bar');
   const odaKarti = useKart('odaUcreti');
+  const seceneklerKarti = useKart('seceneklerSor');
   const [s, setS] = useState<Settings | null>(null);
   const [modeBusy, setModeBusy] = useState<ServiceMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -516,6 +517,8 @@ export default function SettingsAdmin() {
               <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />
             )}
             {/* Ürün kartı ve boy düğmesi: hemen ekler ya da seçenek penceresini açar (seçenek profili, docs/02-PLAN.md) */}
+            {/* Mağaza şubesinde seçenek grubu yok (KP-12): satır görünmez, kayıtlı değer yerinde (etkisi zaten yok) */}
+            {seceneklerKarti && (
             <div>
               <div className="mb-1.5 text-[13px] font-medium text-ink-2">Seçenekleri sor</div>
               <Segmented
@@ -534,6 +537,7 @@ export default function SettingsAdmin() {
                   : 'Ürün tek dokunuşla eklenir (süt gibi isteğe bağlı seçenek varsayılanıyla); şeker gibi zorunlu seçimi olan pencereyle açılır'}
               </p>
             </div>
+            )}
             <Group title="Gün sonu ve Z">
               {/* Banknot banknot sayım (sahibin isteği, 30 Kasım 2026; varsayılan kapalı): kapalıyken Günü aç, gün sonu,
                   Kasayı devret ve Kasa föyünde yalnız toplam nakit girilir */}

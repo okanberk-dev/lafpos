@@ -10,6 +10,7 @@ import { Card, EmptyState, Stat } from '@/components/ui/misc';
 import { errorMessage, get, getToken, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useKapi } from '@/lib/profilKapisi';
 import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
 import { type DayAnswer, pushToast } from '@/lib/lafmaliyet';
@@ -47,6 +48,12 @@ const fmtLaf = (v: unknown) => (v == null ? '' : typeof v === 'number' ? v.toLoc
 export function ZView({ day, summary, lafmaliyet, title, children }: { day: BusinessDayDTO; summary: ZSummary; lafmaliyet: Record<string, unknown> | null; title?: string; children?: ReactNode }) {
   const boot = useBoot();
   const can = useCan();
+  // Yemek kartı ve online sipariş (site, paket platformları) Türkiye kafesinin (KP-12): mağazada ve yurt dışında panel
+  // alanlarının tablosunda satırı yok. Gövde ve "Kopyala" metni değişmez (panelin formuyla aynı sıra)
+  const yemekKarti = useKapi('yemekKarti');
+  const siteAcik = useKapi('site');
+  const platformAcik = useKapi('paketPlatform');
+  const online = siteAcik || platformAcik;
   const [copied, setCopied] = useState(false);
   const [waCopied, setWaCopied] = useState(false);
   const [sending, setSending] = useState(false);
@@ -257,7 +264,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
           }
         >
           <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-3 text-sm min-[480px]:grid-cols-2 lg:grid-cols-3">
-            {LAF_FIELDS.map(([k, label]) => (
+            {LAF_FIELDS.filter(([k]) => (k === 'meal_card' ? yemekKarti : k === 'online' ? online : true)).map(([k, label]) => (
               <div key={k} className="flex justify-between gap-2 border-b border-dashed border-line py-1">
                 <span className="text-muted">{k === 'z_no' ? <Terim ad="z no">{label}</Terim> : label}</span>
                 <span className="tabular font-medium">{fmtLaf(lafmaliyet[k]) || '—'}</span>

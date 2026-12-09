@@ -119,12 +119,19 @@ const EMPTY = <span className="text-[var(--admin-text-mute)]">—</span>;
  * hızlı bakış ve düzenleme (Innex §3 fikir 8). Siteden gelen ürünün adı, fiyatı, boyu ve KDV'si sitede değişir;
  * burada kasa alanları düzenlenir. Adres ?urun=<id> ile açılır, geri tuşu çekmeceyi kapatır.
  */
+/** "a, b ve c" */
+const veIle = (p: string[]) => (p.length < 2 ? (p[0] ?? '') : `${p.slice(0, -1).join(', ')} ve ${p[p.length - 1]}`);
+
 export default function MenuAdmin() {
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const data = useQuery({ queryKey: ['admin', 'menu'], queryFn: () => get<AdminMenu>('/admin/menu') });
+  // Şube profilinin kapıları (KP-12): mağaza şubesinde istasyon, porsiyon ve seçenek grubu sözü geçmez
+  const istasyonAcik = useKapi('mutfak');
+  const porsiyonAcik = useKapi('porsiyon');
+  const secenekAcik = useKapi('secenek');
   const [tab, setTab] = useState<Tab>('tumu');
   const [catId, setCatId] = useState('');
   const [source, setSource] = useState<Source>('');
@@ -181,7 +188,7 @@ export default function MenuAdmin() {
     });
   }, [all, q, catId, src, tab]);
   // Porsiyon sütunu yalnız günlük porsiyonu izlenen ürün varken (yoksa baştan sona boş sütun)
-  const portions = all.some((p) => p.portionsLeft != null);
+  const portions = porsiyonAcik && all.some((p) => p.portionsLeft != null);
 
   const availability = async (p: ProductDTO, active: boolean) => {
     try {
@@ -294,16 +301,18 @@ export default function MenuAdmin() {
       Yerel ürün
     </Button>
   );
+  // Kasada değişen alanlar (başlık ve notlar); mağazada istasyon ve porsiyon yok
+  const kasaAlanlari = [istasyonAcik && 'istasyon', 'kısa ad', porsiyonAcik && 'porsiyon'].filter((x): x is string => !!x);
   const header = (
     <PageHeader
       title="Ürünler"
       description={
         siteUrl
-          ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada satış durumu, istasyon, kısa ad ve porsiyon`
+          ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada ${veIle(['satış durumu', ...kasaAlanlari])}`
           : // Site bağı olmayan kasa (DS-2): site sözü geçmez; menü panelden geliyorsa onu söyler
             kip === 'panel'
-            ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('panel', kip)} değişir; burada satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler`
-            : 'Satış durumu, istasyon, kısa ad, porsiyon ve yerel ürünler'
+            ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('panel', kip)} değişir; burada ${veIle(['satış durumu', ...kasaAlanlari, 'yerel ürünler'])}`
+            : `S${veIle(['satış durumu', ...kasaAlanlari, 'yerel ürünler']).slice(1)}`
       }
       actions={
         // Site bağlantısı yokken (LAFFOGATO_URL, varsayılan kapalı) eşitleme hep "kurulmadı" der ve sitede eklenen ürün
@@ -503,8 +512,11 @@ export default function MenuAdmin() {
             </>
           ) : (
             <>
-              <p>{kip === 'panel' ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; kasa panelin menüsünü gün açıkken alır.` : 'Ürünler kasada yerel ürün olarak eklenir.'} Seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
-              <p>Tükendi, istasyon, kısa ad ve porsiyon her zaman kasada değişir.</p>
+              <p>
+                {kip === 'panel' ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; kasa panelin menüsünü gün açıkken alır.` : 'Ürünler kasada yerel ürün olarak eklenir.'}
+                {secenekAcik && ' Seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.'}
+              </p>
+              <p>{`T${veIle(['tükendi', ...kasaAlanlari]).slice(1)} her zaman kasada değişir.`}</p>
             </>
           )}
         </SetupNotes>
@@ -580,6 +592,8 @@ export default function MenuAdmin() {
 
 function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<string, unknown>) => Promise<boolean> }) {
   const boot = useBoot();
+  // Mağaza şubesinde bar ve mutfak ekranı yok (KP-12): kategorinin istasyonu sorulmaz
+  const istasyonAcik = useKapi('mutfak');
   // Renk seçici sürüklerken her harekette olay verir: renk taslakta kalır, el durunca (400 ms) bir kez yazılır. Sunucunun
   // rengi taslağa yetişene dek taslak gösterilir (seçici arada eski renge zıplamaz); yazılamazsa sunucununkine döner
   const [draft, setDraft] = useState<string | null>(null);
@@ -617,6 +631,7 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
             className="h-11 w-12 cursor-pointer rounded-[var(--r-control)] border border-[var(--admin-border-field)] bg-[var(--admin-surface)] p-1 shadow-[var(--shadow-control)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--admin-text-mute)] focus-visible:border-[var(--admin-primary)] focus-visible:shadow-[0_0_0_3px_var(--admin-primary-soft)] pointer-fine:h-9 pointer-fine:w-11 [&::-moz-color-swatch]:rounded-[var(--r-chip)] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[var(--r-chip)] [&::-webkit-color-swatch]:border-0"
           />
         </label>
+        {istasyonAcik && (
         <label className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-[13px] font-medium text-[var(--admin-text-soft)] sm:flex-none sm:basis-auto">
           İstasyon
           <Select value={cat.stationId ?? ''} onChange={(e) => onChange({ stationId: e.target.value || null })} className="min-w-0 flex-1 sm:w-auto sm:flex-none [[data-area=admin]_&]:pointer-fine:h-9">
@@ -628,6 +643,7 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
             ))}
           </Select>
         </label>
+        )}
         <Toggle checked={cat.active} onChange={(v) => onChange({ active: v })} label="POS’ta göster" />
       </div>
     </Card>
@@ -677,6 +693,7 @@ function ProductDrawer({
   const istasyonAcik = useKapi('mutfak');
   const porsiyonAcik = useKapi('porsiyon');
   const secenekAcik = useKapi('secenek');
+  const karaokeAcik = useKapi('karaoke');
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
@@ -712,8 +729,9 @@ function ProductDrawer({
         shortName: f.shortName || null,
         posName: f.posName || null,
         barcode: f.barcode || null,
-        portionsLeft: f.portionsLeft === '' ? null : Number(f.portionsLeft),
-        stationId: f.stationId || null,
+        // Gizli alan gönderilmez (mağazada porsiyon ve istasyon; KP-12): kafe iken yazılmış değer yerinde kalır
+        ...(porsiyonAcik ? { portionsLeft: f.portionsLeft === '' ? null : Number(f.portionsLeft) } : {}),
+        ...(istasyonAcik ? { stationId: f.stationId || null } : {}),
         color: f.color || null,
       };
       // KDV yalnız değiştiyse gönderilir: oranı profilin listesinde olmayan ürün (profilden önce açılmış) de kaydedilebilir
@@ -750,7 +768,7 @@ function ProductDrawer({
       onClose={onClose}
       label={product ? `${product.name} ayrıntısı` : 'Yeni yerel ürün'}
       title={product ? product.name : 'Yeni yerel ürün'}
-      subtitle={product ? `${SOURCE_LABEL[sourceOf(product)]} · ${cat?.name ?? ''}` : 'Yalnız AsilPOS’ta satılan ürün (karaoke, etkinlik ücreti gibi)'}
+      subtitle={product ? `${SOURCE_LABEL[sourceOf(product)]} · ${cat?.name ?? ''}` : karaokeAcik ? 'Yalnız AsilPOS’ta satılan ürün (karaoke, etkinlik ücreti gibi)' : 'Yalnız AsilPOS’ta satılan ürün'}
       footer={
         <>
           {product && !synced && (
@@ -854,7 +872,7 @@ function ProductDrawer({
                   {oranUyarisi(f.kdvRate, okc.data?.kisim)}
                 </Notice>
               )}
-              <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label="Hizmet ürünü" hint="Karaoke, etkinlik ücreti gibi" className="sm:col-span-2" />
+              <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label="Hizmet ürünü" hint={karaokeAcik ? 'Karaoke, etkinlik ücreti gibi' : 'Montaj, teslimat ücreti gibi'} className="sm:col-span-2" />
             </>
           )}
           <Field label="Kısa ad" hint="düğme ve fişte">

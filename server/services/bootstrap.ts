@@ -145,7 +145,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
         extKey: c.extKey,
         active: c.active,
       })),
-    products: menuProducts(t, can(user, 'rapor.maliyet')),
+    // Mağazada günlük porsiyon sayacı yok (KP-12): kafe iken yazılmış sayaç kayıtta kalır, satışta sayılmaz, ekranda görünmez
+    products: kapiAcik('porsiyon', profil) ? menuProducts(t, can(user, 'rapor.maliyet')) : menuProducts(t, can(user, 'rapor.maliyet')).map((p) => ({ ...p, portionsLeft: null })),
     optionGroups: menuOptionGroups(t),
     paymentMethods: t
       .select()
@@ -155,7 +156,8 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       .all()
       .filter((m) => odemeCinsiAcik(m.kind, profil))
       .map((m) => ({ id: m.id, name: m.name, kind: m.kind, zField: m.zField, channel: m.channel, color: m.color, collectVia: tahsilatYolu(m) })),
-    happyHours: t.select().from(schema.happyHours).all(),
+    // Mağazada happy hour yok (KP-12): kayıtlar yerinde, fiyat tahmini de sunucu gibi indirimsiz (services/menu.ts)
+    happyHours: kapiAcik('secenek', profil) ? t.select().from(schema.happyHours).all() : [],
     users: t
       .select()
       .from(schema.users)

@@ -261,6 +261,7 @@ export const PROFIL_AYARLARI: Readonly<Record<string, { kapi: ProfilKapiAnahtari
   serviceRate: { kapi: 'servisUcreti', kapali: 0 },
   roomBillingStepMinutes: { kapi: 'karaoke', kapali: undefined },
   roomMinimumMinutes: { kapi: 'karaoke', kapali: undefined },
+  askOptions: { kapi: 'secenek', kapali: undefined },
   okcProvider: { kapi: 'yazarkasa', kapali: 'kapali' },
   okcTokenKabloOto: { kapi: 'yazarkasa', kapali: false },
   menuAutoSync: { kapi: 'site', kapali: false },
@@ -357,7 +358,23 @@ export const PROFIL_KARTLARI = {
   servisUcreti: 'servisUcreti',
   odaUcreti: 'karaoke',
   siteEsitleme: 'site',
+  seceneklerSor: 'secenek',
 } as const satisfies Record<string, ProfilKapiAnahtari>;
+
+/**
+ * Yönetim › Bağlantı bilgileri'nin kapıya bağlı kartları (shared/baglanti.ts `CONN_GROUPS` kimlikleri;
+ * src/pages/admin/ConnectionsAdmin.tsx): kapısı kapalı kart ekranda yok, sunucunun görünümünde yok, anahtarı yazılmaz
+ * (PUT /admin/baglanti 403 `profil_kapali`). Token yazarkasası Türkiye'nin, paket platformları ve site Türkiye kafesinin
+ */
+export const PROFIL_BAGLANTILARI: Readonly<Record<string, ProfilKapiAnahtari>> = {
+  site: 'site',
+  tokenx: 'yazarkasa',
+  yemeksepeti: 'paketPlatform',
+  getir: 'paketPlatform',
+  trendyol: 'paketPlatform',
+};
+
+export const baglantiAcik = (grup: string, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_BAGLANTILARI[grup], p);
 
 export type ProfilKarti = keyof typeof PROFIL_KARTLARI;
 export const kartAcik = (kart: ProfilKarti, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_KARTLARI[kart], p);

@@ -11,6 +11,7 @@ import { Terim } from '@/components/ui/Terim';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useKapi } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/Button';
@@ -172,13 +173,15 @@ function KasaBakim({ until }: { until: number | null }) {
 export default function NetworkAdmin() {
   const q = useQuery({ queryKey: ['admin', 'network'], queryFn: () => get<NetworkInfoDTO>('/admin/network'), refetchInterval: 15_000 });
   const can = useCan();
+  // Mağaza şubesinde (KP-12) kafe, garson, masa ve bar sözü geçmez
+  const kafe = useKapi('masa');
   // Uzaktaki raporlar silindiyse ya da eksikse: kasa geçmişi baştan gönderir
   const resend = useMutation({
     mutationFn: () => post('/sync/cloud-reports/resend'),
     onSuccess: () => toast.ok('Raporlar yeniden gönderiliyor; yaklaşık bir saat sürer'),
     onError: (e) => toast.err(errorMessage(e)),
   });
-  const header = <PageHeader title="Ağ ve uzaktan erişim" description="Tablet ve telefonlar kafede Wi-Fi’dan, dışarıdan Tailscale ile bağlanır" />;
+  const header = <PageHeader title="Ağ ve uzaktan erişim" description={`Tablet ve telefonlar ${kafe ? 'kafede' : 'mağazada'} Wi-Fi’dan, dışarıdan Tailscale ile bağlanır`} />;
   if (!q.data)
     return (
       <div className="space-y-4">
@@ -209,8 +212,8 @@ export default function NetworkAdmin() {
       {/* Üç kartın rozeti aynı dil: yeşil yalnız gerçekten açık ya da bağlıyken */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
-          title="Kafenin ağı"
-          subtitle="Tablet, garson telefonu, bar ekranı"
+          title={kafe ? 'Kafenin ağı' : 'Mağazanın ağı'}
+          subtitle={kafe ? 'Tablet, garson telefonu, bar ekranı' : 'Tablet ve telefon'}
           actions={
             !local ? (
               <Badge>Bağlı değil</Badge>
@@ -267,7 +270,7 @@ export default function NetworkAdmin() {
         >
           {remote ? (
             <Address item={remote} off={n.loopbackOnly}>
-              <p className={HINT}>Telefonda Tailscale açıkken açın: masalar, adisyonlar, kasa ve patron paneli her yerden canlı</p>
+              <p className={HINT}>{kafe ? 'Telefonda Tailscale açıkken açın: masalar, adisyonlar, kasa ve patron paneli her yerden canlı' : 'Telefonda Tailscale açıkken açın: satışlar, kasa ve patron paneli her yerden canlı'}</p>
               <p className={HINT}>Bağlantı yalnız sizin Tailscale hesabınızdaki cihazlara açık ve şifreli</p>
             </Address>
           ) : (
@@ -295,7 +298,7 @@ export default function NetworkAdmin() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="AsilPOS Uzaktan (Vercel)"
-          subtitle="Kurulum gerektirmeyen salt okunur görünüm: patron paneli, masalar, bar"
+          subtitle={kafe ? 'Kurulum gerektirmeyen salt okunur görünüm: patron paneli, masalar, bar' : 'Kurulum gerektirmeyen salt okunur görünüm: patron paneli ve raporlar'}
           actions={
             // Açık ancak bir gönderim gittiyse; anahtar tanımlı ama henüz gönderilmediyse bekliyor
             !n.cloud?.configured ? (
