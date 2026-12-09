@@ -3067,6 +3067,61 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
 - **Profil seviyesi 6** (§4f): servis ücreti ve yazarkasa (vergi bildirimi) profile bağlandı; bunu bilmeyen derleme Kenya
   kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar.
 
+## 4j. Mağaza ürün alanları (KP-13, 9 Aralık 2026)
+
+Mağaza (ilk olarak Kenya'da ev tekstili; aynı ürünün renk ve ebat çeşitleri, her çeşidin kendi barkodu ve stok kodu)
+için ürün kaydına beş alan ve barkod dizini. Bu iş **yalnız alanları** ekler: büyük katalog ve barkodla ürün ucu KP-14,
+perakende satış ekranı KP-15, stok defteri KP-16, panelden gelen kalemin bu alanları doldurması KP-22'dir. KRA alanları
+(menşe ülke, ambalaj ve miktar birimi kodları, sınıflandırma kodu, KRA ürün kodu) eTIMS dalgasında. **Kafe kasasında
+hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış verisindeki ürün kayıtları, Yönetim › Ürünler listesi,
+ürün yazma uçlarının yanıtı dosyada).
+
+| Sütun (`products`) | Alan (`ProductDTO`) | Tip | Kural |
+| --- | --- | --- | --- |
+| `sku` | `sku` | metin, en çok 40 | Stok kodu; mağaza kasasında ürünler arasında tekil |
+| `group_code` | `groupCode` | metin, en çok 40 | Aynı grup kodunu taşıyan ürünler birbirinin çeşididir (renk, ebat) |
+| `attributes` | `attributes` | JSON metni → `{ name, value }[]` | En çok 8 çift; ad 1–30, değer 1–60 harf (baştaki ve sondaki boşluk atılır); ad tekil (büyük / küçük harf ayrımı yok) |
+| `sale_unit` | `saleUnit` | kod | `adet`, `cift`, `takim`, `paket`, `metre`, `kg` (`shared/urun-alanlari.ts` `SATIS_BIRIMLERI`; kod kararlı, eTIMS KRA birim kodlarına buradan eşler) |
+| `list_price` | `listPrice` | alt birim tam sayı, KDV dahil | Üstü çizili eski fiyat; satış fiyatı `price`'tır. KES'te tam şilin (`tam_birim`); satış fiyatından küçük olamaz (eşitse ya da boşsa indirim yok) |
+
+- **Göç 0032 yalnız ekleme** (kural 9): beş boş bırakılabilir, varsayılansız sütun ve üç kısmi okuma dizini
+  (`products_barcode_idx`, `products_sku_idx`, `products_group_code_idx`; `WHERE … IS NOT NULL`). **Tekil dizin yok:** canlı
+  kafede yinelenen barkod olabilir, göç düşerse kasa açılmaz; tekillik mağaza kasasında yazma anında denetlenir. Barkod ve
+  stok kodu dizini okutmada tek ürünü ve yazma anındaki tekillik sorgusunu, grup kodu dizini çeşitleri (KP-15) 3.500–10.000
+  üründe tablo taramadan bulur. Önceki sürüme bilinçli dönüş (§4g) açık kalır: eski derleme sütunları okumaz, değerler
+  veritabanında durur.
+- **Nitelikler düz metin sütunda** (JSON kipi değil): bozuk metin okumada atlanır (`niteliklerOku`), açılış verisi düşmez.
+- **Yanıt:** alanlar `ProductDTO`'da isteğe bağlıdır ve **boşken hiç yazılmaz** (`null` olarak da değil;
+  `urunMagazaAlanlari`): kafe kasasının açılış verisi ve Yönetim › Ürünler listesi bayt bayt aynı. Doluysa `posName`'den
+  sonra, `cost`'tan önce.
+- **Yazım** (`POST /api/admin/products`, `PATCH /api/admin/products/:id`; `menu.yonet`; düzenleme `patchOf` ile, gönderilmeyen
+  alan yerinde kalır): alanlar yalnız mağaza kasasında (profil `isTuru: perakende`) yazılır. Kapı `shared/profil-ekranlari.ts`
+  `PROFIL_EKLERI.magazaUrun`: KP-12'nin kapılarının tersi (kafede kapalı, mağazada açık; `PROFIL_KAPI_ANAHTARLARI`'na girmez).
+  Kafe kasasında KP-12'nin kuralı: kayıtlı değerin aynısı geçer (yazılmaz, kayıt yine yazılır), farklı dolu değer `403
+  {"error":"Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır","code":"profil_kapali","ek":"magazaUrun"}`, boşaltmak
+  serbest. Mağaza alanları ürünün kaynağı ne olursa olsun kasa alanıdır (panelden gelen üründe de yazılır).
+- **Tekillik (yalnız mağaza kasasında):** barkod ve stok kodu ürünler arasında tekil; ürünün kendisi hariç, yalnız değişen
+  değer için (eski bir yinelenme ilgisiz kaydı engellemez). Kasada gizli ve şubenin menüsünden kaldırılmış ürün sayılır (geri
+  gelebilir, okutma onu bulur), silinmiş ürün sayılmaz. `409 barcode_taken` / `sku_taken` ("Barkod 6001234567890 Nevresim
+  takımı ürününde kullanılıyor (kasada gizli); aynı barkod iki üründe olamaz"), sahibi `productId`'de. Mağaza kasasında
+  barkodun boşluğu atılır. Kafe kasasında barkod kuralı bugünkü gibi (tekillik yok, değer olduğu gibi).
+- **Liste fiyatı:** `tamBirim` (KES'te `400 tam_birim`); mağaza kasasında fiyat ya da liste fiyatı değişirken liste fiyatı
+  satış fiyatından küçükse `422 list_price_below_price` (kayıtlı değer yeni değerle birleşir: satış fiyatını liste fiyatının
+  üstüne çıkaran düzenleme de reddedilir). Değişikliği denetim kaydına fiyat değişikliği gibi yazılır (`menu.price`, "…
+  liste fiyatını değiştirdi: liste fiyatı KES 6,500 → KES 7,000", `data.from/to.listPrice`; kural 4).
+- **Dokunmayanlar:** panel menü eşitlemesi (§4e), site eşitlemesi ve AsilPOS Uzaktan'ın ürün komutları bu alanlara
+  dokunmaz; panelden gelen kalem ürünü güncellerken kasada girilen değer korunur (`tests/urun-alanlari.test.ts`). KP-22
+  menü kaleminin alanlarını (§4i "Sonraki görevler": `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor`)
+  bu sütunlara yazacak (`grup` → `group_code`, `nitelikler` → `attributes`, `birim` → `sale_unit`, `listPriceMinor` →
+  `list_price`); o gelene dek kasa kalemdeki bu alanları yok sayar.
+- **Ekran:** Yönetim › Ürünler çekmecesinde yalnız mağaza kasasında "Mağaza bilgileri" bölümü (barkod, stok kodu, grup kodu,
+  satış birimi, şubenin parasıyla liste fiyatı, nitelik çiftleri: ekle ve sil); listede ikincil satırda stok kodu ve nitelik
+  özeti ("PIL-WHT-5070 · White · 50x70"), aramada barkod ve stok kodu (istemcide; sunucu araması KP-14). Kafe kasasında
+  çekmecenin DOM'u ve isteği aynı (barkod yerinde). Mağaza taraması: `e2e/perakende.mjs`.
+- **Profil seviyesi artmaz** (§4f, AGENTS.md "Profil seviyesi"): bu iş para, vergi, vergi bildirimi ya da stok davranışını
+  profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
+  yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
+
 ## 5. Sıklık ve bütçe
 
 `.env`'de `LAFFOGATO_URL` yoksa aşağıdaki site işlerinin hiçbiri çalışmaz (§2).
