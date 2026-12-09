@@ -77,8 +77,9 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
 | KP-5b Elle yazılmış simgeler, fiş son ekleri, banknot listeleri, Kenya profilli ekran taraması (kasa 0.45.0, profil seviyesi 3) | kasa | `para-metinleri` (KP-5a'nın üstüne) | okanberk-dev/lafpos#315 | Yazıldı; incelemenin beş bulgusu düzeltildi; Türkiye taraması 918 ekran, Kenya taraması 116 ekran, ikisi de sorunsuz |
 | K1 … K4 Gün yükünde para birimi (kasanın payı): alan, iki yanıtın bekletilmesi, mobil para, hesap sözleşmesi (profil seviyesi 4) | kasa | `gun-para-birimi` (KP-5b'nin üstüne) | okanberk-dev/lafpos#316 | Yazıldı; gerçek Kenya gövdesi panelin şema okuyucusundan geçti; incelemenin dört bulgusu düzeltildi |
-| KP-6a Vergi oranı listeleri tek kaynaktan ve profilden | kasa | `vergi-oranlari` (K1 … K4'ün üstüne) | | Yazılıyor |
-| KP-6b Vergi kodu sütunu, KP-12 Perakende ön ayarı | kasa | | | Sırada |
+| KP-6a Vergi oranı listeleri tek kaynaktan ve profilden (kasa 0.45.1, profil seviyesi 5) | kasa | `vergi-oranlari` (K1 … K4'ün üstüne) | okanberk-dev/lafpos#317 | Yazıldı; inceleme Türkiye'de listeleri ve ret metinlerini taban dalla aynı buldu, dört bulgu düzeltildi (ikisi Kenya'da gerçek açıktı: oranı yüzünden atlanan panel kalemi hiç inmiyordu, profilden önce açılmış ürün kaydedilemiyordu); tam e2e sorunsuz |
+| KP-12 Perakende ve yurt dışı ön ayarı | kasa | `perakende-on-ayari` (KP-6a'nın üstüne) | | Yazılıyor |
+| KP-13 Ürün alanları, KP-6b Vergi kodu sütunu (göç sırası: KP-13 → KP-6b) | kasa | | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312; panelde lafmaliyet#437 → #438.
