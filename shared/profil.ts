@@ -147,7 +147,8 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Bu derlemenin profil yetenek seviyesi: "Menü kipini bilmeyen sürüme inilmez"in (shared/panel-menu.ts MENU_KIP_SEVIYESI)
  * eşi. Para, vergi, vergi bildirimi ya da stok davranışını profile bağlayan her PR bunu **bir artırır**; böyle bir PR geri
  * alınınca (revert) seviye de kendiliğinden düşer. 1: profil okunur ve saklanır (KP-4). 2: para biçimi ve tutarların
- * yuvarlaması profilden (KP-5a; kesir 0'da tam şilin).
+ * yuvarlaması profilden (KP-5a; kesir 0'da tam şilin). 3: elle yazılan simge, fişin son eki, sayımın küpürleri, nakit
+ * önerisi ve tuş takımı profilden (KP-5b).
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -156,7 +157,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 2;
+export const PROFIL_SEVIYESI = 3;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {
