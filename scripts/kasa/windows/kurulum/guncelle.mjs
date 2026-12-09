@@ -1100,6 +1100,16 @@ export function createUpdater(deps) {
     }
   };
 
+  /**
+   * Bilinçli dönüşün hedefi kasanın menü kipini (MO-51a) ya da şube profilini (KP-4) bilmiyor mu: nedeni ya da null.
+   * İndirmeden önce ve kurmadan hemen önce bakılır (indirme sürerken gün kapalıyken gelen kip ya da profil uygulanmış olabilir)
+   */
+  function donusEngeli(m) {
+    if (kipEngeliOf(readMenuKipi(deps.home), m).length) return `${label({ surum: m.version, build: m.build })} menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez`;
+    if (profilEngeliOf(readProfil(deps.home), m)) return `${label({ surum: m.version, build: m.build })} şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez`;
+    return null;
+  }
+
   /** Dönüş kurulmadan bitti: sabitleme kaldırılır (kasa kurulu sürümde, olağan güncellemeye döner), neden durumda */
   function donusBitti(job, mesaj) {
     clearSabit(deps.home, job.plan.build);
@@ -1130,6 +1140,17 @@ export function createUpdater(deps) {
       }
       set({ type: 'gun-acik' });
       schedule('install', DAY_POLL_MS, tryInstall);
+      return;
+    }
+    // Dönüşün indirmesi ve hazırlığı sürerken gün kapalıyken gelen menü kipi ya da şube profili uygulanmış olabilir: kurmadan
+    // hemen önce yeniden bakılır (olağan kurulumda tryInstall bakar)
+    const donusEngel = job.donus ? donusEngeli(job.manifest) : null;
+    if (donusEngel) {
+      rmDirSafe(appNew);
+      rmDirSafe(nodeNew);
+      ready = null;
+      manual = null;
+      donusBitti(job, donusEngel);
       return;
     }
     set({ type: 'kuruluyor', yeni, now: now() });
@@ -1226,8 +1247,8 @@ export function createUpdater(deps) {
 
   /**
    * Önceki sürüme bilinçli dönüş (GERİ1). Denetimleri sunucu yaptı (gün, veritabanı, menü kipi, sabitleme, yedek); burada
-   * kurmadan hemen önce yeniden bakılanlar: hedef kurulu derlemeden eski ve kanalın listesinde, menü kipi uyumlu (MO-51a),
-   * gün kapalı ve banka gün sonu sürmüyor. Kurulum olağan yoldan (yedek, klasör değişimi, deneme). Kurulmazsa sabitleme
+   * kurmadan hemen önce yeniden bakılanlar: hedef kurulu derlemeden eski ve kanalın listesinde, menü kipi (MO-51a) ve şube
+   * profiliyle (KP-4) uyumlu (bu ikisi indirmeden sonra install'da yeniden), gün kapalı ve banka gün sonu sürmüyor. Kurulum olağan yoldan (yedek, klasör değişimi, deneme). Kurulmazsa sabitleme
    * kaldırılır (kasa kurulu sürümde kalır, olağan güncellemeye döner) ve neden durumda yazılır
    */
   async function rollback(req) {
@@ -1251,11 +1272,9 @@ export function createUpdater(deps) {
       const list = await fetchSurumler();
       const m = list.get(build);
       if (!m) throw new Error('Bu sürüm güncelleme kanalının listesinde artık yok (son 10 sürüm tutulur)');
-      // Menünün kaynağı (MO-51a): bilinçli dönüş de kasanın menü kipini bilmeyen sürüme inmez
-      const kipler = kipEngeliOf(readMenuKipi(deps.home), m);
-      if (kipler.length) throw new Error(`${label({ surum: m.version, build: m.build })} menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez`);
-      // Şube profili (KP-4): bilinçli dönüş de profili uygulayamayan sürüme inmez
-      if (profilEngeliOf(readProfil(deps.home), m)) throw new Error(`${label({ surum: m.version, build: m.build })} şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez`);
+      // Menünün kaynağı (MO-51a) ve şube profili (KP-4): bilinçli dönüş de bunları bilmeyen sürüme inmez
+      const engel = donusEngeli(m);
+      if (engel) throw new Error(engel);
       const asked = await askServer();
       if (asked?.dayOpen !== false) throw new Error(asked?.dayOpen === true ? 'Gün açık: önceki sürüme dönüş gün sonundan sonra yapılır' : 'Kasanın sunucusuna gün sorulamadı');
       if (asked?.eod === true) throw new Error('Cihazda banka gün sonu sürüyor; birkaç dakika sonra yeniden deneyin');
