@@ -324,6 +324,8 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1) })).nullish(),
       customerId: z.string().nullish(),
       note: z.string().max(200).nullish(),
+      // "Başka POS'tan çekildi": cihaza gidecek kart başka bir POS'tan çekildi (onay kodu `note`'ta); denetime yazılır
+      cihazDisi: z.boolean().optional(),
       share: z.boolean().optional(),
       shareNo: z.number().int().min(1).max(30).optional(),
       // Ödeme denemesinin kimliği (istemci üretir): yeniden gelen istek ikinci kez yazılmaz

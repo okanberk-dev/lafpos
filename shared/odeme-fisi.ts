@@ -90,6 +90,31 @@ export function offDeviceLabel(route: { on: boolean; send: boolean }, method: { 
   return null;
 }
 
+/**
+ * "Başka POS'tan çekildi": kart yazarkasaya gidecekken (otomatik gönderim açık, tam tutar ya da kalem) kasiyer kartı başka
+ * bir POS cihazından çektiyse ödemeyi cihazsız yazar (bugünkü "Başka yoldan aldım" yolu, onay kodu nota). Yalnız gönderim
+ * açıkken ve ödeme cihaza giderken: yazarkasası kapalı kasada ve cihaza gitmeyen ödemede düğme yok (docs/04-YAZARKASA.md §4.2)
+ */
+export function otherPosButton(route: { on: boolean; send: boolean; external?: true }, method: { kind: string } | null | undefined): boolean {
+  return route.on && route.send && !route.external && method?.kind === 'kart';
+}
+
+/** Onay kodunun en uzun hâli (notun sığması için; banka slipindeki kod 6 hanedir) */
+export const OTHER_POS_CODE_MAX = 20;
+const OTHER_POS = 'Başka POS';
+
+/** Başka POS'tan çekilen kartın ödeme notu: "Başka POS · onay 123456", kod yoksa "Başka POS" */
+export function otherPosNote(code: string | null | undefined): string {
+  const c = (code ?? '').replace(/\s+/g, ' ').trim().slice(0, OTHER_POS_CODE_MAX);
+  return c ? `${OTHER_POS} · onay ${c}` : OTHER_POS;
+}
+
+/** Nottaki onay kodu (denetim kaydı için); kod yoksa null */
+export function otherPosCode(note: string | null | undefined): string | null {
+  const m = /·\s*onay\s+(.+)$/.exec(note ?? '');
+  return m ? m[1].trim().slice(0, OTHER_POS_CODE_MAX) || null : null;
+}
+
 /** Cihazın yazdığı ödeme (okc.paid olayında): tür, ad ve tutar */
 export interface DevicePaid {
   kind: string;

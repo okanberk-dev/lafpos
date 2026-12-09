@@ -1,4 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
+import { cevirisiVar, type Degerler, type DilAnahtari, etkinDil, t } from '@shared/dil';
 
 export class ApiError extends Error {
   constructor(
@@ -116,15 +117,11 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   return data as T;
 }
 
-/** Sunucu metin göndermediyse kodun anlamı ve ne yapılacağı (kullanıcıya "Hata (500)" yazılmaz) */
+/** Sunucu metin göndermediyse kodun anlamı ve ne yapılacağı (kullanıcıya "Hata (500)" yazılmaz); metin sözlükten */
 export function statusMessage(status: number): string {
-  if (status === 401) return 'Oturum kapandı. Yeniden giriş yapın';
-  if (status === 403) return 'Bu işlem için yetkiniz yok';
-  if (status === 404) return 'Kayıt bulunamadı; ekranı yenileyin';
-  if (status === 409) return 'Kayıt başka bir ekranda değişti; ekranı yenileyip yeniden deneyin';
-  if (status === 429) return 'Çok sık denendi. Biraz bekleyip yeniden deneyin';
-  if (status >= 500) return "Kasa sunucusunda bir sorun oldu. Biraz sonra yeniden deneyin; sürerse AsilPOS'u yeniden başlatın";
-  return `İşlem tamamlanamadı (hata ${status}). Yeniden deneyin`;
+  if (status === 401 || status === 403 || status === 404 || status === 409 || status === 429) return t(`hata.http.${status}` as const);
+  if (status >= 500) return t('hata.http.500');
+  return t('hata.http', { durum: status });
 }
 
 export const get = <T>(path: string, secenek?: ApiSecenek) => api<T>('GET', path, undefined, secenek);
@@ -133,8 +130,35 @@ export const patch = <T>(path: string, body?: unknown) => api<T>('PATCH', path, 
 export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body ?? {});
 export const del = <T>(path: string) => api<T>('DELETE', path);
 
+/**
+ * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce sözlükte hata kodunun
+ * karşılığı aranır (`hataCevirisi`), yoksa sunucunun Türkçe iletisi gösterilir
+ */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return e.message;
+  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data) ?? e.message;
   if (e instanceof Error) return e.message;
-  return 'Beklenmeyen bir sorun oldu. Yeniden deneyin';
+  return t('hata.beklenmeyen');
+}
+
+/**
+ * Hata kodunun etkin dildeki karşılığı: önce `hata.<code>.<durum>`, sonra `hata.<code>`. Aynı kod başka işlerde başka
+ * anlamla da gelir (`pin_invalid` girişte 401 "PIN hatalı", personel PIN'inin biçiminde 400; `rate_limited` PIN kilidinde
+ * de Uzaktan'ın saatlik sınırında da), bu yüzden anlamı tek olan kod ve durum çifti çevrilir. Metnin yer tutucusu yanıtın
+ * alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre kaybolmasın, sunucunun iletisi kalır.
+ * Türkçede ya da sözlükte yoksa null
+ */
+export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>): string | null {
+  const dil = etkinDil();
+  if (!code || dil === 'tr') return null;
+  const anahtar = [durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find((a): a is DilAnahtari => !!a && cevirisiVar(dil, a));
+  if (!anahtar) return null;
+  const metin = t(anahtar, hataDegerleri(veri));
+  return /\{\w+\}/.test(metin) ? null : metin;
+}
+
+/** Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds") */
+function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
+  const sn = veri?.beklemeSn;
+  if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return {};
+  return { sure: sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) }) };
 }

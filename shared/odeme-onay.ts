@@ -1,4 +1,5 @@
 import { tl } from './money';
+import { OTHER_POS_CODE_MAX } from './odeme-fisi';
 
 /**
  * Ödeme penceresinin "Öde"den önceki onayı (saf, testli). Tek yerde karar verilir: hangi ödemede onay sorulur, hangi
@@ -9,6 +10,7 @@ import { tl } from './money';
  *   vazgeçerse ödeme isteği de cihaza sepet de gitmez. Ek PIN istenmez (yetki kuralı bugünkü gibi).
  * - Para yazarkasada alınmadı: POS'tan alınan kart ya da yemek kartı cihaza gitmiyorsa ya da cihaz reddettikten sonra
  *   "Başka yoldan aldım" (bugünkü onay, değişmedi). Telefondan alınan yemek kartında bunun yerine yukarıdaki tek onay.
+ *   "Başka POS'tan çekildi" (cihaza gidecek kart) aynı başlıkla sorar; gövdede isteğe bağlı onay kodu alanı var.
  */
 
 export interface PayConfirm {
@@ -25,6 +27,8 @@ export interface PayConfirm {
    * üste iki pencere değildir. Bugünkü "Para yazarkasada alınmadı" onayı her basışta sorar (değişmedi)
    */
   once: boolean;
+  /** Onayın gövdesinde isteğe bağlı kısa alan (başka POS'un onay kodu): pencere metin sorar, boş geçilebilir */
+  field?: { label: string; maxLength: number };
 }
 
 export const PHONE_MEAL_TITLE = 'Ödemeyi aldığınıza emin misiniz?';
@@ -42,6 +46,8 @@ export function payConfirmFor(i: {
   offDeviceConfirm: boolean;
   /** Bu ödeme yazarkasaya gidiyor (`deviceRoute(...).send`) */
   toDevice: boolean;
+  /** "Başka POS'tan çekildi": cihaza gidecek kart başka bir POS'tan çekildi (`otherPosButton`) */
+  otherPos?: boolean;
 }): PayConfirm | null {
   const m = i.method;
   if (!m) return null;
@@ -59,6 +65,18 @@ export function payConfirmFor(i: {
       tone: 'primary',
       focus: 'cancel',
       once: true,
+    };
+  }
+  if (i.otherPos) {
+    return {
+      title: 'Para yazarkasada alınmadı',
+      body: `${money}. Kart yazarkasa dışında çekildiyse kaydedin; mali fişi yazarkasadan ayrıca kesin`,
+      confirmLabel: 'Başka POS’tan alındı, kaydet',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
+      focus: 'cancel',
+      once: false,
+      field: { label: 'Onay kodu (isteğe bağlı)', maxLength: OTHER_POS_CODE_MAX },
     };
   }
   if (i.withoutDevice || i.offDeviceConfirm) {

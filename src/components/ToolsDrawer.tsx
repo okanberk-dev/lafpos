@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { readAlertPrefs, useAlertPrefs, VOLUME_STEPS, type VolumeStep, volumeStep, writeAlertPrefs } from '@/lib/alertPrefs';
 import { cn } from '@/lib/cn';
+import { t as ceviri, useT } from '@/lib/dil';
 import { topDialog, trapTab } from '@/lib/focus';
 import { ring, unlockAudio } from '@/lib/sound';
 import { toast } from '@/lib/toast';
@@ -17,6 +18,7 @@ import { Segmented } from './ui/Field';
  */
 export function ToolsDrawer({ open, onClose, subtitle, children, foot }: { open: boolean; onClose: () => void; subtitle?: ReactNode; children: ReactNode; foot?: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  const t = useT();
   const latest = useRef(onClose);
   useEffect(() => {
     latest.current = onClose;
@@ -54,7 +56,7 @@ export function ToolsDrawer({ open, onClose, subtitle, children, foot }: { open:
       ref={panel}
       role="dialog"
       aria-modal="true"
-      aria-label="Araçlar"
+      aria-label={t('cekmece.baslik')}
       tabIndex={-1}
       onKeyDown={(e) => trapTab(e, panel.current)}
       style={{ '--focus': 'var(--band-accent)' } as CSSProperties}
@@ -63,14 +65,14 @@ export function ToolsDrawer({ open, onClose, subtitle, children, foot }: { open:
       <div className="mx-auto flex min-h-full w-full max-w-[1480px] flex-col px-5 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-7">
         <header className="flex items-center justify-between gap-4 pb-2 pt-[max(1.25rem,env(safe-area-inset-top))]">
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold text-[var(--band-muted)]">Araçlar</p>
+            <p className="text-[15px] font-semibold text-[var(--band-muted)]">{t('cekmece.baslik')}</p>
             {subtitle && <div className="mt-0.5 truncate text-sm text-[var(--band-text)]">{subtitle}</div>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
-            title="Kapat"
+            aria-label={t('cekmece.kapat')}
+            title={t('cekmece.kapat')}
             className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--band-2)] text-[var(--band-text)] transition-colors duration-150 hover:bg-[var(--admin-border-strong)]"
           >
             <X aria-hidden="true" className="size-5" />
@@ -142,27 +144,28 @@ export function DrawerSwitch({ on, onChange, label, hint, style }: { on: boolean
  */
 export function AlertSoundGroup({ online, karaoke, site = true, delay = 0 }: { online: boolean; karaoke: boolean; site?: boolean; delay?: number }) {
   const prefs = useAlertPrefs();
+  const t = useT();
   if (!online && !karaoke) return null;
   const at = (i: number): CSSProperties => ({ animationDelay: `${delay + i * 35}ms` });
   const test = async () => {
     await unlockAudio();
-    if (!ring(readAlertPrefs().volume)) toast.warn('Tarayıcı sesi açmadı; ekrana bir kez dokunup yeniden deneyin');
+    if (!ring(readAlertPrefs().volume)) toast.warn(ceviri('ses.tarayiciAcmadi'));
   };
   return (
-    <DrawerGroup label="Sesli uyarılar">
+    <DrawerGroup label={t('ses.grup')}>
       {/* Site bağı olmayan kasada (DS-2) online sipariş ve karaoke uyarısı gelmez: ses kapanış hatırlatmasınındır */}
       <DrawerSwitch
         on={prefs.sound}
         onChange={(v) => writeAlertPrefs({ sound: v })}
-        label="Uyarı sesi"
-        hint={site ? 'Sitenin ve uygulamanın siparişleri ve karaokesi; kapalıyken şerit ve bildirim kalır. Bu cihazda saklanır' : 'Kapanış hatırlatması; kapalıyken yalnız ekranda görünür. Bu cihazda saklanır'}
+        label={t('ses.uyariSesi')}
+        hint={site ? t('ses.uyariSesiIpucuSite') : t('ses.uyariSesiIpucu')}
         style={at(0)}
       />
       <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={at(1)}>
-        <DrawerLabel hint={site ? 'Masa siparişi her düzeyde biraz daha yüksek' : undefined}>Ses düzeyi</DrawerLabel>
+        <DrawerLabel hint={site ? t('ses.duzeyIpucu') : undefined}>{t('ses.duzey')}</DrawerLabel>
         <span>
           <Segmented<VolumeStep>
-            label="Ses düzeyi"
+            label={t('ses.duzey')}
             value={volumeStep(prefs.volume)}
             onChange={(v) => {
               const volume = VOLUME_STEPS.find((s) => s.value === v)?.volume ?? prefs.volume;
@@ -170,14 +173,14 @@ export function AlertSoundGroup({ online, karaoke, site = true, delay = 0 }: { o
               // Seçilen düzey hemen duyulsun (ses kapalıysa ya da kilitliyse çalmaz)
               if (prefs.sound) ring(volume);
             }}
-            options={VOLUME_STEPS.map((s) => ({ value: s.value, label: s.label }))}
+            options={VOLUME_STEPS.map((s) => ({ value: s.value, label: t(`ses.${s.value}`) }))}
           />
         </span>
       </div>
-      {site && online && <DrawerSwitch on={prefs.online} onChange={(v) => writeAlertPrefs({ online: v })} label="Online siparişler" hint="Gelince Gördüm diyene dek 3 sn'de bir zil; siteden kalkınca tek ses" style={at(2)} />}
-      {site && karaoke && <DrawerSwitch on={prefs.karaoke} onChange={(v) => writeAlertPrefs({ karaoke: v })} label="Karaoke rezervasyonları" hint="Sitede yeni, iptal edilen ya da saati değişen rezervasyon" style={at(3)} />}
+      {site && online && <DrawerSwitch on={prefs.online} onChange={(v) => writeAlertPrefs({ online: v })} label={t('ses.online')} hint={t('ses.onlineIpucu')} style={at(2)} />}
+      {site && karaoke && <DrawerSwitch on={prefs.karaoke} onChange={(v) => writeAlertPrefs({ karaoke: v })} label={t('ses.karaoke')} hint={t('ses.karaokeIpucu')} style={at(3)} />}
       <button type="button" onClick={() => void test()} className={drawerRow} style={at(4)}>
-        <DrawerLabel hint="Zil bir kez çalar; tarayıcı sesi kapattıysa açar">Sesi dene</DrawerLabel>
+        <DrawerLabel hint={t('ses.deneIpucu')}>{t('ses.dene')}</DrawerLabel>
         <Volume2 aria-hidden="true" className="size-5 shrink-0 text-[var(--band-muted)]" />
       </button>
     </DrawerGroup>
