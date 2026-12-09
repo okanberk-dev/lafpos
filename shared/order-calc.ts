@@ -137,8 +137,9 @@ export function calcOrder(input: CalcInput): OrderTotals {
     // Kesir 0: indirim sonrası satır tam ana birim (indirim tutarı yuvarlamanın farkını taşır). Satır liste tutarını
     // aşmaz: birim fiyatı kuruşlu kalem (profilden önce yazılmış ürün, kuruşlu eşitleme) yukarı yuvarlanırsa bir birim
     // aşağı iner; müşteri liste fiyatından fazla ödemez, kalem indirimi eksiye düşmez. Kesir 2'de `birim` tutarı aynen döndürür
+    // ve bu düzeltme hiç çalışmaz (brütü eksi bozuk satırda da): Türk lirasının hesabı bugünküyle aynı
     let after = birim(g - d);
-    if (after > g) after -= birimAdimi(kesir);
+    if (kesir < 2 && after > g) after -= birimAdimi(kesir);
     gross += g;
     lineDiscounts += g - after;
     chargeable.push({ line, afterLineDiscount: after });

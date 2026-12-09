@@ -162,6 +162,18 @@ function tamMi(o: ReturnType<typeof calcOrder>) {
 }
 
 describe('adisyon hesabı kesir 0 (tam şilin)', () => {
+  it('kesir 2 (Türk lirası): liste tutarı düzeltmesi hiç çalışmaz, brütü eksi bozuk satırda da hesap eskisiyle aynı', () => {
+    // Fiyatlar uçlarda eksi olamaz (kurus şeması); yine de saklı bozuk bir satır Türk lirasının sonucunu değiştirmemeli:
+    // eski hesap d = min(max(0, indirim), brüt) = brüt, satır 0, kalem indirimi = brüt
+    for (const kesir of [undefined, 2]) {
+      const o = calcOrder({ lines: [L('a', 1, -500, 10), L('b', 2, 12550, 10, { discount: 1 })], ...(kesir === undefined ? {} : { kesir }) });
+      expect(o.lineNet.a).toBe(0);
+      expect(o.lineNet.b).toBe(25099);
+      expect(o.lineDiscounts).toBe(-500 + 1);
+      expect(o.total).toBe(25099);
+    }
+  });
+
   it('yüzde kalem indirimi: satır tam şiline yarım-yukarı, indirim farkı taşır', () => {
     // 3 × KES 1,499 = 4,497; %10 indirim 449,70 → satır 4,047,30 → 4,047
     const o = calcOrder({ lines: [L('a', 3, 149900, 16, { discount: 44970 })], kesir: 0 });
