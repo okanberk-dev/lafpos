@@ -212,6 +212,20 @@ export const products = sqliteTable(
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     allergens: text('allergens', { mode: 'json' }).$type<string[] | null>(),
     barcode: text('barcode'),
+    // ── Mağaza ürün alanları (KP-13; yalnız mağaza şubesinde yazılır, kafede boş; docs/02-PLAN.md "Ürün") ──
+    /** Stok kodu (SKU): mağazanın kendi kodu. Mağaza kasasında ürünler arasında tekil (yazma anında, server/routes/admin.ts) */
+    sku: text('sku'),
+    /** Grup kodu: aynı ürünün çeşitlerini (renk, ebat) bağlar; aynı grup kodunu taşıyan ürünler birbirinin çeşididir */
+    groupCode: text('group_code'),
+    /**
+     * Nitelikler: ad ve değer çiftlerinin JSON metni (`[{"name":"Colour","value":"Beige"}]`; sınırlar shared/urun-alanlari.ts).
+     * JSON kipi değil düz metin: bozuk metin okumada atlanır (`niteliklerOku`), ürün listesini düşürmez
+     */
+    attributes: text('attributes'),
+    /** Satış birimi kodu (`adet`, `cift`, `takim` …; liste shared/urun-alanlari.ts `SATIS_BIRIMLERI`) */
+    saleUnit: text('sale_unit'),
+    /** Liste fiyatı (üstü çizili eski fiyat): alt birim tam sayı, KDV dahil; satış fiyatından (`price`) küçük olamaz */
+    listPrice: integer('list_price'),
     /** lafmaliyet satış listesinde görünecek ad (boşsa "AD BOY") */
     posName: text('pos_name'),
     /** HİZMET (karaoke saati gibi): lafmaliyet'te ayrı eşlenir */
@@ -244,6 +258,12 @@ export const products = sqliteTable(
     uniqueIndex('products_ext_idx').on(t.extSource, t.extId),
     uniqueIndex('products_site_menu_idx').on(t.siteMenuId).where(sql`site_menu_id IS NOT NULL`),
     index('products_category_idx').on(t.categoryId),
+    // Mağaza ürün alanlarının okuma dizinleri (KP-13): barkodla ve stok koduyla tek ürün (okutma, yazma anındaki tekillik
+    // denetimi), grup koduyla çeşitler (KP-14, KP-15). TEKİL DEĞİL: canlı kafede yinelenen barkod olabilir, tekillik mağaza
+    // kasasında uygulamada denetlenir. Kısmi: kafede sütunlar boş, dizin boş kalır
+    index('products_barcode_idx').on(t.barcode).where(sql`barcode IS NOT NULL`),
+    index('products_sku_idx').on(t.sku).where(sql`sku IS NOT NULL`),
+    index('products_group_code_idx').on(t.groupCode).where(sql`group_code IS NOT NULL`),
   ],
 );
 
