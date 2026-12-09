@@ -2616,9 +2616,10 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 1: profil okunur ve saklanır). **Para, vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu
-  değeri bir artırır**; o PR geri alınınca seviye de düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini
-  kanala yazar: `surum.json` `profilSeviyesi` (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
+  tutar; bugün 2: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a). **Para,
+  vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
+  düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
+  (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
 - **Kasanın kaydı:** uygulanan ya da gün kapanınca uygulanacak profil varsayılan değilse kasanın gerektirdiği seviye çalışan
   sürümün `PROFIL_SEVIYESI`'sidir (`gerekenProfilSeviyesi`), değilse 0. Sunucu onu veri klasörüne `guncelleme/profil.json`
   (`{seviye, at}`; menü kipinin `menu-kipi.json`'ından ayrı) yazar: açılışta ve profil kaydı değişince

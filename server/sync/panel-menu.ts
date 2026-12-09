@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
-import { tl } from '@shared/money';
+import { paraKesri, tamBirimMi, tl, tlKesin } from '@shared/money';
 import {
   GECIS_SATIR_SINIRI,
   type GecisKaydi,
@@ -400,6 +400,11 @@ function kalemOku(
   if (!tamSayi(o.kdv) || !(PANEL_KDV as readonly number[]).includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
   if (!tamSayi(o.priceMinor) || o.priceMinor <= 0 || o.priceMinor > FIYAT_UST) return red(`fiyatı geçersiz (${kisa(o.priceMinor)})`);
   if (!tamSayi(o.priceMinorL) || o.priceMinorL < 0 || o.priceMinorL > FIYAT_UST) return red(`L fiyatı geçersiz (${kisa(o.priceMinorL)})`);
+  // Kesir 0'da (tam şilin) ana birimin katı olmayan fiyat kasaya yazılmaz: elle girilen fiyat da yazılamaz (400 `tam_birim`);
+  // kesir 2'de denetim hiçbir şeyi engellemez
+  const kesir = paraKesri();
+  if (!tamBirimMi(o.priceMinor, kesir)) return red(`fiyatı tam birim değil (${tlKesin(o.priceMinor)})`);
+  if (!tamBirimMi(o.priceMinorL, kesir)) return red(`L fiyatı tam birim değil (${tlKesin(o.priceMinorL)})`);
   if (typeof o.onMenu !== 'boolean') return red('menüde olup olmadığı belirtilmemiş');
   if (o.sort !== undefined && o.sort !== null && !tamSayi(o.sort)) return red('sırası geçersiz');
   const siteMenuId = o.siteMenuId === null ? null : typeof o.siteMenuId === 'string' && SITE_KIMLIGI.test(o.siteMenuId) ? o.siteMenuId : undefined;

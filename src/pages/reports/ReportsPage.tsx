@@ -17,7 +17,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { COMP_LABEL } from '@shared/comp';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
-import { tl, tlShort } from '@shared/money';
+import { tl, tlKesin, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
@@ -689,12 +689,12 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                       stackBelow="xl"
                       columns={[
                         { key: 'oran', header: 'Oran', cell: (k) => <span className="font-medium">%{k.rate}</span> },
-                        { key: 'matrah', header: 'Matrah', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tl(k.base)}</span> },
-                        { key: 'kdv', header: 'KDV', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tl(k.kdv)}</span> },
+                        { key: 'matrah', header: 'Matrah', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tlKesin(k.base)}</span> },
+                        { key: 'kdv', header: 'KDV', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tlKesin(k.kdv)}</span> },
                         { key: 'ciro', header: 'Ciro', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="font-medium">{tl(k.gross)}</span> },
                       ]}
                       phoneTitle={(k) => `%${k.rate}`}
-                      phoneMeta={(k) => `Matrah ${tl(k.base)} · KDV ${tl(k.kdv)}`}
+                      phoneMeta={(k) => `Matrah ${tlKesin(k.base)} · KDV ${tlKesin(k.kdv)}`}
                       phoneAside={(k) => tl(k.gross)}
                     />
                   )}

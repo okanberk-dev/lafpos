@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
+import { birimAdimi, paraKesri, tamBirimMi, tamBirimMetni } from '@shared/money';
 
 /** İstemciye Türkçe mesajla dönen iş kuralı hatası. */
 export class HttpError extends Error {
@@ -37,6 +38,18 @@ export function patchFields<T extends object>(patch: T): { [K in keyof T]?: Excl
 }
 
 export const bad = (msg: string, code?: string) => new HttpError(400, msg, code);
+
+/**
+ * Tam birim koruması (KP-5a): şube profilinin kesri 0 iken (KES, tam şilin) ana birimin katı olmayan tutar yazılamaz:
+ * ürün ve seçenek fiyatı, elle fiyat, ödeme (bahşiş, verilen para), sabit indirim, kasa hareketi, tahsilat, açılış ve sayım
+ * (400 `tam_birim`, "Ödeme tutarı tam şilin olmalı (ör. KES 5,260)"). Kesir 2'de (Türk lirası) hiçbir şeyi engellemez.
+ * Boş (null, undefined) tutar geçer. Tek yardımcı: uçlar gövdeyi doğruladıktan sonra çağırır
+ */
+export function tamBirim(alan: string, ...tutarlar: (number | null | undefined)[]): void {
+  const kesir = paraKesri();
+  if (birimAdimi(kesir) === 1) return;
+  if (tutarlar.some((k) => k != null && !tamBirimMi(k, kesir))) throw bad(tamBirimMetni(alan, kesir), 'tam_birim');
+}
 export const notFound = (what = 'Kayıt') => new HttpError(404, `${what} bulunamadı`, 'not_found');
 export const conflict = (msg: string, code?: string) => new HttpError(409, msg, code);
 

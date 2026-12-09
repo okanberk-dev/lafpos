@@ -1,3 +1,4 @@
+import { paraKesri } from '@shared/money';
 import { calcOrder, lineGross, type OrderTotals } from '@shared/order-calc';
 import type { BootstrapDTO, DisplayLineDTO, DisplayStateDTO, OrderDTO, Size } from '@shared/types';
 import { estimateUnit, pendingOptionsText } from './boot';
@@ -22,6 +23,7 @@ export function previewTotals(boot: BootstrapDTO, order: OrderDTO, pending: Pend
     ],
     discount: order.discountType && order.discountValue != null ? { type: order.discountType, value: order.discountValue } : null,
     serviceRate: order.serviceRate,
+    kesir: paraKesri(),
   });
 }
 

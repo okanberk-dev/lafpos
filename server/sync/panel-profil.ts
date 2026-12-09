@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
+import { paraProfiliniKur } from '../lib/para';
 import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
 import { trainingDayNow } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
@@ -143,6 +144,9 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
     uygula(t, fx, yeni, now);
     return 'uygulandi';
   });
+  // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
+  // açılış verisini yeniden almadan önce
+  if (sonuc === 'uygulandi') paraProfiliniKur();
   fx.flush();
   return sonuc;
 }
@@ -196,6 +200,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
     uygula(t, fx, k.bekleyen, now);
     return true;
   });
+  if (uygulandi) paraProfiliniKur();
   fx.flush();
   return uygulandi;
 }

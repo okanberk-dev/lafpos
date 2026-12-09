@@ -1,4 +1,4 @@
-import { allocate, type Kurus, percentOf, splitEven, splitKdv, tl } from './money';
+import { allocate, birimAdimi, birimeYuvarla, type Kurus, percentOf, splitEven, splitKdv, tamBirimMi, tamBirimMetni, tl } from './money';
 import { hmToMinutes, istanbulParts } from './time';
 
 /** Servis ücretinin KDV oranı (yiyecek-içecek servisi; yazarkasa sepetindeki servis satırı da bunu kullanır) */
@@ -31,6 +31,12 @@ export interface CalcInput {
   /** Servis ücreti yüzdesi (kafede genelde 0) */
   serviceRate?: number;
   serviceKdvRate?: number;
+  /**
+   * Şube profilinin kesri (shared/profil.ts; yoksa 2, bugünkü Türk lirası). 0 iken (KES, tam şilin) indirim, ikram ve
+   * servis sonrası satır ve adisyon toplamı ana birimin katına yarım-yukarı yuvarlanır; KDV dökümü kuruşta kalır.
+   * Sunucu ve ekran aynı kesri verir: süreçteki para ayarının tek okuma noktası `paraKesri()` (shared/money.ts)
+   */
+  kesir?: number;
 }
 
 export interface KdvRow {
@@ -99,12 +105,15 @@ export function happyHourPercentAt(rules: HappyHourRule[], product: { id: string
   return best;
 }
 
-/** Happy hour indirimli birim fiyat: happyHourUnit(14000, 20) = 11200 */
-export function happyHourUnit(unit: Kurus, pct: number): Kurus {
-  return pct > 0 ? unit - percentOf(unit, pct) : unit;
+/** Happy hour indirimli birim fiyat: happyHourUnit(14000, 20) = 11200. `kesir` 0'da tam şiline yuvarlanır */
+export function happyHourUnit(unit: Kurus, pct: number, kesir = 2): Kurus {
+  return pct > 0 ? birimeYuvarla(unit - percentOf(unit, pct), kesir) : unit;
 }
 
 export function calcOrder(input: CalcInput): OrderTotals {
+  // Kesir 2'de (Türk lirası) yuvarlama yok: `birim` tutarı aynen döndürür, hesap bugünküyle aynı
+  const kesir = input.kesir ?? 2;
+  const birim = (k: Kurus) => birimeYuvarla(k, kesir);
   const lineNet: Record<string, Kurus> = {};
   let gross = 0;
   let lineDiscounts = 0;
@@ -125,9 +134,15 @@ export function calcOrder(input: CalcInput): OrderTotals {
       continue;
     }
     const d = Math.min(Math.max(0, line.discount), g);
+    // Kesir 0: indirim sonrası satır tam ana birim (indirim tutarı yuvarlamanın farkını taşır). Satır liste tutarını
+    // aşmaz: birim fiyatı kuruşlu kalem (profilden önce yazılmış ürün, kuruşlu eşitleme) yukarı yuvarlanırsa bir birim
+    // aşağı iner; müşteri liste fiyatından fazla ödemez, kalem indirimi eksiye düşmez. Kesir 2'de `birim` tutarı aynen döndürür
+    // ve bu düzeltme hiç çalışmaz (brütü eksi bozuk satırda da): Türk lirasının hesabı bugünküyle aynı
+    let after = birim(g - d);
+    if (kesir < 2 && after > g) after -= birimAdimi(kesir);
     gross += g;
-    lineDiscounts += d;
-    chargeable.push({ line, afterLineDiscount: g - d });
+    lineDiscounts += g - after;
+    chargeable.push({ line, afterLineDiscount: after });
   }
 
   const subtotal = gross - lineDiscounts;
@@ -136,12 +151,14 @@ export function calcOrder(input: CalcInput): OrderTotals {
   if (disc && subtotal > 0) {
     if (disc.type === 'percent') orderDiscount = percentOf(subtotal, Math.min(100, Math.max(0, disc.value)));
     else orderDiscount = Math.min(subtotal, Math.max(0, Math.round(disc.value)));
+    orderDiscount = subtotal - birim(subtotal - orderDiscount);
   }
 
   // Adisyon indirimini kalemlere matrahları oranında dağıt: KDV dökümü ve kalem bazlı ödeme doğru kalsın.
   const shares = allocate(
     orderDiscount,
     chargeable.map((c) => c.afterLineDiscount),
+    kesir,
   );
   const byRate = new Map<number, Kurus>();
   chargeable.forEach((c, i) => {
@@ -151,7 +168,7 @@ export function calcOrder(input: CalcInput): OrderTotals {
   });
 
   const afterDiscount = subtotal - orderDiscount;
-  const service = input.serviceRate ? percentOf(afterDiscount, input.serviceRate) : 0;
+  const service = input.serviceRate ? birim(percentOf(afterDiscount, input.serviceRate)) : 0;
   if (service > 0) {
     const r = input.serviceKdvRate ?? SERVICE_KDV_RATE;
     byRate.set(r, (byRate.get(r) ?? 0) + service);
@@ -243,6 +260,8 @@ export function itemsBreakdown(
   totals: Pick<OrderTotals, 'lineNet'>,
   lines: ItemPayLine[],
   selection: { lineId: string; qty: number }[],
+  /** Kesir 0'da adet payları tam ana birim (`CalcInput.kesir`) */
+  kesir = 2,
 ): { lineId: string; qty: number; amount: Kurus }[] {
   const out: { lineId: string; qty: number; amount: Kurus }[] = [];
   for (const sel of selection) {
@@ -255,7 +274,7 @@ export function itemsBreakdown(
     let amount = 0;
     if (qty === unpaid && line.paidAmount != null) amount = Math.max(0, net - line.paidAmount);
     else {
-      const perUnitShares = allocate(net, Array.from({ length: line.qty }, () => 1));
+      const perUnitShares = allocate(net, Array.from({ length: line.qty }, () => 1), kesir);
       for (let i = line.paidQty; i < line.paidQty + qty; i++) amount += perUnitShares[i] ?? 0;
     }
     out.push({ lineId: line.id, qty, amount });
@@ -295,13 +314,14 @@ export function splitLineDiscount(input: CalcInput, lines: ItemPayLine[], lineId
   if (part >= line.qty) return { kept: 0, part: line.discount };
   const keep = line.qty - part;
   const pay = lines.find((l) => l.id === lineId);
+  const kesir = input.kesir ?? 2;
   if (!pay || pay.paidQty <= 0) {
-    const share = Math.round((line.discount * part) / line.qty);
+    const share = birimeYuvarla(Math.round((line.discount * part) / line.qty), kesir);
     return { kept: line.discount - share, part: share };
   }
   const gross = lineGross(line);
   const discount = Math.min(Math.max(0, line.discount), gross);
-  const unitShares = allocate(gross - discount, Array.from({ length: line.qty }, () => 1));
+  const unitShares = allocate(gross - discount, Array.from({ length: line.qty }, () => 1), kesir);
   const natural = keep * line.unitPrice - unitShares.slice(0, keep).reduce((a, b) => a + b, 0);
   const split = (kept: Kurus) => ({ kept, part: line.discount - kept });
   if (pay.paidQty < keep || pay.paidAmount == null) return split(natural);
@@ -310,9 +330,10 @@ export function splitLineDiscount(input: CalcInput, lines: ItemPayLine[], lineId
   const residueWith = (kept: Kurus) =>
     settledResidue(calcOrder({ ...input, lines: input.lines.map((l) => (l.id === lineId ? { ...l, qty: keep, discount: kept } : l)) }), keptLines);
   const residue = residueWith(natural);
-  if (residue === 0 || Math.abs(residue) > SPLIT_ROUNDING) return split(natural);
-  // Net pay ödenenden fazlaysa kalan parçanın indirimi artar, azsa azalır; ayrılan parça kendi brütünden fazlasını almaz
-  const step = residue > 0 ? 1 : -1;
+  if (residue === 0 || Math.abs(residue) > SPLIT_ROUNDING * birimAdimi(kesir)) return split(natural);
+  // Net pay ödenenden fazlaysa kalan parçanın indirimi artar, azsa azalır; ayrılan parça kendi brütünden fazlasını almaz.
+  // Kesir 0'da adım tam ana birim
+  const step = (residue > 0 ? 1 : -1) * birimAdimi(kesir);
   const lo = Math.max(0, discount - part * line.unitPrice);
   const hi = Math.min(discount, keep * line.unitPrice);
   for (let n = 1, kept = natural + step; n <= SPLIT_ROUNDING && kept >= lo && kept <= hi; n++, kept += step) {
@@ -322,8 +343,8 @@ export function splitLineDiscount(input: CalcInput, lines: ItemPayLine[], lineId
 }
 
 /** Kalem bazlı ödemede seçilen adetlerin tutarı (`itemsBreakdown` toplamı) */
-export function amountForItems(totals: Pick<OrderTotals, 'lineNet'>, lines: ItemPayLine[], selection: { lineId: string; qty: number }[]): Kurus {
-  return itemsBreakdown(totals, lines, selection).reduce((a, l) => a + l.amount, 0);
+export function amountForItems(totals: Pick<OrderTotals, 'lineNet'>, lines: ItemPayLine[], selection: { lineId: string; qty: number }[], kesir = 2): Kurus {
+  return itemsBreakdown(totals, lines, selection, kesir).reduce((a, l) => a + l.amount, 0);
 }
 
 /**
@@ -333,8 +354,8 @@ export function amountForItems(totals: Pick<OrderTotals, 'lineNet'>, lines: Item
  * kalanı aşabilir. Satır da aynı sınırla gösterilir ki kart terminaline fazla tutar girilmesin. Satır `itemPayLines`'tan
  * verilirse satıra ödenmiş tutar düşülür (seçince alınacak tutarla aynı).
  */
-export function unpaidLineAmount(totals: Pick<OrderTotals, 'lineNet'>, line: ItemPayLine, remaining: Kurus): Kurus {
-  return Math.min(amountForItems(totals, [line], [{ lineId: line.id, qty: line.qty - line.paidQty }]), Math.max(0, remaining));
+export function unpaidLineAmount(totals: Pick<OrderTotals, 'lineNet'>, line: ItemPayLine, remaining: Kurus, kesir = 2): Kurus {
+  return Math.min(amountForItems(totals, [line], [{ lineId: line.id, qty: line.qty - line.paidQty }], kesir), Math.max(0, remaining));
 }
 
 export interface RefundCalc {
@@ -374,7 +395,7 @@ export function refundCalc(input: CalcInput, selection: readonly { lineId: strin
     const was = before.gross - before.lineDiscounts;
     const kept = calcOrder({ ...input, lines, discount: null });
     const now = kept.gross - kept.lineDiscounts;
-    discount = { type: 'amount', value: allocate(before.orderDiscount, [now, Math.max(0, was - now)])[0] ?? 0 };
+    discount = { type: 'amount', value: allocate(before.orderDiscount, [now, Math.max(0, was - now)], input.kesir)[0] ?? 0 };
   }
   const after = calcOrder({ ...input, lines, discount });
   return { discount, total: after.total, refund: before.total - after.total };
@@ -459,7 +480,7 @@ export interface SplitState {
 
 /** Elle payların doğrulamasındaki hata: Türkçe ileti ve kodu (sunucu 400 olarak döner, ekran aynı iletiyi söyler) */
 export interface SplitAmountsError {
-  code: 'split_amounts_count' | 'split_amount_kurus' | 'split_amount_positive' | 'split_amounts_total';
+  code: 'split_amounts_count' | 'split_amount_kurus' | 'split_amount_positive' | 'split_amounts_total' | 'tam_birim';
   message: string;
 }
 
@@ -468,12 +489,14 @@ export interface SplitAmountsError {
  * toplamı o anki kalan tutara kuruşu kuruşuna eşit. Geçerliyse null. Sunucu kaydederken de okurken de buna bakar:
  * hesap değiştiyse kayıtlı tutarlar tutmaz, eşit bölüşe dönülür (bayat tutar çekilmez)
  */
-export function splitAmountsError(amounts: readonly number[], left: number, remaining: Kurus): SplitAmountsError | null {
+export function splitAmountsError(amounts: readonly number[], left: number, remaining: Kurus, kesir = 2): SplitAmountsError | null {
   if (amounts.length !== left) {
     return { code: 'split_amounts_count', message: `Ödenmemiş ${left} pay var; her paya bir tutar girin (${amounts.length} tutar geldi)` };
   }
   if (amounts.some((a) => !Number.isSafeInteger(a))) return { code: 'split_amount_kurus', message: 'Pay tutarı tam kuruş olmalı' };
   if (amounts.some((a) => a <= 0)) return { code: 'split_amount_positive', message: 'Pay sıfır ya da eksi olamaz' };
+  // Kesir 0 (tam şilin): pay ödeme tutarıdır, ana birimin katı olmalı. Kesir 2'de her tam kuruş geçer
+  if (amounts.some((a) => !tamBirimMi(a, kesir))) return { code: 'tam_birim', message: tamBirimMetni('Pay tutarı', kesir) };
   const sum = amounts.reduce((a, b) => a + b, 0);
   if (sum !== remaining) {
     return { code: 'split_amounts_total', message: `Payların toplamı (${tl(sum)}) kalan tutara (${tl(remaining)}) eşit olmalı` };
@@ -487,9 +510,9 @@ export function splitAmountsError(amounts: readonly number[], left: number, rema
  * kalem eklenir, iptal edilir ya da bir pay iptal edilirse sunucu onları düşürür ve paylar kendiliğinden yeniden eşit
  * dağılır; sunucu ödemeyi de bu hesapla alır (istemciye güvenilmez).
  */
-export function splitState(people: number, paidShares: number, remaining: Kurus, amounts?: readonly Kurus[] | null): SplitState {
+export function splitState(people: number, paidShares: number, remaining: Kurus, amounts?: readonly Kurus[] | null, kesir = 2): SplitState {
   const left = Math.max(0, people - paidShares);
   if (left <= 0 || remaining <= 0) return { people, paid: paidShares, left, shares: [], manual: false };
-  const manual = !!amounts && splitAmountsError(amounts, left, remaining) === null;
-  return { people, paid: paidShares, left, shares: manual ? [...amounts!] : splitEven(remaining, left), manual };
+  const manual = !!amounts && splitAmountsError(amounts, left, remaining, kesir) === null;
+  return { people, paid: paidShares, left, shares: manual ? [...amounts!] : splitEven(remaining, left, kesir), manual };
 }

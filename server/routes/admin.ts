@@ -32,7 +32,7 @@ import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
 import { checkConnValue, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
-import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query } from '../lib/http';
+import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { networkInfo } from '../lib/network';
 import { auditForViewer, seesCommission } from '../delivery/commission';
@@ -248,6 +248,7 @@ adminRoutes.post('/products', async (c) => {
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
   const { groupIds, ...input } = await body(c, productLocal.merge(productPos).extend({ groupIds: groupIdsShape.optional() }));
+  tamBirim('Ürün fiyatı', input.price, input.priceL);
   if (!db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) throw notFound('Kategori');
   assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, siteMenuId: null });
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
@@ -271,6 +272,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (!p) throw notFound('Ürün');
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
   const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
+  tamBirim('Ürün fiyatı', input.price, input.priceL);
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   // Bilinmeyen istasyon yazılmaz (uzaktan `urun.duzenle` istasyonu da bu uçtan): genel yabancı anahtar iletisi yerine adıyla
   if (input.stationId && !db.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.id, input.stationId)).get()) {
@@ -521,6 +523,7 @@ adminRoutes.post('/option-groups', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   const input = await body(c, groupShape.extend({ items: z.array(itemShape).max(30).default([]), productIds: productIdsShape.optional() }));
+  tamBirim('Seçenek fiyatı', ...input.items.map((i) => i.price));
   const productNames = input.productIds ? knownIds(schema.products, input.productIds, 'ürün') : null;
   const id = ulid();
   const fx = new Effects();
@@ -545,6 +548,7 @@ adminRoutes.put('/option-groups/:id', async (c) => {
   if (!g) throw notFound('Seçenek grubu');
   if (g.extSource) throw conflict('Süt, şurup ve shot sitenin sabit listesinden gelir, site koduyla değişir; kasaya özel seçenek için yerel grup ekleyin', 'site_group');
   const input = await body(c, groupShape.extend({ items: z.array(itemShape.extend({ id: z.string().optional() })).max(30), productIds: productIdsShape.optional() }));
+  tamBirim('Seçenek fiyatı', ...input.items.map((i) => i.price));
   const productNames = input.productIds ? knownIds(schema.products, input.productIds, 'ürün') : null;
   const fx = new Effects();
   tx((t) => {

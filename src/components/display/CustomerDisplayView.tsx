@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import { tl } from '@shared/money';
+import { tl, tlParcala } from '@shared/money';
 import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
@@ -171,7 +171,9 @@ export function CustomerDisplayView({
       {config.qrLabel && <p className="max-w-[18ch] text-pretty text-base font-medium leading-snug @3xl:text-lg">{config.qrLabel}</p>}
     </div>
   ) : null;
-  const amount = state.kind === 'order' ? tl(state.paid > 0 ? state.due : state.total) : '';
+  // Tutar iki parçada (kuruş soluk; kesir 0'da kuyruk yok): tlParcala
+  const [amountHead, amountTail] = state.kind === 'order' ? tlParcala(state.paid > 0 ? state.due : state.total) : ['', ''];
+  const amount = amountHead + amountTail;
   const count = state.kind === 'order' ? state.lines.reduce((a, l) => a + l.qty, 0) : 0;
   // Kısmi ödemede ilerleme çubuğunun doluluğu: yalnız görsel oran, tutar hesabı değil
   const paidShare = state.kind === 'order' && state.total > 0 ? Math.min(100, Math.round((state.paid / state.total) * 100)) : 0;
@@ -224,8 +226,8 @@ export function CustomerDisplayView({
                       <span className="tabular flex h-10 items-center whitespace-nowrap font-headline text-lg font-semibold @3xl:text-xl @[100rem]:h-12 @[100rem]:text-2xl">
                         {l.total ? (
                           <>
-                            {tl(l.total).slice(0, -3)}
-                            <span className="text-[var(--d-mute)]">{tl(l.total).slice(-3)}</span>
+                            {tlParcala(l.total)[0]}
+                            {tlParcala(l.total)[1] && <span className="text-[var(--d-mute)]">{tlParcala(l.total)[1]}</span>}
                           </>
                         ) : (
                           <span className="rounded-full bg-[color-mix(in_oklab,var(--d-accent)_22%,transparent)] px-3 py-1 font-sans text-sm font-medium @3xl:text-base">İkram</span>
@@ -256,8 +258,8 @@ export function CustomerDisplayView({
               </p>
               <p className="tabular mt-2 whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em]" style={totalSize(amount)}>
                 {/* AsilPOS Keel: tutar iri, kuruş soluk */}
-                {amount.slice(0, -3)}
-                <span className="opacity-50">{amount.slice(-3)}</span>
+                {amountHead}
+                {amountTail && <span className="opacity-50">{amountTail}</span>}
               </p>
             </div>
             {(state.discount > 0 || state.service > 0 || state.paid > 0) && (

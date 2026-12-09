@@ -1,15 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
+import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import type { BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
+import { paraProfiliniKur } from './para';
 import { REMOTE, REMOTE_SLOW_POLL_MS } from './remote';
+
+/**
+ * Açılış verisini alır ve ekrana verilmeden önce para biçimini şube profilinden kurar (src/lib/para.ts). `['bootstrap']`
+ * sorgusunun her `queryFn`'i bunu kullanır
+ */
+export function fetchBoot(): Promise<BootstrapDTO> {
+  return get<BootstrapDTO>('/bootstrap').then((boot) => {
+    paraProfiliniKur(boot);
+    return boot;
+  });
+}
 
 /**
  * Açılış verisi: menü, masa planı, ödeme türleri, ayarlar. Menü/ayar olaylarında yenilenir; uzakta canlı olay yok,
  * 5 dk'da bir sorulur (değişmediyse 304)
  */
 export function useBootQuery() {
-  return useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), staleTime: 5 * 60_000, refetchInterval: REMOTE ? REMOTE_SLOW_POLL_MS : false });
+  return useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, staleTime: 5 * 60_000, refetchInterval: REMOTE ? REMOTE_SLOW_POLL_MS : false });
 }
 
 /**
@@ -18,7 +31,7 @@ export function useBootQuery() {
  * henüz yoksa bağlı sayılır: ad bugünkü gibi kalır, sitesiz ad yalnız kasa bildirince
  */
 export function useSiteBagli(): boolean {
-  const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: () => get<BootstrapDTO>('/bootstrap'), enabled: false });
+  const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, enabled: false });
   return data ? !!data.integrations.laffogatoUrl : true;
 }
 
@@ -109,7 +122,7 @@ export function menuUnit(boot: BootstrapDTO, p: ProductDTO, size: Size, picks: {
  * yaptığı hesapla uygulanır (kesin fiyat gönderince gelir; saat sınırında cihaz saati farkı olabilir)
  */
 export function estimateUnit(boot: BootstrapDTO, p: ProductDTO, size: Size, picks: { itemId: string; qty?: number }[], nowMs = Date.now()): number {
-  return happyHourUnit(menuUnit(boot, p, size, picks), happyHourPercentAt(boot.happyHours, p, nowMs));
+  return happyHourUnit(menuUnit(boot, p, size, picks), happyHourPercentAt(boot.happyHours, p, nowMs), paraKesri());
 }
 
 /**

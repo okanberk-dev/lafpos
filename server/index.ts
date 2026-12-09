@@ -14,6 +14,7 @@ import { recordRestoreResult } from './sync/yedek';
 import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
 import { menuKipiDosyasi } from './sync/panel-menu';
 import { profilSeviyesiDosyasi } from './sync/panel-profil';
+import { paraProfiliniKur } from './lib/para';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
@@ -36,6 +37,9 @@ menuKipiDosyasi();
 // Şube profili varsayılan değilse profil seviyesi veri klasörüne (guncelleme/profil.json): güncelleyici ve kurulum
 // dosyaları profili uygulayamayan sürümü kurmaz; profil varsayılansa dosya silinir (sync/panel-profil.ts)
 profilSeviyesiDosyasi();
+// Para biçimi şube profilinden (KP-5a): denetim, bildirim ve hata metinlerindeki tutar ile adisyon hesabının kesri; profil
+// yoksa Türk lirası. Profil değişince yeniden kurulur (sync/panel-profil.ts)
+paraProfiliniKur();
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)
