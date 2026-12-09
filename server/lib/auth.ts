@@ -92,7 +92,8 @@ function waitText(ms: number): string {
 
 function locked(kind: PinKind, ms: number): HttpError {
   const what = kind === 'pin' ? 'Çok fazla PIN değişikliği denendi' : 'Çok fazla hatalı PIN';
-  return new HttpError(429, `${what}. ${waitText(ms)} sonra tekrar deneyin`, 'rate_limited');
+  // Süre ayrıca sayı olarak gider: İngilizce arayüz iletiyi kendi dilinde, süresiyle yazar (src/lib/api.ts hataCevirisi)
+  return new HttpError(429, `${what}. ${waitText(ms)} sonra tekrar deneyin`, 'rate_limited', { beklemeSn: Math.ceil(ms / 1000) });
 }
 
 export function assertNotLocked(kind: PinKind, addr: string, userId?: string | null) {

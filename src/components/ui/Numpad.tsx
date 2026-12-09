@@ -1,6 +1,7 @@
 import { ArrowUpRight, Delete } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { isTopLayer, isTypingTarget } from '@/lib/focus';
 import { numpadKeyOf } from '@/lib/numpad';
 
@@ -32,6 +33,7 @@ interface NumpadProps {
 /** Dokunmatik sayı tuş takımı. Tuşlar: 0-9, ",", "00", "back", "clear". */
 export function Numpad({ onKey, decimal, doubleZero, className, size = 'lg', confirm, keyboard, onEnter }: NumpadProps) {
   const root = useRef<HTMLDivElement>(null);
+  const t = useT();
   const keys = confirm ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'] : ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimal ? ',' : doubleZero ? '00' : 'clear', '0', 'back'];
   useNumpadKeys({
     enabled: !!keyboard,
@@ -70,7 +72,7 @@ export function Numpad({ onKey, decimal, doubleZero, className, size = 'lg', con
             key={k}
             type="button"
             onClick={() => onKey(k)}
-            aria-label={k === 'back' ? 'Geri sil' : undefined}
+            aria-label={k === 'back' ? t('numpad.geriSil') : undefined}
             className={cn(
               'tabular rounded-2xl bg-surface-2 font-headline font-semibold text-ink ring-1 ring-inset ring-transparent transition-[background-color,transform,box-shadow] duration-150 hover:bg-surface-3 hover:ring-[var(--admin-primary-line)] active:scale-[0.97] active:bg-surface-3 motion-reduce:active:scale-100 dark:ring-[var(--admin-border)]',
               size === 'lg' ? 'h-16 text-[28px]' : size === 'sm' ? 'h-11 text-[20px]' : 'h-12 text-[22px]',
@@ -78,7 +80,7 @@ export function Numpad({ onKey, decimal, doubleZero, className, size = 'lg', con
             )}
           >
             {/* "Temizle" hepsini siler; ⌫ tek rakam (ikisi de "Sil" diye okunup karışmasın) */}
-            {k === 'back' ? <Delete aria-hidden="true" className="mx-auto size-5" /> : k === 'clear' ? 'Temizle' : k}
+            {k === 'back' ? <Delete aria-hidden="true" className="mx-auto size-5" /> : k === 'clear' ? t('numpad.temizle') : k}
           </button>
         );
       })}
@@ -147,8 +149,9 @@ export function useNumpadKeys({
  * ekran okuyucuya söylenir.
  */
 export function PinDots({ length = 6, filled, min = 4, className }: { length?: number; filled: number; min?: number; className?: string }) {
+  const t = useT();
   return (
-    <div role="status" aria-live="polite" aria-label={`${filled} hane girildi`} className={cn('flex justify-center gap-3', className)}>
+    <div role="status" aria-live="polite" aria-label={t('numpad.hane', { sayi: filled })} className={cn('flex justify-center gap-3', className)}>
       {Array.from({ length }, (_, i) => (
         <span
           key={i}

@@ -150,6 +150,6 @@ describe('uygulama kabuğu', () => {
     expect(shell).toMatch(/!showTabs && 'max-md:pb-\[env\(safe-area-inset-bottom\)\] max-md:\[html:has\(\[data-closing-reminder\]\)_&\]:pb-0'/);
     // Çubuk çizilince payı çubuğun kendisi alır (ikisi birden değil)
     // Alt menü yüzen dok (22 Kas 2026): ev çubuğu payı dokun alt boşluğunda
-    expect(shell).toMatch(/\{showTabs && \(\s*<nav\s+aria-label="Ekranlar"\s+className="[^"]*mb-\[max\(0\.5rem,env\(safe-area-inset-bottom\)\)\]/);
+    expect(shell).toMatch(/\{showTabs && \(\s*<nav\s+aria-label=\{t\('nav\.ekranlar'\)\}\s+className="[^"]*mb-\[max\(0\.5rem,env\(safe-area-inset-bottom\)\)\]/);
   });
 });
