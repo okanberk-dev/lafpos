@@ -7,6 +7,7 @@ import type { RoomBookingSnapshot, SiteKaraokeBooking } from './karaoke';
 import type { TableCallDTO } from './site-alerts';
 import type { HistoryBoot } from './gecmis';
 import type { SubeProfili } from './profil';
+import type { ParaProfili } from './money';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
 /** Sunucu ile arayüz arasındaki veri biçimleri. Para alanları kuruş. */
@@ -325,6 +326,11 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
    * ekranı). Boşsa karşılama; eski sunucu göndermez
    */
   images?: string[];
+  /**
+   * Şube profilinin para alanları (KP-5a; shared/money.ts `ParaProfili`): ekran açılış verisini almaz, para biçimini
+   * buradan kurar (src/lib/para.ts). Yalnız Türk lirasından farklıysa; yoksa Türk lirası
+   */
+  para?: ParaProfili;
 }
 
 export interface BootstrapDTO {

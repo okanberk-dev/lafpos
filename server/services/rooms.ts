@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { type BlockTerms, blockTerms, bookingCode, bookingHours, linkableBooking, type RoomBookingSnapshot, snapshotOf } from '@shared/karaoke';
-import { tl } from '@shared/money';
+import { birimeYuvarla, paraKesri, tl } from '@shared/money';
 import { businessDate, fmtTime } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import { type Actor, needDirect } from '../lib/auth';
@@ -22,8 +22,9 @@ export function billableMinutes(elapsedMs: number, stepMin: number, minimumMin: 
   return Math.max(minimumMin, stepped);
 }
 
-export function roomCharge(hourlyRate: number, minutes: number): number {
-  return Math.round((hourlyRate * minutes) / 60);
+/** Saat ücretinin dakikaya düşen payı; kesir 0'da (tam şilin) ana birime yarım-yukarı (kesir 2'de bugünkü kuruş) */
+export function roomCharge(hourlyRate: number, minutes: number, kesir = 2): number {
+  return birimeYuvarla(Math.round((hourlyRate * minutes) / 60), kesir);
 }
 
 /**
@@ -53,10 +54,10 @@ export interface RoomBill {
  * Blok varsa blok kendi koşuluyla ödenir ve yalnız bloğu aşan süre adıma yuvarlanıp saat ücretiyle eklenir (minimum
  * yok: oda zaten blok kadar kullanıldı). Blok süreyle ölçülür, saatle değil: geç gelen grup bloğunu yine tam kullanır.
  */
-export function roomBill(elapsedMs: number, hourlyRate: number, stepMin: number, minimumMin: number, block: RoomBlock | null): RoomBill {
+export function roomBill(elapsedMs: number, hourlyRate: number, stepMin: number, minimumMin: number, block: RoomBlock | null, kesir = 2): RoomBill {
   if (!block) {
     const minutes = billableMinutes(elapsedMs, stepMin, minimumMin);
-    return { minutes, coveredMinutes: 0, overMinutes: minutes, blockCharge: 0, charge: roomCharge(hourlyRate, minutes) };
+    return { minutes, coveredMinutes: 0, overMinutes: minutes, blockCharge: 0, charge: roomCharge(hourlyRate, minutes, kesir) };
   }
   // Aşan süre bugünkü kuralla dakikaya yukarı, sonra adıma; bloğun karşıladığı süre en yakın dakika (sayaç yeniden
   // başlarsa kalan blok buradan hesaplanır)
@@ -66,7 +67,7 @@ export function roomBill(elapsedMs: number, hourlyRate: number, stepMin: number,
   const step = Math.max(1, stepMin);
   const over = elapsed > blockMinutes ? Math.ceil((elapsed - blockMinutes) / step) * step : 0;
   const blockCharge = block.terms === 'till' ? block.charge : 0;
-  return { minutes: covered + over, coveredMinutes: covered, overMinutes: over, blockCharge, charge: blockCharge + roomCharge(hourlyRate, over) };
+  return { minutes: covered + over, coveredMinutes: covered, overMinutes: over, blockCharge, charge: blockCharge + roomCharge(hourlyRate, over, kesir) };
 }
 
 const fmtMinutes = (minutes: number) => {
@@ -240,7 +241,7 @@ export function stopRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opts
   const s = getSettings();
   const now = Math.max(session.startedAt, Math.min(Date.now(), opts.at ?? Date.now()));
   const { block, booking, gone } = blockOf(t, session);
-  const bill = roomBill(now - session.startedAt, session.hourlyRate, s.roomBillingStepMinutes, s.roomMinimumMinutes, block);
+  const bill = roomBill(now - session.startedAt, session.hourlyRate, s.roomBillingStepMinutes, s.roomMinimumMinutes, block, paraKesri());
   const charge = bill.charge;
   const code = booking ? bookingCode(booking.id) : null;
   // Satır metni: süre ve bağlı bloğun koşulu; satır notunda rezervasyon kodu

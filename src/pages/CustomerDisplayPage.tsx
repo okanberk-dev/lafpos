@@ -7,6 +7,7 @@ import { get } from '@/lib/api';
 import { DISPLAY_CONFIG_KEY } from '@/lib/bootDark';
 import { useTick } from '@/lib/hooks';
 import { useMusteriGorselleri } from '@/lib/musteriGorselleri';
+import { paraEkranProfiliniKur } from '@/lib/para';
 import { useBusinessName } from '@/lib/publicInfo';
 import { staleReload } from '@/lib/staleReload';
 import { useTheme } from '@/lib/theme';
@@ -68,6 +69,9 @@ export default function CustomerDisplayPage() {
       /* özel pencere */
     }
   }, [config.data, config.dataUpdatedAt]);
+  // Para biçimi ekran ayarının şube profilinden (KP-5a), tutar çizilmeden önce: ayar her gelişinde (yerelde saklanan da)
+  // yeniden kurulur, profil değişince sonraki okumada izler. Aynı değerle yeniden kurmak zararsız
+  if (config.data) paraEkranProfiliniKur(config.data);
   const settings: CustomerDisplaySettings = { ...DISPLAY_DEFAULTS, ...config.data, ...(params.get('tema') === 'acik' ? { theme: 'porselen' as const } : {}) };
   // Sayfanın kendi teması ekranın temasını izler (kaydırma çubuğu, odak): porselen açık, gece ve yeşil koyu
   const forced = settings.theme === 'porselen' ? 'light' : 'dark';
@@ -107,7 +111,10 @@ export default function CustomerDisplayPage() {
   if (s && !loaded) setLoaded(true);
   if (s?.kind === 'thanks' && seen?.at !== s.at) setSeen({ at: s.at, localAt: Date.now(), initial: !loaded });
   const thanksAge = s?.kind !== 'thanks' || seen?.at !== s.at ? 0 : seen.initial ? Math.max(now - seen.localAt, now - s.at) : now - seen.localAt;
-  const state: DisplayStateDTO = !s || (s.kind === 'thanks' && thanksAge > (s.call ? THANKS_CALL_MS : THANKS_MS)) ? { kind: 'idle', at: 0 } : s;
+  // Ayar hiç gelmemişken (ilk açılış, yerelde saklı ayar yok) adisyon gösterilmez: tutar profilin biçimini bilmeden
+  // çizilmesin; ayar okunamazsa (hata) Türk lirasıyla gösterilir
+  const paraHazir = !!config.data || config.isError;
+  const state: DisplayStateDTO = !s || !paraHazir || (s.kind === 'thanks' && thanksAge > (s.call ? THANKS_CALL_MS : THANKS_MS)) ? { kind: 'idle', at: 0 } : s;
 
   // Boştaki görseller (Yönetim › Müşteri ekranı › Ekran görselleri): kimlikler ayarla gelir, görsel bir kez iner
   const images = useMusteriGorselleri(config.data?.images);

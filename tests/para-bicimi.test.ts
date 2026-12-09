@@ -17,11 +17,12 @@ import {
   tlKesin,
   tlKesinPlain,
   tlPlain,
+  tlParcala,
   tlShort,
   VARSAYILAN_PARA,
 } from '@shared/money';
 import { type CalcInput, calcOrder, happyHourUnit, itemPayLines, itemsBreakdown, refundCalc, splitAmountsError, splitState } from '@shared/order-calc';
-import type { BootstrapDTO, OrderDTO } from '@shared/types';
+import type { BootstrapDTO, DisplayConfigDTO, OrderDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -124,6 +125,18 @@ describe('biçimleyici (saf, paraBicimi)', () => {
     expect([tl(123450), parseTL('12,5'), paraKesri()]).toEqual(['₺1.234,50', 1250, 2]);
   });
 
+  it('tlParcala (rakam iri, kuruş soluk): TRY bugünkü üç karakterlik kuyruk; kesir 0 kuyruksuz, kesir 1 iki karakter', () => {
+    for (const k of [0, 1, -12345, 123450, 99999999]) expect(tlParcala(k)).toEqual([tl(k).slice(0, -3), tl(k).slice(-3)]);
+    try {
+      paraAyarla(KES);
+      expect(tlParcala(526000)).toEqual([`KES${NB}5,260`, '']);
+      paraAyarla({ ...KES, kesir: 1 });
+      expect(tlParcala(526050)).toEqual([`KES${NB}5,260`, '.5']);
+    } finally {
+      paraAyarla(null);
+    }
+  });
+
   it('tam birim ve bölüş: kesir 0 ana birimin katı; kesir 2 her tam kuruş', () => {
     expect([tamBirimMi(526000, 0), tamBirimMi(526050, 0), tamBirimMi(1, 2), tamBirimMi(0.5, 2)]).toEqual([true, false, true, false]);
     expect(allocate(1000000, [1, 1, 1], 0)).toEqual([333400, 333300, 333300]);
@@ -206,6 +219,22 @@ describe('adisyon hesabı kesir 0 (tam şilin)', () => {
     expect(r.refund % 100).toBe(0);
     expect(happyHourUnit(526000, 15, 0)).toBe(447100);
     expect(happyHourUnit(149900, 15, 0) % 100).toBe(0);
+  });
+
+  it('kuruşlu birim fiyat (profilden önceki ürün, oda ücreti) liste tutarını aşmaz; kalem indirimi eksiye düşmez', () => {
+    // KES 50.50: yarım-yukarı 51 olurdu (müşteri fazla öder, indirim -0.50); satır bir birim aşağı, 50
+    const o = calcOrder({ lines: [L('a', 1, 5050, 16)], kesir: 0 });
+    expect([o.gross, o.lineDiscounts, o.total]).toEqual([5050, 50, 5000]);
+    tamMi(o);
+    // Kuruşlu fiyatın indirimi aşağı yuvarlanan satırda yine tam şilin, liste tutarını aşmaz
+    for (const [qty, unit, discount] of [[3, 1717, 0], [1, 5049, 0], [2, 5075, 20], [1, 99, 0]] as const) {
+      const r = calcOrder({ lines: [L('a', qty, unit, 16, { discount })], kesir: 0 });
+      expect(r.lineDiscounts).toBeGreaterThanOrEqual(0);
+      expect(r.total).toBeLessThanOrEqual(qty * unit);
+      tamMi(r);
+    }
+    // Tam şilin fiyatta yuvarlama aynı (yarım-yukarı)
+    expect(calcOrder({ lines: [L('a', 1, 449700, 16, { discount: 44950 })], kesir: 0 }).total).toBe(404800);
   });
 
   it('kesir 2 (ya da yok): sonuç kesirsiz çağrıyla aynı (Türkiye)', () => {
@@ -297,6 +326,37 @@ describe('kasa sunucusu (profil, koruma)', () => {
     expect(indirim.message).toMatch(/KES \d/);
     expect(indirim.message).not.toMatch(/₺/);
     await red('mudur', 'POST', '/cash/day/close', { countedCash: 1050 });
+    // Sayımda `m:<tür>` tutardır (kuruşlu reddedilir); `b:<küpür>` banknot adedidir, denetime girmez
+    await red('mudur', 'POST', '/cash/day/close', { countedCash: 60000, cashCounts: { 'b:20000': 3, 'm:Kart': 1050 } });
+  });
+
+  it('müşteri ekranının ayarı para alanlarını taşır (açılış verisi almayan ekran); panel menüsünün kuruşlu fiyatı atlanır; oda ücreti tam şilin', async () => {
+    const cfg = await h.call<DisplayConfigDTO>('kasa', 'GET', '/public/display-config');
+    expect(cfg.json.para).toEqual({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 });
+    const pm = await import('../server/sync/panel-menu');
+    const r = pm.panelMenuOku(
+      {
+        version: 1,
+        kaynak: 'panel',
+        isaret: '1.0',
+        complete: true,
+        categories: [{ key: 'pc-1', name: 'Yastık', sort: 0 }],
+        items: [
+          { id: '901', rev: 1, name: 'Kılıf', category: 'pc-1', kdv: 10, priceMinor: 526000, priceMinorL: 0, onMenu: true, siteMenuId: null },
+          { id: '902', rev: 1, name: 'Örtü', category: 'pc-1', kdv: 10, priceMinor: 5050, priceMinorL: 0, onMenu: true, siteMenuId: null },
+        ],
+      },
+      'marina',
+    );
+    if (!r.ok) throw new Error(r.hata);
+    expect(r.liste.items.map((i) => i.id)).toEqual(['901']);
+    expect(r.liste.atlanan).toEqual([{ id: '902', ad: 'Örtü', neden: `fiyatı tam birim değil (KES${NB}50.50)` }]);
+    // Atlanan kalem görüldü sayılır: kasadaki ürünü menüden kaldırmaz
+    expect(r.liste.gorulenler).toContain('902');
+    const { roomBill, roomCharge } = await import('../server/services/rooms');
+    // KES 1,000 / saat × 7 dk = 116.67 → 117; kesir 2'de bugünkü kuruş
+    expect([roomCharge(100000, 7, 0), roomCharge(100000, 7, 2), roomCharge(100000, 7)]).toEqual([11700, 11667, 11667]);
+    expect(roomBill(7 * 60_000, 100000, 1, 0, null, 0).charge).toBe(11700);
   });
 
   it('KES fişi: toplam kesirsiz ve ₺ yok (biçimleyiciden gelen yerler), KDV dökümü iki ondalık', async () => {
@@ -319,7 +379,8 @@ describe('kasa sunucusu (profil, koruma)', () => {
     const { profilHaber, applyPendingProfil, profilKurulumdan } = await import('../server/sync/panel-profil');
     expect(profilHaber({ ...KE_PROFIL, kesir: 1 })).toBe('bekliyor');
     expect(paraKesri()).toBe(0);
-    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 10000 });
+    // Banknot banknot sayım: 3 × KES 200 = 600 (adet 100'ün katı değil) gün sonunu engellemez
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 60000, cashCounts: { 'b:20000': 3, 'm:Kart': 0 } });
     expect(applyPendingProfil()).toBe(true);
     expect(paraKesri()).toBe(1);
     expect(tl(526050)).toBe(`KES${NB}5,260.5`);
@@ -345,6 +406,8 @@ describe('şube değişimi varsayılana döndürür (gerçek kullanım yokken)',
     expect(profilKurulumdan({}, true)).toBe('uygulandi');
     expect([paraKesri(), tl(123450)]).toEqual([2, '₺1.234,50']);
     expect((await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap')).profil).toBeUndefined();
+    // Türk lirasında müşteri ekranının ayarında para alanı yok (yanıt bugünkü gibi)
+    expect('para' in (await h.call<DisplayConfigDTO>('kasa', 'GET', '/public/display-config')).json).toBe(false);
   });
 });
 
@@ -379,6 +442,16 @@ describe('para ayarı yalnız kasa sunucusunda ve kasa ekranında kurulur', () =
     expect(kasa.length).toBeGreaterThanOrEqual(3);
     for (const s of kasa) expect(s).toMatch(/: fetchBoot$/);
     for (const s of sorgular.filter((x) => x.startsWith('src/pages/kontrol/'))) expect(s).not.toMatch(/fetchBoot/);
+  });
+
+  it('müşteri ekranı (oturumsuz, açılış verisi yok) ayarı ekran ayarının para alanından, tutar çizilmeden önce kurar; Uzaktan kurmaz', () => {
+    const para = readFileSync('src/lib/para.ts', 'utf8');
+    expect(para).toMatch(/if \(REMOTE\) return;\s*paraAyarla\(config\.para \?\? null\);/);
+    const sayfa = readFileSync('src/pages/CustomerDisplayPage.tsx', 'utf8');
+    expect(sayfa).toContain('if (config.data) paraEkranProfiliniKur(config.data);');
+    expect(sayfa.indexOf('paraEkranProfiliniKur(config.data)')).toBeLessThan(sayfa.indexOf('<CustomerDisplayView'));
+    // Kuruş kuyruğu biçimleyiciden (kesir 0'da yok): tutar metni elle üç karakter kesilmez
+    for (const f of ['src/components/display/CustomerDisplayView.tsx', 'src/pages/patron/KiyasDokum.tsx']) expect([f, /tl\([^)]*\)\.slice\(|amount\.slice\(/.test(readFileSync(f, 'utf8'))]).toEqual([f, false]);
   });
 
   it('sunucu açılışta (index ve demo) ve profil kaydı değişince kurar', () => {

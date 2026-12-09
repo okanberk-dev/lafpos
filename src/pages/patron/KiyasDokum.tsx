@@ -1,4 +1,4 @@
-import { tl } from '@shared/money';
+import { tl, tlParcala } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import { type Compare, dayLabel, monthName, type Period, type StatsMode } from '@shared/today-stats';
 import { Modal } from '@/components/ui/Modal';
@@ -29,11 +29,11 @@ function Satir({ k, v }: { k: string; v: React.ReactNode }) {
 
 /** Keel'in iri rakamı: lira mürekkep, kuruş soluk */
 function Rakam({ k, className }: { k: number; className?: string }) {
-  const t = tl(k);
+  const [bas, kuyruk] = tlParcala(k);
   return (
     <span className={cn('tabular font-headline font-medium tracking-[-0.04em]', className)}>
-      {t.slice(0, -3)}
-      <span className="text-[var(--k-faint)]">{t.slice(-3)}</span>
+      {bas}
+      {kuyruk && <span className="text-[var(--k-faint)]">{kuyruk}</span>}
     </span>
   );
 }

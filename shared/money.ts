@@ -277,6 +277,16 @@ export function tlShort(k: Kurus): string {
   return etkin.tlShort(k);
 }
 
+/**
+ * Simgeli tutar iki parçada (Keel: rakam iri, kuruş soluk): ["₺1.234", ",50"]; kesir 0'da kuyruk boş (["KES 5,260", ""]).
+ * Kuyruk ondalık ayraç ve kesir haneleridir; TRY'de bugünkü `tl(k).slice(0, -3)` ve `.slice(-3)`'ün aynısı
+ */
+export function tlParcala(k: Kurus): [string, string] {
+  const t = etkin.tl(k);
+  const n = etkin.kesir > 0 ? etkin.kesir + 1 : 0;
+  return n ? [t.slice(0, -n), t.slice(-n)] : [t, ''];
+}
+
 /** KDV matrahı ve vergisi: kesir 0'da da iki ondalık ("KES 4,534.48"); TRY'de tl ile aynı */
 export function tlKesin(k: Kurus): string {
   return etkin.tlKesin(k);

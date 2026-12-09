@@ -247,7 +247,11 @@ cashRoutes.post('/day/close', async (c) => {
     }),
   );
   const { handover, askReason, approverPin, ...closeInput } = input;
-  tamBirim('Sayılan tutar', input.countedCash, handover?.amount, ...Object.values(input.cashCounts ?? {}));
+  // Sayımda yalnız `m:<tür>` tutardır; `b:<küpür>` banknot adedidir, tam birim denetimine girmez
+  const sayimTutarlari = Object.entries(input.cashCounts ?? {})
+    .filter(([k]) => k.startsWith('m:'))
+    .map(([, v]) => v);
+  tamBirim('Sayılan tutar', input.countedCash, handover?.amount, ...sayimTutarlari);
   const actor = actorFrom(c, approverPin);
   // Uzaktan gün sonu (kontrol komutu `gun.sonu`): kasada kişi yok, kapanış sistem kapanışı gibi (closedBy boş: personel
   // tablosuna bağlı). Denetim kaydı isteyenin adıyla, `uzaktan` kimliğiyle: otomatik gün sonuyla karışmasın (inceleme,
