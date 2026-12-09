@@ -56,7 +56,7 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 08:10)
+## Durum (9 Aralık 2026, 09:20)
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -69,11 +69,12 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | KP-10 Şube tipine göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | okanberk-dev/lafmaliyet#438 | İncelemenin dört bulgusu ve sekiz küçük açık kapandı |
 | P0 Şube açılış kapısı: yabancı para birimli şube henüz açılamaz, sihirbazda Kenya "Yakında" | panel | `sube-tipi-sihirbazi` ve `is-turu-ekranlari` | okanberk-dev/lafmaliyet#437, #438 | Yazıldı; bağımsız doğrulama kapıyı delemedi, iki küçük not düzeltildi; denetimler yeşil |
 | P1 Tuzla ve Marina'nın bugünkü çıktısını sabitleyen testler; "Kenya şubesi var" durumunun ölçümü | panel | `para-altin-testleri` (#438'in üstüne) | okanberk-dev/lafmaliyet#439 | Yazıldı; bağımsız doğrulama kodu bozarak denedi, yakalanmayan yedi yer eklendi |
-| P2 Gün yükünde para birimi ve mobil para, kabul kapısı, para birimi kilidi, hesap sözleşmesi | panel | `kp8-gun-para-birimi` (P1'in üstüne) | | Yazılıyor |
+| P2 Gün yükünde para birimi ve mobil para, kabul kapısı, para birimi kilidi, hesap sözleşmesi (panel 0.67.1) | panel | `kp8-gun-para-birimi` (P1'in üstüne) | okanberk-dev/lafmaliyet#440 | Yazıldı; inceleme Tuzla ve Marina'nın yanıtını ve gün özetini taban dalla aynı buldu, üç bulgu düzeltildi. Hesap sözleşmesinin yeni baytlarını kasa K4'te alacak |
 | P3 … P12 (§5.1) | panel | | | Sırada |
 | Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
-| KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | | Yazıldı; bağımsız inceleme sürüyor |
-| KP-5b Elle yazılmış simgeler ve banknot listeleri, KP-6 Vergi | kasa | | | Sırada |
+| KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
+| KP-5b Elle yazılmış simgeler, fiş son ekleri, banknot listeleri, Kenya profilli ekran taraması | kasa | `para-metinleri` (KP-5a'nın üstüne) | | Yazılıyor |
+| K1 … K4 Gün yükünde para birimi (kasanın payı), KP-6 Vergi | kasa | | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312; panelde lafmaliyet#437 → #438.
