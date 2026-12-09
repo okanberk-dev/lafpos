@@ -231,6 +231,53 @@ export async function runFlows(ctx) {
           await page.getByRole('navigation').getByText('Masalar').first().waitFor();
         }),
     ],
+    // Dil seçimi (KP-7): giriş ekranında EN seçilir, ekran yenilenmeden İngilizce olur (lang "en"), cihazda saklanır
+    // (yeniden açılışta İngilizce); TR'ye dönülünce Türkçe geri gelir. Telefonda ve bilgisayarda; seçim hedefleri 44 px
+    ...['telefon', 'bilgisayar'].map((boyut) => [
+      `Dil seçimi (${boyut}): girişte EN İngilizce, TR Türkçe; seçim cihazda kalır`,
+      () =>
+        withPage(ctx, boyut, null, async (page) => {
+          await go(ctx, page, '/giris');
+          const lang = () => page.evaluate(() => document.documentElement.lang);
+          await page.getByRole('heading', { name: 'Hoş geldiniz', exact: true }).waitFor();
+          assert((await lang()) === 'tr', `ilk açılışta lang: ${await lang()}`);
+          const secim = page.getByRole('group', { name: 'Dil', exact: true });
+          await secim.getByRole('button', { name: /^EN\b/ }).click();
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          await page.getByText('Enter your PIN to continue', { exact: true }).waitFor();
+          await page.getByRole('button', { name: /^Enter\b/ }).waitFor();
+          assert((await lang()) === 'en', `İngilizcede lang: ${await lang()}`);
+          assert(!(await page.getByText('Hoş geldiniz', { exact: true }).count()), 'İngilizcede Türkçe başlık kaldı');
+          // Seçimin iki düğmesi fareyle de en az 44 px (deneme PIN'lerinin çipleri yalnız dokunmatikte 44 px: taramanın işi)
+          for (const b of await page.getByRole('group', { name: 'Language', exact: true }).getByRole('button').all()) {
+            const box = await b.boundingBox();
+            assert(box && box.width >= 44 && box.height >= 44, `dil düğmesi 44 px altı: ${JSON.stringify(box)}`);
+          }
+          if (boyut === 'telefon') {
+            const small = await smallTargets(page);
+            assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          }
+          // Seçim cihazda: sayfa yeniden açılınca İngilizce
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          assert((await lang()) === 'en', `yeniden açılışta lang: ${await lang()}`);
+          await page.getByRole('group', { name: 'Language', exact: true }).getByRole('button', { name: /^TR\b/ }).click();
+          await page.getByRole('heading', { name: 'Hoş geldiniz', exact: true }).waitFor({ timeout: 4000 });
+          await page.getByText('Devam etmek için PIN kodunuzu girin', { exact: true }).waitFor();
+          await page.getByRole('button', { name: /^Giriş/ }).waitFor();
+          assert((await lang()) === 'tr', `Türkçeye dönünce lang: ${await lang()}`);
+          // Fareyle seçilen dil düğmesi odakta kalmaz: klavyeyle yazılan PIN'in Enter'ı girişi yapar (düğmeye basmaz)
+          await page.getByRole('group', { name: 'Dil', exact: true }).getByRole('button', { name: /^EN\b/ }).click();
+          await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 4000 });
+          assert(await page.evaluate(() => !document.activeElement?.closest('[role=group]')), 'dil düğmesi odakta kaldı');
+          await page.keyboard.type(PINS.garson);
+          if (PINS.garson.length < 6) await page.keyboard.press('Enter');
+          await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+          // Sonraki akışlar Türkçe: seçim bu tarayıcı bağlamında kalır, yine de Türkçeye dönülür
+          await page.evaluate(() => localStorage.removeItem('asilpos.pref.dil'));
+        }),
+    ]),
     [
       'Telefonda garson: boş masayı açar, ürün ekler, bara gönderir',
       () =>
@@ -1372,7 +1419,8 @@ export async function runFlows(ctx) {
           assert(!(await page.getByRole('button', { name: 'Mesai', exact: true }).count()), 'kilit ekranında Mesai sekmesi var');
           for (const d of PINS.garson) await page.getByRole('button', { name: d, exact: true }).click();
           if (PINS.garson.length < 6) await page.getByRole('button', { name: 'Giriş', exact: true }).click();
-          await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+          // Kökten açılış ekranına yönlendirme (/ → /masalar) bitmeden açılan menü o geçişte kapanır: son adres beklenir
+          await page.waitForURL((u) => u.pathname !== '/giris' && u.pathname !== '/', { timeout: 8000 });
           await page.getByRole('button', { name: /menüsü$/ }).first().click();
           await page.getByRole('button', { name: /^Ekranı kilitle/ }).waitFor({ timeout: 8000 });
           assert(!(await page.getByRole('button', { name: /^Mesaiyi/ }).count()), 'kullanıcı menüsünde mesai satırı var');
