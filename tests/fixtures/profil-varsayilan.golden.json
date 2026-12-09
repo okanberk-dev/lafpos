@@ -1,0 +1,1341 @@
+{
+  "menu": {
+    "patron": {
+      "modlar": {
+        "masa": {
+          "ana": "/masalar",
+          "menu": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "yari_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/masalar",
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "qr_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/masalar",
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        }
+      },
+      "yonetim": [
+        "genel",
+        "raporlar",
+        "menu",
+        "secenekler",
+        "mal-girisi",
+        "masa-plani",
+        "musteri-ekrani",
+        "odeme",
+        "personel",
+        "roller",
+        "yazarkasa",
+        "entegrasyon",
+        "platformlar",
+        "baglanti-bilgileri",
+        "ag",
+        "ayarlar",
+        "denetim",
+        "hata-kaydi"
+      ],
+      "yonetimSitesiz": [
+        "genel:Genel bakış",
+        "raporlar:Raporlar",
+        "menu:Ürünler",
+        "secenekler:Seçenek ve happy hour",
+        "mal-girisi:Mal girişi",
+        "masa-plani:Masa planı",
+        "musteri-ekrani:Müşteri ekranı",
+        "odeme:Ödeme türleri",
+        "personel:Personel",
+        "roller:Roller ve yetkiler",
+        "yazarkasa:Yazarkasa POS",
+        "entegrasyon:Asil paneli",
+        "platformlar:Paket platformları",
+        "baglanti-bilgileri:Bağlantı bilgileri",
+        "ag:Ağ ve uzaktan erişim",
+        "ayarlar:Ayarlar ve yedek",
+        "denetim:Denetim kaydı",
+        "hata-kaydi:Hata kaydı"
+      ],
+      "yonetimPanelsiz": [
+        "genel",
+        "raporlar",
+        "menu",
+        "secenekler",
+        "masa-plani",
+        "musteri-ekrani",
+        "odeme",
+        "personel",
+        "roller",
+        "yazarkasa",
+        "entegrasyon",
+        "platformlar",
+        "baglanti-bilgileri",
+        "ag",
+        "ayarlar",
+        "denetim",
+        "hata-kaydi"
+      ]
+    },
+    "mudur": {
+      "modlar": {
+        "masa": {
+          "ana": "/masalar",
+          "menu": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "yari_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/masalar",
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        },
+        "qr_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/patron",
+            "/yonetim"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/patron"
+          ],
+          "daha": [
+            "/masalar",
+            "/mutfak",
+            "/musteriler",
+            "/rezervasyon",
+            "/raporlar",
+            "/yonetim"
+          ]
+        }
+      },
+      "yonetim": [
+        "genel",
+        "raporlar",
+        "menu",
+        "secenekler",
+        "mal-girisi",
+        "masa-plani",
+        "musteri-ekrani",
+        "odeme",
+        "yazarkasa",
+        "entegrasyon",
+        "platformlar",
+        "baglanti-bilgileri",
+        "ag",
+        "ayarlar",
+        "denetim",
+        "hata-kaydi"
+      ],
+      "yonetimSitesiz": [
+        "genel:Genel bakış",
+        "raporlar:Raporlar",
+        "menu:Ürünler",
+        "secenekler:Seçenek ve happy hour",
+        "mal-girisi:Mal girişi",
+        "masa-plani:Masa planı",
+        "musteri-ekrani:Müşteri ekranı",
+        "odeme:Ödeme türleri",
+        "yazarkasa:Yazarkasa POS",
+        "entegrasyon:Asil paneli",
+        "platformlar:Paket platformları",
+        "baglanti-bilgileri:Bağlantı bilgileri",
+        "ag:Ağ ve uzaktan erişim",
+        "ayarlar:Ayarlar ve yedek",
+        "denetim:Denetim kaydı",
+        "hata-kaydi:Hata kaydı"
+      ],
+      "yonetimPanelsiz": [
+        "genel",
+        "raporlar",
+        "menu",
+        "secenekler",
+        "masa-plani",
+        "musteri-ekrani",
+        "odeme",
+        "yazarkasa",
+        "entegrasyon",
+        "platformlar",
+        "baglanti-bilgileri",
+        "ag",
+        "ayarlar",
+        "denetim",
+        "hata-kaydi"
+      ]
+    },
+    "kasiyer": {
+      "modlar": {
+        "masa": {
+          "ana": "/masalar",
+          "menu": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa"
+          ],
+          "daha": [
+            "/musteriler",
+            "/rezervasyon"
+          ]
+        },
+        "yari_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa"
+          ],
+          "daha": [
+            "/masalar",
+            "/musteriler",
+            "/rezervasyon"
+          ]
+        },
+        "self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa"
+          ],
+          "daha": [
+            "/musteriler",
+            "/rezervasyon"
+          ]
+        },
+        "qr_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/mutfak",
+            "/kasa",
+            "/musteriler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/mutfak",
+            "/kasa"
+          ],
+          "daha": [
+            "/masalar",
+            "/musteriler",
+            "/rezervasyon"
+          ]
+        }
+      },
+      "yonetim": [],
+      "yonetimSitesiz": [],
+      "yonetimPanelsiz": []
+    },
+    "garson": {
+      "modlar": {
+        "masa": {
+          "ana": "/masalar",
+          "menu": [
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "daha": []
+        },
+        "yari_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "daha": []
+        },
+        "self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "daha": []
+        },
+        "qr_self": {
+          "ana": "/satis",
+          "menu": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "barKapali": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "masaKullanimda": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "sekmeler": [
+            "/satis",
+            "/masalar",
+            "/siparisler",
+            "/rezervasyon"
+          ],
+          "daha": []
+        }
+      },
+      "yonetim": [],
+      "yonetimSitesiz": [],
+      "yonetimPanelsiz": []
+    },
+    "mutfak": {
+      "modlar": {
+        "masa": {
+          "ana": "/mutfak",
+          "menu": [
+            "/mutfak"
+          ],
+          "barKapali": [],
+          "masaKullanimda": [
+            "/mutfak"
+          ],
+          "sekmeler": [
+            "/mutfak"
+          ],
+          "daha": []
+        },
+        "yari_self": {
+          "ana": "/mutfak",
+          "menu": [
+            "/mutfak"
+          ],
+          "barKapali": [],
+          "masaKullanimda": [
+            "/mutfak"
+          ],
+          "sekmeler": [
+            "/mutfak"
+          ],
+          "daha": []
+        },
+        "self": {
+          "ana": "/mutfak",
+          "menu": [
+            "/mutfak"
+          ],
+          "barKapali": [],
+          "masaKullanimda": [
+            "/mutfak"
+          ],
+          "sekmeler": [
+            "/mutfak"
+          ],
+          "daha": []
+        },
+        "qr_self": {
+          "ana": "/mutfak",
+          "menu": [
+            "/mutfak"
+          ],
+          "barKapali": [],
+          "masaKullanimda": [
+            "/mutfak"
+          ],
+          "sekmeler": [
+            "/mutfak"
+          ],
+          "daha": []
+        }
+      },
+      "yonetim": [],
+      "yonetimSitesiz": [],
+      "yonetimPanelsiz": []
+    },
+    "kurye": {
+      "modlar": {
+        "masa": {
+          "ana": "/siparisler",
+          "menu": [
+            "/siparisler"
+          ],
+          "barKapali": [
+            "/siparisler"
+          ],
+          "masaKullanimda": [
+            "/siparisler"
+          ],
+          "sekmeler": [
+            "/siparisler"
+          ],
+          "daha": []
+        },
+        "yari_self": {
+          "ana": "/siparisler",
+          "menu": [
+            "/siparisler"
+          ],
+          "barKapali": [
+            "/siparisler"
+          ],
+          "masaKullanimda": [
+            "/siparisler"
+          ],
+          "sekmeler": [
+            "/siparisler"
+          ],
+          "daha": []
+        },
+        "self": {
+          "ana": "/siparisler",
+          "menu": [
+            "/siparisler"
+          ],
+          "barKapali": [
+            "/siparisler"
+          ],
+          "masaKullanimda": [
+            "/siparisler"
+          ],
+          "sekmeler": [
+            "/siparisler"
+          ],
+          "daha": []
+        },
+        "qr_self": {
+          "ana": "/siparisler",
+          "menu": [
+            "/siparisler"
+          ],
+          "barKapali": [
+            "/siparisler"
+          ],
+          "masaKullanimda": [
+            "/siparisler"
+          ],
+          "sekmeler": [
+            "/siparisler"
+          ],
+          "daha": []
+        }
+      },
+      "yonetim": [],
+      "yonetimSitesiz": [],
+      "yonetimPanelsiz": []
+    }
+  },
+  "acilis": {
+    "patron": {
+      "alanlar": [
+        "branch",
+        "branchName",
+        "categories",
+        "day",
+        "happyHours",
+        "integrations",
+        "me",
+        "optionGroups",
+        "paymentMethods",
+        "products",
+        "sections",
+        "serverTime",
+        "settings",
+        "stations",
+        "tables",
+        "users"
+      ],
+      "ayarlar": {
+        "serviceMode": "self",
+        "barEnabled": true,
+        "tipsEnabled": false,
+        "serviceRate": 0,
+        "askOptions": "zorunlu",
+        "demoMode": true
+      },
+      "entegrasyon": [
+        "deneme",
+        "goLivePending",
+        "laffogatoPanel",
+        "laffogatoUrl",
+        "lafmaliyetPush",
+        "localStamps",
+        "okc",
+        "receiptPrinter",
+        "siteKaraoke",
+        "trainingDay"
+      ],
+      "okc": {
+        "provider": "simulator",
+        "mode": "anlik",
+        "auto": false,
+        "mealMethods": [
+          "Pluxee",
+          "Multinet",
+          "Edenred",
+          "Setcard",
+          "Metropol"
+        ]
+      },
+      "odemeTurleri": [
+        "Nakit|nakit|cash||cihaz",
+        "Kredi kartı|kart|card||cihaz",
+        "Pluxee|yemek|meal_card|pluxee|harici",
+        "Multinet|yemek|meal_card|multinet|harici",
+        "Edenred|yemek|meal_card|edenred|harici",
+        "Setcard|yemek|meal_card|setcard|harici",
+        "Metropol|yemek|meal_card|metropol|harici",
+        "Havale / EFT|havale|other||cihaz",
+        "Açık hesap|cari|other||cihaz"
+      ],
+      "secenekGrubu": 7,
+      "istasyon": [
+        "Bar|bar",
+        "Mutfak|mutfak"
+      ],
+      "profil": null
+    },
+    "kasa": {
+      "alanlar": [
+        "branch",
+        "branchName",
+        "categories",
+        "day",
+        "happyHours",
+        "integrations",
+        "me",
+        "optionGroups",
+        "paymentMethods",
+        "products",
+        "sections",
+        "serverTime",
+        "settings",
+        "stations",
+        "tables",
+        "users"
+      ],
+      "ayarlar": {
+        "serviceMode": "self",
+        "barEnabled": true,
+        "tipsEnabled": false,
+        "serviceRate": 0,
+        "askOptions": "zorunlu",
+        "demoMode": true
+      },
+      "entegrasyon": [
+        "deneme",
+        "goLivePending",
+        "laffogatoPanel",
+        "laffogatoUrl",
+        "lafmaliyetPush",
+        "localStamps",
+        "okc",
+        "receiptPrinter",
+        "siteKaraoke",
+        "trainingDay"
+      ],
+      "okc": {
+        "provider": "simulator",
+        "mode": "anlik",
+        "auto": false,
+        "mealMethods": [
+          "Pluxee",
+          "Multinet",
+          "Edenred",
+          "Setcard",
+          "Metropol"
+        ]
+      },
+      "odemeTurleri": [
+        "Nakit|nakit|cash||cihaz",
+        "Kredi kartı|kart|card||cihaz",
+        "Pluxee|yemek|meal_card|pluxee|harici",
+        "Multinet|yemek|meal_card|multinet|harici",
+        "Edenred|yemek|meal_card|edenred|harici",
+        "Setcard|yemek|meal_card|setcard|harici",
+        "Metropol|yemek|meal_card|metropol|harici",
+        "Havale / EFT|havale|other||cihaz",
+        "Açık hesap|cari|other||cihaz"
+      ],
+      "secenekGrubu": 7,
+      "istasyon": [
+        "Bar|bar",
+        "Mutfak|mutfak"
+      ],
+      "profil": null
+    },
+    "garson": {
+      "alanlar": [
+        "branch",
+        "branchName",
+        "categories",
+        "day",
+        "happyHours",
+        "integrations",
+        "me",
+        "optionGroups",
+        "paymentMethods",
+        "products",
+        "sections",
+        "serverTime",
+        "settings",
+        "stations",
+        "tables",
+        "users"
+      ],
+      "ayarlar": {
+        "serviceMode": "self",
+        "barEnabled": true,
+        "tipsEnabled": false,
+        "serviceRate": 0,
+        "askOptions": "zorunlu",
+        "demoMode": true
+      },
+      "entegrasyon": [
+        "deneme",
+        "goLivePending",
+        "laffogatoPanel",
+        "laffogatoUrl",
+        "lafmaliyetPush",
+        "localStamps",
+        "okc",
+        "receiptPrinter",
+        "siteKaraoke",
+        "trainingDay"
+      ],
+      "okc": {
+        "provider": "simulator",
+        "mode": "anlik",
+        "auto": false,
+        "mealMethods": [
+          "Pluxee",
+          "Multinet",
+          "Edenred",
+          "Setcard",
+          "Metropol"
+        ]
+      },
+      "odemeTurleri": [
+        "Nakit|nakit|cash||cihaz",
+        "Kredi kartı|kart|card||cihaz",
+        "Pluxee|yemek|meal_card|pluxee|harici",
+        "Multinet|yemek|meal_card|multinet|harici",
+        "Edenred|yemek|meal_card|edenred|harici",
+        "Setcard|yemek|meal_card|setcard|harici",
+        "Metropol|yemek|meal_card|metropol|harici",
+        "Havale / EFT|havale|other||cihaz",
+        "Açık hesap|cari|other||cihaz"
+      ],
+      "secenekGrubu": 7,
+      "istasyon": [
+        "Bar|bar",
+        "Mutfak|mutfak"
+      ],
+      "profil": null
+    }
+  },
+  "tohum": {
+    "bolumler": [
+      "Salon",
+      "Bahçe",
+      "Üst kat",
+      "Karaoke"
+    ],
+    "masalar": [
+      "Salon|S1|masa|4|rect",
+      "Salon|S2|masa|2|square",
+      "Salon|S3|masa|2|square",
+      "Salon|S4|masa|4|rect",
+      "Salon|S5|masa|2|square",
+      "Salon|S6|masa|2|square",
+      "Salon|S7|masa|4|rect",
+      "Salon|S8|masa|2|square",
+      "Salon|Bar|masa|6|bar",
+      "Bahçe|B1|masa|4|round",
+      "Bahçe|B2|masa|4|round",
+      "Bahçe|B3|masa|4|round",
+      "Bahçe|B4|masa|4|round",
+      "Bahçe|B5|masa|4|round",
+      "Bahçe|B6|masa|4|round",
+      "Bahçe|B7|masa|4|round",
+      "Bahçe|B8|masa|4|round",
+      "Bahçe|B9|masa|4|round",
+      "Bahçe|B10|masa|4|round",
+      "Bahçe|B11|masa|4|round",
+      "Bahçe|B12|masa|4|round",
+      "Üst kat|Ü1|masa|4|rect",
+      "Üst kat|Ü2|masa|4|rect",
+      "Üst kat|Ü3|masa|4|rect",
+      "Üst kat|Ü4|masa|4|rect",
+      "Karaoke|Karaoke odası|oda|8|rect"
+    ],
+    "odemeTurleri": [
+      "Nakit|nakit|cash||acik",
+      "Kredi kartı|kart|card||acik",
+      "Pluxee|yemek|meal_card|pluxee|acik",
+      "Multinet|yemek|meal_card|multinet|acik",
+      "Edenred|yemek|meal_card|edenred|acik",
+      "Setcard|yemek|meal_card|setcard|acik",
+      "Metropol|yemek|meal_card|metropol|acik",
+      "Havale / EFT|havale|other||acik",
+      "Açık hesap|cari|other||acik"
+    ],
+    "kategoriler": [
+      "Matcha Bar",
+      "Espresso",
+      "Soğuk Kahve",
+      "Soğuk İçecekler",
+      "Sıcak İçecekler",
+      "Frappe",
+      "Smoothie",
+      "Frozen",
+      "Soğuk Çay",
+      "Tatlılar",
+      "Atıştırmalıklar",
+      "Ekstralar",
+      "Karaoke ve etkinlik"
+    ],
+    "urunSayisi": 86,
+    "yerelUrunler": [
+      "Etkinlik ücreti|20|hizmet||satista",
+      "Karaoke kişi başı|20|hizmet||satista",
+      "Karaoke odası|20|hizmet|gizli|satista",
+      "Yenilebilir bardak|10|||satista"
+    ],
+    "kullanicilar": [
+      "Bar ekranı|mutfak|acik",
+      "Garson|garson|acik",
+      "Kasa|kasiyer|acik",
+      "Müdür|mudur|acik",
+      "Patron|patron|acik"
+    ]
+  },
+  "sitesiz": {
+    "ok": true,
+    "bolumler": [
+      "Salon"
+    ],
+    "masalar": [
+      "Salon|S1|masa|4|rect",
+      "Salon|S2|masa|2|square",
+      "Salon|S3|masa|2|square",
+      "Salon|S4|masa|4|rect",
+      "Salon|S5|masa|2|square",
+      "Salon|S6|masa|2|square",
+      "Salon|S7|masa|4|rect",
+      "Salon|S8|masa|2|square"
+    ],
+    "odemeTurleri": [
+      "Nakit|nakit|cash||acik",
+      "Kredi kartı|kart|card||acik",
+      "Pluxee|yemek|meal_card|pluxee|acik",
+      "Multinet|yemek|meal_card|multinet|acik",
+      "Edenred|yemek|meal_card|edenred|acik",
+      "Setcard|yemek|meal_card|setcard|acik",
+      "Metropol|yemek|meal_card|metropol|acik",
+      "Havale / EFT|havale|other||acik",
+      "Açık hesap|cari|other||acik"
+    ],
+    "kategoriler": [],
+    "urunSayisi": 0,
+    "yerelUrunler": [],
+    "kullanicilar": [
+      "Bar ekranı|mutfak|acik",
+      "Garson|garson|acik",
+      "Kasa|kasiyer|acik",
+      "Müdür|mudur|acik",
+      "Patron|patron|acik"
+    ]
+  },
+  "sitesizAcilis": {
+    "alanlar": [
+      "branch",
+      "branchName",
+      "categories",
+      "day",
+      "happyHours",
+      "integrations",
+      "me",
+      "optionGroups",
+      "paymentMethods",
+      "products",
+      "sections",
+      "serverTime",
+      "settings",
+      "stations",
+      "tables",
+      "users"
+    ],
+    "ayarlar": {
+      "serviceMode": "self",
+      "barEnabled": true,
+      "tipsEnabled": false,
+      "serviceRate": 0,
+      "askOptions": "zorunlu",
+      "demoMode": true
+    },
+    "entegrasyon": [
+      "deneme",
+      "goLivePending",
+      "laffogatoPanel",
+      "laffogatoUrl",
+      "lafmaliyetPush",
+      "localStamps",
+      "okc",
+      "receiptPrinter",
+      "siteKaraoke",
+      "trainingDay"
+    ],
+    "okc": {
+      "provider": "simulator",
+      "mode": "anlik",
+      "auto": false,
+      "mealMethods": [
+        "Pluxee",
+        "Multinet",
+        "Edenred",
+        "Setcard",
+        "Metropol"
+      ]
+    },
+    "odemeTurleri": [
+      "Nakit|nakit|cash||cihaz",
+      "Kredi kartı|kart|card||cihaz",
+      "Pluxee|yemek|meal_card|pluxee|harici",
+      "Multinet|yemek|meal_card|multinet|harici",
+      "Edenred|yemek|meal_card|edenred|harici",
+      "Setcard|yemek|meal_card|setcard|harici",
+      "Metropol|yemek|meal_card|metropol|harici",
+      "Havale / EFT|havale|other||cihaz",
+      "Açık hesap|cari|other||cihaz"
+    ],
+    "secenekGrubu": 0,
+    "istasyon": [
+      "Bar|bar",
+      "Mutfak|mutfak"
+    ],
+    "profil": null
+  },
+  "uclar": {
+    "GET /floor": "200",
+    "GET /kitchen": "200",
+    "GET /reservations?date=2026-12-09": "200",
+    "GET /admin/floor": "200",
+    "GET /admin/happy-hours": "200",
+    "GET /admin/stations": "200",
+    "GET /okc/status": "200",
+    "GET /platforms": "200",
+    "GET /platforms/products": "200",
+    "GET /sync/karaoke": "200",
+    "GET /public/board": "200",
+    "GET /sync/lafmaliyet/stok/malzemeler": "409 not_configured",
+    "GET /sync/lafmaliyet/stok/girisler": "200",
+    "GET /reports/prep": "200",
+    "GET /okc/simulator/baskets": "200",
+    "POST /orders": "409 day_closed"
+  }
+}
