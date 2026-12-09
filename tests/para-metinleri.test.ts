@@ -17,12 +17,13 @@ import {
   tlFis,
   tlParcalari,
   tlPlain,
+  parseTL,
   tutarIcerir,
 } from '@shared/money';
 import { money } from '@shared/kasa-raporu-metni';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
 import { denominations, savedCount } from '../src/lib/cashCount';
-import { groupTyped } from '../src/lib/numpad';
+import { applyNumpadKey, groupTyped, numpadKeyOf, typeOverPrefill } from '../src/lib/numpad';
 
 /**
  * Elle yazılmış para birimi metinleri şube profilinden (KP-5b; docs/09-KENYA-PERAKENDE.md KP-5): simge, ad, fişin son eki,
@@ -145,6 +146,32 @@ describe('Kenya şilini: simge, ad, son ek ve küpürler tablodan', () => {
   it('tuş takımıyla yazılan tutar yerelin binliğiyle', () => {
     paraAyarla(KES);
     expect([groupTyped('5260'), groupTyped('1234560'), groupTyped('')]).toEqual(['5,260', '1,234,560', '0']);
+  });
+
+  it('klavyeyle yazılan tutar: en-KE alışkanlığıyla "1,000" ve "5.260" binliktir, kesir hanesi yok', () => {
+    // Ödeme penceresi, açılış, kasa hareketi, sayım toplamı, indirim tutarı: hepsi tuş takımı kuralından geçer
+    const yaz = (metin: string, onceden = false) => {
+      let v = '';
+      let doldurulmus = onceden;
+      for (const key of metin) {
+        const a = numpadKeyOf({ key }, true);
+        if (a?.type !== 'key') continue;
+        v = typeOverPrefill(v, a.key, doldurulmus, { decimal: true, maxLength: 9 });
+        doldurulmus = false;
+      }
+      return v;
+    };
+    paraAyarla(KES);
+    expect(numpadKeyOf({ key: ',' }, true)).toBeNull();
+    expect(numpadKeyOf({ key: '.', code: 'NumpadDecimal' }, true)).toBeNull();
+    expect([yaz('1,000'), yaz('5,260'), yaz('5.260'), yaz('1,234,560')]).toEqual(['1000', '5260', '5260', '1234560']);
+    expect([parseTL(yaz('1,000')), parseTL(yaz('5,260'))]).toEqual([100000, 526000]);
+    // Ekrandaki tuşlar da: "," metne girmez, "00" iki sıfır
+    expect([applyNumpadKey('52', ',', { decimal: true }), applyNumpadKey('52', '00', { decimal: true })]).toEqual(['52', '5200']);
+    // Türk lirasında bugünkü gibi: virgül ondalık, iki hane
+    paraAyarla(null);
+    expect([yaz('5,260'), yaz('45,90'), yaz('2.000')]).toEqual(['5,26', '45,90', '2000']);
+    expect(numpadKeyOf({ key: ',' }, true)).toEqual({ type: 'key', key: ',' });
   });
 
   it('kör kasada KES kodlu ret iletisi tanınır; sözcük içindeki harfler sayılmaz', () => {
