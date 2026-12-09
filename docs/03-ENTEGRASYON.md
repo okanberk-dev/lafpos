@@ -2609,6 +2609,40 @@ güvenli kip), `tests/guncelleme.test.ts` › "menünün kaynağı" (kip `site` 
 bilmeyen ya da seviyesi düşük derleme reddedilir, bilen kurulur; indirildikten sonra kip değişince kurulmaz),
 `tests/kontrol-bulut.test.ts` (Uzaktan'ın "Gün sonu al ve güncelle"si engelde nedeni döner).
 
+### Şube profilini bilmeyen sürüme inilmez (profil seviyesi, KP-4, 9 Aralık 2026)
+
+Yukarıdaki düzenin eşi, şube profili için (ülke, para birimi, vergi; profilin kendisi panelden gelir, `shared/profil.ts`).
+Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in hedefi ya da eski bir kurulum dosyası Kenya kasasını
+profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
+
+- **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
+  tutar; bugün 1: profil okunur ve saklanır). **Para, vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu
+  değeri bir artırır**; o PR geri alınınca seviye de düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini
+  kanala yazar: `surum.json` `profilSeviyesi` (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
+- **Kasanın kaydı:** uygulanan ya da gün kapanınca uygulanacak profil varsayılan değilse kasanın gerektirdiği seviye çalışan
+  sürümün `PROFIL_SEVIYESI`'sidir (`gerekenProfilSeviyesi`), değilse 0. Sunucu onu veri klasörüne `guncelleme/profil.json`
+  (`{seviye, at}`; menü kipinin `menu-kipi.json`'ından ayrı) yazar: açılışta ve profil kaydı değişince
+  (`server/lib/surum.ts` `writeProfilSeviyesi`, `server/sync/panel-profil.ts` `profilSeviyesiDosyasi`). Profil varsayılana
+  dönünce dosya silinir. Merkez nabzında `profilSeviyesi` (0 ya da seviye).
+- **Karar** (`profilEngeli`): hedefin seviyesi (alan yoksa 0) kasanın gerektirdiğinden düşükse hedef profili uygulayamaz.
+  **Profili varsayılan olan (ya da hiç profil almamış) kasada gereken seviye 0'dır: denetim hiçbir şeyi engellemez**
+  (bugünkü her Türkiye kasası; `tests/profil-seviyesi.test.ts` sabitler).
+- **Güncelleyici** (`planUpdate`, `readProfil`): seviyesi düşük derlemeyi indirmez, kurmaz; indirilmiş sürümü kurmadan önce
+  dosyayı yeniden okur; bilinçli dönüş (`rollback`) de inmez. Durumda Türkçe not ("… şube profilini (ülke, para birimi,
+  vergi) bilmiyor, tutarlar ve vergi yanlış görünmesin diye bu kasaya kurulmaz").
+- **Merkez** (`api/_merkez.ts` `profilEngeliFor`, `uyumEngeliNotu`): menü kipi engeliyle aynı yol: "Şimdi güncelle" ve
+  "Güncellemeyi gönder" yazmaz (yanıttaki `kipEngeli` sayısına girer), hedef kanalın sonuna taşınmaz, satırın `kipEngeli`
+  notu profilin nedenini söyler.
+- **Önceki sürüme dönüş** (§4g): yeni denetim satırı "Şube profili" (`profil`; reddin kodu `donus_profil`); "Bu sürümde
+  kalsın" da (`kalmaEngeli`) profili uygulayamayan daha yeni sürümü sabitlemez. Uzaktan aynı denetimi Merkez kaydındaki
+  `profilSeviyesi`'yle yapar.
+- **Kurulum dosyası** (`asilpos.nsi`, derleme `-DPROFIL_SEVIYESI`; çıkış kodu 8, iletiyle) ve **siteden kurulum**
+  (`web-kurucu.ps1`, gömülü ve kanaldan okunan sürümün `profilSeviyesi`): menü kipi denetiminden sonra `profil.json`'ı okur,
+  kayıttakinden düşük seviyede kurmadan çıkar.
+
+**Sınır:** menü kipindeki gibi seviye yalnız artırılınca işe yarar; bu işten önceki sürümler denetimi taşımaz (kurulum
+dosyaları dosyayı okumaz). Profilli kasa bugün yoktur: ilk Kenya kasası bu işten sonraki sürümle kurulur.
+
 ## 4g. Önceki sürüme bilinçli dönüş (GERİ1, 1 Aralık 2026)
 
 Sahip: "Daha önceki sürüme de inebilsin; kasa da bunu yapsın, Uzaktan da yapılabilsin." MO-51a (§4f) **kazara** inmeyi
@@ -2640,6 +2674,7 @@ dönüşü bilen güncelleyici, 0.5.0 ve sonrası).
 | Gün kapalı | Açık gün yok | "Kasada gün açık: dönüş gün sonundan sonra yapılır" (canlı şubede plansız kesinti yok); banka gün sonu sürerken de ret |
 | Veritabanı uyumu | Veritabanının son göçü (`__drizzle_migrations.created_at`) hedefin bildiğinden yeni değil ya da aradaki göçlerin hepsi ileri uyumlu | Geri alınamaz göçün adı ve nedeni; düzey bilinmiyorsa ya da veritabanının son göçü listede yoksa da ret |
 | Menünün kaynağı | Kip `site` ya da hedef kasanın kipini (seviyesiyle) biliyor (§4f `bilinmeyenKipler`) | Ret ve yol: önce kasada "Menüyü yine siteden al" ya da panelde menünün kaynağını siteye almak (kip `site`), sonra yeniden dene |
+| Şube profili | Profil varsayılan ya da hedefin profil seviyesi kasanınkinden düşük değil (§4f "Şube profilini bilmeyen sürüme inilmez") | Ret: tutarlar ve vergi yanlış görünürdü; daha yeni bir sürüm seçilir |
 | Sürüm sabitlenir | Hedef sabitlemeyi biliyor ya da kasa Merkez'e bağlı | Ret: dönülen eski sürüm ertesi gün yine yeni sürüme çıkardı |
 
 **İleri uyumlu göç** (`gocUyumu`; kanal `gocler`'e yazar): yalnız ekleme: `CREATE TABLE`, `CREATE INDEX`, boş bırakılabilir ya
@@ -2662,7 +2697,7 @@ Windows kurulumunda (bekçi); denetimler yeniden; **adlı yedek** `<önek>surum-
 Yönetim › Yedekler'den geri yüklenir; alınamazsa dönülmez, 409 `donus_yedek`); **sabitleme** (veri klasöründe
 `guncelleme/sabit.json`: `{build, surum, at, kim, neden, donus}`); denetim kaydı (`guncelleme`, "Önceki sürüme dönüş: 0.4.1
 (…), isteyen …. Neden: …. Yedek: …. Sürüm sabitlendi"); güncelleyiciye istek (`guncelleme/istek.json` `{by: 'donus',
-donus: {build, surum}}`). Reddin kodu `donus_<denetim>` (`donus_gun`, `donus_goc`, `donus_kip`, `donus_sabitleme`,
+donus: {build, surum}}`). Reddin kodu `donus_<denetim>` (`donus_gun`, `donus_goc`, `donus_kip`, `donus_profil`, `donus_sabitleme`,
 `donus_surum`), iletisi Türkçe neden.
 
 **Merkez'e bağlı kasada sıra:** dönülen eski sürüm sabitlemeyi bilmez; onu Merkez'in hedefi tutar (eski güncelleyiciler

@@ -334,6 +334,8 @@ foreach ($taban in $Kanal) {
         menuKipleri = (',' + ((@($m.menuKipleri) | Where-Object { $_ -is [string] }) -join ',') + ',')
         # Kip yetenek seviyesi (alan yoksa 0)
         menuKipSeviyesi = $(if ([string]$m.menuKipSeviyesi -match '^[1-9][0-9]{0,5}$') { [int]$m.menuKipSeviyesi } else { 0 })
+        # Profil yetenek seviyesi (KP-4; alan yoksa 0)
+        profilSeviyesi = $(if ([string]$m.profilSeviyesi -match '^[1-9][0-9]{0,5}$') { [int]$m.profilSeviyesi } else { 0 })
       }
       break
     }
@@ -382,6 +384,20 @@ function MenuKipiEngeli {
 }
 if (MenuKipiEngeli) {
   Dur ('Bu kasa menüyü Asil yönetim panelinden alıyor; AsilPOS ' + $Surum.version + ' bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.')
+}
+
+# Şube profili (KP-4, profil seviyesi): profili varsayılan olmayan kasada (veri klasöründe guncelleme\profil.json; sunucu
+# yazar, kurulu sürümün profil seviyesi) seviyesi kayıttakinden düşük sürüm kurulmaz (güncelleyicinin kuralı, guncelle.mjs
+# readProfil). Profil varsayılansa dosya yoktur (okunamazsa da) ve bugünkü gibi kurulur
+function ProfilEngeli {
+  try {
+    $p = Get-Content -LiteralPath (Join-Path $Veri 'guncelleme\profil.json') -Raw | ConvertFrom-Json
+    if ([string]$p.seviye -match '^[1-9][0-9]{0,5}$' -and [int]$p.seviye -gt [int]$Surum.profilSeviyesi) { return $true }
+  } catch { }
+  return $false
+}
+if (ProfilEngeli) {
+  Dur ('Bu kasanın şube profili (ülke, para birimi, vergi) var; AsilPOS ' + $Surum.version + ' onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.')
 }
 
 # ─── İndir ve doğrula ────────────────────────────────────────────────────────

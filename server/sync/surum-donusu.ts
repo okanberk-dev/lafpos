@@ -17,6 +17,7 @@ import {
 import { db, schema } from '../db/client';
 import { type AuditEntry, Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
+import { kasaProfilSeviyesi } from '../lib/profil';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { clearSabit, installedVersion, readSabit, readUpdateStatus, writeSabit, writeUpdateRequest } from '../lib/surum';
 import { pavoEodRunning } from '../okc/providers/pavo';
@@ -106,6 +107,8 @@ export function donusKasasi(merkez: boolean) {
     gocSon: dbGocSonu(),
     gerekenKipler: panelMenuGerekenKipler(),
     menuKipSeviyesi: MENU_KIP_SEVIYESI,
+    // Şube profili (KP-4): varsayılan değilse bu derlemenin profil seviyesi, yoksa 0 (hiçbir sürüm engellenmez)
+    profilSeviyesi: kasaProfilSeviyesi(),
     merkez,
   };
 }
@@ -177,7 +180,7 @@ export interface DonusIstegi {
 }
 
 /**
- * Önceki sürüme dönüşü başlatır: denetimler (kanalın listesi, gün, veritabanı, menü kipi, sabitleme), adlı yedek
+ * Önceki sürüme dönüşü başlatır: denetimler (kanalın listesi, gün, veritabanı, menü kipi, şube profili, sabitleme), adlı yedek
  * (alınamazsa dönülmez), sabitleme, denetim kaydı; Merkez'e bağlı değilse güncelleyiciye istek hemen, bağlıysa Merkez
  * sabitlemeyi onaylayınca. Reddedilirse HttpError (nedeniyle). Dönüş: istek yazıldı mı
  */

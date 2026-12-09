@@ -13,6 +13,7 @@ import { startJobs, stopJobs } from './jobs';
 import { recordRestoreResult } from './sync/yedek';
 import { lafmaliyetBaglantisiDegisti } from './sync/lafmaliyet';
 import { menuKipiDosyasi } from './sync/panel-menu';
+import { profilSeviyesiDosyasi } from './sync/panel-profil';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
@@ -32,6 +33,9 @@ upgradeOptionProfiles();
 // Menünün kaynağı veri klasörüne (guncelleme/menu-kipi.json): güncelleyici ve kurulum dosyaları kasanın kipini bilmeyen
 // sürümü kurmaz (MO-51a). Kip değişince yeniden yazılır (sync/panel-menu.ts)
 menuKipiDosyasi();
+// Şube profili varsayılan değilse profil seviyesi veri klasörüne (guncelleme/profil.json): güncelleyici ve kurulum
+// dosyaları profili uygulayamayan sürümü kurmaz; profil varsayılansa dosya silinir (sync/panel-profil.ts)
+profilSeviyesiDosyasi();
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)

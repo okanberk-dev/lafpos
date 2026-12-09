@@ -15,11 +15,15 @@
  * - Menü kipi (MO-51a): kasa menüyü Asil yönetim panelinden alıyorsa ve hedef o kipi bilmiyorsa reddedilir. Kipi kendiliğinden
  *   `site`ye almak menünün kaynağını değiştirir (ürün, fiyat); bu iş panelin ve kasadaki "Menüyü yine siteden al"ın
  *   (K4 geri dönüş yolu, yedekli) kararıdır, dönüşün yan etkisi olamaz. Bu yüzden güvenli olan reddetmektir.
+ * - Şube profili (KP-4, profil seviyesi): kasanın profili varsayılan değilse (ülke, para birimi, vergi) ve hedefin profil
+ *   seviyesi kasanın gerektirdiğinden düşükse reddedilir (shared/profil.ts `PROFIL_SEVIYESI`). Profili varsayılan olan
+ *   kasada gereken seviye 0'dır: bu satır her zaman geçer.
  * - Sabitleme: dönülen sürümde otomatik güncelleme kalmalı. Hedef sabitlemeyi biliyorsa (0.5.0 ve sonrası, `sabitleme`)
  *   kendisi tutar; bilmiyorsa Merkez'in hedefi tutar (eski güncelleyiciler Merkez'in derlemesini üst sınır sayar). Kasa
  *   Merkez'e bağlı değilse ve hedef sabitlemeyi bilmiyorsa ertesi gün yine yeni sürüme çıkardı: reddedilir.
  */
 import { bilinmeyenKipler, kipListesi, kipSeviyesi } from './menu-kipi-uyumu.js';
+import { profilEngeli, profilSeviyesi } from './profil.js';
 
 /** Kanalda tutulan son sürüm sayısı (GitHub Releases'teki son 10 kuralıyla aynı) */
 export const SURUM_LISTESI_EN_COK = 10;
@@ -50,6 +54,8 @@ export interface SurumKaydi {
   /** Bildiği menü kipleri (MO-51a); alan yoksa null */
   menuKipleri: string[] | null;
   menuKipSeviyesi: number;
+  /** Profil yetenek seviyesi (surum.json `profilSeviyesi`; KP-4); alan yoksa 0 (okuyucu hep yazar; yoksa 0 sayılır) */
+  profilSeviyesi?: number;
   /** Sürüm sabitlemesini ve önceki sürüme dönüşü biliyor mu (0.5.0 ve sonrası) */
   sabitleme: boolean;
 }
@@ -99,6 +105,7 @@ export function surumListesiOku(v: unknown): SurumListesi | null {
       goc,
       menuKipleri: kipListesi(m.menuKipleri),
       menuKipSeviyesi: kipSeviyesi(m.menuKipSeviyesi),
+      profilSeviyesi: profilSeviyesi(m.profilSeviyesi),
       sabitleme: m.sabitleme === 1 || m.sabitleme === true,
     });
   }
@@ -124,11 +131,16 @@ export interface DonusKasasi {
   /** Menü kipinin gerektirdiği kipler ve kasadaki kip yetenek seviyesi (MO-51a) */
   gerekenKipler: readonly string[];
   menuKipSeviyesi: number;
+  /**
+   * Kasanın gerektirdiği profil seviyesi (KP-4; shared/profil.ts gerekenProfilSeviyesi): profili varsayılan değilse
+   * çalışan sürümün seviyesi, yoksa 0. Alan yoksa (eski kasa, nabzında yok) 0: hiçbir şey engellenmez
+   */
+  profilSeviyesi?: number;
   /** Kasa Merkez'e bağlı mı (eski güncelleyiciyi Merkez'in hedefi sabit tutar) */
   merkez: boolean;
 }
 
-export type DenetimKodu = 'surum' | 'gun' | 'goc' | 'kip' | 'sabitleme';
+export type DenetimKodu = 'surum' | 'gun' | 'goc' | 'kip' | 'profil' | 'sabitleme';
 export interface DonusDenetimi {
   kod: DenetimKodu;
   /** Satırın adı ("Gün kapalı") */
@@ -184,6 +196,18 @@ export function donusDenetimleri(hedef: SurumKaydi, kasa: DonusKasasi, gocler: r
       ? 'Bu sürüm menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye dönülmez. Önce kasada "Menüyü yine siteden al" ya da Asil yönetim panelinde menünün kaynağını siteye alın, sonra yeniden deneyin'
       : 'Bu sürüm kasanın menü kaynağını biliyor',
   });
+  const gerekenProfil = profilSeviyesi(kasa.profilSeviyesi);
+  const profil = profilEngeli(gerekenProfil, hedef.profilSeviyesi);
+  out.push({
+    kod: 'profil',
+    ad: 'Şube profili',
+    tamam: !profil,
+    mesaj: profil
+      ? 'Bu sürüm şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye dönülmez'
+      : gerekenProfil
+        ? 'Bu sürüm şube profilini (ülke, para birimi, vergi) biliyor'
+        : 'Kasa olağan şube profilinde (Türkiye, TL); her sürüm uygun',
+  });
   const sabit = hedef.sabitleme || kasa.merkez;
   out.push({
     kod: 'sabitleme',
@@ -205,13 +229,18 @@ export const donusEngeli = (d: readonly DonusDenetimi[]) => d.find((x) => !x.tam
  * "Bu sürümde kalsın" (sabitleme; kurulu ya da daha yeni sürüm) verilebilir mi; verilemezse nedeni (saf). Kurulu sürüm
  * sabitlenir; daha yeni sürüm sabitlenince kasa ona gün kapalıyken (ya da "Şimdi güncelle"yle, gün açıkken asla) geçer ve
  * orada kalır. Eski sürüm buradan seçilmez: ona yalnız dönüş (`donusDenetimleri`, yedek ve göç uyumuyla) iner. Menünün
- * kaynağı (MO-51a): kasanın menü kipini bilmeyen daha yeni sürüm de sabitlenmez (güncelleyici zaten kurmaz)
+ * kaynağı (MO-51a): kasanın menü kipini bilmeyen daha yeni sürüm de sabitlenmez (güncelleyici zaten kurmaz); şube
+ * profilini uygulayamayan da (KP-4)
  */
-export function kalmaEngeli(hedef: SurumKaydi, kasa: Pick<DonusKasasi, 'build' | 'gerekenKipler' | 'menuKipSeviyesi'>): string | null {
+export function kalmaEngeli(hedef: SurumKaydi, kasa: Pick<DonusKasasi, 'build' | 'gerekenKipler' | 'menuKipSeviyesi' | 'profilSeviyesi'>): string | null {
   if (kasa.build == null) return 'Kurulu sürümün derleme numarası bilinmiyor (bu sunucu elle güncellenir)';
   if (hedef.build < kasa.build) return 'Bu sürüm kurulu sürümden eski: eski sürüme “Bu sürüme dön” ile dönülür';
   if (hedef.build > kasa.build && bilinmeyenKipler(kasa.gerekenKipler, hedef.menuKipleri, kasa.menuKipSeviyesi, hedef.menuKipSeviyesi).length) {
     return 'Bu sürüm menünün Asil yönetim panelinden alınmasını bilmiyor; menü bozulmasın diye bu sürüme geçilmez';
+  }
+  // Şube profili (KP-4): profilini uygulayamayan daha yeni sürüm de sabitlenmez (güncelleyici kurmaz)
+  if (hedef.build > kasa.build && profilEngeli(kasa.profilSeviyesi, hedef.profilSeviyesi)) {
+    return 'Bu sürüm şube profilini (ülke, para birimi, vergi) bilmiyor; tutarlar ve vergi yanlış görünmesin diye bu sürüme geçilmez';
   }
   return null;
 }
@@ -228,8 +257,8 @@ export interface UzaktanSurumBilgisi {
 }
 
 /**
- * Merkez'in kaydından (kurulum ve nabız birleşik: build, gunAcik, gocSon, gerekenKipler, menuKipSeviyesi, sabit,
- * sabitKaldirildi) Uzaktan'ın sürüm kartı. Denetimler kasanın son nabzına göredir; kasa komutu alınca yeniden denetler
+ * Merkez'in kaydından (kurulum ve nabız birleşik: build, gunAcik, gocSon, gerekenKipler, menuKipSeviyesi, profilSeviyesi,
+ * sabit, sabitKaldirildi) Uzaktan'ın sürüm kartı. Denetimler kasanın son nabzına göredir; kasa komutu alınca yeniden denetler
  */
 export function uzaktanSurumBilgisi(liste: SurumListesi | null, kayit: Record<string, unknown>): UzaktanSurumBilgisi {
   const s0 = sabitlemeOku(kayit.sabit);
@@ -243,6 +272,7 @@ export function uzaktanSurumBilgisi(liste: SurumListesi | null, kayit: Record<st
     gocSon: Number.isSafeInteger(kayit.gocSon) && (kayit.gocSon as number) > 0 ? (kayit.gocSon as number) : null,
     gerekenKipler: kipListesi(kayit.gerekenKipler) ?? [],
     menuKipSeviyesi: kipSeviyesi(kayit.menuKipSeviyesi),
+    profilSeviyesi: profilSeviyesi(kayit.profilSeviyesi),
     merkez: true,
   };
   return {

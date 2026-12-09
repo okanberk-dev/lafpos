@@ -2,8 +2,9 @@ import { eq, sql } from 'drizzle-orm';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
-import { PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
+import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
 import { trainingDayNow } from '../lib/settings';
+import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
 
 /**
@@ -44,6 +45,26 @@ function yaz(t: Tx, kayit: ProfilKaydi) {
     .values({ key: PROFIL_KEY, value: kayit, updatedAt: now })
     .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
     .run();
+  // Profil seviyesi dosyası işlem bittikten sonra, kaydedilmiş hâlden (geri alınan işlem dosyayı değiştirmez)
+  queueMicrotask(profilSeviyesiDosyasi);
+}
+
+let yazilanSeviye: number | null = null;
+/**
+ * Kasanın gerektirdiği profil seviyesini veri klasörüne yazar (guncelleme/profil.json; profil seviyesi, shared/profil.ts):
+ * bekçinin güncelleyicisi ve kurulum dosyaları seviyesi bundan düşük sürümü kurmaz. Profil varsayılansa (ya da hiç
+ * gelmediyse) dosya silinir: hiçbir şey engellenmez. Değişmeyen seviye yeniden yazılmaz; açılışta bir kez
+ * (server/index.ts) ve profil kaydı değişince
+ */
+export function profilSeviyesiDosyasi(): void {
+  const seviye = kasaProfilSeviyesi();
+  if (seviye === yazilanSeviye) return;
+  if (writeProfilSeviyesi(seviye)) yazilanSeviye = seviye;
+}
+
+/** Testler: bellekteki "yazılan seviye" unutulur (sonraki çağrı dosyayı yeniden yazar) */
+export function resetProfilSeviyesiDosyasi() {
+  yazilanSeviye = null;
 }
 
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;

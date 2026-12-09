@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { filesOf, zipFiles } from './arsiv.mjs';
-import { MENU_KIP_SEVIYESI, MENU_KIPLERI } from './guncelle.mjs';
+import { MENU_KIP_SEVIYESI, MENU_KIPLERI, PROFIL_SEVIYESI } from './guncelle.mjs';
 import { buildInfo, ROOT, sqliteVersion, stageApp } from './paket.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, sqliteSha256 } from './surumler.mjs';
 import { changelogOzeti, gecmisKaynagi, gocDuzeyiOf, goclerOf, LISTE_DOSYASI, listeBirlestir, oncekiSurumler } from './surum-gecmisi.mjs';
@@ -40,6 +40,9 @@ export function manifestFor({ build, commit, version, zip, sqlite, not = null, g
     // Kip yetenek seviyesi: kip `site` değilken kasadakinden düşük seviyeli derleme kurulmaz (kipi değiştiren PR geri
     // alınınca seviye düşer; liste aynı kalsa da)
     menuKipSeviyesi: MENU_KIP_SEVIYESI,
+    // Profil yetenek seviyesi (KP-4): profili varsayılan olmayan kasaya seviyesi kasadakinden düşük derleme kurulmaz,
+    // dönülmez, Merkez'den gönderilmez (profili değiştiren PR geri alınınca seviye düşer)
+    profilSeviyesi: PROFIL_SEVIYESI,
     // Bu derlemenin bildiği son göç (GERİ1): önceki sürüme dönüşte veritabanı uyumu buna göre denetlenir
     ...(goc ? { goc } : {}),
     // Sürüm sabitlemesini ve önceki sürüme dönüşü bilen güncelleyici (0.5.0 ve sonrası): dönülen bu sürüm otomatik

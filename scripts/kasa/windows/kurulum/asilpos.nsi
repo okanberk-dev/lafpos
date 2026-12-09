@@ -39,6 +39,11 @@ SetCompressorDictSize 64
 !ifndef MENU_KIP_SEVIYESI
   !error "MENU_KIP_SEVIYESI verilmedi"
 !endif
+; Bu sürümün profil yetenek seviyesi (derle.mjs; guncelle.mjs PROFIL_SEVIYESI): şube profili olan kasadaki kayıttan
+; düşükse kurulmaz (KP-4)
+!ifndef PROFIL_SEVIYESI
+  !error "PROFIL_SEVIYESI verilmedi"
+!endif
 
 ; Klasör ayırıcı: Windows'taki makensis ters bölü ister (STAGE de ters bölülü gelir), macOS ve Linux'takiler düz bölü
 !ifdef NSIS_WIN32_MAKENSIS
@@ -62,6 +67,7 @@ SetCompressorDictSize 64
 !define KOD_YENISI_KURULU 5
 !define KOD_KURULUM_SURUYOR 6
 !define KOD_MENU_KIPI 7
+!define KOD_PROFIL 8
 
 Name "AsilPOS"
 OutFile "${OUTFILE}"
@@ -185,6 +191,20 @@ Function .onInit
     ${If} $0 == ${KOD_MENU_KIPI}
       MessageBox MB_ICONEXCLAMATION "Bu kasa menüyü Asil yönetim panelinden alıyor; bu kurulum dosyasındaki AsilPOS ${VERSION} bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
       SetErrorLevel ${KOD_MENU_KIPI}
+      Abort
+    ${EndIf}
+  ${EndIf}
+
+  ; Şube profili (KP-4, profil seviyesi): profili varsayılan olmayan kasada (veri klasöründe guncelleme\profil.json; sunucu
+  ; yazar, kurulu sürümün profil seviyesi) seviyesi kayıttakinden düşük sürüm kurulmaz: eski sürüm tutarı ve vergiyi
+  ; Türkiye'ye göre gösterir. Profil varsayılansa dosya yoktur (okunamazsa da) ve bugünkü gibi kurulur
+  ${If} ${FileExists} "$DATA\guncelleme\profil.json"
+    nsExec::ExecToStack `"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "try { $$p = Get-Content -LiteralPath '$DATA\guncelleme\profil.json' -Raw | ConvertFrom-Json; if ([string]$$p.seviye -match '^[1-9][0-9]{0,5}$$' -and [int]$$p.seviye -gt ${PROFIL_SEVIYESI}) { exit ${KOD_PROFIL} } } catch { }; exit 0"`
+    Pop $0
+    Pop $1
+    ${If} $0 == ${KOD_PROFIL}
+      MessageBox MB_ICONEXCLAMATION "Bu kasanın şube profili (ülke, para birimi, vergi) var; bu kurulum dosyasındaki AsilPOS ${VERSION} onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      SetErrorLevel ${KOD_PROFIL}
       Abort
     ${EndIf}
   ${EndIf}

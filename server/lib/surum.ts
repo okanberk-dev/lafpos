@@ -166,6 +166,29 @@ export function writeMenuKipi(k: MenuKipiKaydi, dataDir = env.dataDir, now = Dat
   }
 }
 
+/**
+ * Veri klasöründe guncelleme/profil.json: kasanın gerektirdiği profil seviyesi (KP-4; shared/profil.ts PROFIL_SEVIYESI).
+ * Bekçinin güncelleyicisi (guncelle.mjs readProfil), kurulum dosyası (asilpos.nsi) ve siteden kurulum (web-kurucu.ps1)
+ * okur; seviyesi bundan düşük sürümü kurmaz. Menü kipinin kaydından (menu-kipi.json) ayrıdır. Yalnız profil varsayılan
+ * değilken yazılır; `seviye` 0 (profil varsayılan ya da hiç gelmemiş) dosyayı siler: dosya yoksa hiçbir şey engellenmez.
+ * Geçici dosyadan taşınır (yarım okunmaz). Yazılamazsa (tarayıcı demosu, disk) false
+ */
+export function writeProfilSeviyesi(seviye: number, dataDir = env.dataDir, now = Date.now()): boolean {
+  try {
+    const file = resolve(dataDir, 'guncelleme', 'profil.json');
+    if (seviye <= 0) {
+      rmSync(file, { force: true });
+      return true;
+    }
+    mkdirSync(resolve(dataDir, 'guncelleme'), { recursive: true });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ seviye, at: new Date(now).toISOString() })}\n`);
+    renameSync(`${file}.tmp`, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** "Şimdi güncelle" isteği: bekçi (bekci.mjs) dosyayı 2 sn'de bir arar, alınca siler */
 export interface UpdateRequest {
   at: number;
