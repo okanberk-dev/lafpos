@@ -1,4 +1,4 @@
-import { kapiAcik, kartAcik, type ProfilKapiAnahtari, type ProfilKarti } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, kartAcik, type ProfilEkAnahtari, type ProfilKapiAnahtari, type ProfilKarti } from '@shared/profil-ekranlari';
 import type { SubeProfili } from '@shared/profil';
 import { useBootQuery } from './boot';
 import { REMOTE } from './remote';
@@ -22,4 +22,9 @@ export function useKapi(kapi: ProfilKapiAnahtari): boolean {
 /** Yönetim › Ayarlar kartı bu kasada açık mı */
 export function useKart(kart: ProfilKarti): boolean {
   return kartAcik(kart, useProfil());
+}
+
+/** Mağazaya özel ek (KP-13) bu kasada açık mı: kafede hiçbir zaman (Uzaktan'da da kapalı: profil yok) */
+export function useEk(ek: ProfilEkAnahtari): boolean {
+  return ekAcik(ek, useProfil());
 }

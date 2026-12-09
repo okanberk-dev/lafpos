@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
-import { kapiAcik, PROFIL_KAPALI, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
 import type { Permission, Role } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { type DB, db, schema, type Tx } from '../db/client';
@@ -27,6 +27,14 @@ export function profilKapisi(kapi: ProfilKapiAnahtari, t: Tx | DB = db): void {
 
 /** Kapı açık mı (sunucunun profiliyle) */
 export const kasadaAcik = (kapi: ProfilKapiAnahtari, t: Tx | DB = db): boolean => kapiAcik(kapi, kasaProfili(t));
+
+/** Mağazaya özel ek (KP-13; `PROFIL_EKLERI`) bu kasada açık mı: kafede (profil yok ya da varsayılan) hiçbir zaman */
+export const kasadaEkAcik = (ek: ProfilEkAnahtari, t: Tx | DB = db): boolean => ekAcik(ek, kasaProfili(t));
+
+/** Kapalı ekin hatası (403 `profil_kapali`, `ek` ile) */
+export function profilEkKapaliHatasi(ek: ProfilEkAnahtari): HttpError {
+  return new HttpError(403, profilEkKapaliMetni(ek), PROFIL_KAPALI, { ek });
+}
 
 /**
  * `/api/*` uçlarının kapısı (shared/profil-ekranlari.ts `PROFIL_UCLARI`): oturum denetiminden sonra, uç çalışmadan önce.
