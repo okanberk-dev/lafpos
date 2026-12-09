@@ -44,7 +44,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | KP-4 ikinci parça: profil seviyesi | kasa | `profil-seviyesi` (#311'in üstüne) | okanberk-dev/lafpos#313 | İnceleme temiz, iki küçük düzeltme; windows işi kurulum betiklerini deneyecek |
 | KP-2, KP-3, KP-42, KP-43, KP-44 Şube tipi, profil yanıtları, Yeni şube sihirbazı (panel 0.66.0, göç 0127) | panel | `sube-tipi-sihirbazi` | okanberk-dev/lafmaliyet#437 | İki inceleme ve iki doğrulama turu temiz; denetim yeşil; göç `lm_yedek_prova`'da denenmedi |
 | KP-10 Şube tipine göre ekranlar, örtük Tuzla bağı (panel 0.67.0) | panel | `is-turu-ekranlari` (#437'nin üstüne) | okanberk-dev/lafmaliyet#438 | İncelemenin dört bulgusu ve sekiz küçük açık kapandı |
-| KP-8 ve KP-9 Para birimine göre gösterim, "Tümü" ayrımı, gün yükünde para birimi | panel | | | Tasarım yazılıyor ve koda karşı sınanıyor |
+| KP-8 ve KP-9 Para birimine göre gösterim, "Tümü" ayrımı, gün yükünde para birimi | panel | §5.1'deki on üç dal | | Tasarım koda karşı sınandı, sıra kesin (§5.1). P0 (şube açılış kapısı) #437 ve #438'in dallarına yazılıyor |
 | KP-5 Para biçimi, KP-6 Vergi | kasa | `profil-seviyesi` üstüne | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
@@ -392,6 +392,48 @@ Aynı dosyaya yazan PR'lar aynı anda açılmaz; birleşme sırası:
 - `src/lib/print.tsx`: KP-5b → KP-7 → KP-19.
 - Gün yükü (`server/sync/lafmaliyet.ts`): KP-8 → KP-17 → KP-24.
 
+### 5.1 Panelde para birimi: kesin sıra (KP-8'in panel payı ve KP-9)
+
+Tasarım koda karşı sınandı (9 Aralık). Kararlar:
+
+- **Biçim:** açık biçimleyici, `paraBicimi(birim)`. TRY'de bugünkü `tl`, `tl2`, `tlUnit`, `money` fonksiyonlarının kendisi
+  döner (kimlik eşitliği testle sabit), bugünkü çağrılar değişmez. Sunucuda `seciliPara()`; istemcide sayfanın koyduğu
+  bağlam. Bağlamın varsayılanı TRY değil "bilinmiyor"dur: sağlayıcı yokken yabancı şubede tutar "—" yazılır, ₺ yazılmaz.
+  Modül değişkeni (eşzamanlı isteklerde güvensiz), AsyncLocalStorage ve React `cache` kutusu (sessizce TRY'ye düşer)
+  reddedildi.
+- **KES gösterimi:** "12.345 KSh", kesir yok; sayı panelin dilinde gruplanır. Kasa KP-5 aynı simgeyi kullanır.
+- **"Tümü"** yalnız ana para birimindeki (TRY) şubeleri toplar. `branchWhere` DEĞİŞMEZ (denetim kaydı, bildirim günlüğü,
+  personel, vardiya ve özel günler "Tümü"de Kenya'yı göstermeye devam eder); para tabloları yeni `paraBranchWhere` ve
+  `paraBranchWhereWithShared`'den okur, şube listesi üstünden toplayanlar `toplamaSubeleri()`'nden.
+- **Saklama:** para birimi sütunu ve göç yok; `branches.currency`'den türetilir. Şubede para kaydı varken para birimi
+  değişmez (kilit genişler).
+- **İki kapı, ikisi de ayar değil kod sabiti:** `SUBE_ACILABILIR_PARA_BIRIMLERI` (yabancı para birimli şube açılabilir
+  mi) ve `GUN_KABUL_PARA_BIRIMLERI` (o şubenin günü kabul edilir mi). İkisi de `["TRY"]` ile başlar.
+- **Ret, kasada gün kaybettirmez:** kapı kapalıyken ve tanınmayan para biriminde 503 `currency_not_ready` (bugünkü kasa
+  bunu kendiliğinden yeniden dener); şubeninkiyle uyuşmayan para biriminde 409 `currency_mismatch`, kasa onu
+  `wrong_branch` gibi işlemeyi öğrendikten sonra (K2) görülebilir.
+
+| Sıra | Dal | İş | Tuzla ve Marina |
+| --- | --- | --- | --- |
+| P0 | #437 ve #438'in içinde | **Şube açılış kapısı.** Yabancı para birimli şube açılamaz, TR şubesi öyle bir ülkeye çevrilemez; sihirbazda Kenya "Yakında". Neden: öyle bir şube yalnız var olarak sabah özetinin alıcı gruplarını, Bugün'ün "Tümü"sünü, zili ve asistanın şube listesini değiştirir | Değişmez |
+| P1 | `para-altin-testleri` | Bugünkü çıktı bayt bayt sabitlenir: gün sonu e-postası, sabah ve haftalık özet (alıcı grupları dahil), MCP yanıtları, dışa aktarım, Gelir-gider rakamları, zil metinleri, Genel bakış içgörüleri; ayrıca "Kenya şubesi var, verisi yok" durumu | Yalnız test |
+| P2 | `kp8-gun-para-birimi` | Gün yükünde `currency` (yoksa TRY) ve `kind: mobil`; 503 `currency_not_ready`, 409 `currency_mismatch`; kabul kapısı; para kaydı olan şubede para birimi kilidi; hesap sözleşmesi §1, §5, §6 (iki depoda aynı bayt, aynı gün) | Alan gelmez, yanıt ve özet aynı |
+| P3 | `para-hazir-ekranlar` | Biçimleyiciye geçmemiş her para ekranı yabancı şubede "bu şubenin para biriminde henüz gösterilmiyor" der; Faturalar, Tedarikçiler ve cari yabancı şubede kapalı (şubesiz kayıtlar TRY sayılır) | Değişmez |
+| P4 | `tumu-ana-para` | `paraBranchWhere`, `toplamaSubeleri()`; veri kümesi, şube karşılaştırma, kıyas, Bugün, nakit planı, zil, işçilik, kayıp önleme, sayım, stok tahmini, içgörüler, personel avansı, kâr payı; yabancı şubede firma kipi ve işletme geneli kayıt yok; seçicide para birimi rozetli ayrı grup; kaynak taraması (`kind === "fiziksel"` süzgeci ve para tablosunu `inArray` ile okuma dahil) | Sonuç kümeleri aynı (altın testler) |
+| P5 | `para-bicimi-temel` | Yalnız temel: `paraBicimi`, simge, `seciliPara()`, istemci bağlamı, kimlik eşitliği testi | Değişmez |
+| P6 | `tumu-eposta-asistan-mcp` | Özet e-postalarının grupları para birimine göre; yabancı şubenin alıcısı sessizce düşmez (desteklenene dek düştüğü günlüğe yazılır); MCP, asistan, dışa aktarım, muhasebe paketi | E-posta, yanıt ve dosya aynı |
+| P7 | `ad-esleme-sube-ayrimi` | Ad eşlemesi ve "adı hatırla" yabancı şubenin satırını Türkiye ürününe bağlamaz (bugün küresel: "Espresso" adlı Kenya satırı TR ürününe bağlanır, TR reçetesiyle stok düşer). KP-20b gelene dek yabancı şubenin satırı ürünsüz kalır | Değişmez |
+| P8 | `para-bicimi-kasa-ekranlari` | Bugün, Kasa raporu (mobil ödeme ayrı satır), gün sonu e-postası, zil ve asistanın tutar metinleri | Aynı |
+| P9 | `sube-kapisi-ac` | Açılış kapısına KES. Koşul: P3, P4, P6 yayında; kasada K1, K2 yayında | Değişmez |
+| P10a, P10b | `para-bicimi-raporlar` | Genel bakış, Satışlar, Gelir-gider; Giderler, Harcamalar, Zayi, Raporlar | Aynı |
+| P11 | `yabanci-kdv` | Yabancı şubede KDV hariç ciro ve kâr: kasanın gün dökümündeki matrah, dökümsüz günde ülkenin oranı (KE %16) | Aynı |
+| P12 | `kenya-gunu-ac` | Para sızıntısı taraması CI'da (Kenya kapsamında "₺" ve " TL" yok; Tümü, Tuzla ve Marina'da Kenya'nın tutarı yok; zil ve asistan yanıtları dahil), sonra kabul kapısına KES. Koşul: P7, P8 yayında | Değişmez |
+
+Kasanın payı (KP-5'ten sonra, `profil-seviyesi` üstüne): **K1** `currency` yalnız profil TRY değilken gönderilir; **K2**
+`currency_not_ready` ve `currency_mismatch` `wrong_branch` gibi bekletilir, profil değişince hemen yeniden denenir, hata
+metni "Panel bu para birimini henüz kabul etmiyor"; **K3** mobil para `kind: mobil`, `zField: other`; **K4** hesap
+sözleşmesi ve SHA sabiti. Sonraya: KP-6b'de `lines[].vatRate`, KP-11'de Uzaktan'ın "Tümü"sü.
+
 **Eğitim kipi:** Dalga 2 bitince (KP-25 dahil) mağaza eğitim kipinde dener. Eğitim fişi resmî fiş değildir. "Denemeyi
 bitir" stok, iade, kredi ve vergi kuyruğu kayıtlarını temizler; açılış sayımı gerçek kullanıma geçtikten sonra girilir.
 
@@ -403,7 +445,7 @@ keser.
 
 Açılış koşulları (görev değil, denetim listesi):
 
-1. KP-9 (b, c) yayında: yoksa panel Kenya'nın gününü kabul etmez (KP-8).
+1. KP-9 (b, c) yayında: yoksa panel Kenya şubesini açtırmaz ve gününü kabul etmez (§5.1'in iki kapısı: P9 ve P12).
 2. KP-11 birleşene kadar Kenya kasası sahibin Uzaktan hesabına bağlanmaz (yoksa Uzaktan'ın "Tümü"sü TL ile KES'i toplar).
 3. Kenya kasası canlı başlatmadan önce elle gönderime alınır (K9); güncelleme, eTIMS sözleşme testleri o derlemede
    geçtikten sonra gönderilir.
