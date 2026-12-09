@@ -31,6 +31,15 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
 6. **Şube açma sihirbazı.** Yönetim konsolunda şube, tip seçilen adım adım bir sihirbazla açılır (KP-42).
 7. **Kart başka POS'tan çekildiğinde** kasada kaydedilebilir (genel eksik, her kasa; KP-41).
 
+Ek (9 Aralık 2026, sabah):
+
+8. **Panel de mağazaya göre düşünülür, yalnız kasa değil.** Mağazada işler kafedekinden farklı yürür; stok **barkod
+   okutarak sayılır**. Panelin perakende şubedeki ekranları (ürün, mal kabul, stok, sayım) buna göre tasarlanır.
+9. **Kenya şubesinde fatura ve muhasebe bağlantısı (Paraşüt ve benzeri) kendiliğinden gelmez ve zorunlu değildir;**
+   şube isterse kendisi ekler.
+
+8 ve 9'un tasarımı yazılıyor (keşif, tasarım, koda karşı eleştiri); görev satırları tasarım bitince §4'e girer.
+
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
 ## Durum (9 Aralık 2026, 08:10)
