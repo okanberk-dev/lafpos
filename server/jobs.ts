@@ -6,6 +6,7 @@ import { businessDate, istanbulParts } from '@shared/time';
 import { db, schema, sqlite, tx } from './db/client';
 import { liveTick, POLL_INTERVAL_MS, reconcileNotifications } from './delivery/live';
 import { expirePlatformOrders } from './delivery/service';
+import { onStoreDayOpened } from './delivery/store-open';
 import { env } from './env';
 import { Effects } from './lib/effects';
 import { bus } from './lib/events';
@@ -507,6 +508,9 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onMenuDayOpened();
   // Gün açıldı: Asil yönetim panelinin menüsü bir kez (kip `site` iken ya da panel bağlı değilken istek gitmez; hata atmaz)
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onPanelMenuDayOpened();
+  // Gün açıldı: restoran platformda (Trendyol Go) kapalıysa açılır. Yalnız günün ilk açılışında: yeniden açılan günde ve
+  // kasa yeniden başlayınca dokunulmaz (gün içinde elle kapatılan restoran açılmasın; server/delivery/store-open.ts)
+  if (e.topic === 'cash' && e.kind === 'day.opened') void onStoreDayOpened().catch((err) => console.error('[platform] restoran açılışı', err instanceof Error ? err.message : err));
   // Paket siparişinin aşaması değişti: canlı platforma hemen yazılır (gidemezse 20 sn'lik turda yeniden)
   if (e.topic === 'delivery' && e.kind === 'delivery.status' && posEnv(process.env, 'NO_JOBS') !== '1') void reconcileNotifications().catch(() => undefined);
 }

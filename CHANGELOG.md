@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.47.0 (10 Aralık 2026)
+
+- Kasada gün açılınca restoran Trendyol Go'da (Uber Eats) kapalıysa kendiliğinden açılır; uygulamadan ayrıca açmanız
+  gerekmez. Gün içinde uygulamadan kapatırsanız kasa yeniden açmaz. İstemezseniz Yönetim › Paket platformları'nda
+  Trendyol Go kartındaki "Gün açılınca restoranı aç" anahtarını kapatın; açılışın sonucu da aynı kartta yazar.
+- Kasa bilgisayarı açılırken internet birkaç saniye geç gelince çıkan "Trendyol Go yoklanamadı" uyarısı artık hemen
+  gelmiyor: kasa önce sessizce yeniden dener, bağlantı kırk saniyedir yoksa uyarır. Uyarı gittiyse bağlantı dönünce
+  "bağlantısı düzeldi" bildirimi de gelir. Yemeksepeti ve Getir'de de aynı.
+
 ## 0.46.0 (9 Aralık 2026)
 
 - Mağaza şubesinin kasası kafe ekranları olmadan açılır: masa, bar ve mutfak ekranı, rezervasyon, çağrı ekranı, karaoke,
