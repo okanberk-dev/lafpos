@@ -1,4 +1,9 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createElement, type FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ProductDTO } from '@shared/types';
 import { profilEkKapaliMetni } from '@shared/profil-ekranlari';
 import { SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiAdi } from '@shared/urun-alanlari';
 import { type Harness, PINS, startApp } from './harness';
@@ -12,6 +17,57 @@ import { type Harness, PINS, startApp } from './harness';
 
 const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] };
 const PERAKENDE_KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: KE_VERGI, ozellikler: ['barkod', 'mobilpara'] } as const;
+
+// Ekran bileşenleri yol değişkeniyle: testlerin tsconfig'i DOM tiplerini derlemez (tests/dil.test.ts gibi)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(__dirname, '..', p));
+const DOSYA = new URL('./fixtures/magaza-bilgileri-tr.golden.html', import.meta.url);
+const URET = process.env.ASILPOS_GOLDEN === '1';
+
+type Taslak = { sku: string; groupCode: string; saleUnit: string; listPrice: string; attributes: { name: string; value: string }[] };
+interface Ekran {
+  ProductSource: FC<{ p: ProductDTO; magaza?: boolean }>;
+  MagazaBilgileri: FC<{ barcode: string; onBarcode: (v: string) => void; value: Taslak; onChange: (v: Taslak) => void; listError: string | null; attrError: string | null }>;
+  magazaHatalari: (m: Taslak, salePrice: number, degisen: object) => { listError: string | null; attrError: string | null };
+}
+
+describe('Yönetim › Ürünler ekranı (Türkçe)', () => {
+  it('çekmecenin Mağaza bilgileri bölümü ve listenin ikincil satırı dosyayla aynı (bayt bayt)', async () => {
+    const { ProductSource, MagazaBilgileri, magazaHatalari } = (await load('src/pages/admin/MenuAdmin.tsx')) as Ekran;
+    const bolum = (value: Taslak, listError: string | null = null, attrError: string | null = null) =>
+      renderToStaticMarkup(createElement(MagazaBilgileri, { barcode: '6001234500012', onBarcode: () => {}, value, onChange: () => {}, listError, attrError }));
+    const dolu: Taslak = { sku: 'PIL-WHT-5070', groupCode: 'PIL-COTTON', saleUnit: 'adet', listPrice: '2290', attributes: [{ name: 'Colour', value: 'White' }, { name: 'Size', value: '50x70' }] };
+    const hata = magazaHatalari({ ...dolu, listPrice: '1000', attributes: [...dolu.attributes, { name: 'size', value: '' }] }, 189000, { listPrice: 100000, attributes: [] });
+    const urun = (x: Partial<ProductDTO>) => ({ id: 'p1', name: 'Cotton Pillow', price: 189000, kdvRate: 16, ...x }) as ProductDTO;
+    const satirlar = [
+      urun({ sku: 'PIL-WHT-5070', attributes: [{ name: 'Colour', value: 'White' }, { name: 'Size', value: '50x70' }], shortName: 'Pillow', posName: 'PILLOW' }),
+      urun({ extSource: 'panel', extId: '9', sku: 'PIL-WHT-5070', shortName: 'Pillow' } as Partial<ProductDTO>),
+      urun({ extSource: 'laffogato', extId: '12', posName: 'PILLOW' } as Partial<ProductDTO>),
+    ];
+    const parcalar = [
+      ['dolu', bolum(dolu)],
+      ['bos', bolum({ sku: '', groupCode: '', saleUnit: '', listPrice: '', attributes: [] })],
+      ['bilinmeyen-birim', bolum({ ...dolu, saleUnit: 'litre' })],
+      ['sekiz-nitelik', bolum({ ...dolu, attributes: Array.from({ length: 8 }, (_, i) => ({ name: `A${i}`, value: 'v' })) })],
+      ['hatali', bolum(dolu, hata.listError, hata.attrError)],
+      ...satirlar.map((p, i) => [`satir-${i}-magaza`, renderToStaticMarkup(createElement(ProductSource, { p, magaza: true }))]),
+      ...satirlar.map((p, i) => [`satir-${i}-kafe`, renderToStaticMarkup(createElement(ProductSource, { p }))]),
+    ];
+    const metin = `${parcalar.map(([ad, html]) => `<!-- ${ad} -->\n${html}`).join('\n')}\n`;
+    if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
+    expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
+  });
+
+  it('istemcinin doğrulama iletileri', async () => {
+    const { magazaHatalari } = (await load('src/pages/admin/MenuAdmin.tsx')) as Ekran;
+    const t = (listPrice: string, attributes: Taslak['attributes']) => magazaHatalari({ sku: '', groupCode: '', saleUnit: '', listPrice, attributes }, 189000, { listPrice: 1, attributes: [] });
+    expect(t('abc', []).listError).toBe('Tutar okunamadı');
+    expect(t('1000', []).listError).toBe('Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)');
+    expect(t('', [{ name: 'Colour', value: '' }]).attrError).toBe('Her nitelikte ad ve değer birlikte yazılır');
+    expect(t('', [{ name: 'Size', value: 'S' }, { name: 'SIZE', value: 'M' }]).attrError).toBe('Aynı nitelik adı iki kez yazılamaz');
+    expect(t('2290', [{ name: 'Size', value: 'S' }])).toEqual({ listError: null, attrError: null });
+  });
+});
 
 describe('paylaşılan metinler', () => {
   it('satış birimi adları (Türkçe ve İngilizce) ve bilinmeyen kod', () => {

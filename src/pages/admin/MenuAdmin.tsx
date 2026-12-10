@@ -104,7 +104,7 @@ function ProductMark({ name, color }: { name: string; color: string }) {
 
 /** Boş hücre: tire değil, kitin soluk uzun çizgisi */
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
-function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
+export function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
   // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır
   const text = [SOURCE_LABEL[sourceOf(p)], magaza && p.sku, magaza && niteliklerOzeti(p.attributes), p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
   return (
@@ -743,16 +743,7 @@ function ProductDrawer({
         product ?? null,
       )
     : {};
-  // Liste fiyatı kuralı yalnız liste fiyatı değişirken (sunucuyla aynı): fiyatı sonradan liste fiyatını aşan ürün öbür alanlarıyla kaydedilir
-  const listError =
-    !magaza || !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : 'listPrice' in magazaDegisen && listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
-  const attrError = !magaza || !('attributes' in magazaDegisen)
-    ? null
-    : attrRows.some((n) => !n.name.trim() || !n.value.trim())
-      ? 'Her nitelikte ad ve değer birlikte yazılır'
-      : new Set(attrRows.map((n) => nitelikAnahtari(n.name))).size !== attrRows.length
-        ? 'Aynı nitelik adı iki kez yazılamaz'
-        : null;
+  const { listError, attrError } = magaza ? magazaHatalari(m, salePrice, magazaDegisen) : { listError: null, attrError: null };
 
   const save = async () => {
     if (nameError || priceError || listError || attrError) {
@@ -1011,7 +1002,27 @@ function ProductDrawer({
  * shared/urun-alanlari.ts'ten; sunucu aynı kuralları denetler, barkod ve stok kodunun tekilliği dahil
  */
 type MagazaTaslagi = { sku: string; groupCode: string; saleUnit: string; listPrice: string; attributes: { name: string; value: string }[] };
-function MagazaBilgileri({
+
+/**
+ * Mağaza bilgilerinin Kaydet'te söylenen hataları (yalnız mağaza kasasında). Liste fiyatı kuralı yalnız liste fiyatı
+ * değişirken (sunucuyla aynı): fiyatı sonradan liste fiyatını aşan ürün öbür alanlarıyla kaydedilir. Nitelikte ad ve değer
+ * birlikte, ad tekil; yalnız nitelikler değiştiyse
+ */
+export function magazaHatalari(m: MagazaTaslagi, salePrice: number, degisen: object): { listError: string | null; attrError: string | null } {
+  const listPrice = m.listPrice.trim() ? parseTL(m.listPrice) : null;
+  const attrRows = m.attributes.filter((n) => n.name.trim() || n.value.trim());
+  const listError = !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : 'listPrice' in degisen && listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
+  const attrError = !('attributes' in degisen)
+    ? null
+    : attrRows.some((n) => !n.name.trim() || !n.value.trim())
+      ? 'Her nitelikte ad ve değer birlikte yazılır'
+      : new Set(attrRows.map((n) => nitelikAnahtari(n.name))).size !== attrRows.length
+        ? 'Aynı nitelik adı iki kez yazılamaz'
+        : null;
+  return { listError, attrError };
+}
+
+export function MagazaBilgileri({
   barcode,
   onBarcode,
   value: m,
