@@ -24,7 +24,7 @@ const INDEX = '<!doctype html><html><head><script type="module" crossorigin src=
 const BUYUK = `export const menu = ${JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ id: i, ad: `Ürün ${i}` })))};`;
 let h: Harness;
 let dir: string;
-let app: { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
+let app: { request: (path: string, init?: RequestInit, env?: unknown) => Response | Promise<Response> };
 let eskiWebDist: string;
 let arayuzOnbellegi: (path: string) => string;
 
@@ -113,7 +113,7 @@ describe('yerel ağdaki cihaza sıkıştırma (10 Aralık 2026, kasa hız ölç�
   // Tablet ve telefon kasaya Wi-Fi'den bağlanır: güncellemeden sonraki ilk açılışta ~1,5 MB sıkıştırılmadan iniyordu.
   // Kasa penceresi (bu bilgisayar) ve tarayıcı demosu (soket yok) sıkıştırılmaz: kasanın işlemcisi harcanmaz
   const ag = (adres?: string) => (adres ? { incoming: { socket: { remoteAddress: adres } } } : undefined);
-  const iste = (path: string, adres?: string) => app.request(path, { headers: { 'accept-encoding': 'gzip, deflate, br' } }, ag(adres) as never);
+  const iste = (path: string, adres?: string) => app.request(path, { headers: { 'accept-encoding': 'gzip, deflate, br' } }, ag(adres));
 
   it('ağdaki cihaz: derleme dosyası gzip ile, önbellek kuralı aynı, içerik aynı', async () => {
     const res = await iste('/assets/buyuk-Ab12Cd34.js', '192.168.1.24');
@@ -139,7 +139,7 @@ describe('yerel ağdaki cihaza sıkıştırma (10 Aralık 2026, kasa hız ölç�
       expect(res.headers.get('content-encoding'), String(adres)).toBeNull();
       expect(await res.text(), String(adres)).toBe(BUYUK);
     }
-    const duz = await app.request('/assets/buyuk-Ab12Cd34.js', {}, ag('192.168.1.24') as never);
+    const duz = await app.request('/assets/buyuk-Ab12Cd34.js', {}, ag('192.168.1.24'));
     expect(duz.headers.get('content-encoding')).toBeNull();
   });
 

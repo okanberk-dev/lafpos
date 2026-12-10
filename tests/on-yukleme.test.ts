@@ -41,7 +41,7 @@ describe('yuklenebilir: önden yüklenen ekran', () => {
     const dinle = (e: unknown) => reddedilen.push(e);
     process.on('unhandledRejection', dinle);
     try {
-      const Ekran = yuklenebilir(() => Promise.reject(new Error('Failed to fetch dynamically imported module')));
+      const Ekran = yuklenebilir<object>(() => Promise.reject(new Error('Failed to fetch dynamically imported module')));
       Ekran.onYukle();
       await new Promise((r) => setTimeout(r, 20));
       expect(reddedilen).toEqual([]);
