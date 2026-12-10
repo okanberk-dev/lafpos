@@ -56,7 +56,17 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (9 Aralık 2026, 21:35)
+## Durum (10 Aralık 2026, 03:00)
+
+**Son durum.** Kasada okanberk-dev/lafpos#309 … #318'in hepsi ana dalda (9 Aralık gecesi birleşti; kasa 0.46.0, profil
+seviyesi 6): plan ve sözleşme, kart başka POS'tan, şube profili ve profil seviyesi, dil seçimi, para biçimi ve metinleri,
+gün yükünde para birimi, vergi oranları, perakende ön ayarı. Açık: okanberk-dev/lafpos#319 (KP-13, mağaza ürün alanları,
+0.47.0). Panelde okanberk-dev/lafmaliyet#437 birleşti (göç 0127) ama ardından gelen Vercel yayını düştü (neden Vercel
+günlüğünde; yerelde göç ve derleme sorunsuz): yayın düzelene dek sıradaki PR'lar birleştirilmemeli. Açık ve denetimleri
+yeşil: okanberk-dev/lafmaliyet#438 … #443 (KP-10, P1 … P5) ve #445 (P6). Sıradaki işler: panelde P7 (ad eşlemesinin şube
+ayrımı) → P8 → P9; kasada KP-6b (vergi kodu sütunu) → KP-18 → KP-14. Aşağıdaki tablo her işin dalını ve inceleme özetini
+tutar; "Yazıldı" satırlarının kasa tarafı birleşmiştir.
+
 
 | Görev | Depo | Dal | PR | Durum |
 | --- | --- | --- | --- | --- |
@@ -73,7 +83,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | P3 Dönüşmemiş para ekranları yabancı para birimli şubede kapalı; oraya tutar da yazılamaz (panel 0.67.2) | panel | `para-hazir-ekranlar` (P2'nin üstüne) | okanberk-dev/lafmaliyet#441 | Yazıldı; 59 ekran sınıflı (17 parasız, 42 para, hazır yok); incelemenin altı bulgusu düzeltildi (ikisi tutar yazan açık yoldu) |
 | P4 "Tümü" yalnız ana para birimini toplar; yabancı şube seçicide ayrı grupta (panel 0.68.0) | panel | `tumu-ana-para` (P3'ün üstüne) | okanberk-dev/lafmaliyet#442 | Yazıldı; yabancı şube yokken 4.048 veri sorgusu taban dalla bayt bayt aynı; incelemenin üç bulgusu düzeltildi; "Kenya şubesi var" ölçümünde kalan satırların hepsi P6'nın. Düzeltme turunda eklenen istek belleği gerçek sunucuda ayrıca doğrulandı (33 sayfa × kapsam, dışa aktarım, zil, iki eylem: veri sorguları ve çıktı aynı; istekler arası sızıntı yok); denetim yeşil |
 | P5 Para biçimleyicisinin temeli: `paraBicimi`, `seciliPara`, sayfa sağlayıcısı `SayfaParasi` ve `useParaBicimi`, kılavuz (panel 0.68.1) | panel | `para-bicimi-temel` (P4'ün üstüne) | okanberk-dev/lafmaliyet#443 | Yazıldı; hiçbir ekran dönüşmedi, Türkiye çıktısı aynı. İncelemenin beş bulgusu düzeltildi; en önemlisi: kabuktaki tek sağlayıcı gezinmede eski şubede kalıyordu (iki sekmeyle gösterildi), sağlayıcı sayfaya alındı |
-| P6 Özet e-postaları, asistan, MCP, dışa aktarım, muhasebe paketi | panel | `tumu-eposta-asistan-mcp` (P5'in üstüne) | | Yazılıyor |
+| P6 Özet e-postaları, asistan (sesli asistan dahil), MCP, dışa aktarım, muhasebe paketi: ekran dışı çıktıların tek kaydı, kapalı yanıt, alıcı sessizce düşmez (panel 0.68.2) | panel | `tumu-eposta-asistan-mcp` (P5'in üstüne) | okanberk-dev/lafmaliyet#445 | Yazıldı; yabancı şube yokken 256 çıktı taban dalla bayt bayt aynı; "Kenya şubesi var" ölçümünde değişen satır kalmadı; incelemenin beş bulgusu düzeltildi. Sürüm numarası okanberk-dev/lafmaliyet#444 ile aynı: sonra birleşen artırır |
 | P7 … P12 (§5.1) | panel | | | Sırada |
 | Dalga 2b: mağaza stoğu panelde, barkodla; fatura bağlantısı isteğe bağlı (KP-45 … KP-56) | kasa, panel | | | Tasarım yazıldı ve koda karşı sınandı (9 Aralık); uygulama KP-20'den sonra, KP-51 ve KP-47 daha önce başlayabilir |
 | KP-5a Para biçimi şube profilinden: biçimleyici, tam şilin yuvarlaması, profil seviyesi 2 | kasa | `para-bicimi` (`profil-seviyesi` üstüne) | okanberk-dev/lafpos#314 | Yazıldı; inceleme Türkiye çıktısını bayt bayt aynı buldu, üç bulgu ve bir köşe durumu düzeltildi |
@@ -81,7 +91,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 | K1 … K4 Gün yükünde para birimi (kasanın payı): alan, iki yanıtın bekletilmesi, mobil para, hesap sözleşmesi (profil seviyesi 4) | kasa | `gun-para-birimi` (KP-5b'nin üstüne) | okanberk-dev/lafpos#316 | Yazıldı; gerçek Kenya gövdesi panelin şema okuyucusundan geçti; incelemenin dört bulgusu düzeltildi |
 | KP-6a Vergi oranı listeleri tek kaynaktan ve profilden (kasa 0.45.1, profil seviyesi 5) | kasa | `vergi-oranlari` (K1 … K4'ün üstüne) | okanberk-dev/lafpos#317 | Yazıldı; inceleme Türkiye'de listeleri ve ret metinlerini taban dalla aynı buldu, dört bulgu düzeltildi (ikisi Kenya'da gerçek açıktı: oranı yüzünden atlanan panel kalemi hiç inmiyordu, profilden önce açılmış ürün kaydedilemiyordu); tam e2e sorunsuz |
 | KP-12 Perakende ve yurt dışı ön ayarı: kapıların tek tablosu, sunucu kapısı, kurulum temizliği, mağaza ekran taraması (kasa 0.46.0, profil seviyesi 6) | kasa | `perakende-on-ayari` (KP-6a'nın üstüne) | okanberk-dev/lafpos#318 | Yazıldı; kafe kasasının menüsü, açılış verisi ve kurulumu sabit testlerle aynı; incelemenin yedi bulgusu düzeltildi; tam e2e sorunsuz (Türkiye 918, mağaza 149 ekran). "Adisyon" sözü mağazada 20 yerde KP-15'e bırakıldı |
-| KP-13 Mağaza ürün alanları (stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı; yalnız ekleme göçü) | kasa | `urun-alanlari` (KP-12'nin üstüne) | | Yazılıyor |
+| KP-13 Mağaza ürün alanları (stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı; yalnız ekleme göçü; kasa 0.47.0) | kasa | `magaza-urun-alanlari` (ana dalın üstüne) | okanberk-dev/lafpos#319 | Yazıldı; kafe kasasının ürün yanıtları sabit testlerle bayt bayt aynı; incelemenin dört bulgusu düzeltildi; ana dalın üstünde tam e2e sorunsuz (Türkiye 918, mağaza 153 ekran) |
 | KP-6b Vergi kodu sütunu (göç sırası: KP-13 → KP-6b) | kasa | | | Sırada |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
