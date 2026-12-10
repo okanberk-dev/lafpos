@@ -43,8 +43,8 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
   Canlı yalnız bağdaştırıcısı olan ve anahtarı `.env`'de tanımlı platformda seçilebilir (yoksa 409 `not_supported` /
   `not_configured`); anahtarlar arayüzde ve depoda yazılmaz. Deneme siparişi (`simulated`) platforma hiç gitmez.
   - **Trendyol Go Yemek** (`server/delivery/trendyol.ts`; Uber Eats Türkiye siparişleri de buradan): yalnız yoklama,
-    kasadan doğrudan, 20 saniyede bir (`server/delivery/live.ts` `liveTick`; art arda hatada bekleme 5 dakikaya
-    kadar, ilk ve her 15. hata denetim kaydına). `.env`: `TRENDYOL_SUPPLIER_ID`, `TRENDYOL_API_KEY`,
+    kasadan doğrudan, 20 saniyede bir (`server/delivery/live.ts` `liveTick`; hata kuralı aşağıda "Yoklama hatası ve
+    uyarısı"nda). `.env`: `TRENDYOL_SUPPLIER_ID`, `TRENDYOL_API_KEY`,
     `TRENDYOL_API_SECRET`, işlemi yapanın e-postası `TRENDYOL_EXECUTOR_EMAIL` (`x-executor-user`). Adres canlı
     `https://api.tgoapis.com` (IP izni gerekmez); test ortamı için `TRENDYOL_API_URL=https://stageapi.tgoapis.com`
     (IP izni yalnız testte). Yazılım bizim: `User-Agent: "<satıcı no> - SelfIntegration"` (`TRENDYOL_AGENT_NAME`,
@@ -531,6 +531,54 @@ yüzden platform siparişinin "N ürün hazır" uyarısı (`items.ready`, `platf
 hazır") paket yetkili (`paket.yonet`, şeritteki siparişleri yöneten) her cihazda ve kabul edende çalar; bir cihazda bir
 kez (`shared/events.ts` `readyAlertFor`). Elle alınan masa, tezgâh ve gel-al siparişinde yalnız siparişi alan görür.
 
+## Yoklama hatası ve uyarısı
+Her platformun yoklaması (`pollPlatform`) için aynı kural (`tests/platform-yoklama-uyari.test.ts`):
+- **Geçici hata** (yanıt gelmedi, bağlantı kurulamadı, 408, 429, 5xx; `adapter.ts` `transientError`): ilk iki deneme
+  sessizdir ve beklemeyi uzatmaz, kasa olağan 20 saniyelik turda yeniden dener. Hata Yönetim › Paket platformları'nda
+  görünür ama patrona uyarı gitmez. Üçüncü art arda hatada (≈40 sn) denetim kaydına uyarı (`platform.poll_failed`,
+  "... (3. deneme); siparişler platform uygulamasında birikiyor olabilir"), sonra bekleme katlanır (40 sn, 80 sn, 160
+  sn, en çok 5 dk) ve her 15. denemede alarm.
+- **Geçici olmayan hata** (anahtar reddi 401 / 403 ve platformun öteki yanıtları): ilk denemede uyarı, eskisi gibi.
+- **Düzeldi bildirimi:** uyarısı gitmiş kesinti bitince bir kez `platform.poll_recovered` (uyarı: "Trendyol Go bağlantısı
+  düzeldi: N dakika yoklanamadı, siparişler yeniden kasaya geliyor"). Uyarı gitmediyse bildirim de gitmez.
+- **Neden:** 10 Aralık 2026'da kasa bilgisayarı 08:57'de açıldı; internet büyük olasılıkla o ilk saniyelerde hazır
+  değildi (kasanın açılıştaki bulut isteği de ulaşmadı). Açılıştaki tek başarısız yoklama "Trendyol Go yoklanamadı:
+  bağlantı kurulamadı (1. deneme)" uyarısını patrona gönderdi ve bağlantı sonradan kurulduğu hâlde uyarı geri alınmadı.
+  Gerçek kesintide uyarı en çok 40 saniye gecikir.
+
+## Gün açılınca restoranı açma
+Sabah kasada gün açılır ama restoran platformun uygulamasından ayrıca açılmazsa sipariş gelmez. Kasa bunu kendisi
+yapar (`server/delivery/store-open.ts`, `tests/platform-restoran-acilisi.test.ts`): gün açılınca (`cash` /
+`day.opened`) restoranı açabilen bağdaştırıcıda (`PlatformAdapter.openStore`; bugün yalnız **Trendyol Go / Uber Eats**)
+restoranın çalışma durumunu okur, kapalıysa açar.
+- **Ayar:** platform başına, **varsayılan açık** (`PlatformSettings.openWithDay`; Yönetim › Paket platformları, Trendyol
+  Go kartında "Gün açılınca restoranı aç", yalnız Canlı'da görünür). Değişiklik denetim kaydına (`platform.settings`)
+  yazılır. Kartta bugünün sonucu da yazar (`live.storeOpen`: açıldı, zaten açıktı, yeniden deneniyor, açılamadı).
+- **Koşullar:** platform Canlı, anahtarlar tanımlı, ayar açık ve kasa kurulum ya da eğitim modunda değil (eğitim kasası
+  gerçek restorana sipariş açmasın).
+- **Gün başına bir kez:** istek iş gününe yazılır (`sync_state` `platform.<p>.storeOpen`); sonuçlanınca o gün yeniden
+  denenmez. Gün içinde platform uygulamasından elle kapatılan restoran (mal bitti, yoğunluk) kendiliğinden açılmaz;
+  kasa yeniden başlayınca ya da kapatılmış gün yeniden açılınca (`day.reopened`) da restorana dokunulmaz.
+- **Trendyol Go istekleri** (developers.tgoapps.com › Restoran Entegrasyonu, 10 Aralık 2026'da okundu):
+  `GET /integrator/store/meal/suppliers/{satıcı}/stores` (restoranlar ve `workingStatus`), kapalıysa
+  `PUT …/stores/{restoran}/status` `{ "status": "OPEN" }`. Zaten `OPEN` ise yazma isteği gitmez. Uber Eats geçişinde
+  desteklenmeyecek uçlar listesinde yalnız satıcı geneli `PUT …/working-status` var; restoran başına durum ucu
+  desteklenmeye devam eder. Gün başına bir okuma, kapalıysa bir yazma.
+- **Tek restoran:** kasa satıcı numarası başına tek restoranla çalışır (siparişler de satıcı numarasıyla çekilir).
+  Satıcıda birden çok restoran varsa hangisinin bu kasanın restoranı olduğu bilinmez: hiçbiri açılmaz, uyarı düşer.
+- **Hata:** geçici hata (internet yok, 5xx, 429) yoklama turunda yeniden denenir (ilk üç deneme 20 sn arayla, sonra
+  aralık açılır, en çok 5 dk); üçüncü denemede uyarı (`platform.store_open_failed`), gün açılışından yarım saat sonra
+  hâlâ açılamadıysa alarm ve bırakma. Süre dolduktan sonra hiç denenmez (kesinti sürdü ya da kasa kapalı kaldı): geç
+  kalan deneme, personelin o arada uygulamadan açıp kapattığı restoranı açmasın. Kalıcı hata (anahtar reddi, birden çok
+  restoran, restoran bulunamadı) hemen uyarıdır, yeniden denenmez. Bekleyen istek ayar kapatılınca, platform Canlı'dan
+  çıkınca ya da gün kapanınca bırakılır. Her durumda restoran platform uygulamasından elle açılabilir.
+- **Yalnız gün açılışında:** gün açıkken platform Canlı'ya alınırsa ya da ayar açılırsa restoran o gün açılmaz (elle
+  açılır); kasa ertesi günün açılışından başlar.
+- **Denetim kaydı:** kasa restoranı açınca `platform.store_opened` (bilgi; açılamadığı daha önce bildirildiyse uyarı,
+  böylece "açılamadı" haberini alan "açıldı"yı da alır). Zaten açıksa kayıt yazılmaz.
+- **Kapsam dışı:** gün sonunda restoran kendiliğinden kapatılmaz (platformun çalışma saatleri ve uygulaması yönetir).
+  Yemeksepeti ve Getir'de restoranı açma ucu bağdaştırıcıda yok: orada ayar görünmez.
+
 ## Rapor
 Raporlar › Paket platformları (`rapor.gor`; `GET /api/reports/platforms?from&to`, CSV `type=platformlar`),
 `server/services/reports.ts` `platformReport`:
@@ -558,13 +606,14 @@ Raporlar › Paket platformları (`rapor.gor`; `GET /api/reports/platforms?from&
   (Trendyol Go'nun hesap kesimi ucu bağdaştırıcıda henüz yok).
 
 ## Uçlar
-`GET /api/platforms` (ayarlar, siparişler, `live` canlı durum, `acceptors` otomatik kabulde seçilebilecek kişiler,
+`GET /api/platforms` (ayarlar, siparişler, `live` canlı durum (`canOpenStore`: bağdaştırıcı restoranı açabiliyor mu;
+`storeOpen`: bugünün açılış isteği), `acceptors` otomatik kabulde seçilebilecek kişiler,
 `panel` anahtarı Asil yönetim panelinden gelen platformların bağlantı sınaması: mod, sabit sonuç kodu ve zaman;
 komisyon oranı `commissionPct` maliyettir, yalnız `rapor.maliyet`, `ayar.yonet` ya da `senkron.yonet` yetkisine gider,
 garson ve raporcu almaz; platform ayarları sunucuya özel ayarlardadır, `/api/bootstrap` ve bulut anlık görüntüsü
 onları hiç taşımaz) ·
 `PUT /api/platforms/:platform` (`mode`, `prepMinutes`, `commissionPct`, `autoAccept`, `autoAcceptUserId`,
-`autoAcceptMaxKurus`; denetim kaydı `platform.settings` iletisinde oran yazmaz, değiştiyse "tahmini komisyon oranı
+`autoAcceptMaxKurus`, `openWithDay`; denetim kaydı `platform.settings` iletisinde oran yazmaz, değiştiyse "tahmini komisyon oranı
 değişti" der: ileti uyarı olarak `alerts` olayıyla her ekrana ve patron paneline gider. Oranın eskisi ve yenisi kaydın
 `data`'sında; `/api/admin/audit` onu, ve eski kayıtların iletisindeki "%N komisyon" parçasını, `rapor.maliyet`,
 `ayar.yonet` ya da `senkron.yonet` yetkisi olmayana (yalnız patron paneli yetkilisi) maskeler, `server/delivery/commission.ts`) · `POST /api/platforms/:platform/test-order` (`autoAccepted`) ·

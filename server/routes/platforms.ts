@@ -92,6 +92,7 @@ const settingsShape = patchOf(
     autoAccept: z.boolean(),
     autoAcceptUserId: z.string().max(40).nullable(),
     autoAcceptMaxKurus: z.number().int().min(100).max(AUTO_ACCEPT_MAX_LIMIT),
+    openWithDay: z.boolean(),
   }),
 );
 
