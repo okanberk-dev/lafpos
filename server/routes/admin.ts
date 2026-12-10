@@ -12,6 +12,7 @@ import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
+import { cevir } from '@shared/dil';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
@@ -203,11 +204,12 @@ type ProductRow = typeof schema.products.$inferSelect;
  * Stok kodu ve grup kodu: saklanan hali `urunKoduYaz` (boşluk atılır, iç boşluklar teke iner, harfler büyür: 'nv-bej-200' ile
  * 'NV-BEJ-200' aynı kod), boş metin alanı boşaltır; sınır çevrilmiş metinde
  */
-const urunKodu = z
-  .string()
-  .nullish()
-  .transform((v) => (v == null ? v : urunKoduYaz(v)))
-  .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı` });
+const urunKodu = (kural: 'stokKoduUzun' | 'grupKoduUzun') =>
+  z
+    .string()
+    .nullish()
+    .transform((v) => (v == null ? v : urunKoduYaz(v)))
+    .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı`, params: { kural } });
 const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK_ADI_EN_COK), value: z.string().trim().min(1).max(NITELIK_DEGERI_EN_COK) });
 /**
  * Ürünün mağaza alanları (sınırlar shared/urun-alanlari.ts): stok kodu, grup kodu, nitelikler (en çok 8 çift, ad tekil),
@@ -215,14 +217,14 @@ const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK
  * yazılır (`magazaAlanKapisi`)
  */
 const productMagaza = z.object({
-  sku: urunKodu,
-  groupCode: urunKodu,
+  sku: urunKodu('stokKoduUzun'),
+  groupCode: urunKodu('grupKoduUzun'),
   attributes: z
     .array(nitelikShape)
     .max(NITELIK_EN_COK)
     .superRefine((l, ctx) => {
       const adlar = l.map((n) => nitelikAnahtari(n.name));
-      if (new Set(adlar).size !== adlar.length) ctx.addIssue({ code: 'custom', message: 'Aynı nitelik adı iki kez yazılamaz' });
+      if (new Set(adlar).size !== adlar.length) ctx.addIssue({ code: 'custom', message: 'Aynı nitelik adı iki kez yazılamaz', params: { kural: 'nitelikTekrar' } });
     })
     .nullish()
     .transform((v) => (v && !v.length ? null : v)),
@@ -230,6 +232,8 @@ const productMagaza = z.object({
   saleUnit: z.string().max(20).nullish(),
   listPrice: kurus.nullish(),
 });
+/** Doğrulama hatasında kural alanı (`kural`) yalnız mağaza kasasında: kafe kasasının hata gövdesi alan alan aynı kalır */
+const magazaKurali = () => kasadaEkAcik('magazaUrun');
 type MagazaGirdisi = { sku?: string | null; groupCode?: string | null; attributes?: UrunNiteligi[] | null; saleUnit?: string | null; listPrice?: number | null };
 const MAGAZA_ALANLARI = ['sku', 'groupCode', 'attributes', 'saleUnit', 'listPrice'] as const;
 
@@ -255,7 +259,7 @@ function satisBirimiKurali(m: MagazaGirdisi, p: ProductRow | null): void {
     delete m.saleUnit;
     return;
   }
-  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation');
+  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation', { kural: 'satisBirimi', deger: v });
 }
 
 /** Mağaza alanlarının ürün tablosuna yazılan hali: gönderilmeyen alan yok, nitelikler JSON metni */
@@ -276,16 +280,16 @@ function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA
  * sayılır (geri gelebilir, okutma onu bulur); silinmiş ürün sayılmaz. Karşılaştırma saklanan haliyle ve dizinle: stok kodu
  * `urunKoduYaz`, barkod `barkodYaz` ile çevrildiği için ikisi de büyük / küçük harf ve boşluk farkı gözetmez ('nv-bej-200'
  * 'NV-BEJ-200'ye takılır). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
- * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de
+ * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de; değer, ürünün adı ve yeri (`deger`, `urun`, `yer`) istemcinin çevirisi için
  */
 function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: string | null }, selfId: string | null): void {
   if (!kasadaEkAcik('magazaUrun', t)) return;
   const P = schema.products;
   const kurallar = [
-    ['barcode', P.barcode, 'Barkod', 'barcode_taken'],
-    ['sku', P.sku, 'Stok kodu', 'sku_taken'],
+    ['barcode', P.barcode, 'barcode_taken'],
+    ['sku', P.sku, 'sku_taken'],
   ] as const;
-  for (const [alan, kolon, ad, kod] of kurallar) {
+  for (const [alan, kolon, kod] of kurallar) {
     const v = alanlar[alan];
     if (!v) continue;
     const o = t
@@ -294,8 +298,10 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
       .where(selfId ? and(eq(kolon, v), ne(P.id, selfId)) : eq(kolon, v))
       .get();
     if (!o) continue;
-    const durum = o.extRemovedAt != null ? ' (şubenin menüsünden kaldırılmış)' : o.hidden ? ' (kasada gizli)' : '';
-    throw new HttpError(409, `${ad} ${v} ${o.name} ürününde kullanılıyor${durum}; aynı ${ad.toLocaleLowerCase('tr-TR')} iki üründe olamaz`, kod, { productId: o.id });
+    // İleti sözlükten (Türkçesi); değer, ürün ve yeri yanıtta da: istemci etkin dilde kurar (`hata.barcode_taken`)
+    const yer = o.extRemovedAt != null ? 'kaldirildi' : o.hidden ? 'gizli' : null;
+    const ileti = cevir('tr', `hata.${kod}`, { deger: v, urun: o.name, yer: yer ? cevir('tr', `hata.urunYeri.${yer}`) : '' });
+    throw new HttpError(409, ileti, kod, { productId: o.id, deger: v, urun: o.name, ...(yer ? { yer } : {}) });
   }
 }
 
@@ -307,7 +313,7 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
  * Uzaktan'ın fiyat komutu, panel ve site eşitlemesi) liste fiyatına bakmaz: satış fiyatı liste fiyatına ulaşınca ya da onu
  * aşınca indirim gösterilmez (`listeFiyatiIndirimli`), kayıt engellenmez. Bu yüzden kural bir veri değişmezi değil, girilen
  * liste fiyatının yazma anındaki denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir.
- * 422 `list_price_below_price`
+ * 422 `list_price_below_price` (tutarlar `listPrice` ve `price` alanında da: istemci etkin dilde kurar)
  */
 function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: ProductRow | null): void {
   tamBirim('Liste fiyatı', m.listPrice);
@@ -315,7 +321,7 @@ function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: Produ
   const liste = m.listPrice;
   const satis = price ?? p?.price ?? 0;
   if (liste < satis) {
-    throw new HttpError(422, `Liste fiyatı (${tl(liste)}) satış fiyatından (${tl(satis)}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)`, 'list_price_below_price');
+    throw new HttpError(422, cevir('tr', 'hata.list_price_below_price', { liste: tl(liste), satis: tl(satis) }), 'list_price_below_price', { listPrice: liste, price: satis });
   }
 }
 
@@ -414,7 +420,7 @@ adminRoutes.post('/products', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
-  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }));
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }), magazaKurali);
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
   if (groupIds?.length) profilKapisi('secenek');
@@ -453,6 +459,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(
     c,
     patchOf(productLocal).merge(patchOf(productPos)).merge(patchOf(productMagaza)).extend({ groupIds: groupIdsShape.optional() }),
+    magazaKurali,
   );
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   if (groupIds?.length) profilKapisi('secenek');

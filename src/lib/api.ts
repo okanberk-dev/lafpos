@@ -1,5 +1,6 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
 import { cevirisiVar, type Degerler, type DilAnahtari, etkinDil, t } from '@shared/dil';
+import { tl } from '@shared/money';
 
 export class ApiError extends Error {
   constructor(
@@ -141,24 +142,39 @@ export function errorMessage(e: unknown): string {
 }
 
 /**
- * Hata kodunun etkin dildeki karşılığı: önce `hata.<code>.<durum>`, sonra `hata.<code>`. Aynı kod başka işlerde başka
- * anlamla da gelir (`pin_invalid` girişte 401 "PIN hatalı", personel PIN'inin biçiminde 400; `rate_limited` PIN kilidinde
- * de Uzaktan'ın saatlik sınırında da), bu yüzden anlamı tek olan kod ve durum çifti çevrilir. Metnin yer tutucusu yanıtın
- * alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre kaybolmasın, sunucunun iletisi kalır.
- * Türkçede ya da sözlükte yoksa null
+ * Hata kodunun etkin dildeki karşılığı: önce kodun çeşidi (yanıtta `kural` varsa `hata.<code>.<kural>`, `ek` varsa
+ * `hata.<code>.ek.<ek>`), sonra `hata.<code>.<durum>`, en son `hata.<code>`. Aynı kod başka işlerde başka anlamla da gelir
+ * (`pin_invalid` girişte 401 "PIN hatalı", personel PIN'inin biçiminde 400; `rate_limited` PIN kilidinde de Uzaktan'ın
+ * saatlik sınırında da; `validation` her doğrulamada), bu yüzden anlamı tek olan kod ve durum ya da kod ve çeşit çifti
+ * çevrilir. Metnin yer tutucusu yanıtın alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre
+ * kaybolmasın, sunucunun iletisi kalır. Türkçede ya da sözlükte yoksa null
  */
 export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>): string | null {
   const dil = etkinDil();
   if (!code || dil === 'tr') return null;
-  const anahtar = [durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find((a): a is DilAnahtari => !!a && cevirisiVar(dil, a));
+  const cesit = typeof veri?.kural === 'string' ? veri.kural : typeof veri?.ek === 'string' ? `ek.${veri.ek}` : null;
+  const anahtar = [cesit != null ? `hata.${code}.${cesit}` : null, durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find(
+    (a): a is DilAnahtari => !!a && cevirisiVar(dil, a),
+  );
   if (!anahtar) return null;
   const metin = t(anahtar, hataDegerleri(veri));
   return /\{\w+\}/.test(metin) ? null : metin;
 }
 
-/** Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds") */
+/**
+ * Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds"); mağaza ürününün tekilliği
+ * (KP-13) `deger`, `urun`, `yer` → `{deger}`, `{urun}`, `{yer}` ("(hidden on the till)" ya da boş); liste fiyatı `listPrice`,
+ * `price` → `{liste}`, `{satis}` (şubenin parasıyla)
+ */
 function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
+  const out: Degerler = {};
   const sn = veri?.beklemeSn;
-  if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return {};
-  return { sure: sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) }) };
+  if (typeof sn === 'number' && Number.isFinite(sn) && sn > 0) out.sure = sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) });
+  if (typeof veri?.deger === 'string') out.deger = veri.deger;
+  if (typeof veri?.urun === 'string') {
+    out.urun = veri.urun;
+    out.yer = veri.yer === 'gizli' ? t('hata.urunYeri.gizli') : veri.yer === 'kaldirildi' ? t('hata.urunYeri.kaldirildi') : '';
+  }
+  if (typeof veri?.listPrice === 'number' && typeof veri.price === 'number') [out.liste, out.satis] = [tl(veri.listPrice), tl(veri.price)];
+  return out;
 }

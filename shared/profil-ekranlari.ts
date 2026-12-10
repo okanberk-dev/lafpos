@@ -1,3 +1,4 @@
+import { cevir, type Dil } from './dil';
 import type { KomutTuru } from './kontrol';
 import type { Permission, Role } from './permissions';
 import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
@@ -127,8 +128,12 @@ export function ekAcik(ek: ProfilEkAnahtari, p: SubeProfili | null | undefined):
   return (PROFIL_EKLERI[ek].isTurleri as readonly IsTuru[]).includes(p.isTuru);
 }
 
-/** Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır" */
-export const profilEkKapaliMetni = (ek: ProfilEkAnahtari): string => `${PROFIL_EKLERI[ek].ad} yalnız mağaza şubesinde kullanılır`;
+/**
+ * Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır". Çeviri sözlüğünden
+ * (`hata.profil_kapali.ek.<ek>`): sunucu Türkçesini yazar, istemci 403 `profil_kapali` yanıtının `ek` alanından çevirir
+ * (src/lib/api.ts)
+ */
+export const profilEkKapaliMetni = (ek: ProfilEkAnahtari, dil: Dil = 'tr'): string => cevir(dil, `hata.profil_kapali.ek.${ek}`);
 
 // ─── Ekranlar ───────────────────────────────────────────────────────────────
 
