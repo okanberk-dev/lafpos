@@ -56,16 +56,14 @@ Ek (9 Aralık 2026, sabah):
 
 Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), KP-2 + KP-3 + KP-42 (panel) → KP-7 (dil).
 
-## Durum (10 Aralık 2026, 03:00)
+## Durum (10 Aralık 2026, 22:30)
 
-**Son durum.** Kasada okanberk-dev/lafpos#309 … #318'in hepsi ana dalda (9 Aralık gecesi birleşti; kasa 0.46.0, profil
-seviyesi 6): plan ve sözleşme, kart başka POS'tan, şube profili ve profil seviyesi, dil seçimi, para biçimi ve metinleri,
-gün yükünde para birimi, vergi oranları, perakende ön ayarı. Açık: okanberk-dev/lafpos#319 (KP-13, mağaza ürün alanları,
-0.47.0). Panelde okanberk-dev/lafmaliyet#437 birleşti (göç 0127) ama ardından gelen Vercel yayını düştü (neden Vercel
-günlüğünde; yerelde göç ve derleme sorunsuz): yayın düzelene dek sıradaki PR'lar birleştirilmemeli. Açık ve denetimleri
-yeşil: okanberk-dev/lafmaliyet#438 … #443 (KP-10, P1 … P5) ve #445 (P6). Sıradaki işler: panelde P7 (ad eşlemesinin şube
-ayrımı) → P8 → P9; kasada KP-6b (vergi kodu sütunu) → KP-18 → KP-14. Aşağıdaki tablo her işin dalını ve inceleme özetini
-tutar; "Yazıldı" satırlarının kasa tarafı birleşmiştir.
+**Son durum.** Kasada okanberk-dev/lafpos#309 … #319 ana dalda: plan ve sözleşme, kart başka POS'tan, şube profili ve
+profil seviyesi, dil seçimi, para biçimi ve metinleri, gün yükünde para birimi, vergi oranları, perakende ön ayarı (0.46.0,
+profil seviyesi 6) ve mağaza ürün alanları (KP-13, 0.48.0). Panelde okanberk-dev/lafmaliyet#437 … #443 ana dalda (KP-2,
+KP-3, KP-10, KP-42 … KP-44, P0 … P5; göç 0127 canlıda); #437'nin ilk yayını düşmüş, sonraki yayın göçü uygulamıştı. Panelde
+açık kalan tek iş okanberk-dev/lafmaliyet#445 (P6). Kalan işlerin sırası ve bilinen açıklar `docs/KALANLAR.md` › "Kenya
+perakende" bölümünde. Aşağıdaki tablo her işin dalını ve inceleme özetini tutar; "Yazıldı" satırları birleşmiştir.
 
 
 | Görev | Depo | Dal | PR | Durum |

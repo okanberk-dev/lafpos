@@ -53,6 +53,56 @@ Son güncelleme: 5 Aralık 2026.
   uygulanışını değiştiren PR'ların `MENU_KIP_SEVIYESI`'yi artırmasına dayanır ve 0.4.1'den önceki kurulum dosyasını
   kapsamaz; kural yine "önce kip `karma`, sonra sürüm".
 
+## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (10 Aralık 2026)
+
+Plan ve görev tanımları: `docs/09-KENYA-PERAKENDE.md` (§4 görevler, §5.1 panelde para birimi sırası, Durum tablosu);
+sözleşme: `docs/03-ENTEGRASYON.md` §4i. Bu bölüm yalnız "ne ana dalda, ne kaldı" kaydıdır.
+
+**Kasada ana dalda (hepsi squash ile birleşti; kafe kasasında davranış aynı, sabit testlerle bağlı):**
+
+| PR | İş | Sürüm |
+| --- | --- | --- |
+| #309 | Plan ve şube profili sözleşmesi (KP-1) | belge |
+| #310 | Kart başka POS'tan çekildi (KP-41) | 0.43.0 |
+| #312 | Dil seçimi TR / EN ve çeviri sözlüğü (KP-7) | 0.44.0 |
+| #311, #313 | Şube profili: oku, sakla, uygula; profil seviyesi (KP-4) | — |
+| #314, #315 | Para biçimi ve elle yazılmış para metinleri şube profilinden (KP-5) | 0.45.0 |
+| #316 | Gün yükünde para birimi ve mobil para, kasanın payı (K1 … K4) | — |
+| #317 | Vergi oranı listeleri tek kaynaktan ve profilden (KP-6a) | 0.45.1 |
+| #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
+| #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
+
+**Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş türüne
+göre ekranlar (KP-10), para birimi sırasının P0 … P5 adımları. Açık: P6 (ekran dışı çıktılar). Yabancı para birimli şube
+panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
+
+**Kalanlar, sırayla (her biri ayrı dal ve PR):**
+
+1. **KP-13'ün ekran metinleri çeviri sözlüğüne** (kural 8): ürün çekmecesinin "Mağaza bilgileri" bölümü, listedeki ikincil
+   satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
+   etkilemez. Küçük iş, sıradaki ilk iş.
+2. **KP-6b vergi kodu sütunu** (göç): Kenya'da %0'lı kod ile muaf kod bugün ayırt edilmiyor (yalnız oran saklanıyor).
+3. **KP-18 ödemede işlem kodu** (göç), **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
+   ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16 stok
+   defteri**, **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
+4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
+   platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
+5. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
+   kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar; mağaza stoğu (Dalga 2b)
+   KP-20'den sonra.
+6. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+
+**Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
+(gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
+satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
+silinebilir: `urun-alanlari` (KP-13'ün ana dala taşınmadan önceki hâli) ve birleşmiş iş dalları.
+
+**Sahibin kararını bekleyenler** (`docs/09-KENYA-PERAKENDE.md` §9, soru 12 … 17): eTIMS mi yalnız muhasebe mi; Kenya
+şubesini kim yönetecek; hangi muhasebe yazılımı; sayım cihazı; kasiyer stok adedini görür mü; Kenya'da fatura bağlantısı.
+Öneri olarak bekleyen kural cümleleri (dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri
+değiştiyse sıradaki olağan menü çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran `shared/profil-ekranlari.ts`'e
+de sınıfıyla girer"; profil seviyesi maddesinin örneklerine 5 ve 6.
+
 ## 1. Canlıda ve kafede bakılacaklar
 
 Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet ya da canlı veriyle görülür.
