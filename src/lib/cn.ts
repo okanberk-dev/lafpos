@@ -28,8 +28,28 @@ export function cx(...args: ClassArg[]): string {
   return out.join(' ');
 }
 
+/**
+ * Birleştirmenin önbelleği (10 Aralık 2026, kasa hız ölçümü): ekranlar her çizimde aynı sınıf dizilerini yeniden
+ * birleştiriyordu; 4 kat yavaşlatılmış işlemcide salon ekranının açılış çiziminin beşte biri, ürüne her basışın dörtte
+ * biri buradaydı. Sonuç yalnız girdiye bağlıdır, saklanabilir. Sınır dolunca önbellek boşalır (hesaplanan genişlik gibi
+ * değişken sınıflar belleği büyütmez)
+ */
+export const BIRLESIM_ONBELLEGI_EN_COK = 2000;
+const birlesimler = new Map<string, string>();
+/** Testler için: önbellekteki dizi sayısı */
+export const birlesimOnbellegiBoyu = () => birlesimler.size;
+
 /** Boşlukla ayrılmış sınıf dizisinde aynı grubu yazan önceki sınıfları atar (sonraki kazanır) */
 export function mergeClasses(classes: string): string {
+  const hit = birlesimler.get(classes);
+  if (hit !== undefined) return hit;
+  const out = birlestir(classes);
+  if (birlesimler.size >= BIRLESIM_ONBELLEGI_EN_COK) birlesimler.clear();
+  birlesimler.set(classes, out);
+  return out;
+}
+
+function birlestir(classes: string): string {
   const tokens = classes.split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return tokens.join(' ');
   const seen = new Set<string>();

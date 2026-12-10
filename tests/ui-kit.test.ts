@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parseTL } from '../shared/money';
 import { fmtAgo } from '../shared/time';
 import { initialsInk } from '../src/components/ui/initials';
-import { cn, cx, mergeClasses } from '../src/lib/cn';
+import { BIRLESIM_ONBELLEGI_EN_COK, birlesimOnbellegiBoyu, cn, cx, mergeClasses } from '../src/lib/cn';
 import { joinMeta } from '../src/lib/text';
 import { ApiError } from '../src/lib/api';
 import { useApproval, withApproval } from '../src/lib/approvalStore';
@@ -73,6 +73,18 @@ describe('cn: çakışan Tailwind sınıfında sonraki kazanır', () => {
     expect(cn('relative', 'absolute')).toBe('absolute');
     expect(cn('flex-1 flex-col', 'flex-none')).toBe('flex-col flex-none');
     expect(cn('inline-flex', 'flex w-full')).toBe('flex w-full');
+  });
+  it('aynı sınıf dizisi bir kez çözülür: önbellek sınırlı, sonuç önbellekten önceki gibi', () => {
+    // Kasada her çizimde aynı sınıflar yeniden birleştiriliyordu (4x yavaş işlemcide salon ekranının çiziminin beşte biri)
+    const once = mergeClasses('h-11 px-4 h-10');
+    const boy = birlesimOnbellegiBoyu();
+    expect(mergeClasses('h-11 px-4 h-10')).toBe(once);
+    expect(once).toBe('px-4 h-10');
+    expect(birlesimOnbellegiBoyu()).toBe(boy);
+    // Sınırı aşan değişken sınıflar (ör. genişliği hesaplanan çubuk) önbelleği büyütmez; sonuç değişmez
+    for (let i = 0; i < BIRLESIM_ONBELLEGI_EN_COK * 2; i++) expect(cn(`w-[${i}px]`, 'w-4')).toBe('w-4');
+    expect(birlesimOnbellegiBoyu()).toBeLessThanOrEqual(BIRLESIM_ONBELLEGI_EN_COK);
+    expect(mergeClasses('h-11 px-4 h-10')).toBe('px-4 h-10');
   });
   it('tanımadığı ve kendi sınıflarına dokunmaz', () => {
     expect(cn('select-arrow select-none', 'tabular no-scrollbar skeleton')).toBe('select-arrow select-none tabular no-scrollbar skeleton');
