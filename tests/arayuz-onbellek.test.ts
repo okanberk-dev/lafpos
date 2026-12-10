@@ -81,7 +81,7 @@ describe('arayüz dosyalarının önbelleği', () => {
   });
 
   it('Uzaktan (Vercel) da derleme dosyalarını kalıcı önbellekle verir: telefon her açılışta her parçayı yeniden sormaz', () => {
-    // 10 Aralık 2026 ölçümü: lafpos.laffogato.net /assets/ dosyalarını `max-age=0, must-revalidate` ile veriyordu
+    // 10 Aralık 2026 ölçümü: Uzaktan'ın canlı adresi /assets/ dosyalarını `max-age=0, must-revalidate` ile veriyordu
     const vercel = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
     for (const kaynak of ['/assets/(.*)', '/demo/assets/(.*)']) {
       const kural = vercel.headers.find((x) => x.source === kaynak);
