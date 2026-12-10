@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.47.2 (10 Aralık 2026)
+
+- Kasa girişten sonra daha çabuk açılır: masalar ekranı ve ilk masaya basınca adisyon daha erken gelir (yavaş
+  bilgisayarda masalar ekranı yaklaşık üçte bir daha erken), ürüne basınca sepet daha hızlı tepki verir.
+- Patron ekranının günlük özeti yaklaşık iki kat çabuk hazırlanır; kasaya yerel ağdan bağlanan telefon ve tablet ekranı
+  üçte bir boyutunda indirir.
+
 ## 0.47.1 (10 Aralık 2026)
 
 - Trendyol Go (Uber Eats) siparişi kasaya daha çabuk düşer: kasa yeni siparişi 20 yerine 10 saniyede bir sorar. Sipariş
