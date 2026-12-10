@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { LiveEvent } from '@shared/events';
 import { businessDate, istanbulParts } from '@shared/time';
 import { db, schema, sqlite, tx } from './db/client';
-import { liveTick, POLL_INTERVAL_MS, reconcileNotifications } from './delivery/live';
+import { fastPollTick, liveTick, POLL_INTERVAL_MS, reconcileNotifications } from './delivery/live';
 import { expirePlatformOrders } from './delivery/service';
 import { onStoreDayOpened } from './delivery/store-open';
 import { env } from './env';
@@ -399,7 +399,14 @@ export function startJobs() {
   timers.push(setInterval(platformTick, 30_000));
   // Canlı platform bağlantısı: yoklama (Trendyol Go) ve bekleyen aşama bildirimleri; anahtar yokken hiç istek yok
   timers.push(setTimeout(() => void liveTick(), 15_000));
-  timers.push(setInterval(() => void liveTick(), POLL_INTERVAL_MS));
+  // Olağan tur 20 sn'de bir (20, 40, …); aradaki 10. saniyede ara tur yalnız sık yoklanan platformu (Trendyol Go) sorar
+  let araTur = false;
+  timers.push(
+    setInterval(() => {
+      araTur = !araTur;
+      void (araTur ? fastPollTick() : liveTick());
+    }, POLL_INTERVAL_MS / 2),
+  );
   timers.push(setTimeout(backupTick, 30_000));
   // Yeniden başlatmadan önce yazarkasaya gönderilmiş, sonucu beklenen sepetler sorgulanmaya devam eder
   resumePolling();

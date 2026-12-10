@@ -43,8 +43,9 @@ lafmaliyet'te ayrı PR ile Komisyon ekranı bu alanı tercih eder; o güne dek a
   Canlı yalnız bağdaştırıcısı olan ve anahtarı `.env`'de tanımlı platformda seçilebilir (yoksa 409 `not_supported` /
   `not_configured`); anahtarlar arayüzde ve depoda yazılmaz. Deneme siparişi (`simulated`) platforma hiç gitmez.
   - **Trendyol Go Yemek** (`server/delivery/trendyol.ts`; Uber Eats Türkiye siparişleri de buradan): yalnız yoklama,
-    kasadan doğrudan, 20 saniyede bir (`server/delivery/live.ts` `liveTick`; hata kuralı aşağıda "Yoklama hatası ve
-    uyarısı"nda). `.env`: `TRENDYOL_SUPPLIER_ID`, `TRENDYOL_API_KEY`,
+    kasadan doğrudan, 10 saniyede bir (`server/delivery/live.ts`: 20 saniyelik olağan tur `liveTick` ve ortasındaki ara
+    tur `fastPollTick`; aşağıda "Yoklama aralığı", hata kuralı "Yoklama hatası ve uyarısı"nda). `.env`:
+    `TRENDYOL_SUPPLIER_ID`, `TRENDYOL_API_KEY`,
     `TRENDYOL_API_SECRET`, işlemi yapanın e-postası `TRENDYOL_EXECUTOR_EMAIL` (`x-executor-user`). Adres canlı
     `https://api.tgoapis.com` (IP izni gerekmez); test ortamı için `TRENDYOL_API_URL=https://stageapi.tgoapis.com`
     (IP izni yalnız testte). Yazılım bizim: `User-Agent: "<satıcı no> - SelfIntegration"` (`TRENDYOL_AGENT_NAME`,
@@ -531,10 +532,22 @@ yüzden platform siparişinin "N ürün hazır" uyarısı (`items.ready`, `platf
 hazır") paket yetkili (`paket.yonet`, şeritteki siparişleri yöneten) her cihazda ve kabul edende çalar; bir cihazda bir
 kez (`shared/events.ts` `readyAlertFor`). Elle alınan masa, tezgâh ve gel-al siparişinde yalnız siparişi alan görür.
 
+## Yoklama aralığı
+Olağan tur 20 saniyedir (`liveTick`): sırası gelen canlı platformlar yoklanır, sonra aşama bildirimleri ve bekleyen
+restoran açılışı. Aktarıcıdan çekilen platformlar (Yemeksepeti, Getir) yalnız bu turda sorulur: her çekim bulutta bir
+istektir. Kasanın platforma doğrudan sorduğu Trendyol Go 10 saniyede bir sorulur (`trendyol.ts` `TRENDYOL_POLL_MS`,
+bağdaştırıcının `pollEveryMs`'i): olağan turların ortasındaki ara tur (`fastPollTick`) yalnız onu yoklar, başka hiçbir
+şeye dokunmaz. Yeni sipariş kasaya ortalama ~5, en geç ~10 saniyede düşer (önce ~10 ve ~20). Bütçe: tur başına iki
+istek (yeni ve iptal listesi, aynı anda), yani aynı uca 10 saniyede 2; platformun sınırı uç başına 10 saniyede 50.
+Ara tur süren olağan turu beklemez (atlanır), olağan tur da süren ara turu beklemez: yalnız yoklaması süren platformu
+geçer. Başarısız denemeden sonra aralık kısalmaz (en az 20 sn; aşağıdaki kural). Testler
+`tests/platform-yoklama-hizi.test.ts`.
+
 ## Yoklama hatası ve uyarısı
 Her platformun yoklaması (`pollPlatform`) için aynı kural (`tests/platform-yoklama-uyari.test.ts`):
 - **Geçici hata** (yanıt gelmedi, bağlantı kurulamadı, 408, 429, 5xx; `adapter.ts` `transientError`): ilk iki deneme
-  sessizdir ve beklemeyi uzatmaz, kasa olağan 20 saniyelik turda yeniden dener. Hata Yönetim › Paket platformları'nda
+  sessizdir ve beklemeyi uzatmaz, kasa 20 saniye sonra yeniden dener (10 saniyede bir sorulan Trendyol Go'da da). Hata
+  Yönetim › Paket platformları'nda
   görünür ama patrona uyarı gitmez. Üçüncü art arda hatada (≈40 sn) denetim kaydına uyarı (`platform.poll_failed`,
   "... (3. deneme); siparişler platform uygulamasında birikiyor olabilir"), sonra bekleme katlanır (40 sn, 80 sn, 160
   sn, en çok 5 dk) ve her 15. denemede alarm.
