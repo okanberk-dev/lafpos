@@ -55,6 +55,12 @@ export interface PlatformAdapter {
    */
   poll(sinceMs: number, now: number): Promise<PollResult>;
   /**
+   * Yoklama aralığı olağan turdan (20 sn) kısaysa (`live.ts` `pollEvery`, ara tur). Yalnız kasanın platforma doğrudan
+   * sorduğu ve platformun istek sınırının izin verdiği bağdaştırıcıda: aktarıcıdan çekilen platformda her çekim bulutta
+   * istek demektir, o 20 saniyede kalır
+   */
+  pollEveryMs?: number;
+  /**
    * Kabul, hazırlık süresiyle; platform reddederse fırlatır (yerelde kabul edilmez). 'already': platform siparişi zaten
    * kabul edilmiş buldu (Getir 2: Getir panelinden ya da IVR'dan onaylanmış); elle Kabul adisyonu açar, otomatik kabul
    * açmaz (sipariş elle kalır, `live.ts` `acceptFlow`)

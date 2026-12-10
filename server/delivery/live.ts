@@ -66,8 +66,13 @@ function writeState(p: PlatformId, s: LiveState) {
   if (before !== (s.lastError ?? null)) emit('platform.live');
 }
 
-/** Yoklama aralığı */
+/** Olağan tur ve yoklama aralığı */
 export const POLL_INTERVAL_MS = 20_000;
+/**
+ * Platformun yoklama aralığı: bağdaştırıcı daha sık isterse (`pollEveryMs`; Trendyol Go 10 sn, kasa platforma doğrudan
+ * sorar) o, yoksa olağan tur. Sık yoklanan platform olağan turların ortasındaki ara turda da sorulur (`fastPollTick`)
+ */
+export const pollEvery = (p: PlatformId) => Math.min(POLL_INTERVAL_MS, adapterFor(p)?.pollEveryMs ?? POLL_INTERVAL_MS);
 /**
  * Geçici hata (yanıt gelmedi, platform ayakta değil, istek sınırı) patrona bu denemede bildirilir: ilk iki deneme
  * sessizdir ve beklemeyi uzatmaz. Kasa bilgisayarı açılırken internet birkaç saniye gecikir, Wi-Fi bir an kopar; tek
@@ -913,25 +918,56 @@ export async function pollPlatform(platform: PlatformId, now = Date.now()): Prom
   return { created, cancelled: n };
 }
 
-/** Yoklama sırası geldi mi (art arda hatada bekleme) */
+/**
+ * Yoklama sırası geldi mi: başarılı yoklamadan sonra platformun aralığı (`pollEvery`), art arda hatada bekleme (en az
+ * olağan tur: sık yoklanan platformda da uyarı eşiği ≈40 sn kalır)
+ */
 export function pollDue(platform: PlatformId, now = Date.now()): boolean {
   const s = readState(platform);
   if (!s.lastPollAt) return true;
-  const wait = s.failures ? backoff(s.failures) : POLL_INTERVAL_MS;
+  const wait = s.failures ? backoff(s.failures) : pollEvery(platform);
   return now - s.lastPollAt >= wait - 500;
+}
+
+/** Yoklaması süren platformlar: olağan tur ile ara tur aynı platformu aynı anda yoklamaz */
+const polling = new Set<PlatformId>();
+
+/** Sırası gelmiş canlı platformu yoklar; yoklaması sürüyorsa ya da sırası gelmediyse dokunmaz */
+async function pollIfDue(p: PlatformId, now: number): Promise<void> {
+  if (polling.has(p) || !pollTarget(p) || !pollDue(p, now)) return;
+  polling.add(p);
+  try {
+    await pollPlatform(p, now).catch(() => undefined);
+  } finally {
+    polling.delete(p);
+  }
+}
+
+let fastRunning = false;
+
+/**
+ * Ara tur (olağan turların ortasında, 10. saniyede): yalnız aralığı olağan turdan kısa platformu yoklar (Trendyol Go);
+ * aktarıcıdan çekilen platforma, aşama bildirimine ve restoran açılışına dokunmaz. Olağan tur sürüyorsa atlanır (o
+ * zaten yokluyor). Süren ara tur olağan turu atlatmaz: olağan tur yalnız o platformu geçer
+ */
+export async function fastPollTick(now = Date.now()): Promise<void> {
+  if (running || fastRunning) return;
+  fastRunning = true;
+  try {
+    for (const p of PLATFORMS) if (pollEvery(p) < POLL_INTERVAL_MS) await pollIfDue(p, now);
+  } finally {
+    fastRunning = false;
+  }
 }
 
 let running = false;
 
-/** Zamanlayıcı turu (20 sn): canlı platformları yoklar, sonra kabul edilmiş siparişleri platformla eşitler */
+/** Olağan tur (20 sn): sırası gelen canlı platformları yoklar, sonra kabul edilmiş siparişleri platformla eşitler */
 export async function liveTick(now = Date.now()): Promise<void> {
   if (running) return;
   running = true;
   try {
-    for (const p of PLATFORMS) {
-      if (!pollTarget(p) || !pollDue(p, now)) continue;
-      await pollPlatform(p, now).catch(() => undefined);
-    }
+    for (const p of PLATFORMS) await pollIfDue(p, now);
     await reconcileNotifications(now).catch((e) => console.warn('[platform] aşama bildirimi', message(e)));
     // Gün açılışında açılamayan restoran (geçici hata) bu turda yeniden denenir; bekleyen yoksa istek yok
     await storeOpenTick(now);

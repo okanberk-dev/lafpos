@@ -34,6 +34,8 @@ export interface FakeTrendyol {
   wrapOne: boolean;
   /** Satıcının restoranları ve platformdaki çalışma durumları (`OPEN` / `CLOSED`) */
   stores: { id: number | string; name: string; workingStatus: string }[];
+  /** Aynı anda açık paket listesi isteğinin gördüğü en büyük sayı (`delayFor.packages` ile: istekler birlikte mi gidiyor) */
+  peakLists: number;
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -57,7 +59,9 @@ export async function startFakeTrendyol(opts: { apiKey: string; apiSecret: strin
     lastHeaders: {},
     wrapOne: false,
     stores: [{ id: 4411, name: 'Sahte Restoran', workingStatus: 'OPEN' }],
+    peakLists: 0,
   };
+  let openLists = 0;
   const base = `/integrator/order/meal/suppliers/${opts.supplierId}/packages`;
   const storeBase = `/integrator/store/meal/suppliers/${opts.supplierId}/stores`;
   const server: Server = createServer(async (req, res) => {
@@ -103,6 +107,11 @@ export async function startFakeTrendyol(opts: { apiKey: string; apiSecret: strin
       const start = Number(url.searchParams.get('packageModificationStartDate') ?? 0);
       const end = Number(url.searchParams.get('packageModificationEndDate') ?? Number.MAX_SAFE_INTEGER);
       site.calls.push(`GET packages ${status}`);
+      openLists++;
+      site.peakLists = Math.max(site.peakLists, openLists);
+      const wait = site.delayFor.packages;
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      openLists--;
       const forced = site.statusFor.packages?.shift();
       if (forced && forced !== 200) return send(forced, { message: `forced ${forced}` });
       const content = site.packages.filter((p) => (!wanted || wanted.includes(p.packageStatus ?? 'Created')) && Number(p.packageModificationDate ?? 0) >= start && Number(p.packageModificationDate ?? 0) <= end);

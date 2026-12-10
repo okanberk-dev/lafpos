@@ -501,6 +501,12 @@ export async function packageItemIds(c: TrendyolConfig, packageId: string): Prom
 /** Yoklama penceresi: son başarılı yoklamadan 10 dk önceye kadar (kaçan değişiklik yakalanır); ilk kez 2 saat */
 export const POLL_OVERLAP_MS = 10 * 60_000;
 export const FIRST_POLL_WINDOW_MS = 2 * 3600_000;
+/**
+ * Yoklama aralığı: kasa Trendyol Go'ya doğrudan sorar (aktarıcı ve bulut maliyeti yok), yeni sipariş kasaya en geç
+ * ~10 saniyede düşsün. Tur başına iki istek (yeni ve iptal listesi, aynı uç): 10 saniyede 2, platformun sınırı uç
+ * başına 10 saniyede 50
+ */
+export const TRENDYOL_POLL_MS = 10_000;
 
 /** Bağdaştırıcı (server/delivery/adapter.ts arayüzü); yapılandırma dışarıdan gelir (env, test) */
 export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
@@ -508,10 +514,15 @@ export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
     platform: 'trendyol',
     label: PLATFORM_LABEL.trendyol,
     configured: () => trendyolConfigured(c),
+    pollEveryMs: TRENDYOL_POLL_MS,
     async poll(sinceMs, now) {
       const start = Math.max(0, sinceMs - POLL_OVERLAP_MS);
-      const created = await fetchPackages(c, TRENDYOL_STATUS.created, start, now);
-      const cancelled = await fetchPackages(c, TRENDYOL_STATUS.cancelled, start, now);
+      // İki liste aynı anda çekilir (tur iki istek süresi değil bir istek süresi sürer). Biri düşerse yoklama o hatayla
+      // düşer, ama ötekinin yanıtı beklenir: arkada süren istek kalmaz
+      const [yeni, iptal] = await Promise.allSettled([fetchPackages(c, TRENDYOL_STATUS.created, start, now), fetchPackages(c, TRENDYOL_STATUS.cancelled, start, now)]);
+      if (yeni.status === 'rejected') throw yeni.reason;
+      if (iptal.status === 'rejected') throw iptal.reason;
+      const [created, cancelled] = [yeni.value, iptal.value];
       // Bozuk paket ötekileri durdurmaz: atlanır, kimliğiyle bildirilir
       const orders: PlatformOrderPayload[] = [];
       const invalid: { externalId: string; error: string }[] = [];
