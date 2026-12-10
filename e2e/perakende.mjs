@@ -16,6 +16,8 @@
  *   patron panelinde de geçer): satış sözlüğüyle birlikte KP-15'te değişir, bulunduğu her ekran adıyla raporlanır. Denetim
  *   kaydı iletileri veridir (`veri`).
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
+ * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
+ *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi); telefon, en dar telefon ve bilgisayarda.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -39,6 +41,11 @@ const KAPALI = ['/masalar', '/mutfak', '/rezervasyon', '/cihaz', '/yonetim/masa-
  */
 const KAFE_SOZU = /(?<![\p{L}\d])(?:masa(?!üst)|adisyon|garson|mutfak|kafe|karaoke|şeker|süt(?!un))\p{L}*|(?<![\p{L}\d])bar(?:a|da|dan|ın|ı|lar)?(?![\p{L}\d])/giu;
 const SATIS_SOZU = /^adisyon/u;
+/**
+ * İngilizce seçiliyken Mağaza bilgileri bölümünde ve liste satırında kalmaması gereken Türkçe: Türkçe harf ya da bölümün
+ * Türkçe sözcükleri (shared/dil/tr.ts `magazaUrun.*`, `satisBirimi.*`)
+ */
+const TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:mağaza|barkod|stok|grup|kodu|satış|birimi|seçilmedi|liste|fiyatı|nitelik\p{L}*|ekle|sil|değer|ad|ör|adet|çift|takım|paket|kısa|yerel|siteden|panelden|paneli|üstü|indirim|yok|renk|bej)(?![\p{L}\d])/iu;
 
 const state = (path, name, act) => ({ path, name, act });
 const sinif = (entry, s) => (typeof entry === 'string' ? { path: entry, sinif: s } : { ...entry, sinif: s });
@@ -395,6 +402,55 @@ export async function runPerakende(browser) {
         } finally {
           await context.close();
         }
+      }
+    }
+    // İngilizce seçili kasa (KP-13 çevirisi): ürün listesinin ikincil satırı ve çekmecenin Mağaza bilgileri bölümü (başlık,
+    // alanlar, ipuçları, satış birimleri, nitelik satırları, düğmeler, yer tutucular, erişilebilir adlar) İngilizce, Türkçe
+    // sözcük ve harf yok; telefonda, en dar telefonda (320 px) ve bilgisayarda taşma ve 44 px kuralı da
+    for (const viewport of ['telefon', 'kucuk-telefon', 'bilgisayar']) {
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
+      await context.addInitScript(() => localStorage.setItem('asilpos.pref.dil', '"en"'));
+      try {
+        const adimlar = [
+          ['liste', '/yonetim/menu', async () => {
+            await page.getByRole('searchbox', { name: 'Search products' }).fill('6001234500012', { timeout: 5000 });
+            const satir = page.getByText('Local · PIL-WHT-5070 · White · 50x70', { exact: true }).filter({ visible: true }).first();
+            await satir.waitFor({ timeout: 5000 });
+            return [await satir.textContent()];
+          }],
+          ['urun', yollar['@urun'], async () => {
+            const d = page.getByRole('dialog').first();
+            await d.getByRole('heading', { name: 'Store details' }).waitFor({ timeout: 5000 });
+            await d.getByRole('button', { name: 'Add attribute' }).click({ timeout: 5000 });
+            await d.getByRole('button', { name: 'Remove attribute 3' }).scrollIntoViewIfNeeded({ timeout: 5000 });
+            return page.evaluate(() => {
+              const bolum = document.querySelector('section[aria-labelledby="magaza-bilgileri"]');
+              if (!bolum) return ['(bölüm yok)'];
+              const out = [];
+              const walker = document.createTreeWalker(bolum, NodeFilter.SHOW_TEXT);
+              for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? '');
+              for (const el of bolum.querySelectorAll('[aria-label], [title], [placeholder]')) out.push(el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '', el.getAttribute('placeholder') ?? '');
+              for (const o of bolum.querySelectorAll('option')) out.push(o.textContent ?? '');
+              return out.map((x) => x.trim()).filter(Boolean);
+            });
+          }],
+        ];
+        for (const [ad, yol, act] of adimlar) {
+          problems.length = 0;
+          await page.goto(server.base + yol, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          try {
+            const metinler = await act();
+            await settle(page);
+            const turkce = metinler.filter((x) => TURKCE.test(x));
+            if (turkce.length) problems.push(`İngilizcede Türkçe kaldı: ${turkce.slice(0, 6).join(' | ')}`);
+          } catch (e) {
+            problems.push(`durum kurulamadı (İngilizce ${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+          }
+          await denetle(page, problems, { viewport, role: 'patron', ad: `İngilizce › ${ad}`, sinif: 'temiz', slug: `en-${ad}` });
+        }
+      } finally {
+        await context.close();
       }
     }
     // Çağrı ekranı oturumsuz: sunucu 403 profil_kapali verir, ekran nedenini söyler
