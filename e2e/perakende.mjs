@@ -63,12 +63,33 @@ const kategori = state('/yonetim/menu', 'kategori', async (page) => {
   await page.getByText('POS’ta göster').first().waitFor({ timeout: 5000 });
 });
 
-/** Ürün çekmecesi (var olan ürün ve yeni yerel ürün) */
+/**
+ * Ürün çekmecesi (var olan ürün ve yeni yerel ürün). Mağaza bilgileri bölümü (KP-13): var olan üründe dolu (barkod, stok
+ * kodu, grup kodu, iki nitelik, satış birimi, liste fiyatı); yeni üründe bir nitelik satırı eklenir. Bölüm görünür olana
+ * dek kaydırılır: taşma ve 44 px denetimi nitelik satırlarını da görür
+ */
 const urun = state('@urun', 'urun', async (page) => {
-  await page.getByRole('dialog', { name: 'Cotton Pillow ayrıntısı' }).waitFor({ timeout: 5000 });
+  const d = page.getByRole('dialog', { name: 'Cotton Pillow ayrıntısı' });
+  await d.waitFor({ timeout: 5000 });
+  await d.getByRole('heading', { name: 'Mağaza bilgileri' }).waitFor({ timeout: 5000 });
+  const deger = d.getByRole('textbox', { name: '2. nitelik değeri' });
+  if ((await deger.inputValue({ timeout: 5000 })) !== '50x70') throw new Error('nitelik satırı dolu gelmedi');
+  if ((await d.getByRole('textbox', { name: 'Stok kodu' }).inputValue()) !== 'PIL-WHT-5070') throw new Error('stok kodu dolu gelmedi');
+  await d.getByRole('button', { name: '2. niteliği sil' }).scrollIntoViewIfNeeded({ timeout: 5000 });
 });
 const yeniUrun = state('/yonetim/menu?urun=yeni', 'yeni-urun', async (page) => {
-  await page.getByRole('dialog', { name: 'Yeni yerel ürün' }).waitFor({ timeout: 5000 });
+  const d = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
+  await d.waitFor({ timeout: 5000 });
+  await d.getByRole('button', { name: 'Nitelik ekle' }).click({ timeout: 5000 });
+  await d.getByRole('textbox', { name: '1. nitelik adı' }).fill('Colour', { timeout: 5000 });
+  await d.getByRole('button', { name: '1. niteliği sil' }).scrollIntoViewIfNeeded({ timeout: 5000 });
+});
+/** Ürün listesinde barkodla arama: satırın ikincil satırında stok kodu ve nitelik özeti (KP-13) */
+const urunArama = state('/yonetim/menu', 'urun-arama', async (page) => {
+  await page.getByRole('searchbox', { name: 'Ürün ara' }).fill('6001234500012', { timeout: 5000 });
+  // Telefonda tablo gizli, kart görünür: görünen kopya beklenir
+  await page.getByText('PIL-WHT-5070 · White · 50x70', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 5000 });
+  if (await page.getByText('Duvet Cover Set King').filter({ visible: true }).count()) throw new Error('barkod araması öbür ürünleri süzmedi');
 });
 
 /** Raporlar'ın sekmeleri (ilk görünüm Ciro; sekmeye dokunulur) */
@@ -99,6 +120,7 @@ const ROUTES = {
     sinif('/yonetim/genel', 'temiz'),
     sinif('/yonetim/menu', 'temiz'),
     sinif(kategori, 'temiz'),
+    sinif(urunArama, 'temiz'),
     sinif(urun, 'temiz'),
     sinif(yeniUrun, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
@@ -269,7 +291,20 @@ export async function runPerakende(browser) {
     await a.login('mudur');
     // Mağazanın küçük kataloğu ve bir açık satış
     const kat = await a.call('patron', 'POST', '/admin/categories', { name: 'Bedding', color: '#3f6b8a' });
-    const yastik = await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Cotton Pillow', price: 189_000, kdvRate: 16, favorite: true });
+    // Yastığın mağaza bilgileri dolu (KP-13): çekmecenin bölümü ve listenin ikincil satırı onlarla gezilir
+    const yastik = await a.call('patron', 'POST', '/admin/products', {
+      categoryId: kat.id,
+      name: 'Cotton Pillow',
+      price: 189_000,
+      kdvRate: 16,
+      favorite: true,
+      barcode: '6001234500012',
+      sku: 'PIL-WHT-5070',
+      groupCode: 'PIL-COTTON',
+      attributes: [{ name: 'Colour', value: 'White' }, { name: 'Size', value: '50x70' }],
+      saleUnit: 'adet',
+      listPrice: 229_000,
+    });
     const nevresim = await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Duvet Cover Set King', price: 1_249_000, kdvRate: 16 });
     await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Gift Wrap', price: 10_000, kdvRate: 0 });
     await a.call('kasa', 'POST', '/cash/day/open', { openingCash: 500_000 });

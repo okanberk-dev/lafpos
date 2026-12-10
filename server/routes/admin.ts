@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, like, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
 import { setSetupHidden, setupSteps } from '../services/kurulum';
 import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
 import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '../sync/surum-donusu';
@@ -19,7 +19,8 @@ import { mobilParaAcik } from '@shared/profil';
 import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
-import { gizliYetkileriKoru, kasadaAcik, odemeCinsiKapisi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
+import { gizliYetkileriKoru, kasadaAcik, kasadaEkAcik, odemeCinsiKapisi, profilEkKapaliHatasi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
+import { barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, satisBirimiMi, type UrunNiteligi, URUN_KODU_EN_COK, urunKoduYaz } from '@shared/urun-alanlari';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -119,13 +120,22 @@ const categoryShape = z.object({
  * yazılmış değer) yazılmaz, yerinde kalır; boşaltmak serbesttir. Yeni kayıtta kayıtlı değer `null`. Kapı açıksa dokunmaz
  */
 function kapaliAlan<T extends object>(input: T, key: keyof T & string, kayitli: unknown, kapi: ProfilKapiAnahtari): void {
+  kapaliAlanKurali(input, key, kayitli, () => kasadaAcik(kapi), () => profilKapaliHatasi(kapi));
+}
+
+/**
+ * `kapaliAlan`'ın kuralı, açıklık ve hata dışarıdan: kapılar (kafeye özel alan mağazada) ve ekler (mağazaya özel alan kafede,
+ * KP-13) aynı kuralla. Kayıtlı değerle eşitlik nesnede (nitelik listesi) JSON metniyle
+ */
+function kapaliAlanKurali<T extends object>(input: T, key: keyof T & string, kayitli: unknown, acik: () => boolean, hata: () => HttpError): void {
   const v = (input as Record<string, unknown>)[key];
-  if (v === undefined || kasadaAcik(kapi)) return;
-  if (v === (kayitli ?? null)) {
+  if (v === undefined || acik()) return;
+  const k = kayitli ?? null;
+  if (v === k || (typeof v === 'object' && v !== null && JSON.stringify(v) === JSON.stringify(k))) {
     delete (input as Record<string, unknown>)[key];
     return;
   }
-  if (v !== null) throw profilKapaliHatasi(kapi);
+  if (v !== null) throw hata();
 }
 
 adminRoutes.post('/categories', async (c) => {
@@ -186,6 +196,133 @@ const productPos = z.object({
 });
 
 type ProductRow = typeof schema.products.$inferSelect;
+
+// ─── Mağaza ürün alanları (KP-13) ───────────────────────────────────────────
+
+/**
+ * Stok kodu ve grup kodu: saklanan hali `urunKoduYaz` (boşluk atılır, iç boşluklar teke iner, harfler büyür: 'nv-bej-200' ile
+ * 'NV-BEJ-200' aynı kod), boş metin alanı boşaltır; sınır çevrilmiş metinde
+ */
+const urunKodu = z
+  .string()
+  .nullish()
+  .transform((v) => (v == null ? v : urunKoduYaz(v)))
+  .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı` });
+const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK_ADI_EN_COK), value: z.string().trim().min(1).max(NITELIK_DEGERI_EN_COK) });
+/**
+ * Ürünün mağaza alanları (sınırlar shared/urun-alanlari.ts): stok kodu, grup kodu, nitelikler (en çok 8 çift, ad tekil),
+ * satış birimi (kararlı kod listesi) ve liste fiyatı (alt birim). Boş nitelik listesi alanı boşaltır. Yalnız mağaza kasasında
+ * yazılır (`magazaAlanKapisi`)
+ */
+const productMagaza = z.object({
+  sku: urunKodu,
+  groupCode: urunKodu,
+  attributes: z
+    .array(nitelikShape)
+    .max(NITELIK_EN_COK)
+    .superRefine((l, ctx) => {
+      const adlar = l.map((n) => nitelikAnahtari(n.name));
+      if (new Set(adlar).size !== adlar.length) ctx.addIssue({ code: 'custom', message: 'Aynı nitelik adı iki kez yazılamaz' });
+    })
+    .nullish()
+    .transform((v) => (v && !v.length ? null : v)),
+  // Kod listesi `satisBirimiKurali`'nda: kayıtlı kodun aynısı (yeni sürümün birimi) bu sürümde de geçer
+  saleUnit: z.string().max(20).nullish(),
+  listPrice: kurus.nullish(),
+});
+type MagazaGirdisi = { sku?: string | null; groupCode?: string | null; attributes?: UrunNiteligi[] | null; saleUnit?: string | null; listPrice?: number | null };
+const MAGAZA_ALANLARI = ['sku', 'groupCode', 'attributes', 'saleUnit', 'listPrice'] as const;
+
+/**
+ * Mağaza alanlarının kapısı: mağaza kasasında (profil `isTuru: perakende`) serbest; kafe kasasında yazılamaz ama kayıtlı
+ * değerin aynısı geçer (bütün formu yeniden gönderen kayıt; profil mağazadan kafeye dönmüş kasa) ve boşaltmak serbest:
+ * KP-12'nin `kapaliAlan` kuralı, ters yönde (403 `profil_kapali`, `ek: magazaUrun`)
+ */
+function magazaAlanKapisi(m: MagazaGirdisi, p: ProductRow | null): void {
+  const kayitli = { sku: p?.sku ?? null, groupCode: p?.groupCode ?? null, attributes: niteliklerOku(p?.attributes), saleUnit: p?.saleUnit ?? null, listPrice: p?.listPrice ?? null };
+  for (const k of MAGAZA_ALANLARI) kapaliAlanKurali(m, k, kayitli[k], () => kasadaEkAcik('magazaUrun'), () => profilEkKapaliHatasi('magazaUrun'));
+}
+
+/**
+ * Satış birimi bu sürümün kod listesinden (`SATIS_BIRIMLERI`). Kayıtlı kodun aynısı geçer ve yazılmaz (KP-12 `kapaliAlan`
+ * düzeni): sonraki bir sürümün birimiyle kaydedilmiş ürün, bilinçli dönüşle (§4g) inilen bu derlemede de öbür alanlarıyla
+ * kaydedilebilir. Başka bilinmeyen kod 422 `validation`
+ */
+function satisBirimiKurali(m: MagazaGirdisi, p: ProductRow | null): void {
+  const v = m.saleUnit;
+  if (v == null || satisBirimiMi(v)) return;
+  if (p && v === p.saleUnit) {
+    delete m.saleUnit;
+    return;
+  }
+  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation');
+}
+
+/** Mağaza alanlarının ürün tablosuna yazılan hali: gönderilmeyen alan yok, nitelikler JSON metni */
+function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA_ALANLARI)[number]>> {
+  const out: Partial<Pick<ProductRow, (typeof MAGAZA_ALANLARI)[number]>> = {};
+  if (m.sku !== undefined) out.sku = m.sku;
+  if (m.groupCode !== undefined) out.groupCode = m.groupCode;
+  if (m.attributes !== undefined) out.attributes = niteliklerMetni(m.attributes);
+  if (m.saleUnit !== undefined) out.saleUnit = m.saleUnit;
+  if (m.listPrice !== undefined) out.listPrice = m.listPrice;
+  return out;
+}
+
+/**
+ * Mağaza kasasında barkod ve stok kodu ürünler arasında tekildir (KP-14'ün okutması tek ürün bulsun). Veritabanında tekil
+ * dizin YOK (canlı kafede yinelenen barkod olabilir, göç düşmesin): yazma anında denetlenir, yalnız değişen değer için (eski
+ * bir yinelenme ilgisiz kaydı engellemez), ürünün kendisi hariç. Kasada gizli ve şubenin menüsünden kaldırılmış ürün de
+ * sayılır (geri gelebilir, okutma onu bulur); silinmiş ürün sayılmaz. Karşılaştırma saklanan haliyle ve dizinle: stok kodu
+ * `urunKoduYaz`, barkod `barkodYaz` ile çevrildiği için ikisi de büyük / küçük harf ve boşluk farkı gözetmez ('nv-bej-200'
+ * 'NV-BEJ-200'ye takılır). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
+ * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de
+ */
+function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: string | null }, selfId: string | null): void {
+  if (!kasadaEkAcik('magazaUrun', t)) return;
+  const P = schema.products;
+  const kurallar = [
+    ['barcode', P.barcode, 'Barkod', 'barcode_taken'],
+    ['sku', P.sku, 'Stok kodu', 'sku_taken'],
+  ] as const;
+  for (const [alan, kolon, ad, kod] of kurallar) {
+    const v = alanlar[alan];
+    if (!v) continue;
+    const o = t
+      .select({ id: P.id, name: P.name, hidden: P.hidden, extRemovedAt: P.extRemovedAt })
+      .from(P)
+      .where(selfId ? and(eq(kolon, v), ne(P.id, selfId)) : eq(kolon, v))
+      .get();
+    if (!o) continue;
+    const durum = o.extRemovedAt != null ? ' (şubenin menüsünden kaldırılmış)' : o.hidden ? ' (kasada gizli)' : '';
+    throw new HttpError(409, `${ad} ${v} ${o.name} ürününde kullanılıyor${durum}; aynı ${ad.toLocaleLowerCase('tr-TR')} iki üründe olamaz`, kod, { productId: o.id });
+  }
+}
+
+/**
+ * Liste fiyatı (üstü çizili eski fiyat): kesri olmayan para biriminde tam ana birim (KES'te tam şilin; `tamBirim`) ve
+ * mağaza kasasında satış fiyatından küçük olamaz (eşitse ya da boşsa indirim yok). Kural YALNIZ liste fiyatının kendisi
+ * değişirken (yeni üründe dolu gelince, düzenlemede kayıtlı değerden farklı gelince) uygulanır; aynı istekte fiyat da
+ * değişiyorsa yeni fiyatla, değişmiyorsa kayıtlı fiyatla karşılaştırılır. Satış fiyatını yükselten yazım (bu uç, AsilPOS
+ * Uzaktan'ın fiyat komutu, panel ve site eşitlemesi) liste fiyatına bakmaz: satış fiyatı liste fiyatına ulaşınca ya da onu
+ * aşınca indirim gösterilmez (`listeFiyatiIndirimli`), kayıt engellenmez. Bu yüzden kural bir veri değişmezi değil, girilen
+ * liste fiyatının yazma anındaki denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir.
+ * 422 `list_price_below_price`
+ */
+function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: ProductRow | null): void {
+  tamBirim('Liste fiyatı', m.listPrice);
+  if (m.listPrice == null || m.listPrice === (p?.listPrice ?? null) || !kasadaEkAcik('magazaUrun')) return;
+  const liste = m.listPrice;
+  const satis = price ?? p?.price ?? 0;
+  if (liste < satis) {
+    throw new HttpError(422, `Liste fiyatı (${tl(liste)}) satış fiyatından (${tl(satis)}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)`, 'list_price_below_price');
+  }
+}
+
+/** Mağaza kasasında barkodun saklanan hali `barkodYaz` (boşluklar atılır, harfler büyür); boş metin barkodu boşaltır (kafede barkod bugünkü gibi) */
+function magazaBarkodu<T extends { barcode?: string | null }>(input: T): void {
+  if (typeof input.barcode === 'string' && kasadaEkAcik('magazaUrun')) input.barcode = barkodYaz(input.barcode);
+}
 
 /**
  * lafmaliyet adı başka bir ürünün ya da boyun adıyla çakışmasın: lafmaliyet bir günde bir ada bir satır ister ve adı
@@ -277,20 +414,28 @@ adminRoutes.post('/products', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
-  const { groupIds, ...input } = await body(c, productLocal.merge(productPos).extend({ groupIds: groupIdsShape.optional() }));
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
   if (groupIds?.length) profilKapisi('secenek');
   kapaliAlan(input, 'portionsLeft', null, 'porsiyon');
   kapaliAlan(input, 'stationId', null, 'mutfak');
+  // Mağaza alanları (KP-13) yalnız mağaza kasasında; orada barkod ve stok kodu tekil, liste fiyatı satış fiyatından küçük değil
+  const magaza: MagazaGirdisi = { sku, groupCode, attributes, saleUnit, listPrice };
+  magazaAlanKapisi(magaza, null);
+  satisBirimiKurali(magaza, null);
+  magazaBarkodu(input);
+  listeFiyatiKurali(magaza, input.price, null);
+  magazaTekilligi(db, { barcode: input.barcode, sku: magaza.sku }, null);
   if (!db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()) throw notFound('Kategori');
   assertPosNameFree({ id: null, name: input.name, posName: input.posName ?? null, priceL: input.priceL ?? null, siteMenuId: null });
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   const id = ulid();
   const fx = new Effects();
   tx((t) => {
+    magazaTekilligi(t, { barcode: input.barcode, sku: magaza.sku }, null);
     t.insert(schema.products)
-      .values({ id, ...input, priceL: input.priceL ?? null, isService: input.isService ?? false, active: true })
+      .values({ id, ...input, ...magazaYazimi(magaza), priceL: input.priceL ?? null, isService: input.isService ?? false, active: true })
       .run();
     fx.audit(t, { userId: user.id, action: 'menu.product', entity: 'product', entityId: id, message: `${user.name} yerel ürün ekledi: ${input.name}` });
     if (groupIds && groupNames) writeProductGroups(t, fx, user, { id, name: input.name }, groupIds, groupNames);
@@ -305,11 +450,23 @@ adminRoutes.patch('/products/:id', async (c) => {
   const p = db.select().from(schema.products).where(eq(schema.products.id, c.req.param('id'))).get();
   if (!p) throw notFound('Ürün');
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
-  const { groupIds, ...input } = await body(c, patchOf(productLocal).merge(patchOf(productPos)).extend({ groupIds: groupIdsShape.optional() }));
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(
+    c,
+    patchOf(productLocal).merge(patchOf(productPos)).merge(patchOf(productMagaza)).extend({ groupIds: groupIdsShape.optional() }),
+  );
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   if (groupIds?.length) profilKapisi('secenek');
   kapaliAlan(input, 'portionsLeft', p.portionsLeft, 'porsiyon');
   kapaliAlan(input, 'stationId', p.stationId, 'mutfak');
+  // Mağaza alanları (KP-13): ürünün kaynağı ne olursa olsun kasa alanı (panel ve site eşitlemesi dokunmaz)
+  const magaza: MagazaGirdisi = { sku, groupCode, attributes, saleUnit, listPrice };
+  magazaAlanKapisi(magaza, p);
+  satisBirimiKurali(magaza, p);
+  magazaBarkodu(input);
+  listeFiyatiKurali(magaza, input.price, p);
+  // Tekillik yalnız değişen değer için: kayıtlı değeri yeniden gönderen form eski bir yinelenmeye takılmaz
+  const tekil = { barcode: input.barcode !== undefined && input.barcode !== p.barcode ? input.barcode : undefined, sku: magaza.sku !== undefined && magaza.sku !== p.sku ? magaza.sku : undefined };
+  magazaTekilligi(db, tekil, p.id);
   const groupNames = groupIds ? knownIds(schema.optionGroups, groupIds, 'seçenek grubu') : null;
   // Bilinmeyen istasyon yazılmaz (uzaktan `urun.duzenle` istasyonu da bu uçtan): genel yabancı anahtar iletisi yerine adıyla
   if (input.stationId && !db.select({ id: schema.stations.id }).from(schema.stations).where(eq(schema.stations.id, input.stationId)).get()) {
@@ -352,7 +509,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   const next = { ...p, name: input.name ?? p.name, priceL: input.priceL !== undefined ? input.priceL : p.priceL, posName: input.posName !== undefined ? input.posName : p.posName };
   const namesOf = (x: typeof next) => posNamesOf(x, suffix).map((n) => `${n.size}:${posNameKey(n.name)}`).join('|');
   if (namesOf(next) !== namesOf(p)) assertPosNameFree(next);
-  const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+  const patch = { ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)), ...magazaYazimi(magaza) };
   // Porsiyon doldurulunca (sayaç 0'dan yukarı) ürün satışa açılır. Kapalı ve siteye bağlıysa önce sitede (yalnız
   // yerelde açılan ürünü sitenin sonraki senkronu yeniden kapatırdı); site kabul etmezse 502 ve hiçbir alan kaydedilmez.
   // Sayaç bitmemişken yapılan kayıt (istasyon, renk, aynı sayaç) Satışta bilgisine dokunmaz: sitenin ya da kasiyerin
@@ -363,9 +520,10 @@ adminRoutes.patch('/products/:id', async (c) => {
   const save = (site: SiteWrite | null) => {
     const fx = new Effects();
     tx((t) => {
+      magazaTekilligi(t, tekil, p.id);
       t.update(schema.products).set({ ...patch, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
-      auditProductEdit(t, fx, user, p, input, keptPosName);
+      auditProductEdit(t, fx, user, p, { ...input, listPrice: magaza.listPrice }, keptPosName);
       if (site) {
         // İnternet yokken ürün kasada açılır, sitenin yazımı giden kutusunda bekler (aynı ürünün bekleyeninin yerini alır)
         if (site === 'kuyrukta') enqueueSiteAvailability(t, p, true, user.name);
@@ -399,10 +557,13 @@ function auditProductEdit(
   fx: Effects,
   user: AuthUser,
   p: ProductRow,
-  input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number; stationId?: string | null },
+  input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number; stationId?: string | null; listPrice?: number | null },
   keptPosName: string | null,
 ) {
   const nextL = input.priceL !== undefined ? (input.priceL ?? null) : p.priceL;
+  // Liste fiyatı (mağaza, KP-13) fiyat değişikliği gibi: eski → yeni, `menu.price`
+  const nextList = input.listPrice !== undefined ? (input.listPrice ?? null) : p.listPrice;
+  const listChanged = nextList !== p.listPrice;
   const price = input.price !== undefined && input.price !== p.price ? input.price : null;
   const sizeL = nextL !== p.priceL;
   const kdv = input.kdvRate !== undefined && input.kdvRate !== p.kdvRate ? input.kdvRate : null;
@@ -411,12 +572,13 @@ function auditProductEdit(
   // Sipariş fişinin yeri (0.42.0): yalnız değişince; uzaktan "Fişin yerini eşitle" de bu uçtan, kayıtta eski → yeni
   const station = input.stationId !== undefined && (input.stationId ?? null) !== p.stationId;
   const nextStation = station ? (input.stationId ?? null) : p.stationId;
-  if (price === null && !sizeL && kdv === null && name === null && categoryId === null && !station) return;
+  if (price === null && !sizeL && kdv === null && name === null && categoryId === null && !station && !listChanged) return;
   const sized = p.priceL != null || nextL != null;
   const money = (k: number | null) => (k == null ? 'yok' : tl(k));
   const catName = (id: string) => t.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, id)).get()?.name ?? 'bilinmeyen kategori';
   const stationName = (id: string | null) => (id == null ? 'kategorinin yeri' : `“${t.select({ name: schema.stations.name }).from(schema.stations).where(eq(schema.stations.id, id)).get()?.name ?? 'bilinmeyen istasyon'}”`);
   const prices = [price !== null && `${sized ? 'M ' : ''}${tl(p.price)} → ${tl(price)}`, sizeL && `L ${money(p.priceL)} → ${money(nextL)}`].filter((x): x is string => !!x);
+  if (listChanged) prices.push(`liste fiyatı ${money(p.listPrice)} → ${money(nextList)}`);
   const others = [
     kdv !== null && `KDV %${p.kdvRate} → %${kdv}`,
     name !== null && `ad “${p.name}” → “${name}”`,
@@ -424,7 +586,7 @@ function auditProductEdit(
     keptPosName !== null && `panel satış adı korundu: ${keptPosName}`,
     station && `sipariş fişinin yeri ${stationName(p.stationId)} → ${stationName(nextStation)}`,
   ].filter((x): x is string => !!x);
-  const verb = prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
+  const verb = price === null && !sizeL && listChanged ? 'liste fiyatını değiştirdi' : prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
   const from: Record<string, unknown> = {};
   const to: Record<string, unknown> = {};
   if (price !== null) [from.price, to.price] = [p.price, price];
@@ -434,6 +596,7 @@ function auditProductEdit(
   if (categoryId !== null) [from.categoryId, to.categoryId] = [p.categoryId, categoryId];
   if (keptPosName !== null) [from.posName, to.posName] = [p.posName, keptPosName];
   if (station) [from.stationId, to.stationId] = [p.stationId, nextStation];
+  if (listChanged) [from.listPrice, to.listPrice] = [p.listPrice, nextList];
   fx.audit(t, {
     userId: user.id,
     action: prices.length || kdv !== null ? 'menu.price' : 'menu.product',
