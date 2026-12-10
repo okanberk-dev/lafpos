@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { anaBetik, eskiSayfaKarari, yeniAnaBetik } from '@shared/ana-betik';
 import { type Harness, startApp } from './harness';
@@ -19,6 +20,8 @@ import { type Harness, startApp } from './harness';
  * ekranı güncellemeden sonra")
  */
 const INDEX = '<!doctype html><html><head><script type="module" crossorigin src="/assets/index-Ab12Cd34.js"></script></head><body><div id="root"></div></body></html>';
+/** Sıkıştırmaya değecek boyda derleme dosyası (eşik 1 KB) */
+const BUYUK = `export const menu = ${JSON.stringify(Array.from({ length: 400 }, (_, i) => ({ id: i, ad: `Ürün ${i}` })))};`;
 let h: Harness;
 let dir: string;
 let app: { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
@@ -32,6 +35,7 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'icons'));
   writeFileSync(join(dir, 'index.html'), INDEX);
   writeFileSync(join(dir, 'assets', 'index-Ab12Cd34.js'), 'console.log(1)');
+  writeFileSync(join(dir, 'assets', 'buyuk-Ab12Cd34.js'), BUYUK);
   writeFileSync(join(dir, 'sw.js'), '// sw');
   writeFileSync(join(dir, 'manifest.webmanifest'), '{}');
   writeFileSync(join(dir, 'icons', 'icon-192.png'), 'png');
@@ -76,6 +80,17 @@ describe('arayüz dosyalarının önbelleği', () => {
     expect(yok.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('Uzaktan (Vercel) da derleme dosyalarını kalıcı önbellekle verir: telefon her açılışta her parçayı yeniden sormaz', () => {
+    // 10 Aralık 2026 ölçümü: lafpos.laffogato.net /assets/ dosyalarını `max-age=0, must-revalidate` ile veriyordu
+    const vercel = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+    for (const kaynak of ['/assets/(.*)', '/demo/assets/(.*)']) {
+      const kural = vercel.headers.find((x) => x.source === kaynak);
+      expect(kural?.headers, kaynak).toEqual([{ key: 'cache-control', value: arayuzOnbellegi('/assets/index-Ab12Cd34.js') }]);
+    }
+    // Sayfa ve özetsiz dosyalar kalıcı kurala girmez
+    expect(vercel.headers.some((x) => /^\/\(|^\/demo\/\(|index\.html|sw\.js/.test(x.source) && x.headers.some((h) => /immutable/.test(h.value)))).toBe(false);
+  });
+
   it('adı özet taşımayan dosyalar (servis çalışanı, manifest, simge) de her açılışta sorulur; API önbelleğe girmez', async () => {
     for (const path of ['/sw.js', '/manifest.webmanifest', '/icons/icon-192.png']) {
       const res = await app.request(path);
@@ -91,6 +106,50 @@ describe('arayüz dosyalarının önbelleği', () => {
     expect(anaBetik('<script type="module" src="/@vite/client"></script><script type="module" src="/src/main.tsx"></script>')).toBe('/@vite/client');
     // Satır içi modül (React önsözü) betik sayılmaz
     expect(anaBetik('<script type="module">import x from "/y"</script>')).toBeNull();
+  });
+});
+
+describe('yerel ağdaki cihaza sıkıştırma (10 Aralık 2026, kasa hız ölçümü)', () => {
+  // Tablet ve telefon kasaya Wi-Fi'den bağlanır: güncellemeden sonraki ilk açılışta ~1,5 MB sıkıştırılmadan iniyordu.
+  // Kasa penceresi (bu bilgisayar) ve tarayıcı demosu (soket yok) sıkıştırılmaz: kasanın işlemcisi harcanmaz
+  const ag = (adres?: string) => (adres ? { incoming: { socket: { remoteAddress: adres } } } : undefined);
+  const iste = (path: string, adres?: string) => app.request(path, { headers: { 'accept-encoding': 'gzip, deflate, br' } }, ag(adres) as never);
+
+  it('ağdaki cihaz: derleme dosyası gzip ile, önbellek kuralı aynı, içerik aynı', async () => {
+    const res = await iste('/assets/buyuk-Ab12Cd34.js', '192.168.1.24');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-encoding')).toBe('gzip');
+    expect(res.headers.get('vary')).toMatch(/accept-encoding/i);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    const govde = Buffer.from(await res.arrayBuffer());
+    expect(govde.length).toBeLessThan(BUYUK.length / 3);
+    expect(gunzipSync(govde).toString()).toBe(BUYUK);
+  });
+
+  it('ağdaki cihaz: API yanıtı da sıkıştırılır, önbelleğe girmez', async () => {
+    const res = await iste('/api/health', '::ffff:192.168.1.24');
+    expect(res.headers.get('content-encoding')).toBe('gzip');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer())).toString()).ok).toBe(true);
+  });
+
+  it('kasa penceresi (bu bilgisayar), tarayıcı demosu ve gzip istemeyen istemci sıkıştırılmaz', async () => {
+    for (const adres of ['127.0.0.1', '::1', '::ffff:127.0.0.1', undefined]) {
+      const res = await iste('/assets/buyuk-Ab12Cd34.js', adres);
+      expect(res.headers.get('content-encoding'), String(adres)).toBeNull();
+      expect(await res.text(), String(adres)).toBe(BUYUK);
+    }
+    const duz = await app.request('/assets/buyuk-Ab12Cd34.js', {}, ag('192.168.1.24') as never);
+    expect(duz.headers.get('content-encoding')).toBeNull();
+  });
+
+  it('canlı olay akışı (/api/events) hiç sıkıştırılmaz: olaylar bekletilmeden gider', async () => {
+    const { sikistirilir } = await import('../server/app');
+    expect(sikistirilir('/api/events', '192.168.1.24')).toBe(false);
+    expect(sikistirilir('/api/bootstrap', '192.168.1.24')).toBe(true);
+    expect(sikistirilir('/assets/index-Ab12Cd34.js', '10.0.0.5')).toBe(true);
+    expect(sikistirilir('/api/bootstrap', '127.0.0.1')).toBe(false);
+    expect(sikistirilir('/api/bootstrap', undefined)).toBe(false);
   });
 });
 
