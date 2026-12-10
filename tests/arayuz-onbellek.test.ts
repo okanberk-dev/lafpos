@@ -80,15 +80,14 @@ describe('arayüz dosyalarının önbelleği', () => {
     expect(yok.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('Uzaktan (Vercel) da derleme dosyalarını kalıcı önbellekle verir: telefon her açılışta her parçayı yeniden sormaz', () => {
-    // 10 Aralık 2026 ölçümü: Uzaktan'ın canlı adresi /assets/ dosyalarını `max-age=0, must-revalidate` ile veriyordu
+  it('Uzaktan (Vercel) derleme dosyalarına kalıcı önbellek kuralı yazmaz: Vercel yol kuralını bulunamayan dosyanın yanıtına da koyar', () => {
+    // 10 Aralık 2026 ölçümü: canlı adreste `/guncelleme/(.*)\.zip` kuralı, olmayan bir .zip adresinin 404 yanıtına da bir
+    // yıllık başlığı koyuyor. Aynı kural /assets/ için yazılırsa güncellemeden sonra eski sayfanın istediği parçanın 404'ü
+    // tarayıcıda bir yıl saklanır; o derlemeye geri dönülürse ekran o cihazda açılmaz. Yerel sunucunun kuralı da bu:
+    // 404 önbelleğe girmez. Uzaktan'da kalıcı önbellek ancak bulunamayan dosyayı dışarıda bırakan bir yolla gelir
     const vercel = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
-    for (const kaynak of ['/assets/(.*)', '/demo/assets/(.*)']) {
-      const kural = vercel.headers.find((x) => x.source === kaynak);
-      expect(kural?.headers, kaynak).toEqual([{ key: 'cache-control', value: arayuzOnbellegi('/assets/index-Ab12Cd34.js') }]);
-    }
-    // Sayfa ve özetsiz dosyalar kalıcı kurala girmez
-    expect(vercel.headers.some((x) => /^\/\(|^\/demo\/\(|index\.html|sw\.js/.test(x.source) && x.headers.some((h) => /immutable/.test(h.value)))).toBe(false);
+    const saklayan = vercel.headers.filter((x) => /assets/.test(x.source) && x.headers.some((h) => h.key.toLowerCase() === 'cache-control' && /immutable|max-age=[1-9]/.test(h.value)));
+    expect(saklayan.map((x) => x.source)).toEqual([]);
   });
 
   it('adı özet taşımayan dosyalar (servis çalışanı, manifest, simge) de her açılışta sorulur; API önbelleğe girmez', async () => {
