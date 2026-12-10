@@ -11,9 +11,10 @@ import { getSettings, getSyncState, setSyncState, trainingMode } from '../lib/se
 import { requireCurrentDay } from '../services/orders';
 import { salesAllowed } from '@shared/lisans';
 import { licenseNow } from '../sync/merkez';
-import { type PlatformAdapter, PlatformHttpError, type PlatformNotify, type PollResult } from './adapter';
+import { type PlatformAdapter, PlatformHttpError, type PlatformNotify, type PollResult, transientError } from './adapter';
 import { deciding, manualDecision } from './locks';
 import { adapterFor } from './registry';
+import { canOpenStore, storeOpenStatus, storeOpenTick } from './store-open';
 import {
   acceptPlatformOrder,
   autoAcceptor,
@@ -41,6 +42,10 @@ export interface LiveState {
   lastOkAt?: number;
   lastError?: string | null;
   failures?: number;
+  /** Süren kesintinin ilk hatasının anı ("düzeldi" bildirimi süreyi yazar) */
+  failingSince?: number;
+  /** Bu kesinti için patrona uyarı gitti mi: gittiyse düzelince bir kez "düzeldi" bildirimi gider */
+  warned?: boolean;
   /** Art arda "yeni sipariş alınamıyor" turları (`PollResult.blocked`; bekleme süresini uzatmaz) */
   blockedRounds?: number;
 }
@@ -61,9 +66,22 @@ function writeState(p: PlatformId, s: LiveState) {
   if (before !== (s.lastError ?? null)) emit('platform.live');
 }
 
-/** Yoklama aralığı ve art arda hatada bekleme (en çok 5 dk) */
+/** Olağan tur ve yoklama aralığı */
 export const POLL_INTERVAL_MS = 20_000;
-const backoff = (failures: number) => Math.min(5 * 60_000, POLL_INTERVAL_MS * 2 ** Math.min(failures, 4));
+/**
+ * Platformun yoklama aralığı: bağdaştırıcı daha sık isterse (`pollEveryMs`; Trendyol Go 10 sn, kasa platforma doğrudan
+ * sorar) o, yoksa olağan tur. Sık yoklanan platform olağan turların ortasındaki ara turda da sorulur (`fastPollTick`)
+ */
+export const pollEvery = (p: PlatformId) => Math.min(POLL_INTERVAL_MS, adapterFor(p)?.pollEveryMs ?? POLL_INTERVAL_MS);
+/**
+ * Geçici hata (yanıt gelmedi, platform ayakta değil, istek sınırı) patrona bu denemede bildirilir: ilk iki deneme
+ * sessizdir ve beklemeyi uzatmaz. Kasa bilgisayarı açılırken internet birkaç saniye gecikir, Wi-Fi bir an kopar; tek
+ * başarısız istek "siparişler birikiyor" demek değildir (10 Aralık 2026: açılıştaki tek deneme patrona uyarı gitti ve
+ * geri alınmadı). Sürerse üçüncü denemede (≈40 sn) uyarı, on beşincide alarm; uyarısı gitmiş kesinti bitince "düzeldi"
+ */
+export const POLL_WARN_AFTER = 3;
+/** Art arda hatada bekleme: uyarı eşiğine dek olağan aralık, sonra katlanır (en çok 5 dk) */
+const backoff = (failures: number) => Math.min(5 * 60_000, POLL_INTERVAL_MS * 2 ** Math.min(Math.max(failures - (POLL_WARN_AFTER - 1), 0), 4));
 
 /** Aşama bildirimi ve platform iptalinin yeniden denenmesi yalnız son 48 saatte kabul edilenlerde (eskisi platformda kapanmıştır) */
 export const RECONCILE_WINDOW_MS = 48 * 3600_000;
@@ -150,7 +168,7 @@ export function liveStatus(): Record<PlatformId, PlatformLiveStatus> {
           .where(and(eq(schema.platformOrders.platform, p), eq(schema.platformOrders.status, 'kabul'), eq(schema.orders.status, 'acik')))
           .all().length
       : 0;
-    out[p] = { supported: !!a, configured: !!a?.configured(), lastPollAt: s.lastOkAt ?? null, lastError: s.lastError ?? null, openOrders: open };
+    out[p] = { supported: !!a, configured: !!a?.configured(), lastPollAt: s.lastOkAt ?? null, lastError: s.lastError ?? null, openOrders: open, canOpenStore: canOpenStore(p), storeOpen: storeOpenStatus(p) };
   }
   return out;
 }
@@ -816,8 +834,12 @@ export async function pollPlatform(platform: PlatformId, now = Date.now()): Prom
   } catch (e) {
     const failures = (state.failures ?? 0) + 1;
     const lastError = `${a.label} yoklanamadı: ${message(e)}`;
-    writeState(platform, { ...state, lastPollAt: now, lastError, failures });
-    if (failures === 1 || failures % 15 === 0) {
+    // Kesinti başına bir uyarı: geçici hata ilk iki denemede sessiz (`POLL_WARN_AFTER`), geçici olmayan (anahtar reddi)
+    // hangi denemede gelirse o an. Sonra 15'te bir alarm
+    const due = transientError(e) ? failures >= POLL_WARN_AFTER : true;
+    const warn = (due && !state.warned) || failures % 15 === 0;
+    writeState(platform, { ...state, lastPollAt: now, lastError, failures, failingSince: state.failingSince ?? now, warned: state.warned || warn });
+    if (warn) {
       const fx = new Effects();
       fx.audit(db, { action: 'platform.poll_failed', severity: failures >= 15 ? 'alarm' : 'uyari', message: `${lastError} (${failures}. deneme); siparişler platform uygulamasında birikiyor olabilir` });
       fx.flush();
@@ -883,31 +905,72 @@ export async function pollPlatform(platform: PlatformId, now = Date.now()): Prom
   // Yoklama başarılı; eksik yol varsa (aktarıcı düştü, yedek yol çalıştı) Yönetim'de görünür, bekleme uygulanmaz
   const notes = [res.blocked, res.warning].filter(Boolean).join('; ');
   writeState(platform, { lastPollAt: now, lastOkAt: now, lastError: notes ? `${a.label}: ${notes}` : null, failures: 0, blockedRounds });
+  // Patrona uyarısı gitmiş kesinti bitti: bir kez "düzeldi" (uyarı gitmediyse, ör. açılıştaki tek deneme, bildirim de yok).
+  // Platform kasada Canlı değilse yoklama yalnız süren siparişler içindir: "siparişler geliyor" denmez
+  if (state.warned) {
+    const minutes = Math.max(1, Math.round((now - (state.failingSince ?? now)) / 60_000));
+    const fx = new Effects();
+    fx.audit(db, { action: 'platform.poll_recovered', severity: 'uyari', message: `${a.label} bağlantısı düzeldi: ${minutes} dakika yoklanamadı${intake ? ', siparişler yeniden kasaya geliyor' : ''}` });
+    fx.flush();
+  }
   // Otomatik kabul en son: platformun bu turdaki iptali ve panelden kabulü kayda işlendi
   if (intake) await autoAcceptNew(platform, fresh);
   return { created, cancelled: n };
 }
 
-/** Yoklama sırası geldi mi (art arda hatada bekleme) */
+/**
+ * Yoklama sırası geldi mi: başarılı yoklamadan sonra platformun aralığı (`pollEvery`), art arda hatada bekleme (en az
+ * olağan tur: sık yoklanan platformda da uyarı eşiği ≈40 sn kalır)
+ */
 export function pollDue(platform: PlatformId, now = Date.now()): boolean {
   const s = readState(platform);
   if (!s.lastPollAt) return true;
-  const wait = s.failures ? backoff(s.failures) : POLL_INTERVAL_MS;
+  const wait = s.failures ? backoff(s.failures) : pollEvery(platform);
   return now - s.lastPollAt >= wait - 500;
+}
+
+/** Yoklaması süren platformlar: olağan tur ile ara tur aynı platformu aynı anda yoklamaz */
+const polling = new Set<PlatformId>();
+
+/** Sırası gelmiş canlı platformu yoklar; yoklaması sürüyorsa ya da sırası gelmediyse dokunmaz */
+async function pollIfDue(p: PlatformId, now: number): Promise<void> {
+  if (polling.has(p) || !pollTarget(p) || !pollDue(p, now)) return;
+  polling.add(p);
+  try {
+    await pollPlatform(p, now).catch(() => undefined);
+  } finally {
+    polling.delete(p);
+  }
+}
+
+let fastRunning = false;
+
+/**
+ * Ara tur (olağan turların ortasında, 10. saniyede): yalnız aralığı olağan turdan kısa platformu yoklar (Trendyol Go);
+ * aktarıcıdan çekilen platforma, aşama bildirimine ve restoran açılışına dokunmaz. Olağan tur sürüyorsa atlanır (o
+ * zaten yokluyor). Süren ara tur olağan turu atlatmaz: olağan tur yalnız o platformu geçer
+ */
+export async function fastPollTick(now = Date.now()): Promise<void> {
+  if (running || fastRunning) return;
+  fastRunning = true;
+  try {
+    for (const p of PLATFORMS) if (pollEvery(p) < POLL_INTERVAL_MS) await pollIfDue(p, now);
+  } finally {
+    fastRunning = false;
+  }
 }
 
 let running = false;
 
-/** Zamanlayıcı turu (20 sn): canlı platformları yoklar, sonra kabul edilmiş siparişleri platformla eşitler */
+/** Olağan tur (20 sn): sırası gelen canlı platformları yoklar, sonra kabul edilmiş siparişleri platformla eşitler */
 export async function liveTick(now = Date.now()): Promise<void> {
   if (running) return;
   running = true;
   try {
-    for (const p of PLATFORMS) {
-      if (!pollTarget(p) || !pollDue(p, now)) continue;
-      await pollPlatform(p, now).catch(() => undefined);
-    }
+    for (const p of PLATFORMS) await pollIfDue(p, now);
     await reconcileNotifications(now).catch((e) => console.warn('[platform] aşama bildirimi', message(e)));
+    // Gün açılışında açılamayan restoran (geçici hata) bu turda yeniden denenir; bekleyen yoksa istek yok
+    await storeOpenTick(now);
   } finally {
     running = false;
   }

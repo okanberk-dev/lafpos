@@ -234,6 +234,28 @@ const platformPanelDurumu = state('/yonetim/platformlar', 'panel-durumu', async 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-panel-durum]').first().waitFor({ timeout: 8000 });
 });
+/**
+ * Gün açılınca restoranı açma (10 Aralık 2026): e2e sunucusunda Trendyol Go anahtarı yok, kart Kapalı görünür. Canlı
+ * platformun kartı sayfada taklit edilir (sunucunun yanıtında yalnız Trendyol Go'nun ayarı ve canlı durumu değişir,
+ * sunucuya yazma gitmez): "Gün açılınca restoranı aç" anahtarı dokunmatikte 44 px olmalı, en uzun durum cümlesi
+ * (açılamadı, birden çok restoran) dar ekranda taşmamalı
+ */
+const platformRestoranAcilisi = state('/yonetim/platformlar', 'restoran-acilisi', async (page) => {
+  await page.route('**/api/platforms', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    const json = await res.json();
+    const at = Date.parse('2026-12-10T09:02:00+03:00');
+    const settings = { ...json.settings, trendyol: { ...json.settings.trendyol, mode: 'canli', openWithDay: true } };
+    const storeOpen = { state: 'hata', at, error: 'bu satıcıda 2 restoran var, hangisinin bu kasanın restoranı olduğu bilinmiyor' };
+    const live = { ...json.live, trendyol: { ...json.live.trendyol, supported: true, configured: true, lastPollAt: at, lastError: null, canOpenStore: true, storeOpen } };
+    await route.fulfill({ response: res, json: { ...json, settings, live } });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const line = page.locator('[data-store-open]').first();
+  await line.waitFor({ timeout: 8000 });
+  await line.scrollIntoViewIfNeeded();
+});
 const baglantiPanelden = state('/yonetim/baglanti-bilgileri', 'panelden', async (page) => {
   await page.route('**/api/admin/baglanti', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
@@ -715,6 +737,7 @@ const ROUTES = {
     '/yonetim/entegrasyon',
     '/yonetim/platformlar',
     platformPanelDurumu,
+    platformRestoranAcilisi,
     '/yonetim/baglanti-bilgileri',
     baglantiPanelden,
     '/yonetim/ag',

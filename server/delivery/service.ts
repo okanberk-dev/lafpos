@@ -90,6 +90,8 @@ export function savePlatformSettings(t: Tx, actor: Actor, fx: Effects, platform:
   }
   updateSettings({ platforms: { ...all, [platform]: next } }, t);
   const auto = next.autoAccept ? `otomatik kabul açık (${typeof acceptor === 'string' ? acceptor : acceptor?.name}, en çok ${tl(next.autoAcceptMaxKurus)})` : 'otomatik kabul kapalı';
+  // Gün açılınca restoranı açma yalnız restoranı açabilen platformda (Trendyol Go) anlamlıdır: ötekinin kaydında yazmaz
+  const openWith = adapterFor(platform)?.openStore ? `, gün açılınca restoranı açma ${next.openWithDay ? 'açık' : 'kapalı'}` : '';
   // Canlıya geçiş ve otomatik kabulün açılıp kapanması ya da kişisinin, sınırının değişmesi uyarıdır
   const autoChanged = next.autoAccept !== before.autoAccept || (next.autoAccept && (next.autoAcceptUserId !== before.autoAcceptUserId || next.autoAcceptMaxKurus !== before.autoAcceptMaxKurus));
   // Komisyon oranı maliyettir: iletide yazmaz (ileti uyarı olarak her ekrana ve patron paneline gider), yalnız değiştiği
@@ -99,7 +101,7 @@ export function savePlatformSettings(t: Tx, actor: Actor, fx: Effects, platform:
     userId: actor.user.id,
     action: 'platform.settings',
     severity: (next.mode === 'canli' && before.mode !== 'canli') || autoChanged ? 'uyari' : 'info',
-    message: `${actor.user.name} ${PLATFORM_LABEL[platform]} ayarını değiştirdi (${PLATFORM_MODE_LABEL[next.mode].toLocaleLowerCase('tr-TR')}, ${next.prepMinutes} dk, ${commissionChanged ? 'tahmini komisyon oranı değişti, ' : ''}${auto})`,
+    message: `${actor.user.name} ${PLATFORM_LABEL[platform]} ayarını değiştirdi (${PLATFORM_MODE_LABEL[next.mode].toLocaleLowerCase('tr-TR')}, ${next.prepMinutes} dk, ${commissionChanged ? 'tahmini komisyon oranı değişti, ' : ''}${auto}${openWith})`,
     ...(commissionChanged ? { data: { commissionPct: { from: before.commissionPct, to: next.commissionPct } } } : {}),
   });
   fx.emit({ topic: 'settings', kind: 'platform.settings', byUserId: actor.user.id });

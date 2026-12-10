@@ -7,7 +7,7 @@ import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ESKI_ENV_ONEKI } from '@shared/eski-adlar';
 import { ASILPOS_ISARET, ASILPOS_KARO } from '../src/lib/imza';
-import { UZAKTAN_ACILIS_BICEMI, UZAKTAN_KIMLIK_DOSYALARI, UZAKTAN_KIMLIK_KLASORU, uzaktanAcilisi, uzaktanDerlemesi, uzaktanKimligi, uzaktanKimliginiKopyala } from '../vite.config';
+import { UZAKTAN_ACILIS_BICEMI, UZAKTAN_KIMLIK_DOSYALARI, UZAKTAN_KIMLIK_KLASORU, uzaktanAcilisi, uzaktanDerlemesi, uzaktanKimligi, uzaktanKimliginiKopyala, uzaktanSabiti } from '../vite.config';
 
 /**
  * AsilPOS Uzaktan'ın kimliği (30 Kasım 2026): kasa ile Uzaktan aynı index.html'den ve aynı public/ klasöründen derlenir;
@@ -118,6 +118,32 @@ describe('Uzaktan derlemesi: etkinlik kuralı', () => {
     const remote = read('src/lib/remote.ts');
     expect(remote).toContain('const uzaktanBayragi = import.meta.env.VITE_ASILPOS_UZAKTAN ?? (import.meta.env as Record<string, string | undefined>)[`VITE_${ESKI_ENV_ONEKI}UZAKTAN`];');
     expect(remote).toContain("export const REMOTE = uzaktanBayragi === '1' && import.meta.env.MODE !== 'demo';");
+  });
+
+  it('kasa derlemesinde bayrak derleme anında sabit: Uzaktan\'ın kodu kasanın ilk betiğine girmez', () => {
+    // Eski adın okunuşu (`import.meta.env[...]`) derlemede çözülemiyordu: REMOTE sabit olmadığından Uzaktan girişi,
+    // Kontrol ve şube seçici kasanın açılış betiğine giriyordu. Yeni adın değeri artık derlemede yazılır ('1' ya da '0'),
+    // `??` eski ada hiç bakmaz ve REMOTE sabit olur; kural uzaktanDerlemesi ile aynı kalır
+    const ADI = 'import.meta.env.VITE_ASILPOS_UZAKTAN';
+    const durumlar: [Record<string, string>, string][] = [
+      [{}, 'production'],
+      [{ VITE_ASILPOS_UZAKTAN: '1' }, 'production'],
+      [{ VITE_ASILPOS_UZAKTAN: '1' }, 'development'],
+      [{ [ESKI_BAYRAK]: '1' }, 'production'],
+      [{ VITE_ASILPOS_UZAKTAN: '1' }, 'demo'],
+      [{ [ESKI_BAYRAK]: '1' }, 'demo'],
+      [{ VITE_ASILPOS_UZAKTAN: '0', [ESKI_BAYRAK]: '1' }, 'production'],
+      [{ VITE_ASILPOS_UZAKTAN: 'true' }, 'production'],
+    ];
+    for (const [env, mode] of durumlar) {
+      const sabit = uzaktanSabiti(env, mode);
+      expect(Object.keys(sabit)).toEqual([ADI]);
+      const deger = JSON.parse(sabit[ADI]!) as string;
+      expect(deger === '1' ? '1' : '0').toBe(deger);
+      // remote.ts: REMOTE = (yeni ?? eski) === '1' && MODE !== 'demo'; yeni ad artık hep yazılı
+      expect(deger === '1' && mode !== 'demo', JSON.stringify([env, mode])).toBe(uzaktanDerlemesi(env, mode));
+    }
+    expect(read('vite.config.ts')).toContain('define: uzaktanSabiti(loadEnv(mode, process.cwd(), \'VITE_\'), mode),');
   });
 
   it('bayrak yalnız Vercel derlemesinin ilk komutunda; güncelleme kanalı ve Windows paketi kasanın kimliğiyle derlenir', () => {

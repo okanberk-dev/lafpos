@@ -17,6 +17,7 @@ import {
   type PlatformOrderStatus,
   type PlatformProductDTO,
   type PlatformSettings,
+  type PlatformStoreOpen,
 } from '@shared/platforms';
 import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni } from '@shared/platform-panel';
 import { addDays, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
@@ -225,6 +226,17 @@ function ProductMapping({ canEdit }: { canEdit: boolean }) {
   );
 }
 
+/**
+ * Gün açılınca restoranı açmanın bugünkü sonucu (sunucu: server/delivery/store-open.ts). Açılamadıysa ne yapılacağı
+ * yazar: restoran platform uygulamasından her zaman elle açılabilir
+ */
+function storeOpenLine(s: PlatformStoreOpen): { text: string; tone: string } {
+  if (s.state === 'acildi') return { text: `Restoran gün açılınca açıldı · ${fmtTime(s.at)}`, tone: '' };
+  if (s.state === 'acikti') return { text: `Gün açılırken restoran zaten açıktı · ${fmtTime(s.at)}`, tone: '' };
+  if (s.state === 'bekliyor') return s.error ? { text: `Restoran henüz açılamadı, yeniden deneniyor: ${s.error}`, tone: 'text-[var(--admin-warning)]' } : { text: 'Restoran açılıyor', tone: '' };
+  return { text: `Restoran açılamadı: ${s.error ?? 'neden bilinmiyor'}. Platform uygulamasından açın`, tone: 'text-[var(--admin-danger-ink)]' };
+}
+
 function PlatformCard({
   platform,
   settings,
@@ -283,6 +295,8 @@ function PlatformCard({
   // Anahtar Asil yönetim panelinden geldiyse bağlantı sınamasının sonucu: platform neden açılmadıysa burada yazar
   const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(platform) ? panel?.platformlar[platform as PanelPlatform] : undefined;
   const panelMetni = panelDurumu ? panelDurumMetni(platform as PanelPlatform, settings.mode, panelDurumu.sonuc, panel!.otomatik) : null;
+  // Gün açılınca restoranı açma: yalnız restoranı açabilen platformda (Trendyol Go) ve Canlı'da; bugünün sonucu altında
+  const storeOpen = settings.mode === 'canli' && live?.canOpenStore ? { on: settings.openWithDay ?? true, line: live.storeOpen ? storeOpenLine(live.storeOpen) : null } : null;
   // Otomatik kabul kişisiz açılamaz (sunucu reddeder): önce paket yetkili, etkin bir kabul eden seçilir
   const needsAcceptor = !settings.autoAccept && (!acceptorId || !!staleAcceptor);
   // Başlıkta rozet yalnız canlı bağlantının durumu (mod segmentte yazıyor); yeşil ancak yoklama yanıt verince
@@ -411,6 +425,23 @@ function PlatformCard({
               }
             />
             {settings.autoAccept && staleAcceptor && <p className="text-xs text-[var(--admin-warning)]">Kabul eden kişi etkin değil ya da paket yetkisi yok: siparişler elle kabul bekler</p>}
+          </div>
+        )}
+        {storeOpen && (
+          <div className="space-y-1.5 border-t border-[var(--admin-divider)] pt-3">
+            <Toggle
+              block
+              checked={storeOpen.on}
+              disabled={!canEdit}
+              onChange={(openWithDay) => void save({ openWithDay })}
+              label="Gün açılınca restoranı aç"
+              hint={`Kasada gün açılınca restoran ${PLATFORM_LABEL[platform]} uygulamasında kapalıysa açılır. Gün içinde uygulamadan kapatırsanız kasa yeniden açmaz`}
+            />
+            {storeOpen.on && storeOpen.line && (
+              <p data-store-open className={cn('text-xs', storeOpen.line.tone || 'text-[var(--admin-text-mute)]')}>
+                {storeOpen.line.text}
+              </p>
+            )}
           </div>
         )}
         {/* Deneme siparişi ve kurulum notu kartın dibinde, ayarlardan satır ayracıyla ayrı */}

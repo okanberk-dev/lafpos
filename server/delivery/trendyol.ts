@@ -7,6 +7,8 @@ import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNot
  * kasayı aramaz), kasadan doğrudan. Kaynak: developers.tgoapps.com (Canlı-Test Ortam Bilgileri, Authorization; Yemek ›
  * Sipariş Entegrasyonu › Sipariş Paketlerini Çekme, Paket Modelleri, Siparişi Kabul Etme, Sipariş Hazırlığının Bitmesi,
  * Siparişin Yola Çıkması, Siparişin Teslim Edilmesi, Sipariş İptali; Uber Eats geçişi), 22 Kasım 2026'da okundu (#74).
+ * Restoran uçları (Restoran Entegrasyonu › Restoranların Bilgilerinin Alınması, Restoranın Çalışma Durumunu
+ * Güncellemesi; Uber Eats geçişi › Desteklenmeyecek Endpoint'ler) 10 Aralık 2026'da okundu.
  *
  * - Adres: canlı `https://api.tgoapis.com` (IP izni gerekmez), test `https://stageapi.tgoapis.com` (IP izni ister).
  * - Kimlik: Basic (API anahtarı:gizli anahtar), `User-Agent: "<satıcı no> - SelfIntegration"` (yazılım bizim),
@@ -37,6 +39,9 @@ export const TRENDYOL_PATHS = {
   shipped: (supplierId: string, packageId: string) => `${TRENDYOL_PATHS.packages(supplierId)}/${encodeURIComponent(packageId)}/manual-shipped`,
   delivered: (supplierId: string, packageId: string) => `${TRENDYOL_PATHS.packages(supplierId)}/${encodeURIComponent(packageId)}/manual-delivered`,
   unsupplied: (supplierId: string) => `${TRENDYOL_PATHS.packages(supplierId)}/unsupplied`,
+  /** Satıcının restoranları (çalışma durumlarıyla) ve bir restoranın çalışma durumu (belge: Restoran Entegrasyonu) */
+  stores: (supplierId: string) => `/integrator/store/meal/suppliers/${encodeURIComponent(supplierId)}/stores`,
+  storeStatus: (supplierId: string, storeId: string) => `${TRENDYOL_PATHS.stores(supplierId)}/${encodeURIComponent(storeId)}/status`,
 };
 
 /** Paket durumları (packageStatus): yeni sipariş `Created`; platformun iptali `Cancelled`; bizim iptalimiz `UnSupplied` */
@@ -433,6 +438,49 @@ export async function fetchPackages(c: TrendyolConfig, status: string, startMs: 
   return out;
 }
 
+/** Restoran (belge: Restoranların Bilgilerinin Alınması); `workingStatus` `OPEN` ya da `CLOSED` */
+export interface TrendyolStore {
+  id?: number | string;
+  name?: string;
+  workingStatus?: string;
+}
+
+/** Restoran uçlarının hatası: 404 paketin değil restoranın (listede: ucun) bulunamadığını söyler */
+function explainStore(status: number, json: unknown, list = false): string {
+  if (status !== 404) return explain(status, json);
+  return list ? 'restoran listesi alınamadı (HTTP 404)' : 'restoran bulunamadı';
+}
+
+/**
+ * Satıcının restoranları (tek sayfa, en çok 50). Yanıt beklenen biçimde değilse hata: boş liste sanılmasın. Kasa satıcı
+ * başına tek restoranla çalışır (siparişler satıcı numarasıyla çekilir); birden çok restoranı çağıran ayırır
+ */
+export async function fetchStores(c: TrendyolConfig, timeoutMs?: number): Promise<TrendyolStore[]> {
+  const { status, json } = await trendyolRequest(c, 'GET', `${TRENDYOL_PATHS.stores(c.supplierId)}?page=0&size=50`, undefined, timeoutMs);
+  if (status !== 200) throw new TrendyolHttpError(status, explainStore(status, json, true));
+  const list = (json as { restaurants?: unknown } | null)?.restaurants;
+  if (!Array.isArray(list)) throw new TrendyolHttpError(502, 'restoran listesi beklenen biçimde gelmedi');
+  return (list as TrendyolStore[]).filter((r) => r && r.id != null);
+}
+
+/**
+ * Restoranı platformda açar (belge: Restoranın Çalışma Durumunu Güncellemesi, `PUT …/stores/{id}/status`
+ * `{ status: "OPEN" }`; Uber Eats geçişinden sonra da desteklenir, satıcı geneli `working-status` ucu desteklenmez).
+ * Önce liste okunur: restoran zaten açıksa yazılmaz. Satıcıda restoran yoksa ya da birden çoksa (hangisinin bu kasanın
+ * restoranı olduğu bilinmez) kalıcı hata; hiçbirine dokunulmaz
+ */
+export async function openStore(c: TrendyolConfig, timeoutMs?: number): Promise<{ result: 'opened' | 'already'; name: string | null }> {
+  const stores = await fetchStores(c, timeoutMs);
+  if (!stores.length) throw new TrendyolHttpError(404, 'restoran bulunamadı (satıcının restoran listesi boş)');
+  if (stores.length > 1) throw new TrendyolHttpError(409, `bu satıcıda ${stores.length} restoran var, hangisinin bu kasanın restoranı olduğu bilinmiyor`);
+  const store = stores[0]!;
+  const name = typeof store.name === 'string' && store.name.trim() ? store.name.trim() : null;
+  if (String(store.workingStatus ?? '').toUpperCase() === 'OPEN') return { result: 'already', name };
+  const { status, json } = await trendyolRequest(c, 'PUT', TRENDYOL_PATHS.storeStatus(c.supplierId, String(store.id)), { status: 'OPEN' }, timeoutMs);
+  if (status < 200 || status >= 300) throw new TrendyolHttpError(status, explainStore(status, json));
+  return { result: 'opened', name };
+}
+
 /**
  * Tam iptal için paketin iptal edilmemiş birimlerinin `packageItemId`'leri (belge: Sipariş İptali), tek paket ucundan.
  * Yanıt paket ya da sayfa (`{ content: [paket] }`) olabilir. Okunamazsa ret düşer: kimliksiz iptal gönderilmez.
@@ -453,6 +501,12 @@ export async function packageItemIds(c: TrendyolConfig, packageId: string): Prom
 /** Yoklama penceresi: son başarılı yoklamadan 10 dk önceye kadar (kaçan değişiklik yakalanır); ilk kez 2 saat */
 export const POLL_OVERLAP_MS = 10 * 60_000;
 export const FIRST_POLL_WINDOW_MS = 2 * 3600_000;
+/**
+ * Yoklama aralığı: kasa Trendyol Go'ya doğrudan sorar (aktarıcı ve bulut maliyeti yok), yeni sipariş kasaya en geç
+ * ~10 saniyede düşsün. Tur başına iki istek (yeni ve iptal listesi, aynı uç): 10 saniyede 2, platformun sınırı uç
+ * başına 10 saniyede 50
+ */
+export const TRENDYOL_POLL_MS = 10_000;
 
 /** Bağdaştırıcı (server/delivery/adapter.ts arayüzü); yapılandırma dışarıdan gelir (env, test) */
 export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
@@ -460,10 +514,15 @@ export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
     platform: 'trendyol',
     label: PLATFORM_LABEL.trendyol,
     configured: () => trendyolConfigured(c),
+    pollEveryMs: TRENDYOL_POLL_MS,
     async poll(sinceMs, now) {
       const start = Math.max(0, sinceMs - POLL_OVERLAP_MS);
-      const created = await fetchPackages(c, TRENDYOL_STATUS.created, start, now);
-      const cancelled = await fetchPackages(c, TRENDYOL_STATUS.cancelled, start, now);
+      // İki liste aynı anda çekilir (tur iki istek süresi değil bir istek süresi sürer). Biri düşerse yoklama o hatayla
+      // düşer, ama ötekinin yanıtı beklenir: arkada süren istek kalmaz
+      const [yeni, iptal] = await Promise.allSettled([fetchPackages(c, TRENDYOL_STATUS.created, start, now), fetchPackages(c, TRENDYOL_STATUS.cancelled, start, now)]);
+      if (yeni.status === 'rejected') throw yeni.reason;
+      if (iptal.status === 'rejected') throw iptal.reason;
+      const [created, cancelled] = [yeni.value, iptal.value];
       // Bozuk paket ötekileri durdurmaz: atlanır, kimliğiyle bildirilir
       const orders: PlatformOrderPayload[] = [];
       const invalid: { externalId: string; error: string }[] = [];
@@ -505,5 +564,6 @@ export function trendyolAdapter(c: TrendyolConfig): PlatformAdapter {
       const now = Date.now();
       await fetchPackages(c, TRENDYOL_STATUS.created, now - POLL_OVERLAP_MS, now, 1, timeoutMs);
     },
+    openStore: (timeoutMs) => openStore(c, timeoutMs),
   };
 }

@@ -3,7 +3,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { asilposDemo } from './demo/vite-plugin';
 import { ESKI_ENV_ONEKI } from './shared/eski-adlar';
 import { posEnv } from './shared/pos-env';
@@ -31,6 +31,16 @@ export function acilisBicemi(): Plugin {
 /** Uzaktan derlemesi mi: src/lib/remote.ts `REMOTE` ile aynı kural (yeni ad, eski ad, tarayıcı demosunda kapalı) */
 export function uzaktanDerlemesi(env: Record<string, string | undefined>, mode: string): boolean {
   return (env.VITE_ASILPOS_UZAKTAN ?? env[`VITE_${ESKI_ENV_ONEKI}UZAKTAN`]) === '1' && mode !== 'demo';
+}
+
+/**
+ * Uzaktan bayrağı derleme anında sabit (10 Aralık 2026, kasa hız ölçümü): src/lib/remote.ts eski adı
+ * `import.meta.env[...]` ile okur, derleyici bunu çözemez; `REMOTE` sabit olmadığından Uzaktan'ın girişi, Kontrol ve
+ * şube seçici kasanın açılış betiğine giriyordu. Yeni adın değeri burada `uzaktanDerlemesi` ile yazılır ('1' ya da '0'):
+ * `??` eski ada bakmaz, `REMOTE` sabit olur, kullanılmayan taraf derlemeden düşer. Kural aynı kalır
+ */
+export function uzaktanSabiti(env: Record<string, string | undefined>, mode: string): Record<string, string> {
+  return { 'import.meta.env.VITE_ASILPOS_UZAKTAN': JSON.stringify(uzaktanDerlemesi(env, mode) ? '1' : '0') };
 }
 
 /** Açılış ekranında AsilPOS işaretinin bir katmanı: gövde noktaları harflerin, turuncu çizgi çekirdeğin yerinde */
@@ -152,6 +162,7 @@ export default defineConfig(({ mode }) => {
   const demo = mode === 'demo';
   return {
     base: demo ? '/demo/' : '/',
+    define: uzaktanSabiti(loadEnv(mode, process.cwd(), 'VITE_'), mode),
     plugins: [react(), tailwindcss(), asilposDemo({ server: demo, builtins: demo }), acilisBicemi(), uzaktanKimligi()],
     resolve: {
       alias: {
