@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { compress } from 'hono/compress';
 import { z } from 'zod';
 import { env } from './env';
 import { type AppEnv, authMiddleware, can, clientKey } from './lib/auth';
@@ -54,6 +55,18 @@ export function arayuzOnbellegi(path: string): string {
   return ad.includes('.') && !ad.endsWith('.html') ? 'no-cache' : 'no-store';
 }
 
+/**
+ * Yerel ağdaki cihaza sıkıştırma (10 Aralık 2026, kasa hız ölçümü): tablet ve telefon kasaya Wi-Fi'den bağlanır;
+ * güncellemeden sonraki ilk açılışta arayüz (~1,5 MB) ve her açılışta açılış verisi sıkıştırılmadan iniyordu (gzip ile
+ * üçte birin altı). Yalnız başka bir cihazdan gelen istek sıkıştırılır: kasa penceresi bu bilgisayardadır (sıkıştırma
+ * yalnız işlemci harcardı), tarayıcı demosunda soket yoktur. Canlı olay akışı (/api/events) hiç sıkıştırılmaz: olaylar
+ * bekletilmeden gitmeli (Hono'nun süzgeci `text/event-stream`'i zaten dışarıda bırakır, yol da ayrıca dışarıda)
+ */
+export function sikistirilir(path: string, adres: string | undefined): boolean {
+  return !!adres && !isLoopback(adres) && path !== '/api/events';
+}
+const sikistir = compress({ encoding: 'gzip' });
+
 export function createApp() {
   const app = new Hono<AppEnv>();
 
@@ -75,6 +88,11 @@ export function createApp() {
     console.error('[hata]', c.req.method, c.req.path, err);
     sunucuHatasi(c.req.method, c.req.path, err);
     return c.json({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500);
+  });
+
+  app.use('*', (c, next) => {
+    const adres = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
+    return sikistirilir(c.req.path, adres) ? sikistir(c, next) : next();
   });
 
   app.use('/api/*', async (c, next) => {

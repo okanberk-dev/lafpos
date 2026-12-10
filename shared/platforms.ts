@@ -44,6 +44,19 @@ export type PlatformMode = 'kapali' | 'deneme' | 'canli';
 export const PLATFORM_MODES: readonly PlatformMode[] = ['kapali', 'deneme', 'canli'];
 export const PLATFORM_MODE_LABEL: Record<PlatformMode, string> = { kapali: 'Kapalı', deneme: 'Deneme', canli: 'Canlı' };
 
+/**
+ * Gün açılınca restoranın platformda açılması (ayar `openWithDay`; docs/PAKET-PLATFORMLARI.md "Gün açılınca restoranı
+ * açma"): o günün isteğinin durumu. `bekliyor`: deneniyor (geçici hata, yeniden denenecek); `acildi`: kasa açtı;
+ * `acikti`: zaten açıktı, yazılmadı; `hata`: açılamadı, platform uygulamasından açılmalı
+ */
+export interface PlatformStoreOpen {
+  state: 'bekliyor' | 'acildi' | 'acikti' | 'hata';
+  /** Sonucun (bekliyorsa isteğin) anı */
+  at: number;
+  /** Son denemenin hatası (kasada gösterilir); başarıda boş */
+  error: string | null;
+}
+
 /** Yönetim › Paket platformları: canlı bağlantının durumu */
 export interface PlatformLiveStatus {
   /** AsilPOS'ta bu platform için bağdaştırıcı var mı (Trendyol Go, Yemeksepeti, Getir var; Migros Yemek'in belgesi yok) */
@@ -55,6 +68,10 @@ export interface PlatformLiveStatus {
   lastError: string | null;
   /** Kabul edilmiş, platforma aşaması bildirilen açık siparişler */
   openOrders: number;
+  /** Bağdaştırıcı restoranı platformda açabiliyor mu (bugün yalnız Trendyol Go); eski sunucu göndermez */
+  canOpenStore?: boolean;
+  /** Bugünün açılış isteği; istek yoksa (ayar kapalı, platform canlı değil, gün açılmadı) boş */
+  storeOpen?: PlatformStoreOpen | null;
 }
 
 /** Platform ürünü → AsilPOS ürünü eşlemesi (Yönetim › Paket platformları › Ürün eşleme); boşsa ada göre eşlenir */
@@ -83,6 +100,11 @@ export interface PlatformSettings {
   autoAcceptUserId: string | null;
   /** Otomatik kabul edilecek en yüksek müşteri tutarı (kuruş); üstü elle */
   autoAcceptMaxKurus: number;
+  /**
+   * Kasada gün açılınca restoran platformda kapalıysa açılır (varsayılan açık; yalnız platform Canlı'yken ve restoranı
+   * açabilen bağdaştırıcıda, bugün Trendyol Go). Gün başına bir kez: gün içinde elle kapatılan restoran yeniden açılmaz
+   */
+  openWithDay: boolean;
 }
 
 /** Otomatik kabulün tutar sınırı: varsayılan ve ayarda girilebilecek en yüksek değer (kuruş) */
@@ -98,7 +120,7 @@ export const AUTO_ACCEPT_MAX_AGE_MS = 30 * 60_000;
 /** Otomatik kabul edilmeyen siparişin şeritteki notu bununla başlar (`lastError`): hata değil, elle kabul bekliyor */
 export const AUTO_SKIP_PREFIX = 'Otomatik kabul edilmedi';
 
-const DEFAULTS: PlatformSettings = { mode: 'kapali', prepMinutes: 20, commissionPct: 0, autoAccept: false, autoAcceptUserId: null, autoAcceptMaxKurus: AUTO_ACCEPT_MAX_DEFAULT };
+const DEFAULTS: PlatformSettings = { mode: 'kapali', prepMinutes: 20, commissionPct: 0, autoAccept: false, autoAcceptUserId: null, autoAcceptMaxKurus: AUTO_ACCEPT_MAX_DEFAULT, openWithDay: true };
 
 export const PLATFORM_DEFAULTS: Record<PlatformId, PlatformSettings> = {
   yemeksepeti: { ...DEFAULTS },

@@ -55,6 +55,12 @@ export interface PlatformAdapter {
    */
   poll(sinceMs: number, now: number): Promise<PollResult>;
   /**
+   * Yoklama aralığı olağan turdan (20 sn) kısaysa (`live.ts` `pollEvery`, ara tur). Yalnız kasanın platforma doğrudan
+   * sorduğu ve platformun istek sınırının izin verdiği bağdaştırıcıda: aktarıcıdan çekilen platformda her çekim bulutta
+   * istek demektir, o 20 saniyede kalır
+   */
+  pollEveryMs?: number;
+  /**
    * Kabul, hazırlık süresiyle; platform reddederse fırlatır (yerelde kabul edilmez). 'already': platform siparişi zaten
    * kabul edilmiş buldu (Getir 2: Getir panelinden ya da IVR'dan onaylanmış); elle Kabul adisyonu açar, otomatik kabul
    * açmaz (sipariş elle kalır, `live.ts` `acceptFlow`)
@@ -80,6 +86,12 @@ export interface PlatformAdapter {
    */
   probe?(timeoutMs?: number): Promise<void>;
   /**
+   * Restoranı platformda açar (çalışma durumu "açık"; `store-open.ts`, kasada gün açılınca). Önce durumu okur: zaten
+   * açıksa yazmaz (`already`). Hangi restoran olduğu belli değilse (satıcıda birden çok restoran) ya da platform
+   * reddederse `PlatformHttpError` fırlatır; hiçbir restorana dokunmaz
+   */
+  openStore?(timeoutMs?: number): Promise<{ result: 'opened' | 'already'; name: string | null }>;
+  /**
    * Restoranın platformdaki kaydı (yalnız Yemeksepeti: POS kimliği AsilPOS Uzaktan'a kaydedilir; değişmediyse ve bir
    * günden yeni ise istek atmaz). 10 dakikalık anahtar turunda çağrılır; hata fırlatabilir, çağıran yutar
    */
@@ -101,6 +113,14 @@ export class PlatformHttpError extends Error {
   get permanent(): boolean {
     return [400, 404, 409, 410, 422].includes(this.status);
   }
+}
+
+/**
+ * Geçici hata: yanıt gelmedi (0), 408, 429, 5xx; aynı istek biraz sonra geçebilir. Anahtarın reddi (401, 403) ve
+ * platformun öteki yanıtları geçici değildir: düzeltilmeden geçmez, hemen bildirilir
+ */
+export function transientError(e: unknown): boolean {
+  return e instanceof PlatformHttpError && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500);
 }
 
 /**

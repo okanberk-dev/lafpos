@@ -4,11 +4,33 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.47.0 (9 Aralık 2026)
+## 0.48.0 (10 Aralık 2026)
 
 - Mağaza şubesinin kasasında ürüne stok kodu, renk ve ebat gibi nitelikler, satış birimi ve liste fiyatı yazılabilir;
   aynı ürünün çeşitleri grup koduyla bağlanır. Barkod ve stok kodu iki üründe aynı olamaz; ürün listesinde stok kodu ve
   nitelikler görünür, barkod ya da stok koduyla aranır. Kafe kasalarında hiçbir şey değişmedi.
+
+## 0.47.2 (10 Aralık 2026)
+
+- Kasa girişten sonra daha çabuk açılır: masalar ekranı ve ilk masaya basınca adisyon daha erken gelir (yavaş
+  bilgisayarda masalar ekranı yaklaşık üçte bir daha erken), ürüne basınca sepet daha hızlı tepki verir.
+- Patron ekranının günlük özeti yaklaşık iki kat çabuk hazırlanır; kasaya yerel ağdan bağlanan telefon ve tablet ekranı
+  üçte bir boyutunda indirir.
+
+## 0.47.1 (10 Aralık 2026)
+
+- Trendyol Go (Uber Eats) siparişi kasaya daha çabuk düşer: kasa yeni siparişi 20 yerine 10 saniyede bir sorar. Sipariş
+  kasada çoğunlukla 10 saniye içinde görünür (önce 20 saniyeyi bulabiliyordu); otomatik kabul açıksa kabul de o kadar
+  erken gider.
+
+## 0.47.0 (10 Aralık 2026)
+
+- Kasada gün açılınca restoran Trendyol Go'da (Uber Eats) kapalıysa kendiliğinden açılır; uygulamadan ayrıca açmanız
+  gerekmez. Gün içinde uygulamadan kapatırsanız kasa yeniden açmaz. İstemezseniz Yönetim › Paket platformları'nda
+  Trendyol Go kartındaki "Gün açılınca restoranı aç" anahtarını kapatın; açılışın sonucu da aynı kartta yazar.
+- Kasa bilgisayarı açılırken internet birkaç saniye geç gelince çıkan "Trendyol Go yoklanamadı" uyarısı artık hemen
+  gelmiyor: kasa önce sessizce yeniden dener, bağlantı kırk saniyedir yoksa uyarır. Uyarı gittiyse bağlantı dönünce
+  "bağlantısı düzeldi" bildirimi de gelir. Yemeksepeti ve Getir'de de aynı.
 
 ## 0.46.0 (9 Aralık 2026)
 

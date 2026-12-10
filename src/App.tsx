@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, type NavigateProps, Route, Routes, useLocation } from 'react-router';
 import type { Permission } from '@shared/permissions';
@@ -8,10 +8,11 @@ import { Button } from './components/ui/Button';
 import { ADMIN_ROUTE_PERMS } from './components/admin/sections';
 import { DemoSerit } from './components/DemoSerit';
 import { PageLoading } from './components/ui/misc';
-import { ApiError, errorMessage } from './lib/api';
+import { ApiError, errorMessage, get } from './lib/api';
 import { useAuth, useCan } from './lib/auth';
 import { useBootQuery } from './lib/boot';
 import { useStalePageWatch } from './lib/buildWatch';
+import { bostaCalistir, yuklenebilir } from './lib/onYukleme';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from './lib/download';
 import { useHomePath } from './lib/serviceMode';
 import { useProfil } from './lib/profilKapisi';
@@ -24,17 +25,18 @@ import { DEMO } from './lib/demo';
 import { LoginPage } from './pages/LoginPage';
 import { RemoteLoginPage } from './pages/RemoteLoginPage';
 
-const FloorPage = lazy(() => import('./pages/FloorPage'));
-const CounterSalePage = lazy(() => import('./pages/CounterSalePage'));
-const OrderPage = lazy(() => import('./pages/order/OrderPage'));
-const OrdersPage = lazy(() => import('./pages/OrdersPage'));
-const KitchenPage = lazy(() => import('./pages/KitchenPage'));
-const CashPage = lazy(() => import('./pages/cash/CashPage'));
+// Ana ekran olabilenler ve adisyon önden yüklenebilir (src/lib/onYukleme.ts; `anaEkraniHazirla`)
+const FloorPage = yuklenebilir(() => import('./pages/FloorPage'));
+const CounterSalePage = yuklenebilir(() => import('./pages/CounterSalePage'));
+const OrderPage = yuklenebilir(() => import('./pages/order/OrderPage'));
+const OrdersPage = yuklenebilir(() => import('./pages/OrdersPage'));
+const KitchenPage = yuklenebilir(() => import('./pages/KitchenPage'));
+const CashPage = yuklenebilir(() => import('./pages/cash/CashPage'));
 const DevicePage = lazy(() => import('./pages/DevicePage'));
 const CustomersPage = lazy(() => import('./pages/CustomersPage'));
 const ReservationsPage = lazy(() => import('./pages/ReservationsPage'));
 const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'));
-const PatronPage = lazy(() => import('./pages/patron/PatronPage'));
+const PatronPage = yuklenebilir(() => import('./pages/patron/PatronPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 const PickupBoardPage = lazy(() => import('./pages/PickupBoardPage'));
 // Müşteri ekranı pakete gömülü (ayrı parça değil): güncellemeden sonra parçanın adı değişince ya da sunucu geç açılınca
@@ -43,8 +45,30 @@ import CustomerDisplayPage from './pages/CustomerDisplayPage';
 const DownloadPage = lazy(() => import('./pages/DownloadPage'));
 const MerkezPage = lazy(() => import('./pages/MerkezPage'));
 const KontrolPage = lazy(() => import('./pages/kontrol/KontrolPage'));
-const HelpPage = lazy(() => import('./pages/HelpPage'));
+const HelpPage = yuklenebilir(() => import('./pages/HelpPage'));
 const StandaloneDownloadPage = lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.StandaloneDownloadPage })));
+
+/** Ana ekranın (src/lib/nav.ts `homePath`) parçası */
+const ANA_EKRANLAR: Record<string, { onYukle: () => void }> = {
+  '/masalar': FloorPage,
+  '/satis': CounterSalePage,
+  '/mutfak': KitchenPage,
+  '/patron': PatronPage,
+  '/siparisler': OrdersPage,
+  '/kasa': CashPage,
+  '/yardim': HelpPage,
+};
+
+/**
+ * Girişten sonra ana ekrana geçerken (10 Aralık 2026, kasa hız ölçümü): ana ekranın parçası ve salonun verisi
+ * yönlendirmeyle aynı anda istenir. Önceden parça kabuk çizilip yönlendirme bittikten sonra, salon verisi de parça
+ * yüklenip ekran çizildikten sonra isteniyordu (4 kat yavaş işlemcide girişten salona bir saniyeyi aşıyordu). İkisi de
+ * bir kez yapılır: parça aynı içe aktarımı, veri aynı sorguyu (`['floor']`, FloorPage) kullanır
+ */
+function anaEkraniHazirla(qc: QueryClient, home: string) {
+  ANA_EKRANLAR[home]?.onYukle();
+  if (home === '/masalar') void qc.prefetchQuery({ queryKey: ['floor'], queryFn: () => get('/floor') });
+}
 
 /**
  * Yönlendirme: açılış ekranı duruyorsa yönlendirme karesinde kalkmaz (ilk açılışta "/" → ana ekran, girişe ve girişten
@@ -74,6 +98,9 @@ function Authed() {
   const location = useLocation();
   const remoteSignOut = useRemoteSignOut();
   const profil = useProfil();
+  const can = useCan();
+  const satisYapar = can('siparis.al') || can('odeme.al');
+  const bootHazir = !!boot.data;
 
   useEffect(() => {
     // Uzaktan görünümde canlı bağlantı yok: veri kafeden gelen özette, sorgular kısa aralıkla yenilenir
@@ -88,6 +115,13 @@ function Authed() {
       stopLive();
     };
   }, [qc]);
+
+  // Satış yapan kişide adisyon ekranının parçası (en büyük ekran) ilk ekran çizildikten sonra, tarayıcı boşken önden
+  // yüklenir: ilk masaya basınca parçanın inmesi ve derlenmesi beklenmez
+  useEffect(() => {
+    if (REMOTE || !bootHazir || !satisYapar) return;
+    return bostaCalistir(() => OrderPage.onYukle(), 4000);
+  }, [bootHazir, satisYapar]);
 
   if (boot.isLoading) return <AcilisBekle asama="veri" />;
   // Uzaktan görünümde kafe henüz bağlanmadıysa (özet yok) üye doğrudan İndir'i görür: program buradan kurulur, kafe
@@ -129,6 +163,12 @@ function Authed() {
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; yurt dışında yazarkasa, platformlar; KP-12,
   // shared/profil-ekranlari.ts) adresle de açılmaz: kişi ana ekranına döner. Asıl kapı sunucuda
   if (!ekranAcik(location.pathname, profil)) return <Yonlendir to={home} replace />;
+  // Kök adres (girişten dönüş, kasa penceresinin açılışı) kabuk çizilmeden ana ekrana yönlenir; kabuk bir kez, ana
+  // ekranla çizilir. Ana ekranın parçası ve verisi şimdiden istenir
+  if (location.pathname === '/') {
+    if (!REMOTE) anaEkraniHazirla(qc, home);
+    return <Yonlendir to={home} replace />;
+  }
 
   const demo = REMOTE && sessionStorage.getItem('asilpos.demo') === '1';
   return (
