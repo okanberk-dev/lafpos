@@ -64,6 +64,42 @@ const idsOf = (orders: OrderRow[]) => new Set(orders.map((o) => o.id));
  * adisyonları okur: uzun dönemde okumanın çoğu kalemlerdir ve okuma sürerken kasa bekler.
  */
 function load(range: Range, read: { items?: boolean; payments?: boolean } = {}, skip: string[] = []): Dataset {
+  const key = `${range.from}|${range.to}|${skip.join(',')}`;
+  const hit = okumaOnbellegi?.get(key);
+  // Önbellekteki okuma istenenin hepsini taşıyorsa (tam okuma, yalnız adisyon isteyene de yeter) ondan; istenmeyen
+  // kalem ve ödeme boş döner (okunmamış gibi, raporun kuralı aynı kalır)
+  if (hit && (read.items === false || hit.read.items) && (read.payments === false || hit.read.payments)) {
+    const ds = hit.ds;
+    return { days: ds.days, orders: ds.orders, items: read.items === false ? [] : ds.items, payments: read.payments === false ? [] : ds.payments };
+  }
+  const ds = loadFromDb(range, read, skip);
+  raporOkumalari.push(`${key}|${read.items === false ? '' : 'k'}${read.payments === false ? '' : 'o'}`);
+  if (raporOkumalari.length > 200) raporOkumalari.splice(0, 100);
+  okumaOnbellegi?.set(key, { read: { items: read.items !== false, payments: read.payments !== false }, ds });
+  return ds;
+}
+
+/**
+ * Tek hesabın okuma önbelleği (10 Aralık 2026, kasa hız ölçümü): patron panelinin canlı özeti bugünü üç kez tam, iki
+ * kez yalnız adisyonlarıyla okuyordu; buluta giden özet bunu gün açıkken en sık 15 sn'de bir çalıştırır ve okuma
+ * sürerken kasa bekler. `tekOkumayla` içindeki raporlar aynı dönemi bir kez okur. Hesap zaman uyumludur (arada başka
+ * istek işlenmez, veri değişmez); önbellek hesap bitince atılır. Okunan satırlar raporlarca değiştirilmez
+ */
+let okumaOnbellegi: Map<string, { read: { items: boolean; payments: boolean }; ds: Dataset }> | null = null;
+/** Testler için: veritabanından yapılan son okumaların anahtarları (`başlangıç|bitiş|atlanan|kalem-ödeme`) */
+export const raporOkumalari: string[] = [];
+
+function tekOkumayla<T>(hesap: () => T): T {
+  if (okumaOnbellegi) return hesap();
+  okumaOnbellegi = new Map();
+  try {
+    return hesap();
+  } finally {
+    okumaOnbellegi = null;
+  }
+}
+
+function loadFromDb(range: Range, read: { items?: boolean; payments?: boolean } = {}, skip: string[] = []): Dataset {
   // `skip`: geçmiş ciro gününün (ModPOS) yerine geçtiği deneme günlerinin tarihleri (./gecmis.ts `historyFor`)
   const inRange = and(gte(schema.businessDays.date, range.from), lte(schema.businessDays.date, range.to), ...(skip.length ? [notInArray(schema.businessDays.date, skip)] : []));
   const days = db.select().from(schema.businessDays).where(inRange).orderBy(asc(schema.businessDays.date)).all();
@@ -998,6 +1034,10 @@ function productCloses(date: string, keys: string[]): [number, number, number, n
  * `seesCashNumbers`; uzaktaki özet için patron rolünün `kasa.rakam`ı): yazarkasadan geçmeyen tutar yalnız ona gider
  */
 export function patronLive(withCost: boolean, cashNumbers = false) {
+  return tekOkumayla(() => patronLiveHesabi(withCost, cashNumbers));
+}
+
+function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
   const now = Date.now();
   const openDay = getOpenDay(db);
   const today = currentBusinessDate(openDay?.date, now);
