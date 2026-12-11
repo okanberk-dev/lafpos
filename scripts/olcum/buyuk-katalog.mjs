@@ -18,11 +18,12 @@
  * belirlenimci denetimlere bağlıdır (tests/buyuk-katalog.test.ts); bu betik hedefin bugünkü payını gösterir.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { cpus, totalmem } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpus, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { launchBrowser, PINS, ROOT, SWEEP_VIEWPORTS, startServer } from '../../e2e/lib.mjs';
+import { chromium } from 'playwright-core';
+import { PINS, ROOT, SWEEP_VIEWPORTS, startServer } from '../../e2e/lib.mjs';
 import { katalogSatirlari } from './katalog.ts';
 import { searchProducts } from '../../shared/urun-arama.ts';
 
@@ -68,21 +69,34 @@ async function istek(base, token, yol, basliklar = {}) {
 }
 
 async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
-  const browser = await launchBrowser();
+  // Kasa penceresi kalıcı bir tarayıcı profiliyle açılır (scripts/kasa: `--user-data-dir`), önbelleği diskte: her koşu kendi
+  // geçici profiliyle. Gizli pencerenin bellek önbelleği büyük yanıtı (10.000 üründe ~6,6 MB) saklamaz, ölçümü bozardı
   const out = {};
+  const exe = process.env.ASILPOS_E2E_CHROME || undefined;
+  const profiller = mkdtempSync(join(tmpdir(), 'asilpos-olcum-profil-'));
   try {
     for (const gorunum of ['kucuk-pc', 'kucuk-telefon']) {
       const kosular = [];
       for (let k = 0; k < 3; k++) {
-        const context = await browser.newContext({ ...SWEEP_VIEWPORTS[gorunum], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' });
+        const context = await chromium.launchPersistentContext(join(profiller, `${gorunum}-${k}`), {
+          headless: process.env.ASILPOS_E2E_HEADED !== '1',
+          ...(exe ? { executablePath: exe } : { channel: 'chrome' }),
+          ...SWEEP_VIEWPORTS[gorunum],
+          locale: 'tr-TR',
+          timezoneId: 'Europe/Istanbul',
+          reducedMotion: 'reduce',
+        });
         await context.addInitScript((t) => localStorage.setItem('asilpos.token', t), token);
         const page = await context.newPage();
         const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');
         const api = new Map();
         cdp.on('Network.responseReceived', (e) => {
-          if (e.response.url.includes('/api/')) api.set(e.requestId, { yol: new URL(e.response.url).pathname, status: e.response.status, bayt: 0 });
+          if (e.response.url.includes('/api/')) api.set(e.requestId, { id: e.requestId, yol: new URL(e.response.url).pathname, status: e.response.status, bayt: 0 });
         });
+        // Önbellekten doğrulanan yanıtı Chrome 200 diye bildirir; teldeki durum (304) ek bilgide
+        const tel = new Map();
+        cdp.on('Network.responseReceivedExtraInfo', (e) => tel.set(e.requestId, e.statusCode));
         cdp.on('Network.loadingFinished', (e) => {
           const x = api.get(e.requestId);
           if (x) x.bayt = e.encodedDataLength;
@@ -114,7 +128,7 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
         const yeniden = Date.now() - t2;
         await page.waitForTimeout(300);
         const yenidenBayt = [...api.values()].filter((x) => /\/api\/(bootstrap|urunler)$/.test(x.yol)).reduce((s, x) => s + x.bayt, 0);
-        const durumlar = [...api.values()].filter((x) => /\/api\/(bootstrap|urunler)$/.test(x.yol)).map((x) => `${x.yol.replace('/api/', '')} ${x.status}`);
+        const durumlar = [...api.values()].filter((x) => /\/api\/(bootstrap|urunler)$/.test(x.yol)).map((x) => `${x.yol.replace('/api/', '')} ${tel.get(x.id) ?? x.status}`);
         kosular.push({ giris, heapMB: Math.round(heap / 1e5) / 10, ilkKB: kb(ilkBayt), arama, yeniden, yenidenKB: kb(yenidenBayt), durumlar });
         await context.close();
       }
@@ -122,7 +136,7 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
       out[gorunum] = { girisMs: orta('giris'), heapMB: orta('heapMB'), ilkApiKB: orta('ilkKB'), aramaMs: orta('arama'), yenidenMs: orta('yeniden'), yenidenApiKB: orta('yenidenKB'), yenidenIstekler: kosular[2].durumlar, kosular };
     }
   } finally {
-    await browser.close();
+    rmSync(profiller, { recursive: true, force: true });
   }
   return out;
 }
