@@ -9,6 +9,8 @@ import { lineGross } from '@shared/order-calc';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO, OrderDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
+import { vergiAnahtari } from '@shared/vergi';
+import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { post } from './api';
 
 /** Sunucunun verdiği banka gün sonu kâğıdı (`server/okc/service.ts` `PavoEodSlip`) */
@@ -272,13 +274,16 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   );
 }
 
-/** KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı). Matrah ve KDV kuruş hassasiyetinde: tam şilinde de iki ondalık */
-const KdvRows = ({ rows }: { rows: { rate: number; base: number; kdv: number }[] }) =>
+/**
+ * KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı). Matrah ve KDV kuruş hassasiyetinde: tam şilinde de iki ondalık.
+ * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen
+ */
+const KdvRows = ({ rows }: { rows: { rate: number; code?: string; base: number; kdv: number }[] }) =>
   rows.length ? (
     <div className="rc-block">
       <Row small l="KDV oranı / matrah" r="KDV" />
       {rows.map((k) => (
-        <Row key={k.rate} small l={`%${k.rate} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
+        <Row key={vergiAnahtari(k)} small l={`${vergiEtiketi(k)} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
       ))}
     </div>
   ) : null;

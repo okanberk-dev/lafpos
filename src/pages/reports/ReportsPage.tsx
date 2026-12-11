@@ -47,6 +47,8 @@ import { lossParts, previousShort } from '@/lib/reportLabels';
 import { REMOTE, REMOTE_REPORTS, storedShop } from '@/lib/remote';
 import { useProfil } from '@/lib/profilKapisi';
 import { kapiAcik, PROFIL_RAPORLARI } from '@shared/profil-ekranlari';
+import { vergiAnahtari } from '@shared/vergi';
+import { vergiEtiketi } from '@shared/vergi-etiketi';
 
 type ReportKey = 'ciro' | 'urunler' | 'saatlik' | 'hazirlama' | 'adisyon' | 'platformlar' | 'kayip' | 'happy' | 'personel' | 'aktarim';
 type ProductView = 'urun' | 'kategori';
@@ -434,7 +436,7 @@ interface Summary {
   availableFrom?: string;
   asOf: number;
   waterfall: { list: number; complimentary: number; discounts: number; service: number; revenue: number; kdv: number; netExKdv: number };
-  kdv: { rate: number; gross: number; base: number; kdv: number }[];
+  kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
   reconciliation: { paidClosed: number; difference: number; paidOpen: number };
   perGuest: number | null;
 }
@@ -689,15 +691,15 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                     <ReportTable
                       caption="KDV oranlarına göre"
                       rows={s.kdv}
-                      rowKey={(k) => String(k.rate)}
+                      rowKey={(k) => vergiAnahtari(k)}
                       stackBelow="xl"
                       columns={[
-                        { key: 'oran', header: 'Oran', cell: (k) => <span className="font-medium">%{k.rate}</span> },
+                        { key: 'oran', header: 'Oran', cell: (k) => <span className="font-medium">{vergiEtiketi(k)}</span> },
                         { key: 'matrah', header: 'Matrah', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tlKesin(k.base)}</span> },
                         { key: 'kdv', header: 'KDV', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="text-ink-2">{tlKesin(k.kdv)}</span> },
                         { key: 'ciro', header: 'Ciro', align: 'right', className: 'whitespace-nowrap', cell: (k) => <span className="font-medium">{tl(k.gross)}</span> },
                       ]}
-                      phoneTitle={(k) => `%${k.rate}`}
+                      phoneTitle={(k) => vergiEtiketi(k)}
                       phoneMeta={(k) => `Matrah ${tlKesin(k.base)} · KDV ${tlKesin(k.kdv)}`}
                       phoneAside={(k) => tl(k.gross)}
                     />

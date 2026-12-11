@@ -455,7 +455,7 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
   const secili = kalemler.filter((i) => (adet[i.id] ?? 0) > 0);
   const plan = refundCalc(
     {
-      lines: order.items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
+      lines: order.items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, taxCode: i.taxCode, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
       discount: order.discountType && order.discountValue != null ? { type: order.discountType, value: order.discountValue } : null,
       serviceRate: order.serviceRate,
       kesir: paraKesri(),
