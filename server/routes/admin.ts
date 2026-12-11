@@ -18,7 +18,7 @@ import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
 import { mobilParaAcik } from '@shared/profil';
 import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
-import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
+import { etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { gizliYetkileriKoru, kasadaAcik, kasadaEkAcik, odemeCinsiKapisi, profilEkKapaliHatasi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
 import { barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, satisBirimiMi, type UrunNiteligi, URUN_KODU_EN_COK, urunKoduYaz } from '@shared/urun-alanlari';
@@ -180,8 +180,18 @@ const productLocal = z.object({
       const oranlar = etkinVergiOranlari('urun');
       if (!oranlar.includes(v)) ctx.addIssue({ code: 'custom', message: kdvOranHatasi(oranlar) });
     }),
+  // Vergi kodu (KP-6b; shared/vergi.ts `vergiYazimi`): yalnız profilinde vergi bölümü olan kasada yazılır, kod oranı belirler
+  // (oranla çelişirse 400 `vergi_kodu`); Türkiye'de alan yok sayılır, hiçbir şey yazılmaz
+  taxCode: z.string().max(4).nullish(),
   isService: z.boolean().optional(),
 });
+
+/** Ürün yazımının vergi kodu ve oranı: profilin kodlarıyla çelişen istek 400 `vergi_kodu` */
+function urunVergisi(girdi: { kdvRate?: number; taxCode?: string | null }, p?: ProductRow) {
+  const v = etkinVergiYazimi({ oran: girdi.kdvRate, kod: girdi.taxCode }, p ? { oran: p.kdvRate, kod: p.taxCode } : undefined);
+  if (!v.ok) throw bad(v.hata, 'vergi_kodu');
+  return v;
+}
 const productPos = z.object({
   shortName: z.string().max(30).nullish(),
   stationId: z.string().nullish(),
@@ -415,8 +425,10 @@ adminRoutes.post('/products', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
-  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }));
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }));
   tamBirim('Ürün fiyatı', input.price, input.priceL);
+  // Vergi kodu (KP-6b): profilde vergi yoksa yazılmaz (`kod` boş), varsa gelen kod ya da orandan çözülen kod
+  const vergi = urunVergisi({ kdvRate: input.kdvRate, taxCode });
   // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
   if (groupIds?.length) profilKapisi('secenek');
   kapaliAlan(input, 'portionsLeft', null, 'porsiyon');
@@ -436,7 +448,7 @@ adminRoutes.post('/products', async (c) => {
   tx((t) => {
     magazaTekilligi(t, { barcode: input.barcode, sku: magaza.sku }, null);
     t.insert(schema.products)
-      .values({ id, ...input, ...magazaYazimi(magaza), priceL: input.priceL ?? null, isService: input.isService ?? false, active: true })
+      .values({ id, ...input, ...(vergi.kod ? { taxCode: vergi.kod } : {}), ...magazaYazimi(magaza), priceL: input.priceL ?? null, isService: input.isService ?? false, active: true })
       .run();
     fx.audit(t, { userId: user.id, action: 'menu.product', entity: 'product', entityId: id, message: `${user.name} yerel ürün ekledi: ${input.name}` });
     if (groupIds && groupNames) writeProductGroups(t, fx, user, { id, name: input.name }, groupIds, groupNames);
@@ -451,11 +463,17 @@ adminRoutes.patch('/products/:id', async (c) => {
   const p = db.select().from(schema.products).where(eq(schema.products.id, c.req.param('id'))).get();
   if (!p) throw notFound('Ürün');
   // groupIds gönderilmezse bağlar değişmez; gönderilirse ürün alanlarıyla aynı işlemde yazılır
-  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, ...input } = await body(
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(
     c,
     patchOf(productLocal).merge(patchOf(productPos)).merge(patchOf(productMagaza)).extend({ groupIds: groupIdsShape.optional() }),
   );
   tamBirim('Ürün fiyatı', input.price, input.priceL);
+  // Vergi kodu (KP-6b): yalnız kod gelirse oran koddan; yalnız oran gelirse kod orandan (eski kod o oranda geçerliyse kalır).
+  // Türkiye'de kod yok sayılır
+  const vergi = urunVergisi({ kdvRate: input.kdvRate, taxCode }, p);
+  const vergiKodlu = etkinVergiKodlari() != null && taxCode != null;
+  if (vergi.oran !== undefined) input.kdvRate = vergi.oran;
+  const yeniKod = vergi.kod !== undefined && vergi.kod !== p.taxCode ? vergi.kod : undefined;
   if (groupIds?.length) profilKapisi('secenek');
   kapaliAlan(input, 'portionsLeft', p.portionsLeft, 'porsiyon');
   kapaliAlan(input, 'stationId', p.stationId, 'mutfak');
@@ -478,7 +496,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   // gelmiş ürün kip `site` iken (panel şubeyi siteye aldı) kasada düzenlenir: artık hiçbir eşitleme onu yazmaz (K2 notu b)
   const synced = !kasadaDuzenlenir(p);
   const panelden = synced && p.extSource === 'panel';
-  if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || input.categoryId !== undefined)) {
+  if (synced && (input.name !== undefined || input.price !== undefined || input.priceL !== undefined || input.kdvRate !== undefined || vergiKodlu || input.categoryId !== undefined)) {
     // Nerede düzenleneceği kipe ve ürünün kaynağına göre (shared/urun-kaynagi.ts): siteden gelen ürün laffogato.net'in
     // panelinde, panel de menüyü veriyorsa (karma) Asil yönetim panelinde (Ürünler) de; panelden gelen yalnız Asil yönetim panelinde
     throw conflict(`Bu ürün ${panelden ? 'Asil yönetim panelinden' : 'siteden'} geliyor: ad, fiyat, boy, KDV ve kategori ${urunDuzenlemeYeri(p.extSource, panelMenuKipi())} değişir. AsilPOS'ta yalnız kasa alanları düzenlenir`, 'synced_field');
@@ -510,7 +528,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   const next = { ...p, name: input.name ?? p.name, priceL: input.priceL !== undefined ? input.priceL : p.priceL, posName: input.posName !== undefined ? input.posName : p.posName };
   const namesOf = (x: typeof next) => posNamesOf(x, suffix).map((n) => `${n.size}:${posNameKey(n.name)}`).join('|');
   if (namesOf(next) !== namesOf(p)) assertPosNameFree(next);
-  const patch = { ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)), ...magazaYazimi(magaza) };
+  const patch = { ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)), ...(yeniKod ? { taxCode: yeniKod } : {}), ...magazaYazimi(magaza) };
   // Porsiyon doldurulunca (sayaç 0'dan yukarı) ürün satışa açılır. Kapalı ve siteye bağlıysa önce sitede (yalnız
   // yerelde açılan ürünü sitenin sonraki senkronu yeniden kapatırdı); site kabul etmezse 502 ve hiçbir alan kaydedilmez.
   // Sayaç bitmemişken yapılan kayıt (istasyon, renk, aynı sayaç) Satışta bilgisine dokunmaz: sitenin ya da kasiyerin
@@ -524,7 +542,7 @@ adminRoutes.patch('/products/:id', async (c) => {
       magazaTekilligi(t, tekil, p.id);
       t.update(schema.products).set({ ...patch, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
       if (groupIds && groupNames) writeProductGroups(t, fx, user, { id: p.id, name: input.name ?? p.name }, groupIds, groupNames);
-      auditProductEdit(t, fx, user, p, { ...input, listPrice: magaza.listPrice }, keptPosName);
+      auditProductEdit(t, fx, user, p, { ...input, listPrice: magaza.listPrice, ...(yeniKod ? { taxCode: yeniKod } : {}) }, keptPosName);
       if (site) {
         // İnternet yokken ürün kasada açılır, sitenin yazımı giden kutusunda bekler (aynı ürünün bekleyeninin yerini alır)
         if (site === 'kuyrukta') enqueueSiteAvailability(t, p, true, user.name);
@@ -558,7 +576,7 @@ function auditProductEdit(
   fx: Effects,
   user: AuthUser,
   p: ProductRow,
-  input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number; stationId?: string | null; listPrice?: number | null },
+  input: { name?: string; categoryId?: string; price?: number; priceL?: number | null; kdvRate?: number; taxCode?: string; stationId?: string | null; listPrice?: number | null },
   keptPosName: string | null,
 ) {
   const nextL = input.priceL !== undefined ? (input.priceL ?? null) : p.priceL;
@@ -568,12 +586,14 @@ function auditProductEdit(
   const price = input.price !== undefined && input.price !== p.price ? input.price : null;
   const sizeL = nextL !== p.priceL;
   const kdv = input.kdvRate !== undefined && input.kdvRate !== p.kdvRate ? input.kdvRate : null;
+  // Vergi kodu (KP-6b; yalnız vergi kodlu şubede): fiyat değişikliği gibi `menu.price`, eski → yeni
+  const kod = input.taxCode !== undefined && input.taxCode !== p.taxCode ? input.taxCode : null;
   const name = input.name !== undefined && input.name !== p.name ? input.name : null;
   const categoryId = input.categoryId !== undefined && input.categoryId !== p.categoryId ? input.categoryId : null;
   // Sipariş fişinin yeri (0.42.0): yalnız değişince; uzaktan "Fişin yerini eşitle" de bu uçtan, kayıtta eski → yeni
   const station = input.stationId !== undefined && (input.stationId ?? null) !== p.stationId;
   const nextStation = station ? (input.stationId ?? null) : p.stationId;
-  if (price === null && !sizeL && kdv === null && name === null && categoryId === null && !station && !listChanged) return;
+  if (price === null && !sizeL && kdv === null && kod === null && name === null && categoryId === null && !station && !listChanged) return;
   const sized = p.priceL != null || nextL != null;
   const money = (k: number | null) => (k == null ? 'yok' : tl(k));
   const catName = (id: string) => t.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, id)).get()?.name ?? 'bilinmeyen kategori';
@@ -582,17 +602,19 @@ function auditProductEdit(
   if (listChanged) prices.push(`liste fiyatı ${money(p.listPrice)} → ${money(nextList)}`);
   const others = [
     kdv !== null && `KDV %${p.kdvRate} → %${kdv}`,
+    kod !== null && `vergi kodu ${p.taxCode ?? 'yok'} → ${kod}`,
     name !== null && `ad “${p.name}” → “${name}”`,
     categoryId !== null && `kategori ${catName(p.categoryId)} → ${catName(categoryId)}`,
     keptPosName !== null && `panel satış adı korundu: ${keptPosName}`,
     station && `sipariş fişinin yeri ${stationName(p.stationId)} → ${stationName(nextStation)}`,
   ].filter((x): x is string => !!x);
-  const verb = price === null && !sizeL && listChanged ? 'liste fiyatını değiştirdi' : prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : 'ürününü düzenledi';
+  const verb = price === null && !sizeL && listChanged ? 'liste fiyatını değiştirdi' : prices.length ? 'fiyatını değiştirdi' : kdv !== null ? 'KDV oranını değiştirdi' : kod !== null ? 'vergi kodunu değiştirdi' : 'ürününü düzenledi';
   const from: Record<string, unknown> = {};
   const to: Record<string, unknown> = {};
   if (price !== null) [from.price, to.price] = [p.price, price];
   if (sizeL) [from.priceL, to.priceL] = [p.priceL, nextL];
   if (kdv !== null) [from.kdvRate, to.kdvRate] = [p.kdvRate, kdv];
+  if (kod !== null) [from.taxCode, to.taxCode] = [p.taxCode, kod];
   if (name !== null) [from.name, to.name] = [p.name, name];
   if (categoryId !== null) [from.categoryId, to.categoryId] = [p.categoryId, categoryId];
   if (keptPosName !== null) [from.posName, to.posName] = [p.posName, keptPosName];
@@ -600,7 +622,7 @@ function auditProductEdit(
   if (listChanged) [from.listPrice, to.listPrice] = [p.listPrice, nextList];
   fx.audit(t, {
     userId: user.id,
-    action: prices.length || kdv !== null ? 'menu.price' : 'menu.product',
+    action: prices.length || kdv !== null || kod !== null ? 'menu.price' : 'menu.product',
     entity: 'product',
     entityId: p.id,
     message: `${user.name} ${p.name} ${verb}: ${[...prices, ...others].join('; ')}`,

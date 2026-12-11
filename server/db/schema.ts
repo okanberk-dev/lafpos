@@ -195,6 +195,11 @@ export const products = sqliteTable(
     /** L boy fiyat; null ise tek boy */
     priceL: integer('price_l'),
     kdvRate: integer('kdv_rate').notNull().default(10),
+    /**
+     * Vergi kodu (KP-6b; shared/vergi.ts): yalnız şube profilinde vergi bölümü olan kasada yazılır (Kenya: B %16, C %0,
+     * A muaf). Kod oranı belirler; boşsa kod orandan çözülür (`vergiKodu`). Türkiye kafesinde hep boş
+     */
+    taxCode: text('tax_code'),
     stationId: text('station_id').references(() => stations.id, { onDelete: 'set null' }),
     color: text('color'),
     image: text('image'),
@@ -672,6 +677,11 @@ export const orderItems = sqliteTable(
     /** Ürünün boy fiyatı (seçenek ve indirim öncesi) */
     basePrice: integer('base_price').notNull(),
     kdvRate: integer('kdv_rate').notNull(),
+    /**
+     * Satış anında dondurulan vergi kodu (KP-6b; oran gibi): ürünün kodu sonradan değişse de kalem değişmez; KDV dökümü
+     * profilde vergi varken oran ve kod başınadır. Türkiye kafesinde hep boş (döküm yalnız oran başına)
+     */
+    taxCode: text('tax_code'),
     discount: integer('discount').notNull().default(0),
     discountReason: text('discount_reason'),
     happyHour: bool('happy_hour').notNull().default(false),

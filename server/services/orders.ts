@@ -3,6 +3,7 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
 import { allocate, birimAdimi, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
+import { etkinVergiKodu } from '@shared/vergi';
 import {
   discountGrowth,
   happyHourUnit,
@@ -472,6 +473,9 @@ export function addItems(
         unitPrice: unit,
         basePrice: base,
         kdvRate: p.kdvRate,
+        // Vergi kodu oranla birlikte satış anında dondurulur (KP-6b): ürünün kodu sonra değişse de kalem değişmez. Profilde
+        // vergi bölümü yoksa (Türkiye) boş
+        taxCode: etkinVergiKodu(p.kdvRate, p.taxCode) ?? null,
         happyHour: happy,
         note: line.note?.trim().slice(0, 200) || null,
         stationId,

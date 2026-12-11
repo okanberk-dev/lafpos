@@ -2,7 +2,8 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'dr
 import { odenmezByPerson } from '@shared/comp';
 import { tl } from '@shared/money';
 import { cleanRecipientName, handoverByRecipient } from '@shared/teslim';
-import { calcOrder, offDeviceTotals } from '@shared/order-calc';
+import { calcOrder, type KdvRow, offDeviceTotals } from '@shared/order-calc';
+import { vergiDokumuTopla } from '@shared/vergi';
 import { addDays, businessDate, businessDayStartMs, fmtDateShort } from '@shared/time';
 import { type BusinessDayDTO, type CashMovePayment, isCompanyCardMove, type ShiftCountDTO } from '@shared/types';
 import { nextZNo } from '@shared/z-no';
@@ -511,7 +512,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const odenmezItems: (typeof items)[number][] = [];
   let service = 0;
   let netSales = 0;
-  const kdv = new Map<number, { gross: number; base: number; kdv: number }>();
+  // KDV dökümü: adisyonların saklı satırları oran başına; vergi kodlu şubede oran ve kod başına (KP-6b, shared/vergi.ts)
+  const kdvSatirlari: KdvRow[] = [];
   const products = new Map<string, { name: string; qty: number; amount: number }>();
   const byUser = new Map<string, { orders: number; amount: number }>();
 
@@ -523,13 +525,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     complimentary += totals.complimentary;
     service += totals.service;
     netSales += totals.total;
-    for (const r of totals.kdv) {
-      const k = kdv.get(r.rate) ?? { gross: 0, base: 0, kdv: 0 };
-      k.gross += r.gross;
-      k.base += r.base;
-      k.kdv += r.kdv;
-      kdv.set(r.rate, k);
-    }
+    kdvSatirlari.push(...totals.kdv);
     for (const i of its) {
       if (!i.voided && i.complimentary && i.compKind === 'odenmez') {
         odenmez += i.qty * i.unitPrice;
@@ -610,7 +606,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     payments: [...payMap.values()].sort((a, b) => b.amount - a.amount),
     byZField,
     offDevice,
-    kdv: [...kdv.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, ...v })),
+    kdv: vergiDokumuTopla(kdvSatirlari),
     tips: salesPays.reduce((a, p) => a + p.tip, 0),
     cariSales,
     cariCollections: collections.reduce((a, p) => a + p.amount, 0),

@@ -63,8 +63,8 @@ export interface RemoteDayReport {
   pay: [string, string, number, number][];
   /** Satış türleri: [tür, adisyon, tutar] */
   types: [string, number, number][];
-  /** KDV: [oran, KDV dahil, matrah, KDV] */
-  kdv: [number, number, number, number][];
+  /** KDV: [oran, KDV dahil, matrah, KDV]; vergi kodlu şubede (KP-6b) beşinci öğe vergi kodu, Türkiye'de yok */
+  kdv: ([number, number, number, number] | [number, number, number, number, string])[];
   /** Kapanan satış, kapandığı dakikaya göre (gün başından): [dakika, ciro, adisyon]; bugünün kıyası için */
   closes: [number, number, number][];
   /** Ürünler: [anahtar, ad, boy, kategori, adet, ciro, ikram adedi, iptal adedi] */

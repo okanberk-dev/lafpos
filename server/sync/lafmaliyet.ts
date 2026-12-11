@@ -610,8 +610,9 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       zayiTotal: para.tutar(compTotal('zayi'), 'z.zayiTotal'),
       // Günün KDV'si AsilPOS'un dökümü (adisyon başına yuvarlanmış, oran başına toplam); lafmaliyet yeniden hesaplamaz.
       // Matrah öteki tutarlar gibi ana birimde, vergi her birimde en çok iki ondalık ve oranın netinden matrahın farkı:
-      // her oranda matrah + vergi = net (hesap sözleşmesi §1, §6; server/sync/gun-parasi.ts `kdvSatiri`)
-      vat: (summary.kdv ?? []).map((k) => ({ rate: k.rate, ...para.kdvSatiri(k.base, k.kdv) })),
+      // her oranda matrah + vergi = net (hesap sözleşmesi §1, §6; server/sync/gun-parasi.ts `kdvSatiri`). Vergi kodlu
+      // şubede (KP-6b) satır oran ve kod başınadır, kod `code` alanında; Türkiye'de alan yok (yük bayt bayt aynı)
+      vat: (summary.kdv ?? []).map((k) => ({ rate: k.rate, ...(k.code ? { code: k.code } : {}), ...para.kdvSatiri(k.base, k.kdv) })),
       openedAt: new Date(day.openedAt).toISOString(),
       closedAt: day.closedAt != null ? new Date(day.closedAt).toISOString() : null,
       okcZNo: okc?.zNo != null ? String(okc.zNo) : null,
