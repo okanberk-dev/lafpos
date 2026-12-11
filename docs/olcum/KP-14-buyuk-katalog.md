@@ -118,14 +118,60 @@ lafzından bilinçli sapma): satış ekranını kullanan her rol (bar ve mutfak 
 aynı listeyi okur; uçlar fazladan veri vermez, maliyet yalnız `rapor.maliyet` ile. `siparis.al` gibi bir izin bar ve mutfak
 rollerinin ürün listesini keserdi.
 
+## KP-15a: satış ekranında okutmadan satıra (11 Aralık 2026)
+
+KP-15a mağaza kasasının satış ekranını yazdı (okuyucu katmanı, barkod ucu, sunucuda arama). Aynı betik tarayıcı bölümünde artık
+bu ekranı ölçer (`npm run olcum:katalog -- --n 3500,10000 --etiket kp15a`; ham sonuç `e2e/out/olcum-kp14-kp15a.json`):
+
+- **Okutmadan satıra (tarayıcı):** okuyucu benzetimi (5 ms aralıklı tuşlar ve Enter, Playwright), Enter'ın anından (sayfanın
+  ilk dinleyicisi, okuyucu katmanından önce) satırların adet toplamının beklenene ulaştığı değişikliğin çizildiği kareye
+  (`requestAnimationFrame`). Yol: okuyucu katmanı → sıra → barkod ucu → aynı ürünün satırı varsa adet ucu, yoksa kalem ekleme
+  ucu → sipariş önbelleği → çizim. Kasa ekranında ve 320 px telefonda 40'ar okutma (iki satış, katalogdan seyrek seçilmiş 40
+  barkod; her dördüncü okutma önceki ürünün yinelenmesi, adet artışı).
+- **Giriş:** adresten (`/adisyon/<id>`) okuyucunun kurulmasına ve arama kutusunun çizilmesine (KP-14'ün ölçüsü ilk ürün
+  karosunaydı; mağaza ekranında karo yok, sayılar doğrudan karşılaştırılmaz).
+- **Listesiz:** aynı ölçü, `GET /api/urunler` tarayıcıda boş listeyle karşılanarak: ilk açılışta tam liste gerekiyor mu.
+- **Arama:** kutuya "beige" yazılınca sunucunun sonucunun listede çizilmesi; ekran son tuştan 150 ms sonra sorar.
+
+| Ölçü (ms, p50 / p95; tarayıcıda ortanca) | 3.500 | 10.000 | Hedef |
+| --- | --- | --- | --- |
+| Okutmadan satıra, kasa ekranı (`kucuk-pc`) | 37 / 55 | 48 / 78 | p95 ≤ 150 |
+| Okutmadan satıra, 320 px telefon | 39 / 47 | 35 / 53 | p95 ≤ 150 |
+| Okutmadan satıra, listesiz kasa ekranı | 39 / 54 | 42 / 54 | — |
+| Satış ekranına giriş, kasa ekranı / telefon / listesiz | 601 / 619 / 535 | 740 / 685 / 534 | — |
+| Yeniden açılış, kasa ekranı (liste 304) | 557 | 659 | — |
+| JS belleği (MB), listeyle / listesiz | 6,8 / 4,7 | 10,6 / 4,7 | — |
+| İlk açılışta inen API (ham KB), listeyle / listesiz | 2.341 / 17 | 6.658 / 17 | — |
+| Aramada sonucun çizilmesi (150 ms bekleme dahil) | 249 | 240 | — |
+| Sunucu araması (uç) | 2,5 / 3,9 | 3,5 / 6,2 | p95 ≤ 20 |
+| Okutmadan satıra, sunucu (çözüm + kalem ekleme) | 7,5 / 15 | 7,9 / 14 | p95 ≤ 50 |
+
+**Okuma:** okutmadan satıra katalog büyüklüğüne bakmaz (sunucuda iki dizinli sorgu ve tek yazım; tarayıcıda yalnız siparişin
+satırları çizilir) ve hedefin çok altında; süre iki isteğin gidiş dönüşü ve satırın çizimidir. Ürün listesi okutmayı
+hızlandırmıyor da yavaşlatmıyor da (listesiz aynı). Arama da katalogla büyümüyor: 150 ms bilinçli bekleme + ~90 ms (istek ve
+çizim); KP-14'ün istemci araması 10.000 üründe tuş başına ~130 ms işlemci harcıyordu, sunucu araması 6 ms.
+
+**Karar: ilk açılışta ürün listesi şimdilik yine iner.** Liste satış ekranının okutma ve arama yolunda değil (yukarıda
+listesiz satır aynı); ama uygulamanın açılış verisinin parçası (`src/lib/boot.ts` `acilisiTamamla`): Yönetim › Ürünler ve
+seçenekler, komut paleti, tükendi penceresi, Raporlar, sayfa yeniden açılınca satırın nitelik ve stok kodu özeti onu okur. Listesiz
+açılış 10.000 üründe ~200 ms (yerelde, ilk açılış) ve ~6 MB bellek kazandırır; yeniden açılışta liste zaten 304 ile
+önbellekten gelir (17 KB). Bu kazanç, listeyi bütün ekranlardan ayırmanın işini bugün karşılamıyor. Wi-Fi'deki telefon ya
+da tablette ilk açılıştaki 369 KB gzip ağın hızına bağlı olarak giriş süresine eklenir; gerçek mağaza ağında ölçülür
+(KP-22'nin gerçek kataloğuyla), listeyi tembel yükleme o zaman ele alınır.
+
+**Ölçümün sınırı:** benzetimin tuşları CDP ile tek tek gider ve sayfa her birini işleyince sıradakine geçer: gerçek okuyucu
+beklemez. Sayfanın ilk etkileşiminde ilk tuş 50 ms'den geç gelebildiği için (algılayıcının kopma sınırı) her satışın ilk
+okutmasından önce sayfaya bir kez tıklanır; e2e akışı da öyle yapar. Gerçek okuyucuyla (USB HID, Zebra DataWedge) kasada
+denenecek (§9, sayım cihazı sorusu).
+
 ## Kalanlar
 
 - **İlk açılışta liste bütünüyle iner** (10.000'de 369 KB gzip, yerelde 6,6 MB). Kasa penceresinin kalıcı profili kasiyerin
   listesini disk önbelleğinde tutar; gizli pencere ya da profilsiz tarayıcı her açılışta indirir. Maliyet gören patron ve
   müdürün listesi önbelleğe yazılmaz, her açılışta iner (~430 KB gzip). Ürünlerden biri değişince liste yine
   bütünüyle iner (fark yüklemesi yok); olay sıklığı fiyat ve tükendi değişikliğiyle sınırlı.
-- **Satış ekranı hâlâ istemcide arar** ve listeyi açılışta alır: KP-15'in perakende satış ekranı okutmada barkod ucunu,
-  aramada sunucu ucunu kullanacak.
+- **İlk açılışta liste yine iner** (yukarıda, "KP-15a" kararı): satış ekranı okutmada barkod ucunu, aramada sunucu ucunu
+  kullanıyor; liste ötekilerin ve satır özetinin.
 - **Metin araması dizinle yapılamaz:** SQLite'ın tam metin dizini (FTS5) elle yazılmış göç ister (AGENTS.md kural 9). Sunucu
   katlanmış ad ve içerik satırlarını bellekte tutar, ürün tablosu değişince ya da menü veya ayar olayından sonra bir kez kurar.
   Değişiklik denetimi tabloyu sayar (`count`, `max(updated_at)`; ~1 ms).
