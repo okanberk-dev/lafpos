@@ -152,7 +152,7 @@ describe('saf yardımcılar (shared/urun-alanlari.ts)', () => {
   });
 
   it('ek (ters kapı) yalnız mağazada açık; kapı tablosuna girmez', () => {
-    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun', 'magazaStok']);
+    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun', 'magazaSatis', 'magazaStok']);
     expect(PROFIL_KAPI_ANAHTARLARI).not.toContain('magazaUrun');
     expect(PROFIL_EKLERI.magazaUrun.isTurleri).toEqual(['perakende']);
     expect(ekAcik('magazaUrun', null)).toBe(false);
