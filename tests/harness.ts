@@ -46,6 +46,16 @@ export async function startApp(extraEnv: Record<string, string> = {}, opts: { br
     tokens[who] = (await ok<{ token: string }>('', 'POST', '/auth/login', { pin })).token;
   }
 
+  /**
+   * Açılış verisi, ekranların gördüğü gibi (src/lib/boot.ts `acilisiTamamla`): mağaza kasasında (KP-14) ürün listesi açılış
+   * verisinde yok, GET /urunler'den bağlanır; kafe kasasında açılış verisi olduğu gibi
+   */
+  async function acilis<T = BootstrapDTO>(who: string): Promise<T> {
+    const b = await ok<Record<string, unknown>>(who, 'GET', '/bootstrap');
+    if (!b.products && typeof b.urunIsareti === 'string') b.products = (await ok<{ products: unknown[] }>(who, 'GET', '/urunler')).products;
+    return b as T;
+  }
+
   for (const [who, pin] of Object.entries(PINS)) await login(who, pin);
   const boot = await ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
   /** Siteden gelen ürünün fiyatı API'den değişmez (`synced_field`); beklenen tutarları sabit tutmak isteyen test doğrudan yazar */
@@ -54,7 +64,7 @@ export async function startApp(extraEnv: Record<string, string> = {}, opts: { br
     const { eq } = await import('drizzle-orm');
     db.update(schema.products).set({ price }).where(eq(schema.products.name, name)).run();
   }
-  return { call, ok, login, tokens, boot, pinPrice, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { call, ok, acilis, login, tokens, boot, pinPrice, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 export type Harness = Awaited<ReturnType<typeof startApp>>;

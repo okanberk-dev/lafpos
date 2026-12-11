@@ -1,20 +1,56 @@
 import { useQuery } from '@tanstack/react-query';
 import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
-import type { BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
+import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
 import { paraProfiliniKur } from './para';
 import { REMOTE, REMOTE_SLOW_POLL_MS } from './remote';
+import { onSessionEnd } from './sessionEnd';
 
 /**
- * Açılış verisini alır ve ekrana verilmeden önce para biçimini şube profilinden kurar (src/lib/para.ts). `['bootstrap']`
- * sorgusunun her `queryFn`'i bunu kullanır
+ * Açılış verisini alır ve ekrana verilmeden önce para biçimini şube profilinden kurar (src/lib/para.ts), mağaza kasasında
+ * ürün listesini bağlar (`acilisiTamamla`). `['bootstrap']` sorgusunun her `queryFn`'i bunu kullanır
  */
 export function fetchBoot(): Promise<BootstrapDTO> {
-  return get<BootstrapDTO>('/bootstrap').then((boot) => {
-    paraProfiliniKur(boot);
-    return boot;
-  });
+  return get<AcilisYaniti>('/bootstrap').then(acilisiTamamla);
+}
+
+/**
+ * Ürün listesinin tek yolu (KP-14, koşullu ürün yükü; docs/olcum/KP-14-buyuk-katalog.md). Kafe kasasında ve AsilPOS
+ * Uzaktan'da liste açılış verisinin içindedir: olduğu gibi döner, istek yok. Mağaza kasasında açılış verisi listenin yerine
+ * işaretini (`urunIsareti`) taşır; liste GET /api/urunler'den gelir ve bellekte işaretiyle durur: ayar, kullanıcı ya da gün
+ * olayıyla yeniden çekilen açılış verisi aynı işareti getirir, liste yeniden istenmez; menü olayı (src/lib/live.ts) işareti
+ * değiştirir, liste bir kez yeniden iner. Sayfa yeniden açılınca tarayıcı listeyi önbelleğinden sorar (ETag; değişmediyse
+ * 304, liste inmez). Ürünü kullanan her ekran listeyi açılış verisinden (`useBoot().products`, `useProducts`) okur
+ */
+export async function acilisiTamamla(boot: AcilisYaniti): Promise<BootstrapDTO> {
+  paraProfiliniKur(boot);
+  if (boot.products) return boot as BootstrapDTO;
+  return { ...boot, products: boot.urunIsareti ? await urunListesi(boot.urunIsareti) : [] };
+}
+
+let urunBellegi: { isaret: string; products: ProductDTO[] } | null = null;
+let urunIstegi: { isaret: string; istek: Promise<ProductDTO[]> } | null = null;
+// Maliyet yalnız rapor.maliyet ile: sonra giren kişi öncekinin listesini kullanmaz (işaretler de ayrı)
+onSessionEnd(() => {
+  urunBellegi = null;
+  urunIstegi = null;
+});
+
+/** Mağaza kasasının ürün listesi, işaretiyle: aynı işaret için tek istek (eşzamanlı iki açılış verisi de) */
+function urunListesi(isaret: string): Promise<ProductDTO[]> {
+  if (urunBellegi?.isaret === isaret) return Promise.resolve(urunBellegi.products);
+  if (urunIstegi?.isaret === isaret) return urunIstegi.istek;
+  const istek = get<{ products: ProductDTO[] }>('/urunler')
+    .then((r) => {
+      urunBellegi = { isaret, products: r.products };
+      return r.products;
+    })
+    .finally(() => {
+      if (urunIstegi?.istek === istek) urunIstegi = null;
+    });
+  urunIstegi = { isaret, istek };
+  return istek;
 }
 
 /**
@@ -39,6 +75,14 @@ export function useBoot(): BootstrapDTO {
   const { data } = useBootQuery();
   if (!data) throw new Error('Açılış verisi henüz yüklenmedi');
   return data;
+}
+
+/**
+ * Ürün listesi (KP-14): kafede açılış verisinin listesi, mağazada koşullu yükün listesi (`acilisiTamamla`); ikisinde de
+ * açılış verisiyle aynı anda hazırdır. Ürünü kullanan yeni ekran (KP-15 satış ekranı) buradan okur
+ */
+export function useProducts(): ProductDTO[] {
+  return useBoot().products;
 }
 
 export function productGroups(boot: BootstrapDTO, p: ProductDTO): OptionGroupDTO[] {

@@ -258,6 +258,8 @@ export const tr = {
   'hata.reference_format': 'İşlem kodunun biçimi yanlış (M-Pesa: 10 harf ve rakam; kart: 4 ile 20 arasında harf, rakam ya da tire)',
   'hata.reference_taken': '{kod} kodu zaten kullanıldı ({saat}, {tutar}, {yer}). Kodu denetleyin; doğruysa yetkili onayıyla yine de kullanılır',
   'hata.reference_setting': 'İşlem kodu ayarı sorulmaz, isteğe bağlı ya da zorunlu olur',
+  'hata.barcode_not_found': 'Bu barkodla ürün yok',
+  'hata.barcode_ambiguous': "Bu barkod birden çok üründe. Ürünü listeden seçin; yinelenen barkodu Yönetim › Ürünler'de düzeltin",
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

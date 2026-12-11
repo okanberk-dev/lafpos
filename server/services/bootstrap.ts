@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
-import type { BootstrapDTO, MeDTO, OptionGroupDTO, ProductDTO } from '@shared/types';
+import type { AcilisYaniti, BootstrapDTO, MeDTO, OptionGroupDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, can } from '../lib/auth';
 import { env } from '../env';
@@ -18,61 +18,17 @@ import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
 import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
-import { kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
-import { urunMagazaAlanlari } from '@shared/urun-alanlari';
-import { etkinVergiKoduAlani } from '@shared/vergi';
+import { ekAcik, kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
+import { acilisUrunleri, urunGorunumu } from './urun-katalogu';
 
 export function meDTO(u: AuthUser): MeDTO {
   return { id: u.id, name: u.name, role: u.role, color: u.color, permissions: [...u.permissions], maxDiscountPct: u.maxDiscountPct };
 }
 
-export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
-  const links = t.select().from(schema.productOptionGroups).orderBy(asc(schema.productOptionGroups.sort)).all();
-  const byProduct = new Map<string, string[]>();
-  for (const l of links) (byProduct.get(l.productId) ?? byProduct.set(l.productId, []).get(l.productId)!).push(l.groupId);
-  return t
-    .select()
-    .from(schema.products)
-    .orderBy(asc(schema.products.sort), asc(schema.products.name))
-    .all()
-    .map((p) => ({
-      id: p.id,
-      categoryId: p.categoryId,
-      name: p.name,
-      shortName: p.shortName,
-      description: p.description,
-      price: p.price,
-      priceL: p.priceL,
-      kdvRate: p.kdvRate,
-      // Vergi kodu (KP-6b): yalnız profilinde vergi bölümü olan kasada, kodsuz ürünün kodu orandan çözülmüş; Türkiye'de
-      // alan hiç yok (açılış verisi ve ürün listesi aynı)
-      ...etkinVergiKoduAlani(p.kdvRate, p.taxCode),
-      stationId: p.stationId,
-      color: p.color,
-      image: p.image,
-      active: p.active,
-      soldOutBy: p.soldOutBy ?? null,
-      hidden: p.hidden,
-      favorite: p.favorite,
-      sort: p.sort,
-      tags: p.tags,
-      allergens: p.allergens,
-      barcode: p.barcode,
-      isService: p.isService,
-      portionsLeft: p.portionsLeft,
-      extSource: p.extSource ?? null,
-      extId: p.extId,
-      siteMenuId: p.siteMenuId,
-      extRemovedAt: p.extRemovedAt ?? null,
-      posName: p.posName,
-      // Mağaza ürün alanları (KP-13): yalnız dolu olanlar; kafede hiçbiri yazılmaz (yanıt aynı)
-      ...urunMagazaAlanlari(p),
-      ...(withCost ? { cost: p.cost } : {}),
-      optionGroupIds: byProduct.get(p.id) ?? [],
-    }));
-}
+/** Ürün listesi server/services/urun-katalogu.ts'te (KP-14): Yönetim › Ürünler ve açılış verisi aynı işlevi okur */
+export { menuProducts } from './urun-katalogu';
 
 export function menuOptionGroups(t: Tx | DB): OptionGroupDTO[] {
   const items = t.select().from(schema.optionItems).where(eq(schema.optionItems.active, true)).orderBy(asc(schema.optionItems.sort)).all();
@@ -95,7 +51,13 @@ export function menuOptionGroups(t: Tx | DB): OptionGroupDTO[] {
     }));
 }
 
-export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
+/**
+ * Açılış verisi. Mağaza kasasında ürün listesi yerine `urunIsareti` (KP-14); `urunlerIcinde`: liste yine de içinde (AsilPOS
+ * Uzaktan'ın özeti, server/sync/cloud.ts: Uzaktan ürünleri açılış verisinden okur, mağaza kasasının ürün ucuna ulaşmaz)
+ */
+export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde: true }): BootstrapDTO;
+export function bootstrap(t: Tx | DB, user: AuthUser, secenek?: { urunlerIcinde?: boolean }): AcilisYaniti;
+export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde?: boolean } = {}): AcilisYaniti {
   const profil = acilisProfili(t);
   // Şube profilinin kapıları (KP-12; shared/profil-ekranlari.ts): mağaza şubesinde masa planı yok (masasız kip), Türkiye
   // dışında ModPOS geçmişi yok; yemek kartı türleri mağazada ve yurt dışında listede yok. Profil varsayılansa hepsi açık
@@ -153,8 +115,12 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
         extKey: c.extKey,
         active: c.active,
       })),
-    // Mağazada günlük porsiyon sayacı yok (KP-12): kafe iken yazılmış sayaç kayıtta kalır, satışta sayılmaz, ekranda görünmez
-    products: kapiAcik('porsiyon', profil) ? menuProducts(t, can(user, 'rapor.maliyet')) : menuProducts(t, can(user, 'rapor.maliyet')).map((p) => ({ ...p, portionsLeft: null })),
+    // Mağazada günlük porsiyon sayacı yok (KP-12): kafe iken yazılmış sayaç kayıtta kalır, satışta sayılmaz, ekranda görünmez.
+    // Mağaza kasasında (KP-14) liste yerine işareti: liste GET /api/urunler'den koşullu (server/routes/urunler.ts); AsilPOS
+    // Uzaktan'ın özeti listeyi bugünkü gibi taşır (`urunlerIcinde`)
+    ...(ekAcik('magazaUrun', profil) && !secenek.urunlerIcinde
+      ? { urunIsareti: urunGorunumu(t, can(user, 'rapor.maliyet')).isaret }
+      : { products: acilisUrunleri(t, can(user, 'rapor.maliyet')) }),
     optionGroups: menuOptionGroups(t),
     paymentMethods: t
       .select()

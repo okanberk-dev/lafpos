@@ -243,4 +243,6 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.reference_format': 'The transaction code has the wrong format (M-Pesa: 10 letters and digits; card: 4 to 20 letters, digits or dashes)',
   'hata.reference_taken': 'Code {kod} was already used ({saat}, {tutar}, {yer}). Check the code; if it is right, a manager can approve using it again',
   'hata.reference_setting': 'The transaction code setting is not asked, optional or required',
+  'hata.barcode_not_found': 'No product with this barcode',
+  'hata.barcode_ambiguous': 'This barcode is on more than one product. Pick the product from the list and fix the duplicate barcode in Admin › Products',
 };

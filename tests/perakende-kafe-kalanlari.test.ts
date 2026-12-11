@@ -30,7 +30,7 @@ describe('kafeden kalan happy hour, porsiyon ve istasyon mağazada uygulanmaz', 
     urunId = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriId, name: 'Havlu', price: 21_500, kdvRate: 20, stationId: istasyonId })).id;
     porsiyonluId = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriId, name: 'Bardak', price: 5_000, kdvRate: 20, portionsLeft: 1 })).id;
     await h.ok('patron', 'POST', '/admin/happy-hours', { name: 'Gün boyu', days: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '23:59', percent: 50, productIds: [urunId], active: true });
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.happyHours).toHaveLength(1);
     expect(boot.products.find((p) => p.id === porsiyonluId)?.portionsLeft).toBe(1);
   });
@@ -44,7 +44,7 @@ describe('kafeden kalan happy hour, porsiyon ve istasyon mağazada uygulanmaz', 
     expect(uyari[0]!.message).toContain('Kafeden kalanlar mağazada uygulanmaz, kayıtları yerinde: 1 etkin happy hour fiyata binmez, 1 üründeki porsiyon sayacı satışta sayılmaz');
     // Kayıtlar yerinde
     expect(db.select().from(schema.happyHours).all().filter((x) => x.active)).toHaveLength(1);
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.happyHours).toEqual([]);
     expect(boot.products.find((p) => p.id === porsiyonluId)?.portionsLeft).toBeNull();
     expect((await h.call<{ code: string }>('patron', 'GET', '/admin/happy-hours')).json.code).toBe('profil_kapali');

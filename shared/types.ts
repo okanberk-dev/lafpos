@@ -357,6 +357,9 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
   para?: ParaProfili;
 }
 
+/** Sunucunun açılış verisi yanıtı: mağaza kasasında `products` yok (`urunIsareti` var); istemci `BootstrapDTO`'ya tamamlar */
+export type AcilisYaniti = Omit<BootstrapDTO, 'products'> & { products?: ProductDTO[] };
+
 export interface BootstrapDTO {
   me: MeDTO;
   settings: PublicSettings;
@@ -364,7 +367,16 @@ export interface BootstrapDTO {
   tables: TableDTO[];
   stations: StationDTO[];
   categories: CategoryDTO[];
+  /**
+   * Ürünler. Mağaza kasasında (KP-14) sunucunun açılış verisinde yoktur, yerine `urunIsareti` gelir; istemci listeyi
+   * GET /api/urunler'den alıp buraya bağlar (src/lib/boot.ts `acilisiTamamla`): ekranlar her kasada burayı okur
+   */
   products: ProductDTO[];
+  /**
+   * Mağaza kasasında ürün listesinin işareti (KP-14; ETag'in tırnaksız hali, maliyet gören ile görmeyende ayrı): değişince
+   * liste yeniden istenir. Kafe kasasında ve AsilPOS Uzaktan'ın özetinde alan yok
+   */
+  urunIsareti?: string;
   optionGroups: OptionGroupDTO[];
   paymentMethods: PaymentMethodDTO[];
   happyHours: HappyHourDTO[];
