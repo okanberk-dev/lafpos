@@ -409,7 +409,13 @@ posRoutes.post('/orders/:id/cancel', async (c) => {
 posRoutes.post('/orders/:id/refund-items', async (c) => {
   const input = await body(
     c,
-    z.object({ items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1) })).min(1).max(100), reason, expectTotal: kurus.nullish(), ...approver }),
+    z.object({
+      // `damaged`: hasarlı iade, stoğa dönmez (yalnız stok defteri olan mağaza kasasında; KP-16a)
+      items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1), damaged: z.boolean().optional() })).min(1).max(100),
+      reason,
+      expectTotal: kurus.nullish(),
+      ...approver,
+    }),
   );
   const actor = actorFrom(c, input.approverPin);
   const id = c.req.param('id');

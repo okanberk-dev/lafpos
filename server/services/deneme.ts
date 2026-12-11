@@ -12,6 +12,7 @@ import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-per
 import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
+import { stokSiparisleriniSil, stokTablolariniSil } from './stok';
 
 /**
  * Deneme modu ve "Denemeyi bitir, gerçek kullanıma başla" (docs/03-ENTEGRASYON.md §4.3, docs/05-KASA-BILGISAYARI.md).
@@ -245,6 +246,9 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     t.delete(schema.shiftCounts).run();
     t.delete(schema.businessDays).run();
     t.delete(schema.auditLog).run();
+    // Mağaza kasasının stok defteri (KP-16a): deneme satışlarının hareketleri, bakiyeler ve uygulanan panel belgeleri.
+    // Kafede tablolar boştur
+    stokTablolariniSil(t);
     markRemovedDays(t, removedDates);
     // lafmaliyet'e bekleyen (eğitim) kayıtlar; siteye giden kurulum yazımları (masa kodları, Tükendi) kalır
     t.delete(schema.outbox).where(eq(schema.outbox.target, 'lafmaliyet')).run();
@@ -347,6 +351,8 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
   c.roomSessions = t.delete(schema.roomSessions).where(inArray(schema.roomSessions.orderId, orderIds)).run().changes;
   c.customerLedger = t.delete(L).where(ledgerWhere).run().changes;
   c.payments = t.delete(schema.payments).where(inArray(schema.payments.id, paymentIds)).run().changes;
+  // Mağaza kasasında silinen siparişlerin stok hareketleri; bakiye kalan hareketlerden yeniden (KP-16a; kafede boş)
+  stokSiparisleriniSil(t, orderIds);
   c.items = t.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).run().changes;
   c.orders = t.delete(O).where(inArray(O.dayId, dayIds)).run().changes;
   c.cashMovements = t.delete(schema.cashMovements).where(inArray(schema.cashMovements.dayId, dayIds)).run().changes;

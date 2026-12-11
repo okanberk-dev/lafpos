@@ -32,8 +32,14 @@ export const kasadaAcik = (kapi: ProfilKapiAnahtari, t: Tx | DB = db): boolean =
 export const kasadaEkAcik = (ek: ProfilEkAnahtari, t: Tx | DB = db): boolean => ekAcik(ek, kasaProfili(t));
 
 /** Kapalı ekin hatası (403 `profil_kapali`, `ek` ile) */
-export function profilEkKapaliHatasi(ek: ProfilEkAnahtari): HttpError {
-  return new HttpError(403, profilEkKapaliMetni(ek), PROFIL_KAPALI, { ek });
+export function profilEkKapaliHatasi(ek: ProfilEkAnahtari, p: SubeProfili = kasaProfili()): HttpError {
+  return new HttpError(403, profilEkKapaliMetni(ek, p), PROFIL_KAPALI, { ek });
+}
+
+/** Ek kapalıysa 403 `profil_kapali` (mağazaya özel uç: KP-16a Yönetim › Stok) */
+export function profilEkKapisi(ek: ProfilEkAnahtari, t: Tx | DB = db): void {
+  const p = kasaProfili(t);
+  if (!ekAcik(ek, p)) throw profilEkKapaliHatasi(ek, p);
 }
 
 /**
