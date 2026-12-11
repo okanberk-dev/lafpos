@@ -29,6 +29,7 @@ import { type DayCloseMove, type Movement } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
 import { recipientBodyOf, recipientLabel, recipientMissing, RecipientPicker, recipientsOf } from './RecipientPicker';
 import { ZView } from './ZView';
+import { IslemKodlari } from './IslemKodlari';
 
 /** Gün sonunun sonucu (adım 4): gün kapanınca Kasa'nın günü boşalır, özet bu kayıttan çizilir */
 export interface DayCloseResult {
@@ -520,6 +521,9 @@ export function DayCloseFlow({
               />
             )}
             {moveLine && <p className="text-pretty text-sm text-ink-2">Bugünkü hareketler: {moveLine}</p>}
+            {/* İşlem kodları (KP-18): kapatmadan önce M-Pesa ekstresi ve kart cihazının raporuyla karşılaştırılır; yalnız profili
+                varsayılan olmayan kasada ve rakamları görene (Türkiye'de bölüm de istek de yok) */}
+            <IslemKodlari dayId={day.id} date={day.date} />
             {!counted && (
               <Notice tone="warn" title="Sayım girilmeden kapanacak">
                 Yarın açılışta karşılaştırma olmaz. Sayımı yönetici sonra girer

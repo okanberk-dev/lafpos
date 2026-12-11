@@ -18,6 +18,8 @@ import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { newRequestId } from '@/lib/requestId';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
+import { useT } from '@/lib/dil';
+import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 
 interface Customer {
   id: string;
@@ -61,6 +63,12 @@ export default function CustomersPage() {
   const [formError, setFormError] = useState<{ name?: string; creditLimit?: string }>({});
   const [collect, setCollect] = useState<{ methodId: string; amount: string } | null>(null);
   const [collectError, setCollectError] = useState<string | null>(null);
+  /** Tahsilatta işlem kodu (KP-18): yalnız kod soran türde (Türkiye'de hiç); "Yine de kullan" onayı denemeye bağlı */
+  const [refText, setRefText] = useState('');
+  const [refError, setRefError] = useState<string | null>(null);
+  const refInput = useRef<HTMLInputElement>(null);
+  const refOverride = useRef(false);
+  const tt = useT();
   /** Süren tahsilat denemesi: aynı ekranda aynı girdilerle yeniden basılan "Tahsil et" ikinci kez yazılmaz */
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const [address, setAddress] = useState<{ title: string; address: string } | null>(null);
@@ -139,21 +147,48 @@ export default function CustomersPage() {
     }
     // Telefondan alınan yemek kartı (Yönetim › Ödeme türleri › Tahsilat yolu): ödeme penceresindeki gibi önce
     // "Ödemeyi aldığınıza emin misiniz?"; vazgeçilirse tahsilat isteği gitmez (shared/odeme-onay.ts)
-    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount });
+    const method = boot.paymentMethods.find((m) => m.id === collect.methodId);
+    // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıysa istek gitmez (sunucu da reddeder)
+    const ref = islemKoduDurumu(method, refText);
+    if (ref.eksik || ref.bicim) {
+      setRefError(ref.eksik ? tt('islemKodu.gerekli') : tt(ref.bicim === 'mobil' ? 'islemKodu.bicim.mobil' : 'islemKodu.bicim.diger'));
+      refInput.current?.focus();
+      return;
+    }
+    const ask = collectConfirmFor({ method, amount });
     if (ask && !(await confirmDialog(ask))) return;
-    // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir
-    const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null]);
-    if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
+    // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir; kod soran türde kod da
+    const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null, ...(ref.sor ? [ref.kod] : [])]);
+    if (attempt.current?.key !== key) {
+      attempt.current = { key, id: newRequestId() };
+      refOverride.current = false;
+    }
     const requestId = attempt.current.id;
+    const send = (pin?: string) => post('/cash/collect', { customerId: selected, methodId: collect.methodId, amount, ...islemKoduGovdesi(ref, refOverride.current), requestId, approverPin: pin });
     setBusy('collect');
     try {
-      const res = await withApproval((pin) => post('/cash/collect', { customerId: selected, methodId: collect.methodId, amount, requestId, approverPin: pin }));
+      const res = await withApproval(async (pin) => {
+        try {
+          return await send(pin);
+        } catch (e) {
+          // Kod aynı cinste kullanılmış: önceki kullanım gösterilir, "Yine de kullan" aşmayla yineler (yetkili onayı)
+          if (!(await yineDeKullanSor(e, tt))) throw e;
+          refOverride.current = true;
+          return await send(pin);
+        }
+      });
       if (res === null) return;
       attempt.current = null;
+      setRefText('');
       toast.ok('Tahsilat alındı');
       setCollect(null);
       refresh();
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'reference_taken') {
+        // "Kodu düzelt": tahsilat yazılmadı, odak kod alanında
+        refInput.current?.focus();
+        return;
+      }
       toast.err(errorMessage(e));
       // Kimlik başka tahsilata ait ya da bakiye değişmiş: bakiye yenilenir, sonraki basış yeni deneme olur
       if (e instanceof ApiError && e.status === 409) {
@@ -191,6 +226,7 @@ export default function CustomersPage() {
   const stamps = boot.integrations.localStamps;
   const collectMethods = boot.paymentMethods.filter((m) => m.kind !== 'cari' && m.kind !== 'online');
   const collectAmount = collect ? (parseTL(collect.amount) ?? 0) : 0;
+  const collectMethod = collect ? boot.paymentMethods.find((m) => m.id === collect.methodId) : undefined;
 
   // Tek dokunuş karttaki damgaları düşürür: önce sorulur
   const redeem = async (cust: Customer) => {
@@ -350,6 +386,9 @@ export default function CustomersPage() {
                       icon={<Wallet className="size-4" />}
                       onClick={() => {
                         setCollectError(null);
+                        setRefText('');
+                        setRefError(null);
+                        refOverride.current = false;
                         setCollect({ methodId: collectMethods[0]?.id ?? '', amount: String(c.balance / 100).replace('.', ',') });
                       }}
                     >
@@ -562,7 +601,14 @@ export default function CustomersPage() {
           <div className="space-y-3 p-5">
             <p className="text-pretty text-[13px] text-muted">Tahsilat ciroya girmez (satış zaten açık hesaba yazıldı); nakitse kasaya girer</p>
             <Field label="Ödeme türü">
-              <Select value={collect.methodId} onChange={(e) => setCollect({ ...collect, methodId: e.target.value })}>
+              <Select
+                value={collect.methodId}
+                onChange={(e) => {
+                  setCollect({ ...collect, methodId: e.target.value });
+                  setRefError(null);
+                  refOverride.current = false;
+                }}
+              >
                 {collectMethods.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -585,6 +631,27 @@ export default function CustomersPage() {
                 className="tabular text-right"
               />
             </Field>
+            {/* İşlem kodu (KP-18): yalnız kod soran türde (profili varsayılan olmayan kasa) */}
+            {collectMethod?.reference && (
+              <div>
+                <IslemKoduAlani
+                  method={collectMethod}
+                  value={refText}
+                  onChange={(v) => {
+                    setRefText(v);
+                    setRefError(null);
+                  }}
+                  onEnter={() => void doCollect()}
+                  inputRef={refInput}
+                  showError={false}
+                />
+                {refError && (
+                  <p role="alert" className="mt-1 text-xs text-[var(--admin-danger-ink)]">
+                    {refError}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Modal>

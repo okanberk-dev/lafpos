@@ -30,6 +30,8 @@ import { BillReceipt, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { callFor, numaratorLabel } from '@shared/service-mode';
 import { useServiceMode } from '@/lib/serviceMode';
+import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
+import { useT } from '@/lib/dil';
 import { CustomerModal } from './CustomerModal';
 import { OdenmezModal } from './OdenmezModal';
 import { amountPaidHereOf, OkcPanel, type ReceiptDTO, useOkcReceipts } from './OkcPanel';
@@ -91,6 +93,13 @@ export function PaymentModal({
   const [method, setMethod] = useState<PaymentMethodDTO | null>(null);
   const [givenText, setGivenText] = useState('');
   const [tipText, setTipText] = useState('');
+  /** İşlem kodu (KP-18): yalnız kod soran türde (Türkiye'de hiç) */
+  const [refText, setRefText] = useState('');
+  const [refTouched, setRefTouched] = useState(false);
+  const refInput = useRef<HTMLInputElement>(null);
+  /** "Yine de kullan" onaylandı: istek `referenceOverride` ile gider (yetkili PIN'i sorulursa yeniden denemede de) */
+  const refOverride = useRef(false);
+  const tt = useT();
   const [focus, setFocus] = useState<'tutar' | 'verilen' | 'bahsis'>('tutar');
   const [selection, setSelection] = useState<Record<string, number>>({});
   /** Paylaş › Elle'de kaydedilmemiş pay tutarı var */
@@ -201,6 +210,9 @@ export function PaymentModal({
     setMethod(null);
     setGivenText('');
     setTipText('');
+    setRefText('');
+    setRefTouched(false);
+    refOverride.current = false;
     setFocus('tutar');
     setSelection({});
     setResult(null);
@@ -289,7 +301,10 @@ export function PaymentModal({
     staleTime: 60_000,
   });
   const mealWarn = mealUnknown && method && okcMaps.data ? mealPosCashierWarning({ provider: 'tokenkablo', tokenPreset: okcMaps.data.tokenOdemeSecili ?? true, method, tokenMap: okcMaps.data.operatorMethods ?? {} }) : null;
-  const valid = !!method && amount > 0 && !overRemaining && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block;
+  // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıyken ödeme alınmaz (sunucu da reddeder)
+  const ref = islemKoduDurumu(method, refText);
+  const refBlocked = ref.eksik || !!ref.bicim;
+  const valid = !!method && amount > 0 && !overRemaining && (change == null || change >= 0) && !cariBlocked && !tipBlocked && !cariOver && !splitBlocks && !devicePending && !(mode === 'paylas' && sharesDirty) && !route.block && !refBlocked;
   // Ciro dışı kapanış (İşlemler menüsüyle aynı kural): ödeme alınmamış, oda sayaçsız, ücretli kalemi olan açık adisyon
   const compable = order.status === 'acik' && order.paid === 0 && !order.room && order.items.some((i) => !i.voided && !i.complimentary);
   /** Ödenmezde kişi zorunlu (OdenmezModal), ikram ve zayide kişi sorulmaz */
@@ -418,26 +433,47 @@ export function PaymentModal({
     // Ekranın gösterdiği tutar, pay ya da ödeme listesi değiştiyse yeni denemedir: yanıtı kaybolan pay 1'den sonra
     // ekran pay 2'yi ya da adedin yeni tutarını gösterir, iptal edilen ödemenin kimliği yeniden gitmez
     const shown = order.payments.map((p) => `${p.id}:${p.refundedAt ?? ''}`).join(',');
-    const key = JSON.stringify([mode, method.id, amount, sharing ? freeNos[0] : null, items, tip, shown]);
-    if (attempt.current?.key !== key) attempt.current = { key, id: newRequestId() };
+    // Kod soran türde kod da denemenin parçası: düzeltilen kod yeni denemedir (Türkiye'de anahtar bugünkü gibi)
+    const key = JSON.stringify([mode, method.id, amount, sharing ? freeNos[0] : null, items, tip, shown, ...(ref.sor ? [ref.kod] : [])]);
+    if (attempt.current?.key !== key) {
+      attempt.current = { key, id: newRequestId() };
+      refOverride.current = false;
+    }
     const requestId = attempt.current.id;
+    const send = (pin?: string) =>
+      post<{ order: OrderDTO; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment?: { id: string; methodName: string; amount: number; tip: number; reference?: string } }>(`/orders/${order.id}/payments`, {
+        methodId: method.id,
+        amount,
+        tip,
+        given: method.kind === 'nakit' && given != null ? given : null,
+        items,
+        // Pay: ekrandaki tutar ve numara gider; sunucunun hesabı tutmazsa 409 split_changed, ekran yenilenir
+        ...(sharing ? { share: true, shareNo: freeNos[0] } : {}),
+        ...(offPos ?? {}),
+        // İşlem kodu (KP-18): yalnız kod soran türde; Türkiye'de istek bugünkü gibi
+        ...islemKoduGovdesi(ref, refOverride.current),
+        requestId,
+        approverPin: pin,
+      });
     const res = await act(async (pin) => {
       try {
-        return await post<{ order: OrderDTO; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment?: { id: string; methodName: string; amount: number; tip: number } }>(`/orders/${order.id}/payments`, {
-          methodId: method.id,
-          amount,
-          tip,
-          given: method.kind === 'nakit' && given != null ? given : null,
-          items,
-          // Pay: ekrandaki tutar ve numara gider; sunucunun hesabı tutmazsa 409 split_changed, ekran yenilenir
-          ...(sharing ? { share: true, shareNo: freeNos[0] } : {}),
-          ...(offPos ?? {}),
-          requestId,
-          approverPin: pin,
-        });
+        try {
+          return await send(pin);
+        } catch (e) {
+          // Kod aynı cinste kullanılmış (409 reference_taken): önceki kullanım gösterilir; "Yine de kullan" isteği aşmayla
+          // yineler. Yetkisi olmayan kasiyerde sunucu yetkili PIN'i ister; PIN'le yeniden denemede aşma işareti kalır
+          if (!(await yineDeKullanSor(e, tt))) throw e;
+          refOverride.current = true;
+          return await send(pin);
+        }
       } catch (e) {
         // Kimlik başka bir ödemeye (ya da iptal edilen ödemeye) ait: sonraki basış yeni deneme olur
         if (e instanceof ApiError && (e.code === 'request_reused' || e.code === 'request_refunded')) attempt.current = null;
+        if (e instanceof ApiError && e.code === 'reference_taken') {
+          // "Kodu düzelt": ödeme yazılmadı, bildirim çıkmaz; kod alanı odakta
+          requestAnimationFrame(() => refInput.current?.focus());
+          return null;
+        }
         throw e;
       }
     });
@@ -452,6 +488,9 @@ export function PaymentModal({
     setSelection({});
     setGivenText('');
     setTipText('');
+    setRefText('');
+    setRefTouched(false);
+    refOverride.current = false;
     setMethod(null);
     setFocus('tutar');
     // Sonuç ekranı sunucunun kaydettiğini gösterir (kör kasada kapanan adisyonun dökümü gelmez)
@@ -568,7 +607,11 @@ export function PaymentModal({
                 ? 'Ödeme türü seçin'
                 : route.block
                   ? 'Önce hesabı bahşişsiz alın'
-                  : null;
+                  : ref.eksik
+                    ? tt('islemKodu.gerekli')
+                    : ref.bicim
+                      ? tt(ref.bicim === 'mobil' ? 'islemKodu.bicim.mobil' : 'islemKodu.bicim.diger')
+                      : null;
   // Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi düğmede söylenir (kart ve yemekte onay)
   const offDevice = offDeviceLabel(route, method, amount + tip);
   const payLabel = payStep ?? (method?.kind === 'cari' ? `${tl(amount)} açık hesaba yaz` : (offDevice?.label ?? `${tl(amount + tip)} ${method?.name ?? ''} al`));
@@ -599,6 +642,16 @@ export function PaymentModal({
   ].filter((g) => g.items.length > 0);
   const pickMethod = (m: PaymentMethodDTO) => {
     setMethod(m);
+    // Başka türe geçince kod sorusu baştan (aşma onayı da düşer)
+    if (m.id !== method?.id) {
+      setRefTouched(false);
+      refOverride.current = false;
+    }
+    // Kod soran tür (KP-18): odak kod alanında; klavye gibi çalışan okuyucu doğrudan oraya yazar
+    if (m.reference) {
+      requestAnimationFrame(() => refInput.current?.focus({ preventScroll: true }));
+      return;
+    }
     // Açık hesap sınırı ekrandaki bakiyeyle denetlenir: bakiye başka cihazda değişmiş olabilir, adisyon (müşterinin
     // bakiyesi ve sınırı) yenilenir
     if (m.kind === 'cari') void qc.invalidateQueries({ queryKey: ['order', order.id] });
@@ -621,7 +674,7 @@ export function PaymentModal({
   // Yarım kalan ödeme arka plana dokununca kaybolmasın: yazarkasada bekleyen sepet, yazılan tutar, seçilen tür, verilen,
   // bahşiş, seçili kalem, kaydedilmemiş elle paylar ya da süren istek varken yalnız Kapat kapatır (Kapat'tan sonra da
   // cihazın sonucu karşılanır)
-  const dirty = devicePending || busy || !!splitBusy || !!comp || !!method || givenText !== '' || tipText !== '' || !prefilled || picked.length > 0 || (mode === 'paylas' && sharesDirty);
+  const dirty = devicePending || busy || !!splitBusy || !!comp || !!method || givenText !== '' || tipText !== '' || refText !== '' || !prefilled || picked.length > 0 || (mode === 'paylas' && sharesDirty);
 
   const footer = devicePending ? (
     <p role="status" className="py-2 text-center text-sm font-medium text-ink-2">
@@ -716,6 +769,8 @@ export function PaymentModal({
               )}{' '}
               <span className="tabular text-xs text-muted">
                 {fmtTime(p.createdAt)}
+                {/* İşlem kodu (KP-18; Türkiye'de hiç gelmez) */}
+                {p.reference && ` · ${p.reference}`}
                 {p.userName && ` · ${p.userName}`}
                 {p.tip > 0 && ` · ${tl(p.tip)} bahşiş`}
               </span>
@@ -904,6 +959,25 @@ export function PaymentModal({
                   </Notice>
                 ))}
             </div>
+
+            {/* İşlem kodu (KP-18): yalnız kod soran türde (profili varsayılan olmayan kasa); Enter ödemeyi alır */}
+            {method?.reference && (
+              <IslemKoduAlani
+                method={method}
+                value={refText}
+                onChange={(v) => {
+                  setRefText(v);
+                  setRefTouched(false);
+                }}
+                onBlur={() => setRefTouched(true)}
+                onEnter={() => {
+                  setRefTouched(true);
+                  if (valid && !busy && !splitBusy) void pay();
+                }}
+                inputRef={refInput}
+                showError={refTouched}
+              />
+            )}
 
             {method?.kind === 'nakit' && (
               <div>

@@ -156,9 +156,17 @@ export function hataCevirisi(code: string | null | undefined, durum?: number, ve
   return /\{\w+\}/.test(metin) ? null : metin;
 }
 
-/** Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds") */
+/**
+ * Hata yanıtının çeviriye giren alanları: `beklemeSn` → `{sure}` ("5 minutes", "30 seconds"); `degerler` (sunucunun
+ * biçimlediği metin ya da sayı, ör. işlem kodunun önceki kullanımı: `{kod}`, `{saat}`, `{tutar}`) olduğu gibi
+ */
 function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
+  const out: Degerler = {};
+  const d = veri?.degerler;
+  if (d && typeof d === 'object' && !Array.isArray(d)) {
+    for (const [k, v] of Object.entries(d)) if (typeof v === 'string' || typeof v === 'number') out[k] = v;
+  }
   const sn = veri?.beklemeSn;
-  if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return {};
-  return { sure: sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) }) };
+  if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return out;
+  return { ...out, sure: sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) }) };
 }
