@@ -11,9 +11,9 @@ import { type Harness, PINS, startApp } from './harness';
  * ASILPOS_GOLDEN=1 npx vitest run --project node tests/stok-kafe-sabit.test.ts
  *
  * Sabitlenenler: satış (tezgâh ve masa), parça parça ödeme ve kapanış, ödeme iptali (kapanmış adisyon açılır), kalem
- * iptali, ikram (kalem ve bütün adisyon), kalem iadesi (kısmi ve tam), yeniden açma ve yeniden kapanış, kapanmış siparişi
- * iptal, gün sonu: her isteğin durumu ve yanıtı, sonra veritabanının boş olmayan bütün tabloları (göç kaydı, oturumlar ve
- * PIN özetleri hariç). Ayrıca rol başına yönetim bölümleri ve profilsiz kasada açık ekranlar. Kimlikler (ulid) görüldükleri
+ * iptali, ikram (kalem ve bütün adisyon), kalem iadesi (kısmi ve tam; kısmi iade mağazanın hasarlı iade alanıyla, kafede
+ * yok sayılır), yeniden açma ve yeniden kapanış, kapanmış siparişi iptal, gün sonu: her isteğin durumu ve yanıtı, sonra
+ * veritabanının boş olmayan bütün tabloları (göç kaydı, oturumlar ve PIN özetleri hariç). Ayrıca rol başına yönetim bölümleri ve profilsiz kasada açık ekranlar. Kimlikler (ulid) görüldükleri
  * sırayla `#n`, anlar ve tarihler yer tutucu olur
  */
 
@@ -72,7 +72,8 @@ describe('profili varsayılan kasada satış, iptal, iade ve gün sonunun etkile
     await yap('A aynı istek yeniden', 'kasa', 'POST', `/orders/${a.id}/payments`, { methodId: tur('nakit').id, amount: 10000, requestId: 'sabit-odeme-a1' });
     await yap('A kart kalan', 'kasa', 'POST', `/orders/${a.id}/payments`, { methodId: tur('kart').id, amount: aK.total - 10000 });
     const latteA = aK.items.find((i) => i.name.includes('Latte'))!;
-    await yap('A kısmi iade', 'kasa', 'POST', `/orders/${a.id}/refund-items`, { items: [{ itemId: latteA.id, qty: 1 }], reason: 'Soğuk geldi', approverPin: PINS.mudur });
+    // Hasarlı iade alanı (mağaza kasasının) kafede yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı
+    await yap('A kısmi iade', 'kasa', 'POST', `/orders/${a.id}/refund-items`, { items: [{ itemId: latteA.id, qty: 1, damaged: true }], reason: 'Soğuk geldi', approverPin: PINS.mudur });
     const aSonra = await yap('A döküm', 'patron', 'GET', `/orders/${a.id}`);
     await yap('A tam iade', 'mudur', 'POST', `/orders/${a.id}/refund-items`, { items: aSonra.items.filter((i) => !i.voided).map((i) => ({ itemId: i.id, qty: i.qty })), reason: 'Vazgeçti' });
 

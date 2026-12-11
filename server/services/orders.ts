@@ -25,7 +25,7 @@ import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
-import { kasadaAcik, profilEkKapaliHatasi } from '../lib/profil-kapisi';
+import { kasadaAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
@@ -1941,9 +1941,9 @@ export function refundItems(
   orderId: string,
   input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null },
 ): RefundItemsResult {
-  // Hasarlı iade (stoğa dönmez) yalnız stok defteri olan mağaza kasasında (KP-16a); kafede 403 `profil_kapali`
-  const hasarli: HasarliSatir[] = input.items.filter((i) => i.damaged).map((i) => ({ itemId: i.itemId, qty: i.qty }));
-  if (hasarli.length && !stokAcik(t)) throw profilEkKapaliHatasi('magazaStok');
+  // Hasarlı iade (stoğa dönmez) yalnız stok defteri olan mağaza kasasında (KP-16a). Stok kapalıyken (kafe) alan yok
+  // sayılır: yanıt ve etki alanın hiç gelmediği bugünkü iadeyle aynı (tests/stok-kafe-sabit.test.ts)
+  const hasarli: HasarliSatir[] = stokAcik(t) ? input.items.filter((i) => i.damaged).map((i) => ({ itemId: i.itemId, qty: i.qty })) : [];
   // Stok tek eşitlemeyle "iade" olarak geri gelir (ara adımlardaki açma ve yeniden kapanış ayrı hareket yazmaz)
   return stokToplu(t, fx, 'iade', actor.user.id, () => refundItemsIc(t, actor, fx, orderId, input), () => hasarli);
 }

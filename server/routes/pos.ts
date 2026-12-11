@@ -410,7 +410,7 @@ posRoutes.post('/orders/:id/refund-items', async (c) => {
   const input = await body(
     c,
     z.object({
-      // `damaged`: hasarlı iade, stoğa dönmez (yalnız stok defteri olan mağaza kasasında; KP-16a)
+      // `damaged`: hasarlı iade, stoğa dönmez (yalnız stok defteri olan mağaza kasasında; stok kapalıyken yok sayılır; KP-16a)
       items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1), damaged: z.boolean().optional() })).min(1).max(100),
       reason,
       expectTotal: kurus.nullish(),
