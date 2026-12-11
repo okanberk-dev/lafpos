@@ -18,6 +18,7 @@ import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floo
 import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
 import { setOptionSoldOut } from '../services/menu';
 import * as orders from '../services/orders';
+import { islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { linkRoom, startRoom, stopRoom } from '../services/rooms';
 import { refreshSiteKaraoke, siteKaraokeOn } from '../sync/laffogato-karaoke';
 
@@ -338,6 +339,8 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       shareNo: z.number().int().min(1).max(30).optional(),
       // Ödeme denemesinin kimliği (istemci üretir): yeniden gelen istek ikinci kez yazılmaz
       requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish(),
+      // İşlem kodu (KP-18; M-Pesa kodu, kart onay kodu) ve ikinci kullanımın aşılması; Türkiye'de yok sayılır
+      ...islemKoduGovdesi,
       ...approver,
     }),
   );
@@ -345,7 +348,7 @@ posRoutes.post('/orders/:id/payments', async (c) => {
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında o türle ödeme 403 `profil_kapali`
   odemeTuruKapisi(input.methodId);
   const actor = actorFrom(c, input.approverPin);
-  const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), input));
+  const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), { ...input, ...islemKoduGirdisi(input) }));
   // Kaydedilen tutar ve pay da döner: kör kasada kapanan adisyonun ödeme dökümü gizlidir, ekran bunu gösterir. Bu
   // isteğin ödemesi de (`payment`): kasiyer az önce kendisi aldı, fişi bununla basılır. Kör kasiyerde adisyonu kapatan
   // ödemede fiş hiç çıkmıyordu (ekran yeni ödemeyi gizlenen dökümde arıyordu; inceleme, 23 Kas 2026)

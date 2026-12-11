@@ -138,6 +138,14 @@ export function mobilParaAcik(p: SubeProfili | null | undefined): boolean {
   return !!p && !varsayilanProfilMi(p);
 }
 
+/**
+ * Ödemede işlem kodu (KP-18; shared/islem-kodu.ts) tutulur mu: mobil parayla aynı kapı, yalnız profili varsayılan olmayan
+ * şubede. Türkiye'nin kasasında ödeme türü ayarında alan yok, ödemede gelen kod yok sayılır, hiçbir yanıtta anahtar yok
+ */
+export function islemKoduAcik(p: SubeProfili | null | undefined): boolean {
+  return mobilParaAcik(p);
+}
+
 /** Karşılaştırma için sabit sıralı metin */
 export function profilImzasi(p: SubeProfili): string {
   return JSON.stringify([p.ulke, p.isTuru, p.sektor ?? null, p.paraBirimi, p.yerel, p.kesir, p.dil, p.vergi ?? null, p.ozellikler]);
@@ -168,7 +176,10 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * ve iadede geri gelir; bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satar ve defter sessizce kayar. 8: vergi
  * kodu (KP-6b; shared/vergi.ts `vergiKodu`): profilde vergi bölümü varsa ürünün ve kalemin kodu saklanır, kalemde satışta
  * donar, KDV dökümü (Z, gün sonu, panele gün yükü) oran ve kod başınadır; bunu bilmeyen derleme Kenya kasasında %0 sıfır
- * oranlı ile muafı yeniden tek satırda birleştirir ve kodsuz kalem yazar.
+ * oranlı ile muafı yeniden tek satırda birleştirir ve kodsuz kalem yazar. 9: ödemede işlem kodu (KP-18; shared/islem-kodu.ts
+ * `islemKoduAcik`): profili varsayılan olmayan kasada ödeme türünün kod ayarı (`zorunlu`, `istege`) ödemeyi kabul eder ya da
+ * reddeder, kod tür içinde tekildir (ikinci kullanım yetkili onayıyla), gün sonunda işlem listesi; bunu bilmeyen derleme
+ * Kenya kasasında M-Pesa ve kart ödemesini kodsuz alır, aynı kodu ikinci kez yazar.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -177,7 +188,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 8;
+export const PROFIL_SEVIYESI = 9;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

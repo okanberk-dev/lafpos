@@ -8,6 +8,11 @@ import { CASH_MOVE_PAYMENTS, type ShiftCountDTO } from '@shared/types';
 import { db, schema } from '../db/client';
 import type { BulkCloseResultDTO } from '@shared/types';
 import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, seesCashNumbers } from '../lib/auth';
+import { kasaProfili } from '../lib/profil';
+import { islemKoduAcik } from '@shared/profil';
+import { cevir } from '@shared/dil';
+import { csvDateTime, type CsvValue, money, toCsv } from '@shared/report-csv';
+import { islemKoduCinsAnahtari } from '@shared/islem-kodu';
 import { bad, body, HttpError, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
 import {
@@ -43,6 +48,7 @@ import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueu
 import { expectedOpening } from '../services/devir';
 import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
 import { getOpenDay, requireOpenDay } from '../services/orders';
+import { islemKodlari, islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
 import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay } from '../services/deneme';
 import { backupNamed } from '../jobs';
@@ -485,11 +491,13 @@ cashRoutes.post('/collect', async (c) => {
       // Tahsilat denemesinin kimliği (istemci üretir): yeniden gelen istek ikinci kez yazılmaz
       requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish(),
       approverPin: z.string().nullish(),
+      // İşlem kodu (KP-18): M-Pesa ya da kartla tahsilatta; Türkiye'de yok sayılır
+      ...islemKoduGovdesi,
     }),
   );
   tamBirim('Tahsilat tutarı', input.amount);
   const actor = actorFrom(c, input.approverPin);
-  write((t, fx) => collectCustomerPayment(t, actor, fx, input));
+  write((t, fx) => collectCustomerPayment(t, actor, fx, { ...input, ...islemKoduGirdisi(input) }));
   return c.json({ ok: true });
 });
 
@@ -556,6 +564,39 @@ cashRoutes.get('/days/:id/lafmaliyet.json', (c) => {
   const summary = day.summary ?? computeSummary(db, day);
   c.header('content-disposition', `attachment; filename="asilpos-z-${day.date}.json"`);
   return c.json(lafmaliyetZ(day, summary));
+});
+
+/**
+ * Günün işlem listesi (KP-18; docs/09-KENYA-PERAKENDE.md "Kart cihazı belirsiz"): M-Pesa ve kart ödemelerinin işlem kodu,
+ * tür, cins, tutar, saat, kasiyer, adisyon ya da satış numarası ve iptal işareti; gün sonu penceresinde ve günün raporunda.
+ * Yalnız profili varsayılan olmayan kasada (Türkiye'de 403 `profil_kapali`, ekran çağırmaz). Listenin tutarları günün M-Pesa
+ * ve kart toplamını ortaya çıkarır: kör kasaya (`kasa.rakam` yok) gönderilmez. Gün sonu ya da rapor yetkisi ister
+ */
+function islemKoduGunu(c: { get: (k: 'user') => AuthUser; req: { param: (k: string) => string } }) {
+  const user = c.get('user');
+  if (!can(user, 'kasa.gun')) requirePermission(user, 'rapor.gor');
+  if (!islemKoduAcik(kasaProfili())) throw new HttpError(403, 'İşlem kodu yalnız Türkiye dışındaki şubede tutulur', 'profil_kapali');
+  if (!seesNumbers(user)) throw new HttpError(403, 'İşlem listesi kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı görür', 'forbidden');
+  return getDay(db, c.req.param('id'));
+}
+
+cashRoutes.get('/days/:id/islem-kodlari', (c) => {
+  const day = islemKoduGunu(c);
+  return c.json({ rows: islemKodlari(db, day.id) });
+});
+
+/** İşlem listesinin CSV'si (var olan CSV biçimi, shared/report-csv.ts); başlıklar şubenin dilinde */
+cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
+  const day = islemKoduGunu(c);
+  const dil = kasaProfili().dil;
+  const b = (k: Parameters<typeof cevir>[1]) => cevir(dil, k);
+  const rows: CsvValue[][] = [
+    [b('islemKodu.kod'), b('islemKodu.tur'), b('islemKodu.cins'), b('islemKodu.tutar'), b('islemKodu.saat'), b('islemKodu.kasiyer'), b('islemKodu.adisyon'), b('islemKodu.durum')],
+    ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), csvDateTime(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
+  ];
+  c.header('content-type', 'text/csv; charset=utf-8');
+  c.header('content-disposition', `attachment; filename="asilpos-islem-kodlari-${day.date}.csv"`);
+  return c.body(toCsv(rows));
 });
 
 /**

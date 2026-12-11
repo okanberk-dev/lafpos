@@ -72,6 +72,8 @@ export function paymentToDTO(p: PaymentRow, userNames: Map<string, string>): Pay
     refundReason: p.refundReason,
     shareNo: p.shareNo,
     shareOf: p.shareOf,
+    // İşlem kodu (KP-18): yalnız kodu olan ödemede; Türkiye'de hiç yazılmaz, anahtar gitmez
+    ...(p.reference ? { reference: p.reference } : {}),
   };
 }
 

@@ -190,6 +190,11 @@ export interface PaymentMethodDTO {
    * dışında (telefon uygulaması), öteki türlerde hep `cihaz`. Eski sunucuda yok
    */
   collectVia?: 'cihaz' | 'harici';
+  /**
+   * İşlem kodu ayarı (KP-18; shared/islem-kodu.ts): `istege` isteğe bağlı, `zorunlu` kodsuz ödeme alınmaz. Yalnız profili
+   * varsayılan olmayan kasada ve ayarı olan türde gelir; yoksa kod sorulmaz
+   */
+  reference?: 'istege' | 'zorunlu';
 }
 
 export interface HappyHourDTO {
@@ -565,6 +570,27 @@ export interface PaymentDTO {
   /** Paylaşımlı hesapta pay: 2/4 */
   shareNo: number | null;
   shareOf: number | null;
+  /** İşlem kodu (KP-18: M-Pesa kodu, kart onay kodu); yalnız kodu olan ödemede gelir */
+  reference?: string;
+}
+
+/**
+ * Günün işlem listesinin satırı (KP-18; `GET /cash/days/:id/islem-kodlari`): kodu olan ödemeler ve kod tutan türlerin
+ * kodsuz ödemeleri. Kör kasaya gönderilmez
+ */
+export interface IslemKoduSatiri {
+  paymentId: string;
+  reference: string | null;
+  methodName: string;
+  kind: string;
+  amount: number;
+  tip: number;
+  at: number;
+  cashier: string | null;
+  /** Adisyon ya da satış numarası; açık hesap tahsilatında null */
+  orderNo: number | null;
+  /** Ödeme iptal edildi (kodu serbest) */
+  refunded: boolean;
 }
 
 export interface CustomerLite {

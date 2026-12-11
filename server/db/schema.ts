@@ -364,6 +364,11 @@ export const paymentMethods = sqliteTable('payment_methods', {
    * varsayılanı, yemek kartında cihaz dışı (sahip, 29 Kas 2026: iki şubede de telefondan alınıyor)
    */
   collectVia: text('collect_via').$type<'cihaz' | 'harici'>(),
+  /**
+   * İşlem kodu ayarı (KP-18; shared/islem-kodu.ts): boş kod sorulmaz, `istege` isteğe bağlı, `zorunlu` kodsuz ödeme
+   * alınmaz. Yalnız profili varsayılan olmayan kasada okunur ve yazılır (shared/profil.ts `islemKoduAcik`)
+   */
+  reference: text('reference').$type<'istege' | 'zorunlu'>(),
 });
 
 
@@ -783,8 +788,19 @@ export const payments = sqliteTable(
      * ilk sonuç döner (adisyon başına tekil)
      */
     requestId: text('request_id'),
+    /**
+     * İşlem kodu (KP-18): M-Pesa işlem kodu ya da kart onay kodu, normal biçimde (boşluksuz, büyük harf). Tür içinde tekildir
+     * (iptal edilmemiş ödemeler; mobil parada bütün geçmiş, öbürlerinde aynı gün); tekillik uygulamada, çünkü ikinci kullanım
+     * yetkili onayıyla aşılır (server/services/islem-kodu.ts). Türkiye'de hep boş
+     */
+    reference: text('reference'),
   },
-  (t) => [index('payments_order_idx').on(t.orderId), index('payments_day_idx').on(t.dayId), uniqueIndex('payments_request_idx').on(t.orderId, t.requestId)],
+  (t) => [
+    index('payments_order_idx').on(t.orderId),
+    index('payments_day_idx').on(t.dayId),
+    uniqueIndex('payments_request_idx').on(t.orderId, t.requestId),
+    index('payments_reference_idx').on(t.reference),
+  ],
 );
 
 export const roomSessions = sqliteTable('room_sessions', {
