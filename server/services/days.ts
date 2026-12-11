@@ -17,7 +17,7 @@ import { getSettings, trainingDayNow } from '../lib/settings';
 import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './orders';
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
-import { etkinIslemKodu, islemKoduAsimKaydi, islemKoduDenetle, type IslemKoduGirdisi, koduTasir } from './islem-kodu';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
 
 type DayRow = typeof schema.businessDays.$inferSelect;
 
@@ -432,9 +432,8 @@ export function collectCustomerPayment(
       .where(and(isNull(schema.payments.orderId), eq(schema.payments.requestId, input.requestId)))
       .get();
     if (prev) {
-      const m = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, prev.methodId)).get();
-      // İşlem kodu taşıyan türde kod da aynı olmalı (KP-18); öbür her yerde gelen kod yok sayılır
-      const kodFarkli = !!m && koduTasir(m, t) && etkinIslemKodu(t, m, input.reference) !== prev.reference;
+      // Kodun sorulduğu tahsilatta kod da aynı olmalı (KP-18); öbür her yerde gelen kod yok sayılır (veritabanı okunmaz)
+      const kodFarkli = !ayniIslemKodu(prev, input.reference);
       if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount || kodFarkli) {
         throw conflict('Tahsilat ekranı değişti; bakiyeye bakıp yeniden alın', 'request_reused');
       }
@@ -467,9 +466,10 @@ export function collectCustomerPayment(
       userId: actor.user.id,
       createdAt: now,
       requestId: input.requestId ?? null,
-      ...(kod.reference ? { reference: kod.reference } : {}),
+      ...islemKoduAlanlari(kod),
     })
     .run();
+  islemKoduCinsiYaz(t, paymentId, kod);
   islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId: null, amount, method });
   t.insert(schema.customerLedger)
     .values({ id: ulid(now), customerId: cust.id, kind: 'tahsilat', amount: -amount, paymentId, methodId: method.id, dayId: day.id, note: input.note?.trim() || null, userId: actor.user.id, createdAt: now })

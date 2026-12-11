@@ -115,14 +115,19 @@ PR yok):** ödeme türünde `reference` ayarı (sorulmaz, isteğe bağlı, zorun
 varsayılan olmayan kasada okunur, Türkiye'de gelen kod ve ayar yok sayılır, hiçbir yanıtta anahtar yok
 (`tests/islem-kodu-tr-sabit.test.ts`, taban dalda üretildi). Kod boşluksuz büyük harfle saklanır: M-Pesa'da tam 10 harf ve
 rakam, öbür türlerde 4–20 harf, rakam ya da tire. Aynı cinste iptal edilmemiş ödemeler arasında tekil (M-Pesa bütün
-geçmişte, kart ve öbürleri aynı iş gününde); denetim yazımla aynı işlemde. İkinci kullanım 409 `reference_taken` (önceki
+geçmişte, kart ve öbürleri aynı iş gününde); denetim yazımla aynı işlemde. Kodun sorulduğu ödemeye türün cinsi donar
+(`payment_reference_kinds`, kod girilmese de; ödemede boş metin): türün cinsi ya da ayarı sonradan değişse de geçmiş ödeme başka cinse
+taşınmaz, kapanmış günün listesi değişmez; tür bugün kod sormasa da o günün listesi görünür. İkinci kullanım 409 `reference_taken` (önceki
 kullanımın saati, tutarı ve satış numarası; kasiyer adı yok); "Yine de kullan" `odeme.iade` ya da yetkili PIN'i ister ve
 denetim kaydına `payment.reference_reuse` yazar; ödeme iptali kodu serbest bırakır. Yollar: ödeme (tam, kısmi, kalem, pay,
 yeniden deneme), kalem iadesinin yeniden yazdığı ödeme (kod taşınır), açık hesap tahsilatı. Uzaktan'ın ve toplu kapatmanın
 ödeme yazan komutu yok; yazarkasa ve platform ödemeleri Türkiye'nin, kapının dışında. Gün sonu (özet adımı) ve günün raporu
 işlem kodları listesini ve CSV'sini verir (kör kasaya gitmez). Kurulmuş Kenya kasasında veri göçü yok: yönetici Yönetim ›
 Ödeme türleri'nde M-Pesa ve Card için "Zorunlu"yu seçer; yeni Kenya kurulumu ikisini zorunlu açar. Kod panele gitmez
-(gün yükü aynı); M-Pesa ekstresiyle otomatik mutabakat KP-30 ve panelde P11.
+(gün yükü aynı); AsilPOS Uzaktan'ın canlı özetinde açık satışın ödemesiyle, türün ayarıyla ve yeniden kullanım uyarısında
+görünür (kasada görenin gördüğü). M-Pesa ekstresiyle otomatik mutabakat KP-30 ve panelde P11. Bilinen sınır: açık hesap
+tahsilatının iptal yolu yok, tahsilata yanlış yazılan M-Pesa kodu serbest kalmaz; kodun doğru kullanımı her seferinde
+yetkili onayı ister ve denetim kaydına girer (tahsilat düzeltmesi gelene kadar).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
 (gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4b6f7873-1794-4372-9525-91d8fd71df4c",
+  "id": "32e6ea8d-ca9a-4f93-a8df-657c0c1f7303",
   "prevId": "4bb920ba-e6df-4751-987d-3e2757922178",
   "tables": {
     "audit_log": {
@@ -2532,6 +2532,44 @@
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "payment_reference_kinds": {
+      "name": "payment_reference_kinds",
+      "columns": {
+        "payment_id": {
+          "name": "payment_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "payment_reference_kinds_payment_id_payments_id_fk": {
+          "name": "payment_reference_kinds_payment_id_payments_id_fk",
+          "tableFrom": "payment_reference_kinds",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

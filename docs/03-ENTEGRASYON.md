@@ -814,8 +814,12 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   şubede seçilir, yalnız Diğer alanına bağlanır). Yeni Z alanı yok: ödeme satırı `zField: "other"`, `kind: "mobil"` ile
   gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. Kenya
   şubesinin kurulum temizliği (KP-12, §4b "Mağaza ve yurt dışı ön ayarı") M-Pesa türünü bu cinsle açar.
-- **İşlem kodu kasada kalır (KP-18, 11 Aralık 2026).** Ödemenin M-Pesa ya da kart onay kodu (`payments.reference`) ve
-  ödeme türünün kod ayarı gün yüküyle, bağlantı sorusuyla ya da başka bir uçla panele gitmez; gün yükü bayt bayt aynıdır.
+- **İşlem kodu panele gitmez (KP-18, 11 Aralık 2026).** Ödemenin M-Pesa ya da kart onay kodu (`payments.reference`,
+  kodun sorulduğu ödemeye donan cins, `payment_reference_kinds`) ve ödeme türünün kod ayarı gün yüküyle, bağlantı sorusuyla
+  ya da başka bir uçla panele gitmez; gün yükü bayt bayt aynıdır. AsilPOS Uzaktan'a giden canlı özet
+  (`server/sync/cloud.ts` › `buildSnapshot`) kasadakini taşır: açık satışın ödemesinde `reference` (yalnız ekleme, kodlu
+  ödemede), açılış verisindeki türde `reference` ayarı, patron uyarılarında yeniden kullanımın iletisi (kod, tutar, önceki
+  kullanım). Bulut gövdeyi şemasız saklar; Türkiye'de alanlar hiç yok, özet aynı.
   Kenya kurulumu M-Pesa ve Card'ı "kod zorunlu" açar (`server/sync/sitesiz-kurulum.ts`); kurulmuş kasada veri göçü yoktur,
   yönetici Yönetim › Ödeme türleri'nde seçer. Ekstreyle mutabakat kasanın gün sonu listesiyle (CSV) elle; otomatiği KP-30
   ve panelde P11.

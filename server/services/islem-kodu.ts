@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduTumGecmis } from '@shared/islem-kodu';
 import { tl } from '@shared/money';
 import { islemKoduAcik } from '@shared/profil';
+import { cevir, type DilAnahtari } from '@shared/dil';
 import { fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
 import type { IslemKoduSatiri } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
@@ -16,8 +17,11 @@ import { kasaProfili } from '../lib/profil';
  * Yalnız profili varsayılan olmayan kasada ve ayarı boş olmayan türde (`payment_methods.reference`) okunur; öbür her
  * durumda gelen kod yok sayılır ve yazılmaz (Türkiye'nin çıktısı aynı: tests/islem-kodu-tr-sabit.test.ts).
  *
- * Tekillik: aynı cinsteki (`payment_methods.kind`) iptal edilmemiş ödemeler arasında; mobil parada bütün geçmiş, öbür
- * cinslerde aynı iş günü. Denetim ödemenin yazıldığı veritabanı işlemindedir (SQLite tek yazar: iki ödeme aynı kodu
+ * Kodun sorulduğu ödeme: `payments.reference` boş değil (kod girilmediyse boş metin `''`; Türkiye'de ve kod sorulmayan
+ * türde hep null). Böyle ödemeye türün cinsi donar (`payment_reference_kinds`): türün cinsi ya da ayarı sonradan değişse de
+ * geçmiş ödeme başka cinse taşınmaz, kapanmış günün listesi değişmez.
+ *
+ * Tekillik: aynı (donmuş) cinsteki iptal edilmemiş ödemeler arasında; mobil parada bütün geçmiş, öbür cinslerde aynı iş günü. Denetim ödemenin yazıldığı veritabanı işlemindedir (SQLite tek yazar: iki ödeme aynı kodu
  * yarışta alamaz). İkinci kullanım 409 `reference_taken`; istek `referenceOverride` ile yinelenirse ödeme iptaliyle aynı
  * yetki (`odeme.iade`, yoksa yetkili PIN'i) ister ve aşma denetim kaydına yazılır. İptal edilen ödemenin kodu serbesttir.
  */
@@ -46,31 +50,54 @@ export function koduTasir(method: Pick<MethodRow, 'reference'>, t: Tx | DB): boo
   return !!method.reference && islemKoduAcik(kasaProfili(t));
 }
 
-/** Ödemeye yazılacak kod (normal biçimde); taşımayan türde ya da boş girdide null. Yalnız biçimlenir, denetlenmez */
-export function etkinIslemKodu(t: Tx | DB, method: Pick<MethodRow, 'reference'> | undefined, ham: string | null | undefined): string | null {
-  if (!method || !koduTasir(method, t)) return null;
-  return islemKoduNormal(ham) || null;
+/**
+ * Aynı deneme kimliğiyle yinelenen istekte kod da aynı mı (ekranda kod düzeltildiyse yeni deneme sayılır). Kodun sorulmadığı
+ * ödemede (`reference` null; Türkiye'de hep) gelen kod yok sayılır: türe, profile ve veritabanına bakmaz
+ */
+export function ayniIslemKodu(prev: Pick<PaymentRow, 'reference'>, ham: string | null | undefined): boolean {
+  if (prev.reference == null) return true;
+  return islemKoduNormal(ham) === prev.reference;
 }
 
-/** Kodu kullanan iptal edilmemiş önceki ödeme (aynı cins; mobil parada bütün geçmiş, öbürlerinde aynı gün) */
+/** Ödemeye yazılacak kod alanı: kodun sorulduğu ödemede kod ya da boş metin (sorulmuş, girilmemiş); öbür her yerde alan yok */
+export function islemKoduAlanlari(karar: Pick<IslemKoduKarari, 'reference' | 'kind'>): { reference?: string } {
+  return karar.kind ? { reference: karar.reference ?? '' } : {};
+}
+
+/** Kodun sorulduğu ödemeye cinsi dondurur (ödemenin yazıldığı işlemde, ödemeden sonra); kod sorulmadıysa yazılmaz */
+export function islemKoduCinsiYaz(t: Tx, paymentId: string, karar: Pick<IslemKoduKarari, 'kind'>) {
+  if (karar.kind) t.insert(schema.paymentReferenceKinds).values({ paymentId, kind: karar.kind }).run();
+}
+
+/** Ödemeye donan cins (kalem iadesinde kalanın yeniden yazımı için); kod sorulmamış ödemede veritabanı okunmaz */
+export function islemKoduCinsi(t: Tx | DB, p: Pick<PaymentRow, 'id' | 'reference'>): string | null {
+  if (p.reference == null) return null;
+  return t.select({ kind: schema.paymentReferenceKinds.kind }).from(schema.paymentReferenceKinds).where(eq(schema.paymentReferenceKinds.paymentId, p.id)).get()?.kind ?? null;
+}
+
+/** Kodu kullanan iptal edilmemiş önceki ödeme (ödemeye donan aynı cins; mobil parada bütün geçmiş, öbürlerinde aynı gün) */
 function oncekiKullanim(t: Tx | DB, kod: string, cins: string, dayId: string): PaymentRow | undefined {
-  const row = t
+  return t
     .select({ p: schema.payments })
     .from(schema.payments)
-    .innerJoin(schema.paymentMethods, eq(schema.paymentMethods.id, schema.payments.methodId))
-    .where(and(eq(schema.payments.reference, kod), isNull(schema.payments.refundedAt), eq(schema.paymentMethods.kind, cins as MethodRow['kind']), ...(islemKoduTumGecmis(cins) ? [] : [eq(schema.payments.dayId, dayId)])))
+    .innerJoin(schema.paymentReferenceKinds, eq(schema.paymentReferenceKinds.paymentId, schema.payments.id))
+    .where(and(eq(schema.payments.reference, kod), isNull(schema.payments.refundedAt), eq(schema.paymentReferenceKinds.kind, cins), ...(islemKoduTumGecmis(cins) ? [] : [eq(schema.payments.dayId, dayId)])))
     .orderBy(asc(schema.payments.createdAt))
-    .get();
-  return row?.p;
+    .get()?.p;
 }
 
-/** Önceki kullanımın yeri: adisyon ya da satış numarası, adisyonsuz ödemede açık hesap tahsilatı */
-function yeri(t: Tx | DB, p: PaymentRow): string {
-  if (!p.orderId) return 'açık hesap tahsilatı';
+/** Önceki kullanımın yeri, sözlük anahtarıyla: satış ya da adisyon numarası, adisyonsuz ödemede açık hesap tahsilatı */
+function yerAnahtari(t: Tx | DB, p: PaymentRow): { anahtar: DilAnahtari; degerler?: { no: number } } {
+  if (!p.orderId) return { anahtar: 'islemKodu.yer.tahsilat' };
   const o = t.select({ no: schema.orders.no }).from(schema.orders).where(eq(schema.orders.id, p.orderId)).get();
-  if (!o) return 'silinmiş adisyon';
-  return kasaProfili(t).isTuru === 'perakende' ? `#${o.no} satış` : `#${o.no} adisyon`;
+  if (!o) return { anahtar: 'islemKodu.yer.silinmis' };
+  return { anahtar: kasaProfili(t).isTuru === 'perakende' ? 'islemKodu.yer.satis' : 'islemKodu.yer.adisyon', degerler: { no: o.no } };
 }
+/** Sunucunun Türkçe cümlesindeki yer (ör. "#12 satış") */
+const yeri = (t: Tx | DB, p: PaymentRow) => {
+  const y = yerAnahtari(t, p);
+  return cevir('tr', y.anahtar, y.degerler);
+};
 
 /** Önceki ödemenin anı: bugünse saat, başka günse tarih ve saat */
 const ani = (ms: number) => (istanbulParts(ms).date === istanbulParts(Date.now()).date ? fmtTime(ms) : fmtDateTime(ms));
@@ -78,6 +105,8 @@ const ani = (ms: number) => (istanbulParts(ms).date === istanbulParts(Date.now()
 export interface IslemKoduKarari {
   /** Ödemeye yazılacak kod; taşımayan türde ya da kodsuz isteğe bağlı ödemede null */
   reference: string | null;
+  /** Ödemeye donan cins (`payment_reference_kinds`): kodun sorulduğu her ödemede türün cinsi, kod girilmese de; öbür her yerde null */
+  kind: string | null;
   /** İkinci kullanım yetkili onayıyla aşıldı: ödeme yazıldıktan sonra `islemKoduAsimKaydi` */
   asim: { onceki: PaymentRow; approverId: string | null } | null;
 }
@@ -87,27 +116,29 @@ export interface IslemKoduKarari {
  * `reference_format`, aynı cinste kullanılmışsa 409 `reference_taken` (yetkiliyle aşılır: `referenceOverride`)
  */
 export function islemKoduDenetle(t: Tx, actor: Actor, method: MethodRow, girdi: IslemKoduGirdisi, dayId: string): IslemKoduKarari {
-  if (!koduTasir(method, t)) return { reference: null, asim: null };
+  if (!koduTasir(method, t)) return { reference: null, kind: null, asim: null };
   const kod = islemKoduNormal(girdi.reference);
   if (!kod) {
     if (method.reference === 'zorunlu') {
       throw bad(method.kind === 'mobil' ? `${method.name} ödemesinde işlem kodu gerekli: müşterinin onay mesajındaki 10 haneli kodu yazın` : `${method.name} ödemesinde işlem kodu gerekli: cihazın fişindeki onay kodunu yazın`, 'reference_required');
     }
-    return { reference: null, asim: null };
+    return { reference: null, kind: method.kind, asim: null };
   }
   const bicim = islemKoduBicimi(kod, method.kind);
   if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format');
   const onceki = oncekiKullanim(t, kod, method.kind, dayId);
-  if (!onceki) return { reference: kod, asim: null };
+  if (!onceki) return { reference: kod, kind: method.kind, asim: null };
   if (!girdi.referenceOverride) {
     const saat = ani(onceki.createdAt);
     const tutar = tl(onceki.amount + onceki.tip);
+    // Yer (satış ya da adisyon numarası, tahsilat) sözlük anahtarıyla: istemci kendi dilinde kurar (src/lib/api.ts)
     throw new HttpError(409, `${kod} kodu zaten kullanıldı: ${saat}, ${tutar}, ${yeri(t, onceki)}. Kodu denetleyin; doğruysa yetkili onayıyla yine de kullanılır`, 'reference_taken', {
-      degerler: { kod, saat, tutar },
+      degerler: { kod, saat, tutar, yer: yerAnahtari(t, onceki) },
     });
   }
-  const approverId = need(actor, 'odeme.iade', 'Aynı işlem kodunu yeniden kullanmak yetkili onayı gerektirir');
-  return { reference: kod, asim: { onceki, approverId } };
+  // Yetkili PIN penceresinin konusu ödeme iptali değil, kodun yeniden kullanımı (alt başlık sözlükten)
+  const approverId = need(actor, 'odeme.iade', 'Aynı işlem kodunu yeniden kullanmak yetkili onayı gerektirir', 'islemKodu.onayKonusu');
+  return { reference: kod, kind: method.kind, asim: { onceki, approverId } };
 }
 
 /** Aşılan ikinci kullanımın denetim kaydı (ödemenin yazıldığı işlemde): kod, tür, yeni ve önceki ödeme, onaylayan */
@@ -137,29 +168,24 @@ export function islemKoduAsimKaydi(t: Tx, fx: Effects, actor: Actor, karar: Isle
 }
 
 /**
- * Günün işlem listesi (gün sonu, günün raporu, CSV): kodu olan ödemeler ve kod tutan türlerin (ayarı boş olmayan)
- * kodsuz ödemeleri, saat sırasıyla. Kapı kapalıysa ya da günde böyle bir tür ve ödeme yoksa boş
+ * Günün işlem listesi (gün sonu, günün raporu, CSV): kodun sorulduğu ödemeler (kodlu ya da kodsuz), saat sırasıyla. Ödemeye
+ * donan cinsten kurulur (`payment_reference_kinds`): türün ayarı ya da cinsi sonradan değişse de kapanmış günün listesi
+ * değişmez. Kapı kapalıysa ya da günde böyle bir ödeme yoksa boş
  */
 export function islemKodlari(t: Tx | DB, dayId: string): IslemKoduSatiri[] {
   if (!islemKoduAcik(kasaProfili(t))) return [];
-  const kodTutan = t
-    .select({ id: schema.paymentMethods.id })
-    .from(schema.paymentMethods)
-    .where(isNotNull(schema.paymentMethods.reference))
-    .all()
-    .map((m) => m.id);
   return t
-    .select({ p: schema.payments, kind: schema.paymentMethods.kind, no: schema.orders.no, user: schema.users.name })
+    .select({ p: schema.payments, kind: schema.paymentReferenceKinds.kind, no: schema.orders.no, user: schema.users.name })
     .from(schema.payments)
-    .innerJoin(schema.paymentMethods, eq(schema.paymentMethods.id, schema.payments.methodId))
+    .innerJoin(schema.paymentReferenceKinds, eq(schema.paymentReferenceKinds.paymentId, schema.payments.id))
     .leftJoin(schema.orders, eq(schema.orders.id, schema.payments.orderId))
     .leftJoin(schema.users, eq(schema.users.id, schema.payments.userId))
-    .where(and(eq(schema.payments.dayId, dayId), kodTutan.length ? or(isNotNull(schema.payments.reference), inArray(schema.payments.methodId, kodTutan)) : isNotNull(schema.payments.reference)))
+    .where(eq(schema.payments.dayId, dayId))
     .orderBy(asc(schema.payments.createdAt), asc(schema.payments.id))
     .all()
     .map((r) => ({
       paymentId: r.p.id,
-      reference: r.p.reference,
+      reference: r.p.reference || null,
       methodName: r.p.methodName,
       kind: r.kind,
       amount: r.p.amount,

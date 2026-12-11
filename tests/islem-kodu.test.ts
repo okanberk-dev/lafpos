@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cevir, hataDegerleriniCoz } from '@shared/dil';
 import { islemKoduBicimi, islemKoduNormal } from '@shared/islem-kodu';
 import { paraAyarla } from '@shared/money';
 import { islemKoduAcik, PROFIL_SEVIYESI, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
@@ -38,6 +40,22 @@ describe('kurallar (saf)', () => {
     expect(['123', 'A'.repeat(21), 'AB_12', 'AB.12'].map((k) => islemKoduBicimi(k, 'kart'))).toEqual(['diger', 'diger', 'diger', 'diger']);
   });
 
+  it('denetim ekranında yeni kayıtların adı var (ayar değişikliği ve kodun yeniden kullanımı)', () => {
+    const audit = readFileSync(new URL('../src/pages/admin/AuditAdmin.tsx', import.meta.url), 'utf8');
+    const sunucu = readFileSync(new URL('../server/routes/admin.ts', import.meta.url), 'utf8') + readFileSync(new URL('../server/services/islem-kodu.ts', import.meta.url), 'utf8');
+    for (const code of ['method.reference', 'payment.reference_reuse']) {
+      expect(sunucu, code).toContain(`action: '${code}'`);
+      expect(audit, code).toContain(`'${code}': '`);
+    }
+  });
+
+  it('kodun önceki kullanımının yeri dile göre: sözlük anahtarıyla gelen değer çözülür, bilinmeyen anahtar düşer', () => {
+    const d = { kod: 'SLK4H7Q2XY', saat: '15:52', tutar: 'KES 1,000', yer: { anahtar: 'islemKodu.yer.satis', degerler: { no: 7 } } };
+    expect(cevir('en', 'hata.reference_taken', hataDegerleriniCoz('en', d))).toBe('Code SLK4H7Q2XY was already used (15:52, KES 1,000, sale #7). Check the code; if it is right, a manager can approve using it again');
+    expect(hataDegerleriniCoz('tr', { yer: { anahtar: 'islemKodu.yer.tahsilat' } })).toEqual({ yer: 'açık hesap tahsilatı' });
+    expect(hataDegerleriniCoz('en', { yer: { anahtar: 'yok.boyle' }, n: 3, x: [1] })).toEqual({ n: 3 });
+  });
+
   it('kapı: yalnız profili varsayılan olmayan şubede; profil seviyesi en az 9', () => {
     expect([islemKoduAcik(null), islemKoduAcik(undefined), islemKoduAcik(VARSAYILAN_PROFIL), islemKoduAcik(keProfili())]).toEqual([false, false, false, true]);
     expect(PROFIL_SEVIYESI).toBeGreaterThanOrEqual(9);
@@ -54,7 +72,7 @@ afterAll(() => {
   h?.cleanup();
 });
 
-type PayRes = { order: OrderDTO; closed: boolean; payment: { id: string; reference?: string }; error?: string; code?: string; degerler?: Record<string, string> };
+type PayRes = { order: OrderDTO; closed: boolean; payment: { id: string; reference?: string }; error?: string; code?: string; degerler?: Record<string, unknown>; permission?: string; konu?: string };
 
 async function db() {
   const { db, schema } = await import('../server/db/client');
@@ -64,6 +82,11 @@ async function db() {
 async function odemeSatiri(id: string) {
   const { db: d, schema, eq } = await db();
   return d.select().from(schema.payments).where(eq(schema.payments.id, id)).get()!;
+}
+/** Ödemeye donan cins (kodun sorulduğu ödemede; yoksa null) */
+async function donanCins(id: string) {
+  const { db: d, schema, eq } = await db();
+  return d.select().from(schema.paymentReferenceKinds).where(eq(schema.paymentReferenceKinds.paymentId, id)).get()?.kind ?? null;
 }
 async function odemeSayisi() {
   const { db: d, schema } = await db();
@@ -76,6 +99,28 @@ async function gunuGeriAt(date: string) {
   const kapali = d.select().from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).all().filter((g) => !g.date.startsWith('2026-01'));
   for (const g of kapali) d.update(schema.businessDays).set({ date }).where((await db()).eq(schema.businessDays.id, g.id)).run();
 }
+/**
+ * Çağrı sürerken hazırlanan SQL'ler (better-sqlite3 `prepare`; drizzle her sorguyu hazırlar). Tarayıcı demosunun sql.js
+ * veritabanında (vitest "sqljs" projesi) bu kanca çalışmaz: iz null, testler yalnız sonucu denetler
+ */
+async function sqlIzi<T>(fn: () => Promise<T>): Promise<{ sonuc: T; sql: string[] | null }> {
+  const { sqlite } = await import('../server/db/client');
+  const asil = sqlite.prepare as typeof sqlite.prepare | undefined;
+  if (typeof asil !== 'function') return { sonuc: await fn(), sql: null };
+  const sql: string[] = [];
+  sqlite.prepare = function (this: typeof sqlite, q: string) {
+    sql.push(q);
+    return asil.call(this, q);
+  } as typeof sqlite.prepare;
+  try {
+    const sonuc = await fn();
+    // sql.js'te `prepare` var ama drizzle onu kullanmaz: hiç SQL görülmediyse iz yok
+    return { sonuc, sql: sql.length ? sql : null };
+  } finally {
+    sqlite.prepare = asil;
+  }
+}
+
 async function denetim(action: string) {
   const { db: d, schema, eq } = await db();
   return d.select().from(schema.auditLog).where(eq(schema.auditLog.action, action)).all();
@@ -121,8 +166,30 @@ describe('Türkiye kasası: kod yok sayılır, anahtar yok', () => {
     expect('reference' in r.json.payment).toBe(false);
     expect(r.json.order.payments.some((p) => 'reference' in p)).toBe(false);
     expect((await odemeSatiri(r.json.payment.id)).reference).toBeNull();
-    // Aynı kod ikinci kez: Türkiye'de tekillik yok
     const o2 = await satis();
+    // Yinelenen istek (ödeme ve tahsilat) Türkiye'de ödeme türünü ayrıca okumaz: SQL izi işlem kodundan öncekiyle aynı
+    const oIz = await satis();
+    const govde = { methodId: tur.json.id, amount: oIz.total, requestId: 'tr-kod-izi-1', reference: 'SLK4H7Q2XY' };
+    expect((await h.call('kasa', 'POST', `/orders/${oIz.id}/payments`, govde)).status).toBe(200);
+    const odemeIzi = await sqlIzi(() => h.call('kasa', 'POST', `/orders/${oIz.id}/payments`, govde));
+    expect(odemeIzi.sonuc.status).toBe(200);
+    // Tek okuma, öncekinden: uçtaki yemek kartı kapısının türün cinsine bakması (odemeTuruKapisi)
+    if (odemeIzi.sql) expect(odemeIzi.sql.filter((q) => q.includes('"payment_methods"')), odemeIzi.sql.join('\n')).toEqual(['select "kind" from "payment_methods" where "payment_methods"."id" = ?']);
+    const { ulid } = await import('../server/lib/ids');
+    const musteri = ulid();
+    d.insert(schema.customers).values({ id: musteri, name: 'İz Müşteri', phone: '05320000001', balance: 50000, createdAt: Date.now() } as typeof schema.customers.$inferInsert).run();
+    const tahsilat = { customerId: musteri, methodId: tur.json.id, amount: 10000, requestId: 'tr-kod-izi-t1', reference: 'SLK4H7Q2XY' };
+    expect((await h.call('kasa', 'POST', '/cash/collect', tahsilat)).status).toBe(200);
+    const tahsilatIzi = await sqlIzi(() => h.call('kasa', 'POST', '/cash/collect', tahsilat));
+    expect(tahsilatIzi.sonuc.status).toBe(200);
+    if (tahsilatIzi.sql) expect(tahsilatIzi.sql.filter((q) => q.includes('"payment_methods"')), tahsilatIzi.sql.join('\n')).toEqual([]);
+    // Kodun donan cinsi de okunmaz (Türkiye'de tablo boş kalır)
+    expect([...(odemeIzi.sql ?? []), ...(tahsilatIzi.sql ?? [])].filter((q) => q.includes('payment_reference_kinds'))).toEqual([]);
+    expect(d.select().from(schema.paymentReferenceKinds).all()).toEqual([]);
+    // Uzaktan özetinde de anahtar yok
+    const { buildSnapshot } = await import('../server/sync/cloud');
+    expect(JSON.stringify(buildSnapshot())).not.toContain('"reference');
+    // Aynı kod ikinci kez: Türkiye'de tekillik yok
     expect((await ode('kasa', o2, { methodId: tur.json.id, reference: 'SLK4H7Q2XY' })).status).toBe(200);
     const liste2 = await h.call<{ code: string }>('mudur', 'GET', `/cash/days/${gun.id}/islem-kodlari`);
     expect([liste2.status, liste2.json.code]).toEqual([403, 'profil_kapali']);
@@ -204,9 +271,14 @@ describe('Kenya kasası', () => {
     expect([r.status, r.json.code]).toEqual([409, 'reference_taken']);
     expect(r.json.error).toMatch(/^SLK4H7Q2XY kodu zaten kullanıldı: \d{2}:\d{2}, .+, #\d+ satış\. Kodu denetleyin/);
     expect(r.json.error).not.toContain('Kasa');
-    expect(Object.keys(r.json.degerler ?? {}).sort()).toEqual(['kod', 'saat', 'tutar']);
+    expect(Object.keys(r.json.degerler ?? {}).sort()).toEqual(['kod', 'saat', 'tutar', 'yer']);
+    // İngilizce ekran da yeri söyler (satış numarası; sunucunun Türkçe cümlesindekiyle aynı numara)
+    const no = /#(\d+) satış/.exec(r.json.error!)![1];
+    expect(cevir('en', 'hata.reference_taken', hataDegerleriniCoz('en', r.json.degerler))).toMatch(new RegExp(`^Code SLK4H7Q2XY was already used \\(\\d{2}:\\d{2}, .+, sale #${no}\\)\\. Check the code`));
     const asKasiyer = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true });
     expect([asKasiyer.status, asKasiyer.json.code]).toEqual([403, 'approval_required']);
+    // PIN penceresinin konusu ödeme iptali değil, kodun yeniden kullanımı (yetki yine odeme.iade)
+    expect([asKasiyer.json.permission, asKasiyer.json.konu]).toEqual(['odeme.iade', 'islemKodu.onayKonusu']);
     const yanlis = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true, approverPin: '0000' });
     expect(yanlis.status).not.toBe(200);
     const garsonPin = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true, approverPin: PINS.garson });
@@ -377,6 +449,72 @@ describe('Kenya kasası', () => {
     expect([ra.status, rb.status].sort()).toEqual([200, 409]);
     const { db: d, schema, eq } = await db();
     expect(d.select().from(schema.payments).where(eq(schema.payments.reference, 'RACE000001')).all()).toHaveLength(1);
+  });
+
+  it('cins ve kodun sorulduğu ödemeye donar: türün cinsi ya da ayarı sonradan değişse de tekillik ve günün listesi aynı', async () => {
+    const visa = await h.ok<{ id: string }>('patron', 'POST', '/admin/payment-methods', { name: 'Visa', kind: 'kart', zField: 'card', reference: 'zorunlu' });
+    const o = await satis();
+    const v = await ode('kasa', o, { methodId: visa.id, reference: 'V-7788' });
+    expect(v.status).toBe(200);
+    expect(await donanCins(v.json.payment.id)).toBe('kart');
+    const o2 = await satis();
+    expect((await ode('kasa', o2, { methodId: tur.kart.id, reference: 'V-7788' })).json.code).toBe('reference_taken');
+    // İsteğe bağlı türün kodsuz ödemesi de kodun sorulduğu ödemedir: listede kalır
+    const o3 = await satis();
+    const kodsuz = await ode('kasa', o3, { methodId: tur.banka.id });
+    expect(kodsuz.status).toBe(200);
+    // Kod sorulmuş, girilmemiş: ödemede boş metin (Türkiye'de ve kod sorulmayan türde null), cins donar
+    expect((await odemeSatiri(kodsuz.json.payment.id)).reference).toBe('');
+    expect('reference' in kodsuz.json.payment).toBe(false);
+    expect(await donanCins(kodsuz.json.payment.id)).toBe('havale');
+    const gun = (await h.ok<{ day: { id: string } }>('mudur', 'GET', '/cash/day')).day.id;
+    const liste = async () => (await h.ok<{ rows: IslemKoduSatiri[] }>('mudur', 'GET', `/cash/days/${gun}/islem-kodlari`)).rows.map((r) => [r.paymentId, r.methodName, r.kind, r.reference]);
+    const once = await liste();
+    expect(once).toContainEqual([v.json.payment.id, 'Visa', 'kart', 'V-7788']);
+    expect(once).toContainEqual([kodsuz.json.payment.id, 'Bank', 'havale', null]);
+
+    // Visa havaleye çevrilir: geçmiş ödemesi kart cinsinde kalır, kod Card'da yine 409 (onaysız ikinci kullanım yok)
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${visa.id}`, { kind: 'havale', zField: 'other' });
+    const tekrar = await ode('kasa', o2, { methodId: tur.kart.id, reference: 'V-7788' });
+    expect([tekrar.status, tekrar.json.code]).toEqual([409, 'reference_taken']);
+    // Ayarlar "Sorulmaz"a çekilir: kapanmamış günün listesi de değişmez
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.banka.id}`, { reference: null });
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.kart.id}`, { reference: null });
+    expect(await liste()).toEqual(once);
+    // Kod sorulmadan alınan ödeme listeye girmez ve cins taşımaz
+    const o4 = await satis();
+    const sorulmadan = await ode('kasa', o4, { methodId: tur.kart.id, reference: 'V-7788' });
+    expect(sorulmadan.status).toBe(200);
+    expect((await odemeSatiri(sorulmadan.json.payment.id)).reference).toBeNull();
+    expect(await donanCins(sorulmadan.json.payment.id)).toBeNull();
+    expect(await liste()).toEqual(once);
+
+    // Geri alınır: Visa yeniden kart, ayarlar eski hâlinde; kod hâlâ tek kullanımlı
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${visa.id}`, { kind: 'kart', zField: 'card' });
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.banka.id}`, { reference: 'istege' });
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.kart.id}`, { reference: 'zorunlu' });
+    expect((await ode('kasa', o2, { methodId: tur.kart.id, reference: 'V-7788' })).json.code).toBe('reference_taken');
+    const { db: d, schema } = await db();
+    const { and, eq, isNull } = await import('drizzle-orm');
+    const kartta = d
+      .select({ id: schema.payments.id })
+      .from(schema.payments)
+      .innerJoin(schema.paymentReferenceKinds, eq(schema.paymentReferenceKinds.paymentId, schema.payments.id))
+      .where(and(eq(schema.payments.reference, 'V-7788'), eq(schema.paymentReferenceKinds.kind, 'kart'), isNull(schema.payments.refundedAt)))
+      .all();
+    expect(kartta).toHaveLength(1);
+    expect(await denetim('payment.reference_reuse')).toHaveLength(2);
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${visa.id}`, { active: false });
+  });
+
+  it('AsilPOS Uzaktan özeti açık satışın ödemesindeki kodu ve türün ayarını taşır (Asil yönetim paneline gitmez)', async () => {
+    const o = await satis(2);
+    const r = await ode('kasa', o, { methodId: tur.mpesa.id, amount: 100, reference: 'UZAK000001' });
+    expect(r.status).toBe(200);
+    const { buildSnapshot } = await import('../server/sync/cloud');
+    const snap = buildSnapshot();
+    expect(snap.orders[o.id]!.payments.find((p) => p.id === r.json.payment.id)!.reference).toBe('UZAK000001');
+    expect(snap.bootstrap.paymentMethods.find((m) => m.id === tur.mpesa.id)!.reference).toBe('zorunlu');
   });
 
   it('Kenya tohumu: M-Pesa ve Card zorunlu; Kenya dışı yurt dışı ve mağazada kod sorulmaz', async () => {

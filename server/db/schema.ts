@@ -803,6 +803,20 @@ export const payments = sqliteTable(
   ],
 );
 
+/**
+ * Kodun sorulduğu ödemenin cinsi (KP-18; server/services/islem-kodu.ts): ödeme yazılırken türün kod ayarı boş değilse türün
+ * cinsi (`mobil`, `kart`…) donar, kod girilmese de. Tekillik bu cinsle aranır, gün sonunun işlem listesi bununla kurulur:
+ * türün cinsi ya da kod ayarı sonradan değişse de geçmiş ödeme başka cinse taşınmaz, kapanmış günün listesi değişmez.
+ * Ayrı tablo: `payments`'a sütun eklemek SQLite'ın o tablodaki sorgu planını (adisyonun ödemelerini hangi dizinle okuduğunu)
+ * ve böylece eşit saatli ödemelerin sırasını değiştiriyordu; Türkiye'nin çıktısı aynı kalsın. Türkiye'de hiç satır yok
+ */
+export const paymentReferenceKinds = sqliteTable('payment_reference_kinds', {
+  paymentId: text('payment_id')
+    .primaryKey()
+    .references(() => payments.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+});
+
 export const roomSessions = sqliteTable('room_sessions', {
   id: text('id').primaryKey(),
   orderId: text('order_id')

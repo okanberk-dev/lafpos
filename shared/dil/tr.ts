@@ -221,6 +221,11 @@ export const tr = {
   'islemKodu.yineDe': 'Yine de kullan',
   'islemKodu.yineDeNot': 'Kodu denetleyin. Doğruysa yetkili onayıyla yazılır ve denetim kaydına geçer',
   'islemKodu.vazgec': 'Kodu düzelt',
+  'islemKodu.yer.satis': '#{no} satış',
+  'islemKodu.yer.adisyon': '#{no} adisyon',
+  'islemKodu.yer.tahsilat': 'açık hesap tahsilatı',
+  'islemKodu.yer.silinmis': 'silinmiş adisyon',
+  'islemKodu.onayKonusu': 'İşlem kodunu yeniden kullanma',
   'islemKodu.fisSatiri': '{tur} ref {kod}',
   'islemKodu.liste': 'İşlem kodları',
   'islemKodu.listeAciklama': 'M-Pesa ve kart ödemelerinin kodları; ekstre ve cihaz raporuyla karşılaştırın',
@@ -249,7 +254,7 @@ export const tr = {
   'islemKodu.ayarNot': 'Ödemede M-Pesa kodu ya da kart onay kodu sorulur. Zorunluyken kodsuz ödeme alınmaz; aynı kod ikinci kez yalnız yetkili onayıyla kullanılır. Gün sonunda kodların listesi çıkar',
   'hata.reference_required': 'Bu ödemede işlem kodu gerekli',
   'hata.reference_format': 'İşlem kodunun biçimi yanlış (M-Pesa: 10 harf ve rakam; kart: 4 ile 20 arasında harf, rakam ya da tire)',
-  'hata.reference_taken': '{kod} kodu zaten kullanıldı ({saat}, {tutar}). Kodu denetleyin; doğruysa yetkili onayıyla yine de kullanılır',
+  'hata.reference_taken': '{kod} kodu zaten kullanıldı ({saat}, {tutar}, {yer}). Kodu denetleyin; doğruysa yetkili onayıyla yine de kullanılır',
   'hata.reference_setting': 'İşlem kodu ayarı sorulmaz, isteğe bağlı ya da zorunlu olur',
 } as const satisfies Record<string, string>;
 

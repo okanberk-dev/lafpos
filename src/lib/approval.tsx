@@ -9,6 +9,7 @@ import { errorMessage } from './api';
 import { useApproval } from './approvalStore';
 import { useSiteBagli } from './boot';
 import { DEMO, demoApprovers } from './demo';
+import { useT } from './dil';
 
 export { cancelApproval, withApproval } from './approvalStore';
 
@@ -17,6 +18,7 @@ export function ApprovalHost() {
   const pending = useApproval((s) => s.pending);
   const close = useApproval((s) => s.close);
   const [pin, setPin] = useState('');
+  const t = useT();
 
   // Her soru (ilk ve her yanlış PIN'den sonraki) boş alanla başlar
   useEffect(() => {
@@ -33,7 +35,7 @@ export function ApprovalHost() {
     close();
   };
   return (
-    <Modal open onClose={cancel} size="sm" title="Yetkili onayı" subtitle={pending.permission ? permissionLabel(pending.permission, site) : undefined}>
+    <Modal open onClose={cancel} size="sm" title="Yetkili onayı" subtitle={pending.konu ? t(pending.konu) : pending.permission ? permissionLabel(pending.permission, site) : undefined}>
       <div className="space-y-4 p-5">
         <Notice key={pending.attempt} tone={pending.error ? 'danger' : 'warn'} icon={<ShieldCheck />} role={pending.error ? 'alert' : undefined}>
           {pending.error ?? pending.message}. {DEMO ? 'Demoda PIN sorulmaz: onaylayacak kişiyi seçin' : 'Yetkili kişi PIN’ini girsin'}

@@ -18,17 +18,20 @@ import { toast } from '@/lib/toast';
 /**
  * Günün işlem kodları (KP-18; docs/09-KENYA-PERAKENDE.md "Kart cihazı belirsiz"): M-Pesa ve kart ödemelerinin kodu, türü,
  * tutarı, saati, kasiyeri ve satış numarası; M-Pesa ekstresi ve kart cihazının gün sonu raporuyla karşılaştırmak için.
- * Yalnız profili varsayılan olmayan kasada, kod soran türü olan kurulumda ve kasa rakamlarını görene (kör kasaya değil):
- * Türkiye'de bölüm çizilmez, uç hiç çağrılmaz. Gün sonu penceresinde ve günün raporunda (ZView)
+ * Yalnız profili varsayılan olmayan kasada ve kasa rakamlarını görene (kör kasaya değil): Türkiye'de bölüm çizilmez, uç hiç
+ * çağrılmaz. Bölüm bugün kod soran türü olan kurulumda ya da günde kodun sorulduğu ödeme varken çizilir (liste ödemeye donan
+ * bilgiden kurulur: türün ayarı sonradan "Sorulmaz"a çekilse de geçmiş günün listesi görünür). Gün sonu penceresinde ve
+ * günün raporunda (ZView)
  */
 export function useIslemKodlariAcik(): boolean {
   const boot = useBoot();
   const can = useCan();
-  return islemKoduAcik(boot.profil) && boot.paymentMethods.some((m) => !!m.reference) && can('kasa.rakam') && (can('kasa.gun') || can('rapor.gor'));
+  return islemKoduAcik(boot.profil) && can('kasa.rakam') && (can('kasa.gun') || can('rapor.gor'));
 }
 
 export function IslemKodlari({ dayId, date, className }: { dayId: string; date: string; className?: string }) {
   const acik = useIslemKodlariAcik();
+  const kodSoranTur = useBoot().paymentMethods.some((m) => !!m.reference);
   const t = useT();
   const [indiriliyor, setIndiriliyor] = useState(false);
   const q = useQuery({
@@ -39,6 +42,8 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
   });
   if (!acik) return null;
   const rows = q.data?.rows ?? [];
+  // Kod soran tür yokken (hiç açılmamış ya da kapatılmış) bölüm yalnız günde kodun sorulduğu ödeme varsa
+  if (!kodSoranTur && !rows.length) return null;
   const kodsuz = rows.filter((r) => !r.reference && !r.refunded).length;
   const indir = async () => {
     setIndiriliyor(true);
