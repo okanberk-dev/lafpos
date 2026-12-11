@@ -20,13 +20,18 @@ import { kasaProfili } from '../lib/profil';
  * - **Eşitleme:** defter sipariş başına "kapanmışsa kalemlerin adedi kadar düşük, değilse hiç" durumuna getirilir
  *   (`siparisiEsitle`): yazılan, istenenle şimdiye dek yazılanın farkıdır. Aynı isteğin yinelenmesi, yeniden deneme ya da
  *   bir yolun ikinci kez çağrılması ikinci kez düşmez (fark sıfır). Eksi fark `satis`, artı fark `iptal` (ya da kalem
- *   iadesinde `iade`) hareketi olur.
+ *   iadesinde `iade`) hareketi olur. İptal ve iade hiçbir zaman mal çıkarmaz: o nedenlerde eksi fark yazılmaz.
+ * - **Defterin başı:** defter bu kasada stoğun açıldığı anda başlar (`stok.defter`; profil stok açık uygulanınca ya da
+ *   yükseltilen mağaza kasasında ilk eşitlemede). O an kapalı olan, yani defter açılmadan satılmış adisyon defterin
+ *   dışındadır: iadesi, iptali, ödeme düzeltmesi ve yeniden kapanışı hiçbir hareket yazmaz (mal defterden önce çıkmıştır;
+ *   iade edilenin rafa dönüşü sayımla düzelir). Stok kapatılınca baş silinir, yeniden açılınca yeni baştan başlar.
  * - **Birleşik işlemler** (kalem iadesi, kapanmış siparişi iptal) içlerinde adisyonu açıp kapatır: ara adımlar yazılmaz,
  *   işlemin sonunda tek eşitleme yapılır (`stokToplu`): iade defterde "İade +1" olarak görünür, "İptal +3, Satış −2" değil.
  * - **Hasarlı iade** stoğa dönmez: iade satırı (`iade` +n) ve aynı anda hasar satırı (`iade_hasarli` −n) yazılır; bakiye
  *   değişmez, ikisi de geçmişte görünür. Eşitleme hasar satırlarına bakmaz.
- * - **Stok dışı kalemler** düşmez: hizmet (karaoke saati, etkinlik ücreti; ürünün ya da kalemin `isService`'i) ve ürünü
- *   olmayan kalem. Bakiye eksiye düşebilir: satış engellenmez ("stok yetersizse satma" eTIMS dalgasında, KP-16c).
+ * - **Stok dışı kalemler** düşmez: hizmet (karaoke saati, etkinlik ücreti; kalemin satış anında dondurulan `isService`'i,
+ *   ürün sonradan hizmete ya da mala çevrilse de) ve ürünü olmayan kalem. Bakiye eksiye düşebilir: satış engellenmez
+ *   ("stok yetersizse satma" eTIMS dalgasında, KP-16c).
  * - **An:** hareket yazıldığı anla durur (`at`), geriye tarih yoktur.
  */
 
@@ -61,7 +66,11 @@ function hareketYaz(t: Tx | DB, m: { productId: string; qty: number; type: StokH
   bakiyeyeEkle(t, m.productId, m.qty, now);
 }
 
-/** Siparişin stoktan düşmesi gereken adetleri (ürün başına): kapanmışsa iptal edilmemiş, hizmet olmayan kalemler; değilse boş */
+/**
+ * Siparişin stoktan düşmesi gereken adetleri (ürün başına): kapanmışsa iptal edilmemiş, hizmet olmayan kalemler; değilse
+ * boş. Hizmet kalemin satış anındaki türüdür (`order_items.is_service`): ürün sonradan hizmete çevrilse de satılan mal
+ * aynı kuralla geri alınır
+ */
 function istenen(t: Tx | DB, orderId: string): Map<string, number> {
   const o = t.select({ status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, orderId)).get();
   const out = new Map<string, number>();
@@ -69,8 +78,7 @@ function istenen(t: Tx | DB, orderId: string): Map<string, number> {
   const rows = t
     .select({ productId: schema.orderItems.productId, qty: schema.orderItems.qty })
     .from(schema.orderItems)
-    .innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId))
-    .where(and(eq(schema.orderItems.orderId, orderId), eq(schema.orderItems.voided, false), eq(schema.orderItems.isService, false), eq(schema.products.isService, false)))
+    .where(and(eq(schema.orderItems.orderId, orderId), eq(schema.orderItems.voided, false), eq(schema.orderItems.isService, false), isNotNull(schema.orderItems.productId)))
     .all();
   for (const r of rows) if (r.productId) out.set(r.productId, (out.get(r.productId) ?? 0) + r.qty);
   return out;
@@ -87,17 +95,62 @@ function yazilan(t: Tx | DB, orderId: string): Map<string, number> {
   return new Map(rows.map((r) => [r.productId, Number(r.qty) || 0]));
 }
 
+/** Defterin başı: stoğun bu kasada açıldığı an ve o an açık olan adisyonlar (sync_state) */
+export const DEFTER_KEY = 'stok.defter';
+export interface DefterBasi {
+  basi: number;
+  /** Baş anında açık adisyonlar: henüz satılmamışlardı, defterin içindedir */
+  acik: string[];
+}
+
+function defterBasiOku(t: Tx | DB): DefterBasi | null {
+  const v = t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, DEFTER_KEY)).get()?.value as Partial<DefterBasi> | undefined;
+  if (!v || typeof v.basi !== 'number') return null;
+  return { basi: v.basi, acik: Array.isArray(v.acik) ? v.acik.filter((x): x is string => typeof x === 'string') : [] };
+}
+
+/** Defteri şimdi başlatır: o an açık adisyonlar (`ekle` dahil, `cikar` hariç) içeride, kapalı olanlar dışarıda */
+function defterBasla(t: Tx | DB, now: number, ayar: { ekle?: Iterable<string>; cikar?: Iterable<string> } = {}): DefterBasi {
+  const acik = new Set(t.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.status, 'acik')).all().map((r) => r.id));
+  for (const id of ayar.ekle ?? []) acik.add(id);
+  for (const id of ayar.cikar ?? []) acik.delete(id);
+  const kayit: DefterBasi = { basi: now, acik: [...acik] };
+  t.insert(schema.syncState)
+    .values({ key: DEFTER_KEY, value: kayit, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
+    .run();
+  return kayit;
+}
+
 /**
- * Siparişin defterini durumuna getirir (saf eşitleme): her ürün için `−istenen − yazılan` farkı hareket olur. Yazılan
- * hareket sayısını döner
+ * Profil uygulandı (gün kapalıyken; server/sync/panel-profil.ts): stok açılınca defter o an başlar, kapatılınca baş silinir.
+ * Kafede (stok hiç açılmamış) hiçbir şey okunmaz ve yazılmaz
  */
-function siparisiEsitle(t: Tx | DB, orderId: string, neden: StokNedeni, userId: string | null, now: number): number {
-  const hedef = istenen(t, orderId);
+export function stokProfilDegisti(t: Tx, eskiAcik: boolean, yeniAcik: boolean, now = Date.now()): void {
+  if (eskiAcik === yeniAcik) return;
+  if (yeniAcik) defterBasla(t, now);
+  else t.delete(schema.syncState).where(eq(schema.syncState.key, DEFTER_KEY)).run();
+}
+
+/** Sipariş defterin dışında mı: hiç satış hareketi yok, defterin başından önce açılmış ve o an açık değildi */
+function defterDisi(t: Tx | DB, orderId: string, bas: DefterBasi): boolean {
+  if (bas.acik.includes(orderId)) return false;
+  const o = t.select({ openedAt: schema.orders.openedAt }).from(schema.orders).where(eq(schema.orders.id, orderId)).get();
+  return !!o && o.openedAt < bas.basi;
+}
+
+/**
+ * Siparişin defterini durumuna getirir (saf eşitleme): her ürün için `−istenen − yazılan` farkı hareket olur. Defterin
+ * dışındaki siparişte ve iptal ya da iade nedeninde eksi farkta hiçbir şey yazılmaz. Yazılan hareket sayısını döner
+ */
+function siparisiEsitle(t: Tx | DB, orderId: string, neden: StokNedeni, userId: string | null, now: number, bas: DefterBasi): number {
   const once = yazilan(t, orderId);
+  if (!once.size && defterDisi(t, orderId, bas)) return 0;
+  const hedef = istenen(t, orderId);
   let n = 0;
   for (const productId of new Set([...hedef.keys(), ...once.keys()])) {
     const fark = -(hedef.get(productId) ?? 0) - (once.get(productId) ?? 0);
-    if (!fark) continue;
+    if (!fark || (fark < 0 && neden !== 'satis')) continue;
     hareketYaz(t, { productId, qty: fark, type: fark < 0 ? 'satis' : neden === 'iade' ? 'iade' : 'iptal', ref: orderId, userId }, now);
     n++;
   }
@@ -123,7 +176,10 @@ export function stokSiparis(t: Tx, fx: Effects, orderId: string, neden: StokNede
     return;
   }
   if (!stokAcik(t)) return;
-  if (siparisiEsitle(t, orderId, neden, kisi(userId), Date.now())) fx.emit({ topic: 'stock', kind: 'stok.hareket', orderId, byUserId: userId ?? undefined });
+  const now = Date.now();
+  // Baş yoksa (yükseltilen mağaza kasası) şimdi başlar: kapanan adisyon az önce açıktı, açılan ya da iptal olan kapalıydı
+  const bas = defterBasiOku(t) ?? defterBasla(t, now, neden === 'satis' ? { ekle: [orderId] } : { cikar: [orderId] });
+  if (siparisiEsitle(t, orderId, neden, kisi(userId), now, bas)) fx.emit({ topic: 'stock', kind: 'stok.hareket', orderId, byUserId: userId ?? undefined });
 }
 
 /**
@@ -142,22 +198,33 @@ export function stokToplu<T>(t: Tx, fx: Effects, neden: StokNedeni, userId: stri
   }
   if (!stokAcik(t)) return sonuc;
   const now = Date.now();
+  // Birleşik işlemler kapanmış siparişte başlar: baş şimdi kurulursa onlar dışarıda
+  const bas = defterBasiOku(t) ?? defterBasla(t, now, { cikar: siparisler });
   let n = 0;
-  for (const id of siparisler) n += siparisiEsitle(t, id, neden, kisi(userId), now);
+  for (const id of siparisler) n += siparisiEsitle(t, id, neden, kisi(userId), now, bas);
   for (const h of hasarli?.() ?? []) n += hasarSatiri(t, fx, h, kisi(userId), now);
   if (n) fx.emit({ topic: 'stock', kind: 'stok.hareket', byUserId: userId ?? undefined });
   return sonuc;
 }
 
-/** Hasarlı iadenin stoktan çıkışı (iade satırı eşitlemeyle yazıldı): stok dışı kalemde hiçbir şey */
+/**
+ * Hasarlı iadenin stoktan çıkışı (iade satırı eşitlemeyle yazıldı): yalnız siparişte o ürünün satış hareketi varsa (defter
+ * dışındaki siparişte ve stok dışı kalemde hiçbir şey). Hizmet kalemin satış anındaki türüdür
+ */
 function hasarSatiri(t: Tx, fx: Effects, h: HasarliSatir, userId: string | null, now: number): number {
   const it = t
-    .select({ orderId: schema.orderItems.orderId, productId: schema.orderItems.productId, name: schema.orderItems.name, isService: schema.orderItems.isService, urunHizmet: schema.products.isService })
+    .select({ orderId: schema.orderItems.orderId, productId: schema.orderItems.productId, name: schema.orderItems.name, isService: schema.orderItems.isService })
     .from(schema.orderItems)
-    .innerJoin(schema.products, eq(schema.products.id, schema.orderItems.productId))
     .where(eq(schema.orderItems.id, h.itemId))
     .get();
-  if (!it?.productId || it.isService || it.urunHizmet || h.qty <= 0) return 0;
+  if (!it?.productId || it.isService || h.qty <= 0) return 0;
+  const satildi = t
+    .select({ id: schema.stockMoves.id })
+    .from(schema.stockMoves)
+    .where(and(eq(schema.stockMoves.ref, it.orderId), eq(schema.stockMoves.productId, it.productId), eq(schema.stockMoves.type, 'satis')))
+    .limit(1)
+    .get();
+  if (!satildi) return 0;
   hareketYaz(t, { productId: it.productId, qty: -h.qty, type: 'iade_hasarli', ref: it.orderId, userId }, now);
   const no = t.select({ no: schema.orders.no }).from(schema.orders).where(eq(schema.orders.id, it.orderId)).get()?.no;
   fx.audit(t, {
