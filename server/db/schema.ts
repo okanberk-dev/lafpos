@@ -898,6 +898,58 @@ export const errorLog = sqliteTable(
   (t) => [index('error_log_at_idx').on(t.at)],
 );
 
+// ─── Mağaza stok defteri (KP-16a; docs/03-ENTEGRASYON.md §4k) ────────────────
+
+/**
+ * Stok hareketinin türü: satış ve onun geri alınması (`satis`, `iptal`, `iade`, `iade_hasarli`) kasada satışla aynı
+ * işlemde yazılır (server/services/stok.ts); `mal_kabul`, `cikis`, `sayim` ve `acilis` panelin onaylı stok belgesinden
+ * gelir (KP-16b)
+ */
+export const STOK_HAREKET_TURLERI = ['satis', 'iptal', 'iade', 'iade_hasarli', 'mal_kabul', 'cikis', 'sayim', 'acilis'] as const;
+export type StokHareketTuru = (typeof STOK_HAREKET_TURLERI)[number];
+
+/**
+ * Stok hareketleri: yalnız profili mağaza (`perakende`) ve `stok` özelliği açık kasada yazılır; kafe kasasında tablo boş
+ * kalır. `qty` işaretli adettir (satış eksi, iptal ve iade artı). `at` hareketin yazıldığı an: geriye tarihli hareket
+ * yoktur. `ref` satış türlerinde siparişin (adisyonun) kimliği, belge türlerinde panelin belge numarası
+ */
+export const stockMoves = sqliteTable(
+  'stock_moves',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id),
+    qty: integer('qty').notNull(),
+    type: text('type').$type<StokHareketTuru>().notNull(),
+    ref: text('ref'),
+    at: integer('at').notNull(),
+    /** Panelden gelen belge hareketinin etkin anı (panelin onay anı, kasa saatine çevrilmiş; KP-16b); satışta boş */
+    effectiveAt: integer('effective_at'),
+    userId: text('user_id'),
+  },
+  (t) => [index('stock_moves_product_at_idx').on(t.productId, t.at), index('stock_moves_ref_idx').on(t.ref)],
+);
+
+/** Ürünün stok bakiyesi: hareketlerin toplamı, hareketle aynı işlemde güncellenir; eksiye düşebilir (satış engellenmez) */
+export const stockBalances = sqliteTable('stock_balances', {
+  productId: text('product_id')
+    .primaryKey()
+    .references(() => products.id),
+  qty: integer('qty').notNull().default(0),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** Kasada uygulanan panel stok belgeleri (KP-16b): aynı belgenin ikinci kez uygulanmasını engeller. KP-16a yalnız tabloyu açar */
+export const stockDocsApplied = sqliteTable('stock_docs_applied', {
+  panelDocId: integer('panel_doc_id').primaryKey(),
+  kind: text('kind').$type<'sayim' | 'mal_kabul' | 'cikis'>().notNull(),
+  isaret: integer('isaret').notNull(),
+  appliedAt: integer('applied_at').notNull(),
+  egitim: bool('egitim').notNull().default(false),
+  reportedAt: integer('reported_at'),
+});
+
 export const syncState = sqliteTable('sync_state', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).$type<unknown>().notNull(),

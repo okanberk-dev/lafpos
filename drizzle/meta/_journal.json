@@ -232,6 +232,13 @@
       "when": 1796840874726,
       "tag": "0032_urun_alanlari",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796958138657,
+      "tag": "0033_stok_defteri",
+      "breakpoints": true
     }
   ]
 }
