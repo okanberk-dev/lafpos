@@ -92,6 +92,7 @@ perakende" bölümünde. Aşağıdaki tablo her işin dalını ve inceleme özet
 | KP-13 Mağaza ürün alanları (stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı; yalnız ekleme göçü; kasa 0.47.0) | kasa | `magaza-urun-alanlari` (ana dalın üstüne) | okanberk-dev/lafpos#319 | Yazıldı; kafe kasasının ürün yanıtları sabit testlerle bayt bayt aynı; incelemenin dört bulgusu düzeltildi; ana dalın üstünde tam e2e sorunsuz (Türkiye 918, mağaza 153 ekran) |
 | KP-6b Vergi kodu sütunu: ürün ve kalemde `tax_code` (göç 0034, yalnız ekleme), satışta dondurma, döküm oran + kod anahtarlı (Z, gün sonu, Raporlar, fiş, gün yükü `z.vat[].code`), ürün ekranında kod seçimi, hesap sözleşmesi §6 (kasa 0.50.0, profil seviyesi 8) | kasa | `vergi-kodu` (`stok-defteri`'nin üstüne) | | Yazıldı, dal uzakta, PR açılmadı; Türkiye'nin dökümü, fişi, Z'si ve gün yükü önce taban dalda sabitlendi, dalda aynı (`tests/vergi-kodu-tr-sabit.test.ts`); Kenya'da %16, %0 ve muaf ayrı satır (`tests/vergi-kodu.test.ts`); tam e2e sorunsuz (Türkiye 934, mağaza 165, Kenya 116 ekran). Panel eşi: hesap sözleşmesinin §6 eki |
 | KP-16a Mağaza kasasında stok defteri: hareket ve bakiye tabloları (göç 0033, yalnız ekleme), satış kapanınca düşme, iptal, ödeme iptali, yeniden açma ve iadede aynı işlemde geri alma, hasarlı iade, Yönetim › Stok (kasa 0.49.0, profil seviyesi 7) | kasa | `stok-defteri` (ana dalın e0a82c4'ü üstüne) | | Yazıldı, uzağa gönderilmedi; kafe kasasının satış, iptal, iade ve gün sonu etkileri önce taban dalda sabitlendi, dalda aynı (`tests/stok-kafe-sabit.test.ts`); panele istek yok (KP-16b). İnceleme düzeltmeleri: defter stoğun açıldığı anda başlar (önceki satışın iadesi ve ödeme düzeltmesi deftere yazılmaz), hizmet kalemin satış anındaki türüdür, kafede hasarlı iade alanı yok sayılır (`tests/stok-defter-basi.test.ts`) |
+| KP-18 Ödemede işlem kodu: ödeme türünde ayar (sorulmaz, isteğe bağlı, zorunlu) ve ödemede `reference` (göç 0035, yalnız ekleme), aynı cinste tekillik (M-Pesa bütün geçmişte, kart aynı günde), ikinci kullanım yetkili onayıyla ve denetim kaydında, iptal kodu serbest bırakır; ödeme penceresinde ve tahsilatta kod alanı, fişte kısa satır, gün sonunda ve günün raporunda kod listesi ve CSV (kasa 0.51.0, profil seviyesi 9) | kasa | `islem-kodu` (`vergi-kodu`'nun üstüne) | | Yazıldı, uzağa gönderilmedi; kafe kasasının ödeme, ödeme türleri, gün sonu, fiş ve veritabanı etkisi önce taban dalda sabitlendi, dalda aynı (`tests/islem-kodu-tr-sabit.test.ts`); Kenya kuralları `tests/islem-kodu.test.ts`'te (yarış dahil); mağaza taraması kod alanını, ayarı ve gün sonu listesini gezer. Kurulmuş Kenya kasasında veri göçü yok: yönetici Yönetim › Ödeme türleri'nde M-Pesa ve Card için "Zorunlu"yu seçer (yeni kurulum kendiliğinden zorunlu) |
 
 Sahipte: her PR'ın açıklamasının sonundaki araç satırını silmek ("iz denetimi" onu yakalıyor); panel göçünün provası;
 birleştirme (ajan birleştirmez). Sıra: kasada lafpos#309 → #310 → #311 → #313 → #312 → #314 → #315 → #316 → #317 → #318; panelde
@@ -312,7 +313,7 @@ saklanır, davranışı görevi bitince gelir). Kimlikler iki depoda aynıdır v
 | `stok`, `malkabul`, `sayim` | Stok, mal kabul, sayım / Stock, goods receipt, count | o | + | + | + | `stok` kasada var (KP-16a: defter ve Yönetim › Stok); belgeler sırada (KP-16b) |
 | `iade` | İade ve değişim / Returns and exchange | o | + | + | + | sırada (KP-17) |
 | `magazakredisi` | Mağaza kredisi / Store credit | - | + | o | + | sırada (KP-17) |
-| `mobilpara` | Mobil para (M-Pesa) / Mobile money | - | + (KE) | + (KE) | + (KE) | sırada (KP-18) |
+| `mobilpara` | Mobil para (M-Pesa) / Mobile money | - | + (KE) | + (KE) | + (KE) | ödeme türü ve elle işlem kodu kasada var (KP-8, KP-18); otomatik onay sırada (KP-30) |
 | `musteri` | Müşteri kaydı / Customers | + | + | o | + | var (kasa) |
 | `kurumsal` | Kurumsal ve toptan satış / B2B and wholesale | o | + | o | o | sırada |
 | `siparis_telefon` | Telefon ve WhatsApp siparişi / Phone and WhatsApp orders | o | + | o | o | sırada |
@@ -567,7 +568,7 @@ dahil) koşula bağlı.
 | 3.500 kaleme KRA sınıflandırma kodu atamak el işi | Dosyada sütun; kategoriye toplu atama (KP-23); kodsuz kalem satışa çıkmaz |
 | Site lansman öncesi: fiyat ve stok verisi gerçek değil | Katalog mağazanın dosyasından; site verisi yalnız örnek |
 | eTIMS şartnamesi çelişkili ve değişiyor (stok duyurusu Eylül 2026) | Her belirsizlik test ortamında doğrulanır; oranlar ve kodlar KRA'nın listesinden okunur, koda gömülmez |
-| Kart cihazı belirsiz | Elle işaret yolu açılışa yeter (K5); işlem kodu tekil ve gün sonunda listeli (KP-18) |
+| Kart cihazı belirsiz | Elle işaret yolu açılışa yeter (K5); işlem kodu tekil ve gün sonunda listeli (KP-18, kasada yazıldı: M-Pesa kodu bütün geçmişte, kart onay kodu aynı günde tekil; ikinci kullanım yetkili onayıyla ve denetim kaydında; gün sonu ve günün raporu kod listesini ve CSV'sini verir, kodsuz ödemeyi ayrıca sayar; kod panele gitmez, otomatik mutabakat KP-30 ve P11'de) |
 
 ## 9. Sahibe açık sorular
 
