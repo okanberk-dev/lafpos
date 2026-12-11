@@ -75,6 +75,7 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 - Oran başına: matrah = round(Σnet_oran × 100 / (100 + oran)), KDV = Σnet_oran − matrah.
 - AsilPOS KDV'yi adisyon başına yuvarlar (mali fişle aynı); gün toplamında oran başına kuruş farkı çıkabilir.
   **Günün KDV'si AsilPOS'un dökümüdür** (`z.vat[]`: oran, matrah, KDV); lafmaliyet onu yeniden hesaplamaz.
+- Vergi kodlu şubede döküm oran ve kod başınadır (satırda kod); aynı orandaki iki kod ayrı satırdır. Türkiye'de alan yoktur.
 - Ayın KDV'si ve KDV hariç cirosu günlerin toplamıdır. Ay düzeyinde yeniden yuvarlamak kuruş farkı verebilir:
   Marina Kasım 2026'da günlerin toplamı 30.576,15, ay cirosunun tek seferde yuvarlanması 30.576,14'tür. Esas olan
   günlerin toplamıdır.

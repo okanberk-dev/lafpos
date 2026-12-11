@@ -1037,6 +1037,14 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   `zTotal = listValue − discounts − ikramTotal − odenmezTotal`.
 - `z.vat[]`: `{ rate, base, vat }`, günün KDV dökümü (kapanmış kasa adisyonları, servis dahil; adisyon başına
   yuvarlanmış, oran başına toplam). lafmaliyet yeniden hesaplamaz; `Σ (base + vat) = zTotal`.
+- `z.vat[].code` (KP-6b, kasa 0.50.0): vergi kodu. Yalnız şube profilinde vergi bölümü olan kasada (bugün Kenya: B %16,
+  C %0 sıfır oranlı, A muaf) gider; orada döküm oran ve kod başınadır, aynı orandaki iki kod ayrı satırdır
+  (`{ "rate": 0, "code": "A", … }` ve `{ "rate": 0, "code": "C", … }`). Kod kalemde satış anında dondurulur
+  (`order_items.tax_code`, oran gibi); kodsuz eski kalem orandan çözülen kodla sayılır (o orandaki muaf olmayan ilk kod,
+  yoksa o oranın muaf kodu, yoksa profilin varsayılanı; shared/vergi.ts `vergiKodu`). **Yokken:** Türkiye kasasında (profil
+  varsayılan ya da profilde vergi bölümü yok) alan hiç yoktur, döküm bugünkü gibi yalnız oran başınadır; panel kodsuz
+  satırı oranın satırı olarak okur. Eski panel alanı yok sayar: Kenya gününde aynı oranın iki satırını (C ile A) oran başına
+  toplarsa toplam yine `zTotal`'dir, yalnız ayrım kaybolur. Hesap sözleşmesi §6.
 - `z.openedAt`, `z.closedAt`: günün açılış ve son kapanış anı (ISO). `z.okcZNo`: yazarkasanın mali Z'si, günün en son
   tamamlanan cihaz fişinden (metin; yoksa `null`). AsilPOS'un `zNo`'sundan ayrıdır. Cihaz Z numarasını sayı olarak
   verir (baştaki sıfır cihazda da yok). Pavo satış sonucunda Z numarası vermez: Marina'nın Pavo'lu gününde alan
@@ -2337,9 +2345,12 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 **KDV oranları (KP-6a, 9 Aralık 2026).** Kabul edilen oranlar kasanın şube profilinden gelir (§4i; tek kaynak
 `shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
 Profilde vergi bölümü varsa (Kenya: B %16, C %0, A muaf) yalnız profilin oranları kabul edilir (16, 0); başka oranlı
-kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Kasa bu işte kalemin vergi
-kodunu saklamaz, yalnız oranı: %0'lı C ile muaf A kasada ayırt edilmez (kalemdeki `taxCode` KP-22, kasadaki vergi kodu
-sütunu KP-6b). Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
+kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Vergi kodu (KP-6b, kasa
+0.50.0): kalemin `taxCode`'u (panel KP-22 ile gönderecek) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
+oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlanır. Kalem kod göndermezse (bugünkü panel)
+ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
+kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
+("vergi kodu C → A"). Türkiye kasasında alan okunmaz, ürünlere kod yazılmaz. Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
 komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
 vergi listesi KP-11). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
 düzenlenen %1'li panel ürünü) Yönetim › Ürünler çekmecesinde kendi oranını başta ek seçenek olarak görür ve oran
@@ -2348,7 +2359,8 @@ Profil seviyesi 5 (§4f).
 
 Oranı yüzünden atlanan kalem, profilin oranları değişince kasaya iner: kasa bütünüyle uyguladığı işaretin yanına o listeyi
 hangi oranlarla değerlendirdiğini yazar (`panel.menu` › `vergi`; yalnız Türkiye'nin listesinden farklıysa, Türkiye
-kasasının kaydı aynı). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
+kasasının kaydı aynı; vergi kodlu kasada 0.50.0'dan beri kodlarla, `B=16,C=0,A=0m`: kodu yüzünden atlanan kalem de profilin
+kodları değişince iner). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
 bir derlemeden geldi) sıradaki olağan çekim (gün açılışı, yeniden başlama, fiyat anı, yeni işaret) `If-None-Match`'siz
 gider ve liste yeniden değerlendirilir; kendiliğinden geçiş raporu da az önce uygulanan listeyi o zaman yeniden kullanmaz.
 Yeni tetik ve yeni zamanlayıcı yoktur (kural 6'nın bütçesi aynı): profil yalnız gün kapalıyken uygulandığından değişikliği
@@ -2705,13 +2717,14 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 7: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 8: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
   KP-6a, §4e "KDV oranları" ve §4i; 6 mağaza ve yurt dışı ön ayarı: servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa
   (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i; 7 mağaza kasasının
-  stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k). **Para,
+  stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k; 8 vergi kodu: profilde vergi bölümü
+  varsa ürünün ve kalemin kodu saklanır, kalemde satışta donar, KDV dökümü oran ve kod başınadır, KP-6b, §4 `z.vat[].code`). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -3123,8 +3136,8 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
 
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
-birimi), KP-6 (§6 vergi kodlu döküm), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki depoda aynı PR serisinde
-güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
+birimi), KP-6 (§6 vergi kodlu döküm; KP-6b ile yazıldı, kasa 0.50.0), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki
+depoda aynı PR serisinde güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
 
 ### Kasa payı: mağaza ve yurt dışı ön ayarı (KP-12, 9 Aralık 2026)
 
