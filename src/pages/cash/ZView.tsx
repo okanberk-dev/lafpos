@@ -19,6 +19,8 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { signedTL } from './CashCount';
 import { Terim } from '@/components/ui/Terim';
+import { vergiAnahtari } from '@shared/vergi';
+import { vergiEtiketi } from '@shared/vergi-etiketi';
 
 /** lafmaliyet Kasa raporu formundaki etiketler (aynı sırayla) */
 const LAF_FIELDS: [string, string][] = [
@@ -237,7 +239,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             {summary.cariCollections > 0 && <Line l="Açık hesap tahsilatı (tüm ödeme türleri)" k={summary.cariCollections} />}
             {summary.kdv.length > 0 && <Group>KDV</Group>}
             {summary.kdv.map((k) => (
-              <Line key={k.rate} l={`%${k.rate} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
+              <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k)} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
             ))}
           </ul>
         </Card>

@@ -18,7 +18,7 @@ export function previewTotals(boot: BootstrapDTO, order: OrderDTO, pending: Pend
   }, 0);
   return calcOrder({
     lines: [
-      ...order.items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
+      ...order.items.map((i) => ({ id: i.id, qty: i.qty, unitPrice: i.unitPrice, kdvRate: i.kdvRate, taxCode: i.taxCode, discount: i.discount, complimentary: i.complimentary, voided: i.voided })),
       { id: '__pending', qty: 1, unitPrice: pendingTotal, kdvRate: 10, discount: 0, complimentary: false, voided: false },
     ],
     discount: order.discountType && order.discountValue != null ? { type: order.discountType, value: order.discountValue } : null,

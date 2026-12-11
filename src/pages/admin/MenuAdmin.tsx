@@ -8,7 +8,9 @@ import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi'
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
-import { etkinVarsayilanVergiOrani, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
+import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
+import { vergiEtiketi } from '@shared/vergi-etiketi';
+import { useT } from '@/lib/dil';
 import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
@@ -280,7 +282,8 @@ export default function MenuAdmin() {
         </span>
       ),
     },
-    { key: 'kdv', header: 'KDV', align: 'right', cell: (p) => <span className="tabular-nums">%{p.kdvRate}</span>, hideOnPhone: true, hideBelow: 'lg' },
+    // Vergi kodlu şubede (KP-6b) kod etiketiyle ("VAT B 16%", "Exempt"); Türkiye'de bugünkü gibi oran
+    { key: 'kdv', header: 'KDV', align: 'right', cell: (p) => <span className="tabular-nums">{p.taxCode ? vergiEtiketi({ rate: p.kdvRate, code: p.taxCode }) : <>%{p.kdvRate}</>}</span>, hideOnPhone: true, hideBelow: 'lg' },
     ...(portions ? [{ key: 'porsiyon', header: 'Porsiyon', align: 'right' as const, cell: (p: ProductDTO) => <span className="tabular-nums">{p.portionsLeft ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'lg' as const }] : []),
     { key: 'durum', header: 'Durum', cell: (p) => <Badge tone={status(p).tone}>{status(p).label}</Badge> },
   ];
@@ -685,6 +688,9 @@ function ProductDrawer({
   // kaynağı yeniden "bugünkü gibi" ise panel ürünü artık eşitlenmez, kasada düzenlenir (server/sync/panel-menu.ts `kasadaDuzenlenir`)
   const fromPanel = product?.extSource === 'panel' && !panelUrunleriKasada;
   const synced = !!product?.extSource && (product.extSource !== 'panel' || fromPanel);
+  const ceviri = useT();
+  // Şube profilinin vergi kodları (KP-6b); Türkiye'de null: çekmece bugünkü gibi oran seçer
+  const vergiKodlari = etkinVergiKodlari();
   // Tükendi / Satışa aç siteye de gider mi: ürünün laffogato.net kimliği varsa (kaynak ne olursa olsun)
   const onSite = !!product && !!siteMenuIdOf(product);
   // Şubenin menüsünden kaldırıldı (K8): satış durumu değişmez, menüye geri konunca eşitleme açar
@@ -713,6 +719,8 @@ function ProductDrawer({
     priceL: product?.priceL != null ? String(product.priceL / 100).replace('.', ',') : '',
     // Yeni ürünün oranı şube profilinden (KP-6a): Türkiye'de %10, Kenya'da varsayılan vergi kodunun oranı
     kdvRate: product?.kdvRate ?? etkinVarsayilanVergiOrani(),
+    // Vergi kodu (KP-6b): yalnız vergi kodlu şubede; yeni üründe varsayılan oranın kodu. Türkiye'de boş, istekte yok
+    taxCode: product?.taxCode ?? etkinVergiKodu(product?.kdvRate ?? etkinVarsayilanVergiOrani()) ?? '',
     isService: product?.isService ?? false,
     shortName: product?.shortName ?? '',
     posName: product?.posName ?? '',
@@ -774,8 +782,10 @@ function ProductDrawer({
         ...magazaDegisen,
       };
       // KDV yalnız değiştiyse gönderilir: oranı profilin listesinde olmayan ürün (profilden önce açılmış) de kaydedilebilir
+      // Vergi kodlu şubede (KP-6b) kod da, yalnız değiştiyse; kodun oranıyla birlikte (sunucu çelişeni reddeder)
       const kdv = !product || f.kdvRate !== product.kdvRate ? { kdvRate: f.kdvRate } : {};
-      const own = { categoryId: f.categoryId, name: f.name, price: parseTL(f.price) ?? 0, priceL: f.priceL ? parseTL(f.priceL) : null, ...kdv, isService: f.isService };
+      const vergi = vergiKodlari ? (!product || f.taxCode !== (product.taxCode ?? '') ? { kdvRate: f.kdvRate, taxCode: f.taxCode } : {}) : kdv;
+      const own = { categoryId: f.categoryId, name: f.name, price: parseTL(f.price) ?? 0, priceL: f.priceL ? parseTL(f.priceL) : null, ...vergi, isService: f.isService };
       // Seçenek grupları ürünle tek istekte (sunucuda tek işlem); değişmediyse gönderilmez, bağlar olduğu gibi kalır
       const links = f.groupIds.join('|') !== (product?.optionGroupIds ?? []).join('|') ? { groupIds: f.groupIds } : {};
       if (!product) await post('/admin/products', { ...own, ...pos, ...links });
@@ -843,7 +853,7 @@ function ProductDrawer({
                 {product.priceL != null && <span className="text-sm font-medium tracking-normal text-[var(--admin-text-mute)]"> / {tl(product.priceL)}</span>}
               </div>
               {/* Site ürününde KDV formda yok (sitede değişir): oran burada okunur */}
-              <div className="text-xs text-[var(--admin-text-mute)]">%{product.kdvRate} KDV dahil</div>
+              <div className="text-xs text-[var(--admin-text-mute)]">{product.taxCode ? vergiEtiketi({ rate: product.kdvRate, code: product.taxCode }) : <>%{product.kdvRate} KDV dahil</>}</div>
               {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{oranUyarisi(product.kdvRate, okc.data?.kisim)}</div>}
               {/* Maliyet KDV hariç (lafmaliyet): marj KDV hariç fiyattan, M / tek boy fiyatıyla (maliyet M'nin; L'nin
                   maliyeti ayrı tutulmaz). Raporlar › Ürünler'in brüt kârıyla aynı kural */}
@@ -891,15 +901,35 @@ function ProductDrawer({
                   ))}
                 </Select>
               </Field>
-              <Field label="KDV">
-                <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
-                  {oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map((r) => (
-                    <option key={r} value={r}>
-                      %{r}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {vergiKodlari ? (
+                // Vergi kodlu şubede (KP-6b) oran yerine kod seçilir: kod oranı belirler (%0 sıfır oranlı ile muaf ayrı kod)
+                <Field label={ceviri('vergi.kodAlani')}>
+                  <Select value={f.taxCode} onChange={(e) => setF({ ...f, taxCode: e.target.value, kdvRate: vergiKodlari.find((k) => k.kod === e.target.value)?.oran ?? f.kdvRate })}>
+                    {/* Oranı profilde olmayan ürün (profilden önce açılmış %10'luk): kodu yok, oranı ayrı seçenek olarak
+                        seçili görünür; bir kod seçilince oran da o kodun oranı olur */}
+                    {!f.taxCode && (
+                      <option value="" disabled>
+                        {ceviri('vergi.kodsuz', { oran: f.kdvRate })}
+                      </option>
+                    )}
+                    {vergiKodlari.map((k) => (
+                      <option key={k.kod} value={k.kod}>
+                        {k.muaf ? ceviri('vergi.secenekMuaf', { kod: k.kod }) : ceviri('vergi.secenek', { kod: k.kod, oran: k.oran })}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="KDV">
+                  <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
+                    {oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map((r) => (
+                      <option key={r} value={r}>
+                        %{r}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               <Field label={`Fiyat (${paraSimgesi()})`} hint="M ya da tek boy" error={tried ? priceError : null}>
                 <Input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} inputMode="decimal" />
               </Field>

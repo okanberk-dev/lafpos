@@ -187,4 +187,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.tur.cikis': 'Write-off',
   'stok.tur.sayim': 'Stock count',
   'stok.tur.acilis': 'Opening count',
+
+  'vergi.kod': 'VAT {kod} {oran}%',
+  'vergi.muaf': 'Exempt',
+  'vergi.kodAlani': 'Tax code',
+  'vergi.secenek': '{kod} · {oran}%',
+  'vergi.secenekMuaf': '{kod} · exempt',
+  'vergi.kodsuz': '{oran}% · not in profile',
+  'hata.vergi_kodu': 'The tax code must be one of this branch’s codes and match its rate',
 };

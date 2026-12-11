@@ -200,6 +200,15 @@ export const tr = {
   'stok.tur.cikis': 'Stok çıkışı',
   'stok.tur.sayim': 'Sayım',
   'stok.tur.acilis': 'Açılış sayımı',
+
+  // Vergi kodu (KP-6b; yalnız vergi kodlu şubede görünür: KDV dökümü, fiş, Z, ürün ekranı). Türkiye'de döküm "%10" yazar
+  'vergi.kod': 'KDV {kod} %{oran}',
+  'vergi.muaf': 'Muaf',
+  'vergi.kodAlani': 'Vergi kodu',
+  'vergi.secenek': '{kod} · %{oran}',
+  'vergi.secenekMuaf': '{kod} · muaf',
+  'vergi.kodsuz': '%{oran} · profilde yok',
+  'hata.vergi_kodu': 'Vergi kodu bu şubenin kodlarından olmalı ve oranıyla uyuşmalı',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

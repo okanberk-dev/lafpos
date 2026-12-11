@@ -35,6 +35,7 @@ import {
   OTO_SATIR_EN_COK,
   otoSecimi,
 } from '@shared/menu-ikiz';
+import { etkinVergiKoduAlani } from '@shared/vergi';
 import { db, schema, type DB, type Tx, tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
@@ -116,6 +117,7 @@ function urunler(t: Tx | DB): IkizUrunu[] {
       price: P.price,
       priceL: P.priceL,
       kdvRate: P.kdvRate,
+      taxCode: P.taxCode,
       active: P.active,
       categoryId: P.categoryId,
       stationId: P.stationId,
@@ -134,6 +136,8 @@ function urunler(t: Tx | DB): IkizUrunu[] {
         price: p.price,
         priceL: p.priceL ?? null,
         kdvRate: p.kdvRate,
+        // Vergi kodu (KP-6b): yalnız vergi kodlu şubede, kodsuz ürünün kodu orandan; Türkiye'de alan yok (plan aynı)
+        ...etkinVergiKoduAlani(p.kdvRate, p.taxCode),
         satista: p.active,
         istasyon: istasyon ? (istasyonlar.get(istasyon) ?? null) : null,
         kategori: k?.name ?? null,

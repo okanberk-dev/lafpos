@@ -16,7 +16,7 @@ import {
 import { gerekenKipler } from '@shared/menu-kipi-uyumu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
-import { etkinVergiOranlari, TR_KDV_ORANLARI } from '@shared/vergi';
+import { etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, etkinVergiYazimi, TR_KDV_ORANLARI } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -159,8 +159,12 @@ interface OtoDurum {
 
 const oku = (): Durum => getSyncState<Durum>(STATE) ?? {};
 
-/** Panel menüsünün bugün kabul ettiği oranların izi (KP-6a; şube profilinden, shared/vergi.ts) */
-const vergiIzi = (): string => etkinVergiOranlari('panelMenu').join(',');
+/**
+ * Panel menüsünün bugün kabul ettiği oranların izi (KP-6a; şube profilinden, shared/vergi.ts). Vergi kodlu şubede
+ * (KP-6b) kodlar da ize girer (`B=16,C=0,A=0m`): profilin kodları değişince kodu yüzünden atlanan kalem de yeniden
+ * değerlendirilir. Türkiye'de oranlar (kayıtta alan yok, aynı)
+ */
+const vergiIzi = (): string => etkinVergiKodlari()?.map((k) => `${k.kod}=${k.oran}${k.muaf ? 'm' : ''}`).join(',') ?? etkinVergiOranlari('panelMenu').join(',');
 const TR_VERGI_IZI = TR_KDV_ORANLARI.panelMenu.join(',');
 /** Bütünüyle uygulanan listenin oran izi kayda: Türkiye'nin listesiyse alan yazılmaz (Türkiye kasasının kaydı aynı kalır) */
 const vergiKaydi = (): string | undefined => (vergiIzi() === TR_VERGI_IZI ? undefined : vergiIzi());
@@ -310,6 +314,11 @@ export interface PanelKalemi {
   name: string;
   category: string;
   kdv: number;
+  /**
+   * Vergi kodu (KP-6b; panel KP-22 ile gönderecek): yalnız vergi kodlu şubede okunur, profilin kodlarından olmalı ve
+   * oranı `kdv` olmalı. Yoksa kod orandan çözülür (shared/vergi.ts `vergiKodu`); Türkiye'de alan yok sayılır
+   */
+  taxCode?: string;
   priceMinor: number;
   /** 0 = tek boy */
   priceMinorL: number;
@@ -417,6 +426,13 @@ function kalemOku(
   // Kabul edilen oranlar şube profilinden (KP-6a; shared/vergi.ts): Türkiye'de panelin satış kalemi gibi 0, 1, 10, 20;
   // profilde vergi bölümü varsa (Kenya) yalnız profilin oranları. Listede olmayan oranlı kalem nedeniyle atlanır
   if (!tamSayi(o.kdv) || !etkinVergiOranlari('panelMenu').includes(o.kdv)) return red(`KDV oranı geçersiz (${kisa(o.kdv)})`);
+  // Vergi kodu (KP-6b): yalnız vergi kodlu şubede; bilinmeyen ya da oranla çelişen kodlu kalem atlanır (geçersiz oran gibi)
+  let taxCode: string | undefined;
+  if (o.taxCode != null && etkinVergiKodlari()) {
+    const v = typeof o.taxCode === 'string' ? etkinVergiYazimi({ oran: o.kdv, kod: o.taxCode }) : null;
+    if (!v?.ok) return red(`vergi kodu geçersiz (${kisa(o.taxCode)})`);
+    taxCode = v.kod;
+  }
   if (!tamSayi(o.priceMinor) || o.priceMinor <= 0 || o.priceMinor > FIYAT_UST) return red(`fiyatı geçersiz (${kisa(o.priceMinor)})`);
   if (!tamSayi(o.priceMinorL) || o.priceMinorL < 0 || o.priceMinorL > FIYAT_UST) return red(`L fiyatı geçersiz (${kisa(o.priceMinorL)})`);
   // Kesir 0'da (tam şilin) ana birimin katı olmayan fiyat kasaya yazılmaz: elle girilen fiyat da yazılamaz (400 `tam_birim`);
@@ -437,6 +453,7 @@ function kalemOku(
       name,
       category: o.category,
       kdv: o.kdv,
+      ...(taxCode ? { taxCode } : {}),
       priceMinor: o.priceMinor,
       priceMinorL: o.priceMinorL,
       onMenu: o.onMenu,
@@ -663,6 +680,8 @@ export function applyPanelMenu(
           price: i.priceMinor,
           priceL,
           kdvRate: i.kdv,
+          // Vergi kodu (KP-6b): panelin kodu, yoksa orandan; Türkiye'de boş
+          taxCode: etkinVergiKodu(i.kdv, i.taxCode) ?? null,
           isService: i.service,
           // Sıra yalnız ürün ilk gelirken panelin; sonra kasanın
           sort: i.sort,
@@ -710,12 +729,17 @@ export function applyPanelMenu(
     if ((p.priceL ?? null) !== priceL) kayit('boy', `L: ${boyMetni(p.priceL)} → ${boyMetni(priceL)}`);
     if (p.name !== i.name) kayit('ad', `“${p.name}” → “${i.name}”`);
     if (p.kdvRate !== i.kdv) kayit('kdv', `%${p.kdvRate} → %${i.kdv}`);
+    // Vergi kodu (KP-6b): panel kod göndermezse ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür. Kodsuz eski
+    // ürüne kodun ilk yazılışı sessiz; bir koddan ötekine geçiş değişiklik listesinde. Türkiye'de ikisi de boş
+    const taxCode = etkinVergiKodu(i.kdv, i.taxCode ?? p.taxCode) ?? null;
+    const kodDegisti = (p.taxCode ?? null) !== taxCode;
+    if (kodDegisti && p.taxCode != null && p.kdvRate === i.kdv) kayit('kdv', `vergi kodu ${p.taxCode} → ${taxCode ?? 'yok'}`);
     if (p.categoryId !== categoryId) kayit('kategori', `${adOf(p.categoryId)} → ${adOf(categoryId)}`);
     if (p.extRemovedAt == null && extRemovedAt != null) kayit('kaldirildi', 'Şubenin menüsünden kaldırıldı');
     if (p.extRemovedAt != null && extRemovedAt == null) kayit('geri', 'Yeniden şubenin menüsünde');
     // Görsel sessiz yazılır (değişiklik listesine girmez): panel görseli duyurmadıysa (`undefined`) kasadakine dokunulmaz
     const gorselDegisti = i.image !== undefined && (p.image ?? null) !== i.image;
-    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti;
+    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti || kodDegisti;
     if (!degisen.length && !sessiz) continue;
     t.update(P)
       .set({
@@ -724,6 +748,7 @@ export function applyPanelMenu(
         price: i.priceMinor,
         priceL,
         kdvRate: i.kdv,
+        taxCode,
         isService: i.service,
         siteMenuId: i.siteMenuId,
         ...(i.image !== undefined ? { image: i.image } : {}),

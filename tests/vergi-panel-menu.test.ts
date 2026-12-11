@@ -67,7 +67,7 @@ describe('Kenya kasası: profilin oranları değişince atlanan kalem iner', () 
     expect(await pm.onPanelMenuDayOpened({ now: saat() })).toMatchObject({ durum: 'uygulandi', status: 200 });
     expect(panelUrunu('502')).toMatchObject({ name: 'Kikoy', kdvRate: 16 });
     expect(panelUrunu('501')).toBeUndefined();
-    expect(durum()).toMatchObject({ uygulanan: panel.isaret(), vergi: '16,0' });
+    expect(durum()).toMatchObject({ uygulanan: panel.isaret(), vergi: 'B=16,C=0,A=0m' });
     expect(durum().uyari).toMatch(/^1 kalem eksik ya da bozuk geldi, atlandı \(Sabuni: KDV oranı geçersiz \(8\)\)/);
   });
 
@@ -98,7 +98,7 @@ describe('Kenya kasası: profilin oranları değişince atlanan kalem iner', () 
     // İşaret aynı ama oranlar değişti: koşulsuz; kasanın raporu sorguda yine son uyguladığı işaret
     expect(panel.menuIstekleri().at(-1)).toMatchObject({ ifNoneMatch: null, status: 200, sorgu: { uygulanan: panel.isaret() } });
     expect(panelUrunu('501')).toMatchObject({ name: 'Sabuni', kdvRate: 8 });
-    expect(durum()).toMatchObject({ uygulanan: panel.isaret(), vergi: '16,0,8', uyari: null });
+    expect(durum()).toMatchObject({ uygulanan: panel.isaret(), vergi: 'B=16,C=0,A=0m,E=8', uyari: null });
   });
 
   it('%16\'yı bilmeyen derlemenin kaydı (oran izi yok): bu sürüme geçen Kenya kasasının ilk çekimi koşulsuz', async () => {
@@ -109,7 +109,7 @@ describe('Kenya kasası: profilin oranları değişince atlanan kalem iner', () 
     expect(pm.panelMenuGerekli(saat())).toBe('yeniden-baslama');
     expect(await pm.panelMenuEsitle({ now: saatMs })).toMatchObject({ status: 200 });
     expect(panel.menuIstekleri().at(-1)).toMatchObject({ ifNoneMatch: null, status: 200 });
-    expect(durum()).toMatchObject({ vergi: '16,0,8' });
+    expect(durum()).toMatchObject({ vergi: 'B=16,C=0,A=0m,E=8' });
     // Sonraki yeniden başlama yine koşullu
     pm.resetPanelMenu();
     expect(await pm.panelMenuEsitle({ now: saat() })).toMatchObject({ durum: 'degismedi', status: 304 });

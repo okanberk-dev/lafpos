@@ -1,5 +1,6 @@
 import { ikizAnahtari, ikizCiftleri, KALDIRILAN, TEMIZLENECEK } from '@shared/menu-ikiz';
 import { PLATFORM_FEE_POS_NAME, PLATFORM_UNMATCHED_POS_NAME, posNameKey, posNameOf, type PosSize } from '@shared/pos-name';
+import { etkinVergiKoduAlani } from '@shared/vergi';
 import { db, schema } from '../db/client';
 import { getSettings } from '../lib/settings';
 
@@ -70,6 +71,12 @@ export interface YerelUrun {
   /** L fiyatı (TL); tek boylu üründe null */
   priceL: number | null;
   kdv: number;
+  /**
+   * Vergi kodu (KP-6b; shared/vergi.ts `vergiKodu`): yalnız vergi kodlu şubede (Kenya), kodsuz ürünün kodu orandan çözülmüş.
+   * Aynı oranlı sıfır oranlı (C) ile muaf (A) ürün yalnız bununla ayrılır: panel "Panele al"da kodu buradan almalı. Türkiye'de
+   * alan hiç yok (null olarak da gitmez; liste bayt bayt aynı)
+   */
+  taxCode?: string;
   /** Satışta (false: Tükendi) */
   active: boolean;
   /** Kasa ekranında gizli */
@@ -148,6 +155,7 @@ export function yerelUrunler(): YerelUrun[] {
       price: toTL(p.price),
       priceL: p.priceL != null ? toTL(p.priceL) : null,
       kdv: p.kdvRate,
+      ...etkinVergiKoduAlani(p.kdvRate, p.taxCode),
       active: p.active,
       hidden: p.hidden,
       twin:

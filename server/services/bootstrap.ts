@@ -19,6 +19,7 @@ import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { urunMagazaAlanlari } from '@shared/urun-alanlari';
+import { etkinVergiKoduAlani } from '@shared/vergi';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
@@ -44,6 +45,9 @@ export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
       price: p.price,
       priceL: p.priceL,
       kdvRate: p.kdvRate,
+      // Vergi kodu (KP-6b): yalnız profilinde vergi bölümü olan kasada, kodsuz ürünün kodu orandan çözülmüş; Türkiye'de
+      // alan hiç yok (açılış verisi ve ürün listesi aynı)
+      ...etkinVergiKoduAlani(p.kdvRate, p.taxCode),
       stationId: p.stationId,
       color: p.color,
       image: p.image,

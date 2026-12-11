@@ -178,7 +178,7 @@ export const kipEngeliOf = (gereken, manifest) => bilinmeyenKipler(gereken?.kipl
  * `profilSeviyesi`, kurulum dosyasına -DPROFIL_SEVIYESI olarak yazılır; profili olan kasaya seviyesi kayıttakinden düşük
  * derleme kurulmaz
  */
-export const PROFIL_SEVIYESI = 7;
+export const PROFIL_SEVIYESI = 8;
 
 /** Profil seviyesi (manifestin `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v) {

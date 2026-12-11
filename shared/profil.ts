@@ -165,7 +165,10 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * mali cihazı, vergi bildirimi) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı; bunu bilmeyen derleme Kenya
  * kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar. 7: mağaza kasasının stok
  * defteri (KP-16a; server/services/stok.ts): profil `perakende` ve `stok` özelliği varsa satış kapanınca stok düşer, iptal
- * ve iadede geri gelir; bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satar ve defter sessizce kayar.
+ * ve iadede geri gelir; bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satar ve defter sessizce kayar. 8: vergi
+ * kodu (KP-6b; shared/vergi.ts `vergiKodu`): profilde vergi bölümü varsa ürünün ve kalemin kodu saklanır, kalemde satışta
+ * donar, KDV dökümü (Z, gün sonu, panele gün yükü) oran ve kod başınadır; bunu bilmeyen derleme Kenya kasasında %0 sıfır
+ * oranlı ile muafı yeniden tek satırda birleştirir ve kodsuz kalem yazar.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -174,7 +177,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 7;
+export const PROFIL_SEVIYESI = 8;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

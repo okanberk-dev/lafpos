@@ -1,6 +1,7 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import { paraKesri } from '@shared/money';
 import { type CalcInput, calcOrder, splitState } from '@shared/order-calc';
+import { etkinVergiKodu } from '@shared/vergi';
 import type { CompPersonDTO, CompPersonKind, OrderDTO, OrderItemDTO, PaymentDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 
@@ -25,6 +26,8 @@ export function itemToDTO(i: ItemRow): OrderItemDTO {
     unitPrice: i.unitPrice,
     basePrice: i.basePrice,
     kdvRate: i.kdvRate,
+    // Vergi kodu (KP-6b): yalnız dolu kalemde; Türkiye'de alan yok (yanıt aynı)
+    ...(i.taxCode ? { taxCode: i.taxCode } : {}),
     discount: i.discount,
     discountReason: i.discountReason,
     happyHour: i.happyHour,
@@ -92,6 +95,8 @@ export function calcInputFor(order: Pick<OrderRow, 'discountType' | 'discountVal
       qty: i.qty,
       unitPrice: i.unitPrice,
       kdvRate: i.kdvRate,
+      // Dondurulan vergi kodu (KP-6b); kodsuz eski kalem vergi kodlu şubede orandan çözülür. Türkiye'de kod yok
+      taxCode: i.taxCode ?? etkinVergiKodu(i.kdvRate) ?? null,
       discount: i.discount,
       complimentary: i.complimentary,
       voided: i.voided,

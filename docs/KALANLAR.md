@@ -81,7 +81,7 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
 1. **KP-13'ün ekran metinleri çeviri sözlüğüne** (kural 8): ürün çekmecesinin "Mağaza bilgileri" bölümü, listedeki ikincil
    satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
    etkilemez. Küçük iş, sıradaki ilk iş.
-2. **KP-6b vergi kodu sütunu** (göç): Kenya'da %0'lı kod ile muaf kod bugün ayırt edilmiyor (yalnız oran saklanıyor).
+2. **KP-6b vergi kodu sütunu** yazıldı (aşağıda); panel eşi: hesap sözleşmesinin §6 eki lafmaliyet'e aynı baytla.
 3. **KP-18 ödemede işlem kodu** (göç), **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
    ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
    stok belgesi** (KP-16a yazıldı, aşağıda), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
@@ -99,6 +99,20 @@ Stok salt okunur (bakiye, okuyucuyla arama, hareket geçmişi). Kafe kasasında 
 kararında (§9 soru 16), eksi bakiyede satışı durdurma KP-16c. Defter stoğun açıldığı anda başlar: o an kapanmış satış
 (stok kapalıyken ya da 0.48 ile) gün yeniden açılıp iade ya da ödeme düzeltmesi görse de deftere yazılmaz; rafa dönen
 iade sayımla düzelir (KP-16b'nin açılış sayımı).
+
+**KP-6b vergi kodu (dal `vergi-kodu`, `stok-defteri`'nin üstünde; kasa 0.50.0, profil seviyesi 8, göç 0034; henüz PR yok):**
+ürün ve kalemde `tax_code` (yalnız profilinde vergi bölümü olan kasada yazılır); kalemin kodu satışta donar, kopyalanan
+kalem (bölme, taşıma, iptal, iade) kodu taşır. KDV dökümü (adisyon, gün sonu, Raporlar, X ve Z fişi, panele gün yükü
+`z.vat[].code`, Uzaktan raporunun beşinci öğesi) oran ve kod başına: Kenya'da %16, %0 ve muaf ayrı satır. Ürün ekranı
+Kenya'da oran yerine kod seçer; kodsuz ürün ve panelden kodsuz gelen kalem orandan çözülür (`shared/vergi.ts` `vergiKodu`).
+Türkiye'nin dökümü, fişi, Z'si ve gün yükü aynı (`tests/vergi-kodu-tr-sabit.test.ts`, taban dalda üretildi). İnceleme
+düzeltmeleri: oranı profilde olmayan ürün (%10) kodsuz kalır ("B %10" satırı yok), gün sonunun yerel ürün listesi kodu
+taşır ve ikiz planı kodu farklı kopyayı uygulamaz, profilden düşen muaf kod aynı orandaki muaf koda taşınır (denetimde),
+eski Z'nin muaf satırı işaretli, Türkiye'de biçimsiz kod alanı yok sayılır. Kalan: panel
+eşi (hesap sözleşmesi §6'nın eki ve SHA, gün yükünde `code`'u okuma, "Panele al"da kalemin kodunu yerel ürün listesinin
+`taxCode`'undan alma), KP-22 (panel kalemde `taxCode` gönderir; kasa hazır),
+KP-11 (Uzaktan'ın ürün komutunda kod seçimi ve dökümü kod başına göstermesi; bugün Uzaktan oranla yazar, kasa kodu
+orandan çözer, muaf kod korunur), KP-19 (fişin "KDV oranı / matrah" başlığının İngilizcesi).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
 (gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

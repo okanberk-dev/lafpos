@@ -1,5 +1,6 @@
 import { allocate, birimAdimi, birimeYuvarla, type Kurus, paraAdi, percentOf, splitEven, splitKdv, tamBirimMi, tamBirimMetni, tl } from './money';
 import { hmToMinutes, istanbulParts } from './time';
+import { vergiAnahtari, vergiSirasi } from './vergi';
 
 /** Servis ücretinin KDV oranı (yiyecek-içecek servisi; yazarkasa sepetindeki servis satırı da bunu kullanır) */
 export const SERVICE_KDV_RATE = 10;
@@ -15,6 +16,11 @@ export interface CalcLine {
   /** Seçeneklerin fark fiyatları dahil birim fiyat */
   unitPrice: Kurus;
   kdvRate: number;
+  /**
+   * Satış anında dondurulan vergi kodu (KP-6b; shared/vergi.ts): yalnız profilinde vergi bölümü olan şubede dolu. Doluysa
+   * KDV dökümü oran ve kod başınadır (aynı orandaki iki kod ayrı satır); boşsa yalnız oran başına (Türkiye, bugünkü gibi)
+   */
+  taxCode?: string | null;
   /** Kaleme özel indirim, satırın toplamı için (birim değil) */
   discount: Kurus;
   /** İkram: ücretlendirilmez ama değeri raporlanır */
@@ -41,6 +47,8 @@ export interface CalcInput {
 
 export interface KdvRow {
   rate: number;
+  /** Vergi kodu (KP-6b): yalnız kodlu kalemin satırında; Türkiye'de alan hiç yok */
+  code?: string;
   /** KDV dahil tutar */
   gross: Kurus;
   /** Matrah */
@@ -160,26 +168,31 @@ export function calcOrder(input: CalcInput): OrderTotals {
     chargeable.map((c) => c.afterLineDiscount),
     kesir,
   );
-  const byRate = new Map<number, Kurus>();
+  // KDV dökümü oran başına; vergi kodlu kalemde oran ve kod başına (KP-6b: Kenya'da %0 sıfır oranlı ile muaf ayrı satır).
+  // Kodsuz kalemde anahtar yalnız oran, satırda `code` yok: Türkiye'nin dökümü bugünküyle aynı
+  const byRate = new Map<string, { rate: number; code?: string; gross: Kurus }>();
+  const add = (rate: number, code: string | null | undefined, g: Kurus) => {
+    const key = vergiAnahtari({ rate, code: code || undefined });
+    const row = byRate.get(key) ?? { rate, ...(code ? { code } : {}), gross: 0 };
+    row.gross += g;
+    byRate.set(key, row);
+  };
   chargeable.forEach((c, i) => {
     const net = c.afterLineDiscount - (shares[i] ?? 0);
     lineNet[c.line.id] = net;
-    byRate.set(c.line.kdvRate, (byRate.get(c.line.kdvRate) ?? 0) + net);
+    add(c.line.kdvRate, c.line.taxCode, net);
   });
 
   const afterDiscount = subtotal - orderDiscount;
   const service = input.serviceRate ? birim(percentOf(afterDiscount, input.serviceRate)) : 0;
-  if (service > 0) {
-    const r = input.serviceKdvRate ?? SERVICE_KDV_RATE;
-    byRate.set(r, (byRate.get(r) ?? 0) + service);
-  }
+  if (service > 0) add(input.serviceKdvRate ?? SERVICE_KDV_RATE, null, service);
 
-  const kdv: KdvRow[] = [...byRate.entries()]
-    .filter(([, g]) => g !== 0)
-    .sort((a, b) => a[0] - b[0])
-    .map(([rate, g]) => {
+  const kdv: KdvRow[] = [...byRate.values()]
+    .filter((r) => r.gross !== 0)
+    .sort(vergiSirasi)
+    .map(({ rate, code, gross: g }) => {
       const { net, kdv: tax } = splitKdv(g, rate);
-      return { rate, gross: g, base: net, kdv: tax };
+      return { rate, ...(code ? { code } : {}), gross: g, base: net, kdv: tax };
     });
 
   return {

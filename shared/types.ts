@@ -103,6 +103,11 @@ export interface ProductDTO {
   price: number;
   priceL: number | null;
   kdvRate: number;
+  /**
+   * Vergi kodu (KP-6b; shared/vergi.ts): yalnız profilinde vergi bölümü olan kasada (Kenya), kodsuz ürünün kodu orandan
+   * çözülmüş olarak. Türkiye'de alan hiç yok (null olarak da gelmez)
+   */
+  taxCode?: string;
   stationId: string | null;
   color: string | null;
   image: string | null;
@@ -511,6 +516,8 @@ export interface OrderItemDTO {
   unitPrice: number;
   basePrice: number;
   kdvRate: number;
+  /** Satış anında dondurulan vergi kodu (KP-6b): yalnız dolu kalemde; Türkiye'de alan yok */
+  taxCode?: string;
   discount: number;
   discountReason: string | null;
   happyHour: boolean;
@@ -810,7 +817,8 @@ export interface ZSummary {
    * nakdinin, mali fişi yazarkasada kesilmemiş kısmı. Eski Z'lerde yok: ekran ve fiş satırı yazmaz, sıfır göstermez
    */
   offDevice?: OffDeviceTotals;
-  kdv: { rate: number; gross: number; base: number; kdv: number }[];
+  /** KDV dökümü: oran başına; vergi kodlu şubede oran ve kod başına (`code`, KP-6b; Türkiye'de alan yok) */
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
   tips: number;
   cariSales: number;
   cariCollections: number;
