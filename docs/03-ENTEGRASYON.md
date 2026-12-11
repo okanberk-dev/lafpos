@@ -3129,7 +3129,10 @@ değişmedi.**
   gelirse A → D), öteki kod orandan çözülür, oranı yeni profilde olmayan üründe kod silinir. Her ürün fiyat değişikliği
   gibi denetime yazılır (`menu.price`, uyarı önemiyle, eski → yeni). Muaf ürün sessizce sıfır oranlıya dönmez. Satılmış
   kalemin kodu değişmez; kapanmış günün Z'sindeki muaf satır işaretini (`exempt`, yalnız kasada) taşıdığından yeniden
-  basılınca da "Muaf" yazar. Profilde vergi bölümü yoksa (Türkiye) hiçbir şey yazılmaz.
+  basılınca da "Muaf" yazar. Bilinen sınır: muaflık kaleme dondurulmaz; kalemlerden yeniden toplanan döküm (Raporlar, o
+  günün yeniden açılıp kapanınca saklanan yeni Z'si) yeni profilde olmayan muaf kodu "KDV A %0" diye etiketler. Tutar ve
+  kod doğrudur, yalnız etiket değişir; KRA'nın kod listesi değişmedikçe olmaz. Profilde vergi bölümü yoksa (Türkiye)
+  hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
   yazılmaz).
