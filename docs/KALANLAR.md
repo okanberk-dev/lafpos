@@ -105,8 +105,12 @@ iade sayımla düzelir (KP-16b'nin açılış sayımı).
 kalem (bölme, taşıma, iptal, iade) kodu taşır. KDV dökümü (adisyon, gün sonu, Raporlar, X ve Z fişi, panele gün yükü
 `z.vat[].code`, Uzaktan raporunun beşinci öğesi) oran ve kod başına: Kenya'da %16, %0 ve muaf ayrı satır. Ürün ekranı
 Kenya'da oran yerine kod seçer; kodsuz ürün ve panelden kodsuz gelen kalem orandan çözülür (`shared/vergi.ts` `vergiKodu`).
-Türkiye'nin dökümü, fişi, Z'si ve gün yükü aynı (`tests/vergi-kodu-tr-sabit.test.ts`, taban dalda üretildi). Kalan: panel
-eşi (hesap sözleşmesi §6'nın eki ve SHA, gün yükünde `code`'u okuma), KP-22 (panel kalemde `taxCode` gönderir; kasa hazır),
+Türkiye'nin dökümü, fişi, Z'si ve gün yükü aynı (`tests/vergi-kodu-tr-sabit.test.ts`, taban dalda üretildi). İnceleme
+düzeltmeleri: oranı profilde olmayan ürün (%10) kodsuz kalır ("B %10" satırı yok), gün sonunun yerel ürün listesi kodu
+taşır ve ikiz planı kodu farklı kopyayı uygulamaz, profilden düşen muaf kod aynı orandaki muaf koda taşınır (denetimde),
+eski Z'nin muaf satırı işaretli, Türkiye'de biçimsiz kod alanı yok sayılır. Kalan: panel
+eşi (hesap sözleşmesi §6'nın eki ve SHA, gün yükünde `code`'u okuma, "Panele al"da kalemin kodunu yerel ürün listesinin
+`taxCode`'undan alma), KP-22 (panel kalemde `taxCode` gönderir; kasa hazır),
 KP-11 (Uzaktan'ın ürün komutunda kod seçimi ve dökümü kod başına göstermesi; bugün Uzaktan oranla yazar, kasa kodu
 orandan çözer, muaf kod korunur), KP-19 (fişin "KDV oranı / matrah" başlığının İngilizcesi).
 

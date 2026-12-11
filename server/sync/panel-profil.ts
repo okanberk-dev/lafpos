@@ -1,6 +1,7 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, isNotNull, sql } from 'drizzle-orm';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { ekAcik } from '@shared/profil-ekranlari';
+import { profilDegisinceVergiKodu } from '@shared/vergi';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
@@ -90,12 +91,41 @@ export function resetProfilSeviyesiDosyasi() {
 
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;
 
+/**
+ * Şube profilinin vergi kodları değişince (KP-6b) saklı kodu yeni profilde geçersiz kalan ürünler: kod aynı işlemde yeni
+ * profile taşınır (eski profilde muaf olan kod yeni profilin aynı orandaki muaf koduna; shared/vergi.ts
+ * `profilDegisinceVergiKodu`) ve her ürün fiyat değişikliği gibi denetim kaydına yazılır (`menu.price`, eski → yeni). Muaf
+ * ürün sessizce sıfır oranlıya dönmez. Yeni profilde vergi yoksa (Türkiye) ya da kodlu ürün yoksa hiçbir şey yazılmaz
+ */
+function vergiKodlariniTasi(t: Tx, fx: Effects, eski: SubeProfili, yeni: SubeProfili, now: number): void {
+  if (!yeni.vergi) return;
+  const P = schema.products;
+  let n = 0;
+  for (const p of t.select({ id: P.id, name: P.name, kdvRate: P.kdvRate, taxCode: P.taxCode }).from(P).where(isNotNull(P.taxCode)).all()) {
+    const kod = profilDegisinceVergiKodu(eski, yeni, p.kdvRate, p.taxCode);
+    if (kod === undefined) continue;
+    t.update(P).set({ taxCode: kod, updatedAt: now }).where(eq(P.id, p.id)).run();
+    fx.audit(t, {
+      action: 'menu.price',
+      severity: 'uyari',
+      entity: 'product',
+      entityId: p.id,
+      message: `Şube profilinin vergi kodları değişti: ${p.name} vergi kodu ${p.taxCode} → ${kod ?? 'yok'} (KDV %${p.kdvRate})`,
+      data: { from: { taxCode: p.taxCode }, to: { taxCode: kod } },
+    });
+    n++;
+  }
+  if (n) fx.emit({ topic: 'menu', kind: 'product.updated' });
+}
+
 function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
-  const stokVardi = ekAcik('magazaStok', kasaProfili(t));
+  const onceki = kasaProfili(t);
+  const stokVardi = ekAcik('magazaStok', onceki);
   // Varsayılana dönüş kaydı boşaltır: profil hiç gelmemiş kasanınkiyle aynı
   yaz(t, { uygulanan: varsayilanProfilMi(yeni) ? null : yeni, bekleyen: null, at: now, uyarilan: null });
   // Mağaza kasasının stok defteri stok açılınca başlar, kapanınca başı silinir (KP-16a; kafede hiçbir şey)
   stokProfilDegisti(t, stokVardi, ekAcik('magazaStok', kasaProfili(t)), now);
+  vergiKodlariniTasi(t, fx, onceki, yeni, now);
   fx.audit(t, {
     action: 'profil.uygulandi',
     severity: 'uyari',

@@ -905,6 +905,13 @@ function ProductDrawer({
                 // Vergi kodlu şubede (KP-6b) oran yerine kod seçilir: kod oranı belirler (%0 sıfır oranlı ile muaf ayrı kod)
                 <Field label={ceviri('vergi.kodAlani')}>
                   <Select value={f.taxCode} onChange={(e) => setF({ ...f, taxCode: e.target.value, kdvRate: vergiKodlari.find((k) => k.kod === e.target.value)?.oran ?? f.kdvRate })}>
+                    {/* Oranı profilde olmayan ürün (profilden önce açılmış %10'luk): kodu yok, oranı ayrı seçenek olarak
+                        seçili görünür; bir kod seçilince oran da o kodun oranı olur */}
+                    {!f.taxCode && (
+                      <option value="" disabled>
+                        {ceviri('vergi.kodsuz', { oran: f.kdvRate })}
+                      </option>
+                    )}
                     {vergiKodlari.map((k) => (
                       <option key={k.kod} value={k.kod}>
                         {k.muaf ? ceviri('vergi.secenekMuaf', { kod: k.kod }) : ceviri('vergi.secenek', { kod: k.kod, oran: k.oran })}

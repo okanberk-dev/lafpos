@@ -20,18 +20,12 @@ import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { urunMagazaAlanlari } from '@shared/urun-alanlari';
-import { etkinVergiKodu } from '@shared/vergi';
+import { etkinVergiKoduAlani } from '@shared/vergi';
 import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 
 export function meDTO(u: AuthUser): MeDTO {
   return { id: u.id, name: u.name, role: u.role, color: u.color, permissions: [...u.permissions], maxDiscountPct: u.maxDiscountPct };
-}
-
-/** Ürün kaydının vergi kodu alanı: kod yoksa (Türkiye) boş nesne, alan hiç yazılmaz (KP-13'ün `urunMagazaAlanlari` kalıbı) */
-function vergiKoduAlani(p: { kdvRate: number; taxCode: string | null }): { taxCode?: string } {
-  const kod = etkinVergiKodu(p.kdvRate, p.taxCode);
-  return kod ? { taxCode: kod } : {};
 }
 
 export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
@@ -54,7 +48,7 @@ export function menuProducts(t: Tx | DB, withCost: boolean): ProductDTO[] {
       kdvRate: p.kdvRate,
       // Vergi kodu (KP-6b): yalnız profilinde vergi bölümü olan kasada, kodsuz ürünün kodu orandan çözülmüş; Türkiye'de
       // alan hiç yok (açılış verisi ve ürün listesi aynı)
-      ...vergiKoduAlani(p),
+      ...etkinVergiKoduAlani(p.kdvRate, p.taxCode),
       stationId: p.stationId,
       color: p.color,
       image: p.image,

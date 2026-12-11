@@ -207,6 +207,7 @@ export const tr = {
   'vergi.kodAlani': 'Vergi kodu',
   'vergi.secenek': '{kod} · %{oran}',
   'vergi.secenekMuaf': '{kod} · muaf',
+  'vergi.kodsuz': '%{oran} · profilde yok',
   'hata.vergi_kodu': 'Vergi kodu bu şubenin kodlarından olmalı ve oranıyla uyuşmalı',
   // Ödemede işlem kodu (KP-18; yalnız profili varsayılan olmayan şubede: ödeme penceresi, tahsilat, fiş, gün sonu, ödeme türleri)
   'islemKodu.alan': 'İşlem kodu',

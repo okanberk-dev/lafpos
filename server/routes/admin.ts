@@ -184,15 +184,22 @@ const productLocal = z.object({
       const oranlar = etkinVergiOranlari('urun');
       if (!oranlar.includes(v)) ctx.addIssue({ code: 'custom', message: kdvOranHatasi(oranlar) });
     }),
-  // Vergi kodu (KP-6b; shared/vergi.ts `vergiYazimi`): yalnız profilinde vergi bölümü olan kasada yazılır, kod oranı belirler
-  // (oranla çelişirse 400 `vergi_kodu`); Türkiye'de alan yok sayılır, hiçbir şey yazılmaz
-  taxCode: z.string().max(4).nullish(),
+  // Vergi kodu (KP-6b; shared/vergi.ts `vergiYazimi`): yalnız profilinde vergi bölümü olan kasada okunur ve doğrulanır
+  // (`urunVergisi`: metin değilse, profilde yoksa ya da oranla çelişirse 400 `vergi_kodu`); kod oranı belirler. Türkiye'de
+  // alan biçimi ne olursa olsun yok sayılır, hiçbir şey yazılmaz (bilinmeyen alan gibi)
+  taxCode: z.unknown().optional(),
   isService: z.boolean().optional(),
 });
 
-/** Ürün yazımının vergi kodu ve oranı: profilin kodlarıyla çelişen istek 400 `vergi_kodu` */
-function urunVergisi(girdi: { kdvRate?: number; taxCode?: string | null }, p?: ProductRow) {
-  const v = etkinVergiYazimi({ oran: girdi.kdvRate, kod: girdi.taxCode }, p ? { oran: p.kdvRate, kod: p.taxCode } : undefined);
+/**
+ * Ürün yazımının vergi kodu ve oranı: profilin kodlarıyla çelişen istek 400 `vergi_kodu`. Kod yalnız vergi kodlu şubede
+ * okunur (metin ya da boş olmalı); Türkiye'de gelen alan hiç okunmaz
+ */
+function urunVergisi(girdi: { kdvRate?: number; taxCode?: unknown }, p?: ProductRow) {
+  const kodlu = etkinVergiKodlari() != null;
+  const kod = kodlu ? girdi.taxCode : undefined;
+  if (kod != null && (typeof kod !== 'string' || kod.length > 4)) throw bad('Vergi kodu en çok 4 karakterlik metin olmalı', 'vergi_kodu');
+  const v = etkinVergiYazimi({ oran: girdi.kdvRate, kod }, p ? { oran: p.kdvRate, kod: p.taxCode } : undefined);
   if (!v.ok) throw bad(v.hata, 'vergi_kodu');
   return v;
 }

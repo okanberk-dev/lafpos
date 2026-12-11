@@ -844,7 +844,7 @@ export interface ZSummary {
    */
   offDevice?: OffDeviceTotals;
   /** KDV dökümü: oran başına; vergi kodlu şubede oran ve kod başına (`code`, KP-6b; Türkiye'de alan yok) */
-  kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
   tips: number;
   cariSales: number;
   cariCollections: number;
