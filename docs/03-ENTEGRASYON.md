@@ -3284,6 +3284,31 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
   yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
 
+### KP-14: büyük katalog (11 Aralık 2026, kasa 0.51.1)
+
+Ölçüm ve hedefler `docs/olcum/KP-14-buyuk-katalog.md`'de. **Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü ve
+menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yok (KP-13'ün dizinleri yeterli). Üç uç da
+`magazaUrun` kapısının arkasında: kafe kasasında `403 profil_kapali`, açılış verisi bayt bayt aynı
+(`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi).
+
+- **Koşullu ürün listesi:** mağaza kasasında `GET /api/bootstrap` ürünleri taşımaz; yerine `urunIsareti` (listenin içerik
+  özeti) gelir. Liste `GET /api/urunler`'den iner: `ETag` işaretin kendisi, `cache-control: private, no-cache`; aynı
+  işaretle `If-None-Match` `304` döner. Maliyeti gören (`rapor.maliyet`) ve görmeyenin listesi ayrı içerik, ayrı işaret
+  (`"m-…"` / `"g-…"`). İstemci listeyi ayrı tutar, yalnız işaret değişince ister (`src/lib/boot.ts` `acilisiTamamla`);
+  ekranlar ürünleri yine açılış verisinden okur. Sunucu listeyi bellekte tutar ve yalnız ürün tablosu ya da menü / ayar
+  olayı değişince yeniden kurar. AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi içinde taşır.
+- **Barkodla ürün:** `GET /api/urunler/barkod?kod=` (oturum yeter). Okunan değer önce `barkodYaz`, bulunmazsa `urunKoduYaz`
+  ile stok kodunda aranır (dizinli tek sorgu). Yanıt `{ product, via: 'barcode' | 'sku' }`, ürün listedekiyle aynı biçimde
+  (maliyet yalnız `rapor.maliyet` ile); gizli, tükenmiş ya da şubenin menüsünden kaldırılmış ürün durumuyla döner. Yok:
+  `404 barcode_not_found`; eski kayıtta iki üründe aynı barkod: `409 barcode_ambiguous`, `matches: [{ id, name }]`.
+- **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
+  kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
+  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler). Yalnız satış ekranında görünen ürünler; `{ products, more }`.
+  Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
+  değişince bir kez yeniden kurar.
+- Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) bir kerelik çevrilmedi: okutma onları
+  bulamaz, Yönetim › Ürünler'de barkod yeniden yazılınca çevrilir.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da

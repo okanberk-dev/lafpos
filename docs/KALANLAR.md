@@ -82,7 +82,7 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
    satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
    etkilemez. Küçük iş, sıradaki ilk iş.
 2. **KP-6b vergi kodu sütunu** yazıldı (aşağıda); panel eşi: hesap sözleşmesinin §6 eki lafmaliyet'e aynı baytla.
-3. **KP-18 ödemede işlem kodu** yazıldı (aşağıda). Sıradaki: **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
+3. **KP-18 ödemede işlem kodu** ve **KP-14 büyük katalog** yazıldı (aşağıda). Sıradaki: **KP-15 perakende satış ekranı**
    ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
    stok belgesi** (KP-16a yazıldı, aşağıda), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
 4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
@@ -133,8 +133,19 @@ görünür (kasada görenin gördüğü). M-Pesa ekstresiyle otomatik mutabakat 
 tahsilatının iptal yolu yok, tahsilata yanlış yazılan M-Pesa kodu serbest kalmaz; kodun doğru kullanımı her seferinde
 yetkili onayı ister ve denetim kaydına girer (tahsilat düzeltmesi gelene kadar).
 
+**KP-14 büyük katalog (dal `buyuk-katalog`, `islem-kodu`'nun üstünde; kasa 0.51.1; göç ve seviye yok; henüz PR yok):**
+3.500 ve 10.000 ürünlü mağaza kasasında ölçüm, önce ve sonra (`docs/olcum/KP-14-buyuk-katalog.md`, betik `npm run
+olcum:katalog`). Mağaza kasasında açılış verisi ürün listesini taşımaz, listenin işaretini taşır; liste ayrı uçtan ETag ile
+iner ve değişmediyse 304 döner (yeniden açılışta ve her menü olayında liste yeniden inmez). Barkodla ürün ucu (barkod, sonra
+stok kodu; 404 ve yinelenen barkodda 409) ve sunucuda arama ucu (ad başı, içerik, tam kod; en çok 50). Kafe kasasında
+açılış verisi bayt bayt aynı, uçlar 403 (`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi). Panele ve siteye yeni
+istek yok (`docs/03-ENTEGRASYON.md` §4j "KP-14"). Kalan: satış ekranı uçları KP-15'te kullanacak (bugün satış ekranı yine
+istemcide arar, listeyi açılışta alır); AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi taşır (KP-11); eski kafe
+barkodları bir kerelik çevrilmedi (okutma boşluklu ya da küçük harfli eski barkodu bulamaz; barkod Yönetim › Ürünler'de yeniden yazılınca çevrilir);
+sunucu araması istemcideki kafe sözlüğünü (TR ↔ EN) ve yazım hatası toleransını kullanmaz.
+
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
-(gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
+(KP-14 bir kerelik düzeltme yapmadı; barkod Yönetim › Ürünler'de yeniden yazılınca çevrilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
 satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
 silinebilir: `urun-alanlari` (KP-13'ün ana dala taşınmadan önceki hâli) ve birleşmiş iş dalları.
 
