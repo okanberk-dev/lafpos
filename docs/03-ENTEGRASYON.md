@@ -3267,11 +3267,19 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
 - **Geri alma:** ödeme iptali (kapanmış adisyon açılır; yazarkasada fiş iptali dahil), yeniden açma ve kapanmış siparişi
   iptal `iptal` (+), kalem iadesi `iade` (+, parça iade dahil) yazar; satış yeniden kapanınca yeniden `satis` (−). Defter
   sipariş başına "kapanmışsa kalemlerinin adedi kadar düşük, değilse hiç" durumuna eşitlenir: yinelenen istek, yeniden
-  deneme ve aynı yolun ikinci çağrısı ikinci kez düşmez. `ref` siparişin kimliğidir (geçmişte sipariş numarasıyla görünür).
-- **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız mağaza kasasında;
-  kafede `403 profil_kapali`, `ek: magazaStok`, iade yapılmaz). İade satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n)
-  yazılır, bakiye değişmez; denetim kaydı `stok.hasarli_iade` (uyarı). Kalem iade penceresinde anahtar yalnız mağazada.
-- **Düşmeyenler:** hizmet (ürünün ya da kalemin `isService`'i: karaoke saati, etkinlik ücreti), ürünü olmayan kalem.
+  deneme ve aynı yolun ikinci çağrısı ikinci kez düşmez. İptal ve iade hiçbir zaman mal çıkarmaz (o nedenlerde eksi fark
+  yazılmaz). `ref` siparişin kimliğidir (geçmişte sipariş numarasıyla görünür).
+- **Defterin başı:** defter kasada stoğun açıldığı anda başlar (`sync_state` `stok.defter`: `basi` ve o an açık
+  adisyonlar). Stok açık profil uygulanınca (gün kapalıyken) kurulur, stok kapatılınca silinir; yükseltilen mağaza kasasında
+  ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
+  ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
+  rafa dönen iade sayımla düzelir).
+- **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
+  mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
+  satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye
+  değişmez; denetim kaydı `stok.hasarli_iade` (uyarı). Kalem iade penceresinde anahtar yalnız mağazada.
+- **Düşmeyenler:** hizmet (kalemin satış anında dondurulan `isService`'i: karaoke saati, etkinlik ücreti; ürün sonradan
+  hizmete ya da mala çevrilse de satılan kalem aynı kuralla geri alınır), ürünü olmayan kalem.
   Bakiye eksiye inebilir; satış engellenmez ("stok yetersizse satma" KP-16c, eTIMS dalgası). Site ve paket platformu
   siparişleri mağaza profilinde kapılarıyla kapalıdır.
 - **Uçlar** (kasa içi; önce mağaza kapısı, sonra `stok.yonet`: patron ve müdür; kafede her rolde `403 profil_kapali`):

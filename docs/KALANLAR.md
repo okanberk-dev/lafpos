@@ -96,7 +96,9 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
 kapanınca stok düşer, iptal, ödeme iptali, yeniden açma ve iadede aynı işlemde geri gelir, hasarlı iade dönmez; Yönetim ›
 Stok salt okunur (bakiye, okuyucuyla arama, hareket geçmişi). Kafe kasasında hiçbir şey değişmez (`docs/03-ENTEGRASYON.md`
 §4k). Kalan: KP-16b (panel belgesi; `stock_docs_applied` ve `effective_at` hazır), kasiyerin stok görmesi sahibin
-kararında (§9 soru 16), eksi bakiyede satışı durdurma KP-16c.
+kararında (§9 soru 16), eksi bakiyede satışı durdurma KP-16c. Defter stoğun açıldığı anda başlar: o an kapanmış satış
+(stok kapalıyken ya da 0.48 ile) gün yeniden açılıp iade ya da ödeme düzeltmesi görse de deftere yazılmaz; rafa dönen
+iade sayımla düzelir (KP-16b'nin açılış sayımı).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
 (gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

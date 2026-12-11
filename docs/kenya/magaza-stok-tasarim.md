@@ -358,13 +358,23 @@ kabul edilmez, "Bu ürün adetle sayılmıyor" der; ihtiyaç doğarsa ayrı gör
 4. **Etkin an sütunu şimdiden var** (`effective_at`, boş): eleştirinin Y1'i için KP-16b ayrı göç yazmasın diye. Satış
    hareketinde boştur; `at` yazıldığı andır, geriye tarih yoktur.
 5. **Hasarlı iade** bir çift satırdır: `iade` +n (eşitlemeden) ve aynı işlemde `iade_hasarli` −n; bakiye değişmez, ikisi de
-   geçmişte görünür, denetim kaydı `stok.hasarli_iade`. Kalem iadesinin isteğinde kalem başına `damaged`; kafe kasasında 403.
-6. **Stok dışı:** hizmet (ürünün ya da kalemin `isService`'i) ve ürünü olmayan kalem düşmez; bakiye eksiye iner, satış
+   geçmişte görünür, denetim kaydı `stok.hasarli_iade`. Kalem iadesinin isteğinde kalem başına `damaged`; hasar satırı
+   yalnız siparişte o ürünün satış hareketi varsa yazılır. Stok kapalıyken (kafede de) alan yok sayılır: ilk yazımdaki
+   "kafede 403" bırakıldı, çünkü kafe kasasının iade yanıtı alanın gelip gelmemesinden bağımsız olarak bugünküyle aynı
+   kalmalı (bugün bilinmeyen alan atılıp iade yapılıyordu).
+6. **Stok dışı:** hizmet (kalemin satış anında dondurulan `isService`'i; ürün sonradan hizmete çevrilse de satılmış mal
+   aynı kuralla geri alınır, ürünün bugünkü türüne bakılmaz) ve ürünü olmayan kalem düşmez; bakiye eksiye iner, satış
    engellenmez (KP-16c). Hareketi olan ürün silinmez, gizlenir.
 7. **Ne zaman açık:** profil `perakende` ve `stok` özelliği (`PROFIL_EKLERI.magazaStok`); kafede tablolar ne okunur ne
    yazılır, menüde Stok yok, uçlar 403. Panele istek yok (KP-16b'nin işi).
 8. **"Denemeyi bitir"** üç tabloyu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler ve bakiyeyi
    kalan hareketlerden yeniden hesaplar.
+9. **Defterin başı** (inceleme düzeltmesi): defter, kasada stoğun açıldığı anda başlar (`sync_state` `stok.defter`; stok
+   açık profil uygulanınca, stok kapatılınca silinir, yükseltilen mağaza kasasında ilk eşitlemede). O an kapanmış adisyon
+   (stok kapalıyken ya da 0.48 ile satılmış) defterin dışındadır: gün yeniden açılıp iade, iptal, ödeme düzeltmesi ya da
+   yeniden kapanış görse de hareket yazılmaz. Gerekçe: mal defterden önce çıkmıştı; düşmeden geri almak bakiyeyi ters yöne,
+   ödeme düzeltmesinde yeniden kapanışı ikinci kez düşürürdü (açılış sayımıyla iki kez sayılmış olurdu). İade edilen malın
+   rafa dönüşü bu dar durumda sayımla düzelir. Ayrıca iptal ve iade nedeni hiçbir zaman eksi (çıkış) hareket yazmaz.
 
 ### 3.5 Uçlar, yetkiler, saat
 
