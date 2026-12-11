@@ -3516,7 +3516,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - **İlk okutma anı** (t*): ürünün belgedeki geri alınmamış en eski olayının panel saatindeki anı. Geri alınan olay ve onu
   geri alan olay t*'a girmez: yanlışlıkla okutulup hemen geri alınan ürünün t*'ı asıl sayıldığı andır. Telefonun
   kuyruğundan gelen olayda cihazın saati ve ölçtüğü fark, kasadan gelende `zaman + (alış anı − gonderim)`, dosyadan
-  yüklenende dosyadaki sayım zamanı. Elle adet düzeltmesi "geri al + yeni olay"dır; t* o ürünün kalan en eski olayıdır.
+  yüklenende dosyadaki sayım zamanı. Telefondan ya da kasadan gelen olayın anı belgenin açılışından
+  önceye düşmez (açılışa çekilir, cihazın saati ayrıca saklanır); dosyadan yüklenen sayım bu alt sınıra bağlı değildir. Elle adet
+  düzeltmesi "geri al + yeni olay"dır; t* o ürünün kalan en eski olayıdır.
   `ilkOkutma` bu t*'dır, `sonOkutma` geri alınmamış en yeni olay.
 - **Etkin an:** mal kabul ve çıkışta `onaylandi`, sayım satırında t*, sıfırlamada `bitti`; kasa saatine çevrilir, yazıldığı
   andan sonra olamaz (kasada `stock_moves.effective_at`; satış hareketinde boş).
