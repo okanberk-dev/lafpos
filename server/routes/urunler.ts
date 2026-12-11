@@ -14,11 +14,15 @@ import { URUN_KODU_EN_COK } from '@shared/urun-alanlari';
  * kullanan); maliyet yalnız `rapor.maliyet` ile. Kasa içidir: panele ve siteye istek gitmez
  *
  * - `GET /api/urunler`: koşullu ürün yükü. Liste açılış verisindeki biçimde, ETag ile; değişmeyen listede 304 (gövdesiz).
- *   Tarayıcı listeyi önbelleğinde tutar ve her seferinde sorar (`private, no-cache`): yeniden açılışta liste inmez
+ *   Maliyetsiz listeyi tarayıcı önbelleğinde tutar ve her seferinde sorar (`private, no-cache`): yeniden açılışta liste
+ *   inmez. Maliyetli liste (`rapor.maliyet`) `no-store`: diske yazılmaz, her açılışta iner
  * - `GET /api/urunler/barkod?kod=`: okunan barkod ya da stok kodu → ürün; 404 `barcode_not_found`, 409 `barcode_ambiguous`
  * - `GET /api/urunler/ara?q=&limit=`: sunucuda arama (en çok 50, varsayılan 20)
  */
 export const urunRoutes = new Hono<AppEnv>();
+
+/** Maliyetsiz listenin önbellek başlığı: tarayıcı saklar, her seferinde ETag ile sorar (server/app.ts bunu ezmez) */
+export const URUNLER_ONBELLEK = 'private, no-cache';
 
 urunRoutes.use('*', async (_c, next) => {
   profilEkKapisi('magazaUrun');
@@ -26,10 +30,18 @@ urunRoutes.use('*', async (_c, next) => {
 });
 
 urunRoutes.get('/', (c) => {
-  const g = urunGorunumu(db, can(c.get('user'), 'rapor.maliyet'));
+  const maliyetli = can(c.get('user'), 'rapor.maliyet');
+  const g = urunGorunumu(db, maliyetli);
   c.header('etag', g.etag);
-  c.header('cache-control', 'private, no-cache');
-  if (isaretUyar(c.req.header('if-none-match'), g.etag)) return c.body(null, 304);
+  // Maliyetli liste diske yazılmaz (`no-store`) ve hep iner: oturum kapandıktan sonra tarayıcı önbelleğinden (kiosk
+  // profili, `cache: 'only-if-cached'`) maliyet okunmasın (inceleme, 11 Ara 2026). Önceki sürümün önbelleğe yazdığı
+  // maliyetli kayıt da böylece düşer (Chrome `no-store` yanıtta kaydı siler); patron ve müdürün listesi her açılışta iner
+  if (maliyetli) {
+    c.header('cache-control', 'no-store');
+  } else {
+    c.header('cache-control', URUNLER_ONBELLEK);
+    if (isaretUyar(c.req.header('if-none-match'), g.etag)) return c.body(null, 304);
+  }
   c.header('content-type', 'application/json; charset=UTF-8');
   return c.body(g.metin);
 });

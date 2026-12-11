@@ -20,8 +20,8 @@ export function fetchBoot(): Promise<BootstrapDTO> {
  * Uzaktan'da liste açılış verisinin içindedir: olduğu gibi döner, istek yok. Mağaza kasasında açılış verisi listenin yerine
  * işaretini (`urunIsareti`) taşır; liste GET /api/urunler'den gelir ve bellekte işaretiyle durur: ayar, kullanıcı ya da gün
  * olayıyla yeniden çekilen açılış verisi aynı işareti getirir, liste yeniden istenmez; menü olayı (src/lib/live.ts) işareti
- * değiştirir, liste bir kez yeniden iner. Sayfa yeniden açılınca tarayıcı listeyi önbelleğinden sorar (ETag; değişmediyse
- * 304, liste inmez). Ürünü kullanan her ekran listeyi açılış verisinden (`useBoot().products`, `useProducts`) okur
+ * değiştirir, liste bir kez yeniden iner. Sayfa yeniden açılınca tarayıcı maliyetsiz listeyi önbelleğinden sorar (ETag;
+ * değişmediyse 304, liste inmez); maliyetli liste (`rapor.maliyet`) önbelleğe yazılmaz, yeniden iner. Ürünü kullanan her ekran listeyi açılış verisinden (`useBoot().products`, `useProducts`) okur
  */
 export async function acilisiTamamla(boot: AcilisYaniti): Promise<BootstrapDTO> {
   paraProfiliniKur(boot);

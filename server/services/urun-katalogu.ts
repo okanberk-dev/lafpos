@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
-import { barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
+import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
 import { fold } from '@shared/urun-arama';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { etkinVergiKoduAlani } from '@shared/vergi';
-import { type DB, schema, type Tx } from '../db/client';
+import { type DB, schema, tx, type Tx } from '../db/client';
 import { bus } from '../lib/events';
 import { kasaProfili } from '../lib/profil';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { Effects } from '../lib/effects';
 
 /**
  * Ürün kataloğu (KP-14; ölçüm ve hedefler docs/olcum/KP-14-buyuk-katalog.md): açılış verisinin ürün listesi, mağaza
@@ -177,15 +179,17 @@ export function isaretUyar(ifNoneMatch: string | undefined | null, etag: string)
 // ─── Barkodla ürün ───────────────────────────────────────────────────────────
 
 /**
- * Tam barkod ya da stok koduyla eşleşen ürünler: tek dizinli sorgu (products_barcode_idx, products_sku_idx; tests/buyuk-katalog
- * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla, en çok `limit`
+ * Barkod ya da stok koduyla eşleşen ürünler: tek dizinli sorgu (products_barcode_idx, products_sku_idx; tests/buyuk-katalog
+ * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla, en çok `limit`. Değer listesi (`barkodDenkleri`: aynı GTIN'in en çok
+ * dört biçimi) `IN (…)` ile aranır, yine dizinden
  */
-export function koduSorgusu(t: Tx | DB, alan: 'barcode' | 'sku', v: string, limit: number) {
+export function koduSorgusu(t: Tx | DB, alan: 'barcode' | 'sku', v: string | readonly string[], limit: number) {
   const P = schema.products;
+  const kolon = alan === 'barcode' ? P.barcode : P.sku;
   return t
     .select({ id: P.id, name: P.name, hidden: P.hidden, active: P.active })
     .from(P)
-    .where(eq(alan === 'barcode' ? P.barcode : P.sku, v))
+    .where(typeof v === 'string' ? eq(kolon, v) : inArray(kolon, [...v]))
     .orderBy(asc(P.sort), asc(P.name))
     .limit(limit);
 }
@@ -195,26 +199,102 @@ export type BarkodSonucu =
   | { durum: 'yok' }
   | { durum: 'cok'; eslesen: { id: string; name: string; hidden: boolean; active: boolean }[] };
 
+/** Okunan metnin barkod ve stok kodu olarak aranacak değerleri (`barkodYaz`, `urunKoduYaz`; ikisinde de GTIN denkleri) */
+export function okunanDegerler(okunan: string): { barcode: string[]; sku: string[] } {
+  const b = barkodYaz(okunan);
+  const s = urunKoduYaz(okunan);
+  return { barcode: b ? barkodDenkleri(b) : [], sku: s ? barkodDenkleri(s) : [] };
+}
+
 /**
- * Okunan metin önce barkod (`barkodYaz`: boşluksuz, büyük harf), bulunmazsa stok kodu (`urunKoduYaz`; raf etiketi) olarak
- * aranır; ikisi de dizinli tek sorgudur (products_barcode_idx, products_sku_idx). Ürün açılış verisindeki gibi döner:
- * gizli, Tükendi ya da şubenin menüsünden kaldırılmış ürün de durumuyla (`hidden`, `active`, `extRemovedAt`) gelir, satış
- * ekranı karar verir ("bu barkod yok" denmez: kasiyer ürünü yeniden açmaya kalkmaz). Mağazada barkod ve stok kodu yazma
- * anında tekildir; kafeden dönen kasanın eski yinelenen barkodunda `cok` (tek ürün sanılıp yanlışı satılmaz)
+ * Okunan metin barkod (`barkodYaz`: boşluksuz, büyük harf) ve stok kodu (`urunKoduYaz`; raf etiketi) olarak aranır; ikisi de
+ * dizinli tek sorgudur (products_barcode_idx, products_sku_idx) ve GTIN denkleriyle (`barkodDenkleri`: EAN-13 olarak okunan
+ * UPC-A da bulunur). Barkod eşleşmesi önce gelir (`yol`), ama iki sorgu HEP koşar: bir ürünün barkodu başka bir ürünün stok
+ * koduyla aynıysa (raf etiketi) iki ürün eşleşir ve `cok` döner (inceleme, 11 Ara 2026: tek ürün sanılıp yanlışı satılmaz).
+ * Ürün açılış verisindeki gibi döner: gizli, Tükendi ya da şubenin menüsünden kaldırılmış ürün de durumuyla (`hidden`,
+ * `active`, `extRemovedAt`) gelir, satış ekranı karar verir ("bu barkod yok" denmez: kasiyer ürünü yeniden açmaya kalkmaz).
+ * Mağazada barkod ve stok kodu yazma anında tekildir (çapraz ve GTIN denkleriyle); kafeden dönen kasanın eski yinelenen
+ * barkodunda `cok`. Kafe döneminden kalan çevrilmemiş barkodlar profil mağazaya geçerken ve açılışta bir kez çevrilir
+ * (`magazaBarkodlariniYaz`), okutma onları eşit sorguyla bulur
  */
 export function barkodlaUrun(t: Tx | DB, okunan: string, withCost: boolean): BarkodSonucu {
-  for (const [alan, v] of [
-    ['barcode', barkodYaz(okunan)],
-    ['sku', urunKoduYaz(okunan)],
-  ] as const) {
-    const x = v ? koduSorgusu(t, alan, v, 11).all() : [];
-    if (x.length > 1) return { durum: 'cok', eslesen: x.slice(0, 10) };
-    if (x.length === 1) {
-      const urun = acilisUrunleri(t, withCost, [x[0]!.id])[0];
-      if (urun) return { durum: 'tek', urun, yol: alan };
+  const d = okunanDegerler(okunan);
+  const eslesen = new Map<string, { id: string; name: string; hidden: boolean; active: boolean }>();
+  const yol = new Map<string, 'barcode' | 'sku'>();
+  for (const alan of ['barcode', 'sku'] as const) {
+    if (!d[alan].length) continue;
+    for (const x of koduSorgusu(t, alan, d[alan], 11).all()) {
+      if (!eslesen.has(x.id)) eslesen.set(x.id, x);
+      if (!yol.has(x.id)) yol.set(x.id, alan);
     }
   }
+  if (eslesen.size > 1) return { durum: 'cok', eslesen: [...eslesen.values()].slice(0, 10) };
+  const [tek] = eslesen.keys();
+  if (tek) {
+    const urun = acilisUrunleri(t, withCost, [tek])[0];
+    if (urun) return { durum: 'tek', urun, yol: yol.get(tek)! };
+  }
   return { durum: 'yok' };
+}
+
+/**
+ * Mağaza kasasında saklanan barkodların `barkodYaz` biçimine çevrilmesi (inceleme, 11 Ara 2026): kafe kasası barkodu olduğu
+ * gibi saklar ('6161000000019 ', küçük harf); kasa mağazaya dönünce bu kayıtlar okutmanın eşit sorgusuyla bulunmaz ve aynı
+ * barkodu çevrilmiş haliyle taşıyan yeni ürün tek ürün sanılır. Profil mağazaya geçerken (server/sync/panel-profil.ts) ve
+ * kasa açılırken bir kez koşar; çevrilecek kayıt yoksa hiçbir şey yazmaz. Her çevrim denetim kaydına yazılır; çevrimden
+ * sonra çevrilen bir ürünle başka bir ürün aynı barkodu (ya da aynı GTIN'i) taşıyorsa uyarı yazılır (okutma o barkodda 409 verir, ürün listeden seçilir).
+ * Kafe kasasında hiçbir şey yapmaz. `menu` olayını çağıran yayar (döndürülen sayı > 0 ise)
+ */
+export function magazaBarkodlariniYaz(t: Tx | DB, fx: Effects, now = Date.now()): number {
+  if (!kasadaEkAcik('magazaUrun', t)) return 0;
+  const P = schema.products;
+  const satirlar = t.select({ id: P.id, name: P.name, barcode: P.barcode }).from(P).where(isNotNull(P.barcode)).all();
+  let n = 0;
+  const cevrilen = new Set<string>();
+  const gtin = new Map<string, { id: string; name: string; barcode: string }[]>();
+  for (const p of satirlar) {
+    const yeni = barkodYaz(p.barcode!);
+    if (yeni !== p.barcode) {
+      t.update(P).set({ barcode: yeni, updatedAt: now }).where(eq(P.id, p.id)).run();
+      fx.audit(t, {
+        action: 'menu.product',
+        entity: 'product',
+        entityId: p.id,
+        message: `Mağaza kasası barkodu okutmaya uygun biçime çevirdi: ${p.name} ${JSON.stringify(p.barcode)} → ${yeni ?? 'boş'}`,
+        data: { from: { barcode: p.barcode }, to: { barcode: yeni } },
+      });
+      n++;
+      cevrilen.add(p.id);
+    }
+    if (!yeni) continue;
+    const k = barkodDenkleri(yeni).at(-1)!;
+    (gtin.get(k) ?? gtin.set(k, []).get(k)!).push({ id: p.id, name: p.name, barcode: yeni });
+  }
+  if (!n) return 0;
+  // Uyarı yalnız bu çevrimin ortaya çıkardığı yinelenme için (önceden de yinelenen barkod okutmada zaten 409 veriyordu)
+  for (const [k, urunler] of gtin) {
+    if (urunler.length < 2 || !urunler.some((u) => cevrilen.has(u.id))) continue;
+    const barkodlar = [...new Set(urunler.map((u) => u.barcode))].join(' / ');
+    fx.audit(t, {
+      action: 'menu.product',
+      severity: 'uyari',
+      entity: 'product',
+      entityId: urunler[0]!.id,
+      message: `${barkodlar} barkodu birden çok üründe: ${urunler.map((u) => u.name).join(', ')}. Okutmada ürün listeden seçilir; yinelenen barkodu Yönetim › Ürünler'de düzeltin`,
+      data: { barcode: k, products: urunler.map((u) => u.id) },
+    });
+  }
+  return n;
+}
+
+/** Açılışta bir kez (server/index.ts): tek işlem, sonra `menu` olayı; kafede ve çevrilecek kayıt yokken hiçbir şey yazmaz */
+export function acilistaMagazaBarkodlari(): number {
+  if (!kasadaEkAcik('magazaUrun')) return 0;
+  const fx = new Effects();
+  const n = tx((t) => magazaBarkodlariniYaz(t, fx));
+  if (n) fx.emit({ topic: 'menu', kind: 'product.updated' });
+  fx.flush();
+  return n;
 }
 
 // ─── Sunucuda arama ─────────────────────────────────────────────────────────
@@ -259,10 +339,9 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
     secilen.push(id);
   };
   // 1. Tam barkod ve stok kodu (dizinli)
-  const bk = barkodYaz(q);
-  const sk = urunKoduYaz(q);
-  if (bk) for (const r of koduSorgusu(t, 'barcode', bk, limit + 1).all()) ekle(r.id);
-  if (sk) for (const r of koduSorgusu(t, 'sku', sk, limit + 1).all()) ekle(r.id);
+  const kod = okunanDegerler(q);
+  if (kod.barcode.length) for (const r of koduSorgusu(t, 'barcode', kod.barcode, limit + 1).all()) ekle(r.id);
+  if (kod.sku.length) for (const r of koduSorgusu(t, 'sku', kod.sku, limit + 1).all()) ekle(r.id);
   // 2. Adın başı, 3. içerik
   for (const d of dizin) {
     if (secilen.length > limit) break;

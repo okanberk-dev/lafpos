@@ -10,6 +10,7 @@ import { ayarOnbelleginiBirak, trainingDayNow } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
 import { stokProfilDegisti } from '../services/stok';
+import { magazaBarkodlariniYaz } from '../services/urun-katalogu';
 import { retryCurrencyMismatch } from './lafmaliyet';
 import { kurulumUyumu } from './sitesiz-kurulum';
 
@@ -126,6 +127,8 @@ function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
   // Mağaza kasasının stok defteri stok açılınca başlar, kapanınca başı silinir (KP-16a; kafede hiçbir şey)
   stokProfilDegisti(t, stokVardi, ekAcik('magazaStok', kasaProfili(t)), now);
   vergiKodlariniTasi(t, fx, onceki, yeni, now);
+  // Mağazaya geçen kasada kafe döneminin barkodları okutmanın biçimine çevrilir (KP-14; kafede hiçbir şey)
+  if (magazaBarkodlariniYaz(t, fx, now)) fx.emit({ topic: 'menu', kind: 'product.updated' });
   fx.audit(t, {
     action: 'profil.uygulandi',
     severity: 'uyari',

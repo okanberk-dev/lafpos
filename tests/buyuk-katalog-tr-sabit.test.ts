@@ -61,7 +61,9 @@ describe('profili varsayılan kasada büyük katalog işi hiçbir yanıtı deği
     cikti.olaydanSonraKasa = await acilis('kasa');
 
     const metin = `${JSON.stringify(kimliksiz(cikti), null, 2)}\n`;
-    if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
+    // Dosya yalnız bilerek yazılır: kaybolan dosya o anki (belki bozuk) çıktıyla sessizce yeniden üretilmez (inceleme, 11 Ara 2026)
+    if (URET) writeFileSync(DOSYA, metin);
+    expect(existsSync(DOSYA), 'beklenen dosya yok: tests/fixtures/buyuk-katalog-tr.golden.json (yalnız ASILPOS_GOLDEN=1 ile üretilir)').toBe(true);
     expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
   });
 });

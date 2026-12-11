@@ -67,6 +67,22 @@ export const urunKoduYaz = (s: string): string | null => s.trim().replace(/\s+/g
  */
 export const barkodYaz = (s: string): string | null => s.replace(/\s+/g, '').toUpperCase() || null;
 
+/** GTIN boyları (EAN-8, UPC-A, EAN-13, GTIN-14): soldan sıfırla tamamlanınca aynı 14 haneli GTIN aynı üründür */
+const GTIN_BOYLARI = [8, 12, 13, 14] as const;
+
+/**
+ * Bir barkodun (ya da kodun) denkleri: yalnız rakamdan oluşan 8, 12, 13 ve 14 haneli kod GS1 kuralıyla soldan sıfırla
+ * GTIN-14'e tamamlanır; aynı GTIN'in her GTIN boyundaki biçimi denktir (UPC-A `036000291452`, EAN-13 olarak okunan
+ * `0036000291452`; inceleme, 11 Ara 2026). Okutucu ayarı UPC-A'yı 13 hane gönderse de ürün bulunur ve aynı GTIN iki ürüne
+ * yazılamaz. Kodun kendisi her zaman listededir; başka biçimdeki kod yalnız kendisidir. En çok dört değer: okutma ucu ve
+ * mağazadaki tekillik bunları dizinli `IN (…)` sorgusuyla arar
+ */
+export function barkodDenkleri(v: string): string[] {
+  if (!/^\d+$/.test(v) || !(GTIN_BOYLARI as readonly number[]).includes(v.length)) return [v];
+  const oz = v.replace(/^0+/, '');
+  return GTIN_BOYLARI.filter((n) => n >= oz.length).map((n) => oz.padStart(n, '0'));
+}
+
 /**
  * Nitelik listesi sınırların içinde mi: dizi, en çok 8 çift, her çiftte boş olmayan ad (en çok 30) ve değer (en çok 60)
  * metni, adlar tekil. Fazla alanı olan çift geçersizdir

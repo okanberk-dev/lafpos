@@ -260,6 +260,8 @@ export const tr = {
   'hata.reference_setting': 'İşlem kodu ayarı sorulmaz, isteğe bağlı ya da zorunlu olur',
   'hata.barcode_not_found': 'Bu barkodla ürün yok',
   'hata.barcode_ambiguous': "Bu barkod birden çok üründe. Ürünü listeden seçin; yinelenen barkodu Yönetim › Ürünler'de düzeltin",
+  'hata.barcode_taken': 'Bu barkod başka bir üründe (barkodu ya da stok kodu olarak) kullanılıyor; aynı kod iki üründe olamaz',
+  'hata.sku_taken': 'Bu stok kodu başka bir üründe (stok kodu ya da barkodu olarak) kullanılıyor; aynı kod iki üründe olamaz',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

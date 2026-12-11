@@ -71,21 +71,58 @@ sunucu ucunu kullanacak (~4 ms).
 
 | Hedef | Bugün | Nasıl tutulur |
 | --- | --- | --- |
-| Barkod ucu p95 ≤ 10 ms | 3,1 | Barkod ve stok kodu dizinli tek sorgu: `tests/buyuk-katalog.test.ts` sorgu planını denetler (`SEARCH products USING INDEX products_barcode_idx (barcode=?)`, `products_sku_idx`, ürünün kendisi birincil anahtarla, seçenek bağları dizinle); tablo taraması olursa test düşer |
+| Barkod ucu p95 ≤ 10 ms | 3,1 | Barkod ve stok kodu dizinli birer sorgu (ikisi de her okutmada koşar; GTIN denkleri `IN (…)` ile, en çok dört değer): `tests/buyuk-katalog.test.ts` sorgu planını denetler (`SEARCH products USING INDEX products_barcode_idx (barcode=?)`, `products_sku_idx`, ürünün kendisi birincil anahtarla, seçenek bağları dizinle); tablo taraması olursa test düşer |
 | Okutmadan satıra (sunucu: çözüm + kalem ekleme) p95 ≤ 50 ms | 13 | Çözüm yukarıdaki gibi; kalem ekleme katalog büyüklüğüne bakmaz |
 | Sunucu araması p95 ≤ 20 ms, en çok 50 sonuç | 5,4 | `limit` 1–50 (51 ve 0 `422`), sorgunun SQL'inde `LIMIT`; arama dizini ürünler değişmedikçe yeniden kurulmaz (test sayacıyla) |
 | Mağaza kasasının açılış verisi ürün sayısıyla büyümez (≤ 10 KB gzip) | 3,5 | Test: 300 ürün eklenince açılış verisinin boyutu değişmez |
 | Ürün başına ≤ 760 bayt (ham JSON) | 680 | Test: `URUN_BASINA_BAYT` (alan eklenirse görünür biçimde düşer; ölçümle birlikte güncellenir) |
-| İlk açılışta ≤ 400 KB gzip | 372 | Ürün başına bayt sınırından |
-| Yeniden açılışta ve değişmeyen listede liste inmez (304) | 304 | Test: aynı işaretle `If-None-Match` → 304; ayar olayı işareti değiştirmez, ürün yazımı değiştirir; mağaza taraması (`e2e/perakende.mjs`) tarayıcıda ilk açılışta bir 200, ürün adı değişince bir 200 daha, yeniden yüklemede 304 bekler |
+| İlk açılışta ≤ 400 KB gzip (kasiyer, maliyetsiz liste); ürün başına ≤ 39 bayt gzip | 372 (testte ~378) / 37,7 (~38,0) | Test: `tests/buyuk-katalog-yuk.test.ts` ölçümün katalog üreticisiyle 10.000 ürünlü kasa kurar ve açılış verisiyle listenin gzip boyutunu sınırlar (`SINIR`). Ham bayt sınırı bu hedefi tek başına tutmaz: 10.000 × 760 bayt ölçülen sıkıştırmayla ~421 KB eder (inceleme, 11 Ara 2026) |
+| Maliyet gören (patron, müdür) ilk açılışta ≤ 450 KB gzip; ürün başına ≤ 45 bayt gzip | ~430 / ~43,3 | Aynı test; maliyet alanı ürün başına ~5 bayt gzip ekler. Bu liste `no-store`: her açılışta iner |
+| Yeniden açılışta ve değişmeyen listede kasiyerin listesi inmez (304) | 304 | Test: aynı işaretle `If-None-Match` → 304; ayar olayı işareti değiştirmez (liste bellekte bir kez yeniden kurulur), ürün yazımı değiştirir; mağaza taraması (`e2e/perakende.mjs`) tarayıcıda kasiyerle ilk açılışta bir 200, ürün adı değişince bir 200 daha, yeniden yüklemede 304; patronla yeniden yüklemede 200 ve `no-store` bekler |
 
 Süre hedefleri testle değil sorgu planı, sınır ve baytla tutulur: süre makineye ve yüke bağlıdır, plan ve bayt değildir.
 Süreler bu betikle yeniden ölçülür.
 
+**Payın darlığı:** kasiyerin ilk açılışı hedefin ~%7 altında (372 / 400 KB). Ölçüm kataloğunda ürün açıklaması ve görseli
+yok; gerçek mağaza kataloğunda bunlar doluysa ürün başına bayt artar ve hedef aşılabilir. Panelden gelen gerçek katalogla
+(KP-22) yeniden ölçülür; o zamana dek boyut testi ölçüm kataloğunun biçimini kilitler.
+
+## Önbellek ve maliyet
+
+Liste iki görünümdedir: maliyetsiz (`g-` ETag) ve maliyetli (`m-`, `rapor.maliyet`). Maliyetsiz liste `private, no-cache`
+ile tarayıcı önbelleğinde durur ve her açılışta ETag ile sorulur. Maliyetli liste `no-store` ile gider: diske yazılmaz,
+kendi işaretiyle sorulsa da hep 200 döner (önceki sürümün önbelleğe yazdığı maliyetli kayıt böylece silinir). Neden: kasa
+penceresi kalıcı profille açılır; maliyetli liste önbellekte kalsaydı patron çıktıktan sonra oturumsuz biri
+`fetch('/api/urunler', { cache: 'only-if-cached' })` ile sunucuya gitmeden maliyeti okurdu (inceleme, 11 Ara 2026). KP-14'ten
+önce maliyet yalnız `no-store` açılış verisindeydi. Test: `tests/buyuk-katalog.test.ts` "maliyetli liste tarayıcı önbelleğine
+yazılmaz".
+
+## Okutma kuralları
+
+- Okunan metin barkod (`barkodYaz`) ve stok kodu (`urunKoduYaz`) olarak, ikisi de HER okutmada aranır. Bir ürünün barkodu
+  başka bir ürünün stok koduyla aynıysa iki ürün eşleşir ve 409 `barcode_ambiguous` döner (raf etiketi okutulunca yanlış ürün
+  satılmaz). Mağazada yazma anında da çapraz tekillik vardır: barkod başka ürünün stok kodu, stok kodu başka ürünün barkodu
+  olamaz (`barcode_taken`, `sku_taken`).
+- GTIN denkleri (`barkodDenkleri`, shared/urun-alanlari.ts): yalnız rakamdan oluşan 8, 12, 13 ve 14 haneli kod soldan sıfırla
+  GTIN-14'e tamamlanınca aynıysa aynı koddur. EAN-13 olarak gönderilen UPC-A (`0036000291452` ↔ `036000291452`) bulunur ve
+  aynı GTIN iki ürüne yazılamaz. Sorgu en çok dört değerli `IN (…)`, dizinden.
+- Kafe döneminin barkodları (boşluklu, küçük harfli; kafe barkodu olduğu gibi saklar) profil mağazaya geçerken ve mağaza
+  kasası açılırken bir kez `barkodYaz` biçimine çevrilir (`magazaBarkodlariniYaz`; denetim kaydına yazılır, çevrimden sonra
+  iki ürün aynı barkodu taşıyorsa uyarı yazılır). Böylece okutmanın eşit sorgusu yinelenmeyi görür ve 409 verir; çevrilmemiş
+  kayıt yüzünden yeni ürün tek sanılmaz. Kafe kasasında hiçbir şey yazılmaz.
+
+## Yetki
+
+Üç uç açılış verisi gibi yalnız oturumla ve mağaza kapısıyla korunur, `requirePermission` çağırmaz (AGENTS.md kural 3'ün
+lafzından bilinçli sapma): satış ekranını kullanan her rol (bar ve mutfak ekranının rolü dahil) açılış verisinden bugün de
+aynı listeyi okur; uçlar fazladan veri vermez, maliyet yalnız `rapor.maliyet` ile. `siparis.al` gibi bir izin bar ve mutfak
+rollerinin ürün listesini keserdi.
+
 ## Kalanlar
 
-- **İlk açılışta liste bütünüyle iner** (10.000'de 369 KB gzip, yerelde 6,6 MB). Kasa penceresinin kalıcı profili onu disk
-  önbelleğinde tutar; gizli pencere ya da profilsiz tarayıcı her açılışta indirir. Ürünlerden biri değişince liste yine
+- **İlk açılışta liste bütünüyle iner** (10.000'de 369 KB gzip, yerelde 6,6 MB). Kasa penceresinin kalıcı profili kasiyerin
+  listesini disk önbelleğinde tutar; gizli pencere ya da profilsiz tarayıcı her açılışta indirir. Maliyet gören patron ve
+  müdürün listesi önbelleğe yazılmaz, her açılışta iner (~430 KB gzip). Ürünlerden biri değişince liste yine
   bütünüyle iner (fark yüklemesi yok); olay sıklığı fiyat ve tükendi değişikliğiyle sınırlı.
 - **Satış ekranı hâlâ istemcide arar** ve listeyi açılışta alır: KP-15'in perakende satış ekranı okutmada barkod ucunu,
   aramada sunucu ucunu kullanacak.
@@ -93,7 +130,7 @@ Süreler bu betikle yeniden ölçülür.
   katlanmış ad ve içerik satırlarını bellekte tutar, ürün tablosu değişince ya da menü veya ayar olayından sonra bir kez kurar.
   Değişiklik denetimi tabloyu sayar (`count`, `max(updated_at)`; ~1 ms).
 - **AsilPOS Uzaktan'ın anlık görüntüsü** listeyi eskisi gibi içinde taşır (KP-11).
-- **Eski kafe barkodları** (mağazaya geçmeden boşluklu ya da küçük harfle yazılmış) bir kerelik çevrilmedi; okutma onları
-  bulamaz, barkod Yönetim › Ürünler'de yeniden yazılınca çevrilir.
+- **Eski kafe barkodları** artık mağazaya geçişte ve açılışta çevrilir ("Okutma kuralları"). Çevrimde çıkan yinelenme
+  kendiliğinden düzelmez: okutma o barkodda 409 verir, denetim kaydındaki uyarıyla Yönetim › Ürünler'de düzeltilir.
 - Sunucu araması istemcideki kafe sözlüğünü (Türkçe ↔ İngilizce karşılıklar) ve yazım hatası toleransını ("Benzer ürünler",
   `shared/urun-arama.ts`) kullanmaz: katlama kuralı aynı, eşleşme tam alt dizedir.

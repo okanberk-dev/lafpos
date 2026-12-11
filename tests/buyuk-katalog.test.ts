@@ -53,7 +53,26 @@ describe('kafe kasasında (profil varsayılan)', () => {
     expect(b).not.toHaveProperty('urunIsareti');
     expect(katalogSayaci).toEqual(once);
   });
+
+  it('kafe döneminin çevrilmemiş barkodu kafede olduğu gibi kalır (açılıştaki çevrim kafede hiçbir şey yazmaz)', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { ulid } = await import('../server/lib/ids');
+    const { acilistaMagazaBarkodlari } = await import('../server/services/urun-katalogu');
+    const kat = db.select().from(schema.categories).all()[0]!.id;
+    db.insert(schema.products).values([
+      { id: KAFE_ESKI.bosluklu, categoryId: kat, name: 'Eski kafe peçetesi', price: 1000, kdvRate: 10, barcode: '6161000000019 ' },
+      { id: KAFE_ESKI.kucuk, categoryId: kat, name: 'Eski kafe bardağı', price: 1000, kdvRate: 10, barcode: 'ab 99' },
+      { id: ulid(), categoryId: kat, name: 'Eski kafe tabağı', price: 1000, kdvRate: 10, barcode: '6161000000026' },
+    ]).run();
+    const denetim = db.select().from(schema.auditLog).all().length;
+    expect(acilistaMagazaBarkodlari()).toBe(0);
+    expect(db.select({ b: schema.products.barcode }).from(schema.products).all().map((r) => r.b)).toEqual(expect.arrayContaining(['6161000000019 ', 'ab 99']));
+    expect(db.select().from(schema.auditLog).all().length).toBe(denetim);
+  });
 });
+
+/** Kafe döneminde çevrilmeden yazılmış barkodlu ürünler (mağazaya geçişte çevrilir) */
+const KAFE_ESKI = { bosluklu: '01KAFEESK1BARKODBOSLUKLU0', kucuk: '01KAFEESK1BARKODKUCUKHRF0' };
 
 describe('mağaza kasasında', () => {
   let kat = '';
@@ -117,10 +136,28 @@ describe('mağaza kasasında', () => {
       expect(baska.headers.get('etag')).toBe(k.headers.get('etag'));
     });
 
+    it('maliyetli liste tarayıcı önbelleğine yazılmaz: no-store ve kendi işaretiyle de hep 200 (gövdeli)', async () => {
+      // İnceleme, 11 Ara 2026: `private, no-cache` maliyetli listeyi diske yazıyordu; oturum kapandıktan sonra
+      // `cache: 'only-if-cached'` sunucuya gitmeden maliyeti okuyordu
+      const p = await h.call<{ products: ProductDTO[] }>('patron', 'GET', '/urunler');
+      expect(p.status).toBe(200);
+      expect(p.headers.get('cache-control')).toBe('no-store');
+      const tekrar = await h.call<{ products: ProductDTO[] }>('patron', 'GET', '/urunler', undefined, { 'if-none-match': p.headers.get('etag')! });
+      expect(tekrar.status).toBe(200);
+      expect(tekrar.headers.get('cache-control')).toBe('no-store');
+      expect(tekrar.json.products.length).toBe(p.json.products.length);
+      // Kasiyerin (maliyetsiz) listesi önbellekte durur
+      expect((await h.call('kasa', 'GET', '/urunler')).headers.get('cache-control')).toBe('private, no-cache');
+    });
+
     it('ürün değişince işaret değişir (eski işarete 200); ürün dışı olayda içerik aynıysa işaret aynı', async () => {
+      const { katalogSayaci } = await import('../server/services/urun-katalogu');
       const once = (await h.ok<{ urunIsareti: string }>('kasa', 'GET', '/bootstrap')).urunIsareti;
-      await h.ok('patron', 'PATCH', '/admin/settings', { receiptFooter: 'Teşekkürler' }).catch(() => undefined);
+      const sayac = katalogSayaci.liste;
+      // Ayar olayı (`settings`) belleği eskitir, liste bir kez yeniden kurulur; içerik aynı olduğu için işaret aynı
+      await h.ok('patron', 'PUT', '/admin/settings', { receiptFooter: 'Teşekkürler' });
       expect((await h.ok<{ urunIsareti: string }>('kasa', 'GET', '/bootstrap')).urunIsareti).toBe(once);
+      expect(katalogSayaci.liste).toBe(sayac + 1);
       await h.ok('patron', 'PATCH', `/admin/products/${id.pike}`, { price: 120000 });
       const sonra = (await h.ok<{ urunIsareti: string }>('kasa', 'GET', '/bootstrap')).urunIsareti;
       expect(sonra).not.toBe(once);
@@ -205,6 +242,96 @@ describe('mağaza kasasında', () => {
       expect(r.json).not.toHaveProperty('product');
     });
 
+    it('bir ürünün barkodu başka bir ürünün stok koduysa (raf etiketi) 409: iki ürün de eşleşir, ilki tek sanılmaz', async () => {
+      // İnceleme, 11 Ara 2026: barkod tek ürün bulunca stok koduna bakılmıyordu; B'nin raf etiketi A'yı sattırıyordu
+      const { db, schema } = await import('../server/db/client');
+      const { ulid } = await import('../server/lib/ids');
+      const a = ulid();
+      const b = ulid();
+      db.insert(schema.products).values([
+        { id: a, categoryId: kat, name: 'Raf A iç barkod', price: 1000, kdvRate: 16, barcode: '20001001' },
+        { id: b, categoryId: kat, name: 'Raf B stok kodu', price: 1000, kdvRate: 16, sku: '20001001' },
+      ]).run();
+      const r = await barkod('kasa', '20001001');
+      expect([r.status, r.json.code]).toEqual([409, 'barcode_ambiguous']);
+      expect(r.json.matches!.map((m) => m.id).sort()).toEqual([a, b].sort());
+      expect(r.json).not.toHaveProperty('product');
+      // Aynı ürünün barkodu ve stok kodu aynıysa tek ürün (barkod yolu)
+      const c = await urun({ name: 'Raf C kendi kodu', barcode: '20001002', sku: '20001002' });
+      expect((await barkod('kasa', '20001002')).json).toMatchObject({ via: 'barcode', product: { id: c } });
+    });
+
+    it('mağazada yazma anında çapraz tekillik: barkod başka ürünün stok kodu, stok kodu başka ürünün barkodu olamaz', async () => {
+      const yeni = (body: Record<string, unknown>) => h.call<{ code: string; error: string; productId: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, ...body });
+      const x = await urun({ name: 'Çapraz X', barcode: '30001001' });
+      const s1 = await yeni({ name: 'Çapraz Y', sku: '30001001' });
+      expect([s1.status, s1.json.code, s1.json.productId]).toEqual([409, 'sku_taken', x]);
+      expect(s1.json.error).toBe('Stok kodu 30001001 Çapraz X ürününde barkodu olarak kullanılıyor; barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir');
+      const z = await urun({ name: 'Çapraz Z', sku: 'RAF-77' });
+      const b1 = await yeni({ name: 'Çapraz W', barcode: 'raf-77' });
+      expect([b1.status, b1.json.code, b1.json.productId]).toEqual([409, 'barcode_taken', z]);
+      expect(b1.json.error).toBe('Barkod RAF-77 Çapraz Z ürününde stok kodu olarak kullanılıyor; barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir');
+      // Düzenlemede de; ürünün kendi barkodu kendi stok kodu olabilir
+      expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${z}`, { barcode: '30001001' })).json.code).toBe('barcode_taken');
+      expect((await h.call('patron', 'PATCH', `/admin/products/${z}`, { barcode: 'RAF-77' })).status).toBe(200);
+    });
+
+    it('GTIN denkleri: EAN-13 olarak okunan UPC-A ve 12 hane okunan EAN-13 bulunur; aynı GTIN ikinci ürüne yazılamaz', async () => {
+      // İnceleme, 11 Ara 2026: baştaki sıfır farkı 404 veriyordu ve aynı GTIN iki ürüne yazılabiliyordu
+      const upc = await urun({ name: 'İthal UPC ürünü', barcode: '036000291452' });
+      const ean = await urun({ name: 'Sıfırlı EAN ürünü', barcode: '0012345678905' });
+      for (const kod of ['036000291452', '0036000291452', '00036000291452']) expect((await barkod('kasa', kod)).json, kod).toMatchObject({ via: 'barcode', product: { id: upc } });
+      expect((await barkod('kasa', '012345678905')).json).toMatchObject({ via: 'barcode', product: { id: ean } });
+      // GTIN boyu olmayan kod denk sayılmaz
+      expect((await barkod('kasa', '36000291452')).status).toBe(404);
+      const ikinci = await h.call<{ code: string; productId: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, name: 'Aynı GTIN EAN biçimi', barcode: '0036000291452' });
+      expect([ikinci.status, ikinci.json.code, ikinci.json.productId]).toEqual([409, 'barcode_taken', upc]);
+      // Sunucu araması tam kod adımında aynı denklikle
+      expect((await h.ok<{ products: ProductDTO[] }>('kasa', 'GET', '/urunler/ara?q=0036000291452')).products[0]?.id).toBe(upc);
+      // Kafeden kalan, iki biçimde yazılmış aynı GTIN: 409
+      const { db, schema } = await import('../server/db/client');
+      const { ulid } = await import('../server/lib/ids');
+      db.insert(schema.products).values({ id: ulid(), categoryId: kat, name: 'Eski UPC kopyası', price: 1000, kdvRate: 16, barcode: '0036000291452' }).run();
+      expect((await barkod('kasa', '036000291452')).json.code).toBe('barcode_ambiguous');
+    });
+
+    it('kafe döneminin çevrilmemiş barkodu mağazaya geçişte çevrilir: yinelenme gizlenmez (409), denetim kaydında', async () => {
+      // İnceleme, 11 Ara 2026: '6161000000019 ' eşit sorguda görünmüyor, aynı barkodu taşıyan yeni ürün tek sanılıyordu
+      const { db, schema } = await import('../server/db/client');
+      const { eq, inArray } = await import('drizzle-orm');
+      const ids = Object.values(KAFE_ESKI);
+      expect(db.select({ id: schema.products.id, b: schema.products.barcode }).from(schema.products).where(inArray(schema.products.id, ids)).all().sort((x, y) => x.id.localeCompare(y.id))).toEqual(
+        [{ id: KAFE_ESKI.bosluklu, b: '6161000000019' }, { id: KAFE_ESKI.kucuk, b: 'AB99' }].sort((x, y) => x.id.localeCompare(y.id)),
+      );
+      const kayit = db.select().from(schema.auditLog).where(eq(schema.auditLog.entityId, KAFE_ESKI.bosluklu)).all();
+      expect(kayit.map((k) => k.message)).toContain('Mağaza kasası barkodu okutmaya uygun biçime çevirdi: Eski kafe peçetesi "6161000000019 " → 6161000000019');
+      expect((await barkod('kasa', 'ab99')).json.product?.id).toBe(KAFE_ESKI.kucuk);
+      // Aynı barkodu çevrilmiş haliyle taşıyan yeni ürün (doğrudan yazılmış): okutma ikisini de bulur
+      const { ulid } = await import('../server/lib/ids');
+      db.insert(schema.products).values({ id: ulid(), categoryId: kat, name: 'Yeni peçete', price: 1000, kdvRate: 16, barcode: '6161000000019' }).run();
+      expect((await barkod('kasa', '6161000000019')).json.code).toBe('barcode_ambiguous');
+      // Sonradan çevrilmemiş kayıt kalırsa açılıştaki çevrim yakalar; çakışma uyarısı yazılır, menü olayı yayılır
+      const { acilistaMagazaBarkodlari } = await import('../server/services/urun-katalogu');
+      const { bus } = await import('../server/lib/events');
+      const olaylar: string[] = [];
+      const dinle = (e: { topic: string }) => olaylar.push(e.topic);
+      bus.on('event', dinle);
+      const eski = ulid();
+      db.insert(schema.products).values({ id: eski, categoryId: kat, name: 'Eski tabak kopyası', price: 1000, kdvRate: 16, barcode: ' 6161000000026' }).run();
+      expect(acilistaMagazaBarkodlari()).toBe(1);
+      expect(acilistaMagazaBarkodlari()).toBe(0);
+      bus.off('event', dinle);
+      expect(olaylar.filter((t) => t === 'menu')).toEqual(['menu']);
+      expect((await barkod('kasa', '6161000000026')).json.code).toBe('barcode_ambiguous');
+      const uyari = db.select().from(schema.auditLog).where(eq(schema.auditLog.severity, 'uyari')).all().map((k) => k.message);
+      const tabak = uyari.filter((m) => m.startsWith('6161000000026 barkodu birden çok üründe: '));
+      expect(tabak.length).toBe(1);
+      expect(tabak[0]).toContain('Eski kafe tabağı');
+      expect(tabak[0]).toContain('Eski tabak kopyası');
+      // Bu çevrimle ilgisiz, önceden de yinelenen barkod (kafeden kalan iki kupa) yeniden uyarılmaz
+      expect(uyari.some((m) => m.includes('Eski kupa A'))).toBe(false);
+    });
+
     it('satışta olmayan ürün açılış verisindeki gibi durumuyla gelir (gizli, Tükendi)', async () => {
       const r = await barkod('kasa', '6161000000031');
       expect(r.status).toBe(200);
@@ -229,6 +356,14 @@ describe('mağaza kasasında', () => {
       expect(b.join(' | ')).toMatch(/SEARCH products USING INDEX products_barcode_idx \(barcode=\?\)/);
       const s = await plan(koduSorgusu(db, 'sku', 'NV-BEJ-200', 11));
       expect(s.join(' | ')).toMatch(/SEARCH products USING INDEX products_sku_idx \(sku=\?\)/);
+      // GTIN denkleriyle (`IN (…)`) de dizinden
+      const { barkodDenkleri } = await import('@shared/urun-alanlari');
+      const bIn = await plan(koduSorgusu(db, 'barcode', barkodDenkleri('036000291452'), 11));
+      expect(bIn.join(' | ')).toMatch(/SEARCH products USING INDEX products_barcode_idx \(barcode=\?\)/);
+      const sIn = await plan(koduSorgusu(db, 'sku', barkodDenkleri('036000291452'), 11));
+      expect(sIn.join(' | ')).toMatch(/SEARCH products USING INDEX products_sku_idx \(sku=\?\)/);
+      b.push(...bIn);
+      s.push(...sIn);
       const q = urunSorgulari(db, [id.nevresim]);
       expect((await plan(q.urunler)).join(' | ')).toMatch(/SEARCH products USING INDEX sqlite_autoindex_products_1 \(id=\?\)/);
       expect((await plan(q.baglar)).join(' | ')).toMatch(/SEARCH product_option_groups USING (COVERING )?INDEX/);

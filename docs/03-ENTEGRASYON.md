@@ -3263,7 +3263,9 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   `urunKoduYaz` (baştaki ve sondaki boşluk atılır, iç boşluklar teke iner, harfler büyür), barkod `barkodYaz` (bütün
   boşluklar atılır, harfler büyür; Caps Lock açıkken okutucu harfleri ters gönderebilir). 'nv-bej-200' 'NV-BEJ-200'ye, 'ab12'
   'AB12'ye takılır. KP-14'ün okutma ve arama ucu aranan metni aynı yardımcılarla çevirir. Çevirmeden önce (kafe kasasıyken)
-  yazılmış barkod olduğu gibi karşılaştırılır. Kafe kasasında barkod kuralı bugünkü gibi (tekillik yok, değer olduğu gibi).
+  yazılmış barkod mağazaya geçişte ve mağaza kasası açılırken bir kez çevrilir (KP-14). KP-14'le tekillik çapraz ve GTIN
+  denkleriyledir: barkod başka ürünün stok kodu, stok kodu başka ürünün barkodu olamaz; `036000291452` ile `0036000291452`
+  aynı GTIN'dir (`barkodDenkleri`). Kafe kasasında barkod kuralı bugünkü gibi (tekillik yok, değer olduğu gibi).
 - **Liste fiyatı:** `tamBirim` (KES'te `400 tam_birim`); mağaza kasasında yalnız **liste fiyatının kendisi değişirken** (yeni
   üründe dolu, düzenlemede kayıtlı değerden farklı) satış fiyatından küçükse `422 list_price_below_price` (aynı istekte fiyat
   da değişiyorsa yeni fiyatla, değişmiyorsa kayıtlı fiyatla). Satış fiyatını yükselten yazım (Yönetim › Ürünler, AsilPOS
@@ -3292,22 +3294,26 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
 (`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi).
 
 - **Koşullu ürün listesi:** mağaza kasasında `GET /api/bootstrap` ürünleri taşımaz; yerine `urunIsareti` (listenin içerik
-  özeti) gelir. Liste `GET /api/urunler`'den iner: `ETag` işaretin kendisi, `cache-control: private, no-cache`; aynı
-  işaretle `If-None-Match` `304` döner. Maliyeti gören (`rapor.maliyet`) ve görmeyenin listesi ayrı içerik, ayrı işaret
-  (`"m-…"` / `"g-…"`). İstemci listeyi ayrı tutar, yalnız işaret değişince ister (`src/lib/boot.ts` `acilisiTamamla`);
+  özeti) gelir. Liste `GET /api/urunler`'den iner: `ETag` işaretin kendisi. Maliyeti gören (`rapor.maliyet`) ve görmeyenin
+  listesi ayrı içerik, ayrı işaret (`"m-…"` / `"g-…"`). Maliyetsiz liste `cache-control: private, no-cache`, aynı işaretle
+  `If-None-Match` `304`; maliyetli liste `no-store` ve hep `200` (tarayıcı önbelleğine yazılmaz: oturum kapandıktan sonra
+  önbellekten maliyet okunmasın). İstemci listeyi ayrı tutar, yalnız işaret değişince ister (`src/lib/boot.ts` `acilisiTamamla`);
   ekranlar ürünleri yine açılış verisinden okur. Sunucu listeyi bellekte tutar ve yalnız ürün tablosu ya da menü / ayar
   olayı değişince yeniden kurar. AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi içinde taşır.
-- **Barkodla ürün:** `GET /api/urunler/barkod?kod=` (oturum yeter). Okunan değer önce `barkodYaz`, bulunmazsa `urunKoduYaz`
-  ile stok kodunda aranır (dizinli tek sorgu). Yanıt `{ product, via: 'barcode' | 'sku' }`, ürün listedekiyle aynı biçimde
-  (maliyet yalnız `rapor.maliyet` ile); gizli, tükenmiş ya da şubenin menüsünden kaldırılmış ürün durumuyla döner. Yok:
-  `404 barcode_not_found`; eski kayıtta iki üründe aynı barkod: `409 barcode_ambiguous`, `matches: [{ id, name }]`.
+- **Barkodla ürün:** `GET /api/urunler/barkod?kod=` (oturum yeter). Okunan değer `barkodYaz` ile barkodda ve `urunKoduYaz`
+  ile stok kodunda, ikisinde de GTIN denkleriyle aranır (iki dizinli sorgu, her okutmada ikisi de). Yanıt `{ product, via:
+  'barcode' | 'sku' }` (barkod eşleşmesi önce), ürün listedekiyle aynı biçimde (maliyet yalnız `rapor.maliyet` ile); gizli,
+  tükenmiş ya da şubenin menüsünden kaldırılmış ürün durumuyla döner. Yok: `404 barcode_not_found`; iki ürün eşleşirse (eski
+  kayıtta aynı barkod, bir ürünün barkodu öbürünün stok kodu, aynı GTIN'in iki biçimi): `409 barcode_ambiguous`, `matches:
+  [{ id, name }]`.
 - **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
   kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
   kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler). Yalnız satış ekranında görünen ürünler; `{ products, more }`.
   Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
   değişince bir kez yeniden kurar.
-- Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) bir kerelik çevrilmedi: okutma onları
-  bulamaz, Yönetim › Ürünler'de barkod yeniden yazılınca çevrilir.
+- Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza
+  kasası açılırken bir kez `barkodYaz` biçimine çevrilir; her çevrim denetim kaydında, çevrimden sonra yinelenen barkod uyarı
+  olarak. Okutma yinelenmeyi görür (409); kafe kasasında hiçbir şey yazılmaz. Bu kasanın kendi verisidir, panele gitmez.
 
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 

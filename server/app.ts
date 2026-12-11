@@ -26,7 +26,7 @@ import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
 import { reservationRoutes } from './routes/reservations';
 import { stokRoutes } from './routes/stok';
-import { urunRoutes } from './routes/urunler';
+import { URUNLER_ONBELLEK, urunRoutes } from './routes/urunler';
 import { syncRoutes } from './routes/sync';
 import { productImage, thumbFor } from './services/media';
 import { getOpenDay } from './services/orders';
@@ -102,9 +102,9 @@ export function createApp() {
     // Müşteri ekranının görseli değişmez (adresi baytlarının özeti): kendi kalıcı önbellek başlığı kalır. /api altında
     // durur çünkü tarayıcı demosunda yalnız /api istekleri sunucuya gider
     if (c.req.path.startsWith('/api/public/display-image/') && c.res.status === 200) return;
-    // Mağaza kasasının ürün listesi (KP-14): tarayıcı önbelleğinde durur ve her açılışta ETag ile sorulur (`private,
-    // no-cache`; server/routes/urunler.ts), değişmediyse 304 ve liste inmez
-    if (c.req.path === '/api/urunler' && (c.res.status === 200 || c.res.status === 304)) return;
+    // Mağaza kasasının maliyetsiz ürün listesi (KP-14): tarayıcı önbelleğinde durur ve her açılışta ETag ile sorulur
+    // (`private, no-cache`; server/routes/urunler.ts), değişmediyse 304 ve liste inmez. Maliyetli liste `no-store` kalır
+    if (c.req.path === '/api/urunler' && (c.res.status === 200 || c.res.status === 304) && c.res.headers.get('cache-control') === URUNLER_ONBELLEK) return;
     c.header('cache-control', 'no-store');
   });
   app.use('/api/*', authMiddleware);

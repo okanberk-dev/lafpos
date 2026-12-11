@@ -137,15 +137,16 @@ yetkili onayı ister ve denetim kaydına girer (tahsilat düzeltmesi gelene kada
 3.500 ve 10.000 ürünlü mağaza kasasında ölçüm, önce ve sonra (`docs/olcum/KP-14-buyuk-katalog.md`, betik `npm run
 olcum:katalog`). Mağaza kasasında açılış verisi ürün listesini taşımaz, listenin işaretini taşır; liste ayrı uçtan ETag ile
 iner ve değişmediyse 304 döner (yeniden açılışta ve her menü olayında liste yeniden inmez). Barkodla ürün ucu (barkod, sonra
-stok kodu; 404 ve yinelenen barkodda 409) ve sunucuda arama ucu (ad başı, içerik, tam kod; en çok 50). Kafe kasasında
+stok kodu ikisi de her okutmada, GTIN denkleriyle; 404, iki ürün eşleşirse 409) ve sunucuda arama ucu (ad başı, içerik, tam kod; en çok 50). Kafe kasasında
 açılış verisi bayt bayt aynı, uçlar 403 (`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi). Panele ve siteye yeni
 istek yok (`docs/03-ENTEGRASYON.md` §4j "KP-14"). Kalan: satış ekranı uçları KP-15'te kullanacak (bugün satış ekranı yine
-istemcide arar, listeyi açılışta alır); AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi taşır (KP-11); eski kafe
-barkodları bir kerelik çevrilmedi (okutma boşluklu ya da küçük harfli eski barkodu bulamaz; barkod Yönetim › Ürünler'de yeniden yazılınca çevrilir);
-sunucu araması istemcideki kafe sözlüğünü (TR ↔ EN) ve yazım hatası toleransını kullanmaz.
+istemcide arar, listeyi açılışta alır); AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi taşır (KP-11); maliyet gören
+patron ve müdürün listesi tarayıcı önbelleğine yazılmaz, her açılışta iner; boyut hedefinin payı dar (gerçek katalogda
+açıklama ve görselle yeniden ölçülür, KP-22); uçlar açılış verisi gibi yalnız oturumla korunur (kural 3'ten bilinçli sapma,
+gerekçe ölçüm belgesinde "Yetki"); sunucu araması istemcideki kafe sözlüğünü (TR ↔ EN) ve yazım hatası toleransını kullanmaz.
 
-**Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
-(KP-14 bir kerelik düzeltme yapmadı; barkod Yönetim › Ürünler'de yeniden yazılınca çevrilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
+**Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
+ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
 satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
 silinebilir: `urun-alanlari` (KP-13'ün ana dala taşınmadan önceki hâli) ve birleşmiş iş dalları.
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
 import { setSetupHidden, setupSteps } from '../services/kurulum';
 import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
 import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '../sync/surum-donusu';
@@ -25,7 +25,7 @@ import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari,
 import { etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { gizliYetkileriKoru, kasadaAcik, kasadaEkAcik, odemeCinsiKapisi, profilEkKapaliHatasi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
-import { barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, satisBirimiMi, type UrunNiteligi, URUN_KODU_EN_COK, urunKoduYaz } from '@shared/urun-alanlari';
+import { barkodDenkleri, barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerMetni, niteliklerOku, SATIS_BIRIMLERI, satisBirimiMi, type UrunNiteligi, URUN_KODU_EN_COK, urunKoduYaz } from '@shared/urun-alanlari';
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -297,27 +297,35 @@ function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA
  * bir yinelenme ilgisiz kaydı engellemez), ürünün kendisi hariç. Kasada gizli ve şubenin menüsünden kaldırılmış ürün de
  * sayılır (geri gelebilir, okutma onu bulur); silinmiş ürün sayılmaz. Karşılaştırma saklanan haliyle ve dizinle: stok kodu
  * `urunKoduYaz`, barkod `barkodYaz` ile çevrildiği için ikisi de büyük / küçük harf ve boşluk farkı gözetmez ('nv-bej-200'
- * 'NV-BEJ-200'ye takılır). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
+ * 'NV-BEJ-200'ye takılır). Okutma okunan metni hem barkod hem stok kodu olarak aradığı için çapraz da denetlenir (barkod başka
+ * ürünün stok koduyla aynı olamaz) ve GTIN denkleri aynı sayılır (`barkodDenkleri`: UPC-A `036000291452` ile EAN-13
+ * `0036000291452`). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
  * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de
  */
 function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: string | null }, selfId: string | null): void {
   if (!kasadaEkAcik('magazaUrun', t)) return;
   const P = schema.products;
+  // Okutma (KP-14) okunan metni hem barkod hem stok kodu olarak ve GTIN denkleriyle arar: barkod başka ürünün barkodu ya da
+  // stok koduyla, stok kodu başka ürünün stok kodu ya da barkoduyla çakışamaz (inceleme, 11 Ara 2026)
   const kurallar = [
-    ['barcode', P.barcode, 'Barkod', 'barcode_taken'],
-    ['sku', P.sku, 'Stok kodu', 'sku_taken'],
+    ['barcode', 'barcode', P.barcode, 'Barkod', 'barcode_taken', ''],
+    ['barcode', 'sku', P.sku, 'Barkod', 'barcode_taken', ' stok kodu olarak'],
+    ['sku', 'sku', P.sku, 'Stok kodu', 'sku_taken', ''],
+    ['sku', 'barcode', P.barcode, 'Stok kodu', 'sku_taken', ' barkodu olarak'],
   ] as const;
-  for (const [alan, kolon, ad, kod] of kurallar) {
+  for (const [alan, karsi, kolon, ad, kod, nasil] of kurallar) {
     const v = alanlar[alan];
     if (!v) continue;
+    const degerler = barkodDenkleri(karsi === 'barcode' ? (barkodYaz(v) ?? v) : v);
     const o = t
       .select({ id: P.id, name: P.name, hidden: P.hidden, extRemovedAt: P.extRemovedAt })
       .from(P)
-      .where(selfId ? and(eq(kolon, v), ne(P.id, selfId)) : eq(kolon, v))
+      .where(selfId ? and(inArray(kolon, degerler), ne(P.id, selfId)) : inArray(kolon, degerler))
       .get();
     if (!o) continue;
     const durum = o.extRemovedAt != null ? ' (şubenin menüsünden kaldırılmış)' : o.hidden ? ' (kasada gizli)' : '';
-    throw new HttpError(409, `${ad} ${v} ${o.name} ürününde kullanılıyor${durum}; aynı ${ad.toLocaleLowerCase('tr-TR')} iki üründe olamaz`, kod, { productId: o.id });
+    const sonu = nasil ? 'barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir' : `aynı ${ad.toLocaleLowerCase('tr-TR')} iki üründe olamaz`;
+    throw new HttpError(409, `${ad} ${v} ${o.name} ürününde${nasil} kullanılıyor${durum}; ${sonu}`, kod, { productId: o.id });
   }
 }
 
