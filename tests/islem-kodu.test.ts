@@ -1,0 +1,393 @@
+import { createElement, type FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { islemKoduBicimi, islemKoduNormal } from '@shared/islem-kodu';
+import { paraAyarla } from '@shared/money';
+import { islemKoduAcik, PROFIL_SEVIYESI, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
+import type { BootstrapDTO, IslemKoduSatiri, OrderDTO, PaymentMethodDTO } from '@shared/types';
+import { vergiAyarla } from '@shared/vergi';
+import { type Harness, PINS, startApp } from './harness';
+
+/**
+ * Ödemede işlem kodu (KP-18; docs/09-KENYA-PERAKENDE.md, server/services/islem-kodu.ts): profili varsayılan olmayan kasada
+ * ödeme türünün kod ayarı (`zorunlu`, `istege`) ödemeyi kabul eder ya da reddeder; kod aynı cinste tekildir (mobil parada
+ * bütün geçmiş, kartta aynı gün), ikinci kullanım 409 `reference_taken` ve yetkili onayıyla aşılır (denetim kaydı); gün
+ * sonunda işlem listesi ve CSV'si (kör kasaya gitmez). Türkiye'de gelen kod yok sayılır ve hiçbir yanıtta anahtar yok
+ * (ayrıca bütün çıktı: tests/islem-kodu-tr-sabit.test.ts)
+ */
+
+const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }] }, ozellikler: ['barkod'] };
+const keProfili = (): SubeProfili => {
+  const r = profilOku(KE);
+  if (r.durum !== 'gecerli') throw new Error('KE profili okunamadı');
+  return r.profil;
+};
+
+describe('kurallar (saf)', () => {
+  it('normal biçim: boşluklar atılır, büyük harf (Türkçe "i" de "I")', () => {
+    expect(islemKoduNormal(' slk4 h7q2xy ')).toBe('SLK4H7Q2XY');
+    expect(islemKoduNormal('ab-12\t')).toBe('AB-12');
+    expect(islemKoduNormal('qi9k')).toBe('QI9K');
+    expect([islemKoduNormal(null), islemKoduNormal(undefined), islemKoduNormal('   ')]).toEqual(['', '', '']);
+  });
+
+  it('biçim: mobil parada tam 10 harf ya da rakam; öbür cinslerde 4–20 harf, rakam ya da tire', () => {
+    expect(islemKoduBicimi('SLK4H7Q2XY', 'mobil')).toBeNull();
+    expect(['SLK4H7Q2X', 'SLK4H7Q2XYZ', 'SLK4H7Q2-Y'].map((k) => islemKoduBicimi(k, 'mobil'))).toEqual(['mobil', 'mobil', 'mobil']);
+    expect(['1234', 'AB-12', 'A'.repeat(20)].map((k) => islemKoduBicimi(k, 'kart'))).toEqual([null, null, null]);
+    expect(['123', 'A'.repeat(21), 'AB_12', 'AB.12'].map((k) => islemKoduBicimi(k, 'kart'))).toEqual(['diger', 'diger', 'diger', 'diger']);
+  });
+
+  it('kapı: yalnız profili varsayılan olmayan şubede; profil seviyesi en az 9', () => {
+    expect([islemKoduAcik(null), islemKoduAcik(undefined), islemKoduAcik(VARSAYILAN_PROFIL), islemKoduAcik(keProfili())]).toEqual([false, false, false, true]);
+    expect(PROFIL_SEVIYESI).toBeGreaterThanOrEqual(9);
+  });
+});
+
+let h: Harness;
+beforeAll(async () => {
+  h = await startApp();
+}, 60_000);
+afterAll(() => {
+  paraAyarla(null);
+  vergiAyarla(null);
+  h?.cleanup();
+});
+
+type PayRes = { order: OrderDTO; closed: boolean; payment: { id: string; reference?: string }; error?: string; code?: string; degerler?: Record<string, string> };
+
+async function db() {
+  const { db, schema } = await import('../server/db/client');
+  const { eq } = await import('drizzle-orm');
+  return { db, schema, eq };
+}
+async function odemeSatiri(id: string) {
+  const { db: d, schema, eq } = await db();
+  return d.select().from(schema.payments).where(eq(schema.payments.id, id)).get()!;
+}
+async function odemeSayisi() {
+  const { db: d, schema } = await db();
+  return d.select().from(schema.payments).all().length;
+}
+/** Kapanan günü geçmişe alır: aynı takvim gününde yeni gün açılabilsin (ertesi iş günü) */
+async function gunuGeriAt(date: string) {
+  const { db: d, schema } = await db();
+  const { isNotNull } = await import('drizzle-orm');
+  const kapali = d.select().from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).all().filter((g) => !g.date.startsWith('2026-01'));
+  for (const g of kapali) d.update(schema.businessDays).set({ date }).where((await db()).eq(schema.businessDays.id, g.id)).run();
+}
+async function denetim(action: string) {
+  const { db: d, schema, eq } = await db();
+  return d.select().from(schema.auditLog).where(eq(schema.auditLog.action, action)).all();
+}
+
+/** Satılan ürün: Türkiye'de Latte, Kenya'da %16'lık ürün (profil uygulanınca açılır) */
+let urunId = '';
+/** Yeni satış: bir ürün, adet kadar */
+async function satis(qty = 1, kim = 'kasa'): Promise<OrderDTO> {
+  const o = await h.ok<OrderDTO>(kim, 'POST', '/orders', { type: 'tezgah' });
+  return h.ok<OrderDTO>(kim, 'POST', `/orders/${o.id}/items`, { items: [{ productId: urunId || h.boot.products.find((p) => p.name === 'Latte')!.id, qty }] });
+}
+/** Gün sonu: açık satışların kalanı nakitle alınır, ödemesizler iptal; sonra sayım beklenenle kapanır */
+async function gunuKapat() {
+  const nakit = (await h.ok<BootstrapDTO>('mudur', 'GET', '/bootstrap')).paymentMethods.find((m) => m.kind === 'nakit')!;
+  const acik = await h.ok<{ orders: { id: string }[] }>('mudur', 'GET', '/cash/open-orders');
+  for (const { id } of acik.orders) {
+    const o = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${id}`);
+    if (o.paid > 0) await h.ok('mudur', 'POST', `/orders/${id}/payments`, { methodId: nakit.id, amount: o.total - o.paid });
+    else await h.ok('mudur', 'POST', `/orders/${id}/cancel`, { reason: 'Test sonu' });
+  }
+  const x = await h.ok<{ summary: { expectedCash: number } }>('mudur', 'GET', '/cash/day');
+  await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
+}
+const ode = (kim: string, o: OrderDTO, body: Record<string, unknown>) => h.call<PayRes>(kim, 'POST', `/orders/${o.id}/payments`, { amount: o.total - o.paid, ...body });
+
+describe('Türkiye kasası: kod yok sayılır, anahtar yok', () => {
+  it('ödeme türü ayarı yazılmaz; ödemede gelen kod yazılmaz, yanıtlarda ve açılış verisinde anahtar yok; liste ucu 403', async () => {
+    const tur = await h.call<{ id: string }>('patron', 'POST', '/admin/payment-methods', { name: 'TR POS', kind: 'kart', zField: 'card', reference: 'zorunlu' });
+    expect(tur.status).toBe(200);
+    expect((await h.call('patron', 'PATCH', `/admin/payment-methods/${tur.json.id}`, { reference: 'istege', name: 'TR POS 2' })).status).toBe(200);
+    const { db: d, schema, eq } = await db();
+    expect(d.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, tur.json.id)).get()!.reference).toBeNull();
+    const liste = await h.ok<Record<string, unknown>[]>('patron', 'GET', '/admin/payment-methods');
+    expect(liste.some((m) => 'reference' in m)).toBe(false);
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(boot.paymentMethods.some((m) => 'reference' in m)).toBe(false);
+
+    const gun = await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const o = await satis();
+    const r = await ode('kasa', o, { methodId: tur.json.id, reference: 'SLK4H7Q2XY', referenceOverride: true });
+    expect(r.status).toBe(200);
+    expect('reference' in r.json.payment).toBe(false);
+    expect(r.json.order.payments.some((p) => 'reference' in p)).toBe(false);
+    expect((await odemeSatiri(r.json.payment.id)).reference).toBeNull();
+    // Aynı kod ikinci kez: Türkiye'de tekillik yok
+    const o2 = await satis();
+    expect((await ode('kasa', o2, { methodId: tur.json.id, reference: 'SLK4H7Q2XY' })).status).toBe(200);
+    const liste2 = await h.call<{ code: string }>('mudur', 'GET', `/cash/days/${gun.id}/islem-kodlari`);
+    expect([liste2.status, liste2.json.code]).toEqual([403, 'profil_kapali']);
+    await gunuKapat();
+    await gunuGeriAt('2026-01-01');
+  });
+});
+
+describe('Kenya kasası', () => {
+  const tur: Record<'mpesa' | 'kart' | 'banka' | 'nakit', PaymentMethodDTO> = {} as never;
+  let gunId = '';
+
+  beforeAll(async () => {
+    const { profilHaber } = await import('../server/sync/panel-profil');
+    expect(profilHaber(KE)).toBe('uygulandi');
+    // Kenya tohumunun türleri gibi: M-Pesa ve Kart zorunlu; isteğe bağlı bir banka türü
+    const ekle = (body: Record<string, unknown>) => h.ok<{ id: string }>('patron', 'POST', '/admin/payment-methods', body);
+    await ekle({ name: 'M-Pesa', kind: 'mobil', zField: 'other', reference: 'zorunlu' });
+    await ekle({ name: 'Card', kind: 'kart', zField: 'card', reference: 'zorunlu' });
+    await ekle({ name: 'Bank', kind: 'havale', zField: 'other', reference: 'istege' });
+    urunId = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: h.boot.categories[0]!.id, name: 'Kikoy Throw', price: 250000, kdvRate: 16 })).id;
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const ad = (n: string) => boot.paymentMethods.find((m) => m.name === n)!;
+    Object.assign(tur, { mpesa: ad('M-Pesa'), kart: ad('Card'), banka: ad('Bank'), nakit: boot.paymentMethods.find((m) => m.kind === 'nakit')! });
+    gunId = (await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: 0 })).id;
+  });
+
+  it('ayar açılış verisinde ve yönetim listesinde; kodsuz türde anahtar yok; geçersiz ayar 400', async () => {
+    expect([tur.mpesa.reference, tur.kart.reference, tur.banka.reference]).toEqual(['zorunlu', 'zorunlu', 'istege']);
+    expect('reference' in tur.nakit).toBe(false);
+    const liste = await h.ok<(PaymentMethodDTO & { reference?: string })[]>('patron', 'GET', '/admin/payment-methods');
+    expect(liste.find((m) => m.id === tur.mpesa.id)!.reference).toBe('zorunlu');
+    expect('reference' in liste.find((m) => m.id === tur.nakit.id)!).toBe(false);
+    const kotu = await h.call<{ code: string }>('patron', 'PATCH', `/admin/payment-methods/${tur.banka.id}`, { reference: 'bazen' });
+    expect([kotu.status, kotu.json.code]).toEqual([400, 'reference_setting']);
+    // Nakitte, açık hesapta ve platformda kod sorulmaz; koda bağlı tür nakde çevrilince ayar kendiliğinden düşer
+    const nakitKod = await h.call<{ code: string }>('patron', 'PATCH', `/admin/payment-methods/${tur.nakit.id}`, { reference: 'istege' });
+    expect([nakitKod.status, nakitKod.json.code]).toEqual([400, 'reference_setting']);
+    const gecici = await h.ok<{ id: string }>('patron', 'POST', '/admin/payment-methods', { name: 'Gecici', kind: 'diger', zField: 'other', reference: 'istege' });
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${gecici.id}`, { kind: 'cari', zField: 'other' });
+    const sonra = (await h.ok<(PaymentMethodDTO & { reference?: string })[]>('patron', 'GET', '/admin/payment-methods')).find((m) => m.id === gecici.id)!;
+    expect('reference' in sonra).toBe(false);
+    await h.ok('patron', 'PATCH', `/admin/payment-methods/${gecici.id}`, { active: false });
+  });
+
+  it('M-Pesa zorunlu kodla alınır: kod normal biçimde yazılır ve yanıtta döner; kodsuz ve biçim dışı ret (yazılmaz)', async () => {
+    const o = await satis();
+    const once = await odemeSayisi();
+    const kodsuz = await ode('kasa', o, { methodId: tur.mpesa.id });
+    expect([kodsuz.status, kodsuz.json.code]).toEqual([400, 'reference_required']);
+    const kisa = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2X' });
+    expect([kisa.status, kisa.json.code, kisa.json.error]).toEqual([400, 'reference_format', 'M-Pesa kodu 10 harf ve rakamdan oluşur (ör. SLK4H7Q2XY)']);
+    const kartKotu = await ode('kasa', o, { methodId: tur.kart.id, reference: 'A_1' });
+    expect([kartKotu.status, kartKotu.json.code]).toEqual([400, 'reference_format']);
+    expect(await odemeSayisi()).toBe(once);
+    const r = await ode('kasa', o, { methodId: tur.mpesa.id, reference: ' slk4h7 q2xy ' });
+    expect(r.status).toBe(200);
+    expect(r.json.payment.reference).toBe('SLK4H7Q2XY');
+    // Kör kasiyerde kapanan satışın dökümü gizli; rakamları gören müdürün dökümünde kod var
+    expect((await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`)).payments.find((p) => p.id === r.json.payment.id)!.reference).toBe('SLK4H7Q2XY');
+    expect((await odemeSatiri(r.json.payment.id)).reference).toBe('SLK4H7Q2XY');
+    // Kodsuz tür (nakit) anahtar taşımaz; gelen kod yok sayılır
+    const o2 = await satis();
+    const n = await ode('kasa', o2, { methodId: tur.nakit.id, reference: 'NAKITKODU1' });
+    expect(n.status).toBe(200);
+    expect('reference' in n.json.payment).toBe(false);
+    expect((await odemeSatiri(n.json.payment.id)).reference).toBeNull();
+    // İsteğe bağlı tür kodsuz alınır; kod gelirse biçimi denetlenir
+    const o3 = await satis(2);
+    expect((await ode('kasa', o3, { methodId: tur.banka.id, amount: 100 })).status).toBe(200);
+    expect((await ode('kasa', o3, { methodId: tur.banka.id, amount: 100, reference: 'X' })).json.code).toBe('reference_format');
+    expect((await ode('kasa', (await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o3.id}`)), { methodId: tur.nakit.id })).status).toBe(200);
+  });
+
+  it('aynı M-Pesa kodu ikinci kez 409 (önceki kullanım cümlede, kasiyerin adı yok); kasiyerin aşması yetkili onayı ister, yanlış PIN yazmaz, yetkili PIN yazar ve denetimde', async () => {
+    const o = await satis();
+    const once = await odemeSayisi();
+    const r = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY' });
+    expect([r.status, r.json.code]).toEqual([409, 'reference_taken']);
+    expect(r.json.error).toMatch(/^SLK4H7Q2XY kodu zaten kullanıldı: \d{2}:\d{2}, .+, #\d+ satış\. Kodu denetleyin/);
+    expect(r.json.error).not.toContain('Kasa');
+    expect(Object.keys(r.json.degerler ?? {}).sort()).toEqual(['kod', 'saat', 'tutar']);
+    const asKasiyer = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true });
+    expect([asKasiyer.status, asKasiyer.json.code]).toEqual([403, 'approval_required']);
+    const yanlis = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true, approverPin: '0000' });
+    expect(yanlis.status).not.toBe(200);
+    const garsonPin = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true, approverPin: PINS.garson });
+    expect(garsonPin.status).not.toBe(200);
+    expect(await odemeSayisi()).toBe(once);
+    expect(await denetim('payment.reference_reuse')).toHaveLength(0);
+    const ok = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true, approverPin: PINS.mudur });
+    expect(ok.status).toBe(200);
+    expect(ok.json.payment.reference).toBe('SLK4H7Q2XY');
+    const kayit = await denetim('payment.reference_reuse');
+    expect(kayit).toHaveLength(1);
+    const { db: d, schema, eq } = await db();
+    const mudur = d.select().from(schema.users).where(eq(schema.users.name, 'Müdür')).get();
+    expect(kayit[0]!.approverId).toBe(mudur?.id ?? kayit[0]!.approverId);
+    expect(kayit[0]!.approverId).not.toBeNull();
+    expect(kayit[0]!.data).toMatchObject({ reference: 'SLK4H7Q2XY', kind: 'mobil', paymentId: ok.json.payment.id, methodId: tur.mpesa.id });
+    expect((kayit[0]!.data as { previousPaymentId: string }).previousPaymentId).toBeTruthy();
+    // Yetkisi olan (müdür) doğrudan aşar: PIN sorulmaz, onaylayan kendisi
+    const o2 = await satis();
+    const m = await ode('mudur', o2, { methodId: tur.mpesa.id, reference: 'SLK4H7Q2XY', referenceOverride: true });
+    expect(m.status).toBe(200);
+    expect(((await denetim('payment.reference_reuse')).at(-1)!.data as { approvedBy: string }).approvedBy).toBeTruthy();
+  });
+
+  it('iptal edilen ödemenin kodu yeniden kullanılır; kalem iadesinde kalan kodu taşır', async () => {
+    const o = await satis();
+    const a = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'QWE1234567' });
+    expect(a.status).toBe(200);
+    expect((await h.call('kasa', 'POST', `/orders/${o.id}/payments/${a.json.payment.id}/refund`, { reason: 'Yanlış satış', approverPin: PINS.mudur })).status).toBe(200);
+    expect((await odemeSatiri(a.json.payment.id)).reference).toBe('QWE1234567');
+    const b = await satis();
+    const ikinci = await ode('kasa', b, { methodId: tur.mpesa.id, reference: 'QWE1234567' });
+    expect(ikinci.status).toBe(200);
+    // Kalem iadesi: ödeme iptal edilir, kalan aynı türle ve aynı kodla yeniden yazılır (409 yok)
+    const c = await satis(3);
+    const odendi = await ode('kasa', c, { methodId: tur.kart.id, reference: 'ONAY-9001' });
+    expect(odendi.status).toBe(200);
+    const iade = await h.call<{ order: OrderDTO }>('mudur', 'POST', `/orders/${c.id}/refund-items`, { items: [{ itemId: c.items[0]!.id, qty: 1 }], reason: 'Hasarlı' });
+    expect(iade.status).toBe(200);
+    const son = await h.ok<OrderDTO>('mudur', 'GET', `/orders/${c.id}`);
+    expect(son.payments.map((p) => [p.reference, !!p.refundedAt])).toEqual([
+      ['ONAY-9001', true],
+      ['ONAY-9001', false],
+    ]);
+  });
+
+  it('kart kodu aynı gün 409, farklı cinste aynı kod serbest; ertesi gün kart kodu serbest, M-Pesa kodu değil', async () => {
+    const o = await satis();
+    expect((await ode('kasa', o, { methodId: tur.kart.id, reference: '7788' })).status).toBe(200);
+    const o2 = await satis();
+    expect((await ode('kasa', o2, { methodId: tur.kart.id, reference: '7788' })).json.code).toBe('reference_taken');
+    // M-Pesa ile aynı kodu taşıyan kart onayı (10 karakter): başka cins, serbest
+    expect((await ode('kasa', o2, { methodId: tur.kart.id, reference: 'SLK4H7Q2XY' })).status).toBe(200);
+    await gunuKapat();
+    await gunuGeriAt('2026-01-02');
+    const yeniGun = await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    expect(yeniGun.id).not.toBe(gunId);
+    const o3 = await satis();
+    expect((await ode('kasa', o3, { methodId: tur.kart.id, reference: '7788' })).status).toBe(200);
+    const o4 = await satis();
+    expect((await ode('kasa', o4, { methodId: tur.mpesa.id, reference: 'QWE1234567' })).json.code).toBe('reference_taken');
+  });
+
+  it('yinelenen istek (requestId) ikinci kayıt ve tekillik hatası üretmez, ilk sonucu döner; kodu değişmişse 409 request_reused', async () => {
+    const o = await satis();
+    const govde = { methodId: tur.mpesa.id, reference: 'REQ0000001', requestId: 'islem-kodu-r1' };
+    const a = await ode('kasa', o, govde);
+    expect(a.status).toBe(200);
+    const once = await odemeSayisi();
+    const b = await h.call<PayRes>('kasa', 'POST', `/orders/${o.id}/payments`, { amount: a.json.payment ? (await odemeSatiri(a.json.payment.id)).amount : 0, ...govde });
+    expect(b.status).toBe(200);
+    expect(b.json.payment).toEqual(a.json.payment);
+    expect(await odemeSayisi()).toBe(once);
+    // Ödeme penceresinde kod düzeltildi, aynı kimlik: yeni deneme sayılır
+    const o2 = await satis(2);
+    const p1 = await ode('kasa', o2, { methodId: tur.mpesa.id, amount: 100, reference: 'REQ0000002', requestId: 'islem-kodu-r2' });
+    expect(p1.status).toBe(200);
+    const p2 = await ode('kasa', o2, { methodId: tur.mpesa.id, amount: 100, reference: 'REQ0000003', requestId: 'islem-kodu-r2' });
+    expect([p2.status, p2.json.code]).toEqual([409, 'request_reused']);
+  });
+
+  it('ödemenin parçaları: kalem bazlı ödeme kodu taşır; tekillik bir adisyonun iki parçasında da geçerli', async () => {
+    const o = await satis(2);
+    const secim = [{ itemId: o.items[0]!.id, qty: 1 }];
+    const { amountForItems, itemPayLines } = await import('@shared/order-calc');
+    const { paraKesri } = await import('@shared/money');
+    const tutar = amountForItems(o.totals, itemPayLines(o.items, o.payments), secim.map((s) => ({ lineId: s.itemId, qty: s.qty })), paraKesri());
+    const a = await ode('kasa', o, { methodId: tur.mpesa.id, amount: tutar, items: secim, reference: 'PART000001' });
+    expect(a.status).toBe(200);
+    const b = await ode('kasa', a.json.order, { methodId: tur.mpesa.id, reference: 'PART000001' });
+    expect(b.json.code).toBe('reference_taken');
+    expect((await ode('kasa', a.json.order, { methodId: tur.mpesa.id, reference: 'PART000002' })).json.closed).toBe(true);
+  });
+
+  it('açık hesap tahsilatı M-Pesa ile kod ister ve tekilliğe girer', async () => {
+    const { db: d, schema } = await db();
+    const { ulid } = await import('../server/lib/ids');
+    const id = ulid();
+    d.insert(schema.customers).values({ id, name: 'Wanjiru', phone: '0712000000', balance: 50000, createdAt: Date.now() } as typeof schema.customers.$inferInsert).run();
+    const kodsuz = await h.call<{ code: string }>('kasa', 'POST', '/cash/collect', { customerId: id, methodId: tur.mpesa.id, amount: 10000 });
+    expect([kodsuz.status, kodsuz.json.code]).toEqual([400, 'reference_required']);
+    expect((await h.call('kasa', 'POST', '/cash/collect', { customerId: id, methodId: tur.mpesa.id, amount: 10000, reference: 'COLL000001', requestId: 'islem-kodu-t1' })).status).toBe(200);
+    // Aynı istek yeniden: ikinci kez yazılmaz
+    expect((await h.call('kasa', 'POST', '/cash/collect', { customerId: id, methodId: tur.mpesa.id, amount: 10000, reference: 'COLL000001', requestId: 'islem-kodu-t1' })).status).toBe(200);
+    const tekrar = await h.call<{ code: string }>('kasa', 'POST', '/cash/collect', { customerId: id, methodId: tur.mpesa.id, amount: 10000, reference: 'COLL000001' });
+    expect([tekrar.status, tekrar.json.code]).toEqual([409, 'reference_taken']);
+    const o = await satis();
+    const r = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'COLL000001' });
+    expect(r.json.error).toContain('açık hesap tahsilatı');
+  });
+
+  it('günün işlem listesi: kod, tür, cins, tutar, saat, kasiyer, satış numarası, iptal; kör kasaya yok; CSV', async () => {
+    const gun = await h.ok<{ day: { id: string } }>('mudur', 'GET', '/cash/day');
+    const kor = await h.call<{ code: string }>('kasa', 'GET', `/cash/days/${gun.day.id}/islem-kodlari`);
+    expect([kor.status, kor.json.code]).toEqual([403, 'forbidden']);
+    expect((await h.call('kasa', 'GET', `/cash/days/${gun.day.id}/islem-kodlari.csv`)).status).toBe(403);
+    const liste = await h.ok<{ rows: IslemKoduSatiri[] }>('mudur', 'GET', `/cash/days/${gun.day.id}/islem-kodlari`);
+    expect(liste.rows.length).toBeGreaterThan(5);
+    const r = liste.rows.find((x) => x.reference === 'REQ0000001')!;
+    expect(r).toMatchObject({ methodName: 'M-Pesa', kind: 'mobil', cashier: 'Kasa', refunded: false });
+    expect(typeof r.orderNo).toBe('number');
+    expect(liste.rows.find((x) => x.reference === 'COLL000001')).toMatchObject({ orderNo: null });
+    // Nakit ödemeleri listede yok; kod tutan türün kodsuz ödemesi yok (Bank isteğe bağlı: bu günde Bank ödemesi yok)
+    expect(liste.rows.every((x) => x.kind !== 'nakit')).toBe(true);
+    // Sıra: saat
+    expect(liste.rows.map((x) => x.at)).toEqual([...liste.rows.map((x) => x.at)].sort((a, b) => a - b));
+    // Önceki gün: iptal işaretli ve kodsuz isteğe bağlı satır
+    const eski = await h.ok<{ rows: IslemKoduSatiri[] }>('mudur', 'GET', `/cash/days/${gunId}/islem-kodlari`);
+    expect(eski.rows.some((x) => x.reference === 'QWE1234567' && x.refunded)).toBe(true);
+    expect(eski.rows.some((x) => x.kind === 'havale' && x.reference === null), JSON.stringify(eski.rows.map((x) => [x.kind, x.reference]))).toBe(true);
+    // Kod kasada kalır: Asil yönetim paneline giden gün yükünde kod da alan da yok (KP-18 karar 11)
+    const yuk = JSON.stringify(await h.ok('patron', 'GET', `/sync/lafmaliyet/gun/${gunId}`));
+    expect(yuk).not.toContain('QWE1234567');
+    expect(yuk).not.toContain('reference');
+    const csv = await h.call<string>('mudur', 'GET', `/cash/days/${gun.day.id}/islem-kodlari.csv`);
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get('content-disposition')).toMatch(/asilpos-islem-kodlari-\d{4}-\d{2}-\d{2}\.csv/);
+    const satirlar = csv.json.replace(/^﻿/, '').trim().split('\r\n');
+    // Başlık şubenin dilinde (Kenya: İngilizce)
+    expect(satirlar[0]).toBe('Code;Method;Type;Amount;Time;Cashier;Sale;Status');
+    expect(satirlar.some((s) => s.startsWith('REQ0000001;M-Pesa;Mobile money;'))).toBe(true);
+    expect(satirlar).toHaveLength(liste.rows.length + 1);
+  });
+
+  // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
+  const PRINT = '../src/lib/print';
+  it('fiş: kodlu ödemenin altında kısa satır (müşteri ve işyeri nüshası); kodsuz ödemede yok', async () => {
+    const o = await satis();
+    const r = await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'FIS0000001' });
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const p = (await import(/* @vite-ignore */ PRINT)) as Record<'BillReceipt' | 'StoreCopyReceipt', FC<Record<string, unknown>>>;
+    const html = (c: FC<Record<string, unknown>>, props: Record<string, unknown>) => renderToStaticMarkup(createElement(c, props));
+    // Kör kasiyerde kapanan satışın dökümü gizli: müşteri nüshası müdürün gördüğü dökümle
+    const musteri = html(p.BillReceipt, { order: await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`), boot, sizeLabel: (s: string) => s, copy: true });
+    const isyeri = html(p.StoreCopyReceipt, { order: r.json.order, boot, payments: [r.json.payment], cashier: 'Kasa', at: 0 });
+    for (const f of [musteri, isyeri]) expect(f).toContain('M-Pesa ref FIS0000001');
+    const o2 = await satis();
+    const n = await ode('kasa', o2, { methodId: tur.nakit.id });
+    const nakitFis = html(p.BillReceipt, { order: await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o2.id}`), boot, sizeLabel: (s: string) => s });
+    expect(nakitFis).toContain('Nakit');
+    expect(nakitFis).not.toContain(' ref ');
+  });
+
+  it('yarış: aynı kodla art arda gelen iki ödemeden yalnız biri yazılır (yazım tek işlemde)', async () => {
+    const a = await satis();
+    const b = await satis();
+    const [ra, rb] = await Promise.all([ode('kasa', a, { methodId: tur.mpesa.id, reference: 'RACE000001' }), ode('kasa', b, { methodId: tur.mpesa.id, reference: 'RACE000001' })]);
+    expect([ra.status, rb.status].sort()).toEqual([200, 409]);
+    const { db: d, schema, eq } = await db();
+    expect(d.select().from(schema.payments).where(eq(schema.payments.reference, 'RACE000001')).all()).toHaveLength(1);
+  });
+
+  it('Kenya tohumu: M-Pesa ve Card zorunlu; Kenya dışı yurt dışı ve mağazada kod sorulmaz', async () => {
+    const { onAyarOdemeTurleri } = await import('../server/sync/sitesiz-kurulum');
+    expect(onAyarOdemeTurleri(keProfili()).map((m) => [m.name, m.reference ?? null])).toEqual([
+      ['Cash', null],
+      ['Card', 'zorunlu'],
+      ['M-Pesa', 'zorunlu'],
+    ]);
+    const trMagaza = profilOku({ ...KE, ulke: 'TR', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', vergi: undefined });
+    if (trMagaza.durum !== 'gecerli') throw new Error('profil');
+    expect(onAyarOdemeTurleri(trMagaza.profil).every((m) => m.reference == null)).toBe(true);
+  });
+});
