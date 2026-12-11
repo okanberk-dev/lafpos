@@ -3344,9 +3344,12 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 - **Sınırlar:** liste yanıtı en çok 1 MB (sıkıştırmasız); sonuç, uygulandı ve özet gövdesi en çok 1 MB, durum 4 KB,
   olaylar 64 KB (en çok 200 olay); aşan 413 `too_large`. Belge en çok 12.000 satırdır: `satirlar` ve `sifirla` toplamı
   (panel sayımı bitirirken `satirlar`'ı, onaylarken toplamı denetler; aşarsa "Sıfırla" seçilemez, bölüm sayımı önerilir).
-  Böylece en büyük belge de tek sayfaya sığar. 10.000 satırlık sayım listede yaklaşık 700 KB, sonucu 250 KB; 10.000
-  ürünlük özet yaklaşık 150 KB tutar. Belge listesi ve bildirimler şube başına dakikada 30 istek; olaylar ayrı sayılır,
-  kasa kimliği başına dakikada 60; bağlantı sorusu bu sınırlara girmez. Aşan 429 ve `Retry-After` alır.
+  Satır sınırı tek başına sayfayı tutmaz (uzun barkod ve stok koduyla 12.000 satır 1 MB'ı aşabilir): panel sayımı
+  bitirirken, mal kabulü ve çıkışı tamamlarken ve onaylarken belgenin kasaya giden biçimini de ölçer; 1 MB'dan zarf payı
+  (32 KB) düşülünce sığmıyorsa eylem geri alınır ("kasaya tek parça gidemeyecek kadar büyük"). Böylece kasaya giden her
+  belge tek sayfaya sığar. 10.000 satırlık sayım listede yaklaşık 700 KB, sonucu 250 KB; 10.000 ürünlük özet yaklaşık
+  150 KB tutar. Belge listesi ve bildirimler şube başına dakikada 30 istek; olaylar ayrı sayılır, kasa kimliği başına
+  dakikada 60; bağlantı sorusu bu sınırlara girmez. Aşan 429 ve `Retry-After` alır.
 - **Bilinmeyen alan:** kasa yanıttaki bilmediği alanı ve satır dizisinin sonuna eklenmiş konumu yok sayar; panel gövdedeki
   bilinmeyen alanı reddeder (400 `invalid`, `field`). Bu yüzden kasa → panel gövdesine yeni alan yalnız seviye artınca
   girer ve kasa onu yalnız panelin bildirdiği seviye izin verince gönderir (Sürüm uyumu).
@@ -3475,7 +3478,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 | `durum` `yeniden_hesap`, `egitim_degisti` | Sayım `kasada`'ya döner: sürüm artar, kasanın farkı silinir, yetkili yeniden onaylar |
 | `durum` `urun_yok`, `onceki_belge`, `seviye`, `bicim` | Belgenin durumu ve sürümü değişmez; belgede "Kasa bekliyor" ve nedeni yazar (son gelen durum geçer). Belge listede kalır |
 | `uygulandi` | Her zaman yazılır (kasanın defteri değişmiştir): belge `uygulandi` (eğitimde "Eğitimde uygulandı"); bu arada geri çekilmişse de yazılır ve işlem geçmişine "geri çekme geç kaldı" düşer. Yalnız başka kasa kimliği ve başka şube reddedilir |
-| `ozet` | Anı saklanandan yeni değilse yok sayılır (`tekrar: true`); `egitim: true` özet gerçek özetin yerine geçmez; `deneme_bitti` ve her `egitim: false` özet deneme özetini siler (kuyrukta `deneme_bitti`'nin yerine gerçek özet geçmiş olabilir) |
+| `ozet` | Anı panelin saatinden 10 dakikadan çok ileriyse 400 `invalid` (`field: an`): kasanın saati bozuktur, kabul edilse sonraki özetler eski sayılıp özet donardı. Anı saklanandan yeni değilse yok sayılır (`tekrar: true`); `egitim: true` özet gerçek özetin yerine geçmez; `deneme_bitti` ve her `egitim: false` özet deneme özetini siler (kuyrukta `deneme_bitti`'nin yerine gerçek özet geçmiş olabilir) |
 | `olaylar` | Belge `sayiliyor` ya da `taslak` iken yazılır; `kasada` ya da `incelemede` iken "geç gelen" diye yazılır, sayım `kasada`'ya döner; onaydan sonra 409 `belge_kapali` |
 
 | Neden | Anlamı |
