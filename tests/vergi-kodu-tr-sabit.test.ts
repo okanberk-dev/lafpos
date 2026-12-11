@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEL_KAYNAK } from '@shared/eski-adlar';
 import type { BootstrapDTO, OrderDTO, ProductDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -14,7 +15,8 @@ import { type Harness, PINS, startApp } from './harness';
  * yönetim paneline giden gün yükü (`z.vat[]` dahil) ve AsilPOS Uzaktan'a giden gün raporu. Beklenen dosya
  * (tests/fixtures/vergi-kodu-tr.golden.json) vergi kodundan ÖNCEKİ kodla (stok-defteri d9c3f20) üretildi; yalnız
  * bilerek yeniden üretilir: ASILPOS_GOLDEN=1 npx vitest run --project node tests/vergi-kodu-tr-sabit.test.ts.
- * Kimlikler (ulid) görüldükleri sırayla `#n`, anlar ve tarihler yer tutucu olur
+ * Kimlikler (ulid) görüldükleri sırayla `#n`, anlar ve tarihler yer tutucu olur; telin kaynak değeri (`TEL_KAYNAK`, eski ad)
+ * adıyla yazılır, dosya eski adı taşımaz (tests/asilpos-adi.test.ts)
  */
 
 const DOSYA = new URL('./fixtures/vergi-kodu-tr.golden.json', import.meta.url);
@@ -41,6 +43,7 @@ function sabitle(v: unknown): unknown {
       .replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, 'SAAT')
       .replace(/\b1[6-9]\d{11}\b/g, 'AN');
   const gez = (x: unknown): unknown => {
+    if (x === TEL_KAYNAK) return 'TEL_KAYNAK';
     if (typeof x === 'string') return metin(x);
     if (typeof x === 'number' && Number.isInteger(x) && x > 1_600_000_000_000 && x < 2_200_000_000_000) return 'AN';
     if (Array.isArray(x)) return x.map(gez);
@@ -51,6 +54,7 @@ function sabitle(v: unknown): unknown {
 }
 
 type Props = Record<string, unknown>;
+const PRINT = '../src/lib/print';
 type Print = Record<'BillReceipt' | 'StoreCopyReceipt' | 'ZReceipt', FC<Props>>;
 
 describe('profili varsayılan kasada KDV dökümü, fiş, Z ve gün yükü değişmez (vergi kodu yok)', () => {
@@ -63,7 +67,7 @@ describe('profili varsayılan kasada KDV dökümü, fiş, Z ve gün yükü deği
       return r.json;
     };
     const tur = (kind: string) => h.boot.paymentMethods.find((m) => m.kind === kind)!;
-    const kategori = h.boot.categories.find((c) => !c.hidden) ?? h.boot.categories[0]!;
+    const kategori = h.boot.categories[0]!;
 
     // Ürünler: %0 ve %20 (seed'in satılan ürünleri %10); yazım yanıtları da sabitlenir
     const su = await yap<ProductDTO>('%0 ürün', 'patron', 'POST', '/admin/products', { categoryId: kategori.id, name: 'Sabit su', price: 2500, kdvRate: 0 });
@@ -129,10 +133,11 @@ describe('profili varsayılan kasada KDV dökümü, fiş, Z ve gün yükü deği
     const gun = db.select().from(schema.businessDays).all().at(-1)!;
     const gunYuku = await yap('panele gün yükü', 'patron', 'GET', `/sync/lafmaliyet/gun/${gun.id}`);
     const { buildDayReport } = await import('../server/sync/cloud-reports');
-    const uzaktan = buildDayReport(gun.date);
+    // Uzaktan'ın gün raporu; saate bağlı alanlar (kapanış dakikası, saatlik dökümler, hazırlık süreleri) dışarıda: KDV'yle ilgisiz, koşunun saatiyle değişir
+    const { closes: _c, hours: _h, clock: _k, x: _x, ...uzaktan } = buildDayReport(gun.date)!;
     const z = kapanis.summary!;
 
-    const p = (await import(/* @vite-ignore */ '../src/lib/print')) as Print;
+    const p = (await import(/* @vite-ignore */ PRINT)) as Print;
     const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
     const kapanisAni = Date.parse('2026-10-27T00:12:00+03:00');
     const html = (comp: FC<Props>, props: Props) => renderToStaticMarkup(createElement(comp, props));

@@ -9677,7 +9677,7 @@
    "status": 200,
    "json": {
     "version": 1,
-    "source": "lafpos",
+    "source": "TEL_KAYNAK",
     "revision": 1,
     "sube": "marina",
     "date": "TARIH",
@@ -10153,7 +10153,7 @@
  },
  "gunYuku": {
   "version": 1,
-  "source": "lafpos",
+  "source": "TEL_KAYNAK",
   "revision": 1,
   "sube": "marina",
   "date": "TARIH",
@@ -10444,13 +10444,6 @@
     7237
    ]
   ],
-  "closes": [
-   [
-    271,
-    109775,
-    3
-   ]
-  ],
   "prod": [
    [
     "#3|M",
@@ -10481,19 +10474,6 @@
     11750,
     0,
     2
-   ]
-  ],
-  "hours": [
-   [
-    4,
-    109775,
-    3
-   ]
-  ],
-  "clock": [
-   [
-    9,
-    109775
    ]
   ],
   "staff": [
@@ -10537,229 +10517,7 @@
     0
    ]
   ],
-  "xpay": [],
-  "x": {
-   "prep": {
-    "done": [],
-    "hand": []
-   },
-   "checks": [
-    {
-     "id": "#195",
-     "no": 5,
-     "status": "iptal",
-     "type": "tezgah",
-     "place": null,
-     "openedAt": "AN",
-     "closedAt": "AN",
-     "waiter": "Kasa",
-     "itemCount": 0,
-     "qty": 0,
-     "total": 0,
-     "methods": []
-    },
-    {
-     "id": "#188",
-     "no": 3,
-     "status": "kapali",
-     "type": "masa",
-     "place": "S2",
-     "openedAt": "AN",
-     "closedAt": "AN",
-     "waiter": "Kasa",
-     "itemCount": 3,
-     "qty": 3,
-     "total": 20500,
-     "methods": [
-      "Nakit"
-     ]
-    },
-    {
-     "id": "#182",
-     "no": 2,
-     "status": "kapali",
-     "type": "masa",
-     "place": "S1",
-     "openedAt": "AN",
-     "closedAt": "AN",
-     "waiter": "Garson",
-     "itemCount": 4,
-     "qty": 5,
-     "total": 40000,
-     "methods": [
-      "Kredi kartı"
-     ]
-    },
-    {
-     "id": "#173",
-     "no": 1,
-     "status": "kapali",
-     "type": "tezgah",
-     "place": null,
-     "openedAt": "AN",
-     "closedAt": "AN",
-     "waiter": "Kasa",
-     "itemCount": 3,
-     "qty": 6,
-     "total": 49275,
-     "methods": [
-      "Nakit",
-      "Kredi kartı"
-     ]
-    }
-   ],
-   "lists": {
-    "iptal": [
-     {
-      "id": "#196",
-      "at": "AN",
-      "orderId": "#195",
-      "orderNo": 5,
-      "place": "Tezgâh",
-      "name": "Sabit kek",
-      "size": "TEK",
-      "qty": 1,
-      "value": 9000,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Müdür",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     },
-     {
-      "id": "#197",
-      "at": "AN",
-      "orderId": "#195",
-      "orderNo": 5,
-      "place": "Tezgâh",
-      "name": "Sabit su",
-      "size": "TEK",
-      "qty": 1,
-      "value": 2500,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Müdür",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     },
-     {
-      "id": "#186",
-      "at": "AN",
-      "orderId": "#182",
-      "orderNo": 2,
-      "place": "S1",
-      "name": "Sabit su",
-      "size": "TEK",
-      "qty": 1,
-      "value": 2500,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Müdür",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     },
-     {
-      "id": "#179",
-      "at": "AN",
-      "orderId": "#173",
-      "orderNo": 1,
-      "place": "Tezgâh",
-      "name": "Sabit kek",
-      "size": "TEK",
-      "qty": 1,
-      "value": 9000,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Kasa",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     }
-    ],
-    "ikram": [
-     {
-      "id": "#187",
-      "at": "AN",
-      "orderId": "#182",
-      "orderNo": 2,
-      "place": "S1",
-      "name": "Latte",
-      "size": "M",
-      "qty": 1,
-      "value": 19500,
-      "reason": null,
-      "compKind": "ikram",
-      "person": null,
-      "by": "Müdür",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     }
-    ],
-    "indirim": [
-     {
-      "id": "#173-adisyon",
-      "at": "AN",
-      "orderId": "#173",
-      "orderNo": 1,
-      "place": "Tezgâh",
-      "name": "Adisyon indirimi",
-      "size": "TEK",
-      "qty": 1,
-      "value": 5475,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Müdür",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     },
-     {
-      "id": "#176",
-      "at": "AN",
-      "orderId": "#173",
-      "orderNo": 1,
-      "place": "Tezgâh",
-      "name": "Sabit kek",
-      "size": "TEK",
-      "qty": 1,
-      "value": 750,
-      "reason": null,
-      "compKind": null,
-      "person": null,
-      "by": "Kasa",
-      "approvedBy": null,
-      "afterSend": false,
-      "afterBill": false
-     }
-    ],
-    "happy": []
-   },
-   "odenmez": [],
-   "refunds": [
-    {
-     "id": "#178",
-     "at": "AN",
-     "orderNo": 1,
-     "method": "Kredi kartı",
-     "amount": 7425,
-     "reason": null,
-     "by": "Kasa"
-    }
-   ],
-   "plat": {
-    "rows": [],
-    "pending": 0
-   }
-  }
+  "xpay": []
  },
  "fisler": {
   "adisyonA": "<div class=\"rc\"><div class=\"rc-head\"><div class=\"rc-name\">L&#x27;Affogato</div><div class=\"rc-sub rc-pre\">L&#x27;Affogato · Since 1897, Bologna</div><div class=\"rc-title\">ADİSYON</div></div><div class=\"rc-call\">No 1</div><div class=\"rc-block\"><div class=\"rc-row rc-strong\"><span class=\"rc-l\">Tezgâh</span><span class=\"rc-r\">No 1</span></div><div class=\"rc-row\"><span class=\"rc-l\">Tarih</span><span class=\"rc-r\">TARIH SAAT</span></div><div class=\"rc-row\"><span class=\"rc-l\">Garson Kasa</span><span class=\"rc-r\">1 kişi</span></div></div><div class=\"rc-hr\" aria-hidden=\"true\"></div><div class=\"rc-items\"><div class=\"rc-item\"><span class=\"rc-qty\">2x</span><span class=\"rc-item-name\">Latte Orta</span><span class=\"rc-r\">390,00</span></div><div class=\"rc-item\"><span class=\"rc-qty\">3x</span><span class=\"rc-item-name\">Sabit su</span><span class=\"rc-r\">75,00</span></div><div class=\"rc-item\"><span class=\"rc-qty\">1x</span><span class=\"rc-item-name\">Sabit kek</span><span class=\"rc-r\">90,00</span><span class=\"rc-item-sub rc-item-sub-l\">İndirim (Dünkü)</span><span class=\"rc-r\">-7,50</span></div></div><div class=\"rc-hr\" aria-hidden=\"true\"></div><div class=\"rc-row\"><span class=\"rc-l\">Ara toplam</span><span class=\"rc-r\">555,00</span></div><div class=\"rc-row\"><span class=\"rc-l\">İndirim (Öğrenci)</span><span class=\"rc-r\">-62,25</span></div><div class=\"rc-total\"><span>TOPLAM</span><span class=\"rc-r\">492,75 TL</span></div><div class=\"rc-block\"><div class=\"rc-row\"><span class=\"rc-l\">Nakit</span><span class=\"rc-r\">100,00</span></div><div class=\"rc-row\"><span class=\"rc-l\">Kredi kartı</span><span class=\"rc-r\">392,75</span></div></div><div class=\"rc-hr\" aria-hidden=\"true\"></div><div class=\"rc-block\"><div class=\"rc-row rc-small\"><span class=\"rc-l\">KDV oranı / matrah</span><span class=\"rc-r\">KDV</span></div><div class=\"rc-row rc-small\"><span class=\"rc-l\">%0 / 67,50</span><span class=\"rc-r\">0,00</span></div><div class=\"rc-row rc-small\"><span class=\"rc-l\">%10 / 319,09</span><span class=\"rc-r\">31,91</span></div><div class=\"rc-row rc-small\"><span class=\"rc-l\">%20 / 61,88</span><span class=\"rc-r\">12,37</span></div></div><div class=\"rc-foot\"><div class=\"rc-strong\">BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR</div><div class=\"rc-pre rc-foot-note\">Bizi tercih ettiğiniz için teşekkürler\nlaffogato.net</div></div></div>",
