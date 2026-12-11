@@ -28,6 +28,7 @@ const AuditAdmin = lazy(() => import('./AuditAdmin'));
 const HataKaydiAdmin = lazy(() => import('./HataKaydiAdmin'));
 const DisplayAdmin = lazy(() => import('./DisplayAdmin'));
 const MalGirisiAdmin = lazy(() => import('./MalGirisiAdmin'));
+const StokAdmin = lazy(() => import('./StokAdmin'));
 
 const PAGES: Record<string, ReactNode> = {
   genel: <OverviewAdmin />,
@@ -36,6 +37,7 @@ const PAGES: Record<string, ReactNode> = {
   'masa-plani': <FloorAdmin />,
   'musteri-ekrani': <DisplayAdmin />,
   'mal-girisi': <MalGirisiAdmin />,
+  stok: <StokAdmin />,
   personel: <UsersAdmin />,
   roller: <RolesAdmin />,
   odeme: <PaymentsAdmin />,

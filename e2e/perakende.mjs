@@ -24,7 +24,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
-const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara'] };
+const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok'] };
 
 /** Telefon ve bilgisayar, açık ve koyu tema */
 const GORUNUMLER = ['telefon', 'bilgisayar', 'koyu-telefon', 'koyu'];
@@ -92,6 +92,25 @@ const urunArama = state('/yonetim/menu', 'urun-arama', async (page) => {
   if (await page.getByText('Duvet Cover Set King').filter({ visible: true }).count()) throw new Error('barkod araması öbür ürünleri süzmedi');
 });
 
+/**
+ * Yönetim › Stok (KP-16a): okuyucu barkodu arama alanına yazıp Enter basar; tam eşleşen ürünün hareket geçmişi açılır.
+ * Yastık kapanan satışta 2 adet düştü: bakiye eksi, geçmişte bir satış satırı
+ */
+const stokOkut = state('/yonetim/stok', 'okutma', async (page) => {
+  const ara = page.getByRole('searchbox', { name: 'Stokta ara' });
+  await ara.fill('6001234500012', { timeout: 5000 });
+  await ara.press('Enter');
+  const d = page.getByRole('dialog', { name: 'Hareket geçmişi' });
+  await d.waitFor({ timeout: 5000 });
+  await d.getByText('Cotton Pillow', { exact: true }).waitFor({ timeout: 5000 });
+  if ((await d.getByText('−2', { exact: true }).count()) !== 1) throw new Error('satış hareketi (−2) görünmedi');
+});
+/** Stokta eşleşmeyen arama: boş durum ve "Aramayı temizle" */
+const stokBos = state('/yonetim/stok', 'arama-bos', async (page) => {
+  await page.getByRole('searchbox', { name: 'Stokta ara' }).fill('zzz-yok', { timeout: 5000 });
+  await page.getByRole('button', { name: 'Aramayı temizle' }).waitFor({ timeout: 5000 });
+});
+
 /** Raporlar'ın sekmeleri (ilk görünüm Ciro; sekmeye dokunulur) */
 const RAPOR_SEKMELERI = { urunler: 'Ürünler', saatlik: 'Saatlik', adisyon: 'Adisyonlar', kayip: 'İptal ve indirim', personel: 'Personel', aktarim: 'Asil paneline aktarım' };
 const raporSekmesi = (k, ad) =>
@@ -123,6 +142,9 @@ const ROUTES = {
     sinif(urunArama, 'temiz'),
     sinif(urun, 'temiz'),
     sinif(yeniUrun, 'temiz'),
+    sinif('/yonetim/stok', 'temiz'),
+    sinif(stokOkut, 'temiz'),
+    sinif(stokBos, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
     sinif('/yonetim/roller', 'temiz'),
