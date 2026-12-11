@@ -147,15 +147,14 @@ export default function CustomersPage() {
     }
     // Telefondan alınan yemek kartı (Yönetim › Ödeme türleri › Tahsilat yolu): ödeme penceresindeki gibi önce
     // "Ödemeyi aldığınıza emin misiniz?"; vazgeçilirse tahsilat isteği gitmez (shared/odeme-onay.ts)
-    const method = boot.paymentMethods.find((m) => m.id === collect.methodId);
-    // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıysa istek gitmez (sunucu da reddeder)
-    const ref = islemKoduDurumu(method, refText);
+    // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıysa istek gitmez (sunucu da reddeder); Türkiye'de sorulmaz
+    const ref = islemKoduDurumu(collectMethod, refText);
     if (ref.eksik || ref.bicim) {
       setRefError(ref.eksik ? tt('islemKodu.gerekli') : tt(ref.bicim === 'mobil' ? 'islemKodu.bicim.mobil' : 'islemKodu.bicim.diger'));
       refInput.current?.focus();
       return;
     }
-    const ask = collectConfirmFor({ method, amount });
+    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount });
     if (ask && !(await confirmDialog(ask))) return;
     // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir; kod soran türde kod da
     const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null, ...(ref.sor ? [ref.kod] : [])]);

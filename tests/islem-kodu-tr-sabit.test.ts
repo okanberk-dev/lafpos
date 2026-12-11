@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEL_KAYNAK } from '@shared/eski-adlar';
 import { paraKesri } from '@shared/money';
 import { amountForItems, itemPayLines } from '@shared/order-calc';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
@@ -48,6 +49,8 @@ function sabitle(v: unknown): unknown {
       .replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, 'SAAT')
       .replace(/\b1[6-9]\d{11}\b/g, 'AN');
   const gez = (x: unknown): unknown => {
+    // Telin kaynak değeri (eski ad) adıyla: dosya eski adı taşımaz (tests/asilpos-adi.test.ts)
+    if (x === TEL_KAYNAK) return 'TEL_KAYNAK';
     if (typeof x === 'string') return metin(x);
     if (typeof x === 'number' && Number.isInteger(x) && x > 1_600_000_000_000 && x < 2_200_000_000_000) return 'AN';
     if (Array.isArray(x)) return x.map(gez);
