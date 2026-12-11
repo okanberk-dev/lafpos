@@ -109,15 +109,15 @@ export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | nul
  * mağazada kapanır); ek varsayılan profilde hep KAPALIDIR (mağazaya özel olan kafede yoktur). Kapı tablosuna girmez:
  * `PROFIL_KAPI_ANAHTARLARI`'nı tarayan yardımcılar ("profil kafe ekranlarını kapatıyor mu",
  * server/sync/sitesiz-kurulum.ts) ekleri saymaz. Kapalı ekin ucu ya da alanı 403 `profil_kapali` alır
- * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`)
+ * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`).
+ * Ekin adı ve kapalı metni tabloda değil, yalnız çeviri sözlüğünde (`hata.profil_kapali.ek.<ek>`; `profilEkKapaliMetni`)
  */
 export const PROFIL_EKLERI = {
   magazaUrun: {
-    ad: 'Mağaza ürün bilgileri',
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
-} as const satisfies Record<string, { ad: string; isTurleri: readonly IsTuru[]; kapsam: string }>;
+} as const satisfies Record<string, { isTurleri: readonly IsTuru[]; kapsam: string }>;
 
 export type ProfilEkAnahtari = keyof typeof PROFIL_EKLERI;
 export const PROFIL_EK_ANAHTARLARI = Object.keys(PROFIL_EKLERI) as ProfilEkAnahtari[];

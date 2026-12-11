@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { cevir, type DilAnahtari, en, etkinDiliKur, tr } from '@shared/dil';
-import { profilEkKapaliMetni } from '@shared/profil-ekranlari';
+import { cevir, cevirisiVar, type DilAnahtari, en, etkinDiliKur, tr } from '@shared/dil';
+import { PROFIL_EK_ANAHTARLARI, PROFIL_EKLERI, profilEkKapaliMetni } from '@shared/profil-ekranlari';
 import type { ProductDTO } from '@shared/types';
 import { SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiAdi } from '@shared/urun-alanlari';
 import { ApiError, errorMessage } from '../src/lib/api';
@@ -61,6 +61,11 @@ describe('sözlük', () => {
   it('kapalı ekin metni sözlükten, iki dilde', () => {
     expect(profilEkKapaliMetni('magazaUrun')).toBe(tr['hata.profil_kapali.ek.magazaUrun']);
     expect(profilEkKapaliMetni('magazaUrun', 'en')).toBe('Store product details are only used in a store branch');
+    // Tek kaynak sözlük: ek tablosunda adın ikinci (okunmayan) kopyası yok; her ekin iki dilde metni var
+    for (const ek of PROFIL_EK_ANAHTARLARI) {
+      expect(PROFIL_EKLERI[ek]).not.toHaveProperty('ad');
+      expect([cevirisiVar('tr', `hata.profil_kapali.ek.${ek}`), cevirisiVar('en', `hata.profil_kapali.ek.${ek}`)]).toEqual([true, true]);
+    }
   });
 
   it('ekran kaynağında bölümün Türkçe metni kalmadı: sözlükten geliyor', () => {
@@ -92,7 +97,7 @@ describe('ekran (İngilizce)', () => {
     expect(hata).toEqual({ listError: 'Can’t be lower than the price (if they are equal, no discount is shown)', attrError: 'Each attribute needs both a name and a value' });
     const ciz = (value: Taslak) => renderToStaticMarkup(createElement(MagazaBilgileri, { barcode: '6001234500012', onBarcode: () => {}, value, onChange: () => {}, listError: hata.listError, attrError: hata.attrError }));
     const html = ciz(dolu);
-    for (const s of ['>Store details<', '>Barcode<', '>SKU<', 'the store’s product code', '>Group code<', 'links colour and size variants', '>Sales unit<', '>Not set<', '>Piece<', '>Pair<', '>Set<', '>Pack<', '>Metre<', '>Kilogram<', '>List price (₺)<', '>Attributes<', 'placeholder="e.g. Colour"', 'placeholder="e.g. Beige"', 'aria-label="Attribute 2 name"', 'aria-label="Attribute 2 value"', 'aria-label="Remove attribute 2"', 'Add attribute</button>']) {
+    for (const s of ['>Store details<', '>Barcode<', '>SKU<', 'the store’s product code', '>Group code<', 'links colour and size variants', '>Sales unit<', '>Not set<', '>Piece<', '>Pair<', '>Set<', '>Pack<', '>Metre<', '>Kilogram<', '>List price (₺)<', '>Attributes<', 'placeholder="e.g. Size"', 'placeholder="e.g. King"', 'aria-label="Attribute 2 name"', 'aria-label="Attribute 2 value"', 'aria-label="Remove attribute 2"', 'Add attribute</button>']) {
       expect(html, s).toContain(s);
     }
     const sekiz = ciz({ ...dolu, attributes: Array.from({ length: 8 }, (_, i) => ({ name: `A${i}`, value: 'v' })) });
@@ -129,7 +134,7 @@ describe('ekran (İngilizce)', () => {
     const kaynak = read('src/pages/admin/MenuAdmin.tsx');
     expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'}");
     expect(tr['magazaUrun.ara']).toBe('Ürün, barkod ya da stok kodu ara');
-    expect(en['magazaUrun.ara']).toBe('Search product, barcode or SKU');
+    expect(en['magazaUrun.ara']).toBe('Name, barcode or SKU');
   });
 });
 
@@ -197,6 +202,15 @@ describe('sunucunun hataları (mağaza kasası, Kenya)', () => {
     expect(ileti(gizli, 'en')).toBe('SKU DUV-KING is already used by Duvet Cover (hidden on the till); two products can’t share an SKU');
     // Yer tutucusu dolmayan yanıt (alanları göndermeyen eski sunucu) çevrilmez: Türkçe ileti kalır
     expect(ileti({ status: 409, json: { error: 'Barkod 1 X ürününde kullanılıyor', code: 'barcode_taken' } }, 'en')).toBe('Barkod 1 X ürününde kullanılıyor');
+    // Ürün adı ya da kod süslü parantez taşısa da çevrilir: eksik yer tutucu doldurulmuş metinde değil şablonda aranır
+    await yeni({ name: 'Throw {XL}', barcode: '6001111', sku: 'RUG-{A}' });
+    const suslu = await yeni({ name: 'Başka', barcode: '6001111' });
+    expect(suslu.json).toMatchObject({ code: 'barcode_taken', deger: '6001111', urun: 'Throw {XL}' });
+    expect(ileti(suslu, 'tr')).toBe('Barkod 6001111 Throw {XL} ürününde kullanılıyor; aynı barkod iki üründe olamaz');
+    expect(ileti(suslu, 'en')).toBe('Barcode 6001111 is already used by Throw {XL}; two products can’t share a barcode');
+    const susluKod = await yeni({ name: 'Başka', sku: 'rug-{a}' });
+    expect(susluKod.json).toMatchObject({ code: 'sku_taken', deger: 'RUG-{A}' });
+    expect(ileti(susluKod, 'en')).toBe('SKU RUG-{A} is already used by Throw {XL}; two products can’t share an SKU');
   });
 
   it('liste fiyatı: İngilizcede tutarlar şubenin parasıyla', async () => {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cevir } from '@shared/dil';
 import type { ProductDTO } from '@shared/types';
 import { profilEkKapaliMetni } from '@shared/profil-ekranlari';
 import { SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiAdi } from '@shared/urun-alanlari';
@@ -66,6 +67,13 @@ describe('Yönetim › Ürünler ekranı (Türkçe)', () => {
     expect(t('', [{ name: 'Colour', value: '' }]).attrError).toBe('Her nitelikte ad ve değer birlikte yazılır');
     expect(t('', [{ name: 'Size', value: 'S' }, { name: 'SIZE', value: 'M' }]).attrError).toBe('Aynı nitelik adı iki kez yazılamaz');
     expect(t('2290', [{ name: 'Size', value: 'S' }])).toEqual({ listError: null, attrError: null });
+  });
+
+  it('mağaza listesinin araması: yer tutucu ve erişilebilir ad (altın dosya aramayı çizmez)', () => {
+    const kaynak = readFileSync(join(__dirname, '..', 'src/pages/admin/MenuAdmin.tsx'), 'utf8');
+    expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'}");
+    expect(cevir('tr', 'magazaUrun.ara')).toBe('Ürün, barkod ya da stok kodu ara');
+    expect(cevir('tr', 'magazaUrun.araEtiket')).toBe('Ürün ara');
   });
 });
 

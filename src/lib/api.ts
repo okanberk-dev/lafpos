@@ -1,5 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
-import { cevirisiVar, type Degerler, type DilAnahtari, etkinDil, t } from '@shared/dil';
+import { cevir, cevirisiVar, type Degerler, type DilAnahtari, doldur, etkinDil, t } from '@shared/dil';
 import { tl } from '@shared/money';
 
 export class ApiError extends Error {
@@ -157,8 +157,11 @@ export function hataCevirisi(code: string | null | undefined, durum?: number, ve
     (a): a is DilAnahtari => !!a && cevirisiVar(dil, a),
   );
   if (!anahtar) return null;
-  const metin = t(anahtar, hataDegerleri(veri));
-  return /\{\w+\}/.test(metin) ? null : metin;
+  // Eksik yer tutucu şablonda aranır, doldurulmuş metinde değil: ürün adı ya da kod "{XL}" taşıyabilir
+  const sablon = cevir(dil, anahtar);
+  const degerler = hataDegerleri(veri);
+  if ([...sablon.matchAll(/\{(\w+)\}/g)].some(([, ad]) => !(ad in degerler))) return null;
+  return doldur(sablon, degerler);
 }
 
 /**

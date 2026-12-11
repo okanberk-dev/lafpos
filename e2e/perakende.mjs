@@ -17,7 +17,8 @@
  *   kaydı iletileri veridir (`veri`).
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
  * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
- *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi); telefon, en dar telefon ve bilgisayarda.
+ *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi), yer tutucular kutusuna sığar; telefon, en dar
+ *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -406,19 +407,39 @@ export async function runPerakende(browser) {
     }
     // İngilizce seçili kasa (KP-13 çevirisi): ürün listesinin ikincil satırı ve çekmecenin Mağaza bilgileri bölümü (başlık,
     // alanlar, ipuçları, satış birimleri, nitelik satırları, düğmeler, yer tutucular, erişilebilir adlar) İngilizce, Türkçe
-    // sözcük ve harf yok; telefonda, en dar telefonda (320 px) ve bilgisayarda taşma ve 44 px kuralı da
-    for (const viewport of ['telefon', 'kucuk-telefon', 'bilgisayar']) {
+    // sözcük ve harf yok; telefonda, en dar telefonda (320 px), küçük kasa bilgisayarında ve bilgisayarda taşma ve 44 px
+    // kuralı da. Yer tutucusu kutusuna sığar (overflowReport yer tutucunun kırpılmasını görmez; Türkçesi ayrı iş: KALANLAR)
+    for (const viewport of ['telefon', 'kucuk-telefon', 'kucuk-pc', 'bilgisayar']) {
       const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
       await context.addInitScript(() => localStorage.setItem('asilpos.pref.dil', '"en"'));
       try {
+        /** Kapsamdaki görünür, boş kutulardan yer tutucusu kutunun içine sığmayanlar ("metin: gereken>olan px") */
+        const kirpikYerTutucular = (kapsam) =>
+          page.evaluate((sec) => {
+            const out = [];
+            for (const el of document.querySelectorAll(sec)) {
+              if (!(el instanceof HTMLInputElement) || !el.placeholder || el.value || !el.offsetParent) continue;
+              const cs = getComputedStyle(el);
+              const span = document.createElement('span');
+              span.textContent = el.placeholder;
+              Object.assign(span.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', font: cs.font, letterSpacing: cs.letterSpacing });
+              document.body.append(span);
+              const gereken = span.getBoundingClientRect().width;
+              span.remove();
+              // İçerik kutusu (Chrome'da input'un clientWidth'i dolguyu zaten düşer: kutunun eninden hesaplanır)
+              const olan = el.getBoundingClientRect().width - ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((t, k) => t + parseFloat(cs[k]), 0);
+              if (gereken > olan + 0.5) out.push(`${el.placeholder}: ${Math.ceil(gereken)}>${Math.floor(olan)} px`);
+            }
+            return out;
+          }, kapsam);
         const adimlar = [
-          ['liste', '/yonetim/menu', async () => {
+          ['liste', '/yonetim/menu', 'input[type="search"]', async () => {
             await page.getByRole('searchbox', { name: 'Search products' }).fill('6001234500012', { timeout: 5000 });
             const satir = page.getByText('Local · PIL-WHT-5070 · White · 50x70', { exact: true }).filter({ visible: true }).first();
             await satir.waitFor({ timeout: 5000 });
             return [await satir.textContent()];
           }],
-          ['urun', yollar['@urun'], async () => {
+          ['urun', yollar['@urun'], 'section[aria-labelledby="magaza-bilgileri"] input', async () => {
             const d = page.getByRole('dialog').first();
             await d.getByRole('heading', { name: 'Store details' }).waitFor({ timeout: 5000 });
             await d.getByRole('button', { name: 'Add attribute' }).click({ timeout: 5000 });
@@ -435,15 +456,18 @@ export async function runPerakende(browser) {
             });
           }],
         ];
-        for (const [ad, yol, act] of adimlar) {
+        for (const [ad, yol, kutular, act] of adimlar) {
           problems.length = 0;
           await page.goto(server.base + yol, { waitUntil: 'domcontentloaded' });
           await settle(page);
           try {
+            const once = await kirpikYerTutucular(kutular);
             const metinler = await act();
             await settle(page);
             const turkce = metinler.filter((x) => TURKCE.test(x));
             if (turkce.length) problems.push(`İngilizcede Türkçe kaldı: ${turkce.slice(0, 6).join(' | ')}`);
+            const kirpik = [...new Set([...once, ...(await kirpikYerTutucular(kutular))])];
+            if (kirpik.length) problems.push(`yer tutucu kırpılıyor: ${kirpik.join(' | ')}`);
           } catch (e) {
             problems.push(`durum kurulamadı (İngilizce ${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
           }
