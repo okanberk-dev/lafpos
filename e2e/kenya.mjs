@@ -126,10 +126,12 @@ const ROUTES = {
       const drawer = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
       await drawer.waitFor({ timeout: 5000 });
       // Vergi kodlu şubede oran yerine vergi kodu seçilir (KP-6b): profilin kodları B %16, C %0, A muaf; yeni ürün
-      // varsayılan kodla (B); oran seçimi yok
-      const kod = drawer.getByRole('combobox', { name: 'Tax code', exact: true });
+      // varsayılan kodla (B); oran seçimi yok. Cihazın dili seçilmedi: sözlüğün Türkçesi (profilin `dil`'i cihazın dilini
+      // değiştirmez, src/lib/dil.ts `varsayilanDil`)
+      const kod = drawer.getByRole('combobox', { name: 'Vergi kodu', exact: true });
+      await kod.waitFor({ timeout: 5000 });
       const secenekler = await kod.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
-      if (JSON.stringify(secenekler) !== JSON.stringify(['B=B · 16%', 'C=C · 0%', 'A=A · exempt'])) throw new Error(`vergi kodu seçenekleri profilin kodları değil: ${JSON.stringify(secenekler)}`);
+      if (JSON.stringify(secenekler) !== JSON.stringify(['B=B · %16', 'C=C · %0', 'A=A · muaf'])) throw new Error(`vergi kodu seçenekleri profilin kodları değil: ${JSON.stringify(secenekler)}`);
       if ((await kod.inputValue()) !== 'B') throw new Error(`yeni ürünün vergi kodu B değil: ${await kod.inputValue()}`);
       if (await drawer.getByRole('combobox', { name: 'KDV', exact: true }).count()) throw new Error('vergi kodlu şubede oran seçimi de görünüyor');
     }),
