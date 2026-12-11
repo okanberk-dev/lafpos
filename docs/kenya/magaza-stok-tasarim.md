@@ -374,7 +374,8 @@ kabul edilmez, "Bu ürün adetle sayılmıyor" der; ihtiyaç doğarsa ayrı gör
    (stok kapalıyken ya da 0.48 ile satılmış) defterin dışındadır: gün yeniden açılıp iade, iptal, ödeme düzeltmesi ya da
    yeniden kapanış görse de hareket yazılmaz. Gerekçe: mal defterden önce çıkmıştı; düşmeden geri almak bakiyeyi ters yöne,
    ödeme düzeltmesinde yeniden kapanışı ikinci kez düşürürdü (açılış sayımıyla iki kez sayılmış olurdu). İade edilen malın
-   rafa dönüşü bu dar durumda sayımla düzelir. Ayrıca iptal ve iade nedeni hiçbir zaman eksi (çıkış) hareket yazmaz.
+   rafa dönüşü bu dar durumda sayımla düzelir. Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez
+   (adisyon bütünüyle defterin dışındadır); yeni satış yeni adisyonla yapılır, kalan fark sayımla düzelir. Ayrıca iptal ve iade nedeni hiçbir zaman eksi (çıkış) hareket yazmaz.
 
 ### 3.5 Uçlar, yetkiler, saat
 

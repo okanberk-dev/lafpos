@@ -3273,7 +3273,8 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   adisyonlar). Stok açık profil uygulanınca (gün kapalıyken) kurulur, stok kapatılınca silinir; yükseltilen mağaza kasasında
   ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
-  rafa dönen iade sayımla düzelir).
+  rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
+  yeni adisyonla yapılır, kalan fark sayımla düzelir.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
   mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
   satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye

@@ -24,7 +24,9 @@ import { kasaProfili } from '../lib/profil';
  * - **Defterin başı:** defter bu kasada stoğun açıldığı anda başlar (`stok.defter`; profil stok açık uygulanınca ya da
  *   yükseltilen mağaza kasasında ilk eşitlemede). O an kapalı olan, yani defter açılmadan satılmış adisyon defterin
  *   dışındadır: iadesi, iptali, ödeme düzeltmesi ve yeniden kapanışı hiçbir hareket yazmaz (mal defterden önce çıkmıştır;
- *   iade edilenin rafa dönüşü sayımla düzelir). Stok kapatılınca baş silinir, yeniden açılınca yeni baştan başlar.
+ *   iade edilenin rafa dönüşü sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez:
+ *   yeni satış yeni adisyonla yapılır, kalan fark sayımla düzelir. Stok kapatılınca baş silinir, yeniden açılınca yeni
+ *   baştan başlar.
  * - **Birleşik işlemler** (kalem iadesi, kapanmış siparişi iptal) içlerinde adisyonu açıp kapatır: ara adımlar yazılmaz,
  *   işlemin sonunda tek eşitleme yapılır (`stokToplu`): iade defterde "İade +1" olarak görünür, "İptal +3, Satış −2" değil.
  * - **Hasarlı iade** stoğa dönmez: iade satırı (`iade` +n) ve aynı anda hasar satırı (`iade_hasarli` −n) yazılır; bakiye

@@ -7,7 +7,8 @@ import { type Harness, PINS, startApp } from './harness';
  *
  * - Defter açılmadan (stok kapalıyken ya da stoğu bilmeyen derlemeyle) kapanmış satış defterin dışındadır: stok açıldıktan
  *   sonra gün yeniden açılıp kısmi iade, hasarlı iade, ödeme düzeltmesi (ödeme iptali ve yeni ödeme) ya da kapanmış siparişi
- *   iptal görse de hareket yazılmaz; dokunulmamış kalem düşmez, iade edilen ters yöne gitmez.
+ *   iptal görse de hareket yazılmaz; dokunulmamış kalem düşmez, iade edilen ters yöne gitmez. Bilinen sınır: böyle bir
+ *   adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez; yeni satış yeni adisyonla yapılır.
  * - Yükseltilen kasa (stok profilde açık ama defterin başı yok): baş ilk eşitlemede kurulur; o an açık adisyon içeride,
  *   kapanmış olan dışarıda.
  * - Satılmış ürün sonradan hizmete çevrilse de iade yalnız iade edilen adedi geri getirir (kalemin satış anındaki türü).
@@ -64,6 +65,8 @@ describe('defter açılmadan kapanmış satış', () => {
   let a: OrderDTO;
   let b: OrderDTO;
   let c: OrderDTO;
+  let e: OrderDTO;
+  let f: OrderDTO;
   beforeAll(async () => {
     // Stok özelliği kapalı mağaza: satılır, defter yazılmaz
     await profiliKur(STOKSUZ_KE);
@@ -79,6 +82,8 @@ describe('defter açılmadan kapanmış satış', () => {
     ]);
     b = await satis([[ids.havlu, 4]]);
     c = await satis([[ids.nevresim, 1]]);
+    e = await satis([[ids.havlu, 4]]);
+    f = await satis([[ids.havlu, 4]]);
     expect(hareketler()).toEqual([]);
     expect(await defterBasi()).toBeUndefined();
     gun = await gunuKapat();
@@ -114,6 +119,27 @@ describe('defter açılmadan kapanmış satış', () => {
     await h.ok('mudur', 'POST', `/orders/${c.id}/cancel-closed`, { reason: 'Müşteri vazgeçti' });
     expect(siparisin(c.id)).toEqual([]);
     expect(bakiye(ids.nevresim)).toBe(0);
+  });
+
+  it('defter dışı adisyon yeniden açılıp ona yeni mal eklense de düşmez; aynı mal yeni adisyonda düşer (bilinen sınır)', async () => {
+    // Yeniden açma yolu: eski adisyona Duvet Cover eklenir, adisyon yeniden kapanır; defter hiçbir hareket yazmaz
+    await h.ok('mudur', 'POST', `/orders/${e.id}/reopen`, { reason: 'Müşteri ekledi' });
+    const e2 = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${e.id}/items`, { items: [{ productId: ids.nevresim, qty: 1 }] });
+    const e3 = await h.ok<{ closed: boolean }>('kasa', 'POST', `/orders/${e.id}/payments`, { methodId: tur('nakit').id, amount: e2.total - e2.paid });
+    expect(e3.closed).toBe(true);
+    expect(siparisin(e.id)).toEqual([]);
+    // Ödeme iptali yolu: aynı sonuç
+    await h.ok('mudur', 'POST', `/orders/${f.id}/payments/${f.payments[0]!.id}/refund`, { reason: 'Müşteri ekledi' });
+    const f2 = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${f.id}/items`, { items: [{ productId: ids.nevresim, qty: 1 }] });
+    const f3 = await h.ok<{ closed: boolean }>('kasa', 'POST', `/orders/${f.id}/payments`, { methodId: tur('kart').id, amount: f2.total - f2.paid });
+    expect(f3.closed).toBe(true);
+    expect(siparisin(f.id)).toEqual([]);
+    expect(bakiye(ids.nevresim)).toBe(0);
+    expect(bakiye(ids.havlu)).toBe(0);
+    // Yeni satış yeni adisyonla: defterin içinde, normal düşer
+    const g = await satis([[ids.nevresim, 1]]);
+    expect(siparisin(g.id)).toEqual([['nevresim', 'satis', -1]]);
+    expect(bakiye(ids.nevresim)).toBe(-1);
   });
 
   it('defter açıldıktan sonraki satış düşer ve iadesi geri gelir', async () => {
