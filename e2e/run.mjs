@@ -747,6 +747,9 @@ const ROUTES = {
     '/yonetim/hata-kaydi',
     // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
     '/yonetim/mal-girisi',
+    // Stok (KP-16a) yalnız mağaza kasasında: kafe kasasında menüde yok, adresle açılmaz, ana ekrana döner (LANDS). Mağazada
+    // liste, okuyucuyla arama ve hareket geçmişi e2e/perakende.mjs'te gezilir
+    '/yonetim/stok',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {
@@ -799,7 +802,8 @@ const ROUTES = {
 };
 
 /** Kendiliğinden başka adrese geçen ekranlar: "/satis" boş tezgâh satışını açıp adisyona geçer */
-const LANDS = { '/satis': '/adisyon/' };
+// Kafe kasasında kapalı ekran (Stok, KP-16a) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
+const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar' };
 
 const slug = (route) => route.replace(/^\/|^@/, '').replace(/[/?=&]+/g, '-') || 'kok';
 

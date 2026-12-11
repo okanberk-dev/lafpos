@@ -31,6 +31,7 @@ import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
+import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
 import {
   defaultsOf,
   happyHourPercent,
@@ -1519,6 +1520,8 @@ export function closeOrderRow(t: Tx, fx: Effects, o: OrderRow, userId: string) {
       .where(eq(schema.customers.id, o.customerId))
       .run();
   }
+  // Mağaza kasasında satış burada kesinleşir: stok aynı işlemde düşer (KP-16a; kafede hiçbir şey)
+  stokSiparis(t, fx, o.id, 'satis', userId);
 }
 
 export function addPayment(
@@ -1778,6 +1781,8 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
   // Ödeme iptali hesabı değiştirir: elle paylar düşer, kalan yeniden eşit bölünür
   if (o.splitAmounts) t.update(schema.orders).set(dropManualShares(o)).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  // Kapanmış satış açıldı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
+  if (wasClosed) stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1807,6 +1812,7 @@ export function reopenOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   uncreditCustomer(t, o);
   t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null, updatedAt: Date.now() }).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1849,6 +1855,8 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
     .where(eq(schema.orders.id, orderId))
     .run();
   const updated = recalc(t, orderId);
+  // Açık adisyon stoktan düşmemişti; birleşik işlemin (iade, kapanmış iptal) son adımıysa eşitleme orada
+  stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   const value = live.reduce((a, i) => a + lineGross(i), 0);
   fx.audit(t, {
     userId: actor.user.id,
@@ -1872,6 +1880,11 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
  * Yazarkasada kesilmiş fiş AsilPOS'tan iptal edilmez: ekran bunu söyler, fiş cihazdan iptal edilir
  */
 export function cancelClosedOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
+  // Mağaza kasasında stok tek eşitlemeyle geri gelir (ara adımların açma ve iptali ayrı hareket yazmaz)
+  return stokToplu(t, fx, 'iptal', actor.user.id, () => cancelClosedOrderIc(t, actor, fx, orderId, reason));
+}
+
+function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
   const o = loadOrder(t, orderId);
   if (o.status !== 'kapali') throw conflict('Yalnız kapanmış sipariş bu yolla iptal edilir');
   assertPosOrder(o);
@@ -1921,7 +1934,21 @@ export interface RefundItemsResult {
  * - Sipariş yalnız hiç kalem kalmadıysa iptal olur; kalan toplam sıfırsa (geriye ikram kaldı) kapanır.
  * - Özet denetim kaydı onaylayanla birlikte ve tam iadede de yazılır.
  */
-export function refundItems(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { items: { itemId: string; qty: number }[]; reason: string; expectTotal?: number | null }): RefundItemsResult {
+export function refundItems(
+  t: Tx,
+  actor: Actor,
+  fx: Effects,
+  orderId: string,
+  input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null },
+): RefundItemsResult {
+  // Hasarlı iade (stoğa dönmez) yalnız stok defteri olan mağaza kasasında (KP-16a). Stok kapalıyken (kafe) alan yok
+  // sayılır: yanıt ve etki alanın hiç gelmediği bugünkü iadeyle aynı (tests/stok-kafe-sabit.test.ts)
+  const hasarli: HasarliSatir[] = stokAcik(t) ? input.items.filter((i) => i.damaged).map((i) => ({ itemId: i.itemId, qty: i.qty })) : [];
+  // Stok tek eşitlemeyle "iade" olarak geri gelir (ara adımlardaki açma ve yeniden kapanış ayrı hareket yazmaz)
+  return stokToplu(t, fx, 'iade', actor.user.id, () => refundItemsIc(t, actor, fx, orderId, input), () => hasarli);
+}
+
+function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { items: { itemId: string; qty: number }[]; reason: string; expectTotal?: number | null }): RefundItemsResult {
   // Kalan aynı ödeme türleriyle yeniden yazılır ve nakit kasadan geri verilir: ödeme alamayan (garson) yetkili onayıyla
   // da yapamaz (Siparişler › kapananlarda düğme de yalnız `odeme.al`'a görünür)
   needDirect(actor, 'odeme.al');
@@ -2349,6 +2376,8 @@ export function refundExternalPayments(
       uncreditCustomer(t, o);
       t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null }).where(eq(schema.orders.id, o.id)).run();
       updated = loadOrder(t, o.id);
+      // Yazarkasada fiş iptali kapanmış satışı açtı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
+      stokSiparis(t, fx, o.id, 'iptal', userId);
     }
     orderEvents(fx, updated, userId ?? 'sistem', 'payment.refunded');
     fx.emit({ topic: 'cash', kind: 'payment.refunded', orderId: o.id });

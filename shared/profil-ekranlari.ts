@@ -116,28 +116,56 @@ export const PROFIL_EKLERI = {
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
-} as const satisfies Record<string, { ad: string; isTurleri: readonly IsTuru[]; kapsam: string }>;
+  // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
+  magazaStok: {
+    ad: 'Stok',
+    isTurleri: ['perakende'],
+    ozellik: 'stok',
+    kapsam: 'stok defteri (satışta düşme; iptal, ödeme iptali, yeniden açma ve iadede geri alma; hasarlı iade), Yönetim › Stok ve uçları',
+  },
+} as const satisfies Record<string, ProfilEki>;
+
+/** Mağazaya özel ek: açık olduğu iş türleri; `ozellik` verilmişse şubenin profilinde o özellik de açık olmalı */
+export interface ProfilEki {
+  ad: string;
+  isTurleri: readonly IsTuru[];
+  /** Profilin `ozellikler` dizisinde bulunması gereken kimlik (plan §3.4 özellik kataloğu) */
+  ozellik?: string;
+  kapsam: string;
+}
 
 export type ProfilEkAnahtari = keyof typeof PROFIL_EKLERI;
 export const PROFIL_EK_ANAHTARLARI = Object.keys(PROFIL_EKLERI) as ProfilEkAnahtari[];
 
-/** Ek açık mı: profil varsayılan değil ve iş türü ekin türlerinden biri. Profil yoksa ya da varsayılansa hiçbir ek açık değil */
+/**
+ * Ek açık mı: profil varsayılan değil, iş türü ekin türlerinden biri ve (ekin özelliği varsa) şubede o özellik açık. Profil
+ * yoksa ya da varsayılansa hiçbir ek açık değil
+ */
 export function ekAcik(ek: ProfilEkAnahtari, p: SubeProfili | null | undefined): boolean {
   if (etkisiz(p)) return false;
-  return (PROFIL_EKLERI[ek].isTurleri as readonly IsTuru[]).includes(p.isTuru);
+  const e: ProfilEki = PROFIL_EKLERI[ek];
+  return e.isTurleri.includes(p.isTuru) && (!e.ozellik || p.ozellikler.includes(e.ozellik));
 }
 
-/** Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır" */
-export const profilEkKapaliMetni = (ek: ProfilEkAnahtari): string => `${PROFIL_EKLERI[ek].ad} yalnız mağaza şubesinde kullanılır`;
+/**
+ * Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"; mağazada özelliği kapalıysa "Stok bu
+ * şubede açık değil"
+ */
+export function profilEkKapaliMetni(ek: ProfilEkAnahtari, p?: SubeProfili | null): string {
+  const e: ProfilEki = PROFIL_EKLERI[ek];
+  if (p && !etkisiz(p) && e.isTurleri.includes(p.isTuru) && e.ozellik && !p.ozellikler.includes(e.ozellik)) return `${e.ad} bu şubede açık değil`;
+  return `${e.ad} yalnız mağaza şubesinde kullanılır`;
+}
 
 // ─── Ekranlar ───────────────────────────────────────────────────────────────
 
 /**
  * Ekran sınıfı: `kapi` (o kapı kapalıysa ekran menüde yok ve adresle açılmaz), `ortak` (her profilde açık, kafe öğesi
- * içermez ya da içindeki kafe öğeleri kendi kapısıyla gizlenir) ya da `kp15` (her profilde açık; satış ekranı, mağazanın
- * satış ekranı gelene dek (KP-15) kafe sözlüğüyle: "adisyon", "masa").
+ * içermez ya da içindeki kafe öğeleri kendi kapısıyla gizlenir), `kp15` (her profilde açık; satış ekranı, mağazanın
+ * satış ekranı gelene dek (KP-15) kafe sözlüğüyle: "adisyon", "masa") ya da `ek` (yalnız o ek açıkken; kafede hiç: KP-16a
+ * Yönetim › Stok).
  */
-export type EkranSinifi = { kapi: ProfilKapiAnahtari } | { ortak: true } | { kp15: true };
+export type EkranSinifi = { kapi: ProfilKapiAnahtari } | { ortak: true } | { kp15: true } | { ek: ProfilEkAnahtari };
 
 /**
  * Kasanın HER ekranı (src/App.tsx rotaları, yönetim bölümleri, e2e/run.mjs ROUTES'taki adresler) burada bir sınıfla
@@ -169,6 +197,7 @@ export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
   '/yonetim/menu': { ortak: true },
   '/yonetim/secenekler': { kapi: 'secenek' },
   '/yonetim/mal-girisi': { kapi: 'malGirisi' },
+  '/yonetim/stok': { ek: 'magazaStok' },
   '/yonetim/masa-plani': { kapi: 'masa' },
   '/yonetim/musteri-ekrani': { ortak: true },
   '/yonetim/odeme': { ortak: true },
@@ -200,8 +229,12 @@ export function ekranKapisi(path: string): ProfilKapiAnahtari | null {
   return s && 'kapi' in s ? s.kapi : null;
 }
 
-/** Ekran bu profilde açık mı */
-export const ekranAcik = (path: string, p: SubeProfili | null | undefined): boolean => kapiAcik(ekranKapisi(path), p);
+/** Ekran bu profilde açık mı: ek ekranı yalnız ek açıkken (kafede hiç), öbürleri kapısı açıkken */
+export function ekranAcik(path: string, p: SubeProfili | null | undefined): boolean {
+  const s = ekranSinifi(path);
+  if (s && 'ek' in s) return ekAcik(s.ek, p);
+  return kapiAcik(s && 'kapi' in s ? s.kapi : null, p);
+}
 
 // ─── Sunucu uçları ──────────────────────────────────────────────────────────
 

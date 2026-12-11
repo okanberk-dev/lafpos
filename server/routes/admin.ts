@@ -5,6 +5,7 @@ import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '
 import { cloudBackupState, listCloudBackups, restartForRestore, stageRestore, underBekci, uploadBackup } from '../sync/yedek';
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
+import { stokHareketiVar } from '../services/stok';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { MUSTERI_GORSEL_MAX, MUSTERI_GORSEL_METIN } from '@shared/musteri-gorselleri';
@@ -627,7 +628,8 @@ adminRoutes.delete('/products/:id', (c) => {
   const fx = new Effects();
   const hidden = tx((t) => {
     const sold = t.select({ n: sql<number>`count(*)` }).from(schema.orderItems).where(eq(schema.orderItems.productId, p.id)).get();
-    const keep = (sold?.n ?? 0) > 0 || remote;
+    // Stok hareketi olan ürün de (mağaza kasası, KP-16a; kafede tablo boş) silinmez, gizlenir: defter ürüne bağlı
+    const keep = (sold?.n ?? 0) > 0 || remote || stokHareketiVar(t, p.id);
     if (keep) t.update(schema.products).set({ hidden: true, active: false, updatedAt: Date.now() }).where(eq(schema.products.id, p.id)).run();
     else t.delete(schema.products).where(eq(schema.products.id, p.id)).run();
     fx.audit(t, {

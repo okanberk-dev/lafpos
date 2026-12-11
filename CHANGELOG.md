@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.49.0 (11 Aralık 2026)
+
+- Mağaza şubesinin kasası satılan ürünün stoğunu tutar: satış kapanınca stok düşer, iptal ve iadede geri gelir (hasarlı
+  iade stoğa dönmez). Kalan adetler, barkodla arama ve ürünün hareket geçmişi Yönetim › Stok'ta görülür. Kafe kasalarında
+  hiçbir şey değişmedi.
+
 ## 0.48.0 (10 Aralık 2026)
 
 - Mağaza şubesinin kasasında ürüne stok kodu, renk ve ebat gibi nitelikler, satış birimi ve liste fiyatı yazılabilir;

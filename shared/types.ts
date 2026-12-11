@@ -993,3 +993,57 @@ export interface BulkCloseResultDTO {
   /** Bu arada başka bir yerde kapanmış olanlar (ödendi, iptal edildi) */
   alreadyClosed: number;
 }
+
+// ─── Mağaza stok defteri (KP-16a; Yönetim › Stok) ───────────────────────────
+
+/** Stok hareketinin türü (server/db/schema.ts `STOK_HAREKET_TURLERI`) */
+export type StokHareketTuruDTO = 'satis' | 'iptal' | 'iade' | 'iade_hasarli' | 'mal_kabul' | 'cikis' | 'sayim' | 'acilis';
+
+/** Ürünün stok bakiyesi (GET /api/stock) */
+export interface StokBakiyeDTO {
+  productId: string;
+  name: string;
+  barcode: string | null;
+  sku: string | null;
+  /** Satışta (Tükendi ya da gizli değil) */
+  onSale: boolean;
+  /** Hareketlerin toplamı; eksi olabilir (satış engellenmez) */
+  qty: number;
+  /** Hiç hareketi yoksa false (bakiye 0 gösterilir) */
+  tracked: boolean;
+  /** Son hareketin anı */
+  updatedAt: number | null;
+}
+
+export interface StokListesiDTO {
+  satirlar: StokBakiyeDTO[];
+  toplam: number;
+  /** Aranan metin bir ürünün barkodu ya da stok koduysa o ürün (okuyucuyla arama) */
+  tam: StokBakiyeDTO | null;
+  sayfa: number;
+  sayfaBoyu: number;
+}
+
+/** Stok hareketi (GET /api/stock/:id/moves) */
+export interface StokHareketDTO {
+  id: number;
+  /** İşaretli adet: satış eksi, iptal ve iade artı */
+  qty: number;
+  type: StokHareketTuruDTO;
+  /** Yazıldığı an */
+  at: number;
+  /** Panelden gelen belgenin etkin anı (KP-16b); satışta boş */
+  effectiveAt: number | null;
+  /** Satış türlerinde siparişin numarası */
+  orderNo: number | null;
+  /** Siparişe bağlı değilse kaynak (panel belge numarası) */
+  ref: string | null;
+  userName: string | null;
+}
+
+export interface StokHareketleriDTO {
+  urun: StokBakiyeDTO;
+  hareketler: StokHareketDTO[];
+  /** Sonraki sayfa için `once` (yoksa son sayfa) */
+  devami: number | null;
+}

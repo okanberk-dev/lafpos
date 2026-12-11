@@ -1,12 +1,14 @@
 import { eq, sql } from 'drizzle-orm';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
+import { ekAcik } from '@shared/profil-ekranlari';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
-import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
+import { kasaProfili, kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
 import { ayarOnbelleginiBirak, trainingDayNow } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
+import { stokProfilDegisti } from '../services/stok';
 import { retryCurrencyMismatch } from './lafmaliyet';
 import { kurulumUyumu } from './sitesiz-kurulum';
 
@@ -89,8 +91,11 @@ export function resetProfilSeviyesiDosyasi() {
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;
 
 function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
+  const stokVardi = ekAcik('magazaStok', kasaProfili(t));
   // Varsayılana dönüş kaydı boşaltır: profil hiç gelmemiş kasanınkiyle aynı
   yaz(t, { uygulanan: varsayilanProfilMi(yeni) ? null : yeni, bekleyen: null, at: now, uyarilan: null });
+  // Mağaza kasasının stok defteri stok açılınca başlar, kapanınca başı silinir (KP-16a; kafede hiçbir şey)
+  stokProfilDegisti(t, stokVardi, ekAcik('magazaStok', kasaProfili(t)), now);
   fx.audit(t, {
     action: 'profil.uygulandi',
     severity: 'uyari',

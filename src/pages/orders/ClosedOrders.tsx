@@ -9,7 +9,7 @@ import type { OrderDTO } from '@shared/types';
 import { fmtTime } from '@shared/time';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
-import { Input, SearchInput } from '@/components/ui/Field';
+import { Input, SearchInput, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Terim } from '@/components/ui/Terim';
 import { Badge, EmptyState, ErrorState, FLOAT_CARD, Notice, Skeleton } from '@/components/ui/misc';
@@ -18,6 +18,8 @@ import { errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/lib/auth';
+import { useT } from '@/lib/dil';
+import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { BillReceipt, printNow } from '@/lib/print';
@@ -442,6 +444,10 @@ const iadeYolu = (m: { name: string; zField: string; amount: number }) => `${m.n
  */
 function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean; order: OrderDTO; fiscal: boolean; onClose: () => void; onDone: () => void }) {
   const tipsOn = useBoot().settings.tipsEnabled;
+  const t = useT();
+  // Mağaza kasasının stok defteri (KP-16a): hasarlı iade stoğa dönmez. Anahtar yalnız orada; kafede gövde değişmez
+  const stokAcik = useEk('magazaStok');
+  const [hasarli, setHasarli] = useState(false);
   const [adet, setAdet] = useState<Record<string, number>>({});
   const [neden, setNeden] = useState('');
   const [busy, setBusy] = useState(false);
@@ -485,7 +491,7 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
       // expectTotal: yanıt kaybolur da yeniden basılırsa sunucu ikinci kez iade etmez (toplam değişmiştir)
       const done = await withApproval((pin) =>
         post<{ refunded: number; methods: { name: string; zField: string; amount: number }[] }>(`/orders/${order.id}/refund-items`, {
-          items: secili.map((i) => ({ itemId: i.id, qty: adet[i.id] })),
+          items: secili.map((i) => ({ itemId: i.id, qty: adet[i.id], ...(stokAcik && hasarli ? { damaged: true } : {}) })),
           reason: neden.trim(),
           expectTotal: order.total,
           approverPin: pin,
@@ -495,6 +501,7 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
         toast.ok(`${tl(done.refunded)} iade edildi${done.methods.length ? `: ${done.methods.map(iadeYolu).join(', ')}` : ''}`);
         setAdet({});
         setNeden('');
+        setHasarli(false);
         onDone();
       }
     } catch (e) {
@@ -546,6 +553,7 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
           </div>
         )}
         <Input value={neden} onChange={(e) => setNeden(e.target.value)} maxLength={200} placeholder="İade nedeni (ör. müşteri vazgeçti)" aria-label="İade nedeni" />
+        {stokAcik && <Toggle block checked={hasarli} onChange={setHasarli} label={t('stok.hasarliIade')} hint={t('stok.hasarliIadeIpucu')} />}
       </div>
     </Modal>
   );
