@@ -507,6 +507,40 @@ export function addItems(
 }
 
 /**
+ * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca ya da satırın adedi artırılınca var olan kalemin adedi
+ * artar, yeni satır yazılmaz (fişte ve dökümde ürün tek satır). Kalem bugünkü fiyatıyla eklenebilecek gibiyse: iptal,
+ * ikram, indirim, not, seçenek, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
+ * 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
+ * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı)
+ */
+export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: string, itemId: string, by: number): OrderRow {
+  needDirect(actor, 'siparis.al');
+  assertCanSell();
+  const o = loadOrder(t, orderId);
+  assertOpen(o);
+  assertPosOrder(o);
+  assertNotPlatform(o);
+  assertNoPendingDevice(t, orderId);
+  requireCurrentDay(t);
+  const n = Math.trunc(by);
+  if (n < 1 || n > 98) throw bad('Adet 1 ile 99 arasında olmalı');
+  const it = loadItem(t, orderId, itemId);
+  const ayri = () => conflict('Bu satıra eklenemez; ürün yeni satır olarak eklenir', 'line_not_mergeable');
+  if (it.voided || it.complimentary || it.held || it.paidQty > 0 || it.discount > 0 || it.discountReason || it.note || (it.options ?? []).length || !it.productId || it.qty + n > 99) throw ayri();
+  const sp = loadSaleProduct(t, it.productId);
+  const p = sp.product;
+  if (p.extRemovedAt != null) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+  if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
+  const base = sizePrice(p, normalizeSize(p, it.size));
+  // Fiyat ya da vergi sonradan değiştiyse eski satır eski değerleriyle kalır (kural 2): yeni adet yeni satıra
+  if (it.basePrice !== base || it.unitPrice !== base || it.happyHour || it.kdvRate !== p.kdvRate || (it.taxCode ?? null) !== (etkinVergiKodu(p.kdvRate, p.taxCode) ?? null)) throw ayri();
+  t.update(schema.orderItems).set({ qty: it.qty + n }).where(eq(schema.orderItems.id, it.id)).run();
+  const updated = recalc(t, orderId);
+  orderEvents(fx, updated, actor.user.id, 'order.items_added');
+  return updated;
+}
+
+/**
  * Ödeme bekleyen kalemler bara ve mutfağa gider (tezgâh satışında "Öde" ile eklenenler, `holdsUntilPaid`): gönderim anı
  * şimdi (bar süresi ve hazırlama raporu buradan sayar), hepsi tek yeni fişte; istasyonlar sesli uyarı alır. Adisyon
  * kapanınca (closeOrderRow), masa adisyonuna taşınınca ya da "Bara gönder" ile çağrılır. Döndürür: bara giden kalem sayısı
