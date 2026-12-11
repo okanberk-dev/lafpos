@@ -87,15 +87,30 @@ export function kdvOranHatasi(oranlar: readonly number[]): string {
 /**
  * Ürünün ya da kalemin vergi kodu (saf). Profilde vergi bölümü yoksa `undefined` (Türkiye: kod yok). Verilen kod profilde
  * varsa ve oranı `oran` ise o kod; yoksa (kodsuz eski kayıt, panelden kodsuz gelen kalem, oranı değişmiş ürün) orandan
- * çözülür: o orandaki muaf OLMAYAN ilk kod (Kenya %0 → C, sıfır oranlı), o oranda yalnız muaf kod varsa o, hiçbiri yoksa
- * profilin varsayılan kodu
+ * çözülür: o orandaki muaf OLMAYAN ilk kod (Kenya %0 → C, sıfır oranlı), o oranda yalnız muaf kod varsa o. Oran profilde
+ * hiç yoksa (profilden önce açılmış %10'luk ürün) kod da yok (`undefined`): kod oranı belirler, oranı tutmayan bir kod
+ * (varsayılan B %16) %10'luk satıra yazılmaz; satır Türkiye'deki gibi yalnız oran başınadır ("%10")
  */
 export function vergiKodu(profil: VergiProfili, oran: number, kod?: string | null): string | undefined {
   const v = profil?.vergi;
   if (!v) return undefined;
   if (kod && v.kodlar.some((k) => k.kod === kod && k.oran === oran)) return kod;
   const oranda = v.kodlar.filter((k) => k.oran === oran);
-  return (oranda.find((k) => !k.muaf) ?? oranda[0])?.kod ?? v.varsayilan;
+  return (oranda.find((k) => !k.muaf) ?? oranda[0])?.kod;
+}
+
+/**
+ * Şube profili değişince ürünün saklı kodu (saf; server/sync/panel-profil.ts): yeni profilde vergi yoksa, ürün kodsuzsa
+ * ya da kodu yeni profilde o oranda geçerliyse `undefined` (değişmez). Değilse yeni kod: eski profilde muaf olan kod
+ * yeni profilde aynı orandaki muaf koda (yoksa orandan) geçer, öteki orandan çözülür (`vergiKodu`); oran yeni profilde
+ * yoksa `null` (kod silinir). Muaf ürün sessizce sıfır oranlıya dönmesin diye
+ */
+export function profilDegisinceVergiKodu(eski: VergiProfili, yeni: VergiProfili, oran: number, kod: string | null): string | null | undefined {
+  const v = yeni?.vergi;
+  if (!v || !kod || vergiKodu(yeni, oran, kod) === kod) return undefined;
+  const muafti = vergiKoduTanimi(eski, kod)?.muaf;
+  const muafKod = muafti ? v.kodlar.find((k) => k.muaf && k.oran === oran)?.kod : undefined;
+  return muafKod ?? vergiKodu(yeni, oran) ?? null;
 }
 
 /** Profildeki kodun tanımı (saf): profilde vergi yoksa ya da kod tanınmıyorsa `undefined` */
@@ -130,6 +145,11 @@ export function vergiYazimi(
 export interface VergiSatiri {
   rate: number;
   code?: string;
+  /**
+   * Muaf kod (yalnız gün dökümünde, `vergiDokumuTopla`: Z'yle birlikte saklanır). Etiket bununla "Muaf" kalır; şube
+   * profilinden kod sonradan düşse de eski Z'nin satırı kaymaz. Türkiye'de ve muaf olmayan satırda alan yok
+   */
+  exempt?: true;
 }
 
 /**
@@ -146,17 +166,19 @@ export function vergiSirasi(a: VergiSatiri, b: VergiSatiri): number {
 /**
  * Dökümleri toplar (gün sonu, raporlar): satırlar oran ve kod başına birleşir. Kodsuz satır (KP-6b'den önce kapanmış
  * adisyon) vergi kodlu şubede orandan çözülen kodla birleşir; profilde vergi yoksa satırlar bugünkü gibi yalnız oran
- * başına ve `code` alanı hiç yoktur
+ * başına ve `code` alanı hiç yoktur. Muaf kodun satırı `exempt: true` taşır (o anki profilden; Z'yle saklanır, etiketi
+ * profil değişse de "Muaf" kalır). Gün yükü ve Uzaktan raporu alanları tek tek seçer: `exempt` onlara gitmez
  */
 export function vergiDokumuTopla<T extends VergiSatiri & { gross: number; base: number; kdv: number }>(
   satirlar: Iterable<T>,
   profil: VergiProfili = etkin,
-): { rate: number; code?: string; gross: number; base: number; kdv: number }[] {
-  const m = new Map<string, { rate: number; code?: string; gross: number; base: number; kdv: number }>();
+): { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[] {
+  const m = new Map<string, { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }>();
   for (const r of satirlar) {
     const code = r.code ?? vergiKodu(profil, r.rate);
     const key = vergiAnahtari({ rate: r.rate, code });
-    const row = m.get(key) ?? { rate: r.rate, ...(code ? { code } : {}), gross: 0, base: 0, kdv: 0 };
+    const muaf = r.exempt || (code && vergiKoduTanimi(profil, code)?.muaf);
+    const row = m.get(key) ?? { rate: r.rate, ...(code ? { code } : {}), ...(muaf ? { exempt: true as const } : {}), gross: 0, base: 0, kdv: 0 };
     row.gross += r.gross;
     row.base += r.base;
     row.kdv += r.kdv;
@@ -191,6 +213,15 @@ export function etkinVarsayilanVergiOrani(): number {
 /** Uygulanan profilde ürünün ya da kalemin vergi kodu (Türkiye'de `undefined`) */
 export function etkinVergiKodu(oran: number, kod?: string | null): string | undefined {
   return vergiKodu(etkin, oran, kod);
+}
+
+/**
+ * Kaydın vergi kodu alanı (açılış verisi, gün sonunun yerel ürün listesi, ikiz planı): kod yoksa (Türkiye; oranı profilde
+ * olmayan ürün) boş nesne, alan hiç yazılmaz (null olarak da; KP-13'ün `urunMagazaAlanlari` kalıbı)
+ */
+export function etkinVergiKoduAlani(oran: number, kod: string | null | undefined): { taxCode?: string } {
+  const k = vergiKodu(etkin, oran, kod);
+  return k ? { taxCode: k } : {};
 }
 
 /** Uygulanan profilin vergi kodları; profilde vergi bölümü yoksa `null` (Türkiye) */

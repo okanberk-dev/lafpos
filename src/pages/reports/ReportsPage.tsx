@@ -436,7 +436,7 @@ interface Summary {
   availableFrom?: string;
   asOf: number;
   waterfall: { list: number; complimentary: number; discounts: number; service: number; revenue: number; kdv: number; netExKdv: number };
-  kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
   reconciliation: { paidClosed: number; difference: number; paidOpen: number };
   perGuest: number | null;
 }

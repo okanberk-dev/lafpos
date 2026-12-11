@@ -8,7 +8,7 @@ import { paraAyarla } from '@shared/money';
 import { calcOrder, type CalcLine } from '@shared/order-calc';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili } from '@shared/profil';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
-import { vergiAyarla, vergiDokumuTopla, vergiKodu, vergiYazimi } from '@shared/vergi';
+import { profilDegisinceVergiKodu, vergiAyarla, vergiDokumuTopla, vergiKodu, vergiYazimi } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { type Harness, PINS, startApp } from './harness';
 import { kalem } from './sahte-panel-menu';
@@ -30,11 +30,12 @@ const keProfili = (): SubeProfili => {
 const satir = (id: string, unitPrice: number, kdvRate: number, taxCode?: string | null, qty = 1): CalcLine => ({ id, qty, unitPrice, kdvRate, taxCode, discount: 0, complimentary: false, voided: false });
 
 describe('çözüm kuralı (saf)', () => {
-  it('kodsuz ürün: o orandaki muaf olmayan ilk kod; yalnız muaf kod varsa o; hiç yoksa varsayılan. Profilde vergi yoksa kod yok', () => {
+  it('kodsuz ürün: o orandaki muaf olmayan ilk kod; yalnız muaf kod varsa o; oran profilde yoksa kod yok (varsayılan B %16 %10\'a yazılmaz). Profilde vergi yoksa kod yok', () => {
     const ke = keProfili();
     expect(vergiKodu(ke, 16)).toBe('B');
     expect(vergiKodu(ke, 0)).toBe('C');
-    expect(vergiKodu(ke, 10)).toBe('B');
+    // İnceleme bulgusu: profilde olmayan oran (%10, %20) varsayılan kodu (B) almıyordu; "B %10" satırı kodla çelişirdi
+    expect([vergiKodu(ke, 10), vergiKodu(ke, 20), vergiKodu(ke, 10, 'B')]).toEqual([undefined, undefined, undefined]);
     expect(vergiKodu({ vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'A', oran: 0, muaf: true }] } }, 0)).toBe('A');
     // Verilen kod o oranda geçerliyse korunur; oranı tutmuyorsa ya da profilde yoksa orandan çözülür
     expect(vergiKodu(ke, 0, 'A')).toBe('A');
@@ -80,7 +81,7 @@ describe('çözüm kuralı (saf)', () => {
       { rate: 16, gross: 1160, base: 1000, kdv: 160 },
     ];
     expect(vergiDokumuTopla(satirlar, keProfili())).toEqual([
-      { rate: 0, code: 'A', gross: 100, base: 100, kdv: 0 },
+      { rate: 0, code: 'A', exempt: true, gross: 100, base: 100, kdv: 0 },
       { rate: 0, code: 'C', gross: 500, base: 500, kdv: 0 },
       { rate: 16, code: 'B', gross: 1160, base: 1000, kdv: 160 },
     ]);
@@ -95,6 +96,38 @@ describe('çözüm kuralı (saf)', () => {
       expect([vergiEtiketi({ rate: 10 }), vergiEtiketi({ rate: 16, code: 'B' }), vergiEtiketi({ rate: 0, code: 'C' }), vergiEtiketi({ rate: 0, code: 'A' })]).toEqual(['%10', 'VAT B 16%', 'VAT C 0%', 'Exempt']);
     } finally {
       etkinDiliKur('tr');
+      vergiAyarla(null);
+    }
+  });
+
+  it('profil değişince saklı kod: geçerliyse değişmez; profilden düşen muaf kod yeni profilin aynı orandaki muaf koduna, öteki orandan; oran yoksa silinir', () => {
+    const ke = keProfili();
+    const yeni = { vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'E', oran: 8 }, { kod: 'C', oran: 0 }, { kod: 'D', oran: 0, muaf: true as const }] } };
+    expect(profilDegisinceVergiKodu(ke, yeni, 0, 'A')).toBe('D');
+    expect(profilDegisinceVergiKodu(ke, yeni, 0, 'C')).toBeUndefined();
+    expect(profilDegisinceVergiKodu(ke, yeni, 16, 'B')).toBeUndefined();
+    expect(profilDegisinceVergiKodu(ke, yeni, 0, null)).toBeUndefined();
+    // Muaf kodu olmayan yeni profilde muaf ürün orandan (sıfır oranlı) çözülür; oranı yeni profilde olmayan kodlu ürünün kodu silinir
+    const muafsiz = { vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }] } };
+    expect(profilDegisinceVergiKodu(ke, muafsiz, 0, 'A')).toBe('C');
+    expect(profilDegisinceVergiKodu({ vergi: { varsayilan: 'E', kodlar: [{ kod: 'E', oran: 8 }] } }, muafsiz, 8, 'E')).toBeNull();
+    // Profilde vergi yoksa (Türkiye) saklı koda dokunulmaz
+    expect(profilDegisinceVergiKodu(ke, null, 0, 'A')).toBeUndefined();
+  });
+
+  it('gün dökümünde muaf satır işaretli (`exempt`); etiket işaretten: profilden kod düşse de eski Z "Muaf" kalır. Türkiye\'de alan yok', () => {
+    const ke = keProfili();
+    const dokum = vergiDokumuTopla([{ rate: 0, code: 'A', gross: 100, base: 100, kdv: 0 }, { rate: 0, code: 'C', gross: 50, base: 50, kdv: 0 }], ke);
+    expect(dokum).toEqual([
+      { rate: 0, code: 'A', exempt: true, gross: 100, base: 100, kdv: 0 },
+      { rate: 0, code: 'C', gross: 50, base: 50, kdv: 0 },
+    ]);
+    expect(vergiDokumuTopla([{ rate: 0, gross: 50, base: 50, kdv: 0 }], null).some((r) => 'exempt' in r)).toBe(false);
+    // A'sı olmayan profil uygulanmışken: işaretli satır "Muaf", işaretsiz A satırı kodun etiketi
+    vergiAyarla({ vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'D', oran: 0, muaf: true }] } });
+    try {
+      expect([vergiEtiketi(dokum[0]!), vergiEtiketi({ rate: 0, code: 'A' }), vergiEtiketi({ rate: 10 })]).toEqual(['Muaf', 'KDV A %0', '%10']);
+    } finally {
       vergiAyarla(null);
     }
   });
@@ -163,6 +196,23 @@ describe('Türkiye kasası: vergi kodu yazılmaz, gelen kod yok sayılır', () =
     expect([p.taxCode, p.kdvRate]).toEqual([null, 10]);
     const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
     expect(boot.products.some((x) => 'taxCode' in x)).toBe(false);
+  });
+
+  it('biçimsiz taxCode da yok sayılır (bilinmeyen alan gibi; 422 değil): uzun metin, sayı, nesne', async () => {
+    const r = await urunEkle('TR biçimsiz kod', 10000, { kdvRate: 10, taxCode: { x: 1 } });
+    expect(r.status).toBe(200);
+    for (const taxCode of ['ABCDEF', 5, ['A']]) {
+      const p = await h.call<{ ok: boolean }>('patron', 'PATCH', `/admin/products/${r.json.id}`, { taxCode });
+      expect([p.status, p.json]).toEqual([200, { ok: true }]);
+    }
+    expect((await urunSatiri(r.json.id)).taxCode).toBeNull();
+  });
+
+  it('gün sonunun yerel ürün listesinde ve ikiz planında kod alanı yok', async () => {
+    const { yerelUrunler } = await import('../server/sync/yerel-urunler');
+    const liste = yerelUrunler();
+    expect(liste.length).toBeGreaterThan(0);
+    expect(liste.some((u) => 'taxCode' in u)).toBe(false);
   });
 });
 
@@ -266,6 +316,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const { db, schema } = await import('../server/db/client');
     const { isNull } = await import('drizzle-orm');
     const gun = db.select().from(schema.businessDays).where(isNull(schema.businessDays.closedAt)).get()!;
+    id.gun = gun.id;
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: null });
     const z = await h.ok<{ day: { date: string; zNo: number; closedAt: number | null }; summary: ZSummary }>('patron', 'GET', `/cash/days/${gun.id}`);
     expect(z.summary.kdv.map((r) => [r.rate, r.code, r.gross])).toEqual([
@@ -355,9 +406,96 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const sukuma = boot.products.find((p) => p.name === 'Sukuma')!;
     expect([sukuma.kdvRate, sukuma.taxCode]).toEqual([0, 'C']);
     const muaf = await urunEkle('Muaf Tohum', 20000, { kdvRate: 0, taxCode: 'A' });
+    id.tohum = muaf.json.id;
     expect((await uygula(komut('urun.duzenle', { id: muaf.json.id, kdv: 0, fiyat: 21000 }))).durum).toBe('uygulandi');
     expect(await urunSatiri(muaf.json.id)).toMatchObject({ kdvRate: 0, taxCode: 'A', price: 21000 });
     expect((await uygula(komut('urun.duzenle', { id: id.b, kdv: 0 }))).durum).toBe('uygulandi');
     expect(await urunSatiri(id.b!)).toMatchObject({ kdvRate: 0, taxCode: 'C' });
+  });
+
+  it('biçimsiz taxCode vergi kodlu şubede 400 `vergi_kodu` (Türkiye\'de yok sayılır)', async () => {
+    for (const taxCode of ['ABCDEF', 5, { x: 1 }]) {
+      const r = await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${id.tohum}`, { taxCode });
+      expect([r.status, r.json.code]).toEqual([400, 'vergi_kodu']);
+    }
+    expect(await urunSatiri(id.tohum!)).toMatchObject({ kdvRate: 0, taxCode: 'A' });
+  });
+
+  it('oranı profilde olmayan ürün (%10, profilden önce açılmış): kodsuz satılır, döküm satırı yalnız oran ("%10"), gün yükünde kod yok', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { isNull } = await import('drizzle-orm');
+    const onluk = 'ONLUK00000000000000000000A';
+    db.insert(schema.products).values({ id: onluk, categoryId, name: 'Onluk Çay', price: 11000, kdvRate: 10, active: true }).run();
+    id.onluk = onluk;
+    let boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(boot.products.find((p) => p.id === onluk)).not.toHaveProperty('taxCode');
+    const nakit = boot.paymentMethods.find((m) => m.kind === 'nakit')!;
+    // Bugünün Z'si alındı: gün yeniden açılır (aynı Z'ye eklenir)
+    await h.ok('patron', 'POST', `/cash/days/${id.gun}/reopen`, { reason: 'Vergi kodu denemesi' });
+    let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
+    o = await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items`, { items: [{ productId: onluk, qty: 1 }, { productId: id.tohum, qty: 1 }] });
+    expect(o.items.find((i) => i.productId === onluk)).not.toHaveProperty('taxCode');
+    expect(o.totals.kdv).toEqual([
+      { rate: 0, code: 'A', gross: 21000, base: 21000, kdv: 0 },
+      { rate: 10, gross: 11000, base: 10000, kdv: 1000 },
+    ]);
+    expect(o.totals.kdv.map(vergiEtiketi)).toEqual(['Muaf', '%10']);
+    await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: nakit.id, amount: o.total });
+    expect(db.select().from(schema.businessDays).where(isNull(schema.businessDays.closedAt)).get()?.id).toBe(id.gun);
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: null });
+    // Z: muaf satır işaretli; %10 satırı kodsuz (B %10 değil), yalnız oran
+    const z = await h.ok<{ summary: ZSummary }>('patron', 'GET', `/cash/days/${id.gun}`);
+    expect(z.summary.kdv.find((r) => r.code === 'A')).toEqual({ rate: 0, code: 'A', exempt: true, gross: 30000 + 21000, base: 30000 + 21000, kdv: 0 });
+    expect(z.summary.kdv.filter((r) => r.rate === 10)).toEqual([{ rate: 10, gross: 11000, base: 10000, kdv: 1000 }]);
+    expect(z.summary.kdv.filter((r) => r.code === 'B').map((r) => r.rate)).toEqual([16]);
+    const yuk = await h.ok<{ z: { vat: object[] } }>('patron', 'GET', `/sync/lafmaliyet/gun/${id.gun}`);
+    expect(yuk.z.vat.filter((v) => (v as { rate: number }).rate === 10)).toEqual([{ rate: 10, base: 100, vat: 10 }]);
+    // `exempt` gün yüküne gitmez
+    expect(yuk.z.vat.some((v) => 'exempt' in v)).toBe(false);
+    boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(boot.products.find((p) => p.id === onluk)).not.toHaveProperty('taxCode');
+  });
+
+  it('gün sonunun yerel ürün listesi kodu taşır (muaf A ile sıfır oranlı C ayrılır); ikiz planı kodu farklı kopyayı uygulamaz', async () => {
+    const { yerelUrunler } = await import('../server/sync/yerel-urunler');
+    const l = yerelUrunler();
+    const bul = (ad: string) => l.find((u) => u.name === ad)!;
+    expect([bul('Muaf Tohum').kdv, bul('Muaf Tohum').taxCode, bul('Sukuma').kdv, bul('Sukuma').taxCode]).toEqual([0, 'A', 0, 'C']);
+    expect(bul('Onluk Çay')).not.toHaveProperty('taxCode');
+    // Panel aynı adlı ürünü kodsuz gönderir: kasada %0 sıfır oranlı (C) açılır; ikiz planı muaf yerel kopyayı gizlemez
+    const pm = await import('../server/sync/panel-menu');
+    const client = await import('../server/db/client');
+    const { ikizPlaniniCikar } = await import('../server/sync/menu-ikiz');
+    const uygulaListe = (rev: number, tohum: object) => {
+      const r = pm.panelMenuOku({ version: 1, sube: 'marina', kaynak: 'panel', isaret: `${rev}.0`, complete: true, categories: [{ key: 'pc-14', name: 'Textiles' }], items: [kalem('706', 'Muaf Tohum', 21000, tohum as never)] }, 'marina');
+      if (!r.ok) throw new Error(r.hata);
+      client.tx((t) => pm.applyPanelMenu(t, r.liste, { now: Date.now(), oncekiEksik: [], barStationId: null }));
+    };
+    uygulaListe(3, { kdv: 0 });
+    let satir = ikizPlaniniCikar().plan.satirlar.find((x) => x.yerelId === id.tohum);
+    expect(satir?.durum).toBe('fiyat-farki');
+    expect(satir?.not).toBe('Vergi kodu farklı: kasada A, panelli kopyada C (fişteki ve Z\'deki vergi satırı değişirdi). Önce iki kopyanın vergi kodu eşitlenmeli; o zamana dek dokunulmaz');
+    // Panel kodu gönderince (KP-22) iki kopya aynı: ikiz uygulanır
+    uygulaListe(4, { kdv: 0, rev: 2, taxCode: 'A' });
+    satir = ikizPlaniniCikar().plan.satirlar.find((x) => x.yerelId === id.tohum);
+    expect(satir?.durum).toBe('uygulanir');
+  });
+
+  it('profil değişince (A kalkar, muaf D gelir): muaf ürün D olur ve denetim kaydına yazılır; eski Z\'nin A satırı "Muaf" kalır', async () => {
+    const { profilHaber } = await import('../server/sync/panel-profil');
+    const yeni = { ...KE, vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'E', oran: 8 }, { kod: 'C', oran: 0 }, { kod: 'D', oran: 0, muaf: true }] } };
+    expect(profilHaber(yeni)).toBe('uygulandi');
+    expect([(await urunSatiri(id.tohum!)).taxCode, (await urunSatiri(id.c!)).taxCode]).toEqual(['D', 'B']);
+    const { db, schema } = await import('../server/db/client');
+    const kayit = db.select().from(schema.auditLog).all().filter((a) => a.entityId === id.tohum && a.action === 'menu.price');
+    expect(kayit.at(-1)?.message).toBe('Şube profilinin vergi kodları değişti: Muaf Tohum vergi kodu A → D (KDV %0)');
+    const boot = await h.ok<BootstrapDTO>('patron', 'GET', '/bootstrap');
+    expect(boot.products.find((p) => p.id === id.tohum)?.taxCode).toBe('D');
+    // Eski Z (A satırı, profil değişmeden önce kapandı): yeniden basılan Z'de etiketi "Muaf"
+    const z = await h.ok<{ day: { date: string; zNo: number; closedAt: number | null }; summary: ZSummary }>('patron', 'GET', `/cash/days/${id.gun}`);
+    const PRINT = '../src/lib/print';
+    const { ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { ZReceipt: FC<Record<string, unknown>> };
+    const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
+    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Muaf', 'KDV C %0', '%10', 'KDV B %16']);
   });
 });

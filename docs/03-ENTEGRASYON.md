@@ -1041,7 +1041,10 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   C %0 sıfır oranlı, A muaf) gider; orada döküm oran ve kod başınadır, aynı orandaki iki kod ayrı satırdır
   (`{ "rate": 0, "code": "A", … }` ve `{ "rate": 0, "code": "C", … }`). Kod kalemde satış anında dondurulur
   (`order_items.tax_code`, oran gibi); kodsuz eski kalem orandan çözülen kodla sayılır (o orandaki muaf olmayan ilk kod,
-  yoksa o oranın muaf kodu, yoksa profilin varsayılanı; shared/vergi.ts `vergiKodu`). **Yokken:** Türkiye kasasında (profil
+  yoksa o oranın muaf kodu; shared/vergi.ts `vergiKodu`). Oranı profilde hiç olmayan kalem (profilden önce açılmış %10'luk
+  ürün) kodsuzdur: satırı Kenya gününde de yalnız oran başınadır, `code` yoktur (`{ "rate": 10, … }`); oranı tutmayan bir
+  kod (varsayılan B %16) ona yazılmaz. Satırda başka alan gitmez (kasanın Z'sindeki muaf işareti `exempt` yalnız kasada
+  kalır). **Yokken:** Türkiye kasasında (profil
   varsayılan ya da profilde vergi bölümü yok) alan hiç yoktur, döküm bugünkü gibi yalnız oran başınadır; panel kodsuz
   satırı oranın satırı olarak okur. Eski panel alanı yok sayar: Kenya gününde aynı oranın iki satırını (C ile A) oran başına
   toplarsa toplam yine `zTotal`'dir, yalnız ayrım kaybolur. Hesap sözleşmesi §6.
@@ -1757,6 +1760,8 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
     "items": [
       { "id": "01JC…", "name": "Papatya Çayı", "category": "Sıcak İçecekler", "posNames": ["PAPATYA ÇAYI"],
         "price": 90, "priceL": null, "kdv": 10, "active": true, "hidden": false, "twin": null },
+      { "id": "01JE…", "name": "Maize Seed", "category": "Seeds", "posNames": ["MAIZE SEED"],
+        "price": 300, "priceL": null, "kdv": 0, "taxCode": "A", "active": true, "hidden": false, "twin": null },
       { "id": "01JD…", "name": "LOTUS MAGNOLYA", "category": "Tatlılar", "posNames": ["LOTUS MAGNOLYA"],
         "price": 290, "priceL": null, "kdv": 10, "active": true, "hidden": true,
         "twin": { "source": "laffogato", "name": "Lotus Magnolia", "siteMenuId": "mnu-0123", "panelId": null, "count": 1, "hidden": false } }
@@ -1765,7 +1770,11 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
   ```
   `id` kasanın ürün kimliğidir (panel ileride ürünü bununla bağlar); `posNames` gün sonu satırındaki lafmaliyet adları
   (iki boylu üründe M ve L, §3.1 kuralıyla); `price`/`priceL` TL, KDV dahil (gövdenin geri kalanı gibi); `active`
-  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter.
+  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter. `taxCode` (KP-6b, kasa 0.50.0,
+  yalnız ekleme): ürünün vergi kodu, yalnız vergi kodlu şubede (Kenya; kodsuz ürünün kodu orandan çözülmüş, oranı
+  profilde olmayan üründe yok). Aynı oranlı muaf (A) ile sıfır oranlı (C) ürün yalnız bununla ayrılır: panel "Panele
+  al"da kalemin kodunu buradan almalı, yoksa kasa kodsuz gelen %0'lık panel kalemini C açar. **Yokken:** Türkiye
+  kasasında alan hiç gitmez (null olarak da), liste bayt bayt aynı; eski panel alanı atar (kalem şeması beyaz listeyle).
 - **Kapsam:** kaynağı boş bütün ürünler (Tükendi ve gizli olanlar dahil, işaretli). Hizmet satırı (`isService`: karaoke,
   etkinlik; panelde ayrı eşlenir), kasanın paket servis için kendi açtığı gizli sistem ürünleri ("Platform ücreti"
   `PLATFORM ÜCRETİ`: gün sonunda hizmet satırı; "Platform ürünü" `PLATFORM ÜRÜNÜ`: eşleşmeyen platform kalemi; satır
@@ -2899,7 +2908,9 @@ aynı kalır.
 - **Kuru çalıştırma** (`POST /api/sync/menu-ikiz/dene`, Uzaktan `menu.ikiz` `dene`): hiçbir şey yazmaz; liste
   `sync_state` › `menu.ikiz`'e ve Uzaktan özetine. Satır durumları: Uygulanır, Fiyat farkı (fiyat, L fiyatı ya da KDV
   oranı farklı: dokunulmaz; önce panelde Fiyatlar › Şube fiyatı kasadaki fiyata, KDV oranı kasadakine eşitlenir. KDV
-  farkında müşterinin ödediği aynı kalırdı ama fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir), Elle
+  farkında müşterinin ödediği aynı kalırdı ama fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir; vergi
+  kodlu şubede (KP-6b) oran aynıyken vergi kodu farklıysa da, ör. kasada muaf A, panelli kopyada sıfır oranlı C: fişteki
+  ve Z'deki vergi satırı değişirdi; Türkiye'de kod yok, karşılaştırılmaz), Elle
   bakılmalı (aynı anahtarda birden çok dış ürün, siteli kopya Tükendi ya da onu kapsayan etkin happy hour kuralları yerel
   kopyanınkinden farklı: indirim değişirdi), Zaten tamam (iki kopya da gizliyse de: bugün satılmayan ürün menüye
   çıkmaz). Uygulanır satırda `uyari` (yalnız ekleme): sipariş fişinin düştüğü hazırlık yeri (`stationFor`: ürünün ya da
@@ -3113,6 +3124,12 @@ değişmedi.**
   girmesin), eldeki korunur, denetime uyarı düşer (`profil.kilitli`, uyarı önemiyle: yöneticinin uyarılarında görünür).
   Eğitim günü sayılmaz. Kilitli alanları aynı kalan profilde `dil`, `vergi` ve `ozellikler` serbestçe değişir.
 - **Uygulanınca** denetime `profil.uygulandi` yazılır ve ayarların değiştiği yayılır; değer değişmiyorsa olay yoktur.
+- **Vergi kodları değişince** (KP-6b, kasa 0.50.0): saklı kodu yeni profilde geçersiz kalan ürünün kodu aynı işlemde yeni
+  profile taşınır: eski profilde muaf olan kod yeni profilin aynı orandaki muaf koduna (KRA'nın A'sı kalkıp muaf D
+  gelirse A → D), öteki kod orandan çözülür, oranı yeni profilde olmayan üründe kod silinir. Her ürün fiyat değişikliği
+  gibi denetime yazılır (`menu.price`, uyarı önemiyle, eski → yeni). Muaf ürün sessizce sıfır oranlıya dönmez. Satılmış
+  kalemin kodu değişmez; kapanmış günün Z'sindeki muaf satır işaretini (`exempt`, yalnız kasada) taşıdığından yeniden
+  basılınca da "Muaf" yazar. Profilde vergi bölümü yoksa (Türkiye) hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
   yazılmaz).

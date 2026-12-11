@@ -193,5 +193,6 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'vergi.kodAlani': 'Tax code',
   'vergi.secenek': '{kod} · {oran}%',
   'vergi.secenekMuaf': '{kod} · exempt',
+  'vergi.kodsuz': '{oran}% · not in profile',
   'hata.vergi_kodu': 'The tax code must be one of this branch’s codes and match its rate',
 };

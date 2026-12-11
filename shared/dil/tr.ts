@@ -207,6 +207,7 @@ export const tr = {
   'vergi.kodAlani': 'Vergi kodu',
   'vergi.secenek': '{kod} · %{oran}',
   'vergi.secenekMuaf': '{kod} · muaf',
+  'vergi.kodsuz': '%{oran} · profilde yok',
   'hata.vergi_kodu': 'Vergi kodu bu şubenin kodlarından olmalı ve oranıyla uyuşmalı',
 } as const satisfies Record<string, string>;
 

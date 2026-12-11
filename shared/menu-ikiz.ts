@@ -67,6 +67,12 @@ export interface IkizUrunu {
    * Alan yoksa karşılaştırılmaz (aşağıdakiler de: hepsi yalnız ekleme)
    */
   kdvRate?: number;
+  /**
+   * Vergi kodu (KP-6b; yalnız vergi kodlu şubede, kodsuz ürünün kodu orandan çözülmüş). Aynı oranlı muaf (A) ile sıfır
+   * oranlı (C) kopya fiyatı ve oranı aynı olsa da uygulanmaz: fişteki ve Z'deki vergi satırı değişirdi. Alan yoksa
+   * (Türkiye) karşılaştırılmaz
+   */
+  taxCode?: string;
   /** Satışta mı (false: Tükendi, kasadan ya da siteden kapatılmış) */
   satista?: boolean;
   /** Siparişin düştüğü hazırlık yerinin adı (ürünün ya da kategorisinin istasyonu; yoksa null) */
@@ -438,14 +444,18 @@ export function ikizPlani(
     const fiyatFarki = d.price !== y.price || (y.priceL != null && d.priceL !== y.priceL);
     // KDV: müşterinin ödediği aynı kalsa da fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir
     const kdvFarki = y.kdvRate != null && d.kdvRate != null && y.kdvRate !== d.kdvRate;
-    if (fiyatFarki || kdvFarki) {
+    // Vergi kodu (KP-6b): oran aynıyken de (Kenya'da muaf A ile sıfır oranlı C) fişteki ve Z'deki vergi satırı değişirdi
+    const kodFarki = !kdvFarki && y.taxCode != null && d.taxCode != null && y.taxCode !== d.taxCode;
+    if (fiyatFarki || kdvFarki || kodFarki) {
       const neden = [
         ...(fiyatFarki ? [`Fiyat farklı: kasada bugün ${yerelFiyat}, ${kaynak} kopyada ${ikizFiyat}`] : []),
         ...(kdvFarki ? [`KDV farklı: kasada %${y.kdvRate}, ${kaynak} kopyada %${d.kdvRate} (fişteki vergi ve yazarkasanın KDV kısmı değişirdi)`] : []),
+        ...(kodFarki ? [`Vergi kodu farklı: kasada ${y.taxCode}, ${kaynak} kopyada ${d.taxCode} (fişteki ve Z'deki vergi satırı değişirdi)`] : []),
       ];
       const yap = [
         ...(fiyatFarki ? [`bu şubenin fiyatı Asil yönetim panelinde (Fiyatlar › Şube fiyatı) ${yerelFiyat} yapılmalı`] : []),
         ...(kdvFarki ? ['iki kopyanın KDV oranı eşitlenmeli'] : []),
+        ...(kodFarki ? ['iki kopyanın vergi kodu eşitlenmeli'] : []),
       ];
       ekle({ ...temel, durum: 'fiyat-farki', lKapanir, not: `${neden.join('. ')}. Önce ${yap.join(' ve ')}; o zamana dek dokunulmaz` }, []);
       continue;
