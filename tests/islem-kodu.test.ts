@@ -477,6 +477,9 @@ describe('Kenya kasası', () => {
     await h.ok('patron', 'PATCH', `/admin/payment-methods/${visa.id}`, { kind: 'havale', zField: 'other' });
     const tekrar = await ode('kasa', o2, { methodId: tur.kart.id, reference: 'V-7788' });
     expect([tekrar.status, tekrar.json.code]).toEqual([409, 'reference_taken']);
+    // Kod soran türün cinsi değişikliği denetim kaydında (tekilliğin alanını değiştirir)
+    const cinsKaydi = (await denetim('method.reference')).filter((a) => a.entityId === visa.id && a.data?.kindTo === 'havale');
+    expect(cinsKaydi.map((a) => [a.severity, a.data?.kindFrom])).toEqual([['uyari', 'kart']]);
     // Ayarlar "Sorulmaz"a çekilir: kapanmamış günün listesi de değişmez
     await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.banka.id}`, { reference: null });
     await h.ok('patron', 'PATCH', `/admin/payment-methods/${tur.kart.id}`, { reference: null });

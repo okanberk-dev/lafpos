@@ -1480,6 +1480,20 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
         data: { from: m.reference ?? null, to: kod },
       });
     }
+    // Kod soran türün cinsi değişince (ör. kart → havale) yeni ödemelerin kodu başka cinste denetlenir; geçmiş ödemelerin
+    // cinsi ödemeye donmuştur (payment_reference_kinds). Yine de okunur kayıt: tekilliğin alanını değiştirir. Türkiye'de
+    // türün kod ayarı hep boş: kayıt yazılmaz
+    if (input.kind !== undefined && input.kind !== m.kind && m.reference) {
+      fx.audit(t, {
+        userId: user.id,
+        action: 'method.reference',
+        severity: 'uyari',
+        entity: 'payment_method',
+        entityId: m.id,
+        message: `${user.name} işlem kodu soran ${m.name} türünün cinsini değiştirdi: ${m.kind} → ${input.kind}; önceki ödemelerin kodu eski cinste kalır`,
+        data: { kindFrom: m.kind, kindTo: input.kind, reference: kod !== undefined ? kod : m.reference },
+      });
+    }
   });
   fx.emit({ topic: 'settings', kind: 'method.updated', byUserId: user.id });
   fx.flush();
