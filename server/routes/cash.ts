@@ -11,7 +11,7 @@ import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, se
 import { kasaProfili } from '../lib/profil';
 import { islemKoduAcik } from '@shared/profil';
 import { cevir } from '@shared/dil';
-import { csvDateTime, type CsvValue, money, toCsv } from '@shared/report-csv';
+import { csvBicimi, type CsvValue, money, toCsv } from '@shared/report-csv';
 import { islemKoduCinsAnahtari } from '@shared/islem-kodu';
 import { bad, body, HttpError, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
@@ -585,18 +585,22 @@ cashRoutes.get('/days/:id/islem-kodlari', (c) => {
   return c.json({ rows: islemKodlari(db, day.id) });
 });
 
-/** İşlem listesinin CSV'si (var olan CSV biçimi, shared/report-csv.ts); başlıklar şubenin dilinde */
+/**
+ * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar şubenin dilinde; liste yalnız profili varsayılan olmayan kasada
+ * açık olduğundan sayı ve tarih şubenin biçiminde (virgül ayraç, noktalı ondalık, "2026-12-11 19:20")
+ */
 cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
   const day = islemKoduGunu(c);
-  const dil = kasaProfili().dil;
+  const { dil, kesir } = kasaProfili();
+  const bicim = csvBicimi(kesir);
   const b = (k: Parameters<typeof cevir>[1]) => cevir(dil, k);
   const rows: CsvValue[][] = [
     [b('islemKodu.kod'), b('islemKodu.tur'), b('islemKodu.cins'), b('islemKodu.tutar'), b('islemKodu.saat'), b('islemKodu.kasiyer'), b('islemKodu.adisyon'), b('islemKodu.durum')],
-    ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), csvDateTime(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
+    ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
   c.header('content-disposition', `attachment; filename="asilpos-islem-kodlari-${day.date}.csv"`);
-  return c.body(toCsv(rows));
+  return c.body(toCsv(rows, bicim));
 });
 
 /**

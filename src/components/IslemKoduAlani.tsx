@@ -3,7 +3,7 @@ import { islemKoduBicimi, type IslemKoduBicimHatasi, islemKoduNormal } from '@sh
 import type { PaymentMethodDTO } from '@shared/types';
 import { Input } from '@/components/ui/Field';
 import { confirmDialog } from '@/components/ui/Confirm';
-import { ApiError, errorMessage } from '@/lib/api';
+import { ApiError, errorMessage, hataDegerleri } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
 
@@ -36,18 +36,23 @@ export function islemKoduGovdesi(d: IslemKoduDurumu, asim: boolean): { reference
 }
 
 /**
- * Kod ikinci kez kullanıldı (409 `reference_taken`): sunucunun cümlesi (önceki kullanımın saati ve tutarı) ve "Yine de
- * kullan". Onaylanırsa istek `referenceOverride` ile yinelenir; yetkisi olmayan kasiyerde yetkili PIN'i sorulur
+ * Kod ikinci kez kullanıldı (409 `reference_taken`): önceki kullanım (kod, saat, tutar, yer; yanıtın `degerler`'inden,
+ * şubenin dilinde), altında öğüt ve "Yine de kullan". Değerler gelmezse sunucunun cümlesi tek başına (öğüdü içerir).
+ * Onaylanırsa istek `referenceOverride` ile yinelenir; yetkisi olmayan kasiyerde yetkili PIN'i sorulur
  */
 export async function yineDeKullanSor(e: unknown, t: ReturnType<typeof useT>): Promise<boolean> {
   if (!(e instanceof ApiError) || e.code !== 'reference_taken') return false;
+  const onceki = t('islemKodu.onceki', hataDegerleri(e.data));
+  const dolu = !/\{\w+\}/.test(onceki);
   return confirmDialog({
     title: t('islemKodu.kullanildi'),
-    body: (
+    body: dolu ? (
       <>
-        <span className="block">{errorMessage(e)}</span>
+        <span className="block">{onceki}</span>
         <span className="mt-2 block text-muted">{t('islemKodu.yineDeNot')}</span>
       </>
+    ) : (
+      <span className="block">{errorMessage(e)}</span>
     ),
     confirmLabel: t('islemKodu.yineDe'),
     cancelLabel: t('islemKodu.vazgec'),

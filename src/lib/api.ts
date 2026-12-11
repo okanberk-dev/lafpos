@@ -161,7 +161,7 @@ export function hataCevirisi(code: string | null | undefined, durum?: number, ve
  * biçimlediği metin ya da sayı, ör. işlem kodunun önceki kullanımı: `{kod}`, `{saat}`, `{tutar}`) olduğu gibi, sözlük
  * anahtarıyla gelen değer bu dilde (`{yer}`: "sale #12"; shared/dil `hataDegerleriniCoz`)
  */
-function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
+export function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
   const out = hataDegerleriniCoz(etkinDil(), veri?.degerler);
   const sn = veri?.beklemeSn;
   if (typeof sn !== 'number' || !Number.isFinite(sn) || sn <= 0) return out;

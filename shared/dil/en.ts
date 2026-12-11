@@ -204,6 +204,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'islemKodu.bicim.diger': 'A transaction code has 4 to 20 letters, digits or dashes',
   'islemKodu.kullanildi': 'This code was already used',
   'islemKodu.yineDe': 'Use it anyway',
+  'islemKodu.onceki': 'Earlier use of {kod}: {saat}, {tutar}, {yer}',
   'islemKodu.yineDeNot': 'Check the code. If it is right, it is saved with a manager’s approval and logged',
   'islemKodu.vazgec': 'Fix the code',
   'islemKodu.yer.satis': 'sale #{no}',

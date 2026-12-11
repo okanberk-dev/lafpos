@@ -52,6 +52,9 @@ describe('kurallar (saf)', () => {
   it('kodun önceki kullanımının yeri dile göre: sözlük anahtarıyla gelen değer çözülür, bilinmeyen anahtar düşer', () => {
     const d = { kod: 'SLK4H7Q2XY', saat: '15:52', tutar: 'KES 1,000', yer: { anahtar: 'islemKodu.yer.satis', degerler: { no: 7 } } };
     expect(cevir('en', 'hata.reference_taken', hataDegerleriniCoz('en', d))).toBe('Code SLK4H7Q2XY was already used (15:52, KES 1,000, sale #7). Check the code; if it is right, a manager can approve using it again');
+    // Onay penceresi yalnız önceki kullanımı yazar (öğüt altındaki notta bir kez)
+    expect(cevir('en', 'islemKodu.onceki', hataDegerleriniCoz('en', d))).toBe('Earlier use of SLK4H7Q2XY: 15:52, KES 1,000, sale #7');
+    expect(cevir('tr', 'islemKodu.onceki', hataDegerleriniCoz('tr', d))).toBe('SLK4H7Q2XY kodunun önceki kullanımı: 15:52, KES 1,000, #7 satış');
     expect(hataDegerleriniCoz('tr', { yer: { anahtar: 'islemKodu.yer.tahsilat' } })).toEqual({ yer: 'açık hesap tahsilatı' });
     expect(hataDegerleriniCoz('en', { yer: { anahtar: 'yok.boyle' }, n: 3, x: [1] })).toEqual({ n: 3 });
   });
@@ -417,9 +420,12 @@ describe('Kenya kasası', () => {
     expect(csv.status).toBe(200);
     expect(csv.headers.get('content-disposition')).toMatch(/asilpos-islem-kodlari-\d{4}-\d{2}-\d{2}\.csv/);
     const satirlar = csv.json.replace(/^﻿/, '').trim().split('\r\n');
-    // Başlık şubenin dilinde (Kenya: İngilizce)
-    expect(satirlar[0]).toBe('Code;Method;Type;Amount;Time;Cashier;Sale;Status');
-    expect(satirlar.some((s) => s.startsWith('REQ0000001;M-Pesa;Mobile money;'))).toBe(true);
+    // Başlık şubenin dilinde (Kenya: İngilizce); sayı ve tarih şubenin biçiminde: virgül ayraç, noktalı ondalık, binlik
+    // ayraçsız, KES'te kesir yok, tarih "2026-12-11 19:20" (İngilizce Excel sayıyı sayı olarak okur)
+    expect(satirlar[0]).toBe('Code,Method,Type,Amount,Time,Cashier,Sale,Status');
+    const mpesa = satirlar.find((s) => s.startsWith('REQ0000001,M-Pesa,Mobile money,'));
+    expect(mpesa).toBeDefined();
+    expect(mpesa).toMatch(/^REQ0000001,M-Pesa,Mobile money,\d+,\d{4}-\d{2}-\d{2} \d{2}:\d{2},/);
     expect(satirlar).toHaveLength(liste.rows.length + 1);
   });
 
@@ -530,5 +536,17 @@ describe('Kenya kasası', () => {
     const trMagaza = profilOku({ ...KE, ulke: 'TR', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', vergi: undefined });
     if (trMagaza.durum !== 'gecerli') throw new Error('profil');
     expect(onAyarOdemeTurleri(trMagaza.profil).every((m) => m.reference == null)).toBe(true);
+  });
+});
+
+describe('CSV biçimi (KP-18): Türkiye aynı kalır, şube biçimi ayrı', () => {
+  it("varsayılan biçim Excel'in Türkçe ayarı; csvBicimi virgül ayraç ve noktalı ondalık", async () => {
+    const { toCsv, money, csvBicimi, csvDateTime } = await import('@shared/report-csv');
+    const at = Date.UTC(2026, 11, 11, 16, 20);
+    expect(toCsv([['Ürün', 'a;b'], [money(123456), 3.5, csvDateTime(at)]])).toBe('﻿Ürün;"a;b"\r\n1.234,56;3,5;11.12.2026 19:20\r\n');
+    const b = csvBicimi(0);
+    expect(toCsv([['Code', 'a,b', 'a;b'], [money(123456), 3.5, b.tarih(at)]], b)).toBe('﻿Code,"a,b",a;b\r\n1235,3.5,2026-12-11 19:20\r\n');
+    expect(toCsv([[money(100050)]], csvBicimi(2))).toBe('﻿1000.50\r\n');
+    expect(toCsv([['=1+1']], b)).toBe("﻿'=1+1\r\n");
   });
 });

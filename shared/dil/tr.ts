@@ -219,6 +219,7 @@ export const tr = {
   'islemKodu.bicim.diger': 'İşlem kodu 4 ile 20 arasında harf, rakam ya da tireden oluşur',
   'islemKodu.kullanildi': 'Bu kod zaten kullanıldı',
   'islemKodu.yineDe': 'Yine de kullan',
+  'islemKodu.onceki': '{kod} kodunun önceki kullanımı: {saat}, {tutar}, {yer}',
   'islemKodu.yineDeNot': 'Kodu denetleyin. Doğruysa yetkili onayıyla yazılır ve denetim kaydına geçer',
   'islemKodu.vazgec': 'Kodu düzelt',
   'islemKodu.yer.satis': '#{no} satış',
