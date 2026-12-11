@@ -53,7 +53,7 @@ Son güncelleme: 5 Aralık 2026.
   uygulanışını değiştiren PR'ların `MENU_KIP_SEVIYESI`'yi artırmasına dayanır ve 0.4.1'den önceki kurulum dosyasını
   kapsamaz; kural yine "önce kip `karma`, sonra sürüm".
 
-## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (10 Aralık 2026)
+## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (11 Aralık 2026)
 
 Plan ve görev tanımları: `docs/09-KENYA-PERAKENDE.md` (§4 görevler, §5.1 panelde para birimi sırası, Durum tablosu);
 sözleşme: `docs/03-ENTEGRASYON.md` §4i. Bu bölüm yalnız "ne ana dalda, ne kaldı" kaydıdır.
@@ -72,15 +72,27 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i. Bu bölüm yalnız "ne ana dalda, ne 
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
 
+**Kasada dalda, PR'ı bekliyor** (birleşince yukarıdaki tabloya PR numarasıyla girer): `urun-alanlari-dil`, KP-13'ün ekran
+metinleri ve sunucu hataları çeviri sözlüğünde (kural 8; 0.48.1).
+
 **Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş türüne
 göre ekranlar (KP-10), para birimi sırasının P0 … P5 adımları. Açık: P6 (ekran dışı çıktılar). Yabancı para birimli şube
 panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 
 **Kalanlar, sırayla (her biri ayrı dal ve PR):**
 
-1. **KP-13'ün ekran metinleri çeviri sözlüğüne** (kural 8): ürün çekmecesinin "Mağaza bilgileri" bölümü, listedeki ikincil
-   satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
-   etkilemez. Küçük iş, sıradaki ilk iş.
+1. ~~**KP-13'ün ekran metinleri çeviri sözlüğüne** (kural 8)~~ **Dalda yazıldı** (0.48.1, dal `urun-alanlari-dil`): "Mağaza
+   bilgileri" bölümü, listedeki ikincil satır ve arama, istemcinin iletileri, satış birimi adları sözlükte; sunucunun KP-13
+   hataları Türkçe iletisi aynı kalarak istemcinin çevireceği alanları taşır (`kural`, `deger`, `urun`, `yer`). Kafe kasası
+   aynı (`tests/urun-alanlari-tr.test.ts`). Ürünler ekranının geri kalanı KP-33'te; İngilizce mağaza kasasında bugün
+   Türkçe kalanlar orada alınır: çekmecenin alt başlığındaki ve masaüstü kaynak süzgecindeki kaynak adı (liste satırı
+   "Local" derken çekmece "Yerel"; aynı `magazaUrun.kaynak.*` anahtarları kullanılabilir, kafede Türkçesi aynı kalır),
+   çekmecenin geri kalan alanları ve düğmeleri, kayıt bildirimi ("… kaydedildi"), satırdaki simgelerin erişilebilir adları
+   ("POS’ta gizli", "Sık kullanılan"), liste başlığı, süzgeçler ve sayaç. KP-32'ye (sunucunun perakende hataları): Zod'un
+   kendi sınır iletileri (dokuz nitelik, uzun ad; arayüzden tetiklenmez) ve `tam_birim` ("Liste fiyatı tam şilin olmalı";
+   sözlükte yok, yalnız API'den). Ayrı küçük iş: Ürünler aramasının Türkçe yer tutucusu ("Ürün, barkod ya da stok kodu
+   ara") en dar telefonda ve küçük kasa bilgisayarında, nitelik satırının Türkçe örnekleri ("Ad (ör. Renk)", "Değer (ör.
+   Bej)") en dar telefonda kırpılıyor (ana dalda da böyle; İngilizceleri sığar ve mağaza taramasında denetlenir).
 2. **KP-6b vergi kodu sütunu** (göç): Kenya'da %0'lı kod ile muaf kod bugün ayırt edilmiyor (yalnız oran saklanıyor).
 3. **KP-18 ödemede işlem kodu** (göç), **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
    ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16 stok

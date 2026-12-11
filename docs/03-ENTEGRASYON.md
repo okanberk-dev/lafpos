@@ -3228,6 +3228,13 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   ya da onu aşınca indirim gösterilmez (`listeFiyatiIndirimli`). Kural bir veri değişmezi değil, girilen değerin yazma anındaki
   denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir. Değişikliği denetim kaydına fiyat değişikliği gibi yazılır (`menu.price`, "…
   liste fiyatını değiştirdi: liste fiyatı KES 6,500 → KES 7,000", `data.from/to.listPrice`; kural 4).
+- **Hataların dili (0.48.1):** iletiler Türkçe ve değişmez (eski istemciler ve AsilPOS Uzaktan onu gösterir); mağaza
+  kasasında yanıt istemcinin çevirmesi için alan da taşır (`shared/dil` › `hata.*`, src/lib/api.ts `hataCevirisi`).
+  `barcode_taken` / `sku_taken`: `deger` (saklanan değer), `urun` (ürünün adı), varsa `yer` (`gizli` ya da `kaldirildi`);
+  `list_price_below_price`: `listPrice`, `price` (alt birim); KP-13'ün `422 validation` hataları: `kural` (`stokKoduUzun`,
+  `grupKoduUzun`, `nitelikTekrar`, `satisBirimi`; sonuncusunda `deger` de). Kod ve durum aynı. Kafe kasasının gövdeleri alan
+  alan aynı (`kural` yalnız mağaza kasasında; `tests/urun-alanlari-tr.test.ts`); kapalı ekin 403'ü istemcide `ek` alanından
+  çevrilir (`hata.profil_kapali.ek.magazaUrun`).
 - **Dokunmayanlar:** panel menü eşitlemesi (§4e), site eşitlemesi ve AsilPOS Uzaktan'ın ürün komutları bu alanlara
   dokunmaz; panelden gelen kalem ürünü güncellerken kasada girilen değer korunur (`tests/urun-alanlari.test.ts`). KP-22
   menü kaleminin alanlarını (§4i "Sonraki görevler": `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor`)
@@ -3236,7 +3243,9 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 - **Ekran:** Yönetim › Ürünler çekmecesinde yalnız mağaza kasasında "Mağaza bilgileri" bölümü (barkod, stok kodu, grup kodu,
   satış birimi, şubenin parasıyla liste fiyatı, nitelik çiftleri: ekle ve sil); listede ikincil satırda stok kodu ve nitelik
   özeti ("PIL-WHT-5070 · White · 50x70"), aramada barkod ve stok kodu (istemcide; sunucu araması KP-14). Kafe kasasında
-  çekmecenin DOM'u ve isteği aynı (barkod yerinde). Mağaza taraması: `e2e/perakende.mjs`.
+  çekmecenin DOM'u ve isteği aynı (barkod yerinde). Bölümün, liste satırının, aramanın ve satış birimlerinin metni çeviri
+  sözlüğünden (`magazaUrun.*`, `satisBirimi.*`; 0.48.1): İngilizce seçili mağaza kasasında İngilizce; kafe kasasında liste
+  satırı Türkçe kalır. Mağaza taraması: `e2e/perakende.mjs` (İngilizce adımı dahil).
 - **Profil seviyesi artmaz** (§4f, AGENTS.md "Profil seviyesi"): bu iş para, vergi, vergi bildirimi ya da stok davranışını
   profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
   yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
