@@ -83,14 +83,20 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
    etkilemez. Küçük iş, sıradaki ilk iş.
 2. **KP-6b vergi kodu sütunu** (göç): Kenya'da %0'lı kod ile muaf kod bugün ayırt edilmiyor (yalnız oran saklanıyor).
 3. **KP-18 ödemede işlem kodu** (göç), **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
-   ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16 stok
-   defteri**, **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
+   ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
+   stok belgesi** (KP-16a yazıldı, aşağıda), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
 4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
    platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
 5. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
    kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar; mağaza stoğu (Dalga 2b)
    KP-20'den sonra.
 6. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+
+**KP-16a stok defteri (dal `stok-defteri`, kasa 0.49.0, profil seviyesi 7; henüz PR yok):** mağaza kasasında satış
+kapanınca stok düşer, iptal, ödeme iptali, yeniden açma ve iadede aynı işlemde geri gelir, hasarlı iade dönmez; Yönetim ›
+Stok salt okunur (bakiye, okuyucuyla arama, hareket geçmişi). Kafe kasasında hiçbir şey değişmez (`docs/03-ENTEGRASYON.md`
+§4k). Kalan: KP-16b (panel belgesi; `stock_docs_applied` ve `effective_at` hazır), kasiyerin stok görmesi sahibin
+kararında (§9 soru 16), eksi bakiyede satışı durdurma KP-16c.
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
 (gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

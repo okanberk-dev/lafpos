@@ -2705,12 +2705,13 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 6: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 7: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
   KP-6a, §4e "KDV oranları" ve §4i; 6 mağaza ve yurt dışı ön ayarı: servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa
-  (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i). **Para,
+  (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i; 7 mağaza kasasının
+  stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -3240,6 +3241,50 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 - **Profil seviyesi artmaz** (§4f, AGENTS.md "Profil seviyesi"): bu iş para, vergi, vergi bildirimi ya da stok davranışını
   profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
   yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
+
+## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
+
+Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da
+kesinleşenler"). Bu iş **yalnız kasanın kendi defterini** kurar: satış ve geri alınması deftere satışla aynı işlemde
+yazılır, Yönetim › Stok onu salt okunur gösterir. **Panele hiçbir yeni istek gitmez**; sayım, mal kabul ve stok çıkışı
+belgelerinin çekimi ve uygulanması KP-16b'dir (bütçe satırı KP-45 ile gelir). Kafe kasasında hiçbir şey değişmez
+(`tests/stok-kafe-sabit.test.ts`: satış, parça ve tam ödeme, ödeme iptali, kalem iptali, ikram, kalem iadesi, yeniden
+açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtları, menü ve yönetim bölümleri dosyada;
+`tests/stok-kafe-kapi.test.ts`).
+
+- **Ne zaman açık:** profil `isTuru: perakende` ve şubenin `ozellikler`'inde `stok` (panelin `sube-tipi.ts`'inde ev ve
+  yaşam tipinde varsayılan açık). Kapı `shared/profil-ekranlari.ts` `PROFIL_EKLERI.magazaStok` (KP-13'ün ters kapısı gibi:
+  kafede kapalı, `PROFIL_KAPI_ANAHTARLARI`'na girmez); sunucuda `stokAcik(t)` (`server/services/stok.ts`). Profil yok ya da
+  varsayılansa defter işlevleri stok tablolarını okumaz ve yazmaz (yalnız profil kaydına bakılır).
+- **Göç 0033 yalnız ekleme** (kural 9; önceki sürüme bilinçli dönüş, §4g, açık kalır): `stock_moves` (`id`, `product_id`,
+  işaretli `qty`, `type`, `ref`, `at`, KP-16b için boş `effective_at`, `user_id`; dizinler `(product_id, at)` ve `ref`),
+  `stock_balances` (`product_id` PK, `qty`, `updated_at`), `stock_docs_applied` (yalnız tablo; KP-16b doldurur). Hareket
+  türleri: `satis`, `iptal`, `iade`, `iade_hasarli`, `mal_kabul`, `cikis`, `sayim`, `acilis` (son dördü KP-16b).
+- **Satışın kesinleştiği an** adisyonun kapandığı andır (`closeOrderRow`: son ödeme, ödemesiz kapanış, tam ikram, sıfır
+  tutar). Açık adisyonun kalemi ve parça ödeme stok düşürmez; iptal edilen kalem hiç düşmemiştir. Hareket, aynı veritabanı
+  işleminde ve yazıldığı anla (`at`) durur; geriye tarih yoktur. Bakiye hareketle aynı işlemde güncellenir ve her an
+  hareketlerin toplamıdır.
+- **Geri alma:** ödeme iptali (kapanmış adisyon açılır; yazarkasada fiş iptali dahil), yeniden açma ve kapanmış siparişi
+  iptal `iptal` (+), kalem iadesi `iade` (+, parça iade dahil) yazar; satış yeniden kapanınca yeniden `satis` (−). Defter
+  sipariş başına "kapanmışsa kalemlerinin adedi kadar düşük, değilse hiç" durumuna eşitlenir: yinelenen istek, yeniden
+  deneme ve aynı yolun ikinci çağrısı ikinci kez düşmez. `ref` siparişin kimliğidir (geçmişte sipariş numarasıyla görünür).
+- **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız mağaza kasasında;
+  kafede `403 profil_kapali`, `ek: magazaStok`, iade yapılmaz). İade satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n)
+  yazılır, bakiye değişmez; denetim kaydı `stok.hasarli_iade` (uyarı). Kalem iade penceresinde anahtar yalnız mağazada.
+- **Düşmeyenler:** hizmet (ürünün ya da kalemin `isService`'i: karaoke saati, etkinlik ücreti), ürünü olmayan kalem.
+  Bakiye eksiye inebilir; satış engellenmez ("stok yetersizse satma" KP-16c, eTIMS dalgası). Site ve paket platformu
+  siparişleri mağaza profilinde kapılarıyla kapalıdır.
+- **Uçlar** (kasa içi; önce mağaza kapısı, sonra `stok.yonet`: patron ve müdür; kafede her rolde `403 profil_kapali`):
+  `GET /api/stock?q=&sayfa=` → `{ satirlar, toplam, tam, sayfa, sayfaBoyu }` (50'lik sayfa; hizmet olmayan ürünler, adla
+  sıralı; `q` ad, kısa ad, barkod ya da stok kodunda geçen; `tam` barkodu ya da stok kodu aranan metnin tam aynısı olan ürün,
+  okuyucu için), `GET /api/stock/:id/moves?once=` → `{ urun, hareketler, devami }` (en yeni üstte, 50'lik sayfa; sipariş
+  numarası ve kişi). Olay: `stock` konusu, `stok.hareket` (yalnız hareket yazıldıysa; kafede hiç).
+- **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, arama, okuyucu
+  (klavye gibi yazar ve Enter basar; tam eşleşen ürünün geçmişi açılır), ürünün hareket geçmişi. Satış ekranı adet
+  göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
+- **Deneme:** "Denemeyi bitir" üç stok tablosunu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
+  ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
+- **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
 
 ## 5. Sıklık ve bütçe
 

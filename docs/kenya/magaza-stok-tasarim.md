@@ -342,6 +342,30 @@ kabul edilmez, "Bu ürün adetle sayılmıyor" der; ihtiyaç doğarsa ayrı gör
 - `stock_docs_applied`: `panel_doc_id` PK, `kind`, `isaret`, `applied_at`, `egitim`, `reported_at`. Uygulamanın tekrarını
   engeller.
 
+**KP-16a'da kesinleşenler (11 Aralık 2026; kasa dalı `stok-defteri`, kasa 0.49.0, profil seviyesi 7; sözleşme
+`docs/03-ENTEGRASYON.md` §4k).** Yukarıdaki kasa satırlarından ayrılan ya da açık kalan yerler:
+
+1. **Satışın kesinleştiği an** adisyonun kapandığı andır (`closeOrderRow`; son ödeme, ödemesiz kapanış, tam ikram, sıfır
+   tutar). Mağaza masasız kipte satar; açık adisyonun kalemi ve parça ödeme satış değildir. Kapanmış adisyonun kalemi
+   değişmez (bütün kalem işlemleri açık adisyon ister), bu yüzden defter yalnız "kapanmaya girme ve çıkma"yı izler.
+2. **Eşitleme, olay değil:** defter sipariş başına "kapanmışsa iptal edilmemiş ve stoklu kalemlerinin adedi kadar düşük,
+   değilse hiç" durumuna getirilir; yazılan, istenenle o siparişe şimdiye dek yazılanın farkıdır (`server/services/stok.ts`
+   `siparisiEsitle`). Böylece aynı isteğin yinelenmesi, yeniden deneme, bir yolun iki kez çağrılması ya da yeni bir kapanış
+   yolu iki kez düşmez. Birleşik işlemler (kalem iadesi, kapanmış siparişi iptal) içlerinde adisyonu açıp kapattığı için
+   eşitleme işlemin sonuna bırakılır (`stokToplu`): parça iade geçmişte "İade +1" olarak görünür.
+3. **`ref` siparişin kimliğidir** (kalem kimliği değil): geçmiş satırı sipariş numarasıyla gösterilir, eşitleme sipariş
+   başına yapılır. Panel belgesinin hareketlerinde (KP-16b) `ref` belge numarasıdır.
+4. **Etkin an sütunu şimdiden var** (`effective_at`, boş): eleştirinin Y1'i için KP-16b ayrı göç yazmasın diye. Satış
+   hareketinde boştur; `at` yazıldığı andır, geriye tarih yoktur.
+5. **Hasarlı iade** bir çift satırdır: `iade` +n (eşitlemeden) ve aynı işlemde `iade_hasarli` −n; bakiye değişmez, ikisi de
+   geçmişte görünür, denetim kaydı `stok.hasarli_iade`. Kalem iadesinin isteğinde kalem başına `damaged`; kafe kasasında 403.
+6. **Stok dışı:** hizmet (ürünün ya da kalemin `isService`'i) ve ürünü olmayan kalem düşmez; bakiye eksiye iner, satış
+   engellenmez (KP-16c). Hareketi olan ürün silinmez, gizlenir.
+7. **Ne zaman açık:** profil `perakende` ve `stok` özelliği (`PROFIL_EKLERI.magazaStok`); kafede tablolar ne okunur ne
+   yazılır, menüde Stok yok, uçlar 403. Panele istek yok (KP-16b'nin işi).
+8. **"Denemeyi bitir"** üç tabloyu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler ve bakiyeyi
+   kalan hareketlerden yeniden hesaplar.
+
 ### 3.5 Uçlar, yetkiler, saat
 
 **Panel, istemciye (sunucu eylemleri):** belge aç, katıl, olay toplu yaz (en çok 200 olay; tekrar zararsız), son olayı
