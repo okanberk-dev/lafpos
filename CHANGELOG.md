@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.51.1 (11 Aralık 2026)
+
+- Mağaza kasası binlerce ürünlü listeyi daha hızlı açar, ürün listesi yalnız değişince yeniden iner ve barkodla ürünü
+  bulur. Kafe kasalarında değişiklik yok.
+
 ## 0.51.0 (11 Aralık 2026)
 
 - Kenya şubesinde M-Pesa ve kart ödemesinde işlem kodu yazılır: aynı kod ikinci kez yalnız yetkili onayıyla kullanılır,
