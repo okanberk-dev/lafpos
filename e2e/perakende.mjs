@@ -16,6 +16,9 @@
  *   patron panelinde de geçer): satış sözlüğüyle birlikte KP-15'te değişir, bulunduğu her ekran adıyla raporlanır. Denetim
  *   kaydı iletileri veridir (`veri`).
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
+ * - Koşullu ürün yükü (KP-14): açılış verisinde ürün listesi yok, işaret var; satış ekranı listeyi GET /api/urunler'den bir
+ *   kez alır, menü değişince bir kez yeniden, sayfa yeniden açılınca tarayıcı önbelleğinden (304); Yönetim › Ürünler açılır.
+ *   10.000 ürünlü ölçüm ayrı betikte (scripts/olcum/buyuk-katalog.mjs; tam koşuyu uzatmaz).
  * - İşlem kodu (KP-18): kurulumda M-Pesa ve Card kod ister; ödeme penceresinde M-Pesa seçilince odak kod alanında, kodsuz
  *   ve biçim dışı kodla ödeme alınmaz; ödeme türü çekmecesinde ayar "Zorunlu"; gün sonunun özet adımında işlem kodları
  *   listesi kodlu M-Pesa ödemesiyle.
@@ -402,6 +405,69 @@ export async function runPerakende(browser) {
               for (const p of problems) failures.push(`perakende · ${viewport} · ${role} · ${kapali}: ${p}`);
             }
           }
+        } finally {
+          await context.close();
+        }
+      }
+    }
+    // Koşullu ürün yükü (KP-14): açılış verisi ürün listesini taşımaz, işaretini taşır; satış ekranı listeyi ayrı uçtan bir
+    // kez alır, menü değişince bir kez yeniden, sayfa yeniden açılınca tarayıcı önbelleğinden (304). Yönetim › Ürünler aynı
+    // listeyle açılır
+    {
+      const ad = 'Cotton Pillow';
+      for (const viewport of ['bilgisayar', 'telefon']) {
+        const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
+        // Teldeki durum kodu CDP'den: önbellekten doğrulanan yanıtı Chrome (ve Playwright) 200 diye bildirir, 304 ek bilgide
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        const tel = new Map();
+        const istekler = [];
+        cdp.on('Network.responseReceivedExtraInfo', (e) => tel.set(e.requestId, e.statusCode));
+        cdp.on('Network.responseReceived', (e) => {
+          if (new URL(e.response.url).pathname === '/api/urunler') istekler.push({ id: e.requestId, status: e.response.status });
+        });
+        const durumlar = async () => {
+          await page.waitForTimeout(500);
+          return istekler.map((x) => tel.get(x.id) ?? x.status);
+        };
+        const where = `perakende · ${viewport} · koşullu ürün yükü`;
+        const kart = (metin) => page.locator('main button', { hasText: metin }).first();
+        let adim = 'satış ekranı';
+        try {
+          await page.goto(`${server.base}/adisyon/${acik.id}`, { waitUntil: 'domcontentloaded' });
+          await kart(ad).waitFor({ timeout: 10_000 });
+          const govde = await a.call('patron', 'GET', '/bootstrap');
+          if ('products' in govde || typeof govde.urunIsareti !== 'string') failures.push(`${where}: açılış verisi ürün listesini taşıyor ya da işaret yok`);
+          const ilk = await durumlar();
+          if (ilk.join() !== '200') failures.push(`${where}: ilk açılışta ürün listesi ${ilk.join(', ') || 'istenmedi'} (bir 200 beklenirdi)`);
+          // Menü değişikliği (canlı olay): yeni ad satış ekranında, liste bir kez yeniden iner
+          adim = 'menü değişikliği';
+          istekler.length = 0;
+          await a.call('patron', 'PATCH', `/admin/products/${yastik.id}`, { name: `${ad} Soft` });
+          await kart(`${ad} Soft`).waitFor({ timeout: 10_000 });
+          const sonra = await durumlar();
+          if (sonra.join() !== '200') failures.push(`${where}: menü değişince ürün listesi ${sonra.join(', ') || 'istenmedi'} (bir 200 beklenirdi)`);
+          adim = 'eski ada dönüş';
+          await a.call('patron', 'PATCH', `/admin/products/${yastik.id}`, { name: ad });
+          await kart(`${ad} Soft`).waitFor({ state: 'detached', timeout: 10_000 });
+          await page.waitForTimeout(500);
+          // Yeniden açılış: liste tarayıcı önbelleğinden (304, gövde inmez)
+          adim = 'yeniden açılış';
+          istekler.length = 0;
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await kart(ad).waitFor({ timeout: 10_000 });
+          const yeniden = await durumlar();
+          if (yeniden.join() !== '304') failures.push(`${where}: yeniden açılışta ürün listesi ${yeniden.join(', ') || 'istenmedi'} (bir 304 beklenirdi)`);
+          // Yönetim › Ürünler aynı oturumda: ürün listede
+          adim = 'Yönetim › Ürünler';
+          await page.goto(`${server.base}/yonetim/menu`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByText(ad, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+          for (const p of problems) failures.push(`${where}: ${p}`);
+          pages++;
+        } catch (e) {
+          failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+          await page.screenshot({ path: join(ROOT, `e2e/out/perakende-kosullu-yuk-${viewport}.png`) }).catch(() => undefined);
         } finally {
           await context.close();
         }
