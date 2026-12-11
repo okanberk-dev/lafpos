@@ -82,8 +82,8 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
    satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
    etkilemez. Küçük iş, sıradaki ilk iş.
 2. **KP-6b vergi kodu sütunu** yazıldı (aşağıda); panel eşi: hesap sözleşmesinin §6 eki lafmaliyet'e aynı baytla.
-3. **KP-18 ödemede işlem kodu** ve **KP-14 büyük katalog** yazıldı (aşağıda). Sıradaki: **KP-15 perakende satış ekranı**
-   ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
+3. **KP-18 ödemede işlem kodu**, **KP-14 büyük katalog** ve **KP-15a perakende satış ekranı** yazıldı (aşağıda). Sıradaki:
+   **KP-15b** (beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i), **KP-16b panelden
    stok belgesi** (KP-16a yazıldı, aşağıda), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
 4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
    platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
@@ -139,11 +139,29 @@ olcum:katalog`). Mağaza kasasında açılış verisi ürün listesini taşımaz
 iner ve değişmediyse 304 döner (yeniden açılışta ve her menü olayında liste yeniden inmez). Barkodla ürün ucu (barkod, sonra
 stok kodu ikisi de her okutmada, GTIN denkleriyle; 404, iki ürün eşleşirse 409) ve sunucuda arama ucu (ad başı, içerik, tam kod; en çok 50). Kafe kasasında
 açılış verisi bayt bayt aynı, uçlar 403 (`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi). Panele ve siteye yeni
-istek yok (`docs/03-ENTEGRASYON.md` §4j "KP-14"). Kalan: satış ekranı uçları KP-15'te kullanacak (bugün satış ekranı yine
-istemcide arar, listeyi açılışta alır); AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi taşır (KP-11); maliyet gören
+istek yok (`docs/03-ENTEGRASYON.md` §4j "KP-14"). Uçları satış ekranı kullanıyor (KP-15a). Kalan: AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi taşır (KP-11); maliyet gören
 patron ve müdürün listesi tarayıcı önbelleğine yazılmaz, her açılışta iner; boyut hedefinin payı dar (gerçek katalogda
 açıklama ve görselle yeniden ölçülür, KP-22); uçlar açılış verisi gibi yalnız oturumla korunur (kural 3'ten bilinçli sapma,
 gerekçe ölçüm belgesinde "Yetki"); sunucu araması istemcideki kafe sözlüğünü (TR ↔ EN) ve yazım hatası toleransını kullanmaz.
+
+**KP-15a perakende satış ekranı (dal `perakende-satis`, `buyuk-katalog`'un üstünde; kasa 0.52.0; göç ve seviye yok; henüz PR
+yok):** mağaza kasasında sipariş adresi (`/adisyon/:id`, `/satis`) kafenin ekranı yerine satış ekranını açar
+(`src/pages/order/perakende/`). Okuyucu katmanı (`src/lib/okuyucu/`): saf algılayıcı ve belge düzeyinde, yakalama evresinde
+dinleyen kanca; hızlı tuş dizisi ve Enter okutmadır, odaklı kutuya yazılmaz (insan yazması yazılır); işlem kodu kutusu
+(`data-okuyucu-alani`) okutmayı kendisi alır. Okuyucu yalnız mağazanın satış ekranında, satış açıkken kurulur; kafe
+kasasında hiç kurulmaz (`e2e/flows.mjs`, taban dalda sabitlendi). Okutmalar sırayla işlenir: barkod ucu, aynı ürünün
+birleşebilir satırı varsa yeni adet ucu (`POST /orders/:id/items/:itemId/adet`, yalnız mağazada; indirimli, notlu, ikramlı,
+ödemesi alınmış satır birleşmez, 409 `line_not_mergeable` ve yeni satır), yoksa var olan kalem ekleme ucu. 404'te uyarı,
+ses ve titreşim, kod "Aramada aç" ile aramaya; 409'da eşleşenlerden seçim; pencere açıkken okutma eklenmez (ödemenin sonuç
+ekranında yeni satışı açar). Arama sunucuda (150 ms bekleyerek, eski yanıt atılır, ok tuşları ve Enter). Adet: + ve −,
+yazarak; − ve azaltma var olan iptal kuralıyla ("Adet azaltıldı" nedeniyle; satır mağazada servis durumunda olduğundan
+kasiyer için yetkili PIN'i ister). İndirim, ödeme ve fiş var olan uçlar ve pencerelerle; ikram (ciro dışı kapatma) mağazada
+gizli. Ölçüm `docs/olcum/KP-14-buyuk-katalog.md` "KP-15a". Kalan: KP-15b (beklet ve geri çağır, aynı grubun öbür renk ve
+ebatları, müşteri ve KRA PIN'i); kesirli adet (metre, kilo; plan §9 "adetle satılmayan ürün" sorusu, bugün tam adetle ve
+birim adı görünerek satılır); yanlış okutulan satırı kasiyerin PIN'siz silmesi (bugün yetkili onayı); müşteri ekranı
+eşleştirmesi satış ekranında yok (Yönetim'den); "adisyon" sözü satış ekranı dışında 18 yerde (yardım, patron, kasa ve gün
+sonu, raporlar, yönetim); AsilPOS Uzaktan mağaza kasasında da kafenin ekranını gösterir (KP-11); fiş değişmedi (KP-19);
+ilk açılışta ürün listesi yine iner (ölçüm belgesinde karar).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

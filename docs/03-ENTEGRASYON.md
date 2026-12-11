@@ -3315,6 +3315,15 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   kasası açılırken bir kez `barkodYaz` biçimine çevrilir; her çevrim denetim kaydında, çevrimden sonra yinelenen barkod uyarı
   olarak. Okutma yinelenmeyi görür (409); kafe kasasında hiçbir şey yazılmaz. Bu kasanın kendi verisidir, panele gitmez.
 
+### KP-15a: perakende satış ekranı (11 Aralık 2026, kasa 0.52.0)
+
+**Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü, menü eşitlemesi ve fiş aynı; göç, profil seviyesi ve menü kipi
+seviyesi yok. Satış ekranı KP-14'ün barkod ve arama uçlarını, var olan sipariş, indirim, iptal ve ödeme uçlarını kullanır.
+Tek yeni uç `POST /api/orders/:id/items/:itemId/adet` (`{ ekle: 1…98 }`): aynı ürün yeniden okutulunca satırın adedini
+artırır; `magazaSatis` kapısının arkasında (kafe kasasında `403 profil_kapali`), `siparis.al` ister, yazımla aynı işlemde
+yeniden hesaplar ve `order.items_added` olayını yayar. Satır indirimli, notlu, seçenekli, ikramlı, bekletilmiş, ödemesi
+alınmış ya da fiyatı ve vergisi ürünün bugünkünden farklıysa `409 line_not_mergeable`: ürün yeni satır olarak eklenir.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da

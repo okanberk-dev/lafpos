@@ -26,6 +26,8 @@ yoktur; ayrı adres, ayrı veri.
   deneme siparişi; üstteki onay şeridinden kabul edilir, platformun otomatik kabulü Yönetim › Paket platformları'nda
   açılırsa koşulları tutan sipariş kendiliğinden kabul edilir). İkisi de patron adına kısa bir oturumla yapılır.
 - Kafe bağlanana dek `lafpos.vercel.app` doğrudan demoyu açar; uzaktan görünüm (örnek özet) `?uzaktan=1` ile.
+- Demo profilsiz bir kafedir: mağaza kasasının satış ekranı (okuyucuyla satış, KP-15a) demoda yoktur; Kenya perakende
+  profiliyle demo KP-25'te. O ekran e2e'nin mağaza taramasında denenir (`e2e/perakende.mjs`).
 
 ## Denetim
 
