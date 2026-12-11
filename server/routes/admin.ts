@@ -317,10 +317,14 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
     const v = alanlar[alan];
     if (!v) continue;
     const degerler = barkodDenkleri(karsi === 'barcode' ? (barkodYaz(v) ?? v) : v);
+    // Barkodun karşısındaki stok kodu iç boşluğuyla saklanır ('AB 12'); okutma 'AB 12'yi barkod olarak 'AB12'ye çevirir.
+    // Boşluksuz biçimi de karşılaştırılır (dizinsiz tarama, yalnız yazma anında)
+    const eslesme =
+      alan === 'barcode' && karsi === 'sku' ? or(inArray(kolon, degerler), inArray(sql`replace(${P.sku}, ' ', '')`, degerler)) : inArray(kolon, degerler);
     const o = t
       .select({ id: P.id, name: P.name, hidden: P.hidden, extRemovedAt: P.extRemovedAt })
       .from(P)
-      .where(selfId ? and(inArray(kolon, degerler), ne(P.id, selfId)) : inArray(kolon, degerler))
+      .where(selfId ? and(eslesme, ne(P.id, selfId)) : eslesme)
       .get();
     if (!o) continue;
     const durum = o.extRemovedAt != null ? ' (şubenin menüsünden kaldırılmış)' : o.hidden ? ' (kasada gizli)' : '';

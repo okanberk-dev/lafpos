@@ -274,6 +274,12 @@ describe('mağaza kasasında', () => {
       // Düzenlemede de; ürünün kendi barkodu kendi stok kodu olabilir
       expect((await h.call<{ code: string }>('patron', 'PATCH', `/admin/products/${z}`, { barcode: '30001001' })).json.code).toBe('barcode_taken');
       expect((await h.call('patron', 'PATCH', `/admin/products/${z}`, { barcode: 'RAF-77' })).status).toBe(200);
+      // İç boşluklu stok kodu ('ab 12' → 'AB 12') boşluksuz barkodla da çakışır: okutma 'AB 12'yi barkod olarak 'AB12' okur
+      // (doğrulama, 11 Ara 2026: yazma anında yakalanmıyor, okutma 409 veriyordu)
+      const bosluklu = await urun({ name: 'Boşluklu B', sku: 'ab 12' });
+      const b2 = await yeni({ name: 'Boşluksuz A', barcode: 'AB12' });
+      expect([b2.status, b2.json.code, b2.json.productId]).toEqual([409, 'barcode_taken', bosluklu]);
+      expect((await barkod('kasa', 'AB 12')).json).toMatchObject({ via: 'sku', product: { id: bosluklu } });
     });
 
     it('GTIN denkleri: EAN-13 olarak okunan UPC-A ve 12 hane okunan EAN-13 bulunur; aynı GTIN ikinci ürüne yazılamaz', async () => {
