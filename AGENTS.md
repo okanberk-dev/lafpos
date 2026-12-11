@@ -47,9 +47,11 @@ Bu repoda çalışan her ajan ve geliştirici için.
    işareti (`modpos.isaret`) değişince işaret başına bir kez ve başarısız denemeden 30 dakika sonra çekilir; başarısız
    kendiliğinden deneme iş günü başına en çok 4 (henüz denenmemiş yeni işaretin tek denemesi bu sayıya bakmaz),
    çekimler arası en az 5 dakika (docs/03-ENTEGRASYON.md §4.5). Mağaza kasasında panelin stok belgeleri
-   (`GET /api/panel/pos/stok/belgeler`) kendi zamanlayıcısıyla yoklanmaz: yalnız bağlantı sorusunun yanıtındaki `stok`
-   işareti değişince, işaret başına bir kez çekilir (başarısızlıkta 2 dk, 10 dk, sonra bağlantı sorusu başına bir); stok
-   özeti gün kapanınca ve belge uygulamasından sonra birer kez, sonuç ve uygulandı bildirimleri giden kutusundan gider.
+   (`GET /api/panel/pos/stok/belgeler`) kendi zamanlayıcısıyla yoklanmaz: bağlantı sorusunun yanıtındaki `stok`
+   işareti değişince, işaret başına bir kez çekilir (sayfa başına bir; başarısızlıkta 2 dk, 10 dk, sonra bağlantı sorusu
+   başına bir); ayrıca derleme ya da seviye değişince ve ürünü kasada olmayan belge beklerken menü uygulanınca ve gün
+   açılınca birer kez, Yönetim › Stok açılınca en sık 60 sn. Stok özeti gün kapanınca, belge uygulamasından sonra ve
+   deneme bitince birer kez; sonuç, durum ve uygulandı bildirimleri giden kutusundan gider.
    Kafe kasasında, stok kapalıyken ya da panel bağlantısı yokken hiç istek gitmez (docs/03-ENTEGRASYON.md §4l).
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
 8. **Arayüz metinleri Türkçe ve doğal**; İngilizcesi `shared/dil` sözlüğünden gelir (`t('ekran.ad')`), İngilizcede eksik
