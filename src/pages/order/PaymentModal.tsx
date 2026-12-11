@@ -1,4 +1,4 @@
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, Smartphone, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -83,6 +83,8 @@ export function PaymentModal({
 }) {
   const boot = useBoot();
   const paylasAcik = useKapi('masa');
+  // Mağazanın satış ekranı (KP-15a): "adisyon" yerine "satış"; ciro dışı kapanış (ikram, ödenmez, zayi) burada yok
+  const magaza = useEk('magazaSatis');
   const can = useCan();
   const qc = useQueryClient();
   const serviceMode = useServiceMode();
@@ -542,7 +544,7 @@ export function PaymentModal({
     // Self ve yarı self servis: müşteriye söylenecek numara ya da personelin götüreceği masa sonuç ekranında büyük
     const call = result.closed ? callFor(order, serviceMode) : null;
     // Başlık gövdede çizilir (pencerenin başlık şeridi yok): pencerenin erişilebilir adı da odur
-    const heading = result.closed ? 'Adisyon kapandı' : result.share ? `Pay ${result.share} alındı` : 'Ödeme alındı';
+    const heading = result.closed ? (magaza ? tt('perakende.kapandiBildirim') : 'Adisyon kapandı') : result.share ? `Pay ${result.share} alındı` : 'Ödeme alındı';
     return (
       <Modal open onClose={() => (result.closed ? onDone(true) : setResult(null))} size="sm" persistent ariaLabel={heading}>
         <div className="p-6 text-center">
@@ -632,7 +634,7 @@ export function PaymentModal({
       }}
     />
   );
-  const hasExtra = (okcOn && !devicePending) || order.payments.length > 0 || (order.status === 'acik' && order.source === 'pos');
+  const hasExtra = (okcOn && !devicePending) || order.payments.length > 0 || (order.status === 'acik' && order.source === 'pos' && !magaza);
   // Ödeme türleri gruplu (operatör: "seçenekleri kolay bulacak şekilde"): önce sık kullanılan nakit ve kart, sonra yemek
   // kartları, sonra öteki türler (havale, açık hesap, online, diğer); boş grup yok, tek grup başlıksız
   const methodGroups = [
@@ -955,7 +957,7 @@ export function PaymentModal({
                       </Button>
                     }
                   >
-                    Açık hesap için adisyona müşteri ekleyin
+                    {magaza ? tt('perakende.acikHesapMusteri') : 'Açık hesap için adisyona müşteri ekleyin'}
                   </Notice>
                 ))}
             </div>
@@ -1076,7 +1078,7 @@ export function PaymentModal({
               {payments}
             {/* Ciro dışı kapanış seyrek ve denetime yazılır: ödeme adımlarının ardında, sakin düğmelerle. Ücret alınmadan
                 kapanır; ikram, ödenmez ve zayi raporda ve Z'de ayrı (shared/comp.ts) */}
-              {order.status === 'acik' && order.source === 'pos' && (
+              {order.status === 'acik' && order.source === 'pos' && !magaza && (
               <div>
                 <div className={SECTION}>Ciro dışı kapat</div>
                 {/* Açıklama düğmenin ipucunda ve gerekçe penceresinin alt satırında (tutar ve nereye düştüğü) */}

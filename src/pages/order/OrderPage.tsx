@@ -76,7 +76,8 @@ import { NumaratorModal } from './NumaratorModal';
 import { appUrl } from '@/lib/demo';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { RoomBox } from './RoomBox';
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
+import PerakendeSatis from './perakende/PerakendeSatis';
 
 type Dialog = null | 'tukendi' | 'menu' | 'ekran' | 'odeme' | 'tasi' | 'bol' | 'indirim' | 'kisi' | 'iptal' | CompKind | 'yenidenac' | 'not' | 'musteri' | 'cikis' | 'numarator';
 
@@ -110,7 +111,16 @@ function PayLabel({ action, amount, inline }: { action: string; amount: number; 
   );
 }
 
+/**
+ * `/adisyon/:id`: mağaza kasasında (profil `perakende`) satış ekranı (KP-15a, ./perakende/PerakendeSatis.tsx), kafe
+ * kasasında ve AsilPOS Uzaktan'da bugünkü adisyon ekranı (aşağıda, değişmeden). Adres aynı: fiş, Uzaktan ve sipariş
+ * listesinin bağlantıları iki kasada da çalışır
+ */
 export default function OrderPage() {
+  return useEk('magazaSatis') ? <PerakendeSatis /> : <KafeAdisyon />;
+}
+
+function KafeAdisyon() {
   const { id = '' } = useParams();
   const boot = useBoot();
   // Bar ekranı ve "Bara gönder" (Yönetim › Ayarlar): kapalıyken kalemler bara gitmez, düğmeler "Kaydet" der

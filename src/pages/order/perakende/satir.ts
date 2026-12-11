@@ -1,0 +1,39 @@
+import type { OrderDTO, OrderItemDTO } from '@shared/types';
+
+/** Satırın adet ucunun bir istekte ekleyebildiği en çok adet (sunucu: 1-98; satır en çok 99) */
+export const EKLE_EN_COK = 98;
+/** Bir satırın en çok adedi (sunucunun kalem sınırı) */
+export const SATIR_EN_COK = 99;
+
+/**
+ * Aynı ürünün yeniden okutulmasında adedi artacak satır (KP-15a). Sunucunun kuralının (server/services/orders.ts
+ * `increaseItemQty`) ekrandaki ön denetimi: iptal, ikram, ödeme bekleyen, ödemesi alınmış, indirimli, notlu ya da
+ * seçenekli satır birleşmez; ürün yeni satır olur (indirim ve not o satırın adedine bağlı kalır, okutulan yeni adet
+ * sessizce indirimli satıra katılmaz). Fiyatı ya da vergisi değişmiş satırı sunucu reddeder (409 `line_not_mergeable`):
+ * ekran o zaman yeni satır ekler. Birden çok uygun satır varsa en son eklenen
+ */
+export function birlesecekSatir(order: Pick<OrderDTO, 'items'>, productId: string, ekle = 1): OrderItemDTO | null {
+  for (let i = order.items.length - 1; i >= 0; i--) {
+    const it = order.items[i];
+    if (it.productId !== productId) continue;
+    if (it.voided || it.complimentary || it.held || it.paidQty > 0) continue;
+    if (it.discount > 0 || it.discountReason || it.note || it.options.length) continue;
+    if (it.qty + ekle > SATIR_EN_COK) continue;
+    return it;
+  }
+  return null;
+}
+
+/** Ekranda görünen satırlar: iptal edilenler düşer (sunucu iptali denetim kaydında ve raporda tutar) */
+export const gorunenSatirlar = (order: Pick<OrderDTO, 'items'>): OrderItemDTO[] => order.items.filter((i) => !i.voided);
+
+/** Satırdaki ürün adedi toplamı */
+export const urunAdedi = (order: Pick<OrderDTO, 'items'>): number => gorunenSatirlar(order).reduce((a, i) => a + i.qty, 0);
+
+/** Yazılan adet: yalnız 0-99 arası tam sayı; başka her şey null */
+export function adetOku(metin: string): number | null {
+  const s = metin.trim();
+  if (!/^\d{1,2}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 0 && n <= SATIR_EN_COK ? n : null;
+}
