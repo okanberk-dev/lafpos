@@ -541,10 +541,11 @@ export function PaymentModal({
   if (!open) return null;
 
   if (result) {
-    // Self ve yarı self servis: müşteriye söylenecek numara ya da personelin götüreceği masa sonuç ekranında büyük
-    const call = result.closed ? callFor(order, serviceMode) : null;
+    // Self ve yarı self servis: müşteriye söylenecek numara ya da personelin götüreceği masa sonuç ekranında büyük. Mağaza
+    // kasasında çağrı ekranı yok (KP-15a): numara ve çağrı satırı çizilmez. Sonuç ekranının metinleri sözlükten (`odemeSonuc.*`)
+    const call = result.closed && !magaza ? callFor(order, serviceMode) : null;
     // Başlık gövdede çizilir (pencerenin başlık şeridi yok): pencerenin erişilebilir adı da odur
-    const heading = result.closed ? (magaza ? tt('perakende.kapandiBildirim') : 'Adisyon kapandı') : result.share ? `Pay ${result.share} alındı` : 'Ödeme alındı';
+    const heading = result.closed ? (magaza ? tt('perakende.kapandiBildirim') : tt('odemeSonuc.kapandi')) : result.share ? tt('odemeSonuc.pay', { pay: result.share }) : tt('odemeSonuc.alindi');
     return (
       <Modal open onClose={() => (result.closed ? onDone(true) : setResult(null))} size="sm" persistent ariaLabel={heading}>
         <div className="p-6 text-center">
@@ -554,33 +555,33 @@ export function PaymentModal({
           <h2 className="mt-3 text-lg font-semibold">{heading}</h2>
           <p className="tabular mt-0.5 text-sm text-muted">
             {tl(result.amount + result.tip)} · {result.method}
-            {result.tip > 0 && ` · ${tl(result.tip)} bahşiş dahil`}
+            {result.tip > 0 && ` · ${tt('odemeSonuc.bahsisDahil', { tutar: tl(result.tip) })}`}
           </p>
           {/* Para üstü kasiyerin ilk işi: en üstte, nötr kutuda mürekkep kenarla (sarı zamanın rengidir) */}
           {result.change == null && (
             <p role="status" className="mt-5 rounded-xl border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] p-3 text-sm font-medium text-ink">
-              Para üstünü cihazın fişinden verin
+              {tt('odemeSonuc.cihazFisi')}
             </p>
           )}
           {result.change != null && result.change > 0 && (
             <div className="mt-5 rounded-xl border border-[var(--admin-ink-fill)] bg-surface p-4">
-              <div className="text-[13px] font-medium text-ink-2">Para üstü</div>
+              <div className="text-[13px] font-medium text-ink-2">{tt('odemeSonuc.paraUstu')}</div>
               <div className="tabular font-headline text-5xl font-bold tracking-tight">{tl(result.change)}</div>
             </div>
           )}
           {call && (
             <div className={cn('rounded-xl border border-line bg-surface-2 p-4', result.change !== 0 ? 'mt-3' : 'mt-5')}>
-              <div className="text-[13px] font-medium text-muted">{call.kind === 'masa' ? 'Masaya götürülecek' : 'Sipariş numarası'}</div>
+              <div className="text-[13px] font-medium text-muted">{call.kind === 'masa' ? tt('odemeSonuc.masaya') : tt('odemeSonuc.numara')}</div>
               <div className="tabular font-headline text-5xl font-bold tracking-tight">{call.kind === 'masa' ? numaratorLabel(call.value) : call.value}</div>
-              {call.kind === 'numara' && <div className="mt-1 text-xs text-muted">Hazır olunca çağrı ekranında görünür</div>}
+              {call.kind === 'numara' && <div className="mt-1 text-xs text-muted">{tt('odemeSonuc.cagri')}</div>}
             </div>
           )}
           <div className="mt-6 grid gap-2">
             <Button variant="primary" size="lg" onClick={() => (result.closed ? onDone(true) : setResult(null))}>
-              {result.closed ? (doneLabel ?? (order.type === 'tezgah' ? 'Yeni satış' : 'Tamam')) : result.share ? 'Sıradaki pay' : 'Kalanı al'}
+              {result.closed ? (doneLabel ?? (order.type === 'tezgah' ? tt('odemeSonuc.yeniSatis') : tt('odemeSonuc.tamam'))) : result.share ? tt('odemeSonuc.siradakiPay') : tt('odemeSonuc.kalaniAl')}
             </Button>
             <Button icon={<Printer className="size-4" />} onClick={() => void printBill()}>
-              Fiş yazdır
+              {tt('odemeSonuc.fisYazdir')}
             </Button>
           </div>
         </div>

@@ -52,6 +52,8 @@ const KAPALI = ['/masalar', '/mutfak', '/rezervasyon', '/cihaz', '/yonetim/masa-
  */
 const KAFE_SOZU = /(?<![\p{L}\d])(?:masa(?!üst)|adisyon|garson|mutfak|kafe|karaoke|şeker|süt(?!un))\p{L}*|(?<![\p{L}\d])bar(?:a|da|dan|ın|ı|lar)?(?![\p{L}\d])/giu;
 const SATIS_SOZU = /^adisyon/u;
+/** Satış ekranında (mağazada çağrı ekranı yok) kafenin çağrı ekranı sözü de sorundur */
+const CAGRI_SOZU = /çağrı ekran\p{L}*/giu;
 
 /** Satış ekranlarının ek görünümleri (KP-15a): 320 px telefon, küçük ve dokunmatik kasa bilgisayarı; yalnız kasiyer */
 const SATIS_GORUNUMLERI = ['kucuk-telefon', 'kucuk-pc', 'dokunmatik-pc'];
@@ -316,7 +318,7 @@ export async function runPerakende(browser) {
     const sozler = await kafeSozleri(page);
     // Temiz ekranda masa, garson, mutfak ve bar hiç yok; satış sözlüğü (adisyon) KP-15'in kalan yerlerine bırakılır,
     // adıyla raporlanır. Satış ekranında (KP-15a) hiçbiri yok
-    const kafe = tur === 'satis' ? sozler : tur === 'temiz' ? sozler.filter((w) => !SATIS_SOZU.test(w)) : [];
+    const kafe = tur === 'satis' ? [...sozler, ...(await page.evaluate((kaynak) => document.body.innerText.match(new RegExp(kaynak, 'giu')) ?? [], CAGRI_SOZU.source))] : tur === 'temiz' ? sozler.filter((w) => !SATIS_SOZU.test(w)) : [];
     if (kafe.length) problems.push(`kafe sözü: ${kafe.join(', ')}`);
     const birakilan = tur === 'kp15' ? sozler : tur === 'temiz' ? sozler.filter((w) => SATIS_SOZU.test(w)) : [];
     if (birakilan.length) kp15.set(ad, new Set([...(kp15.get(ad) ?? []), ...birakilan]));
@@ -380,6 +382,16 @@ export async function runPerakende(browser) {
     const hediye = await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Gift Wrap', price: 10_000, kdvRate: 0 });
     // Metreyle satılan kumaş (KP-15a: tam adetle satılır, birimi satırda yazar)
     await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Linen Fabric', price: 120_000, kdvRate: 16, barcode: '6001234500029', saleUnit: 'metre' });
+    // Uzun adlı ve nitelikli ürün: 320 px'te arama sonucunun fiyatı kutunun içinde kalır
+    await a.call('patron', 'POST', '/admin/products', {
+      categoryId: kat.id,
+      name: 'Egyptian Cotton Bath Towel Extra Large Charcoal',
+      price: 760_000,
+      kdvRate: 16,
+      barcode: '6001234500036',
+      sku: 'TWL-CHR-90150-XL',
+      attributes: [{ name: 'Colour', value: 'Charcoal' }, { name: 'Size', value: '90x150' }],
+    });
     await a.call('kasa', 'POST', '/cash/day/open', { openingCash: 500_000 });
     const kapanan = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
     const k2 = await a.call('kasa', 'POST', `/orders/${kapanan.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
@@ -431,6 +443,7 @@ export async function runPerakende(browser) {
     }
     if (yalnizAkis) {
       await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
+      await aramaDarEkranda(browser, server, a, failures);
       return { failures, pages, kp15: [] };
     }
     // Koşullu ürün yükü (KP-14): açılış verisi ürün listesini taşımaz, işaretini taşır; satış ekranı listeyi ayrı uçtan bir
@@ -510,6 +523,7 @@ export async function runPerakende(browser) {
     }
     // Satış ekranında okuyucuyla satış (KP-15a)
     await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
+    await aramaDarEkranda(browser, server, a, failures);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -623,8 +637,15 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
 
     adim = 'odak hiçbir yerde değilken okutma';
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    // Otomatik kilit okutmayı etkinlik sayar: yutulan her tuş etkinlik olayını yayar
+    await page.evaluate(() => {
+      window.__etkinlik = 0;
+      window.addEventListener('asilpos:etkinlik', () => window.__etkinlik++);
+    });
     await okut(page, YASTIK);
     await adetBekle('Cotton Pillow', 1);
+    const etkinlik = await page.evaluate(() => window.__etkinlik);
+    if (etkinlik < YASTIK.length + 1) failures.push(`perakende · satış akışı: okutma etkinlik sayılmadı (${etkinlik} olay; otomatik kilit sürekli okutan kasiyeri kilitler)`);
 
     adim = 'arama kutusundayken aynı ürün';
     await arama.click();
@@ -641,6 +662,22 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await page.keyboard.press('Escape');
     await adetBekle('Cotton Pillow', 2);
     if (!/metre/i.test(await satir('Linen Fabric').innerText())) failures.push('perakende · satış akışı: metreyle satılan ürünün birimi satırda yok');
+
+    adim = 'adet kutusundayken aynı ürün, sonra kutudan çıkış';
+    await yastikAdet.click();
+    await okut(page, YASTIK);
+    await adetBekle('Cotton Pillow', 3);
+    await until(async () => (await yastikAdet.inputValue()) === '3', 3000, `odaktaki adet kutusu okutulan adedi göstermedi (${await yastikAdet.inputValue()})`);
+    // Yazılmamış kutudan çıkmak hiçbir şey yapmaz: okutulan adet iptal edilmez, onay istenmez
+    await page.getByRole('heading', { level: 1 }).click();
+    await page.waitForTimeout(500);
+    if (await page.getByRole('dialog', { name: 'Yetkili onayı' }).count()) failures.push('perakende · satış akışı: yazılmamış adet kutusundan çıkınca yetkili onayı açıldı');
+    await adetBekle('Cotton Pillow', 3);
+    {
+      const o = await a.call('kasa', 'GET', `/orders/${new URL(page.url()).pathname.split('/').pop()}`);
+      const voided = o.items.filter((i) => i.voided).length;
+      if (voided) failures.push(`perakende · satış akışı: adet kutusundan çıkınca ${voided} kalem iptal edildi`);
+    }
 
     adim = 'insanın yazdığı arama';
     await arama.click();
@@ -671,7 +708,7 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     adim = 'art arda okutmalar';
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     for (const kod of [YASTIK, YASTIK, KUMAS, YASTIK]) await okut(page, kod);
-    await adetBekle('Cotton Pillow', 5);
+    await adetBekle('Cotton Pillow', 6);
     await adetBekle('Linen Fabric', 2);
 
     adim = 'adet: artı ve yazarak';
@@ -685,7 +722,10 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await page.getByRole('button', { name: 'Azalt: Linen Fabric' }).click();
     const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
     await onay.waitFor({ timeout: 5000 });
-    for (const d of PINS.mudur) await onay.getByRole('button', { name: d, exact: true }).click();
+    // Yetkili PIN'i klavyeden hızlı (40 ms aralık; okuyucu eşiğinin altında, insan): haneler kaybolmaz
+    await page.keyboard.type(PINS.mudur, { delay: 40 });
+    const haneler = onay.locator('[role="status"][aria-label$="hane girildi"]');
+    await until(async () => (await haneler.getAttribute('aria-label')) === '4 hane girildi', 3000, `40 ms aralıklı PIN'in haneleri kayboldu (${await haneler.getAttribute('aria-label')})`);
     await onay.getByRole('button', { name: 'Onayla', exact: true }).click();
     await adetBekle('Linen Fabric', 5);
 
@@ -697,17 +737,35 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await sp.getByRole('button', { name: 'Öğrenci', exact: true }).click();
     await sp.getByRole('button', { name: 'Uygula', exact: true }).click();
     await until(async () => (await satir('Duvet Cover Set King').innerText()).includes('İndirim'), 5000, 'satır indirimi görünmedi');
-    // İndirimli satıra okutulan aynı ürün yeni satır olur
+    // İndirimli satıra yazılan büyük adet: eksik adet yeni satır olur (+ düğmesi gibi), indirimli satır değişmez
+    adim = 'indirimli satıra adet yazma';
+    await satir('Duvet Cover Set King').first().getByRole('textbox').fill('3');
+    await page.keyboard.press('Enter');
+    await until(async () => (await satir('Duvet Cover Set King').count()) === 2, 8000, 'indirimli satıra yazılan adet yeni satır olmadı');
+    await adetBekle('Duvet Cover Set King', 2, 2);
+    if ((await satir('Duvet Cover Set King').first().getAttribute('data-adet')) !== '1') failures.push('perakende · satış akışı: indirimli satırın adedi değişti');
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
 
     adim = 'satış indirimi';
     await page.getByRole('button', { name: 'İndirim', exact: true }).click();
     const si = page.getByRole('dialog', { name: 'Satış indirimi' });
     await si.waitFor({ timeout: 5000 });
+    // Yüzde klavyeden hızlı (45 ms aralık, insan): "10" → %10, "0"a düşmez. Sonra silinir ve %5 seçilir (satır indirimiyle
+    // birlikte kasiyerin sınırında kalır)
+    const yuzde = si.locator('output[aria-label="İndirim yüzdesi"]');
+    await page.keyboard.type('10', { delay: 45 });
+    await until(async () => (await yuzde.innerText()).replace(/\s/g, '') === '%10', 3000, `45 ms aralıklı yüzde kayboldu (${await yuzde.innerText()})`);
+    await page.keyboard.press('Delete');
+    await until(async () => /^%0?$/.test((await yuzde.innerText()).replace(/\s/g, '')), 3000, `yüzde silinmedi (${await yuzde.innerText()})`);
     await si.getByRole('button', { name: '5', exact: true }).click();
     await si.getByPlaceholder('Ya da başka bir neden yazın').fill('Sadakat');
     await si.getByRole('button', { name: 'Uygula', exact: true }).click();
     await page.getByText('Satış indirimi', { exact: true }).first().waitFor({ timeout: 5000 });
+    await si.waitFor({ state: 'detached', timeout: 5000 });
+    {
+      const o = await a.call('kasa', 'GET', `/orders/${new URL(page.url()).pathname.split('/').pop()}`);
+      if (o.discountType !== 'percent' || o.discountValue !== 5) failures.push(`perakende · satış akışı: satış indirimi ${o.discountType} ${o.discountValue} (yüzde 5 beklenirdi)`);
+    }
 
     adim = 'ödeme penceresi açıkken okutma';
     const satirSayisi = await satirlar.count();
@@ -717,7 +775,13 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await okut(page, YASTIK);
     await page.getByText('Okutulan ürün eklenmedi: önce açık pencereyi kapatın').first().waitFor({ timeout: 5000 });
     await page.waitForTimeout(400);
-    if ((await satirlar.count()) !== satirSayisi || (await satir('Cotton Pillow').getAttribute('data-adet')) !== '5') failures.push('perakende · satış akışı: ödeme penceresi açıkken okutulan ürün eklendi');
+    if ((await satirlar.count()) !== satirSayisi || (await satir('Cotton Pillow').getAttribute('data-adet')) !== '6') failures.push('perakende · satış akışı: ödeme penceresi açıkken okutulan ürün eklendi');
+
+    adim = 'ödeme tutarı klavyeden hızlı';
+    // 45 ms aralıklı insan yazımı tutarın her hanesini yazar ("1500", "500" değil); sonra Tamamı
+    await page.keyboard.type('1500', { delay: 45 });
+    await until(async () => (await od.getByRole('button', { name: /^Alınacak tutar: / }).getAttribute('aria-label')) === 'Alınacak tutar: 1500', 3000, `45 ms aralıklı tutar kayboldu (${await od.getByRole('button', { name: /^Alınacak tutar: / }).getAttribute('aria-label')})`);
+    await od.getByRole('button', { name: /^Tamamı/ }).first().click();
 
     adim = 'M-Pesa kodu okuyucuyla, ödeme';
     await od.getByRole('button', { name: /M-Pesa/ }).first().click();
@@ -738,19 +802,74 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await sonuc.getByRole('button', { name: 'Fiş yazdır' }).click({ timeout: 5000 });
     await page.waitForTimeout(500);
 
-    adim = 'sonuç ekranında okutma: yeni satış';
-    await okut(page, YASTIK);
+    adim = 'sonuç ekranında aralıksız okutmalar: yeni satış';
+    // Üç okutma aralıksız: yeni satışa geçerken biri kaybolmaz
+    for (const k of [YASTIK, KUMAS, YASTIK]) await okut(page, k);
     await page.waitForURL((u) => u.href !== ilkAdres && /\/adisyon\//.test(u.pathname), { timeout: 8000 });
-    await adetBekle('Cotton Pillow', 1);
+    await adetBekle('Cotton Pillow', 2);
+    await adetBekle('Linen Fabric', 1);
     await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 5000, 'yeni satışta okuyucu kurulmadı');
     await okut(page, YASTIK);
-    await adetBekle('Cotton Pillow', 2);
+    await adetBekle('Cotton Pillow', 3);
+    const yeniAdres = page.url();
+    const yeniId = new URL(yeniAdres).pathname.split('/').pop();
+    const sunucudaAdet = async () => {
+      const o = await a.call('kasa', 'GET', `/orders/${yeniId}`);
+      return o.items.filter((i) => !i.voided).map((i) => `${i.name}×${i.qty}`).sort().join(', ');
+    };
+    const beklenenAdet = await sunucudaAdet();
+
+    adim = 'yenileme ve Geri: sonuç ekranında okutulan yeniden eklenmez';
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await adetBekle('Cotton Pillow', 3);
+    await page.waitForTimeout(800);
+    if ((await sunucudaAdet()) !== beklenenAdet) failures.push(`perakende · satış akışı: sayfa yenilenince ürün yeniden eklendi (${await sunucudaAdet()}; ${beklenenAdet} beklenirdi)`);
+    await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.goBack({ waitUntil: 'domcontentloaded' });
+    await page.waitForURL(yeniAdres, { timeout: 8000 });
+    await adetBekle('Cotton Pillow', 3);
+    await page.waitForTimeout(800);
+    if ((await sunucudaAdet()) !== beklenenAdet) failures.push(`perakende · satış akışı: Geri'yle dönünce ürün yeniden eklendi (${await sunucudaAdet()}; ${beklenenAdet} beklenirdi)`);
     // Temizlik: yeni satış iptal (gün sonu taraması açık satış istemez)
     await a.call('patron', 'POST', `/orders/${new URL(page.url()).pathname.split('/').pop()}/cancel`, { reason: 'Tarama' });
     for (const p of problems.filter((x) => !beklenen(x))) failures.push(`perakende · satış akışı: ${p}`);
   } catch (e) {
     failures.push(`perakende · satış akışı · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-satis-akisi-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * 320 px telefonda sunucu araması (KP-15a): uzun adlı ve nitelikli ürünün sonucu açılır kutunun içinde kalır; fiyat görünür,
+ * liste içten yatay taşmaz (belge düzeyindeki taşma denetimi bunu görmez)
+ */
+async function aramaDarEkranda(browser, server, a, failures) {
+  const { context, page } = await openContext(browser, 'kucuk-telefon', a.tokens.kasa);
+  const where = 'perakende · kucuk-telefon · arama sonucu';
+  try {
+    await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+    const arama = page.getByRole('searchbox', { name: 'Ürün ara' });
+    await arama.click();
+    await page.keyboard.type('towel', { delay: 120 });
+    const liste = page.getByRole('list', { name: 'Arama sonuçları' });
+    await liste.getByRole('button', { name: /Egyptian Cotton Bath Towel/ }).first().waitFor({ timeout: 8000 });
+    const olcu = await liste.evaluate((ul) => {
+      const kutu = ul.parentElement.getBoundingClientRect();
+      const tasan = [...ul.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > kutu.right + 1).length;
+      const fiyat = [...ul.querySelectorAll('button > span:last-child')].map((x) => x.getBoundingClientRect()).filter((r) => r.right > kutu.right + 1 || r.left < kutu.left - 1).length;
+      const kaydir = [ul, ul.parentElement].filter((el) => el.scrollWidth > el.clientWidth + 1).length;
+      return { tasan, fiyat, kaydir };
+    });
+    if (olcu.tasan || olcu.fiyat || olcu.kaydir) failures.push(`${where}: sonuç kutudan taşıyor (taşan düğme ${olcu.tasan}, görünmeyen fiyat ${olcu.fiyat}, yatay kayan kapsayıcı ${olcu.kaydir})`);
+    await arama.fill('');
+  } catch (e) {
+    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
     await context.close();
   }

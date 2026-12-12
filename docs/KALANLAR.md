@@ -156,12 +156,21 @@ ses ve titreşim, kod "Aramada aç" ile aramaya; 409'da eşleşenlerden seçim; 
 ekranında yeni satışı açar). Arama sunucuda (150 ms bekleyerek, eski yanıt atılır, ok tuşları ve Enter). Adet: + ve −,
 yazarak; − ve azaltma var olan iptal kuralıyla ("Adet azaltıldı" nedeniyle; satır mağazada servis durumunda olduğundan
 kasiyer için yetkili PIN'i ister). İndirim, ödeme ve fiş var olan uçlar ve pencerelerle; ikram (ciro dışı kapatma) mağazada
-gizli. Ölçüm `docs/olcum/KP-14-buyuk-katalog.md` "KP-15a". Kalan: KP-15b (beklet ve geri çağır, aynı grubun öbür renk ve
+gizli. İnceleme düzeltmeleri: okuyucunun bıraktığı insan tuşları tek tek ve çizimle gider (tuş takımı: ödeme tutarı,
+yetkili PIN'i, indirim 40-45 ms aralıkla da hanesini kaybetmez); okutma otomatik kilitte etkinlik sayılır
+(`src/lib/okuyucu/etkinlik.ts`); ödeme sonucunda okutulanlar bellekte bekleyip yeni satışa bir kez eklenir (yenileme ve
+Geri yeniden eklemez; aralıksız okutma kaybolmaz); yazılmamış adet kutusu çıkışta bir şey yapmaz; indirimli satıra yazılan
+fazla adet yeni satır olur; 320 px'te arama sonucu kutuda kalır; mağazanın ödeme sonucunda çağrı satırı yok ve sonuç ekranı
+sözlükte (`odemeSonuc.*`); satış ekranı kafe paketinden ayrı parça. Tabandaki tarihe bağlı altın test
+(`tests/islem-kodu-tr-sabit.test.ts`, rapor adı ve Türkçe gün) bu dalda düzeldi; KP-18 dalına da taşınmalı. Ölçüm
+`docs/olcum/KP-14-buyuk-katalog.md` "KP-15a". Kalan: KP-15b (beklet ve geri çağır, aynı grubun öbür renk ve
 ebatları, müşteri ve KRA PIN'i); kesirli adet (metre, kilo; plan §9 "adetle satılmayan ürün" sorusu, bugün tam adetle ve
 birim adı görünerek satılır); yanlış okutulan satırı kasiyerin PIN'siz silmesi (bugün yetkili onayı); müşteri ekranı
 eşleştirmesi satış ekranında yok (Yönetim'den); "adisyon" sözü satış ekranı dışında 18 yerde (yardım, patron, kasa ve gün
 sonu, raporlar, yönetim); AsilPOS Uzaktan mağaza kasasında da kafenin ekranını gösterir (KP-11); fiş değişmedi (KP-19);
-ilk açılışta ürün listesi yine iner (ölçüm belgesinde karar).
+ilk açılışta ürün listesi yine iner (ölçüm belgesinde karar); ödeme penceresinin sonuç ekranı dışı İngilizcesi yok (bugünkü
+Türkçe; mağazada da); kilitten sonra giriş ekranında okutulan barkod PIN denemesi sayılır (okuyucu giriş ekranında yok;
+ayrı iş).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

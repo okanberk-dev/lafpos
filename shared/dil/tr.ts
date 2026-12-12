@@ -360,6 +360,21 @@ export const tr = {
   'perakende.yuzdeFazla': 'Yüzde 100’ü geçemez',
   'perakende.tutarFazla': 'Tutar ara toplamı geçemez',
   'hata.line_not_mergeable': 'Bu satıra eklenemez; ürün yeni satır olarak eklenir',
+  // ── Ödeme penceresinin sonuç ekranı (kafe ve mağaza; Türkçesi eski metnin aynısı) ──
+  'odemeSonuc.kapandi': 'Adisyon kapandı',
+  'odemeSonuc.pay': 'Pay {pay} alındı',
+  'odemeSonuc.alindi': 'Ödeme alındı',
+  'odemeSonuc.bahsisDahil': '{tutar} bahşiş dahil',
+  'odemeSonuc.cihazFisi': 'Para üstünü cihazın fişinden verin',
+  'odemeSonuc.paraUstu': 'Para üstü',
+  'odemeSonuc.masaya': 'Masaya götürülecek',
+  'odemeSonuc.numara': 'Sipariş numarası',
+  'odemeSonuc.cagri': 'Hazır olunca çağrı ekranında görünür',
+  'odemeSonuc.yeniSatis': 'Yeni satış',
+  'odemeSonuc.tamam': 'Tamam',
+  'odemeSonuc.siradakiPay': 'Sıradaki pay',
+  'odemeSonuc.kalaniAl': 'Kalanı al',
+  'odemeSonuc.fisYazdir': 'Fiş yazdır',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

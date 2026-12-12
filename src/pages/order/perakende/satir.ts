@@ -1,3 +1,4 @@
+import { lineGross } from '@shared/order-calc';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
 
 /** Satırın adet ucunun bir istekte ekleyebildiği en çok adet (sunucu: 1-98; satır en çok 99) */
@@ -36,4 +37,12 @@ export function adetOku(metin: string): number | null {
   if (!/^\d{1,2}$/.test(s)) return null;
   const n = Number(s);
   return n >= 0 && n <= SATIR_EN_COK ? n : null;
+}
+
+/**
+ * Satırda görünen tutar: adet × birim fiyat (shared/order-calc `lineGross`) eksi satır indirimi; ikram edilen satır 0
+ * (toplamın saydığı gibi). Yalnız gösterim: toplamı sunucu hesaplar (`order.totals`)
+ */
+export function satirTutari(it: Pick<OrderItemDTO, 'qty' | 'unitPrice' | 'discount' | 'complimentary'>): number {
+  return it.complimentary ? 0 : lineGross(it) - it.discount;
 }

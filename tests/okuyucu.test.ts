@@ -129,6 +129,26 @@ describe('okuyucu katmanının yeri', () => {
     for (const yol of kullananlar) expect(kaynak(yol), yol).not.toMatch(/useOkuyucu\(/);
     expect(kaynak('src/pages/order/perakende/PerakendeSatis.tsx')).toMatch(/useOkuyucu\(/);
   });
+  it('kafe kasasının ve Uzaktan\'ın sipariş ekranı paketi satış ekranını ve okuyucuyu taşımaz (ayrı parça)', () => {
+    const order = kaynak('src/pages/order/OrderPage.tsx');
+    expect(order).toMatch(/lazy\(\(\) => import\('\.\/perakende\/PerakendeSatis'\)\)/);
+    expect(order).not.toMatch(/^import [^\n]* from '\.\/perakende\//m);
+    expect(order).not.toMatch(/from '@\/lib\/okuyucu\//);
+    // Kabuk yalnız etkinlik olayının adını alır (küçük dosya), algılayıcıyı değil
+    expect(kaynak('src/components/AppShell.tsx')).not.toMatch(/okuyucu\/(useOkuyucu|algilayici)/);
+  });
+  it('yutulan tuş etkinliktir: okuyucu etkinlik olayını yayar, otomatik kilit onu dinler', async () => {
+    const { ETKINLIK_OLAYI, KILIT_ETKINLIKLERI } = await import('../src/lib/okuyucu/etkinlik');
+    expect(KILIT_ETKINLIKLERI).toEqual(['pointerdown', 'keydown', 'wheel', ETKINLIK_OLAYI]);
+    expect(kaynak('src/lib/okuyucu/useOkuyucu.ts')).toMatch(/window\.dispatchEvent\(new Event\(ETKINLIK_OLAYI\)\)/);
+    const kabuk = kaynak('src/components/AppShell.tsx');
+    expect(kabuk).toMatch(/const events = KILIT_ETKINLIKLERI;/);
+  });
+  it('bırakılan tuşlar tek tek ve çizimle gönderilir (tuş takımı değeri son çizimden okur; e2e: 45 ms aralıklı tutar, PIN, indirim)', () => {
+    const kanca = kaynak('src/lib/okuyucu/useOkuyucu.ts');
+    expect(kanca).toMatch(/flushSync\(\(\) => yer\.dispatchEvent\(olay\)\)/);
+    expect(kanca).toMatch(/flushSync\(\(\) => kutuyaYaz\(hedef, metin\)\)/);
+  });
   it('işlem kodu alanı okuyucunun yazdığını kabul eder (data-okuyucu-alani)', () => {
     expect(kaynak('src/components/IslemKoduAlani.tsx')).toMatch(/data-okuyucu-alani/);
   });

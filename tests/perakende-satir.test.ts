@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderItemDTO } from '@shared/types';
-import { adetOku, birlesecekSatir, gorunenSatirlar, urunAdedi } from '../src/pages/order/perakende/satir';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { adetOku, birlesecekSatir, gorunenSatirlar, satirTutari, urunAdedi } from '../src/pages/order/perakende/satir';
 
 /**
  * Mağazanın satış ekranının satır kuralları (KP-15a): aynı ürünün yeniden okutulmasında adedi artacak satır sunucunun
@@ -35,5 +37,18 @@ describe('yazılan adet', () => {
     expect(adetOku(' 12 ')).toBe(12);
     expect(adetOku('0')).toBe(0);
     for (const x of ['', '100', '1.5', '1,5', '-1', 'abc', '2a']) expect(adetOku(x), x).toBeNull();
+  });
+});
+
+describe('satırın tutarı (yalnız gösterim)', () => {
+  it('adet × birim fiyat eksi satır indirimi; ikram edilen satır 0 (toplam saymaz)', () => {
+    expect(satirTutari(kalem({ qty: 3, unitPrice: 250 }))).toBe(750);
+    expect(satirTutari(kalem({ qty: 2, unitPrice: 250, discount: 50 }))).toBe(450);
+    expect(satirTutari(kalem({ qty: 2, unitPrice: 250, complimentary: true }))).toBe(0);
+  });
+  it('satış ekranı satırın tutarını kendisi hesaplamaz: satirTutari (shared/order-calc lineGross)', () => {
+    const src = readFileSync(join(__dirname, '../src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+    expect(src).toMatch(/const tutar = satirTutari\(it\)/);
+    expect(src).not.toMatch(/it\.qty \* it\.unitPrice/);
   });
 });

@@ -30,7 +30,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, compCloseSubtitle, compReasonsOf } from '@shared/comp';
 import { tl, tlShort } from '@shared/money';
@@ -77,7 +77,11 @@ import { appUrl } from '@/lib/demo';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { RoomBox } from './RoomBox';
 import { useEk, useKapi } from '@/lib/profilKapisi';
-import PerakendeSatis from './perakende/PerakendeSatis';
+/**
+ * Mağaza kasasının satış ekranı ayrı parça (KP-15a): kafe kasası ve AsilPOS Uzaktan bu ekranın paketini indirirken satış
+ * ekranını ve okuyucu katmanını taşımaz
+ */
+const PerakendeSatis = lazy(() => import('./perakende/PerakendeSatis'));
 
 type Dialog = null | 'tukendi' | 'menu' | 'ekran' | 'odeme' | 'tasi' | 'bol' | 'indirim' | 'kisi' | 'iptal' | CompKind | 'yenidenac' | 'not' | 'musteri' | 'cikis' | 'numarator';
 
@@ -117,7 +121,13 @@ function PayLabel({ action, amount, inline }: { action: string; amount: number; 
  * listesinin bağlantıları iki kasada da çalışır
  */
 export default function OrderPage() {
-  return useEk('magazaSatis') ? <PerakendeSatis /> : <KafeAdisyon />;
+  return useEk('magazaSatis') ? (
+    <Suspense fallback={<PageLoading />}>
+      <PerakendeSatis />
+    </Suspense>
+  ) : (
+    <KafeAdisyon />
+  );
 }
 
 function KafeAdisyon() {
