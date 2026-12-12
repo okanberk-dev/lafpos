@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronLeft, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
@@ -68,6 +68,7 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
   const [sureDisi, setSureDisi] = useState(false);
+  const [suzgec, setSuzgec] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sonuc, setSonuc] = useState<IadeAramaSatiri[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
@@ -104,23 +105,34 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
         <Field label={t('iade.ara.alan')} hint={t('iade.ara.ipucu')}>
           <Input ref={alan} value={q} onChange={(e) => setQ(e.target.value)} inputMode="text" autoCapitalize="characters" enterKeyHint="search" maxLength={40} />
         </Field>
-        <details className="group rounded-[var(--r-tile)] border border-line px-3 py-2 open:pb-3">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-ink-2">{t('iade.ara.suzgec')}</summary>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <Field label={t('iade.ara.tarihten')}>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </Field>
-            <Field label={t('iade.ara.tarihe')}>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </Field>
-            <Field label={t('iade.ara.enAz')}>
-              <Input value={min} onChange={(e) => setMin(e.target.value)} inputMode="decimal" className="tabular text-right" />
-            </Field>
-            <Field label={t('iade.ara.enCok')}>
-              <Input value={max} onChange={(e) => setMax(e.target.value)} inputMode="decimal" className="tabular text-right" />
-            </Field>
-          </div>
-        </details>
+        {/* Süzgeç kendi düğmesiyle açılır: kapalı <details> içindeki alanlar telefonda kırpılmış sayılıyordu */}
+        <div className="rounded-[var(--r-tile)] border border-line px-3">
+          <button
+            type="button"
+            aria-expanded={suzgec}
+            onClick={() => setSuzgec((v) => !v)}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-sm font-medium text-ink-2"
+          >
+            <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', suzgec && 'rotate-90')} />
+            {t('iade.ara.suzgec')}
+          </button>
+          {suzgec && (
+            <div id="iade-suzgec" className="grid gap-3 pb-3 sm:grid-cols-2">
+              <Field label={t('iade.ara.tarihten')}>
+                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+              <Field label={t('iade.ara.tarihe')}>
+                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              </Field>
+              <Field label={t('iade.ara.enAz')}>
+                <Input value={min} onChange={(e) => setMin(e.target.value)} inputMode="decimal" className="tabular text-right" />
+              </Field>
+              <Field label={t('iade.ara.enCok')}>
+                <Input value={max} onChange={(e) => setMax(e.target.value)} inputMode="decimal" className="tabular text-right" />
+              </Field>
+            </div>
+          )}
+        </div>
         <Toggle checked={sureDisi} onChange={setSureDisi} label={t('iade.ara.sureDisi')} block />
         <Button type="submit" variant="primary" size="lg" block icon={<Search className="size-4" />} loading={busy}>
           {t('iade.ara.dugme')}
