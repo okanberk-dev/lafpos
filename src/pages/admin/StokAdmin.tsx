@@ -11,6 +11,7 @@ import { get } from '@/lib/api';
 import { useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
+import { StokBelgeleri } from './StokBelgeleri';
 
 /** Yazdıkça aramanın bekleyişi; okuyucunun Enter'ı beklemez */
 const ARA_BEKLE = 300;
@@ -31,7 +32,7 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Klavye gibi çalışan barkod okuyucu arama alanına
  * yazar ve Enter basar: tam eşleşen ürün varsa geçmişi hemen açılır. Odak başka yerdeyken okutulan ilk karakter arama
  * alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
- * uç 403 döner. Satış ekranı adet göstermez
+ * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`)
  */
 export default function StokAdmin() {
   const t = useT();
@@ -166,6 +167,7 @@ export default function StokAdmin() {
           </>
         )}
       </Card>
+      <StokBelgeleri />
       <HareketCekmecesi urun={secili} onClose={() => setSecili(null)} />
     </div>
   );
