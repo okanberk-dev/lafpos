@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect } from 'react';
+import { Fragment, type ReactNode, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
@@ -9,6 +9,7 @@ import { lineGross } from '@shared/order-calc';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO, OrderDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
+import { t as metin } from '@shared/dil';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { post } from './api';
@@ -296,6 +297,15 @@ export const receiptCustomerName = (order: Pick<OrderDTO, 'customer'>, settings:
  * Adisyon (hesap fişi, bilgi fişi). Mali değeri yoktur: mali fiş ÖKC'den (yazarkasa) kesilir. `share`: paylaşımlı
  * hesapta kişinin payı da basılır
  */
+/**
+ * Ödemenin işlem kodu (KP-18): kodlu ödeme satırının altında kısa satır ("M-Pesa ref SLK4H7Q2XY"). Kod yalnız profili
+ * varsayılan olmayan kasada yazılır: Türkiye'nin fişinde satır yok
+ */
+function KodSatiri({ p }: { p: { methodName: string; reference?: string } }) {
+  if (!p.reference) return null;
+  return <div className="rc-small">{metin('islemKodu.fisSatiri', { tur: p.methodName, kod: p.reference })}</div>;
+}
+
 export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: OrderDTO; boot: BootstrapDTO; sizeLabel: (s: string) => string; share?: { no: number; of: number; amount: number }; /** Ödemeden sonra müşteri nüshası: sipariş no en büyük öğe, "mali değeri yoktur" */ copy?: boolean }) {
   const t = order.totals;
   const live = order.items.filter((i) => !i.voided);
@@ -358,7 +368,10 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
       {payments.length > 0 && (
         <div className="rc-block">
           {payments.map((p) => (
-            <Row key={p.id} l={p.methodName} r={tlPlain(p.amount)} />
+            <Fragment key={p.id}>
+              <Row l={p.methodName} r={tlPlain(p.amount)} />
+              <KodSatiri p={p} />
+            </Fragment>
           ))}
         </div>
       )}
@@ -401,7 +414,7 @@ export function StoreCopyReceipt({
 }: {
   order: OrderDTO;
   boot: BootstrapDTO;
-  payments: Pick<OrderDTO['payments'][number], 'id' | 'methodName' | 'amount' | 'tip'>[];
+  payments: Pick<OrderDTO['payments'][number], 'id' | 'methodName' | 'amount' | 'tip' | 'reference'>[];
   device?: { receiptNo: number | null; zNo: number | null; docId?: string | null; docLabel?: string | null } | null;
   cashier: string | null;
   at?: number;
@@ -462,7 +475,10 @@ export function StoreCopyReceipt({
       <Row l="Adisyon toplamı" r={tlPlain(order.total)} />
       <div className="rc-block">
         {payments.map((p) => (
-          <Row key={p.id} l={p.tip > 0 ? `${p.methodName} (bahşiş ${tlPlain(p.tip)})` : p.methodName} r={tlPlain(p.amount + p.tip)} />
+          <Fragment key={p.id}>
+            <Row l={p.tip > 0 ? `${p.methodName} (bahşiş ${tlPlain(p.tip)})` : p.methodName} r={tlPlain(p.amount + p.tip)} />
+            <KodSatiri p={p} />
+          </Fragment>
         ))}
       </div>
       {comp ? (

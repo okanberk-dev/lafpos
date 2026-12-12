@@ -16,7 +16,11 @@ import { tl } from '@shared/money';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
-import { mobilParaAcik } from '@shared/profil';
+import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
+import { islemKoduAyari, type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
+
+/** Denetim kaydının ayar adları (KP-18) */
+const KOD_AYARI_ADI: Record<IslemKoduAyari | 'yok', string> = { yok: 'Sorulmaz', istege: 'İsteğe bağlı', zorunlu: 'Zorunlu' };
 import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
@@ -1366,7 +1370,22 @@ const methodShape = z.object({
   active: z.boolean().default(true),
   // Tahsilat yolu: yalnız yemek kartında saklanır (shared/yemek-karti.ts `tahsilatYolu`); gönderilmezse türün varsayılanı
   collectVia: z.enum(['cihaz', 'harici']).nullish(),
+  // İşlem kodu ayarı (KP-18): yalnız profili varsayılan olmayan şubede okunur (`kodAyari`); Türkiye'de alan yok sayılır
+  reference: z.unknown().optional(),
 });
+
+/**
+ * Gövdenin işlem kodu ayarı (KP-18; shared/islem-kodu.ts): kapı kapalıysa (Türkiye) ya da alan gelmediyse `undefined`
+ * (yazılmaz, yanıt bugünkü gibi); açıkken boş, `istege` ya da `zorunlu`, başkası 400
+ */
+function kodAyari(v: unknown, kind: string): IslemKoduAyari | null | undefined {
+  if (v === undefined || !islemKoduAcik(kasaProfili())) return undefined;
+  if (v === null || v === '') return null;
+  const a = islemKoduAyari(v);
+  if (!a) throw bad('İşlem kodu ayarı sorulmaz, isteğe bağlı ya da zorunlu olur', 'reference_setting');
+  if (!islemKoduSorulur(kind)) throw bad('Nakit, açık hesap ve yemek platformu türünde işlem kodu sorulmaz', 'reference_setting');
+  return a;
+}
 /**
  * Nakit türü (`kind = 'nakit'`; para üstü, çekmece) yalnız Z'nin Nakit alanına gider, Nakit alanına da yalnız nakit
  * türü. Beklenen nakit ve Z nakdi ikisi de ödemeye dondurulan `zField`'dan sayılır (services/days.ts); eşleşme,
@@ -1394,8 +1413,10 @@ function assertMobil(kind: string, zField: string, yeni: boolean) {
  * eksikse, otomatik gönderim kapalıysa `warn`; `shared/yemek-karti.ts` `mealPosPlan`), `phone`, telefondan alınırsa
  * mali fiş (`externalMealPlan`), `deviceAuto`, Öde ödemeyi kendiliğinden cihaza gönderir mi (kapalıysa fiş ayrıca kesilir)
  */
-const methodRow = (m: typeof schema.paymentMethods.$inferSelect) => ({
+const methodRow = ({ reference, ...m }: typeof schema.paymentMethods.$inferSelect) => ({
   ...m,
+  // İşlem kodu ayarı yalnız profili varsayılan olmayan kasada ve ayarlıysa (Türkiye'nin yanıtında anahtar yok)
+  ...(reference && islemKoduAcik(kasaProfili()) ? { reference } : {}),
   collectVia: tahsilatYolu(m),
   ...(m.kind === 'yemek' ? { pos: mealPosPlanFor(m), phone: externalMealPlanFor(m), deviceAuto: okcDeviceAuto() } : {}),
 });
@@ -1412,17 +1433,22 @@ adminRoutes.post('/payment-methods', async (c) => {
   odemeCinsiKapisi(input.kind);
   assertCashPair(input.kind, input.zField);
   assertMobil(input.kind, input.zField, true);
+  const { reference, ...rest } = input;
+  const kod = kodAyari(reference, input.kind);
   const id = ulid();
-  db.insert(schema.paymentMethods).values({ id, ...input, channel: input.channel ?? null, collectVia: input.kind === 'yemek' ? (input.collectVia ?? null) : null }).run();
+  db.insert(schema.paymentMethods).values({ id, ...rest, channel: input.channel ?? null, collectVia: input.kind === 'yemek' ? (input.collectVia ?? null) : null, ...(kod ? { reference: kod } : {}) }).run();
   changed('settings', 'method.created', user.id);
   return c.json({ id });
 });
 adminRoutes.patch('/payment-methods/:id', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'ayar.yonet');
-  const input = await body(c, patchOf(methodShape));
+  const { reference: kodHam, ...input } = await body(c, patchOf(methodShape));
   const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, c.req.param('id'))).get();
   if (!m) throw notFound('Ödeme türü');
+  // Kod sorulmayan türe (nakit, açık hesap, platform) çevrilen türün ayarı kendiliğinden düşer (kapı kapalıysa dokunulmaz)
+  const kodTuru = input.kind ?? m.kind;
+  const kod = kodHam === undefined && m.reference && !islemKoduSorulur(kodTuru) && islemKoduAcik(kasaProfili()) ? null : kodAyari(kodHam, kodTuru);
   // Tür yemek kartına çevrilmez (KP-12); var olan yemek kartı türü kapatılabilir
   if (input.kind !== undefined && input.kind !== m.kind) odemeCinsiKapisi(input.kind);
   // Yalnız tür ya da alan değişiyorsa: eski bir uyumsuz kayıt kapatılabilsin ("Kapat" yalnız `active` gönderir)
@@ -1431,7 +1457,7 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
   const kind = input.kind ?? m.kind;
   if (input.collectVia === 'harici' && kind !== 'yemek') throw bad('Cihaz dışında tahsilat yalnız yemek kartı türlerinde seçilir', 'collect_via_kind');
   // Tahsilat yolu yalnız yemek kartında saklanır; tür yemek kartından çıkınca silinir (varsayılanı "cihaz")
-  const fields = patchFields({ ...input, ...(kind !== 'yemek' ? { collectVia: m.collectVia != null ? null : undefined } : {}) });
+  const fields = patchFields({ ...input, ...(kind !== 'yemek' ? { collectVia: m.collectVia != null ? null : undefined } : {}), ...(kod !== undefined ? { reference: kod } : {}) });
   const before = tahsilatYolu(m);
   const after = tahsilatYolu({ kind, collectVia: input.collectVia !== undefined ? input.collectVia : m.collectVia });
   const fx = new Effects();
@@ -1447,6 +1473,32 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
         entityId: m.id,
         message: `${user.name} ${m.name} tahsilat yolunu değiştirdi: ${TAHSILAT_YOLU_LABEL[before]} → ${TAHSILAT_YOLU_LABEL[after]}`,
         data: { from: before, to: after },
+      });
+    }
+    // İşlem kodu ayarı (KP-18) ödeme kabulünü değiştirir: gevşetme de sıkılaştırma da ayrı kayıt
+    if (kod !== undefined && kod !== (m.reference ?? null)) {
+      fx.audit(t, {
+        userId: user.id,
+        action: 'method.reference',
+        severity: 'uyari',
+        entity: 'payment_method',
+        entityId: m.id,
+        message: `${user.name} ${m.name} işlem kodunu değiştirdi: ${KOD_AYARI_ADI[m.reference ?? 'yok']} → ${KOD_AYARI_ADI[kod ?? 'yok']}`,
+        data: { from: m.reference ?? null, to: kod },
+      });
+    }
+    // Kod soran türün cinsi değişince (ör. kart → havale) yeni ödemelerin kodu başka cinste denetlenir; geçmiş ödemelerin
+    // cinsi ödemeye donmuştur (payment_reference_kinds). Yine de okunur kayıt: tekilliğin alanını değiştirir. Türkiye'de
+    // türün kod ayarı hep boş: kayıt yazılmaz
+    if (input.kind !== undefined && input.kind !== m.kind && m.reference) {
+      fx.audit(t, {
+        userId: user.id,
+        action: 'method.reference',
+        severity: 'uyari',
+        entity: 'payment_method',
+        entityId: m.id,
+        message: `${user.name} işlem kodu soran ${m.name} türünün cinsini değiştirdi: ${m.kind} → ${input.kind}; önceki ödemelerin kodu eski cinste kalır`,
+        data: { kindFrom: m.kind, kindTo: input.kind, reference: kod !== undefined ? kod : m.reference },
       });
     }
   });

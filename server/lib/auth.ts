@@ -4,6 +4,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { ALL_PERMISSIONS, effectivePermissions, type Permission, type Role } from '@shared/permissions';
 import type { CompPersonDTO, OrderDTO } from '@shared/types';
+import type { DilAnahtari } from '@shared/dil';
 import { type AuditEntry, Effects } from './effects';
 import { getSettings } from './settings';
 import { db, schema, sqlite } from '../db/client';
@@ -509,10 +510,12 @@ export function actorFrom(c: Context<AppEnv>, approverPin?: string | null): Acto
  * Kullanıcının yetkisi varsa null döner; yoksa yetkilinin kimliğini döner. İkisi de yoksa 403
  * `approval_required`: istemci PIN penceresini açar ve isteği `approverPin` ile tekrarlar.
  */
-export function need(actor: Actor, perm: Permission, reason?: string): string | null {
+export function need(actor: Actor, perm: Permission, reason?: string, konu?: DilAnahtari): string | null {
   if (can(actor.user, perm)) return null;
   if (actor.approver) return approverFor(actor, perm);
-  throw new HttpError(403, reason ?? 'Bu işlem yetkili onayı gerektirir', 'approval_required', { permission: perm });
+  // `konu`: PIN penceresinin alt başlığı (sözlük anahtarı), yetkinin adı işlemi anlatmıyorsa (ör. işlem kodunun yeniden
+  // kullanımı `odeme.iade` ister ama ödeme iptali değildir); yoksa pencere yetkinin adını gösterir
+  throw new HttpError(403, reason ?? 'Bu işlem yetkili onayı gerektirir', 'approval_required', { permission: perm, ...(konu ? { konu } : {}) });
 }
 
 /** Yetkili onayı istenmeyen, doğrudan yetki gerektiren işlemler */

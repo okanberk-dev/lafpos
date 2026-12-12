@@ -46,6 +46,26 @@ export function etkinDiliKur(dil: Dil) {
   etkin = dil;
 }
 
+/**
+ * Sunucunun hata yanıtındaki `degerler`in bu dildeki hâli: metin ve sayı olduğu gibi; `{ anahtar, degerler }` biçimindeki
+ * değer sözlükten kurulur (ör. işlem kodunun önceki kullanımının yeri: `islemKodu.yer.satis` ve `{ no: 12 }`). Sözlükte
+ * olmayan anahtar ve başka biçim düşer (metnin yer tutucusu dolmaz, istemci sunucunun cümlesini gösterir)
+ */
+export function hataDegerleriniCoz(dil: Dil, d: unknown): Degerler {
+  const out: Degerler = {};
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return out;
+  for (const [k, v] of Object.entries(d)) {
+    if (typeof v === 'string' || typeof v === 'number') out[k] = v;
+    else if (v && typeof v === 'object' && typeof (v as { anahtar?: unknown }).anahtar === 'string' && sozlukteVar((v as { anahtar: string }).anahtar)) {
+      const ic = (v as { degerler?: unknown }).degerler;
+      const icDegerler: Degerler = {};
+      if (ic && typeof ic === 'object' && !Array.isArray(ic)) for (const [a, b] of Object.entries(ic)) if (typeof b === 'string' || typeof b === 'number') icDegerler[a] = b;
+      out[k] = cevir(dil, (v as { anahtar: DilAnahtari }).anahtar, icDegerler);
+    }
+  }
+  return out;
+}
+
 /** Etkin dilde metin. React bileşeni dil değişince yeniden çizilsin diye `useT()` (src/lib/dil.ts) kullanır */
 export const t = (anahtar: DilAnahtari, degerler?: Degerler): string => cevir(etkin, anahtar, degerler);
 

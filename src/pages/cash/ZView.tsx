@@ -18,6 +18,7 @@ import { printNow, ZReceipt } from '@/lib/print';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { signedTL } from './CashCount';
+import { IslemKodlari } from './IslemKodlari';
 import { Terim } from '@/components/ui/Terim';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
@@ -244,6 +245,9 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
           </ul>
         </Card>
       </div>
+
+      {/* İşlem kodları (KP-18): yalnız profili varsayılan olmayan kasada ve rakamları görene; Türkiye'de bölüm de istek de yok */}
+      <IslemKodlari dayId={day.id} date={day.date} />
 
       {lafmaliyet && (
         <Card

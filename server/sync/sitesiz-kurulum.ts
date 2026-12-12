@@ -84,13 +84,18 @@ export function profilOnAyariGerekir(p: SubeProfili): boolean {
   return PROFIL_KAPI_ANAHTARLARI.some((k) => !kapiAcik(k, p));
 }
 
-/** Mağaza ve yurt dışı kurulumunun ödeme türleri: şubenin diliyle Nakit ve Kart; Kenya'da M-Pesa (mobil para, Z'de Diğer) */
+/**
+ * Mağaza ve yurt dışı kurulumunun ödeme türleri: şubenin diliyle Nakit ve Kart; Kenya'da M-Pesa (mobil para, Z'de Diğer).
+ * Kenya'da M-Pesa ve Kart işlem kodu ister (KP-18, `reference: 'zorunlu'`; yönetici Yönetim › Ödeme türleri'nden gevşetir);
+ * öbür ülkelerde kod sorulmaz. Kurulmuş kasada veri göçü yok: ayar ekrandan açılır
+ */
 export function onAyarOdemeTurleri(p: SubeProfili): Omit<typeof schema.paymentMethods.$inferInsert, 'id'>[] {
   const en = p.dil === 'en';
+  const ke = p.ulke === 'KE';
   return [
     { name: en ? 'Cash' : 'Nakit', kind: 'nakit', zField: 'cash', color: '#2f7354', sort: 0 },
-    { name: en ? 'Card' : 'Kart', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1 },
-    ...(p.ulke === 'KE' ? [{ name: 'M-Pesa', kind: 'mobil' as const, zField: 'other' as const, color: '#3f8f3a', sort: 2 }] : []),
+    { name: en ? 'Card' : 'Kart', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1, ...(ke ? { reference: 'zorunlu' as const } : {}) },
+    ...(ke ? [{ name: 'M-Pesa', kind: 'mobil' as const, zField: 'other' as const, color: '#3f8f3a', sort: 2, reference: 'zorunlu' as const }] : []),
   ];
 }
 

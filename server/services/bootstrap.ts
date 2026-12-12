@@ -13,6 +13,7 @@ import { historyStore } from '../sync/modpos';
 import { merkezBranch } from '../sync/merkez';
 import { kasaSubesi, subeAdi } from '../lib/sube';
 import { acilisProfili } from '../lib/profil';
+import { islemKoduAcik } from '@shared/profil';
 import { acilisBekliyor } from '../sync/acilis-kasa';
 import { externalMealPlanFor } from '../okc/yemek-harici';
 import { autoEodForecast } from '../okc/service';
@@ -162,7 +163,17 @@ export function bootstrap(t: Tx | DB, user: AuthUser): BootstrapDTO {
       .orderBy(asc(schema.paymentMethods.sort))
       .all()
       .filter((m) => odemeCinsiAcik(m.kind, profil))
-      .map((m) => ({ id: m.id, name: m.name, kind: m.kind, zField: m.zField, channel: m.channel, color: m.color, collectVia: tahsilatYolu(m) })),
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        kind: m.kind,
+        zField: m.zField,
+        channel: m.channel,
+        color: m.color,
+        collectVia: tahsilatYolu(m),
+        // İşlem kodu ayarı (KP-18): yalnız profili varsayılan olmayan kasada ve ayarlıysa; Türkiye'de anahtar yok
+        ...(m.reference && islemKoduAcik(profil) ? { reference: m.reference } : {}),
+      })),
     // Mağazada happy hour yok (KP-12): kayıtlar yerinde, fiyat tahmini de sunucu gibi indirimsiz (services/menu.ts)
     happyHours: kapiAcik('secenek', profil) ? t.select().from(schema.happyHours).all() : [],
     users: t

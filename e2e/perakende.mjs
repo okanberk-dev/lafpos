@@ -16,6 +16,9 @@
  *   patron panelinde de geçer): satış sözlüğüyle birlikte KP-15'te değişir, bulunduğu her ekran adıyla raporlanır. Denetim
  *   kaydı iletileri veridir (`veri`).
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
+ * - İşlem kodu (KP-18): kurulumda M-Pesa ve Card kod ister; ödeme penceresinde M-Pesa seçilince odak kod alanında, kodsuz
+ *   ve biçim dışı kodla ödeme alınmaz; ödeme türü çekmecesinde ayar "Zorunlu"; gün sonunun özet adımında işlem kodları
+ *   listesi kodlu M-Pesa ödemesiyle.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -49,6 +52,25 @@ const odeme = state('@satis', 'odeme', async (page) => {
   if (await bar.isVisible()) await bar.click({ timeout: 5000 });
   await page.getByRole('button', { name: /^Öde · / }).first().click({ timeout: 5000 });
   await page.getByRole('dialog', { name: /^Ödeme · / }).waitFor({ timeout: 5000 });
+});
+
+/**
+ * Ödeme penceresinde M-Pesa (KP-18): tür seçilince odak "M-Pesa kodu" alanında (okuyucu doğrudan yazar); kod yazılmadan
+ * ödeme düğmesi "İşlem kodunu yazın" der, kısa kod biçim iletisiyle, doğru kod (küçük harfle ve boşlukla da) ödemeyi açar
+ */
+const odemeMpesa = state('@satis', 'odeme-mpesa', async (page) => {
+  await odeme.act(page);
+  const d = page.getByRole('dialog', { name: /^Ödeme · / });
+  await d.getByRole('button', { name: /M-Pesa/ }).first().click({ timeout: 5000 });
+  const alan = d.getByRole('textbox', { name: 'M-Pesa kodu' });
+  await alan.waitFor({ timeout: 5000 });
+  await until(() => alan.evaluate((el) => el === document.activeElement), 3000, 'odak M-Pesa kodu alanına gelmedi');
+  await d.getByRole('button', { name: 'İşlem kodunu yazın' }).waitFor({ timeout: 5000 });
+  await alan.fill('slk4h7', { timeout: 5000 });
+  await alan.blur();
+  await d.getByText('M-Pesa kodu 10 harf ve rakamdan oluşur (ör. SLK4H7Q2XY)').first().waitFor({ timeout: 5000 });
+  await alan.fill('slk4h7 q2xy', { timeout: 5000 });
+  await d.getByRole('button', { name: /M-Pesa al$/ }).waitFor({ timeout: 5000 });
 });
 
 /** Satışın İşlemler menüsü (masa taşıma, hesap bölme ve kişi sayısı yok) */
@@ -111,6 +133,15 @@ const stokBos = state('/yonetim/stok', 'arama-bos', async (page) => {
   await page.getByRole('button', { name: 'Aramayı temizle' }).waitFor({ timeout: 5000 });
 });
 
+/** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
+const odemeKodAyari = state('/yonetim/odeme', 'kod-ayari', async (page) => {
+  await page.getByRole('button', { name: /M-Pesa/ }).filter({ visible: true }).first().click({ timeout: 5000 });
+  const grup = page.getByRole('radiogroup', { name: 'İşlem kodu' });
+  await grup.waitFor({ timeout: 5000 });
+  if ((await grup.getByRole('radio', { checked: true }).textContent())?.trim() !== 'Zorunlu') throw new Error('M-Pesa işlem kodu zorunlu gelmedi');
+  await grup.scrollIntoViewIfNeeded();
+});
+
 /** Raporlar'ın sekmeleri (ilk görünüm Ciro; sekmeye dokunulur) */
 const RAPOR_SEKMELERI = { urunler: 'Ürünler', saatlik: 'Saatlik', adisyon: 'Adisyonlar', kayip: 'İptal ve indirim', personel: 'Personel', aktarim: 'Asil paneline aktarım' };
 const raporSekmesi = (k, ad) =>
@@ -130,7 +161,7 @@ const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', asy
  */
 const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
-  kasa: [sinif('/satis', 'kp15'), sinif('@satis', 'kp15'), sinif(islemler, 'kp15'), sinif(odeme, 'kp15'), sinif('/siparisler', 'kp15'), sinif('/kasa', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
+  kasa: [sinif('/satis', 'kp15'), sinif('@satis', 'kp15'), sinif(islemler, 'kp15'), sinif(odeme, 'kp15'), sinif(odemeMpesa, 'kp15'), sinif('/siparisler', 'kp15'), sinif('/kasa', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
     sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
@@ -146,6 +177,7 @@ const ROUTES = {
     sinif(stokOkut, 'temiz'),
     sinif(stokBos, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
+    sinif(odemeKodAyari, 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
     sinif('/yonetim/roller', 'temiz'),
     sinif('/yonetim/ayarlar', 'temiz'),
@@ -379,7 +411,11 @@ export async function runPerakende(browser) {
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
       const s2 = await a.call('kasa', 'GET', `/orders/${acik.id}`);
-      await a.call('kasa', 'POST', `/orders/${acik.id}/payments`, { methodId: cash.id, amount: s2.total });
+      // Bir kısmı M-Pesa kodla (KP-18): gün sonunun özet adımında işlem kodları listesi dolu gelir
+      const mpesa = boot.paymentMethods.find((m) => m.name === 'M-Pesa');
+      if (mpesa?.reference !== 'zorunlu' || boot.paymentMethods.find((m) => m.name === 'Card')?.reference !== 'zorunlu') failures.push('kurulum: M-Pesa ve Card işlem kodu zorunlu değil');
+      await a.call('kasa', 'POST', `/orders/${acik.id}/payments`, { methodId: mpesa.id, amount: 100_000, reference: 'SLK4H7Q2XY' });
+      await a.call('kasa', 'POST', `/orders/${acik.id}/payments`, { methodId: cash.id, amount: s2.total - 100_000 });
       // Tezgâh satışı ekranının her açılışı boş bir satış açar: gün sonunu tutmasınlar
       for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
       for (const viewport of GORUNUMLER) {
@@ -402,6 +438,10 @@ export async function runPerakende(browser) {
             ['ozet', async () => {
               await page.getByRole('dialog', { name: /^Gün sonu · Z/ }).getByRole('button', { name: 'Devam', exact: true }).click({ timeout: 5000 });
               await page.getByText(/^Günü kapat · Z/).first().waitFor({ timeout: 5000 });
+              // İşlem kodları (KP-18): kodlu M-Pesa ödemesi listede
+              const pencere = page.getByRole('dialog', { name: /^Gün sonu · Z/ });
+              await pencere.getByRole('heading', { name: 'İşlem kodları' }).waitFor({ timeout: 8000 });
+              await pencere.getByText('SLK4H7Q2XY', { exact: true }).waitFor({ timeout: 8000 });
             }],
           ];
           for (const [ad, act] of adimlar) {

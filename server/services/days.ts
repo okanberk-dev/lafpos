@@ -17,6 +17,7 @@ import { getSettings, trainingDayNow } from '../lib/settings';
 import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './orders';
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
 
 type DayRow = typeof schema.businessDays.$inferSelect;
 
@@ -419,7 +420,7 @@ export function collectCustomerPayment(
   t: Tx,
   actor: Actor,
   fx: Effects,
-  input: { customerId: string; methodId: string; amount: number; note?: string | null; requestId?: string | null },
+  input: { customerId: string; methodId: string; amount: number; note?: string | null; requestId?: string | null } & IslemKoduGirdisi,
 ) {
   need(actor, 'cari.yonet');
   const day = requireOpenDay(t);
@@ -431,7 +432,9 @@ export function collectCustomerPayment(
       .where(and(isNull(schema.payments.orderId), eq(schema.payments.requestId, input.requestId)))
       .get();
     if (prev) {
-      if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount) {
+      // Kodun sorulduğu tahsilatta kod da aynı olmalı (KP-18); öbür her yerde gelen kod yok sayılır (veritabanı okunmaz)
+      const kodFarkli = !ayniIslemKodu(prev, input.reference);
+      if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount || kodFarkli) {
         throw conflict('Tahsilat ekranı değişti; bakiyeye bakıp yeniden alın', 'request_reused');
       }
       return;
@@ -445,6 +448,8 @@ export function collectCustomerPayment(
   if (amount > cust.balance) {
     throw conflict(cust.balance > 0 ? `${cust.name} açık hesabında ${tl(cust.balance)} borç var; en çok bu kadar tahsil edilir` : `${cust.name} açık hesabında borç yok`, 'over_balance');
   }
+  // İşlem kodu (KP-18): M-Pesa ya da kartla tahsilat da kodu taşır, aynı tekillikle
+  const kod = islemKoduDenetle(t, actor, method, input, day.id);
   const now = Date.now();
   const paymentId = ulid(now);
   t.insert(schema.payments)
@@ -461,8 +466,11 @@ export function collectCustomerPayment(
       userId: actor.user.id,
       createdAt: now,
       requestId: input.requestId ?? null,
+      ...islemKoduAlanlari(kod),
     })
     .run();
+  islemKoduCinsiYaz(t, paymentId, kod);
+  islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId: null, amount, method });
   t.insert(schema.customerLedger)
     .values({ id: ulid(now), customerId: cust.id, kind: 'tahsilat', amount: -amount, paymentId, methodId: method.id, dayId: day.id, note: input.note?.trim() || null, userId: actor.user.id, createdAt: now })
     .run();

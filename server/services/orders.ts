@@ -32,6 +32,7 @@ import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari } from './islem-kodu';
 import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
 import {
   defaultsOf,
@@ -1391,6 +1392,13 @@ export interface PaymentInput {
    * bugünkü gibi yazılır; yazarkasa bağlıyken kart ödemesi denetim kaydına da girer (`payment.off_device`)
    */
   cihazDisi?: boolean;
+  /**
+   * İşlem kodu (KP-18; server/services/islem-kodu.ts): M-Pesa kodu ya da kart onay kodu. Yalnız profili varsayılan olmayan
+   * kasada ve ayarı olan türde okunur; öbür durumda yok sayılır
+   */
+  reference?: string | null;
+  /** Kod aynı cinste kullanılmış (409 `reference_taken`): yine de yaz; `odeme.iade` ya da yetkili PIN'i ister */
+  referenceOverride?: boolean;
 }
 
 /**
@@ -1399,6 +1407,8 @@ export interface PaymentInput {
  */
 function sameRequest(prev: typeof schema.payments.$inferSelect, input: PaymentInput): boolean {
   if (prev.methodId !== input.methodId || prev.amount !== Math.trunc(input.amount)) return false;
+  // Kodun sorulduğu ödemede kod da aynı olmalı (ekranda kod düzeltildiyse yeni deneme); öbür her yerde gelen kod yok sayılır
+  if (!ayniIslemKodu(prev, input.reference)) return false;
   if (prev.tip !== Math.max(0, Math.trunc(input.tip ?? 0))) return false;
   if (!!input.share !== (prev.shareNo != null)) return false;
   if (input.share && input.shareNo != null && input.shareNo !== prev.shareNo) return false;
@@ -1534,7 +1544,12 @@ export function addPayment(
   fx: Effects,
   orderId: string,
   input: PaymentInput,
-): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number } } {
+  /**
+   * İç kullanım: kalem iadesinde kalanın yeniden yazımı iptal edilen ödemenin işlem kodunu olduğu gibi taşır (kod o ödemeyle
+   * serbest kalmıştır; ayar sonradan değiştiyse de denetlenmez)
+   */
+  ic?: { reference: string | null; kind: string | null },
+): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number; reference?: string } } {
   needDirect(actor, 'odeme.al');
   // Yanıtı kaybolan istek yeniden geldiyse (kasiyer "Öde"ye tekrar bastı) ödeme ikinci kez yazılmaz: ilk sonuç döner.
   // Yoksa yarım ödeme iki kez yazılıp adisyon yarısı alınmış hâlde kapanıyordu (denetim, 26 Eki 2026)
@@ -1552,7 +1567,7 @@ export function addPayment(
       if (!sameRequest(prev, input)) throw conflict('Ödeme ekranı değişti; ekran yenilendi, ödemeyi yeniden alın', 'request_reused');
       const order = loadOrder(t, orderId);
       const share = prev.shareNo != null ? { no: prev.shareNo, of: prev.shareOf ?? prev.shareNo } : null;
-      return { order, closed: order.status === 'kapali', change: prev.change ?? 0, amount: prev.amount, share, payment: { id: prev.id, methodName: prev.methodName, amount: prev.amount, tip: prev.tip } };
+      return { order, closed: order.status === 'kapali', change: prev.change ?? 0, amount: prev.amount, share, payment: { id: prev.id, methodName: prev.methodName, amount: prev.amount, tip: prev.tip, ...(prev.reference ? { reference: prev.reference } : {}) } };
     }
   }
   const o = loadOrder(t, orderId);
@@ -1650,6 +1665,9 @@ export function addPayment(
     change = given - amount - tip;
   }
 
+  // İşlem kodu (KP-18): Türkiye'de ve kod sormayan türde null; gerekirse ret, ikinci kullanımda 409 ya da yetkili onayı
+  const kod: IslemKoduKarari = ic ? { reference: ic.reference, kind: ic.kind, asim: null } : islemKoduDenetle(t, actor, method, input, day.id);
+
   let customerId: string | null = null;
   const paymentId = ulid();
   if (method.kind === 'cari') {
@@ -1688,8 +1706,11 @@ export function addPayment(
       userId: actor.user.id,
       createdAt: Date.now(),
       requestId: input.requestId ?? null,
+      ...islemKoduAlanlari(kod),
     })
     .run();
+  islemKoduCinsiYaz(t, paymentId, kod);
+  islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId, amount: amount + tip, method });
   // Kart yazarkasa bağlıyken başka POS'tan çekildi: yazarkasadan geçmeyen satırına zaten girer (fişi cihazda yok); kim,
   // ne kadar ve hangi onay koduyla kaydetti denetimde durur. Bilgi düzeyi: patron panelinin uyarı listesine düşmez
   if (input.cihazDisi && method.zField === 'card' && getSettings().okcProvider !== 'kapali') {
@@ -1723,7 +1744,7 @@ export function addPayment(
   orderEvents(fx, updated, actor.user.id, closed ? 'order.closed' : 'payment.added');
   fx.emit({ topic: 'cash', kind: 'payment.added', orderId, byUserId: actor.user.id });
   if (customerId) fx.emit({ topic: 'customers', kind: 'ledger', byUserId: actor.user.id });
-  return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip } };
+  return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip, ...(kod.reference ? { reference: kod.reference } : {}) } };
 }
 
 /** Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. */
@@ -2012,7 +2033,8 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
     }
     if (keep <= 0) return;
     const rewrite = `${REFUND_REWRITE}${p.id}`;
-    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite });
+    // İşlem kodu kalanla birlikte yeniden yazılır (iptal edilen ödemenin kodu; yeniden denetlenmez)
+    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite }, { reference: p.reference || null, kind: islemKoduCinsi(t, p) });
     const fresh = orderPayments(t, orderId).find((x) => !x.refundedAt && x.note === rewrite);
     if (!fresh) return;
     // Kalan, alınan ödemenin devamıdır: saati ve alan kişi asıl ödemeninki (saatlik satış, "aynı saate kadar" kıyası,
