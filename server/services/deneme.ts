@@ -13,6 +13,7 @@ import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
 import { stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { denemedeUygulananlariSakla } from './stok-belgesi';
 
 /**
  * Deneme modu ve "Denemeyi bitir, gerçek kullanıma başla" (docs/03-ENTEGRASYON.md §4.3, docs/05-KASA-BILGISAYARI.md).
@@ -247,7 +248,8 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     t.delete(schema.businessDays).run();
     t.delete(schema.auditLog).run();
     // Mağaza kasasının stok defteri (KP-16a): deneme satışlarının hareketleri, bakiyeler ve uygulanan panel belgeleri.
-    // Kafede tablolar boştur
+    // Kafede tablolar boştur. Bildirimi panele gitmemiş deneme belgeleri yeniden uygulanmasın diye saklanır (KP-16b)
+    denemedeUygulananlariSakla(t);
     stokTablolariniSil(t);
     markRemovedDays(t, removedDates);
     // lafmaliyet'e bekleyen (eğitim) kayıtlar; siteye giden kurulum yazımları (masa kodları, Tükendi) kalır

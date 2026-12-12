@@ -23,6 +23,10 @@
  * - İşlem kodu (KP-18): kurulumda M-Pesa ve Card kod ister; ödeme penceresinde M-Pesa seçilince odak kod alanında, kodsuz
  *   ve biçim dışı kodla ödeme alınmaz; ödeme türü çekmecesinde ayar "Zorunlu"; gün sonunun özet adımında işlem kodları
  *   listesi kodlu M-Pesa ödemesiyle.
+ * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
+ *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
+ *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
+ *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -129,12 +133,24 @@ const stokOkut = state('/yonetim/stok', 'okutma', async (page) => {
   const d = page.getByRole('dialog', { name: 'Hareket geçmişi' });
   await d.waitFor({ timeout: 5000 });
   await d.getByText('Cotton Pillow', { exact: true }).waitFor({ timeout: 5000 });
+  // Geçmiş başlıktan sonra yüklenir: önce satır beklenir, sonra tek olduğu denetlenir
+  await d.getByText('−2', { exact: true }).first().waitFor({ timeout: 10_000 }).catch(() => undefined);
   if ((await d.getByText('−2', { exact: true }).count()) !== 1) throw new Error('satış hareketi (−2) görünmedi');
 });
 /** Stokta eşleşmeyen arama: boş durum ve "Aramayı temizle" */
 const stokBos = state('/yonetim/stok', 'arama-bos', async (page) => {
   await page.getByRole('searchbox', { name: 'Stokta ara' }).fill('zzz-yok', { timeout: 5000 });
   await page.getByRole('button', { name: 'Aramayı temizle' }).waitFor({ timeout: 5000 });
+});
+
+/**
+ * Yönetim › Stok › Panelden gelen belgeler (KP-16b): kart (bağlantı sorusu taramanın ortasında gelir; önce "göndermiyor"
+ * notu, sonra uygulanan ve bekleyen belge)
+ */
+const stokBelgeleri = state('/yonetim/stok', 'belgeler', async (page) => {
+  const baslik = page.getByRole('heading', { name: 'Panelden gelen belgeler' });
+  await baslik.scrollIntoViewIfNeeded({ timeout: 5000 });
+  await page.getByRole('button', { name: 'Panelden belgeleri al' }).waitFor({ timeout: 5000 });
 });
 
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
@@ -180,6 +196,7 @@ const ROUTES = {
     sinif('/yonetim/stok', 'temiz'),
     sinif(stokOkut, 'temiz'),
     sinif(stokBos, 'temiz'),
+    sinif(stokBelgeleri, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif(odemeKodAyari, 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
@@ -198,18 +215,28 @@ const ROUTES = {
 /** Sahte panel: kurulum kodunu ve bağlantı sorusunu Kenya mağazasının profiliyle karşılar; başka her uca 404 */
 function fakePanel(port) {
   const seen = [];
+  /** Belge listesinin çekildiği anlar (ms) */
+  const listeAnlari = [];
   const server = createServer((req, res) => {
     req.resume();
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://x');
       seen.push(`${req.method} ${url.pathname}`);
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') listeAnlari.push(Date.now());
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
-      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: PROFIL });
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: '1', v: 1 } });
+      // Stok belgeleri (KP-16b): yastığın mal kabulü uygulanır, kasada olmayan ürünlü mal kabul bekler (urun_yok)
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') {
+        const onay = new Date(Date.now() - 5 * 60_000).toISOString();
+        const belge = (id, satir) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: onay, onaylayan: 'Wanjiru', satirlar: [satir] });
+        return send(200, { v: 1, sube: url.searchParams.get('sube'), simdi: new Date().toISOString(), isaret: '1', belgeler: [belge(1, [101, '6001234500012', 'PIL-WHT-5070', 10]), belge(2, [102, '6009999999994', null, 4])], acik: [] });
+      }
+      if (req.method === 'POST' && url.pathname.startsWith('/api/panel/pos/stok/belge/')) return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 async function until(fn, timeoutMs, label) {
@@ -410,6 +437,31 @@ export async function runPerakende(browser) {
           await context.close();
         }
       }
+    }
+    // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
+    // (satılan 2'nin üstüne +10), kasada olmayan ürünlü belge bekler; panel uygulandı ve durum bildirimlerini alır
+    try {
+      const d = await until(
+        async () => {
+          const r = await a.call('patron', 'GET', '/stock/belgeler');
+          return r.uygulananlar.some((u) => u.belge === 1) && r.bekleyenler.some((b) => b.belge === 2 && b.neden === 'urun_yok') ? r : null;
+        },
+        90_000,
+        `stok belgesi uygulanmadı (panelin gördüğü: ${fake.seen.join(', ')})`,
+      );
+      if (d.hata) failures.push(`stok belgesi: hata ${d.hata}`);
+      const st = await a.call('patron', 'GET', '/stock?q=PIL-WHT-5070');
+      if (st.satirlar[0]?.qty !== 8) failures.push(`stok belgesi: yastığın bakiyesi ${st.satirlar[0]?.qty} (beklenen 8)`);
+      await until(async () => fake.seen.includes('POST /api/panel/pos/stok/belge/uygulandi') && fake.seen.includes('POST /api/panel/pos/stok/belge/durum'), 30_000, 'stok belgesi bildirimleri panele gitmedi');
+      // İşaret bir kez, `urun_yok` varken menü uygulanınca ve gün açılınca birer kez; ötesi yalnız Yönetim › Stok'un açılışı
+      // (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn): taramanın süresine bağlı sayı değil, aralık denetlenir
+      const anlar = fake.listeAnlari;
+      if (!anlar.length) failures.push('stok belgesi: liste hiç çekilmedi');
+      for (let i = 3; i < anlar.length; i++) {
+        if (anlar[i] - anlar[i - 1] < 29_000) failures.push(`stok belgesi: liste ${anlar.length} kez çekildi, ${i + 1}. çekim öncekinden ${Math.round((anlar[i] - anlar[i - 1]) / 1000)} sn sonra`);
+      }
+    } catch (e) {
+      failures.push(`stok belgesi: ${String(e?.message ?? e).split('\n')[0]}`);
     }
     // Koşullu ürün yükü (KP-14): açılış verisi ürün listesini taşımaz, işaretini taşır; satış ekranı listeyi ayrı uçtan bir
     // kez alır, menü değişince bir kez yeniden. Kasiyerin (maliyetsiz) listesi sayfa yeniden açılınca tarayıcı önbelleğinden

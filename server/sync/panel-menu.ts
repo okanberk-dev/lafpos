@@ -1217,6 +1217,8 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
     fx.emit({ topic: 'menu', kind: 'menu.synced' });
   }
   fx.flush();
+  // Mağaza stok belgesi (KP-16b): ürünü kasada olmayan belge bekliyorsa liste bir kez yeniden (yoksa hiçbir şey)
+  if (r.writes) void import('./stok-belgesi').then((m) => m.stokBelgeTetik('menu')).catch(() => undefined);
   return { durum: r.writes ? 'uygulandi' : 'degismedi', status: 200, changes: r.changes, atlanan: liste.atlanan };
 }
 

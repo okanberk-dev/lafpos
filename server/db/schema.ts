@@ -898,8 +898,11 @@ export const outbox = sqliteTable(
   'outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    /** `lafmaliyet-stok`: kasadan mal girişi (ST1-4k, server/sync/stok-girisi.ts); eski sürüm bu hedefi okumaz */
-    target: text('target').$type<'lafmaliyet' | 'laffogato' | 'lafmaliyet-stok'>().notNull(),
+    /**
+     * `lafmaliyet-stok`: kasadan mal girişi (ST1-4k, server/sync/stok-girisi.ts); `lafmaliyet-stok-belge`: mağaza stok
+     * belgesinin bildirimleri (KP-16b, server/sync/stok-belgesi.ts). Eski sürüm bu hedefleri okumaz, kayıt bekler
+     */
+    target: text('target').$type<'lafmaliyet' | 'laffogato' | 'lafmaliyet-stok' | 'lafmaliyet-stok-belge'>().notNull(),
     kind: text('kind').notNull(),
     /** Aynı anahtarlı bekleyen kayıt varsa yenisiyle değiştirilir (ör. aynı günün Z'si) */
     dedupeKey: text('dedupe_key'),

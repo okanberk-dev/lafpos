@@ -1,0 +1,653 @@
+import { randomBytes } from 'node:crypto';
+import { and, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import {
+  STOK_BELGE_TURLERI,
+  STOK_CIKIS_NEDENLERI,
+  type StokBeklemeNedeni,
+  type StokBelgeTuru,
+  type StokUygulanmamaNedeni,
+} from '@shared/stok-belgesi';
+import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
+import { schema, type Tx } from '../db/client';
+import type { Effects } from '../lib/effects';
+import { belgeHareketiYaz } from './stok';
+import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimGrubu } from './stok-belge-hesap';
+
+/**
+ * Panelden gelen stok belgesinin kasada işlenmesi (KP-16b; sözleşme docs/03-ENTEGRASYON.md §4l "Belge listesi",
+ * "Saat ve sıra", "Kasada (KP-16b)"). Çekim, sıra ve gönderim server/sync/stok-belgesi.ts'te; burada belgenin okunması,
+ * satırın kasa ürününe eşlenmesi, sayım sonucu, onaylı belgenin yeniden hesaplanıp TEK veritabanı işleminde uygulanması
+ * ve bildirimlerin giden kutusuna yazılması.
+ *
+ * - **Eşleme (tek kural):** perakende kimliği (KP-22'nin ürüne yazacağı panel kimliği; bugün kasada yok), yoksa barkod
+ *   (`barkodYaz`, GTIN denkleriyle), yoksa stok kodu (`urunKoduYaz`). Tek ürün eşleşmezse (yok ya da iki ürün) satırın kasada
+ *   karşılığı yoktur. Eşlenen ürün satırın `perakendeId`'siyle bildirilir.
+ * - **Birim:** `metre` ve `kg` kesirli: belgeye girmez; sonuçta `disarida`, uygulamada "kasada karşılığı yok".
+ * - **Tek işlem:** hareketler, bakiyeler, `stock_docs_applied`, denetim kaydı ve giden kutusu kaydı aynı işlemde; olay
+ *   işlemden sonra (`stock`, `stok.hareket`). Aynı belge iki kez uygulanmaz (`stock_docs_applied` birincil anahtarı ve
+ *   işlemin içindeki denetim).
+ * - Günlüğe ve denetim kaydına satırların içeriği yazılmaz: belge, sürüm, satır sayısı ve net adet.
+ */
+
+/** Giden kutusunun hedefi (göç yok: `target` metin sütunu) */
+export const STOK_BELGE_HEDEF = 'lafmaliyet-stok-belge' as const;
+export type StokBildirimTuru = 'sonuc' | 'durum' | 'uygulandi';
+/** Panel kasanın adını taşımayan onayda denetim kaydına bunu yazar */
+const PANEL_ADI = 'Asil yönetim paneli';
+/** Gönderilmiş bildirimler bu kadar gün kalır (Yönetim › Stok'un son belgeleri) */
+const SAKLA_MS = 90 * 86400_000;
+
+// ─── Belgenin okunması ──────────────────────────────────────────────────────
+
+export type SayimKasadaSatiri = { perakendeId: number; barkod: string | null; sku: string | null; sayilan: number; ilk: number; son: number };
+export type SayimOnayliSatiri = { perakendeId: number; barkod: string | null; sku: string | null; sayilan: number; ilk: number; fark: number };
+export type MalSatiri = { perakendeId: number; barkod: string | null; sku: string | null; adet: number };
+export type SifirlaSatiri = { perakendeId: number; barkod: string | null; sku: string | null; beklenen: number };
+
+interface Ortak {
+  id: number;
+  surum: number;
+  /** Panelin onay anı (ms, panel saati); `kasada` sayımda yok */
+  onaylandi: number | null;
+  onaylayan: string | null;
+}
+export type StokBelgesi =
+  | (Ortak & { tur: 'mal_kabul' | 'cikis'; durum: 'onaylandi'; neden: string; satirlar: MalSatiri[] })
+  | (Ortak & { tur: 'sayim'; durum: 'kasada'; kapsam: 'tam' | 'bolum'; kapsamUrunler: number[]; acilis: boolean; bitti: number; satirlar: SayimKasadaSatiri[] })
+  | (Ortak & {
+      tur: 'sayim';
+      durum: 'onaylandi';
+      kapsam: 'tam' | 'bolum';
+      kapsamUrunler: number[];
+      acilis: boolean;
+      bitti: number;
+      egitim: boolean;
+      sayilmayanlar: 'degistirme' | 'sifirla';
+      satirlar: SayimOnayliSatiri[];
+      sifirla: SifirlaSatiri[];
+    });
+
+export type BelgeOkuma = { ok: true; belge: StokBelgesi } | { ok: false; neden: 'bicim' | 'seviye'; id: number | null; surum: number | null; tur: StokBelgeTuru | null };
+
+const tamSayi = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x);
+const pozitif = (x: unknown): x is number => tamSayi(x) && x > 0;
+const kod = (x: unknown): x is string | null => x === null || (typeof x === 'string' && x.length <= 200);
+const isoMs = (x: unknown): number | null => {
+  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(x)) return null;
+  const n = Date.parse(x);
+  return Number.isFinite(n) ? n : null;
+};
+
+class Bozuk extends Error {
+  constructor(readonly neden: 'bicim' | 'seviye') {
+    super(neden);
+  }
+}
+
+/** Satır dizisi: konumlar sabit; sona eklenmiş konum yok sayılır. Bozuk satır belgeyi `bicim` yapar */
+function satirlar<T>(x: unknown, oku: (r: unknown[]) => T | null): T[] {
+  if (!Array.isArray(x)) throw new Bozuk('bicim');
+  return x.map((r) => {
+    const v = Array.isArray(r) ? oku(r) : null;
+    if (!v) throw new Bozuk('bicim');
+    return v;
+  });
+}
+
+/**
+ * Listedeki belge (sözleşme › Belge listesi `belgeler[]`). Bozuk belge `bicim`, bu sürümün tanımadığı tür ya da değer
+ * `seviye` döner; kimliği ve sürümü okunabildiyse kasa durumu bildirir. Bilinmeyen alan yok sayılır
+ */
+export function belgeOku(raw: unknown): BelgeOkuma {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const id = pozitif(o.id) ? o.id : null;
+  const surum = pozitif(o.surum) ? o.surum : null;
+  const tur = (STOK_BELGE_TURLERI as readonly unknown[]).includes(o.tur) ? (o.tur as StokBelgeTuru) : null;
+  const hata = (neden: 'bicim' | 'seviye'): BelgeOkuma => ({ ok: false, neden, id, surum, tur });
+  if (id === null || surum === null) return hata('bicim');
+  if (tur === null) return hata(typeof o.tur === 'string' ? 'seviye' : 'bicim');
+  try {
+    const onaylandi = o.onaylandi === undefined || o.onaylandi === null ? null : isoMs(o.onaylandi);
+    if (o.onaylandi != null && onaylandi === null) throw new Bozuk('bicim');
+    const onaylayan = typeof o.onaylayan === 'string' && o.onaylayan.trim() ? o.onaylayan.trim().slice(0, 60) : null;
+    const ortak: Ortak = { id, surum, onaylandi, onaylayan };
+    if (o.durum !== 'kasada' && o.durum !== 'onaylandi') throw new Bozuk('bicim');
+    if (o.durum === 'onaylandi' && onaylandi === null) throw new Bozuk('bicim');
+    if (tur !== 'sayim') {
+      if (o.durum !== 'onaylandi') throw new Bozuk('bicim');
+      const neden = o.neden === undefined || o.neden === null ? 'diger' : o.neden;
+      if (tur === 'cikis' && !(STOK_CIKIS_NEDENLERI as readonly unknown[]).includes(neden)) throw new Bozuk(typeof neden === 'string' ? 'seviye' : 'bicim');
+      const s = satirlar<MalSatiri>(o.satirlar, (r) => (pozitif(r[0]) && kod(r[1]) && kod(r[2]) && pozitif(r[3]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], adet: r[3] } : null));
+      return { ok: true, belge: { ...ortak, tur, durum: 'onaylandi', neden: String(neden), satirlar: s } };
+    }
+    if (o.kapsam !== 'tam' && o.kapsam !== 'bolum') throw new Bozuk(typeof o.kapsam === 'string' ? 'seviye' : 'bicim');
+    let kapsamUrunler: number[] = [];
+    if (o.kapsam === 'bolum') {
+      if (!Array.isArray(o.kapsamUrunler) || !o.kapsamUrunler.every(pozitif)) throw new Bozuk('bicim');
+      kapsamUrunler = o.kapsamUrunler as number[];
+    }
+    if (o.acilis !== undefined && o.acilis !== null && typeof o.acilis !== 'boolean') throw new Bozuk('bicim');
+    const bitti = isoMs(o.bitti);
+    if (bitti === null) throw new Bozuk('bicim');
+    const sayim = { ...ortak, tur: 'sayim' as const, kapsam: o.kapsam as 'tam' | 'bolum', kapsamUrunler, acilis: o.acilis === true, bitti };
+    if (o.durum === 'kasada') {
+      const s = satirlar<SayimKasadaSatiri>(o.satirlar, (r) =>
+        pozitif(r[0]) && kod(r[1]) && kod(r[2]) && tamSayi(r[3]) && r[3] >= 0 && tamSayi(r[4]) && tamSayi(r[5]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], sayilan: r[3], ilk: r[4], son: r[5] } : null,
+      );
+      return { ok: true, belge: { ...sayim, durum: 'kasada', satirlar: s } };
+    }
+    if (typeof o.egitim !== 'boolean') throw new Bozuk('bicim');
+    if (o.sayilmayanlar !== 'degistirme' && o.sayilmayanlar !== 'sifirla') throw new Bozuk(typeof o.sayilmayanlar === 'string' ? 'seviye' : 'bicim');
+    const s = satirlar<SayimOnayliSatiri>(o.satirlar, (r) =>
+      pozitif(r[0]) && kod(r[1]) && kod(r[2]) && tamSayi(r[3]) && r[3] >= 0 && tamSayi(r[4]) && tamSayi(r[5]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], sayilan: r[3], ilk: r[4], fark: r[5] } : null,
+    );
+    const sf =
+      o.sayilmayanlar === 'sifirla'
+        ? satirlar<SifirlaSatiri>(o.sifirla, (r) => (pozitif(r[0]) && kod(r[1]) && kod(r[2]) && tamSayi(r[3]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], beklenen: r[3] } : null))
+        : [];
+    return { ok: true, belge: { ...sayim, durum: 'onaylandi', egitim: o.egitim, sayilmayanlar: o.sayilmayanlar, satirlar: s, sifirla: sf } };
+  } catch (e) {
+    if (e instanceof Bozuk) return hata(e.neden);
+    throw e;
+  }
+}
+
+// ─── Eşleme ─────────────────────────────────────────────────────────────────
+
+export interface KasaUrunu {
+  id: string;
+  isService: boolean;
+  /** Kesirli birim (`metre`, `kg`): adetle sayılmaz */
+  kesirli: boolean;
+  /** Stoklu: hizmet değil ve satışta ya da bakiyesi var (Yönetim › Stok'un listesi) */
+  stoklu: boolean;
+  /** Panelin perakende ürün kimliği (KP-22 yazar; bugün hep null) */
+  perakendeId: number | null;
+}
+
+/** Kesirli satış birimleri (shared/urun-alanlari.ts `SATIS_BIRIMLERI`'nden) */
+export const KESIRLI_BIRIMLER: readonly string[] = ['metre', 'kg'];
+
+/**
+ * Ürünün panel perakende kimliği. KP-22 (menü ucunda perakende kalemi) ürüne yazana dek kasada bu kimlik yoktur: eşleme
+ * barkod ve stok koduyla olur, kendiliğinden giden listeler (`sayilmayanlar`) boş kalır, ürünler `disarida` sayılır
+ */
+export function urunPerakendeKimligi(_p: { extSource: string | null; extId: string | null }): number | null {
+  return null;
+}
+
+export interface UrunHaritasi {
+  urunler: Map<string, KasaUrunu>;
+  perakende: Map<number, string[]>;
+  barkod: Map<string, string[]>;
+  sku: Map<string, string[]>;
+}
+
+const ekle = (m: Map<string | number, string[]>, k: string | number | null, id: string) => {
+  if (k === null || k === '') return;
+  const l = m.get(k);
+  if (l) l.push(id);
+  else m.set(k, [id]);
+};
+
+/** Kasanın ürünleri (bir kez okunur; 10.000 ürün bellekte küçük) */
+export function urunHaritasi(t: Tx): UrunHaritasi {
+  const P = schema.products;
+  const bakiyeli = new Set(t.select({ id: schema.stockBalances.productId }).from(schema.stockBalances).all().map((r) => r.id));
+  const rows = t
+    .select({ id: P.id, barcode: P.barcode, sku: P.sku, saleUnit: P.saleUnit, isService: P.isService, hidden: P.hidden, extSource: P.extSource, extId: P.extId })
+    .from(P)
+    .all();
+  const h: UrunHaritasi = { urunler: new Map(), perakende: new Map(), barkod: new Map(), sku: new Map() };
+  for (const r of rows) {
+    const perakendeId = urunPerakendeKimligi(r);
+    h.urunler.set(r.id, {
+      id: r.id,
+      isService: r.isService,
+      kesirli: !!r.saleUnit && KESIRLI_BIRIMLER.includes(r.saleUnit),
+      stoklu: !r.isService && (!r.hidden || bakiyeli.has(r.id)),
+      perakendeId,
+    });
+    ekle(h.perakende as Map<string | number, string[]>, perakendeId, r.id);
+    if (r.barcode) ekle(h.barkod as Map<string | number, string[]>, barkodYaz(r.barcode), r.id);
+    if (r.sku) ekle(h.sku as Map<string | number, string[]>, urunKoduYaz(r.sku), r.id);
+  }
+  return h;
+}
+
+/**
+ * Belge satırının kasa ürünü: perakende kimliği, yoksa barkod (GTIN denkleriyle), yoksa stok kodu; her adımda tek ürün
+ * eşleşmeli (iki ürün eşleşirse bir sonraki adım denenir). Bulunamazsa null
+ */
+export function esle(h: UrunHaritasi, s: { perakendeId: number; barkod: string | null; sku: string | null }): KasaUrunu | null {
+  const tek = (ids: Iterable<string>) => {
+    const set = new Set(ids);
+    return set.size === 1 ? h.urunler.get([...set][0]!)! : null;
+  };
+  const p = tek(h.perakende.get(s.perakendeId) ?? []);
+  if (p) return p;
+  const b = s.barkod ? barkodYaz(s.barkod) : null;
+  if (b) {
+    const u = tek(barkodDenkleri(b).flatMap((x) => h.barkod.get(x) ?? []));
+    if (u) return u;
+  }
+  const k = s.sku ? urunKoduYaz(s.sku) : null;
+  if (k) {
+    const u = tek(h.sku.get(k) ?? []);
+    if (u) return u;
+  }
+  return null;
+}
+
+/** Ürünlerin hareketleri (etkin anla), ürün başına */
+export function hareketleriOku(t: Tx, urunler: Iterable<string>): Map<string, BelgeHareketi[]> {
+  const ids = [...new Set(urunler)];
+  const out = new Map<string, BelgeHareketi[]>(ids.map((id) => [id, []]));
+  const M = schema.stockMoves;
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = t
+      .select({ productId: M.productId, qty: M.qty, at: M.at, effectiveAt: M.effectiveAt })
+      .from(M)
+      .where(inArray(M.productId, ids.slice(i, i + 500)))
+      .all();
+    for (const r of rows) out.get(r.productId)!.push({ qty: r.qty, an: etkinAn(r) });
+  }
+  return out;
+}
+
+// ─── Sayım sonucu (`kasada`) ────────────────────────────────────────────────
+
+export interface SayimSonucu {
+  satirlar: [number, number, number, 0 | 1][];
+  sayilmayanlar: [number, number][];
+  kasadaYok: number[];
+  disarida: number;
+  /** Birden çok satırı aynı kasa ürününe düşen gruplar (kasada kalır, panele gitmez) */
+  gruplar: SayimGrubuKaydi[];
+}
+
+/**
+ * Sonuçtaki bir grubun satırları (`[perakende kimliği, sayılan, ilk okutma (panel ms)]`): onaylı belge grubun bir satırını
+ * taşımasa da (panelde reddedildi) bölüşüm sonuçtaki gibi kurulur, yalnız onaylanan satırların farkı yazılır
+ */
+export interface SayimGrubuKaydi {
+  urun: string;
+  satirlar: [number, number, number][];
+}
+
+/**
+ * Bitirilen sayımın sonucu (sözleşme › Bildirimler `sonuc`): sayılan ve kasada karşılığı olan her ürün için t* anındaki
+ * beklenen, fark ve "hareket gördü"; kapsamda olup sayılmayan, perakende kimliği yazılmış, kesirli olmayan ve bitişte
+ * beklenen sıfır olmayan ürünler; kasada karşılığı olmayan sayılanlar; sonuca giremeyen stoklu ürün sayısı. `fark`: panel −
+ * kasa saat farkı (ms)
+ */
+export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, fark: number, simdi: number, h = urunHaritasi(t)): SayimSonucu {
+  const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0, gruplar: [] };
+  const sayilan = new Set<string>();
+  const eslenen: { s: SayimKasadaSatiri; u: KasaUrunu }[] = [];
+  for (const s of b.satirlar) {
+    const u = esle(h, s);
+    if (!u) out.kasadaYok.push(s.perakendeId);
+    else {
+      sayilan.add(u.id);
+      if (u.kesirli) out.disarida++;
+      else eslenen.push({ s, u });
+    }
+  }
+  const kapsamda = (u: KasaUrunu) => u.stoklu && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && b.kapsamUrunler.includes(u.perakendeId)));
+  const aday = [...h.urunler.values()].filter(kapsamda);
+  const kimlikli = aday.filter((u) => u.perakendeId !== null && !u.kesirli);
+  out.disarida += aday.length - kimlikli.length;
+  const hareket = hareketleriOku(t, [...eslenen.map((x) => x.u.id), ...kimlikli.map((u) => u.id)]);
+  // Aynı kasa ürününe düşen satırlar tek grupta: ürün başına tek fark (stok-belge-hesap.ts `sayimGrubu`)
+  const satirSonucu = new Map<SayimKasadaSatiri, [number, number, number, 0 | 1]>();
+  for (const [uid, grup] of urunGruplari(eslenen)) {
+    const h2 = hareket.get(uid)!;
+    const g = sayimGrubu(
+      h2,
+      grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: kasaAnina(s.ilk, fark, simdi), s })),
+    );
+    const son = Math.max(...grup.map((s) => kasaAnina(s.son, fark, simdi)));
+    const gordu = hareketGordu(h2, g.tYildiz, son) ? 1 : 0;
+    for (const r of g.satirlar) satirSonucu.set(r.satir.s, [r.satir.perakendeId, r.beklenen, r.fark, gordu]);
+    if (grup.length > 1) out.gruplar.push({ urun: uid, satirlar: grup.map((s) => [s.perakendeId, s.sayilan, s.ilk]) });
+  }
+  for (const { s } of eslenen) out.satirlar.push(satirSonucu.get(s)!);
+  const bitti = kasaAnina(b.bitti, fark, simdi);
+  for (const u of kimlikli) {
+    const n = beklenen(hareket.get(u.id)!, bitti);
+    if (n !== 0) out.sayilmayanlar.push([u.perakendeId!, n]);
+  }
+  return out;
+}
+
+/** Eşlenen satırlar kasa ürününe göre (ilk görünüş sırasıyla) */
+function urunGruplari<S>(eslenen: readonly { s: S; u: KasaUrunu }[]): Map<string, S[]> {
+  const m = new Map<string, S[]>();
+  for (const { s, u } of eslenen) {
+    const l = m.get(u.id);
+    if (l) l.push(s);
+    else m.set(u.id, [s]);
+  }
+  return m;
+}
+
+// ─── Onaylı belgenin uygulanması ────────────────────────────────────────────
+
+export type UygulamaKarari =
+  | {
+      tur: 'uygula';
+      /** Deftere yazılacak hareketler (sayımda ürün başına bir) */
+      hareketler: { productId: string; qty: number; an: number }[];
+      /** Panele bildirilen satırlar (`uygulanan`): satır başına; aynı ürüne düşen sayım satırlarının toplamı o ürünün hareketidir */
+      uygulanan: { perakendeId: number; productId: string; qty: number }[];
+      uygulanmayan: [number, StokUygulanmamaNedeni][];
+      etkinAn: number;
+    }
+  | { tur: 'bekle'; neden: StokBeklemeNedeni; sayi: number | null };
+
+/**
+ * Onaylı belgenin yeniden hesabı (yazmaz). Mal kabul ve çıkışta kasada karşılığı olmayan satır varsa belge hiç uygulanmaz
+ * (`urun_yok`); sayımda o satır "uygulanmadı" olur, kalanı uygulanır. Onaylı sayımda yeniden hesap tek satırda bile
+ * onaylanan farktan ayrılırsa hiçbir satır yazılmaz (`yeniden_hesap`); kip değiştiyse `egitim_degisti`. Hizmet ürünlü satır
+ * her belgede `hizmet` diye uygulanmaz. Aynı kasa ürününe düşen sayım satırları sonuçtaki gibi gruplanır (ürün başına tek
+ * hareket); sayılan ürüne ya da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0). Sonuçta
+ * saklanan grup (`gruplar`) onaylı satırlarını kapsıyorsa bölüşüm onun bütün satırlarıyla kurulur ve yalnız onaylanan
+ * satırların farkı karşılaştırılıp yazılır: panelde reddedilen satır belgeyi `yeniden_hesap` döngüsüne sokmaz.
+ * `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
+ */
+export function uygulamaKarari(
+  t: Tx,
+  b: Exclude<StokBelgesi, { durum: 'kasada' }>,
+  o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi; gruplar?: readonly SayimGrubuKaydi[] },
+): UygulamaKarari {
+  const h = o.harita ?? urunHaritasi(t);
+  const uygulanmayan: [number, StokUygulanmamaNedeni][] = [];
+  if (b.tur !== 'sayim') {
+    const eslenen = b.satirlar.map((s) => ({ s, u: esle(h, s) }));
+    const yok = eslenen.filter((x) => !x.u).length;
+    if (yok) return { tur: 'bekle', neden: 'urun_yok', sayi: yok };
+    const an = kasaAnina(b.onaylandi!, o.fark, o.simdi);
+    const hareketler: { productId: string; qty: number; an: number }[] = [];
+    const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
+    for (const { s, u } of eslenen) {
+      if (u!.isService) uygulanmayan.push([s.perakendeId, 'hizmet']);
+      else {
+        const qty = b.tur === 'cikis' ? -s.adet : s.adet;
+        hareketler.push({ productId: u!.id, qty, an });
+        uygulanan.push({ perakendeId: s.perakendeId, productId: u!.id, qty });
+      }
+    }
+    return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: an };
+  }
+  if (b.egitim !== o.egitim) return { tur: 'bekle', neden: 'egitim_degisti', sayi: null };
+  const uygun = (u: KasaUrunu | null, perakendeId: number): u is KasaUrunu => {
+    if (!u || u.kesirli) uygulanmayan.push([perakendeId, 'urun_yok']);
+    else if (u.isService) uygulanmayan.push([perakendeId, 'hizmet']);
+    else return true;
+    return false;
+  };
+  const sayilan: { s: SayimOnayliSatiri; u: KasaUrunu }[] = [];
+  for (const s of b.satirlar) {
+    const u = esle(h, s);
+    if (uygun(u, s.perakendeId)) sayilan.push({ s, u });
+  }
+  const sifir: { s: SifirlaSatiri; u: KasaUrunu }[] = [];
+  for (const s of b.sifirla) {
+    const u = esle(h, s);
+    if (uygun(u, s.perakendeId)) sifir.push({ s, u });
+  }
+  const hareket = hareketleriOku(t, [...sayilan, ...sifir].map((x) => x.u.id));
+  const bitti = kasaAnina(b.bitti, o.fark, o.simdi);
+  const hareketler: { productId: string; qty: number; an: number }[] = [];
+  const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
+  const satirUygulanan = new Map<SayimOnayliSatiri, { perakendeId: number; productId: string; qty: number }>();
+  let tutmayan = 0;
+  for (const [uid, grup] of urunGruplari(sayilan)) {
+    // Onaylanan satırlar sonuçtaki grubun bir kısmıysa grup saklı satırlarıyla tamamlanır (onaylananlar kendi değeriyle)
+    const sakli = o.gruplar?.find((x) => x.urun === uid && grup.every((s) => x.satirlar.some((r) => r[0] === s.perakendeId)));
+    const tum: { perakendeId: number; sayilan: number; ilk: number; s: SayimOnayliSatiri | null }[] = sakli
+      ? sakli.satirlar.map(([perakendeId, sayilan, ilk]) => {
+          const s = grup.find((x) => x.perakendeId === perakendeId) ?? null;
+          return s ? { perakendeId, sayilan: s.sayilan, ilk: s.ilk, s } : { perakendeId, sayilan, ilk, s };
+        })
+      : grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: s.ilk, s }));
+    const g = sayimGrubu(
+      hareket.get(uid)!,
+      tum.map((x) => ({ ...x, ilk: kasaAnina(x.ilk, o.fark, o.simdi) })),
+    );
+    let tutar = true;
+    let qty = 0;
+    for (const r of g.satirlar) {
+      const s = r.satir.s;
+      if (!s) continue; // panelde reddedildi: farkı yazılmaz
+      if (r.fark !== s.fark) {
+        tutmayan++;
+        tutar = false;
+      }
+      qty += r.fark;
+      satirUygulanan.set(s, { perakendeId: r.satir.perakendeId, productId: uid, qty: r.fark });
+    }
+    if (tutar) hareketler.push({ productId: uid, qty, an: g.tYildiz });
+  }
+  for (const { s } of sayilan) uygulanan.push(satirUygulanan.get(s)!);
+  const islenen = new Set(sayilan.map((x) => x.u.id));
+  for (const { s, u } of sifir) {
+    if (islenen.has(u.id)) {
+      // Aynı ürün sayıldı ya da önceki sıfırla satırı sıfırladı: ikinci kez düşülmez
+      uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: 0 });
+      continue;
+    }
+    islenen.add(u.id);
+    const n = beklenen(hareket.get(u.id)!, bitti);
+    if (n !== s.beklenen) tutmayan++;
+    else if (n !== 0) {
+      hareketler.push({ productId: u.id, qty: -n, an: bitti });
+      uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: -n });
+    }
+  }
+  if (tutmayan) return { tur: 'bekle', neden: 'yeniden_hesap', sayi: tutmayan };
+  return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: bitti };
+}
+
+// ─── Giden kutusu ───────────────────────────────────────────────────────────
+
+/** Bildirimlerin ortak alanları (sözleşme › Bildirimler): konuşulan seviye, şube, kasa kimliği */
+export interface BildirimBaglami {
+  v: number;
+  sube: string;
+  kasa: string;
+  egitim: boolean;
+  /** Panel − kasa saat farkı (ms) */
+  fark: number;
+}
+
+/** Giden kutusundaki kayıt: uç, gövde (her denemede aynı; `anahtar` dahil) ve yalnız kasada kalan özet */
+export interface BildirimKaydi {
+  yol: StokBildirimTuru;
+  govde: Record<string, unknown> & { belge: number; surum: number; anahtar: string };
+  ozet: { tur: StokBelgeTuru | null; neden?: StokBeklemeNedeni; sayi?: number | null; uygulanmayan?: number };
+}
+
+/** Tekrar anahtarı (8–80, `[A-Za-z0-9_-]`): kayıt açılırken bir kez */
+export const tekrarAnahtari = () => randomBytes(18).toString('base64url');
+
+const govdeOf = (g: BildirimBaglami, b: { id: number; surum: number }) => ({ v: g.v, sube: g.sube, kasa: g.kasa, anahtar: tekrarAnahtari(), belge: b.id, surum: b.surum, egitim: g.egitim });
+
+function kayitYaz(t: Tx, dedupeKey: string, kayit: BildirimKaydi, now: number) {
+  t.insert(schema.outbox).values({ target: STOK_BELGE_HEDEF, kind: kayit.yol, dedupeKey, payload: kayit, createdAt: now, nextAttemptAt: now }).run();
+  t.delete(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), isNotNull(schema.outbox.sentAt), lt(schema.outbox.createdAt, now - SAKLA_MS)))
+    .run();
+}
+
+const kayitBul = (t: Tx, dedupeKey: string) =>
+  t
+    .select()
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.dedupeKey, dedupeKey)))
+    .get();
+
+const sonucAnahtari = (b: { id: number; surum: number }) => `sonuc:${b.id}:${b.surum}`;
+const durumAnahtari = (id: number) => `durum:${id}`;
+const uygulandiAnahtari = (id: number) => `uygulandi:${id}`;
+
+/** Bu sürümün sonucu hesaplanıp kuyruğa yazıldı mı */
+export const sonucYazildi = (t: Tx, b: { id: number; surum: number }) => !!kayitBul(t, sonucAnahtari(b));
+
+/** Sayım sonucunu giden kutusuna yazar (aynı sürüm için bir kez) */
+export function sonucuKuyrugaYaz(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, s: SayimSonucu, g: BildirimBaglami, now: number): boolean {
+  if (sonucYazildi(t, b)) return false;
+  kayitYaz(t, sonucAnahtari(b), { yol: 'sonuc', govde: { ...govdeOf(g, b), satirlar: s.satirlar, sayilmayanlar: s.sayilmayanlar, kasadaYok: s.kasadaYok, disarida: s.disarida }, ozet: { tur: 'sayim' } }, now);
+  return true;
+}
+
+const BEKLEME_METNI: Record<StokBeklemeNedeni, string> = {
+  yeniden_hesap: 'yeniden hesap onaylanan farktan ayrıldı',
+  egitim_degisti: 'sonuç başka kipte (deneme ya da gerçek) hesaplandı',
+  urun_yok: 'kasada karşılığı olmayan ürün var',
+  onceki_belge: 'önce bekleyen mal kabul ya da çıkış uygulanmalı',
+  seviye: 'belge bu kasa sürümünün bilmediği bir değer taşıyor',
+  bicim: 'belge okunamadı',
+};
+const TUR_ADI: Record<StokBelgeTuru, string> = { sayim: 'sayım', mal_kabul: 'mal kabul', cikis: 'stok çıkışı' };
+
+/**
+ * Belge kasada bekliyor (sözleşme › `durum`): belge başına tek kayıt. Aynı sürüme aynı nedenle yeniden yazılmaz (tekrar
+ * ölçüsü belge, sürüm ve neden); başka neden ya da sürüm öncekinin yerine geçer. Yeni bekletme denetim kaydına. Yazdıysa true
+ */
+export function durumuKuyrugaYaz(
+  t: Tx,
+  fx: Effects,
+  b: { id: number; surum: number; tur: StokBelgeTuru | null },
+  neden: StokBeklemeNedeni,
+  sayi: number | null,
+  g: BildirimBaglami,
+  now: number,
+): boolean {
+  const anahtar = durumAnahtari(b.id);
+  const var_ = kayitBul(t, anahtar);
+  const eski = var_?.payload as BildirimKaydi | undefined;
+  if (eski && eski.govde.surum === b.surum && eski.ozet.neden === neden && (eski.ozet.sayi ?? null) === sayi) return false;
+  const kayit: BildirimKaydi = { yol: 'durum', govde: { ...govdeOf(g, b), durum: 'bekliyor', neden, ...(sayi !== null ? { sayi } : {}) }, ozet: { tur: b.tur, neden, sayi } };
+  if (var_) {
+    t.update(schema.outbox).set({ payload: kayit, createdAt: now, nextAttemptAt: now, attempts: 0, lastError: null, sentAt: null, response: null }).where(eq(schema.outbox.id, var_.id)).run();
+  } else kayitYaz(t, anahtar, kayit, now);
+  fx.audit(t, {
+    action: 'stok.belge_bekliyor',
+    severity: neden === 'onceki_belge' || neden === 'egitim_degisti' ? 'info' : 'uyari',
+    entity: 'stok_belge',
+    entityId: String(b.id),
+    message: `${PANEL_ADI}nden gelen ${b.tur ? TUR_ADI[b.tur] : 'belge'} #${b.id} (sürüm ${b.surum}) kasada bekliyor: ${BEKLEME_METNI[neden]}${sayi !== null ? ` (${sayi})` : ''}`,
+    data: { belge: b.id, surum: b.surum, neden, sayi },
+  });
+  return true;
+}
+
+/** Belge kasada uygulanmış mı (hangi sürümü) */
+export function uygulanmis(t: Tx, id: number): { isaret: number } | null {
+  return t.select({ isaret: schema.stockDocsApplied.isaret }).from(schema.stockDocsApplied).where(eq(schema.stockDocsApplied.panelDocId, id)).get() ?? null;
+}
+
+const DENETIM_EYLEMI: Record<StokBelgeTuru, string> = { sayim: 'stok.sayim_uygula', mal_kabul: 'stok.malkabul_uygula', cikis: 'stok.cikis_uygula' };
+
+/**
+ * Onaylı belgeyi TEK işlemde uygular: hareketler (`ref` belge, `effective_at` etkin an), bakiyeler, `stock_docs_applied`,
+ * denetim kaydı ve `uygulandi` bildirimi; aynı belgenin bekleyen durum bildirimi kalkar. Belge uygulanmışsa hiçbir şey
+ * yazmaz (false). Olay çağıranın `fx.flush()`'ıyla, işlemden sonra
+ */
+export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { durum: 'kasada' }>, k: Extract<UygulamaKarari, { tur: 'uygula' }>, g: BildirimBaglami, now: number): boolean {
+  if (uygulanmis(t, b.id)) return false;
+  const tur = b.tur === 'sayim' ? (b.acilis ? 'acilis' : 'sayim') : b.tur;
+  const ref = String(b.id);
+  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an }, now);
+  const egitim = g.egitim;
+  t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: now, egitim }).run();
+  const urunler = [...new Set(k.uygulanan.map((m) => m.productId))];
+  const bakiye = new Map(
+    urunler.length
+      ? t
+          .select({ id: schema.stockBalances.productId, qty: schema.stockBalances.qty })
+          .from(schema.stockBalances)
+          .where(inArray(schema.stockBalances.productId, urunler))
+          .all()
+          .map((r) => [r.id, r.qty])
+      : [],
+  );
+  const bakiyeler = new Map<number, number>();
+  for (const m of k.uygulanan) bakiyeler.set(m.perakendeId, bakiye.get(m.productId) ?? 0);
+  const net = k.hareketler.reduce((n, m) => n + m.qty, 0);
+  fx.audit(t, {
+    action: DENETIM_EYLEMI[b.tur],
+    severity: 'uyari',
+    entity: 'stok_belge',
+    entityId: ref,
+    message: `${b.onaylayan ?? PANEL_ADI} onayladı, ${TUR_ADI[b.tur]} #${b.id} (sürüm ${b.surum}) stoğa işlendi${egitim ? ' (deneme kipi)' : ''}: ${k.uygulanan.length} satır, net ${net > 0 ? `+${net}` : net}${k.uygulanmayan.length ? `, ${k.uygulanmayan.length} satır uygulanmadı` : ''}`,
+    data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, satir: k.uygulanan.length, net, uygulanmayan: k.uygulanmayan.length, egitim },
+  });
+  kayitYaz(
+    t,
+    uygulandiAnahtari(b.id),
+    {
+      yol: 'uygulandi',
+      govde: {
+        ...govdeOf(g, b),
+        an: new Date(now + g.fark).toISOString(),
+        uygulanan: k.uygulanan.map((m) => [m.perakendeId, m.qty]),
+        uygulanmayan: k.uygulanmayan,
+        bakiyeler: [...bakiyeler],
+      },
+      ozet: { tur: b.tur, uygulanmayan: k.uygulanmayan.length },
+    },
+    now,
+  );
+  t.delete(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.dedupeKey, durumAnahtari(b.id)), isNull(schema.outbox.sentAt)))
+    .run();
+  if (k.hareketler.length) fx.emit({ topic: 'stock', kind: 'stok.hareket' });
+  return true;
+}
+
+/** Panel `uygulandi`'yı aldı: `reported_at` */
+export function uygulandiBildirildi(t: Tx, id: number, now: number) {
+  t.update(schema.stockDocsApplied).set({ reportedAt: now }).where(and(eq(schema.stockDocsApplied.panelDocId, id), isNull(schema.stockDocsApplied.reportedAt))).run();
+}
+
+/** Bildirimi gitmemiş uygulanan belgeler ("Denemeyi bitir" bunları silse de yeniden uygulanmasın diye saklanır) */
+export function bildirilmeyenBelgeler(t: Tx): { id: number; surum: number }[] {
+  return t
+    .select({ id: schema.stockDocsApplied.panelDocId, surum: schema.stockDocsApplied.isaret })
+    .from(schema.stockDocsApplied)
+    .where(isNull(schema.stockDocsApplied.reportedAt))
+    .all();
+}
+
+/** Panele gitmeyi bekleyen bildirim sayısı (düşürülen ve kalıcı reddedilen sayılmaz) */
+export function gidecekBildirim(t: Tx): number {
+  return t
+    .select({ response: schema.outbox.response })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), isNull(schema.outbox.sentAt)))
+    .all()
+    .filter((r) => !r.response || (r.response.dusuruldu === undefined && r.response.reddedildi !== true)).length;
+}
+
+/** "Denemeyi bitir"in sakladığı, bildirimi panele henüz gitmemiş deneme belgeleri (`sync_state`) */
+export const DENEMEDE_UYGULANAN = 'stok.denemede';
+
+/**
+ * "Denemeyi bitir" (server/services/deneme.ts) stok tablolarını boşaltmadan hemen önce, aynı işlemde: bildirimi panele
+ * gitmemiş deneme belgelerinin kimliği saklanır. Panel `uygulandi`'yı alana dek belgeyi listede verse de kasa onu gerçek
+ * deftere yeniden uygulamaz (bildirim giden kutusunda kalır ve gider). Stok kapalıysa tablo boştur, hiçbir şey yazılmaz
+ */
+export function denemedeUygulananlariSakla(t: Tx, now = Date.now()): number {
+  const ids = bildirilmeyenBelgeler(t).map((b) => b.id);
+  if (!ids.length) return 0;
+  const eski = t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, DENEMEDE_UYGULANAN)).get()?.value;
+  const hepsi = [...new Set([...(Array.isArray(eski) ? eski.filter((x): x is number => typeof x === 'number') : []), ...ids])].slice(-500);
+  t.insert(schema.syncState)
+    .values({ key: DENEMEDE_UYGULANAN, value: hepsi, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: hepsi, updatedAt: now } })
+    .run();
+  return ids.length;
+}
