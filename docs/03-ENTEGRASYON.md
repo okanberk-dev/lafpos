@@ -1130,6 +1130,17 @@ reddetmez.
   paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
   Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel
   satırı Aylık harcamalar'a o kategoriyle, ödemesi "Kart" olarak yazar.
+- `iadeler` (12 Aralık 2026, KP-17a; mağaza kasası, [kenya/iade-tasarim.md](kenya/iade-tasarim.md)): o gün yapılan,
+  önceki iş günlerinin fişinden iade belgeleri. `{ count, total, cash, payments[{ name, zField, kind, channel, count,
+  amount }], vat[{ rate, code?, base, vat }], docs[{ no, at, originalDate, originalZNo, reason, late, total, lines[{
+  name, qty, amount, restock }] }] }`; tutarlar pozitif ve "düşülecek" (`docs` en çok 2000). **Ciro alanlarına girmez:**
+  `z.*`, `lines[]`, `payments[]` ve `vat[]` iadeden etkilenmez, asıl günün gövdesi değişmez; net ciro
+  `z.zTotal − iadeler.total` ([hesap-sozlesmesi.md](hesap-sozlesmesi.md) §5). Nakit iade çekmeceden çıkar:
+  `z.expectedCash` onu düşer, `z.cashIn` onu içermez (`cash_in` "satış dışında giren" kalır), Kasa raporu metni onu
+  "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar. **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
+  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. Alanı bilmeyen panel atar
+  (`z.object`), günü reddetmez; o arada panel o günün beklenen nakdini kasadan nakit iade kadar yüksek görür (fark değil:
+  `z.cashDiff` kasanın). Panelin bloğu kabulü ve gösterimi, Kasa raporu metninin aynası ayrı PR'dır.
 
 **Personel alanı (24 Kasım 2026; §4.8).** İsteğe bağlı ve eklemeli; lafmaliyet bozuk geleni atar, günü reddetmez.
 

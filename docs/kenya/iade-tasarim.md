@@ -29,14 +29,15 @@ Panelin gün sonu şeması (`lafmaliyet` ana dal, `src/lib/asilpos/day.ts` `posD
 
 | Tablo | Alanlar | Not |
 | --- | --- | --- |
-| `returns` | `id` (ULID), `no` (şube içinde artan, tekil), `order_id`, `order_day_id`, `day_id` (iadenin yapıldığı BUGÜNÜN iş günü), `created_at`, `user_id`, `approver_id`, `reason` (kod), `note`, `buyer_name`, `buyer_phone`, `total`, `late` (süre dışı), `training` | Fişte `R-000001` (`iadeNo`) |
+| `returns` | `id` (ULID), `no` (şube içinde artan, tekil), `order_id`, `order_day_id`, `day_id` (iadenin yapıldığı BUGÜNÜN iş günü), `created_at`, `user_id`, `approver_id`, `reason` (kod), `note`, `buyer_name`, `buyer_phone`, `total`, `late` (süre dışı), `training`, `request_id` (yinelenen istek ikinci belge yazmaz, tekil) | Fişte `R-000001` (`iadeNo`) |
 | `return_items` | `id`, `return_id`, `order_item_id`, `product_id`, `name`, `qty`, `amount`, `kdv_rate`, `tax_code`, `restock` | Oran ve vergi kodu asıl kalemden (satışta dondurulan); ürünün bugünkü oranı okunmaz |
 | `return_payments` | `id`, `return_id`, `method_id`, `method_name`, `z_field`, `kind`, `amount`, `reference` | Tür adı, Z alanı ve cinsi iade anında donar |
 | `product_no_return` | `product_id`, `set_at`, `set_by` | "İade edilmez (hijyen)": satır varsa ürün hijyen ürünüdür |
 
 - **Hijyen işareti ayrı tablo** (görevin önerdiği ürün sütunu yerine): `products`'a sütun eklemek Türkiye'nin ürün
   satırlarını (kafe kilit testlerinin veritabanı dökümü, açılış verisi) değiştirirdi; KP-18'in `payment_reference_kinds`
-  kararıyla aynı gerekçe. Ürün yanıtında `noReturn: true` yalnız mağaza kasasında ve yalnız işaretli üründe vardır.
+  kararıyla aynı gerekçe. Ürün yanıtı ve açılış verisi değişmez: işaret kendi ucuyla okunur ve yazılır (`GET /api/iade/hijyen`,
+  `PUT /api/iade/hijyen/:productId`, `menu.yonet`, denetim kaydına), Yönetim › Ürünler çekmecesinde yalnız mağazada anahtar.
 - **İade süresi** `sync_state` `iade.ayar`'da (`{ sureGun }`, varsayılan 14, 1–365), ayar tablosunda değil: Yönetim ›
   Ayarlar'ın yanıtı Türkiye'de aynı kalsın. Ekranı Yönetim › Ayarlar'da yalnız mağazada görünen kart (kendi ucuyla).
 - **İade no** `sync_state` `iade.no` sayacından: hiç geri gitmez (deneme günü silinse de); "Denemeyi bitir" sıfırlar.
@@ -61,7 +62,8 @@ Panelin gün sonu şeması (`lafmaliyet` ana dal, `src/lib/asilpos/day.ts` `posD
 5. **İade yolu:** kasiyer yolları seçer. Her yol asıl fişte o ödeme türüyle ödenenden, önceki iadelerde o türle geri
    verilen düşülmüş kalanı aşamaz (`iadeYoluSiniri`). Yolların toplamı seçilen satırların tutarına kuruşu kuruşuna eşittir.
    Nakit kasadan çıkar (beklenen nakit düşer). Nakit dışı yolda (M-Pesa, kart) geri ödemenin işlem kodu alınır; türün KP-18
-   ayarı `zorunlu` ise kodsuz iade reddedilir (422 `reference_required`), biçim KP-18'in kuralıyla denetlenir. Kod tekilliği
+   ayarı `zorunlu` ise kodsuz iade reddedilir (400 `reference_required`), biçim KP-18'in kuralıyla denetlenir (400
+   `reference_format`). Kod tekilliği
    aranmaz (geri ödeme kodu satış kodu değildir).
 6. **Yetkili onayı:** kasiyer `iade.yap` ile başlatır; iade `iade.onay` ister (`need`: kendisinde yoksa yetkili PIN'i, var
    olan PIN penceresi ve kaba deneme kilidi). Yapan ve onaylayan belgeye ve denetim kaydına yazılır.
@@ -72,7 +74,7 @@ Panelin gün sonu şeması (`lafmaliyet` ana dal, `src/lib/asilpos/day.ts` `posD
 Yazma tek veritabanı işlemidir (`POST /api/iade`): denetimler (adet, süre, hijyen, yetki, yol sınırları, beklenen toplam)
 işlemin içinde yeniden yapılır; kalem başına iade edilen adetlerin toplamı satılanı aşamaz, aynı işlemde okunur
 (better-sqlite3 ve sql.js eşzamanlıdır: iki istek araya girmez, ikincisi birincinin yazdığını görür ve 409 `iade_adet`
-alır). İşlemden sonra `bus.publish` (`cash`, `stock`). İşlem ortasında hata hiçbir şey yazmaz.
+alır). İşlemden sonra `bus.publish` (`cash`, `orders`; stok hareketi yazıldıysa `stock`). İşlem ortasında hata hiçbir şey yazmaz.
 
 ## 3. Para hesabı (`shared/order-calc.ts`)
 
@@ -101,7 +103,7 @@ alır). İşlemden sonra `bus.publish` (`cash`, `stock`). İşlem ortasında hat
     "payments": [{ "name": "Cash", "zField": "cash", "kind": "nakit", "channel": null, "count": 1, "amount": 1180 }],
     "vat": [{ "rate": 16, "code": "B", "base": 1017.24, "vat": 162.76 }],
     "docs": [{ "no": "R-000001", "at": "…", "originalDate": "2026-12-10", "originalZNo": 3, "reason": "beden", "late": false,
-               "lines": [{ "posName": "…", "qty": 1, "amount": 1180, "restock": true }] }]
+               "total": 1180, "lines": [{ "name": "…", "qty": 1, "amount": 1180, "restock": true }] }]
   }
   ```
 
