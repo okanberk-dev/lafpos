@@ -100,6 +100,12 @@ kararında (§9 soru 16), eksi bakiyede satışı durdurma KP-16c. Defter stoğu
 (stok kapalıyken ya da 0.48 ile) gün yeniden açılıp iade ya da ödeme düzeltmesi görse de deftere yazılmaz; rafa dönen
 iade sayımla düzelir (KP-16b'nin açılış sayımı).
 
+**KP-45 stok belgesi sözleşmesi (dal `stok-belgesi`, `stok-defteri`'nin üstüne; yalnız belge, sürüm artmaz):** `docs/03-ENTEGRASYON.md` §4l. Sayım, mal kabul ve stok çıkışı panelde belgedir; kasa bağlantı sorusundaki `stok` işareti
+değişince belge listesini çeker, sonucu, durumu ve uygulandığını giden kutusundan bildirir, gün sonunda ve belgeden sonra
+özet yollar. Panelde aynı tablolar `docs/MAGAZA-STOK-SOZLESME.md`'de (Asil yönetim paneli deposu, dal `stok-belgesi`).
+Kafe kasasının sorusu ve panelin Tuzla ve Marina'ya yanıtı değişmez. Kalan: KP-16b (kasa) ve KP-46a/b (panel) bu
+sözleşmeyle yazılır; KP-16b profil seviyesini bir artırır ve kasa kimliğini `sync_state` `stok.kasa`'da sabitler.
+
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
 (gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
 satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
