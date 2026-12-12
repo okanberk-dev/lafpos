@@ -202,7 +202,8 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   });
   // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
   // açılış verisini yeniden almadan önce
-  if (sonuc === 'uygulandi') profilUygulandi();
+  if (sonuc === 'uygulandi') paraProfiliniKur();
+  if (sonuc === 'uygulandi') ekYetkileriniEkle();
   if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
   return sonuc;
@@ -234,11 +235,11 @@ export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonu
 }
 
 /**
- * Profil uygulandıktan sonra (işlem bittikten sonra): para biçimi ve profil ekine bağlı sonradan eklenen yetkiler
- * (kayıtlı rol setlerine bir kez; ör. mağazanın iadesi, server/lib/settings.ts `upgradeRoleSets`)
+ * Profil uygulandıktan sonra (işlem bittikten sonra, para biçiminden sonra): profil ekine bağlı sonradan eklenen yetkiler
+ * kayıtlı rol setlerine bir kez (ör. mağazanın iadesi, KP-17a; server/lib/settings.ts `upgradeRoleSets`). Kafede ek
+ * kapalıdır: hiçbir şey yazılmaz
  */
-function profilUygulandi() {
-  paraProfiliniKur();
+function ekYetkileriniEkle() {
   upgradeRoleSets();
 }
 
@@ -278,7 +279,8 @@ export function applyPendingProfil(now = Date.now()): boolean {
     uygula(t, fx, k.bekleyen, now);
     return true;
   });
-  if (uygulandi) profilUygulandi();
+  if (uygulandi) paraProfiliniKur();
+  if (uygulandi) ekYetkileriniEkle();
   fx.flush();
   if (uygulandi) kurulumUyumuDene(now);
   return uygulandi;

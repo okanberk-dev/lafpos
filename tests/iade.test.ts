@@ -307,8 +307,11 @@ describe('mağaza kasasında günler arası iade', () => {
       updateSettings({ rolePermissions: { kasiyer, mudur } });
       upgradeRoleSets(profil(MAGAZA));
       expect(getSettings().rolePermissions).toEqual({ kasiyer, mudur });
-      // Profil uygulanınca (panelden) yeniden denenir
-      expect(src('server/sync/panel-profil.ts')).toMatch(/function profilUygulandi\(\) \{\n\s+paraProfiliniKur\(\);\n\s+upgradeRoleSets\(\);/);
+      // Profil uygulanınca (panelden; gün kapalıyken, burada gün açık) yeniden denenir: para biçiminden sonra
+      const pp = src('server/sync/panel-profil.ts');
+      expect(pp).toMatch(/function ekYetkileriniEkle\(\) \{\n\s+upgradeRoleSets\(\);/);
+      expect(pp).toContain("if (sonuc === 'uygulandi') paraProfiliniKur();\n  if (sonuc === 'uygulandi') ekYetkileriniEkle();");
+      expect(pp).toContain('if (uygulandi) paraProfiliniKur();\n  if (uygulandi) ekYetkileriniEkle();');
     } finally {
       updateSettings({ rolePermissions: onceki });
     }
