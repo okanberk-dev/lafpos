@@ -262,6 +262,17 @@ export interface SayimSonucu {
   sayilmayanlar: [number, number][];
   kasadaYok: number[];
   disarida: number;
+  /** Birden çok satırı aynı kasa ürününe düşen gruplar (kasada kalır, panele gitmez) */
+  gruplar: SayimGrubuKaydi[];
+}
+
+/**
+ * Sonuçtaki bir grubun satırları (`[perakende kimliği, sayılan, ilk okutma (panel ms)]`): onaylı belge grubun bir satırını
+ * taşımasa da (panelde reddedildi) bölüşüm sonuçtaki gibi kurulur, yalnız onaylanan satırların farkı yazılır
+ */
+export interface SayimGrubuKaydi {
+  urun: string;
+  satirlar: [number, number, number][];
 }
 
 /**
@@ -271,7 +282,7 @@ export interface SayimSonucu {
  * kasa saat farkı (ms)
  */
 export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, fark: number, simdi: number, h = urunHaritasi(t)): SayimSonucu {
-  const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0 };
+  const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0, gruplar: [] };
   const sayilan = new Set<string>();
   const eslenen: { s: SayimKasadaSatiri; u: KasaUrunu }[] = [];
   for (const s of b.satirlar) {
@@ -299,6 +310,7 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
     const son = Math.max(...grup.map((s) => kasaAnina(s.son, fark, simdi)));
     const gordu = hareketGordu(h2, g.tYildiz, son) ? 1 : 0;
     for (const r of g.satirlar) satirSonucu.set(r.satir.s, [r.satir.perakendeId, r.beklenen, r.fark, gordu]);
+    if (grup.length > 1) out.gruplar.push({ urun: uid, satirlar: grup.map((s) => [s.perakendeId, s.sayilan, s.ilk]) });
   }
   for (const { s } of eslenen) out.satirlar.push(satirSonucu.get(s)!);
   const bitti = kasaAnina(b.bitti, fark, simdi);
@@ -339,10 +351,16 @@ export type UygulamaKarari =
  * (`urun_yok`); sayımda o satır "uygulanmadı" olur, kalanı uygulanır. Onaylı sayımda yeniden hesap tek satırda bile
  * onaylanan farktan ayrılırsa hiçbir satır yazılmaz (`yeniden_hesap`); kip değiştiyse `egitim_degisti`. Hizmet ürünlü satır
  * her belgede `hizmet` diye uygulanmaz. Aynı kasa ürününe düşen sayım satırları sonuçtaki gibi gruplanır (ürün başına tek
- * hareket); sayılan ürüne ya da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0).
+ * hareket); sayılan ürüne ya da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0). Sonuçta
+ * saklanan grup (`gruplar`) onaylı satırlarını kapsıyorsa bölüşüm onun bütün satırlarıyla kurulur ve yalnız onaylanan
+ * satırların farkı karşılaştırılıp yazılır: panelde reddedilen satır belgeyi `yeniden_hesap` döngüsüne sokmaz.
  * `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
  */
-export function uygulamaKarari(t: Tx, b: Exclude<StokBelgesi, { durum: 'kasada' }>, o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi }): UygulamaKarari {
+export function uygulamaKarari(
+  t: Tx,
+  b: Exclude<StokBelgesi, { durum: 'kasada' }>,
+  o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi; gruplar?: readonly SayimGrubuKaydi[] },
+): UygulamaKarari {
   const h = o.harita ?? urunHaritasi(t);
   const uygulanmayan: [number, StokUygulanmamaNedeni][] = [];
   if (b.tur !== 'sayim') {
@@ -386,19 +404,31 @@ export function uygulamaKarari(t: Tx, b: Exclude<StokBelgesi, { durum: 'kasada' 
   const satirUygulanan = new Map<SayimOnayliSatiri, { perakendeId: number; productId: string; qty: number }>();
   let tutmayan = 0;
   for (const [uid, grup] of urunGruplari(sayilan)) {
+    // Onaylanan satırlar sonuçtaki grubun bir kısmıysa grup saklı satırlarıyla tamamlanır (onaylananlar kendi değeriyle)
+    const sakli = o.gruplar?.find((x) => x.urun === uid && grup.every((s) => x.satirlar.some((r) => r[0] === s.perakendeId)));
+    const tum: { perakendeId: number; sayilan: number; ilk: number; s: SayimOnayliSatiri | null }[] = sakli
+      ? sakli.satirlar.map(([perakendeId, sayilan, ilk]) => {
+          const s = grup.find((x) => x.perakendeId === perakendeId) ?? null;
+          return s ? { perakendeId, sayilan: s.sayilan, ilk: s.ilk, s } : { perakendeId, sayilan, ilk, s };
+        })
+      : grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: s.ilk, s }));
     const g = sayimGrubu(
       hareket.get(uid)!,
-      grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: kasaAnina(s.ilk, o.fark, o.simdi), s })),
+      tum.map((x) => ({ ...x, ilk: kasaAnina(x.ilk, o.fark, o.simdi) })),
     );
     let tutar = true;
+    let qty = 0;
     for (const r of g.satirlar) {
-      if (r.fark !== r.satir.s.fark) {
+      const s = r.satir.s;
+      if (!s) continue; // panelde reddedildi: farkı yazılmaz
+      if (r.fark !== s.fark) {
         tutmayan++;
         tutar = false;
       }
-      satirUygulanan.set(r.satir.s, { perakendeId: r.satir.perakendeId, productId: uid, qty: r.fark });
+      qty += r.fark;
+      satirUygulanan.set(s, { perakendeId: r.satir.perakendeId, productId: uid, qty: r.fark });
     }
-    if (tutar) hareketler.push({ productId: uid, qty: g.fark, an: g.tYildiz });
+    if (tutar) hareketler.push({ productId: uid, qty, an: g.tYildiz });
   }
   for (const { s } of sayilan) uygulanan.push(satirUygulanan.get(s)!);
   const islenen = new Set(sayilan.map((x) => x.u.id));

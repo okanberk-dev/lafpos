@@ -22,6 +22,7 @@ import {
   DENEMEDE_UYGULANAN,
   durumuKuyrugaYaz,
   gidecekBildirim,
+  type SayimGrubuKaydi,
   sayimSonucu,
   sonucuKuyrugaYaz,
   sonucYazildi,
@@ -105,6 +106,8 @@ interface Durum {
   saatFarki?: number | null;
   /** Sonucu hesaplanan sayımların kullandığı fark (belge kimliği → ms) */
   farklar?: Record<string, number>;
+  /** Sonucu hesaplanan sayımların birden çok satırı aynı kasa ürününe düşen grupları (belge kimliği → gruplar) */
+  gruplar?: Record<string, SayimGrubuKaydi[]>;
   /** `urun_yok` ile bekleyen mal kabul ya da çıkış var */
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
@@ -121,6 +124,13 @@ function yazT(t: Tx, p: Partial<Durum>) {
   const value = { ...eski, ...p };
   const now = Date.now();
   t.insert(S).values({ key: DURUM_KEY, value, updatedAt: now }).onConflictDoUpdate({ target: S.key, set: { value, updatedAt: now } }).run();
+}
+
+/** Saklanan grupların en yeni belgeleri: iptal edilen sayımın grupları birikmez */
+const GRUP_BELGE_SINIRI = 100;
+function sonGruplar(g: Record<string, SayimGrubuKaydi[]>): Record<string, SayimGrubuKaydi[]> {
+  const ids = Object.keys(g).sort((a, b) => Number(b) - Number(a)).slice(0, GRUP_BELGE_SINIRI);
+  return Object.fromEntries(ids.map((k) => [k, g[k]!]));
 }
 
 const configured = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= MIN_SECRET_LENGTH;
@@ -366,6 +376,7 @@ class Islem {
   bekleyenler: StokBekleyenBelgeDTO[] = [];
   private readonly denemede: Set<number>;
   private readonly farklar: Record<string, number>;
+  private gruplar: Record<string, SayimGrubuKaydi[]>;
   private readonly baslangic: Durum;
 
   constructor(
@@ -377,6 +388,7 @@ class Islem {
     this.denemede = new Set(Array.isArray(dn) ? dn.filter((x): x is number => typeof x === 'number') : []);
     this.baslangic = oku();
     this.farklar = { ...(this.baslangic.farklar ?? {}) };
+    this.gruplar = { ...(this.baslangic.gruplar ?? {}) };
   }
 
   private baglam(): BildirimBaglami {
@@ -411,17 +423,24 @@ class Islem {
     if (b.durum === 'kasada') {
       if (this.urunYok) return this.bekle(b, 'onceki_belge', this.urunYok);
       const fx = new Effects();
-      const farklar = { ...this.farklar, [String(b.id)]: this.fark };
+      const id = String(b.id);
+      const farklar = { ...this.farklar, [id]: this.fark };
+      const gruplar = { ...this.gruplar };
       const yazdi = tx((t) => {
         if (sonucYazildi(t, b)) return false;
         const s = sayimSonucu(t, b, this.fark, now);
         sonucuKuyrugaYaz(t, b, s, this.baglam(), now);
-        // Belgenin farkı sonuçla aynı işlemde: onaylı belge aynı farkla yeniden hesaplanır
-        yazT(t, { farklar });
+        if (s.gruplar.length) gruplar[id] = s.gruplar;
+        else delete gruplar[id];
+        // Belgenin farkı ve grupları sonuçla aynı işlemde: onaylı belge aynı farkla ve bölüşümle yeniden hesaplanır
+        yazT(t, { farklar, gruplar: sonGruplar(gruplar) });
         console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=hesaplandi satir=${s.satirlar.length} kasada_yok=${s.kasadaYok.length} sayilmayan=${s.sayilmayanlar.length}`);
         return true;
       });
-      if (yazdi) this.farklar[String(b.id)] = this.fark;
+      if (yazdi) {
+        this.farklar[id] = this.fark;
+        this.gruplar = sonGruplar(gruplar);
+      }
       fx.flush();
       if (yazdi) {
         this.sonuc++;
@@ -434,15 +453,18 @@ class Islem {
       return;
     }
     const fx = new Effects();
-    const fark = b.tur === 'sayim' ? (this.farklar[String(b.id)] ?? this.fark) : this.fark;
+    const id = String(b.id);
+    const fark = b.tur === 'sayim' ? (this.farklar[id] ?? this.fark) : this.fark;
     const kalan = { ...this.farklar };
-    delete kalan[String(b.id)];
+    delete kalan[id];
+    const kalanGruplar = { ...this.gruplar };
+    delete kalanGruplar[id];
     const r = tx((t) => {
       if (uygulanmis(t, b.id)) return { tur: 'zaten' as const };
-      const k = uygulamaKarari(t, b, { fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t) });
+      const k = uygulamaKarari(t, b, { fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t), gruplar: b.tur === 'sayim' ? this.gruplar[id] : undefined });
       if (k.tur === 'bekle') return k;
       belgeyiUygula(t, fx, b, k, { ...this.baglam(), fark: this.fark }, now);
-      if (String(b.id) in this.farklar) yazT(t, { farklar: kalan });
+      if (id in this.farklar || id in this.gruplar) yazT(t, { farklar: kalan, gruplar: kalanGruplar });
       return { tur: 'uygulandi' as const, satir: k.uygulanan.length, uygulanmayan: k.uygulanmayan.length };
     });
     fx.flush();
@@ -453,7 +475,8 @@ class Islem {
     if (r.tur === 'uygulandi') {
       this.uygulanan++;
       this.yeniBildirim = true;
-      delete this.farklar[String(b.id)];
+      delete this.farklar[id];
+      delete this.gruplar[id];
       console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=uygulandi satir=${r.satir} uygulanmayan=${r.uygulanmayan}`);
     }
   }
@@ -482,10 +505,11 @@ export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDu
   const d = oku();
   if (!d.alan) throw new HttpError(409, 'Asil yönetim paneli bu şubeye henüz stok belgesi göndermiyor; bağlantı sorusunu bekleyin', 'stok_alan_yok');
   const kalan = (d.sonElle ?? 0) + STOK_BELGE_ELLE_MS - now;
-  if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
+  // Süre ayrıca sayı olarak gider: İngilizce arayüz iletiyi kendi dilinde, süresiyle yazar (src/lib/api.ts hataCevirisi)
+  if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(kalan / 1000) });
   // Panelin Retry-After'ı sürerken düğme de istek atmaz (saatlik beklemeyi ise aşar: sözleşme §4l "Uygulamada")
   const bekle = d.hataTuru === 'hiz' ? (d.sonraki ?? 0) - now : 0;
-  if (bekle > 0) throw new HttpError(429, `Asil yönetim paneli çok istek geldiğini söyledi; ${Math.ceil(bekle / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
+  if (bekle > 0) throw new HttpError(429, `Asil yönetim paneli çok istek geldiğini söyledi; ${Math.ceil(bekle / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(bekle / 1000) });
   yaz({ sonElle: now });
   await stokBelgeTuru({ neden: 'elle', now });
   await stokBelgeKuyrugunuGonder();

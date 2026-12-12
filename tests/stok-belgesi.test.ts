@@ -574,6 +574,51 @@ describe('mağaza kasası', () => {
     expect(bakiye(k)).toBe(3);
   });
 
+  it('aynı kasa ürününe düşen grubun bir satırı panelde reddedilirse belge döngüye girmez: bölüşüm sonuçtaki gibi, yalnız onaylanan satırın farkı yazılır', async () => {
+    panel.istekler = [];
+    const { trainingMode } = await import('../server/lib/settings');
+    const k = client.db.select().from(client.schema.products).all().find((p) => p.barcode === '6005000000023')!.id;
+    const b0 = bakiye(k);
+    const sayim = async (id: number, x: number, y: number) => {
+      const tY = Date.now() - 2 * DK;
+      const bitti = iso(Date.now() - DK);
+      await liste({ id, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti, satirlar: [[9201, '6005000000023', null, x, tY, tY], [9202, null, 'S5-SKU', y, tY + 1_000, tY + 1_000]] });
+      // "Hareket gördü" bu denemede önceki sayımın hareketine göre değişir: beklenen ve fark yeter
+      const satirlar = (bildirimler('sonuc').at(-1)!.body!.satirlar as [number, number, number, number][]).map((r) => r.slice(0, 3));
+      return { tY, bitti, satirlar };
+    };
+    const onayli = (id: number, bitti: string) => ({ id, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'tam', acilis: false, bitti, egitim: trainingMode(), sayilmayanlar: 'degistirme' });
+
+    // X×3, Y×2 (raf 5): baş satır (9201) ürünün farkını taşır; Y (fark 0) reddedildi
+    const a = await sayim(1004, 3, 2);
+    expect(a.satirlar).toEqual([
+      [9201, b0 - 2, 5 - b0],
+      [9202, 2, 0],
+    ]);
+    await liste({ ...onayli(1004, a.bitti), satirlar: [[9201, '6005000000023', null, 3, a.tY, 5 - b0]] });
+    expect(bildirimler('durum').filter((x) => x.body!.belge === 1004)).toEqual([]);
+    const m = hareketler(k).filter((x) => x.ref === '1004');
+    expect(m.map((x) => [x.type, x.qty])).toEqual([['sayim', 5 - b0]]);
+    expect(Math.abs(m[0]!.effectiveAt! - a.tY)).toBeLessThan(2_000);
+    expect(bakiye(k)).toBe(5);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1004, uygulanan: [[9201, 5 - b0]], bakiyeler: [[9201, 5]] });
+
+    // X×3, Y×1 (raf 4, beklenen 5): baş satır (fark −1) reddedildi, Y onaylandı: 0 adetlik hareket, bakiye değişmez
+    const c = await sayim(1005, 3, 1);
+    expect(c.satirlar).toEqual([
+      [9201, 4, -1],
+      [9202, 1, 0],
+    ]);
+    await liste({ ...onayli(1005, c.bitti), satirlar: [[9202, null, 'S5-SKU', 1, c.tY + 1_000, 0]] });
+    expect(bildirimler('durum').filter((x) => x.body!.belge === 1005)).toEqual([]);
+    expect(hareketler(k).filter((x) => x.ref === '1005').map((x) => x.qty)).toEqual([0]);
+    expect(bakiye(k)).toBe(5);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1005, uygulanan: [[9202, 0]] });
+    // Uygulanan belgelerin grupları silinir
+    expect(durum().gruplar ?? {}).not.toHaveProperty('1004');
+    expect(durum().gruplar ?? {}).not.toHaveProperty('1005');
+  });
+
   it('kasada olmayan ürünlü mal kabul bekler (urun_yok), sayım onu bekler (onceki_belge), öbür belge uygulanır; ürün inip menü uygulanınca yeniden denenir', async () => {
     panel.istekler = [];
     const T = Date.now();
@@ -708,8 +753,10 @@ describe('mağaza kasası', () => {
     const r1 = await h.call<StokBelgeDurumuDTO>('patron', 'POST', '/stock/belgeler/al');
     expect(r1.status).toBe(200);
     expect(r1.json.elleKalan).toBeGreaterThan(25_000);
-    const r2 = await h.call<{ code: string }>('patron', 'POST', '/stock/belgeler/al');
+    const r2 = await h.call<{ code: string; beklemeSn: number }>('patron', 'POST', '/stock/belgeler/al');
     expect(r2.status).toBe(429);
+    // Süre sayı olarak da gider: İngilizce arayüz iletiyi süresiyle kendi dilinde yazar
+    expect(r2.json.beklemeSn).toBeGreaterThan(25);
   });
 
   it('Retry-After sürerken ekran açılışı ve "Panelden belgeleri al" istek atmaz; saatlik beklemede ekran atmaz, düğme bir kez dener', async () => {
@@ -729,9 +776,10 @@ describe('mağaza kasası', () => {
     for (let i = 0; i < 3; i++) await ekran();
     expect(listeIstekleri()).toHaveLength(1);
     eskit();
-    const r = await h.call<{ code: string; error: string }>('patron', 'POST', '/stock/belgeler/al');
+    const r = await h.call<{ code: string; error: string; beklemeSn: number }>('patron', 'POST', '/stock/belgeler/al');
     expect(r.status).toBe(429);
     expect(r.json.code).toBe('rate_limited');
+    expect(r.json.beklemeSn).toBeGreaterThan(500);
     expect(listeIstekleri()).toHaveLength(1);
     // Retry-After doldu: ekran açılışı çeker
     setSyncState('stok.belgeler', { ...durum(), sonraki: Date.now() - 1 });
