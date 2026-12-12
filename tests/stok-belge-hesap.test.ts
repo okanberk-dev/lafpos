@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bakiye,
+  type BelgeHareketi,
+  beklenen,
+  etkinAn,
+  HAREKET_PENCERESI_MS,
+  hareketGordu,
+  islemeSirasi,
+  kasaAnina,
+  saatFarki,
+  sayimSatiri,
+  sifirlamaHareketi,
+} from '../server/services/stok-belge-hesap';
+
+/**
+ * Panelden stok belgesinin saf hesabı (KP-16b; server/services/stok-belge-hesap.ts, sözleşme docs/03-ENTEGRASYON.md §4l
+ * "Saat ve sıra"): beklenen(t), sayım farkı ilk okutma anındaki (t*) bakiyeye göre, t* sonrası hareketler farka girmez
+ * ama bakiyede korunur; bekleyen mal kabul önce uygulanır; sıfırlama bitiş anındaki beklenene göre; etkin an sırası.
+ */
+
+const DK = 60_000;
+/** Etkin anı dakika olarak verilen hareketler */
+const h = (...x: [number, number][]): BelgeHareketi[] => x.map(([qty, dk]) => ({ qty, an: dk * DK }));
+/** Sayımı uygular: hareket fark, etkin anı t* (sözleşmenin uygulaması) */
+const uygula = (hs: BelgeHareketi[], sayilan: number, tY: number) => [...hs, { qty: sayimSatiri(hs, sayilan, tY).fark, an: tY }];
+
+describe('beklenen(t) ve sayım farkı', () => {
+  it('etkin anı t ya da öncesi olan hareketlerin toplamı; t* sonrası satış, iade, mal kabul ve çıkış farka girmez', () => {
+    // 10: mal kabul +20, 20: satış −3, 30: t* (12 sayıldı), 35: satış −2, 40: iade +1, 45: mal kabul +10, 50: çıkış −1
+    const hs = h([20, 10], [-3, 20], [-2, 35], [1, 40], [10, 45], [-1, 50]);
+    expect(beklenen(hs, 30 * DK)).toBe(17);
+    expect(beklenen(hs, 20 * DK)).toBe(17);
+    expect(beklenen(hs, 19 * DK)).toBe(20);
+    expect(sayimSatiri(hs, 12, 30 * DK)).toEqual({ beklenen: 17, fark: -5 });
+    // Uygulama: yeni bakiye = sayılan + t* sonrası hareketlerin toplamı (−2 + 1 + 10 − 1 = 8)
+    expect(bakiye(uygula(hs, 12, 30 * DK))).toBe(12 + 8);
+    expect(bakiye(hs)).toBe(25);
+  });
+
+  it('sayım açıkken yapılan satış kaybolmaz ve iki kez düşmez', () => {
+    // t*=10: 5 sayıldı (bakiye 5, fark 0); 12'de 2 satıldı; sonuç 15'te hesaplandı, onay 20'de
+    const hs = h([5, 0], [-2, 12]);
+    const s = sayimSatiri(hs, 5, 10 * DK);
+    expect(s).toEqual({ beklenen: 5, fark: 0 });
+    // Onaydan önce bir satış daha: yeniden hesap aynı farkı verir (t*'dan sonra), uygulama ikisini de korur
+    const sonra = [...hs, { qty: -1, an: 18 * DK }];
+    expect(sayimSatiri(sonra, 5, 10 * DK).fark).toBe(0);
+    expect(bakiye(uygula(sonra, 5, 10 * DK))).toBe(2);
+  });
+
+  it('sayım açıkken tamamlanıp ilk okutmadan SONRA uygulanan mal kabul farka girmez, bakiyede bir kez', () => {
+    // t*=10: 4 sayıldı. Mal kabul +6 panelde 15'te tamamlandı (etkin an 15), kasaya 25'te geldi ve sonuçtan ÖNCE uygulandı
+    const once = h([4, 0]);
+    const malKabulle = [...once, { qty: 6, an: 15 * DK }];
+    expect(sayimSatiri(malKabulle, 4, 10 * DK)).toEqual({ beklenen: 4, fark: 0 });
+    expect(bakiye(uygula(malKabulle, 4, 10 * DK))).toBe(10);
+    // Mal kabul okutmadan ÖNCE tamamlanmışsa (etkin an 5) sayılanın içindedir: fark 0, bakiye sayılan
+    const onceTamam = [...once, { qty: 6, an: 5 * DK }];
+    expect(sayimSatiri(onceTamam, 10, 10 * DK)).toEqual({ beklenen: 10, fark: 0 });
+    expect(bakiye(uygula(onceTamam, 10, 10 * DK))).toBe(10);
+  });
+
+  it('etkin an sırası: panelden geç gelen hareket yazıldığı ana değil etkin anına göre', () => {
+    // Mal kabul 40'ta yazıldı ama etkin anı 5: t*=10'daki beklenen onu içerir
+    expect(etkinAn({ at: 40 * DK, effectiveAt: 5 * DK })).toBe(5 * DK);
+    expect(etkinAn({ at: 40 * DK, effectiveAt: null })).toBe(40 * DK);
+    const hs = [{ qty: 3, an: etkinAn({ at: 0, effectiveAt: null }) }, { qty: 7, an: etkinAn({ at: 40 * DK, effectiveAt: 5 * DK }) }];
+    expect(beklenen(hs, 10 * DK)).toBe(10);
+  });
+});
+
+describe('sayılmayanları sıfırla', () => {
+  it('bitiş anındaki beklenenin tersi; bitişten sonra gelen mal kabul ve satış korunur', () => {
+    // Bitti=30: beklenen 8. 35'te mal kabul +12, 40'ta satış −1
+    const hs = h([10, 0], [-2, 20], [12, 35], [-1, 40]);
+    expect(sifirlamaHareketi(hs, 30 * DK)).toBe(-8);
+    const sonra = [...hs, { qty: sifirlamaHareketi(hs, 30 * DK), an: 30 * DK }];
+    expect(bakiye(sonra)).toBe(11);
+    expect(beklenen(sonra, 30 * DK)).toBe(0);
+  });
+
+  it('beklenen eksiyse artı hareket; sıfırsa hareket yok', () => {
+    expect(sifirlamaHareketi(h([-3, 10]), 30 * DK)).toBe(3);
+    expect(sifirlamaHareketi(h([2, 10], [-2, 20]), 30 * DK)).toBe(0);
+    expect(Object.is(sifirlamaHareketi([], 30 * DK), 0)).toBe(true);
+  });
+});
+
+describe('hareket gördü', () => {
+  it('t* ± 2 dakikada ya da ilk ve son okutma arasında etkin anı olan hareket', () => {
+    const t = 100 * DK;
+    expect(hareketGordu(h([-1, 99]), t, t)).toBe(true);
+    expect(hareketGordu([{ qty: -1, an: t - HAREKET_PENCERESI_MS }], t, t)).toBe(true);
+    expect(hareketGordu([{ qty: -1, an: t - HAREKET_PENCERESI_MS - 1 }], t, t)).toBe(false);
+    expect(hareketGordu(h([-1, 110]), t, t)).toBe(false);
+    expect(hareketGordu(h([-1, 110]), t, 115 * DK)).toBe(true);
+    expect(hareketGordu(h([0, 100]), t, t)).toBe(false);
+  });
+});
+
+describe('saat ve sıra', () => {
+  it('saat farkı simdi − (istek + yanıt) / 2; panel anı kasa saatine, yazıldığı andan sonraya düşmez', () => {
+    expect(saatFarki(10_500, 9_000, 10_000)).toBe(1_000);
+    expect(kasaAnina(50_000, 1_000, 100_000)).toBe(49_000);
+    expect(kasaAnina(150_000, 1_000, 100_000)).toBe(100_000);
+  });
+
+  it('önce mal kabul ve çıkış (onay anına göre), sonra sayımlar; her grupta panelin sırası', () => {
+    const l = [
+      { id: 1, tur: 'sayim', onaylandi: 1 },
+      { id: 2, tur: 'cikis', onaylandi: 30 },
+      { id: 3, tur: 'mal_kabul', onaylandi: 10 },
+      { id: 4, tur: 'sayim', onaylandi: null },
+      { id: 5, tur: 'mal_kabul', onaylandi: 30 },
+    ];
+    expect(islemeSirasi(l).map((b) => b.id)).toEqual([3, 2, 5, 1, 4]);
+  });
+});
