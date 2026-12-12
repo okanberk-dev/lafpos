@@ -42,7 +42,10 @@ describe('şifreleme', () => {
     expect(coz(k, 'TUZLA', 'TRENDYOL_API_SECRET', [SECRET])).toBeNull();
     expect(coz(k, 'TUZLA', 'TRENDYOL_API_KEY', ['x'.repeat(40)])).toBeNull();
     const p = k.split('.');
-    const bozuk = [p[0], p[1], p[2]!.slice(0, -2) + (p[2]!.endsWith('A') ? 'BA' : 'AA'), p[3]].join('.');
+    // Şifreli metnin son baytının bir biti çevrilir: metinde karakter değiştirmek, bayt zaten o değerdeyse kaydı bozmazdı
+    const ham = Buffer.from(p[2]!, 'base64url');
+    const bozuk = [p[0], p[1], Buffer.from(ham.map((b, i) => (i === ham.length - 1 ? b ^ 1 : b))).toString('base64url'), p[3]].join('.');
+    expect(bozuk).not.toBe(k);
     expect(coz(bozuk, 'TUZLA', 'TRENDYOL_API_KEY', [SECRET])).toBeNull();
     for (const kotu of ['', 'v2.a.b.c', 'v1.a.b', 42, null, `v1.${'a'.repeat(5000)}.b.c`]) expect(coz(kotu, 'TUZLA', 'TRENDYOL_API_KEY', [SECRET])).toBeNull();
     // Aynı değer iki kez farklı şifrelenir (rastgele başlangıç)
