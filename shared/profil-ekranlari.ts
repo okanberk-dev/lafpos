@@ -123,6 +123,13 @@ export const PROFIL_EKLERI = {
     ozellik: 'stok',
     kapsam: 'stok defteri (satışta düşme; iptal, ödeme iptali, yeniden açma ve iadede geri alma; hasarlı iade), Yönetim › Stok ve uçları',
   },
+  // KP-17a: önceki günlerin fişinden iade; mağazada da yalnız şubenin `iade` özelliği açıkken (docs/kenya/iade-tasarim.md)
+  magazaIade: {
+    ad: 'Günler arası iade',
+    isTurleri: ['perakende'],
+    ozellik: 'iade',
+    kapsam: 'önceki günlerin fişinden iade belgesi (İade ekranı ve uçları, iade süresi ayarı, ürünün "iade edilmez (hijyen)" işareti, iade yetkileri), Z\'de ve gün yükünde önceki gün iadeleri bloğu',
+  },
 } as const satisfies Record<string, ProfilEki>;
 
 /** Mağazaya özel ek: açık olduğu iş türleri; `ozellik` verilmişse şubenin profilinde o özellik de açık olmalı */
@@ -198,6 +205,7 @@ export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
   '/yonetim/secenekler': { kapi: 'secenek' },
   '/yonetim/mal-girisi': { kapi: 'malGirisi' },
   '/yonetim/stok': { ek: 'magazaStok' },
+  '/iade': { ek: 'magazaIade' },
   '/yonetim/masa-plani': { kapi: 'masa' },
   '/yonetim/musteri-ekrani': { ortak: true },
   '/yonetim/odeme': { ortak: true },
@@ -383,8 +391,20 @@ export function profilYetkiGrubuAdi(key: string, ad: string, p: SubeProfili | nu
   return key === 'bar' && !kapiAcik('mutfak', p) ? 'Ürün durumu' : ad;
 }
 
+/**
+ * Yalnız mağazaya özel ek açıkken görünen yetkiler (KP-17a iade): kafede rol ve personel ekranında yok, düzenleme onları
+ * silmez ve eklemez (`PROFIL_YETKILERI` gibi). Uçları ek kapısıyla kapalıdır; yetki tek başına kafede hiçbir şey açmaz
+ */
+export const PROFIL_EK_YETKILERI: Readonly<Partial<Record<Permission, ProfilEkAnahtari>>> = {
+  'iade.yap': 'magazaIade',
+  'iade.onay': 'magazaIade',
+};
+
 /** Yetki bu profilde görünür mü */
-export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_YETKILERI[perm], p);
+export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => {
+  const ek = PROFIL_EK_YETKILERI[perm];
+  return kapiAcik(PROFIL_YETKILERI[perm], p) && (!ek || ekAcik(ek, p));
+};
 
 /**
  * İşi kapalı ekranda olan roller (garson masada, bar ekranı rolü barda): yeni personele ve rol değişikliğinde seçilemez

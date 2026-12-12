@@ -183,6 +183,9 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * server/sync/stok-belgesi.ts): mağaza kasası panelde onaylanan sayım, mal kabul ve stok çıkışını stoğa işler, sayımın
  * sonucunu ve uygulandı bildirimini panele gönderir, uyguladığı belgeyi `stock_docs_applied`'da tutar; bunu bilmeyen
  * derlemeye inen kasa belgeleri almaz, panelde onaylanan sayım ve mal kabul defterde yer almaz, sayım kasada asılı kalır.
+ * 11: günler arası iade (KP-17a; server/services/iade.ts): profil `perakende` ve `iade` özelliği varsa önceki günlerin
+ * fişinden iade belgesi yazılır, nakit iade beklenen nakdi düşürür, Z'de ve gün yükünde `iadeler` bloğu, iade stoğa döner;
+ * bunu bilmeyen derlemeye inen kasa iade tablolarını okumaz: beklenen nakit iade kadar şaşar, gün yükünden iadeler düşer.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -191,7 +194,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 10;
+export const PROFIL_SEVIYESI = 11;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

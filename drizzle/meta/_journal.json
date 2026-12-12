@@ -253,6 +253,13 @@
       "when": 1796995601883,
       "tag": "0035_islem_kodu",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797059970725,
+      "tag": "0036_gunler_arasi_iade",
+      "breakpoints": true
     }
   ]
 }
