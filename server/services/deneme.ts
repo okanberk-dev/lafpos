@@ -13,6 +13,7 @@ import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
 import { stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
 
 /**
@@ -232,7 +233,9 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     // Uzaktan'da boşaltılacak tarihler: silinen bütün günlerin
     const removedDates = [...new Set(t.select({ date: schema.businessDays.date }).from(schema.businessDays).all().map((d) => d.date))];
 
-    // Hareketler: önce bağlı kayıtlar, sonra adisyon ve gün (yabancı anahtar sırası)
+    // Hareketler: önce bağlı kayıtlar, sonra adisyon ve gün (yabancı anahtar sırası). Günler arası iade belgeleri ve
+    // sayacı (KP-17a; mağaza kasası, kafede boş) adisyondan önce; stok hareketleri aşağıda stok tablolarıyla
+    iadeTablolariniSil(t);
     t.delete(schema.fiscalReceipts).run();
     t.delete(schema.platformOrders).run();
     t.delete(schema.roomSessions).run();
@@ -355,6 +358,12 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
   c.payments = t.delete(schema.payments).where(inArray(schema.payments.id, paymentIds)).run().changes;
   // Mağaza kasasında silinen siparişlerin stok hareketleri; bakiye kalan hareketlerden yeniden (KP-16a; kafede boş)
   stokSiparisleriniSil(t, orderIds);
+  // O günlerde yazılan ya da o günlerin fişinden yapılan iade belgeleri ve stok hareketleri (KP-17a; kafede boş)
+  const iadeler = gunlerinIadeleri(t, dayIds);
+  if (iadeler.length) {
+    stokSiparisleriniSil(t, iadeler);
+    iadeleriSil(t, iadeler);
+  }
   c.items = t.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).run().changes;
   c.orders = t.delete(O).where(inArray(O.dayId, dayIds)).run().changes;
   c.cashMovements = t.delete(schema.cashMovements).where(inArray(schema.cashMovements.dayId, dayIds)).run().changes;

@@ -446,6 +446,11 @@ export interface GunSonuPaketi {
   companyCardExpenses?: { amount: number; description: string }[];
   /** Yazarkasanın belgeleri; `voided` gün kapandıktan sonra cihazda iptal edilen fişler (eski gövdede yok) */
   okc?: { cash: number; card: number; total: number; voided?: { cash: number; card: number } } | null;
+  /**
+   * Önceki gün iadeleri (KP-17a; mağaza kasası): nakit iade çekmeceden çıkmıştır (`cashIn` onu geri ekler). Yalnız iadesi
+   * olan günde; Türkiye'nin paketinde yok
+   */
+  iadeler?: { cash: number } | null;
 }
 
 /** Gövdenin ikram satırı: tür yoksa (eski kasa) nedenin ön eki ("Zayi: …") */
@@ -564,7 +569,11 @@ export function kasaRaporuGirdisi(
     description: m.description || null,
     photo: false,
   }));
-  const cashOut = moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver);
+  // Önceki gün nakit iadesi (KP-17a) kasadan çıkanların bir satırıdır: olması gereken kasanın beklenen nakdiyle tutar.
+  // Yalnız iadesi olan mağaza gününde; Türkiye'nin metni aynı
+  const iadeNakdi = p.iadeler?.cash ?? 0;
+  if (iadeNakdi > 0) cashOuts.push({ kind: 'harcama', amount: iadeNakdi, store: null, description: 'Önceki gün nakit iadesi', photo: false });
+  const cashOut = r2((moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver)) + iadeNakdi);
   const carry = o.onceki && z.expectedOpening != null ? devirDenetimi(p.date, z.openingCash, { date: o.onceki, amount: z.expectedOpening }) : null;
   const note =
     [

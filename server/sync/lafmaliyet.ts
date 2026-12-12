@@ -28,6 +28,7 @@ import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
 import { yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
+import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
 import { kasaProfili } from '../lib/profil';
@@ -683,6 +684,9 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // yoklar (Σharcama = cashOut kalır; alanı bilmeyen eski panel onları nakit saymaz, yok sayar). Yalnız böyle harcama
     // varken: olmayan günün gövdesi bayt bayt aynı
     ...companyCardField(day.id, para),
+    // Önceki gün iadeleri (KP-17a; mağaza kasası, docs/kenya/iade-tasarim.md §4): yalnız iadesi olan günde; tutarlar pozitif
+    // ve "düşülecek". Ciro alanları (z, lines, payments, vat) iadeden etkilenmez. Olmayan günün gövdesi bayt bayt aynı
+    ...iadelerField(summary, para),
     // Gün sonu tamlığı (§4.9): yazarkasanın (ÖKC) kendi belgeleri; cihaz yoksa alan yok
     ...okcField(day.id, para),
     // Siparişsiz ödemeler (açık hesap tahsilatı) ödeme türüne göre, müşterisiz; vardiya sayımları kişisiz; indirimler
@@ -761,6 +765,37 @@ function companyCardField(dayId: string, para: GunParasi): { companyCardExpenses
     .map((m) => ({ id: m.id, amount: para.tutar(m.amount, 'companyCardExpenses.amount'), description: cap(m.description) ?? '', at: new Date(m.createdAt).toISOString(), categoryId: m.categoryId }));
   return rows.length ? { companyCardExpenses: rows } : {};
 }
+
+/**
+ * Gövdenin `iadeler` bloğu (KP-17a; docs/03-ENTEGRASYON.md §4 "iadeler"): günün önceki gün iadeleri, Z'nin bloğundan
+ * (`oncekiGunIadeleri`). Belge başına no (R-000001), an, asıl fişin günü ve Z no'su, neden, süre dışı mı, satırlar (ad,
+ * adet, tutar, stoğa döndü mü). Kişi ve alıcı gitmez. Panel bloğu bilmiyorsa atar (gün reddedilmez)
+ */
+function iadelerField(s: ZSummaryRow, para: GunParasi) {
+  const b = s.oncekiGunIadeleri;
+  if (!b) return {};
+  return {
+    iadeler: {
+      count: b.count,
+      total: para.tutar(b.total, 'iadeler.total'),
+      cash: para.tutar(b.cash, 'iadeler.cash'),
+      payments: b.payments.map((p) => ({ name: p.name, zField: p.zField, kind: p.kind, channel: p.channel, count: p.count, amount: para.tutar(p.amount, 'iadeler.payments.amount') })),
+      vat: b.kdv.map((k) => ({ rate: k.rate, ...(k.code ? { code: k.code } : {}), ...para.kdvSatiri(k.base, k.kdv) })),
+      docs: b.docs.slice(0, LIST_MAX).map((d) => ({
+        no: iadeNo(d.no),
+        at: new Date(d.at).toISOString(),
+        originalDate: d.originalDate,
+        originalZNo: d.originalZNo,
+        reason: d.reason,
+        late: d.late,
+        total: para.tutar(d.total, 'iadeler.docs.total'),
+        lines: d.lines.map((l) => ({ name: cap(l.name) ?? '', qty: l.qty, amount: para.tutar(l.amount, 'iadeler.docs.lines.amount'), restock: l.restock })),
+      })),
+    },
+  };
+}
+
+type ZSummaryRow = NonNullable<DayRow['summary']>;
 
 // ─── Gün sonu tamlığı (§4.9, 24 Kasım 2026) ──────────────────────────────────
 
