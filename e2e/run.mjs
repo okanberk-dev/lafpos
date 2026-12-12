@@ -750,6 +750,9 @@ const ROUTES = {
     // Stok (KP-16a) yalnız mağaza kasasında: kafe kasasında menüde yok, adresle açılmaz, ana ekrana döner (LANDS). Mağazada
     // liste, okuyucuyla arama ve hareket geçmişi e2e/perakende.mjs'te gezilir
     '/yonetim/stok',
+    // İade (KP-17a, önceki günlerin fişinden) yalnız mağazada ve iade özelliği açıkken: kafe kasasında adresle açılmaz,
+    // ana ekrana döner (LANDS). Mağazada arama, döküm ve iade e2e/perakende.mjs'te
+    '/iade',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {
@@ -802,8 +805,8 @@ const ROUTES = {
 };
 
 /** Kendiliğinden başka adrese geçen ekranlar: "/satis" boş tezgâh satışını açıp adisyona geçer */
-// Kafe kasasında kapalı ekran (Stok, KP-16a) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
-const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar' };
+// Kafe kasasında kapalı ekran (Stok, KP-16a; İade, KP-17a) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
+const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar', '/iade': '/masalar' };
 
 const slug = (route) => route.replace(/^\/|^@/, '').replace(/[/?=&]+/g, '-') || 'kok';
 
