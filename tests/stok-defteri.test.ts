@@ -130,7 +130,7 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     const yeni = async (body: Record<string, unknown>) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: ids.kat, kdvRate: 16, ...body })).id;
     ids.nevresim = await yeni({ name: 'Nevresim takımı Bej 200x220', price: 500000, barcode: '6001234567890', sku: 'NV-BEJ-200' });
     ids.havlu = await yeni({ name: 'Havlu Gri 70x140', price: 120000, barcode: '6001234567906', sku: 'HV-GRI-70' });
-    ids.servis = (await h.ok<{ products: { id: string; name: string; isService: boolean }[] }>('patron', 'GET', '/bootstrap')).products.find((p) => p.isService && p.name === 'Etkinlik ücreti')?.id ?? '';
+    ids.servis = (await h.acilis<{ products: { id: string; name: string; isService: boolean }[] }>('patron')).products.find((p) => p.isService && p.name === 'Etkinlik ücreti')?.id ?? '';
     await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
     fetchSpy.mockClear();
   });

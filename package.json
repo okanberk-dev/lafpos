@@ -1,6 +1,6 @@
 {
   "name": "asilpos",
-  "version": "0.51.0",
+  "version": "0.51.1",
   "private": true,
   "type": "module",
   "description": "L'Affogato POS: masa, adisyon, mutfak ekranı, kasa, stok, cari ve patron paneli; laffogato ve lafmaliyet ile bağlantılı",
@@ -20,6 +20,7 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.demo.json --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
+    "olcum:katalog": "node --import tsx scripts/olcum/buyuk-katalog.mjs",
     "kurulum:windows": "node scripts/kasa/windows/kurulum/derle.mjs",
     "kanal": "node scripts/kasa/windows/kurulum/kanal.mjs"
   },

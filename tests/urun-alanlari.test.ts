@@ -191,7 +191,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => h?.cleanup());
 
-const urunler = async (kim = 'patron') => (await h.ok<BootstrapDTO>(kim, 'GET', '/bootstrap')).products;
+const urunler = async (kim = 'patron') => (await h.acilis<BootstrapDTO>(kim)).products;
 const urunu = async (id: string, kim = 'patron') => (await urunler(kim)).find((p) => p.id === id)!;
 const kategori = () => client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
 const satir = async (id: string) => {

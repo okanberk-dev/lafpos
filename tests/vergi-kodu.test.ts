@@ -194,7 +194,7 @@ describe('Türkiye kasası: vergi kodu yazılmaz, gelen kod yok sayılır', () =
     expect((await h.call('patron', 'PATCH', `/admin/products/${r.json.id}`, { taxCode: 'A' })).status).toBe(200);
     const p = await urunSatiri(r.json.id);
     expect([p.taxCode, p.kdvRate]).toEqual([null, 10]);
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.products.some((x) => 'taxCode' in x)).toBe(false);
   });
 
@@ -236,7 +236,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const bilinmeyen = await urunEkle('Bilinmeyen', 10000, { kdvRate: 0, taxCode: 'D' });
     expect([bilinmeyen.status, bilinmeyen.json.code]).toEqual([400, 'vergi_kodu']);
     // Açılış verisi ürünün kodunu taşır
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.products.filter((p) => [id.b, id.c, id.a].includes(p.id)).map((p) => [p.name, p.kdvRate, p.taxCode])).toEqual(
       expect.arrayContaining([
         ['Kikoy Throw', 16, 'B'],
@@ -252,12 +252,12 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     db.insert(schema.products).values({ id: kodsuz, categoryId, name: 'Eski Sabun', price: 5000, kdvRate: 0, active: true }).run();
     id.eski = kodsuz;
     expect((await urunSatiri(kodsuz)).taxCode).toBeNull();
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.products.find((p) => p.id === kodsuz)?.taxCode).toBe('C');
   });
 
   it('satış: kalemin kodu donar, ürünün kodu değişse de eski kalem değişmez; döküm %16, %0 ve muaf ayrı satır; iade ve iptal dökümü doğru', async () => {
-    let boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    let boot = await h.acilis<BootstrapDTO>('kasa');
     const nakit = boot.paymentMethods.find((m) => m.kind === 'nakit')!;
     await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 500000 });
     let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
@@ -296,7 +296,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(o.totals.kdv.find((r) => r.code === 'A')!.gross).toBe(30000);
     // Fiş: muaf "Muaf", %0 "KDV C %0", %16 "KDV B %16" (sunucu ve testte dil Türkçe)
     // Ekran sunucuyla aynı süreçte: profilin kodları sunucunun uyguladığı (src/lib/para.ts da açılış verisinden kurar)
-    boot = await h.ok<BootstrapDTO>('mudur', 'GET', '/bootstrap');
+    boot = await h.acilis<BootstrapDTO>('mudur');
     const PRINT = '../src/lib/print';
     const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
     const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
@@ -402,7 +402,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
   it('Uzaktan ürün komutu (oranla gelir, kodsuz): kod orandan çözülür; muaf kodlu ürünün %0 düzenlemesi kodunu korur, %16\'lık ürün %0\'a geçince C olur', async () => {
     const ekle = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
     expect(ekle.durum).toBe('uygulandi');
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     const sukuma = boot.products.find((p) => p.name === 'Sukuma')!;
     expect([sukuma.kdvRate, sukuma.taxCode]).toEqual([0, 'C']);
     const muaf = await urunEkle('Muaf Tohum', 20000, { kdvRate: 0, taxCode: 'A' });
@@ -427,7 +427,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const onluk = 'ONLUK00000000000000000000A';
     db.insert(schema.products).values({ id: onluk, categoryId, name: 'Onluk Çay', price: 11000, kdvRate: 10, active: true }).run();
     id.onluk = onluk;
-    let boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    let boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.products.find((p) => p.id === onluk)).not.toHaveProperty('taxCode');
     const nakit = boot.paymentMethods.find((m) => m.kind === 'nakit')!;
     // Bugünün Z'si alındı: gün yeniden açılır (aynı Z'ye eklenir)
@@ -452,7 +452,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(yuk.z.vat.filter((v) => (v as { rate: number }).rate === 10)).toEqual([{ rate: 10, base: 100, vat: 10 }]);
     // `exempt` gün yüküne gitmez
     expect(yuk.z.vat.some((v) => 'exempt' in v)).toBe(false);
-    boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.products.find((p) => p.id === onluk)).not.toHaveProperty('taxCode');
   });
 
@@ -489,7 +489,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const { db, schema } = await import('../server/db/client');
     const kayit = db.select().from(schema.auditLog).all().filter((a) => a.entityId === id.tohum && a.action === 'menu.price');
     expect(kayit.at(-1)?.message).toBe('Şube profilinin vergi kodları değişti: Muaf Tohum vergi kodu A → D (KDV %0)');
-    const boot = await h.ok<BootstrapDTO>('patron', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('patron');
     expect(boot.products.find((p) => p.id === id.tohum)?.taxCode).toBe('D');
     // Eski Z (A satırı, profil değişmeden önce kapandı): yeniden basılan Z'de etiketi "Muaf"
     const z = await h.ok<{ day: { date: string; zNo: number; closedAt: number | null }; summary: ZSummary }>('patron', 'GET', `/cash/days/${id.gun}`);
