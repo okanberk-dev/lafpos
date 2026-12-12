@@ -509,7 +509,7 @@ export function addItems(
 /**
  * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca ya da satırın adedi artırılınca var olan kalemin adedi
  * artar, yeni satır yazılmaz (fişte ve dökümde ürün tek satır). Kalem bugünkü fiyatıyla eklenebilecek gibiyse: iptal,
- * ikram, indirim, not, seçenek, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
+ * ikram, indirim, not, seçenek, bar fişi, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
  * 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
  * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı)
  */
@@ -526,7 +526,8 @@ export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: strin
   if (n < 1 || n > 98) throw bad('Adet 1 ile 99 arasında olmalı');
   const it = loadItem(t, orderId, itemId);
   const ayri = () => conflict('Bu satıra eklenemez; ürün yeni satır olarak eklenir', 'line_not_mergeable');
-  if (it.voided || it.complimentary || it.held || it.paidQty > 0 || it.discount > 0 || it.discountReason || it.note || (it.options ?? []).length || !it.productId || it.qty + n > 99) throw ayri();
+  // Bara giden satır (kafeden mağazaya geçen kasada açık kalmış) da birleşmez: yeni adedin bar fişi olmazdı
+  if (it.voided || it.complimentary || it.held || it.stationId || it.paidQty > 0 || it.discount > 0 || it.discountReason || it.note || (it.options ?? []).length || !it.productId || it.qty + n > 99) throw ayri();
   const sp = loadSaleProduct(t, it.productId);
   const p = sp.product;
   if (p.extRemovedAt != null) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');

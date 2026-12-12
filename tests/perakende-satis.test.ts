@@ -121,6 +121,14 @@ describe('mağaza kasasında', () => {
     expect((await h.call('kasa', 'POST', `/orders/${o.id}/items/${iki.items[1]!.id}/adet`, { ekle: 98 })).status).toBe(200);
     const sinir = await h.call<{ code: string }>('kasa', 'POST', `/orders/${o.id}/items/${iki.items[1]!.id}/adet`, { ekle: 1 });
     expect([sinir.status, sinir.json.code]).toEqual([409, 'line_not_mergeable']);
+    // Bara giden satır (kafeden mağazaya geçen kasada açık kalmış) da birleşmez
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const ucuncu = (await okut(o.id, '6001234500029')).json as OrderDTO;
+    const barda = ucuncu.items.find((i) => i.productId === id.kumas && !i.voided)!;
+    db.update(schema.orderItems).set({ stationId: 'bar' }).where(eq(schema.orderItems.id, barda.id)).run();
+    const bar = await h.call<{ code: string }>('kasa', 'POST', `/orders/${o.id}/items/${barda.id}/adet`, { ekle: 1 });
+    expect([bar.status, bar.json.code]).toEqual([409, 'line_not_mergeable']);
   });
 
   it('fiyat değişince eski satır eski fiyatıyla kalır, yeni okutma yeni satıra yeni fiyatla yazılır', async () => {

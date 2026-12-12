@@ -151,7 +151,7 @@ dinleyen kanca; hızlı tuş dizisi ve Enter okutmadır, odaklı kutuya yazılma
 (`data-okuyucu-alani`) okutmayı kendisi alır. Okuyucu yalnız mağazanın satış ekranında, satış açıkken kurulur; kafe
 kasasında hiç kurulmaz (`e2e/flows.mjs`, taban dalda sabitlendi). Okutmalar sırayla işlenir: barkod ucu, aynı ürünün
 birleşebilir satırı varsa yeni adet ucu (`POST /orders/:id/items/:itemId/adet`, yalnız mağazada; indirimli, notlu, ikramlı,
-ödemesi alınmış satır birleşmez, 409 `line_not_mergeable` ve yeni satır), yoksa var olan kalem ekleme ucu. 404'te uyarı,
+ödemesi alınmış ve bara gitmiş satır birleşmez, 409 `line_not_mergeable` ve yeni satır), yoksa var olan kalem ekleme ucu. 404'te uyarı,
 ses ve titreşim, kod "Aramada aç" ile aramaya; 409'da eşleşenlerden seçim; pencere açıkken okutma eklenmez (ödemenin sonuç
 ekranında yeni satışı açar). Arama sunucuda (150 ms bekleyerek, eski yanıt atılır, ok tuşları ve Enter). Adet: + ve −,
 yazarak; − ve azaltma var olan iptal kuralıyla ("Adet azaltıldı" nedeniyle; satır mağazada servis durumunda olduğundan

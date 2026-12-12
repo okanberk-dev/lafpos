@@ -7,8 +7,8 @@ export const SATIR_EN_COK = 99;
 
 /**
  * Aynı ürünün yeniden okutulmasında adedi artacak satır (KP-15a). Sunucunun kuralının (server/services/orders.ts
- * `increaseItemQty`) ekrandaki ön denetimi: iptal, ikram, ödeme bekleyen, ödemesi alınmış, indirimli, notlu ya da
- * seçenekli satır birleşmez; ürün yeni satır olur (indirim ve not o satırın adedine bağlı kalır, okutulan yeni adet
+ * `increaseItemQty`) ekrandaki ön denetimi: iptal, ikram, ödeme bekleyen, bara gitmiş, ödemesi alınmış, indirimli, notlu
+ * ya da seçenekli satır birleşmez; ürün yeni satır olur (indirim ve not o satırın adedine bağlı kalır, okutulan yeni adet
  * sessizce indirimli satıra katılmaz). Fiyatı ya da vergisi değişmiş satırı sunucu reddeder (409 `line_not_mergeable`):
  * ekran o zaman yeni satır ekler. Birden çok uygun satır varsa en son eklenen
  */
@@ -16,7 +16,7 @@ export function birlesecekSatir(order: Pick<OrderDTO, 'items'>, productId: strin
   for (let i = order.items.length - 1; i >= 0; i--) {
     const it = order.items[i];
     if (it.productId !== productId) continue;
-    if (it.voided || it.complimentary || it.held || it.paidQty > 0) continue;
+    if (it.voided || it.complimentary || it.held || it.stationId || it.paidQty > 0) continue;
     if (it.discount > 0 || it.discountReason || it.note || it.options.length) continue;
     if (it.qty + ekle > SATIR_EN_COK) continue;
     return it;

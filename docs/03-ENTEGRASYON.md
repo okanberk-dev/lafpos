@@ -3321,8 +3321,8 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
 seviyesi yok. Satış ekranı KP-14'ün barkod ve arama uçlarını, var olan sipariş, indirim, iptal ve ödeme uçlarını kullanır.
 Tek yeni uç `POST /api/orders/:id/items/:itemId/adet` (`{ ekle: 1…98 }`): aynı ürün yeniden okutulunca satırın adedini
 artırır; `magazaSatis` kapısının arkasında (kafe kasasında `403 profil_kapali`), `siparis.al` ister, yazımla aynı işlemde
-yeniden hesaplar ve `order.items_added` olayını yayar. Satır indirimli, notlu, seçenekli, ikramlı, bekletilmiş, ödemesi
-alınmış ya da fiyatı ve vergisi ürünün bugünkünden farklıysa `409 line_not_mergeable`: ürün yeni satır olarak eklenir.
+yeniden hesaplar ve `order.items_added` olayını yayar. Satır indirimli, notlu, seçenekli, ikramlı, bekletilmiş, bara gitmiş,
+ödemesi alınmış ya da fiyatı ve vergisi ürünün bugünkünden farklıysa `409 line_not_mergeable`: ürün yeni satır olarak eklenir.
 
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 

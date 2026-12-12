@@ -16,8 +16,8 @@ describe('birleşecek satır', () => {
     expect(birlesecekSatir({ items }, 'q')?.id).toBe('b');
     expect(birlesecekSatir({ items }, 'yok')).toBeNull();
   });
-  it('iptal, ikram, ödeme bekleyen, ödenmiş, indirimli, notlu, seçenekli ya da 99 adetlik satır birleşmez', () => {
-    for (const x of [{ voided: true }, { complimentary: true }, { held: true }, { paidQty: 1 }, { discount: 10 }, { discountReason: 'Öğrenci' }, { note: 'hediye' }, { options: [{ itemId: 'o', name: 'x', price: 0 }] as never }, { qty: 99 }])
+  it('iptal, ikram, ödeme bekleyen, bara gitmiş, ödenmiş, indirimli, notlu, seçenekli ya da 99 adetlik satır birleşmez', () => {
+    for (const x of [{ voided: true }, { complimentary: true }, { held: true }, { stationId: 'bar' }, { paidQty: 1 }, { discount: 10 }, { discountReason: 'Öğrenci' }, { note: 'hediye' }, { options: [{ itemId: 'o', name: 'x', price: 0 }] as never }, { qty: 99 }])
       expect(birlesecekSatir({ items: [kalem(x)] }, 'p'), JSON.stringify(x)).toBeNull();
     expect(birlesecekSatir({ items: [kalem({ qty: 98 })] }, 'p')?.qty).toBe(98);
     expect(birlesecekSatir({ items: [kalem({ qty: 90 })] }, 'p', 10)).toBeNull();
