@@ -29,8 +29,8 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
 };
 
 /** Bu PR'ın çevirdiği ekranlar: giriş, tuş takımı, ana menü, ray ve kabuğun durumu, Araçlar çekmecesi ve giriş akışının hataları */
-const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'stok.', 'islemKodu.'];
-const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx'];
+const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.'];
+const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -72,6 +72,21 @@ describe('sözlük', () => {
     expect(cevir('en', 'numpad.hane', { sayi: 4 })).toBe('4 digits entered');
     // Değeri verilmeyen yer tutucu olduğu gibi kalır
     expect(doldur('{a} ve {b}', { a: 1 })).toBe('1 ve {b}');
+  });
+
+  it('ödeme sonucunun Türkçesi eski metnin aynısı; mağazada çağrı satırı çizilmez', () => {
+    expect([tr['odemeSonuc.kapandi'], tr['odemeSonuc.numara'], tr['odemeSonuc.cagri'], tr['odemeSonuc.yeniSatis'], tr['odemeSonuc.fisYazdir'], cevir('tr', 'odemeSonuc.pay', { pay: 2 }), cevir('tr', 'odemeSonuc.bahsisDahil', { tutar: '₺10,00' })]).toEqual([
+      'Adisyon kapandı',
+      'Sipariş numarası',
+      'Hazır olunca çağrı ekranında görünür',
+      'Yeni satış',
+      'Fiş yazdır',
+      'Pay 2 alındı',
+      '₺10,00 bahşiş dahil',
+    ]);
+    const pay = read('src/pages/order/PaymentModal.tsx');
+    expect(pay).toMatch(/const call = result\.closed && !magaza \? callFor\(order, serviceMode\) : null;/);
+    for (const s of ["'Sipariş numarası'", 'Hazır olunca çağrı ekranında görünür', "'Yeni satış'", "'Kalanı al'"]) expect(pay).not.toContain(s);
   });
 
   it("Türkçe metin eski ekranın metninin aynısı (giriş ekranı)", () => {

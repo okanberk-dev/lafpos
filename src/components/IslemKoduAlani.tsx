@@ -63,7 +63,8 @@ export async function yineDeKullanSor(e: unknown, t: ReturnType<typeof useT>): P
 
 /**
  * Kod alanı: M-Pesa'da "M-Pesa kodu", öbür türlerde "İşlem kodu"; isteğe bağlıysa etiketin yanında. Klavye gibi çalışan
- * okuyucu da yazar (tür seçilince odak buraya gelir); Enter ödemeyi alır. Biçim hatası yazılan kod tamamlanınca
+ * okuyucu da yazar (tür seçilince odak buraya gelir; mağazanın satış ekranındaki okuyucu katmanı bu alanı kodu kendisi
+ * isteyen alan sayar); Enter ödemeyi alır. Biçim hatası yazılan kod tamamlanınca
  * (alandan çıkınca ya da Enter'da) alanın altında
  */
 export function IslemKoduAlani({
@@ -113,6 +114,8 @@ export function IslemKoduAlani({
         spellCheck={false}
         enterKeyHint="done"
         maxLength={40}
+        // Okuyucu katmanı (KP-15a, src/lib/okuyucu) bu alana dokunmaz: okutulan kod alana yazılır, satışa ürün eklenmez
+        data-okuyucu-alani=""
         placeholder={mobil ? 'SLK4H7Q2XY' : undefined}
         aria-invalid={hata ? true : undefined}
         aria-describedby={`${id}-ipucu`}

@@ -38,6 +38,7 @@ import { useTumuGate } from './TumuGate';
 import { SiteInbox } from './SiteInbox';
 import { AlertSoundGroup, DrawerArrow, DrawerGroup, DrawerLabel, drawerRow, ToolsDrawer } from './ToolsDrawer';
 import { DilSecimi } from './DilSecimi';
+import { KILIT_ETKINLIKLERI } from '@/lib/okuyucu/etkinlik';
 import { Segmented } from './ui/Field';
 import { Avatar } from './ui/misc';
 import { useUzaktanErisim } from '@/lib/kontrol';
@@ -66,7 +67,8 @@ function useAutoLock(minutes: number) {
   useEffect(() => {
     if (!minutes) return;
     const touch = () => (last.current = Date.now());
-    const events = ['pointerdown', 'keydown', 'wheel'];
+    // Okuyucunun yuttuğu tuşlar da (mağaza kasasının satış ekranı) etkinliktir: KILIT_ETKINLIKLERI
+    const events = KILIT_ETKINLIKLERI;
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     const t = setInterval(() => {
       if (Date.now() - last.current > minutes * 60_000) void logout();

@@ -205,7 +205,8 @@ export function TransferModal({
   );
 }
 
-export function OrderDiscountModal({ order, open, onClose, act }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act }) {
+/** `title`: mağazanın satış ekranında "Satış indirimi" (KP-15a); verilmezse kafedeki "Adisyon indirimi" */
+export function OrderDiscountModal({ order, open, onClose, act, title }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act; title?: string }) {
   const boot = useBoot();
   const [type, setType] = useState<'percent' | 'amount'>('percent');
   const [value, setValue] = useState('');
@@ -252,7 +253,7 @@ export function OrderDiscountModal({ order, open, onClose, act }: { order: Order
       onClose={onClose}
       size="sm"
       persistent={!!busy}
-      title="Adisyon indirimi"
+      title={title ?? 'Adisyon indirimi'}
       subtitle={`Ara toplam ${tl(subtotal)}`}
       footer={
         <div className="grid grid-cols-2 gap-2">

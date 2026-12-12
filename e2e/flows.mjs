@@ -444,6 +444,35 @@ export async function runFlows(ctx) {
       },
     ],
     [
+      // Mağaza kasasının okuyucu katmanı (KP-15a) kafe kasasında kurulmaz: tuş olaylarına hiç dokunulmaz. Okuyucu hızında
+      // (5 ms) yazılan kod ve Enter ürün aramasına olduğu gibi düşer, satır eklenmez; odak hiçbir kutuda değilken de
+      'Kafe kasasında okuyucu dinleyicisi yok: hızlı tuş dizisi ve Enter ürün aramasına olduğu gibi düşer, satır eklenmez',
+      async () => {
+        const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const kod = '8690000000017';
+        await withPage(ctx, 'bilgisayar', 'kasa', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          const ara = page.getByPlaceholder('Ürün ara');
+          await ara.click();
+          await page.keyboard.type(kod, { delay: 5 });
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(400);
+          assert((await ara.inputValue()) === kod, `arama kutusu okuyucunun yazdığını almadı: "${await ara.inputValue()}"`);
+          assert((await page.evaluate(() => document.documentElement.dataset.okuyucu ?? null)) === null, 'kafe kasasında okuyucu dinleyicisi kuruldu');
+          // Odak hiçbir kutuda değilken
+          await ara.fill('');
+          await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+          await page.keyboard.type(kod, { delay: 5 });
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(400);
+          assert((await page.getByRole('button', { name: /^Bara gönder|^Kaydet \(/ }).count()) === 0, 'okutma sepete satır ekledi');
+        });
+        const after = await api.call('kasa', 'GET', `/orders/${o.id}`);
+        assert(after.items.length === 0, `okutma adisyona kalem yazdı: ${after.items.length}`);
+        await api.call('kasa', 'POST', `/orders/${o.id}/cancel`, { reason: '' });
+      },
+    ],
+    [
       'Yazarkasa tek dokunuşla (eğitim cihazı): "Ödemeyi al" sepeti cihaza yollar, ayrı gönder adımı yok; cihaz ödeyince adisyon kapanır',
       async () => {
         const card = seed.boot.paymentMethods.find((m) => m.kind === 'kart');

@@ -1,0 +1,790 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Ban, CircleDollarSign, Minus, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { tl } from '@shared/money';
+import { lineGross } from '@shared/order-calc';
+import { fmtTime } from '@shared/time';
+import type { OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
+import { niteliklerOzeti, satisBirimiAdi } from '@shared/urun-alanlari';
+import { Button, buttonClass, IconButton } from '@/components/ui/Button';
+import { SearchInput } from '@/components/ui/Field';
+import { Modal } from '@/components/ui/Modal';
+import { Badge, type BadgeTone, EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
+import { useCan } from '@/lib/auth';
+import { useBoot, useProducts } from '@/lib/boot';
+import { newBatchId } from '@/lib/cart';
+import { cn } from '@/lib/cn';
+import { openCounterSale } from '@/lib/counter';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
+import { useMediaQuery } from '@/lib/hooks';
+import { useSetNavOrigin } from '@/lib/nav';
+import { type Okutma } from '@/lib/okuyucu/algilayici';
+import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
+import { BillReceipt, printNow } from '@/lib/print';
+import { REMOTE } from '@/lib/remote';
+import { joinMeta } from '@/lib/text';
+import { toast } from '@/lib/toast';
+import { PaymentModal } from '../PaymentModal';
+import { OrderDiscountModal, ReasonModal } from '../TableOps';
+import { useOrder } from '../useOrder';
+import { adetOku, birlesecekSatir, EKLE_EN_COK, gorunenSatirlar, SATIR_EN_COK, satirTutari, urunAdedi } from './satir';
+import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
+
+/**
+ * Mağaza kasasının satış ekranı (KP-15a; docs/09-KENYA-PERAKENDE.md §4 KP-15). Profil `perakende` iken `/adisyon/:id`
+ * bunu çizer (OrderPage), kafe kasası bugünkü adisyon ekranında kalır. Ürün karosu yok: barkod okutulur ya da ürün
+ * sunucuda aranır (GET /api/urunler/ara), satır eklenir.
+ *
+ * - Okuyucu katmanı (src/lib/okuyucu) yalnız burada ve satış açıkken kurulur. Okutulan kod odaktaki kutuya düşmez;
+ *   GET /api/urunler/barkod ürünü verir, aynı ürünün uygun satırı varsa adedi artar (POST …/items/:itemId/adet), yoksa
+ *   yeni satır (POST …/items). 404: kısa uyarı, ses ve titreşim, kod aramada açılabilir. 409: eşleşenlerden seçim.
+ * - Art arda okutmalar sırayla işlenir (kuyruk): her adım sunucunun son yanıtından karar verir, biri kaybolmaz, biri iki
+ *   kez eklenmez. Açık pencere varken (ödeme, indirim, onay) ürün eklenmez; ödeme sonucunda (satış kapandı) okutma yeni
+ *   satışı açar ve ürünü ona ekler. Yeni satışa geçerken okutulanlar `devir`de birikir (bellekte; adres durumunda değil:
+ *   sayfa yenilenince ya da Geri'yle dönülünce yeniden eklenmez) ve yeni satış açılınca sırayla eklenir; okuyucu geçiş
+ *   boyunca açık kalır.
+ * - Adet: + ve − ya da yazarak. Azaltmak ve sıfıra inmek kalemin iptalidir (var olan yetki ve onay, denetim kaydı).
+ *   Metre ve kilo tam adetle satılır (birimi satırda yazar); kesirli miktar KP-15a'nın dışında.
+ * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
+ * - Ekranda "adisyon" ve "masa" geçmez; metinler sözlükten (`perakende.*`).
+ */
+export default function PerakendeSatis() {
+  const { id = '' } = useParams();
+  // Her satış kendi örneği: yeni satışa geçince kuyruk, arama ve pencereler sıfırdan
+  return <Satis key={id} id={id} />;
+}
+
+/** Kuyruğun işi: okutulan kod ya da ürün; `satirId` verilirse o satırın adedi artar (uygun değilse yeni satır), `adet` kadar */
+type Is = { kod: string } | { urunId: string; satirId?: string; adet?: number };
+type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac';
+interface Secim {
+  kod: string;
+  matches: { id: string; name: string }[];
+}
+
+/**
+ * Yeni satışa geçiş: ödeme sonucunda (ya da "Yeni satış"la) açılan satışa aktarılacak okutmalar. Modül düzeyinde bir
+ * kerelik bellek: eski satışın ekranı da yeni satışınki de buna yazar; yeni satış (`satisId`) açılınca boşaltılır. Sayfa
+ * yenilenince silinir; GECIS_MS içinde yeni satış açılmazsa düşer
+ */
+let devir: { kaynakId: string; satisId: string | null; kodlar: string[]; an: number } | null = null;
+/** Okutma geçişe mi ait: yeni satış henüz açılmadı, ya da okutma eski (kaynak) ya da yeni satışın ekranında */
+const gecisin = (d: NonNullable<typeof devir>, id: string) => d.satisId === null || d.satisId === id || d.kaynakId === id;
+const GECIS_MS = 15_000;
+const devirAcik = () => {
+  if (devir && Date.now() - devir.an > GECIS_MS) devir = null;
+  return devir;
+};
+
+/** Kısa uyarı sesi ve titreşim (okunmayan barkod, birden çok eşleşme): ses kapalı ya da desteklenmiyorsa sessiz */
+let sesBaglami: AudioContext | null = null;
+function uyar() {
+  try {
+    navigator.vibrate?.([70, 40, 70]);
+  } catch {
+    /* titreşim yok */
+  }
+  try {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    sesBaglami ??= new Ctor();
+    const ctx = sesBaglami;
+    const osc = ctx.createOscillator();
+    const kazanc = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 220;
+    kazanc.gain.value = 0.04;
+    osc.connect(kazanc).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.16);
+  } catch {
+    /* ses yok */
+  }
+}
+
+function Satis({ id }: { id: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const boot = useBoot();
+  const can = useCan();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const urunListesi = useProducts();
+  const wide = useMediaQuery('(min-width: 768px)');
+  const { order, isLoading, isError, error, refetch, isFetching, act, setOrder } = useOrder(id);
+  const [pencere, setPencere] = useState<Pencere>(null);
+  const [satir, setSatir] = useState<{ id: string; kip: SatirKipi; adet?: number } | null>(null);
+  const [secim, setSecim] = useState<Secim | null>(null);
+  const [ara, setAra] = useState('');
+  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; hata?: boolean } | null>(null);
+  const [secili, setSecili] = useState(0);
+  const [bekleyen, setBekleyen] = useState(0);
+  const [sonEklenen, setSonEklenen] = useState<string | null>(null);
+  const [mesgul, setMesgul] = useState(false);
+  const aramaRef = useRef<HTMLInputElement>(null);
+  const satirlarRef = useRef<HTMLDivElement>(null);
+  /** Okutma ve aramada gelen ürünler: ürün listesi henüz yoksa satırın niteliği bunlardan */
+  const onbellek = useRef(new Map<string, ProductDTO>());
+  const kuyruk = useRef<Promise<void>>(Promise.resolve());
+  const [displayCode] = useDisplayCode();
+  useCustomerDisplay(boot, order, [], order ? t('perakende.no', { no: order.no }) : '');
+  useSetNavOrigin(order ? (order.type === 'tezgah' ? '/satis' : '/siparisler') : null);
+
+  const urunler = useMemo(() => new Map(urunListesi.map((p) => [p.id, p])), [urunListesi]);
+  const urunu = (pid: string | null) => (pid ? (urunler.get(pid) ?? onbellek.current.get(pid)) : undefined);
+  const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
+
+  const acik = order?.status === 'acik';
+  const editable = !REMOTE && !!order && acik && order.source !== 'laffogato' && can('siparis.al');
+  // Okuyucu satış açıkken; ödeme sonucunda (satış kapandı, pencere açık) da: okutma yeni satışı açar. Yeni satışa geçerken
+  // (eski satışta `geciyor`, yeni satış yüklenirken `devir` onu bekler) açık kalır: okutma kaybolmaz
+  const [geciyor, setGeciyor] = useState(false);
+  const bekleyenDevir = devirAcik()?.satisId === id;
+  const okuyucuAcik = !REMOTE && can('siparis.al') && (geciyor || bekleyenDevir || (!!order && (editable || pencere === 'odeme')));
+
+  const yeniSatis = useCallback(
+    async (kod?: string) => {
+      // Yeni satış zaten açılıyor (okutma ve "Yeni satış" art arda): ikincisi açmaz, kodu sıraya ekler
+      const d = devirAcik();
+      if (d && gecisin(d, id)) {
+        if (kod) d.kodlar.push(kod);
+        return;
+      }
+      devir = { kaynakId: id, satisId: null, kodlar: kod ? [kod] : [], an: Date.now() };
+      setGeciyor(true);
+      try {
+        const next = await openCounterSale();
+        if (devir) devir.satisId = next.id;
+        navigate(`/adisyon/${next.id}`, { replace: true });
+      } catch {
+        devir = null;
+        setGeciyor(false);
+        toast.err(t('perakende.yeniSatisAcilamadi'));
+      }
+    },
+    [id, navigate, t],
+  );
+
+  const isaretle = (itemId: string) => setSonEklenen(itemId);
+  useEffect(() => {
+    if (!sonEklenen) return;
+    satirlarRef.current?.querySelector(`[data-satir="${CSS.escape(sonEklenen)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [sonEklenen, order]);
+
+  const bulunamadi = (kod: string) => {
+    uyar();
+    toast.warn(t('perakende.bulunamadi', { kod }), {
+      action: {
+        label: t('perakende.aramadaAc'),
+        run: () => {
+          setAra(kod);
+          aramaRef.current?.focus();
+        },
+      },
+    });
+  };
+
+  /** Kuyruğun bir adımı: ürünü bulur, satırın adedini artırır ya da yeni satır ekler. Hata bildirilir, kuyruk sürer */
+  const isle = async (is: Is) => {
+    let urunId: string;
+    const ekle = 'adet' in is && is.adet ? is.adet : 1;
+    if ('kod' in is) {
+      try {
+        const r = await get<{ product: ProductDTO }>(`/urunler/barkod?kod=${encodeURIComponent(is.kod)}`);
+        onbellek.current.set(r.product.id, r.product);
+        urunId = r.product.id;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return bulunamadi(is.kod);
+        if (e instanceof ApiError && e.status === 409 && Array.isArray(e.data.matches)) {
+          uyar();
+          setSecim({ kod: is.kod, matches: (e.data.matches as { id: string; name: string }[]).slice(0, 20) });
+          return;
+        }
+        toast.err(errorMessage(e));
+        return;
+      }
+    } else urunId = is.urunId;
+    const o = guncel();
+    if (!o || o.status !== 'acik') return;
+    const istenen = 'satirId' in is && is.satirId ? o.items.find((i) => i.id === is.satirId) : undefined;
+    const hedef = istenen ? (birlesecekSatir({ items: [istenen] }, urunId, ekle) ?? null) : birlesecekSatir(o, urunId, ekle);
+    if (hedef) {
+      try {
+        const res = await post<OrderDTO>(`/orders/${o.id}/items/${hedef.id}/adet`, { ekle });
+        setOrder(res);
+        isaretle(hedef.id);
+        return;
+      } catch (e) {
+        // Fiyatı ya da vergisi değişmiş satır: ürün yeni satır olur (aşağıda). Başka hata bildirilir
+        if (!(e instanceof ApiError && e.code === 'line_not_mergeable')) {
+          toast.err(errorMessage(e));
+          if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', o.id] });
+          return;
+        }
+      }
+    }
+    const res = await act((pin) => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: newBatchId(), ...(pin ? { approverPin: pin } : {}) }));
+    if (!res) return;
+    if (istenen) toast.info(t('perakende.yeniSatira'));
+    const yeni = [...res.items].reverse().find((i) => i.productId === urunId && !i.voided);
+    if (yeni) isaretle(yeni.id);
+  };
+  const isleRef = useRef(isle);
+  isleRef.current = isle;
+  const sira = useCallback((is: Is) => {
+    setBekleyen((n) => n + 1);
+    kuyruk.current = kuyruk.current
+      .then(() => isleRef.current(is))
+      .catch((e: unknown) => toast.err(errorMessage(e)))
+      .then(() => setBekleyen((n) => n - 1));
+  }, []);
+
+  const onOkutma = (okutma: Okutma) => {
+    const kod = okutma.kod.trim();
+    if (!kod) return;
+    // Yeni satışa geçiliyor: kod yeni satışa aktarılır (sırası korunur)
+    const d = devirAcik();
+    if (d && gecisin(d, id)) {
+      d.kodlar.push(kod);
+      return;
+    }
+    if (document.querySelector('[role="dialog"]')) {
+      // Ödeme alındı ve satış kapandı: sıradaki müşterinin ürünü yeni satışa eklenir. Sonuç penceresi geçiş bitene dek
+      // açık kalır (okuyucu sökülmez, art arda okutmalar kaybolmaz)
+      if (pencere === 'odeme' && guncel()?.status === 'kapali') {
+        void yeniSatis(kod);
+        return;
+      }
+      uyar();
+      toast.warn(t('perakende.pencereAcik'));
+      return;
+    }
+    if (!editable) return;
+    sira({ kod });
+  };
+  useOkuyucu(okuyucuAcik, onOkutma);
+
+  // Yeni satış açılınca: geçişte okutulanlar bir kez ve sırayla eklenir (devir boşaltılır); odak satırlarda (okuyucu belge
+  // düzeyinde dinler)
+  const ilkAcilis = useRef(false);
+  useEffect(() => {
+    if (!editable || ilkAcilis.current) return;
+    ilkAcilis.current = true;
+    satirlarRef.current?.focus({ preventScroll: true });
+    const d = devirAcik();
+    if (d?.satisId !== id) return;
+    devir = null;
+    for (const kod of d.kodlar) sira({ kod });
+  }, [editable, id, sira]);
+
+  // Sunucuda arama: yazım durunca (150 ms), bayat yanıt düşer
+  const aramaNo = useRef(0);
+  useEffect(() => {
+    const q = ara.trim();
+    const no = ++aramaNo.current;
+    if (!q) {
+      setSonuc(null);
+      return;
+    }
+    const zaman = setTimeout(() => {
+      get<{ products: ProductDTO[]; more: boolean }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
+        (r) => {
+          if (no !== aramaNo.current) return;
+          for (const p of r.products) onbellek.current.set(p.id, p);
+          setSonuc({ q, products: r.products, more: r.more });
+          setSecili(0);
+        },
+        () => {
+          if (no === aramaNo.current) setSonuc({ q, products: [], more: false, hata: true });
+        },
+      );
+    }, 150);
+    return () => clearTimeout(zaman);
+  }, [ara]);
+
+  const sec = (p: ProductDTO) => {
+    sira({ urunId: p.id });
+    setAra('');
+    aramaRef.current?.focus();
+  };
+
+  // Telefonda bildirim alttaki eylem bloğunun üstünde durur (lib/toast.tsx `--action-bar-h`)
+  const eylemBlogu = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty('--action-bar-h', `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--action-bar-h');
+    };
+  }, []);
+
+  if (isLoading) return <PageLoading />;
+  if (!order) {
+    const home = (
+      <Link to="/" className={buttonClass('secondary', 'sm')}>
+        {t('perakende.anaEkran')}
+      </Link>
+    );
+    return (
+      <div className="grid h-full place-items-center p-6">
+        {isError && !(error && 'status' in error && error.status === 404) ? (
+          <ErrorState title={t('perakende.alinamadi')} error={error} retrying={isFetching} onRetry={() => void refetch()} action={home} />
+        ) : (
+          <EmptyState title={t('perakende.yok')} action={home}>
+            {t('perakende.yokMetin')}
+          </EmptyState>
+        )}
+      </div>
+    );
+  }
+
+  const satirlar = gorunenSatirlar(order);
+  const adet = urunAdedi(order);
+  const kalan = order.total - order.paid;
+  const kalemVar = satirlar.length > 0;
+  const odemeAlir = can('odeme.al');
+  const indirimYetkisi = can('siparis.indirim');
+  const sifirKapanis = editable && kalemVar && kalan <= 0 && !order.room;
+  const odemeGirisi = acik && !REMOTE && (can('odeme.iade') || odemeAlir) && kalan <= 0 && order.payments.some((p) => !p.refundedAt);
+
+  const once = async (fn: () => Promise<void>) => {
+    if (mesgul) return;
+    setMesgul(true);
+    try {
+      await fn();
+    } finally {
+      setMesgul(false);
+    }
+  };
+  const fisYazdir = async () => {
+    const res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
+    if (res) printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
+  };
+  const sifirKapat = () =>
+    void once(async () => {
+      const res = await act(() => post<OrderDTO>(`/orders/${order.id}/close`), t('perakende.kapandiBildirim'));
+      if (!res) return;
+      sendDisplay(displayCode, { kind: 'idle' });
+      await yeniSatis();
+    });
+
+  /**
+   * Yazılan adet: artış satırın adet ucuyla (kuyruktan; indirimli ya da fiyatı değişmiş satırda eksik adet yeni satır olur,
+   * + düğmesiyle aynı), azalış kalemin iptaliyle (onay ve kayıt), sıfır satırı silme penceresiyle
+   */
+  const adetYaz = (it: OrderItemDTO, n: number) => {
+    if (n === it.qty) return;
+    if (n === 0) return setSatir({ id: it.id, kip: 'sil', adet: it.qty - it.paidQty });
+    if (n > it.qty) {
+      const ekle = n - it.qty;
+      if (ekle > EKLE_EN_COK) return;
+      if (it.productId) sira({ urunId: it.productId, satirId: it.id, adet: ekle });
+      else void act(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/adet`, { ekle }));
+      return;
+    }
+    void act((pin) => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty: it.qty - n, reason: t('perakende.azaltNedeni'), approverPin: pin }));
+  };
+  const azalt = (it: OrderItemDTO) => {
+    if (it.qty - it.paidQty <= 1) return setSatir({ id: it.id, kip: 'sil', adet: 1 });
+    void act((pin) => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty: 1, reason: t('perakende.azaltNedeni'), approverPin: pin }));
+  };
+
+  const durum: { tone: BadgeTone; label: string } | null =
+    order.status === 'kapali' || order.status === 'birlesti'
+      ? { tone: 'green', label: t('perakende.durum.kapandi') }
+      : order.status === 'iptal'
+        ? { tone: 'red', label: t('perakende.durum.iptal') }
+        : order.paid > 0 && kalan > 0
+          ? { tone: 'pink', label: t('perakende.durum.kismen') }
+          : null;
+
+  const baslik = (
+    <div className="flex items-start gap-1.5 border-b border-[var(--admin-divider)] bg-surface px-2 pb-3 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-3 md:pt-3">
+      <IconButton label={t('perakende.geri')} onClick={() => navigate('/siparisler')}>
+        <ArrowLeft className="size-5" />
+      </IconButton>
+      <div className="min-w-0 flex-1 pt-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h1 className="min-w-0 truncate font-headline text-2xl font-bold leading-tight tracking-[-0.035em] lg:text-[28px]">{t('perakende.baslik')}</h1>
+          <span className="tabular shrink-0 text-[13px] text-muted">#{order.no}</span>
+          {durum && (
+            <Badge tone={durum.tone} className="self-center">
+              {durum.label}
+            </Badge>
+          )}
+        </div>
+        <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t('perakende.urunSayisi', { sayi: adet })])}</div>
+      </div>
+      {editable && (
+        <span role="status" className="mt-2.5 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-2 max-sm:sr-only">
+          <ScanBarcode aria-hidden="true" className="size-4 text-[var(--admin-success)]" />
+          {bekleyen > 1 ? t('perakende.isleniyor', { sayi: bekleyen }) : t('perakende.okuyucu')}
+        </span>
+      )}
+    </div>
+  );
+
+  const aramaAcik = editable && ara.trim() !== '';
+  const aramaBlogu = editable && (
+    <div className="relative border-b border-[var(--admin-divider)] bg-surface px-3 py-2">
+      <SearchInput
+        ref={aramaRef}
+        value={ara}
+        onChange={setAra}
+        label={t('perakende.ara')}
+        placeholder={t('perakende.araIpucu')}
+        onKeyDown={(e) => {
+          const liste = sonuc && sonuc.q === ara.trim() ? sonuc.products : [];
+          if (e.key === 'ArrowDown' && liste.length) {
+            e.preventDefault();
+            setSecili((i) => Math.min(liste.length - 1, i + 1));
+          } else if (e.key === 'ArrowUp' && liste.length) {
+            e.preventDefault();
+            setSecili((i) => Math.max(0, i - 1));
+          } else if (e.key === 'Enter' && !e.repeat) {
+            e.preventDefault();
+            const p = liste[secili];
+            if (p) sec(p);
+          }
+        }}
+      />
+      {aramaAcik && (
+        <div className="absolute inset-x-3 top-full z-20 mt-1 max-h-[min(60vh,28rem)] overflow-y-auto rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-pop)]">
+          {!sonuc || sonuc.q !== ara.trim() ? (
+            <p className="px-3 py-3 text-sm text-muted">{t('perakende.araniyor')}</p>
+          ) : sonuc.hata ? (
+            <p role="alert" className="px-3 py-3 text-sm text-[var(--admin-danger-ink)]">
+              {t('perakende.aramaHata')}
+            </p>
+          ) : sonuc.products.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>
+          ) : (
+            <ul aria-label={t('perakende.sonuclar')} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+              {sonuc.products.map((p, i) => {
+                const ozet = joinMeta([niteliklerOzeti(p.attributes) || null, p.sku, p.barcode]);
+                return (
+                  <li key={p.id} className="min-w-0">
+                    <button
+                      type="button"
+                      aria-current={i === secili || undefined}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => sec(p)}
+                      className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', i === secili && 'bg-hover')}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{p.name}</span>
+                        {ozet && <span className="block truncate text-xs text-muted">{ozet}</span>}
+                      </span>
+                      {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
+                      <span className="tabular shrink-0 text-sm font-semibold">{tl(p.price)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+              {sonuc.more && <li className="px-3 py-2 text-xs text-muted">{t('perakende.dahaFazla')}</li>}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const satirListesi = (
+    <div ref={satirlarRef} tabIndex={-1} aria-label={t('perakende.satirlar')} className="scroll-thin min-h-0 flex-1 overflow-y-auto bg-surface outline-none">
+      {!kalemVar ? (
+        <div className="grid h-full min-h-48 place-items-center p-6">
+          <EmptyState title={t('perakende.bosBaslik')}>{editable ? t('perakende.bosMetin') : null}</EmptyState>
+        </div>
+      ) : (
+        <ul className="divide-y divide-[var(--admin-divider)]">
+          {satirlar.map((it) => {
+            const p = urunu(it.productId);
+            const birim = p?.saleUnit && p.saleUnit !== 'adet' ? satisBirimiAdi(p.saleUnit, dil) : null;
+            const nitelik = niteliklerOzeti(p?.attributes) || null;
+            const degisir = editable && !it.complimentary && it.qty - it.paidQty > 0;
+            const tutar = satirTutari(it);
+            return (
+              <li
+                key={it.id}
+                data-satir={it.id}
+                data-adet={it.qty}
+                className={cn(
+                  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-300 sm:grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,auto)]',
+                  sonEklenen === it.id && 'bg-[var(--admin-primary-soft)]',
+                )}
+              >
+                <button
+                  type="button"
+                  disabled={!degisir}
+                  onClick={() => setSatir({ id: it.id, kip: 'ana' })}
+                  className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default sm:col-span-1"
+                >
+                  <span className="block truncate text-[15px] font-medium">{it.name}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {joinMeta([nitelik, p?.sku, birim ? t('perakende.birimFiyat', { fiyat: tl(it.unitPrice), birim }) : tl(it.unitPrice), it.discount > 0 && t('perakende.indirimli', { tutar: tl(it.discount) })])}
+                  </span>
+                </button>
+                {degisir ? (
+                  <div role="group" aria-label={t('perakende.adetAdi', { ad: it.name })} className="flex items-center gap-1">
+                    <IconButton variant="secondary" label={it.qty - it.paidQty <= 1 ? t('perakende.satiriSil', { ad: it.name }) : t('perakende.azalt', { ad: it.name })} onClick={() => azalt(it)}>
+                      {it.qty - it.paidQty <= 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
+                    </IconButton>
+                    <AdetAlani it={it} ad={t('perakende.adetAdi', { ad: it.name })} birim={birim} onYaz={(n) => adetYaz(it, n)} />
+                    <IconButton variant="secondary" label={t('perakende.artir', { ad: it.name })} disabled={!it.productId || it.qty >= SATIR_EN_COK} onClick={() => it.productId && sira({ urunId: it.productId, satirId: it.id })}>
+                      <Plus className="size-4" />
+                    </IconButton>
+                  </div>
+                ) : (
+                  <span className="tabular text-sm text-ink-2">
+                    {it.qty}
+                    {birim ? ` ${birim}` : '×'}
+                  </span>
+                )}
+                <span className="tabular text-right text-[15px] font-semibold">
+                  {it.complimentary && <s className="mr-1.5 font-normal text-muted">{tl(lineGross(it))}</s>}
+                  {tl(tutar)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+
+  const satirToplam = (l: string, r: string, key: string) => (
+    <div key={key} className="flex items-baseline justify-between gap-3 text-sm text-ink-2">
+      <span>{l}</span>
+      <span className="tabular">{r}</span>
+    </div>
+  );
+  const ozet = (
+    <div className="grid gap-1">
+      {(order.totals.lineDiscounts > 0 || order.totals.orderDiscount > 0 || order.paid > 0) && satirToplam(t('perakende.araToplam'), tl(order.totals.gross), 'ara')}
+      {order.totals.lineDiscounts > 0 && satirToplam(t('perakende.satirIndirimleri'), `−${tl(order.totals.lineDiscounts)}`, 'satir')}
+      {order.totals.orderDiscount > 0 && satirToplam(t('perakende.satisIndirimi'), `−${tl(order.totals.orderDiscount)}`, 'satis')}
+      {order.paid > 0 && satirToplam(t('perakende.odenen'), tl(order.paid), 'odenen')}
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium">{order.paid > 0 && acik ? t('perakende.kalan') : t('perakende.toplam')}</span>
+        <span className="tabular font-headline text-3xl font-bold tracking-tight">{tl(order.paid > 0 && acik ? Math.max(0, kalan) : order.total)}</span>
+      </div>
+    </div>
+  );
+
+  const anaEylem = !acik ? (
+    <Button size="lg" variant="ink" block onClick={() => void yeniSatis()}>
+      {t('perakende.yeniSatis')}
+    </Button>
+  ) : sifirKapanis ? (
+    <Button size="lg" variant="ink" block loading={mesgul} onClick={sifirKapat}>
+      {t('perakende.kapat')}
+    </Button>
+  ) : (
+    <Button size="lg" variant="ink" block disabled={REMOTE || !odemeAlir || kalan <= 0} onClick={() => setPencere('odeme')}>
+      {t('perakende.odemeAl')}
+    </Button>
+  );
+  const yanEylemler = !REMOTE && (
+    <>
+      {editable && indirimYetkisi && kalemVar && (
+        <IconButton variant="secondary" size="lg" label={t('perakende.indirim')} onClick={() => setPencere('indirim')}>
+          <Percent className="size-5" />
+        </IconButton>
+      )}
+      <IconButton variant="secondary" size="lg" label={t('perakende.islemler')} onClick={() => setPencere('menu')}>
+        <MoreHorizontal className="size-5" />
+      </IconButton>
+    </>
+  );
+  const eylemler = (
+    <div className="flex items-stretch gap-2">
+      {yanEylemler}
+      <div className="min-w-0 flex-1">{anaEylem}</div>
+    </div>
+  );
+
+  const menu: { key: string; icon: React.ReactNode; label: string; hint?: string; run: () => void; show: boolean; danger?: boolean }[] = [
+    { key: 'indirim', icon: <Percent />, label: order.discountType ? t('perakende.satisIndiriminiDegistir') : t('perakende.satisIndirimi'), run: () => setPencere('indirim'), show: editable && indirimYetkisi && kalemVar },
+    { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar },
+    { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
+    { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
+    { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
+    { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
+  ];
+  const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
+
+  return (
+    <div className="flex h-full flex-col">
+      {wide ? (
+        <div className="lp-stage min-h-0 flex-1 md:flex-row md:gap-[var(--grid-gap)]">
+          <section aria-label={t('perakende.baslik')} className="lp-leaf flex min-w-0 flex-1 flex-col overflow-hidden">
+            {baslik}
+            {aramaBlogu}
+            {satirListesi}
+          </section>
+          <aside aria-label={t('perakende.toplam')} className="lp-leaf flex w-[var(--cart-w)] flex-none flex-col justify-end gap-4 overflow-y-auto bg-surface p-4">
+            {!editable && acik === false && <p className="text-sm text-muted">{t('perakende.salt')}</p>}
+            {ozet}
+            {eylemler}
+          </aside>
+        </div>
+      ) : (
+        <>
+          {baslik}
+          {aramaBlogu}
+          {satirListesi}
+          <div ref={eylemBlogu} data-action-bar="" className="grid gap-2 border-t border-[var(--admin-divider)] bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+            {ozet}
+            {eylemler}
+          </div>
+        </>
+      )}
+
+      <PaymentModal
+        order={order}
+        open={pencere === 'odeme'}
+        onClose={() => setPencere(null)}
+        act={act}
+        onDone={(closed) => {
+          setPencere(null);
+          if (!closed) return;
+          sendDisplay(displayCode, { kind: 'thanks', total: order.total });
+          void yeniSatis();
+        }}
+      />
+      <OrderDiscountModal order={order} open={pencere === 'indirim'} onClose={() => setPencere(null)} act={act} title={t('perakende.satisIndirimi')} />
+      <Modal open={pencere === 'menu'} onClose={() => setPencere(null)} title={t('perakende.islemler')} size="sm">
+        <div className="grid gap-1 p-3">
+          {menu
+            .filter((m) => m.show)
+            .map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => {
+                  setPencere(null);
+                  m.run();
+                }}
+                className={cn(
+                  'flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150 hover:bg-hover active:bg-press',
+                  m.danger && 'mt-1 border-t border-[var(--admin-divider)] text-[var(--admin-danger-ink)]',
+                )}
+              >
+                <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]', m.danger ? 'bg-[var(--admin-danger-soft)]' : 'bg-surface-3 text-ink-2')}>
+                  {m.icon}
+                </span>
+                <span>
+                  <span className="block text-sm font-medium">{m.label}</span>
+                  {m.hint && <span className="block text-xs text-muted">{m.hint}</span>}
+                </span>
+              </button>
+            ))}
+        </div>
+      </Modal>
+      <ReasonModal
+        open={pencere === 'iptal'}
+        title={t('perakende.iptalEt')}
+        subtitle={t('perakende.iptalAlt')}
+        reasons={boot.settings.voidReasons}
+        confirmLabel={t('perakende.iptalOnay')}
+        danger
+        onClose={() => setPencere(null)}
+        onConfirm={async (reason) => {
+          const res = await act((pin) => post(`/orders/${order.id}/cancel`, { reason, approverPin: pin }), t('perakende.iptalEdildi'));
+          if (!res) return;
+          setPencere(null);
+          await yeniSatis();
+        }}
+      />
+      <ReasonModal
+        open={pencere === 'yenidenac'}
+        title={t('perakende.yenidenAcBaslik')}
+        subtitle={t('perakende.yenidenAcAlt')}
+        reasons={[t('perakende.neden.odemeTuru'), t('perakende.neden.urunEklenecek'), t('perakende.neden.yanlisKapandi')]}
+        confirmLabel={t('perakende.yenidenAc')}
+        onClose={() => setPencere(null)}
+        onConfirm={async (reason) => {
+          await act((pin) => post(`/orders/${order.id}/reopen`, { reason, approverPin: pin }), t('perakende.yenidenAcildi'));
+          setPencere(null);
+        }}
+      />
+      <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} />
+      <Modal open={!!secim} onClose={() => setSecim(null)} title={t('perakende.secBaslik')} subtitle={secim ? t('perakende.secAlt', { kod: secim.kod }) : undefined} size="sm">
+        <ul className="grid gap-1 p-3">
+          {secim?.matches.map((m) => {
+            const p = urunu(m.id);
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSecim(null);
+                    sira({ urunId: m.id });
+                  }}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150 hover:bg-hover active:bg-press"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{m.name}</span>
+                    {p && <span className="block truncate text-xs text-muted">{joinMeta([niteliklerOzeti(p.attributes) || null, p.sku])}</span>}
+                  </span>
+                  {p && <span className="tabular shrink-0 text-sm font-semibold">{tl(p.price)}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Modal>
+    </div>
+  );
+}
+
+/**
+ * Satırın adedi yazılarak: kişi yazınca taslak olur, Enter ya da alandan çıkınca uygulanır; Escape vazgeçer. Yazılmamış
+ * kutu satırın güncel adedini gösterir ve çıkışta hiçbir şey yapmaz: kutu odaktayken okutulan aynı ürünün adedi (sunucu)
+ * eski taslakla geri alınmaz
+ */
+function AdetAlani({ it, ad, birim, onYaz }: { it: OrderItemDTO; ad: string; birim: string | null; onYaz: (n: number) => void }) {
+  const [metin, setMetin] = useState<string | null>(null);
+  const vazgecildi = useRef(false);
+  const bitir = () => {
+    const yazilan = metin;
+    setMetin(null);
+    if (yazilan == null || vazgecildi.current) {
+      vazgecildi.current = false;
+      return;
+    }
+    const n = adetOku(yazilan);
+    if (n != null && n >= it.paidQty) onYaz(n);
+  };
+  return (
+    <label className="relative block">
+      <span className="sr-only">{ad}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        enterKeyHint="done"
+        value={metin ?? String(it.qty)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setMetin(e.target.value.replace(/\D/g, '').slice(0, 2))}
+        onBlur={bitir}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            vazgecildi.current = true;
+            e.currentTarget.blur();
+          }
+        }}
+        className={cn('tabular h-11 w-12 rounded-[var(--r-btn)] border border-line-strong bg-surface text-center text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]', birim && 'w-14')}
+      />
+    </label>
+  );
+}

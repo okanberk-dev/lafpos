@@ -11,6 +11,10 @@
  * - Barkodla ürün ucu ve sunucuda arama (uç varsa): 1.000 istek, p50 ve p95
  * - Okutmadan satıra: barkod çözümü (önce istemcinin aramasıyla, sonra barkod ucuyla) + var olan kalem ekleme ucu
  *   (POST /orders/:id/items), 1.000 okutma (50 satışta 20'şer satır)
+ * - KP-15a (mağazanın satış ekranı): satış ekranına giriş adresten okuyucunun kurulmasına ve arama kutusuna; ürün listesi
+ *   olmadan da (GET /api/urunler tarayıcıda boş listeyle karşılanır: ilk açılışta tam liste gerekiyor mu); tarayıcıda
+ *   okutmadan satırın çizilmesine (okuyucu benzetimi: 5 ms aralıklı tuşlar ve Enter; Enter'dan satırın çizildiği kareye,
+ *   her dördüncü okutma önceki ürünün yinelenmesi: adet artışı), kasa ekranında ve 320 px telefonda 40'ar okutma
  *
  *   npm run build && node --import tsx scripts/olcum/buyuk-katalog.mjs [--n 3500,10000] [--etiket sonra] [--tarayicisiz]
  *
@@ -68,15 +72,74 @@ async function istek(base, token, yol, basliklar = {}) {
   return { ms: performance.now() - t0, status: res.status, text, etag: res.headers.get('etag') };
 }
 
-async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
+/** Okuyucu benzetimi: 5 ms aralıklı tuşlar ve Enter */
+async function okut(page, kod) {
+  await page.keyboard.type(kod, { delay: 5 });
+  await page.keyboard.press('Enter');
+}
+
+/** Satış ekranı hazır: okuyucu kurulu, arama kutusu çizili (KP-15a; ürün karosu yok) */
+const satisHazir = (page) => page.waitForFunction(() => document.documentElement.dataset.okuyucu === 'acik' && !!document.querySelector('input[type=search]'), null, { timeout: 60_000 });
+
+/**
+ * Tarayıcıda okutmadan satıra (KP-15a): her okutmada Enter'ın anından (sayfanın ilk dinleyicisi, okuyucu katmanından önce)
+ * satırların adet toplamının beklenene ulaştığı değişikliğin çizildiği kareye. 20 okutmada bir yeni satış
+ */
+async function okutmaOlcumu(page, base, barkodlar, adet = 40) {
+  const sureler = [];
+  let satista = 0;
+  let onceki = null;
+  for (let i = 0; i < adet; i++) {
+    if (i > 0 && i % 20 === 0) {
+      const eski = page.url();
+      await page.goto(`${base}/satis`);
+      await page.waitForURL((u) => u.href !== eski && /\/adisyon\//.test(u.pathname), { timeout: 30_000 });
+      await satisHazir(page);
+      satista = 0;
+    }
+    if (satista === 0) {
+      // Sayfanın ilk etkileşimi ilk tuşu geciktirmesin (benzetimin tuşları sırayla gider; gerçek okuyucu beklemez)
+      await page.getByRole('heading', { level: 1 }).click();
+      await page.waitForTimeout(300);
+    }
+    const kod = i % 4 === 3 && onceki ? onceki : barkodlar[i % barkodlar.length];
+    onceki = kod;
+    satista++;
+    await page.evaluate((beklenen) => {
+      const toplam = () => [...document.querySelectorAll('li[data-satir]')].reduce((n, el) => n + Number(el.getAttribute('data-adet') ?? 0), 0);
+      window.__olcum = new Promise((ok) => {
+        const mo = new MutationObserver(() => {
+          if (toplam() < beklenen) return;
+          mo.disconnect();
+          requestAnimationFrame(() => ok(performance.now() - window.__enter));
+        });
+        mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-adet'] });
+      });
+    }, satista);
+    await okut(page, kod);
+    try {
+      sureler.push(await page.evaluate(() => Promise.race([window.__olcum, new Promise((_, no) => setTimeout(() => no(new Error('satır 10 sn içinde çizilmedi')), 10_000))])));
+    } catch (e) {
+      await page.screenshot({ path: join(ROOT, 'e2e/out/olcum-kp15a-okutma-hata.png') });
+      throw new Error(`${i}. okutma (${kod}): ${e.message}`);
+    }
+  }
+  return ozet(sureler);
+}
+
+async function tarayiciOlcumu(base, token, siparis, barkodlar) {
   // Kasa penceresi kalıcı bir tarayıcı profiliyle açılır (scripts/kasa: `--user-data-dir`), önbelleği diskte: her koşu kendi
   // geçici profiliyle. Gizli pencerenin bellek önbelleği büyük yanıtı (10.000 üründe ~6,6 MB) saklamaz, ölçümü bozardı
   const out = {};
   const exe = process.env.ASILPOS_E2E_CHROME || undefined;
   const profiller = mkdtempSync(join(tmpdir(), 'asilpos-olcum-profil-'));
   try {
-    for (const gorunum of ['kucuk-pc', 'kucuk-telefon']) {
+    // `kucuk-pc-listesiz`: ürün listesi uca boş listeyle karşılanır (ilk açılışta tam liste gerekli mi; KP-15a)
+    for (const tur of ['kucuk-pc', 'kucuk-telefon', 'kucuk-pc-listesiz']) {
+      const gorunum = tur.replace('-listesiz', '');
+      const listesiz = tur.endsWith('-listesiz');
       const kosular = [];
+      let okutma = null;
       for (let k = 0; k < 3; k++) {
         const context = await chromium.launchPersistentContext(join(profiller, `${gorunum}-${k}`), {
           headless: process.env.ASILPOS_E2E_HEADED !== '1',
@@ -87,6 +150,9 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
           reducedMotion: 'reduce',
         });
         await context.addInitScript((t) => localStorage.setItem('asilpos.token', t), token);
+        // Okutmanın başlangıcı: Enter'ın anı, uygulamanın dinleyicilerinden önce
+        await context.addInitScript(() => window.addEventListener('keydown', (e) => e.key === 'Enter' && (window.__enter = performance.now()), true));
+        if (listesiz) await context.route('**/api/urunler', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: '{"products":[]}' }));
         const page = await context.newPage();
         const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');
@@ -101,11 +167,10 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
           const x = api.get(e.requestId);
           if (x) x.bayt = e.encodedDataLength;
         });
-        const kart = page.locator('main button', { hasText: ilkUrun }).first();
         const t0 = Date.now();
         await page.goto(`${base}/adisyon/${siparis}`);
-        await kart.waitFor({ timeout: 60_000 }).catch(async (e) => {
-          await page.screenshot({ path: join(ROOT, `e2e/out/olcum-kp14-hata-${gorunum}.png`) });
+        await satisHazir(page).catch(async (e) => {
+          await page.screenshot({ path: join(ROOT, `e2e/out/olcum-kp14-hata-${tur}.png`) });
           throw e;
         });
         const giris = Date.now() - t0;
@@ -114,17 +179,21 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
         const m = await cdp.send('Performance.getMetrics');
         const heap = m.metrics.find((x) => x.name === 'JSHeapUsedSize')?.value ?? 0;
         const ilkBayt = [...api.values()].filter((x) => /\/api\/(bootstrap|urunler)$/.test(x.yol)).reduce((s, x) => s + x.bayt, 0);
-        // Aramaya yazınca sonucun çizilmesi (bugünkü istemci araması, satış ekranında)
+        // Aramaya yazınca sonucun çizilmesi (KP-15a: sunucuda arama, son tuştan 150 ms sonra istek). Sonuç listesinde
+        // beklenir: önceki koşuların okuttuğu satırlarda da "Beige" geçer
         const ara = page.getByLabel(/Ürün ara|Search products/).first();
         const t1 = Date.now();
         await ara.fill('beige');
-        await page.locator('main button', { hasText: 'Beige' }).first().waitFor({ timeout: 30_000 });
+        await page.locator('ul[aria-label="Arama sonuçları"] button', { hasText: 'Beige' }).first().waitFor({ timeout: 30_000 });
         const arama = Date.now() - t1;
+        await ara.fill('');
+        if (k === 0) okutma = await okutmaOlcumu(page, base, barkodlar);
+        const yenidenAdres = page.url();
         // Yeniden yükleme: koşullu yükte ürün listesi tarayıcı önbelleğinden (304), bugün açılış verisi yeniden iner
         api.clear();
         const t2 = Date.now();
-        await page.reload();
-        await kart.waitFor({ timeout: 60_000 });
+        await page.goto(yenidenAdres);
+        await satisHazir(page);
         const yeniden = Date.now() - t2;
         await page.waitForTimeout(300);
         const yenidenBayt = [...api.values()].filter((x) => /\/api\/(bootstrap|urunler)$/.test(x.yol)).reduce((s, x) => s + x.bayt, 0);
@@ -133,7 +202,7 @@ async function tarayiciOlcumu(base, token, siparis, ilkUrun) {
         await context.close();
       }
       const orta = (k) => yuzdelik(kosular.map((x) => x[k]), 50);
-      out[gorunum] = { girisMs: orta('giris'), heapMB: orta('heapMB'), ilkApiKB: orta('ilkKB'), aramaMs: orta('arama'), yenidenMs: orta('yeniden'), yenidenApiKB: orta('yenidenKB'), yenidenIstekler: kosular[2].durumlar, kosular };
+      out[tur] = { okutmadanSatir: okutma, girisMs: orta('giris'), heapMB: orta('heapMB'), ilkApiKB: orta('ilkKB'), aramaMs: orta('arama'), yenidenMs: orta('yeniden'), yenidenApiKB: orta('yenidenKB'), yenidenIstekler: kosular[2].durumlar, kosular };
     }
   } finally {
     rmSync(profiller, { recursive: true, force: true });
@@ -202,15 +271,10 @@ async function olc(n) {
     await post(kasa, '/cash/day/open', { openingCash: 0 });
     const ilkSatis = (await post(kasa, '/orders', { type: 'tezgah' })).json.id;
 
-    // Tarayıcı (satış yapılmadan önce: en çok satanlar boş)
+    // Tarayıcı: mağazanın satış ekranı (KP-15a; ürün karosu yok). Okutulan ürünler katalogdan seyrek seçilmiş 40 barkod
     if (TARAYICI) {
-      // Satış ekranı açılınca ilk kategori (sırası en küçük, satışta ürünü olan) gösterilir: onun ilk ürünü
-      const gorunen = urunler.filter((p) => !p.hidden && !p.extRemovedAt);
-      const kategoriler = JSON.parse((await istek(srv.base, kasa, '/bootstrap')).text).categories.filter((c) => c.active).sort((a, b) => a.sort - b.sort);
-      const ilkKategori = kategoriler.find((c) => gorunen.some((p) => p.categoryId === c.id)).id;
-      const ilkUrun = gorunen.find((p) => p.categoryId === ilkKategori).name;
       console.log('  tarayıcı');
-      sonuc.tarayici = await tarayiciOlcumu(srv.base, kasa, ilkSatis, ilkUrun);
+      sonuc.tarayici = await tarayiciOlcumu(srv.base, kasa, ilkSatis, satirlar.filter((_, i) => i % 97 === 0).slice(0, 40).map((x) => x.barcode));
     }
 
     // İstemcinin bugünkü araması (Node'da aynı işlev; satış ekranının listesi: gizli ve kaldırılmış hariç)

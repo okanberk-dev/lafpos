@@ -427,6 +427,14 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   kendisi düzenlemeye açar; seçenekler soluk tek satır. Toplam 32 px, gönderilmemiş varken etiketi "Toplam · tahmini".
   Altta tek saç teliyle ayrılan blok: hızlı işlemler (48 px), ikincil "Bara gönder (N)" ve tek ana eylem "Öde · ₺X"
   mürekkep dolgu ve turuncu ok halkası.
+- **Mağazanın satış ekranı** (KP-15a, `src/pages/order/perakende`; profil `perakende`, adres yine `/adisyon/:id`): ürün
+  karosu yok, iş ekranı iki yaprak. Solda başlık ("Satış" ve #no, künye, sağda "Okuyucu hazır" ve okutma kuyruğu), altında
+  arama (sunucuda; sonuçlar alanın altında yüzen yüzeyde, satır 48 px, ok tuşları ve Enter) ve satırlar: ad 15/500,
+  altında soluk nitelik · stok kodu · birim fiyat ("/ Metre"), sağda adet seçici (44 px eksi ya da çöp, yazılabilen adet,
+  artı) ve satır tutarı 15/600; yeni eklenen satır kısa süre yumuşak turuncu zeminde, görünür alana kayar. Sağda
+  (`--cart-w`) dipte toplamlar (32 px toplam) ve eylem satırı: kare İndirim ve İşlemler, kalanı mürekkep "Ödeme al".
+  Telefonda tek sütun: satırlar kayar, toplam ve eylem satırı altta sabit (320 px'te de görünür). "Adisyon" ve "masa"
+  geçmez; okutulan ürün eklenemezse (pencere açık, barkod yok) kısa uyarı, ses ve titreşim.
 - **Bar ekranı ve "Bara gönder" ayarı** (Yönetim › Ayarlar, varsayılan açık; operatör 20 Kas 2026): kapalıyken kalem
   hiçbir istasyona gitmez (istasyonsuz yazılır, teslim sayılır), adisyonda "Bara gönder (N)" yerine "Kaydet (N)" (onay
   ikonu), Bar rayda, telefon sekmelerinde ve komut paletinde yok; adres elle açılırsa "Bar ekranı kapalı" notu.
