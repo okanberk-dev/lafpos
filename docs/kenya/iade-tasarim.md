@@ -117,8 +117,9 @@ alır). İşlemden sonra `bus.publish` (`cash`, `orders`; stok hareketi yazıld�
   (`asilposPrefill`: açılış + `z.cash` + `z.cashIn` − (`z.cashOut` + `z.handedOver`)), nakit iade bunlardan hiçbirinde
   olmadığı için olması gereken nakit iade kadar yüksek çıkar ve sayılan nakit o kadar **eksik** (kasa açığı) görünür;
   kayıtlı raporlu günün gün sonu e-postası farkı rapordan alır, Z dosyası (`lafmaliyet.json`) yolu da aynı. İade Satışlar'da
-  da görünmez. Bu yüzden **panelin `iadeler` PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz** (özellik panelin
-  şube profilinden gelir; panelde `durum: "sirada"`). Kenya günü bugün panelde zaten `currency_not_ready` ile bekler:
+  da görünmez. Bu yüzden **bu kasa sürümü (0.54.0) panelin `iadeler` PR'ından sonra birleşir**: özellik panelin şube
+  profilinden gelir ve panel ev ve yaşam perakende şubesinde onu varsayılan açık gönderir (özellik kataloğunda
+  `durum: "sirada"` olsa da profile girer); kasada ayrıca kapı yoktur. Kenya günü bugün panelde zaten `currency_not_ready` ile bekler:
   panelin `iadeler` PR'ı KES gününün panelde açılmasının (P9) da ön koşuludur. Gövdeyle düzeltme denendi ve bırakıldı:
   nakit iadeyi `z.cashOut`'a katmak panelde "fişsiz çıkış" uyarısı doğurur (kasadan çıkanlar satırlarında yok), harcama
   satırı olarak göndermek iadeyi Aylık harcamalar'a yazar; `z.cashIn`'den düşmek giren alanını eksiye indirir.
@@ -164,6 +165,6 @@ varken).
 - **KP-15a satış ekranı:** birleşince satış ekranının İşlemler menüsüne "İade" girişi eklenir; bugün giriş Kasa ekranında.
 - **Panel (ayrı PR, Asil yönetim paneli deposu):** `posDaySchema`'ya `iadeler` (soft), Kasa raporunda ve Satışlar'da ayrı
   satır, beklenen nakitten `iadeler.cash` (Kasa raporu formu, gün sonu e-postası ve Z dosyası yolunun üçünde), Kasa raporu
-  metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu PR birleşmeden `iade`
-  özelliği hiçbir şubede açılmaz (§4 "Yokken").
+  metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu kasa sürümü o PR'dan sonra
+  birleşir (§4 "Yokken").
 - **AsilPOS Uzaktan:** canlı özette iade toplamı bu işte yok (Türkiye özeti aynı); gerekirse yalnız ekleme alan.

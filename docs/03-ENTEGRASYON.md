@@ -1143,8 +1143,10 @@ reddetmez.
   atar (`z.object`), günü reddetmez; ama panel beklenen nakdi gövdeden kendisi kurar (açılış + `z.cash` + `z.cashIn` −
   `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
   hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
-  kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **panelin `iadeler` PR'ı birleşmeden hiçbir
-  şubede `iade` özelliği açılmaz**; o PR KES gününün panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
+  kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **günler arası iadeyi getiren kasa sürümü
+  (0.54.0) panelin `iadeler` PR'ından sonra birleşir**: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
+  açık gönderir (özellik kataloğunda `durum: "sirada"` olsa da profile girer) ve kasada ayrıca kapı yoktur. O PR KES gününün
+  panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
   gösterimi (Kasa raporu, Satışlar, beklenen nakitten `iadeler.cash`), Kasa raporu metninin "Önceki gün iadeleri"
   bloğunun aynası ayrı PR'dır.
 

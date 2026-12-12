@@ -134,10 +134,13 @@ describe('kapı', () => {
     expect(sayfa).not.toContain('fmtDateShort');
   });
 
-  it('belgeler: bloğu bilmeyen panelin sahte kasa açığı yazılı, "iade" özelliği panelin PR\'ından önce açılmaz', () => {
+  it('belgeler: bloğu bilmeyen panelin sahte kasa açığı yazılı, bu kasa sürümü panelin PR\'ından sonra birleşir', () => {
     for (const f of ['docs/kenya/iade-tasarim.md', 'docs/03-ENTEGRASYON.md', 'docs/KALANLAR.md']) {
       const b = src(f).replace(/\s+/g, ' ');
-      expect(b, f).toMatch(/PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz/);
+      // Panel ev ve yaşam perakende şubesinde `iade`yi varsayılan açık gönderir: "özellik açılmaz" kuralı tutmaz, sıra tutar
+      expect(b, f).toMatch(/kasa sürümü \(0\.54\.0\) panelin `iadeler` PR'ından sonra birleşir/);
+      expect(b, f).toMatch(/varsayılan açık gönderir/);
+      expect(b, f).not.toMatch(/birleşmeden hiçbir şubede `iade` özelliği açılmaz/);
       expect(b, f).not.toMatch(/expectedCash`'ini zaten okur|beklenen nakdi kasanınkini okur|beklenen nakdi kasanın `expectedCash`'idir/);
     }
   });

@@ -176,8 +176,9 @@ nakit iade beklenen nakitten düşer; gün yükünde yalnız iadesi olan günde 
 listesine `magaza_kredisi`), **panel** (Asil yönetim paneli deposunda ayrı PR: `iadeler` bloğunun kabulü, Kasa raporu ve
 Satışlar'da gösterimi, beklenen nakitten `iadeler.cash`, Kasa raporu metninin aynası, hesap sözleşmesinin yeni kopyası ve
 SHA sabiti; o PR'a dek panel bloğu atar ve beklenen nakdi gövdeden kendisi kurduğu için nakit iade kadar sahte kasa açığı
-gösterir: **panelin `iadeler` PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz**, PR KES gününün panelde açılmasının da ön koşulu;
-özellik açık ama panel hazır değilken kasada uyarı ayrıca düşünülebilir), **KP-15a satış ekranından İade girişi** (KP-15a
+gösterir: **bu kasa sürümü (0.54.0) panelin `iadeler` PR'ından sonra birleşir**, çünkü panel ev ve yaşam perakende şubesinde `iade`
+özelliğini varsayılan açık gönderir; PR KES gününün panelde açılmasının da ön koşulu; özellik açık ama panel hazır değilken
+kasada kapı ya da uyarı ayrıca düşünülebilir), **KP-15a satış ekranından İade girişi** (KP-15a
 ana dala girince), AsilPOS Uzaktan özetinde iade. Görevden bilinçli sapmalar (gerekçe tasarım belgesi §1): "iade edilmez
 (hijyen)" işareti ürün sütunu değil ayrı tablo (`product_no_return`; Türkiye'nin ürün satırı ve açılış verisi değişmesin),
 iade süresi ayar tablosu değil `sync_state` `iade.ayar` (Yönetim › Ayarlar'ın yanıtı Türkiye'de aynı kalsın). Hasarlı
