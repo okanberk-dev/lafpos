@@ -23,7 +23,8 @@
  * - İşlem kodu (KP-18): kurulumda M-Pesa ve Card kod ister; ödeme penceresinde M-Pesa seçilince odak kod alanında, kodsuz
  *   ve biçim dışı kodla ödeme alınmaz; ödeme türü çekmecesinde ayar "Zorunlu"; gün sonunun özet adımında işlem kodları
  *   listesi kodlu M-Pesa ödemesiyle.
- * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste bir kez çekilir, yastığın mal
+ * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
+ *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
  *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir.
  *
@@ -132,6 +133,8 @@ const stokOkut = state('/yonetim/stok', 'okutma', async (page) => {
   const d = page.getByRole('dialog', { name: 'Hareket geçmişi' });
   await d.waitFor({ timeout: 5000 });
   await d.getByText('Cotton Pillow', { exact: true }).waitFor({ timeout: 5000 });
+  // Geçmiş başlıktan sonra yüklenir: önce satır beklenir, sonra tek olduğu denetlenir
+  await d.getByText('−2', { exact: true }).first().waitFor({ timeout: 10_000 }).catch(() => undefined);
   if ((await d.getByText('−2', { exact: true }).count()) !== 1) throw new Error('satış hareketi (−2) görünmedi');
 });
 /** Stokta eşleşmeyen arama: boş durum ve "Aramayı temizle" */
@@ -212,11 +215,14 @@ const ROUTES = {
 /** Sahte panel: kurulum kodunu ve bağlantı sorusunu Kenya mağazasının profiliyle karşılar; başka her uca 404 */
 function fakePanel(port) {
   const seen = [];
+  /** Belge listesinin çekildiği anlar (ms) */
+  const listeAnlari = [];
   const server = createServer((req, res) => {
     req.resume();
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://x');
       seen.push(`${req.method} ${url.pathname}`);
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') listeAnlari.push(Date.now());
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
       if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: '1', v: 1 } });
@@ -230,7 +236,7 @@ function fakePanel(port) {
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 async function until(fn, timeoutMs, label) {
@@ -447,8 +453,13 @@ export async function runPerakende(browser) {
       const st = await a.call('patron', 'GET', '/stock?q=PIL-WHT-5070');
       if (st.satirlar[0]?.qty !== 8) failures.push(`stok belgesi: yastığın bakiyesi ${st.satirlar[0]?.qty} (beklenen 8)`);
       await until(async () => fake.seen.includes('POST /api/panel/pos/stok/belge/uygulandi') && fake.seen.includes('POST /api/panel/pos/stok/belge/durum'), 30_000, 'stok belgesi bildirimleri panele gitmedi');
-      const liste = fake.seen.filter((x) => x === 'GET /api/panel/pos/stok/belgeler').length;
-      if (liste < 1 || liste > 3) failures.push(`stok belgesi: liste ${liste} kez çekildi`);
+      // İşaret bir kez, `urun_yok` varken menü uygulanınca ve gün açılınca birer kez; ötesi yalnız Yönetim › Stok'un açılışı
+      // (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn): taramanın süresine bağlı sayı değil, aralık denetlenir
+      const anlar = fake.listeAnlari;
+      if (!anlar.length) failures.push('stok belgesi: liste hiç çekilmedi');
+      for (let i = 3; i < anlar.length; i++) {
+        if (anlar[i] - anlar[i - 1] < 29_000) failures.push(`stok belgesi: liste ${anlar.length} kez çekildi, ${i + 1}. çekim öncekinden ${Math.round((anlar[i] - anlar[i - 1]) / 1000)} sn sonra`);
+      }
     } catch (e) {
       failures.push(`stok belgesi: ${String(e?.message ?? e).split('\n')[0]}`);
     }
