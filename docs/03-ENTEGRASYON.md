@@ -3471,6 +3471,14 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `kasa:<kasa kimliği>` yazar, kişi hesabı bağlamaz. `gonderim` kuyrukta beklemeyi saymasın diye her denemede yeniden
   yazılır (gövde her denemede kurulur). Olayda `id`, `adet` ya da `zaman` yoksa 400 `invalid` (`field: "olaylar"`); `perakendeId`
   ve `barkod` ikisi birden yoksa da; `geriAlinan` ve `bolum` yoksa `null`, `kisi` yoksa ekranda "Kasa" yazar.
+- **Aynı kasa ürününe düşen satırlar (`sonuc`, `uygulandi`):** birden çok sayım satırı kasada tek ürüne eşlenirse (ör.
+  barkodu bir panel ürününün, stok kodu ötekinin olan tek ürün) fark ürün başına bir kez hesaplanır: t* satırların en
+  erken ilk okutması, ürünün farkı `Σ sayilan − beklenen(t*)`. Sonuçta perakende kimliği en küçük satır
+  `beklenen(t*) − öbürlerinin sayılanı` ve ürünün farkını, öbürleri `beklenen = sayilan`, `fark = 0` taşır; her satırda
+  `fark = sayilan − beklenen`. Panel satırları ayrı onaylar ya da reddeder: kasa onaylı belgeyi sonuçtaki bölüşümle (grubun
+  bütün satırlarıyla) yeniden hesaplar, yalnız onaylanan satırların farkını karşılaştırır ve ürüne tek hareketle yazar;
+  reddedilen satırın farkı yazılmaz ve belge bu yüzden `yeniden_hesap`'a düşmez. `uygulandi`'da `uygulanan` satır başına,
+  `bakiyeler` ürünün bakiyesiyle.
 
 | Bildirim | Panel ne yapar |
 | --- | --- |
@@ -3582,7 +3590,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   "işlendi" sayılır. Ayrıca kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge
   varken panel menüsü uygulanınca ve gün açılınca birer kez. Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra
   bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
-  Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" ile (en sık 30 sn). Gün kapalıyken de (gece sayımı).
+  Stok açılınca (en sık 60 sn; saatlik beklemeye ve `Retry-After`'a uyar) ve "Panelden belgeleri al" ile (en sık 30 sn;
+  saatlik beklemeyi aşar, çünkü anahtar ya da şube düzeltilmiş olabilir; `Retry-After`'ı aşmaz). Gün kapalıyken de (gece
+  sayımı).
 - **Sonuç, durum ve uygulandı** yalnız çekilen belgenin işinden doğar; giden kutusundan gider, internet yokken denenmez.
 - **Özet:** gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve deneme bitince birer kez; kuyrukta tek bekleyen
   (yenisi eskisinin yerine). Panel son 24 saatte bağlantı yanıtında `stok` göndermediyse özet gitmez, bekler.
