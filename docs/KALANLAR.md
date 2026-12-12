@@ -145,6 +145,12 @@ patron ve müdürün listesi tarayıcı önbelleğine yazılmaz, her açılışt
 açıklama ve görselle yeniden ölçülür, KP-22); uçlar açılış verisi gibi yalnız oturumla korunur (kural 3'ten bilinçli sapma,
 gerekçe ölçüm belgesinde "Yetki"); sunucu araması istemcideki kafe sözlüğünü (TR ↔ EN) ve yazım hatası toleransını kullanmaz.
 
+**KP-45 stok belgesi sözleşmesi (dal `stok-belgesi`, `stok-defteri`'nin üstüne; yalnız belge, sürüm artmaz):** `docs/03-ENTEGRASYON.md` §4l. Sayım, mal kabul ve stok çıkışı panelde belgedir; kasa bağlantı sorusundaki `stok` işareti
+değişince belge listesini çeker, sonucu, durumu ve uygulandığını giden kutusundan bildirir, gün sonunda ve belgeden sonra
+özet yollar. Panelde aynı tablolar `docs/MAGAZA-STOK-SOZLESME.md`'de (Asil yönetim paneli deposu, dal `stok-belgesi`).
+Kafe kasasının sorusu ve panelin Tuzla ve Marina'ya yanıtı değişmez. Kalan: KP-16b (kasa) ve KP-46a/b (panel) bu
+sözleşmeyle yazılır; KP-16b profil seviyesini bir artırır ve kasa kimliğini `sync_state` `stok.kasa`'da sabitler.
+
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
 satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
