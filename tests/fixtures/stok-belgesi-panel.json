@@ -1,0 +1,16 @@
+{
+  "_kaynak": "Asil yönetim paneli deposu, dal stok-kasa-uclari (KP-46b): src/server/perakende/stok-kasa-cikti.ts belgeCikti biçimi ve tests/stok-kasa-db.test.ts 'liste: sıra, kör satırlar…' testinin yanıtı (barkodlar, sıra, alanlar); onaylı sayım ve sıfırla satırı aynı işlevin onaylandi kolundan. Anlar örnek",
+  "liste": {
+    "v": 1,
+    "sube": "marina",
+    "simdi": "2026-12-12T09:00:00.000Z",
+    "isaret": "14",
+    "belgeler": [
+      { "id": 12, "surum": 3, "tur": "mal_kabul", "durum": "onaylandi", "onaylandi": "2026-12-12T08:40:00.000Z", "onaylayan": "Ayşe Mwangi", "satirlar": [[501, "8680000000051", null, 3]] },
+      { "id": 13, "surum": 4, "tur": "cikis", "durum": "onaylandi", "onaylandi": "2026-12-12T08:45:00.000Z", "neden": "hasar", "satirlar": [[502, "8680000000020", null, 1]] },
+      { "id": 11, "surum": 2, "tur": "sayim", "durum": "kasada", "kapsam": "tam", "acilis": false, "bitti": "2026-12-12T08:30:00.000Z", "satirlar": [[503, "8680000000013", "DCB-1", 2, 1765528200000, 1765528260000], [502, "8680000000020", null, 1, 1765528230000, 1765528230000]] },
+      { "id": 14, "surum": 6, "tur": "sayim", "durum": "onaylandi", "onaylandi": "2026-12-12T08:50:00.000Z", "onaylayan": "Ayşe Mwangi", "kapsam": "bolum", "kapsamUrunler": [503, 504], "acilis": true, "bitti": "2026-12-12T08:20:00.000Z", "egitim": false, "sayilmayanlar": "sifirla", "satirlar": [[503, "8680000000013", "DCB-1", 2, 1765527600000, -1]], "sifirla": [[504, null, "HV-GRI-70", 4]] }
+    ],
+    "acik": [{ "id": 15, "tur": "mal_kabul", "acildi": "2026-12-12T08:55:00.000Z" }]
+  }
+}
