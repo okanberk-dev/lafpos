@@ -1,7 +1,7 @@
 # Kasa Asistanı: AsilPOS Uzaktan'da sesli ve yazılı asistan (ElevenLabs)
 
-EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) anlatır; sağ panel, bas-konuş ve Tükendi/servis modu
-taslakları KEL-2'de, telaffuz sözlüğü ve görüşme geçmişi KEL-3'te. Asil yönetim panelinin asistanından (lafmaliyet
+EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) ve KEL-2'yi (yazılı sohbet kartı, Tükendi ve servis modu
+taslakları) anlatır; bas-konuş KEL-2b'de, telaffuz sözlüğü ve görüşme geçmişi KEL-3'te (ikisi de yapılmadı). Asil yönetim panelinin asistanından (lafmaliyet
 `docs/ASISTAN-SES.md`) bağımsızdır: iki depo birbirini çağırmaz, ortak paket yoktur; belirteç biçimi ve araç başlıkları
 aynıdır.
 

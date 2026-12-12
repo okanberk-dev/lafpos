@@ -825,8 +825,8 @@ değişmedi.
 rehberin adımı iki yolu da anlatır ("Yemek kartlarının gün toplamını alın": telefondan alınanlarda uygulamadaki günün
 toplamı, POS cihazından alınanlarda slipteki toplam). Basılı rehber aynı metinden yeniden basılmalı.
 
-**Doğrulanmayan:** Token'ın cihaz dışı yemek kartı yolu yalnız belgesinden (300TR ve X30TR'de sahada denenmedi): Marina'da
-ilk satışta fişin bilgi fişi olarak çıktığı ve cihazda kart işlemi başlamadığı görülmeli. Pavo'nun cihaz dışı karşılığı
+**Doğrulanmayan:** Token'ın cihaz dışı yemek kartı yolu yalnız belgesinden (300TR ve X30TR'de sahada denenmedi): Tuzla'da
+(Token kablolu, §10.1) ilk satışta fişin bilgi fişi olarak çıktığı ve cihazda kart işlemi başlamadığı görülmeli. Pavo'nun cihaz dışı karşılığı
 Pavo'dan istenecek (§8.4 listesine ek: "ÖKC dışında alınmış yemek kartı ödemesinin belgesi").
 
 Testler: `tests/yemek-karti-onay.test.ts` (onay kararı ve kapısı, vazgeçilen ödemenin yazılmadığı, POS yolu kararı,

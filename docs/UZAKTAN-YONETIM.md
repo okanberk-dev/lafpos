@@ -415,6 +415,8 @@ komuttan sonra 10 dakika dakikada bir. K1'de kasa ayrıca küçük bir soru sora
 Uzaktan yönetim › Erişim'in en altında **Asistan** kartı (yalnız sahip): aç/kapat, deneme modu, kişi başı günlük görüşme
 sınırı ve ortamın var/yok durumu. Asistan ElevenLabs anahtarları Vercel'e girilmeden kapalıdır ve Uzaktan'ın hiçbir
 yanıtını değiştirmez. Uçlar (`asistan-ses/*`), ortam değişkenleri, güvenlik akışı ve Redis anahtarları `docs/ASISTAN-SES.md`'de.
+Ortam tamken sekmelerin altında yazılı sohbet kartı da görünür (KEL-2, 0.32.0: sayfa açma, Tükendi ve servis modu
+taslakları; aynı belgede "Yazılı sohbet ve taslaklar"); anahtarsız Uzaktan'da kart yoktur.
 
 ## Güvenlik
 

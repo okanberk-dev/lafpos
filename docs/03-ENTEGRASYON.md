@@ -2193,7 +2193,9 @@ POST /api/admin/deneme/bitir  (var olan uç) kapı açık ve doğrulama yoksa 40
 - **İnternet yokken:** açılış engellenmez. Son deneme ağ hatasıyla bittiyse "Sonraya bırak" doğrulamayı
   `{ bekliyor: true, at, kisi }` yazar; "Denemeyi bitir" geçer, kabukta patrona "ladmin doğrulaması bekliyor" şeridi kalır
   (açılış verisinde `integrations.acilisBekliyor`, yalnız o durumda). Şeridin "Bağla"sı giriş ve şube adımını açar;
-  bağlanınca şerit kalkar. Kapı kapanırsa (ilk gerçek gün kapandı, panel eski çıktı) şerit de kalkar.
+  bağlanınca şerit kalkar. Sonraya bırakılmış kasada kapı ilk gerçek gün kapanınca kapanmaz, şerit kalır ve kasa sonradan
+  bağlanabilir (`yeniKasa`, `tests/ladmin-acilis.test.ts`); canlıya geçtikten sonra bağlanan kasaya ilk personel inmez,
+  PIN'ler kasada verilir. Kapı şube kilitlenince (panel bir günü kabul etti) kapanır, şerit de kalkar.
 - **Şube kimliği:** ladmin'le bağlanan kasada Yönetim › Ayarlar › Şube kimliği elle değişmez (409 `branch_managed`,
   "Değiştirmek için Yönetim konsolu"; `GET /api/admin/settings/branch-lock` `ladmin: { sube }`). Bağlanmamış kasada
   (Marina) bugünkü kural.
