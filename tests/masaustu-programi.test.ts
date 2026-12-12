@@ -676,7 +676,7 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
     expect(ci).toContain(`const KOD_MENU_KIPI = ${kod('KOD_MENU_KIPI')};`);
     const kilitAdi = /^!define KILIT "([^"]+)"$/m.exec(nsi)![1];
     expect(kilitAdi).toBe('Global\\AsilPOS-Kurulum');
-    expect(ci).toContain(`const KURULUM_KILIDI = '${kilitAdi.replace('\\', '\\\\')}';`);
+    expect(ci).toContain(`const KURULUM_KILIDI = '${kilitAdi.replace(/\\/g, '\\\\')}';`);
     expect(read(`${K}web-kurucu.ps1`)).toContain(`New-Object System.Threading.Mutex($false, '${kilitAdi}')`);
   });
 
