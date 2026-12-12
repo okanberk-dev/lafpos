@@ -35,6 +35,8 @@ beforeAll(async () => {
 afterAll(() => h.cleanup());
 
 const ULID = /[0-9A-HJKMNP-TV-Z]{26}/g;
+/** Türkçe yazılan gün: "11 Aralık", ardından varsa haftanın günü ("11 Aralık Cuma") */
+const GUN_ADI = /\b\d{1,2} (?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)(?: (?:Pazartesi|Salı|Çarşamba|Perşembe|Cumartesi|Cuma|Pazar))?(?!\p{L})/gu;
 
 /** Kimlik, an ve tarihleri yer tutucuya çevirir: dosya her koşuda ve her gün aynı */
 function sabitle(v: unknown): unknown {
@@ -47,7 +49,10 @@ function sabitle(v: unknown): unknown {
       .replace(/\d{4}-\d{2}-\d{2}/g, 'TARIH')
       .replace(/\d{1,2}\.\d{1,2}\.\d{4}/g, 'TARIH')
       .replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, 'SAAT')
-      .replace(/\b1[6-9]\d{11}\b/g, 'AN');
+      .replace(/\b1[6-9]\d{11}\b/g, 'AN')
+      // Gün sonu raporunun adı ve WhatsApp metninin tarihi (KR-yyyymmdd, "11 Aralık Cuma"): koşulduğu güne bağlı
+      .replace(/\bKR-\d{8}\b/g, 'KR-TARIH')
+      .replace(GUN_ADI, 'GUN');
   const gez = (x: unknown): unknown => {
     // Telin kaynak değeri (eski ad) adıyla: dosya eski adı taşımaz (tests/asilpos-adi.test.ts)
     if (x === TEL_KAYNAK) return 'TEL_KAYNAK';
@@ -68,6 +73,11 @@ type Print = Record<'BillReceipt' | 'StoreCopyReceipt' | 'ZReceipt', FC<Props>>;
 const KOD = { reference: 'SLK4H7Q2XY', referenceOverride: true };
 
 describe('profili varsayılan kasada ödeme, ödeme türleri ve gün sonu değişmez (işlem kodu yok)', () => {
+  it('yer tutucular koşulduğu güne bağlı değil (rapor adı ve Türkçe yazılan gün)', () => {
+    const gun = (s: string) => JSON.stringify(sabitle({ text: s }));
+    expect(gun('KR-20261211 · Marina\n11 Aralık Cuma · Müdür')).toBe(gun('KR-20270102 · Marina\n2 Ocak Cumartesi · Müdür'));
+    expect(gun('12 Aralık Cumartesi')).toBe('{"text":"GUN"}');
+  });
   it('yanıtlar, fişler, gün yükü ve veritabanı dosyayla aynı', async () => {
     const adimlar: { ad: string; status: number; json: unknown }[] = [];
     const yap = async <T = OrderDTO>(ad: string, kim: string, method: string, path: string, body?: unknown) => {

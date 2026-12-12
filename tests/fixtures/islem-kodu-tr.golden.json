@@ -6843,7 +6843,7 @@
    "ad": "WhatsApp metni",
    "status": 200,
    "json": {
-    "text": "*L'Affogato · Gün sonu kasa raporu KR-20261211 · Marina*\n11 Aralık Cuma · Müdür\nZ no: 1 · 4 fiş\n\n*AsilPOS gün sonu (Z)*\nToplam satış: 1.800 ₺\n• Nakit: 295 ₺\n• Kredi / banka kartı: 760 ₺\n• Yemek kartı: 355 ₺\n• Diğer: 390 ₺\n\n*Kasa (nakit)*\nAçılış (devir): 500 ₺\n+ Nakit satış: 295 ₺\n= Olması gereken: 795 ₺\nSayılan: 795 ₺\n✅ *Kasa tutuyor*\nErtesi güne devir: 795 ₺"
+    "text": "*L'Affogato · Gün sonu kasa raporu KR-TARIH · Marina*\nGUN · Müdür\nZ no: 1 · 4 fiş\n\n*AsilPOS gün sonu (Z)*\nToplam satış: 1.800 ₺\n• Nakit: 295 ₺\n• Kredi / banka kartı: 760 ₺\n• Yemek kartı: 355 ₺\n• Diğer: 390 ₺\n\n*Kasa (nakit)*\nAçılış (devir): 500 ₺\n+ Nakit satış: 295 ₺\n= Olması gereken: 795 ₺\nSayılan: 795 ₺\n✅ *Kasa tutuyor*\nErtesi güne devir: 795 ₺"
    }
   },
   {
