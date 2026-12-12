@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
 import { subeEtiketi } from '@shared/baglanti';
 import { STOK_BELGE_EKRAN_MS, STOK_BELGE_ELLE_MS, STOK_BELGE_SEVIYESI, type StokBekleyenBelgeDTO, type StokBelgeDurumuDTO, type StokBelgeTuru } from '@shared/stok-belgesi';
-import { db, schema, tx } from '../db/client';
+import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { bus } from '../lib/events';
@@ -48,7 +48,8 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  *   "işlendi". Kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge varken panel menüsü
  *   uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
  *   sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim › Stok açılınca
- *   (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn). Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
+ *   (en sık 60 sn; saatlik bekleme ve Retry-After sürerken istek yok) ve "Panelden belgeleri al" (en sık 30 sn; saatlik
+ *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
  *   dakikalık iş yalnız vakti gelmiş yeniden denemeye ve giden kutusuna bakar.
  * - **Sıra:** aynı listede önce onaylı mal kabul ve çıkış (onay anına göre), sonra sayımlar. Mal kabul ya da çıkış `urun_yok`
  *   ile beklerken sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz (`onceki_belge`).
@@ -113,6 +114,14 @@ interface Durum {
 
 const oku = (): Durum => getSyncState<Durum>(DURUM_KEY) ?? {};
 const yaz = (p: Partial<Durum>) => setSyncState(DURUM_KEY, { ...oku(), ...p });
+/** Durumu verilen işlemin içinde günceller (sonuç ve uygulamayla aynı işlemde: belgenin saat farkı) */
+function yazT(t: Tx, p: Partial<Durum>) {
+  const S = schema.syncState;
+  const eski = (t.select({ value: S.value }).from(S).where(eq(S.key, DURUM_KEY)).get()?.value ?? {}) as Durum;
+  const value = { ...eski, ...p };
+  const now = Date.now();
+  t.insert(S).values({ key: DURUM_KEY, value, updatedAt: now }).onConflictDoUpdate({ target: S.key, set: { value, updatedAt: now } }).run();
+}
 
 const configured = () => !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= MIN_SECRET_LENGTH;
 
@@ -187,8 +196,10 @@ function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
   const vakit = (d.sonraki ?? 0) <= now;
   switch (neden) {
     case 'elle':
+      // Kullanıcının açık isteği saatlik beklemeyi aşar (anahtar düzeltildi mi diye), panelin Retry-After'ını aşmaz
+      return d.hataTuru === 'hiz' && !vakit ? 'bekleme sürüyor' : null;
     case 'ekran':
-      return null;
+      return zamanli && !vakit ? 'bekleme sürüyor' : null;
     case 'menu':
     case 'gun':
       if (!d.urunYok) return 'bekleyen ürün yok';
@@ -400,17 +411,19 @@ class Islem {
     if (b.durum === 'kasada') {
       if (this.urunYok) return this.bekle(b, 'onceki_belge', this.urunYok);
       const fx = new Effects();
+      const farklar = { ...this.farklar, [String(b.id)]: this.fark };
       const yazdi = tx((t) => {
         if (sonucYazildi(t, b)) return false;
         const s = sayimSonucu(t, b, this.fark, now);
         sonucuKuyrugaYaz(t, b, s, this.baglam(), now);
+        // Belgenin farkı sonuçla aynı işlemde: onaylı belge aynı farkla yeniden hesaplanır
+        yazT(t, { farklar });
         console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=hesaplandi satir=${s.satirlar.length} kasada_yok=${s.kasadaYok.length} sayilmayan=${s.sayilmayanlar.length}`);
         return true;
       });
+      if (yazdi) this.farklar[String(b.id)] = this.fark;
       fx.flush();
       if (yazdi) {
-        this.farklar[String(b.id)] = this.fark;
-        yaz({ farklar: this.farklar });
         this.sonuc++;
         this.yeniBildirim = true;
       }
@@ -422,12 +435,15 @@ class Islem {
     }
     const fx = new Effects();
     const fark = b.tur === 'sayim' ? (this.farklar[String(b.id)] ?? this.fark) : this.fark;
+    const kalan = { ...this.farklar };
+    delete kalan[String(b.id)];
     const r = tx((t) => {
       if (uygulanmis(t, b.id)) return { tur: 'zaten' as const };
       const k = uygulamaKarari(t, b, { fark, simdi: now, egitim: trainingMode(), harita: urunHaritasi(t) });
       if (k.tur === 'bekle') return k;
       belgeyiUygula(t, fx, b, k, { ...this.baglam(), fark: this.fark }, now);
-      return { tur: 'uygulandi' as const, satir: k.hareketler.length, uygulanmayan: k.uygulanmayan.length };
+      if (String(b.id) in this.farklar) yazT(t, { farklar: kalan });
+      return { tur: 'uygulandi' as const, satir: k.uygulanan.length, uygulanmayan: k.uygulanmayan.length };
     });
     fx.flush();
     if (r.tur === 'bekle') {
@@ -438,7 +454,6 @@ class Islem {
       this.uygulanan++;
       this.yeniBildirim = true;
       delete this.farklar[String(b.id)];
-      yaz({ farklar: this.farklar });
       console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=uygulandi satir=${r.satir} uygulanmayan=${r.uygulanmayan}`);
     }
   }
@@ -468,6 +483,9 @@ export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDu
   if (!d.alan) throw new HttpError(409, 'Asil yönetim paneli bu şubeye henüz stok belgesi göndermiyor; bağlantı sorusunu bekleyin', 'stok_alan_yok');
   const kalan = (d.sonElle ?? 0) + STOK_BELGE_ELLE_MS - now;
   if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
+  // Panelin Retry-After'ı sürerken düğme de istek atmaz (saatlik beklemeyi ise aşar: sözleşme §4l "Uygulamada")
+  const bekle = d.hataTuru === 'hiz' ? (d.sonraki ?? 0) - now : 0;
+  if (bekle > 0) throw new HttpError(429, `Asil yönetim paneli çok istek geldiğini söyledi; ${Math.ceil(bekle / 1000)} saniye sonra yeniden deneyin`, 'rate_limited');
   yaz({ sonElle: now });
   await stokBelgeTuru({ neden: 'elle', now });
   await stokBelgeKuyrugunuGonder();

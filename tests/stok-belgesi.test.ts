@@ -507,6 +507,73 @@ describe('mağaza kasası', () => {
     expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 402, uygulanan: [[9001, -beklenenBitti]], bakiyeler: [[9001, 4]] });
   });
 
+  it('iki panel satırı aynı kasa ürününe düşerse ürün başına tek fark ve tek hareket; aynı ürüne düşen sıfırla satırı ikinci kez düşmez', async () => {
+    // İnceleme bulgusu: panelde X (barkod) ve Y (stok kodu) ayrı ürün; kasada barkodu X'inki, stok kodu Y'ninki olan tek K
+    panel.istekler = [];
+    const { trainingMode } = await import('../server/lib/settings');
+    const kat = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
+    const k = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, name: 'Yastık', barcode: '6005000000023', sku: 'S5-SKU' })).id;
+    const T = Date.now();
+    await liste(malKabul(1001, [[9201, '6005000000023', null, 4]], { onaylandi: T - 30 * DK }));
+    expect(bakiye(k)).toBe(4);
+    const tY = T - 10 * DK;
+    const satirlar = [
+      [9202, '6005000000030', 'S5-SKU', 1, tY + 30_000, tY + 30_000],
+      [9201, '6005000000023', null, 3, tY, tY + 60_000],
+    ];
+    await liste({ id: 1002, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: iso(T - 5 * DK), satirlar });
+    const sonuc = bildirimler('sonuc').at(-1)!.body!;
+    expect(PANEL_SEMASI.sonuc.safeParse(sonuc).success).toBe(true);
+    // Raftaki toplam 4, beklenen 4: fark 0 (satır başına beklenen 4 ile −3 ve −1 değil); baş en küçük kimlik (9201)
+    expect(sonuc.satirlar).toEqual([
+      [9202, 1, 0, 0],
+      [9201, 3, 0, 0],
+    ]);
+    expect(sonuc.kasadaYok).toEqual([]);
+    await liste({
+      id: 1002,
+      surum: 2,
+      tur: 'sayim',
+      durum: 'onaylandi',
+      onaylandi: iso(Date.now()),
+      kapsam: 'tam',
+      acilis: false,
+      bitti: iso(T - 5 * DK),
+      egitim: trainingMode(),
+      sayilmayanlar: 'sifirla',
+      satirlar: [
+        [9201, '6005000000023', null, 3, tY, 0],
+        [9202, '6005000000030', 'S5-SKU', 1, tY + 30_000, 0],
+      ],
+      // Panel aynı ürünü sayılmayan sansa (ör. başka barkodla): ikinci kez düşülmez
+      sifirla: [[9203, null, 'S5-SKU', 4]],
+    });
+    const m = hareketler(k).filter((x) => x.ref === '1002');
+    expect(m.map((x) => [x.type, x.qty])).toEqual([['sayim', 0]]);
+    expect(Math.abs(m[0]!.effectiveAt! - tY)).toBeLessThan(2_000);
+    expect(bakiye(k)).toBe(4);
+    const ug = bildirimler('uygulandi').at(-1)!.body!;
+    expect(PANEL_SEMASI.uygulandi.safeParse(ug).success).toBe(true);
+    expect(ug).toMatchObject({ belge: 1002, uygulanan: [[9201, 0], [9202, 0], [9203, 0]], uygulanmayan: [], bakiyeler: [[9201, 4], [9202, 4], [9203, 4]] });
+    expect(denetim('stok.sayim_uygula').at(-1)!.data).toMatchObject({ belge: 1002, satir: 3, net: 0 });
+
+    // Eksik sayım: X×2, Y×1 (raf 3, beklenen 4): tek hareket −1, bakiye 3
+    const tY2 = Date.now() - 2 * DK;
+    await liste({ id: 1003, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: iso(Date.now() - DK), satirlar: [[9201, '6005000000023', null, 2, tY2, tY2], [9202, null, 'S5-SKU', 1, tY2, tY2]] });
+    expect(bildirimler('sonuc').at(-1)!.body!.satirlar).toEqual([
+      [9201, 3, -1, 0],
+      [9202, 1, 0, 0],
+    ]);
+    // Onaylanan farklar bölüşümle tutmazsa (ör. panel satırı başka farkla onayladı) hiçbir şey yazılmaz
+    const onayli = { id: 1003, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'tam', acilis: false, bitti: iso(Date.now() - DK), egitim: trainingMode(), sayilmayanlar: 'degistirme' };
+    await liste({ ...onayli, surum: 2, satirlar: [[9201, '6005000000023', null, 2, tY2, -2], [9202, null, 'S5-SKU', 1, tY2, -3]] });
+    expect(hareketler(k).filter((x) => x.ref === '1003')).toEqual([]);
+    expect(bildirimler('durum').at(-1)!.body).toMatchObject({ belge: 1003, neden: 'yeniden_hesap', sayi: 2 });
+    await liste({ ...onayli, surum: 3, satirlar: [[9201, '6005000000023', null, 2, tY2, -1], [9202, null, 'S5-SKU', 1, tY2, 0]] });
+    expect(hareketler(k).filter((x) => x.ref === '1003').map((x) => x.qty)).toEqual([-1]);
+    expect(bakiye(k)).toBe(3);
+  });
+
   it('kasada olmayan ürünlü mal kabul bekler (urun_yok), sayım onu bekler (onceki_belge), öbür belge uygulanır; ürün inip menü uygulanınca yeniden denenir', async () => {
     panel.istekler = [];
     const T = Date.now();
@@ -645,6 +712,74 @@ describe('mağaza kasası', () => {
     expect(r2.status).toBe(429);
   });
 
+  it('Retry-After sürerken ekran açılışı ve "Panelden belgeleri al" istek atmaz; saatlik beklemede ekran atmaz, düğme bir kez dener', async () => {
+    const { setSyncState } = await import('../server/lib/settings');
+    const eskit = () => setSyncState('stok.belgeler', { ...durum(), sonEkran: 0, sonElle: 0 });
+    const ekran = async () => {
+      eskit();
+      await h.ok('mudur', 'GET', '/stock/belgeler?ekran=1');
+      await sb.stokBelgeTuru({ neden: 'zamanlayici' });
+    };
+    panel.istekler = [];
+    panel.stok = { isaret: '950', v: 1 };
+    panel.listeHatasi = () => new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429, headers: { 'retry-after': '600', 'content-type': 'application/json' } });
+    await soru();
+    expect(listeIstekleri()).toHaveLength(1);
+    expect(durum().hataTuru).toBe('hiz');
+    for (let i = 0; i < 3; i++) await ekran();
+    expect(listeIstekleri()).toHaveLength(1);
+    eskit();
+    const r = await h.call<{ code: string; error: string }>('patron', 'POST', '/stock/belgeler/al');
+    expect(r.status).toBe(429);
+    expect(r.json.code).toBe('rate_limited');
+    expect(listeIstekleri()).toHaveLength(1);
+    // Retry-After doldu: ekran açılışı çeker
+    setSyncState('stok.belgeler', { ...durum(), sonraki: Date.now() - 1 });
+    await ekran();
+    expect(listeIstekleri()).toHaveLength(2);
+
+    // 401: ekran açılışı saatlik beklemeyi aşmaz; düğme (kullanıcı anahtarı düzeltmiş olabilir) bir kez dener
+    panel.istekler = [];
+    panel.listeHatasi = () => Response.json({ error: 'unauthorized' }, { status: 401 });
+    setSyncState('stok.belgeler', { ...durum(), hataTuru: null, sonraki: 0 });
+    await sb.stokBelgeTuru({ neden: 'soru' });
+    expect(listeIstekleri()).toHaveLength(1);
+    expect(durum().hataTuru).toBe('saatlik');
+    for (let i = 0; i < 3; i++) await ekran();
+    expect(listeIstekleri()).toHaveLength(1);
+    eskit();
+    expect((await h.call('patron', 'POST', '/stock/belgeler/al')).status).toBe(200);
+    expect(listeIstekleri()).toHaveLength(2);
+    // Sonraki testler için temiz durum
+    panel.listeHatasi = null;
+    setSyncState('stok.belgeler', { ...durum(), hataTuru: null, hata: null, sonraki: 0, sonElle: 0, sonEkran: 0 });
+  });
+
+  it('sayım sonucunun saat farkı sonuçla aynı işlemde saklanır (işlemden sonra düşse de kaybolmaz)', async () => {
+    const { Effects } = await import('../server/lib/effects');
+    const asil = Effects.prototype.flush;
+    let ilk = true;
+    // Sonuç işlemi bittikten hemen sonra süreç düşmüş gibi: işlem sonrası ilk adım hata verir
+    const spy = vi.spyOn(Effects.prototype, 'flush').mockImplementation(function (this: InstanceType<typeof Effects>) {
+      if (ilk && kutu().some((r) => r.dedupeKey === 'sonuc:1101:1')) {
+        ilk = false;
+        throw new Error('süreç düştü');
+      }
+      return asil.call(this);
+    });
+    const T = Date.now();
+    await liste({ id: 1101, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: iso(T - DK), satirlar: [[9001, BARKOD.nevresim, null, 1, T - 2 * DK, T - 2 * DK]] });
+    spy.mockRestore();
+    expect(kutu().some((r) => r.dedupeKey === 'sonuc:1101:1')).toBe(true);
+    expect((durum().farklar as Record<string, number>)['1101']).toEqual(expect.any(Number));
+    // Uygulanınca farkı da aynı işlemde silinir
+    const { trainingMode } = await import('../server/lib/settings');
+    const fark = (kutu().find((r) => r.dedupeKey === 'sonuc:1101:1')!.payload as { govde: { satirlar: number[][] } }).govde.satirlar[0]![2]!;
+    await liste({ id: 1101, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'tam', acilis: false, bitti: iso(T - DK), egitim: trainingMode(), sayilmayanlar: 'degistirme', satirlar: [[9001, BARKOD.nevresim, null, 1, T - 2 * DK, fark]] });
+    expect(uygulananlar().some((u) => u.panelDocId === 1101)).toBe(true);
+    expect((durum().farklar as Record<string, number>)['1101']).toBeUndefined();
+  });
+
   it('"Denemeyi bitir" stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
     const kasaOnce = client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value;
     panel.bildirim = () => new Response('x', { status: 500 });
@@ -693,5 +828,26 @@ describe('sözleşme uyumu: panelin liste örneği', () => {
     // Çıkışın nedeni yoksa diger
     const { neden: _n, ...nedensiz } = ornek.liste.belgeler[1]!;
     expect(belgeOku(nedensiz)).toMatchObject({ ok: true, belge: { neden: 'diger' } });
+  });
+});
+
+describe('zamanlayıcı', () => {
+  it('başlat ve durdur olay dinleyicisi bırakmaz (gün açılışının stok belgesi tetiği onJobEvent içinde)', async () => {
+    const jobs = await import('../server/jobs');
+    const { bus } = await import('../server/lib/events');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    process.env.ASILPOS_NO_JOBS = '0';
+    const once = bus.listenerCount('event');
+    try {
+      for (let i = 0; i < 2; i++) {
+        jobs.startJobs();
+        jobs.stopJobs();
+      }
+      expect(bus.listenerCount('event')).toBe(once);
+    } finally {
+      jobs.stopJobs();
+      process.env.ASILPOS_NO_JOBS = '1';
+      vi.useRealTimers();
+    }
   });
 });

@@ -9,6 +9,7 @@ import {
   islemeSirasi,
   kasaAnina,
   saatFarki,
+  sayimGrubu,
   sayimSatiri,
   sifirlamaHareketi,
 } from '../server/services/stok-belge-hesap';
@@ -96,6 +97,43 @@ describe('hareket gördü', () => {
     expect(hareketGordu(h([-1, 110]), t, t)).toBe(false);
     expect(hareketGordu(h([-1, 110]), t, 115 * DK)).toBe(true);
     expect(hareketGordu(h([0, 100]), t, t)).toBe(false);
+  });
+});
+
+describe('aynı kasa ürününe düşen sayım satırları', () => {
+  it('ürün başına tek fark: t* en erken ilk okutma, fark toplam sayılan − beklenen(t*); satır farkları toplamı ürünün farkı', () => {
+    // İnceleme senaryosu: panelde X (barkod) ve Y (stok kodu), kasada ikisi de K; K'nın bakiyesi mal kabulden 4. X×3, Y×1
+    const hs = h([4, 10]);
+    const g = sayimGrubu(hs, [
+      { perakendeId: 702, sayilan: 1, ilk: 31 * DK },
+      { perakendeId: 701, sayilan: 3, ilk: 30 * DK },
+    ]);
+    expect(g).toMatchObject({ tYildiz: 30 * DK, beklenen: 4, fark: 0 });
+    // Baş perakende kimliği en küçük satır (701): beklenen 4 − 1 = 3, fark 0; öbürü beklenen = sayılan, fark 0. Giriş sırası korunur
+    expect(g.satirlar.map((r) => [r.satir.perakendeId, r.beklenen, r.fark])).toEqual([
+      [702, 1, 0],
+      [701, 3, 0],
+    ]);
+    // Uygulama tek hareket: bakiye 4 kalır (satır başına ayrı fark yazılsaydı −1 ve −3 ile 0 olurdu)
+    expect(bakiye([...hs, { qty: g.fark, an: g.tYildiz }])).toBe(4);
+    for (const r of g.satirlar) expect(r.fark).toBe(r.satir.sayilan - r.beklenen);
+  });
+
+  it('eksik sayımda fark başta; t* sonrası satış farka girmez; tek satırlı grup sayimSatiri ile aynı', () => {
+    const hs = h([10, 10], [-2, 40]);
+    const g = sayimGrubu(hs, [
+      { perakendeId: 5, sayilan: 2, ilk: 35 * DK },
+      { perakendeId: 3, sayilan: 5, ilk: 30 * DK },
+    ]);
+    expect(g).toMatchObject({ beklenen: 10, fark: -3 });
+    expect(g.satirlar.map((r) => [r.satir.perakendeId, r.beklenen, r.fark])).toEqual([
+      [5, 2, 0],
+      [3, 8, -3],
+    ]);
+    expect(bakiye([...hs, { qty: g.fark, an: g.tYildiz }])).toBe(7 - 2);
+    const tek = sayimGrubu(hs, [{ perakendeId: 9, sayilan: 6, ilk: 30 * DK }]);
+    expect(tek.satirlar[0]).toMatchObject({ beklenen: 10, fark: -4 });
+    expect(sayimSatiri(hs, 6, 30 * DK)).toEqual({ beklenen: 10, fark: -4 });
   });
 });
 

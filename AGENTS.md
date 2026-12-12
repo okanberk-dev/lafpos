@@ -49,9 +49,10 @@ Bu repoda çalışan her ajan ve geliştirici için.
    çekimler arası en az 5 dakika (docs/03-ENTEGRASYON.md §4.5). Mağaza kasasında panelin stok belgeleri
    (`GET /api/panel/pos/stok/belgeler`) kendi zamanlayıcısıyla yoklanmaz: bağlantı sorusunun yanıtındaki `stok`
    işareti değişince, işaret başına bir kez çekilir (sayfa başına bir; başarısızlıkta 2 dk, 10 dk, sonra bağlantı sorusu
-   başına bir); ayrıca derleme ya da seviye değişince ve ürünü kasada olmayan belge beklerken menü uygulanınca ve gün
-   açılınca birer kez, Yönetim › Stok açılınca en sık 60 sn. Stok özeti gün kapanınca, belge uygulamasından sonra ve
-   deneme bitince birer kez; sonuç, durum ve uygulandı bildirimleri giden kutusundan gider.
+   başına bir; 401, gövdesiz 404, 409 ve 503'te saatte bir, 429'da `Retry-After` kadar); ayrıca derleme ya da seviye
+   değişince ve ürünü kasada olmayan belge beklerken menü uygulanınca ve gün açılınca birer kez, Yönetim › Stok açılınca
+   en sık 60 sn, "Panelden belgeleri al" ile en sık 30 sn; gün kapalıyken de (gece sayımı). Stok özeti gün kapanınca,
+   belge uygulamasından sonra ve deneme bitince birer kez; sonuç, durum ve uygulandı bildirimleri giden kutusundan gider.
    Kafe kasasında, stok kapalıyken ya da panel bağlantısı yokken hiç istek gitmez (docs/03-ENTEGRASYON.md §4l).
 7. **Online ödenmiş sipariş tahsil edilmez** ve lafmaliyet satış listesine girmez.
 8. **Arayüz metinleri Türkçe ve doğal**; İngilizcesi `shared/dil` sözlüğünden gelir (`t('ekran.ad')`), İngilizcede eksik

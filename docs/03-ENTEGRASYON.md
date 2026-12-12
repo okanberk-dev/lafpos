@@ -3712,6 +3712,15 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   yeniden çekilir (yeni ürün eşlenebilir); yoksa bu iki olay istek doğurmaz. Mal kabul ve çıkışın etkin anı panelin onay anı
   (kasa saatine çevrilmiş), sayım satırınınki ilk okutma anı, sıfırlamanınki bitiş anı. Farkı sıfır çıkan sayılan ürüne de
   0 adetlik hareket yazılır (ürün "hareketi var" olur, sayım geçmişte görünür) ve `uygulanan`'da `0` ile bildirilir.
+  Birden çok sayım satırı aynı kasa ürününe eşlenirse (ör. barkodu bir panel ürününün, stok kodu ötekinin olan tek ürün)
+  ürün başına tek fark ve tek hareket: t* satırların en erken ilk okutması, fark `Σ sayilan − beklenen(t*)`; sonuçta
+  perakende kimliği en küçük satır `beklenen(t*) − öbürlerinin sayılanı` ve ürünün farkını, öbürleri `beklenen = sayilan`,
+  `fark = 0` taşır (her satırda `fark = sayilan − beklenen`, farkların toplamı ürünün farkı). Onaylı belge aynı bölüşümle
+  yeniden hesaplanır; `uygulanan` satır başına, `bakiyeler` ürünün bakiyesiyle. Sayılan ya da önceki sıfırla satırının
+  ürününe düşen sıfırla satırı ikinci kez düşmez (`uygulanan`'da `0`). Elle çekimde "Panelden belgeleri al" saatlik
+  beklemeyi aşar (anahtar düzeltilmiş olabilir), `Retry-After`'ı aşmaz (429 `rate_limited`, kalan saniyeyle); Yönetim ›
+  Stok'un açılışı ikisini de bekler. Sayım sonucunun saat farkı `stok.belgeler`'e sonuçla, silinmesi uygulamayla aynı
+  işlemde yazılır.
   "Denemeyi bitir" stok tablolarını boşaltmadan önce `uygulandi` bildirimi panele gitmemiş belgelerin kimliğini `sync_state`
   `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
   (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
@@ -3743,7 +3752,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 | lafmaliyet gider kategorileri (§4.7) | yalnız harcama penceresi açılınca (tembel), gün açıkken, en sık 5 dakikada bir; bağlantı yoksa hiç | yok |
 | lafmaliyet personel listesi (§4.8) | yalnız Yönetim › Personel'de kişinin "lafmaliyet personeli" bölümü açılınca ve bağlarken (tembel), bellekte 5 dakika; "Listeyi yenile" en sık 30 saniyede bir; kendiliğinden hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
-| Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
+| Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |

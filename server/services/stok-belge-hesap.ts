@@ -46,6 +46,33 @@ export function sayimSatiri(hareketler: readonly BelgeHareketi[], sayilan: numbe
   return { beklenen: b, fark: sayilan - b };
 }
 
+/**
+ * Aynı kasa ürününe eşlenen sayım satırları (sözleşme §4l "Eşleme"; ör. panelde iki ürün, kasada barkodu birinin, stok kodu
+ * öbürünün olan tek ürün). Ürün başına **tek** fark ve tek hareket: t* satırların en erken ilk okutması, fark
+ * `Σ sayılan − beklenen(t*)`. Panele giden satır değerleri toplamı bozmayacak biçimde dağıtılır: perakende kimliği en küçük
+ * satır (baş) `beklenen = beklenen(t*) − öbürlerinin sayılanı` ve ürünün farkını taşır, öbürleri `beklenen = sayılan`,
+ * `fark = 0`. Her satırda `fark = sayılan − beklenen`; satırların farkı toplamı ürünün farkıdır. Sıra panelin satır
+ * sırasından bağımsızdır (sonuçta ve onaylı belgede aynı baş). Tek satırlı grupta `sayimSatiri`'nin aynısıdır.
+ * Satırlar girişteki sırayla döner
+ */
+export function sayimGrubu<T extends { perakendeId: number; sayilan: number; ilk: number }>(
+  hareketler: readonly BelgeHareketi[],
+  satirlar: readonly T[],
+): { tYildiz: number; beklenen: number; fark: number; satirlar: { satir: T; beklenen: number; fark: number }[] } {
+  if (!satirlar.length) throw new Error('boş sayım grubu');
+  const tYildiz = Math.min(...satirlar.map((s) => s.ilk));
+  const b = beklenen(hareketler, tYildiz);
+  const toplam = satirlar.reduce((n, s) => n + s.sayilan, 0);
+  const fark = toplam - b;
+  const bas = satirlar.reduce((x, s) => (s.perakendeId < x.perakendeId ? s : x));
+  return {
+    tYildiz,
+    beklenen: b,
+    fark,
+    satirlar: satirlar.map((s) => (s === bas ? { satir: s, beklenen: b - (toplam - s.sayilan), fark } : { satir: s, beklenen: s.sayilan, fark: 0 })),
+  };
+}
+
 /** Sayılmayanı sıfırlayan hareket: bitiş anındaki beklenenin tersi (beklenen eksiyse artı) */
 export function sifirlamaHareketi(hareketler: readonly BelgeHareketi[], bitti: number): number {
   return -beklenen(hareketler, bitti) || 0;

@@ -11,7 +11,7 @@ import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
 import { schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
 import { belgeHareketiYaz } from './stok';
-import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimSatiri } from './stok-belge-hesap';
+import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimGrubu } from './stok-belge-hesap';
 
 /**
  * Panelden gelen stok belgesinin kasada işlenmesi (KP-16b; sözleşme docs/03-ENTEGRASYON.md §4l "Belge listesi",
@@ -288,12 +288,19 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
   const kimlikli = aday.filter((u) => u.perakendeId !== null && !u.kesirli);
   out.disarida += aday.length - kimlikli.length;
   const hareket = hareketleriOku(t, [...eslenen.map((x) => x.u.id), ...kimlikli.map((u) => u.id)]);
-  for (const { s, u } of eslenen) {
-    const h2 = hareket.get(u.id)!;
-    const tY = kasaAnina(s.ilk, fark, simdi);
-    const r = sayimSatiri(h2, s.sayilan, tY);
-    out.satirlar.push([s.perakendeId, r.beklenen, r.fark, hareketGordu(h2, tY, kasaAnina(s.son, fark, simdi)) ? 1 : 0]);
+  // Aynı kasa ürününe düşen satırlar tek grupta: ürün başına tek fark (stok-belge-hesap.ts `sayimGrubu`)
+  const satirSonucu = new Map<SayimKasadaSatiri, [number, number, number, 0 | 1]>();
+  for (const [uid, grup] of urunGruplari(eslenen)) {
+    const h2 = hareket.get(uid)!;
+    const g = sayimGrubu(
+      h2,
+      grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: kasaAnina(s.ilk, fark, simdi), s })),
+    );
+    const son = Math.max(...grup.map((s) => kasaAnina(s.son, fark, simdi)));
+    const gordu = hareketGordu(h2, g.tYildiz, son) ? 1 : 0;
+    for (const r of g.satirlar) satirSonucu.set(r.satir.s, [r.satir.perakendeId, r.beklenen, r.fark, gordu]);
   }
+  for (const { s } of eslenen) out.satirlar.push(satirSonucu.get(s)!);
   const bitti = kasaAnina(b.bitti, fark, simdi);
   for (const u of kimlikli) {
     const n = beklenen(hareket.get(u.id)!, bitti);
@@ -302,17 +309,38 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
   return out;
 }
 
+/** Eşlenen satırlar kasa ürününe göre (ilk görünüş sırasıyla) */
+function urunGruplari<S>(eslenen: readonly { s: S; u: KasaUrunu }[]): Map<string, S[]> {
+  const m = new Map<string, S[]>();
+  for (const { s, u } of eslenen) {
+    const l = m.get(u.id);
+    if (l) l.push(s);
+    else m.set(u.id, [s]);
+  }
+  return m;
+}
+
 // ─── Onaylı belgenin uygulanması ────────────────────────────────────────────
 
 export type UygulamaKarari =
-  | { tur: 'uygula'; hareketler: { productId: string; perakendeId: number; qty: number; an: number }[]; uygulanmayan: [number, StokUygulanmamaNedeni][]; etkinAn: number }
+  | {
+      tur: 'uygula';
+      /** Deftere yazılacak hareketler (sayımda ürün başına bir) */
+      hareketler: { productId: string; qty: number; an: number }[];
+      /** Panele bildirilen satırlar (`uygulanan`): satır başına; aynı ürüne düşen sayım satırlarının toplamı o ürünün hareketidir */
+      uygulanan: { perakendeId: number; productId: string; qty: number }[];
+      uygulanmayan: [number, StokUygulanmamaNedeni][];
+      etkinAn: number;
+    }
   | { tur: 'bekle'; neden: StokBeklemeNedeni; sayi: number | null };
 
 /**
  * Onaylı belgenin yeniden hesabı (yazmaz). Mal kabul ve çıkışta kasada karşılığı olmayan satır varsa belge hiç uygulanmaz
  * (`urun_yok`); sayımda o satır "uygulanmadı" olur, kalanı uygulanır. Onaylı sayımda yeniden hesap tek satırda bile
  * onaylanan farktan ayrılırsa hiçbir satır yazılmaz (`yeniden_hesap`); kip değiştiyse `egitim_degisti`. Hizmet ürünlü satır
- * her belgede `hizmet` diye uygulanmaz. `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
+ * her belgede `hizmet` diye uygulanmaz. Aynı kasa ürününe düşen sayım satırları sonuçtaki gibi gruplanır (ürün başına tek
+ * hareket); sayılan ürüne ya da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0).
+ * `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
  */
 export function uygulamaKarari(t: Tx, b: Exclude<StokBelgesi, { durum: 'kasada' }>, o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi }): UygulamaKarari {
   const h = o.harita ?? urunHaritasi(t);
@@ -322,46 +350,74 @@ export function uygulamaKarari(t: Tx, b: Exclude<StokBelgesi, { durum: 'kasada' 
     const yok = eslenen.filter((x) => !x.u).length;
     if (yok) return { tur: 'bekle', neden: 'urun_yok', sayi: yok };
     const an = kasaAnina(b.onaylandi!, o.fark, o.simdi);
-    const hareketler: { productId: string; perakendeId: number; qty: number; an: number }[] = [];
+    const hareketler: { productId: string; qty: number; an: number }[] = [];
+    const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
     for (const { s, u } of eslenen) {
       if (u!.isService) uygulanmayan.push([s.perakendeId, 'hizmet']);
-      else hareketler.push({ productId: u!.id, perakendeId: s.perakendeId, qty: b.tur === 'cikis' ? -s.adet : s.adet, an });
+      else {
+        const qty = b.tur === 'cikis' ? -s.adet : s.adet;
+        hareketler.push({ productId: u!.id, qty, an });
+        uygulanan.push({ perakendeId: s.perakendeId, productId: u!.id, qty });
+      }
     }
-    return { tur: 'uygula', hareketler, uygulanmayan, etkinAn: an };
+    return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: an };
   }
   if (b.egitim !== o.egitim) return { tur: 'bekle', neden: 'egitim_degisti', sayi: null };
-  const satir = [...b.satirlar.map((s) => ({ s, u: esle(h, s), sifir: false })), ...b.sifirla.map((s) => ({ s, u: esle(h, s), sifir: true }))];
-  const hareket = hareketleriOku(
-    t,
-    satir.filter((x) => x.u && !x.u.isService && !x.u.kesirli).map((x) => x.u!.id),
-  );
+  const uygun = (u: KasaUrunu | null, perakendeId: number): u is KasaUrunu => {
+    if (!u || u.kesirli) uygulanmayan.push([perakendeId, 'urun_yok']);
+    else if (u.isService) uygulanmayan.push([perakendeId, 'hizmet']);
+    else return true;
+    return false;
+  };
+  const sayilan: { s: SayimOnayliSatiri; u: KasaUrunu }[] = [];
+  for (const s of b.satirlar) {
+    const u = esle(h, s);
+    if (uygun(u, s.perakendeId)) sayilan.push({ s, u });
+  }
+  const sifir: { s: SifirlaSatiri; u: KasaUrunu }[] = [];
+  for (const s of b.sifirla) {
+    const u = esle(h, s);
+    if (uygun(u, s.perakendeId)) sifir.push({ s, u });
+  }
+  const hareket = hareketleriOku(t, [...sayilan, ...sifir].map((x) => x.u.id));
   const bitti = kasaAnina(b.bitti, o.fark, o.simdi);
-  const hareketler: { productId: string; perakendeId: number; qty: number; an: number }[] = [];
+  const hareketler: { productId: string; qty: number; an: number }[] = [];
+  const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
+  const satirUygulanan = new Map<SayimOnayliSatiri, { perakendeId: number; productId: string; qty: number }>();
   let tutmayan = 0;
-  for (const { s, u, sifir } of satir) {
-    if (!u || u.kesirli) {
-      uygulanmayan.push([s.perakendeId, 'urun_yok']);
+  for (const [uid, grup] of urunGruplari(sayilan)) {
+    const g = sayimGrubu(
+      hareket.get(uid)!,
+      grup.map((s) => ({ perakendeId: s.perakendeId, sayilan: s.sayilan, ilk: kasaAnina(s.ilk, o.fark, o.simdi), s })),
+    );
+    let tutar = true;
+    for (const r of g.satirlar) {
+      if (r.fark !== r.satir.s.fark) {
+        tutmayan++;
+        tutar = false;
+      }
+      satirUygulanan.set(r.satir.s, { perakendeId: r.satir.perakendeId, productId: uid, qty: r.fark });
+    }
+    if (tutar) hareketler.push({ productId: uid, qty: g.fark, an: g.tYildiz });
+  }
+  for (const { s } of sayilan) uygulanan.push(satirUygulanan.get(s)!);
+  const islenen = new Set(sayilan.map((x) => x.u.id));
+  for (const { s, u } of sifir) {
+    if (islenen.has(u.id)) {
+      // Aynı ürün sayıldı ya da önceki sıfırla satırı sıfırladı: ikinci kez düşülmez
+      uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: 0 });
       continue;
     }
-    if (u.isService) {
-      uygulanmayan.push([s.perakendeId, 'hizmet']);
-      continue;
+    islenen.add(u.id);
+    const n = beklenen(hareket.get(u.id)!, bitti);
+    if (n !== s.beklenen) tutmayan++;
+    else if (n !== 0) {
+      hareketler.push({ productId: u.id, qty: -n, an: bitti });
+      uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: -n });
     }
-    const h2 = hareket.get(u.id)!;
-    if (sifir) {
-      const n = beklenen(h2, bitti);
-      if (n !== (s as SifirlaSatiri).beklenen) tutmayan++;
-      else if (n !== 0) hareketler.push({ productId: u.id, perakendeId: s.perakendeId, qty: -n, an: bitti });
-      continue;
-    }
-    const r = s as SayimOnayliSatiri;
-    const tY = kasaAnina(r.ilk, o.fark, o.simdi);
-    const yeni = sayimSatiri(h2, r.sayilan, tY);
-    if (yeni.fark !== r.fark) tutmayan++;
-    else hareketler.push({ productId: u.id, perakendeId: r.perakendeId, qty: yeni.fark, an: tY });
   }
   if (tutmayan) return { tur: 'bekle', neden: 'yeniden_hesap', sayi: tutmayan };
-  return { tur: 'uygula', hareketler, uygulanmayan, etkinAn: bitti };
+  return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: bitti };
 }
 
 // ─── Giden kutusu ───────────────────────────────────────────────────────────
@@ -477,7 +533,7 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
   for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an }, now);
   const egitim = g.egitim;
   t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: now, egitim }).run();
-  const urunler = [...new Set(k.hareketler.map((m) => m.productId))];
+  const urunler = [...new Set(k.uygulanan.map((m) => m.productId))];
   const bakiye = new Map(
     urunler.length
       ? t
@@ -489,15 +545,15 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
       : [],
   );
   const bakiyeler = new Map<number, number>();
-  for (const m of k.hareketler) bakiyeler.set(m.perakendeId, bakiye.get(m.productId) ?? 0);
+  for (const m of k.uygulanan) bakiyeler.set(m.perakendeId, bakiye.get(m.productId) ?? 0);
   const net = k.hareketler.reduce((n, m) => n + m.qty, 0);
   fx.audit(t, {
     action: DENETIM_EYLEMI[b.tur],
     severity: 'uyari',
     entity: 'stok_belge',
     entityId: ref,
-    message: `${b.onaylayan ?? PANEL_ADI} onayladı, ${TUR_ADI[b.tur]} #${b.id} (sürüm ${b.surum}) stoğa işlendi${egitim ? ' (deneme kipi)' : ''}: ${k.hareketler.length} satır, net ${net > 0 ? `+${net}` : net}${k.uygulanmayan.length ? `, ${k.uygulanmayan.length} satır uygulanmadı` : ''}`,
-    data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, satir: k.hareketler.length, net, uygulanmayan: k.uygulanmayan.length, egitim },
+    message: `${b.onaylayan ?? PANEL_ADI} onayladı, ${TUR_ADI[b.tur]} #${b.id} (sürüm ${b.surum}) stoğa işlendi${egitim ? ' (deneme kipi)' : ''}: ${k.uygulanan.length} satır, net ${net > 0 ? `+${net}` : net}${k.uygulanmayan.length ? `, ${k.uygulanmayan.length} satır uygulanmadı` : ''}`,
+    data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, satir: k.uygulanan.length, net, uygulanmayan: k.uygulanmayan.length, egitim },
   });
   kayitYaz(
     t,
@@ -507,7 +563,7 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
       govde: {
         ...govdeOf(g, b),
         an: new Date(now + g.fark).toISOString(),
-        uygulanan: k.hareketler.map((m) => [m.perakendeId, m.qty]),
+        uygulanan: k.uygulanan.map((m) => [m.perakendeId, m.qty]),
         uygulanmayan: k.uygulanmayan,
         bakiyeler: [...bakiyeler],
       },
