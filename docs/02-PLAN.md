@@ -386,7 +386,12 @@ dokunuşla eklenir (sunucu boş isteğe bağlı gruba varsayılanı yazar; varsa
 
 Sonra (araştırmanın önerileri, karar gerekirse): tek zorunlu tek seçimlik grupta (Türk kahvesi şekeri) seçime dokunmak
 ürünü eklesin (ikinci "Ekle" kalksın); grup başına "her seferinde göster" işareti (genel "hep" ayarının yerine); karta
-uzun basınca Tükendi; gönderilmiş kalemde "Bir daha".
+uzun basınca Tükendi.
+
+Gönderilmiş kalemde "Bir daha" (0.49.0): kalem penceresinin en üstündeki düğme aynı ürün, boy, seçenek ve notla bir adedi
+gönderilmemişlere ekler; fiyatı sunucu bugünkü menüden yeniden hesaplar. Kural `src/lib/bir-daha.ts`'te: ürünsüz satır,
+servis kalemi, gizli ya da menüden kalkmış ürün, açık fiyatlı ürün, fiyatı elle girilmiş kalem ve boyu değişen üründe
+düğme yok; tükenen üründe kapalı. İkram ve indirim yinelenmez. Testler `tests/bir-daha.test.ts`, e2e'de telefonda garson.
 
 **Masa adisyon ekranı yeniden** (4 Kasım 2026; araştırma `docs/08-POS-ARASTIRMA.md` §1): sepet bir bakışta okunur
 (Gabarito başlık, künye ve durum çipleri; kalemler Gönderilmedi, Barda, Hazır, Teslim ve İptal gruplarında, seçenek

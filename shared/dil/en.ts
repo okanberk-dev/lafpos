@@ -28,6 +28,11 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'numpad.temizle': 'Clear',
   'numpad.hane': '{sayi} digits entered',
 
+  // Adisyon: gönderilmiş kalemin penceresi
+  'adisyon.birDaha': 'One more',
+  'adisyon.birDaha.ipucu': 'Adds one more with the same options',
+  'adisyon.birDaha.tukendi': 'Sold out',
+
   'nav.masalar.ad': 'Tables',
   'nav.masalar.baslik': 'Tables',
   'nav.siparisler.ad': 'Orders',

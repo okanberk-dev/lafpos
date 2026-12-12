@@ -31,6 +31,11 @@ export const tr = {
   'numpad.temizle': 'Temizle',
   'numpad.hane': '{sayi} hane girildi',
 
+  // Adisyon: gönderilmiş kalemin penceresi
+  'adisyon.birDaha': 'Bir daha',
+  'adisyon.birDaha.ipucu': 'Aynı seçeneklerle bir adet daha eklenir',
+  'adisyon.birDaha.tukendi': 'Ürün tükendi',
+
   // Ana menü (src/lib/nav.ts'teki adlarla aynı; tests/dil.test.ts denetler)
   'nav.masalar.ad': 'Masalar',
   'nav.masalar.baslik': 'Masalar',

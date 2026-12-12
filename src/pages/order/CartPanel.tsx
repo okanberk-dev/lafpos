@@ -1,5 +1,5 @@
 import { SwipeRow } from '@/components/ui/SwipeRow';
-import { ArrowRightLeft, Check, ChefHat, CircleDot, Droplets, Gift, HandCoins, Percent, StickyNote, Undo2, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Check, ChefHat, CircleDot, CopyPlus, Droplets, Gift, HandCoins, Percent, StickyNote, Undo2, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { COMP_LABEL, compReasonsOf } from '@shared/comp';
 import { paraSimgesi, tl } from '@shared/money';
@@ -13,9 +13,11 @@ import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { post, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
+import { birDahaSatiri } from '@/lib/bir-daha';
 import { estimateUnit, pendingOptionsText, pendingProblem, useBoot } from '@/lib/boot';
 import { type PendingLine, useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { useMediaQuery } from '@/lib/hooks';
 import { previewTotals } from '@/lib/estimate';
 import { REMOTE } from '@/lib/remote';
@@ -76,7 +78,10 @@ export function CartPanel({
   onEditPending: (line: PendingLine) => void;
   /** Kalem işlemlerinden "Taşı": kalemi başka hesaba ya da masaya taşıma penceresi bu kalem seçili açılır */
   onMoveItem?: (item: OrderItemDTO) => void;
-  /** Gönderilmiş kaleme not: sipariş işi (sunucu `siparis.al` ister); yalnız ödeme alan rolde kalem penceresinde yok */
+  /**
+   * Gönderilmiş kaleme not ve "Bir daha": sipariş işi (sunucu `siparis.al` ister); yalnız ödeme alan rolde, online
+   * siparişte ve AsilPOS Uzaktan'da kalem penceresinde yok
+   */
   canNote?: boolean;
   act: <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
 }) {
@@ -324,7 +329,7 @@ const Row = ({ l, r }: { l: React.ReactNode; r: React.ReactNode }) => (
   </div>
 );
 
-/** Gönderilmiş kaleme dokununca: iptal, ikram, zayi, indirim. */
+/** Gönderilmiş kaleme dokununca: bir daha, ikram, ödenmez, zayi, indirim, taşı, not, iptal. */
 function ItemSheet({
   item,
   order,
@@ -342,6 +347,8 @@ function ItemSheet({
 }) {
   const boot = useBoot();
   const can = useCan();
+  const cart = useCart();
+  const t = useT();
   const [mode, setMode] = useState<null | 'iptal' | 'ikram' | 'zayi' | 'indirim' | 'not'>(null);
   /** Not kipinde yazılan not (kalemin notuyla başlar) */
   const [noteText, setNoteText] = useState('');
@@ -402,6 +409,10 @@ function ItemSheet({
     if (res) close();
   };
 
+  // "Bir daha": aynı ürün, boy, seçenek ve notla bir adet gönderilmemişlere eklenir (kural src/lib/bir-daha.ts). Paket
+  // platformunun siparişinde yok: içeriği platform belirler, sunucu eklenen kalemi reddeder (`platform_order`)
+  const again = canNote && !order.platform ? birDahaSatiri(boot, item) : null;
+
   const itemTitle = `${item.qty}× ${item.name}${item.size !== 'TEK' ? ` ${boot.settings.sizeLabels[item.size]}` : ''}`;
   if (odenmez) {
     // Ödenmez kayıtlı bir kişiye yazılır: kişi, neden ve adet tek pencerede
@@ -443,9 +454,22 @@ function ItemSheet({
       }
     >
       {!mode ? (
-        // İşlemler menüsüyle aynı dil: ikonlar nötr karoda, yalnız iptal kırmızı ve en altta. Sıra: ciro dışı (ikram,
-        // ödenmez, zayi), indirim, taşı, not, iptal
+        // İşlemler menüsüyle aynı dil: ikonlar nötr karoda, yalnız iptal kırmızı ve en altta. Sıra: bir daha (en sık ve
+        // zararsız olan en üstte), ciro dışı (ikram, ödenmez, zayi), indirim, taşı, not, iptal
         <div className="grid gap-2 p-4">
+          {again && (
+            <SheetButton
+              icon={<CopyPlus />}
+              title={t('adisyon.birDaha')}
+              hint={again.tukendi ? t('adisyon.birDaha.tukendi') : t('adisyon.birDaha.ipucu')}
+              disabled={again.tukendi}
+              onClick={() => {
+                cart.add(order.id, again.line);
+                if (navigator.vibrate) navigator.vibrate(8);
+                close();
+              }}
+            />
+          )}
           {item.complimentary ? (
             <SheetButton
               icon={<Undo2 />}
