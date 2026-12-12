@@ -21,7 +21,7 @@ import { islemKoduAyari, type IslemKoduAyari, islemKoduSorulur } from '@shared/i
 
 /** Denetim kaydının ayar adları (KP-18) */
 const KOD_AYARI_ADI: Record<IslemKoduAyari | 'yok', string> = { yok: 'Sorulmaz', istege: 'İsteğe bağlı', zorunlu: 'Zorunlu' };
-import { ayarKapisi, baglantiAcik, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
+import { ayarKapisi, baglantiAcik, ekYetkileriniSuz, PROFIL_BAGLANTILARI, type ProfilKapiAnahtari, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
 import { etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { kasaProfili } from '../lib/profil';
 import { gizliYetkileriKoru, kasadaAcik, kasadaEkAcik, odemeCinsiKapisi, profilEkKapaliHatasi, profilKapaliHatasi, profilKapisi, rolKapisi } from '../lib/profil-kapisi';
@@ -1150,8 +1150,9 @@ adminRoutes.get('/roles', (c) => {
       role,
       label: ROLE_LABELS[role],
       locked: LOCKED_ROLES.includes(role),
-      permissions: rolePermissions(role, matrix),
-      defaults: ROLE_DEFAULTS[role],
+      // Mağazaya özel ekin yetkileri (iade) ek kapalıyken setlerde yok: kafede yanıt bugünkü gibi
+      permissions: ekYetkileriniSuz(rolePermissions(role, matrix), profil),
+      defaults: ekYetkileriniSuz(ROLE_DEFAULTS[role], profil),
       custom: !!matrix[role],
       users: counts.find((x) => x.role === role)?.n ?? 0,
     })),
@@ -1167,12 +1168,16 @@ adminRoutes.put('/roles/:role', async (c) => {
   if (LOCKED_ROLES.includes(role)) throw bad('Patron rolü her yetkiye sahiptir, değiştirilemez', 'role_locked');
   const input = await body(c, z.object({ permissions: permList }));
   const matrix = { ...getSettings().rolePermissions };
-  const before = rolePermissions(role, matrix);
+  const profil = kasaProfili();
+  // Mağazaya özel ekin yetkileri (iade, KP-17a) ek kapalıyken varsayılan sette yok sayılır; kayıtlı (özel) setteki hâlleri
+  // korunur. Kafede rolün kaydı bugünkü gibi
+  const kayitli = rolePermissions(role, matrix);
+  const before = matrix[role] ? kayitli : ekYetkileriniSuz(kayitli, profil);
   // Kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) rol ekranında görünmez: kayıtlı setteki hâlleri korunur
   const kept = gizliYetkileriKoru(ALL_PERMISSIONS.filter((p) => (input.permissions as string[]).includes(p)), before);
   const next = ALL_PERMISSIONS.filter((p) => kept.includes(p));
-  const defaults = ROLE_DEFAULTS[role];
-  assertCanManage(user, before, undefined, 'rolü');
+  const defaults = ekYetkileriniSuz(ROLE_DEFAULTS[role], profil);
+  assertCanManage(user, ekYetkileriniSuz(before, profil), undefined, 'rolü');
   assertCanGrant(user, next.filter((p) => !before.includes(p)));
   if (next.length === defaults.length && next.every((p) => defaults.includes(p))) delete matrix[role];
   else matrix[role] = next;
@@ -1188,7 +1193,7 @@ adminRoutes.put('/roles/:role', async (c) => {
     fx.emit({ topic: 'users', kind: 'roles', byUserId: user.id });
     fx.flush();
   }
-  return c.json({ role, permissions: rolePermissions(role, matrix), custom: !!matrix[role] });
+  return c.json({ role, permissions: ekYetkileriniSuz(rolePermissions(role, matrix), profil), custom: !!matrix[role] });
 });
 
 /**
@@ -1220,7 +1225,7 @@ function assertDiscountCap(actor: AuthUser, pct: number | undefined) {
 
 /** Kişinin kayıt sonrası etkin yetkileri (rol seti + kişiye özel) */
 function userPermissions(u: { role: Role; permGrant: Permission[]; permRevoke: Permission[] }): Set<Permission> {
-  return effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions);
+  return new Set(ekYetkileriniSuz(effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions), kasaProfili()));
 }
 
 /** En az bir etkin patron, personel yönetimiyle kalmalı: panel kimseye kilitlenmesin */

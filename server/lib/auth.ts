@@ -7,6 +7,8 @@ import type { CompPersonDTO, OrderDTO } from '@shared/types';
 import type { DilAnahtari } from '@shared/dil';
 import { type AuditEntry, Effects } from './effects';
 import { getSettings } from './settings';
+import { kasaProfili } from './profil';
+import { ekYetkileriniSuz } from '@shared/profil-ekranlari';
 import { db, schema, sqlite } from '../db/client';
 import { env } from '../env';
 import { HttpError } from './http';
@@ -295,7 +297,8 @@ export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
     name: u.name,
     role: u.role,
     color: u.color,
-    permissions: effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions),
+    // Mağazaya özel ekin yetkileri (iade, KP-17a) ek kapalıyken yok: kafede kişinin yetkileri bugünkü gibi
+    permissions: new Set(ekYetkileriniSuz(effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions), kasaProfili())),
     maxDiscountPct: u.maxDiscountPct,
     sessionId,
   };

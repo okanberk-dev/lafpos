@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hijyenUygun, iadeNo, iadeSuresi, sureDisiMi, varsayilanStokaDoner } from '@shared/iade';
 import { iadeKdvDokumu, iadeSatirTutari, iadeYoluSiniri } from '@shared/order-calc';
 import { ROLE_DEFAULTS } from '@shared/permissions';
-import { ekAcik, ekranAcik, PROFIL_EKRANLARI, yetkiAcik } from '@shared/profil-ekranlari';
+import { ekAcik, ekranAcik, ekYetkileriniSuz, PROFIL_EKRANLARI, yetkiAcik } from '@shared/profil-ekranlari';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { addDays, businessDate } from '@shared/time';
 import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
@@ -118,6 +118,11 @@ describe('kapı', () => {
     expect(ROLE_DEFAULTS.kasiyer).not.toContain('iade.onay');
     expect(ROLE_DEFAULTS.mudur).toEqual(expect.arrayContaining(['iade.yap', 'iade.onay']));
     expect(ROLE_DEFAULTS.garson).not.toContain('iade.yap');
+    // Kafede kişinin etkin yetkilerinden ve rol setlerinden süzülür: yanıtlar ve Uzaktan'a giden setler değişmez
+    for (const p of [null, VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
+      expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, p)).toEqual(ROLE_DEFAULTS.mudur.filter((x) => !x.startsWith('iade.')));
+    }
+    expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(MAGAZA))).toEqual([...ROLE_DEFAULTS.mudur]);
   });
 
   it('İade ekranı kasada "adisyon" ve "masa" demez; metinler sözlükten', () => {

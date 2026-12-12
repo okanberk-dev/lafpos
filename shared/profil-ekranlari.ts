@@ -400,10 +400,20 @@ export const PROFIL_EK_YETKILERI: Readonly<Partial<Record<Permission, ProfilEkAn
   'iade.onay': 'magazaIade',
 };
 
+/**
+ * Mağazaya özel ekin yetkisi bu profilde var mı (ek kapalıyken yok sayılır). Kişinin etkin yetkilerinden, rol ekranının ve
+ * AsilPOS Uzaktan'ın rol setlerinden süzülür: kafe kasasının yanıtları ve kayıtları yeni yetkiyle değişmez
+ * (tests/iade-kafe-sabit.test.ts, tests/vergi-kodu-tr-sabit.test.ts)
+ */
+export const ekYetkisiVar = (perm: Permission, p: SubeProfili | null | undefined): boolean => {
+  const ek = PROFIL_EK_YETKILERI[perm];
+  return !ek || ekAcik(ek, p);
+};
+export const ekYetkileriniSuz = <T extends Permission>(perms: Iterable<T>, p: SubeProfili | null | undefined): T[] => [...perms].filter((x) => ekYetkisiVar(x, p));
+
 /** Yetki bu profilde görünür mü */
 export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => {
-  const ek = PROFIL_EK_YETKILERI[perm];
-  return kapiAcik(PROFIL_YETKILERI[perm], p) && (!ek || ekAcik(ek, p));
+  return kapiAcik(PROFIL_YETKILERI[perm], p) && ekYetkisiVar(perm, p);
 };
 
 /**
