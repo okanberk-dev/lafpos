@@ -244,6 +244,35 @@ function fakePanel(port) {
   return { seen, listeAnlari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
+/**
+ * İade dökümünün satır düzeni (KP-17a): ad sütunu en az 150 px (dar telefonda adet grubu alt satıra iner) ve adet grubu
+ * sütundaki hiçbir öğenin (ad, rozet) üstüne binmez. Sorunlar metin olarak
+ */
+async function dokumDuzeni(page) {
+  return page.locator('[data-iade-adet]').evaluateAll((els) => {
+    const out = [];
+    for (const g of els) {
+      const satir = g.parentElement;
+      const sutun = satir?.firstElementChild;
+      if (!sutun || sutun === g) continue;
+      const ad = sutun.querySelector('p')?.textContent ?? '';
+      const s = sutun.getBoundingClientRect();
+      if (s.width < 150) out.push(`döküm: "${ad}" sütunu ${Math.round(s.width)} px`);
+      const a = g.getBoundingClientRect();
+      for (const el of sutun.querySelectorAll('p, span')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const ust = a.left < r.right - 1 && r.left < a.right - 1 && a.top < r.bottom - 1 && r.top < a.bottom - 1;
+        if (ust) {
+          out.push(`döküm: "${ad}" adet grubu "${el.textContent}" üstüne biniyor`);
+          break;
+        }
+      }
+    }
+    return out;
+  });
+}
+
 async function until(fn, timeoutMs, label) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -598,8 +627,10 @@ export async function runPerakende(browser) {
     // bulur (tek sonuç: döküm açılır), bir adet ve nedeni seçer, iadeyi müdürün PIN'iyle onaylatır; arama, döküm ve sonuç
     // ekranları denetlenir. Sonunda dört iade belgesi ve Z'nin "Önceki gün iadeleri" bloğu
     try {
+      // Nevresim "iade edilmez (hijyen)": dökümde rozetiyle görünür (dar telefonda adet grubu rozetin üstüne binmesin)
+      await a.call('patron', 'PUT', `/iade/hijyen/${nevresim.id}`, { noReturn: true });
       const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
-      const dolu = await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: paket.id, qty: 10 }] });
+      const dolu = await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: paket.id, qty: 10 }, { productId: nevresim.id, qty: 1 }] });
       await a.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: cash.id, amount: dolu.total });
       for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
       const x = await a.call('mudur', 'GET', '/cash/day');
@@ -614,7 +645,8 @@ export async function runPerakende(browser) {
       }
       await a.call('kasa', 'POST', '/cash/day/open', { openingCash: x.summary.expectedCash });
       const IADE_403 = [/^istek 403: POST \/api\/iade$/, /^konsol: Failed to load resource.*403/];
-      for (const viewport of ['telefon', 'tablet', 'bilgisayar', 'koyu']) {
+      const IADE_GORUNUMLERI = ['kucuk-telefon', 'telefon', 'tablet', 'bilgisayar', 'koyu'];
+      for (const viewport of IADE_GORUNUMLERI) {
         const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa);
         let adim = 'Kasa › İade';
         try {
@@ -626,15 +658,30 @@ export async function runPerakende(browser) {
           await page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' }).waitFor({ timeout: 8000 });
           await settle(page);
           await denetle(page, [...problems], { viewport, role: 'kasa', ad: '/iade › arama', sinif: 'temiz', slug: 'iade-arama' });
+          // Boş arama: süredeki bütün fişler (birden çok sonuç, ödemeleri ve işlem kodlarıyla); ödeme satırı kırpılmaz, sarar
+          adim = 'sonuç listesi';
+          problems.length = 0;
+          await page.getByRole('button', { name: 'Ara', exact: true }).click();
+          await page.getByText(/^\d+ fiş$/).waitFor({ timeout: 8000 });
+          await settle(page);
+          const kirpik = await page.locator('[data-iade-odemeler]').evaluateAll((els) =>
+            els.filter((el) => el.scrollWidth > el.clientWidth + 1 || [...el.children].some((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1)).map((el) => el.textContent),
+          );
+          if (!(await page.locator('[data-iade-odemeler]').count())) problems.push('sonuç listesinde ödeme satırı yok');
+          for (const k of kirpik) problems.push(`ödeme satırı kırpılıyor: ${k}`);
+          await denetle(page, [...problems], { viewport, role: 'kasa', ad: '/iade › sonuçlar', sinif: 'temiz', slug: 'iade-sonuclar' });
           adim = 'fişi bul';
           problems.length = 0;
           await page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' }).fill(String(satis.no));
           await page.getByRole('button', { name: 'Ara', exact: true }).click();
-          const adet = page.getByRole('group', { name: 'İade adedi' }).first();
+          const adet = page.locator('li', { hasText: 'Gift Wrap' }).getByRole('group', { name: 'İade adedi' });
           await adet.waitFor({ timeout: 8000 });
           await adet.getByRole('button', { name: 'Artır' }).click();
           await page.getByRole('button', { name: 'Müşteri vazgeçti', exact: true }).click();
           await settle(page);
+          // Döküm satırı: ad sütunu dar telefonda da okunur genişlikte, adet grubu ve tutar hijyen rozetinin ya da adın
+          // üstüne binmez (yatay taşma olmadığı için genel tarama bunu görmez)
+          for (const d of await dokumDuzeni(page)) problems.push(d);
           await denetle(page, [...problems], { viewport, role: 'kasa', ad: '/iade › döküm', sinif: 'temiz', slug: 'iade-dokum' });
           adim = 'iadeyi yap';
           problems.length = 0;
@@ -654,9 +701,10 @@ export async function runPerakende(browser) {
         }
       }
       const iadeler = (await a.call('kasa', 'GET', '/iade/bugun')).rows;
-      if (iadeler.length !== 4 || iadeler.some((r) => r.total !== 10_000 || r.approverName == null)) failures.push(`iade: bugünün iadeleri ${JSON.stringify(iadeler.map((r) => [r.no, r.total, r.approverName]))}`);
+      const n = IADE_GORUNUMLERI.length;
+      if (iadeler.length !== n || iadeler.some((r) => r.total !== 10_000 || r.approverName == null)) failures.push(`iade: bugünün iadeleri ${JSON.stringify(iadeler.map((r) => [r.no, r.total, r.approverName]))}`);
       const z = (await a.call('mudur', 'GET', '/cash/day')).summary;
-      if (z.oncekiGunIadeleri?.count !== 4 || z.oncekiGunIadeleri?.cash !== 40_000) failures.push(`iade: Z'nin önceki gün iadeleri ${JSON.stringify(z.oncekiGunIadeleri ?? null)}`);
+      if (z.oncekiGunIadeleri?.count !== n || z.oncekiGunIadeleri?.cash !== n * 10_000) failures.push(`iade: Z'nin önceki gün iadeleri ${JSON.stringify(z.oncekiGunIadeleri ?? null)}`);
     } catch (e) {
       failures.push(`iade: ${String(e?.message ?? e).split('\n')[0]}`);
     }

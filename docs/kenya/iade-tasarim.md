@@ -93,8 +93,12 @@ alır). İşlemden sonra `bus.publish` (`cash`, `orders`; stok hareketi yazıld�
   iadeden etkilenmez. Z'de (ve Kasa ekranının X'inde, fişte) ayrı **"Önceki gün iadeleri"** bloğu: belge sayısı, toplam,
   ödeme türüne göre, KDV oran/kod dökümü (`ZSummary.oncekiGunIadeleri`, yalnız iadesi olan günde; eski Z'lerde ve kafede yok).
 - **Beklenen nakit** nakit iade kadar düşer (kasa sayımı tutar). `lafmaliyetZ`'nin `cash_in`'i nakit iadeyi geri ekleyerek
-  hesaplanır: "satış dışında giren nakit" anlamı korunur. Bloğu bilen panel kendi beklenen nakdinden `iadeler.cash`'i düşer;
-  bilmeyen panel kasanın `expectedCash`'ini zaten okur.
+  hesaplanır: "satış dışında giren nakit" anlamı korunur. Bloğu bilen panel kendi beklenen nakdinden `iadeler.cash`'i düşer.
+  Panel beklenen nakdi kasanın `expectedCash`'inden okumaz, gövdenin alanlarından kendisi kurar (açılış + nakit + giren −
+  çıkan); kasanın rakamı yalnız bir bilgi satırında görünür. Nakit iade bu alanların hiçbirinde değildir (aşağıda "Yokken").
+- **Kasa raporu metni** (kasadaki "WhatsApp için kopyala"): Z bloğundan sonra ayrı "Önceki gün iadeleri" bloğu (belge
+  sayısı ve toplam, yol başına tutar, KDV oran ve kodu başına matrah ve KDV, net ciro = Z toplamı − iade); nakit iade
+  Kasa bloğunda "Gün içinde çıkan"ın "Önceki gün nakit iadesi" satırıdır. İadesiz günde ikisi de yok: Türkiye'nin metni aynı.
 - **Gün yükü** (`buildDayPayload`): yalnız iadesi olan mağaza gününde, yalnız ekleme blok:
 
   ```json
@@ -109,8 +113,15 @@ alır). İşlemden sonra `bus.publish` (`cash`, `orders`; stok hareketi yazıld�
 
   Tutarlar öteki alanlar gibi şubenin para biriminin ana biriminde ve **pozitiftir** (gövdede eksi tutar yok): blok
   "düşülecek"tir. Kişi ve alıcı gitmez. **Yokken:** panel bloğu tanımıyorsa (bugün `z.object`, bilinmeyen alan atılır)
-  gün reddedilmez; panelin Kasa raporunda ve Satışlar'da iade görünmez, beklenen nakdi kasanın `expectedCash`'idir. Kenya
-  günü bugün panelde zaten `currency_not_ready` ile bekler.
+  gün reddedilmez, ama panelin hesabı nakit iade kadar YANLIŞ olur: Kasa raporu formu beklenen nakdi gövdeden kurar
+  (`asilposPrefill`: açılış + `z.cash` + `z.cashIn` − (`z.cashOut` + `z.handedOver`)), nakit iade bunlardan hiçbirinde
+  olmadığı için olması gereken nakit iade kadar yüksek çıkar ve sayılan nakit o kadar **eksik** (kasa açığı) görünür;
+  kayıtlı raporlu günün gün sonu e-postası farkı rapordan alır, Z dosyası (`lafmaliyet.json`) yolu da aynı. İade Satışlar'da
+  da görünmez. Bu yüzden **panelin `iadeler` PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz** (özellik panelin
+  şube profilinden gelir; panelde `durum: "sirada"`). Kenya günü bugün panelde zaten `currency_not_ready` ile bekler:
+  panelin `iadeler` PR'ı KES gününün panelde açılmasının (P9) da ön koşuludur. Gövdeyle düzeltme denendi ve bırakıldı:
+  nakit iadeyi `z.cashOut`'a katmak panelde "fişsiz çıkış" uyarısı doğurur (kasadan çıkanlar satırlarında yok), harcama
+  satırı olarak göndermek iadeyi Aylık harcamalar'a yazar; `z.cashIn`'den düşmek giren alanını eksiye indirir.
 - **Hesap sözleşmesi** §5'e "Önceki gün iadesi" maddeleri (belge iki depoda SHA ile kilitli: kasadaki sabit güncellenir,
   panelin kopyası ve testi aynı PR serisinde).
 
@@ -126,7 +137,10 @@ geçmişinde ref "R-000001" görünür.
 
 Yeni yetkiler `iade.yap` (iadeyi başlatır) ve `iade.onay` (onaylar; süre dışı istisna), "Ödeme ve kasa" grubunda;
 varsayılanlar: patron (kilitli, hepsi) ve müdür ikisi, kasiyer `iade.yap`. Rol ekranında yalnız `iade` eki açıkken görünür
-(`PROFIL_EK_YETKILERI`); kafede kayıtlı rol setleri düzenlemede korunur. Ayar ucu `ayar.yonet`, hijyen işareti `menu.yonet`.
+(`PROFIL_EK_YETKILERI`); kafede kayıtlı rol setleri düzenlemede korunur. Önceden özelleştirilmiş (kayıtlı) rol setlerine iki
+yetki `ADDED_PERMISSIONS` kalıbıyla bir kez eklenir (`iade.yap` ödeme alan ve gün açan role, `iade.onay` ödeme iptal eden ve
+kasa rakamını gören role); yalnız `iade` eki açıkken ve ancak o zaman "yapıldı" sayılır (profil uygulanınca yeniden
+denenir): kafenin kayıtlı ayarı değişmez, patron sonra kaldırırsa geri gelmez. Ayar ucu `ayar.yonet`, hijyen işareti `menu.yonet`.
 Kör kasa: Z ve rapor uçları bloğu kasa rakamlarıyla birlikte gizler (`kasa.rakam` yoksa X ve beklenen nakit gitmez).
 
 ## 7. Eğitim
@@ -134,7 +148,11 @@ Kör kasa: Z ve rapor uçları bloğu kasa rakamlarıyla birlikte gizler (`kasa.
 Deneme kipinde iade eğitim kaydıdır (`training`); eğitim günlerinin fişleri yalnız deneme kipinde, gerçek günlerinki yalnız
 gerçek kipte bulunur. "Denemeyi bitir" iade tablolarını, hijyen işaretlerini değil, iade sayacını ve iadelerin stok
 hareketlerini (stok tablolarıyla birlikte) temizler; deneme günü silinince o günün iadeleri ve o günün siparişlerinin
-iadeleri (stok hareketleriyle, bakiye yeniden) silinir.
+iadeleri (stok hareketleriyle, bakiye yeniden) silinir. Bir günün fişinden **başka bir günde** iade yazılmışsa o gün
+silinmez (GS1 "gün silinmez" nedeniyle; başka günde ödenmiş adisyon kuralının eşi): belge numaralıdır ve nakdi kalan günün
+kasasından çıkmıştır, silinseydi o günün beklenen nakdi geri ödenen kadar artardı. "Geçişi tamamla"nın gerçek görünen gün
+silmesi de böyle günü ve sonrasını önermez. Silinen iade belgeleri silme sayılarında ve denetim iletisinde yazar (yalnız
+varken).
 
 ## 8. Kancalar (kapsam dışı, sonraki işler)
 
@@ -145,5 +163,7 @@ iadeleri (stok hareketleriyle, bakiye yeniden) silinir.
   neden kodu ve alıcı adıyla gider. Belgenin satırları oran ve vergi kodunu donmuş taşır.
 - **KP-15a satış ekranı:** birleşince satış ekranının İşlemler menüsüne "İade" girişi eklenir; bugün giriş Kasa ekranında.
 - **Panel (ayrı PR, Asil yönetim paneli deposu):** `posDaySchema`'ya `iadeler` (soft), Kasa raporunda ve Satışlar'da ayrı
-  satır, beklenen nakitten `iadeler.cash`, hesap sözleşmesinin kopyası ve SHA testi.
+  satır, beklenen nakitten `iadeler.cash` (Kasa raporu formu, gün sonu e-postası ve Z dosyası yolunun üçünde), Kasa raporu
+  metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu PR birleşmeden `iade`
+  özelliği hiçbir şubede açılmaz (§4 "Yokken").
 - **AsilPOS Uzaktan:** canlı özette iade toplamı bu işte yok (Türkiye özeti aynı); gerekirse yalnız ekleme alan.

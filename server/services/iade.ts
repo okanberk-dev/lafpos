@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { ulid } from '../lib/ids';
 import {
   gunFarki,
@@ -357,13 +357,17 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
   const not = input.note?.trim().slice(0, 200) || null;
   if (neden === 'diger' && !not) throw bad('"Diğer" nedeninde açıklama yazılmalı', 'note_required');
 
-  // Satırlar: kalem başına toplanır; adet tam sayı, satılan eksi önceki iadeler kadar
+  // Satırlar: kalem başına toplanır; adet tam sayı, satılan eksi önceki iadeler kadar. Belgede kalem başına tek stok durumu
+  // vardır: aynı kalem iki satırda farklı durumla gelirse (biri satılabilir, biri hasarlı) toplanmaz, 400 (sonuncusu ötekini
+  // ezerdi: satılabilir adet stoğa dönmez ya da hasarlı adet döner)
   const secim = new Map<string, { qty: number; restock: boolean }>();
   for (const l of input.lines) {
     const q = Math.trunc(l.qty);
     if (!(q >= 1)) continue;
     const s = secim.get(l.itemId);
-    secim.set(l.itemId, { qty: (s?.qty ?? 0) + q, restock: l.restock ?? s?.restock ?? neden !== 'kusurlu' });
+    const restock = l.restock ?? s?.restock ?? neden !== 'kusurlu';
+    if (s && s.restock !== restock) throw bad('Aynı kalemin adetleri tek stok durumuyla iade edilir (satılabilir ya da hasarlı): ikisi için ayrı iade yapın', 'iade_stok_durumu');
+    secim.set(l.itemId, { qty: (s?.qty ?? 0) + q, restock });
   }
   if (!secim.size) throw bad('İade edilecek kalemi seçin', 'items_required');
   const kesir = paraKesri();
@@ -602,6 +606,21 @@ export function gunlerinIadeleri(t: Tx, dayIds: readonly string[]): string[] {
     .select({ id: schema.returns.id })
     .from(schema.returns)
     .where(or(inArray(schema.returns.dayId, [...dayIds]), inArray(schema.returns.orderDayId, [...dayIds])))
+    .all()
+    .map((r) => r.id);
+}
+
+/**
+ * Verilen günlerin fişlerinden, bu günlerin DIŞINDAKİ bir günde yazılmış iade belgelerinin asıl günleri (gün silmenin
+ * engeli; server/services/deneme.ts). Kafede tablo boştur
+ */
+export function baskaGundeIadeEdilenler(t: Tx | DB, dayIds: readonly string[]): string[] {
+  if (!dayIds.length) return [];
+  const R = schema.returns;
+  return t
+    .selectDistinct({ id: R.orderDayId })
+    .from(R)
+    .where(and(inArray(R.orderDayId, [...dayIds]), notInArray(R.dayId, [...dayIds])))
     .all()
     .map((r) => r.id);
 }

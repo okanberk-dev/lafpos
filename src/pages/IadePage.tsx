@@ -5,7 +5,8 @@ import { Link } from 'react-router';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
 import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
-import { fmtDateShort, fmtTime } from '@shared/time';
+import { islemKoduNormal } from '@shared/islem-kodu';
+import { fmtTime } from '@shared/time';
 import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO } from '@shared/types';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Chip, Field, Input, Segmented, Stepper, Toggle } from '@/components/ui/Field';
@@ -15,7 +16,7 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useKisaTarih, useT } from '@/lib/dil';
 import { IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
 import { toast } from '@/lib/toast';
@@ -60,8 +61,16 @@ export default function IadePage() {
 
 // ─── Fişi bul ───────────────────────────────────────────────────────────────
 
+/** Sonuç satırının ödemeleri: aranan işlem koduyla başlayan ödeme önce (dar ekranda da görünsün) */
+function odemeSirasi(payments: IadeAramaSatiri['payments'], kod: string) {
+  const eslesir = (p: IadeAramaSatiri['payments'][number]) => kod.length >= 4 && !!p.reference && islemKoduNormal(p.reference).startsWith(kod);
+  return [...payments.filter(eslesir).map((p) => ({ ...p, eslesti: true })), ...payments.filter((p) => !eslesir(p)).map((p) => ({ ...p, eslesti: false }))];
+}
+
 function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
   const t = useT();
+  const kisaTarih = useKisaTarih();
+  const [aranan, setAranan] = useState('');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -90,6 +99,7 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
       const r = await withApproval((approverPin) => post<{ rows: IadeAramaSatiri[] }>('/iade/ara', { ...body, approverPin }));
       if (!r) return;
       setSonuc(r.rows);
+      setAranan(islemKoduNormal(q));
       // Okutulan ya da yazılan kod tek fişe çıktıysa doğrudan açılır
       if (r.rows.length === 1 && q.trim()) onSec(r.rows[0]!.orderId);
     } catch (err) {
@@ -162,13 +172,20 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-sm font-semibold">{t('iade.fisNo', { no: r.orderNo })}</span>
-                        <span className="text-xs text-muted">{t('iade.fisGunu', { tarih: fmtDateShort(r.date), z: r.zNo })}</span>
+                        <span className="text-xs text-muted">{t('iade.fisGunu', { tarih: kisaTarih(r.date), z: r.zNo })}</span>
                         {r.late && <Badge tone="warn">{t('iade.sureDisiRozet')}</Badge>}
                         {r.returned > 0 && <Badge>{t('iade.iadeEdilmis', { tutar: tl(r.returned) })}</Badge>}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted">
-                        {r.payments.map((p) => [p.name, tl(p.amount), p.reference].filter(Boolean).join(' ')).join(' · ')}
-                      </span>
+                      {/* Ödemeler kırpılmaz, sarar: aranan işlem kodu telefonda da görünür (önce o ödeme) */}
+                      {r.payments.length > 0 && (
+                        <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted" data-iade-odemeler>
+                          {odemeSirasi(r.payments, aranan).map((p, i) => (
+                            <span key={i} className={cn('min-w-0 [overflow-wrap:anywhere]', p.eslesti && 'font-semibold text-ink-2')}>
+                              {[p.name, tl(p.amount), p.reference].filter(Boolean).join(' ')}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                     <span className="tabular shrink-0 text-sm font-semibold">{tl(r.total)}</span>
                   </button>
@@ -197,6 +214,7 @@ function dagit(toplam: number, yollar: IadeSiparisDTO['ways']): Record<string, n
 
 function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () => void; onBitti: (b: IadeBelgesiDTO) => void }) {
   const t = useT();
+  const kisaTarih = useKisaTarih();
   const qc = useQueryClient();
   const fis = useQuery({ queryKey: ['iade', 'siparis', orderId], queryFn: () => get<IadeSiparisDTO>(`/iade/siparis/${orderId}`) });
   const [adet, setAdet] = useState<Record<string, number>>({});
@@ -294,7 +312,7 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
           {t('iade.geri')}
         </Button>
         <span className="text-sm font-semibold">{t('iade.fisNo', { no: d.orderNo })}</span>
-        <span className="text-sm text-muted">{t('iade.fisGunu', { tarih: fmtDateShort(d.date), z: d.zNo })}</span>
+        <span className="text-sm text-muted">{t('iade.fisGunu', { tarih: kisaTarih(d.date), z: d.zNo })}</span>
         <span className="tabular ml-auto text-sm font-semibold">{tl(d.total)}</span>
       </div>
       {d.late && (
@@ -309,8 +327,10 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
             const engel = s.blocked ? t(`iade.engel.${s.blocked}`) : s.kalan <= 0 ? t('iade.engel.tamam') : null;
             return (
               <li key={s.itemId} className={cn('space-y-2 px-4 py-3', engel && 'text-muted')}>
+                {/* Metin sütunu en az 11rem: dar telefonda (320) adet grubu alt satıra iner, ad harf harf kırılmaz ve hijyen
+                    rozetinin üstüne binmez */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-44">
                     <p className="break-words text-sm font-semibold">{s.name}</p>
                     <p className="text-xs text-muted">
                       {t('iade.dokum.satir', { adet: s.qty, tutar: tl(s.net) })}
@@ -324,9 +344,9 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
                     )}
                   </div>
                   {engel ? (
-                    <Badge>{engel}</Badge>
+                    <Badge className="shrink-0">{engel}</Badge>
                   ) : (
-                    <div className="flex items-center gap-3">
+                    <div className="ml-auto flex shrink-0 items-center gap-3" data-iade-adet>
                       {s.n > 0 && <span className="tabular text-sm font-semibold">{tl(s.tutar)}</span>}
                       <Stepper value={s.n} max={s.kalan} label={t('iade.dokum.adet')} onChange={(n) => setAdet((a) => ({ ...a, [s.itemId]: n }))} />
                     </div>
@@ -481,7 +501,7 @@ function BugununIadeleri() {
                 <span className="block text-sm font-semibold">
                   {iadeNo(b.no)} <span className="font-normal text-muted">· {t('iade.fisNo', { no: b.orderNo })}</span>
                 </span>
-                <span className="block truncate text-xs text-muted">
+                <span className="block text-xs text-muted [overflow-wrap:anywhere]">
                   {fmtTime(b.at)} · {t(`iade.neden.${b.reason as IadeNedeni}`)} · {b.payments.map((p) => p.name).join(', ')}
                 </span>
               </span>

@@ -278,12 +278,14 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
 
 /**
  * KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı). Matrah ve KDV kuruş hassasiyetinde: tam şilinde de iki ondalık.
- * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen
+ * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen.
+ * `baslik`: sözlükten gelen başlık (iade fişi ve Z'nin iade bloğu, KP-17a; mağazada İngilizce). Satış fişinin başlığı
+ * sabit kalır (Türkiye fişi aynı; satış fişinin İngilizcesi KP-19)
  */
-const KdvRows = ({ rows }: { rows: { rate: number; code?: string; base: number; kdv: number }[] }) =>
+const KdvRows = ({ rows, baslik = ['KDV oranı / matrah', 'KDV'] }: { rows: { rate: number; code?: string; base: number; kdv: number }[]; baslik?: [string, string] }) =>
   rows.length ? (
     <div className="rc-block">
-      <Row small l="KDV oranı / matrah" r="KDV" />
+      <Row small l={baslik[0]} r={baslik[1]} />
       {rows.map((k) => (
         <Row key={vergiAnahtari(k)} small l={`${vergiEtiketi(k)} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
       ))}
@@ -598,7 +600,7 @@ function OncekiGunIadeleriZ({ s }: { s: ZSummary }) {
       {r.payments.map((p) => (
         <Row key={p.methodId} l={`${p.name} (${p.count})`} r={`-${tlPlain(p.amount)}`} />
       ))}
-      <KdvRows rows={r.kdv} />
+      <KdvRows rows={r.kdv} baslik={[metin('iade.fis.kdvBaslik'), metin('iade.fis.kdv')]} />
       {r.docs.map((d) => (
         <Row small key={d.id} l={metin('iade.z.belgeSatiri', { no: iadeNo(d.no), fis: d.orderNo, tarih: d.originalDate })} r={`-${tlPlain(d.total)}`} />
       ))}
@@ -635,7 +637,7 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
         <span>{metin('iade.fis.toplam')}</span>
         <span className="rc-r">{tlFis(b.total)}</span>
       </div>
-      <KdvRows rows={b.kdv} />
+      <KdvRows rows={b.kdv} baslik={[metin('iade.fis.kdvBaslik'), metin('iade.fis.kdv')]} />
       <Hr />
       <div className="rc-caption">{metin('iade.fis.yol')}</div>
       {b.payments.map((p) => (

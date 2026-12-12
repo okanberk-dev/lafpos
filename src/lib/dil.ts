@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
-import { fmtDateLong } from '@shared/time';
+import { fmtDateLong, fmtDateShort } from '@shared/time';
 import { readLocalPref, writeLocalPref } from './hooks';
 import { REMOTE } from './remote';
 
@@ -76,4 +76,17 @@ const uzunTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'nu
 /** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi" (fmtDateLong), İngilizcede "Monday, 26 October 2026" */
 export function uzunTarih(date: string, dil: Dil): string {
   return dil === 'en' ? uzunTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateLong(date);
+}
+
+const kisaTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', weekday: 'short' });
+
+/** "2026-12-09" → Türkçede "9 Ara Çar" (fmtDateShort), İngilizcede "Wed 9 Dec" */
+export function kisaTarih(date: string, dil: Dil): string {
+  return dil === 'en' ? kisaTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateShort(date);
+}
+
+/** Bileşenin kısa tarihi (dil değişince yeniden çizilir) */
+export function useKisaTarih(): (date: string) => string {
+  const dil = useDilDegeri();
+  return (date) => kisaTarih(date, dil);
 }

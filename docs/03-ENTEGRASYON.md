@@ -1137,10 +1137,16 @@ reddetmez.
   `z.*`, `lines[]`, `payments[]` ve `vat[]` iadeden etkilenmez, asıl günün gövdesi değişmez; net ciro
   `z.zTotal − iadeler.total` ([hesap-sozlesmesi.md](hesap-sozlesmesi.md) §5). Nakit iade çekmeceden çıkar:
   `z.expectedCash` onu düşer, `z.cashIn` onu içermez (`cash_in` "satış dışında giren" kalır), Kasa raporu metni onu
-  "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar. **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
-  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. Alanı bilmeyen panel atar
-  (`z.object`), günü reddetmez; o arada panel o günün beklenen nakdini kasadan nakit iade kadar yüksek görür (fark değil:
-  `z.cashDiff` kasanın). Panelin bloğu kabulü ve gösterimi, Kasa raporu metninin aynası ayrı PR'dır.
+  "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar ve Z bloğundan sonra ayrı "Önceki gün iadeleri" bloğu
+  (belge sayısı, toplam, yol başına, KDV dökümü, net ciro). **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
+  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. **Yokken:** alanı bilmeyen panel
+  atar (`z.object`), günü reddetmez; ama panel beklenen nakdi gövdeden kendisi kurar (açılış + `z.cash` + `z.cashIn` −
+  `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
+  hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
+  kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **panelin `iadeler` PR'ı birleşmeden hiçbir
+  şubede `iade` özelliği açılmaz**; o PR KES gününün panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
+  gösterimi (Kasa raporu, Satışlar, beklenen nakitten `iadeler.cash`), Kasa raporu metninin "Önceki gün iadeleri"
+  bloğunun aynası ayrı PR'dır.
 
 **Personel alanı (24 Kasım 2026; §4.8).** İsteğe bağlı ve eklemeli; lafmaliyet bozuk geleni atar, günü reddetmez.
 

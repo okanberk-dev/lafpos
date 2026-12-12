@@ -174,9 +174,15 @@ nakit iade beklenen nakitten düşer; gün yükünde yalnız iadesi olan günde 
 14 gün), "iade edilmez (hijyen)" işareti ürün çekmecesinde. Kafe kasasında hiçbir şey değişmez
 (`tests/iade-kafe-sabit.test.ts`, taban dalda üretildi). Kalan: **KP-17b** (değişim iki kayıt, mağaza kredisi; iade yolu
 listesine `magaza_kredisi`), **panel** (Asil yönetim paneli deposunda ayrı PR: `iadeler` bloğunun kabulü, Kasa raporu ve
-Satışlar'da gösterimi, Kasa raporu metninin aynası, hesap sözleşmesinin yeni kopyası ve SHA sabiti; o PR'a dek panel bloğu
-atar, beklenen nakdi kasanınkini okur), **KP-15a satış ekranından İade girişi** (KP-15a ana dala girince), AsilPOS
-Uzaktan özetinde iade.
+Satışlar'da gösterimi, beklenen nakitten `iadeler.cash`, Kasa raporu metninin aynası, hesap sözleşmesinin yeni kopyası ve
+SHA sabiti; o PR'a dek panel bloğu atar ve beklenen nakdi gövdeden kendisi kurduğu için nakit iade kadar sahte kasa açığı
+gösterir: **panelin `iadeler` PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz**, PR KES gününün panelde açılmasının da ön koşulu;
+özellik açık ama panel hazır değilken kasada uyarı ayrıca düşünülebilir), **KP-15a satış ekranından İade girişi** (KP-15a
+ana dala girince), AsilPOS Uzaktan özetinde iade. Görevden bilinçli sapmalar (gerekçe tasarım belgesi §1): "iade edilmez
+(hijyen)" işareti ürün sütunu değil ayrı tablo (`product_no_return`; Türkiye'nin ürün satırı ve açılış verisi değişmesin),
+iade süresi ayar tablosu değil `sync_state` `iade.ayar` (Yönetim › Ayarlar'ın yanıtı Türkiye'de aynı kalsın). Hasarlı
+iade satırı stok defterine iki hareket yazar (`iade` +adet ve `iade_hasarli` −adet; bakiye değişmez). Önceden
+özelleştirilmiş mağaza rol setlerine `iade.yap` ve `iade.onay` profil mağazaya geçince bir kez eklenir (kafede eklenmez).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

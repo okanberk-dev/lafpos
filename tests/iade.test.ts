@@ -125,6 +125,23 @@ describe('kapı', () => {
     expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(MAGAZA))).toEqual([...ROLE_DEFAULTS.mudur]);
   });
 
+  it('İade ekranı: arama sonucunun ödemeleri kırpılmaz, döküm dar telefonda sütunu korur, fiş günü dile göre', () => {
+    const sayfa = src('src/pages/IadePage.tsx');
+    expect(sayfa).toContain('data-iade-odemeler');
+    expect(sayfa).not.toMatch(/block truncate text-xs text-muted/);
+    expect(sayfa).toMatch(/min-w-0 flex-1 basis-44/);
+    expect(sayfa).toMatch(/ml-auto flex shrink-0 items-center gap-3" data-iade-adet/);
+    expect(sayfa).not.toContain('fmtDateShort');
+  });
+
+  it('belgeler: bloğu bilmeyen panelin sahte kasa açığı yazılı, "iade" özelliği panelin PR\'ından önce açılmaz', () => {
+    for (const f of ['docs/kenya/iade-tasarim.md', 'docs/03-ENTEGRASYON.md', 'docs/KALANLAR.md']) {
+      const b = src(f).replace(/\s+/g, ' ');
+      expect(b, f).toMatch(/PR'ı birleşmeden hiçbir şubede `iade` özelliği açılmaz/);
+      expect(b, f).not.toMatch(/expectedCash`'ini zaten okur|beklenen nakdi kasanınkini okur|beklenen nakdi kasanın `expectedCash`'idir/);
+    }
+  });
+
   it('İade ekranı kasada "adisyon" ve "masa" demez; metinler sözlükten', () => {
     const sayfa = src('src/pages/IadePage.tsx');
     expect(sayfa).not.toMatch(/[Aa]disyon|[Mm]asa(?!üstü)/);
@@ -261,6 +278,36 @@ describe('mağaza kasasında günler arası iade', () => {
     ids.gun2 = (await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: x1.expectedCash })).id;
     fetchSpy.mockClear();
   }, 120_000);
+
+  it('önceden kaydedilmiş rol setleri iade yetkilerini yalnız mağazada bir kez alır; kafede kayıtlı ayar değişmez', async () => {
+    const { getSettings, setSyncState, getSyncState, updateSettings, upgradeRoleSets } = await import('../server/lib/settings');
+    const onceki = getSettings().rolePermissions;
+    const kasiyer = ROLE_DEFAULTS.kasiyer.filter((p) => p !== 'iade.yap');
+    const mudur = ROLE_DEFAULTS.mudur.filter((p) => p !== 'iade.onay');
+    try {
+      updateSettings({ rolePermissions: { kasiyer, mudur } });
+      setSyncState('rol-yetki-eklemeleri', ['siparis.odenmez']);
+      // Kafe (ya da iadesiz mağaza) profili: kayıtlı setler aynı kalır, iade yetkileri "yapıldı" sayılmaz
+      for (const p of [VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
+        upgradeRoleSets(p);
+        expect(getSettings().rolePermissions).toEqual({ kasiyer, mudur });
+      }
+      expect(getSyncState<string[]>('rol-yetki-eklemeleri')).toEqual(['siparis.odenmez']);
+      // Mağaza: kasiyer başlatmayı, müdür onayı alır; kasiyere onay eklenmez
+      upgradeRoleSets(profil(MAGAZA));
+      expect(getSettings().rolePermissions.kasiyer).toEqual([...kasiyer, 'iade.yap']);
+      expect(getSettings().rolePermissions.mudur).toEqual([...mudur, 'iade.onay']);
+      expect(getSyncState<string[]>('rol-yetki-eklemeleri')).toEqual(expect.arrayContaining(['iade.yap', 'iade.onay']));
+      // Patron sonra kaldırırsa geri gelmez
+      updateSettings({ rolePermissions: { kasiyer, mudur } });
+      upgradeRoleSets(profil(MAGAZA));
+      expect(getSettings().rolePermissions).toEqual({ kasiyer, mudur });
+      // Profil uygulanınca (panelden) yeniden denenir
+      expect(src('server/sync/panel-profil.ts')).toMatch(/function profilUygulandi\(\) \{\n\s+paraProfiliniKur\(\);\n\s+upgradeRoleSets\(\);/);
+    } finally {
+      updateSettings({ rolePermissions: onceki });
+    }
+  });
 
   it('fişi bul: fiş no, işlem kodu, tarih ve tutar; bugünün, online ve kapsam dışı fiş çıkmaz', async () => {
     const ara = async (body: Record<string, unknown>, kim = 'kasa') => (await h.ok<{ rows: IadeAramaSatiri[] }>(kim, 'POST', '/iade/ara', body)).rows;
@@ -415,6 +462,25 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(client.db.select().from(client.schema.returns).all().filter((r) => r.orderId === fis.e.id)).toHaveLength(1);
   });
 
+  it('aynı kalem iki satırda farklı stok durumuyla gelirse 400; hiçbir şey yazılmaz', async () => {
+    const once = { iade: say(client.schema.returns), stok: say(client.schema.stockMoves) };
+    const hav = satir(await dokum(fis.c.id), ids.havlu);
+    for (const lines of [
+      [
+        { itemId: hav.itemId, qty: 1, restock: true },
+        { itemId: hav.itemId, qty: 1, restock: false },
+      ],
+      [
+        { itemId: hav.itemId, qty: 1, restock: false },
+        { itemId: hav.itemId, qty: 1, restock: true },
+      ],
+    ]) {
+      const r = await h.call<{ code: string }>('kasa', 'POST', '/iade', { orderId: fis.c.id, lines, reason: 'beden', payments: [{ methodId: ids.nakit, amount: 240000 }], approverPin: PINS.mudur });
+      expect([r.status, r.json.code]).toEqual([400, 'iade_stok_durumu']);
+    }
+    expect({ iade: say(client.schema.returns), stok: say(client.schema.stockMoves) }).toEqual(once);
+  });
+
   it('hijyen: işaretli ürün yalnız kusurlu ve hasarlı olarak geri alınır; işaret ve iade denetime yazılır', async () => {
     expect((await h.ok<{ productIds: string[] }>('patron', 'GET', '/iade/hijyen')).productIds).toEqual([]);
     await h.ok('patron', 'PUT', `/iade/hijyen/${ids.havlu}`, { noReturn: true });
@@ -518,7 +584,85 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(JSON.stringify(govde.iadeler)).not.toMatch(/Wanjiru|254700000001|Kasa|Müdür/);
     const metin = (await h.ok<{ text: string }>('patron', 'GET', `/cash/days/${ids.gun2}/whatsapp`)).text;
     expect(metin).toContain('Önceki gün nakit iadesi');
+    // Kasa raporu metninde ayrı blok: belge sayısı ve toplam, yol başına (M-Pesa ve kart dahil), KDV dökümü, net ciro
+    const { money } = await import('@shared/kasa-raporu-metni');
+    const blokMetni = metin.split('\n\n').find((b) => b.startsWith('*Önceki gün iadeleri*'))!;
+    expect(blokMetni).toBeDefined();
+    expect(blokMetni).toContain(`5 iade belgesi: ${money(toplam / 100)} (ciroya girmez)`);
+    for (const p of blok.payments) expect(blokMetni).toContain(`• ${p.name}: ${money(p.amount / 100)}`);
+    expect(blokMetni).toContain('• KDV C %0: matrah');
+    expect(blokMetni).toContain('• KDV B %16: matrah');
+    const zToplam = (buildDayPayload(ids.gun2) as { z: { zTotal: number } }).z.zTotal;
+    expect(blokMetni).toContain(`Net ciro (satış − iade): ${money(Math.round((zToplam - toplam / 100) * 100) / 100)}`);
+    // Blok Z'den sonra, Kasa'dan önce
+    expect(metin.indexOf('*Önceki gün iadeleri*')).toBeGreaterThan(metin.indexOf('*AsilPOS gün sonu (Z)*'));
+    expect(metin.indexOf('*Önceki gün iadeleri*')).toBeLessThan(metin.indexOf('*Kasa (nakit)*'));
+    // İadesiz paket (Türkiye): blok yok
+    const { kasaRaporuGirdisi, kasaRaporuMetni } = await import('@shared/kasa-raporu-metni');
+    const paket = buildDayPayload(ids.gun2) as Parameters<typeof kasaRaporuGirdisi>[0];
+    const iadesiz = kasaRaporuGirdisi({ ...paket, iadeler: undefined }, { isletme: 'X', by: 'Y' });
+    expect(iadesiz.meta).not.toHaveProperty('iadeler');
+    expect(kasaRaporuMetni(iadesiz.rapor, iadesiz.meta)).not.toContain('Önceki gün iadeleri');
+
+    // İngilizce mağazada iade fişi ve Z'nin iade bloğu Türkçe KDV başlığı basmaz
+    const { etkinDiliKur } = await import('@shared/dil');
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const PRINT = '../src/lib/print';
+    const { IadeFisi, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { IadeFisi: import('react').FC<Record<string, unknown>>; ZReceipt: import('react').FC<Record<string, unknown>> };
+    const boot = await h.ok('kasa', 'GET', '/bootstrap');
+    try {
+      etkinDiliKur('en');
+      const fisEn = renderToStaticMarkup(createElement(IadeFisi, { boot, belge }));
+      expect(fisEn).toContain('VAT rate / net');
+      expect(fisEn).not.toMatch(/KDV oranı|matrah/);
+      const zEn = renderToStaticMarkup(createElement(ZReceipt, { boot, date: '2026-12-12', zNo: 2, s: z2.summary, closedAt: Date.now() }));
+      expect(zEn).toContain('VAT rate / net');
+      etkinDiliKur('tr');
+      expect(renderToStaticMarkup(createElement(IadeFisi, { boot, belge }))).toContain('KDV oranı / matrah');
+    } finally {
+      etkinDiliKur('tr');
+    }
+    const zView = src('src/pages/cash/ZView.tsx');
+    expect(zView).toContain("{r.kdv.length > 0 && <Group>{t('iade.z.kdv')}</Group>}");
+    expect(zView).toContain("t('iade.z.matrah', { tutar: tlKesin(k.base) })");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('gün silme: fişinden başka günde iade yazılmış gün silinmez, "Geçişi tamamla" onu önermez; hiçbir şey silinmez', async () => {
+    const { db, schema } = client;
+    const { getSettings } = await import('../server/lib/settings');
+    const iadeSayisi = say(schema.returns);
+    // 1. günün online siparişi (öteki engel) bu deneme için kasada satılmış sayılır
+    const O = schema.orders;
+    db.update(O).set({ source: 'pos', extPaid: false }).where(eq(O.id, fis.f.id)).run();
+    const gunSil = (id: string) => h.ok<{ block: string | null; date: string }>('patron', 'GET', `/cash/days/${id}/delete`);
+    // 1. gün: fişlerinden 2. günde iade yazıldı
+    const c1 = await gunSil(ids.gun1);
+    expect(c1.block).toMatch(/başka bir günde iade yapılmış/);
+    const r = await h.call<{ code: string }>('patron', 'POST', `/cash/days/${ids.gun1}/delete`, { confirmDate: c1.date });
+    expect([r.status, r.json.code]).toEqual([409, 'day_not_deletable']);
+    expect(say(schema.returns)).toBe(iadeSayisi);
+    // 2. gün: iadeleri kendi gününde yazılmış; silinirse iadeler günle gider (engel yok)
+    expect((await gunSil(ids.gun2)).block).toBeNull();
+
+    // "Geçişi tamamla" (gerçek görünen günler): 2. gün kanıtlı (panele gitmiş), 1. gün öncesi ama fişinden 2. günde iade var
+    expect(getSettings().liveSince).toBeNull();
+    const gunler = db.select().from(schema.businessDays).all();
+    const D = schema.businessDays;
+    try {
+      db.update(D).set({ trainingDay: false }).run();
+      db.update(D).set({ date: addDays(bugun, -1), exportedAt: Date.now() }).where(eq(D.id, ids.gun2)).run();
+      const durum = () => h.ok<{ earlyRealDays: { days: number } | null }>('patron', 'GET', '/admin/deneme');
+      expect((await durum()).earlyRealDays).toBeNull();
+      // İade belgesi silinecek günlerin içinde kalıyorsa (2. gün de kanıtsız) ikisi birlikte önerilir
+      db.update(D).set({ exportedAt: null }).where(eq(D.id, ids.gun2)).run();
+      expect((await durum()).earlyRealDays).toMatchObject({ days: 2 });
+    } finally {
+      for (const g of gunler) db.update(D).set({ trainingDay: g.trainingDay, date: g.date, exportedAt: g.exportedAt }).where(eq(D.id, g.id)).run();
+      db.update(O).set({ source: 'laffogato', extPaid: true }).where(eq(O.id, fis.f.id)).run();
+    }
+    expect(say(schema.returns)).toBe(iadeSayisi);
   });
 
   it('"Denemeyi bitir" iade belgelerini ve sayacı siler; hijyen işareti ve iade süresi kurulumdur, kalır', async () => {

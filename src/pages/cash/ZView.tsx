@@ -326,9 +326,9 @@ function OncekiGunIadeleriKart({ r }: { r: NonNullable<ZSummary['oncekiGunIadele
         {r.payments.map((p) => (
           <Line key={p.methodId} l={`${p.name} (${p.count})`} k={p.amount} minus />
         ))}
-        {r.kdv.length > 0 && <Group>KDV</Group>}
+        {r.kdv.length > 0 && <Group>{t('iade.z.kdv')}</Group>}
         {r.kdv.map((k) => (
-          <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k)} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
+          <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k)} · ${t('iade.z.matrah', { tutar: tlKesin(k.base) })}`} k={k.kdv} kesin />
         ))}
         <Group>{t('iade.z.baslik')}</Group>
         {r.docs.map((d) => (
