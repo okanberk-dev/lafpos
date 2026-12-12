@@ -1099,3 +1099,98 @@ export const platformProducts = sqliteTable(
   },
   (t) => [uniqueIndex('platform_products_ext_idx').on(t.platform, t.externalId)],
 );
+
+// ─── Günler arası iade (KP-17a; docs/kenya/iade-tasarim.md) ─────────────────
+
+/**
+ * Önceki iş günlerinin fişinden iade belgesi (yalnız mağaza kasası, `iade` özelliği): asıl sipariş ve kalemleri hiç değişmez,
+ * kapanmış günün Z'si ve gövdesi aynı kalır. `dayId` iadenin yapıldığı (bugünün) iş günü, `orderDayId` asıl satışın. `no`
+ * şube içinde artan belge no'su (fişte R-000001; sayaç `sync_state` `iade.no`). Türkiye'de hiç satır yok
+ */
+export const returns = sqliteTable(
+  'returns',
+  {
+    id: text('id').primaryKey(),
+    no: integer('no').notNull(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.id),
+    orderDayId: text('order_day_id')
+      .notNull()
+      .references(() => businessDays.id),
+    dayId: text('day_id')
+      .notNull()
+      .references(() => businessDays.id),
+    createdAt: integer('created_at').notNull(),
+    userId: text('user_id').notNull(),
+    approverId: text('approver_id'),
+    /** Neden kodu (shared/iade.ts `IADE_NEDENLERI`) */
+    reason: text('reason').notNull(),
+    note: text('note'),
+    /** Alıcının adı ve telefonu (isteğe bağlı; denetim kaydına ve gün yüküne yazılmaz) */
+    buyerName: text('buyer_name'),
+    buyerPhone: text('buyer_phone'),
+    total: integer('total').notNull(),
+    /** İade süresinin dışında, yetkili istisnasıyla yapıldı */
+    late: bool('late').notNull().default(false),
+    /** Deneme kipinde yapıldı (eğitim kaydı) */
+    training: bool('training').notNull().default(false),
+    /** İsteğin istemcide üretilen kimliği: yanıtı kaybolan istek yeniden gelirse belge ikinci kez yazılmaz, ilki döner */
+    requestId: text('request_id'),
+  },
+  (t) => [uniqueIndex('returns_no_idx').on(t.no), index('returns_order_idx').on(t.orderId), index('returns_day_idx').on(t.dayId), uniqueIndex('returns_request_idx').on(t.requestId)],
+);
+
+/** İade belgesinin satırları: adet, tutar (kalemin ödenen payından), oran ve vergi kodu asıl kalemden donmuş; `restock` satılabilir */
+export const returnItems = sqliteTable(
+  'return_items',
+  {
+    id: text('id').primaryKey(),
+    returnId: text('return_id')
+      .notNull()
+      .references(() => returns.id, { onDelete: 'cascade' }),
+    orderItemId: text('order_item_id')
+      .notNull()
+      .references(() => orderItems.id),
+    productId: text('product_id'),
+    name: text('name').notNull(),
+    qty: integer('qty').notNull(),
+    amount: integer('amount').notNull(),
+    kdvRate: integer('kdv_rate').notNull(),
+    taxCode: text('tax_code'),
+    restock: bool('restock').notNull(),
+  },
+  (t) => [index('return_items_return_idx').on(t.returnId), index('return_items_item_idx').on(t.orderItemId)],
+);
+
+/** İade belgesinin geri ödeme yolları: tür adı, Z alanı ve cinsi iade anında donar; `reference` geri ödemenin işlem kodu */
+export const returnPayments = sqliteTable(
+  'return_payments',
+  {
+    id: text('id').primaryKey(),
+    returnId: text('return_id')
+      .notNull()
+      .references(() => returns.id, { onDelete: 'cascade' }),
+    methodId: text('method_id')
+      .notNull()
+      .references(() => paymentMethods.id),
+    methodName: text('method_name').notNull(),
+    zField: text('z_field').$type<ZField>().notNull(),
+    kind: text('kind').notNull(),
+    amount: integer('amount').notNull(),
+    reference: text('reference'),
+  },
+  (t) => [index('return_payments_return_idx').on(t.returnId)],
+);
+
+/**
+ * "İade edilmez (hijyen)" ürünleri (mağaza kasası): satır varsa ürün yalnız kusurlu ve satılamaz olarak iade edilir. Ayrı
+ * tablo: `products`'a sütun Türkiye'nin ürün satırlarını değiştirirdi. Türkiye'de hiç satır yok
+ */
+export const productNoReturn = sqliteTable('product_no_return', {
+  productId: text('product_id')
+    .primaryKey()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  setAt: integer('set_at').notNull(),
+  setBy: text('set_by'),
+});

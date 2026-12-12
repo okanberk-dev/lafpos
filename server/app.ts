@@ -26,6 +26,7 @@ import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
 import { reservationRoutes } from './routes/reservations';
 import { stokRoutes } from './routes/stok';
+import { iadeRoutes } from './routes/iade';
 import { URUNLER_ONBELLEK, urunRoutes } from './routes/urunler';
 import { syncRoutes } from './routes/sync';
 import { productImage, thumbFor } from './services/media';
@@ -259,6 +260,7 @@ export function createApp() {
   app.route('/api/reservations', reservationRoutes);
   app.route('/api/platforms', platformRoutes);
   app.route('/api/stock', stokRoutes);
+  app.route('/api/iade', iadeRoutes);
   app.route('/api/urunler', urunRoutes);
   app.route('/api', posRoutes);
   app.all('/api/*', (c) => c.json({ error: 'Böyle bir uç yok', code: 'not_found' }, 404));

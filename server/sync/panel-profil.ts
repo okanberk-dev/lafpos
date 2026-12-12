@@ -6,7 +6,7 @@ import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
 import { kasaProfili, kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
-import { ayarOnbelleginiBirak, trainingDayNow } from '../lib/settings';
+import { ayarOnbelleginiBirak, trainingDayNow, upgradeRoleSets } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
 import { stokProfilDegisti } from '../services/stok';
@@ -203,6 +203,7 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
   // açılış verisini yeniden almadan önce
   if (sonuc === 'uygulandi') paraProfiliniKur();
+  if (sonuc === 'uygulandi') ekYetkileriniEkle();
   if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
   return sonuc;
@@ -231,6 +232,15 @@ export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonu
   // Sonradan gelen profil kurulumu değiştirmez; kasanın kurulduğundan başkaysa yöneticiye uyarı (KP-12)
   if (sonuc === 'uygulandi') kurulumUyumuDene(now);
   return sonuc;
+}
+
+/**
+ * Profil uygulandıktan sonra (işlem bittikten sonra, para biçiminden sonra): profil ekine bağlı sonradan eklenen yetkiler
+ * kayıtlı rol setlerine bir kez (ör. mağazanın iadesi, KP-17a; server/lib/settings.ts `upgradeRoleSets`). Kafede ek
+ * kapalıdır: hiçbir şey yazılmaz
+ */
+function ekYetkileriniEkle() {
+  upgradeRoleSets();
 }
 
 function kurulumUyumuDene(now: number) {
@@ -270,6 +280,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
     return true;
   });
   if (uygulandi) paraProfiliniKur();
+  if (uygulandi) ekYetkileriniEkle();
   fx.flush();
   if (uygulandi) kurulumUyumuDene(now);
   return uygulandi;

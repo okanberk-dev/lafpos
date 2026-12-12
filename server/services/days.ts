@@ -18,6 +18,7 @@ import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './o
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
 import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
+import { oncekiGunIadeleri } from './iade';
 
 type DayRow = typeof schema.businessDays.$inferSelect;
 
@@ -591,7 +592,9 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const handedOver = moves.filter((m) => m.kind === 'teslim').reduce((a, m) => a + m.amount, 0);
   // Teslim kime olursa olsun çekmeceden çıkar (beklenen nakit aynı formül); döküm yalnız raporda, kime ne kadar gitti
   const handedOverBy = handoverByRecipient(moves);
-  const expectedCash = day.openingCash + cashSales + cashCollections + cashIn - cashOut - handedOver;
+  // Önceki gün iadeleri (KP-17a; mağaza kasası): ciroya girmez, ayrı blok; nakit iade çekmeceden çıkar. Kafede hiç yok
+  const iadeler = oncekiGunIadeleri(t, day.id);
+  const expectedCash = day.openingCash + cashSales + cashCollections + cashIn - cashOut - handedOver - (iadeler?.cash ?? 0);
   const cariSales = salesPays.filter((p) => methods.find((m) => m.id === p.methodId)?.kind === 'cari').reduce((a, p) => a + p.amount, 0);
   const online = orders.filter(onlineCounted);
   // Kart ve nakdin mali fişi yazarkasada kesilmeyen kısmı: cihaz fişinden gelen ödemeler düşülür
@@ -632,6 +635,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     topProducts: [...products.values()].sort((a, b) => b.amount - a.amount).slice(0, 15),
     byUser: [...byUser.entries()].map(([userId, v]) => ({ userId, name: users.get(userId) ?? 'Bilinmiyor', ...v })).sort((a, b) => b.amount - a.amount),
     openOrdersAtClose: posOrders.filter((o) => o.status === 'acik').length,
+    ...(iadeler ? { oncekiGunIadeleri: iadeler } : {}),
   };
 }
 
@@ -930,7 +934,9 @@ export function lafmaliyetZ(day: DayRow, s: ZSummary, tutar: (k: number, alan: s
     handed_over: tutar(s.handedOver, 'z.handedOver'),
     // Satış dışında çekmeceye giren nakit (giriş, nakit cari tahsilatı, nakit bahşiş): lafmaliyet beklenen nakdi
     // bununla AsilPOS'unkine eşitler (açılış + nakit satış + kasaya giren − harcama − teslim)
-    cash_in: tutar(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver), 'z.cashIn'),
+    // Önceki gün nakit iadesi (KP-17a) beklenen nakitten düşülmüştür; burada geri eklenir: `cash_in` "satış dışında giren"
+    // kalır, iade gövdenin `iadeler` bloğuyla ayrı gider (yalnız iadesi olan mağaza gününde; kafede terim yok)
+    cash_in: tutar(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver + (s.oncekiGunIadeleri?.cash ?? 0)), 'z.cashIn'),
     expected_cash: tutar(s.expectedCash, 'z.expectedCash'),
     cash_diff: s.cashDiff == null ? null : tutar(s.cashDiff, 'z.cashDiff'),
   };

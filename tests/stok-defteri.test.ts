@@ -22,7 +22,7 @@ const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'ut
 
 describe('kapı (saf)', () => {
   it('stok yalnız mağazada ve stok özelliği açıkken; kafede (profilsiz, varsayılan, Kenya kafesi) hiçbir zaman', () => {
-    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun', 'magazaStok']);
+    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun', 'magazaStok', 'magazaIade']);
     expect(ekAcik('magazaStok', null)).toBe(false);
     expect(ekAcik('magazaStok', VARSAYILAN_PROFIL)).toBe(false);
     expect(ekAcik('magazaStok', profil(KAFE_KE))).toBe(false);

@@ -30,6 +30,8 @@ const TAM_DOSYA = new Set([
   'tests/fixtures/kabul-gunu-2026-11-22.json',
   'tests/fixtures/lafmaliyet-gun.golden.json',
   'tests/fixtures/lafmaliyet-gun-personel.golden.json',
+  // Kafe kasasının iade öncesi sabit çıktısı: gün yükünün kaynak adı telde eski adla gider
+  'tests/fixtures/iade-kafe.golden.json',
   'scripts/kasa/windows/kurulum/baslat.cmd',
 ]);
 const tamDosya = (f: string) => TAM_DOSYA.has(f) || f.startsWith('drizzle/');

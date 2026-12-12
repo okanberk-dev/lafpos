@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, lt, or, type SQLWrapper, sql } from 'drizzle-orm';
+import { iadeNo } from '@shared/iade';
 import { ekAcik } from '@shared/profil-ekranlari';
 import type { StokBakiyeDTO, StokHareketDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
@@ -254,6 +255,28 @@ function hasarSatiri(t: Tx, fx: Effects, h: HasarliSatir, userId: string | null,
 }
 
 /**
+ * Önceki günün fişinden iade (KP-17a; server/services/iade.ts): satır stoğa döner (`iade` +adet) ya da hasarlıdır (aynı anda
+ * `iade_hasarli` −adet; bakiye değişmez). `ref` iade belgesinin kimliği: asıl siparişin eşitlemesi bu hareketleri görmez.
+ * Defter kuralı KP-16a'yla aynı: stok kapalıysa, kalem hizmetse ya da asıl siparişte o ürünün `satis` hareketi yoksa
+ * (defterden önce satılmış) hiçbir şey yazılmaz. Yazılan hareket sayısını döner
+ */
+export function stokIadeHareketi(t: Tx, m: { returnId: string; orderId: string; productId: string | null; isService: boolean; qty: number; restock: boolean; userId: string | null }, now = Date.now()): number {
+  if (!m.productId || m.isService || m.qty <= 0 || !stokAcik(t)) return 0;
+  const satildi = t
+    .select({ id: schema.stockMoves.id })
+    .from(schema.stockMoves)
+    .where(and(eq(schema.stockMoves.ref, m.orderId), eq(schema.stockMoves.productId, m.productId), eq(schema.stockMoves.type, 'satis')))
+    .limit(1)
+    .get();
+  if (!satildi) return 0;
+  const userId = kisi(m.userId);
+  hareketYaz(t, { productId: m.productId, qty: m.qty, type: 'iade', ref: m.returnId, userId }, now);
+  if (m.restock) return 1;
+  hareketYaz(t, { productId: m.productId, qty: -m.qty, type: 'iade_hasarli', ref: m.returnId, userId }, now);
+  return 2;
+}
+
+/**
  * Silinen siparişlerin stok hareketleri (deneme günlerinin silinmesi; server/services/deneme.ts): satış, iptal, iade ve hasar
  * satırları silinir, etkilenen ürünlerin bakiyesi kalan hareketlerden yeniden hesaplanır (hareketi kalmayan ürünün bakiye
  * satırı kalkar). Kafede tablo boştur, hiçbir şey yazılmaz
@@ -381,10 +404,12 @@ export function stokHareketleri(t: Tx | DB, productId: string, opts: { once?: nu
   if (!p) return { urun: null, hareketler: [], devami: null };
   const M = schema.stockMoves;
   const rows = t
-    .select({ id: M.id, qty: M.qty, type: M.type, ref: M.ref, at: M.at, effectiveAt: M.effectiveAt, userName: schema.users.name, orderNo: schema.orders.no })
+    .select({ id: M.id, qty: M.qty, type: M.type, ref: M.ref, at: M.at, effectiveAt: M.effectiveAt, userName: schema.users.name, orderNo: schema.orders.no, returnNo: schema.returns.no })
     .from(M)
     .leftJoin(schema.users, eq(schema.users.id, M.userId))
     .leftJoin(schema.orders, eq(schema.orders.id, M.ref))
+    // Günler arası iadenin hareketi (KP-17a): ref iade belgesi, geçmişte "R-000001"
+    .leftJoin(schema.returns, eq(schema.returns.id, M.ref))
     .where(opts.once ? and(eq(M.productId, productId), lt(M.id, opts.once)) : eq(M.productId, productId))
     .orderBy(desc(M.id))
     .limit(HAREKET_SAYFA + 1)
@@ -392,7 +417,7 @@ export function stokHareketleri(t: Tx | DB, productId: string, opts: { once?: nu
   const devami = rows.length > HAREKET_SAYFA ? rows[HAREKET_SAYFA - 1]!.id : null;
   return {
     urun: { productId: p.id, name: p.name, barcode: p.barcode, sku: p.sku, onSale: p.active && !p.hidden, qty: p.qty ?? 0, tracked: p.qty != null, updatedAt: p.updatedAt },
-    hareketler: rows.slice(0, HAREKET_SAYFA).map((r) => ({ id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.ref, userName: r.userName ?? null })),
+    hareketler: rows.slice(0, HAREKET_SAYFA).map((r) => ({ id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null })),
     devami,
   };
 }

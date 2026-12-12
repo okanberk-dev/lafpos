@@ -13,7 +13,7 @@ import { useOutbox } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
 import { useLive } from '@/lib/live';
-import { EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
+import { EXTRA_TITLE_KEYS, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { cevir, cevirisiVar } from '@shared/dil';
 import { useBarEnabled, useServiceMode, useTablesInUse } from '@/lib/serviceMode';
@@ -403,7 +403,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
           {/* Marka: kasada işletmenin L'Af karosu; AsilPOS Uzaktan ürünün kendisi, orada AsilPOS logosu (29 Kas 2026) */}
           {REMOTE ? <AsilPosKaro size="md" title="AsilPOS" /> : <LafTile size="md" />}
           <div className="ml-1 min-w-0 flex-1">
-            <p className="truncate font-headline text-[18px] font-bold leading-[1.375rem] tracking-[-0.025em]">{current?.title ?? EXTRA_TITLES[location.pathname] ?? ''}</p>
+            <p className="truncate font-headline text-[18px] font-bold leading-[1.375rem] tracking-[-0.025em]">{current?.title ?? (EXTRA_TITLE_KEYS[location.pathname] ? t(EXTRA_TITLE_KEYS[location.pathname]!) : EXTRA_TITLES[location.pathname]) ?? ''}</p>
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
           </div>
           {!REMOTE && <InternetBadge compact />}

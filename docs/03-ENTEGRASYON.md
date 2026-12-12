@@ -1130,6 +1130,25 @@ reddetmez.
   paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
   Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel
   satırı Aylık harcamalar'a o kategoriyle, ödemesi "Kart" olarak yazar.
+- `iadeler` (12 Aralık 2026, KP-17a; mağaza kasası, [kenya/iade-tasarim.md](kenya/iade-tasarim.md)): o gün yapılan,
+  önceki iş günlerinin fişinden iade belgeleri. `{ count, total, cash, payments[{ name, zField, kind, channel, count,
+  amount }], vat[{ rate, code?, base, vat }], docs[{ no, at, originalDate, originalZNo, reason, late, total, lines[{
+  name, qty, amount, restock }] }] }`; tutarlar pozitif ve "düşülecek" (`docs` en çok 2000). **Ciro alanlarına girmez:**
+  `z.*`, `lines[]`, `payments[]` ve `vat[]` iadeden etkilenmez, asıl günün gövdesi değişmez; net ciro
+  `z.zTotal − iadeler.total` ([hesap-sozlesmesi.md](hesap-sozlesmesi.md) §5). Nakit iade çekmeceden çıkar:
+  `z.expectedCash` onu düşer, `z.cashIn` onu içermez (`cash_in` "satış dışında giren" kalır), Kasa raporu metni onu
+  "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar ve Z bloğundan sonra ayrı "Önceki gün iadeleri" bloğu
+  (belge sayısı, toplam, yol başına, KDV dökümü, net ciro). **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
+  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. **Yokken:** alanı bilmeyen panel
+  atar (`z.object`), günü reddetmez; ama panel beklenen nakdi gövdeden kendisi kurar (açılış + `z.cash` + `z.cashIn` −
+  `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
+  hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
+  kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **günler arası iadeyi getiren kasa sürümü
+  (0.54.0) panelin `iadeler` PR'ından sonra birleşir**: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
+  açık gönderir (özellik kataloğunda `durum: "sirada"` olsa da profile girer) ve kasada ayrıca kapı yoktur. O PR KES gününün
+  panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
+  gösterimi (Kasa raporu, Satışlar, beklenen nakitten `iadeler.cash`), Kasa raporu metninin "Önceki gün iadeleri"
+  bloğunun aynası ayrı PR'dır.
 
 **Personel alanı (24 Kasım 2026; §4.8).** İsteğe bağlı ve eklemeli; lafmaliyet bozuk geleni atar, günü reddetmez.
 

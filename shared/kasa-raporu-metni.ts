@@ -170,6 +170,20 @@ export interface KasaRaporuMeta {
    * Kasa bloğundan sonra ayrı yazılır. Yoksa (ya da eski paket) blok yok
    */
   companyCard?: { amount: number; description: string | null }[] | null;
+  /**
+   * Önceki gün iadeleri (KP-17a; mağaza kasası): Z bloğundan sonra ayrı blok (belge sayısı, toplam, yol başına, KDV oran ve
+   * kodu başına, net ciro). Nakdi Kasa bloğunda "Gün içinde çıkan"ın satırıdır. Yoksa (Türkiye, iadesiz gün) blok yok
+   */
+  iadeler?: IadeBlogu | null;
+}
+
+/** Gün sonu paketinin `iadeler` bloğunun metnin okuduğu kısmı (tutarlar ana birimde, pozitif) */
+export interface IadeBlogu {
+  count?: number;
+  total?: number;
+  cash: number;
+  payments?: { name: string; count?: number; amount: number }[];
+  vat?: { rate: number; code?: string; base: number; vat: number }[];
 }
 
 // ─── Hesap (lafmaliyet src/lib/cash-report.ts computeCash, src/lib/cash-revenue.ts dayRevenue) ─
@@ -343,6 +357,19 @@ function okcTextBlock(f: HesapGirdisi, kasa: KasaAdi | undefined): string[] {
   return out;
 }
 
+/**
+ * Önceki gün iadeleri bloğu (KP-17a): ciroya girmez, ayrı yazılır. Belge sayısı ve toplam, ödeme yolu başına, KDV oran (ve
+ * vergi kodu) başına matrah ve KDV, net ciro (Z toplamı − iade). Blok yoksa boş: Türkiye'nin metni aynı
+ */
+function iadeBlock(b: KasaRaporuMeta['iadeler'], zTotal: number): string[] {
+  if (!b?.count || !b.total) return [];
+  const out = ['*Önceki gün iadeleri*', `${b.count} iade belgesi: ${money(b.total)} (ciroya girmez)`];
+  for (const p of b.payments ?? []) out.push(`• ${p.name}: ${money(p.amount)}`);
+  for (const v of b.vat ?? []) out.push(`• KDV ${v.code ? `${v.code} ` : ''}%${v.rate}: matrah ${money(v.base)} · KDV ${money(v.vat)}`);
+  out.push(`Net ciro (satış − iade): ${money(r2(zTotal - b.total))}`);
+  return out;
+}
+
 /** Teslimin satırı: "4.321 ₺ · Kime: Ali" */
 const handedOverLine = (amount: number, to: string | null) => `${money(amount)}${to ? ` · Kime: ${to}` : ''}`;
 
@@ -395,7 +422,7 @@ export function kasaRaporuMetni(rapor: KasaRaporuAlanlari, meta: KasaRaporuMeta)
   const kart = okcTextBlock(f, meta.kasa);
   const w = meta.waste;
   const waste = w?.ikram || w?.zayi ? ['*Zayi & ikram*', ...(w.ikram ? [`İkram: ${w.ikram}`] : []), ...(w.zayi ? [`Zayi: ${w.zayi}`] : [])] : [];
-  const blocks = [head, z, kasa, companyCardBlock(meta.companyCard), kart, waste, f.note ? [`Not: ${f.note}`] : []].filter((b) => b.length);
+  const blocks = [head, z, iadeBlock(meta.iadeler, f.zTotal), kasa, companyCardBlock(meta.companyCard), kart, waste, f.note ? [`Not: ${f.note}`] : []].filter((b) => b.length);
   return blocks.map((b) => b.join('\n')).join('\n\n');
 }
 
@@ -446,6 +473,11 @@ export interface GunSonuPaketi {
   companyCardExpenses?: { amount: number; description: string }[];
   /** Yazarkasanın belgeleri; `voided` gün kapandıktan sonra cihazda iptal edilen fişler (eski gövdede yok) */
   okc?: { cash: number; card: number; total: number; voided?: { cash: number; card: number } } | null;
+  /**
+   * Önceki gün iadeleri (KP-17a; mağaza kasası): nakit iade çekmeceden çıkmıştır (`cashIn` onu geri ekler). Yalnız iadesi
+   * olan günde; Türkiye'nin paketinde yok
+   */
+  iadeler?: IadeBlogu | null;
 }
 
 /** Gövdenin ikram satırı: tür yoksa (eski kasa) nedenin ön eki ("Zayi: …") */
@@ -564,7 +596,11 @@ export function kasaRaporuGirdisi(
     description: m.description || null,
     photo: false,
   }));
-  const cashOut = moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver);
+  // Önceki gün nakit iadesi (KP-17a) kasadan çıkanların bir satırıdır: olması gereken kasanın beklenen nakdiyle tutar.
+  // Yalnız iadesi olan mağaza gününde; Türkiye'nin metni aynı
+  const iadeNakdi = p.iadeler?.cash ?? 0;
+  if (iadeNakdi > 0) cashOuts.push({ kind: 'harcama', amount: iadeNakdi, store: null, description: 'Önceki gün nakit iadesi', photo: false });
+  const cashOut = r2((moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver)) + iadeNakdi);
   const carry = o.onceki && z.expectedOpening != null ? devirDenetimi(p.date, z.openingCash, { date: o.onceki, amount: z.expectedOpening }) : null;
   const note =
     [
@@ -619,6 +655,7 @@ export function kasaRaporuGirdisi(
     next: counted && o.sonraki ? devirDenetimi(o.sonraki.date, o.sonraki.opening, { date: p.date, amount: z.countedCash! }) : null,
     ...(counted ? {} : { sayimYok: true }),
     ...(p.companyCardExpenses?.length ? { companyCard: p.companyCardExpenses.map((m) => ({ amount: m.amount, description: m.description || null })) } : {}),
+    ...(p.iadeler?.count ? { iadeler: p.iadeler } : {}),
   };
   return { rapor, meta };
 }

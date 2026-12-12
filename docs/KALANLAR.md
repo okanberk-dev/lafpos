@@ -84,7 +84,7 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
 2. **KP-6b vergi kodu sütunu** yazıldı (aşağıda); panel eşi: hesap sözleşmesinin §6 eki lafmaliyet'e aynı baytla.
 3. **KP-18 ödemede işlem kodu** ve **KP-14 büyük katalog** yazıldı (aşağıda). Sıradaki: **KP-15 perakende satış ekranı**
    ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
-   stok belgesi** yazıldı (aşağıda; sıradaki stok işleri **KP-55 kasadan okutma** ve **KP-24 stok özeti**), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
+   stok belgesi** yazıldı (aşağıda; sıradaki stok işleri **KP-55 kasadan okutma** ve **KP-24 stok özeti**), **KP-17a günler arası iade** yazıldı (aşağıda; sıradaki **KP-17b değişim ve mağaza kredisi** ve panelin `iadeler` bloğu), **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
 4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
    platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
 5. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
@@ -163,6 +163,27 @@ kasasının bağlantı sorusu ve istek düzeni aynı (`tests/stok-belgesi-kafe-s
 yazana dek `sayilmayanlar` boş gider ve stoklu ürünler `disarida` sayılır (sayılmayan ürün yalnız "sıfırla" ile düzelir);
 kesirli birimli ürün (metre, kg) sayımda uygulanmaz. Panel tarafı (KP-46b uçları, KP-48b onay) dalda; uçtan uca deneme
 ikisi birleşince.
+
+**KP-17a günler arası iade (dal `gunler-arasi-iade`, `kasa-stok-belgesi`'nin üstüne; kasa 0.54.0, profil seviyesi 11; göç
+0036 yalnız ekleme; taslak PR yok):** mağaza kasasında (profil `perakende` ve `iade` özelliği) Kasa › Bugün'den "İade":
+önceki iş günlerinin fişi fiş no, işlem kodu, tarih ve tutarla bulunur; satır ve adet, neden, satılabilir ya da hasarlı,
+iade yolu asıl fişin ödeme türlerinden (tür başına kalan kadar; kart ve M-Pesa'da geri ödemenin işlem kodu), yetkili onayı
+(`iade.onay`, yoksa PIN), iade fişi. Asıl günün Z'si ve gövdesi değişmez; bugünün Z'sinde "Önceki gün iadeleri" bloğu,
+nakit iade beklenen nakitten düşer; gün yükünde yalnız iadesi olan günde `iadeler` bloğu (`docs/03-ENTEGRASYON.md` §4,
+`docs/hesap-sozlesmesi.md` §5 ve §9; tasarım `docs/kenya/iade-tasarim.md`). İade süresi Yönetim › Ayarlar'da (varsayılan
+14 gün), "iade edilmez (hijyen)" işareti ürün çekmecesinde. Kafe kasasında hiçbir şey değişmez
+(`tests/iade-kafe-sabit.test.ts`, taban dalda üretildi). Kalan: **KP-17b** (değişim iki kayıt, mağaza kredisi; iade yolu
+listesine `magaza_kredisi`), **panel** (Asil yönetim paneli deposunda ayrı PR: `iadeler` bloğunun kabulü, Kasa raporu ve
+Satışlar'da gösterimi, beklenen nakitten `iadeler.cash`, Kasa raporu metninin aynası, hesap sözleşmesinin yeni kopyası ve
+SHA sabiti; o PR'a dek panel bloğu atar ve beklenen nakdi gövdeden kendisi kurduğu için nakit iade kadar sahte kasa açığı
+gösterir: **bu kasa sürümü (0.54.0) panelin `iadeler` PR'ından sonra birleşir**, çünkü panel ev ve yaşam perakende şubesinde `iade`
+özelliğini varsayılan açık gönderir; PR KES gününün panelde açılmasının da ön koşulu; özellik açık ama panel hazır değilken
+kasada kapı ya da uyarı ayrıca düşünülebilir), **KP-15a satış ekranından İade girişi** (KP-15a
+ana dala girince), AsilPOS Uzaktan özetinde iade. Görevden bilinçli sapmalar (gerekçe tasarım belgesi §1): "iade edilmez
+(hijyen)" işareti ürün sütunu değil ayrı tablo (`product_no_return`; Türkiye'nin ürün satırı ve açılış verisi değişmesin),
+iade süresi ayar tablosu değil `sync_state` `iade.ayar` (Yönetim › Ayarlar'ın yanıtı Türkiye'de aynı kalsın). Hasarlı
+iade satırı stok defterine iki hareket yazar (`iade` +adet ve `iade_hasarli` −adet; bakiye değişmez). Önceden
+özelleştirilmiş mağaza rol setlerine `iade.yap` ve `iade.onay` profil mağazaya geçince bir kez eklenir (kafede eklenmez).
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

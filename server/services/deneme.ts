@@ -13,6 +13,7 @@ import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
 import { stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
 
 /**
@@ -122,9 +123,26 @@ function finalizeDays(t: Tx | DB, now = Date.now()) {
   const today = businessDate(now);
   const proven = provenDayIds(t, real);
   const firstProven = real.filter((d) => proven.has(d.id)).map((d) => d.date).sort()[0];
-  const early = real.filter((d) => !proven.has(d.id) && (firstProven == null || d.date < firstProven));
+  const early = iadeKesimi(t, real.filter((d) => !proven.has(d.id) && (firstProven == null || d.date < firstProven)));
   const earlyReal = getSettings().liveSince == null && early.length > 0 && real.every((d) => d.date < today) ? early : null;
   return { trial, earlyReal, keptReal: real.length - early.length };
+}
+
+/**
+ * Silinecek gerçek görünen günlerden birinin fişinden kalan bir günde (ya da bugün) iade belgesi yazılmışsa (KP-17a;
+ * mağaza kasası) o gün ve sonrası önerilmez: belge numaralıdır (KP-26 onu bildirir) ve nakdi kalan günün kasasından
+ * çıkmıştır; asıl fiş silinirse belge yetim kalır ya da kalan günün beklenen nakdi bozulur. Kafede iade tablosu boştur
+ */
+function iadeKesimi(t: Tx | DB, early: DayRow[]): DayRow[] {
+  let kalan = early;
+  while (kalan.length) {
+    const ids = kalan.map((d) => d.id);
+    const bagli = new Set(baskaGundeIadeEdilenler(t, ids));
+    if (!bagli.size) break;
+    const kesim = kalan.filter((d) => bagli.has(d.id)).map((d) => d.date).sort()[0]!;
+    kalan = kalan.filter((d) => d.date < kesim);
+  }
+  return kalan;
 }
 
 function rangeOf(days: DayRow[]): DayRangeDTO {
@@ -232,7 +250,9 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     // Uzaktan'da boşaltılacak tarihler: silinen bütün günlerin
     const removedDates = [...new Set(t.select({ date: schema.businessDays.date }).from(schema.businessDays).all().map((d) => d.date))];
 
-    // Hareketler: önce bağlı kayıtlar, sonra adisyon ve gün (yabancı anahtar sırası)
+    // Hareketler: önce bağlı kayıtlar, sonra adisyon ve gün (yabancı anahtar sırası). Günler arası iade belgeleri ve
+    // sayacı (KP-17a; mağaza kasası, kafede boş) adisyondan önce; stok hareketleri aşağıda stok tablolarıyla
+    iadeTablolariniSil(t);
     t.delete(schema.fiscalReceipts).run();
     t.delete(schema.platformOrders).run();
     t.delete(schema.roomSessions).run();
@@ -314,6 +334,8 @@ export interface PurgeCounts {
   roomSessions: number;
   customerLedger: number;
   outbox: number;
+  /** Silinen iade belgeleri (KP-17a; yalnız varken: kafenin sayıları ve denetim verisi aynı kalır) */
+  returns?: number;
 }
 
 /**
@@ -355,6 +377,12 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
   c.payments = t.delete(schema.payments).where(inArray(schema.payments.id, paymentIds)).run().changes;
   // Mağaza kasasında silinen siparişlerin stok hareketleri; bakiye kalan hareketlerden yeniden (KP-16a; kafede boş)
   stokSiparisleriniSil(t, orderIds);
+  // O günlerde yazılan ya da o günlerin fişinden yapılan iade belgeleri ve stok hareketleri (KP-17a; kafede boş)
+  const iadeler = gunlerinIadeleri(t, dayIds);
+  if (iadeler.length) {
+    stokSiparisleriniSil(t, iadeler);
+    c.returns = iadeleriSil(t, iadeler);
+  }
   c.items = t.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).run().changes;
   c.orders = t.delete(O).where(inArray(O.dayId, dayIds)).run().changes;
   c.cashMovements = t.delete(schema.cashMovements).where(inArray(schema.cashMovements.dayId, dayIds)).run().changes;
@@ -374,6 +402,8 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
 }
 
 const dateTr = (d: string | null) => (d ? d.split('-').reverse().join('.') : '');
+/** Denetim iletisinin iade eki (yalnız iade belgesi silindiyse; kafenin iletisi aynı) */
+const iadeSayisi = (c: Pick<PurgeCounts, 'returns'>) => (c.returns ? `, ${c.returns} iade belgesi` : '');
 
 /**
  * Yarım kalmış geçişin tamamlanması (deneme kapanmış, gerçek gün var, `liveSince` yok). Deneme günleri ve bütün
@@ -401,7 +431,7 @@ function finalizeLive(t: Tx, user: AuthUser, input: FinishInput, backup: string,
   const closedUsers = others.map((u) => u.name);
   const days = realDayCount(t);
   const what = purged.days
-    ? `${purged.days} gün silindi (${dateTr(purged.from)}–${dateTr(purged.to)}${purged.realDays ? `; ${purged.realDays} tanesi gerçek görünen ama deneme olan gün` : ''}): ${purged.orders} adisyon, ${purged.payments} ödeme, ${purged.cashMovements} kasa hareketi`
+    ? `${purged.days} gün silindi (${dateTr(purged.from)}–${dateTr(purged.to)}${purged.realDays ? `; ${purged.realDays} tanesi gerçek görünen ama deneme olan gün` : ''}): ${purged.orders} adisyon, ${purged.payments} ödeme, ${purged.cashMovements} kasa hareketi${iadeSayisi(purged)}`
     : 'silinecek deneme günü yoktu, hiçbir kayıt silinmedi';
   fx.audit(t, {
     userId: user.id,
@@ -461,6 +491,9 @@ function dayDeleteBlock(t: Tx | DB, day: typeof schema.businessDays.$inferSelect
     .where(or(and(inArray(P.orderId, orderIds), ne(P.dayId, day.id)), and(eq(P.dayId, day.id), sql`${P.orderId} not in (select ${O.id} from ${O} where ${O.dayId} = ${day.id})`)))
     .get();
   if (cross) return 'Bu günün adisyonlarından biri başka bir günde ödenmiş (ya da başka günün adisyonu bu gün ödenmiş): gün silinmez';
+  // Bu günün fişinden başka bir günde yazılmış iade belgesi (KP-17a; kafede tablo boş): belge numaralıdır, nakdi o günün
+  // kasasından çıkmıştır; silinirse o günün beklenen nakdi geri ödenen kadar artar. Bu günde yazılmış iadeler günle gider
+  if (baskaGundeIadeEdilenler(t, [day.id]).length) return 'Bu günün fişinden başka bir günde iade yapılmış (iade belgesi o günde kayıtlı): gün silinmez';
   const L = schema.customerLedger;
   const ledger = t
     .select({ id: L.id })
@@ -518,7 +551,7 @@ export function deleteTrialDay(user: AuthUser, input: { dayId: string; confirmDa
       userId: user.id,
       action: 'day.delete',
       severity: 'alarm',
-      message: `${user.name} deneme gününü sildi: Z ${check.zNo} (${dateTr(check.date)}): ${counts.orders} adisyon, ${counts.payments} ödeme, ${counts.cashMovements} kasa hareketi; yedek ${backup}`,
+      message: `${user.name} deneme gününü sildi: Z ${check.zNo} (${dateTr(check.date)}): ${counts.orders} adisyon, ${counts.payments} ödeme, ${counts.cashMovements} kasa hareketi${iadeSayisi(counts)}; yedek ${backup}`,
       data: { dayId: check.dayId, date: check.date, zNo: check.zNo, counts, backup },
     });
     return { date: check.date, zNo: check.zNo, backup, counts };

@@ -19,7 +19,7 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Chip, Field, Input, Label, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorState, Notice } from '@/components/ui/misc';
-import { del, errorMessage, get, patch, post } from '@/lib/api';
+import { del, errorMessage, get, patch, post, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -707,6 +707,7 @@ function ProductDrawer({
   // Mağaza ürün alanları (KP-13; shared/urun-alanlari.ts): yalnız mağaza kasasında "Mağaza bilgileri" bölümü. Kafe kasasında
   // çekmece bugünkü gibi (barkod yerinde, istekte yeni alan yok)
   const magaza = useEk('magazaUrun');
+  const magazaIade = useEk('magazaIade');
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
@@ -987,6 +988,8 @@ function ProductDrawer({
             attrError={tried ? attrError : null}
           />
         )}
+        {/* İade edilmez (hijyen; KP-17a): yalnız mağazada iade açıkken ve kayıtlı üründe; ayrı uçla hemen yazılır */}
+        {product && magazaIade && <HijyenAlani productId={product.id} />}
         {secenekAcik && (
         <div>
           <Label>Seçenek grupları</Label>
@@ -1033,6 +1036,31 @@ function ProductDrawer({
       )}
     </QuickLook>
   );
+}
+
+/**
+ * "İade edilmez (hijyen)" işareti (KP-17a, mağaza): iç giyim, kozmetik gibi ürün yalnız kusurluysa ve hasarlı stoka
+ * geri alınır. İşaret ürün kaydından ayrı tutulur (ürün yükü ve kafe değişmez); anahtar hemen yazar, denetim kaydına girer
+ */
+function HijyenAlani({ productId }: { productId: string }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['iade', 'hijyen'], queryFn: () => get<{ productIds: string[] }>('/iade/hijyen') });
+  const [busy, setBusy] = useState(false);
+  const on = q.data?.productIds.includes(productId) ?? false;
+  const set = async (noReturn: boolean) => {
+    setBusy(true);
+    try {
+      await put(`/iade/hijyen/${productId}`, { noReturn });
+      await qc.invalidateQueries({ queryKey: ['iade', 'hijyen'] });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (q.isError) return null;
+  return <Toggle checked={on} onChange={(v) => void set(v)} disabled={busy || q.isPending} label={t('iade.hijyenAlan')} hint={t('iade.hijyenIpucu')} block className="pt-3" />;
 }
 
 /**

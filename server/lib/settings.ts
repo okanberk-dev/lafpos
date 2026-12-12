@@ -4,7 +4,7 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
-import { profilAyarlari } from '@shared/profil-ekranlari';
+import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { kasaProfili } from './profil';
 
@@ -356,10 +356,15 @@ export function setSyncState(key: string, value: unknown) {
 /**
  * Sonradan eklenen yetkiler, yönetimden özelleştirilmiş (kayıtlı) rol setlerine bir kez eklenir: kayıtlı set
  * kaydedildiği günün yetkilerini sayar, yeni yetki o rolde sessizce kapalı kalırdı (ör. müdür ödenmez onaylayamazdı).
- * Benzer yetkileri (`like`) taşıyan rollere eklenir; patron sonra kaldırırsa bir daha eklenmez.
+ * Benzer yetkileri (`like`) taşıyan rollere eklenir; patron sonra kaldırırsa bir daha eklenmez. Profil ekine bağlı yetki
+ * (`ek`; ör. mağazanın iadesi, KP-17a) yalnız o ek açıkken eklenir ve ancak o zaman "yapıldı" sayılır: kafenin kayıtlı
+ * ayarı hiç değişmez, profil sonradan mağazaya geçince (profil uygulanınca yeniden çağrılır) eklenir.
  */
-const ADDED_PERMISSIONS: { permission: Permission; like: Permission[] }[] = [
+const ADDED_PERMISSIONS: { permission: Permission; like: Permission[]; ek?: ProfilEkAnahtari }[] = [
   { permission: 'siparis.odenmez', like: ['siparis.ikram', 'odeme.iade'] },
+  // Kasiyer iadeyi başlatır (ödeme alan ve gün açan), yetkili onaylar (ödeme iptal eden ve kasa rakamını gören)
+  { permission: 'iade.yap', like: ['odeme.al', 'kasa.gun'], ek: 'magazaIade' },
+  { permission: 'iade.onay', like: ['odeme.iade', 'kasa.rakam'], ek: 'magazaIade' },
 ];
 
 const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';
@@ -416,9 +421,9 @@ export function upgradeStoredSettings() {
 export const ESKI_ADRES_VARSAYILANI = 'Tuzla, İstanbul';
 const ADDED_KEY = 'rol-yetki-eklemeleri';
 
-export function upgradeRoleSets() {
+export function upgradeRoleSets(profil = kasaProfili()) {
   const done = new Set(getSyncState<string[]>(ADDED_KEY) ?? []);
-  const todo = ADDED_PERMISSIONS.filter((a) => !done.has(a.permission));
+  const todo = ADDED_PERMISSIONS.filter((a) => !done.has(a.permission) && (!a.ek || ekAcik(a.ek, profil)));
   if (!todo.length) return;
   const matrix: RoleMatrix = { ...getSettings().rolePermissions };
   let changed = false;

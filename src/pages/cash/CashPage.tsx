@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, PencilLine, Receipt } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, PencilLine, Receipt, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl, tlPlain } from '@shared/money';
 import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
 import { fmtDateLong, fmtDateShort, fmtTime } from '@shared/time';
 import { type BusinessDayDTO, CASH_MOVE_PAYMENT_LABEL, CASH_MOVE_PAYMENTS, type CashMovePayment, type ShiftCountDTO, type ZSummary } from '@shared/types';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Terim } from '@/components/ui/Terim';
@@ -18,6 +18,8 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
+import { useEk } from '@/lib/profilKapisi';
 import { countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
 import { keepDayCloseDraftFor, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
 import { type OpeningSuggestion, openingSourceText } from '@/lib/lafmaliyet';
@@ -112,6 +114,9 @@ const OPENING_REASON_MIN = 100;
 export default function CashPage() {
   const boot = useBoot();
   const can = useCan();
+  const t = useT();
+  // Günler arası iade (KP-17a): yalnız mağazada `iade` özelliği açıkken; kafede düğme yok
+  const iadeVar = useEk('magazaIade') && can('iade.yap');
   const qc = useQueryClient();
   const [tab, setTab] = useState<'bugun' | 'gecmis'>('bugun');
   const current = useQuery({ queryKey: ['cash', 'day'], queryFn: () => get<DayResponse>('/cash/day'), refetchInterval: 60_000 });
@@ -634,7 +639,7 @@ export default function CashPage() {
               Bu güne yeni adisyon ve ürün eklenmez; açık adisyonların ödemesi alınır. Gün sonunu aldıktan sonra yeni günü açın
             </Notice>
           )}
-          {(can('kasa.hareket') || can('kasa.gun')) && (
+          {(can('kasa.hareket') || can('kasa.gun') || iadeVar) && (
             // Günün eylem şeridi: solda kasa hareketleri, sağda vardiya devri ve gün sonu (telefonda gün sonu sayfanın sonunda)
             <div className="flex flex-wrap items-center gap-2">
               {can('kasa.hareket') && (
@@ -649,6 +654,12 @@ export default function CashPage() {
                     );
                   })}
                 </div>
+              )}
+              {iadeVar && (
+                <Link to="/iade" className={buttonClass('secondary', 'md', { className: 'max-sm:w-full' })}>
+                  <RotateCcw aria-hidden="true" className="size-4" />
+                  {t('iade.kasaDugmesi')}
+                </Link>
               )}
               {can('kasa.gun') && (
                 <div className={cn('flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1 sm:ml-auto', stale && 'max-sm:hidden')}>

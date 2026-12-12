@@ -882,6 +882,98 @@ export interface ZSummary {
   topProducts: { name: string; qty: number; amount: number }[];
   byUser: { userId: string; name: string; orders: number; amount: number }[];
   openOrdersAtClose: number;
+  /**
+   * Önceki gün iadeleri (KP-17a; mağaza kasası): bu iş gününde önceki günlerin fişinden yapılan iade belgeleri. Ciroyu
+   * (`netSales`, ödeme ve KDV dökümü) değiştirmez, ayrı blok; nakit iade `expectedCash`'ten düşülmüştür. Yalnız iadesi olan
+   * günde; eski Z'lerde ve kafede yok
+   */
+  oncekiGunIadeleri?: OncekiGunIadeleri;
+}
+
+/** Z'nin önceki gün iadeleri bloğu (tutarlar kuruş, pozitif) */
+export interface OncekiGunIadeleri {
+  count: number;
+  total: number;
+  /** Nakit iade (kasadan çıkan) */
+  cash: number;
+  payments: { methodId: string; name: string; zField: ZField; kind: string; channel: string | null; count: number; amount: number }[];
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
+  docs: { id: string; no: number; at: number; orderNo: number; originalDate: string; originalZNo: number; reason: string; late: boolean; total: number; lines: { name: string; qty: number; amount: number; restock: boolean }[] }[];
+}
+
+/** İade ekranının arama sonucu: önceki günün kapanmış fişi */
+export interface IadeAramaSatiri {
+  orderId: string;
+  orderNo: number;
+  date: string;
+  zNo: number;
+  closedAt: number | null;
+  total: number;
+  /** Bu fişten şimdiye dek iade edilen */
+  returned: number;
+  /** İade süresinin dışında */
+  late: boolean;
+  /** Ödeme türleri ve işlem kodları (aramada eşleşen kod dahil) */
+  payments: { name: string; amount: number; reference: string | null }[];
+}
+
+/** İade ekranının fiş dökümü: kalem başına satılan, iade edilen ve iade edilebilir adet, ödeme yollarının sınırı */
+export interface IadeSiparisDTO {
+  orderId: string;
+  orderNo: number;
+  date: string;
+  zNo: number;
+  closedAt: number | null;
+  total: number;
+  late: boolean;
+  sureGun: number;
+  lines: {
+    itemId: string;
+    name: string;
+    productId: string | null;
+    qty: number;
+    unitPrice: number;
+    /** Kalemin ödenen payı (indirimler düşülmüş, KDV dahil) */
+    net: number;
+    returnedQty: number;
+    returnedAmount: number;
+    /** İade edilemezse nedeni: ikram, ödenmez, iptal, hizmet değil; tutarı yok */
+    blocked: 'ikram' | 'iptal' | 'tutarsiz' | null;
+    /** Ürün "iade edilmez (hijyen)" */
+    noReturn: boolean;
+    kdvRate: number;
+    taxCode?: string;
+  }[];
+  ways: { methodId: string; name: string; kind: string; zField: ZField; paid: number; left: number; reference: 'istege' | 'zorunlu' | null }[];
+  returns: { id: string; no: number; at: number; total: number }[];
+}
+
+/** Yazılmış iade belgesi (fiş ve sonuç ekranı) */
+export interface IadeBelgesiDTO {
+  id: string;
+  no: number;
+  at: number;
+  orderId: string;
+  orderNo: number;
+  originalDate: string;
+  originalZNo: number;
+  reason: string;
+  note: string | null;
+  buyerName: string | null;
+  buyerPhone: string | null;
+  total: number;
+  late: boolean;
+  training: boolean;
+  userName: string | null;
+  approverName: string | null;
+  lines: { itemId: string; name: string; qty: number; amount: number; kdvRate: number; taxCode?: string; restock: boolean }[];
+  payments: { methodId: string; name: string; kind: string; amount: number; reference: string | null }[];
+  kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+}
+
+/** Yönetim › Ayarlar'ın mağaza kartı: iade süresi */
+export interface IadeAyarDTO {
+  sureGun: number;
 }
 
 /** Yönetim › Ağ ve uzaktan erişim: sunucunun dinlediği adresler */

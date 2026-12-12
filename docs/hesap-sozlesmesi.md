@@ -69,6 +69,11 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 - Ödeme kırılımı: `z.cash + z.card + z.mealCard + z.online + z.other = z.zTotal`.
 - Mobil para (M-Pesa) yeni Z alanı açmaz: `z.other`'ın içindedir, ödeme satırı `zField: other`, `kind: mobil` ile gider.
 - Online ödenmiş sipariş kasada tahsil edilmez ve satış listesine girmez.
+- Önceki gün iadesi (mağaza kasası, KP-17a): önceki bir iş gününün fişinden yapılan iade ayrı belgedir, iadenin
+  yapıldığı günün gövdesinde `iadeler` bloğuyla gider (`iadeler.total`, yol başına `iadeler.payments[]`, oran ve kod
+  başına `iadeler.vat[]`, belgeler `iadeler.docs[]`). Ciro alanlarına (`z.*`, `lines[]`, `payments[]`, `vat[]`) girmez:
+  asıl günün cirosu ve gövdesi değişmez, iade günü cirosu iadeden etkilenmez. Net ciro isteyen taraf
+  `z.zTotal − iadeler.total` hesaplar. Tutarlar pozitiftir; blok yalnız iadesi olan günde vardır.
 
 ## 6. KDV
 
@@ -96,7 +101,8 @@ Belge yalnız formülleri, yuvarlamayı ve formüllerin hangi gövde alanına ba
 
 ## 9. Kasa
 
-- Beklenen = açılış + nakit satış + nakitle cari tahsilatı + giren − harcama − gün içi teslim.
+- Beklenen = açılış + nakit satış + nakitle cari tahsilatı + giren − harcama − gün içi teslim − önceki gün nakit
+  iadesi (`iadeler.cash`; yalnız mağaza kasasında, iade varken). `z.cashIn` nakit iadeyi içermez.
 - Fark = sayılan − beklenen.
 - Devir = sayılan − gün sonu teslim. AsilPOS'ta gün sonu teslim yoktur (teslim gün içinde yazılır), devir sayılandır.
 - Ertesi günün beklenen açılışı önceki gerçek günün devridir. lafmaliyet devri düzelttiyse ertesi açılışta o

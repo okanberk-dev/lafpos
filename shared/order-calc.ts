@@ -529,3 +529,61 @@ export function splitState(people: number, paidShares: number, remaining: Kurus,
   const manual = !!amounts && splitAmountsError(amounts, left, remaining, kesir) === null;
   return { people, paid: paidShares, left, shares: manual ? [...amounts!] : splitEven(remaining, left, kesir), manual };
 }
+
+// ─── Günler arası iade (KP-17a; docs/kenya/iade-tasarim.md §3) ──────────────
+
+/**
+ * Önceki günün fişinden iade edilen adetlerin tutarı: kalemin müşterinin ödediği payı (`lineNet`; kalem ve adisyon
+ * indirimi düşülmüş, KDV dahil) adetlere eşit bölünür (`allocate`; kesir 0'da tam şilin), iade edilen adetler sıradaki
+ * payları alır. Kalemin son adetleri iade edilince tutar `net − önceki iadelerin tutarı`dır: yuvarlama son iadede kapanır,
+ * toplam iade ödenen payı hiç aşmaz. `onceAdet` ve `onceTutar` bu kalemin önceki iade belgelerinin toplamı. Adet tam sayı;
+ * kalanı aşan adet kalana indirilir (sunucu ayrıca reddeder)
+ */
+export function iadeSatirTutari(net: Kurus, qty: number, onceAdet: number, onceTutar: Kurus, adet: number, kesir = 2): Kurus {
+  const n = Math.max(0, Math.trunc(qty));
+  const once = Math.min(n, Math.max(0, Math.trunc(onceAdet)));
+  const k = Math.min(n - once, Math.max(0, Math.trunc(adet)));
+  if (k <= 0 || net <= 0) return 0;
+  if (once + k >= n) return Math.max(0, net - onceTutar);
+  const paylar = allocate(net, Array.from({ length: n }, () => 1), kesir);
+  let toplam = 0;
+  for (let i = once; i < once + k; i++) toplam += paylar[i] ?? 0;
+  return Math.min(toplam, Math.max(0, net - onceTutar));
+}
+
+/**
+ * İade belgesinin KDV dökümü: satırlar oran ve vergi kodu başına (asıl kalemden donmuş), KDV dahil tutar `splitKdv` ile
+ * belge başına ayrılır (adisyonun dökümü gibi). Gün toplamı belgelerin dökümlerinin toplamıdır (`vergiDokumuTopla`)
+ */
+export function iadeKdvDokumu(satirlar: readonly { amount: Kurus; kdvRate: number; taxCode?: string | null }[]): KdvRow[] {
+  const m = new Map<string, { rate: number; code?: string; gross: Kurus }>();
+  for (const s of satirlar) {
+    const code = s.taxCode || undefined;
+    const key = vergiAnahtari({ rate: s.kdvRate, code });
+    const row = m.get(key) ?? { rate: s.kdvRate, ...(code ? { code } : {}), gross: 0 };
+    row.gross += s.amount;
+    m.set(key, row);
+  }
+  return [...m.values()]
+    .filter((r) => r.gross !== 0)
+    .sort(vergiSirasi)
+    .map(({ rate, code, gross }) => {
+      const { net, kdv } = splitKdv(gross, rate);
+      return { rate, ...(code ? { code } : {}), gross, base: net, kdv };
+    });
+}
+
+/**
+ * İade yollarının sınırı: ödeme türü başına asıl fişte o türle alınan (iptal edilmemiş ödemeler, bahşiş hariç) eksi önceki
+ * iade belgelerinde o türle geri verilen. Bir yol bu kalanı aşamaz (nakitle ödenmiş fişin parası M-Pesa'ya iade edilmez)
+ */
+export function iadeYoluSiniri(
+  odemeler: readonly { methodId: string; amount: Kurus }[],
+  oncekiIadeler: readonly { methodId: string; amount: Kurus }[],
+): Record<string, Kurus> {
+  const kalan: Record<string, Kurus> = {};
+  for (const p of odemeler) kalan[p.methodId] = (kalan[p.methodId] ?? 0) + p.amount;
+  for (const r of oncekiIadeler) if (r.methodId in kalan) kalan[r.methodId] = kalan[r.methodId]! - r.amount;
+  for (const k of Object.keys(kalan)) kalan[k] = Math.max(0, kalan[k]!);
+  return kalan;
+}
