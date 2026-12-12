@@ -84,7 +84,7 @@ panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü 
 2. **KP-6b vergi kodu sütunu** yazıldı (aşağıda); panel eşi: hesap sözleşmesinin §6 eki lafmaliyet'e aynı baytla.
 3. **KP-18 ödemede işlem kodu** ve **KP-14 büyük katalog** yazıldı (aşağıda). Sıradaki: **KP-15 perakende satış ekranı**
    ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16b panelden
-   stok belgesi** (KP-16a yazıldı, aşağıda), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
+   stok belgesi** yazıldı (aşağıda; sıradaki stok işleri **KP-55 kasadan okutma** ve **KP-24 stok özeti**), **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
 4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
    platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
 5. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
@@ -150,6 +150,19 @@ değişince belge listesini çeker, sonucu, durumu ve uygulandığını giden ku
 özet yollar. Panelde aynı tablolar `docs/MAGAZA-STOK-SOZLESME.md`'de (Asil yönetim paneli deposu, dal `stok-belgesi`).
 Kafe kasasının sorusu ve panelin Tuzla ve Marina'ya yanıtı değişmez. Kalan: KP-16b (kasa) ve KP-46a/b (panel) bu
 sözleşmeyle yazılır; KP-16b profil seviyesini bir artırır ve kasa kimliğini `sync_state` `stok.kasa`'da sabitler.
+
+**KP-16b panelden stok belgesi (dal `kasa-stok-belgesi`, `buyuk-katalog` ile `stok-belgesi`'nin birleşimi üstüne; kasa
+0.53.0, profil seviyesi 10; göç yok; henüz PR yok):** mağaza kasası bağlantı sorusunda `stok` seviyesini söyler, yanıttaki
+işaret değişince belge listesini bir kez (sayfalı) çeker; onaylı mal kabul ve çıkışı, sonra sayımları işler. Sayımın sonucu
+ürün başına ilk okutma anındaki bakiyeye göre (t* sonrası satış ve mal kabul farka girmez), onaylı sayım uygulanmadan önce
+yeniden hesaplanır (tutmazsa `yeniden_hesap`, kip değiştiyse `egitim_degisti`); kasada olmayan ürünlü mal kabul bekler
+(`urun_yok`), şube kilitlenmez, ürün gelince menü uygulanınca ya da gün açılınca yeniden denenir. Her uygulama tek işlemde
+(hareket, bakiye, `stock_docs_applied`, denetim kaydı, bildirim). Yönetim › Stok'ta "Panelden gelen belgeler" kartı. Kafe
+kasasının bağlantı sorusu ve istek düzeni aynı (`tests/stok-belgesi-kafe-sabit.test.ts`, taban dalda üretildi). Kalan:
+**KP-55** (kasadan okutma olayları, `olaylar`) ve **KP-24** (stok özeti, `ozet`) sıradaki; KP-22 perakende kimliğini ürüne
+yazana dek `sayilmayanlar` boş gider ve stoklu ürünler `disarida` sayılır (sayılmayan ürün yalnız "sıfırla" ile düzelir);
+kesirli birimli ürün (metre, kg) sayımda uygulanmaz. Panel tarafı (KP-46b uçları, KP-48b onay) dalda; uçtan uca deneme
+ikisi birleşince.
 
 **Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar mağazaya geçişte çevrilir,
 ama çevrimde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir, denetim kaydındaki uyarıyla elle düzeltilir); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online

@@ -3704,6 +3704,20 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - **Kişisel veri ve günlük:** panele kişi olarak yalnız onaylayanın (panelden gelir) ve okutanın (KP-55) görünen adı geçer.
   Sunucu günlüğüne belge, sürüm, satır sayısı ve sonuç yazılır; satırların içeriği yazılmaz.
 - **Kabul ölçütleri** planın KP-16 (b) satırındadır; ayrıca kafe kasasının bağlantı sorgusu bayt bayt aynı kalır (test).
+- **Uygulamada (kasa 0.53.0, profil seviyesi 10):** çekim ve gönderim `server/sync/stok-belgesi.ts`, okuma, eşleme, sonuç ve
+  uygulama `server/services/stok-belgesi.ts`, fark hesabı saf işlev olarak `server/services/stok-belge-hesap.ts`. Bir
+  listenin (bütün sayfaları) içinde önce onaylı mal kabul ve çıkış onay anına göre, sonra sayımlar panelin sırasıyla işlenir;
+  `urun_yok` ile bekleyen mal kabul ya da çıkış varken aynı listedeki sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
+  (`onceki_belge`, `sayi` bekleyen belge sayısı). `urun_yok` varken liste panel menüsü uygulanınca ve gün açılınca birer kez
+  yeniden çekilir (yeni ürün eşlenebilir); yoksa bu iki olay istek doğurmaz. Mal kabul ve çıkışın etkin anı panelin onay anı
+  (kasa saatine çevrilmiş), sayım satırınınki ilk okutma anı, sıfırlamanınki bitiş anı. Farkı sıfır çıkan sayılan ürüne de
+  0 adetlik hareket yazılır (ürün "hareketi var" olur, sayım geçmişte görünür) ve `uygulanan`'da `0` ile bildirilir.
+  "Denemeyi bitir" stok tablolarını boşaltmadan önce `uygulandi` bildirimi panele gitmemiş belgelerin kimliğini `sync_state`
+  `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
+  (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
+  liste en sık dakikada bir) ve `POST /api/stock/belgeler/al` (en sık 30 sn) uçlarıyla; ikisi `stok.yonet` ister, kafe
+  kasasında 403. Bu sürümde `ozet` (KP-24) ve `olaylar` (KP-55) gönderilmez; perakende kimliği ürüne yazılana dek (KP-22)
+  `sayilmayanlar` boştur ve stoklu ürünler `disarida` sayılır.
 
 ## 5. Sıklık ve bütçe
 
