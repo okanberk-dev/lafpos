@@ -287,10 +287,15 @@ describe('mağaza kasasında günler arası iade', () => {
     try {
       updateSettings({ rolePermissions: { kasiyer, mudur } });
       setSyncState('rol-yetki-eklemeleri', ['siparis.odenmez']);
-      // Kafe (ya da iadesiz mağaza) profili: kayıtlı setler aynı kalır, iade yetkileri "yapıldı" sayılmaz
+      // Kafe (ya da iadesiz mağaza) profili: kayıtlı setler aynı kalır, iade yetkileri "yapıldı" sayılmaz; ayar ve
+      // senkron satırları (değer ve güncelleme anı) bayt bayt aynı: hiçbir şey yazılmaz
+      const { db, schema } = client;
+      const satirlar = () => JSON.stringify([db.select().from(schema.settings).all(), db.select().from(schema.syncState).all()]);
+      const ham = satirlar();
       for (const p of [VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
         upgradeRoleSets(p);
         expect(getSettings().rolePermissions).toEqual({ kasiyer, mudur });
+        expect(satirlar()).toBe(ham);
       }
       expect(getSyncState<string[]>('rol-yetki-eklemeleri')).toEqual(['siparis.odenmez']);
       // Mağaza: kasiyer başlatmayı, müdür onayı alır; kasiyere onay eklenmez

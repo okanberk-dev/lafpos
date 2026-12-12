@@ -676,6 +676,10 @@ export async function runPerakende(browser) {
           await page.getByRole('button', { name: 'Ara', exact: true }).click();
           const adet = page.locator('li', { hasText: 'Gift Wrap' }).getByRole('group', { name: 'İade adedi' });
           await adet.waitFor({ timeout: 8000 });
+          // Neden seçilmeden önce hijyen ürününün satırında da adet grubu var (rozetle birlikte): üst üste binmez
+          await settle(page);
+          if (!(await page.locator('li', { hasText: 'Duvet Cover Set King' }).locator('[data-iade-adet]').count())) problems.push('döküm: hijyen ürününün adet grubu neden seçilmeden görünmüyor');
+          for (const d of await dokumDuzeni(page)) problems.push(`neden seçilmeden ${d}`);
           await adet.getByRole('button', { name: 'Artır' }).click();
           await page.getByRole('button', { name: 'Müşteri vazgeçti', exact: true }).click();
           await settle(page);
