@@ -148,7 +148,15 @@ Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz.
 Ajan ElevenLabs'te önceden oluşturulur, kimliği `ELEVENLABS_POS_AGENT_ID`'ye girilir; betik ajan oluşturmaz. Tekrar
 çalıştırılabilir: araç gizli değeri (`asilpos_asistani_arac_gizli`) yoksa oluşturur, varsa yalnız `--gizli-yenile` ile
 günceller; araçları ajanın kendi araçları arasında adıyla bulur, fark varsa günceller, yoksa oluşturur; ajanın yalnız
-yönetilen alanlarını (Türkçe, istem, araç listesi, `enable_auth`, ses kaydı kapalı, en çok 10 dakika) farklıysa yazar.
+yönetilen alanlarını (Türkçe, istem, araç listesi, `enable_auth`, ses kaydı kapalı, en çok 10 dakika, "yalnız metin"
+geçersiz kılma izni, tarayıcıya giden olaylar) farklıysa yazar. **Yalnız metin izni:** yazılı sohbet her görüşmenin başında
+`conversation_config_override.conversation.text_only` gönderir; ElevenLabs geçersiz kılmaları varsayılan olarak kapalı
+tutar ve izni açılmamış alanı görüşme başında reddeder (ajanın Security sekmesi). Betik yalnız bu alanın iznini açar
+(`platform_settings.overrides.conversation_config_override.conversation.text_only`, `GECERSIZ_KILMA_IZINLERI`); tarayıcı
+başka bir alan gönderirse izni de oraya eklenir (test ikisini karşılaştırır). **Olaylar:** ajanın `client_events` listesinde
+`agent_response` ve `client_tool_call` yoksa eklenir, listedeki öbür olaylar kalır; liste hiç yoksa yazılmaz. Bu iki alan
+ElevenLabs'in belgesinden yazıldı, gerçek ajana karşı denenmedi: ilk kurulumda `--kuru` çıktısında `platform_settings.overrides`
+satırı görülmeli, sonra bir deneme görüşmesi açılmalı.
 Telefon ajanının kimliği (ve `ELEVENLABS_KORUNAN_AJANLAR`) hedefte, yolda ya da gövdede görülürse durur. Gizli değer
 çıktıya yazılmaz. Webhook'u betik oluşturmaz (gizli değeri yalnız oluşturulurken bir kez verilir): ElevenLabs › Settings ›
 Webhooks'ta HMAC'li webhook oluşturulur (adres `<kök>/api/asistan-ses/webhook`), gizli değeri Vercel'e girilir, betik
