@@ -7,9 +7,10 @@ import { COMP_LABEL } from '@shared/comp';
 import { tlFis, tlKesinPlain, tlPlain } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fmtDateTime } from '@shared/time';
-import type { BootstrapDTO, OrderDTO, PublicSettings } from '@shared/types';
+import type { BootstrapDTO, IadeBelgesiDTO, OrderDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
 import { t as metin } from '@shared/dil';
+import { iadeNo } from '@shared/iade';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { post } from './api';
@@ -556,6 +557,8 @@ export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO;
       <Row l="Açılış nakiti" r={tlPlain(s.openingCash)} />
       <Row l="Kasa girişi" r={tlPlain(s.cashIn)} />
       <Row l="Harcama" r={`-${tlPlain(s.cashOut)}`} />
+      {/* Önceki günlerin fişinden nakit iade (KP-17a; yalnız mağazada iade varken) beklenen nakitten düşer */}
+      {(s.oncekiGunIadeleri?.cash ?? 0) > 0 && <Row l={metin('iade.z.nakit')} r={`-${tlPlain(s.oncekiGunIadeleri?.cash ?? 0)}`} />}
       <Row l="Teslim" r={`-${tlPlain(s.handedOver)}`} />
       {/* Teslimin kime gittiği (eski Z'de yok) */}
       {(s.handedOverBy ?? []).map((r) => (
@@ -573,8 +576,83 @@ export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO;
           <Row l={`Online sipariş (sitede ödendi) ${s.onlineOrders}`} r={tlPlain(s.onlineTotal)} />
         </>
       )}
+      <OncekiGunIadeleriZ s={s} />
       <Hr />
       <div className="rc-foot">AsilPOS yönetim raporudur, mali Z değildir</div>
+    </div>
+  );
+}
+
+/**
+ * Z'de önceki gün iadeleri (KP-17a, mağaza): iade belgeleri ciroya girmez, ayrı blokta; yol başına tutar ve KDV dökümü.
+ * İade yokken (kafede hep) blok basılmaz: Türkiye'nin Z'si değişmez
+ */
+function OncekiGunIadeleriZ({ s }: { s: ZSummary }) {
+  const r = s.oncekiGunIadeleri;
+  if (!r) return null;
+  return (
+    <>
+      <Hr />
+      <div className="rc-caption">{metin('iade.z.baslik')}</div>
+      <Row l={metin('iade.z.belge', { sayi: r.count })} r={`-${tlPlain(r.total)}`} />
+      {r.payments.map((p) => (
+        <Row key={p.methodId} l={`${p.name} (${p.count})`} r={`-${tlPlain(p.amount)}`} />
+      ))}
+      <KdvRows rows={r.kdv} />
+      {r.docs.map((d) => (
+        <Row small key={d.id} l={metin('iade.z.belgeSatiri', { no: iadeNo(d.no), fis: d.orderNo, tarih: d.originalDate })} r={`-${tlPlain(d.total)}`} />
+      ))}
+      <Row small l={metin('iade.z.not')} />
+    </>
+  );
+}
+
+/**
+ * İade fişi (KP-17a): önceki günün fişinden yapılan iadenin belgesi; asıl fiş, satırlar, KDV dökümü, geri ödeme yolları,
+ * yapan ve onaylayan, müşteri imzası. Mali değeri yoktur (mağazada eTIMS kredi notu KP-31'de). Tutarlar sunucunun DTO'su
+ */
+export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelgesiDTO }) {
+  const b = belge;
+  return (
+    <div className="rc">
+      <Header boot={boot} title={metin('iade.fis.baslik')} />
+      <div className="rc-block">
+        <Row l={metin('iade.fis.no')} r={iadeNo(b.no)} />
+        <Row l={metin('iade.fis.tarih')} r={fmtDateTime(b.at)} />
+        <Row l={metin('iade.fis.asil')} r={`#${b.orderNo} · ${b.originalDate} · Z ${b.originalZNo}`} />
+        <Row l={metin('iade.fis.neden')} r={metin(`iade.neden.${b.reason as 'kusurlu'}`)} />
+        {b.note && <Row small l={b.note} />}
+        {b.training && <Row strong l={metin('iade.egitim')} />}
+      </div>
+      <Hr />
+      {b.lines.map((l) => (
+        <Fragment key={l.itemId}>
+          <Row strong l={`${l.qty} x ${l.name}`} r={`-${tlPlain(l.amount)}`} />
+          {!l.restock && <Row small l={`  ${metin('iade.fis.hasarli')}`} />}
+        </Fragment>
+      ))}
+      <div className="rc-total">
+        <span>{metin('iade.fis.toplam')}</span>
+        <span className="rc-r">{tlFis(b.total)}</span>
+      </div>
+      <KdvRows rows={b.kdv} />
+      <Hr />
+      <div className="rc-caption">{metin('iade.fis.yol')}</div>
+      {b.payments.map((p) => (
+        <Fragment key={p.methodId}>
+          <Row l={p.name} r={tlPlain(p.amount)} />
+          {p.reference && <Row small l={`  ${p.reference}`} />}
+        </Fragment>
+      ))}
+      <Hr />
+      <div className="rc-block">
+        <Row l={metin('iade.fis.kasiyer')} r={b.userName ?? ''} />
+        {b.approverName && <Row l={metin('iade.fis.yetkili')} r={b.approverName} />}
+        {(b.buyerName || b.buyerPhone) && <Row l={metin('iade.fis.alici')} r={[b.buyerName, b.buyerPhone].filter(Boolean).join(' · ')} />}
+        <Row l={metin('iade.fis.imza')} />
+        <div className="rc-sign" aria-hidden="true" />
+      </div>
+      <div className="rc-foot">{metin('iade.fis.alt')}</div>
     </div>
   );
 }

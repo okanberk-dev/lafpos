@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, Stat } from '@/components/ui/misc';
 import { errorMessage, get, getToken, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
+import { useT } from '@/lib/dil';
 import { useBoot } from '@/lib/boot';
 import { useKapi } from '@/lib/profilKapisi';
 import { copyText } from '@/lib/clipboard';
@@ -20,6 +21,7 @@ import { toast } from '@/lib/toast';
 import { signedTL } from './CashCount';
 import { IslemKodlari } from './IslemKodlari';
 import { Terim } from '@/components/ui/Terim';
+import { iadeNo } from '@shared/iade';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 
@@ -51,6 +53,7 @@ const fmtLaf = (v: unknown) => (v == null ? '' : typeof v === 'number' ? v.toLoc
 export function ZView({ day, summary, lafmaliyet, title, children }: { day: BusinessDayDTO; summary: ZSummary; lafmaliyet: Record<string, unknown> | null; title?: string; children?: ReactNode }) {
   const boot = useBoot();
   const can = useCan();
+  const t = useT();
   // Yemek kartı ve online sipariş (site, paket platformları) Türkiye kafesinin (KP-12): mağazada ve yurt dışında panel
   // alanlarının tablosunda satırı yok. Gövde ve "Kopyala" metni değişmez (panelin formuyla aynı sıra)
   const yemekKarti = useKapi('yemekKarti');
@@ -223,6 +226,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             <Line l="Açılış nakdi" k={summary.openingCash} />
             <Line l="Kasa girişi" k={summary.cashIn} />
             <Line l="Harcama" k={summary.cashOut} />
+            {/* Önceki günlerin fişinden nakit iade (KP-17a; yalnız mağazada iade varken): beklenen nakitten düşer */}
+            {(summary.oncekiGunIadeleri?.cash ?? 0) > 0 && <Line l={t('iade.z.nakit')} k={summary.oncekiGunIadeleri?.cash ?? 0} minus />}
             <Line l="Teslim" k={summary.handedOver} />
             {/* Teslimin kime gittiği (alıcıya göre; eski Z'lerde yok). Alıcısız eski teslim "Belirtilmemiş" */}
             {(summary.handedOverBy ?? []).map((r) => (
@@ -245,6 +250,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
           </ul>
         </Card>
       </div>
+
+      {summary.oncekiGunIadeleri && <OncekiGunIadeleriKart r={summary.oncekiGunIadeleri} />}
 
       {/* İşlem kodları (KP-18): yalnız profili varsayılan olmayan kasada ve rakamları görene; Türkiye'de bölüm de istek de yok */}
       <IslemKodlari dayId={day.id} date={day.date} />
@@ -303,6 +310,35 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * Önceki gün iadeleri (KP-17a, mağaza): bu gün yapılan, önceki günlerin fişine iade belgeleri. Ciroya girmez; yol başına
+ * tutar, KDV dökümü ve belgeler. Yalnız iade varken (kafede hiç): Türkiye'nin Z ekranı değişmez
+ */
+function OncekiGunIadeleriKart({ r }: { r: NonNullable<ZSummary['oncekiGunIadeleri']> }) {
+  const t = useT();
+  return (
+    <Card title={t('iade.z.baslik')} subtitle={t('iade.z.not')}>
+      <ul className="divide-y divide-[var(--admin-divider)] text-sm">
+        <Line l={t('iade.z.belge', { sayi: r.count })} k={r.total} minus />
+        {r.payments.map((p) => (
+          <Line key={p.methodId} l={`${p.name} (${p.count})`} k={p.amount} minus />
+        ))}
+        {r.kdv.length > 0 && <Group>KDV</Group>}
+        {r.kdv.map((k) => (
+          <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k)} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
+        ))}
+        <Group>{t('iade.z.baslik')}</Group>
+        {r.docs.map((d) => (
+          <li key={d.id} className="flex justify-between gap-3 py-1.5 pl-8 pr-4 text-[13px] text-muted">
+            <span className="min-w-0 truncate">{t('iade.z.belgeSatiri', { no: iadeNo(d.no), fis: d.orderNo, tarih: d.originalDate })}</span>
+            <span className="tabular whitespace-nowrap">−{tl(d.total)}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

@@ -1,7 +1,7 @@
 import { BarChart3, CalendarClock, ChefHat, ClipboardList, Gauge, LayoutGrid, Settings, Store, Users, Wallet } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { cevir, cevirisiVar, type Dil, kucuk } from '@shared/dil';
+import { cevir, cevirisiVar, type Dil, type DilAnahtari, kucuk } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { ekranAcik, kapiAcik } from '@shared/profil-ekranlari';
@@ -145,13 +145,15 @@ export function useSetNavOrigin(to: string | null) {
  * hiçbir öğe etkin değil). Menüdeki ekranlar için null: onları adres zaten eşler
  */
 export function navAlias(pathname: string, origin: string | null): string | null {
-  if (pathname === '/cihaz') return '/kasa';
+  if (pathname === '/cihaz' || pathname === '/iade') return '/kasa';
   if (pathname.startsWith('/adisyon/')) return origin;
   return null;
 }
 
 /** Menüde olmayan ekranların telefon üst şeridindeki adı */
 export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı', '/yardim': 'Yardım' };
+/** Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan açılır) */
+export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik' };
 
 /** Yönetim paneli ve raporlar Innex kabuğunda açılır; kasanın sol menüsü ve üst şeridi orada çizilmez */
 export function isAdminArea(pathname: string): boolean {

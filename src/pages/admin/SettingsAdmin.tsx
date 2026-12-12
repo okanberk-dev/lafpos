@@ -2,7 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, HardDrive, Loader2, Lock, type LucideIcon, QrCode, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
-import { useKart } from '@/lib/profilKapisi';
+import { useEk, useKart } from '@/lib/profilKapisi';
+import { useT } from '@/lib/dil';
+import { IADE_SURESI_EN_AZ, IADE_SURESI_EN_COK } from '@shared/iade';
+import type { IadeAyarDTO } from '@shared/types';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { nextZNo, zStartPlaceholder } from '@shared/z-no';
@@ -200,6 +203,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function SettingsAdmin() {
+  const iadeKarti = useEk('magazaIade');
   const boot = useBoot();
   const patron = useAuth((st) => st.me?.role === 'patron');
   const qc = useQueryClient();
@@ -766,6 +770,8 @@ export default function SettingsAdmin() {
           </Field>
         </div>
       </Card>
+      {/* Günler arası iade süresi (KP-17a): yalnız mağazada iade açıkken; kafede kart da istek de yok */}
+      {iadeKarti && <IadeSuresiKarti />}
       <Card
         title="Yedek"
         subtitle={`Her gün kendiliğinden alınır, son ${s.backupKeep} gün tutulur`}
@@ -845,5 +851,50 @@ export default function SettingsAdmin() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * İade süresi (KP-17a, mağaza): önceki günlerin fişinden iade bu kadar gün içinde kasiyerle yapılır; daha eskisi yalnız
+ * yetkili onayıyla ("süre dışı"). Ayar kaydından ayrı uçla yazılır (`PUT /iade/ayar`, denetim kaydına girer)
+ */
+function IadeSuresiKarti() {
+  const t = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['iade', 'ayar'], queryFn: () => get<IadeAyarDTO>('/iade/ayar') });
+  const [gun, setGun] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const deger = gun ?? q.data?.sureGun ?? null;
+  const kaydet = async () => {
+    if (deger == null) return;
+    setBusy(true);
+    try {
+      await put('/iade/ayar', { sureGun: deger });
+      await qc.invalidateQueries({ queryKey: ['iade', 'ayar'] });
+      setGun(null);
+      toast.ok(t('iade.ayar.kaydedildi'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t('iade.ayar.baslik')}>
+      {q.isPending ? (
+        <Skeleton className="h-11 w-40" />
+      ) : q.isError ? (
+        <ErrorState compact title={t('iade.ayar.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t('iade.ayar.sure')} hint={t('iade.ayar.not')} className="min-w-0 flex-1 sm:max-w-sm">
+            <NumberInput commitOnChange value={deger ?? IADE_SURESI_EN_AZ} min={IADE_SURESI_EN_AZ} max={IADE_SURESI_EN_COK} onCommit={(v) => setGun(v)} />
+          </Field>
+          <Button variant="primary" icon={<Save className="size-4" />} loading={busy} disabled={gun == null || gun === q.data?.sureGun} onClick={() => void kaydet()}>
+            {t('iade.ayar.kaydet')}
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
