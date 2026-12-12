@@ -481,7 +481,8 @@ kısmen alınmış, oda sayacı çalışan ve başka kişinin son 2 dakikada aç
 ekranda olduğunu bilmez; telefonunda gönderilmemiş ürün olabilir). Reddedilen atlanır, nedeni döner ("2 adisyon
 kapanmadı"), kapananlar kapalı kalır, liste yenilenir; kör kasada ret iletisindeki tutar genel metne iner. Gün sonu yine
 sunucuda reddedilir (409 `open_orders`); pencere listeyi yenileyip başına kayar. Rehberin ilk adımı bu yolu söyler.
-Uzaktan'ın gün sonu (`gun.sonu`) aynı engeli görür, toplu kapatması yok (`docs/KALANLAR.md`). Testler
+Uzaktan'ın gün sonu (`gun.sonu`) aynı engeli görür; "Açık adisyon kaldıysa iptal edilsin" kutusu işaretliyse kasa açık
+adisyonları önce tek tek iptal eder, biri kalırsa gün sonu alınmaz (UG1, 0.20.0; `docs/UZAKTAN-YONETIM.md`). Testler
 `tests/gun-sonu-acik-adisyon.test.ts` (sql.js ile de); e2e taramasında `hepsini-kapat` durumu (kasiyer ve patron), akışta
 koyu telefonda patron, telefonda kör kasiyerin müdür PIN'iyle toplu kapatması, gün sonu ve Z'de iptal.
 
@@ -551,19 +552,21 @@ Dünden açık kalan günde (05:00'ten sonra) devir yok, sunucu da reddeder (bil
 mali hesap değişmedi. Test `tests/kasa-sayim-devret.test.ts`; e2e taramasında `sayimi-simdi-gir`, akışta kör
 kasiyerin sayımı ve "Kasayı devret".
 
-Açık: ESC/POS ağ yazıcısına doğrudan basım (şimdilik tarayıcıdan 80 mm), yemek platformlarının canlı
-bağlantısı, kasada damga (laffogato M2M), gerçek cihazla (iPhone, Android, fiş yazıcısı, ÖKC) kurulum turu,
-kurulum dosyasının gerçek Windows'ta ilk turu (`docs/05-KASA-BILGISAYARI.md` §2 sonundaki liste), kurulum
-dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır).
+Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
+Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
+sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.
+Ağ yazıcısına doğrudan ESC/POS basım yapıldı (`server/lib/escpos.ts`, ayar `receiptDirect`; yazıcıya ulaşılamazsa
+tarayıcıdan basılır), USB yazıcı Windows'un varsayılan yazıcısından önizlemesiz basar (`docs/05-KASA-BILGISAYARI.md`).
 
 ## 5. Diğer repolarda gereken işler (ayrı PR, kullanıcı onayıyla)
 
-Durum 27 Ekim 2026; sözleşme ve açılış sırası `docs/03-ENTEGRASYON.md` §6 ve §8. Bağlantıların hepsi varsayılan
+Durum 12 Aralık 2026: tablodaki işlerin damga dışında hepsi birleşti; sonraki sözleşmelerin (§4b ve sonrası) güncel
+durum tablosu `docs/03-ENTEGRASYON.md` §6'da, burada yinelenmez. Sözleşme ve açılış sırası `docs/03-ENTEGRASYON.md` §6 ve §8. Bağlantıların hepsi varsayılan
 kapalıdır: anahtar, `.env` ve lafmaliyet'teki geçiş günü yokken hiçbiri çalışmaz.
 
 | Repo | İş | Neden | Durum |
 | --- | --- | --- | --- |
-| lafmaliyet | İmzalı `POST /api/pos/gun` ucu: günlük satış satırları + Z alanları + ikram; `pos_daily_sales`, Kasa raporunda "AsilPOS'tan doldur" | Elle Z ve aylık liste girişini bitirir; sözleşme `docs/03-ENTEGRASYON.md` §4 | Birleşti (lafmaliyet#34, #36); durum, onarım ve geçiş günü B07 (#44), günlük satışlar aylık modele B08 (#46); kasa uzlaşması, komisyon ve ikram, ModPOS metinleri B09-B11 açık |
+| lafmaliyet | İmzalı `POST /api/pos/gun` ucu: günlük satış satırları + Z alanları + ikram; `pos_daily_sales`, Kasa raporunda "AsilPOS'tan doldur" | Elle Z ve aylık liste girişini bitirir; sözleşme `docs/03-ENTEGRASYON.md` §4 | Birleşti (lafmaliyet#34, #36); durum, onarım ve geçiş günü B07 (#44), günlük satışlar aylık modele B08 (#46); kasa uzlaşması, komisyon ve ikram, ModPOS metinleri B09-B11 (#49, #51, #54) |
 | lafmaliyet | İmzalı `GET /api/panel/pos/urunler`: ürün, boy, reçete maliyeti | Patron panelinde ürün kârlılığı (yalnız `rapor.maliyet` yetkisi) | Birleşti (#34); AsilPOS günde bir, gün sonunda çeker (L2) |
 | laffogato | Ayrı anahtarlı `/api/pos/*` (ortak `KARAOKE_SYNC_SECRET` yerine): RiosenBeq/laffogato#263 | Kafedeki makineye panel anahtarı koymamak, ayrı döndürülebilir anahtar | Birleşti (d1de10f) |
 | laffogato | Online sipariş için ucuz "değişti mi" sinyali: `GET /api/pos/orders/version` (#263) | 5 dk sorgu sınırı varken siparişi saniyesinde görmek | Birleşti (#263) |
@@ -575,7 +578,7 @@ kapalıdır: anahtar, `.env` ve lafmaliyet'teki geçiş günü yokken hiçbiri �
 | Risk | Önlem |
 | --- | --- |
 | Neon kotası (site) | Menü ucu (CDN) gün açıkken 15 dakikada bir, gece hiç; imzalı uçlar en sık 5 dakikada bir ya da elle; sipariş sürüm sinyali veritabanına gitmez; `LAFFOGATO_URL` yoksa hiç istek yok (`docs/03-ENTEGRASYON.md` §2, §5) |
-| Ortak anahtarın kafe makinesinde durması | Opsiyonel; `.env`'de, dosya izinleri 600; ayrı anahtar için laffogato PR'ı önerildi |
+| Ortak anahtarın kafe makinesinde durması | Opsiyonel; `.env`'de, dosya izinleri 600; site ucu ayrı, döndürülebilir anahtarla (laffogato#263, birleşti) |
 | Mali mevzuat | Adisyon "mali değeri yoktur" bilgi fişi; mali fiş ÖKC'den (TokenX Connect bağlantısı, `docs/04-YAZARKASA.md`) |
 | Tek makine arızası | Günlük otomatik SQLite yedeği; kurulum kılavuzunda yedeğin başka diske/buluta kopyası |
 | Online siparişin çift sayımı | `extPaid` siparişler tahsil edilmez, lafmaliyet satış listesine girmez |

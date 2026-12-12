@@ -8,17 +8,15 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 5 Aralık 2026.
+Son güncelleme: 12 Aralık 2026 (Kenya bölümü 10 Aralık).
 
-## 0. Şu anki durum (5 Aralık 2026)
+## 0. Şu anki durum (12 Aralık 2026)
 
-- **Main ve kanal:** 0.33.3 (kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). 5 Aralık sabahı #291
-  (0.33.1, elle ikiz koruması), #292 (0.33.2, mal girişinde sayımla kapanmış dönem reddinin okunur metni) ve #293 (0.33.3,
-  "Kısmen ödendi" fuşya) birleşti. 0.33.3 Yönetim konsolundan iki şubeye ayrı ayrı istendi (Marina 10:36, Tuzla 10:39);
-  ikisi de 0.33.0'da, gün açıktı; gün kapanınca kurarlar, kurulum akşam ayrı ayrı okunur.
+- **Main ve kanal:** 0.48.0 (10 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** yok.
+- **Açık PR'lar:** #324 … #331, sekiz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
+  Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve taslak PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
@@ -33,18 +31,23 @@ Son güncelleme: 5 Aralık 2026.
   değişen ve siteli kopyada yalnız fazladan seçenek olan satırlar "Bilgi" notuyla toplu uygulanır (Marina 0.40.0'ı
   kurduktan sonra kuru çalıştırma yeniden yapılır, dağılım okunur). Dikkat notlu satırda notun nedeni giderilir (paket
   platformu eşlemesi siteli kopyaya, sipariş fişinin yeri, "ücret değişir" ya da yerelde olup siteli kopyada olmayan
-  seçenekler), sonra "Uygula";
-  elle eşlenen satırda yerel kopyanın adı siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu
-  ürünleri Yönetim › Ürünler'de elle gizleyip açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar).
-  Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu gizlenmez, tek tek gizlenir → (2) KEL-2b/KEL-3 (Kasa Asistanının
-  sesli kısmı, `docs/ASISTAN-SES.md`; AsilPOS Uzaktan'ın Vercel projesindeki `ELEVENLABS_API_KEY` sahipte, anahtarsız
-  kapalı ve zararsız) → (3) §4'teki işler. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
-- **Canlıda bakılacak:** Marina İKİZ-OTO onayının (4 Aralık 13:2x, 27 satır, adı aynı ve notsuz) sonucu Uzaktan ›
-  Marina › Kasa › Yerel ikizler'de okunacak (4 Aralık gecesi Uzaktan oturumu kapalıydı, okunamadı). Onay beklerken elle
-  "Uygula"ya basılmaz. Uçtan uca fiyat testi (panelden değişen fiyat iki kasada ≤ 5 dk) 4 Aralık akşamı
-  geçti; GEÇİŞ Marina'nın öbür ölçütleri lafmaliyet `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
-- **Sahipte:** `ELEVENLABS_API_KEY` (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM,
-  LOGO-KART); işletme logosu taslağının onayı (§4).
+  seçenekler; 0.42.0'dan beri fişin yeri ve paket eşlemesi Uzaktan'da ikiz satırındaki "Fişin yerini eşitle" ve "Paket
+  eşlemesini siteli kopyaya taşı" düğmeleriyle, yalnız sahip), sonra "Uygula"; elle eşlenen satırda yerel kopyanın adı
+  siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu ürünleri Yönetim › Ürünler'de elle gizleyip
+  açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar). Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu
+  gizlenmez, tek tek gizlenir → (2) Kasa Asistanı (`docs/ASISTAN-SES.md`): yazılı sohbet ana dalda, gerçek ElevenLabs'e
+  karşı denendiği kayıtlı değil (testler sahte bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3 (görüşme geçmişi,
+  telaffuz sözlüğü). Asistan AsilPOS Uzaktan'ın Vercel projesinde beş değer girilmeden kapalı ve zararsızdır
+  (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
+  `ELEVENLABS_WEBHOOK_SECRET`; ajan ElevenLabs'te önceden açılır, kurulum betiği önce `--kuru` ile okunur; adımlar aynı
+  belgede "Kurulum betiği"). Öneri: bas-konuş, yazılı sohbet gerçek anahtarlarla bir kez denendikten sonra yazılsın →
+  (3) §4'teki işler. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
+- **Canlıda bakılacak:** Marina'nın yerel ikiz listesi (6 Aralık'taki kuru çalıştırmada 101 satır; 0.34.1'den beri liste
+  Uzaktan'a eksiksiz gelir ve "Gün kapalıyken kendiliğinden uygula" onayı verilebilir) ve onayın sonucu Uzaktan › Marina ›
+  Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz. GEÇİŞ Marina'nın ölçütleri lafmaliyet
+  `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
+- **Sahipte:** Kasa Asistanının beş ortam değeri (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
+  (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
   Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
@@ -111,7 +114,8 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 
 - **ModPOS ürünleri ay ay:** Tuzla kasası ModPOS dönemini yeniden çeker (panelin işareti ya da ertesi iş günü; beklemeden
   `POST /api/sync/lafmaliyet/modpos/pull`, `senkron.yonet`); durum yanıtında `productMonths` 5; Uzaktan › Raporlar ›
-  Ürünler'de Tuzla için "Geçen ay" Ekim listesini, "Bu ay" Kasım (1–28) listesini ve AsilPOS satırlarını ayrı gösterir.
+  Ürünler Tuzla için Ekim listesini, Kasım (1–28) listesini ve AsilPOS satırlarını ayrı gösterir (Aralık'ta "Geçen ay"
+  Kasım'dır: ilk 28 gün ModPOS, son iki gün AsilPOS).
   Uzaktan'ın görmesi için kasanın geçmiş günlerini yeniden itmesi gerekir (kayıt anı değişince kendiliğinden, bir kez).
 - **Tuzla'nın geçmiş cirosu (ModPOS):** sahip geçiş gününü 29 Kasım akşamı ladmin'de girdi; kasa iş günü başına bir kez,
   panelin ModPOS işareti (`modpos.isaret`) değişince ve başarısız denemeden 30 dakika sonra çeker (`docs/03-ENTEGRASYON.md`
@@ -150,9 +154,9 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
   kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.
 - **Vercel ve Upstash kullanımı:** ekip Vercel'in Pro planında (5 Aralık 2026'da faturalama kaydından okundu); kafeler
-  bağlandıktan bir ay sonra Vercel › Usage ve Upstash › Usage bir kez bakılır. Upstash'te tek uzaktan ekran gün boyu
-  açıkken ekran ve kasanın itmesi günde ~5 bin komut (`docs/07-UZAKTAN-ERISIM.md` §4 "Upstash bütçesi"); Merkez nabzı ve
-  rapor itmesi bunun üstüne.
+  bağlandıktan bir ay sonra Vercel › Usage ve Upstash › Usage bir kez bakılır. Komutların kalemleri
+  `docs/07-UZAKTAN-ERISIM.md` §4 "Upstash bütçesi"nde; Uzaktan yönetimi açık kasa bunun üstüne hızlı komut sorusuyla günde
+  ~1.440 komut ekler (`docs/UZAKTAN-YONETIM.md` "Bütçe"), Merkez nabzı ve rapor itmesi de ayrıca.
 - **Gün sonu e-postası:** ladmin'in e-postası gün sonundan en geç ~3 dakika sonra (Pavo'nun banka gün sonu bitince) tek
   e-posta olarak gelmeli; Pavo atlanırsa hemen. Gelmezse Yönetim › Entegrasyon'da Asil yönetim paneli satırına ve
   ladmin › Ayarlar › AsilPOS kartına bakılır. Gün sonu e-postasını yalnız ladmin › Kasa › Rapor alıcıları alır.
@@ -165,19 +169,21 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 
 ### Yeni kurulumda (yeni kafe ya da yeniden kurulan kasa)
 
-- **Paket servis anahtarları panelden: ilk gerçek deneme Trendyol Go Yemek ile Tuzla'da.** Bugüne dek yalnız sahte
-  sunucuyla denendi; gerçek Trendyol'a hiç istek atılmadı. Panelde Tuzla › Şube ayarları › Paket servis bağlantıları'na
-  Trendyol satıcı no, API anahtarı ve gizli anahtar girilir; kasada Yönetim › Bağlantı bilgileri › Trendyol Go kartında
-  "Panelden şimdi al"a basılır (ya da 10 dakika beklenir). Bakılacaklar: (1) kart "Kaynak: Asil yönetim paneli" ve
-  "Bağlantı sınandı, platform açık" diyor mu; (2) Paket platformları'nda Trendyol Go Canlı ve rozet "Bağlı" oldu mu (ilk
-  yoklama 20 saniyede); (3) panelde şubenin kartı en geç 10 dakika sonra "Kasa aldı · bağlantı kuruldu, platform açık"
-  diyor mu; (4) Trendyol satıcı panelinden bir test siparişi kasaya düşüyor, zil çalıyor mu; (5) bilerek yanlış gizli
-  anahtar girilince kasa "Trendyol Go bu bilgileri kabul etmedi" diyor ve platform kapalı kalıyor mu (401 ve 403
-  dışındaki kod "beklenmeyen yanıt" diye görünür); (6) platform kasada kapatılınca 10 dakika sonra kendiliğinden
-  açılmıyor mu. Yemeksepeti'nde sınama yalnız kullanıcı adı ve parolayı doğrular: restoranın POS kimliği ve aktarıcı ilk
-  gerçek siparişte görülür. **Dikkat:** panel eski sürüme döndürülürse yanıtta `platform` bölümü olmaz; kasalar bunu
-  "silindi" sayar, panelden gelen değerleri bırakır ve başka değeri olmayan Canlı platformu kapatır (panel yeniden ileri
-  alınınca kendiliğinden açılır).
+- **Paket servis anahtarları panelden (Trendyol Go Yemek).** Trendyol Go kafede Canlı çalışıyor (10 Aralık 2026'daki
+  açılış olayı ve 0.47.0 … 0.47.1, `docs/PAKET-PLATFORMLARI.md`); aşağıdaki altı maddeden hangilerinin canlıda görüldüğü
+  kayıtlı değil, bir kez üstünden geçilmeli. Ayrıca bakılacak: gün açılınca restoran Trendyol Go'da kendiliğinden
+  açılıyor mu ve sonucu Trendyol Go kartında yazıyor mu (0.47.0); yeni sipariş kasaya ~10 saniyede düşüyor mu (0.47.1).
+  Panelde Tuzla › Şube ayarları › Paket servis bağlantıları'na Trendyol satıcı no, API anahtarı ve gizli anahtar
+  girilir; kasada Yönetim › Bağlantı bilgileri › Trendyol Go kartında "Panelden şimdi al"a basılır (ya da 10 dakika
+  beklenir). Bakılacaklar: (1) kart "Kaynak: Asil yönetim paneli" ve "Bağlantı sınandı, platform açık" diyor mu; (2)
+  Paket platformları'nda Trendyol Go Canlı ve rozet "Bağlı" oldu mu (ilk yoklama 20 saniyede); (3) panelde şubenin kartı
+  en geç 10 dakika sonra "Kasa aldı · bağlantı kuruldu, platform açık" diyor mu; (4) Trendyol satıcı panelinden bir test
+  siparişi kasaya düşüyor, zil çalıyor mu; (5) bilerek yanlış gizli anahtar girilince kasa "Trendyol Go bu bilgileri
+  kabul etmedi" diyor ve platform kapalı kalıyor mu (401 ve 403 dışındaki kod "beklenmeyen yanıt" diye görünür); (6)
+  platform kasada kapatılınca 10 dakika sonra kendiliğinden açılmıyor mu. Yemeksepeti'nde sınama yalnız kullanıcı adı ve
+  parolayı doğrular: restoranın POS kimliği ve aktarıcı ilk gerçek siparişte görülür. **Dikkat:** panel eski sürüme
+  döndürülürse yanıtta `platform` bölümü olmaz; kasalar bunu "silindi" sayar, panelden gelen değerleri bırakır ve başka
+  değeri olmayan Canlı platformu kapatır (panel yeniden ileri alınınca kendiliğinden açılır).
 - **İlk kurulum:** AsilPOS-Kurulum.exe (ya da sitede İndir) ile kurulum; Yönetim › Bağlantı bilgileri › "Hazır
   satırları yapıştır"a bağlantı satırları (aşağıda; "deneme bittikten sonra" notlu satırlar o an atlanır). Genel
   bakış'taki Kurulum kartı adımları sırayla gösterir. Kaydedince bekçinin sunucuyu birkaç saniyede yeniden başlattığı ve
@@ -272,25 +278,26 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **Pavo bulut kanalı (UniCloud) ve masada ödeme listesi:** Pavo App Token ve belgeleri gelmeden tahmin yürütülmez
   (`docs/04-YAZARKASA.md` §8.4).
 - **Yemeksepeti ve Getir canlı denemesi:** platformların verdiği anahtarlar ve test restoranı gerekir
-  (`docs/PAKET-PLATFORMLARI.md`); aktarıcılar hazır.
+  (`docs/PAKET-PLATFORMLARI.md`); aktarıcılar hazır. Yemeksepeti'nin bilgileri gelince (issue #75; vaka no orada) önce
+  bağdaştırıcı (`server/delivery/yemeksepeti.ts`, `api/uzaktan.ts`) resmi belgeyle (integration.yemeksepeti.com) satır
+  satır karşılaştırılır (giriş ucu, `callbackUrls`, durum adları, JWT alanı, ret nedenleri; Trendyol'da yapıldığı gibi),
+  sonra Delivery Hero'nun test mağazasında tur atılır; ikisi olmadan Canlı'ya alınmaz. Trendyol Go'da otomatik kabulün
+  açılıp açılmadığı da issue #75'in son adımı.
 
 ## 4. Sıradaki geliştirmeler (öneri sırası)
 
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adımlar K6, K7.**
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K7-kasa.**
   K1, K2 (`karma` kipi), K3 (tetik A ve B), K4
   (panele geçiş: kuru çalıştırma raporu, yeniden etiketleme, yedek ve geri dönüş; `docs/03-ENTEGRASYON.md` §4f), K5
-  (Uzaktan'da fiyat), K8 (kaldırılan ürün, "Menüyü yenile") ve GEÇ-OTO bitti.
-  Kalanlar: (a) A3 "Asil yönetim panelinde aç" ürün kartına: panelde yapıldı ✓, 5 Ara; (b) K3'ün panel tarafı: panelin işaret taşıyıcıları (P4: yazımdan sonra siteye
+  (Uzaktan'da fiyat), K6 (ürün görseli panelden, 0.37.0), K8 (kaldırılan ürün, "Menüyü yenile") ve GEÇ-OTO bitti.
+  Kalanlar: (a) K3'ün panel tarafı: panelin işaret taşıyıcıları (P4: yazımdan sonra siteye
   `POST /api/panel/menu/mark`, Uzaktan'a `POST /api/uzaktan/menu-isareti`) ve Vercel'in iki
   projesinde (`<VERCEL_PROJESI>` ve Asil yönetim paneli) aynı değerle `ASILPOS_UZAKTAN_PANEL_SECRET` (sahipte / ana
   oturumda; en az 32 karakter, kasa anahtarlarından farklı, okunabilir türde, "sensitive" değil; girilmezse tetik B
-  kapalı kalır, A ve bağlantı sorusu sürer); (c) **K6:** görsel (`image`, `imageBase` okunmuyor); (d) **K7:** panel payı (gün sonu satış kalemi kimliği `saleItemId`+`slot`, kasada açılmış ürünlerin listesi)
-  panelde yapıldı ✓, 5 Ara; kanıt panel KALANLAR §4 6a–6f. Kasada kalan (ayrı, açık): **K7-kasa:** kasada ürün
+  kapalı kalır, A ve bağlantı sorusu sürer); (b) **K7-kasa** (sahibin kararıyla; panel payı yapıldı): kasada ürün
   değişikliğinin panele bildirilmesi; bugün panelden gelen ürünün adı ve fiyatı kasada kapalı, yerel ürünler her gün
   sonunda listeyle gider; kasada düzenleme açılacaksa bildirim kasanın işi. Kasanın uyguladığı işaret panele yalnız
   bir sonraki menü isteğinde gider (ayrı istek atılmaz). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
-- **Panelin bekleyen payları:** panelde yapıldı ✓, 5 Ara; kanıt panel KALANLAR §4 6a–6f (Ş-E6 `ozellikler.garson`,
-  KASA-24S `openingCorrection`, KT1 Z fotoğrafı eksik notu, TERİM-1 düğme adları, A3 ürün kartı bağlantısı, K7 panel payı).
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
@@ -302,8 +309,13 @@ PAVO_SERIAL=<cihazın seri numarası>
   (DS-3).
 - **Kasanın açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan beri AsilPOS; kasa ile Uzaktan aynı
   `index.html`'i paylaşır, Uzaktan derleme bayrağıyla ayrılır).
-- **Belgede doğrulanmamış küçükler:** Uzaktan adresinin sabiti `ALAN_ADI` mı `VERCEL_ALANI` mı (`docs/07-UZAKTAN-ERISIM.md`
-  farklı gösteriyor); eski A4 "açılış verisinde `branchId`" doğrulanmadı.
+- **Kafe tarafında sahibin kararıyla alınabilecek küçük işler** (12 Aralık 2026'da kodla doğrulandı, yapılmadı; kaynak
+  `docs/02-PLAN.md` "Sonra" ve "Açık kalan", `docs/08-POS-ARASTIRMA.md`): tek zorunlu tek seçimlik grupta (Türk kahvesinin
+  şekeri) seçime dokunmak ürünü eklesin (kasiyerin her gün kullandığı akışı değiştirir); ürün kartına uzun basınca
+  Tükendi (siteli üründe sitede de kapatır); grup başına "her seferinde göster" (göç ister); adisyon indiriminin 1-2
+  kuruşluk yuvarlaması için adisyon düzeyinde yuvarlama alanı (göç ve `shared/order-calc.ts` ister; tam liralı menüde
+  canlıda çıkması beklenmez); müşteri ekranına ad seçimi (bugün her cihaz `kasa` adlı tek ekrana yansır; ikinci kasa
+  aynı ekranı ezer); Trendyol Go'nun gerçek komisyonu (hesap kesimi ucu bağdaştırıcıda yok, bugün tahmin).
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i
    değiştirir. Çalışan toplu dosyayı değiştirmek güvenli değil (cmd.exe dosyayı satır satır okur). 21 Kasım'daki Node
