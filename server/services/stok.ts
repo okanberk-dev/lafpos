@@ -69,6 +69,17 @@ function hareketYaz(t: Tx | DB, m: { productId: string; qty: number; type: StokH
 }
 
 /**
+ * Panelden gelen belgenin hareketi (KP-16b; server/services/stok-belgesi.ts): `ref` belgenin panel numarası, `effective_at`
+ * etkin an (kasa saatine çevrilmiş, yazıldığı andan sonra değil), kişi boş. Bakiye aynı işlemde
+ */
+export function belgeHareketiYaz(t: Tx, m: { productId: string; qty: number; type: 'mal_kabul' | 'cikis' | 'sayim' | 'acilis'; ref: string; effectiveAt: number }, now: number) {
+  t.insert(schema.stockMoves)
+    .values({ productId: m.productId, qty: m.qty, type: m.type, ref: m.ref, at: now, effectiveAt: Math.min(m.effectiveAt, now), userId: null })
+    .run();
+  bakiyeyeEkle(t, m.productId, m.qty, now);
+}
+
+/**
  * Siparişin stoktan düşmesi gereken adetleri (ürün başına): kapanmışsa iptal edilmemiş, hizmet olmayan kalemler; değilse
  * boş. Hizmet kalemin satış anındaki türüdür (`order_items.is_service`): ürün sonradan hizmete çevrilse de satılan mal
  * aynı kuralla geri alınır
