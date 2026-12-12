@@ -23,6 +23,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
+import { stokBelgeKuyrugunuGonder, stokBelgeTetik, stokBelgeTuru } from './sync/stok-belgesi';
 import { stokKuyrugunuGonder } from './sync/stok-girisi';
 import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
@@ -381,6 +382,19 @@ export function startJobs() {
   timers.push(setInterval(() => void flushOutbox(), 60_000));
   // Kasadan mal girişi kuyruğu (ST1-4k): yalnız vakti gelmiş bekleyen giriş varsa panele gider
   timers.push(setInterval(() => void stokKuyrugunuGonder(), 60_000));
+  // Mağaza stok belgeleri (KP-16b): yalnız vakti gelmiş bildirimler ve vakti gelmiş yeniden deneme (2 dk, 10 dk,
+  // Retry-After); yeni liste çekimi bağlantı sorusundan doğar. Kafe kasasında hiçbir şey yapmaz
+  timers.push(
+    setInterval(() => {
+      void stokBelgeKuyrugunuGonder();
+      void stokBelgeTuru({ neden: 'zamanlayici' });
+    }, 60_000),
+  );
+  // Gün açılınca, ürünü kasada olmayan belge bekliyorsa liste bir kez
+  const gunAcildi = (e: { topic: string; kind: string }) => {
+    if (e.topic === 'cash' && e.kind === 'day.opened') stokBelgeTetik('gun');
+  };
+  bus.on('event', gunAcildi);
   // ModPOS dönemi lafmaliyet'ten: iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); bağlantı yoksa istek yok
   timers.push(setTimeout(() => void modposTick(), 25_000));
   timers.push(setInterval(() => void modposTick(), 60_000));

@@ -18,6 +18,7 @@ import { kimlikHaber } from './panel-kimlik';
 import { ozellikleriHaber } from './panel-ozellikler';
 import { applyPendingProfil, profilYanittanHaber } from './panel-profil';
 import { applyPanelKeys } from './platform-anahtar';
+import { stokBelgeTuru, stokHaber, stokSorgusu } from './stok-belgesi';
 import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
 
 /**
@@ -46,6 +47,11 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  * Yanıtın `ozellikler: { garson }` alanı (şubenin "Garson çağır" özelliği; docs/03-ENTEGRASYON.md §4b "Özellikler")
  * bekletilmez, hemen saklanır (server/sync/panel-ozellikler.ts): `false` iken masa çağrıları kasada görünmez. Alan yoksa
  * ya da bozuksa bilinmiyor, davranış bugünkü gibi; istek başarısızsa son değer kalır. Yeni istek yok.
+ *
+ * Yanıtın `stok: { isaret, v }` alanı (mağaza stok belgeleri; docs/03-ENTEGRASYON.md §4l) yalnız profili `perakende` olan
+ * kasada okunur ve stok belgesi turuna haber verilir (server/sync/stok-belgesi.ts `stokHaber`: istek atmaz); tur sorudan
+ * sonra işaret değiştiyse listeyi bir kez çeker. Sorgunun `stok` alanı da yalnız böyle kasada gider: kafe kasasının
+ * sorusu ve davranışı bayt bayt aynı (tests/stok-belgesi-kafe-sabit.test.ts).
  *
  * Yanıtın `kimlik: { isletme, adres, telefon, fisUst, fisAlt }` alanı (TUT-1; server/sync/panel-kimlik.ts) hemen
  * saklanır ve yerel ayarın üstüne biner (fiş, başlık, bildirim); yerel değer silinmez, alan yoksa yerel değer geçerli.
@@ -172,6 +178,18 @@ function panelProfil(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `stok` alanı (mağaza stok belgelerinin işareti; server/sync/stok-belgesi.ts): yalnız mağaza kasasında saklanır,
+ * istek atmaz. Hata bağlantı sorusunu durdurmaz
+ */
+function panelStok(json: unknown, now?: number) {
+  try {
+    stokHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin stok işareti işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -201,6 +219,9 @@ async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unkno
   const kurulu = installedVersion();
   if (kurulu.version) url.searchParams.set('ksurum', kurulu.version.slice(0, 40));
   if (kurulu.build != null) url.searchParams.set('kbuild', String(kurulu.build));
+  // Mağaza kasasının stok belgesi seviyesi (KP-16b; §4l): kafe kasasında alan gitmez, sorgu bayt bayt aynı
+  const stok = stokSorgusu();
+  if (stok !== null) url.searchParams.set('stok', stok);
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   return { ...res, applied };
 }
@@ -223,6 +244,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   panelOzellikler(res.json, opts.now);
   panelKimlik(res.json, opts.now);
   panelProfil(res.json, opts.now);
+  panelStok(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {
@@ -312,6 +334,8 @@ export async function connectionsTick() {
     }
     void panelSinamaTuru();
     void panelMenuTuru();
+    // Mağaza stok belgeleri: işaret değiştiyse liste bir kez (kafe kasasında hiçbir şey yapmaz)
+    void stokBelgeTuru({ neden: 'soru' });
   } finally {
     running = false;
   }
