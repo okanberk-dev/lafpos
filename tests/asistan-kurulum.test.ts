@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ISTEMCI_ARACLARI } from '../shared/asistan-istemci';
+import { baslangicIletisi, ISTEMCI_ARACLARI } from '../shared/asistan-istemci';
 import { ARAC_ADLARI, elevenLabsAraci, ARACLAR } from '../api/_asistan-araclar';
-import { ARAC_GIZLI_ADI, fetchIstemcisi, type Json, kur, type KurulumIstemcisi, type KurulumSecenekleri, SISTEM_ISTEMI, TELEFON_AJANI } from '../scripts/elevenlabs-setup';
+import { ARAC_GIZLI_ADI, fetchIstemcisi, GECERSIZ_KILMA_IZINLERI, ISTEMCI_OLAYLARI, type Json, kur, type KurulumIstemcisi, type KurulumSecenekleri, SISTEM_ISTEMI, TELEFON_AJANI } from '../scripts/elevenlabs-setup';
 
 /**
  * Kasa Asistanının ElevenLabs kurulum betiği (scripts/elevenlabs-setup.ts; docs/ASISTAN-SES.md › Kurulum betiği): sahte
@@ -72,6 +72,10 @@ describe('kurulum betiği', () => {
     expect(ajan.conversation_config.agent.prompt.tool_ids).toContain('tool_yabanci');
     expect(ajan.conversation_config.agent.prompt.tool_ids).toHaveLength(ARACLAR.length + ISTEMCI_ARACLARI.length + 1);
     expect(ajan.platform_settings).toMatchObject({ auth: { enable_auth: true }, privacy: { record_voice: false } });
+    // Yazılı sohbetin görüşme başında gönderdiği "yalnız metin" geçersiz kılmasına izin (ElevenLabs'te varsayılan kapalı)
+    expect(ajan.platform_settings).toMatchObject({ overrides: { conversation_config_override: { conversation: { text_only: true } } } });
+    // Ajanın olay listesi yoksa ElevenLabs'in varsayılanı kalır: betik liste yazmaz
+    expect((ajan.conversation_config as Json).conversation).toEqual({ max_duration_seconds: 600 });
     // Araç tanımı: başlıkta gizli değerin kimliği ve oturum değişkeni, değer yok
     const t = f.araclar.find((x) => x.tool_config.name === 'bugun_ciro')!.tool_config as { api_schema: { url: string; request_headers: Json } };
     expect(t.api_schema.url).toBe(`${KOK}/api/asistan-ses/arac/bugun_ciro`);
@@ -81,6 +85,29 @@ describe('kurulum betiği', () => {
     f.cagrilar.length = 0;
     const ikinci = await kur(f.istemci, secenek().s);
     expect(ikinci.kod).toBe(0);
+    expect(ikinci.yazmalar).toEqual([]);
+    expect(f.cagrilar).toEqual([]);
+  });
+
+  it('tarayıcının gönderdiği her geçersiz kılma alanının izni betikte açılır', () => {
+    // İstemci yeni bir alan gönderirse (ör. dil) izni de betiğe eklenmeli: yoksa ElevenLabs görüşmeyi başlatmaz
+    const ileti = JSON.parse(baslangicIletisi({})) as { conversation_config_override: Record<string, Record<string, unknown>> };
+    const izinler: Record<string, Record<string, boolean>> = GECERSIZ_KILMA_IZINLERI;
+    const gonderilen = Object.entries(ileti.conversation_config_override).flatMap(([bolum, alanlar]) => Object.keys(alanlar).map((alan) => [bolum, alan] as const));
+    expect(gonderilen).toEqual([['conversation', 'text_only']]);
+    for (const [bolum, alan] of gonderilen) expect(izinler[bolum]?.[alan]).toBe(true);
+  });
+
+  it('ajanın olay listesine metin ve istemci aracı olayları eklenir; var olan olaylar kalır, ikinci çalıştırma yazmaz', async () => {
+    const f = sahte();
+    const ajan = f.ajanlar.get(AJAN)! as { conversation_config: Json };
+    ajan.conversation_config.conversation = { client_events: ['audio', 'interruption', 'agent_response'] };
+    expect((await kur(f.istemci, secenek().s)).kod).toBe(0);
+    const olaylar = ((f.ajanlar.get(AJAN)!.conversation_config as Json).conversation as { client_events: string[] }).client_events;
+    expect([...olaylar].sort()).toEqual(['agent_response', 'audio', 'client_tool_call', 'interruption']);
+    for (const o of ISTEMCI_OLAYLARI) expect(olaylar).toContain(o);
+    f.cagrilar.length = 0;
+    const ikinci = await kur(f.istemci, secenek().s);
     expect(ikinci.yazmalar).toEqual([]);
     expect(f.cagrilar).toEqual([]);
   });
