@@ -152,7 +152,7 @@ Kafe kasasının sorusu ve panelin Tuzla ve Marina'ya yanıtı değişmez. Kalan
 sözleşmeyle yazılır; KP-16b profil seviyesini bir artırır ve kasa kimliğini `sync_state` `stok.kasa`'da sabitler.
 
 **KP-16b panelden stok belgesi (dal `kasa-stok-belgesi`, `buyuk-katalog` ile `stok-belgesi`'nin birleşimi üstüne; kasa
-0.53.0, profil seviyesi 10; göç yok; henüz PR yok):** mağaza kasası bağlantı sorusunda `stok` seviyesini söyler, yanıttaki
+0.53.0, profil seviyesi 10; göç yok; taslak PR):** mağaza kasası bağlantı sorusunda `stok` seviyesini söyler, yanıttaki
 işaret değişince belge listesini bir kez (sayfalı) çeker; onaylı mal kabul ve çıkışı, sonra sayımları işler. Sayımın sonucu
 ürün başına ilk okutma anındaki bakiyeye göre (t* sonrası satış ve mal kabul farka girmez), onaylı sayım uygulanmadan önce
 yeniden hesaplanır (tutmazsa `yeniden_hesap`, kip değiştiyse `egitim_degisti`); kasada olmayan ürünlü mal kabul bekler
