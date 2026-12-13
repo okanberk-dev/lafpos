@@ -66,11 +66,15 @@ async function apply(cfg: Cfg) {
   db.update(schema.optionItems).set({ soldOut: cfg.sold[2] }).where(eq(schema.optionItems.id, C)).run();
 }
 
-/** Sepette durabilecek satır seçimleri: boş (hızlı ekleme), tek seçim, iki seçim, sayaçta aynı seçenek iki kez */
+/**
+ * Sepette durabilecek satır seçimleri: boş (hızlı ekleme), tek seçim, iki seçim, sayaçta aynı seçenek iki kez. Sonuncusu
+ * grubun bugünkü sınırını aşar (satır eklendikten sonra grup tek seçimliğe döndü, en çok seçim ya da adet düştü): sunucu
+ * 400 `option_invalid`, sepet de işaretler
+ */
 function pickSets(kind: Kind): { itemId: string; qty?: number }[][] {
-  if (kind === 'single') return [[], [{ itemId: A }], [{ itemId: B }], [{ itemId: C }]];
-  if (kind === 'multi') return [[], [{ itemId: A }], [{ itemId: B }], [{ itemId: A }, { itemId: C }]];
-  return [[], [{ itemId: A, qty: 1 }], [{ itemId: B, qty: 2 }], [{ itemId: A, qty: 1 }, { itemId: C, qty: 1 }], [{ itemId: A, qty: 1 }, { itemId: A, qty: 1 }]];
+  if (kind === 'single') return [[], [{ itemId: A }], [{ itemId: B }], [{ itemId: C }], [{ itemId: A }, { itemId: B }]];
+  if (kind === 'multi') return [[], [{ itemId: A }], [{ itemId: B }], [{ itemId: A }, { itemId: C }], [{ itemId: A }, { itemId: B }, { itemId: C }]];
+  return [[], [{ itemId: A, qty: 1 }], [{ itemId: B, qty: 2 }], [{ itemId: A, qty: 1 }, { itemId: C, qty: 1 }], [{ itemId: A, qty: 1 }, { itemId: A, qty: 1 }], [{ itemId: A, qty: 2 }, { itemId: A, qty: 1 }]];
 }
 
 async function send(lines: { productId: string; size: Size; qty: number; options: { itemId: string; qty?: number }[] }[]) {

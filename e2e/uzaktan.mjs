@@ -199,6 +199,36 @@ export const REMOTE_STATES = [
     },
   },
   {
+    // Kasa Asistanı görüşme geçmişi (KEL-3): ortam hazırken Erişim'deki Asistan kartının altında son görüşmeler. Ayar ve
+    // geçmiş uçları taklit (sahip, ortam tam): uzun özet, yarıda kalan görüşme ve sesli görüşme taranır
+    route: '/uzaktan-yonetim?sekme=erisim',
+    name: 'asistan-gecmisi',
+    run: async (page) => {
+      const ortam = Object.fromEntries(['ELEVENLABS_API_KEY', 'ELEVENLABS_POS_AGENT_ID', 'AGENT_TOOL_SECRET', 'AGENT_SESSION_SECRET', 'ELEVENLABS_WEBHOOK_SECRET'].map((k) => [k, true]));
+      await page.route('**/api/asistan-ses/ayar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ demo: false, hazir: true, ortam, ayar: { acik: true, deneme: false, gunlukSinir: 10, denemeSubesi: null } }) }));
+      const simdi = Date.now();
+      const gorusmeler = [
+        { at: simdi - 120_000, baslangic: simdi - 300_000, sureSn: 3, aracSayisi: 0, aracAdlari: [], hata: 'Bağlantı koptu', kanal: 'sesli', ozet: null },
+        { at: simdi - 3_600_000, baslangic: simdi - 3_800_000, sureSn: 185, aracSayisi: 3, aracAdlari: ['bugun_ciro', 'sube_karsilastir', 'en_cok_satanlar'], hata: null, kanal: 'yazili', ozet: 'Kullanıcı bugünkü ciroyu ve Tuzla ile Marina’nın karşılaştırmasını sordu. Asistan iki şubenin cirosunu, fiş sayısını ve ortalama fişi okudu; en çok satan ürünlerin Matcha Latte, Filtre Kahve ve San Sebastian olduğunu söyledi. Kullanıcı yarın için stok önerisi istedi; asistan yalnız okuyabildiğini, stok önerisi veremeyeceğini açıkladı.' },
+        { at: simdi - 86_400_000, baslangic: null, sureSn: null, aracSayisi: 1, aracAdlari: ['bugun_ciro'], hata: null, kanal: null, ozet: 'Ciro soruldu' },
+      ];
+      await page.route('**/api/asistan-ses/gecmis', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ demo: false, hazir: true, gorusmeler }) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const liste = page.getByRole('list', { name: 'Son görüşmeler' });
+      await liste.waitFor({ timeout: 15_000 });
+      const sorun = [];
+      if ((await liste.getByRole('listitem').count()) !== 3) sorun.push('üç görüşme listelenmedi');
+      if (!(await liste.getByText('Yarıda kaldı').isVisible())) sorun.push('yarıda kalan görüşme işaretlenmedi');
+      if (!(await liste.getByText(/3 dk 5 sn · Yazılı · 3 rapor okundu$/).isVisible())) sorun.push('künye (süre, kanal, rapor) yazılmadı');
+      if (!(await liste.getByText('Özet yok').isVisible())) sorun.push('özetsiz görüşme "Özet yok" demedi');
+      if (sorun.length) throw new Error(`asistan geçmişi: ${sorun.join('; ')}`);
+      return async () => {
+        await page.unroute('**/api/asistan-ses/ayar');
+        await page.unroute('**/api/asistan-ses/gecmis');
+      };
+    },
+  },
+  {
     // Kasa Asistanı (KEL-2): bulut ortamı tamken kart görünür. Oturum ucu ve ElevenLabs'in WebSocket'i taklit: dışarıya
     // hiçbir istek gitmez. Ajan yanıt yazar, servis modu taslağı ve adı tutmayan bir Tükendi isteği gelir; taslak kartı
     // (Uygula, Vazgeç) taranır, Vazgeç'le hiçbir komut gönderilmez

@@ -251,7 +251,7 @@ yönetim panelinin görsel dili.
 
 1. **Koruyun:** iki kartlı adisyon; telefonda önce ürünler, altta Gönder ve "Öde · tutar". Kurs, beklet ve koltuk
    eklemeyin; bar tek istasyon ve Toast'ta bile kurs ayarla kapanıyor.
-2. **Şimdi:** gönderilmiş kalemin menüsüne "Bir daha": aynı ürün ve aynı seçeneklerle Gönderilmedi bloğuna bir adet
+2. **Yapıldı (0.49.0):** gönderilmiş kalemin menüsüne "Bir daha": aynı ürün ve aynı seçeneklerle Gönderilmedi bloğuna bir adet
    (Toast ve SpotOn'daki Tekrarla). Çay, su gibi tekrar eden siparişte tek dokunuş.
 3. **Şimdi:** ürün kartına uzun basınca "Tükendi" ya da "Satışta" (yetkiyle, denetim kaydıyla), Toast ve Square'deki
    gibi. Kart soluk kalırken üstünde "Tükendi" yazsın; renk tek başına durum taşımasın.
