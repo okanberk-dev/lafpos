@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.50.0 (13 Aralık 2026)
+
+- AsilPOS Uzaktan'da panelin sahibi, Erişim'deki Asistan kartının altında asistanla yapılan son görüşmeleri görür: ne
+  zaman, ne kadar sürdüğü, sesli mi yazılı mı, kaç rapor okunduğu, kısa özeti ve yarıda kaldıysa nedeni. Görüşmenin
+  dökümü ve sesi AsilPOS'ta saklanmaz (döküm ElevenLabs hesabınızın görüşme geçmişinde kalır), kimin sorduğu bu listede
+  görünmez; kayıtlar 30 gün durur. Asistanı kullanmayan işletmede hiçbir şey değişmez.
+
 ## 0.49.0 (13 Aralık 2026)
 
 - Adisyonda gönderilmiş bir kaleme dokununca açılan pencerenin en üstünde "Bir daha" düğmesi var: aynı ürünü aynı boy,

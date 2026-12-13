@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
-import { ASISTAN_AYAR_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti } from '@shared/asistan';
+import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { BootstrapDTO } from '@shared/types';
 import { get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
@@ -207,3 +207,15 @@ export const asistanAyarSorgusu = queryOptions({
 
 /** Asistan ayarını değiştirir (yalnız gönderilen alan); yanıt yeni ayar */
 export const asistanAyarYaz = (istek: AsistanAyarIstegi) => post<AsistanAyarYaniti>(ASISTAN_AYAR_YOLU, istek);
+
+/**
+ * Asistanın son görüşmeleri (yalnız sahip; api/_asistan.ts `gecmisUcu`): özet, süre, kanal, rapor sayısı. Kart açılınca bir
+ * kez okunur; yoklanmaz, "Yenile" ile yeniden sorulur
+ */
+export const asistanGecmisSorgusu = queryOptions({
+  queryKey: ['asistan', 'gecmis'] as const,
+  queryFn: () => get<AsistanGecmisYaniti>(ASISTAN_GECMIS_YOLU),
+  staleTime: 5 * 60_000,
+  refetchInterval: false,
+  refetchOnWindowFocus: false,
+});
