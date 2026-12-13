@@ -9,6 +9,9 @@
  * - `POST asistan-ses/oturum` (Uzaktan üyesi, aynı köken): ElevenLabs'ten imzalı adres ve kısa ömürlü oturum belirteci.
  * - `POST asistan-ses/arac/<ad>` (ElevenLabs): `X-Agent-Secret` + `X-Asistan-Oturum`; okuma araçları (_asistan-araclar.ts).
  * - `POST asistan-ses/webhook` (ElevenLabs): `ElevenLabs-Signature` HMAC'i; görüşme özeti TTL'li, ses saklanmaz.
+ * - `POST asistan-ses/kasa-oturum` (kasa, kafe anahtarıyla imzalı; KEL-4): kasa içi asistanın imzalı adresi. Ayrı ajan
+ *   (ELEVENLABS_KASA_AGENT_ID), bütün araçları kasada çalışır; buluta araç çağrısı ve görüşme kaydı gelmez. Ortamı yoksa
+ *   404 `asistan_kapali` ve Redis'e de ElevenLabs'e de gidilmez. Şube başına dakikada ve günde sınırlı.
  *
  * ANAHTARSIZ KAPALI VE ZARARSIZ: ortam (ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID, AGENT_TOOL_SECRET,
  * AGENT_SESSION_SECRET, ELEVENLABS_WEBHOOK_SECRET; _asistan-belirtec.ts `ortamHazir`) tam değilse oturum ucu "kapalı"
@@ -24,6 +27,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { KASA_GUNLUK_GORUSME, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
+import { ROLE_LABELS, ROLES, type Role } from '../shared/permissions.js';
 import { UYE_ROL_ETIKET, type UyeRolu } from '../shared/kontrol.js';
 import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, OTURUM_DEGISKENI } from './_asistan-araclar.js';
 import { type AsistanKanali, BELIRTEC_OMRU_MS, belirtecDogrula, belirtecUret, type OturumKapsami, ortamDurumu, ortamHazir, sabitSureliEsit, uyeKimligi, webhookImzasiTutar } from './_asistan-belirtec.js';
@@ -51,6 +56,11 @@ export interface AsistanDeps {
   now?: () => number;
   /** Ret nedeninin sunucu günlüğü (başlık, belirteç, gövde yazılmaz; testte susturulur) */
   uyar?: (neden: string, bilgi?: Record<string, string | number | null>) => void;
+  /**
+   * Kasanın imzası (api/_kafe.ts `kafeKimligi`): kasa içi asistanın oturum ucu yalnız kafe anahtarıyla imzalı isteği alır.
+   * Verilmezse uç kapalıdır
+   */
+  kafe?: (req: Request, url: URL, govde: string) => { sube: string | null } | Response;
 }
 
 // ─── Sınırlar ve metinler ────────────────────────────────────────────────────
@@ -175,6 +185,7 @@ export async function asistan(req: Request, url: URL, path: string, deps: Asista
   if (yol === 'ayar' && (req.method === 'GET' || req.method === 'POST')) return ayarUcu(req, url, deps);
   if (req.method !== 'POST') return fail(404, 'Böyle bir uç yok', 'not_found');
   if (yol === 'oturum') return oturumUcu(req, url, deps);
+  if (yol === 'kasa-oturum') return kasaOturumUcu(req, url, deps);
   if (yol === 'webhook') return webhookUcu(req, deps);
   const arac = /^arac\/([a-z0-9_]{1,64})$/.exec(yol);
   if (arac) return aracUcu(req, arac[1]!, deps);
@@ -318,6 +329,76 @@ async function oturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Res
     isletmeAdi,
     bitis: new Date(yuk.exp).toISOString(),
     dinamikDegiskenler: { [OTURUM_DEGISKENI]: belirtec, isletme: isletmeAdi, kullanici_rolu: UYE_ROL_ETIKET[ben.rol], oturum_kimligi: oturumKimligi },
+  };
+  return json(body);
+}
+
+// ─── Kasa içi asistan (KEL-4) ────────────────────────────────────────────────
+
+/** Kasa ajanının imzalı adresinin ömrü (ElevenLabs: 15 dakika içinde bağlanılmalı) */
+export const KASA_ADRES_OMRU_MS = 15 * 60_000;
+/** Şube başına dakikada en çok kasa oturumu */
+export const KASA_DAKIKA_SINIRI = 10;
+
+export const KASA_OTURUM_METINLERI = {
+  kapali: 'Kasa asistanı kurulmadı (AsilPOS Uzaktan’da ses anahtarı ya da kasa ajanı yok)',
+  govde: 'İstek okunamadı',
+  hiz: 'Çok sık denendi; bir dakika sonra yeniden deneyin',
+  gunluk: (n: number) => `Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır`,
+  elevenlabs: 'Asistan şu an başlatılamadı (ses hizmeti yanıt vermedi). Biraz sonra yeniden deneyin',
+} as const;
+
+/**
+ * Kasa ajanının ortamı: ElevenLabs anahtarı ve biçimli, Uzaktan'ın ajanından ayrı bir ajan kimliği (aynı ajanın araçları
+ * Uzaktan'ın sunucu araçlarıdır; kasa ajanında hepsi kasada çalışan istemci araçları)
+ */
+export function kasaOrtamiHazir(env: Readonly<Record<string, string | undefined>>): boolean {
+  const ajan = (env.ELEVENLABS_KASA_AGENT_ID ?? '').trim();
+  return ortamDurumu(env).ELEVENLABS_API_KEY && /^[A-Za-z0-9_-]{8,64}$/.test(ajan) && ajan !== (env.ELEVENLABS_POS_AGENT_ID ?? '').trim();
+}
+
+const kasaGunKey = (tarih: string, sube: string) => `${REDIS_ONEKI}asistan:kasa-gun:${tarih}:${sube}`;
+const kasaDakikaKey = (dk: number, sube: string) => `${REDIS_ONEKI}asistan:kasa-sayac:${dk}:${sube}`;
+
+/**
+ * Kasa içi asistanın oturumu: kasa sunucusu (server/routes/asistan.ts) kafe anahtarıyla imzalı ister, gövdede yalnız
+ * kişinin rolü (ad, PIN ve e-posta gitmez). Sınırlar şubenin etiketiyle (şubesiz kasada `kafe`) sayılır; günlük sınır
+ * imzalı adres alındıktan sonra artar (ElevenLabs düşerse hak yanmaz)
+ */
+async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Response> {
+  const env = deps.env;
+  if (!kasaOrtamiHazir(env) || !deps.kafe) return fail(404, KASA_OTURUM_METINLERI.kapali, 'asistan_kapali');
+  const uyar = deps.uyar ?? ((neden, bilgi) => console.warn('[asistan kasa] ret', neden, bilgi ? JSON.stringify(bilgi) : ''));
+  const raw = await govdeOku(req, 1024);
+  if (raw === null) return fail(400, KASA_OTURUM_METINLERI.govde, 'bad_body');
+  const kafe = deps.kafe(req, url, raw);
+  if (kafe instanceof Response) return kafe;
+  let rol: Role;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!isRecord(v) || typeof v.rol !== 'string' || !(ROLES as readonly string[]).includes(v.rol)) throw new Error('rol');
+    rol = v.rol as Role;
+  } catch {
+    return fail(400, KASA_OTURUM_METINLERI.govde, 'bad_body');
+  }
+  const sube = kafe.sube ?? 'kafe';
+  const nowMs = (deps.now ?? Date.now)();
+  const tarih = isGunu(nowMs);
+  if ((await say(deps.redis, kasaDakikaKey(Math.floor(nowMs / 60_000), sube), 120)) > KASA_DAKIKA_SINIRI) return fail(429, KASA_OTURUM_METINLERI.hiz, 'rate_limited');
+  if (Number((await deps.redis('GET', kasaGunKey(tarih, sube))) ?? 0) >= KASA_GUNLUK_GORUSME) return fail(429, KASA_OTURUM_METINLERI.gunluk(KASA_GUNLUK_GORUSME), 'asistan_sinir');
+  let signedUrl: string;
+  try {
+    signedUrl = await imzaliAdres(deps.fetch ?? fetch, env.ELEVENLABS_API_KEY!.trim(), env.ELEVENLABS_KASA_AGENT_ID!.trim());
+  } catch (e) {
+    uyar('imzali-adres', { hata: e instanceof Error ? e.name : 'hata' });
+    return fail(502, KASA_OTURUM_METINLERI.elevenlabs, 'asistan_elevenlabs');
+  }
+  if ((await say(deps.redis, kasaGunKey(tarih, sube), 2 * 86_400)) > KASA_GUNLUK_GORUSME) return fail(429, KASA_OTURUM_METINLERI.gunluk(KASA_GUNLUK_GORUSME), 'asistan_sinir');
+  const isletme = (env.ASISTAN_ISLETME_ADI ?? '').trim().slice(0, 60) || GENEL_ISLETME_ADI;
+  const body: KasaAsistanOturumu = {
+    signedUrl,
+    bitis: new Date(nowMs + KASA_ADRES_OMRU_MS).toISOString(),
+    dinamikDegiskenler: { isletme, kullanici_rolu: ROLE_LABELS[rol] },
   };
   return json(body);
 }
