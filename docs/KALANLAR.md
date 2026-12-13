@@ -8,14 +8,14 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 12 Aralık 2026 (Kenya bölümü 10 Aralık).
+Son güncelleme: 13 Aralık 2026 (Kenya bölümü 10 Aralık).
 
-## 0. Şu anki durum (12 Aralık 2026)
+## 0. Şu anki durum (13 Aralık 2026)
 
-- **Main ve kanal:** 0.48.0 (10 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
+- **Main ve kanal:** 0.51.0 (13 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** #324 … #331, sekiz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
+- **Açık PR'lar:** #324 … #332, dokuz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
   Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve taslak PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
