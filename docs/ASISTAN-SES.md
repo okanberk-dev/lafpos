@@ -77,13 +77,16 @@ ortam "hazır değil" sayılır.
    gövde aracın zod şemasından (bilinmeyen alan da ret); istenen şube kapsamda mı. Biri tutmazsa **403 ve "bu işlem için
    yetkin yok"**: hangi denetimin düştüğü yanıtta söylenmez, sunucu günlüğüne kısa neden yazılır (başlık, belirteç, gövde
    yazılmaz).
-5. Geçen her çağrı asistan günlüğüne kısa satır yazar: araç, dönem, üye, rol, kanal (değer yok; 30 gün, en çok 500).
+5. Geçen her çağrı asistan günlüğüne kısa satır yazar: araç, dönem, üye, rol, kanal (değer yok; en çok son 500 çağrı).
+   Süre listenindir, satırın değil: her çağrı listenin süresini yeniden 30 güne kurar. Satır 500 yeni çağrının arkasında
+   kalınca ya da 30 gün hiç çağrı olmayınca silinir; kullanım sürdükçe 30 günü aşabilir.
 6. **Webhook**: ham gövde ve `ElevenLabs-Signature` (`t=<sn>,v0=<hex HMAC-SHA256(gizli, "<t>.<gövde>")>`; SDK'nın
    `constructEvent`'iyle aynı algoritma, paket eklenmeden; aynı test vektörüyle kilitli). İmzasız, bozuk ya da 30 dakikadan
    eski zaman damgalı istek 401. Yalnız `post_call_transcription` ve yalnız `ELEVENLABS_POS_AGENT_ID`'nin olayı (telefon
    ajanının müşteri görüşmeleri saklanmaz); asistan kapalıyken saklanmaz; `conversation_id` ile tekilleşir. Saklanan özet:
-   tarih, süre, araç sayısı ve adları, durum, hata, kanal, ElevenLabs'in özet metni (kırpılmış), oturum kimliği. Döküm,
-   ses ve dinamik değişkenler saklanmaz. 30 gün.
+   tarih, süre, okunan rapor sayısı ve adları, durum, hata, kanal, ElevenLabs'in özet metni (kırpılmış), oturum
+   kimliği. Döküm, ses ve dinamik değişkenler AsilPOS'ta saklanmaz (döküm ElevenLabs hesabının görüşme geçmişinde,
+   ElevenLabs'in saklama süresince kalır; kurulum betiği yalnız ses kaydını kapatır). 30 gün.
 7. **Araç yanıtı**: rakam Uzaktan'ın mevcut rapor işlevlerinden (yeni hesap yok); para kuruş tam sayı ve yanında okunur
    biçim (`ciro: 1245050`, `ciroOkunur: "12.450,50 ₺"`), yüzde "%12,3". Maliyet/kâr alanı hiçbir rolde dönmez (araç seçmez,
    çıktı süzgeci ikinci kilit). Serbest metin (ürün, kategori, şube, ödeme, platform adı) veridir: denetim karakteri
@@ -137,7 +140,7 @@ Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa 
 | `lafpos:asistan:oturum-sayac:<dakika>:<uid>` | Oturum hız sayacı, EX 2 dk |
 | `lafpos:asistan:arac-sayac:<dakika>:<uid>:<araç>` | Araç hız sayacı, EX 2 dk |
 | `lafpos:asistan:gun:<tarih>:<uid>` | Günlük görüşme sayacı, EX 2 gün |
-| `lafpos:asistan:gunluk` | LIST: araç çağrıları (değer yok), en çok 500, EX 30 gün |
+| `lafpos:asistan:gunluk` | LIST: araç çağrıları (değer yok), en çok 500, EX 30 gün (her çağrıda yeniden; satır başına değil) |
 | `lafpos:asistan:gorusme:<id özeti>` | Görüşme özeti (tekilleştirme, SET NX), EX 30 gün |
 | `lafpos:asistan:gorusmeler` | LIST: görüşme özeti anahtarları, en çok 200, EX 30 gün |
 
@@ -147,8 +150,20 @@ Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz.
 
 Erişim'deki Asistan kartının altında, ortam hazırken "Son görüşmeler" (yalnız sahip): her görüşmenin başladığı an, süresi,
 kanalı (sesli, yazılı), kaç rapor okunduğu, ElevenLabs'in özeti ve yarıda kaldıysa nedeni. Kaynak webhook'un sakladığı
-özettir (yukarıda, 6. adım); görüşme bittikten birkaç dakika sonra gelir, 30 gün durur. Döküm, ses ve kimin sorduğu
-saklanmadığından ekranda da yoktur; oturum kimliği ekrana gitmez.
+özettir (yukarıda, 6. adım); görüşme bittikten birkaç dakika sonra gelir, 30 gün durur. AsilPOS döküm ve ses
+saklamadığından ekranda da yoktur; döküm ElevenLabs hesabının görüşme geçmişinde kalır (ElevenLabs'in saklama süresi;
+kartın alt notu bunu söyler). Kimin sorduğu bu listede gösterilmez: görüşme özeti üyeyi yazmaz, ama asistan günlüğü geçen
+her araç çağrısının üyesini son 500 çağrı içinde ve son çağrıdan 30 gün sonrasına dek (yukarıda, 5. adım), oturum kaydı
+da belirtecin kişisini 2 saat tutar (2. adım; özetteki oturum kimliği bu süre içinde üyeye bağlanabilir); oturum kimliği
+ekrana gitmez. "Kaç rapor okunduğu" yalnız raporu getiren rapor aracı çağrısını sayar: ekran araçları (`sayfa_ac`,
+`tukendi_taslagi`, `servis_modu_taslagi`) ve raporu getirmeyen çağrı sayılmaz, adları da listeye girmez. Raporu getirmeyen
+çağrı: ElevenLabs'in hata saydığı yanıt (reddedilen 403, 500, zaman aşımı 504; dökümde `tool_results[].is_error`),
+engellediği ya da çağırmadığı araç (`tool_results[].is_blocked`, `tool_has_been_called: false`) ya da araç ucunun 200
+ile döndürdüğü `tamam: false` (rapor okunamadı, kasadan henüz veri yok, hangi şube sorusu; `tool_results[].result_value`).
+Sonuç çağrıya `request_id` ile eşlenir; sonucu olan çağrıda sonuç kazanır. Sonucu dökümde olmayan çağrı, ElevenLabs onu
+`tool_calls[].tool_has_been_called: false` (söz kesildi, görüşme araç çalışmadan bitti) diye yazmadıysa sayılır. Bu kural
+0.50.0'la geldi: daha önce yazılan kayıtlarda (en çok 30 gün) ekran araçları okunurken düşülür, ama hata ile dönen rapor
+çağrısı kayıtta ayırt edilemez ve sayılmış olabilir.
 
 `GET asistan-ses/gecmis` listenin ilk 20 anahtarını (`LRANGE`) ve kayıtlarını tek `MGET`'le okur; yazmaz. Listede yalnız
 görüşme özetinin anahtar biçimi okunur, süresi dolmuş ya da bozuk kayıt atlanır. Örnek görünümde ve ortam hazır değilken
@@ -174,6 +189,7 @@ imzası SDK algoritmasıyla, eski ve gelecek damga; ortam), `tests/asistan-uzakt
 yalnız sahip; oturum ucu kapalı, deneme, köken, günlük sınır, anahtar yok: ElevenLabs sahtesi hiç çağrılmaz; araç kapısı
 gizli değer, belirteç, rol değişti, üye silindi, kapsam dışı şube, hız sınırı, şema dışı gövde hepsi 403 ve aynı metin;
 okuma araçları rol, maliyet yok, "₺" biçimi, kötü niyetli ürün adı; webhook imzasız/bozuk/eski 401, tekrar eden görüşme
-tek kayıt, başka ajan saklanmaz; geçmiş yalnız sahip, en yenisi önce, oturum ve gizli dize yok, bozuk ve yabancı anahtar
+tek kayıt, başka ajan saklanmaz; okunan rapor sayısı ekran aracını, hata ile ve `tamam: false` ile dönen, engellenen ve çağrılmayan çağrıyı saymaz;
+geçmiş yalnız sahip, en yenisi önce, oturum ve gizli dize yok, bozuk ve yabancı anahtar
 atlanır, ortam yokken Redis'e gidilmez; anahtarsızken mevcut uçların yanıtı ve Redis komutları aynı), `tests/asistan-kurulum.test.ts`
 (kurulum betiği sahte istemciyle: ikinci çalıştırma yazmaz, `--kuru` yazmaz, telefon ajanında durur, gizli değer çıktıda yok).

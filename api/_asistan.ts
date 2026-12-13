@@ -18,8 +18,9 @@
  *
  * Redis (hepsi TTL'li): `${REDIS_ONEKI}asistan:ayar` (ayar, kalıcı), `…:oturum:<nonce>` (belirtecin kişisi; 2 saat),
  * `…:oturum-sayac:<dakika>:<uid>` ve `…:arac-sayac:<dakika>:<uid>:<araç>` (hız; 2 dk), `…:gun:<tarih>:<uid>` (günlük sınır;
- * 2 gün), `…:gunluk` (LIST, araç çağrıları: araç, dönem, üye; değer yok; 30 gün), `…:gorusme:<id özeti>` (görüşme özeti,
- * tekilleştirme; 30 gün) ve `…:gorusmeler` (LIST, özet anahtarları; 30 gün).
+ * 2 gün), `…:gunluk` (LIST, araç çağrıları: araç, dönem, üye; değer yok; en çok 500; listenin süresi her çağrıda yeniden
+ * 30 gün, satır başına değil), `…:gorusme:<id özeti>` (görüşme özeti, tekilleştirme; 30 gün) ve `…:gorusmeler` (LIST,
+ * özet anahtarları; 30 gün).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -253,12 +254,17 @@ export function gorusmeOku(raw: unknown): AsistanGorusmesi | null {
   const at = v ? sayi(v.at) : null;
   if (!v || at === null) return null;
   const metin = (x: unknown, max: number) => (typeof x === 'string' && x ? x.slice(0, max) : null);
+  // Yalnız rapor araçları: rapor aracı olmayan ad (ekran aracı ya da artık olmayan araç) listeden düşer, sayıdan da o kadar
+  // düşülür (ekran araçlarını da sayan eski kayıt)
+  const adlar = Array.isArray(v.aracAdlari) ? v.aracAdlari.filter((a): a is string => typeof a === 'string' && ARAC_ADI.test(a)).slice(0, 50) : [];
+  const aracAdlari = adlar.filter(raporAraciMi);
+  const sayilan = Math.max(0, Math.trunc(sayi(v.aracSayisi) ?? 0));
   return {
     at,
     baslangic: sayi(v.baslangic),
     sureSn: sayi(v.sureSn),
-    aracSayisi: Math.max(0, Math.trunc(sayi(v.aracSayisi) ?? 0)),
-    aracAdlari: Array.isArray(v.aracAdlari) ? v.aracAdlari.filter((a): a is string => typeof a === 'string' && ARAC_ADI.test(a)).slice(0, 50) : [],
+    aracSayisi: Math.max(aracAdlari.length, sayilan - (adlar.length - aracAdlari.length)),
+    aracAdlari,
     hata: metin(v.hata, 300),
     kanal: v.kanal === 'sesli' || v.kanal === 'yazili' ? v.kanal : null,
     ozet: metin(v.ozet, 1000),
@@ -466,22 +472,64 @@ const nesne = (v: unknown): Record<string, unknown> | null => (isRecord(v) ? v :
 const sayi = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const kisaMetin = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max) : null);
 const ARAC_ADI = /^[A-Za-z0-9_.-]{1,64}$/;
+/** Sunucudaki rapor araçlarından biri mi (`aracBul`); ekran araçları (`sayfa_ac`, `tukendi_taslagi`…) rapor değildir */
+const raporAraciMi = (ad: unknown): ad is string => typeof ad === 'string' && ARAC_ADI.test(ad) && aracBul(ad) !== null;
 
 /**
- * Saklanan görüşme özeti: tarih, süre, araç çağrılarının sayısı ve adları, durum, hata, kanal ve ElevenLabs'in özet metni
- * (kırpılmış). Döküm, ses, dinamik değişkenler ve başlatma verisi SAKLANMAZ; metinde `secret__…` ya da belirtece
- * benzeyen dize geçerse "[gizli]" olur
+ * Dökümdeki araç sonucu raporu getirmedi mi: ElevenLabs'in hata saydığı yanıt (`is_error`: 403, 500, 504), engellediği
+ * (`is_blocked`) ya da çağırmadığı (`tool_has_been_called: false`) araç, ya da araç ucunun 200 ile döndürdüğü
+ * `tamam: false` (rapor okunamadı, kasadan veri yok, hangi şube sorusu; `result_value`, yanıt gövdesinin metni). Kırpılmış
+ * gövde JSON olarak açılmazsa başına bakılır (ucun yanıtı `{"tamam":…` ile başlar)
+ */
+const raporGelmedi = (r: Record<string, unknown> | null): boolean => {
+  if (!r) return false;
+  if (r.is_error === true || r.is_blocked === true || r.tool_has_been_called === false) return true;
+  const v = r.result_value;
+  if (typeof v !== 'string') return nesne(v)?.tamam === false;
+  try {
+    return nesne(JSON.parse(v))?.tamam === false;
+  } catch {
+    return /^\s*\{\s*"tamam"\s*:\s*false\b/.test(v);
+  }
+};
+
+/**
+ * Saklanan görüşme özeti: tarih, süre, okunan raporların sayısı ve adları, durum, hata, kanal ve ElevenLabs'in özet metni
+ * (kırpılmış). Yalnız rapor getiren rapor aracı çağrısı sayılır: ekran araçları (taslak, sayfa açma) ve raporu getirmeyen
+ * çağrı (`raporGelmedi`: reddedilen 403, zaman aşımı, engellenen ya da çağrılmayan araç, `tamam: false`; sonuç çağrıya
+ * `request_id` ile eşlenir) rapor okunmuş sayılmaz. Sonucu dökümde olmayan çağrı, ElevenLabs onu çağrılmadı
+ * (`tool_has_been_called: false`) diye yazmadıysa sayılır; sonucu olan çağrıda sonuç kazanır. Döküm, ses, dinamik
+ * değişkenler ve başlatma verisi AsilPOS'ta SAKLANMAZ; metinde `secret__…` ya da belirtece benzeyen dize geçerse "[gizli]" olur
  */
 export function gorusmeOzeti(data: Record<string, unknown>, now: number) {
   const meta = nesne(data.metadata) ?? {};
   const analiz = nesne(data.analysis) ?? {};
+  const turlar = (Array.isArray(data.transcript) ? data.transcript.slice(0, 400) : []).map(nesne);
+  const liste = (t: Record<string, unknown> | null, alan: 'tool_calls' | 'tool_results') => {
+    const v = t?.[alan];
+    return Array.isArray(v) ? v.map(nesne) : [];
+  };
+  // Sonucu gelen ve raporu getirmeyen çağrılar (sonuç, çağrıdan sonraki turda da gelebilir)
+  const sonuclu = new Set<string>();
+  const hatali = new Set<string>();
+  for (const t of turlar) {
+    for (const r of liste(t, 'tool_results')) {
+      if (typeof r?.request_id !== 'string') continue;
+      sonuclu.add(r.request_id);
+      if (raporGelmedi(r)) hatali.add(r.request_id);
+    }
+  }
   const aracAdlari: string[] = [];
   let aracSayisi = 0;
-  for (const t of Array.isArray(data.transcript) ? data.transcript.slice(0, 400) : []) {
-    for (const c of Array.isArray(nesne(t)?.tool_calls) ? (nesne(t)!.tool_calls as unknown[]) : []) {
+  for (const t of turlar) {
+    for (const c of liste(t, 'tool_calls')) {
+      const ad = c?.tool_name;
+      const istek = typeof c?.request_id === 'string' ? c.request_id : null;
+      if (!raporAraciMi(ad) || (istek !== null && hatali.has(istek))) continue;
+      // Sonucu yok ve ElevenLabs çağrılmadı diyor (söz kesildi, görüşme araç çalışmadan bitti)
+      if (c?.tool_has_been_called === false && !(istek !== null && sonuclu.has(istek))) continue;
       aracSayisi++;
-      const ad = nesne(c)?.tool_name;
-      if (typeof ad === 'string' && ARAC_ADI.test(ad) && aracAdlari.length < 50) aracAdlari.push(ad);
+      if (aracAdlari.length < 50) aracAdlari.push(ad);
     }
   }
   const err = nesne(meta.error);

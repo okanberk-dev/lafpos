@@ -8,7 +8,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - AsilPOS Uzaktan'da panelin sahibi, Erişim'deki Asistan kartının altında asistanla yapılan son görüşmeleri görür: ne
   zaman, ne kadar sürdüğü, sesli mi yazılı mı, kaç rapor okunduğu, kısa özeti ve yarıda kaldıysa nedeni. Görüşmenin
-  dökümü, sesi ve kimin sorduğu saklanmaz; kayıtlar 30 gün durur. Asistanı kullanmayan işletmede hiçbir şey değişmez.
+  dökümü ve sesi AsilPOS'ta saklanmaz (döküm ElevenLabs hesabınızın görüşme geçmişinde kalır), kimin sorduğu bu listede
+  görünmez; kayıtlar 30 gün durur. Asistanı kullanmayan işletmede hiçbir şey değişmez.
 
 ## 0.48.0 (10 Aralık 2026)
 

@@ -160,7 +160,8 @@ export function gorusmeKunyesi(g: AsistanGorusmesi): string {
 
 /**
  * Son görüşmeler (yalnız sahip; ortam hazırken): ElevenLabs'in görüşme sonu bildiriminden saklanan özet. Görüşme bittikten
- * birkaç dakika sonra gelir; 30 gün durur. Döküm, ses ve kimin sorduğu saklanmaz
+ * birkaç dakika sonra gelir; 30 gün durur. AsilPOS döküm ve ses saklamaz (döküm ElevenLabs'in görüşme geçmişinde kalır);
+ * kimin sorduğu bu listede gösterilmez (görüşme özeti üyeyi yazmaz; nerede durduğu `AsistanGorusmesi`'nin notunda)
  */
 function SonGorusmeler() {
   const q = useQuery(asistanGecmisSorgusu);
@@ -199,7 +200,9 @@ function SonGorusmeler() {
               </li>
             ))}
           </ul>
-          <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>Son {liste.length} görüşme; döküm, ses ve kimin sorduğu saklanmaz</p>
+          <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>
+            Son {liste.length} görüşme. AsilPOS döküm ve ses saklamaz; döküm ElevenLabs hesabınızın görüşme geçmişinde kalır. Kimin sorduğu bu listede gösterilmez
+          </p>
         </>
       )}
     </section>

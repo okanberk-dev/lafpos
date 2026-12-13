@@ -68,7 +68,10 @@ export const ASISTAN_AYAR_YOLU = '/asistan-ses/ayar';
 
 /**
  * Görüşme geçmişi (`GET asistan-ses/gecmis`, yalnız sahip; KEL-3): ElevenLabs'in görüşme sonu bildiriminden saklanan özet.
- * Döküm, ses ve kişi saklanmaz; kayıt 30 gün durur. Son `GECMIS_GOSTERILEN` görüşme, en yenisi önce
+ * AsilPOS döküm ve ses saklamaz (döküm ElevenLabs hesabının görüşme geçmişinde, ElevenLabs'in saklama süresince kalır);
+ * kimin sorduğu bu listede gösterilmez: görüşme özeti üyeyi yazmaz. Üyenin e-postası asistan günlüğünde (son 500 araç
+ * çağrısı; listenin süresi her çağrıda yeniden 30 gün olur, satır başına süre yok) ve oturum kaydında 2 saat durur
+ * (api/_asistan.ts başındaki Redis listesi). Kayıt 30 gün durur. Son `GECMIS_GOSTERILEN` görüşme, en yenisi önce
  */
 export interface AsistanGorusmesi {
   /** Bildirimin geldiği an (ms) */
@@ -76,7 +79,10 @@ export interface AsistanGorusmesi {
   /** Görüşmenin başladığı an (ms); ElevenLabs söylemediyse null */
   baslangic: number | null;
   sureSn: number | null;
-  /** Ajanın çağırdığı rapor araçlarının sayısı ve adları */
+  /**
+   * Okunan raporlar: ajanın çağırdığı rapor araçlarının sayısı ve adları (ekran araçları ve raporu getirmeyen çağrı
+   * sayılmaz). 0.50.0'dan önce yazılan kayıtta (en çok 30 gün) hata ile dönen rapor çağrısı da sayılmış olabilir
+   */
   aracSayisi: number;
   aracAdlari: string[];
   /** Görüşme hata ile bittiyse kısa neden */
