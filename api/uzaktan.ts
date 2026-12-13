@@ -14,7 +14,8 @@
  * Uzaktan yönetim (`/api/kontrol/*`, api/_kontrol.ts; docs/UZAKTAN-YONETIM.md): sahip ve panele eklediği yönetici
  * kasaya değişiklik gönderir; komut kuyruğa girer, kasa Merkez nabzıyla alır. Görünümün geri kalanı salt okunurdur.
  * Kasa Asistanı (`/api/asistan-ses/*`, api/_asistan.ts; docs/ASISTAN-SES.md): ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID,
- * AGENT_TOOL_SECRET, AGENT_SESSION_SECRET ve ELEVENLABS_WEBHOOK_SECRET tanımlı değilse kapalıdır; yalnız okur.
+ * AGENT_TOOL_SECRET, AGENT_SESSION_SECRET ve ELEVENLABS_WEBHOOK_SECRET tanımlı değilse kapalıdır; yalnız okur. Kasa içi
+ * asistanın oturumu (`asistan-ses/kasa-oturum`, kafe anahtarıyla imzalı) ELEVENLABS_API_KEY ve ELEVENLABS_POS_AGENT_ID ister.
  * Kendi içinde: Vercel her dosyayı ayrı derler, göreli içe aktarma çalışma anında kırılabilir. İmza kuralı
  * server/lib/signature.ts ile aynı (tests/cloud-api.test.ts denetler). Ayrıntı: docs/07-UZAKTAN-ERISIM.md
  */
@@ -2609,12 +2610,14 @@ async function handle(req: Request): Promise<Response> {
       }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
     return kontrol(req, url, path, kontrolBag(demo));
   }
-  // Kasa Asistanı (api/_asistan.ts; docs/ASISTAN-SES.md): ayar ve oturum üyeyle, araç ve webhook ElevenLabs'in imzasıyla.
-  // Ortam değişkenleri tam değilse uçlar kapalıdır ve Redis'e de ElevenLabs'e de gitmez; başka hiçbir yanıtı değiştirmez
+  // Kasa Asistanı (api/_asistan.ts; docs/ASISTAN-SES.md): ayar ve oturum üyeyle, araç ve webhook ElevenLabs'in imzasıyla,
+  // kasa içi asistanın oturumu kafe anahtarıyla. Ortam değişkenleri tam değilse uçlar kapalıdır ve Redis'e de ElevenLabs'e
+  // de gitmez; başka hiçbir yanıtı değiştirmez
   if (path.startsWith('asistan-ses/')) {
     return asistan(req, url, path, {
       redis,
       env: process.env,
+      kafe: (r, u, govde) => kafeKimligi(r, u, govde, secret(), verifyPush),
       oturum: session,
       gorunum: viewerSession,
       demo: async () => !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions)),
