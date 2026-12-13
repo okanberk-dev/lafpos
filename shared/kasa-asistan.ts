@@ -33,6 +33,12 @@ export const KASA_ARAC_ONEKI = 'kasa_';
 /** Görüşmenin kaynağını söyleyen dinamik değişken ve kasanın değeri: webhook kasa görüşmesini Uzaktan'ın geçmişine yazmaz */
 export const KAYNAK_DEGISKENI = 'kaynak';
 export const KASA_KAYNAGI = 'kasa';
+/**
+ * Kasa görüşmesinin sabit dinamik değişkenleri (bulut da kasa sunucusu da koyar, bulutun yanıtından alınmaz). Ajan Uzaktan'la
+ * ortak: Uzaktan'ın sunucu araçlarının başlığındaki değişken (api/_asistan-araclar.ts `OTURUM_DEGISKENI`) verilmezse
+ * ElevenLabs görüşmeyi başlatmaz; değeri belirteç değildir, o araçlar kasa görüşmesinde 403 döner
+ */
+export const KASA_SABIT_DEGISKENLER: Readonly<Record<string, string>> = { secret__oturum: KASA_KAYNAGI, [KAYNAK_DEGISKENI]: KASA_KAYNAGI };
 
 /** Kasa oturum yanıtı (kasa sunucusu buluttan aldığını tarayıcıya verir) */
 export interface KasaAsistanOturumu {

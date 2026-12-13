@@ -29,7 +29,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
-import { KASA_GUNLUK_GORUSME, KASA_KAYNAGI, KAYNAK_DEGISKENI, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
+import { KASA_GUNLUK_GORUSME, KASA_KAYNAGI, KASA_SABIT_DEGISKENLER, KAYNAK_DEGISKENI, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
 import { ROLE_LABELS, ROLES, type Role } from '../shared/permissions.js';
 import { UYE_ROL_ETIKET, type UyeRolu } from '../shared/kontrol.js';
 import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, OTURUM_DEGISKENI } from './_asistan-araclar.js';
@@ -399,9 +399,8 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   const body: KasaAsistanOturumu = {
     signedUrl,
     bitis: new Date(nowMs + KASA_ADRES_OMRU_MS).toISOString(),
-    // Ajan ortak: Uzaktan'ın sunucu araçlarının başlığındaki değişken de verilir (yoksa ElevenLabs görüşmeyi başlatmaz);
-    // değeri belirteç değildir, o araçlar kasa görüşmesinde 403 döner. Kaynak, webhook'un kasa görüşmesini atlaması için
-    dinamikDegiskenler: { isletme, kullanici_rolu: ROLE_LABELS[rol], [OTURUM_DEGISKENI]: KASA_KAYNAGI, [KAYNAK_DEGISKENI]: KASA_KAYNAGI },
+    // Ajan ortak: Uzaktan araçlarının başlık değişkeni (belirteç değil) ve webhook'un kasa görüşmesini atlaması için kaynak
+    dinamikDegiskenler: { isletme, kullanici_rolu: ROLE_LABELS[rol], ...KASA_SABIT_DEGISKENLER },
   };
   return json(body);
 }

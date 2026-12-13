@@ -153,11 +153,14 @@ Ajan ElevenLabs'te önceden oluşturulur, kimliği `ELEVENLABS_POS_AGENT_ID`'ye 
 çalıştırılabilir: araç gizli değeri (`asilpos_asistani_arac_gizli`) yoksa oluşturur, varsa yalnız `--gizli-yenile` ile
 günceller; araçları ajanın kendi araçları arasında adıyla bulur, fark varsa günceller, yoksa oluşturur; ajanın yalnız
 yönetilen alanlarını (Türkçe, istem, araç listesi, `enable_auth`, ses kaydı kapalı, en çok 10 dakika, "yalnız metin"
-geçersiz kılma izni, tarayıcıya giden olaylar) farklıysa yazar. **Yalnız metin izni:** yazılı sohbet her görüşmenin başında
-`conversation_config_override.conversation.text_only` gönderir; ElevenLabs geçersiz kılmaları varsayılan olarak kapalı
-tutar ve izni açılmamış alanı görüşme başında reddeder (ajanın Security sekmesi). Betik yalnız bu alanın iznini açar
-(`platform_settings.overrides.conversation_config_override.conversation.text_only`, `GECERSIZ_KILMA_IZINLERI`); tarayıcı
-başka bir alan gönderirse izni de oraya eklenir (test ikisini karşılaştırır). **Olaylar:** ajanın `client_events` listesinde
+ve istem geçersiz kılma izni, tarayıcıya giden olaylar) farklıysa yazar. Araç listesinde kasa içi asistanın 10 `kasa_`
+önekli istemci aracı da vardır (aşağıda "Kasa içi asistan"; aynı ajan). **Geçersiz kılma izinleri:** yazılı sohbet her
+görüşmenin başında `conversation_config_override.conversation.text_only` gönderir, kasa görüşmesi ayrıca
+`agent.prompt.prompt` (kasanın istemi); ElevenLabs geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış
+alanı görüşme başında reddeder (ajanın Security sekmesi). Betik yalnız bu iki alanın iznini açar
+(`platform_settings.overrides.conversation_config_override`, `GECERSIZ_KILMA_IZINLERI`); tarayıcılar başka bir alan
+gönderirse izni de oraya eklenir (test iki istemcinin iletisini izinlerle karşılaştırır). İstem izni yetki genişletmez:
+Uzaktan'ın araçları belirteçle, kasanın araçları kasadaki kişinin oturumuyla denetlenir. **Olaylar:** ajanın `client_events` listesinde
 `agent_response` ve `client_tool_call` yoksa eklenir, listedeki öbür olaylar kalır; liste hiç yoksa yazılmaz. Bu iki alan
 ElevenLabs'in belgesinden yazıldı, gerçek ajana karşı denenmedi: ilk kurulumda `--kuru` çıktısında `platform_settings.overrides`
 satırı görülmeli, sonra bir deneme görüşmesi açılmalı.

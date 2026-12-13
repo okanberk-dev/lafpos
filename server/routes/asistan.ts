@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { elevenLabsAdresiMi } from '@shared/asistan-istemci';
-import { KASA_OTURUM_BULUT_YOLU, type KasaAsistanOturumu, type KasaOturumIstegi } from '@shared/kasa-asistan';
+import { KASA_OTURUM_BULUT_YOLU, KASA_SABIT_DEGISKENLER, type KasaAsistanOturumu, type KasaOturumIstegi } from '@shared/kasa-asistan';
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { HttpError } from '../lib/http';
@@ -25,7 +25,7 @@ export const ASISTAN_METINLERI = {
   kapali: 'Asistan kapalı: Yönetim › Ayarlar › Kasa ve gün’den açılır',
   uzaktanYok: 'Asistan için AsilPOS Uzaktan bağlantısı gerekir (Yönetim › Bağlantı bilgileri)',
   ag: 'Asistana ulaşılamadı; internet bağlantısını kontrol edip yeniden deneyin',
-  kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan’da kasa asistanı tanımlı değil',
+  kurulmadi: 'Asistan henüz kurulmadı: AsilPOS Uzaktan’da asistanın ElevenLabs ajanı tanımlı değil',
   bulut: 'Asistan şu an başlatılamadı; biraz sonra yeniden deneyin',
 } as const;
 
@@ -45,13 +45,13 @@ asistanRoutes.post('/oturum', async (c) => {
   if (res.status === 404) throw new HttpError(409, ASISTAN_METINLERI.kurulmadi, 'asistan_kurulmadi');
   if (res.status === 429) throw new HttpError(429, typeof b.error === 'string' ? b.error.slice(0, 200) : ASISTAN_METINLERI.bulut, 'asistan_sinir');
   if (res.status !== 200 || !elevenLabsAdresiMi(b.signedUrl)) throw new HttpError(502, ASISTAN_METINLERI.bulut, 'asistan_bulut');
-  // Dinamik değişkenler yalnız bilinen iki ad, kısa metin (bulutun yanıtı ajana olduğu gibi gitmez)
+  // Dinamik değişkenler yalnız bilinen iki ad, kısa metin (bulutun yanıtı ajana olduğu gibi gitmez); sabitleri kasa koyar
   const d = b.dinamikDegiskenler && typeof b.dinamikDegiskenler === 'object' ? (b.dinamikDegiskenler as Record<string, unknown>) : {};
   const metin = (v: unknown, yedek: string) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : yedek);
   const out: KasaAsistanOturumu = {
     signedUrl: b.signedUrl,
     bitis: typeof b.bitis === 'string' && !Number.isNaN(Date.parse(b.bitis)) ? b.bitis : new Date(Date.now() + 15 * 60_000).toISOString(),
-    dinamikDegiskenler: { isletme: metin(d.isletme, getSettings().businessName || 'işletmeniz'), kullanici_rolu: metin(d.kullanici_rolu, user.role) },
+    dinamikDegiskenler: { isletme: metin(d.isletme, getSettings().businessName || 'işletmeniz'), kullanici_rolu: metin(d.kullanici_rolu, user.role), ...KASA_SABIT_DEGISKENLER },
   };
   return c.json(out);
 });
