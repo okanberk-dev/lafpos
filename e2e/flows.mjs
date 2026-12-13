@@ -1871,8 +1871,11 @@ export async function runFlows(ctx) {
                 ws.onMessage((ham) => {
                   const m = JSON.parse(String(ham));
                   gelen.push(m);
-                  if (m.type === 'conversation_initiation_client_data')
+                  if (m.type === 'conversation_initiation_client_data') {
                     ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_e2e' } }));
+                    // Ortak ajanın Uzaktan için yazılmış karşılaması: kasada gösterilmez
+                    ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: 'Merhaba, raporlarınızı sorabilirsiniz' } }));
+                  }
                   if (m.type === 'user_message')
                     ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'kasa_satis_yap', tool_call_id: 'cagri_1', parameters: { kalemler: [{ urun: 'latte', adet: 1 }], odeme_turu: 'kredi kartı' } } }));
                   if (m.type === 'client_tool_result') {
@@ -1900,6 +1903,7 @@ export async function runFlows(ctx) {
               await pencere.getByText(/^Latte satıldı: /).waitFor({ timeout: 15_000 });
               await pencere.getByText('Yapıldı', { exact: true }).waitFor();
               await pencere.getByText('Ödendi, kapandı', { exact: true }).waitFor();
+              assert(!(await pencere.getByText('Merhaba, raporlarınızı sorabilirsiniz').count()), 'ortak ajanın Uzaktan karşılaması kasada göründü');
               await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-satis.png` });
               const overflow = await overflowReport(page);
               assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);

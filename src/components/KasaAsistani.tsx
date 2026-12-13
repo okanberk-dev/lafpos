@@ -105,6 +105,8 @@ export function KasaAsistaniKoku() {
   const ws = useRef<WebSocket | null>(null);
   const bosta = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kuyruk = useRef<Promise<unknown>>(Promise.resolve());
+  /** Kişi bu görüşmede yazdı mı: ajanın kendiliğinden ilk iletisi (Uzaktan'la ortak ajanın karşılaması) kasada gösterilmez */
+  const yazdi = useRef(false);
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -200,6 +202,7 @@ export function KasaAsistaniKoku() {
     const s = new WebSocket(o.signedUrl);
     ws.current = s;
     s.onopen = () => {
+      yazdi.current = false;
       s.send(kasaBaslangicIletisi(o.dinamikDegiskenler));
       useKasaAsistani.setState({ durum: 'acik' });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.hazir') });
@@ -210,6 +213,8 @@ export function KasaAsistaniKoku() {
       const olay = gelenOlay(ev.data);
       if (olay.tur === 'ping') s.send(pongIletisi(olay.id));
       else if (olay.tur === 'yanit') {
+        // Ajan Uzaktan'la ortak: ayarlarındaki karşılama cümlesi Uzaktan içindir; kasada önerilerle başlanır
+        if (!yazdi.current) return;
         ekle({ kim: 'asistan', metin: olay.metin });
         bostaKur();
       } else if (olay.tur === 'arac') {
@@ -252,6 +257,7 @@ export function KasaAsistaniKoku() {
     const m = metin.trim().slice(0, KULLANICI_EN_COK);
     if (!m || !ws.current || ws.current.readyState !== WebSocket.OPEN) return false;
     ws.current.send(kullaniciIletisi(m));
+    yazdi.current = true;
     ekle({ kim: 'ben', metin: m });
     bostaKur();
     return true;
