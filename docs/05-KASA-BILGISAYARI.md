@@ -900,7 +900,8 @@ güncelleme varsa onu da alsın."_ Kurulum dosyası (`asilpos.nsi`):
   görevi bu kurulum kapattıysa yeniden açılır. Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz. Yer değiştirme
   bittikten sonraki bir hatada yeni sürüm yerinde kalır, sunucu yeniden açılır (kök dosyaları yeni bekçi yeniler).
 - Sessiz kurulumun çıkış kodları: 0 kuruldu, 2 yarıda kaldı, 3 gün açık (kurmadı), 5 daha yeni sürüm kurulu (kurmadı),
-  6 başka kurulum sürüyor.
+  6 başka kurulum sürüyor, 7 kasa bu kurulum dosyasının bilmediği menü kipinde (kurmadı), 8 kasanın şube profilini bu
+  sürüm bilmiyor (kurmadı). Windows CI 3, 5, 6 ve 7'yi gerçek kurulum dosyasıyla dener (`ci-kurulum.mjs` E3, F5d, F6).
 - Kurulum onarımı (KK1, 4 Aralık 2026; `kurulum-onarim.ps1`): iki kurulum da sunucu görevini kapatmadan önce "AsilPOS
   Kurulum Onarimi" görevini kurar (açılışta ve oturum açılınca, SYSTEM olarak: Hızlı Başlatma açıkken "Kapat"tan sonraki
   açılış açılış tetiğini çalıştırmaz; betik program klasöründe, yalnız yöneticiler yazabilir).

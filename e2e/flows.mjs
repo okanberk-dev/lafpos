@@ -493,6 +493,61 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // YK1 (docs/04-YAZARKASA.md §10.1): yemek kartının parası telefondaki üye işyeri uygulamasından alınır, kasa bunu
+      // göremez. Öde önce sorar; Vazgeç'te ne ödeme ne cihaza sepet gider, adisyon açık kalır; "Evet, aldım" ödemeyi yazar
+      'Tablette kasiyer: telefondan alınan yemek kartında Öde "Ödemeyi aldığınıza emin misiniz?" diye sorar; Vazgeç\'te adisyon açık ve ödemesiz kalır, "Evet, aldım" yemek kartı olarak yazar ve adisyon kapanır',
+      async () => {
+        const multinet = seed.boot.paymentMethods.find((m) => m.channel === 'multinet');
+        assert(multinet && multinet.kind === 'yemek' && multinet.collectVia === 'harici', `Multinet telefondan alınan yemek kartı değil: ${JSON.stringify(multinet)}`);
+        assert(simple, 'seçeneksiz tek boy ürün bulunamadı');
+        const o0 = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const o = await api.call('kasa', 'POST', `/orders/${o0.id}/items`, { items: [{ productId: simple.id, qty: 1 }] });
+        const sepetler = async () => (await api.call('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).length;
+        await withPage(ctx, 'tablet', 'kasa', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Öde · / }).click();
+          const dialog = page.getByRole('dialog', { name: /^Ödeme · / });
+          await dialog.waitFor({ timeout: 8000 });
+          await dialog.getByRole('button', { name: multinet.name, exact: true }).click();
+          const pay = dialog.getByRole('button', { name: new RegExp(`${multinet.name} al$`) });
+          await pay.click();
+          const ask = page.getByRole('dialog', { name: 'Ödemeyi aldığınıza emin misiniz?', exact: true });
+          await ask.waitFor({ timeout: 8000 });
+          // Tutar ve türün adı gövdede; odak Vazgeç'te (Enter'a basılı tutmak ödemeyi onaylamasın)
+          await ask.getByText(new RegExp(`· ${multinet.name}\\. Telefondaki uygulamadan alındıysa onaylayın`)).waitFor();
+          const cancel = ask.getByRole('button', { name: 'Vazgeç', exact: true });
+          let focused = false;
+          for (let i = 0; i < 40 && !focused; i++) {
+            focused = await cancel.evaluate((el) => el === document.activeElement);
+            if (!focused) await page.waitForTimeout(50);
+          }
+          assert(focused, 'onay penceresinde odak Vazgeç\'te değil');
+          const small = await ask.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-yemek-karti-onay.png` });
+
+          // Vazgeç: hiçbir şey yazılmaz, ödeme penceresi yerinde
+          await cancel.click();
+          await ask.waitFor({ state: 'detached' });
+          await pay.waitFor();
+          const after = await api.call('kasa', 'GET', `/orders/${o.id}`);
+          assert(after.status === 'acik' && after.paid === 0 && after.payments.length === 0, `vazgeçilen ödeme yazıldı: ${JSON.stringify([after.status, after.paid, after.payments.length])}`);
+          assert((await sepetler()) === 0, 'vazgeçilen ödemede yazarkasaya sepet gitti');
+
+          // Yeniden Öde yeniden sorar; "Evet, aldım" ödemeyi yazar
+          await pay.click();
+          await ask.waitFor({ timeout: 8000 });
+          await ask.getByRole('button', { name: 'Evet, aldım', exact: true }).click();
+          await page.getByRole('heading', { name: 'Adisyon kapandı' }).waitFor({ timeout: 10000 });
+        });
+        const done = await api.call('patron', 'GET', `/orders/${o.id}`);
+        const live = done.payments.filter((p) => !p.refundedAt);
+        assert(done.status === 'kapali' && live.length === 1 && live[0].methodId === multinet.id && live[0].amount === o.total, `yemek kartı ödemesi bir kez ve tam yazılmadı: ${JSON.stringify([done.status, live.map((p) => [p.methodName, p.amount])])}`);
+      },
+    ],
+    [
       'Telefonda patron: Yönetim › Ürünler › kısa adı değiştirir',
       () =>
         withPage(ctx, 'telefon', 'patron', async (page) => {

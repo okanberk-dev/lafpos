@@ -13,12 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Süre sınırı 45 dk: koşu bugün 25–29 dk (e2e tek başına ~23 dk); 30 dk sınırında küçük bir yavaşlama işi
-  # iptal ettiriyordu (30 Kasım 2026: kasa #234 ve main'de "uzaktan · koyu · akış" sırasında). Sınır yalnız takılan
-  # koşuyu durdurmak içindir; e2e uzarsa bölmek (shard) ayrı iş.
+  # Süre sınırı 60 dk: koşu bugün 36–41 dk (9–12 Aralık 2026 koşuları; 30 Kasım'da 25–29 dk idi, testler ve e2e
+  # akışları arttıkça uzadı). 45 dk sınırında pay 4–9 dakikaya inmişti; 30 dk sınırında küçük bir yavaşlama işi iptal
+  # ettiriyordu (30 Kasım 2026: kasa #234 ve main'de "uzaktan · koyu · akış" sırasında). Sınır yalnız takılan koşuyu
+  # durdurmak içindir; koşu 50 dakikayı bulursa e2e'yi bölmek (shard) ayrı iş.
   denetim:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

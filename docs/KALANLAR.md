@@ -148,8 +148,10 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   bilgisayarında denenmedi.
 - **Açılış ekranı:** Windows'un açılış penceresi (yeşil degrade, `kasa-yazici.ps1`) ile uygulamanın açılış ekranı arasındaki
   geçiş gerçek kasada bir kez görülmeli.
-- **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi; e2e yalnız pencerenin durumlarını
-  tarar (sahte yanıtla). Kurulum dosyasının menü kipi reddi (MO-51a) de gerçek Windows'ta denenmedi.
+- **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi. Zincir sahte panelle e2e'de
+  deneniyor (`e2e/acilis.mjs`, 12 Aralık: giriş, iki adımlı kod, şube, bağlantıların yazılması ve yeniden başlama, ilk
+  personel, internet yokken sonraya bırakma ve sonradan bağlama); sahada kalan gerçek bekçi ve canlı panelin kendisi.
+  Kurulum dosyasının menü kipi reddi (MO-51a) de gerçek Windows'ta denenmedi.
 - **Basılı gün sonu rehberi** (`~/Downloads/Gun-Sonu-Rehberi.html`): adımları kasadaki `DAY_CLOSE_STEPS`
   (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
   kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.
@@ -358,8 +360,9 @@ PAVO_SERIAL=<cihazın seri numarası>
   (kurallar `AGENTS.md` › Git).
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
-- CI'ın "denetim" işi 25–29 dk sürer (e2e ~23 dk); süre sınırı 45 dk (30 Kas 2026; 30 dk sınırında iş iptal
-  oluyordu). İş iptal olursa önce bir kez yeniden koşturulur. "uzaktan · … · akış" düşmesi 1 Aralık 2026'da giderildi
+- CI'ın "denetim" işi 36–41 dk sürer (9–12 Aralık 2026 koşuları; 30 Kasım'da 25–29 dk idi); süre sınırı 60 dk (45 dk
+  sınırında pay 4–9 dakikaya inmişti). İş iptal olursa önce bir kez yeniden koşturulur. Koşu 50 dakikayı bulursa e2e
+  bölünür (shard). "uzaktan · … · akış" düşmesi 1 Aralık 2026'da giderildi
   (e2e kurulum sorusunun gitmesini bekler ve iki açılış ekranından hangisi tutuyorsa onu denetler); yine düşerse iletideki
   adım ve ekran durumu nedeni söyler, yeniden koşturmak yetmez.
 - Gizli değer hiçbir dosyaya ve commit'e girmez; `data/` ve `.env` asla.
