@@ -144,8 +144,10 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   bilgisayarında denenmedi.
 - **Açılış ekranı:** Windows'un açılış penceresi (yeşil degrade, `kasa-yazici.ps1`) ile uygulamanın açılış ekranı arasındaki
   geçiş gerçek kasada bir kez görülmeli.
-- **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi; e2e yalnız pencerenin durumlarını
-  tarar (sahte yanıtla). Kurulum dosyasının menü kipi reddi (MO-51a) de gerçek Windows'ta denenmedi.
+- **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi. Zincir sahte panelle e2e'de
+  deneniyor (`e2e/acilis.mjs`, 12 Aralık: giriş, iki adımlı kod, şube, bağlantıların yazılması ve yeniden başlama, ilk
+  personel, internet yokken sonraya bırakma ve sonradan bağlama); sahada kalan gerçek bekçi ve canlı panelin kendisi.
+  Kurulum dosyasının menü kipi reddi (MO-51a) de gerçek Windows'ta denenmedi.
 - **Basılı gün sonu rehberi** (`~/Downloads/Gun-Sonu-Rehberi.html`): adımları kasadaki `DAY_CLOSE_STEPS`
   (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
   kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.

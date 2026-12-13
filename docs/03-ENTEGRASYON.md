@@ -2215,7 +2215,17 @@ bugünkü gibi kapanır. Denetime `personel.ilk`: "ladmin'den ilk personel işle
 **Testler:** `tests/ladmin-acilis.test.ts` (sahte panel: kapı, eski panel, giriş hataları, iki adımlı, şube listesi,
 kurulu şube, belirtecin süresi ve oturumu, internet yokken erteleme ve şerit, canlıdan sonra bağlama, imza, Şube kimliği
 kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski panel), `tests/ilk-personel.test.ts`
-(kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`.
+(kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`. Uçtan uca: `e2e/acilis.mjs`
+aynı sahte paneli gerçek HTTP ile sunar; kasa gerçek sunucu, pencere gerçek tarayıcıdır ve bekçinin yeniden başlatmasını
+akış yapar (ayarlar dosyasını okuyup sunucuyu aynı veri klasörüyle yeniden açar). Üç senaryo: internet varken giriş, iki
+adımlı kod, şube, bağlantılar, yeniden başlama ve ilk personel; internet yokken sonraya bırakma, şerit ve sonradan
+bağlama; Ayarlar'daki kartın yolu ve atlanan kişi. Gerçek Windows bekçisi ve canlı panel bu akışla denenmez.
+
+**Sonuç penceresi (12 Aralık 2026).** İlk personel işlendiyse pencere bitince kimin yeni PIN'iyle girdiğini ve atlananı
+nedeniyle gösterir ve Tamam'a basılana dek durur. Gerçek kullanım başlayınca deneme durumu yenilenir, kart ve şerit
+kalkar; önce pencere de onlarla birlikte kapanıyor, şeritten açıldıysa "Gerçek kullanım zaten başlamış" uyarısı
+çıkıyordu (uçtan uca akış buldu). Sonuç artık pencerenin kendisinde durur ve pencereyi açan (kart ya da şerit) onu tutar
+(`src/components/admin/DenemeCard.tsx` `onBitti`; `tests/acilis-sonuc-penceresi.test.ts`).
 
 ## 4e. Menü Asil yönetim panelinden (30 Kasım 2026)
 

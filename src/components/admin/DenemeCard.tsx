@@ -33,6 +33,9 @@ const rangeText = (r: DayRangeDTO) => `${n(r.days)} gün` + (r.from && r.to ? (r
 export function DenemeCard() {
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const [open, setOpen] = useState(false);
+  // İlk personelin sonucu pencerede (kim yeni PIN'iyle girer, kim atlandı): gerçek kullanım başlayınca kart kalkar ama
+  // pencere Tamam'a basılana dek durur. Pencere bu yüzden kartların dışında, hep aynı yerde çizilir
+  const [bitti, setBitti] = useState(false);
   // Açılış verisi kartın çizileceğini önceden söyler (deneme ya da yarım geçiş): yüklenirken yeri ayrılır, kart sonradan
   // gelip sayfayı aşağı itmez (Ayarlar'da kayma)
   const boot = useBoot();
@@ -40,41 +43,50 @@ export function DenemeCard() {
   const expected = boot.integrations.deneme || boot.integrations.goLivePending;
   const d = status.data;
   if (!d && expected && status.isPending) return <div aria-hidden="true" className="skeleton h-[26rem] rounded-[var(--r-card)] sm:h-[22rem]" />;
-  if (!d || d.liveSince != null) return null;
-  if (d.finalizeOnly) return <FinalizeCard status={d} />;
+  if (!d || (d.liveSince != null && !bitti)) return null;
   const c = d.counts;
   const blocked = d.dayOpen;
+  const close = () => {
+    setOpen(false);
+    setBitti(false);
+  };
   return (
-    <Card
-      title={
-        <span className="inline-flex flex-wrap items-center gap-2">
-          Deneme modu <Badge tone="info">Açık</Badge>
-        </span>
-      }
-      subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
-    >
-      <div className="grid gap-3 text-sm">
-        <p className="text-ink-2">
-          Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {kapiAcik('yazarkasa', profil) ? 'yazarkasa eğitim simülatöründedir, ' : ''}giriş ekranında örnek PIN’ler durur. Denemeniz bitince
-          aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kapiAcik('masa', profil) ? 'menü, personel, masalar, ayarlar' : 'menü, personel, ayarlar'}) kalır.
-        </p>
-        <p className="tabular text-[13px] text-muted">
-          Şu ana kadar: {n(c.orders)} adisyon, {n(c.payments)} ödeme, {n(c.days)} gün
-        </p>
-        {d.dayOpen && (
-          <Notice tone="warn" title="Açık bir gün var">
-            Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin
-          </Notice>
-        )}
-        <div>
-          {/* Telefonda etiket kartın eninden uzun: alt satıra iner, düğme karttan taşmaz */}
-          <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={blocked} onClick={() => setOpen(true)}>
-            Denemeyi bitir, gerçek kullanıma başla
-          </Button>
-        </div>
-      </div>
-      {open && <FinishDialog status={d} onClose={() => setOpen(false)} />}
-    </Card>
+    <>
+      {d.liveSince != null ? null : d.finalizeOnly ? (
+        <FinalizeCard status={d} onOpen={() => setOpen(true)} />
+      ) : (
+        <Card
+          title={
+            <span className="inline-flex flex-wrap items-center gap-2">
+              Deneme modu <Badge tone="info">Açık</Badge>
+            </span>
+          }
+          subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
+        >
+          <div className="grid gap-3 text-sm">
+            <p className="text-ink-2">
+              Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {kapiAcik('yazarkasa', profil) ? 'yazarkasa eğitim simülatöründedir, ' : ''}giriş ekranında örnek PIN’ler durur. Denemeniz bitince
+              aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kapiAcik('masa', profil) ? 'menü, personel, masalar, ayarlar' : 'menü, personel, ayarlar'}) kalır.
+            </p>
+            <p className="tabular text-[13px] text-muted">
+              Şu ana kadar: {n(c.orders)} adisyon, {n(c.payments)} ödeme, {n(c.days)} gün
+            </p>
+            {d.dayOpen && (
+              <Notice tone="warn" title="Açık bir gün var">
+                Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin
+              </Notice>
+            )}
+            <div>
+              {/* Telefonda etiket kartın eninden uzun: alt satıra iner, düğme karttan taşmaz */}
+              <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={blocked} onClick={() => setOpen(true)}>
+                Denemeyi bitir, gerçek kullanıma başla
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+      {open && <FinishDialog status={d} onClose={close} onBitti={() => setBitti(true)} />}
+    </>
   );
 }
 
@@ -82,8 +94,7 @@ export function DenemeCard() {
  * Yarım kalmış geçiş (deneme kapanmış, gerçek gün var, `liveSince` yok): örnek PIN'li hesaplar hâlâ açık olabilir.
  * "Geçişi tamamla" deneme günlerini siler; gerçek günler kalır (pencerede seçenek)
  */
-function FinalizeCard({ status }: { status: DenemeStatusDTO }) {
-  const [open, setOpen] = useState(false);
+function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () => void }) {
   return (
     <Card title="Gerçek kullanıma geçiş tamamlanmadı" subtitle="Gün açmadan önce geçişi tamamlayın">
       <div className="grid gap-3 text-sm">
@@ -102,12 +113,11 @@ function FinalizeCard({ status }: { status: DenemeStatusDTO }) {
           </Notice>
         )}
         <div>
-          <Button variant="primary" icon={<Rocket className="size-4" />} disabled={status.dayOpen} onClick={() => setOpen(true)}>
+          <Button variant="primary" icon={<Rocket className="size-4" />} disabled={status.dayOpen} onClick={onOpen}>
             Geçişi tamamla
           </Button>
         </div>
       </div>
-      {open && <FinishDialog status={status} onClose={() => setOpen(false)} />}
     </Card>
   );
 }
@@ -119,10 +129,13 @@ function FinalizeCard({ status }: { status: DenemeStatusDTO }) {
 export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const d = status.data;
+  // Denemeyi bu pencere bitirdi ve ilk personelin sonucunu gösteriyor: durum yenilenince ("gerçek kullanım başlamış")
+  // pencere uyarıyla kapanmaz, Tamam'a basılana dek durur
+  const [bitti, setBitti] = useState(false);
   // Şerit iki durumda da bu pencereyi açar: deneme sürüyorsa "denemeyi bitirin", deneme kapanmış ama geçiş yarımsa
   // "geçişi tamamlayın" (kartlardaki uyarıyla aynı söz; e2e/flows.mjs deneme şeridinin metnini bekler)
   const dayOpenText = d?.deneme ? 'Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin' : 'Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın';
-  const blocked = !d ? null : d.liveSince != null ? 'Gerçek kullanım zaten başlamış' : d.dayOpen ? dayOpenText : null;
+  const blocked = !d || bitti ? null : d.liveSince != null ? 'Gerçek kullanım zaten başlamış' : d.dayOpen ? dayOpenText : null;
   useEffect(() => {
     if (status.isError) {
       toast.err(errorMessage(status.error));
@@ -132,24 +145,29 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
       onClose();
     }
   }, [status.isError, status.error, blocked, onClose]);
-  return d && !blocked ? <FinishDialog status={d} onClose={onClose} /> : null;
+  return d && !blocked ? <FinishDialog status={d} onClose={onClose} onBitti={() => setBitti(true)} /> : null;
 }
 
 /**
  * "Denemeyi bitir" penceresi. Yeni kasada (kapı açık; docs/03-ENTEGRASYON.md §4d) önce asıl yöneticinin ladmin girişi
  * (1) ve şube (2), sonra bugünkü PIN ve açılış adımı (3; başlıkta şubenin adı). Kapı kapalıysa (canlı kasa, eski panel,
- * yarım geçiş) pencere bugünkü gibi yalnız 3. adımdır. Tek pencere: adım değişince başlık ve alt şerit değişir
+ * yarım geçiş) pencere bugünkü gibi yalnız 3. adımdır. Tek pencere: adım değişince başlık ve alt şerit değişir.
+ *
+ * İlk personel işlendiyse pencere bitince sonucu gösterir. Sonuç pencerenin kendisinde durur ve çağırana haber verilir
+ * (`onBitti`): gerçek kullanım başlayınca durum yenilenir, kart ve şerit kalkar; pencereyi açan onu Tamam'a dek tutar
  */
-function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: () => void }) {
+function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; onClose: () => void; onBitti: () => void }) {
   const qc = useQueryClient();
-  // Yarım geçişte (gerçek gün var) kapı hep kapalı: sorulmaz, pencere bugünkü gibi
-  const acilis = useAcilis(!status.finalizeOnly);
+  // ladmin'den gelen ilk personel: bitince sonuç pencerede (işlenen ve atlanan kişiler)
+  const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);
+  // Yarım geçişte (gerçek gün var) kapı hep kapalı: sorulmaz, pencere bugünkü gibi. Sonuç gösterilirken de sorulmaz
+  const acilis = useAcilis(!status.finalizeOnly && !sonuc);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const [kimlik, setKimlik] = useState<Kimlik>({ eposta: '', parola: '' });
   const [girise, setGirise] = useState<{ ikiAdim: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  // 3. adımın başlığı ve alt yazısı adımın içinden (silinecek gün seçimi, bitince sonuç)
-  const [pinBaslik, setPinBaslik] = useState<{ title: string | null; subtitle: string } | null>(null);
+  // 3. adımın alt yazısı adımın içinden (silinecek gün seçimi)
+  const [pinBaslik, setPinBaslik] = useState<{ subtitle: string } | null>(null);
   const set = (n: AcilisDurumDTO) => {
     setGirise(null);
     qc.setQueryData(ACILIS_KEY, n);
@@ -160,15 +178,18 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
   const acik = !status.finalizeOnly && acilis.data?.gerekli ? acilis.data : null;
   const adim = yukleniyor ? 'yukleniyor' : acik && (girise || acik.adim === 'giris') ? 'giris' : acik?.adim === 'sube' ? 'sube' : 'pin';
   const pinBasligi = status.finalizeOnly ? 'Gerçek kullanıma geçişi tamamla' : acik?.adim === 'hazir' && acik.sube ? `Gerçek kullanıma başla · ${acik.sube.ad}` : 'Gerçek kullanıma başla';
-  const baslik =
-    adim === 'giris' || adim === 'sube'
+  const baslik = sonuc
+    ? { title: 'Gerçek kullanım başladı', subtitle: 'Yönetim konsolundan gelen ilk personel' }
+    : adim === 'giris' || adim === 'sube'
       ? adimBasligi({ ...acik!, adim }, 3)
       : adim === 'yukleniyor'
         ? { title: 'Gerçek kullanıma başla', subtitle: 'Kasanın durumu soruluyor' }
-        : { title: pinBaslik?.title ?? pinBasligi, subtitle: pinBaslik?.subtitle ?? 'Bu işlem geri alınmaz; öncesinde yedek alınır' };
+        : { title: pinBasligi, subtitle: pinBaslik?.subtitle ?? 'Bu işlem geri alınmaz; öncesinde yedek alınır' };
   return (
     <Modal open persistent onClose={() => !busy && onClose()} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
-      {adim === 'yukleniyor' ? (
+      {sonuc ? (
+        <IlkPersonelSonucu sonuc={sonuc} footerEl={footerEl} onClose={onClose} />
+      ) : adim === 'yukleniyor' ? (
         <div className="grid gap-3 px-5 py-4 sm:px-6" aria-busy="true">
           <div className="skeleton h-5 w-2/3 rounded-md" />
           <div className="skeleton h-11 rounded-[var(--r-control)]" />
@@ -186,6 +207,10 @@ function FinishDialog({ status, onClose }: { status: DenemeStatusDTO; onClose: (
           footerEl={footerEl}
           onBusy={setBusy}
           onBaslik={setPinBaslik}
+          onSonuc={(s) => {
+            setSonuc(s);
+            onBitti();
+          }}
           onBagla={() => setGirise({ ikiAdim: false })}
           onLadminGerekli={() => void qc.invalidateQueries({ queryKey: ACILIS_KEY })}
         />
@@ -202,6 +227,7 @@ function PinAdimi({
   footerEl,
   onBusy,
   onBaslik,
+  onSonuc,
   onBagla,
   onLadminGerekli,
 }: {
@@ -210,7 +236,9 @@ function PinAdimi({
   onClose: () => void;
   footerEl: HTMLElement | null;
   onBusy: (b: boolean) => void;
-  onBaslik: (b: { title: string | null; subtitle: string }) => void;
+  onBaslik: (b: { subtitle: string }) => void;
+  /** İlk personel işlendi: sonuç pencerede gösterilir (pencere kapanmaz) */
+  onSonuc: (s: IlkPersonelOzetiDTO) => void;
   onBagla: () => void;
   onLadminGerekli: () => void;
 }) {
@@ -226,8 +254,6 @@ function PinAdimi({
     onBusy(b);
   };
   const [tried, setTried] = useState(false);
-  // ladmin'den gelen ilk personel: bitince sonuç pencerede (işlenen ve atlanan kişiler)
-  const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);
   const ilk = status.ilkPersonel ?? (acik?.adim === 'hazir' ? acik.ilkPersonel : undefined) ?? null;
   const patronGelir = !!ilk?.some((k) => k.rol === 'patron');
   // Bekleyen patron PIN'i geçer; patron isterse kendi yeni PIN'ini yazar (o geçer)
@@ -263,7 +289,7 @@ function PinAdimi({
       if (r.already) toast.info('Gerçek kullanım zaten başlamış; hiçbir şey silinmedi');
       else toast.ok(r.closedUsers.length ? `${done}. Örnek PIN’li hesaplar kapatıldı: ${r.closedUsers.join(', ')}` : done);
       // İlk personel işlendiyse pencere kim geçti, kim atlandı söyler; yoksa bugünkü gibi kapanır
-      if (r.ilkPersonel) setSonuc(r.ilkPersonel);
+      if (r.ilkPersonel) onSonuc(r.ilkPersonel);
       else onClose();
       void qc.invalidateQueries();
     } catch (e) {
@@ -278,9 +304,8 @@ function PinAdimi({
   const restarting = acik?.adim === 'hazir' && acik.yenidenBasliyor;
   const altYazi = `${acik?.adim === 'hazir' ? 'Adım 3 / 3 · ' : ''}${finalize && gone && gone.days === 0 ? 'Hiçbir kayıt silinmez; öncesinde yedek alınır' : 'Bu işlem geri alınmaz; öncesinde yedek alınır'}`;
   useEffect(() => {
-    onBaslik(sonuc ? { title: 'Gerçek kullanım başladı', subtitle: 'Yönetim konsolundan gelen ilk personel' } : { title: null, subtitle: altYazi });
-  }, [sonuc, altYazi, onBaslik]);
-  if (sonuc) return <IlkPersonelSonucu sonuc={sonuc} footerEl={footerEl} onClose={onClose} />;
+    onBaslik({ subtitle: altYazi });
+  }, [altYazi, onBaslik]);
   return (
     <>
       <AdimFooter el={footerEl}>
