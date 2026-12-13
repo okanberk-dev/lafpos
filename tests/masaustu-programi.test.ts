@@ -996,6 +996,9 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
     // Kurmadan çıkışta: kurulu derleme, sunucunun süreçleri ve sağlığı, app\ işareti aynı; yeni kopya ve yan klasör yok
     const kurmadi = between(ci, 'async function kurmadi(', '\n}\n');
     for (const t of ['installedBuild() !== once.build', 'existsSync(once.isaret)', "existsSync(join(INSTALL, 'kurulum.gecici'))", 'guncellemeYedekleri() !== once.yedek', 'h?.build !== once.build', 'JSON.stringify(simdi) !== JSON.stringify(once.pids)', 'await gorevCalisiyor(label);']) expect(kurmadi, t).toContain(t);
+    // Sağlık bir an yanıt vermezse en çok 30 sn beklenir; süreç karşılaştırması bekledikten sonra (yeniden açılış yakalanır)
+    expect(kurmadi).toContain('}, 30_000, 1000);');
+    expect(kurmadi.indexOf('await until(')).toBeLessThan(kurmadi.indexOf('JSON.stringify(simdi) !== JSON.stringify(once.pids)'));
     // Görev karşılaştırması iki tarafta da boşsa geçmez; görev Görev Zamanlayıcı nesnesinden okunur
     expect(between(ci, 'function compareInstalls(', '\n}\n')).toContain("if (!a.gorev || !b.gorev) fail(");
     const gorev = between(read(`${K}ci-windows.ps1`), "'gorev' {", "'gorev-durum' {");

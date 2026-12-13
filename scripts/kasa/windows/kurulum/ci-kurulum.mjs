@@ -479,8 +479,19 @@ async function kurmadi(label, once) {
   if (!existsSync(once.isaret)) fail(`${label}: app\\ değişti (eski klasördeki işaret yok)`);
   if (existsSync(join(INSTALL, 'kurulum.gecici'))) fail(`${label}: kurulum.gecici kaldı`);
   if (guncellemeYedekleri() !== once.yedek) fail(`${label}: veritabanının kopyası alındı (sunucu durdurulmuş)`);
-  const h = await health();
-  if (h?.build !== once.build) fail(`${label}: sağlık ${JSON.stringify(h)}, beklenen derleme ${once.build}`);
+  // Sağlık tek okumayla değil kısa bir süre içinde beklenir: CI makinesinde yeni başlamış sunucu bir an yanıt vermeyebilir
+  // (12 Aralık, F5d'nin üçüncü denemesinde bir kez "sağlık null"). Sunucunun durup yeniden açılması yine yakalanır:
+  // süreçler aşağıda karşılaştırılır. Bekleme gerektiyse günlüğe yazılır, iz kalır
+  let h = await health();
+  if (h?.build !== once.build) {
+    const ilk = h;
+    const t0 = Date.now();
+    h = await until(`${label}: sağlık ${JSON.stringify(ilk)}, beklenen derleme ${once.build}`, async () => {
+      const x = await health();
+      return x?.build === once.build ? x : null;
+    }, 30_000, 1000);
+    console.log(`  (${label}: sağlık ilk okumada ${JSON.stringify(ilk)}; ${Math.round((Date.now() - t0) / 1000)} sn sonra yanıt verdi)`);
+  }
   const simdi = sunucuSurecleri().map((p) => p.pid).sort((a, b) => a - b);
   if (JSON.stringify(simdi) !== JSON.stringify(once.pids)) fail(`${label}: sunucu yeniden başladı (süreçler ${once.pids} → ${simdi})`);
   await gorevCalisiyor(label);
