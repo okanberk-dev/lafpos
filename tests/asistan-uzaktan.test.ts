@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webhookImzasi } from '../api/_asistan-belirtec';
 import { ARACLAR, guvenliCikti, temizMetin } from '../api/_asistan-araclar';
+import { gorusmeOku, gorusmeOzeti } from '../api/_asistan';
 import type { RemoteDayReport } from '../shared/remote-reports';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
@@ -496,6 +497,214 @@ describe('webhook', () => {
     log.length = 0;
     expect((await gonder(g, webhookImzasi(g, ASISTAN_ENV.ELEVENLABS_WEBHOOK_SECRET))).status).toBe(401);
     expect(log).toEqual([]);
+  });
+});
+
+describe('görüşme geçmişi (yalnız sahip)', () => {
+  const olay = (id: string, ek: { ozet?: string; sure?: number; basla?: number; sesli?: boolean; arac?: string[]; hata?: string; dokum?: unknown[] } = {}) =>
+    JSON.stringify({
+      type: 'post_call_transcription',
+      data: {
+        conversation_id: id,
+        agent_id: ASISTAN_ENV.ELEVENLABS_POS_AGENT_ID,
+        status: ek.hata ? 'failed' : 'done',
+        metadata: { start_time_unix_secs: ek.basla ?? 1_796_000_000, call_duration_secs: ek.sure ?? 42, text_only: !ek.sesli, ...(ek.hata ? { error: { reason: ek.hata } } : {}) },
+        analysis: { transcript_summary: ek.ozet ?? 'Ciro soruldu.' },
+        transcript: ek.dokum ?? [{ role: 'agent', message: 'Bugünkü ciro 12.450,50 ₺', tool_calls: (ek.arac ?? ['bugun_ciro']).map((tool_name) => ({ tool_name })) }],
+        conversation_initiation_client_data: { dynamic_variables: { secret__oturum: 'gizli-belirtec', oturum_kimligi: 'k'.repeat(24) } },
+      },
+    });
+  const kaydet = async (id: string, ek: Parameters<typeof olay>[1] = {}) => {
+    const g = olay(id, ek);
+    const r = await call('POST', 'asistan-ses/webhook', { body: g, origin: null, headers: { 'elevenlabs-signature': webhookImzasi(g, ASISTAN_ENV.ELEVENLABS_WEBHOOK_SECRET) } });
+    expect(r.body).toMatchObject({ islendi: true, yeni: true });
+  };
+  const gecmis = (token?: string) => call('GET', 'asistan-ses/gecmis', { token });
+
+  it('sahip son görüşmeleri en yenisi önce görür: süre, kanal, rapor, özet; döküm, oturum ve gizli dize yok', async () => {
+    await ayarYaz(sahip, { acik: true });
+    await kaydet('conv_a', { ozet: 'Ciro soruldu. secret__oturum geçti', sure: 42, arac: ['bugun_ciro', 'en_cok_satanlar'] });
+    await kaydet('conv_b', { ozet: 'Şubeler karşılaştırıldı', sure: 185, sesli: true, basla: 1_796_000_600 });
+    await kaydet('conv_c', { ozet: 'Bağlantı koptu', sure: 3, arac: [], hata: 'websocket kapandı' });
+    const r = await gecmis(sahip);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ demo: false, hazir: true });
+    expect(r.body.gorusmeler.map((g: { ozet: string }) => g.ozet)).toEqual(['Bağlantı koptu', 'Şubeler karşılaştırıldı', 'Ciro soruldu. [gizli] geçti']);
+    expect(r.body.gorusmeler[0]).toMatchObject({ sureSn: 3, aracSayisi: 0, aracAdlari: [], hata: 'websocket kapandı', kanal: 'yazili' });
+    expect(r.body.gorusmeler[1]).toMatchObject({ sureSn: 185, kanal: 'sesli', baslangic: 1_796_000_600_000, hata: null });
+    expect(r.body.gorusmeler[2]).toMatchObject({ aracSayisi: 2, aracAdlari: ['bugun_ciro', 'en_cok_satanlar'] });
+    for (const g of r.body.gorusmeler) expect(Object.keys(g).sort()).toEqual(['aracAdlari', 'aracSayisi', 'at', 'baslangic', 'hata', 'kanal', 'ozet', 'sureSn']);
+    for (const yasakli of ['12.450,50', 'gizli-belirtec', 'secret__', 'k'.repeat(24), 'conv_', OWNER, ...GIZLILER]) expect(r.text).not.toContain(yasakli);
+    // Asistan kapatılsa da geçmiş görünür (kayıtlar 30 gün durur)
+    await ayarYaz(sahip, { acik: false });
+    expect((await gecmis(sahip)).body.gorusmeler).toHaveLength(3);
+  });
+
+  it('"rapor okundu" yalnız rapor araçlarını sayar: ekran aracı (taslak, sayfa açma) ve hata ile dönen çağrı sayılmaz', async () => {
+    await ayarYaz(sahip, { acik: true });
+    // ElevenLabs dökümü: çağrı bir turda, sonucu aynı ya da sonraki turda (`request_id` ile eşlenir)
+    await kaydet('conv_ekran', {
+      dokum: [
+        { role: 'user', message: 'Latte bitti, bugünkü ciro ne?' },
+        {
+          role: 'agent',
+          message: null,
+          tool_calls: [
+            { request_id: 'r1', tool_name: 'tukendi_taslagi', type: 'client', params_as_json: '{"ad":"Latte"}' },
+            { request_id: 'r2', tool_name: 'bugun_ciro', type: 'webhook', params_as_json: '{}' },
+          ],
+        },
+        {
+          role: 'agent',
+          message: 'Taslak ekranda; bugünkü ciro 12.450,50 ₺',
+          tool_results: [
+            { request_id: 'r1', tool_name: 'tukendi_taslagi', is_error: false },
+            { request_id: 'r2', tool_name: 'bugun_ciro', is_error: false },
+          ],
+        },
+        {
+          role: 'agent',
+          message: null,
+          // Ekran aracı ve reddedilen (403) rapor çağrısı: rapor okunmadı
+          tool_calls: [
+            { request_id: 'r3', tool_name: 'sayfa_ac', type: 'client' },
+            { request_id: 'r4', tool_name: 'en_cok_satanlar', type: 'webhook' },
+          ],
+          tool_results: [
+            { request_id: 'r3', tool_name: 'sayfa_ac', is_error: false },
+            { request_id: 'r4', tool_name: 'en_cok_satanlar', is_error: true },
+          ],
+        },
+      ],
+    });
+    const kayit = JSON.parse(store.get([...store.keys()].find((k) => k.startsWith(`${REDIS_ONEKI}asistan:gorusme:`))!)!);
+    expect(kayit).toMatchObject({ aracSayisi: 1, aracAdlari: ['bugun_ciro'] });
+    const g = (await gecmis(sahip)).body.gorusmeler[0];
+    expect(g).toMatchObject({ aracSayisi: 1, aracAdlari: ['bugun_ciro'] });
+  });
+
+  it('araç ucunun 200 ile döndürdüğü "tamam: false" (şube sorusu, rapor okunamadı, kasadan veri yok) rapor okunmuş sayılmaz', async () => {
+    await ayarYaz(sahip, { acik: true });
+    const b = (await oturumAc(sahip)).body.belirtec as string;
+    // Araç ucunun gerçek yanıtları: ElevenLabs gövdeyi `result_value`'ya metin olarak yazar, 200'ü hata saymaz
+    const okundu = await arac('bugun_ciro', b, { sube: 'Tuzla' });
+    const subeSorusu = await arac('bugun_ciro', b);
+    expect([okundu.status, subeSorusu.status]).toEqual([200, 200]);
+    expect([okundu.body.tamam, subeSorusu.body.tamam]).toEqual([true, false]);
+    const sonuc = (request_id: string, tool_name: string, result_value: string) => ({ request_id, tool_name, result_value, is_error: false, tool_has_been_called: true, type: 'webhook' });
+    await kaydet('conv_tamam_degil', {
+      dokum: [
+        {
+          role: 'agent',
+          message: null,
+          tool_calls: [
+            { request_id: 's1', tool_name: 'bugun_ciro', type: 'webhook' },
+            { request_id: 's2', tool_name: 'odeme_turleri', type: 'webhook' },
+            { request_id: 's3', tool_name: 'acik_adisyon', type: 'webhook' },
+            { request_id: 's4', tool_name: 'platformlar', type: 'webhook' },
+            { request_id: 's5', tool_name: 'bugun_ciro', type: 'webhook' },
+          ],
+          tool_results: [
+            sonuc('s1', 'bugun_ciro', subeSorusu.text),
+            sonuc('s2', 'odeme_turleri', JSON.stringify({ tamam: false, hata: 'Rapor şu an okunamadı; biraz sonra yeniden deneyin.' })),
+            // Başka sırayla, boşluklu yazılmış gövde ve kırpılmış gövde
+            sonuc('s3', 'acik_adisyon', '{"hata": "Kasadan henüz veri gelmedi; kasa bilgisayarı açık mı?", "tamam": false}'),
+            sonuc('s4', 'platformlar', '{"tamam":false,"hata":"Rapor şu an okun'),
+            sonuc('s5', 'bugun_ciro', okundu.text),
+          ],
+        },
+        {
+          role: 'agent',
+          message: 'Bugünkü ciro 12.450,50 ₺',
+          // Kırpılmış başarılı gövde ve JSON olmayan sonuç: rapor okundu sayılır
+          tool_calls: [
+            { request_id: 's6', tool_name: 'en_cok_satanlar', type: 'webhook' },
+            { request_id: 's7', tool_name: 'saatlik_yogunluk', type: 'webhook' },
+          ],
+          tool_results: [sonuc('s6', 'en_cok_satanlar', okundu.text.slice(0, 30)), sonuc('s7', 'saatlik_yogunluk', 'ok')],
+        },
+      ],
+    });
+    const g = (await gecmis(sahip)).body.gorusmeler[0];
+    expect(g).toMatchObject({ aracSayisi: 3, aracAdlari: ['bugun_ciro', 'en_cok_satanlar', 'saatlik_yogunluk'] });
+  });
+
+  it('özet ve okuma: yalnız ekran aracı çağıran görüşme "Rapor okunmadı"; ekran aracını da sayan eski kayıt düzeltilir', () => {
+    const ozet = gorusmeOzeti({ transcript: [{ role: 'agent', tool_calls: [{ tool_name: 'tukendi_taslagi' }, { tool_name: 'servis_modu_taslagi' }, { tool_name: 'sayfa_ac' }, { tool_name: 'bilinmeyen_arac' }] }] }, 1);
+    expect(ozet).toMatchObject({ aracSayisi: 0, aracAdlari: [] });
+    // request_id'si olmayan ya da sonucu hatasız rapor çağrısı sayılır
+    expect(gorusmeOzeti({ transcript: [{ tool_calls: [{ tool_name: 'bugun_ciro' }, { request_id: 'x', tool_name: 'bugun_ciro' }], tool_results: [{ request_id: 'y', is_error: true }] }] }, 1)).toMatchObject({ aracSayisi: 2, aracAdlari: ['bugun_ciro', 'bugun_ciro'] });
+    // Eski kayıt (ekran araçlarını da saymış): ad listeden, sayı o kadar düşer
+    expect(gorusmeOku(JSON.stringify({ at: 1, aracSayisi: 3, aracAdlari: ['tukendi_taslagi', 'bugun_ciro', 'sayfa_ac'] }))).toMatchObject({ aracSayisi: 1, aracAdlari: ['bugun_ciro'] });
+    expect(gorusmeOku(JSON.stringify({ at: 1, aracSayisi: 2, aracAdlari: ['tukendi_taslagi', 'sayfa_ac'] }))).toMatchObject({ aracSayisi: 0, aracAdlari: [] });
+    // Yeni kayıt: adlar 50'de kesilir, sayı olduğu gibi kalır
+    expect(gorusmeOku(JSON.stringify({ at: 1, aracSayisi: 60, aracAdlari: Array.from({ length: 50 }, () => 'bugun_ciro') }))).toMatchObject({ aracSayisi: 60 });
+  });
+
+  it('ElevenLabs\'in "çağrılmadı" (`tool_has_been_called: false`) ya da "engellendi" (`is_blocked`) dediği rapor çağrısı sayılmaz', () => {
+    const ozet = gorusmeOzeti(
+      {
+        transcript: [
+          {
+            role: 'agent',
+            tool_calls: [
+              { request_id: 'a', tool_name: 'bugun_ciro', tool_has_been_called: false },
+              // Sonucu yok, çağrılmadı: kullanıcı sözü kesti, görüşme bitti
+              { request_id: 'b', tool_name: 'odeme_turleri', tool_has_been_called: false },
+              // Sonucu yok ama çağrıldı: sayılır
+              { request_id: 'c', tool_name: 'acik_adisyon', tool_has_been_called: true },
+              // Çağrı anındaki işaret false, sonucu başarılı: sonuç kazanır, sayılır
+              { request_id: 'd', tool_name: 'platformlar', tool_has_been_called: false },
+              { request_id: 'e', tool_name: 'en_cok_satanlar', tool_has_been_called: true },
+              { request_id: 'f', tool_name: 'saatlik_yogunluk', tool_has_been_called: true },
+            ],
+            tool_results: [
+              { request_id: 'a', tool_name: 'bugun_ciro', is_error: false, is_blocked: true, tool_has_been_called: false, result_value: '' },
+              { request_id: 'd', tool_name: 'platformlar', is_error: false, tool_has_been_called: true, result_value: '{"tamam":true,"arac":"platformlar"}' },
+              { request_id: 'e', tool_name: 'en_cok_satanlar', is_error: false, tool_has_been_called: false, result_value: '' },
+              { request_id: 'f', tool_name: 'saatlik_yogunluk', is_error: false, is_blocked: true, tool_has_been_called: true, result_value: '' },
+            ],
+          },
+        ],
+      },
+      1,
+    );
+    expect(ozet).toMatchObject({ aracSayisi: 2, aracAdlari: ['acik_adisyon', 'platformlar'] });
+  });
+
+  it('yönetici ve izleyici 403, oturumsuz 401; geçmiş yalnız okur, Redis\'e yazmaz', async () => {
+    await ayarYaz(sahip, { acik: true });
+    await kaydet('conv_d');
+    expect((await gecmis(yonetici)).status).toBe(403);
+    expect((await gecmis(izleyici)).status).toBe(403);
+    expect((await gecmis()).status).toBe(401);
+    expect((await call('POST', 'asistan-ses/gecmis', { token: sahip })).status).toBe(404);
+    log.length = 0;
+    await gecmis(sahip);
+    const asistanKomutlari = log.filter((c) => c.key.includes('asistan:'));
+    expect(asistanKomutlari.map((c) => c.cmd).sort()).toEqual(['LRANGE', 'MGET']);
+  });
+
+  it('süresi dolmuş, bozuk ve listeye sızmış yabancı anahtar atlanır; en çok 20 görüşme', async () => {
+    await ayarYaz(sahip, { acik: true });
+    for (let i = 0; i < 22; i++) await kaydet(`conv_${i}`, { ozet: `görüşme ${i}` });
+    const liste = `${REDIS_ONEKI}asistan:gorusmeler`;
+    const anahtarlar = JSON.parse(store.get(liste)!) as string[];
+    store.delete(anahtarlar[1]!); // süresi doldu
+    store.set(anahtarlar[2]!, '{bozuk'); // bozuk kayıt
+    store.set(liste, JSON.stringify([`${REDIS_ONEKI}asistan:ayar`, ...anahtarlar]));
+    const r = await gecmis(sahip);
+    expect(r.text).not.toContain('"acik"');
+    expect(r.body.gorusmeler.map((g: { ozet: string }) => g.ozet)).toEqual(['görüşme 21', ...Array.from({ length: 16 }, (_, i) => `görüşme ${18 - i}`)]);
+  });
+
+  it('ortam hazır değilse boş liste ve Redis\'e komut gitmez', async () => {
+    asistanKapat();
+    log.length = 0;
+    const r = await gecmis(sahip);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ demo: false, hazir: false, gorusmeler: [] });
+    expect(log.filter((c) => c.key.includes('asistan:'))).toEqual([]);
   });
 });
 

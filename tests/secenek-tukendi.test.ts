@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { etkinDiliKur } from '@shared/dil';
 import type { PlatformOrderPayload } from '@shared/platforms';
 import type { BootstrapDTO, OptionGroupDTO, OrderDTO } from '@shared/types';
 import { defaultPicks, editingPicks, estimateUnit, knownPicks, missingChoice, pendingOptionsText, pendingProblem, pickHint, pickNote, pickSingle, reconcilePicks, sendableOptions, soldOutDefault } from '../src/lib/boot';
@@ -359,6 +360,47 @@ describe('seçenek penceresi: seçiliyken tükenen seçenek (saf kurallar)', () 
     // Grubu kapanan seçenek (açılış verisinde yok): sunucu 400 option_invalid
     expect(pendingProblem(bootOf([milk]), prod([milk.id]), [{ itemId: 'karton' }])).toBe('Seçeneği kalktı, düzenleyin');
     expect(pendingProblem(bootOf([milk]), prod([milk.id]), [{ itemId: 'lf' }])).toBeNull();
+    // Metin sözlükten: İngilizcede bütün nedenler İngilizce (aynı listede yarısı Türkçe kalmaz)
+    etkinDiliKur('en');
+    try {
+      expect(pendingProblem(boot, p, [{ itemId: 'oat' }, { itemId: 'sade' }])).toBe('Yulaf is sold out');
+      expect(pendingProblem(boot, p, [])).toBe('Orta is sold out, choose şeker');
+      expect(pendingProblem(bootOf([{ ...sugar, items: [item('sade', 'Sade')] }]), prod([sugar.id]), [])).toBe('Choose Şeker');
+      expect(pendingProblem(bootOf([milk]), prod([milk.id]), [{ itemId: 'karton' }])).toBe('Option removed, tap to edit');
+    } finally {
+      etkinDiliKur('tr');
+    }
+  });
+
+  it('seçenek sınırı satır eklendikten sonra düştüyse satır işaretli (sunucu 400 option_invalid): adet, seçim sayısı, tek seçimliğe dönen grup', () => {
+    const shot: OptionGroupDTO = { ...milk, id: 'g-shot', name: 'Ekstra shot', kind: 'counter', extKey: 'extraShot', items: [item('shot', 'Ekstra shot', { price: 5000, maxQty: 2 })] };
+    const syrup: OptionGroupDTO = { ...milk, id: 'g-surup', name: 'Şurup', kind: 'multi', maxSelect: 1, extKey: null, items: [item('vanilya', 'Vanilya'), item('karamel', 'Karamel')] };
+    const b = bootOf([shot, syrup, milk]);
+    const p = prod([shot.id, syrup.id, milk.id]);
+    // Sınır içinde: sayaçta aynı seçeneğin adetleri toplanır (1 + 1 = 2)
+    expect(pendingProblem(b, p, [{ itemId: 'shot', qty: 2 }, { itemId: 'vanilya' }, { itemId: 'lf' }])).toBeNull();
+    expect(pendingProblem(b, p, [{ itemId: 'shot', qty: 1 }, { itemId: 'shot', qty: 1 }])).toBeNull();
+    // Sayaçlı seçeneğin en çok adedi 2'ye düştü: 3 shot (ya da 2 + 1)
+    expect(pendingProblem(b, p, [{ itemId: 'shot', qty: 3 }])).toBe('Ekstra shot: en çok 2, düzenleyin');
+    expect(pendingProblem(b, p, [{ itemId: 'shot', qty: 2 }, { itemId: 'shot', qty: 1 }])).toBe('Ekstra shot: en çok 2, düzenleyin');
+    // Çok seçimli grubun en çok seçimi 1'e düştü
+    expect(pendingProblem(b, p, [{ itemId: 'vanilya' }, { itemId: 'karamel' }])).toBe('Şurup: en çok 1 seçim, düzenleyin');
+    // Çok seçimli grup tek seçimliğe döndü
+    const syrupSingle: OptionGroupDTO = { ...syrup, kind: 'single' };
+    expect(pendingProblem(bootOf([shot, syrupSingle, milk]), p, [{ itemId: 'vanilya' }, { itemId: 'karamel' }])).toBe('Şurup: tek seçim, düzenleyin');
+    expect(pendingProblem(b, p, [{ itemId: 'normal' }, { itemId: 'lf' }])).toBe('Süt: tek seçim, düzenleyin');
+    // İsteğe bağlı grubun tükenen varsayılanı sayılmaz: gönderim onu çıkarır, sunucu tek seçim görür
+    const normalSold: OptionGroupDTO = { ...milk, items: milk.items.map((i) => ({ ...i, soldOut: i.id === 'normal' })) };
+    expect(pendingProblem(bootOf([shot, syrup, normalSold]), p, [{ itemId: 'normal' }, { itemId: 'lf' }])).toBeNull();
+    // Metin sözlükten: İngilizcede İngilizcesi
+    etkinDiliKur('en');
+    try {
+      expect(pendingProblem(b, p, [{ itemId: 'shot', qty: 3 }])).toBe('Ekstra shot: at most 2, tap to edit');
+      expect(pendingProblem(b, p, [{ itemId: 'vanilya' }, { itemId: 'karamel' }])).toBe('Şurup: at most 1 selected, tap to edit');
+      expect(pendingProblem(b, p, [{ itemId: 'normal' }, { itemId: 'lf' }])).toBe('Süt: only one choice, tap to edit');
+    } finally {
+      etkinDiliKur('tr');
+    }
   });
 
   const cup: OptionGroupDTO = { ...milk, id: 'g-bardak', name: 'Bardak', extKey: null, items: [item('karton', 'Karton', { isDefault: true, price: 500 }), item('kupa', 'Kupa')] };

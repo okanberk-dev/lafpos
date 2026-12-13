@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { ASISTAN_ORTAM, type AsistanAyarIstegi, type AsistanAyarYaniti, GUNLUK_SINIR_SECENEKLERI, ORTAM_ETIKET } from '@shared/asistan';
+import { ASISTAN_ORTAM, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGorusmesi, GUNLUK_SINIR_SECENEKLERI, ORTAM_ETIKET } from '@shared/asistan';
+import { Button } from '@/components/ui/Button';
 import { Select, Toggle } from '@/components/ui/Field';
 import { Badge, Card, ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { asistanAyarSorgusu, asistanAyarYaz } from '@/lib/kontrol';
+import { asistanAyarSorgusu, asistanAyarYaz, asistanGecmisSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
@@ -14,7 +16,8 @@ import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
  * Uzaktan yönetim › Erişim'in "Asistan" kartı (yalnız sahip; docs/ASISTAN-SES.md): Kasa Asistanını aç/kapat, deneme modu
  * (yalnız sahip kullanır, isteğe bağlı tek şube), kişi başı günlük görüşme sınırı ve ortamın hazır olup olmadığı (her
  * değişken için yalnız var/yok; değer asla). Ortam hazır değilse kart "Ortam hazır değil" der ve düğmeler kapalıdır:
- * asistan anahtarlar Vercel'e girilince açılır. Kart açılınca bir kez okunur, yoklanmaz
+ * asistan anahtarlar Vercel'e girilince açılır. Ortam hazırken altta son görüşmeler (KEL-3). Kart açılınca bir kez okunur,
+ * yoklanmaz
  */
 export function AsistanKarti() {
   const qc = useQueryClient();
@@ -127,8 +130,81 @@ export function AsistanKarti() {
             </ul>
             {!d.hazir && ASISTAN_ORTAM.every((ad) => d.ortam[ad]) && <p className={cn('mt-2', NOT)}>Değerler var ama birlikte kullanılamıyor: ajan kimliğini ve iki gizli değerin farklı olduğunu denetleyin</p>}
           </section>
+          {d.hazir && !d.demo && <SonGorusmeler />}
         </>
       ) : null}
     </Card>
+  );
+}
+
+const anFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** "42 sn", "3 dk 5 sn", "12 dk" */
+export function sureMetni(sn: number): string {
+  const s = Math.max(0, Math.round(sn));
+  if (s < 60) return `${s} sn`;
+  const dk = Math.floor(s / 60);
+  return s % 60 ? `${dk} dk ${s % 60} sn` : `${dk} dk`;
+}
+
+/** Görüşmenin tek satırlık künyesi: ne zaman, ne kadar, nasıl, kaç rapor */
+export function gorusmeKunyesi(g: AsistanGorusmesi): string {
+  return [
+    anFmt.format(new Date(g.baslangic ?? g.at)),
+    g.sureSn != null ? sureMetni(g.sureSn) : null,
+    g.kanal === 'sesli' ? 'Sesli' : g.kanal === 'yazili' ? 'Yazılı' : null,
+    g.aracSayisi ? `${g.aracSayisi} rapor okundu` : 'Rapor okunmadı',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Son görüşmeler (yalnız sahip; ortam hazırken): ElevenLabs'in görüşme sonu bildiriminden saklanan özet. Görüşme bittikten
+ * birkaç dakika sonra gelir; 30 gün durur. AsilPOS döküm ve ses saklamaz (döküm ElevenLabs'in görüşme geçmişinde kalır);
+ * kimin sorduğu bu listede gösterilmez (görüşme özeti üyeyi yazmaz; nerede durduğu `AsistanGorusmesi`'nin notunda)
+ */
+function SonGorusmeler() {
+  const q = useQuery(asistanGecmisSorgusu);
+  const liste = q.data?.gorusmeler ?? [];
+  return (
+    <section aria-labelledby="asistan-son-gorusmeler" className="border-t border-[var(--admin-divider)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-3">
+        <h4 id="asistan-son-gorusmeler" className="text-sm font-semibold leading-5">
+          Son görüşmeler
+        </h4>
+        <Button size="sm" icon={<RefreshCw className="size-4" />} loading={q.isFetching} onClick={() => void q.refetch()}>
+          Yenile
+        </Button>
+      </div>
+      {q.isPending ? (
+        <div className="px-5 py-3">
+          <ListSkeleton rows={2} />
+        </div>
+      ) : q.isError && !q.data ? (
+        <div className="px-5 py-3">
+          <ErrorState compact title="Görüşmeler alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        </div>
+      ) : liste.length === 0 ? (
+        <p className={cn('px-5 pb-4 pt-2', NOT)}>Henüz görüşme yok. Görüşme bittikten birkaç dakika sonra burada görünür ve 30 gün durur</p>
+      ) : (
+        <>
+          <ul aria-label="Son görüşmeler" className="mt-1">
+            {liste.map((g, i) => (
+              <li key={`${g.at}-${i}`} className={SATIR}>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="tabular min-w-0 text-[13px] leading-5 text-ink-2">{gorusmeKunyesi(g)}</span>
+                  {g.hata && <Badge tone="danger">Yarıda kaldı</Badge>}
+                </div>
+                <p className="mt-1 line-clamp-4 text-pretty text-sm leading-5 [overflow-wrap:anywhere]">{g.ozet ?? 'Özet yok'}</p>
+                {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{g.hata}</p>}
+              </li>
+            ))}
+          </ul>
+          <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>
+            Son {liste.length} görüşme. AsilPOS döküm ve ses saklamaz; döküm ElevenLabs hesabınızın görüşme geçmişinde kalır. Kimin sorduğu bu listede gösterilmez
+          </p>
+        </>
+      )}
+    </section>
   );
 }

@@ -297,6 +297,50 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // SEC-4: çay, su gibi yinelenen siparişte tek dokunuş. Zorunlu seçimli üründe (Türk kahvesi, Sade) seçim sorulmadan
+      // aynısı eklenir; adet hep birdir (iki adetlik kalemin "bir daha"sı bir adet)
+      'Telefonda garson: gönderilmiş kalemde "Bir daha" aynı boy, seçenek ve notla bir adedi sepete ekler; gönderince bara aynısı gider',
+      async () => {
+        const kahve = seed.boot.products.find((p) => p.name === 'Türk Kahvesi');
+        const sade = seed.boot.optionGroups.find((g) => g.name === 'Şeker' && g.required)?.items.find((i) => i.name === 'Sade');
+        const table = seed.tables[3];
+        assert(kahve && sade && table, 'Türk kahvesi, Sade seçeneği ya da boş masa yok');
+        let o = await api.call('garson', 'POST', '/orders', { type: 'masa', tableId: table.id, guests: 2 });
+        o = await api.call('garson', 'POST', `/orders/${o.id}/items`, { items: [{ productId: kahve.id, size: 'M', qty: 2, options: [{ itemId: sade.id }], note: 'yanında su' }] });
+        const ilk = o.items[0];
+        await withPage(ctx, 'telefon', 'garson', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Sepet: 2 ürün/ }).click();
+          await page.locator('[data-cart-panel]').getByRole('button', { name: new RegExp(ilk.name) }).first().click();
+          const sheet = page.getByRole('dialog', { name: new RegExp(`^2× ${ilk.name}`) });
+          await sheet.waitFor({ timeout: 8000 });
+          const again = sheet.getByRole('button', { name: /^Bir daha/ });
+          await again.waitFor();
+          // En üstte: ilk düğme
+          assert(/^Bir daha/.test((await sheet.locator('.grid > button').first().innerText()).trim()), '"Bir daha" kalem penceresinin ilk düğmesi değil');
+          const small = await sheet.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/telefon-garson-bir-daha.png` });
+          await again.click();
+          await sheet.waitFor({ state: 'detached' });
+          // Gönderilmemişlerde bir adet, seçeneği ve notuyla
+          const pending = page.getByRole('region', { name: 'Gönderilmedi' });
+          await pending.getByText(/Sade/).first().waitFor({ timeout: 8000 });
+          await pending.getByText(/Not: yanında su/).first().waitFor();
+          await page.getByRole('button', { name: /^Bara gönder \(1\)/ }).click();
+          await page.getByRole('button', { name: /^Bara gönder \(/ }).waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const son = await api.call('garson', 'GET', `/orders/${o.id}`);
+        const yeni = son.items.find((i) => i.id !== ilk.id);
+        assert(son.items.length === 2 && yeni, `adisyonda iki kalem bekleniyordu: ${JSON.stringify(son.items.map((i) => [i.name, i.qty]))}`);
+        assert(yeni.qty === 1 && yeni.productId === kahve.id && yeni.size === ilk.size, `yeni kalem aynı ürün ve boy değil: ${JSON.stringify([yeni.name, yeni.size, yeni.qty])}`);
+        assert(yeni.optionsText === ilk.optionsText && yeni.options.some((x) => x.itemId === sade.id), `yeni kalemin seçeneği farklı: ${yeni.optionsText} / ${ilk.optionsText}`);
+        assert(yeni.note === 'yanında su' && yeni.unitPrice === ilk.unitPrice, `yeni kalemin notu ya da fiyatı farklı: ${JSON.stringify([yeni.note, yeni.unitPrice, ilk.unitPrice])}`);
+      },
+    ],
+    [
       'Tablette garson: kasa yeniden başlarken gönderilen sipariş tablette bekler, kasa dönünce kendiliğinden ve tam bir kez gider',
       () =>
         withPage(
