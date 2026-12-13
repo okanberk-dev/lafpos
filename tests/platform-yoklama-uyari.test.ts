@@ -140,4 +140,64 @@ describe('yoklama uyarısı: geçici hata hemen alarm olmaz', () => {
     await live.pollPlatform('trendyol', t0 + live.POLL_INTERVAL_MS);
     expect(await lastError()).toBeNull();
   });
+
+  it('istek hiç çıkmadıysa (ayar hatası: geçersiz adres, başlıkta Türkçe harf) geçici değildir: ilk denemede uyarı', async () => {
+    const before = (await audits('platform.poll_failed')).length;
+    const t0 = Date.now() + 4 * 3600_000;
+    // Yürütücü e-postasında "ş": başlık Latin-1 dışında, fetch isteği göndermeden düşer
+    registry.setAdapter('trendyol', trendyol.trendyolAdapter({ ...KEYS, apiUrl: fake.url, agentName: 'SelfIntegration', executorEmail: 'kasa@kafeş.com' }));
+    await expect(live.pollPlatform('trendyol', t0)).rejects.toThrow(/istek gönderilemedi, ayarı denetleyin/);
+    let rows = await audits('platform.poll_failed');
+    expect(rows).toHaveLength(before + 1);
+    expect(rows.some((a) => /istek gönderilemedi, ayarı denetleyin.*\(1\. deneme\)/.test(a.message))).toBe(true);
+    online();
+    await live.pollPlatform('trendyol', t0 + live.POLL_INTERVAL_MS);
+    expect(await lastError()).toBeNull();
+    adapterAt('adres-yok');
+    await expect(live.pollPlatform('trendyol', t0 + 2 * live.POLL_INTERVAL_MS)).rejects.toThrow(/istek gönderilemedi, ayarı denetleyin/);
+    rows = await audits('platform.poll_failed');
+    expect(rows).toHaveLength(before + 2);
+    online();
+    await live.pollPlatform('trendyol', t0 + 3 * live.POLL_INTERVAL_MS);
+    expect(await lastError()).toBeNull();
+  });
+});
+
+describe('ağ hatası mı, ayar hatası mı: karar tek yerde (networkError)', () => {
+  it('yanıt gelmedi, bağlantı kurulamadı (ECONNREFUSED, adres bulunamadı) geçicidir; istek hiç çıkmadıysa değildir', async () => {
+    const { networkError, transientError } = await import('../server/delivery/adapter');
+    const { sinamaKodu } = await import('../server/sync/platform-sinama');
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+    const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
+    const gecici = [refused, dns, new DOMException('aborted', 'AbortError'), new DOMException('timeout', 'TimeoutError')].map((e) => networkError(e, 8000));
+    for (const e of gecici) {
+      expect(e.status).toBe(0);
+      expect(e.notSent).toBe(false);
+      expect(transientError(e)).toBe(true);
+      expect(sinamaKodu(e)).toBe('ag');
+    }
+    const cikmadi = [new TypeError('Failed to parse URL from adres-yok'), new TypeError('Cannot convert argument to a ByteString')].map((e) => networkError(e, 8000));
+    for (const e of cikmadi) {
+      expect(e.message).toMatch(/istek gönderilemedi, ayarı denetleyin/);
+      expect(e.notSent).toBe(true);
+      expect(transientError(e)).toBe(false);
+      // Sınama da "ulaşılamadı, yeniden denenecek" demez: değerler değişmeden geçmez
+      expect(sinamaKodu(e)).toBe('hata');
+    }
+  });
+
+  it('Getir girişinde istek hiç çıkmadıysa giriş hatasına sarılınca da geçici sayılmaz', async () => {
+    const { GetirClient, GetirHttpError } = await import('../server/delivery/getir');
+    const { transientError } = await import('../server/delivery/adapter');
+    const { sinamaKodu } = await import('../server/sync/platform-sinama');
+    const client = new GetirClient({ appSecretKey: 'a', restaurantSecretKey: 'b', apiUrl: 'adres-yok', cloudUrl: 'adres-yok', cloudSecret: 'x'.repeat(32) });
+    const e = await client.yokla(1000).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(e).toBeInstanceOf(GetirHttpError);
+    expect(e).toMatchObject({ auth: true, notSent: true });
+    expect(transientError(e)).toBe(false);
+    expect(sinamaKodu(e)).toBe('hata');
+  });
 });

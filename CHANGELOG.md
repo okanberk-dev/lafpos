@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.51.1 (13 Aralık 2026)
+
+- Trendyol Go bağlantı ayarı yanlışsa (adres ya da yürütücü e-postası gibi) uyarı birkaç deneme beklenmeden hemen gelir;
+  gün açılınca restoran açılamazsa da boşuna yeniden denenmez, uyarı hemen düşer.
+
 ## 0.51.0 (13 Aralık 2026)
 
 - Kasada yazılı asistan: personel sorusunu yazar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ya da işi
@@ -33,7 +38,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Sepette bekleyen kalemin seçenek sınırı sonradan düştüyse (ör. en çok 2 shot) satır bunu kırmızıyla söyler; dokunup
   düzeltince gönderilir.
 
-## 0.48.1 (12 Aralık 2026)
+## 0.48.1 (13 Aralık 2026)
 
 - Yeni kasa, Asil yönetim panelinde girilen ilk personelle gerçek kullanıma geçince kimin yeni PIN'iyle gireceğini ve
   kimin neden atlandığını gösteren pencere Tamam'a basılana dek açık kalır. Önce pencere bir an görünüp kendiliğinden

@@ -102,11 +102,14 @@ export interface PlatformAdapter {
  * Platformun yanıtı ya da ağ hatası (`status` 0: bağlantı kurulamadı, yanıt gelmedi). Mesaj Türkçe ve kasada
  * gösterilir. Platformun kalıcı reddi (`permanent`: istek düzeltilmeden kabul edilmez) yeniden denenmez. `status` 425
  * "henüz erken": platform aşamalar arasında bekleme ister (Getir 1 dk); hata sayılmaz, sonraki turda sessizce sürer.
+ * `notSent`: istek makineden hiç çıkmadı (geçersiz adres ya da başlık: ayar hatası; yalnız `networkError` koyar). Ağ
+ * sorunu değildir, beklemekle geçmez; `status` yine 0
  */
 export class PlatformHttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly notSent = false,
   ) {
     super(message);
   }
@@ -116,11 +119,12 @@ export class PlatformHttpError extends Error {
 }
 
 /**
- * Geçici hata: yanıt gelmedi (0), 408, 429, 5xx; aynı istek biraz sonra geçebilir. Anahtarın reddi (401, 403) ve
- * platformun öteki yanıtları geçici değildir: düzeltilmeden geçmez, hemen bildirilir
+ * Geçici hata: bağlantı kurulamadı ya da yanıt gelmedi (0), 408, 429, 5xx; aynı istek biraz sonra geçebilir. Anahtarın
+ * reddi (401, 403), hiç çıkmayan istek (`notSent`: ayar hatası) ve platformun öteki yanıtları geçici değildir:
+ * düzeltilmeden geçmez, hemen bildirilir
  */
 export function transientError(e: unknown): boolean {
-  return e instanceof PlatformHttpError && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500);
+  return e instanceof PlatformHttpError && !e.notSent && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500);
 }
 
 /**
@@ -133,5 +137,5 @@ export function networkError(e: unknown, timeoutMs: number): PlatformHttpError {
   if (err.name === 'AbortError' || err.name === 'TimeoutError') return new PlatformHttpError(0, `yanıt gelmedi (${Math.round(timeoutMs / 1000)} sn)`);
   // Node fetch'i ağ hatasını hep "fetch failed" ile verir (nedeni ECONNREFUSED, ENOTFOUND…); geçersiz adres ayrı
   if (err.message === 'fetch failed') return new PlatformHttpError(0, 'bağlantı kurulamadı');
-  return new PlatformHttpError(0, `istek gönderilemedi, ayarı denetleyin (${err.message})`);
+  return new PlatformHttpError(0, `istek gönderilemedi, ayarı denetleyin (${err.message})`, true);
 }
