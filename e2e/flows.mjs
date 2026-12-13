@@ -1886,6 +1886,92 @@ export async function runFlows(ctx) {
       },
     ],
     [
+      // Kasa içi asistan (docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS Uzaktan'ın oturum ucu ve ElevenLabs'in bağlantısı
+      // tarayıcıda taklit edilir; araç (kasa_satis_yap) gerçek kasa sunucusunda kişinin yetkisiyle çalışır. "1 latte kredi kartı":
+      // tezgâh satışı açılır, kartla ödenir, adisyon kapanır; sonuç kartı ekranda görünür. Bilgisayarda, telefonda ve en dar
+      // telefonda (üst çubuğa düğme eklenir)
+      'Kasa asistanı: "1 latte kredi kartı" yazılınca tezgâh satışı açılır, kartla ödenir ve kapanır',
+      async () => {
+        await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
+        const latte = seed.boot.products.find((p) => p.name === 'Latte');
+        assert(latte, 'kurulum menüsünde Latte yok');
+        await api.call('patron', 'PUT', '/admin/settings', { asistan: true });
+        try {
+          for (const viewport of ['dokunmatik-pc', 'telefon', 'kucuk-telefon']) {
+            const once = new Set((await api.call('patron', 'GET', '/orders?status=tum&limit=200')).map((o) => o.id));
+            const gelen = [];
+            await withPage(ctx, viewport, 'kasa', async (page) => {
+              await page.route('**/api/asistan/oturum', (route) =>
+                route.fulfill({
+                  json: {
+                    signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_e2e_pos&conversation_signature=e2e',
+                    bitis: new Date(Date.now() + 900_000).toISOString(),
+                    dinamikDegiskenler: { isletme: 'Deneme', kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
+                  },
+                }),
+              );
+              // Sahte ajan: kişinin iletisine kasa_satis_yap aracıyla yanıt verir, aracın sonucunu tek cümleyle söyler
+              await page.routeWebSocket(/^wss:\/\/api\.elevenlabs\.io\//, (ws) => {
+                ws.onMessage((ham) => {
+                  const m = JSON.parse(String(ham));
+                  gelen.push(m);
+                  if (m.type === 'conversation_initiation_client_data') {
+                    ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_e2e' } }));
+                    // Ortak ajanın Uzaktan için yazılmış karşılaması: kasada gösterilmez
+                    ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: 'Merhaba, raporlarınızı sorabilirsiniz' } }));
+                  }
+                  if (m.type === 'user_message')
+                    ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'kasa_satis_yap', tool_call_id: 'cagri_1', parameters: { kalemler: [{ urun: 'latte', adet: 1 }], odeme_turu: 'kredi kartı' } } }));
+                  if (m.type === 'client_tool_result') {
+                    const r = JSON.parse(m.result);
+                    ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: r.tamam ? `Latte satıldı: ${r.tutar}, ${r.odemeTuru}.` : `Yapılamadı: ${r.hata}` } }));
+                  }
+                });
+              });
+              await go(ctx, page, '/masalar');
+              await page.getByRole('button', { name: 'Kasa asistanı', exact: true }).filter({ visible: true }).first().click();
+              const pencere = page.getByRole('dialog', { name: 'Kasa asistanı' });
+              await pencere.getByText('Hazır. Ne yapalım?').waitFor({ timeout: 8000 });
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan.png` });
+              const small = await pencere.locator('button, input').evaluateAll((els) =>
+                els
+                  .filter((e) => {
+                    const r = e.getBoundingClientRect();
+                    return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44;
+                  })
+                  .map((e) => e.textContent.trim() || e.getAttribute('aria-label') || e.id),
+              );
+              assert(!small.length, `44 px altı: ${small.join(', ')}`);
+              await pencere.getByLabel('Asistana yazın').fill('1 latte kredi kartı');
+              await pencere.getByRole('button', { name: 'Gönder', exact: true }).click();
+              await pencere.getByText(/^Latte satıldı: /).waitFor({ timeout: 15_000 });
+              await pencere.getByText('Yapıldı', { exact: true }).waitFor();
+              await pencere.getByText('Ödendi, kapandı', { exact: true }).waitFor();
+              assert(!(await pencere.getByText('Merhaba, raporlarınızı sorabilirsiniz').count()), 'ortak ajanın Uzaktan karşılaması kasada göründü');
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-satis.png` });
+              const overflow = await overflowReport(page);
+              assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+            });
+            const baslangic = gelen.find((m) => m.type === 'conversation_initiation_client_data');
+            assert(baslangic?.conversation_config_override?.conversation?.text_only === true, 'görüşme yalnız metin kipinde başlamadı');
+            // Ajan Uzaktan'la ortak: kasa görüşmesi istemi kendi istemiyle geçersiz kılar, kaynağı kasa (webhook saklamaz)
+            const istem = baslangic?.conversation_config_override?.agent?.prompt?.prompt ?? '';
+            assert(istem.includes('kasa_satis_yap') && !istem.includes('{{'), 'kasa görüşmesi kasanın istemiyle başlamadı');
+            assert(baslangic?.dynamic_variables?.kaynak === 'kasa', 'kasa görüşmesinin kaynağı yok');
+            const yeni = (await api.call('patron', 'GET', '/orders?status=tum&limit=200')).filter((o) => !once.has(o.id));
+            assert(yeni.length === 1, `asistan ${yeni.length} adisyon açtı`);
+            const a = await api.call('patron', 'GET', `/orders/${yeni[0].id}`);
+            assert(a.type === 'tezgah' && a.status === 'kapali', `satış kapanmadı: ${a.type} ${a.status}`);
+            // Önceki akışlar ürünün adını değiştirebilir ("LATTE E2E"): kalem kurulum menüsünün Latte'si (kimliğiyle)
+            assert(a.items.length === 1 && a.items[0].productId === latte.id && a.items[0].qty === 1 && !a.items[0].held, `kalem beklenen gibi değil: ${JSON.stringify(a.items.map((i) => [i.name, i.qty, i.held]))}`);
+            assert(a.payments.length === 1 && a.payments[0].methodName === 'Kredi kartı' && a.payments[0].amount === a.total, `ödeme beklenen gibi değil: ${JSON.stringify(a.payments)}`);
+          }
+        } finally {
+          await api.call('patron', 'PUT', '/admin/settings', { asistan: false });
+        }
+      },
+    ],
+    [
       // Kasa zinciri (docs/03-ENTEGRASYON.md §4.6): kurulum modundaki gün devir vermez, akış gerçek kullanıma geçer. Önceki
       // akışın yeniden açtığı gün sayılarak kapanır ve düne alınır (bir tarihe tek Z; saat değiştirilemediği için veritabanında)
       'Tablette günü aç: kör kasiyer farkta nedenini yazar, müdür beklenen açılışı görür; harcamaya kategori seçilir',

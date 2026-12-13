@@ -29,6 +29,8 @@ export const PUBLIC_DEFAULTS: PublicSettings = {
   serviceRate: 0,
   autoLockMinutes: 0,
   keepAwake: true,
+  // Kasa içi asistan (KEL-4): varsayılan kapalı; açılınca kasada yazılı asistan (AsilPOS Uzaktan bağlıyken)
+  asistan: false,
   productImages: true,
   // Şeker gibi zorunlu seçim kasada sorulsun; Latte gibi isteğe bağlı seçenekli ürün boy düğmesiyle hemen eklenir
   askOptions: 'zorunlu',

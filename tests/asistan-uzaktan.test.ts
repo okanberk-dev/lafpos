@@ -498,6 +498,12 @@ describe('webhook', () => {
     expect((await gonder(g, webhookImzasi(g, ASISTAN_ENV.ELEVENLABS_WEBHOOK_SECRET))).status).toBe(401);
     expect(log).toEqual([]);
   });
+  it('kasa içi asistanın görüşmesi (aynı ajan, kaynak kasa) Uzaktan’ın geçmişine yazılmaz', async () => {
+    await ayarYaz(sahip, { acik: true });
+    const kasa = JSON.stringify({ ...JSON.parse(olay('conv_kasa')), data: { ...JSON.parse(olay('conv_kasa')).data, conversation_initiation_client_data: { dynamic_variables: { secret__oturum: 'kasa', kaynak: 'kasa' } } } });
+    expect((await gonder(kasa, webhookImzasi(kasa, ASISTAN_ENV.ELEVENLABS_WEBHOOK_SECRET))).body).toMatchObject({ islendi: false });
+    expect(kayitlar()).toEqual([]);
+  });
 });
 
 describe('görüşme geçmişi (yalnız sahip)', () => {

@@ -10,13 +10,16 @@
 // Tekrar çalıştırılabilir: ajan kimlikten bulunur; araç gizli değeri adıyla yoksa oluşturulur (varsa yalnız --gizli-yenile ile
 // güncellenir); araçlar ajanın kendi araçları arasında adıyla aranır, fark varsa güncellenir, yoksa oluşturulur; ajanın
 // yalnız yönetilen alanları (dil, istem, araç listesi, kimlik doğrulama, ses kaydı kapalı, en uzun görüşme, görüşme
-// başında "yalnız metin" izni, tarayıcıya giden olaylar) farklıysa yazılır.
+// başında "yalnız metin" ve istem izni, tarayıcıya giden olaylar) farklıysa yazılır. Aynı ajan kasa içi asistanın da
+// ajanıdır (KEL-4): kasanın `kasa_` önekli istemci araçları da bu ajana eklenir, kasa görüşmesi istemi kendisininkiyle
+// geçersiz kılar (shared/kasa-asistan.ts `kasaBaslangicIletisi`); ayrı ajan ve yeni ortam değişkeni yoktur.
 // İkinci çalıştırma fark yoksa hiçbir yazma çağrısı yapmaz. --kuru: hiçbir yazma çağrısı yapmaz (yalnız GET), yapacağı
 // her yazmayı (yöntem, yol, alan adları) listeler. Telefon ajanının (ve korunan ajanların) kimliği hedefte, yolda ya da
 // gövdede görülürse betik durur. Gizli değerler hiçbir çıktıya yazılmaz. Düz fetch (yeni paket yok). Çıkış: 0 tamam, 1 durdu.
 import { pathToFileURL } from 'node:url';
 import { ARACLAR, elevenLabsAraci, type ElevenLabsAraci } from '../api/_asistan-araclar.js';
 import { ISTEMCI_ARACLARI, type IstemciAraci } from '../shared/asistan-istemci.js';
+import { KASA_ARAC_ONEKI, KASA_ARACLARI, type KasaAraci } from '../shared/kasa-asistan.js';
 
 /** İşletmenin müşteri telefon ajanı (Asil yönetim panelinin kurulum betiğindekiyle aynı): bu betik ona ASLA yazmaz */
 export const TELEFON_AJANI = 'agent_8701m8q76jzre71bxj10eyv6ak10';
@@ -32,11 +35,13 @@ export const DIL = 'tr';
 export const ISTEMCI_OLAYLARI = ['agent_response', 'client_tool_call'] as const;
 /**
  * Görüşme başında tarayıcının geçersiz kılmasına izin verilen alanlar (`platform_settings.overrides.conversation_config_override`).
- * Yazılı sohbet her görüşmede `conversation.text_only` gönderir (shared/asistan-istemci.ts `baslangicIletisi`); ElevenLabs
- * geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış alanı görüşme başında reddeder. İstemcinin gönderdiği
- * her alan burada olmalı (tests/asistan-kurulum.test.ts ikisini karşılaştırır); başka izin açılmaz
+ * Yazılı sohbet her görüşmede `conversation.text_only` gönderir (shared/asistan-istemci.ts `baslangicIletisi`); kasa içi
+ * asistan ayrıca istemi kendi istemiyle geçersiz kılar (`agent.prompt.prompt`; shared/kasa-asistan.ts
+ * `kasaBaslangicIletisi`). ElevenLabs geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış alanı görüşme
+ * başında reddeder. İki istemcinin gönderdiği her alan burada olmalı, fazlası olmamalı (tests/asistan-kurulum.test.ts
+ * karşılaştırır). İstem izni yetki genişletmez: araçların yetkisi sunucuda (Uzaktan'da belirteç, kasada kişinin oturumu)
  */
-export const GECERSIZ_KILMA_IZINLERI = { conversation: { text_only: true } } as const;
+export const GECERSIZ_KILMA_IZINLERI = { agent: { prompt: { prompt: true } }, conversation: { text_only: true } } as const;
 export const SAAT_DILIMI = 'Europe/Istanbul';
 const API = 'https://api.elevenlabs.io';
 
@@ -53,6 +58,7 @@ export const SISTEM_ISTEMI = [
   '6. Araç "bu işlem için yetkin yok" derse kişinin bu bilgiyi görme yetkisi yoktur; zorlamadan söyle.',
   '7. Yanıtta "adaylar" varsa kişiye hangisini kastettiğini sor, tahmin etme.',
   '8. Emin olmadığın şeyde "emin değilim" de; yorumu araç yanıtındaki olgulara dayandır.',
+  `9. Adı "${KASA_ARAC_ONEKI}" ile başlayan araçlar yalnız kasanın içindeki asistanda çalışır: burada çağırma.`,
 ].join('\n');
 
 export type Json = Record<string, unknown>;
@@ -174,8 +180,9 @@ export async function kur(istemci: KurulumIstemcisi, s: KurulumSecenekleri): Pro
     const promptu = nesne(nesne(nesne(ajan.conversation_config).agent).prompt);
     const ajanAraclari = Array.isArray(promptu.tool_ids) ? (promptu.tool_ids as unknown[]).filter((x): x is string => typeof x === 'string') : [];
     const hepsi = await istemci.araclar();
-    // Sunucu araçları (okuma) ve istemci araçları (KEL-2: sayfa açma ve taslaklar; tarayıcıda çalışır, hiçbir şey yazmaz)
-    const istenenler: (ElevenLabsAraci | IstemciAraci)[] = [...ARACLAR.map((a) => elevenLabsAraci(a, s.kok, gizliKimlik)), ...ISTEMCI_ARACLARI];
+    // Sunucu araçları (okuma), Uzaktan'ın istemci araçları (KEL-2: sayfa açma ve taslaklar; tarayıcıda çalışır, hiçbir şey
+    // yazmaz) ve kasa içi asistanın istemci araçları (KEL-4: `kasa_` önekli; kasanın tarayıcısında, kişinin yetkisiyle)
+    const istenenler: (ElevenLabsAraci | IstemciAraci | KasaAraci)[] = [...ARACLAR.map((a) => elevenLabsAraci(a, s.kok, gizliKimlik)), ...ISTEMCI_ARACLARI, ...KASA_ARACLARI];
     const yonetilen = new Set(istenenler.map((t) => t.name));
     const kimlikler: string[] = [];
     let aracYazma = 0;
