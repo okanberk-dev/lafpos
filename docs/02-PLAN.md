@@ -390,8 +390,12 @@ uzun basınca Tükendi.
 
 Gönderilmiş kalemde "Bir daha" (0.49.0): kalem penceresinin en üstündeki düğme aynı ürün, boy, seçenek ve notla bir adedi
 gönderilmemişlere ekler; fiyatı sunucu bugünkü menüden yeniden hesaplar. Kural `src/lib/bir-daha.ts`'te: ürünsüz satır,
-servis kalemi, gizli ya da menüden kalkmış ürün, açık fiyatlı ürün, fiyatı elle girilmiş kalem ve boyu değişen üründe
-düğme yok; tükenen üründe kapalı. İkram ve indirim yinelenmez. Testler `tests/bir-daha.test.ts`, e2e'de telefonda garson.
+servis kalemi, gizli ya da menüden kalkmış ürün, açık fiyatlı ürün, fiyatı elle girilmiş kalem, boyu değişen ürün ve
+seçeneği kalkan, seçimi grubun bugünkü sınırını aşan (en çok adet ya da seçim düştü, grup tek seçimliğe döndü) ya da
+zorunlu seçimi eksik kalemde (sonradan bağlanan zorunlu grubun varsayılanı satışta olsa da: sunucu onu sorulmadan
+yazardı) düğme yok; tükenen ürün ya da seçenekte kapalı, ipucu nedenini söyler ("Yulaf tükendi"). Seçenek kararı sepetin
+`pendingIssue`'su (src/lib/boot.ts): sunucunun reddedeceği satır sepete girip bütün gönderimi takmaz. İkram ve indirim
+yinelenmez. Testler `tests/bir-daha.test.ts`, e2e'de telefonda garson.
 
 **Masa adisyon ekranı yeniden** (4 Kasım 2026; araştırma `docs/08-POS-ARASTIRMA.md` §1): sepet bir bakışta okunur
 (Gabarito başlık, künye ve durum çipleri; kalemler Gönderilmedi, Barda, Hazır, Teslim ve İptal gruplarında, seçenek

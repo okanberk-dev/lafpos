@@ -35,6 +35,16 @@ export const tr = {
   'adisyon.birDaha': 'Bir daha',
   'adisyon.birDaha.ipucu': 'Aynı seçeneklerle bir adet daha eklenir',
   'adisyon.birDaha.tukendi': 'Ürün tükendi',
+  'adisyon.birDaha.secenekTukendi': '{ad} tükendi',
+  // Adisyon: gönderilmemiş satırın altındaki kırmızı neden (src/lib/boot.ts `pendingProblem`): seçenek tükendi, zorunlu
+  // seçim bekliyor (grup adı küçük harfle: "Orta tükendi, şeker seçin"), seçeneği kalktı ya da sınırı sonradan düştü
+  'adisyon.sorun.tukendi': '{ad} tükendi',
+  'adisyon.sorun.varsayilanTukendi': '{ad} tükendi, {grup} seçin',
+  'adisyon.sorun.secin': '{grup} seçin',
+  'adisyon.sorun.kalkti': 'Seçeneği kalktı, düzenleyin',
+  'adisyon.sorun.enCokAdet': '{ad}: en çok {sinir}, düzenleyin',
+  'adisyon.sorun.enCokSecim': '{grup}: en çok {sinir} seçim, düzenleyin',
+  'adisyon.sorun.tekSecim': '{grup}: tek seçim, düzenleyin',
 
   // Ana menü (src/lib/nav.ts'teki adlarla aynı; tests/dil.test.ts denetler)
   'nav.masalar.ad': 'Masalar',

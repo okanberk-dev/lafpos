@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { kucuk, t } from '@shared/dil';
 import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import type { BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
@@ -41,7 +42,7 @@ export function useBoot(): BootstrapDTO {
   return data;
 }
 
-export function productGroups(boot: BootstrapDTO, p: ProductDTO): OptionGroupDTO[] {
+export function productGroups(boot: Pick<BootstrapDTO, 'optionGroups'>, p: ProductDTO): OptionGroupDTO[] {
   return p.optionGroupIds.map((id) => boot.optionGroups.find((g) => g.id === id)).filter((g): g is OptionGroupDTO => !!g);
 }
 
@@ -255,25 +256,71 @@ export function pickNote(g: OptionGroupDTO, picks: Record<string, number>): stri
   return d?.soldOut ? `${d.name} tükendi` : null;
 }
 
+/** Sunucunun gönderilmemiş satırı reddetme nedeni (`pendingIssue`) */
+export type PendingIssue =
+  | { kind: 'tukendi'; item: OptionItemDTO }
+  | { kind: 'secim'; group: OptionGroupDTO; soldOutDefault: OptionItemDTO | null }
+  | { kind: 'sinir'; group: OptionGroupDTO; item: OptionItemDTO | null }
+  | { kind: 'kalkti' };
+
 /**
- * Gönderilmemiş satırı sunucu neden reddeder (sepette satırın altında kırmızı; dokununca düzenleme penceresi açılır):
- * açıkça seçilen seçenek tükendi ("Yulaf tükendi"), zorunlu grupta seçim yok ve varsayılanı tükendi ("Orta tükendi,
- * şeker seçin") ya da varsayılanı yok ("Şeker seçin"), ya da seçeneğinin grubu kapandı / seçenek kaldırıldı. Yoksa null.
- * Kurallar sunucunun `resolveOptions`'ıyla aynı; isteğe bağlı grubun tükenen varsayılanı sorun değil, gönderim onu
- * çıkarır (`sendableOptions`)
+ * Satırın bu gruptaki seçimi grubun bugünkü sınırını aşıyor (sunucunun `resolveOptions`'ı 400 `option_invalid`): tek
+ * seçimlik grupta birden çok seçim (çok seçimli grup tek seçimliğe döndü), çok seçimli grupta en çok seçimden fazlası,
+ * sayaçlı grupta seçeneğin en çok adedinden fazlası (aynı seçeneğin adetleri toplanır; `item` o seçenek). Sınır satır
+ * sepetteyken ya da kalem gönderildikten sonra yönetimde veya site menüsü eşitlemesinde düşer. Sayım sunucunun aldığı
+ * seçimle: isteğe bağlı grubun tükenen varsayılanı sayılmaz, gönderim onu çıkarır (`sendableOptions`)
  */
-export function pendingProblem(boot: BootstrapDTO, p: ProductDTO, options: { itemId: string; qty?: number }[]): string | null {
+function limitIssue(g: OptionGroupDTO, options: { itemId: string; qty?: number }[]): PendingIssue | null {
+  const own = options.filter((o) => g.items.some((i) => i.id === o.itemId && !lapsedDefault(g, i)));
+  if (g.kind === 'single') return own.length > 1 ? { kind: 'sinir', group: g, item: null } : null;
+  if (g.kind === 'multi') return new Set(own.map((o) => o.itemId)).size > g.maxSelect ? { kind: 'sinir', group: g, item: null } : null;
+  const qtyOf = new Map<string, number>();
+  for (const o of own) qtyOf.set(o.itemId, (qtyOf.get(o.itemId) ?? 0) + Math.trunc(o.qty ?? 1));
+  const over = g.items.find((i) => (qtyOf.get(i.id) ?? 0) > i.maxQty);
+  return over ? { kind: 'sinir', group: g, item: over } : null;
+}
+
+/**
+ * Gönderilmemiş satırı sunucu neden reddeder, ilk nedeni (sepetteki kırmızı metin `pendingProblem` bundan yazılır;
+ * "Bir daha" düğmesi de buna bakar, src/lib/bir-daha.ts): seçim grubun sınırını aşıyor (`sinir`, `limitIssue`), açıkça
+ * seçilen seçenek tükendi (`tukendi`), zorunlu grupta seçim yok ve varsayılanı tükendi ya da varsayılanı yok (`secim`),
+ * ya da seçeneğinin grubu kapandı / seçenek kaldırıldı (`kalkti`). Yoksa null. Kurallar ve sıraları sunucunun
+ * `resolveOptions`'ıyla aynı; isteğe bağlı grubun tükenen varsayılanı sorun değil, gönderim onu çıkarır (`sendableOptions`)
+ */
+export function pendingIssue(boot: Pick<BootstrapDTO, 'optionGroups'>, p: ProductDTO, options: { itemId: string; qty?: number }[]): PendingIssue | null {
   const groups = productGroups(boot, p);
   const picks = editingPicks(options);
   for (const g of groups) {
+    const limit = limitIssue(g, options);
+    if (limit) return limit;
     const gone = g.items.find((i) => i.soldOut && (picks[i.id] ?? 0) > 0 && !lapsedDefault(g, i));
-    if (gone) return `${gone.name} tükendi`;
+    if (gone) return { kind: 'tukendi', item: gone };
     if (!g.required || g.kind === 'counter' || g.items.some((i) => (picks[i.id] ?? 0) > 0)) continue;
     const d = g.kind === 'single' ? g.items.find((i) => i.isDefault) : undefined;
-    if (!d) return `${g.name} seçin`;
-    if (d.soldOut) return `${d.name} tükendi, ${g.name.toLocaleLowerCase('tr-TR')} seçin`;
+    if (!d || d.soldOut) return { kind: 'secim', group: g, soldOutDefault: d ?? null };
   }
-  return knownPicks(groups, picks) === picks ? null : 'Seçeneği kalktı, düzenleyin';
+  return knownPicks(groups, picks) === picks ? null : { kind: 'kalkti' };
+}
+
+/**
+ * Sepette satırın altında kırmızı yazan neden (dokununca düzenleme penceresi açılır; `pendingIssue`; sözlükten):
+ * "Yulaf tükendi", "Orta tükendi, şeker seçin", "Şeker seçin", "Seçeneği kalktı, düzenleyin" ya da aşılan sınır
+ * ("Ekstra shot: en çok 2, düzenleyin"). Yoksa null
+ */
+export function pendingProblem(boot: BootstrapDTO, p: ProductDTO, options: { itemId: string; qty?: number }[]): string | null {
+  const issue = pendingIssue(boot, p, options);
+  if (!issue) return null;
+  if (issue.kind === 'tukendi') return t('adisyon.sorun.tukendi', { ad: issue.item.name });
+  if (issue.kind === 'kalkti') return t('adisyon.sorun.kalkti');
+  if (issue.kind === 'sinir') {
+    const { group: g, item } = issue;
+    if (item) return t('adisyon.sorun.enCokAdet', { ad: item.name, sinir: item.maxQty });
+    return g.kind === 'single' ? t('adisyon.sorun.tekSecim', { grup: g.name }) : t('adisyon.sorun.enCokSecim', { grup: g.name, sinir: g.maxSelect });
+  }
+  const g = issue.group;
+  return issue.soldOutDefault
+    ? t('adisyon.sorun.varsayilanTukendi', { ad: issue.soldOutDefault.name, grup: kucuk(g.name) })
+    : t('adisyon.sorun.secin', { grup: g.name });
 }
 
 /** Seçim bekleyen ilk zorunlu grup: varken pencerede Ekle kapalı, altında "Şeker seçin" */

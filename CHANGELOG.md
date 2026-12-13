@@ -8,8 +8,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Adisyonda gönderilmiş bir kaleme dokununca açılan pencerenin en üstünde "Bir daha" düğmesi var: aynı ürünü aynı boy,
   seçenek ve notla bir adet daha sepete ekler; "Bara gönder" deyince gider. Çay, su, Türk kahvesi gibi yinelenen
-  siparişte ürünü yeniden arayıp seçenekleri baştan seçmek gerekmez. Ürün tükendiyse düğme kapalıdır; fiyatı elle
-  girilmiş kalemde düğme çıkmaz.
+  siparişte ürünü yeniden arayıp seçenekleri baştan seçmek gerekmez. Ürün ya da seçilen seçenek tükendiyse düğme kapalıdır
+  ve neyin tükendiğini söyler. Fiyatı elle girilmiş kalemde ve ürün o kalemden sonra değiştiyse (boyu değişti, seçeneği
+  kalktı, yeni zorunlu seçim eklendi ya da seçenek sınırı düştü) düğme çıkmaz; ürün ekrandan seçilir.
+- Sepette bekleyen kalemin seçenek sınırı sonradan düştüyse (ör. en çok 2 shot) satır bunu kırmızıyla söyler; dokunup
+  düzeltince gönderilir.
 
 ## 0.48.1 (12 Aralık 2026)
 

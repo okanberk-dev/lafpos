@@ -410,7 +410,8 @@ function ItemSheet({
   };
 
   // "Bir daha": aynı ürün, boy, seçenek ve notla bir adet gönderilmemişlere eklenir (kural src/lib/bir-daha.ts). Paket
-  // platformunun siparişinde yok: içeriği platform belirler, sunucu eklenen kalemi reddeder (`platform_order`)
+  // platformunun siparişinde yok: içeriği platform belirler, sunucu eklenen kalemi reddeder (`platform_order`). Ürün ya
+  // da seçtiği seçenek tükendiyse kapalı, nedeni ipucunda: sepete girse Gönder'in 409'u bütün bekleyen satırları takardı
   const again = canNote && !order.platform ? birDahaSatiri(boot, item) : null;
 
   const itemTitle = `${item.qty}× ${item.name}${item.size !== 'TEK' ? ` ${boot.settings.sizeLabels[item.size]}` : ''}`;
@@ -461,7 +462,13 @@ function ItemSheet({
             <SheetButton
               icon={<CopyPlus />}
               title={t('adisyon.birDaha')}
-              hint={again.tukendi ? t('adisyon.birDaha.tukendi') : t('adisyon.birDaha.ipucu')}
+              hint={
+                again.tukenenSecenek
+                  ? t('adisyon.birDaha.secenekTukendi', { ad: again.tukenenSecenek })
+                  : again.tukendi
+                    ? t('adisyon.birDaha.tukendi')
+                    : t('adisyon.birDaha.ipucu')
+              }
               disabled={again.tukendi}
               onClick={() => {
                 cart.add(order.id, again.line);
