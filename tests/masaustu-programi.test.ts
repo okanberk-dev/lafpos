@@ -790,10 +790,12 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
     for (const s of ['192x192', '512x512']) expect(sizes, s).toContain(s);
     expect(m.icons.some((i: any) => i.purpose === 'maskable')).toBe(true);
     for (const i of m.icons) expect(existsSync(new URL(`public${i.src}`, root)), i.src).toBe(true);
-    // Hizmet çalışanı yalnız bildirim: getirme işleyicisi yok, sayfa saklanmaz
+    // Hizmet çalışanı sayfa saklamaz: getirme işleyicisi yalnız adı özet taşıyan /assets/ dosyalarına yanıt verir
+    // (davranış tests/sw-varlik-onbellegi.test.ts'te sınanır); sayfa ve gezinme her zaman siteden
     const sw = read('public/sw.js');
-    expect(sw).not.toMatch(/addEventListener\(\s*['"]fetch['"]/);
-    expect(sw).not.toMatch(/caches\./);
+    expect(sw).toMatch(/addEventListener\('fetch', \(e\) => \{\n {2}if \(varlikMi\(e\.request\)\) e\.respondWith\(varlik\(e\)\);\n\}\);/);
+    expect(sw.match(/respondWith/g)).toHaveLength(1);
+    expect(sw).not.toMatch(/['"]\/index\.html['"]|navigate['"]/);
   });
 
   it('görev çubuğu simgesi: bit eşlem simge ve PNG bağlantıları (kasa programının penceresi), SVG sekmede', () => {
