@@ -13,6 +13,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Ayarlar › Kasa ve gün › Kasa asistanı'ndan açılır. AsilPOS Uzaktan'daki asistanın ajanını kullanır: yeni ajan ya da
   yeni anahtar gerekmez, asistanın kurulumu bir kez yeniden çalıştırılır. Kapalıyken kasada hiçbir şey değişmez.
 
+## 0.48.1 (12 Aralık 2026)
+
+- Yeni kasa, Asil yönetim panelinde girilen ilk personelle gerçek kullanıma geçince kimin yeni PIN'iyle gireceğini ve
+  kimin neden atlandığını gösteren pencere Tamam'a basılana dek açık kalır. Önce pencere bir an görünüp kendiliğinden
+  kapanıyor, üstteki şeritten açıldıysa yerine yanıltıcı bir "Gerçek kullanım zaten başlamış" uyarısı çıkıyordu.
+  Gerçek kullanımdaki kasalarda hiçbir şey değişmedi.
+
 ## 0.48.0 (10 Aralık 2026)
 
 - Mağaza şubesinin kasasında ürüne stok kodu, renk ve ebat gibi nitelikler, satış birimi ve liste fiyatı yazılabilir;
