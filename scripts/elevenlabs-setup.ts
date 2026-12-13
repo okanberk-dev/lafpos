@@ -9,7 +9,8 @@
 //
 // Tekrar çalıştırılabilir: ajan kimlikten bulunur; araç gizli değeri adıyla yoksa oluşturulur (varsa yalnız --gizli-yenile ile
 // güncellenir); araçlar ajanın kendi araçları arasında adıyla aranır, fark varsa güncellenir, yoksa oluşturulur; ajanın
-// yalnız yönetilen alanları (dil, istem, araç listesi, kimlik doğrulama, ses kaydı kapalı, en uzun görüşme) farklıysa yazılır.
+// yalnız yönetilen alanları (dil, istem, araç listesi, kimlik doğrulama, ses kaydı kapalı, en uzun görüşme, görüşme
+// başında "yalnız metin" izni, tarayıcıya giden olaylar) farklıysa yazılır.
 // İkinci çalıştırma fark yoksa hiçbir yazma çağrısı yapmaz. --kuru: hiçbir yazma çağrısı yapmaz (yalnız GET), yapacağı
 // her yazmayı (yöntem, yol, alan adları) listeler. Telefon ajanının (ve korunan ajanların) kimliği hedefte, yolda ya da
 // gövdede görülürse betik durur. Gizli değerler hiçbir çıktıya yazılmaz. Düz fetch (yeni paket yok). Çıkış: 0 tamam, 1 durdu.
@@ -24,6 +25,18 @@ export const ARAC_GIZLI_ADI = 'asilpos_asistani_arac_gizli';
 /** Görüşme başına en çok süre (sn) */
 export const GORUSME_EN_COK_SN = 600;
 export const DIL = 'tr';
+/**
+ * Yazılı sohbetin tarayıcıda beklediği olaylar (shared/asistan-istemci.ts `gelenOlay`): ajanın metni ve istemci aracı
+ * çağrısı. Ajanın listesinde yoksa eklenir; listedeki öbür olaylara (ses, kesme, döküm) dokunulmaz
+ */
+export const ISTEMCI_OLAYLARI = ['agent_response', 'client_tool_call'] as const;
+/**
+ * Görüşme başında tarayıcının geçersiz kılmasına izin verilen alanlar (`platform_settings.overrides.conversation_config_override`).
+ * Yazılı sohbet her görüşmede `conversation.text_only` gönderir (shared/asistan-istemci.ts `baslangicIletisi`); ElevenLabs
+ * geçersiz kılmaları varsayılan olarak kapalı tutar ve izni açılmamış alanı görüşme başında reddeder. İstemcinin gönderdiği
+ * her alan burada olmalı (tests/asistan-kurulum.test.ts ikisini karşılaştırır); başka izin açılmaz
+ */
+export const GECERSIZ_KILMA_IZINLERI = { conversation: { text_only: true } } as const;
 export const SAAT_DILIMI = 'Europe/Istanbul';
 const API = 'https://api.elevenlabs.io';
 
@@ -186,14 +199,19 @@ export async function kur(istemci: KurulumIstemcisi, s: KurulumSecenekleri): Pro
     const yabanci = ajanAraclari.filter((id) => !yonetilen.has(String(hepsi.find((x) => x.id === id)?.tool_config?.name ?? '')));
 
     // 3. Ajanın yönetilen alanları
+    // Tarayıcıya giden olaylar: ajanın listesi varsa eksik olan eklenir (birleşim; var olan çıkarılmaz), liste yoksa
+    // ElevenLabs'in varsayılanı kalır (bilmediğimiz varsayılanı ezmemek için yazılmaz)
+    const olaylar = nesne(nesne(ajan.conversation_config).conversation).client_events;
+    const istenenOlaylar = Array.isArray(olaylar) ? [...new Set([...olaylar.filter((x): x is string => typeof x === 'string'), ...ISTEMCI_OLAYLARI])] : undefined;
     const istenen: Json = {
       conversation_config: {
         agent: { language: DIL, prompt: { prompt: SISTEM_ISTEMI, tool_ids: [...kimlikler, ...yabanci], timezone: SAAT_DILIMI } },
-        conversation: { max_duration_seconds: GORUSME_EN_COK_SN },
+        conversation: { max_duration_seconds: GORUSME_EN_COK_SN, ...(istenenOlaylar ? { client_events: istenenOlaylar } : {}) },
       },
       platform_settings: {
         auth: { enable_auth: true },
         privacy: { record_voice: false },
+        overrides: { conversation_config_override: GECERSIZ_KILMA_IZINLERI },
         ...(s.webhookId?.trim() ? { workspace_overrides: { webhooks: { post_call_webhook_id: s.webhookId.trim(), events: ['transcript'], send_audio: false } } } : {}),
       },
     };

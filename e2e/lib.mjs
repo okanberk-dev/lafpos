@@ -71,43 +71,59 @@ export async function freePort() {
 /**
  * Derlenmiş arayüzü sunan üretim sunucusunu boş bir veri klasörüyle başlatır (ilk açılışta örnek kurulum yüklenir).
  * `jobs`: arka plan işleri açık (internet kesintisi denemesi); `env`: ek ayarlar (ör. sahte lafmaliyet adresi);
- * `prepare(dataDir)`: sunucu açılmadan veri klasörüne yazılacaklar (ör. kurucunun bıraktığı kurulum kodu)
+ * `prepare(dataDir)`: sunucu açılmadan veri klasörüne yazılacaklar (ör. kurucunun bıraktığı kurulum kodu).
+ * Dönen `restart(ek)`: sunucuyu aynı veri klasörü ve aynı kapıyla, verilen ek ayarlarla yeniden başlatır (Windows
+ * kurulumunda ayarlar dosyası değişince bekçinin yaptığı; e2e/acilis.mjs)
  */
 export async function startServer({ jobs = false, env: extra = {}, prepare } = {}) {
   if (!existsSync(join(ROOT, 'dist/web/index.html'))) throw new Error('Önce arayüzü derleyin: npm run build');
   const dataDir = mkdtempSync(join(tmpdir(), 'asilpos-e2e-'));
   if (prepare) prepare(dataDir);
   const port = await freePort();
-  const child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-    cwd: ROOT,
-    // Ayarlar dosyası veri klasöründe (Windows kurulumundaki ayarlar.env gibi): Yönetim › Bağlantı bilgileri yazabilsin
-    env: { ...process.env, NODE_ENV: 'production', ASILPOS_DATA_DIR: dataDir, ASILPOS_PORT: String(port), ASILPOS_HOST: '127.0.0.1', ASILPOS_AYAR_DOSYASI: join(dataDir, 'ayarlar.env'), ...(jobs ? {} : { ASILPOS_NO_JOBS: '1' }), ...extra },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  child.stdout.on('data', (d) => (log += d));
-  child.stderr.on('data', (d) => (log += d));
   const base = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    if (child.exitCode != null) throw new Error(`Sunucu açılamadı:\n${log}`);
-    try {
-      const r = await fetch(`${base}/api/health`);
-      if (r.ok) break;
-    } catch {
-      /* henüz dinlemiyor */
+  let log = '';
+  let child = null;
+  const open = async (more = {}) => {
+    child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+      cwd: ROOT,
+      // Ayarlar dosyası veri klasöründe (Windows kurulumundaki ayarlar.env gibi): Yönetim › Bağlantı bilgileri yazabilsin
+      env: { ...process.env, NODE_ENV: 'production', ASILPOS_DATA_DIR: dataDir, ASILPOS_PORT: String(port), ASILPOS_HOST: '127.0.0.1', ASILPOS_AYAR_DOSYASI: join(dataDir, 'ayarlar.env'), ...(jobs ? {} : { ASILPOS_NO_JOBS: '1' }), ...extra, ...more },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const me = child;
+    child.stdout.on('data', (d) => (log += d));
+    child.stderr.on('data', (d) => (log += d));
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      if (me.exitCode != null) throw new Error(`Sunucu açılamadı:\n${log}`);
+      try {
+        const r = await fetch(`${base}/api/health`);
+        if (r.ok) break;
+      } catch {
+        /* henüz dinlemiyor */
+      }
+      if (Date.now() > deadline) throw new Error(`Sunucu 30 sn içinde hazır olmadı:\n${log}`);
+      await new Promise((r) => setTimeout(r, 200));
     }
-    if (Date.now() > deadline) throw new Error(`Sunucu 30 sn içinde hazır olmadı:\n${log}`);
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  };
+  const close = async () => {
+    const me = child;
+    if (!me) return;
+    me.kill('SIGTERM');
+    await new Promise((r) => (me.exitCode != null ? r() : me.once('exit', r)));
+  };
+  await open();
   return {
     base,
     /** Veri klasörü (veritabanı `lafpos.db`): akışın saatten bağımsız kurulumu için (ör. kapanan günü düne almak) */
     dataDir,
     log: () => log,
+    restart: async (more = {}) => {
+      await close();
+      await open(more);
+    },
     stop: async () => {
-      child.kill('SIGTERM');
-      await new Promise((r) => (child.exitCode != null ? r() : child.once('exit', r)));
+      await close();
       rmSync(dataDir, { recursive: true, force: true });
     },
   };

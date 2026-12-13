@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@shared/events';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
@@ -113,7 +114,18 @@ describe('1. "İnternet yok" şeridi', () => {
 describe('2. dış ağ hatası', () => {
   it('ağ hatası 503 ve "İnternet yok" metni; iç hata 500 kalır', async () => {
     const { createApp } = await import('../server/app');
-    const app = createApp();
+    // Derlenmiş arayüz varken (`npm run build` sonrası dist/web) sunucu her yolu arayüz sayfasıyla karşılar; deneme
+    // yolları ondan sonra eklendiği için 200 dönerdi. Uygulama derlemesiz kurulur: test dist klasörüne bakmaz
+    const { env } = await import('../server/env');
+    const eskiWebDist = env.webDist;
+    env.webDist = join(eskiWebDist, 'yok');
+    const app = (() => {
+      try {
+        return createApp();
+      } finally {
+        env.webDist = eskiWebDist;
+      }
+    })();
     app.get('/__dene/ag', () => {
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND laffogato.net'), { code: 'ENOTFOUND' }) });
     });

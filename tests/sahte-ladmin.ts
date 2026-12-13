@@ -4,7 +4,7 @@ import { sign, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../server/lib/signatur
 /**
  * Sahte ladmin (panel): kasa açılışının üç ucu (lafmaliyet docs/ASILPOS.md › Kasa açılışı; src/server/asilpos/acilis.ts
  * ile aynı durum kodları ve gövdeler) ve kurulum kodu. Testler `vi.stubGlobal('fetch', panel.fetch)` ile kullanır; her
- * istek `calls`'a düşer (gövde ve başlıklar), sayılabilir.
+ * istek `calls`'a düşer (gövde ve başlıklar), sayılabilir. Uçtan uca denetim (e2e/acilis.mjs) aynı paneli gerçek HTTP ile sunar.
  */
 
 export const PANEL = 'https://ladmin.laffogato.net';
@@ -48,6 +48,8 @@ export interface SahtePanel {
   personel?: { rol: string; ad: string; pin: string }[];
   /** Şubenin kasa anahtarı (bağlanınca LAFMALIYET_SYNC_SECRET) */
   anahtar: string;
+  /** Bağlanınca kasaya yazılan panel adresi (LAFMALIYET_URL); yoksa `PANEL`. e2e/acilis.mjs paneli kendi adresinden sunar */
+  adres?: string;
   /** Geçerli belirteçler: kasanın kimliğine bağlı */
   belirtecler: Map<string, string>;
   /** Bugüne dek verilen bütün belirteçler (sızıntı denetimi) */
@@ -131,7 +133,7 @@ export function sahteLadmin(init: Partial<SahtePanel> = {}): SahtePanel {
       return json(200, {
         ok: true,
         sube: { id: s.id, ad: s.ad },
-        baglanti: { LAFMALIYET_URL: PANEL, LAFMALIYET_SYNC_SECRET: p.anahtar },
+        baglanti: { LAFMALIYET_URL: p.adres ?? PANEL, LAFMALIYET_SYNC_SECRET: p.anahtar },
         ...(personel ? { personel } : {}),
       });
     }

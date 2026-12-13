@@ -297,6 +297,50 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // SEC-4: çay, su gibi yinelenen siparişte tek dokunuş. Zorunlu seçimli üründe (Türk kahvesi, Sade) seçim sorulmadan
+      // aynısı eklenir; adet hep birdir (iki adetlik kalemin "bir daha"sı bir adet)
+      'Telefonda garson: gönderilmiş kalemde "Bir daha" aynı boy, seçenek ve notla bir adedi sepete ekler; gönderince bara aynısı gider',
+      async () => {
+        const kahve = seed.boot.products.find((p) => p.name === 'Türk Kahvesi');
+        const sade = seed.boot.optionGroups.find((g) => g.name === 'Şeker' && g.required)?.items.find((i) => i.name === 'Sade');
+        const table = seed.tables[3];
+        assert(kahve && sade && table, 'Türk kahvesi, Sade seçeneği ya da boş masa yok');
+        let o = await api.call('garson', 'POST', '/orders', { type: 'masa', tableId: table.id, guests: 2 });
+        o = await api.call('garson', 'POST', `/orders/${o.id}/items`, { items: [{ productId: kahve.id, size: 'M', qty: 2, options: [{ itemId: sade.id }], note: 'yanında su' }] });
+        const ilk = o.items[0];
+        await withPage(ctx, 'telefon', 'garson', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Sepet: 2 ürün/ }).click();
+          await page.locator('[data-cart-panel]').getByRole('button', { name: new RegExp(ilk.name) }).first().click();
+          const sheet = page.getByRole('dialog', { name: new RegExp(`^2× ${ilk.name}`) });
+          await sheet.waitFor({ timeout: 8000 });
+          const again = sheet.getByRole('button', { name: /^Bir daha/ });
+          await again.waitFor();
+          // En üstte: ilk düğme
+          assert(/^Bir daha/.test((await sheet.locator('.grid > button').first().innerText()).trim()), '"Bir daha" kalem penceresinin ilk düğmesi değil');
+          const small = await sheet.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/telefon-garson-bir-daha.png` });
+          await again.click();
+          await sheet.waitFor({ state: 'detached' });
+          // Gönderilmemişlerde bir adet, seçeneği ve notuyla
+          const pending = page.getByRole('region', { name: 'Gönderilmedi' });
+          await pending.getByText(/Sade/).first().waitFor({ timeout: 8000 });
+          await pending.getByText(/Not: yanında su/).first().waitFor();
+          await page.getByRole('button', { name: /^Bara gönder \(1\)/ }).click();
+          await page.getByRole('button', { name: /^Bara gönder \(/ }).waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const son = await api.call('garson', 'GET', `/orders/${o.id}`);
+        const yeni = son.items.find((i) => i.id !== ilk.id);
+        assert(son.items.length === 2 && yeni, `adisyonda iki kalem bekleniyordu: ${JSON.stringify(son.items.map((i) => [i.name, i.qty]))}`);
+        assert(yeni.qty === 1 && yeni.productId === kahve.id && yeni.size === ilk.size, `yeni kalem aynı ürün ve boy değil: ${JSON.stringify([yeni.name, yeni.size, yeni.qty])}`);
+        assert(yeni.optionsText === ilk.optionsText && yeni.options.some((x) => x.itemId === sade.id), `yeni kalemin seçeneği farklı: ${yeni.optionsText} / ${ilk.optionsText}`);
+        assert(yeni.note === 'yanında su' && yeni.unitPrice === ilk.unitPrice, `yeni kalemin notu ya da fiyatı farklı: ${JSON.stringify([yeni.note, yeni.unitPrice, ilk.unitPrice])}`);
+      },
+    ],
+    [
       'Tablette garson: kasa yeniden başlarken gönderilen sipariş tablette bekler, kasa dönünce kendiliğinden ve tam bir kez gider',
       () =>
         withPage(
@@ -491,6 +535,61 @@ export async function runFlows(ctx) {
           const order = await api.call('kasa', 'GET', `/orders/${seed.s1.id}`);
           assert(order.status === 'kapali', `adisyon kapanmadı: ${order.status}`);
         }),
+    ],
+    [
+      // YK1 (docs/04-YAZARKASA.md §10.1): yemek kartının parası telefondaki üye işyeri uygulamasından alınır, kasa bunu
+      // göremez. Öde önce sorar; Vazgeç'te ne ödeme ne cihaza sepet gider, adisyon açık kalır; "Evet, aldım" ödemeyi yazar
+      'Tablette kasiyer: telefondan alınan yemek kartında Öde "Ödemeyi aldığınıza emin misiniz?" diye sorar; Vazgeç\'te adisyon açık ve ödemesiz kalır, "Evet, aldım" yemek kartı olarak yazar ve adisyon kapanır',
+      async () => {
+        const multinet = seed.boot.paymentMethods.find((m) => m.channel === 'multinet');
+        assert(multinet && multinet.kind === 'yemek' && multinet.collectVia === 'harici', `Multinet telefondan alınan yemek kartı değil: ${JSON.stringify(multinet)}`);
+        assert(simple, 'seçeneksiz tek boy ürün bulunamadı');
+        const o0 = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const o = await api.call('kasa', 'POST', `/orders/${o0.id}/items`, { items: [{ productId: simple.id, qty: 1 }] });
+        const sepetler = async () => (await api.call('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).length;
+        await withPage(ctx, 'tablet', 'kasa', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Öde · / }).click();
+          const dialog = page.getByRole('dialog', { name: /^Ödeme · / });
+          await dialog.waitFor({ timeout: 8000 });
+          await dialog.getByRole('button', { name: multinet.name, exact: true }).click();
+          const pay = dialog.getByRole('button', { name: new RegExp(`${multinet.name} al$`) });
+          await pay.click();
+          const ask = page.getByRole('dialog', { name: 'Ödemeyi aldığınıza emin misiniz?', exact: true });
+          await ask.waitFor({ timeout: 8000 });
+          // Tutar ve türün adı gövdede; odak Vazgeç'te (Enter'a basılı tutmak ödemeyi onaylamasın)
+          await ask.getByText(new RegExp(`· ${multinet.name}\\. Telefondaki uygulamadan alındıysa onaylayın`)).waitFor();
+          const cancel = ask.getByRole('button', { name: 'Vazgeç', exact: true });
+          let focused = false;
+          for (let i = 0; i < 40 && !focused; i++) {
+            focused = await cancel.evaluate((el) => el === document.activeElement);
+            if (!focused) await page.waitForTimeout(50);
+          }
+          assert(focused, 'onay penceresinde odak Vazgeç\'te değil');
+          const small = await ask.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-yemek-karti-onay.png` });
+
+          // Vazgeç: hiçbir şey yazılmaz, ödeme penceresi yerinde
+          await cancel.click();
+          await ask.waitFor({ state: 'detached' });
+          await pay.waitFor();
+          const after = await api.call('kasa', 'GET', `/orders/${o.id}`);
+          assert(after.status === 'acik' && after.paid === 0 && after.payments.length === 0, `vazgeçilen ödeme yazıldı: ${JSON.stringify([after.status, after.paid, after.payments.length])}`);
+          assert((await sepetler()) === 0, 'vazgeçilen ödemede yazarkasaya sepet gitti');
+
+          // Yeniden Öde yeniden sorar; "Evet, aldım" ödemeyi yazar
+          await pay.click();
+          await ask.waitFor({ timeout: 8000 });
+          await ask.getByRole('button', { name: 'Evet, aldım', exact: true }).click();
+          await page.getByRole('heading', { name: 'Adisyon kapandı' }).waitFor({ timeout: 10000 });
+        });
+        const done = await api.call('patron', 'GET', `/orders/${o.id}`);
+        const live = done.payments.filter((p) => !p.refundedAt);
+        assert(done.status === 'kapali' && live.length === 1 && live[0].methodId === multinet.id && live[0].amount === o.total, `yemek kartı ödemesi bir kez ve tam yazılmadı: ${JSON.stringify([done.status, live.map((p) => [p.methodName, p.amount])])}`);
+      },
     ],
     [
       'Telefonda patron: Yönetim › Ürünler › kısa adı değiştirir',
