@@ -140,7 +140,7 @@ Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa 
 | `lafpos:asistan:gunluk` | LIST: araç çağrıları (değer yok), en çok 500, EX 30 gün |
 | `lafpos:asistan:gorusme:<id özeti>` | Görüşme özeti (tekilleştirme, SET NX), EX 30 gün |
 | `lafpos:asistan:gorusmeler` | LIST: görüşme özeti anahtarları, en çok 200, EX 30 gün |
-| `lafpos:asistan:kasa-sayac:<dakika>:<şube>` | Kasa içi asistanın oturum hız sayacı (şube başına; şubesiz kasada `kafe`), EX 2 dk |
+| `lafpos:asistan:kasa-sayac:<dakika>:<şube>` | Kasa içi asistanın oturum hız sayacı (şube başına: başlıktaki ya da gövdedeki şube etiketi; şubesiz kasada `kafe`), EX 2 dk |
 | `lafpos:asistan:kasa-gun:<tarih>:<şube>` | Kasa içi asistanın günlük görüşme sayacı (imzalı adres alınınca artar), EX 2 gün |
 
 Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz (kasa anahtarları için: `ELEVENLABS_API_KEY` ve
@@ -189,8 +189,15 @@ Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, ad eşleme), `src/lib/k
 girilmez. (1) Kurulum betiğini bu sürümle bir kez yeniden çalıştırın (yukarıda "Kurulum betiği"; önce `--kuru`): kasanın
 10 aracını aynı ajana ekler ve görüşme başında istemin geçersiz kılınmasına izin verir; Uzaktan'ın araçlarına ve istemine
 başka dokunmaz. (2) Kasada Yönetim › Ayarlar › Kasa ve gün › **Kasa asistanı**'nı açın (varsayılan kapalı; şube başına).
-Kasa AsilPOS Uzaktan'a bağlı olmalı. Betik çalışmadan ayar açılırsa ajan kasa araçlarını tanımaz: asistan yanıt verir ama
-satış yapamaz.
+Kasa AsilPOS Uzaktan'a bağlı olmalı. Betik bu sürümle çalışmadan ayar açılırsa asistan **hiç çalışmaz**: ajanın istemi
+geçersiz kılma izni yoktur, ElevenLabs kasanın ilk iletisini (kasanın istemi) reddeder ve görüşmeyi başlatmadan bağlantıyı
+kapatır (`error` olayı `override_error`, kapanış 1008). Kasa bunu genel bir hatayla değil, "Asistan görüşmeyi başlatmadı:
+ajanın ayarı bu sürümün istemine izin vermiyor, asistanın kurulum betiği yeniden çalıştırılmalı (işletme sahibi yapar)"
+diye söyler: bu ileti yalnız ElevenLabs'in geçersiz kılma reddinde (`override_error` olayı ya da kapanışın nedeninde
+"override") çıkar. Bağlantı açılıp görüşme başka bir nedenle başlamadan kapanırsa (kota, ElevenLabs'in hatası, kopan ağ)
+kurulum söylenmez: "Asistan görüşmeyi başlatmadı. Biraz sonra yeniden bağlanmayı deneyin; sürerse işletme sahibine
+bildirin". Hiç açılmayan bağlantı "bağlantı koptu" der.
+Çözüm (1)'deki betiği çalıştırmaktır; kasada değişecek bir şey yoktur.
 
 **Kimde:** sipariş alma yetkisi olan herkes (sol rayda ve telefonda üst çubukta asistan düğmesi; kısayol Ctrl+J).
 Araçlar kişinin yetkisiyle çalışır: ödeme yetkisi olmayan garson satış açar ama ödeme alamaz (adisyon açık kalır, kalemler
@@ -201,19 +208,62 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
 - Ad, boy, seçenek ya da ödeme türü tek kayda oturmazsa **hiçbir istek gitmez**; ajana adaylar döner, ajan kişiye sorar.
   İki boylu üründe boy söylenmezse Orta (kasadaki dokunuş gibi); zorunlu seçenek söylenmezse sorulur; tükenen ürün ve
   seçenek satılmaz; fiyatı ekrandan girilen ürün asistanla satılmaz.
-- Hızlı satış tezgâh satışıdır ve kalemler ödeme alınınca bara gider (kasadaki "Öde" gibi): ödeme alınmazsa bara bir şey
-  düşmez.
+- Hızlı satış her seferinde **yeni** bir tezgâh adisyonu açar ve kalemler ödeme alınınca bara gider (kasadaki "Öde" gibi):
+  ödeme alınmazsa bara bir şey düşmez. Kasiyerin ekrandaki tezgâh taslağı (bu sekmenin boş tezgâh adisyonu) yeniden
+  kullanılmaz: onun gönderilmemiş kalemleri yalnız tarayıcıda durur, asistan onu kapatsaydı kaybolurlardı. Kalemler
+  eklenemezse (ürün az önce tükendi, yetkili PIN'inden vazgeçildi) satışın az önce açtığı boş tezgâh adisyonu kapatılır
+  (kasadaki "Masayı boşalt" gibi): her başarısız deneme açık listede boş bir adisyon bırakmaz. Masaya eklemede açılan
+  adisyon kapatılmaz: masa bu arada başka cihazda açıldıysa sunucu o adisyonu döner, o cihazın gönderilmemiş kalemi olabilir.
+  Adisyonda bu ekranda gönderilmemiş kalem varsa (sepet ya da kasaya ulaşamamış gönderim) asistan ödeme almaz, kart
+  ödeme ekranını açar.
+- Adisyon sözü: "#12", "adisyon 12", "fiş 12", "sipariş 12" adisyon numarasıdır; yalnız sayı ("5") masadır, "5 numara",
+  "5 nolu", "no 5" de (Türkçede çoğunlukla masanın numarası; başka masada açık #5 adisyonu alınmaz): adı o sayı olan
+  ya da adında o sayı ayrı sözcük geçen masa ("Masa 5", "Masa 05"; "Masa 15" ve "B5" değil). Böyle masa yoksa adı o
+  sayıyla biten masalar ("S5", "B5") yalnız aday olur, ajan kişiye sorar; numara tahmin edilmez, "#5" önerilmez. Birden
+  çok masa ya da aynı numaralı birden çok açık adisyon (sitenin siparişi sitenin numarasını taşır, kasanınkiyle
+  çakışabilir) tutarsa hiçbir şey yapılmaz, ajana adaylar döner. Adaylar çözülebilir biçimdedir: "#12 Tezgâh", "#12
+  Online", masalı site siparişi "#12 B3 Online", masada iki adisyon "#41 Masa 5" ve "#42 Masa 5"; ajan kişinin seçtiğini
+  aynen gönderince tek adisyona iner ("12 tezgah", "tezgah 12" de olur). Seçilen ad da birden çok adisyona uyarsa yeniden
+  sorulmaz, iş ekrandan yapılır. Masanın adisyonu kasanınkidir: sitede ödenmiş QR siparişi masada dursa da sayılmaz
+  (sunucunun kuralı). Ardından masa gelen numara ("5 nolu masa", "12 numaralı masa", "5 no masa", "5. masa") Türkçede
+  masanın numarasıdır: yalnız sayı gibi masa aranır; başka masada açık #5 adisyonu alınmaz. Ardından başka bir söz gelince
+  ("5 nolu tezgah") "5 tezgah" gibi önce o adlı masa ("Tezgah 5") aranır, yoksa türüyle numara (#5 tezgâh satışı).
+  "#5 masa" ve "adisyon 5 masa" açıkça adisyondur. Sayının ve sözün eki söz sayılmaz: "3'ü", "9'a", "3 ü" yalın sayı gibi
+  aranır, birden çok masa tutarsa sorulur (ek, "Üst 3" ya da "Alt 9" adının öbür sözcüğüne uymaz); "5 no'lu masa'ya" ve
+  "5 no.lu masa" "5 nolu masa"dır. Adla aramada sözdeki sayı addaki sayının kendisidir: "masa 1" "Masa 10"u, "tezgah 5"
+  "Tezgah 50"yi bulmaz (ürün adında da: "kola 33" "Kola 330 ml"yi bulmaz).
+- Tükendi kasadaki Tükenen ürünler penceresinin kuralıyla: tükendi ya da menü yetkisi; yalnız satışta bir ürüne bağlı
+  grupların seçenekleri, sitenin "hiçbiri" seçeneği hariç.
+- **İkinci satış yok:** satış, ekleme, ödeme ve tükendi araçlarının yanıt süresi süresizdir (`response_timeout_secs: -1`,
+  ElevenLabs'te yalnız yanıt bekleyen araçta; okuma araçları 15 sn): kişi onay penceresinde ya da yetkili PIN'inde yavaş
+  kalınca süre dolmaz. Araçlar sırayla çalışır; satış, ekleme ya da ödeme sürerken (onay bekliyor olabilir) gelen ikincisi
+  yapılmaz, ajana "bekleyen işlem var" döner. İstem de ajana zaman aşımında, hatada ya da bu yanıtta işlemi kendiliğinden
+  yinelememesini, kişiden ekrana bakmasını istemesini söyler. Görüşme bir araç sürerken biterse (düğme, ElevenLabs
+  bağlantıyı kapattı; boşta kalma araç sürerken bitirmez) sonucu yeni görüşmenin soketine gitmez, ama kartı ekranda
+  görünür: kasiyer aynıdır, onayladığı satışın yapıldığını görür (yoksa yapılmadı sanıp yinelerdi). Oturum kapandıysa (kilit, çıkış) kart da düşer: sonraki
+  kasiyerin listesine girmez. O görüşmeden sırada bekleyen
+  araç (ör. tükendi sitenin yanıtını beklerken istenen satış) hiç çalışmaz: görüşme bittikten sonra satış ya da ödeme
+  kendiliğinden, kartsız yapılmaz.
 - Ödeme ödeme penceresinin yolundan geçer: yazarkasa otomatik gönderimdeyse ödeme cihaza gider ve müşteri cihazda ödeyince
-  kapanır; penceredeki onaylar (telefondan yemek kartı, cihazsız kart) aynı metinle sorulur; yetkili PIN'i gerekirse
+  kapanır. Yazarkasada bu adisyonun bekleyen sepeti varsa (ör. ödeme ekranından kalem seçilerek gönderilmiş) asistan,
+  ödeme penceresi gibi, buna onaydan önce bakar: onay sormaz, ödeme almaz, cihaza bir şey göndermez ve "gönderildi"
+  demez; kart ödeme ekranını açar (telefondan yemek kartında kişi parayı çekip sonra reddedilmez). Penceredeki onaylar
+  (telefondan yemek kartı, cihazsız kart) aynı metinle sorulur; yetkili PIN'i gerekirse
   sorulur; fiş basılır. Bölünmüş, kısmen ödenmiş, online ya da platform siparişi, oda sayacı, açık hesap, mobil para ve
   online türü asistanla ödenmez: kartın "Ödeme için adisyonu aç" düğmesi adisyonu açar, ödeme oradan alınır.
 - İptal, iade, indirim, ikram, fiyat değişikliği, gün sonu ve kasa hareketi asistanla yapılmaz.
-- Her işlemin sonucu ajanın yanıtından ayrı bir kartla ekranda görünür (ne satıldı, tutar, ödeme türü, para üstü).
+- Her işlemin sonucu ajanın yanıtından ayrı bir kartla ekranda görünür (ne satıldı, tutar, ödeme türü, para üstü). Kartın
+  metinleri sözlükten (`asistan.kart.*`, kasanın dilinde); ürün, masa ve ödeme türü adları kasanın kaydı olduğu gibi. Ajana
+  giden yanıt Türkçedir.
 
 **Görüşme:** yalnız yazılı (metin kipi; ses yok, ElevenLabs'in ses ücreti yok). Pencere kapansa da görüşme sürer;
-5 dakika boşta kalınca kasa kapatır, ajanın görüşme başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede
-"Yeniden başlat" ile yenisi açılır. Bulut şube başına günde en çok 200 görüşme (`KASA_GUNLUK_GORUSME`) ve dakikada 10
-oturum verir; sınır dolunca kasa Türkçe nedeni gösterir. Buluta yalnız kişinin rolü gider (ad, PIN ve adisyon gitmez);
+5 dakika boşta kalınca kasa kapatır (o görüşmenin bir aracı çalışırken ya da sırada beklerken, onay penceresi, yetkili
+PIN'i ve okuma araçları dahil, boşta sayılmaz: süre yeniden kurulur, araç bitince baştan başlar), ajanın görüşme
+başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede "Yeniden bağlan" ile yenisi açılır. Bulut şube başına
+günde en çok 200 görüşme (`KASA_GUNLUK_GORUSME`) ve dakikada 10 oturum verir; sınır dolunca kasa Türkçe nedeni
+gösterir. Şube, şube anahtarıyla imzalı istekte başlıktan; ortak kafe anahtarıyla imzalı istekte imzalı gövdedeki şube
+etiketinden (`subeEtiketi`; o biçimde değilse 400) okunur, ikisi de yoksa `kafe`: ortak anahtarı paylaşan şubeler
+birbirinin sınırını doldurmaz. Buluta yalnız kişinin rolü ve kasanın şube etiketi gider (ad, PIN ve adisyon gitmez);
 ElevenLabs anahtarı kasaya ve tarayıcıya gelmez. Kasa görüşmeleri AsilPOS'ta saklanmaz: kasa görüşmesi `kaynak: kasa`
 dinamik değişkenini taşır, webhook onu Uzaktan'ın görüşme geçmişine yazmaz; dökümü ElevenLabs'in kendi panelinde durur.
 
@@ -232,9 +282,17 @@ tek kayıt, başka ajan saklanmaz; anahtarsızken mevcut uçların yanıtı ve R
 (kurulum betiği sahte istemciyle: ikinci çalıştırma yazmaz, `--kuru` yazmaz, telefon ajanında durur, gizli değer çıktıda yok).
 Kasa içi asistan: `tests/kasa-asistan.test.ts` (araçlar gerçek kasa sunucusuyla: "1 latte kredi kartı" satışı ve kapanış,
 boy, seçenek, para üstü, belirsiz ad ve ödeme türünde hiçbir istek gitmemesi, zorunlu seçenek, tükendi, masaya ekleme ve
-ödeme, ödeme yetkisi olmayan garson, telefondan yemek kartı onayı, yazarkasaya gönderim, kısmen ödenmiş adisyon, gün özeti
-yetkisi ve maliyetsiz yanıt), `tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: yalnız rol gider,
-ayar kapalıyken istek yok, anahtar ya da ajan yoksa kapalı, Uzaktan araçlarının başlık değişkeni belirteç taşımaz, imza,
-günlük ve dakikalık sınır, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),
+ödeme, ödeme yetkisi olmayan garson, telefondan yemek kartı onayı, yazarkasaya gönderim, cihazda bekleyen sepet (onaydan
+önce bakılır), kısmen ödenmiş adisyon, gün özeti
+yetkisi ve maliyetsiz yanıt; ekrandaki tezgâh taslağına dokunmama, gönderilmemiş kalemde ödeme almama, onay beklerken
+ikinci satışın reddi, süresiz yanıt süresi, adisyon sözü ("5 nolu masa", "5 numara" masadır; "5 nolu tezgah" önce
+"Tezgah 5"; kesmeli ek ve sayının eki söz sayılmaz), masa adayları ve aynı numaralı
+adisyonların çözülen adayları,
+ödenmiş QR siparişi, başarısız satışın boş adisyonunun kapanması, tükendinin yetkisi ve seçenekleri, kartın iki dilde
+metni, bitmiş görüşmenin sonucunun yenisine düşmemesi, kartının yalnız oturum kapanınca düşmesi ve sıradaki aracının
+çalışmaması, kapanışın nedeni),
+`tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: yalnız rol ve şube gider, ayar kapalıyken istek
+yok, anahtar ya da ajan yoksa kapalı, Uzaktan araçlarının başlık değişkeni belirteç taşımaz, imza, günlük ve dakikalık
+sınır, şubelerin ayrı sınırı ve şube etiketinin biçimi, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),
 `tests/asistan-kurulum.test.ts` (kasa araçları aynı ajana, `kasa_` öneki, adlar çakışmaz, istem izni), e2e `kasa-asistan`
 akışı (sahte ElevenLabs bağlantısıyla pencereden satış; ilk iletide istem ve metin kipi).

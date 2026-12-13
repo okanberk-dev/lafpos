@@ -13,7 +13,7 @@
  *   ajanı (ELEVENLABS_POS_AGENT_ID; ayrı ajan ve yeni ortam değişkeni yok): kasa görüşmesi istemi kendi istemiyle geçersiz
  *   kılar ve yalnız `kasa_` önekli araçları kullanır, hepsi kasada çalışır; görüşme kaydı buluta yazılmaz (webhook kasa
  *   görüşmesini atlar). ElevenLabs anahtarı ya da ajan kimliği yoksa 404 `asistan_kapali` ve Redis'e de ElevenLabs'e de
- *   gidilmez. Şube başına dakikada ve günde sınırlı.
+ *   gidilmez. Şube başına dakikada ve günde sınırlı (şube anahtarının başlığı, yoksa gövdedeki şube etiketi).
  *
  * ANAHTARSIZ KAPALI VE ZARARSIZ: ortam (ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID, AGENT_TOOL_SECRET,
  * AGENT_SESSION_SECRET, ELEVENLABS_WEBHOOK_SECRET; _asistan-belirtec.ts `ortamHazir`) tam değilse oturum ucu "kapalı"
@@ -28,6 +28,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
+import { subeEtiketi } from '../shared/baglanti.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { KASA_GUNLUK_GORUSME, KASA_KAYNAGI, KASA_SABIT_DEGISKENLER, KAYNAK_DEGISKENI, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
 import { ROLE_LABELS, ROLES, type Role } from '../shared/permissions.js';
@@ -362,9 +363,11 @@ const kasaGunKey = (tarih: string, sube: string) => `${REDIS_ONEKI}asistan:kasa-
 const kasaDakikaKey = (dk: number, sube: string) => `${REDIS_ONEKI}asistan:kasa-sayac:${dk}:${sube}`;
 
 /**
- * Kasa içi asistanın oturumu: kasa sunucusu (server/routes/asistan.ts) kafe anahtarıyla imzalı ister, gövdede yalnız
- * kişinin rolü (ad, PIN ve e-posta gitmez). Sınırlar şubenin etiketiyle (şubesiz kasada `kafe`) sayılır; günlük sınır
- * imzalı adres alındıktan sonra artar (ElevenLabs düşerse hak yanmaz)
+ * Kasa içi asistanın oturumu: kasa sunucusu (server/routes/asistan.ts) kafe anahtarıyla imzalı ister, gövdede kişinin
+ * rolü ve kasanın şube etiketi (ad, PIN ve e-posta gitmez). Sınırlar şubenin etiketiyle sayılır: şube anahtarıyla
+ * imzalıysa başlıktaki şube, ortak anahtarla imzalıysa gövdedeki (imzalı; `subeEtiketi` biçiminde olmayan 400), ikisi de
+ * yoksa `kafe`. Ortak anahtarı paylaşan şubeler böylece birbirinin sınırını doldurmaz. Günlük sınır imzalı adres
+ * alındıktan sonra artar (ElevenLabs düşerse hak yanmaz)
  */
 async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Response> {
   const env = deps.env;
@@ -375,14 +378,18 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   const kafe = deps.kafe(req, url, raw);
   if (kafe instanceof Response) return kafe;
   let rol: Role;
+  let govdeSube: string | null;
   try {
     const v = JSON.parse(raw) as unknown;
     if (!isRecord(v) || typeof v.rol !== 'string' || !(ROLES as readonly string[]).includes(v.rol)) throw new Error('rol');
     rol = v.rol as Role;
+    // Kasanın `subeEtiketi`'nin ürettiği biçim (büyük ASCII harf ve rakam, en çok 32); başka biçim Redis anahtarına girmez
+    if (v.sube !== undefined && (typeof v.sube !== 'string' || subeEtiketi(v.sube) !== v.sube)) throw new Error('sube');
+    govdeSube = typeof v.sube === 'string' ? v.sube : null;
   } catch {
     return fail(400, KASA_OTURUM_METINLERI.govde, 'bad_body');
   }
-  const sube = kafe.sube ?? 'kafe';
+  const sube = kafe.sube ?? govdeSube ?? 'kafe';
   const nowMs = (deps.now ?? Date.now)();
   const tarih = isGunu(nowMs);
   if ((await say(deps.redis, kasaDakikaKey(Math.floor(nowMs / 60_000), sube), 120)) > KASA_DAKIKA_SINIRI) return fail(429, KASA_OTURUM_METINLERI.hiz, 'rate_limited');

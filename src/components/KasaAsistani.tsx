@@ -11,10 +11,10 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approvalStore';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { openCounterSale } from '@/lib/counter';
 import { useT } from '@/lib/dil';
-import { type AracCalismasi, type AsistanOrtami, aracCalistir, type SonucKarti } from '@/lib/kasa-asistan';
+import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, gecersizKilmaReddi, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
 import { onSessionEnd } from '@/lib/sessionEnd';
@@ -27,7 +27,8 @@ import { Modal } from './ui/Modal';
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): kasada yazılı sohbet. Kasa sunucusu imzalı adresi
  * AsilPOS Uzaktan'dan alır, tarayıcı ElevenLabs'e doğrudan WebSocket'le yalnız metin bağlanır (paket yok, mikrofon yok).
  * Ajanın araçları burada, kasanın uçlarıyla çalışır (src/lib/kasa-asistan.ts): "1 latte kredi kartı" tezgâh satışını açar,
- * ödemeyi ödeme penceresinin yolundan alır. Araçlar sırayla çalışır (iki ödeme aynı anda gitmez).
+ * ödemeyi ödeme penceresinin yolundan alır. Araçlar sırayla çalışır (iki ödeme aynı anda gitmez); satış, ekleme ya da
+ * ödeme onay beklerken gelen ikincisi yapılmaz (`aracKuyrugu`).
  *
  * Görüşme pencere kapanınca sürer (sonraki satışta yeniden bağlanılmaz, günlük sınır boşa gitmez); 5 dakika boşta kalınca,
  * "Görüşmeyi bitir"le ya da oturum kapanınca (kilit, çıkış) biter. Ayar kapalıyken (Yönetim › Ayarlar) ve sipariş alma
@@ -104,7 +105,17 @@ export function KasaAsistaniKoku() {
   const acik = useKasaAsistani((s) => s.acik);
   const ws = useRef<WebSocket | null>(null);
   const bosta = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const kuyruk = useRef<Promise<unknown>>(Promise.resolve());
+  const kuyruk = useRef(aracKuyrugu());
+  /**
+   * Görüşmenin kuşağı (`gorusmeKusagi`): `baslat` ve her bitiş yenisini açar. Bitmiş görüşmenin işi (bağlanırken bitirilen
+   * `baslat`, görüşme bitince sonuçlanan araç) yeni görüşmeye dokunmaz: soket açmaz, sonucu yenisinin soketine gitmez
+   */
+  const kusak = useRef(gorusmeKusagi());
+  /**
+   * Oturumun kuşağı: yalnız oturum kapanınca (kilit, çıkış) yenilenir. Görüşme bitse de sürmekte olan aracın kartı aynı
+   * kasiyerin listesine düşer (onayladığı satışın yapıldığını görür); oturum kapandıysa sonraki kasiyerinkine düşmez
+   */
+  const oturum = useRef(gorusmeKusagi());
   /** Kişi bu görüşmede yazdı mı: ajanın kendiliğinden ilk iletisi (Uzaktan'la ortak ajanın karşılaması) kasada gösterilmez */
   const yazdi = useRef(false);
   const boot = useBoot();
@@ -116,6 +127,7 @@ export function KasaAsistaniKoku() {
   guncel.current = { boot, can, navigate, t };
 
   const bitir = (metin?: string) => {
+    kusak.current.yeni();
     if (bosta.current) clearTimeout(bosta.current);
     bosta.current = null;
     const s = ws.current;
@@ -129,13 +141,16 @@ export function KasaAsistaniKoku() {
   };
   const bostaKur = () => {
     if (bosta.current) clearTimeout(bosta.current);
-    bosta.current = setTimeout(() => bitir(), BOSTA_BITIR_MS);
+    // Bu görüşmenin bir aracı çalışırken ya da sırada beklerken (onay penceresi, yetkili PIN'i, okuma araçları dahil)
+    // görüşme boşta sayılmaz: sonuç ajana gitmeden görüşme bitmesin. Süre yeniden kurulur; araç bitince baştan başlar
+    bosta.current = setTimeout(() => (useKasaAsistani.getState().calisiyor > 0 ? bostaKur() : bitir()), BOSTA_BITIR_MS);
   };
 
   // Oturum kapanınca (kilit, çıkış) görüşme ve satırlar biter: sonraki kasiyer öncekinin sohbetini görmez
   useEffect(
     () =>
       onSessionEnd(() => {
+        oturum.current.yeni();
         bitir();
         useKasaAsistani.setState({ acik: false, satirlar: [], hata: null });
       }),
@@ -169,7 +184,7 @@ export function KasaAsistaniKoku() {
     post: (yol, govde) => post(yol, govde),
     yetkiliyle: (fn) => withApproval(fn),
     sor: (ask) => confirmDialog({ title: ask.title, body: ask.body, confirmLabel: ask.confirmLabel, cancelLabel: ask.cancelLabel, tone: ask.tone, focus: ask.focus }),
-    tezgahAc: () => openCounterSale(),
+    bekleyenKalem: (orderId) => sepetteBekleyen(useCart.getState(), orderId),
     yazdir: (order, payment) => printAfterPayment({ key: `odeme:${payment.id}`, boot: ortam.boot(), order, payments: [payment] }),
     nushaBurada: () => deviceCopyHere(ortam.boot()),
     ac: (yol) => {
@@ -187,21 +202,34 @@ export function KasaAsistaniKoku() {
 
   const baslat = async () => {
     if (useKasaAsistani.getState().durum !== 'kapali') return;
+    const benim = kusak.current.yeni();
     useKasaAsistani.setState({ durum: 'baglaniyor', hata: null });
-    let o: KasaAsistanOturumu;
-    try {
-      o = await post<KasaAsistanOturumu>(KASA_ASISTAN_OTURUM_YOLU);
-    } catch (e) {
-      useKasaAsistani.setState({ durum: 'kapali', hata: errorMessage(e) });
+    // Bağlanırken görüşme bitirildiyse (düğme, kilit, çıkış) ya da yenisi başladıysa bu adresle soket açılmaz
+    const a = await oturumuAl(kusak.current, benim, () => post<KasaAsistanOturumu>(KASA_ASISTAN_OTURUM_YOLU));
+    if (a === 'eski') return;
+    if ('hata' in a) {
+      useKasaAsistani.setState({ durum: 'kapali', hata: errorMessage(a.hata) });
       return;
     }
+    const o = a.oturum;
     if (!elevenLabsAdresiMi(o.signedUrl)) {
       useKasaAsistani.setState({ durum: 'kapali', hata: guncel.current.t('asistan.adresHatasi') });
       return;
     }
+    soketiKapat(ws.current);
     const s = new WebSocket(o.signedUrl);
     ws.current = s;
+    /**
+     * Bağlantı açıldı mı ve ElevenLabs görüşmeyi kabul etti mi (`conversation_initiation_metadata`): açılıp kabul gelmeden
+     * kapanırsa görüşme başlamadı; kurulum yalnız geçersiz kılma reddinde söylenir (`kapanisNedeni`)
+     */
+    let acildi = false;
+    let basladi = false;
+    /** ElevenLabs geçersiz kılmayı reddetti (`override_error`): kurulum eksik */
+    let reddedildi = false;
     s.onopen = () => {
+      if (ws.current !== s) return;
+      acildi = true;
       yazdi.current = false;
       s.send(kasaBaslangicIletisi(o.dinamikDegiskenler));
       useKasaAsistani.setState({ durum: 'acik' });
@@ -211,38 +239,44 @@ export function KasaAsistaniKoku() {
     s.onmessage = (ev) => {
       if (typeof ev.data !== 'string') return;
       const olay = gelenOlay(ev.data);
-      if (olay.tur === 'ping') s.send(pongIletisi(olay.id));
+      if (olay.tur === 'baslangic') basladi = true;
+      else if (olay.tur === 'yok' && !basladi && gecersizKilmaReddi(ev.data)) reddedildi = true;
+      else if (olay.tur === 'ping') s.send(pongIletisi(olay.id));
       else if (olay.tur === 'yanit') {
         // Ajan Uzaktan'la ortak: ayarlarındaki karşılama cümlesi Uzaktan içindir; kasada önerilerle başlanır
         if (!yazdi.current) return;
         ekle({ kim: 'asistan', metin: olay.metin });
         bostaKur();
       } else if (olay.tur === 'arac') {
+        if (!kusak.current.gecerli(benim)) return;
         bostaKur();
-        useKasaAsistani.setState((x) => ({ calisiyor: x.calisiyor + 1 }));
-        // Sırayla: bir ödeme bitmeden ikinci araç başlamaz (onay penceresi de tek)
-        kuyruk.current = kuyruk.current.then(async () => {
-          let r: AracCalismasi;
-          try {
-            r = await aracCalistir(ortamRef.current, olay.ad, olay.parametreler);
-          } catch (e) {
-            // Beklenmeyen hata da ajana döner; kuyruk düşmez (sonraki araçlar çalışır)
-            r = { ajana: { tamam: false, hata: errorMessage(e) } };
-          } finally {
-            useKasaAsistani.setState((x) => ({ calisiyor: Math.max(0, x.calisiyor - 1) }));
-          }
-          if (r.kart) ekle({ kim: 'kart', kart: r.kart });
-          // Görüşme bu arada bittiyse sonuç gönderilmez (iş kasada yapıldı; kart ekranda)
-          if (ws.current === s && s.readyState === WebSocket.OPEN) s.send(aracSonucuIletisi(olay.cagriId, JSON.stringify(r.ajana), false));
+        // Sırayla: bir ödeme bitmeden ikinci araç başlamaz (onay penceresi de tek); satış, ekleme ya da ödeme sürerken
+        // gelen ikincisi hemen "bekleyen işlem var" döner. Görüşme bu arada biterse sonuç düşer, kart yalnız oturum kapanınca
+        void aracCagrisi({ kuyruk: kuyruk.current, kusak: kusak.current, benim, oturum: { kusak: oturum.current, benim: oturum.current.simdi() } }, olay, () => aracCalistir(ortamRef.current, olay.ad, olay.parametreler), {
+          calisiyor: (fark) => {
+            useKasaAsistani.setState((x) => ({ calisiyor: Math.max(0, x.calisiyor + fark) }));
+            if (fark < 0 && ws.current === s) bostaKur();
+          },
+          kart: (kart) => ekle({ kim: 'kart', kart }),
+          gonder: (cagriId, ajana) => {
+            if (ws.current === s && s.readyState === WebSocket.OPEN) s.send(aracSonucuIletisi(cagriId, JSON.stringify(ajana), false));
+          },
+          hataMetni: errorMessage,
         });
       }
     };
-    s.onerror = () => useKasaAsistani.setState({ hata: guncel.current.t('asistan.koptu') });
-    s.onclose = () => {
+    s.onerror = () => {
+      if (ws.current === s) useKasaAsistani.setState({ hata: guncel.current.t('asistan.koptu') });
+    };
+    s.onclose = (ev) => {
       if (ws.current !== s) return;
       ws.current = null;
+      kusak.current.yeni();
       if (bosta.current) clearTimeout(bosta.current);
-      useKasaAsistani.setState({ durum: 'kapali', calisiyor: 0 });
+      // ElevenLabs görüşmeyi kabul etmeden kapattı: geçersiz kılma reddiyse kurulum betiği bu sürümle çalıştırılmadı
+      // (docs/ASISTAN-SES.md "Kasa içi asistan"), başka nedense (kota, hizmet hatası) yeniden denenir. Hiç açılmadıysa ağ
+      const neden = kapanisNedeni({ acildi, basladi, reddedildi, neden: ev.reason });
+      useKasaAsistani.setState({ durum: 'kapali', calisiyor: 0, ...(neden ? { hata: guncel.current.t(neden) } : {}) });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.bitti') });
     };
   };
@@ -383,15 +417,16 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
 
 function SonucKartiGorunumu({ kart, ac }: { kart: SonucKarti; ac: (yol: string) => void }) {
   const t = useT();
+  const { baslik, satirlar } = kartMetinleri(kart, t);
   return (
     <div className="rounded-[var(--r-tile)] border border-line bg-surface px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={kart.ton === 'ok' ? 'success' : kart.ton === 'bekliyor' ? 'blue' : 'warning'}>{kart.ton === 'ok' ? t('asistan.kart.ok') : kart.ton === 'bekliyor' ? t('asistan.kart.bekliyor') : t('asistan.kart.uyari')}</Badge>
-        <span className="min-w-0 flex-1 text-sm font-semibold text-ink">{kart.baslik}</span>
+        <span className="min-w-0 flex-1 text-sm font-semibold text-ink">{baslik}</span>
       </div>
-      {kart.satirlar.length > 0 && (
+      {satirlar.length > 0 && (
         <ul className="mt-1.5 space-y-0.5 text-sm text-ink-2">
-          {kart.satirlar.map((x, i) => (
+          {satirlar.map((x, i) => (
             <li key={i}>{x}</li>
           ))}
         </ul>

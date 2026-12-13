@@ -9,7 +9,7 @@ import { KASA_GUNLUK_GORUSME, KASA_OTURUM_BULUT_YOLU } from '@shared/kasa-asista
  * Kasa içi asistanın oturumu uçtan uca (docs/ASISTAN-SES.md "Kasa içi asistan"): kasa sunucusu (server/routes/asistan.ts)
  * AsilPOS Uzaktan'ın gerçek işleyicisine (api/uzaktan.ts → api/_asistan.ts) kafe anahtarıyla imzalı ister, bulut
  * ElevenLabs'ten (sahte) Uzaktan'ın ajanının (ayrı ajan yok) imzalı adresini alır. Sözler: ayar kapalıyken buluta istek
- * gitmez; buluta yalnız rol gider; ElevenLabs anahtarı kasaya dönmez; anahtar ya da ajan kimliği yoksa uç kapalı; Uzaktan'ın
+ * gitmez; buluta yalnız rol ve şube etiketi gider (sınır şube başına, ortak anahtarla imzalayan şubeler ayrı); ElevenLabs anahtarı kasaya dönmez; anahtar ya da ajan kimliği yoksa uç kapalı; Uzaktan'ın
  * sunucu araçlarının başlığındaki değişken belirteç taşımaz; kasa görüşmesi Uzaktan'ın görüşme geçmişine yazılmaz; imzasız
  * istek, günlük ve dakikalık sınır, ElevenLabs hatası kasada anlaşılır metinle döner.
  */
@@ -87,7 +87,7 @@ const oturum = (who = 'kasa') => h.call<Record<string, any>>(who, 'POST', '/asis
 const kasaRedis = () => redisLog.filter((c) => c.key.startsWith(`${REDIS_ONEKI}asistan:kasa`));
 
 describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
-  it('ayar açıkken kasaya Uzaktan’ın ajanının imzalı adresi döner; buluta yalnız rol gider, anahtar dönmez', async () => {
+  it('ayar açıkken kasaya Uzaktan’ın ajanının imzalı adresi döner; buluta yalnız rol ve şube gider, anahtar dönmez', async () => {
     const r = await oturum();
     expect(r.status).toBe(200);
     // secret__oturum: ortak ajanın sunucu araçlarının başlığı ister; değeri belirteç değil (o araçlar kasada 403)
@@ -97,12 +97,13 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
       dinamikDegiskenler: { isletme: expect.any(String), kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
     });
     expect(Date.parse(r.json.bitis)).toBeGreaterThan(Date.now());
-    expect(buluta).toEqual([{ path: `/api/${KASA_OTURUM_BULUT_YOLU}`, body: JSON.stringify({ rol: 'kasiyer' }), status: 200 }]);
+    // Harness kasasının şubesi 'marina': etiketi gövdede (ortak anahtarla imzalı, başlık yok)
+    expect(buluta).toEqual([{ path: `/api/${KASA_OTURUM_BULUT_YOLU}`, body: JSON.stringify({ rol: 'kasiyer', sube: 'MARINA' }), status: 200 }]);
     expect(elevenlabs).toHaveLength(1);
     expect(new URL(elevenlabs[0]!).searchParams.get('agent_id')).toBe(POS_AJAN);
     expect(JSON.stringify(r.json)).not.toContain(ANAHTAR);
-    // Günlük sayaç şubesiz kasada `kafe` etiketiyle
-    expect([...store.keys()].some((k) => k.startsWith(`${REDIS_ONEKI}asistan:kasa-gun:`) && k.endsWith(':kafe'))).toBe(true);
+    // Günlük sayaç şubenin etiketiyle
+    expect([...store.keys()].some((k) => k.startsWith(`${REDIS_ONEKI}asistan:kasa-gun:`) && k.endsWith(':MARINA'))).toBe(true);
     const mudur = await oturum('mudur');
     expect(mudur.json.dinamikDegiskenler.kullanici_rolu).toBe('Müdür');
   });
@@ -145,6 +146,8 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     expect((await gonder('y'.repeat(40), '{"rol":"patron"}')).status).toBe(401);
     expect((await gonder(SHARED, '{"rol":"tanri"}')).status).toBe(400);
     expect((await gonder(SHARED, 'x'.repeat(2000))).status).toBe(400);
+    // Şube etiketi yalnız kasanın ürettiği biçimde (büyük ASCII harf ve rakam, en çok 32); başkası Redis anahtarına girmez
+    for (const sube of ['marina', 'MAR:INA', 'A'.repeat(33), '', 7, null]) expect((await gonder(SHARED, JSON.stringify({ rol: 'patron', sube }))).status, String(sube)).toBe(400);
     expect(elevenlabs).toEqual([]);
     const ok = await gonder(SHARED, '{"rol":"patron"}');
     expect(ok.status).toBe(200);
@@ -174,6 +177,29 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     for (let i = 0; i < 12; i++) sonuclar.push((await oturum()).status);
     expect(sonuclar.filter((s) => s === 429).length).toBeGreaterThan(0);
     expect(sonuclar.indexOf(429)).toBeLessThanOrEqual(10);
+  });
+
+  it('ortak anahtarla imzalayan şubelerin sınırı ayrı (gövdedeki şube); şubesiz kasa `kafe` kovasında', async () => {
+    const { updateSettings } = await import('../server/lib/settings');
+    try {
+      expect((await oturum()).status).toBe(200);
+      const marina = [...store.keys()].find((k) => k.includes('asistan:kasa-gun:') && k.endsWith(':MARINA'))!;
+      store.set(marina, String(KASA_GUNLUK_GORUSME));
+      expect((await oturum()).status).toBe(429);
+      // Aynı ortak anahtarla imzalayan öbür şubenin kasası Marina'nın sınırından etkilenmez
+      updateSettings({ branchId: 'tuzla' });
+      const tuzla = await oturum();
+      expect(tuzla.status).toBe(200);
+      expect(buluta.at(-1)!.body).toBe(JSON.stringify({ rol: 'kasiyer', sube: 'TUZLA' }));
+      expect([...store.keys()].some((k) => k.includes('asistan:kasa-gun:') && k.endsWith(':TUZLA'))).toBe(true);
+      // Şubesiz kasa gövdede şube göndermez, `kafe` kovasında sayılır
+      updateSettings({ branchId: null });
+      expect((await oturum()).status).toBe(200);
+      expect(buluta.at(-1)!.body).toBe(JSON.stringify({ rol: 'kasiyer' }));
+      expect([...store.keys()].some((k) => k.includes('asistan:kasa-gun:') && k.endsWith(':kafe'))).toBe(true);
+    } finally {
+      updateSettings({ branchId: 'marina' });
+    }
   });
 
   it('Uzaktan bağlı değilse 409 ve istek gitmez', async () => {

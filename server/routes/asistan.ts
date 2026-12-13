@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { elevenLabsAdresiMi } from '@shared/asistan-istemci';
+import { subeEtiketi } from '@shared/baglanti';
 import { KASA_OTURUM_BULUT_YOLU, KASA_SABIT_DEGISKENLER, type KasaAsistanOturumu, type KasaOturumIstegi } from '@shared/kasa-asistan';
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
@@ -10,7 +11,8 @@ import { getSettings } from '../lib/settings';
 /**
  * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md "Kasa içi asistan"): tarayıcı ElevenLabs'e doğrudan bağlanır, ama imzalı
  * adresi kasa sunucusu AsilPOS Uzaktan'dan alır (ElevenLabs anahtarı kasada ve tarayıcıda yok). Buluta kafe anahtarıyla
- * imzalı istekte yalnız kişinin rolü gider: ad, PIN ve adisyon gitmez. Asistanın araçları tarayıcıda çalışır ve kasanın
+ * imzalı istekte yalnız kişinin rolü ve kasanın şube etiketi gider (bulut sınırı şube başına sayar; ortak anahtarla
+ * imzalayan kasalar tek kovaya düşmesin): ad, PIN ve adisyon gitmez. Asistanın araçları tarayıcıda çalışır ve kasanın
  * öteki uçlarını kişinin yetkisiyle çağırır (src/lib/kasa-asistan.ts); bu uç hiçbir şey yazmaz.
  *
  * Kapılar: ayar kapalıysa (Yönetim › Ayarlar, varsayılan kapalı) 409; sipariş alma yetkisi; Uzaktan tanımlı değilse 409.
@@ -34,9 +36,11 @@ asistanRoutes.post('/oturum', async (c) => {
   requirePermission(user, 'siparis.al');
   if (!getSettings().asistan) throw new HttpError(409, ASISTAN_METINLERI.kapali, 'asistan_kapali');
   if (!env.cloudUrl || env.cloudSecret.length < 32) throw new HttpError(409, ASISTAN_METINLERI.uzaktanYok, 'asistan_uzaktan');
+  const sube = subeEtiketi(getSettings().branchId);
+  const govde: KasaOturumIstegi = { rol: user.role, ...(sube ? { sube } : {}) };
   let res: { status: number; json: unknown };
   try {
-    res = await kafeFetch(env.cloudSecret, 'POST', new URL(`${env.cloudUrl}/api/${KASA_OTURUM_BULUT_YOLU}`), { rol: user.role } satisfies KasaOturumIstegi, BULUT_SURESI_MS);
+    res = await kafeFetch(env.cloudSecret, 'POST', new URL(`${env.cloudUrl}/api/${KASA_OTURUM_BULUT_YOLU}`), govde, BULUT_SURESI_MS);
   } catch {
     // Hata nesnesi yazılmaz: adres ya da yanıt parçası taşıyabilir
     throw new HttpError(502, ASISTAN_METINLERI.ag, 'asistan_ag');
