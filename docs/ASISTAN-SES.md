@@ -2,7 +2,8 @@
 
 EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) ve KEL-2'yi (yazılı sohbet kartı, Tükendi ve servis modu
 taslakları) anlatır; bas-konuş KEL-2b'de, telaffuz sözlüğü KEL-3'te (ikisi de yapılmadı); görüşme geçmişi (KEL-3'ün ilk
-yarısı) aşağıda, "Görüşme geçmişi"nde. Asil yönetim panelinin asistanından (lafmaliyet
+yarısı) "Görüşme geçmişi"nde, kasanın içindeki yazılı asistan (KEL-4) "Kasa içi asistan"da. Asil yönetim panelinin
+asistanından (lafmaliyet
 `docs/ASISTAN-SES.md`) bağımsızdır: iki depo birbirini çağırmaz, ortak paket yoktur; belirteç biçimi ve araç başlıkları
 aynıdır.
 
