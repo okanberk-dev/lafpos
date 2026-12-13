@@ -6,6 +6,7 @@
  * Uçlar:
  * - `GET  asistan-ses/ayar`   (yalnız sahip): ortam var/yok (değer asla) ve ayar. Ortam hazır değilse Redis'e gidilmez.
  * - `POST asistan-ses/ayar`   (yalnız sahip, aynı köken): aç/kapat, deneme modu, günlük sınır, deneme şubesi.
+ * - `GET  asistan-ses/gecmis` (yalnız sahip): son görüşmelerin özeti (webhook'un sakladığı; döküm, ses ve kişi yok).
  * - `POST asistan-ses/oturum` (Uzaktan üyesi, aynı köken): ElevenLabs'ten imzalı adres ve kısa ömürlü oturum belirteci.
  * - `POST asistan-ses/arac/<ad>` (ElevenLabs): `X-Agent-Secret` + `X-Asistan-Oturum`; okuma araçları (_asistan-araclar.ts).
  * - `POST asistan-ses/webhook` (ElevenLabs): `ElevenLabs-Signature` HMAC'i; görüşme özeti TTL'li, ses saklanmaz.
@@ -22,7 +23,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
+import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, type AsistanGecmisYaniti, type AsistanGorusmesi, GECMIS_GOSTERILEN, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { UYE_ROL_ETIKET, type UyeRolu } from '../shared/kontrol.js';
 import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, OTURUM_DEGISKENI } from './_asistan-araclar.js';
@@ -98,7 +99,8 @@ const aracSayacKey = (dk: number, uid: string, arac: string) => `${REDIS_ONEKI}a
 const gunKey = (tarih: string, uid: string) => `${REDIS_ONEKI}asistan:gun:${tarih}:${uid}`;
 export const GUNLUK_KEY = `${REDIS_ONEKI}asistan:gunluk`;
 export const GORUSMELER_KEY = `${REDIS_ONEKI}asistan:gorusmeler`;
-export const gorusmeKey = (conversationId: string) => `${REDIS_ONEKI}asistan:gorusme:${createHash('sha256').update(conversationId).digest('hex').slice(0, 32)}`;
+const GORUSME_ONEKI = `${REDIS_ONEKI}asistan:gorusme:`;
+export const gorusmeKey = (conversationId: string) => `${GORUSME_ONEKI}${createHash('sha256').update(conversationId).digest('hex').slice(0, 32)}`;
 
 // ─── Yardımcılar ─────────────────────────────────────────────────────────────
 
@@ -173,6 +175,7 @@ function sureli<T>(p: Promise<T>, ms: number): Promise<T> {
 export async function asistan(req: Request, url: URL, path: string, deps: AsistanDeps): Promise<Response> {
   const yol = path.replace(/^asistan-ses\//, '');
   if (yol === 'ayar' && (req.method === 'GET' || req.method === 'POST')) return ayarUcu(req, url, deps);
+  if (yol === 'gecmis' && req.method === 'GET') return gecmisUcu(deps);
   if (req.method !== 'POST') return fail(404, 'Böyle bir uç yok', 'not_found');
   if (yol === 'oturum') return oturumUcu(req, url, deps);
   if (yol === 'webhook') return webhookUcu(req, deps);
@@ -228,6 +231,58 @@ async function ayarUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Respo
   if (yeni.denemeSubesi && !(await deps.veri.dukkanlar()).some((d) => d.id === yeni.denemeSubesi)) return fail(400, 'Bu şube veri göndermiyor', 'bad_body');
   await deps.redis('SET', ayarKey, JSON.stringify({ ...yeni, at: (deps.now ?? Date.now)(), kim: ben.eposta }));
   return json({ demo: false, hazir, ortam, ayar: yeni } satisfies AsistanAyarYaniti);
+}
+
+// ─── Görüşme geçmişi (yalnız sahip) ──────────────────────────────────────────
+
+/** Geçmiş listesindeki anahtar yalnız görüşme özetinin anahtarıysa okunur (`gorusmeKey` biçimi) */
+const gorusmeAnahtariMi = (k: unknown): k is string => typeof k === 'string' && k.length === GORUSME_ONEKI.length + 32 && k.startsWith(GORUSME_ONEKI) && /^[0-9a-f]{32}$/.test(k.slice(GORUSME_ONEKI.length));
+
+/**
+ * Saklanan özetten ekrana gidecek görüşme (`gorusmeOzeti`'nin yazdığı). Tür tutmayan alan boş sayılır, kayıt bozuksa ya
+ * da süresi dolmuşsa null. Oturum kimliği ekrana gitmez
+ */
+export function gorusmeOku(raw: unknown): AsistanGorusmesi | null {
+  if (typeof raw !== 'string') return null;
+  let v: Record<string, unknown> | null;
+  try {
+    v = nesne(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+  const at = v ? sayi(v.at) : null;
+  if (!v || at === null) return null;
+  const metin = (x: unknown, max: number) => (typeof x === 'string' && x ? x.slice(0, max) : null);
+  return {
+    at,
+    baslangic: sayi(v.baslangic),
+    sureSn: sayi(v.sureSn),
+    aracSayisi: Math.max(0, Math.trunc(sayi(v.aracSayisi) ?? 0)),
+    aracAdlari: Array.isArray(v.aracAdlari) ? v.aracAdlari.filter((a): a is string => typeof a === 'string' && ARAC_ADI.test(a)).slice(0, 50) : [],
+    hata: metin(v.hata, 300),
+    kanal: v.kanal === 'sesli' || v.kanal === 'yazili' ? v.kanal : null,
+    ozet: metin(v.ozet, 1000),
+  };
+}
+
+/**
+ * Yalnız sahip: son `GECMIS_GOSTERILEN` görüşme (liste en yenisi başta). Örnek görünümde ve ortam hazır değilken boş
+ * liste döner, Redis'e gidilmez. Asistan kapatılsa da geçmiş görünür (kayıtlar 30 gün durur)
+ */
+async function gecmisUcu(deps: AsistanDeps): Promise<Response> {
+  if (await deps.demo()) return json({ demo: true, hazir: false, gorusmeler: [] } satisfies AsistanGecmisYaniti);
+  const ben = await deps.oturum();
+  if (!ben) {
+    if (await deps.gorunum?.()) return fail(403, 'Asistanın geçmişi için üye girişi gerekir', 'remote_admin');
+    return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
+  }
+  if (ben.rol !== 'sahip') return fail(403, 'Asistanın geçmişini yalnız panelin sahibi görür', 'not_allowed');
+  if (!ortamHazir(deps.env)) return json({ demo: false, hazir: false, gorusmeler: [] } satisfies AsistanGecmisYaniti);
+  const liste = await deps.redis('LRANGE', GORUSMELER_KEY, 0, GECMIS_GOSTERILEN - 1);
+  const anahtarlar = [...new Set((Array.isArray(liste) ? liste : []).filter(gorusmeAnahtariMi))];
+  const kayitlar = anahtarlar.length ? (((await deps.redis('MGET', ...anahtarlar)) as unknown[] | null) ?? []) : [];
+  const gorusmeler = kayitlar.map(gorusmeOku).filter((g): g is AsistanGorusmesi => g !== null);
+  return json({ demo: false, hazir: true, gorusmeler } satisfies AsistanGecmisYaniti);
 }
 
 // ─── Oturum ──────────────────────────────────────────────────────────────────

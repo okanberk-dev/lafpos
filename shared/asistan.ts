@@ -65,3 +65,33 @@ export interface AsistanAyarYaniti {
 export type AsistanAyarIstegi = Partial<AsistanAyari>;
 
 export const ASISTAN_AYAR_YOLU = '/asistan-ses/ayar';
+
+/**
+ * Görüşme geçmişi (`GET asistan-ses/gecmis`, yalnız sahip; KEL-3): ElevenLabs'in görüşme sonu bildiriminden saklanan özet.
+ * Döküm, ses ve kişi saklanmaz; kayıt 30 gün durur. Son `GECMIS_GOSTERILEN` görüşme, en yenisi önce
+ */
+export interface AsistanGorusmesi {
+  /** Bildirimin geldiği an (ms) */
+  at: number;
+  /** Görüşmenin başladığı an (ms); ElevenLabs söylemediyse null */
+  baslangic: number | null;
+  sureSn: number | null;
+  /** Ajanın çağırdığı rapor araçlarının sayısı ve adları */
+  aracSayisi: number;
+  aracAdlari: string[];
+  /** Görüşme hata ile bittiyse kısa neden */
+  hata: string | null;
+  kanal: 'sesli' | 'yazili' | null;
+  /** ElevenLabs'in görüşme özeti (kırpılmış; gizli dizeler "[gizli]") */
+  ozet: string | null;
+}
+
+/** GET asistan-ses/gecmis yanıtı */
+export interface AsistanGecmisYaniti {
+  demo: boolean;
+  hazir: boolean;
+  gorusmeler: AsistanGorusmesi[];
+}
+
+export const GECMIS_GOSTERILEN = 20;
+export const ASISTAN_GECMIS_YOLU = '/asistan-ses/gecmis';

@@ -1,7 +1,7 @@
 # Kasa Asistanı: AsilPOS Uzaktan'da sesli ve yazılı asistan (ElevenLabs)
 
 EL1 planının kasa payı. Bu belge KEL-1'i (çekirdek ve ayar) anlatır; sağ panel, bas-konuş ve Tükendi/servis modu
-taslakları KEL-2'de, telaffuz sözlüğü ve görüşme geçmişi KEL-3'te. Asil yönetim panelinin asistanından (lafmaliyet
+taslakları KEL-2'de, telaffuz sözlüğü KEL-3'te; görüşme geçmişi (KEL-3'ün ilk yarısı) aşağıda, "Görüşme geçmişi"nde. Asil yönetim panelinin asistanından (lafmaliyet
 `docs/ASISTAN-SES.md`) bağımsızdır: iki depo birbirini çağırmaz, ortak paket yoktur; belirteç biçimi ve araç başlıkları
 aynıdır.
 
@@ -52,6 +52,7 @@ ortam "hazır değil" sayılır.
 |---|---|---|
 | `GET asistan-ses/ayar` | sahip | `{ demo, hazir, ortam: { AD: var mı }, ayar }` |
 | `POST asistan-ses/ayar` | sahip, aynı köken | `{ acik?, deneme?, gunlukSinir? (1-100), denemeSubesi? }`; yalnız gönderilen alan değişir |
+| `GET asistan-ses/gecmis` | sahip | `{ demo, hazir, gorusmeler }`: son 20 görüşmenin özeti, en yenisi önce |
 | `POST asistan-ses/oturum` | Uzaktan üyesi, aynı köken | `{ kanal?: "yazili" \| "sesli" }` → imzalı adres, belirteç, dinamik değişkenler |
 | `POST asistan-ses/arac/<ad>` | ElevenLabs | başlıklar `X-Agent-Secret`, `X-Asistan-Oturum`; gövde aracın şeması |
 | `POST asistan-ses/webhook` | ElevenLabs | `ElevenLabs-Signature`; yalnız `post_call_transcription` |
@@ -142,6 +143,18 @@ Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa 
 
 Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz.
 
+## Görüşme geçmişi
+
+Erişim'deki Asistan kartının altında, ortam hazırken "Son görüşmeler" (yalnız sahip): her görüşmenin başladığı an, süresi,
+kanalı (sesli, yazılı), kaç rapor okunduğu, ElevenLabs'in özeti ve yarıda kaldıysa nedeni. Kaynak webhook'un sakladığı
+özettir (yukarıda, 6. adım); görüşme bittikten birkaç dakika sonra gelir, 30 gün durur. Döküm, ses ve kimin sorduğu
+saklanmadığından ekranda da yoktur; oturum kimliği ekrana gitmez.
+
+`GET asistan-ses/gecmis` listenin ilk 20 anahtarını (`LRANGE`) ve kayıtlarını tek `MGET`'le okur; yazmaz. Listede yalnız
+görüşme özetinin anahtar biçimi okunur, süresi dolmuş ya da bozuk kayıt atlanır. Örnek görünümde ve ortam hazır değilken
+boş liste döner, Redis'e gidilmez. Asistan kapatılsa da geçmiş görünür. Kart açılınca bir kez okunur, "Yenile" ile
+yeniden sorulur; yoklanmaz.
+
 ## Kurulum betiği
 
 `npx tsx --env-file=<depo dışı dosya> scripts/elevenlabs-setup.ts --kuru` önce; sonra `--kok https://<Uzaktan adresi>`.
@@ -161,5 +174,6 @@ imzası SDK algoritmasıyla, eski ve gelecek damga; ortam), `tests/asistan-uzakt
 yalnız sahip; oturum ucu kapalı, deneme, köken, günlük sınır, anahtar yok: ElevenLabs sahtesi hiç çağrılmaz; araç kapısı
 gizli değer, belirteç, rol değişti, üye silindi, kapsam dışı şube, hız sınırı, şema dışı gövde hepsi 403 ve aynı metin;
 okuma araçları rol, maliyet yok, "₺" biçimi, kötü niyetli ürün adı; webhook imzasız/bozuk/eski 401, tekrar eden görüşme
-tek kayıt, başka ajan saklanmaz; anahtarsızken mevcut uçların yanıtı ve Redis komutları aynı), `tests/asistan-kurulum.test.ts`
+tek kayıt, başka ajan saklanmaz; geçmiş yalnız sahip, en yenisi önce, oturum ve gizli dize yok, bozuk ve yabancı anahtar
+atlanır, ortam yokken Redis'e gidilmez; anahtarsızken mevcut uçların yanıtı ve Redis komutları aynı), `tests/asistan-kurulum.test.ts`
 (kurulum betiği sahte istemciyle: ikinci çalıştırma yazmaz, `--kuru` yazmaz, telefon ajanında durur, gizli değer çıktıda yok).
