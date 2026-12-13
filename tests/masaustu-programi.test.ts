@@ -671,6 +671,13 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
     const ci = read(`${K}ci-kurulum.mjs`);
     expect(ci).toContain(`const KOD_GUN_ACIK = ${kod('KOD_GUN_ACIK')};`);
     expect(ci).toContain(`const KOD_YENISI_KURULU = ${kod('KOD_YENISI_KURULU')};`);
+    // Başka kurulum sürerken ve bilinmeyen menü kipinde kurmadan çıkış da CI'da denenir (F5d): kodlar ve kilidin adı aynı
+    expect(ci).toContain(`const KOD_KURULUM_SURUYOR = ${kod('KOD_KURULUM_SURUYOR')};`);
+    expect(ci).toContain(`const KOD_MENU_KIPI = ${kod('KOD_MENU_KIPI')};`);
+    const kilitAdi = /^!define KILIT "([^"]+)"$/m.exec(nsi)![1];
+    expect(kilitAdi).toBe('Global\\AsilPOS-Kurulum');
+    expect(ci).toContain(`const KURULUM_KILIDI = '${kilitAdi.replace(/\\/g, '\\\\')}';`);
+    expect(read(`${K}web-kurucu.ps1`)).toContain(`New-Object System.Threading.Mutex($false, '${kilitAdi}')`);
   });
 
   it('kurulum dosyası yarıda kalırsa eski sürüm ve sunucusu geri gelir: her hata yolu ve .onInstFailed; geri alma bayraklarla', () => {
@@ -954,6 +961,19 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
       "await gorevCalisiyor('yarıda kalan kurulumdan sonra');",
       'tutan.kill();',
       "await sitedenTamam(f5b, ",
+      // Başka kurulum sürerken (kilit tutulurken) ve bilinmeyen menü kipinde kurulum dosyası kurmadan çıkar
+      "`$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}');",
+      'const kodKilit = kurKod(BU_EXE);',
+      'if (kodKilit !== KOD_KURULUM_SURUYOR) fail(',
+      "await kurmadi('başka kurulum sürerken kurulum dosyası', onceF5d);",
+      'kilitSureci.kill();',
+      "{ kip: 'gelecek-kip', bekleyen: null, seviye: 1 }",
+      "{ kip: 'site', bekleyen: 'gelecek-kip', seviye: 1 }",
+      "{ kip: 'panel', bekleyen: null, seviye: 999 }",
+      'if (kodKip !== KOD_MENU_KIPI) fail(',
+      'await kurmadi(`${ad} kayıtlıyken kurulum dosyası`, onceF5d);',
+      // Menü kipinin kaydı denemeden sonra eski hâline döner
+      'if (kipOnce) writeFileSync(MENU_KIPI, kipOnce);',
       // Gün açıkken iki kurulum da kurmadan çıkar
       '/api/cash/day/open',
       'const kodF6 = kurKod(BU_EXE);',
@@ -976,6 +996,9 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
     // Kurmadan çıkışta: kurulu derleme, sunucunun süreçleri ve sağlığı, app\ işareti aynı; yeni kopya ve yan klasör yok
     const kurmadi = between(ci, 'async function kurmadi(', '\n}\n');
     for (const t of ['installedBuild() !== once.build', 'existsSync(once.isaret)', "existsSync(join(INSTALL, 'kurulum.gecici'))", 'guncellemeYedekleri() !== once.yedek', 'h?.build !== once.build', 'JSON.stringify(simdi) !== JSON.stringify(once.pids)', 'await gorevCalisiyor(label);']) expect(kurmadi, t).toContain(t);
+    // Sağlık bir an yanıt vermezse en çok 30 sn beklenir; süreç karşılaştırması bekledikten sonra (yeniden açılış yakalanır)
+    expect(kurmadi).toContain('}, 30_000, 1000);');
+    expect(kurmadi.indexOf('await until(')).toBeLessThan(kurmadi.indexOf('JSON.stringify(simdi) !== JSON.stringify(once.pids)'));
     // Görev karşılaştırması iki tarafta da boşsa geçmez; görev Görev Zamanlayıcı nesnesinden okunur
     expect(between(ci, 'function compareInstalls(', '\n}\n')).toContain("if (!a.gorev || !b.gorev) fail(");
     const gorev = between(read(`${K}ci-windows.ps1`), "'gorev' {", "'gorev-durum' {");

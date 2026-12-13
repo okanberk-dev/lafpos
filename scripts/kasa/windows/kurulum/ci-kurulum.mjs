@@ -23,7 +23,9 @@
 //      çalışmayı sürdürür (28 Kasım şikâyeti: "Kurulum yarıda kaldı: The process cannot access the file...").
 //      Kurulumlar onarım görevini (KK1) sonda siler; yer değiştirirken elektrik kesilmiş gibi bırakılan kasada (görev
 //      kapalı, app\ ve node\ .eski'de) onarım görevi eski sürümü geri koyar, görevi açar, kendini siler (F5c).
-//      Gün açıkken sessiz kurulum dosyası ve sessiz siteden kurulum kurmadan çıkar. Kurulum dosyasının güncelleme isteği
+//      Başka bir kurulum sürerken (ortak kilit tutulurken) ve kasa bu sürümün bilmediği menü kipindeyken sessiz kurulum
+//      dosyası kurmadan, kendi çıkış koduyla çıkar (F5d). Gün açıkken sessiz kurulum dosyası ve sessiz siteden kurulum
+//      kurmadan çıkar. Kurulum dosyasının güncelleme isteği
 //      (guncelleme\istek.json) bekçiye ulaşır; otomatik güncelleme kapalıyken yok sayılır.
 //   G. Kasa bilgisayarı modu (kasa-bilgisayari.ps1): bütün .ps1 dosyaları Windows PowerShell 5.1'in ayrıştırıcısından
 //      geçer; önceki sürümden güncelleme hiçbir Windows değerine dokunmaz (Marina: mod kapalı, bekçiler betiği çalıştırmaz);
@@ -188,9 +190,15 @@ function kur(exe) {
   const kod = kurKod(exe);
   if (kod !== 0) fail(`${exe} ${kod} koduyla bitti`);
 }
-/** Kurulum dosyasının kurmadan çıkış kodları (asilpos.nsi KOD_GUN_ACIK, KOD_YENISI_KURULU) */
+/** Kurulum dosyasının kurmadan çıkış kodları (asilpos.nsi KOD_GUN_ACIK, KOD_YENISI_KURULU, KOD_KURULUM_SURUYOR, KOD_MENU_KIPI) */
 const KOD_GUN_ACIK = 3;
 const KOD_YENISI_KURULU = 5;
+const KOD_KURULUM_SURUYOR = 6;
+const KOD_MENU_KIPI = 7;
+/** Kurulumların ortak kilidi (asilpos.nsi KILIT, web-kurucu.ps1): aynı anda tek kurulum */
+const KURULUM_KILIDI = 'Global\\AsilPOS-Kurulum';
+/** Menünün kaynağı (server/lib/surum.ts writeMenuKipi): kurulum dosyası kasanın kipini buradan okur */
+const MENU_KIPI = join(HOME, 'guncelleme', 'menu-kipi.json');
 /** Kurulumun güncelleme isteği (asilpos.nsi, bekci.mjs takeRequest) */
 const ISTEK = join(HOME, 'guncelleme', 'istek.json');
 const sunucuGunlugu = () => tail(join(HOME, 'logs', 'sunucu.log'), 2000);
@@ -471,8 +479,19 @@ async function kurmadi(label, once) {
   if (!existsSync(once.isaret)) fail(`${label}: app\\ değişti (eski klasördeki işaret yok)`);
   if (existsSync(join(INSTALL, 'kurulum.gecici'))) fail(`${label}: kurulum.gecici kaldı`);
   if (guncellemeYedekleri() !== once.yedek) fail(`${label}: veritabanının kopyası alındı (sunucu durdurulmuş)`);
-  const h = await health();
-  if (h?.build !== once.build) fail(`${label}: sağlık ${JSON.stringify(h)}, beklenen derleme ${once.build}`);
+  // Sağlık tek okumayla değil kısa bir süre içinde beklenir: CI makinesinde yeni başlamış sunucu bir an yanıt vermeyebilir
+  // (12 Aralık, F5d'nin üçüncü denemesinde bir kez "sağlık null"). Sunucunun durup yeniden açılması yine yakalanır:
+  // süreçler aşağıda karşılaştırılır. Bekleme gerektiyse günlüğe yazılır, iz kalır
+  let h = await health();
+  if (h?.build !== once.build) {
+    const ilk = h;
+    const t0 = Date.now();
+    h = await until(`${label}: sağlık ${JSON.stringify(ilk)}, beklenen derleme ${once.build}`, async () => {
+      const x = await health();
+      return x?.build === once.build ? x : null;
+    }, 30_000, 1000);
+    console.log(`  (${label}: sağlık ilk okumada ${JSON.stringify(ilk)}; ${Math.round((Date.now() - t0) / 1000)} sn sonra yanıt verdi)`);
+  }
   const simdi = sunucuSurecleri().map((p) => p.pid).sort((a, b) => a - b);
   if (JSON.stringify(simdi) !== JSON.stringify(once.pids)) fail(`${label}: sunucu yeniden başladı (süreçler ${once.pids} → ${simdi})`);
   await gorevCalisiyor(label);
@@ -1314,6 +1333,57 @@ for (const f of [join(INSTALL, 'app', 'bekci.mjs'), join(INSTALL, 'node', 'node.
 for (const d of ['kurulum.gecici', 'app.eski', 'node.eski', 'app.bozuk']) if (existsSync(join(INSTALL, d))) fail(`onarımdan sonra ${d} kaldı\n${onarimGunlugu()}`);
 await gorevCalisiyor('onarımdan sonra');
 console.log(`  kurulumun onarım görevi (açılış ve oturum tetikli, SYSTEM) eski sürümü geri koydu, görev açık ve çalışıyor, görev kendini sildi\n${onarimGunlugu().replace(/^/gm, '    ')}`);
+
+step('F5d. Başka bir kurulum sürerken ve kasa bu sürümün bilmediği menü kipindeyken sessiz kurulum dosyası kurmadan çıkar');
+// Aynı anda tek kurulum (asilpos.nsi .onInit): kilidi başka bir süreç tutarken kurulum dosyası hiçbir şeye dokunmadan
+// çıkar. Kilidi burada bir PowerShell süreci tutar (siteden kurulumun aldığı gibi); süreç kapanınca kilit bırakılır
+const onceF5d = kurulumOncesi('F5d');
+const kilitSureci = spawn(
+  'powershell.exe',
+  [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}'); try { $bende = $m.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $bende = $true }; if (-not $bende) { exit 3 }; [Console]::Out.WriteLine('kilit-tutuluyor'); [Console]::Out.Flush(); Start-Sleep -Seconds 900`,
+  ],
+  { stdio: ['ignore', 'pipe', 'inherit'] },
+);
+let kilitCikti = '';
+kilitSureci.stdout.on('data', (d) => (kilitCikti += d));
+try {
+  await until('kurulum kilidi tutulamadı', () => (kilitCikti.includes('kilit-tutuluyor') ? true : kilitSureci.exitCode != null ? fail(`kilidi tutan süreç ${kilitSureci.exitCode} koduyla bitti`) : null), 90_000, 500);
+  const kodKilit = kurKod(BU_EXE);
+  if (kodKilit !== KOD_KURULUM_SURUYOR) fail(`başka kurulum sürerken sessiz kurulum dosyası ${kodKilit} koduyla bitti, beklenen ${KOD_KURULUM_SURUYOR}`);
+  await kurmadi('başka kurulum sürerken kurulum dosyası', onceF5d);
+  console.log(`  kilit tutulurken kurulum dosyası ${kodKilit} koduyla çıktı; sunucu ve görev yerinde`);
+} finally {
+  kilitSureci.kill();
+}
+await until('kilidi tutan süreç kapanmadı', () => (kilitSureci.exitCode != null || kilitSureci.signalCode != null ? true : null), 30_000, 500);
+
+// Menünün kaynağı (MO-51a, asilpos.nsi .onInit): kasa bu kurulum dosyasının bilmediği bir kipteyse, ya da bildiği kipte
+// ama kayıttaki kip seviyesi dosyanınkinden yüksekse kurulmaz (eski sürüm panelden gelen ürünleri yerel sanardı). Kip
+// `site` iken seviyeye bakılmaz. Kaydı sunucu açılışta yazar ve değişmedikçe yeniden yazmaz: deneme için burada
+// değiştirilir, sonunda eski hâline döner
+const kipOnce = existsSync(MENU_KIPI) ? readFileSync(MENU_KIPI) : null;
+const kipYaz = (kayit) => writeFileSync(MENU_KIPI, `${JSON.stringify({ ...kayit, at: new Date().toISOString() })}\n`);
+try {
+  for (const [ad, kayit] of [
+    ['bilinmeyen menü kipi', { kip: 'gelecek-kip', bekleyen: null, seviye: 1 }],
+    ['gün kapanınca uygulanacak bilinmeyen kip', { kip: 'site', bekleyen: 'gelecek-kip', seviye: 1 }],
+    ['daha yüksek kip seviyesi', { kip: 'panel', bekleyen: null, seviye: 999 }],
+  ]) {
+    kipYaz(kayit);
+    const kodKip = kurKod(BU_EXE);
+    if (kodKip !== KOD_MENU_KIPI) fail(`${ad} kayıtlıyken sessiz kurulum dosyası ${kodKip} koduyla bitti, beklenen ${KOD_MENU_KIPI}`);
+    await kurmadi(`${ad} kayıtlıyken kurulum dosyası`, onceF5d);
+    console.log(`  ${ad}: kurulum dosyası ${kodKip} koduyla çıktı; sunucu ve görev yerinde`);
+  }
+} finally {
+  if (kipOnce) writeFileSync(MENU_KIPI, kipOnce);
+  else rmSync(MENU_KIPI, { force: true });
+}
+rmSync(onceF5d.isaret, { force: true });
 
 step('F6. Gün açıkken sessiz kurulum dosyası ve sessiz siteden kurulum kurmadan çıkar');
 // Satış sırasında kurmak sunucuyu bir dakika durdururdu. Gün patron girişiyle açılır (sıfır açılış; kasa zinciri boş)
