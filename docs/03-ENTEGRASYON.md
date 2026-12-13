@@ -1833,7 +1833,7 @@ Yeni şube ladmin'de eklenir, kasası kendiliğinden kurulur (ladmin `docs/ASILP
 POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı /api/lafpos/kurulum'a)
 200 { "ok": true, "sube": { "id": "kadikoy", "ad": "Kadıköy" },
       "baglanti": { "LAFMALIYET_URL", "LAFMALIYET_SYNC_SECRET", "LAFPOS_CLOUD_URL"?, "LAFPOS_CLOUD_SECRET"?, "LAFFOGATO_URL"?, "LAFFOGATO_SYNC_SECRET"? } }
-      (Uzaktan anahtarları telde eski adla; kasa ASILPOS_CLOUD_* adıyla da kabul eder; dosyada yeni ad yoksa eski adla yazar)
+      (Uzaktan anahtarları telde eski adla; kasa ASILPOS_CLOUD_* adıyla da kabul eder; ayarlar dosyasına yeni adla yazar)
 404 kod yok · 410 kullanılmış, iptal ya da süresi dolmuş · 400 biçim · 429 çok deneme
 ```
 

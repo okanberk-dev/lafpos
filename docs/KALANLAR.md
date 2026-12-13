@@ -312,9 +312,10 @@ PAVO_SERIAL=<cihazın seri numarası>
    değişimi yeniden denemesi yeni kurulumlarda var; eski kurulumda değişim ertelenirse bir sonraki açılışta tamamlanır.
    Ad değişikliğinde (26 Kasım 2026) de baytları değişmedi: kurulu kasadakinden farklı olsaydı her açılışta "Kurulumu
    yenileyin" uyarısı çıkardı (`tests/asilpos-adi.test.ts` özeti sabitler).
-2. **Ad değişikliğinin kalanı (ladmin ile birlikte):** Ayarlar dosyasına yazım eski adla
-   (`shared/pos-env.ts` `yazilacakEnvAdi`); bütün kasalar bu sürümü geçince ve eski sürüme dönüş gerekmeyince yeni ada
-   geçer.
+2. **Ad değişikliğinin kalanı (ladmin ile birlikte):** Ayarlar dosyasına yazım 13 Aralık 2026'dan (0.51.1) beri yeni
+   adla ✓: kasa yazınca dosyadaki eski adlı satırı yerinde yeni ada çevirir (`server/lib/ayar-dosyasi.ts`
+   `applyEnvEdits`). Kalan: ladmin'in `baglanti{}` alanı Uzaktan anahtarlarını telde eski adla gönderir (plan A3; kasa
+   iki adı da kabul eder).
 3. **Tasarım turu:** dil AsilPOS Keel'e geçti (`DESIGN.md` §0); yeni ekran ve değişiklikler `asilpos-design` kontrol
    listesine uyar. Ekran ekran ince ayar (adisyon ürün karoları, yönetim formları, raporların grafikleri) somut kusur
    ya da ölçü yazılı olmadığı için yapılmadı: sahip somut bir kusur gösterirse yapılır.

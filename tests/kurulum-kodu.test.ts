@@ -94,9 +94,9 @@ describe('kodun ladmin’e verilmesi', () => {
     expect(getSettings().branchId).toBe('kadikoy');
     const text = readFileSync(envFile, 'utf8');
     expect(text).toContain(`LAFMALIYET_SYNC_SECRET=${'s'.repeat(40)}`);
-    // Dosyada olmayan Uzaktan anahtarları eski adla yazılır: eski sürüme dönülürse eski sunucu da okur
-    expect(text).toContain(`${ESKI_ENV_ONEKI}CLOUD_URL=https://${ALAN_ADI}`);
-    expect(text).not.toContain('ASILPOS_CLOUD_URL=');
+    // Dosyada olmayan Uzaktan anahtarları yeni adla yazılır (telde eski adla gelse de)
+    expect(text).toContain(`ASILPOS_CLOUD_URL=https://${ALAN_ADI}`);
+    expect(text).not.toContain(ESKI_ENV_ONEKI);
     expect(text).not.toContain('TOKENX_CLIENT_SECRET');
     expect(text).toContain('# ayarlar');
     expect(existsSync(join(dir, 'kurulum-kodu.json'))).toBe(false);
