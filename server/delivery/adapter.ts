@@ -128,14 +128,32 @@ export function transientError(e: unknown): boolean {
 }
 
 /**
- * fetch'in hatasını (İngilizce) kasada okunur metne çevirir: zaman aşımı "yanıt gelmedi", ağ ("fetch failed")
- * "bağlantı kurulamadı". İstek hiç çıkmadıysa (geçersiz adres ya da başlık: ayar hatası) ağ sorunu gibi gösterilmez.
+ * fetch isteği makineden hiç çıkmadı mı: yalnız tanınan biçimler. Geçersiz adres (`ERR_INVALID_URL`, "Failed to parse
+ * URL from …"; `new URL` "Invalid URL") ya da geçersiz başlık (Latin-1 dışı harf "Cannot convert argument to a
+ * ByteString …"; satır sonu ya da geçersiz ad "Headers.append: … is an invalid header value/name"). Node 22 (undici 6)
+ * ve 24 (undici 7) aynı biçimde verir. Tanınmayan hata hiç çıkmadı sayılmaz: geçici kalır
  */
-export function networkError(e: unknown, timeoutMs: number): PlatformHttpError {
+function neverSent(err: Error): boolean {
+  const code = (x: unknown) => (x && typeof x === 'object' ? (x as { code?: unknown }).code : undefined);
+  if (code(err) === 'ERR_INVALID_URL' || code(err.cause) === 'ERR_INVALID_URL') return true;
+  if (err.name !== 'TypeError') return false;
+  return /^(Failed to parse URL from |Invalid URL)/.test(err.message) || /ByteString|is an invalid header (value|name)/i.test(err.message);
+}
+
+/**
+ * fetch'in hatasını (İngilizce) kasada okunur metne çevirir: zaman aşımı "yanıt gelmedi", ağ ("fetch failed")
+ * "bağlantı kurulamadı". İstek hiç çıkmadıysa (`neverSent`: geçersiz adres ya da başlık, ayar hatası) ağ sorunu gibi
+ * gösterilmez ve geçici sayılmaz (`notSent`). `govde`: yanıtın gövdesi okunurken (başlık geldi, istek çıkmıştı): bağlantı
+ * koparsa ("terminated") hiçbir zaman "hiç çıkmadı" değildir, geçicidir. Öteki hatalar da (ör. adres yönlendiriyor)
+ * geçici kalır
+ */
+export function networkError(e: unknown, timeoutMs: number, govde = false): PlatformHttpError {
   if (e instanceof PlatformHttpError) return e;
   const err = e instanceof Error ? e : new Error(String(e));
   if (err.name === 'AbortError' || err.name === 'TimeoutError') return new PlatformHttpError(0, `yanıt gelmedi (${Math.round(timeoutMs / 1000)} sn)`);
+  if (govde) return new PlatformHttpError(0, `yanıt yarıda kesildi (${err.message})`);
   // Node fetch'i ağ hatasını hep "fetch failed" ile verir (nedeni ECONNREFUSED, ENOTFOUND…); geçersiz adres ayrı
   if (err.message === 'fetch failed') return new PlatformHttpError(0, 'bağlantı kurulamadı');
-  return new PlatformHttpError(0, `istek gönderilemedi, ayarı denetleyin (${err.message})`, true);
+  if (neverSent(err)) return new PlatformHttpError(0, `istek gönderilemedi, ayarı denetleyin (${err.message})`, true);
+  return new PlatformHttpError(0, `istek tamamlanamadı (${err.message})`);
 }

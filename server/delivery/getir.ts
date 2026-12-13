@@ -530,7 +530,7 @@ async function request(url: string, init: RequestInit & { timeoutMs?: number } =
       throw networkError(e, timeoutMs);
     });
     const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs);
+      throw networkError(e, timeoutMs, true);
     });
     let json: unknown = null;
     try {

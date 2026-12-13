@@ -393,7 +393,7 @@ export async function trendyolRequest(c: TrendyolConfig, method: 'GET' | 'PUT' |
       throw networkError(e, timeoutMs);
     });
     const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs);
+      throw networkError(e, timeoutMs, true);
     });
     let json: unknown = null;
     try {

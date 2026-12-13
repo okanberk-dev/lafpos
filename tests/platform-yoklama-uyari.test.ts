@@ -1,3 +1,5 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeTrendyol, startFakeTrendyol } from './fake-trendyol';
 import { startApp, type Harness } from './harness';
@@ -163,27 +165,141 @@ describe('yoklama uyarısı: geçici hata hemen alarm olmaz', () => {
   });
 });
 
+/** fetch'in gerçek hatası (Node'un kendi biçimi; elle yazılmış hata değil) */
+const fetchHatasi = (url: string, init?: RequestInit) =>
+  fetch(url, init).then(
+    () => {
+      throw new Error('istek geçmemeliydi');
+    },
+    (e: unknown) => e,
+  );
+
+/** Yerel sunucu; `yarim` başlığı ve gövdenin başını gönderip bağlantıyı koparır (yanıt yarıda kesildi) */
+async function yerelSunucu(handler: (req: IncomingMessage, res: ServerResponse, yarim: () => void) => void) {
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on('end', () =>
+      handler(req, res, () => {
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
+        res.write('{"token":');
+        setTimeout(() => res.socket?.destroy(), 20);
+      }),
+    );
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
 describe('ağ hatası mı, ayar hatası mı: karar tek yerde (networkError)', () => {
   it('yanıt gelmedi, bağlantı kurulamadı (ECONNREFUSED, adres bulunamadı) geçicidir; istek hiç çıkmadıysa değildir', async () => {
     const { networkError, transientError } = await import('../server/delivery/adapter');
     const { sinamaKodu } = await import('../server/sync/platform-sinama');
-    const refused = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+    const refused = await fetchHatasi(deadUrl);
     const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
-    const gecici = [refused, dns, new DOMException('aborted', 'AbortError'), new DOMException('timeout', 'TimeoutError')].map((e) => networkError(e, 8000));
+    const terminated = Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
+    // Sunucu yanıt verdi ama adres yönlendiriyor (server/lib/signature.ts): istek çıktı; eskisi gibi yeniden denenir
+    const yonlendirme = new Error('Adres yönlendiriyor (HTTP 301 → https://ornek.com): Yönetim › Bağlantı bilgileri’nde adresi yönlendirmesiz yazın');
+    const gecici = [refused, dns, terminated, yonlendirme, new DOMException('aborted', 'AbortError'), new DOMException('timeout', 'TimeoutError')].map((e) => networkError(e, 8000));
     for (const e of gecici) {
       expect(e.status).toBe(0);
       expect(e.notSent).toBe(false);
+      expect(e.message).not.toMatch(/istek gönderilemedi/);
       expect(transientError(e)).toBe(true);
       expect(sinamaKodu(e)).toBe('ag');
     }
-    const cikmadi = [new TypeError('Failed to parse URL from adres-yok'), new TypeError('Cannot convert argument to a ByteString')].map((e) => networkError(e, 8000));
-    for (const e of cikmadi) {
+    // Gövde okunurken gelen hata hiçbir zaman "hiç çıkmadı" değildir (yanıt geldi)
+    for (const e of [new TypeError('Failed to parse URL from x'), terminated].map((x) => networkError(x, 8000, true))) {
+      expect(e.notSent).toBe(false);
+      expect(transientError(e)).toBe(true);
+    }
+    const cikmadi = await Promise.all([
+      fetchHatasi('adres-yok'),
+      fetchHatasi('http://ornek com/'),
+      fetchHatasi(deadUrl, { headers: { 'x-executor-user': 'kasa@kafeş.com' } }),
+      fetchHatasi(deadUrl, { headers: { 'x-executor-user': 'a\nb' } }),
+      fetchHatasi(deadUrl, { headers: { 'x y': 'a' } }),
+    ]);
+    for (const e of cikmadi.map((x) => networkError(x, 8000))) {
       expect(e.message).toMatch(/istek gönderilemedi, ayarı denetleyin/);
       expect(e.notSent).toBe(true);
       expect(transientError(e)).toBe(false);
       // Sınama da "ulaşılamadı, yeniden denenecek" demez: değerler değişmeden geçmez
       expect(sinamaKodu(e)).toBe('hata');
     }
+  });
+
+  it('yanıt yarıda kesilirse (başlık geldi, bağlantı koptu) geçicidir: Trendyol Go ve Getir girişi', async () => {
+    const { transientError } = await import('../server/delivery/adapter');
+    const { sinamaKodu } = await import('../server/sync/platform-sinama');
+    const { trendyolRequest } = await import('../server/delivery/trendyol');
+    const { GetirClient, GetirHttpError } = await import('../server/delivery/getir');
+    const srv = await yerelSunucu((_req, _res, yarim) => yarim());
+    try {
+      const t = await trendyolRequest({ ...KEYS, apiUrl: srv.url, agentName: 'SelfIntegration' }, 'GET', '/x').then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(t).toMatchObject({ status: 0, notSent: false });
+      expect((t as Error).message).toMatch(/yanıt yarıda kesildi/);
+      expect(transientError(t)).toBe(true);
+      expect(sinamaKodu(t)).toBe('ag');
+      const g = await new GetirClient({ appSecretKey: 'a', restaurantSecretKey: 'b', apiUrl: srv.url, cloudUrl: srv.url, cloudSecret: 'x'.repeat(32) }).yokla(2000).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(g).toBeInstanceOf(GetirHttpError);
+      expect(g).toMatchObject({ status: 0, auth: true, notSent: false });
+      expect(transientError(g)).toBe(true);
+      expect(sinamaKodu(g)).toBe('ag');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('Getir aşamasının yanıtı yarıda kesilirse sonucu belirsizdir: Getir\'deki durum okunamazsa uygulanmış sayılır', async () => {
+    const { getirAdapter } = await import('../server/delivery/getir');
+    let prepare = 0;
+    const srv = await yerelSunucu((req, res, yarim) => {
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
+      if (req.url === '/auth/login') return json(200, { token: 'jeton', restaurantId: 'rest-1' });
+      if (req.url === '/food-orders/o1/prepare') return ++prepare === 1 ? yarim() : json(400, { code: 3, message: 'durum uygun değil' });
+      json(500, { message: 'okunamadı' });
+    });
+    try {
+      const a = getirAdapter({ appSecretKey: 'a', restaurantSecretKey: 'b', apiUrl: srv.url, cloudUrl: srv.url, cloudSecret: 'x'.repeat(32), stepGapMs: 0 });
+      const order = { externalId: 'o1' } as Parameters<typeof a.notify>[0];
+      await expect(a.notify(order, 'hazir', 'restoran')).rejects.toThrow(/yanıt yarıda kesildi/);
+      // Yeniden denemeye 3 geldi, durum okunamadı: ilk istek Getir'e ulaşmış olabilir, uygulanmış sayılır
+      await expect(a.notify(order, 'hazir', 'restoran')).resolves.toBe(true);
+      expect(prepare).toBe(2);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('Getir aşaması makineden hiç çıkmadıysa sonucu belirsiz sayılmaz: durum okunamazsa yeniden denenir', async () => {
+    const { getirAdapter, GetirClient, GetirHttpError } = await import('../server/delivery/getir');
+    const { networkError } = await import('../server/delivery/adapter');
+    const cikmadi = networkError(await fetchHatasi(deadUrl, { headers: { token: 'jetonş' } }), 8000);
+    let post = 0;
+    const client = {
+      restaurantId: null,
+      identified: true,
+      post: async () => {
+        post++;
+        throw post === 1 ? cikmadi : new GetirHttpError(400, 'durum uygun değil', 3);
+      },
+      order: async () => {
+        throw new GetirHttpError(500, 'okunamadı');
+      },
+    } as unknown as InstanceType<typeof GetirClient>;
+    const a = getirAdapter({ appSecretKey: 'a', restaurantSecretKey: 'b', apiUrl: deadUrl, cloudUrl: deadUrl, cloudSecret: 'x'.repeat(32), stepGapMs: 0 }, client);
+    const order = { externalId: 'o1' } as Parameters<typeof a.notify>[0];
+    await expect(a.notify(order, 'hazir', 'restoran')).rejects.toThrow(/istek gönderilemedi/);
+    await expect(a.notify(order, 'hazir', 'restoran')).rejects.toThrow(/durum okunamadı, yeniden denenecek/);
   });
 
   it('Getir girişinde istek hiç çıkmadıysa giriş hatasına sarılınca da geçici sayılmaz', async () => {
