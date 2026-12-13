@@ -4,12 +4,19 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.49.0 (12 Aralık 2026)
+## 0.49.0 (13 Aralık 2026)
 
 - Adisyonda gönderilmiş bir kaleme dokununca açılan pencerenin en üstünde "Bir daha" düğmesi var: aynı ürünü aynı boy,
   seçenek ve notla bir adet daha sepete ekler; "Bara gönder" deyince gider. Çay, su, Türk kahvesi gibi yinelenen
   siparişte ürünü yeniden arayıp seçenekleri baştan seçmek gerekmez. Ürün tükendiyse düğme kapalıdır; fiyatı elle
   girilmiş kalemde düğme çıkmaz.
+
+## 0.48.1 (12 Aralık 2026)
+
+- Yeni kasa, Asil yönetim panelinde girilen ilk personelle gerçek kullanıma geçince kimin yeni PIN'iyle gireceğini ve
+  kimin neden atlandığını gösteren pencere Tamam'a basılana dek açık kalır. Önce pencere bir an görünüp kendiliğinden
+  kapanıyor, üstteki şeritten açıldıysa yerine yanıltıcı bir "Gerçek kullanım zaten başlamış" uyarısı çıkıyordu.
+  Gerçek kullanımdaki kasalarda hiçbir şey değişmedi.
 
 ## 0.48.0 (10 Aralık 2026)
 

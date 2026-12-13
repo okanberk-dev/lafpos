@@ -25,8 +25,11 @@
  * 10. Mağaza (perakende) profilli Kenya kasası: e2e/perakende.mjs (sahte panel kurulumda mağaza profilini verir: masa,
  *    bar, rezervasyon, yazarkasa, platformlar menüde yok ve adresle açılmaz; açık ekranlarda kafe sözü yok, satış ekranı
  *    KP-15'e dek raporlanır; taşma ve 44 px). Türkiye taraması (1) bundan etkilenmez.
+ * 11. Kasa açılışı: e2e/acilis.mjs (sunucu testlerinin sahte paneli gerçek HTTP ile: asıl yönetici girişi, iki adımlı kod,
+ *    şube seçimi, bağlantıların yazılması ve bekçinin yeniden başlatması, ilk personelin PIN'leri; internet yokken sonraya
+ *    bırakma, şerit ve sonradan bağlama). Taramadaki açılış penceresi durumları (1) sahte yanıtla çizilir; bu bölüm zinciri dener.
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|kes|perakende  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -38,6 +41,7 @@ import { runRemote } from './uzaktan.mjs';
 import { runInternet } from './internet.mjs';
 import { runStaffLink } from './personel.mjs';
 import { runReceipts } from './fis.mjs';
+import { runAcilis } from './acilis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
 import { runKenya } from './kenya.mjs';
 import { runPerakende } from './perakende.mjs';
@@ -935,6 +939,13 @@ try {
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Sitesiz kurulum: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 3) exitCode = 1;
+    }
+    if (!args.only || args.only === 'acilis') {
+      const results = await runAcilis(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Kasa açılışı: ${results.length - failed}/${results.length} geçti`);
+      if (failed || results.length < 6) exitCode = 1;
     }
     if (!args.only || args.only === 'kes') {
       const { failures, pages } = await runKenya(browser);
