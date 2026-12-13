@@ -10,8 +10,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   yaptırır. "1 latte kredi kartı" satışı açar ve ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara gönderir; "B3'ü nakit
   kapat" adisyonu öder, "yulaf sütü bitti" Tükendi yapar. Ad ya da ödeme türü belirsizse hiçbir şey yapmaz, sorar; ödeme
   ödeme penceresinin onaylarıyla ve yazarkasayla alınır; iptal, iade ve indirim yapmaz. Varsayılan kapalı: Yönetim ›
-  Ayarlar › Kasa ve gün › Kasa asistanı'ndan açılır, AsilPOS Uzaktan'da kasa asistanı kurulmuş olmalı. Kapalıyken kasada
-  hiçbir şey değişmez.
+  Ayarlar › Kasa ve gün › Kasa asistanı'ndan açılır. AsilPOS Uzaktan'daki asistanın ajanını kullanır: yeni ajan ya da
+  yeni anahtar gerekmez, asistanın kurulumu bir kez yeniden çalıştırılır. Kapalıyken kasada hiçbir şey değişmez.
 
 ## 0.48.0 (10 Aralık 2026)
 

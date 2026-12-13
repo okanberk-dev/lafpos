@@ -1788,7 +1788,7 @@ export async function runFlows(ctx) {
     ],
     [
       // Kasa içi asistan (docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS Uzaktan'ın oturum ucu ve ElevenLabs'in bağlantısı
-      // tarayıcıda taklit edilir; araç (satis_yap) gerçek kasa sunucusunda kişinin yetkisiyle çalışır. "1 latte kredi kartı":
+      // tarayıcıda taklit edilir; araç (kasa_satis_yap) gerçek kasa sunucusunda kişinin yetkisiyle çalışır. "1 latte kredi kartı":
       // tezgâh satışı açılır, kartla ödenir, adisyon kapanır; sonuç kartı ekranda görünür. Bilgisayarda, telefonda ve en dar
       // telefonda (üst çubuğa düğme eklenir)
       'Kasa asistanı: "1 latte kredi kartı" yazılınca tezgâh satışı açılır, kartla ödenir ve kapanır',
@@ -1805,13 +1805,13 @@ export async function runFlows(ctx) {
               await page.route('**/api/asistan/oturum', (route) =>
                 route.fulfill({
                   json: {
-                    signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_e2e_kasa&conversation_signature=e2e',
+                    signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_e2e_pos&conversation_signature=e2e',
                     bitis: new Date(Date.now() + 900_000).toISOString(),
-                    dinamikDegiskenler: { isletme: 'Deneme', kullanici_rolu: 'Kasiyer / Barista' },
+                    dinamikDegiskenler: { isletme: 'Deneme', kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
                   },
                 }),
               );
-              // Sahte ajan: kişinin iletisine satis_yap aracıyla yanıt verir, aracın sonucunu tek cümleyle söyler
+              // Sahte ajan: kişinin iletisine kasa_satis_yap aracıyla yanıt verir, aracın sonucunu tek cümleyle söyler
               await page.routeWebSocket(/^wss:\/\/api\.elevenlabs\.io\//, (ws) => {
                 ws.onMessage((ham) => {
                   const m = JSON.parse(String(ham));
@@ -1819,7 +1819,7 @@ export async function runFlows(ctx) {
                   if (m.type === 'conversation_initiation_client_data')
                     ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_e2e' } }));
                   if (m.type === 'user_message')
-                    ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'satis_yap', tool_call_id: 'cagri_1', parameters: { kalemler: [{ urun: 'latte', adet: 1 }], odeme_turu: 'kredi kartı' } } }));
+                    ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'kasa_satis_yap', tool_call_id: 'cagri_1', parameters: { kalemler: [{ urun: 'latte', adet: 1 }], odeme_turu: 'kredi kartı' } } }));
                   if (m.type === 'client_tool_result') {
                     const r = JSON.parse(m.result);
                     ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: r.tamam ? `Latte satıldı: ${r.tutar}, ${r.odemeTuru}.` : `Yapılamadı: ${r.hata}` } }));
@@ -1851,6 +1851,10 @@ export async function runFlows(ctx) {
             });
             const baslangic = gelen.find((m) => m.type === 'conversation_initiation_client_data');
             assert(baslangic?.conversation_config_override?.conversation?.text_only === true, 'görüşme yalnız metin kipinde başlamadı');
+            // Ajan Uzaktan'la ortak: kasa görüşmesi istemi kendi istemiyle geçersiz kılar, kaynağı kasa (webhook saklamaz)
+            const istem = baslangic?.conversation_config_override?.agent?.prompt?.prompt ?? '';
+            assert(istem.includes('kasa_satis_yap') && !istem.includes('{{'), 'kasa görüşmesi kasanın istemiyle başlamadı');
+            assert(baslangic?.dynamic_variables?.kaynak === 'kasa', 'kasa görüşmesinin kaynağı yok');
             const yeni = (await api.call('patron', 'GET', '/orders?status=tum&limit=200')).filter((o) => !once.has(o.id));
             assert(yeni.length === 1, `asistan ${yeni.length} adisyon açtı`);
             const a = await api.call('patron', 'GET', `/orders/${yeni[0].id}`);

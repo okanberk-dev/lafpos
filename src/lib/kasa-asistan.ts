@@ -500,16 +500,16 @@ const ekranAc: Arac = async (o, p) => {
 };
 
 export const KASA_ARAC_ISLEVLERI: Record<string, Arac> = {
-  urun_ara: urunAra,
-  acik_adisyonlar: acikListesi,
-  adisyon_detay: adisyonDetay,
-  odeme_turleri: odemeTurleri,
-  gun_ozeti: gunOzeti,
-  satis_yap: satisYap,
-  adisyona_ekle: adisyonaEkle,
-  adisyonu_ode: adisyonuOde,
-  tukendi,
-  ekran_ac: ekranAc,
+  kasa_urun_ara: urunAra,
+  kasa_acik_adisyonlar: acikListesi,
+  kasa_adisyon_detay: adisyonDetay,
+  kasa_odeme_turleri: odemeTurleri,
+  kasa_gun_ozeti: gunOzeti,
+  kasa_satis_yap: satisYap,
+  kasa_adisyona_ekle: adisyonaEkle,
+  kasa_adisyonu_ode: adisyonuOde,
+  kasa_tukendi: tukendi,
+  kasa_ekran_ac: ekranAc,
 };
 
 /** Aracı çalıştırır; bilinmeyen araç ya da beklenmeyen hata ajana hata olarak döner (görüşme sürer) */

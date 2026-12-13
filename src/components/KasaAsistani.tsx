@@ -3,8 +3,8 @@ import { Bot, Send, Sparkles } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { create } from 'zustand';
-import { aracSonucuIletisi, baslangicIletisi, elevenLabsAdresiMi, gelenOlay, KULLANICI_EN_COK, kullaniciIletisi, pongIletisi } from '@shared/asistan-istemci';
-import { KASA_ASISTAN_OTURUM_YOLU, type KasaAsistanOturumu } from '@shared/kasa-asistan';
+import { aracSonucuIletisi, elevenLabsAdresiMi, gelenOlay, KULLANICI_EN_COK, kullaniciIletisi, pongIletisi } from '@shared/asistan-istemci';
+import { KASA_ASISTAN_OTURUM_YOLU, kasaBaslangicIletisi, type KasaAsistanOturumu } from '@shared/kasa-asistan';
 import type { BootstrapDTO } from '@shared/types';
 import { deviceCopyHere, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
@@ -200,7 +200,7 @@ export function KasaAsistaniKoku() {
     const s = new WebSocket(o.signedUrl);
     ws.current = s;
     s.onopen = () => {
-      s.send(baslangicIletisi(o.dinamikDegiskenler));
+      s.send(kasaBaslangicIletisi(o.dinamikDegiskenler));
       useKasaAsistani.setState({ durum: 'acik' });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.hazir') });
       bostaKur();

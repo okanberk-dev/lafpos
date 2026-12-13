@@ -9,9 +9,11 @@
  * - `POST asistan-ses/oturum` (Uzaktan üyesi, aynı köken): ElevenLabs'ten imzalı adres ve kısa ömürlü oturum belirteci.
  * - `POST asistan-ses/arac/<ad>` (ElevenLabs): `X-Agent-Secret` + `X-Asistan-Oturum`; okuma araçları (_asistan-araclar.ts).
  * - `POST asistan-ses/webhook` (ElevenLabs): `ElevenLabs-Signature` HMAC'i; görüşme özeti TTL'li, ses saklanmaz.
- * - `POST asistan-ses/kasa-oturum` (kasa, kafe anahtarıyla imzalı; KEL-4): kasa içi asistanın imzalı adresi. Ayrı ajan
- *   (ELEVENLABS_KASA_AGENT_ID), bütün araçları kasada çalışır; buluta araç çağrısı ve görüşme kaydı gelmez. Ortamı yoksa
- *   404 `asistan_kapali` ve Redis'e de ElevenLabs'e de gidilmez. Şube başına dakikada ve günde sınırlı.
+ * - `POST asistan-ses/kasa-oturum` (kasa, kafe anahtarıyla imzalı; KEL-4): kasa içi asistanın imzalı adresi. Uzaktan'ın
+ *   ajanı (ELEVENLABS_POS_AGENT_ID; ayrı ajan ve yeni ortam değişkeni yok): kasa görüşmesi istemi kendi istemiyle geçersiz
+ *   kılar ve yalnız `kasa_` önekli araçları kullanır, hepsi kasada çalışır; görüşme kaydı buluta yazılmaz (webhook kasa
+ *   görüşmesini atlar). ElevenLabs anahtarı ya da ajan kimliği yoksa 404 `asistan_kapali` ve Redis'e de ElevenLabs'e de
+ *   gidilmez. Şube başına dakikada ve günde sınırlı.
  *
  * ANAHTARSIZ KAPALI VE ZARARSIZ: ortam (ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID, AGENT_TOOL_SECRET,
  * AGENT_SESSION_SECRET, ELEVENLABS_WEBHOOK_SECRET; _asistan-belirtec.ts `ortamHazir`) tam değilse oturum ucu "kapalı"
@@ -27,7 +29,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ASISTAN_VARSAYILAN, type AsistanAyarYaniti, type AsistanAyari, GUNLUK_SINIR_EN_COK } from '../shared/asistan.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
-import { KASA_GUNLUK_GORUSME, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
+import { KASA_GUNLUK_GORUSME, KASA_KAYNAGI, KAYNAK_DEGISKENI, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
 import { ROLE_LABELS, ROLES, type Role } from '../shared/permissions.js';
 import { UYE_ROL_ETIKET, type UyeRolu } from '../shared/kontrol.js';
 import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, OTURUM_DEGISKENI } from './_asistan-araclar.js';
@@ -341,7 +343,7 @@ export const KASA_ADRES_OMRU_MS = 15 * 60_000;
 export const KASA_DAKIKA_SINIRI = 10;
 
 export const KASA_OTURUM_METINLERI = {
-  kapali: 'Kasa asistanı kurulmadı (AsilPOS Uzaktan’da ses anahtarı ya da kasa ajanı yok)',
+  kapali: 'Kasa asistanı kurulmadı (AsilPOS Uzaktan’da ElevenLabs anahtarı ya da asistanın ajanı yok)',
   govde: 'İstek okunamadı',
   hiz: 'Çok sık denendi; bir dakika sonra yeniden deneyin',
   gunluk: (n: number) => `Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır`,
@@ -349,12 +351,11 @@ export const KASA_OTURUM_METINLERI = {
 } as const;
 
 /**
- * Kasa ajanının ortamı: ElevenLabs anahtarı ve biçimli, Uzaktan'ın ajanından ayrı bir ajan kimliği (aynı ajanın araçları
- * Uzaktan'ın sunucu araçlarıdır; kasa ajanında hepsi kasada çalışan istemci araçları)
+ * Kasa asistanının ortamı: ElevenLabs anahtarı ve Uzaktan'ın ajan kimliği (biçimli). Uzaktan'ın öbür değişkenleri (araç ve
+ * oturum gizlisi, webhook) gerekmez: kasa görüşmesi Uzaktan'ın sunucu araçlarını kullanmaz ve kaydı buluta yazılmaz
  */
 export function kasaOrtamiHazir(env: Readonly<Record<string, string | undefined>>): boolean {
-  const ajan = (env.ELEVENLABS_KASA_AGENT_ID ?? '').trim();
-  return ortamDurumu(env).ELEVENLABS_API_KEY && /^[A-Za-z0-9_-]{8,64}$/.test(ajan) && ajan !== (env.ELEVENLABS_POS_AGENT_ID ?? '').trim();
+  return ortamDurumu(env).ELEVENLABS_API_KEY && /^[A-Za-z0-9_-]{8,64}$/.test((env.ELEVENLABS_POS_AGENT_ID ?? '').trim());
 }
 
 const kasaGunKey = (tarih: string, sube: string) => `${REDIS_ONEKI}asistan:kasa-gun:${tarih}:${sube}`;
@@ -388,7 +389,7 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   if (Number((await deps.redis('GET', kasaGunKey(tarih, sube))) ?? 0) >= KASA_GUNLUK_GORUSME) return fail(429, KASA_OTURUM_METINLERI.gunluk(KASA_GUNLUK_GORUSME), 'asistan_sinir');
   let signedUrl: string;
   try {
-    signedUrl = await imzaliAdres(deps.fetch ?? fetch, env.ELEVENLABS_API_KEY!.trim(), env.ELEVENLABS_KASA_AGENT_ID!.trim());
+    signedUrl = await imzaliAdres(deps.fetch ?? fetch, env.ELEVENLABS_API_KEY!.trim(), env.ELEVENLABS_POS_AGENT_ID!.trim());
   } catch (e) {
     uyar('imzali-adres', { hata: e instanceof Error ? e.name : 'hata' });
     return fail(502, KASA_OTURUM_METINLERI.elevenlabs, 'asistan_elevenlabs');
@@ -398,7 +399,9 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   const body: KasaAsistanOturumu = {
     signedUrl,
     bitis: new Date(nowMs + KASA_ADRES_OMRU_MS).toISOString(),
-    dinamikDegiskenler: { isletme, kullanici_rolu: ROLE_LABELS[rol] },
+    // Ajan ortak: Uzaktan'ın sunucu araçlarının başlığındaki değişken de verilir (yoksa ElevenLabs görüşmeyi başlatmaz);
+    // değeri belirteç değildir, o araçlar kasa görüşmesinde 403 döner. Kaynak, webhook'un kasa görüşmesini atlaması için
+    dinamikDegiskenler: { isletme, kullanici_rolu: ROLE_LABELS[rol], [OTURUM_DEGISKENI]: KASA_KAYNAGI, [KAYNAK_DEGISKENI]: KASA_KAYNAGI },
   };
   return json(body);
 }
@@ -532,7 +535,8 @@ export function gorusmeOzeti(data: Record<string, unknown>, now: number) {
 /**
  * Sıra: ortam tam değilse 401 (gövde okunmaz, Redis'e gidilmez); imza başlığı yoksa 401; ham gövde (en çok
  * WEBHOOK_GOVDE_EN_UZUN); imza ve zaman damgası (30 dakikadan eski 401); yalnız `post_call_transcription` ve yalnız
- * ELEVENLABS_POS_AGENT_ID'nin olayı (telefon ajanının müşteri görüşmeleri ASLA saklanmaz); asistan kapalıysa saklanmaz;
+ * ELEVENLABS_POS_AGENT_ID'nin olayı (telefon ajanının müşteri görüşmeleri ASLA saklanmaz); aynı ajanla yapılan kasa içi
+ * görüşme (`kaynak` dinamik değişkeni `kasa`) saklanmaz; asistan kapalıysa saklanmaz;
  * `conversation_id` ile tekilleşir (SET NX). Yanıt hızlı 200; kayıt yazılamazsa 500 (ElevenLabs yeniden dener)
  */
 async function webhookUcu(req: Request, deps: AsistanDeps): Promise<Response> {
@@ -565,6 +569,8 @@ async function webhookUcu(req: Request, deps: AsistanDeps): Promise<Response> {
     uyar('baska-ajan');
     return json({ tamam: true, islendi: false });
   }
+  // Kasa içi asistanın görüşmesi (aynı ajan): kasada kalır, Uzaktan'ın geçmişine yazılmaz
+  if (nesne(nesne(data.conversation_initiation_client_data)?.dynamic_variables)?.[KAYNAK_DEGISKENI] === KASA_KAYNAGI) return json({ tamam: true, islendi: false });
   try {
     if (!ayarOku(await deps.redis('GET', ayarKey)).acik) return json({ tamam: true, islendi: false });
     const key = gorusmeKey(id);

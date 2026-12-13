@@ -26,12 +26,11 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
 | Ad | Ne |
 |---|---|
 | `ELEVENLABS_API_KEY` | ElevenLabs anahtarı; yalnız sunucuda (imzalı adres ve kurulum betiği) |
-| `ELEVENLABS_POS_AGENT_ID` | Kasa ajanının kimliği (telefon ajanınınkinden ayrı) |
+| `ELEVENLABS_POS_AGENT_ID` | Asistanın ajanı (telefon ajanınınkinden ayrı); Uzaktan'daki asistan da kasa içi asistan da bunu kullanır |
 | `AGENT_TOOL_SECRET` | Araç başlığının (`X-Agent-Secret`) gizli değeri, en az 32; ElevenLabs'te "secret" olarak durur |
 | `AGENT_SESSION_SECRET` | Oturum belirtecinin imza anahtarı, en az 32; `AGENT_TOOL_SECRET`'tan farklı olmalı |
 | `ELEVENLABS_WEBHOOK_SECRET` | Görüşme sonrası webhook'un HMAC gizli değeri |
 | `ASISTAN_ISLETME_ADI` | İsteğe bağlı: ajanın andığı işletme adı (yoksa "işletmeniz"; kodda işletme adı yok) |
-| `ELEVENLABS_KASA_AGENT_ID` | İsteğe bağlı: kasa içi asistanın ajanı (Uzaktan'ın ajanından ayrı; aşağıda "Kasa içi asistan") |
 
 Biri eksik ya da kısaysa (`shared/asistan.ts` `ORTAM_EN_KISA`), ajan kimliği biçimsizse ya da iki gizli değer aynıysa
 ortam "hazır değil" sayılır.
@@ -145,7 +144,7 @@ Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa 
 | `lafpos:asistan:kasa-gun:<tarih>:<şube>` | Kasa içi asistanın günlük görüşme sayacı (imzalı adres alınınca artar), EX 2 gün |
 
 Ortam hazır değilken bu anahtarların hiçbiri okunmaz ve yazılmaz (kasa anahtarları için: `ELEVENLABS_API_KEY` ve
-`ELEVENLABS_KASA_AGENT_ID`).
+`ELEVENLABS_POS_AGENT_ID`).
 
 ## Kurulum betiği
 
@@ -164,20 +163,23 @@ Webhooks'ta HMAC'li webhook oluşturulur (adres `<kök>/api/asistan-ses/webhook`
 Kasanın kendi ekranında yazılı asistan: personel soru sorar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ve iş
 yaptırır. "1 latte kredi kartı" yeni tezgâh satışını açar, ürünü ekler ve ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara
 gönderir; "B3'ü nakit kapat, 500 verdi" adisyonu öder ve para üstünü söyler; "yulaf sütü bitti" seçeneği Tükendi yapar.
-Uzaktan'daki asistandan ayrı bir ElevenLabs ajanıdır ve bütün araçları **istemci aracıdır**: kasanın tarayıcısında çalışır,
+Ajan Uzaktan'daki asistanla **aynıdır** (`ELEVENLABS_POS_AGENT_ID`): ayrı ajan ve yeni Vercel değişkeni yoktur. Kasa
+görüşmesi başta istemi kendi istemiyle geçersiz kılar (`kasaBaslangicIletisi`) ve yalnız `kasa_` önekli araçları kullanır;
+Uzaktan'ın araçlarında bu önek yoktur, adlar karışmaz. Kasa araçları **istemci aracıdır**: kasanın tarayıcısında çalışır,
 kasanın kendi uçlarını oturumdaki kişinin yetkisiyle çağırır. Sunucu her uçta yetkiyi, günü ve tutarı kendisi denetler;
-asistan için yeni para hesabı ve yeni yazma ucu yoktur.
+asistan için yeni para hesabı ve yeni yazma ucu yoktur. Uzaktan'ın sunucu araçları kasa görüşmesinde çalışmaz (başlıktaki
+oturum değişkeni belirteç taşımaz, bulut 403 döner); kasa araçları da Uzaktan'da çalışmaz ("Bu araç bu ekranda yok").
 
 Kod: `shared/kasa-asistan.ts` (araç tanımları, istem, ad eşleme), `src/lib/kasa-asistan.ts` (araçların kasadaki işi),
 `src/components/KasaAsistani.tsx` (pencere ve görüşme), `server/routes/asistan.ts` (kasanın oturum ucu),
-`api/_asistan.ts` `kasaOturumUcu` (bulut), `scripts/elevenlabs-kasa-setup.ts` (kurulum betiği).
+`api/_asistan.ts` `kasaOturumUcu` (bulut), `scripts/elevenlabs-setup.ts` (Uzaktan'la ortak kurulum betiği).
 
-**Açmak:** (1) ElevenLabs'te boş bir ajan oluşturun (Uzaktan'ın ve telefonun ajanından ayrı). (2) Vercel'de (AsilPOS
-Uzaktan'ın projesi) `ELEVENLABS_KASA_AGENT_ID`'ye kimliğini girin; `ELEVENLABS_API_KEY` zaten varsa başka değer gerekmez.
-(3) `npx tsx --env-file=<depo dışı dosya> scripts/elevenlabs-kasa-setup.ts --kuru`, sonra `--kuru`suz: istemi, 10 aracı,
-Türkçeyi, metin kipini, ses kaydı kapalıyı ve görüşme başındaki "yalnız metin" iznini yazar; telefon ajanına, Uzaktan'ın
-ajanına (`ELEVENLABS_POS_AGENT_ID`) ve korunan ajanlara yazmaz. (4) Kasada Yönetim › Ayarlar › Kasa ve gün › **Kasa
-asistanı**'nı açın (varsayılan kapalı; şube başına). Kasa AsilPOS Uzaktan'a bağlı olmalı.
+**Açmak:** Vercel'de (AsilPOS Uzaktan'ın projesi) `ELEVENLABS_API_KEY` ve `ELEVENLABS_POS_AGENT_ID` zaten varsa yeni değer
+girilmez. (1) Kurulum betiğini bu sürümle bir kez yeniden çalıştırın (yukarıda "Kurulum betiği"; önce `--kuru`): kasanın
+10 aracını aynı ajana ekler ve görüşme başında istemin geçersiz kılınmasına izin verir; Uzaktan'ın araçlarına ve istemine
+başka dokunmaz. (2) Kasada Yönetim › Ayarlar › Kasa ve gün › **Kasa asistanı**'nı açın (varsayılan kapalı; şube başına).
+Kasa AsilPOS Uzaktan'a bağlı olmalı. Betik çalışmadan ayar açılırsa ajan kasa araçlarını tanımaz: asistan yanıt verir ama
+satış yapamaz.
 
 **Kimde:** sipariş alma yetkisi olan herkes (sol rayda ve telefonda üst çubukta asistan düğmesi; kısayol Ctrl+J).
 Araçlar kişinin yetkisiyle çalışır: ödeme yetkisi olmayan garson satış açar ama ödeme alamaz (adisyon açık kalır, kalemler
@@ -198,13 +200,15 @@ bara gitmez); gün özeti rapor yetkisi ister; maliyet ve kâr hiç okunmaz.
 - Her işlemin sonucu ajanın yanıtından ayrı bir kartla ekranda görünür (ne satıldı, tutar, ödeme türü, para üstü).
 
 **Görüşme:** yalnız yazılı (metin kipi; ses yok, ElevenLabs'in ses ücreti yok). Pencere kapansa da görüşme sürer;
-5 dakika boşta kalınca kasa kapatır. Bulut şube başına günde en çok 200 görüşme (`KASA_GUNLUK_GORUSME`) ve dakikada 10
+5 dakika boşta kalınca kasa kapatır, ajanın görüşme başına süresi (10 dakika) dolunca ElevenLabs kapatır; pencerede
+"Yeniden başlat" ile yenisi açılır. Bulut şube başına günde en çok 200 görüşme (`KASA_GUNLUK_GORUSME`) ve dakikada 10
 oturum verir; sınır dolunca kasa Türkçe nedeni gösterir. Buluta yalnız kişinin rolü gider (ad, PIN ve adisyon gitmez);
-ElevenLabs anahtarı kasaya ve tarayıcıya gelmez. Kasa görüşmeleri AsilPOS'ta saklanmaz (webhook yalnız Uzaktan'ın ajanının
-görüşmesini yazar); dökümü ElevenLabs'in kendi panelinde durur.
+ElevenLabs anahtarı kasaya ve tarayıcıya gelmez. Kasa görüşmeleri AsilPOS'ta saklanmaz: kasa görüşmesi `kaynak: kasa`
+dinamik değişkenini taşır, webhook onu Uzaktan'ın görüşme geçmişine yazmaz; dökümü ElevenLabs'in kendi panelinde durur.
 
-**Kapalıyken:** ayar kapalıysa kasa buluta istek göndermez, düğme görünmez. Vercel'de kasa ajanı yoksa, biçimsizse ya da
-Uzaktan'ın ajanıyla aynıysa bulut ucu 404 döner, Redis'e ve ElevenLabs'e gitmez; kasa "Asistan henüz kurulmadı" der.
+**Kapalıyken:** ayar kapalıysa kasa buluta istek göndermez, düğme görünmez. Vercel'de ElevenLabs anahtarı ya da ajan
+kimliği yoksa (ya da biçimsizse) bulut ucu 404 döner, Redis'e ve ElevenLabs'e gitmez; kasa "Asistan henüz kurulmadı" der.
+Kasa için Uzaktan'ın öbür değişkenleri (araç ve oturum gizlisi, webhook) gerekmez.
 
 ## Testler
 
@@ -219,6 +223,7 @@ Kasa içi asistan: `tests/kasa-asistan.test.ts` (araçlar gerçek kasa sunucusuy
 boy, seçenek, para üstü, belirsiz ad ve ödeme türünde hiçbir istek gitmemesi, zorunlu seçenek, tükendi, masaya ekleme ve
 ödeme, ödeme yetkisi olmayan garson, telefondan yemek kartı onayı, yazarkasaya gönderim, kısmen ödenmiş adisyon, gün özeti
 yetkisi ve maliyetsiz yanıt), `tests/kasa-asistan-bulut.test.ts` (kasa → bulut → sahte ElevenLabs: yalnız rol gider,
-ayar kapalıyken istek yok, ajan yoksa ya da Uzaktan'ınkiyle aynıysa kapalı, imza, günlük ve dakikalık sınır, ElevenLabs
-hatası), `tests/kasa-asistan-kurulum.test.ts` (kasa ajanının kurulum betiği), e2e `kasa-asistan` akışı (sahte
-ElevenLabs bağlantısıyla pencereden satış).
+ayar kapalıyken istek yok, anahtar ya da ajan yoksa kapalı, Uzaktan araçlarının başlık değişkeni belirteç taşımaz, imza,
+günlük ve dakikalık sınır, ElevenLabs hatası), `tests/asistan-uzaktan.test.ts` (kasa görüşmesi webhook'ta saklanmaz),
+`tests/asistan-kurulum.test.ts` (kasa araçları aynı ajana, `kasa_` öneki, adlar çakışmaz, istem izni), e2e `kasa-asistan`
+akışı (sahte ElevenLabs bağlantısıyla pencereden satış; ilk iletide istem ve metin kipi).

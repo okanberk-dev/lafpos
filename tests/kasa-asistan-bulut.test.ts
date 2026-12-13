@@ -8,23 +8,24 @@ import { KASA_GUNLUK_GORUSME, KASA_OTURUM_BULUT_YOLU } from '@shared/kasa-asista
 /**
  * Kasa içi asistanın oturumu uçtan uca (docs/ASISTAN-SES.md "Kasa içi asistan"): kasa sunucusu (server/routes/asistan.ts)
  * AsilPOS Uzaktan'ın gerçek işleyicisine (api/uzaktan.ts → api/_asistan.ts) kafe anahtarıyla imzalı ister, bulut
- * ElevenLabs'ten (sahte) kasa ajanının imzalı adresini alır. Sözler: ayar kapalıyken buluta istek gitmez; buluta yalnız rol
- * gider; ElevenLabs anahtarı kasaya dönmez; ajan Uzaktan'ın ajanıyla aynıysa uç kapalı; imzasız istek, günlük ve dakikalık
- * sınır, ElevenLabs hatası kasada anlaşılır metinle döner.
+ * ElevenLabs'ten (sahte) Uzaktan'ın ajanının (ayrı ajan yok) imzalı adresini alır. Sözler: ayar kapalıyken buluta istek
+ * gitmez; buluta yalnız rol gider; ElevenLabs anahtarı kasaya dönmez; anahtar ya da ajan kimliği yoksa uç kapalı; Uzaktan'ın
+ * sunucu araçlarının başlığındaki değişken belirteç taşımaz; kasa görüşmesi Uzaktan'ın görüşme geçmişine yazılmaz; imzasız
+ * istek, günlük ve dakikalık sınır, ElevenLabs hatası kasada anlaşılır metinle döner.
  */
 const CLOUD = 'https://kasa-asistan.test';
 const SHARED = 'k'.repeat(40);
 const ANAHTAR = 'xi-sahte-elevenlabs-anahtari-1234567890';
-const KASA_AJAN = 'agent_kasa_test_123';
 const POS_AJAN = 'agent_pos_test_456';
-const IMZALI = `wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${KASA_AJAN}&conversation_signature=imza`;
+const IMZALI = `wss://api.elevenlabs.io/v1/convai/conversation?agent_id=${POS_AJAN}&conversation_signature=imza`;
 
 const store = new Map<string, string>();
 const redisLog: UpstashCall[] = [];
 /** Vercel'deki ortam (kasanın süreç ortamından ayrı, uç çağrılırken yerine konur) */
 let vercel: Record<string, string> = {};
 const BASE_ENV = { ASILPOS_CLOUD_SECRET: SHARED, KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 't', ASILPOS_UZAKTAN_DEMO: '0' };
-const HAZIR = { ELEVENLABS_API_KEY: ANAHTAR, ELEVENLABS_POS_AGENT_ID: POS_AJAN, ELEVENLABS_KASA_AGENT_ID: KASA_AJAN };
+// Kasa için yalnız anahtar ve Uzaktan'ın ajanı yeter (Uzaktan'ın öbür değişkenleri olmasa da)
+const HAZIR = { ELEVENLABS_API_KEY: ANAHTAR, ELEVENLABS_POS_AGENT_ID: POS_AJAN };
 async function asVercel<T>(fn: () => Promise<T> | T): Promise<T> {
   const saved = process.env;
   process.env = { ...BASE_ENV, ...vercel };
@@ -86,14 +87,19 @@ const oturum = (who = 'kasa') => h.call<Record<string, any>>(who, 'POST', '/asis
 const kasaRedis = () => redisLog.filter((c) => c.key.startsWith(`${REDIS_ONEKI}asistan:kasa`));
 
 describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
-  it('ayar açıkken kasaya kasa ajanının imzalı adresi döner; buluta yalnız rol gider, anahtar dönmez', async () => {
+  it('ayar açıkken kasaya Uzaktan’ın ajanının imzalı adresi döner; buluta yalnız rol gider, anahtar dönmez', async () => {
     const r = await oturum();
     expect(r.status).toBe(200);
-    expect(r.json).toEqual({ signedUrl: IMZALI, bitis: expect.any(String), dinamikDegiskenler: { isletme: expect.any(String), kullanici_rolu: 'Kasiyer / Barista' } });
+    // secret__oturum: ortak ajanın sunucu araçlarının başlığı ister; değeri belirteç değil (o araçlar kasada 403)
+    expect(r.json).toEqual({
+      signedUrl: IMZALI,
+      bitis: expect.any(String),
+      dinamikDegiskenler: { isletme: expect.any(String), kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
+    });
     expect(Date.parse(r.json.bitis)).toBeGreaterThan(Date.now());
     expect(buluta).toEqual([{ path: `/api/${KASA_OTURUM_BULUT_YOLU}`, body: JSON.stringify({ rol: 'kasiyer' }), status: 200 }]);
     expect(elevenlabs).toHaveLength(1);
-    expect(new URL(elevenlabs[0]!).searchParams.get('agent_id')).toBe(KASA_AJAN);
+    expect(new URL(elevenlabs[0]!).searchParams.get('agent_id')).toBe(POS_AJAN);
     expect(JSON.stringify(r.json)).not.toContain(ANAHTAR);
     // Günlük sayaç şubesiz kasada `kafe` etiketiyle
     expect([...store.keys()].some((k) => k.startsWith(`${REDIS_ONEKI}asistan:kasa-gun:`) && k.endsWith(':kafe'))).toBe(true);
@@ -117,8 +123,8 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     expect((await h.call('', 'POST', '/asistan/oturum', {})).status).toBe(401);
   });
 
-  it('bulutta kasa ajanı yoksa ya da Uzaktan’ın ajanıyla aynıysa: kasada "kurulmadı"; Redis’e ve ElevenLabs’e gidilmez', async () => {
-    for (const v of [{ ELEVENLABS_API_KEY: ANAHTAR }, { ...HAZIR, ELEVENLABS_KASA_AGENT_ID: POS_AJAN }, { ...HAZIR, ELEVENLABS_KASA_AGENT_ID: 'kisa' }, { ...HAZIR, ELEVENLABS_API_KEY: 'kisa' }]) {
+  it('bulutta ElevenLabs anahtarı ya da Uzaktan’ın ajanı yoksa: kasada "kurulmadı"; Redis’e ve ElevenLabs’e gidilmez', async () => {
+    for (const v of [{ ELEVENLABS_API_KEY: ANAHTAR }, { ELEVENLABS_POS_AGENT_ID: POS_AJAN }, { ...HAZIR, ELEVENLABS_POS_AGENT_ID: 'kisa' }, { ...HAZIR, ELEVENLABS_API_KEY: 'kisa' }] as Record<string, string>[]) {
       vercel = v;
       const r = await oturum();
       expect(r.status).toBe(409);

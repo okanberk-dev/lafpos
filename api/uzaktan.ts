@@ -15,7 +15,7 @@
  * kasaya değişiklik gönderir; komut kuyruğa girer, kasa Merkez nabzıyla alır. Görünümün geri kalanı salt okunurdur.
  * Kasa Asistanı (`/api/asistan-ses/*`, api/_asistan.ts; docs/ASISTAN-SES.md): ELEVENLABS_API_KEY, ELEVENLABS_POS_AGENT_ID,
  * AGENT_TOOL_SECRET, AGENT_SESSION_SECRET ve ELEVENLABS_WEBHOOK_SECRET tanımlı değilse kapalıdır; yalnız okur. Kasa içi
- * asistanın oturumu (`asistan-ses/kasa-oturum`, kafe anahtarıyla imzalı) ELEVENLABS_API_KEY ve ELEVENLABS_KASA_AGENT_ID ister.
+ * asistanın oturumu (`asistan-ses/kasa-oturum`, kafe anahtarıyla imzalı) ELEVENLABS_API_KEY ve ELEVENLABS_POS_AGENT_ID ister.
  * Kendi içinde: Vercel her dosyayı ayrı derler, göreli içe aktarma çalışma anında kırılabilir. İmza kuralı
  * server/lib/signature.ts ile aynı (tests/cloud-api.test.ts denetler). Ayrıntı: docs/07-UZAKTAN-ERISIM.md
  */
