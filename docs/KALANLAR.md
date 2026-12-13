@@ -35,10 +35,13 @@ Son güncelleme: 12 Aralık 2026 (Kenya bölümü 10 Aralık).
   eşlemesini siteli kopyaya taşı" düğmeleriyle, yalnız sahip), sonra "Uygula"; elle eşlenen satırda yerel kopyanın adı
   siteli kopyanınkiyle aynı yapılır, satır kesinleşir, sonra "Uygula". Bu ürünleri Yönetim › Ürünler'de elle gizleyip
   açmayın: Büyük boyu kapalı tutmaz (siteli kopyanın L'si satışa çıkar). Sahibin kaldırdığı ve KASA-TEMİZ ürünleri toplu
-  gizlenmez, tek tek gizlenir → (2) Kasa Asistanı (`docs/ASISTAN-SES.md`): yazılı sohbet ana dalda, gerçek ElevenLabs'e
-  karşı denendiği kayıtlı değil (testler sahte bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3 (görüşme geçmişi,
-  telaffuz sözlüğü). Asistan AsilPOS Uzaktan'ın Vercel projesinde beş değer girilmeden kapalı ve zararsızdır
-  (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
+  gizlenmez, tek tek gizlenir → (2) Kasa Asistanı (`docs/ASISTAN-SES.md`): Uzaktan'daki yazılı sohbet, sahibin gördüğü
+  görüşme geçmişi (0.50.0) ve kasanın içindeki yazılı asistan (0.51.0; "1 latte kredi kartı" satışı açar ve ödemeyi alır)
+  ana dalda; üçü aynı ElevenLabs ajanını kullanır. Gerçek ElevenLabs'e karşı denendiği kayıtlı değil (testler sahte
+  bağlantıyla); kalanlar KEL-2b (bas-konuş) ve KEL-3'ün telaffuz sözlüğü. Kasa içi asistan için yeni değer girilmez:
+  kurulum betiği 0.51.0 ile bir kez yeniden çalıştırılır (kasa araçları ve istem izni), sonra kasada Yönetim › Ayarlar ›
+  Kasa asistanı açılır (varsayılan kapalı). Asistan AsilPOS Uzaktan'ın Vercel projesinde beş değer girilmeden kapalı ve
+  zararsızdır (`ELEVENLABS_API_KEY`, `ELEVENLABS_POS_AGENT_ID`, `AGENT_TOOL_SECRET`, `AGENT_SESSION_SECRET`,
   `ELEVENLABS_WEBHOOK_SECRET`; ajan ElevenLabs'te önceden açılır, kurulum betiği önce `--kuru` ile okunur; adımlar aynı
   belgede "Kurulum betiği"). Öneri: bas-konuş, yazılı sohbet gerçek anahtarlarla bir kez denendikten sonra yazılsın →
   (3) §4'teki işler. Her iş ayrı dal ve ayrı PR; dal adı `claude/` ile başlamaz.
@@ -46,7 +49,7 @@ Son güncelleme: 12 Aralık 2026 (Kenya bölümü 10 Aralık).
   Uzaktan'a eksiksiz gelir ve "Gün kapalıyken kendiliğinden uygula" onayı verilebilir) ve onayın sonucu Uzaktan › Marina ›
   Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz. GEÇİŞ Marina'nın ölçütleri lafmaliyet
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
-- **Sahipte:** Kasa Asistanının beş ortam değeri (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
+- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
   (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
@@ -137,7 +140,8 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 - **Kapanış saati ve açılış nakdi (KASA-24S):** dokunmatik kasada listeden 01:00 seçimi; günü açan kasiyerin açılış nakdi
   düzeltmesi ve devirden sonra PIN istenmesi.
 - **Yemek kartı telefondan (YK1):** iki şubede ilk telefon yemek kartı satışında onay penceresi çıkıyor mu, Vazgeç'te
-  adisyon açık kalıyor mu, Evet'te ödeme yazılıyor mu (`docs/04-YAZARKASA.md` §10.1).
+  adisyon açık kalıyor mu, Evet'te ödeme yazılıyor mu (`docs/04-YAZARKASA.md` §10.1). Akış tarayıcıda uçtan uca
+  deneniyor (e2e, 13 Aralık: onay penceresi, Vazgeç ve Evet); sahada ilk satış yine bakılmalı.
 - **Yazarkasa fişinin fotoğrafı (GF1):** panel #251 canlıya çıkınca kasada gerçek bir Pavo fişi ve bir Beko Z raporu
   fotoğrafıyla bir kez denenmeli (WhatsApp Web'den indirilmiş dosya, sürükle-bırak); o zamana dek kart "panel henüz güncel
   değil" der.
@@ -151,7 +155,8 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 - **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi. Zincir sahte panelle e2e'de
   deneniyor (`e2e/acilis.mjs`, 12 Aralık: giriş, iki adımlı kod, şube, bağlantıların yazılması ve yeniden başlama, ilk
   personel, internet yokken sonraya bırakma ve sonradan bağlama); sahada kalan gerçek bekçi ve canlı panelin kendisi.
-  Kurulum dosyasının menü kipi reddi (MO-51a) de gerçek Windows'ta denenmedi.
+  Kurulum dosyasının menü kipi reddi (MO-51a) Windows CI'da deneniyor (13 Aralık: "bilinmeyen menü kipi" ve "başka
+  kurulum sürüyor" çıkışları); gerçek kasa bilgisayarında denenmedi.
 - **Basılı gün sonu rehberi** (`~/Downloads/Gun-Sonu-Rehberi.html`): adımları kasadaki `DAY_CLOSE_STEPS`
   (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
   kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.
