@@ -10,9 +10,9 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 
 Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
 
-## 0. Şu anki durum (13 Aralık 2026)
+## 0. Şu anki durum (14 Aralık 2026)
 
-- **Main ve kanal:** 0.51.0 (13 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
+- **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Açık PR'lar:** #324 … #332, dokuz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
@@ -49,7 +49,8 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
   Uzaktan'a eksiksiz gelir ve "Gün kapalıyken kendiliğinden uygula" onayı verilebilir) ve onayın sonucu Uzaktan › Marina ›
   Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz. GEÇİŞ Marina'nın ölçütleri lafmaliyet
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
-- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
+- **Sahipte:** Marina'daki 16 yerel Kenya kopyası satıştan kalksın mı (öneri: evet; panelde canlı veri işi, sahibin
+  kararıyla yapılır; lafmaliyet `KALANLAR.md`); Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
   (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
@@ -270,10 +271,6 @@ PAVO_SERIAL=<cihazın seri numarası>
   (Vercel'de bir satır, kasada bir alan; birkaç dakika). Geçiş sırası önemli: önce bütün kasalar şube anahtarını bilen
   sürüme, sonra kasaya şube anahtarı, en son Vercel (Vercel önce girilirse o şubenin paket siparişleri ve platform
   anahtarları kasa anahtarı alana dek durur).
-- **Panele geçişte patron PIN'i:** tasarımın (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §5.2) acil geri dönüşü
-  "patron PIN'iyle" ister; bugün "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" `senkron.yonet` (varsayılanda
-  patron ve yönetici) ve onay penceresiyle, ayrı patron PIN adımı yok. Sahip isterse uçlara `approverPin` ve yalnız patron
-  kuralı eklenir.
 - **Kasa devri, sonraki adım (KT1-PR3):** teslim alanın PIN onayı, otomatik gün sonu saatinin 05:00'ten önceye çekilmesi,
   Uzaktan'dan sayım. Sahibin kararıyla.
 - **Beko'ya Z komutu (KT2, mali cihaz):** AsilPOS'tan Z komutu gönderilebiliyor mu; önce salt okur keşif.
@@ -291,7 +288,7 @@ PAVO_SERIAL=<cihazın seri numarası>
 
 ## 4. Sıradaki geliştirmeler (öneri sırası)
 
-- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11): kasada sıradaki adım K7-kasa.**
+- **Kasa menüyü panelden alır (lafmaliyet `docs/planlar/kasa-menu-panelden.md` §11):** kasa payı bitti.
   K1, K2 (`karma` kipi), K3 (tetik A ve B), K4
   (panele geçiş: kuru çalıştırma raporu, yeniden etiketleme, yedek ve geri dönüş; `docs/03-ENTEGRASYON.md` §4f), K5
   (Uzaktan'da fiyat), K6 (ürün görseli panelden, 0.37.0), K8 (kaldırılan ürün, "Menüyü yenile") ve GEÇ-OTO bitti.
@@ -299,10 +296,11 @@ PAVO_SERIAL=<cihazın seri numarası>
   `POST /api/panel/menu/mark`, Uzaktan'a `POST /api/uzaktan/menu-isareti`) ve Vercel'in iki
   projesinde (`<VERCEL_PROJESI>` ve Asil yönetim paneli) aynı değerle `ASILPOS_UZAKTAN_PANEL_SECRET` (sahipte / ana
   oturumda; en az 32 karakter, kasa anahtarlarından farklı, okunabilir türde, "sensitive" değil; girilmezse tetik B
-  kapalı kalır, A ve bağlantı sorusu sürer); (b) **K7-kasa** (sahibin kararıyla; panel payı yapıldı): kasada ürün
-  değişikliğinin panele bildirilmesi; bugün panelden gelen ürünün adı ve fiyatı kasada kapalı, yerel ürünler her gün
-  sonunda listeyle gider; kasada düzenleme açılacaksa bildirim kasanın işi. Kasanın uyguladığı işaret panele yalnız
-  bir sonraki menü isteğinde gider (ayrı istek atılmaz). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
+  kapalı kalır, A ve bağlantı sorusu sürer). **K7-kasa yapılmaz (sahip, 14 Aralık 2026):** panelden gelen ürünün adı ve
+  fiyatı kasada kapalı kalır, kasada ürün değişikliği panele bildirilmez; yerel ürünler her gün sonunda listeyle gider.
+  Kasanın uyguladığı işaret panele yalnız bir sonraki menü isteğinde gider (ayrı istek atılmaz). Panele geçiş ve siteye
+  dönüş 0.54.0'dan beri patron PIN'i ister (sunucuda denetlenir; "Panele geçişi dene" PIN istemez). Panele geçiş gerçek
+  kasa yedeğinin kopyasında denenmedi.
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
@@ -316,11 +314,10 @@ PAVO_SERIAL=<cihazın seri numarası>
   `index.html`'i paylaşır, Uzaktan derleme bayrağıyla ayrılır).
 - **Kafe tarafında sahibin kararıyla alınabilecek küçük işler** (12 Aralık 2026'da kodla doğrulandı, yapılmadı; kaynak
   `docs/02-PLAN.md` "Sonra" ve "Açık kalan", `docs/08-POS-ARASTIRMA.md`): tek zorunlu tek seçimlik grupta (Türk kahvesinin
-  şekeri) seçime dokunmak ürünü eklesin (kasiyerin her gün kullandığı akışı değiştirir); ürün kartına uzun basınca
-  Tükendi (siteli üründe sitede de kapatır); grup başına "her seferinde göster" (göç ister); adisyon indiriminin 1-2
-  kuruşluk yuvarlaması için adisyon düzeyinde yuvarlama alanı (göç ve `shared/order-calc.ts` ister; tam liralı menüde
-  canlıda çıkması beklenmez); müşteri ekranına ad seçimi (bugün her cihaz `kasa` adlı tek ekrana yansır; ikinci kasa
-  aynı ekranı ezer); Trendyol Go'nun gerçek komisyonu (hesap kesimi ucu bağdaştırıcıda yok, bugün tahmin).
+  şekeri) seçime dokunmak ürünü eklesin (kasiyerin her gün kullandığı akışı değiştirir); grup başına "her seferinde
+  göster" (göç ister); adisyon indiriminin 1-2 kuruşluk yuvarlaması için adisyon düzeyinde yuvarlama alanı (göç ve
+  `shared/order-calc.ts` ister; tam liralı menüde canlıda çıkması beklenmez); Trendyol Go'nun gerçek komisyonu (hesap
+  kesimi ucu bağdaştırıcıda yok, bugün tahmin).
 
 1. **baslat.cmd güncellemeyle değişmez (bilerek):** kurulum klasöründe durur, otomatik güncelleme yalnız `app\`'i
    değiştirir. Çalışan toplu dosyayı değiştirmek güvenli değil (cmd.exe dosyayı satır satır okur). 21 Kasım'daki Node
