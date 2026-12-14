@@ -49,7 +49,8 @@ AsilPOS'un Windows kurulumu güvenlik duvarında 4000 numaralı portu yalnız ka
 
 ## 4. AsilPOS Uzaktan (Vercel): kurulumsuz, salt okunur
 
-Telefona uygulama kurmadan, herhangi bir tarayıcıdan: `https://lafpos.vercel.app`, patron parolasıyla. Patron
+Telefona uygulama kurmadan, herhangi bir tarayıcıdan: `https://lafpos.laffogato.net` (eski `lafpos.vercel.app` adresi
+aynı yere gider), patron parolasıyla. Patron
 paneli, masalar, açık adisyonların kalemleri, bar kuyruğu ve Raporlar (aşağıda); işlem yapılmaz (iptal, ödeme, Tükendi kafedeki kasadan
 ya da Tailscale ile). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu ritimle iter:
 
@@ -438,7 +439,7 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
 |---|---|
 | Vercel › `lafpos` projesi › Storage | Upstash Redis (ücretsiz plan yeter; `KV_REST_API_URL`, `KV_REST_API_TOKEN` kendiliğinden gelir) |
 | Vercel › `lafpos` projesi › Environment Variables | Ad değişikliğinden önce girilen `LAFPOS_*` adları da okunur (aynı ayar iki adla girilirse `ASILPOS_*` geçer). `ASILPOS_CLOUD_SECRET` (en az 32 karakter); üyelik için `ASILPOS_UYE_EPOSTA` ve gizli `ASILPOS_UYE_DAVET` (parola ilk girişte belirlenir); eski düzende parolayı açmak için `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` ve `ASILPOS_UZAKTAN_PAROLA` (en az 10) |
-| Kafede `ayarlar.env` / `.env` | `ASILPOS_CLOUD_URL=https://lafpos.vercel.app`, `ASILPOS_CLOUD_SECRET` (Vercel'dekiyle aynı); isteğe bağlı şube anahtarı `ASILPOS_CLOUD_SUBE_SECRET` (§6) |
+| Kafede `ayarlar.env` / `.env` | `ASILPOS_CLOUD_URL=https://lafpos.laffogato.net` (eski `lafpos.vercel.app` da aynı yere gider), `ASILPOS_CLOUD_SECRET` (Vercel'dekiyle aynı); isteğe bağlı şube anahtarı `ASILPOS_CLOUD_SUBE_SECRET` (§6) |
 | Vercel › `lafpos` projesi › Environment Variables (şube anahtarı) | İsteğe bağlı, şube başına `ASILPOS_CLOUD_SECRET_<ŞUBE>` (ör. `ASILPOS_CLOUD_SECRET_MARINA`; en az 32 karakter, ortak anahtardan ve öbür şubelerinkinden farklı); §6 |
 | Vercel › `lafpos` projesi › Environment Variables (anahtar değişimi) | Yalnız değişim süresince, birkaç gün: önceki değerler `LAFPOS_CLOUD_SECRET_ONCEKI` (şimdiki değerin bugünkü adının yanında; yeni adıyla `ASILPOS_CLOUD_SECRET_ONCEKI` da sayılır) ve `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI`; §7 |
 | Vercel › `lafpos` projesi › Environment Variables (Yemeksepeti) | Entegratörün (NextGen Yazılım) bilgileri, şubesiz: `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_PLUGIN_SECRET` (Delivery Hero'nun JWT anahtarı), isteğe bağlı `YEMEKSEPETI_CHAIN_CODE`. Restoranların POS kimliği panelden gelir ve kasa onu Uzaktan'a kaydeder; eski `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` adları da sayılır. Plugin adresi `https://lafpos.laffogato.net/api/yemeksepeti`; ayrıntı `docs/PAKET-PLATFORMLARI.md` |

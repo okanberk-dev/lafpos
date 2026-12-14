@@ -1,6 +1,6 @@
 import { tl } from '@shared/money';
 import { PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload } from '@shared/platforms';
-import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
+import { bodyReadError, networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
 /**
  * Trendyol Go Yemek (Uber Eats Türkiye siparişleri de buradan gelir) bağdaştırıcısı: yalnız yoklama (platform
@@ -393,7 +393,7 @@ export async function trendyolRequest(c: TrendyolConfig, method: 'GET' | 'PUT' |
       throw networkError(e, timeoutMs);
     });
     const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs);
+      throw bodyReadError(e, timeoutMs);
     });
     let json: unknown = null;
     try {
