@@ -1,7 +1,7 @@
 import { Lock, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { KontrolRol } from '@shared/kontrol';
-import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, type Permission, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, ROLES } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Field, Select } from '@/components/ui/Field';
 import { Badge, Card } from '@/components/ui/misc';
@@ -12,6 +12,7 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, type SekmeProps } from './ortak';
+import { rolYetkiGorunumu } from './yardimci';
 
 const ayni = (a: Permission[], b: Permission[]) => a.length === b.length && a.every((p) => b.includes(p));
 /** Yetki grubunun etiketi: cümle düzeninde (Yönetim › Roller ve yetkiler gibi) */
@@ -49,7 +50,8 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
   const kayitNeden = neden('rol.yetki');
   const kapali = kilitli || !!kayitNeden;
   const liste = gorunen(r);
-  const toplam = ALL_PERMISSIONS.length;
+  // Kasanın bildirmediği mağaza yetkisi (kafede iade.yap, iade.onay) ekranda yok; toplam ve varsayılan da onsuz
+  const { toplam, varsayilan, gruplar } = rolYetkiGorunumu(roller);
   const bekliyor = (x: KontrolRol) => bekleyen.has(`rol:${x.rol}`) || (!!gonderilen[x.rol] && bekleyenIdler.has(gonderilen[x.rol]!.id));
 
   const toggle = (p: Permission) =>
@@ -112,8 +114,8 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
             {r.ozel && !kilitli && <Badge>Varsayılandan farklı</Badge>}
             {bekliyor(r) && <BekliyorRozeti isler={bekleyen.get(`rol:${r.rol}`)} />}
             <span className="flex-1" />
-            {!kilitli && !ayni(liste, ROLE_DEFAULTS[r.rol]) && (
-              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} disabled={!!kayitNeden} onClick={() => setTaslak((t) => ({ ...t, [r.rol]: ROLE_DEFAULTS[r.rol] }))}>
+            {!kilitli && !ayni(liste, varsayilan(r.rol)) && (
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} disabled={!!kayitNeden} onClick={() => setTaslak((t) => ({ ...t, [r.rol]: varsayilan(r.rol) }))}>
                 Varsayılana dön
               </Button>
             )}
@@ -122,7 +124,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
         </div>
       </Card>
 
-      {PERMISSION_GROUPS.map((g) => (
+      {gruplar.map((g) => (
         <section key={g.key} aria-labelledby={`yetki-${g.key}`}>
           <h3 id={`yetki-${g.key}`} className="flex items-baseline justify-between gap-3 px-1 pb-2">
             <span className={GROUP_LABEL}>{g.label}</span>

@@ -14,6 +14,7 @@ import {
   type KontrolDurumu,
   type KontrolGecmisi,
   type KontrolPaneli,
+  type KontrolRol,
   type MenuIkiz,
   ozetAdi,
   type PlatformIkiz,
@@ -27,7 +28,8 @@ import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IK
 import { parseTL } from '@shared/money';
 import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
-import { type Role, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, type Role, ROLES } from '@shared/permissions';
+import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
@@ -982,4 +984,21 @@ export function yanYanaSatirlar(kasalar: readonly { kasa: string; urunler: reado
     }
   }
   return [...out.values()];
+}
+
+/**
+ * Roller sekmesinin gösterdiği yetkiler. Mağazaya özel ekin yetkisi (shared/profil-ekranlari.ts `PROFIL_EK_YETKILERI`:
+ * `iade.yap`, `iade.onay`) yalnız kasa onu bildiriyorsa görünür: kasa rol setlerini profiline göre süzerek gönderir ve
+ * patron satırının izinleri kasanın görünür setinin tamamıdır. Kafe kasası (ve ek yetkiyi bilmeyen eski sürüm) onları
+ * göndermez: ekranda satırı yok, toplamda sayılmaz, varsayılanla karşılaştırmaya ve "Varsayılana dön"e girmez
+ */
+export function rolYetkiGorunumu(roller: readonly KontrolRol[]) {
+  const patron = roller.find((x) => x.rol === 'patron')?.izinler ?? ALL_PERMISSIONS;
+  const gorunur = (p: Permission) => !PROFIL_EK_YETKILERI[p] || patron.includes(p);
+  return {
+    gorunur,
+    toplam: ALL_PERMISSIONS.filter(gorunur).length,
+    varsayilan: (rol: Role): Permission[] => ROLE_DEFAULTS[rol].filter(gorunur),
+    gruplar: PERMISSION_GROUPS.map((g) => ({ ...g, permissions: g.permissions.filter(gorunur) })).filter((g) => g.permissions.length > 0),
+  };
 }
