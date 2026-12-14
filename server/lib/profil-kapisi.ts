@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
-import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, profilEkOzelligiKapali, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
 import type { Permission, Role } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { type DB, db, schema, type Tx } from '../db/client';
@@ -31,9 +31,12 @@ export const kasadaAcik = (kapi: ProfilKapiAnahtari, t: Tx | DB = db): boolean =
 /** Mağazaya özel ek (KP-13; `PROFIL_EKLERI`) bu kasada açık mı: kafede (profil yok ya da varsayılan) hiçbir zaman */
 export const kasadaEkAcik = (ek: ProfilEkAnahtari, t: Tx | DB = db): boolean => ekAcik(ek, kasaProfili(t));
 
-/** Kapalı ekin hatası (403 `profil_kapali`, `ek` ile) */
+/**
+ * Kapalı ekin hatası (403 `profil_kapali`, `ek` ile). Mağazada ekin özelliği kapalıysa (stok ya da iade) ayrıca `kural`
+ * (`ozellik.<ek>`): istemci "bu şubede açık değil" metnini çevirir (`hata.profil_kapali.ozellik.<ek>`). Kafede `kural` yok
+ */
 export function profilEkKapaliHatasi(ek: ProfilEkAnahtari, p: SubeProfili = kasaProfili()): HttpError {
-  return new HttpError(403, profilEkKapaliMetni(ek, p), PROFIL_KAPALI, { ek });
+  return new HttpError(403, profilEkKapaliMetni(ek, p), PROFIL_KAPALI, { ek, ...(profilEkOzelligiKapali(ek, p) ? { kural: `ozellik.${ek}` } : {}) });
 }
 
 /** Ek kapalıysa 403 `profil_kapali` (mağazaya özel uç: KP-16a Yönetim › Stok) */

@@ -6,6 +6,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.53.0 (14 Aralık 2026)
 
+- Mağaza kasasında dil İngilizce seçiliyken ürün ekranındaki mağaza bilgileri (stok kodu, grup kodu, satış birimi, liste
+  fiyatı, nitelikler), ürün listesindeki satır ve bu alanların uyarıları da İngilizce görünür. Kafe kasalarında hiçbir şey
+  değişmedi.
 - Mağaza şubesinin kasası satılan ürünün stoğunu tutar: satış kapanınca stok düşer, iptal ve iadede geri gelir (hasarlı
   iade stoğa dönmez). Kalan adetler, barkodla arama ve ürünün hareket geçmişi Yönetim › Stok'ta görülür. Kafe kasalarında
   hiçbir şey değişmedi.

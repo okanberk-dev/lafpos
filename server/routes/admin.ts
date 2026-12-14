@@ -13,6 +13,7 @@ import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
+import { cevir } from '@shared/dil';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
@@ -225,11 +226,12 @@ type ProductRow = typeof schema.products.$inferSelect;
  * Stok kodu ve grup kodu: saklanan hali `urunKoduYaz` (boşluk atılır, iç boşluklar teke iner, harfler büyür: 'nv-bej-200' ile
  * 'NV-BEJ-200' aynı kod), boş metin alanı boşaltır; sınır çevrilmiş metinde
  */
-const urunKodu = z
-  .string()
-  .nullish()
-  .transform((v) => (v == null ? v : urunKoduYaz(v)))
-  .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı` });
+const urunKodu = (kural: 'stokKoduUzun' | 'grupKoduUzun') =>
+  z
+    .string()
+    .nullish()
+    .transform((v) => (v == null ? v : urunKoduYaz(v)))
+    .refine((v) => v == null || v.length <= URUN_KODU_EN_COK, { message: `En çok ${URUN_KODU_EN_COK} harf olmalı`, params: { kural } });
 const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK_ADI_EN_COK), value: z.string().trim().min(1).max(NITELIK_DEGERI_EN_COK) });
 /**
  * Ürünün mağaza alanları (sınırlar shared/urun-alanlari.ts): stok kodu, grup kodu, nitelikler (en çok 8 çift, ad tekil),
@@ -237,14 +239,14 @@ const nitelikShape = z.strictObject({ name: z.string().trim().min(1).max(NITELIK
  * yazılır (`magazaAlanKapisi`)
  */
 const productMagaza = z.object({
-  sku: urunKodu,
-  groupCode: urunKodu,
+  sku: urunKodu('stokKoduUzun'),
+  groupCode: urunKodu('grupKoduUzun'),
   attributes: z
     .array(nitelikShape)
     .max(NITELIK_EN_COK)
     .superRefine((l, ctx) => {
       const adlar = l.map((n) => nitelikAnahtari(n.name));
-      if (new Set(adlar).size !== adlar.length) ctx.addIssue({ code: 'custom', message: 'Aynı nitelik adı iki kez yazılamaz' });
+      if (new Set(adlar).size !== adlar.length) ctx.addIssue({ code: 'custom', message: 'Aynı nitelik adı iki kez yazılamaz', params: { kural: 'nitelikTekrar' } });
     })
     .nullish()
     .transform((v) => (v && !v.length ? null : v)),
@@ -252,6 +254,8 @@ const productMagaza = z.object({
   saleUnit: z.string().max(20).nullish(),
   listPrice: kurus.nullish(),
 });
+/** Doğrulama hatasında kural alanı (`kural`) yalnız mağaza kasasında: kafe kasasının hata gövdesi alan alan aynı kalır */
+const magazaKurali = () => kasadaEkAcik('magazaUrun');
 type MagazaGirdisi = { sku?: string | null; groupCode?: string | null; attributes?: UrunNiteligi[] | null; saleUnit?: string | null; listPrice?: number | null };
 const MAGAZA_ALANLARI = ['sku', 'groupCode', 'attributes', 'saleUnit', 'listPrice'] as const;
 
@@ -277,7 +281,7 @@ function satisBirimiKurali(m: MagazaGirdisi, p: ProductRow | null): void {
     delete m.saleUnit;
     return;
   }
-  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation');
+  throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation', { kural: 'satisBirimi', deger: v });
 }
 
 /** Mağaza alanlarının ürün tablosuna yazılan hali: gönderilmeyen alan yok, nitelikler JSON metni */
@@ -300,7 +304,8 @@ function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA
  * 'NV-BEJ-200'ye takılır). Okutma okunan metni hem barkod hem stok kodu olarak aradığı için çapraz da denetlenir (barkod başka
  * ürünün stok koduyla aynı olamaz) ve GTIN denkleri aynı sayılır (`barkodDenkleri`: UPC-A `036000291452` ile EAN-13
  * `0036000291452`). Kafe kasasında barkod kuralı bugünkü gibi: tekillik yok.
- * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de
+ * 409 `barcode_taken` / `sku_taken`, sahibi `productId`'de; değer, ürünün adı ve yeri (`deger`, `urun`, `yer`) istemcinin çevirisi için;
+ * çapraz çakışmada (barkod başka ürünün stok kodu ya da tersi) ayrıca `kural: 'capraz'` (sözlükte `hata.<code>.capraz`)
  */
 function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: string | null }, selfId: string | null): void {
   if (!kasadaEkAcik('magazaUrun', t)) return;
@@ -308,12 +313,12 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
   // Okutma (KP-14) okunan metni hem barkod hem stok kodu olarak ve GTIN denkleriyle arar: barkod başka ürünün barkodu ya da
   // stok koduyla, stok kodu başka ürünün stok kodu ya da barkoduyla çakışamaz (inceleme, 11 Ara 2026)
   const kurallar = [
-    ['barcode', 'barcode', P.barcode, 'Barkod', 'barcode_taken', ''],
-    ['barcode', 'sku', P.sku, 'Barkod', 'barcode_taken', ' stok kodu olarak'],
-    ['sku', 'sku', P.sku, 'Stok kodu', 'sku_taken', ''],
-    ['sku', 'barcode', P.barcode, 'Stok kodu', 'sku_taken', ' barkodu olarak'],
+    ['barcode', 'barcode', P.barcode, 'barcode_taken', false],
+    ['barcode', 'sku', P.sku, 'barcode_taken', true],
+    ['sku', 'sku', P.sku, 'sku_taken', false],
+    ['sku', 'barcode', P.barcode, 'sku_taken', true],
   ] as const;
-  for (const [alan, karsi, kolon, ad, kod, nasil] of kurallar) {
+  for (const [alan, karsi, kolon, kod, capraz] of kurallar) {
     const v = alanlar[alan];
     if (!v) continue;
     const degerler = barkodDenkleri(karsi === 'barcode' ? (barkodYaz(v) ?? v) : v);
@@ -327,9 +332,12 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
       .where(selfId ? and(eslesme, ne(P.id, selfId)) : eslesme)
       .get();
     if (!o) continue;
-    const durum = o.extRemovedAt != null ? ' (şubenin menüsünden kaldırılmış)' : o.hidden ? ' (kasada gizli)' : '';
-    const sonu = nasil ? 'barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir' : `aynı ${ad.toLocaleLowerCase('tr-TR')} iki üründe olamaz`;
-    throw new HttpError(409, `${ad} ${v} ${o.name} ürününde${nasil} kullanılıyor${durum}; ${sonu}`, kod, { productId: o.id });
+    // İleti sözlükten (Türkçesi); değer, ürün ve yeri yanıtta da: istemci etkin dilde kurar (`hata.barcode_taken`, çapraz
+    // çakışmada `hata.barcode_taken.capraz`)
+    const yer = o.extRemovedAt != null ? 'kaldirildi' : o.hidden ? 'gizli' : null;
+    const doldurma = { deger: v, urun: o.name, yer: yer ? cevir('tr', `hata.urunYeri.${yer}`) : '' };
+    const ileti = capraz ? cevir('tr', `hata.${kod}.capraz`, doldurma) : cevir('tr', `hata.${kod}`, doldurma);
+    throw new HttpError(409, ileti, kod, { productId: o.id, deger: v, urun: o.name, ...(yer ? { yer } : {}), ...(capraz ? { kural: 'capraz' } : {}) });
   }
 }
 
@@ -341,7 +349,7 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
  * Uzaktan'ın fiyat komutu, panel ve site eşitlemesi) liste fiyatına bakmaz: satış fiyatı liste fiyatına ulaşınca ya da onu
  * aşınca indirim gösterilmez (`listeFiyatiIndirimli`), kayıt engellenmez. Bu yüzden kural bir veri değişmezi değil, girilen
  * liste fiyatının yazma anındaki denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir.
- * 422 `list_price_below_price`
+ * 422 `list_price_below_price` (tutarlar `listPrice` ve `price` alanında da: istemci etkin dilde kurar)
  */
 function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: ProductRow | null): void {
   tamBirim('Liste fiyatı', m.listPrice);
@@ -349,7 +357,7 @@ function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: Produ
   const liste = m.listPrice;
   const satis = price ?? p?.price ?? 0;
   if (liste < satis) {
-    throw new HttpError(422, `Liste fiyatı (${tl(liste)}) satış fiyatından (${tl(satis)}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)`, 'list_price_below_price');
+    throw new HttpError(422, cevir('tr', 'hata.list_price_below_price', { liste: tl(liste), satis: tl(satis) }), 'list_price_below_price', { listPrice: liste, price: satis });
   }
 }
 
@@ -448,7 +456,7 @@ adminRoutes.post('/products', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
-  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }));
+  const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }), magazaKurali);
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   // Vergi kodu (KP-6b): profilde vergi yoksa yazılmaz (`kod` boş), varsa gelen kod ya da orandan çözülen kod
   const vergi = urunVergisi({ kdvRate: input.kdvRate, taxCode });
@@ -489,6 +497,7 @@ adminRoutes.patch('/products/:id', async (c) => {
   const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(
     c,
     patchOf(productLocal).merge(patchOf(productPos)).merge(patchOf(productMagaza)).extend({ groupIds: groupIdsShape.optional() }),
+    magazaKurali,
   );
   tamBirim('Ürün fiyatı', input.price, input.priceL);
   // Vergi kodu (KP-6b): yalnız kod gelirse oran koddan; yalnız oran gelirse kod orandan (eski kod o oranda geçerliyse kalır).

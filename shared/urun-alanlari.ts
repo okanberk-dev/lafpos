@@ -8,6 +8,7 @@
  * Kafe kasasında alanlar boştur ve ürün kaydında (açılış verisi, Yönetim › Ürünler listesi) HİÇ yazılmaz: boş alan `null`
  * olarak da gitmez (`urunMagazaAlanlari`), kafenin yanıtı bayt bayt aynı kalır (tests/urun-alanlari-sabit.test.ts).
  */
+import { cevir, type Dil } from './dil';
 
 /** Stok kodu ve grup kodunun en uzun hali (barkodla aynı) */
 export const URUN_KODU_EN_COK = 40;
@@ -20,25 +21,21 @@ export const NITELIK_DEGERI_EN_COK = 60;
 
 /**
  * Satış birimi kodları. Kod KARARLIDIR (ürün kaydında saklanır; eTIMS dalgası KRA'nın miktar birimi kodlarına buradan
- * eşler): yeni birim sona eklenir, var olan kod değişmez ve silinmez. Görünen ad `SATIS_BIRIMI_ADLARI`'ndan (dil seçimi
- * gelince çeviri sözlüğüne taşınır)
+ * eşler): yeni birim sona eklenir, var olan kod değişmez ve silinmez. Görünen ad çeviri sözlüğünde (`satisBirimi.<kod>`,
+ * shared/dil/tr.ts ve en.ts): yeni birimin adı orada iki dilde yazılır
  */
 export const SATIS_BIRIMLERI = ['adet', 'cift', 'takim', 'paket', 'metre', 'kg'] as const;
 export type SatisBirimi = (typeof SATIS_BIRIMLERI)[number];
 
-export const SATIS_BIRIMI_ADLARI: Readonly<Record<SatisBirimi, { tr: string; en: string }>> = {
-  adet: { tr: 'Adet', en: 'Piece' },
-  cift: { tr: 'Çift', en: 'Pair' },
-  takim: { tr: 'Takım', en: 'Set' },
-  paket: { tr: 'Paket', en: 'Pack' },
-  metre: { tr: 'Metre', en: 'Metre' },
-  kg: { tr: 'Kilogram', en: 'Kilogram' },
-};
-
 export const satisBirimiMi = (x: unknown): x is SatisBirimi => typeof x === 'string' && (SATIS_BIRIMLERI as readonly string[]).includes(x);
 
-/** Birimin görünen adı; bilinmeyen kod (yeni sürümün birimi) olduğu gibi */
-export const satisBirimiAdi = (kod: string, dil: 'tr' | 'en' = 'tr'): string => (satisBirimiMi(kod) ? SATIS_BIRIMI_ADLARI[kod][dil] : kod);
+/** Birimin görünen adı sözlükten (verilen dilde; sunucu ve fiş Türkçe ister); bilinmeyen kod (yeni sürümün birimi) olduğu gibi */
+export const satisBirimiAdi = (kod: string, dil: Dil = 'tr'): string => (satisBirimiMi(kod) ? cevir(dil, `satisBirimi.${kod}`) : kod);
+
+/** Birimlerin iki dildeki adı (sözlükten; `satisBirimiAdi` ile aynı) */
+export const SATIS_BIRIMI_ADLARI: Readonly<Record<SatisBirimi, { tr: string; en: string }>> = Object.fromEntries(
+  SATIS_BIRIMLERI.map((b) => [b, { tr: satisBirimiAdi(b, 'tr'), en: satisBirimiAdi(b, 'en') }]),
+) as Record<SatisBirimi, { tr: string; en: string }>;
 
 /** Ad ve değer çifti: `{ name: 'Colour', value: 'Beige' }` */
 export interface UrunNiteligi {

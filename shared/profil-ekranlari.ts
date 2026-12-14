@@ -1,3 +1,4 @@
+import { cevir, type Dil } from './dil';
 import type { KomutTuru } from './kontrol';
 import type { Permission, Role } from './permissions';
 import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
@@ -108,39 +109,38 @@ export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | nul
  * mağazada kapanır); ek varsayılan profilde hep KAPALIDIR (mağazaya özel olan kafede yoktur). Kapı tablosuna girmez:
  * `PROFIL_KAPI_ANAHTARLARI`'nı tarayan yardımcılar ("profil kafe ekranlarını kapatıyor mu",
  * server/sync/sitesiz-kurulum.ts) ekleri saymaz. Kapalı ekin ucu ya da alanı 403 `profil_kapali` alır
- * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`)
+ * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`).
+ * Ekin adı ve kapalı metni tabloda değil, yalnız çeviri sözlüğünde (`hata.profil_kapali.ek.<ek>`; `profilEkKapaliMetni`)
  */
 export const PROFIL_EKLERI = {
   magazaUrun: {
-    ad: 'Mağaza ürün bilgileri',
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
   // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu)
   magazaSatis: {
-    ad: 'Perakende satış ekranı',
     isTurleri: ['perakende'],
     kapsam: 'okuyucuyla satış ekranı, sunucuda ürün araması ve aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet)',
   },
   // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
   magazaStok: {
-    ad: 'Stok',
     isTurleri: ['perakende'],
     ozellik: 'stok',
     kapsam: 'stok defteri (satışta düşme; iptal, ödeme iptali, yeniden açma ve iadede geri alma; hasarlı iade), Yönetim › Stok ve uçları',
   },
   // KP-17a: önceki günlerin fişinden iade; mağazada da yalnız şubenin `iade` özelliği açıkken (docs/kenya/iade-tasarim.md)
   magazaIade: {
-    ad: 'Günler arası iade',
     isTurleri: ['perakende'],
     ozellik: 'iade',
     kapsam: 'önceki günlerin fişinden iade belgesi (İade ekranı ve uçları, iade süresi ayarı, ürünün "iade edilmez (hijyen)" işareti, iade yetkileri), Z\'de ve gün yükünde önceki gün iadeleri bloğu',
   },
 } as const satisfies Record<string, ProfilEki>;
 
-/** Mağazaya özel ek: açık olduğu iş türleri; `ozellik` verilmişse şubenin profilinde o özellik de açık olmalı */
+/**
+ * Mağazaya özel ek: açık olduğu iş türleri; `ozellik` verilmişse şubenin profilinde o özellik de açık olmalı. Adı ve kapalı
+ * metni tabloda değil, çeviri sözlüğünde (`hata.profil_kapali.ek.<ek>`, özelliği olanda `hata.profil_kapali.ozellik.<ek>`)
+ */
 export interface ProfilEki {
-  ad: string;
   isTurleri: readonly IsTuru[];
   /** Profilin `ozellikler` dizisinde bulunması gereken kimlik (plan §3.4 özellik kataloğu) */
   ozellik?: string;
@@ -162,13 +162,21 @@ export function ekAcik(ek: ProfilEkAnahtari, p: SubeProfili | null | undefined):
 
 /**
  * Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"; mağazada özelliği kapalıysa "Stok bu
- * şubede açık değil"
+ * şubede açık değil". Çeviri sözlüğünden (`hata.profil_kapali.ek.<ek>`, `hata.profil_kapali.ozellik.<ek>`): sunucu
+ * Türkçesini yazar, istemci 403 `profil_kapali` yanıtının `ek` (özelliği kapalıysa `kural`) alanından çevirir (src/lib/api.ts)
  */
-export function profilEkKapaliMetni(ek: ProfilEkAnahtari, p?: SubeProfili | null): string {
-  const e: ProfilEki = PROFIL_EKLERI[ek];
-  if (p && !etkisiz(p) && e.isTurleri.includes(p.isTuru) && e.ozellik && !p.ozellikler.includes(e.ozellik)) return `${e.ad} bu şubede açık değil`;
-  return `${e.ad} yalnız mağaza şubesinde kullanılır`;
+export function profilEkKapaliMetni(ek: ProfilEkAnahtari, p?: SubeProfili | null, dil: Dil = 'tr'): string {
+  return profilEkOzelligiKapali(ek, p) ? cevir(dil, `hata.profil_kapali.ozellik.${ek as ProfilOzellikliEk}`) : cevir(dil, `hata.profil_kapali.ek.${ek}`);
 }
+
+/** Şube ekin iş türünde ama ekin istediği özellik profilde kapalı mı (mağazada stok ya da iade kapalı) */
+export function profilEkOzelligiKapali(ek: ProfilEkAnahtari, p?: SubeProfili | null): boolean {
+  const e: ProfilEki = PROFIL_EKLERI[ek];
+  return !!p && !etkisiz(p) && e.isTurleri.includes(p.isTuru) && !!e.ozellik && !p.ozellikler.includes(e.ozellik);
+}
+
+/** Özelliğe bağlı ekler (kapalı metni `hata.profil_kapali.ozellik.<ek>`) */
+type ProfilOzellikliEk = { [K in ProfilEkAnahtari]: (typeof PROFIL_EKLERI)[K] extends { ozellik: string } ? K : never }[ProfilEkAnahtari];
 
 // ─── Ekranlar ───────────────────────────────────────────────────────────────
 

@@ -68,8 +68,12 @@ export function constraintError(err: unknown): HttpError | null {
   return null;
 }
 
-/** Gövdeyi zod şemasıyla doğrular; hata mesajını Türkçe ve alan adlı döndürür. */
-export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+/**
+ * Gövdeyi zod şemasıyla doğrular; hata mesajını Türkçe ve alan adlı döndürür. `kuralli` verilir ve doğru dönerse ilk
+ * sorunun kuralı (şemada `params: { kural }`) yanıta `kural` alanı olarak yazılır: istemci aynı `validation` kodunun bu
+ * çeşidini çevirir (`hata.validation.<kural>`, src/lib/api.ts). İleti aynı kalır; `kuralli` yalnız hata anında çağrılır
+ */
+export async function body<T extends z.ZodType>(c: Context, schema: T, kuralli?: () => boolean): Promise<z.infer<T>> {
   let raw: unknown;
   try {
     raw = await c.req.json();
@@ -80,7 +84,9 @@ export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     const field = first?.path.join('.') || 'gövde';
-    throw new HttpError(422, `Geçersiz alan: ${field} (${first?.message ?? 'hatalı değer'})`, 'validation');
+    const kural = first?.code === 'custom' ? (first.params as { kural?: unknown } | undefined)?.kural : undefined;
+    const extra = typeof kural === 'string' && kuralli?.() ? { kural } : undefined;
+    throw new HttpError(422, `Geçersiz alan: ${field} (${first?.message ?? 'hatalı değer'})`, 'validation', extra);
   }
   return parsed.data;
 }

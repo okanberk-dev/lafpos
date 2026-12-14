@@ -374,8 +374,6 @@ export const tr = {
   'hata.reference_setting': 'İşlem kodu ayarı sorulmaz, isteğe bağlı ya da zorunlu olur',
   'hata.barcode_not_found': 'Bu barkodla ürün yok',
   'hata.barcode_ambiguous': "Bu barkod birden çok üründe. Ürünü listeden seçin; yinelenen barkodu Yönetim › Ürünler'de düzeltin",
-  'hata.barcode_taken': 'Bu barkod başka bir üründe (barkodu ya da stok kodu olarak) kullanılıyor; aynı kod iki üründe olamaz',
-  'hata.sku_taken': 'Bu stok kodu başka bir üründe (stok kodu ya da barkodu olarak) kullanılıyor; aynı kod iki üründe olamaz',
 
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'İade',
@@ -607,6 +605,67 @@ export const tr = {
   'odemeSonuc.siradakiPay': 'Sıradaki pay',
   'odemeSonuc.kalaniAl': 'Kalanı al',
   'odemeSonuc.fisYazdir': 'Fiş yazdır',
+
+  // Mağaza ürün alanlarının hataları (KP-13; server/routes/admin.ts). Tekillik ve liste fiyatı iletisini sunucu da buradan
+  // kurar (Türkçesi yanıttaki iletinin aynısı); `{deger}`, `{urun}`, `{yer}`, `{liste}`, `{satis}` yanıtın alanlarından
+  // (src/lib/api.ts). `hata.<code>.<kural>`: aynı kodun (`validation`) yanıtında `kural` alanı olan çeşidi; kapalı ekin
+  // hatası `hata.profil_kapali.ek.<ek>` (mağazada ekin özelliği kapalıysa `hata.profil_kapali.ozellik.<ek>`)
+  'hata.barcode_taken': 'Barkod {deger} {urun} ürününde kullanılıyor{yer}; aynı barkod iki üründe olamaz',
+  'hata.sku_taken': 'Stok kodu {deger} {urun} ürününde kullanılıyor{yer}; aynı stok kodu iki üründe olamaz',
+  'hata.barcode_taken.capraz': 'Barkod {deger} {urun} ürününde stok kodu olarak kullanılıyor{yer}; barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir',
+  'hata.sku_taken.capraz': 'Stok kodu {deger} {urun} ürününde barkodu olarak kullanılıyor{yer}; barkod ve stok kodu iki üründe aynı olamaz, okutmada iki ürün eşleşir',
+  'hata.urunYeri.gizli': ' (kasada gizli)',
+  'hata.urunYeri.kaldirildi': ' (şubenin menüsünden kaldırılmış)',
+  'hata.list_price_below_price': 'Liste fiyatı ({liste}) satış fiyatından ({satis}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)',
+  'hata.profil_kapali.ek.magazaUrun': 'Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır',
+  'hata.profil_kapali.ek.magazaSatis': 'Perakende satış ekranı yalnız mağaza şubesinde kullanılır',
+  'hata.profil_kapali.ek.magazaStok': 'Stok yalnız mağaza şubesinde kullanılır',
+  'hata.profil_kapali.ek.magazaIade': 'Günler arası iade yalnız mağaza şubesinde kullanılır',
+  'hata.profil_kapali.ozellik.magazaStok': 'Stok bu şubede açık değil',
+  'hata.profil_kapali.ozellik.magazaIade': 'Günler arası iade bu şubede açık değil',
+  'hata.validation.stokKoduUzun': 'Geçersiz alan: sku (En çok 40 harf olmalı)',
+  'hata.validation.grupKoduUzun': 'Geçersiz alan: groupCode (En çok 40 harf olmalı)',
+  'hata.validation.nitelikTekrar': 'Geçersiz alan: attributes (Aynı nitelik adı iki kez yazılamaz)',
+  'hata.validation.satisBirimi': 'Geçersiz alan: saleUnit (bilinmeyen satış birimi “{deger}”; adet, cift, takim, paket, metre, kg olmalı)',
+
+  // Mağaza ürün bilgileri (KP-13): Yönetim › Ürünler çekmecesinin bölümü, listenin ikincil satırı ve arama (yalnız mağaza
+  // kasasında; kafe kasasında liste satırı Türkçe kalır)
+  'magazaUrun.baslik': 'Mağaza bilgileri',
+  'magazaUrun.barkod': 'Barkod',
+  'magazaUrun.stokKodu': 'Stok kodu',
+  'magazaUrun.stokKoduIpucu': 'mağazanın kodu (SKU)',
+  'magazaUrun.grupKodu': 'Grup kodu',
+  'magazaUrun.grupKoduIpucu': 'renk ve ebat çeşitlerini bağlar',
+  'magazaUrun.satisBirimi': 'Satış birimi',
+  'magazaUrun.secilmedi': 'Seçilmedi',
+  'magazaUrun.listeFiyati': 'Liste fiyatı ({simge})',
+  'magazaUrun.listeFiyatiIpucu': 'üstü çizili eski fiyat; boşsa indirim yok',
+  'magazaUrun.nitelikler': 'Nitelikler',
+  'magazaUrun.nitelikAdiOrnek': 'Ad (ör. Renk)',
+  'magazaUrun.nitelikDegeriOrnek': 'Değer (ör. Bej)',
+  'magazaUrun.nitelikAdi': '{sayi}. nitelik adı',
+  'magazaUrun.nitelikDegeri': '{sayi}. nitelik değeri',
+  'magazaUrun.nitelikSil': '{sayi}. niteliği sil',
+  'magazaUrun.nitelikEkle': 'Nitelik ekle',
+  'magazaUrun.nitelikEnCok': 'En çok {sayi} nitelik',
+  'magazaUrun.tutarOkunamadi': 'Tutar okunamadı',
+  'magazaUrun.listeFiyatiKucuk': 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)',
+  'magazaUrun.nitelikEksik': 'Her nitelikte ad ve değer birlikte yazılır',
+  'magazaUrun.nitelikTekrar': 'Aynı nitelik adı iki kez yazılamaz',
+  'magazaUrun.ara': 'Ürün, barkod ya da stok kodu ara',
+  'magazaUrun.araEtiket': 'Ürün ara',
+  'magazaUrun.kaynak.site': 'Siteden',
+  'magazaUrun.kaynak.panel': 'Panelden',
+  'magazaUrun.kaynak.yerel': 'Yerel',
+  'magazaUrun.kisaAd': 'kısa: {ad}',
+  'magazaUrun.panelAdi': 'Asil paneli: {ad}',
+  // Satış birimi adları (shared/urun-alanlari.ts `SATIS_BIRIMLERI`; kod kararlı, ad buradan)
+  'satisBirimi.adet': 'Adet',
+  'satisBirimi.cift': 'Çift',
+  'satisBirimi.takim': 'Takım',
+  'satisBirimi.paket': 'Paket',
+  'satisBirimi.metre': 'Metre',
+  'satisBirimi.kg': 'Kilogram',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;
