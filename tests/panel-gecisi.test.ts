@@ -6,7 +6,7 @@ import { TUKENDI_KASA } from '@shared/eski-adlar';
 import type { GecisRaporu, PanelMenuDurumu } from '@shared/panel-menu';
 import type { OrderDTO } from '@shared/types';
 import { type FakeSite, siteMenuFixture, startFakeSite } from './fake-site';
-import { type Harness, startApp } from './harness';
+import { type Harness, PINS, startApp } from './harness';
 import { kalem, PANEL_ADRESI, type SahteKalem, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
 
 /**
@@ -257,7 +257,7 @@ describe('Panele geçişi dene (kuru çalıştırma)', () => {
     expect(rapor.satirlar.find((s) => s.urunId === tatli.id)!.detay).toMatch(/^Kasada kapalı \(Tükendi ya da porsiyonu bitmiş\) ama sitenin menüsünde duruyor\. Asil yönetim panelinin bu şubeye listesinde yok/);
     expect(rapor.satirlar.find((s) => s.urunId === eskiId)).toMatchObject({ tur: 'eski-site', engeller: false });
     // Gece "Panele geç" de raporu yeniden çıkarır: aynı satır geçişi engeller, yedek alınmaz, hiçbir şey yazılmaz
-    const r = await h.call<{ code: string; rapor: GecisRaporu }>('patron', 'POST', '/sync/panel-menu/gecis');
+    const r = await h.call<{ code: string; rapor: GecisRaporu }>('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(r).toMatchObject({ status: 409, json: { code: 'gecis_engelli', rapor: { engelleyen: 1 } } });
     expect(dokum()).toBe(once);
     expect(pm.panelMenuKipi()).toBe('karma');
@@ -396,7 +396,7 @@ describe('Panele geç: yalnız düğmeyle, engelleyen yokken, gün kapalıyken',
     const latte = temizKalemler.find((k) => k.name === 'Latte')!;
     panel.degistir((p) => (p.items = temizKalemler.map((k) => (k.id === latte.id ? { ...k, priceMinor: k.priceMinor - 500 } : k))));
     const once = dokum();
-    const r = await h.call<{ code: string; rapor: GecisRaporu }>('patron', 'POST', '/sync/panel-menu/gecis');
+    const r = await h.call<{ code: string; rapor: GecisRaporu }>('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(r.status).toBe(409);
     expect(r.json.code).toBe('gecis_engelli');
     expect(r.json.rapor.engelleyen).toBe(1);
@@ -408,13 +408,13 @@ describe('Panele geç: yalnız düğmeyle, engelleyen yokken, gün kapalıyken',
 
   it('önkoşullar: panel istemiyorsa, gün açıksa, kasa geçiş döneminde değilse geçilmez', async () => {
     await karmaKasa('karma');
-    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis')).toMatchObject({ status: 409, json: { code: 'panel_istemiyor' } });
+    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron })).toMatchObject({ status: 409, json: { code: 'panel_istemiyor' } });
     await karmaKasa('panel');
     await gunAc();
-    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis')).toMatchObject({ status: 409, json: { code: 'gun_acik' } });
+    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron })).toMatchObject({ status: 409, json: { code: 'gun_acik' } });
     gunKapat();
     settings.setSyncState('panel.menu', { kip: 'site', alan: true, istenen: 'panel' });
-    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis')).toMatchObject({ status: 409, json: { code: 'karma_degil' } });
+    expect(await h.call('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron })).toMatchObject({ status: 409, json: { code: 'karma_degil' } });
     expect(panel.menuIstekleri()).toHaveLength(0);
     expect(pm.panelMenuKipi()).toBe('site');
   });
@@ -445,7 +445,7 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
     const once = urunler();
     const baglarOnce = baglar(once.map((p) => p.id));
     const siteOnce = once.filter((p) => p.extSource === 'laffogato');
-    const r = await h.ok<{ rapor: GecisRaporu; gecis: { urun: number; yeni: number; eskiSite: number; yedek: string; kim: string } }>('patron', 'POST', '/sync/panel-menu/gecis');
+    const r = await h.ok<{ rapor: GecisRaporu; gecis: { urun: number; yeni: number; eskiSite: number; yedek: string; kim: string } }>('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(r.gecis).toMatchObject({ urun: temizKalemler.length, yeni: 0, eskiSite: 1, kim: 'Patron' });
     expect(r.gecis.yedek).toMatch(/panele-gecis-oncesi-\d{8}-\d{6}\.db$/);
     expect(await yedekler('panele-gecis-oncesi')).toEqual([r.gecis.yedek]);
@@ -505,7 +505,7 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
     gunKapat();
 
     // Kasada acil geri dönüş: hemen, ters etiketleme; ürünler yeniden siteden, kimlikler ve geçmiş aynı
-    const geri = await h.ok<{ yon: string; urun: number; eskiSite: number }>('patron', 'POST', '/sync/panel-menu/geri');
+    const geri = await h.ok<{ yon: string; urun: number; eskiSite: number }>('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
     expect(geri).toMatchObject({ yon: 'geri', urun: temizKalemler.length + 1, eskiSite: 1 });
     expect(pm.panelMenuKipi()).toBe('karma');
     const donus = new Map(urunler().map((p) => [p.id, p]));
@@ -528,7 +528,7 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
   it('panel geri alırsa: `karma` gün kapanınca yedekle ters etiketler; `site` hemen', async () => {
     await karmaKasa();
     const zOnce = await zOf();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(pm.panelMenuKipi()).toBe('panel');
     // Panel `karma` der, gün açık: bekler
     await gunAc();
@@ -552,7 +552,7 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
     // Yeniden panele; panel bu kez şubeyi siteye alır: gün açıkken de hemen, ters etiketlemeyle
     panel.kaynak = 'panel';
     await baglanti.pullConnections();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(pm.panelMenuKipi()).toBe('panel');
     await gunAc();
     panel.kaynak = 'site';
@@ -569,7 +569,7 @@ describe('geçiş ve geri dönüş: ürün sayısı, kimlikler, adisyon kalemler
 describe('panel kipinde site eşitlemesi daralır', () => {
   it('ürün açmaz, ad ve fiyat yazmaz; yalnız site kimliği olan ürünün Satışta bilgisi ve seçenek grupları', async () => {
     await karmaKasa();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     const lm = await import('../server/sync/laffogato-menu');
     const snapshot = JSON.parse(readFileSync(join(__dirname, '../server/db/menu-snapshot.json'), 'utf8')) as import('../server/sync/laffogato-menu').SiteMenu;
     // Sitede: bütün fiyatlar farklı, adlar farklı, yeni bir kalem; imzalı okumada Latte Tükendi
@@ -611,7 +611,7 @@ describe('panel kipinde site eşitlemesi daralır', () => {
 
   it('uçtan uca: site eşitlemesi (runMenuSync) panel kipinde ürün açmaz, ad ve fiyat yazmaz; panel bağlantısı kalksa da dar kalır', async () => {
     await karmaKasa();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(pm.panelMenuKipi()).toBe('panel');
     const { runMenuSync } = await import('../server/sync/menu-sync');
     // Sitede: bütün adlar ve fiyatlar farklı, yeni bir kalem, eski site ürününün kimliği yeniden listede; imzalı okumada
@@ -685,7 +685,7 @@ describe('panel kipinde site eşitlemesi daralır', () => {
         // Menüyü yenile düğmesi yerinde (bağlantı kopuk: panel çekilmez, site dar eşitlenir)
         expect((await h.ok<{ integrations: { menuYenile?: boolean } }>('kasa', 'GET', '/bootstrap')).integrations.menuYenile).toBe(true);
         // Geri dönüş bağlantısız da çalışır (yalnız kasada ters etiketleme)
-        await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+        await h.ok('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
         expect(urunler().filter((p) => p.extSource === 'panel')).toEqual([]);
       } finally {
         env.lafmaliyetToken = anahtar;
@@ -718,13 +718,13 @@ describe('geri dönüşten sonra site menüsü', () => {
 
   it('K4b: otomatik menü eşitleme kapalıyken geri dönüşten sonra kart elle eşitlemeyi önerir; eşitlenince öneri kalkar', async () => {
     await karmaKasa();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect((await kart()).siteOnerisi).toBeNull();
     settings.updateSettings({ menuAutoSync: false });
     try {
       // Gece geri dönüş: siteye istek yok, site menüsü gün açılınca otomatik eşitlemeyle gelirdi (kapalı)
       const istek = site.calls.length;
-      await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+      await h.ok('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
       expect(site.calls.length).toBe(istek);
       expect((await kart()).siteOnerisi).toBe(pm.SITE_ONERISI);
       // Otomatik eşitleme açıkken öneri yok (gün açılınca kendisi eşitler)
@@ -743,7 +743,7 @@ describe('geri dönüşten sonra site menüsü', () => {
 describe('Menüyü yenile panel kipinde (K8)', () => {
   it('panel kipinde panelin menüsünü de çeker ve uygular; sitesi olmayan panel kipindeki kasada da düğme var', async () => {
     await karmaKasa();
-    await h.ok('patron', 'POST', '/sync/panel-menu/gecis');
+    await h.ok('patron', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron });
     expect(pm.panelMenuKipi()).toBe('panel');
     const { resetMenuYenile } = await import('../server/sync/menu-yenile');
     resetMenuYenile();
@@ -766,7 +766,7 @@ describe('Menüyü yenile panel kipinde (K8)', () => {
     try {
       expect((await boot()).menuYenile).toBe(true);
       // Kip `site` ve site yok: alan hiç yok (açılış verisi bugünkü gibi)
-      await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+      await h.ok('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
       panel.degistir((p) => (p.kaynak = 'site'));
       await baglanti.pullConnections();
       expect(pm.panelMenuKipi()).toBe('site');
