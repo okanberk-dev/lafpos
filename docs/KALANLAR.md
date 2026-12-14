@@ -16,7 +16,7 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
   https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.54.0, profil seviyesi
+- **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.54.0, profil seviyesi
   11; eski taslaklar ana oturumca kapatılır), #349 (menünün kaynağını değiştirmek patronun PIN'ini ister), #350 (ikinci
   kasa müşteri ekranı), #351 (satışta son eklenen ürünler), #353 (Uzaktan'da iki adımlı giriş). Hangisi önce birleşirse
   ötekiler sürümü yeniden artırır. Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
@@ -80,7 +80,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #317 | Vergi oranı listeleri tek kaynaktan ve profilden (KP-6a) | 0.45.1 |
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
-| MAGAZA-PR | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.54.0 |
+| #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.54.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
