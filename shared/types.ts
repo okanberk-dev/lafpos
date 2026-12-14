@@ -248,6 +248,11 @@ export interface PublicSettings {
   autoLockMinutes: number;
   /** Kasa, bar ve tablet ekranı kararmasın (Screen Wake Lock) */
   keepAwake: boolean;
+  /**
+   * Kasa içi asistan (KEL-4; docs/ASISTAN-SES.md): kasada yazılı asistan, satış ve ödeme dahil. Varsayılan kapalı; AsilPOS
+   * Uzaktan bağlı ve bulutta kasa ajanı tanımlıyken çalışır. Eski sunucu göndermez (kapalı sayılır)
+   */
+  asistan?: boolean;
   /** Ürün kartlarında sitedeki görsel (küçük kopyası kasa sunucusunda) */
   productImages: boolean;
   /**

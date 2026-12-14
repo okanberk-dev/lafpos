@@ -297,6 +297,50 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // SEC-4: çay, su gibi yinelenen siparişte tek dokunuş. Zorunlu seçimli üründe (Türk kahvesi, Sade) seçim sorulmadan
+      // aynısı eklenir; adet hep birdir (iki adetlik kalemin "bir daha"sı bir adet)
+      'Telefonda garson: gönderilmiş kalemde "Bir daha" aynı boy, seçenek ve notla bir adedi sepete ekler; gönderince bara aynısı gider',
+      async () => {
+        const kahve = seed.boot.products.find((p) => p.name === 'Türk Kahvesi');
+        const sade = seed.boot.optionGroups.find((g) => g.name === 'Şeker' && g.required)?.items.find((i) => i.name === 'Sade');
+        const table = seed.tables[3];
+        assert(kahve && sade && table, 'Türk kahvesi, Sade seçeneği ya da boş masa yok');
+        let o = await api.call('garson', 'POST', '/orders', { type: 'masa', tableId: table.id, guests: 2 });
+        o = await api.call('garson', 'POST', `/orders/${o.id}/items`, { items: [{ productId: kahve.id, size: 'M', qty: 2, options: [{ itemId: sade.id }], note: 'yanında su' }] });
+        const ilk = o.items[0];
+        await withPage(ctx, 'telefon', 'garson', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Sepet: 2 ürün/ }).click();
+          await page.locator('[data-cart-panel]').getByRole('button', { name: new RegExp(ilk.name) }).first().click();
+          const sheet = page.getByRole('dialog', { name: new RegExp(`^2× ${ilk.name}`) });
+          await sheet.waitFor({ timeout: 8000 });
+          const again = sheet.getByRole('button', { name: /^Bir daha/ });
+          await again.waitFor();
+          // En üstte: ilk düğme
+          assert(/^Bir daha/.test((await sheet.locator('.grid > button').first().innerText()).trim()), '"Bir daha" kalem penceresinin ilk düğmesi değil');
+          const small = await sheet.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/telefon-garson-bir-daha.png` });
+          await again.click();
+          await sheet.waitFor({ state: 'detached' });
+          // Gönderilmemişlerde bir adet, seçeneği ve notuyla
+          const pending = page.getByRole('region', { name: 'Gönderilmedi' });
+          await pending.getByText(/Sade/).first().waitFor({ timeout: 8000 });
+          await pending.getByText(/Not: yanında su/).first().waitFor();
+          await page.getByRole('button', { name: /^Bara gönder \(1\)/ }).click();
+          await page.getByRole('button', { name: /^Bara gönder \(/ }).waitFor({ state: 'detached', timeout: 8000 });
+        });
+        const son = await api.call('garson', 'GET', `/orders/${o.id}`);
+        const yeni = son.items.find((i) => i.id !== ilk.id);
+        assert(son.items.length === 2 && yeni, `adisyonda iki kalem bekleniyordu: ${JSON.stringify(son.items.map((i) => [i.name, i.qty]))}`);
+        assert(yeni.qty === 1 && yeni.productId === kahve.id && yeni.size === ilk.size, `yeni kalem aynı ürün ve boy değil: ${JSON.stringify([yeni.name, yeni.size, yeni.qty])}`);
+        assert(yeni.optionsText === ilk.optionsText && yeni.options.some((x) => x.itemId === sade.id), `yeni kalemin seçeneği farklı: ${yeni.optionsText} / ${ilk.optionsText}`);
+        assert(yeni.note === 'yanında su' && yeni.unitPrice === ilk.unitPrice, `yeni kalemin notu ya da fiyatı farklı: ${JSON.stringify([yeni.note, yeni.unitPrice, ilk.unitPrice])}`);
+      },
+    ],
+    [
       'Tablette garson: kasa yeniden başlarken gönderilen sipariş tablette bekler, kasa dönünce kendiliğinden ve tam bir kez gider',
       () =>
         withPage(
@@ -491,6 +535,61 @@ export async function runFlows(ctx) {
           const order = await api.call('kasa', 'GET', `/orders/${seed.s1.id}`);
           assert(order.status === 'kapali', `adisyon kapanmadı: ${order.status}`);
         }),
+    ],
+    [
+      // YK1 (docs/04-YAZARKASA.md §10.1): yemek kartının parası telefondaki üye işyeri uygulamasından alınır, kasa bunu
+      // göremez. Öde önce sorar; Vazgeç'te ne ödeme ne cihaza sepet gider, adisyon açık kalır; "Evet, aldım" ödemeyi yazar
+      'Tablette kasiyer: telefondan alınan yemek kartında Öde "Ödemeyi aldığınıza emin misiniz?" diye sorar; Vazgeç\'te adisyon açık ve ödemesiz kalır, "Evet, aldım" yemek kartı olarak yazar ve adisyon kapanır',
+      async () => {
+        const multinet = seed.boot.paymentMethods.find((m) => m.channel === 'multinet');
+        assert(multinet && multinet.kind === 'yemek' && multinet.collectVia === 'harici', `Multinet telefondan alınan yemek kartı değil: ${JSON.stringify(multinet)}`);
+        assert(simple, 'seçeneksiz tek boy ürün bulunamadı');
+        const o0 = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const o = await api.call('kasa', 'POST', `/orders/${o0.id}/items`, { items: [{ productId: simple.id, qty: 1 }] });
+        const sepetler = async () => (await api.call('kasa', 'GET', `/okc/orders/${o.id}/receipts`)).length;
+        await withPage(ctx, 'tablet', 'kasa', async (page) => {
+          await go(ctx, page, `/adisyon/${o.id}`);
+          await page.getByRole('button', { name: /^Öde · / }).click();
+          const dialog = page.getByRole('dialog', { name: /^Ödeme · / });
+          await dialog.waitFor({ timeout: 8000 });
+          await dialog.getByRole('button', { name: multinet.name, exact: true }).click();
+          const pay = dialog.getByRole('button', { name: new RegExp(`${multinet.name} al$`) });
+          await pay.click();
+          const ask = page.getByRole('dialog', { name: 'Ödemeyi aldığınıza emin misiniz?', exact: true });
+          await ask.waitFor({ timeout: 8000 });
+          // Tutar ve türün adı gövdede; odak Vazgeç'te (Enter'a basılı tutmak ödemeyi onaylamasın)
+          await ask.getByText(new RegExp(`· ${multinet.name}\\. Telefondaki uygulamadan alındıysa onaylayın`)).waitFor();
+          const cancel = ask.getByRole('button', { name: 'Vazgeç', exact: true });
+          let focused = false;
+          for (let i = 0; i < 40 && !focused; i++) {
+            focused = await cancel.evaluate((el) => el === document.activeElement);
+            if (!focused) await page.waitForTimeout(50);
+          }
+          assert(focused, 'onay penceresinde odak Vazgeç\'te değil');
+          const small = await ask.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          const overflow = await overflowReport(page);
+          assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-yemek-karti-onay.png` });
+
+          // Vazgeç: hiçbir şey yazılmaz, ödeme penceresi yerinde
+          await cancel.click();
+          await ask.waitFor({ state: 'detached' });
+          await pay.waitFor();
+          const after = await api.call('kasa', 'GET', `/orders/${o.id}`);
+          assert(after.status === 'acik' && after.paid === 0 && after.payments.length === 0, `vazgeçilen ödeme yazıldı: ${JSON.stringify([after.status, after.paid, after.payments.length])}`);
+          assert((await sepetler()) === 0, 'vazgeçilen ödemede yazarkasaya sepet gitti');
+
+          // Yeniden Öde yeniden sorar; "Evet, aldım" ödemeyi yazar
+          await pay.click();
+          await ask.waitFor({ timeout: 8000 });
+          await ask.getByRole('button', { name: 'Evet, aldım', exact: true }).click();
+          await page.getByRole('heading', { name: 'Adisyon kapandı' }).waitFor({ timeout: 10000 });
+        });
+        const done = await api.call('patron', 'GET', `/orders/${o.id}`);
+        const live = done.payments.filter((p) => !p.refundedAt);
+        assert(done.status === 'kapali' && live.length === 1 && live[0].methodId === multinet.id && live[0].amount === o.total, `yemek kartı ödemesi bir kez ve tam yazılmadı: ${JSON.stringify([done.status, live.map((p) => [p.methodName, p.amount])])}`);
+      },
     ],
     [
       'Telefonda patron: Yönetim › Ürünler › kısa adı değiştirir',
@@ -1458,6 +1557,103 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // KASA-24S: yanlış yazılan açılış nakdi Kasa'dan düzeltilir. Günü açan kasiyer bile kasa devredildikten (vardiya
+      // sayımı) sonra yetkili PIN'i ister; kör kasiyere beklenenden ₺1,00 ve üstü farkta sunucu nedeni sorar (tutar ve yön
+      // söylemeden). Günü kasiyerin açtığı ve beklenen açılış veritabanında kurulur; akıştan sonra açılış (müdürün
+      // düzeltmesiyle) ve bu alanlar eski hâline döner, sonraki akışların tutarları değişmez
+      'Tablette kasiyer: kasa devredildikten sonra açılış nakdini düzeltir; müdürün PIN’i ve farkın nedeniyle yazılır, vardiya sayımı kayar',
+      async () => {
+        const kasaId = (await api.call('kasa', 'GET', '/auth/me')).id;
+        const garsonId = (await api.call('garson', 'GET', '/auth/me')).id;
+        const now = await api.call('mudur', 'GET', '/cash/day');
+        assert(now.day && !now.day.closedAt, 'açık gün yok');
+        const dayId = now.day.id;
+        const from = now.day.openingCash;
+        const to = Math.round(from / 100) * 100 + 5000;
+        const sqlite = new Database(join(ctx.server.dataDir, 'lafpos.db'));
+        const cols = 'opened_by, expected_opening, opening_diff, opening_reason, opening_entered, opening_corrected_at';
+        const orig = sqlite.prepare(`SELECT ${cols} FROM business_days WHERE id = ?`).get(dayId);
+        let handoverId = null;
+        try {
+          sqlite.prepare('UPDATE business_days SET opened_by = ?, expected_opening = ? WHERE id = ?').run(kasaId, from, dayId);
+          // Devir: kasiyer kasayı garsona devreder (devralanın PIN'iyle)
+          ({ id: handoverId } = await api.call('kasa', 'POST', '/cash/shift-counts', { countedCash: now.summary.expectedCash, toUserId: garsonId, approverPin: PINS.garson }));
+          const countOf = async () => (await api.call('mudur', 'GET', '/cash/shift-counts')).find((s) => s.id === handoverId);
+          const handover = await countOf();
+          assert(handover?.toUserName === 'Garson' && handover.confirmed, `devir yazılmadı: ${JSON.stringify(handover)}`);
+          await withPage(
+            ctx,
+            'tablet',
+            'kasa',
+            async (page) => {
+              await go(ctx, page, '/kasa');
+              await page.getByRole('button', { name: 'Düzelt', exact: true }).click();
+              const dialog = page.getByRole('dialog', { name: 'Açılış nakdini düzelt' });
+              await dialog.waitFor();
+              // Kör kasiyer: neden alanı sunucu sorana dek yok (beklenen açılış ekrana gelmez)
+              assert(!(await dialog.getByRole('textbox', { name: /^Farkın nedeni/ }).count()), 'kör kasiyerde neden alanı baştan açık');
+              for (const d of String(to / 100)) await dialog.getByRole('button', { name: d, exact: true }).click();
+              const pin = async () => {
+                const approval = page.getByRole('dialog', { name: 'Yetkili onayı' });
+                // Günü açan kişi de olsa devirden sonra yetkili onayı
+                await approval.getByText(/Vardiya sayımından sonra açılış nakdini düzeltmek yetkili onayı gerektirir/).waitFor({ timeout: 8000 });
+                for (const d of PINS.mudur) await approval.getByRole('button', { name: d, exact: true }).click();
+                await approval.getByRole('button', { name: 'Onayla', exact: true }).click();
+                await approval.waitFor({ state: 'detached', timeout: 8000 });
+              };
+              await dialog.getByRole('button', { name: 'Düzeltmeyi kaydet', exact: true }).click();
+              await pin();
+              // Onaylı istek nedeni sorar: pencere açık kalır, açılış değişmez
+              const reason = dialog.getByRole('textbox', { name: /^Farkın nedeni/ });
+              await reason.waitFor({ timeout: 8000 });
+              await dialog.getByText('Sayımınız beklenenden farklı; nedenini yazın').first().waitFor();
+              assert(!(await dialog.getByText(/₺50,00|fazla|eksik/).count()), 'kör kasiyere fark söylendi');
+              assert((await api.call('mudur', 'GET', '/cash/day')).day.openingCash === from, 'nedensiz düzeltme yazıldı');
+              await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-acilis-duzelt-neden.png` });
+              const overflow = await overflowReport(page);
+              assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+              const small = await smallTargets(page);
+              assert(!small.length, `44 px altı: ${small.join(', ')}`);
+              await reason.fill('Bozuk para için kasaya para kondu');
+              await dialog.getByRole('button', { name: 'Düzeltmeyi kaydet', exact: true }).click();
+              await pin();
+              await dialog.waitFor({ state: 'detached', timeout: 8000 });
+              // Kasa ekranı yeni tutarı gösterir
+              const shown = `₺${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2 }).format(to / 100)}`;
+              await page.getByText(shown, { exact: true }).first().waitFor({ timeout: 8000 });
+            },
+            [/istek 403: POST \/api\/cash\/day\/opening/, /istek 422: POST \/api\/cash\/day\/opening/, /konsol: Failed to load resource: .*(403|422)/],
+          );
+          const after = await api.call('mudur', 'GET', '/cash/day');
+          assert(after.day.openingCash === to, `açılış düzeltilmedi: ${after.day.openingCash}`);
+          const audit = await api.call('patron', 'GET', '/admin/audit?limit=100');
+          const fixed = audit.find((a) => a.action === 'day.opening_correct' && a.data?.dayId === dayId && a.data.to === to);
+          assert(
+            fixed?.userName === 'Kasa' && fixed.approverName === 'Müdür' && fixed.amount === to,
+            `denetim kaydı (kim, onaylayan): ${JSON.stringify(fixed && { userName: fixed.userName, approverName: fixed.approverName, amount: fixed.amount })}`,
+          );
+          const d = fixed.data;
+          assert(
+            d.from === from && d.expected === from && d.diff === to - from && d.reason === 'Bozuk para için kasaya para kondu' && d.approver === 'Müdür' && d.via === 'kasa' && d.shiftCountsAdjusted >= 1,
+            `denetim kaydı: ${JSON.stringify(d)}`,
+          );
+          const tried = audit.find((a) => a.action === 'day.opening_correct_attempt' && a.amount === to);
+          assert(tried?.data?.blind === true, `nedensiz deneme denetimde değil: ${JSON.stringify(tried?.data)}`);
+          // Devrin beklenen nakdi düzeltme kadar kayar, sayılan aynı
+          const count = await countOf();
+          assert(count?.counted === handover.counted && count.expected === handover.expected + (to - from), `vardiya sayımı kaymadı: ${JSON.stringify(count)} ← ${JSON.stringify(handover)}`);
+        } finally {
+          // Eski hâl: müdür (rakam görür, kendi yetkisiyle) açılışı geri yazar; alanlar veritabanında geri konur
+          const back = await api.call('mudur', 'GET', '/cash/day');
+          if (back.day?.id === dayId && back.day.openingCash !== from) await api.call('mudur', 'POST', '/cash/day/opening', { dayId, from: back.day.openingCash, openingCash: from });
+          sqlite.prepare(`UPDATE business_days SET ${cols.split(', ').map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id`).run({ ...orig, id: dayId });
+          // Akışın devri silinir: sonraki akışlar günün vardiya sayımlarını bu akıştan önceki gibi görür
+          if (handoverId) sqlite.prepare('DELETE FROM shift_counts WHERE id = ?').run(handoverId);
+          sqlite.close();
+        }
+      },
+    ],
+    [
       // Sahibin isteği (29 Kasım 2026): gün sonu "açık adisyon var" deyince açık adisyonlar pencerenin başında listelenir,
       // "Hepsini kapat" onayla topluca kapatır. Patron (koyu telefon) tutarları görür; kasiyerin az önce açtıkları onda
       // "başka cihazda açık olabilir" diye elle kalır. Kör kasiyer (telefon): tutarsız liste, satırdan adisyon açılır ve
@@ -1784,6 +1980,92 @@ export async function runFlows(ctx) {
         }, [/istek 403: POST \/api\/cash\/days\/[^/]+\/reopen/, /konsol: Failed to load resource: .*403/]);
         const now = await api.call('kasa', 'GET', '/cash/day');
         assert(now.day?.id === closed.day.id && now.day.zNo === closed.day.zNo, 'gün aynı Z ile yeniden açılmadı');
+      },
+    ],
+    [
+      // Kasa içi asistan (docs/ASISTAN-SES.md "Kasa içi asistan"): AsilPOS Uzaktan'ın oturum ucu ve ElevenLabs'in bağlantısı
+      // tarayıcıda taklit edilir; araç (kasa_satis_yap) gerçek kasa sunucusunda kişinin yetkisiyle çalışır. "1 latte kredi kartı":
+      // tezgâh satışı açılır, kartla ödenir, adisyon kapanır; sonuç kartı ekranda görünür. Bilgisayarda, telefonda ve en dar
+      // telefonda (üst çubuğa düğme eklenir)
+      'Kasa asistanı: "1 latte kredi kartı" yazılınca tezgâh satışı açılır, kartla ödenir ve kapanır',
+      async () => {
+        await api.call('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
+        const latte = seed.boot.products.find((p) => p.name === 'Latte');
+        assert(latte, 'kurulum menüsünde Latte yok');
+        await api.call('patron', 'PUT', '/admin/settings', { asistan: true });
+        try {
+          for (const viewport of ['dokunmatik-pc', 'telefon', 'kucuk-telefon']) {
+            const once = new Set((await api.call('patron', 'GET', '/orders?status=tum&limit=200')).map((o) => o.id));
+            const gelen = [];
+            await withPage(ctx, viewport, 'kasa', async (page) => {
+              await page.route('**/api/asistan/oturum', (route) =>
+                route.fulfill({
+                  json: {
+                    signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_e2e_pos&conversation_signature=e2e',
+                    bitis: new Date(Date.now() + 900_000).toISOString(),
+                    dinamikDegiskenler: { isletme: 'Deneme', kullanici_rolu: 'Kasiyer / Barista', secret__oturum: 'kasa', kaynak: 'kasa' },
+                  },
+                }),
+              );
+              // Sahte ajan: kişinin iletisine kasa_satis_yap aracıyla yanıt verir, aracın sonucunu tek cümleyle söyler
+              await page.routeWebSocket(/^wss:\/\/api\.elevenlabs\.io\//, (ws) => {
+                ws.onMessage((ham) => {
+                  const m = JSON.parse(String(ham));
+                  gelen.push(m);
+                  if (m.type === 'conversation_initiation_client_data') {
+                    ws.send(JSON.stringify({ type: 'conversation_initiation_metadata', conversation_initiation_metadata_event: { conversation_id: 'conv_e2e' } }));
+                    // Ortak ajanın Uzaktan için yazılmış karşılaması: kasada gösterilmez
+                    ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: 'Merhaba, raporlarınızı sorabilirsiniz' } }));
+                  }
+                  if (m.type === 'user_message')
+                    ws.send(JSON.stringify({ type: 'client_tool_call', client_tool_call: { tool_name: 'kasa_satis_yap', tool_call_id: 'cagri_1', parameters: { kalemler: [{ urun: 'latte', adet: 1 }], odeme_turu: 'kredi kartı' } } }));
+                  if (m.type === 'client_tool_result') {
+                    const r = JSON.parse(m.result);
+                    ws.send(JSON.stringify({ type: 'agent_response', agent_response_event: { agent_response: r.tamam ? `Latte satıldı: ${r.tutar}, ${r.odemeTuru}.` : `Yapılamadı: ${r.hata}` } }));
+                  }
+                });
+              });
+              await go(ctx, page, '/masalar');
+              await page.getByRole('button', { name: 'Kasa asistanı', exact: true }).filter({ visible: true }).first().click();
+              const pencere = page.getByRole('dialog', { name: 'Kasa asistanı' });
+              await pencere.getByText('Hazır. Ne yapalım?').waitFor({ timeout: 8000 });
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan.png` });
+              const small = await pencere.locator('button, input').evaluateAll((els) =>
+                els
+                  .filter((e) => {
+                    const r = e.getBoundingClientRect();
+                    return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44;
+                  })
+                  .map((e) => e.textContent.trim() || e.getAttribute('aria-label') || e.id),
+              );
+              assert(!small.length, `44 px altı: ${small.join(', ')}`);
+              await pencere.getByLabel('Asistana yazın').fill('1 latte kredi kartı');
+              await pencere.getByRole('button', { name: 'Gönder', exact: true }).click();
+              await pencere.getByText(/^Latte satıldı: /).waitFor({ timeout: 15_000 });
+              await pencere.getByText('Yapıldı', { exact: true }).waitFor();
+              await pencere.getByText('Ödendi, kapandı', { exact: true }).waitFor();
+              assert(!(await pencere.getByText('Merhaba, raporlarınızı sorabilirsiniz').count()), 'ortak ajanın Uzaktan karşılaması kasada göründü');
+              await page.screenshot({ path: `${ROOT}/e2e/out/${viewport}-kasa-asistan-satis.png` });
+              const overflow = await overflowReport(page);
+              assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+            });
+            const baslangic = gelen.find((m) => m.type === 'conversation_initiation_client_data');
+            assert(baslangic?.conversation_config_override?.conversation?.text_only === true, 'görüşme yalnız metin kipinde başlamadı');
+            // Ajan Uzaktan'la ortak: kasa görüşmesi istemi kendi istemiyle geçersiz kılar, kaynağı kasa (webhook saklamaz)
+            const istem = baslangic?.conversation_config_override?.agent?.prompt?.prompt ?? '';
+            assert(istem.includes('kasa_satis_yap') && !istem.includes('{{'), 'kasa görüşmesi kasanın istemiyle başlamadı');
+            assert(baslangic?.dynamic_variables?.kaynak === 'kasa', 'kasa görüşmesinin kaynağı yok');
+            const yeni = (await api.call('patron', 'GET', '/orders?status=tum&limit=200')).filter((o) => !once.has(o.id));
+            assert(yeni.length === 1, `asistan ${yeni.length} adisyon açtı`);
+            const a = await api.call('patron', 'GET', `/orders/${yeni[0].id}`);
+            assert(a.type === 'tezgah' && a.status === 'kapali', `satış kapanmadı: ${a.type} ${a.status}`);
+            // Önceki akışlar ürünün adını değiştirebilir ("LATTE E2E"): kalem kurulum menüsünün Latte'si (kimliğiyle)
+            assert(a.items.length === 1 && a.items[0].productId === latte.id && a.items[0].qty === 1 && !a.items[0].held, `kalem beklenen gibi değil: ${JSON.stringify(a.items.map((i) => [i.name, i.qty, i.held]))}`);
+            assert(a.payments.length === 1 && a.payments[0].methodName === 'Kredi kartı' && a.payments[0].amount === a.total, `ödeme beklenen gibi değil: ${JSON.stringify(a.payments)}`);
+          }
+        } finally {
+          await api.call('patron', 'PUT', '/admin/settings', { asistan: false });
+        }
       },
     ],
     [

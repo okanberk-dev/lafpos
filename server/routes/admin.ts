@@ -1572,6 +1572,7 @@ const settingsShape = patchOf(
     serviceRate: z.number().int().min(0).max(30),
     autoLockMinutes: z.number().int().min(0).max(120),
     keepAwake: z.boolean(),
+    asistan: z.boolean(),
     productImages: z.boolean(),
     askOptions: z.enum(['zorunlu', 'hep']),
     voidReasons: z.array(z.string().max(40)).max(12),

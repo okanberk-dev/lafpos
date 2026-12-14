@@ -37,6 +37,7 @@ import { RemoteShopBar } from './RemoteShopPicker';
 import { useTumuGate } from './TumuGate';
 import { SiteInbox } from './SiteInbox';
 import { AlertSoundGroup, DrawerArrow, DrawerGroup, DrawerLabel, drawerRow, ToolsDrawer } from './ToolsDrawer';
+import { AsistanDugmesi, KasaAsistaniKoku } from './KasaAsistani';
 import { DilSecimi } from './DilSecimi';
 import { Segmented } from './ui/Field';
 import { Avatar } from './ui/misc';
@@ -407,6 +408,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
           </div>
           {!REMOTE && <InternetBadge compact />}
+          <AsistanDugmesi yer="telefon" className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')} />
           <IconButton label={t('kabuk.ara')} size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
             <Search className="size-5" />
           </IconButton>
@@ -477,6 +479,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
              * Yenile: kasa programının penceresinde tarayıcının yenile düğmesi yok (sahibin isteği, 28 Kas 2026). Sayfa
              * yeniden yüklenir; gönderilmemiş kalemler cihazda durur (src/lib/cart.ts), kaydedilmemiş ayar varsa tarayıcı sorar
              */}
+            {/* Kasa içi asistan (ayar açıkken; KasaAsistani.tsx) */}
+            <AsistanDugmesi yer="ray" />
             <button type="button" onClick={reload} title={t('ray.yenileIpucu')} aria-label={t('cekmece.yenile')} className="lp-rail-item">
               <span aria-hidden="true" className="lp-rail-icon">
                 <RotateCw />
@@ -581,6 +585,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </div>
           </header>
           {!REMOTE && <PlatformInbox />}
+          {!REMOTE && <KasaAsistaniKoku />}
           {/* Diğer sistemlerin uyarıları: online sipariş zili ve karaoke (laffogato, lafmobil); ilk dokunuş sesi açar */}
           {!REMOTE && <SiteInbox />}
           {/* İnternet yokken ve site ya da paket platformu bağlıyken: "online ve paket siparişleri gelmiyor, satış sürüyor" */}

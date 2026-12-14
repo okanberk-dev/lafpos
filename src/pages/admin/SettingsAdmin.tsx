@@ -45,6 +45,7 @@ type Settings = Record<string, unknown> & {
   serviceRate: number;
   autoLockMinutes: number;
   keepAwake: boolean;
+  asistan?: boolean;
   productImages: boolean;
   askOptions: 'zorunlu' | 'hep';
   voidReasons: string[];
@@ -516,6 +517,8 @@ export default function SettingsAdmin() {
           <div className="grid gap-3">
             <Toggle block checked={s.requireDayOpen} onChange={(v) => set({ requireDayOpen: v })} label="Satış için gün açılmış olmalı" />
             <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label="Ekran kararmasın" hint={barKarti ? 'kasa bilgisayarı, bar ve tablet ekranları' : 'kasa bilgisayarı ve tablet ekranları'} />
+            {/* Kasa içi asistan (KEL-4): varsayılan kapalı; çalışması için AsilPOS Uzaktan bağlı olmalı (docs/ASISTAN-SES.md) */}
+            <Toggle block checked={!!s.asistan} onChange={(v) => set({ asistan: v })} label="Kasa asistanı" hint="kasada yazılı asistan: soruları yanıtlar, satış yapar ve ödeme alır; AsilPOS Uzaktan bağlıyken çalışır" />
             {/* Görsel sitenin fotoğrafıdır (ProductPanel yalnız site bağlıyken çizer): site bağı olmayan kasada anahtar yok (DS-2) */}
             {!!boot.integrations.laffogatoUrl && (
               <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />

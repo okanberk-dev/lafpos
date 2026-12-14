@@ -16,6 +16,7 @@ export const SETTING_LABEL: Record<string, string> = {
   serviceRate: 'Servis ücreti',
   autoLockMinutes: 'Otomatik kilit',
   keepAwake: 'Ekran kararmasın',
+  asistan: 'Kasa asistanı',
   productImages: 'Ürün görselleri',
   askOptions: 'Seçenekleri sor',
   voidReasons: 'İptal nedenleri',

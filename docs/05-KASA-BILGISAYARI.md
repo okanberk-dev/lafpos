@@ -511,7 +511,7 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
   `tailscale serve` adresi (`docs/07-UZAKTAN-ERISIM.md`) ya da tablette `chrome://flags` › "Insecure origins treated as
   secure" alanına kasanın adresini (`http://<kasa-ip>:4000`) yazıp Chrome'u yeniden başlatmak. Uygulamanın kimliği ve
   kapsamı `public/manifest.webmanifest`'te (`id` ve `scope` `/`, `display: standalone`); sayfa önbelleğe alınmaz (`sw.js`
-  yalnız Uzaktan'ın bildirimi), eklenen uygulama da her açılışta sunucunun güncel sürümünü alır. Kasa bilgisayarında
+  Uzaktan'ın bildirimi ve adı özetli `/assets/` dosyaları; kasa onu kaydetmez), eklenen uygulama da her açılışta sunucunun güncel sürümünü alır. Kasa bilgisayarında
   (localhost) önerilmez ve tarayıcının kendi yükleme önerisi bastırılır: kiosk penceresinde yükleme çubuğu çıkmaz.
 - Bar ekranı tableti: rol "Mutfak / Bar" olan personelle girilir, açılışta bar ekranı gelir.
 - **Kasa yeniden başlarken sipariş kaybolmaz:** gönderilmemiş kalemler tablette saklanır. Gönderim kasaya
@@ -801,11 +801,13 @@ kasada, eski güncelleyicide ve öbür sistemlerde yazılı; liste `shared/eski-
 - Güncelleme kanalı `https://lafpos.laffogato.net/guncelleme/` ve `https://lafpos.vercel.app/guncelleme/`, yükün adı
   `lafpos-app-<build>.zip`. Siteden kurulum iki adla yayımlanır: `AsilPOS-Kur.cmd` ve eski bağlantılar için
   `LafPOS-Kur.cmd` (aynı dosya).
-- Ayarlar: `ayarlar.env`'deki `LAFPOS_*` satırları yeni ada çevrilmez, sunucu ve bekçi önce `ASILPOS_*`'u, yoksa eski
-  adı okur. Yönetim › Bağlantı bilgileri, ladmin'in kurulum kodu ve anahtar dağıtımı da şimdilik eski adı yazar: dosyadaki
-  `LAFPOS_*` satırı yerinde değişir, dosyada hiç yoksa eski adla eklenir (dosyada `ASILPOS_*` satırı varsa o da
-  değişir). Bekçi sunucuya iki adı da verir. Böylece eski sürüme dönülürse eski sunucu (yalnız eski adı okur) sonradan
-  girilen ayarları da bulur; yazımın yeni ada geçişi sonraki bir sürümde.
+- Ayarlar: sunucu, bekçi ve güncelleyici önce `ASILPOS_*`'u, yoksa eski adı (`LAFPOS_*`) okur; bekçi sunucuya iki adı da
+  verir. 13 Aralık 2026'dan (0.51.1) beri Yönetim › Bağlantı bilgileri, ladmin'in kurulum kodu ve anahtar dağıtımı
+  dosyaya yeni adla yazar ve yazdıkları her seferde dosyadaki `LAFPOS_*` satırlarını yerinde `ASILPOS_*`'a çevirir
+  (sıra, yorumlar ve satırın biçimi kalır; önceki değerin `_ONCEKI` satırı da). Aynı ayar iki adla durmaz: ikisi birden
+  varsa bugün geçen değerle tek `ASILPOS_*` satırı kalır (tanımlı yeni ad; `ASILPOS_SECRET` boşsa dolu eski ad).
+  Kaldırılan ayarın iki adı da silinir. Dosyaya hiç yazılmamış kasada eski adlı satırlar olduğu gibi okunur. Geri
+  dönülebilen derlemelerin hepsi iki adı da okur (ad değişikliği 0.3.0'dan beri).
 
 Değişenler ilk güncellemede kendiliğinden yenilenir: Başlat menüsü `AsilPOS` klasörüne taşınır, masaüstü ve Başlangıç'taki
 kasa kısayolu `AsilPOS Kasa` olur (eskisi silinir; kaldırma ve tarayıcı kısayolu yeni klasöre taşınır). Kurulum
@@ -900,7 +902,8 @@ güncelleme varsa onu da alsın."_ Kurulum dosyası (`asilpos.nsi`):
   görevi bu kurulum kapattıysa yeniden açılır. Hiçbir hata yolunda görev kapalı, sunucu durmuş kalmaz. Yer değiştirme
   bittikten sonraki bir hatada yeni sürüm yerinde kalır, sunucu yeniden açılır (kök dosyaları yeni bekçi yeniler).
 - Sessiz kurulumun çıkış kodları: 0 kuruldu, 2 yarıda kaldı, 3 gün açık (kurmadı), 5 daha yeni sürüm kurulu (kurmadı),
-  6 başka kurulum sürüyor.
+  6 başka kurulum sürüyor, 7 kasa bu kurulum dosyasının bilmediği menü kipinde (kurmadı), 8 kasanın şube profilini bu
+  sürüm bilmiyor (kurmadı). Windows CI 3, 5, 6 ve 7'yi gerçek kurulum dosyasıyla dener (`ci-kurulum.mjs` E3, F5d, F6).
 - Kurulum onarımı (KK1, 4 Aralık 2026; `kurulum-onarim.ps1`): iki kurulum da sunucu görevini kapatmadan önce "AsilPOS
   Kurulum Onarimi" görevini kurar (açılışta ve oturum açılınca, SYSTEM olarak: Hızlı Başlatma açıkken "Kapat"tan sonraki
   açılış açılış tetiğini çalıştırmaz; betik program klasöründe, yalnız yöneticiler yazabilir).

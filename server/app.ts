@@ -22,6 +22,7 @@ import { displayPublicRoutes, displayRoutes } from './routes/display';
 import { pavoEodRunning } from './okc/providers/pavo';
 import { okcPublicRoutes, okcRoutes } from './routes/okc';
 import { platformRoutes } from './routes/platforms';
+import { asistanRoutes } from './routes/asistan';
 import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
 import { reservationRoutes } from './routes/reservations';
@@ -262,6 +263,7 @@ export function createApp() {
   app.route('/api/stock', stokRoutes);
   app.route('/api/iade', iadeRoutes);
   app.route('/api/urunler', urunRoutes);
+  app.route('/api/asistan', asistanRoutes);
   app.route('/api', posRoutes);
   app.all('/api/*', (c) => c.json({ error: 'Böyle bir uç yok', code: 'not_found' }, 404));
 

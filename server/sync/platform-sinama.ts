@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { PLATFORM_LABEL, type PlatformMode } from '@shared/platforms';
 import { PANEL_ADI, PANEL_PLATFORMLARI, PANEL_SURUMU, type PanelGorunumu, type PanelPlatform, type PanelSonuc, pdurumOgesi, type SinamaSonucu } from '@shared/platform-panel';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
-import { PlatformHttpError } from '../delivery/adapter';
+import { PlatformHttpError, transientError } from '../delivery/adapter';
 import { adapterFor } from '../delivery/registry';
 import { GetirHttpError } from '../delivery/getir';
 import { YemeksepetiKayitError, YemeksepetiMerkezError } from '../delivery/yemeksepeti';
@@ -104,9 +104,10 @@ export function sinamaKodu(e: unknown): Exclude<SinamaSonucu, 'ok' | 'bekliyor' 
   if (e instanceof GetirHttpError && e.auth && (e.code === 73 || e.code === 92)) return 'yetki';
   if (!(e instanceof PlatformHttpError)) return 'hata';
   if (e.status === 401 || e.status === 403) return 'yetki';
-  // 0: bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx: platform ayakta değil; 429: istek sınırı (yoklama da aynı
-  // kimlikle soruyor). Hepsi geçici sayılır: sonraki turda (10 dk) yeniden denenir
-  if (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500) return 'ag';
+  // Geçici hata (`transientError`): 0 bağlantı kurulamadı ya da yanıt gelmedi; 408 ve 5xx platform ayakta değil; 429
+  // istek sınırı (yoklama da aynı kimlikle soruyor). Sonraki turda (10 dk) yeniden denenir. Hiç çıkmayan istek (ayar
+  // hatası) geçici değildir: değerler değişmeden yeniden sınanmaz
+  if (transientError(e)) return 'ag';
   return 'hata';
 }
 

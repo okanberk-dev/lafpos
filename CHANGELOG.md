@@ -4,37 +4,74 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.54.0 (12 Aralık 2026)
-
-- Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla
-  geri verilir, iade fişi basılır ve gün sonu raporunda ayrı görünür. Kafe kasalarında değişiklik yok.
-
-## 0.53.0 (12 Aralık 2026)
-
-- Mağaza kasası Asil yönetim panelinde onaylanan stok sayımını ve mal kabulünü stoğa işler; gelen belgeler ve bekleyenler
-  Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
-
-## 0.51.1 (11 Aralık 2026)
-
-- Mağaza kasası binlerce ürünlü listeyi daha hızlı açar, ürün listesi yalnız değişince yeniden iner ve barkodla ürünü
-  bulur. Kafe kasalarında değişiklik yok.
-
-## 0.51.0 (11 Aralık 2026)
-
-- Kenya şubesinde M-Pesa ve kart ödemesinde işlem kodu yazılır: aynı kod ikinci kez yalnız yetkili onayıyla kullanılır,
-  gün sonunda ve günün raporunda kodların listesi çıkar ve indirilir. Kafe kasalarında hiçbir şey değişmedi.
-
-## 0.50.0 (11 Aralık 2026)
-
-- Kenya mağazasında sıfır oranlı ürünle KDV'den muaf ürün ayrı tutulur: ürün ekranında vergi kodu seçilir, satılan ürünün
-  kodu satış anında saklanır, gün sonu raporunda, fişte ve Asil yönetim paneline giden günde %16, %0 ve muaf ayrı
-  satırdır. Kafe kasalarında hiçbir şey değişmedi.
-
-## 0.49.0 (11 Aralık 2026)
+## 0.53.0 (14 Aralık 2026)
 
 - Mağaza şubesinin kasası satılan ürünün stoğunu tutar: satış kapanınca stok düşer, iptal ve iadede geri gelir (hasarlı
   iade stoğa dönmez). Kalan adetler, barkodla arama ve ürünün hareket geçmişi Yönetim › Stok'ta görülür. Kafe kasalarında
   hiçbir şey değişmedi.
+- Kenya mağazasında sıfır oranlı ürünle KDV'den muaf ürün ayrı tutulur: ürün ekranında vergi kodu seçilir, satılan ürünün
+  kodu satış anında saklanır, gün sonu raporunda, fişte ve Asil yönetim paneline giden günde %16, %0 ve muaf ayrı
+  satırdır. Kafe kasalarında hiçbir şey değişmedi.
+- Kenya şubesinde M-Pesa ve kart ödemesinde işlem kodu yazılır: aynı kod ikinci kez yalnız yetkili onayıyla kullanılır,
+  gün sonunda ve günün raporunda kodların listesi çıkar ve indirilir. Kafe kasalarında hiçbir şey değişmedi.
+- Mağaza kasası binlerce ürünlü listeyi daha hızlı açar, ürün listesi yalnız değişince yeniden iner ve barkodla ürünü
+  bulur. Kafe kasalarında değişiklik yok.
+- Mağaza kasası Asil yönetim panelinde onaylanan stok sayımını ve mal kabulünü stoğa işler; gelen belgeler ve bekleyenler
+  Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
+- Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla
+  geri verilir, iade fişi basılır ve gün sonu raporunda ayrı görünür. Kafe kasalarında değişiklik yok.
+
+## 0.52.0 (14 Aralık 2026)
+
+- AsilPOS Uzaktan daha hızlı açılır: değişmeyen uygulama dosyaları her açılışta yeniden sorulmaz, telefonda saklanır.
+  Yeni sürüm çıkınca değişen dosyalar yine hemen gelir. Bildirim izni sorulmaz, kasada bir şey değişmez.
+
+## 0.51.2 (14 Aralık 2026)
+
+- Kasa ayar dosyasını artık AsilPOS adlarıyla yazar: bir ayar kaydedilince dosyada eski adla duran satırlar
+  yerinde yeni ada döner; sıra ve notlar kalır, aynı ayar iki adla durmaz. Ayarların değerleri değişmez.
+
+## 0.51.1 (13 Aralık 2026)
+
+- Trendyol Go bağlantı ayarı yanlışsa (adres ya da yürütücü e-postası gibi) uyarı birkaç deneme beklenmeden hemen gelir;
+  bu yüzden gün açılınca restoran açılamazsa da boşuna yeniden denenmez, uyarı hemen düşer. İnternet kopması ya da
+  yarıda kesilen yanıt gibi geçici sorunlarda eskisi gibi birkaç kez yeniden denenir.
+
+## 0.51.0 (13 Aralık 2026)
+
+- Kasada yazılı asistan: personel sorusunu yazar ("açık adisyonlar", "latte kaç lira", "bugünkü ciro") ya da işi
+  yaptırır. "1 latte kredi kartı" satışı açar ve ödemeyi alır; "B3'e 2 çay" masaya ekleyip bara gönderir; "B3'ü nakit
+  kapat" adisyonu öder, "yulaf sütü bitti" Tükendi yapar. Ürün, masa, adisyon ya da ödeme türü belirsizse hiçbir şey
+  yapmaz, sorar ("5" birden çok masaya uyuyorsa hangisi olduğunu sorar); ödeme ödeme penceresinin onaylarıyla ve
+  yazarkasayla alınır, aynı anda ikinci satış ya da ödeme başlatılmaz, ekranda gönderilmemiş kalemi olan adisyon
+  asistanla ödenmez; iptal, iade ve indirim yapmaz. Varsayılan kapalı: Yönetim › Ayarlar › Kasa ve gün › Kasa
+  asistanı'ndan açılır. AsilPOS Uzaktan'daki asistanın ajanını kullanır: yeni ajan ya da yeni anahtar gerekmez, asistanın
+  kurulumu bu sürümle bir kez yeniden çalıştırılır (yapılmazsa kasada görüşme başlamaz ve kasa bunu söyler). Kapalıyken
+  kasada hiçbir şey değişmez.
+
+## 0.50.0 (13 Aralık 2026)
+
+- AsilPOS Uzaktan'da panelin sahibi, Erişim'deki Asistan kartının altında asistanla yapılan son görüşmeleri görür: ne
+  zaman, ne kadar sürdüğü, sesli mi yazılı mı, kaç rapor okunduğu, kısa özeti ve yarıda kaldıysa nedeni. Görüşmenin
+  dökümü ve sesi AsilPOS'ta saklanmaz (döküm ElevenLabs hesabınızın görüşme geçmişinde kalır), kimin sorduğu bu listede
+  görünmez; kayıtlar 30 gün durur. Asistanı kullanmayan işletmede hiçbir şey değişmez.
+
+## 0.49.0 (13 Aralık 2026)
+
+- Adisyonda gönderilmiş bir kaleme dokununca açılan pencerenin en üstünde "Bir daha" düğmesi var: aynı ürünü aynı boy,
+  seçenek ve notla bir adet daha sepete ekler; "Bara gönder" deyince gider. Çay, su, Türk kahvesi gibi yinelenen
+  siparişte ürünü yeniden arayıp seçenekleri baştan seçmek gerekmez. Ürün ya da seçilen seçenek tükendiyse düğme kapalıdır
+  ve neyin tükendiğini söyler. Fiyatı elle girilmiş kalemde ve ürün o kalemden sonra değiştiyse (boyu değişti, seçeneği
+  kalktı, yeni zorunlu seçim eklendi ya da seçenek sınırı düştü) düğme çıkmaz; ürün ekrandan seçilir.
+- Sepette bekleyen kalemin seçenek sınırı sonradan düştüyse (ör. en çok 2 shot) satır bunu kırmızıyla söyler; dokunup
+  düzeltince gönderilir.
+
+## 0.48.1 (13 Aralık 2026)
+
+- Yeni kasa, Asil yönetim panelinde girilen ilk personelle gerçek kullanıma geçince kimin yeni PIN'iyle gireceğini ve
+  kimin neden atlandığını gösteren pencere Tamam'a basılana dek açık kalır. Önce pencere bir an görünüp kendiliğinden
+  kapanıyor, üstteki şeritten açıldıysa yerine yanıltıcı bir "Gerçek kullanım zaten başlamış" uyarısı çıkıyordu.
+  Gerçek kullanımdaki kasalarda hiçbir şey değişmedi.
 
 ## 0.48.0 (10 Aralık 2026)
 

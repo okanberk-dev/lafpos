@@ -49,7 +49,8 @@ AsilPOS'un Windows kurulumu güvenlik duvarında 4000 numaralı portu yalnız ka
 
 ## 4. AsilPOS Uzaktan (Vercel): kurulumsuz, salt okunur
 
-Telefona uygulama kurmadan, herhangi bir tarayıcıdan: `https://lafpos.vercel.app`, patron parolasıyla. Patron
+Telefona uygulama kurmadan, herhangi bir tarayıcıdan: `https://lafpos.laffogato.net` (eski `lafpos.vercel.app` adresi
+aynı yere gider), patron parolasıyla. Patron
 paneli, masalar, açık adisyonların kalemleri, bar kuyruğu ve Raporlar (aşağıda); işlem yapılmaz (iptal, ödeme, Tükendi kafedeki kasadan
 ya da Tailscale ile). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu ritimle iter:
 
@@ -432,13 +433,25 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der
   (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Bildirimde neden, müşteri adı ve maliyet yok.
-  Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (önbellek tutmaz).
+  Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (sayfa ve veri saklamaz).
+- **Derleme dosyalarının önbelleği (13 Aralık 2026):** Vercel `/assets/` dosyalarını `max-age=0, must-revalidate` ile
+  verir; telefon her açılışta her dosyayı siteye soruyordu (dosya başına bir 304). Siteye `immutable` başlığı yazılmaz:
+  `vercel.json` başlık kuralı 404'e de uyar, dağıtım sırasında henüz olmayan özet bir yıl "yok" diye saklanırdı. Onun
+  yerine Uzaktan sayfa yüklendikten sonra `public/sw.js`'i kaydeder (`src/lib/servis-calisani.ts`; bildirim izni sormaz,
+  kasa ve demo kaydetmez) ve sayfanın yüklediği dosyaları ona bildirir. Çalışan yalnız aynı kökenden, sorgusuz, adı
+  `<ad>-<özet>.<uzantı>` olan `/assets/` isteğini önce önbellekten (`asilpos-varlik-v1`) verir; yalnız 200, `basic`,
+  yönlendirmesiz ve HTML olmayan yanıtı saklar (404, opak, yönlendirilmiş yanıt saklanmaz). Sayfa (`index.html`),
+  `/api/`, `/guncelleme/`, `/demo/` ve adı özetsiz dosyalar işlenmez; Chrome'da yönlendirme kuralıyla çalışan onlar için
+  hiç uyanmaz. Sayfa her açılışta siteden geldiği için yeni derleme yeni adları ister: eski kod açılmaz. Önbellek en çok
+  200 giriştir (bir derleme ~120 dosya, telefon çoğunu hiç yüklemez); dolunca en eski girişler düşer, çalışanın sürümü
+  değişince (`asilpos-varlik-v<n>`) eski önbellek silinir. Kasa bu dosyaları zaten bir yıllık başlıkla verir
+  (`server/app.ts` `arayuzOnbellegi`); çalışan orada bildirim için kaydedilmişse de aynı kuralla çalışır.
 
 | Nerede | Ne |
 |---|---|
 | Vercel › `lafpos` projesi › Storage | Upstash Redis (ücretsiz plan yeter; `KV_REST_API_URL`, `KV_REST_API_TOKEN` kendiliğinden gelir) |
 | Vercel › `lafpos` projesi › Environment Variables | Ad değişikliğinden önce girilen `LAFPOS_*` adları da okunur (aynı ayar iki adla girilirse `ASILPOS_*` geçer). `ASILPOS_CLOUD_SECRET` (en az 32 karakter); üyelik için `ASILPOS_UYE_EPOSTA` ve gizli `ASILPOS_UYE_DAVET` (parola ilk girişte belirlenir); eski düzende parolayı açmak için `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` ve `ASILPOS_UZAKTAN_PAROLA` (en az 10) |
-| Kafede `ayarlar.env` / `.env` | `ASILPOS_CLOUD_URL=https://lafpos.vercel.app`, `ASILPOS_CLOUD_SECRET` (Vercel'dekiyle aynı); isteğe bağlı şube anahtarı `ASILPOS_CLOUD_SUBE_SECRET` (§6) |
+| Kafede `ayarlar.env` / `.env` | `ASILPOS_CLOUD_URL=https://lafpos.laffogato.net` (eski `lafpos.vercel.app` da aynı yere gider), `ASILPOS_CLOUD_SECRET` (Vercel'dekiyle aynı); isteğe bağlı şube anahtarı `ASILPOS_CLOUD_SUBE_SECRET` (§6) |
 | Vercel › `lafpos` projesi › Environment Variables (şube anahtarı) | İsteğe bağlı, şube başına `ASILPOS_CLOUD_SECRET_<ŞUBE>` (ör. `ASILPOS_CLOUD_SECRET_MARINA`; en az 32 karakter, ortak anahtardan ve öbür şubelerinkinden farklı); §6 |
 | Vercel › `lafpos` projesi › Environment Variables (anahtar değişimi) | Yalnız değişim süresince, birkaç gün: önceki değerler `LAFPOS_CLOUD_SECRET_ONCEKI` (şimdiki değerin bugünkü adının yanında; yeni adıyla `ASILPOS_CLOUD_SECRET_ONCEKI` da sayılır) ve `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI`; §7 |
 | Vercel › `lafpos` projesi › Environment Variables (Yemeksepeti) | Entegratörün (NextGen Yazılım) bilgileri, şubesiz: `YEMEKSEPETI_MW_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_PLUGIN_SECRET` (Delivery Hero'nun JWT anahtarı), isteğe bağlı `YEMEKSEPETI_CHAIN_CODE`. Restoranların POS kimliği panelden gelir ve kasa onu Uzaktan'a kaydeder; eski `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` adları da sayılır. Plugin adresi `https://lafpos.laffogato.net/api/yemeksepeti`; ayrıntı `docs/PAKET-PLATFORMLARI.md` |
@@ -636,7 +649,7 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
   (`GETIR_WEBHOOK_SECRET`) önceki değerlerden biriyle de aynı olamaz: aynıysa Getir aktarıcısı kurulmamış sayılır.
 - **Bulut yedeği:** kasa yedeği kafe anahtarıyla şifreler (§6). Değişimden önce alınmış yedekler eski değerle şifreli
   kalır. Kasa yeni değeri ayarlar dosyasına yazarken eskisini `ASILPOS_CLOUD_SECRET_ONCEKI` satırında tutar (şube anahtarı
-  için `ASILPOS_CLOUD_SUBE_SECRET_ONCEKI`; dosyanın adlandırmasıyla) ve geri yüklerken onu da dener. Yeni anahtarla
+  için `ASILPOS_CLOUD_SUBE_SECRET_ONCEKI`; eski önekli satırı yerinde yeni ada çevirerek) ve geri yüklerken onu da dener. Yeni anahtarla
   açılınca veritabanını yarım dakika içinde yeni anahtarla da yükler: yeni bilgisayara yalnız yeni anahtarla kurulsa da
   en az bir yedek açılır (`docs/05-KASA-BILGISAYARI.md` › Bulut yedeği). Eski değeri yine saklayın: disk bozulursa
   kasadaki satır da gider, değişimden önceki bir yedeği açmak için lazım olur.

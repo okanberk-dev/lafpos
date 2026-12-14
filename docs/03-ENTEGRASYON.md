@@ -1879,7 +1879,7 @@ Yeni şube ladmin'de eklenir, kasası kendiliğinden kurulur (ladmin `docs/ASILP
 POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı /api/lafpos/kurulum'a)
 200 { "ok": true, "sube": { "id": "kadikoy", "ad": "Kadıköy" },
       "baglanti": { "LAFMALIYET_URL", "LAFMALIYET_SYNC_SECRET", "LAFPOS_CLOUD_URL"?, "LAFPOS_CLOUD_SECRET"?, "LAFFOGATO_URL"?, "LAFFOGATO_SYNC_SECRET"? } }
-      (Uzaktan anahtarları telde eski adla; kasa ASILPOS_CLOUD_* adıyla da kabul eder; dosyada yeni ad yoksa eski adla yazar)
+      (Uzaktan anahtarları telde eski adla; kasa ASILPOS_CLOUD_* adıyla da kabul eder; ayarlar dosyasına yeni adla yazar)
 404 kod yok · 410 kullanılmış, iptal ya da süresi dolmuş · 400 biçim · 429 çok deneme
 ```
 
@@ -2239,7 +2239,9 @@ POST /api/admin/deneme/bitir  (var olan uç) kapı açık ve doğrulama yoksa 40
 - **İnternet yokken:** açılış engellenmez. Son deneme ağ hatasıyla bittiyse "Sonraya bırak" doğrulamayı
   `{ bekliyor: true, at, kisi }` yazar; "Denemeyi bitir" geçer, kabukta patrona "ladmin doğrulaması bekliyor" şeridi kalır
   (açılış verisinde `integrations.acilisBekliyor`, yalnız o durumda). Şeridin "Bağla"sı giriş ve şube adımını açar;
-  bağlanınca şerit kalkar. Kapı kapanırsa (ilk gerçek gün kapandı, panel eski çıktı) şerit de kalkar.
+  bağlanınca şerit kalkar. Sonraya bırakılmış kasada kapı ilk gerçek gün kapanınca kapanmaz, şerit kalır ve kasa sonradan
+  bağlanabilir (`yeniKasa`, `tests/ladmin-acilis.test.ts`); canlıya geçtikten sonra bağlanan kasaya ilk personel inmez,
+  PIN'ler kasada verilir. Kapı şube kilitlenince (panel bir günü kabul etti) kapanır, şerit de kalkar.
 - **Şube kimliği:** ladmin'le bağlanan kasada Yönetim › Ayarlar › Şube kimliği elle değişmez (409 `branch_managed`,
   "Değiştirmek için Yönetim konsolu"; `GET /api/admin/settings/branch-lock` `ladmin: { sube }`). Bağlanmamış kasada
   (Marina) bugünkü kural.
@@ -2261,7 +2263,17 @@ bugünkü gibi kapanır. Denetime `personel.ilk`: "ladmin'den ilk personel işle
 **Testler:** `tests/ladmin-acilis.test.ts` (sahte panel: kapı, eski panel, giriş hataları, iki adımlı, şube listesi,
 kurulu şube, belirtecin süresi ve oturumu, internet yokken erteleme ve şerit, canlıdan sonra bağlama, imza, Şube kimliği
 kilidi, sırlar), `tests/acilis-marina.test.ts` (dört canlı kasa hâli ve eski panel), `tests/ilk-personel.test.ts`
-(kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`.
+(kurulum kodu, teslim, kurallar, uygulama ve giriş). Sahte panel `tests/sahte-ladmin.ts`. Uçtan uca: `e2e/acilis.mjs`
+aynı sahte paneli gerçek HTTP ile sunar; kasa gerçek sunucu, pencere gerçek tarayıcıdır ve bekçinin yeniden başlatmasını
+akış yapar (ayarlar dosyasını okuyup sunucuyu aynı veri klasörüyle yeniden açar). Üç senaryo: internet varken giriş, iki
+adımlı kod, şube, bağlantılar, yeniden başlama ve ilk personel; internet yokken sonraya bırakma, şerit ve sonradan
+bağlama; Ayarlar'daki kartın yolu ve atlanan kişi. Gerçek Windows bekçisi ve canlı panel bu akışla denenmez.
+
+**Sonuç penceresi (12 Aralık 2026).** İlk personel işlendiyse pencere bitince kimin yeni PIN'iyle girdiğini ve atlananı
+nedeniyle gösterir ve Tamam'a basılana dek durur. Gerçek kullanım başlayınca deneme durumu yenilenir, kart ve şerit
+kalkar; önce pencere de onlarla birlikte kapanıyor, şeritten açıldıysa "Gerçek kullanım zaten başlamış" uyarısı
+çıkıyordu (uçtan uca akış buldu). Sonuç artık pencerenin kendisinde durur ve pencereyi açan (kart ya da şerit) onu tutar
+(`src/components/admin/DenemeCard.tsx` `onBitti`; `tests/acilis-sonuc-penceresi.test.ts`).
 
 ## 4e. Menü Asil yönetim panelinden (30 Kasım 2026)
 
