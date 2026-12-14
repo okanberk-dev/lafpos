@@ -313,7 +313,9 @@ akışlarda mesai ve vardiya devri.
 aynı ekranı eziyordu. Adisyon › İşlemler › Müşteri ekranı'nda yansıtma açıkken "Kasa" ya da "Kasa 2" seçilir
 (`src/lib/display.ts` `EKRAN_ADLARI`, cihazda saklanır); "Ekranı yeni pencerede aç" ve tabletin adresi seçilen adla
 (`/musteri-ekrani?ekran=kasa-2`). Ad değişince eski ekran "hoş geldiniz"e döner. Kasa bilgisayarı ikinci monitörüne
-(`?ekran=kasa`) yansıtmaya devam eder, seçici orada yok. Sunucu her geçerli adı zaten kabul ediyordu; uç değişmedi.
+(`?ekran=kasa`) yansıtmaya devam eder, seçici orada yok. Yansıtma kapatılıp açılınca son seçilen ad geri gelir; her ekran
+kendi penceresinde açılır (aynı cihazda Kasa 2 açık duran Kasa penceresini çevirmez). Yönetim › Müşteri ekranı'nın
+yönergesi Kasa 2'nin adresini de gösterir. Sunucu her geçerli adı zaten kabul ediyordu; uç değişmedi.
 Test `tests/musteri-ekrani-adi.test.ts`; e2e taramasında pencere "Kasa 2" seçiliyken.
 
 **Mesai kaldırıldı** (4 Kasım 2026, operatör kararı): kilit ekranının Mesai sekmesi (yalnız "Oturum aç" kalır),

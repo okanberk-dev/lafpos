@@ -57,7 +57,7 @@ import { BillReceipt, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
-import { type EkranAdi, KASA_PC, musteriEkraniYolu, sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
+import { type EkranAdi, ekranAdiniHatirla, hatirlananEkranAdi, KASA_PC, musteriEkraniYolu, musteriPencereAdi, sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { CartPanel } from './CartPanel';
 import { CustomerModal } from './CustomerModal';
 import { OnlineOrderBar } from './OnlineOrderBar';
@@ -853,7 +853,7 @@ export default function OrderPage() {
             checked={!!displayCode}
             onChange={(v) => {
               if (!v) sendDisplay(displayCode, { kind: 'idle' });
-              setDisplayCode(v ? 'kasa' : '');
+              setDisplayCode(v ? hatirlananEkranAdi() : '');
             }}
             label="Bu cihazdaki adisyonlar müşteri ekranına yansısın"
           />
@@ -869,6 +869,7 @@ export default function OrderPage() {
                   if (v === displayCode) return;
                   // Eski ekran boşa döner: iki ekranda aynı adisyon kalmasın
                   sendDisplay(displayCode, { kind: 'idle' });
+                  ekranAdiniHatirla(v);
                   setDisplayCode(v);
                 }}
                 options={[
@@ -879,7 +880,7 @@ export default function OrderPage() {
               <p className="text-pretty text-xs text-muted">{t('musteriEkrani.adIpucu')}</p>
             </div>
           )}
-          <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl(musteriEkraniYolu(displayCode)), 'asilpos-musteri')}>
+          <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl(musteriEkraniYolu(displayCode)), musteriPencereAdi(displayCode))}>
             Ekranı yeni pencerede aç
           </Button>
           {/* Adres uygulamanın kökünden (demoda /demo öneki korunur); tablete elle yazılacağı için koyu ve kırılabilir. "Kasa"

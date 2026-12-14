@@ -3,7 +3,7 @@ import type { BootstrapDTO, DisplayStateDTO, OrderDTO } from '@shared/types';
 import { put } from './api';
 import type { PendingLine } from './cart';
 import { displayOrder } from './estimate';
-import { useLocalPref } from './hooks';
+import { readLocalPref, useLocalPref, writeLocalPref } from './hooks';
 
 type Outgoing = { kind: 'idle' } | Omit<Extract<DisplayStateDTO, { kind: 'order' }>, 'at'> | Omit<Extract<DisplayStateDTO, { kind: 'thanks' }>, 'at'>;
 
@@ -15,6 +15,14 @@ export const EKRAN_ADLARI = ['kasa', 'kasa-2'] as const;
 export type EkranAdi = (typeof EKRAN_ADLARI)[number];
 /** Müşteri ekranının yolu: seçilen adla, yoksa kasa */
 export const musteriEkraniYolu = (code: string) => `/musteri-ekrani?ekran=${code || 'kasa'}`;
+/** Ekranı açan pencerenin adı: her ekranın kendi penceresi (aynı cihazda Kasa 2 açık duran Kasa penceresini çevirmez) */
+export const musteriPencereAdi = (code: string) => (code && code !== 'kasa' ? `asilpos-musteri-${code}` : 'asilpos-musteri');
+/** Son seçilen ekranın adı: yansıtma kapatılıp yeniden açılınca geri gelir (ikinci kasa her seferinde seçmez) */
+export function hatirlananEkranAdi(): EkranAdi {
+  const ad = readLocalPref<string>('display.lastName', 'kasa');
+  return (EKRAN_ADLARI as readonly string[]).includes(ad) ? (ad as EkranAdi) : 'kasa';
+}
+export const ekranAdiniHatirla = (ad: EkranAdi) => writeLocalPref('display.lastName', ad);
 
 /** Bu cihazın yansıttığı müşteri ekranının adı; boşsa yansıtmaz (cihaz başına, Adisyon › İşlemler'den) */
 export function useDisplayCode(): [string, (v: string) => void] {

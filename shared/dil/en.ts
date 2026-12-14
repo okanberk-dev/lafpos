@@ -28,6 +28,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'musteriEkrani.kasa': 'Till',
   'musteriEkrani.kasa2': 'Till 2',
   'musteriEkrani.adIpucu': 'On a second till choose “Till 2” so the two tills don’t overwrite one display. Till 2’s display opens at the address below',
+  // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
+  'musteriEkrani.adminIkinci': 'A second till (tablet or phone) picks “Till 2” in the same window, so the two tills don’t overwrite each other’s display. Till 2’s display:',
 
   'numpad.geriSil': 'Delete',
   'numpad.temizle': 'Clear',

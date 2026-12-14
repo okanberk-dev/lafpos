@@ -7,7 +7,13 @@ import { tr } from '../shared/dil/tr';
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 // İstemci modülü sunucu tsconfig'inde çözülmez (DOM yok): yol çalışma anında
-const display = () => import(/* @vite-ignore */ join(root, 'src/lib/display.ts')) as Promise<{ EKRAN_ADLARI: readonly string[]; musteriEkraniYolu: (code: string) => string }>;
+const display = () =>
+  import(/* @vite-ignore */ join(root, 'src/lib/display.ts')) as Promise<{
+    EKRAN_ADLARI: readonly string[];
+    musteriEkraniYolu: (code: string) => string;
+    musteriPencereAdi: (code: string) => string;
+    hatirlananEkranAdi: () => string;
+  }>;
 
 /**
  * Müşteri ekranına ad seçimi (sahibin onayı, 14 Aralık 2026): her cihaz `kasa` adlı tek ekrana yansıyordu; ikinci kasa
@@ -31,8 +37,26 @@ describe('Müşteri ekranı adı', () => {
   it('pencere seçiciyi yalnız yansıtma açıkken ve kasa bilgisayarı dışında gösterir; adres seçilen adla açılır', () => {
     const page = read('src/pages/order/OrderPage.tsx');
     expect(page).toContain('<Segmented<EkranAdi>');
-    expect(page).toContain("window.open(appUrl(musteriEkraniYolu(displayCode)), 'asilpos-musteri')");
+    // Her ekranın kendi penceresi: aynı cihazda Kasa 2'yi açmak açık duran Kasa penceresini Kasa 2'ye çevirmez
+    expect(page).toContain('window.open(appUrl(musteriEkraniYolu(displayCode)), musteriPencereAdi(displayCode))');
+    // Yansıtma kapatılıp açılınca son seçilen ad geri gelir (ikinci kasa her seferinde yeniden seçmez)
+    expect(page).toContain("setDisplayCode(v ? hatirlananEkranAdi() : '')");
     expect(read('src/lib/display.ts')).toMatch(/export const KASA_PC\b/);
+  });
+
+  it('pencere adı ekranın adıyla; hatırlanan ad yoksa kasa', async () => {
+    const { musteriPencereAdi, hatirlananEkranAdi } = await display();
+    expect(musteriPencereAdi('kasa')).toBe('asilpos-musteri');
+    expect(musteriPencereAdi('')).toBe('asilpos-musteri');
+    expect(musteriPencereAdi('kasa-2')).toBe('asilpos-musteri-kasa-2');
+    expect(hatirlananEkranAdi()).toBe('kasa');
+  });
+
+  it('yönetimdeki müşteri ekranı yönergesi ikinci kasanın ekranını anlatır', () => {
+    const admin = read('src/pages/admin/DisplayAdmin.tsx');
+    expect(admin).not.toContain('Şimdilik bir kasa bir müşteri ekranına yansır');
+    expect(admin).toContain("t('musteriEkrani.adminIkinci')");
+    expect(admin).toContain("musteriEkraniYolu('kasa-2')");
   });
 
   it('metinler sözlükte, iki dilde', () => {

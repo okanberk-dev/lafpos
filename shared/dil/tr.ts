@@ -31,6 +31,8 @@ export const tr = {
   'musteriEkrani.kasa': 'Kasa',
   'musteriEkrani.kasa2': 'Kasa 2',
   'musteriEkrani.adIpucu': 'İkinci kasada “Kasa 2”yi seçin: iki kasa aynı ekranı ezmez. Kasa 2’nin ekranı aşağıdaki adresle açılır',
+  // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
+  'musteriEkrani.adminIkinci': 'İkinci kasa (tablet ya da telefon) aynı pencerede “Kasa 2”yi seçer; iki kasa birbirinin ekranını ezmez. Kasa 2’nin ekranı:',
 
   // Tuş takımı (PIN ve tutar)
   'numpad.geriSil': 'Geri sil',
