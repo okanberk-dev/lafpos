@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { type DavetRolu, type DavetYaniti, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
+import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { BootstrapDTO } from '@shared/types';
@@ -24,12 +24,22 @@ export const KONTROL_UCLARI = {
   uye: '/kontrol/uye',
   uyeRol: '/kontrol/uye-rol',
   uyeSil: '/kontrol/uye-sil',
+  uyeIkiAdim: '/kontrol/uye-iki-adim',
+} as const;
+
+/** Üyenin kendi iki adımlı girişi (Hesabım; api/_iki-adim.ts): yalnız üye oturumuyla */
+export const IKI_ADIM_UCLARI = {
+  durum: '/uzaktan/iki-adim',
+  baslat: '/uzaktan/iki-adim/baslat',
+  onayla: '/uzaktan/iki-adim/onayla',
+  kapat: '/uzaktan/iki-adim/kapat',
 } as const;
 
 export const kontrolAnahtari = {
   hepsi: ['kontrol'] as const,
   durum: ['kontrol', 'durum'] as const,
   uyeler: ['kontrol', 'uyeler'] as const,
+  ikiAdim: ['kontrol', 'iki-adim'] as const,
 };
 
 /**
@@ -147,6 +157,25 @@ export const uyeDavetEt = (eposta: string, rol: DavetRolu) => post<DavetYaniti>(
 export const uyeRolDegistir = (eposta: string, rol: DavetRolu) => post<{ ok: true }>(KONTROL_UCLARI.uyeRol, { eposta, rol });
 /** Oturumu en geç bir dakikada kapanır */
 export const uyeKaldir = (eposta: string) => post<{ ok: true }>(KONTROL_UCLARI.uyeSil, { eposta });
+/** Kişinin iki adımlı girişini sıfırlar (yalnız sahip, kendisi değil): kişi yalnız parolasıyla girer, oturumu düşmez */
+export const uyeIkiAdimSifirla = (eposta: string) => post<{ ok: true }>(KONTROL_UCLARI.uyeIkiAdim, { eposta });
+
+/** Hesabım: iki adımlı giriş açık mı; elle değişir, yoklanmaz */
+export const ikiAdimSorgusu = queryOptions({
+  queryKey: kontrolAnahtari.ikiAdim,
+  queryFn: () => get<IkiAdimDurumu>(IKI_ADIM_UCLARI.durum),
+  refetchInterval: false,
+  refetchOnWindowFocus: false,
+});
+/**
+ * Açmanın ilk adımı (parolayla): yanıtta karekodun adresi ve elle girilecek anahtar. Sır yalnız bu yanıtta ve pencerenin
+ * belleğinde durur; günlüğe ve depolamaya yazılmaz
+ */
+export const ikiAdimBaslat = (parola: string) => post<IkiAdimBaslatYaniti>(IKI_ADIM_UCLARI.baslat, { parola });
+/** Uygulamanın ilk koduyla açar */
+export const ikiAdimOnayla = (kod: string) => post<{ ok: true; acik: true }>(IKI_ADIM_UCLARI.onayla, { kod });
+/** Parola ve güncel kodla kapatır */
+export const ikiAdimKapat = (parola: string, kod: string) => post<{ ok: true; acik: false }>(IKI_ADIM_UCLARI.kapat, { parola, kod });
 
 // ─── PIN şifrelemesi ─────────────────────────────────────────────────────────
 

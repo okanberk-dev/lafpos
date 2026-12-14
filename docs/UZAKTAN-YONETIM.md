@@ -418,6 +418,18 @@ yanıtını değiştirmez. Uçlar (`asistan-ses/*`), ortam değişkenleri, güve
 Ortam tamken sekmelerin altında yazılı sohbet kartı da görünür (KEL-2, 0.32.0: sayfa açma, Tükendi ve servis modu
 taslakları; aynı belgede "Yazılı sohbet ve taslaklar"); anahtarsız Uzaktan'da kart yoktur.
 
+## Hesabım ve iki adımlı giriş (0.57.0)
+
+Sekmelerin sonunda **Hesabım** (her rol; yalnız üye girişinde, parolalı girişte hesap yok): kişinin kendi **iki adımlı
+girişi**. İsteğe bağlı, varsayılan kapalı: **İki adımı aç** parolayı sorar, sonra karekodu (ve elle girilecek anahtarı)
+gösterir; telefonun doğrulama uygulamasının ilk koduyla açılır. **İki adımı kapat** parola ve güncel kodla. Açıkken
+girişte parolanın ardından 6 haneli kod sorulur. **Erişim**'de (yalnız sahip) iki adımı açık kişinin satırında "İki
+adım" rozeti ve **İki adımı sıfırla** (telefonunu kaybeden kişi için; sahip kendisininkini buradan değil Hesabım'dan
+kapatır); son sıfırlama satırda yazar. Sahibin kendisi telefonunu kaybederse Vercel'de tek seferlik
+`ASILPOS_UYE_IKI_ADIM_SIFIRLA`. Bulut uçları, şifreleme, deneme sınırı ve kurtarma `docs/07-UZAKTAN-ERISIM.md` §4
+"İki adımlı giriş"te; sıfırlama ucu `POST /api/kontrol/uye-iki-adim` (`{ eposta }`, yalnız sahip; kendisi 409 `kendisi`,
+kapalıysa 409 `iki_adim_kapali`; oturum düşmez).
+
 ## Güvenlik
 
 - Yalnız gerçek oturum (üye ya da parolalı giriş); `izleyici` ve parolasız görünüm 403, demo 403 `remote_readonly`.
@@ -463,7 +475,10 @@ taslakları; aynı belgede "Yazılı sohbet ve taslaklar"); anahtarsız Uzaktan'
 | `lafpos:kontrol:sayac:<kurulum>:<saat>:<üye>` | Üye başına saatlik sınır sayacı (EX 2 saat) |
 | `lafpos:kontrol:fiyat-sayac:<saat>:<e-posta>` | Panele fiyat yazımının saatlik sayacı (K5; EX 2 saat) |
 | `lafpos:kontrol:fiyat-gecmis:<requestId>` | Fiyat isteğinin Geçmiş satırı yazıldı işareti (K5; NX, EX 2 gün) |
-| `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol? }` (rol yalnız panelden davet edilende) |
+| `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol?, t?, ts? }` (rol yalnız panelden davet edilende; `t` iki adımlı girişin sırrı, şifreli; `ts` son sıfırlama: an ve kim) |
+| `lafpos:totp:<e-posta>` | İki adımlı girişte son kullanılan adım (EX 90 sn): aynı kod ikinci kez geçmez |
+| `lafpos:totp-bekleyen:<e-posta>` | Hesabım'da açılmakta olan sır, şifreli (EX 10 dakika) |
+| `lafpos:totp-deneme:<e-posta>` | İki adımlı girişte üyenin yanlış kod sayacı (15 dakikada 5; EX 15 dakika, yalnız kendi doğru koduyla silinir) |
 | `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim }`, EX 7 gün |
 | `lafpos:uyeler` | SET: panelden davet edilen e-postalar |
 
@@ -494,6 +509,8 @@ satır durumu, kasada açılmış ürünün fiyat komutu, süre metinleri, hızl
 beklemesi, eski kasa uyumu, `hizliKomut`), `tests/uzaktan-panel-fiyat.test.ts` (K5 ve K1: `takipci`, sahip kapısı,
 `sabitlenen`, Geçmiş'in fiyat ayrıntısı; dalga 2: iptalin doğrulaması, bulutu ve hataları, toplu yazımın sahip kapısı,
 toplu yeni fiyat ve önizleme satırı, Tuzla notları, `anaZamanli`, bekleyen fiyatın toplu kuralı, sahip olmayanın art arda
-yazım sınırı), `tests/uzaktan-dalga2-arayuz.test.ts` (dalga 2: şubeler yan yana
+yazım sınırı), `tests/uzaktan-iki-adim.test.ts` ve `tests/uzaktan-iki-adim-arayuz.test.ts` (iki adımlı giriş: bulut,
+Hesabım, Erişim'de sıfırlama), `tests/uzaktan-dalga2-arayuz.test.ts` (dalga 2: şubeler yan yana
 eşleşmesi, görsel adresi ve seçenekleri). Pencereler Uzaktan e2e taramasında (`e2e/uzaktan.mjs` `REMOTE_STATES`: büyük
-değişimin onayı, Tuzla'nın seçimi, "Kasaya geçti", kapalı bant ve kasada açılmış ürünün penceresi).
+değişimin onayı, Tuzla'nın seçimi, "Kasaya geçti", kapalı bant ve kasada açılmış ürünün penceresi; iki adımı açma ve
+kapatma, Erişim'de sıfırlama).

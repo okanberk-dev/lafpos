@@ -32,6 +32,7 @@ export const REMOTE_ROUTES = [
   '/uzaktan-yonetim?sekme=kasa',
   '/uzaktan-yonetim?sekme=erisim',
   '/uzaktan-yonetim?sekme=gecmis',
+  '/uzaktan-yonetim?sekme=hesap',
   '/indir',
 ];
 
@@ -40,6 +41,51 @@ export const REMOTE_ROUTES = [
  * gibi döner (örnek yanıt, `demo` kapalı; kasa çevrimiçi, sahip). İşlem gönderilmez: pencere açılır, taranır, kapanır
  */
 export const REMOTE_STATES = [
+  {
+    // İki adımlı giriş (Hesabım): durum ve açmanın ilk adımı taklit (örnek bulut işlem yapmaz). Parola, sonra karekod,
+    // elle girilecek anahtar ve ilk kodun alanı taranır; kod gönderilmez, pencere Vazgeç'le kapanır
+    route: '/uzaktan-yonetim?sekme=hesap',
+    name: 'iki-adim-ac',
+    run: async (page) => {
+      await page.route('**/api/uzaktan/iki-adim', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ acik: false, sifirlama: false }) }));
+      await page.route('**/api/uzaktan/iki-adim/baslat', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ikiAdimKurulumu()) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'İki adımı aç' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'İki adımı aç' });
+      await pencere.waitFor({ timeout: 5000 });
+      await pencere.locator('#iki-adim-parola').fill('ornek-parola-2026');
+      await pencere.getByRole('button', { name: 'Devam' }).click();
+      await pencere.getByRole('img', { name: 'İki adımlı girişin karekodu' }).waitFor({ timeout: 5000 });
+      if ((await pencere.locator('#iki-adim-kod[autocomplete="one-time-code"][inputmode="numeric"]').count()) !== 1) throw new Error('iki adım: ilk kodun alanı rakam klavyesi ve tek seferlik kod önerisiyle değil');
+      return async () => {
+        // Anahtar görünürken pencere arka plana ve Escape'e kapanmaz: Vazgeç
+        await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+        await page.unroute('**/api/uzaktan/iki-adim');
+        await page.unroute('**/api/uzaktan/iki-adim/baslat');
+      };
+    },
+  },
+  {
+    route: '/uzaktan-yonetim?sekme=hesap',
+    name: 'iki-adim-kapat',
+    run: async (page) => {
+      await page.route('**/api/uzaktan/iki-adim', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ acik: true, sifirlama: false }) }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'İki adımı kapat' }).click({ timeout: 15_000 });
+      await page.getByRole('dialog', { name: 'İki adımı kapat' }).waitFor({ timeout: 5000 });
+      return () => page.unroute('**/api/uzaktan/iki-adim');
+    },
+  },
+  {
+    // Erişim: iki adımı açık kişinin rozeti ve sahibin sıfırlaması (örnek üyelerde müdürün iki adımı açık); onay penceresi
+    // taranır, sıfırlanmaz
+    route: '/uzaktan-yonetim?sekme=erisim',
+    name: 'iki-adim-sifirla',
+    run: async (page) => {
+      await page.getByRole('button', { name: 'İki adımı sıfırla: mudur@ornek.example' }).click({ timeout: 15_000 });
+      await page.getByRole('dialog', { name: /için iki adımlı giriş sıfırlansın mı$/ }).waitFor({ timeout: 5000 });
+    },
+  },
   {
     // Dalga 2: ürün görseli penceresi (satırın Görsel düğmesi)
     route: '/uzaktan-yonetim?sekme=menu',
@@ -290,6 +336,15 @@ export const REMOTE_STATES = [
     },
   },
 ];
+
+/**
+ * İki adımlı girişin açılışının yanıtı (shared/kontrol.ts IkiAdimBaslatYaniti): RFC 6238'in örnek anahtarı, gerçek hesap
+ * değil
+ */
+function ikiAdimKurulumu() {
+  const anahtar = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  return { ok: true, adres: `otpauth://totp/AsilPOS%20Uzaktan:sahip%40ornek.example?secret=${anahtar}&issuer=AsilPOS%20Uzaktan&algorithm=SHA1&digits=6&period=30`, anahtar, bitis: Date.now() + 600_000 };
+}
 
 /** Panelin fiyatları (GET kontrol/menu, shared/panel-fiyat.ts KontrolMenuPaneli): örnek özetin iki siteli ürünü */
 function panelFiyatOrnegi() {
@@ -600,6 +655,13 @@ function fakeRedis() {
     // Dükkânların özet sürümü (hash; kafe bağlı değilken boş)
     else if (cmd === 'HGETALL') result = Object.entries(JSON.parse(redisStore.get(key) ?? '{}')).flat();
     else if (cmd === 'HGET') result = JSON.parse(redisStore.get(key) ?? '{}')[rest[0]] ?? null;
+    // Kullanılan TOTP adımı (api/_iki-adim.ts ADIM_BETIGI): yalnız büyükse yazılır
+    else if (cmd === 'EVAL' && String(key).startsWith('-- asilpos:totp-adim')) {
+      const [, adimKey, adim] = rest;
+      const son = redisStore.get(adimKey);
+      if (son != null && Number(son) >= Number(adim)) result = 0;
+      else (redisStore.set(adimKey, String(adim)), (result = 1));
+    }
     return new Response(JSON.stringify({ result }), { status: 200 });
   };
   return () => (globalThis.fetch = realFetch);
@@ -780,6 +842,45 @@ async function memberFlow(browser, base, viewport, failures) {
     await shot(second.page, 'hata-giris').catch(() => null);
   } finally {
     await second.context.close();
+  }
+  // İki adımlı giriş (api/_iki-adim.ts): üyenin kaydına şifreli sır yazılır; parola doğruysa kod sorulur, yanlış kod
+  // girmez, doğrusu girer. Sırrı olmayan üyenin girişi yukarıda (kod sorulmadı)
+  const third = await open(browser, viewport);
+  try {
+    const { page, problems } = third;
+    // Kod istemi ve yanlış kod girişin 401'iyle döner
+    const expected = (p) => p === 'istek 401: /api/uzaktan/giris';
+    const iki = await tsImport(join(ROOT, 'api/_iki-adim.ts'), import.meta.url);
+    const sir = Buffer.from('12345678901234567890');
+    const key = `lafpos:uye:${MEMBER.email}`;
+    redisStore.set(key, JSON.stringify({ ...JSON.parse(redisStore.get(key)), t: iki.sirSifrele(sir, process.env.ASILPOS_CLOUD_SECRET, MEMBER.email) }));
+    await page.goto(`${base}/patron`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Üye girişi' }).waitFor({ timeout: 15_000 });
+    await page.locator('#eposta').fill(MEMBER.email);
+    await page.locator('#parola').fill(MEMBER.password);
+    await page.getByRole('button', { name: 'Giriş' }).click();
+    await page.getByRole('heading', { name: 'İki adımlı giriş' }).waitFor({ timeout: 10_000 });
+    const kod = page.locator('#kod');
+    if ((await kod.getAttribute('autocomplete')) !== 'one-time-code' || (await kod.getAttribute('inputmode')) !== 'numeric') problems.push('kod alanı rakam klavyesi ve tek seferlik kod önerisiyle değil');
+    // Pencerenin üç adımının kodu dışında bir kod: yanlış
+    const adim = iki.adimOf(Date.now());
+    const gecerli = new Set([-1, 0, 1, 2].map((d) => iki.hotp(sir, adim + d)));
+    const yanlis = ['000000', '111111', '222222', '333333', '444444'].find((k) => !gecerli.has(k));
+    await kod.fill(yanlis);
+    await page.getByRole('button', { name: 'Doğrula ve gir' }).click();
+    await page.getByText('Kod yanlış ya da az önce kullanıldı').waitFor({ timeout: 10_000 });
+    await check(page, viewport, problems);
+    await shot(page, 'iki-adim');
+    pages++;
+    await kod.fill(iki.hotp(sir, iki.adimOf(Date.now())));
+    await page.getByRole('button', { name: 'Doğrula ve gir' }).click();
+    await page.getByText('Kafe henüz bağlanmadı').waitFor({ timeout: 15_000 });
+    for (const p of problems.filter((x) => !expected(x))) failures.push(`${where('iki adımlı giriş')}: ${p}`);
+  } catch (e) {
+    failures.push(`${where('iki adımlı giriş')}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await shot(third.page, 'hata-iki-adim').catch(() => null);
+  } finally {
+    await third.context.close();
     memberMode(false);
   }
   return pages;

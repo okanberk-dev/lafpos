@@ -110,6 +110,16 @@ export function upstashCommand(store: Map<string, string>, [cmd, key = '', ...re
     const set = new Set(listOf(store, key));
     result = rest.filter((v) => set.delete(String(v))).length;
     putList(store, key, [...set]);
+  } else if (name === 'EVAL') {
+    // Lua çalışmaz: yalnız tanınan betikler, aynı anlamla ve tek adımda (Redis'te betik atomiktir). Betiğin ilk satırı adıdır
+    const n = Number(rest[0]);
+    const [keys, args] = [rest.slice(1, 1 + n), rest.slice(1 + n)];
+    if (key.startsWith('-- asilpos:totp-adim')) {
+      // api/_iki-adim.ts ADIM_BETIGI: kayıtlı adımdan büyükse yazılır (1), değilse dokunulmaz (0)
+      const son = Number(store.get(keys[0]!));
+      if (store.has(keys[0]!) && Number.isFinite(son) && son >= Number(args[0])) result = 0;
+      else (store.set(keys[0]!, String(args[0])), (result = 1));
+    } else throw new Error('sahte Upstash: tanınmayan EVAL betiği');
   } else if (name === 'SMEMBERS') result = listOf(store, key);
   else if (name === 'SCARD') result = listOf(store, key).length;
   else throw new Error(`sahte Upstash: ${name} yok`);
