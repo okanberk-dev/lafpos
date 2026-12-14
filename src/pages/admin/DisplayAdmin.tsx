@@ -13,6 +13,8 @@ import { useBoot } from '@/lib/boot';
 import { useKapi } from '@/lib/profilKapisi';
 import { cn } from '@/lib/cn';
 import { appUrl } from '@/lib/demo';
+import { useT } from '@/lib/dil';
+import { musteriEkraniYolu } from '@/lib/display';
 import { useTick } from '@/lib/hooks';
 import { GorselHatasi, musteriGorseliHazirla, useMusteriGorselListesi } from '@/lib/musteriGorselleri';
 import { toast } from '@/lib/toast';
@@ -205,6 +207,7 @@ export default function DisplayAdmin() {
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
   const now = useTick(30_000);
+  const t = useT();
   // Ekran görselleri ekranın okuduğu ayardan (kimlikler); görsel bir kez iner
   const displayConfig = useQuery({ queryKey: ['display-config'], queryFn: () => get<DisplayConfigDTO>('/public/display-config') });
   const images = useMusteriGorselListesi(displayConfig.data?.images);
@@ -470,7 +473,9 @@ export default function DisplayAdmin() {
               İkinci ekranda tarayıcıyla <span className={CODE}>{origin}{screenUrl}</span> adresini tam ekran açın; personel girişi istemez
             </li>
             <li>Kasada Adisyon › İşlemler › Müşteri ekranı’nda “Bu cihazdaki adisyonlar müşteri ekranına yansısın”ı açın: adisyon, tutar ve teşekkür bu ekrana gider</li>
-            <li>Şimdilik bir kasa bir müşteri ekranına yansır; ikinci bir kasa açarsa ekran son işlemi gösterir</li>
+            <li>
+              {t('musteriEkrani.adminIkinci')} <span className={CODE}>{origin}{appUrl(musteriEkraniYolu('kasa-2'))}</span>
+            </li>
           </ol>
           <p className="flex items-start gap-2">
             <MonitorPlay className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
