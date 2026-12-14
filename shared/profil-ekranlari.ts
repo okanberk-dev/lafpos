@@ -1,6 +1,6 @@
 import { cevir, type Dil } from './dil';
 import type { KomutTuru } from './kontrol';
-import type { Permission, Role } from './permissions';
+import { ALL_PERMISSIONS, type Permission, type Role } from './permissions';
 import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
 
 /**
@@ -424,6 +424,14 @@ export const ekYetkisiVar = (perm: Permission, p: SubeProfili | null | undefined
   return !ek || ekAcik(ek, p);
 };
 export const ekYetkileriniSuz = <T extends Permission>(perms: Iterable<T>, p: SubeProfili | null | undefined): T[] => [...perms].filter((x) => ekYetkisiVar(x, p));
+
+/**
+ * Kişi çekmecesinin "x / y yetki açık" sayacı (Yönetim › Personel): ekin kapalı yetkisi (kafede `iade.yap`, `iade.onay`)
+ * iki tarafta da sayılmaz, kafede sayı ana daldaki gibi kalır. Kapısı kapalı yetki (mağazada masa) bugünkü gibi sayılır
+ */
+export function yetkiSayaci(etkin: Iterable<Permission>, p: SubeProfili | null | undefined): { acik: number; toplam: number } {
+  return { acik: ekYetkileriniSuz(etkin, p).length, toplam: ALL_PERMISSIONS.filter((x) => ekYetkisiVar(x, p)).length };
+}
 
 /** Yetki bu profilde görünür mü */
 export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => {

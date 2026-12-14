@@ -1,5 +1,5 @@
 import { useProfil } from '@/lib/profilKapisi';
-import { profilYetkiAdi, profilYetkiGrubuAdi, rolAcik, yetkiAcik } from '@shared/profil-ekranlari';
+import { profilYetkiAdi, profilYetkiGrubuAdi, rolAcik, yetkiAcik, yetkiSayaci } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -300,6 +300,8 @@ function UserDrawer({
   // Şube profilinin kapısı kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) görünmez, kayıttaki hâlleri
   // sunucuda korunur; işi kapalı ekranda olan rol (garson, bar ekranı) yeni seçimde yok
   const profil = useProfil();
+  // Başlıktaki sayaç: kafede mağazanın iade yetkileri (ROLE_DEFAULTS'ta var, ekranda yok) sayılmaz
+  const sayac = yetkiSayaci(effective, profil);
   const gruplar = PERMISSION_GROUPS.map((g) => ({ ...g, label: profilYetkiGrubuAdi(g.key, g.label, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length);
   const roleBase = (role: Role) => (role === 'patron' ? ALL_PERMISSIONS : (matrix[role] ?? ROLE_DEFAULTS[role]));
   const pinOk = user ? !d.pin || /^\d{4,6}$/.test(d.pin) : /^\d{4,6}$/.test(d.pin);
@@ -421,7 +423,7 @@ function UserDrawer({
         <h3 id="kisi-yetki" className={cn('flex items-baseline justify-between gap-3', SECTION_TITLE)}>
           Yetkiler
           <span className="text-[13px] font-medium tabular-nums text-[var(--admin-text-mute)]">
-            {effective.size} / {ALL_PERMISSIONS.length}
+            {sayac.acik} / {sayac.toplam}
             <span className="sr-only"> yetki açık</span>
           </span>
         </h3>

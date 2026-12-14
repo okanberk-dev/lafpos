@@ -3,8 +3,8 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hijyenUygun, iadeNo, iadeSuresi, sureDisiMi, varsayilanStokaDoner } from '@shared/iade';
 import { iadeKdvDokumu, iadeSatirTutari, iadeYoluSiniri } from '@shared/order-calc';
-import { ROLE_DEFAULTS } from '@shared/permissions';
-import { ekAcik, ekranAcik, ekYetkileriniSuz, PROFIL_EKRANLARI, yetkiAcik } from '@shared/profil-ekranlari';
+import { ALL_PERMISSIONS, effectivePermissions, ROLE_DEFAULTS } from '@shared/permissions';
+import { ekAcik, ekranAcik, ekYetkileriniSuz, PROFIL_EKRANLARI, yetkiAcik, yetkiSayaci } from '@shared/profil-ekranlari';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { addDays, businessDate } from '@shared/time';
 import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
@@ -123,6 +123,20 @@ describe('kapı', () => {
       expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, p)).toEqual(ROLE_DEFAULTS.mudur.filter((x) => !x.startsWith('iade.')));
     }
     expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(MAGAZA))).toEqual([...ROLE_DEFAULTS.mudur]);
+  });
+
+  it('Personel çekmecesinin sayacı kafede iade yetkilerini saymaz (ana daldaki "x / y yetki açık")', () => {
+    const kasiyer = effectivePermissions('kasiyer', { grant: [], revoke: [] }, {});
+    const mudur = effectivePermissions('mudur', { grant: [], revoke: [] }, {});
+    for (const p of [null, VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
+      expect(yetkiSayaci(kasiyer, p)).toEqual({ acik: kasiyer.size - 1, toplam: ALL_PERMISSIONS.length - 2 });
+      expect(yetkiSayaci(mudur, p)).toEqual({ acik: mudur.size - 2, toplam: ALL_PERMISSIONS.length - 2 });
+    }
+    expect(yetkiSayaci(mudur, profil(MAGAZA))).toEqual({ acik: mudur.size, toplam: ALL_PERMISSIONS.length });
+    // Çekmece sayacı bu yardımcıdan; ham ALL_PERMISSIONS.length ile değil
+    const ekran = src('src/pages/admin/UsersAdmin.tsx');
+    expect(ekran).toContain('yetkiSayaci(effective, profil)');
+    expect(ekran).not.toContain('{effective.size} / {ALL_PERMISSIONS.length}');
   });
 
   it('İade ekranı: arama sonucunun ödemeleri kırpılmaz, döküm dar telefonda sütunu korur, fiş günü dile göre', () => {
