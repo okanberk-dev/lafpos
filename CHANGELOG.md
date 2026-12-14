@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.52.1 (14 Aralık 2026)
+
+- Beko yazarkasalı kasada gün kapanınca çıkan hatırlatma, Z raporunun fotoğrafını hemen altındaki karttan eklemenizi
+  söyler (ya da telefondan Asil yönetim panelinden). Basılı gün sonu rehberindeki adım da buna göre yazıldı.
+
 ## 0.52.0 (14 Aralık 2026)
 
 - AsilPOS Uzaktan daha hızlı açılır: değişmeyen uygulama dosyaları her açılışta yeniden sorulmaz, telefonda saklanır.

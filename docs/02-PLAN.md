@@ -521,7 +521,8 @@ görene teslimden sonraki beklenen ve fark), günün hareketleri tek satırda, n
 (`askReason`, 422 `close_reason_required`): kör kasiyere "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini
 yazın" (tutar ve yön yok), rakam görene "Kasa ₺X eksik; nedenini yazın"; "Yeniden say" adım 1'e döner. Sayımsızda sarı
 uyarı ve "Sayımsız kapat". Token kablolu yazarkasada (Tuzla, Beko) "Beko yazarkasadan gün sonu (Z) raporunu alın ve
-fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da, yalnız
+fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez; gün kapandıktan sonra
+fotoğraf kartı altındayken "ve fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)"); Pavo'da, yalnız
 `autoEod` true iken "Banka gün sonunu Pavo alacak", değilse "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle
 alın ve slibi yazın" ve nedeni. **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
 edilen nakit, kime ve devreden; kör kasiyere sayılan ve "Sayımınız kaydedildi; fark yöneticinin ekranında"), "Teslim
