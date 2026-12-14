@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, KeyRound, ShieldCheck, Store, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { History, KeyRound, ShieldCheck, Store, UserRound, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { KomutIstegi, KomutTuru, KontrolFiyatIzi, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
@@ -11,6 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -22,6 +23,7 @@ import { confirmLeave } from '@/lib/unsavedGuard';
 import { EkipSekmesi } from './EkipSekmesi';
 import { ErisimSekmesi } from './ErisimSekmesi';
 import { GecmisSekmesi } from './GecmisSekmesi';
+import { HesapSekmesi } from './HesapSekmesi';
 import { KasaSekmesi } from './KasaSekmesi';
 import { AsistanPaneli } from './AsistanPaneli';
 import { MenuSekmesi } from './MenuSekmesi';
@@ -37,7 +39,7 @@ import {
   islemNedeni,
   kasaCevrimici,
   type Sekme,
-  SEKME_ETIKET,
+  sekmeEtiketi,
   sekmeler,
   sekmeSec,
   secenekGruplari,
@@ -53,6 +55,7 @@ const SEKME_IKON: Record<Sekme, ReactNode> = {
   kasa: <Store aria-hidden="true" />,
   erisim: <KeyRound aria-hidden="true" />,
   gecmis: <History aria-hidden="true" />,
+  hesap: <UserRound aria-hidden="true" />,
 };
 
 /** Biten işlemden sonra menü özetinin yeniden sorulduğu anlar: hemen ve kasanın bir sonraki itmesinden sonra */
@@ -79,8 +82,12 @@ export default function KontrolPage() {
   const now = useTick(30_000);
   const p = q.data;
   const rol = p?.ben.rol;
-  const liste = sekmeler(rol);
-  const sekme = sekmeSec(params.get('sekme'), rol);
+  const t = useT();
+  // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
+  // ?sekme=hesap yüklenirken Ekip'e düşmesin)
+  const uye = !p || p.demo || p.ben.eposta != null;
+  const liste = sekmeler(rol, uye);
+  const sekme = sekmeSec(params.get('sekme'), rol, uye);
   const rail = useRail<HTMLDivElement>(`${sekme}:${liste.length}`);
   const durum = gecerliDurum(p?.durum);
   // Kartın başlığı panelin kasası: birden çok şubede hangi kasaya işlem gideceği burada yazar (seçicinin adıyla)
@@ -238,7 +245,7 @@ export default function KontrolPage() {
         // başlığına göre konumlanıp sayfayı yana taşırırdı
         <button key={s} id={`kontrol-sekme-${s}`} type="button" role="tab" aria-selected={sekme === s} aria-controls="kontrol-paneli" onClick={() => void sec(s)} className="lp-menu-item relative">
           {SEKME_IKON[s]}
-          <span className="min-w-0 flex-1 truncate">{SEKME_ETIKET[s]}</span>
+          <span className="min-w-0 flex-1 truncate">{sekmeEtiketi(s, t)}</span>
           {s === 'gecmis' && sekme !== 'gecmis' && yeniRet.length > 0 && (
             <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--admin-danger-soft)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--admin-danger-ink)]">
               {yeniRet.length}
@@ -340,6 +347,7 @@ export default function KontrolPage() {
               {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
               {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
               {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
+              {sekme === 'hesap' && <HesapSekmesi panel={p} />}
               {sekme === 'gecmis' && (
                 <GecmisSekmesi
                   panel={p}

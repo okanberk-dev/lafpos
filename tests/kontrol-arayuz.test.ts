@@ -106,7 +106,7 @@ const bul = hedefBulucu({
 
 describe('sekmeler', () => {
   it('Erişim (panele kim girer) yalnız sahipte; bilinmeyen sekme Ekip', () => {
-    expect(sekmeler('sahip')).toEqual(['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis']);
+    expect(sekmeler('sahip')).toEqual(['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis', 'hesap']);
     for (const rol of ['yonetici', 'izleyici', undefined] as const) expect(sekmeler(rol)).not.toContain('erisim');
     expect(sekmeSec('erisim', 'sahip')).toBe('erisim');
     expect(sekmeSec('erisim', 'yonetici')).toBe('ekip');
@@ -743,7 +743,7 @@ describe('ekran bağlantıları', () => {
   });
   it('uzaktan e2e taramasında (telefon, tablet, bilgisayar, koyu; sekmeleriyle)', () => {
     const e2e = read('e2e/uzaktan.mjs');
-    for (const s of ['', '?sekme=roller', '?sekme=menu', '?sekme=kasa', '?sekme=erisim', '?sekme=gecmis']) expect(e2e).toContain(`'/uzaktan-yonetim${s}'`);
+    for (const s of ['', '?sekme=roller', '?sekme=menu', '?sekme=kasa', '?sekme=erisim', '?sekme=gecmis', '?sekme=hesap']) expect(e2e).toContain(`'/uzaktan-yonetim${s}'`);
     // Kasa ürününün pencereleri (bağlı kasa gibi açılır; örnek görünümde düğmeler kapalı)
     for (const s of ['kasa-urunu-duzenle', 'kasa-urunu-kaldir']) expect(e2e).toContain(`name: '${s}'`);
   });

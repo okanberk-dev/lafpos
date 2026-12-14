@@ -613,11 +613,34 @@ export interface UzaktanUye {
   at: number | null;
   /** Davetin bitişi (yalnız `davet`) */
   davetBitis: number | null;
+  /** İki adımlı giriş açık (eski bulut göndermez) */
+  ikiAdim?: boolean;
+  /** İki adımlı girişin son sıfırlanışı: an ve kim (sahibin e-postası ya da `ortam`: Vercel'deki tek seferlik değer) */
+  ikiAdimSifirlama?: { at: number; kim: string } | null;
 }
 /** `POST /api/kontrol/uye` yanıtı: davet kodu yalnız burada bir kez görünür */
 export interface DavetYaniti {
   ok: true;
   kod: string;
+  bitis: number;
+}
+
+/** `GET /api/uzaktan/iki-adim`: üyenin kendi iki adımlı girişi (Hesabım) */
+export interface IkiAdimDurumu {
+  acik: boolean;
+  /** Vercel'deki tek seferlik sıfırlama (ASILPOS_UYE_IKI_ADIM_SIFIRLA) bu e-postayı gösteriyor: açılamaz */
+  sifirlama: boolean;
+  /** Örnek görünüm: işlem yapılmaz */
+  demo?: boolean;
+}
+/** `POST /api/uzaktan/iki-adim/baslat` yanıtı: sır yalnız burada, üyenin kendisine bir kez görünür */
+export interface IkiAdimBaslatYaniti {
+  ok: true;
+  /** Karekodun içeriği (`otpauth://totp/…`) */
+  adres: string;
+  /** Elle girilecek anahtar (base32) */
+  anahtar: string;
+  /** Bekleyen kurulumun bitişi: ilk kod bu ana kadar girilmeli */
   bitis: number;
 }
 

@@ -261,6 +261,33 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   panelden başkasını da ekler (Uzaktan yönetim › Panel erişimi: yönetici ya da yalnız görür): kişiye bir kez görünen
   kişisel davet kodu verilir (7 gün), ilk girişte o kodla parolasını belirler. Kaldırılanın kaydı silinir, oturumu en
   geç bir dakikada düşer; ortamdaki e-posta panelden değişmez (`tests/kontrol-bulut.test.ts`).
+- **İki adımlı giriş (TOTP, isteğe bağlı; 0.57.0):** her üye Uzaktan yönetim › Hesabım'dan açar: parola, sonra karekod
+  (ya da elle girilecek anahtar) telefonun doğrulama uygulamasına okutulur, uygulamanın ilk koduyla açılır; kapatmak
+  parola ve güncel kodla. Varsayılan kapalı, hiçbir üyeye zorunlu değil: sırrı olmayan üyenin girişi değişmez (aynı
+  yanıt, aynı Redis komutları, aynı deneme sınırı). Açık üyede `uzaktan/giris` parola tuttuktan sonra `kod` ister: yoksa
+  401 `totp_required` (giriş ekranı kod adımını açar), yanlış ya da kullanılmışsa 401 `bad_totp`; deneme sınırı girişin
+  sayacıdır (IP başına 15 dakikada 8, kod denemeleri dahil). RFC 6238: HMAC-SHA1, 6 hane, 30 sn, ±1 adım; kullanılan adım
+  `lafpos:totp:<e-posta>`'da 90 sn durur, aynı kod ikinci kez geçmez. Sır (20 bayt) üye kaydının `t` alanında AES-256-GCM
+  ile şifreli durur; anahtar `ASILPOS_CLOUD_SECRET`'ten HKDF-SHA256 ile türer, ek veri üyenin e-postası (Redis tek başına
+  sızarsa sır açılmaz, başka kayda taşınırsa da açılmaz). Anahtar değişiminde (§7) `_ONCEKI` tanımlıyken eski değerle de
+  açılır ve ilk girişte yeni anahtarla yeniden yazılır; önceki değer silinmeden üyeler bir kez girmeli. Önceki değer
+  silinmiş ve sır açılamıyorsa giriş 503 `totp_unreadable` der (kapı kapalı kalır, aşağıdaki kurtarmayla açılır). Açma
+  uçları üyenin kendi oturumuyla (`GET /api/uzaktan/iki-adim`, `POST …/baslat`, `…/onayla`, `…/kapat`); bekleyen sır
+  `lafpos:totp-bekleyen:<e-posta>`'da şifreli ve 10 dakika; yanlış parola ya da kod burada 403 (oturum düşmez). Oturumlar
+  açınca ve kapatınca düşmez (imzaya yalnız parola özeti girer). Sır yalnız açma yanıtında, üyenin kendisine bir kez
+  görünür; günlüğe yazılmaz.
+  - **Telefon kaybolursa:** sahip Uzaktan yönetim › Erişim'de kişinin satırındaki "İki adımı sıfırla" ile sırrı siler
+    (ortamdaki başka sahip için de; kendisininkini buradan değil Hesabım'dan kapatır). Kişi yalnız parolasıyla girer,
+    isterse yeniden açar. Bulutta Erişim için ayrı denetim kaydı yok: iz üye kaydında durur (`ts`: an ve sahibin
+    e-postası) ve satırda "İki adım … sıfırlandı" diye görünür.
+  - **Sahibin kendisi:** Vercel'de tek seferlik `ASILPOS_UYE_IKI_ADIM_SIFIRLA=<e-posta>` (virgülle birden çok) girilir,
+    yeniden dağıtılır; o e-postayla doğru parolayla yapılan ilk girişte sır silinir, kod sorulmaz (iz `ortam`). **Girişten
+    sonra değeri silin ve yeniden dağıtın:** değer tanımlıyken o üye iki adımı açamaz (açsaydı bir sonraki girişte
+    yeniden silinirdi; Hesabım bunu yazar). Değer parolayı atlatmaz.
+  - Denetim: `tests/uzaktan-iki-adim.test.ts` (RFC 6238 örnekleri, sırsız girişin değişmediği, kod, yeniden kullanım,
+    deneme sınırı, anahtar değişimi, ortamdan sıfırlama, Hesabım uçları, Erişim'de sıfırlama, sızıntı taraması),
+    `tests/uzaktan-iki-adim-arayuz.test.ts` ve `e2e/uzaktan.mjs` (giriş ekranında kod adımı, Hesabım'ın pencereleri,
+    Erişim'de sıfırlama).
 - **Üye girişi ve İndir (siteden kurulum):** giriş ekranı sitenin "Üye girişi"dir; girişten sonra menüde **İndir**
   (`/indir`, yalnız Uzaktan derlemesinde). Kafeden veri gelmemişken üye girişten sonra doğrudan kabuksuz İndir'i görür;
   sayfa yarım dakikada bir `/api/uzaktan/durum`'a bakar, kafe bağlanınca canlı görünüm kendiliğinden açılır.
@@ -450,7 +477,7 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
 | Nerede | Ne |
 |---|---|
 | Vercel › `lafpos` projesi › Storage | Upstash Redis (ücretsiz plan yeter; `KV_REST_API_URL`, `KV_REST_API_TOKEN` kendiliğinden gelir) |
-| Vercel › `lafpos` projesi › Environment Variables | Ad değişikliğinden önce girilen `LAFPOS_*` adları da okunur (aynı ayar iki adla girilirse `ASILPOS_*` geçer). `ASILPOS_CLOUD_SECRET` (en az 32 karakter); üyelik için `ASILPOS_UYE_EPOSTA` ve gizli `ASILPOS_UYE_DAVET` (parola ilk girişte belirlenir); eski düzende parolayı açmak için `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` ve `ASILPOS_UZAKTAN_PAROLA` (en az 10) |
+| Vercel › `lafpos` projesi › Environment Variables | Ad değişikliğinden önce girilen `LAFPOS_*` adları da okunur (aynı ayar iki adla girilirse `ASILPOS_*` geçer). `ASILPOS_CLOUD_SECRET` (en az 32 karakter); üyelik için `ASILPOS_UYE_EPOSTA` ve gizli `ASILPOS_UYE_DAVET` (parola ilk girişte belirlenir); yalnız telefonunu kaybeden sahip için, girişten sonra silinmek üzere `ASILPOS_UYE_IKI_ADIM_SIFIRLA=<e-posta>` (iki adımlı giriş, §4); eski düzende parolayı açmak için `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` ve `ASILPOS_UZAKTAN_PAROLA` (en az 10) |
 | Kafede `ayarlar.env` / `.env` | `ASILPOS_CLOUD_URL=https://lafpos.laffogato.net` (eski `lafpos.vercel.app` da aynı yere gider), `ASILPOS_CLOUD_SECRET` (Vercel'dekiyle aynı); isteğe bağlı şube anahtarı `ASILPOS_CLOUD_SUBE_SECRET` (§6) |
 | Vercel › `lafpos` projesi › Environment Variables (şube anahtarı) | İsteğe bağlı, şube başına `ASILPOS_CLOUD_SECRET_<ŞUBE>` (ör. `ASILPOS_CLOUD_SECRET_MARINA`; en az 32 karakter, ortak anahtardan ve öbür şubelerinkinden farklı); §6 |
 | Vercel › `lafpos` projesi › Environment Variables (anahtar değişimi) | Yalnız değişim süresince, birkaç gün: önceki değerler `LAFPOS_CLOUD_SECRET_ONCEKI` (şimdiki değerin bugünkü adının yanında; yeni adıyla `ASILPOS_CLOUD_SECRET_ONCEKI` da sayılır) ve `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI`; §7 |
