@@ -68,14 +68,19 @@ interface Secim {
 /**
  * Yeni satışa geçiş: ödeme sonucunda (ya da "Yeni satış"la) açılan satışa aktarılacak okutmalar. Modül düzeyinde bir
  * kerelik bellek: eski satışın ekranı da yeni satışınki de buna yazar; yeni satış (`satisId`) açılınca boşaltılır. Sayfa
- * yenilenince silinir; GECIS_MS içinde yeni satış açılmazsa düşer
+ * yenilenince silinir; GECIS_MS içinde yeni satış açılmazsa düşer (içinde okutma varsa kasiyer uyarılır)
  */
-let devir: { kaynakId: string; satisId: string | null; kodlar: string[]; an: number } | null = null;
+let devir: { kaynakId: string; satisId: string | null; kodlar: string[]; an: number; dustu: (n: number) => void } | null = null;
 /** Okutma geçişe mi ait: yeni satış henüz açılmadı, ya da okutma eski (kaynak) ya da yeni satışın ekranında */
 const gecisin = (d: NonNullable<typeof devir>, id: string) => d.satisId === null || d.satisId === id || d.kaynakId === id;
 const GECIS_MS = 15_000;
+/** Süresi dolan geçiş düşer; içinde okutma varsa kasiyer uyarılır (sessiz kayıp yok). Uyarı çizimden sonra */
 const devirAcik = () => {
-  if (devir && Date.now() - devir.an > GECIS_MS) devir = null;
+  if (devir && Date.now() - devir.an > GECIS_MS) {
+    const { kodlar, dustu } = devir;
+    devir = null;
+    if (kodlar.length) setTimeout(() => dustu(kodlar.length), 0);
+  }
   return devir;
 };
 
@@ -153,7 +158,18 @@ function Satis({ id }: { id: string }) {
         if (kod) d.kodlar.push(kod);
         return;
       }
-      devir = { kaynakId: id, satisId: null, kodlar: kod ? [kod] : [], an: Date.now() };
+      devir = {
+        kaynakId: id,
+        satisId: null,
+        kodlar: kod ? [kod] : [],
+        an: Date.now(),
+        dustu: (n) => {
+          uyar();
+          toast.warn(t('perakende.devirDustu', { n }));
+        },
+      };
+      // Yeni satış süresinde açılmazsa (kimse geçişe bakmasa da) bekleyen okutmalar uyarıyla düşer
+      setTimeout(devirAcik, GECIS_MS + 50);
       setGeciyor(true);
       try {
         const next = await openCounterSale();
@@ -194,6 +210,12 @@ function Satis({ id }: { id: string }) {
     if ('kod' in is) {
       try {
         const r = await get<{ product: ProductDTO }>(`/urunler/barkod?kod=${encodeURIComponent(is.kod)}`);
+        // Kasada gizli ürün (uç durumunu söyler, aramada çıkmaz) satılmaz: bulunamayan gibi uyarı, satır eklenmez
+        if (r.product.hidden) {
+          uyar();
+          toast.warn(t('perakende.gizli', { ad: r.product.name }));
+          return;
+        }
         onbellek.current.set(r.product.id, r.product);
         urunId = r.product.id;
       } catch (e) {
@@ -208,7 +230,12 @@ function Satis({ id }: { id: string }) {
       }
     } else urunId = is.urunId;
     const o = guncel();
-    if (!o || o.status !== 'acik') return;
+    if (!o || o.status !== 'acik') {
+      // Satış bu arada kapandı ya da yüklü değil: okutma sessizce düşmez
+      uyar();
+      toast.warn(t('perakende.eklenmedi'));
+      return;
+    }
     const istenen = 'satirId' in is && is.satirId ? o.items.find((i) => i.id === is.satirId) : undefined;
     const hedef = istenen ? (birlesecekSatir({ items: [istenen] }, urunId, ekle) ?? null) : birlesecekSatir(o, urunId, ekle);
     if (hedef) {
@@ -262,7 +289,11 @@ function Satis({ id }: { id: string }) {
       toast.warn(t('perakende.pencereAcik'));
       return;
     }
-    if (!editable) return;
+    if (!editable) {
+      uyar();
+      toast.warn(t('perakende.eklenmedi'));
+      return;
+    }
     sira({ kod });
   };
   useOkuyucu(okuyucuAcik, onOkutma);

@@ -52,3 +52,23 @@ describe('satırın tutarı (yalnız gösterim)', () => {
     expect(src).not.toMatch(/it\.qty \* it\.unitPrice/);
   });
 });
+
+describe('okutma sessizce düşmez (inceleme düzeltmesi)', () => {
+  const src = readFileSync(join(__dirname, '../src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+  it('barkodla gelen kasada gizli ürün satıra eklenmez: uyarı sesi ve kendi iletisi', () => {
+    const barkod = src.slice(src.indexOf('/urunler/barkod?kod='), src.indexOf('} else urunId = is.urunId;'));
+    expect(barkod).toMatch(/if \(r\.product\.hidden\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.gizli'/);
+    // Gizli denetimi ürün kimliği alınmadan önce
+    expect(barkod.indexOf('r.product.hidden')).toBeLessThan(barkod.indexOf('urunId = r.product.id'));
+  });
+  it('satış açık ya da yüklü değilse, ekran düzenlenemiyorsa ve geçiş süresi dolarsa kasiyer uyarılır', () => {
+    expect(src).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*uyar\(\);\s*toast\.warn\(t\('perakende\.eklenmedi'\)\);/);
+    expect(src).toMatch(/if \(!editable\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.eklenmedi'\)\);/);
+    expect(src).not.toMatch(/if \(!o \|\| o\.status !== 'acik'\) return;/);
+    expect(src).not.toMatch(/if \(!editable\) return;\s*sira\(/);
+    // Geçişin süresi dolunca içindeki okutmalar uyarıyla düşer; kimse bakmasa da zamanlayıcı düşürür
+    expect(src).toMatch(/if \(kodlar\.length\) setTimeout\(\(\) => dustu\(kodlar\.length\), 0\);/);
+    expect(src).toMatch(/toast\.warn\(t\('perakende\.devirDustu', \{ n \}\)\)/);
+    expect(src).toMatch(/setTimeout\(devirAcik, GECIS_MS \+ 50\)/);
+  });
+});
