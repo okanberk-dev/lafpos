@@ -24,12 +24,29 @@ afterAll(() => h.cleanup());
 
 const ULID = /[0-9A-HJKMNP-TV-Z]{26}/g;
 
-/** Kimlik, an ve tarihleri yer tutucuya çevirir: dosya her koşuda ve her gün aynı */
-function sabitle(v: unknown): unknown {
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/**
+ * Koşulduğu güne bağlı yazılar: 2. gün testin koşulduğu gündür, Kasa raporu metninde raporun adı (`KR-yyyymmdd`) ve Türkçe
+ * günü ("14 Aralık Pazartesi") o günle değişir. Yalnız o günün yazıları yer tutucu olur; 1. günün sabit tarihi (1 Mart) kalır
+ */
+function bugununYazilari(bugun: string): [RegExp, string][] {
+  const [y, a, g] = bugun.split('-').map(Number) as [number, number, number];
+  const gunAdi = new RegExp(`(?<![\\p{L}\\d])${g} ${AYLAR[a - 1]}(?: (?:Pazartesi|Salı|Çarşamba|Perşembe|Cumartesi|Cuma|Pazar))?(?!\\p{L})`, 'gu');
+  return [
+    [new RegExp(`\\bKR-${y}${String(a).padStart(2, '0')}${String(g).padStart(2, '0')}\\b`, 'g'), 'KR-BUGUN'],
+    [gunAdi, 'BUGUN'],
+  ];
+}
+
+/** Kimlik, an ve tarihleri yer tutucuya çevirir: dosya her koşuda ve her gün aynı (`bugun`: 2. günün tarihi) */
+function sabitle(v: unknown, bugun: string): unknown {
   const ids = new Map<string, string>();
   const kimlik = (x: string) => ids.get(x) ?? ids.set(x, `#${ids.size}`).get(x)!;
+  const gunun = bugununYazilari(bugun);
   const metin = (s: string) =>
-    s
+    gunun
+      .reduce((m, [re, yer]) => m.replace(re, yer), s)
       .replace(ULID, kimlik)
       .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?/g, 'ISO')
       .replace(/\d{4}-\d{2}-\d{2}/g, 'TARIH')
@@ -153,7 +170,8 @@ describe('profili varsayılan kasada aynı günün iadesi, önceki günün reddi
       veritabani[ad] = satirlar.map((s) => (ad === 'users' ? { ...s, pin_hash: 'PIN' } : s));
     }
 
-    const metin = `${JSON.stringify(sabitle({ adimlar, govde1, govde2, veritabani }), null, 1)}\n`;
+    const bugun = db.select().from(schema.businessDays).where(eq(schema.businessDays.id, gun2.id)).get()!.date;
+    const metin = `${JSON.stringify(sabitle({ adimlar, govde1, govde2, veritabani }, bugun), null, 1)}\n`;
     if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
     expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
   });
