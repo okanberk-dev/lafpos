@@ -551,7 +551,10 @@ Her platformun yoklaması (`pollPlatform`) için aynı kural (`tests/platform-yo
   görünür ama patrona uyarı gitmez. Üçüncü art arda hatada (≈40 sn) denetim kaydına uyarı (`platform.poll_failed`,
   "... (3. deneme); siparişler platform uygulamasında birikiyor olabilir"), sonra bekleme katlanır (40 sn, 80 sn, 160
   sn, en çok 5 dk) ve her 15. denemede alarm.
-- **Geçici olmayan hata** (anahtar reddi 401 / 403 ve platformun öteki yanıtları): ilk denemede uyarı, eskisi gibi.
+- **Geçici olmayan hata** (anahtar reddi 401 / 403, platformun öteki yanıtları ve makineden hiç çıkmayan istek: geçersiz
+  adres ya da başlıkta Latin-1 dışı harf, "istek gönderilemedi, ayarı denetleyin"): ilk denemede uyarı. "Hiç çıkmadı"
+  yalnız tanınan adres ve başlık hatalarıdır (`networkError`); tanınmayan hata ve yanıtın gövdesi okunurken kopan
+  bağlantı ("yanıt yarıda kesildi", `bodyReadError`) geçicidir, eskisi gibi yeniden denenir.
 - **Düzeldi bildirimi:** uyarısı gitmiş kesinti bitince bir kez `platform.poll_recovered` (uyarı: "Trendyol Go bağlantısı
   düzeldi: N dakika yoklanamadı, siparişler yeniden kasaya geliyor"). Uyarı gitmediyse bildirim de gitmez.
 - **Neden:** 10 Aralık 2026'da kasa bilgisayarı 08:57'de açıldı; internet büyük olasılıkla o ilk saniyelerde hazır
@@ -583,7 +586,7 @@ restoranın çalışma durumunu okur, kapalıysa açar.
   aralık açılır, en çok 5 dk); üçüncü denemede uyarı (`platform.store_open_failed`), gün açılışından yarım saat sonra
   hâlâ açılamadıysa alarm ve bırakma. Süre dolduktan sonra hiç denenmez (kesinti sürdü ya da kasa kapalı kaldı): geç
   kalan deneme, personelin o arada uygulamadan açıp kapattığı restoranı açmasın. Kalıcı hata (anahtar reddi, birden çok
-  restoran, restoran bulunamadı) hemen uyarıdır, yeniden denenmez. Bekleyen istek ayar kapatılınca, platform Canlı'dan
+  restoran, restoran bulunamadı, hiç çıkmayan istek: ayar hatası) hemen uyarıdır, yeniden denenmez. Bekleyen istek ayar kapatılınca, platform Canlı'dan
   çıkınca ya da gün kapanınca bırakılır. Her durumda restoran platform uygulamasından elle açılabilir.
 - **Yalnız gün açılışında:** gün açıkken platform Canlı'ya alınırsa ya da ayar açılırsa restoran o gün açılmaz (elle
   açılır); kasa ertesi günün açılışından başlar.

@@ -261,6 +261,19 @@ describe('gün açılınca restoran Trendyol Go\'da açılır', () => {
     expect(reads()).toBe(n);
   });
 
+  it('istek hiç çıkmadıysa (ayar hatası) yeniden denemez: hemen uyarı yazar', async () => {
+    fresh();
+    const before = (await audits('platform.store_open_failed')).length;
+    registry.setAdapter('trendyol', trendyol.trendyolAdapter({ ...KEYS, apiUrl: fake.url, agentName: 'SelfIntegration', executorEmail: 'kasa@kafeş.com' }));
+    await storeOpen.onStoreDayOpened();
+    expect(await status()).toMatchObject({ state: 'hata' });
+    expect((await status())!.error).toMatch(/istek gönderilemedi, ayarı denetleyin/);
+    const rows = await audits('platform.store_open_failed');
+    expect(rows).toHaveLength(before + 1);
+    expect(rows.some((a) => /kendiliğinden açılamadı: istek gönderilemedi/.test(a.message) && /platform uygulamasından açın/.test(a.message))).toBe(true);
+    expect(store().workingStatus).toBe('CLOSED');
+  });
+
   it('satıcıda birden çok restoran varsa hangisi olduğu bilinmez: hiçbiri açılmaz, uyarı yazılır', async () => {
     fresh();
     fake.stores = [

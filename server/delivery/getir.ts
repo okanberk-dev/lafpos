@@ -1,7 +1,7 @@
 import { tl } from '@shared/money';
 import { ACCEPT_SECONDS, PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload, REJECT_REASONS } from '@shared/platforms';
 import { kafeFetch } from '../lib/kafe-anahtari';
-import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
+import { bodyReadError, networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
 /**
  * Getir Yemek bağdaştırıcısı (GetirFood API 1.5.8; belgeler calisma/arastirma/paket-platformlari/getir/* ve README,
@@ -509,8 +509,9 @@ export class GetirHttpError extends PlatformHttpError {
     message: string,
     readonly code: number | null = null,
     readonly auth = false,
+    notSent = false,
   ) {
-    super(status, message);
+    super(status, message, notSent);
   }
   /** Giriş hatası ve zamanla düzelen kodlar (GETIR_TRANSIENT_CODES) geçicidir; ötekiler HTTP koduna göre */
   override get permanent(): boolean {
@@ -529,7 +530,7 @@ async function request(url: string, init: RequestInit & { timeoutMs?: number } =
       throw networkError(e, timeoutMs);
     });
     const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs);
+      throw bodyReadError(e, timeoutMs);
     });
     let json: unknown = null;
     try {
@@ -603,7 +604,7 @@ export class GetirClient {
     // Swagger gövdeyi JSON şemayla verir (appSecretKey, restaurantSecretKey); açıklamadaki "HTTP Basic Auth" sözü test ortamında doğrulanır
     // Girişin ağ hatası da girişin hatasıdır (`auth`): aşama isteği hiç çıkmadı, "yanıtı kayboldu" sayılmaz
     const { status, json } = await request(this.url(GETIR_PATHS.login), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ appSecretKey: this.c.appSecretKey, restaurantSecretKey: this.c.restaurantSecretKey }), ...(timeoutMs ? { timeoutMs } : {}) }).catch((e: unknown) => {
-      throw e instanceof PlatformHttpError && !(e instanceof GetirHttpError) ? new GetirHttpError(e.status, e.message, null, true) : e;
+      throw e instanceof PlatformHttpError && !(e instanceof GetirHttpError) ? new GetirHttpError(e.status, e.message, null, true, e.notSent) : e;
     });
     const out = json as { token?: string; restaurantId?: string } | null;
     // Girişin hatası (yanlış ya da iptal edilmiş anahtar: 73, 92; adres; ağ geçidi) siparişe ait değil: hiçbir zaman kalıcı değil
@@ -733,9 +734,9 @@ export function stageOnGetir(o: GetirOrder, stage: GetirStage): 'passed' | 'wait
 
 /**
  * İstek çıktı ama sonucu bilinmiyor (ağ, zaman aşımı, 5xx, beklenmeyen ya da `result: false` gövde): Getir aşamayı
- * uygulamış olabilir. Girişin hatası değildir (aşama isteği hiç çıkmadı)
+ * uygulamış olabilir. Girişin hatası (aşama isteği hiç çıkmadı) ve makineden hiç çıkmayan istek (`notSent`) değildir
  */
-const unsure = (e: unknown) => e instanceof PlatformHttpError && !(e instanceof GetirHttpError && e.auth) && (e.status === 0 || e.status >= 500);
+const unsure = (e: unknown) => e instanceof PlatformHttpError && !e.notSent && !(e instanceof GetirHttpError && e.auth) && (e.status === 0 || e.status >= 500);
 
 export function getirAdapter(c: GetirConfig, client = new GetirClient(c)): PlatformAdapter {
   const gap = c.stepGapMs ?? STEP_GAP_MS;
