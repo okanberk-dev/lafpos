@@ -59,6 +59,11 @@ describe('ayarlar dosyası yeni adla yazılır', () => {
     expect(lines(out).slice(0, 2)).toEqual(['  ASILPOS_HOST = "0.0.0.0"', 'ASILPOS_SESSION_HOURS=14']);
   });
 
+  it('adında $ işareti olan satır da harfi harfine yeni ada döner', () => {
+    const out = applyEnvEdits(`${E}A$&B=1\n${E}C$'D=2\n`, {});
+    expect(lines(out).slice(0, 2)).toEqual(['ASILPOS_A$&B=1', "ASILPOS_C$'D=2"]);
+  });
+
   it('değişen ayar iki adla duruyorsa tek satır kalır, ilk satırın yerinde', () => {
     const out = applyEnvEdits(`${E}CLOUD_URL=https://a.example\n# arada\nASILPOS_CLOUD_URL=https://b.example\n`, { ASILPOS_CLOUD_URL: 'https://c.example' });
     expect(out).toBe('ASILPOS_CLOUD_URL=https://c.example\n# arada\n');

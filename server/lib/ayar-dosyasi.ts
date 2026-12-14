@@ -82,7 +82,7 @@ function renamedLines(lines: string[], edits: Record<string, string | null>): Ma
     const sonEski = eski.at(-1)!;
     const bosaDuser = DOLU_OKUNAN_ADLAR.has(yeni.slice(ENV_ONEKI.length)) && sonYeni?.value === '' && sonEski.value !== '';
     if (sonYeni && !bosaDuser) out.set(yeni, sonYeni.line);
-    else out.set(yeni, sonEski.line.replace(sonEski.key, yeni));
+    else out.set(yeni, sonEski.line.replace(sonEski.key, () => yeni));
   }
   return out;
 }
