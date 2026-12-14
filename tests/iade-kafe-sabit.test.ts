@@ -29,6 +29,7 @@ const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
 /**
  * Koşulduğu güne bağlı yazılar: 2. gün testin koşulduğu gündür, Kasa raporu metninde raporun adı (`KR-yyyymmdd`) ve Türkçe
  * günü ("14 Aralık Pazartesi") o günle değişir. Yalnız o günün yazıları yer tutucu olur; 1. günün sabit tarihi (1 Mart) kalır
+ * (`bugunuSabitle` yalnız 2. günün Kasa raporu metnine uygular: 1 Mart'ta koşulsa da 1. günün metni değişmez)
  */
 function bugununYazilari(bugun: string): [RegExp, string][] {
   const [y, a, g] = bugun.split('-').map(Number) as [number, number, number];
@@ -39,14 +40,27 @@ function bugununYazilari(bugun: string): [RegExp, string][] {
   ];
 }
 
-/** Kimlik, an ve tarihleri yer tutucuya çevirir: dosya her koşuda ve her gün aynı (`bugun`: 2. günün tarihi) */
-function sabitle(v: unknown, bugun: string): unknown {
+/** Koşulduğu günün (2. gün) yazılarını taşıyan tek adım */
+const BUGUNUN_ADIMI = '2. gün Kasa raporu metni';
+
+/** 2. günün Kasa raporu metnindeki koşulan günün yazılarını yer tutucuya çevirir; öteki adımlar (1. gün dahil) olduğu gibi */
+function bugunuSabitle<T extends { ad: string; json: unknown }>(adimlar: T[], bugun: string): T[] {
+  const gunun = bugununYazilari(bugun);
+  const gez = (x: unknown): unknown => {
+    if (typeof x === 'string') return gunun.reduce((m, [re, yer]) => m.replace(re, yer), x);
+    if (Array.isArray(x)) return x.map(gez);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, gez(y)]));
+    return x;
+  };
+  return adimlar.map((a) => (a.ad === BUGUNUN_ADIMI ? { ...a, json: gez(a.json) } : a));
+}
+
+/** Kimlik, an ve tarihleri yer tutucuya çevirir: dosya her koşuda ve her gün aynı (koşulan günün yazıları: `bugunuSabitle`) */
+function sabitle(v: unknown): unknown {
   const ids = new Map<string, string>();
   const kimlik = (x: string) => ids.get(x) ?? ids.set(x, `#${ids.size}`).get(x)!;
-  const gunun = bugununYazilari(bugun);
   const metin = (s: string) =>
-    gunun
-      .reduce((m, [re, yer]) => m.replace(re, yer), s)
+    s
       .replace(ULID, kimlik)
       .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?/g, 'ISO')
       .replace(/\d{4}-\d{2}-\d{2}/g, 'TARIH')
@@ -171,8 +185,25 @@ describe('profili varsayılan kasada aynı günün iadesi, önceki günün reddi
     }
 
     const bugun = db.select().from(schema.businessDays).where(eq(schema.businessDays.id, gun2.id)).get()!.date;
-    const metin = `${JSON.stringify(sabitle({ adimlar, govde1, govde2, veritabani }, bugun), null, 1)}\n`;
+    const metin = `${JSON.stringify(sabitle({ adimlar: bugunuSabitle(adimlar, bugun), govde1, govde2, veritabani }), null, 1)}\n`;
     if (URET || !existsSync(DOSYA)) writeFileSync(DOSYA, metin);
     expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
+  });
+});
+
+describe('koşulan günün yazıları yalnız 2. günde yer tutucu olur', () => {
+  it('1 Mart’ta koşulsa da 1. günün sabit tarihli metni değişmez', () => {
+    const gun1 = "*Kasa raporu KR-20260301 · Marina*\n1 Mart Pazar · Müdür";
+    const gun2 = "*Kasa raporu KR-20270301 · Marina*\n1 Mart Pazartesi · Müdür";
+    const adimlar = [
+      { ad: '1. gün Kasa raporu metni', json: { text: gun1 } },
+      { ad: BUGUNUN_ADIMI, json: { text: gun2 } },
+    ];
+    expect(bugunuSabitle(adimlar, '2027-03-01')).toEqual([
+      { ad: '1. gün Kasa raporu metni', json: { text: gun1 } },
+      { ad: BUGUNUN_ADIMI, json: { text: '*Kasa raporu KR-BUGUN · Marina*\nBUGUN · Müdür' } },
+    ]);
+    // 11 Mart'ta "1 Mart" yazısı değişmez (sayının öncesi denetlenir)
+    expect(bugunuSabitle([{ ad: BUGUNUN_ADIMI, json: { text: '1 Mart Pazar' } }], '2027-03-11')[0].json).toEqual({ text: '1 Mart Pazar' });
   });
 });
