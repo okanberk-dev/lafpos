@@ -192,7 +192,7 @@ async function yerelSunucu(handler: (req: IncomingMessage, res: ServerResponse, 
 
 describe('ağ hatası mı, ayar hatası mı: karar tek yerde (networkError)', () => {
   it('yanıt gelmedi, bağlantı kurulamadı (ECONNREFUSED, adres bulunamadı) geçicidir; istek hiç çıkmadıysa değildir', async () => {
-    const { networkError, transientError } = await import('../server/delivery/adapter');
+    const { bodyReadError, networkError, transientError } = await import('../server/delivery/adapter');
     const { sinamaKodu } = await import('../server/sync/platform-sinama');
     const refused = await fetchHatasi(deadUrl);
     const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
@@ -207,11 +207,17 @@ describe('ağ hatası mı, ayar hatası mı: karar tek yerde (networkError)', ()
       expect(transientError(e)).toBe(true);
       expect(sinamaKodu(e)).toBe('ag');
     }
-    // Gövde okunurken gelen hata hiçbir zaman "hiç çıkmadı" değildir (yanıt geldi)
-    for (const e of [new TypeError('Failed to parse URL from x'), terminated].map((x) => networkError(x, 8000, true))) {
+    // Gövde okunurken gelen hata (`bodyReadError`) hiçbir zaman "hiç çıkmadı" değildir (yanıt geldi): metni ayar
+    // hatasına benzese de
+    const govde = [terminated, new TypeError('Failed to parse URL from x'), new TypeError('Cannot convert argument to a ByteString'), new TypeError('Headers.append: "a" is an invalid header value.')];
+    for (const e of govde.map((x) => bodyReadError(x, 8000))) {
+      expect(e.status).toBe(0);
       expect(e.notSent).toBe(false);
+      expect(e.message).toMatch(/yanıt yarıda kesildi/);
       expect(transientError(e)).toBe(true);
+      expect(sinamaKodu(e)).toBe('ag');
     }
+    expect(bodyReadError(new DOMException('aborted', 'AbortError'), 8000)).toMatchObject({ status: 0, notSent: false, message: 'yanıt gelmedi (8 sn)' });
     const cikmadi = await Promise.all([
       fetchHatasi('adres-yok'),
       fetchHatasi('http://ornek com/'),
@@ -253,6 +259,40 @@ describe('ağ hatası mı, ayar hatası mı: karar tek yerde (networkError)', ()
       expect(sinamaKodu(g)).toBe('ag');
     } finally {
       await srv.close();
+    }
+  });
+
+  it('yanıt gelmeden bağlantı koparsa (ECONNRESET) ya da süre dolarsa geçicidir; istek hiç çıkmadı sayılmaz', async () => {
+    const { transientError } = await import('../server/delivery/adapter');
+    const { sinamaKodu } = await import('../server/sync/platform-sinama');
+    const { trendyolRequest } = await import('../server/delivery/trendyol');
+    const { GetirClient, GetirHttpError } = await import('../server/delivery/getir');
+    const kopar = await yerelSunucu((req) => req.socket.destroy());
+    const sessiz = await yerelSunucu(() => undefined);
+    try {
+      const istek = (apiUrl: string) =>
+        trendyolRequest({ ...KEYS, apiUrl, agentName: 'SelfIntegration' }, 'GET', '/x', undefined, 300).then(
+          () => null,
+          (err: unknown) => err,
+        );
+      const reset = await istek(kopar.url);
+      expect(reset).toMatchObject({ status: 0, notSent: false, message: 'bağlantı kurulamadı' });
+      const sure = await istek(sessiz.url);
+      expect(sure).toMatchObject({ status: 0, notSent: false });
+      expect((sure as Error).message).toMatch(/yanıt gelmedi/);
+      const g = await new GetirClient({ appSecretKey: 'a', restaurantSecretKey: 'b', apiUrl: kopar.url, cloudUrl: kopar.url, cloudSecret: 'x'.repeat(32) }).yokla(2000).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(g).toBeInstanceOf(GetirHttpError);
+      for (const e of [reset, sure, g]) {
+        expect(e).toMatchObject({ notSent: false });
+        expect(transientError(e)).toBe(true);
+        expect(sinamaKodu(e)).toBe('ag');
+      }
+    } finally {
+      await kopar.close();
+      await sessiz.close();
     }
   });
 

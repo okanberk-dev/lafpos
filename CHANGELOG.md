@@ -7,7 +7,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.51.1 (13 Aralık 2026)
 
 - Trendyol Go bağlantı ayarı yanlışsa (adres ya da yürütücü e-postası gibi) uyarı birkaç deneme beklenmeden hemen gelir;
-  gün açılınca restoran açılamazsa da boşuna yeniden denenmez, uyarı hemen düşer.
+  bu yüzden gün açılınca restoran açılamazsa da boşuna yeniden denenmez, uyarı hemen düşer. İnternet kopması ya da
+  yarıda kesilen yanıt gibi geçici sorunlarda eskisi gibi birkaç kez yeniden denenir.
 
 ## 0.51.0 (13 Aralık 2026)
 

@@ -1,7 +1,7 @@
 import { tl } from '@shared/money';
 import { ACCEPT_SECONDS, PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload, REJECT_REASONS } from '@shared/platforms';
 import { kafeFetch } from '../lib/kafe-anahtari';
-import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
+import { bodyReadError, networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
 /**
  * Getir Yemek bağdaştırıcısı (GetirFood API 1.5.8; belgeler calisma/arastirma/paket-platformlari/getir/* ve README,
@@ -530,7 +530,7 @@ async function request(url: string, init: RequestInit & { timeoutMs?: number } =
       throw networkError(e, timeoutMs);
     });
     const raw = await res.text().catch((e) => {
-      throw networkError(e, timeoutMs, true);
+      throw bodyReadError(e, timeoutMs);
     });
     let json: unknown = null;
     try {

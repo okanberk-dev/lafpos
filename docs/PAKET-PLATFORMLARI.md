@@ -552,7 +552,9 @@ Her platformun yoklaması (`pollPlatform`) için aynı kural (`tests/platform-yo
   "... (3. deneme); siparişler platform uygulamasında birikiyor olabilir"), sonra bekleme katlanır (40 sn, 80 sn, 160
   sn, en çok 5 dk) ve her 15. denemede alarm.
 - **Geçici olmayan hata** (anahtar reddi 401 / 403, platformun öteki yanıtları ve makineden hiç çıkmayan istek: geçersiz
-  adres ya da başlıkta Latin-1 dışı harf, "istek gönderilemedi, ayarı denetleyin"): ilk denemede uyarı.
+  adres ya da başlıkta Latin-1 dışı harf, "istek gönderilemedi, ayarı denetleyin"): ilk denemede uyarı. "Hiç çıkmadı"
+  yalnız tanınan adres ve başlık hatalarıdır (`networkError`); tanınmayan hata ve yanıtın gövdesi okunurken kopan
+  bağlantı ("yanıt yarıda kesildi", `bodyReadError`) geçicidir, eskisi gibi yeniden denenir.
 - **Düzeldi bildirimi:** uyarısı gitmiş kesinti bitince bir kez `platform.poll_recovered` (uyarı: "Trendyol Go bağlantısı
   düzeldi: N dakika yoklanamadı, siparişler yeniden kasaya geliyor"). Uyarı gitmediyse bildirim de gitmez.
 - **Neden:** 10 Aralık 2026'da kasa bilgisayarı 08:57'de açıldı; internet büyük olasılıkla o ilk saniyelerde hazır

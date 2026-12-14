@@ -128,10 +128,11 @@ export function transientError(e: unknown): boolean {
 }
 
 /**
- * fetch isteği makineden hiç çıkmadı mı: yalnız tanınan biçimler. Geçersiz adres (`ERR_INVALID_URL`, "Failed to parse
- * URL from …"; `new URL` "Invalid URL") ya da geçersiz başlık (Latin-1 dışı harf "Cannot convert argument to a
- * ByteString …"; satır sonu ya da geçersiz ad "Headers.append: … is an invalid header value/name"). Node 22 (undici 6)
- * ve 24 (undici 7) aynı biçimde verir. Tanınmayan hata hiç çıkmadı sayılmaz: geçici kalır
+ * fetch isteği makineden hiç çıkmadı mı: yalnız tanınan biçimler. Geçersiz adres (`ERR_INVALID_URL`, kendisinde ya da
+ * nedeninde; "Failed to parse URL from …", `new URL` "Invalid URL") ya da geçersiz başlık (Latin-1 dışı harf "Cannot
+ * convert argument to a ByteString …"; satır sonu ya da geçersiz ad "Headers.append: … is an invalid header
+ * value/name"). Node 22 (undici 6) ve 24 (undici 7) aynı biçimde verir. Tanınmayan hata hiç çıkmadı sayılmaz: geçici
+ * kalır. Yalnız `networkError` (isteğin kendisi) sorar; gövdenin okunması (`bodyReadError`) hiç sormaz
  */
 function neverSent(err: Error): boolean {
   const code = (x: unknown) => (x && typeof x === 'object' ? (x as { code?: unknown }).code : undefined);
@@ -140,20 +141,34 @@ function neverSent(err: Error): boolean {
   return /^(Failed to parse URL from |Invalid URL)/.test(err.message) || /ByteString|is an invalid header (value|name)/i.test(err.message);
 }
 
+/** Zaman aşımı (fetch'in `signal`'i): istek çıkmış olabilir, yanıt gelmedi */
+const timedOut = (err: Error, timeoutMs: number) =>
+  err.name === 'AbortError' || err.name === 'TimeoutError' ? new PlatformHttpError(0, `yanıt gelmedi (${Math.round(timeoutMs / 1000)} sn)`) : null;
+
+const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
+
 /**
- * fetch'in hatasını (İngilizce) kasada okunur metne çevirir: zaman aşımı "yanıt gelmedi", ağ ("fetch failed")
- * "bağlantı kurulamadı". İstek hiç çıkmadıysa (`neverSent`: geçersiz adres ya da başlık, ayar hatası) ağ sorunu gibi
- * gösterilmez ve geçici sayılmaz (`notSent`). `govde`: yanıtın gövdesi okunurken (başlık geldi, istek çıkmıştı): bağlantı
- * koparsa ("terminated") hiçbir zaman "hiç çıkmadı" değildir, geçicidir. Öteki hatalar da (ör. adres yönlendiriyor)
- * geçici kalır
+ * `fetch(...)`in kendi hatasını (İngilizce) kasada okunur metne çevirir: zaman aşımı "yanıt gelmedi", ağ ("fetch
+ * failed": ECONNREFUSED, ECONNRESET, adres bulunamadı…) "bağlantı kurulamadı". İstek hiç çıkmadıysa (`neverSent`:
+ * geçersiz adres ya da başlık, ayar hatası) ağ sorunu gibi gösterilmez ve geçici sayılmaz (`notSent`). Öteki hatalar (ör.
+ * adres yönlendiriyor) geçici kalır. Yanıt geldikten sonraki gövde okuması için `bodyReadError`
  */
-export function networkError(e: unknown, timeoutMs: number, govde = false): PlatformHttpError {
+export function networkError(e: unknown, timeoutMs: number): PlatformHttpError {
   if (e instanceof PlatformHttpError) return e;
-  const err = e instanceof Error ? e : new Error(String(e));
-  if (err.name === 'AbortError' || err.name === 'TimeoutError') return new PlatformHttpError(0, `yanıt gelmedi (${Math.round(timeoutMs / 1000)} sn)`);
-  if (govde) return new PlatformHttpError(0, `yanıt yarıda kesildi (${err.message})`);
+  const err = asError(e);
+  const sure = timedOut(err, timeoutMs);
+  if (sure) return sure;
   // Node fetch'i ağ hatasını hep "fetch failed" ile verir (nedeni ECONNREFUSED, ENOTFOUND…); geçersiz adres ayrı
   if (err.message === 'fetch failed') return new PlatformHttpError(0, 'bağlantı kurulamadı');
   if (neverSent(err)) return new PlatformHttpError(0, `istek gönderilemedi, ayarı denetleyin (${err.message})`, true);
   return new PlatformHttpError(0, `istek tamamlanamadı (${err.message})`);
+}
+
+/**
+ * Yanıtın gövdesi okunurken (`res.text()`) gelen hata: başlık geldi, istek çıkmıştı. Bağlantı koparsa ("terminated")
+ * ya da süre dolarsa geçicidir; metni ne olursa olsun hiçbir zaman "hiç çıkmadı" (`notSent`) değildir
+ */
+export function bodyReadError(e: unknown, timeoutMs: number): PlatformHttpError {
+  const err = asError(e);
+  return timedOut(err, timeoutMs) ?? new PlatformHttpError(0, `yanıt yarıda kesildi (${err.message})`);
 }
