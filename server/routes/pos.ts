@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db, schema, type Tx, tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, can, needDirect, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { odemeTuruKapisi, profilKapisi } from '../lib/profil-kapisi';
+import { odemeTuruKapisi, profilEkKapisi, profilKapisi } from '../lib/profil-kapisi';
 import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { addDays, isCalendarDate } from '@shared/time';
@@ -213,6 +213,18 @@ posRoutes.post('/orders/:id/items', async (c) => {
     if (input.clientBatchId && !firstSend(t, c.req.param('id'), input.clientBatchId)) return;
     orders.addItems(t, actor, fx, c.req.param('id'), input.items, { hold: input.hold ?? false });
   });
+  return c.json(dto(c, c.req.param('id')));
+});
+
+/**
+ * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca var olan satırın adedi artar (orders.increaseItemQty).
+ * Satır uygun değilse 409 `line_not_mergeable` (ekran yeni satır ekler). Kafe kasasında 403 `profil_kapali`
+ */
+posRoutes.post('/orders/:id/items/:itemId/adet', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ ekle: z.number().int().min(1).max(98) }));
+  const actor = actorFrom(c);
+  write((t, fx) => orders.increaseItemQty(t, actor, fx, c.req.param('id'), c.req.param('itemId'), input.ekle));
   return c.json(dto(c, c.req.param('id')));
 });
 

@@ -1,0 +1,169 @@
+import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
+import { type Okutma, OkuyucuAlgilayici } from './algilayici';
+import { ETKINLIK_OLAYI } from './etkinlik';
+
+/**
+ * Okuyucu katmanının tarayıcı yanı (KP-15a; saf kurallar ./algilayici.ts). Belge düzeyinde, yakalama evresinde (pencerenin
+ * kendi dinleyicilerinden ve odaktaki kutudan önce) `keydown` dinler:
+ *
+ * - Okuyucunun yazdığı kod odaktaki kutuya (arama, adet, indirim, ödeme penceresinin tutarı) DÜŞMEZ ve kutunun değeri
+ *   bozulmaz: karakterler tutulur, okutma kesinleşince `onOkutma` çağrılır.
+ * - İnsanın yazdığı (yavaş) karakterler tutulup en çok KOPMA_MS sonra geldikleri yere yazılır: yazı kutusuna metin olarak
+ *   (`insertText`, kutunun kendi giriş olayıyla; React'in onChange'i görür), başka öğeye (tuş takımı) tuş olayı olarak.
+ *   Her gönderim `flushSync` içindedir: tuş takımını dinleyenler (ödeme tutarı, yetkili PIN'i, indirim) değeri son çizimden
+ *   okur; art arda bırakılan "1", "5" araya çizim girmeden gitseydi ikincisi birincinin üstüne yazılırdı ("15" → "5").
+ * - Okuyucunun gördüğü her tuş, yutulsa da, `ETKINLIK_OLAYI`yla etkinlik sayılır (otomatik kilit sürekli okutan kasiyeri
+ *   satışın ortasında kilitlemez; AppShell `useAutoLock`).
+ * - Kodu kendisi isteyen alan (`data-okuyucu-alani`; ödeme penceresinin işlem kodu, KP-18) odaktayken hiçbir şeye
+ *   dokunulmaz: okuyucu o alana yazar, Enter alanın işini yapar, ürün eklenmez. Açılır liste (select) ve düzenlenebilir
+ *   metin de dokunulmaz.
+ *
+ * Dinleyici yalnız `etkin` iken kuruludur (mağaza kasasının satış ekranında, satış açıkken); kafe kasasında hiç kurulmaz.
+ * Kuruluyken `<html data-okuyucu="acik">` (e2e ve tanı için).
+ */
+
+interface Tutulan {
+  hedef: EventTarget | null;
+  key: string;
+  code: string;
+  shift: boolean;
+}
+
+export interface OkutmaBaglami {
+  /** Okutma sırasında odaktaki öğe */
+  hedef: Element | null;
+}
+
+/** Az önce kapanan dinleyicinin algılayıcısı: hemen ardından kurulan dinleyici devralır */
+let devredilen: { alg: OkuyucuAlgilayici<Tutulan>; zaman: ReturnType<typeof setTimeout> } | null = null;
+
+/** Yeniden gönderilen (bırakılan) tuş olayları: dinleyici bunları ikinci kez işlemez */
+const yenidenGonderilen = new WeakSet<Event>();
+
+/** Kodu kendisi isteyen alan ya da dokunulmayan öğe: işlem kodu, açılır liste, düzenlenebilir metin */
+function dokunulmaz(el: EventTarget | null): boolean {
+  if (!(el instanceof Element)) return false;
+  if (el.closest('[data-okuyucu-alani]')) return true;
+  if (el instanceof HTMLSelectElement) return true;
+  return el instanceof HTMLElement && el.isContentEditable;
+}
+
+const METIN_TURLERI = new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'number']);
+
+function yaziKutusu(el: EventTarget | null): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly;
+  return el instanceof HTMLInputElement && METIN_TURLERI.has(el.type) && !el.disabled && !el.readOnly;
+}
+
+/** Metni kutunun imlecine yazar: odaktaysa tarayıcının kendi yazımıyla (giriş olayı, geri alma), değilse elle */
+function kutuyaYaz(el: HTMLInputElement | HTMLTextAreaElement, metin: string) {
+  if (!el.isConnected) return;
+  if (document.activeElement === el && document.execCommand?.('insertText', false, metin)) return;
+  try {
+    const bas = el.selectionStart ?? el.value.length;
+    const son = el.selectionEnd ?? bas;
+    el.setRangeText(metin, bas, son, 'end');
+  } catch {
+    // setRangeText'i olmayan tür (number, email): sona eklenir
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+    setter?.call(el, el.value + metin);
+  }
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: metin }));
+}
+
+/**
+ * Bırakılan tuşları geldikleri yere sırasıyla yazar: aynı kutuya art arda gelenler tek metin. Her gönderim ayrı ve
+ * `flushSync` içinde: sonraki tuşun dinleyicisi öncekinin çizdiği değeri görür
+ */
+function birak(tuslar: Tutulan[]) {
+  let i = 0;
+  while (i < tuslar.length) {
+    const { hedef } = tuslar[i];
+    if (yaziKutusu(hedef)) {
+      let metin = '';
+      while (i < tuslar.length && tuslar[i].hedef === hedef) metin += tuslar[i++].key;
+      flushSync(() => kutuyaYaz(hedef, metin));
+      continue;
+    }
+    const t = tuslar[i++];
+    const yer = t.hedef instanceof Node && t.hedef.isConnected ? t.hedef : (document.activeElement ?? document.body);
+    const olay = new KeyboardEvent('keydown', { key: t.key, code: t.code, shiftKey: t.shift, bubbles: true, cancelable: true });
+    yenidenGonderilen.add(olay);
+    flushSync(() => yer.dispatchEvent(olay));
+  }
+}
+
+export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void) {
+  const son = useRef(onOkutma);
+  useEffect(() => {
+    son.current = onOkutma;
+  });
+
+  useEffect(() => {
+    if (!etkin) return;
+    // Bir önceki dinleyici az önce kapandıysa (satıştan yeni satışa geçiş: eski ekran söküldü, yenisi kuruldu) yarım kalan
+    // okutma onunla sürer
+    let alg: OkuyucuAlgilayici<Tutulan>;
+    if (devredilen) {
+      clearTimeout(devredilen.zaman);
+      alg = devredilen.alg;
+      devredilen = null;
+    } else alg = new OkuyucuAlgilayici<Tutulan>();
+    let zamanlayici: ReturnType<typeof setTimeout> | null = null;
+
+    const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
+      if (karar.birak) birak(karar.birak);
+      if (karar.okutma) son.current(karar.okutma, { hedef });
+    };
+    const kur = () => {
+      if (zamanlayici) clearTimeout(zamanlayici);
+      zamanlayici = null;
+      const an = alg.sessizlikZamani;
+      if (an == null) return;
+      zamanlayici = setTimeout(() => {
+        zamanlayici = null;
+        uygula(alg.sessizlik(performance.now()), document.activeElement);
+        kur();
+      }, Math.max(0, an - performance.now()) + 1);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (yenidenGonderilen.has(e)) return;
+      window.dispatchEvent(new Event(ETKINLIK_OLAYI));
+      if (dokunulmaz(e.target)) {
+        // Önce tutulanlar yerine yazılır, sonra tuş alanına olduğu gibi gider
+        const kalan = alg.sifirla();
+        if (kalan.length) birak(kalan);
+        return kur();
+      }
+      const karar = alg.tus(
+        { key: e.key, zaman: e.timeStamp, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
+        { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey },
+      );
+      if (karar.yut) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      uygula(karar, e.target instanceof Element ? e.target : null);
+      kur();
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    document.documentElement.dataset.okuyucu = 'acik';
+    kur();
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (zamanlayici) clearTimeout(zamanlayici);
+      delete document.documentElement.dataset.okuyucu;
+      // Kapanırken algılayıcı bir an bekler: aynı çizimde yeni dinleyici kurulursa (yeni satış) yarım okutma onunla sürer;
+      // kurulmazsa tutulanlar yerine yazılır (flushSync temizlik sırasında çalışmaz: sonraki görevde)
+      const zaman = setTimeout(() => {
+        if (devredilen?.alg === alg) devredilen = null;
+        const kalan = alg.sifirla();
+        if (kalan.length) birak(kalan);
+      }, 0);
+      devredilen = { alg, zaman };
+    };
+  }, [etkin]);
+}

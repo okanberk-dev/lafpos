@@ -16,6 +16,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   gün sonunda ve günün raporunda kodların listesi çıkar ve indirilir. Kafe kasalarında hiçbir şey değişmedi.
 - Mağaza kasası binlerce ürünlü listeyi daha hızlı açar, ürün listesi yalnız değişince yeniden iner ve barkodla ürünü
   bulur. Kafe kasalarında değişiklik yok.
+- Mağaza kasasında barkod okutarak satış: okutulan ürün satıra eklenir, aynı ürün yeniden okutulunca adedi artar; ürün adıyla
+  da aranır, adet, indirim ve ödeme aynı ekranda. Kafe kasalarında değişiklik yok.
 - Mağaza kasası Asil yönetim panelinde onaylanan stok sayımını ve mal kabulünü stoğa işler; gelen belgeler ve bekleyenler
   Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
 - Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla

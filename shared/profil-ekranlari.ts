@@ -116,6 +116,12 @@ export const PROFIL_EKLERI = {
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
+  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu)
+  magazaSatis: {
+    ad: 'Perakende satış ekranı',
+    isTurleri: ['perakende'],
+    kapsam: 'okuyucuyla satış ekranı, sunucuda ürün araması ve aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet)',
+  },
   // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
   magazaStok: {
     ad: 'Stok',
