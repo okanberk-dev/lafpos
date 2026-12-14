@@ -655,6 +655,13 @@ function fakeRedis() {
     // Dükkânların özet sürümü (hash; kafe bağlı değilken boş)
     else if (cmd === 'HGETALL') result = Object.entries(JSON.parse(redisStore.get(key) ?? '{}')).flat();
     else if (cmd === 'HGET') result = JSON.parse(redisStore.get(key) ?? '{}')[rest[0]] ?? null;
+    // Kullanılan TOTP adımı (api/_iki-adim.ts ADIM_BETIGI): yalnız büyükse yazılır
+    else if (cmd === 'EVAL' && String(key).startsWith('-- asilpos:totp-adim')) {
+      const [, adimKey, adim] = rest;
+      const son = redisStore.get(adimKey);
+      if (son != null && Number(son) >= Number(adim)) result = 0;
+      else (redisStore.set(adimKey, String(adim)), (result = 1));
+    }
     return new Response(JSON.stringify({ result }), { status: 200 });
   };
   return () => (globalThis.fetch = realFetch);

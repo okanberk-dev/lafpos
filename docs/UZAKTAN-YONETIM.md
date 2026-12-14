@@ -478,6 +478,7 @@ kapalıysa 409 `iki_adim_kapali`; oturum düşmez).
 | `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol?, t?, ts? }` (rol yalnız panelden davet edilende; `t` iki adımlı girişin sırrı, şifreli; `ts` son sıfırlama: an ve kim) |
 | `lafpos:totp:<e-posta>` | İki adımlı girişte son kullanılan adım (EX 90 sn): aynı kod ikinci kez geçmez |
 | `lafpos:totp-bekleyen:<e-posta>` | Hesabım'da açılmakta olan sır, şifreli (EX 10 dakika) |
+| `lafpos:totp-deneme:<e-posta>` | İki adımlı girişte üyenin yanlış kod sayacı (15 dakikada 5; EX 15 dakika, yalnız kendi doğru koduyla silinir) |
 | `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim }`, EX 7 gün |
 | `lafpos:uyeler` | SET: panelden davet edilen e-postalar |
 

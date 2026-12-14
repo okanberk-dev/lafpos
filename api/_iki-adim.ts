@@ -10,13 +10,17 @@
  * başka üyenin kaydına taşınırsa açılmaz). Redis tek başına sızarsa sır açılmaz. Anahtar değişiminde (`_ONCEKI`,
  * docs/07-UZAKTAN-ERISIM.md §7) önceki değerle de açılır ve ilk başarılı girişte şimdiki anahtarla yeniden yazılır.
  *
- * Kod: HMAC-SHA1, 6 hane, 30 sn, ±1 adım. Kullanılan adım `${REDIS_ONEKI}totp:<e-posta>`'da 90 sn durur: aynı ya da daha
- * eski adımın kodu ikinci kez geçmez. Deneme sınırı girişinkiyle aynı sayaç (IP başına 15 dakikada 8).
+ * Kod: HMAC-SHA1, 6 hane, 30 sn, ±1 adım. Kullanılan adım `${REDIS_ONEKI}totp:<e-posta>`'da 90 sn durur ve tek atomik
+ * komutla (EVAL) yazılır: aynı ya da daha eski adımın kodu ikinci kez geçmez, aynı anda gelen iki istekte de. Deneme sınırı
+ * iki katmanlı: girişinkiyle aynı IP sayacı (15 dakikada 8) ve üye başına kod sayacı (`${REDIS_ONEKI}totp-deneme:<e-posta>`,
+ * 15 dakikada 5 kod). IP sayacı o IP'den herhangi bir başarılı girişte silinir; içerideki biri kendi girişiyle onu silip
+ * başkasının kodunu deneyemesin diye üye sayacı yalnız o üyenin kendi doğru koduyla silinir.
  *
  * Kurtarma: sahip Erişim'den üyenin iki adımını sıfırlar; sahibin kendisi için Vercel'de tek seferlik
- * `ASILPOS_UYE_IKI_ADIM_SIFIRLA=<e-posta>` (parola doğruysa o e-postanın sırrını siler). Değer tanımlıyken o üye iki adımı
- * açamaz: unutulan değer yeni sırrı bir sonraki girişte sessizce silmesin. Sır hiçbir günlüğe ve yanıta girmez (yalnız
- * açma yanıtında, üyenin kendisine bir kez).
+ * `ASILPOS_UYE_IKI_ADIM_SIFIRLA=<e-posta>` (parola doğruysa o e-postanın sırrını siler). **Değer tanımlıyken o üye yalnız
+ * parolasıyla girer (iki adım fiilen kapalıdır): değer kullanıldıktan hemen sonra silinmeli.** Değer tanımlıyken üye iki
+ * adımı açamaz da: unutulan değer yeni sırrı bir sonraki girişte sessizce silmesin. Sır hiçbir günlüğe ve yanıta girmez
+ * (yalnız açma yanıtında, üyenin kendisine bir kez).
  */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
@@ -40,12 +44,15 @@ const DENEME_EN_COK = 8;
 const DENEME_S = 900;
 /** Karekodda ve telefon uygulamasında görünen ad */
 export const YAYINCI = 'AsilPOS Uzaktan';
-/** Tek seferlik sıfırlamanın ortam değişkeni (virgülle birden çok e-posta) */
+/** Tek seferlik sıfırlamanın ortam değişkeni (virgülle birden çok e-posta; tanımlıyken iki adım fiilen kapalı, yukarıda) */
 export const SIFIRLA_ENV = 'ASILPOS_UYE_IKI_ADIM_SIFIRLA';
 
 export const totpKey = (eposta: string) => `${REDIS_ONEKI}totp:${eposta}`;
 export const bekleyenKey = (eposta: string) => `${REDIS_ONEKI}totp-bekleyen:${eposta}`;
 const denemeKey = (ip: string) => `${REDIS_ONEKI}giris:${ip}`;
+/** Üye başına kod sayacı: 15 dakikada en çok bu kadar kod denenir (giriş, açma ve kapatma birlikte) */
+export const kodDenemeKey = (eposta: string) => `${REDIS_ONEKI}totp-deneme:${eposta}`;
+const KOD_DENEME_EN_COK = 5;
 
 // ─── TOTP (RFC 6238) ─────────────────────────────────────────────────────────
 
@@ -186,17 +193,43 @@ export const sifirlanacaklar = (deger: string | undefined): string[] => [
 ];
 
 /**
- * Kodun adımı kullanılır: daha önce aynı ya da daha yeni bir adım kullanıldıysa false (kod ikinci kez geçmez). Çoğu girişte
- * tek komut (SET NX); 90 sn içinde ikinci girişte okuma ve yazma
+ * Kullanılan adımın betiği: adım kayıtlıdan büyükse yazılır (EX 90) ve 1 döner, değilse dokunulmaz ve 0. Redis betiği tek
+ * adımda çalıştırır: aynı kodla aynı anda gelen iki istekten yalnız biri geçer. İlk satır betiğin adıdır
+ * (tests/fake-upstash.ts onunla tanır)
  */
+export const ADIM_BETIGI = `-- asilpos:totp-adim
+local v = redis.call('GET', KEYS[1])
+local son = v and tonumber(v)
+if son and son >= tonumber(ARGV[1]) then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', tonumber(ARGV[2]))
+return 1`;
+
+/** Kodun adımı kullanılır: daha önce aynı ya da daha yeni bir adım kullanıldıysa false (kod ikinci kez geçmez). Tek komut */
 async function adimKullan(redis: Redis, eposta: string, adim: number): Promise<boolean> {
-  const key = totpKey(eposta);
-  if ((await redis('SET', key, String(adim), 'NX', 'EX', KULLANILAN_S)) === 'OK') return true;
-  const son = Number(await redis('GET', key));
-  if (Number.isFinite(son) && son >= adim) return false;
-  await redis('SET', key, String(adim), 'EX', KULLANILAN_S);
-  return true;
+  return Number(await redis('EVAL', ADIM_BETIGI, 1, totpKey(eposta), String(adim), KULLANILAN_S)) === 1;
 }
+
+/** Üyenin kod sayacı dolu mu (kodsuz istek: sayılmaz, yalnız bakılır) */
+async function kodKilitli(redis: Redis, eposta: string): Promise<boolean> {
+  return Number(await redis('GET', kodDenemeKey(eposta))) >= KOD_DENEME_EN_COK;
+}
+
+/**
+ * Kodu dener. Önce üyenin sayacından bir hak alınır (INCR, atomik: aynı anda gelen istekler de sınırı aşamaz); sınır
+ * aşıldıysa kod hiç denenmez (`kilitli`). Doğru ve kullanılmamış kod sayacı siler; yanlışın hakkı sayaçta kalır
+ */
+async function koduDene(redis: Redis, eposta: string, sir: Uint8Array, kod: unknown, now: number): Promise<'tamam' | 'yanlis' | 'kilitli'> {
+  const key = kodDenemeKey(eposta);
+  const n = Number(await redis('INCR', key));
+  if (n === 1) await redis('EXPIRE', key, DENEME_S);
+  if (n > KOD_DENEME_EN_COK) return 'kilitli';
+  const adim = kodAdimi(sir, kod, now);
+  if (adim === null || !(await adimKullan(redis, eposta, adim))) return 'yanlis';
+  await redis('DEL', key);
+  return 'tamam';
+}
+
+const SINIR = 'Çok fazla deneme; 15 dakika sonra yeniden deneyin';
 
 const OKUNAMADI = 'İki adımlı girişin sırrı okunamadı: AsilPOS Uzaktan’ın ortak anahtarı değişmiş olabilir (önceki değer ASILPOS_CLOUD_SECRET_ONCEKI’de tanımlıysa yeniden deneyin). Sahip Uzaktan yönetim › Erişim’den sıfırlar; sahip kendisi için Vercel’de ASILPOS_UYE_IKI_ADIM_SIFIRLA’ya e-postasını yazar';
 const YANLIS_KOD = 'Kod yanlış ya da az önce kullanıldı; telefondaki güncel kodu yazın';
@@ -215,9 +248,14 @@ export async function girisIkinciAdim(d: { redis: Redis; anahtarlar: readonly st
   if (sifirla) return { tur: 'tamam', yeni: sirsiz(kayit, { at: d.now, kim: 'ortam' }) };
   const c = sirCoz(kayit.t, d.anahtarlar, eposta);
   if (!c) return { tur: 'red', status: 503, error: OKUNAMADI, code: 'totp_unreadable' };
-  if (kod === undefined || kod === null || kod === '') return { tur: 'red', status: 401, error: 'Telefonunuzdaki doğrulama uygulamasının kodunu girin', code: 'totp_required' };
-  const adim = kodAdimi(c.sir, kod, d.now);
-  if (adim === null || !(await adimKullan(d.redis, eposta, adim))) return { tur: 'red', status: 401, error: YANLIS_KOD, code: 'bad_totp' };
+  const kilitli = { tur: 'red', status: 429, error: SINIR, code: 'rate_limited' } as const;
+  if (kod === undefined || kod === null || kod === '') {
+    if (await kodKilitli(d.redis, eposta)) return kilitli;
+    return { tur: 'red', status: 401, error: 'Telefonunuzdaki doğrulama uygulamasının kodunu girin', code: 'totp_required' };
+  }
+  const sonuc = await koduDene(d.redis, eposta, c.sir, kod, d.now);
+  if (sonuc === 'kilitli') return kilitli;
+  if (sonuc === 'yanlis') return { tur: 'red', status: 401, error: YANLIS_KOD, code: 'bad_totp' };
   return { tur: 'tamam', yeni: c.eski ? { ...kayit, t: sirSifrele(c.sir, d.anahtarlar[0]!, eposta) } : null };
 }
 
@@ -300,7 +338,7 @@ export async function ikiAdim(req: Request, path: string, deps: IkiAdimDeps): Pr
   const sayac = denemeKey(deps.ip);
   const deneme = Number(await deps.redis('INCR', sayac));
   if (deneme === 1) await deps.redis('EXPIRE', sayac, DENEME_S);
-  if (deneme > DENEME_EN_COK) return fail(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited');
+  if (deneme > DENEME_EN_COK) return fail(429, SINIR, 'rate_limited');
 
   const body = await govde(req);
   if (body instanceof Response) return body;
@@ -334,8 +372,9 @@ export async function ikiAdim(req: Request, path: string, deps: IkiAdimDeps): Pr
     }
     const c = bekleyen && typeof bekleyen.at === 'number' && bekleyen.at + BEKLEYEN_S * 1000 > now ? sirCoz(bekleyen.t, deps.anahtarlar, eposta) : null;
     if (!c) return fail(409, 'Kurulumun süresi doldu; yeniden başlatın', 'bekleyen_yok');
-    const adim = kodAdimi(c.sir, body.kod, now);
-    if (adim === null || !(await adimKullan(deps.redis, eposta, adim))) return fail(YANLIS, YANLIS_KOD, 'bad_totp');
+    const sonuc = await koduDene(deps.redis, eposta, c.sir, body.kod, now);
+    if (sonuc === 'kilitli') return fail(429, SINIR, 'rate_limited');
+    if (sonuc === 'yanlis') return fail(YANLIS, YANLIS_KOD, 'bad_totp');
     if (!(await deps.uyeYaz(eposta, { ...kayit, t: sirSifrele(c.sir, deps.anahtarlar[0]!, eposta) }))) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
     await deps.redis('DEL', bekleyenKey(eposta));
     return basarili({ ok: true, acik: true });
@@ -346,8 +385,9 @@ export async function ikiAdim(req: Request, path: string, deps: IkiAdimDeps): Pr
   if (parolaYanlis()) return fail(YANLIS, 'Parola yanlış', 'bad_password');
   const c = sirCoz(kayit.t, deps.anahtarlar, eposta);
   if (!c) return fail(503, OKUNAMADI, 'totp_unreadable');
-  const adim = kodAdimi(c.sir, body.kod, now);
-  if (adim === null || !(await adimKullan(deps.redis, eposta, adim))) return fail(YANLIS, YANLIS_KOD, 'bad_totp');
+  const sonuc = await koduDene(deps.redis, eposta, c.sir, body.kod, now);
+  if (sonuc === 'kilitli') return fail(429, SINIR, 'rate_limited');
+  if (sonuc === 'yanlis') return fail(YANLIS, YANLIS_KOD, 'bad_totp');
   if (!(await deps.uyeYaz(eposta, sirsiz(kayit)))) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
   return basarili({ ok: true, acik: false });
 }

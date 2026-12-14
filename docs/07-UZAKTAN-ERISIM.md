@@ -265,12 +265,20 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   (ya da elle girilecek anahtar) telefonun doğrulama uygulamasına okutulur, uygulamanın ilk koduyla açılır; kapatmak
   parola ve güncel kodla. Varsayılan kapalı, hiçbir üyeye zorunlu değil: sırrı olmayan üyenin girişi değişmez (aynı
   yanıt, aynı Redis komutları, aynı deneme sınırı). Açık üyede `uzaktan/giris` parola tuttuktan sonra `kod` ister: yoksa
-  401 `totp_required` (giriş ekranı kod adımını açar), yanlış ya da kullanılmışsa 401 `bad_totp`; deneme sınırı girişin
-  sayacıdır (IP başına 15 dakikada 8, kod denemeleri dahil). RFC 6238: HMAC-SHA1, 6 hane, 30 sn, ±1 adım; kullanılan adım
-  `lafpos:totp:<e-posta>`'da 90 sn durur, aynı kod ikinci kez geçmez. Sır (20 bayt) üye kaydının `t` alanında AES-256-GCM
+  401 `totp_required` (giriş ekranı kod adımını açar), yanlış ya da kullanılmışsa 401 `bad_totp`. Deneme sınırı iki
+  katmanlı: girişin IP sayacı (IP başına 15 dakikada 8, kod denemeleri dahil; o IP'den herhangi bir başarılı girişte
+  sıfırlanır) ve üye başına kod sayacı `lafpos:totp-deneme:<e-posta>` (15 dakikada 5 yanlış kod, IP'den bağımsız; yalnız o
+  üyenin kendi doğru koduyla silinir, yanlış parola ve kodsuz istek saymaz). Sınır dolunca ikinci adım, hangi IP'den
+  gelirse gelsin, girişin sınır yanıtını verir: 429 `rate_limited` (Hesabım'daki açma ve kapatma da aynı sayaçla). Böylece
+  parolayı bilen biri kodu başka IP'lerden ya da araya kendi başarılı girişini sokarak tahmin edemez; bedeli, o kişinin
+  üyenin kod adımını 15 dakikalığına kilitleyebilmesidir (parola zaten sızmıştır: değiştirin). Sayaç önce artar, sonra
+  kod denenir, eşzamanlı istekler de sınırı aşamaz. RFC 6238: HMAC-SHA1, 6 hane, 30 sn, ±1 adım; kullanılan adım
+  `lafpos:totp:<e-posta>`'da 90 sn durur ve tek bir Redis betiğiyle (EVAL, "yalnız büyükse yaz") yazılır: aynı kod ikinci
+  kez, eşzamanlı iki istekte de, geçmez. Sır (20 bayt) üye kaydının `t` alanında AES-256-GCM
   ile şifreli durur; anahtar `ASILPOS_CLOUD_SECRET`'ten HKDF-SHA256 ile türer, ek veri üyenin e-postası (Redis tek başına
   sızarsa sır açılmaz, başka kayda taşınırsa da açılmaz). Anahtar değişiminde (§7) `_ONCEKI` tanımlıyken eski değerle de
-  açılır ve ilk girişte yeni anahtarla yeniden yazılır; önceki değer silinmeden üyeler bir kez girmeli. Önceki değer
+  açılır ve yalnız o üyenin kendi girişinde yeni anahtarla yeniden yazılır; önceki değer, iki adımı açık her üye bir kez
+  girene kadar durmalı (§7, 4. adım). Önceki değer
   silinmiş ve sır açılamıyorsa giriş 503 `totp_unreadable` der (kapı kapalı kalır, aşağıdaki kurtarmayla açılır). Açma
   uçları üyenin kendi oturumuyla (`GET /api/uzaktan/iki-adim`, `POST …/baslat`, `…/onayla`, `…/kapat`); bekleyen sır
   `lafpos:totp-bekleyen:<e-posta>`'da şifreli ve 10 dakika; yanlış parola ya da kod burada 403 (oturum düşmez). Oturumlar
@@ -285,7 +293,7 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     sonra değeri silin ve yeniden dağıtın:** değer tanımlıyken o üye iki adımı açamaz (açsaydı bir sonraki girişte
     yeniden silinirdi; Hesabım bunu yazar). Değer parolayı atlatmaz.
   - Denetim: `tests/uzaktan-iki-adim.test.ts` (RFC 6238 örnekleri, sırsız girişin değişmediği, kod, yeniden kullanım,
-    deneme sınırı, anahtar değişimi, ortamdan sıfırlama, Hesabım uçları, Erişim'de sıfırlama, sızıntı taraması),
+    IP ve üye başına deneme sınırı, eşzamanlı aynı kod, anahtar değişimi, ortamdan sıfırlama, Hesabım uçları, Erişim'de sıfırlama, sızıntı taraması),
     `tests/uzaktan-iki-adim-arayuz.test.ts` ve `e2e/uzaktan.mjs` (giriş ekranında kod adımı, Hesabım'ın pencereleri,
     Erişim'de sıfırlama).
 - **Üye girişi ve İndir (siteden kurulum):** giriş ekranı sitenin "Üye girişi"dir; girişten sonra menüde **İndir**
@@ -640,6 +648,10 @@ değer aynı adın sonuna `_ONCEKI` eklenmiş adla (ayrıntı laffogato deposund
    ladmin'in anahtar sınaması "önceki değerle" demiyor olmalı (aşağıda `x-laf-anahtar`): diyorsa ladmin'deki değer hâlâ
    eski, 3. adım yapılmamış; silinirse bütün kasalar kesilir. Kapanmamış (hiç gün sonu almamış) kasa silindikten sonra
    401 alır; gün sonu alınınca düzelir.
+   **İki adımlı girişi açık üyeler de** (§4) silmeden önce birer kez girmiş olmalı: üyenin sırrı ancak o üyenin kendi
+   girişinde yeni anahtarla yeniden şifrelenir, başka hiçbir şey (kasanın geçmesi, gün sonu, sahibin girişi) onu taşımaz.
+   Önceki değer, iki adımı açık son üye de girene kadar durur; daha önce silinirse girmemiş üye 503 `totp_unreadable` alır
+   ve kapı kapalı kalır: sahip Erişim'den o kişinin iki adımını sıfırlar (sahibin kendisi için `ASILPOS_UYE_IKI_ADIM_SIFIRLA`).
 
 **Şube anahtarını değiştirmek:** Vercel'de `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` = eski değer,
 `ASILPOS_CLOUD_SECRET_<ŞUBE>` = yeni değer, Redeploy; sonra o şubenin kasasında Yönetim › Bağlantı bilgileri › AsilPOS
@@ -669,6 +681,9 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
 - Uzaktan oturumları (parolalı giriş, üye jetonları) kafe anahtarıyla imzalı: önceki değer tanımlıyken eski jeton da
   tutar, sahibin telefonu oturumdan düşmez; yeni jeton hep şimdiki değerle verilir. `_ONCEKI` silinince değişimden önce
   açılmış oturumlar düşer, yeniden girilir.
+- İki adımlı girişin sırları (§4) ortak anahtardan türeyen anahtarla şifreli: önceki değerle de açılır ve yalnız o
+  üyenin kendi girişinde yeni anahtarla yeniden yazılır. `_ONCEKI` iki adımı açık her üye bir kez girene kadar silinmez
+  (4. adım); silinirse girmemiş üye 503 `totp_unreadable` alır, sahibin sıfırlaması gerekir.
 - Önceki değer yetki genişletemez: 32 karakterden kısa, şimdikiyle aynı ya da başka bir anahtarın aynısıysa (ortak
   anahtarınki bir şube anahtarıyla; şubeninki ortak anahtarın şimdiki ya da önceki değeriyle ya da başka şubeninkiyle)
   yok sayılır. Şubenin önceki değeri yalnız şubenin şimdiki anahtarı geçerliyken sayılır, yalnız o şubeyi açar. `ONCEKI`

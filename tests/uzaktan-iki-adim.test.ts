@@ -52,7 +52,7 @@ afterAll(() => {
   for (const k of ENV) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
 });
 beforeEach(() => {
-  for (const k of [...store.keys()]) if (k.startsWith(`${REDIS_ONEKI}giris:`) || k.startsWith(`${REDIS_ONEKI}totp:`) || k.startsWith(`${REDIS_ONEKI}totp-bekleyen:`)) store.delete(k);
+  for (const k of [...store.keys()]) if (k.startsWith(`${REDIS_ONEKI}giris:`) || k.startsWith(`${REDIS_ONEKI}totp:`) || k.startsWith(`${REDIS_ONEKI}totp-bekleyen:`) || k.startsWith(`${REDIS_ONEKI}totp-deneme:`)) store.delete(k);
   raw.length = 0;
   delete process.env.ASILPOS_UYE_IKI_ADIM_SIFIRLA;
   delete process.env.ASILPOS_CLOUD_SECRET_ONCEKI;
@@ -248,10 +248,10 @@ describe('giriş: iki adımı açık üye', () => {
     expect(typeof r2.body.token).toBe('string');
     // Başarılı girişte sayaç silinir (bugünkü gibi)
     expect(store.has(`${REDIS_ONEKI}giris:10.4.1.1`)).toBe(false);
-    // Kullanılan adım 90 sn saklanır: aynı kod başka cihazda da geçmez
-    const set = raw.find((c) => c[0] === 'SET' && c[1] === `${REDIS_ONEKI}totp:${OWNER}`);
+    // Kullanılan adım 90 sn saklanır, tek atomik komutla (EVAL): aynı kod başka cihazda da geçmez
+    const set = raw.find((c) => c[0] === 'EVAL' && c.includes(`${REDIS_ONEKI}totp:${OWNER}`));
     expect(set).toBeDefined();
-    expect(set![set!.indexOf('EX') + 1]).toBe(90);
+    expect(set!.at(-1)).toBe(90);
     const r3 = await giris(OWNER, PASSWORD, { kod: dogru }, '10.4.1.2');
     expect([r3.status, r3.body.code]).toEqual([401, 'bad_totp']);
     // Oturum gerçek (üye jetonu)
@@ -265,10 +265,12 @@ describe('giriş: iki adımı açık üye', () => {
     expect(raw.some((c) => String(c[1]).includes('totp'))).toBe(false);
   });
 
-  it('deneme sınırı kod denemelerini de sayar: 8 denemeden sonra doğru kod da girmez, başka IP etkilenmez', async () => {
+  it('IP sınırı kod denemelerini de sayar: 8 denemeden sonra doğru kod da girmez, başka IP etkilenmez', async () => {
     const dogru = await kod(SIR);
     const yanlis = dogru === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 8; i++) expect((await giris(OWNER, PASSWORD, { kod: yanlis }, '10.4.3.1')).status).toBe(401);
+    // 3 yanlış kod (üyenin kod sınırının altında) ve 5 yanlış parola aynı IP'den
+    for (let i = 0; i < 3; i++) expect((await giris(OWNER, PASSWORD, { kod: yanlis }, '10.4.3.1')).status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await giris(OWNER, 'yanlis-parola-1', {}, '10.4.3.1')).status).toBe(401);
     expect((await giris(OWNER, PASSWORD, { kod: dogru }, '10.4.3.1')).status).toBe(429);
     expect((await giris(OWNER, PASSWORD, { kod: dogru }, '10.4.3.2')).status).toBe(200);
   });
@@ -524,5 +526,82 @@ describe('sır sızmaz', () => {
     } finally {
       await sirSil(MANAGER);
     }
+  });
+});
+
+describe('kod tahmini üye başına sınırlı ve kullanılan adım atomik', () => {
+  const SIR = Buffer.from('ikinci-sinir-sirri-20');
+  const denemeKey = (e: string) => `${REDIS_ONEKI}totp-deneme:${e}`;
+  const SINIR = { error: 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', code: 'rate_limited' };
+  afterEach(async () => {
+    for (const e of [OWNER, MANAGER]) if (kayit(e).t) await sirSil(e);
+  });
+
+  it('5 yanlış koddan sonra doğru kod da 429 (IP değişse ve araya aynı IP’den başarılı giriş girse de); başka üye etkilenmez', async () => {
+    await sirYaz(MANAGER, SIR);
+    const dogru = await kod(SIR);
+    const pencere = await Promise.all([-1, 0, 1].map((d) => kod(SIR, Date.now(), d)));
+    const yanlis = ['000000', '111111', '222222', '333333'].find((k) => !pencere.includes(k))!;
+    for (let i = 0; i < 5; i++) {
+      // İçerideki biri kendi başarılı girişiyle IP sayacını siler, sonra başkasının kodunu dener
+      expect((await giris(OWNER, PASSWORD, {}, '10.7.0.1')).status).toBe(200);
+      const r = await giris(MANAGER, MANAGER_PASSWORD, { kod: yanlis }, '10.7.0.1');
+      expect([r.status, r.body.code]).toEqual([401, 'bad_totp']);
+    }
+    for (const ip of ['10.7.0.1', '10.7.0.2']) {
+      const r = await giris(MANAGER, MANAGER_PASSWORD, { kod: dogru }, ip);
+      expect([r.status, r.body]).toEqual([429, SINIR]);
+    }
+    // Kodsuz istek de 429 (ikinci adım kilitli)
+    expect((await giris(MANAGER, MANAGER_PASSWORD, {}, '10.7.0.3')).status).toBe(429);
+    // Başka üyenin iki adımı etkilenmez
+    await sirYaz(OWNER, SIR);
+    expect((await giris(OWNER, PASSWORD, { kod: dogru }, '10.7.0.4')).status).toBe(200);
+  });
+
+  it('sayaç yalnız üyenin kendi doğru koduyla silinir; yanlış parola ve kodsuz istek saymaz', async () => {
+    await sirYaz(MANAGER, SIR);
+    const dogru = await kod(SIR);
+    const yanlis = dogru === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 4; i++) expect((await giris(MANAGER, MANAGER_PASSWORD, { kod: yanlis }, `10.7.1.${i}`)).status).toBe(401);
+    expect((await giris(MANAGER, 'yanlis-parola-1', { kod: yanlis }, '10.7.1.9')).status).toBe(401);
+    expect((await giris(MANAGER, MANAGER_PASSWORD, {}, '10.7.1.9')).body.code).toBe('totp_required');
+    expect(store.get(denemeKey(MANAGER))).toBe('4');
+    expect((await giris(MANAGER, MANAGER_PASSWORD, { kod: dogru }, '10.7.1.8')).status).toBe(200);
+    expect(store.has(denemeKey(MANAGER))).toBe(false);
+  });
+
+  it('Hesabım: onayla ve kapat da aynı sayaçla sınırlı', async () => {
+    const yanlisi = (dogru: string) => (dogru === '000000' ? '111111' : '000000');
+    const bas = await call<{ anahtar: string }>('POST', 'uzaktan/iki-adim/baslat', { token: managerToken, body: { parola: MANAGER_PASSWORD }, ip: '10.7.2.1' });
+    expect(bas.status).toBe(200);
+    const { base32Coz } = await mod();
+    const sir = base32Coz(bas.body.anahtar)!;
+    const dogru = await kod(sir);
+    for (let i = 0; i < 5; i++) expect((await call('POST', 'uzaktan/iki-adim/onayla', { token: managerToken, body: { kod: yanlisi(dogru) }, ip: `10.7.3.${i}` })).body.code).toBe('bad_totp');
+    const kilit = await call('POST', 'uzaktan/iki-adim/onayla', { token: managerToken, body: { kod: dogru }, ip: '10.7.3.9' });
+    expect([kilit.status, kilit.body]).toEqual([429, SINIR]);
+    store.delete(denemeKey(MANAGER));
+    expect((await call('POST', 'uzaktan/iki-adim/onayla', { token: managerToken, body: { kod: dogru }, ip: '10.7.4.1' })).status).toBe(200);
+    for (let i = 0; i < 5; i++)
+      expect((await call('POST', 'uzaktan/iki-adim/kapat', { token: managerToken, body: { parola: MANAGER_PASSWORD, kod: yanlisi(dogru) }, ip: `10.7.5.${i}` })).body.code).toBe('bad_totp');
+    const kapat = await call('POST', 'uzaktan/iki-adim/kapat', { token: managerToken, body: { parola: MANAGER_PASSWORD, kod: await kod(sir, Date.now(), 1) }, ip: '10.7.5.9' });
+    expect([kapat.status, kapat.body]).toEqual([429, SINIR]);
+    expect(kayit(MANAGER).t).toBeTruthy();
+  });
+
+  it('aynı kodla eşzamanlı iki giriş: yalnız biri geçer (önceki adım kayıtlıyken de)', async () => {
+    await sirYaz(MANAGER, SIR);
+    const { adimOf } = await mod();
+    // Önceki kodun adımı kayıtlı: koşul "kayıtlıdan büyük mü" sorusuna düşer
+    store.set(`${REDIS_ONEKI}totp:${MANAGER}`, String(adimOf(Date.now()) - 1));
+    const dogru = await kod(SIR);
+    const sonuclar = await Promise.all([giris(MANAGER, MANAGER_PASSWORD, { kod: dogru }, '10.7.6.1'), giris(MANAGER, MANAGER_PASSWORD, { kod: dogru }, '10.7.6.2')]);
+    expect(sonuclar.map((r) => r.status).sort()).toEqual([200, 401]);
+    // Hiç kayıt yokken de
+    store.delete(`${REDIS_ONEKI}totp:${MANAGER}`);
+    const sonra = await kod(SIR, Date.now(), 1);
+    const iki = await Promise.all([giris(MANAGER, MANAGER_PASSWORD, { kod: sonra }, '10.7.6.3'), giris(MANAGER, MANAGER_PASSWORD, { kod: sonra }, '10.7.6.4')]);
+    expect(iki.map((r) => r.status).sort()).toEqual([200, 401]);
   });
 });
