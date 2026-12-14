@@ -52,7 +52,7 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
- * dosyada yeni ad yoksa eski adla yazılır (server/lib/ayar-dosyasi.ts) */
+ * yeni adla yazılır (dosyadaki eski adlı satır yerinde yeni ada döner; server/lib/ayar-dosyasi.ts) */
 export const DAGITILAN_ANAHTARLAR = ['ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET', 'LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'] as const;
 /** Adres anahtarı → onunla birlikte giden gizli anahtar (çift ya hep birlikte yazılır ya hiç) */
 const CIFTLER: [string, string][] = [

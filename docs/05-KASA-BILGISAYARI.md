@@ -801,11 +801,13 @@ kasada, eski güncelleyicide ve öbür sistemlerde yazılı; liste `shared/eski-
 - Güncelleme kanalı `https://lafpos.laffogato.net/guncelleme/` ve `https://lafpos.vercel.app/guncelleme/`, yükün adı
   `lafpos-app-<build>.zip`. Siteden kurulum iki adla yayımlanır: `AsilPOS-Kur.cmd` ve eski bağlantılar için
   `LafPOS-Kur.cmd` (aynı dosya).
-- Ayarlar: `ayarlar.env`'deki `LAFPOS_*` satırları yeni ada çevrilmez, sunucu ve bekçi önce `ASILPOS_*`'u, yoksa eski
-  adı okur. Yönetim › Bağlantı bilgileri, ladmin'in kurulum kodu ve anahtar dağıtımı da şimdilik eski adı yazar: dosyadaki
-  `LAFPOS_*` satırı yerinde değişir, dosyada hiç yoksa eski adla eklenir (dosyada `ASILPOS_*` satırı varsa o da
-  değişir). Bekçi sunucuya iki adı da verir. Böylece eski sürüme dönülürse eski sunucu (yalnız eski adı okur) sonradan
-  girilen ayarları da bulur; yazımın yeni ada geçişi sonraki bir sürümde.
+- Ayarlar: sunucu, bekçi ve güncelleyici önce `ASILPOS_*`'u, yoksa eski adı (`LAFPOS_*`) okur; bekçi sunucuya iki adı da
+  verir. 13 Aralık 2026'dan (0.51.1) beri Yönetim › Bağlantı bilgileri, ladmin'in kurulum kodu ve anahtar dağıtımı
+  dosyaya yeni adla yazar ve yazdıkları her seferde dosyadaki `LAFPOS_*` satırlarını yerinde `ASILPOS_*`'a çevirir
+  (sıra, yorumlar ve satırın biçimi kalır; önceki değerin `_ONCEKI` satırı da). Aynı ayar iki adla durmaz: ikisi birden
+  varsa bugün geçen değerle tek `ASILPOS_*` satırı kalır (tanımlı yeni ad; `ASILPOS_SECRET` boşsa dolu eski ad).
+  Kaldırılan ayarın iki adı da silinir. Dosyaya hiç yazılmamış kasada eski adlı satırlar olduğu gibi okunur. Geri
+  dönülebilen derlemelerin hepsi iki adı da okur (ad değişikliği 0.3.0'dan beri).
 
 Değişenler ilk güncellemede kendiliğinden yenilenir: Başlat menüsü `AsilPOS` klasörüne taşınır, masaüstü ve Başlangıç'taki
 kasa kısayolu `AsilPOS Kasa` olur (eskisi silinir; kaldırma ve tarayıcı kısayolu yeni klasöre taşınır). Kurulum

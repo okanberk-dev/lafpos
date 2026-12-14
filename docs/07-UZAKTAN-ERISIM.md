@@ -649,7 +649,7 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
   (`GETIR_WEBHOOK_SECRET`) önceki değerlerden biriyle de aynı olamaz: aynıysa Getir aktarıcısı kurulmamış sayılır.
 - **Bulut yedeği:** kasa yedeği kafe anahtarıyla şifreler (§6). Değişimden önce alınmış yedekler eski değerle şifreli
   kalır. Kasa yeni değeri ayarlar dosyasına yazarken eskisini `ASILPOS_CLOUD_SECRET_ONCEKI` satırında tutar (şube anahtarı
-  için `ASILPOS_CLOUD_SUBE_SECRET_ONCEKI`; dosyanın adlandırmasıyla) ve geri yüklerken onu da dener. Yeni anahtarla
+  için `ASILPOS_CLOUD_SUBE_SECRET_ONCEKI`; eski önekli satırı yerinde yeni ada çevirerek) ve geri yüklerken onu da dener. Yeni anahtarla
   açılınca veritabanını yarım dakika içinde yeni anahtarla da yükler: yeni bilgisayara yalnız yeni anahtarla kurulsa da
   en az bir yedek açılır (`docs/05-KASA-BILGISAYARI.md` › Bulut yedeği). Eski değeri yine saklayın: disk bozulursa
   kasadaki satır da gider, değişimden önceki bir yedeği açmak için lazım olur.

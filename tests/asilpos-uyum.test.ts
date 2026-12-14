@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACILIS_KASA, ESKI_BANKA_KIYAS_BASLIGI, ESKI_DEPO_ONEKI, ESKI_ENV_ONEKI, ESKI_URUN_ADI, TEL_KAYNAK } from '@shared/eski-adlar';
-import { envDegeri, eskiEnvAdi, posEnv, posEnvAdi, posEnvDolu, yazilacakEnvAdi, yeniAdlarla, yeniEnvAdi } from '@shared/pos-env';
+import { envDegeri, eskiEnvAdi, posEnv, posEnvAdi, posEnvDolu, yeniAdlarla, yeniEnvAdi } from '@shared/pos-env';
 import { type Harness, startApp } from './harness';
 
 /**
  * Ad değişikliğinde kurulu kasanın çalışmaya devam etmesi (plan A2): ortam değişkenleri iki adla okunur, ayarlar
- * dosyasına dosyada yeni ad yoksa eski adla yazılır, ladmin'in eski adlı anahtarları ve devir kaynağı kabul edilir, bekçi sunucuya
+ * dosyasına yeni adla yazılır (eski adlı satır yerinde yeni ada döner), ladmin'in eski adlı anahtarları ve devir kaynağı kabul edilir, bekçi sunucuya
  * iki adı da verir, güncelleyici eski ayarı okur, tarayıcı deposu yeni öneke kopyalanır, kısayollar yenisine taşınır.
  */
 
@@ -41,11 +41,6 @@ describe('ortam değişkeni: önce ASILPOS_*, yoksa eski ad', () => {
     expect(envDegeri({ LAFFOGATO_URL: 'https://s' }, 'LAFFOGATO_URL')).toBe('https://s');
     expect(posEnvAdi({ [E('CLOUD_SECRET')]: 'x' }, 'CLOUD_SECRET')).toBe(E('CLOUD_SECRET'));
     expect(posEnvAdi({}, 'CLOUD_SECRET')).toBe('ASILPOS_CLOUD_SECRET');
-    expect(yazilacakEnvAdi(new Set([E('CLOUD_URL')]), 'ASILPOS_CLOUD_URL')).toBe(E('CLOUD_URL'));
-    expect(yazilacakEnvAdi(new Set([E('CLOUD_URL'), 'ASILPOS_CLOUD_URL']), 'ASILPOS_CLOUD_URL')).toBe('ASILPOS_CLOUD_URL');
-    expect(yazilacakEnvAdi(new Set(['ASILPOS_CLOUD_URL']), 'ASILPOS_CLOUD_URL')).toBe('ASILPOS_CLOUD_URL');
-    expect(yazilacakEnvAdi(new Set(), 'ASILPOS_CLOUD_URL')).toBe(E('CLOUD_URL'));
-    expect(yazilacakEnvAdi(new Set(), 'LAFMALIYET_URL')).toBe('LAFMALIYET_URL');
     expect(yeniAdlarla({ [E('CLOUD_URL')]: 'eski', LAFMALIYET_URL: 'm' })).toEqual({ ASILPOS_CLOUD_URL: 'eski', LAFMALIYET_URL: 'm' });
     expect(yeniAdlarla({ [E('CLOUD_URL')]: 'eski', ASILPOS_CLOUD_URL: 'yeni' })).toEqual({ ASILPOS_CLOUD_URL: 'yeni' });
   });
@@ -59,21 +54,21 @@ describe('ortam değişkeni: önce ASILPOS_*, yoksa eski ad', () => {
   });
 });
 
-describe('ayarlar dosyası: eski ad yazılır, dosyada duran yeni ad korunur', () => {
-  it('yalnız eski ad duruyorsa o satır değişir; ikisi de varsa ikisi; yalnız yeni ad varsa o; hiçbiri yoksa eski ad (eski sürüme dönüş); kaldırmada ikisi kalkar', async () => {
+describe('ayarlar dosyası: yeni ad yazılır, eski adlı satır yerinde yeni ada döner', () => {
+  it('yalnız eski ad duruyorsa o satır yeni adla değişir; ikisi de varsa tek satır; hiçbiri yoksa yeni ad; kaldırmada ikisi kalkar', async () => {
     const { applyEnvEdits, readEnvText } = await import('../server/lib/ayar-dosyasi');
     const eskiDosya = `﻿# ayarlar\r\n${E('CLOUD_URL')}=https://eski.example\r\n${E('CLOUD_SECRET')}=${'o'.repeat(40)}\r\n`;
     const a = applyEnvEdits(eskiDosya, { ASILPOS_CLOUD_SECRET: 'n'.repeat(40) });
-    expect(a).toBe(`﻿# ayarlar\r\n${E('CLOUD_URL')}=https://eski.example\r\n${E('CLOUD_SECRET')}=${'n'.repeat(40)}\r\n`);
+    expect(a).toBe(`﻿# ayarlar\r\nASILPOS_CLOUD_URL=https://eski.example\r\nASILPOS_CLOUD_SECRET=${'n'.repeat(40)}\r\n`);
     const ikisi = applyEnvEdits(`ASILPOS_CLOUD_SECRET=a\n${E('CLOUD_SECRET')}=a\n`, { ASILPOS_CLOUD_SECRET: 'b' });
-    expect(readEnvText(ikisi)).toEqual({ ASILPOS_CLOUD_SECRET: 'b', [E('CLOUD_SECRET')]: 'b' });
-    // Dosyada hiç yok (kafenin eski dosyasında yalnız yorumlu satır, yeni kurulumda da): eski adla, eski sunucu da okur
+    expect(ikisi).toBe('ASILPOS_CLOUD_SECRET=b\n');
+    // Dosyada hiç yok (kafenin eski dosyasında yalnız yorumlu satır, yeni kurulumda da): yeni adla
     const bos = applyEnvEdits('# bos\n', { ASILPOS_CLOUD_URL: 'https://y.example' });
-    expect(readEnvText(bos)).toEqual({ [E('CLOUD_URL')]: 'https://y.example' });
+    expect(readEnvText(bos)).toEqual({ ASILPOS_CLOUD_URL: 'https://y.example' });
     expect(applyEnvEdits('ASILPOS_CLOUD_URL=x\n', { ASILPOS_CLOUD_URL: 'https://y.example' })).toBe('ASILPOS_CLOUD_URL=https://y.example\n');
     // Eski ve yeni örnek dosyanın yorumlu satırının altına
-    expect(applyEnvEdits(`# Uzaktan\n# ${E('CLOUD_URL')}=\n# son\n`, { ASILPOS_CLOUD_URL: 'https://y.example' })).toBe(`# Uzaktan\n# ${E('CLOUD_URL')}=\n${E('CLOUD_URL')}=https://y.example\n# son\n`);
-    expect(applyEnvEdits(`# Uzaktan\n# ASILPOS_CLOUD_URL=\n# son\n`, { ASILPOS_CLOUD_URL: 'https://y.example' })).toBe(`# Uzaktan\n# ASILPOS_CLOUD_URL=\n${E('CLOUD_URL')}=https://y.example\n# son\n`);
+    expect(applyEnvEdits(`# Uzaktan\n# ${E('CLOUD_URL')}=\n# son\n`, { ASILPOS_CLOUD_URL: 'https://y.example' })).toBe(`# Uzaktan\n# ${E('CLOUD_URL')}=\nASILPOS_CLOUD_URL=https://y.example\n# son\n`);
+    expect(applyEnvEdits(`# Uzaktan\n# ASILPOS_CLOUD_URL=\n# son\n`, { ASILPOS_CLOUD_URL: 'https://y.example' })).toBe(`# Uzaktan\n# ASILPOS_CLOUD_URL=\nASILPOS_CLOUD_URL=https://y.example\n# son\n`);
     expect(readEnvText(applyEnvEdits(`${E('CLOUD_URL')}=x\nASILPOS_CLOUD_URL=y\nA=1\n`, { ASILPOS_CLOUD_URL: null }))).toEqual({ A: '1' });
   });
 

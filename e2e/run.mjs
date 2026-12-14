@@ -802,6 +802,36 @@ const ROUTES = {
   bar: ['/mutfak', state('/mutfak', 'hazir', (page) => page.getByRole('tab', { name: /^Hazır/ }).click({ timeout: 5000 })), state('/mutfak', 'gecmis', (page) => page.getByRole('tab', { name: /^Geçmiş/ }).click({ timeout: 5000 })), barLight],
 };
 
+/**
+ * Açılış nakdini düzelt penceresi (KASA-24S): Kasa'daki "Düzelt" açar, kaydedilmez (kaydı, PIN'i ve nedeni akış dener:
+ * flows.mjs). Tuş takımıyla şimdiki açılıştan farklı bir tutar yazılır. Rakam gören rolde (patron) GET /cash/day'in
+ * beklenen açılışı yalnız sayfada şimdiki açılışa eşitlenir ki ₺1,00 ve üstü farkta açılan neden alanı ve ipucu da
+ * taransın; kör kasiyerde alan sunucu sorunca açılır (yazma gitmesin diye burada sorulmaz). Kasiyerde dokunmatik
+ * boyutlarda, patronda koyu temada da; iki rolde de gün sonu pencerelerinden hemen sonra
+ */
+const openingCorrect = state('/kasa', 'acilis-duzelt', async (page) => {
+  let sees = false;
+  await page.route('**/api/cash/day', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    sees = !json.blind;
+    if (json.day && sees) json.openingExpected = json.day.openingCash;
+    await route.fulfill({ response: res, json });
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByRole('button', { name: 'Düzelt', exact: true }).click({ timeout: 8000 });
+    const dialog = page.getByRole('dialog', { name: 'Açılış nakdini düzelt' });
+    await dialog.waitFor({ timeout: 5000 });
+    for (const d of '1234') await dialog.getByRole('button', { name: d, exact: true }).click({ timeout: 5000 });
+    if (sees) await dialog.getByRole('textbox', { name: /^Farkın nedeni/ }).waitFor({ timeout: 5000 });
+  } finally {
+    await page.unroute('**/api/cash/day');
+  }
+});
+for (const role of ['patron', 'kasa']) ROUTES[role].splice(ROUTES[role].indexOf(dayCloseBulk) + 1, 0, openingCorrect);
+
 /** Kendiliğinden başka adrese geçen ekranlar: "/satis" boş tezgâh satışını açıp adisyona geçer */
 const LANDS = { '/satis': '/adisyon/' };
 

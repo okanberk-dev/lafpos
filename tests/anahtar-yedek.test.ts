@@ -61,16 +61,16 @@ describe('ayarlar dosyası: değişen kafe anahtarının eski değeri _ONCEKI sa
     expect(oncekiSatirlari({ LAFFOGATO_SYNC_SECRET: ESKI }, { LAFFOGATO_SYNC_SECRET: YENI })).toEqual({});
   });
 
-  it('dosyaya yazarken: eski değer dosyanın adlandırmasıyla (eski önekli dosyada eski adla) önceki satırına', async () => {
+  it('dosyaya yazarken: eski değer yeni adlı önceki satırına; eski önekli dosyanın satırları yerinde yeni ada döner', async () => {
     const { writeEnvEdits, readEnvText } = await import('../server/lib/ayar-dosyasi');
     const dir = mkdtempSync(join(tmpdir(), 'asilpos-anahtar-yedek-'));
     const file = join(dir, 'ayarlar.env');
     writeFileSync(file, `${E}CLOUD_URL=${CLOUD}\n${E}CLOUD_SECRET=${ESKI}\n`);
     writeEnvEdits({ path: file, restart: 'elle' }, { ASILPOS_CLOUD_SECRET: YENI });
-    expect(readEnvText(readFileSync(file, 'utf8'))).toEqual({ [`${E}CLOUD_URL`]: CLOUD, [`${E}CLOUD_SECRET`]: YENI, [`${E}CLOUD_SECRET_ONCEKI`]: ESKI });
+    expect(readEnvText(readFileSync(file, 'utf8'))).toEqual({ ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: YENI, ASILPOS_CLOUD_SECRET_ONCEKI: ESKI });
     // İkinci değişimde önceki satır yerinde değişir (yalnız bir önceki)
     writeEnvEdits({ path: file, restart: 'elle' }, { ASILPOS_CLOUD_SECRET: 'z'.repeat(40) });
-    expect(readEnvText(readFileSync(file, 'utf8'))).toEqual({ [`${E}CLOUD_URL`]: CLOUD, [`${E}CLOUD_SECRET`]: 'z'.repeat(40), [`${E}CLOUD_SECRET_ONCEKI`]: YENI });
+    expect(readEnvText(readFileSync(file, 'utf8'))).toEqual({ ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: 'z'.repeat(40), ASILPOS_CLOUD_SECRET_ONCEKI: YENI });
     // Ayarlar okunurken iki adla da (sunucu)
     const { configFrom } = await import('../server/env-config');
     expect(configFrom({ [`${E}CLOUD_SECRET_ONCEKI`]: YENI }).cloudSecretOnceki).toBe(YENI);

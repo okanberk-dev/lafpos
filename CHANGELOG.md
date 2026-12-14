@@ -9,6 +9,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - AsilPOS Uzaktan daha hızlı açılır: değişmeyen uygulama dosyaları her açılışta yeniden sorulmaz, telefonda saklanır.
   Yeni sürüm çıkınca değişen dosyalar yine hemen gelir. Bildirim izni sorulmaz, kasada bir şey değişmez.
 
+## 0.51.2 (14 Aralık 2026)
+
+- Kasa ayar dosyasını artık AsilPOS adlarıyla yazar: bir ayar kaydedilince dosyada eski adla duran satırlar
+  yerinde yeni ada döner; sıra ve notlar kalır, aynı ayar iki adla durmaz. Ayarların değerleri değişmez.
+
 ## 0.51.1 (13 Aralık 2026)
 
 - Trendyol Go bağlantı ayarı yanlışsa (adres ya da yürütücü e-postası gibi) uyarı birkaç deneme beklenmeden hemen gelir;

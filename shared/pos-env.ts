@@ -1,10 +1,10 @@
 import { ESKI_ENV_ONEKI } from './eski-adlar.js';
 
 /**
- * Ortam değişkenlerinin adı (26 Kasım 2026'dan beri `ASILPOS_*`). Kurulu kasaların ayarlar.env'i ve Vercel'deki
- * değişkenler eski adla (shared/eski-adlar.ts `ESKI_ENV_ONEKI`) durur ve yeniden yazılmaz: okuyan her yer önce yeni
- * adı, yoksa eskisini okur. Ayarlar dosyasına yazan şimdilik eski adı yazar, dosyada yeni ad duruyorsa onu da
- * (`yazilacakEnvAdi`): eski sürüme dönülürse eski sunucu yalnız eski adı okur.
+ * Ortam değişkenlerinin adı (26 Kasım 2026'dan beri `ASILPOS_*`). Okuyan her yer önce yeni adı, yoksa eskisini
+ * (shared/eski-adlar.ts `ESKI_ENV_ONEKI`) okur: kurulu kasaların ayarlar.env'i ve Vercel'deki değişkenler eski adla
+ * durabilir. Ayarlar dosyasına yazan 13 Aralık 2026'dan beri yeni adı yazar; dosyadaki eski adlı satırı yerinde yeni ada
+ * çevirir (server/lib/ayar-dosyasi.ts `applyEnvEdits`)
  */
 export const ENV_ONEKI = 'ASILPOS_';
 
@@ -21,7 +21,14 @@ export function posEnv(vars: Vars, ad: string): string | undefined {
   return vars[ENV_ONEKI + ad] ?? vars[ESKI_ENV_ONEKI + ad];
 }
 
-/** İlk dolu değer: yeni ad boşsa eskisine düşer (anahtarlar ve klasörler için; boş değer tanımsız sayılır) */
+/**
+ * Sunucunun `posEnvDolu` ile okuduğu adlar (boş yeni ad eskisine düşer). Ayarlar dosyası iki adı tek satırda birleştirirken
+ * bu adlarda aynı kuralı uygular, öbürlerinde `posEnv`'inkini (tests/ayar-dosyasi-yeni-ad.test.ts listeyi denetler;
+ * tarayıcı demosu ayarlar dosyası okumaz)
+ */
+export const DOLU_OKUNAN_ADLAR: ReadonlySet<string> = new Set(['SECRET']);
+
+/** İlk dolu değer: yeni ad boşsa eskisine düşer (anahtarlar ve klasörler için; boş değer tanımsız sayılır; `DOLU_OKUNAN_ADLAR`) */
 export function posEnvDolu(vars: Vars, ad: string): string | undefined {
   return vars[ENV_ONEKI + ad] || vars[ESKI_ENV_ONEKI + ad] || undefined;
 }
@@ -48,19 +55,6 @@ export function envDegeri(vars: Vars, tamAd: string): string | undefined {
 export function posEnvAdi(vars: Vars, ad: string): string {
   if (vars[ENV_ONEKI + ad] === undefined && vars[ESKI_ENV_ONEKI + ad] !== undefined) return ESKI_ENV_ONEKI + ad;
   return ENV_ONEKI + ad;
-}
-
-/**
- * Ayarlar dosyasına yazılacak ad. Kural (ad değişikliği planı: iki ad okunur, eski ad yazılır; yazım yeni ada sonraki
- * bir sürümde geçer): dosyada yeni ad etkinse yeni ad (eski ad da duruyorsa ikisi birlikte değişir,
- * server/lib/ayar-dosyasi.ts), değilse eski ad: kurulu kasanın satırı yerinde değişir, dosyada hiç yoksa eski adla
- * eklenir. Böylece eski sürüme dönülürse eski sunucu (yalnız eski adı okur) sonradan yazılan bağlantıları da bulur.
- * `dosyadakiler`: dosyadaki etkin anahtarlar
- */
-export function yazilacakEnvAdi(dosyadakiler: ReadonlySet<string>, tamAd: string): string {
-  const eski = eskiEnvAdi(tamAd);
-  if (eski && !dosyadakiler.has(tamAd)) return eski;
-  return tamAd;
 }
 
 /**
