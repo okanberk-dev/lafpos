@@ -30,7 +30,7 @@ import { toast } from '@/lib/toast';
 import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
-import { adetOku, birlesecekSatir, EKLE_EN_COK, gorunenSatirlar, SATIR_EN_COK, satirTutari, urunAdedi } from './satir';
+import { adetOku, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 
 /**
@@ -222,7 +222,13 @@ function Satis({ id }: { id: string }) {
         if (e instanceof ApiError && e.status === 404) return bulunamadi(is.kod);
         if (e instanceof ApiError && e.status === 409 && Array.isArray(e.data.matches)) {
           uyar();
-          setSecim({ kod: is.kod, matches: (e.data.matches as { id: string; name: string }[]).slice(0, 20) });
+          // Kasada gizli ürün seçim listesinde de çıkmaz; hepsi gizliyse tek eşleşmedeki uyarı
+          const { secilebilir, gizli } = secilebilirEslesenler(e.data.matches as Eslesen[]);
+          if (gizli) {
+            toast.warn(t('perakende.gizli', { ad: gizli.name }));
+            return;
+          }
+          setSecim({ kod: is.kod, matches: secilebilir.slice(0, 20) });
           return;
         }
         toast.err(errorMessage(e));

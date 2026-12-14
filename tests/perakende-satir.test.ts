@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrderItemDTO } from '@shared/types';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adetOku, birlesecekSatir, gorunenSatirlar, satirTutari, urunAdedi } from '../src/pages/order/perakende/satir';
+import { adetOku, birlesecekSatir, gorunenSatirlar, satirTutari, secilebilirEslesenler, urunAdedi } from '../src/pages/order/perakende/satir';
 
 /**
  * Mağazanın satış ekranının satır kuralları (KP-15a): aynı ürünün yeniden okutulmasında adedi artacak satır sunucunun
@@ -60,6 +60,19 @@ describe('okutma sessizce düşmez (inceleme düzeltmesi)', () => {
     expect(barkod).toMatch(/if \(r\.product\.hidden\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.gizli'/);
     // Gizli denetimi ürün kimliği alınmadan önce
     expect(barkod.indexOf('r.product.hidden')).toBeLessThan(barkod.indexOf('urunId = r.product.id'));
+  });
+  it('birden çok ürüne uyan okutmada gizli ürün seçim listesine girmez; hepsi gizliyse gizli ürün uyarısı', () => {
+    const a = { id: 'a', name: 'Yastık', hidden: false };
+    const g = { id: 'g', name: 'Eski yastık', hidden: true };
+    expect(secilebilirEslesenler([a, g])).toEqual({ secilebilir: [a], gizli: null });
+    expect(secilebilirEslesenler([g, { ...g, id: 'h' }])).toEqual({ secilebilir: [], gizli: g });
+    // Eski sunucunun `hidden` göndermeyen eşleşmesi seçilebilir sayılır
+    expect(secilebilirEslesenler([{ id: 'x', name: 'X' }, a]).secilebilir).toHaveLength(2);
+    // Ekran listeyi süzülmüş eşleşmeyle kurar, ham listeyle değil
+    const barkod = src.slice(src.indexOf('/urunler/barkod?kod='), src.indexOf('} else urunId = is.urunId;'));
+    expect(barkod).toMatch(/secilebilirEslesenler\(e\.data\.matches/);
+    expect(barkod).toMatch(/if \(gizli\) \{\s*toast\.warn\(t\('perakende\.gizli', \{ ad: gizli\.name \}\)\);\s*return;/);
+    expect(barkod).toMatch(/setSecim\(\{ kod: is\.kod, matches: secilebilir\.slice\(0, 20\) \}\)/);
   });
   it('satış açık ya da yüklü değilse, ekran düzenlenemiyorsa ve geçiş süresi dolarsa kasiyer uyarılır', () => {
     expect(src).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*uyar\(\);\s*toast\.warn\(t\('perakende\.eklenmedi'\)\);/);

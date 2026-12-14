@@ -46,3 +46,15 @@ export function adetOku(metin: string): number | null {
 export function satirTutari(it: Pick<OrderItemDTO, 'qty' | 'unitPrice' | 'discount' | 'complimentary'>): number {
   return it.complimentary ? 0 : lineGross(it) - it.discount;
 }
+
+/** Birden çok ürüne uyan okutmanın (409 `barcode_ambiguous`) sunucudan gelen eşleşmesi */
+export type Eslesen = { id: string; name: string; hidden?: boolean };
+
+/**
+ * Seçim listesine girecek eşleşmeler: kasada gizli ürün (tek eşleşmede olduğu gibi) satılmaz, listede de çıkmaz. Hiçbiri
+ * kalmazsa ekran gizli ürün uyarısını ilk gizli ürünün adıyla verir (`gizli`)
+ */
+export function secilebilirEslesenler(matches: readonly Eslesen[]): { secilebilir: Eslesen[]; gizli: Eslesen | null } {
+  const secilebilir = matches.filter((m) => !m.hidden);
+  return { secilebilir, gizli: secilebilir.length ? null : (matches.find((m) => m.hidden) ?? null) };
+}
