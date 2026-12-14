@@ -255,7 +255,8 @@ yönetim panelinin görsel dili.
    (Toast ve SpotOn'daki Tekrarla). Çay, su gibi tekrar eden siparişte tek dokunuş.
 3. **Şimdi:** ürün kartına uzun basınca "Tükendi" ya da "Satışta" (yetkiyle, denetim kaydıyla), Toast ve Square'deki
    gibi. Kart soluk kalırken üstünde "Tükendi" yazsın; renk tek başına durum taşımasın.
-4. **Şimdi:** arama kutusu boşken altında son eklenen birkaç ürün (Toast). "Sık" kategorisi kalır.
+4. **Yapıldı (0.56.0):** arama kutusuna dokununca, kutu boşken altında bu cihazda son eklenen birkaç ürün (Toast).
+   "Sık" kategorisi kalır.
 5. **Sonra, ihtiyaç görülürse:** çoklu seçimle toplu İkram, İptal, Taşı (Square'in betası, Toast'un kipi) ve kalemi
    başka adisyona taşıma (Square Move). Bugün yalnız adisyonun tamamı taşınıyor; tek tek işlem yetiyorsa eklemeyin.
 6. **Yapmayın:** bütün seçenekleri aynı anda açan ekran (Toast Open View). Toast bunu seçeneği bol küçük menüye

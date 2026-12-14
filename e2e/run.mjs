@@ -186,6 +186,18 @@ const pending = state('@tz', 'bekleyen', async (page) => {
 });
 
 /**
+ * Son eklenenler (sahibin onayı, 14 Aralık 2026): bir ürün eklenir, arama kutusu boşaltılınca altında bu cihazda son
+ * eklenen ürünlerin şeridi açılır (odak kutuda kalır). Kendi başına çalışır: bekleyen'den sonra aynı adisyona bir adet
+ */
+const sonEklenenler = state('@tz', 'son-eklenenler', async (page) => {
+  const search = page.getByPlaceholder('Ürün ara');
+  await search.fill('San Sebastian', { timeout: 5000 });
+  await page.getByRole('button', { name: /^San Sebastian/ }).first().click({ timeout: 5000 });
+  await search.fill('', { timeout: 5000 });
+  await page.getByRole('region', { name: 'Son eklenenler' }).getByRole('button').first().waitFor({ timeout: 5000 });
+});
+
+/**
  * Kasa bilgisayarı modu kartı (Yönetim › Ayarlar ve yedek): yalnız Windows kurulumunda (bekçi) görünür. e2e sunucusu
  * bekçisiz: kartın verisi sayfada taklit edilir (sunucuya yazma gitmez); uygulandı, bekliyor, uygulanamadı ve kapalı
  * satırları, son açılış süresi ve otomatik oturum yönergesi birlikte taranır
@@ -792,6 +804,7 @@ const ROUTES = {
     ...checkDialogs,
     '@tz',
     pending,
+    sonEklenenler,
     '/cihaz',
     '/yardim',
     closingReminder,

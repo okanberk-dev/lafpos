@@ -46,6 +46,10 @@ export const tr = {
   'adisyon.sorun.enCokSecim': '{grup}: en çok {sinir} seçim, düzenleyin',
   'adisyon.sorun.tekSecim': '{grup}: tek seçim, düzenleyin',
 
+  // Satış ekranı: arama kutusuna dokununca altında bu cihazda son eklenen ürünler (src/lib/sonEklenen.ts)
+  'sonEklenen.baslik': 'Son eklenenler',
+  'sonEklenen.tukendi': 'Tükendi',
+
   // Ana menü (src/lib/nav.ts'teki adlarla aynı; tests/dil.test.ts denetler)
   'nav.masalar.ad': 'Masalar',
   'nav.masalar.baslik': 'Masalar',
