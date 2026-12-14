@@ -117,7 +117,7 @@ alır). İşlemden sonra `bus.publish` (`cash`, `orders`; stok hareketi yazıld�
   (`asilposPrefill`: açılış + `z.cash` + `z.cashIn` − (`z.cashOut` + `z.handedOver`)), nakit iade bunlardan hiçbirinde
   olmadığı için olması gereken nakit iade kadar yüksek çıkar ve sayılan nakit o kadar **eksik** (kasa açığı) görünür;
   kayıtlı raporlu günün gün sonu e-postası farkı rapordan alır, Z dosyası (`lafmaliyet.json`) yolu da aynı. İade Satışlar'da
-  da görünmez. Bu yüzden **bu kasa sürümü (0.54.0) panelin `iadeler` PR'ından sonra birleşir** (o PR Asil yönetim panelinin ana dalında): özellik panelin şube
+  da görünmez. Bu yüzden **bu kasa sürümü (0.55.0) panelin `iadeler` PR'ından sonra birleşir** (o PR Asil yönetim panelinin ana dalında): özellik panelin şube
   profilinden gelir ve panel ev ve yaşam perakende şubesinde onu varsayılan açık gönderir (özellik kataloğunda
   `durum: "sirada"` olsa da profile girer); kasada ayrıca kapı yoktur. Kenya günü bugün panelde zaten `currency_not_ready` ile bekler:
   panelin `iadeler` PR'ı KES gününün panelde açılmasının (P9) da ön koşuludur. Gövdeyle düzeltme denendi ve bırakıldı:
@@ -162,7 +162,7 @@ varken).
   yalnız ekleme ister; `magazakredisi` özelliği kapısı kullanılır.
 - **KP-26 vergi bildirimi:** her geri alma iade belgesinden geçer; bildirim belge no'su (`R-…`), asıl satışın fatura no'su,
   neden kodu ve alıcı adıyla gider. Belgenin satırları oran ve vergi kodunu donmuş taşır.
-- **KP-15a satış ekranı:** ikisi kasa 0.54.0 ile birlikte ana dalda; satış ekranının İşlemler menüsüne "İade" girişi kalan iş (KP-17), bugün giriş Kasa ekranında.
+- **KP-15a satış ekranı:** ikisi kasa 0.55.0 ile birlikte ana dalda; satış ekranının İşlemler menüsüne "İade" girişi kalan iş (KP-17), bugün giriş Kasa ekranında.
 - **Panel (ayrı PR, Asil yönetim paneli deposu):** `posDaySchema`'ya `iadeler` (soft), Kasa raporunda ve Satışlar'da ayrı
   satır, beklenen nakitten `iadeler.cash` (Kasa raporu formu, gün sonu e-postası ve Z dosyası yolunun üçünde), Kasa raporu
   metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu kasa sürümü o PR'dan sonra

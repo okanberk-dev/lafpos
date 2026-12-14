@@ -12,6 +12,7 @@ import { Terim } from '@/components/ui/Terim';
 import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { Badge, Card, CARD, CODE, PageHeader, SetupNotes, type Tone } from '@/components/admin/ui';
 import { errorMessage, get, post, put } from '@/lib/api';
+import { withApproval } from '@/lib/approvalStore';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -449,10 +450,14 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
             : m.gunAcik
               ? 'Gün açıkken geçilmez: önce günü kapatın'
               : null;
-  const yap = async (key: string, path: string, ok: string) => {
+  // "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" patronun PIN'iyle (sunucu ister: `approval_required`, PIN
+  // penceresi açılır; patron kendisi yapsa da PIN'ini yeniden girer). Vazgeçilirse hiçbir şey olmaz
+  const yap = async (key: string, path: string, ok: string, pin = false) => {
     setBusy(key);
     try {
-      await post(path);
+      if (pin) {
+        if ((await withApproval((approverPin) => post(path, approverPin ? { approverPin } : {}))) === null) return;
+      } else await post(path);
       toast.ok(ok);
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
       void qc.invalidateQueries({ queryKey: ['admin'] });
@@ -470,7 +475,7 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
       confirmLabel: MENU_GECIS_ADLARI.gec,
       tone: 'primary',
     });
-    if (ok) await yap('gec', '/sync/panel-menu/gecis', 'Menünün kaynağı Asil yönetim paneli oldu');
+    if (ok) await yap('gec', '/sync/panel-menu/gecis', 'Menünün kaynağı Asil yönetim paneli oldu', true);
   };
   const geri = async () => {
     const ok = await confirmDialog({
@@ -478,7 +483,7 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
       body: 'Kasa hemen geçiş dönemine döner: siteden gelen ürünler yeniden siteden eşitlenir, panelden açılan ürünler panelden. Açık adisyonlar ve geçmiş satışlar değişmez',
       confirmLabel: MENU_GECIS_ADLARI.geri,
     });
-    if (ok) await yap('geri', '/sync/panel-menu/geri', 'Menü yine siteden alınıyor');
+    if (ok) await yap('geri', '/sync/panel-menu/geri', 'Menü yine siteden alınıyor', true);
   };
   const satirlar = r ? (tumu ? r.satirlar : r.satirlar.slice(0, GORUNEN_SATIR)) : [];
   const s = r?.sayilar;

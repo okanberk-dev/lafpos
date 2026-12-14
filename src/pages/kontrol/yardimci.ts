@@ -3,6 +3,7 @@ import {
   type GecmisDurumu,
   GUN_SONU_OMRU_MS,
   IKIZ_DUZELTME_YALNIZ_SAHIP,
+  MENU_GECIS_YALNIZ_SAHIP,
   IKIZ_OTO_YALNIZ_SAHIP,
   ISTASYON_KASA_ESKI,
   KASA_URUNU_YALNIZ_SAHIP,
@@ -722,6 +723,7 @@ export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tu
     (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: menü isteği yalnız kasa bağlıyken gönderilir');
   const gec =
     dene ??
+    (p.ben.rol !== 'sahip' ? MENU_GECIS_YALNIZ_SAHIP : null) ??
     (d.menu.istenen !== 'panel' ? 'Asil yönetim panelinde bu şubenin menü kaynağı “Asil yönetim paneli” yapılmadan geçilmez' : null) ??
     (d.gun ? 'Kasada gün açık: menü yalnız gün kapalıyken tamamen panelden alınır' : null);
   return { dene, gec };

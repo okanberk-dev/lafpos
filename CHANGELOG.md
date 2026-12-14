@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.54.0 (14 Aralık 2026)
+## 0.55.0 (14 Aralık 2026)
 
 - Mağaza kasasında dil İngilizce seçiliyken ürün ekranındaki mağaza bilgileri (stok kodu, grup kodu, satış birimi, liste
   fiyatı, nitelikler), ürün listesindeki satır ve bu alanların uyarıları da İngilizce görünür. Kafe kasalarında hiçbir şey
@@ -25,6 +25,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
 - Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla
   geri verilir, iade fişi basılır ve gün sonu raporunda ayrı görünür. Kafe kasalarında değişiklik yok.
+
+## 0.54.0 (14 Aralık 2026)
+
+- Menünün kaynağını değiştirmek ("Menüyü tamamen panelden al" ve "Menüyü yine siteden al") artık patronun PIN'ini ister;
+  yönetici yaparken patron PIN'ini girer. AsilPOS Uzaktan'dan menüyü panele geçirmeyi yalnız sahip başlatır.
 
 ## 0.53.0 (14 Aralık 2026)
 

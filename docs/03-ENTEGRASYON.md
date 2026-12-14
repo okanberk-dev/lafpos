@@ -1047,7 +1047,7 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   `zTotal = listValue − discounts − ikramTotal − odenmezTotal`.
 - `z.vat[]`: `{ rate, base, vat }`, günün KDV dökümü (kapanmış kasa adisyonları, servis dahil; adisyon başına
   yuvarlanmış, oran başına toplam). lafmaliyet yeniden hesaplamaz; `Σ (base + vat) = zTotal`.
-- `z.vat[].code` (KP-6b, kasa 0.54.0): vergi kodu. Yalnız şube profilinde vergi bölümü olan kasada (bugün Kenya: B %16,
+- `z.vat[].code` (KP-6b, kasa 0.55.0): vergi kodu. Yalnız şube profilinde vergi bölümü olan kasada (bugün Kenya: B %16,
   C %0 sıfır oranlı, A muaf) gider; orada döküm oran ve kod başınadır, aynı orandaki iki kod ayrı satırdır
   (`{ "rate": 0, "code": "A", … }` ve `{ "rate": 0, "code": "C", … }`). Kod kalemde satış anında dondurulur
   (`order_items.tax_code`, oran gibi); kodsuz eski kalem orandan çözülen kodla sayılır (o orandaki muaf olmayan ilk kod,
@@ -1144,7 +1144,7 @@ reddetmez.
   `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
   hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
   kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **günler arası iadeyi getiren kasa sürümü
-  (0.54.0) panelin `iadeler` PR'ından sonra birleşir** (o PR Asil yönetim panelinin ana dalında): panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
+  (0.55.0) panelin `iadeler` PR'ından sonra birleşir** (o PR Asil yönetim panelinin ana dalında): panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
   açık gönderir (özellik kataloğunda `durum: "sirada"` olsa da profile girer) ve kasada ayrıca kapı yoktur. O PR KES gününün
   panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
   gösterimi (Kasa raporu, Satışlar, beklenen nakitten `iadeler.cash`), Kasa raporu metninin "Önceki gün iadeleri"
@@ -1799,7 +1799,7 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
   ```
   `id` kasanın ürün kimliğidir (panel ileride ürünü bununla bağlar); `posNames` gün sonu satırındaki lafmaliyet adları
   (iki boylu üründe M ve L, §3.1 kuralıyla); `price`/`priceL` TL, KDV dahil (gövdenin geri kalanı gibi); `active`
-  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter. `taxCode` (KP-6b, kasa 0.54.0,
+  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter. `taxCode` (KP-6b, kasa 0.55.0,
   yalnız ekleme): ürünün vergi kodu, yalnız vergi kodlu şubede (Kenya; kodsuz ürünün kodu orandan çözülmüş, oranı
   profilde olmayan üründe yok). Aynı oranlı muaf (A) ile sıfır oranlı (C) ürün yalnız bununla ayrılır: panel "Panele
   al"da kalemin kodunu buradan almalı, yoksa kasa kodsuz gelen %0'lık panel kalemini C açar. **Yokken:** Türkiye
@@ -2396,7 +2396,7 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 `shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
 Profilde vergi bölümü varsa (Kenya: B %16, C %0, A muaf) yalnız profilin oranları kabul edilir (16, 0); başka oranlı
 kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Vergi kodu (KP-6b, kasa
-0.54.0): kalemin `taxCode`'u (panel KP-22 ile gönderecek) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
+0.55.0): kalemin `taxCode`'u (panel KP-22 ile gönderecek) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
 oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlanır. Kalem kod göndermezse (bugünkü panel)
 ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
 kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
@@ -2409,7 +2409,7 @@ Profil seviyesi 5 (§4f).
 
 Oranı yüzünden atlanan kalem, profilin oranları değişince kasaya iner: kasa bütünüyle uyguladığı işaretin yanına o listeyi
 hangi oranlarla değerlendirdiğini yazar (`panel.menu` › `vergi`; yalnız Türkiye'nin listesinden farklıysa, Türkiye
-kasasının kaydı aynı; vergi kodlu kasada 0.54.0'dan beri kodlarla, `B=16,C=0,A=0m`: kodu yüzünden atlanan kalem de profilin
+kasasının kaydı aynı; vergi kodlu kasada 0.55.0'dan beri kodlarla, `B=16,C=0,A=0m`: kodu yüzünden atlanan kalem de profilin
 kodları değişince iner). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
 bir derlemeden geldi) sıradaki olağan çekim (gün açılışı, yeniden başlama, fiyat anı, yeni işaret) `If-None-Match`'siz
 gider ve liste yeniden değerlendirilir; kendiliğinden geçiş raporu da az önce uygulanan listeyi o zaman yeniden kullanmaz.
@@ -2673,13 +2673,17 @@ geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yö
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
-| Kasada "Menüyü yine siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet`) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
+| Kasada "Menüyü yine siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet` ve patron PIN'i) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
 | Panelde kip `karma` | Gün kapanınca (bekleyen kip kalıbı) | `<önek>menu-kaynagi-oncesi-<an>.db`; alınamazsa dönülmez, gün kapalıyken yeniden denenir |
 | Panelde kip `site` | Hemen; kip `site` | Yok (veri silinmez) |
 
-**Yetki (tasarımdan sapma, sahibin kararı bekleniyor):** tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu
-sürümde "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
-onay penceresine bağlıdır, ayrı patron PIN adımı yok (KALANLAR).
+**Yetki (0.54.0, sahibin kararı 14 Aralık 2026; tasarım §5.2):** "Menüyü tamamen panelden al" ve "Menüyü yine siteden
+al" `senkron.yonet` yetkisi (varsayılanda patron ve yönetici), onay penceresi ve **patronun PIN'i** ister (`approverPin`,
+server/lib/auth.ts `patronOnayi`): işlemi yapan patron olsa da PIN'ini yeniden girer, yöneticinin isteğini patronun PIN'i
+onaylar; patron olmayanın PIN'i hatalı PIN gibi sayılır. PIN denetimi kipin denetiminden önce gelir. Denetim kaydındaki ad
+"Müdür, onay: Patron" biçiminde. Uzaktan'da PIN yok: "Menüyü tamamen panelden al"ı yalnız sahip başlatır (`uyeYapabilir`,
+bulut ve kasa aynı kuralla; `MENU_GECIS_YALNIZ_SAHIP`), raporu ("dene") yönetici de alır. Kasa kendiliğinden geçişte
+(GEÇ-OTO) PIN istemez: o yol panelin isteğine bağlıdır. "Menüyü panelden almayı dene" hiçbir şey yazmaz, PIN istemez.
 
 Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez (`otoKilit`): yeniden geçmek
 için yine "Menüyü tamamen panelden al" (kasada ya da Uzaktan'dan); panelin isteği `panel`den başka bir kipe dönüp yeniden
@@ -3165,7 +3169,7 @@ değişmedi.**
   girmesin), eldeki korunur, denetime uyarı düşer (`profil.kilitli`, uyarı önemiyle: yöneticinin uyarılarında görünür).
   Eğitim günü sayılmaz. Kilitli alanları aynı kalan profilde `dil`, `vergi` ve `ozellikler` serbestçe değişir.
 - **Uygulanınca** denetime `profil.uygulandi` yazılır ve ayarların değiştiği yayılır; değer değişmiyorsa olay yoktur.
-- **Vergi kodları değişince** (KP-6b, kasa 0.54.0): saklı kodu yeni profilde geçersiz kalan ürünün kodu aynı işlemde yeni
+- **Vergi kodları değişince** (KP-6b, kasa 0.55.0): saklı kodu yeni profilde geçersiz kalan ürünün kodu aynı işlemde yeni
   profile taşınır: eski profilde muaf olan kod yeni profilin aynı orandaki muaf koduna (KRA'nın A'sı kalkıp muaf D
   gelirse A → D), öteki kod orandan çözülür, oranı yeni profilde olmayan üründe kod silinir. Her ürün fiyat değişikliği
   gibi denetime yazılır (`menu.price`, uyarı önemiyle, eski → yeni). Muaf ürün sessizce sıfır oranlıya dönmez. Satılmış
@@ -3197,7 +3201,7 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
 
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
-birimi), KP-6 (§6 vergi kodlu döküm; KP-6b ile yazıldı, kasa 0.54.0), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki
+birimi), KP-6 (§6 vergi kodlu döküm; KP-6b ile yazıldı, kasa 0.55.0), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki
 depoda aynı PR serisinde güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
 
 ### Kasa payı: mağaza ve yurt dışı ön ayarı (KP-12, 9 Aralık 2026)
@@ -3305,7 +3309,7 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   ya da onu aşınca indirim gösterilmez (`listeFiyatiIndirimli`). Kural bir veri değişmezi değil, girilen değerin yazma anındaki
   denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir. Değişikliği denetim kaydına fiyat değişikliği gibi yazılır (`menu.price`, "…
   liste fiyatını değiştirdi: liste fiyatı KES 6,500 → KES 7,000", `data.from/to.listPrice`; kural 4).
-- **Hataların dili (0.54.0):** iletiler Türkçe ve değişmez (eski istemciler ve AsilPOS Uzaktan onu gösterir); mağaza
+- **Hataların dili (0.55.0):** iletiler Türkçe ve değişmez (eski istemciler ve AsilPOS Uzaktan onu gösterir); mağaza
   kasasında yanıt istemcinin çevirmesi için alan da taşır (`shared/dil` › `hata.*`, src/lib/api.ts `hataCevirisi`).
   `barcode_taken` / `sku_taken`: `deger` (saklanan değer), `urun` (ürünün adı), varsa `yer` (`gizli` ya da `kaldirildi`);
   `list_price_below_price`: `listPrice`, `price` (alt birim); KP-13'ün `422 validation` hataları: `kural` (`stokKoduUzun`,
@@ -3321,13 +3325,13 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   satış birimi, şubenin parasıyla liste fiyatı, nitelik çiftleri: ekle ve sil); listede ikincil satırda stok kodu ve nitelik
   özeti ("PIL-WHT-5070 · White · 50x70"), aramada barkod ve stok kodu (istemcide; sunucu araması KP-14). Kafe kasasında
   çekmecenin DOM'u ve isteği aynı (barkod yerinde). Bölümün, liste satırının, aramanın ve satış birimlerinin metni çeviri
-  sözlüğünden (`magazaUrun.*`, `satisBirimi.*`; 0.54.0): İngilizce seçili mağaza kasasında İngilizce; kafe kasasında liste
+  sözlüğünden (`magazaUrun.*`, `satisBirimi.*`; 0.55.0): İngilizce seçili mağaza kasasında İngilizce; kafe kasasında liste
   satırı Türkçe kalır. Mağaza taraması: `e2e/perakende.mjs` (İngilizce adımı dahil).
 - **Profil seviyesi artmaz** (§4f, AGENTS.md "Profil seviyesi"): bu iş para, vergi, vergi bildirimi ya da stok davranışını
   profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
   yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
 
-### KP-14: büyük katalog (11 Aralık 2026, kasa 0.54.0)
+### KP-14: büyük katalog (11 Aralık 2026, kasa 0.55.0)
 
 Ölçüm ve hedefler `docs/olcum/KP-14-buyuk-katalog.md`'de. **Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü ve
 menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yok (KP-13'ün dizinleri yeterli). Üç uç da
@@ -3356,7 +3360,7 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   kasası açılırken bir kez `barkodYaz` biçimine çevrilir; her çevrim denetim kaydında, çevrimden sonra yinelenen barkod uyarı
   olarak. Okutma yinelenmeyi görür (409); kafe kasasında hiçbir şey yazılmaz. Bu kasanın kendi verisidir, panele gitmez.
 
-### KP-15a: perakende satış ekranı (11 Aralık 2026, kasa 0.54.0)
+### KP-15a: perakende satış ekranı (11 Aralık 2026, kasa 0.55.0)
 
 **Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü, menü eşitlemesi ve fiş aynı; göç, profil seviyesi ve menü kipi
 seviyesi yok. Satış ekranı KP-14'ün barkod ve arama uçlarını, var olan sipariş, indirim, iptal ve ödeme uçlarını kullanır.
@@ -3763,7 +3767,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - **Kişisel veri ve günlük:** panele kişi olarak yalnız onaylayanın (panelden gelir) ve okutanın (KP-55) görünen adı geçer.
   Sunucu günlüğüne belge, sürüm, satır sayısı ve sonuç yazılır; satırların içeriği yazılmaz.
 - **Kabul ölçütleri** planın KP-16 (b) satırındadır; ayrıca kafe kasasının bağlantı sorgusu bayt bayt aynı kalır (test).
-- **Uygulamada (kasa 0.54.0, profil seviyesi 10):** çekim ve gönderim `server/sync/stok-belgesi.ts`, okuma, eşleme, sonuç ve
+- **Uygulamada (kasa 0.55.0, profil seviyesi 10):** çekim ve gönderim `server/sync/stok-belgesi.ts`, okuma, eşleme, sonuç ve
   uygulama `server/services/stok-belgesi.ts`, fark hesabı saf işlev olarak `server/services/stok-belge-hesap.ts`. Bir
   listenin (bütün sayfaları) içinde önce onaylı mal kabul ve çıkış onay anına göre, sonra sayımlar panelin sırasıyla işlenir;
   `urun_yok` ile bekleyen mal kabul ya da çıkış varken aynı listedeki sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
