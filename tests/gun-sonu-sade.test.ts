@@ -352,8 +352,24 @@ describe('Gün sonu akışı: arayüz', () => {
     expect(flow).toContain('Beko yazarkasadan gün sonu (Z) raporunu alın');
     expect(flow).toContain('Asil yönetim paneli › Kasa raporu');
     expect(flow).not.toContain('ladmin ›');
+    // Kart yalnız sonuç ekranında ve fotoğraf kartı açıkken söylenir; kapanıştan önceki özette panelin yeri kalır
+    expect(flow).toContain('<BekoNotice panel={ladminPush} kart={fotoKartiAcik(boot, r.day)} />');
+    expect(flow).toContain('<BekoNotice panel={ladminPush} />');
     // Teslim fişi var olan yazdırma yoluyla (escpos.ts'e dokunmadan)
     expect(flow).toMatch(/printNow\(<TeslimReceipt /);
+  });
+
+  it('Beko Z hatırlatması: fotoğraf kartı ekrandaysa karttan eklemeyi, değilse panelin yerini söyler', async () => {
+    const { bekoNoticeTitle } = (await load('src/pages/cash/DayCloseFlow.tsx')) as { bekoNoticeTitle: (o: { panel: boolean; kart?: boolean }) => string };
+    const z = 'Beko yazarkasadan gün sonu (Z) raporunu alın';
+    expect(bekoNoticeTitle({ panel: true, kart: true })).toBe(`${z} ve fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)`);
+    expect(bekoNoticeTitle({ panel: true, kart: false })).toBe(`${z} ve fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin`);
+    expect(bekoNoticeTitle({ panel: true })).toBe(`${z} ve fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin`);
+    expect(bekoNoticeTitle({ panel: false })).toBe(z);
+    // Basılı rehber de kartı anar (panelin rehber üreticisi düz metni okur: `t()` yok)
+    const guide = read('src/pages/cash/DayCloseGuide.tsx');
+    expect(guide).toContain('fotoğrafını gün kapanınca ekrana gelen karttan ekleyin (ya da telefondan Asil yönetim paneli › Kasa raporu’na yükleyin)');
+    expect(guide).not.toMatch(/\bt\(/);
   });
 
   it('teslim fişi: Z, teslim eden, kime, tutar, kalan ve iki imza satırı', async () => {

@@ -26,6 +26,24 @@ export const tr = {
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
+  // Adisyon › İşlemler › Müşteri ekranı: hangi ekrana yansısın (ikinci kasa kendi ekranına)
+  'musteriEkrani.ad': 'Hangi müşteri ekranı',
+  'musteriEkrani.kasa': 'Kasa',
+  'musteriEkrani.kasa2': 'Kasa 2',
+  'musteriEkrani.adIpucu': 'İkinci kasada “Kasa 2”yi seçin: iki kasa aynı ekranı ezmez. Kasa 2’nin ekranı aşağıdaki adresle açılır',
+  // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
+  'musteriEkrani.adminIkinci': 'İkinci kasa (tablet ya da telefon) aynı pencerede “Kasa 2”yi seçer; iki kasa birbirinin ekranını ezmez. Kasa 2’nin ekranı:',
+  // Satış: ürün kartına uzun basınca (Tükendi / Satışa aç)
+  'urunDurum.satista': 'Satışta',
+  'urunDurum.tukendi': 'Tükendi',
+  'urunDurum.siteKapatti': 'Sitede satışta değil',
+  'urunDurum.tukendiIsaretle': 'Tükendi işaretle',
+  'urunDurum.satisaAc': 'Satışa aç',
+  'urunDurum.vazgec': 'Vazgeç',
+  'urunDurum.tukendiIpucu': 'Ürün satışta kapanır; siteye bağlıysa sitede ve uygulamada da. Gelince buradan satışa açın',
+  'urunDurum.satisaAcIpucu': 'Ürün yeniden satılır; siteye bağlıysa sitede ve uygulamada da',
+  'urunDurum.yoneticiAcar': 'Sitenin kapattığı ürünü yalnız menü yetkisi olan biri satışa açabilir',
+
   // Tuş takımı (PIN ve tutar)
   'numpad.geriSil': 'Geri sil',
   'numpad.temizle': 'Temizle',
@@ -45,6 +63,10 @@ export const tr = {
   'adisyon.sorun.enCokAdet': '{ad}: en çok {sinir}, düzenleyin',
   'adisyon.sorun.enCokSecim': '{grup}: en çok {sinir} seçim, düzenleyin',
   'adisyon.sorun.tekSecim': '{grup}: tek seçim, düzenleyin',
+
+  // Satış ekranı: arama kutusuna dokununca altında bu cihazda son eklenen ürünler (src/lib/sonEklenen.ts)
+  'sonEklenen.baslik': 'Son eklenenler',
+  'sonEklenen.tukendi': 'Tükendi',
 
   // Ana menü (src/lib/nav.ts'teki adlarla aynı; tests/dil.test.ts denetler)
   'nav.masalar.ad': 'Masalar',

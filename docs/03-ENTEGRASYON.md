@@ -2623,13 +2623,17 @@ geri dönüşten sonra başarılı bir site eşitlemesi olana dek kart (Asil yö
 
 | Yol | Ne zaman | Yedek |
 | --- | --- | --- |
-| Kasada "Menüyü yine siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet`) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
+| Kasada "Menüyü yine siteden al" (`POST /api/sync/panel-menu/geri`, `senkron.yonet` ve patron PIN'i) | Hemen, gün açıkken de (etiket değişikliği açık adisyonu etkilemez); kip `karma` | `<önek>siteye-donus-oncesi-<an>.db` denenir; alınamazsa da dönülür (güvenli yön) |
 | Panelde kip `karma` | Gün kapanınca (bekleyen kip kalıbı) | `<önek>menu-kaynagi-oncesi-<an>.db`; alınamazsa dönülmez, gün kapalıyken yeniden denenir |
 | Panelde kip `site` | Hemen; kip `site` | Yok (veri silinmez) |
 
-**Yetki (tasarımdan sapma, sahibin kararı bekleniyor):** tasarım §5.2 acil geri dönüşü "patron PIN'iyle" ister; bu
-sürümde "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" `senkron.yonet` yetkisine (varsayılanda patron ve yönetici) ve bir
-onay penceresine bağlıdır, ayrı patron PIN adımı yok (KALANLAR).
+**Yetki (0.54.0, sahibin kararı 14 Aralık 2026; tasarım §5.2):** "Menüyü tamamen panelden al" ve "Menüyü yine siteden
+al" `senkron.yonet` yetkisi (varsayılanda patron ve yönetici), onay penceresi ve **patronun PIN'i** ister (`approverPin`,
+server/lib/auth.ts `patronOnayi`): işlemi yapan patron olsa da PIN'ini yeniden girer, yöneticinin isteğini patronun PIN'i
+onaylar; patron olmayanın PIN'i hatalı PIN gibi sayılır. PIN denetimi kipin denetiminden önce gelir. Denetim kaydındaki ad
+"Müdür, onay: Patron" biçiminde. Uzaktan'da PIN yok: "Menüyü tamamen panelden al"ı yalnız sahip başlatır (`uyeYapabilir`,
+bulut ve kasa aynı kuralla; `MENU_GECIS_YALNIZ_SAHIP`), raporu ("dene") yönetici de alır. Kasa kendiliğinden geçişte
+(GEÇ-OTO) PIN istemez: o yol panelin isteğine bağlıdır. "Menüyü panelden almayı dene" hiçbir şey yazmaz, PIN istemez.
 
 Kasada dönüldükten sonra panel `panel` demeye devam etse de kasa yeniden kendiliğinden geçmez (`otoKilit`): yeniden geçmek
 için yine "Menüyü tamamen panelden al" (kasada ya da Uzaktan'dan); panelin isteği `panel`den başka bir kipe dönüp yeniden

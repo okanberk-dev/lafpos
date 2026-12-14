@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrderDTO } from '@shared/types';
 import { PavoClient, PavoError, type PavoStore } from '../server/okc/pavo';
-import { eodAfter, eodCopyUnavailable, eodSummary, eodTimeMs, pavoOrderNo, pavoSale, pavoTiming, readEod, readEodBaseline, readSale } from '../server/okc/providers/pavo';
+import { eodAfter, eodCopyUnavailable, eodSummary, eodTimeMs, pavoOrderNo, pavoSale, pavoTiming, readEod, readEodBaseline, readSale, sorguDongusu } from '../server/okc/providers/pavo';
 import { type FakePavo, startFakePavo } from './fake-pavo';
 import { type Harness, startApp } from './harness';
 import { PAVO_KIMLIGI, PAVO_TABAN_KASA, PAVO_UYGULAMA, TEL_KART_ALANI } from '@shared/eski-adlar';
@@ -226,11 +226,15 @@ describe('akış (sahte cihaz)', () => {
     pavoTiming.askEveryMs = 0;
     // "Satış yok" okuması testlerde ilk okumada kesinleşir (sahada 15 sn sonraki ikinci okumayla; ayrı testi aşağıda)
     pavoTiming.failConfirmMs = 0;
+    // Okumaları testler sırayla kendisi yapar (yenile ucu): kasanın 2,5 sn'lik sorgu döngüsü araya girip sayaçları ve
+    // sonuçları erken okursa sonuç zamanlamaya bağlı kalır (CI'da arada bir düşüyordu, 14 Aralık 2026)
+    sorguDongusu.duraklat = true;
     device = await startFakePavo();
     h = await startApp({ PAVO_URL: device.url, PAVO_SERIAL: device.serial, PAVO_FINGERPRINT: 'AsilPOS-test' });
     await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
   });
   afterAll(async () => {
+    sorguDongusu.duraklat = false;
     await device.close();
     h.cleanup();
   });

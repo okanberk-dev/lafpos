@@ -7,7 +7,7 @@ import type { LiveEvent } from '@shared/events';
 import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type UyeRolu, uyeYapabilir } from '@shared/kontrol';
 import type { GecisRaporu } from '@shared/panel-menu';
 import { type FakeSite, siteMenuFixture, startFakeSite } from './fake-site';
-import { type Harness, startApp } from './harness';
+import { type Harness, PINS, startApp } from './harness';
 import { kalem, PANEL_ADRESI, type SahteKalem, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
 
 /**
@@ -343,7 +343,7 @@ describe('kendiliğinden geçiş (gün kapalıyken)', () => {
     await karmaKasa('panel');
     expect(await pm.otomatikTur({ now: t0, backup }, { gunKapandi: true })).toBe('gecti');
     // Kasada "Menüyü yeniden siteden al"
-    await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+    await h.ok('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
     expect(pm.panelMenuKipi()).toBe('karma');
     expect(kayit()).toMatchObject({ otoKilit: true, istenen: 'panel' });
     expect((await h.ok<{ panelMenu: { kilit: boolean } }>('patron', 'GET', '/sync/status')).panelMenu.kilit).toBe(true);
@@ -364,10 +364,10 @@ describe('kendiliğinden geçiş (gün kapalıyken)', () => {
     expect(pm.panelMenuKipi()).toBe('panel');
 
     // Yeniden siteye dönüş, sonra yetkili biri elle geçişi başlatır (gün açıkken: geçmez ama kilit kalkar); gün kapanınca geçer
-    await h.ok('patron', 'POST', '/sync/panel-menu/geri');
+    await h.ok('patron', 'POST', '/sync/panel-menu/geri', { approverPin: PINS.patron });
     expect(kayit()).toMatchObject({ otoKilit: true });
     gunAc();
-    expect(await h.call('mudur', 'POST', '/sync/panel-menu/gecis')).toMatchObject({ status: 409, json: { code: 'gun_acik' } });
+    expect(await h.call('mudur', 'POST', '/sync/panel-menu/gecis', { approverPin: PINS.patron })).toMatchObject({ status: 409, json: { code: 'gun_acik' } });
     expect(kayit()).toMatchObject({ otoKilit: false });
     gunKapat();
     await pm.onPanelMenuDayClosed({ now: t0 + 6 * SA, backup });
@@ -441,7 +441,10 @@ describe('AsilPOS Uzaktan: menu.panel komutu', () => {
     expect(dene.ozet).toBe('Menüyü panelden almayı dene (rapor)');
     expect(kayit()).toMatchObject({ rapor: { engelleyen: 0 } });
 
-    const acik = await komut({ islem: 'gec' }, 'yonetici');
+    // Geçişi uzaktan yalnız sahip başlatır (kasada patron PIN'iyle; 14 Aralık 2026); rapor yöneticiye de açık
+    const yonetici = await komut({ islem: 'gec' }, 'yonetici');
+    expect(yonetici).toMatchObject({ durum: 'reddedildi', mesaj: 'Menüyü tamamen panelden almayı uzaktan yalnız sahip başlatır' });
+    const acik = await komut({ islem: 'gec' });
     expect(acik).toMatchObject({ durum: 'reddedildi', mesaj: 'Gün açıkken panele geçilmez: önce günü kapatın' });
     expect(pm.panelMenuKipi()).toBe('karma');
 
@@ -475,15 +478,17 @@ describe('AsilPOS Uzaktan: menü kaynağı kartı', () => {
     const p = (over: Record<string, unknown> = {}, rol: UyeRolu = 'yonetici', sonGorulme = simdi - 1000) =>
       ({ ben: { eposta: 'y@ornek.test', rol }, demo: false, kasa: { sonGorulme }, bekleyen: [], durum: durum(over) }) as unknown as Parameters<typeof menuPanelNedeni>[0];
     expect(MENU_PANEL_ADLARI).toEqual({ dene: 'Menüyü panelden almayı dene', gec: 'Menüyü tamamen panelden al', geri: 'Menüyü yine siteden al' });
-    expect(menuPanelNedeni(p(), simdi)).toEqual({ dene: null, gec: null });
+    expect(menuPanelNedeni(p({}, 'sahip'), simdi)).toEqual({ dene: null, gec: null });
+    // Yönetici raporu alır, geçişi yalnız sahip başlatır (kasada patron PIN'iyle, 14 Aralık 2026)
+    expect(menuPanelNedeni(p(), simdi)).toEqual({ dene: null, gec: 'Menüyü tamamen panelden almayı uzaktan yalnız sahip başlatır' });
     // Eski kasa (türü bildirmez) ya da menü özeti yok ya da kip karma değil: kart hiç görünmez
     expect(menuPanelNedeni(p({ turler: KOMUT_TURLERI.filter((t) => t !== 'menu.panel') }), simdi)).toBeNull();
     expect(menuPanelNedeni(p({ menu: undefined }), simdi)).toBeNull();
     expect(menuPanelNedeni(p({ menu: { kip: 'site', istenen: 'panel', kilit: false } }), simdi)).toBeNull();
     expect(menuPanelNedeni(p({ menu: { kip: 'panel', istenen: 'panel', kilit: false } }), simdi)).toBeNull();
     // Geçiş: panel istemiyor, gün açık
-    expect(menuPanelNedeni(p({ menu: { kip: 'karma', istenen: 'karma', kilit: false } }), simdi)).toMatchObject({ dene: null, gec: expect.stringMatching(/yapılmadan geçilmez/) });
-    expect(menuPanelNedeni(p({ gun: { id: 'g', z: 1, acilis: 0, acan: null } }), simdi)).toMatchObject({ dene: null, gec: expect.stringMatching(/gün açık/) });
+    expect(menuPanelNedeni(p({ menu: { kip: 'karma', istenen: 'karma', kilit: false } }, 'sahip'), simdi)).toMatchObject({ dene: null, gec: expect.stringMatching(/yapılmadan geçilmez/) });
+    expect(menuPanelNedeni(p({ gun: { id: 'g', z: 1, acilis: 0, acan: null } }, 'sahip'), simdi)).toMatchObject({ dene: null, gec: expect.stringMatching(/gün açık/) });
     // Yalnız görür ve çevrimdışı kasa
     expect(menuPanelNedeni(p({}, 'izleyici'), simdi)!.dene).toBeTruthy();
     expect(menuPanelNedeni(p({}, 'sahip', simdi - 3600_000), simdi)!.dene).toMatch(/çevrimdışı/);

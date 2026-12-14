@@ -272,9 +272,9 @@ const ENTRIES: Entry[] = [
     question: 'Biten ürünü nasıl tükendi yaparım?',
     answer: (c) =>
       kapiAcik('mutfak', c.profil)
-        ? 'Bar ekranında [[Tükendi]]’ye ya da adisyonda [[İşlemler › Tükenen ürünler]]’e basın; ürünü ya da yulaf sütü gibi bir seçeneği işaretleyin. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir, site internet gelince güncellenir.'
+        ? 'Satışta ürünün kartına yarım saniye basılı tutun ve [[Tükendi işaretle]]’ye basın; gelince aynı karttan [[Satışa aç]]. Yulaf sütü gibi bir seçenek için bar ekranında [[Tükendi]]’ye ya da adisyonda [[İşlemler › Tükenen ürünler]]’e basın. İnternet yokken de kasada hemen geçerlidir, site internet gelince güncellenir.'
         : // Mağaza şubesi (KP-12): bar ekranı ve seçenek yok, site yok
-          'Satışta [[İşlemler › Tükenen ürünler]]’e basın ve ürünü işaretleyin. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir.',
+          'Satışta ürünün kartına yarım saniye basılı tutun ve [[Tükendi işaretle]]’ye basın (ya da [[İşlemler › Tükenen ürünler]]). Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir.',
   },
 
   // ——— Cihaz ve internet
