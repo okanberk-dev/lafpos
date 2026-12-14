@@ -5,7 +5,7 @@ import { INSTALL_HINT, type InstallWay, installWay, isLoopbackHost } from './pwa
  * Ana ekrana ekleme (27 Kasım 2026, sahibin isteği: AsilPOS tablette ve telefonda da program gibi). Tablet ve telefon
  * kurulum istemez: kafenin ağından adresle açılır, ana ekrana eklenince adres çubuksuz kendi penceresinde açılır
  * (`public/manifest.webmanifest`: `id`, `scope`, `display: standalone`, simgeler). Sayfalar önbelleğe alınmaz (`sw.js`
- * yalnız Uzaktan'ın bildirimi): eklenen uygulama da her açılışta sunucunun güncel sürümünü alır.
+ * Uzaktan'ın bildirimi ve adı özetli derleme dosyaları; lib/servis-calisani.ts): eklenen uygulama da her açılışta sunucunun güncel sürümünü alır.
  *
  * Yol tarayıcıya göre: Chrome ve Edge "yükle" olayını verir (güvenli adreste: https ya da bu bilgisayar), kullanıcı
  * menüsündeki "Ana ekrana ekle" onu açar. iPhone ve iPad'de Safari'nin Paylaş menüsü (http'de de çalışır). Android'de

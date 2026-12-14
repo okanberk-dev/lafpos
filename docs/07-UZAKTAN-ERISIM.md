@@ -433,7 +433,19 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
   arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der
   (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Bildirimde neden, müşteri adı ve maliyet yok.
-  Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (önbellek tutmaz).
+  Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (sayfa ve veri saklamaz).
+- **Derleme dosyalarının önbelleği (13 Aralık 2026):** Vercel `/assets/` dosyalarını `max-age=0, must-revalidate` ile
+  verir; telefon her açılışta her dosyayı siteye soruyordu (dosya başına bir 304). Siteye `immutable` başlığı yazılmaz:
+  `vercel.json` başlık kuralı 404'e de uyar, dağıtım sırasında henüz olmayan özet bir yıl "yok" diye saklanırdı. Onun
+  yerine Uzaktan sayfa yüklendikten sonra `public/sw.js`'i kaydeder (`src/lib/servis-calisani.ts`; bildirim izni sormaz,
+  kasa ve demo kaydetmez) ve sayfanın yüklediği dosyaları ona bildirir. Çalışan yalnız aynı kökenden, sorgusuz, adı
+  `<ad>-<özet>.<uzantı>` olan `/assets/` isteğini önce önbellekten (`asilpos-varlik-v1`) verir; yalnız 200, `basic`,
+  yönlendirmesiz ve HTML olmayan yanıtı saklar (404, opak, yönlendirilmiş yanıt saklanmaz). Sayfa (`index.html`),
+  `/api/`, `/guncelleme/`, `/demo/` ve adı özetsiz dosyalar işlenmez; Chrome'da yönlendirme kuralıyla çalışan onlar için
+  hiç uyanmaz. Sayfa her açılışta siteden geldiği için yeni derleme yeni adları ister: eski kod açılmaz. Önbellek en çok
+  200 giriştir (bir derleme ~120 dosya, telefon çoğunu hiç yüklemez); dolunca en eski girişler düşer, çalışanın sürümü
+  değişince (`asilpos-varlik-v<n>`) eski önbellek silinir. Kasa bu dosyaları zaten bir yıllık başlıkla verir
+  (`server/app.ts` `arayuzOnbellegi`); çalışan orada bildirim için kaydedilmişse de aynı kuralla çalışır.
 
 | Nerede | Ne |
 |---|---|

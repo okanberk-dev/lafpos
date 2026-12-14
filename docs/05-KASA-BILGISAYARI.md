@@ -511,7 +511,7 @@ kendisinde olduğu için kasa, tablet ve Uzaktan'da da geçerli (`tests/ui-rules
   `tailscale serve` adresi (`docs/07-UZAKTAN-ERISIM.md`) ya da tablette `chrome://flags` › "Insecure origins treated as
   secure" alanına kasanın adresini (`http://<kasa-ip>:4000`) yazıp Chrome'u yeniden başlatmak. Uygulamanın kimliği ve
   kapsamı `public/manifest.webmanifest`'te (`id` ve `scope` `/`, `display: standalone`); sayfa önbelleğe alınmaz (`sw.js`
-  yalnız Uzaktan'ın bildirimi), eklenen uygulama da her açılışta sunucunun güncel sürümünü alır. Kasa bilgisayarında
+  Uzaktan'ın bildirimi ve adı özetli `/assets/` dosyaları; kasa onu kaydetmez), eklenen uygulama da her açılışta sunucunun güncel sürümünü alır. Kasa bilgisayarında
   (localhost) önerilmez ve tarayıcının kendi yükleme önerisi bastırılır: kiosk penceresinde yükleme çubuğu çıkmaz.
 - Bar ekranı tableti: rol "Mutfak / Bar" olan personelle girilir, açılışta bar ekranı gelir.
 - **Kasa yeniden başlarken sipariş kaybolmaz:** gönderilmemiş kalemler tablette saklanır. Gönderim kasaya

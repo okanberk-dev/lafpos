@@ -15,6 +15,7 @@ import { hataKaydiniKur } from './lib/hata-kaydi';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
 import { REMOTE } from './lib/remote';
+import { servisCalisaniniKaydet } from './lib/servis-calisani';
 import { onSessionEnd } from './lib/sessionEnd';
 import { initDil } from './lib/dil';
 import { initTheme } from './lib/theme';
@@ -46,6 +47,8 @@ window.addEventListener('vite:preloadError', (e) => {
 // Tablet ve telefonda ana ekrana ekleme: tarayıcının "yükle" olayı sayfa açılır açılmaz gelir (kullanıcı menüsü sunar)
 listenInstallPrompt();
 hataKaydiniKur();
+// AsilPOS Uzaktan: derleme dosyaları her açılışta siteye sorulmasın (public/sw.js); bildirim izni sorulmaz
+if (REMOTE) servisCalisaniniKaydet();
 
 // Yalnız Windows CI (scripts/kasa/windows/kurulum/ci-kurulum.mjs): güncelleme kanalının denemelik derlemesine verilen
 // işaret ana betiğin içeriğini, dolayısıyla adını derlemeye göre değiştirir; denetim güncellemeden sonra kasa penceresinin
