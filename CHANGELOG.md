@@ -9,6 +9,26 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Satış ekranında arama kutusuna dokununca, kutu boşken altında bu cihazda son eklediğiniz ürünler çıkar; birine dokunmak
   ürünü ekler. Sık kullanılanlar ve en çok satanlar olduğu gibi kalır.
 
+## 0.55.0 (14 Aralık 2026)
+
+- İkinci kasa kendi müşteri ekranına yansıtabilir: Adisyon › İşlemler › Müşteri ekranı'nda "Kasa" ya da "Kasa 2"yi seçin.
+  İki kasa artık aynı ekranı ezmez. Kasa bilgisayarının ikinci monitörü eskisi gibi çalışır.
+
+## 0.54.0 (14 Aralık 2026)
+
+- Menünün kaynağını değiştirmek ("Menüyü tamamen panelden al" ve "Menüyü yine siteden al") artık patronun PIN'ini ister;
+  yönetici yaparken patron PIN'ini girer. AsilPOS Uzaktan'dan menüyü panele geçirmeyi yalnız sahip başlatır.
+
+## 0.53.0 (14 Aralık 2026)
+
+- Satışta ürünün kartına yarım saniye basılı tutunca küçük bir pencere açılır: "Tükendi işaretle" ya da "Satışa aç".
+  Tükenen ürünler listesini açmaya gerek kalmaz; yetki ve site güncellemesi aynıdır. Kısa dokunuş eskisi gibi ürünü ekler.
+
+## 0.52.1 (14 Aralık 2026)
+
+- Beko yazarkasalı kasada gün kapanınca çıkan hatırlatma, Z raporunun fotoğrafını hemen altındaki karttan eklemenizi
+  söyler (ya da telefondan Asil yönetim panelinden). Basılı gün sonu rehberindeki adım da buna göre yazıldı.
+
 ## 0.52.0 (14 Aralık 2026)
 
 - AsilPOS Uzaktan daha hızlı açılır: değişmeyen uygulama dosyaları her açılışta yeniden sorulmaz, telefonda saklanır.

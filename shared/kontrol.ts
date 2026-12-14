@@ -987,6 +987,11 @@ export const anahtarImzaMetni = (kurulum: string, anahtar: string) => `${KONTROL
  * Tükendi'yi ve servis modunu yönetir, bu gücü sessizce kazanmaz). Bulut, kasa ve arayüz aynı metni yazar
  */
 export const KASA_URUNU_YALNIZ_SAHIP = 'Kasa ürününün adını, fiyatını ve KDV’sini yalnız sahip değiştirir, ürünü yalnız sahip kaldırır';
+/**
+ * Menünün kaynağını değiştirmek patronun işi (kasada patron PIN'iyle, sahibin kararı 14 Aralık 2026): uzaktan
+ * "Menüyü tamamen panelden al"ı yalnız sahip başlatır; raporu ("dene") yönetici de alır
+ */
+export const MENU_GECIS_YALNIZ_SAHIP = 'Menüyü tamamen panelden almayı uzaktan yalnız sahip başlatır';
 /** Otomatik gün sonu kasada patron ayarı (`autoDayEnd`): uzaktan da yalnız sahip; kapanış saatini yönetici de değiştirir */
 export const OTOMATIK_GUN_SONU_YALNIZ_SAHIP = 'Otomatik gün sonunu uzaktan yalnız sahip değiştirir';
 /** Yönetici reddedilince nedeni (bulut, kasa ve arayüz aynı kuralla) */
@@ -999,6 +1004,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'ayar.kapanis') return OTOMATIK_GUN_SONU_YALNIZ_SAHIP;
   if (tur === 'menu.ikiz') return IKIZ_OTO_YALNIZ_SAHIP;
   if (tur === 'platform.ikiz') return IKIZ_DUZELTME_YALNIZ_SAHIP;
+  if (tur === 'menu.panel') return MENU_GECIS_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
@@ -1014,6 +1020,7 @@ export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | 
   if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
   // Yerel ikizlerin kendiliğinden uygulanması sahibin onayıdır; onayı geri çekmek (oto-iptal) yöneticiye de açık
   if (tur === 'menu.ikiz' && isRecord(veri) && veri.islem === 'oto') return false;
+  if (tur === 'menu.panel' && isRecord(veri) && veri.islem === 'gec') return false;
   if (tur.startsWith('personel.') && hedefRoller.some((r) => r === 'patron')) return false;
   return true;
 }

@@ -34,6 +34,7 @@ import {
   readEod,
   readEodBaseline,
   reconfigurePavo,
+  sorguDongusu,
   usePavoConfig,
   usePavoMealMediators,
   usePavoStore,
@@ -937,7 +938,7 @@ const polledNow = () =>
 export function ensurePolling() {
   if (pollTimer) return;
   pollTimer = setInterval(async () => {
-    if (polling) return;
+    if (polling || sorguDongusu.duraklat) return;
     polling = true;
     try {
       const pending = db.select().from(schema.fiscalReceipts).where(polledNow()).all();
