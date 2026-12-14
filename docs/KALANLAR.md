@@ -10,9 +10,9 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 
 Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
 
-## 0. Şu anki durum (13 Aralık 2026)
+## 0. Şu anki durum (14 Aralık 2026)
 
-- **Main ve kanal:** 0.51.0 (13 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
+- **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Açık PR'lar:** #324 … #332, dokuz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
@@ -49,7 +49,8 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
   Uzaktan'a eksiksiz gelir ve "Gün kapalıyken kendiliğinden uygula" onayı verilebilir) ve onayın sonucu Uzaktan › Marina ›
   Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz. GEÇİŞ Marina'nın ölçütleri lafmaliyet
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
-- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
+- **Sahipte:** Marina'daki 16 yerel Kenya kopyası satıştan kalksın mı (öneri: evet; panelde canlı veri işi, sahibin
+  kararıyla yapılır; lafmaliyet `KALANLAR.md`); Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
   (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
