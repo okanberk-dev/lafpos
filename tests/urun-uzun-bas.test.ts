@@ -67,6 +67,19 @@ describe('Uzun basış denetleyicisi', () => {
     u.contextMenu(ev());
     expect(onLong).toHaveBeenCalledTimes(2);
   });
+
+  it('sağ tıktan sonra klavyeyle (Enter, boşluk) gelen tıklama yutulmaz: sağ tıkın ardından fare tıklaması gelmez', () => {
+    const u = uzunBasis(vi.fn());
+    u.contextMenu(ev());
+    // Klavyenin tıklamasında `detail` 0; parmağın ya da farenin tıklamasında 1 ve üstü
+    expect(u.click({ ...ev(), detail: 0 })).toBe(false);
+    // Dokunmatikte basılı tutma: süre dolar, bağlam menüsü de gelir; parmağı kaldırınca gelen tıklama yutulur
+    u.down(ev());
+    vi.advanceTimersByTime(UZUN_BASIS_MS);
+    u.contextMenu(ev());
+    u.up();
+    expect(u.click({ ...ev(), detail: 1 })).toBe(true);
+  });
 });
 
 describe('Ürün kartına uzun basınca Tükendi / Satışa aç', () => {

@@ -13,6 +13,8 @@ interface BasisOlayi {
 interface Durdurulabilir {
   preventDefault: () => void;
   stopPropagation?: () => void;
+  /** Tıklamada: klavyenin (Enter, boşluk) tıklamasında 0, parmağın ya da farenin tıklamasında 1 ve üstü */
+  detail?: number;
 }
 
 /**
@@ -47,10 +49,14 @@ export function uzunBasis(onLong: () => void, ms = UZUN_BASIS_MS) {
     },
     up: clear,
     cancel: clear,
-    /** Tıklama uzun basıştan sonra mı geldi: öyleyse yutulur (`true`) */
+    /**
+     * Tıklama uzun basıştan sonra mı geldi: öyleyse yutulur (`true`). Klavyenin tıklaması yutulmaz: sağ tıkın ardından
+     * fare tıklaması gelmez, işaret kalsaydı karta Enter'la basmak bir kez boşa giderdi
+     */
     click(e: Durdurulabilir): boolean {
       if (!fired) return false;
       fired = false;
+      if (e.detail === 0) return false;
       e.preventDefault();
       e.stopPropagation?.();
       return true;
