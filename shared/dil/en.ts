@@ -57,6 +57,10 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'adisyon.sorun.enCokSecim': '{grup}: at most {sinir} selected, tap to edit',
   'adisyon.sorun.tekSecim': '{grup}: only one choice, tap to edit',
 
+  // Satış ekranı: arama kutusuna dokununca altında bu cihazda son eklenen ürünler (src/lib/sonEklenen.ts)
+  'sonEklenen.baslik': 'Recently added',
+  'sonEklenen.tukendi': 'Sold out',
+
   'nav.masalar.ad': 'Tables',
   'nav.masalar.baslik': 'Tables',
   'nav.siparisler.ad': 'Orders',

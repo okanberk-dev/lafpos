@@ -412,6 +412,15 @@ yazardı) düğme yok; tükenen ürün ya da seçenekte kapalı, ipucu nedenini 
 `pendingIssue`'su (src/lib/boot.ts): sunucunun reddedeceği satır sepete girip bütün gönderimi takmaz. İkram ve indirim
 yinelenmez. Testler `tests/bir-daha.test.ts`, e2e'de telefonda garson.
 
+Arama boşken son eklenenler (0.56.0, sahibin onayı 14 Aralık 2026; araştırma §1 öneri 4, Toast): arama kutusuna dokununca
+(ya da "/") kutu boşken altında bu cihazda son eklenen en çok altı ürün tek satır hap düğmelerle çıkar; dokunuş kartla aynı
+kuralla ekler ya da seçenek penceresini açar (`productTap`). Liste sepet deposunda (`useCart.recent`, en yeni başta, en çok
+sekiz, yineleme yok) tutulur, cihazdan çıkmaz; gizlenen ya da menüden kalkan ürün düşer, tükenen soluk kalır ve "Tükendi"
+yazar. Şerit kutunun altında açılan bir karttır (ızgarayı itmez: kapanınca ızgara kaymaz, kutudan çıkan ilk dokunuş
+kaybolmaz); açılırken sıra dondurulur, eklenen ürün parmağın altında yer değiştirmez; karta basmak kutunun odağını almaz,
+kutu odağı bırakınca şerit kapanır. "Sık kullanılanlar" kategorisi ve en çok satanlar şeridi kalır (`src/lib/sonEklenen.ts`,
+`tests/son-eklenenler.test.ts`, taramada `son-eklenenler`).
+
 **Masa adisyon ekranı yeniden** (4 Kasım 2026; araştırma `docs/08-POS-ARASTIRMA.md` §1): sepet bir bakışta okunur
 (Gabarito başlık, künye ve durum çipleri; kalemler Gönderilmedi, Barda, Hazır, Teslim ve İptal gruplarında, seçenek
 çipleri ve sağa hizalı tutar), kalem işlemleri kalemden tek dokunuşta (ikram, ödenmez, zayi, indirim, taşı, not, iptal;
