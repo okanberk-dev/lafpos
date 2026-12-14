@@ -186,7 +186,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * 11: günler arası iade (KP-17a; server/services/iade.ts): profil `perakende` ve `iade` özelliği varsa önceki günlerin
  * fişinden iade belgesi yazılır, nakit iade beklenen nakdi düşürür, Z'de ve gün yükünde `iadeler` bloğu, iade stoğa döner;
  * bunu bilmeyen derlemeye inen kasa iade tablolarını okumaz: beklenen nakit iade kadar şaşar, gün yükünden iadeler düşer.
- * 7'den 11'e beşi ana dala birlikte, tek sürümle girdi (kasa 0.55.0, 14 Aralık 2026): profili mağaza olan kasa 0.55.0'dan
+ * 7'den 11'e beşi ana dala birlikte, tek sürümle girdi (kasa 0.57.0, 14 Aralık 2026): profili mağaza olan kasa 0.57.0'dan
  * eski derlemeye inmez; ana dalda 7–10'u taşıyan ayrı bir derleme yoktur.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts

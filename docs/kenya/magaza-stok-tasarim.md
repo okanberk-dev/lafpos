@@ -342,7 +342,7 @@ kabul edilmez, "Bu ürün adetle sayılmıyor" der; ihtiyaç doğarsa ayrı gör
 - `stock_docs_applied`: `panel_doc_id` PK, `kind`, `isaret`, `applied_at`, `egitim`, `reported_at`. Uygulamanın tekrarını
   engeller.
 
-**KP-16a'da kesinleşenler (11 Aralık 2026; kasa dalı `stok-defteri`, kasa 0.55.0 ile ana dalda, profil seviyesi 7; sözleşme
+**KP-16a'da kesinleşenler (11 Aralık 2026; kasa dalı `stok-defteri`, kasa 0.57.0 ile ana dalda, profil seviyesi 7; sözleşme
 `docs/03-ENTEGRASYON.md` §4k).** Yukarıdaki kasa satırlarından ayrılan ya da açık kalan yerler:
 
 1. **Satışın kesinleştiği an** adisyonun kapandığı andır (`closeOrderRow`; son ödeme, ödemesiz kapanış, tam ikram, sıfır

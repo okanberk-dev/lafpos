@@ -12,14 +12,13 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
 
 ## 0. Şu anki durum (14 Aralık 2026)
 
-- **Main ve kanal:** 0.54.0 (14 Aralık 2026; menünün kaynağını değiştirmek patronun PIN'ini ister, #349); mağaza kasası
-  PR'ı birleşince 0.55.0 (kanalın sürümü: `curl -s
+- **Main ve kanal:** 0.56.0 (14 Aralık 2026; #349 menü kaynağını değiştirmek patronun PIN'ini ister, #350 ikinci kasa
+  müşteri ekranı, #351 satışta son eklenenler); mağaza kasası PR'ı birleşince 0.57.0 (kanalın sürümü: `curl -s
   https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.55.0, profil seviyesi
-  11; eski taslaklar ana oturumca kapatılır), #350 (ikinci
-  kasa müşteri ekranı), #351 (satışta son eklenen ürünler), #353 (Uzaktan'da iki adımlı giriş). Hangisi önce birleşirse
+- **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.57.0, profil seviyesi
+  11; eski taslaklar ana oturumca kapatılır), #353 (Uzaktan'da iki adımlı giriş). Hangisi önce birleşirse
   ötekiler sürümü yeniden artırır. Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
@@ -81,7 +80,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #317 | Vergi oranı listeleri tek kaynaktan ve profilden (KP-6a) | 0.45.1 |
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
-| #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.55.0 |
+| #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.57.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -92,9 +91,9 @@ Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-EN
 - Stok defteri stoğun açıldığı anda başlar: o an kapanmış satış sonradan iade ya da ödeme düzeltmesi görse de deftere
   yazılmaz; rafa dönen iade sayımla düzelir (panelden açılış sayımı).
 - Önceki gün iadesi panelin `iadeler` bloğunu ister: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
-  açık gönderir, bloğu bilmeyen panel nakit iade kadar sahte kasa açığı gösterirdi. Bu yüzden bu kasa sürümü (0.55.0)
+  açık gönderir, bloğu bilmeyen panel nakit iade kadar sahte kasa açığı gösterirdi. Bu yüzden bu kasa sürümü (0.57.0)
   panelin `iadeler` PR'ından sonra birleşir; o PR Asil yönetim panelinin ana dalında (#460). Profili mağaza olan kasa
-  0.55.0'dan eskiye inmez (profil seviyesi 11).
+  0.57.0'dan eskiye inmez (profil seviyesi 11).
 
 **Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş türüne
 göre ekranlar (KP-10), para birimi sırasının P0 … P5 adımları, vergi kodu (#454), stok belgesi (#455 … #459, #461) ve
