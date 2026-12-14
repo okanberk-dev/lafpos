@@ -283,6 +283,8 @@ export interface OdemeTuru {
   id: string;
   name: string;
   kind: string;
+  /** İşlem kodu ayarı (KP-18; mağaza kasası): varsa kod ödeme ekranında girilir */
+  reference?: string | null;
 }
 
 /**
@@ -290,6 +292,12 @@ export interface OdemeTuru {
  * para (işlem kodu ekranda girilir)
  */
 export const ASISTAN_DISI_TURLER: readonly string[] = ['online', 'cari', 'mobil'];
+
+/**
+ * Tür asistanla alınmaz mı: dışarıda kalan cinsler ve işlem kodu soran tür (KP-18; kod zorunlu ya da isteğe bağlı, mağaza
+ * kasasında kart). Kod ödeme ekranında girilir; kafe kasasında türlerin kod ayarı hiç yoktur, orada değişen bir şey yok
+ */
+export const asistanDisi = (t: Pick<OdemeTuru, 'kind' | 'reference'>): boolean => ASISTAN_DISI_TURLER.includes(t.kind) || t.reference != null;
 
 const TUR_SOZLERI: Record<string, string[]> = {
   kart: ['kart', 'kredi', 'kredi karti', 'kredi kartiyla', 'kartla', 'banka karti', 'pos', 'card', 'credit card'],
@@ -306,10 +314,10 @@ const TUR_SOZLERI: Record<string, string[]> = {
 export function odemeTuruBul(soz: string, turler: readonly OdemeTuru[]): { tek: OdemeTuru | null; adaylar: string[]; neden?: string } {
   const k = anahtar(soz);
   if (!k) return { tek: null, adaylar: [] };
-  const kullanilir = turler.filter((t) => !ASISTAN_DISI_TURLER.includes(t.kind));
+  const kullanilir = turler.filter((t) => !asistanDisi(t));
   const birebir = kullanilir.filter((t) => anahtar(t.name) === k);
   if (birebir.length === 1) return { tek: birebir[0]!, adaylar: [] };
-  const disari = turler.find((t) => ASISTAN_DISI_TURLER.includes(t.kind) && anahtar(t.name) === k);
+  const disari = turler.find((t) => asistanDisi(t) && anahtar(t.name) === k);
   if (disari) return { tek: null, adaylar: [], neden: `${disari.name} asistanla alınmaz; ödeme ekranından alın` };
   const tur = Object.entries(TUR_SOZLERI).find(([, sozler]) => sozler.includes(k) || sozler.some((s) => k.startsWith(`${s} `)))?.[0];
   const turdekiler = tur ? kullanilir.filter((t) => t.kind === tur) : [];

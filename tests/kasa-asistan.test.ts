@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adaGore, boyOku, KASA_ARAC_ADLARI, KASA_ARACLARI, KASA_SISTEM_ISTEMI, kalemleriOku, ONAY_BEKLER, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
+import { adaGore, asistanDisi, boyOku, KASA_ARAC_ADLARI, KASA_ARACLARI, KASA_SISTEM_ISTEMI, kalemleriOku, ONAY_BEKLER, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
 import { tl } from '@shared/money';
 import { PHONE_MEAL_TITLE, type PayConfirm } from '@shared/odeme-onay';
@@ -125,6 +125,31 @@ describe('araç tanımları ve ad eşleme (saf)', () => {
     const iki = [...turler, { id: 'b', name: 'Banka kartı', kind: 'kart' }];
     expect(odemeTuruBul('kredi kartı', iki).tek?.id).toBe('k');
     expect(odemeTuruBul('kart', iki).adaylar).toEqual(['Kredi kartı', 'Banka kartı']);
+  });
+
+  it('işlem kodu soran tür (mağaza kasası, KP-18) asistanla alınmaz: kasiyer ödeme ekranına gönderilir; kodsuz türde değişen yok', () => {
+    const magaza = [
+      { id: 'n', name: 'Cash', kind: 'nakit' },
+      { id: 'k', name: 'Card', kind: 'kart', reference: 'zorunlu' },
+      { id: 'i', name: 'Bank card', kind: 'kart', reference: 'istege' },
+      { id: 'mp', name: 'M-Pesa', kind: 'mobil', reference: 'zorunlu' },
+    ];
+    expect(asistanDisi({ kind: 'kart', reference: 'zorunlu' })).toBe(true);
+    expect(asistanDisi({ kind: 'kart', reference: 'istege' })).toBe(true);
+    expect(asistanDisi({ kind: 'kart' })).toBe(false);
+    expect(asistanDisi({ kind: 'kart', reference: null })).toBe(false);
+    expect(asistanDisi({ kind: 'nakit' })).toBe(false);
+    for (const kind of ['online', 'cari', 'mobil']) expect(asistanDisi({ kind }), kind).toBe(true);
+    expect(odemeTuruBul('Card', magaza)).toMatchObject({ tek: null, neden: expect.stringContaining('ödeme ekranından') });
+    expect(odemeTuruBul('Bank card', magaza)).toMatchObject({ tek: null, neden: expect.stringContaining('ödeme ekranından') });
+    expect(odemeTuruBul('kart', magaza).tek).toBeNull();
+    expect(odemeTuruBul('cash', magaza).tek?.id).toBe('n');
+    // Kafe kasası: türlerde kod ayarı yok, kart eskisi gibi asistanla alınır
+    expect(odemeTuruBul('kart', [{ id: 'n', name: 'Nakit', kind: 'nakit' }, { id: 'k', name: 'Kredi kartı', kind: 'kart' }]).tek?.id).toBe('k');
+    // İstemci ödeme ve satış araçları aynı kuralı kullanır
+    const istemci = readFileSync(join(__dirname, '../src/lib/kasa-asistan.ts'), 'utf8');
+    expect(istemci).not.toContain('ASISTAN_DISI_TURLER');
+    expect(istemci.match(/asistanDisi\(/g)?.length).toBe(3);
   });
 
   it('verilen para kuruşa: "200" → 20000, 150.5 → 15050; boş ya da sıfır null', () => {
