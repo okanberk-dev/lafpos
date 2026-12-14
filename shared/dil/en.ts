@@ -24,6 +24,11 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Henüz çevrilmeyen ekranların adları Türkçe (ekranda öyle görünür); menünün adı sözlükteki gibi
   'giris.demoNot': 'When the trial is over, the owner goes to Admin › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla”; the sample PINs stop working',
 
+  'musteriEkrani.ad': 'Which customer display',
+  'musteriEkrani.kasa': 'Till',
+  'musteriEkrani.kasa2': 'Till 2',
+  'musteriEkrani.adIpucu': 'On a second till choose “Till 2” so the two tills don’t overwrite one display. Till 2’s display opens at the address below',
+
   'numpad.geriSil': 'Delete',
   'numpad.temizle': 'Clear',
   'numpad.hane': '{sayi} digits entered',

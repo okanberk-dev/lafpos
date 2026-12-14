@@ -309,6 +309,13 @@ alır (yalnız bu alanlar ve işletme adı), son görünümü cihazda saklar: so
 kimliğindedir (`DESIGN.md`). Test `tests/musteri-ekrani-ayar.test.ts`; e2e taramasında yeni ekranlar ve durumları,
 akışlarda mesai ve vardiya devri.
 
+**Müşteri ekranı adı** (0.55.0, sahibin onayı 14 Aralık 2026): her cihaz `kasa` adlı tek ekrana yansıyordu, ikinci kasa
+aynı ekranı eziyordu. Adisyon › İşlemler › Müşteri ekranı'nda yansıtma açıkken "Kasa" ya da "Kasa 2" seçilir
+(`src/lib/display.ts` `EKRAN_ADLARI`, cihazda saklanır); "Ekranı yeni pencerede aç" ve tabletin adresi seçilen adla
+(`/musteri-ekrani?ekran=kasa-2`). Ad değişince eski ekran "hoş geldiniz"e döner. Kasa bilgisayarı ikinci monitörüne
+(`?ekran=kasa`) yansıtmaya devam eder, seçici orada yok. Sunucu her geçerli adı zaten kabul ediyordu; uç değişmedi.
+Test `tests/musteri-ekrani-adi.test.ts`; e2e taramasında pencere "Kasa 2" seçiliyken.
+
 **Mesai kaldırıldı** (4 Kasım 2026, operatör kararı): kilit ekranının Mesai sekmesi (yalnız "Oturum aç" kalır),
 kullanıcı menüsündeki mesai satırı ve avatarın "mesaide" noktası, Yönetim › Mesai çizelgesi, patron panelindeki "Şu an
 mesaide" karosu (kalan beş karo ızgarayı boşluksuz doldurur), `/api/time` uçları, `mesai.yonet` yetkisi, `time` canlı

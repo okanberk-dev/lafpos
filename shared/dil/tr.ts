@@ -26,6 +26,12 @@ export const tr = {
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
+  // Adisyon › İşlemler › Müşteri ekranı: hangi ekrana yansısın (ikinci kasa kendi ekranına)
+  'musteriEkrani.ad': 'Hangi müşteri ekranı',
+  'musteriEkrani.kasa': 'Kasa',
+  'musteriEkrani.kasa2': 'Kasa 2',
+  'musteriEkrani.adIpucu': 'İkinci kasada “Kasa 2”yi seçin: iki kasa aynı ekranı ezmez. Kasa 2’nin ekranı aşağıdaki adresle açılır',
+
   // Tuş takımı (PIN ve tutar)
   'numpad.geriSil': 'Geri sil',
   'numpad.temizle': 'Temizle',

@@ -66,6 +66,19 @@ const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : nul
 const state = (path, name, act, opts = {}) => ({ path, name, act, ...opts });
 
 /**
+ * Adisyon › İşlemler › Müşteri ekranı: yansıtma açık ve "Kasa 2" seçili (ikinci kasanın kendi ekranı; sahibin onayı,
+ * 14 Aralık 2026). Tercih cihazda kalır; tarama bağlamı kapanınca gider
+ */
+const musteriEkraniAdi = state('@s2', 'musteri-ekrani-adi', async (page) => {
+  await page.getByRole('button', { name: 'İşlemler', exact: true }).click({ timeout: 5000 });
+  await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click({ timeout: 5000 });
+  const dialog = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
+  await dialog.getByRole('switch').click({ timeout: 5000 });
+  await dialog.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
+  await dialog.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+});
+
+/**
  * Gün sonu penceresi (üç adım, 30 Kasım 2026): kapanış bildiriminin "Gün sonu al"ı gibi adresle açılır (/kasa?gunsonu=1);
  * açık adisyon varsa önce o listelenir, yoksa "Kasayı say" (kör kasada beklenen ve fark yok). Pencere açılınca parametre
  * silinir
@@ -793,6 +806,7 @@ const ROUTES = {
     '@tz',
     pending,
     '/cihaz',
+    musteriEkraniAdi,
     '/yardim',
     closingReminder,
     ...acilisEkrani,

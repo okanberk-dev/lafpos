@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.55.0 (14 Aralık 2026)
+
+- İkinci kasa kendi müşteri ekranına yansıtabilir: Adisyon › İşlemler › Müşteri ekranı'nda "Kasa" ya da "Kasa 2"yi seçin.
+  İki kasa artık aynı ekranı ezmez. Kasa bilgisayarının ikinci monitörü eskisi gibi çalışır.
+
 ## 0.52.0 (14 Aralık 2026)
 
 - AsilPOS Uzaktan daha hızlı açılır: değişmeyen uygulama dosyaları her açılışta yeniden sorulmaz, telefonda saklanır.

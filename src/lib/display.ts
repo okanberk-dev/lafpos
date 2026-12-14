@@ -7,6 +7,15 @@ import { useLocalPref } from './hooks';
 
 type Outgoing = { kind: 'idle' } | Omit<Extract<DisplayStateDTO, { kind: 'order' }>, 'at'> | Omit<Extract<DisplayStateDTO, { kind: 'thanks' }>, 'at'>;
 
+/**
+ * Seçilebilen müşteri ekranları (sahibin onayı, 14 Aralık 2026): ikinci kasa kendi ekranına yansıtsın diye "Kasa 2".
+ * Sunucu her geçerli adı kabul eder (server/routes/display.ts `codeOf`); ekran adresi `?ekran=<ad>`
+ */
+export const EKRAN_ADLARI = ['kasa', 'kasa-2'] as const;
+export type EkranAdi = (typeof EKRAN_ADLARI)[number];
+/** Müşteri ekranının yolu: seçilen adla, yoksa kasa */
+export const musteriEkraniYolu = (code: string) => `/musteri-ekrani?ekran=${code || 'kasa'}`;
+
 /** Bu cihazın yansıttığı müşteri ekranının adı; boşsa yansıtmaz (cihaz başına, Adisyon › İşlemler'den) */
 export function useDisplayCode(): [string, (v: string) => void] {
   const [code, setCode] = useLocalPref<string>('display.code', KASA_PC ? 'kasa' : '');
@@ -21,7 +30,7 @@ export function useDisplayCode(): [string, (v: string) => void] {
  * (`useDisplayCode`; Adisyon › İşlemler'deki düğme orada hep açık). Başka cihazlar (tablet, telefon) eskisi gibi
  * oradan açıp kapatır
  */
-const KASA_PC = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) && /Windows/i.test(window.navigator.userAgent) && import.meta.env.MODE !== 'demo';
+export const KASA_PC = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname) && /Windows/i.test(window.navigator.userAgent) && import.meta.env.MODE !== 'demo';
 
 /** Son gönderilen durum: adisyondan çıkınca yalnız adisyon gösteriliyorsa "hoş geldiniz"e dönülür */
 let lastKind: Outgoing['kind'] = 'idle';
