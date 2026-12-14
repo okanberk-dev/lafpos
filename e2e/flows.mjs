@@ -1557,6 +1557,103 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // KASA-24S: yanlış yazılan açılış nakdi Kasa'dan düzeltilir. Günü açan kasiyer bile kasa devredildikten (vardiya
+      // sayımı) sonra yetkili PIN'i ister; kör kasiyere beklenenden ₺1,00 ve üstü farkta sunucu nedeni sorar (tutar ve yön
+      // söylemeden). Günü kasiyerin açtığı ve beklenen açılış veritabanında kurulur; akıştan sonra açılış (müdürün
+      // düzeltmesiyle) ve bu alanlar eski hâline döner, sonraki akışların tutarları değişmez
+      'Tablette kasiyer: kasa devredildikten sonra açılış nakdini düzeltir; müdürün PIN’i ve farkın nedeniyle yazılır, vardiya sayımı kayar',
+      async () => {
+        const kasaId = (await api.call('kasa', 'GET', '/auth/me')).id;
+        const garsonId = (await api.call('garson', 'GET', '/auth/me')).id;
+        const now = await api.call('mudur', 'GET', '/cash/day');
+        assert(now.day && !now.day.closedAt, 'açık gün yok');
+        const dayId = now.day.id;
+        const from = now.day.openingCash;
+        const to = Math.round(from / 100) * 100 + 5000;
+        const sqlite = new Database(join(ctx.server.dataDir, 'lafpos.db'));
+        const cols = 'opened_by, expected_opening, opening_diff, opening_reason, opening_entered, opening_corrected_at';
+        const orig = sqlite.prepare(`SELECT ${cols} FROM business_days WHERE id = ?`).get(dayId);
+        let handoverId = null;
+        try {
+          sqlite.prepare('UPDATE business_days SET opened_by = ?, expected_opening = ? WHERE id = ?').run(kasaId, from, dayId);
+          // Devir: kasiyer kasayı garsona devreder (devralanın PIN'iyle)
+          ({ id: handoverId } = await api.call('kasa', 'POST', '/cash/shift-counts', { countedCash: now.summary.expectedCash, toUserId: garsonId, approverPin: PINS.garson }));
+          const countOf = async () => (await api.call('mudur', 'GET', '/cash/shift-counts')).find((s) => s.id === handoverId);
+          const handover = await countOf();
+          assert(handover?.toUserName === 'Garson' && handover.confirmed, `devir yazılmadı: ${JSON.stringify(handover)}`);
+          await withPage(
+            ctx,
+            'tablet',
+            'kasa',
+            async (page) => {
+              await go(ctx, page, '/kasa');
+              await page.getByRole('button', { name: 'Düzelt', exact: true }).click();
+              const dialog = page.getByRole('dialog', { name: 'Açılış nakdini düzelt' });
+              await dialog.waitFor();
+              // Kör kasiyer: neden alanı sunucu sorana dek yok (beklenen açılış ekrana gelmez)
+              assert(!(await dialog.getByRole('textbox', { name: /^Farkın nedeni/ }).count()), 'kör kasiyerde neden alanı baştan açık');
+              for (const d of String(to / 100)) await dialog.getByRole('button', { name: d, exact: true }).click();
+              const pin = async () => {
+                const approval = page.getByRole('dialog', { name: 'Yetkili onayı' });
+                // Günü açan kişi de olsa devirden sonra yetkili onayı
+                await approval.getByText(/Vardiya sayımından sonra açılış nakdini düzeltmek yetkili onayı gerektirir/).waitFor({ timeout: 8000 });
+                for (const d of PINS.mudur) await approval.getByRole('button', { name: d, exact: true }).click();
+                await approval.getByRole('button', { name: 'Onayla', exact: true }).click();
+                await approval.waitFor({ state: 'detached', timeout: 8000 });
+              };
+              await dialog.getByRole('button', { name: 'Düzeltmeyi kaydet', exact: true }).click();
+              await pin();
+              // Onaylı istek nedeni sorar: pencere açık kalır, açılış değişmez
+              const reason = dialog.getByRole('textbox', { name: /^Farkın nedeni/ });
+              await reason.waitFor({ timeout: 8000 });
+              await dialog.getByText('Sayımınız beklenenden farklı; nedenini yazın').first().waitFor();
+              assert(!(await dialog.getByText(/₺50,00|fazla|eksik/).count()), 'kör kasiyere fark söylendi');
+              assert((await api.call('mudur', 'GET', '/cash/day')).day.openingCash === from, 'nedensiz düzeltme yazıldı');
+              await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-acilis-duzelt-neden.png` });
+              const overflow = await overflowReport(page);
+              assert(overflow.page <= 1 && !overflow.items.length, `yatay taşma: ${JSON.stringify(overflow)}`);
+              const small = await smallTargets(page);
+              assert(!small.length, `44 px altı: ${small.join(', ')}`);
+              await reason.fill('Bozuk para için kasaya para kondu');
+              await dialog.getByRole('button', { name: 'Düzeltmeyi kaydet', exact: true }).click();
+              await pin();
+              await dialog.waitFor({ state: 'detached', timeout: 8000 });
+              // Kasa ekranı yeni tutarı gösterir
+              const shown = `₺${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2 }).format(to / 100)}`;
+              await page.getByText(shown, { exact: true }).first().waitFor({ timeout: 8000 });
+            },
+            [/istek 403: POST \/api\/cash\/day\/opening/, /istek 422: POST \/api\/cash\/day\/opening/, /konsol: Failed to load resource: .*(403|422)/],
+          );
+          const after = await api.call('mudur', 'GET', '/cash/day');
+          assert(after.day.openingCash === to, `açılış düzeltilmedi: ${after.day.openingCash}`);
+          const audit = await api.call('patron', 'GET', '/admin/audit?limit=100');
+          const fixed = audit.find((a) => a.action === 'day.opening_correct' && a.data?.dayId === dayId && a.data.to === to);
+          assert(
+            fixed?.userName === 'Kasa' && fixed.approverName === 'Müdür' && fixed.amount === to,
+            `denetim kaydı (kim, onaylayan): ${JSON.stringify(fixed && { userName: fixed.userName, approverName: fixed.approverName, amount: fixed.amount })}`,
+          );
+          const d = fixed.data;
+          assert(
+            d.from === from && d.expected === from && d.diff === to - from && d.reason === 'Bozuk para için kasaya para kondu' && d.approver === 'Müdür' && d.via === 'kasa' && d.shiftCountsAdjusted >= 1,
+            `denetim kaydı: ${JSON.stringify(d)}`,
+          );
+          const tried = audit.find((a) => a.action === 'day.opening_correct_attempt' && a.amount === to);
+          assert(tried?.data?.blind === true, `nedensiz deneme denetimde değil: ${JSON.stringify(tried?.data)}`);
+          // Devrin beklenen nakdi düzeltme kadar kayar, sayılan aynı
+          const count = await countOf();
+          assert(count?.counted === handover.counted && count.expected === handover.expected + (to - from), `vardiya sayımı kaymadı: ${JSON.stringify(count)} ← ${JSON.stringify(handover)}`);
+        } finally {
+          // Eski hâl: müdür (rakam görür, kendi yetkisiyle) açılışı geri yazar; alanlar veritabanında geri konur
+          const back = await api.call('mudur', 'GET', '/cash/day');
+          if (back.day?.id === dayId && back.day.openingCash !== from) await api.call('mudur', 'POST', '/cash/day/opening', { dayId, from: back.day.openingCash, openingCash: from });
+          sqlite.prepare(`UPDATE business_days SET ${cols.split(', ').map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id`).run({ ...orig, id: dayId });
+          // Akışın devri silinir: sonraki akışlar günün vardiya sayımlarını bu akıştan önceki gibi görür
+          if (handoverId) sqlite.prepare('DELETE FROM shift_counts WHERE id = ?').run(handoverId);
+          sqlite.close();
+        }
+      },
+    ],
+    [
       // Sahibin isteği (29 Kasım 2026): gün sonu "açık adisyon var" deyince açık adisyonlar pencerenin başında listelenir,
       // "Hepsini kapat" onayla topluca kapatır. Patron (koyu telefon) tutarları görür; kasiyerin az önce açtıkları onda
       // "başka cihazda açık olabilir" diye elle kalır. Kör kasiyer (telefon): tutarsız liste, satırdan adisyon açılır ve
