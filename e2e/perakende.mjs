@@ -584,9 +584,12 @@ export async function runPerakende(browser) {
             await until(async () => istekler.length > 0, 10_000, 'menü değişince ürün listesi istenmedi');
             const sonra = await durumlar();
             if (sonra.join() !== '200') failures.push(`${where}: menü değişince ürün listesi ${sonra.join(', ') || 'istenmedi'} (bir 200 beklenirdi)`);
+            // Eski ada dönüşte panel adı da boşalır: ad değişince sunucu boş panel adını eski etkin adla sabitler
+            // (ürün düzenleme kuralı, "COTTON PİLLOW"); kalırsa sonraki adımlar (İngilizce liste satırı) yastığı
+            // kurulumdaki gibi görmez
             adim = 'eski ada dönüş';
             istekler.length = 0;
-            await a.call('patron', 'PATCH', `/admin/products/${yastik.id}`, { name: ad });
+            await a.call('patron', 'PATCH', `/admin/products/${yastik.id}`, { name: ad, posName: null });
             await until(async () => istekler.length > 0, 10_000, 'eski ada dönünce ürün listesi istenmedi');
             await page.waitForTimeout(500);
           }
