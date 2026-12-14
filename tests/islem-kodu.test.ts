@@ -49,6 +49,13 @@ describe('kurallar (saf)', () => {
     }
   });
 
+  it('ödeme penceresi: nakitten kod soran türe geçince tuş takımının hedefi tutara döner (gizli verilen alanına yazılmaz)', () => {
+    const src = readFileSync(new URL('../src/pages/order/PaymentModal.tsx', import.meta.url), 'utf8');
+    const govde = src.slice(src.indexOf('const pickMethod = '), src.indexOf('const compNote = '));
+    const kodlu = govde.slice(govde.indexOf('if (m.reference) {'), govde.indexOf('return;', govde.indexOf('if (m.reference) {')));
+    expect(kodlu).toMatch(/if \(focus === 'verilen'\) setFocus\('tutar'\);/);
+  });
+
   it('kodun önceki kullanımının yeri dile göre: sözlük anahtarıyla gelen değer çözülür, bilinmeyen anahtar düşer', () => {
     const d = { kod: 'SLK4H7Q2XY', saat: '15:52', tutar: 'KES 1,000', yer: { anahtar: 'islemKodu.yer.satis', degerler: { no: 7 } } };
     expect(cevir('en', 'hata.reference_taken', hataDegerleriniCoz('en', d))).toBe('Code SLK4H7Q2XY was already used (15:52, KES 1,000, sale #7). Check the code; if it is right, a manager can approve using it again');

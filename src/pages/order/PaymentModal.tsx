@@ -652,6 +652,8 @@ export function PaymentModal({
     }
     // Kod soran tür (KP-18): odak kod alanında; klavye gibi çalışan okuyucu doğrudan oraya yazar
     if (m.reference) {
+      // Nakitten bu türe geçince ekran tuş takımı gizli "verilen" alanına yazmasın: hedef tutara döner
+      if (focus === 'verilen') setFocus('tutar');
       requestAnimationFrame(() => refInput.current?.focus({ preventScroll: true }));
       return;
     }
