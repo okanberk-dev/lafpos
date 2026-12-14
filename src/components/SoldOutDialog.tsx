@@ -2,10 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ANA_SUBE_TUKENDI_NOTU, type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import type { ProductDTO } from '@shared/types';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { errorMessage, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 import { toast } from '@/lib/toast';
 import { Button } from './ui/Button';
@@ -14,6 +16,85 @@ import { EmptyState, Tabs } from './ui/misc';
 import { Modal } from './ui/Modal';
 
 type Tab = 'urun' | 'secenek';
+
+/**
+ * Ürüne ne yapılabilir: satıştaysa tükendi işaretlenir, tükendiyse satışa açılır. Sitenin kapattığı ürünü ("Sitede
+ * satışta değil") yalnız menü yetkisi olan açar (sunucu da reddeder: `site_closed`)
+ */
+export function urunDurumEylemi(p: Pick<ProductDTO, 'active' | 'soldOutBy'>, manager: boolean): 'tukendi' | 'satisaAc' | 'yoneticiAcar' {
+  if (p.active) return 'tukendi';
+  return p.soldOutBy === 'site' && !manager ? 'yoneticiAcar' : 'satisaAc';
+}
+
+/**
+ * Tükendi / Satışa aç yazımı (iki pencerenin ortak yolu): sunucu yetkiyi denetler ve denetim kaydına yazar
+ * (`setAvailability`); internet yoksa bildirim uyarı tonunda ("İnternet yok: kasada uygulandı, site internet gelince
+ * güncellenecek"). Başarıda `true`
+ */
+function useSetAvailability() {
+  const boot = useBoot();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const set = async (id: string, name: string, active: boolean): Promise<boolean> => {
+    setBusy(id);
+    try {
+      const r = await post<AvailabilityResultDTO>(`/sync/products/${id}/availability`, { active });
+      const notice = availabilityNotice(name, active, r, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
+      toast[notice.tone](notice.text);
+      await qc.invalidateQueries({ queryKey: ['bootstrap'] });
+      return true;
+    } catch (e) {
+      toast.err(errorMessage(e));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+  return { busy, set };
+}
+
+/**
+ * Satış ekranında ürün kartına uzun basınca (sahibin onayı, 14 Aralık 2026; Toast ve Square'deki gibi): ürünün durumu
+ * ve tek eylem, "Tükendi işaretle" ya da "Satışa aç". Kasiyer de yapar (`urun.tukendi`); sitenin kapattığını yalnız menü
+ * yetkisi olan açar. Uygulamanın ve webin şubesinde bunun uygulamayı ve webi de kapattığı yazar. Yazım bitince kapanır
+ */
+export function ProductAvailabilityDialog({ product, onClose }: { product: ProductDTO | null; onClose: () => void }) {
+  const boot = useBoot();
+  const can = useCan();
+  const t = useT();
+  const { busy, set } = useSetAvailability();
+  const p = product;
+  if (!p) return null;
+  const eylem = urunDurumEylemi(p, can('menu.yonet'));
+  const durum = p.active ? t('urunDurum.satista') : p.soldOutBy === 'site' ? t('urunDurum.siteKapatti') : t('urunDurum.tukendi');
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      title={p.name}
+      subtitle={durum}
+      hideClose={eylem !== 'yoneticiAcar'}
+      footer={
+        eylem === 'yoneticiAcar' ? undefined : (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={onClose} disabled={!!busy}>
+              {t('urunDurum.vazgec')}
+            </Button>
+            <Button variant="primary" loading={busy === p.id} onClick={() => void set(p.id, p.name, eylem === 'satisaAc').then((ok) => ok && onClose())}>
+              {eylem === 'satisaAc' ? t('urunDurum.satisaAc') : t('urunDurum.tukendiIsaretle')}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className="space-y-2 p-5 text-pretty text-sm text-ink-2">
+        <p>{eylem === 'yoneticiAcar' ? t('urunDurum.yoneticiAcar') : eylem === 'satisaAc' ? t('urunDurum.satisaAcIpucu') : t('urunDurum.tukendiIpucu')}</p>
+        {boot.integrations.anaSube && eylem === 'tukendi' && <p className="text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
+      </div>
+    </Modal>
+  );
+}
 
 /**
  * Kasadan ve bardan "tükendi" (`urun.tukendi` yetkisi). Siteden gelen ürün
@@ -31,7 +112,9 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('urun');
   const [q, setQ] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy: productBusy, set } = useSetAvailability();
+  const [optionBusy, setBusy] = useState<string | null>(null);
+  const busy = productBusy ?? optionBusy;
   // Kasada satılan bir ürüne bağlı gruplar; başlığın yanında hangi ürünlerde olduğu (iki "Şeker" grubu karışmasın).
   // Sitenin "hiçbiri" seçeneği (Şurup yok) tükenmez: listelenmez
   const groups = useMemo(() => {
@@ -57,21 +140,6 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
   }, [groups, q, optionTab]);
   const soldProducts = boot.products.filter((p) => !p.active && satistaGorunur(p)).length;
   const soldOptions = groups.reduce((a, g) => a + g.items.filter((i) => i.soldOut).length, 0);
-
-  const set = async (id: string, name: string, active: boolean) => {
-    setBusy(id);
-    try {
-      const r = await post<AvailabilityResultDTO>(`/sync/products/${id}/availability`, { active });
-      // İnternet yoksa uyarı tonunda: "İnternet yok: kasada uygulandı, site internet gelince güncellenecek"
-      const notice = availabilityNotice(name, active, r, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
-      toast[notice.tone](notice.text);
-      await qc.invalidateQueries({ queryKey: ['bootstrap'] });
-    } catch (e) {
-      toast.err(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const setOption = async (id: string, name: string, soldOut: boolean) => {
     setBusy(id);
@@ -152,7 +220,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
               {siteClosed && !manager ? (
                 <span className="shrink-0 text-xs text-muted">Yönetici açar</span>
               ) : (
-                <Button variant={p.active ? 'secondary' : 'soft'} loading={busy === p.id} disabled={!!busy && busy !== p.id} onClick={() => set(p.id, p.name, !p.active)} className="shrink-0 text-sm font-semibold">
+                <Button variant={p.active ? 'secondary' : 'soft'} loading={busy === p.id} disabled={!!busy && busy !== p.id} onClick={() => void set(p.id, p.name, !p.active)} className="shrink-0 text-sm font-semibold">
                   {p.active ? 'Tükendi' : 'Satışa aç'}
                 </Button>
               )}

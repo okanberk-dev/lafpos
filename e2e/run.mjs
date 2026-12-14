@@ -408,6 +408,21 @@ const checkDialogs = [
 ];
 
 /**
+ * Satış ekranında ürün kartına uzun basınca Tükendi / Satışa aç penceresi (sahibin onayı, 14 Aralık 2026): yalnız açılır,
+ * yazılmaz. Kasiyerin "Tükenen ürünler" yetkisi var
+ */
+const urunUzunBas = state('@s2', 'urun-uzun-bas', async (page) => {
+  const tile = page.locator('[data-product-tile]').first();
+  await tile.waitFor({ timeout: 5000 });
+  const box = await tile.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(24, box.height / 2));
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Tükendi işaretle|Satışa aç)$/ }).waitFor({ timeout: 5000 });
+});
+
+/**
  * Bar ekranı açık temada (cihaz tercihi: cam önündeki tablet); telefon ve tablette Diğer penceresi açık (56 px
  * satırlar). Tercih tarayıcı bağlamında kalır: listede /mutfak'ın son durumu
  */
@@ -796,6 +811,7 @@ const ROUTES = {
     '/satis',
     '@s2',
     ...checkDialogs,
+    urunUzunBas,
     '@tz',
     pending,
     '/cihaz',

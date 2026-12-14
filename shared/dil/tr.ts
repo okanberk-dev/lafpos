@@ -26,6 +26,17 @@ export const tr = {
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
+  // Satış: ürün kartına uzun basınca (Tükendi / Satışa aç)
+  'urunDurum.satista': 'Satışta',
+  'urunDurum.tukendi': 'Tükendi',
+  'urunDurum.siteKapatti': 'Sitede satışta değil',
+  'urunDurum.tukendiIsaretle': 'Tükendi işaretle',
+  'urunDurum.satisaAc': 'Satışa aç',
+  'urunDurum.vazgec': 'Vazgeç',
+  'urunDurum.tukendiIpucu': 'Ürün satışta kapanır; siteye bağlıysa sitede ve uygulamada da. Gelince buradan satışa açın',
+  'urunDurum.satisaAcIpucu': 'Ürün yeniden satılır; siteye bağlıysa sitede ve uygulamada da',
+  'urunDurum.yoneticiAcar': 'Sitenin kapattığı ürünü yalnız menü yetkisi olan biri satışa açabilir',
+
   // Tuş takımı (PIN ve tutar)
   'numpad.geriSil': 'Geri sil',
   'numpad.temizle': 'Temizle',

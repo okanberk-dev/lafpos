@@ -22,7 +22,7 @@ import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
 import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
-import { DayClosePhotoSlot } from './DayClosePhoto';
+import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
 import { KapanisGuncellemesi } from './KapanisGuncellemesi';
 import { type DayCloseMove, type Movement } from './Movements';
@@ -53,9 +53,17 @@ const STEPS: { step: Exclude<DayCloseStep, 0>; label: string }[] = [
   { step: 3, label: 'Günü kapat' },
 ];
 
-/** Tuzla (Token kablolu Beko): mali Z cihazda elle alınır, fotoğrafı panelin Kasa raporu'na (sahibin isteği, 30 Kasım 2026) */
+/** Tuzla (Token kablolu Beko): mali Z cihazda elle alınır; fotoğrafı gün kapanınca açılan karttan ya da panelin Kasa raporu'ndan (30 Kasım, 14 Aralık 2026) */
 const BEKO_Z_TEXT = 'Beko yazarkasadan gün sonu (Z) raporunu alın';
 const BEKO_PHOTO_TEXT = 've fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin';
+/** Gün kapandıktan sonra fotoğraf kartı (GF1) hemen altındayken: fotoğraf oradan eklenir */
+const BEKO_CARD_TEXT = 've fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)';
+
+/** Beko hatırlatmasının başlığı: kart ekrandaysa karttan, değilse (kapanıştan önce, Uzaktan) panelin yeri; panel yoksa yalnız Z */
+export function bekoNoticeTitle({ panel, kart = false }: { panel: boolean; kart?: boolean }): string {
+  if (kart) return `${BEKO_Z_TEXT} ${BEKO_CARD_TEXT}`;
+  return panel ? `${BEKO_Z_TEXT} ${BEKO_PHOTO_TEXT}` : BEKO_Z_TEXT;
+}
 
 /** Yazarkasa türü: Token (Beko) ya da Pavo; gün sonu hatırlatmaları buna göre (AsilPOS cihaza Z komutu göndermez) */
 export const deviceOf = (boot: BootstrapDTO): 'token' | 'pavo' | null => {
@@ -287,7 +295,7 @@ export function DayCloseFlow({
       >
         <div className="space-y-4 p-5">
           <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} />
-          {device === 'token' && <BekoNotice photo={ladminPush} />}
+          {device === 'token' && <BekoNotice panel={ladminPush} kart={fotoKartiAcik(boot, r.day)} />}
           {/* Yazarkasa fişinin fotoğrafı (GF1): isteğe bağlı, gün kapandıktan sonra; "Bitti" her zaman kapatır */}
           <DayClosePhotoSlot day={r.day} device={device} />
           <div className="flex flex-wrap items-center gap-2">
@@ -529,7 +537,7 @@ export function DayCloseFlow({
                 Yarın açılışta karşılaştırma olmaz. Sayımı yönetici sonra girer
               </Notice>
             )}
-            {device === 'token' && <BekoNotice photo={ladminPush} />}
+            {device === 'token' && <BekoNotice panel={ladminPush} />}
             {device === 'pavo' && boot.integrations.okc.autoEod === true && <p className="text-pretty text-sm text-muted">Banka gün sonunu Pavo alacak</p>}
             {device === 'pavo' && boot.integrations.okc.autoEod === false && (
               <p className="text-pretty text-sm text-muted">
@@ -661,9 +669,9 @@ function Line({ label, value, note, strong }: { label: string; value: string; no
 }
 
 /** Tuzla (Token kablolu Beko): mali Z hatırlatması; panel bağlıysa fotoğrafın yeri (AsilPOS cihaza Z komutu göndermez) */
-function BekoNotice({ photo }: { photo: boolean }) {
+function BekoNotice({ panel, kart }: { panel: boolean; kart?: boolean }) {
   return (
-    <Notice tone="warn" role="note" title={`${BEKO_Z_TEXT}${photo ? ` ${BEKO_PHOTO_TEXT}` : ''}`}>
+    <Notice tone="warn" role="note" title={bekoNoticeTitle({ panel, kart })}>
       Yazarkasanın mali Z raporu AsilPOS’tan alınmaz; gün sonunda cihazdan alınır
     </Notice>
   );

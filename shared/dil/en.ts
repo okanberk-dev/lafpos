@@ -24,6 +24,16 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Henüz çevrilmeyen ekranların adları Türkçe (ekranda öyle görünür); menünün adı sözlükteki gibi
   'giris.demoNot': 'When the trial is over, the owner goes to Admin › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla”; the sample PINs stop working',
 
+  'urunDurum.satista': 'On sale',
+  'urunDurum.tukendi': 'Sold out',
+  'urunDurum.siteKapatti': 'Not on sale on the website',
+  'urunDurum.tukendiIsaretle': 'Mark sold out',
+  'urunDurum.satisaAc': 'Put back on sale',
+  'urunDurum.vazgec': 'Cancel',
+  'urunDurum.tukendiIpucu': 'The product stops selling; if it is linked to the website, on the website and app too. Put it back on sale here when it arrives',
+  'urunDurum.satisaAcIpucu': 'The product sells again; if it is linked to the website, on the website and app too',
+  'urunDurum.yoneticiAcar': 'Only someone with menu permission can put back on sale a product the website closed',
+
   'numpad.geriSil': 'Delete',
   'numpad.temizle': 'Clear',
   'numpad.hane': '{sayi} digits entered',

@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.53.0 (14 Aralık 2026)
+## 0.54.0 (14 Aralık 2026)
 
 - Mağaza kasasında dil İngilizce seçiliyken ürün ekranındaki mağaza bilgileri (stok kodu, grup kodu, satış birimi, liste
   fiyatı, nitelikler), ürün listesindeki satır ve bu alanların uyarıları da İngilizce görünür. Kafe kasalarında hiçbir şey
@@ -25,6 +25,16 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
 - Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla
   geri verilir, iade fişi basılır ve gün sonu raporunda ayrı görünür. Kafe kasalarında değişiklik yok.
+
+## 0.53.0 (14 Aralık 2026)
+
+- Satışta ürünün kartına yarım saniye basılı tutunca küçük bir pencere açılır: "Tükendi işaretle" ya da "Satışa aç".
+  Tükenen ürünler listesini açmaya gerek kalmaz; yetki ve site güncellemesi aynıdır. Kısa dokunuş eskisi gibi ürünü ekler.
+
+## 0.52.1 (14 Aralık 2026)
+
+- Beko yazarkasalı kasada gün kapanınca çıkan hatırlatma, Z raporunun fotoğrafını hemen altındaki karttan eklemenizi
+  söyler (ya da telefondan Asil yönetim panelinden). Basılı gün sonu rehberindeki adım da buna göre yazıldı.
 
 ## 0.52.0 (14 Aralık 2026)
 
