@@ -1425,7 +1425,11 @@ describe('uzaktan menü kaynağı (GEÇ-OTO)', () => {
     expect(Object.keys(queueOf())).toHaveLength(0);
     await sifirla(durumOrnek({ menu: MENU }));
     expect((await komut(izleyici, 'menu.panel', { islem: 'gec' })).body.code).toBe('remote_readonly');
-    const ok = await komut(yonetici, 'menu.panel', { islem: 'gec' });
+    // Geçişi uzaktan yalnız sahip başlatır (kasada patron PIN'iyle, 14 Aralık 2026); rapor yöneticiye de açık
+    const yon = await komut(yonetici, 'menu.panel', { islem: 'gec' });
+    expect([yon.status, yon.body.error]).toEqual([403, 'Menüyü tamamen panelden almayı uzaktan yalnız sahip başlatır']);
+    expect(Object.keys(queueOf())).toHaveLength(0);
+    const ok = await komut(sahip, 'menu.panel', { islem: 'gec' });
     expect(ok.status).toBe(200);
     expect(ok.body.komut).toMatchObject({ tur: 'menu.panel', durum: 'bekliyor' });
     expect(Object.keys(queueOf())).toHaveLength(1);

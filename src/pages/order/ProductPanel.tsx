@@ -7,15 +7,21 @@ import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { urunGorselleriAcik } from '@shared/urun-karti';
 import type { ProductDTO, Size } from '@shared/types';
 import { IsletmeLogosu } from '@/components/IsletmeLogosu';
+import { ProductAvailabilityDialog } from '@/components/SoldOutDialog';
 import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
 import { EmptyState } from '@/components/ui/misc';
 import { get } from '@/lib/api';
+import { useCan } from '@/lib/auth';
 import { productGroups, useBoot } from '@/lib/boot';
+import { useCart } from '@/lib/cart';
 import { categoryIcon } from '@/lib/categoryIcon';
 import { cn } from '@/lib/cn';
 import { useLocalPref } from '@/lib/hooks';
 import { DEMO, demoProductImage } from '@/lib/demo';
+import { useT } from '@/lib/dil';
+import { sonEklenenUrunler } from '@/lib/sonEklenen';
+import { useUzunBasis } from '@/lib/uzunBasis';
 import { productTap } from './productTap';
 
 const FAVORITES = '__sik__';
@@ -57,6 +63,20 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
   const [categoryId, setCategoryId] = useLocalPref<string>('order.category', FAVORITES);
   const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const t = useT();
+  // Son eklenenler: arama kutusu odaktayken ve boşken altında bu cihazda son eklenen birkaç ürün (Toast). Şerit açılırken
+  // sıra dondurulur (sonDondur): eklenen ürün başa geçip parmağın altındaki öğeyi kaydırmaz; kutu odağı bırakınca kapanır
+  const recent = useCart((s) => s.recent);
+  const [sonDondur, setSonDondur] = useState<string[] | null>(null);
+  const sonAcik = sonDondur !== null;
+  const sonUrunler = useMemo(() => (sonDondur ? sonEklenenUrunler(sonDondur, boot.products) : []), [sonDondur, boot.products]);
+  // Karta uzun basınca Tükendi / Satışa aç: "Tükenen ürünler" ile aynı yetki (sunucu da denetler). Ürün her çizimde
+  // güncel menüden okunur (yazımdan sonra durum tazelenir)
+  const can = useCan();
+  const tukendiYetkisi = can('urun.tukendi') || can('menu.yonet');
+  const [uzunId, setUzunId] = useState<string | null>(null);
+  const uzun = uzunId ? (boot.products.find((p) => p.id === uzunId) ?? null) : null;
+  const onLongPress = tukendiYetkisi ? (p: ProductDTO) => setUzunId(p.id) : undefined;
 
   // Klavyede "/" ürün aramasına götürür (yazı alanındayken değil); Esc aramayı temizler
   useEffect(() => {
@@ -101,6 +121,11 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
   // Görseller siteden gelir: site bağlantısı kurulmamışken (LAFFOGATO_URL) sunucu onları indirmez, kartlar görselsiz
   // (kısa) çizilir
   const imagesOn = urunGorselleriAcik(boot.settings.productImages, boot.integrations.laffogatoUrl);
+  // Kartla aynı kural ve boy (productTap): en çok satanlar ve son eklenenler şeridi
+  const tap = (p: ProductDTO) => {
+    const { ask, size } = productTap(boot, p);
+    return ask ? onCustomize(p, size) : onQuickAdd(p, size);
+  };
 
   // Arama sürerken kategoriye dokunmak o kategoriyi gösterir: arama temizlenir (yoksa ızgara arama sonucunda kalır, dokunuş
   // boşa gider)
@@ -132,7 +157,13 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="px-3 pt-2 md:px-0 md:pt-0">
+        <div
+          className="px-3 pt-2 md:px-0 md:pt-0"
+          onFocus={() => setSonDondur((d) => d ?? recent)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSonDondur(null);
+          }}
+        >
           {/* Ortak arama alanı (hap; temizle düğmesi, Escape); boşken farede "/" kısayolu ipucu */}
           <div className="relative">
             <SearchInput ref={searchRef} value={q} onChange={setQ} label="Ürün ara" placeholder="Ürün ara" className="h-11 rounded-[var(--r-control)] border-[var(--admin-border)] bg-surface" />
@@ -141,6 +172,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
                 /
               </kbd>
             )}
+            {!q.trim() && sonAcik && sonUrunler.length > 0 && <SonEklenenler products={sonUrunler} title={t('sonEklenen.baslik')} soldOut={t('sonEklenen.tukendi')} onPick={tap} />}
           </div>
         </div>
         {/* Tablet ve telefon: aynı sekmeler yatay şeritte; sağı solarak biter (devamı belli olur), seçili sekme görünür alana kaydırılır */}
@@ -162,15 +194,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
           )}
         >
           {!q.trim() && topProducts.length > 0 && (
-            <TopSellers
-              products={topProducts}
-              images={imagesOn}
-              onPick={(p) => {
-                // Kartla aynı kural ve boy (productTap)
-                const { ask, size } = productTap(boot, p);
-                return ask ? onCustomize(p, size) : onQuickAdd(p, size);
-              }}
-            />
+            <TopSellers products={topProducts} images={imagesOn} onPick={tap} />
           )}
           {/* Aramada sonuçların başında tek satır: kaç ürün bulundu, ne arandı (kategori başlığının yerini tutar) */}
           {q.trim() && list.length > 0 && (
@@ -180,14 +204,14 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
             </p>
           )}
           {list.map((p) => (
-            <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
+            <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} onLongPress={onLongPress} />
           ))}
           {q.trim() && found.similar.length > 0 && (
             <section aria-label="Benzer ürünler" className="col-span-full">
               <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">Benzer ürünler</h3>
               <div className="lp-tiles">
                 {found.similar.map((p) => (
-                  <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} />
+                  <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} onLongPress={onLongPress} />
                 ))}
               </div>
             </section>
@@ -214,7 +238,45 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
           )}
         </div>
       </div>
+      <ProductAvailabilityDialog product={uzun} onClose={() => setUzunId(null)} />
     </div>
+  );
+}
+
+/**
+ * Son eklenenler: arama kutusunun hemen altında açılan kart (absolute; ızgarayı itmez, kapanınca ızgara kaymaz: kutudan
+ * çıkan ilk dokunuş karta ya da sekmeye düşer), içinde tek satır hap düğmeler (en az 44 px), sığmayan şeritte kayar.
+ * Karta basmak aramanın odağını almaz (onMouseDown): şerit kapanıp dokunuş boşa gitmez. Tükenen soluk, dokunulmaz ve
+ * "Tükendi" yazar
+ */
+function SonEklenenler({ products, title, soldOut, onPick }: { products: ProductDTO[]; title: string; soldOut: string; onPick: (p: ProductDTO) => void }) {
+  return (
+    <section
+      aria-label={title}
+      className="absolute inset-x-0 top-full z-30 mt-1.5 min-w-0 rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-surface px-2 pb-1 pt-2 shadow-[var(--shadow-pop)] dark:border-[var(--admin-border-strong)]"
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <h3 className="mb-1 px-1 text-[13px] font-semibold text-muted">{title}</h3>
+      <ol className="scroll-thin -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]">
+        {products.map((p) => {
+          const label = p.shortName?.trim() || p.name;
+          return (
+            <li key={p.id} className="shrink-0">
+              <button
+                type="button"
+                disabled={!p.active}
+                onClick={() => onPick(p)}
+                title={label}
+                className="flex min-h-11 max-w-[220px] items-center gap-2 rounded-[var(--r-control)] border border-[var(--admin-border)] bg-surface px-3 text-left text-sm font-medium text-ink transition-colors duration-150 hover:border-[var(--admin-border-strong)] hover:bg-hover focus-visible:-outline-offset-2 active:bg-press disabled:opacity-50"
+              >
+                <span className="min-w-0 truncate">{label}</span>
+                <span className="shrink-0 text-[13px] font-normal tabular-nums text-muted">{p.active ? tlShort(p.price) : soldOut}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -304,18 +366,21 @@ function CategoryItem({ active, count, name, favorite, strip, onClick }: { activ
 /**
  * Ürün kartı: dokununca eklenir (iki boyluda boy düğmeleri; zorunlu seçimi olan iki boylu ürün seçenek penceresiyle). Görselli düzende üstte sitedeki ürün fotoğrafı
  * (kırpılmadan sığar, yumuşak gri sahnede), görseli olmayan üründe işletmenin soluk logosu (yoksa adın baş harfleri). Seçenekli üründe köşede seçenek düğmesi;
- * durum (tükendi, son porsiyon) küçük rozet.
+ * durum (tükendi, son porsiyon) küçük rozet. Yetkiliye uzun basış (`onLongPress`): Tükendi / Satışa aç penceresi; uzun
+ * basıştan sonra ürün eklenmez. Tükenen kartın düğmeleri kapalı olduğundan basışı kartın kendisi alır
  */
 function ProductTile({
   p,
   withImage,
   onQuickAdd,
   onCustomize,
+  onLongPress,
 }: {
   p: ProductDTO;
   withImage: boolean;
   onQuickAdd: (p: ProductDTO, size: Size) => void;
   onCustomize: (p: ProductDTO, size: Size) => void;
+  onLongPress?: (p: ProductDTO) => void;
 }) {
   const boot = useBoot();
   const [broken, setBroken] = useState(false);
@@ -331,15 +396,22 @@ function ProductTile({
   const src = broken ? null : thumbUrl(p);
   // Görseli olmayan üründe sahne ve yer tutucu kategori renginin tonunda (kart ızgarada kategorisiyle tanınır)
   const hue = boot.categories.find((c) => c.id === p.categoryId)?.color;
+  const basis = useUzunBasis(onLongPress ? () => onLongPress(p) : undefined);
 
   return (
     <div
+      {...basis}
+      data-product-tile={p.id}
       className={cn(
         // Sade karo (operatör 20 Kas 2026: "satış kısmını minimalist, temiz"): beyaz, saç teli çerçeve, köşe --r-tile;
         // gölge, kalkma ve süs şerit yok. Üstüne gelince çerçeve bir ton koyu, basılan parça hafif gri
         'group relative flex flex-col overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-surface transition-colors duration-150 hover:border-[var(--admin-border-strong)]',
         withImage ? 'min-h-[192px]' : 'min-h-[92px]',
         soldOut && 'opacity-50',
+        // Uzun basışta metin seçilmesin, iOS'un bağlantı menüsü çıkmasın; kapalı düğme olay göndermediği için tükenen
+        // kartta basış kartın kabına düşer
+        onLongPress && 'select-none [-webkit-touch-callout:none]',
+        onLongPress && soldOut && '[&_button]:pointer-events-none',
       )}
     >
       <button

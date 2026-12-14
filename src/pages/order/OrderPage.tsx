@@ -40,7 +40,7 @@ import { SoldOutDialog } from '@/components/SoldOutDialog';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Modal } from '@/components/ui/Modal';
-import { Textarea, Toggle } from '@/components/ui/Field';
+import { Segmented, Textarea, Toggle } from '@/components/ui/Field';
 import { Badge, type BadgeTone, EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
 import { printAfterComp } from '@/lib/after-payment';
 import { get, patch, post, put } from '@/lib/api';
@@ -51,12 +51,13 @@ import { batchBody } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 import { previewTotals } from '@/lib/estimate';
+import { useT } from '@/lib/dil';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { BillReceipt, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
-import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
+import { type EkranAdi, ekranAdiniHatirla, hatirlananEkranAdi, KASA_PC, musteriEkraniYolu, musteriPencereAdi, sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { CartPanel } from './CartPanel';
 import { CustomerModal } from './CustomerModal';
 import { OnlineOrderBar } from './OnlineOrderBar';
@@ -121,6 +122,7 @@ export default function OrderPage() {
   // Tablet dikeyde de ürünler ve adisyon yan yana (impeccable adapt: tablette liste + ayrıntı)
   const wide = useMediaQuery('(min-width: 768px)');
   const now = useTick(30_000);
+  const t = useT();
   const { order, isLoading, isError, error, refetch, isFetching, act } = useOrder(id);
   const pending = usePending(id);
   const waitingBatch = useBatch(id);
@@ -851,17 +853,41 @@ export default function OrderPage() {
             checked={!!displayCode}
             onChange={(v) => {
               if (!v) sendDisplay(displayCode, { kind: 'idle' });
-              setDisplayCode(v ? 'kasa' : '');
+              setDisplayCode(v ? hatirlananEkranAdi() : '');
             }}
             label="Bu cihazdaki adisyonlar müşteri ekranına yansısın"
           />
-          <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl('/musteri-ekrani?ekran=kasa'), 'asilpos-musteri')}>
+          {/* Hangi ekran (sahibin onayı, 14 Aralık 2026): ikinci kasa "Kasa 2"yi seçer, ekranlar birbirini ezmez. Kasa
+              bilgisayarı ikinci monitörüne (`?ekran=kasa`) yansıtır: orada seçici yok */}
+          {!!displayCode && !KASA_PC && (
+            <div className="space-y-1.5">
+              <Segmented<EkranAdi>
+                wrap
+                label={t('musteriEkrani.ad')}
+                value={displayCode === 'kasa-2' ? 'kasa-2' : 'kasa'}
+                onChange={(v) => {
+                  if (v === displayCode) return;
+                  // Eski ekran boşa döner: iki ekranda aynı adisyon kalmasın
+                  sendDisplay(displayCode, { kind: 'idle' });
+                  ekranAdiniHatirla(v);
+                  setDisplayCode(v);
+                }}
+                options={[
+                  { value: 'kasa', label: t('musteriEkrani.kasa') },
+                  { value: 'kasa-2', label: t('musteriEkrani.kasa2') },
+                ]}
+              />
+              <p className="text-pretty text-xs text-muted">{t('musteriEkrani.adIpucu')}</p>
+            </div>
+          )}
+          <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl(musteriEkraniYolu(displayCode)), musteriPencereAdi(displayCode))}>
             Ekranı yeni pencerede aç
           </Button>
-          {/* Adres uygulamanın kökünden (demoda /demo öneki korunur); tablete elle yazılacağı için koyu ve kırılabilir */}
+          {/* Adres uygulamanın kökünden (demoda /demo öneki korunur); tablete elle yazılacağı için koyu ve kırılabilir. "Kasa"
+              ekranı adressiz açılır (varsayılan), "Kasa 2" adıyla */}
           <p className="text-xs text-muted">
             İkinci monitörde pencereyi oraya taşıyıp tam ekran yapın. Müşteriye dönük tablette tarayıcıda{' '}
-            <span className="break-all font-medium text-ink-2">{new URL(appUrl('/musteri-ekrani'), window.location.origin).href}</span> adresini açın; personel girişi gerekmez
+            <span className="break-all font-medium text-ink-2">{new URL(appUrl(displayCode && displayCode !== 'kasa' ? musteriEkraniYolu(displayCode) : '/musteri-ekrani'), window.location.origin).href}</span> adresini açın; personel girişi gerekmez
           </p>
         </div>
       </Modal>

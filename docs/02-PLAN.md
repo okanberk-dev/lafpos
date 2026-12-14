@@ -309,6 +309,15 @@ alır (yalnız bu alanlar ve işletme adı), son görünümü cihazda saklar: so
 kimliğindedir (`DESIGN.md`). Test `tests/musteri-ekrani-ayar.test.ts`; e2e taramasında yeni ekranlar ve durumları,
 akışlarda mesai ve vardiya devri.
 
+**Müşteri ekranı adı** (0.55.0, sahibin onayı 14 Aralık 2026): her cihaz `kasa` adlı tek ekrana yansıyordu, ikinci kasa
+aynı ekranı eziyordu. Adisyon › İşlemler › Müşteri ekranı'nda yansıtma açıkken "Kasa" ya da "Kasa 2" seçilir
+(`src/lib/display.ts` `EKRAN_ADLARI`, cihazda saklanır); "Ekranı yeni pencerede aç" ve tabletin adresi seçilen adla
+(`/musteri-ekrani?ekran=kasa-2`). Ad değişince eski ekran "hoş geldiniz"e döner. Kasa bilgisayarı ikinci monitörüne
+(`?ekran=kasa`) yansıtmaya devam eder, seçici orada yok. Yansıtma kapatılıp açılınca son seçilen ad geri gelir; her ekran
+kendi penceresinde açılır (aynı cihazda Kasa 2 açık duran Kasa penceresini çevirmez). Yönetim › Müşteri ekranı'nın
+yönergesi Kasa 2'nin adresini de gösterir. Sunucu her geçerli adı zaten kabul ediyordu; uç değişmedi.
+Test `tests/musteri-ekrani-adi.test.ts`; e2e taramasında pencere "Kasa 2" seçiliyken.
+
 **Mesai kaldırıldı** (4 Kasım 2026, operatör kararı): kilit ekranının Mesai sekmesi (yalnız "Oturum aç" kalır),
 kullanıcı menüsündeki mesai satırı ve avatarın "mesaide" noktası, Yönetim › Mesai çizelgesi, patron panelindeki "Şu an
 mesaide" karosu (kalan beş karo ızgarayı boşluksuz doldurur), `/api/time` uçları, `mesai.yonet` yetkisi, `time` canlı
@@ -385,8 +394,14 @@ dokunuşla eklenir (sunucu boş isteğe bağlı gruba varsayılanı yazar; varsa
 `tests/secenek-profili.test.ts`; e2e'de önseçili sütün tükenmesi akışı Su yerine tek boylu Cortado'yla.
 
 Sonra (araştırmanın önerileri, karar gerekirse): tek zorunlu tek seçimlik grupta (Türk kahvesi şekeri) seçime dokunmak
-ürünü eklesin (ikinci "Ekle" kalksın); grup başına "her seferinde göster" işareti (genel "hep" ayarının yerine); karta
-uzun basınca Tükendi.
+ürünü eklesin (ikinci "Ekle" kalksın); grup başına "her seferinde göster" işareti (genel "hep" ayarının yerine).
+
+Karta uzun basınca Tükendi (0.53.0, sahibin onayı 14 Aralık 2026): satış ekranında ürün kartına yarım saniye basılı tutmak
+(farede sağ tık) küçük bir pencere açar: ürünün durumu ve tek eylem, "Tükendi işaretle" ya da "Satışa aç". Yetki ve yazım
+"Tükenen ürünler" penceresininkiyle aynı (`urun.tukendi` ya da `menu.yonet`; `POST /api/sync/products/:id/availability`,
+denetim kaydı ve internet yokken giden kutusu); sitenin kapattığını yalnız menü yetkisi olan açar. Uzun basıştan sonra
+ürün sepete eklenmez, parmak kayarsa (ızgarayı kaydırma) pencere açılmaz; kısa dokunuş eskisi gibi ekler. Tükenen kartın
+düğmeleri kapalı kalır, basışı kartın kabı alır (`src/lib/uzunBasis.ts`, `tests/urun-uzun-bas.test.ts`).
 
 Gönderilmiş kalemde "Bir daha" (0.49.0): kalem penceresinin en üstündeki düğme aynı ürün, boy, seçenek ve notla bir adedi
 gönderilmemişlere ekler; fiyatı sunucu bugünkü menüden yeniden hesaplar. Kural `src/lib/bir-daha.ts`'te: ürünsüz satır,
@@ -396,6 +411,15 @@ zorunlu seçimi eksik kalemde (sonradan bağlanan zorunlu grubun varsayılanı s
 yazardı) düğme yok; tükenen ürün ya da seçenekte kapalı, ipucu nedenini söyler ("Yulaf tükendi"). Seçenek kararı sepetin
 `pendingIssue`'su (src/lib/boot.ts): sunucunun reddedeceği satır sepete girip bütün gönderimi takmaz. İkram ve indirim
 yinelenmez. Testler `tests/bir-daha.test.ts`, e2e'de telefonda garson.
+
+Arama boşken son eklenenler (0.56.0, sahibin onayı 14 Aralık 2026; araştırma §1 öneri 4, Toast): arama kutusuna dokununca
+(ya da "/") kutu boşken altında bu cihazda son eklenen en çok altı ürün tek satır hap düğmelerle çıkar; dokunuş kartla aynı
+kuralla ekler ya da seçenek penceresini açar (`productTap`). Liste sepet deposunda (`useCart.recent`, en yeni başta, en çok
+sekiz, yineleme yok) tutulur, cihazdan çıkmaz; gizlenen ya da menüden kalkan ürün düşer, tükenen soluk kalır ve "Tükendi"
+yazar. Şerit kutunun altında açılan bir karttır (ızgarayı itmez: kapanınca ızgara kaymaz, kutudan çıkan ilk dokunuş
+kaybolmaz); açılırken sıra dondurulur, eklenen ürün parmağın altında yer değiştirmez; karta basmak kutunun odağını almaz,
+kutu odağı bırakınca şerit kapanır. "Sık kullanılanlar" kategorisi ve en çok satanlar şeridi kalır (`src/lib/sonEklenen.ts`,
+`tests/son-eklenenler.test.ts`, taramada `son-eklenenler`).
 
 **Masa adisyon ekranı yeniden** (4 Kasım 2026; araştırma `docs/08-POS-ARASTIRMA.md` §1): sepet bir bakışta okunur
 (Gabarito başlık, künye ve durum çipleri; kalemler Gönderilmedi, Barda, Hazır, Teslim ve İptal gruplarında, seçenek
@@ -521,7 +545,8 @@ görene teslimden sonraki beklenen ve fark), günün hareketleri tek satırda, n
 (`askReason`, 422 `close_reason_required`): kör kasiyere "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini
 yazın" (tutar ve yön yok), rakam görene "Kasa ₺X eksik; nedenini yazın"; "Yeniden say" adım 1'e döner. Sayımsızda sarı
 uyarı ve "Sayımsız kapat". Token kablolu yazarkasada (Tuzla, Beko) "Beko yazarkasadan gün sonu (Z) raporunu alın ve
-fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da, yalnız
+fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez; gün kapandıktan sonra
+fotoğraf kartı altındayken "ve fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)"); Pavo'da, yalnız
 `autoEod` true iken "Banka gün sonunu Pavo alacak", değilse "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle
 alın ve slibi yazın" ve nedeni. **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
 edilen nakit, kime ve devreden; kör kasiyere sayılan ve "Sayımınız kaydedildi; fark yöneticinin ekranında"), "Teslim

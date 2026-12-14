@@ -28,7 +28,7 @@ export const DAY_CLOSE_STEPS: { title: string; detail: string }[] = [
   {
     title: '“Günü kapat”a basın',
     detail:
-      'Özeti okuyup “Günü kapat”a basın; fark büyükse nedenini yazın. Beko yazarkasalı kasada yazarkasadan gün sonu (Z) raporunu alıp fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin. Teslim varsa “Teslim fişini yazdır” ile fişi basıp iki taraf imzalasın.',
+      'Özeti okuyup “Günü kapat”a basın; fark büyükse nedenini yazın. Beko yazarkasalı kasada yazarkasadan gün sonu (Z) raporunu alın; fotoğrafını gün kapanınca ekrana gelen karttan ekleyin (ya da telefondan Asil yönetim paneli › Kasa raporu’na yükleyin). Teslim varsa “Teslim fişini yazdır” ile fişi basıp iki taraf imzalasın.',
   },
   { title: 'Bilgisayarı kapatmayın', detail: 'Kasa bilgisayarını en az 10 dakika açık ve internete bağlı bırakın: güncellemeler gün sonundan sonra kendiliğinden kurulur.' },
 ];

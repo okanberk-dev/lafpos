@@ -24,6 +24,22 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Henüz çevrilmeyen ekranların adları Türkçe (ekranda öyle görünür); menünün adı sözlükteki gibi
   'giris.demoNot': 'When the trial is over, the owner goes to Admin › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla”; the sample PINs stop working',
 
+  'musteriEkrani.ad': 'Which customer display',
+  'musteriEkrani.kasa': 'Till',
+  'musteriEkrani.kasa2': 'Till 2',
+  'musteriEkrani.adIpucu': 'On a second till choose “Till 2” so the two tills don’t overwrite one display. Till 2’s display opens at the address below',
+  // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
+  'musteriEkrani.adminIkinci': 'A second till (tablet or phone) picks “Till 2” in the same window, so the two tills don’t overwrite each other’s display. Till 2’s display:',
+  'urunDurum.satista': 'On sale',
+  'urunDurum.tukendi': 'Sold out',
+  'urunDurum.siteKapatti': 'Not on sale on the website',
+  'urunDurum.tukendiIsaretle': 'Mark sold out',
+  'urunDurum.satisaAc': 'Put back on sale',
+  'urunDurum.vazgec': 'Cancel',
+  'urunDurum.tukendiIpucu': 'The product stops selling; if it is linked to the website, on the website and app too. Put it back on sale here when it arrives',
+  'urunDurum.satisaAcIpucu': 'The product sells again; if it is linked to the website, on the website and app too',
+  'urunDurum.yoneticiAcar': 'Only someone with menu permission can put back on sale a product the website closed',
+
   'numpad.geriSil': 'Delete',
   'numpad.temizle': 'Clear',
   'numpad.hane': '{sayi} digits entered',
@@ -40,6 +56,10 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'adisyon.sorun.enCokAdet': '{ad}: at most {sinir}, tap to edit',
   'adisyon.sorun.enCokSecim': '{grup}: at most {sinir} selected, tap to edit',
   'adisyon.sorun.tekSecim': '{grup}: only one choice, tap to edit',
+
+  // Satış ekranı: arama kutusuna dokununca altında bu cihazda son eklenen ürünler (src/lib/sonEklenen.ts)
+  'sonEklenen.baslik': 'Recently added',
+  'sonEklenen.tukendi': 'Sold out',
 
   'nav.masalar.ad': 'Tables',
   'nav.masalar.baslik': 'Tables',

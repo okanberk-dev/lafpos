@@ -466,6 +466,13 @@ export function eodAfter(device: Pick<PavoEodSummary, 'batchNo' | 'deviceDateTim
  */
 export const pavoTiming = { sendWaitMs: 6_000, askEveryMs: 5_000, failConfirmMs: 15_000, eodMs: 180_000, eodCopyMs: 30_000 };
 
+/**
+ * Testler için: açıkken kasanın sorgu döngüsü (`ensurePolling`, service.ts) bekleyen sepeti yoklamaz. Sırası elle
+ * okumalarla kurulan testler ("başarısız" okuma sayacı, eşleştirme reddi) arka plan okumasının araya girmesiyle arada bir
+ * yanlış sonuç veriyordu (CI, 14 Aralık 2026). Sahada hep kapalı
+ */
+export const sorguDongusu = { duraklat: false };
+
 /** Cihaz meşgulken verilecek ret: süren gün sonu ya da cihazın ekranındaki satış */
 export function busyMessage(c: PavoClient, then: string): string | null {
   if (!c.busyWith) return null;

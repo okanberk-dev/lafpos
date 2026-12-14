@@ -432,6 +432,29 @@ export function approverFor(actor: Actor, perm: Permission): string {
 }
 
 /**
+ * Patronun PIN'iyle yapılan işlem (menünün kaynağını değiştirmek; sahibin kararı, 14 Aralık 2026): işlemi yapan patron
+ * olsa da PIN'ini yeniden girer, yöneticinin isteğini patronun PIN'i onaylar. PIN'siz istek 403 `approval_required`
+ * (istemci PIN penceresini açar; yetki adı gönderilmez, pencere "Yönetim" yetkisini anmasın). Patron olmayanın PIN'i
+ * hatalı PIN gibi sayılır, yanıtı da aynıdır (`approverFor` gibi). Uzaktan'dan PIN yok: yalnız sahibin hesabı (uzaktan
+ * kimliği patron) geçer, Uzaktan yöneticisi 403 `patron_gerekir`. Onaylayan patron döner
+ */
+export function patronOnayi(actor: Actor, neden: string): AuthUser {
+  if (actor.user.id === REMOTE_USER_ID) {
+    if (actor.user.role === 'patron') return actor.user;
+    throw new HttpError(403, `${neden}: Uzaktan'dan yalnız sahibin hesabıyla, kasada patron PIN'iyle yapılır`, 'patron_gerekir');
+  }
+  const approver = actor.approver;
+  if (!approver) throw new HttpError(403, `${neden} için patron PIN'i gerekir`, 'approval_required');
+  const addr = actor.approverAddr ?? 'yerel';
+  if (approver.role !== 'patron') {
+    recordFailure('onay', addr, actor.user);
+    throw approvalRejected();
+  }
+  clearFailures('onay', addr, actor.user.id);
+  return approver;
+}
+
+/**
  * İki kişilik işlemde karşı tarafın PIN'i (vardiya devrinde kasayı devralan): onaylayanın kimliğini döner. PIN'in
  * sahibi beklenen kişi değilse ya da işlemi yapanın kendisiyse hatalı PIN gibi sayılır, yanıtı da aynıdır (PIN'in
  * kimde olduğu anlaşılmasın; `approverFor` gibi). Beklenen kişi verilmediyse PIN'in sahibi karşı taraftır.

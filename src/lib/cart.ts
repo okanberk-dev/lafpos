@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Size } from '@shared/types';
+import { sonEklenenEkle } from './sonEklenen';
 
 /**
  * Henüz bara/mutfağa gönderilmemiş kalemler. Adisyon başına cihazda tutulur; tablet yenilense de kaybolmaz.
@@ -32,6 +33,8 @@ export interface SendBatch {
 interface CartState {
   byOrder: Record<string, PendingLine[]>;
   batches: Record<string, SendBatch>;
+  /** Bu cihazda son eklenen ürünler, en yeni başta (arama kutusunun altındaki şerit, src/lib/sonEklenen.ts) */
+  recent: string[];
   setBatch: (orderId: string, batch: SendBatch | null) => void;
   add: (orderId: string, line: Omit<PendingLine, 'key'>) => void;
   update: (orderId: string, key: string, patch: Partial<PendingLine>) => void;
@@ -64,6 +67,7 @@ export const useCart = create<CartState>()(
     (set) => ({
       byOrder: {},
       batches: {},
+      recent: [],
       setBatch: (orderId, batch) =>
         set((s) => {
           const next = { ...s.batches };
@@ -76,7 +80,7 @@ export const useCart = create<CartState>()(
           const lines = s.byOrder[orderId] ?? [];
           const idx = lines.findIndex((l) => sameLine(l, line));
           const next = idx >= 0 ? lines.map((l, i) => (i === idx ? { ...l, qty: Math.min(99, l.qty + line.qty) } : l)) : [...lines, { ...line, key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }];
-          return { byOrder: { ...s.byOrder, [orderId]: next } };
+          return { byOrder: { ...s.byOrder, [orderId]: next }, recent: sonEklenenEkle(s.recent ?? [], line.productId) };
         }),
       update: (orderId, key, patch) =>
         set((s) => ({ byOrder: { ...s.byOrder, [orderId]: (s.byOrder[orderId] ?? []).map((l) => (l.key === key ? { ...l, ...patch } : l)) } })),
