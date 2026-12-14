@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ekAcik, ekranAcik, PROFIL_EK_ANAHTARLARI, PROFIL_EKRANLARI, profilEkKapaliMetni } from '@shared/profil-ekranlari';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
@@ -55,14 +55,20 @@ describe('kapı (saf)', () => {
   });
 
   it('satış ekranı stok adedi göstermez (kör sayım): satış ve adisyon ekranları stok ucunu okumaz', () => {
-    for (const f of ['src/pages/SalePage.tsx', 'src/pages/OrderPage.tsx']) {
-      let metin = '';
-      try {
-        metin = src(f);
-      } catch {
-        continue;
-      }
-      expect(metin).not.toMatch(/\/stock|stockBalances|StokBakiye/);
+    // Kafenin tezgâh ve adisyon ekranları, mağazanın satış ekranı (satır penceresiyle). Dosya yoksa (yeniden adlandırıldı)
+    // test düşer: denetim boşa dönmesin, liste güncellensin
+    const ekranlar = [
+      'src/pages/CounterSalePage.tsx',
+      'src/pages/order/OrderPage.tsx',
+      'src/pages/order/ProductPanel.tsx',
+      'src/pages/order/CartPanel.tsx',
+      'src/pages/order/perakende/PerakendeSatis.tsx',
+      'src/pages/order/perakende/SatirPenceresi.tsx',
+      'src/pages/order/perakende/satir.ts',
+    ];
+    for (const f of ekranlar) {
+      expect(existsSync(new URL(`../${f}`, import.meta.url)), `${f} yok`).toBe(true);
+      expect(src(f), f).not.toMatch(/\/stock|stockBalances|StokBakiye/);
     }
   });
 });
