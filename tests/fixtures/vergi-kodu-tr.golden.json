@@ -162,6 +162,7 @@
      "serviceRate": 0,
      "autoLockMinutes": 0,
      "keepAwake": true,
+     "asistan": false,
      "productImages": true,
      "askOptions": "zorunlu",
      "voidReasons": [
