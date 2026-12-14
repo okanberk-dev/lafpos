@@ -64,7 +64,11 @@ describe('Son eklenenler', () => {
   it('şerit arama kutusunun altında, yalnız arama boşken; ekleme kartla aynı kural', () => {
     const src = read('src/pages/order/ProductPanel.tsx');
     expect(src).toContain('<SonEklenenler');
-    expect(src).toMatch(/!q\s*&&\s*sonAcik/);
+    expect(src).toMatch(/!q\.trim\(\)\s*&&\s*sonAcik/);
+    // Şerit aramanın üstünde açılan kart (absolute): kapanınca ızgara kaymaz, kutudan çıkan ilk dokunuş karta ya da
+    // sekmeye düşer (akışta olsaydı basışla bırakış farklı öğeye denk gelip tıklama kaybolurdu)
+    const serit = src.slice(src.indexOf('function SonEklenenler'), src.indexOf('function TopSellers'));
+    expect(serit).toMatch(/<section[^>]*className="[^"]*\babsolute\b[^"]*top-full/);
     expect(src).toContain("t('sonEklenen.baslik')");
     // Dokunuş aramanın odağını almaz: şerit kapanıp dokunuş boşa gitmez
     expect(src).toMatch(/onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/);

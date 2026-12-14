@@ -162,8 +162,8 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
                 /
               </kbd>
             )}
+            {!q.trim() && sonAcik && sonUrunler.length > 0 && <SonEklenenler products={sonUrunler} title={t('sonEklenen.baslik')} soldOut={t('sonEklenen.tukendi')} onPick={tap} />}
           </div>
-          {!q && sonAcik && sonUrunler.length > 0 && <SonEklenenler products={sonUrunler} title={t('sonEklenen.baslik')} soldOut={t('sonEklenen.tukendi')} onPick={tap} />}
         </div>
         {/* Tablet ve telefon: aynı sekmeler yatay şeritte; sağı solarak biter (devamı belli olur), seçili sekme görünür alana kaydırılır */}
         <div
@@ -233,12 +233,18 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
 }
 
 /**
- * Son eklenenler: arama kutusunun altında tek satır hap düğmeler (en az 44 px), sığmayan şeritte kayar. Düğmeye basmak
- * aramanın odağını almaz (onMouseDown): şerit kapanıp dokunuş boşa gitmez. Tükenen soluk, dokunulmaz ve "Tükendi" yazar
+ * Son eklenenler: arama kutusunun hemen altında açılan kart (absolute; ızgarayı itmez, kapanınca ızgara kaymaz: kutudan
+ * çıkan ilk dokunuş karta ya da sekmeye düşer), içinde tek satır hap düğmeler (en az 44 px), sığmayan şeritte kayar.
+ * Karta basmak aramanın odağını almaz (onMouseDown): şerit kapanıp dokunuş boşa gitmez. Tükenen soluk, dokunulmaz ve
+ * "Tükendi" yazar
  */
 function SonEklenenler({ products, title, soldOut, onPick }: { products: ProductDTO[]; title: string; soldOut: string; onPick: (p: ProductDTO) => void }) {
   return (
-    <section aria-label={title} className="mt-2 min-w-0" onMouseDown={(e) => e.preventDefault()}>
+    <section
+      aria-label={title}
+      className="absolute inset-x-0 top-full z-30 mt-1.5 min-w-0 rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-surface px-2 pb-1 pt-2 shadow-[var(--shadow-pop)] dark:border-[var(--admin-border-strong)]"
+      onMouseDown={(e) => e.preventDefault()}
+    >
       <h3 className="mb-1 px-1 text-[13px] font-semibold text-muted">{title}</h3>
       <ol className="scroll-thin -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]">
         {products.map((p) => {

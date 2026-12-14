@@ -401,7 +401,8 @@ Arama boşken son eklenenler (0.56.0, sahibin onayı 14 Aralık 2026; araştırm
 (ya da "/") kutu boşken altında bu cihazda son eklenen en çok altı ürün tek satır hap düğmelerle çıkar; dokunuş kartla aynı
 kuralla ekler ya da seçenek penceresini açar (`productTap`). Liste sepet deposunda (`useCart.recent`, en yeni başta, en çok
 sekiz, yineleme yok) tutulur, cihazdan çıkmaz; gizlenen ya da menüden kalkan ürün düşer, tükenen soluk kalır ve "Tükendi"
-yazar. Şerit açılırken sıra dondurulur: eklenen ürün parmağın altında yer değiştirmez; düğmeye basmak kutunun odağını almaz,
+yazar. Şerit kutunun altında açılan bir karttır (ızgarayı itmez: kapanınca ızgara kaymaz, kutudan çıkan ilk dokunuş
+kaybolmaz); açılırken sıra dondurulur, eklenen ürün parmağın altında yer değiştirmez; karta basmak kutunun odağını almaz,
 kutu odağı bırakınca şerit kapanır. "Sık kullanılanlar" kategorisi ve en çok satanlar şeridi kalır (`src/lib/sonEklenen.ts`,
 `tests/son-eklenenler.test.ts`, taramada `son-eklenenler`).
 
