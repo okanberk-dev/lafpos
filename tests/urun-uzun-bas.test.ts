@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../shared/dil/en';
+import { TUKENDI_KASA } from '../shared/eski-adlar';
 import { tr } from '../shared/dil/tr';
 import { UZUN_BASIS_MS, uzunBasis } from '../src/lib/uzunBasis';
 
@@ -87,7 +88,7 @@ describe('Ürün kartına uzun basınca Tükendi / Satışa aç', () => {
     // .tsx sunucu tsconfig'inde çözülmez (jsx yok): yol çalışma anında
     const { urunDurumEylemi } = (await import(/* @vite-ignore */ join(root, 'src/components/SoldOutDialog.tsx'))) as { urunDurumEylemi: (p: { active: boolean; soldOutBy: string | null }, manager: boolean) => string };
     expect(urunDurumEylemi({ active: true, soldOutBy: null }, false)).toBe('tukendi');
-    expect(urunDurumEylemi({ active: false, soldOutBy: 'lafpos' }, false)).toBe('satisaAc');
+    expect(urunDurumEylemi({ active: false, soldOutBy: TUKENDI_KASA }, false)).toBe('satisaAc');
     expect(urunDurumEylemi({ active: false, soldOutBy: null }, false)).toBe('satisaAc');
     expect(urunDurumEylemi({ active: false, soldOutBy: 'site' }, false)).toBe('yoneticiAcar');
     expect(urunDurumEylemi({ active: false, soldOutBy: 'site' }, true)).toBe('satisaAc');
