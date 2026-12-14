@@ -47,6 +47,7 @@ import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } f
 import { PANEL_KIM, panelKasa } from './_panel-kasa.js';
 import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
 import { asistan } from './_asistan.js';
+import { girisIkinciAdim, ikiAdim, ikiAdimAcik, SIFIRLA_ENV, sifirlanacaklar } from './_iki-adim.js';
 import { ortamHazir } from './_asistan-belirtec.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
@@ -2470,7 +2471,7 @@ async function handle(req: Request): Promise<Response> {
   // Kafe bağlanmadıysa demo: anahtar ve parola gerekmez, yalnız örnek gün açılır (kafe itmesi aşağıda, anahtarla)
   const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   const loginPost = req.method === 'POST' && (path === 'uzaktan/giris' || path === 'uzaktan/uye');
-  const login = loginPost ? ((await req.json().catch(() => ({}))) as { eposta?: unknown; parola?: unknown; davet?: unknown }) : null;
+  const login = loginPost ? ((await req.json().catch(() => ({}))) as { eposta?: unknown; parola?: unknown; davet?: unknown; kod?: unknown }) : null;
   // Üyelik açıkken üyenin girişi ve oturumu demoya düşmez (kafe bağlanmadan da girer: İndir sayfası için)
   const memberRequest = memberMode && (path === 'uzaktan/uye' || !!login?.eposta || memberTokenEmail(auth) != null);
   /**
@@ -2640,6 +2641,24 @@ async function handle(req: Request): Promise<Response> {
       },
     });
   }
+  // Üyenin kendi iki adımlı girişi (Hesabım, api/_iki-adim.ts): yalnız üye oturumuyla; örnek görünümde durum örnek, işlem yok
+  if (path === 'uzaktan/iki-adim' || path.startsWith('uzaktan/iki-adim/')) {
+    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+    return ikiAdim(req, path, {
+      redis,
+      oturum: session,
+      gorunum: viewerSession,
+      demo,
+      anahtarlar: jetonAnahtarlari(),
+      uye: (email) => member(email, true),
+      uyeYaz: async (email, kayit) => (await redis('SET', memberKey(email), JSON.stringify(kayit), 'XX')) === 'OK',
+      parolaTutar: passwordMatches,
+      ip: (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim(),
+      sifirlamaAcik: (email) => sifirlanacaklar(env(SIFIRLA_ENV)).includes(email),
+      uyeDegisti: (email) => memberCache.delete(email),
+    }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
+  }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz
   const realToken = secret().length >= 32 && jetonTutar(auth);
   if (path !== 'uzaktan/push' && !memberRequest && !realToken && demoAllowed() && !(await realData(versions))) {
@@ -2729,6 +2748,17 @@ async function handle(req: Request): Promise<Response> {
     const found = await member(email, true);
     const record = memberRole(email, found, members) ? found : null;
     if (!passwordMatches(record?.h ?? dummyHash(), password) || !record) return fail(401, 'E-posta ya da parola yanlış', 'bad_password');
+    // İki adımlı giriş (api/_iki-adim.ts): yalnız kaydında sır olan üyeye kod sorulur; sırrı olmayanın girişi aynı kalır
+    if (ikiAdimAcik(record)) {
+      const sifirla = sifirlanacaklar(env(SIFIRLA_ENV)).includes(email);
+      const ikinci = await girisIkinciAdim({ redis, anahtarlar: jetonAnahtarlari(), now: Date.now() }, email, record, login.kod, sifirla);
+      if (ikinci.tur === 'red') return fail(ikinci.status, ikinci.error, ikinci.code);
+      if (ikinci.yeni) {
+        // Sıfırlandı (ortamdaki tek seferlik değer) ya da önceki anahtarla açıldı: şimdiki anahtarla yeniden yazılır
+        await redis('SET', memberKey(email), JSON.stringify(ikinci.yeni), 'XX');
+        memberCache.delete(email);
+      }
+    }
     await redis('DEL', key);
     return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
   }

@@ -78,6 +78,7 @@ import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/s
 import { FIYAT_SAATLIK_EN_COK, type FiyatYaniti, fiyatIstegiDogrula, type IptalIstegi, iptalIstegiDogrula, type IptalYaniti, type KontrolMenuYaniti, panelKalemiOku, panelOkumasi, temizMetin, etkilenenSubeler } from '../shared/panel-fiyat.js';
 import { menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
 import { PANEL_OKU_MS, PANEL_YAZ_MS, panelCagir } from './_panel-fiyat.js';
+import { bekleyenKey, ikiAdimAcik, sirsiz } from './_iki-adim.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
 
@@ -363,11 +364,17 @@ function gunTemiz(v: unknown): KontrolDurumu['gun'] | undefined {
 
 // ─── Panel üyeleri: e-posta, rol ve davet ───────────────────────────────────
 
-/** Üye kaydı (api/uzaktan.ts): parolanın özeti (scrypt), açılış anı; rol yalnız panelden davet edilende */
+/**
+ * Üye kaydı (api/uzaktan.ts): parolanın özeti (scrypt), açılış anı; rol yalnız panelden davet edilende. `t`: iki adımlı
+ * girişin sırrı, kafe anahtarından türeyen anahtarla şifreli (api/_iki-adim.ts; yoksa iki adım kapalı). `ts`: iki adımın son
+ * sıfırlanışı (an ve kim: sahibin e-postası ya da `ortam`), Erişim'de görünür
+ */
 export interface UyeKaydi {
   h: string;
   at: number;
   rol?: DavetRolu;
+  t?: string;
+  ts?: { at: number; kim: string };
 }
 /** Panelden verilen davet: kodun kendisi değil özeti; kim: davet eden (e-posta ya da `parola`) */
 export interface DavetKaydi {
@@ -407,6 +414,12 @@ export function davetKoduUret(): string {
   return `${out.slice(0, 4).join('')}-${out.slice(4, 8).join('')}-${out.slice(8).join('')}`;
 }
 
+/** Erişim satırının iki adım alanları: açık mı, son sıfırlama (sır listeye girmez) */
+function ikiAdimAlanlari(k: UyeKaydi | null): Pick<UzaktanUye, 'ikiAdim' | 'ikiAdimSifirlama'> {
+  const ts = k?.ts && num(k.ts.at) != null && typeof k.ts.kim === 'string' ? { at: k.ts.at, kim: k.ts.kim.slice(0, 254) } : null;
+  return { ikiAdim: ikiAdimAcik(k), ikiAdimSifirlama: ts };
+}
+
 async function uyeListesi(deps: KontrolDeps, now: number): Promise<UzaktanUye[]> {
   const sahipler = deps.sahipler;
   const kume = await deps.redis('SMEMBERS', UYELER_KEY);
@@ -415,14 +428,14 @@ async function uyeListesi(deps: KontrolDeps, now: number): Promise<UzaktanUye[]>
   const raws = keys.length ? (((await deps.redis('MGET', ...keys)) as unknown[] | null) ?? []) : [];
   const out: UzaktanUye[] = sahipler.map((eposta, i) => {
     const k = parse<UyeKaydi>(raws[i]);
-    return { eposta, rol: 'sahip', durum: k ? 'aktif' : 'davet', sabit: true, at: num(k?.at), davetBitis: null };
+    return { eposta, rol: 'sahip', durum: k ? 'aktif' : 'davet', sabit: true, at: num(k?.at), davetBitis: null, ...ikiAdimAlanlari(k) };
   });
   const bayat: string[] = [];
   davetliler.forEach((eposta, j) => {
     const k = parse<UyeKaydi>(raws[sahipler.length + j * 2]);
     const d = davetGecerli(raws[sahipler.length + j * 2 + 1], now);
     const kayitRolu = davetRolu(k?.rol);
-    if (k && kayitRolu) out.push({ eposta, rol: kayitRolu, durum: 'aktif', sabit: false, at: num(k.at), davetBitis: null });
+    if (k && kayitRolu) out.push({ eposta, rol: kayitRolu, durum: 'aktif', sabit: false, at: num(k.at), davetBitis: null, ...ikiAdimAlanlari(k) });
     else if (d) out.push({ eposta, rol: d.rol, durum: 'davet', sabit: false, at: d.at, davetBitis: d.at + DAVET_OMRU_MS });
     else bayat.push(eposta);
   });
@@ -439,7 +452,30 @@ function uyeEpostasi(body: Record<string, unknown>, deps: KontrolDeps): string |
   return eposta;
 }
 
+/**
+ * Erişim › iki adımı sıfırla (yalnız sahip): telefonunu kaybeden üyenin sırrı silinir, üye yalnız parolasıyla girer ve
+ * isterse Hesabım'dan yeniden açar. Ortamdaki başka sahip için de geçer; sahip kendi iki adımını buradan sıfırlamaz (409
+ * `kendisi`: Hesabım'dan kapatır ya da ortamdaki tek seferlik değerle, docs/07-UZAKTAN-ERISIM.md). Bulutta ayrı denetim
+ * kaydı olmadığından iz üye kaydında durur (`ts`: an ve sahibin e-postası), Erişim satırında görünür. Oturum düşmez
+ */
+async function ikiAdimSifirla(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
+  const body = await govde(req);
+  if (body instanceof Response) return body;
+  const eposta = normalizeEposta(body.eposta);
+  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body');
+  if (ben.eposta && eposta === ben.eposta) return fail(409, 'Kendi iki adımlı girişinizi Hesabım’dan kapatırsınız', 'kendisi');
+  const kayit = parse<UyeKaydi>(await deps.redis('GET', uyeKey(eposta)));
+  if (!kayit || (!deps.sahipler.includes(eposta) && !davetRolu(kayit.rol))) return fail(404, 'Bu e-posta panelde yok', 'not_found');
+  if (!ikiAdimAcik(kayit)) return fail(409, 'Bu kişinin iki adımlı girişi zaten kapalı', 'iki_adim_kapali');
+  // XX: bu arada kaldırıldıysa yeniden açılmaz; yarım kalmış kurulum da düşer
+  await deps.redis('SET', uyeKey(eposta), JSON.stringify(sirsiz(kayit, { at: now, kim: ben.eposta ?? 'parola' })), 'XX');
+  await deps.redis('DEL', bekleyenKey(eposta));
+  deps.uyeDegisti?.(eposta);
+  return json({ ok: true });
+}
+
 async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
+  if (yol === 'uye-iki-adim') return ikiAdimSifirla(req, deps, ben, now);
   const body = await govde(req);
   if (body instanceof Response) return body;
   const eposta = uyeEpostasi(body, deps);
@@ -1048,7 +1084,7 @@ async function bekleyenIptal(
 // ─── Uçlar ───────────────────────────────────────────────────────────────────
 
 const GET_UCLARI = ['durum', 'uyeler', 'ayar-farki', 'menu'];
-const POST_UCLARI = ['komut', 'iptal', 'uye', 'uye-rol', 'uye-sil', 'menu'];
+const POST_UCLARI = ['komut', 'iptal', 'uye', 'uye-rol', 'uye-sil', 'uye-iki-adim', 'menu'];
 
 export async function kontrol(req: Request, url: URL, path: string, deps: KontrolDeps): Promise<Response> {
   const now = (deps.now ?? Date.now)();
@@ -1199,7 +1235,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.57.0';
+export const DEMO_SURUM = '0.58.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1254,7 +1290,7 @@ function demoUyeler(now: number): UzaktanUye[] {
   const gun = 86_400_000;
   return [
     { eposta: DEMO_SAHIP, rol: 'sahip', durum: 'aktif', sabit: true, at: now - 40 * gun, davetBitis: null },
-    { eposta: DEMO_MUDUR, rol: 'yonetici', durum: 'aktif', sabit: false, at: now - 12 * gun, davetBitis: null },
+    { eposta: DEMO_MUDUR, rol: 'yonetici', durum: 'aktif', sabit: false, at: now - 12 * gun, davetBitis: null, ikiAdim: true },
     { eposta: 'muhasebe@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: now - 2 * gun, davetBitis: now - 2 * gun + DAVET_OMRU_MS },
   ];
 }

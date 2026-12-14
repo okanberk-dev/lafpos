@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, Lock, UserMinus } from 'lucide-react';
+import { Copy, KeyRound, Lock, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { DAVET_ROLLERI, type DavetRolu, type DavetYaniti, type KontrolPaneli, UYE_ROL_ACIKLAMA, UYE_ROL_ETIKET, type UzaktanUye } from '@shared/kontrol';
 import { fmtDateTime } from '@shared/time';
@@ -10,8 +10,9 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
-import { kontrolAnahtari, uyeDavetEt, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
+import { kontrolAnahtari, uyeDavetEt, uyeIkiAdimSifirla, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { AsistanKarti } from './AsistanKarti';
 import { FormAlti, FormHatasi, NEDEN, NOT, SATIR } from './ortak';
@@ -29,6 +30,7 @@ const UYELIK_KAPALI = 'Kişi eklemek için önce üye girişi açılmalı';
  * (Vercel) tanımlı sahip kilitlidir: panelden değiştirilmez, kaldırılmaz
  */
 export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
+  const t = useT();
   const qc = useQueryClient();
   const q = useQuery(uyelerSorgusu);
   // Pencere: yeni kişi ya da davet bekleyen kişiye yeni kod (önceki kod geçersiz olur)
@@ -64,6 +66,22 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
     try {
       await uyeKaldir(u.eposta);
       toast.ok(`${u.eposta} panelden kaldırıldı`);
+      yenile();
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setMesgul(null);
+    }
+  };
+
+  // Telefonunu kaybeden kişinin iki adımlı girişi (yalnız sahip, kendisi değil): kişi yalnız parolasıyla girer, oturumu düşmez
+  const ikiAdimSifirla = async (u: UzaktanUye) => {
+    const ok = await confirmDialog({ title: t('ikiAdim.sifirla.soru', { eposta: u.eposta }), body: t('ikiAdim.sifirla.govde'), confirmLabel: t('ikiAdim.sifirla.onay') });
+    if (!ok) return;
+    setMesgul(u.eposta);
+    try {
+      await uyeIkiAdimSifirla(u.eposta);
+      toast.ok(t('ikiAdim.sifirlandi', { eposta: u.eposta }));
       yenile();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -111,6 +129,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
                 mesgul={mesgul === u.eposta}
                 onRol={(r) => void rolDegistir(u, r)}
                 onKaldir={() => void kaldir(u)}
+                onIkiAdimSifirla={() => void ikiAdimSifirla(u)}
                 onYeniKod={() => setEkle({ eposta: u.eposta, rol: u.rol === 'izleyici' ? 'izleyici' : 'yonetici' })}
               />
             ))}
@@ -131,6 +150,7 @@ function UyeSatiri({
   mesgul,
   onRol,
   onKaldir,
+  onIkiAdimSifirla,
   onYeniKod,
 }: {
   uye: UzaktanUye;
@@ -139,10 +159,15 @@ function UyeSatiri({
   mesgul: boolean;
   onRol: (r: DavetRolu) => void;
   onKaldir: () => void;
+  onIkiAdimSifirla: () => void;
   onYeniKod: () => void;
 }) {
+  const t = useT();
   // E-posta Türkçe kurala göre küçültülmez (I → ı olurdu)
   const kendisi = !!ben && ben.toLowerCase() === u.eposta.toLowerCase();
+  // İki adımı sahip başkası için sıfırlar (ortamdaki öteki sahip dahil); kendisininkini Hesabım'dan kapatır
+  const sifirlanir = !!u.ikiAdim && !kendisi;
+  const iz = u.ikiAdimSifirlama;
   const durum = u.durum === 'davet' ? (u.davetBitis ? `Davet bekliyor · son gün ${fmtDateTime(u.davetBitis)}` : 'Davet bekliyor') : 'Etkin';
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
@@ -156,31 +181,47 @@ function UyeSatiri({
               {UYE_ROL_ETIKET[u.rol]}
             </Badge>
           )}
+          {u.ikiAdim && (
+            <Badge tone="success">
+              <ShieldCheck aria-hidden="true" className="size-3" />
+              {t('ikiAdim.rozet')}
+            </Badge>
+          )}
         </div>
         <p className="mt-0.5 text-[13px] text-muted">{durum}</p>
+        {iz && <p className={cn('mt-0.5', NEDEN)}>{t('ikiAdim.sifirlama.iz', { tarih: fmtDateTime(iz.at), kim: iz.kim === 'ortam' ? t('ikiAdim.sifirlama.ortam') : iz.kim })}</p>}
         {u.sabit && <p className={cn('mt-0.5', NEDEN)}>Sahip AsilPOS’un sunucu ayarında tanımlı; buradan değiştirilmez</p>}
       </div>
-      {!u.sabit && (
+      {(!u.sabit || sifirlanir) && (
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-          <label className="min-w-0 max-sm:flex-1">
-            <span className="sr-only">{u.eposta} rolü</span>
-            <Select value={u.rol} disabled={!!kapali || mesgul} title={kapali ?? undefined} onChange={(e) => onRol(e.target.value as DavetRolu)} className="min-w-36">
-              {DAVET_ROLLERI.map((r) => (
-                <option key={r} value={r}>
-                  {UYE_ROL_ETIKET[r]}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {/* Kod bir kez görünür: kaybolduysa yeni kod (öncekinin yerine geçer) */}
-          {u.durum === 'davet' && (
-            <Button size="sm" icon={<KeyRound className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onYeniKod} aria-label={`Yeni davet kodu: ${u.eposta}`}>
-              Yeni kod
+          {sifirlanir && (
+            <Button size="sm" icon={<ShieldOff className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onIkiAdimSifirla} aria-label={t('ikiAdim.sifirla.aria', { eposta: u.eposta })} wrap>
+              {t('ikiAdim.sifirla')}
             </Button>
           )}
-          <Button size="sm" variant="dangerOutline" icon={<UserMinus className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onKaldir} aria-label={`Kaldır: ${u.eposta}`}>
-            Kaldır
-          </Button>
+          {!u.sabit && (
+            <>
+              <label className="min-w-0 max-sm:flex-1">
+                <span className="sr-only">{u.eposta} rolü</span>
+                <Select value={u.rol} disabled={!!kapali || mesgul} title={kapali ?? undefined} onChange={(e) => onRol(e.target.value as DavetRolu)} className="min-w-36">
+                  {DAVET_ROLLERI.map((r) => (
+                    <option key={r} value={r}>
+                      {UYE_ROL_ETIKET[r]}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              {/* Kod bir kez görünür: kaybolduysa yeni kod (öncekinin yerine geçer) */}
+              {u.durum === 'davet' && (
+                <Button size="sm" icon={<KeyRound className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onYeniKod} aria-label={`Yeni davet kodu: ${u.eposta}`}>
+                  Yeni kod
+                </Button>
+              )}
+              <Button size="sm" variant="dangerOutline" icon={<UserMinus className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onKaldir} aria-label={`Kaldır: ${u.eposta}`}>
+                Kaldır
+              </Button>
+            </>
+          )}
         </div>
       )}
     </li>
