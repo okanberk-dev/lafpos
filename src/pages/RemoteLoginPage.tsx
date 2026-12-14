@@ -8,8 +8,9 @@ import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Notice } from '@/components/ui/misc';
-import { errorMessage, post, setToken } from '@/lib/api';
+import { ApiError, errorMessage, post, setToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useT } from '@/lib/dil';
 import { type RemoteSetup, remoteAutoEnters, remoteSetupQuery, remoteSetupReady } from '@/lib/remote';
 
 function remember(key: string, on: boolean) {
@@ -53,14 +54,22 @@ function SetupChecklist({ s }: { s: RemoteSetup }) {
  * koduyla parolasını kendisi belirler, sonra aynı ikiliyle girer. İlk giriş formu üyelik hiç açılmamışken kendiliğinden,
  * sonra "Davet kodum var" ile açılır (sahibin panelden davet ettiği yönetici ve izleyici). Üyelik kapalıysa eski düzen:
  * patron parolası (ASILPOS_UZAKTAN_PAROLA) ya da parolasız görünüm. PIN'ler kafedeki kasada kalır. İndirme bağlantısı
- * burada yok, yalnız girişten sonra (İndir)
+ * burada yok, yalnız girişten sonra (İndir).
+ *
+ * İki adımlı giriş (isteğe bağlı, üye başına; api/_iki-adim.ts): bulut parolayı tuttuktan sonra `totp_required` derse ikinci
+ * adım açılır, telefondaki uygulamanın 6 haneli kodu sorulur; e-posta ve parola bellekte kalır, kodla birlikte yeniden
+ * gider. İki adımı açmamış üye bu adımı hiç görmez
  */
 export function RemoteLoginPage() {
+  const t = useT();
   const init = useAuth((s) => s.init);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [invite, setInvite] = useState('');
+  // İkinci adım: bulut kodu istedi (`totp_required`)
+  const [kodAdimi, setKodAdimi] = useState(false);
+  const [kod, setKod] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const setup = useQuery({ ...remoteSetupQuery, retry: false });
@@ -75,7 +84,7 @@ export function RemoteLoginPage() {
   const creating = member === 'new' || (!!member && davetKodum);
 
   /** Oturumu açar; açılamazsa ileti. Parolasız girişte boş gövde gider */
-  const enter = async (body: { eposta?: string; parola?: string; davet?: string }, path = '/uzaktan/giris') => {
+  const enter = async (body: { eposta?: string; parola?: string; davet?: string; kod?: string }, path = '/uzaktan/giris') => {
     setBusy(true);
     setError(null);
     try {
@@ -87,7 +96,15 @@ export function RemoteLoginPage() {
       // Jeton alındı ama oturum okunamadı: bekleme ekranında takılı kalınmasın
       if (!useAuth.getState().me) setError('Oturum açılamadı; bağlantıyı kontrol edip yeniden deneyin');
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'totp_required') {
+        // Parola doğru, iki adım açık: kod sorulur (hata değil)
+        setKodAdimi(true);
+        setKod('');
+        return;
+      }
       setError(errorMessage(err));
+      // Yanlış ya da kullanılmış kod: alan boşalır, güncel kod yazılır
+      if (err instanceof ApiError && err.code === 'bad_totp') setKod('');
       // Üyelik bu arada açılmış olabilir (başka cihazdan): form girişe döner
       if (path === '/uzaktan/uye') void setup.refetch();
     } finally {
@@ -105,6 +122,12 @@ export function RemoteLoginPage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (kodAdimi) {
+      if (!kod) return setError(t('ikiAdim.kod.girin'));
+      if (kod.length !== 6) return setError(t('ikiAdim.kod.hane'));
+      void enter({ eposta: email.trim(), parola: password, kod });
+      return;
+    }
     if (member) {
       if (!email.trim() || !password) return setError('E-posta ve parolayı girin');
       if (creating && !invite.trim()) return setError('Davet kodunu girin');
@@ -153,11 +176,13 @@ export function RemoteLoginPage() {
         </section>
       <form onSubmit={submit} noValidate className="flex flex-col justify-center rounded-[var(--r-card)] border border-transparent bg-surface p-5 text-ink shadow-[var(--shadow-leaf)] sm:p-7 lg:rounded-[var(--r-stage)] dark:border-[var(--admin-border)]">
         {/* Sitenin üye girişi: girişten sonra canlı görünüm ve İndir (Windows programı) açılır */}
-        <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{creating ? 'Üyeliği oluştur' : 'Üye girişi'}</h1>
+        <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{kodAdimi ? t('ikiAdim.baslik') : creating ? 'Üyeliği oluştur' : 'Üye girişi'}</h1>
         <p className="mt-1 text-pretty text-sm text-muted">
-          {creating
-            ? 'İlk giriş: e-postanızı ve size verilen davet kodunu yazın, bir parola belirleyin. Sonraki girişlerde yalnız e-posta ve parola sorulur'
-            : 'Kafenin canlı durumu (patron paneli, masalar, bar, raporlar) ve Windows programının indirilmesi. Yalnız görüntülenir; işlemler kafedeki kasadan yapılır'}
+          {kodAdimi
+            ? t('ikiAdim.giris.aciklama')
+            : creating
+              ? 'İlk giriş: e-postanızı ve size verilen davet kodunu yazın, bir parola belirleyin. Sonraki girişlerde yalnız e-posta ve parola sorulur'
+              : 'Kafenin canlı durumu (patron paneli, masalar, bar, raporlar) ve Windows programının indirilmesi. Yalnız görüntülenir; işlemler kafedeki kasadan yapılır'}
         </p>
         {setup.isError && (
           <Notice tone="danger" role="alert" className="mt-4">
@@ -165,7 +190,7 @@ export function RemoteLoginPage() {
           </Notice>
         )}
         {setup.data && !ready && <SetupChecklist s={setup.data} />}
-        {ready && setup.data && !auto && !creating && (
+        {ready && setup.data && !auto && !creating && !kodAdimi && (
           <p className="mt-3 text-xs text-muted">
             {setup.data.snapshotAt ? `Kafeden son veri: ${fmtDateTime(setup.data.snapshotAt)}` : member ? 'Kafe henüz bağlanmadı; girişten sonra programı indirip kurabilirsiniz' : 'Kafeden henüz veri gelmedi; kasa bilgisayarına aynı anahtar girilince başlar'}
           </p>
@@ -179,6 +204,49 @@ export function RemoteLoginPage() {
             <Button variant="primary" size="lg" block className="mt-4" loading={busy} onClick={() => void enter({})}>
               Yeniden dene
             </Button>
+          </>
+        ) : kodAdimi ? (
+          // İkinci adım: e-posta ve parola tuttu; kod 30 saniyede bir değişir, telefonun klavyesi rakam
+          <>
+            <p className="mt-4 truncate text-sm font-semibold text-ink" title={email.trim()}>
+              {email.trim()}
+            </p>
+            <Field label={t('ikiAdim.kod')} hint={t('ikiAdim.kod.ipucu')} error={error} className="mt-3">
+              <Input
+                id="kod"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={7}
+                spellCheck={false}
+                autoFocus
+                className="font-mono text-lg tracking-[0.2em] tabular-nums"
+                value={kod}
+                onChange={(e) => {
+                  setKod(e.target.value.replace(/\D+/g, '').slice(0, 6));
+                  setError(null);
+                }}
+              />
+            </Field>
+            <Button type="submit" variant="primary" size="lg" block className="mt-4" loading={busy}>
+              {t('ikiAdim.giris.gir')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="lg"
+              block
+              className="mt-2"
+              disabled={busy}
+              onClick={() => {
+                setKodAdimi(false);
+                setKod('');
+                setPassword('');
+                setError(null);
+              }}
+            >
+              {t('ikiAdim.giris.geri')}
+            </Button>
+            <p className="mt-3 text-pretty text-xs text-muted">{t('ikiAdim.giris.kayip')}</p>
           </>
         ) : (
           <>

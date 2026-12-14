@@ -44,19 +44,32 @@ import { REMOTE_STALE_MS } from '../../lib/remote';
 
 // ─── Sekmeler ────────────────────────────────────────────────────────────────
 
-export const SEKMELER = ['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis'] as const;
+export const SEKMELER = ['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis', 'hesap'] as const;
 export type Sekme = (typeof SEKMELER)[number];
-export const SEKME_ETIKET: Record<Sekme, string> = { ekip: 'Ekip', roller: 'Roller', menu: 'Menü', kasa: 'Kasa', erisim: 'Erişim', gecmis: 'Geçmiş' };
+export const SEKME_ETIKET: Record<Exclude<Sekme, 'hesap'>, string> = { ekip: 'Ekip', roller: 'Roller', menu: 'Menü', kasa: 'Kasa', erisim: 'Erişim', gecmis: 'Geçmiş' };
+/** Sekmenin adı; yeni sekmenin adı sözlükten (shared/dil) */
+export const sekmeEtiketi = (s: Sekme, t: (anahtar: 'hesap.sekme') => string) => (s === 'hesap' ? t('hesap.sekme') : SEKME_ETIKET[s]);
 
-/** Rolün gördüğü sekmeler: Erişim (internetteki panele kim girer) yalnız sahipte */
-export function sekmeler(rol: UyeRolu | undefined): Sekme[] {
-  return SEKMELER.filter((s) => s !== 'erisim' || rol === 'sahip');
+/**
+ * Rolün gördüğü sekmeler: Erişim (internetteki panele kim girer) yalnız sahipte; Hesabım (kişinin kendi iki adımlı girişi)
+ * yalnız üye girişinde (`uye`: oturumun e-postası var ya da örnek görünüm), parolalı girişte hesap yok
+ */
+export function sekmeler(rol: UyeRolu | undefined, uye = true): Sekme[] {
+  return SEKMELER.filter((s) => (s !== 'erisim' || rol === 'sahip') && (s !== 'hesap' || uye));
 }
 
 /** Adresteki sekme (`?sekme=`); bilinmeyen ya da rolün görmediği sekme Ekip'tir */
-export function sekmeSec(deger: string | null, rol: UyeRolu | undefined): Sekme {
-  return (sekmeler(rol) as string[]).includes(deger ?? '') ? (deger as Sekme) : 'ekip';
+export function sekmeSec(deger: string | null, rol: UyeRolu | undefined, uye = true): Sekme {
+  return (sekmeler(rol, uye) as string[]).includes(deger ?? '') ? (deger as Sekme) : 'ekip';
 }
+
+// ─── İki adımlı giriş (Hesabım) ──────────────────────────────────────────────
+
+/** Elle girilecek anahtar dörtlü öbeklerle (`ABCD EFGH …`): telefona yazarken satır kaybolmasın; uygulamalar boşluğu atar */
+export const ikiAdimAnahtari = (anahtar: string) => (anahtar.replace(/\s+/g, '').match(/.{1,4}/g) ?? []).join(' ');
+
+/** Doğrulama kodu alanı: yalnız rakam, en çok 6 (yapıştırılan "123 456" de tutar) */
+export const kodGirdisi = (v: string) => v.replace(/\D+/g, '').slice(0, 6);
 
 // ─── PIN ─────────────────────────────────────────────────────────────────────
 
