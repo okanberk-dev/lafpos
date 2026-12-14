@@ -1573,10 +1573,11 @@ export async function runFlows(ctx) {
         const sqlite = new Database(join(ctx.server.dataDir, 'lafpos.db'));
         const cols = 'opened_by, expected_opening, opening_diff, opening_reason, opening_entered, opening_corrected_at';
         const orig = sqlite.prepare(`SELECT ${cols} FROM business_days WHERE id = ?`).get(dayId);
+        let handoverId = null;
         try {
           sqlite.prepare('UPDATE business_days SET opened_by = ?, expected_opening = ? WHERE id = ?').run(kasaId, from, dayId);
           // Devir: kasiyer kasayı garsona devreder (devralanın PIN'iyle)
-          const { id: handoverId } = await api.call('kasa', 'POST', '/cash/shift-counts', { countedCash: now.summary.expectedCash, toUserId: garsonId, approverPin: PINS.garson });
+          ({ id: handoverId } = await api.call('kasa', 'POST', '/cash/shift-counts', { countedCash: now.summary.expectedCash, toUserId: garsonId, approverPin: PINS.garson }));
           const countOf = async () => (await api.call('mudur', 'GET', '/cash/shift-counts')).find((s) => s.id === handoverId);
           const handover = await countOf();
           assert(handover?.toUserName === 'Garson' && handover.confirmed, `devir yazılmadı: ${JSON.stringify(handover)}`);
@@ -1646,6 +1647,8 @@ export async function runFlows(ctx) {
           const back = await api.call('mudur', 'GET', '/cash/day');
           if (back.day?.id === dayId && back.day.openingCash !== from) await api.call('mudur', 'POST', '/cash/day/opening', { dayId, from: back.day.openingCash, openingCash: from });
           sqlite.prepare(`UPDATE business_days SET ${cols.split(', ').map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id`).run({ ...orig, id: dayId });
+          // Akışın devri silinir: sonraki akışlar günün vardiya sayımlarını bu akıştan önceki gibi görür
+          if (handoverId) sqlite.prepare('DELETE FROM shift_counts WHERE id = ?').run(handoverId);
           sqlite.close();
         }
       },
