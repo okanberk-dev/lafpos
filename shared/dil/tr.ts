@@ -33,6 +33,16 @@ export const tr = {
   'musteriEkrani.adIpucu': 'İkinci kasada “Kasa 2”yi seçin: iki kasa aynı ekranı ezmez. Kasa 2’nin ekranı aşağıdaki adresle açılır',
   // Yönetim › Müşteri ekranı: kurulum yönergesindeki ikinci kasa satırı (adres ardından)
   'musteriEkrani.adminIkinci': 'İkinci kasa (tablet ya da telefon) aynı pencerede “Kasa 2”yi seçer; iki kasa birbirinin ekranını ezmez. Kasa 2’nin ekranı:',
+  // Satış: ürün kartına uzun basınca (Tükendi / Satışa aç)
+  'urunDurum.satista': 'Satışta',
+  'urunDurum.tukendi': 'Tükendi',
+  'urunDurum.siteKapatti': 'Sitede satışta değil',
+  'urunDurum.tukendiIsaretle': 'Tükendi işaretle',
+  'urunDurum.satisaAc': 'Satışa aç',
+  'urunDurum.vazgec': 'Vazgeç',
+  'urunDurum.tukendiIpucu': 'Ürün satışta kapanır; siteye bağlıysa sitede ve uygulamada da. Gelince buradan satışa açın',
+  'urunDurum.satisaAcIpucu': 'Ürün yeniden satılır; siteye bağlıysa sitede ve uygulamada da',
+  'urunDurum.yoneticiAcar': 'Sitenin kapattığı ürünü yalnız menü yetkisi olan biri satışa açabilir',
 
   // Tuş takımı (PIN ve tutar)
   'numpad.geriSil': 'Geri sil',

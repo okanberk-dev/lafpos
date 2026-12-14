@@ -394,8 +394,14 @@ dokunuşla eklenir (sunucu boş isteğe bağlı gruba varsayılanı yazar; varsa
 `tests/secenek-profili.test.ts`; e2e'de önseçili sütün tükenmesi akışı Su yerine tek boylu Cortado'yla.
 
 Sonra (araştırmanın önerileri, karar gerekirse): tek zorunlu tek seçimlik grupta (Türk kahvesi şekeri) seçime dokunmak
-ürünü eklesin (ikinci "Ekle" kalksın); grup başına "her seferinde göster" işareti (genel "hep" ayarının yerine); karta
-uzun basınca Tükendi.
+ürünü eklesin (ikinci "Ekle" kalksın); grup başına "her seferinde göster" işareti (genel "hep" ayarının yerine).
+
+Karta uzun basınca Tükendi (0.53.0, sahibin onayı 14 Aralık 2026): satış ekranında ürün kartına yarım saniye basılı tutmak
+(farede sağ tık) küçük bir pencere açar: ürünün durumu ve tek eylem, "Tükendi işaretle" ya da "Satışa aç". Yetki ve yazım
+"Tükenen ürünler" penceresininkiyle aynı (`urun.tukendi` ya da `menu.yonet`; `POST /api/sync/products/:id/availability`,
+denetim kaydı ve internet yokken giden kutusu); sitenin kapattığını yalnız menü yetkisi olan açar. Uzun basıştan sonra
+ürün sepete eklenmez, parmak kayarsa (ızgarayı kaydırma) pencere açılmaz; kısa dokunuş eskisi gibi ekler. Tükenen kartın
+düğmeleri kapalı kalır, basışı kartın kabı alır (`src/lib/uzunBasis.ts`, `tests/urun-uzun-bas.test.ts`).
 
 Gönderilmiş kalemde "Bir daha" (0.49.0): kalem penceresinin en üstündeki düğme aynı ürün, boy, seçenek ve notla bir adedi
 gönderilmemişlere ekler; fiyatı sunucu bugünkü menüden yeniden hesaplar. Kural `src/lib/bir-daha.ts`'te: ürünsüz satır,
@@ -530,7 +536,8 @@ görene teslimden sonraki beklenen ve fark), günün hareketleri tek satırda, n
 (`askReason`, 422 `close_reason_required`): kör kasiyere "Sayımınız beklenenden farklı; yeniden sayın ya da nedenini
 yazın" (tutar ve yön yok), rakam görene "Kasa ₺X eksik; nedenini yazın"; "Yeniden say" adım 1'e döner. Sayımsızda sarı
 uyarı ve "Sayımsız kapat". Token kablolu yazarkasada (Tuzla, Beko) "Beko yazarkasadan gün sonu (Z) raporunu alın ve
-fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez); Pavo'da, yalnız
+fotoğrafını Asil yönetim paneli › Kasa raporu'na yükleyin" (AsilPOS cihaza Z komutu göndermez; gün kapandıktan sonra
+fotoğraf kartı altındayken "ve fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)"); Pavo'da, yalnız
 `autoEod` true iken "Banka gün sonunu Pavo alacak", değilse "Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle
 alın ve slibi yazın" ve nedeni. **Adım 4 sonuç:** tek ekran özet (rakam görene net ciro, nakit, kart, kasa farkı; herkese teslim
 edilen nakit, kime ve devreden; kör kasiyere sayılan ve "Sayımınız kaydedildi; fark yöneticinin ekranında"), "Teslim

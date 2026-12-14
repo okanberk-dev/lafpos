@@ -253,8 +253,8 @@ yönetim panelinin görsel dili.
    eklemeyin; bar tek istasyon ve Toast'ta bile kurs ayarla kapanıyor.
 2. **Yapıldı (0.49.0):** gönderilmiş kalemin menüsüne "Bir daha": aynı ürün ve aynı seçeneklerle Gönderilmedi bloğuna bir adet
    (Toast ve SpotOn'daki Tekrarla). Çay, su gibi tekrar eden siparişte tek dokunuş.
-3. **Şimdi:** ürün kartına uzun basınca "Tükendi" ya da "Satışta" (yetkiyle, denetim kaydıyla), Toast ve Square'deki
-   gibi. Kart soluk kalırken üstünde "Tükendi" yazsın; renk tek başına durum taşımasın.
+3. **Yapıldı (0.53.0):** ürün kartına uzun basınca "Tükendi işaretle" ya da "Satışa aç" (yetkiyle, denetim kaydıyla),
+   Toast ve Square'deki gibi. Kart soluk kalırken üstünde "Tükendi" yazar; renk tek başına durum taşımaz.
 4. **Şimdi:** arama kutusu boşken altında son eklenen birkaç ürün (Toast). "Sık" kategorisi kalır.
 5. **Sonra, ihtiyaç görülürse:** çoklu seçimle toplu İkram, İptal, Taşı (Square'in betası, Toast'un kipi) ve kalemi
    başka adisyona taşıma (Square Move). Bugün yalnız adisyonun tamamı taşınıyor; tek tek işlem yetiyorsa eklemeyin.

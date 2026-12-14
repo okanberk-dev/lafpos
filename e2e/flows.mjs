@@ -729,6 +729,54 @@ export async function runFlows(ctx) {
         }),
     ],
     [
+      // Sahibin onayı (14 Aralık 2026): Toast ve Square'deki gibi karta uzun basış; kısa dokunuş eskisi gibi ekler
+      'Tablette kasiyer: ürün kartına uzun basınca Tükendi işaretler, tükenen karta uzun basınca satışa açar; uzun basış ürünü sepete eklemez',
+      () =>
+        withPage(ctx, 'tablet', 'kasa', async (page) => {
+          const active = async (id) => (await api.call('kasa', 'GET', '/bootstrap')).products.find((p) => p.id === id)?.active;
+          const americano = (await api.call('kasa', 'GET', '/bootstrap')).products.find((p) => p.name === 'Americano');
+          assert(americano?.active, 'Americano satışta değil');
+          // Karta yarım saniyeden uzun basış (fare de dokunmatik gibi işaretçi olayı gönderir)
+          const longPress = async (loc) => {
+            const box = await loc.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + Math.min(24, box.height / 2));
+            await page.mouse.down();
+            await page.waitForTimeout(800);
+            await page.mouse.up();
+          };
+          await go(ctx, page, `/adisyon/${seed.s2.id}`);
+          await page.getByPlaceholder('Ürün ara').fill('Americano');
+          const tile = page.locator(`[data-product-tile="${americano.id}"]`).first();
+          await tile.waitFor({ timeout: 8000 });
+          await longPress(tile);
+          const dialog = page.getByRole('dialog', { name: 'Americano', exact: true });
+          await dialog.getByText('Satışta', { exact: true }).waitFor({ timeout: 5000 });
+          const small = await dialog.locator('button').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && Math.min(r.width, r.height) + 0.5 < 44; }).map((e) => e.textContent.trim()));
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-uzun-bas-tukendi.png` });
+          assert((await page.getByRole('region', { name: 'Gönderilmedi' }).count()) === 0, 'uzun basış ürünü sepete ekledi');
+          await dialog.getByRole('button', { name: 'Tükendi işaretle', exact: true }).click();
+          await dialog.waitFor({ state: 'detached', timeout: 8000 });
+          await tile.getByText('Tükendi', { exact: true }).waitFor({ timeout: 8000 });
+          assert((await active(americano.id)) === false, 'Americano tükenmedi');
+          // Tükenen kartın düğmeleri kapalı: uzun basış yine pencereyi açar
+          await longPress(tile);
+          await dialog.getByText('Tükendi', { exact: true }).waitFor({ timeout: 5000 });
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-uzun-bas-satisa-ac.png` });
+          await dialog.getByRole('button', { name: 'Satışa aç', exact: true }).click();
+          await dialog.waitFor({ state: 'detached', timeout: 8000 });
+          await tile.getByText('Tükendi', { exact: true }).waitFor({ state: 'detached', timeout: 8000 });
+          assert((await active(americano.id)) === true, 'Americano satışa açılmadı');
+          assert((await page.getByRole('region', { name: 'Gönderilmedi' }).count()) === 0, 'uzun basış ürünü sepete ekledi');
+          // Denetim kaydı: iki yazım da kasiyerin adıyla
+          const audit = await api.call('patron', 'GET', '/admin/audit?limit=20');
+          assert(audit.some((a) => a.action === 'product.sold_out' && a.entityId === americano.id) && audit.some((a) => a.action === 'product.available' && a.entityId === americano.id), 'tükendi ya da satışa açma denetim kaydına düşmedi');
+          // Kısa dokunuş eskisi gibi ekler
+          await tile.locator('button').first().click();
+          await page.getByRole('region', { name: 'Gönderilmedi' }).waitFor({ timeout: 8000 });
+        }),
+    ],
+    [
       'Telefonda kasiyer: yulaf sütü tükendi; açık pencerede (alt çubukta da) ve sepetteki satırda seçili Yulaf uyarır, seçenek penceresinde gri; normal süt bitince Latte süt sormadan eklenir, sepette seçili Normal işaretlenmez',
       () =>
         withPage(ctx, 'telefon', 'kasa', async (page) => {
