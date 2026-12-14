@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.51.2 (14 Aralık 2026)
+
+- Kasa ayar dosyasını artık AsilPOS adlarıyla yazar: bir ayar kaydedilince dosyada eski adla duran satırlar
+  yerinde yeni ada döner; sıra ve notlar kalır, aynı ayar iki adla durmaz. Ayarların değerleri değişmez.
+
 ## 0.51.1 (13 Aralık 2026)
 
 - Trendyol Go bağlantı ayarı yanlışsa (adres ya da yürütücü e-postası gibi) uyarı birkaç deneme beklenmeden hemen gelir;

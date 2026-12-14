@@ -75,9 +75,10 @@ describe('çekme ve gün kapanınca yazma', () => {
     db.update(schema.businessDays).set({ closedAt: Date.now() }).run();
     expect(applyPendingConnections()).toBe(true);
     expect(readFileSync(envFile, 'utf8')).toContain(`ASILPOS_CLOUD_SECRET=${NEW}`);
-    // Eski değer önceki satırında kalır: değişimden önce alınmış bulut yedekleri bu kasada açılabilsin (yazım kuralıyla
-    // eski önekli ad; iki adla da okunur)
-    expect(readFileSync(envFile, 'utf8')).toContain(`${ESKI_ENV_ONEKI}CLOUD_SECRET_ONCEKI=${OLD}`);
+    // Eski değer önceki satırında kalır: değişimden önce alınmış bulut yedekleri bu kasada açılabilsin (yeni adla; iki
+    // adla da okunur)
+    expect(readFileSync(envFile, 'utf8')).toContain(`ASILPOS_CLOUD_SECRET_ONCEKI=${OLD}`);
+    expect(readFileSync(envFile, 'utf8')).not.toContain(ESKI_ENV_ONEKI);
     expect(bekleyenBaglanti()).toBeNull();
     const rows = db.select().from(schema.auditLog).all();
     expect(rows.some((r) => r.action === 'settings.connections' && r.message.includes('ASILPOS_CLOUD_SECRET') && !r.message.includes(NEW))).toBe(true);

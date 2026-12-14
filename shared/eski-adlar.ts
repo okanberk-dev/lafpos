@@ -16,8 +16,9 @@ export const ESKI_URUN_ADI = 'LafPOS';
 // ─── Ortam değişkenleri ──────────────────────────────────────────────────────
 
 /**
- * Ortam değişkenlerinin eski öneki: kurulu kasanın ayarlar.env'i ve Vercel'deki değişkenler bu adla durur. Okuma
- * `ASILPOS_X ?? LAFPOS_X` (shared/pos-env.ts); ayarlar dosyasına yazan, dosyada yeni ad yoksa eski adı yazar
+ * Ortam değişkenlerinin eski öneki: kurulu kasanın ayarlar.env'i ve Vercel'deki değişkenler bu adla durabilir. Okuma
+ * `ASILPOS_X ?? LAFPOS_X` (shared/pos-env.ts); ayarlar dosyasına yazan yeni adı yazar, eski adlı satırı yerinde yeni ada
+ * çevirir (13 Aralık 2026'dan beri; server/lib/ayar-dosyasi.ts)
  */
 export const ESKI_ENV_ONEKI = 'LAFPOS_';
 /**
