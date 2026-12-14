@@ -15,7 +15,20 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
 - **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **Açık PR'lar:** #324 … #332, dokuz taslak; hepsi Kenya mağaza kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
+- **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
+  hemen alttaki karttan istiyor (0.52.1); ürün kartına uzun basınca Tükendi işaretle / Satışa aç (0.53.0); menüyü panele
+  geçirme ve siteye geri alma patron PIN'i ister, sunucuda denetlenir (0.54.0); müşteri ekranına ad seçimi, "Kasa 2"
+  ayrı ekrana yansır (0.55.0); arama boşken bu cihazda son eklenen 6 ürün (0.56.0); AsilPOS Uzaktan'da isteğe bağlı iki
+  adımlı giriş (0.57.0); Pavo akış testleri kasanın arka plan sorgusuyla yarışmaz (CI arada bir düşmüyor). K7-kasa
+  sahibin kararıyla kapandı; Marina'daki 16 yerel Kenya kopyası satışta kalır. **Canlıda bakılacak:** dokunmatik
+  kasada uzun basışın kısa dokunuşu yutmadığı; ikinci kasada "Kasa 2" seçilince müşteri ekranlarının ayrıldığı;
+  Uzaktan'da iki adım varsayılan kapalı, açan üye için `ASILPOS_CLOUD_SECRET` değişirse `_ONCEKI` değeri iki adımı açık
+  her üye bir kez girene dek silinmez (yoksa giriş 503 `totp_unreadable`, sahip Erişim'den sıfırlar);
+  `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
+  Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
+  temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
+- **Açık PR'lar:** #354 (mağaza kasası, Kenya kuyruğunun toplu hâli) ve #324 … #332, dokuz taslak; hepsi Kenya mağaza
+  kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
   Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve taslak PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
