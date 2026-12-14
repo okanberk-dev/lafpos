@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { type NotifySettings, notify, notifySettings, pendingNotices, setNotifySettings } from '../sync/bildirim';
 import { tl } from '@shared/money';
@@ -8,7 +8,7 @@ import { Effects } from '../lib/effects';
 import { licenseNow, merkezLast, merkezSyncState } from '../sync/merkez';
 import { z } from 'zod';
 import { db, schema } from '../db/client';
-import { type AppEnv, type AuthUser, can, requirePermission, seesCashNumbers } from '../lib/auth';
+import { actorFrom, type AppEnv, type AuthUser, can, patronOnayi, requirePermission, seesCashNumbers } from '../lib/auth';
 import { body, HttpError, isoDate, patchOf, query } from '../lib/http';
 import { getSyncState, updateSettings } from '../lib/settings';
 import { kasadaAcik, profilKapaliHatasi } from '../lib/profil-kapisi';
@@ -228,25 +228,34 @@ syncRoutes.post('/menu/apply', async (c) => {
 
 /**
  * Menünün Asil yönetim paneline geçişi (docs/03-ENTEGRASYON.md §4f): yalnız `senkron.yonet` (patron ve yönetici). Aynı
- * koşullarla kasa gün kapalıyken kendisi de geçer (GEÇ-OTO, `otomatikTur`); bu uçlar elle ve Uzaktan yoludur. "Menüyü panelden almayı dene" hiçbir ürünü yazmaz, raporu döner; "Menüyü tamamen panelden al" gün kapalıyken, panel
+ * koşullarla kasa gün kapalıyken kendisi de geçer (GEÇ-OTO, `otomatikTur`); bu uçlar elle ve Uzaktan yoludur. "Menüyü
+ * panelden almayı dene" (bu uç, PIN istemez) hiçbir ürünü yazmaz, raporu döner; "Menüyü tamamen panelden al" gün kapalıyken, panel
  * istiyorken ve engelleyen satır yokken yedekten sonra tek işlemde geçer (engelleyen varsa 409 `gecis_engelli`, rapor
- * yanıtta); "Menüyü yine siteden al" kasayı hemen geçiş dönemine döndürür (ters etiketleme)
+ * yanıtta); "Menüyü yine siteden al" kasayı hemen geçiş dönemine döndürür (ters etiketleme). Bu ikisi patronun PIN'iyle
+ * (`patronOnayi`, sahibin kararı 14 Aralık 2026): PIN denetimi kipin denetiminden önce; denetim kaydında yapan ve onaylayan
  */
 syncRoutes.post('/panel-menu/gecis/dene', async (c) => {
   requirePermission(c.get('user'), 'senkron.yonet');
   return c.json(await panelGecisiDene());
 });
 
-syncRoutes.post('/panel-menu/gecis', async (c) => {
+/** Menünün kaynağını değiştiren isteğin patron onayı; denetim kaydındaki ad: yapan, başkası onayladıysa onaylayan da */
+async function menuKaynagiOnayi(c: Context<AppEnv>): Promise<string> {
   const user = c.get('user');
   requirePermission(user, 'senkron.yonet');
-  return c.json(await paneleGec({ kim: user.name }));
+  const input = await body(c, z.object({ approverPin: z.string().max(12).nullish() }));
+  const patron = patronOnayi(actorFrom(c, input.approverPin), 'Menünün kaynağını değiştirmek');
+  return patron.id === user.id ? user.name : `${user.name}, onay: ${patron.name}`;
+}
+
+syncRoutes.post('/panel-menu/gecis', async (c) => {
+  const kim = await menuKaynagiOnayi(c);
+  return c.json(await paneleGec({ kim }));
 });
 
 syncRoutes.post('/panel-menu/geri', async (c) => {
-  const user = c.get('user');
-  requirePermission(user, 'senkron.yonet');
-  return c.json(await menuyuSitedenAl({ kim: user.name }));
+  const kim = await menuKaynagiOnayi(c);
+  return c.json(await menuyuSitedenAl({ kim }));
 });
 
 /**
