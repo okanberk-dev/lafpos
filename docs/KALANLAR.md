@@ -8,12 +8,13 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
+Son güncelleme: 15 Aralık 2026 (mağaza kasası #354 birleşti).
 
-## 0. Şu anki durum (14 Aralık 2026)
+## 0. Şu anki durum (15 Aralık 2026)
 
-- **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`); mağaza
-  kasası PR'ı birleşince 0.58.0.
+- **Main ve kanal:** 0.58.0 (15 Aralık 2026, mağaza kasası #354; kanalın sürümü:
+  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). Kafe kasasında davranış aynı (sabit testlerle bağlı); kafeler
+  0.58.0'ı gün kapalıyken kendiliğinden kurar.
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
@@ -28,9 +29,9 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
   `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
   Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
   temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
-- **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.58.0, profil seviyesi
-  11; eski taslaklar ana oturumca kapatılır). Ondan önce başka PR birleşirse bu PR sürümü yeniden artırır. Kafe
-  tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
+- **Açık PR'lar:** yok. #354 mağaza kasası 15 Aralık 2026'da squash ile birleşti (0.58.0, profil seviyesi 11); eski
+  taslaklar #324 … #332 "#354 ile ana dala alındı" yorumuyla kapatıldı, dalları uzakta duruyor (aşağıda, Kenya bölümünde).
+  Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
@@ -158,9 +159,13 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 - Kafeden mağazaya sonradan dönen kasada barkodların çevriminde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir);
   gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online satırlarını taşır; bozuk nitelik metni
   çekmecede boş görünür.
-- Uzakta bayat dallar silinebilir: `urun-alanlari` ve mağaza kasası PR'ı birleşince eski zincirin dokuz dalı
-  (`urun-alanlari-dil`, `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`,
-  `kasa-stok-belgesi`, `gunler-arasi-iade`).
+- Uzakta bayat dallar: mağaza kasası (#354) birleşti, eski zincirin dokuz dalı uzakta duruyor (`urun-alanlari-dil`,
+  `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`, `kasa-stok-belgesi`,
+  `gunler-arasi-iade`) ve yerel `magaza-kasasi` dalı; silmek sahibin onayıyla.
+- Ürünün kasa adı (`shared/pos-name.ts` `posNameOf`, `posName` boşken) Türkçe kuralla büyük harfe çevrilir: İngilizce
+  profilli Kenya kasasında "Pillow" kasada ve panele giden satış satırında "PİLLOW" olur (noktalı İ). Eşleştirme I / İ
+  farkını yok saydığı için hesap bozulmaz, yalnız görünüş. Düzeltme dile göre büyük harf (`en` profilinde
+  `toLocaleUpperCase('en')`); satışta dondurulan adlar değişmez, kafe aynı kalır. Sahibin onayıyla ayrı PR.
 
 **Sahibin kararını bekleyenler** (`docs/09-KENYA-PERAKENDE.md` §9, soru 12 … 17): eTIMS mi yalnız muhasebe mi; Kenya
 şubesini kim yönetecek; hangi muhasebe yazılımı; sayım cihazı; kasiyer stok adedini görür mü; Kenya'da fatura bağlantısı.
