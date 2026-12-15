@@ -36,6 +36,7 @@
  *   de "Satışa dön" aynı satışa döner, satırları durur, okuyucu yine ekler; `iade.yap`'sız kasiyerin menüsünde İade yok.
  *   Dönüş geçmişte satışın ikinci kaydını bırakmaz (Geri satıştan önceki ekrana; ödeme ve yeni satıştan sonra kapanan satışa
  *   değil); iade isteği yoldayken dönülürse olmayan iade bildirimle söylenir.
+ * - Fişin dili (KP-19): cihaz Türkçeyken Kenya mağazasının satış ve iade fişi şubenin dilinde (İngilizce) çizilir.
  * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
@@ -751,6 +752,9 @@ export async function runPerakende(browser) {
           await onay.getByRole('button', { name: 'Onayla', exact: true }).click();
           await page.getByText('İade tamam', { exact: true }).waitFor({ timeout: 8000 });
           await settle(page);
+          // Sonuçtaki fiş şubenin dilinde (KP-19): cihaz Türkçe, Kenya şubesi İngilizce
+          const onizleme = await page.locator('.rc').evaluate((el) => ({ lang: el.closest('[lang]')?.lang, metin: el.innerText }));
+          if (onizleme.lang !== 'en' || !onizleme.metin.includes('VAT rate / net') || /KDV|İADE/.test(onizleme.metin)) problems.push(`iade fişi şubenin dilinde değil (${onizleme.lang}): ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 200)}`);
           await denetle(page, problems.filter((p) => !IADE_403.some((r) => r.test(p))), { viewport, role: 'kasa', ad: '/iade › sonuç', sinif: 'temiz', slug: 'iade-sonuc' });
         } catch (e) {
           failures.push(`perakende · ${viewport} · kasa · iade · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -1063,7 +1067,21 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     if (sunucuSatir !== satirSayisi) failures.push(`perakende · satış akışı: sunucuda ${sunucuSatir} satır, ekranda ${satirSayisi}`);
 
     adim = 'fiş';
+    // Fiş şubenin dilinde (KP-19): cihaz Türkçe, Kenya şubesi İngilizce. Doğrudan basmanın ekran dışı kopyası ve (yazıcı
+    // olmadığı için ardından) tarayıcının yazdırma alanı sayfaya eklendikleri anda okunur; ikisi de şubenin `lang`ini taşır
+    await page.evaluate(() => {
+      window.__fisler = [];
+      new MutationObserver((kayitlar) => {
+        for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
+          if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, metin: el.textContent });
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await sonuc.getByRole('button', { name: 'Fiş yazdır' }).click({ timeout: 5000 });
+    await until(() => page.evaluate(() => window.__fisler.length >= 2), 8000, 'fiş iki yoldan (doğrudan basma, sonra tarayıcı) çizilmedi');
+    const fisler = await page.evaluate(() => ({ cihaz: document.documentElement.lang, hepsi: window.__fisler }));
+    if (fisler.cihaz !== 'tr') failures.push(`perakende · satış akışı: cihazın dili Türkçe değil (${fisler.cihaz})`);
+    for (const f of fisler.hepsi) if (f.lang !== 'en' || !f.metin.includes('VAT B 16%') || /KDV [A-Z] %/.test(f.metin)) failures.push(`perakende · satış akışı: fiş şubenin dilinde değil (${f.kap}, ${f.lang}): ${f.metin.slice(0, 200)}`);
     await page.waitForTimeout(500);
 
     adim = 'sonuç ekranında aralıksız okutmalar: yeni satış';

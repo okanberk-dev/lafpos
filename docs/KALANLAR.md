@@ -119,8 +119,12 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 1. **KP-15b** satış ekranında beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i.
 2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
    `magazakredisi` özelliğinin kapısı).
-3. **KP-19 fiş:** İngilizce başlıklar (fişin "KDV oranı / matrah" başlığı dahil), iade fişinin okutulabilir kodu (bugün
-   fişte barkod ya da QR yok, iade fiş no ile aranır).
+3. **KP-19 fiş:** fişin dili şube profilinden (0.60.0; `fisDili`, yeni fiş metni `cevir(dil, …)` ile yazılır, `t()` ile
+   değil). Kalan: İngilizce başlıklar (satış fişi ve işyeri nüshası, "KDV oranı / matrah" başlığı dahil; sonra gün sonu,
+   teslim ve deneme fişi), iade fişinin okutulabilir kodu (bugün fişte barkod ya da QR yok, iade fiş no ile aranır).
+   Panelde ayrı küçük PR: Yeni şube sihirbazının "Ülke ve dil" açıklaması ("Dil, kasanın ve fişin varsayılan dilidir;
+   kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda değişmez. Yazarken: ekranın varsayılanı
+   da bugün profilden gelmez, cihazda seçim yoksa Türkçedir (`src/lib/dil.ts` `varsayilanDil`).
 4. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve `tam_birim`
    ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı, düğmeler, kayıt
    bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç).

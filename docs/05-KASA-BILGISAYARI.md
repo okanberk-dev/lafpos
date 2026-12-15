@@ -400,7 +400,8 @@ dökümü ve alt yazı. Yazdırma alanı 80 mm, iki yanda 4 mm boşlukla yazı 7
 siyah yazı ve çizgi (termal kâğıtta gri ve zemin noktalı basılır), sistemin eş aralıklı yazısı (Consolas; yazdırma
 anında yüklenecek yazı tipi yok), sütunlu rakam. Tutarlar sunucunun hesabıdır; fiş yeniden hesaplamaz. Adisyona bağlı
 müşterinin adı yalnız Yönetim › Ayarlar › İşletme ve fiş › "Fişte müşteri adı" açıkken basılır (varsayılan kapalı;
-`tests/fis.test.ts`).
+`tests/fis.test.ts`). Fişin dili şubenindir (şube profilinin `dil`i; profil yoksa Türkçe), kasiyerin
+cihazda seçtiği dil kâğıdı değiştirmez (`tests/fis-dili.test.ts`).
 
 **Kalın ve okunaklı yazı (30 Kasım 2026).** İnce yazı termal kâğıtta soluk çıkıyordu. Adisyon, müşteri ve işyeri
 nüshası, X/Z, banka gün sonu ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları (Ödemeler, Kasa…), ürün adı ve

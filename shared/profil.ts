@@ -37,7 +37,7 @@ export interface SubeProfili {
   yerel: string;
   /** Gösterimdeki ondalık hane; saklanan tutar hep alt birim tam sayıdır */
   kesir: number;
-  /** Arayüzün ve fişin varsayılan dili */
+  /** Arayüzün varsayılan dili, fişin dili (`fisDili`) */
   dil: Dil;
   /** Bugün yalnız `KE`'de dolu; yoksa kasanın KDV listeleri geçerlidir */
   vergi?: { varsayilan: string; kodlar: VergiKodu[] };
@@ -154,6 +154,16 @@ export function mobilParaAcik(p: SubeProfili | null | undefined): boolean {
  */
 export function islemKoduAcik(p: SubeProfili | null | undefined): boolean {
   return mobilParaAcik(p);
+}
+
+/**
+ * Fişin dili (KP-19): şubenin profilinin dili, cihazın arayüz dili değil (sahip, 15 Aralık 2026: Türkiye ve Kenya ayrımı
+ * şubenin profilinden). Kasiyer cihazında başka dil seçse de kâğıt şubenin dilinde basılır. Profili gelmemiş kasada
+ * (varsayılan Türkiye kafesi) Türkçe. Ülkeye bakılmaz: panel dili ülkeden ayrı seçtirir, dili İngilizce seçilmiş Türkiye
+ * şubesinin fişi İngilizcedir
+ */
+export function fisDili(p: Pick<SubeProfili, 'dil'> | null | undefined): Dil {
+  return p?.dil ?? VARSAYILAN_PROFIL.dil;
 }
 
 /** Karşılaştırma için sabit sıralı metin */
