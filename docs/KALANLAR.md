@@ -156,9 +156,12 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
 
-- Stok defterine üyelik saatle karar verilir (`server/services/stok.ts`: siparişin açılış anı defterin başından önceyse
-  deftere girmez). Kasanın saati defter açıldıktan sonra geri giderse o arada açılan satış stoktan düşmez, iz bırakmaz;
-  sayımla düzelir. Öneri: saat yerine sıra işareti (defter başında en büyük sipariş sırası).
+- Stok defterinin başı sipariş kayıt sırasını da tutar (kasa 0.66.1): defterden sonra açılan satış, kasanın saati geri
+  alınsa da stoktan düşer. Kalan dar açık: defter açılmadan önce kasanın saati ileriyken kapanmış satış, açılışı defterin
+  başından sonra göründüğü için içeride sayılır; ödeme düzeltmesi ya da yeniden açılıp kapanma o malı ikinci kez düşer,
+  fark sayımla düzelir (iadesi ve iptali hareket yazmaz). Sıra kaydı olan defterde yalnız sıraya bakmak bu açığı kapatır,
+  ama sırayı yeniden veren her silme yolunun (bugün deneme günlerinin silinmesi ve "Denemeyi bitir") sırayı daraltmasını
+  şart koşar.
 - Satırın adet ucu (`POST /orders/:id/items/:itemId/adet`) yineleme anahtarı taşımaz: sunucu yazar ama yanıt kaybolursa
   kasiyer yeniden okutur ve satır bir fazla olur (ekran yenilenince görünür, ödemeden önce fark edilmeli). Öneri: istemci
   parti kimliği ya da beklenen adet.
