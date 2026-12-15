@@ -1194,3 +1194,20 @@ export const productNoReturn = sqliteTable('product_no_return', {
   setAt: integer('set_at').notNull(),
   setBy: text('set_by'),
 });
+
+// ─── Bekletilen satış (KP-15b) ──────────────────────────────────────────────
+
+/**
+ * Mağazanın beklettiği satışlar (satış ekranı › İşlemler › Beklet): satır varsa açık satış bekliyor, geri çağrılınca satır
+ * silinir. Satış başka yoldan kapanır ya da iptal edilirse satır kalabilir: bekleyen olan yalnız `orders.status`'ı `acik`
+ * olandır (server/services/bekleyen-satis.ts). Ayrı tablo: `orders`'a sütun kafenin adisyon satırlarını değiştirirdi.
+ * Kafede hiç satır yok. `label` kasiyerin verdiği kısa ad ("mavi montlu")
+ */
+export const parkedSales = sqliteTable('parked_sales', {
+  orderId: text('order_id')
+    .primaryKey()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  parkedAt: integer('parked_at').notNull(),
+  parkedBy: text('parked_by').notNull(),
+  label: text('label'),
+});

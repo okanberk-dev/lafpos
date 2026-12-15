@@ -435,7 +435,15 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
   (`--cart-w`) dipte toplamlar (32 px toplam) ve eylem satırı: kare İndirim ve İşlemler, kalanı mürekkep "Ödeme al".
   Telefonda tek sütun: satırlar kayar, toplam ve eylem satırı altta sabit (320 px'te de görünür). "Adisyon" ve "masa"
   geçmez; okutulan ürün eklenemezse (pencere açık, barkod yok) kısa uyarı, ses ve titreşim. İşlemler › İade kendi
-  ekranına geçer; orada "Satışa dön" (ikincil düğme) başlığın sağında, iade bitince sonuç kartında durur.
+  ekranına geçer; orada "Satışa dön" (ikincil düğme) başlığın sağında, iade bitince sonuç kartında durur. **Beklet ve geri
+  çağır** (KP-15b): İşlemler › Beklet kısa pencere açar (isteğe bağlı ad, Enter bekletir). Başlığın sağında "Bekleyen
+  satışlar (n)": bekleyen yokken sessiz düğme, varken yumuşak turuncu zemin ve sayı (dar ekranda yalnız simge ve sayı).
+  Liste penceresinde satır: ad ya da "Satış" ve #no, altında soluk saat · adet · bekleten, sağda tutar ve "Geri çağır"
+  (44 px); geri çağrılamıyorsa düğmeler kapalı, nedeni listenin üstünde. Bekleyen satış salt okunur: arama alanının
+  yerinde "Bu satış bekliyor" notu, ana eylem "Satışa devam et"; Siparişler kartında sarı "Bekliyor" rozeti. Ekranın
+  bekliyor gördüğü satışı başka kasa geri çağırırsa (ya da "Satışa devam et"te geç kalınırsa) salt okunurluk sürer: mavi
+  "Bu satış başka kasada sürüyor" notu, ana eylem "Yeni satış". Başlık satırında durum rozeti dar sütunda (telefon, dikey
+  tablet) alt satıra iner; "Okuyucu hazır" yazısı 1024 px altında yalnız simge (yazı ekran okuyucuya): "Satış" kırpılmaz.
 - **Bar ekranı ve "Bara gönder" ayarı** (Yönetim › Ayarlar, varsayılan açık; operatör 20 Kas 2026): kapalıyken kalem
   hiçbir istasyona gitmez (istasyonsuz yazılır, teslim sayılır), adisyonda "Bara gönder (N)" yerine "Kaydet (N)" (onay
   ikonu), Bar rayda, telefon sekmelerinde ve komut paletinde yok; adres elle açılırsa "Bar ekranı kapalı" notu.

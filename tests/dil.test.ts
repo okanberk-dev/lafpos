@@ -34,7 +34,7 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
  * İade (ekranı, fişi, Z bloğu, ayarı)
  */
 const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.'];
-const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/IadePage.tsx'];
+const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

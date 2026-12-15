@@ -14,6 +14,7 @@ import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { deliverItems } from '@/lib/handoff';
 import { orderCardName, readyToHand, stageFromBar } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
@@ -55,6 +56,7 @@ export default function OrdersPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useTick(30_000);
+  const t = useT();
   const mode = useServiceMode();
   // Hazır tezgâh ve gel-al siparişi kasadan da teslim edilir (Geri al bildirimde)
   const canHand = can('mutfak.ekran') || can('siparis.al');
@@ -224,7 +226,7 @@ export default function OrdersPage() {
             const paidAhead = o.status === 'kapali';
             const itemCount = o.items.filter((i) => !i.voided).reduce((a, i) => a + i.qty, 0);
             const methods = [...new Set(o.payments.filter((p) => !p.refundedAt).map((p) => p.methodName))];
-            const hasBadges = paidAhead || !!o.platform || o.extPaid || o.extStage === 'gone' || awaitingPay || pendingKitchen > 0 || readyIds.length > 0 || !!o.deliveryStatus || methods.length > 0;
+            const hasBadges = !!o.bekletme || paidAhead || !!o.platform || o.extPaid || o.extStage === 'gone' || awaitingPay || pendingKitchen > 0 || readyIds.length > 0 || !!o.deliveryStatus || methods.length > 0;
             // Kasanın gel-al siparişinde bara kalem gittiyse aşama bardan izlenir (kalemlerin hepsi teslim edilince
             // "Teslim edildi"): elle aşama düğmesi yok, teslim kalemin Teslim edildi düğmesiyle (sunucu da reddeder)
             const stageButton = flow && !stageFromBar(o);
@@ -259,6 +261,8 @@ export default function OrdersPage() {
                 </button>
                 {hasBadges && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
+                    {/* Mağazada bekletilen satış (KP-15b); kafede bu alan hiç gelmez */}
+                    {o.bekletme && <Badge tone="warn">{t('perakende.durum.bekliyor')}</Badge>}
                     {paidAhead && <Badge tone="green">Ödendi</Badge>}
                     {o.platform && <PlatformBadge platform={o.platform} code={o.platformCode} />}
                     {o.extPaid && <Badge tone="violet">Sitede ödendi</Badge>}

@@ -116,7 +116,7 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 
 **Kalanlar, sırayla (her biri ayrı dal ve PR):**
 
-1. **KP-15b** satış ekranında beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i.
+1. **KP-15b** satış ekranında aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i (beklet ve geri çağır 0.62.0'da).
 2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
    `magazakredisi` özelliğinin kapısı).
 3. **KP-19 fiş:** fişin dili şube profilinden (0.60.0; `fisDili`, yeni fiş metni `cevir(dil, …)` ile yazılır, `t()` ile
@@ -155,6 +155,11 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 - Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9), yanlış okutulan satırı kasiyer PIN'siz silemez, müşteri
   ekranı eşleştirmesi satış ekranında yok, "adisyon" sözü satış ekranı dışında 18 yerde, ilk açılışta ürün listesi yine
   iner, kilitten sonra giriş ekranında okutulan barkod PIN denemesi sayılır.
+- Bekleyen satış: salt okunurluğu ekran sağlar, sunucu bekleyen satışa ürün ve ödeme eklemeyi reddetmez (sipariş servislerine
+  dokunulmadı). Başka kasada geri çağrılan satışı izleyen ekranın salt okunurluğu da yalnız o sekmenin belleğinde: sayfa
+  yenilenince satış olağan açık satış görünür ve düzenlenebilir (iki kasanın aynı açık satışa yazması bugün de serbest).
+  Yanıtı kaybolan geri çağırmanın satırı da sekme belleğinde; yenilenirse satış Siparişler'de açık satış olarak bulunur.
+  Gün sonunda geri çağrılmamış satış toplu kapatmada bugünkü kuralla iptal olur ve Z'nin iptaline girer.
 - Büyük katalog: maliyet gören patron ve müdürün listesi tarayıcı önbelleğine yazılmaz; uçlar açılış verisi gibi yalnız
   oturumla korunur (gerekçe ölçüm belgesinde); sunucu araması istemcideki TR ↔ EN sözlüğünü ve yazım hatası toleransını
   kullanmaz.

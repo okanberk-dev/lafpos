@@ -260,6 +260,13 @@
       "when": 1797059970725,
       "tag": "0036_gunler_arasi_iade",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797332138177,
+      "tag": "0037_bekleyen_satis",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTOR
 import { addDays, isCalendarDate } from '@shared/time';
 import { productReport, reportToday } from '../services/reports';
 import { afterDelivery } from '../delivery/service';
+import { BEKLEYEN_AD_EN_COK, bekletmeyiDusur, bekleyenSatislar, satisiBeklet, satisiGeriCagir } from '../services/bekleyen-satis';
 import { bootstrap } from '../services/bootstrap';
 import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floor';
@@ -105,6 +106,16 @@ function guardPastOrder(c: Context, id: string) {
   const user = c.get('user');
   if (row && row.status !== 'acik' && !can(user, 'rapor.gor') && !todayDays(db).ids.includes(row.dayId)) requirePermission(user, 'rapor.gor');
 }
+
+/**
+ * Mağazanın bekleyen satışları (KP-15b): bütün kasalar aynı listeyi görür. `/orders/:id`'den önce kayıtlı (yoksa
+ * "bekleyenler" satış kimliği sayılır). Kafe kasasında 403 `profil_kapali`
+ */
+posRoutes.get('/orders/bekleyenler', (c) => {
+  profilEkKapisi('magazaSatis');
+  requirePermission(c.get('user'), 'siparis.al');
+  return c.json(bekleyenSatislar(db));
+});
 
 posRoutes.get('/orders/:id', (c) => {
   const id = c.req.param('id');
@@ -226,6 +237,28 @@ posRoutes.post('/orders/:id/items/:itemId/adet', async (c) => {
   const actor = actorFrom(c);
   write((t, fx) => orders.increaseItemQty(t, actor, fx, c.req.param('id'), c.req.param('itemId'), input.ekle));
   return c.json(dto(c, c.req.param('id')));
+});
+
+/** Mağazada satışı bekletir (KP-15b; isteğe bağlı kısa ad). Kafe kasasında 403 `profil_kapali`, hiçbir şey yazılmaz */
+posRoutes.post('/orders/:id/beklet', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ ad: z.string().max(BEKLEYEN_AD_EN_COK).nullish() }));
+  const actor = actorFrom(c);
+  write((t, fx) => satisiBeklet(t, actor, fx, c.req.param('id'), input.ad));
+  return c.json(dto(c, c.req.param('id')));
+});
+
+/**
+ * Bekleyen satışı geri çağırır (KP-15b). `ekrandaki`: çağıran ekranın satışı; aynı işlemde bekletilir, boşsa yerine konur.
+ * İkinci kasa 409 `bekleyen_alindi` alır. `istek`: yanıtı kaybolan isteğin yinelemesi ilk sonucu alır. Kafe kasasında 403
+ * `profil_kapali`
+ */
+posRoutes.post('/orders/:id/geri-cagir', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ ekrandaki: z.string().max(40).nullish(), istek: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish() }));
+  const actor = actorFrom(c);
+  const ekrandaki = write((t, fx) => satisiGeriCagir(t, actor, fx, c.req.param('id'), input.ekrandaki, input.istek));
+  return c.json({ order: dto(c, c.req.param('id')), ekrandaki });
 });
 
 /** Ödeme bekleyen kalemleri ödeme alınmadan bara gönderir ("Bara gönder") */
@@ -381,7 +414,10 @@ posRoutes.put('/orders/:id/split', async (c) => {
 posRoutes.post('/orders/:id/payments/:paymentId/refund', async (c) => {
   const input = await body(c, z.object({ reason, ...approver }));
   const actor = actorFrom(c, input.approverPin);
-  write((t, fx) => orders.refundPayment(t, actor, fx, c.req.param('id'), { paymentId: c.req.param('paymentId'), reason: input.reason }));
+  write((t, fx) => {
+    bekletmeyiDusur(t, c.req.param('id'));
+    orders.refundPayment(t, actor, fx, c.req.param('id'), { paymentId: c.req.param('paymentId'), reason: input.reason });
+  });
   return c.json(dto(c, c.req.param('id')));
 });
 
@@ -394,7 +430,10 @@ posRoutes.post('/orders/:id/close', (c) => {
 posRoutes.post('/orders/:id/reopen', async (c) => {
   const input = await body(c, z.object({ reason, ...approver }));
   const actor = actorFrom(c, input.approverPin);
-  write((t, fx) => orders.reopenOrder(t, actor, fx, c.req.param('id'), input.reason));
+  write((t, fx) => {
+    bekletmeyiDusur(t, c.req.param('id'));
+    orders.reopenOrder(t, actor, fx, c.req.param('id'), input.reason);
+  });
   return c.json(dto(c, c.req.param('id')));
 });
 

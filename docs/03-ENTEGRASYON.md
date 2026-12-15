@@ -3388,6 +3388,13 @@ artırır; `magazaSatis` kapısının arkasında (kafe kasasında `403 profil_ka
 yeniden hesaplar ve `order.items_added` olayını yayar. Satır indirimli, notlu, seçenekli, ikramlı, bekletilmiş, bara gitmiş,
 ödemesi alınmış ya da fiyatı ve vergisi ürünün bugünkünden farklıysa `409 line_not_mergeable`: ürün yeni satır olarak eklenir.
 
+**Satışı bekletme (KP-15b, 15 Aralık 2026, kasa 0.62.0):** yine kasa içi, panele ve siteye yeni istek yok. Bekletilen satış
+açık sipariş olarak kalır (`orders.status` `acik`), bekletildiği yalnız `parked_sales` tablosunda durur (göç 0037, yalnız
+ekleme); gün yükü, anlık görüntü ve Uzaktan onu olağan açık satış olarak görür. Kasiyerin verdiği kısa ad (müşteriyi
+anabilir) buluta ve denetim kaydına yazılmaz. Geri çağırmanın yanıtı yolda kaybolursa kasa aynı istek kimliğiyle (`istek`)
+yineler; sunucu ilk sonucu kasa içi `sync_state`'te (`geri-cagir:` anahtarı: satış, kişi ve sonuç; 24 saat) tutar ve
+yinelemeye onu döner, ikinci kez yazmaz.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da

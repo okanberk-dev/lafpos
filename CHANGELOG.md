@@ -4,6 +4,17 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.62.0 (15 Aralık 2026)
+
+- Mağaza kasasında satış bekletilir ve geri çağrılır: İşlemler › Beklet (isterseniz "mavi montlu" gibi kısa bir ad
+  verin), kasa hemen yeni satışa geçer. Başlıktaki "Bekleyen satışlar" mağazanın bütün kasalarında aynı listeyi gösterir;
+  "Geri çağır" deyince ekrandaki satış doluysa o da kendiliğinden bekler. Aynı satışı iki kasa birden alamaz: geç kalan
+  kasada satış "Bu satış başka kasada sürüyor" notuyla salt okunur kalır, okutulan ürün öbür kasanın satışına girmez,
+  "Yeni satış" ile sıradaki müşteriye geçilir. Geri çağırırken bağlantı koparsa kasa bir kez kendiliğinden yeniden dener;
+  olmazsa satış listede kalır ve yeniden "Geri çağır" aynı satışa götürür, satış iki kez işlenmez. Ödemesi alınmış satış
+  bekletilmez. Bekleyen satış açık satıştır: gün sonundan önce geri çağrılıp bitirilir ya da iptal edilir. Kafe
+  kasalarında hiçbir şey değişmedi.
+
 ## 0.61.0 (15 Aralık 2026)
 
 - İngilizce kullanılan mağaza şubesinin kasası yeni kurulurken fişin altındaki teşekkür cümlesi, iptal ve indirim

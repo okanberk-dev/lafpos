@@ -124,6 +124,8 @@ const ACTION_LABEL: Record<string, string> = {
   'order.move': 'Masa taşıma',
   'order.numarator': 'Numaratör',
   'order.odenmez': 'Ödenmez',
+  'order.park': 'Satış bekletme',
+  'order.recall': 'Bekleyen satışı geri çağırma',
   'order.reopen': 'Yeniden açma',
   'order.refund_items': 'Kalem iadesi',
   'order.release': 'Ödemesiz bara gönderme',

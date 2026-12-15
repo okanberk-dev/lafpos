@@ -31,6 +31,17 @@ export const gorunenSatirlar = (order: Pick<OrderDTO, 'items'>): OrderItemDTO[] 
 /** Satırdaki ürün adedi toplamı */
 export const urunAdedi = (order: Pick<OrderDTO, 'items'>): number => gorunenSatirlar(order).reduce((a, i) => a + i.qty, 0);
 
+/**
+ * Ekrandaki satış, başka satış geri çağrılınca kendiliğinden bekletilebilir mi (KP-15b). Sunucunun koşulunun
+ * (server/services/bekleyen-satis.ts) ekrandaki ön denetimi: ödemesi alınmış satış (`odeme`) ve kasada açılmamış sipariş
+ * (`tur`) bekletilmez, ekran "Geri çağır"ı kapatır ve nedenini yazar. Kapanmış, bekleyen ya da boş satışta engel yok (null)
+ */
+export function bekletmeEngeli(order: Pick<OrderDTO, 'status' | 'type' | 'source' | 'items' | 'payments' | 'bekletme'>): 'odeme' | 'tur' | null {
+  if (order.status !== 'acik' || order.bekletme) return null;
+  if (order.payments.some((p) => !p.refundedAt)) return 'odeme';
+  return gorunenSatirlar(order).length > 0 && (order.type !== 'tezgah' || order.source !== 'pos') ? 'tur' : null;
+}
+
 /** Yazılan adet: yalnız 0-99 arası tam sayı; başka her şey null */
 export function adetOku(metin: string): number | null {
   const s = metin.trim();

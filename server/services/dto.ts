@@ -4,6 +4,7 @@ import { type CalcInput, calcOrder, splitState } from '@shared/order-calc';
 import { etkinVergiKodu } from '@shared/vergi';
 import type { CompPersonDTO, CompPersonKind, OrderDTO, OrderItemDTO, PaymentDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 
 type OrderRow = typeof schema.orders.$inferSelect;
 type ItemRow = typeof schema.orderItems.$inferSelect;
@@ -114,6 +115,16 @@ export function calcFor(order: Pick<OrderRow, 'discountType' | 'discountValue' |
   return calcOrder(calcInputFor(order, items));
 }
 
+/**
+ * Mağazada bekletilen satış (KP-15b): yalnız satırı olan AÇIK satışta ve ek açıkken; kafede ve beklemeyen satışta alan hiç
+ * yok (yanıt aynı). Başka yoldan kapanmış satışın kalan satırı bekleme sayılmaz
+ */
+function bekletmeAlani(t: Tx | DB, order: OrderRow, names: Map<string, string>): Pick<OrderDTO, 'bekletme'> {
+  if (order.status !== 'acik') return {};
+  const p = t.select().from(schema.parkedSales).where(eq(schema.parkedSales.orderId, order.id)).get();
+  return p && kasadaEkAcik('magazaSatis', t) ? { bekletme: { parkedAt: p.parkedAt, parkedBy: names.get(p.parkedBy) ?? null, label: p.label } } : {};
+}
+
 export function orderToDTO(t: Tx | DB, order: OrderRow): OrderDTO {
   const items = orderItems(t, order.id);
   const pays = orderPayments(t, order.id);
@@ -181,6 +192,7 @@ export function orderToDTO(t: Tx | DB, order: OrderRow): OrderDTO {
       : null,
     version: order.version,
     updatedAt: order.updatedAt,
+    ...bekletmeAlani(t, order, names),
   };
 }
 
