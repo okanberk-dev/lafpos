@@ -488,7 +488,7 @@ export function addItems(
         isService: p.isService,
         // Site kimliği satış anında dondurulur: gün sonu satırı ve maliyet bunu okur (ürünün kaynağı sonradan değişse de)
         extProductId: p.siteMenuId,
-        posName: posNameFor(p, size),
+        posName: posNameFor(p, size, t),
         createdBy: actor.user.id,
         createdAt: now,
       })

@@ -3,23 +3,35 @@
  * bir günde bir ada bir satır ister (`src/lib/asilpos/day.ts`); eşleştirme büyük / küçük harf ve I / İ farkını yok
  * sayar (`posMatchKey`). Kural burada tek yerde: sunucunun adisyon kalemi, oda satırı, gün paketi ve yönetimin çakışma
  * denetimi aynı işlevleri kullanır. docs/03-ENTEGRASYON.md §3.1
+ *
+ * Adın büyük harfi şubenin ülkesinin kuralıyla (`ulke`; shared/profil.ts `ulkeBuyukHarf`): Türkiye'de "i" → "İ", Kenya'da
+ * "i" → "I". Ülke verilmeyen çağrı Türkiye'nin kuralıyla, bugünkü gibi. Çakışma anahtarı (`posNameKey`) ülkeden bağımsızdır:
+ * iki kuralın adı aynı anahtarı verir
  */
+
+import { type Ulke, ulkeBuyukHarf } from './profil';
 
 export type PosSize = 'M' | 'L' | 'TEK';
 export type PosSizeSuffix = Record<PosSize, string>;
 
 const upperTR = (s: string) => s.toLocaleUpperCase('tr-TR');
 
-/** Boşlukları sadeleştirir; boşsa (ya da yalnız boşluksa) yedek adı büyük harfle, o da boşsa "ADSIZ ÜRÜN" */
-export function normalizePosName(name: string | null | undefined, fallback?: string | null): string {
+/**
+ * Boşlukları sadeleştirir; boşsa (ya da yalnız boşluksa) yedek adı büyük harfle (ülkenin kuralıyla; verilmezse Türkiye),
+ * o da boşsa "ADSIZ ÜRÜN"
+ */
+export function normalizePosName(name: string | null | undefined, fallback?: string | null, ulke?: Ulke): string {
   const clean = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, ' ');
   const own = clean(name);
   if (own) return own;
   const alt = clean(fallback);
-  return alt ? upperTR(alt) : 'ADSIZ ÜRÜN';
+  return alt ? ulkeBuyukHarf(alt, ulke) : 'ADSIZ ÜRÜN';
 }
 
-/** Çakışma anahtarı: lafmaliyet'in posMatchKey'iyle aynı sadeleştirme (harf, I / İ, kesme işareti) */
+/**
+ * Çakışma anahtarı: lafmaliyet'in posMatchKey'iyle aynı sadeleştirme (harf, I / İ, kesme işareti). Ülkeden bağımsızdır ve
+ * öyle kalmalı: Türkiye'nin "PİLLOW"u ile Kenya'nın "PILLOW"u aynı anahtardır (aynı gün iki yazım tek satırda toplanır)
+ */
 export function posNameKey(name: string): string {
   return upperTR(
     name
@@ -45,21 +57,24 @@ function stripSizeSuffix(name: string, suffix: PosSizeSuffix): string {
 
 /**
  * Ürünün bir boydaki POS adı. Override (`posName`) varsa: tek boylu üründe olduğu gibi, iki boylu üründe taban ad
- * ve boy eki (`LATTE` → `LATTE MEDIUM` / `LATTE LARGE`). Override yoksa `BÜYÜK HARF ad + boy eki`. Boş ya da yalnız
- * boşluk override yok sayılır.
+ * ve boy eki (`LATTE` → `LATTE MEDIUM` / `LATTE LARGE`). Override yoksa `BÜYÜK HARF ad + boy eki`; büyük harf şubenin
+ * ülkesinin kuralıyla (`ulke`; verilmezse Türkiye, bugünkü gibi). Override olduğu gibi kalır. Boş ya da yalnız boşluk
+ * override yok sayılır.
  */
-export function posNameOf(product: { name: string; posName: string | null; priceL: number | null }, size: PosSize, suffix: PosSizeSuffix): string {
+export function posNameOf(product: { name: string; posName: string | null; priceL: number | null }, size: PosSize, suffix: PosSizeSuffix, ulke?: Ulke): string {
   const override = (product.posName ?? '').trim().replace(/\s+/g, ' ');
   const twoSizes = product.priceL != null;
-  const base = override ? (twoSizes ? stripSizeSuffix(override, suffix) : override) : upperTR(normalizePosName(product.name));
+  const base = override ? (twoSizes ? stripSizeSuffix(override, suffix) : override) : ulkeBuyukHarf(normalizePosName(product.name), ulke);
   if (override && !twoSizes) return override;
   return [base, (suffix[size] ?? '').trim()].filter(Boolean).join(' ');
 }
 
 /**
- * Satılmış kalemin lafmaliyet adı: satışta dondurulan ad aynen gider (boy eki ayarı sonradan değişse de). Tek istisna
- * boy eki olmadan saklanmış eski iki boylu kalem ("LATTE"): bilinen hiçbir boy ekiyle (bugünkü ayar ya da varsayılan
- * MEDIUM / LARGE) bitmiyorsa satılan boyun eki eklenir, M ve L tek satırda birleşmez.
+ * Satılmış kalemin lafmaliyet adı: satışta dondurulan ad aynen gider (boy eki ayarı ve ülkenin büyük harf kuralı sonradan
+ * değişse de). Tek istisna boy eki olmadan saklanmış eski iki boylu kalem ("LATTE"): bilinen hiçbir boy ekiyle (bugünkü
+ * ayar ya da varsayılan MEDIUM / LARGE) bitmiyorsa satılan boyun eki eklenir, M ve L tek satırda birleşmez. Adı
+ * dondurulmamış kalemin yedeği (kasanın kendi kalemi her zaman adla yazılır; adsız olan sitenin siparişi gün paketine
+ * girmez) bilerek ülkesiz, Türkiye'nin kuralıyla kalır: gün paketi yeniden üretilmez, bayt bayt aynı
  */
 export function soldPosName(posName: string | null | undefined, name: string, size: PosSize, suffix: PosSizeSuffix): string {
   const frozen = normalizePosName(posName, name);
@@ -73,16 +88,17 @@ export function soldPosName(posName: string | null | undefined, name: string, si
 /**
  * lafmaliyet adı boş ürünün satırının taban adı (boy eki yok): tek boyda o boyun adı, iki boyda ekten önceki ad. Ad
  * değişince `posName` olarak sabitlenir: `posNameOf` aynı satır adlarını verir ("KARAOKE SAATI", "LATTE MEDIUM" /
- * "LATTE LARGE"), paneldeki reçete eşleşmesi kopmaz (server/routes/admin.ts ürün düzenleme)
+ * "LATTE LARGE"), paneldeki reçete eşleşmesi kopmaz (server/routes/admin.ts ürün düzenleme). Büyük harf `posNameOf`'unki
+ * gibi ülkenin kuralıyla
  */
-export function basePosName(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix): string {
-  return product.priceL != null ? posNameOf({ name: product.name, posName: null, priceL: null }, 'TEK', { ...suffix, TEK: '' }) : posNameOf(product, 'TEK', suffix);
+export function basePosName(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix, ulke?: Ulke): string {
+  return product.priceL != null ? posNameOf({ name: product.name, posName: null, priceL: null }, 'TEK', { ...suffix, TEK: '' }, ulke) : posNameOf(product, 'TEK', suffix, ulke);
 }
 
-/** Ürünün satılabildiği boyların POS adları (yönetimin çakışma denetimi) */
-export function posNamesOf(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix): { size: PosSize; name: string }[] {
+/** Ürünün satılabildiği boyların POS adları (yönetimin çakışma denetimi; büyük harf ülkenin kuralıyla) */
+export function posNamesOf(product: { name: string; posName: string | null; priceL: number | null }, suffix: PosSizeSuffix, ulke?: Ulke): { size: PosSize; name: string }[] {
   const sizes: PosSize[] = product.priceL != null ? ['M', 'L'] : ['TEK'];
-  return sizes.map((size) => ({ size, name: posNameOf(product, size, suffix) }));
+  return sizes.map((size) => ({ size, name: posNameOf(product, size, suffix, ulke) }));
 }
 
 /**

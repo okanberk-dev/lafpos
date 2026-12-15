@@ -306,7 +306,7 @@ export function stopRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opts
       servedAt: now,
       isService: true,
       // Boş ya da boşluklu posName de lafmaliyet'in okuyacağı bir ada döner (yönetimde boş bırakılan oda ürünü)
-      posName: posNameFor(product, 'TEK'),
+      posName: posNameFor(product, 'TEK', t),
       createdBy: actor.user.id,
       createdAt: now,
     })

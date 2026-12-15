@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.58.1 (15 Aralık 2026)
+
+- Kenya şubesinin kasasında ürünün Asil yönetim paneline giden adı ve görselsiz ürün kartındaki baş harfleri İngilizce
+  kurala göre büyük harfle yazılır: "Pillow" artık "PİLLOW" değil "PILLOW" olur. Panelde ürünün eşleşmesi bozulmaz, daha
+  önce satılmış ürünlerin adı değişmez. Türkiye kasalarında hiçbir şey değişmedi.
+
 ## 0.58.0 (14 Aralık 2026)
 
 - Mağaza kasasında dil İngilizce seçiliyken ürün ekranındaki mağaza bilgileri (stok kodu, grup kodu, satış birimi, liste
