@@ -422,11 +422,25 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       "Çevrimdışı" diye işaretlenir, son rakamlarıyla toplamda kalır, üstte uyarı. Şubeye dokununca şubenin paneli.
       Masalar, bar, raporlar ve uzaktan yönetim "Tümü"de şube seçtirir (yönetimde nedeniyle: "Tümü"de kasaya işlem
       gitmez). Kör kasa ve maliyet yok (yalnız patron panelinin üç rakamı, her üye rolü zaten görüyor).
+    - **Para birimi (KP-11, 1. dilim, 15 Aralık 2026; `tests/uzaktan-tumu-para.test.ts`):** toplam, paylar ve toplamın günü
+      yalnız Türk lirasıyla çalışan şubelerden; kur çevirisi yok. Başka para birimiyle çalışan şube (Kenya mağazası) kendi
+      satırında kendi simgesi ve ondalığıyla durur ("KES 5,260"), altında "toplama girmez", toplamın altında "Toplamda yok:
+      Nairobi (başka para biriminde)" (`dahil: 'baska-para'`, satırda `para`: `paraBirimi`, `yerel`, `kesir`). Yeni güne
+      önce geçen mağaza kafeleri toplamdan düşürmez: tutarı tarihiyle görünür; günü toplamınkinden geride kalırsa öteki
+      şubeler gibi "Bugün veri yok". Öyle şube varken başlık "Türk lirasıyla çalışan şubelerin bugünkü cirosu". Para birimi
+      kasanın açılış verisindeki profilden (`bootstrap.profil`; yalnız varsayılan olmayan kasada gelir, kasa güncellemesi
+      gerekmez); profili gelmeyen kasa (kafe, eski sürüm) Türk lirası sayılır, tanınmayan para birimi sayılmaz (koduyla
+      yazılır). Yalnız yabancı para birimli şubeler varsa toplam sıfırdır ve nedeni yazar. Bütün şubeler Türk lirasıyla
+      çalışırken yanıt ve ekran bayt bayt aynı (`tests/uzaktan-tumu-tr-sabit.test.ts`). Aynı kural "Şubelerin ayar farkı"nda
+      (o şube karşılaştırılmaz) ve asistanın iki aracında (`docs/ASISTAN-SES.md`). Henüz değil: tek şubenin Uzaktan
+      ekranları (patron paneli, raporlar, ürün listesi ve komut pencereleri) o kasanın tutarlarını Türk lirası simgesiyle
+      gösterir (KP-11'in sonraki dilimi).
     - **Bütçe:** rakamlar kasanın itmesinde özetten çıkarılıp sürüm kaydına yazılır (`s`: gün, ciro, adisyon, açık
-      adisyon ve tutarı; `a`: kasanın şube adı), ek komut yok; bu sürümden önce yazılmış kayıtta yok, kasanın sonraki
-      itmesi (en geç 5-15 dk) yazar, o arada şube "rakam gelmedi". "Tümü"nün yoklaması sürüm kaydı (HGETALL) ve Merkez
-      kaydı ile nabzı (tek MGET), büyük özet okunmaz; yanıt içerik özetiyle etiketli (değişmediyse 304). Açılış verisi
-      "Tümü"de kimliğe göre ilk şubeden (sabit). Kasa `tumu` adında dükkân yazamaz (400).
+      adisyon ve tutarı; `a`: kasanın şube adı; `p`: para biçimi, yalnız Türk lirası değilse, en çok ~70 bayt), ek komut
+      yok; bu sürümden önce yazılmış kayıtta yok, kasanın sonraki itmesi (en geç 5-15 dk) yazar, o arada şube "rakam
+      gelmedi". "Tümü"nün yoklaması sürüm kaydı (HGETALL) ve Merkez kaydı ile nabzı (tek MGET), büyük özet okunmaz; yanıt
+      içerik özetiyle etiketli (değişmediyse 304). Açılış verisi "Tümü"de Türk lirasıyla çalışan şubelerin kimliğe göre
+      ilkinden (sabit; öyle şube yoksa kimliğe göre ilk şube). Kasa `tumu` adında dükkân yazamaz (400).
     - **Şube kalanları (U2, 3 Aralık 2026; #209'un incelemesi):** (1) Yeni şubenin açılış verisi alınamazsa (özeti düşmüş
       şube, ağ) ekran kilitlenmez ve önceki şubenin verisi yeni adla görünmez: "Şubenin verisi alınamadı" ve "Yeniden
       dene", şerit açık; veri sonra gelirse kalkar (`useShopSwitchFailed`). (2) Hızlı geçişte (A → B → C) yalnız son

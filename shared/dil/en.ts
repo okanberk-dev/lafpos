@@ -285,6 +285,11 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'ikiAdim.sifirlandi': '{eposta}: two-step sign-in reset',
   'ikiAdim.sifirlama.iz': 'Two-step reset {tarih} · {kim}',
   'ikiAdim.sifirlama.ortam': 'from the server settings',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'in another currency',
+  'tumu.toplamaGirmez': 'not in the total',
+  'tumu.liraYok': 'No figures yet today from any branch that sells in Turkish lira',
+  'tumu.liraCirosu': 'Today’s sales at branches that sell in Turkish lira',
 
   'hata.pin_invalid.401': 'Wrong PIN',
   'hata.rate_limited.429': 'Too many attempts. Try again in {sure}',

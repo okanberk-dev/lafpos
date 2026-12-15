@@ -301,6 +301,11 @@ export const tr = {
   'ikiAdim.sifirlandi': '{eposta}: iki adımlı giriş sıfırlandı',
   'ikiAdim.sifirlama.iz': 'İki adım {tarih} sıfırlandı · {kim}',
   'ikiAdim.sifirlama.ortam': 'sunucu ayarından',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'başka para biriminde',
+  'tumu.toplamaGirmez': 'toplama girmez',
+  'tumu.liraYok': 'Bugün için Türk lirasıyla çalışan hiçbir şubeden rakam gelmedi',
+  'tumu.liraCirosu': 'Türk lirasıyla çalışan şubelerin bugünkü cirosu',
 
   // Sunucu ve bağlantı hataları: anahtar `hata.<code>.<durum>` ya da `hata.<code>` (sunucunun HttpError kodu; aynı kod
   // başka işte başka anlamla geliyorsa durumla birlikte). Türkçede sunucunun kendi iletisi gösterilir; bu değerler yalnız
