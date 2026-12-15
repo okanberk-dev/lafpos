@@ -742,8 +742,11 @@ function Satis({ id }: { id: string }) {
     </div>
   );
 
+  // Satırın düzeni listenin kendi genişliğinden (`@container`), ekranınkinden değil: dikey tablette iki bölmeli ekranın satış
+  // sütunu ~310 px'tir, ekran genişliğine bakılsaydı adet düğmeleri ve tutar yanında ürün adı 30 px'e inerdi. Dar listede ad
+  // kendi satırında, adet ve tutar altında; üçünün yan yana sığdığı genişlikte (28rem) tek satır
   const satirListesi = (
-    <div ref={satirlarRef} tabIndex={-1} aria-label={t('perakende.satirlar')} className="scroll-thin min-h-0 flex-1 overflow-y-auto bg-surface outline-none">
+    <div ref={satirlarRef} tabIndex={-1} aria-label={t('perakende.satirlar')} className="scroll-thin @container min-h-0 flex-1 overflow-y-auto bg-surface outline-none">
       {!kalemVar ? (
         <div className="grid h-full min-h-48 place-items-center p-6">
           <EmptyState title={t('perakende.bosBaslik')}>{editable ? t('perakende.bosMetin') : null}</EmptyState>
@@ -762,7 +765,7 @@ function Satis({ id }: { id: string }) {
                 data-satir={it.id}
                 data-adet={it.qty}
                 className={cn(
-                  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-300 sm:grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,auto)]',
+                  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-300 @md:grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,auto)]',
                   sonEklenen === it.id && 'bg-[var(--admin-primary-soft)]',
                 )}
               >
@@ -770,7 +773,7 @@ function Satis({ id }: { id: string }) {
                   type="button"
                   disabled={!degisir}
                   onClick={() => setSatir({ id: it.id, kip: 'ana' })}
-                  className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default sm:col-span-1"
+                  className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default @md:col-span-1"
                 >
                   <span className="block truncate text-[15px] font-medium">{it.name}</span>
                   <span className="block truncate text-xs text-muted">
