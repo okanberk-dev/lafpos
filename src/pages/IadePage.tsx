@@ -18,7 +18,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useKisaTarih, useT } from '@/lib/dil';
 import { iadeDonusu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
-import { IadeFisi, printNow } from '@/lib/print';
+import { fisKabiDili, IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
 import { toast } from '@/lib/toast';
 
@@ -510,7 +510,7 @@ function Sonuc({ belge, donus, onYeni }: { belge: IadeBelgesiDTO; donus: string 
           </p>
           {belge.training && <Badge className="mt-2">{t('iade.egitim')}</Badge>}
         </div>
-        <div className="mx-auto max-w-sm rounded-[var(--r-tile)] border border-line bg-white p-3 text-left text-black">
+        <div lang={fisKabiDili(boot)} className="mx-auto max-w-sm rounded-[var(--r-tile)] border border-line bg-white p-3 text-left text-black">
           <IadeFisi boot={boot} belge={belge} />
         </div>
         <div className="flex flex-wrap justify-center gap-2 max-sm:[&>*]:flex-1">

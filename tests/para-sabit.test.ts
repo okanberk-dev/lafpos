@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DILLER, etkinDiliKur } from '@shared/dil';
 import { allocate, changeDue, parseTL, percentOf, splitEven, splitKdv, suggestCash, tl, tlCompact, tlPlain, tlShort } from '@shared/money';
 import {
   type CalcInput,
@@ -23,7 +24,8 @@ import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
  * değişmez. Beklenen çıktılar dosyadadır (tests/fixtures/para-hesap-tr.golden.json, tests/fixtures/fis-tr.golden.json);
  * fişlerin girdisi gerçek bir günün sunucu DTO'larıdır (tests/fixtures/fis-girdileri.json, anları sabit). Dosyalar
  * yalnız bilerek yeniden üretilir: ASILPOS_GOLDEN=1 npx vitest run --project node tests/para-sabit.test.ts. Gün sonu
- * yükünün tutarları tests/lafmaliyet-gun.test.ts ve tests/kabul-gunu.test.ts'in bayt bayt altın dosyalarındadır.
+ * yükünün tutarları tests/lafmaliyet-gun.test.ts ve tests/kabul-gunu.test.ts'in bayt bayt altın dosyalarındadır. Fişler
+ * cihazın arayüz dili Türkçeyken de İngilizceyken de aynı dosyayla karşılaştırılır (KP-19: fişin dili şubenindir).
  */
 
 const HESAP = new URL('./fixtures/para-hesap-tr.golden.json', import.meta.url);
@@ -206,7 +208,10 @@ async function fisler(): Promise<Record<string, string>> {
 }
 
 describe('Türkiye fişleri değişmez (src/lib/print.tsx)', () => {
-  it('her fişin HTML’i dosyayla bayt bayt aynı', async () => {
+  afterEach(() => etkinDiliKur('tr'));
+
+  it.each(DILLER)('her fişin HTML’i dosyayla bayt bayt aynı (cihazın dili: %s)', async (cihaz) => {
+    etkinDiliKur(cihaz);
     const f = await fisler();
     altin(FIS, f);
     // Girdi gerçekten tutar taşıyor: indirim, ikram, iptal, servis, kısmi ödeme, bahşiş, KDV dökümü

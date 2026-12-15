@@ -7,7 +7,7 @@ import { ALL_PERMISSIONS, effectivePermissions, ROLE_DEFAULTS } from '@shared/pe
 import { ekAcik, ekranAcik, ekYetkileriniSuz, PROFIL_EKRANLARI, yetkiAcik, yetkiSayaci } from '@shared/profil-ekranlari';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { addDays, businessDate } from '@shared/time';
-import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
+import type { BootstrapDTO, IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -629,22 +629,26 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(iadesiz.meta).not.toHaveProperty('iadeler');
     expect(kasaRaporuMetni(iadesiz.rapor, iadesiz.meta)).not.toContain('Önceki gün iadeleri');
 
-    // İngilizce mağazada iade fişi ve Z'nin iade bloğu Türkçe KDV başlığı basmaz
-    const { etkinDiliKur } = await import('@shared/dil');
+    // Kenya mağazasının iade fişi ve Z'nin iade bloğu şubenin dilinde (İngilizce), cihazın dili ne olursa olsun (KP-19);
+    // dili Türkçe olan şubede Türkçe
+    const { DILLER, etkinDiliKur } = await import('@shared/dil');
     const { createElement } = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const PRINT = '../src/lib/print';
     const { IadeFisi, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { IadeFisi: import('react').FC<Record<string, unknown>>; ZReceipt: import('react').FC<Record<string, unknown>> };
-    const boot = await h.ok('kasa', 'GET', '/bootstrap');
+    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(boot.profil?.dil).toBe('en');
     try {
-      etkinDiliKur('en');
-      const fisEn = renderToStaticMarkup(createElement(IadeFisi, { boot, belge }));
-      expect(fisEn).toContain('VAT rate / net');
-      expect(fisEn).not.toMatch(/KDV oranı|matrah/);
-      const zEn = renderToStaticMarkup(createElement(ZReceipt, { boot, date: '2026-12-12', zNo: 2, s: z2.summary, closedAt: Date.now() }));
-      expect(zEn).toContain('VAT rate / net');
-      etkinDiliKur('tr');
-      expect(renderToStaticMarkup(createElement(IadeFisi, { boot, belge }))).toContain('KDV oranı / matrah');
+      for (const cihaz of DILLER) {
+        etkinDiliKur(cihaz);
+        const fisEn = renderToStaticMarkup(createElement(IadeFisi, { boot, belge }));
+        expect(fisEn).toContain('VAT rate / net');
+        expect(fisEn).not.toMatch(/KDV oranı|matrah/);
+        const zEn = renderToStaticMarkup(createElement(ZReceipt, { boot, date: '2026-12-12', zNo: 2, s: z2.summary, closedAt: Date.now() }));
+        expect(zEn).toContain('VAT rate / net');
+        expect(zEn).toContain('Returns from earlier days');
+        expect(renderToStaticMarkup(createElement(IadeFisi, { boot: { ...boot, profil: { ...boot.profil!, dil: 'tr' } }, belge }))).toContain('KDV oranı / matrah');
+      }
     } finally {
       etkinDiliKur('tr');
     }

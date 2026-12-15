@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.60.0 (15 Aralık 2026)
+
+- Kasadan çıkan fişin dili artık şubenin dilidir; kasiyerin cihazında seçtiği dil yalnız ekranı değiştirir. Kenya
+  mağazasında cihaz Türkçe olsa da iade fişi, fişlerdeki vergi satırları ve gün sonu çıktısındaki iade bölümü İngilizce
+  basılır; satış fişinin ve gün sonunun öteki yazıları şimdilik Türkçe. Dili Türkçe olan şubelerde (bugünkü Türkiye
+  kasaları) fiş değişmedi; cihazda İngilizce seçiliyken de aynı basılır.
+
 ## 0.59.0 (15 Aralık 2026)
 
 - Mağaza kasasında önceki günlerin fişinden iade satış ekranından da başlar: İşlemler › İade. İade bitince ya da

@@ -3110,7 +3110,7 @@ değişmedi.**
 | para birimi | `TRY`, `KES` | `TRY` | Ülkeden gelir; ilk satıştan sonra değişmez |
 | iş türü | `kafe`, `perakende` | `kafe` | İlk satıştan sonra değişmez |
 | sektör | yok, `ev_yasam` (ileride `market`, `giyim`) | yok | Yalnız perakendede; liste kodda durur, yeni sektör göç istemez |
-| dil | `tr`, `en` | `tr` | Şubenin varsayılan dili; kasada cihaz düzeyinde değiştirilebilir |
+| dil | `tr`, `en` | `tr` | Şubenin varsayılan dili; ekranda cihaz düzeyinde değiştirilebilir, fişte değişmez |
 | sahiplik | `kendi`, `franchise` | `kendi` | Kasaya gitmez |
 | özellikler | plan §3.4'teki kimlikler | iş türünün varsayılan kümesi | Kafe şubelerinin bugünkü kayıtlı dizisi değişmez |
 
@@ -3125,7 +3125,7 @@ değişmedi.**
   "paraBirimi": "KES",          // ISO 4217
   "yerel": "en-KE",             // sayı ve tarih biçimi (BCP 47)
   "kesir": 0,                   // fiyat ve toplam gösteriminde ondalık hane; saklanan tutar hep alt birim tam sayıdır
-  "dil": "en",                  // tr | en: arayüzün ve fişin varsayılan dili
+  "dil": "en",                  // tr | en: arayüzün varsayılan dili, fişin dili
   "vergi": {
     "varsayilan": "B",
     "kodlar": [ { "kod": "B", "oran": 16 }, { "kod": "C", "oran": 0 }, { "kod": "A", "oran": 0, "muaf": true } ]
@@ -3186,8 +3186,10 @@ değişmedi.**
   kod doğrudur, yalnız etiket değişir; KRA'nın kod listesi değişmedikçe olmaz. Profilde vergi bölümü yoksa (Türkiye)
   hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
-- **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
-  yazılmaz).
+- **Dil:** `dil` şubenin varsayılanıdır; ekranda kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
+  yazılmaz). Fişte değil: fişin dili hep şubenin `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen
+  dil kâğıdı değiştirmez. Profil yoksa fiş Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi
+  İngilizcedir.
 - **Profil seviyesi** (KP-4'ün ikinci parçası): profili varsayılan olmayan kasa, profilini uygulayamayan derlemeye
   dönmez ve onu kurmaz (§4f "Menü kipini bilmeyen sürüme inilmez"in eşi; derlemenin seviyesi `surum.json`'da). Para,
   vergi, bildirim ve stok davranışını profile bağlayan her PR seviyeyi artırır. Profilsiz kasada bu denetim hiçbir şeyi

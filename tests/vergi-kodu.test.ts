@@ -94,6 +94,8 @@ describe('çözüm kuralı (saf)', () => {
       expect([vergiEtiketi({ rate: 10 }), vergiEtiketi({ rate: 16, code: 'B' }), vergiEtiketi({ rate: 0, code: 'C' }), vergiEtiketi({ rate: 0, code: 'A' })]).toEqual(['%10', 'KDV B %16', 'KDV C %0', 'Muaf']);
       etkinDiliKur('en');
       expect([vergiEtiketi({ rate: 10 }), vergiEtiketi({ rate: 16, code: 'B' }), vergiEtiketi({ rate: 0, code: 'C' }), vergiEtiketi({ rate: 0, code: 'A' })]).toEqual(['%10', 'VAT B 16%', 'VAT C 0%', 'Exempt']);
+      // Dil verilince (fiş) cihazın dili sorulmaz
+      expect([vergiEtiketi({ rate: 10 }, 'tr'), vergiEtiketi({ rate: 16, code: 'B' }, 'tr'), vergiEtiketi({ rate: 0, code: 'A' }, 'tr')]).toEqual(['%10', 'KDV B %16', 'Muaf']);
     } finally {
       etkinDiliKur('tr');
       vergiAyarla(null);
@@ -294,15 +296,15 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
       ]),
     );
     expect(o.totals.kdv.find((r) => r.code === 'A')!.gross).toBe(30000);
-    // Fiş: muaf "Muaf", %0 "KDV C %0", %16 "KDV B %16" (sunucu ve testte dil Türkçe)
+    // Fiş şubenin dilinde (Kenya: İngilizce; KP-19): muaf "Exempt", %0 "VAT C 0%", %16 "VAT B 16%". Testte cihazın dili Türkçe
     // Ekran sunucuyla aynı süreçte: profilin kodları sunucunun uyguladığı (src/lib/para.ts da açılış verisinden kurar)
     boot = await h.acilis<BootstrapDTO>('mudur');
     const PRINT = '../src/lib/print';
     const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
     const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
-    expect(fis).toMatch(/Muaf \/ [\d,]+\.\d\d/);
-    expect(fis).toMatch(/KDV C %0 \/ [\d,]+\.\d\d/);
-    expect(fis).toMatch(/KDV B %16 \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/Exempt \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/VAT C 0% \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/VAT B 16% \/ [\d,]+\.\d\d/);
 
     await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: nakit.id, amount: o.total });
     // Kısmi iade: %16'lı kalemin biri; iade edilen parça kodunu taşır, döküm küçülür
@@ -326,7 +328,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     ]);
     expect(z.summary.kdv.reduce((a, r) => a + r.gross, 0)).toBe(z.summary.netSales);
     const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
-    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Muaf', 'KDV C %0', 'KDV B %16']);
+    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Exempt', 'VAT C 0%', 'VAT B 16%']);
     const yuk = await h.ok<{ currency?: string; z: { vat: { rate: number; code?: string; base: number; vat: number }[] } }>('patron', 'GET', `/sync/lafmaliyet/gun/${gun.id}`);
     expect(yuk.z.vat.map((v) => [v.rate, v.code])).toEqual([
       [0, 'A'],
@@ -439,7 +441,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
       { rate: 0, code: 'A', gross: 21000, base: 21000, kdv: 0 },
       { rate: 10, gross: 11000, base: 10000, kdv: 1000 },
     ]);
-    expect(o.totals.kdv.map(vergiEtiketi)).toEqual(['Muaf', '%10']);
+    expect(o.totals.kdv.map((r) => vergiEtiketi(r))).toEqual(['Muaf', '%10']);
     await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: nakit.id, amount: o.total });
     expect(db.select().from(schema.businessDays).where(isNull(schema.businessDays.closedAt)).get()?.id).toBe(id.gun);
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: null });
@@ -491,11 +493,11 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(kayit.at(-1)?.message).toBe('Şube profilinin vergi kodları değişti: Muaf Tohum vergi kodu A → D (KDV %0)');
     const boot = await h.acilis<BootstrapDTO>('patron');
     expect(boot.products.find((p) => p.id === id.tohum)?.taxCode).toBe('D');
-    // Eski Z (A satırı, profil değişmeden önce kapandı): yeniden basılan Z'de etiketi "Muaf"
+    // Eski Z (A satırı, profil değişmeden önce kapandı): yeniden basılan Z'de etiketi "Exempt" (muaf; fiş şubenin dilinde)
     const z = await h.ok<{ day: { date: string; zNo: number; closedAt: number | null }; summary: ZSummary }>('patron', 'GET', `/cash/days/${id.gun}`);
     const PRINT = '../src/lib/print';
     const { ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { ZReceipt: FC<Record<string, unknown>> };
     const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
-    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Muaf', 'KDV C %0', '%10', 'KDV B %16']);
+    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Exempt', 'VAT C 0%', '%10', 'VAT B 16%']);
   });
 });

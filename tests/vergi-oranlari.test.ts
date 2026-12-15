@@ -367,13 +367,13 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(o.totals.kdv.reduce((a, r) => a + r.gross, 0)).toBe(o.total);
     expect(o.totals.kdv.find((r) => r.rate === 0)!.kdv).toBe(0);
 
-    // Fiş: oran başına satır, Türkçe döküm başlığı bugünkü gibi (dil KP-19)
+    // Fiş: oran başına satır, etiket şubenin dilinde (Kenya: İngilizce; KP-19)
     boot = await h.acilis<BootstrapDTO>('mudur');
     const PRINT = '../src/lib/print';
     const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
     const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
-    expect(fis).toMatch(/%16 \/ [\d,]+\.\d\d/);
-    expect(fis).toMatch(/%0 \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/VAT B 16% \/ [\d,]+\.\d\d/);
+    expect(fis).toMatch(/VAT C 0% \/ [\d,]+\.\d\d/);
 
     await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: boot.paymentMethods.find((m) => m.name === 'Nakit')!.id, amount: o.total });
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: null });
@@ -386,7 +386,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(z.summary.kdv.reduce((a, r) => a + r.gross, 0)).toBe(z.summary.netSales);
     expect(z.summary.netSales).toBe(o.total);
     const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
-    expect(zFis).toMatch(/%16 \/ [\d,]+\.\d\d/);
-    expect(zFis).toMatch(/%0 \/ [\d,]+\.\d\d/);
+    expect(zFis).toMatch(/VAT B 16% \/ [\d,]+\.\d\d/);
+    expect(zFis).toMatch(/VAT C 0% \/ [\d,]+\.\d\d/);
   });
 });
