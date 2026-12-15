@@ -8,6 +8,7 @@ import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { type Ceviri, type Dil, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
 import { businessDate, fmtTime } from '@shared/time';
 import { DilSecimi } from '@/components/DilSecimi';
 
@@ -15,6 +16,8 @@ interface LoginInfo {
   users: { id: string; name: string; role: string; color: string }[];
   businessName: string;
   demoPins: { name: string; pin: string }[] | null;
+  /** Yalnız mağaza kasasında: barkod okuyucu kullanılır, kilitliyken okutulan PIN sayılmaz (src/lib/okuyucu/PinKorumasi.tsx) */
+  okuyucu?: true;
 }
 
 /**
@@ -35,6 +38,8 @@ export function LoginPage() {
   const [pin, setPin] = useState('');
   // Hata nesnesi saklanır, metni çizerken kurulur: dil değişince ileti de o dilde görünür
   const [error, setError] = useState<unknown>(null);
+  // Mağazada: kilitliyken barkod okutuldu, PIN sayılmadı; sonraki tuşa dek "önce giriş yapın" yazar
+  const [okutuldu, setOkutuldu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const info = useQuery({
@@ -55,6 +60,7 @@ export function LoginPage() {
     if (value.length < 4 || busy) return;
     setBusy(true);
     setError(null);
+    setOkutuldu(false);
     try {
       await login(value);
       navigate('/', { replace: true });
@@ -69,6 +75,7 @@ export function LoginPage() {
   const press = (k: string) => {
     if (busy) return;
     setError(null);
+    setOkutuldu(false);
     if (k === 'back') {
       setPin(pin.slice(0, -1));
       return;
@@ -85,6 +92,13 @@ export function LoginPage() {
     setPin(next);
     // 6 hane dolunca kendiliğinden girer; 4-5 haneli PIN için "Giriş"e basılır
     if (next.length === 6) void submit(next);
+  };
+
+  // Okutulan barkod tuş takımına düşmez; önceki yarım PIN de boşalır: kişi baştan, temiz kutuya yazar
+  const barkodOkutuldu = () => {
+    setPin('');
+    setError(null);
+    setOkutuldu(true);
   };
 
   const today = businessDate(now);
@@ -163,8 +177,9 @@ export function LoginPage() {
             </div>
             <PinDots filled={pin.length} className="mb-2 justify-start gap-3.5 [&>span]:size-3.5" />
             <div role="alert" className="mb-3 min-h-5 text-balance text-[13px] font-medium text-[var(--admin-danger-ink)]">
-              {error != null && errorMessage(error)}
+              {error != null ? errorMessage(error) : okutuldu && <span className="text-warning-ink">{t('giris.okutma')}</span>}
             </div>
+            <PinKorumasi etkin={info.data?.okuyucu === true} onOkutma={barkodOkutuldu} />
             {/* Ortak tuş takımı; fiziksel klavye de girer (rakam, Backspace, Delete, Enter) */}
             <Numpad size="lg" keyboard onKey={press} confirm={{ label: t('giris.giris'), disabled: pin.length < 4 || busy, onPress: () => press('ok') }} />
             {info.data?.demoPins && (

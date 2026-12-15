@@ -1,4 +1,4 @@
-import { rolAcik } from '@shared/profil-ekranlari';
+import { ekAcik, rolAcik } from '@shared/profil-ekranlari';
 import { kasaProfili } from '../lib/profil';
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -27,7 +27,11 @@ function ornekPinler(users: { name: string; role: string }[]): { name: string; p
   return acik.map((u) => ({ name: (ingilizce && ORNEK_HESAP_EN[u.role]) || u.name, pin: u.pin }));
 }
 
-/** Giriş ekranı: etkin personelin adı ve rengi (PIN yok). Kurulum modunda örnek PIN'ler de döner. */
+/**
+ * Giriş ekranı: etkin personelin adı ve rengi (PIN yok). Kurulum modunda örnek PIN'ler de döner. Mağaza kasasında `okuyucu`
+ * eklenir: ekran oturumsuzdur, profili açılış verisinden bilemez; kilitliyken okutulan barkodu PIN saymasın diye buradan
+ * öğrenir. Kafede alan hiç gitmez, yanıt bayt bayt eskisi (tests/giris-okutma.test.ts)
+ */
 authRoutes.get('/users', (c) => {
   const users = db
     .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, color: schema.users.color })
@@ -40,6 +44,7 @@ authRoutes.get('/users', (c) => {
     users,
     businessName: s.businessName,
     demoPins: s.demoMode ? ornekPinler(users) : null,
+    ...(ekAcik('magazaSatis', kasaProfili()) ? { okuyucu: true } : {}),
   });
 });
 

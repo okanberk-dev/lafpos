@@ -20,6 +20,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'giris.hosgeldiniz': 'Welcome',
   'giris.pinGirin': 'Enter your PIN to continue',
   'giris.giris': 'Enter',
+  'giris.okutma': 'Sign in first, then scan the item again',
   'giris.demoBaslik': 'Trial mode: sample PINs',
   // Henüz çevrilmeyen ekranların adları Türkçe (ekranda öyle görünür); menünün adı sözlükteki gibi
   'giris.demoNot': 'When the trial is over, the owner goes to Admin › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla”; the sample PINs stop working',

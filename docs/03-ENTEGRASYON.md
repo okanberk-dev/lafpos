@@ -3459,6 +3459,24 @@ anabilir) buluta ve denetim kaydına yazılmaz. Geri çağırmanın yanıtı yol
 yineler; sunucu ilk sonucu kasa içi `sync_state`'te (`geri-cagir:` anahtarı: satış, kişi ve sonuç; 24 saat) tutar ve
 yinelemeye onu döner, ikinci kez yazmaz.
 
+**PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
+takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;
+onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi
+kapatın"). Giriş ekranı oturumsuz olduğu için profili açılış verisinden bilemez: oturumsuz `GET /api/auth/users` yanıtı yalnız
+`magazaSatis` açıkken (iş türü perakende) `okuyucu: true` taşır; onay penceresi profili önbellekteki açılış verisinden okur.
+Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). PIN istenen
+yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
+barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
+4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
+satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür ekranlar) geçerlidir. İstisna:
+düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış ekranının
+dinleyicisi görür ve okutmayı onun kuralı ayırır (Enter ya da Tab'la biten en az 4 karakter, sessizlikle biten en az 8;
+ortalama en çok 35 ms). Orada çok hızlı yazılan PIN ve Enter okutma sayılabilir (PIN gitmez, satış ekranı uyarır, pencere
+açık kalır); tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise onaya okutma diye ulaşmaz: ilk altı hanesi PIN kutusuna
+düşer, Enter onu onay denemesi olarak gönderir. İkisi de taban sürümdeki davranıştır (`tests/giris-okutma-ekran.test.ts`).
+Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
+istek gitmez.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da

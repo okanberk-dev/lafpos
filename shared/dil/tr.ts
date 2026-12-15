@@ -23,6 +23,8 @@ export const tr = {
   'giris.hosgeldiniz': 'Hoş geldiniz',
   'giris.pinGirin': 'Devam etmek için PIN kodunuzu girin',
   'giris.giris': 'Giriş',
+  // Mağaza kasası kilitliyken barkod okutulunca (PIN denemesi sayılmaz)
+  'giris.okutma': 'Önce giriş yapın, sonra ürünü yeniden okutun',
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
