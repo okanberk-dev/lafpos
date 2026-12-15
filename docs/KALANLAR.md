@@ -162,10 +162,8 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 - Uzakta bayat dallar: mağaza kasası (#354) birleşti, eski zincirin dokuz dalı uzakta duruyor (`urun-alanlari-dil`,
   `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`, `kasa-stok-belgesi`,
   `gunler-arasi-iade`) ve yerel `magaza-kasasi` dalı; silmek sahibin onayıyla.
-- Ürünün kasa adı (`shared/pos-name.ts` `posNameOf`, `posName` boşken) Türkçe kuralla büyük harfe çevrilir: İngilizce
-  profilli Kenya kasasında "Pillow" kasada ve panele giden satış satırında "PİLLOW" olur (noktalı İ). Eşleştirme I / İ
-  farkını yok saydığı için hesap bozulmaz, yalnız görünüş. Düzeltme dile göre büyük harf (`en` profilinde
-  `toLocaleUpperCase('en')`); satışta dondurulan adlar değişmez, kafe aynı kalır. Sahibin onayıyla ayrı PR.
+- AsilPOS Uzaktan'ın boy uyarısındaki satır adı (`src/pages/kontrol/yardimci.ts` `boyUyarisi`) ülkesiz, Türkçe kuralla
+  hesaplanıyor; Kenya kasasında uyarı metni "PİLLOW" gösterir. Kasa başına profil KP-11 ile gelince ülke geçirilecek.
 
 **Sahibin kararını bekleyenler** (`docs/09-KENYA-PERAKENDE.md` §9, soru 12 … 17): eTIMS mi yalnız muhasebe mi; Kenya
 şubesini kim yönetecek; hangi muhasebe yazılımı; sayım cihazı; kasiyer stok adedini görür mü; Kenya'da fatura bağlantısı.

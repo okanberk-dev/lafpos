@@ -52,6 +52,16 @@ export const VARSAYILAN_PROFIL: SubeProfili = Object.freeze({ v: PROFIL_SURUMU, 
 const ULKE_YEREL: Record<Ulke, string> = { TR: 'tr-TR', KE: 'en-KE' };
 const PARA_KESIR: Record<ParaBirimi, number> = { TRY: 2, KES: 0 };
 
+/**
+ * Ürün adının büyük harfi şubenin ülkesinin kuralıyla (sahip, 15 Aralık 2026: Türkiye ve Kenya ayrı; ayrım ülkeden, arayüz
+ * dilinden değil). Türkiye'de "i" → "İ" (bugünkü `tr-TR`), Kenya'da İngilizce kural "i" → "I" ("Pillow" → "PILLOW", "pide"
+ * → "PIDE"). Ülke verilmezse (profili gelmemiş kasa, eski çağrı) Türkiye: çıktı bayt bayt aynı. Yerel ülkenin olağanından
+ * (`ULKE_YEREL`); profilin `yerel` alanına bakılmaz (sayı ve tarih biçimidir)
+ */
+export function ulkeBuyukHarf(s: string, ulke: Ulke = VARSAYILAN_PROFIL.ulke): string {
+  return s.toLocaleUpperCase(ULKE_YEREL[ulke] ?? ULKE_YEREL.TR);
+}
+
 /** Okuma sonucu: `yok` alan gelmedi (değişiklik yok); `gecersiz` profil bütünüyle uygulanmaz, eldeki korunur */
 export type ProfilOkuma = { durum: 'yok' } | { durum: 'gecersiz'; neden: string } | { durum: 'gecerli'; profil: SubeProfili };
 

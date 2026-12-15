@@ -374,10 +374,12 @@ function magazaBarkodu<T extends { barcode?: string | null }>(input: T): void {
 function assertPosNameFree(self: Pick<ProductRow, 'name' | 'posName' | 'priceL' | 'siteMenuId'> & { id: string | null }) {
   if (!self.posName?.trim()) return;
   const suffix = getSettings().posSizeSuffix;
+  // İletideki adlar kasanın yazacağı gibi (büyük harf şubenin ülkesinin kuralıyla); çakışma anahtarı ülkeden bağımsız
+  const ulke = kasaProfili().ulke;
   // Siteye bağlı kalem site kimliğiyle ayrılır (gün sonu satırının anahtarı: site kimliği + boy)
   const extOf = (p: Pick<ProductRow, 'siteMenuId'>) => p.siteMenuId || null;
   const rowKey = (p: Pick<ProductRow, 'siteMenuId'>, size: 'M' | 'L' | 'TEK') => `${extOf(p) ?? ''}|${posSlotOf(extOf(p), size) ?? ''}`;
-  const mine = posNamesOf(self, suffix).map((n) => ({ ...n, key: posNameKey(n.name), row: rowKey(self, n.size) }));
+  const mine = posNamesOf(self, suffix, ulke).map((n) => ({ ...n, key: posNameKey(n.name), row: rowKey(self, n.size) }));
   for (const m of mine) {
     const r = reservedPosName(m.name);
     if (!r) continue;
@@ -388,7 +390,7 @@ function assertPosNameFree(self: Pick<ProductRow, 'name' | 'posName' | 'priceL' 
   }
   const others = db.select().from(schema.products).all().filter((p) => p.id !== self.id);
   for (const o of others) {
-    for (const n of posNamesOf(o, suffix)) {
+    for (const n of posNamesOf(o, suffix, ulke)) {
       const hit = mine.find((m) => m.key === posNameKey(n.name) && m.row !== rowKey(o, n.size));
       if (hit) throw conflict(`"${hit.name}" Asil paneli adı ${o.name}${n.size === 'TEK' ? '' : ` (${n.size})`} ürününde kullanılıyor; başka bir ad yazın`, 'pos_name_taken');
     }
@@ -554,11 +556,13 @@ adminRoutes.patch('/products/:id', async (c) => {
   // lafmaliyet adı boşsa eski etkin adla sabitlenir (ürün yazımıyla aynı işlemde, denetim kaydında); doluysa ya da istek
   // yenisini veriyorsa dokunulmaz. L boyu eklenip kaldırılınca satır adı boy ekiyle kaçınılmaz olarak değişir (Uzaktan
   // penceresi kaydetmeden önce söyler)
-  const keptPosName = !synced && input.name !== undefined && input.name !== p.name && !p.posName?.trim() && !input.posName?.trim() ? basePosName(p, suffix) : null;
+  // Sabitlenen ad kasanın o ana dek yazdığıyla aynı: büyük harf şubenin ülkesinin kuralıyla (Kenya'da "PILLOW")
+  const ulke = kasaProfili().ulke;
+  const keptPosName = !synced && input.name !== undefined && input.name !== p.name && !p.posName?.trim() && !input.posName?.trim() ? basePosName(p, suffix, ulke) : null;
   if (keptPosName) input.posName = keptPosName;
   // Yalnız lafmaliyet adı değişiyorsa denetlenir: eski bir çakışma istasyon ya da renk kaydını engellemesin
   const next = { ...p, name: input.name ?? p.name, priceL: input.priceL !== undefined ? input.priceL : p.priceL, posName: input.posName !== undefined ? input.posName : p.posName };
-  const namesOf = (x: typeof next) => posNamesOf(x, suffix).map((n) => `${n.size}:${posNameKey(n.name)}`).join('|');
+  const namesOf = (x: typeof next) => posNamesOf(x, suffix, ulke).map((n) => `${n.size}:${posNameKey(n.name)}`).join('|');
   if (namesOf(next) !== namesOf(p)) assertPosNameFree(next);
   const patch = { ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)), ...(yeniKod ? { taxCode: yeniKod } : {}), ...magazaYazimi(magaza) };
   // Porsiyon doldurulunca (sayaç 0'dan yukarı) ürün satışa açılır. Kapalı ve siteye bağlıysa önce sitede (yalnız

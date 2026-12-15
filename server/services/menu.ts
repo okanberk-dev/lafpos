@@ -2,9 +2,10 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { happyHourPercentAt } from '@shared/order-calc';
 import { posNameOf } from '@shared/pos-name';
 import type { SelectedOption, Size } from '@shared/types';
-import { type DB, schema, type Tx } from '../db/client';
+import { type DB, db, schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
 import { bad, conflict, notFound } from '../lib/http';
+import { kasaProfili } from '../lib/profil';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 
@@ -200,10 +201,11 @@ export function happyHourPercent(t: Tx | DB, product: Product, nowMs = Date.now(
 
 /**
  * lafmaliyet satış listesindeki ad: tek boylu üründe posName'i, iki boylu üründe posName taban ad + boy eki; posName
- * yoksa "AD BOYEKİ". Kural `shared/pos-name.ts`'te (docs/03-ENTEGRASYON.md §3.1).
+ * yoksa "AD BOYEKİ". Kural `shared/pos-name.ts`'te (docs/03-ENTEGRASYON.md §3.1). Büyük harf şubenin ülkesinin kuralıyla
+ * (uygulanan şube profilinin `ulke`'si; profili gelmemiş kasada Türkiye, bugünkü gibi): kalem bununla satışta donar
  */
-export function posNameFor(product: Pick<Product, 'name' | 'posName' | 'priceL'>, size: Size): string {
-  return posNameOf(product, size, getSettings().posSizeSuffix);
+export function posNameFor(product: Pick<Product, 'name' | 'posName' | 'priceL'>, size: Size, t: Tx | DB = db): string {
+  return posNameOf(product, size, getSettings().posSizeSuffix, kasaProfili(t).ulke);
 }
 
 /** Ürünün istasyonu: ürüne özel, yoksa kategorininki */

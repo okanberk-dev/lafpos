@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SlidersHorizontal, Star, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tlShort } from '@shared/money';
+import { type Ulke, ulkeBuyukHarf } from '@shared/profil';
 import { searchProducts } from '@shared/urun-arama';
 import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { urunGorselleriAcik } from '@shared/urun-karti';
@@ -50,12 +51,13 @@ function isOpaque(img: HTMLImageElement): boolean {
 /** Kartın görsel adresi: kasada sunucunun küçük kopyası, demoda sitenin küçültme ucu */
 const thumbUrl = (p: ProductDTO) => (!p.image ? null : DEMO ? demoProductImage(p.image) : `/media/products/${p.id}?v=${imageVersion(p.image)}`);
 
-const initials = (name: string) =>
+/** Görselsiz kartın baş harfleri: büyük harf şubenin ülkesinin kuralıyla (Kenya'da "iced tea" → "IT"; profilsiz kasada Türkçe) */
+const initials = (name: string, ulke?: Ulke) =>
   name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]!.toLocaleUpperCase('tr-TR'))
+    .map((w) => ulkeBuyukHarf(w[0]!, ulke))
     .join('');
 
 export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: ProductDTO, size: Size) => void; onCustomize: (p: ProductDTO, size: Size) => void }) {
@@ -305,7 +307,7 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
   const src = image && !broken ? thumbUrl(p) : null;
   const boot = useBoot();
   const hue = boot.categories.find((c) => c.id === p.categoryId)?.color;
-  const heads = <span className="text-[13px] font-semibold text-muted">{initials(label)}</span>;
+  const heads = <span className="text-[13px] font-semibold text-muted">{initials(label, boot.profil?.ulke)}</span>;
   return (
     <button
       type="button"
@@ -451,7 +453,7 @@ function ProductTile({
                 className="h-10"
                 fallback={
                   <span className="text-xl font-semibold tracking-tight text-[var(--admin-border-field)]/80" style={hue ? { color: `color-mix(in oklab, ${hue} 55%, var(--surface-2))` } : undefined}>
-                    {initials(label)}
+                    {initials(label, boot.profil?.ulke)}
                   </span>
                 }
               />

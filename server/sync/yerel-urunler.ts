@@ -2,6 +2,7 @@ import { ikizAnahtari, ikizCiftleri, KALDIRILAN, TEMIZLENECEK } from '@shared/me
 import { PLATFORM_FEE_POS_NAME, PLATFORM_UNMATCHED_POS_NAME, posNameKey, posNameOf, type PosSize } from '@shared/pos-name';
 import { etkinVergiKoduAlani } from '@shared/vergi';
 import { db, schema } from '../db/client';
+import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
 
 /**
@@ -137,6 +138,8 @@ export function yerelUrunler(): YerelUrun[] {
   );
   const kayit = new Map(urunler.map((p) => [p.id, p]));
   const suffix = getSettings().posSizeSuffix;
+  // Satır adının büyük harfi şubenin ülkesinin kuralıyla (adisyon kalemiyle aynı; panel adı I / İ farkı gözetmeden eşler)
+  const ulke = kasaProfili().ulke;
   const out: YerelUrun[] = [];
   for (const p of urunler) {
     if (p.extSource || p.isService) continue;
@@ -151,7 +154,7 @@ export function yerelUrunler(): YerelUrun[] {
       id: p.id,
       name: kirp(p.name, AD_EN_COK),
       category: kategori.has(p.categoryId) ? kirp(kategori.get(p.categoryId)!, KATEGORI_EN_COK) : null,
-      posNames: boylar.map((b) => kirp(posNameOf({ name: p.name, posName: p.posName ?? null, priceL: p.priceL ?? null }, b, suffix), AD_EN_COK)),
+      posNames: boylar.map((b) => kirp(posNameOf({ name: p.name, posName: p.posName ?? null, priceL: p.priceL ?? null }, b, suffix, ulke), AD_EN_COK)),
       price: toTL(p.price),
       priceL: p.priceL != null ? toTL(p.priceL) : null,
       kdv: p.kdvRate,

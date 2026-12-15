@@ -4,6 +4,7 @@ import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plu
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { netMarginPct, paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
+import { type Ulke, ulkeBuyukHarf } from '@shared/profil';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
@@ -81,9 +82,9 @@ const status = (p: ProductDTO) =>
 /**
  * Ürünün baş harfleri kategori renginin açık tonunda (kasadaki ürün kartıyla aynı dil): dolu renk ve beyaz harf
  * listenin en yüksek sesiydi, açık seçilmiş kategori renginde de okunmazdı. Harf, kategori rengiyle mürekkebin
- * karışımı: iki temada ve her renkte okunur
+ * karışımı: iki temada ve her renkte okunur. Büyük harf şubenin ülkesinin kuralıyla (Kenya'da "iced tea" → "IT")
  */
-function ProductMark({ name, color }: { name: string; color: string }) {
+function ProductMark({ name, color, ulke }: { name: string; color: string; ulke?: Ulke }) {
   return (
     <span
       aria-hidden="true"
@@ -94,13 +95,15 @@ function ProductMark({ name, color }: { name: string; color: string }) {
           : { background: 'var(--admin-panel)', color: 'var(--admin-text-soft)' }
       }
     >
-      {name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0])
-        .join('')
-        .toLocaleUpperCase('tr-TR')}
+      {ulkeBuyukHarf(
+        name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join(''),
+        ulke,
+      )}
     </span>
   );
 }
@@ -267,7 +270,7 @@ export default function MenuAdmin() {
       header: 'Ürün',
       cell: (p) => (
         <span className="flex items-center gap-3">
-          <ProductMark name={p.name} color={catOf(p)?.color ?? ''} />
+          <ProductMark name={p.name} color={catOf(p)?.color ?? ''} ulke={boot.profil?.ulke} />
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 font-medium text-[var(--admin-text)]">
               {/* Gizli ürün soluk değil (metin AA altına, ⋯ devre dışı görünürdü): ikon ve sakin ad; durum rozeti de söyler */}

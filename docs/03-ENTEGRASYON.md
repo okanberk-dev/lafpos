@@ -709,6 +709,13 @@ KARAOKE ODASI;3;3.000,00
   eki olmadan saklanmış eski iki boylu kalem (`LATTE`) satılan boyun ekini alır (`LATTE LARGE`), M ve L birleşmez.
   lafmaliyet I/İ ve büyük/küçük harf farkını yok saydığı için ModPOS'tan öğrenilmiş `pos_mappings` kayıtları
   çalışmaya devam eder; tutmayan ad bir kez eşlenir.
+- **Büyük harf şubenin ülkesinden** (sahip, 15 Aralık 2026; kasa 0.58.1): Türkiye'de Türkçe kural (`İSTANBUL SİMİDİ`,
+  bayt bayt eskisi gibi), Kenya'da İngilizce kural (`Pillow` → `PILLOW`, `pide` → `PIDE`). Ülke uygulanan şube profilinin
+  `ulke`'sidir (§4i; profil yoksa Türkiye), arayüz dili değil; aynı kural ürün adı değişince sabitlenen `posName`'de ve
+  yerel ürün listesinin (§4.13) satır adlarında. Override (`posName`) olduğu gibi kalır. Satılmış kalemin adı yeniden
+  yazılmaz ve satır anahtarı ülkeden bağımsızdır (`posNameKey`, lafmaliyet `posMatchKey`): Kenya kasası sürümü gün
+  açıkken kurarsa ("Şimdi güncelle") günün iki yazımı (`PİLLOW` eski kalemde, `PILLOW` yenide) tek satırda toplanır,
+  satırın adı ilk görülen yazımdır; ikram, iptal ve indirim kaydı satırın adını taşır. Ertesi günden yeni yazım gider.
 - **Satır anahtarı `posName | siteMenuId | slot`** (ad harf farkı gözetmeden; `slot` yalnız siteye bağlı satırda
   anahtara girer: POS-KİMLİK'in panelden gelen bağsız iki boylu üründe yazdığı boy anahtara girmez). lafmaliyet bir günde bir ada bir
   satır ister; aynı ad iki ayrı kaleme ya da boya düşerse ikincisine boy eki, yine çakışırsa site kimliği eklenir
