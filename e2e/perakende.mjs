@@ -32,6 +32,10 @@
  * - Günler arası iade (KP-17a): bir günün satışı kapanıp önceki iş günü olur; kasiyer dört görünümde Kasa'nın "İade"
  *   düğmesinden fişi numarasıyla bulur, bir adedi müdürün PIN'iyle iade eder; arama, döküm ve sonuç ekranları denetlenir,
  *   bugünün iadeleri ve Z'nin "Önceki gün iadeleri" bloğu doğrulanır.
+ * - Satış ekranından İade (KP-17; `satistanIade`): içinde ürün olan açık satışta İşlemler › İade; vazgeçince de iade bitince
+ *   de "Satışa dön" aynı satışa döner, satırları durur, okuyucu yine ekler; `iade.yap`'sız kasiyerin menüsünde İade yok.
+ *   Dönüş geçmişte satışın ikinci kaydını bırakmaz (Geri satıştan önceki ekrana; ödeme ve yeni satıştan sonra kapanan satışa
+ *   değil); iade isteği yoldayken dönülürse olmayan iade bildirimle söylenir.
  * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
@@ -755,8 +759,9 @@ export async function runPerakende(browser) {
           await context.close();
         }
       }
+      const satistan = await satistanIade(browser, server, a, { yastik, satis }, IADE_GORUNUMLERI, failures, denetle, IADE_403);
       const iadeler = (await a.call('kasa', 'GET', '/iade/bugun')).rows;
-      const n = IADE_GORUNUMLERI.length;
+      const n = IADE_GORUNUMLERI.length + satistan;
       if (iadeler.length !== n || iadeler.some((r) => r.total !== 10_000 || r.approverName == null)) failures.push(`iade: bugünün iadeleri ${JSON.stringify(iadeler.map((r) => [r.no, r.total, r.approverName]))}`);
       const z = (await a.call('mudur', 'GET', '/cash/day')).summary;
       if (z.oncekiGunIadeleri?.count !== n || z.oncekiGunIadeleri?.cash !== n * 10_000) failures.push(`iade: Z'nin önceki gün iadeleri ${JSON.stringify(z.oncekiGunIadeleri ?? null)}`);
@@ -1100,6 +1105,232 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
   } finally {
     await context.close();
   }
+}
+
+/** Satışı Siparişler'deki kartından açar: geçmişte satıştan önce Siparişler durur */
+async function siparislerdenAc(page, server, satis) {
+  await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  await page.locator('[data-order-card]').filter({ has: page.getByText(`No ${satis.no}`, { exact: true }) }).getByRole('button').first().click({ timeout: 8000 });
+  await page.waitForURL((u) => u.pathname === `/adisyon/${satis.id}`, { timeout: 8000 });
+}
+
+/** Satış ekranında İşlemler › İade; İade ekranının arama kutusu gelene dek bekler */
+async function menudenIade(page) {
+  await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+  await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^İade/ }).click({ timeout: 5000 });
+  await page.waitForURL((u) => u.pathname === '/iade', { timeout: 8000 });
+  await page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' }).waitFor({ timeout: 8000 });
+  await settle(page);
+}
+
+/** İade ekranındaki tek "Satışa dön" `adres`teki satışa döner; `cift`: çift dokunuş (ikincisi bir ekran daha geri gitmez) */
+async function satisaDonBas(page, adres, { cift = false } = {}) {
+  const don = page.getByRole('link', { name: 'Satışa dön', exact: true });
+  if ((await don.count()) !== 1) throw new Error(`"Satışa dön" ${await don.count()} kez görünüyor`);
+  if (cift) await don.evaluate((el) => [el.click(), el.click()]);
+  else await don.click({ timeout: 5000 });
+  await page.waitForURL((u) => u.pathname === adres, { timeout: 8000 });
+}
+
+/** Fişi numarasıyla bulur, bir paket kâğıdı ve nedeni seçer: "İadeyi yap" hazır */
+async function iadeyiHazirla(page, satis) {
+  await page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' }).fill(String(satis.no));
+  await page.getByRole('button', { name: 'Ara', exact: true }).click();
+  await page.locator('li', { hasText: 'Gift Wrap' }).getByRole('group', { name: 'İade adedi' }).getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Müşteri vazgeçti', exact: true }).click();
+}
+
+/** Tarayıcının Geri'si; açılan adres */
+async function geriyeBas(page) {
+  await page.goBack();
+  await page.waitForTimeout(500);
+  return new URL(page.url()).pathname;
+}
+
+/**
+ * Satıştan İade'nin geçmişi (KP-17), bilgisayarda kasiyerle: Siparişler'den açılan satışta iki kez İade'ye gidilip dönülür
+ * (biri çift dokunuşla, biri İade ekranı yenilendikten sonra), satış ödenir, "Yeni satış"a geçilir. Geri kapanan satışı
+ * değil Siparişler'i açar: kapanan satışta okuyucu dinlemez, orada okutulan ürün uyarısız kaybolurdu
+ */
+async function satistanIadeGecmis(browser, server, a, yastik, failures) {
+  const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+  await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+  const adres = `/adisyon/${satis.id}`;
+  const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+  let adim = "Siparişler'den satış";
+  try {
+    await siparislerdenAc(page, server, satis);
+    await settle(page);
+    adim = 'çift dokunuşla dönüş';
+    await menudenIade(page);
+    await satisaDonBas(page, adres, { cift: true });
+    await page.waitForTimeout(500);
+    if (new URL(page.url()).pathname !== adres) throw new Error(`çift dokunuş ${new URL(page.url()).pathname} açtı`);
+    adim = 'yenilenmiş İade ekranından dönüş';
+    await menudenIade(page);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await satisaDonBas(page, adres);
+    adim = 'ödeme';
+    await page.getByRole('button', { name: 'Ödeme al', exact: true }).first().click({ timeout: 8000 });
+    const od = page.getByRole('dialog', { name: /^Ödeme · / });
+    await od.getByRole('button', { name: /M-Pesa/ }).first().click({ timeout: 5000 });
+    const kod = od.getByRole('textbox', { name: 'M-Pesa kodu' });
+    await until(() => kod.evaluate((el) => el === document.activeElement), 3000, 'odak M-Pesa kodu alanına gelmedi');
+    await okut(page, 'SLK4H7Q2XW');
+    const sonuc = page.getByRole('dialog', { name: 'Satış kapandı' });
+    await sonuc.waitFor({ timeout: 8000 });
+    adim = 'yeni satış';
+    await sonuc.getByRole('button', { name: 'Yeni satış', exact: true }).click({ timeout: 5000 });
+    await page.waitForURL((u) => u.pathname !== adres && u.pathname.startsWith('/adisyon/'), { timeout: 8000 });
+    const yeni = new URL(page.url()).pathname.split('/').pop();
+    await settle(page);
+    adim = "yeni satıştan sonra Geri";
+    const geri = await geriyeBas(page);
+    if (geri !== '/siparisler') failures.push(`perakende · satıştan iade: ödeme ve yeni satıştan sonra Geri ${geri === adres ? 'kapanan satışı' : geri} açtı (/siparisler beklenirdi)`);
+    await a.call('patron', 'POST', `/orders/${yeni}/cancel`, { reason: 'Tarama' });
+  } catch (e) {
+    failures.push(`perakende · satıştan iade geçmişi · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-satistan-iade-gecmis-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * Yoldaki iade isteği (KP-17): onayı kendinde olan müdür "İadeyi yap"a basıp yanıt gelmeden satışa döner. Yapılmayan iade
+ * (409) nedeniyle, sonucu bilinmeyen (bağlantı koptu) ayrı metinle bildirilir; ekrandaki uyarı kapanan ekranla kaybolurdu.
+ * Yanıtlar tarayıcıda verilir: sunucuya iade yazılmaz
+ */
+async function satistanIadeYolda(browser, server, a, { acik, satis }, failures) {
+  const adres = `/adisyon/${acik.id}`;
+  for (const [ad, yanit, beklenen] of [
+    ['red', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Fiş değişti (başka bir iade yazılmış olabilir): dökümü yenileyip yeniden deneyin', code: 'iade_degisti' }) }), 'İade yapılmadı. Fiş değişti (başka bir iade yazılmış olabilir): dökümü yenileyip yeniden deneyin'],
+    ['kopma', (route) => route.abort('connectionreset'), 'İadenin sonucu alınamadı. İade ekranında “Bugünün iadeleri”ne bakın'],
+  ]) {
+    const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.mudur);
+    try {
+      let birak = () => undefined;
+      const bekle = new Promise((r) => (birak = r));
+      let istek = 0;
+      await page.route('**/api/iade', async (route) => {
+        istek++;
+        await bekle;
+        await yanit(route);
+      });
+      await page.goto(server.base + adres, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await menudenIade(page);
+      await iadeyiHazirla(page, satis);
+      await page.getByRole('button', { name: 'İadeyi yap', exact: true }).click();
+      await until(async () => istek === 1, 5000, 'iade isteği gitmedi');
+      await satisaDonBas(page, adres);
+      await settle(page);
+      birak();
+      await page.getByText(beklenen, { exact: true }).waitFor({ timeout: 5000 });
+    } catch (e) {
+      failures.push(`perakende · satıştan iade, yoldaki istek (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-satistan-iade-yolda-${ad}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Satış ekranından İade (KP-17): kasiyerin içinde iki yastık olan açık satışında İşlemler › İade. Her görünümde vazgeçme
+ * ("Satışa dön" aynı satışa, satırlar durur); telefonda ve bilgisayarda ayrıca iade sonuna dek yapılır ve sonuç kartından
+ * dönülür. Bilgisayarda satış Siparişler'den açılır: İade açıkken rayda Satış etkindir, dönünce okuyucu satışa ürün ekler,
+ * tarayıcının ilk Geri'si Siparişler'e gider (ne bitmiş iade ne aynı satış). Sonra ayrı iki akış: ödemeden sonra Geri
+ * (`satistanIadeGecmis`) ve yoldaki isteğin hatası (`satistanIadeYolda`). `iade.yap`'sız kasiyerin menüsünde İade yok.
+ * Dönüş: yapılan iade sayısı
+ */
+async function satistanIade(browser, server, a, { yastik, satis }, gorunumler, failures, denetle, iade403) {
+  const iadeli = ['telefon', 'bilgisayar'];
+  const acik = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+  await a.call('kasa', 'POST', `/orders/${acik.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
+  const adres = `/adisyon/${acik.id}`;
+  let yapilan = 0;
+  /** Satıştaki yastık: bilgisayarda dönünce bir tane daha okutulur */
+  let adet = 2;
+  const satisaDon = async (page) => {
+    await satisaDonBas(page, adres);
+    await until(async () => (await page.locator('li[data-satir]', { hasText: 'Cotton Pillow' }).getAttribute('data-adet')) === String(adet), 8000, `dönünce satışın satırı ${adet} adet değil`);
+  };
+  try {
+    for (const viewport of gorunumler) {
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa);
+      let adim = 'İşlemler › İade';
+      try {
+        if (viewport === 'bilgisayar') await siparislerdenAc(page, server, acik);
+        else await page.goto(server.base + adres, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await menudenIade(page);
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: '/iade › satıştan', sinif: 'temiz', slug: 'iade-satistan' });
+        if (viewport === 'bilgisayar') {
+          const etkin = await page.locator('nav.lp-rail a[data-on]').evaluateAll((els) => els.map((el) => new URL(el.href).pathname));
+          if (etkin.join() !== '/satis') failures.push(`perakende · ${viewport} · satıştan iade: rayda etkin ekran ${etkin.join(', ') || 'yok'} (/satis beklenirdi)`);
+        }
+        adim = 'vazgeç: Satışa dön';
+        await satisaDon(page);
+        if (!iadeli.includes(viewport)) continue;
+        adim = 'iadeyi yap';
+        problems.length = 0;
+        await menudenIade(page);
+        await iadeyiHazirla(page, satis);
+        await page.getByRole('button', { name: 'İadeyi yap', exact: true }).click();
+        const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
+        await onay.waitFor({ timeout: 8000 });
+        for (const d of PINS.mudur) await onay.getByRole('button', { name: d, exact: true }).click();
+        await onay.getByRole('button', { name: 'Onayla', exact: true }).click();
+        await page.getByText('İade tamam', { exact: true }).waitFor({ timeout: 8000 });
+        yapilan++;
+        await settle(page);
+        await denetle(page, problems.filter((p) => !iade403.some((r) => r.test(p))), { viewport, role: 'kasa', ad: '/iade › satıştan sonuç', sinif: 'temiz', slug: 'iade-satistan-sonuc' });
+        adim = 'iadeden sonra Satışa dön';
+        await satisaDon(page);
+        if (viewport === 'bilgisayar') {
+          adim = 'dönünce okutma ve Geri';
+          await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'dönünce okuyucu kurulmadı');
+          await page.getByRole('heading', { level: 1 }).click();
+          await okut(page, '6001234500012');
+          await until(async () => (await page.locator('li[data-satir]', { hasText: 'Cotton Pillow' }).getAttribute('data-adet')) === String(adet + 1), 8000, 'dönünce okutulan ürün satışa eklenmedi');
+          adet++;
+          const geri = await geriyeBas(page);
+          if (geri !== '/siparisler') failures.push(`perakende · ${viewport} · satıştan iade: dönüşten sonra tarayıcının Geri'si ${geri} açtı (/siparisler beklenirdi)`);
+        }
+      } catch (e) {
+        failures.push(`perakende · ${viewport} · satıştan iade · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-satistan-iade-hata-${viewport}.png`) }).catch(() => undefined);
+      } finally {
+        await context.close();
+      }
+    }
+    const son = await a.call('kasa', 'GET', `/orders/${acik.id}`);
+    if (son.status !== 'acik' || son.items.filter((i) => !i.voided).length !== 1) failures.push(`satıştan iade: açık satış değişti (${son.status}, ${son.items.length} kalem)`);
+    await satistanIadeGecmis(browser, server, a, yastik, failures);
+    await satistanIadeYolda(browser, server, a, { acik, satis }, failures);
+    // Yetki: iade.yap'ı kaldırılmış kasiyer aynı satışı açar, İşlemler'de İade yok
+    const pin = '730519';
+    await a.call('patron', 'POST', '/admin/users', { name: 'Akinyi', role: 'kasiyer', pin, permRevoke: ['iade.yap'] });
+    const { context, page } = await openContext(browser, 'bilgisayar', (await a.call('', 'POST', '/auth/login', { pin })).token);
+    try {
+      await page.goto(server.base + adres, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+      const menu = page.getByRole('dialog', { name: 'İşlemler' });
+      await menu.getByRole('button', { name: /^Fiş yazdır/ }).waitFor({ timeout: 5000 });
+      if (await menu.getByRole('button', { name: /^İade/ }).count()) failures.push("satıştan iade: iade.yap'sız kasiyerin menüsünde İade var");
+    } finally {
+      await context.close();
+    }
+  } catch (e) {
+    failures.push(`satıştan iade: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    await a.call('patron', 'POST', `/orders/${acik.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+  }
+  return yapilan;
 }
 
 /**

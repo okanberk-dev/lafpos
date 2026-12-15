@@ -1,14 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
+import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
 import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
 import { islemKoduNormal } from '@shared/islem-kodu';
 import { fmtTime } from '@shared/time';
 import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO } from '@shared/types';
-import { Button, IconButton } from '@/components/ui/Button';
+import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Chip, Field, Input, Segmented, Stepper, Toggle } from '@/components/ui/Field';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -17,6 +17,7 @@ import { withApproval } from '@/lib/approval';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useKisaTarih, useT } from '@/lib/dil';
+import { iadeDonusu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
 import { IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
 import { toast } from '@/lib/toast';
@@ -26,23 +27,29 @@ import { toast } from '@/lib/toast';
  * tarih ve tutar) → satırlar ve adet → neden ve stok durumu → geri ödeme yolları → yetkili onayı (PIN) → iade fişi.
  * Yalnız mağaza şubesinde ve `iade` özelliği açıkken (kafede menüde yok, adresle açılmaz, uçlar 403). Bugünün fişi burada
  * aranmaz: Siparişler › kapananlardan var olan iadeyle geri alınır. Tutarı sunucu yeniden hesaplar; ekranın hesabı aynı
- * saf işlevle (shared/order-calc.ts `iadeSatirTutari`)
+ * saf işlevle (shared/order-calc.ts `iadeSatirTutari`). İki girişi var: Kasa › Bugün ve satış ekranının İşlemler menüsü;
+ * satıştan gelince (`iadeDonusu`) ekran boyunca "Satışa dön" durur, iade bitince sonuç kartında
  */
 export default function IadePage() {
   const t = useT();
   const boot = useBoot();
   const [siparisId, setSiparisId] = useState<string | null>(null);
   const [belge, setBelge] = useState<IadeBelgesiDTO | null>(null);
+  // Satış ekranından gelindiyse o satış: rayda Satış etkin görünür, "Satışa dön" ona döner
+  const donus = iadeDonusu(useLocation().state);
+  useSetNavOrigin(donus ? '/satis' : null);
+  const bitti = !!boot.day && !!belge;
 
   return (
     <Stage leafLabel={t('iade.baslik')}>
       <div className="lp-leaf-pad mx-auto w-full max-w-3xl space-y-4">
-        <PageHeader title={t('iade.baslik')} subtitle={t('iade.altBaslik')} />
+        <PageHeader title={t('iade.baslik')} subtitle={t('iade.altBaslik')} actions={donus && !bitti ? <SatisaDon donus={donus} /> : undefined} />
         {!boot.day ? (
           <Notice tone="warn" title={t('iade.gunKapali')} action={<Link to="/kasa" className="font-semibold underline underline-offset-2">{t('iade.kasayaGit')}</Link>} />
         ) : belge ? (
           <Sonuc
             belge={belge}
+            donus={donus}
             onYeni={() => {
               setBelge(null);
               setSiparisId(null);
@@ -56,6 +63,31 @@ export default function IadePage() {
         {boot.day && !siparisId && !belge && <BugununIadeleri />}
       </div>
     </Stage>
+  );
+}
+
+/**
+ * Geldiği satışa dönüş: geçmişi geri sarar. İade'ye satıştan geçildiği için önceki kayıt o satıştır; satışın ikinci bir kaydı
+ * oluşsaydı Geri ilk basışta bir şey yapmaz, satış ödendikten sonra da kapanan satışı açardı (orada okuyucu dinlemez). Önceki
+ * kayıt yoksa İade'nin yerine satışın adresi geçer. İki yolda da tarayıcının Geri'si bitmiş iadeyi açmaz
+ */
+function SatisaDon({ donus }: { donus: string }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const donuyor = useRef(false);
+  const geriSar = (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !oncekiEkranVar(window.history.state)) return;
+    e.preventDefault();
+    // Çift dokunuş satıştan bir ekran daha geri gitmesin
+    if (donuyor.current) return;
+    donuyor.current = true;
+    navigate(-1);
+  };
+  return (
+    <Link to={donus} replace onClick={geriSar} className={buttonClass('secondary')}>
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      {t('iade.satisaDon')}
+    </Link>
   );
 }
 
@@ -228,6 +260,14 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
   const [busy, setBusy] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const istek = useRef(newRequestId());
+  // İstek yoldayken ekrandan çıkılabilir ("Satışa dön", "Başka fiş", ray): sonucu yazacak yer kalmadıysa bildirim söyler
+  const ekranda = useRef(true);
+  useEffect(() => {
+    ekranda.current = true;
+    return () => {
+      ekranda.current = false;
+    };
+  }, []);
   const kesir = paraKesri();
 
   const d = fis.data;
@@ -294,6 +334,12 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
       void qc.invalidateQueries({ queryKey: ['cash'] });
       onBitti(b);
     } catch (err) {
+      if (!ekranda.current) {
+        // Yalnız sunucunun geri çevirdiği (4xx) iade yapılmadı denir; bağlantı koptuysa yazılmış olabilir
+        const reddedildi = err instanceof ApiError && err.status >= 400 && err.status < 500;
+        toast.err(reddedildi ? t('iade.yapilmadi', { neden: errorMessage(err) }) : t('iade.sonucBilinmiyor'));
+        return;
+      }
       // Fiş değiştiyse (başka iade) döküm yenilenir; yeni deneme yeni istek kimliğiyle
       if (err instanceof ApiError && ['iade_degisti', 'iade_adet'].includes(err.code ?? '')) {
         istek.current = newRequestId();
@@ -449,7 +495,7 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
 
 // ─── Sonuç ve bugünün iadeleri ──────────────────────────────────────────────
 
-function Sonuc({ belge, onYeni }: { belge: IadeBelgesiDTO; onYeni: () => void }) {
+function Sonuc({ belge, donus, onYeni }: { belge: IadeBelgesiDTO; donus: string | null; onYeni: () => void }) {
   const t = useT();
   const boot = useBoot();
   const yazdir = () => void printNow(<IadeFisi boot={boot} belge={belge} />).catch((e: unknown) => toast.err(errorMessage(e)));
@@ -474,6 +520,7 @@ function Sonuc({ belge, onYeni }: { belge: IadeBelgesiDTO; onYeni: () => void })
           <Button icon={<RotateCcw className="size-4" />} onClick={onYeni}>
             {t('iade.sonuc.yeni')}
           </Button>
+          {donus && <SatisaDon donus={donus} />}
         </div>
       </div>
     </Card>
