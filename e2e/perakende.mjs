@@ -18,9 +18,10 @@
  *   ve dokunmatik kasa bilgisayarında gezilir. Okuyucu akışı (`satisAkisi`): okuyucu benzetimi (5 ms aralıklı tuşlar ve
  *   Enter) odak hiçbir yerde değilken, arama kutusunda ve adet kutusundayken ürün ekler, kutuya yazı düşmez; aynı ürün
  *   adedi artırır; insanın yazdığı (120 ms) aramaya düşer, sonuç klavyeyle eklenir; 404 uyarısı kodu aramada açar; 409
- *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; + ve yazılan adet, azaltma yetkili onayıyla, satır ve
- *   satış indirimi; ödeme penceresi açıkken ürün eklenmez; M-Pesa kodu okuyucuyla kod alanına yazılır ve ödeme alınır;
- *   fiş basılır; sonuç ekranında okutulan ürün yeni satışa eklenir.
+ *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; + ve yazılan adet, azaltma (az önce okutulan satırda
+ *   onaysız, 2 dakikayı geçmiş satırda yetkili onayıyla), satır ve satış indirimi; ödeme penceresi açıkken ürün
+ *   eklenmez; M-Pesa kodu okuyucuyla kod alanına yazılır ve ödeme alınır; fiş basılır; sonuç ekranında okutulan ürün
+ *   yeni satışa eklenir.
  * - Beklet ve geri çağır (KP-15b; `bekletAkisi`): istek yoldayken okutulan ürünler varılan satışa eklenir, geri çağırınca
  *   ekrandaki dolu satış kendiliğinden bekler, ikinci kasa 409'un iletisini görür ve satışında kalır, ödemesi alınmış satış
  *   ekrandayken "Geri çağır" kapalı, bekleyen satış salt okunur ve "Satışa devam et" ile sürer, Geri Siparişler'i açar.
@@ -988,6 +989,13 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await secim.getByRole('button', { name: /Gift Wrap/ }).click({ timeout: 5000 });
     await adetBekle('Gift Wrap', 1);
 
+    adim = 'az önce okutulan satırı azaltma (onaysız)';
+    await page.getByRole('button', { name: 'Artır: Gift Wrap' }).click();
+    await adetBekle('Gift Wrap', 2);
+    await page.getByRole('button', { name: 'Azalt: Gift Wrap' }).click();
+    await adetBekle('Gift Wrap', 1);
+    if (await page.getByRole('dialog', { name: 'Yetkili onayı' }).count()) failures.push('perakende · satış akışı: az önce okutulan satır azaltılırken yetkili onayı istendi');
+
     adim = 'art arda okutmalar';
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     for (const kod of [YASTIK, YASTIK, KUMAS, YASTIK]) await okut(page, kod);
@@ -1002,6 +1010,15 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await adetBekle('Linen Fabric', 6);
 
     adim = 'azaltma (yetkili onayı)';
+    // Yanlış okutma penceresi (2 dakika) geçmiş satır: akış saatten bağımsız olsun diye satır kayıtta eskitilir
+    {
+      const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+      try {
+        sqlite.prepare("UPDATE order_items SET sent_at = sent_at - 130000 WHERE order_id = ? AND name = 'Linen Fabric'").run(new URL(page.url()).pathname.split('/').pop());
+      } finally {
+        sqlite.close();
+      }
+    }
     await page.getByRole('button', { name: 'Azalt: Linen Fabric' }).click();
     const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
     await onay.waitFor({ timeout: 5000 });
