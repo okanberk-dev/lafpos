@@ -16,6 +16,18 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
   kasası PR'ı birleşince 0.58.0.
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
+- **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
+  hemen alttaki karttan istiyor (0.52.1); ürün kartına uzun basınca Tükendi işaretle / Satışa aç (0.53.0); menüyü panele
+  geçirme ve siteye geri alma patron PIN'i ister, sunucuda denetlenir (0.54.0); müşteri ekranına ad seçimi, "Kasa 2"
+  ayrı ekrana yansır (0.55.0); arama boşken bu cihazda son eklenen 6 ürün (0.56.0); AsilPOS Uzaktan'da isteğe bağlı iki
+  adımlı giriş (0.57.0); Pavo akış testleri kasanın arka plan sorgusuyla yarışmaz (CI arada bir düşmüyor). K7-kasa
+  sahibin kararıyla kapandı; Marina'daki 16 yerel Kenya kopyası satışta kalır. **Canlıda bakılacak:** dokunmatik
+  kasada uzun basışın kısa dokunuşu yutmadığı; ikinci kasada "Kasa 2" seçilince müşteri ekranlarının ayrıldığı;
+  Uzaktan'da iki adım varsayılan kapalı, açan üye için `ASILPOS_CLOUD_SECRET` değişirse `_ONCEKI` değeri iki adımı açık
+  her üye bir kez girene dek silinmez (yoksa giriş 503 `totp_unreadable`, sahip Erişim'den sıfırlar);
+  `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
+  Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
+  temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
 - **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.58.0, profil seviyesi
   11; eski taslaklar ana oturumca kapatılır). Ondan önce başka PR birleşirse bu PR sürümü yeniden artırır. Kafe
   tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
@@ -51,8 +63,9 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
   Uzaktan'a eksiksiz gelir ve "Gün kapalıyken kendiliğinden uygula" onayı verilebilir) ve onayın sonucu Uzaktan › Marina ›
   Kasa › Yerel ikizler'de okunur. Onay beklerken elle "Uygula"ya basılmaz. GEÇİŞ Marina'nın ölçütleri lafmaliyet
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
-- **Sahipte:** Marina'daki 16 yerel Kenya kopyası satıştan kalksın mı (öneri: evet; panelde canlı veri işi, sahibin
-  kararıyla yapılır; lafmaliyet `KALANLAR.md`); Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
+- **Marina'daki 16 yerel Kenya kopyası satışta kalır (sahip, 14 Aralık 2026):** bilerek satılıyor; satıştan kaldırılmaz,
+  ikiz temizliğinde de dokunulmaz.
+- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
   (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
 - **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
   birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
