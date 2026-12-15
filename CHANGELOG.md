@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.65.1 (15 Aralık 2026)
+
+- Mağaza kasasında giriş ve kilit ekranında okutulan barkod artık PIN denemesi sayılmıyor: rakamlar PIN kutusuna
+  düşmüyor, giriş denemesi gitmiyor, "Önce giriş yapın, sonra ürünü yeniden okutun" uyarısı çıkıyor. Yetkili onayı
+  penceresinde okutulan barkod da onay PIN'i olarak gitmiyor, "önce açık pencereyi kapatın" uyarısı çıkıyor. Elle
+  girilen PIN eskisi gibi çalışır; kafe kasalarında değişiklik yok.
+
 ## 0.65.0 (15 Aralık 2026)
 
 - AsilPOS Uzaktan'da "Tümü" yalnız Türk lirasıyla çalışan şubeleri toplar. Başka para birimiyle çalışan şube (yurt
