@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.66.0 (15 Aralık 2026)
+
+- Mağaza kasasında kasiyer yanlış okuttuğu ürünü ilk 2 dakika içinde yetkili PIN'i olmadan silebilir ya da adedini
+  azaltabilir. Süre ürünün ilk okutulmasından işler; aynı ürünü yeniden okutmak süreyi uzatmaz. Silerken neden yine
+  sorulur, adedi azaltırken sorulmaz; ikisi de kimin yaptığıyla denetim kaydına geçer. Süre geçince, başka kasiyerin
+  okuttuğu üründe, fiş yazdırıldıktan ya da ödeme alındıktan sonra yetkili onayı bugünkü gibi istenir; bütün satışı iptal
+  etmek her zaman yetkili ister. Kafe kasalarında hiçbir şey değişmedi.
+
 ## 0.65.1 (15 Aralık 2026)
 
 - Mağaza kasasında giriş ve kilit ekranında okutulan barkod artık PIN denemesi sayılmıyor: rakamlar PIN kutusuna
