@@ -11,7 +11,8 @@ import { vergiAyarla } from '@shared/vergi';
 
 /**
  * Fişin dili şube profilinden (KP-19; shared/profil.ts `fisDili`), cihazın arayüz dilinden değil. Bugün sözlükten gelen
- * satırlar: işlem kodu, vergi kodunun etiketi, iade fişi ve Z'nin önceki gün iadeleri. Türkiye mağazasının fişleri dosyayla
+ * metinler: satış fişlerinin (adisyon, müşteri ve işyeri nüshası; İngilizcesi tests/fis-kenya.test.ts) ve iade fişinin
+ * tamamı, Z'nin önceki gün iadeleri, KDV dökümü ve şube satırı. Türkiye mağazasının fişleri dosyayla
  * (tests/fixtures/fis-dili-tr.golden.json) cihaz Türkçeyken de İngilizceyken de bayt bayt aynı: dosya bu işten ÖNCEKİ kodla
  * (0.58.1, cihaz dili Türkçe) üretildi; yalnız bilerek yeniden üretilir: ASILPOS_GOLDEN=1 npx vitest run --project node
  * tests/fis-dili.test.ts. Kafenin fişlerinin kilidi: tests/para-sabit.test.ts (o da iki cihaz diliyle)
@@ -143,9 +144,15 @@ describe('fişin dili şube profilinden', () => {
       expect(f[ad], ad).not.toMatch(/KDV [A-Z] %|Muaf/);
     }
     for (const ad of ['musteri', 'isyeri'] as const) expect(f[ad], ad).toContain('M-Pesa ref SLK4H7Q2XY');
+    // Satış fişlerinin bütün metni sözlükten: ad, fiş no, kasiyer, toplam ve alt yazı İngilizce; kafe düzeni yok
+    for (const s of ['>CUSTOMER COPY<', '>RECEIPT NO.<', '>Cashier: ', '>TOTAL<', '>THIS IS NOT A TAX INVOICE<']) expect(f.musteri).toContain(s);
+    for (const s of ['>MERCHANT COPY<', '>Receipt no.<', '>Cashier: Kasa<', '>RECEIVED<', '>MERCHANT COPY · NOT A TAX INVOICE<']) expect(f.isyeri).toContain(s);
+    for (const ad of ['musteri', 'isyeri'] as const) expect(f[ad], ad).not.toMatch(/ADİSYON|NÜSHASI|TOPLAM|ALINAN|Tarih|Garson|Kasiyer|kişi|Tezgâh|KDV|Şube|MALİ/);
+    for (const ad of ['musteri', 'isyeri', 'iade', 'gunSonu'] as const) expect(f[ad], ad).toMatch(/>Branch: [^<]+</);
+    for (const ad of ['musteri', 'iade', 'gunSonu'] as const) expect(f[ad], ad).not.toContain('KDV oranı / matrah');
     // İade fişinin bütün metni sözlükten: Türkçe harf yalnız verinin kendisinde (dükkânın adı, not, kişi adları)
     for (const s of ['>RETURN<', '>VAT rate / net<', '>Defective<', '>Training return<', '>Refunded to<', '>Customer (signature)<']) expect(f.iade).toContain(s);
-    const metin = f.iade.replace(/<[^>]+>/g, '|').replace(/Dikişi açık|Ayşe|Müdür|Şube Marina/g, '');
+    const metin = f.iade.replace(/<[^>]+>/g, '|').replace(/Dikişi açık|Ayşe|Müdür/g, '');
     expect(metin).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
     for (const s of ['>Returns from earlier days<', '>Cash refunds for earlier days<', '>1 return documents<', '>VAT rate / net<']) expect(f.gunSonu).toContain(s);
   });
@@ -181,6 +188,7 @@ describe('fişin dili şube profilinden', () => {
     expect(f.musteri).toMatch(/>KDV B %16 \/ [\d,]+\.\d\d</);
     expect(f.iade).toContain('>İADE / RETURN<');
     expect(f.iade).not.toMatch(/VAT|Exempt/);
+    for (const s of ['>MÜŞTERİ NÜSHASI<', '>TOPLAM<', '>KDV oranı / matrah<', '>BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR<']) expect(f.musteri).toContain(s);
   });
 
   it('fisDili: profili gelmemiş kasa (kafe) Türkçe, yoksa profilin dili; fişin kabı da o dilde (bölüm başlığının büyük harfi cihazdan gelmesin)', async () => {

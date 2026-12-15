@@ -102,6 +102,17 @@ const dateShortFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'n
 
 export const fmtTime = (ms: number) => timeFmt.format(new Date(ms));
 export const fmtDateTime = (ms: number) => dateTimeFmt.format(new Date(ms));
+
+const yerelDateTimeFmt = new Map<string, Intl.DateTimeFormat>();
+/**
+ * Tarih ve saat şube profilinin yereliyle ("15/12/2026, 18:30", en-KE): dili Türkçe olmayan şubenin satış ve iade fişi.
+ * Yalnız rakam (ay adı yok: yerel Türkçe kalsa da İngilizce fişe Türkçe sözcük girmez) ve hep 24 saat; saat dilimi `TZ`
+ */
+export function fmtDateTimeYerel(ms: number, yerel: string): string {
+  let fmt = yerelDateTimeFmt.get(yerel);
+  if (!fmt) yerelDateTimeFmt.set(yerel, (fmt = new Intl.DateTimeFormat(yerel, { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })));
+  return fmt.format(new Date(ms));
+}
 /** "2026-10-26" -> "26 Ekim 2026 Pazartesi" */
 export const fmtDateLong = (date: string) => dateLongFmt.format(new Date(`${date}T12:00:00Z`));
 /** "2026-10-26" -> "26 Eki Pzt" (tarih adımlayıcı gibi dar yerler) */

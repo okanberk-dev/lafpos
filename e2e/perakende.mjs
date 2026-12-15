@@ -763,7 +763,7 @@ export async function runPerakende(browser) {
           await settle(page);
           // Sonuçtaki fiş şubenin dilinde (KP-19): cihaz Türkçe, Kenya şubesi İngilizce
           const onizleme = await page.locator('.rc').evaluate((el) => ({ lang: el.closest('[lang]')?.lang, metin: el.innerText }));
-          if (onizleme.lang !== 'en' || !onizleme.metin.includes('VAT rate / net') || /KDV|İADE/.test(onizleme.metin)) problems.push(`iade fişi şubenin dilinde değil (${onizleme.lang}): ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 200)}`);
+          if (onizleme.lang !== 'en' || !onizleme.metin.includes('VAT rate / net') || !onizleme.metin.includes('RETURN') || /KDV|İADE|Şube /.test(onizleme.metin)) problems.push(`iade fişi şubenin dilinde değil (${onizleme.lang}): ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 200)}`);
           await denetle(page, problems.filter((p) => !IADE_403.some((r) => r.test(p))), { viewport, role: 'kasa', ad: '/iade › sonuç', sinif: 'temiz', slug: 'iade-sonuc' });
         } catch (e) {
           failures.push(`perakende · ${viewport} · kasa · iade · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -1091,7 +1091,15 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await until(() => page.evaluate(() => window.__fisler.length >= 2), 8000, 'fiş iki yoldan (doğrudan basma, sonra tarayıcı) çizilmedi');
     const fisler = await page.evaluate(() => ({ cihaz: document.documentElement.lang, hepsi: window.__fisler }));
     if (fisler.cihaz !== 'tr') failures.push(`perakende · satış akışı: cihazın dili Türkçe değil (${fisler.cihaz})`);
-    for (const f of fisler.hepsi) if (f.lang !== 'en' || !f.metin.includes('VAT B 16%') || /KDV [A-Z] %/.test(f.metin)) failures.push(`perakende · satış akışı: fiş şubenin dilinde değil (${f.kap}, ${f.lang}): ${f.metin.slice(0, 200)}`);
+    // Satış fişinin bütün sözleri İngilizce, düzeni mağazanın (fiş no ve kasiyer; tezgâh, garson ve kişi sayısı yok). Kasiyer
+    // kör kasada: kapanan satışın dökümü boş gelir, kodu ve kasiyeri fişe ödeme ekranı verir
+    if (kapanan.payments.length) failures.push('perakende · satış akışı: kör kasada kapanan satışın ödeme dökümü geldi');
+    const BEKLENEN = ['RECEIPT', 'Receipt no.', `Cashier: ${kapanan.waiterName}`, 'TOTAL', 'M-Pesa ref SLK4H7Q2XZ', 'VAT rate / net', 'VAT B 16%', 'THIS IS NOT A TAX INVOICE'];
+    const TURKCE = /ADİSYON|NÜSHASI|TOPLAM|Ara toplam|İndirim|Tarih|Garson|Kasiyer|kişi|Tezgâh|KDV|Şube |MALİ/;
+    for (const f of fisler.hepsi) {
+      const eksik = BEKLENEN.filter((s) => !f.metin.includes(s));
+      if (f.lang !== 'en' || eksik.length || TURKCE.test(f.metin)) failures.push(`perakende · satış akışı: fiş şubenin dilinde değil (${f.kap}, ${f.lang}; eksik: ${eksik.join(', ') || 'yok'}; Türkçe: ${TURKCE.exec(f.metin)?.[0] ?? 'yok'}): ${f.metin.slice(0, 300)}`);
+    }
     await page.waitForTimeout(500);
 
     adim = 'sonuç ekranında aralıksız okutmalar: yeni satış';

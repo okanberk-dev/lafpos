@@ -4,6 +4,18 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.63.0 (15 Aralık 2026)
+
+- Dili İngilizce olan şubede satış fişi, müşteri nüshası ve işyeri nüshası baştan sona İngilizce basılır: fişin adı, fiş
+  no, tarih, kasiyer, ara toplam, indirim, toplam, kalan, vergi dökümü ve alt yazı. Alt yazı fişin vergi faturası
+  olmadığını açıkça söyler. Mağaza fişinde masa, garson ve kişi sayısı yer almaz; fiş no ve ödemeyi alan kasiyer
+  yazılır, nakitte verilen tutar ve para üstü de görünür. Henüz ödenmemiş satışın çıktısında kalan tutar yazar; yeniden
+  yazdırılan fişte satışın kendi tarihi durur.
+- Aynı şubelerin iade fişinde şube satırı da İngilizce, tarih şubenin biçimiyle (15/12/2026, 18:30) yazılır. Gün sonu,
+  ara rapor, banka gün sonu, teslim ve deneme fişinde şube satırı (gün sonu ve ara raporda vergi dökümünün başlığı da)
+  İngilizce; bu fişlerin öteki yazıları şimdilik Türkçe. Dili Türkçe olan şubelerde (bugünkü Türkiye kasaları) hiçbir
+  fiş değişmedi.
+
 ## 0.62.0 (15 Aralık 2026)
 
 - Mağaza kasasında satış bekletilir ve geri çağrılır: İşlemler › Beklet (isterseniz "mavi montlu" gibi kısa bir ad

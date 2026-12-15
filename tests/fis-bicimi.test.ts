@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { en, tr } from '@shared/dil';
 import { tlPlain } from '@shared/money';
 import { NUMARATOR_MAX } from '@shared/service-mode';
 
@@ -189,6 +190,11 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
       ['ALINAN', `${BIG} TL`],
       ['ÖDENMEZ', '0,00 TL'],
       ['FARK VAR!', 'Pavo fazla'],
+      // İngilizce fiş (KP-19): yedi haneli şilin
+      [en['fis.toplam']!, 'KES 9,999,999'],
+      [en['fis.alinan']!, 'KES 9,999,999'],
+      [en['fis.ciroDisi.odenmez']!, 'KES 0'],
+      [en['fis.ciroDisi.zayi']!, 'KES 0'],
     ];
     for (const [label, amount] of pairs) {
       expect(width(label, total) + gap + width(amount, total), `${label} ${amount}`).toBeLessThanOrEqual(WIDE);
@@ -202,9 +208,13 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
 
   it('fiş adları 80 mm’de tek satır; banka kıyas başlığı da (panelin kâğıt okuyucusu başlığı tek satırda arar)', async () => {
     const source = read('src/lib/print.tsx');
-    const titles = ['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z 99999', 'ARA RAPOR (X)', 'BANKA GÜN SONU · PAVO', 'DENEME FİŞİ', 'TESLİM FİŞİ · Z 99999'];
-    // Yeni bir fiş adı eklenirse buraya da eklensin
-    for (const t of titles) expect(source, t).toContain(t.replace(' 99999', ' ${zNo}'));
+    // Satış fişlerinin adı sözlükten (KP-19), kalanlar kaynakta sabit. Yeni bir fiş adı eklenirse buraya da eklensin
+    const SOZLUKTEN = ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi'] as const;
+    for (const k of SOZLUKTEN) expect(source, k).toContain(`'${k}'`);
+    expect(SOZLUKTEN.map((k) => tr[k])).toEqual(['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI']);
+    const sabit = ['GÜN SONU · Z 99999', 'ARA RAPOR (X)', 'BANKA GÜN SONU · PAVO', 'DENEME FİŞİ', 'TESLİM FİŞİ · Z 99999'];
+    for (const t of sabit) expect(source, t).toContain(t.replace(' 99999', ' ${zNo}'));
+    const titles = [...SOZLUKTEN.flatMap((k) => [tr[k], en[k]!]), ...sabit];
     expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(6);
     // Mağaza iade fişinin adı sözlükten gelir (iki dilde): o da tek satıra sığar
     for (const t of ['İADE / RETURN', 'RETURN']) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);

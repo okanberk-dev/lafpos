@@ -120,9 +120,14 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
    `magazakredisi` özelliğinin kapısı).
 3. **KP-19 fiş:** fişin dili şube profilinden (0.60.0; `fisDili`, yeni fiş metni `cevir(dil, …)` ile yazılır, `t()` ile
-   değil); dili İngilizce mağazanın yeni kurulumunda fiş altı, neden listeleri ve boy adları İngilizce (0.61.0). Kalan:
-   İngilizce başlıklar (satış fişi ve işyeri nüshası, "KDV oranı / matrah" başlığı dahil; sonra gün sonu,
-   teslim ve deneme fişi), iade fişinin okutulabilir kodu (bugün fişte barkod ya da QR yok, iade fiş no ile aranır).
+   değil); dili İngilizce mağazanın yeni kurulumunda fiş altı, neden listeleri ve boy adları İngilizce (0.61.0); satış
+   fişi, müşteri ve işyeri nüshası, bütün fişlerin şube satırı ve KDV dökümünün başlığı İngilizce, iade fişinin tarihi
+   profilin yereliyle (0.63.0; mağazada fiş no, ödemeyi alan kasiyer ve para üstü, masa, garson ve kişi sayısı yok).
+   Kalan: gün sonu (X/Z), banka gün sonu, teslim ve deneme fişinin öteki yazılarının İngilizcesi; iade fişinin
+   okutulabilir kodu (bugün fişte barkod ya da QR yok, iade fiş no ile aranır). Müşavir teyidi bekleyen metin: alt yazı
+   "THIS IS NOT A TAX INVOICE" (işyeri nüshasında "MERCHANT COPY · NOT A TAX INVOICE"). Türkçe mağaza fişinin düzeni
+   kafeninki gibi kaldı (tezgâh, garson, kişi; yeniden yazdırınca yazdırma anının tarihi); değişecekse
+   `tests/fixtures/fis-dili-tr.golden.json` bilerek yenilenir.
    Panelde ayrı küçük PR: Yeni şube sihirbazının "Ülke ve dil" açıklaması ("Dil, kasanın ve fişin varsayılan dilidir;
    kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda değişmez. Yazarken: ekranın varsayılanı
    da bugün profilden gelmez, cihazda seçim yoksa Türkçedir (`src/lib/dil.ts` `varsayilanDil`).

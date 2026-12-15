@@ -8,7 +8,8 @@
  *    taşmadığı denenir.
  *
  * Her fiş Türk lirasıyla ve Kenya şilini profiliyle (`kes-`; KP-5b) çizilir: KES fişinde "₺" ya da "TL" hata sayılır,
- * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer.
+ * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış fişlerinin İngilizcesi (`kes-en-`;
+ * KP-19) mağaza ve kafe düzeniyle ayrıca çizilir: aynı denetimler, bir de kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
  *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
@@ -35,14 +36,15 @@ const OUT = join(ROOT, 'e2e/out');
 async function loadPrint() {
   const built = await build({
     // Para ayarı fiş bileşenleriyle aynı modülden: Kenya şilini örnekleri aynı paketle çizilir
-    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
+    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts'; export { paraProfiliniKur } from './src/lib/para.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
     bundle: true,
     write: false,
     platform: 'node',
     format: 'esm',
     packages: 'external',
     tsconfig: join(ROOT, 'tsconfig.app.json'),
-    define: { 'import.meta.env.MODE': '"e2e"' },
+    // Kasanın derlemesi (Uzaktan değil): para ve vergi ayarını kuran src/lib/para.ts bayrağı okur
+    define: { 'import.meta.env': '{"MODE":"e2e"}' },
     logLevel: 'silent',
   });
   mkdirSync(OUT, { recursive: true });
@@ -194,7 +196,8 @@ const KES = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
 
 /**
  * Örnek fişler: ad ve çizilmiş HTML (basılan bütün fiş türleri; `.rc-*` sınıflarının hepsi en az birinde). Türk lirası
- * örneklerinin ardından aynı fişler Kenya şilini profiliyle (`kes-` önekli): tutarlar kodla ve binlik virgülle
+ * örneklerinin ardından aynı fişler Kenya şilini profiliyle (`kes-` önekli): tutarlar kodla ve binlik virgülle; sonda
+ * İngilizce satış fişleri (`kes-en-` önekli)
  */
 export async function receiptSamples() {
   const print = await loadPrint();
@@ -202,10 +205,99 @@ export async function receiptSamples() {
   print.paraAyarla(KES);
   try {
     const kes = sampleSet(print).map((s) => ({ ...s, name: `kes-${s.name}` }));
-    return [...tr, ...kes];
+    // Kasa ekranının açılıştaki kurucusuyla: para ve vergi kodları profilden birlikte ("Exempt" etiketi koddan)
+    print.paraProfiliniKur({ profil: KENYA_MAGAZA });
+    const en = ingilizceOrnekler(print).map((s) => ({ ...s, name: `${EN}${s.name}`, lang: 'en' }));
+    return [...tr, ...kes, ...en];
   } finally {
-    print.paraAyarla(null);
+    print.paraProfiliniKur({});
   }
+}
+
+/** İngilizce fiş örneklerinin öneki; kâğıtlarında Türkçe harf ya da Türkçe fiş sözü hata sayılır */
+const EN = 'kes-en-';
+const TURKCE_FIS = /[çğıöşüÇĞİÖŞÜâîû]|(?<!\p{L})(adisyon|toplam|tarih|garson|kasiyer|masa|tezg\S*|kdv|matrah|oran|indirim|servis|kalan|no \d)(?!\p{L})/iu;
+
+/** Kenya mağazasının profili (KP-19): fiş İngilizce ve mağaza düzeninde (fiş no, kasiyer; masa, garson, kişi yok) */
+const KENYA_MAGAZA = {
+  v: 1,
+  ulke: 'KE',
+  isTuru: 'perakende',
+  sektor: 'ev_yasam',
+  ...KES,
+  dil: 'en',
+  vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] },
+  ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'],
+};
+
+/** Mağaza satışı, en dolu hâliyle: uzun ad, indirimler, bedava kalem, not, vergi kodları, yedi haneli şilin, M-Pesa kodu, para üstü */
+const magazaSatisi = {
+  no: 1482,
+  type: 'tezgah',
+  source: 'pos',
+  status: 'acik',
+  tableName: null,
+  numarator: null,
+  waiterName: 'Grace Wanjiru Kamau',
+  guests: 1,
+  customer: { name: 'Amina Otieno' },
+  discountReason: 'Staff',
+  serviceRate: 0,
+  items: [
+    item('m1', 12, 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases (ivory, 240x220)', 10_288_000, { discount: 12_345_600, discountReason: 'Damaged packaging' }),
+    item('m2', 2, 'Cotton Pillow 50x70', 145_000, { note: 'Gift wrap, separate bags' }),
+    item('m3', 1, 'Scented Candle', 98_000, { complimentary: true, compKind: 'ikram' }),
+    item('m4', 1, 'Linen Napkin', 45_000, { complimentary: true, compKind: 'odenmez' }),
+    item('m5', 1, 'Glass Vase', 210_000, { complimentary: true, compKind: 'zayi' }),
+  ],
+  totals: {
+    gross: 123_746_000,
+    lineDiscounts: 12_345_600,
+    orderDiscount: 5_570_000,
+    service: 0,
+    total: 105_830_400,
+    kdv: [
+      { rate: 0, code: 'A', base: 171_000, kdv: 0 },
+      { rate: 0, code: 'C', base: 148_200, kdv: 0 },
+      { rate: 16, code: 'B', base: 90_958_793, kdv: 14_552_407 },
+    ],
+  },
+  total: 105_830_400,
+  paid: 100_000_000,
+  payments: [
+    payment('o1', 'M-Pesa', 60_000_000, { reference: 'SLK4H7Q2XY', userName: 'Brian Otieno' }),
+    payment('o2', 'Card', 30_000_000, { reference: '402918', userName: 'Brian Otieno' }),
+    payment('o3', 'Cash', 10_000_000, { given: 10_050_000, change: 50_000, userName: 'Christabel Nyambura Wairimu' }),
+  ],
+};
+
+/** İngilizce satış fişleri: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis) */
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt }) {
+  const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
+  const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
+  const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
+  const sizeLabel = (s) => ayar.sizeLabels[s] ?? s;
+  const masada = { ...magazaSatisi, type: 'masa', tableName: 'Garden 12', guests: 3, serviceRate: 10, totals: { ...magazaSatisi.totals, service: 105_800 } };
+  const samples = [
+    ['fis', createElement(BillReceipt, { order: magazaSatisi, boot: magaza, sizeLabel })],
+    ['fis-odenmemis', createElement(BillReceipt, { order: { ...magazaSatisi, paid: 0, payments: [] }, boot: magaza, sizeLabel })],
+    ['musteri-nushasi', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total }, boot: magaza, sizeLabel, copy: true })],
+    ['isyeri-nushasi', createElement(StoreCopyReceipt, { order: magazaSatisi, boot: magaza, payments: magazaSatisi.payments, cashier: 'Christabel Nyambura Wairimu', at: AT })],
+    ['isyeri-nushasi-no-charge', createElement(StoreCopyReceipt, { order: { ...magazaSatisi, paid: magazaSatisi.total }, boot: magaza, payments: [], cashier: 'Christabel Nyambura Wairimu', at: AT, comp: 'No charge' })],
+    ['kafe-fis', createElement(BillReceipt, { order: masada, boot: kafe, sizeLabel, share: { no: 2, of: 3, amount: 35_276_800 } })],
+    [
+      'kafe-isyeri-nushasi',
+      createElement(StoreCopyReceipt, {
+        order: masada,
+        boot: kafe,
+        payments: [payment('o1', 'Card', 60_000_000, { tip: 1_250_000 })],
+        device: { receiptNo: 4821, zNo: 312, docId: 'GIB2026000000001' },
+        cashier: 'Grace',
+        at: AT,
+      }),
+    ],
+  ];
+  return samples.map(([name, element]) => ({ name, html: renderToStaticMarkup(element) }));
 }
 
 function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt }) {
@@ -249,13 +341,14 @@ const DOTS_PER_PX = 576 / 272;
 
 /**
  * Kâğıtlar. `host`: fişin kabı, uygulamadaki gibi `#root`un çocuğu: doğrudan basmada `directPrint`in görüntüye
- * çevirdiği kopya (ekran dışı konumu olmadan), yazdırmada `PrintHost`un çizdiği alan. `text`: yazı alanı (mm).
+ * çevirdiği kopya (ekran dışı konumu olmadan), yazdırmada `PrintHost`un çizdiği alan; `lang`: fişin dili. `text`: yazı alanı (mm).
  * `wide`: toplam satırı tek satırda kalmalı
  */
+const langOf = (lang) => (lang ? ` lang="${lang}"` : '');
 const PAPERS = [
-  { key: '80mm-dogrudan', label: '80 mm, doğrudan basma', text: 72, wide: true, host: (name, html) => `<div data-fis="${name}" class="rc-raster" style="position:static">${html}</div>` },
-  { key: '80mm-yazdirma', label: '80 mm, tarayıcıdan yazdırma', text: 72, wide: true, media: 'print', host: (name, html) => `<div data-fis="${name}" class="print-area hidden print:block">${html}</div>` },
-  { key: '58mm', label: '58 mm (dar kâğıt)', text: 48, wide: false, host: (name, html) => `<div data-fis="${name}" class="rc-raster" style="position:static;width:48mm">${html}</div>` },
+  { key: '80mm-dogrudan', label: '80 mm, doğrudan basma', text: 72, wide: true, host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="rc-raster" style="position:static">${html}</div>` },
+  { key: '80mm-yazdirma', label: '80 mm, tarayıcıdan yazdırma', text: 72, wide: true, media: 'print', host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="print-area hidden print:block">${html}</div>` },
+  { key: '58mm', label: '58 mm (dar kâğıt)', text: 48, wide: false, host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="rc-raster" style="position:static;width:48mm">${html}</div>` },
 ];
 
 /** Kalın olması gereken yazılar: başlıklar ve tutarlar (ESC/POS'un kalın yazısının karşılığı; fiş görüntü olarak basılır) */
@@ -386,7 +479,7 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
       const context = await browser.newContext({ viewport: { width: 420, height: 900 }, deviceScaleFactor: DOTS_PER_PX, locale: 'tr-TR', timezoneId: 'Europe/Istanbul' });
       try {
         const page = await context.newPage();
-        const body = samples.map((s) => paper.host(s.name, s.html)).join('');
+        const body = samples.map((s) => paper.host(s.name, s.html, s.lang)).join('');
         await page.setContent(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>${css}</style></head><body><div id="root">${body}</div></body></html>`);
         if (paper.media) await page.emulateMedia({ media: paper.media });
         for (const s of samples) {
@@ -394,6 +487,8 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
           try {
             // Kenya şilini fişinde Türk lirasının simgesi ve son eki yok
             if (s.name.startsWith('kes-') && /₺|(?<![\p{L}])TL(?![\p{L}])/u.test(s.html)) throw new Error('Kenya şilini fişinde ₺ ya da TL');
+            const turkce = s.name.startsWith(EN) && TURKCE_FIS.exec(s.html.replace(/<[^>]+>/g, '|'));
+            if (turkce) throw new Error(`İngilizce fişte Türkçe: "${turkce[0]}"`);
             const host = page.locator(`[data-fis="${s.name}"]`);
             const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, wide: paper.wide, bold: BOLD, big: BIG });
             for (const x of found.seen) seen.add(x);
