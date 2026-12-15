@@ -69,6 +69,16 @@ export function urunDuzenlemeYeri(extSource: string | null | undefined, kip: Men
   return kip === 'karma' || kip === 'panel' ? `${SITE_PANELI} ya da ${ASIL_PANELI}` : SITE_PANELI;
 }
 
+/**
+ * Asil yönetim panelinin perakende (mağaza) kaleminin kimliği: `r<ürün numarası>` (panel src/lib/perakende/kasa-menu.ts;
+ * satış kaleminin kimliği yalnız rakamdır). Mağaza alanları (barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste
+ * fiyatı) yalnız bu kimlikteki kalemde panelden gelir (KP-22a; server/sync/panel-magaza.ts)
+ */
+export const perakendeKimligiMi = (extId: string | null | undefined): boolean => !!extId && /^r[1-9]\d*$/.test(extId);
+
+/** Panelin mağaza ürünü mü: mağaza alanları panelindir, mağaza kasasında değişmez (`synced_field`) */
+export const panelMagazaUrunu = (p: { extSource: string | null; extId: string | null }): boolean => p.extSource === 'panel' && perakendeKimligiMi(p.extId);
+
 /** Ürünün görselinin değiştirildiği yer: görsel siteden gelen ürünün laffogato.net'in, panelden gelenin Asil yönetim panelinin */
 export function urunGorseliYeri(extSource: string | null | undefined): string {
   return extSource === 'panel' ? ASIL_PANELI : SITE_PANELI;

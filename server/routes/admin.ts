@@ -53,7 +53,7 @@ import { subeDegisti } from '../sync/sube-degisti';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { paneldenSimdiAl } from '../sync/baglanti-dagitim';
 import { kasadaDuzenlenir, panelMenuKipi, panelUrunleriKasada } from '../sync/panel-menu';
-import { urunDuzenlemeYeri, urunGorseliYeri } from '@shared/urun-kaynagi';
+import { panelMagazaUrunu, urunDuzenlemeYeri, urunGorseliYeri } from '@shared/urun-kaynagi';
 import { panelGorunumu } from '../sync/platform-sinama';
 import { kurulumGorunumu } from '../sync/kurulum-kodu';
 import { ladminBagli } from '../sync/acilis-kasa';
@@ -284,6 +284,20 @@ function satisBirimiKurali(m: MagazaGirdisi, p: ProductRow | null): void {
   throw new HttpError(422, `Geçersiz alan: saleUnit (bilinmeyen satış birimi “${v}”; ${SATIS_BIRIMLERI.join(', ')} olmalı)`, 'validation', { kural: 'satisBirimi', deger: v });
 }
 
+/**
+ * Panelin mağaza ürününde (`r<numara>`, KP-22a) barkod, stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı
+ * panelindir: menü eşitlemesi onları her çekimde yazar, kasadaki değişiklik sessizce geri alınırdı (409 `synced_field`,
+ * `kural: magaza`). Kayıtlı değerin aynısı geçer (bütün formu gönderen kayıt). Kafe kasasında, panelin sayısal kimlikli
+ * satış kaleminde ve menü panelden alınmazken (`kasadaDuzenlenir`) alanlar kasanındır
+ */
+function panelMagazaKilidi(barcode: string | null | undefined, m: MagazaGirdisi, p: ProductRow): void {
+  if (!panelMagazaUrunu(p) || kasadaDuzenlenir(p) || !kasadaEkAcik('magazaUrun')) return;
+  const yazim = magazaYazimi(m);
+  const degisti = (barcode !== undefined && barcode !== p.barcode) || MAGAZA_ALANLARI.some((k) => yazim[k] !== undefined && yazim[k] !== p[k]);
+  if (!degisti) return;
+  throw new HttpError(409, cevir('tr', 'hata.synced_field.magaza'), 'synced_field', { kural: 'magaza' });
+}
+
 /** Mağaza alanlarının ürün tablosuna yazılan hali: gönderilmeyen alan yok, nitelikler JSON metni */
 function magazaYazimi(m: MagazaGirdisi): Partial<Pick<ProductRow, (typeof MAGAZA_ALANLARI)[number]>> {
   const out: Partial<Pick<ProductRow, (typeof MAGAZA_ALANLARI)[number]>> = {};
@@ -511,11 +525,12 @@ adminRoutes.patch('/products/:id', async (c) => {
   if (groupIds?.length) profilKapisi('secenek');
   kapaliAlan(input, 'portionsLeft', p.portionsLeft, 'porsiyon');
   kapaliAlan(input, 'stationId', p.stationId, 'mutfak');
-  // Mağaza alanları (KP-13): ürünün kaynağı ne olursa olsun kasa alanı (panel ve site eşitlemesi dokunmaz)
+  // Mağaza alanları (KP-13) kasa alanıdır; yalnız panelin mağaza ürününde panelindir (KP-22a), orada değişmez
   const magaza: MagazaGirdisi = { sku, groupCode, attributes, saleUnit, listPrice };
   magazaAlanKapisi(magaza, p);
   satisBirimiKurali(magaza, p);
   magazaBarkodu(input);
+  panelMagazaKilidi(input.barcode, magaza, p);
   listeFiyatiKurali(magaza, input.price, p);
   // Tekillik yalnız değişen değer için: kayıtlı değeri yeniden gönderen form eski bir yinelenmeye takılmaz
   const tekil = { barcode: input.barcode !== undefined && input.barcode !== p.barcode ? input.barcode : undefined, sku: magaza.sku !== undefined && magaza.sku !== p.sku ? magaza.sku : undefined };

@@ -758,6 +758,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.urunYeri.gizli': ' (hidden on the till)',
   'hata.urunYeri.kaldirildi': ' (removed from the branch menu)',
   'hata.list_price_below_price': 'The list price ({liste}) can’t be lower than the price ({satis}): raise the list price or clear it (if they are equal, no discount is shown)',
+  'hata.synced_field.magaza':
+    'This product comes from the Asil admin panel: its barcode, SKU, group code, attributes, sales unit and list price are changed there (Products). Only the till’s own fields can be edited in AsilPOS',
   'hata.profil_kapali.ek.magazaUrun': 'Store product details are only used in a store branch',
   'hata.profil_kapali.ek.magazaSatis': 'The store sale screen is only used in a store branch',
   'hata.profil_kapali.ek.magazaStok': 'Stock is only used in a store branch',
@@ -770,6 +772,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.validation.satisBirimi': 'Unknown sales unit “{deger}”; choose one from the list',
 
   'magazaUrun.baslik': 'Store details',
+  'magazaUrun.panelden': 'These details come from the Asil admin panel and are changed there',
+  'magazaUrun.bosDeger': 'None',
   'magazaUrun.barkod': 'Barcode',
   'magazaUrun.stokKodu': 'SKU',
   'magazaUrun.stokKoduIpucu': 'the store’s product code',
