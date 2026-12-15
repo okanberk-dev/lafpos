@@ -29,6 +29,8 @@ export const PERMISSIONS = {
   'masa.islem': 'Masa taşıma, birleştirme, bölme',
   'odeme.al': 'Ödeme alma ve adisyon kapatma',
   'odeme.iade': 'Ödeme iptali, kapanmış adisyonu yeniden açma',
+  'iade.yap': 'Önceki günlerin fişinden iade başlatma (mağaza)',
+  'iade.onay': 'Önceki gün iadesini onaylama, süre dışı iade (mağaza)',
   'kasa.gun': 'Gün açma, gün sonu (Z) alma',
   'kasa.rakam': 'Ara rapor (X) ve kasa rakamlarını görme; kapalıysa sayım kör yapılır',
   'kasa.hareket': 'Kasaya para girişi ve çıkışı',
@@ -77,6 +79,8 @@ export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
     'siparis.indirim',
     'masa.islem',
     'odeme.al',
+    // Mağazada önceki günün fişinden iadeyi başlatır; onay yetkilinin PIN'iyle (KP-17a). Kafede görünmez, ucu kapalı
+    'iade.yap',
     'kasa.gun',
     'kasa.hareket',
     'cari.yonet',
@@ -96,7 +100,7 @@ export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
  */
 export const PERMISSION_GROUPS: { key: string; label: string; permissions: Permission[] }[] = [
   { key: 'satis', label: 'Satış işlemleri', permissions: ['siparis.al', 'siparis.iptal', 'siparis.ikram', 'siparis.odenmez', 'siparis.indirim', 'siparis.fiyat', 'masa.islem', 'paket.yonet', 'rezervasyon.yonet'] },
-  { key: 'odeme', label: 'Ödeme ve kasa', permissions: ['odeme.al', 'odeme.iade', 'kasa.gun', 'kasa.rakam', 'kasa.hareket', 'cari.yonet'] },
+  { key: 'odeme', label: 'Ödeme ve kasa', permissions: ['odeme.al', 'odeme.iade', 'iade.yap', 'iade.onay', 'kasa.gun', 'kasa.rakam', 'kasa.hareket', 'cari.yonet'] },
   { key: 'bar', label: 'Bar ve mutfak', permissions: ['mutfak.ekran', 'urun.tukendi'] },
   { key: 'rapor', label: 'Raporlar', permissions: ['rapor.gor', 'rapor.maliyet', 'patron.panel'] },
   { key: 'yonetim', label: 'Yönetim', permissions: ['menu.yonet', 'stok.yonet', 'ayar.yonet', 'personel.yonet', 'senkron.yonet'] },

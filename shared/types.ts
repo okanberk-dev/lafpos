@@ -103,6 +103,11 @@ export interface ProductDTO {
   price: number;
   priceL: number | null;
   kdvRate: number;
+  /**
+   * Vergi kodu (KP-6b; shared/vergi.ts): yalnız profilinde vergi bölümü olan kasada (Kenya), kodsuz ürünün kodu orandan
+   * çözülmüş olarak. Türkiye'de alan hiç yok (null olarak da gelmez)
+   */
+  taxCode?: string;
   stationId: string | null;
   color: string | null;
   image: string | null;
@@ -185,6 +190,11 @@ export interface PaymentMethodDTO {
    * dışında (telefon uygulaması), öteki türlerde hep `cihaz`. Eski sunucuda yok
    */
   collectVia?: 'cihaz' | 'harici';
+  /**
+   * İşlem kodu ayarı (KP-18; shared/islem-kodu.ts): `istege` isteğe bağlı, `zorunlu` kodsuz ödeme alınmaz. Yalnız profili
+   * varsayılan olmayan kasada ve ayarı olan türde gelir; yoksa kod sorulmaz
+   */
+  reference?: 'istege' | 'zorunlu';
 }
 
 export interface HappyHourDTO {
@@ -352,6 +362,9 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
   para?: ParaProfili;
 }
 
+/** Sunucunun açılış verisi yanıtı: mağaza kasasında `products` yok (`urunIsareti` var); istemci `BootstrapDTO`'ya tamamlar */
+export type AcilisYaniti = Omit<BootstrapDTO, 'products'> & { products?: ProductDTO[] };
+
 export interface BootstrapDTO {
   me: MeDTO;
   settings: PublicSettings;
@@ -359,7 +372,16 @@ export interface BootstrapDTO {
   tables: TableDTO[];
   stations: StationDTO[];
   categories: CategoryDTO[];
+  /**
+   * Ürünler. Mağaza kasasında (KP-14) sunucunun açılış verisinde yoktur, yerine `urunIsareti` gelir; istemci listeyi
+   * GET /api/urunler'den alıp buraya bağlar (src/lib/boot.ts `acilisiTamamla`): ekranlar her kasada burayı okur
+   */
   products: ProductDTO[];
+  /**
+   * Mağaza kasasında ürün listesinin işareti (KP-14; ETag'in tırnaksız hali, maliyet gören ile görmeyende ayrı): değişince
+   * liste yeniden istenir. Kafe kasasında ve AsilPOS Uzaktan'ın özetinde alan yok
+   */
+  urunIsareti?: string;
   optionGroups: OptionGroupDTO[];
   paymentMethods: PaymentMethodDTO[];
   happyHours: HappyHourDTO[];
@@ -516,6 +538,8 @@ export interface OrderItemDTO {
   unitPrice: number;
   basePrice: number;
   kdvRate: number;
+  /** Satış anında dondurulan vergi kodu (KP-6b): yalnız dolu kalemde; Türkiye'de alan yok */
+  taxCode?: string;
   discount: number;
   discountReason: string | null;
   happyHour: boolean;
@@ -563,6 +587,27 @@ export interface PaymentDTO {
   /** Paylaşımlı hesapta pay: 2/4 */
   shareNo: number | null;
   shareOf: number | null;
+  /** İşlem kodu (KP-18: M-Pesa kodu, kart onay kodu); yalnız kodu olan ödemede gelir */
+  reference?: string;
+}
+
+/**
+ * Günün işlem listesinin satırı (KP-18; `GET /cash/days/:id/islem-kodlari`): kodu olan ödemeler ve kod tutan türlerin
+ * kodsuz ödemeleri. Kör kasaya gönderilmez
+ */
+export interface IslemKoduSatiri {
+  paymentId: string;
+  reference: string | null;
+  methodName: string;
+  kind: string;
+  amount: number;
+  tip: number;
+  at: number;
+  cashier: string | null;
+  /** Adisyon ya da satış numarası; açık hesap tahsilatında null */
+  orderNo: number | null;
+  /** Ödeme iptal edildi (kodu serbest) */
+  refunded: boolean;
 }
 
 export interface CustomerLite {
@@ -815,7 +860,8 @@ export interface ZSummary {
    * nakdinin, mali fişi yazarkasada kesilmemiş kısmı. Eski Z'lerde yok: ekran ve fiş satırı yazmaz, sıfır göstermez
    */
   offDevice?: OffDeviceTotals;
-  kdv: { rate: number; gross: number; base: number; kdv: number }[];
+  /** KDV dökümü: oran başına; vergi kodlu şubede oran ve kod başına (`code`, KP-6b; Türkiye'de alan yok) */
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
   tips: number;
   cariSales: number;
   cariCollections: number;
@@ -841,6 +887,98 @@ export interface ZSummary {
   topProducts: { name: string; qty: number; amount: number }[];
   byUser: { userId: string; name: string; orders: number; amount: number }[];
   openOrdersAtClose: number;
+  /**
+   * Önceki gün iadeleri (KP-17a; mağaza kasası): bu iş gününde önceki günlerin fişinden yapılan iade belgeleri. Ciroyu
+   * (`netSales`, ödeme ve KDV dökümü) değiştirmez, ayrı blok; nakit iade `expectedCash`'ten düşülmüştür. Yalnız iadesi olan
+   * günde; eski Z'lerde ve kafede yok
+   */
+  oncekiGunIadeleri?: OncekiGunIadeleri;
+}
+
+/** Z'nin önceki gün iadeleri bloğu (tutarlar kuruş, pozitif) */
+export interface OncekiGunIadeleri {
+  count: number;
+  total: number;
+  /** Nakit iade (kasadan çıkan) */
+  cash: number;
+  payments: { methodId: string; name: string; zField: ZField; kind: string; channel: string | null; count: number; amount: number }[];
+  kdv: { rate: number; code?: string; exempt?: true; gross: number; base: number; kdv: number }[];
+  docs: { id: string; no: number; at: number; orderNo: number; originalDate: string; originalZNo: number; reason: string; late: boolean; total: number; lines: { name: string; qty: number; amount: number; restock: boolean }[] }[];
+}
+
+/** İade ekranının arama sonucu: önceki günün kapanmış fişi */
+export interface IadeAramaSatiri {
+  orderId: string;
+  orderNo: number;
+  date: string;
+  zNo: number;
+  closedAt: number | null;
+  total: number;
+  /** Bu fişten şimdiye dek iade edilen */
+  returned: number;
+  /** İade süresinin dışında */
+  late: boolean;
+  /** Ödeme türleri ve işlem kodları (aramada eşleşen kod dahil) */
+  payments: { name: string; amount: number; reference: string | null }[];
+}
+
+/** İade ekranının fiş dökümü: kalem başına satılan, iade edilen ve iade edilebilir adet, ödeme yollarının sınırı */
+export interface IadeSiparisDTO {
+  orderId: string;
+  orderNo: number;
+  date: string;
+  zNo: number;
+  closedAt: number | null;
+  total: number;
+  late: boolean;
+  sureGun: number;
+  lines: {
+    itemId: string;
+    name: string;
+    productId: string | null;
+    qty: number;
+    unitPrice: number;
+    /** Kalemin ödenen payı (indirimler düşülmüş, KDV dahil) */
+    net: number;
+    returnedQty: number;
+    returnedAmount: number;
+    /** İade edilemezse nedeni: ikram, ödenmez, iptal, hizmet değil; tutarı yok */
+    blocked: 'ikram' | 'iptal' | 'tutarsiz' | null;
+    /** Ürün "iade edilmez (hijyen)" */
+    noReturn: boolean;
+    kdvRate: number;
+    taxCode?: string;
+  }[];
+  ways: { methodId: string; name: string; kind: string; zField: ZField; paid: number; left: number; reference: 'istege' | 'zorunlu' | null }[];
+  returns: { id: string; no: number; at: number; total: number }[];
+}
+
+/** Yazılmış iade belgesi (fiş ve sonuç ekranı) */
+export interface IadeBelgesiDTO {
+  id: string;
+  no: number;
+  at: number;
+  orderId: string;
+  orderNo: number;
+  originalDate: string;
+  originalZNo: number;
+  reason: string;
+  note: string | null;
+  buyerName: string | null;
+  buyerPhone: string | null;
+  total: number;
+  late: boolean;
+  training: boolean;
+  userName: string | null;
+  approverName: string | null;
+  lines: { itemId: string; name: string; qty: number; amount: number; kdvRate: number; taxCode?: string; restock: boolean }[];
+  payments: { methodId: string; name: string; kind: string; amount: number; reference: string | null }[];
+  kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+}
+
+/** Yönetim › Ayarlar'ın mağaza kartı: iade süresi */
+export interface IadeAyarDTO {
+  sureGun: number;
 }
 
 /** Yönetim › Ağ ve uzaktan erişim: sunucunun dinlediği adresler */
@@ -997,4 +1135,58 @@ export interface BulkCloseResultDTO {
   skipped: { id: string; no: number; label: string; code: string; reason: string }[];
   /** Bu arada başka bir yerde kapanmış olanlar (ödendi, iptal edildi) */
   alreadyClosed: number;
+}
+
+// ─── Mağaza stok defteri (KP-16a; Yönetim › Stok) ───────────────────────────
+
+/** Stok hareketinin türü (server/db/schema.ts `STOK_HAREKET_TURLERI`) */
+export type StokHareketTuruDTO = 'satis' | 'iptal' | 'iade' | 'iade_hasarli' | 'mal_kabul' | 'cikis' | 'sayim' | 'acilis';
+
+/** Ürünün stok bakiyesi (GET /api/stock) */
+export interface StokBakiyeDTO {
+  productId: string;
+  name: string;
+  barcode: string | null;
+  sku: string | null;
+  /** Satışta (Tükendi ya da gizli değil) */
+  onSale: boolean;
+  /** Hareketlerin toplamı; eksi olabilir (satış engellenmez) */
+  qty: number;
+  /** Hiç hareketi yoksa false (bakiye 0 gösterilir) */
+  tracked: boolean;
+  /** Son hareketin anı */
+  updatedAt: number | null;
+}
+
+export interface StokListesiDTO {
+  satirlar: StokBakiyeDTO[];
+  toplam: number;
+  /** Aranan metin bir ürünün barkodu ya da stok koduysa o ürün (okuyucuyla arama) */
+  tam: StokBakiyeDTO | null;
+  sayfa: number;
+  sayfaBoyu: number;
+}
+
+/** Stok hareketi (GET /api/stock/:id/moves) */
+export interface StokHareketDTO {
+  id: number;
+  /** İşaretli adet: satış eksi, iptal ve iade artı */
+  qty: number;
+  type: StokHareketTuruDTO;
+  /** Yazıldığı an */
+  at: number;
+  /** Panelden gelen belgenin etkin anı (KP-16b); satışta boş */
+  effectiveAt: number | null;
+  /** Satış türlerinde siparişin numarası */
+  orderNo: number | null;
+  /** Siparişe bağlı değilse kaynak (panel belge numarası) */
+  ref: string | null;
+  userName: string | null;
+}
+
+export interface StokHareketleriDTO {
+  urun: StokBakiyeDTO;
+  hareketler: StokHareketDTO[];
+  /** Sonraki sayfa için `once` (yoksa son sayfa) */
+  devami: number | null;
 }

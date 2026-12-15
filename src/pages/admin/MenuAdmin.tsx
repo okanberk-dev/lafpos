@@ -8,8 +8,10 @@ import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi'
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
-import { etkinVarsayilanVergiOrani, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
-import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMI_ADLARI, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
+import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
+import { vergiEtiketi } from '@shared/vergi-etiketi';
+import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
+import { cevir } from '@shared/dil';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
@@ -17,7 +19,7 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Chip, Field, Input, Label, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorState, Notice } from '@/components/ui/misc';
-import { del, errorMessage, get, patch, post } from '@/lib/api';
+import { del, errorMessage, get, patch, post, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -26,6 +28,7 @@ import { fold } from '@/lib/shell';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
+import { type Ceviri, useT } from '@/lib/dil';
 
 interface AdminMenu {
   categories: { id: string; name: string; color: string; stationId: string | null; sort: number; active: boolean; extSource: string | null; customizable: boolean }[];
@@ -104,9 +107,20 @@ function ProductMark({ name, color }: { name: string; color: string }) {
 
 /** Boş hücre: tire değil, kitin soluk uzun çizgisi */
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
-function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
-  // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır
-  const text = [SOURCE_LABEL[sourceOf(p)], magaza && p.sku, magaza && niteliklerOzeti(p.attributes), p.shortName && `kısa: ${p.shortName}`, p.posName && `Asil paneli: ${p.posName}`].filter(Boolean).join(' · ');
+export function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
+  // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır. Satır
+  // mağaza kasasında seçili dilde; kafe kasasında Türkçe kalır (ekranın geri kalanıyla birlikte çevrilir)
+  const secili = useT();
+  const t: Ceviri = magaza ? secili : (k, d) => cevir('tr', k, d);
+  const text = [
+    t(`magazaUrun.kaynak.${sourceOf(p)}`),
+    magaza && p.sku,
+    magaza && niteliklerOzeti(p.attributes),
+    p.shortName && t('magazaUrun.kisaAd', { ad: p.shortName }),
+    p.posName && t('magazaUrun.panelAdi', { ad: p.posName }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <span className="block truncate text-xs text-[var(--admin-text-mute)]" title={text}>
       {text}
@@ -136,6 +150,7 @@ export default function MenuAdmin() {
   const secenekAcik = useKapi('secenek');
   // Mağaza ürün alanları (KP-13): yalnız mağaza kasasında listede stok kodu ve nitelikler, aramada barkod ve stok kodu
   const magaza = useEk('magazaUrun');
+  const t = useT();
   const [tab, setTab] = useState<Tab>('tumu');
   const [catId, setCatId] = useState('');
   const [source, setSource] = useState<Source>('');
@@ -280,7 +295,8 @@ export default function MenuAdmin() {
         </span>
       ),
     },
-    { key: 'kdv', header: 'KDV', align: 'right', cell: (p) => <span className="tabular-nums">%{p.kdvRate}</span>, hideOnPhone: true, hideBelow: 'lg' },
+    // Vergi kodlu şubede (KP-6b) kod etiketiyle ("VAT B 16%", "Exempt"); Türkiye'de bugünkü gibi oran
+    { key: 'kdv', header: 'KDV', align: 'right', cell: (p) => <span className="tabular-nums">{p.taxCode ? vergiEtiketi({ rate: p.kdvRate, code: p.taxCode }) : <>%{p.kdvRate}</>}</span>, hideOnPhone: true, hideBelow: 'lg' },
     ...(portions ? [{ key: 'porsiyon', header: 'Porsiyon', align: 'right' as const, cell: (p: ProductDTO) => <span className="tabular-nums">{p.portionsLeft ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'lg' as const }] : []),
     { key: 'durum', header: 'Durum', cell: (p) => <Badge tone={status(p).tone}>{status(p).label}</Badge> },
   ];
@@ -383,7 +399,7 @@ export default function MenuAdmin() {
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder={magaza ? 'Ürün, barkod ya da stok kodu ara' : 'Ürün ya da kısa ad ara'} label="Ürün ara" />
+        <SearchField value={q} onChange={setQ} placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'} />
         <label className="min-w-0 flex-1 sm:w-56 sm:flex-none">
           <span className="sr-only">Kategori</span>
           <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="[[data-area=admin]_&]:pointer-fine:h-9">
@@ -685,6 +701,8 @@ function ProductDrawer({
   // kaynağı yeniden "bugünkü gibi" ise panel ürünü artık eşitlenmez, kasada düzenlenir (server/sync/panel-menu.ts `kasadaDuzenlenir`)
   const fromPanel = product?.extSource === 'panel' && !panelUrunleriKasada;
   const synced = !!product?.extSource && (product.extSource !== 'panel' || fromPanel);
+  // Şube profilinin vergi kodları (KP-6b); Türkiye'de null: çekmece bugünkü gibi oran seçer
+  const vergiKodlari = etkinVergiKodlari();
   // Tükendi / Satışa aç siteye de gider mi: ürünün laffogato.net kimliği varsa (kaynak ne olursa olsun)
   const onSite = !!product && !!siteMenuIdOf(product);
   // Şubenin menüsünden kaldırıldı (K8): satış durumu değişmez, menüye geri konunca eşitleme açar
@@ -701,6 +719,8 @@ function ProductDrawer({
   // Mağaza ürün alanları (KP-13; shared/urun-alanlari.ts): yalnız mağaza kasasında "Mağaza bilgileri" bölümü. Kafe kasasında
   // çekmece bugünkü gibi (barkod yerinde, istekte yeni alan yok)
   const magaza = useEk('magazaUrun');
+  const magazaIade = useEk('magazaIade');
+  const t = useT();
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
@@ -713,6 +733,8 @@ function ProductDrawer({
     priceL: product?.priceL != null ? String(product.priceL / 100).replace('.', ',') : '',
     // Yeni ürünün oranı şube profilinden (KP-6a): Türkiye'de %10, Kenya'da varsayılan vergi kodunun oranı
     kdvRate: product?.kdvRate ?? etkinVarsayilanVergiOrani(),
+    // Vergi kodu (KP-6b): yalnız vergi kodlu şubede; yeni üründe varsayılan oranın kodu. Türkiye'de boş, istekte yok
+    taxCode: product?.taxCode ?? etkinVergiKodu(product?.kdvRate ?? etkinVarsayilanVergiOrani()) ?? '',
     isService: product?.isService ?? false,
     shortName: product?.shortName ?? '',
     posName: product?.posName ?? '',
@@ -743,16 +765,7 @@ function ProductDrawer({
         product ?? null,
       )
     : {};
-  // Liste fiyatı kuralı yalnız liste fiyatı değişirken (sunucuyla aynı): fiyatı sonradan liste fiyatını aşan ürün öbür alanlarıyla kaydedilir
-  const listError =
-    !magaza || !m.listPrice.trim() ? null : listPrice == null ? 'Tutar okunamadı' : 'listPrice' in magazaDegisen && listPrice < salePrice ? 'Satış fiyatından küçük olamaz (eşitse indirim gösterilmez)' : null;
-  const attrError = !magaza || !('attributes' in magazaDegisen)
-    ? null
-    : attrRows.some((n) => !n.name.trim() || !n.value.trim())
-      ? 'Her nitelikte ad ve değer birlikte yazılır'
-      : new Set(attrRows.map((n) => nitelikAnahtari(n.name))).size !== attrRows.length
-        ? 'Aynı nitelik adı iki kez yazılamaz'
-        : null;
+  const { listError, attrError } = magaza ? magazaHatalari(m, salePrice, magazaDegisen, t) : { listError: null, attrError: null };
 
   const save = async () => {
     if (nameError || priceError || listError || attrError) {
@@ -774,8 +787,10 @@ function ProductDrawer({
         ...magazaDegisen,
       };
       // KDV yalnız değiştiyse gönderilir: oranı profilin listesinde olmayan ürün (profilden önce açılmış) de kaydedilebilir
+      // Vergi kodlu şubede (KP-6b) kod da, yalnız değiştiyse; kodun oranıyla birlikte (sunucu çelişeni reddeder)
       const kdv = !product || f.kdvRate !== product.kdvRate ? { kdvRate: f.kdvRate } : {};
-      const own = { categoryId: f.categoryId, name: f.name, price: parseTL(f.price) ?? 0, priceL: f.priceL ? parseTL(f.priceL) : null, ...kdv, isService: f.isService };
+      const vergi = vergiKodlari ? (!product || f.taxCode !== (product.taxCode ?? '') ? { kdvRate: f.kdvRate, taxCode: f.taxCode } : {}) : kdv;
+      const own = { categoryId: f.categoryId, name: f.name, price: parseTL(f.price) ?? 0, priceL: f.priceL ? parseTL(f.priceL) : null, ...vergi, isService: f.isService };
       // Seçenek grupları ürünle tek istekte (sunucuda tek işlem); değişmediyse gönderilmez, bağlar olduğu gibi kalır
       const links = f.groupIds.join('|') !== (product?.optionGroupIds ?? []).join('|') ? { groupIds: f.groupIds } : {};
       if (!product) await post('/admin/products', { ...own, ...pos, ...links });
@@ -843,7 +858,7 @@ function ProductDrawer({
                 {product.priceL != null && <span className="text-sm font-medium tracking-normal text-[var(--admin-text-mute)]"> / {tl(product.priceL)}</span>}
               </div>
               {/* Site ürününde KDV formda yok (sitede değişir): oran burada okunur */}
-              <div className="text-xs text-[var(--admin-text-mute)]">%{product.kdvRate} KDV dahil</div>
+              <div className="text-xs text-[var(--admin-text-mute)]">{product.taxCode ? vergiEtiketi({ rate: product.kdvRate, code: product.taxCode }) : <>%{product.kdvRate} KDV dahil</>}</div>
               {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{oranUyarisi(product.kdvRate, okc.data?.kisim)}</div>}
               {/* Maliyet KDV hariç (lafmaliyet): marj KDV hariç fiyattan, M / tek boy fiyatıyla (maliyet M'nin; L'nin
                   maliyeti ayrı tutulmaz). Raporlar › Ürünler'in brüt kârıyla aynı kural */}
@@ -891,15 +906,35 @@ function ProductDrawer({
                   ))}
                 </Select>
               </Field>
-              <Field label="KDV">
-                <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
-                  {oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map((r) => (
-                    <option key={r} value={r}>
-                      %{r}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {vergiKodlari ? (
+                // Vergi kodlu şubede (KP-6b) oran yerine kod seçilir: kod oranı belirler (%0 sıfır oranlı ile muaf ayrı kod)
+                <Field label={t('vergi.kodAlani')}>
+                  <Select value={f.taxCode} onChange={(e) => setF({ ...f, taxCode: e.target.value, kdvRate: vergiKodlari.find((k) => k.kod === e.target.value)?.oran ?? f.kdvRate })}>
+                    {/* Oranı profilde olmayan ürün (profilden önce açılmış %10'luk): kodu yok, oranı ayrı seçenek olarak
+                        seçili görünür; bir kod seçilince oran da o kodun oranı olur */}
+                    {!f.taxCode && (
+                      <option value="" disabled>
+                        {t('vergi.kodsuz', { oran: f.kdvRate })}
+                      </option>
+                    )}
+                    {vergiKodlari.map((k) => (
+                      <option key={k.kod} value={k.kod}>
+                        {k.muaf ? t('vergi.secenekMuaf', { kod: k.kod }) : t('vergi.secenek', { kod: k.kod, oran: k.oran })}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="KDV">
+                  <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
+                    {oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map((r) => (
+                      <option key={r} value={r}>
+                        %{r}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               <Field label={`Fiyat (${paraSimgesi()})`} hint="M ya da tek boy" error={tried ? priceError : null}>
                 <Input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} inputMode="decimal" />
               </Field>
@@ -957,6 +992,8 @@ function ProductDrawer({
             attrError={tried ? attrError : null}
           />
         )}
+        {/* İade edilmez (hijyen; KP-17a): yalnız mağazada iade açıkken ve kayıtlı üründe; ayrı uçla hemen yazılır */}
+        {product && magazaIade && <HijyenAlani productId={product.id} />}
         {secenekAcik && (
         <div>
           <Label>Seçenek grupları</Label>
@@ -1006,12 +1043,62 @@ function ProductDrawer({
 }
 
 /**
+ * "İade edilmez (hijyen)" işareti (KP-17a, mağaza): iç giyim, kozmetik gibi ürün yalnız kusurluysa ve hasarlı stoka
+ * geri alınır. İşaret ürün kaydından ayrı tutulur (ürün yükü ve kafe değişmez); anahtar hemen yazar, denetim kaydına girer
+ */
+function HijyenAlani({ productId }: { productId: string }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['iade', 'hijyen'], queryFn: () => get<{ productIds: string[] }>('/iade/hijyen') });
+  const [busy, setBusy] = useState(false);
+  const on = q.data?.productIds.includes(productId) ?? false;
+  const set = async (noReturn: boolean) => {
+    setBusy(true);
+    try {
+      await put(`/iade/hijyen/${productId}`, { noReturn });
+      await qc.invalidateQueries({ queryKey: ['iade', 'hijyen'] });
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (q.isError) return null;
+  return <Toggle checked={on} onChange={(v) => void set(v)} disabled={busy || q.isPending} label={t('iade.hijyenAlan')} hint={t('iade.hijyenIpucu')} block className="pt-3" />;
+}
+
+/**
  * Yönetim › Ürünler çekmecesinde "Mağaza bilgileri" (KP-13; yalnız mağaza kasasında): barkod, stok kodu, grup kodu, satış
  * birimi, liste fiyatı (şubenin parasıyla) ve nitelikler (ad ve değer; çift ekle ve sil, en çok 8). Sınırlar
  * shared/urun-alanlari.ts'ten; sunucu aynı kuralları denetler, barkod ve stok kodunun tekilliği dahil
  */
 type MagazaTaslagi = { sku: string; groupCode: string; saleUnit: string; listPrice: string; attributes: { name: string; value: string }[] };
-function MagazaBilgileri({
+
+/**
+ * Mağaza bilgilerinin Kaydet'te söylenen hataları (yalnız mağaza kasasında). Liste fiyatı kuralı yalnız liste fiyatı
+ * değişirken (sunucuyla aynı): fiyatı sonradan liste fiyatını aşan ürün öbür alanlarıyla kaydedilir. Nitelikte ad ve değer
+ * birlikte, ad tekil; yalnız nitelikler değiştiyse
+ */
+export function magazaHatalari(
+  m: MagazaTaslagi,
+  salePrice: number,
+  degisen: object,
+  t: Ceviri = (k, d) => cevir('tr', k, d),
+): { listError: string | null; attrError: string | null } {
+  const listPrice = m.listPrice.trim() ? parseTL(m.listPrice) : null;
+  const attrRows = m.attributes.filter((n) => n.name.trim() || n.value.trim());
+  const listError = !m.listPrice.trim() ? null : listPrice == null ? t('magazaUrun.tutarOkunamadi') : 'listPrice' in degisen && listPrice < salePrice ? t('magazaUrun.listeFiyatiKucuk') : null;
+  const attrError = !('attributes' in degisen)
+    ? null
+    : attrRows.some((n) => !n.name.trim() || !n.value.trim())
+      ? t('magazaUrun.nitelikEksik')
+      : new Set(attrRows.map((n) => nitelikAnahtari(n.name))).size !== attrRows.length
+        ? t('magazaUrun.nitelikTekrar')
+        : null;
+  return { listError, attrError };
+}
+
+export function MagazaBilgileri({
   barcode,
   onBarcode,
   value: m,
@@ -1026,48 +1113,49 @@ function MagazaBilgileri({
   listError: string | null;
   attrError: string | null;
 }) {
+  const t = useT();
   const setAttr = (i: number, key: 'name' | 'value', v: string) => onChange({ ...m, attributes: m.attributes.map((n, j) => (j === i ? { ...n, [key]: v } : n)) });
   const full = m.attributes.length >= NITELIK_EN_COK;
   return (
     <section aria-labelledby="magaza-bilgileri" className="space-y-3 pt-3">
       <h3 id="magaza-bilgileri" className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">
-        Mağaza bilgileri
+        {t('magazaUrun.baslik')}
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Barkod">
+        <Field label={t('magazaUrun.barkod')}>
           <Input value={barcode} onChange={(e) => onBarcode(e.target.value)} spellCheck={false} maxLength={40} inputMode="numeric" />
         </Field>
-        <Field label="Stok kodu" hint="mağazanın kodu (SKU)">
+        <Field label={t('magazaUrun.stokKodu')} hint={t('magazaUrun.stokKoduIpucu')}>
           <Input value={m.sku} onChange={(e) => onChange({ ...m, sku: e.target.value })} spellCheck={false} maxLength={URUN_KODU_EN_COK} />
         </Field>
-        <Field label="Grup kodu" hint="renk ve ebat çeşitlerini bağlar">
+        <Field label={t('magazaUrun.grupKodu')} hint={t('magazaUrun.grupKoduIpucu')}>
           <Input value={m.groupCode} onChange={(e) => onChange({ ...m, groupCode: e.target.value })} spellCheck={false} maxLength={URUN_KODU_EN_COK} />
         </Field>
-        <Field label="Satış birimi">
+        <Field label={t('magazaUrun.satisBirimi')}>
           <Select value={m.saleUnit} onChange={(e) => onChange({ ...m, saleUnit: e.target.value })}>
-            <option value="">Seçilmedi</option>
+            <option value="">{t('magazaUrun.secilmedi')}</option>
             {SATIS_BIRIMLERI.map((b) => (
               <option key={b} value={b}>
-                {SATIS_BIRIMI_ADLARI[b].tr}
+                {t(`satisBirimi.${b}`)}
               </option>
             ))}
             {/* Bu sürümün bilmediği kod (yeni sürümden kalmış): yerinde kalsın */}
             {m.saleUnit && !satisBirimiMi(m.saleUnit) && <option value={m.saleUnit}>{m.saleUnit}</option>}
           </Select>
         </Field>
-        <Field label={`Liste fiyatı (${paraSimgesi()})`} hint="üstü çizili eski fiyat; boşsa indirim yok" error={listError} className="sm:col-span-2">
+        <Field label={t('magazaUrun.listeFiyati', { simge: paraSimgesi() })} hint={t('magazaUrun.listeFiyatiIpucu')} error={listError} className="sm:col-span-2">
           <Input value={m.listPrice} onChange={(e) => onChange({ ...m, listPrice: e.target.value })} inputMode="decimal" />
         </Field>
       </div>
       <div>
-        <Label>Nitelikler</Label>
+        <Label>{t('magazaUrun.nitelikler')}</Label>
         {m.attributes.length > 0 && (
           <ul className="mb-2 space-y-2">
             {m.attributes.map((n, i) => (
               <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
-                <Input value={n.name} onChange={(e) => setAttr(i, 'name', e.target.value)} placeholder="Ad (ör. Renk)" aria-label={`${i + 1}. nitelik adı`} maxLength={NITELIK_ADI_EN_COK} />
-                <Input value={n.value} onChange={(e) => setAttr(i, 'value', e.target.value)} placeholder="Değer (ör. Bej)" aria-label={`${i + 1}. nitelik değeri`} maxLength={NITELIK_DEGERI_EN_COK} />
-                <IconButton label={`${i + 1}. niteliği sil`} onClick={() => onChange({ ...m, attributes: m.attributes.filter((_, j) => j !== i) })}>
+                <Input value={n.name} onChange={(e) => setAttr(i, 'name', e.target.value)} placeholder={t('magazaUrun.nitelikAdiOrnek')} aria-label={t('magazaUrun.nitelikAdi', { sayi: i + 1 })} maxLength={NITELIK_ADI_EN_COK} />
+                <Input value={n.value} onChange={(e) => setAttr(i, 'value', e.target.value)} placeholder={t('magazaUrun.nitelikDegeriOrnek')} aria-label={t('magazaUrun.nitelikDegeri', { sayi: i + 1 })} maxLength={NITELIK_DEGERI_EN_COK} />
+                <IconButton label={t('magazaUrun.nitelikSil', { sayi: i + 1 })} onClick={() => onChange({ ...m, attributes: m.attributes.filter((_, j) => j !== i) })}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </li>
@@ -1082,7 +1170,7 @@ function MagazaBilgileri({
           className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--r-btn)] border border-dashed border-[var(--admin-border-field)] px-3.5 text-[13px] font-medium text-[var(--admin-text-soft)] transition-colors duration-150 hover:border-[var(--admin-text-mute)] hover:bg-surface-2 hover:text-[var(--admin-text)] active:bg-press disabled:cursor-not-allowed disabled:opacity-60 pointer-fine:min-h-9"
         >
           <Plus aria-hidden="true" className="size-3.5" />
-          {full ? `En çok ${NITELIK_EN_COK} nitelik` : 'Nitelik ekle'}
+          {full ? t('magazaUrun.nitelikEnCok', { sayi: NITELIK_EN_COK }) : t('magazaUrun.nitelikEkle')}
         </button>
       </div>
     </section>

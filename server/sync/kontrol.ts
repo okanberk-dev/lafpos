@@ -1,4 +1,4 @@
-import { komutKapisi, profilKapaliMetni } from '@shared/profil-ekranlari';
+import { ekYetkileriniSuz, komutKapisi, profilKapaliMetni } from '@shared/profil-ekranlari';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { kasaProfili } from '../lib/profil';
 import { tutarIcerir } from '@shared/money';
@@ -181,7 +181,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     personel: users.map((u) => ({ id: u.id, ad: u.name, rol: u.role, renk: u.color, aktif: u.active, indirim: u.maxDiscountPct, sonGiris: saatBasi(u.lastLoginAt) })),
     // Yetkiler listedeki sırayla: aynı set her zaman aynı parmak izini verir
     roller: ROLES.map((rol) => {
-      const set = rolePermissions(rol, matrix);
+      // Mağazaya özel ekin yetkileri (iade) ek kapalıyken yok: kafenin rol setleri ve parmak izi bugünkü gibi
+      const set = ekYetkileriniSuz(rolePermissions(rol, matrix), kasaProfili());
       return { rol, izinler: ALL_PERMISSIONS.filter((p) => set.includes(p)), ozel: !!matrix[rol], kisi: users.filter((u) => u.active && u.role === rol).length };
     }),
     servisModu: serviceModeOf(s),

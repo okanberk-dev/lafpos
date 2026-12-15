@@ -1,0 +1,137 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileCheck2, RefreshCw } from 'lucide-react';
+import { useRef } from 'react';
+import type { StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
+import { fmtDateTime } from '@shared/time';
+import { Badge, Card, EmptyState } from '@/components/admin/ui';
+import { Button } from '@/components/ui/Button';
+import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
+import { errorMessage, get, post } from '@/lib/api';
+import { useT } from '@/lib/dil';
+import { toast } from '@/lib/toast';
+
+const BOLUM_BASLIGI = 'text-sm font-semibold text-[var(--admin-text)]';
+/** Panelin bildirimiyle (`sync` konusu) yenilenir */
+const ANAHTAR = ['sync', 'stok-belgeler'] as const;
+
+/**
+ * Yönetim › Stok › "Panelden gelen belgeler" (KP-16b; server/sync/stok-belgesi.ts): panelde onaylanan sayım, mal kabul ve
+ * stok çıkışı kendiliğinden stoğa işlenir; kart son alımı ve hatasını, bekleyen belgeleri nedeniyle, son uygulananları
+ * gösterir. "Panelden belgeleri al" en sık 30 saniyede bir (sunucu da denetler). Ekran açılınca liste arka planda en sık
+ * dakikada bir çekilir (ilk okumanın `ekran=1`'i)
+ */
+export function StokBelgeleri() {
+  const t = useT();
+  const qc = useQueryClient();
+  const ilk = useRef(true);
+  const q = useQuery({
+    queryKey: ANAHTAR,
+    queryFn: () => {
+      const ekran = ilk.current;
+      ilk.current = false;
+      return get<StokBelgeDurumuDTO>(`/stock/belgeler${ekran ? '?ekran=1' : ''}`);
+    },
+  });
+  const al = useMutation({
+    mutationFn: () => post<StokBelgeDurumuDTO>('/stock/belgeler/al'),
+    onSuccess: (d) => {
+      qc.setQueryData(ANAHTAR, d);
+      toast.ok(d.hata ? t('stok.belgeler.alinamadi') : t('stok.belgeler.alindi'));
+    },
+    onError: (e) => toast.err(errorMessage(e)),
+  });
+  const d = q.data;
+  const hazir = !!d?.bagli && d.panelStok;
+  const durum = !d ? undefined : d.sonBasari ? t('stok.belgeler.sonAlim', { an: fmtDateTime(d.sonBasari) }) : t('stok.belgeler.hicAlinmadi');
+
+  return (
+    <Card
+      title={t('stok.belgeler.baslik')}
+      subtitle={durum}
+      actions={
+        <Button icon={<RefreshCw aria-hidden="true" />} loading={al.isPending} disabled={!hazir || (d?.elleKalan ?? 0) > 0} onClick={() => al.mutate()}>
+          {t('stok.belgeler.al')}
+        </Button>
+      }
+    >
+      {q.isPending ? (
+        <ListSkeleton rows={3} className="p-0" />
+      ) : q.isError ? (
+        <ErrorState compact title={t('stok.belgeler.durumAlinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--admin-text-soft)]">{t('stok.belgeler.aciklama')}</p>
+          {!d!.bagli ? (
+            <Notice tone="info">{t('stok.belgeler.bagliDegil')}</Notice>
+          ) : !d!.panelStok ? (
+            <Notice tone="info">{t('stok.belgeler.panelGondermiyor')}</Notice>
+          ) : null}
+          {d!.hata && (
+            <Notice tone="warn" title={t('stok.belgeler.hataBaslik')}>
+              {d!.sonDeneme ? `${fmtDateTime(d!.sonDeneme)} · ` : ''}
+              {d!.hata}
+            </Notice>
+          )}
+          {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
+          {d!.bekleyenler.length > 0 && (
+            <section>
+              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.bekleyenler')}</h3>
+              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                {d!.bekleyenler.map((b) => (
+                  <BekleyenSatiri key={b.belge} b={b} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {d!.uygulananlar.length > 0 ? (
+            <section>
+              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.uygulananlar')}</h3>
+              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                {d!.uygulananlar.map((u) => (
+                  <UygulananSatiri key={u.belge} u={u} />
+                ))}
+              </ul>
+            </section>
+          ) : (
+            d!.bekleyenler.length === 0 && (
+              <EmptyState bare icon={<FileCheck2 />} title={t('stok.belgeler.bos')}>
+                {t('stok.belgeler.bosMetin')}
+              </EmptyState>
+            )
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function BekleyenSatiri({ b }: { b: StokBekleyenBelgeDTO }) {
+  const t = useT();
+  return (
+    <li className="py-2.5">
+      <span className="block text-sm font-medium text-[var(--admin-text)]">
+        {b.tur ? t(`stok.tur.${b.tur}`) : t('stok.belgeler.belge')} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.kimlik', { belge: b.belge, surum: b.surum })}</span>
+      </span>
+      <span className="block text-xs text-[var(--admin-text-soft)]">{t(`stok.belgeler.neden.${b.neden}`, { sayi: b.sayi ?? 0 })}</span>
+    </li>
+  );
+}
+
+function UygulananSatiri({ u }: { u: StokUygulananBelgeDTO }) {
+  const t = useT();
+  return (
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-[var(--admin-text)]">
+          {t(`stok.tur.${u.tur}`)} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.kimlik', { belge: u.belge, surum: u.surum })}</span>
+        </span>
+        <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.uygulandi', { an: fmtDateTime(u.at) })}</span>
+      </span>
+      <span className="flex flex-wrap gap-1.5">
+        {u.egitim && <Badge>{t('stok.belgeler.deneme')}</Badge>}
+        {u.uygulanmayan > 0 && <Badge tone="warning">{t('stok.belgeler.uygulanmayan', { sayi: u.uygulanmayan })}</Badge>}
+        {!u.bildirildi && <Badge tone="info">{t('stok.belgeler.bildirilecek')}</Badge>}
+      </span>
+    </li>
+  );
+}

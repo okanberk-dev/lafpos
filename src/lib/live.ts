@@ -22,7 +22,7 @@ const INVALIDATE: Record<LiveTopic, string[][]> = {
   sync: [['sync']],
   delivery: [['orders'], ['floor'], ['platforms']],
   reservations: [['reservations'], ['floor'], ['site-karaoke']],
-  stock: [['bootstrap']],
+  stock: [['stok-defteri']],
   customers: [['customers']],
   users: [['bootstrap'], ['users']],
   alerts: [['alerts'], ['patron']],

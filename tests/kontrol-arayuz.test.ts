@@ -18,7 +18,8 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '../shared/kontrol';
-import { ROLES } from '../shared/permissions';
+import { ALL_PERMISSIONS, PERMISSION_GROUPS, type Permission, ROLE_DEFAULTS, ROLES } from '../shared/permissions';
+import { PROFIL_EK_YETKILERI } from '../shared/profil-ekranlari';
 import type { BootstrapDTO } from '../shared/types';
 import { KONTROL_HIZLI_MS, KONTROL_YAVAS_MS, komutGonder, kontrolYoklamaMs, pinSifrele, SIFRELEME_YOK } from '../src/lib/kontrol';
 import {
@@ -52,6 +53,7 @@ import {
   paylasilanIsler,
   pinGirdisi,
   pinHatasi,
+  rolYetkiGorunumu,
   satisGorunumu,
   satisTabani,
   secenekGruplari,
@@ -816,5 +818,40 @@ describe('Uzaktan menü metinleri kasanın site bağına göre (DS-2, tasarım U
     expect(m.kaynak).toBe("Siteden gelen ürünün adı, fiyatı, boyu, KDV’si ve kategorisi laffogato.net'in panelinde düzenlenir");
     expect(m.ekle).toBe('Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir');
     expect(m.bos).toContain('Kasada yalnız siteden gelen ürünler var');
+  });
+});
+
+describe('Roller sekmesi: kasanın bildirmediği mağaza yetkisi görünmez', () => {
+  const EK = Object.keys(PROFIL_EK_YETKILERI) as Permission[];
+  const suz = (l: readonly Permission[]) => l.filter((p) => !EK.includes(p));
+  /** Kafe kasasının özeti (profil varsayılan): rol setleri ek yetkisiz, patron satırı kasanın görünür setinin tamamı */
+  const kafe = ROLES.map((rol) => ({ rol, izinler: suz(rol === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[rol]), ozel: false, kisi: 1 }));
+
+  it('kafe kasası: iade.yap ve iade.onay satırı yok, toplam ve varsayılan onlarsız (Varsayılana dön görünmez)', () => {
+    expect(EK).toEqual(['iade.yap', 'iade.onay']);
+    const g = rolYetkiGorunumu(kafe);
+    expect(g.toplam).toBe(ALL_PERMISSIONS.length - 2);
+    const satirlar = g.gruplar.flatMap((x) => x.permissions);
+    for (const p of EK) expect(satirlar).not.toContain(p);
+    expect(satirlar).toHaveLength(g.toplam);
+    // Varsayılan rol seti kasanın bildirdiğiyle aynı: değiştirilmemiş rolde "Varsayılana dön" çıkmaz
+    for (const x of kafe) if (x.rol !== 'patron') expect([...g.varsayilan(x.rol)].sort()).toEqual([...x.izinler].sort());
+    // Grupların sırası ve öbür satırları ana daldaki gibi
+    expect(g.gruplar.map((x) => x.key)).toEqual(PERMISSION_GROUPS.map((x) => x.key));
+  });
+
+  it('mağaza kasası (iade açık) ve özet yokken bütün yetkiler', () => {
+    const magaza = ROLES.map((rol) => ({ rol, izinler: rol === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[rol], ozel: false, kisi: 1 }));
+    for (const g of [rolYetkiGorunumu(magaza), rolYetkiGorunumu([])]) {
+      expect(g.toplam).toBe(ALL_PERMISSIONS.length);
+      expect(g.gruplar.flatMap((x) => x.permissions)).toEqual(expect.arrayContaining(EK));
+      expect(g.varsayilan('mudur')).toEqual(ROLE_DEFAULTS.mudur);
+    }
+  });
+
+  it('ekran yardımcıyı kullanır: gruplar, toplam ve varsayılan süzülmüş', () => {
+    const kaynak = read('src/pages/kontrol/RollerSekmesi.tsx');
+    expect(kaynak).toContain('rolYetkiGorunumu(roller)');
+    expect(kaynak).not.toMatch(/PERMISSION_GROUPS\.map|ALL_PERMISSIONS\.length|ayni\(liste, ROLE_DEFAULTS/);
   });
 });

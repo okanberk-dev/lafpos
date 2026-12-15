@@ -2,7 +2,8 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'dr
 import { odenmezByPerson } from '@shared/comp';
 import { tl } from '@shared/money';
 import { cleanRecipientName, handoverByRecipient } from '@shared/teslim';
-import { calcOrder, offDeviceTotals } from '@shared/order-calc';
+import { calcOrder, type KdvRow, offDeviceTotals } from '@shared/order-calc';
+import { vergiDokumuTopla } from '@shared/vergi';
 import { addDays, businessDate, businessDayStartMs, fmtDateShort } from '@shared/time';
 import { type BusinessDayDTO, type CashMovePayment, isCompanyCardMove, type ShiftCountDTO } from '@shared/types';
 import { nextZNo } from '@shared/z-no';
@@ -16,6 +17,8 @@ import { getSettings, trainingDayNow } from '../lib/settings';
 import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './orders';
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
+import { oncekiGunIadeleri } from './iade';
 
 type DayRow = typeof schema.businessDays.$inferSelect;
 
@@ -418,7 +421,7 @@ export function collectCustomerPayment(
   t: Tx,
   actor: Actor,
   fx: Effects,
-  input: { customerId: string; methodId: string; amount: number; note?: string | null; requestId?: string | null },
+  input: { customerId: string; methodId: string; amount: number; note?: string | null; requestId?: string | null } & IslemKoduGirdisi,
 ) {
   need(actor, 'cari.yonet');
   const day = requireOpenDay(t);
@@ -430,7 +433,9 @@ export function collectCustomerPayment(
       .where(and(isNull(schema.payments.orderId), eq(schema.payments.requestId, input.requestId)))
       .get();
     if (prev) {
-      if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount) {
+      // Kodun sorulduğu tahsilatta kod da aynı olmalı (KP-18); öbür her yerde gelen kod yok sayılır (veritabanı okunmaz)
+      const kodFarkli = !ayniIslemKodu(prev, input.reference);
+      if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount || kodFarkli) {
         throw conflict('Tahsilat ekranı değişti; bakiyeye bakıp yeniden alın', 'request_reused');
       }
       return;
@@ -444,6 +449,8 @@ export function collectCustomerPayment(
   if (amount > cust.balance) {
     throw conflict(cust.balance > 0 ? `${cust.name} açık hesabında ${tl(cust.balance)} borç var; en çok bu kadar tahsil edilir` : `${cust.name} açık hesabında borç yok`, 'over_balance');
   }
+  // İşlem kodu (KP-18): M-Pesa ya da kartla tahsilat da kodu taşır, aynı tekillikle
+  const kod = islemKoduDenetle(t, actor, method, input, day.id);
   const now = Date.now();
   const paymentId = ulid(now);
   t.insert(schema.payments)
@@ -460,8 +467,11 @@ export function collectCustomerPayment(
       userId: actor.user.id,
       createdAt: now,
       requestId: input.requestId ?? null,
+      ...islemKoduAlanlari(kod),
     })
     .run();
+  islemKoduCinsiYaz(t, paymentId, kod);
+  islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId: null, amount, method });
   t.insert(schema.customerLedger)
     .values({ id: ulid(now), customerId: cust.id, kind: 'tahsilat', amount: -amount, paymentId, methodId: method.id, dayId: day.id, note: input.note?.trim() || null, userId: actor.user.id, createdAt: now })
     .run();
@@ -511,7 +521,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const odenmezItems: (typeof items)[number][] = [];
   let service = 0;
   let netSales = 0;
-  const kdv = new Map<number, { gross: number; base: number; kdv: number }>();
+  // KDV dökümü: adisyonların saklı satırları oran başına; vergi kodlu şubede oran ve kod başına (KP-6b, shared/vergi.ts)
+  const kdvSatirlari: KdvRow[] = [];
   const products = new Map<string, { name: string; qty: number; amount: number }>();
   const byUser = new Map<string, { orders: number; amount: number }>();
 
@@ -523,13 +534,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     complimentary += totals.complimentary;
     service += totals.service;
     netSales += totals.total;
-    for (const r of totals.kdv) {
-      const k = kdv.get(r.rate) ?? { gross: 0, base: 0, kdv: 0 };
-      k.gross += r.gross;
-      k.base += r.base;
-      k.kdv += r.kdv;
-      kdv.set(r.rate, k);
-    }
+    kdvSatirlari.push(...totals.kdv);
     for (const i of its) {
       if (!i.voided && i.complimentary && i.compKind === 'odenmez') {
         odenmez += i.qty * i.unitPrice;
@@ -587,7 +592,9 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const handedOver = moves.filter((m) => m.kind === 'teslim').reduce((a, m) => a + m.amount, 0);
   // Teslim kime olursa olsun çekmeceden çıkar (beklenen nakit aynı formül); döküm yalnız raporda, kime ne kadar gitti
   const handedOverBy = handoverByRecipient(moves);
-  const expectedCash = day.openingCash + cashSales + cashCollections + cashIn - cashOut - handedOver;
+  // Önceki gün iadeleri (KP-17a; mağaza kasası): ciroya girmez, ayrı blok; nakit iade çekmeceden çıkar. Kafede hiç yok
+  const iadeler = oncekiGunIadeleri(t, day.id);
+  const expectedCash = day.openingCash + cashSales + cashCollections + cashIn - cashOut - handedOver - (iadeler?.cash ?? 0);
   const cariSales = salesPays.filter((p) => methods.find((m) => m.id === p.methodId)?.kind === 'cari').reduce((a, p) => a + p.amount, 0);
   const online = orders.filter(onlineCounted);
   // Kart ve nakdin mali fişi yazarkasada kesilmeyen kısmı: cihaz fişinden gelen ödemeler düşülür
@@ -610,7 +617,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     payments: [...payMap.values()].sort((a, b) => b.amount - a.amount),
     byZField,
     offDevice,
-    kdv: [...kdv.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, ...v })),
+    kdv: vergiDokumuTopla(kdvSatirlari),
     tips: salesPays.reduce((a, p) => a + p.tip, 0),
     cariSales,
     cariCollections: collections.reduce((a, p) => a + p.amount, 0),
@@ -628,6 +635,7 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     topProducts: [...products.values()].sort((a, b) => b.amount - a.amount).slice(0, 15),
     byUser: [...byUser.entries()].map(([userId, v]) => ({ userId, name: users.get(userId) ?? 'Bilinmiyor', ...v })).sort((a, b) => b.amount - a.amount),
     openOrdersAtClose: posOrders.filter((o) => o.status === 'acik').length,
+    ...(iadeler ? { oncekiGunIadeleri: iadeler } : {}),
   };
 }
 
@@ -926,7 +934,9 @@ export function lafmaliyetZ(day: DayRow, s: ZSummary, tutar: (k: number, alan: s
     handed_over: tutar(s.handedOver, 'z.handedOver'),
     // Satış dışında çekmeceye giren nakit (giriş, nakit cari tahsilatı, nakit bahşiş): lafmaliyet beklenen nakdi
     // bununla AsilPOS'unkine eşitler (açılış + nakit satış + kasaya giren − harcama − teslim)
-    cash_in: tutar(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver), 'z.cashIn'),
+    // Önceki gün nakit iadesi (KP-17a) beklenen nakitten düşülmüştür; burada geri eklenir: `cash_in` "satış dışında giren"
+    // kalır, iade gövdenin `iadeler` bloğuyla ayrı gider (yalnız iadesi olan mağaza gününde; kafede terim yok)
+    cash_in: tutar(Math.max(0, s.expectedCash - s.openingCash - s.byZField.cash + s.cashOut + s.handedOver + (s.oncekiGunIadeleri?.cash ?? 0)), 'z.cashIn'),
     expected_cash: tutar(s.expectedCash, 'z.expectedCash'),
     cash_diff: s.cashDiff == null ? null : tutar(s.cashDiff, 'z.cashDiff'),
   };

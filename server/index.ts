@@ -18,6 +18,7 @@ import { paraProfiliniKur } from './lib/para';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
+import { acilistaMagazaBarkodlari } from './services/urun-katalogu';
 
 runMigrations();
 // Bu sürümden önce kurulmuş kasada siteden gelen ürünlerin site kimliği kendi sütununa kopyalanır (bir kez; sonraki
@@ -40,6 +41,10 @@ profilSeviyesiDosyasi();
 // Para biçimi şube profilinden (KP-5a): denetim, bildirim ve hata metinlerindeki tutar ile adisyon hesabının kesri; profil
 // yoksa Türk lirası. Profil değişince yeniden kurulur (sync/panel-profil.ts)
 paraProfiliniKur();
+// Mağaza kasasında kafe döneminden kalan barkodlar okutmanın biçimine (KP-14; bir kez, sonra yazacak satır kalmaz; kafede
+// hiçbir şey)
+const barkodlar = acilistaMagazaBarkodlari();
+if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)

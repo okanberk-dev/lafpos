@@ -134,7 +134,8 @@ export function buildDayReport(date: string, now = Date.now()): RemoteDayReport 
     },
     pay: s.payments.map((x) => [x.name, x.zField, x.amount, x.count]),
     types: s.types.map((t) => [t.type, t.orders, t.amount]),
-    kdv: s.kdv.map((k) => [k.rate, k.gross, k.base, k.kdv]),
+    // Vergi kodlu şubede (KP-6b) beşinci öğe kod: AsilPOS Uzaktan bugün oran başına toplar (kod başına gösterim KP-11). Türkiye'de dörtlü
+    kdv: s.kdv.map((k): RemoteDayReport['kdv'][number] => (k.code ? [k.rate, k.gross, k.base, k.kdv, k.code] : [k.rate, k.gross, k.base, k.kdv])),
     closes: closingMinutes(date),
     prod: p.products.map((x) => [x.key, x.name, x.size, x.category, x.qty, x.revenue, x.complimentary, x.voided]),
     // Dolu saatler; gün 24 saati aştıysa ertesi günün satırları boş da olsa (saat dizisinin uzunluğu)

@@ -195,6 +195,11 @@ export const products = sqliteTable(
     /** L boy fiyat; null ise tek boy */
     priceL: integer('price_l'),
     kdvRate: integer('kdv_rate').notNull().default(10),
+    /**
+     * Vergi kodu (KP-6b; shared/vergi.ts): yalnız şube profilinde vergi bölümü olan kasada yazılır (Kenya: B %16, C %0,
+     * A muaf). Kod oranı belirler; boşsa kod orandan çözülür (`vergiKodu`). Türkiye kafesinde hep boş
+     */
+    taxCode: text('tax_code'),
     stationId: text('station_id').references(() => stations.id, { onDelete: 'set null' }),
     color: text('color'),
     image: text('image'),
@@ -359,6 +364,11 @@ export const paymentMethods = sqliteTable('payment_methods', {
    * varsayılanı, yemek kartında cihaz dışı (sahip, 29 Kas 2026: iki şubede de telefondan alınıyor)
    */
   collectVia: text('collect_via').$type<'cihaz' | 'harici'>(),
+  /**
+   * İşlem kodu ayarı (KP-18; shared/islem-kodu.ts): boş kod sorulmaz, `istege` isteğe bağlı, `zorunlu` kodsuz ödeme
+   * alınmaz. Yalnız profili varsayılan olmayan kasada okunur ve yazılır (shared/profil.ts `islemKoduAcik`)
+   */
+  reference: text('reference').$type<'istege' | 'zorunlu'>(),
 });
 
 
@@ -672,6 +682,11 @@ export const orderItems = sqliteTable(
     /** Ürünün boy fiyatı (seçenek ve indirim öncesi) */
     basePrice: integer('base_price').notNull(),
     kdvRate: integer('kdv_rate').notNull(),
+    /**
+     * Satış anında dondurulan vergi kodu (KP-6b; oran gibi): ürünün kodu sonradan değişse de kalem değişmez; KDV dökümü
+     * profilde vergi varken oran ve kod başınadır. Türkiye kafesinde hep boş (döküm yalnız oran başına)
+     */
+    taxCode: text('tax_code'),
     discount: integer('discount').notNull().default(0),
     discountReason: text('discount_reason'),
     happyHour: bool('happy_hour').notNull().default(false),
@@ -773,9 +788,34 @@ export const payments = sqliteTable(
      * ilk sonuç döner (adisyon başına tekil)
      */
     requestId: text('request_id'),
+    /**
+     * İşlem kodu (KP-18): M-Pesa işlem kodu ya da kart onay kodu, normal biçimde (boşluksuz, büyük harf). Tür içinde tekildir
+     * (iptal edilmemiş ödemeler; mobil parada bütün geçmiş, öbürlerinde aynı gün); tekillik uygulamada, çünkü ikinci kullanım
+     * yetkili onayıyla aşılır (server/services/islem-kodu.ts). Türkiye'de hep boş
+     */
+    reference: text('reference'),
   },
-  (t) => [index('payments_order_idx').on(t.orderId), index('payments_day_idx').on(t.dayId), uniqueIndex('payments_request_idx').on(t.orderId, t.requestId)],
+  (t) => [
+    index('payments_order_idx').on(t.orderId),
+    index('payments_day_idx').on(t.dayId),
+    uniqueIndex('payments_request_idx').on(t.orderId, t.requestId),
+    index('payments_reference_idx').on(t.reference),
+  ],
 );
+
+/**
+ * Kodun sorulduğu ödemenin cinsi (KP-18; server/services/islem-kodu.ts): ödeme yazılırken türün kod ayarı boş değilse türün
+ * cinsi (`mobil`, `kart`…) donar, kod girilmese de. Tekillik bu cinsle aranır, gün sonunun işlem listesi bununla kurulur:
+ * türün cinsi ya da kod ayarı sonradan değişse de geçmiş ödeme başka cinse taşınmaz, kapanmış günün listesi değişmez.
+ * Ayrı tablo: `payments`'a sütun eklemek SQLite'ın o tablodaki sorgu planını (adisyonun ödemelerini hangi dizinle okuduğunu)
+ * ve böylece eşit saatli ödemelerin sırasını değiştiriyordu; Türkiye'nin çıktısı aynı kalsın. Türkiye'de hiç satır yok
+ */
+export const paymentReferenceKinds = sqliteTable('payment_reference_kinds', {
+  paymentId: text('payment_id')
+    .primaryKey()
+    .references(() => payments.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+});
 
 export const roomSessions = sqliteTable('room_sessions', {
   id: text('id').primaryKey(),
@@ -858,8 +898,11 @@ export const outbox = sqliteTable(
   'outbox',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    /** `lafmaliyet-stok`: kasadan mal girişi (ST1-4k, server/sync/stok-girisi.ts); eski sürüm bu hedefi okumaz */
-    target: text('target').$type<'lafmaliyet' | 'laffogato' | 'lafmaliyet-stok'>().notNull(),
+    /**
+     * `lafmaliyet-stok`: kasadan mal girişi (ST1-4k, server/sync/stok-girisi.ts); `lafmaliyet-stok-belge`: mağaza stok
+     * belgesinin bildirimleri (KP-16b, server/sync/stok-belgesi.ts). Eski sürüm bu hedefleri okumaz, kayıt bekler
+     */
+    target: text('target').$type<'lafmaliyet' | 'laffogato' | 'lafmaliyet-stok' | 'lafmaliyet-stok-belge'>().notNull(),
     kind: text('kind').notNull(),
     /** Aynı anahtarlı bekleyen kayıt varsa yenisiyle değiştirilir (ör. aynı günün Z'si) */
     dedupeKey: text('dedupe_key'),
@@ -897,6 +940,58 @@ export const errorLog = sqliteTable(
   },
   (t) => [index('error_log_at_idx').on(t.at)],
 );
+
+// ─── Mağaza stok defteri (KP-16a; docs/03-ENTEGRASYON.md §4k) ────────────────
+
+/**
+ * Stok hareketinin türü: satış ve onun geri alınması (`satis`, `iptal`, `iade`, `iade_hasarli`) kasada satışla aynı
+ * işlemde yazılır (server/services/stok.ts); `mal_kabul`, `cikis`, `sayim` ve `acilis` panelin onaylı stok belgesinden
+ * gelir (KP-16b)
+ */
+export const STOK_HAREKET_TURLERI = ['satis', 'iptal', 'iade', 'iade_hasarli', 'mal_kabul', 'cikis', 'sayim', 'acilis'] as const;
+export type StokHareketTuru = (typeof STOK_HAREKET_TURLERI)[number];
+
+/**
+ * Stok hareketleri: yalnız profili mağaza (`perakende`) ve `stok` özelliği açık kasada yazılır; kafe kasasında tablo boş
+ * kalır. `qty` işaretli adettir (satış eksi, iptal ve iade artı). `at` hareketin yazıldığı an: geriye tarihli hareket
+ * yoktur. `ref` satış türlerinde siparişin (adisyonun) kimliği, belge türlerinde panelin belge numarası
+ */
+export const stockMoves = sqliteTable(
+  'stock_moves',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id),
+    qty: integer('qty').notNull(),
+    type: text('type').$type<StokHareketTuru>().notNull(),
+    ref: text('ref'),
+    at: integer('at').notNull(),
+    /** Panelden gelen belge hareketinin etkin anı (panelin onay anı, kasa saatine çevrilmiş; KP-16b); satışta boş */
+    effectiveAt: integer('effective_at'),
+    userId: text('user_id'),
+  },
+  (t) => [index('stock_moves_product_at_idx').on(t.productId, t.at), index('stock_moves_ref_idx').on(t.ref)],
+);
+
+/** Ürünün stok bakiyesi: hareketlerin toplamı, hareketle aynı işlemde güncellenir; eksiye düşebilir (satış engellenmez) */
+export const stockBalances = sqliteTable('stock_balances', {
+  productId: text('product_id')
+    .primaryKey()
+    .references(() => products.id),
+  qty: integer('qty').notNull().default(0),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** Kasada uygulanan panel stok belgeleri (KP-16b): aynı belgenin ikinci kez uygulanmasını engeller. KP-16a yalnız tabloyu açar */
+export const stockDocsApplied = sqliteTable('stock_docs_applied', {
+  panelDocId: integer('panel_doc_id').primaryKey(),
+  kind: text('kind').$type<'sayim' | 'mal_kabul' | 'cikis'>().notNull(),
+  isaret: integer('isaret').notNull(),
+  appliedAt: integer('applied_at').notNull(),
+  egitim: bool('egitim').notNull().default(false),
+  reportedAt: integer('reported_at'),
+});
 
 export const syncState = sqliteTable('sync_state', {
   key: text('key').primaryKey(),
@@ -1004,3 +1099,98 @@ export const platformProducts = sqliteTable(
   },
   (t) => [uniqueIndex('platform_products_ext_idx').on(t.platform, t.externalId)],
 );
+
+// ─── Günler arası iade (KP-17a; docs/kenya/iade-tasarim.md) ─────────────────
+
+/**
+ * Önceki iş günlerinin fişinden iade belgesi (yalnız mağaza kasası, `iade` özelliği): asıl sipariş ve kalemleri hiç değişmez,
+ * kapanmış günün Z'si ve gövdesi aynı kalır. `dayId` iadenin yapıldığı (bugünün) iş günü, `orderDayId` asıl satışın. `no`
+ * şube içinde artan belge no'su (fişte R-000001; sayaç `sync_state` `iade.no`). Türkiye'de hiç satır yok
+ */
+export const returns = sqliteTable(
+  'returns',
+  {
+    id: text('id').primaryKey(),
+    no: integer('no').notNull(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.id),
+    orderDayId: text('order_day_id')
+      .notNull()
+      .references(() => businessDays.id),
+    dayId: text('day_id')
+      .notNull()
+      .references(() => businessDays.id),
+    createdAt: integer('created_at').notNull(),
+    userId: text('user_id').notNull(),
+    approverId: text('approver_id'),
+    /** Neden kodu (shared/iade.ts `IADE_NEDENLERI`) */
+    reason: text('reason').notNull(),
+    note: text('note'),
+    /** Alıcının adı ve telefonu (isteğe bağlı; denetim kaydına ve gün yüküne yazılmaz) */
+    buyerName: text('buyer_name'),
+    buyerPhone: text('buyer_phone'),
+    total: integer('total').notNull(),
+    /** İade süresinin dışında, yetkili istisnasıyla yapıldı */
+    late: bool('late').notNull().default(false),
+    /** Deneme kipinde yapıldı (eğitim kaydı) */
+    training: bool('training').notNull().default(false),
+    /** İsteğin istemcide üretilen kimliği: yanıtı kaybolan istek yeniden gelirse belge ikinci kez yazılmaz, ilki döner */
+    requestId: text('request_id'),
+  },
+  (t) => [uniqueIndex('returns_no_idx').on(t.no), index('returns_order_idx').on(t.orderId), index('returns_day_idx').on(t.dayId), uniqueIndex('returns_request_idx').on(t.requestId)],
+);
+
+/** İade belgesinin satırları: adet, tutar (kalemin ödenen payından), oran ve vergi kodu asıl kalemden donmuş; `restock` satılabilir */
+export const returnItems = sqliteTable(
+  'return_items',
+  {
+    id: text('id').primaryKey(),
+    returnId: text('return_id')
+      .notNull()
+      .references(() => returns.id, { onDelete: 'cascade' }),
+    orderItemId: text('order_item_id')
+      .notNull()
+      .references(() => orderItems.id),
+    productId: text('product_id'),
+    name: text('name').notNull(),
+    qty: integer('qty').notNull(),
+    amount: integer('amount').notNull(),
+    kdvRate: integer('kdv_rate').notNull(),
+    taxCode: text('tax_code'),
+    restock: bool('restock').notNull(),
+  },
+  (t) => [index('return_items_return_idx').on(t.returnId), index('return_items_item_idx').on(t.orderItemId)],
+);
+
+/** İade belgesinin geri ödeme yolları: tür adı, Z alanı ve cinsi iade anında donar; `reference` geri ödemenin işlem kodu */
+export const returnPayments = sqliteTable(
+  'return_payments',
+  {
+    id: text('id').primaryKey(),
+    returnId: text('return_id')
+      .notNull()
+      .references(() => returns.id, { onDelete: 'cascade' }),
+    methodId: text('method_id')
+      .notNull()
+      .references(() => paymentMethods.id),
+    methodName: text('method_name').notNull(),
+    zField: text('z_field').$type<ZField>().notNull(),
+    kind: text('kind').notNull(),
+    amount: integer('amount').notNull(),
+    reference: text('reference'),
+  },
+  (t) => [index('return_payments_return_idx').on(t.returnId)],
+);
+
+/**
+ * "İade edilmez (hijyen)" ürünleri (mağaza kasası): satır varsa ürün yalnız kusurlu ve satılamaz olarak iade edilir. Ayrı
+ * tablo: `products`'a sütun Türkiye'nin ürün satırlarını değiştirirdi. Türkiye'de hiç satır yok
+ */
+export const productNoReturn = sqliteTable('product_no_return', {
+  productId: text('product_id')
+    .primaryKey()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  setAt: integer('set_at').notNull(),
+  setBy: text('set_by'),
+});

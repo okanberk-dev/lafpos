@@ -23,6 +23,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
+import { stokBelgeKuyrugunuGonder, stokBelgeTetik, stokBelgeTuru } from './sync/stok-belgesi';
 import { stokKuyrugunuGonder } from './sync/stok-girisi';
 import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
@@ -381,6 +382,14 @@ export function startJobs() {
   timers.push(setInterval(() => void flushOutbox(), 60_000));
   // Kasadan mal girişi kuyruğu (ST1-4k): yalnız vakti gelmiş bekleyen giriş varsa panele gider
   timers.push(setInterval(() => void stokKuyrugunuGonder(), 60_000));
+  // Mağaza stok belgeleri (KP-16b): yalnız vakti gelmiş bildirimler ve vakti gelmiş yeniden deneme (2 dk, 10 dk,
+  // Retry-After); yeni liste çekimi bağlantı sorusundan doğar. Kafe kasasında hiçbir şey yapmaz
+  timers.push(
+    setInterval(() => {
+      void stokBelgeKuyrugunuGonder();
+      void stokBelgeTuru({ neden: 'zamanlayici' });
+    }, 60_000),
+  );
   // ModPOS dönemi lafmaliyet'ten: iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); bağlantı yoksa istek yok
   timers.push(setTimeout(() => void modposTick(), 25_000));
   timers.push(setInterval(() => void modposTick(), 60_000));
@@ -515,6 +524,8 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onMenuDayOpened();
   // Gün açıldı: Asil yönetim panelinin menüsü bir kez (kip `site` iken ya da panel bağlı değilken istek gitmez; hata atmaz)
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onPanelMenuDayOpened();
+  // Gün açıldı: ürünü kasada olmayan stok belgesi bekliyorsa liste bir kez (KP-16b; kafe kasasında ve bekleyen yokken istek yok)
+  if (e.topic === 'cash' && e.kind === 'day.opened') stokBelgeTetik('gun');
   // Gün açıldı: restoran platformda (Trendyol Go) kapalıysa açılır. Yalnız günün ilk açılışında: yeniden açılan günde ve
   // kasa yeniden başlayınca dokunulmaz (gün içinde elle kapatılan restoran açılmasın; server/delivery/store-open.ts)
   if (e.topic === 'cash' && e.kind === 'day.opened') void onStoreDayOpened().catch((err) => console.error('[platform] restoran açılışı', err instanceof Error ? err.message : err));

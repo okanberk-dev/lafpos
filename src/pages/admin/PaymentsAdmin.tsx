@@ -3,7 +3,9 @@ import { Banknote, CreditCard, Globe, Landmark, type LucideIcon, NotebookPen, Pe
 import { useState } from 'react';
 import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
-import { mobilParaAcik } from '@shared/profil';
+import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
+import { type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
+import { useT } from '@/lib/dil';
 import { useKapi } from '@/lib/profilKapisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
@@ -92,7 +94,16 @@ export default function PaymentsAdmin() {
   const data = useQuery({ queryKey: ['admin', 'methods'], queryFn: () => get<Method[]>('/admin/payment-methods') });
   const fine = useFinePointer();
   // Mobil para yalnız profili varsayılan olmayan şubede seçilir: Türkiye'nin seçicisi bugünkü yedi tür
-  const mobilAcik = mobilParaAcik(useBootQuery().data?.profil);
+  const profil = useBootQuery().data?.profil;
+  const mobilAcik = mobilParaAcik(profil);
+  // İşlem kodu ayarı (KP-18) yalnız profili varsayılan olmayan şubede: Türkiye'nin çekmecesi ve isteği bugünkü gibi
+  const kodAcik = islemKoduAcik(profil);
+  const tt = useT();
+  const KOD_AYARI: { value: IslemKoduAyari | 'yok'; label: string }[] = [
+    { value: 'yok', label: tt('islemKodu.ayar.yok') },
+    { value: 'istege', label: tt('islemKodu.ayar.istege') },
+    { value: 'zorunlu', label: tt('islemKodu.ayar.zorunlu') },
+  ];
   // Yemek kartı, platform türü ve komisyon kanalları Türkiye kafesinin (KP-12): mağazada ve yurt dışında seçicide yok
   const yemekAcik = useKapi('yemekKarti');
   const platformAcik = useKapi('paketPlatform');
@@ -118,8 +129,10 @@ export default function PaymentsAdmin() {
     try {
       // Tahsilat yolu yalnız yemek kartında gider (öteki türde sunucu saklamaz); `pos`, `phone` ve `deviceAuto` sunucunun kararı, gitmez
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, collectVia, pos, phone, deviceAuto, ...rest } = edit;
-      const body = rest.kind === 'yemek' ? { ...rest, collectVia } : rest;
+      const { id, collectVia, pos, phone, deviceAuto, reference, ...rest } = edit;
+      // İşlem kodu ayarı yalnız kapı açıkken gider ("Sorulmaz" boş yazar); Türkiye'de gövde bugünkü gibi
+      const kodlu = kodAcik ? { reference: islemKoduSorulur(rest.kind) ? (reference ?? null) : null } : {};
+      const body = { ...(rest.kind === 'yemek' ? { ...rest, collectVia } : rest), ...kodlu };
       if (id) await patch(`/admin/payment-methods/${id}`, body);
       else await post('/admin/payment-methods', body);
       toast.ok(`${edit.name} kaydedildi`);
@@ -237,6 +250,7 @@ export default function PaymentsAdmin() {
                   ZFIELD[m.zField] !== KIND[m.kind] && `Asil paneli: ${ZFIELD[m.zField]}`,
                   m.channel && `Komisyon: ${channelName(m.channel)}`,
                   m.kind === 'yemek' && `Tahsilat: ${TAHSILAT_YOLU_KISA[m.collectVia]}`,
+                  kodAcik && m.reference && `${tt('islemKodu.ayar')}: ${tt(m.reference === 'zorunlu' ? 'islemKodu.ayar.zorunlu' : 'islemKodu.ayar.istege')}`,
                 ])}
               </span>
               {m.kind === 'yemek' && <ViaNote m={m} className="w-full" />}
@@ -352,6 +366,15 @@ export default function PaymentsAdmin() {
                 </p>
                 {/* Kaydedilmiş türde bu kurulumun kararı: eşleme, araç ya da uygulama eksikse uyarı */}
                 {edit.id && <ViaNote m={edit} className="text-sm leading-5" />}
+              </section>
+            )}
+            {kodAcik && islemKoduSorulur(edit.kind) && (
+              <section aria-labelledby="odeme-kod" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">
+                <h3 id="odeme-kod" className={SECTION_TITLE}>
+                  {tt('islemKodu.ayar')}
+                </h3>
+                <Segmented label={tt('islemKodu.ayar')} value={edit.reference ?? 'yok'} onChange={(v) => setEdit({ ...edit, reference: v === 'yok' ? undefined : v })} options={KOD_AYARI} />
+                <p className="text-pretty text-xs leading-5 text-[var(--admin-text-mute)]">{tt('islemKodu.ayarNot')}</p>
               </section>
             )}
             <section aria-labelledby="odeme-rapor" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">

@@ -8,11 +8,12 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
+Son güncelleme: 14 Aralık 2026 (Kenya bölümü 14 Aralık).
 
 ## 0. Şu anki durum (14 Aralık 2026)
 
-- **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`).
+- **Main ve kanal:** 0.57.0 (14 Aralık 2026; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`); mağaza
+  kasası PR'ı birleşince 0.58.0.
   İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
   Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
@@ -27,9 +28,9 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
   `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
   Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
   temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
-- **Açık PR'lar:** #354 (mağaza kasası, Kenya kuyruğunun toplu hâli) ve #324 … #332, dokuz taslak; hepsi Kenya mağaza
-  kuyruğu (ayrı oturum yürütür; aşağıda Kenya bölümü).
-  Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve taslak PR'larla.
+- **Açık PR'lar:** #354 mağaza kasası (dal `magaza-kasasi`; eski #324 … #332'nin dokuzu tek PR'da, 0.58.0, profil seviyesi
+  11; eski taslaklar ana oturumca kapatılır). Ondan önce başka PR birleşirse bu PR sürümü yeniden artırır. Kafe
+  tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
@@ -74,10 +75,10 @@ Son güncelleme: 14 Aralık 2026 (Kenya bölümü 10 Aralık).
   uygulanışını değiştiren PR'ların `MENU_KIP_SEVIYESI`'yi artırmasına dayanır ve 0.4.1'den önceki kurulum dosyasını
   kapsamaz; kural yine "önce kip `karma`, sonra sürüm".
 
-## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (10 Aralık 2026)
+## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (14 Aralık 2026)
 
 Plan ve görev tanımları: `docs/09-KENYA-PERAKENDE.md` (§4 görevler, §5.1 panelde para birimi sırası, Durum tablosu);
-sözleşme: `docs/03-ENTEGRASYON.md` §4i. Bu bölüm yalnız "ne ana dalda, ne kaldı" kaydıdır.
+sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana dalda, ne kaldı" kaydıdır.
 
 **Kasada ana dalda (hepsi squash ile birleşti; kafe kasasında davranış aynı, sabit testlerle bağlı):**
 
@@ -92,31 +93,74 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i. Bu bölüm yalnız "ne ana dalda, ne 
 | #317 | Vergi oranı listeleri tek kaynaktan ve profilden (KP-6a) | 0.45.1 |
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
+| #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.58.0 |
+
+Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
+`docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
+§5, §6 ve §9 (`docs/hesap-sozlesmesi.md`, panelin kopyasıyla aynı bayt). İşletirken bilinecekler:
+
+- Kurulmuş Kenya kasasında ödeme türlerine veri göçü yok: yönetici Yönetim › Ödeme türleri'nde M-Pesa ve Card için
+  "Zorunlu"yu seçer; yeni Kenya kurulumu ikisini zorunlu açar. Kod panele gitmez.
+- Stok defteri stoğun açıldığı anda başlar: o an kapanmış satış sonradan iade ya da ödeme düzeltmesi görse de deftere
+  yazılmaz; rafa dönen iade sayımla düzelir (panelden açılış sayımı).
+- Önceki gün iadesi panelin `iadeler` bloğunu ister: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
+  açık gönderir, bloğu bilmeyen panel nakit iade kadar sahte kasa açığı gösterirdi. Bu yüzden bu kasa sürümü (0.58.0)
+  panelin `iadeler` PR'ından sonra birleşir; o PR Asil yönetim panelinin ana dalında (#460). Profili mağaza olan kasa
+  0.58.0'dan eskiye inmez (profil seviyesi 11).
 
 **Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş türüne
-göre ekranlar (KP-10), para birimi sırasının P0 … P5 adımları. Açık: P6 (ekran dışı çıktılar). Yabancı para birimli şube
-panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
+göre ekranlar (KP-10), para birimi sırasının P0 … P5 adımları, vergi kodu (#454), stok belgesi (#455 … #459, #461) ve
+iadeler (#460). Açık: P6 (ekran dışı çıktılar). Yabancı para birimli şube panelde henüz AÇILAMAZ (kapı kod sabiti; P9'da
+açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 
 **Kalanlar, sırayla (her biri ayrı dal ve PR):**
 
-1. **KP-13'ün ekran metinleri çeviri sözlüğüne** (kural 8): ürün çekmecesinin "Mağaza bilgileri" bölümü, listedeki ikincil
-   satır, hata iletileri ve satış birimi adları bugün doğrudan Türkçe; Kenya kasasında İngilizceye geçmez. Kafe kasasını
-   etkilemez. Küçük iş, sıradaki ilk iş.
-2. **KP-6b vergi kodu sütunu** (göç): Kenya'da %0'lı kod ile muaf kod bugün ayırt edilmiyor (yalnız oran saklanıyor).
-3. **KP-18 ödemede işlem kodu** (göç), **KP-14 büyük katalog ve barkodla ürün ucu**, **KP-15 perakende satış ekranı**
-   ("adisyon" sözü mağaza kasasında 20 yerde bu işe bırakıldı; mağaza taraması yerleri adıyla raporlar), **KP-16 stok
-   defteri**, **KP-17 günler arası iade**, **KP-19 fiş**, **KP-32 ortak ekranların İngilizcesi**, **KP-25 demo ve e2e**.
-4. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan bugün kasanın profilini bilmiyor; mağaza kasası için masa, bar ve
-   platform ekranlarını gösterir (kasa komutu reddeder ve denetim kaydına yazar), Kenya kasasına %16'lı ürün ekleyemez.
-5. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
-   kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar; mağaza stoğu (Dalga 2b)
-   KP-20'den sonra.
-6. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+1. **KP-15b** satış ekranında beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i.
+2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
+   `magazakredisi` özelliğinin kapısı).
+3. **KP-17 satış ekranından İade girişi:** satış ekranının İşlemler menüsüne "İade"; bugün giriş Kasa › Bugün'de.
+4. **KP-19 fiş:** İngilizce başlıklar (fişin "KDV oranı / matrah" başlığı dahil), iade fişinin okutulabilir kodu (bugün
+   fişte barkod ya da QR yok, iade fiş no ile aranır).
+5. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve `tam_birim`
+   ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı, düğmeler, kayıt
+   bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç).
+6. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
+7. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan mağaza kasasında da kafenin ekranlarını (masa, bar, platform, adisyon)
+   gösterir, Kenya kasasına %16'lı ürün ekleyemez, ürün komutunda vergi kodu seçmez, anlık görüntü ürün listesini eskisi gibi
+   taşır, canlı özette iade toplamı yok.
+8. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
+   **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
+   `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panel kalemde `taxCode`
+   gönderince kasa hazır.
+9. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
+   kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar.
+10. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
 
-**Bilinen küçük açıklar:** kafeden mağazaya sonradan dönen kasada önceden yazılmış barkodlar olduğu gibi karşılaştırılır
-(gerekirse KP-14'te bir kerelik düzeltme); gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online
-satırlarını taşır (panelin formuyla aynı sırada); bozuk nitelik metni çekmecede boş görünür. Uzakta bayat iki dal
-silinebilir: `urun-alanlari` (KP-13'ün ana dala taşınmadan önceki hâli) ve birleşmiş iş dalları.
+**Bilinen küçük açıklar (mağaza kasası; kafede yok):**
+
+- Stok defterine üyelik saatle karar verilir (`server/services/stok.ts`: siparişin açılış anı defterin başından önceyse
+  deftere girmez). Kasanın saati defter açıldıktan sonra geri giderse o arada açılan satış stoktan düşmez, iz bırakmaz;
+  sayımla düzelir. Öneri: saat yerine sıra işareti (defter başında en büyük sipariş sırası).
+- Satırın adet ucu (`POST /orders/:id/items/:itemId/adet`) yineleme anahtarı taşımaz: sunucu yazar ama yanıt kaybolursa
+  kasiyer yeniden okutur ve satır bir fazla olur (ekran yenilenince görünür, ödemeden önce fark edilmeli). Öneri: istemci
+  parti kimliği ya da beklenen adet.
+- Sunucu gizli ürünü kalem eklemede reddetmez; okutmada satış ekranı engeller, aramada çıkmaz.
+- Okuyucu eşikleri (ortalama 35 ms, `keyCode 229` okutma sayılmaz) yalnız yapay tuş olaylarıyla denendi; mağazanın gerçek
+  okuyucularıyla açılıştan önce denenmeli.
+- Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9), yanlış okutulan satırı kasiyer PIN'siz silemez, müşteri
+  ekranı eşleştirmesi satış ekranında yok, "adisyon" sözü satış ekranı dışında 18 yerde, ilk açılışta ürün listesi yine
+  iner, kilitten sonra giriş ekranında okutulan barkod PIN denemesi sayılır.
+- Büyük katalog: maliyet gören patron ve müdürün listesi tarayıcı önbelleğine yazılmaz; uçlar açılış verisi gibi yalnız
+  oturumla korunur (gerekçe ölçüm belgesinde); sunucu araması istemcideki TR ↔ EN sözlüğünü ve yazım hatası toleransını
+  kullanmaz.
+- İşlem kodu: açık hesap tahsilatının iptal yolu yok; tahsilata yanlış yazılan M-Pesa kodu serbest kalmaz.
+- Stok belgesi: kesirli birimli ürün (metre, kg) sayımda uygulanmaz.
+- Kafeden mağazaya sonradan dönen kasada barkodların çevriminde çıkan yinelenme kendiliğinden düzelmez (okutma 409 verir);
+  gün sonunun "Kopyala" metni ve gün gövdesi mağazada da Yemek kartı ve Online satırlarını taşır; bozuk nitelik metni
+  çekmecede boş görünür.
+- Uzakta bayat dallar silinebilir: `urun-alanlari` ve mağaza kasası PR'ı birleşince eski zincirin dokuz dalı
+  (`urun-alanlari-dil`, `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`,
+  `kasa-stok-belgesi`, `gunler-arasi-iade`).
 
 **Sahibin kararını bekleyenler** (`docs/09-KENYA-PERAKENDE.md` §9, soru 12 … 17): eTIMS mi yalnız muhasebe mi; Kenya
 şubesini kim yönetecek; hangi muhasebe yazılımı; sayım cihazı; kasiyer stok adedini görür mü; Kenya'da fatura bağlantısı.

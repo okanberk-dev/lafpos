@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { type BlockTerms, blockTerms, bookingCode, bookingHours, linkableBooking, type RoomBookingSnapshot, snapshotOf } from '@shared/karaoke';
 import { birimeYuvarla, paraKesri, tl } from '@shared/money';
+import { etkinVergiKodu } from '@shared/vergi';
 import { businessDate, fmtTime } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import { type Actor, needDirect } from '../lib/auth';
@@ -298,6 +299,7 @@ export function stopRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opts
       unitPrice: charge,
       basePrice: charge,
       kdvRate: product.kdvRate,
+      taxCode: etkinVergiKodu(product.kdvRate, product.taxCode) ?? null,
       status: 'servis',
       batch: 0,
       sentAt: now,

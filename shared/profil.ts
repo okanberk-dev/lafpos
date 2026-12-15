@@ -138,6 +138,14 @@ export function mobilParaAcik(p: SubeProfili | null | undefined): boolean {
   return !!p && !varsayilanProfilMi(p);
 }
 
+/**
+ * Ödemede işlem kodu (KP-18; shared/islem-kodu.ts) tutulur mu: mobil parayla aynı kapı, yalnız profili varsayılan olmayan
+ * şubede. Türkiye'nin kasasında ödeme türü ayarında alan yok, ödemede gelen kod yok sayılır, hiçbir yanıtta anahtar yok
+ */
+export function islemKoduAcik(p: SubeProfili | null | undefined): boolean {
+  return mobilParaAcik(p);
+}
+
 /** Karşılaştırma için sabit sıralı metin */
 export function profilImzasi(p: SubeProfili): string {
   return JSON.stringify([p.ulke, p.isTuru, p.sektor ?? null, p.paraBirimi, p.yerel, p.kesir, p.dil, p.vergi ?? null, p.ozellikler]);
@@ -163,7 +171,23 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması profilin oranlarıyla (Kenya %16, %0). 6: mağaza ve
  * yurt dışı ön ayarı (KP-12; shared/profil-ekranlari.ts): servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa (Türkiye'nin
  * mali cihazı, vergi bildirimi) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı; bunu bilmeyen derleme Kenya
- * kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar.
+ * kasasının Z'sine %10'luk servis satırı yazabilir, mağaza kasasında masa ve bar ekranını açar. 7: mağaza kasasının stok
+ * defteri (KP-16a; server/services/stok.ts): profil `perakende` ve `stok` özelliği varsa satış kapanınca stok düşer, iptal
+ * ve iadede geri gelir; bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satar ve defter sessizce kayar. 8: vergi
+ * kodu (KP-6b; shared/vergi.ts `vergiKodu`): profilde vergi bölümü varsa ürünün ve kalemin kodu saklanır, kalemde satışta
+ * donar, KDV dökümü (Z, gün sonu, panele gün yükü) oran ve kod başınadır; bunu bilmeyen derleme Kenya kasasında %0 sıfır
+ * oranlı ile muafı yeniden tek satırda birleştirir ve kodsuz kalem yazar. 9: ödemede işlem kodu (KP-18; shared/islem-kodu.ts
+ * `islemKoduAcik`): profili varsayılan olmayan kasada ödeme türünün kod ayarı (`zorunlu`, `istege`) ödemeyi kabul eder ya da
+ * reddeder, kod tür içinde tekildir (ikinci kullanım yetkili onayıyla), gün sonunda işlem listesi; bunu bilmeyen derleme
+ * Kenya kasasında M-Pesa ve kart ödemesini kodsuz alır, aynı kodu ikinci kez yazar. 10: panelden stok belgesi (KP-16b;
+ * server/sync/stok-belgesi.ts): mağaza kasası panelde onaylanan sayım, mal kabul ve stok çıkışını stoğa işler, sayımın
+ * sonucunu ve uygulandı bildirimini panele gönderir, uyguladığı belgeyi `stock_docs_applied`'da tutar; bunu bilmeyen
+ * derlemeye inen kasa belgeleri almaz, panelde onaylanan sayım ve mal kabul defterde yer almaz, sayım kasada asılı kalır.
+ * 11: günler arası iade (KP-17a; server/services/iade.ts): profil `perakende` ve `iade` özelliği varsa önceki günlerin
+ * fişinden iade belgesi yazılır, nakit iade beklenen nakdi düşürür, Z'de ve gün yükünde `iadeler` bloğu, iade stoğa döner;
+ * bunu bilmeyen derlemeye inen kasa iade tablolarını okumaz: beklenen nakit iade kadar şaşar, gün yükünden iadeler düşer.
+ * 7'den 11'e beşi ana dala birlikte, tek sürümle girdi (kasa 0.58.0, 14 Aralık 2026): profili mağaza olan kasa 0.58.0'dan
+ * eski derlemeye inmez; ana dalda 7–10'u taşıyan ayrı bir derleme yoktur.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -172,7 +196,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 6;
+export const PROFIL_SEVIYESI = 11;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

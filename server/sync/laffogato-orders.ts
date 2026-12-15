@@ -4,6 +4,7 @@ import { ONLINE_ALERT_MAX_AGE_MS, type OnlineAlertDTO } from '@shared/site-alert
 import { normalizeTableCode } from '@shared/table-qr';
 import { businessDate } from '@shared/time';
 import type { AvailabilityResultDTO, SiteQueueReason, SiteWrite } from '@shared/tukendi';
+import { etkinVergiKodu } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -262,7 +263,7 @@ export function upsertOnlineOrders(
         const linkStation = !it.stationId && !!r.stationId;
         if (!linkProduct && !linkStation) continue;
         t.update(schema.orderItems)
-          .set({ ...(linkProduct ? { productId: r.product!.id, kdvRate: r.product!.kdvRate } : {}), ...(linkStation ? { stationId: r.stationId } : {}) })
+          .set({ ...(linkProduct ? { productId: r.product!.id, kdvRate: r.product!.kdvRate, taxCode: etkinVergiKodu(r.product!.kdvRate, r.product!.taxCode) ?? null } : {}), ...(linkStation ? { stationId: r.stationId } : {}) })
           .where(eq(schema.orderItems.id, it.id))
           .run();
         changed = true;
@@ -289,6 +290,7 @@ export function upsertOnlineOrders(
           unitPrice: 0,
           basePrice: 0,
           kdvRate: r.product?.kdvRate ?? 10,
+          taxCode: etkinVergiKodu(r.product?.kdvRate ?? 10, r.product?.taxCode) ?? null,
           note: l.note || null,
           stationId: r.stationId,
           status,

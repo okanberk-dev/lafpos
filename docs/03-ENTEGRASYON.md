@@ -18,7 +18,8 @@ hiç istek atmaz; kasa ModPOS'ken laffogato ve lafmaliyet bugünkü gibi çalı�
 | POS'a özel ürünler (karaoke saati, kampanya) | AsilPOS | `extSource` boş |
 | Asil yönetim panelinde şubeye eklenen, laffogato.net'te olmayan ürünler (yalnız şubenin kipi `karma` iken; §4e) | lafmaliyet (Asil yönetim paneli) | `extSource = 'panel'`: ad, kategori, fiyat (M, L), KDV ve "şubenin menüsünde mi" panelden; kasada ve Uzaktan'da değişmez (409 `synced_field`). Tükendi, Gizle ve öteki POS alanları kasanın |
 | Ürünün laffogato.net kimliği (`mnu-0011`) | laffogato | `products.site_menu_id`: ürünü kim yönetirse yönetsin (`extSource`: `laffogato`, `panel` ya da boş) siteyle ilgili her eşleşme bu sütunla yapılır (§2.2 "Site kimliği"); dolu olanlar tekildir |
-| Reçete, hammadde, maliyet, stok, tedarikçi, cari, kasa raporu | lafmaliyet | AsilPOS kopyalamaz |
+| Reçete, hammadde, maliyet, stok (mağaza şubesi hariç, alttaki satır), tedarikçi, cari, kasa raporu | lafmaliyet | AsilPOS kopyalamaz |
+| Mağaza şubesinin stoğu (profil `perakende`, `stok` açık; §4k, §4l) | defter AsilPOS'ta; sayım, mal kabul ve stok çıkışı belgesi lafmaliyet'te (Asil yönetim paneli) | Kasa onaylı belgeyi çeker ve kendi defterine tek işlemde uygular; panel defter tutmaz, kasanın özetini gösterir. Kafe şubesinde üstteki satır geçerli |
 | Masa, adisyon, ödeme, gün sonu, personel PIN'leri | AsilPOS | |
 | Online sipariş (uygulama, web, masa QR) | laffogato (şubeli; §2 "Şube") | kasanın şubesinin siparişleri bar ekranında gösterilir, aşaması geri yazılır, tahsil edilmez; başka şubenin siparişi gelmez |
 | Karaoke rezervasyonu (gün, saat, ödeme) | laffogato (`/karaoke` ve uygulama) | bugünkü liste salt okunur (§2.4); oda yerel rezervasyona verilmez, sayaç rezervasyona bağlanır |
@@ -814,6 +815,15 @@ yuvarlama [hesap sözleşmesi](hesap-sozlesmesi.md) §1, §5. Kasanın payı (`s
   şubede seçilir, yalnız Diğer alanına bağlanır). Yeni Z alanı yok: ödeme satırı `zField: "other"`, `kind: "mobil"` ile
   gider, `z.other`'ın içindedir. Panel ayrı saklar; `mobil`'i bilmeyen eski panel değeri düşürür, özet değişmez. Kenya
   şubesinin kurulum temizliği (KP-12, §4b "Mağaza ve yurt dışı ön ayarı") M-Pesa türünü bu cinsle açar.
+- **İşlem kodu panele gitmez (KP-18, 11 Aralık 2026).** Ödemenin M-Pesa ya da kart onay kodu (`payments.reference`,
+  kodun sorulduğu ödemeye donan cins, `payment_reference_kinds`) ve ödeme türünün kod ayarı gün yüküyle, bağlantı sorusuyla
+  ya da başka bir uçla panele gitmez; gün yükü bayt bayt aynıdır. AsilPOS Uzaktan'a giden canlı özet
+  (`server/sync/cloud.ts` › `buildSnapshot`) kasadakini taşır: açık satışın ödemesinde `reference` (yalnız ekleme, kodlu
+  ödemede), açılış verisindeki türde `reference` ayarı, patron uyarılarında yeniden kullanımın iletisi (kod, tutar, önceki
+  kullanım). Bulut gövdeyi şemasız saklar; Türkiye'de alanlar hiç yok, özet aynı.
+  Kenya kurulumu M-Pesa ve Card'ı "kod zorunlu" açar (`server/sync/sitesiz-kurulum.ts`); kurulmuş kasada veri göçü yoktur,
+  yönetici Yönetim › Ödeme türleri'nde seçer. Ekstreyle mutabakat kasanın gün sonu listesiyle (CSV) elle; otomatiği KP-30
+  ve panelde P11.
 - **Panelin iki yanıtı günü kaybettirmez:**
   - `503 {"error":"currency_not_ready","currency":"KES"}` (`Retry-After: 3600`): panel bu para birimini henüz kabul
     etmiyor. Geçicidir: park yok, alarm yok; var olan üstel beklemeyle (2 dk'dan 6 saate) yeniden denenir, `Retry-After`
@@ -1037,6 +1047,17 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   `zTotal = listValue − discounts − ikramTotal − odenmezTotal`.
 - `z.vat[]`: `{ rate, base, vat }`, günün KDV dökümü (kapanmış kasa adisyonları, servis dahil; adisyon başına
   yuvarlanmış, oran başına toplam). lafmaliyet yeniden hesaplamaz; `Σ (base + vat) = zTotal`.
+- `z.vat[].code` (KP-6b, kasa 0.58.0): vergi kodu. Yalnız şube profilinde vergi bölümü olan kasada (bugün Kenya: B %16,
+  C %0 sıfır oranlı, A muaf) gider; orada döküm oran ve kod başınadır, aynı orandaki iki kod ayrı satırdır
+  (`{ "rate": 0, "code": "A", … }` ve `{ "rate": 0, "code": "C", … }`). Kod kalemde satış anında dondurulur
+  (`order_items.tax_code`, oran gibi); kodsuz eski kalem orandan çözülen kodla sayılır (o orandaki muaf olmayan ilk kod,
+  yoksa o oranın muaf kodu; shared/vergi.ts `vergiKodu`). Oranı profilde hiç olmayan kalem (profilden önce açılmış %10'luk
+  ürün) kodsuzdur: satırı Kenya gününde de yalnız oran başınadır, `code` yoktur (`{ "rate": 10, … }`); oranı tutmayan bir
+  kod (varsayılan B %16) ona yazılmaz. Satırda başka alan gitmez (kasanın Z'sindeki muaf işareti `exempt` yalnız kasada
+  kalır). **Yokken:** Türkiye kasasında (profil
+  varsayılan ya da profilde vergi bölümü yok) alan hiç yoktur, döküm bugünkü gibi yalnız oran başınadır; panel kodsuz
+  satırı oranın satırı olarak okur. Eski panel alanı yok sayar: Kenya gününde aynı oranın iki satırını (C ile A) oran başına
+  toplarsa toplam yine `zTotal`'dir, yalnız ayrım kaybolur. Hesap sözleşmesi §6.
 - `z.openedAt`, `z.closedAt`: günün açılış ve son kapanış anı (ISO). `z.okcZNo`: yazarkasanın mali Z'si, günün en son
   tamamlanan cihaz fişinden (metin; yoksa `null`). AsilPOS'un `zNo`'sundan ayrıdır. Cihaz Z numarasını sayı olarak
   verir (baştaki sıfır cihazda da yok). Pavo satış sonucunda Z numarası vermez: Marina'nın Pavo'lu gününde alan
@@ -1109,6 +1130,25 @@ reddetmez.
   paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
   Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel
   satırı Aylık harcamalar'a o kategoriyle, ödemesi "Kart" olarak yazar.
+- `iadeler` (12 Aralık 2026, KP-17a; mağaza kasası, [kenya/iade-tasarim.md](kenya/iade-tasarim.md)): o gün yapılan,
+  önceki iş günlerinin fişinden iade belgeleri. `{ count, total, cash, payments[{ name, zField, kind, channel, count,
+  amount }], vat[{ rate, code?, base, vat }], docs[{ no, at, originalDate, originalZNo, reason, late, total, lines[{
+  name, qty, amount, restock }] }] }`; tutarlar pozitif ve "düşülecek" (`docs` en çok 2000). **Ciro alanlarına girmez:**
+  `z.*`, `lines[]`, `payments[]` ve `vat[]` iadeden etkilenmez, asıl günün gövdesi değişmez; net ciro
+  `z.zTotal − iadeler.total` ([hesap-sozlesmesi.md](hesap-sozlesmesi.md) §5). Nakit iade çekmeceden çıkar:
+  `z.expectedCash` onu düşer, `z.cashIn` onu içermez (`cash_in` "satış dışında giren" kalır), Kasa raporu metni onu
+  "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar ve Z bloğundan sonra ayrı "Önceki gün iadeleri" bloğu
+  (belge sayısı, toplam, yol başına, KDV dökümü, net ciro). **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
+  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. **Yokken:** alanı bilmeyen panel
+  atar (`z.object`), günü reddetmez; ama panel beklenen nakdi gövdeden kendisi kurar (açılış + `z.cash` + `z.cashIn` −
+  `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
+  hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
+  kadar **eksik** (kasa açığı) görünür; Z dosyası yolu da aynı. Bu yüzden **günler arası iadeyi getiren kasa sürümü
+  (0.58.0) panelin `iadeler` PR'ından sonra birleşir** (o PR Asil yönetim panelinin ana dalında): panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
+  açık gönderir (özellik kataloğunda `durum: "sirada"` olsa da profile girer) ve kasada ayrıca kapı yoktur. O PR KES gününün
+  panelde açılmasının da ön koşuludur. Panelin bloğu kabulü ve
+  gösterimi (Kasa raporu, Satışlar, beklenen nakitten `iadeler.cash`), Kasa raporu metninin "Önceki gün iadeleri"
+  bloğunun aynası ayrı PR'dır.
 
 **Personel alanı (24 Kasım 2026; §4.8).** İsteğe bağlı ve eklemeli; lafmaliyet bozuk geleni atar, günü reddetmez.
 
@@ -1749,6 +1789,8 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
     "items": [
       { "id": "01JC…", "name": "Papatya Çayı", "category": "Sıcak İçecekler", "posNames": ["PAPATYA ÇAYI"],
         "price": 90, "priceL": null, "kdv": 10, "active": true, "hidden": false, "twin": null },
+      { "id": "01JE…", "name": "Maize Seed", "category": "Seeds", "posNames": ["MAIZE SEED"],
+        "price": 300, "priceL": null, "kdv": 0, "taxCode": "A", "active": true, "hidden": false, "twin": null },
       { "id": "01JD…", "name": "LOTUS MAGNOLYA", "category": "Tatlılar", "posNames": ["LOTUS MAGNOLYA"],
         "price": 290, "priceL": null, "kdv": 10, "active": true, "hidden": true,
         "twin": { "source": "laffogato", "name": "Lotus Magnolia", "siteMenuId": "mnu-0123", "panelId": null, "count": 1, "hidden": false } }
@@ -1757,7 +1799,11 @@ gösterir (lafmaliyet HER-ÜRÜN panel payı; tasarım lafmaliyet `docs/planlar/
   ```
   `id` kasanın ürün kimliğidir (panel ileride ürünü bununla bağlar); `posNames` gün sonu satırındaki lafmaliyet adları
   (iki boylu üründe M ve L, §3.1 kuralıyla); `price`/`priceL` TL, KDV dahil (gövdenin geri kalanı gibi); `active`
-  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter.
+  false: Tükendi; `hidden`: kasa ekranında gizli. Ad en çok 120, kategori 80 karakter. `taxCode` (KP-6b, kasa 0.58.0,
+  yalnız ekleme): ürünün vergi kodu, yalnız vergi kodlu şubede (Kenya; kodsuz ürünün kodu orandan çözülmüş, oranı
+  profilde olmayan üründe yok). Aynı oranlı muaf (A) ile sıfır oranlı (C) ürün yalnız bununla ayrılır: panel "Panele
+  al"da kalemin kodunu buradan almalı, yoksa kasa kodsuz gelen %0'lık panel kalemini C açar. **Yokken:** Türkiye
+  kasasında alan hiç gitmez (null olarak da), liste bayt bayt aynı; eski panel alanı atar (kalem şeması beyaz listeyle).
 - **Kapsam:** kaynağı boş bütün ürünler (Tükendi ve gizli olanlar dahil, işaretli). Hizmet satırı (`isService`: karaoke,
   etkinlik; panelde ayrı eşlenir), kasanın paket servis için kendi açtığı gizli sistem ürünleri ("Platform ücreti"
   `PLATFORM ÜCRETİ`: gün sonunda hizmet satırı; "Platform ürünü" `PLATFORM ÜRÜNÜ`: eşleşmeyen platform kalemi; satır
@@ -2349,9 +2395,12 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 **KDV oranları (KP-6a, 9 Aralık 2026).** Kabul edilen oranlar kasanın şube profilinden gelir (§4i; tek kaynak
 `shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
 Profilde vergi bölümü varsa (Kenya: B %16, C %0, A muaf) yalnız profilin oranları kabul edilir (16, 0); başka oranlı
-kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Kasa bu işte kalemin vergi
-kodunu saklamaz, yalnız oranı: %0'lı C ile muaf A kasada ayırt edilmez (kalemdeki `taxCode` KP-22, kasadaki vergi kodu
-sütunu KP-6b). Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
+kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Vergi kodu (KP-6b, kasa
+0.58.0): kalemin `taxCode`'u (panel KP-22 ile gönderecek) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
+oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlanır. Kalem kod göndermezse (bugünkü panel)
+ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
+kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
+("vergi kodu C → A"). Türkiye kasasında alan okunmaz, ürünlere kod yazılmaz. Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
 komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
 vergi listesi KP-11). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
 düzenlenen %1'li panel ürünü) Yönetim › Ürünler çekmecesinde kendi oranını başta ek seçenek olarak görür ve oran
@@ -2360,7 +2409,8 @@ Profil seviyesi 5 (§4f).
 
 Oranı yüzünden atlanan kalem, profilin oranları değişince kasaya iner: kasa bütünüyle uyguladığı işaretin yanına o listeyi
 hangi oranlarla değerlendirdiğini yazar (`panel.menu` › `vergi`; yalnız Türkiye'nin listesinden farklıysa, Türkiye
-kasasının kaydı aynı). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
+kasasının kaydı aynı; vergi kodlu kasada 0.58.0'dan beri kodlarla, `B=16,C=0,A=0m`: kodu yüzünden atlanan kalem de profilin
+kodları değişince iner). Oranlar o işaretinkinden farklıysa (profil gün kapalıyken uygulandı; ya da kasa %16'yı bilmeyen
 bir derlemeden geldi) sıradaki olağan çekim (gün açılışı, yeniden başlama, fiyat anı, yeni işaret) `If-None-Match`'siz
 gider ve liste yeniden değerlendirilir; kendiliğinden geçiş raporu da az önce uygulanan listeyi o zaman yeniden kullanmaz.
 Yeni tetik ve yeni zamanlayıcı yoktur (kural 6'nın bütçesi aynı): profil yalnız gün kapalıyken uygulandığından değişikliği
@@ -2721,12 +2771,14 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 6: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 8: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
   KP-6a, §4e "KDV oranları" ve §4i; 6 mağaza ve yurt dışı ön ayarı: servis ücreti (Türkiye KDV'siyle Z satırı) ve yazarkasa
-  (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i). **Para,
+  (Türkiye'nin mali cihazı) Türkiye kafesine, ekranlar ve uçlar profilin kapılarına bağlı, KP-12, §4i; 7 mağaza kasasının
+  stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k; 8 vergi kodu: profilde vergi bölümü
+  varsa ürünün ve kalemin kodu saklanır, kalemde satışta donar, KDV dökümü oran ve kod başınadır, KP-6b, §4 `z.vat[].code`). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -2901,7 +2953,9 @@ aynı kalır.
 - **Kuru çalıştırma** (`POST /api/sync/menu-ikiz/dene`, Uzaktan `menu.ikiz` `dene`): hiçbir şey yazmaz; liste
   `sync_state` › `menu.ikiz`'e ve Uzaktan özetine. Satır durumları: Uygulanır, Fiyat farkı (fiyat, L fiyatı ya da KDV
   oranı farklı: dokunulmaz; önce panelde Fiyatlar › Şube fiyatı kasadaki fiyata, KDV oranı kasadakine eşitlenir. KDV
-  farkında müşterinin ödediği aynı kalırdı ama fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir), Elle
+  farkında müşterinin ödediği aynı kalırdı ama fişteki vergi ve yazarkasanın KDV kısmı ürünün oranından seçilir; vergi
+  kodlu şubede (KP-6b) oran aynıyken vergi kodu farklıysa da, ör. kasada muaf A, panelli kopyada sıfır oranlı C: fişteki
+  ve Z'deki vergi satırı değişirdi; Türkiye'de kod yok, karşılaştırılmaz), Elle
   bakılmalı (aynı anahtarda birden çok dış ürün, siteli kopya Tükendi ya da onu kapsayan etkin happy hour kuralları yerel
   kopyanınkinden farklı: indirim değişirdi), Zaten tamam (iki kopya da gizliyse de: bugün satılmayan ürün menüye
   çıkmaz). Uygulanır satırda `uyari` (yalnız ekleme): sipariş fişinin düştüğü hazırlık yeri (`stationFor`: ürünün ya da
@@ -3115,6 +3169,15 @@ değişmedi.**
   girmesin), eldeki korunur, denetime uyarı düşer (`profil.kilitli`, uyarı önemiyle: yöneticinin uyarılarında görünür).
   Eğitim günü sayılmaz. Kilitli alanları aynı kalan profilde `dil`, `vergi` ve `ozellikler` serbestçe değişir.
 - **Uygulanınca** denetime `profil.uygulandi` yazılır ve ayarların değiştiği yayılır; değer değişmiyorsa olay yoktur.
+- **Vergi kodları değişince** (KP-6b, kasa 0.58.0): saklı kodu yeni profilde geçersiz kalan ürünün kodu aynı işlemde yeni
+  profile taşınır: eski profilde muaf olan kod yeni profilin aynı orandaki muaf koduna (KRA'nın A'sı kalkıp muaf D
+  gelirse A → D), öteki kod orandan çözülür, oranı yeni profilde olmayan üründe kod silinir. Her ürün fiyat değişikliği
+  gibi denetime yazılır (`menu.price`, uyarı önemiyle, eski → yeni). Muaf ürün sessizce sıfır oranlıya dönmez. Satılmış
+  kalemin kodu değişmez; kapanmış günün Z'sindeki muaf satır işaretini (`exempt`, yalnız kasada) taşıdığından yeniden
+  basılınca da "Muaf" yazar. Bilinen sınır: muaflık kaleme dondurulmaz; kalemlerden yeniden toplanan döküm (Raporlar, o
+  günün yeniden açılıp kapanınca saklanan yeni Z'si) yeni profilde olmayan muaf kodu "KDV A %0" diye etiketler. Tutar ve
+  kod doğrudur, yalnız etiket değişir; KRA'nın kod listesi değişmedikçe olmaz. Profilde vergi bölümü yoksa (Türkiye)
+  hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
   yazılmaz).
@@ -3138,8 +3201,8 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
 
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
-birimi), KP-6 (§6 vergi kodlu döküm), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki depoda aynı PR serisinde
-güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
+birimi), KP-6 (§6 vergi kodlu döküm; KP-6b ile yazıldı, kasa 0.58.0), KP-17 (§5 önceki gün iadesi). Belge ve SHA sabiti iki
+depoda aynı PR serisinde güncellenir; Türkiye'ye ilişkin hiçbir cümlenin anlamı değişmez.
 
 ### Kasa payı: mağaza ve yurt dışı ön ayarı (KP-12, 9 Aralık 2026)
 
@@ -3236,7 +3299,9 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   `urunKoduYaz` (baştaki ve sondaki boşluk atılır, iç boşluklar teke iner, harfler büyür), barkod `barkodYaz` (bütün
   boşluklar atılır, harfler büyür; Caps Lock açıkken okutucu harfleri ters gönderebilir). 'nv-bej-200' 'NV-BEJ-200'ye, 'ab12'
   'AB12'ye takılır. KP-14'ün okutma ve arama ucu aranan metni aynı yardımcılarla çevirir. Çevirmeden önce (kafe kasasıyken)
-  yazılmış barkod olduğu gibi karşılaştırılır. Kafe kasasında barkod kuralı bugünkü gibi (tekillik yok, değer olduğu gibi).
+  yazılmış barkod mağazaya geçişte ve mağaza kasası açılırken bir kez çevrilir (KP-14). KP-14'le tekillik çapraz ve GTIN
+  denkleriyledir: barkod başka ürünün stok kodu, stok kodu başka ürünün barkodu olamaz; `036000291452` ile `0036000291452`
+  aynı GTIN'dir (`barkodDenkleri`). Kafe kasasında barkod kuralı bugünkü gibi (tekillik yok, değer olduğu gibi).
 - **Liste fiyatı:** `tamBirim` (KES'te `400 tam_birim`); mağaza kasasında yalnız **liste fiyatının kendisi değişirken** (yeni
   üründe dolu, düzenlemede kayıtlı değerden farklı) satış fiyatından küçükse `422 list_price_below_price` (aynı istekte fiyat
   da değişiyorsa yeni fiyatla, değişmiyorsa kayıtlı fiyatla). Satış fiyatını yükselten yazım (Yönetim › Ürünler, AsilPOS
@@ -3244,6 +3309,13 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   ya da onu aşınca indirim gösterilmez (`listeFiyatiIndirimli`). Kural bir veri değişmezi değil, girilen değerin yazma anındaki
   denetimidir; aynı anda gelen iki düzenleme de yalnız indirimsiz bir ürün bırakabilir. Değişikliği denetim kaydına fiyat değişikliği gibi yazılır (`menu.price`, "…
   liste fiyatını değiştirdi: liste fiyatı KES 6,500 → KES 7,000", `data.from/to.listPrice`; kural 4).
+- **Hataların dili (0.58.0):** iletiler Türkçe ve değişmez (eski istemciler ve AsilPOS Uzaktan onu gösterir); mağaza
+  kasasında yanıt istemcinin çevirmesi için alan da taşır (`shared/dil` › `hata.*`, src/lib/api.ts `hataCevirisi`).
+  `barcode_taken` / `sku_taken`: `deger` (saklanan değer), `urun` (ürünün adı), varsa `yer` (`gizli` ya da `kaldirildi`);
+  `list_price_below_price`: `listPrice`, `price` (alt birim); KP-13'ün `422 validation` hataları: `kural` (`stokKoduUzun`,
+  `grupKoduUzun`, `nitelikTekrar`, `satisBirimi`; sonuncusunda `deger` de). Kod ve durum aynı. Kafe kasasının gövdeleri alan
+  alan aynı (`kural` yalnız mağaza kasasında; `tests/urun-alanlari-tr.test.ts`); kapalı ekin 403'ü istemcide `ek` alanından
+  çevrilir (`hata.profil_kapali.ek.magazaUrun`).
 - **Dokunmayanlar:** panel menü eşitlemesi (§4e), site eşitlemesi ve AsilPOS Uzaktan'ın ürün komutları bu alanlara
   dokunmaz; panelden gelen kalem ürünü güncellerken kasada girilen değer korunur (`tests/urun-alanlari.test.ts`). KP-22
   menü kaleminin alanlarını (§4i "Sonraki görevler": `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor`)
@@ -3252,10 +3324,471 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 - **Ekran:** Yönetim › Ürünler çekmecesinde yalnız mağaza kasasında "Mağaza bilgileri" bölümü (barkod, stok kodu, grup kodu,
   satış birimi, şubenin parasıyla liste fiyatı, nitelik çiftleri: ekle ve sil); listede ikincil satırda stok kodu ve nitelik
   özeti ("PIL-WHT-5070 · White · 50x70"), aramada barkod ve stok kodu (istemcide; sunucu araması KP-14). Kafe kasasında
-  çekmecenin DOM'u ve isteği aynı (barkod yerinde). Mağaza taraması: `e2e/perakende.mjs`.
+  çekmecenin DOM'u ve isteği aynı (barkod yerinde). Bölümün, liste satırının, aramanın ve satış birimlerinin metni çeviri
+  sözlüğünden (`magazaUrun.*`, `satisBirimi.*`; 0.58.0): İngilizce seçili mağaza kasasında İngilizce; kafe kasasında liste
+  satırı Türkçe kalır. Mağaza taraması: `e2e/perakende.mjs` (İngilizce adımı dahil).
 - **Profil seviyesi artmaz** (§4f, AGENTS.md "Profil seviyesi"): bu iş para, vergi, vergi bildirimi ya da stok davranışını
   profile bağlamıyor; alanlar veri, ekran bölümü ve yazma anındaki tekillik. Alanları bilmeyen derlemeye dönen mağaza kasası
   yalnız onları göremez ve düzenleyemez; değerler durur, tutar ve vergi aynı hesaplanır.
+
+### KP-14: büyük katalog (11 Aralık 2026, kasa 0.58.0)
+
+Ölçüm ve hedefler `docs/olcum/KP-14-buyuk-katalog.md`'de. **Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü ve
+menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yok (KP-13'ün dizinleri yeterli). Üç uç da
+`magazaUrun` kapısının arkasında: kafe kasasında `403 profil_kapali`, açılış verisi bayt bayt aynı
+(`tests/buyuk-katalog-tr-sabit.test.ts`, taban dalda üretildi).
+
+- **Koşullu ürün listesi:** mağaza kasasında `GET /api/bootstrap` ürünleri taşımaz; yerine `urunIsareti` (listenin içerik
+  özeti) gelir. Liste `GET /api/urunler`'den iner: `ETag` işaretin kendisi. Maliyeti gören (`rapor.maliyet`) ve görmeyenin
+  listesi ayrı içerik, ayrı işaret (`"m-…"` / `"g-…"`). Maliyetsiz liste `cache-control: private, no-cache`, aynı işaretle
+  `If-None-Match` `304`; maliyetli liste `no-store` ve hep `200` (tarayıcı önbelleğine yazılmaz: oturum kapandıktan sonra
+  önbellekten maliyet okunmasın). İstemci listeyi ayrı tutar, yalnız işaret değişince ister (`src/lib/boot.ts` `acilisiTamamla`);
+  ekranlar ürünleri yine açılış verisinden okur. Sunucu listeyi bellekte tutar ve yalnız ürün tablosu ya da menü / ayar
+  olayı değişince yeniden kurar. AsilPOS Uzaktan'ın anlık görüntüsü listeyi eskisi gibi içinde taşır.
+- **Barkodla ürün:** `GET /api/urunler/barkod?kod=` (oturum yeter). Okunan değer `barkodYaz` ile barkodda ve `urunKoduYaz`
+  ile stok kodunda, ikisinde de GTIN denkleriyle aranır (iki dizinli sorgu, her okutmada ikisi de). Yanıt `{ product, via:
+  'barcode' | 'sku' }` (barkod eşleşmesi önce), ürün listedekiyle aynı biçimde (maliyet yalnız `rapor.maliyet` ile); gizli,
+  tükenmiş ya da şubenin menüsünden kaldırılmış ürün durumuyla döner. Yok: `404 barcode_not_found`; iki ürün eşleşirse (eski
+  kayıtta aynı barkod, bir ürünün barkodu öbürünün stok kodu, aynı GTIN'in iki biçimi): `409 barcode_ambiguous`, `matches:
+  [{ id, name }]`.
+- **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
+  kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
+  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler). Yalnız satış ekranında görünen ürünler; `{ products, more }`.
+  Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
+  değişince bir kez yeniden kurar.
+- Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza
+  kasası açılırken bir kez `barkodYaz` biçimine çevrilir; her çevrim denetim kaydında, çevrimden sonra yinelenen barkod uyarı
+  olarak. Okutma yinelenmeyi görür (409); kafe kasasında hiçbir şey yazılmaz. Bu kasanın kendi verisidir, panele gitmez.
+
+### KP-15a: perakende satış ekranı (11 Aralık 2026, kasa 0.58.0)
+
+**Kasa içi iş: panele ve siteye yeni istek yok**, gün yükü, menü eşitlemesi ve fiş aynı; göç, profil seviyesi ve menü kipi
+seviyesi yok. Satış ekranı KP-14'ün barkod ve arama uçlarını, var olan sipariş, indirim, iptal ve ödeme uçlarını kullanır.
+Tek yeni uç `POST /api/orders/:id/items/:itemId/adet` (`{ ekle: 1…98 }`): aynı ürün yeniden okutulunca satırın adedini
+artırır; `magazaSatis` kapısının arkasında (kafe kasasında `403 profil_kapali`), `siparis.al` ister, yazımla aynı işlemde
+yeniden hesaplar ve `order.items_added` olayını yayar. Satır indirimli, notlu, seçenekli, ikramlı, bekletilmiş, bara gitmiş,
+ödemesi alınmış ya da fiyatı ve vergisi ürünün bugünkünden farklıysa `409 line_not_mergeable`: ürün yeni satır olarak eklenir.
+
+## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
+
+Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da
+kesinleşenler"). Bu iş **yalnız kasanın kendi defterini** kurar: satış ve geri alınması deftere satışla aynı işlemde
+yazılır, Yönetim › Stok onu salt okunur gösterir. **Panele hiçbir yeni istek gitmez**; sayım, mal kabul ve stok çıkışı
+belgelerinin çekimi ve uygulanması KP-16b'dir (sözleşmesi ve bütçe satırları §4l ve §5, KP-45). Kafe kasasında hiçbir şey değişmez
+(`tests/stok-kafe-sabit.test.ts`: satış, parça ve tam ödeme, ödeme iptali, kalem iptali, ikram, kalem iadesi, yeniden
+açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtları, menü ve yönetim bölümleri dosyada;
+`tests/stok-kafe-kapi.test.ts`).
+
+- **Ne zaman açık:** profil `isTuru: perakende` ve şubenin `ozellikler`'inde `stok` (panelin `sube-tipi.ts`'inde ev ve
+  yaşam tipinde varsayılan açık). Kapı `shared/profil-ekranlari.ts` `PROFIL_EKLERI.magazaStok` (KP-13'ün ters kapısı gibi:
+  kafede kapalı, `PROFIL_KAPI_ANAHTARLARI`'na girmez); sunucuda `stokAcik(t)` (`server/services/stok.ts`). Profil yok ya da
+  varsayılansa defter işlevleri stok tablolarını okumaz ve yazmaz (yalnız profil kaydına bakılır).
+- **Göç 0033 yalnız ekleme** (kural 9; önceki sürüme bilinçli dönüş, §4g, açık kalır): `stock_moves` (`id`, `product_id`,
+  işaretli `qty`, `type`, `ref`, `at`, KP-16b için boş `effective_at`, `user_id`; dizinler `(product_id, at)` ve `ref`),
+  `stock_balances` (`product_id` PK, `qty`, `updated_at`), `stock_docs_applied` (yalnız tablo; KP-16b doldurur). Hareket
+  türleri: `satis`, `iptal`, `iade`, `iade_hasarli`, `mal_kabul`, `cikis`, `sayim`, `acilis` (son dördü KP-16b).
+- **Satışın kesinleştiği an** adisyonun kapandığı andır (`closeOrderRow`: son ödeme, ödemesiz kapanış, tam ikram, sıfır
+  tutar). Açık adisyonun kalemi ve parça ödeme stok düşürmez; iptal edilen kalem hiç düşmemiştir. Hareket, aynı veritabanı
+  işleminde ve yazıldığı anla (`at`) durur; geriye tarih yoktur. Bakiye hareketle aynı işlemde güncellenir ve her an
+  hareketlerin toplamıdır.
+- **Geri alma:** ödeme iptali (kapanmış adisyon açılır; yazarkasada fiş iptali dahil), yeniden açma ve kapanmış siparişi
+  iptal `iptal` (+), kalem iadesi `iade` (+, parça iade dahil) yazar; satış yeniden kapanınca yeniden `satis` (−). Defter
+  sipariş başına "kapanmışsa kalemlerinin adedi kadar düşük, değilse hiç" durumuna eşitlenir: yinelenen istek, yeniden
+  deneme ve aynı yolun ikinci çağrısı ikinci kez düşmez. İptal ve iade hiçbir zaman mal çıkarmaz (o nedenlerde eksi fark
+  yazılmaz). `ref` siparişin kimliğidir (geçmişte sipariş numarasıyla görünür).
+- **Defterin başı:** defter kasada stoğun açıldığı anda başlar (`sync_state` `stok.defter`: `basi` ve o an açık
+  adisyonlar). Stok açık profil uygulanınca (gün kapalıyken) kurulur, stok kapatılınca silinir; yükseltilen mağaza kasasında
+  ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
+  ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
+  rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
+  yeni adisyonla yapılır, kalan fark sayımla düzelir.
+- **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
+  mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
+  satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye
+  değişmez; denetim kaydı `stok.hasarli_iade` (uyarı). Kalem iade penceresinde anahtar yalnız mağazada.
+- **Düşmeyenler:** hizmet (kalemin satış anında dondurulan `isService`'i: karaoke saati, etkinlik ücreti; ürün sonradan
+  hizmete ya da mala çevrilse de satılan kalem aynı kuralla geri alınır), ürünü olmayan kalem.
+  Bakiye eksiye inebilir; satış engellenmez ("stok yetersizse satma" KP-16c, eTIMS dalgası). Site ve paket platformu
+  siparişleri mağaza profilinde kapılarıyla kapalıdır.
+- **Uçlar** (kasa içi; önce mağaza kapısı, sonra `stok.yonet`: patron ve müdür; kafede her rolde `403 profil_kapali`):
+  `GET /api/stock?q=&sayfa=` → `{ satirlar, toplam, tam, sayfa, sayfaBoyu }` (50'lik sayfa; hizmet olmayan ürünler, adla
+  sıralı; `q` ad, kısa ad, barkod ya da stok kodunda geçen; `tam` barkodu ya da stok kodu aranan metnin tam aynısı olan ürün,
+  okuyucu için), `GET /api/stock/:id/moves?once=` → `{ urun, hareketler, devami }` (en yeni üstte, 50'lik sayfa; sipariş
+  numarası ve kişi). Olay: `stock` konusu, `stok.hareket` (yalnız hareket yazıldıysa; kafede hiç).
+- **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, arama, okuyucu
+  (klavye gibi yazar ve Enter basar; tam eşleşen ürünün geçmişi açılır), ürünün hareket geçmişi. Satış ekranı adet
+  göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
+- **Deneme:** "Denemeyi bitir" üç stok tablosunu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
+  ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
+- **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
+
+## 4l. Mağaza stok belgeleri (KP-45, 11 Aralık 2026)
+
+Mağaza şubesinde (profil `isTuru: perakende`, `stok` özelliği açık) stoğun defteri kasadadır (§4k); sayım, mal kabul ve
+stok çıkışı Asil yönetim panelinde barkod okutularak **belge** olarak yapılır. Kasa belgeyi çeker: sayımda farkı kendi
+defterinden hesaplayıp panele yollar, yetkili panelde onaylar, kasa onaylı belgeyi tek işlemde uygular. Panel defter
+tutmaz, kasanın gönderdiği özeti gösterir (KP-24). Kaynaklar: plan `docs/09-KENYA-PERAKENDE.md` K3, KP-16 (b), KP-24,
+KP-45 … KP-49, KP-55; tasarım `docs/kenya/magaza-stok-tasarim.md` §2.3, §3.1, §3.4 … §3.7 ve eleştirinin kabul edilen
+maddeleri (`docs/kenya/magaza-stok-elestiri.md` Y1 … Y3, O1, O7, O10, D2, D6).
+
+**Bu bölüm yalnız sözleşmedir:** kod, göç ve istek yoktur. Kasada uygulaması KP-16b (okutma olayı KP-55), panelde KP-46a
+ve KP-46b (ekranlar KP-48, KP-49; özet ekranı KP-24). Panelde aynı tablolar `docs/MAGAZA-STOK-SOZLESME.md`'dedir (Asil
+yönetim paneli deposu); alan adları, yollar ve hata kodları iki belgede birebir aynıdır. **Kafe şubesinde hiçbir şey
+değişmez:** Tuzla'nın ve Marina'nın bağlantı sorusu ve yanıtı bayt bayt aynı kalır, panel onların sorusunda stok
+tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
+
+### Uçlar
+
+| Yöntem ve yol | Kim, ne zaman | Gövde | 200 yanıtı |
+| --- | --- | --- | --- |
+| `GET /api/panel/pos/baglanti` (var olan soru) | kasa, 10 dakikada bir | sorguya `stok` | yanıta `stok: { isaret, v }` |
+| `GET /api/panel/pos/stok/belgeler?sube=&kasa=&v=1&devam=` | kasa, `stok.isaret` değişince | yok | `{ v, sube, simdi, isaret, belgeler, acik, devam }` |
+| `POST /api/panel/pos/stok/belge/sonuc?sube=` | kasa, `kasada` sayımın farkını hesaplayınca | sayım sonucu | `{ ok, simdi, tekrar }` |
+| `POST /api/panel/pos/stok/belge/durum?sube=` | kasa, belgeyi işleyemeyince | bekliyor ve nedeni | `{ ok, simdi, tekrar }` |
+| `POST /api/panel/pos/stok/belge/uygulandi?sube=` | kasa, onaylı belgeyi uygulayınca | uygulanan ve uygulanmayan satırlar, yeni bakiyeler | `{ ok, simdi, tekrar }` |
+| `POST /api/panel/pos/stok/ozet?sube=` | kasa, gün kapanınca, belge uygulamasından sonra, deneme bitince | stok özeti (KP-24) | `{ ok, simdi, tekrar }` |
+| `POST /api/panel/pos/stok/belge/olaylar?sube=` | kasa, Yönetim › Stok'ta okutunca (KP-55; uygulaması sonra) | okutma olayları | `{ ok, simdi, yazilan, yinelenen }` |
+
+- Hepsi kasanın şube anahtarıyla imzalıdır (öteki kasa uçlarıyla aynı imza, sorgu imzaya girer); oturumla açılmaz,
+  önbelleğe alınmaz. **Şube yalnız imzadaki anahtardan bulunur.** Sorgudaki ve gövdedeki `sube` yalnız denetimdir:
+  anahtarınkinden farklıysa 409 `wrong_branch`. Başka şubenin belgesi, kimliği bilinse de okunmaz ve yazılmaz (404
+  `belge_yok`).
+- Uçlar yalnız iş türü `perakende` ve `stok` özelliği açık şubede çalışır; öbür şubede 409 `perakende_degil`. Panelin
+  hammadde uçları (`GET /api/panel/pos/stok/malzemeler`, `POST /api/panel/pos/stok/giris`) perakende şubeden 409
+  `perakende_sube` döner.
+- **Kasa kimliği** (`kasa`): kasanın kurulumda ürettiği, sır olmayan kalıcı kimliği (8–64 karakter, `[A-Za-z0-9_-]`; kasa
+  açılışında panele giden `kasa.kimlik`). Anahtar şube başınadır; kimlik aynı şubedeki iki kasa sunucusunu ayırır. Panel
+  belgeyi ilk çeken kimliği belgeye yazar; o belge başka kimliğe listede görünmez, başka kimlikle gelen bildirim 409
+  `baska_kasa` alır. Panelin "Kasayı serbest bırak"ı uygulanmamış belgelerin sahipliğini de bırakır.
+- **Gövdenin ortak alanları:** her POST'ta `v` (sözleşme seviyesi, bugün 1), `sube`, `kasa`. Olaylar dışında `anahtar`
+  (8–80 karakter, `[A-Za-z0-9_-]`): kasa kaydı açarken üretir, her denemede aynıdır. Panel tekrarı her denetimden önce
+  yanıtlar (`tekrar: true`). Aynı belge, sürüm ve bildirim türüne farklı anahtarla gelen ikinci bildirim de `tekrar: true`
+  alır; ilk yazılan geçer. `durum`'da tekrar ölçüsü belge, sürüm ve `neden`dir: aynı sürüme başka nedenle gelen durum
+  yazılır ve öncekinin yerine geçer.
+- Her 200 yanıtı panelin saatini taşır: `simdi`. Kasa yalnız 200 ve `ok: true`'yu başarı sayar.
+- Bütün alanların "yokken" kuralı kendi tablosundadır; zorunlu alan yoksa panel 400 `invalid` döner, `field` o alandır.
+- **Sınırlar:** liste yanıtı en çok 1 MB (sıkıştırmasız); sonuç, uygulandı ve özet gövdesi en çok 1 MB, durum 4 KB,
+  olaylar 64 KB (en çok 200 olay); aşan 413 `too_large`. Belge en çok 12.000 satırdır: `satirlar` ve `sifirla` toplamı
+  (panel sayımı bitirirken `satirlar`'ı, onaylarken toplamı denetler; aşarsa "Sıfırla" seçilemez, bölüm sayımı önerilir).
+  Satır sınırı tek başına sayfayı tutmaz (uzun barkod ve stok koduyla 12.000 satır 1 MB'ı aşabilir): panel sayımı
+  bitirirken, mal kabulü ve çıkışı tamamlarken ve onaylarken belgenin kasaya giden biçimini de ölçer; 1 MB'dan zarf payı
+  (32 KB) düşülünce sığmıyorsa eylem geri alınır ("kasaya tek parça gidemeyecek kadar büyük"). Böylece kasaya giden her
+  belge tek sayfaya sığar. 10.000 satırlık sayım listede yaklaşık 700 KB, sonucu 250 KB; 10.000 ürünlük özet yaklaşık
+  150 KB tutar. Belge listesi ve bildirimler şube başına dakikada 30 istek; olaylar ayrı sayılır, kasa kimliği başına
+  dakikada 60; bağlantı sorusu bu sınırlara girmez. Aşan 429 ve `Retry-After` alır.
+- **Bilinmeyen alan:** kasa yanıttaki bilmediği alanı ve satır dizisinin sonuna eklenmiş konumu yok sayar; panel gövdedeki
+  bilinmeyen alanı reddeder (400 `invalid`, `field`). Bu yüzden kasa → panel gövdesine yeni alan yalnız seviye artınca
+  girer ve kasa onu yalnız panelin bildirdiği seviye izin verince gönderir (Sürüm uyumu).
+
+### Bağlantı sorusu (yalnız ekleme)
+
+| Yön | Alan | Tür | Ne zaman gider | Yokken |
+| --- | --- | --- | --- | --- |
+| sorgu (kasa → panel) | `stok` | `0` ya da sözleşme seviyesi (`1`) | yalnız profili `perakende` olan kasada: defter açıksa seviye; sürüm belgeyi biliyor ama defter kapalıysa `0` | eski kasa ya da kafe kasası: panel perakende şubede "Kasanın sürümü stok belgesini desteklemiyor" der; kafe şubesinde hiçbir şey olmaz |
+| yanıt (panel → kasa) | `stok: { isaret, v }` | `isaret`: metin, 1–32 karakter, `[0-9A-Za-z_-]`; `v`: panelin bildiği en yüksek sözleşme seviyesi (bugün `1`) | yalnız şube `perakende` ve `stok` açıkken; belge hiç yokken `isaret: "0"` | `stok` yoksa (kafe şubesi, eski panel ya da okunamadı): kasa belge çekmez, yeni özet göndermez; bekleyen bildirimler kendi kurallarıyla gider. `stok` var ama `v` yoksa ya da tam sayı değilse kasa `1` sayar |
+
+- `isaret` şubenin belgelerindeki en büyük `surum`dur; kasa yalnız eşitliğe bakar. Belge kasanın işini gerektiren duruma
+  geçince (`kasada`, `onaylandi`), kasanın işi kalkınca (iptal, geri çekme, saymaya devam, geç gelen okutma) ve sayım ya da
+  mal kabul açılıp kapanınca (KP-55) değişir. Tek tek okutmada değişmez.
+- Panel `stok`'a şubenin zaten okunan satırından karar verir; stok belgesi tablolarını yalnız perakende şubede okur.
+  **Tuzla'nın ve Marina'nın bağlantı sorusu ve yanıtı bayt bayt aynıdır; sorularında stok tablosu okunmaz.** Okunamazsa
+  alan gitmez, yanıtın gerisi döner.
+- Panel son sorudaki `stok` değerini şubenin satırına yazar (yanıttan sonra, `ksurum` gibi).
+
+### Belge listesi
+
+`GET /api/panel/pos/stok/belgeler`; sorgu `sube` (denetim), `kasa` (kasa kimliği), `v` (konuşulan seviye: kasanınki ile
+panelin bağlantı yanıtındaki `v`'nin küçüğü), `devam` (isteğe bağlı: önceki sayfanın `devam`'ı; yoksa ilk sayfa).
+
+| Alan | Tür | Zorunlu | Anlamı | Yokken |
+| --- | --- | --- | --- | --- |
+| `v` | tam sayı | evet | yanıtın seviyesi (kasanın istediği) | kasa yanıtı okumaz |
+| `sube` | metin | evet | anahtarın şubesi | kasa yanıtı okumaz; kendi şubesi değilse de |
+| `simdi` | ISO an | evet | panelin saati | kasa yanıtı okumaz |
+| `isaret` | metin | evet | listenin işareti; kasa işini bitirince "işlendi" diye saklar | kasa yanıtı okumaz |
+| `belgeler` | dizi | evet | kasanın işi olan belgeler: `kasada` sayımlar ve `onaylandi` belgeler; önce mal kabul ve çıkış, sonra sayım, her grupta eskisi önce | kasa yanıtı okumaz |
+| `acik` | dizi | hayır | açık sayım ve mal kabullerin başlığı `{ id, tur, kapsam, acildi }` (KP-55; mal kabulde `kapsam` yok); adet ve beklenen yok (kör sayım) | kasada açık belge görünmez |
+| `devam` | metin, en çok 64 | hayır | sonraki sayfanın imleci: 1 MB'a sığmayan belge kaldı; kasa onu sorguda `devam` diye geri yollar, sıra aynı kalır | son sayfa |
+
+Belge (`belgeler[]`); bozuk belge atlanır ve kasa durum bildirir, öbür belgeler işlenir:
+
+| Alan | Tür | Zorunlu | Anlamı | Yokken ya da bozuksa |
+| --- | --- | --- | --- | --- |
+| `id` | tam sayı > 0 | evet | panelin belge kimliği; kasada hareketin `ref`'i ve `stock_docs_applied.panel_doc_id` | atlanır, `bicim` |
+| `surum` | tam sayı > 0 | evet | belgenin kasaya dönük sürümü; bildirimler bunu geri söyler; kasada `stock_docs_applied.isaret` | atlanır, `bicim` |
+| `tur` | `sayim`, `mal_kabul`, `cikis` | evet | belgenin türü | tanınmayan tür atlanır, `seviye` |
+| `durum` | `kasada`, `onaylandi` | evet | `kasada` (yalnız sayım): farkı hesapla; `onaylandi`: uygula | atlanır, `bicim` |
+| `onaylandi` | ISO an | `onaylandi`'da evet | panelin onay (mal kabul ve çıkışta tamamlama) anı | atlanır, `bicim` |
+| `onaylayan` | metin, en çok 60 | hayır | onaylayanın görünen adı (kasanın denetim kaydı) | denetim kaydında "Asil yönetim paneli" |
+| `neden` | `hasar`, `kayip`, `tedarikciye_iade`, `ic_kullanim`, `diger` | hayır | çıkışın nedeni | `diger` |
+| `kapsam` | `tam`, `bolum` | sayımda evet | tam: şubenin bütün ürünleri; bölüm: seçilen kategoriler | atlanır, `bicim` |
+| `kapsamUrunler` | perakende kimliği dizisi | `bolum`'de evet | bölümün bitiş anındaki ürünleri | atlanır, `bicim` |
+| `acilis` | boolean | hayır | açılış sayımı: hareket türü `acilis` | `false` |
+| `bitti` | ISO an | sayımda evet | "Bitir" anı: sayılmayanların beklenen anı | atlanır, `bicim` |
+| `egitim` | boolean | onaylı sayımda evet | kasanın sonucu hesapladığı kip (sonuç bildiriminden) | atlanır, `bicim` |
+| `sayilmayanlar` | `degistirme`, `sifirla` | onaylı sayımda evet | onaydaki zorunlu seçim (varsayılan yok) | atlanır, `bicim` |
+| `satirlar` | dizi | evet (boş olabilir) | aşağıdaki biçimde | atlanır, `bicim` |
+| `sifirla` | dizi | `sayilmayanlar: sifirla` iken evet | `[perakendeId, barkod, sku, beklenen]`: sonuçtaki sayılmayanlar | atlanır, `bicim` |
+
+| Belge | Satır (dizi, konumlar sabit) |
+| --- | --- |
+| sayım, `kasada` | `[perakendeId, barkod, sku, sayilan, ilkOkutma, sonOkutma]` |
+| sayım, `onaylandi` | `[perakendeId, barkod, sku, sayilan, ilkOkutma, fark]`: yalnız onaylanan satırlar |
+| mal kabul ve çıkış, `onaylandi` | `[perakendeId, barkod, sku, adet]`: `adet` > 0, çıkışta kasa eksi yazar |
+
+- `perakendeId`: panelin perakende ürün kimliği (`perakende_urunler.id`; gün yükünde KP-20b'nin `perakendeId`'si, menüde
+  KP-22'nin perakende kalemi). Ürüne bağlanmamış okutma (bilinmeyen barkod) kasaya gitmez.
+- `barkod`, `sku`: ürünün katalogdaki barkodu ve stok kodu ya da `null`.
+- **Eşleme (tek kural):** kasa belge satırını kendi ürününe önce perakende kimliğiyle, bulamazsa barkodla, sonra stok
+  koduyla eşler. Böyle eşlenen ürün "kasada karşılığı olan" üründür: sonuçta, uygulamada ve bakiyelerde satırın
+  `perakendeId`'siyle yer alır. Kasadan panele kendiliğinden giden listeler (`sayilmayanlar`, özetin `bakiyeler`'i) ise
+  yalnız perakende kimliği yazılmış kasa ürünlerini kapsar: kimliği olmayan stoklu ürün yalnız `disarida` sayısına girer,
+  "Sıfırla" ona dokunmaz.
+- **Birim:** `adet`, `cift`, `takim` ve `paket` birimli ürün tam sayıyla belgeye girer; kesirli birimli ürün (`metre`, `kg`)
+  girmez (panel okutmada "Bu ürün adetle sayılmıyor" der) ve `sayilmayanlar`'a da konmaz, sonuçta `disarida` sayısına
+  girer. `sayilan` sıfır ya da artı, `fark` ve `beklenen` işaretli tam sayıdır. `ilkOkutma`, `sonOkutma` Unix ms (UTC, panel
+  saati).
+
+### Bildirimler (kasa → panel)
+
+Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si), `surum` (kasanın işlediği sürüm) ve `egitim`
+(kasanın o anki deneme kipi) taşır; özet `egitim` taşır; olaylar `belge` taşır. "Zorunlu alan yok" her yerde 400
+`invalid` ve `field` demektir; kasa böyle bir gövde göndermez.
+
+| Uç | Alan | Tür | Anlamı | Yokken |
+| --- | --- | --- | --- | --- |
+| hepsi | `v` | tam sayı | konuşulan seviye | 400 `invalid` (`field: "v"`) |
+| hepsi | `sube` | metin | kasanın şubesi (denetim; sorguda da) | 400 `invalid` (`field: "sube"`); eski kasa bu uçlara gelmediği için `null` geçişi yok |
+| hepsi | `kasa` | metin | kasa kimliği | 400 `invalid` |
+| olaylar dışı | `anahtar` | metin | kaydın tekrar anahtarı | 400 `invalid` |
+| sonuç, durum, uygulandı, olaylar | `belge` | tam sayı > 0 | belgenin `id`'si | 400 `invalid` |
+| sonuç, durum, uygulandı | `surum` | tam sayı > 0 | kasanın işlediği sürüm | 400 `invalid` |
+| sonuç, durum, uygulandı, özet | `egitim` | boolean | kasanın deneme kipi | 400 `invalid` (gerçek güne karışmasın diye varsayılan yok) |
+| `sonuc` | `satirlar` | `[perakendeId, beklenen, fark, hareketGordu]` dizisi | sayılan ve kasada karşılığı olan her ürün; `hareketGordu` 0 ya da 1 | 400 `invalid` (boş dizi olabilir) |
+| `sonuc` | `sayilmayanlar` | `[perakendeId, beklenen]` dizisi | kapsamda olup sayılmayan, perakende kimliği yazılmış, birimi kesirli olmayan ve bitiş anında beklenen sıfır olmayan kasa ürünleri | 400 `invalid` (boş dizi olabilir) |
+| `sonuc` | `kasadaYok` | perakende kimliği dizisi | kasada karşılığı bulunmayan sayılan ürünler | boş dizi |
+| `sonuc` | `disarida` | tam sayı | kapsamda olup sonuca giremeyen stoklu kasa ürünü sayısı (perakende kimliği yok ya da birimi kesirli) | `0` |
+| `durum` | `durum` | `bekliyor` | belge kasada bekliyor | 400 `invalid` |
+| `durum` | `neden` | `yeniden_hesap`, `egitim_degisti`, `urun_yok`, `onceki_belge`, `seviye`, `bicim` | aşağıdaki tablo | 400 `invalid` |
+| `durum` | `sayi` | tam sayı | tutmayan satır sayısı (`yeniden_hesap`), kasada olmayan ürün sayısı (`urun_yok`) ya da bekleyen belge sayısı (`onceki_belge`) | ekranda sayı yazmaz |
+| `uygulandi` | `an` | ISO an | uygulama anı, panel saatine çevrilmiş | 400 `invalid` |
+| `uygulandi` | `uygulanan` | `[perakendeId, adet]` dizisi | yazılan hareket (işaretli; sıfırlama dahil) | 400 `invalid` (boş dizi olabilir) |
+| `uygulandi` | `uygulanmayan` | `[perakendeId, neden]` dizisi | `urun_yok` (yalnız sayımda: kasada karşılığı yok) ya da `hizmet` (kasada hizmet ürünü) | boş dizi |
+| `uygulandi` | `bakiyeler` | `[perakendeId, miktar]` dizisi | etkilenen ürünlerin yeni bakiyesi | boş dizi; panel özeti bir sonraki özete dek değiştirmez |
+| `ozet` | `an` | ISO an | bakiyenin okunduğu an, panel saatine çevrilmiş | 400 `invalid` |
+| `ozet` | `neden` | `gun_sonu`, `belge`, `deneme_bitti` | özetin nedeni | 400 `invalid` |
+| `ozet` | `gun` | `YYYY-AA-GG` | gün sonunda kapanan iş günü | ekranda gün yazmaz |
+| `ozet` | `bakiyeler` | `[perakendeId, miktar]` dizisi | perakende kimliği olan bütün stoklu ürünler, sıfır dahil | 400 `invalid` (`deneme_bitti`'de boş dizi) |
+| `ozet` | `disarida` | tam sayı | perakende kimliği olmayan stoklu kasa ürünü sayısı | `0` |
+| `olaylar` | `gonderim` | ISO an | kasanın saatiyle gönderim anı; her denemede imzadan hemen önce yazılır, kuyruk kaydında saklanmaz | 400 `invalid` |
+| `olaylar` | `olaylar` | en çok 200 nesne | `{ id, perakendeId, barkod, adet, geriAlinan, bolum, kisi, zaman }` | 400 `invalid` |
+
+| 200 yanıtı | Alan | Anlamı | Yokken |
+| --- | --- | --- | --- |
+| hepsi | `ok` | `true` | kasa başarı saymaz, artan beklemeyle yeniden dener |
+| hepsi | `simdi` | panelin saati | kasa bu yanıttan saat farkı ölçmez, sonuncuyu kullanır |
+| sonuç, durum, uygulandı, özet | `tekrar` | bildirim daha önce yazılmıştı | `false`; kasa için ikisi de başarıdır |
+| olaylar | `yazilan`, `yinelenen` | yeni yazılan ve önceden yazılmış olay sayısı | olaylar yine gitmiş sayılır; ekranda sayı yazmaz |
+
+- **Olay:** `id` kasanın ürettiği uuid (olayın tekrar anahtarı; aynı kimlik bir kez yazılır), `perakendeId` tam sayı ya da
+  `null`, `barkod` okunan ham kod ya da `null`, `adet` sıfırdan farklı (eksi yalnız geri almada), `geriAlinan` geri alınan
+  olayın kimliği ya da `null`, `bolum` en çok 40 karakter ya da `null`, `kisi` kasadaki kişinin görünen adı (en çok 60),
+  `zaman` kasanın saatiyle ISO an. Panel olayı `zaman + (alış anı − gonderim)` ile kendi saatine çevirir; cihazı
+  `kasa:<kasa kimliği>` yazar, kişi hesabı bağlamaz. `gonderim` kuyrukta beklemeyi saymasın diye her denemede yeniden
+  yazılır (gövde her denemede kurulur). Olayda `id`, `adet` ya da `zaman` yoksa 400 `invalid` (`field: "olaylar"`); `perakendeId`
+  ve `barkod` ikisi birden yoksa da; `geriAlinan` ve `bolum` yoksa `null`, `kisi` yoksa ekranda "Kasa" yazar.
+- **Aynı kasa ürününe düşen satırlar (`sonuc`, `uygulandi`):** birden çok sayım satırı kasada tek ürüne eşlenirse (ör.
+  barkodu bir panel ürününün, stok kodu ötekinin olan tek ürün) fark ürün başına bir kez hesaplanır: t* satırların en
+  erken ilk okutması, ürünün farkı `Σ sayilan − beklenen(t*)`. Sonuçta perakende kimliği en küçük satır
+  `beklenen(t*) − öbürlerinin sayılanı` ve ürünün farkını, öbürleri `beklenen = sayilan`, `fark = 0` taşır; her satırda
+  `fark = sayilan − beklenen`. Panel satırları ayrı onaylar ya da reddeder: kasa onaylı belgeyi sonuçtaki bölüşümle (grubun
+  bütün satırlarıyla) yeniden hesaplar, yalnız onaylanan satırların farkını karşılaştırır ve ürüne tek hareketle yazar;
+  reddedilen satırın farkı yazılmaz ve belge bu yüzden `yeniden_hesap`'a düşmez. `uygulandi`'da `uygulanan` satır başına,
+  `bakiyeler` ürünün bakiyesiyle.
+
+| Bildirim | Panel ne yapar |
+| --- | --- |
+| `sonuc` | Belge `kasada` ve sürümü aynıysa satırlar yazılır, belge `incelemede` olur |
+| `durum` `yeniden_hesap`, `egitim_degisti` | Sayım `kasada`'ya döner: sürüm artar, kasanın farkı silinir, yetkili yeniden onaylar |
+| `durum` `urun_yok`, `onceki_belge`, `seviye`, `bicim` | Belgenin durumu ve sürümü değişmez; belgede "Kasa bekliyor" ve nedeni yazar (son gelen durum geçer). Belge listede kalır |
+| `uygulandi` | Her zaman yazılır (kasanın defteri değişmiştir): belge `uygulandi` (eğitimde "Eğitimde uygulandı"); bu arada geri çekilmişse de yazılır ve işlem geçmişine "geri çekme geç kaldı" düşer. Yalnız başka kasa kimliği ve başka şube reddedilir |
+| `ozet` | Anı panelin saatinden 10 dakikadan çok ileriyse 400 `invalid` (`field: an`): kasanın saati bozuktur, kabul edilse sonraki özetler eski sayılıp özet donardı. Anı saklanandan yeni değilse yok sayılır (`tekrar: true`); `egitim: true` özet gerçek özetin yerine geçmez; `deneme_bitti` ve her `egitim: false` özet deneme özetini siler (kuyrukta `deneme_bitti`'nin yerine gerçek özet geçmiş olabilir) |
+| `olaylar` | Belge `sayiliyor` ya da `taslak` iken yazılır; `kasada` ya da `incelemede` iken "geç gelen" diye yazılır, sayım `kasada`'ya döner; onaydan sonra 409 `belge_kapali` |
+
+| Neden | Anlamı |
+| --- | --- |
+| `yeniden_hesap` | Onaylı sayımda kasanın yeniden hesabı onaylanan farktan ayrıldı (en az bir satırda); hiçbir satır yazılmadı |
+| `egitim_degisti` | Sonuç deneme kipinde hesaplandı, kasa şimdi gerçek kullanımda (ya da tersi); hiçbir satır yazılmadı |
+| `urun_yok` | Onaylı mal kabul ya da çıkışta en az bir ürünün kasada karşılığı yok (menü henüz inmedi ya da ürün satış dışı); hiçbir satır yazılmadı. Kasa ürün inince yeniden dener; ürün inmeyecekse yetkili belgeyi geri çeker ve o satır olmadan yeni belge açar |
+| `onceki_belge` | Sayım, `urun_yok` ile bekleyen bir mal kabul ya da çıkışın ardından gelir; o belge uygulanana ya da geri çekilene dek sayımın sonucu hesaplanmaz ve onaylı sayım uygulanmaz |
+| `seviye` | Belgenin türü ya da bir alanın değeri bu kasa sürümünde yok |
+| `bicim` | Belge okunamadı (zorunlu alan yok ya da biçim bozuk) |
+
+### Hata kodları
+
+| Kod | HTTP | Anlamı | Kasa ne yapar |
+| --- | --- | --- | --- |
+| `not_configured` | 503 | panelde kasa anahtarı tanımlı değil | saatte bir yeniden dener |
+| `unauthorized` | 401 | imza tutmadı ya da anahtar hiçbir şubenin değil | saatte bir yeniden dener |
+| `wrong_branch` | 409 `{ sube, expected }` | sorgudaki ya da gövdedeki şube anahtarınki değil | saatte bir; şube ya da anahtar değişince hemen |
+| `perakende_degil` | 409 | şube perakende değil ya da `stok` kapalı | saatte bir; bağlantı yanıtında `stok` yeniden gelince hemen |
+| `belge_yok` | 404 | belge bu şubede yok | kaydı düşürür |
+| `belge_degisti` | 409 `{ durum, surum }` | belgenin sürümü ya da durumu değişti (iptal, geri çekme, saymaya devam, geç gelen okutma) | kaydı düşürür; yeni işaretle yeniden çeker |
+| `baska_kasa` | 409 | belge başka kasa kimliğinin | kaydı düşürür; denetim kaydına uyarı |
+| `belge_kapali` | 409 | belge okutmaya kapalı (onaylandı, uygulandı, iptal) | olayları düşürür; ekranda "yazılmadı (N)" |
+| `invalid` | 400 `{ field }` | biçim; `field` ilk sorunlu alan (`v` dahil) | kalıcı: kayıt bekler, denetim kaydı |
+| `too_large` | 413 | sınır aşıldı | kalıcı: kayıt bekler, denetim kaydı |
+| `rate_limited` | 429 ve `Retry-After` | çok istek | `Retry-After` kadar bekler |
+| `server_error` | 500 | panelde beklenmeyen hata | artan bekleme (30 sn … 30 dk) |
+| (gövdesiz) | 404 | uç yok: eski panel | saatte bir yeniden dener |
+
+### Saat ve sıra
+
+- Panelin bütün anları UTC'dir: tekil anlar ISO 8601 (milisaniyeli, `Z` ile), satır dizilerindeki anlar Unix ms.
+- Kasa saat farkını her 200 yanıtının `simdi`'sinden ölçer: `fark = simdi − (istek anı + yanıt anı) / 2`; panel anı −
+  fark = kasa anı. İmzanın zaman penceresi (±300 sn) farkı zaten beş dakikanın altında tutar. `Date` başlığı saniyeliktir,
+  kullanılmaz. Kasa sayım sonucunu hesapladığı farkı belge başına saklar ve onaylı belgeyi aynı farkla yeniden hesaplar;
+  böylece ölçümdeki küçük oynama t* yakınındaki satışı farka sokup `yeniden_hesap` döngüsü doğurmaz. Saklanan fark yoksa
+  (başka kurulum) o anki fark kullanılır.
+- **İlk okutma anı** (t*): ürünün belgedeki geri alınmamış en eski olayının panel saatindeki anı. Geri alınan olay ve onu
+  geri alan olay t*'a girmez: yanlışlıkla okutulup hemen geri alınan ürünün t*'ı asıl sayıldığı andır. Telefonun
+  kuyruğundan gelen olayda cihazın saati ve ölçtüğü fark, kasadan gelende `zaman + (alış anı − gonderim)`, dosyadan
+  yüklenende dosyadaki sayım zamanı. Telefondan ya da kasadan gelen olayın anı belgenin açılışından
+  önceye düşmez (açılışa çekilir, cihazın saati ayrıca saklanır); dosyadan yüklenen sayım bu alt sınıra bağlı değildir. Elle adet
+  düzeltmesi "geri al + yeni olay"dır; t* o ürünün kalan en eski olayıdır.
+  `ilkOkutma` bu t*'dır, `sonOkutma` geri alınmamış en yeni olay.
+- **Etkin an:** mal kabul ve çıkışta `onaylandi`, sayım satırında t*, sıfırlamada `bitti`; kasa saatine çevrilir, yazıldığı
+  andan sonra olamaz (kasada `stock_moves.effective_at`; satış hareketinde boş).
+- **Beklenen(t):** ürünün etkin anı (yoksa yazıldığı an) t ya da öncesi olan hareketlerinin toplamı. Sayımda fark =
+  `sayilan − beklenen(t*)`: t*'dan sonraki satış, iade, mal kabul ve çıkış farka girmez.
+- **Hareket gördü:** t* ± 2 dakikada ya da ilk ve son okutma arasında etkin anı olan hareket varsa 1.
+- **Sıra:** kasa aynı listede önce onaylı mal kabul ve çıkışları (onay anına göre), sonra sayımları işler. Bekleyen mal
+  kabul sayım sonucundan önce deftere girer; sayım sırasında tamamlanıp sonra uygulanan mal iki kez sayılmaz.
+- **Sayılmayanları sıfırla** bitiş anındaki beklenene göre yazar: hareket `−beklenen(bitti)` (beklenen eksiyse artı).
+  Bitişten sonraki mal kabul ve satış korunur.
+- **Aynı belge iki kez uygulanmaz:** kasa `stock_docs_applied`'ı belge kimliğiyle tutar (birincil anahtar); uygulanan sürüm
+  `isaret` sütunundadır. Uygulanmış belge yeniden gelirse yazılmaz; bildirimi gitmemişse yeniden kuyruğa girer.
+- **Yarım uygulama da kilit de yoktur:** onaylı sayımda yeniden hesap tek satırda bile tutmazsa hiçbir satır yazılmaz
+  (`yeniden_hesap`). Sayımda kasada karşılığı olmayan satır belgeyi bekletmez (sayımın sonucunda `kasadaYok` olarak
+  onaydan önce görünmüştür): "uygulanmadı" diye bildirilir, kalanı uygulanır. **Mal kabul ve çıkışta** kasada karşılığı
+  olmayan satır varsa belge hiç uygulanmaz, `durum` `urun_yok` ile bekler: ürün kasaya sonra inse de o adet kaybolmaz.
+  Kasa, bekleyen `urun_yok` belgesi varken panel menüsünü uygulayınca ve gün açılınca listeyi birer kez yeniden çeker.
+  Ürün inmeyecekse (satış dışı ürün kasaya gitmez) yetkili belgeyi geri çeker ve o satır olmadan yeni belge açar.
+  Sıra kuralı bozulmasın diye böyle bir belge beklerken kasa sayımın sonucunu hesaplamaz ve onaylı sayımı uygulamaz
+  (`durum` `onceki_belge`): sonradan uygulanan mal kabul, onu zaten saymış sayımın üstüne ikinci kez eklenmez. Hizmet
+  ürünlü satır her belgede "uygulanmadı" (`hizmet`) diye bildirilir, kalanı uygulanır: hizmetin stoğu yoktur.
+- **Geri çekme:** onaylı ama uygulanmamış belgeyi yetkili panelde nedenle geri çeker; belge listeden çıkar, işaret değişir.
+  Kasa henüz uygulamadıysa hiçbir şey yazmaz; bekleyen bildirimi `belge_degisti` ile düşer. Kasa geri çekmeden önce
+  uyguladıysa (bildirimi yoldaysa) uygulama geçerlidir: panel `uygulandi`'yı kabul eder; düzeltme yeni sayım ya da çıkış
+  belgesiyle yapılır.
+
+### Eğitim (deneme kipi)
+
+- Kasa deneme kipindeyken de belgeyi çeker, hesaplar ve uygular; bildirimler ve özet `egitim: true` taşır. Panel bunları
+  ayrı gösterir: belge "Eğitimde uygulandı", deneme özeti gerçek stok sayılmaz. Onay penceresi sonucu `egitim: true` olan
+  sayımda "Kasa deneme kipinde: deneme bitince bu sayımın etkisi silinir" der.
+- Onaylı sayımın `egitim`'i kasanın şimdiki kipinden farklıysa kasa uygulamaz (`egitim_degisti`): deneme bitince silinen
+  defterle hesaplanmış fark gerçek deftere yazılmaz.
+- "Denemeyi bitir" kasanın stok tablolarını boşaltır (`stock_docs_applied` dahil) ve `neden: deneme_bitti` özetini
+  gönderir; panel deneme özetini siler (o özet kuyrukta gerçek özetle değiştirildiyse gerçek özet de siler). Eğitimde uygulanmış belge panelde öyle kalır, kasaya yeniden gitmez. Açılış sayımı
+  gerçek kullanıma geçtikten sonra yapılır.
+
+### Sürüm uyumu
+
+- Sözleşme seviyesi bugün 1'dir. Pazarlık iki yönlüdür: kasa kendi seviyesini bağlantı sorusunda (`stok`), panel kendi
+  en yüksek seviyesini yanıtta (`stok.v`) söyler. Kasa listede ve her gövdede ikisinin küçüğüyle (`v`) konuşur; panel o
+  seviyede yanıtlar. Bilmediği seviyeye panel 400 `invalid` (`field: "v"`) döner; bu, kasa panelden yüksek seviyede
+  konuşmadıkça olmaz. Panel → kasa yanıtına yeni alan seviye artırmadan eklenebilir (kasa yok sayar); kasa → panel
+  gövdesine yeni alan ve anlamı değişen alan seviyeyi artırır. Seviye ya da kasanın derlemesi değişince kasa son işlediği
+  işareti unutur ve listeyi bir kez çeker: eski sürümün `seviye` ya da `bicim` ile beklettiği belge güncellemeden sonra
+  işaret değişmeden de işlenir.
+- Panel kasanın seviyesini son bağlantı sorusundan bilir. Perakende şubede `stok` hiç gelmediyse belge ve Stok ekranı
+  "Kasanın sürümü stok belgesini desteklemiyor; kasa güncellenince kendiliğinden alır", `0` geldiyse "Kasada stok kapalı
+  (şube profili kasaya henüz ulaşmadı)" der. Belge yine açılır, biter ve onaylanır; kasa destekleyince çeker. Kasada stok
+  sonradan kapanırsa ayrı bildirim gitmez: panel bunu bir sonraki sorudaki `stok=0`'dan görür.
+- Stok belgesini uygulayan kasa sürümü (KP-16b) profil seviyesini bir artırır: profili varsayılan olmayan kasa onu
+  bilmeyen derlemeye inmez, dönmez, Merkez'den almaz. Kafe kasasında bu denetim hiçbir şeyi engellemez.
+
+### Sıklık
+
+- **Belge listesi:** kendi zamanlayıcısı yok. Bağlantı yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret
+  başına bir kez; yanıtta `devam` varsa aynı turda sonraki sayfa (sayfa başına bir) ve işaret ancak son sayfa işlenince
+  "işlendi" sayılır. Ayrıca kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge
+  varken panel menüsü uygulanınca ve gün açılınca birer kez. Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra
+  bağlantı sorusu başına bir (10 dk); 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim ›
+  Stok açılınca (en sık 60 sn; saatlik beklemeye ve `Retry-After`'a uyar) ve "Panelden belgeleri al" ile (en sık 30 sn;
+  saatlik beklemeyi aşar, çünkü anahtar ya da şube düzeltilmiş olabilir; `Retry-After`'ı aşmaz). Gün kapalıyken de (gece
+  sayımı).
+- **Sonuç, durum ve uygulandı** yalnız çekilen belgenin işinden doğar; giden kutusundan gider, internet yokken denenmez.
+- **Özet:** gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve deneme bitince birer kez; kuyrukta tek bekleyen
+  (yenisi eskisinin yerine). Panel son 24 saatte bağlantı yanıtında `stok` göndermediyse özet gitmez, bekler.
+- **Okutma olayları (KP-55):** kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan. Ayrı sınırla
+  sayılır (kasa kimliği başına dakikada 60), belge listesinin ve bildirimlerin payını yemez.
+- Kafe kasasında, profil perakende değilken, `stok` kapalıyken, panel bağlantısı ya da şube yokken yeni istek doğmaz (stok
+  sonradan kapanırsa kuyrukta kalan bildirimler gider). Site bağlantısı (`LAFFOGATO_URL`) gerekmez; stok belgesi siteye
+  gitmez.
+
+### Yokken
+
+- **Kafe şubesi (Tuzla, Marina):** kasanın sorusu ve panelin yanıtı bayt bayt aynı; kasa bu uçlara hiç gitmez; panel stok
+  belgesi tablolarını okumaz.
+- **Eski kasa** (perakende şubede KP-16b'den önceki sürüm): sorguda `stok` yok, yanıttaki `stok`'u okumaz. Belgeler panelde
+  bekler; panel "Kasanın sürümü stok belgesini desteklemiyor" der.
+- **Eski panel:** yanıtta `stok` yok; kasa belge çekmez, özeti kuyrukta tek kayıt olarak bekletir. Uç yoksa (gövdesiz
+  404) saatte bir yeniden dener.
+- **Panel bağlantısı ya da şube yok, profil perakende değil, `stok` kapalı:** kasada yeni istek doğmaz.
+
+### Kasada (KP-16b)
+
+- **Kasa kimliği:** `kasaKimligi()` (`server/sync/acilis-kasa.ts`; Merkez kurulum kimliği, yoksa bir kez üretilip
+  `sync_state` `kasa.kimlik`'te tutulan, §4d). İlk belge çekiminde değer `sync_state` `stok.kasa`'ya yazılır ve sonra hep o
+  gönderilir: Merkez kimliği sonradan oluşsa ya da yeniden üretilse de belgenin sahibi değişmez. "Denemeyi bitir" bu kaydı
+  silmez.
+- **Durum:** `sync_state` `stok.belgeler` (son işlenen işaret, son deneme ve hatası, son saat farkı, sonucu hesaplanan
+  belgelerin kullandığı fark ve aynı kasa ürününe düşen satır grupları, panelin bildirdiği seviye, işaretin işlendiği derleme, `urun_yok` ile bekleyen belge var mı,
+  panelin `stok` alanını en son gönderdiği an). Bağlantı sorusu yalnız haber verir (`menu` ve `modpos` gibi istek atmaz); çekimi zamanlayıcının
+  turu yapar.
+- **Eşleme:** "Belge listesi"ndeki tek kural: perakende kimliği (KP-22'nin ürüne yazdığı panel kimliği), yoksa barkod
+  (`barkodYaz`), yoksa stok kodu (`urunKoduYaz`); eşlenen ürün satırın `perakendeId`'siyle bildirilir. Kendiliğinden giden
+  listelerde (`sayilmayanlar`, özet) perakende kimliği olmayan ürün yalnız `disarida` sayısına girer. Birim
+  `SATIS_BIRIMLERI`'nden okunur: `metre` ve `kg` kesirli sayılır.
+- **Tek işlem:** hareketler (`mal_kabul` artı, `cikis` eksi, `sayim` işaretli, açılış sayımında `acilis`; `ref` belge
+  kimliği, `effective_at` etkin an, `user_id` boş), bakiyeler, `stock_docs_applied` satırı (`panel_doc_id` = `id`, `kind` =
+  `tur`, `isaret` = `surum`, `applied_at`, `egitim`), denetim kaydı (`stok.sayim_uygula`, `stok.malkabul_uygula`,
+  `stok.cikis_uygula`: belge, onaylayan, satır ve net adet; bekletmede `stok.belge_bekliyor`) ve giden kutusu kaydı tek
+  veritabanı işleminde yazılır, ardından `bus.publish` (`stock`, `stok.hareket`). `reported_at` panelin 200'ünde yazılır.
+- **Giden kutusu:** hedef `lafmaliyet-stok-belge` (göç yok: `target` metin sütunu), türler `sonuc`, `durum`, `uygulandi`,
+  `ozet`, `olaylar`. Özette `dedupeKey` `stok-ozet` (bekleyen tek özet), durumda belge başına bir. Olaylar kaydı gövdeyi
+  değil olayları saklar; `gonderim` her denemede yazılır (bugünkü mal girişi kaydı gövdeyi saklar, bu kayıt saklamaz). Tekrar kuralları §4.14'ün
+  aynısı: ağ hatası, zaman aşımı ve 5xx artan beklemeyle (30 sn … 30 dk), 429 `Retry-After` kadar; 401, gövdesiz 404, 409
+  `wrong_branch` ve `perakende_degil`, 503 saatte bir; 400 ve 413 kalıcı (denetim kaydı); `belge_yok`, `belge_degisti`,
+  `baska_kasa` ve `belge_kapali` kaydı düşürür (nedeni `response`'ta). Önceki sürüme dönen kasa (§4g) bu hedefi okumaz,
+  kayıt bekler; profil seviyesi mağaza kasasını zaten öyle bir sürüme indirmez.
+- **Kişisel veri ve günlük:** panele kişi olarak yalnız onaylayanın (panelden gelir) ve okutanın (KP-55) görünen adı geçer.
+  Sunucu günlüğüne belge, sürüm, satır sayısı ve sonuç yazılır; satırların içeriği yazılmaz.
+- **Kabul ölçütleri** planın KP-16 (b) satırındadır; ayrıca kafe kasasının bağlantı sorgusu bayt bayt aynı kalır (test).
+- **Uygulamada (kasa 0.58.0, profil seviyesi 10):** çekim ve gönderim `server/sync/stok-belgesi.ts`, okuma, eşleme, sonuç ve
+  uygulama `server/services/stok-belgesi.ts`, fark hesabı saf işlev olarak `server/services/stok-belge-hesap.ts`. Bir
+  listenin (bütün sayfaları) içinde önce onaylı mal kabul ve çıkış onay anına göre, sonra sayımlar panelin sırasıyla işlenir;
+  `urun_yok` ile bekleyen mal kabul ya da çıkış varken aynı listedeki sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
+  (`onceki_belge`, `sayi` bekleyen belge sayısı). `urun_yok` varken liste panel menüsü uygulanınca ve gün açılınca birer kez
+  yeniden çekilir (yeni ürün eşlenebilir); yoksa bu iki olay istek doğurmaz. Mal kabul ve çıkışın etkin anı panelin onay anı
+  (kasa saatine çevrilmiş), sayım satırınınki ilk okutma anı, sıfırlamanınki bitiş anı. Farkı sıfır çıkan sayılan ürüne de
+  0 adetlik hareket yazılır (ürün "hareketi var" olur, sayım geçmişte görünür) ve `uygulanan`'da `0` ile bildirilir.
+  Aynı kasa ürününe düşen sayım satırları "Bildirimler"deki kuralla (ürün başına tek fark ve tek hareket): kasa sonuçtaki
+  her grubun satırlarını (perakende kimliği, sayılan, ilk okutma) `stok.belgeler` `gruplar`'da belge başına saklar (en yeni
+  100 belge); onaylı listede grubun bir satırı yoksa (panelde reddedildi) grup saklı satırlarla tamamlanır. Saklı grup
+  yoksa (başka kurulum) onaylı satırlarla hesaplanır; tutmazsa `yeniden_hesap` ve yeni sonuç grubu saklar. Sayılan ya da
+  önceki sıfırla satırının ürününe düşen sıfırla satırı ikinci kez düşmez (`uygulanan`'da `0`). Elle çekimde "Panelden
+  belgeleri al" saatlik beklemeyi aşar, `Retry-After`'ı aşmaz (429 `rate_limited`, kalan saniye `beklemeSn` ile: İngilizce
+  arayüz iletiyi süresiyle yazar); Yönetim › Stok'un açılışı ikisini de bekler. Sayım sonucunun saat farkı ve grupları
+  `stok.belgeler`'e sonuçla, silinmeleri uygulamayla aynı işlemde yazılır.
+  "Denemeyi bitir" stok tablolarını boşaltmadan önce `uygulandi` bildirimi panele gitmemiş belgelerin kimliğini `sync_state`
+  `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
+  (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
+  liste en sık dakikada bir) ve `POST /api/stock/belgeler/al` (en sık 30 sn) uçlarıyla; ikisi `stok.yonet` ister, kafe
+  kasasında 403. Bu sürümde `ozet` (KP-24) ve `olaylar` (KP-55) gönderilmez; perakende kimliği ürüne yazılana dek (KP-22)
+  `sayilmayanlar` boştur ve stoklu ürünler `disarida` sayılır.
 
 ## 5. Sıklık ve bütçe
 
@@ -3272,7 +3805,7 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 | Karaoke rezervasyonları (§2.4) | `karaoke` işareti değişince ya da gün dönünce, gün açıkken en sık 5 dk ("Online siparişleri çek" kapalıyken de); oda kutusu açılınca ve sayaç dururken liste geride kaldıysa; elle (en sık 30 sn); gece yok; planda oda yoksa hiç | küçük okuma |
 | Karaoke saat ücreti (§2.4) | Yönetim › Masa planı açılınca (en sık dakikada bir) | küçük okuma (herkese açık uç) |
 | Sesli uyarılar (§2.5) | yeni istek yok: sipariş (masa çağrıları dahil) ve karaoke çekimlerinin listesinden | yok |
-| ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
+| ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
 | lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
@@ -3281,6 +3814,10 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 | lafmaliyet gider kategorileri (§4.7) | yalnız harcama penceresi açılınca (tembel), gün açıkken, en sık 5 dakikada bir; bağlantı yoksa hiç | yok |
 | lafmaliyet personel listesi (§4.8) | yalnız Yönetim › Personel'de kişinin "lafmaliyet personeli" bölümü açılınca ve bağlarken (tembel), bellekte 5 dakika; "Listeyi yenile" en sık 30 saniyede bir; kendiliğinden hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
+| Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
+| Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
+| Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
+| Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 
 ## 6. Durum (24 Kasım 2026)
 

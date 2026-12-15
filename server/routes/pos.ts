@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db, schema, type Tx, tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, can, needDirect, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { odemeTuruKapisi, profilKapisi } from '../lib/profil-kapisi';
+import { odemeTuruKapisi, profilEkKapisi, profilKapisi } from '../lib/profil-kapisi';
 import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { addDays, isCalendarDate } from '@shared/time';
@@ -18,6 +18,7 @@ import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floo
 import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
 import { setOptionSoldOut } from '../services/menu';
 import * as orders from '../services/orders';
+import { islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { linkRoom, startRoom, stopRoom } from '../services/rooms';
 import { refreshSiteKaraoke, siteKaraokeOn } from '../sync/laffogato-karaoke';
 
@@ -215,6 +216,18 @@ posRoutes.post('/orders/:id/items', async (c) => {
   return c.json(dto(c, c.req.param('id')));
 });
 
+/**
+ * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca var olan satırın adedi artar (orders.increaseItemQty).
+ * Satır uygun değilse 409 `line_not_mergeable` (ekran yeni satır ekler). Kafe kasasında 403 `profil_kapali`
+ */
+posRoutes.post('/orders/:id/items/:itemId/adet', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ ekle: z.number().int().min(1).max(98) }));
+  const actor = actorFrom(c);
+  write((t, fx) => orders.increaseItemQty(t, actor, fx, c.req.param('id'), c.req.param('itemId'), input.ekle));
+  return c.json(dto(c, c.req.param('id')));
+});
+
 /** Ödeme bekleyen kalemleri ödeme alınmadan bara gönderir ("Bara gönder") */
 posRoutes.post('/orders/:id/release', (c) => {
   const actor = actorFrom(c);
@@ -338,6 +351,8 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       shareNo: z.number().int().min(1).max(30).optional(),
       // Ödeme denemesinin kimliği (istemci üretir): yeniden gelen istek ikinci kez yazılmaz
       requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).nullish(),
+      // İşlem kodu (KP-18; M-Pesa kodu, kart onay kodu) ve ikinci kullanımın aşılması; Türkiye'de yok sayılır
+      ...islemKoduGovdesi,
       ...approver,
     }),
   );
@@ -345,7 +360,7 @@ posRoutes.post('/orders/:id/payments', async (c) => {
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında o türle ödeme 403 `profil_kapali`
   odemeTuruKapisi(input.methodId);
   const actor = actorFrom(c, input.approverPin);
-  const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), input));
+  const res = write((t, fx) => orders.addPayment(t, actor, fx, c.req.param('id'), { ...input, ...islemKoduGirdisi(input) }));
   // Kaydedilen tutar ve pay da döner: kör kasada kapanan adisyonun ödeme dökümü gizlidir, ekran bunu gösterir. Bu
   // isteğin ödemesi de (`payment`): kasiyer az önce kendisi aldı, fişi bununla basılır. Kör kasiyerde adisyonu kapatan
   // ödemede fiş hiç çıkmıyordu (ekran yeni ödemeyi gizlenen dökümde arıyordu; inceleme, 23 Kas 2026)
@@ -409,7 +424,13 @@ posRoutes.post('/orders/:id/cancel', async (c) => {
 posRoutes.post('/orders/:id/refund-items', async (c) => {
   const input = await body(
     c,
-    z.object({ items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1) })).min(1).max(100), reason, expectTotal: kurus.nullish(), ...approver }),
+    z.object({
+      // `damaged`: hasarlı iade, stoğa dönmez (yalnız stok defteri olan mağaza kasasında; stok kapalıyken yok sayılır; KP-16a)
+      items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1), damaged: z.boolean().optional() })).min(1).max(100),
+      reason,
+      expectTotal: kurus.nullish(),
+      ...approver,
+    }),
   );
   const actor = actorFrom(c, input.approverPin);
   const id = c.req.param('id');

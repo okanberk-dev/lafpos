@@ -152,7 +152,7 @@ describe('saf yardımcılar (shared/urun-alanlari.ts)', () => {
   });
 
   it('ek (ters kapı) yalnız mağazada açık; kapı tablosuna girmez', () => {
-    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun']);
+    expect(PROFIL_EK_ANAHTARLARI).toEqual(['magazaUrun', 'magazaSatis', 'magazaStok', 'magazaIade']);
     expect(PROFIL_KAPI_ANAHTARLARI).not.toContain('magazaUrun');
     expect(PROFIL_EKLERI.magazaUrun.isTurleri).toEqual(['perakende']);
     expect(ekAcik('magazaUrun', null)).toBe(false);
@@ -191,7 +191,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => h?.cleanup());
 
-const urunler = async (kim = 'patron') => (await h.ok<BootstrapDTO>(kim, 'GET', '/bootstrap')).products;
+const urunler = async (kim = 'patron') => (await h.acilis<BootstrapDTO>(kim)).products;
 const urunu = async (id: string, kim = 'patron') => (await urunler(kim)).find((p) => p.id === id)!;
 const kategori = () => client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
 const satir = async (id: string) => {

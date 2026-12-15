@@ -3,6 +3,7 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
 import { allocate, birimAdimi, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
+import { etkinVergiKodu } from '@shared/vergi';
 import {
   discountGrowth,
   happyHourUnit,
@@ -31,6 +32,8 @@ import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari } from './islem-kodu';
+import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
 import {
   defaultsOf,
   happyHourPercent,
@@ -471,6 +474,9 @@ export function addItems(
         unitPrice: unit,
         basePrice: base,
         kdvRate: p.kdvRate,
+        // Vergi kodu oranla birlikte satış anında dondurulur (KP-6b): ürünün kodu sonra değişse de kalem değişmez. Profilde
+        // vergi bölümü yoksa (Türkiye) boş
+        taxCode: etkinVergiKodu(p.kdvRate, p.taxCode) ?? null,
         happyHour: happy,
         note: line.note?.trim().slice(0, 200) || null,
         stationId,
@@ -497,6 +503,41 @@ export function addItems(
     fx.emit({ topic: 'menu', kind: 'product.sold_out', byUserId: actor.user.id });
     for (const id of soldOut) fx.emit({ topic: 'sync', kind: 'availability.push', message: id });
   }
+  return updated;
+}
+
+/**
+ * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca ya da satırın adedi artırılınca var olan kalemin adedi
+ * artar, yeni satır yazılmaz (fişte ve dökümde ürün tek satır). Kalem bugünkü fiyatıyla eklenebilecek gibiyse: iptal,
+ * ikram, indirim, not, seçenek, bar fişi, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
+ * 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
+ * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı)
+ */
+export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: string, itemId: string, by: number): OrderRow {
+  needDirect(actor, 'siparis.al');
+  assertCanSell();
+  const o = loadOrder(t, orderId);
+  assertOpen(o);
+  assertPosOrder(o);
+  assertNotPlatform(o);
+  assertNoPendingDevice(t, orderId);
+  requireCurrentDay(t);
+  const n = Math.trunc(by);
+  if (n < 1 || n > 98) throw bad('Adet 1 ile 99 arasında olmalı');
+  const it = loadItem(t, orderId, itemId);
+  const ayri = () => conflict('Bu satıra eklenemez; ürün yeni satır olarak eklenir', 'line_not_mergeable');
+  // Bara giden satır (kafeden mağazaya geçen kasada açık kalmış) da birleşmez: yeni adedin bar fişi olmazdı
+  if (it.voided || it.complimentary || it.held || it.stationId || it.paidQty > 0 || it.discount > 0 || it.discountReason || it.note || (it.options ?? []).length || !it.productId || it.qty + n > 99) throw ayri();
+  const sp = loadSaleProduct(t, it.productId);
+  const p = sp.product;
+  if (p.extRemovedAt != null) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+  if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
+  const base = sizePrice(p, normalizeSize(p, it.size));
+  // Fiyat ya da vergi sonradan değiştiyse eski satır eski değerleriyle kalır (kural 2): yeni adet yeni satıra
+  if (it.basePrice !== base || it.unitPrice !== base || it.happyHour || it.kdvRate !== p.kdvRate || (it.taxCode ?? null) !== (etkinVergiKodu(p.kdvRate, p.taxCode) ?? null)) throw ayri();
+  t.update(schema.orderItems).set({ qty: it.qty + n }).where(eq(schema.orderItems.id, it.id)).run();
+  const updated = recalc(t, orderId);
+  orderEvents(fx, updated, actor.user.id, 'order.items_added');
   return updated;
 }
 
@@ -1386,6 +1427,13 @@ export interface PaymentInput {
    * bugünkü gibi yazılır; yazarkasa bağlıyken kart ödemesi denetim kaydına da girer (`payment.off_device`)
    */
   cihazDisi?: boolean;
+  /**
+   * İşlem kodu (KP-18; server/services/islem-kodu.ts): M-Pesa kodu ya da kart onay kodu. Yalnız profili varsayılan olmayan
+   * kasada ve ayarı olan türde okunur; öbür durumda yok sayılır
+   */
+  reference?: string | null;
+  /** Kod aynı cinste kullanılmış (409 `reference_taken`): yine de yaz; `odeme.iade` ya da yetkili PIN'i ister */
+  referenceOverride?: boolean;
 }
 
 /**
@@ -1394,6 +1442,8 @@ export interface PaymentInput {
  */
 function sameRequest(prev: typeof schema.payments.$inferSelect, input: PaymentInput): boolean {
   if (prev.methodId !== input.methodId || prev.amount !== Math.trunc(input.amount)) return false;
+  // Kodun sorulduğu ödemede kod da aynı olmalı (ekranda kod düzeltildiyse yeni deneme); öbür her yerde gelen kod yok sayılır
+  if (!ayniIslemKodu(prev, input.reference)) return false;
   if (prev.tip !== Math.max(0, Math.trunc(input.tip ?? 0))) return false;
   if (!!input.share !== (prev.shareNo != null)) return false;
   if (input.share && input.shareNo != null && input.shareNo !== prev.shareNo) return false;
@@ -1519,6 +1569,8 @@ export function closeOrderRow(t: Tx, fx: Effects, o: OrderRow, userId: string) {
       .where(eq(schema.customers.id, o.customerId))
       .run();
   }
+  // Mağaza kasasında satış burada kesinleşir: stok aynı işlemde düşer (KP-16a; kafede hiçbir şey)
+  stokSiparis(t, fx, o.id, 'satis', userId);
 }
 
 export function addPayment(
@@ -1527,7 +1579,12 @@ export function addPayment(
   fx: Effects,
   orderId: string,
   input: PaymentInput,
-): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number } } {
+  /**
+   * İç kullanım: kalem iadesinde kalanın yeniden yazımı iptal edilen ödemenin işlem kodunu olduğu gibi taşır (kod o ödemeyle
+   * serbest kalmıştır; ayar sonradan değiştiyse de denetlenmez)
+   */
+  ic?: { reference: string | null; kind: string | null },
+): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number; reference?: string } } {
   needDirect(actor, 'odeme.al');
   // Yanıtı kaybolan istek yeniden geldiyse (kasiyer "Öde"ye tekrar bastı) ödeme ikinci kez yazılmaz: ilk sonuç döner.
   // Yoksa yarım ödeme iki kez yazılıp adisyon yarısı alınmış hâlde kapanıyordu (denetim, 26 Eki 2026)
@@ -1545,7 +1602,7 @@ export function addPayment(
       if (!sameRequest(prev, input)) throw conflict('Ödeme ekranı değişti; ekran yenilendi, ödemeyi yeniden alın', 'request_reused');
       const order = loadOrder(t, orderId);
       const share = prev.shareNo != null ? { no: prev.shareNo, of: prev.shareOf ?? prev.shareNo } : null;
-      return { order, closed: order.status === 'kapali', change: prev.change ?? 0, amount: prev.amount, share, payment: { id: prev.id, methodName: prev.methodName, amount: prev.amount, tip: prev.tip } };
+      return { order, closed: order.status === 'kapali', change: prev.change ?? 0, amount: prev.amount, share, payment: { id: prev.id, methodName: prev.methodName, amount: prev.amount, tip: prev.tip, ...(prev.reference ? { reference: prev.reference } : {}) } };
     }
   }
   const o = loadOrder(t, orderId);
@@ -1643,6 +1700,9 @@ export function addPayment(
     change = given - amount - tip;
   }
 
+  // İşlem kodu (KP-18): Türkiye'de ve kod sormayan türde null; gerekirse ret, ikinci kullanımda 409 ya da yetkili onayı
+  const kod: IslemKoduKarari = ic ? { reference: ic.reference, kind: ic.kind, asim: null } : islemKoduDenetle(t, actor, method, input, day.id);
+
   let customerId: string | null = null;
   const paymentId = ulid();
   if (method.kind === 'cari') {
@@ -1681,8 +1741,11 @@ export function addPayment(
       userId: actor.user.id,
       createdAt: Date.now(),
       requestId: input.requestId ?? null,
+      ...islemKoduAlanlari(kod),
     })
     .run();
+  islemKoduCinsiYaz(t, paymentId, kod);
+  islemKoduAsimKaydi(t, fx, actor, kod, { id: paymentId, orderId, amount: amount + tip, method });
   // Kart yazarkasa bağlıyken başka POS'tan çekildi: yazarkasadan geçmeyen satırına zaten girer (fişi cihazda yok); kim,
   // ne kadar ve hangi onay koduyla kaydetti denetimde durur. Bilgi düzeyi: patron panelinin uyarı listesine düşmez
   if (input.cihazDisi && method.zField === 'card' && getSettings().okcProvider !== 'kapali') {
@@ -1716,7 +1779,7 @@ export function addPayment(
   orderEvents(fx, updated, actor.user.id, closed ? 'order.closed' : 'payment.added');
   fx.emit({ topic: 'cash', kind: 'payment.added', orderId, byUserId: actor.user.id });
   if (customerId) fx.emit({ topic: 'customers', kind: 'ledger', byUserId: actor.user.id });
-  return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip } };
+  return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip, ...(kod.reference ? { reference: kod.reference } : {}) } };
 }
 
 /** Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. */
@@ -1778,6 +1841,8 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
   // Ödeme iptali hesabı değiştirir: elle paylar düşer, kalan yeniden eşit bölünür
   if (o.splitAmounts) t.update(schema.orders).set(dropManualShares(o)).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  // Kapanmış satış açıldı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
+  if (wasClosed) stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1807,6 +1872,7 @@ export function reopenOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   uncreditCustomer(t, o);
   t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null, updatedAt: Date.now() }).where(eq(schema.orders.id, orderId)).run();
   const updated = recalc(t, orderId);
+  stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1849,6 +1915,8 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
     .where(eq(schema.orders.id, orderId))
     .run();
   const updated = recalc(t, orderId);
+  // Açık adisyon stoktan düşmemişti; birleşik işlemin (iade, kapanmış iptal) son adımıysa eşitleme orada
+  stokSiparis(t, fx, orderId, 'iptal', actor.user.id);
   const value = live.reduce((a, i) => a + lineGross(i), 0);
   fx.audit(t, {
     userId: actor.user.id,
@@ -1872,6 +1940,11 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
  * Yazarkasada kesilmiş fiş AsilPOS'tan iptal edilmez: ekran bunu söyler, fiş cihazdan iptal edilir
  */
 export function cancelClosedOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
+  // Mağaza kasasında stok tek eşitlemeyle geri gelir (ara adımların açma ve iptali ayrı hareket yazmaz)
+  return stokToplu(t, fx, 'iptal', actor.user.id, () => cancelClosedOrderIc(t, actor, fx, orderId, reason));
+}
+
+function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
   const o = loadOrder(t, orderId);
   if (o.status !== 'kapali') throw conflict('Yalnız kapanmış sipariş bu yolla iptal edilir');
   assertPosOrder(o);
@@ -1921,7 +1994,21 @@ export interface RefundItemsResult {
  * - Sipariş yalnız hiç kalem kalmadıysa iptal olur; kalan toplam sıfırsa (geriye ikram kaldı) kapanır.
  * - Özet denetim kaydı onaylayanla birlikte ve tam iadede de yazılır.
  */
-export function refundItems(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { items: { itemId: string; qty: number }[]; reason: string; expectTotal?: number | null }): RefundItemsResult {
+export function refundItems(
+  t: Tx,
+  actor: Actor,
+  fx: Effects,
+  orderId: string,
+  input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null },
+): RefundItemsResult {
+  // Hasarlı iade (stoğa dönmez) yalnız stok defteri olan mağaza kasasında (KP-16a). Stok kapalıyken (kafe) alan yok
+  // sayılır: yanıt ve etki alanın hiç gelmediği bugünkü iadeyle aynı (tests/stok-kafe-sabit.test.ts)
+  const hasarli: HasarliSatir[] = stokAcik(t) ? input.items.filter((i) => i.damaged).map((i) => ({ itemId: i.itemId, qty: i.qty })) : [];
+  // Stok tek eşitlemeyle "iade" olarak geri gelir (ara adımlardaki açma ve yeniden kapanış ayrı hareket yazmaz)
+  return stokToplu(t, fx, 'iade', actor.user.id, () => refundItemsIc(t, actor, fx, orderId, input), () => hasarli);
+}
+
+function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { items: { itemId: string; qty: number }[]; reason: string; expectTotal?: number | null }): RefundItemsResult {
   // Kalan aynı ödeme türleriyle yeniden yazılır ve nakit kasadan geri verilir: ödeme alamayan (garson) yetkili onayıyla
   // da yapamaz (Siparişler › kapananlarda düğme de yalnız `odeme.al`'a görünür)
   needDirect(actor, 'odeme.al');
@@ -1981,7 +2068,8 @@ export function refundItems(t: Tx, actor: Actor, fx: Effects, orderId: string, i
     }
     if (keep <= 0) return;
     const rewrite = `${REFUND_REWRITE}${p.id}`;
-    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite });
+    // İşlem kodu kalanla birlikte yeniden yazılır (iptal edilen ödemenin kodu; yeniden denetlenmez)
+    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite }, { reference: p.reference || null, kind: islemKoduCinsi(t, p) });
     const fresh = orderPayments(t, orderId).find((x) => !x.refundedAt && x.note === rewrite);
     if (!fresh) return;
     // Kalan, alınan ödemenin devamıdır: saati ve alan kişi asıl ödemeninki (saatlik satış, "aynı saate kadar" kıyası,
@@ -2349,6 +2437,8 @@ export function refundExternalPayments(
       uncreditCustomer(t, o);
       t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null }).where(eq(schema.orders.id, o.id)).run();
       updated = loadOrder(t, o.id);
+      // Yazarkasada fiş iptali kapanmış satışı açtı: mağaza kasasında stok geri gelir (yeniden kapanınca yeniden düşer)
+      stokSiparis(t, fx, o.id, 'iptal', userId);
     }
     orderEvents(fx, updated, userId ?? 'sistem', 'payment.refunded');
     fx.emit({ topic: 'cash', kind: 'payment.refunded', orderId: o.id });

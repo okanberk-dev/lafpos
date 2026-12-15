@@ -6,6 +6,7 @@ import { type PatronStats, statsDates } from '@shared/today-stats';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { netOfKdv, percentOf, tl } from '@shared/money';
 import { calcOrder, offDeviceTotals, type OrderTotals } from '@shared/order-calc';
+import { vergiDokumuTopla } from '@shared/vergi';
 import { PLATFORM_LABEL, PLATFORMS, type PlatformId } from '@shared/platforms';
 import { sonSiparisAni } from '@shared/gun-durumu';
 import { addDays, businessDate, businessDayStartMs, currentBusinessDate, DAY_ROLLOVER_HOUR, fmtDateShort, istanbulParts } from '@shared/time';
@@ -219,16 +220,8 @@ export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?
   // Satılan ürün: ürün raporunun adedi (ikram satılmadı, ayrı sayılır)
   const itemsSold = ds.items.filter((i) => !i.voided && !i.complimentary && closedIds.has(i.orderId)).reduce((a, i) => a + i.qty, 0);
   // Ciro dökümü: liste değeri − ikram − indirim (+ servis) = ciro (KDV dahil); − KDV = net satış (KDV hariç)
-  const kdvByRate = new Map<number, { rate: number; gross: number; base: number; kdv: number }>();
-  for (const o of closed) {
-    for (const k of totalsOf(o).kdv) {
-      const row = kdvByRate.get(k.rate) ?? { rate: k.rate, gross: 0, base: 0, kdv: 0 };
-      row.gross += k.gross;
-      row.base += k.base;
-      row.kdv += k.kdv;
-      kdvByRate.set(k.rate, row);
-    }
-  }
+  // KDV dökümü oran başına; vergi kodlu şubede oran ve kod başına (KP-6b, shared/vergi.ts `vergiDokumuTopla`)
+  const kdvSatirlari: { rate: number; code?: string; gross: number; base: number; kdv: number }[] = closed.flatMap((o) => totalsOf(o).kdv);
   // Geçmiş ciro günleri (ModPOS): gün toplamlarıyla ödeme türlerine, KDV'ye ve günlük satırlara (kaynağın adıyla) girer
   const H = { rev: 0, receipts: 0, list: 0, comp: 0, disc: 0, gross: 0, odenmez: 0 };
   for (const r of (hist?.days ?? []).map((d) => historyReport(d, hist!.kaynak))) {
@@ -246,18 +239,13 @@ export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?
       row.count += count;
       payMap.set(name, row);
     }
-    for (const [rate, gross, base, k] of r.kdv) {
-      const row = kdvByRate.get(rate) ?? { rate, gross: 0, base: 0, kdv: 0 };
-      row.gross += gross;
-      row.base += base;
-      row.kdv += k;
-      kdvByRate.set(rate, row);
-    }
+    for (const [rate, gross, base, k] of r.kdv) kdvSatirlari.push({ rate, gross, base, kdv: k });
   }
   const histNet = netSales + H.rev;
   const histReceipts = receipts + H.receipts;
   const block = historyBlock(range, hist);
-  const kdvTotal = [...kdvByRate.values()].reduce((a, k) => a + k.kdv, 0);
+  const kdvDokumu = vergiDokumuTopla(kdvSatirlari);
+  const kdvTotal = kdvDokumu.reduce((a, k) => a + k.kdv, 0);
   const totalPaid = [...payMap.values()].reduce((a, p) => a + p.amount, 0);
   // Kapanmış adisyonların ödemeleri ciroya eşit olmalı (bahşiş hariç); açık adisyonlardan alınan ödeme ayrı
   const paidClosed = salesPays.filter((p) => closedIds.has(p.orderId!)).reduce((a, p) => a + p.amount, 0);
@@ -279,7 +267,7 @@ export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?
       kdv: kdvTotal,
       netExKdv: histNet - kdvTotal,
     },
-    kdv: [...kdvByRate.values()].sort((a, b) => a.rate - b.rate),
+    kdv: kdvDokumu,
     // Geçmiş gününün ödemeleri cirosuna eşittir (gün toplamı)
     reconciliation: { paidClosed: paidClosed + H.rev, difference: paidClosed - netSales, paidOpen },
     /** Masa adisyonlarının cirosu (kişi başının payı; AsilPOS Uzaktan günleri toplarken oranı yeniden kurar) */

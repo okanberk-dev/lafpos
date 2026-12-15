@@ -6,6 +6,10 @@
  * Excel'in Türkçe ayarıyla açılır: noktalı virgül ayraç, virgüllü ondalık, UTF-8 BOM, CRLF satır sonu. Personelin
  * yazdığı metin formül olarak çalışmaz: =, +, -, @, sekme ya da CR ile başlayan metnin başına ' konur (OWASP "CSV
  * injection"); ; " CR ya da LF içeren hücre tırnağa alınır. Sayı ve para hücresine dokunulmaz.
+ *
+ * Profili varsayılan olmayan kasanın kendi listeleri (KP-18 işlem kodları) `csvBicimi(kesir)` ile yazılır: virgül ayraç,
+ * noktalı ondalık, binlik ayraçsız, tarih "2026-12-11 19:20"; İngilizce ayarlı Excel sayıyı sayı olarak okur. Türkiye'nin
+ * CSV'si varsayılan biçimde kalır.
  */
 export type CsvValue = string | number | null | undefined | { kurus: number };
 
@@ -17,16 +21,44 @@ const PLAIN = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximum
 const DATE_TIME = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const csvDateTime = (ms: number) => DATE_TIME.format(new Date(ms));
 
-export function csvCell(v: CsvValue): string {
-  if (v == null) return '';
-  if (typeof v === 'number') return NUMBER.format(v);
-  if (typeof v === 'object') return PLAIN.format(v.kurus / 100);
-  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+/** Hücre biçimi: ayraç, sayı ve para hücresi */
+export interface CsvBicim {
+  ayrac: ';' | ',';
+  sayi: Intl.NumberFormat;
+  para: Intl.NumberFormat;
+  tarih: (ms: number) => string;
 }
 
-export function toCsv(rows: CsvValue[][]): string {
-  return '﻿' + rows.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+/** Excel'in Türkçe ayarı (varsayılan; Türkiye'nin bütün CSV'leri) */
+export const TR_CSV: Readonly<CsvBicim> = Object.freeze({ ayrac: ';', sayi: NUMBER, para: PLAIN, tarih: csvDateTime });
+
+const ISO_PARCA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const isoTarihSaat = (ms: number) => {
+  const p = Object.fromEntries(ISO_PARCA.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+};
+
+/** Profili varsayılan olmayan kasa: virgül ayraç, noktalı ondalık, binlik ayraçsız; para şubenin kesir hanesiyle */
+export function csvBicimi(kesir: number): CsvBicim {
+  return {
+    ayrac: ',',
+    sayi: new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 2 }),
+    para: new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: kesir, maximumFractionDigits: kesir }),
+    tarih: isoTarihSaat,
+  };
+}
+
+export function csvCell(v: CsvValue, b: CsvBicim = TR_CSV): string {
+  if (v == null) return '';
+  if (typeof v === 'number') return b.sayi.format(v);
+  if (typeof v === 'object') return b.para.format(v.kurus / 100);
+  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  const tirnak = s.includes(b.ayrac) || /["\r\n]/.test(s);
+  return tirnak ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function toCsv(rows: CsvValue[][], b: CsvBicim = TR_CSV): string {
+  return '﻿' + rows.map((row) => row.map((v) => csvCell(v, b)).join(b.ayrac)).join('\r\n') + '\r\n';
 }
 
 export const CSV_TYPES = ['urunler', 'adisyonlar', 'iptal', 'ikram', 'indirim', 'saatlik', 'platformlar'] as const;

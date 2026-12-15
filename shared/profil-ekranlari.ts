@@ -1,5 +1,6 @@
+import { cevir, type Dil } from './dil';
 import type { KomutTuru } from './kontrol';
-import type { Permission, Role } from './permissions';
+import { ALL_PERMISSIONS, type Permission, type Role } from './permissions';
 import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
 
 /**
@@ -108,36 +109,84 @@ export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | nul
  * mağazada kapanır); ek varsayılan profilde hep KAPALIDIR (mağazaya özel olan kafede yoktur). Kapı tablosuna girmez:
  * `PROFIL_KAPI_ANAHTARLARI`'nı tarayan yardımcılar ("profil kafe ekranlarını kapatıyor mu",
  * server/sync/sitesiz-kurulum.ts) ekleri saymaz. Kapalı ekin ucu ya da alanı 403 `profil_kapali` alır
- * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`)
+ * ("Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"); var olan değerin aynısı geçer (server/routes/admin.ts `kapaliAlan`).
+ * Ekin adı ve kapalı metni tabloda değil, yalnız çeviri sözlüğünde (`hata.profil_kapali.ek.<ek>`; `profilEkKapaliMetni`)
  */
 export const PROFIL_EKLERI = {
   magazaUrun: {
-    ad: 'Mağaza ürün bilgileri',
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
-} as const satisfies Record<string, { ad: string; isTurleri: readonly IsTuru[]; kapsam: string }>;
+  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu)
+  magazaSatis: {
+    isTurleri: ['perakende'],
+    kapsam: 'okuyucuyla satış ekranı, sunucuda ürün araması ve aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet)',
+  },
+  // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
+  magazaStok: {
+    isTurleri: ['perakende'],
+    ozellik: 'stok',
+    kapsam: 'stok defteri (satışta düşme; iptal, ödeme iptali, yeniden açma ve iadede geri alma; hasarlı iade), Yönetim › Stok ve uçları',
+  },
+  // KP-17a: önceki günlerin fişinden iade; mağazada da yalnız şubenin `iade` özelliği açıkken (docs/kenya/iade-tasarim.md)
+  magazaIade: {
+    isTurleri: ['perakende'],
+    ozellik: 'iade',
+    kapsam: 'önceki günlerin fişinden iade belgesi (İade ekranı ve uçları, iade süresi ayarı, ürünün "iade edilmez (hijyen)" işareti, iade yetkileri), Z\'de ve gün yükünde önceki gün iadeleri bloğu',
+  },
+} as const satisfies Record<string, ProfilEki>;
+
+/**
+ * Mağazaya özel ek: açık olduğu iş türleri; `ozellik` verilmişse şubenin profilinde o özellik de açık olmalı. Adı ve kapalı
+ * metni tabloda değil, çeviri sözlüğünde (`hata.profil_kapali.ek.<ek>`, özelliği olanda `hata.profil_kapali.ozellik.<ek>`)
+ */
+export interface ProfilEki {
+  isTurleri: readonly IsTuru[];
+  /** Profilin `ozellikler` dizisinde bulunması gereken kimlik (plan §3.4 özellik kataloğu) */
+  ozellik?: string;
+  kapsam: string;
+}
 
 export type ProfilEkAnahtari = keyof typeof PROFIL_EKLERI;
 export const PROFIL_EK_ANAHTARLARI = Object.keys(PROFIL_EKLERI) as ProfilEkAnahtari[];
 
-/** Ek açık mı: profil varsayılan değil ve iş türü ekin türlerinden biri. Profil yoksa ya da varsayılansa hiçbir ek açık değil */
+/**
+ * Ek açık mı: profil varsayılan değil, iş türü ekin türlerinden biri ve (ekin özelliği varsa) şubede o özellik açık. Profil
+ * yoksa ya da varsayılansa hiçbir ek açık değil
+ */
 export function ekAcik(ek: ProfilEkAnahtari, p: SubeProfili | null | undefined): boolean {
   if (etkisiz(p)) return false;
-  return (PROFIL_EKLERI[ek].isTurleri as readonly IsTuru[]).includes(p.isTuru);
+  const e: ProfilEki = PROFIL_EKLERI[ek];
+  return e.isTurleri.includes(p.isTuru) && (!e.ozellik || p.ozellikler.includes(e.ozellik));
 }
 
-/** Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır" */
-export const profilEkKapaliMetni = (ek: ProfilEkAnahtari): string => `${PROFIL_EKLERI[ek].ad} yalnız mağaza şubesinde kullanılır`;
+/**
+ * Kapalı ekin metni: "Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır"; mağazada özelliği kapalıysa "Stok bu
+ * şubede açık değil". Çeviri sözlüğünden (`hata.profil_kapali.ek.<ek>`, `hata.profil_kapali.ozellik.<ek>`): sunucu
+ * Türkçesini yazar, istemci 403 `profil_kapali` yanıtının `ek` (özelliği kapalıysa `kural`) alanından çevirir (src/lib/api.ts)
+ */
+export function profilEkKapaliMetni(ek: ProfilEkAnahtari, p?: SubeProfili | null, dil: Dil = 'tr'): string {
+  return profilEkOzelligiKapali(ek, p) ? cevir(dil, `hata.profil_kapali.ozellik.${ek as ProfilOzellikliEk}`) : cevir(dil, `hata.profil_kapali.ek.${ek}`);
+}
+
+/** Şube ekin iş türünde ama ekin istediği özellik profilde kapalı mı (mağazada stok ya da iade kapalı) */
+export function profilEkOzelligiKapali(ek: ProfilEkAnahtari, p?: SubeProfili | null): boolean {
+  const e: ProfilEki = PROFIL_EKLERI[ek];
+  return !!p && !etkisiz(p) && e.isTurleri.includes(p.isTuru) && !!e.ozellik && !p.ozellikler.includes(e.ozellik);
+}
+
+/** Özelliğe bağlı ekler (kapalı metni `hata.profil_kapali.ozellik.<ek>`) */
+type ProfilOzellikliEk = { [K in ProfilEkAnahtari]: (typeof PROFIL_EKLERI)[K] extends { ozellik: string } ? K : never }[ProfilEkAnahtari];
 
 // ─── Ekranlar ───────────────────────────────────────────────────────────────
 
 /**
  * Ekran sınıfı: `kapi` (o kapı kapalıysa ekran menüde yok ve adresle açılmaz), `ortak` (her profilde açık, kafe öğesi
- * içermez ya da içindeki kafe öğeleri kendi kapısıyla gizlenir) ya da `kp15` (her profilde açık; satış ekranı, mağazanın
- * satış ekranı gelene dek (KP-15) kafe sözlüğüyle: "adisyon", "masa").
+ * içermez ya da içindeki kafe öğeleri kendi kapısıyla gizlenir), `kp15` (her profilde açık; satış ekranı, mağazanın
+ * satış ekranı gelene dek (KP-15) kafe sözlüğüyle: "adisyon", "masa") ya da `ek` (yalnız o ek açıkken; kafede hiç: KP-16a
+ * Yönetim › Stok).
  */
-export type EkranSinifi = { kapi: ProfilKapiAnahtari } | { ortak: true } | { kp15: true };
+export type EkranSinifi = { kapi: ProfilKapiAnahtari } | { ortak: true } | { kp15: true } | { ek: ProfilEkAnahtari };
 
 /**
  * Kasanın HER ekranı (src/App.tsx rotaları, yönetim bölümleri, e2e/run.mjs ROUTES'taki adresler) burada bir sınıfla
@@ -169,6 +218,8 @@ export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
   '/yonetim/menu': { ortak: true },
   '/yonetim/secenekler': { kapi: 'secenek' },
   '/yonetim/mal-girisi': { kapi: 'malGirisi' },
+  '/yonetim/stok': { ek: 'magazaStok' },
+  '/iade': { ek: 'magazaIade' },
   '/yonetim/masa-plani': { kapi: 'masa' },
   '/yonetim/musteri-ekrani': { ortak: true },
   '/yonetim/odeme': { ortak: true },
@@ -200,8 +251,12 @@ export function ekranKapisi(path: string): ProfilKapiAnahtari | null {
   return s && 'kapi' in s ? s.kapi : null;
 }
 
-/** Ekran bu profilde açık mı */
-export const ekranAcik = (path: string, p: SubeProfili | null | undefined): boolean => kapiAcik(ekranKapisi(path), p);
+/** Ekran bu profilde açık mı: ek ekranı yalnız ek açıkken (kafede hiç), öbürleri kapısı açıkken */
+export function ekranAcik(path: string, p: SubeProfili | null | undefined): boolean {
+  const s = ekranSinifi(path);
+  if (s && 'ek' in s) return ekAcik(s.ek, p);
+  return kapiAcik(s && 'kapi' in s ? s.kapi : null, p);
+}
 
 // ─── Sunucu uçları ──────────────────────────────────────────────────────────
 
@@ -350,8 +405,38 @@ export function profilYetkiGrubuAdi(key: string, ad: string, p: SubeProfili | nu
   return key === 'bar' && !kapiAcik('mutfak', p) ? 'Ürün durumu' : ad;
 }
 
+/**
+ * Yalnız mağazaya özel ek açıkken görünen yetkiler (KP-17a iade): kafede rol ve personel ekranında yok, düzenleme onları
+ * silmez ve eklemez (`PROFIL_YETKILERI` gibi). Uçları ek kapısıyla kapalıdır; yetki tek başına kafede hiçbir şey açmaz
+ */
+export const PROFIL_EK_YETKILERI: Readonly<Partial<Record<Permission, ProfilEkAnahtari>>> = {
+  'iade.yap': 'magazaIade',
+  'iade.onay': 'magazaIade',
+};
+
+/**
+ * Mağazaya özel ekin yetkisi bu profilde var mı (ek kapalıyken yok sayılır). Kişinin etkin yetkilerinden, rol ekranının ve
+ * AsilPOS Uzaktan'ın rol setlerinden süzülür: kafe kasasının yanıtları ve kayıtları yeni yetkiyle değişmez
+ * (tests/iade-kafe-sabit.test.ts, tests/vergi-kodu-tr-sabit.test.ts)
+ */
+export const ekYetkisiVar = (perm: Permission, p: SubeProfili | null | undefined): boolean => {
+  const ek = PROFIL_EK_YETKILERI[perm];
+  return !ek || ekAcik(ek, p);
+};
+export const ekYetkileriniSuz = <T extends Permission>(perms: Iterable<T>, p: SubeProfili | null | undefined): T[] => [...perms].filter((x) => ekYetkisiVar(x, p));
+
+/**
+ * Kişi çekmecesinin "x / y yetki açık" sayacı (Yönetim › Personel): ekin kapalı yetkisi (kafede `iade.yap`, `iade.onay`)
+ * iki tarafta da sayılmaz, kafede sayı ana daldaki gibi kalır. Kapısı kapalı yetki (mağazada masa) bugünkü gibi sayılır
+ */
+export function yetkiSayaci(etkin: Iterable<Permission>, p: SubeProfili | null | undefined): { acik: number; toplam: number } {
+  return { acik: ekYetkileriniSuz(etkin, p).length, toplam: ALL_PERMISSIONS.filter((x) => ekYetkisiVar(x, p)).length };
+}
+
 /** Yetki bu profilde görünür mü */
-export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_YETKILERI[perm], p);
+export const yetkiAcik = (perm: Permission, p: SubeProfili | null | undefined): boolean => {
+  return kapiAcik(PROFIL_YETKILERI[perm], p) && ekYetkisiVar(perm, p);
+};
 
 /**
  * İşi kapalı ekranda olan roller (garson masada, bar ekranı rolü barda): yeni personele ve rol değişikliğinde seçilemez

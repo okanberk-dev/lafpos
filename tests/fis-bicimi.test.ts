@@ -205,7 +205,9 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
     const titles = ['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z 99999', 'ARA RAPOR (X)', 'BANKA GÜN SONU · PAVO', 'DENEME FİŞİ', 'TESLİM FİŞİ · Z 99999'];
     // Yeni bir fiş adı eklenirse buraya da eklensin
     for (const t of titles) expect(source, t).toContain(t.replace(' 99999', ' ${zNo}'));
-    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(5);
+    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(6);
+    // Mağaza iade fişinin adı sözlükten gelir (iki dilde): o da tek satıra sığar
+    for (const t of ['İADE / RETURN', 'RETURN']) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);
     expect(source.match(/className="rc-title"/g)).toHaveLength(2);
     for (const t of titles) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);
     // Dar kâğıtta ad sözcük arasından kırılır: en uzun sözcük sığar

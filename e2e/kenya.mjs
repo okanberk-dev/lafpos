@@ -125,11 +125,15 @@ const ROUTES = {
       await page.getByRole('button', { name: 'Yerel ürün', exact: true }).first().click({ timeout: 5000 });
       const drawer = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
       await drawer.waitFor({ timeout: 5000 });
-      // KDV seçenekleri profilin oranları (KP-6a): %16, %0; yeni ürün varsayılan kodun oranıyla (%16)
-      const kdv = drawer.getByRole('combobox', { name: 'KDV', exact: true });
-      const secenekler = await kdv.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
-      if (JSON.stringify(secenekler) !== JSON.stringify(['16=%16', '0=%0'])) throw new Error(`KDV seçenekleri profilin oranları değil: ${JSON.stringify(secenekler)}`);
-      if ((await kdv.inputValue()) !== '16') throw new Error(`yeni ürünün KDV'si %16 değil: ${await kdv.inputValue()}`);
+      // Vergi kodlu şubede oran yerine vergi kodu seçilir (KP-6b): profilin kodları B %16, C %0, A muaf; yeni ürün
+      // varsayılan kodla (B); oran seçimi yok. Cihazın dili seçilmedi: sözlüğün Türkçesi (profilin `dil`'i cihazın dilini
+      // değiştirmez, src/lib/dil.ts `varsayilanDil`)
+      const kod = drawer.getByRole('combobox', { name: 'Vergi kodu', exact: true });
+      await kod.waitFor({ timeout: 5000 });
+      const secenekler = await kod.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
+      if (JSON.stringify(secenekler) !== JSON.stringify(['B=B · %16', 'C=C · %0', 'A=A · muaf'])) throw new Error(`vergi kodu seçenekleri profilin kodları değil: ${JSON.stringify(secenekler)}`);
+      if ((await kod.inputValue()) !== 'B') throw new Error(`yeni ürünün vergi kodu B değil: ${await kod.inputValue()}`);
+      if (await drawer.getByRole('combobox', { name: 'KDV', exact: true }).count()) throw new Error('vergi kodlu şubede oran seçimi de görünüyor');
     }),
     '/yonetim/secenekler',
     '/yonetim/odeme',

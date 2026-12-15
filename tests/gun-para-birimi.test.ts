@@ -196,7 +196,7 @@ describe('Kenya profili (KES, kesir 0)', () => {
     expect([bad.status, bad.json.code]).toEqual([400, 'mobil_alan']);
     await h.ok('patron', 'POST', '/admin/payment-methods', { name: 'M-Pesa', kind: 'mobil', zField: 'other', color: '#2e7d32', sort: 5 });
     await h.ok('patron', 'POST', '/admin/products', { categoryId: h.boot.categories[0]!.id, name: 'Kikoy Throw', price: 526000, kdvRate: 16 });
-    Object.assign(h.boot, await h.ok('kasa', 'GET', '/bootstrap'));
+    Object.assign(h.boot, await h.acilis('kasa'));
     mpesa = h.boot.paymentMethods.find((m) => m.name === 'M-Pesa')!;
     expect(mpesa.kind).toBe('mobil');
   });
@@ -454,7 +454,7 @@ describe('Kenya profili (KES, kesir 0)', () => {
     const cat = h.boot.categories[0]!.id;
     await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Sabuni', price: 35000, kdvRate: 8 });
     await h.ok('patron', 'POST', '/admin/products', { categoryId: cat, name: 'Unga', price: 21700, kdvRate: 0 });
-    Object.assign(h.boot, await h.ok('kasa', 'GET', '/bootstrap'));
+    Object.assign(h.boot, await h.acilis('kasa'));
     const urun = (name: string) => h.boot.products.find((p) => p.name === name)!.id;
     const d = await closeBack(500000, async () => {
       let o = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });

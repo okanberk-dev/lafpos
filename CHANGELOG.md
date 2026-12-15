@@ -4,6 +4,28 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.58.0 (14 Aralık 2026)
+
+- Mağaza kasasında dil İngilizce seçiliyken ürün ekranındaki mağaza bilgileri (stok kodu, grup kodu, satış birimi, liste
+  fiyatı, nitelikler), ürün listesindeki satır ve bu alanların uyarıları da İngilizce görünür. Kafe kasalarında hiçbir şey
+  değişmedi.
+- Mağaza şubesinin kasası satılan ürünün stoğunu tutar: satış kapanınca stok düşer, iptal ve iadede geri gelir (hasarlı
+  iade stoğa dönmez). Kalan adetler, barkodla arama ve ürünün hareket geçmişi Yönetim › Stok'ta görülür. Kafe kasalarında
+  hiçbir şey değişmedi.
+- Kenya mağazasında sıfır oranlı ürünle KDV'den muaf ürün ayrı tutulur: ürün ekranında vergi kodu seçilir, satılan ürünün
+  kodu satış anında saklanır, gün sonu raporunda, fişte ve Asil yönetim paneline giden günde %16, %0 ve muaf ayrı
+  satırdır. Kafe kasalarında hiçbir şey değişmedi.
+- Kenya şubesinde M-Pesa ve kart ödemesinde işlem kodu yazılır: aynı kod ikinci kez yalnız yetkili onayıyla kullanılır,
+  gün sonunda ve günün raporunda kodların listesi çıkar ve indirilir. Kafe kasalarında hiçbir şey değişmedi.
+- Mağaza kasası binlerce ürünlü listeyi daha hızlı açar, ürün listesi yalnız değişince yeniden iner ve barkodla ürünü
+  bulur. Kafe kasalarında değişiklik yok.
+- Mağaza kasasında barkod okutarak satış: okutulan ürün satıra eklenir, aynı ürün yeniden okutulunca adedi artar; ürün adıyla
+  da aranır, adet, indirim ve ödeme aynı ekranda. Kafe kasalarında değişiklik yok.
+- Mağaza kasası Asil yönetim panelinde onaylanan stok sayımını ve mal kabulünü stoğa işler; gelen belgeler ve bekleyenler
+  Yönetim › Stok'ta görülür. Kafe kasalarında değişiklik yok.
+- Mağaza kasasında önceki günlerin fişinden iade yapılır: fiş numarası ya da işlem koduyla bulunur, para ödendiği yolla
+  geri verilir, iade fişi basılır ve gün sonu raporunda ayrı görünür. Kafe kasalarında değişiklik yok.
+
 ## 0.57.0 (14 Aralık 2026)
 
 - AsilPOS Uzaktan'da isteyen kişi girişine ikinci bir adım ekleyebilir: Uzaktan yönetim › Hesabım'dan telefonundaki

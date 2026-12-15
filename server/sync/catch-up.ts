@@ -10,6 +10,7 @@ import { awaitsPanelCurrency, flushOutbox } from './lafmaliyet';
 import { siteSigned } from './laffogato-link';
 import { onlineOrdersTick } from './laffogato-orders';
 import { flushSiteOutbox } from './site-outbox';
+import { stokBelgeKuyrugunuGonder } from './stok-belgesi';
 import { stokKuyrugunuGonder } from './stok-girisi';
 
 /**
@@ -88,7 +89,7 @@ export function catchUp(now = Date.now()): Promise<CatchUpResult> {
   catching = (async () => {
     const before = pendingCounts(now).total;
     releaseBackoff(now);
-    await Promise.allSettled([flushOutbox(), stokKuyrugunuGonder(), flushSiteOutbox(), cloudEnabled() ? pushSnapshot({ heartbeat: true }) : Promise.resolve(), cloudEnabled() ? reportTick() : Promise.resolve(), onlineOrdersTick()]);
+    await Promise.allSettled([flushOutbox(), stokKuyrugunuGonder(), stokBelgeKuyrugunuGonder(), flushSiteOutbox(), cloudEnabled() ? pushSnapshot({ heartbeat: true }) : Promise.resolve(), cloudEnabled() ? reportTick() : Promise.resolve(), onlineOrdersTick()]);
     const after = pendingCounts().total;
     if (before > 0 && after === 0) lastSent = { at: Date.now(), count: before };
     if (before || after) console.log(`[internet] bekleyenler gönderildi: ${before - after}/${before}${after ? ` · ${after} hâlâ bekliyor` : ''}`);

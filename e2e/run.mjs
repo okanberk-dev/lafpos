@@ -791,6 +791,12 @@ const ROUTES = {
     '/yonetim/hata-kaydi',
     // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
     '/yonetim/mal-girisi',
+    // Stok (KP-16a) yalnız mağaza kasasında: kafe kasasında menüde yok, adresle açılmaz, ana ekrana döner (LANDS). Mağazada
+    // liste, okuyucuyla arama ve hareket geçmişi e2e/perakende.mjs'te gezilir
+    '/yonetim/stok',
+    // İade (KP-17a, önceki günlerin fişinden) yalnız mağazada ve iade özelliği açıkken: kafe kasasında adresle açılmaz,
+    // ana ekrana döner (LANDS). Mağazada arama, döküm ve iade e2e/perakende.mjs'te
+    '/iade',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {
@@ -876,7 +882,8 @@ const openingCorrect = state('/kasa', 'acilis-duzelt', async (page) => {
 for (const role of ['patron', 'kasa']) ROUTES[role].splice(ROUTES[role].indexOf(dayCloseBulk) + 1, 0, openingCorrect);
 
 /** Kendiliğinden başka adrese geçen ekranlar: "/satis" boş tezgâh satışını açıp adisyona geçer */
-const LANDS = { '/satis': '/adisyon/' };
+// Kafe kasasında kapalı ekran (Stok, KP-16a; İade, KP-17a) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
+const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar', '/iade': '/masalar' };
 
 const slug = (route) => route.replace(/^\/|^@/, '').replace(/[/?=&]+/g, '-') || 'kok';
 

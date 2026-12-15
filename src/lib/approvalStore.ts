@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { type DilAnahtari, sozlukteVar } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import { ApiError } from './api';
 import { onSessionEnd } from './sessionEnd';
@@ -11,6 +12,11 @@ import { onSessionEnd } from './sessionEnd';
 export interface ApprovalPending {
   message: string;
   permission: Permission | null;
+  /**
+   * Pencerenin konusu (sözlük anahtarı), yetkinin adı işlemi anlatmıyorsa: sunucu `konu` gönderir (ör. işlem kodunun
+   * yeniden kullanımı `odeme.iade` ister ama ödeme iptali değildir; server/lib/auth.ts `need`). Yoksa yetkinin adı
+   */
+  konu: DilAnahtari | null;
   resolve: (pin: string | null) => void;
   /** Önceki denemenin hatası (yanlış PIN, yetkisiz kişi, çok deneme); ilk soruda null */
   error: string | null;
@@ -23,10 +29,10 @@ export const useApproval = create<{ pending: ApprovalPending | null; close: () =
   close: () => set({ pending: null }),
 }));
 
-function askPin(message: string, permission: Permission | null, error: string | null): Promise<string | null> {
+function askPin(message: string, permission: Permission | null, konu: DilAnahtari | null, error: string | null): Promise<string | null> {
   return new Promise((resolve) => {
     const prev = useApproval.getState().pending;
-    useApproval.setState({ pending: { message, permission, resolve, error, attempt: (prev?.attempt ?? 0) + 1 } });
+    useApproval.setState({ pending: { message, permission, konu, resolve, error, attempt: (prev?.attempt ?? 0) + 1 } });
   });
 }
 
@@ -37,10 +43,11 @@ export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>):
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e;
     const permission = (e.data.permission as Permission) ?? null;
+    const konu = typeof e.data.konu === 'string' && sozlukteVar(e.data.konu) ? e.data.konu : null;
     const message = e.message;
     let error: string | null = null;
     for (;;) {
-      const pin = await askPin(message, permission, error);
+      const pin = await askPin(message, permission, konu, error);
       if (!pin) return null;
       try {
         const result = await fn(pin);

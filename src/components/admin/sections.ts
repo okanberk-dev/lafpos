@@ -1,4 +1,5 @@
-import { BadgePercent, BarChart3, Bike, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
+import { BadgePercent, BarChart3, Bike, Boxes, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
+import { t } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { ekranAcik } from '@shared/profil-ekranlari';
@@ -34,6 +35,24 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { key: 'menu', to: '/yonetim/menu', label: 'Ürünler', desc: 'Satışta, tükendi, istasyon, kısa ad, site eşitlemesi', icon: Coffee, group: 'menu', perm: ['menu.yonet'], keywords: 'menü ürün fiyat tükendi varyant boy' },
   { key: 'secenekler', to: '/yonetim/secenekler', label: 'Seçenek ve happy hour', desc: 'Süt, şurup, shot grupları ve indirim saatleri', icon: BadgePercent, group: 'menu', perm: ['menu.yonet'], keywords: 'seçenekler opsiyon varyant kampanya happy hour indirim saati' },
   { key: 'mal-girisi', to: '/yonetim/mal-girisi', label: 'Mal girişi', desc: 'Faturasız gelen malı Asil paneline yazma', icon: PackagePlus, group: 'menu', perm: ['stok.yonet'], keywords: 'stok malzeme teslim tedarikçi mal kabul', panel: true },
+  // Mağaza kasasının stok defteri (KP-16a): yalnız profil mağaza ve stok özelliği açıkken (kafede hiç). Ad ve açıklama
+  // sözlükten, okundukları anda (dil değişince yenisi)
+  {
+    key: 'stok',
+    to: '/yonetim/stok',
+    get label() {
+      return t('stok.baslik');
+    },
+    get desc() {
+      return t('stok.bolumAciklama');
+    },
+    icon: Boxes,
+    group: 'menu',
+    perm: ['stok.yonet'],
+    get keywords() {
+      return t('stok.anahtarKelimeler');
+    },
+  },
   { key: 'masa-plani', to: '/yonetim/masa-plani', label: 'Masa planı', desc: 'Bölümler, masalar, karaoke odası', icon: LayoutGrid, group: 'salon', perm: ['ayar.yonet'], keywords: 'salon bahçe oda' },
   { key: 'musteri-ekrani', to: '/yonetim/musteri-ekrani', label: 'Müşteri ekranı', desc: 'Tema, görseller, karşılama ve teşekkür metni, duyurular, karekod', icon: MonitorPlay, group: 'salon', perm: ['ayar.yonet'], keywords: 'ikinci ekran müşteri ekranı monitör tablet duyuru karekod tema görsel afiş resim' },
   { key: 'odeme', to: '/yonetim/odeme', label: 'Ödeme türleri', desc: 'Nakit, kart, yemek kartları, açık hesap', icon: CreditCard, group: 'salon', perm: ['ayar.yonet'], keywords: 'pluxee multinet sodexo' },
@@ -72,7 +91,8 @@ const SITESIZ: Partial<Record<string, Pick<AdminSection, 'desc'> & Partial<Pick<
  * (Asil yönetim paneline bağlı değil) panelin bölümleri (Mal girişi) yok; `profil` (KP-12) kapısı kapalı bölüm yok
  */
 export function visibleSections(can: (p: Permission) => boolean, site = true, panel = true, profil?: SubeProfili | null): AdminSection[] {
-  // Şube profilinin kapısı kapalı bölüm (mağazada masa planı, seçenekler, Mal girişi; yurt dışında yazarkasa, platformlar) yok
-  const list = ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)) && (panel || !s.panel) && (!profil || ekranAcik(s.to, profil)));
+  // Şube profilinin kapısı kapalı bölüm (mağazada masa planı, seçenekler, Mal girişi; yurt dışında yazarkasa, platformlar)
+  // yok; mağazaya özel bölüm (Stok) profilsiz kasada da yok (`ekranAcik` profil yokken yalnız ek ekranını kapatır)
+  const list = ADMIN_SECTIONS.filter((s) => s.perm.some((p) => can(p)) && (panel || !s.panel) && ekranAcik(s.to, profil));
   return site ? list : list.map((s) => (SITESIZ[s.key] ? { ...s, ...SITESIZ[s.key] } : s));
 }

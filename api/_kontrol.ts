@@ -69,7 +69,7 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol.js';
 import { ONLINE_MS } from '../shared/lisans.js';
-import { ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
+import { type Permission, ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
@@ -1227,8 +1227,15 @@ const DEMO_ANAHTAR =
 const DEMO_SAHIP = 'sahip@ornek.example';
 const DEMO_MUDUR = 'mudur@ornek.example';
 
+/**
+ * Örnek kafe kasasının bildirmediği yetkiler: mağazaya özel ekin yetkileri (shared/profil-ekranlari.ts
+ * `PROFIL_EK_YETKILERI`; o dosya api/'den yüklenemez, uzantısız içe aktarımları var). Gerçek kafe kasası rol setlerini
+ * `ekYetkileriniSuz` ile süzerek gönderir; örnek de aynısını gösterir (tests/kontrol-bulut.test.ts eşitliği denetler)
+ */
+const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
+
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.57.0';
+export const DEMO_SURUM = '0.58.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1239,7 +1246,7 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
     { id: 'ornek-kasa-2', ad: 'Can Öztürk', rol: 'kasiyer', renk: '#3d6fc2', aktif: true, indirim: 10, sonGiris: now - 95 * dk },
     { id: 'ornek-garson', ad: 'Ayşe Şahin', rol: 'garson', renk: '#8a4fb3', aktif: true, indirim: 0, sonGiris: now - 12 * dk },
   ];
-  const roller: KontrolRol[] = ROLES.map((rol) => ({ rol, izinler: [...ROLE_DEFAULTS[rol]], ozel: false, kisi: personel.filter((p) => p.aktif && p.rol === rol).length }));
+  const roller: KontrolRol[] = ROLES.map((rol) => ({ rol, izinler: ROLE_DEFAULTS[rol].filter((x) => !DEMO_KAFEDE_YOK.includes(x)), ozel: false, kisi: personel.filter((p) => p.aktif && p.rol === rol).length }));
   const adlar: OzetAdlari = { personel: Object.fromEntries(personel.map((p) => [p.id, p.ad])), urun: { 'ornek-limonata': 'Ev yapımı limonata' } };
   const row = (id: string, tur: KontrolGecmisi['tur'], ozet: string, kim: string, at: number, durum: GecmisDurumu, mesaj: string | null, bitti: number | null): KontrolGecmisi => ({
     id: `k_ornek${id.padStart(15, '0')}`,

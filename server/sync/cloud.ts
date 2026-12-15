@@ -135,7 +135,8 @@ export function buildSnapshot(now = Date.now()) {
   return {
     v: 1,
     at: now,
-    bootstrap: bootstrap(db, VIEWER),
+    // Mağaza kasasında da ürün listesi içinde (KP-14): Uzaktan ürünleri açılış verisinden okur
+    bootstrap: bootstrap(db, VIEWER, { urunlerIcinde: true }),
     patron: (() => {
       const live = patronLive(false, patronSeesCash());
       return { ...live, alerts: scrubCustomerNames(live.alerts), lastClose: lastCloseCard() };

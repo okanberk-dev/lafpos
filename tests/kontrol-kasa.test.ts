@@ -154,7 +154,8 @@ describe('Uzaktan yönetim: kasa', () => {
       // Son giriş saat başına yuvarlı (her girişte özet değişmesin)
       if (p.sonGiris != null) expect(p.sonGiris % 3_600_000).toBe(0);
     }
-    expect(d.roller.find((r) => r.rol === 'patron')).toEqual({ rol: 'patron', izinler: ALL_PERMISSIONS, ozel: false, kisi: 1 });
+    // Mağaza ekinin yetkileri (iade) kafe kasasının rol setlerine girmez: Uzaktan'a giden set iade öncesindekiyle aynı
+    expect(d.roller.find((r) => r.rol === 'patron')).toEqual({ rol: 'patron', izinler: ALL_PERMISSIONS.filter((x) => !x.startsWith('iade.')), ozel: false, kisi: 1 });
     expect(d.roller.find((r) => r.rol === 'garson')).toMatchObject({ ozel: false, kisi: 1 });
     // Açık anahtar RSA 2048 (SPKI); bir kez üretilir, sonra hep aynı
     const pub = createPublicKey({ key: Buffer.from(d.anahtar, 'base64'), format: 'der', type: 'spki' });

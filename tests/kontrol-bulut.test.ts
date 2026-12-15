@@ -24,6 +24,7 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol';
 import { ROLE_DEFAULTS } from '../shared/permissions';
+import { ekYetkileriniSuz } from '../shared/profil-ekranlari';
 import { IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, ikizOnayNedeni, ikizPlani } from '../shared/menu-ikiz';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
@@ -292,7 +293,8 @@ describe('uzaktan yönetim: oturum ve rol kapısı', () => {
       expect(p).toMatchObject({ demo: true, ben: { rol: 'sahip' }, durum: { v: 1, acik: true, servisModu: 'masa' } });
       expect(p.durum!.personel.map((x) => x.rol)).toEqual(['patron', 'mudur', 'kasiyer', 'kasiyer', 'garson']);
       expect(p.durum!.turler).toEqual([...KOMUT_TURLERI]);
-      for (const r of p.durum!.roller) expect(r.izinler).toEqual(ROLE_DEFAULTS[r.rol]);
+      // Kafe kasasının bildirdiği gibi: mağazaya özel ekin yetkileri (iade) süzülür
+      for (const r of p.durum!.roller) expect(r.izinler).toEqual(ekYetkileriniSuz(ROLE_DEFAULTS[r.rol], null));
       // Gerçek bir RSA-2048 açık anahtarı (tarayıcı içe aktarabilsin)
       expect(createPublicKey({ key: Buffer.from(p.durum!.anahtar, 'base64'), format: 'der', type: 'spki' }).asymmetricKeyDetails?.modulusLength).toBe(2048);
       expect(p.bekleyen).toHaveLength(1);
@@ -1059,6 +1061,15 @@ describe('örnek görünümün kasa sürümü', () => {
     expect(DEMO_SURUM).toBe(version);
     expect(demoPanel(Date.now()).kasa!.surum).toBe(version);
     expect(demoPanel(Date.now(), '9.9.9').kasa!.surum).toBe('9.9.9');
+  });
+  it('rol setleri kafe kasasının bildirdiği gibi: mağazaya özel ekin yetkileri (iade) yok', async () => {
+    const { demoPanel } = await import('../api/_kontrol');
+    const { rolYetkiGorunumu } = await import('../src/pages/kontrol/yardimci');
+    const roller = demoPanel(Date.now()).durum!.roller;
+    for (const r of roller) expect(r.izinler, r.rol).toEqual(ekYetkileriniSuz(ROLE_DEFAULTS[r.rol], null));
+    const g = rolYetkiGorunumu(roller);
+    expect(g.gorunur('iade.yap')).toBe(false);
+    expect(g.gorunur('iade.onay')).toBe(false);
   });
 });
 

@@ -247,7 +247,7 @@ describe('Türkiye kasası (profil varsayılan): Uzaktan komutunu kasa da aynı 
   it('%20 ve %0 ürün Uzaktan\'dan yazılır; kasanın profil denetimi hiçbir komutu reddetmez', async () => {
     const r = await uygula(komut('urun.ekle', { ad: 'Uzaktan TR', kategori: categoryId, fiyat: 25000, kdv: 20, gruplar: [] }));
     expect(r.durum).toBe('uygulandi');
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     const p = boot.products.find((x) => x.name === 'Uzaktan TR')!;
     expect(p.kdvRate).toBe(20);
     expect((await uygula(komut('urun.duzenle', { id: p.id, kdv: 0 }))).durum).toBe('uygulandi');
@@ -262,7 +262,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
   });
 
   it('açılış verisi profilin vergi bölümünü taşır: kasa ekranı sunucuyla aynı listeyi kurar (%16, %0; yeni ürün %16)', async () => {
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.profil?.vergi).toEqual(KE_VERGI);
     // Ekranın kurduğu liste (src/lib/para.ts paraProfiliniKur → vergiAyarla(boot.profil)); sunucu sürecinde de aynı
     expect(vergiOranlari(boot.profil, 'urun')).toEqual([16, 0]);
@@ -317,11 +317,11 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
   });
 
   it('Uzaktan komutu: Türkiye listesiyle gelen %10 kasada profille reddedilir, ürün yazılmaz; %0 uygulanır', async () => {
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    const boot = await h.acilis<BootstrapDTO>('kasa');
     const kikoy = boot.products.find((p) => p.name === 'Kikoy Throw')!;
     const ekle = await uygula(komut('urun.ekle', { ad: 'Kanga', kategori: categoryId, fiyat: 150000, kdv: 10, gruplar: [] }));
     expect([ekle.durum, ekle.mesaj]).toEqual(['reddedildi', 'KDV 16 ya da 0 olmalı']);
-    expect((await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap')).products.some((p) => p.name === 'Kanga')).toBe(false);
+    expect((await h.acilis<BootstrapDTO>('kasa')).products.some((p) => p.name === 'Kanga')).toBe(false);
     const duzenle = await uygula(komut('urun.duzenle', { id: kikoy.id, kdv: 20 }));
     expect([duzenle.durum, duzenle.mesaj]).toEqual(['reddedildi', 'KDV 16 ya da 0 olmalı']);
     expect((await urunSatiri(kikoy.id))!.kdvRate).toBe(16);
@@ -332,11 +332,11 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     // Uzaktan'ın listesinde de olan %0 kasada da geçer
     const sifir = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
     expect(sifir.durum).toBe('uygulandi');
-    expect((await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap')).products.find((p) => p.name === 'Sukuma')?.kdvRate).toBe(0);
+    expect((await h.acilis<BootstrapDTO>('kasa')).products.find((p) => p.name === 'Sukuma')?.kdvRate).toBe(0);
   });
 
   it('kalemde oran satışta donar; Z\'de ve fişte %16 ile %0 ayrı satır, matrah + vergi = toplam (tam şilin)', async () => {
-    let boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    let boot = await h.acilis<BootstrapDTO>('kasa');
     const urun = (ad: string) => boot.products.find((p) => p.name === ad)!;
     const { db, schema } = await import('../server/db/client');
     const { isNull } = await import('drizzle-orm');
@@ -368,7 +368,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(o.totals.kdv.find((r) => r.rate === 0)!.kdv).toBe(0);
 
     // Fiş: oran başına satır, Türkçe döküm başlığı bugünkü gibi (dil KP-19)
-    boot = await h.ok<BootstrapDTO>('mudur', 'GET', '/bootstrap');
+    boot = await h.acilis<BootstrapDTO>('mudur');
     const PRINT = '../src/lib/print';
     const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
     const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));

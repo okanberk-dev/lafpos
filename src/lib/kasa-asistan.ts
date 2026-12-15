@@ -19,7 +19,7 @@
  * Yan etkiler `AsistanOrtami` ile içeri verilir (testler sahtesini verir); bu dosya DOM'a dokunmaz.
  */
 import type { Degerler, DilAnahtari } from '@shared/dil';
-import { ASISTAN_DISI_TURLER, adaGore, type Adli, anahtar, boyOku, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
+import { adaGore, type Adli, anahtar, asistanDisi, boyOku, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
 import { tl } from '@shared/money';
 import { deviceRoute, offDeviceLabel } from '@shared/odeme-fisi';
 import { type PayConfirm, payConfirmFor } from '@shared/odeme-onay';
@@ -383,7 +383,7 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   if (order.extPaid || order.type === 'online' || order.platform) return ekrandan('Online ya da platform siparişi asistanla tahsil edilmez', sozluk('asistan.kart.online'));
   // Kasiyerin ekranda gönderilmemiş kalemi: ödeme onları atlayıp adisyonu kapatırdı (kalemler yalnız tarayıcıda)
   if (o.bekleyenKalem(order.id)) return ekrandan('Adisyonda ekranda gönderilmemiş kalem var: kasiyer ekrandan tamamlasın', sozluk('asistan.kart.bekleyenKalem'));
-  if (ASISTAN_DISI_TURLER.includes(method.kind)) return ekrandan(`${method.name} ödeme ekranından alınır`, sozluk('asistan.kart.turEkrandan', { tur: method.name }));
+  if (asistanDisi(method)) return ekrandan(`${method.name} ödeme ekranından alınır`, sozluk('asistan.kart.turEkrandan', { tur: method.name }));
   if (order.split && order.split.shares.length > 0) return ekrandan('Hesap bölünmüş: ödeme ekranından alın', sozluk('asistan.kart.bolunmus'));
   if (order.paid > 0) return ekrandan('Adisyonda alınmış ödeme var: kalanı ödeme ekranından alın', sozluk('asistan.kart.kismen'));
   if (order.room) return ekrandan('Oda sayacı olan adisyon ödeme ekranından kapanır', sozluk('asistan.kart.oda'));
@@ -540,7 +540,7 @@ const adisyonDetay: Arac = async (o, p) => {
 
 const odemeTurleri: Arac = async (o) => {
   const boot = o.boot();
-  return { ajana: { tamam: true, turler: boot.paymentMethods.filter((m) => !ASISTAN_DISI_TURLER.includes(m.kind)).map((m) => m.name) } };
+  return { ajana: { tamam: true, turler: boot.paymentMethods.filter((m) => !asistanDisi(m)).map((m) => m.name) } };
 };
 
 const gunOzeti: Arac = async (o) => {
@@ -584,7 +584,7 @@ const satisYap: Arac = async (o, p) => {
   // Önce her şey çözülür: ödeme türü, sonra satırlar. Tutmayan bir şey varsa hiçbir istek gitmez
   const t = odemeTuru(boot, p.odeme_turu);
   if ('ajana' in t) return t;
-  if (ASISTAN_DISI_TURLER.includes(t.tur.kind)) return red(`${t.tur.name} asistanla alınmaz; ödeme ekranından alın`);
+  if (asistanDisi(t.tur)) return red(`${t.tur.name} asistanla alınmaz; ödeme ekranından alın`);
   const verilen = verilenOku(p.verilen);
   const k = kalemleriCoz(boot, p.kalemler);
   if ('ajana' in k) return k;

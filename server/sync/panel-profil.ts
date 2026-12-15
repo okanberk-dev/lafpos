@@ -1,12 +1,16 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, isNotNull, sql } from 'drizzle-orm';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
+import { ekAcik } from '@shared/profil-ekranlari';
+import { profilDegisinceVergiKodu } from '@shared/vergi';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
-import { kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
-import { ayarOnbelleginiBirak, trainingDayNow } from '../lib/settings';
+import { kasaProfili, kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
+import { ayarOnbelleginiBirak, trainingDayNow, upgradeRoleSets } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
+import { stokProfilDegisti } from '../services/stok';
+import { magazaBarkodlariniYaz } from '../services/urun-katalogu';
 import { retryCurrencyMismatch } from './lafmaliyet';
 import { kurulumUyumu } from './sitesiz-kurulum';
 
@@ -88,9 +92,43 @@ export function resetProfilSeviyesiDosyasi() {
 
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;
 
+/**
+ * Şube profilinin vergi kodları değişince (KP-6b) saklı kodu yeni profilde geçersiz kalan ürünler: kod aynı işlemde yeni
+ * profile taşınır (eski profilde muaf olan kod yeni profilin aynı orandaki muaf koduna; shared/vergi.ts
+ * `profilDegisinceVergiKodu`) ve her ürün fiyat değişikliği gibi denetim kaydına yazılır (`menu.price`, eski → yeni). Muaf
+ * ürün sessizce sıfır oranlıya dönmez. Yeni profilde vergi yoksa (Türkiye) ya da kodlu ürün yoksa hiçbir şey yazılmaz
+ */
+function vergiKodlariniTasi(t: Tx, fx: Effects, eski: SubeProfili, yeni: SubeProfili, now: number): void {
+  if (!yeni.vergi) return;
+  const P = schema.products;
+  let n = 0;
+  for (const p of t.select({ id: P.id, name: P.name, kdvRate: P.kdvRate, taxCode: P.taxCode }).from(P).where(isNotNull(P.taxCode)).all()) {
+    const kod = profilDegisinceVergiKodu(eski, yeni, p.kdvRate, p.taxCode);
+    if (kod === undefined) continue;
+    t.update(P).set({ taxCode: kod, updatedAt: now }).where(eq(P.id, p.id)).run();
+    fx.audit(t, {
+      action: 'menu.price',
+      severity: 'uyari',
+      entity: 'product',
+      entityId: p.id,
+      message: `Şube profilinin vergi kodları değişti: ${p.name} vergi kodu ${p.taxCode} → ${kod ?? 'yok'} (KDV %${p.kdvRate})`,
+      data: { from: { taxCode: p.taxCode }, to: { taxCode: kod } },
+    });
+    n++;
+  }
+  if (n) fx.emit({ topic: 'menu', kind: 'product.updated' });
+}
+
 function uygula(t: Tx, fx: Effects, yeni: SubeProfili, now: number) {
+  const onceki = kasaProfili(t);
+  const stokVardi = ekAcik('magazaStok', onceki);
   // Varsayılana dönüş kaydı boşaltır: profil hiç gelmemiş kasanınkiyle aynı
   yaz(t, { uygulanan: varsayilanProfilMi(yeni) ? null : yeni, bekleyen: null, at: now, uyarilan: null });
+  // Mağaza kasasının stok defteri stok açılınca başlar, kapanınca başı silinir (KP-16a; kafede hiçbir şey)
+  stokProfilDegisti(t, stokVardi, ekAcik('magazaStok', kasaProfili(t)), now);
+  vergiKodlariniTasi(t, fx, onceki, yeni, now);
+  // Mağazaya geçen kasada kafe döneminin barkodları okutmanın biçimine çevrilir (KP-14; kafede hiçbir şey)
+  if (magazaBarkodlariniYaz(t, fx, now)) fx.emit({ topic: 'menu', kind: 'product.updated' });
   fx.audit(t, {
     action: 'profil.uygulandi',
     severity: 'uyari',
@@ -165,6 +203,7 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   // Para biçimi işlem bittikten sonra kaydedilmiş profilden (KP-5a; server/lib/para.ts), açık ekranlar `settings` olayıyla
   // açılış verisini yeniden almadan önce
   if (sonuc === 'uygulandi') paraProfiliniKur();
+  if (sonuc === 'uygulandi') ekYetkileriniEkle();
   if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
   return sonuc;
@@ -193,6 +232,15 @@ export function profilYanittanHaber(json: unknown, now = Date.now()): ProfilSonu
   // Sonradan gelen profil kurulumu değiştirmez; kasanın kurulduğundan başkaysa yöneticiye uyarı (KP-12)
   if (sonuc === 'uygulandi') kurulumUyumuDene(now);
   return sonuc;
+}
+
+/**
+ * Profil uygulandıktan sonra (işlem bittikten sonra, para biçiminden sonra): profil ekine bağlı sonradan eklenen yetkiler
+ * kayıtlı rol setlerine bir kez (ör. mağazanın iadesi, KP-17a; server/lib/settings.ts `upgradeRoleSets`). Kafede ek
+ * kapalıdır: hiçbir şey yazılmaz
+ */
+function ekYetkileriniEkle() {
+  upgradeRoleSets();
 }
 
 function kurulumUyumuDene(now: number) {
@@ -232,6 +280,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
     return true;
   });
   if (uygulandi) paraProfiliniKur();
+  if (uygulandi) ekYetkileriniEkle();
   fx.flush();
   if (uygulandi) kurulumUyumuDene(now);
   return uygulandi;
