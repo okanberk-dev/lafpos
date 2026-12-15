@@ -41,6 +41,16 @@ describe('ortak kurallar', () => {
     expect(odenmezSuggestion('user', 'mudur')).toBe('Personel yemeği');
     expect(odenmezSuggestion('user', 'patron')).toBe('Patron hesabı');
     expect(odenmezSuggestion('customer', null)).toBeNull();
+    // Dili Türkçe şubede öneri listeye bakmaz (bugünkü gibi); dili İngilizce şubede listede duran karşılığıdır (KP-19)
+    const en = ['Staff use', "Owner's account", 'Customer complaint'];
+    const tr = ['Personel yemeği', 'Patron hesabı'];
+    expect(odenmezSuggestion('user', 'kasiyer', { nedenler: en })).toBe('Personel yemeği');
+    expect(odenmezSuggestion('user', 'patron', { dil: 'tr', nedenler: [] })).toBe('Patron hesabı');
+    expect(odenmezSuggestion('user', 'kasiyer', { dil: 'en', nedenler: en })).toBe('Staff use');
+    expect(odenmezSuggestion('user', 'patron', { dil: 'en', nedenler: en })).toBe("Owner's account");
+    expect(odenmezSuggestion('user', 'kasiyer', { dil: 'en', nedenler: tr })).toBe('Personel yemeği');
+    expect(odenmezSuggestion('user', 'kasiyer', { dil: 'en', nedenler: ['Training'] })).toBeNull();
+    expect(odenmezSuggestion('customer', null, { dil: 'en', nedenler: en })).toBeNull();
   });
 
   it('telefonun son dört hanesi; kişi bazında toplam ve gizleme', () => {

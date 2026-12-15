@@ -1002,7 +1002,8 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     const sp = page.getByRole('dialog', { name: /Duvet Cover Set King/ });
     await sp.getByRole('button', { name: 'Satıra indirim' }).click({ timeout: 5000 });
     await sp.getByRole('textbox', { name: 'İndirim değeri' }).fill('10');
-    await sp.getByRole('button', { name: 'Öğrenci', exact: true }).click();
+    // Kurulumun hazır nedenleri şubenin dilinde (KP-19)
+    await sp.getByRole('button', { name: 'Student', exact: true }).click();
     await sp.getByRole('button', { name: 'Uygula', exact: true }).click();
     await until(async () => (await satir('Duvet Cover Set King').innerText()).includes('İndirim'), 5000, 'satır indirimi görünmedi');
     // İndirimli satıra yazılan büyük adet: eksik adet yeni satır olur (+ düğmesi gibi), indirimli satır değişmez

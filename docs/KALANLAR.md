@@ -120,7 +120,8 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
    `magazakredisi` özelliğinin kapısı).
 3. **KP-19 fiş:** fişin dili şube profilinden (0.60.0; `fisDili`, yeni fiş metni `cevir(dil, …)` ile yazılır, `t()` ile
-   değil). Kalan: İngilizce başlıklar (satış fişi ve işyeri nüshası, "KDV oranı / matrah" başlığı dahil; sonra gün sonu,
+   değil); dili İngilizce mağazanın yeni kurulumunda fiş altı, neden listeleri ve boy adları İngilizce (0.61.0). Kalan:
+   İngilizce başlıklar (satış fişi ve işyeri nüshası, "KDV oranı / matrah" başlığı dahil; sonra gün sonu,
    teslim ve deneme fişi), iade fişinin okutulabilir kodu (bugün fişte barkod ya da QR yok, iade fiş no ile aranır).
    Panelde ayrı küçük PR: Yeni şube sihirbazının "Ülke ve dil" açıklaması ("Dil, kasanın ve fişin varsayılan dilidir;
    kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda değişmez. Yazarken: ekranın varsayılanı

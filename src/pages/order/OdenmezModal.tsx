@@ -98,7 +98,7 @@ export function OdenmezModal({
   const pick = (p: PickedPerson) => {
     setPerson(p);
     setError((e) => ({ ...e, person: undefined }));
-    const next = odenmezSuggestion(p.kind, p.role ?? null);
+    const next = odenmezSuggestion(p.kind, p.role ?? null, { dil: boot.profil?.dil, nedenler: reasons });
     // Öneri yalnız neden boşsa ya da önceki öneri değiştirilmeden duruyorsa yazılır
     if (!reason.trim() || reason === suggested.current) {
       setReason(next ?? '');

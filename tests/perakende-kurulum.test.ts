@@ -88,7 +88,8 @@ describe('mağaza kurulumu (Kenya)', () => {
     // %10 ve %20) ve sonradan açılmış %10'luk ürün kalmadı
     expect(d.urun.filter((p) => ![16, 0].includes(p.kdvRate))).toEqual([]);
     expect(d.urun.some((p) => /karaoke|etkinlik|yenilebilir/i.test(p.name))).toBe(false);
-    expect(d.hesap).toEqual(['Bar ekranı|kapali', 'Garson|kapali', 'Kasa|acik', 'Müdür|acik', 'Patron|acik']);
+    // Açık kalan örnek hesapların adı şubenin dilinde (KP-19; ayrıntısı tests/sitesiz-kurulum.test.ts)
+    expect(d.hesap).toEqual(['Bar ekranı|kapali', 'Cashier|acik', 'Garson|kapali', 'Manager|acik', 'Owner|acik']);
     const { sitesizDurumu } = await import('../server/sync/sitesiz-kurulum');
     expect(sitesizDurumu()).toMatchObject({ temizlendi: true, neden: null, profil: { isTuru: 'perakende', ulke: 'KE' } });
     const kayit = (await kayitlar('kurulum.sitesiz')).at(-1)!;

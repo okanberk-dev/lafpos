@@ -2,9 +2,10 @@ import { and, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { menuKipiOku, type MenuKipi } from '@shared/panel-menu';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { kapiAcik, PROFIL_KAPI_ANAHTARLARI, PROFIL_ROLLERI } from '@shared/profil-ekranlari';
+import type { PublicSettings } from '@shared/types';
 import { vergiOranlari } from '@shared/vergi';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
-import { DEMO_USERS, salonMasalari, TOHUM_KEY, TOHUM_ODEME_TURLERI, type TohumKaydi } from '../db/seed';
+import { DEMO_USERS, ORNEK_HESAP_EN, salonMasalari, TOHUM_KEY, TOHUM_ODEME_TURLERI, type TohumKaydi } from '../db/seed';
 import { Effects } from '../lib/effects';
 import { ulid } from '../lib/ids';
 import { kasaProfili } from '../lib/profil';
@@ -38,7 +39,9 @@ import { kurulumdaPaneleAl } from './panel-menu';
  * ayrıca M-Pesa (cinsi `mobil`, Z alanı Diğer) olur; kasada kalan ürünlerden oranı profilin listesinde olmayan (Türkiye'nin
  * %10'u Kenya'da) satılmamışsa kaldırılır, satılmışsa satıştan kalkar. Tohumun kafeye özgü yerel ürünleri (karaoke saati
  * ve kişi başı, etkinlik ücreti, yenilebilir bardak) tohumla zaten kalkar. Tohumun kendisi değişmez: kafe ve Türkiye
- * kurulumu bayt bayt aynı (tests/profil-kapilari-sabit.test.ts).
+ * kurulumu bayt bayt aynı (tests/profil-kapilari-sabit.test.ts). Dili İngilizce mağazada fişe ve müşteriye görünen hazır
+ * metinler (fiş altı, nedenler, boy adları, müşteri ekranı, açık kalan örnek hesapların adı) İngilizce yazılır (KP-19;
+ * `onAyarMetinleri`).
  *
  * Temizlik bir kez yapılır; sonradan gelen ya da değişen profil (bağlantı sorusu, gün kapanınca bekleyen, gerçek
  * kullanımdan önce de) masalara, ödeme türlerine, ürünlere ve hesaplara dokunmaz. Profil kasanın kurulduğu iş türünden ya da
@@ -99,6 +102,29 @@ export function onAyarOdemeTurleri(p: SubeProfili): Omit<typeof schema.paymentMe
   ];
 }
 
+/** Fişe, müşteri ekranına ve nedenlere giden hazır metinlerden kurulumun dile göre yazdıkları */
+type OnAyarMetinleri = Pick<PublicSettings, 'receiptFooter' | 'voidReasons' | 'discountReasons' | 'compReasons' | 'odenmezReasons' | 'zayiReasons' | 'sizeLabels' | 'customerDisplay'>;
+
+/**
+ * Dili İngilizce mağazanın hazır metinleri (KP-19), ödeme türleri gibi şube profilinin dilinden (cihazın dilinden değil).
+ * Türkçe şubede ve kafede null: varsayılanlar (server/lib/settings.ts) olduğu gibi kalır. Nedenler mağazaya göre ("Geç kaldı"
+ * ve "Hatalı hazırlandı" kafenindir); indirim nedenleri çevrilir, sahibin kararı (öğrenci ve çalışan, hazır yüzde) aynıdır.
+ * Ödenmez listesi shared/comp.ts `odenmezSuggestion`'ın İngilizce önerilerini içerir
+ */
+export function onAyarMetinleri(p: SubeProfili): OnAyarMetinleri | null {
+  if (p.dil !== 'en' || p.isTuru !== 'perakende') return null;
+  return {
+    receiptFooter: 'Thank you for shopping with us',
+    voidReasons: ['Entered by mistake', 'Customer changed their mind', 'Exchange / size', 'Out of stock', 'Damaged item'],
+    discountReasons: ['Student', 'Staff'],
+    compReasons: ['Regular customer', 'Birthday', 'Goodwill gesture', 'Staff', 'Sample'],
+    odenmezReasons: ['Staff use', "Owner's account", 'Customer complaint', 'Test sale'],
+    zayiReasons: ['Broken', 'Damaged packaging', 'Faulty item', 'Returned by customer'],
+    sizeLabels: { M: 'Medium', L: 'Large' },
+    customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
+  };
+}
+
 export const sitesizDurumu = () => getSyncState<SitesizDurum>(SITESIZ_KEY);
 
 const say = (rows: { n: number } | undefined) => Number(rows?.n ?? 0);
@@ -117,15 +143,21 @@ function engel(tohum: TohumKaydi | null): string | null {
 
 /**
  * Varsayılanında duran fiş ve işletme alanları: fiş altındaki site adresi ve köşkün adresi kalkar; işletme adı ve fiş
- * başlığı yalnız panel işletmenin adını verdiyse (`isletme`) değişir, yoksa marka (L'Affogato franchise'ı) kalır
+ * başlığı yalnız panel işletmenin adını verdiyse (`isletme`) değişir, yoksa marka (L'Affogato franchise'ı) kalır. Dili
+ * İngilizce mağazada fiş altı ve öbür hazır metinler İngilizce (`onAyarMetinleri`); kasada değiştirilmiş metne dokunulmaz
  */
-function adlariYaz(t: Parameters<typeof updateSettings>[1], isletme: string | undefined) {
+function adlariYaz(t: Parameters<typeof updateSettings>[1], isletme: string | undefined, profil: SubeProfili) {
   const s = getSettings();
-  const patch: Partial<Record<'businessName' | 'businessAddress' | 'receiptHeader' | 'receiptFooter', string>> = {};
+  const patch: Partial<PublicSettings> = {};
   if (isletme && s.businessName === PUBLIC_DEFAULTS.businessName) patch.businessName = isletme;
   if (s.businessAddress === PUBLIC_DEFAULTS.businessAddress) patch.businessAddress = '';
   if (isletme && s.receiptHeader === PUBLIC_DEFAULTS.receiptHeader) patch.receiptHeader = isletme;
-  if (s.receiptFooter === PUBLIC_DEFAULTS.receiptFooter) patch.receiptFooter = 'Bizi tercih ettiğiniz için teşekkürler';
+  const ingilizce = onAyarMetinleri(profil);
+  if (ingilizce) {
+    for (const k of Object.keys(ingilizce) as (keyof OnAyarMetinleri)[]) {
+      if (JSON.stringify(s[k]) === JSON.stringify(PUBLIC_DEFAULTS[k])) Object.assign(patch, { [k]: ingilizce[k] });
+    }
+  } else if (s.receiptFooter === PUBLIC_DEFAULTS.receiptFooter) patch.receiptFooter = 'Bizi tercih ettiğiniz için teşekkürler';
   if (Object.keys(patch).length) updateSettings(patch, t);
   return Object.keys(patch);
 }
@@ -189,7 +221,7 @@ export function sitesizKurulum(input: { sube: { id: string; ad: string }; kip?: 
         t.insert(schema.tables).values(salonMasalari(salon)).run();
       }
       const ayar = onAyar ? onAyarUygula(t, profil) : null;
-      const adlar = adlariYaz(t, input.isletme);
+      const adlar = adlariYaz(t, input.isletme, profil);
       // Bilgi kaydı (uyarı değil): beklenen kurulum adımı, Genel bakış'ın dikkat isteyenlerine düşmez
       const isletmeNotu = input.isletme && adlar.includes('businessName') ? `; işletme adı ${input.isletme}` : '';
       fx.audit(t, {
@@ -228,7 +260,8 @@ const profilAdi = (p: Pick<SubeProfili, 'isTuru' | 'ulke'>) => `${ISTURU_ADI[p.i
 
 /**
  * Mağaza ve yurt dışı ön ayarı, temizliğin işleminde (KP-12): ödeme türleri, şubenin oranlarında olmayan ürünler, kafe
- * rollerinin örnek hesapları. Hata fırlatırsa bütün temizlik geri alınır
+ * rollerinin örnek hesapları (kapanır), dili İngilizce mağazada kalan örnek hesapların adı. Hata fırlatırsa bütün temizlik
+ * geri alınır
  */
 function onAyarUygula(t: Tx, profil: SubeProfili): { ad: string; odeme: string[]; urun: number; hesap: string[] } {
   // Tohumun ödeme türleri (adı, cinsi ve kanalıyla eşleşen); kasada sonradan açılan tür kalır. Kasada hiç adisyon yok
@@ -260,6 +293,14 @@ function onAyarUygula(t: Tx, profil: SubeProfili): { ad: string; odeme: string[]
     if (!kapi || kapiAcik(kapi, profil)) continue;
     const r = t.update(schema.users).set({ active: false }).where(and(eq(schema.users.name, u.name), eq(schema.users.role, u.role), eq(schema.users.active, true))).run();
     if (r.changes) hesap.push(u.name);
+  }
+  // Açık kalan örnek hesapların adı fişte ("Garson Müdür") ve giriş ekranında görünür: dili İngilizce mağazada İngilizce.
+  // Kasada adı değiştirilmiş hesap kalır
+  if (onAyarMetinleri(profil)) {
+    for (const u of DEMO_USERS) {
+      const ad = ORNEK_HESAP_EN[u.role];
+      if (ad) t.update(schema.users).set({ name: ad }).where(and(eq(schema.users.name, u.name), eq(schema.users.role, u.role), eq(schema.users.active, true))).run();
+    }
   }
   return { ad: profilAdi(profil), odeme: yeni.map((m) => m.name), urun, hesap };
 }

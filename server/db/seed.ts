@@ -23,6 +23,12 @@ export const DEMO_USERS = [
 ] as const;
 
 /**
+ * Dili İngilizce mağaza kurulumunda açık kalan örnek hesapların adı (KP-19; server/sync/sitesiz-kurulum.ts yazar): ad fişte
+ * ve giriş ekranında görünür. Tohum ve Türkçe kurulum `DEMO_USERS`'taki adlarla kalır
+ */
+export const ORNEK_HESAP_EN: Partial<Record<(typeof DEMO_USERS)[number]['role'], string>> = { patron: 'Owner', mudur: 'Manager', kasiyer: 'Cashier' };
+
+/**
  * Boş veritabanına kurulum verisini yükler. Kafe kurulumunda (`AsilPOS-Kurulum.exe`, `npm start`) yalnız işletmenin
  * başlamak için gerektirdiği kurulum gelir: rol hesapları (örnek PIN'li), istasyonlar, yazıcı, köşkün masa planı ve
  * karaoke odası, ödeme türleri, sitenin menüsü (anlık görüntü; site bağlantısı kurulunca güncellenir) ve kasaya özgü

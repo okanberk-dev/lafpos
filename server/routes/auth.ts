@@ -4,14 +4,28 @@ import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db, schema } from '../db/client';
-import { DEMO_USERS } from '../db/seed';
+import { DEMO_USERS, ORNEK_HESAP_EN } from '../db/seed';
 import { type AppEnv, approverFor, clientKey, createSession, destroySession, findApprover, toAuthUser, verifyLoginPin } from '../lib/auth';
 import { body, HttpError } from '../lib/http';
 import { getSettings } from '../lib/settings';
 import { meDTO } from '../services/bootstrap';
+import { onAyarMetinleri } from '../sync/sitesiz-kurulum';
 import { PERMISSIONS, type Permission } from '@shared/permissions';
 
 export const authRoutes = new Hono<AppEnv>();
+
+/**
+ * Deneme modunun örnek PIN listesi. Mağaza şubesinde garson ve bar ekranı örnek hesapları kapalı (KP-12): listede de yok.
+ * Dili İngilizce mağazanın kurulumu örnek hesapları İngilizce adlandırır (KP-19), liste de öyle; hesabın adı sonradan
+ * değişse de liste karışık dilli kalmaz. Tohumun Türkçe adıyla duran örnek hesap varsa (önceki sürümle kurulmuş mağaza)
+ * ve öbür bütün şubelerde liste tohumun adlarıyla
+ */
+function ornekPinler(users: { name: string; role: string }[]): { name: string; pin: string }[] {
+  const profil = kasaProfili();
+  const acik = DEMO_USERS.filter((u) => rolAcik(u.role, profil));
+  const ingilizce = onAyarMetinleri(profil) !== null && !acik.some((u) => users.some((x) => x.role === u.role && x.name === u.name));
+  return acik.map((u) => ({ name: (ingilizce && ORNEK_HESAP_EN[u.role]) || u.name, pin: u.pin }));
+}
 
 /** Giriş ekranı: etkin personelin adı ve rengi (PIN yok). Kurulum modunda örnek PIN'ler de döner. */
 authRoutes.get('/users', (c) => {
@@ -25,8 +39,7 @@ authRoutes.get('/users', (c) => {
   return c.json({
     users,
     businessName: s.businessName,
-    // Mağaza şubesinde garson ve bar ekranı örnek hesapları kapalı (KP-12): örnek PIN'leri de listede yok
-    demoPins: s.demoMode ? DEMO_USERS.filter((u) => rolAcik(u.role, kasaProfili())).map((u) => ({ name: u.name, pin: u.pin })) : null,
+    demoPins: s.demoMode ? ornekPinler(users) : null,
   });
 });
 
