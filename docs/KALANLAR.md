@@ -95,6 +95,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
 | #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.58.0 |
+| #… | Panelin mağaza alanları kasaya: panelin perakende kaleminde (r<numara>) barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı ve vergi kodu iner; bozuk alan yalnız kendini düşürür; kod başka üründeyse çekim düşmez; alanları bilmeyen sürümden geçişte bir kez koşulsuz çekim; bu ürünlerde altı alan kasada salt okunur (KP-22a; göç yok, profil ve menü kipi seviyesi artmaz) | 0.64.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -140,8 +141,8 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
    taşır, canlı özette iade toplamı yok.
 7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
    **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
-   `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panel kalemde `taxCode`
-   gönderince kasa hazır.
+   `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panelin mağaza alanları ve
+   `taxCode` kasaya iner (KP-22a, 0.64.0); sayımın perakende kimliğiyle eşleşmesi bu maddede kalır.
 8. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
    kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar.
 9. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
