@@ -136,9 +136,14 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
    ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı, düğmeler, kayıt
    bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç).
 5. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
-6. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan mağaza kasasında da kafenin ekranlarını (masa, bar, platform, adisyon)
-   gösterir, Kenya kasasına %16'lı ürün ekleyemez, ürün komutunda vergi kodu seçmez, anlık görüntü ürün listesini eskisi gibi
-   taşır, canlı özette iade toplamı yok.
+6. **KP-11 Uzaktan'da kasa başına profil:** 1. dilim ana dalda (0.65.0): "Tümü"nün toplamı, toplamın günü, açılış
+   verisinin şubesi, şubelerin ayar farkı ve asistanın `acik_adisyon` ile `sube_karsilastirma` araçları para birimine
+   göre; başka para birimli şube kendi satırında, toplama girmez. Kalan: tek şubenin Uzaktan ekranları (patron paneli,
+   raporlar, ürün listesi, komut pencereleri) ve asistanın tek şube araçları o kasanın tutarını Türk lirası simgesiyle ve
+   Türkçe kuralla yazar ve okur (Uzaktan'dan Kenya kasasına yazılan "5,000" 5 şilin olur). Uzaktan mağaza kasasında da
+   kafenin ekranlarını (masa, bar, platform, adisyon) gösterir, Kenya kasasına %16'lı ürün ekleyemez, ürün komutunda vergi
+   kodu seçmez, anlık görüntü ürün listesini eskisi gibi taşır, canlı özette iade toplamı yok; ayar farkı aynı yabancı para
+   birimli şubeleri kendi aralarında karşılaştırmaz.
 7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
    **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
    `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panelin mağaza alanları ve

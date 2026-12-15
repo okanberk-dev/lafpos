@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.65.0 (15 Aralık 2026)
+
+- AsilPOS Uzaktan'da "Tümü" yalnız Türk lirasıyla çalışan şubeleri toplar. Başka para birimiyle çalışan şube (yurt
+  dışındaki mağaza) kendi satırında kendi para birimiyle görünür ve toplama girmediği yazılır. O şubenin yeni güne önce
+  geçmesi öteki şubeleri toplamdan düşürmez. Şubelerin ayar farkı o şubeyi kafelerle karşılaştırmaz; asistanın şube
+  karşılaştırması da aynı kuralla çalışır. Kasa güncellemesi gerekmez. Bütün şubeleri Türk lirasıyla çalışan işletmede
+  hiçbir şey değişmedi.
+
 ## 0.64.0 (15 Aralık 2026)
 
 - Mağaza kasasında Asil yönetim panelinden gelen ürünlerin barkodu, stok kodu, grup kodu, renk ve ebat gibi nitelikleri,
