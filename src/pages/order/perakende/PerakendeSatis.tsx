@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, Minus, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, Minus, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { tl } from '@shared/money';
@@ -24,6 +24,7 @@ import { useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { BillReceipt, printNow } from '@/lib/print';
+import { useEk } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -49,6 +50,8 @@ import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
  * - Adet: + ve − ya da yazarak. Azaltmak ve sıfıra inmek kalemin iptalidir (var olan yetki ve onay, denetim kaydı).
  *   Metre ve kilo tam adetle satılır (birimi satırda yazar); kesirli miktar KP-15a'nın dışında.
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
+ * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
+ *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
  * - Ekranda "adisyon" ve "masa" geçmez; metinler sözlükten (`perakende.*`).
  */
 export default function PerakendeSatis() {
@@ -115,6 +118,7 @@ function Satis({ id }: { id: string }) {
   const dil = useDilDegeri();
   const boot = useBoot();
   const can = useCan();
+  const iadeVar = useEk('magazaIade') && can('iade.yap');
   const navigate = useNavigate();
   const qc = useQueryClient();
   const urunListesi = useProducts();
@@ -651,6 +655,7 @@ function Satis({ id }: { id: string }) {
     { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
+    { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: { satis: order.id } }), show: iadeVar },
     { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;

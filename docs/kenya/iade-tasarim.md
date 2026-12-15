@@ -45,6 +45,13 @@ Panelin gün sonu şeması (`lafmaliyet` ana dal, `src/lib/asilpos/day.ts` `posD
 
 ## 2. Akış
 
+Giriş iki yerden, aynı kapıyla (`magazaIade` eki ve `iade.yap`): Kasa › Bugün'ün "İade" düğmesi ve satış ekranının İşlemler
+menüsü (15 Aralık 2026, kasa 0.59.0). Satış ekranından gelince satışın kimliği adres durumunda taşınır (`state: { satis }`,
+`src/lib/nav.ts` `iadeDonusu`): İade'nin başlığında, iade bitince sonuç kartında "Satışa dön" o satışa döner, rayda Satış
+etkin kalır. Açık satış sunucuda durur; geçiş ona hiçbir şey yazmaz. Bugünün fişi iki girişte de Siparişler › kapananlardan.
+"Satışa dön" geçmişi geri sarar, satışın ikinci kaydı oluşmaz: Geri satıştan önceki ekrana gider, ödemeden sonra kapanan
+satışı açmaz. İade isteği yoldayken ekrandan çıkılırsa sonucu bildirim söyler (yapıldı, yapılmadı, sonucu alınamadı).
+
 1. **Fişi bul** (`POST /api/iade/ara`, `iade.yap`): fiş no (adisyon no), ödeme işlem kodu (KP-18; M-Pesa ya da kart onay
    kodu, normal biçimde aranır), tarih ve tutar aralığı. Yalnız kapanmış, kasada satılmış (`source: pos`, online ödenmemiş,
    platformsuz) ve **bugünün iş gününden önceki** günlerin siparişleri; iade süresinin içindeki günlerle sınırlı. Süre dışı
@@ -162,7 +169,6 @@ varken).
   yalnız ekleme ister; `magazakredisi` özelliği kapısı kullanılır.
 - **KP-26 vergi bildirimi:** her geri alma iade belgesinden geçer; bildirim belge no'su (`R-…`), asıl satışın fatura no'su,
   neden kodu ve alıcı adıyla gider. Belgenin satırları oran ve vergi kodunu donmuş taşır.
-- **KP-15a satış ekranı:** ikisi kasa 0.58.0 ile birlikte ana dalda; satış ekranının İşlemler menüsüne "İade" girişi kalan iş (KP-17), bugün giriş Kasa ekranında.
 - **Panel (ayrı PR, Asil yönetim paneli deposu):** `posDaySchema`'ya `iadeler` (soft), Kasa raporunda ve Satışlar'da ayrı
   satır, beklenen nakitten `iadeler.cash` (Kasa raporu formu, gün sonu e-postası ve Z dosyası yolunun üçünde), Kasa raporu
   metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu kasa sürümü o PR'dan sonra

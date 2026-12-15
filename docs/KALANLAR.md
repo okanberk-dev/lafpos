@@ -119,23 +119,22 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 1. **KP-15b** satış ekranında beklet ve geri çağır, aynı grubun öbür renk ve ebatları, müşteri ve KRA PIN'i.
 2. **KP-17b** değişim (iade belgesi + yeni satış) ve mağaza kredisi (iade yolu listesine `magaza_kredisi`, kendi defteri;
    `magazakredisi` özelliğinin kapısı).
-3. **KP-17 satış ekranından İade girişi:** satış ekranının İşlemler menüsüne "İade"; bugün giriş Kasa › Bugün'de.
-4. **KP-19 fiş:** İngilizce başlıklar (fişin "KDV oranı / matrah" başlığı dahil), iade fişinin okutulabilir kodu (bugün
+3. **KP-19 fiş:** İngilizce başlıklar (fişin "KDV oranı / matrah" başlığı dahil), iade fişinin okutulabilir kodu (bugün
    fişte barkod ya da QR yok, iade fiş no ile aranır).
-5. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve `tam_birim`
+4. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve `tam_birim`
    ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı, düğmeler, kayıt
    bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç).
-6. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
-7. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan mağaza kasasında da kafenin ekranlarını (masa, bar, platform, adisyon)
+5. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
+6. **KP-11 Uzaktan'da kasa başına profil:** Uzaktan mağaza kasasında da kafenin ekranlarını (masa, bar, platform, adisyon)
    gösterir, Kenya kasasına %16'lı ürün ekleyemez, ürün komutunda vergi kodu seçmez, anlık görüntü ürün listesini eskisi gibi
    taşır, canlı özette iade toplamı yok.
-8. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
+7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
    **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
    `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panel kalemde `taxCode`
    gönderince kasa hazır.
-9. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
+8. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
    kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar.
-10. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+9. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
 

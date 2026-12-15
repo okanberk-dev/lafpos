@@ -142,17 +142,38 @@ export function useSetNavOrigin(to: string | null) {
 
 /**
  * Menüde olmayan ekranın menüdeki yeri: Eğitim cihazı Kasa'dan açılır, adisyon geldiği ekranın (`origin`; bilinmiyorsa
- * hiçbir öğe etkin değil). Menüdeki ekranlar için null: onları adres zaten eşler
+ * hiçbir öğe etkin değil), İade satış ekranından açıldıysa Satış'ın, değilse Kasa'nın. Menüdeki ekranlar için null: onları
+ * adres zaten eşler
  */
 export function navAlias(pathname: string, origin: string | null): string | null {
-  if (pathname === '/cihaz' || pathname === '/iade') return '/kasa';
+  if (pathname === '/cihaz') return '/kasa';
+  if (pathname === '/iade') return origin ?? '/kasa';
   if (pathname.startsWith('/adisyon/')) return origin;
   return null;
 }
 
+/**
+ * İade ekranının geldiği satış (KP-17): mağaza satış ekranının İşlemler menüsü satışın kimliğini adres durumunda verir
+ * (`state: { satis }`), İade "Satışa dön" ile o satışın adresine döner. Kasa'dan ya da adresle açılan İade'de null
+ */
+export function iadeDonusu(state: unknown): string | null {
+  const satis = (state as { satis?: unknown } | null | undefined)?.satis;
+  return typeof satis === 'string' && satis ? `/adisyon/${satis}` : null;
+}
+
+/**
+ * Tarayıcının geçmişinde bu ekrandan önce uygulamanın bir ekranı var mı. Yönlendirici (BrowserRouter) kaydın sırasını
+ * `history.state.idx`'te tutar; sekmenin ilk ekranında 0. Geldiği ekrana dönen bağlantı buna bakar: varsa geçmişi geri sarar
+ * (`navigate(-1)`), yoksa ekranın adresine geçer
+ */
+export function oncekiEkranVar(gecmisDurumu: unknown): boolean {
+  const sira = (gecmisDurumu as { idx?: unknown } | null | undefined)?.idx;
+  return typeof sira === 'number' && sira > 0;
+}
+
 /** Menüde olmayan ekranların telefon üst şeridindeki adı */
 export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı', '/yardim': 'Yardım' };
-/** Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan açılır) */
+/** Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan ya da satış ekranından açılır) */
 export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik' };
 
 /** Yönetim paneli ve raporlar Innex kabuğunda açılır; kasanın sol menüsü ve üst şeridi orada çizilmez */
