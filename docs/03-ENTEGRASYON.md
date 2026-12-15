@@ -1941,6 +1941,16 @@ göndermez, eski kasa yok sayar):
   yazılır. Tohumun kendisi değişmez: kafe ve Türkiye kurulumu bayt bayt aynı (`tests/profil-kapilari-sabit.test.ts`).
   Kayıt: `kurulum.sitesiz`'in `profil` alanı (`{isTuru, ulke}`); denetim iletisi "Şube kurulumu (Nairobi, mağaza, KE): …
   masa yok; ödeme türleri Cash, Card, M-Pesa".
+- **Mağazanın hazır metinleri şubenin dilinde (KP-19, 15 Aralık 2026; kasa 0.61.0).** Profili `isTuru: perakende` ve
+  `dil: en` olan şubenin kurulumunda, aynı işlemde, fişe ve müşteriye görünen varsayılanlar İngilizce yazılır
+  (`onAyarMetinleri`): fiş altı, iptal, indirim, ikram, ödenmez ve zayi nedenleri, boy adları, müşteri ekranının yazıları,
+  açık kalan örnek hesapların adı (Owner, Manager, Cashier). Yalnız hâlâ varsayılanında duran ayar değişir. Ayrım şube
+  profilinin dilinden, cihazın dilinden değil. Türkçe dilli mağazada ve her kafede yazılan değerler aynıdır; kurulmuş kasada
+  veri göçü yok, metinler Yönetim › Ayarlar'dan düzenlenir. Panelin `kimlik.fisAlt`'ı doluysa fiş altının üstüne biner.
+  Giriş ekranının örnek PIN listesi de bu adlarla ve tek dildedir: hesabın adı sonradan değişse de İngilizce kalır; örnek
+  hesabı tohumun Türkçe adıyla duran (önceki sürümle kurulmuş) mağazada Türkçedir. Ödenmez penceresinin neden önerisi dili
+  İngilizce olan her şubede (kurulu kasa ve kafe dahil) neden listesinde duran karşılığıdır; listede karşılığı yoksa öneri
+  gelmez (`tests/sitesiz-kurulum.test.ts`, `tests/odenmez-kisi.test.ts`).
 - **Sonradan gelen profil kurulumu değiştirmez.** Temizlik bir kez yapılır. Bağlantı sorusuyla (§4b), gün kapanınca
   bekleyen olarak ya da yeniden kurulumla gelen ya da değişen profil, gerçek kullanımdan önce de (gün kapalı, satış yok;
   kilit yalnız gerçek kullanımda, §4i), masalara, ödeme türlerine, ürünlere ve hesaplara dokunmaz. Uygulanan profilin iş

@@ -1,5 +1,6 @@
 import type { Permission } from './permissions';
 import type { Role } from './permissions';
+import type { Dil } from './profil';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO, PublicSettings } from './types';
 
 /**
@@ -52,11 +53,16 @@ export function compReasonText(kind: CompKind | null, reason: string | null): st
 
 /**
  * Ödenmez penceresinin neden önerisi: patron seçilince "Patron hesabı", öteki personelde "Personel yemeği"; müşteride
- * öneri yok. Kasiyerin yazdığı neden ezilmez (öneri yalnız boş ya da önceki öneri duruyorsa yazılır)
+ * öneri yok. Kasiyerin yazdığı neden ezilmez (öneri yalnız boş ya da önceki öneri duruyorsa yazılır). Dili İngilizce şubede
+ * (`dil: 'en'`, şube profili) öneri kasanın neden listesinde duran karşılığıdır: kurulumun İngilizce listesinde
+ * "Owner's account" ya da "Staff use" (server/sync/sitesiz-kurulum.ts `onAyarMetinleri`), Türkçe listede Türkçesi, ikisi de
+ * yoksa öneri yok
  */
-export function odenmezSuggestion(kind: CompPersonKind, role: Role | null): string | null {
+export function odenmezSuggestion(kind: CompPersonKind, role: Role | null, sube?: { dil?: Dil; nedenler: readonly string[] }): string | null {
   if (kind !== 'user') return null;
-  return role === 'patron' ? 'Patron hesabı' : 'Personel yemeği';
+  const [tr, en] = role === 'patron' ? ['Patron hesabı', "Owner's account"] : ['Personel yemeği', 'Staff use'];
+  if (sube?.dil !== 'en') return tr;
+  return [en, tr].find((n) => sube.nedenler.includes(n)) ?? null;
 }
 
 /** Telefonun son dört hanesi ("0530 000 11 22" → "1122"); dört haneden kısa ya da boşsa null */

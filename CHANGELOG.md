@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.61.0 (15 Aralık 2026)
+
+- İngilizce kullanılan mağaza şubesinin kasası yeni kurulurken fişin altındaki teşekkür cümlesi, iptal ve indirim
+  nedenleri, boy adları, müşteri ekranının yazıları ve örnek hesapların adları da İngilizce gelir. Kurulu kasaların kayıtlı
+  metinleri değişmez.
+- Dili İngilizce olan şubede Ödenmez penceresi kişi seçilince nedeni yalnız Ayarlar'daki Ödenmez nedenleri listesinde
+  karşılığı varsa kendisi yazar; yoksa neden boş kalır, kasiyer seçer ya da yazar. Türkçe şubelerde hiçbir şey değişmedi.
+
 ## 0.60.0 (15 Aralık 2026)
 
 - Kasadan çıkan fişin dili artık şubenin dilidir; kasiyerin cihazında seçtiği dil yalnız ekranı değiştirir. Kenya

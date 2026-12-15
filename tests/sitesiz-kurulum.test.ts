@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Harness, startApp } from './harness';
 
@@ -10,7 +10,8 @@ import { type Harness, startApp } from './harness';
  * ilk açılışın L'Affogato tohumuyla) kurulum kodunu verir; panelin yanıtı üst düzeyde `site: false` ve `kip: 'panel'`
  * der (panel DS-1). Kasa L'Affogato menüsü, köşkün masa planı ve karaoke olmadan kalır, tek "Salon" bölümü ve 8 masa,
  * menünün kaynağı Asil yönetim paneli; fiş altında site adresi yok, işletme adı ve fiş başlığı yalnız panel `isletme`
- * verirse değişir (yoksa franchise markası kalır); personel, ödeme türleri ve istasyonlar yerinde.
+ * verirse değişir (yoksa franchise markası kalır); personel, ödeme türleri ve istasyonlar yerinde. Dili İngilizce mağazada
+ * fişe ve müşteriye görünen hazır metinler İngilizce, Türkçe mağazada bugünkü gibi (KP-19).
  * Tohum sırası: tohum kurulum yanıtından ÖNCE koşar (server/index.ts), yanıt sonra gelir.
  */
 
@@ -156,5 +157,143 @@ describe('karşılama sihirbazı (Genel bakış)', () => {
     const menu = r.steps.find((s) => s.key === 'menu')!;
     expect(menu).toMatchObject({ title: 'Menü', done: false });
     expect(`${menu.title} ${menu.detail}`).not.toMatch(/(^|[^\p{L}])(site|uygulama|web|laffogato)/iu);
+  });
+});
+
+/**
+ * Mağazanın hazır metinleri şubenin dilinde (KP-19): profil kurulum yanıtında gelir, kurulum fiş altını, nedenleri, boy
+ * adlarını, müşteri ekranını ve örnek hesapların adını profilin diliyle yazar. Her deneme kasayı kurulumdan önceki haline
+ * (tohumun ayarları ve hesapları, açılışın tek seferlik ayar düzeltmeleri yapılmış) döndürür
+ */
+describe('mağazanın hazır metinleri şubenin dilinde (KP-19)', () => {
+  const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }] }, ozellikler: ['barkod'] };
+  const TR = { v: 1, ulke: 'TR', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', ozellikler: ['barkod'] };
+  const METINLER = ['receiptFooter', 'voidReasons', 'discountReasons', 'compReasons', 'odenmezReasons', 'zayiReasons', 'sizeLabels', 'customerDisplay'] as const;
+  const TURKCE = {
+    voidReasons: ['Yanlış giriş', 'Müşteri vazgeçti', 'Ürün bitti', 'Geç kaldı', 'Hatalı hazırlandı'],
+    discountReasons: ['Öğrenci', 'Çalışan'],
+    compReasons: ['Müdavim', 'Doğum günü', 'Gecikme özrü', 'Personel', 'Tadım'],
+    odenmezReasons: ['Personel yemeği', 'Patron hesabı', 'Müşteri şikâyeti', 'Deneme'],
+    zayiReasons: ['Döküldü', 'Yanlış hazırlandı', 'Bozuk / bayat', 'Müşteri iade etti'],
+    sizeLabels: { M: 'Orta', L: 'Büyük' },
+  };
+
+  /** Kurulum yanıtı verilmemiş kasa; `once` kurulumdan önce kasada elle yapılmış değişiklik */
+  async function kur(profil: unknown, once: (t: typeof import('../server/lib/settings')) => void = () => {}) {
+    const { db, schema } = await import('../server/db/client');
+    const ayarlar = await import('../server/lib/settings');
+    const { SITESIZ_KEY } = await import('../server/sync/sitesiz-kurulum');
+    const { TOHUM_KEY, DEMO_USERS } = await import('../server/db/seed');
+    const { kurulumuUygula } = await import('../server/sync/kurulum-kodu');
+    db.delete(schema.syncState).where(inArray(schema.syncState.key, [SITESIZ_KEY, 'ayar-guncellemeleri'])).run();
+    db.delete(schema.settings).where(inArray(schema.settings.key, [...METINLER])).run();
+    ayarlar.ayarOnbelleginiBirak();
+    ayarlar.setSyncState(TOHUM_KEY, { at: 1, kategoriler: [], urunler: [], gruplar: [], bolumler: [], masalar: [] });
+    for (const u of DEMO_USERS) db.update(schema.users).set({ name: u.name, active: true }).where(eq(schema.users.role, u.role)).run();
+    // Açılış (server/index.ts): tek seferlik düzeltmeler kurulum yanıtından önce; indirim nedenlerini kayda yazar
+    ayarlar.upgradeStoredSettings();
+    expect(db.select().from(schema.settings).all().some((r) => r.key === 'discountReasons')).toBe(true);
+    once(ayarlar);
+    kurulumuUygula({ sube: { id: 'kadikoy', ad: 'Kadıköy' }, edits: {}, profil } as never, Date.now());
+    // Kurulumdan sonra yeniden açılış: düzeltmeler yinelenmez, yazılan metin kalır
+    ayarlar.upgradeStoredSettings();
+    const s = ayarlar.getLocalSettings();
+    return {
+      metin: Object.fromEntries(METINLER.map((k) => [k, s[k]])) as Pick<typeof s, (typeof METINLER)[number]>,
+      kayitli: db.select().from(schema.settings).all().map((r) => r.key).filter((k) => (METINLER as readonly string[]).includes(k)).sort(),
+      hesap: db.select().from(schema.users).all().filter((u) => u.active).map((u) => `${u.role}|${u.name}`).sort(),
+      giris: await girisEkrani(),
+    };
+  }
+
+  const INGILIZCE_PINLER = [{ name: 'Owner', pin: '1897' }, { name: 'Manager', pin: '2468' }, { name: 'Cashier', pin: '1111' }];
+  const girisEkrani = () => h.ok<{ users: { name: string }[]; demoPins: { name: string; pin: string }[] }>('', 'GET', '/auth/users');
+  /** Yönetim › Personel'den ad değişikliği (patron) */
+  async function adiDegistir(rol: 'patron' | 'mudur' | 'kasiyer', name: string) {
+    const { db, schema } = await import('../server/db/client');
+    const u = db.select().from(schema.users).where(eq(schema.users.role, rol)).get()!;
+    await h.ok('patron', 'PATCH', `/admin/users/${u.id}`, { name });
+  }
+
+  it('İngilizce profil (Kenya): fiş altı, nedenler, boy adları, müşteri ekranı ve örnek hesaplar İngilizce; yeniden açılışta kalır', async () => {
+    const { PUBLIC_DEFAULTS } = await import('../server/lib/settings');
+    const { metin, hesap, giris } = await kur(KE);
+    expect(metin).toEqual({
+      receiptFooter: 'Thank you for shopping with us',
+      voidReasons: ['Entered by mistake', 'Customer changed their mind', 'Exchange / size', 'Out of stock', 'Damaged item'],
+      discountReasons: ['Student', 'Staff'],
+      compReasons: ['Regular customer', 'Birthday', 'Goodwill gesture', 'Staff', 'Sample'],
+      odenmezReasons: ['Staff use', "Owner's account", 'Customer complaint', 'Test sale'],
+      zayiReasons: ['Broken', 'Damaged packaging', 'Faulty item', 'Returned by customer'],
+      sizeLabels: { M: 'Medium', L: 'Large' },
+      customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
+    });
+    expect(JSON.stringify(metin)).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
+    expect(hesap).toEqual(['kasiyer|Cashier', 'mudur|Manager', 'patron|Owner']);
+    // Giriş ekranının örnek PIN'leri de aynı adlarla
+    expect(giris.users.map((u) => u.name)).toEqual(['Cashier', 'Manager', 'Owner']);
+    expect(giris.demoPins).toEqual(INGILIZCE_PINLER);
+    // Ödenmez penceresinin önerileri kurulumun listesinde (shared/comp.ts)
+    const { odenmezSuggestion } = await import('@shared/comp');
+    for (const rol of ['patron', 'kasiyer'] as const) expect(metin.odenmezReasons).toContain(odenmezSuggestion('user', rol, { dil: 'en', nedenler: metin.odenmezReasons }));
+    // Ekranlar açılış verisinden okur; metinler Yönetim › Ayarlar'ın sınırlarına sığar (aynı değerlerle kayıt geçer)
+    const boot = await h.ok<{ settings: Record<string, unknown> }>('kasa', 'GET', '/bootstrap');
+    expect(boot.settings).toMatchObject(metin);
+    await h.ok('patron', 'PUT', '/admin/settings', metin);
+  });
+
+  it('Türkçe profil (mağaza, Türkiye): yazılan değerler bugünkü gibi; yalnız fiş altından site adresi kalkar, hesap adları yerinde', async () => {
+    const { PUBLIC_DEFAULTS } = await import('../server/lib/settings');
+    const { metin, kayitli, hesap, giris } = await kur(TR);
+    expect(metin).toEqual({ ...TURKCE, receiptFooter: 'Bizi tercih ettiğiniz için teşekkürler', customerDisplay: PUBLIC_DEFAULTS.customerDisplay });
+    // Kurulum yalnız fiş altını yazar (indirim nedenleri açılışın düzeltmesinden)
+    expect(kayitli).toEqual(['discountReasons', 'receiptFooter']);
+    expect(hesap).toEqual(['kasiyer|Kasa', 'mudur|Müdür', 'patron|Patron']);
+    expect(giris.demoPins).toEqual([{ name: 'Patron', pin: '1897' }, { name: 'Müdür', pin: '2468' }, { name: 'Kasa', pin: '1111' }]);
+  });
+
+  it('kurulumdan önce kasada değiştirilmiş metin ve hesap adı İngilizce profilde de kalır', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { metin, hesap, giris } = await kur(KE, (ayarlar) => {
+      ayarlar.updateSettings({ voidReasons: ['Wrong colour'], receiptFooter: 'Karibu tena' });
+      db.update(schema.users).set({ name: 'Akinyi' }).where(eq(schema.users.role, 'mudur')).run();
+    });
+    expect(metin).toMatchObject({ voidReasons: ['Wrong colour'], receiptFooter: 'Karibu tena', discountReasons: ['Student', 'Staff'], sizeLabels: { M: 'Medium', L: 'Large' } });
+    expect(hesap).toEqual(['kasiyer|Cashier', 'mudur|Akinyi', 'patron|Owner']);
+    // Adı değişen hesabın örnek PIN'i de İngilizce adla: liste karışık dilli kalmaz
+    expect(giris.demoPins).toEqual(INGILIZCE_PINLER);
+  });
+
+  it('örnek PIN listesi tek dilde: İngilizce mağazada kurulumdan sonra hesap adı değişince de İngilizce', async () => {
+    await kur(KE);
+    await adiDegistir('mudur', 'Grace');
+    expect((await girisEkrani()).demoPins).toEqual(INGILIZCE_PINLER);
+    await adiDegistir('kasiyer', 'Otieno');
+    await adiDegistir('patron', 'Wanjiru');
+    expect((await girisEkrani()).demoPins).toEqual(INGILIZCE_PINLER);
+  });
+
+  it('örnek PIN listesi: hesapları Türkçe adla kurulmuş İngilizce mağazada ve Türkçe profilde bugünkü gibi', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { DEMO_USERS } = await import('../server/db/seed');
+    const turkce = [{ name: 'Patron', pin: '1897' }, { name: 'Müdür', pin: '2468' }, { name: 'Kasa', pin: '1111' }];
+    // Önceki sürümle kurulmuş İngilizce mağaza: örnek hesaplar tohumun adıyla duruyor, biri sonradan değişmiş
+    await kur(KE);
+    for (const u of DEMO_USERS) db.update(schema.users).set({ name: u.name }).where(eq(schema.users.role, u.role)).run();
+    expect((await girisEkrani()).demoPins).toEqual(turkce);
+    await adiDegistir('mudur', 'Grace');
+    expect((await girisEkrani()).demoPins).toEqual(turkce);
+    // Türkçe mağazada hesaba elle "Manager" adı verilse de liste Türkçe
+    await kur(TR);
+    await adiDegistir('mudur', 'Manager');
+    expect((await girisEkrani()).demoPins).toEqual(turkce);
+  });
+
+  it('ayrım mağazanın dilinden: Türkçe dilli Kenya mağazasında ve kafede hazır İngilizce metin yok', async () => {
+    const { onAyarMetinleri } = await import('../server/sync/sitesiz-kurulum');
+    const { VARSAYILAN_PROFIL } = await import('@shared/profil');
+    const p = (o: object) => ({ ...VARSAYILAN_PROFIL, ...o }) as typeof VARSAYILAN_PROFIL;
+    expect(onAyarMetinleri(p({ isTuru: 'perakende', dil: 'en' }))).not.toBeNull();
+    for (const o of [{}, { isTuru: 'perakende' }, { isTuru: 'perakende', ulke: 'KE' }, { ulke: 'KE', dil: 'en' }]) expect(onAyarMetinleri(p(o))).toBeNull();
   });
 });
