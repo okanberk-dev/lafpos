@@ -64,6 +64,9 @@ export function staleDayParts(day: { date: string }, nowMs = Date.now(), dil: Di
   return { dun: day.date === addDays(today, -1), tarih: (dil === 'en' ? dayMonthFmtEn : dayMonthFmt).format(new Date(`${day.date}T12:00:00Z`)) };
 }
 
+/** `staleDayMessage`'ın dünün günü için başı (şeridi sözlükten kuran ekran "dün mü"yü sunucunun metninden okur) */
+const STALE_DUN = 'Dünün günü açık';
+
 /**
  * Açık gün bugünün iş gününden eskiyse (gün sonu alınmadan 05:00 geçti) kasanın uyarısı, değilse null. Sunucu yeni
  * satışı bu metinle reddeder (409 `stale_day`), Kasa ekranı aynı metni bant olarak gösterir.
@@ -71,7 +74,17 @@ export function staleDayParts(day: { date: string }, nowMs = Date.now(), dil: Di
 export function staleDayMessage(day: { date: string; zNo: number }, nowMs = Date.now()): string | null {
   const p = staleDayParts(day, nowMs);
   if (!p) return null;
-  return p.dun ? `Dünün günü açık (${p.tarih}, Z ${day.zNo}). Önce gün sonunu alın` : `${p.tarih} günü hâlâ açık (Z ${day.zNo}). Önce gün sonunu alın`;
+  return p.dun ? `${STALE_DUN} (${p.tarih}, Z ${day.zNo}). Önce gün sonunu alın` : `${p.tarih} günü hâlâ açık (Z ${day.zNo}). Önce gün sonunu alın`;
+}
+
+/**
+ * Sunucunun eski gün uyarısı (`staleDayMessage`) varken şeridin parçaları: karar sunucunun, istemcinin saati sunucudan
+ * geride kalıp 05:00'ın öbür yanında olsa da (staleDayParts null) parça döner. Dün mü sunucunun metninden, tarih günün
+ * kendisinden ve dilde. Uyarı yoksa null
+ */
+export function staleBandParts(serverMessage: string | null | undefined, day: { date: string } | null | undefined, dil: Dil): { dun: boolean; tarih: string } | null {
+  if (!serverMessage || !day) return null;
+  return { dun: serverMessage.startsWith(STALE_DUN), tarih: (dil === 'en' ? dayMonthFmtEn : dayMonthFmt).format(new Date(`${day.date}T12:00:00Z`)) };
 }
 
 /** İş gününün başladığı an (o tarihin 05:00'i, İstanbul = UTC+3, yaz saati yok) */

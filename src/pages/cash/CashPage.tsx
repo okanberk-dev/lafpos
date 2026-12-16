@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { parseTL, tl } from '@shared/money';
 import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
-import { fmtDateLong, fmtDateShort, fmtTime, staleDayParts } from '@shared/time';
+import { fmtDateLong, fmtDateShort, fmtTime, staleBandParts } from '@shared/time';
 import { type BusinessDayDTO, CASH_MOVE_PAYMENTS, type CashMovePayment, type ShiftCountDTO, type ZSummary } from '@shared/types';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
@@ -431,7 +431,8 @@ export default function CashPage() {
   const shiftCounts = current.data?.shiftCounts ?? [];
   // Dünden kalan açık günün uyarısı: Türkçede sunucunun metni aynen, başka dilde aynı kuralla sözlükten (gün ve ay adı da)
   const staleServer = current.data?.stale ?? null;
-  const staleParts = staleServer && day && dil !== 'tr' ? staleDayParts(day, Date.now(), dil) : null;
+  // Türkçede sunucunun metni aynen; öbür dillerde şerit sözlükten, kararı sunucunun (istemcinin saati geride olsa da)
+  const staleParts = dil === 'tr' ? null : staleBandParts(staleServer, day, dil);
   const stale = staleParts && day ? t(staleParts.dun ? 'kasa.eskiGun.dun' : 'kasa.eskiGun.eski', { tarih: staleParts.tarih, z: day.zNo }) : staleServer;
   const closedDay = day ? null : (current.data?.closedToday ?? null);
   // Sayımsız kapanan son gün: "Günü aç" kartında (otomatik gün sonu 05:00'ten sonra kapattıysa bugünün kartı yok)
@@ -745,10 +746,7 @@ export default function CashPage() {
                   >
                     <span className="tabular font-headline text-[15px] font-bold">Z {d.zNo}</span>
                     <span className="min-w-0">
-                      {/* İngilizcede haftanın günüyle uzun: en dar telefonda kısalırsa tamamı başlıkta */}
-                      <span className="block truncate text-sm font-medium" title={fmtDateLong(d.date, dil)}>
-                        {fmtDateLong(d.date, dil)}
-                      </span>
+                      <GecmisGunTarihi date={d.date} />
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                         <span>{d.closedAt ? t('kasa.gecmis.adisyon', { sayi: d.receipts ?? 0 }) : t('kasa.gecmis.acik')}</span>
                         {d.closedAt && d.cashDiff == null && <Badge tone="warn">{t('kasa.gecmis.foyYok')}</Badge>}
@@ -1008,6 +1006,20 @@ export default function CashPage() {
       <ShiftHandoverModal open={handover} onClose={() => setHandover(false)} summary={summary} prevDiff={shiftCounts.at(-1)?.diff ?? 0} />
     </div>
     </Stage>
+  );
+}
+
+/**
+ * Geçmiş günler satırının tarihi. Türkçede eskisi gibi başlıksız (kafenin HTML'i aynı); öbür dillerde haftanın günüyle
+ * uzun ("Wednesday, 16 December 2026"), en dar telefonda kısalırsa tamamı başlıkta
+ */
+export function GecmisGunTarihi({ date }: { date: string }) {
+  const dil = useDilDegeri();
+  const metin = fmtDateLong(date, dil);
+  return (
+    <span className="block truncate text-sm font-medium" title={dil === 'tr' ? undefined : metin}>
+      {metin}
+    </span>
   );
 }
 

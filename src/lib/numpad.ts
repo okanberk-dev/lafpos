@@ -1,4 +1,4 @@
-import { paraAyraclari, paraKesri, tlPlain } from '@shared/money';
+import { paraAyraclari, paraKesri } from '@shared/money';
 
 /**
  * Tuş takımının saf kuralları (Numpad, useNumpadKeys, ödeme penceresi): tuşun metne uygulanması ve fiziksel klavye
@@ -71,12 +71,18 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
 }
 
 /**
- * Kuruş tutarı tuş takımının metni olarak ("Bu tutarı yaz" gibi önceden yazılan tutar): Türk lirasında simgesiz tutarın
- * binlik noktası düşer ("5000,00", eskisi gibi); kesirsiz birimde (tam şilin) yalnız rakam ("5000"; `applyNumpadKey`
- * orada ayraç yazmaz, yerelin "5,000"ü metne girerse sonraki rakam tutarı bozar)
+ * Tutarın tuş takımındaki metni ("Bu tutarı yaz"): tuş takımının kendi biçimiyle, yerelin ayraçlarından bağımsız. Binlik
+ * ayraç yok, ondalık hep "," (`applyNumpadKey` öyle yazar, `groupTyped` gösterirken yerelinkine çevirir, `parseTL` aynı
+ * tutara okur). Kesir 0'da (tam şilin) yalnız tam birim ("5000"); kesirde kesir kadar hane ("5000,00"; kesir 1'de
+ * "1234,5"), kuruştan ince hane yazılmaz. Türk lirasında eski metinle aynı
  */
 export function tusMetni(k: number): string {
-  return paraKesri() === 0 ? String(Math.round(k / 100)) : tlPlain(k).replace(/\./g, '');
+  const kesir = Math.min(paraKesri(), 2);
+  const birim = 10 ** kesir;
+  const adet = Math.round(Math.abs(k) / 10 ** (2 - kesir));
+  const isaret = k < 0 && adet > 0 ? '-' : '';
+  const tam = Math.floor(adet / birim);
+  return kesir === 0 ? `${isaret}${tam}` : `${isaret}${tam},${String(adet % birim).padStart(kesir, '0')}`;
 }
 
 /**

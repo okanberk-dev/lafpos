@@ -4,8 +4,8 @@ import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
-import { paraAyarla, tl } from '@shared/money';
-import { fmtDateLong, fmtDateShort, staleDayMessage, staleDayParts } from '@shared/time';
+import { paraAyarla, parseTL, tl, tlPlain } from '@shared/money';
+import { fmtDateLong, fmtDateShort, staleBandParts, staleDayMessage, staleDayParts } from '@shared/time';
 import { openingSourceText } from '../src/lib/lafmaliyet';
 import { groupTyped, tusMetni } from '../src/lib/numpad';
 
@@ -341,5 +341,59 @@ describe('beklenen açılışı yaz: tuş takımının metni şubenin parasıyla
     expect(tusMetni(500000)).toBe('5000');
     expect(groupTyped(tusMetni(500000))).toBe('5,000');
     expect(tusMetni(1234500)).toBe('12345');
+  });
+});
+
+describe('inceleme: tuş takımının metni her yerel ve kesirde', () => {
+  // Tuş takımı ondalığı hep "," yazar (applyNumpadKey); metin yerelin ayraçlarından değil, bu biçimden kurulur ve
+  // parseTL ile aynı tutara döner
+  const dene = (profil: { paraBirimi: string; yerel: string; kesir: number }, k: number, metin: string, geri = k) => {
+    paraAyarla(profil);
+    expect(tusMetni(k), `${profil.yerel} kesir ${profil.kesir}: ${k}`).toBe(metin);
+    expect(parseTL(tusMetni(k)), `${profil.yerel} kesir ${profil.kesir}: ${metin} geri`).toBe(geri);
+  };
+  afterEach(() => paraAyarla(null));
+  it('Türk lirası (tr-TR) eskisiyle aynı', () => {
+    for (const k of [0, 5, 500000, 123456, 123456789]) {
+      paraAyarla(null);
+      const eski = tlPlain(k).replace(/\./g, '');
+      dene({ paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2 }, k, eski);
+    }
+  });
+  it('en-KE kesir 2, en-GB Türk lirası, kesir 1 ve kesir 0', () => {
+    dene({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 2 }, 500000, '5000,00');
+    dene({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 2 }, 123456789, '1234567,89');
+    dene({ paraBirimi: 'TRY', yerel: 'en-GB', kesir: 2 }, 500000, '5000,00');
+    dene({ paraBirimi: 'TRY', yerel: 'en-GB', kesir: 2 }, 123456, '1234,56');
+    dene({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 1 }, 123450, '1234,5');
+    dene({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 1 }, 500000, '5000,0');
+    dene({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 }, 1234500, '12345');
+  });
+});
+
+describe('inceleme: eski gün şeridi ve geçmiş günün tarihi', () => {
+  it('sunucu günü eski sayınca şerit istemcinin saatinden bağımsız sözlükten; dün mü sunucunun metninden', () => {
+    const gun = { date: '2026-10-25', zNo: 14 };
+    // İstemcinin saati sunucudan geride, 05:00'ın öbür yanında: istemci günü eski saymıyor
+    const geride = Date.UTC(2026, 9, 26, 1, 0);
+    expect(staleDayParts(gun, geride, 'en')).toBeNull();
+    const dun = staleDayMessage(gun, Date.UTC(2026, 9, 26, 9, 0));
+    expect(staleBandParts(dun, gun, 'en')).toEqual({ dun: true, tarih: '25 October' });
+    const eski = staleDayMessage(gun, Date.UTC(2026, 9, 28, 9, 0));
+    expect(staleBandParts(eski, gun, 'en')).toEqual({ dun: false, tarih: '25 October' });
+    expect(staleBandParts(null, gun, 'en')).toBeNull();
+    // Kasa ekranı Türkçede sunucunun metnini, öbür dillerde bu parçaları gösterir
+    const kod = yorumsuz(read('src/pages/cash/CashPage.tsx'));
+    expect(kod).toMatch(/staleBandParts\(staleServer, day, dil\)/);
+    expect(kod).not.toMatch(/staleDayParts\(/);
+  });
+
+  it('geçmiş günün tarihi: Türkçede başlık yok (kafe HTML aynı), öbür dillerde kısalırsa tamamı başlıkta', async () => {
+    const { GecmisGunTarihi } = (await load('src/pages/cash/CashPage.tsx')) as { GecmisGunTarihi: FC<{ date: string }> };
+    const tr1 = renderToStaticMarkup(createElement(GecmisGunTarihi, { date: '2026-12-16' }));
+    expect(tr1).toBe('<span class="block truncate text-sm font-medium">16 Aralık 2026 Çarşamba</span>');
+    useDil.setState({ dil: 'en' });
+    const en1 = renderToStaticMarkup(createElement(GecmisGunTarihi, { date: '2026-12-16' }));
+    expect(en1).toMatch(/^<span class="block truncate text-sm font-medium" title="Wednesday,? 16 December 2026">Wednesday,? 16 December 2026<\/span>$/);
   });
 });
