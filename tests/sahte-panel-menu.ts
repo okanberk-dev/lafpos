@@ -176,14 +176,19 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
       .map((t) => t.trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1'));
     if (inm.includes(isaret)) return new Response(null, { status: 304, headers: { 'cache-control': 'no-store', ...etag } });
     // `site` kipinde kalemler ve kategoriler gitmez
-    // Panel kalemleri kimlik sırasıyla verir (`after` bir kimliktir); kimliği sayı olmayan (bozuk) kalem sonda
+    // Panel kalemleri kimlik sırasıyla verir (`after` bir kimliktir); kimliği sayı olmayan (bozuk) kalem sonda. Mağaza
+    // kaleminin kimliği `r<numara>` (KP-22): sıra ve `after` numarasıyla, `nextAfter` yalnız rakam (panel `posMenuAfter`)
+    const no = (i: unknown) => {
+      const id = (i as { id?: unknown } | null)?.id;
+      return Number(typeof id === 'string' ? id.replace(/^r(?=[1-9]\d*$)/, '') : id);
+    };
     const sira = (i: unknown) => {
-      const n = Number((i as { id?: unknown } | null)?.id);
+      const n = no(i);
       return Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;
     };
     const hepsi = p.kaynak === 'site' ? [] : [...p.items].sort((a, b) => sira(a) - sira(b));
     const after = rawAfter === null ? null : Number(rawAfter);
-    const kalan = after === null ? hepsi : hepsi.filter((i) => Number((i as { id?: unknown } | null)?.id) > after);
+    const kalan = after === null ? hepsi : hepsi.filter((i) => no(i) > after);
     const liste = kalan.slice(0, p.sayfa);
     const complete = kalan.length <= p.sayfa;
     return json(
@@ -196,7 +201,7 @@ export function sahteMenuPaneli(init: Partial<SahteMenuPaneli> = {}): SahteMenuP
         isaret,
         nextPriceAt: p.nextPriceAt,
         complete,
-        ...(complete ? {} : { nextAfter: String((liste[liste.length - 1] as { id?: unknown } | undefined)?.id ?? '') }),
+        ...(complete ? {} : { nextAfter: String((liste[liste.length - 1] as { id?: unknown } | undefined)?.id ?? '').replace(/^r(?=[1-9])/, '') }),
         imageBase: p.imageBase,
         categories: p.kaynak === 'site' ? [] : p.categories,
         items: liste,

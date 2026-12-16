@@ -41,7 +41,8 @@ import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
-import { subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
+import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
+import type { ParaProfili } from '../shared/money.js';
 import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
 import { PANEL_KIM, panelKasa } from './_panel-kasa.js';
@@ -361,6 +362,12 @@ export interface SnapVersion {
   g?: SubeGunu;
   /** Kasanın bildirdiği şube adı (açılış verisinin `branchName`'i, yoksa Merkez'deki adı): seçicide Merkez adı yoksa */
   a?: string | null;
+  /**
+   * Şubenin para biçimi, yalnız Türk lirasından farklıysa (KP-11; açılış verisinin `profil`'inden, shared/uzaktan-sube.ts
+   * `subeParasi`): "Tümü" o şubeyi toplamaz. `s` gibi itmede özetten çıkarılır, ek komut ve ek anahtar yok; alanı olmayan
+   * kayıt (kafe, eski sürüm) Türk lirasıdır
+   */
+  p?: ParaProfili;
 }
 interface Versions {
   map: Record<string, SnapVersion>;
@@ -504,13 +511,14 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
     await redis('SET', snapshotKey(shop), JSON.stringify(snap), 'EX', SNAPSHOT_TTL_S);
     w = now;
   }
-  const boot = snap.bootstrap as { day?: { date?: unknown } | null; branchName?: unknown; branch?: { name?: unknown } | null } | undefined;
+  const boot = snap.bootstrap as { day?: { date?: unknown } | null; branchName?: unknown; branch?: { name?: unknown } | null; profil?: unknown } | undefined;
   const day = boot?.day?.date;
-  // "Tümü" için şubenin rakamları ve adı (özet zaten elde: ek okuma yok)
+  // "Tümü" için şubenin rakamları, adı ve (Türk lirası değilse) para birimi (özet zaten elde: ek okuma yok)
   const rakam = subeRakamlari(snap.patron);
   const gun = subeGunu(snap.patron);
   const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
-  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}) };
+  const para = subeParasi(boot?.profil);
+  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}), ...(para ? { p: para } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
   return json({ ok: true, ...(write ? {} : { unchanged: true }), ...menu });
 }
@@ -1963,7 +1971,7 @@ async function viewer(req: Request, path: string, url: URL, versions: () => Prom
     const vs = await versions();
     const ids = liveShops(vs);
     if (ids.length < 2) return (await serveReports(path, url, null, viewShop(req, vs))) ?? serveLive(req, path, url, viewShop(req, vs), vs);
-    if (path === 'bootstrap' || path === 'uzaktan/durum') return serveLive(req, path, url, temsilci(ids), vs);
+    if (path === 'bootstrap' || path === 'uzaktan/durum') return serveLive(req, path, url, temsilci(ids, vs), vs);
     return fail(409, 'Tümü seçili: bu ekran tek şubeyi gösterir, bir şube seçin', 'sube_secilmeli');
   }
   if (asked && REPORT_RE.test(path)) return (await serveReports(path, url, null, asked))!;
@@ -2142,7 +2150,8 @@ async function serveTumu(req: Request, vs: Versions, origin: string): Promise<Re
     const v = vs.map[id]!;
     const m = merkez.get(id);
     const geride = m ? gerideKalma({ build: m.build, sabit: m.sabit }, son, liste?.surumler ?? null, now) : null;
-    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride };
+    const para = subeParasi(v.p);
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride, ...(para ? { para } : {}) };
   });
   rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
   const body = JSON.stringify(tumuToplami(rows));
@@ -2152,10 +2161,14 @@ async function serveTumu(req: Request, vs: Versions, origin: string): Promise<Re
 }
 
 /**
- * "Tümü" seçiliyken açılış verisi (kabuğun ayarları, menü) bir şubeden: kimliğe göre ilk dükkân. Sabit seçilir (en son
- * veri göndereni almak her yoklamada başka şubenin açılış verisini getirirdi)
+ * "Tümü" seçiliyken açılış verisi (kabuğun ayarları, menü) bir şubeden: ana para birimindeki (toplanan) şubelerden kimliğe
+ * göre ilk dükkân; öyle şube yoksa kimliğe göre ilk dükkân. Sabit seçilir (en son veri göndereni almak her yoklamada başka
+ * şubenin açılış verisini getirirdi)
  */
-const temsilci = (ids: string[]) => [...ids].sort()[0] ?? REPORT_SHOP;
+const temsilci = (ids: string[], vs: Versions) => {
+  const sirali = [...ids].sort();
+  return sirali.find((id) => !subeParasi(vs.map[id]?.p)) ?? sirali[0] ?? REPORT_SHOP;
+};
 
 const REPORT_RE = /^reports\/(summary|hourly|products|staff|prep|items|checks|refunds|platforms|export\.csv)$/;
 /** Ek sekmeler: günlerin yanında ek verisini de okur */
@@ -2557,6 +2570,11 @@ async function handle(req: Request): Promise<Response> {
       const vs = await versions();
       const m = await merkezBilgisi(ids);
       return new Map(ids.map((id) => [id, m.get(id)?.ad || vs.map[id]?.a || null]));
+    },
+    // Ayar farkı da "Tümü" gibi yalnız ana para birimindeki şubeleri karşılaştırır (KP-11; sürüm kaydı zaten okundu)
+    baskaParali: async (ids) => {
+      const vs = await versions();
+      return new Set(ids.filter((id) => subeParasi(vs.map[id]?.p)));
     },
     secret: secret(),
     // Kasa Asistanı kartı yalnız ortamı tamken (KEL-2): yalnız ortam değişkenine bakar, Redis'e ve ElevenLabs'e gitmez

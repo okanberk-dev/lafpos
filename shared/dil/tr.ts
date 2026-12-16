@@ -23,6 +23,8 @@ export const tr = {
   'giris.hosgeldiniz': 'Hoş geldiniz',
   'giris.pinGirin': 'Devam etmek için PIN kodunuzu girin',
   'giris.giris': 'Giriş',
+  // Mağaza kasası kilitliyken barkod okutulunca (PIN denemesi sayılmaz)
+  'giris.okutma': 'Önce giriş yapın, sonra ürünü yeniden okutun',
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
@@ -301,6 +303,11 @@ export const tr = {
   'ikiAdim.sifirlandi': '{eposta}: iki adımlı giriş sıfırlandı',
   'ikiAdim.sifirlama.iz': 'İki adım {tarih} sıfırlandı · {kim}',
   'ikiAdim.sifirlama.ortam': 'sunucu ayarından',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'başka para biriminde',
+  'tumu.toplamaGirmez': 'toplama girmez',
+  'tumu.liraYok': 'Bugün için Türk lirasıyla çalışan hiçbir şubeden rakam gelmedi',
+  'tumu.liraCirosu': 'Türk lirasıyla çalışan şubelerin bugünkü cirosu',
 
   // Sunucu ve bağlantı hataları: anahtar `hata.<code>.<durum>` ya da `hata.<code>` (sunucunun HttpError kodu; aynı kod
   // başka işte başka anlamla geliyorsa durumla birlikte). Türkçede sunucunun kendi iletisi gösterilir; bu değerler yalnız
@@ -789,6 +796,9 @@ export const tr = {
   'hata.urunYeri.gizli': ' (kasada gizli)',
   'hata.urunYeri.kaldirildi': ' (şubenin menüsünden kaldırılmış)',
   'hata.list_price_below_price': 'Liste fiyatı ({liste}) satış fiyatından ({satis}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)',
+  // Panelin mağaza ürününde (KP-22a) altı alan panelindir; `synced_field`'ın öbür çeşitleri sunucunun Türkçe iletisiyle
+  'hata.synced_field.magaza':
+    "Bu ürün Asil yönetim panelinden geliyor: barkod, stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı Asil yönetim panelinde (Ürünler) değişir. AsilPOS'ta yalnız kasa alanları düzenlenir",
   'hata.profil_kapali.ek.magazaUrun': 'Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır',
   'hata.profil_kapali.ek.magazaSatis': 'Perakende satış ekranı yalnız mağaza şubesinde kullanılır',
   'hata.profil_kapali.ek.magazaStok': 'Stok yalnız mağaza şubesinde kullanılır',
@@ -803,6 +813,8 @@ export const tr = {
   // Mağaza ürün bilgileri (KP-13): Yönetim › Ürünler çekmecesinin bölümü, listenin ikincil satırı ve arama (yalnız mağaza
   // kasasında; kafe kasasında liste satırı Türkçe kalır)
   'magazaUrun.baslik': 'Mağaza bilgileri',
+  'magazaUrun.panelden': 'Bu bilgiler Asil yönetim panelinden gelir, orada değişir',
+  'magazaUrun.bosDeger': 'Yok',
   'magazaUrun.barkod': 'Barkod',
   'magazaUrun.stokKodu': 'Stok kodu',
   'magazaUrun.stokKoduIpucu': 'mağazanın kodu (SKU)',

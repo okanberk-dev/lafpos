@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { tlPlain } from '../shared/money.js';
 import type { UyeRolu } from '../shared/kontrol.js';
-import type { TumuYaniti } from '../shared/uzaktan-sube.js';
+import { subeParasi, subeTutari, type TumuYaniti } from '../shared/uzaktan-sube.js';
 import type { OturumKapsami } from './_asistan-belirtec.js';
 
 // ─── Biçim ───────────────────────────────────────────────────────────────────
@@ -57,16 +57,20 @@ export function temizMetin(v: unknown, max = METIN_EN_UZUN): string {
 /** Maliyet ve kâr alanı (adın tamamı ya da parçası): hiçbir rolde dönmez */
 const MALIYET = /(cost|margin|profit|maliyet|kar$|kâr|karlilik|kârlılık|kazanc|kazanç)/i;
 
-/** Çıktının ikinci kilidi: maliyet/kâr alanları atılır, para ve yüzde alanlarına okunur biçim eklenir */
+/**
+ * Çıktının ikinci kilidi: maliyet/kâr alanları atılır, para ve yüzde alanlarına okunur biçim eklenir. Nesne başka para
+ * birimi söylüyorsa (`paraBirimi`; "Tümü"nün Kenya satırı, KP-11) tutarları o birimle okunur ("KES 5,260"), yoksa Türk lirası
+ */
 export function guvenliCikti(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(guvenliCikti);
   if (!v || typeof v !== 'object') return v;
   const out: Record<string, unknown> = {};
+  const para = subeParasi(v);
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
     if (MALIYET.test(k)) continue;
     out[k] = guvenliCikti(x);
     if (typeof x === 'number' && Number.isFinite(x)) {
-      if (PARA_ALANLARI.has(k)) out[`${k}Okunur`] = paraOkunur(x);
+      if (PARA_ALANLARI.has(k)) out[`${k}Okunur`] = para ? subeTutari(x, para) : paraOkunur(x);
       else if (k.endsWith('Yuzde')) out[`${k}Okunur`] = yuzdeOkunur(x);
     }
   }
@@ -311,6 +315,7 @@ export const ARACLAR: readonly AsistanAraci[] = [
             acikAdet: s.rakam?.oc ?? null,
             acikTutar: s.rakam?.ot ?? null,
             ...(s.rakam ? {} : { not: 'Bu şubeden güncel özet gelmedi' }),
+            ...(s.para ? { paraBirimi: s.para.paraBirimi } : {}),
           })),
         },
       };
@@ -389,6 +394,8 @@ export const ARACLAR: readonly AsistanAraci[] = [
             acikAdet: s.rakam?.oc ?? null,
             acikTutar: s.rakam?.ot ?? null,
             toplamaDahil: s.dahil === 'dahil',
+            // Başka para birimli şube (KP-11): toplamın günü onun günü olmayabilir, tutarı toplamla birleştirilmez
+            ...(s.para ? { paraBirimi: s.para.paraBirimi, tarih: s.rakam?.t ?? null, not: 'Başka para birimiyle çalışıyor; tutarı toplama girmez' } : {}),
           })),
         },
       };

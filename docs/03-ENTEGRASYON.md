@@ -2353,8 +2353,9 @@ If-None-Match: "41.1796436000"
   - **İşaret başına bir kez, koşullu:** A'nın ilk görülen değeri yalnız kaydedilir (kasa yeniden başlayınca zaten bir kez
     çeker); aynı değer ikinci kez çekmez. B'nin değeri panelin işaretidir: kasanın uyguladığına eşitse ya da daha önce
     görüldüyse çekmez. Çekim `If-None-Match` ile: değişiklik yoksa 304, hiçbir şey yazılmaz. Tek istisna: şube profilinin
-    oranları uygulanan işaretin listesini değerlendirdiğinden beri değiştiyse sıradaki olağan çekim koşulsuzdur (aşağıda
-    "KDV oranları"; yeni tetik yok).
+    oranları uygulanan işaretin listesini değerlendirdiğinden beri değiştiyse (aşağıda "KDV oranları") ya da mağaza
+    kasasında o liste mağaza alanlarıyla okunmadıysa (aşağıda "Mağaza kalemi") sıradaki olağan çekim koşulsuzdur; yeni
+    tetik yok.
   - **Tek çekim:** aynı değişikliği A ve B birlikte getirirse tek çekim: tur tek uçuştur, istekler arası 60 sn; önce A
     çekerse B'nin aynı işareti uygulanmış sayılır (A'nın çekimi sürerken gelse de bekleyen tetiği düşer); önce B çekerse
     A'nın en çok 25 sn sonra görülen değişikliği aynı yazımdan sayılır (o kısa arada panelde ikinci bir yazım olduysa onu B
@@ -2375,7 +2376,7 @@ If-None-Match: "41.1796436000"
 
 | Durum | Kasa ne yapar | Durum kartı |
 | --- | --- | --- |
-| 200 | Zarfı doğrular (`version` 1, `sube` kasanın şubesi, tanınan `kaynak`, `isaret` biçimi, listeler); geçerliyse uygular. Tanınmıyorsa hiçbir şey yazmaz | Son eşitleme; atlanan kalem varsa uyarı |
+| 200 | Zarfı doğrular (`version` 1, `sube` kasanın şubesi, tanınan `kaynak`, `isaret` biçimi, listeler); geçerliyse uygular. Tanınmıyorsa hiçbir şey yazmaz | Son eşitleme; atlanan kalem (mağaza kasasında yazılamayan mağaza bilgisi de) varsa uyarı |
 | 200, `kaynak: "site"` | Hiçbir ürünü yazmaz, kaldırmaz; kipi `site` yapar | Menünün kaynağı |
 | 304 | Hiçbir şey yazılmaz (yalnız son başarılı yoklama anı) | Son eşitleme |
 | 400 | Aynı işaret için yeniden denemez | "menü isteğini kabul etmedi (alan: …)" |
@@ -2408,13 +2409,14 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 | `siteMenuId` | alan zorunlu: `null` ya da metin | iki kaynak kuralı (aşağıda) |
 | `service` | boolean (yoksa `false`) | `isService` |
 | `image` | https adresi ya da `null`; yalnız `imageBase` doluyken okunur (0.37.0) | `image`, sessiz (değişiklik listesine girmez) |
+| `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor` | yalnız mağaza kasasında ve `r<numara>` kimlikli kalemde (aşağıda "Mağaza kalemi"); bozuk alan kalemi atlatmaz | `barcode`, `sku`, `group_code`, `attributes`, `sale_unit`, `list_price` |
 
 **KDV oranları (KP-6a, 9 Aralık 2026).** Kabul edilen oranlar kasanın şube profilinden gelir (§4i; tek kaynak
 `shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
 Profilde vergi bölümü varsa (Kenya: B %16, C %0, A muaf) yalnız profilin oranları kabul edilir (16, 0); başka oranlı
 kalem "KDV oranı geçersiz (10)" nedeniyle atlanır, ürün açılmaz ve var olan ürün değişmez. Vergi kodu (KP-6b, kasa
-0.58.0): kalemin `taxCode`'u (panel KP-22 ile gönderecek) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
-oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlanır. Kalem kod göndermezse (bugünkü panel)
+0.58.0): kalemin `taxCode`'u (panel mağaza kaleminde gönderir) yalnız vergi kodlu kasada okunur; profilin kodlarından olmalı ve
+oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlanır. Kalem kod göndermezse
 ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
 kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
 ("vergi kodu C → A"). Türkiye kasasında alan okunmaz, ürünlere kod yazılmaz. Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
@@ -2441,6 +2443,64 @@ siteye bağlı kalemde laffogato.net'teki fotoğraf. Küçük kopya yine yalnız
 kural değişmedi); `karma`da siteye bağlı kalemin görseli bugünkü gibi site eşitlemesinden gelir. Site seçenek grupları (süt, şurup, shot) panelden gelen ürüne bağlanmaz: `karma`da
 uygulanan kalemin site kategorisi olmaz.
 
+**Mağaza kalemi (KP-22a).** Panel mağaza şubesinin menüsünü perakende kataloğundan kurar; kalemin kimliği
+`r<ürün numarası>`'dır (satış kaleminin kimliği yalnız rakamdır) ve altı mağaza alanını taşır. Kasa bunları
+(`server/sync/panel-magaza.ts`) yalnız iki koşul birden varsa okur: kasa mağaza kasasıdır (profil `isTuru: perakende`,
+`PROFIL_EKLERI.magazaUrun`) ve kalemin kimliği `^r[1-9]\d*$`'tır. Kafe kasasında ve sayısal kimlikli kalemde hiçbiri okunmaz,
+ürünün sütunlarına dokunulmaz.
+
+```json
+{ "id": "r184", "rev": 3, "name": "Duvet Cover Set Beige King", "category": "rk-2c0ba0223b0d4456", "kdv": 16,
+  "priceMinor": 199000, "priceMinorL": 0, "onMenu": true, "sort": 0, "image": null, "siteMenuId": null,
+  "barcode": "8680000000013", "sku": "MC-DCS-BEJ-200", "grup": "MC-DCS",
+  "nitelikler": [{ "name": "Colour", "value": "Beige" }, { "name": "Size", "value": "200x220" }],
+  "birim": "takim", "taxCode": "B", "listPriceMinor": 284000 }
+```
+
+| Alan | Kural | Sütun (§4j) |
+| --- | --- | --- |
+| `barcode` | metin; `barkodYaz` ile çevrilir, en çok 40 | `barcode` |
+| `sku`, `grup` | metin; `urunKoduYaz` ile çevrilir, en çok 40 | `sku`, `group_code` |
+| `nitelikler` | `{ name, value }[]`; §4j'nin sınırları (en çok 8 çift, ad tekil); çiftin bilinmeyen alanı okunmaz | `attributes` |
+| `birim` | `SATIS_BIRIMLERI` kodlarından biri | `sale_unit` |
+| `listPriceMinor` | tam sayı > 0, şubenin parasında tam birim, `priceMinor`'dan küçük değil (eşit olabilir) | `list_price` |
+
+- **Alan yoksa boştur.** Panel bu alanları yalnız doluyken yazar: alanın hiç gelmemesi (`null`, boş metin ve boş liste de)
+  "panelde boş" demektir, kasadaki sütun boşalır. Alanları bilmeyen panel `r<numara>` kimliği de göndermez (ikisi aynı sürümde
+  geldi), o yüzden "panel eski" ile "alan boş" karışmaz.
+- **Bozuk alan yalnız kendini düşürür.** Kalem ve öteki alanlar yazılır, o sütun boşalır (eski değer artık panelin değeri
+  değildir; eski liste fiyatı yanlış indirim gösterirdi); nedeni günlüğe ve kartın uyarısına düşer ("1 mağaza bilgisi
+  geçersiz geldi, yalnız o bilgi boş bırakıldı (Duvet Cover Set Beige King: satış birimi bilinmiyor (litre))"). Kalem atlanmış
+  sayılmaz, işaret uygulanır.
+- **Karşılaştırma ve denetim kaydı.** Altı alan da ürün karşılaştırmasındadır (`rev` aynıyken de). Liste fiyatı fiyat gibi sayılır
+  ve eski → yeni tutarıyla yazılır; barkod, stok kodu, grup kodu, nitelik ve satış birimi "N mağaza bilgisi" olarak sayılır,
+  eski → yeni değerleri kaydın ayrıntısındadır.
+- **Kod başka üründeyse çekim düşmez.** Mağazada barkod ve stok kodu tekildir (§4j; GTIN denkleri ve barkod / stok kodu
+  çaprazı dahil): ikinci kopya yazılsaydı okutma `barcode_ambiguous` verir, o barkodda satış dururdu. Ürün kodsuz yazılır;
+  kartta uyarı, denetim kaydında bir kez uyarı (aynı çakışma yinelenmez). Kodu kim tutar: (1) panelin listesinin yönetmediği
+  ürün (kasada açılmış, siteden gelmiş, sayısal kimlikli; gizli olsa da): eşitleme ona dokunmaz, okutma bugün onu buluyor ve
+  kodu taşımak kasiyerin okuttuğu ürünü habersiz değiştirirdi; (2) panelin kalemleri arasında menüdeki menüde olmayandan,
+  barkod stok kodundan, önceki kimlik sonrakinden önce; (3) panelin tam listesinden düşmüş ürün kodunu listedekine bırakır
+  (liste tamamlanmadıysa ya da kalemi bozuk geldiyse bırakmaz). Hesap listenin son haline bakar: iki ürünün barkodu yer
+  değiştirince sahte çakışma doğmaz. Yönetici kodu öteki üründen kaldırınca kod sıradaki olağan çekimde (gün açılışı, yeniden
+  başlama, fiyat anı, yeni işaret) yazılır.
+- **304 tuzağı.** Panel bu alanları kasadan önce göndermeye başladı: alanları bilmeyen sürüm o işareti zaten uygulamıştır,
+  koşullu istek 304 alır ve alanlar panelde ürün değişene dek gelmezdi. Mağaza kasası bütünüyle uyguladığı işaretin yanına
+  `panel.menu` › `magazaIzi`'ni yazar (`"<okuma sürümü>@<işaret>"`); iz yoksa ya da başka işaretinse sıradaki olağan çekim bir
+  kez koşulsuz gider, sonra yine koşullu. Çakışma sürerken iz yazılmaz (kodu tutan ürün kasada değişince panelin işareti
+  değişmez). Yeni istek ve yeni tetik yoktur. Kafe kasasının kaydına bu alanlar hiç girmez, isteği aynıdır.
+- **Kasada değişmez.** Bu ürünlerde altı alan panelindir (aşağıda "Kasada ve Uzaktan'da düzenleme").
+- **Seviyeler artmaz, göç yok.** Sütunlar KP-13'ün (göç 0032). Profil seviyesi (§4f): para, vergi, vergi bildirimi ya da
+  stok davranışı profile bağlanmıyor; alanlar veri ve kilittir. Menü kipi seviyesi: yeni kip yok, kiplerin anlamı ve kafe
+  kasasının kaydı aynı (docs/09-KENYA-PERAKENDE.md §3.3 kural 3). Alanları bilmeyen sürüme dönen mağaza kasasında değerler durur,
+  yalnız yenilenmez ve kilit kalkar. İleri dönünce: o arada yeni bir işaret uygulandıysa iz tutmaz, liste bir kez yeniden
+  okunur; uygulanmadıysa iz tutar ve istek koşullu kalır (değerler paneldekidir; eski sürümde kasada elle değiştirilen alan,
+  panelde ürün değişene dek kasadaki haliyle kalır).
+
+**Testler:** `tests/panel-magaza-alanlari-kafe.test.ts` (kafe kasasında aynı kayıt, ürün, denetim ve istek),
+`tests/panel-magaza-alanlari.test.ts` (panelin gerçek kalemi ve okutma, boşalan ve bozuk alan, sürüm geçişi, çakışmalar,
+kilit, geçiş, çekmece), `tests/urun-alanlari.test.ts` (sayısal kimlikli kalemde alanlar kasanındır).
+
 ### Uygulama
 
 Tek veritabanı işlemi (ürünler, kategoriler, denetim kaydı ve kasanın işareti birlikte): yarıda kesilirse eski menü ve
@@ -2449,7 +2509,7 @@ eski işaret kalır, sonraki soruda yeniden denenir. Sonra `menu` olayı; deği�
 → ₺95,00").
 
 - **Yalnız değişen satır yazılır.** Karşılaştırma alan alanadır (ad, kategori, fiyat, L, KDV, hizmet, site kimliği,
-  `rev`, menüde mi): panelde yazım olmadan gelen fiyat anı `rev`'i artırmaz, kasa fiyatı yine yakalar.
+  `rev`, menüde mi; mağaza kaleminde altı mağaza alanı da): panelde yazım olmadan gelen fiyat anı `rev`'i artırmaz, kasa fiyatı yine yakalar.
 - **Kasanın alanlarına dokunulmaz:** Tükendi (`active`, `soldOutBy`), Gizle (`hidden`), istasyon, kısa ad, renk, sık
   kullanılan, porsiyon sayacı, satış adı, sıra.
 - **Ürün silinmez.** `onMenu: false` ürünü `ext_removed_at` ile işaretler (adisyon kalemleri, Z ve raporlar geçmiş ürünü
@@ -2482,7 +2542,10 @@ Aynı ürün iki kaynaktan iki kez oluşmaz:
 
 "Bu alan kasada değişir mi" sorusu ürünün kaynağına bakar (`server/routes/admin.ts`): kaynağı dolu olan ürünün (site ya
 da panel) adı, fiyatı, boyu, KDV'si, kategorisi ve görseli kasada değişmez, ürün kaldırılamaz (409 `synced_field`).
-Panelden gelen üründe ileti "Asil yönetim panelinde değişir" der, hizmet işareti de değişmez. Uzaktan'ın `urun.duzenle`,
+Panelden gelen üründe ileti "Asil yönetim panelinde değişir" der, hizmet işareti de değişmez. Mağaza kasasında panelin
+mağaza ürününün (`r<numara>`, KP-22a) barkodu, stok kodu, grup kodu, nitelikleri, satış birimi ve liste fiyatı da değişmez (409
+`synced_field`, `kural: "magaza"`; ileti istemcide çevrilir, kayıtlı değerin aynısı geçer): ürün çekmecesi bunları panelden
+geldiğini söyleyerek salt okunur gösterir ve göndermez. Uzaktan'ın `urun.duzenle`,
 `urun.kaldir` ve `urun.gorsel` komutları kasanın aynı ucuyla uygulandığı için aynı nedenle reddedilir. Kasa alanları,
 **Tükendi ve Gizle kasanındır** (Uzaktan'ın `urun.satis` ve `urun.gorunum` komutları dahil); site kimliği olmayan ürünün
 Tükendi'si siteye gitmez. Yönetim › Ürünler kaynağı "Panelden" diye ayrı gösterir. **Kip `site` iken** (panel şubeyi
@@ -3216,7 +3279,7 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Gün yükü | `oncekiGunIadeleri` | KP-17 | Önceki günün iadesi bugünün satırına ve ödeme alanına eksi yazılmaz; ayrı bloktur |
 | Gün yükü, satır | `perakendeId`, `barcode` | KP-20b | Perakende satırı `saleItemId` göndermez: kafe ürünlerinin kimlik alanını paylaşmaz |
 | Gün yükü, satış | `kanal` | KP-15 | `magaza`, `telefon`, `site`, `pazaryeri`; yoksa `magaza` |
-| Menü kalemi (§4e) | `barcode`, `sku`, `grup`, `nitelikler` (ad ve değer listesi), `birim`, `taxCode`, `listPriceMinor` | KP-22 | Eski kasa yok sayar. Menü kipi seviyesi artmaz |
+| Menü kalemi (§4e "Mağaza kalemi") | `barcode`, `sku`, `grup`, `nitelikler` (`{ name, value }` listesi), `birim`, `taxCode`, `listPriceMinor` | KP-22 | Panel gönderiyor, kasa KP-22a'dan beri okuyor. Eski kasa yok sayar. Menü kipi seviyesi artmaz |
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
 
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
@@ -3276,7 +3339,7 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
 
 Mağaza (ilk olarak Kenya'da ev tekstili; aynı ürünün renk ve ebat çeşitleri, her çeşidin kendi barkodu ve stok kodu)
 için ürün kaydına beş alan ve barkod dizini. Bu iş **yalnız alanları** ekler: büyük katalog ve barkodla ürün ucu KP-14,
-perakende satış ekranı KP-15, stok defteri KP-16, panelden gelen kalemin bu alanları doldurması KP-22'dir. KRA alanları
+perakende satış ekranı KP-15, stok defteri KP-16, panelden gelen kalemin bu alanları doldurması KP-22a'dır (§4e "Mağaza kalemi"). KRA alanları
 (menşe ülke, ambalaj ve miktar birimi kodları, sınıflandırma kodu, KRA ürün kodu) eTIMS dalgasında. **Kafe kasasında
 hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış verisindeki ürün kayıtları, Yönetim › Ürünler listesi,
 ürün yazma uçlarının yanıtı dosyada).
@@ -3309,7 +3372,8 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   `PROFIL_EKLERI.magazaUrun`: KP-12'nin kapılarının tersi (kafede kapalı, mağazada açık; `PROFIL_KAPI_ANAHTARLARI`'na girmez).
   Kafe kasasında KP-12'nin kuralı: kayıtlı değerin aynısı geçer (yazılmaz, kayıt yine yazılır), farklı dolu değer `403
   {"error":"Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır","code":"profil_kapali","ek":"magazaUrun"}`, boşaltmak
-  serbest. Mağaza alanları ürünün kaynağı ne olursa olsun kasa alanıdır (panelden gelen üründe de yazılır).
+  serbest. Mağaza alanları kasa alanıdır (siteden gelen ve panelin sayısal kimlikli ürününde de yazılır); tek istisna
+  panelin mağaza ürünü (`r<numara>`, KP-22a): orada panelindir, kasada değişmez (§4e).
 - **Tekillik (yalnız mağaza kasasında):** barkod ve stok kodu ürünler arasında tekil; ürünün kendisi hariç, yalnız değişen
   değer için (eski bir yinelenme ilgisiz kaydı engellemez). Kasada gizli ve şubenin menüsünden kaldırılmış ürün sayılır (geri
   gelebilir, okutma onu bulur), silinmiş ürün sayılmaz. `409 barcode_taken` / `sku_taken` ("Barkod 6001234567890 Nevresim
@@ -3335,11 +3399,11 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
   `grupKoduUzun`, `nitelikTekrar`, `satisBirimi`; sonuncusunda `deger` de). Kod ve durum aynı. Kafe kasasının gövdeleri alan
   alan aynı (`kural` yalnız mağaza kasasında; `tests/urun-alanlari-tr.test.ts`); kapalı ekin 403'ü istemcide `ek` alanından
   çevrilir (`hata.profil_kapali.ek.magazaUrun`).
-- **Dokunmayanlar:** panel menü eşitlemesi (§4e), site eşitlemesi ve AsilPOS Uzaktan'ın ürün komutları bu alanlara
-  dokunmaz; panelden gelen kalem ürünü güncellerken kasada girilen değer korunur (`tests/urun-alanlari.test.ts`). KP-22
-  menü kaleminin alanlarını (§4i "Sonraki görevler": `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor`)
-  bu sütunlara yazacak (`grup` → `group_code`, `nitelikler` → `attributes`, `birim` → `sale_unit`, `listPriceMinor` →
-  `list_price`); o gelene dek kasa kalemdeki bu alanları yok sayar.
+- **Panelden gelen değer (KP-22a):** panelin mağaza kalemi (`r<numara>`) `barcode`, `sku`, `grup` → `group_code`, `nitelikler`
+  → `attributes`, `birim` → `sale_unit` ve `listPriceMinor` → `list_price` alanlarını mağaza kasasında bu sütunlara yazar (§4e
+  "Mağaza kalemi").
+- **Dokunmayanlar:** panelin sayısal kimlikli kalemi (§4e), site eşitlemesi ve AsilPOS Uzaktan'ın ürün komutları bu alanlara
+  dokunmaz; ürün güncellenirken kasada girilen değer korunur (`tests/urun-alanlari.test.ts`).
 - **Ekran:** Yönetim › Ürünler çekmecesinde yalnız mağaza kasasında "Mağaza bilgileri" bölümü (barkod, stok kodu, grup kodu,
   satış birimi, şubenin parasıyla liste fiyatı, nitelik çiftleri: ekle ve sil); listede ikincil satırda stok kodu ve nitelik
   özeti ("PIL-WHT-5070 · White · 50x70"), aramada barkod ve stok kodu (istemcide; sunucu araması KP-14). Kafe kasasında
@@ -3395,6 +3459,24 @@ anabilir) buluta ve denetim kaydına yazılmaz. Geri çağırmanın yanıtı yol
 yineler; sunucu ilk sonucu kasa içi `sync_state`'te (`geri-cagir:` anahtarı: satış, kişi ve sonuç; 24 saat) tutar ve
 yinelemeye onu döner, ikinci kez yazmaz.
 
+**PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
+takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;
+onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi
+kapatın"). Giriş ekranı oturumsuz olduğu için profili açılış verisinden bilemez: oturumsuz `GET /api/auth/users` yanıtı yalnız
+`magazaSatis` açıkken (iş türü perakende) `okuyucu: true` taşır; onay penceresi profili önbellekteki açılış verisinden okur.
+Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). PIN istenen
+yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
+barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
+4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
+satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür ekranlar) geçerlidir. İstisna:
+düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış ekranının
+dinleyicisi görür ve okutmayı onun kuralı ayırır (Enter ya da Tab'la biten en az 4 karakter, sessizlikle biten en az 8;
+ortalama en çok 35 ms). Orada çok hızlı yazılan PIN ve Enter okutma sayılabilir (PIN gitmez, satış ekranı uyarır, pencere
+açık kalır); tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise onaya okutma diye ulaşmaz: ilk altı hanesi PIN kutusuna
+düşer, Enter onu onay denemesi olarak gönderir. İkisi de taban sürümdeki davranıştır (`tests/giris-okutma-ekran.test.ts`).
+Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
+istek gitmez.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da
@@ -3427,7 +3509,16 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
   rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
-  yeni adisyonla yapılır, kalan fark sayımla düzelir.
+  yeni adisyonla yapılır, kalan fark sayımla düzelir. Baş, o anki en büyük sipariş kayıt sırasını da yazar (`sira`,
+  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sipariş yalnız açılışı baştan önceyse VE sırası `sira`yı aşmıyorsa
+  dışarıdadır: defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden önce saat
+  ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca ya da ödemesi
+  düzeltilince malı ikinci kez düşer, fark sayımla düzelir; saat şartı sıranın beklenmedik biçimde yeniden verilmesine
+  karşı güvencedir).
+  Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı kalan siparişlerin
+  en büyüğüne indirir. `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate bakılır. Sipariş numarası ve kimliği
+  (ULID, saati taşır) kullanılmaz; rowid'i değiştiren VACUUM ve `orders`'ı yeniden kuran göç depoda yoktur (testle
+  denetlenir); yedek ve geri yükleme dosyanın bütünüdür, sırayı ve kaydı birlikte taşır.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
   mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
   satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye

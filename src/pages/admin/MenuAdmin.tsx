@@ -7,7 +7,7 @@ import { netMarginPct, paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@sha
 import { type Ulke, ulkeBuyukHarf } from '@shared/profil';
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
-import { menudenKaldirildi, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
+import { menudenKaldirildi, panelMagazaUrunu, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
@@ -723,6 +723,8 @@ function ProductDrawer({
   // çekmece bugünkü gibi (barkod yerinde, istekte yeni alan yok)
   const magaza = useEk('magazaUrun');
   const magazaIade = useEk('magazaIade');
+  // Panelin mağaza ürünü (KP-22a): altı alan panelden gelir, çekmecede salt okunur ve istekte gönderilmez (sunucu da kilitler)
+  const magazaPanelden = magaza && fromPanel && !!product && panelMagazaUrunu(product);
   const t = useT();
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
@@ -762,7 +764,7 @@ function ProductDrawer({
   const attrRows = m.attributes.filter((n) => n.name.trim() || n.value.trim());
   // Mağaza alanları KDV gibi yalnız değiştiyse gönderilir ve denetlenir (yeni üründe hepsi; `magazaDegisenAlanlar`): sonraki bir
   // sürümün yazdığı değer (bilinmeyen satış birimi, 9. nitelik çifti) dokunulmadıkça yerinde kalır
-  const magazaDegisen = magaza
+  const magazaDegisen = magaza && !magazaPanelden
     ? magazaDegisenAlanlar(
         { sku: m.sku.trim() || null, groupCode: m.groupCode.trim() || null, attributes: attrRows.map((n) => ({ name: n.name.trim(), value: n.value.trim() })), saleUnit: m.saleUnit || null, listPrice },
         product ?? null,
@@ -781,7 +783,7 @@ function ProductDrawer({
         shortName: f.shortName || null,
         posName: f.posName || null,
         // Mağaza kasasında barkodun boşluğu atılır (KP-13)
-        barcode: magaza ? f.barcode.trim() || null : f.barcode || null,
+        ...(magazaPanelden ? {} : { barcode: magaza ? f.barcode.trim() || null : f.barcode || null }),
         // Gizli alan gönderilmez (mağazada porsiyon ve istasyon; KP-12): kafe iken yazılmış değer yerinde kalır
         ...(porsiyonAcik ? { portionsLeft: f.portionsLeft === '' ? null : Number(f.portionsLeft) } : {}),
         ...(istasyonAcik ? { stationId: f.stationId || null } : {}),
@@ -985,7 +987,8 @@ function ProductDrawer({
             </Field>
           )}
         </div>
-        {magaza && (
+        {magazaPanelden && <PanelMagazaBilgileri urun={product} />}
+        {magaza && !magazaPanelden && (
           <MagazaBilgileri
             barcode={f.barcode}
             onBarcode={(barcode) => setF({ ...f, barcode })}
@@ -1176,6 +1179,40 @@ export function MagazaBilgileri({
           {full ? t('magazaUrun.nitelikEnCok', { sayi: NITELIK_EN_COK }) : t('magazaUrun.nitelikEkle')}
         </button>
       </div>
+    </section>
+  );
+}
+
+/**
+ * Panelin mağaza ürününün bilgileri (KP-22a): altı alan Asil yönetim panelinden gelir ve orada değişir, burada yalnız
+ * okunur. Boş alan da yazılır (barkodu boş ürün okutulunca bulunmaz, nedeni burada görünsün)
+ */
+export function PanelMagazaBilgileri({ urun }: { urun: Pick<ProductDTO, 'barcode' | 'sku' | 'groupCode' | 'attributes' | 'saleUnit' | 'listPrice'> }) {
+  const t = useT();
+  const satirlar: [string, string | null | undefined][] = [
+    [t('magazaUrun.barkod'), urun.barcode],
+    [t('magazaUrun.stokKodu'), urun.sku],
+    [t('magazaUrun.grupKodu'), urun.groupCode],
+    [t('magazaUrun.satisBirimi'), urun.saleUnit && (satisBirimiMi(urun.saleUnit) ? t(`satisBirimi.${urun.saleUnit}`) : urun.saleUnit)],
+    [t('magazaUrun.listeFiyati', { simge: paraSimgesi() }), urun.listPrice != null ? tlPlain(urun.listPrice) : null],
+    [t('magazaUrun.nitelikler'), urun.attributes?.map((n) => `${n.name}: ${n.value}`).join(', ')],
+  ];
+  return (
+    <section aria-labelledby="magaza-bilgileri" className="space-y-3 pt-3">
+      <div>
+        <h3 id="magaza-bilgileri" className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">
+          {t('magazaUrun.baslik')}
+        </h3>
+        <p className="text-[13px] text-[var(--admin-text-mute)]">{t('magazaUrun.panelden')}</p>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        {satirlar.map(([ad, deger]) => (
+          <div key={ad} className="min-w-0">
+            <dt className="text-[13px] font-medium text-[var(--admin-text-mute)]">{ad}</dt>
+            <dd className={cn('text-sm tabular-nums [overflow-wrap:anywhere]', deger ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-mute)]')}>{deger || t('magazaUrun.bosDeger')}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
