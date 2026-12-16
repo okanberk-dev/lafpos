@@ -26,7 +26,7 @@ import {
   uyeYapabilir,
 } from '@shared/kontrol';
 import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, ikizOnayNedeni, type IkizPlani, type IkizSatiri, otoSecimi } from '@shared/menu-ikiz';
-import { parseTL } from '@shared/money';
+import { type ParaBicimi, paraAyari, parseTL, VARSAYILAN_PARA } from '@shared/money';
 import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, type Role, ROLES } from '@shared/permissions';
@@ -473,6 +473,17 @@ export function kasaUrunuUygulanan(gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' |
 /** Kasa ürününün en yüksek fiyatı, ekranda ("100.000") */
 const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
 
+/**
+ * Ekranın para biçimi Türk lirası değilse o biçim (AsilPOS Uzaktan'da seçili kasanın parası, KP-11/2): fiyat formlarının
+ * sınır ve örnek metinleri onunla yazılır. Türk lirasında null: metinler bugünkü gibi
+ */
+function yabanciPara(): ParaBicimi | null {
+  const p = paraAyari();
+  return p.paraBirimi === VARSAYILAN_PARA.paraBirimi ? null : p;
+}
+const fiyatOrnegi = (p: ParaBicimi | null) => (!p ? 'Fiyatı yazın (ör. 250 ya da 250,50; ücretsizse 0)' : `Fiyatı yazın (ör. 250${p.kesir ? ` ya da ${p.tlPlain(25_050)}` : ''}; ücretsizse 0)`);
+const enCokMetni = (p: ParaBicimi | null) => (p ? p.tl(URUN_FIYAT_EN_COK) : `${EN_COK_TL} ₺`);
+
 /** Fiyat alanının ilk değeri: kuruştan lira, binlik ayracı yok ("450", "450,5"); parseTL geri çevirir */
 export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 100).replace('.', ','));
 
@@ -486,18 +497,19 @@ export function urunDuzenlemesi(
   /** `istasyon`: seçilen istasyon kimliği, '' kategorinin yeri; yoksa (alanı bilmeyen kasa) gönderilmez */
   f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number; istasyon?: string },
 ): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
+  const para = yabanciPara();
   const ad = temizAd(f.ad);
   if (ad !== u.ad && !ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
   if (ad !== u.ad && ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
   const fiyat = f.fiyat.trim() === fiyatGirdisi(u.fiyat) ? u.fiyat : parseTL(f.fiyat);
   if (fiyat !== u.fiyat) {
-    if (fiyat == null || fiyat < 0) return { hata: { alan: 'fiyat', metin: 'Fiyatı yazın (ör. 250 ya da 250,50; ücretsizse 0)' }, veri: null };
-    if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${EN_COK_TL} ₺` }, veri: null };
+    if (fiyat == null || fiyat < 0) return { hata: { alan: 'fiyat', metin: fiyatOrnegi(para) }, veri: null };
+    if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${enCokMetni(para)}` }, veri: null };
   }
   const fiyatL = !f.fiyatL.trim() ? null : f.fiyatL.trim() === fiyatGirdisi(u.fiyatL) ? u.fiyatL : parseTL(f.fiyatL);
   if (fiyatL !== u.fiyatL) {
     if (f.fiyatL.trim() && (fiyatL == null || fiyatL < 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
-    if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${EN_COK_TL} ₺` }, veri: null };
+    if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${enCokMetni(para)}` }, veri: null };
   }
   const veri: UrunDuzenle = { id: u.id };
   if (ad !== u.ad) veri.ad = ad;
@@ -553,8 +565,10 @@ export function yerelFiyatDuzenlemesi(u: Pick<KasaUrunu, 'id' | 'ad' | 'kategori
   const r = urunDuzenlemesi(u, { ad: u.ad, kategori: u.kategoriId, fiyat: f.fiyat, fiyatL: u.fiyatL == null ? '' : f.fiyatL, kdv: u.kdv });
   if (r.hata) return { hata: r.hata.alan === 'ad' ? null : { alan: r.hata.alan, metin: r.hata.metin }, veri: null };
   if (!r.veri) return { hata: null, veri: null };
-  if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: 'Fiyat en az 1 ₺' }, veri: null };
-  if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: 'L fiyatı en az 1 ₺' }, veri: null };
+  const para = yabanciPara();
+  const enAz = para ? para.tl(FIYAT_EN_AZ) : '1 ₺';
+  if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: `Fiyat en az ${enAz}` }, veri: null };
+  if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: `L fiyatı en az ${enAz}` }, veri: null };
   const veri: UrunDuzenle = { id: u.id, ...(r.veri.fiyat !== undefined ? { fiyat: r.veri.fiyat } : {}), ...(r.veri.fiyatL !== undefined ? { fiyatL: r.veri.fiyatL } : {}) };
   return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
 }

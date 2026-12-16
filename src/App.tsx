@@ -162,8 +162,9 @@ function Authed() {
 
   if (REMOTE && !REMOTE_PATHS.includes(location.pathname) && !location.pathname.startsWith('/adisyon/')) return <Yonlendir to="/patron" replace />;
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; yurt dışında yazarkasa, platformlar; KP-12,
-  // shared/profil-ekranlari.ts) adresle de açılmaz: kişi ana ekranına döner. Asıl kapı sunucuda
-  if (!ekranAcik(location.pathname, profil)) return <Yonlendir to={home} replace />;
+  // shared/profil-ekranlari.ts) adresle de açılmaz: kişi ana ekranına döner. Asıl kapı sunucuda. Uzaktan'da (seçili kasa
+  // mağazaysa) patron paneline: ana ekran kapalı ekran olsa döngü kurmaz
+  if (!ekranAcik(location.pathname, profil)) return <Yonlendir to={REMOTE ? '/patron' : home} replace />;
   // Kök adres (girişten dönüş, kasa penceresinin açılışı) kabuk çizilmeden ana ekrana yönlenir; kabuk bir kez, ana
   // ekranla çizilir. Ana ekranın parçası ve verisi şimdiden istenir
   if (location.pathname === '/') {

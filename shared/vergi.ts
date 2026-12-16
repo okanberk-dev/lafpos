@@ -19,9 +19,10 @@ import type { SubeProfili, VergiKodu } from './profil.js';
  * kodsuz ürünün ya da kalemin kodu orandan çözülür (`vergiKodu`, tek kural). Kalemin kodu oranla birlikte satış anında
  * dondurulur. Profilde vergi bölümü yoksa (Türkiye) kod hiç yazılmaz, hiçbir yanıtta ve yükte alan yoktur.
  *
- * AsilPOS Uzaktan (`api/`, src/pages/kontrol/) profil okumaz: tek süreç birçok kasaya bakar, komut doğrulaması Türkiye
- * listesiyle kalır (kasa başına vergi listesi KP-11'in işi). Kasa Uzaktan'dan gelen ürün komutunu ayrıca kendi profilinin
- * oranlarıyla doğrular (server/sync/kontrol.ts).
+ * AsilPOS Uzaktan'ın bulut işlevleri (`api/`) ve ürün formları (src/pages/kontrol/) süreçteki listeyi okumaz: tek süreç
+ * birçok kasaya bakar, komut doğrulaması Türkiye listesiyle kalır (Uzaktan'ın ürün komutunda kasa başına vergi listesi
+ * KP-11'in sonraki dilimi). Kasa Uzaktan'dan gelen ürün komutunu ayrıca kendi profilinin oranlarıyla doğrular
+ * (server/sync/kontrol.ts).
  */
 
 /** Türkiye'nin bugünkü KDV oranı listeleri, yüzey başına (yüzde; sıra yüzeyin bugünkü sırası) */
@@ -194,7 +195,8 @@ let etkin: Pick<SubeProfili, 'vergi'> | null = null;
 /**
  * Kasa sunucusunun ve kasa ekranının vergi listesi uygulanan şube profilinden: sunucuda server/lib/para.ts
  * `paraProfiliniKur` (açılışta ve profil uygulanınca), ekranda src/lib/para.ts `paraProfiliniKur` (açılış verisi her
- * gelişinde). Profil yoksa ya da vergi bölümü yoksa Türkiye'nin listeleri. AsilPOS Uzaktan ve Merkez çağırmaz
+ * gelişinde; AsilPOS Uzaktan'ın ekranında seçili kasanın profiliyle, "Tümü"de profilsiz). Profil yoksa ya da vergi bölümü
+ * yoksa Türkiye'nin listeleri. Bulut işlevleri (`api/`) ve Merkez çağırmaz
  */
 export function vergiAyarla(profil: VergiProfili): void {
   etkin = profil?.vergi ? { vergi: profil.vergi } : null;

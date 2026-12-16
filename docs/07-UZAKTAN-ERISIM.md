@@ -432,9 +432,21 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       gerekmez); profili gelmeyen kasa (kafe, eski sürüm) Türk lirası sayılır, tanınmayan para birimi sayılmaz (koduyla
       yazılır). Yalnız yabancı para birimli şubeler varsa toplam sıfırdır ve nedeni yazar. Bütün şubeler Türk lirasıyla
       çalışırken yanıt ve ekran bayt bayt aynı (`tests/uzaktan-tumu-tr-sabit.test.ts`). Aynı kural "Şubelerin ayar farkı"nda
-      (o şube karşılaştırılmaz) ve asistanın iki aracında (`docs/ASISTAN-SES.md`). Henüz değil: tek şubenin Uzaktan
-      ekranları (patron paneli, raporlar, ürün listesi ve komut pencereleri) o kasanın tutarlarını Türk lirası simgesiyle
-      gösterir (KP-11'in sonraki dilimi).
+      (o şube karşılaştırılmaz) ve asistanın iki aracında (`docs/ASISTAN-SES.md`).
+    - **Tek şube (KP-11, 2. dilim; `tests/uzaktan-tek-sube.test.ts`, `tests/para-bicimi.test.ts` "kasa geçişi"):** şube
+      seçiliyken ekran o kasanın profiliyle kurulur (açılış verisi o kasanın anlık görüntüsü, `bootstrap.profil`): para
+      biçimi ve vergi listesi (`src/lib/para.ts`), kapılar (`src/lib/profilKapisi.ts`). Kenya mağazası seçiliyken patron
+      paneli, raporlar ve ürün listesi tutarları şilinle ve profilin yereliyle yazar; yerel ürünün fiyat penceresinde etiket
+      "Fiyat (KES)", yazılan "5,000" beş bin şilin gider. Menüde Masalar ve Bar, raporlarda hazırlama süresi, paket
+      platformları ve happy hour yok (kasanın aynı tablosu); adresle açılan kapalı ekran patron paneline döner. Mağazanın
+      ekleri (perakende satış, iade, stok) Uzaktan'da açılmaz: adisyon ve ürün ekranları salt okunur kalır. Şube değişince
+      yeni kasanın açılış verisiyle yeniden kurulur; hızlı geçişte geç dönen önceki kasanın yanıtı yeni kasanın biçimini
+      ezmez (istek anındaki kasa tutulur). "Tümü"de profil yok sayılır: Türk lirası ve kapısız (yukarıdaki toplam aynı).
+      Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar; para birimi seçili şubeninkinden başka olan sütun
+      burada yazılmaz ("Başka para biriminde: şubeyi seçip değiştirin"). Profilsiz kasada (Tuzla, Marina) çizim bugünkü
+      gibi. Henüz değil: menü fiyat penceresinin ve ürün formlarının ₺ etiketleri, Kasa sekmesinin kafe kartları (KP-11'in
+      4. dilimi); Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim); raporun vergi kodları ve asistanın tek şube
+      araçları (3. dilim).
     - **Bütçe:** rakamlar kasanın itmesinde özetten çıkarılıp sürüm kaydına yazılır (`s`: gün, ciro, adisyon, açık
       adisyon ve tutarı; `a`: kasanın şube adı; `p`: para biçimi, yalnız Türk lirası değilse, en çok ~70 bayt), ek komut
       yok; bu sürümden önce yazılmış kayıtta yok, kasanın sonraki itmesi (en geç 5-15 dk) yazar, o arada şube "rakam

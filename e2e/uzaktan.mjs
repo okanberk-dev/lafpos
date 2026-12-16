@@ -407,6 +407,146 @@ function withKenya(mock, now) {
   return { shops: [...mock.shops, { id: SUBE_KES, ad: nairobi.ad, at: nairobi.at }], tumu: { ...mock.tumu, subeler: [...mock.tumu.subeler, nairobi] } };
 }
 
+/** Kenya mağazasının profili (KP-11/2): şilin, profilin yereli, mağaza (tests/uzaktan-tek-sube.test.ts aynı profil) */
+const KE_MAGAZA = {
+  v: 1,
+  ulke: 'KE',
+  isTuru: 'perakende',
+  sektor: 'ev_yasam',
+  paraBirimi: 'KES',
+  yerel: 'en-KE',
+  kesir: 0,
+  dil: 'en',
+  vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] },
+  ozellikler: ['barkod'],
+};
+
+/**
+ * Tek şube seçiliyken o şubenin profili (KP-11/2): Kenya mağazası şilinle ve profilin yereliyle; masa, bar ve kafe
+ * raporları yok; yerel ürünün fiyat penceresinde yazılan "5,000" beş bin şilin gider. Örnek bulut her şubeye örnek günü
+ * verir: Nairobi'nin açılış verisine mağaza profili ve mağaza kasasının ayarları (self servis, bar kapalı) eklenir, kasanın
+ * gerçek anlık görüntüsü gibi. Ardından "Tümü" (toplam değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz). Bulgular
+ * şube taramasının dizisine (konsol, sayfa hatası ve 4xx oraya yazılır), her adımda ayrı; sayfa sayısını döner
+ */
+async function kenyaFlow(context, page, problems, base, viewport, failures) {
+  const where = (r) => `uzaktan · ${viewport} · Kenya mağazası › ${r}`;
+  const kenyaBoot = async (r) => {
+    if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
+    const headers = { ...r.request().headers() };
+    delete headers['if-none-match'];
+    const res = await r.fetch({ headers });
+    const boot = await res.json();
+    await r.fulfill({ response: res, json: { ...boot, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
+  };
+  await context.route('**/api/bootstrap', kenyaBoot);
+  const duz = (t) => (t ?? '').replace(/\u00a0/g, ' ');
+  const ana = async () => duz(await page.locator('main').innerText({ timeout: 5000 }).catch(() => ''));
+  const ac = async (yol) => {
+    await page.goto(`${base}${yol}${yol.includes('?') ? '&' : '?'}sube=${SUBE_KES}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('group', { name: 'Şube' }).waitFor({ timeout: 15_000 });
+    await settle(page);
+  };
+  const adim = async (ad, is) => {
+    problems.length = 0;
+    try {
+      await is();
+      await check(page, viewport, problems);
+      await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-kenya-${ad}.png`) });
+    } catch (e) {
+      problems.push(String(e?.message ?? e).split('\n')[0]);
+      await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-${viewport}-kenya-${ad}.png`) }).catch(() => null);
+    }
+    for (const p of problems) failures.push(`${where(ad)}: ${p}`);
+    return 1;
+  };
+  let pages = 0;
+  try {
+    // Patron paneli: tutarlar şilinle (en-KE), Türk lirası yok; menüde Masalar ve Bar yok
+    pages += await adim('patron', async () => {
+      await ac('/patron');
+      const secili = await page.getByRole('group', { name: 'Şube' }).getByRole('button', { pressed: true }).allTextContents();
+      if (secili.length !== 1 || !secili[0].includes('Nairobi Westlands')) problems.push(`şeritte seçili ${JSON.stringify(secili)}, beklenen Nairobi Westlands`);
+      await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 });
+      const metin = await ana();
+      if (!/KES \d/.test(metin)) problems.push(`patron paneli şilinle yazmıyor: ${metin.slice(0, 160)}`);
+      if (metin.includes('₺')) problems.push('patron panelinde Türk lirası simgesi var');
+      if ((await page.locator('a[href="/masalar"]').count()) > 0) problems.push('mağaza seçiliyken menüde Masalar var');
+      if ((await page.locator('a[href="/mutfak"]').count()) > 0) problems.push('mağaza seçiliyken menüde Bar var');
+    });
+    // Masalar adresi de açılmaz: patron paneline döner
+    pages += await adim('masalar', async () => {
+      await ac('/masalar');
+      if (new URL(page.url()).pathname !== '/patron') problems.push(`masalar adresi açıldı: ${new URL(page.url()).pathname}`);
+    });
+    // Raporlar: hazırlama süresi, paket platformları ve happy hour sekmesi yok; tutarlar şilinle
+    pages += await adim('raporlar', async () => {
+      await ac('/raporlar');
+      await page.getByRole('tablist', { name: 'Rapor' }).waitFor({ timeout: 15_000 });
+      for (const ad of ['Hazırlama süresi', 'Paket platformları', 'Happy hour']) if ((await page.getByRole('tab', { name: ad }).count()) > 0) problems.push(`mağazada "${ad}" sekmesi var`);
+      if ((await page.getByRole('tab', { name: 'Ciro' }).count()) !== 1) problems.push('Ciro sekmesi yok');
+      await settle(page);
+      if ((await ana()).includes('₺')) problems.push('raporlarda Türk lirası simgesi var');
+    });
+    // Yerel ürünün fiyat penceresi: etiket ve özet şilinle; "5,000" beş bin şilin olarak kasaya gider
+    await context.route('**/api/kontrol/durum', connectedPanel);
+    const kapaliPanel = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, neden: 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', kod: 'panel_ulasilamadi' }) });
+    await context.route('**/api/kontrol/menu**', kapaliPanel);
+    const giden = [];
+    const komut = (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      const istek = JSON.parse(r.request().postData() ?? '{}');
+      giden.push(istek);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, komut: { id: 'e2e-kenya-1', tur: istek.tur, ozet: `${istek.ad ?? ''}: fiyat`, kim: 'Örnek', at: Date.now(), durum: 'bekliyor', mesaj: null, bitti: null } }) });
+    };
+    await context.route('**/api/kontrol/komut', komut);
+    pages += await adim('yerel-fiyat', async () => {
+      await ac('/uzaktan-yonetim?sekme=menu');
+      await page.getByRole('button', { name: /^Fiyatı değiştir: / }).first().click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      await pencere.waitFor({ timeout: 5000 });
+      const kutu = pencere.getByRole('textbox', { name: /^(M )?[Ff]iyat(ı)? \(KES\)/ });
+      if ((await kutu.count()) !== 1) problems.push('fiyat kutusunun etiketi şilinle değil');
+      if ((await pencere.getByText(/\(₺\)/).count()) > 0) problems.push('pencerede Türk lirası etiketi var');
+      await kutu.first().fill('5,000');
+      await pencere.getByText(/→ KES\s5,000 \(.+\) · Hemen$/).waitFor({ timeout: 5000 });
+      await check(page, viewport, problems);
+      await pencere.getByRole('button', { name: 'Kasaya gönder' }).click();
+      const onay = page.getByRole('dialog', { name: 'Fiyat çok değişiyor' });
+      if (await onay.waitFor({ timeout: 3000 }).then(() => true, () => false)) await onay.getByRole('button', { name: 'Yine de gönder' }).click();
+      await pencere.waitFor({ state: 'detached', timeout: 10_000 });
+      const veri = giden[0]?.veri;
+      if (giden.length !== 1 || giden[0].tur !== 'urun.duzenle' || veri?.fiyat !== 500_000) problems.push(`kasaya giden fiyat beş bin şilin değil: ${JSON.stringify(giden)}`);
+    });
+    await context.unroute('**/api/kontrol/komut', komut);
+    await context.unroute('**/api/kontrol/menu**', kapaliPanel);
+    await context.unroute('**/api/kontrol/durum', connectedPanel);
+    // "Tümü": profil kurulmaz, toplam iki kafenin ve Türk lirasıyla (KP-11/1), mağaza kendi satırında şilinle
+    pages += await adim('tumu', async () => {
+      await ac('/patron');
+      await page.getByRole('group', { name: 'Şube' }).getByRole('button', { name: /^Tümü/ }).click();
+      await page.waitForURL((u) => u.searchParams.get('sube') === 'tumu', { timeout: 10_000 });
+      const toplam = duz(await page.getByRole('region', { name: 'Türk lirasıyla çalışan şubelerin bugünkü cirosu' }).textContent({ timeout: 15_000 }));
+      if (!toplam.includes('18.895,50') || toplam.includes('KES')) problems.push(`Tümü'nün toplamı değişti: ${toplam.slice(0, 160)}`);
+      const satir = duz(await page.getByRole('button', { name: 'Nairobi Westlands şubesinin panelini aç' }).textContent({ timeout: 5000 }));
+      if (!satir.includes('KES 526,000')) problems.push(`mağazanın satırı şilinle değil: ${satir}`);
+    });
+    // Tuzla: Türk lirası döner, şilin sızmaz; masalar menüde (profilsiz kafe, bugünkü gibi)
+    pages += await adim('tuzla', async () => {
+      await page.getByRole('group', { name: 'Şube' }).getByRole('button', { name: /^Tuzla Köşk/ }).click();
+      await page.waitForURL((u) => u.searchParams.get('sube') === SUBE_A, { timeout: 10_000 });
+      await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 });
+      await settle(page);
+      const metin = await ana();
+      if (!metin.includes('₺')) problems.push(`Tuzla Türk lirasıyla yazmıyor: ${metin.slice(0, 160)}`);
+      if (metin.includes('KES')) problems.push('Tuzla’da şilin kaldı');
+      if (viewport === 'bilgisayar' && (await page.locator('a[href="/masalar"]').count()) === 0) problems.push('Tuzla’da menüde Masalar yok');
+    });
+  } finally {
+    await context.unroute('**/api/bootstrap', kenyaBoot);
+  }
+  return pages;
+}
+
 /** İki şubenin taraması (her görünüm boyunda), ardından üç şubeli "Tümü"; sayfa sayısını döner */
 async function shopFlow(browser, base, viewport, failures) {
   const where = (r) => `uzaktan · ${viewport} · şube › ${r}`;
@@ -473,6 +613,7 @@ async function shopFlow(browser, base, viewport, failures) {
     await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-sube-tumu-baska-para.png`) });
     pages++;
     for (const p of problems) failures.push(`${where('Tümü › başka para birimi')}: ${p}`);
+    pages += await kenyaFlow(context, page, problems, base, viewport, failures);
   } catch (e) {
     failures.push(`${where('akış')}: ${String(e?.message ?? e).split('\n')[0]}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-sube-${viewport}.png`) }).catch(() => null);

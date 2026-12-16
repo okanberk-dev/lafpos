@@ -1,7 +1,7 @@
 import { Store } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import type { UrunDuzenle } from '@shared/kontrol';
-import { parseTL } from '@shared/money';
+import { paraAyari, parseTL } from '@shared/money';
 import { degisimOrani, enBuyukDegisim, fiyatMetni, fiyatOzeti, oranMetni } from '@shared/panel-fiyat';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input } from '@/components/ui/Field';
@@ -15,7 +15,8 @@ import { fiyatGirdisi, gecisMetni, type KasaUrunu, yerelFiyatDuzenlemesi } from 
  * Kasada açılmış ürünün fiyatı (K1; Uzaktan › Menü'de satıra dokununca). Bu ürünün Asil yönetim panelinde karşılığı yok:
  * fiyat kasaya `urun.duzenle` komutuyla gider (Menüyü düzenle'nin kasa ürünü penceresiyle aynı komut ve denetim, yalnız
  * fiyat). Pencere özet satırını, açık adisyon notunu, değişimin büyüklüğünü (±25 % uyarı, ±50 % ve 2 katı kırmızı onay;
- * 1 ₺ altı kabul edilmez) ve kasaya beklenen süreyi (kasanın sürümüne göre) yazar
+ * 1 ₺ altı kabul edilmez) ve kasaya beklenen süreyi (kasanın sürümüne göre) yazar. Tutarlar seçili kasanın parasıyla
+ * (KP-11/2: ekranın biçimi o kasanın profilinden; "5,000" şilinli kasada beş bin şilin) yazılır ve okunur
  */
 export function YerelFiyatPenceresi({
   urun,
@@ -37,6 +38,7 @@ export function YerelFiyatPenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
+  const para = paraAyari();
   const tek = urun.fiyatL == null;
   const [m, setM] = useState(fiyatGirdisi(urun.fiyat));
   const [l, setL] = useState(fiyatGirdisi(urun.fiyatL));
@@ -47,7 +49,7 @@ export function YerelFiyatPenceresi({
   const pl = tek ? null : parseTL(l);
   const yeniVar = pm != null && pm > 0 && (tek || (pl != null && pl > 0));
   const degisim = yeniVar ? enBuyukDegisim([degisimOrani(urun.fiyat, pm!), ...(tek ? [] : [degisimOrani(urun.fiyatL, pl!)])]) : null;
-  const ozet = yeniVar ? fiyatOzeti({ sube: sube || 'Bu kasa', ad: urun.ad, onceki: { priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, yeni: { m: pm!, l: pl }, tek, gecerlilik: 'Hemen' }) : null;
+  const ozet = yeniVar ? fiyatOzeti({ sube: sube || 'Bu kasa', ad: urun.ad, onceki: { priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, yeni: { m: pm!, l: pl }, tek, gecerlilik: 'Hemen', para }) : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -75,14 +77,14 @@ export function YerelFiyatPenceresi({
         <p className={cn('mt-0.5', NOT)}>Asil yönetim panelinde karşılığı yok: fiyat kasaya Uzaktan’dan komutla gider</p>
         <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
           <dt className="text-muted">Kasada şu an</dt>
-          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: urun.fiyatL })}</dd>
+          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, para)}</dd>
         </dl>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label={tek ? 'Fiyat (₺)' : 'M fiyatı (₺)'} required error={alanin('fiyat')}>
+          <Field label={tek ? `Fiyat (${para.simge})` : `M fiyatı (${para.simge})`} required error={alanin('fiyat')}>
             <Input value={m} onChange={(e) => setM(e.target.value)} inputMode="decimal" placeholder="75" />
           </Field>
           {!tek && (
-            <Field label="L fiyatı (₺)" required error={alanin('fiyatL')}>
+            <Field label={`L fiyatı (${para.simge})`} required error={alanin('fiyatL')}>
               <Input value={l} onChange={(e) => setL(e.target.value)} inputMode="decimal" placeholder="100" />
             </Field>
           )}
