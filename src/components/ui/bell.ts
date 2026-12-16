@@ -2,6 +2,7 @@
  * Zilin (NotificationBell.tsx, InboxBell.tsx) saf kuralları: rozet yazısı, ekran okuyucu adı, çalma kararı ve renkler.
  * React ve tarayıcı içermez; testler (tests/zil-bildirim-sifre.test.ts) doğrudan bunu okur.
  */
+import { t } from '@shared/dil';
 
 /** Rozetin üst sınırı: 99'dan çoğu "99+" (rozet dar kalır, şeridin yazısı zaten tam sayıyı söyler) */
 export const BELL_MAX = 99;
@@ -16,10 +17,10 @@ export function badgeText(count: number, max = BELL_MAX): string {
 /** Geçersiz ya da kesirli sayı zili çaldırmasın: tam ve sıfırdan küçük olmayan */
 export const bellCount = (count: number) => (Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0);
 
-/** Zil tek başına (şeridin yazısı olmadan) kullanılınca ekran okuyucunun okuyacağı ad */
-export const bellLabel = (count: number) => {
+/** Zil tek başına (şeridin yazısı olmadan) kullanılınca ekran okuyucunun okuyacağı ad; ekranın dilinde (KS07) */
+export const bellLabel = (count: number, ceviri: typeof t = t) => {
   const n = bellCount(count);
-  return n > 0 ? `Bildirimler, ${n} okunmamış` : 'Bildirimler';
+  return n > 0 ? ceviri('ui.bildirimlerSayi', { sayi: n }) : ceviri('ui.bildirimler');
 };
 
 /**

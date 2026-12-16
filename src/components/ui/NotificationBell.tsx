@@ -11,6 +11,7 @@ import {
 } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { AnimatedCounter } from './AnimatedCounter';
 import { BELL_BADGE, BELL_CIRCLE, BELL_FILL, BELL_MAX, BELL_RING, type BellTone, badgeText, bellCount, bellLabel, shouldRing } from './bell';
 
@@ -91,7 +92,8 @@ export default function NotificationBell({ count, tone, label, className }: Noti
   const calm = useReducedMotion() ?? false;
   const total = bellCount(count);
   const { swing, clapper } = useBellRing(total, calm);
-  const name = label === false ? undefined : (label ?? bellLabel(total));
+  const t = useT();
+  const name = label === false ? undefined : (label ?? bellLabel(total, t));
   const text = badgeText(total);
 
   return (

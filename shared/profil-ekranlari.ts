@@ -1,6 +1,6 @@
-import { cevir, type Dil } from './dil';
+import { cevir, type Dil, sozlukteVar, VARSAYILAN_DIL } from './dil';
 import type { KomutTuru } from './kontrol';
-import { ALL_PERMISSIONS, type Permission, type Role } from './permissions';
+import { ALL_PERMISSIONS, type Permission, permissionLabel, type Role, SITESIZ_ADLAR } from './permissions';
 import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './profil';
 
 /**
@@ -400,6 +400,18 @@ export const PROFIL_YETKI_ADLARI: Readonly<Partial<Record<Permission, { kapi: Pr
 export function profilYetkiAdi(perm: Permission, ad: string, p: SubeProfili | null | undefined): string {
   const k = PROFIL_YETKI_ADLARI[perm];
   return k && !kapiAcik(k.kapi, p) ? k.ad : ad;
+}
+
+/**
+ * Yetkili onayında işlemin adı ekranın dilinde (KS07). Türkçede `permissionLabel` aynen (pencerenin eski metni). Başka
+ * dilde sözlükten (`yetki.<yetki>`): mağazada kapısı kapalı yetki kafe sözü geçmeyen adla (`yetki.magaza.<yetki>`,
+ * `PROFIL_YETKI_ADLARI`), siteye bağlı olmayan kasada site sözü geçmeden (`yetki.sitesiz.<yetki>`, `SITESIZ_ADLAR`)
+ */
+export function yetkiAdi(perm: Permission, dil: Dil, site: boolean, p: SubeProfili | null | undefined): string {
+  if (dil === VARSAYILAN_DIL) return permissionLabel(perm, site);
+  const k = PROFIL_YETKI_ADLARI[perm];
+  const anahtar = k && !kapiAcik(k.kapi, p) ? `yetki.magaza.${perm}` : !site && Object.hasOwn(SITESIZ_ADLAR, perm) ? `yetki.sitesiz.${perm}` : `yetki.${perm}`;
+  return sozlukteVar(anahtar) ? cevir(dil, anahtar) : permissionLabel(perm, site);
 }
 
 /** Yetki grubunun adı: mağazada "Bar ve mutfak" grubunda yalnız tükendi kalır */

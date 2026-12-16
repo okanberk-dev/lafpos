@@ -6,6 +6,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { CLOSING_SNOOZE_KEY, CLOSING_SOUND_KEY, type ClosingSnooze, closingKey, closingPhase, closingSoundDue, snoozeUntil } from '@/lib/closingReminder';
+import { useT } from '@/lib/dil';
 import { readLocalPref, useLocalPref, useTick, writeLocalPref } from '@/lib/hooks';
 import { isAdminArea } from '@/lib/nav';
 import { audioUnlocked, beep, onAudioChange } from '@/lib/sound';
@@ -30,6 +31,7 @@ import { Button } from './ui/Button';
  * 0'sa sessiz). "Sonra"dan dönen kart, yenilenen sayfa ve ikinci sekme yeniden çalmaz; yeniden açılan günün kartı bir
  * kez daha. Tarayıcı sesi ilk dokunuştan sonra açar: o ana dek kart hâlâ görünüyorsa ses açılınca çalar.
  * Patronun telefonuna giden bildirim aynı kuralla çıkar (shared/closing.ts; server/sync/bildirim.ts `closingNoticeTick`).
+ * Kartın metinleri ekranın dilinde (KS07); bildirimin metni Türkçedir.
  */
 export function ClosingReminder({ dock = true }: { /** Telefonda alt sekme çubuğu var mı (yoksa ev çubuğu payını kart bırakır) */ dock?: boolean }) {
   const boot = useBoot();
@@ -39,6 +41,7 @@ export function ClosingReminder({ dock = true }: { /** Telefonda alt sekme çubu
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const ref = useRef<HTMLElement>(null);
+  const t = useT();
   const closingTime = boot.settings.closingTime ?? null;
   const day = boot.day;
   const phase = closingPhase(day, closingTime, now, snooze);
@@ -71,8 +74,8 @@ export function ClosingReminder({ dock = true }: { /** Telefonda alt sekme çubu
   }, [shown]);
 
   if (!shown || !phase || !day || !closingTime) return null;
-  const title = phase.kind === 'yaklasiyor' ? `Kapanışa ${phase.minutesLeft} dk kaldı` : 'Kapanış saati geçti';
-  const line = phase.kind === 'yaklasiyor' ? `Kapanış ${closingTime} · gün sonunu almayı unutmayın` : `Kapanış ${closingTime} · gün hâlâ açık (Z ${day.zNo})`;
+  const title = phase.kind === 'yaklasiyor' ? t('kapanis.kaldi', { dakika: phase.minutesLeft }) : t('kapanis.gecti');
+  const line = phase.kind === 'yaklasiyor' ? t('kapanis.unutma', { saat: closingTime }) : t('kapanis.acik', { saat: closingTime, no: day.zNo });
   const takeClose = async () => {
     if (!(await confirmLeave())) return;
     // Kasa'dayken aynı adres geçmişe ikinci kez yazılmaz (geri tuşu boşa basılmış gibi olmasın)
@@ -83,7 +86,7 @@ export function ClosingReminder({ dock = true }: { /** Telefonda alt sekme çubu
       ref={ref}
       role="status"
       aria-live="polite"
-      aria-label="Kapanış hatırlatması"
+      aria-label={t('kapanis.ad')}
       data-closing-reminder=""
       className={cn(
         'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[var(--r-card)] border border-[var(--admin-border-strong)] bg-surface p-3 text-ink shadow-[var(--shadow-control)]',
@@ -106,10 +109,10 @@ export function ClosingReminder({ dock = true }: { /** Telefonda alt sekme çubu
       </div>
       <div className="ml-auto flex shrink-0 gap-2">
         <Button variant="ghost" onClick={() => setSnooze({ dayId: day.id, until: snoozeUntil(phase, Date.now()) })}>
-          Sonra
+          {t('kapanis.sonra')}
         </Button>
         <Button variant="primary" onClick={() => void takeClose()}>
-          Gün sonu al
+          {t('kapanis.gunSonu')}
         </Button>
       </div>
     </section>

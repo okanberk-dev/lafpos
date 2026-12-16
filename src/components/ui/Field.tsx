@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { isFinePointer } from '@/lib/hooks';
 
 /**
@@ -67,8 +68,9 @@ export function Field({
   const errorId = useId();
   const hintId = useId();
   const controlId = useId();
+  const t = useT();
   const help = typeof hint === 'string' && hint.length > 16 ? hint : null;
-  const requiredHint = required ? 'zorunlu' : undefined;
+  const requiredHint = required ? t('ui.zorunlu') : undefined;
   let control = children;
   // Alanın kendisine (Input, Select, NumberInput ya da yerli input) aria-invalid ve açıklama geçer; alan bir kabın
   // içindeyse kenarı sarmalayıcıdaki data-invalid boyar. Sarmalayıcı hata yokken de durur: hata çıkıp kaybolunca ağaç
@@ -158,6 +160,7 @@ export const SearchInput = forwardRef<
 >(function SearchInput({ value, onChange, label, className, wrapperClassName, dense, onKeyDown, ...rest }, ref) {
   // Temizle düğmesi basılınca DOM'dan kalkar: odak alana döner (body'ye düşüp yazılan kaybolmasın, Tab pencereden kaçmasın)
   const inner = useRef<HTMLInputElement | null>(null);
+  const t = useT();
   const setRef = (el: HTMLInputElement | null) => {
     inner.current = el;
     if (typeof ref === 'function') ref(el);
@@ -191,8 +194,8 @@ export const SearchInput = forwardRef<
       {value && (
         <button
           type="button"
-          aria-label="Aramayı temizle"
-          title="Aramayı temizle"
+          aria-label={t('ui.aramayiTemizle')}
+          title={t('ui.aramayiTemizle')}
           onClick={(e) => {
             onChange('');
             // Fareyle odak alana döner (yeniden yazılır). Dokunmatikte alana odak ekran klavyesini açıp ızgarayı örterdi:
@@ -380,7 +383,7 @@ export function Stepper({
   onChange,
   min = 0,
   max = 99,
-  label = 'Adet',
+  label,
   onRemove,
   disabledUp,
   size = 'md',
@@ -401,16 +404,18 @@ export function Stepper({
   quiet?: boolean;
   className?: string;
 }) {
+  // Adlar ekranın dilinde (KS07); grubun adı verilmezse "Adet"
+  const t = useT();
   const removes = !!onRemove && value <= Math.max(min, 1);
   const lg = size === 'lg';
   const key = cn(quiet ? QUIET_STEP : STEP, lg ? 'size-14' : quiet ? 'size-11 pointer-fine:size-8' : 'size-11 pointer-fine:size-[34px]');
   const icon = lg ? 'size-6' : 'size-4';
   return (
     // Pano: açık gri hap ray (segmentin rayı), içinde beyaz yuvarlak eksi ve artı, ortada kalın rakam
-    <div role="group" aria-label={label} className={cn('inline-flex shrink-0 items-center gap-0.5', !quiet && 'rounded-[999px] border border-[var(--admin-border)] bg-surface-2 p-[3px]', className)}>
+    <div role="group" aria-label={label ?? t('ui.adet')} className={cn('inline-flex shrink-0 items-center gap-0.5', !quiet && 'rounded-[999px] border border-[var(--admin-border)] bg-surface-2 p-[3px]', className)}>
       <button
         type="button"
-        aria-label={removes ? 'Kaldır' : 'Azalt'}
+        aria-label={removes ? t('ui.kaldir') : t('ui.azalt')}
         disabled={!removes && value <= min}
         onClick={() => (removes ? onRemove?.() : onChange(Math.max(min, value - 1)))}
         className={cn(key, quiet && removes && 'hover:text-[var(--admin-danger-ink)]')}
@@ -420,7 +425,7 @@ export function Stepper({
       <span aria-live="polite" className={cn('tabular text-center font-semibold', lg ? 'min-w-16 px-1 font-headline text-5xl' : 'min-w-8 px-0.5 text-[15px]')}>
         {value}
       </span>
-      <button type="button" aria-label="Artır" disabled={disabledUp || value >= max} onClick={() => onChange(Math.min(max, value + 1))} className={key}>
+      <button type="button" aria-label={t('ui.artir')} disabled={disabledUp || value >= max} onClick={() => onChange(Math.min(max, value + 1))} className={key}>
         <Plus aria-hidden="true" className={icon} />
       </button>
     </div>

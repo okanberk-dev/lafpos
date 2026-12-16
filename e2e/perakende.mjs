@@ -55,6 +55,8 @@
  * - Ekranın dili şubeden (KS04; `ekranDili`, akış koşusunda da): bu betiğin öbür ekranları cihazda Türkçe seçilmiş gibi
  *   açılır. Seçimsiz cihazın giriş ekranı İngilizce, şube dili ayrı anahtarda; sunucu kapalıyken giriş ekranı ve oturumlu
  *   cihazın açılış hatası İngilizce; oturumlu seçimsiz cihazın kabuğu İngilizce; Türkçe seçili cihaz Türkçe.
+ * - İngilizce seçili kasada (320 px telefon, `bekletAkisi`) bekletme, satış indirimi, satışı iptal ve yeniden açma pencereleri
+ *   ve yetkili onayı İngilizce (KS07): Türkçe harf ve sözcük yok, taşma ve 44 px kuralı.
  * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
  *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi), yer tutucular kutusuna sığar; telefon, en dar
  *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
@@ -2036,7 +2038,8 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     }
   }
 
-  // İngilizce seçili kasa, 320 px telefon: bekleyen satış, liste ve bekletme penceresi İngilizce, taşma yok
+  // İngilizce seçili kasa, 320 px telefon: bekleyen satış, liste ve bekletme penceresi İngilizce, taşma yok; indirim, iptal
+  // ve yeniden açma pencereleri ve yetkili onayı da (KS07)
   const en = await openContext(browser, 'kucuk-telefon', a.tokens.kasa, { dil: 'en' });
   try {
     for (const o of await a.call('kasa', 'GET', '/orders/bekleyenler')) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
@@ -2064,6 +2067,53 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     const pencere = en.page.getByRole('dialog', { name: 'Hold sale' });
     await pencere.waitFor({ timeout: 5000 });
     await denetleEn(pencere, 'beklet');
+
+    // Yetkili onayı, indirim ve neden pencereleri İngilizce (KS07): satış indirimi (nedensiz uygulamanın iletisiyle),
+    // satışı iptal penceresi (vazgeçilir), kapanmış satışı yeniden açmanın nedeni ve yetkili onayı (vazgeçilir)
+    const islem = async (ad) => {
+      await en.page.getByRole('button', { name: 'Actions', exact: true }).click();
+      await en.page.getByRole('dialog', { name: 'Actions' }).getByRole('button', { name: ad }).click();
+    };
+    await en.page.keyboard.press('Escape');
+    await pencere.waitFor({ state: 'detached', timeout: 5000 });
+    await islem(/^Sale discount/);
+    const indirim = en.page.getByRole('dialog', { name: 'Sale discount' });
+    await indirim.waitFor({ timeout: 5000 });
+    await denetleEn(indirim, 'indirim');
+    await indirim.getByRole('button', { name: '5', exact: true }).click();
+    await indirim.getByRole('button', { name: 'Apply', exact: true }).click();
+    await indirim.getByText('Pick or type a reason', { exact: true }).waitFor({ timeout: 5000 });
+    await denetleEn(indirim, 'indirim-neden');
+    await indirim.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await indirim.waitFor({ state: 'detached', timeout: 5000 });
+    await islem(/^Cancel sale/);
+    const iptal = en.page.getByRole('dialog', { name: 'Cancel sale' });
+    await iptal.waitFor({ timeout: 5000 });
+    await denetleEn(iptal, 'iptal');
+    await iptal.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await iptal.waitFor({ state: 'detached', timeout: 5000 });
+    const kapanan = await yeniSatis(1);
+    await a.call('kasa', 'POST', `/orders/${kapanan.id}/payments`, { methodId: nakit.id, amount: kapanan.total });
+    await en.page.goto(`${server.base}/adisyon/${kapanan.id}`, { waitUntil: 'domcontentloaded' });
+    await islem(/^Reopen/);
+    const yenidenAc = en.page.getByRole('dialog', { name: 'Reopen sale' });
+    await yenidenAc.waitFor({ timeout: 5000 });
+    await denetleEn(yenidenAc, 'yeniden-ac');
+    await yenidenAc.getByRole('button', { name: 'Sale closed by mistake', exact: true }).click();
+    await yenidenAc.getByRole('button', { name: 'Reopen', exact: true }).click();
+    const onay = en.page.getByRole('dialog', { name: 'Manager approval' });
+    await onay.waitFor({ timeout: 8000 });
+    // Pencereyi açan isteğin 403'ü (approval_required) beklenir: bir kez, yalnız bu uçta
+    await settle(en.page);
+    const beklenen = [`istek 403: POST /api/orders/${kapanan.id}/reopen`, 'konsol: Failed to load resource: the server responded with a status of 403 (Forbidden)'];
+    for (const b of beklenen) {
+      const i = en.problems.indexOf(b);
+      if (i >= 0) en.problems.splice(i, 1);
+    }
+    await denetleEn(onay, 'onay');
+    await onay.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await onay.waitFor({ state: 'detached', timeout: 5000 });
+    if ((await a.call('kasa', 'GET', `/orders/${kapanan.id}`)).status !== 'kapali') failures.push('perakende · beklet, İngilizce: vazgeçilen onay satışı açtı');
   } catch (e) {
     failures.push(`perakende · beklet, İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     await en.page.screenshot({ path: join(ROOT, 'e2e/out/perakende-beklet-en-hata.png') }).catch(() => undefined);

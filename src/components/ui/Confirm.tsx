@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { create } from 'zustand';
+import { useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { onSessionEnd } from '@/lib/sessionEnd';
 import { Button } from './Button';
@@ -98,6 +99,8 @@ export function ConfirmHost() {
 
 function ConfirmDialog({ pending }: { pending: Pending }) {
   const fine = useFinePointer();
+  // Vazgeç ve boş alan iletisi ekranın dilinde (KS07); başlık, gövde ve düğme metni çağıranın
+  const t = useT();
   const o = pending.options;
   const tone = o.tone ?? 'danger';
   const focusCancel = (o.focus ?? (tone === 'danger' ? 'cancel' : 'confirm')) === 'cancel';
@@ -117,7 +120,7 @@ function ConfirmDialog({ pending }: { pending: Pending }) {
     const v = value.trim();
     if (prompt.required && !v) {
       // İleti etiketli alanın hemen altında: etiketi yinelemez ("Neden gerekli" soru gibi okunuyordu)
-      setError(typeof prompt.required === 'string' ? prompt.required : 'Bu alan boş bırakılamaz');
+      setError(typeof prompt.required === 'string' ? prompt.required : t('ui.bosOlmaz'));
       return;
     }
     const msg = prompt.validate?.(v) ?? null;
@@ -131,7 +134,7 @@ function ConfirmDialog({ pending }: { pending: Pending }) {
   const footer = (
     <div className="grid grid-cols-2 gap-2">
       <Button autoFocus={!prompt && focusCancel} onClick={() => close(null)}>
-        {o.cancelLabel ?? 'Vazgeç'}
+        {o.cancelLabel ?? t('ui.vazgec')}
       </Button>
       <Button type="submit" form={formId} variant={tone === 'danger' ? 'danger' : 'primary'} autoFocus={!prompt && !focusCancel} wrap>
         {o.confirmLabel}

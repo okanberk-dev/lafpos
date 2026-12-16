@@ -1,13 +1,14 @@
 import { create } from 'zustand';
 import { type DilAnahtari, sozlukteVar } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
-import { ApiError } from './api';
+import { ApiError, errorMessage } from './api';
 import { onSessionEnd } from './sessionEnd';
 
 /**
  * Yetkili onayının durumu (pencere approval.tsx'te): sunucu 403 `approval_required` dönünce PIN sorulur, istek
  * `approverPin` ile tekrarlanır. Yanlış PIN'de pencere açık kalır; ileti kırmızı uyarı olur ve PIN alanı boşalır
- * (`attempt` her soruda artar).
+ * (`attempt` her soruda artar). İleti ve hata ekranın dilinde (`errorMessage`): Türkçede sunucunun cümlesi aynen, başka
+ * dilde koddan (`hata.approval_required`, `hata.approval_invalid`; KS07)
  */
 export interface ApprovalPending {
   message: string;
@@ -44,7 +45,7 @@ export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>):
     if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e;
     const permission = (e.data.permission as Permission) ?? null;
     const konu = typeof e.data.konu === 'string' && sozlukteVar(e.data.konu) ? e.data.konu : null;
-    const message = e.message;
+    const message = errorMessage(e);
     let error: string | null = null;
     for (;;) {
       const pin = await askPin(message, permission, konu, error);
@@ -55,7 +56,7 @@ export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>):
         return result;
       } catch (err) {
         if (err instanceof ApiError && ['approval_invalid', 'approval_forbidden', 'rate_limited'].includes(err.code ?? '')) {
-          error = err.message;
+          error = errorMessage(err);
           continue;
         }
         useApproval.getState().close();

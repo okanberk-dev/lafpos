@@ -43,3 +43,12 @@ export function useEkOnbellekten(ek: ProfilEkAnahtari): boolean {
   const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, enabled: false });
   return !REMOTE && ekAcik(ek, data?.profil ?? null);
 }
+
+/**
+ * Şubenin profili, yalnız önbellekteki açılış verisinden (`useEkOnbellekten` gibi istek atmaz): yetkili onayında işlemin
+ * adı mağazada kafe sözü geçmeden (KS07). Uzaktan'da ve açılış verisi yokken null
+ */
+export function useProfilOnbellekten(): SubeProfili | null {
+  const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, enabled: false });
+  return REMOTE ? null : (data?.profil ?? null);
+}

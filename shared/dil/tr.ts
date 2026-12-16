@@ -51,6 +51,113 @@ export const tr = {
   'numpad.temizle': 'Temizle',
   'numpad.hane': '{sayi} hane girildi',
 
+  // ─── Ortak parçalar (KS07): pencere, onay sorusu, alan, adet seçici, yükleniyor ve hata durumu, zil, şifre kutusu
+  // (src/components/ui/*). Türkçesi eski metnin aynısı (tests/onay-pencereleri-dil.test.ts)
+  'ui.kapat': 'Kapat',
+  'ui.vazgec': 'Vazgeç',
+  'ui.zorunlu': 'zorunlu',
+  'ui.bosOlmaz': 'Bu alan boş bırakılamaz',
+  'ui.aramayiTemizle': 'Aramayı temizle',
+  'ui.adet': 'Adet',
+  'ui.kaldir': 'Kaldır',
+  'ui.azalt': 'Azalt',
+  'ui.artir': 'Artır',
+  'ui.sil': 'Sil',
+  'ui.yukleniyor': 'Yükleniyor…',
+  'ui.yenidenDene': 'Yeniden dene',
+  'ui.bildirimler': 'Bildirimler',
+  'ui.bildirimlerSayi': 'Bildirimler, {sayi} okunmamış',
+  'ui.sifreGucu': 'Şifre gücü',
+  'ui.sifreyiGoster': 'Şifreyi göster',
+  'ui.sifreyiGizle': 'Şifreyi gizle',
+  // Şifre gücünün dört düzeyi (src/components/ui/passwordStrength.ts STRENGTH_LABELS ile aynı)
+  'ui.guc.1': 'Zayıf',
+  'ui.guc.2': 'Orta',
+  'ui.guc.3': 'İyi',
+  'ui.guc.4': 'Güçlü',
+
+  // Yetkili onayı penceresi (src/lib/approval.tsx). Üstteki ileti sunucunun cümlesidir (Türkçede aynen; başka dilde
+  // "hata.approval_required" ve yanlış PIN'de "hata.approval_invalid" gibi koddan çevrilir)
+  'onay.baslik': 'Yetkili onayı',
+  'onay.pinGirsin': 'Yetkili kişi PIN’ini girsin',
+  'onay.demo': 'Demoda PIN sorulmaz: onaylayacak kişiyi seçin',
+  'onay.onaylasin': '{ad} onaylasın',
+  'onay.onayla': 'Onayla',
+  // Kodu tek anlamlı onay hataları (src/lib/api.ts hataCevirisi): Türkçede sunucunun iletisi aynen gösterilir; indirim
+  // sınırının iletisi onaylayanın adını ve sınırı taşır, başka dilde genel cümle
+  'hata.approval_required': 'Bu işlem yetkili onayı gerektirir',
+  'hata.approval_invalid': 'Yetkili PIN hatalı ya da bu işlemi onaylayamaz',
+  'hata.approval_forbidden': 'Onaylayanın indirim sınırı bu indirime yetmiyor',
+
+  // Yetkinin adı (yetkili onayının alt başlığı; shared/permissions.ts PERMISSIONS ile aynı). "yetki.magaza.*" mağazada
+  // kafe sözü geçmeyen ad (shared/profil-ekranlari.ts PROFIL_YETKI_ADLARI), "yetki.sitesiz.*" siteye bağlı olmayan kasada
+  'yetki.siparis.al': 'Masa açma, ürün ekleme, mutfağa gönderme',
+  'yetki.siparis.iptal': 'Gönderilmiş kalemi iptal etme',
+  'yetki.siparis.ikram': 'İkram etme',
+  'yetki.siparis.odenmez': 'Adisyonu ya da kalemi ödenmez ve zayi kapatma (personel yemeği, patron hesabı, dökülen ürün)',
+  'yetki.siparis.indirim': 'İndirim uygulama',
+  'yetki.siparis.fiyat': 'Fiyatı elle değiştirme',
+  'yetki.masa.islem': 'Masa taşıma, birleştirme, bölme',
+  'yetki.odeme.al': 'Ödeme alma ve adisyon kapatma',
+  'yetki.odeme.iade': 'Ödeme iptali, kapanmış adisyonu yeniden açma',
+  'yetki.iade.yap': 'Önceki günlerin fişinden iade başlatma (mağaza)',
+  'yetki.iade.onay': 'Önceki gün iadesini onaylama, süre dışı iade (mağaza)',
+  'yetki.kasa.gun': 'Gün açma, gün sonu (Z) alma',
+  'yetki.kasa.rakam': 'Ara rapor (X) ve kasa rakamlarını görme; kapalıysa sayım kör yapılır',
+  'yetki.kasa.hareket': 'Kasaya para girişi ve çıkışı',
+  'yetki.cari.yonet': 'Müşteri ve açık hesap (veresiye) işlemleri',
+  'yetki.paket.yonet': 'Paket servis ve gel-al siparişleri',
+  'yetki.rezervasyon.yonet': 'Rezervasyon',
+  'yetki.mutfak.ekran': 'Mutfak / bar ekranı',
+  'yetki.urun.tukendi': 'Ürünü ve seçeneği (yulaf sütü gibi) kasadan ya da bardan tükendi işaretleme, satışa açma',
+  'yetki.rapor.gor': 'Satış raporları',
+  'yetki.rapor.maliyet': 'Maliyet, kâr ve personel tutarları',
+  'yetki.menu.yonet': 'Menü, fiyat ve seçenek yönetimi',
+  'yetki.stok.yonet': 'Stok, reçete, sayım ve zayi',
+  'yetki.ayar.yonet': 'Masa planı, yazıcı ve genel ayarlar',
+  'yetki.personel.yonet': 'Personel ve yetkiler',
+  'yetki.senkron.yonet': 'Site ve Asil yönetim paneli bağlantısı',
+  'yetki.patron.panel': 'Patron paneli ve uyarılar',
+  'yetki.magaza.siparis.al': 'Satış açma ve ürün ekleme',
+  'yetki.magaza.urun.tukendi': 'Ürünü kasadan tükendi işaretleme, satışa açma',
+  'yetki.magaza.menu.yonet': 'Ürün ve fiyat yönetimi',
+  'yetki.magaza.stok.yonet': 'Stok, sayım ve zayi',
+  'yetki.magaza.ayar.yonet': 'Yazıcı ve genel ayarlar',
+  'yetki.sitesiz.senkron.yonet': 'Asil yönetim paneli bağlantısı',
+
+  // İndirim penceresi (src/pages/order/TableOps.tsx OrderDiscountModal; mağazada başlık "perakende.satisIndirimi")
+  'indirim.adisyon': 'Adisyon indirimi',
+  'indirim.araToplam': 'Ara toplam {tutar}',
+  'indirim.kaldir': 'Kaldır',
+  'indirim.uygula': 'Uygula',
+  'indirim.tur': 'İndirim türü',
+  'indirim.yuzde': 'Yüzde (%)',
+  'indirim.tutar': 'Tutar ({simge})',
+  'indirim.yuzdeAd': 'İndirim yüzdesi',
+  'indirim.tutarAd': 'İndirim tutarı',
+  'indirim.yuzdeSinir': 'Yüzde en çok 100 olur',
+  'indirim.tutarSinir': 'İndirim ara toplamdan ({tutar}) fazla olamaz',
+  'indirim.hazirYuzde': '{neden} %{yuzde}',
+  'indirim.kaldirildi': 'İndirim kaldırıldı',
+  'indirim.uygulandi': 'İndirim uygulandı',
+
+  // Neden alanı: indirim ve neden penceresi (TableOps.tsx ReasonModal: iptal, yeniden açma). Hazır nedenler şubenin
+  // ayarlarından gelir (çevrilmez)
+  'neden.etiket': 'Neden',
+  'neden.hazir': 'Hazır nedenler',
+  'neden.baskaYaz': 'Ya da başka bir neden yazın',
+  'neden.yaz': 'Nedeni yazın',
+  'neden.gerekli': 'Bir neden seçin ya da yazın',
+
+  // Kapanış saati hatırlatması (src/components/ClosingReminder.tsx)
+  'kapanis.kaldi': 'Kapanışa {dakika} dk kaldı',
+  'kapanis.gecti': 'Kapanış saati geçti',
+  'kapanis.unutma': 'Kapanış {saat} · gün sonunu almayı unutmayın',
+  'kapanis.acik': 'Kapanış {saat} · gün hâlâ açık (Z {no})',
+  'kapanis.ad': 'Kapanış hatırlatması',
+  'kapanis.sonra': 'Sonra',
+  'kapanis.gunSonu': 'Gün sonu al',
+
   // Adisyon: gönderilmiş kalemin penceresi
   'adisyon.birDaha': 'Bir daha',
   'adisyon.birDaha.ipucu': 'Aynı seçeneklerle bir adet daha eklenir',
