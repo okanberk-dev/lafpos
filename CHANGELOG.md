@@ -60,6 +60,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   olmazsa satış listede kalır ve yeniden "Geri çağır" aynı satışa götürür, satış iki kez işlenmez. Ödemesi alınmış satış
   bekletilmez. Bekleyen satış açık satıştır: gün sonundan önce geri çağrılıp bitirilir ya da iptal edilir. Kafe
   kasalarında hiçbir şey değişmedi.
+- Dikey tutulan tablette satış satırında ürün adı artık adet düğmelerinin yanında ezilmez: liste dar kalınca ad
+  telefondaki gibi kendi satırına iner.
 
 ## 0.61.0 (15 Aralık 2026)
 
