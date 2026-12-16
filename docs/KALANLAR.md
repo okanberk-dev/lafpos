@@ -100,6 +100,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #367 | Mağazada kasiyer yanlış okuttuğu satırı ilk 2 dakikada yetkilisiz siler ya da azaltır (sahibin 15 Aralık kararı; yalnız satır, satışın iptali yetkili; göç ve profil seviyesi yok; kafe sabit testle bağlı) | 0.66.0 |
 | #… | AsilPOS Uzaktan'da tek şube seçiliyken o kasanın profili: para biçimi, vergi listesi ve kapılar seçili kasanın açılış verisinden (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana ve yerel ürünün fiyat penceresi şubenin parasıyla; mağazada masa, bar ve kafe raporları yok (KP-11'in 2. dilimi; göç ve seviye yok, kasa güncellemesi gerekmez) | 0.67.0 |
 | #… | Mağaza kasası panelin perakende kimliğini okur: sayımda panelden gelen ürün kimliğiyle bulunur, `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı `perakendeId` taşır; önceki gün iadelerinin belge listesi gövdenin bayt bütçesine sığar (KP-22b, panelin B-03'ünün kasa payı; göç yok, profil ve menü kipi seviyesi artmaz; kafe kasasında gün yükü ve sayım aynı) | 0.67.1 |
+| #… | Mağaza kasasında kasada gizli ürün hiçbir yoldan yeni kaleme eklenmez ve satırının adedi artmaz (409 `gizli_urun`); bekleyen satışa ürün eklenmez, satırın adedi artmaz, ödeme alınmaz ve satış yazarkasaya gönderilmez (409 `bekleyen_satis`); kafede davranış ve yanıtlar aynı (göç yok, profil seviyesi artmaz) | 0.67.2 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -190,7 +191,6 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 - Satırın adet ucu (`POST /orders/:id/items/:itemId/adet`) yineleme anahtarı taşımaz: sunucu yazar ama yanıt kaybolursa
   kasiyer yeniden okutur ve satır bir fazla olur (ekran yenilenince görünür, ödemeden önce fark edilmeli). Öneri: istemci
   parti kimliği ya da beklenen adet.
-- Sunucu gizli ürünü kalem eklemede reddetmez; okutmada satış ekranı engeller, aramada çıkmaz.
 - Okuyucu eşikleri (satış ekranında ortalama 35 ms; PIN istenen yerde en az 8 karakter, karakterler arası 50 ms;
   `keyCode 229` okutma sayılmaz) yalnız yapay tuş olaylarıyla denendi; mağazanın gerçek okuyucularıyla açılıştan önce
   denenmeli. PIN istenen yerde 4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz.
@@ -202,11 +202,15 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 - Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9), müşteri ekranı eşleştirmesi satış ekranında yok,
   "adisyon" sözü satış ekranı dışında 18 yerde, ilk açılışta ürün listesi yine iner; adet azaltmanın kayda geçen nedeni
   ("Adet azaltıldı") cihazın dilinden gelir, şubenin dilinden değil (silme nedenleri şubenin ayarlarından).
-- Bekleyen satış: salt okunurluğu ekran sağlar, sunucu bekleyen satışa ürün ve ödeme eklemeyi reddetmez (sipariş servislerine
-  dokunulmadı). Başka kasada geri çağrılan satışı izleyen ekranın salt okunurluğu da yalnız o sekmenin belleğinde: sayfa
-  yenilenince satış olağan açık satış görünür ve düzenlenebilir (iki kasanın aynı açık satışa yazması bugün de serbest).
-  Yanıtı kaybolan geri çağırmanın satırı da sekme belleğinde; yenilenirse satış Siparişler'de açık satış olarak bulunur.
-  Gün sonunda geri çağrılmamış satış toplu kapatmada bugünkü kuralla iptal olur ve Z'nin iptaline girer.
+- Bekleyen satış: sunucu bekleyen satışa ürün eklemeyi, satırın adedini artırmayı ve ödemeyi 409 `bekleyen_satis` ile
+  reddeder, satış yazarkasaya da gönderilmez (0.67.2); cihazdan gelen sonuç bilerek reddedilmez (cihazda çekilmiş para
+  kayıtsız kalmasın). Bilerek bırakılan: bekleyen satışta satır silme ve iptal, indirim, ikram ve ödenmez, not, taşıma
+  ve birleştirme sunucuda hâlâ serbest (plan yalnız eklemeyi, adedi ve ödemeyi istiyordu; ekran bunları zaten salt
+  okunur tutuyor); toplu kapatmada "ödenmez" ve "iptal" bekleyen satışı kapatabilir (gün sonu tıkanmasın diye). Başka
+  kasada geri çağrılan satışı izleyen ekranın salt okunurluğu da yalnız o sekmenin belleğinde: sayfa yenilenince satış
+  olağan açık satış görünür ve düzenlenebilir (iki kasanın aynı açık satışa yazması bugün de serbest). Yanıtı kaybolan
+  geri çağırmanın satırı da sekme belleğinde; yenilenirse satış Siparişler'de açık satış olarak bulunur. Gün sonunda
+  geri çağrılmamış satış toplu kapatmada bugünkü kuralla iptal olur ve Z'nin iptaline girer.
 - Büyük katalog: maliyet gören patron ve müdürün listesi tarayıcı önbelleğine yazılmaz; uçlar açılış verisi gibi yalnız
   oturumla korunur (gerekçe ölçüm belgesinde); sunucu araması istemcideki TR ↔ EN sözlüğünü ve yazım hatası toleransını
   kullanmaz.
