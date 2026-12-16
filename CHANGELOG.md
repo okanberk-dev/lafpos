@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.5 (17 Aralık 2026)
+
+- Mağaza kasasında ödeme penceresi artık şubenin dilinde açılıyor; nakit, kart ve M-Pesa ödemesi, para üstü, alınan
+  ödemeler ve ödeme iptali İngilizce. Kafe kasalarında hiçbir şey değişmedi.
+
 ## 0.68.4 (17 Aralık 2026)
 
 - İngilizce seçili kasada yetkili onayı, indirim penceresi ve iptal ya da yeniden açma nedeni pencereleri artık
