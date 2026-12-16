@@ -2,9 +2,11 @@ import { eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { etkinDiliKur } from '@shared/dil';
 import { tr } from '@shared/dil/tr';
 import type { BekleyenSatisDTO, BulkCloseResultDTO, GeriCagirmaDTO, OpenChecksDTO, OrderDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
+import { ApiError, errorMessage } from '../src/lib/api';
 import { bekletmeEngeli } from '../src/pages/order/perakende/satir';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -73,6 +75,60 @@ describe('kafe kasasında (profil varsayılan)', () => {
     // Profil gün kapalıyken değişir; mağaza aynı gün yeniden açılabilsin diye kafenin günü geçmişe alınır
     client.db.update(client.schema.businessDays).set({ date: '2026-01-05' }).run();
   });
+
+  it('bekleyen satışın kilidi kafede çalışmaz: elle yazılmış satırlı satışa ürün eklenir ve ödeme alınır, gövde satırsızınkiyle aynı', async () => {
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const latte = h.boot.products.find((p) => p.name.includes('Latte'))!;
+    const kart = h.boot.paymentMethods.find((m) => m.kind === 'kart')!.id;
+    /** Kimlikleri, numarası, sürümü ve anları dışında */
+    const ozu = (o: OrderDTO) => JSON.parse(JSON.stringify(o).replace(/"[0-9A-HJKMNP-TV-Z]{26}"/g, '"ID"').replace(/"(\w*At|no|version)":\d+/g, '"$1":0'));
+    const yanitlar: unknown[][] = [];
+    for (const satirli of [false, true]) {
+      const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await h.ok('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 1 }] });
+      if (satirli) client.db.insert(client.schema.parkedSales).values({ orderId: o.id, parkedAt: 1, parkedBy: 'x', label: null }).run();
+      const eklendi = await h.call<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 2 }] });
+      const odendi = await h.call<{ order: OrderDTO; closed: boolean }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: kart, amount: eklendi.json.total });
+      expect([eklendi.status, odendi.status, odendi.json.closed], `satırlı: ${satirli}`).toEqual([200, 200, true]);
+      yanitlar.push([ozu(eklendi.json), ozu(odendi.json.order), odendi.json.closed]);
+    }
+    expect(yanitlar[1]).toEqual(yanitlar[0]);
+    client.db.delete(client.schema.parkedSales).run();
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    client.db.update(client.schema.businessDays).set({ date: '2026-01-05' }).run();
+  });
+
+  it('yazarkasaya gönderim de kafede kilitlenmez: elle yazılmış satırlı satış cihaza gider ve cihazda ödenir, gövde satırsızınkiyle aynı', async () => {
+    await h.ok('patron', 'PUT', '/okc/settings', { provider: 'simulator', mode: 'anlik' });
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const latte = h.boot.products.find((p) => p.name.includes('Latte'))!;
+    /** Kimlikleri, numaraları, sürümü ve anları dışında (satış, fiş ve Z numarası her gönderimde artar; sepette ve notlarda da) */
+    const ozu = (o: unknown) =>
+      JSON.parse(
+        JSON.stringify(o)
+          .replace(/"[0-9A-HJKMNP-TV-Z]{26}"/g, '"ID"')
+          .replace(/"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/g, '"ID"')
+          .replace(/"(\w*At|\w*No|no|version|checkNumber)":\d+/g, '"$1":0')
+          .replace(/(AsilPOS #|Tezgâh |fiş )\d+"/g, '$10"'),
+      );
+    type Gonderim = { receipt: { id: string; amount: number }; order: OrderDTO };
+    const yanitlar: unknown[][] = [];
+    for (const satirli of [false, true]) {
+      const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await h.ok('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 1 }] });
+      if (satirli) client.db.insert(client.schema.parkedSales).values({ orderId: o.id, parkedAt: 1, parkedBy: 'x', label: null }).run();
+      const gonderim = await h.call<Gonderim>('kasa', 'POST', `/okc/orders/${o.id}/send`, { items: null });
+      const odeme = await h.call('kasa', 'POST', `/okc/simulator/baskets/${gonderim.json.receipt.id}/pay`, { payments: [{ type: 3, amount: gonderim.json.receipt.amount }] });
+      const son = await h.ok<OrderDTO>('patron', 'GET', `/orders/${o.id}`);
+      expect([gonderim.status, odeme.status, son.status, son.payments.length], `satırlı: ${satirli}`).toEqual([200, 200, 'kapali', 1]);
+      yanitlar.push([ozu(gonderim.json), ozu(odeme.json), ozu(son)]);
+    }
+    expect(yanitlar[1]).toEqual(yanitlar[0]);
+    client.db.delete(client.schema.parkedSales).run();
+    await h.ok('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    client.db.update(client.schema.businessDays).set({ date: '2026-01-05' }).run();
+  });
 });
 
 describe('mağaza kasasında', () => {
@@ -100,6 +156,16 @@ describe('mağaza kasasında', () => {
   const oku = (id: string, kim = 'kasa') => h.ok<OrderDTO>(kim, 'GET', `/orders/${id}`);
   const iptal = (id: string) => h.ok('mudur', 'POST', `/orders/${id}/cancel`, { reason: 'Deneme' });
   const ode = (o: OrderDTO, tutar = o.total) => h.ok<{ order: OrderDTO }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: nakit, amount: tutar });
+  /**
+   * Bekleyen satışa ödeme alınmaz (409 `bekleyen_satis`); bu kilitten önceki sürüm alıyordu. Ödenip kapanmış ama bekletme
+   * satırı kalmış satış (o sürümden kalan) böyle kurulur: satır ödeme süresince çekilir, sonra aynen geri yazılır
+   */
+  const eskiSurumdeOde = async (id: string) => {
+    const satir = bekletmeSatiri(id)!;
+    client.db.delete(client.schema.parkedSales).where(eq(client.schema.parkedSales.orderId, id)).run();
+    await ode(await oku(id));
+    client.db.insert(client.schema.parkedSales).values(satir).run();
+  };
 
   it('beklet: satış açık kalır, listede adı, adedi, tutarı ve bekleteniyle görünür; bütün kasalar aynı listeyi görür', async () => {
     const a = await satis(3);
@@ -349,7 +415,8 @@ describe('mağaza kasasında', () => {
     await beklet(a.id);
     await beklet(b.id);
     await iptal(a.id);
-    await ode(b);
+    await eskiSurumdeOde(b.id);
+    expect(bekletmeSatiri(b.id)).toBeDefined();
     expect(await liste()).toEqual([]);
     for (const id of [a.id, b.id]) {
       const r = await geriCagir(id);
@@ -363,7 +430,7 @@ describe('mağaza kasasında', () => {
     // Ödeme iptaliyle açılma
     const c = await satis(1);
     await beklet(c.id);
-    await ode(c);
+    await eskiSurumdeOde(c.id);
     // Kör kasiyere kapanan satışın ödemesi yazılmaz: ödeme müdürün yanıtından
     const odendi = await oku(c.id, 'mudur');
     await h.ok('mudur', 'POST', `/orders/${c.id}/payments/${odendi.payments[0]!.id}/refund`, { reason: 'Yanlış tür' });
@@ -376,6 +443,58 @@ describe('mağaza kasasında', () => {
     const p = (await oku(b.id, 'mudur')).payments.find((x) => !x.refundedAt)!;
     await h.ok('mudur', 'POST', `/orders/${b.id}/payments/${p.id}/refund`, { reason: 'Yanlış tür' });
     await iptal(b.id);
+  });
+
+  it('bekleyen satışa ürün eklenmez, satırın adedi artmaz, ödeme alınmaz (409 bekleyen_satis), hiçbir şey yazılmaz; geri çağrılınca üçü de çalışır', async () => {
+    const a = await satis(2);
+    await beklet(a.id, 'Wanjiku');
+    const satir = a.items[0]!.id;
+    const once = dokum();
+    const ret = async (kim: string, yol: string, govde: object) => {
+      const r = await h.call<Hata>(kim, 'POST', yol, govde);
+      return [r.status, r.json.code, r.json.error];
+    };
+    // Sunucunun iletisi sözlükteki Türkçeyle aynı (İngilizcesi sözlükten)
+    const beklenen = [409, 'bekleyen_satis', tr['hata.bekleyen_satis']];
+    for (const kim of ['kasa', 'patron']) {
+      expect(await ret(kim, `/orders/${a.id}/items`, { items: [{ productId: urun, qty: 1 }] }), `${kim} ekleme`).toEqual(beklenen);
+      expect(await ret(kim, `/orders/${a.id}/items/${satir}/adet`, { ekle: 1 }), `${kim} adet`).toEqual(beklenen);
+      expect(await ret(kim, `/orders/${a.id}/payments`, { methodId: nakit, amount: a.total }), `${kim} ödeme`).toEqual(beklenen);
+    }
+    // Tabletin gönderim kimliği ve ödeme denemesinin kimliği harcanmaz: geri çağrılınca aynı kimlikle yazılır
+    expect(await ret('kasa', `/orders/${a.id}/items`, { items: [{ productId: urun, qty: 1 }], clientBatchId: 'gonderim-0001-aaaa' })).toEqual(beklenen);
+    expect(await ret('kasa', `/orders/${a.id}/payments`, { methodId: nakit, amount: 100_000, requestId: 'odeme-0001-aaaa' })).toEqual(beklenen);
+    expect(dokum()).toBe(once);
+    expect((await liste()).map((x) => [x.id, x.items, x.total])).toEqual([[a.id, 2, a.total]]);
+    etkinDiliKur('en');
+    try {
+      expect(errorMessage(new ApiError(409, tr['hata.bekleyen_satis'], 'bekleyen_satis', {}))).toBe('This sale is on hold: press “Resume sale” first to add items or take payment');
+    } finally {
+      etkinDiliKur('tr');
+    }
+
+    // Geri çağrılınca ürün eklenir, adet artar ve ödeme alınır
+    expect((await geriCagir(a.id)).status).toBe(200);
+    const eklendi = await h.call<OrderDTO>('kasa', 'POST', `/orders/${a.id}/items`, { items: [{ productId: urun, qty: 1 }], clientBatchId: 'gonderim-0001-aaaa' });
+    expect([eklendi.status, eklendi.json.items.filter((i) => !i.voided).map((i) => i.qty)]).toEqual([200, [2, 1]]);
+    const artti = await h.call<OrderDTO>('kasa', 'POST', `/orders/${a.id}/items/${a.items[0]!.id}/adet`, { ekle: 1 });
+    expect([artti.status, artti.json.items.filter((i) => !i.voided).map((i) => i.qty)]).toEqual([200, [3, 1]]);
+    const yarim = await h.call<{ order: OrderDTO }>('kasa', 'POST', `/orders/${a.id}/payments`, { methodId: nakit, amount: 100_000, requestId: 'odeme-0001-aaaa' });
+    expect([yarim.status, yarim.json.order.status, yarim.json.order.paid]).toEqual([200, 'acik', 100_000]);
+    // Ödemesi alınmış satış bekletilmez (bugünkü kural)
+    expect((await beklet(a.id)).json.code).toBe('beklet_odeme');
+    const kalan = await h.call<{ order: OrderDTO; closed: boolean }>('kasa', 'POST', `/orders/${a.id}/payments`, { methodId: nakit, amount: artti.json.total - 100_000 });
+    expect([kalan.status, kalan.json.closed]).toEqual([200, true]);
+    expect(await liste()).toEqual([]);
+  });
+
+  it('bu kilitten önce bekleyen satışa alınmış ödeme: kalem iadesi kalanı yeniden yazar (iç yazım kilide takılmaz)', async () => {
+    const a = await satis(2);
+    await beklet(a.id);
+    await eskiSurumdeOde(a.id);
+    const r = await h.call<{ order: OrderDTO; refunded: number }>('mudur', 'POST', `/orders/${a.id}/refund-items`, { items: [{ itemId: a.items[0]!.id, qty: 1 }], reason: 'Hasarlı' });
+    expect([r.status, r.json.order?.status, r.json.refunded]).toEqual([200, 'kapali', a.total / 2]);
+    expect(await liste()).toEqual([]);
   });
 
   it('silinen siparişin bekletme kaydı da silinir', async () => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { t } from '@shared/dil';
 import { REMOTE } from './remote';
 
 /**
@@ -14,19 +15,22 @@ import { REMOTE } from './remote';
 
 export type AcilisAsamasi = 'kurulum' | 'demo' | 'oturum' | 'veri' | 'ekran';
 
-/** Durum satırı: o an ne yapıldığı (açılış verisi Uzaktan'da kafenin özetidir) */
+/**
+ * Durum satırı: o an ne yapıldığı (açılış verisi Uzaktan'da kafenin özetidir). Kasanın aşamaları ekranın dilinde
+ * (sözlükten; dil açılışta, ilk aşamadan önce kurulur: main.tsx `initDil`); Uzaktan'a özgü aşamalar Türkçe
+ */
 export function asamaMetni(a: AcilisAsamasi, uzaktan = REMOTE): string {
   switch (a) {
     case 'kurulum':
       return 'Kafeye bağlanılıyor';
     case 'demo':
-      return 'Demo kasa hazırlanıyor';
+      return t('acilis.asama.demo');
     case 'oturum':
-      return 'Oturum açılıyor';
+      return t('acilis.asama.oturum');
     case 'veri':
-      return uzaktan ? 'Kafenin son durumu alınıyor' : 'Menü ve masalar alınıyor';
+      return uzaktan ? 'Kafenin son durumu alınıyor' : t('acilis.asama.veri');
     case 'ekran':
-      return 'Ekran hazırlanıyor';
+      return t('acilis.asama.ekran');
   }
 }
 

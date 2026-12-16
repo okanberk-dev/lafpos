@@ -19,6 +19,7 @@ import {
   splitState,
 } from '@shared/order-calc';
 import { staleDayMessage } from '@shared/time';
+import { cevir } from '@shared/dil';
 import { COMP_LABEL, compPermission } from '@shared/comp';
 import type { CompKind, CompPersonKind, OrderDTO, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
@@ -31,6 +32,7 @@ import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
+import { bekleyenSatisaYazilmaz } from './bekleyen-satis';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
 import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari } from './islem-kodu';
 import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
@@ -108,6 +110,16 @@ export function assertPosOrder(o: OrderRow) {
  */
 function assertNotPlatform(o: OrderRow) {
   if (o.platform) throw conflict('Platform siparişinin içeriği platformda belirlenir; ürün eklenmez, birleştirilmez, taşınmaz', 'platform_order');
+}
+
+/**
+ * Kasada gizli ürün (`hidden`) mağaza kasasında yeni kaleme eklenmez ve satırının adedi artmaz (409 `gizli_urun`): satış
+ * ekranı okutmada da engeller, aramada çıkmaz; bu, öbür yolların (eski sekme, başka cihazda gizlenen ürün) kilidi. Satırda
+ * kalan kalem olduğu gibi ödenir. İleti sözlükten (Türkçesi), ürünün adı yanıtta da (`urun`): istemci etkin dilde kurar.
+ * Kafede gizli ürün bugünkü gibi satılır (oda sayacının gizli hizmet ürünü gibi); gizli olmayan üründe profil okunmaz
+ */
+function assertNotHidden(t: Tx, p: Pick<typeof schema.products.$inferSelect, 'hidden' | 'name'>) {
+  if (p.hidden && kasadaEkAcik('magazaSatis', t)) throw new HttpError(409, cevir('tr', 'hata.gizli_urun', { urun: p.name }), 'gizli_urun', { urun: p.name });
 }
 
 /** Masadaki açık kasa adisyonu koşulu: sitede ödenmiş online (QR) sipariş masada görünür ama masayı tutmaz */
@@ -389,6 +401,7 @@ export function addItems(
   assertOpen(o);
   assertPosOrder(o);
   if (!platformPrice) assertNotPlatform(o);
+  bekleyenSatisaYazilmaz(t, orderId);
   requireCurrentDay(t);
   if (!lines.length) throw bad('Eklenecek ürün yok');
   // Ödeme bekleyen kalem yalnız tezgâh satışında: masa, gel-al ve paket siparişi kalem eklenince bara gider
@@ -407,6 +420,7 @@ export function addItems(
     // Şubenin menüsünden kaldırılan ürün (K8) kasada yeni kaleme eklenmez; açık adisyondaki kalemi olduğu gibi ödenir.
     // Platform siparişi kendi kuralıyla (kabulde durmasın)
     if (p.extRemovedAt != null && !platformPrice) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+    if (!platformPrice) assertNotHidden(t, p);
     if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
     const size = normalizeSize(p, line.size);
     const base = sizePrice(p, size);
@@ -524,6 +538,7 @@ export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: strin
   assertOpen(o);
   assertPosOrder(o);
   assertNotPlatform(o);
+  bekleyenSatisaYazilmaz(t, orderId);
   assertNoPendingDevice(t, orderId);
   requireCurrentDay(t);
   const n = Math.trunc(by);
@@ -535,6 +550,7 @@ export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: strin
   const sp = loadSaleProduct(t, it.productId);
   const p = sp.product;
   if (p.extRemovedAt != null) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+  assertNotHidden(t, p);
   if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
   const base = sizePrice(p, normalizeSize(p, it.size));
   // Fiyat ya da vergi sonradan değiştiyse eski satır eski değerleriyle kalır (kural 2): yeni adet yeni satıra
@@ -1640,6 +1656,8 @@ export function addPayment(
   const o = loadOrder(t, orderId);
   assertOpen(o);
   assertPosOrder(o);
+  // Kalem iadesinin kalanı yeniden yazması (`ic`) yeni ödeme değildir: bekletme kilidine bakmaz
+  if (!ic) bekleyenSatisaYazilmaz(t, orderId);
   assertNoActiveRoom(t, orderId);
   assertNoPendingDevice(t, orderId);
   const day = requireOpenDay(t);

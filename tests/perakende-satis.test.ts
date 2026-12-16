@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { etkinDiliKur } from '@shared/dil';
+import { tr } from '@shared/dil/tr';
 import type { OrderDTO, ProductDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
+import { ApiError, errorMessage } from '../src/lib/api';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -8,7 +11,8 @@ import { type Harness, PINS, startApp } from './harness';
  * ödeme uçlarını kullanır: okutma → GET /api/urunler/barkod → ürün satırda yoksa POST /orders/:id/items, varsa satırın adedi
  * POST /orders/:id/items/:itemId/adet ile artar (aynı ürün tek satır). Toplamı her yazımda sunucu hesaplar; adedi azaltmak
  * iptaldir (yetki ve denetim kaydı kafedeki gibi), indirim kafedeki uçlarla ve indirim sınırıyla. Kafe kasasında adet ucu
- * 403 `profil_kapali` ve hiçbir şey yazmaz.
+ * 403 `profil_kapali` ve hiçbir şey yazmaz. Kasada gizli ürün mağazada kaleme eklenmez ve satırının adedi artmaz (409
+ * `gizli_urun`; ekran da engeller); kafede gizli ürün bugünkü gibi satılır.
  */
 
 let h: Harness;
@@ -18,6 +22,8 @@ beforeAll(async () => {
 afterAll(() => h.cleanup());
 
 const satirlar = (o: OrderDTO) => o.items.filter((i) => !i.voided).map((i) => `${i.qty}× ${i.name}`);
+/** Siparişin yanıtı kimlikleri, numarası, sürümü ve anları dışında: iki siparişin gövdesi karşılaştırılır */
+const ozu = (o: OrderDTO) => JSON.parse(JSON.stringify(o).replace(/"[0-9A-HJKMNP-TV-Z]{26}"/g, '"ID"').replace(/"(\w*At|no|version)":\d+/g, '"$1":0'));
 
 describe('kafe kasasında (profil varsayılan)', () => {
   it('adet ucu 403 profil_kapali; hiçbir şey okunmaz ve yazılmaz', async () => {
@@ -27,6 +33,28 @@ describe('kafe kasasında (profil varsayılan)', () => {
     const r = await h.call<{ code: string }>('kasa', 'POST', '/orders/01HZZZZZZZZZZZZZZZZZZZZZZZ/items/01HZZZZZZZZZZZZZZZZZZZZZZZ/adet', { ekle: 1 });
     expect([r.status, r.json.code]).toEqual([403, 'profil_kapali']);
     expect(db.select().from(schema.orderItems).all().length).toBe(once);
+  });
+
+  it('kasada gizli ürün bugünkü gibi satılır: kalem yazılır, yanıt gizli olmayan ikizininkiyle aynı', async () => {
+    const kat = (await h.ok<{ categories: { id: string; extSource: string | null }[] }>('patron', 'GET', '/admin/menu')).categories.find((c) => !c.extSource)!.id;
+    const urun = async (hidden: boolean) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 20, name: 'Kupa', price: 25_000, hidden })).id;
+    const gorunen = await urun(false);
+    const gizli = await urun(true);
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const ekle = async (productId: string) => {
+      const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+      return h.call<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId, qty: 2 }] });
+    };
+    const a = await ekle(gorunen);
+    const b = await ekle(gizli);
+    expect(b.status).toBe(200);
+    expect(b.json.items.map((i) => [i.productId, i.qty])).toEqual([[gizli, 2]]);
+    expect(ozu(b.json)).toEqual(ozu(a.json));
+    for (const o of [a.json, b.json]) await h.ok('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Deneme' });
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    // Profil gün kapalıyken değişir; mağaza aynı gün yeniden açılabilsin diye kafenin günü geçmişe alınır
+    const { db, schema } = await import('../server/db/client');
+    db.update(schema.businessDays).set({ date: '2026-01-05' }).run();
   });
 });
 
@@ -196,5 +224,41 @@ describe('mağaza kasasında', () => {
     const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
     const d = (await okut(o.id, '6001234500012')).json as OrderDTO;
     for (const ekle of [0, -1, 1.5, 99]) expect((await h.call('kasa', 'POST', `/orders/${o.id}/items/${d.items[0]!.id}/adet`, { ekle })).status, String(ekle)).toBe(422);
+  });
+
+  it('kasada gizli ürün satılmaz: kalem eklemede ve satırın adedinde 409 gizli_urun, hiçbir şey yazılmaz; satırdaki kalem ödenir', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const vazo = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, name: 'Glass Vase', price: 99_000, barcode: '6001234500036', hidden: true })).id;
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const d = (await okut(o.id, '6001234500012')).json as OrderDTO;
+    const satir = d.items[0]!;
+    // Satıra okutulduktan sonra başka cihazda gizlenen ürün
+    await h.ok('patron', 'PATCH', `/admin/products/${id.yastik}`, { hidden: true });
+    const dokum = () => JSON.stringify([db.select().from(schema.orders).all(), db.select().from(schema.orderItems).all(), db.select().from(schema.products).all(), db.select().from(schema.auditLog).all()]);
+    const once = dokum();
+    type Hata = { code: string; error: string; urun?: string };
+    const ekle = await h.call<Hata>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: vazo, qty: 1 }] });
+    // İleti sözlükten (Türkçesi), ürünün adı yanıtta da: istemci etkin dilde kurar (`hata.gizli_urun`)
+    expect([ekle.status, ekle.json.code, ekle.json.error, ekle.json.urun]).toEqual([409, 'gizli_urun', tr['hata.gizli_urun'].replace('{urun}', 'Glass Vase'), 'Glass Vase']);
+    etkinDiliKur('en');
+    try {
+      expect(errorMessage(new ApiError(409, ekle.json.error, ekle.json.code, ekle.json))).toBe('Glass Vase is hidden at the register and can’t be sold. Unhide it in Admin › Products');
+    } finally {
+      etkinDiliKur('tr');
+    }
+    const adet = await h.call<Hata>('kasa', 'POST', `/orders/${o.id}/items/${satir.id}/adet`, { ekle: 1 });
+    expect([adet.status, adet.json.code, adet.json.urun]).toEqual([409, 'gizli_urun', 'Cotton Pillow']);
+    // Yetkili de satamaz; aynı istekteki görünen ürün de yazılmaz (tek işlem)
+    const karma = await h.call<Hata>('patron', 'POST', `/orders/${o.id}/items`, { items: [{ productId: id.kumas, qty: 1 }, { productId: id.yastik, qty: 1 }] });
+    expect([karma.status, karma.json.code, karma.json.urun]).toEqual([409, 'gizli_urun', 'Cotton Pillow']);
+    expect(dokum()).toBe(once);
+    // Satırdaki kalem olduğu gibi ödenir (menüden kaldırılan ürünün kuralı gibi)
+    const odendi = (await h.ok<{ order: OrderDTO }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: mpesa, amount: d.total, reference: 'SLK4H7Q2XC' })).order;
+    expect([odendi.status, satirlar(odendi)]).toEqual(['kapali', ['1× Cotton Pillow']]);
+    // Gizleme kalkınca yeniden satılır
+    await h.ok('patron', 'PATCH', `/admin/products/${id.yastik}`, { hidden: false });
+    const yeni = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    await okut(yeni.id, '6001234500012');
+    expect(satirlar((await okut(yeni.id, '6001234500012')).json as OrderDTO)).toEqual(['2× Cotton Pillow']);
   });
 });

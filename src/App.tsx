@@ -11,6 +11,7 @@ import { PageLoading } from './components/ui/misc';
 import { ApiError, errorMessage, get } from './lib/api';
 import { useAuth, useCan } from './lib/auth';
 import { useBootQuery } from './lib/boot';
+import { useT } from './lib/dil';
 import { useStalePageWatch } from './lib/buildWatch';
 import { bostaCalistir, yuklenebilir } from './lib/onYukleme';
 import { DOWNLOAD_PATH, KONTROL_PATH, MERKEZ_PATH } from './lib/download';
@@ -100,6 +101,7 @@ function Authed() {
   const remoteSignOut = useRemoteSignOut();
   const profil = useProfil();
   const can = useCan();
+  const t = useT();
   const satisYapar = can('siparis.al') || can('odeme.al');
   const bootHazir = !!boot.data;
 
@@ -141,12 +143,12 @@ function Authed() {
     return (
       <AcilisEkrani
         hata={{
-          baslik: 'Sunucuya bağlanılamadı',
-          metin: REMOTE ? errorMessage(boot.error) : 'Kafedeki AsilPOS bilgisayarının açık ve aynı ağda olduğundan emin olun',
+          baslik: t('acilis.sunucuYok'),
+          metin: REMOTE ? errorMessage(boot.error) : t('acilis.sunucuYokMetin'),
           eylem: (
             <>
               <Button variant="primary" size="lg" loading={boot.isFetching} onClick={() => void boot.refetch()}>
-                Yeniden dene
+                {t('acilis.yenidenDene')}
               </Button>
               {remoteSignOut && (
                 <Button size="lg" variant="ghost" onClick={() => void useAuth.getState().logout()}>

@@ -4,6 +4,25 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.0 (16 Aralık 2026)
+
+- Dil seçilmemiş kasa artık şubenin dilinde açılır: İngilizce şubede giriş ekranı, açılış ekranı ve sunucuya
+  ulaşılamadığında çıkan uyarı da İngilizce görünür. Cihazda seçilen dil her zaman önceliklidir. İnternet rozeti,
+  güncelleme penceresi ve kabuğun şeritleri de İngilizceye çevrildi. Dili Türkçe olan şubelerde (bugünkü Türkiye
+  kasaları) hiçbir şey değişmedi.
+
+## 0.67.2 (16 Aralık 2026)
+
+- Mağaza kasasında kasada gizlenmiş ürün artık hiçbir yoldan satışa eklenemiyor. Bekletilen satışa da geri çağrılmadan
+  ürün eklenemiyor, ödeme alınamıyor ve satış yazarkasaya gönderilemiyor; önce satışa devam edilir. Kafelerde hiçbir şey
+  değişmedi.
+
+## 0.67.1 (16 Aralık 2026)
+
+- Mağaza kasası, Asil yönetim panelinden gelen ürünleri stok sayımında kendi kimliğiyle buluyor; sayılmayan ürünler
+  artık panele bildiriliyor. Gün sonunda bu ürünlerin satış satırları da kimlikleriyle gidiyor. Çok iade yapılan bir
+  günün gün sonu artık panel tarafından reddedilmiyor. Kafe kasalarında hiçbir şey değişmedi.
+
 ## 0.67.0 (16 Aralık 2026)
 
 - AsilPOS Uzaktan'da tek bir şube seçildiğinde ekran o şubenin para birimiyle açılır. Kenya mağazası seçiliyken tutarlar

@@ -1,3 +1,5 @@
+import { tr } from '@shared/dil';
+
 /** Durum alanının internet bilgisi (`GET /api/sync/internet`) */
 export interface InternetInfo {
   configured: boolean;
@@ -8,8 +10,11 @@ export interface InternetInfo {
   online?: boolean;
 }
 
-/** İnternet yokken kasanın şeridi: satış sürer, yalnız dışarıdan gelen siparişler durur */
-export const INTERNET_STRIP_TEXT = 'İnternet yok: online ve paket siparişleri gelmiyor, satış sürüyor';
+/**
+ * İnternet yokken kasanın şeridi: satış sürer, yalnız dışarıdan gelen siparişler durur. Türkçesi; şerit ekranın dilinde
+ * sözlükten çizilir (`kabuk.internetSeridi`, src/components/InternetBadge.tsx)
+ */
+export const INTERNET_STRIP_TEXT: string = tr['kabuk.internetSeridi'];
 
 /**
  * Şerit çıkar mı: internet "yok" ve dışarıdan sipariş gelen bir bağlantı (site ya da paket platformu) kurulu. Bekleyen
