@@ -18,7 +18,8 @@
  *   ve dokunmatik kasa bilgisayarında gezilir. Okuyucu akışı (`satisAkisi`): okuyucu benzetimi (5 ms aralıklı tuşlar ve
  *   Enter) odak hiçbir yerde değilken, arama kutusunda ve adet kutusundayken ürün ekler, kutuya yazı düşmez; aynı ürün
  *   adedi artırır; insanın yazdığı (120 ms) aramaya düşer, sonuç klavyeyle eklenir; 404 uyarısı kodu aramada açar; 409
- *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; + ve yazılan adet, azaltma (az önce okutulan satırda
+ *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; yanıtı yolda kaybolan artırma ve azaltma aynı istek
+ *   kimliğiyle yinelenir, adet bir kez değişir, yanıt gelene dek Ödeme kapalı (KS05); + ve yazılan adet, azaltma (az önce okutulan satırda
  *   onaysız, 2 dakikayı geçmiş satırda yetkili onayıyla), satır ve satış indirimi; ödeme penceresi açıkken ürün
  *   eklenmez; M-Pesa kodu okuyucuyla kod alanına yazılır ve ödeme alınır; fiş basılır; sonuç ekranında okutulan ürün
  *   yeni satışa eklenir.
@@ -985,7 +986,12 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
   const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
   // Beklenen yanıtlar: okunmayan barkod (404), birden çok ürün (409, benzetim), yetkili onayı isteyen ilk istek (403) ve
   // fiş yazıcısı kurulmamış kasada doğrudan basım (409; fiş tarayıcıdan basılır); tarayıcının konsol satırları da
-  const beklenen = (x) => /^istek (404|409): GET \/api\/urunler\/barkod$/.test(x) || /^istek 409: POST \/api\/kasa\/fis$/.test(x) || /^istek 403: POST \/api\/orders\/[^/]+\/items\/[^/]+\/void$/.test(x) || /^konsol: Failed to load resource: the server responded with a status of (403|404|409)/.test(x);
+  // ve yanıtı bilerek kesilen artırma ve azaltma (tarayıcı "ERR_FAILED" yazar)
+  const beklenen = (x) =>
+    /^istek (404|409): GET \/api\/urunler\/barkod$/.test(x) ||
+    /^istek 409: POST \/api\/kasa\/fis$/.test(x) ||
+    /^istek 403: POST \/api\/orders\/[^/]+\/items\/[^/]+\/void$/.test(x) ||
+    /^konsol: Failed to load resource: (the server responded with a status of (403|404|409)|net::ERR_FAILED)/.test(x);
   let adim = 'açılış';
   const satirlar = page.locator('li[data-satir]');
   const satir = (ad) => satirlar.filter({ hasText: ad });
@@ -1089,6 +1095,44 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     for (const kod of [YASTIK, YASTIK, KUMAS, YASTIK]) await okut(page, kod);
     await adetBekle('Cotton Pillow', 6);
     await adetBekle('Linen Fabric', 2);
+
+    adim = 'yanıtı kaybolan artırma ve azaltma';
+    // KS05: sunucu işler, yanıt tarayıcıya ulaşmaz (bağlantı koptu). Ekran aynı istek kimliğiyle yineler, sunucu ikinci kez
+    // yazmaz: adet bir kez değişir. Yanıt gelene dek Ödeme kapalı, gelince açılır
+    {
+      const satisId = new URL(page.url()).pathname.split('/').pop();
+      const odemeDugmesi = page.getByRole('button', { name: 'Ödeme al', exact: true }).first();
+      const sunucudaYastik = async () => (await a.call('kasa', 'GET', `/orders/${satisId}`)).items.filter((i) => !i.voided && i.name === 'Cotton Pillow').reduce((t, i) => t + i.qty, 0);
+      for (const [yol, dugme, adetSonra] of [
+        ['adet', 'Artır: Cotton Pillow', 7],
+        ['void', 'Azalt: Cotton Pillow', 6],
+      ]) {
+        const govdeler = [];
+        let birak = () => undefined;
+        const tutuldu = new Promise((r) => (birak = r));
+        await page.route(`**/api/orders/*/items/*/${yol}`, async (route) => {
+          govdeler.push(route.request().postDataJSON());
+          if (govdeler.length > 1) return route.continue();
+          await tutuldu;
+          await route.fetch();
+          await route.abort('failed');
+        });
+        await page.getByRole('button', { name: dugme, exact: true }).click();
+        await until(async () => govdeler.length === 1, 5000, `${yol} isteği gitmedi`);
+        await page.waitForTimeout(200);
+        if (await odemeDugmesi.isEnabled()) failures.push(`perakende · satış akışı: ${yol} isteğinin yanıtı beklenirken Ödeme açık`);
+        birak();
+        await page.getByText('Bağlantı koptu: işlem yeniden deneniyor. Yanıt gelene dek ödeme alınmaz').first().waitFor({ timeout: 5000 });
+        await adetBekle('Cotton Pillow', adetSonra);
+        await until(() => odemeDugmesi.isEnabled(), 8000, `${yol} yanıtı gelince Ödeme açılmadı`);
+        await page.unroute(`**/api/orders/*/items/*/${yol}`);
+        if (govdeler.length !== 2 || !/^[A-Za-z0-9_-]{8,64}$/.test(govdeler[0]?.istek ?? '') || govdeler[0].istek !== govdeler[1]?.istek)
+          failures.push(`perakende · satış akışı: yanıtı kaybolan ${yol} isteği aynı kimlikle bir kez yinelenmedi (${JSON.stringify(govdeler)})`);
+        const sunucuda = await sunucudaYastik();
+        if (sunucuda !== adetSonra) failures.push(`perakende · satış akışı: yanıtı kaybolan ${yol} isteğinden sonra sunucuda ${sunucuda} yastık (${adetSonra} beklenirdi)`);
+      }
+      if (await page.getByRole('dialog', { name: 'Yetkili onayı' }).count()) failures.push('perakende · satış akışı: az önce okutulan satırın azaltması yetkili onayı istedi');
+    }
 
     adim = 'adet: artı ve yazarak';
     await page.getByRole('button', { name: 'Artır: Linen Fabric' }).click();

@@ -14,6 +14,7 @@ import { productReport, reportToday } from '../services/reports';
 import { afterDelivery } from '../delivery/service';
 import { BEKLEYEN_AD_EN_COK, bekletmeyiDusur, bekleyenSatislar, satisiBeklet, satisiGeriCagir } from '../services/bekleyen-satis';
 import { bootstrap } from '../services/bootstrap';
+import { istekKimligi, satirIstegiYinelendi } from '../services/satir-istegi';
 import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floor';
 import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
@@ -229,14 +230,19 @@ posRoutes.post('/orders/:id/items', async (c) => {
 
 /**
  * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca var olan satırın adedi artar (orders.increaseItemQty).
- * Satır uygun değilse 409 `line_not_mergeable` (ekran yeni satır ekler). Kafe kasasında 403 `profil_kapali`
+ * Satır uygun değilse 409 `line_not_mergeable` (ekran yeni satır ekler). `istek`: yanıtı kaybolan okutmanın yinelemesi
+ * yazmaz, satışın güncel hâlini alır (KS05; server/services/satir-istegi.ts). Kafe kasasında 403 `profil_kapali`
  */
 posRoutes.post('/orders/:id/items/:itemId/adet', async (c) => {
   profilEkKapisi('magazaSatis');
-  const input = await body(c, z.object({ ekle: z.number().int().min(1).max(98) }));
+  const input = await body(c, z.object({ ekle: z.number().int().min(1).max(98), istek: istekKimligi.nullish() }));
   const actor = actorFrom(c);
-  write((t, fx) => orders.increaseItemQty(t, actor, fx, c.req.param('id'), c.req.param('itemId'), input.ekle));
-  return c.json(dto(c, c.req.param('id')));
+  const [orderId, itemId] = [c.req.param('id'), c.req.param('itemId')];
+  write((t, fx) => {
+    if (input.istek && satirIstegiYinelendi(t, input.istek, { islem: 'adet', orderId, itemId, userId: actor.user.id, govde: String(input.ekle) })) return;
+    orders.increaseItemQty(t, actor, fx, orderId, itemId, input.ekle);
+  });
+  return c.json(dto(c, orderId));
 });
 
 /** Mağazada satışı bekletir (KP-15b; isteğe bağlı kısa ad). Kafe kasasında 403 `profil_kapali`, hiçbir şey yazılmaz */
@@ -268,11 +274,19 @@ posRoutes.post('/orders/:id/release', (c) => {
   return c.json(dto(c, c.req.param('id')));
 });
 
+/**
+ * Kalem iptali. `istek` (mağazanın satış ekranının azaltması, KS05): yanıtı kaybolan iptalin yinelemesi yazmaz, satışın güncel
+ * hâlini alır (server/services/satir-istegi.ts). Kimliksiz istek (kafe ekranı) bugünkü gibi
+ */
 posRoutes.post('/orders/:id/items/:itemId/void', async (c) => {
-  const input = await body(c, z.object({ qty: z.number().int().min(1).optional(), reason, ...approver }));
+  const input = await body(c, z.object({ qty: z.number().int().min(1).optional(), reason, istek: istekKimligi.nullish(), ...approver }));
   const actor = actorFrom(c, input.approverPin);
   const before = lossOf('iptal', c.req.param('id')).value;
-  write((t, fx) => orders.voidItem(t, actor, fx, c.req.param('id'), { itemId: c.req.param('itemId'), qty: input.qty, reason: input.reason }));
+  write((t, fx) => {
+    const [orderId, itemId] = [c.req.param('id'), c.req.param('itemId')];
+    if (input.istek && satirIstegiYinelendi(t, input.istek, { islem: 'iptal', orderId, itemId, userId: actor.user.id, govde: JSON.stringify([input.qty ?? null, input.reason]) })) return;
+    orders.voidItem(t, actor, fx, orderId, { itemId, qty: input.qty, reason: input.reason });
+  });
   // Büyük iptal patronun telefonuna (eşik Yönetim'de; Uzaktan kurulu değilse hiçbir şey)
   afterLoss('iptal', c.req.param('id'), before, actor.user.id);
   return c.json(dto(c, c.req.param('id')));

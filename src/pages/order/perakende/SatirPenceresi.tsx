@@ -10,16 +10,20 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
+import { newRequestId } from '@/lib/requestId';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
+/** Kimlikli isteği yanıt gelene dek yineleyen sarmalayıcı (PerakendeSatis `kimlikli`; KS05) */
+type Kimlikli = <T>(fn: () => Promise<T>) => Promise<T>;
 export type SatirKipi = 'ana' | 'indirim' | 'sil';
 
 /**
  * Mağaza satışının satır penceresi (KP-15a): satıra indirim ve satırı silme. Var olan uçlar, yetkiler ve denetim kaydı
  * (kalem indirimi `siparis.indirim` ve `maxDiscountPct`; silme kalemin iptali, yetkisizse yetkili PIN'i). İndirim düğmesi
- * yalnız yetkisi olana görünür; sunucu yine denetler. Kafe kasasının kalem penceresi (CartPanel) değişmez
+ * yalnız yetkisi olana görünür; sunucu yine denetler. Silme istek kimliği taşır (KS05): yanıtı kaybolan silme aynı kimlikle
+ * yinelenir, sunucu ikinci kez yazmaz. Kafe kasasının kalem penceresi (CartPanel) değişmez
  */
-export function SatirPenceresi({ order, item, kip: ilkKip, silAdet, onClose, act }: { order: OrderDTO; item: OrderItemDTO | null; kip: SatirKipi; silAdet?: number; onClose: () => void; act: Act }) {
+export function SatirPenceresi({ order, item, kip: ilkKip, silAdet, onClose, act, kimlikli }: { order: OrderDTO; item: OrderItemDTO | null; kip: SatirKipi; silAdet?: number; onClose: () => void; act: Act; kimlikli: Kimlikli }) {
   const t = useT();
   const boot = useBoot();
   const can = useCan();
@@ -59,10 +63,11 @@ export function SatirPenceresi({ order, item, kip: ilkKip, silAdet, onClose, act
     mesgulRef.current = true;
     setMesgul(true);
     const yol = `/orders/${order.id}/items/${item.id}`;
+    const istek = newRequestId();
     try {
       const sonuc =
         kip === 'sil'
-          ? await act((pin) => post(`${yol}/void`, { qty: adet, reason: neden.trim(), approverPin: pin }), t('perakende.silindi'))
+          ? await act((pin) => kimlikli(() => post(`${yol}/void`, { qty: adet, reason: neden.trim(), istek, approverPin: pin })), t('perakende.silindi'))
           : await act((pin) => post(`${yol}/discount`, { type: tur, value: kaldirma ? 0 : sayi, reason: neden.trim(), approverPin: pin }), kaldirma ? t('perakende.indirimKaldirildi') : t('perakende.indirimUygulandi'));
       if (sonuc) onClose();
     } finally {

@@ -696,6 +696,7 @@ export const tr = {
   'perakende.bosMetin': 'Okutulan ürün satıra eklenir; aynı ürün yeniden okutulunca adedi artar. Ürünü adıyla da arayabilirsiniz',
   'perakende.okuyucu': 'Okuyucu hazır',
   'perakende.isleniyor': '{sayi} okutma işleniyor',
+  'perakende.yenidenDeneniyor': 'Bağlantı koptu: işlem yeniden deneniyor. Yanıt gelene dek ödeme alınmaz',
   'perakende.adetAdi': 'Adet: {ad}',
   'perakende.azalt': 'Azalt: {ad}',
   'perakende.artir': 'Artır: {ad}',
@@ -819,6 +820,7 @@ export const tr = {
   'hata.bekleyen_kapandi': 'Bu satış bu arada kapanmış ya da iptal edilmiş',
   'hata.bekleyen_alindi': 'Bu satış artık beklemiyor: başka bir kasada geri çağrıldı',
   'hata.bekleyen_satis': 'Bu satış bekliyor: ürün eklemek ya da ödeme almak için önce “Satışa devam et”e basın',
+  'hata.istek_kullanildi': 'Bu istek kimliği başka bir işte kullanıldı: ekranı yenileyip yeniden deneyin',
   // ── Ödeme penceresinin sonuç ekranı (kafe ve mağaza; Türkçesi eski metnin aynısı) ──
   'odemeSonuc.kapandi': 'Adisyon kapandı',
   'odemeSonuc.pay': 'Pay {pay} alındı',

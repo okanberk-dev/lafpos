@@ -26,6 +26,7 @@ import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { BillReceipt, printNow } from '@/lib/print';
 import { useEk } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
+import { newRequestId } from '@/lib/requestId';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { PaymentModal } from '../PaymentModal';
@@ -34,6 +35,7 @@ import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
 import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
+import { baglantiHatasi, yanitGelenedek } from './yineleme';
 
 /**
  * Mağaza kasasının satış ekranı (KP-15a; docs/09-KENYA-PERAKENDE.md §4 KP-15). Profil `perakende` iken `/adisyon/:id`
@@ -50,6 +52,9 @@ import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
  *   boyunca açık kalır.
  * - Adet: + ve − ya da yazarak. Azaltmak ve sıfıra inmek kalemin iptalidir (var olan yetki ve onay, denetim kaydı).
  *   Metre ve kilo tam adetle satılır (birimi satırda yazar); kesirli miktar KP-15a'nın dışında.
+ * - Okutma, adet ve azaltma istek kimliği taşır (KS05; `kimlikli`): yanıtı yolda kaybolan istek yanıt gelene dek aynı
+ *   kimlikle yinelenir, sunucu ilk isteği yazdıysa ikinci kez yazmaz. Kuyrukta ya da yolda istek varken Ödeme (ve sıfır
+ *   tutarlı Kapat) kapalı: kaybolan yanıt satışı değiştirmiş olabilir; kuyruk boşalınca açılır.
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
@@ -129,8 +134,6 @@ function uyar() {
   }
 }
 
-/** Yanıt alınamadı (bağlantı): istek sunucuya ulaşmış ve işlenmiş olabilir */
-const baglantiHatasi = (e: unknown) => e instanceof ApiError && e.status === 0;
 /** Yanıtı alınamayan istek bir kez daha gider. Yalnız istek kimliği taşıyan (sunucunun yinelemeyi tanıdığı) istekler için */
 async function yinele<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -162,6 +165,15 @@ function Satis({ id }: { id: string }) {
   const [bekleyen, setBekleyen] = useState(0);
   const [sonEklenen, setSonEklenen] = useState<string | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  /** Yanıtı beklenen kimlikli satır istekleri (okutma, adet, azaltma; `kimlikli`) */
+  const [yolda, setYolda] = useState(0);
+  const canli = useRef(true);
+  useEffect(() => {
+    canli.current = true;
+    return () => {
+      canli.current = false;
+    };
+  }, []);
   const aramaRef = useRef<HTMLInputElement>(null);
   const satirlarRef = useRef<HTMLDivElement>(null);
   /** Okutma ve aramada gelen ürünler: ürün listesi henüz yoksa satırın niteliği bunlardan */
@@ -289,6 +301,19 @@ function Satis({ id }: { id: string }) {
     });
   };
 
+  /**
+   * Kimlikli satır isteği (KS05): sunucunun yanıtı gelene dek aynı kimlikle yinelenir (bağlantı koparsa kasiyer bir kez
+   * uyarılır); yoldayken ödeme kapalı (`istekYolda`)
+   */
+  const kimlikli = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setYolda((n) => n + 1);
+    try {
+      return await yanitGelenedek(fn, { surer: () => canli.current, koptu: () => void toast.warn(t('perakende.yenidenDeneniyor')) });
+    } finally {
+      setYolda((n) => n - 1);
+    }
+  };
+
   /** Kuyruğun bir adımı: ürünü bulur, satırın adedini artırır ya da yeni satır ekler. Hata bildirilir, kuyruk sürer */
   const isle = async (is: Is) => {
     let urunId: string;
@@ -344,7 +369,8 @@ function Satis({ id }: { id: string }) {
     const hedef = istenen ? (birlesecekSatir({ items: [istenen] }, urunId, ekle) ?? null) : birlesecekSatir(o, urunId, ekle);
     if (hedef) {
       try {
-        const res = await post<OrderDTO>(`/orders/${o.id}/items/${hedef.id}/adet`, { ekle });
+        const istek = newRequestId();
+        const res = await kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items/${hedef.id}/adet`, { ekle, istek }));
         setOrder(res);
         isaretle(hedef.id);
         return;
@@ -357,7 +383,9 @@ function Satis({ id }: { id: string }) {
         }
       }
     }
-    const res = await act((pin) => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: newBatchId(), ...(pin ? { approverPin: pin } : {}) }));
+    // Gönderim kimliği onayla yinelenen istekte de aynı: reddedilen ilk deneme sunucuda kimliği harcamaz
+    const gonderim = newBatchId();
+    const res = await act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: gonderim, ...(pin ? { approverPin: pin } : {}) })));
     if (!res) return;
     if (istenen) toast.info(t('perakende.yeniSatira'));
     const yeni = [...res.items].reverse().find((i) => i.productId === urunId && !i.voided);
@@ -495,6 +523,8 @@ function Satis({ id }: { id: string }) {
   const odemeAlir = can('odeme.al');
   const indirimYetkisi = can('siparis.indirim');
   const sifirKapanis = editable && kalemVar && kalan <= 0 && !order.room;
+  // Kuyrukta ya da yolda satır isteği: ödeme ve sıfır kapanış beklemede (yanıtı kaybolan istek satışı değiştirmiş olabilir)
+  const istekYolda = bekleyen > 0 || yolda > 0;
   const odemeGirisi = acik && !REMOTE && (can('odeme.iade') || odemeAlir) && kalan <= 0 && order.payments.some((p) => !p.refundedAt);
 
   const once = async (fn: () => Promise<void>) => {
@@ -595,6 +625,7 @@ function Satis({ id }: { id: string }) {
     });
   const sifirKapat = () =>
     void once(async () => {
+      if (istekYolda) return;
       const res = await act(() => post<OrderDTO>(`/orders/${order.id}/close`), t('perakende.kapandiBildirim'));
       if (!res) return;
       sendDisplay(displayCode, { kind: 'idle' });
@@ -612,14 +643,22 @@ function Satis({ id }: { id: string }) {
       const ekle = n - it.qty;
       if (ekle > EKLE_EN_COK) return;
       if (it.productId) sira({ urunId: it.productId, satirId: it.id, adet: ekle });
-      else void act(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/adet`, { ekle }));
+      else {
+        const istek = newRequestId();
+        void act(() => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/adet`, { ekle, istek })));
+      }
       return;
     }
-    void act((pin) => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty: it.qty - n, reason: t('perakende.azaltNedeni'), approverPin: pin }));
+    azaltIstegi(it, it.qty - n);
+  };
+  /** Azaltma kalemin iptalidir; kimlik onayla yinelenen istekte de aynı (onay isteyen ilk deneme kimliği harcamaz) */
+  const azaltIstegi = (it: OrderItemDTO, qty: number) => {
+    const istek = newRequestId();
+    void act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty, reason: t('perakende.azaltNedeni'), istek, approverPin: pin })));
   };
   const azalt = (it: OrderItemDTO) => {
     if (it.qty - it.paidQty <= 1) return setSatir({ id: it.id, kip: 'sil', adet: 1 });
-    void act((pin) => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty: 1, reason: t('perakende.azaltNedeni'), approverPin: pin }));
+    azaltIstegi(it, 1);
   };
 
   const durum: { tone: BadgeTone; label: string } | null =
@@ -840,11 +879,11 @@ function Satis({ id }: { id: string }) {
       {t('perakende.yeniSatis')}
     </Button>
   ) : sifirKapanis ? (
-    <Button size="lg" variant="ink" block loading={mesgul} onClick={sifirKapat}>
+    <Button size="lg" variant="ink" block loading={mesgul} disabled={istekYolda} onClick={sifirKapat}>
       {t('perakende.kapat')}
     </Button>
   ) : (
-    <Button size="lg" variant="ink" block disabled={REMOTE || !odemeAlir || kalan <= 0} onClick={() => setPencere('odeme')}>
+    <Button size="lg" variant="ink" block disabled={REMOTE || !odemeAlir || kalan <= 0 || istekYolda} onClick={() => setPencere('odeme')}>
       {t('perakende.odemeAl')}
     </Button>
   );
@@ -987,7 +1026,7 @@ function Satis({ id }: { id: string }) {
         mesgul={mesgul}
         onGeriCagir={geriCagir}
       />
-      <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} />
+      <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} kimlikli={kimlikli} />
       <Modal open={!!secim} onClose={() => setSecim(null)} title={t('perakende.secBaslik')} subtitle={secim ? t('perakende.secAlt', { kod: secim.kod }) : undefined} size="sm">
         <ul className="grid gap-1 p-3">
           {secim?.matches.map((m) => {
