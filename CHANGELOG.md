@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.2 (17 Aralık 2026)
+
+- AsilPOS Uzaktan'da mağaza seçiliyken menünün fiyat penceresi ve ürün formları şubenin parasıyla çalışıyor: "5,000"
+  yazınca beş bin şilin gidiyor. Kasa sekmesinde ve ödeme dağılımında kafeye özel kartlar artık görünmüyor; büyük boy
+  uyarısında ürünün satış adı ülkenin kuralına göre büyük harfle yazılıyor.
+
 ## 0.68.1 (17 Aralık 2026)
 
 - Mağaza kasasında bağlantı anlık koptuğunda okutulan ya da azaltılan ürünün adedi artık iki kez değişmez: kasa aynı
