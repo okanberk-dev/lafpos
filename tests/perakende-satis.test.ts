@@ -143,11 +143,15 @@ describe('mağaza kasasında', () => {
     expect(d.total).toBe(250_000);
   });
 
-  it('adedi azaltmak iptaldir: kasiyerde yetkili onayı ister ve denetim kaydına yazılır', async () => {
+  it('adedi azaltmak iptaldir: 2 dakikayı geçmiş satırda kasiyerde yetkili onayı ister ve denetim kaydına yazılır', async () => {
     const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
     await okut(o.id, '6001234500012');
     const d = (await okut(o.id, '6001234500012')).json as OrderDTO;
     const satir = d.items[0]!;
+    // Az önce okutulan satır onaysız azalır (tests/perakende-satir-silme.test.ts); burada süresi geçmiş satır
+    const eski = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    eski.db.update(eski.schema.orderItems).set({ sentAt: satir.sentAt - 2 * 60_000 }).where(eq(eski.schema.orderItems.id, satir.id)).run();
     const onaysiz = await h.call<{ code: string }>('kasa', 'POST', `/orders/${o.id}/items/${satir.id}/void`, { qty: 1, reason: 'Yanlış okutma' });
     expect([onaysiz.status, onaysiz.json.code]).toEqual([403, 'approval_required']);
     const v = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items/${satir.id}/void`, { qty: 1, reason: 'Yanlış okutma', approverPin: PINS.mudur });

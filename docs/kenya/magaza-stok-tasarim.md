@@ -376,6 +376,11 @@ kabul edilmez, "Bu ürün adetle sayılmıyor" der; ihtiyaç doğarsa ayrı gör
    ödeme düzeltmesinde yeniden kapanışı ikinci kez düşürürdü (açılış sayımıyla iki kez sayılmış olurdu). İade edilen malın
    rafa dönüşü bu dar durumda sayımla düzelir. Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez
    (adisyon bütünüyle defterin dışındadır); yeni satış yeni adisyonla yapılır, kalan fark sayımla düzelir. Ayrıca iptal ve iade nedeni hiçbir zaman eksi (çıkış) hareket yazmaz.
+   Baş o anki en büyük sipariş kayıt sırasını da yazar (`sira`, `orders` rowid'i); sipariş yalnız açılışı baştan önceyse ve
+   sırası `sira`yı aşmıyorsa dışarıdadır. Defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (düşer);
+   defterden önce saat ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca
+   malı ikinci kez düşer, fark sayımla düzelir). Deneme günleri silinince `sira` kalan siparişlerin en büyüğüne iner
+   (boşalan sıralar yeniden verilir); `sira`sız eski kayıtta yalnız saate bakılır.
 
 ### 3.5 Uçlar, yetkiler, saat
 
