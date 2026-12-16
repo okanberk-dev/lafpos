@@ -27,7 +27,9 @@ import { kasaProfili } from '../lib/profil';
  *   dışındadır: iadesi, iptali, ödeme düzeltmesi ve yeniden kapanışı hiçbir hareket yazmaz (mal defterden önce çıkmıştır;
  *   iade edilenin rafa dönüşü sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez:
  *   yeni satış yeni adisyonla yapılır, kalan fark sayımla düzelir. Stok kapatılınca baş silinir, yeniden açılınca yeni
- *   baştan başlar.
+ *   baştan başlar. Baş, o anın yanında siparişlerin en büyük kayıt sırasını da (`sira`) tutar: defterden sonra açılan
+ *   sipariş, kasanın saati geri alınsa da içeridedir; defterden önce saat ileriyken açılmış sipariş ise yine saate göre
+ *   içeride sayılır (`defterDisi`; bilinen açık).
  * - **Birleşik işlemler** (kalem iadesi, kapanmış siparişi iptal) içlerinde adisyonu açıp kapatır: ara adımlar yazılmaz,
  *   işlemin sonunda tek eşitleme yapılır (`stokToplu`): iade defterde "İade +1" olarak görünür, "İptal +3, Satış −2" değil.
  * - **Hasarlı iade** stoğa dönmez: iade satırı (`iade` +n) ve aynı anda hasar satırı (`iade_hasarli` −n) yazılır; bakiye
@@ -109,18 +111,47 @@ function yazilan(t: Tx | DB, orderId: string): Map<string, number> {
   return new Map(rows.map((r) => [r.productId, Number(r.qty) || 0]));
 }
 
-/** Defterin başı: stoğun bu kasada açıldığı an ve o an açık olan adisyonlar (sync_state) */
+/**
+ * Defterin başı: stoğun bu kasada açıldığı an, o an açık olan adisyonlar ve siparişlerin o anki en büyük kayıt sırası
+ * (sync_state).
+ *
+ * **Kayıt sırası (`sira`)** `orders` tablosunun SQLite rowid'idir. Tablo rowid'lidir: `id` metin birincil anahtardır, rowid'in
+ * eşi değildir, tablo WITHOUT ROWID değildir (tests/stok-defter-sira.test.ts denetler). AUTOINCREMENT yoktur: yeni satır o
+ * anki en büyük rowid + 1'i alır (tablo boşsa 1); saate bakmaz, eklemeyle artar. Sipariş numarası (gün başına sıfırlanır) ve
+ * ULID (kasanın saatini taşır) bu yüzden kullanılmaz. Var olan satırın rowid'i yalnız VACUUM komutuyla (INTEGER PRIMARY KEY'i
+ * olmayan tabloda) ya da tablonun yeniden kurulmasıyla (göçün yeni tabloya kopyalayıp eskisini silmesi) değişir; depoda ikisi
+ * de yok, test ikisini de denetler. Yedek (`sqlite.backup`, sayfa kopyası; demoda sql.js'in dosya hâli) ve buluttan geri
+ * yükleme (veritabanı dosyasının bütünüyle değişmesi; server/sync/yedek.ts ve bekçi) rowid'leri ve bu kaydı birlikte taşır,
+ * sıra bozulmaz. Satır silinince en üstteki boşalan sıralar yeniden verilir: deneme günlerinin silinmesi ve "Denemeyi bitir"
+ * bu yüzden sırayı kalan siparişlerin en büyüğüne indirir (`stokDefterSirasiniDaralt`). better-sqlite3 ve sql.js aynı
+ * SQLite'tır: rowid ikisinde de aynı kuralla verilir
+ */
 export const DEFTER_KEY = 'stok.defter';
 export interface DefterBasi {
   basi: number;
   /** Baş anında açık adisyonlar: henüz satılmamışlardı, defterin içindedir */
   acik: string[];
+  /** Baş anında siparişlerin en büyük kayıt sırası (rowid; tablo boşsa 0). Bu sürümden önce yazılan kayıtta yok */
+  sira?: number;
 }
 
 function defterBasiOku(t: Tx | DB): DefterBasi | null {
   const v = t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, DEFTER_KEY)).get()?.value as Partial<DefterBasi> | undefined;
   if (!v || typeof v.basi !== 'number') return null;
-  return { basi: v.basi, acik: Array.isArray(v.acik) ? v.acik.filter((x): x is string => typeof x === 'string') : [] };
+  const acik = Array.isArray(v.acik) ? v.acik.filter((x): x is string => typeof x === 'string') : [];
+  return typeof v.sira === 'number' && Number.isFinite(v.sira) ? { basi: v.basi, acik, sira: v.sira } : { basi: v.basi, acik };
+}
+
+function defterYaz(t: Tx | DB, kayit: DefterBasi, now: number) {
+  t.insert(schema.syncState)
+    .values({ key: DEFTER_KEY, value: kayit, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
+    .run();
+}
+
+/** Siparişlerin en büyük kayıt sırası (rowid); tablo boşsa 0 */
+function enBuyukSira(t: Tx | DB): number {
+  return Number(t.select({ n: sql<number>`coalesce(max(rowid), 0)` }).from(schema.orders).get()?.n ?? 0);
 }
 
 /** Defteri şimdi başlatır: o an açık adisyonlar (`ekle` dahil, `cikar` hariç) içeride, kapalı olanlar dışarıda */
@@ -128,12 +159,23 @@ function defterBasla(t: Tx | DB, now: number, ayar: { ekle?: Iterable<string>; c
   const acik = new Set(t.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.status, 'acik')).all().map((r) => r.id));
   for (const id of ayar.ekle ?? []) acik.add(id);
   for (const id of ayar.cikar ?? []) acik.delete(id);
-  const kayit: DefterBasi = { basi: now, acik: [...acik] };
-  t.insert(schema.syncState)
-    .values({ key: DEFTER_KEY, value: kayit, updatedAt: now })
-    .onConflictDoUpdate({ target: schema.syncState.key, set: { value: kayit, updatedAt: now } })
-    .run();
+  const kayit: DefterBasi = { basi: now, acik: [...acik], sira: enBuyukSira(t) };
+  defterYaz(t, kayit, now);
   return kayit;
+}
+
+/**
+ * Sipariş silindi (deneme günlerinin silinmesi, "Denemeyi bitir"; server/services/deneme.ts; siparişler silindikten sonra,
+ * aynı işlemde): en üstteki sıralar boşaldıysa yeni sipariş onları yeniden alır ve baştaki sıranın altına düşerdi (saat de
+ * geri alınmışsa defterin dışında sayılırdı). Baştaki sıra kalan siparişlerin en büyüğüne indirilir: kalanların hepsi yine
+ * onun altındadır, hiçbirinin yeri değişmez (defterden önceki dışarıda kalır); bundan sonra açılan her sipariş onu aşar.
+ * Defter yoksa (kafe, stok kapalı) ya da kayıt sırasızsa (eski kayıt, bugünkü gibi saatle) hiçbir şey yazılmaz
+ */
+export function stokDefterSirasiniDaralt(t: Tx, now = Date.now()): void {
+  const bas = defterBasiOku(t);
+  if (bas?.sira == null) return;
+  const kalan = enBuyukSira(t);
+  if (kalan < bas.sira) defterYaz(t, { ...bas, sira: kalan }, now);
 }
 
 /**
@@ -146,11 +188,19 @@ export function stokProfilDegisti(t: Tx, eskiAcik: boolean, yeniAcik: boolean, n
   else t.delete(schema.syncState).where(eq(schema.syncState.key, DEFTER_KEY)).run();
 }
 
-/** Sipariş defterin dışında mı: hiç satış hareketi yok, defterin başından önce açılmış ve o an açık değildi */
+/**
+ * Sipariş defterin dışında mı (hiç satış hareketi yoksa sorulur): baş anında açık değildi, açılışı baştan önce VE kayıt
+ * sırası baştaki sırayı aşmıyor. Baştan sonra eklenen siparişin sırası baştakini aşar: kasanın saati defter açıldıktan sonra
+ * geri alınıp açılışı baştan önce görünse de içeridedir. Saat koşulu da aranır: sıra beklenmedik biçimde yeniden verilirse
+ * (silinen siparişin sırası) saati doğru kasada sipariş yine içeride kalır. Bedeli (bilinen açık, docs/KALANLAR.md): defterden
+ * önce kasanın saati ileriyken açılmış sipariş de açılışı baştan sonra göründüğü için içeridedir; yeniden açılıp kapanınca
+ * ya da ödemesi düzeltilince malı ikinci kez düşer, fark sayımla düzelir. Sırasız eski kayıtta yalnız saat (bugünkü gibi)
+ */
 function defterDisi(t: Tx | DB, orderId: string, bas: DefterBasi): boolean {
   if (bas.acik.includes(orderId)) return false;
-  const o = t.select({ openedAt: schema.orders.openedAt }).from(schema.orders).where(eq(schema.orders.id, orderId)).get();
-  return !!o && o.openedAt < bas.basi;
+  const o = t.select({ openedAt: schema.orders.openedAt, sira: sql<number>`rowid` }).from(schema.orders).where(eq(schema.orders.id, orderId)).get();
+  if (!o || o.openedAt >= bas.basi) return false;
+  return bas.sira == null || Number(o.sira) <= bas.sira;
 }
 
 /**

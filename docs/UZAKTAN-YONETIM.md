@@ -176,7 +176,9 @@ anahtarları ve 300 karakterlik metni saklar. `GET kontrol/ayar-farki` (her üye
 veri gönderen dükkânların son özetlerini tek MGET'te okur ve farklı olan ayarları listeler; roller yetki yetki
 karşılaştırılır (özetteki `roller`). Her satır "Ortak olmalı" ya da "Şubeye özgü" (adres, telefon, çalışma saati,
 yazarkasa, karaoke odası). AsilPOS Uzaktan › Tümü'nün altında "Şubelerin ayar farkı" kartı (iki ve daha çok şubede;
-beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Örnek görünümde boş liste.
+beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Başka para birimiyle çalışan
+şube (KP-11; Kenya mağazası) karşılaştırılmaz, nedeniyle yazar: hızlı nakit düğmeleri ve fiş metinleri kafelerinkiyle aynı
+olamayacağından "Ortak olmalı" yanlış uyarı olurdu. Örnek görünümde boş liste.
 
 ### Yerel ikizler (MARINA-İKİZ, 0.16.0)
 

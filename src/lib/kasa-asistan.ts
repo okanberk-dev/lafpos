@@ -55,8 +55,11 @@ export interface AsistanOrtami {
    * asistan ödeme almaz, kasiyer ekrandan tamamlar
    */
   bekleyenKalem: (orderId: string) => boolean;
-  /** AsilPOS'ta alınan ödemenin müşteri ve işyeri nüshası (`printAfterPayment`) */
-  yazdir: (order: OrderDTO, payment: NonNullable<OdemeYaniti['payment']>) => void;
+  /**
+   * AsilPOS'ta alınan ödemenin müşteri ve işyeri nüshası (`printAfterPayment`). Nakitte verilen para ve para üstü de
+   * gelir: kör kasada kapanan satışın dökümü boş gelir, mağaza fişi para üstünü bu ödemeden yazar (ödeme penceresiyle aynı)
+   */
+  yazdir: (order: OrderDTO, payment: NonNullable<OdemeYaniti['payment']> & { given: number | null; change: number | null }) => void;
   /** Cihaz ödemesinin nüshası bu ekranda mı basılır (`deviceCopyHere`) */
   nushaBurada: () => boolean;
   /** Ekran açar (yalnız kasanın kendi yolları) */
@@ -451,8 +454,9 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
     return odemeHatasi(o.hataMetni(e));
   }
   if (!res) return { durum: 'vazgecildi' };
-  if (res.payment) o.yazdir(res.order, res.payment);
-  return { durum: res.closed ? 'kapandi' : 'acik', tutar: res.amount, paraUstu: method.kind === 'nakit' && given != null ? res.change : null };
+  const paraUstu = method.kind === 'nakit' && given != null ? res.change : null;
+  if (res.payment) o.yazdir(res.order, { ...res.payment, given, change: paraUstu });
+  return { durum: res.closed ? 'kapandi' : 'acik', tutar: res.amount, paraUstu };
 }
 
 /** Ödemenin ajana yanıtı ve kartı. `acik`: ödeme alınmazsa adisyonun durumu (ajana Türkçe, karta sözlükten) */

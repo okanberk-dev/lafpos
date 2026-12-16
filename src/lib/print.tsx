@@ -3,15 +3,15 @@ import { Fragment, type ReactNode, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
-import { COMP_LABEL } from '@shared/comp';
 import { tlFis, tlKesinPlain, tlPlain } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
-import { fmtDateTime } from '@shared/time';
-import type { BootstrapDTO, IadeBelgesiDTO, OrderDTO, PublicSettings } from '@shared/types';
+import { fmtDateTime, fmtDateTimeYerel } from '@shared/time';
+import type { BootstrapDTO, CompKind, IadeBelgesiDTO, OrderDTO, PaymentDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
-import { cevir, type Dil, dilEtiketi } from '@shared/dil';
+import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { iadeNo } from '@shared/iade';
 import { fisDili } from '@shared/profil';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { post } from './api';
@@ -28,7 +28,7 @@ export interface BankEodSlip {
   /** Kapanan günün Z'si (eski sunucuda yok): banka gün sonuyla birlikte basılır */
   z?: { date: string; zNo: number; closedAt: number | null; summary: ZSummary } | null;
 }
-import { callFor, callText, numaratorLabel, serviceModeOf } from '@shared/service-mode';
+import { callFor, serviceModeOf } from '@shared/service-mode';
 
 /**
  * 80 mm termal yazıcıya çıktı (kasa bilgisayarında kiosk Chrome, XP-80C gibi). Varsayılan yol doğrudan: fiş görüntüye
@@ -270,12 +270,39 @@ const Row = ({ l, r, strong, small }: { l: ReactNode; r?: ReactNode; strong?: bo
 /** Bölüm ayıracı: kesik çizgi */
 const Hr = () => <div className="rc-hr" aria-hidden="true" />;
 
-/** Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN" */
+/** Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …" */
 const branchLine = (boot: BootstrapDTO) => {
   const b = boot.branch;
   if (!b || (!b.name && !b.code)) return null;
-  return `Şube ${[b.name, b.code].filter(Boolean).join(' · ')}`;
+  return cevir(fisDili(boot.profil), 'fis.sube', { ad: [b.name, b.code].filter(Boolean).join(' · ') });
 };
+
+/** Fişe yazılan ödeme: sunucunun dökümünden ya da ödeme ekranından (verilen nakit ve para üstü varsa) */
+export type FisOdemesi = Pick<PaymentDTO, 'id' | 'methodName' | 'amount' | 'reference'> & Partial<Pick<PaymentDTO, 'given' | 'change' | 'userName'>>;
+
+/** Fişin tarihi ve saati: Türkçe fişte bugünkü biçim, öbür dilde profilin yereliyle ("15/12/2026, 18:30", en-KE) */
+const fisTarihi = (boot: BootstrapDTO, ms: number) => (boot.profil && fisDili(boot.profil) !== 'tr' ? fmtDateTimeYerel(ms, boot.profil.yerel) : fmtDateTime(ms));
+
+/**
+ * Mağaza düzeni: masa kapısı kapalı şubenin satış fişinde kafe sözü çıkmaz; siparişin yeri ("Tezgâh"), çağrı numarası,
+ * garson ve kişi sayısı yerine fiş no ve kasiyer yazılır. Yalnız İngilizce fişte: Türkçe mağazanın fişi bugünkü düzeniyle
+ * bayt bayt kilitlidir (tests/fixtures/fis-dili-tr.golden.json) ve bu iş onu değiştirmez
+ */
+const magazaDuzeni = (boot: BootstrapDTO) => fisDili(boot.profil) !== 'tr' && !kapiAcik('masa', boot.profil);
+
+/** Siparişin yeri (kafe düzeni): masanın adı, masa no / numaratör ya da siparişin türü */
+const fisYeri = (order: Pick<OrderDTO, 'tableName' | 'numarator' | 'type'>, dil: Dil) =>
+  order.tableName ?? (order.numarator ? cevir(dil, 'fis.masaNo', { no: order.numarator }) : cevir(dil, order.type === 'tezgah' ? 'fis.yer.tezgah' : order.type === 'gelal' ? 'fis.yer.gelal' : 'fis.yer.paket'));
+
+/** Fişin ilk satırı: mağaza düzeninde yalnız fiş no, kafede siparişin yeri ve numarası */
+const FisNoSatiri = ({ order, boot, dil }: { order: OrderDTO; boot: BootstrapDTO; dil: Dil }) =>
+  magazaDuzeni(boot) ? <Row strong l={cevir(dil, 'fis.fisNo')} r={String(order.no)} /> : <Row strong l={fisYeri(order, dil)} r={cevir(dil, 'fis.no', { no: order.no })} />;
+
+/** "İndirim" ya da nedeniyle "İndirim (Öğrenci)" */
+const indirimEtiketi = (dil: Dil, neden: string | null | undefined) => `${cevir(dil, 'fis.indirim')}${neden ? ` (${neden})` : ''}`;
+
+/** Ciro dışı kalemin tutarı yerine yazılan türü ("İKRAM") */
+const ciroDisiEtiketi = (dil: Dil, tur: CompKind | null | undefined) => cevir(dil, `fis.ciroDisi.${tur ?? 'ikram'}`);
 
 function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const s = boot.settings;
@@ -294,16 +321,15 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
 
 /**
  * KDV dökümü (fiyatlar KDV dahil; tutarlar sunucunun hesabı). Matrah ve KDV kuruş hassasiyetinde: tam şilinde de iki ondalık.
- * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen.
- * `dil`: fişin dili. `baslik`: sözlükten gelen başlık (iade fişi ve Z'nin iade bloğu, KP-17a). Satış fişinin ve Z'nin ana
- * dökümünün başlığı bugün sabit Türkçe (İngilizcesi KP-19'un sonraki dilimi)
+ * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen (kodsuz
+ * oran İngilizce fişte "10%"). `dil`: fişin dili. Başlık bütün fişlerde (satış, iade, Z) sözlükten
  */
-const KdvRows = ({ rows, dil, baslik = ['KDV oranı / matrah', 'KDV'] }: { rows: { rate: number; code?: string; base: number; kdv: number }[]; dil: Dil; baslik?: [string, string] }) =>
+const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: number; kdv: number }[]; dil: Dil }) =>
   rows.length ? (
     <div className="rc-block">
-      <Row small l={baslik[0]} r={baslik[1]} />
+      <Row small l={cevir(dil, 'fis.kdvBaslik')} r={cevir(dil, 'fis.kdv')} />
       {rows.map((k) => (
-        <Row key={vergiAnahtari(k)} small l={`${vergiEtiketi(k, dil)} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
+        <Row key={vergiAnahtari(k)} small l={`${k.code ? vergiEtiketi(k, dil) : cevir(dil, 'fis.oran', { oran: k.rate })} / ${tlKesinPlain(k.base)}`} r={tlKesinPlain(k.kdv)} />
       ))}
     </div>
   ) : null;
@@ -325,32 +351,64 @@ function KodSatiri({ p, dil }: { p: { methodName: string; reference?: string }; 
   return <div className="rc-small">{cevir(dil, 'islemKodu.fisSatiri', { tur: p.methodName, kod: p.reference })}</div>;
 }
 
-export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: OrderDTO; boot: BootstrapDTO; sizeLabel: (s: string) => string; share?: { no: number; of: number; amount: number }; /** Ödemeden sonra müşteri nüshası: sipariş no en büyük öğe, "mali değeri yoktur" */ copy?: boolean }) {
+export function BillReceipt({
+  order,
+  boot,
+  sizeLabel,
+  share,
+  copy,
+  cashier,
+  alinan,
+}: {
+  order: OrderDTO;
+  boot: BootstrapDTO;
+  sizeLabel: (s: string) => string;
+  share?: { no: number; of: number; amount: number };
+  /** Ödemeden sonra müşteri nüshası: sipariş no en büyük öğe, "mali değeri yoktur" */
+  copy?: boolean;
+  /**
+   * Ödeme ekranından basılan fişte ödemeyi alan kişi ve aldığı ödeme (işyeri nüshasıyla aynı bilgi): kör kasada kapanan
+   * satışın ödeme dökümü boş gelir. Yalnız mağaza düzeninde okunur
+   */
+  cashier?: string | null;
+  alinan?: FisOdemesi[];
+}) {
   const dil = fisDili(boot.profil);
   const t = order.totals;
   const live = order.items.filter((i) => !i.voided);
   // Self ve yarı self servis: müşterinin numarası ya da masası fişte büyük (numara çağrılınca alır)
-  const call = order.tableName ? null : callFor(order, serviceModeOf(boot.settings));
-  const place = order.tableName ?? (order.numarator ? numaratorLabel(order.numarator) : order.type === 'tezgah' ? 'Tezgâh' : order.type === 'gelal' ? 'Gel-al' : 'Paket');
+  const magaza = magazaDuzeni(boot);
+  const call = order.tableName || magaza ? null : callFor(order, serviceModeOf(boot.settings));
+  const callLabel = call && cevir(dil, call.kind === 'masa' ? 'fis.masaNo' : 'fis.no', { no: call.value });
   const customer = receiptCustomerName(order, boot.settings);
-  const payments = (order.payments ?? []).filter((p) => !p.refundedAt);
+  const dokum: FisOdemesi[] = (order.payments ?? []).filter((p) => !p.refundedAt);
+  const payments = magaza && !dokum.length && alinan ? alinan : dokum;
+  // Mağazada kasiyer satışı açan değil son ödemeyi alandır (işyeri nüshasındaki ad). Açan yalnız ödenmemiş açık satışta
+  // yazılır: kapanmışta ödemeyi alan bilinmiyorsa satır yok, onun yerine başka kasiyerin adı çıkmasın
+  const kasiyer = cashier ?? dokum.at(-1)?.userName ?? (order.status === 'acik' ? order.waiterName : null);
+  // Fiş no her gün baştan başlar, iade de fiş no ve günle aranır: yeniden yazdırılan fişte satışın kapandığı an yazılır.
+  // Türkçe fişin tarihi bugünkü gibi yazdırma anı (sabit dosyaları değişmez)
+  const an = dil === 'tr' ? Date.now() : (order.closedAt ?? Date.now());
   return (
     <div className="rc">
-      <Header boot={boot} title={copy ? 'MÜŞTERİ NÜSHASI' : 'ADİSYON'} />
+      <Header boot={boot} title={cevir(dil, copy ? 'fis.musteriNushasi' : 'fis.adisyon')} />
       {copy ? (
-        // Müşteri nüshası: çağrı için sipariş numarası kâğıdın en büyük öğesi
+        // Müşteri nüshası: çağrı için sipariş numarası kâğıdın en büyük öğesi (mağazada fiş no: iade onunla aranır)
         <div className="rc-big">
-          <div className="rc-big-label">{order.tableName ? 'MASA' : 'SİPARİŞ NO'}</div>
-          <div className="rc-big-no">{order.tableName ?? (call ? callText(call).replace(/^No /, '') : String(order.no))}</div>
+          <div className="rc-big-label">{magaza ? buyuk(cevir(dil, 'fis.fisNo'), dil) : cevir(dil, order.tableName ? 'fis.masa' : 'fis.siparisNo')}</div>
+          <div className="rc-big-no">{order.tableName ?? (call?.kind === 'masa' ? callLabel : String(order.no))}</div>
         </div>
       ) : (
-        call && <div className="rc-call">{callText(call)}</div>
+        callLabel && <div className="rc-call">{callLabel}</div>
       )}
       <div className="rc-block">
-        <Row strong l={place} r={`No ${order.no}`} />
-        <Row l="Tarih" r={fmtDateTime(Date.now())} />
-        {order.waiterName && <Row l={`Garson ${order.waiterName}`} r={`${order.guests} kişi`} />}
-        {customer && <Row l={`Müşteri ${customer}`} />}
+        {/* Mağazanın müşteri nüshasında fiş no yukarıda, büyük */}
+        {!(magaza && copy) && <FisNoSatiri order={order} boot={boot} dil={dil} />}
+        <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, an)} />
+        {magaza
+          ? kasiyer && <Row l={cevir(dil, 'fis.kasiyer', { ad: kasiyer })} />
+          : order.waiterName && <Row l={cevir(dil, 'fis.garson', { ad: order.waiterName })} r={cevir(dil, 'fis.kisi', { sayi: order.guests })} />}
+        {customer && <Row l={cevir(dil, 'fis.musteri', { ad: customer })} />}
       </div>
       <Hr />
       <div className="rc-items">
@@ -361,12 +419,12 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
               {i.name}
               {i.size !== 'TEK' ? ` ${sizeLabel(i.size)}` : ''}
             </span>
-            <span className="rc-r">{i.complimentary ? COMP_LABEL[i.compKind ?? 'ikram'].toLocaleUpperCase('tr-TR') : tlPlain(lineGross(i))}</span>
+            <span className="rc-r">{i.complimentary ? ciroDisiEtiketi(dil, i.compKind) : tlPlain(lineGross(i))}</span>
             {i.optionsText && <span className="rc-item-sub">{i.optionsText}</span>}
-            {i.note && <span className="rc-item-sub">Not: {i.note}</span>}
+            {i.note && <span className="rc-item-sub">{cevir(dil, 'fis.not', { not: i.note })}</span>}
             {i.discount > 0 && (
               <>
-                <span className="rc-item-sub rc-item-sub-l">İndirim{i.discountReason ? ` (${i.discountReason})` : ''}</span>
+                <span className="rc-item-sub rc-item-sub-l">{indirimEtiketi(dil, i.discountReason)}</span>
                 <span className="rc-r">-{tlPlain(i.discount)}</span>
               </>
             )}
@@ -376,13 +434,13 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
       <Hr />
       {t.lineDiscounts + t.orderDiscount > 0 && (
         <>
-          <Row l="Ara toplam" r={tlPlain(t.gross)} />
-          <Row l={`İndirim${order.discountReason ? ` (${order.discountReason})` : ''}`} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
+          <Row l={cevir(dil, 'fis.araToplam')} r={tlPlain(t.gross)} />
+          <Row l={indirimEtiketi(dil, order.discountReason)} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
         </>
       )}
-      {t.service > 0 && <Row l={`Servis %${order.serviceRate}`} r={tlPlain(t.service)} />}
+      {t.service > 0 && <Row l={cevir(dil, 'fis.servis', { oran: order.serviceRate })} r={tlPlain(t.service)} />}
       <div className="rc-total">
-        <span>TOPLAM</span>
+        <span>{cevir(dil, 'fis.toplam')}</span>
         <span className="rc-r">{tlFis(t.total)}</span>
       </div>
       {payments.length > 0 && (
@@ -391,27 +449,37 @@ export function BillReceipt({ order, boot, sizeLabel, share, copy }: { order: Or
             <Fragment key={p.id}>
               <Row l={p.methodName} r={tlPlain(p.amount)} />
               <KodSatiri p={p} dil={dil} />
+              {/* Para üstü yalnız mağaza düzeninde: kafede bahşiş de verilen paradan düşer, fişte yazmadığı için tutmazdı */}
+              {magaza && p.given != null && (p.change ?? 0) > 0 && (
+                <>
+                  <Row l={cevir(dil, 'fis.verilen')} r={tlPlain(p.given)} />
+                  <Row l={cevir(dil, 'fis.paraUstu')} r={tlPlain(p.change ?? 0)} />
+                </>
+              )}
             </Fragment>
           ))}
         </div>
       )}
       {order.paid > 0 && order.paid < order.total && (
         <>
-          <Row l="Ödenen" r={tlPlain(order.paid)} />
-          <Row strong l="Kalan" r={tlFis(order.total - order.paid)} />
+          <Row l={cevir(dil, 'fis.odenen')} r={tlPlain(order.paid)} />
+          <Row strong l={cevir(dil, 'fis.kalan')} r={tlFis(order.total - order.paid)} />
         </>
       )}
+      {/* İngilizcede kâğıdın adı "RECEIPT": hiç ödenmemiş açık satışın çıktısı ödeme belgesi sanılmasın, kalan tutar yazılır.
+          Türkçesinin adı ("ADİSYON") böyle okunmaz, satır yok */}
+      {dil !== 'tr' && order.status === 'acik' && order.paid === 0 && order.total > 0 && <Row strong l={cevir(dil, 'fis.kalan')} r={tlFis(order.total)} />}
       {share && (
         <>
           <Hr />
-          <Row strong l={`PAYINIZ (${share.no}/${share.of})`} r={tlFis(share.amount)} />
-          <div className="rc-small">Hesap {share.of} kişiye eşit bölündü</div>
+          <Row strong l={cevir(dil, 'fis.pay', { no: share.no, kisi: share.of })} r={tlFis(share.amount)} />
+          <div className="rc-small">{cevir(dil, 'fis.payNotu', { kisi: share.of })}</div>
         </>
       )}
       <Hr />
       <KdvRows rows={t.kdv} dil={dil} />
       <div className="rc-foot">
-        <div className="rc-strong">BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR</div>
+        <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
         {boot.settings.receiptFooter && <div className="rc-pre rc-foot-note">{boot.settings.receiptFooter}</div>}
       </div>
     </div>
@@ -438,12 +506,11 @@ export function StoreCopyReceipt({
   device?: { receiptNo: number | null; zNo: number | null; docId?: string | null; docLabel?: string | null } | null;
   cashier: string | null;
   at?: number;
-  /** Ciro dışı kapanış (ikram, ödenmez, zayi): "ALINAN" yerine türü yazılır */
+  /** Ciro dışı kapanış (ikram, ödenmez, zayi): "ALINAN" yerine türü yazılır; ad fişin dilinde verilir (src/lib/after-payment.tsx) */
   comp?: string | null;
 }) {
   const dil = fisDili(boot.profil);
   const t = order.totals;
-  const place = order.tableName ?? (order.numarator ? numaratorLabel(order.numarator) : order.type === 'tezgah' ? 'Tezgâh' : order.type === 'gelal' ? 'Gel-al' : 'Paket');
   const branch = branchLine(boot);
   const paid = payments.reduce((a, p) => a + p.amount + p.tip, 0);
   return (
@@ -451,12 +518,12 @@ export function StoreCopyReceipt({
       <div className="rc-head">
         <div className="rc-name">{boot.settings.businessName}</div>
         {branch && <div className="rc-sub">{branch}</div>}
-        <div className="rc-title">İŞYERİ NÜSHASI</div>
+        <div className="rc-title">{cevir(dil, 'fis.isyeriNushasi')}</div>
       </div>
       <div className="rc-block">
-        <Row strong l={place} r={`No ${order.no}`} />
-        <Row l="Tarih" r={fmtDateTime(at)} />
-        {cashier && <Row l={`Kasiyer ${cashier}`} />}
+        <FisNoSatiri order={order} boot={boot} dil={dil} />
+        <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, at)} />
+        {cashier && <Row l={cevir(dil, 'fis.kasiyer', { ad: cashier })} />}
       </div>
       <Hr />
       {/* Bar ve hazırlık için kalem dökümü (seçenekler girintili). Kalemden adisyon toplamına adisyondaki gibi
@@ -473,12 +540,12 @@ export function StoreCopyReceipt({
                 {i.name}
                 {i.size && i.size !== 'TEK' ? ` ${boot.settings.sizeLabels?.[i.size as 'M' | 'L'] ?? i.size}` : ''}
               </span>
-              <span className="rc-r">{i.complimentary ? COMP_LABEL[i.compKind ?? 'ikram'].toLocaleUpperCase('tr-TR') : tlPlain(lineGross(i))}</span>
+              <span className="rc-r">{i.complimentary ? ciroDisiEtiketi(dil, i.compKind) : tlPlain(lineGross(i))}</span>
               {i.optionsText && <span className="rc-item-sub">{i.optionsText}</span>}
-              {i.note && <span className="rc-item-sub">Not: {i.note}</span>}
+              {i.note && <span className="rc-item-sub">{cevir(dil, 'fis.not', { not: i.note })}</span>}
               {i.discount > 0 && (
                 <>
-                  <span className="rc-item-sub rc-item-sub-l">İndirim{i.discountReason ? ` (${i.discountReason})` : ''}</span>
+                  <span className="rc-item-sub rc-item-sub-l">{indirimEtiketi(dil, i.discountReason)}</span>
                   <span className="rc-r">-{tlPlain(i.discount)}</span>
                 </>
               )}
@@ -488,43 +555,43 @@ export function StoreCopyReceipt({
       <Hr />
       {t.lineDiscounts + t.orderDiscount > 0 && (
         <>
-          <Row l="Ara toplam" r={tlPlain(t.gross)} />
-          <Row l={`İndirim${order.discountReason ? ` (${order.discountReason})` : ''}`} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
+          <Row l={cevir(dil, 'fis.araToplam')} r={tlPlain(t.gross)} />
+          <Row l={indirimEtiketi(dil, order.discountReason)} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
         </>
       )}
-      {t.service > 0 && <Row l={`Servis %${order.serviceRate}`} r={tlPlain(t.service)} />}
-      <Row l="Adisyon toplamı" r={tlPlain(order.total)} />
+      {t.service > 0 && <Row l={cevir(dil, 'fis.servis', { oran: order.serviceRate })} r={tlPlain(t.service)} />}
+      <Row l={cevir(dil, 'fis.adisyonToplami')} r={tlPlain(order.total)} />
       <div className="rc-block">
         {payments.map((p) => (
           <Fragment key={p.id}>
-            <Row l={p.tip > 0 ? `${p.methodName} (bahşiş ${tlPlain(p.tip)})` : p.methodName} r={tlPlain(p.amount + p.tip)} />
+            <Row l={p.tip > 0 ? cevir(dil, 'fis.bahsisli', { tur: p.methodName, tutar: tlPlain(p.tip) }) : p.methodName} r={tlPlain(p.amount + p.tip)} />
             <KodSatiri p={p} dil={dil} />
           </Fragment>
         ))}
       </div>
       {comp ? (
         <div className="rc-total">
-          <span>{comp.toLocaleUpperCase('tr-TR')}</span>
+          <span>{buyuk(comp, dil)}</span>
           <span className="rc-r">{tlFis(0)}</span>
         </div>
       ) : (
         <>
           <div className="rc-total">
-            <span>ALINAN</span>
+            <span>{cevir(dil, 'fis.alinan')}</span>
             <span className="rc-r">{tlFis(paid)}</span>
           </div>
-          {order.total - order.paid > 0 && <Row strong l="Kalan" r={tlFis(order.total - order.paid)} />}
+          {order.total - order.paid > 0 && <Row strong l={cevir(dil, 'fis.kalan')} r={tlFis(order.total - order.paid)} />}
         </>
       )}
       {device && (device.receiptNo != null || device.zNo != null || device.docId) && (
         <div className="rc-block">
-          {device.receiptNo != null && <Row l={`Yazarkasa ${device.docLabel ?? 'fiş'} no`} r={String(device.receiptNo)} />}
-          {device.zNo != null && <Row l="Z no" r={String(device.zNo)} />}
+          {device.receiptNo != null && <Row l={cevir(dil, 'fis.cihazBelgeNo', { belge: device.docLabel ?? cevir(dil, 'fis.belge.okcFis') })} r={String(device.receiptNo)} />}
+          {device.zNo != null && <Row l={cevir(dil, 'fis.zNo')} r={String(device.zNo)} />}
           {device.docId && <Row small l={device.docId} />}
         </div>
       )}
       <div className="rc-foot">
-        <div className="rc-strong">İŞYERİ NÜSHASI · MALİ DEĞERİ YOKTUR</div>
+        <div className="rc-strong">{cevir(dil, 'fis.isyeriAlt')}</div>
       </div>
     </div>
   );
@@ -630,7 +697,7 @@ function OncekiGunIadeleriZ({ s, dil }: { s: ZSummary; dil: Dil }) {
       {r.payments.map((p) => (
         <Row key={p.methodId} l={`${p.name} (${p.count})`} r={`-${tlPlain(p.amount)}`} />
       ))}
-      <KdvRows rows={r.kdv} dil={dil} baslik={[cevir(dil, 'iade.fis.kdvBaslik'), cevir(dil, 'iade.fis.kdv')]} />
+      <KdvRows rows={r.kdv} dil={dil} />
       {r.docs.map((d) => (
         <Row small key={d.id} l={cevir(dil, 'iade.z.belgeSatiri', { no: iadeNo(d.no), fis: d.orderNo, tarih: d.originalDate })} r={`-${tlPlain(d.total)}`} />
       ))}
@@ -651,7 +718,7 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
       <div className="rc-block">
         <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
-        <Row l={cevir(dil, 'iade.fis.tarih')} r={fmtDateTime(b.at)} />
+        <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
         <Row l={cevir(dil, 'iade.fis.asil')} r={`#${b.orderNo} · ${b.originalDate} · Z ${b.originalZNo}`} />
         <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
         {b.note && <Row small l={b.note} />}
@@ -668,7 +735,7 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
         <span>{cevir(dil, 'iade.fis.toplam')}</span>
         <span className="rc-r">{tlFis(b.total)}</span>
       </div>
-      <KdvRows rows={b.kdv} dil={dil} baslik={[cevir(dil, 'iade.fis.kdvBaslik'), cevir(dil, 'iade.fis.kdv')]} />
+      <KdvRows rows={b.kdv} dil={dil} />
       <Hr />
       <div className="rc-caption">{cevir(dil, 'iade.fis.yol')}</div>
       {b.payments.map((p) => (

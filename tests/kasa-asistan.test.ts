@@ -630,11 +630,15 @@ describe('satış ve ödeme (kasanın uçlarıyla)', () => {
   });
 
   it('büyük boy, yulaf sütü ve adet: fiyat sunucunun; nakitte verilen para üstü döner', async () => {
-    const { o, tazele } = ortamOf('kasa');
+    // Fişe giden ödeme verilen nakdi ve para üstünü taşır: kör kasada kapanan satışın dökümü boş gelir, mağaza fişi
+    // (src/lib/print.tsx) para üstünü bu ödemeden yazar
+    const basilan: Parameters<AsistanOrtami['yazdir']>[1][] = [];
+    const { o, tazele } = ortamOf('kasa', undefined, { yazdir: (_order, p) => void basilan.push(p) });
     await tazele();
     const r = await aracCalistir(o, 'kasa_satis_yap', { kalemler: [{ urun: 'Zeytin latte', adet: 2, boy: 'büyük', secenekler: ['yulaf'] }], odeme_turu: 'nakit', verilen: '300' });
     const tutar = 2 * (10500 + 1500);
     expect(r.ajana).toMatchObject({ tamam: true, tutar: tl(tutar), odemeTuru: 'Nakit', paraUstu: tl(30000 - tutar) });
+    expect(basilan).toEqual([expect.objectContaining({ methodName: 'Nakit', amount: tutar, given: 30000, change: 30000 - tutar })]);
     const a = await sonAdisyon();
     expect(a.items[0]).toMatchObject({ size: 'L', qty: 2 });
     expect(a.items[0]!.options.map((x) => x.itemId)).toEqual([YULAF]);

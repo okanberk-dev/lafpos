@@ -689,6 +689,32 @@ export interface OrderDTO {
   room: RoomSessionDTO | null;
   version: number;
   updatedAt: number;
+  /** Mağazada bekletilen açık satış (KP-15b); beklemeyen satışta ve kafede alan yok */
+  bekletme?: { parkedAt: number; parkedBy: string | null; label: string | null };
+}
+
+/** Mağazanın bekleyen satışı (KP-15b; GET /api/orders/bekleyenler): satış ekranının "Bekleyen satışlar" listesi */
+export interface BekleyenSatisDTO {
+  id: string;
+  no: number;
+  total: number;
+  /** Canlı satırların adet toplamı */
+  items: number;
+  parkedAt: number;
+  /** Bekleten kişinin adı */
+  parkedBy: string | null;
+  /** Kasiyerin verdiği kısa ad */
+  label: string | null;
+}
+
+/**
+ * Geri çağırmanın yanıtı (POST /api/orders/:id/geri-cagir): çağrılan satış ve çağıran ekrandaki satışa ne olduğu: `bekletildi`,
+ * boş satış açık kaldı (`bos`; hangi cihazın taslağıysa onun kalır), ürünsüz satış kapandı (`kapandi`), yapılacak bir şey
+ * yoktu (null). Aynı istek kimliğiyle (`istek`) yinelenen istek ilk yanıtın sonucunu alır
+ */
+export interface GeriCagirmaDTO {
+  order: OrderDTO;
+  ekrandaki: 'bekletildi' | 'bos' | 'kapandi' | null;
 }
 
 /** Masa planındaki bir masanın canlı durumu */

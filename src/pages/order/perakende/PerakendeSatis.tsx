@@ -1,16 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, Minus, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fmtTime } from '@shared/time';
-import type { OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
+import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
 import { niteliklerOzeti, satisBirimiAdi } from '@shared/urun-alanlari';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
-import { Badge, type BadgeTone, EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
+import { Badge, type BadgeTone, EmptyState, ErrorState, Notice, PageLoading } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot, useProducts } from '@/lib/boot';
@@ -31,7 +31,8 @@ import { toast } from '@/lib/toast';
 import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
-import { adetOku, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
+import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
+import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 
 /**
@@ -52,6 +53,13 @@ import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
+ * - İşlemler › Beklet (KP-15b): satış sunucuda açık kalır, "Bekleyen satışlar"a girer, ekran boş yeni satışa geçer. Geri
+ *   çağırma satışı bu ekrana alır; ekrandaki satışta ürün varsa aynı işlemde o bekler. İkisinde de geçişte okutulanlar `devir`le
+ *   varılan satışa eklenir; tarayıcının geçmişinde satış değişir, yenisi eklenmez (Geri bekletilen satışı açmaz). Bekleyen
+ *   satış Siparişler'den ya da adresle açılırsa salt okunur: "Satışa devam et" onu geri çağırır, okutulan ürün uyarıyla düşer.
+ *   Ekranın bekliyor gördüğü satışı başka kasa geri çağırırsa (ya da "Satışa devam et" 409 alırsa) ekran salt okunur kalır:
+ *   "Bu satış başka kasada sürüyor", ana eylem "Yeni satış"; okutma o satışa gitmez. Geri çağırma istek kimliği taşır:
+ *   yanıtı yolda kaybolan istek bir kez yinelenir, yine olmazsa aynı kimlikle elle yinelenir (sunucu ilk sonucu döner).
  * - Ekranda "adisyon" ve "masa" geçmez; metinler sözlükten (`perakende.*`).
  */
 export default function PerakendeSatis() {
@@ -62,20 +70,28 @@ export default function PerakendeSatis() {
 
 /** Kuyruğun işi: okutulan kod ya da ürün; `satirId` verilirse o satırın adedi artar (uygun değilse yeni satır), `adet` kadar */
 type Is = { kod: string } | { urunId: string; satirId?: string; adet?: number };
-type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac';
+type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler';
 interface Secim {
   kod: string;
   matches: { id: string; name: string }[];
 }
 
 /**
- * Yeni satışa geçiş: ödeme sonucunda (ya da "Yeni satış"la) açılan satışa aktarılacak okutmalar. Modül düzeyinde bir
- * kerelik bellek: eski satışın ekranı da yeni satışınki de buna yazar; yeni satış (`satisId`) açılınca boşaltılır. Sayfa
- * yenilenince silinir; GECIS_MS içinde yeni satış açılmazsa düşer (içinde okutma varsa kasiyer uyarılır)
+ * Başka satışa geçiş: ödeme sonucunda (ya da "Yeni satış"la, bekletince) açılan ya da geri çağrılan satışa aktarılacak
+ * okutmalar. Modül düzeyinde bir kerelik bellek: eski satışın ekranı da yeni satışınki de buna yazar; varılan satış
+ * (`satisId`) açılınca boşaltılır. Sayfa yenilenince silinir; GECIS_MS içinde satış açılmazsa düşer (içinde okutma varsa
+ * kasiyer uyarılır)
  */
-let devir: { kaynakId: string; satisId: string | null; kodlar: string[]; an: number; dustu: (n: number) => void } | null = null;
+interface Gecis {
+  kaynakId: string;
+  satisId: string | null;
+  kodlar: string[];
+  an: number;
+  dustu: (n: number) => void;
+}
+let devir: Gecis | null = null;
 /** Okutma geçişe mi ait: yeni satış henüz açılmadı, ya da okutma eski (kaynak) ya da yeni satışın ekranında */
-const gecisin = (d: NonNullable<typeof devir>, id: string) => d.satisId === null || d.satisId === id || d.kaynakId === id;
+const gecisin = (d: Gecis, id: string) => d.satisId === null || d.satisId === id || d.kaynakId === id;
 const GECIS_MS = 15_000;
 /** Süresi dolan geçiş düşer; içinde okutma varsa kasiyer uyarılır (sessiz kayıp yok). Uyarı çizimden sonra */
 const devirAcik = () => {
@@ -113,6 +129,19 @@ function uyar() {
   }
 }
 
+/** Yanıt alınamadı (bağlantı): istek sunucuya ulaşmış ve işlenmiş olabilir */
+const baglantiHatasi = (e: unknown) => e instanceof ApiError && e.status === 0;
+/** Yanıtı alınamayan istek bir kez daha gider. Yalnız istek kimliği taşıyan (sunucunun yinelemeyi tanıdığı) istekler için */
+async function yinele<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!baglantiHatasi(e)) throw e;
+    await new Promise((r) => setTimeout(r, 800));
+    return fn();
+  }
+}
+
 function Satis({ id }: { id: string }) {
   const t = useT();
   const dil = useDilDegeri();
@@ -139,20 +168,94 @@ function Satis({ id }: { id: string }) {
   const onbellek = useRef(new Map<string, ProductDTO>());
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
   const [displayCode] = useDisplayCode();
-  useCustomerDisplay(boot, order, [], order ? t('perakende.no', { no: order.no }) : '');
+  const acik = order?.status === 'acik';
+  const bekliyor = acik && !!order.bekletme;
+  /**
+   * Bekletmenin izi: ekranın bekliyor gördüğü bekletmenin anı ve bu ekranın "Satışa devam et"le sürdürdüğü. Bekletme bu
+   * ekran sürdürmeden kalktıysa satışı başka kasa geri çağırmıştır (`bekletmeKalkti`): ekran o satışa ürün eklemez, ödeme
+   * almaz. Satış yeniden bekletilirse iz yenilenir; kapanınca silinir (yeniden açılan satış bu ekranın işidir)
+   */
+  const [gorulenBekletme, setGorulenBekletme] = useState<number | null>(null);
+  const [surdurulen, setSurdurulen] = useState<number | null>(null);
+  if (acik && order.bekletme && gorulenBekletme !== order.bekletme.parkedAt) setGorulenBekletme(order.bekletme.parkedAt);
+  if (order && !acik && gorulenBekletme !== null) setGorulenBekletme(null);
+  /**
+   * Yanıtı beklenen ya da alınamayan geri çağırma (`id`: çağrılan satış). Yanıt alınamadıysa aynı istek kimliğiyle yinelenir,
+   * sunucu işlediyse ilk sonucu döner; çağrılan satış (`satis`) sunucunun listesinde yoksa da listede durur (işlenip yanıtı
+   * kaybolduysa ancak böyle alınır). Yanıt beklenirken canlı olay önce gelirse ekran kendi sürdürdüğü satışa "başka kasada" demez
+   */
+  const [yarim, setYarim] = useState<{ id: string; istek: string; satis: BekleyenSatisDTO | null } | null>(null);
+  const bekletmeKalkti = acik && !order.bekletme && gorulenBekletme !== null && gorulenBekletme !== surdurulen;
+  // Kendi "Satışa devam et"inin yanıtı gelmedi ya da alınamadı: sonuç bilinmiyor, ekran "Satışa devam et"te kalır
+  const devamYarim = bekletmeKalkti && yarim?.id === order?.id;
+  const baskaKasada = bekletmeKalkti && !devamYarim;
+  const kilitli = bekliyor || bekletmeKalkti;
+  // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner)
+  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? t('perakende.no', { no: order.no }) : '');
+  useEffect(() => {
+    if (kilitli) sendDisplay(displayCode, { kind: 'idle' });
+  }, [kilitli, displayCode]);
+  const bekletmeVar = !REMOTE && can('siparis.al');
+  const bekleyenler = useBekleyenSatislar(bekletmeVar);
+  const bekleyenListesi = useMemo(() => ekliListe(bekleyenler.data, yarim?.satis), [bekleyenler.data, yarim]);
   useSetNavOrigin(order ? (order.type === 'tezgah' ? '/satis' : '/siparisler') : null);
 
   const urunler = useMemo(() => new Map(urunListesi.map((p) => [p.id, p])), [urunListesi]);
   const urunu = (pid: string | null) => (pid ? (urunler.get(pid) ?? onbellek.current.get(pid)) : undefined);
   const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
 
-  const acik = order?.status === 'acik';
-  const editable = !REMOTE && !!order && acik && order.source !== 'laffogato' && can('siparis.al');
+  const editable = !REMOTE && !!order && acik && !kilitli && order.source !== 'laffogato' && can('siparis.al');
   // Okuyucu satış açıkken; ödeme sonucunda (satış kapandı, pencere açık) da: okutma yeni satışı açar. Yeni satışa geçerken
-  // (eski satışta `geciyor`, yeni satış yüklenirken `devir` onu bekler) açık kalır: okutma kaybolmaz
+  // (eski satışta `geciyor`, yeni satış yüklenirken `devir` onu bekler) açık kalır: okutma kaybolmaz. Bekleyen ya da başka
+  // kasadaki satışta da dinler: ürün eklenmez, kasiyer uyarılır
   const [geciyor, setGeciyor] = useState(false);
   const bekleyenDevir = devirAcik()?.satisId === id;
-  const okuyucuAcik = !REMOTE && can('siparis.al') && (geciyor || bekleyenDevir || (!!order && (editable || pencere === 'odeme')));
+  const okuyucuAcik = !REMOTE && can('siparis.al') && (geciyor || bekleyenDevir || (!!order && (editable || kilitli || pencere === 'odeme')));
+
+  /** Geçiş başlar: bundan sonra okutulanlar varılacak satışındır. `bildir`: satış açılmazsa düşen okutmaların uyarısı */
+  const gecisBaslat = useCallback(
+    (bildir: (n: number) => void, kodlar: string[] = []): Gecis => {
+      const d: Gecis = {
+        kaynakId: id,
+        satisId: null,
+        kodlar,
+        an: Date.now(),
+        dustu: (n) => {
+          uyar();
+          bildir(n);
+        },
+      };
+      devir = d;
+      // Satış süresinde açılmazsa (kimse geçişe bakmasa da) bekleyen okutmalar uyarıyla düşer
+      setTimeout(devirAcik, GECIS_MS + 50);
+      setGeciyor(true);
+      return d;
+    },
+    [id],
+  );
+  const devirDustu = useCallback((n: number) => void toast.warn(t('perakende.devirDustu', { n })), [t]);
+  /** Geçiş olmadı, ekran bu satışta kalır: arada okutulanlar bu satışa eklenmez, uyarıyla düşer */
+  const gecisBitir = useCallback((d: Gecis) => {
+    // Süresi dolan geçiş uyarısını zaten verdi
+    if (devir === d) {
+      devir = null;
+      if (d.kodlar.length) d.dustu(d.kodlar.length);
+    }
+    setGeciyor(false);
+  }, []);
+  const yeniSatisaGec = useCallback(
+    async (d: Gecis) => {
+      try {
+        const next = await openCounterSale();
+        d.satisId = next.id;
+        navigate(`/adisyon/${next.id}`, { replace: true });
+      } catch {
+        gecisBitir(d);
+        toast.err(t('perakende.yeniSatisAcilamadi'));
+      }
+    },
+    [gecisBitir, navigate, t],
+  );
 
   const yeniSatis = useCallback(
     async (kod?: string) => {
@@ -162,30 +265,9 @@ function Satis({ id }: { id: string }) {
         if (kod) d.kodlar.push(kod);
         return;
       }
-      devir = {
-        kaynakId: id,
-        satisId: null,
-        kodlar: kod ? [kod] : [],
-        an: Date.now(),
-        dustu: (n) => {
-          uyar();
-          toast.warn(t('perakende.devirDustu', { n }));
-        },
-      };
-      // Yeni satış süresinde açılmazsa (kimse geçişe bakmasa da) bekleyen okutmalar uyarıyla düşer
-      setTimeout(devirAcik, GECIS_MS + 50);
-      setGeciyor(true);
-      try {
-        const next = await openCounterSale();
-        if (devir) devir.satisId = next.id;
-        navigate(`/adisyon/${next.id}`, { replace: true });
-      } catch {
-        devir = null;
-        setGeciyor(false);
-        toast.err(t('perakende.yeniSatisAcilamadi'));
-      }
+      await yeniSatisaGec(gecisBaslat(devirDustu, kod ? [kod] : []));
     },
-    [id, navigate, t],
+    [devirDustu, gecisBaslat, id, yeniSatisaGec],
   );
 
   const isaretle = (itemId: string) => setSonEklenen(itemId);
@@ -246,6 +328,18 @@ function Satis({ id }: { id: string }) {
       toast.warn(t('perakende.eklenmedi'));
       return;
     }
+    if (o.bekletme) {
+      // Bu arada başka kasada bekletildi
+      uyar();
+      toast.warn(t('perakende.bekliyorOkutma'));
+      return;
+    }
+    if (kilitli) {
+      // Bekletme bu ekran sürdürmeden kalktı: satış başka kasanın
+      uyar();
+      toast.warn(t(devamYarim ? 'perakende.bekliyorOkutma' : 'perakende.baskaKasadaOkutma'));
+      return;
+    }
     const istenen = 'satirId' in is && is.satirId ? o.items.find((i) => i.id === is.satirId) : undefined;
     const hedef = istenen ? (birlesecekSatir({ items: [istenen] }, urunId, ekle) ?? null) : birlesecekSatir(o, urunId, ekle);
     if (hedef) {
@@ -297,6 +391,16 @@ function Satis({ id }: { id: string }) {
       }
       uyar();
       toast.warn(t('perakende.pencereAcik'));
+      return;
+    }
+    if (bekliyor) {
+      uyar();
+      toast.warn(t('perakende.bekliyorOkutma'));
+      return;
+    }
+    if (kilitli) {
+      uyar();
+      toast.warn(t(devamYarim ? 'perakende.bekliyorOkutma' : 'perakende.baskaKasadaOkutma'));
       return;
     }
     if (!editable) {
@@ -406,6 +510,89 @@ function Satis({ id }: { id: string }) {
     const res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
     if (res) printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
   };
+  /**
+   * Yanıtı hata olan bekletme ve geri çağırma: ileti, ekrandaki satış ve liste güncel hâline döner (yanıt alınamadıysa da:
+   * istek işlenmiş olabilir; bağlantı gelince yenilenir)
+   */
+  const bekletmeHatasi = (e: unknown) => {
+    toast.err(errorMessage(e));
+    if (!(e instanceof ApiError && (e.status === 409 || e.status === 0))) return;
+    void qc.invalidateQueries({ queryKey: ['order', order.id] });
+    void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
+  };
+  const beklet = (ad: string) =>
+    void once(async () => {
+      // Okutulmuş ama sırada duran ürünler bu satışındır: önce eklenir. Bundan sonra okutulanlar yeni satışın
+      await kuyruk.current;
+      const d = gecisBaslat(devirDustu);
+      let bekleyenSatis: OrderDTO;
+      try {
+        bekleyenSatis = await post<OrderDTO>(`/orders/${order.id}/beklet`, { ad: ad.trim() || null });
+      } catch (e) {
+        gecisBitir(d);
+        bekletmeHatasi(e);
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
+      toast.ok(t('perakende.bekletildi', { no: order.no }));
+      // Yeni satış açılamazsa ekran bekleyen satışta kalır ("Satışa devam et")
+      await yeniSatisaGec(d);
+      setOrder(bekleyenSatis);
+      setPencere(null);
+    });
+  /** Aynı satışın yanıtı alınamamış geri çağırması varsa onun istek kimliği (yineleme), yoksa yenisi */
+  const istekKimligi = (satisId: string) => (yarim?.id === satisId ? yarim.istek : newBatchId());
+  /**
+   * Ekrandaki bekleyen satış sürdürülür: aynı ekran, geçiş yok. Satış bu arada başka kasaya geçtiyse (409) ekran salt okunur
+   * kalır ("Bu satış başka kasada sürüyor", `bekletmeKalkti`): satış bu ekranda düzenlenebilir olmaz
+   */
+  const devamEt = async () => {
+    const istek = istekKimligi(order.id);
+    const iz = order.bekletme?.parkedAt ?? gorulenBekletme;
+    setYarim({ id: order.id, istek, satis: null });
+    let r: GeriCagirmaDTO;
+    try {
+      r = await yinele(() => post<GeriCagirmaDTO>(`/orders/${order.id}/geri-cagir`, { istek }));
+    } catch (e) {
+      setYarim(baglantiHatasi(e) ? { id: order.id, istek, satis: null } : null);
+      bekletmeHatasi(e);
+      return;
+    }
+    // İz yanıtla birlikte: satış bekletmesiz gelince ekran onu kendi sürdürdüğü satış bilir
+    setSurdurulen(iz);
+    setYarim(null);
+    setOrder(r.order);
+    setPencere(null);
+    void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
+  };
+  const geriCagir = (x: BekleyenSatisDTO) =>
+    void once(async () => {
+      if (x.id === order.id) return devamEt();
+      await kuyruk.current;
+      const istek = istekKimligi(x.id);
+      const d = gecisBaslat((n) => void toast.warn(t('perakende.geriCagirDustu', { n })));
+      setYarim({ id: x.id, istek, satis: x });
+      let r: GeriCagirmaDTO;
+      try {
+        // Bekletmesi bu ekran sürdürmeden kalkan satış bu ekranın değil: geri çağırma ona dokunmaz (başka kasanın satışını bekletmez)
+        r = await yinele(() => post<GeriCagirmaDTO>(`/orders/${x.id}/geri-cagir`, { ekrandaki: bekletmeKalkti ? null : order.id, istek }));
+      } catch (e) {
+        gecisBitir(d);
+        setYarim(baglantiHatasi(e) ? { id: x.id, istek, satis: x } : null);
+        bekletmeHatasi(e);
+        return;
+      }
+      setYarim(null);
+      setOrder(r.order);
+      // Boş kalan ekrandaki satış (`bos`) bu sekmenin taslağı yapılmaz: bu sekmenin taslağıysa zaten odur, değilse (başka
+      // kasanın, Siparişler'den açılmış) onun taslağı kalır; iki kasa aynı "Yeni satış"ı almaz
+      if (r.ekrandaki === 'bekletildi') toast.info(t('perakende.bekletildi', { no: order.no }));
+      if (r.ekrandaki) void qc.invalidateQueries({ queryKey: ['order', order.id] });
+      void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
+      setPencere(null);
+      d.satisId = x.id;
+      navigate(`/adisyon/${x.id}`, { replace: true });
+    });
   const sifirKapat = () =>
     void once(async () => {
       const res = await act(() => post<OrderDTO>(`/orders/${order.id}/close`), t('perakende.kapandiBildirim'));
@@ -440,9 +627,11 @@ function Satis({ id }: { id: string }) {
       ? { tone: 'green', label: t('perakende.durum.kapandi') }
       : order.status === 'iptal'
         ? { tone: 'red', label: t('perakende.durum.iptal') }
-        : order.paid > 0 && kalan > 0
-          ? { tone: 'pink', label: t('perakende.durum.kismen') }
-          : null;
+        : bekliyor || devamYarim
+          ? { tone: 'warn', label: t('perakende.durum.bekliyor') }
+          : order.paid > 0 && kalan > 0
+            ? { tone: 'pink', label: t('perakende.durum.kismen') }
+            : null;
 
   const baslik = (
     <div className="flex items-start gap-1.5 border-b border-[var(--admin-divider)] bg-surface px-2 pb-3 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-3 md:pt-3">
@@ -450,7 +639,8 @@ function Satis({ id }: { id: string }) {
         <ArrowLeft className="size-5" />
       </IconButton>
       <div className="min-w-0 flex-1 pt-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+        {/* Dar sütunda (telefon, dikey tablet) durum rozeti alt satıra iner: başlık kırpılmaz, rozet okuyucu yazısına binmez */}
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <h1 className="min-w-0 truncate font-headline text-2xl font-bold leading-tight tracking-[-0.035em] lg:text-[28px]">{t('perakende.baslik')}</h1>
           <span className="tabular shrink-0 text-[13px] text-muted">#{order.no}</span>
           {durum && (
@@ -462,10 +652,27 @@ function Satis({ id }: { id: string }) {
         <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t('perakende.urunSayisi', { sayi: adet })])}</div>
       </div>
       {editable && (
+        // Geniş ekranda simge ve yazı; dikey tablette yalnız simge (yazı ekran okuyucuya), telefonda yalnız ekran okuyucuya
         <span role="status" className="mt-2.5 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-2 max-sm:sr-only">
           <ScanBarcode aria-hidden="true" className="size-4 text-[var(--admin-success)]" />
-          {bekleyen > 1 ? t('perakende.isleniyor', { sayi: bekleyen }) : t('perakende.okuyucu')}
+          <span className="max-lg:sr-only">{bekleyen > 1 ? t('perakende.isleniyor', { sayi: bekleyen }) : t('perakende.okuyucu')}</span>
         </span>
+      )}
+      {bekletmeVar && <BekleyenGirisi sayi={bekleyenListesi.length} onClick={() => setPencere('bekleyenler')} />}
+    </div>
+  );
+  /** Bekleyen ya da başka kasadaki satışta aramanın yerinde: neden değişmediği ve ne yapılacağı */
+  const bekliyorNotu = kilitli && (
+    <div className="border-b border-[var(--admin-divider)] bg-surface px-3 py-2">
+      {baskaKasada ? (
+        <Notice tone="info" icon={<MonitorSmartphone />} role="status" title={t('perakende.baskaKasadaBaslik')}>
+          <p>{t('perakende.baskaKasadaMetin')}</p>
+        </Notice>
+      ) : (
+        <Notice tone="warn" icon={<CirclePause />} role="status" title={t('perakende.bekliyorBaslik')}>
+          {order.bekletme && <p>{joinMeta([order.bekletme.label, fmtTime(order.bekletme.parkedAt), order.bekletme.parkedBy])}</p>}
+          <p>{t('perakende.bekliyorMetin')}</p>
+        </Notice>
       )}
     </div>
   );
@@ -535,8 +742,11 @@ function Satis({ id }: { id: string }) {
     </div>
   );
 
+  // Satırın düzeni listenin kendi genişliğinden (`@container`), ekranınkinden değil: dikey tablette iki bölmeli ekranın satış
+  // sütunu ~310 px'tir, ekran genişliğine bakılsaydı adet düğmeleri ve tutar yanında ürün adı 30 px'e inerdi. Dar listede ad
+  // kendi satırında, adet ve tutar altında; üçünün yan yana sığdığı genişlikte (28rem) tek satır
   const satirListesi = (
-    <div ref={satirlarRef} tabIndex={-1} aria-label={t('perakende.satirlar')} className="scroll-thin min-h-0 flex-1 overflow-y-auto bg-surface outline-none">
+    <div ref={satirlarRef} tabIndex={-1} aria-label={t('perakende.satirlar')} className="scroll-thin @container min-h-0 flex-1 overflow-y-auto bg-surface outline-none">
       {!kalemVar ? (
         <div className="grid h-full min-h-48 place-items-center p-6">
           <EmptyState title={t('perakende.bosBaslik')}>{editable ? t('perakende.bosMetin') : null}</EmptyState>
@@ -555,7 +765,7 @@ function Satis({ id }: { id: string }) {
                 data-satir={it.id}
                 data-adet={it.qty}
                 className={cn(
-                  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-300 sm:grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,auto)]',
+                  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-300 @md:grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,auto)]',
                   sonEklenen === it.id && 'bg-[var(--admin-primary-soft)]',
                 )}
               >
@@ -563,7 +773,7 @@ function Satis({ id }: { id: string }) {
                   type="button"
                   disabled={!degisir}
                   onClick={() => setSatir({ id: it.id, kip: 'ana' })}
-                  className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default sm:col-span-1"
+                  className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default @md:col-span-1"
                 >
                   <span className="block truncate text-[15px] font-medium">{it.name}</span>
                   <span className="block truncate text-xs text-muted">
@@ -621,6 +831,14 @@ function Satis({ id }: { id: string }) {
     <Button size="lg" variant="ink" block onClick={() => void yeniSatis()}>
       {t('perakende.yeniSatis')}
     </Button>
+  ) : bekliyor || devamYarim ? (
+    <Button size="lg" variant="ink" block loading={mesgul} disabled={!bekletmeVar} onClick={() => void once(devamEt)}>
+      {t('perakende.devamEt')}
+    </Button>
+  ) : baskaKasada ? (
+    <Button size="lg" variant="ink" block onClick={() => void yeniSatis()}>
+      {t('perakende.yeniSatis')}
+    </Button>
   ) : sifirKapanis ? (
     <Button size="lg" variant="ink" block loading={mesgul} onClick={sifirKapat}>
       {t('perakende.kapat')}
@@ -651,7 +869,9 @@ function Satis({ id }: { id: string }) {
 
   const menu: { key: string; icon: React.ReactNode; label: string; hint?: string; run: () => void; show: boolean; danger?: boolean }[] = [
     { key: 'indirim', icon: <Percent />, label: order.discountType ? t('perakende.satisIndiriminiDegistir') : t('perakende.satisIndirimi'), run: () => setPencere('indirim'), show: editable && indirimYetkisi && kalemVar },
-    { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar },
+    { key: 'beklet', icon: <CirclePause />, label: t('perakende.beklet'), hint: t('perakende.bekletIpucu'), run: () => setPencere('beklet'), show: editable && kalemVar && bekletmeEngeli(order) === null },
+    { key: 'yeni', icon: <Plus />, label: t('perakende.yeniSatis'), run: () => void yeniSatis(), show: (bekliyor || devamYarim) && bekletmeVar },
+    { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar && !kilitli },
     { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
@@ -666,7 +886,7 @@ function Satis({ id }: { id: string }) {
         <div className="lp-stage min-h-0 flex-1 md:flex-row md:gap-[var(--grid-gap)]">
           <section aria-label={t('perakende.baslik')} className="lp-leaf flex min-w-0 flex-1 flex-col overflow-hidden">
             {baslik}
-            {aramaBlogu}
+            {aramaBlogu || bekliyorNotu}
             {satirListesi}
           </section>
           <aside aria-label={t('perakende.toplam')} className="lp-leaf flex w-[var(--cart-w)] flex-none flex-col justify-end gap-4 overflow-y-auto bg-surface p-4">
@@ -678,7 +898,7 @@ function Satis({ id }: { id: string }) {
       ) : (
         <>
           {baslik}
-          {aramaBlogu}
+          {aramaBlogu || bekliyorNotu}
           {satirListesi}
           <div ref={eylemBlogu} data-action-bar="" className="grid gap-2 border-t border-[var(--admin-divider)] bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
             {ozet}
@@ -754,6 +974,18 @@ function Satis({ id }: { id: string }) {
           await act((pin) => post(`/orders/${order.id}/reopen`, { reason, approverPin: pin }), t('perakende.yenidenAcildi'));
           setPencere(null);
         }}
+      />
+      <BekletPenceresi open={pencere === 'beklet'} onClose={() => setPencere(null)} mesgul={mesgul} onBeklet={beklet} />
+      <BekleyenSatislar
+        open={pencere === 'bekleyenler'}
+        onClose={() => setPencere(null)}
+        sorgu={bekleyenler}
+        ek={yarim?.satis}
+        ekrandaki={order.id}
+        engel={kilitli ? null : bekletmeEngeli(order)}
+        bekletir={editable && kalemVar}
+        mesgul={mesgul}
+        onGeriCagir={geriCagir}
       />
       <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} />
       <Modal open={!!secim} onClose={() => setSecim(null)} title={t('perakende.secBaslik')} subtitle={secim ? t('perakende.secAlt', { kod: secim.kod }) : undefined} size="sm">

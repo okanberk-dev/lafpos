@@ -16,12 +16,14 @@ import {
 import { gerekenKipler } from '@shared/menu-kipi-uyumu';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { posEnv } from '@shared/pos-env';
+import { perakendeKimligiMi } from '@shared/urun-kaynagi';
 import { etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, etkinVergiYazimi, TR_KDV_ORANLARI } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { ulid } from '../lib/ids';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { writeMenuKipi } from '../lib/surum';
@@ -30,6 +32,7 @@ import { getOpenDay } from '../services/orders';
 import { siteLinked, siteSigned } from './laffogato-link';
 import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
 import { boyKapali } from './menu-ikiz';
+import { type BozukAlan, cakismaDenetimi, cakismaIzi, type KodCakismasi, magazaFarki, magazaIziOf, magazaKodlariniDagit, magazaUyarisi, type PanelMagazaAlanlari, panelMagazaOku } from './panel-magaza';
 import { ikizCiftleri } from '@shared/menu-ikiz';
 import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
 
@@ -59,6 +62,8 @@ import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
  * - **Yazım** tek veritabanı işlemi: yarıda kesilirse eski menü ve eski işaret kalır. Ürün silinmez: şubenin menüsünden
  *   kaldırılan `ext_removed_at` ile işaretlenir, geri gelince işaret kalkar. Kasanın alanlarına (Tükendi, Gizle, istasyon,
  *   kısa ad, renk, porsiyon, sıra) dokunulmaz. Açık adisyon etkilenmez: kalem fiyatı ve KDV'yi eklendiği anda taşır.
+ * - **Mağaza kalemi** (KP-22a): mağaza kasasında panelin perakende kaleminin (`r<numara>`) barkodu, stok kodu, grup kodu,
+ *   nitelikleri, satış birimi ve liste fiyatı da panelden gelir (server/sync/panel-magaza.ts). Kafe kasasında hiçbiri okunmaz.
  * - Eşitleme hatası satışı durdurmaz: hiçbir satış yolu bu dosyayı beklemez; hata durum kartına insan diliyle düşer.
  */
 
@@ -109,6 +114,13 @@ interface Durum {
    * Yalnız Türkiye'nin listesinden farklıysa yazılır; yoksa (Türkiye kasası, bu sürümden önceki kayıt) Türkiye'nin listesi
    */
   vergi?: string;
+  /**
+   * `uygulanan` işaretin listesi mağaza alanlarıyla okundu (KP-22a; `"<okuma sürümü>@<işaret>"`). YALNIZ mağaza kasasında
+   * yazılır; kafe kasasının kaydında alan hiç yoktur
+   */
+  magazaIzi?: string;
+  /** Süren barkod ve stok kodu çakışmalarının izleri (KP-22a; yalnız mağazada ve varken): denetim kaydına bir kez yazılır */
+  magazaCakisma?: string[];
   lastCheckAt?: number;
   lastSuccessAt?: number;
   lastError?: string | null;
@@ -175,6 +187,15 @@ const vergiKaydi = (): string | undefined => (vergiIzi() === TR_VERGI_IZI ? unde
  * değerlendirilir. Yeni istek doğmaz; profil gün kapalıyken uygulandığından gün açılışı çekimi bunu karşılar
  */
 const vergiUyar = (d: Durum): boolean => (d.vergi ?? TR_VERGI_IZI) === vergiIzi();
+
+/**
+ * Uygulanan işaretin listesi mağaza alanlarıyla mı okundu (KP-22a). Panel bu alanları kasadan önce göndermeye başladı:
+ * alanları bilmeyen sürümden geçen mağaza kasası o işareti zaten uygulamıştır, koşullu istek 304 alır ve alanlar panelde
+ * ürün değişene dek gelmezdi. İz yoksa sıradaki olağan çekim koşulsuz gider, uygulanınca iz yazılır ve istek yeniden
+ * koşullu olur. İz işarete bağlıdır: arada alanları bilmeyen bir sürüm yeni bir işaret uyguladıysa iz tutmaz, liste bir kez
+ * daha okunur. Kafe kasasında hep doğru: istek ve kayıt aynı. Yeni istek doğmaz
+ */
+const magazaUyar = (d: Durum): boolean => !kasadaEkAcik('magazaUrun') || (d.magazaIzi ?? null) === magazaIziOf(d.uygulanan);
 
 /**
  * Kayıttaki kip bu sürümün tanımadığı bir değerse o değer (MO-51a, açılış denetimi): kasa o kipi yazan daha yeni bir
@@ -315,7 +336,7 @@ export interface PanelKalemi {
   category: string;
   kdv: number;
   /**
-   * Vergi kodu (KP-6b; panel KP-22 ile gönderecek): yalnız vergi kodlu şubede okunur, profilin kodlarından olmalı ve
+   * Vergi kodu (KP-6b; panel mağaza kaleminde gönderir, KP-22): yalnız vergi kodlu şubede okunur, profilin kodlarından olmalı ve
    * oranı `kdv` olmalı. Yoksa kod orandan çözülür (shared/vergi.ts `vergiKodu`); Türkiye'de alan yok sayılır
    */
   taxCode?: string;
@@ -331,6 +352,11 @@ export interface PanelKalemi {
    * (`imageBase` yok; 0.61.0'dan eski panel): kasadaki görsele dokunulmaz
    */
   image?: string | null;
+  /**
+   * Mağaza alanları (KP-22a), saklanacak haliyle; panelde boş alan null. `undefined`: kafe kasası ya da panelin perakende
+   * kalemi değil (sayısal kimlik), sütunlara dokunulmaz
+   */
+  magaza?: PanelMagazaAlanlari;
 }
 
 /** Görsel adresinin en uzun hâli (Yönetim'in ve Uzaktan'ın `image` alanıyla aynı) */
@@ -356,6 +382,8 @@ export interface PanelMenuListesi {
   /** Kimliği okunamayan kalem sayısı: varsa bu listeyle hiçbir ürün kaldırılmaz */
   kimliksiz: number;
   atlanan: AtlananKalem[];
+  /** Liste mağaza alanlarıyla okundu (yalnız mağaza kasasında; KP-22a) ve bozuk olduğu için yazılmayan alanlar */
+  magaza?: { bozuk: BozukAlan[] };
 }
 
 const nesne = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -411,6 +439,7 @@ function kalemOku(
   categories: Map<string, PanelKategorisi>,
   seen: Set<string>,
   gorselKoku: string | null = null,
+  magazaBozuk: BozukAlan[] | null = null,
 ): { ok: true; item: PanelKalemi } | { ok: false; id: string | null; ad: string | null; neden: string } {
   const o = nesne(raw);
   if (!o) return { ok: false, id: null, ad: null, neden: 'kalem okunamadı' };
@@ -445,6 +474,9 @@ function kalemOku(
   const siteMenuId = o.siteMenuId === null ? null : typeof o.siteMenuId === 'string' && SITE_KIMLIGI.test(o.siteMenuId) ? o.siteMenuId : undefined;
   if (siteMenuId === undefined) return red('site kimliği alanı yok ya da bozuk');
   if (o.service !== undefined && typeof o.service !== 'boolean') return red('hizmet bilgisi bozuk');
+  // Mağaza alanları (KP-22a): yalnız mağaza kasasında ve panelin perakende kaleminde; bozuk alan kalemi düşürmez
+  const magaza = magazaBozuk && perakendeKimligiMi(id) ? panelMagazaOku(o, o.priceMinor) : null;
+  if (magaza) magazaBozuk!.push(...magaza.bozuk.map((neden) => ({ id, ad: name, neden })));
   return {
     ok: true,
     item: {
@@ -461,6 +493,7 @@ function kalemOku(
       siteMenuId,
       service: o.service === true,
       ...(gorselKoku !== null ? { image: gorselOku(o.image, gorselKoku) } : {}),
+      ...(magaza ? { magaza: magaza.alanlar } : {}),
     },
   };
 }
@@ -494,8 +527,10 @@ export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: Pa
   const atlanan: AtlananKalem[] = [];
   let kimliksiz = 0;
   const gorselKoku = gorselKokuOku(o.imageBase);
+  // Kafe kasasında null: mağaza alanları okunmaz, liste bugünkü gibi
+  const magazaBozuk: BozukAlan[] | null = kasadaEkAcik('magazaUrun') ? [] : null;
   for (const raw of o.items) {
-    const r = kalemOku(raw, categories, seen, gorselKoku);
+    const r = kalemOku(raw, categories, seen, gorselKoku, magazaBozuk);
     if (r.ok) {
       seen.add(r.item.id);
       items.push(r.item);
@@ -520,6 +555,7 @@ export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: Pa
       gorulenler: [...seen],
       kimliksiz,
       atlanan,
+      ...(magazaBozuk ? { magaza: { bozuk: magazaBozuk } } : {}),
     },
   };
 }
@@ -527,7 +563,8 @@ export function panelMenuOku(json: unknown, sube: string): { ok: true; liste: Pa
 // ─── Uygulama (tek işlem) ───────────────────────────────────────────────────
 
 export interface PanelMenuChange {
-  kind: 'yeni' | 'fiyat' | 'boy' | 'ad' | 'kdv' | 'kategori' | 'kaldirildi' | 'geri' | 'baglandi';
+  /** `liste`: liste fiyatı (fiyat gibi sayılır); `magaza`: barkod, stok kodu, grup kodu, nitelik, satış birimi (KP-22a) */
+  kind: 'yeni' | 'fiyat' | 'boy' | 'ad' | 'kdv' | 'kategori' | 'kaldirildi' | 'geri' | 'baglandi' | 'liste' | 'magaza';
   productId: string | null;
   extId: string;
   name: string;
@@ -546,6 +583,8 @@ export interface PanelMenuUygulama {
   siteBagli: number;
   /** Listede olmayan, bu çekimde kaldırılmayan panel ürünleri (sonraki çekimde de yoksa kaldırılır) */
   eksik: string[];
+  /** Başka üründe olduğu için yazılmayan barkod ve stok kodları (KP-22a; kafede hep boş) */
+  cakismalar: KodCakismasi[];
 }
 
 const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
@@ -568,6 +607,9 @@ const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
  * `panel` kipinde (geçişten sonra) siteye bağlı kalem de panelden yönetilir: kasada o site kimliğini taşıyan siteden
  * kalmış ürün varsa yeni ürün açılmaz, o ürün panele bağlanır (yeniden etiketleme; satır ve kimlik aynı); yoksa ürün site
  * kimliğiyle açılır ve kategorisi siteninse site seçenek grupları (süt, şurup, shot) ilk gelişte bağlanır
+ *
+ * Mağaza kaleminin (`i.magaza`; KP-22a) barkodu, stok kodu, grup kodu, nitelikleri, satış birimi ve liste fiyatı da alan
+ * alan karşılaştırılıp yazılır; kod başka üründeyse ürün o kod olmadan yazılır (`magazaKodlariniDagit`, `cakismalar`)
  */
 export function applyPanelMenu(
   t: Tx,
@@ -578,7 +620,7 @@ export function applyPanelMenu(
   const C = schema.categories;
   const now = opts.now;
   const panelKipi = opts.kip === 'panel';
-  const out: PanelMenuUygulama = { changes: [], writes: 0, created: 0, updated: 0, removed: 0, restored: 0, siteBagli: 0, eksik: [] };
+  const out: PanelMenuUygulama = { changes: [], writes: 0, created: 0, updated: 0, removed: 0, restored: 0, siteBagli: 0, eksik: [], cakismalar: [] };
   const yerel = t.select().from(P).where(eq(P.extSource, 'panel')).all();
   const byExt = new Map(yerel.map((p) => [p.extId ?? '', p]));
   // Site kimliğini taşıyan ürünler, kaynak ne olursa olsun: aynı site kalemi iki üründe olamaz (`products_site_menu_idx`)
@@ -638,7 +680,16 @@ export function applyPanelMenu(
 
   // Büyük boyu bu şubede kapalı ürünler (MARINA-İKİZ): panelin L fiyatı yazılmaz, ürün tek boy kalır
   const kapaliL = boyKapali(t);
+  // Mağaza kalemlerinin barkodu ve stok kodu (KP-22a), çakışmalar çözülmüş; mağaza kalemi yoksa hiçbir sorgu ve yazım yok
+  const dagitim = magazaKodlariniDagit(t, liste, (extId) => byExt.has(extId));
+  out.cakismalar = dagitim.cakismalar;
+  for (const b of dagitim.birakilan) {
+    t.update(P).set({ ...b.degisen, updatedAt: now }).where(eq(P.id, b.id)).run();
+    out.writes++;
+    out.changes.push({ kind: 'magaza', productId: b.id, extId: b.extId, name: b.ad, detail: `${b.ayrinti} (listeden düştü, kod başka üründe)` });
+  }
   for (const i of liste.items) {
+    const magaza = i.magaza ? { ...i.magaza, ...dagitim.kodlar.get(i.id) } : null;
     let p = byExt.get(i.id);
     if (i.siteMenuId) {
       const sahip = siteSahibi.get(i.siteMenuId);
@@ -692,6 +743,7 @@ export function applyPanelMenu(
           // `karma`da buraya yalnız siteye bağlı olmayan kalem gelir; `panel`de bağlı kalem site kimliğiyle açılır
           siteMenuId: i.siteMenuId,
           image: i.image ?? null,
+          ...(magaza ?? {}),
           syncedAt: now,
           createdAt: now,
           updatedAt: now,
@@ -734,6 +786,10 @@ export function applyPanelMenu(
     const taxCode = etkinVergiKodu(i.kdv, i.taxCode ?? p.taxCode) ?? null;
     const kodDegisti = (p.taxCode ?? null) !== taxCode;
     if (kodDegisti && p.taxCode != null && p.kdvRate === i.kdv) kayit('kdv', `vergi kodu ${p.taxCode} → ${taxCode ?? 'yok'}`);
+    // Mağaza alanları (KP-22a): kafede ve sayısal kimlikli kalemde `magaza` yok, sütunlar okunmaz ve yazılmaz
+    const magazaFark = magaza ? magazaFarki(p, magaza) : null;
+    if (magazaFark?.liste) kayit('liste', magazaFark.liste);
+    if (magazaFark?.bilgi) kayit('magaza', magazaFark.bilgi);
     if (p.categoryId !== categoryId) kayit('kategori', `${adOf(p.categoryId)} → ${adOf(categoryId)}`);
     if (p.extRemovedAt == null && extRemovedAt != null) kayit('kaldirildi', 'Şubenin menüsünden kaldırıldı');
     if (p.extRemovedAt != null && extRemovedAt == null) kayit('geri', 'Yeniden şubenin menüsünde');
@@ -752,6 +808,7 @@ export function applyPanelMenu(
         isService: i.service,
         siteMenuId: i.siteMenuId,
         ...(i.image !== undefined ? { image: i.image } : {}),
+        ...(magaza ?? {}),
         extRev: i.rev,
         extRemovedAt,
         syncedAt: now,
@@ -1070,17 +1127,40 @@ function denetimMetni(r: PanelMenuUygulama): string {
   const say = (kind: PanelMenuChange['kind']) => r.changes.filter((c) => c.kind === kind).length;
   const parcalar = [
     r.created && `${r.created} yeni`,
-    say('fiyat') + say('boy') && `${say('fiyat') + say('boy')} fiyat`,
+    say('fiyat') + say('boy') + say('liste') && `${say('fiyat') + say('boy') + say('liste')} fiyat`,
     say('ad') && `${say('ad')} ad`,
     say('kdv') && `${say('kdv')} KDV`,
+    say('magaza') && `${say('magaza')} mağaza bilgisi`,
     say('kategori') && `${say('kategori')} kategori`,
     r.removed && `${r.removed} menüden kaldırıldı`,
     r.restored && `${r.restored} yeniden menüde`,
   ].filter(Boolean);
   // Fiyat değişikliği eski → yeni tutarla (AGENTS.md kural 4); uzun listede ilk beşi, tamamı kaydın ayrıntısında
-  const fiyatlar = r.changes.filter((c) => c.kind === 'fiyat' || c.kind === 'boy');
+  const fiyatlar = r.changes.filter((c) => c.kind === 'fiyat' || c.kind === 'boy' || c.kind === 'liste');
   const ornek = fiyatlar.slice(0, 5).map((c) => `${c.name} ${c.detail}`);
   return `Menü ${PANEL_ADI}nden eşitlendi: ${r.changes.length} değişiklik (${parcalar.join(', ')})${ornek.length ? `; fiyat: ${ornek.join(', ')}${fiyatlar.length > ornek.length ? ' …' : ''}` : ''}`;
+}
+
+/** Durum kartının uyarısı: atlanan kalemler ve mağaza kasasında yazılamayan mağaza bilgileri (KP-22a); yoksa null */
+function uyariOf(liste: PanelMenuListesi, r: PanelMenuUygulama): string | null {
+  const parcalar = [liste.atlanan.length ? uyariMetni(liste.atlanan) : null, magazaUyarisi(liste.magaza?.bozuk ?? [], r.cakismalar)].filter((x): x is string => !!x);
+  return parcalar.length ? parcalar.join('. ') : null;
+}
+
+/**
+ * Uygulamanın mağaza kaydı (KP-22a), ürünlerle aynı işlemde: bütünüyle uygulanan işaretin izi ve süren çakışmalar; yeni
+ * çıkan çakışma denetim kaydına uyarı olarak yazılır. Çakışma sürerken iz yazılmaz: kodu tutan ürün kasada değişince panelin
+ * işareti değişmez, koşullu istek 304 alırdı; koşulsuz çekim kodu o zaman yazar. Kafe kasasında iki alan da kayda girmez
+ */
+function magazaKaydi(t: Tx, fx: Effects, d: Durum, liste: PanelMenuListesi, r: PanelMenuUygulama, tamam: boolean): Pick<Durum, 'magazaIzi' | 'magazaCakisma'> {
+  if (!liste.magaza) return { magazaIzi: undefined, magazaCakisma: undefined };
+  const bilinen = new Set(d.magazaCakisma ?? []);
+  const yeni = r.cakismalar.filter((c) => !bilinen.has(cakismaIzi(c)));
+  if (yeni.length) fx.audit(t, { action: 'menu.sync', severity: 'uyari', message: cakismaDenetimi(yeni), data: { kaynak: 'panel', isaret: liste.isaret, cakismalar: yeni.slice(0, 100) } });
+  return {
+    magazaIzi: r.cakismalar.length ? undefined : tamam ? (magazaIziOf(liste.isaret) ?? undefined) : d.magazaIzi,
+    magazaCakisma: r.cakismalar.length ? r.cakismalar.map(cakismaIzi) : undefined,
+  };
 }
 
 function istek(d: Durum, sube: string, after: string | null, opts: PanelMenuSecenekleri, kosullu = true) {
@@ -1131,6 +1211,7 @@ async function listeyiAl(d: Durum, sube: string, opts: PanelMenuSecenekleri, kos
       gorulenler: [...new Set([...liste.gorulenler, ...s.liste.gorulenler])],
       kimliksiz: liste.kimliksiz + s.liste.kimliksiz,
       atlanan: [...liste.atlanan, ...s.liste.atlanan],
+      ...(liste.magaza && s.liste.magaza ? { magaza: { bozuk: [...liste.magaza.bozuk, ...s.liste.magaza.bozuk] } } : {}),
     };
   }
   return { tur: 'liste', liste };
@@ -1151,8 +1232,9 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
   sonIstekAt = now;
   // Bağlantı yanıtının işareti: çekim sonuçlanınca bu işaret görülmüş sayılır (aynı işaret ikinci kez çekilmez)
   const hedef = d.isaret ?? null;
-  // Oran listesi uygulanan işaretinkinden farklıysa (KP-6a) koşulsuz: işaret aynı olsa da liste yeniden değerlendirilir
-  const alinan = await listeyiAl(d, sube, opts, vergiUyar(d));
+  // Oran listesi uygulanan işaretinkinden farklıysa (KP-6a) ya da mağaza kasasında o liste mağaza alanlarıyla okunmadıysa
+  // (KP-22a) koşulsuz: işaret aynı olsa da liste yeniden değerlendirilir
+  const alinan = await listeyiAl(d, sube, opts, vergiUyar(d) && magazaUyar(d));
   if (alinan.tur === 'ag') return hata(now, `${PANEL_ADI}ne ulaşılamadı; kasa son menüyle sürüyor, internet gelince yeniden alınacak`);
   if (alinan.tur === 'hata') return hata(now, alinan.hata, 200);
   if (alinan.tur === 'durum') return durumHatasi(alinan.res, now, sube, hedef);
@@ -1175,6 +1257,7 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
     return { durum: 'kip', status: 200 };
   }
   for (const a of liste.atlanan.slice(0, 20)) console.warn(`[panel menü] kalem atlandı: kimlik=${a.id ?? '-'} neden=${a.neden}`);
+  for (const b of liste.magaza?.bozuk.slice(0, 20) ?? []) console.warn(`[panel menü] mağaza bilgisi yazılmadı: kimlik=${b.id} neden=${b.neden}`);
   const barStationId = barIstasyonu();
   // `panel`deki kasaya panel `karma` derse dönüş gün kapanınca (bekletilir); `karma`daki kasa `panel`e burada geçmez (gün kapalıyken `otomatikTur` › `paneleGec`)
   const karar = kipKarari(oku(), liste.kaynak, now);
@@ -1192,13 +1275,14 @@ async function cek(opts: PanelMenuSecenekleri): Promise<PanelMenuSonucu> {
         uygulanan: tamam ? liste.isaret : (d.uygulanan ?? null),
         gorulen: tamam ? hedef : (d.gorulen ?? null),
         ...(tamam ? { vergi: vergiKaydi() } : {}),
+        ...magazaKaydi(t, fx, d, liste, u, tamam),
         eksik: u.eksik,
         lastCheckAt: now,
         lastSuccessAt: now,
         lastError: null,
         lastChanges: u.changes.length,
         not: null,
-        uyari: liste.atlanan.length ? uyariMetni(liste.atlanan) : null,
+        uyari: uyariOf(liste, u),
         retryAt: 0,
         nextPriceAt: fiyatAni(liste, now),
         ...karar,
@@ -1862,12 +1946,13 @@ export function paneleGec(opts: GecisSecenekleri): Promise<{ rapor: GecisRaporu;
         uygulanan: tamam ? liste.isaret : (d.uygulanan ?? null),
         gorulen: tamam ? (d.isaret ?? null) : (d.gorulen ?? null),
         ...(tamam ? { vergi: vergiKaydi() } : {}),
+        ...magazaKaydi(t, fx, d, liste, u, tamam),
         lastCheckAt: now,
         lastSuccessAt: now,
         lastError: null,
         lastChanges: u.changes.length,
         not: null,
-        uyari: null,
+        uyari: magazaUyarisi(liste.magaza?.bozuk ?? [], u.cakismalar),
         retryAt: 0,
         nextPriceAt: fiyatAni(liste, now),
       });

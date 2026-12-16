@@ -1,19 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { COMP_LABEL } from '@shared/comp';
+import { cevir, type DilAnahtari } from '@shared/dil';
 import { afterPaymentParts, afterPaymentPrints, bankEodSlipHere, isKasaHost, printOnce } from '@shared/odeme-fisi';
+import { fisDili } from '@shared/profil';
 import type { BootstrapDTO, CompKind, OrderDTO } from '@shared/types';
 // Yan modüller göreli yoldan (src/lib'deki öbürleri gibi): test ekranın kararını bu modülü yükleyip dener
 // (tests/isyeri-nushasi.test.ts; vitest'te yalnız @shared takma adı var)
 import { ApiError, get, post } from './api';
 import { useAuth } from './auth';
 import { onLive, useLive } from './live';
-import { BankEodReceipt, type BankEodSlip, BillReceipt, printEach, StoreCopyReceipt, ZReceipt } from './print';
+import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
 
 /** Bu sekmede basılmış AsilPOS ödemeleri (ödeme kimliği): aynı ödeme ikinci kez basılmaz */
 const once = printOnce();
 
-const DOC_LABEL: Record<string, string> = { okc_fis: 'fiş', bilgi_fisi: 'bilgi fişi', e_arsiv: 'e-Arşiv', e_fatura: 'e-Fatura' };
+/** Cihazın belgesinin fişteki adı (sözlük anahtarı; fişin dilinde, `fisDili`) */
+const DOC_LABEL: Record<string, DilAnahtari> = { okc_fis: 'fis.belge.okcFis', bilgi_fisi: 'fis.belge.bilgiFisi', e_arsiv: 'fis.belge.eArsiv', e_fatura: 'fis.belge.eFatura' };
 
 /**
  * Bu ekranda ödemeden sonra basılacak kâğıtlar, sırayla (kasa ekranı ya da fiş yazıcısı yoksa hiçbiri): müşteri nüshası
@@ -36,7 +38,7 @@ export function deviceCopyHere(boot: BootstrapDTO): boolean {
  * işyeri nüshası, her biri kendi ayarıyla ve ayrı kâğıt. Kasa ekranı değilse ya da yazıcı yoksa sessizce hiçbir şey
  * olmaz. `key` her ödeme için tektir (ödeme kimlikleri). Cihaz ödemesinin nüshası ayrı yoldan: `useDeviceCopies`
  */
-export function printAfterPayment(opts: { key: string; boot: BootstrapDTO; order: OrderDTO; payments: { id: string; methodName: string; amount: number; tip: number }[] }) {
+export function printAfterPayment(opts: { key: string; boot: BootstrapDTO; order: OrderDTO; payments: (FisOdemesi & { tip: number })[] }) {
   const { boot, order, payments } = opts;
   const parts = plannedParts(boot);
   if (!parts.length) return;
@@ -48,7 +50,7 @@ export function printAfterPayment(opts: { key: string; boot: BootstrapDTO; order
   void printEach(
     parts.map((p) =>
       p === 'musteri' ? (
-        <BillReceipt key="m" order={order} boot={boot} sizeLabel={sizeLabel} copy />
+        <BillReceipt key="m" order={order} boot={boot} sizeLabel={sizeLabel} copy cashier={cashier} alinan={payments} />
       ) : (
         <StoreCopyReceipt key="i" order={order} boot={boot} payments={payments} cashier={cashier} />
       ),
@@ -70,9 +72,9 @@ export function printAfterComp(opts: { boot: BootstrapDTO; order: OrderDTO; kind
   void printEach(
     parts.map((p) =>
       p === 'musteri' ? (
-        <BillReceipt key="m" order={order} boot={boot} sizeLabel={sizeLabel} copy />
+        <BillReceipt key="m" order={order} boot={boot} sizeLabel={sizeLabel} copy cashier={cashier} />
       ) : (
-        <StoreCopyReceipt key="i" order={order} boot={boot} payments={[]} cashier={cashier} comp={COMP_LABEL[opts.kind]} />
+        <StoreCopyReceipt key="i" order={order} boot={boot} payments={[]} cashier={cashier} comp={cevir(fisDili(boot.profil), `fis.ciroDisi.${opts.kind}`)} />
       ),
     ),
   ).catch(() => undefined);
@@ -87,19 +89,21 @@ export function printStoreCopies(boot: BootstrapDTO, copies: ClaimedStoreCopy[])
   const me = useAuth.getState().me?.name ?? null;
   const parts = plannedParts(boot);
   const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
+  const belgeAdi = (tur: string | null | undefined) => (tur && DOC_LABEL[tur] ? cevir(fisDili(boot.profil), DOC_LABEL[tur]) : null);
+  const kasiyer = (c: ClaimedStoreCopy) => c.payments.find((x) => x.userName)?.userName ?? me;
   return printEach(
     copies.flatMap((c) =>
       parts.map((p) =>
         p === 'musteri' ? (
-          <BillReceipt key={`${c.receiptId}-m`} order={c.order} boot={boot} sizeLabel={sizeLabel} copy />
+          <BillReceipt key={`${c.receiptId}-m`} order={c.order} boot={boot} sizeLabel={sizeLabel} copy cashier={kasiyer(c)} alinan={c.payments} />
         ) : (
           <StoreCopyReceipt
             key={`${c.receiptId}-i`}
             order={c.order}
             boot={boot}
             payments={c.payments}
-            device={{ receiptNo: c.device.receiptNo, zNo: c.device.zNo, docId: c.device.docId, docLabel: c.device.docKind ? (DOC_LABEL[c.device.docKind] ?? null) : null }}
-            cashier={c.payments.find((x) => x.userName)?.userName ?? me}
+            device={{ receiptNo: c.device.receiptNo, zNo: c.device.zNo, docId: c.device.docId, docLabel: belgeAdi(c.device.docKind) }}
+            cashier={kasiyer(c)}
             at={c.at}
           />
         ),

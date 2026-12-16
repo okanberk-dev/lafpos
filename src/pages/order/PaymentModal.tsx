@@ -21,12 +21,12 @@ import { REMOTE } from '@/lib/remote';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
 import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
-import { useCan } from '@/lib/auth';
+import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { newRequestId } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
-import { BillReceipt, printNow } from '@/lib/print';
+import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { callFor, numaratorLabel } from '@shared/service-mode';
 import { useServiceMode } from '@/lib/serviceMode';
@@ -109,7 +109,8 @@ export function PaymentModal({
   const [busy, setBusy] = useState(false);
   /** Hesabı bölme ya da paylaşımı kaldırma sürüyor (ödeme düğmesinin göstergesinden ayrı) */
   const [splitBusy, setSplitBusy] = useState<'set' | 'clear' | null>(null);
-  const [result, setResult] = useState<{ change: number | null; closed: boolean; amount: number; tip: number; method: string; share: string | null } | null>(null);
+  /** `odeme`: bu ekranda alınan ödeme; sonuç ekranından basılan fiş için (kör kasada kapanan satışın dökümü boş gelir) */
+  const [result, setResult] = useState<{ change: number | null; closed: boolean; amount: number; tip: number; method: string; share: string | null; odeme?: FisOdemesi } | null>(null);
   /** Ciro dışı kapanış: gerekçe penceresi açık olan tür */
   const [comp, setComp] = useState<CompKind | null>(null);
   /** Açık hesap için müşteri bu pencerenin içinden eklenir (İşlemler menüsü pencerenin arkasında kalır) */
@@ -484,7 +485,8 @@ export function PaymentModal({
     attempt.current = null;
     // Müşteri ve işyeri nüshası: bu isteğin ödemesi (sunucunun yanıtından), her ödeme bir kez. Adisyonun dökümünde
     // aranmaz: kör kasada kapanan adisyonun ödemeleri gelmez, adisyonu kapatan ödemede iki fiş de çıkmıyordu
-    if (res.payment) printAfterPayment({ key: `odeme:${res.payment.id}`, boot, order: res.order, payments: [res.payment] });
+    const odeme = res.payment && { ...res.payment, given: method.kind === 'nakit' ? given : null, change: res.change };
+    if (odeme) printAfterPayment({ key: `odeme:${odeme.id}`, boot, order: res.order, payments: [odeme] });
     // Parçalı ödeme sürüyorsa pencere açık kalır: kalan tutara (ya da sıradaki paya) dönülür
     prefillAmount(res.order.total - res.order.paid);
     setSelection({});
@@ -498,7 +500,7 @@ export function PaymentModal({
     // Sonuç ekranı sunucunun kaydettiğini gösterir (kör kasada kapanan adisyonun dökümü gelmez)
     const shareLabel = res.share ? `${res.share.no}/${res.share.of}` : null;
     if (res.closed || method.kind === 'nakit') {
-      setResult({ change: res.change, closed: res.closed, amount: res.amount, tip, method: method.name, share: shareLabel });
+      setResult({ change: res.change, closed: res.closed, amount: res.amount, tip, method: method.name, share: shareLabel, odeme });
       return;
     }
     // Kartla alınan kısmi ödeme ve pay sonuç ekranı açmaz: alındığı bildirilir (sıfırlanan alan dokunuş boşa gitti
@@ -535,7 +537,8 @@ export function PaymentModal({
   const printBill = async () => {
     // Açık adisyonun hesabı yazdırılırken sunucuya işlenir; kapanmışın fişi doğrudan
     const billed = order.status === 'acik' ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
-    if (billed) printNow(<BillReceipt order={billed} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
+    // Yalnız sonuç ekranından basılır: ödemeyi bu ekrandaki kişi aldı
+    if (billed) printNow(<BillReceipt order={billed} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} cashier={useAuth.getState().me?.name ?? null} alinan={result?.odeme && [result.odeme]} />);
   };
 
   if (!open) return null;

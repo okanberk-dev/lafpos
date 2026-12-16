@@ -60,7 +60,8 @@ const firstName = (s: string | null | undefined) => (s ? (s.trim().split(/\s+/)[
 export const REMOTE_BOOKING = 'uzak';
 const BOOKING_NOTE = /^site rezervasyonu krk-/i;
 
-function remoteOrder(o: OrderDTO): OrderDTO {
+function remoteOrder({ bekletme: _bekletme, ...o }: OrderDTO): OrderDTO {
+  // Mağazada bekletilen satış (KP-15b) Uzaktan'a olağan açık satış olarak gider: kasiyerin verdiği kısa ad müşteriyi anabilir
   return {
     ...o,
     customer: o.customer ? ({ id: o.customer.id, name: firstName(o.customer.name) ?? '' } as OrderDTO['customer']) : null,
