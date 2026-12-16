@@ -2,7 +2,6 @@ import { useProfil } from '@/lib/profilKapisi';
 import { ChevronDown, Expand, Lock, LogOut, MoreHorizontal, RotateCw, Search, Shrink, SlidersHorizontal, SquarePlus, WifiOff } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
-import { DOGRULAMA_BEKLIYOR } from '@shared/acilis';
 import { ROLE_LABELS } from '@shared/permissions';
 import { fmtTime } from '@shared/time';
 import { useAuth, useCan } from '@/lib/auth';
@@ -110,7 +109,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const logout = useAuth((s) => s.logout);
   const live = useLive((s) => s.status);
   const { theme, setTheme } = useTheme();
-  // Arayüz dili (bu cihazın tercihi): menü adları, ray ve Araçlar çekmecesi; öbür ekranlar henüz Türkçe
+  // Arayüz dili (bu cihazın tercihi, yoksa şubenin dili): menü adları, ray, şeritler ve Araçlar çekmecesi; öbür ekranlar
+  // henüz Türkçe
   const t = useT();
   const dil = useDilDegeri();
   const barDark = useTheme((s) => s.force === 'dark');
@@ -605,12 +605,12 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             >
               <span className="inline-flex items-center gap-2">
                 <span aria-hidden="true" className="hidden size-1.5 shrink-0 rounded-full bg-[var(--admin-info)] dark:inline-block" />
-                Deneme modu: yapılan satışlar gerçek sayılmaz
+                {t('kabuk.deneme')}
               </span>
               {/* Çıkış patronun: yedek alınır, deneme kayıtları silinir, PIN'le onaylanır (Ayarlar ve yedek'teki kartla aynı pencere) */}
               {me.role === 'patron' && (
                 <Button size="sm" variant="secondary" onClick={() => setFinishing(true)}>
-                  Denemeyi bitir
+                  {t('kabuk.denemeyiBitir')}
                 </Button>
               )}
             </div>
@@ -621,9 +621,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               role="note"
               className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[var(--admin-info-line)] bg-[var(--admin-info-soft)] px-4 py-1.5 text-center text-[13px] font-medium leading-5 text-ink md:rounded-xl md:border"
             >
-              <span>Gerçek kullanıma geçiş tamamlanmadı</span>
+              <span>{t('kabuk.gecisYarim')}</span>
               <Button size="sm" variant="secondary" onClick={() => setFinishing(true)}>
-                Geçişi tamamla
+                {t('kabuk.gecisiTamamla')}
               </Button>
             </div>
           )}
@@ -638,10 +638,10 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             >
               <span className="inline-flex items-center gap-2">
                 <span aria-hidden="true" className="hidden size-1.5 shrink-0 rounded-full bg-[var(--admin-warning)] dark:inline-block" />
-                {DOGRULAMA_BEKLIYOR}: kasa şubesine bağlanmadı
+                {t('kabuk.dogrulamaBekliyor')}
               </span>
               <Button size="sm" variant="secondary" onClick={() => setBinding(true)}>
-                Bağla
+                {t('kabuk.bagla')}
               </Button>
             </div>
           )}

@@ -11,6 +11,7 @@
  * Bu dosya tarayıcıda da çalışır (Node modülü yok): sözleşme, panelin yanıtının doğrulaması, ürünün panel kalemiyle
  * eşleşmesi ve ekranın cümleleri burada. Para kuruştur.
  */
+import { type ParaBicimi, VARSAYILAN_PARA } from './money.js';
 import { siteMenuIdOf } from './urun-kaynagi.js';
 
 /** Panelin ucu (Uzaktan'ın bulutu panelin adresine ekler) */
@@ -345,13 +346,18 @@ export function anMetni(an: string | number): string {
   return `${d.getUTCDate()} ${AYLAR[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
-const lira = (k: number) => {
+/**
+ * Tutarın yazımı: Türk lirasında (ya da `para` verilmezse) bugünkü "50 ₺"; başka para birimli şubede o şubenin biçimi
+ * ("KES 5,260"; AsilPOS Uzaktan'da seçili ya da sütundaki kasanın parası, KP-11/2)
+ */
+const lira = (k: number, para?: ParaBicimi) => {
+  if (para && para.paraBirimi !== VARSAYILAN_PARA.paraBirimi) return para.tlShort(k);
   const s = (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 });
   return `${s} ₺`;
 };
 /** "M 50 ₺ · L 75 ₺" (tek boyda "50 ₺") */
-export function fiyatMetni(f: { priceMinor: number; priceMinorL: number | null }): string {
-  return f.priceMinorL ? `M ${lira(f.priceMinor)} · L ${lira(f.priceMinorL)}` : lira(f.priceMinor);
+export function fiyatMetni(f: { priceMinor: number; priceMinorL: number | null }, para?: ParaBicimi): string {
+  return f.priceMinorL ? `M ${lira(f.priceMinor, para)} · L ${lira(f.priceMinorL, para)}` : lira(f.priceMinor, para);
 }
 
 /**
@@ -367,16 +373,16 @@ export function ayniFiyat(kasa: { fiyat: number; fiyatL: number | null }, panel:
 }
 
 /** Panelin fiyatı boya göre: tek boyda yalnız M */
-export const boyluFiyatMetni = (f: PanelFiyat, tek: boolean): string => fiyatMetni({ priceMinor: f.priceMinor, priceMinorL: tek ? 0 : f.priceMinorL });
+export const boyluFiyatMetni = (f: PanelFiyat, tek: boolean, para?: ParaBicimi): string => fiyatMetni({ priceMinor: f.priceMinor, priceMinorL: tek ? 0 : f.priceMinorL }, para);
 
 /**
  * Panelde bekleyen satırın fiyatı: `priceMinor: null` ana şubenin fiyatına dönüş; iki boylu üründe L'si 0 olan satır
  * "L ana şubenin fiyatı" (o satır L'ye dokunmaz, L ana şubeyi izler)
  */
-export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean): string {
+export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean, para?: ParaBicimi): string {
   if (b.priceMinor === null) return 'ana şubenin fiyatı';
-  if (tek) return lira(b.priceMinor);
-  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }) : `M ${lira(b.priceMinor)} · L ana şubenin fiyatı`;
+  if (tek) return lira(b.priceMinor, para);
+  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }, para) : `M ${lira(b.priceMinor, para)} · L ana şubenin fiyatı`;
 }
 
 /**
@@ -407,18 +413,18 @@ export interface FiyatSatiri {
 /**
  * Satırın fiyat cümleleri (tasarım §6). `kasaAcik`: kasa çevrimiçi ve günü açık (kapalıysa "kasa açılınca uygulanır").
  * Hemen yazılmış ama kasaya henüz geçmemiş fiyat "Kasaya geçiyor"; zamanlı fiyat anında kendiliğinden geçer. Kasada
- * Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`)
+ * Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`). `para`: şubenin para biçimi (verilmezse Türk lirasının bugünkü yazımı)
  */
-export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number): FiyatSatiri {
+export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number, para?: ParaBicimi): FiyatSatiri {
   const tek = tekBoyMu(kasa, k);
-  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL })}`;
+  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL }, para)}`;
   const farkli = !ayniFiyat(kasa, k.fiyat, tek);
   const ilk = k.bekleyen.find((b) => Date.parse(b.effectiveFrom) > nowMs) ?? null;
-  const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
+  const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek, para)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
   let durum: string | null = null;
   if (farkli) durum = kasaAcik ? `Kasaya geçiyor (${PANEL_GECIS_SURESI})` : KASA_KAPALI_METNI;
   else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : KASA_KAPALI_METNI;
-  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek)}` : null, bekleyen, durum };
+  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek, para)}` : null, bekleyen, durum };
 }
 
 /** Panelin yanıtındaki 409 `taban_etkiler`'in şubeleri */
@@ -474,12 +480,13 @@ export function oranMetni(oran: number): string {
 
 /**
  * Pencerenin özet satırı (tasarım §3): "Marina · Latte: 120 ₺ → 135 ₺ (+12,5 %) · Hemen". İki boylu üründe değişen boylar
- * ayrı ayrı ("M 120 ₺ → 135 ₺ (+12,5 %), L 150 ₺ → 160 ₺ (+6,7 %)"); hiçbiri değişmediyse "değişiklik yok"
+ * ayrı ayrı ("M 120 ₺ → 135 ₺ (+12,5 %), L 150 ₺ → 160 ₺ (+6,7 %)"); hiçbiri değişmediyse "değişiklik yok". `para`: şubenin
+ * para biçimi (verilmezse Türk lirasının bugünkü yazımı)
  */
-export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string }): string {
+export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string; para?: ParaBicimi }): string {
   const parca = (etiket: string, eski: number | null, yeni: number) => {
     const d = degisimOrani(eski, yeni);
-    return `${etiket}${eski ? lira(eski) : '—'} → ${lira(yeni)}${d.oran != null ? ` (${oranMetni(d.oran)})` : ''}`;
+    return `${etiket}${eski ? lira(eski, o.para) : '—'} → ${lira(yeni, o.para)}${d.oran != null ? ` (${oranMetni(d.oran)})` : ''}`;
   };
   const degisen: string[] = [];
   if (o.tek) {

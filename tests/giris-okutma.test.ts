@@ -51,9 +51,10 @@ describe('GET /auth/users', () => {
   it('mağazada `okuyucu: true`; profil kafeye dönünce (Türkiye dışında da) alan kalkar', async () => {
     await uygula(MAGAZA_PROFILI);
     const magaza = await h.ok<Record<string, unknown>>('', 'GET', '/auth/users');
-    expect(Object.keys(magaza)).toEqual(['users', 'businessName', 'demoPins', 'okuyucu']);
+    // İki profilin dili İngilizce: sondaki `dil` giriş ekranının dilidir (KS04, tests/ekran-dili.test.ts)
+    expect(Object.keys(magaza)).toEqual(['users', 'businessName', 'demoPins', 'okuyucu', 'dil']);
     expect(magaza.okuyucu).toBe(true);
     await uygula(KAFE_KE);
-    expect(Object.keys(JSON.parse(await girisYaniti()))).toEqual(['users', 'businessName', 'demoPins']);
+    expect(Object.keys(JSON.parse(await girisYaniti()))).toEqual(['users', 'businessName', 'demoPins', 'dil']);
   });
 });

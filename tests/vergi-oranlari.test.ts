@@ -175,13 +175,15 @@ describe('tarama: KDV oranı listesi tek kaynak dışında yazılmaz', () => {
       .map((f) => relative(ROOT, f).split('\\').join('/'))
       .sort();
     expect(cagiranlar).toEqual(['server/lib/para.ts', 'src/lib/para.ts']);
-    // AsilPOS Uzaktan (tek süreç, çok kasa) profil okumaz: Türkiye listesiyle doğrular (TR_KDV_ORANLARI; kasa başına liste KP-11)
+    // Bulut işlevleri (tek süreç, çok kasa) ve Uzaktan yönetimin ürün formları süreçteki listeyi okumaz: Türkiye listesiyle
+    // doğrular (TR_KDV_ORANLARI; Uzaktan'ın ürün komutunda kasa başına liste KP-11'in sonraki dilimi)
     for (const f of [...dosyalar(join(ROOT, 'api')), ...dosyalar(join(ROOT, 'src/pages/kontrol'))]) {
       const metin = readFileSync(f, 'utf8');
       expect([relative(ROOT, f), /\b(?:vergiAyarla|etkinVergiOranlari|etkinVarsayilanVergiOrani|paraProfiliniKur)\b/.test(metin)]).toEqual([relative(ROOT, f), false]);
     }
-    // Kasa ekranı Uzaktan derlemesinde (REMOTE) kurmaz: para ayarıyla birlikte, REMOTE dönüşünden sonra
-    expect(readFileSync(join(ROOT, 'src/lib/para.ts'), 'utf8')).toMatch(/if \(REMOTE\) return;\s*paraAyarla\(boot\.profil \?\? null\);\s*vergiAyarla\(boot\.profil \?\? null\);/);
+    // Kasa ekranı para ayarıyla birlikte kurar; Uzaktan derlemesinde (REMOTE) seçili kasanın profiliyle, "Tümü"de profilsiz
+    // (src/lib/remote.ts ekranProfili; davranışı tests/para-bicimi.test.ts "kasa geçişi")
+    expect(readFileSync(join(ROOT, 'src/lib/para.ts'), 'utf8')).toMatch(/if \(REMOTE && sube !== storedShop\(\)\) return;\s*const profil = ekranProfili\(boot\.profil, sube\);\s*paraAyarla\(profil\);\s*vergiAyarla\(profil\);/);
     // Sunucu para ayarıyla aynı anda kurar (açılışta ve profil uygulanınca)
     expect(readFileSync(join(ROOT, 'server/lib/para.ts'), 'utf8')).toMatch(/paraAyarla\(profil\);\s*vergiAyarla\(profil\);/);
   });

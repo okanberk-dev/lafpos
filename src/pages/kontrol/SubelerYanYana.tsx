@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { duzenleyiciOf, fiyatSatiri, type KontrolMenuPaneli, type PanelKalem, panelKalemiBul } from '@shared/panel-fiyat';
-import { tlShort } from '@shared/money';
+import { type ParaBicimi, paraAyari, paraBicimi } from '@shared/money';
 import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
@@ -25,7 +25,18 @@ interface Sutun {
   kasaAcik: boolean;
   panelSube: string | null;
   siteBagli: boolean;
+  /** Şubenin para biçimi (kasanın açılış verisindeki profilden; profil yoksa Türk lirası) */
+  para: ParaBicimi;
+  /**
+   * Para birimi ekranınkinden (seçili şubenin parasından) başka: sütun kendi biçimiyle görünür ama burada yazılmaz; fiyat o
+   * şube seçiliyken değişir (fiyat penceresi ekranın biçimiyle okur)
+   */
+  baskaPara: boolean;
 }
+
+/** Sütunun para birimi ekranınkinden başkaysa hücrenin nedeni ve sütun başlığının notu */
+const BASKA_PARA = 'Başka para biriminde: şubeyi seçip değiştirin';
+const ayniBicim = (a: ParaBicimi, b: ParaBicimi) => a.paraBirimi === b.paraBirimi && a.yerel === b.yerel && a.kesir === b.kesir;
 
 /**
  * Şubeler yan yana (Uzaktan dalga 2; sahibin 5 Ara isteği "iki şube tek pencerede"). Her şubenin ürünü kendi sütununda:
@@ -34,7 +45,11 @@ interface Sutun {
  *
  * Şubeler karışmasın diye: her sütun kendi kurulumunun başlığıyla okunur ve yazar (`dukkan`, `hedef` o kurulum), pencere
  * başlığında şube adı yazar, sütunun adı panelin şube adıdır. İki kasa panelde aynı şubeyi gösteriyorsa (kurulum hatası)
- * yan yana düzenleme kapanır. Kasada açılmış ürünün fiyatı burada değişmez (o şubenin kendi listesinden, komutla)
+ * yan yana düzenleme kapanır. Kasada açılmış ürünün fiyatı burada değişmez (o şubenin kendi listesinden, komutla).
+ *
+ * Her sütun kendi şubesinin parasıyla yazar (KP-11/2; kasanın açılış verisindeki profil): Türk lirasıyla çalışan şubenin
+ * yanında şilinli şube kendi biçimiyle görünür. Para birimi ekranınkinden (seçili şubenin parasından) başka olan sütun
+ * burada yazılmaz: fiyat o şube seçiliyken değişir. Profilsiz şubelerde (hepsi Türk lirası) bugünkü gibi
  */
 export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[]; ara: string }) {
   const boots = useQueries({ queries: subeler.map((s) => ({ ...dukkanAcilisSorgusu(s.id), enabled: REMOTE })) });
@@ -43,6 +58,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
     queries: subeler.map((s, i) => ({ ...kontrolMenuSorgusu(s.id, boots[i]?.data?.integrations.panel?.sube ?? null, s.id), enabled: REMOTE && !!boots[i]?.data })),
   });
   const now = Date.now();
+  const ekranPara = paraAyari();
 
   const sutunlar: Sutun[] = subeler.map((shop, i) => {
     const b = boots[i]?.data;
@@ -65,6 +81,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
               : null
           : okuma.neden;
     const cevrimici = kasaCevrimici(p?.kasa?.sonGorulme, now);
+    const para = paraBicimi(b?.profil ?? null);
     return {
       shop,
       ad: okuma?.ok ? okuma.subeAdi : subeEtiketiOf(shop),
@@ -75,6 +92,8 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
       kasaAcik: cevrimici && gecerliDurum(p?.durum)?.gun !== null && p?.kasa?.gunAcik !== false,
       panelSube: b?.integrations.panel?.sube ?? null,
       siteBagli: !!b?.integrations.laffogatoUrl,
+      para,
+      baskaPara: !ayniBicim(para, ekranPara),
     };
   });
 
@@ -115,7 +134,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
         {sutunlar.map((s) => (
           <div key={s.shop.id} className="min-w-0">
             <p className="truncate text-[13px] font-semibold text-ink">{s.ad}</p>
-            {s.neden && <p className="text-pretty text-[11px] leading-4 text-muted">{s.neden}</p>}
+            {(s.neden || s.baskaPara) && <p className="text-pretty text-[11px] leading-4 text-muted">{s.neden ?? BASKA_PARA}</p>}
           </div>
         ))}
       </div>
@@ -139,9 +158,9 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
                   }
                   const yerel = duzenleyiciOf(u) === 'kasa';
                   const kalem = !yerel && s.menu ? panelKalemiBul(u, s.menu.kalemler) : null;
-                  const f = kalem ? fiyatSatiri(u, kalem, s.kasaAcik, now) : null;
-                  const kapali = ayniSube ? 'Yan yana düzenleme kapalı' : yerel ? 'Kasada açılmış: o şubenin listesinden değişir' : s.neden ? s.neden : !kalem ? 'Panelde bu şubede karşılığı yok' : kalem.can !== true ? kalem.can : null;
-                  const fiyat = u.fiyatL != null ? `${tlShort(u.fiyat)} / ${tlShort(u.fiyatL)}` : tlShort(u.fiyat);
+                  const f = kalem ? fiyatSatiri(u, kalem, s.kasaAcik, now, s.para) : null;
+                  const kapali = ayniSube ? 'Yan yana düzenleme kapalı' : yerel ? 'Kasada açılmış: o şubenin listesinden değişir' : s.neden ? s.neden : s.baskaPara ? BASKA_PARA : !kalem ? 'Panelde bu şubede karşılığı yok' : kalem.can !== true ? kalem.can : null;
+                  const fiyat = u.fiyatL != null ? `${s.para.tlShort(u.fiyat)} / ${s.para.tlShort(u.fiyatL)}` : s.para.tlShort(u.fiyat);
                   const icerik = (
                     <>
                       <span className={cn('tabular block text-sm font-medium', u.satista ? 'text-ink-2' : 'text-muted')}>{fiyat}</span>

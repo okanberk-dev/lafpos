@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { type AcilisAsamasi, ASAMA_ORANI, acilisAcik, asamaMetni, kapatmayiPlanla, useAcilisTut, YAVAS_MS, YENIDEN_DENE_MS } from '@/lib/acilis';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { ASILPOS_ISARET, ASILPOS_KARO } from '@/lib/imza';
 import { REMOTE } from '@/lib/remote';
 import { BEAN, LETTERS } from './LafMark';
@@ -59,6 +60,8 @@ export interface AcilisHatasi {
 }
 
 export function AcilisEkrani({ asama, hata }: { asama?: AcilisAsamasi; hata?: AcilisHatasi }) {
+  // Ekranın dili (seçim yoksa son bilinen şube dili; src/lib/dil.ts): sunucuya ulaşılamayan açılış da o dilde
+  const t = useT();
   const [devral] = useState(acilisAcik);
   const [yavas, setYavas] = useState<0 | 1 | 2>(0);
   useEffect(() => {
@@ -98,20 +101,20 @@ export function AcilisEkrani({ asama, hata }: { asama?: AcilisAsamasi; hata?: Ac
                 <span />
               </div>
               <p className="acilis-asama" aria-hidden="true">
-                {asama ? asamaMetni(asama) : 'Uygulama yükleniyor'}
+                {asama ? asamaMetni(asama) : t('acilis.yukleniyor')}
               </p>
               <p className="acilis-yavas" aria-hidden="true">
-                Bağlantı yavaş, bekleniyor
+                {t('acilis.yavas')}
               </p>
               {yavas === 2 && (
                 <div className="acilis-sorun">
                   <Button variant="secondary" size="lg" onClick={() => window.location.reload()}>
-                    Yeniden dene
+                    {t('acilis.yenidenDene')}
                   </Button>
                 </div>
               )}
               <p className="acilis-sr" role="status">
-                {yavas ? 'Bağlantı yavaş, bekleniyor' : 'AsilPOS açılıyor'}
+                {yavas ? t('acilis.yavas') : t('acilis.aciliyor')}
               </p>
             </>
           )}

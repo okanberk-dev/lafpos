@@ -403,7 +403,8 @@ describe('mağaza kasası', () => {
     expect(s.satirlar).toEqual([[9002, beklenen, 7 - beklenen, 0]]);
     expect(s.kasadaYok).toEqual([9999]);
     expect(s.sayilmayanlar).toEqual([]);
-    // Kesirli birimli sayılan ürün ve perakende kimliği olmayan sayılmamış stoklu ürünler (KP-22'ye dek hepsi)
+    // Kesirli birimli sayılan ürün ve perakende kimliği olmayan sayılmamış stoklu ürünler (bu testte hepsi kasada açılmış;
+    // panelden gelen kimlikli ürün aşağıdaki "panelin perakende kimliğiyle eşleme" testinde)
     const stoklu = client.db
       .select()
       .from(client.schema.products)
@@ -828,6 +829,56 @@ describe('mağaza kasası', () => {
     expect((durum().farklar as Record<string, number>)['1101']).toBeUndefined();
   });
 
+  it('panelin perakende kimliğiyle eşleme (KP-22b): barkodsuz satır kimlikle bulunur, sayılmayanlar listesi dolar, kimlikli ürün dışarıda sayılmaz, bölüm sayımı ve sıfırla kimlikle', async () => {
+    panel.istekler = [];
+    const { trainingMode } = await import('../server/lib/settings');
+    const kat = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
+    const yeni = async (body: Record<string, unknown>) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, ...body })).id;
+    // Panelin perakende kalemi kasada `extSource: 'panel'`, `extId: 'r<numara>'` (menü eşitlemesi böyle yazar)
+    const panelden = (id: string, extId: string) => client.db.update(client.schema.products).set({ extSource: 'panel', extId }).where(eq(client.schema.products.id, id)).run();
+    const nevresim = await yeni({ name: 'Duvet Cover Set Beige King' });
+    panelden(nevresim, 'r7701');
+    const yastik = await yeni({ name: 'Cotton Pillow' });
+    panelden(yastik, 'r7702');
+    const paspas = await yeni({ name: 'Bath Mat Grey' });
+    panelden(paspas, 'r7703');
+    const kumas = await yeni({ name: 'Curtain Fabric', saleUnit: 'metre' });
+    panelden(kumas, 'r7704');
+    const paket = await yeni({ name: 'Gift Wrap' });
+    const T = Date.now();
+
+    // Barkodu ve stok kodu olmayan satır yalnız perakende kimliğiyle eşlenir (kimlik okunmazken `urun_yok` ile beklerdi)
+    await liste(malKabul(1201, [[7701, null, null, 5], [7702, null, null, 3]], { onaylandi: T - 30 * DK }));
+    expect([bakiye(nevresim), bakiye(yastik)]).toEqual([5, 3]);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1201, uygulanan: [[7701, 5], [7702, 3]], uygulanmayan: [], bakiyeler: [[7701, 5], [7702, 3]] });
+
+    // Tam sayım, yalnız nevresim sayıldı: yastık (beklenen 3) sayılmayanlarda; paspas kimlikli ama beklenen sıfır
+    const tY = T - 10 * DK;
+    await liste({ id: 1202, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: iso(T - 5 * DK), satirlar: [[7701, null, null, 4, tY, tY]] });
+    const s = bildirimler('sonuc').at(-1)!.body!;
+    expect(PANEL_SEMASI.sonuc.safeParse(s).success).toBe(true);
+    expect(s).toMatchObject({ belge: 1202, satirlar: [[7701, 5, -1, 0]], kasadaYok: [], sayilmayanlar: [[7702, 3]] });
+    // Dışarıda yalnız kimliği olmayan stoklu ürünler (paket dahil) ve kesirli birimli kimlikli ürün (kumaş)
+    const bakiyeli = new Set(client.db.select().from(client.schema.stockBalances).all().map((b) => b.productId));
+    const kimliksiz = client.db
+      .select()
+      .from(client.schema.products)
+      .all()
+      .filter((p) => !p.isService && (!p.hidden || bakiyeli.has(p.id)) && !(p.extSource === 'panel' && /^r[1-9]\d*$/.test(p.extId ?? '')));
+    expect(kimliksiz.map((p) => p.id)).toContain(paket);
+    expect(s.disarida).toBe(kimliksiz.length + 1);
+
+    // Bölüm sayımı panelin kimlikleriyle: kapsam yalnız bu üç ürün, kimliksiz ürün kapsama girmez
+    const bitti = iso(Date.now() - DK);
+    await liste({ id: 1203, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'bolum', kapsamUrunler: [7702, 7703, 7704], acilis: false, bitti, satirlar: [] });
+    expect(bildirimler('sonuc').at(-1)!.body).toMatchObject({ belge: 1203, satirlar: [], kasadaYok: [], sayilmayanlar: [[7702, 3]], disarida: 1 });
+    // Panel "sayılmayanları sıfırla" ile onaylar: satır kimlikle eşlenir, bitiş anındaki beklenen düşülür
+    await liste({ id: 1203, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(Date.now()), kapsam: 'bolum', kapsamUrunler: [7702, 7703, 7704], acilis: false, bitti, egitim: trainingMode(), sayilmayanlar: 'sifirla', satirlar: [], sifirla: [[7702, null, null, 3]] });
+    expect(hareketler(yastik).filter((m) => m.ref === '1203').map((m) => [m.type, m.qty])).toEqual([['sayim', -3]]);
+    expect(bakiye(yastik)).toBe(0);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1203, uygulanan: [[7702, -3]], uygulanmayan: [], bakiyeler: [[7702, 0]] });
+  });
+
   it('"Denemeyi bitir" stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
     const kasaOnce = client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value;
     panel.bildirim = () => new Response('x', { status: 500 });
@@ -876,6 +927,23 @@ describe('sözleşme uyumu: panelin liste örneği', () => {
     // Çıkışın nedeni yoksa diger
     const { neden: _n, ...nedensiz } = ornek.liste.belgeler[1]!;
     expect(belgeOku(nedensiz)).toMatchObject({ ok: true, belge: { neden: 'diger' } });
+  });
+});
+
+describe('ürünün perakende kimliği (KP-22b; shared/urun-kaynagi.ts urunPerakendeKimligi)', () => {
+  it('panelin mağaza kalemi r<numara> sayıyı verir; kafe kalemi, siteden gelen ve kasada açılan ürün null', async () => {
+    const { urunPerakendeKimligi } = await import('@shared/urun-kaynagi');
+    const panel = (extId: string | null) => urunPerakendeKimligi({ extSource: 'panel', extId });
+    expect(panel('r184')).toBe(184);
+    expect(panel('r1')).toBe(1);
+    // Panelde `perakende_urunler.id` Postgres integer: üstündeki kimlik kasada da yok sayılır
+    expect(panel('r2147483647')).toBe(2_147_483_647);
+    for (const extId of ['r', 'r0', 'rx', 'r01', 'R184', 'r184a', ' r184', 'r2147483648', 'r99999999999999999999', '184', '', null]) expect(panel(extId), String(extId)).toBeNull();
+    // Kafe kalemi (panelin satış kalemi, yalnız rakam), siteden gelen ve kasada açılan ürün
+    expect(urunPerakendeKimligi({ extSource: 'panel', extId: '184' })).toBeNull();
+    expect(urunPerakendeKimligi({ extSource: 'laffogato', extId: 'r184' })).toBeNull();
+    expect(urunPerakendeKimligi({ extSource: null, extId: null })).toBeNull();
+    expect(urunPerakendeKimligi({ extSource: null, extId: 'r184' })).toBeNull();
   });
 });
 

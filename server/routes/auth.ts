@@ -1,3 +1,4 @@
+import { VARSAYILAN_PROFIL } from '@shared/profil';
 import { ekAcik, rolAcik } from '@shared/profil-ekranlari';
 import { kasaProfili } from '../lib/profil';
 import { asc, eq } from 'drizzle-orm';
@@ -30,7 +31,9 @@ function ornekPinler(users: { name: string; role: string }[]): { name: string; p
 /**
  * Giriş ekranı: etkin personelin adı ve rengi (PIN yok). Kurulum modunda örnek PIN'ler de döner. Mağaza kasasında `okuyucu`
  * eklenir: ekran oturumsuzdur, profili açılış verisinden bilemez; kilitliyken okutulan barkodu PIN saymasın diye buradan
- * öğrenir. Kafede alan hiç gitmez, yanıt bayt bayt eskisi (tests/giris-okutma.test.ts)
+ * öğrenir. Kafede alan hiç gitmez, yanıt bayt bayt eskisi (tests/giris-okutma.test.ts). Şubenin dili Türkçe değilse `dil`
+ * eklenir (KS04): cihazda seçim yoksa giriş ekranı o dilde açılır (src/lib/dil.ts `subeDiliniKur`). Ülkeye bakılmaz;
+ * profilsiz kasada alan yok (tests/ekran-dili.test.ts)
  */
 authRoutes.get('/users', (c) => {
   const users = db
@@ -40,11 +43,13 @@ authRoutes.get('/users', (c) => {
     .orderBy(asc(schema.users.name))
     .all();
   const s = getSettings();
+  const profil = kasaProfili();
   return c.json({
     users,
     businessName: s.businessName,
     demoPins: s.demoMode ? ornekPinler(users) : null,
-    ...(ekAcik('magazaSatis', kasaProfili()) ? { okuyucu: true } : {}),
+    ...(ekAcik('magazaSatis', profil) ? { okuyucu: true } : {}),
+    ...(profil.dil !== VARSAYILAN_PROFIL.dil ? { dil: profil.dil } : {}),
   });
 });
 

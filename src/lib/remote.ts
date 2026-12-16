@@ -5,6 +5,8 @@ import { get, setConditionalGets, setShopHeader } from './api';
 import { DOWNLOAD_NAV, DOWNLOAD_PATH, KONTROL_NAV, KONTROL_PATH, MERKEZ_NAV, MERKEZ_PATH } from './download';
 import type { NavItem } from './nav';
 import { ESKI_ENV_ONEKI } from '@shared/eski-adlar';
+import type { SubeProfili } from '@shared/profil';
+import { kapiAcik, PROFIL_RAPORLARI } from '@shared/profil-ekranlari';
 
 /**
  * AsilPOS Uzaktan: Vercel'deki salt okunur görünüm (vercel.json derlemede VITE_ASILPOS_UZAKTAN=1 verir; ad
@@ -93,6 +95,17 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 export const useSelectedShop = () => useSyncExternalStore(subscribe, storedShop, storedShop);
+
+/**
+ * Ekranın şube profili (saf; KP-11/2): kasada açılış verisinin profili. AsilPOS Uzaktan'da açılış verisi seçili kasanın
+ * anlık görüntüsüdür, profil o kasanınki (tek şubede seçim yok: kasanınki); "Tümü"de profil yok sayılır: toplam ekranı
+ * Türk lirasıyla ve kapısız kalır (KP-11/1; şilinli şubenin rakamı orada ayrı satırda). Para biçimi, vergi listesi
+ * (src/lib/para.ts) ve kapılar (src/lib/profilKapisi.ts) bunu okur
+ */
+export function ekranProfili(profil: SubeProfili | null | undefined, sube: string | null, uzaktan: boolean = REMOTE): SubeProfili | null {
+  if (uzaktan && sube === TUMU) return null;
+  return profil ?? null;
+}
 
 /**
  * Şube değişirken yeni şubenin açılış verisi gelene dek true: ekran yerine "Şube açılıyor" görünür (açılış verisi
@@ -202,6 +215,15 @@ export function remoteNav(items: NavItem[], remote = REMOTE, erisim: UzaktanEris
  * lafmaliyet aktarımı kafede (maliyet ve gönderim kasanın işi)
  */
 export const REMOTE_REPORTS = ['ciro', 'urunler', 'saatlik', 'hazirlama', 'adisyon', 'platformlar', 'kayip', 'happy', 'personel'] as const;
+
+/**
+ * Rapor sekmesi Uzaktan'da açık mı: uzakta açılanlardan ve seçili kasanın profil kapısı açıksa (kasanın Raporlar'ıyla
+ * aynı tablo, shared/profil-ekranlari.ts `PROFIL_RAPORLARI`: mağazada hazırlama süresi ve happy hour, Türkiye dışında
+ * paket platformları yok). Profil yoksa ("Tümü", profilsiz kasa) bugünkü sekmelerin hepsi
+ */
+export function uzaktanRaporu(key: string, profil: SubeProfili | null): boolean {
+  return (REMOTE_REPORTS as readonly string[]).includes(key) && kapiAcik(PROFIL_RAPORLARI[key], profil);
+}
 
 /** Gün açıkken kafeden bu kadar süredir veri gelmediyse "kafeden veri gelmiyor" (kasa nabzı 5 dk'da bir iter) */
 export const REMOTE_STALE_MS = 10 * 60_000;

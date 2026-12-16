@@ -79,6 +79,21 @@ export const perakendeKimligiMi = (extId: string | null | undefined): boolean =>
 /** Panelin mağaza ürünü mü: mağaza alanları panelindir, mağaza kasasında değişmez (`synced_field`) */
 export const panelMagazaUrunu = (p: { extSource: string | null; extId: string | null }): boolean => p.extSource === 'panel' && perakendeKimligiMi(p.extId);
 
+/** Panelin perakende ürün kimliğinin üst sınırı: panelde `perakende_urunler.id` Postgres `integer` */
+const PERAKENDE_KIMLIGI_EN_COK = 2_147_483_647;
+
+/**
+ * Ürünün panel perakende kimliği (KP-22b; `perakende_urunler.id`): panelden gelen mağaza kaleminin (`r<numara>`) numarası
+ * (`r184` → 184). Stok belgesinin eşlemesi ve sayılmayanlar listesi (server/services/stok-belgesi.ts) ile gün yükünün
+ * `lines[].perakendeId`'si (server/sync/lafmaliyet.ts) bunu okur. Kafe kalemi (panelin satış kalemi, yalnız rakam), siteden
+ * gelen ve kasada açılan ürün ile panelin tamsayısını aşan numara null
+ */
+export function urunPerakendeKimligi(p: { extSource: string | null; extId: string | null }): number | null {
+  if (!panelMagazaUrunu(p)) return null;
+  const n = Number(p.extId!.slice(1));
+  return Number.isSafeInteger(n) && n <= PERAKENDE_KIMLIGI_EN_COK ? n : null;
+}
+
 /** Ürünün görselinin değiştirildiği yer: görsel siteden gelen ürünün laffogato.net'in, panelden gelenin Asil yönetim panelinin */
 export function urunGorseliYeri(extSource: string | null | undefined): string {
   return extSource === 'panel' ? ASIL_PANELI : SITE_PANELI;

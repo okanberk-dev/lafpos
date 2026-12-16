@@ -317,9 +317,10 @@ export function paraBicimi(profil?: Partial<ParaProfili> | null): ParaBicimi {
 
 /**
  * Süreçteki para biçimi: kasa sunucusu (açılışta ve profil uygulanınca; server/lib/para.ts) ve kasa ekranı (açılış
- * verisinin profilinden; src/lib/para.ts) kurar. AsilPOS Uzaktan ve bulut işlevleri (`api/`, `src/pages/kontrol/`) hiç
- * kurmaz: orada tek süreç birçok kasaya hizmet eder, varsayılan kalır (kasa başına para birimi KP-11;
- * tests/para-bicimi.test.ts tarar)
+ * verisinin profilinden; src/lib/para.ts) kurar. AsilPOS Uzaktan'ın ekranı da aynı yerden, seçili kasanın açılış
+ * verisindeki profille kurar ("Tümü"de profil yok sayılır: Türk lirası; KP-11/2). Bulut işlevleri (`api/`) ve Uzaktan
+ * yönetimin ekranları (`src/pages/kontrol/`) hiç kurmaz: bulutta tek süreç birçok kasaya hizmet eder, varsayılan kalır;
+ * yönetim ekranları kurulanı okur (tests/para-bicimi.test.ts tarar)
  */
 let etkin: ParaBicimi = TURK_LIRASI;
 

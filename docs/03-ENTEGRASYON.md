@@ -1092,6 +1092,17 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   aynı adla birleşen parçalar farklı kalemlerden (ya da kimliksiz parçayla) ya da farklı boylardan geliyorsa birleşen
   satıra kimlik yazılmaz, boyu `null` olur (ör. panelden gelen bağsız "Mocha" ile kasada açılmış "Mocha" aynı gün M
   satılırsa tek `MOCHA MEDIUM` satırı, kimliksiz ve boysuz; ikram ve iptal kaydı kendi kimliğini ve boyunu taşır). Eski lafmaliyet alanı okumaz (bilinmeyen alan atılır).
+- `lines[].perakendeId` (16 Aralık 2026, KP-22b ve KP-20b'nin kasa payı; yalnız ekleme): panelin perakende ürün kimliği,
+  **sayı** (`184`; panelde `perakende_urunler.id`). Kasada panelden gelen mağaza ürününün `extId`'sinden okunur (`r184` →
+  184; shared/urun-kaynagi.ts `urunPerakendeKimligi`): `r` ve ardından sıfırla başlamayan rakamlar, en çok 2147483647
+  (panelin tamsayısı). **Yalnız mağaza kasasında** (profilin mağaza ürün eki, `kasadaEkAcik('magazaUrun')`) ve yalnız
+  kimliği bilinen satırda yazılır; kasada açılmış ürünün, kafe kaleminin, ek parçasının ve hizmetin satırında alan **hiç
+  yoktur** (kafe kasasında hiç yazılmaz: gövde bayt bayt aynı, tests/lafmaliyet-gun.test.ts altın dosyası). Perakende
+  satırı `saleItemId` taşımaz (mağaza kalemi kafe kaleminin kimlik alanını paylaşmaz). Kimlik `saleItemId` gibi paketin
+  kurulduğu anda çözülür (`panelPerakendeIds`) ve giden kutusunda saklanır. Satır anahtarına girmez (satır bölünmez, ad
+  değişmez): aynı adla birleşen parçalar farklı ürünlerden (ya da kimliksiz parçayla) geliyorsa birleşen satıra kimlik
+  yazılmaz. Bu sürümde yalnız `lines[]`'te; `ikram[]` ve `iptal[]` taşımaz, barkod gönderilmez. Alanı bilmeyen panel atar
+  (`lineSchema` `z.object`); satırı kataloğa bağlayan panel payı ayrı PR'dır (tests/gun-perakende-kimligi.test.ts).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
   (kayıtlı müşteri musteri; kullanıcı rolü patron ise patron, öteki kullanıcı personel), kişisiz ödenmezde ve
@@ -1146,7 +1157,14 @@ reddetmez.
   `z.expectedCash` onu düşer, `z.cashIn` onu içermez (`cash_in` "satış dışında giren" kalır), Kasa raporu metni onu
   "Önceki gün nakit iadesi" diye kasadan çıkanlar satırı yazar ve Z bloğundan sonra ayrı "Önceki gün iadeleri" bloğu
   (belge sayısı, toplam, yol başına, KDV dökümü, net ciro). **Yalnız iadesi olan günde** gider (kafe kasasının gövdesi
-  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. **Yokken:** alanı bilmeyen panel
+  bayt bayt aynı, tests/iade-kafe-sabit.test.ts). Kişi, alıcının adı ve telefonu gitmez. **Bayt bütçesi** (16 Aralık
+  2026, panel B-03): panel 256 KB'tan büyük gövdeyi 413'le kalıcı reddeder; belge listesi yaklaşık 1.200 belgeden sonra
+  bunu aşar. Gövde (kurulduğu anda) `GUN_GOVDE_BAYT`'ı (224 KB; gönderimde eklenen alanlara pay kalır) aşıyorsa `docs`
+  **sondan** kısalır (en yeni belgeler gider; kalan liste en uzun sığan ön ektir, `iadeBelgeleriniSigdir`). `count`,
+  `total`, `cash`, `payments` ve `vat` tam kalır; panel kısa listeyi kabul eder (liste `count`'tan kısaysa Σ belge ≤
+  `total`, tamsa eşit). Belgelerden başkası bütçeyi aşıyorsa liste boşalır, blok kalır. Bütçe gövdenin bütünüdür:
+  böyle bir günde kasada açılan ürünlerin listesi (`localProducts`, §4.13) gönderimde kalan yere göre kısalır
+  (`truncated`; yer kalmazsa alan gitmez, panel önceki listeyi korur) (tests/gun-perakende-kimligi.test.ts). **Yokken:** alanı bilmeyen panel
   atar (`z.object`), günü reddetmez; ama panel beklenen nakdi gövdeden kendisi kurar (açılış + `z.cash` + `z.cashIn` −
   `z.cashOut` − `z.handedOver`; kasanın `z.expectedCash`'i ve `z.cashDiff`'i yalnız bilgi satırıdır), nakit iade bu alanların
   hiçbirinde olmadığından Kasa raporu formunda ve kayıtlı raporlu günün gün sonu e-postasında sayılan nakit, nakit iade
@@ -3260,9 +3278,15 @@ değişmedi.**
   hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; ekranda kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
-  yazılmaz). Fişte değil: fişin dili hep şubenin `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen
-  dil kâğıdı değiştirmez. Profil yoksa fiş Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi
-  İngilizcedir.
+  yazılmaz). Cihazda seçim yoksa ekran şubenin dilinde açılır (KS04; `src/lib/dil.ts` `varsayilanDil`): giriş ekranı dili
+  oturumsuz `GET /api/auth/users` yanıtının `dil` alanından (yalnız `tr` değilse gider), girişten sonra açılış verisinin
+  `profil`inden öğrenir. Son bilinen şube dili cihazda ayrı anahtarla saklanır (`asilpos.pref.subeDili`, demoda
+  `demo.subeDili`; yalnız `tr` değilse yazılır, şube Türkçeye dönünce silinir): sunucuya ulaşılamayan açılış da o dilde
+  olur; seçim sayılmaz, seçimi yazmaz. Seçim cihazda saklanamazsa (özel pencere, dolu depo) oturum boyunca bellekte
+  kalır, şubenin dili onu ezmez. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. AsilPOS Uzaktan ve yönetim
+  ekranları Türkçe kalır; `index.html`'in betikten önce çizilen açılış yazısı da. Fişte değil: fişin dili hep şubenin
+  `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen dil kâğıdı değiştirmez. Profil yoksa fiş
+  Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi de ekranı da İngilizcedir.
 - **Profil seviyesi** (KP-4'ün ikinci parçası): profili varsayılan olmayan kasa, profilini uygulayamayan derlemeye
   dönmez ve onu kurmaz (§4f "Menü kipini bilmeyen sürüme inilmez"in eşi; derlemenin seviyesi `surum.json`'da). Para,
   vergi, bildirim ve stok davranışını profile bağlayan her PR seviyeyi artırır. Profilsiz kasada bu denetim hiçbir şeyi
@@ -3277,7 +3301,7 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Gün yükü (§4) | `currency` | KP-8 | Yoksa `TRY`. Panel, para birimi şubeninkiyle uyuşmayan günü kabul etmez (409 `currency_mismatch`); o para birimini göstermeye hazır değilse ya da tanımıyorsa 503 `currency_not_ready` döner. İkisinde de hiçbir şey yazılmaz ve gün kasada bekler, kalıcı ret sayılmaz. Kasa alanı yalnız profilin para birimi `TRY` değilken gönderir; tutarlar ana birimdedir (KES'te tam şilin; KDV dökümünde vergi = oranın neti − yuvarlanmış matrah) |
 | Gün yükü, ödeme | `kind: "mobil"` | KP-8 | Yeni Z alanı açılmaz: M-Pesa `zField: "other"` ile gider |
 | Gün yükü | `oncekiGunIadeleri` | KP-17 | Önceki günün iadesi bugünün satırına ve ödeme alanına eksi yazılmaz; ayrı bloktur |
-| Gün yükü, satır | `perakendeId`, `barcode` | KP-20b | Perakende satırı `saleItemId` göndermez: kafe ürünlerinin kimlik alanını paylaşmaz |
+| Gün yükü, satır | `perakendeId`, `barcode` | KP-20b | Kasa `perakendeId`'yi 16 Aralık 2026'dan beri gönderiyor (§4 `lines[].perakendeId`, yalnız mağaza kasası), panel KP-20b'de okur; `barcode` gönderilmez. Perakende satırı `saleItemId` göndermez: kafe ürünlerinin kimlik alanını paylaşmaz |
 | Gün yükü, satış | `kanal` | KP-15 | `magaza`, `telefon`, `site`, `pazaryeri`; yoksa `magaza` |
 | Menü kalemi (§4e "Mağaza kalemi") | `barcode`, `sku`, `grup`, `nitelikler` (`{ name, value }` listesi), `birim`, `taxCode`, `listPriceMinor` | KP-22 | Panel gönderiyor, kasa KP-22a'dan beri okuyor. Eski kasa yok sayar. Menü kipi seviyesi artmaz |
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
@@ -3464,7 +3488,8 @@ takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "
 onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi
 kapatın"). Giriş ekranı oturumsuz olduğu için profili açılış verisinden bilemez: oturumsuz `GET /api/auth/users` yanıtı yalnız
 `magazaSatis` açıkken (iş türü perakende) `okuyucu: true` taşır; onay penceresi profili önbellekteki açılış verisinden okur.
-Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). PIN istenen
+Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). Aynı yanıt
+şubenin dili `tr` değilse en sonda `dil` taşır (ekranın varsayılan dili, §4i "Dil"); profilsiz kasada gitmez. PIN istenen
 yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
 barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
 4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
@@ -3865,8 +3890,10 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   belgelerin kullandığı fark ve aynı kasa ürününe düşen satır grupları, panelin bildirdiği seviye, işaretin işlendiği derleme, `urun_yok` ile bekleyen belge var mı,
   panelin `stok` alanını en son gönderdiği an). Bağlantı sorusu yalnız haber verir (`menu` ve `modpos` gibi istek atmaz); çekimi zamanlayıcının
   turu yapar.
-- **Eşleme:** "Belge listesi"ndeki tek kural: perakende kimliği (KP-22'nin ürüne yazdığı panel kimliği), yoksa barkod
-  (`barkodYaz`), yoksa stok kodu (`urunKoduYaz`); eşlenen ürün satırın `perakendeId`'siyle bildirilir. Kendiliğinden giden
+- **Eşleme:** "Belge listesi"ndeki tek kural: perakende kimliği, yoksa barkod (`barkodYaz`), yoksa stok kodu
+  (`urunKoduYaz`); eşlenen ürün satırın `perakendeId`'siyle bildirilir. Perakende kimliği (KP-22b, 16 Aralık 2026) panelden
+  gelen mağaza ürününün `extId`'sinden okunur (`r184` → 184; shared/urun-kaynagi.ts `urunPerakendeKimligi`, gün yükünün
+  `lines[].perakendeId`'siyle aynı kural); kasada açılan ürünün ve kafe kaleminin kimliği yoktur. Kendiliğinden giden
   listelerde (`sayilmayanlar`, özet) perakende kimliği olmayan ürün yalnız `disarida` sayısına girer. Birim
   `SATIS_BIRIMLERI`'nden okunur: `metre` ve `kg` kesirli sayılır.
 - **Tek işlem:** hareketler (`mal_kabul` artı, `cikis` eksi, `sayim` işaretli, açılış sayımında `acilis`; `ref` belge
@@ -3904,8 +3931,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
   (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
   liste en sık dakikada bir) ve `POST /api/stock/belgeler/al` (en sık 30 sn) uçlarıyla; ikisi `stok.yonet` ister, kafe
-  kasasında 403. Bu sürümde `ozet` (KP-24) ve `olaylar` (KP-55) gönderilmez; perakende kimliği ürüne yazılana dek (KP-22)
-  `sayilmayanlar` boştur ve stoklu ürünler `disarida` sayılır.
+  kasasında 403. Bu sürümde `ozet` (KP-24) ve `olaylar` (KP-55) gönderilmez. 16 Aralık 2026'ya (KP-22b) dek kasa perakende
+  kimliğini okumuyordu: `sayilmayanlar` boştu, bütün stoklu ürünler `disarida` sayılıyordu; şimdi panelden gelen mağaza
+  ürünü kimliğiyle `sayilmayanlar`'a girer, yalnız kasada açılan (ya da kesirli birimli) stoklu ürün `disarida` kalır.
 
 ## 5. Sıklık ve bütçe
 

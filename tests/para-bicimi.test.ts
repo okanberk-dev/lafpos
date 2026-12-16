@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   allocate,
   paraAyarla,
@@ -448,9 +448,11 @@ describe('para ayarı yalnız kasa sunucusunda ve kasa ekranında kurulur', () =
     }
   });
 
-  it('kasa ekranı Uzaktan derlemesinde (REMOTE) kurmaz; açılış verisinin her sorgusu fetchBoot ile kurar', () => {
+  it('kasa ekranı açılış verisinin profilini kurar (Uzaktan derlemesinde yalnız isteğin kasası hâlâ seçiliyse); açılış verisinin her sorgusu fetchBoot ile kurar', () => {
     const para = readFileSync('src/lib/para.ts', 'utf8');
-    expect(para).toMatch(/if \(REMOTE\) return;\s*paraAyarla\(boot\.profil \?\? null\);/);
+    expect(para).toMatch(/if \(REMOTE && sube !== storedShop\(\)\) return;\s*const profil = ekranProfili\(boot\.profil, sube\);\s*paraAyarla\(profil\);/);
+    // İsteğin kasası istek anında tutulur: yanıt geldiğinde seçim değişmiş olabilir (davranışı aşağıda, kasa geçişi)
+    expect(readFileSync('src/lib/boot.ts', 'utf8')).toMatch(/const sube = storedShop\(\);\s*return get<AcilisYaniti>\('\/bootstrap'\)\.then\(\(b\) => acilisiTamamla\(b, sube\)\);/);
     const sorgular = dosyalar('src').flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/queryKey: \['bootstrap'\], queryFn: ([^,]+),/g)].map((m) => `${f}: ${m[1]}`));
     // Kasa ekranının sorguları kurar; Uzaktan'ın ekranları (src/pages/kontrol/) kurmaz
     const kasa = sorgular.filter((s) => !s.startsWith('src/pages/kontrol/'));
@@ -475,5 +477,111 @@ describe('para ayarı yalnız kasa sunucusunda ve kasa ekranında kurulur', () =
     const profil = readFileSync('server/sync/panel-profil.ts', 'utf8');
     expect(profil).toContain("if (sonuc === 'uygulandi') paraProfiliniKur();");
     expect(profil).toContain('if (uygulandi) paraProfiliniKur();');
+  });
+});
+
+// ─── AsilPOS Uzaktan: seçili kasanın para biçimi (KP-11/2) ──────────────────────────────────────────────────────
+
+/**
+ * Uzaktan derlemesi (VITE_ASILPOS_UZAKTAN=1) tek ekranda birçok kasaya bakar: biçim seçili kasanın açılış verisinden
+ * (kasanın anlık görüntüsü) kurulur, kasa değişince yeniden kurulur, "Tümü"de kurulmaz. Modüller Uzaktan bayrağıyla
+ * yeniden yüklenir (dosyanın öteki bölümleri kasa derlemesinin modülleriyle çalışır; bu bölüm en sonda)
+ */
+describe('AsilPOS Uzaktan: seçili kasanın para biçimi ve kasa geçişi (KP-11/2)', () => {
+  const KENYA = '0a1b2c3d4e5f6a7b8c9d0e1f';
+  const TUZLA = 'a1b2c3d4e5f6a7b8c9d0e1f2';
+  const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true as const }] };
+  const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', ...KES, dil: 'en', vergi: KE_VERGI, ozellikler: ['barkod'] } as BootstrapDTO['profil'];
+  type Modul<T> = T extends () => Promise<infer M> ? M : never;
+  const yukle = async () => ({
+    remote: await import('../src/lib/remote'),
+    para: await import('../src/lib/para'),
+    boot: await import('../src/lib/boot'),
+    money: await import('@shared/money'),
+    vergi: await import('@shared/vergi'),
+    sube: await import('@shared/uzaktan-sube'),
+  });
+  let u: Modul<typeof yukle>;
+  const fetchAsil = globalThis.fetch;
+
+  beforeAll(async () => {
+    vi.stubEnv('VITE_ASILPOS_UZAKTAN', '1');
+    vi.resetModules();
+    u = await yukle();
+    expect(u.remote.REMOTE).toBe(true);
+  });
+  afterAll(() => {
+    globalThis.fetch = fetchAsil;
+    u.remote.chooseShop(null);
+    u.money.paraAyarla(null);
+    u.vergi.vergiAyarla(null);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('Kenya kasası seçiliyken tutar şilinle ve profilin yereliyle; "5,000" beş bin şilin; vergi listesi profilden', () => {
+    u.remote.chooseShop(KENYA);
+    u.para.paraProfiliniKur({ profil: KE_MAGAZA }, KENYA);
+    expect(u.money.tl(500_000)).toBe(`KES${NB}5,000`);
+    expect(u.money.tlShort(526_000)).toBe(`KES${NB}5,260`);
+    expect(u.money.parseTL('5,000')).toBe(500_000);
+    expect(u.money.parseTL('5000')).toBe(500_000);
+    expect(u.vergi.etkinVergiOranlari('urun')).toEqual([16, 0]);
+  });
+
+  it('Tuzla\'ya geçince Türk lirası (kasadaki nesnenin aynısı); Kenya\'nın biçimi ve vergi listesi sızmaz', () => {
+    u.remote.chooseShop(KENYA);
+    u.para.paraProfiliniKur({ profil: KE_MAGAZA }, KENYA);
+    u.remote.chooseShop(TUZLA);
+    u.para.paraProfiliniKur({}, TUZLA);
+    expect(u.money.paraAyari()).toBe(u.money.paraBicimi(null));
+    expect(u.money.tl(500_000)).toBe('₺5.000,00');
+    expect(u.money.parseTL('5,000')).toBe(500);
+    expect(u.vergi.etkinVergiOranlari('urun')).toEqual(u.vergi.vergiOranlari(null, 'urun'));
+  });
+
+  it('"Tümü"de profil kurulmaz: açılış verisi şilinli kasanınki olsa da Türk lirası', () => {
+    u.remote.chooseShop(KENYA);
+    u.para.paraProfiliniKur({ profil: KE_MAGAZA }, KENYA);
+    u.remote.chooseShop(u.sube.TUMU);
+    u.para.paraProfiliniKur({ profil: KE_MAGAZA }, u.sube.TUMU);
+    expect(u.money.paraAyari()).toBe(u.money.paraBicimi(null));
+    expect(u.vergi.etkinVergiOranlari('urun')).toEqual(u.vergi.vergiOranlari(null, 'urun'));
+  });
+
+  it('tek şubeli Uzaktan (seçim yok): kasanın profili kurulur', () => {
+    u.remote.chooseShop(null);
+    u.para.paraProfiliniKur({ profil: KE_MAGAZA }, null);
+    expect(u.money.tl(526_000)).toBe(`KES${NB}5,260`);
+    u.para.paraProfiliniKur({}, null);
+    expect(u.money.paraAyari()).toBe(u.money.paraBicimi(null));
+  });
+
+  it('hızlı geçişte geç dönen önceki kasanın açılış verisi yeni kasanın biçimini ezmez (istek anındaki kasa tutulur)', async () => {
+    let birak: () => void = () => {};
+    const istekler: (string | undefined)[] = [];
+    globalThis.fetch = (async (_adres: string, init?: RequestInit) => {
+      const dukkan = (init?.headers as Record<string, string> | undefined)?.['x-laf-dukkan'];
+      istekler.push(dukkan);
+      if (dukkan === KENYA) await new Promise<void>((r) => (birak = r));
+      const govde = { products: [], ...(dukkan === KENYA ? { profil: KE_MAGAZA } : {}) };
+      return new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    u.remote.chooseShop(KENYA);
+    const kenya = u.boot.fetchBoot();
+    u.remote.chooseShop(TUZLA);
+    await u.boot.fetchBoot();
+    expect(u.money.tl(500_000)).toBe('₺5.000,00');
+    birak();
+    // Yanıt gelir (iptal edilen sorgunun sonucu) ama ekranın biçimi değişmez
+    expect((await kenya).profil?.paraBirimi).toBe('KES');
+    expect(u.money.paraAyari()).toBe(u.money.paraBicimi(null));
+    expect(istekler).toEqual([KENYA, TUZLA]);
+    // Kenya yeniden seçilince kendi yanıtı kurar
+    u.remote.chooseShop(KENYA);
+    const yeniden = u.boot.fetchBoot();
+    birak();
+    await yeniden;
+    expect(u.money.tl(500_000)).toBe(`KES${NB}5,000`);
   });
 });

@@ -24,7 +24,8 @@ import { type IsTuru, type SubeProfili, type Ulke, varsayilanProfilMi } from './
  * Kapıyı sunucu uygular (kural 3): kapalı ekranın ucu 403 `profil_kapali` ("Masalar mağaza şubesinde kullanılmıyor") döner,
  * veri vermez ve yazmaz (server/lib/profil-kapisi.ts). Arayüzün menüsü, rotaları, komut paleti, yönetim bölümleri, rapor
  * sekmeleri ve ayar kartları aynı tabloya bakar (src/lib/profilKapisi.ts). AsilPOS Uzaktan komutları kasada aynı kapıdan
- * geçer (server/sync/kontrol.ts); Uzaktan'ın kendi arayüzü değişmez (KP-11).
+ * geçer (server/sync/kontrol.ts). Uzaktan'ın arayüzü tek kasa seçiliyken o kasanın profiliyle kapanır (menü, rotalar, rapor
+ * sekmeleri; "Tümü"de profil yok sayılır; KP-11/2), mağazanın ekleri Uzaktan'da açılmaz (src/lib/profilKapisi.ts).
  */
 
 export interface ProfilKosulu {
@@ -210,7 +211,7 @@ export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
   '/yardim': { ortak: true },
   '/cagri': { kapi: 'cagri' },
   '/musteri-ekrani': { ortak: true },
-  // Yalnız AsilPOS Uzaktan'da (kasada yok); Uzaktan'ın arayüzü KP-11'in işi
+  // Yalnız AsilPOS Uzaktan'da (kasada yok); her profilde açık
   '/indir': { ortak: true },
   '/merkez': { ortak: true },
   '/uzaktan-yonetim': { ortak: true },

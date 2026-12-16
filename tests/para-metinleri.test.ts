@@ -383,8 +383,8 @@ const IZINLI: Record<string, number> = {
   'src/pages/kontrol/KasaGunAyarlari.tsx': 1,
   'src/pages/kontrol/MenuDuzeni.tsx': 4,
   'src/pages/kontrol/TopluPenceresi.tsx': 1,
-  'src/pages/kontrol/YerelFiyatPenceresi.tsx': 3,
-  'src/pages/kontrol/yardimci.ts': 4,
+  // Türk lirasında bugünkü sınır metinleri; başka para birimli kasa seçiliyken ekranın biçimiyle (KP-11/2)
+  'src/pages/kontrol/yardimci.ts': 2,
 };
 
 function dosyalar(kok: string): string[] {
