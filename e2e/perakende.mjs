@@ -18,15 +18,19 @@
  *   ve dokunmatik kasa bilgisayarında gezilir. Okuyucu akışı (`satisAkisi`): okuyucu benzetimi (5 ms aralıklı tuşlar ve
  *   Enter) odak hiçbir yerde değilken, arama kutusunda ve adet kutusundayken ürün ekler, kutuya yazı düşmez; aynı ürün
  *   adedi artırır; insanın yazdığı (120 ms) aramaya düşer, sonuç klavyeyle eklenir; 404 uyarısı kodu aramada açar; 409
- *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; + ve yazılan adet, azaltma yetkili onayıyla, satır ve
- *   satış indirimi; ödeme penceresi açıkken ürün eklenmez; M-Pesa kodu okuyucuyla kod alanına yazılır ve ödeme alınır;
- *   fiş basılır; sonuç ekranında okutulan ürün yeni satışa eklenir.
+ *   seçimden ekler; art arda okutmalar kaybolmaz ve yinelenmez; + ve yazılan adet, azaltma (az önce okutulan satırda
+ *   onaysız, 2 dakikayı geçmiş satırda yetkili onayıyla), satır ve satış indirimi; ödeme penceresi açıkken ürün
+ *   eklenmez; M-Pesa kodu okuyucuyla kod alanına yazılır ve ödeme alınır; fiş basılır; sonuç ekranında okutulan ürün
+ *   yeni satışa eklenir.
  * - Beklet ve geri çağır (KP-15b; `bekletAkisi`): istek yoldayken okutulan ürünler varılan satışa eklenir, geri çağırınca
  *   ekrandaki dolu satış kendiliğinden bekler, ikinci kasa 409'un iletisini görür ve satışında kalır, ödemesi alınmış satış
  *   ekrandayken "Geri çağır" kapalı, bekleyen satış salt okunur ve "Satışa devam et" ile sürer, Geri Siparişler'i açar.
  *   İki kasa aynı bekleyen satışta "Satışa devam et"e birlikte basınca 409 alan kasa salt okunur kalır ("başka kasada");
  *   izleyen kasa da öyle; yanıtı yolda kaybolan geri çağırma yinelenir; öbür kasanın boş satışı bu kasanın yeni satışı
  *   olmaz; başlık (kısmen ödenmiş satış ve bekleyen satış birlikte dahil) telefondan masaüstüne kırpılmaz, rozet binmez.
+ * - Kilitliyken okutma (`kilitliOkutma`): giriş ekranında okutulan barkod (Enter'lı ve Enter'sız) giriş isteği atmaz, uyarı
+ *   çıkar; elle hızlı yazılan PIN girer; kilitlenen ekranda da aynı. Satış ekranı dinlemezken (kapanmış satış) açılan yetkili
+ *   onayında okutulan barkod PIN olarak gitmez.
  * - Var olan kurallar: yatay taşma ve kırpılan öğe yok, dokunmatik ekranda 44 px altı hedef yok, sayfa hatası yok.
  * - Koşullu ürün yükü (KP-14): açılış verisinde ürün listesi yok, işaret var; satış ekranı listeyi GET /api/urunler'den bir
  *   kez alır, menü değişince bir kez yeniden; kasiyerin listesi sayfa yeniden açılınca tarayıcı önbelleğinden (304),
@@ -525,6 +529,7 @@ export async function runPerakende(browser) {
       await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
       await aramaDarEkranda(browser, server, a, failures);
+      await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
       return { failures, pages, kp15: [] };
     }
     // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
@@ -635,6 +640,8 @@ export async function runPerakende(browser) {
     // Satışı bekletme ve geri çağırma (KP-15b)
     await bekletAkisi(browser, server, a, yastik, failures, denetle);
     await aramaDarEkranda(browser, server, a, failures);
+    // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
+    await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -982,6 +989,13 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await secim.getByRole('button', { name: /Gift Wrap/ }).click({ timeout: 5000 });
     await adetBekle('Gift Wrap', 1);
 
+    adim = 'az önce okutulan satırı azaltma (onaysız)';
+    await page.getByRole('button', { name: 'Artır: Gift Wrap' }).click();
+    await adetBekle('Gift Wrap', 2);
+    await page.getByRole('button', { name: 'Azalt: Gift Wrap' }).click();
+    await adetBekle('Gift Wrap', 1);
+    if (await page.getByRole('dialog', { name: 'Yetkili onayı' }).count()) failures.push('perakende · satış akışı: az önce okutulan satır azaltılırken yetkili onayı istendi');
+
     adim = 'art arda okutmalar';
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     for (const kod of [YASTIK, YASTIK, KUMAS, YASTIK]) await okut(page, kod);
@@ -996,6 +1010,15 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await adetBekle('Linen Fabric', 6);
 
     adim = 'azaltma (yetkili onayı)';
+    // Yanlış okutma penceresi (2 dakika) geçmiş satır: akış saatten bağımsız olsun diye satır kayıtta eskitilir
+    {
+      const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+      try {
+        sqlite.prepare("UPDATE order_items SET sent_at = sent_at - 130000 WHERE order_id = ? AND name = 'Linen Fabric'").run(new URL(page.url()).pathname.split('/').pop());
+      } finally {
+        sqlite.close();
+      }
+    }
     await page.getByRole('button', { name: 'Azalt: Linen Fabric' }).click();
     const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
     await onay.waitFor({ timeout: 5000 });
@@ -1138,6 +1161,123 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
   } catch (e) {
     failures.push(`perakende · satış akışı · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-satis-akisi-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * PIN istenirken okutulan barkod PIN denemesi sayılmaz. Giriş ekranında (en dar telefon ve bilgisayar) altı okutma Enter'lı,
+ * biri Enter'sız: `POST /api/auth/login` hiç gitmez (eskiden ilk altı hane PIN olarak gidiyor, beşincide giriş kilitleniyordu),
+ * PIN kutusu boş, uyarı görünür. Ardından 40 ms aralıklı PIN ve Enter girer; Kilitle'den sonra da aynı. Yetkili onayı:
+ * kapanmış satışı kasiyer yeniden açmak ister (satış ekranının kendi dinleyicisi kapalı satışta yoktur); okutulan barkod
+ * onay isteği atmaz, klavyeden yazılan PIN kutuya düşer. Vazgeçilir: satış kapalı kalır
+ */
+async function kilitliOkutma(browser, server, a, { kapanan }, failures, denetle) {
+  const BARKOD = '6001234500012';
+  const UYARI = 'Önce giriş yapın, sonra ürünü yeniden okutun';
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, null);
+    const where = `perakende · ${viewport} · kilitliyken okutma`;
+    const girisler = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/auth/login') girisler.push(r.postDataJSON()?.pin?.length ?? 0);
+    });
+    const dinliyor = () => until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'giriş ekranında okuyucu dinleyicisi kurulmadı');
+    const hane = () => page.locator('[role="status"][aria-label$="hane girildi"]').getAttribute('aria-label');
+    let adim = 'giriş ekranı';
+    try {
+      await page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await dinliyor();
+      // Benzetimin ilk tuşu sayfanın ilk etkileşimini beklemesin (satisAkisi'ndeki gibi)
+      await page.getByRole('heading', { level: 1 }).click();
+      await page.waitForTimeout(300);
+
+      adim = 'okutma ve Enter';
+      for (let i = 0; i < 6; i++) await okut(page, BARKOD);
+      await page.getByText(UYARI, { exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(400);
+      if (girisler.length) failures.push(`${where}: okutulan barkod ${girisler.length} giriş isteği attı`);
+      if ((await hane()) !== '0 hane girildi') failures.push(`${where}: okutulan barkod PIN kutusuna düştü (${await hane()})`);
+      await denetle(page, problems, { viewport, role: 'giris', ad: '/giris › kilitliyken okutma', sinif: 'temiz', slug: 'giris-okutma' });
+      problems.length = 0;
+
+      adim = "Enter'sız okuyucu, yarım yazılmış PIN'in üstüne";
+      await page.keyboard.type('24', { delay: 120 });
+      await until(async () => (await hane()) === '2 hane girildi', 3000, `elle yazılan haneler görünmedi (${await hane()})`);
+      if (await page.getByText(UYARI, { exact: true }).count()) failures.push(`${where}: uyarı PIN yazılırken kalkmadı`);
+      await page.keyboard.type(BARKOD, { delay: 5 });
+      await page.getByText(UYARI, { exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(400);
+      if (girisler.length || (await hane()) !== '0 hane girildi') failures.push(`${where}: Enter'sız okutma PIN sayıldı (${girisler.length} istek, ${await hane()})`);
+
+      adim = 'elle hızlı PIN';
+      await page.keyboard.type(PINS.kasa, { delay: 40 });
+      await page.keyboard.press('Enter');
+      await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+      if (girisler.join() !== '4') failures.push(`${where}: elle yazılan PIN'in giriş istekleri ${girisler.join() || 'yok'} (4 haneli bir istek beklenirdi)`);
+      // Kasiyerin ana ekranı yeni satış açar: istek yoldayken kilitlenirse oturumsuz kalıp 401 alırdı
+      await page.waitForURL((u) => u.pathname.startsWith('/adisyon/'), { timeout: 8000 });
+      await settle(page);
+
+      if (viewport === 'bilgisayar') {
+        adim = 'Kilitle, sonra okutma';
+        await page.locator('nav.lp-rail').getByRole('button', { name: 'Kilitle' }).click({ timeout: 5000 });
+        await page.waitForURL((u) => u.pathname === '/giris', { timeout: 8000 });
+        await page.getByRole('heading', { level: 1, name: 'Hoş geldiniz' }).waitFor({ timeout: 8000 });
+        await settle(page);
+        await dinliyor();
+        await okut(page, BARKOD);
+        await page.getByText(UYARI, { exact: true }).waitFor({ timeout: 5000 });
+        await page.waitForTimeout(400);
+        if (girisler.length !== 1) failures.push(`${where}: kilitlenen ekranda okutulan barkod giriş isteği attı`);
+      }
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-kilitli-okutma-${viewport}-hata.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+    }
+  }
+
+  const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+  const where = 'perakende · bilgisayar · onay penceresinde okutma';
+  let adim = 'kapanmış satış';
+  const istekler = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/reopen')) istekler.push(r.postDataJSON()?.approverPin ?? null);
+  });
+  try {
+    await page.goto(`${server.base}/adisyon/${kapanan.id}`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+    await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Yeniden aç/ }).click({ timeout: 5000 });
+    adim = 'yeniden açma isteği';
+    await page.getByRole('button', { name: 'Satış yanlış kapandı', exact: true }).click({ timeout: 5000 });
+    if (await page.evaluate(() => document.documentElement.dataset.okuyucu)) failures.push(`${where}: kapanmış satışta satış ekranı dinliyor (deneme onayın dinleyicisini sınamıyor)`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Yeniden aç', exact: true }).click({ timeout: 5000 });
+    const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
+    await onay.waitFor({ timeout: 8000 });
+    adim = 'onayda okutma';
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'onay penceresinde okuyucu dinleyicisi kurulmadı');
+    for (let i = 0; i < 3; i++) await okut(page, BARKOD);
+    await page.getByText('Okutulan ürün eklenmedi: önce açık pencereyi kapatın').first().waitFor({ timeout: 5000 });
+    await page.waitForTimeout(400);
+    const hane = onay.locator('[role="status"][aria-label$="hane girildi"]');
+    if (istekler.length !== 1 || istekler[0] !== null) failures.push(`${where}: okutulan barkod yetkili PIN'i olarak gitti (${istekler.length - 1} istek)`);
+    if ((await hane.getAttribute('aria-label')) !== '0 hane girildi') failures.push(`${where}: okutulan barkod PIN kutusuna düştü (${await hane.getAttribute('aria-label')})`);
+    adim = 'onayda elle hızlı PIN';
+    await page.keyboard.type(PINS.mudur, { delay: 40 });
+    await until(async () => (await hane.getAttribute('aria-label')) === '4 hane girildi', 3000, `40 ms aralıklı PIN'in haneleri kayboldu (${await hane.getAttribute('aria-label')})`);
+    await onay.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+    await onay.waitFor({ state: 'detached', timeout: 5000 });
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === undefined), 3000, 'onay kapanınca dinleyici kaldı');
+    if ((await a.call('kasa', 'GET', `/orders/${kapanan.id}`)).status !== 'kapali') failures.push(`${where}: vazgeçilen onay satışı açtı`);
+  } catch (e) {
+    failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-onayda-okutma-hata.png') }).catch(() => undefined);
   } finally {
     await context.close();
   }

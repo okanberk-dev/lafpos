@@ -3459,6 +3459,24 @@ anabilir) buluta ve denetim kaydına yazılmaz. Geri çağırmanın yanıtı yol
 yineler; sunucu ilk sonucu kasa içi `sync_state`'te (`geri-cagir:` anahtarı: satış, kişi ve sonuç; 24 saat) tutar ve
 yinelemeye onu döner, ikinci kez yazmaz.
 
+**PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
+takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;
+onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi
+kapatın"). Giriş ekranı oturumsuz olduğu için profili açılış verisinden bilemez: oturumsuz `GET /api/auth/users` yanıtı yalnız
+`magazaSatis` açıkken (iş türü perakende) `okuyucu: true` taşır; onay penceresi profili önbellekteki açılış verisinden okur.
+Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). PIN istenen
+yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
+barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
+4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
+satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür ekranlar) geçerlidir. İstisna:
+düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış ekranının
+dinleyicisi görür ve okutmayı onun kuralı ayırır (Enter ya da Tab'la biten en az 4 karakter, sessizlikle biten en az 8;
+ortalama en çok 35 ms). Orada çok hızlı yazılan PIN ve Enter okutma sayılabilir (PIN gitmez, satış ekranı uyarır, pencere
+açık kalır); tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise onaya okutma diye ulaşmaz: ilk altı hanesi PIN kutusuna
+düşer, Enter onu onay denemesi olarak gönderir. İkisi de taban sürümdeki davranıştır (`tests/giris-okutma-ekran.test.ts`).
+Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
+istek gitmez.
+
 ## 4k. Mağaza kasasında stok defteri (KP-16a, 11 Aralık 2026)
 
 Stoğun sahibi kasadır (`docs/09-KENYA-PERAKENDE.md` K3; tasarım `docs/kenya/magaza-stok-tasarim.md` §3.4 ve "KP-16a'da
@@ -3491,7 +3509,16 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
   rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
-  yeni adisyonla yapılır, kalan fark sayımla düzelir.
+  yeni adisyonla yapılır, kalan fark sayımla düzelir. Baş, o anki en büyük sipariş kayıt sırasını da yazar (`sira`,
+  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sipariş yalnız açılışı baştan önceyse VE sırası `sira`yı aşmıyorsa
+  dışarıdadır: defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden önce saat
+  ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca ya da ödemesi
+  düzeltilince malı ikinci kez düşer, fark sayımla düzelir; saat şartı sıranın beklenmedik biçimde yeniden verilmesine
+  karşı güvencedir).
+  Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı kalan siparişlerin
+  en büyüğüne indirir. `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate bakılır. Sipariş numarası ve kimliği
+  (ULID, saati taşır) kullanılmaz; rowid'i değiştiren VACUUM ve `orders`'ı yeniden kuran göç depoda yoktur (testle
+  denetlenir); yedek ve geri yükleme dosyanın bütünüdür, sırayı ve kaydı birlikte taşır.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
   mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
   satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye

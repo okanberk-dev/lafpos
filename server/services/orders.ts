@@ -26,7 +26,7 @@ import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
-import { kasadaAcik } from '../lib/profil-kapisi';
+import { kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
@@ -53,7 +53,10 @@ import { otherPosCode } from '@shared/odeme-fisi';
 type OrderRow = typeof schema.orders.$inferSelect;
 type ItemRow = typeof schema.orderItems.$inferSelect;
 
-/** Yanlış giriş penceresi: kalemi ekleyen kişi, hazırlanmaya başlanmadıysa bu süre içinde onaysız iptal eder */
+/**
+ * Yanlış giriş penceresi: kalemi ekleyen kişi, hazırlanmaya başlanmadıysa bu süre içinde onaysız iptal eder; mağazada
+ * okuttuğu satırı da (`yanlisOkutma`)
+ */
 export const VOID_GRACE_MS = 2 * 60_000;
 
 // ─── Ortak yardımcılar ───────────────────────────────────────────────────────
@@ -511,7 +514,8 @@ export function addItems(
  * artar, yeni satır yazılmaz (fişte ve dökümde ürün tek satır). Kalem bugünkü fiyatıyla eklenebilecek gibiyse: iptal,
  * ikram, indirim, not, seçenek, bar fişi, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
  * 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
- * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı)
+ * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı).
+ * Artış `sentAt`'i yenilemez: onaysız silme süresi (`yanlisOkutma`) satırın ilk eklenişinden işler
  */
 export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: string, itemId: string, by: number): OrderRow {
   needDirect(actor, 'siparis.al');
@@ -664,6 +668,31 @@ function releasePortions(t: Tx, fx: Effects, userId: string, lines: { productId:
 }
 
 /**
+ * Mağazada yanlış okutulan satır (sahip, 15 Aralık 2026): kasiyer kendi okuttuğu ürünü ilk 2 dakikada yetkilisiz siler ya
+ * da azaltır. Mağaza kalemi istasyonsuz ve `servis` yazıldığından kafenin "hazırlanmaya başlanmadı" kuralı ona hiç uymaz;
+ * kafede istasyonsuz ürün onay istemeye devam eder. Yalnız satır: bütün satışın iptali (cancelOrder) bunu saymaz.
+ * - Süre satırın ilk eklenişinden: adet artışı `sentAt`'i yenilemez (increaseItemQty); sonradan artırılan adet de ilk
+ *   okutmanın süresiyle silinir (dar yorum).
+ * - Saat geri alınmışsa (geçen süre eksi) taze sayılmaz: yoksa satır saat eski anına gelene dek onaysız silinirdi.
+ * - Fiş yazdırıldıysa (hesap ya da cihazda kesilip işlenememiş mali fiş) ya da ödeme alındıysa onay ister. İptal edilmiş
+ *   ödeme de sayılır: kapanışta basılan fiş `billPrintedAt` yazmaz, yeniden açılan satışta fiş müşteridedir.
+ */
+function yanlisOkutma(t: Tx, actor: Actor, o: OrderRow, it: ItemRow, now: number): boolean {
+  const gecen = now - it.sentAt;
+  return (
+    !it.stationId &&
+    it.status === 'servis' &&
+    it.createdBy === actor.user.id &&
+    gecen >= 0 &&
+    gecen < VOID_GRACE_MS &&
+    !o.billPrintedAt &&
+    kasadaEkAcik('magazaSatis', t) &&
+    !orderPayments(t, o.id).length &&
+    !fiscalHeldQty(t, o.id).size
+  );
+}
+
+/**
  * Kalem iptali. `refund`: kapanmış siparişte kalem iadesinin parçası (refundItems): denetimde "iade etti", hesap
  * yazdırıldıktan sonra iptal sayılmaz (iade zaten yetkili onaylı ve kendi kaydıyla; patron panelinin "Hesap
  * yazdırıldıktan sonra iptal" uyarısı her iadede yanıyordu; inceleme, 23 Kas 2026)
@@ -683,7 +712,10 @@ export function voidItem(t: Tx, actor: Actor, fx: Effects, orderId: string, inpu
 
   const now = Date.now();
   // Ödeme bekleyen kalem bara hiç gitmedi: gönderilmemiş satır gibi onaysız silinir, bar uyarılmaz
-  const fresh = it.held || (it.status === 'yeni' && !it.startedAt && it.createdBy === actor.user.id && now - it.sentAt < VOID_GRACE_MS);
+  const fresh =
+    it.held ||
+    (it.status === 'yeni' && !it.startedAt && it.createdBy === actor.user.id && now - it.sentAt < VOID_GRACE_MS) ||
+    (!input.refund && yanlisOkutma(t, actor, o, it, now));
   const approverId = fresh ? null : need(actor, 'siparis.iptal', 'Gönderilmiş kalemi iptal etmek yetkili onayı gerektirir');
   const afterSend = !fresh && it.status !== 'yeni';
   const value = qty * it.unitPrice;

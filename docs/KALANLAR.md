@@ -95,7 +95,9 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
 | #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
 | #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.58.0 |
-| #… | Panelin mağaza alanları kasaya: panelin perakende kaleminde (r<numara>) barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı ve vergi kodu iner; bozuk alan yalnız kendini düşürür; kod başka üründeyse çekim düşmez; alanları bilmeyen sürümden geçişte bir kez koşulsuz çekim; bu ürünlerde altı alan kasada salt okunur (KP-22a; göç yok, profil ve menü kipi seviyesi artmaz) | 0.64.0 |
+| #364 | Panelin mağaza alanları kasaya: panelin perakende kaleminde (r<numara>) barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı ve vergi kodu iner; bozuk alan yalnız kendini düşürür; kod başka üründeyse çekim düşmez; alanları bilmeyen sürümden geçişte bir kez koşulsuz çekim; bu ürünlerde altı alan kasada salt okunur (KP-22a; göç yok, profil ve menü kipi seviyesi artmaz) | 0.64.0 |
+| #366 | Giriş ve kilit ekranında, yetkili onayında okutulan barkod PIN denemesi sayılmaz (göç ve seviye yok) | 0.65.1 |
+| #367 | Mağazada kasiyer yanlış okuttuğu satırı ilk 2 dakikada yetkilisiz siler ya da azaltır (sahibin 15 Aralık kararı; yalnız satır, satışın iptali yetkili; göç ve profil seviyesi yok; kafe sabit testle bağlı) | 0.66.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -154,18 +156,27 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
 
-- Stok defterine üyelik saatle karar verilir (`server/services/stok.ts`: siparişin açılış anı defterin başından önceyse
-  deftere girmez). Kasanın saati defter açıldıktan sonra geri giderse o arada açılan satış stoktan düşmez, iz bırakmaz;
-  sayımla düzelir. Öneri: saat yerine sıra işareti (defter başında en büyük sipariş sırası).
+- Stok defterinin başı sipariş kayıt sırasını da tutar (kasa 0.66.1): defterden sonra açılan satış, kasanın saati geri
+  alınsa da stoktan düşer. Kalan dar açık: defter açılmadan önce kasanın saati ileriyken kapanmış satış, açılışı defterin
+  başından sonra göründüğü için içeride sayılır; ödeme düzeltmesi ya da yeniden açılıp kapanma o malı ikinci kez düşer,
+  fark sayımla düzelir (iadesi ve iptali hareket yazmaz). Sıra kaydı olan defterde yalnız sıraya bakmak bu açığı kapatır,
+  ama sırayı yeniden veren her silme yolunun (bugün deneme günlerinin silinmesi ve "Denemeyi bitir") sırayı daraltmasını
+  şart koşar.
 - Satırın adet ucu (`POST /orders/:id/items/:itemId/adet`) yineleme anahtarı taşımaz: sunucu yazar ama yanıt kaybolursa
   kasiyer yeniden okutur ve satır bir fazla olur (ekran yenilenince görünür, ödemeden önce fark edilmeli). Öneri: istemci
   parti kimliği ya da beklenen adet.
 - Sunucu gizli ürünü kalem eklemede reddetmez; okutmada satış ekranı engeller, aramada çıkmaz.
-- Okuyucu eşikleri (ortalama 35 ms, `keyCode 229` okutma sayılmaz) yalnız yapay tuş olaylarıyla denendi; mağazanın gerçek
-  okuyucularıyla açılıştan önce denenmeli.
-- Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9), yanlış okutulan satırı kasiyer PIN'siz silemez, müşteri
-  ekranı eşleştirmesi satış ekranında yok, "adisyon" sözü satış ekranı dışında 18 yerde, ilk açılışta ürün listesi yine
-  iner, kilitten sonra giriş ekranında okutulan barkod PIN denemesi sayılır.
+- Okuyucu eşikleri (satış ekranında ortalama 35 ms; PIN istenen yerde en az 8 karakter, karakterler arası 50 ms;
+  `keyCode 229` okutma sayılmaz) yalnız yapay tuş olaylarıyla denendi; mağazanın gerçek okuyucularıyla açılıştan önce
+  denenmeli. PIN istenen yerde 4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz.
+  Düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış
+  ekranının dinleyicisi görür ve onun kuralı geçerlidir: çok hızlı yazılan PIN ve Enter okutma sayılabilir (onaya gitmez,
+  pencere açık kalır), tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise ilk altı hanesiyle onay PIN'i olarak gider;
+  ikisi taban sürümde de böyle. Öneri: PIN penceresi açıkken onun dinleyicisi tuşu önce görsün (satış ekranının
+  dinleyicisine dokunur).
+- Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9), müşteri ekranı eşleştirmesi satış ekranında yok,
+  "adisyon" sözü satış ekranı dışında 18 yerde, ilk açılışta ürün listesi yine iner; adet azaltmanın kayda geçen nedeni
+  ("Adet azaltıldı") cihazın dilinden gelir, şubenin dilinden değil (silme nedenleri şubenin ayarlarından).
 - Bekleyen satış: salt okunurluğu ekran sağlar, sunucu bekleyen satışa ürün ve ödeme eklemeyi reddetmez (sipariş servislerine
   dokunulmadı). Başka kasada geri çağrılan satışı izleyen ekranın salt okunurluğu da yalnız o sekmenin belleğinde: sayfa
   yenilenince satış olağan açık satış görünür ve düzenlenebilir (iki kasanın aynı açık satışa yazması bugün de serbest).

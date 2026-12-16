@@ -12,7 +12,7 @@ import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-per
 import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
-import { stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
 
@@ -271,6 +271,8 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     // Kafede tablolar boştur. Bildirimi panele gitmemiş deneme belgeleri yeniden uygulanmasın diye saklanır (KP-16b)
     denemedeUygulananlariSakla(t);
     stokTablolariniSil(t);
+    // Siparişlerin sırası (rowid) yeniden 1'den verilir: defterin başındaki sıra da iner (KP-16a; kafede defter yok)
+    stokDefterSirasiniDaralt(t);
     markRemovedDays(t, removedDates);
     // lafmaliyet'e bekleyen (eğitim) kayıtlar; siteye giden kurulum yazımları (masa kodları, Tükendi) kalır
     t.delete(schema.outbox).where(eq(schema.outbox.target, 'lafmaliyet')).run();
@@ -385,6 +387,8 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
   }
   c.items = t.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).run().changes;
   c.orders = t.delete(O).where(inArray(O.dayId, dayIds)).run().changes;
+  // Boşalan en üst sıralar (rowid) yeniden verilir: defterin başındaki sıra kalanların en büyüğüne iner (KP-16a; kafede defter yok)
+  stokDefterSirasiniDaralt(t);
   c.cashMovements = t.delete(schema.cashMovements).where(inArray(schema.cashMovements.dayId, dayIds)).run().changes;
   c.shiftCounts = t.delete(schema.shiftCounts).where(inArray(schema.shiftCounts.dayId, dayIds)).run().changes;
   t.delete(schema.businessDays).where(inArray(schema.businessDays.id, dayIds)).run();

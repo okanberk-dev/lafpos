@@ -4,6 +4,25 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.66.1 (15 Aralık 2026)
+
+- Mağaza kasasında saat geri alınınca yapılan satış da stoktan düşer.
+
+## 0.66.0 (15 Aralık 2026)
+
+- Mağaza kasasında kasiyer yanlış okuttuğu ürünü ilk 2 dakika içinde yetkili PIN'i olmadan silebilir ya da adedini
+  azaltabilir. Süre ürünün ilk okutulmasından işler; aynı ürünü yeniden okutmak süreyi uzatmaz. Silerken neden yine
+  sorulur, adedi azaltırken sorulmaz; ikisi de kimin yaptığıyla denetim kaydına geçer. Süre geçince, başka kasiyerin
+  okuttuğu üründe, fiş yazdırıldıktan ya da ödeme alındıktan sonra yetkili onayı bugünkü gibi istenir; bütün satışı iptal
+  etmek her zaman yetkili ister. Kafe kasalarında hiçbir şey değişmedi.
+
+## 0.65.1 (15 Aralık 2026)
+
+- Mağaza kasasında giriş ve kilit ekranında okutulan barkod artık PIN denemesi sayılmıyor: rakamlar PIN kutusuna
+  düşmüyor, giriş denemesi gitmiyor, "Önce giriş yapın, sonra ürünü yeniden okutun" uyarısı çıkıyor. Yetkili onayı
+  penceresinde okutulan barkod da onay PIN'i olarak gitmiyor, "önce açık pencereyi kapatın" uyarısı çıkıyor. Elle
+  girilen PIN eskisi gibi çalışır; kafe kasalarında değişiklik yok.
+
 ## 0.65.0 (15 Aralık 2026)
 
 - AsilPOS Uzaktan'da "Tümü" yalnız Türk lirasıyla çalışan şubeleri toplar. Başka para birimiyle çalışan şube (yurt
@@ -41,6 +60,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   olmazsa satış listede kalır ve yeniden "Geri çağır" aynı satışa götürür, satış iki kez işlenmez. Ödemesi alınmış satış
   bekletilmez. Bekleyen satış açık satıştır: gün sonundan önce geri çağrılıp bitirilir ya da iptal edilir. Kafe
   kasalarında hiçbir şey değişmedi.
+- Dikey tutulan tablette satış satırında ürün adı artık adet düğmelerinin yanında ezilmez: liste dar kalınca ad
+  telefondaki gibi kendi satırına iner.
 
 ## 0.61.0 (15 Aralık 2026)
 
