@@ -3509,7 +3509,16 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   ilk eşitlemede. O an kapanmış (defter açılmadan satılmış) adisyon defterin dışındadır: gün yeniden açılıp iade, iptal,
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
   rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
-  yeni adisyonla yapılır, kalan fark sayımla düzelir.
+  yeni adisyonla yapılır, kalan fark sayımla düzelir. Baş, o anki en büyük sipariş kayıt sırasını da yazar (`sira`,
+  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sipariş yalnız açılışı baştan önceyse VE sırası `sira`yı aşmıyorsa
+  dışarıdadır: defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden önce saat
+  ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca ya da ödemesi
+  düzeltilince malı ikinci kez düşer, fark sayımla düzelir; saat şartı sıranın beklenmedik biçimde yeniden verilmesine
+  karşı güvencedir).
+  Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı kalan siparişlerin
+  en büyüğüne indirir. `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate bakılır. Sipariş numarası ve kimliği
+  (ULID, saati taşır) kullanılmaz; rowid'i değiştiren VACUUM ve `orders`'ı yeniden kuran göç depoda yoktur (testle
+  denetlenir); yedek ve geri yükleme dosyanın bütünüdür, sırayı ve kaydı birlikte taşır.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
   mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
   satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye
