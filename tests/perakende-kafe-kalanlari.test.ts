@@ -7,7 +7,8 @@ import { type Harness, startApp } from './harness';
  * kafe iken açılmış happy hour ve yazılmış günlük porsiyon sayacı ile ürün ve kategori istasyonu kayıtta kalır ama mağazada
  * uygulanmaz. Happy hour fiyata binmez, porsiyon satışta sayılmaz (ürün tükenmez), açılış verisinde ikisi de yok; Yönetim ›
  * Ürünler formunun gizli alanları kayıtlı değeriyle gelirse kayıt yine yazılır (ad ve fiyat değişir), farklı değer 403
- * `profil_kapali`. Kurulum uyarısı ikisini sayar
+ * `profil_kapali`. Kurulum uyarısı ikisini sayar. Kafe iken kasada gizlenmiş ürün (sitede durabilir) mağazada satılmaz:
+ * kalem eklemede 409 `gizli_urun`
  */
 
 const PERAKENDE_TR = { v: 1, ulke: 'TR', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', ozellikler: ['barkod'] };
@@ -15,6 +16,7 @@ const PERAKENDE_TR = { v: 1, ulke: 'TR', isTuru: 'perakende', sektor: 'ev_yasam'
 let h: Harness;
 let urunId = '';
 let porsiyonluId = '';
+let gizliId = '';
 let kategoriId = '';
 let istasyonId = '';
 
@@ -33,6 +35,10 @@ describe('kafeden kalan happy hour, porsiyon ve istasyon mağazada uygulanmaz', 
     const boot = await h.acilis<BootstrapDTO>('kasa');
     expect(boot.happyHours).toHaveLength(1);
     expect(boot.products.find((p) => p.id === porsiyonluId)?.portionsLeft).toBe(1);
+  });
+
+  it('kafe iken: kasada gizli ürün (sitede durur)', async () => {
+    gizliId = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriId, name: 'Peçete', price: 1_500, kdvRate: 20, hidden: true })).id;
   });
 
   it('mağaza profili gelir (gün kapalı, satış yok); uyarı happy hour ve porsiyonu sayar', async () => {
@@ -65,6 +71,18 @@ describe('kafeden kalan happy hour, porsiyon ve istasyon mağazada uygulanmaz', 
     const { eq } = await import('drizzle-orm');
     const p = db.select().from(schema.products).where(eq(schema.products.id, porsiyonluId)).get()!;
     expect([p.portionsLeft, p.active, p.soldOutBy]).toEqual([1, true, null]);
+  });
+
+  it('kafe iken gizlenen ürün mağazada satılmaz: 409 gizli_urun, kalem yazılmaz; gizleme kalkınca satılır', async () => {
+    const o = await h.ok<{ id: string }>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const r = await h.call<{ code: string; urun: string }>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: gizliId, qty: 1 }] });
+    expect([r.status, r.json.code, r.json.urun]).toEqual([409, 'gizli_urun', 'Peçete']);
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    expect(db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, o.id)).all()).toEqual([]);
+    await h.ok('patron', 'PATCH', `/admin/products/${gizliId}`, { hidden: false });
+    const d = await h.ok<{ total: number }>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: gizliId, qty: 1 }] });
+    expect(d.total).toBe(1_500);
   });
 
   it('Ürünler formu: gizli alanın kayıtlı değeri kaydı engellemez; farklı değer 403; boşaltmak serbest', async () => {

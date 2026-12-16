@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { fmtDateLong, fmtDateShort } from '@shared/time';
-import { readLocalPref, writeLocalPref } from './hooks';
 import { REMOTE } from './remote';
+import { readLocalPref, removeLocalPref, writeLocalPref } from './tercih';
 
 export { buyuk, kucuk, t, type Dil, type DilAnahtari } from '@shared/dil';
 
@@ -11,11 +11,33 @@ export { buyuk, kucuk, t, type Dil, type DilAnahtari } from '@shared/dil';
 export const DIL_PREF = 'dil';
 
 /**
- * Cihazda seçim yoksa dil. Şubenin varsayılan dili ileride şube profilinden gelecek (KP-4): bağlandığında yalnız bu
- * işlev değişir. Bugün Türkçe
+ * Son bilinen şube dilinin anahtarı (`asilpos.pref.subeDili`): şube profilinin dili (KS04), cihazın seçimi değil. Yalnız
+ * şubenin dili Türkçe değilse yazılır; profilsiz kasada (Tuzla, Marina) hiç yazılmaz. Tarayıcı demosu aynı adreste
+ * açılabildiği için kendi anahtarında (src/lib/api.ts TOKEN_KEY gibi): demonun şubesi kasanınkini ezmez
+ */
+export const SUBE_DILI_PREF = import.meta.env.MODE === 'demo' ? 'demo.subeDili' : 'subeDili';
+
+/** Cihazda seçilen dil; seçim yoksa (ya da bozuksa) null */
+function seciliDil(): Dil | null {
+  const v = readLocalPref<unknown>(DIL_PREF, null);
+  return gecerliDil(v) ? v : null;
+}
+
+/**
+ * Bu oturumda cihazın dili seçildi mi (`setDil`, ya da açılışta okunan seçim). Seçim yerel depoya yazılamazsa (özel
+ * pencere, dolu depo) bellekte kalır; şubenin dili onu oturum boyunca ezmesin diye `subeDiliniKur` buna da bakar
+ */
+let secimVar = false;
+
+/**
+ * Cihazda seçim yoksa dil: şubenin dili (KS04; şube profilinin `dil`'i). Giriş ekranı onu GET /auth/users yanıtından,
+ * girişten sonra ekran açılış verisinin profilinden öğrenir (`subeDiliniKur`); bu cihazda saklanan son bilinen değer
+ * okunur, sunucuya ulaşılamayan açılış da o dilde olur. Hiç gelmediyse Türkçe
  */
 export function varsayilanDil(): Dil {
-  return VARSAYILAN_DIL;
+  if (REMOTE) return VARSAYILAN_DIL;
+  const v = readLocalPref<unknown>(SUBE_DILI_PREF, null);
+  return gecerliDil(v) ? v : VARSAYILAN_DIL;
 }
 
 /**
@@ -24,8 +46,25 @@ export function varsayilanDil(): Dil {
  */
 export function dilOku(): Dil {
   if (REMOTE) return VARSAYILAN_DIL;
-  const v = readLocalPref<unknown>(DIL_PREF, null);
-  return gecerliDil(v) ? v : varsayilanDil();
+  return seciliDil() ?? varsayilanDil();
+}
+
+/**
+ * Şubenin dili geldi (giriş ekranının yanıtı ya da açılış verisinin profili; alan yoksa Türkçe). Son bilinen değer
+ * saklanır: Türkçe olmayan dil yazılır, Türkçeye dönen şubenin kaydı silinir; değişmediyse yerel depoya dokunulmaz.
+ * Cihazda seçim yoksa ekran hemen o dile geçer; seçim varsa o üstündür. Seçim yazılmaz (`setDil` değil): şube dili
+ * cihazın seçimi sayılmaz. AsilPOS Uzaktan'da bir şey yapmaz (Türkçe kalır)
+ */
+export function subeDiliniKur(dil: Dil | null | undefined): void {
+  if (REMOTE) return;
+  const sube = gecerliDil(dil) ? dil : VARSAYILAN_DIL;
+  const kayitli = readLocalPref<unknown>(SUBE_DILI_PREF, null);
+  if (sube === VARSAYILAN_DIL) {
+    if (kayitli !== null) removeLocalPref(SUBE_DILI_PREF);
+  } else if (kayitli !== sube) writeLocalPref(SUBE_DILI_PREF, sube);
+  if (seciliDil() || secimVar || useDil.getState().dil === sube) return;
+  dilUygula(sube);
+  useDil.setState({ dil: sube });
 }
 
 /**
@@ -34,12 +73,15 @@ export function dilOku(): Dil {
  */
 export function dilUygula(dil: Dil) {
   etkinDiliKur(dil);
-  if (typeof document !== 'undefined') document.documentElement.lang = dilEtiketi(dil);
+  // DOM türü olmadan (açılış verisinin yolu bu modülü sunucunun tsconfig'iyle denetlenen testlerde de içe aktarır)
+  const { document } = globalThis as unknown as { document?: { documentElement: { lang: string } } };
+  if (document) document.documentElement.lang = dilEtiketi(dil);
 }
 
 export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
   dil: VARSAYILAN_DIL,
   setDil: (dil) => {
+    secimVar = true;
     writeLocalPref(DIL_PREF, dil);
     dilUygula(dil);
     set({ dil });
@@ -48,6 +90,7 @@ export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
 
 /** Açılışta (main.tsx) cihazın tercihini okur ve uygular */
 export function initDil() {
+  secimVar = seciliDil() !== null;
   const dil = dilOku();
   dilUygula(dil);
   useDil.setState({ dil });

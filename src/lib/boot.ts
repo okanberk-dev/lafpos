@@ -4,14 +4,16 @@ import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
+import { subeDiliniKur } from './dil';
 import { paraProfiliniKur } from './para';
 import { REMOTE, REMOTE_SLOW_POLL_MS, storedShop } from './remote';
 import { onSessionEnd } from './sessionEnd';
 
 /**
- * Açılış verisini alır ve ekrana verilmeden önce para biçimini şube profilinden kurar (src/lib/para.ts), mağaza kasasında
- * ürün listesini bağlar (`acilisiTamamla`). `['bootstrap']` sorgusunun her `queryFn`'i bunu kullanır. Uzaktan'da isteğin
- * kasası istek anında tutulur (yanıt geldiğinde seçim değişmiş olabilir; kasada seçim yok, hep null)
+ * Açılış verisini alır ve ekrana verilmeden önce para biçimini ve ekranın varsayılan dilini şube profilinden kurar
+ * (src/lib/para.ts, src/lib/dil.ts `subeDiliniKur`), mağaza kasasında ürün listesini bağlar (`acilisiTamamla`).
+ * `['bootstrap']` sorgusunun her `queryFn`'i bunu kullanır. Uzaktan'da isteğin kasası istek anında tutulur (yanıt
+ * geldiğinde seçim değişmiş olabilir; kasada seçim yok, hep null)
  */
 export function fetchBoot(): Promise<BootstrapDTO> {
   const sube = storedShop();
@@ -28,6 +30,7 @@ export function fetchBoot(): Promise<BootstrapDTO> {
  */
 export async function acilisiTamamla(boot: AcilisYaniti, sube: string | null = storedShop()): Promise<BootstrapDTO> {
   paraProfiliniKur(boot, sube);
+  subeDiliniKur(boot.profil?.dil);
   if (boot.products) return boot as BootstrapDTO;
   return { ...boot, products: boot.urunIsareti ? await urunListesi(boot.urunIsareti) : [] };
 }

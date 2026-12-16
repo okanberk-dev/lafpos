@@ -246,6 +246,53 @@ export const tr = {
   'kabuk.araKisa': 'Ara',
   'kabuk.anaEkranaEklendi': 'AsilPOS ana ekrana eklendi',
   'kabuk.tamEkranIzinYok': 'Tarayıcı tam ekrana izin vermedi',
+  // Kabuğun şeritleri: deneme modu, yarım kalan gerçek kullanıma geçiş ve bekleyen yönetim konsolu doğrulaması (son ikisi
+  // yalnız patrona; "kabuk.dogrulamaBekliyor"un başı shared/acilis.ts DOGRULAMA_BEKLIYOR)
+  'kabuk.deneme': 'Deneme modu: yapılan satışlar gerçek sayılmaz',
+  'kabuk.denemeyiBitir': 'Denemeyi bitir',
+  'kabuk.gecisYarim': 'Gerçek kullanıma geçiş tamamlanmadı',
+  'kabuk.gecisiTamamla': 'Geçişi tamamla',
+  'kabuk.dogrulamaBekliyor': 'Yönetim konsolu doğrulaması bekliyor: kasa şubesine bağlanmadı',
+  'kabuk.bagla': 'Bağla',
+  // Menüde olmayan ekranın başlığı (src/lib/nav.ts EXTRA_TITLE_KEYS; Türkçesi EXTRA_TITLES ile aynı)
+  'kabuk.baslik.cihaz': 'Eğitim cihazı',
+  // İnternet rozeti ve şeridi (src/components/InternetBadge.tsx; şeridin Türkçesi src/lib/internetStrip.ts)
+  'kabuk.internetYok': 'İnternet yok · {sayi} kayıt bekliyor',
+  'kabuk.internetYokIpucu': '{metin}; satış sürer, internet gelince gönderilir',
+  'kabuk.gonderildi': 'Bekleyenler gönderildi',
+  'kabuk.gonderildiSayi': 'Bekleyenler gönderildi ({sayi} kayıt)',
+  'kabuk.internetSeridi': 'İnternet yok: online ve paket siparişleri gelmiyor, satış sürüyor',
+
+  // Açılış ekranı (src/components/Acilis.tsx; aşamalar src/lib/acilis.ts) ve açılış verisi alınamayınca (src/App.tsx).
+  // Uzaktan'a özgü aşamalar ("Kafeye bağlanılıyor", "Kafenin son durumu alınıyor") Türkçe kalır. index.html'in betikten
+  // önce çizilen yazıları Türkçedir
+  'acilis.yukleniyor': 'Uygulama yükleniyor',
+  'acilis.yavas': 'Bağlantı yavaş, bekleniyor',
+  'acilis.yenidenDene': 'Yeniden dene',
+  'acilis.aciliyor': 'AsilPOS açılıyor',
+  'acilis.asama.demo': 'Demo kasa hazırlanıyor',
+  'acilis.asama.oturum': 'Oturum açılıyor',
+  'acilis.asama.veri': 'Menü ve masalar alınıyor',
+  'acilis.asama.ekran': 'Ekran hazırlanıyor',
+  'acilis.sunucuYok': 'Sunucuya bağlanılamadı',
+  'acilis.sunucuYokMetin': 'Kafedeki AsilPOS bilgisayarının açık ve aynı ağda olduğundan emin olun',
+
+  // Kasada güncelleme teklifi (src/components/UpdateOffer.tsx). Güncelleyicinin kendi iletisi Türkçedir: başka dilde
+  // yerine "guncelleme.kurulamadi" gösterilir
+  'guncelleme.yeniSurum': 'Yeni sürüm hazır',
+  'guncelleme.indirildi': 'AsilPOS {surum} indirildi. Ne zaman kurulsun?',
+  'guncelleme.gunSonunda': 'Gün sonunda güncelle',
+  'guncelleme.simdi': 'Şimdi güncelle',
+  'guncelleme.simdiEtiket': 'Şimdi güncelle:',
+  'guncelleme.simdiMetin': 'AsilPOS bir dakika kadar kapanıp kendiliğinden açılır. Açık masalar, sepetler ve oturum korunur. Satış ya da ödeme sürerken kurulmaz',
+  'guncelleme.gunSonundaEtiket': 'Gün sonunda güncelle:',
+  'guncelleme.gunSonundaMetin': 'gün kapatılınca (Z raporundan sonra) kurulur',
+  'guncelleme.elle': 'Bu kurulumda otomatik güncelleyici yok; sürüm elle kurulur',
+  'guncelleme.kuruluyor': 'Güncelleme kuruluyor',
+  'guncelleme.mesgul': 'Satış ya da ödeme bitince kurulacak.',
+  'guncelleme.kuruluyorMetin': 'AsilPOS kısa süre kapanıp kendiliğinden yeniden açılır. Açık masalar, gönderilmemiş sepetler ve oturumunuz korunur; kaldığınız ekrandan devam edersiniz',
+  'guncelleme.gunSonundaKurulacak': 'Güncelleme gün sonunda kurulacak',
+  'guncelleme.kurulamadi': 'Güncelleme kurulamadı; eski sürüm çalışıyor',
 
   // AsilPOS Uzaktan: isteğe bağlı iki adımlı giriş (giriş ekranının ikinci adımı, Uzaktan yönetim › Hesabım, Erişim'de
   // sıfırlama; docs/07-UZAKTAN-ERISIM.md). Uzaktan arayüzü Türkçedir; İngilizcesi sözlüğün bütünlüğü için
@@ -735,6 +782,8 @@ export const tr = {
   'perakende.yuzdeFazla': 'Yüzde 100’ü geçemez',
   'perakende.tutarFazla': 'Tutar ara toplamı geçemez',
   'hata.line_not_mergeable': 'Bu satıra eklenemez; ürün yeni satır olarak eklenir',
+  // Sunucu kasada gizli ürünü mağazada satmaz (server/services/orders.ts); Türkçesi sunucunun iletisi, ürünün adı yanıtın `urun`unda
+  'hata.gizli_urun': '{urun} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   // Satışı bekletme ve geri çağırma (KP-15b; server/services/bekleyen-satis.ts). `hata.*`: Türkçesi sunucunun iletisinin aynısı
   'perakende.beklet': 'Beklet',
   'perakende.bekletIpucu': 'Satış listede bekler, yeni satış açılır',
@@ -769,6 +818,7 @@ export const tr = {
   'hata.beklet_bos': 'Satışta ürün yok, bekletilecek bir şey yok',
   'hata.bekleyen_kapandi': 'Bu satış bu arada kapanmış ya da iptal edilmiş',
   'hata.bekleyen_alindi': 'Bu satış artık beklemiyor: başka bir kasada geri çağrıldı',
+  'hata.bekleyen_satis': 'Bu satış bekliyor: ürün eklemek ya da ödeme almak için önce “Satışa devam et”e basın',
   // ── Ödeme penceresinin sonuç ekranı (kafe ve mağaza; Türkçesi eski metnin aynısı) ──
   'odemeSonuc.kapandi': 'Adisyon kapandı',
   'odemeSonuc.pay': 'Pay {pay} alındı',

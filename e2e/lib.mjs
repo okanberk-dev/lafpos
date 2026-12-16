@@ -181,10 +181,15 @@ export async function launchBrowser() {
   return chromium.launch({ headless: process.env.ASILPOS_E2E_HEADED !== '1', ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
 }
 
-/** Rolün oturum jetonunu sayfa açılmadan yerleştirir; konsol ve ağ hatalarını toplar */
-export async function openContext(browser, viewport, token) {
+/**
+ * Rolün oturum jetonunu sayfa açılmadan yerleştirir; konsol ve ağ hatalarını toplar. `dil` verilirse cihazın dil seçimi
+ * de yerleşir (`asilpos.pref.dil`, src/lib/dil.ts): seçimsiz cihaz şubenin dilinde açılır (KS04), Türkçe metinlerle yazılmış
+ * denetimler İngilizce şubede `{ dil: 'tr' }` ile açar
+ */
+export async function openContext(browser, viewport, token, { dil } = {}) {
   const context = await browser.newContext({ ...SWEEP_VIEWPORTS[viewport], locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce' });
   if (token) await context.addInitScript((t) => localStorage.setItem('asilpos.token', t), token);
+  if (dil) await context.addInitScript((d) => localStorage.setItem('asilpos.pref.dil', JSON.stringify(d)), dil);
   const page = await context.newPage();
   const problems = [];
   page.on('console', (m) => {
@@ -199,7 +204,7 @@ export async function openContext(browser, viewport, token) {
 
 /**
  * Yükleme göstergeleri kaybolana dek bekler (SSE bağlantısı açık kaldığı için ağ sessizliği beklenmez): açılış ekranı
- * (index.html `#acilis`, uygulama hazır olunca kalkar) ve kabuktaki çark
+ * (index.html `#acilis`, uygulama hazır olunca kalkar; React'teki eşinin durum satırı ekranın dilinde) ve kabuktaki çark
  */
 export async function settle(page) {
   await page.waitForLoadState('load');
@@ -209,7 +214,7 @@ export async function settle(page) {
       const main = document.querySelector('main') ?? document.querySelector('#root > *');
       if (!main) return false;
       const text = document.body.innerText;
-      return !/AsilPOS (açılıyor|hazırlanıyor)/.test(text) && !document.querySelector('main .animate-spin');
+      return !/AsilPOS (açılıyor|hazırlanıyor|is starting)/.test(text) && !document.querySelector('main .animate-spin');
     }, null, { timeout: 8000 })
     .catch(() => null);
   await page.waitForTimeout(250);
