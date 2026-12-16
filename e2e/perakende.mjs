@@ -2138,9 +2138,10 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
 const ODEME_TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:tutar|kalan\p{L}*|kalem\p{L}*|seç\p{L}*|verilen|tam|nakit|kart|eksik|al|alındı|alınan|toplam|ödenen|adet|adedi|iptal\p{L}*|neden|tür\p{L}*|hesap|müşteri|sınır|yaz|pay\p{L}*ları)(?![\p{L}\d])/iu;
 /**
  * Ödeme penceresinin içindeki ortak bileşenlerin metni (pencerenin Kapat'ı, adet seçicinin Azalt ve Artır'ı, sorunun
- * Vazgeç'i ve boş alan iletisi): ortak düğmelerin çevirisi ayrı iştir (KS07), burada sorun sayılmaz
+ * Vazgeç'i, boş alan iletisi ve zorunlu alanın "zorunlu" ipucu, src/components/ui/Field.tsx `requiredHint`): ortak
+ * bileşenlerin çevirisi ayrı iştir (KS07), burada bilerek sorun sayılmaz
  */
-const ORTAK_BILESEN = new Set(['Kapat', 'Azalt', 'Artır', 'Kaldır', 'Vazgeç', 'Bu alan boş bırakılamaz']);
+const ORTAK_BILESEN = new Set(['Kapat', 'Azalt', 'Artır', 'Kaldır', 'Vazgeç', 'Bu alan boş bırakılamaz', 'zorunlu']);
 
 /**
  * Ödeme penceresi İngilizce (KS08; KP-32/3): dil seçimi olmayan kasa şubenin dilinde (İngilizce) açılır. Satışın ödeme

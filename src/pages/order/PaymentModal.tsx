@@ -886,8 +886,9 @@ export function PaymentModal({
                     return (
                       <div key={i.id} className={cn('flex items-center gap-2 py-1 pl-3 pr-1', choice(sel > 0))}>
                         <button aria-pressed={sel > 0} className="min-h-11 min-w-0 flex-1 text-left" onClick={() => setSelection({ ...selection, [i.id]: sel === left ? 0 : left })}>
-                          {/* Dar pencerede kısalan ad ipucunda (320 px telefonda adet seçicinin yanında) */}
-                          <span className="block truncate text-sm font-medium text-ink" title={i.name}>
+                          {/* Dar pencerede kısalan ad ipucunda (mağaza; 320 px telefonda adet seçicinin yanında). Kafede
+                              ipucu yok: kafe kasasının çizimi bayt bayt aynı kalır */}
+                          <span className="block truncate text-sm font-medium text-ink" title={magaza ? i.name : undefined}>
                             {i.name} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
                           </span>
                           <span className="tabular block text-xs text-muted">
