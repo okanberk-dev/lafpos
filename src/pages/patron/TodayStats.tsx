@@ -538,8 +538,18 @@ export const PAY_KINDS = [
   { key: 'diger', label: 'Diğer', color: 'var(--k-pay-diger)' },
 ] as const;
 const MEAL_NAME = /yemek|multinet|pluxee|sodexo|ticket|edenred|setcard|metropol|paye/i;
-/** Türün grubu: önce Z alanı; alan yoksa (eski özet, örnek gün) ödeme türünün adından */
-export function payKind(p: { name: string; zField?: string }): (typeof PAY_KINDS)[number]['key'] {
+/**
+ * Türün grubu: önce Z alanı; alan yoksa (eski özet, örnek gün) ödeme türünün adından. `yemekKarti`: şubenin yemek kartı kapısı
+ * (shared/profil-ekranlari.ts; mağazada ve Türkiye dışında kapalı): kapalıyken yemek kartı grubu yok, o gruba düşecek ödeme
+ * Diğer'e girer (toplam aynı). Verilmezse açık: bugünkü gruplar
+ */
+export function payKind(p: { name: string; zField?: string }, yemekKarti = true): (typeof PAY_KINDS)[number]['key'] {
+  const k = payKindOf(p);
+  return k === 'yemek' && !yemekKarti ? 'diger' : k;
+}
+/** Şubede görünen ödeme grupları: yemek kartı kapısı kapalıysa yemek kartı satırı yok */
+export const payKindsFor = (yemekKarti = true) => (yemekKarti ? PAY_KINDS : PAY_KINDS.filter((k) => k.key !== 'yemek'));
+function payKindOf(p: { name: string; zField?: string }): (typeof PAY_KINDS)[number]['key'] {
   if (p.zField === 'cash') return 'nakit';
   if (p.zField === 'card') return 'kart';
   if (p.zField === 'meal_card') return 'yemek';
@@ -566,10 +576,10 @@ export function PaymentBar({ payments, className }: { payments: { name: string; 
   );
 }
 
-export function PaymentMix({ payments }: { payments: { name: string; zField?: string; amount: number; count: number }[] }) {
+export function PaymentMix({ payments, yemekKarti = true }: { payments: { name: string; zField?: string; amount: number; count: number }[]; yemekKarti?: boolean }) {
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
-  const groups = PAY_KINDS.map((k) => {
-    const rows = payments.filter((p) => payKind(p) === k.key);
+  const groups = payKindsFor(yemekKarti).map((k) => {
+    const rows = payments.filter((p) => payKind(p, yemekKarti) === k.key);
     const amount = rows.reduce((a, r) => a + r.amount, 0);
     return { ...k, rows, amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
   });

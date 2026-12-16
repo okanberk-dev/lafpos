@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
 import type { UrunDuzenle } from '@shared/kontrol';
+import { birimAdimi, type ParaBicimi, paraAdi, paraAyari } from '@shared/money';
 import {
   anMetni,
   FIYAT_SAATLIK_EN_COK,
@@ -79,6 +80,18 @@ function istekKimligi(): string {
 const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).toISOString().slice(0, 16);
 
 /**
+ * Yuvarlama seçenekleri şubenin parasıyla (KP-11/4): Türk lirasında bugünkü "Tam lira", "5 ₺", "Kuruşlu"; tam şilinde
+ * "Tam şilin", "KES 5" (kuruşlu yuvarlama yok: kasa ve panel kesirli şilini almaz)
+ */
+export function yuvarlamaSecenekleri(para: ParaBicimi): { value: string; label: string }[] {
+  return [
+    { value: '100', label: `Tam ${paraAdi('tr', para).ana}` },
+    { value: '500', label: fiyatMetni({ priceMinor: 500, priceMinorL: null }, para) },
+    ...(birimAdimi(para.kesir) === 1 ? [{ value: '1', label: 'Kuruşlu' }] : []),
+  ];
+}
+
+/**
  * Toplu % fiyat değişikliği (Uzaktan dalga 2; sahibin 5 Ara isteği). Seçili ürünlerin fiyatı aynı yüzdeyle (iki boyda
  * ikisi de), seçilen adıma yuvarlanarak değişir. Önce açık önizleme: her ürünün eski → yeni fiyatı ve değişimi (tek
  * pencereyle aynı kural: ±25 % sarı, ±50 % ya da iki katı kırmızı); yazılamayanlar nedeniyle ayrı. Büyük değişim varsa
@@ -122,6 +135,8 @@ export function TopluPenceresi({
 }) {
   const qc = useQueryClient();
   const formId = useId();
+  // Seçili şubenin parası (pencere yalnız seçili şubenin listesinden açılır)
+  const para = paraAyari();
   const [yuzde, setYuzde] = useState('');
   const [adim, setAdim] = useState<TopluAdim>(100);
   const [gec, setGec] = useState<Gecerlilik>('hemen');
@@ -268,7 +283,7 @@ export function TopluPenceresi({
     if (o && liste.length) void calistir(liste, o);
   };
 
-  const fiyatYazisi = (p: { m: number; l: number | null }) => fiyatMetni({ priceMinor: p.m, priceMinorL: p.l });
+  const fiyatYazisi = (p: { m: number; l: number | null }) => fiyatMetni({ priceMinor: p.m, priceMinorL: p.l }, para);
   const radyo = 'mt-0.5 size-5 shrink-0 accent-[var(--admin-ink-fill)]';
   const zamanSecilir = !!menu && urunler.some((u) => u.kalem?.zamanli === true);
   const basarisiz = (sonuclar ?? []).filter((x) => !x.ok).length;
@@ -320,11 +335,7 @@ export function TopluPenceresi({
                   label="Yuvarlama"
                   value={String(adim)}
                   onChange={(v) => setAdim(Number(v) as TopluAdim)}
-                  options={[
-                    { value: '100', label: 'Tam lira' },
-                    { value: '500', label: '5 ₺' },
-                    { value: '1', label: 'Kuruşlu' },
-                  ]}
+                  options={yuvarlamaSecenekleri(para)}
                   wrap
                 />
               </fieldset>

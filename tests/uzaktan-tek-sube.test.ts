@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -13,7 +14,8 @@ import { yerelFiyatDuzenlemesi } from '../src/pages/kontrol/yardimci';
 
 /**
  * AsilPOS Uzaktan'da tek kasa seçiliyken o kasanın profili (KP-11/2; docs/09-KENYA-PERAKENDE.md KP-11): kapılar (masa,
- * bar, platform, happy hour), rapor sekmeleri, şubeler yan yana ve yerel ürünün fiyat penceresi o kasanın para birimiyle.
+ * bar, platform, happy hour), rapor sekmeleri, şubeler yan yana ve yerel ürünün fiyat penceresi o kasanın para birimiyle
+ * (şubeler yan yana'nın fiyat penceresi sütunun parasıyla, KP-11/4: tests/uzaktan-yonetim-magaza.test.ts).
  * "Tümü"de profil yok sayılır. Profilsiz kasada (Tuzla, Marina) hiçbir şey değişmez. Para biçiminin kendisi ve kasa geçişi:
  * tests/para-bicimi.test.ts. Veri uydurmadır
  */
@@ -182,7 +184,7 @@ describe('yerel ürünün fiyat penceresinin denetimi ekranın para biriminde (y
 
 // ─── Şubeler yan yana (src/pages/kontrol/SubelerYanYana.tsx) ─────────────────────────────────────────────────
 
-describe('şubeler yan yana: her sütun kendi şubesinin parasıyla; ekranınkinden başka para birimli sütun burada yazılmaz', () => {
+describe('şubeler yan yana: her sütun kendi şubesinin parasıyla; başka para birimli sütun da yazılır (pencere sütunun parasıyla)', () => {
   const urun = (id: string, name: string, price: number, o: Partial<ProductDTO>): ProductDTO =>
     ({ id, name, categoryId: 'c1', price, priceL: null, active: true, hidden: false, isService: false, sort: 1, extSource: null, extId: null, image: null, ...o }) as unknown as ProductDTO;
   const boot = (products: ProductDTO[], profil?: SubeProfili): Partial<BootstrapDTO> => ({ products, categories: [{ id: 'c1', name: 'Ürünler', sort: 1 }] as BootstrapDTO['categories'], integrations: { laffogatoUrl: null } as unknown as BootstrapDTO['integrations'], ...(profil ? { profil } : {}) });
@@ -227,22 +229,26 @@ describe('şubeler yan yana: her sütun kendi şubesinin parasıyla; ekranınkin
     expect(html).not.toContain('KES');
   });
 
-  it('Türk lirasıyla çalışan şube seçiliyken (ya da "Tümü"): şilinli sütun kendi biçimiyle görünür, burada yazılmaz', () => {
+  it('Türk lirasıyla çalışan şube seçiliyken (ya da "Tümü"): şilinli sütun kendi biçimiyle görünür ve yazılır (KP-11/4)', () => {
     const html = ciz([tuzla, nairobi]);
     expect(duz(html)).toContain('|₺215|');
     expect(duz(html)).toContain(`|KES${NB}5,260|`);
     expect(duz(html)).toContain(`|Panelde şu an KES${NB}5,500|`);
     expect(dugme(html, 'Matcha Latte', 'Tuzla')).toBe(true);
-    expect(dugme(html, 'Kikoy Throw', 'Nairobi')).toBe(false);
-    expect(html).toContain('title="Başka para biriminde: şubeyi seçip değiştirin"');
+    expect(dugme(html, 'Kikoy Throw', 'Nairobi')).toBe(true);
+    expect(html).not.toContain('Başka para biriminde');
   });
 
-  it('şilinli şube seçiliyken: onun sütunu yazılır, Türk lirasıyla çalışan sütun yazılmaz; biçimler karışmaz', () => {
+  it('şilinli şube seçiliyken: iki sütun da yazılır; biçimler karışmaz', () => {
     ekranParasi(KES);
     const html = ciz([tuzla, nairobi]);
     expect(duz(html)).toContain('|₺215|');
     expect(duz(html)).toContain(`|KES${NB}5,260|`);
     expect(dugme(html, 'Kikoy Throw', 'Nairobi')).toBe(true);
-    expect(dugme(html, 'Matcha Latte', 'Tuzla')).toBe(false);
+    expect(dugme(html, 'Matcha Latte', 'Tuzla')).toBe(true);
+  });
+
+  it('fiyat penceresi sütunun parasını alır (seçili şubeninkinden başka olsa da)', () => {
+    expect(readFileSync(new URL('../src/pages/kontrol/SubelerYanYana.tsx', import.meta.url), 'utf8')).toMatch(/dukkan=\{acikSutun\.shop\.id\}\s+para=\{acikSutun\.para\}/);
   });
 });

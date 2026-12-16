@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { KPill } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { PAY_KINDS, payKind } from './TodayStats';
+import { payKind, payKindsFor } from './TodayStats';
 
 /**
  * Patron panelinin Keel düzeni (DESIGN.md §0; sahibin isteği, 22 Kas 2026: "tasarımı patron panel için bununla birebir
@@ -109,12 +109,14 @@ export function CompareBars({ today, items }: { today: number; items: { key: str
 
 /**
  * Koyu kart: ödeme türleri (nakit, kart, yemek kartı, diğer) yarım halka göstergede, altında tür tür tutar ve yüzde.
- * Açık temada mürekkep zemin, gecede açık zemin (`.k-inverse`); renkler o zemine göre (src/styles/keel.css)
+ * Açık temada mürekkep zemin, gecede açık zemin (`.k-inverse`); renkler o zemine göre (src/styles/keel.css). `yemekKarti`:
+ * şubenin yemek kartı kapısı (patron paneli şubenin profilinden verir; mağazada ve Türkiye dışında kapalı): kapalıyken
+ * yemek kartı satırı yok, adıyla o gruba düşen ödeme Diğer'de. Verilmezse bugünkü dört satır
  */
-export function PaymentGaugeCard({ payments, className }: { payments: { name: string; zField?: string; amount: number; count: number }[]; className?: string }) {
+export function PaymentGaugeCard({ payments, className, yemekKarti = true }: { payments: { name: string; zField?: string; amount: number; count: number }[]; className?: string; yemekKarti?: boolean }) {
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
-  const groups = PAY_KINDS.map((k) => {
-    const rows = payments.filter((p) => payKind(p) === k.key);
+  const groups = payKindsFor(yemekKarti).map((k) => {
+    const rows = payments.filter((p) => payKind(p, yemekKarti) === k.key);
     const amount = rows.reduce((a, r) => a + r.amount, 0);
     return { ...k, amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
   });

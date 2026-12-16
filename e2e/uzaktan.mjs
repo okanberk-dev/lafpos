@@ -423,20 +423,26 @@ const KE_MAGAZA = {
 
 /**
  * Tek şube seçiliyken o şubenin profili (KP-11/2): Kenya mağazası şilinle ve profilin yereliyle; masa, bar ve kafe
- * raporları yok; yerel ürünün fiyat penceresinde yazılan "5,000" beş bin şilin gider. Örnek bulut her şubeye örnek günü
- * verir: Nairobi'nin açılış verisine mağaza profili ve mağaza kasasının ayarları (self servis, bar kapalı) eklenir, kasanın
- * gerçek anlık görüntüsü gibi. Ardından "Tümü" (toplam değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz). Bulgular
+ * raporları yok; yerel ürünün fiyat penceresinde yazılan "5,000" beş bin şilin gider. Uzaktan yönetimde (KP-11/4): ödeme
+ * dağılımında yemek kartı satırı yok, Kasa sekmesinde servis modu ve paket servis anahtarları kartı yok, ürün formunun
+ * etiketi ve ilk değeri şilinle, büyük boy uyarısında satış adı ülkenin büyük harfiyle ("PILLOW"). Örnek bulut her şubeye
+ * örnek günü verir: Nairobi'nin açılış verisine mağaza profili ve mağaza kasasının ayarları (self servis, bar kapalı)
+ * eklenir, kasanın gerçek anlık görüntüsü gibi; boy adımında bir de yerel tek boylu ürün ("Pillow"). Ardından "Tümü" (toplam değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz). Bulgular
  * şube taramasının dizisine (konsol, sayfa hatası ve 4xx oraya yazılır), her adımda ayrı; sayfa sayısını döner
  */
 async function kenyaFlow(context, page, problems, base, viewport, failures) {
   const where = (r) => `uzaktan · ${viewport} · Kenya mağazası › ${r}`;
+  // Boy adımının yerel ürünü: açılış verisinin ilk yerel ürününün kopyası, tek boy, 1.500 şilin
+  let pillow = false;
   const kenyaBoot = async (r) => {
     if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
     const headers = { ...r.request().headers() };
     delete headers['if-none-match'];
     const res = await r.fetch({ headers });
     const boot = await res.json();
-    await r.fulfill({ response: res, json: { ...boot, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
+    const ornek = boot.products.find((p) => !p.extSource && !p.hidden && !p.isService);
+    const products = pillow && ornek ? [...boot.products, { ...ornek, id: 'e2e-pillow', name: 'Pillow', posName: null, price: 150_000, priceL: null, sort: 9999 }] : boot.products;
+    await r.fulfill({ response: res, json: { ...boot, products, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
   };
   await context.route('**/api/bootstrap', kenyaBoot);
   const duz = (t) => (t ?? '').replace(/\u00a0/g, ' ');
@@ -472,6 +478,8 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (metin.includes('₺')) problems.push('patron panelinde Türk lirası simgesi var');
       if ((await page.locator('a[href="/masalar"]').count()) > 0) problems.push('mağaza seçiliyken menüde Masalar var');
       if ((await page.locator('a[href="/mutfak"]').count()) > 0) problems.push('mağaza seçiliyken menüde Bar var');
+      // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok
+      if (metin.includes('Yemek kartı')) problems.push('mağazanın ödeme dağılımında Yemek kartı satırı var');
     });
     // Masalar adresi de açılmaz: patron paneline döner
     pages += await adim('masalar', async () => {
@@ -517,6 +525,37 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       const veri = giden[0]?.veri;
       if (giden.length !== 1 || giden[0].tur !== 'urun.duzenle' || veri?.fiyat !== 500_000) problems.push(`kasaya giden fiyat beş bin şilin değil: ${JSON.stringify(giden)}`);
     });
+    // Kasa sekmesi: mağazada servis modu (self servis) ve paket servis anahtarları kartı yok; gün sonu ve açılış nakdi var
+    pages += await adim('kasa-sekmesi', async () => {
+      await ac('/uzaktan-yonetim?sekme=kasa');
+      await page.getByRole('heading', { name: 'Gün sonu ve güncelleme' }).waitFor({ timeout: 15_000 });
+      for (const ad of ['Servis modu', 'Paket servis anahtarları']) if ((await page.getByRole('heading', { name: ad, exact: true }).count()) > 0) problems.push(`mağazada "${ad}" kartı var`);
+      if ((await ana()).includes('₺')) problems.push('Kasa sekmesinde Türk lirası simgesi var');
+    });
+    // Ürün formu: etiket ve ilk değer şilinle; büyük boy eklenince satış adı ülkenin büyük harfiyle ("PILLOW", "PİLLOW" değil)
+    pillow = true;
+    pages += await adim('boy-uyarisi', async () => {
+      await ac('/uzaktan-yonetim?sekme=menu');
+      await page.getByRole('button', { name: 'Düzenle: Pillow' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Ürünü düzenle' });
+      await pencere.waitFor({ timeout: 5000 });
+      const fiyat = pencere.getByRole('textbox', { name: /^Fiyat \(KES\)/ });
+      if ((await fiyat.count()) !== 1) problems.push('ürün formunun fiyat etiketi şilinle değil');
+      else if ((await fiyat.inputValue()) !== '1500') problems.push(`fiyat kutusunun ilk değeri ${JSON.stringify(await fiyat.inputValue())}, beklenen "1500"`);
+      if ((await pencere.getByText(/\(₺\)/).count()) > 0) problems.push('ürün formunda Türk lirası etiketi var');
+      await pencere.getByRole('textbox', { name: /^L fiyatı \(KES\)/ }).fill('2,000');
+      await pencere.getByRole('button', { name: 'Kasaya gönder' }).click();
+      const onay = page.getByRole('dialog', { name: 'Paneldeki satış adı değişecek' });
+      await onay.waitFor({ timeout: 5000 });
+      const metin = duz(await onay.textContent());
+      if (!metin.includes('“PILLOW MEDIUM” / “PILLOW LARGE”') || metin.includes('PİLLOW')) problems.push(`boy uyarısı ülkenin büyük harfiyle değil: ${metin.slice(0, 200)}`);
+      await check(page, viewport, problems);
+      await onay.getByRole('button', { name: 'Vazgeç' }).click();
+      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      await pencere.waitFor({ state: 'detached', timeout: 5000 });
+      if (giden.some((g) => g.veri?.fiyatL != null)) problems.push(`vazgeçilen büyük boy kasaya gitti: ${JSON.stringify(giden)}`);
+    });
+    pillow = false;
     await context.unroute('**/api/kontrol/komut', komut);
     await context.unroute('**/api/kontrol/menu**', kapaliPanel);
     await context.unroute('**/api/kontrol/durum', connectedPanel);

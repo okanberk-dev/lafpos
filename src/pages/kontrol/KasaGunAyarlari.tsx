@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { type AyarKapanis, type KontrolDurumu, otomatikSaatMetni } from '@shared/kontrol';
-import { parseTL, tl } from '@shared/money';
+import { paraSimgesi, parseTL, tl } from '@shared/money';
 import { hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -10,6 +10,7 @@ import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, type SekmeProps } from './ortak';
+import { fiyatGirdisi } from './yardimci';
 
 /** Kapanış ve otomatik gün sonu ipucu (kasadaki Ayarlar'la aynı söz) */
 const GECE_IPUCU = 'Gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)';
@@ -171,7 +172,7 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
     >
       {neden && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{neden}</p>}
       <div className="grid gap-4 p-5 sm:grid-cols-2">
-        <Field label="Doğru açılış nakdi (₺)" error={hata.tutar}>
+        <Field label={`Doğru açılış nakdi (${paraSimgesi()})`} error={hata.tutar}>
           <Input
             inputMode="decimal"
             value={tutar}
@@ -180,7 +181,7 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
               setTutar(e.target.value);
               setHata((x) => ({ ...x, tutar: undefined }));
             }}
-            placeholder={gun ? String(gun.acilis / 100).replace('.', ',') : ''}
+            placeholder={gun ? fiyatGirdisi(gun.acilis) : ''}
             className="tabular"
           />
         </Field>

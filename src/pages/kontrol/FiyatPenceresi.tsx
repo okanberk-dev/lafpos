@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Store, X } from 'lucide-react';
 import { type FormEvent, useId, useRef, useState } from 'react';
-import { parseTL } from '@shared/money';
+import { type ParaBicimi, paraAyari } from '@shared/money';
 import {
   anMetni,
   ayniFiyat,
@@ -13,7 +13,6 @@ import {
   type Duzenleyici,
   enBuyukDegisim,
   etkilenenSubeler,
-  FIYAT_EN_AZ,
   type FiyatIstegi,
   fiyatMetni,
   fiyatOzeti,
@@ -43,7 +42,7 @@ import { cn } from '@/lib/cn';
 import { fiyatIptal, fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { FormAlti, FormHatasi, NOT } from './ortak';
-import { fiyatGirdisi } from './yardimci';
+import { fiyatGirdisi, panelFiyatGirdisi } from './yardimci';
 
 type Gecerlilik = 'hemen' | 'yarin' | 'baska';
 
@@ -95,6 +94,10 @@ const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).to
  * seçilir; yalnız L'nin zamanlı değişiminde satırın M'yi de taşıdığı söylenir. Panelde bekleyen her satırın yanında "İptal
  * et" (panelin okuması `iptal: true` derken): onayla, aynı istek kimliğiyle yeniden denenir; Tuzla'nın satırı Marina'yı da
  * etkiliyorsa panel yalnız sahibe izin verir. `dukkan`: öteki şubenin penceresi (Şubeler yan yana) o kurulumun başlığıyla
+ *
+ * Tutarlar şubenin para biçimiyle yazılır ve okunur (KP-11/4): `para` verilirse onunla (Şubeler yan yana: sütundaki şubenin
+ * parası, seçili şubeninkinden başka olsa da), yoksa ekranın biçimiyle (seçili kasanın profilinden). Fiyat kutusunun ilk
+ * değeri o biçimin ondalık ayracıyla; "5,000" şilinli şubede beş bin şilin. Türk lirasında çizim bugünkü gibi
  */
 export function FiyatPenceresi({
   urun,
@@ -108,6 +111,7 @@ export function FiyatPenceresi({
   sahip,
   baslangic,
   dukkan,
+  para = paraAyari(),
   onYazildi,
   onClose,
 }: {
@@ -125,6 +129,8 @@ export function FiyatPenceresi({
   baslangic?: { m: number; l: number | null } | null;
   /** İstek seçili şube yerine bu kuruluma gider (Şubeler yan yana: öteki şubenin penceresi) */
   dukkan?: string;
+  /** Şubenin para biçimi (Şubeler yan yana: sütunun şubesininki); verilmezse ekranın biçimi */
+  para?: ParaBicimi;
   /** Hemen yazılan fiyat (satır kasaya geçişi izler) */
   onYazildi?: (r: FiyatYaniti, yeni: { m: number; l: number | null }) => void;
   onClose: () => void;
@@ -135,8 +141,8 @@ export function FiyatPenceresi({
   /** Pencerenin gördüğü kalem: `surum` ve "hangi boy değişti" bundan; panel bu arada değiştiyse yenilenir (uyarıyla) */
   const [gorulen, setGorulen] = useState(kalem);
   const [degisti, setDegisti] = useState(false);
-  const [m, setM] = useState(fiyatGirdisi(baslangic?.m ?? kalem.fiyat.priceMinor));
-  const [l, setL] = useState(tek ? '' : fiyatGirdisi(baslangic?.l ?? kalem.fiyat.priceMinorL));
+  const [m, setM] = useState(fiyatGirdisi(baslangic?.m ?? kalem.fiyat.priceMinor, para));
+  const [l, setL] = useState(tek ? '' : fiyatGirdisi(baslangic?.l ?? kalem.fiyat.priceMinorL, para));
   /** Ana şubenin yazımında öteki şubeler için seçim (409 `taban_etkiler`'den sonra, panel biliyorsa); varsayılan "yalnız bu şube" */
   const [secim, setSecim] = useState<TakipciSecimi | null>(null);
   const [takipci, setTakipci] = useState<Takipci>('sabitle');
@@ -159,8 +165,8 @@ export function FiyatPenceresi({
   const gorulenYenile = (yeni: PanelKalem) => {
     if (yeni.surum === gorulen.surum) return;
     const eski = gorulen.fiyat;
-    setM((x) => (parseTL(x) === eski.priceMinor ? fiyatGirdisi(yeni.fiyat.priceMinor) : x));
-    if (!tek) setL((x) => (parseTL(x) === eski.priceMinorL ? fiyatGirdisi(yeni.fiyat.priceMinorL) : x));
+    setM((x) => (para.parse(x) === eski.priceMinor ? fiyatGirdisi(yeni.fiyat.priceMinor, para) : x));
+    if (!tek) setL((x) => (para.parse(x) === eski.priceMinorL ? fiyatGirdisi(yeni.fiyat.priceMinorL, para) : x));
     setGorulen(yeni);
     setDegisti(true);
   };
@@ -192,12 +198,9 @@ export function FiyatPenceresi({
    * değişimin onayı verildi (aynı gönderimin seçimle tekrarında yeniden sorulmaz)
    */
   const gonder = async (oteki?: OtekiSecim, onaylandi = false): Promise<void> => {
-    const pm = parseTL(m);
-    if (pm == null || pm <= 0) return setAlan({ alan: 'm', metin: 'Fiyatı yazın (ör. 75)' });
-    if (pm < FIYAT_EN_AZ) return setAlan({ alan: 'm', metin: 'Fiyat en az 1 ₺' });
-    const pl = tek ? null : parseTL(l);
-    if (!tek && (pl == null || pl <= 0)) return setAlan({ alan: 'l', metin: 'L fiyatını yazın (ör. 100)' });
-    if (pl != null && pl < FIYAT_EN_AZ) return setAlan({ alan: 'l', metin: 'L fiyatı en az 1 ₺' });
+    const girdi = panelFiyatGirdisi({ m, l, tek }, para);
+    if (!girdi.ok) return setAlan({ alan: girdi.alan, metin: girdi.metin });
+    const { m: pm, l: pl } = girdi;
     const effectiveFrom = gec === 'hemen' || !zamanli ? null : gec === 'yarin' ? menu.yarin0500 : yerelAndan(an);
     if (gec === 'baska' && zamanli && (!effectiveFrom || Date.parse(effectiveFrom) < Date.now() - 5 * 60_000)) return setAlan({ alan: 'an', metin: 'Geçerlilik anını seçin (geçmiş olamaz)' });
     setAlan(null);
@@ -206,7 +209,7 @@ export function FiyatPenceresi({
     const d = enBuyukDegisim([degisimOrani(k.fiyat.priceMinor, pm), ...(tek || pl == null ? [] : [degisimOrani(k.fiyat.priceMinorL || null, pl)])]);
     const onayAnahtari = JSON.stringify([pm, pl, effectiveFrom, k.fiyat.priceMinor, k.fiyat.priceMinorL]);
     if (!onaylandi && onayli.current !== onayAnahtari && d.seviye === 'tehlike' && d.oran != null) {
-      const ozet = fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: pm, l: pl }, tek, gecerlilik: gecerlilikMetni(effectiveFrom) });
+      const ozet = fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: pm, l: pl }, tek, gecerlilik: gecerlilikMetni(effectiveFrom), para });
       const ok = await confirmDialog({ title: 'Fiyat çok değişiyor', body: `${ozet}. Değişim ${oranMetni(d.oran)}: yazım hatası olmadığından emin olun`, confirmLabel: 'Yine de yaz', tone: 'danger' });
       if (!ok) return;
       onayli.current = onayAnahtari;
@@ -283,7 +286,7 @@ export function FiyatPenceresi({
    */
   const iptalEt = async (b: PanelBekleyen) => {
     if (bekle || iptalBekle || gonderiliyor.current) return;
-    const ne = `${menu.subeAdi} · ${urun.ad}: ${anMetni(b.effectiveFrom)} itibarıyla bekleyen ${bekleyenMetni(b, tek)}`;
+    const ne = `${menu.subeAdi} · ${urun.ad}: ${anMetni(b.effectiveFrom)} itibarıyla bekleyen ${bekleyenMetni(b, tek, para)}`;
     const ok = await confirmDialog({
       title: 'Bekleyen fiyatı iptal et',
       body: `${ne} iptal edilsin mi? O anda fiyat değişmez, bugünkü hâliyle kalır${menu.home ? '. Bu fiyat başka şubeyi de etkiliyorsa iptali yalnız sahip yapar' : ''}`,
@@ -340,11 +343,11 @@ export function FiyatPenceresi({
     : [{ value: 'hemen', label: 'Hemen' }];
   const alanin = (a: 'm' | 'l' | 'an') => (alan?.alan === a ? alan.metin : null);
   // Özet satırı ve değişimin büyüklüğü (yazılan değerden, her tuşta)
-  const ym = parseTL(m);
-  const yl = tek ? null : parseTL(l);
+  const ym = para.parse(m);
+  const yl = tek ? null : para.parse(l);
   const yeniVar = ym != null && ym > 0 && (tek || (yl != null && yl > 0));
   const efSecim = gec === 'hemen' || !zamanli ? null : gec === 'yarin' ? menu.yarin0500 : yerelAndan(an);
-  const ozetSatiri = yeniVar ? fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: ym!, l: yl }, tek, gecerlilik: gecerlilikMetni(efSecim) }) : null;
+  const ozetSatiri = yeniVar ? fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: ym!, l: yl }, tek, gecerlilik: gecerlilikMetni(efSecim), para }) : null;
   const degisim = yeniVar ? enBuyukDegisim([degisimOrani(k.fiyat.priceMinor, ym!), ...(tek || yl == null ? [] : [degisimOrani(k.fiyat.priceMinorL || null, yl)])]) : null;
   const digerleri = secim?.subeler.length ? secim.subeler.join(', ') : 'Öteki şubeler';
   // Dalga 2: Tuzla'nın zamanlı satırı yalnız L'yi değiştirse de M'yi taşır; Hemen yazılırken bekleyen fiyat anı gelince yerine geçer
@@ -367,12 +370,12 @@ export function FiyatPenceresi({
         </p>
         <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
           <dt className="text-muted">Kasada şu an</dt>
-          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: tek ? 0 : urun.fiyatL })}</dd>
+          <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: tek ? 0 : urun.fiyatL }, para)}</dd>
           {paneldeFarkli && (
             <>
               <dt className="text-muted">Panelde şu an</dt>
               <dd className="tabular text-ink">
-                {boyluFiyatMetni(k.fiyat, tek)} <span className="text-muted">({kasaAcik ? 'kasaya geçiyor' : 'kasa açılınca uygulanır'})</span>
+                {boyluFiyatMetni(k.fiyat, tek, para)} <span className="text-muted">({kasaAcik ? 'kasaya geçiyor' : 'kasa açılınca uygulanır'})</span>
               </dd>
             </>
           )}
@@ -381,7 +384,7 @@ export function FiyatPenceresi({
               <dt className="self-center text-muted">Panelde bekleyen</dt>
               <dd className="tabular flex flex-wrap items-center gap-x-2 text-ink">
                 <span className="min-w-0">
-                  {bekleyenMetni(b, tek)} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
+                  {bekleyenMetni(b, tek, para)} <span className="text-muted">({anMetni(b.effectiveFrom)} itibarıyla)</span>
                 </span>
                 {iptalVar && (
                   <Button
@@ -402,11 +405,11 @@ export function FiyatPenceresi({
           ))}
         </dl>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label={tek ? 'Fiyat (₺)' : 'M fiyatı (₺)'} required error={alanin('m')}>
+          <Field label={tek ? `Fiyat (${para.simge})` : `M fiyatı (${para.simge})`} required error={alanin('m')}>
             <Input value={m} onChange={(e) => setM(e.target.value)} inputMode="decimal" placeholder="75" />
           </Field>
           {!tek && (
-            <Field label="L fiyatı (₺)" required error={alanin('l')}>
+            <Field label={`L fiyatı (${para.simge})`} required error={alanin('l')}>
               <Input value={l} onChange={(e) => setL(e.target.value)} inputMode="decimal" placeholder="100" />
             </Field>
           )}
@@ -463,7 +466,7 @@ export function FiyatPenceresi({
         </p>
         {degisti && (
           <Notice tone="warn" role="alert" className="mt-4">
-            Panelde bu arada değişti: şu an {boyluFiyatMetni(k.fiyat, tek)}. Dokunmadığınız alan bu fiyata geçti; yine de yazarsanız yazdığınız fiyat geçerli olur
+            Panelde bu arada değişti: şu an {boyluFiyatMetni(k.fiyat, tek, para)}. Dokunmadığınız alan bu fiyata geçti; yine de yazarsanız yazdığınız fiyat geçerli olur
           </Notice>
         )}
         <FormHatasi hata={hata} />
