@@ -3278,9 +3278,15 @@ değişmedi.**
   hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
 - **Dil:** `dil` şubenin varsayılanıdır; ekranda kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
-  yazılmaz). Fişte değil: fişin dili hep şubenin `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen
-  dil kâğıdı değiştirmez. Profil yoksa fiş Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi
-  İngilizcedir.
+  yazılmaz). Cihazda seçim yoksa ekran şubenin dilinde açılır (KS04; `src/lib/dil.ts` `varsayilanDil`): giriş ekranı dili
+  oturumsuz `GET /api/auth/users` yanıtının `dil` alanından (yalnız `tr` değilse gider), girişten sonra açılış verisinin
+  `profil`inden öğrenir. Son bilinen şube dili cihazda ayrı anahtarla saklanır (`asilpos.pref.subeDili`, demoda
+  `demo.subeDili`; yalnız `tr` değilse yazılır, şube Türkçeye dönünce silinir): sunucuya ulaşılamayan açılış da o dilde
+  olur; seçim sayılmaz, seçimi yazmaz. Seçim cihazda saklanamazsa (özel pencere, dolu depo) oturum boyunca bellekte
+  kalır, şubenin dili onu ezmez. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. AsilPOS Uzaktan ve yönetim
+  ekranları Türkçe kalır; `index.html`'in betikten önce çizilen açılış yazısı da. Fişte değil: fişin dili hep şubenin
+  `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen dil kâğıdı değiştirmez. Profil yoksa fiş
+  Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi de ekranı da İngilizcedir.
 - **Profil seviyesi** (KP-4'ün ikinci parçası): profili varsayılan olmayan kasa, profilini uygulayamayan derlemeye
   dönmez ve onu kurmaz (§4f "Menü kipini bilmeyen sürüme inilmez"in eşi; derlemenin seviyesi `surum.json`'da). Para,
   vergi, bildirim ve stok davranışını profile bağlayan her PR seviyeyi artırır. Profilsiz kasada bu denetim hiçbir şeyi
@@ -3482,7 +3488,8 @@ takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "
 onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi
 kapatın"). Giriş ekranı oturumsuz olduğu için profili açılış verisinden bilemez: oturumsuz `GET /api/auth/users` yanıtı yalnız
 `magazaSatis` açıkken (iş türü perakende) `okuyucu: true` taşır; onay penceresi profili önbellekteki açılış verisinden okur.
-Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). PIN istenen
+Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz (`tests/giris-okutma.test.ts`). Aynı yanıt
+şubenin dili `tr` değilse en sonda `dil` taşır (ekranın varsayılan dili, §4i "Dil"); profilsiz kasada gitmez. PIN istenen
 yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
 barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
 4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve

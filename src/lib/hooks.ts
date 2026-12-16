@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readLocalPref, writeLocalPref } from './tercih';
 
 /** Belirli aralıkla yeniden çizim (süre göstergeleri için) */
 export function useTick(ms = 30_000): number {
@@ -64,21 +65,6 @@ export function useLocalPref<T>(key: string, initial: T): [T, (v: T) => void] {
   return [value, set];
 }
 
-/** `useLocalPref`'in tercihini bileşen dışından yazar (bar ekranı teması gibi) */
-export function writeLocalPref<T>(key: string, v: T) {
-  try {
-    localStorage.setItem(`asilpos.pref.${key}`, JSON.stringify(v));
-  } catch {
-    /* özel pencere */
-  }
-}
-
-/** `useLocalPref`'in kaydettiği değeri bileşen dışından okur (açılışta tema gibi) */
-export function readLocalPref<T>(key: string, initial: T): T {
-  try {
-    const raw = localStorage.getItem(`asilpos.pref.${key}`);
-    return raw ? (JSON.parse(raw) as T) : initial;
-  } catch {
-    return initial;
-  }
-}
+// Bileşen dışından okuma ve yazma DOM'suz modülde (src/lib/tercih.ts): açılış verisinin yolu (src/lib/boot.ts) dili
+// oradan kurar, sunucunun tsconfig'iyle denetlenen testler de onu içe aktarır
+export { readLocalPref, removeLocalPref, writeLocalPref } from './tercih';

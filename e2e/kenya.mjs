@@ -23,10 +23,15 @@
 import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { apiClient, freePort, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
+import { apiClient, freePort, openContext as baglamAc, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
 /** Sahte panelin verdiği profil: Kenya kafesi (tests/para-bicimi.test.ts KE_PROFIL'i; vergi kodları tests/vergi-oranlari.test.ts'teki gibi) */
 const KE_PROFIL = { v: 1, ulke: 'KE', isTuru: 'kafe', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: [] };
+/**
+ * Ekranlar cihazda Türkçe seçilmiş gibi açılır: profilin dili İngilizce, seçimsiz cihaz şubenin dilinde açılır (KS04),
+ * denetimler Türkçe metinlerle yazıldı (seçimsiz cihazın İngilizcesi e2e/perakende.mjs `ekranDili`)
+ */
+const openContext = (browser, viewport, token) => baglamAc(browser, viewport, token, { dil: 'tr' });
 
 const NB = ' ';
 /** Sayımın beklenen küpür etiketleri (tlShort): "KES 1,000" … "KES 1" */
@@ -126,8 +131,8 @@ const ROUTES = {
       const drawer = page.getByRole('dialog', { name: 'Yeni yerel ürün' });
       await drawer.waitFor({ timeout: 5000 });
       // Vergi kodlu şubede oran yerine vergi kodu seçilir (KP-6b): profilin kodları B %16, C %0, A muaf; yeni ürün
-      // varsayılan kodla (B); oran seçimi yok. Cihazın dili seçilmedi: sözlüğün Türkçesi (profilin `dil`'i cihazın dilini
-      // değiştirmez, src/lib/dil.ts `varsayilanDil`)
+      // varsayılan kodla (B); oran seçimi yok. Cihazda Türkçe seçili (`openContext`): sözlüğün Türkçesi (seçim profilin
+      // `dil`'inden üstündür, src/lib/dil.ts `dilOku`)
       const kod = drawer.getByRole('combobox', { name: 'Vergi kodu', exact: true });
       await kod.waitFor({ timeout: 5000 });
       const secenekler = await kod.locator('option').evaluateAll((os) => os.map((o) => `${o.value}=${o.textContent}`));
