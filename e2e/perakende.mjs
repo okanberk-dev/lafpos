@@ -60,6 +60,8 @@
  * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
  *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi), yer tutucular kutusuna sığar; telefon, en dar
  *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
+ * - Ödeme penceresi şubenin dilinde (KS08; `odemeIngilizce`, akış koşusunda da): seçimsiz kasada tutar, kalem seçimi, kart,
+ *   alınan ödemeler ve iptal sorusu, nakit ve M-Pesa İngilizce, Türkçe yok; ödeme istekleri bugünkü gövdeyle.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -541,6 +543,7 @@ export async function runPerakende(browser) {
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
       await aramaDarEkranda(browser, server, a, failures);
       await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
+      await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       pages += await ekranDili(browser, server, a, failures);
       return { failures, pages, kp15: [] };
     }
@@ -654,6 +657,8 @@ export async function runPerakende(browser) {
     await aramaDarEkranda(browser, server, a, failures);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
+    // Ödeme penceresi şubenin dilinde (KS08)
+    await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -2123,6 +2128,157 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     for (const id of new Set(acilan)) {
       const o = await a.call('patron', 'GET', `/orders/${id}`);
       if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${id}/cancel`, { reason: 'Tarama' });
+    }
+  }
+}
+
+/**
+ * Ödeme penceresinde kalmaması gereken Türkçe (KS08): Türkçe harf ya da ödemenin Türkçe sözcükleri (shared/dil/tr.ts `odeme.*`)
+ */
+const ODEME_TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:tutar|kalan\p{L}*|kalem\p{L}*|seç\p{L}*|verilen|tam|nakit|kart|eksik|al|alındı|alınan|toplam|ödenen|adet|adedi|iptal\p{L}*|neden|tür\p{L}*|hesap|müşteri|sınır|yaz|pay\p{L}*ları)(?![\p{L}\d])/iu;
+/**
+ * Ödeme penceresinin içindeki ortak bileşenlerin metni (pencerenin Kapat'ı, adet seçicinin Azalt ve Artır'ı, sorunun
+ * Vazgeç'i ve boş alan iletisi): ortak düğmelerin çevirisi ayrı iştir (KS07), burada sorun sayılmaz
+ */
+const ORTAK_BILESEN = new Set(['Kapat', 'Azalt', 'Artır', 'Kaldır', 'Vazgeç', 'Bu alan boş bırakılamaz']);
+
+/**
+ * Ödeme penceresi İngilizce (KS08; KP-32/3): dil seçimi olmayan kasa şubenin dilinde (İngilizce) açılır. Satışın ödeme
+ * penceresinde tutar, kalem seçimi, kalandan fazla tutar, kart (kısmi, kodlu; bildirimi, alınan ödemeler ve iptal sorusu),
+ * nakit (eksik, para üstü, kısmi ödemenin sonucu) ve M-Pesa (kodlu, satışı kapatır; sonuç ekranı) taranır: görünen metinde,
+ * ekran okuyucu metninde, erişilebilir adlarda, ipuçlarında ve yer tutucularda Türkçe harf ya da ödemenin Türkçe sözcükleri
+ * yok. Ödeme istekleri bugünkü gövdeyle gider (alanlar ve tutarlar). Bilgisayar ve 320 px telefon; taşma, kırpılma ve 44 px
+ * kuralı `denetle`'den
+ */
+async function odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle) {
+  for (const [sira, viewport] of ['bilgisayar', 'kucuk-telefon'].entries()) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · ödeme İngilizce`;
+    let adim = 'satış';
+    let satis = null;
+    /** Ödeme isteklerinin gövdeleri (sırayla) */
+    const govdeler = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/orders\/[^/]+\/payments$/.test(new URL(r.url()).pathname)) govdeler.push(r.postDataJSON());
+    });
+    const tara = async (kok, slug) => {
+      await settle(page);
+      const metinler = await kok.evaluate((el) => {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? '');
+        for (const e of [el, ...el.querySelectorAll('[aria-label], [title], [placeholder]')]) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+        return out.map((x) => x.trim()).filter(Boolean);
+      });
+      const turkce = [...new Set(metinler.filter((x) => !ORTAK_BILESEN.has(x) && ODEME_TURKCE.test(x)))];
+      if (turkce.length) problems.push(`İngilizcede Türkçe kaldı: ${turkce.slice(0, 8).join(' | ')}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: `İngilizce › ödeme › ${slug}`, sinif: 'satis', slug: `en-odeme-${slug}` });
+      problems.length = 0;
+    };
+    try {
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      // KES 1,890 × 2 + KES 12,490 = KES 16,270
+      await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 2 }, { productId: nevresim.id, qty: 1 }] });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+
+      adim = 'pencere';
+      await page.getByRole('button', { name: 'Take payment', exact: true }).first().click({ timeout: 8000 });
+      const d = page.getByRole('dialog', { name: /^Payment · #\d+$/ });
+      await d.waitFor({ timeout: 5000 });
+      await d.getByText('Total KES 16,270', { exact: true }).waitFor({ timeout: 5000 });
+      await d.getByRole('button', { name: 'Choose a payment type', exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'acilis');
+
+      adim = 'kalem seçimi';
+      await d.getByRole('group', { name: 'Pay by' }).getByRole('button', { name: 'Select items', exact: true }).click();
+      await d.getByRole('button', { name: 'Select the items to pay', exact: true }).waitFor({ timeout: 5000 });
+      await d.getByRole('button', { name: /^Cotton Pillow/ }).first().click();
+      await d.getByRole('group', { name: 'Quantity of Cotton Pillow' }).waitFor({ timeout: 5000 });
+      await d.getByRole('button', { name: 'Choose a payment type', exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'kalem');
+      await d.getByRole('group', { name: 'Pay by' }).getByRole('button', { name: 'Amount', exact: true }).click();
+
+      adim = 'kalandan fazla';
+      await d.getByRole('button', { name: /^Amount to take: / }).click();
+      await page.keyboard.type('99999', { delay: 30 });
+      await d.getByRole('alert').filter({ hasText: 'More than what’s left: at most KES 16,270 can be taken' }).waitFor({ timeout: 5000 });
+      await tara(d, 'fazla');
+      await d.getByRole('button', { name: 'Half', exact: true }).click();
+
+      adim = 'kart (kısmi, kodlu)';
+      await d.getByRole('button', { name: 'Card', exact: true }).click();
+      await d.getByRole('button', { name: 'Enter the transaction code', exact: true }).waitFor({ timeout: 5000 });
+      await d.getByRole('textbox', { name: 'Transaction code' }).fill(`KS08-CRD-${sira}`);
+      const kartAl = d.getByRole('button', { name: 'Take KES 8,135 · Card', exact: true });
+      await kartAl.waitFor({ timeout: 5000 });
+      await tara(d, 'kart');
+      await kartAl.click();
+      const bildirim = page.getByText('KES 8,135 received · Card', { exact: true }).first();
+      await bildirim.waitFor({ timeout: 8000 });
+      await d.getByText('Payments received', { exact: true }).waitFor({ timeout: 5000 });
+      await d.getByText('Total KES 16,270 · paid KES 8,135', { exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'alinan');
+
+      adim = 'ödeme iptali sorusu';
+      await d.getByRole('button', { name: 'Cancel payment', exact: true }).first().click();
+      const soru = page.getByRole('dialog', { name: 'Payment cancellation' });
+      await soru.getByText('Card · KES 8,135. The cancellation is recorded in the audit log', { exact: true }).waitFor({ timeout: 5000 });
+      await soru.getByPlaceholder('E.g. wrong amount entered').waitFor({ timeout: 5000 });
+      await tara(soru, 'iptal');
+      await page.keyboard.press('Escape');
+      await soru.waitFor({ state: 'detached', timeout: 5000 });
+
+      adim = 'nakit (eksik, para üstü)';
+      await d.getByRole('button', { name: /^Amount to take: / }).click();
+      await page.keyboard.type('5000', { delay: 30 });
+      await d.getByRole('button', { name: 'Cash', exact: true }).click();
+      await d.getByRole('button', { name: 'Cash given: 0', exact: true }).waitFor({ timeout: 5000 });
+      await d.getByRole('button', { name: 'Exact', exact: true }).waitFor({ timeout: 5000 });
+      await page.keyboard.type('4000', { delay: 30 });
+      await d.getByText('Short KES 1,000', { exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'nakit-eksik');
+      await d.getByRole('button', { name: 'Cash given: 4000', exact: true }).click();
+      await page.keyboard.press('Delete');
+      await page.keyboard.type('6000', { delay: 30 });
+      await d.getByText('Change KES 1,000', { exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'nakit');
+      await d.getByRole('button', { name: 'Take KES 5,000 · Cash', exact: true }).click();
+      const kismi = page.getByRole('dialog', { name: 'Payment received' });
+      await kismi.getByText('KES 1,000', { exact: true }).waitFor({ timeout: 8000 });
+      await tara(kismi, 'nakit-sonuc');
+      await kismi.getByRole('button', { name: 'Take the rest', exact: true }).click();
+
+      adim = 'M-Pesa (satışı kapatır)';
+      await d.getByRole('button', { name: 'M-Pesa', exact: true }).click();
+      const kod = d.getByRole('textbox', { name: 'M-Pesa code' });
+      await until(() => kod.evaluate((el) => el === document.activeElement), 3000, 'odak M-Pesa kodu alanına gelmedi');
+      await d.getByRole('button', { name: 'Enter the transaction code', exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'mpesa');
+      await kod.fill(`KSPAY08MP${sira}`);
+      await d.getByRole('button', { name: 'Take KES 3,135 · M-Pesa', exact: true }).click();
+      const sonuc = page.getByRole('dialog', { name: 'Sale closed' });
+      await sonuc.waitFor({ timeout: 8000 });
+      await tara(sonuc, 'mpesa-sonuc');
+
+      adim = 'istek gövdeleri';
+      const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      if (o.status !== 'kapali') failures.push(`${where}: satış kapanmadı (${o.status})`);
+      // Alanlar, tutar, verilen, bahşiş ve kod; nakitte kod sorulmaz, gövdede `reference` yok
+      const KODLU = 'amount,given,items,methodId,reference,requestId,tip';
+      const ozet = govdeler.map((g) => `${Object.keys(g).sort().join(',')}|${g.amount}|${g.given}|${g.items}|${g.tip}|${g.reference ?? ''}`);
+      const beklenen = [`${KODLU}|813500|null|null|0|KS08-CRD-${sira}`, 'amount,given,items,methodId,requestId,tip|500000|600000|null|0|', `${KODLU}|313500|null|null|0|KSPAY08MP${sira}`];
+      if (ozet.join(' ; ') !== beklenen.join(' ; ')) failures.push(`${where}: ödeme istekleri bugünkü gövdeyle gitmedi: ${ozet.join(' ; ')}`);
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-en-odeme-hata-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+      if (satis) {
+        const o = await a.call('patron', 'GET', `/orders/${satis.id}`);
+        if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+      }
     }
   }
 }
