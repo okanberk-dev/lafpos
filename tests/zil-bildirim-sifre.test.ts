@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { badgeText, bellLabel, shouldRing } from '../src/components/ui/bell';
 import { passwordStrength } from '../src/components/ui/passwordStrength';
 import type { Tone } from '../src/lib/toastStore';
@@ -225,7 +226,9 @@ describe('şifre kutusu: yerleri', () => {
       expect(src, f).toContain('<PasswordInput');
       expect(src, f).not.toMatch(/<PasswordInput[^>]*\sstrength/);
     }
-    expect(read('src/pages/cash/ShiftHandover.tsx')).toContain('showLabel="PIN\'i göster"');
+    // Devralanın PIN alanının düğme adı sözlükten (KS11; Türkçesi eski metnin aynısı)
+    expect(read('src/pages/cash/ShiftHandover.tsx')).toContain("showLabel={t('kasa.devir.pinGoster')}");
+    expect(tr['kasa.devir.pinGoster']).toBe("PIN'i göster");
     // Uzaktan › Ekip'in PIN alanları: şifre kutusu, parola yöneticisi karışmaz, yalnız rakam
     const ekip = read('src/pages/kontrol/EkipSekmesi.tsx');
     expect(ekip.match(/<PasswordInput /g)?.length).toBe(2);

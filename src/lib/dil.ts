@@ -114,18 +114,14 @@ export function useT(): Ceviri {
   return (anahtar, degerler) => cevir(dil, anahtar, degerler);
 }
 
-const uzunTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
-
-/** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi" (fmtDateLong), İngilizcede "Monday, 26 October 2026" */
+/** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi", İngilizcede "Monday, 26 October 2026" (shared/time.ts fmtDateLong) */
 export function uzunTarih(date: string, dil: Dil): string {
-  return dil === 'en' ? uzunTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateLong(date);
+  return fmtDateLong(date, dil);
 }
 
-const kisaTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', weekday: 'short' });
-
-/** "2026-12-09" → Türkçede "9 Ara Çar" (fmtDateShort), İngilizcede "Wed 9 Dec" */
+/** "2026-12-09" → Türkçede "9 Ara Çar", İngilizcede "Wed 9 Dec" (shared/time.ts fmtDateShort) */
 export function kisaTarih(date: string, dil: Dil): string {
-  return dil === 'en' ? kisaTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateShort(date);
+  return fmtDateShort(date, dil);
 }
 
 /** Bileşenin kısa tarihi (dil değişince yeniden çizilir) */

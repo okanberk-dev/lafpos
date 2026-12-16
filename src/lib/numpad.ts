@@ -1,4 +1,4 @@
-import { paraAyraclari, paraKesri } from '@shared/money';
+import { paraAyraclari, paraKesri, tlPlain } from '@shared/money';
 
 /**
  * Tuş takımının saf kuralları (Numpad, useNumpadKeys, ödeme penceresi): tuşun metne uygulanması ve fiziksel klavye
@@ -68,6 +68,15 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
     return { type: 'key', key: e.key === ',' || e.code === 'NumpadDecimal' ? ',' : '.' };
   }
   return null;
+}
+
+/**
+ * Kuruş tutarı tuş takımının metni olarak ("Bu tutarı yaz" gibi önceden yazılan tutar): Türk lirasında simgesiz tutarın
+ * binlik noktası düşer ("5000,00", eskisi gibi); kesirsiz birimde (tam şilin) yalnız rakam ("5000"; `applyNumpadKey`
+ * orada ayraç yazmaz, yerelin "5,000"ü metne girerse sonraki rakam tutarı bozar)
+ */
+export function tusMetni(k: number): string {
+  return paraKesri() === 0 ? String(Math.round(k / 100)) : tlPlain(k).replace(/\./g, '');
 }
 
 /**

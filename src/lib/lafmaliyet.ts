@@ -3,6 +3,7 @@
  * `lafmaliyetStatus` ve rapor yanıtlarını okur (server/sync/lafmaliyet.ts), docs/03-ENTEGRASYON.md §4.
  */
 
+import { cevir, type Dil } from '@shared/dil';
 import { fmtDateLong } from '@shared/time';
 import { ACILIS_KASA, TEL_KAYNAK } from '@shared/eski-adlar';
 
@@ -62,14 +63,15 @@ export interface OpeningSuggestion {
 
 /**
  * "Günü aç" kartında beklenen açılışın kaynağı. Kasa raporu yalnız lafmaliyet devri gerçekten Kasa raporundan
- * hesapladıysa anılır; rapor yokken lafmaliyet kasanın sayımını geri söyler (gün sonu sayımı)
+ * hesapladıysa anılır; rapor yokken lafmaliyet kasanın sayımını geri söyler (gün sonu sayımı). Metin ve gün adı ekranın
+ * dilinde (`kasa.ac.kaynak.*`; Türkçesi eski metnin aynısı)
  */
-export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminSource' | 'fromDate'>): string {
-  const day = fmtDateLong(o.fromDate);
-  if (o.source === ACILIS_KASA) return `${day} gün sonu sayımı`;
-  if (o.ladminSource === 'kasa_raporu') return `${day} devri, Asil yönetim panelinin kasa raporundan`;
-  if (o.ladminSource === TEL_KAYNAK) return `${day} gün sonu sayımı, Asil yönetim panelinden`;
-  return `${day} devri, Asil yönetim panelinden`;
+export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminSource' | 'fromDate'>, dil: Dil = 'tr'): string {
+  const gun = fmtDateLong(o.fromDate, dil);
+  if (o.source === ACILIS_KASA) return cevir(dil, 'kasa.ac.kaynak.kasa', { gun });
+  if (o.ladminSource === 'kasa_raporu') return cevir(dil, 'kasa.ac.kaynak.rapor', { gun });
+  if (o.ladminSource === TEL_KAYNAK) return cevir(dil, 'kasa.ac.kaynak.sayim', { gun });
+  return cevir(dil, 'kasa.ac.kaynak.panel', { gun });
 }
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });

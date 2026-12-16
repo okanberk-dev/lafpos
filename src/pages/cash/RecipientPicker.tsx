@@ -1,8 +1,10 @@
 import { forwardRef } from 'react';
+import { cevir } from '@shared/dil';
 import { BANK_RECIPIENT, cleanRecipientName, RECIPIENT_MAX } from '@shared/teslim';
 import type { BootstrapDTO } from '@shared/types';
 import { Chip, Input, Label } from '@/components/ui/Field';
 import type { CloseRecipient } from '@/lib/cashCount';
+import { type Ceviri, useT } from '@/lib/dil';
 import type { RecipientPick } from '@/lib/dayCloseDraft';
 
 export type { RecipientPick };
@@ -13,8 +15,8 @@ export const recipientsOf = (boot: Pick<BootstrapDTO, 'users'>) => boot.users.fi
 /** Seçim eksik mi: hiç seçilmedi ya da "Başka"nın adı boş */
 export const recipientMissing = (pick: RecipientPick, text: string) => !pick || (pick.kind === 'other' && !cleanRecipientName(text));
 
-/** Eksik seçimin iletisi (ekranın altında, kırmızı) */
-export const recipientMissingText = (pick: RecipientPick) => (pick?.kind === 'other' ? 'Teslim alanın adını yazın' : 'Teslimi kime verdiğinizi seçin');
+/** Eksik seçimin iletisi (ekranın altında, kırmızı); çeviri verilmezse Türkçe */
+export const recipientMissingText = (pick: RecipientPick, t: Ceviri = (k) => cevir('tr', k)) => (pick?.kind === 'other' ? t('kasa.teslim.adYazin') : t('kasa.teslim.kimeVerdiniz'));
 
 /**
  * Teslimin alıcısı istek gövdesinde: hesapta kimliği (ad sunucuda o anki hâliyle yazılır), Banka'da ve elle yazılanda ad.
@@ -52,10 +54,11 @@ export const RecipientPicker = forwardRef<
     id?: string;
   }
 >(function RecipientPicker({ users, value, text, onPick, onText, error, id = 'teslim-kime' }, ref) {
+  const t = useT();
   return (
     <div role="group" aria-labelledby={id}>
-      <Label hint="zorunlu">
-        <span id={id}>Kime</span>
+      <Label hint={t('kasa.zorunlu')}>
+        <span id={id}>{t('kasa.teslim.kime')}</span>
       </Label>
       <div className="flex flex-wrap gap-2">
         {users.map((u) => (
@@ -63,11 +66,12 @@ export const RecipientPicker = forwardRef<
             {u.name}
           </Chip>
         ))}
+        {/* "Banka" kayıtta Türkçe kalır (BANK_RECIPIENT, panele gider); ekranda dilin karşılığı */}
         <Chip on={value?.kind === 'bank'} tone="ink" className="pointer-fine:min-h-11" onClick={() => onPick({ kind: 'bank' })}>
-          {BANK_RECIPIENT}
+          {t('kasa.teslim.banka')}
         </Chip>
         <Chip on={value?.kind === 'other'} tone="ink" className="pointer-fine:min-h-11" onClick={() => onPick({ kind: 'other' })}>
-          Başka
+          {t('kasa.teslim.baska')}
         </Chip>
       </div>
       {value?.kind === 'other' && (
@@ -76,9 +80,9 @@ export const RecipientPicker = forwardRef<
           value={text}
           onChange={(e) => onText(e.target.value)}
           maxLength={RECIPIENT_MAX}
-          aria-label="Teslim alanın adı"
+          aria-label={t('kasa.teslim.alanAdi')}
           aria-invalid={!!error || undefined}
-          placeholder="Teslim alanın adı"
+          placeholder={t('kasa.teslim.alanAdi')}
           className="mt-2"
         />
       )}

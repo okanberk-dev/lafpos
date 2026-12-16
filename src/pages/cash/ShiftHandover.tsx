@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, BadgeCheck } from 'lucide-react';
 import { useState } from 'react';
+import { cevir, tr } from '@shared/dil';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { ShiftCountDTO, ZSummary } from '@shared/types';
@@ -13,19 +14,23 @@ import { errorMessage, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { type Ceviri, useT } from '@/lib/dil';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { CashCount, type CountResult, signedTL } from './CashCount';
 
 const emptyCount = (): CountResult => ({ countedCash: 0, banknotes: {}, methodCounts: {} });
 
-/** Kasayı devret düğmesinin ve penceresinin adı (KT1-PR2; eski adı "Vardiya devri") */
-export const HANDOVER_TITLE = 'Kasayı devret';
+/** Kasayı devret düğmesinin ve penceresinin adı (KT1-PR2; eski adı "Vardiya devri"). Türkçesi; ekranda `t('kasa.devir.baslik')` */
+export const HANDOVER_TITLE = tr['kasa.devir.baslik'];
 /** Pencerenin alt satırı: gün sonuyla karışmasın */
-export const HANDOVER_SUB = 'Kasiyer değişirken; gün sonu değil';
+export const HANDOVER_SUB = tr['kasa.devir.alt'];
 
-/** Kaydet düğmesinin adı: devralan seçildiyse devir, seçilmediyse ara sayım (saf; test: tests/kasa-sayim-devret.test.ts) */
-export const handoverSaveLabel = (toUserId: string) => (toUserId ? 'Kasayı devret' : 'Ara sayımı kaydet');
+/**
+ * Kaydet düğmesinin adı: devralan seçildiyse devir, seçilmediyse ara sayım (saf; test: tests/kasa-sayim-devret.test.ts).
+ * Çeviri verilmezse Türkçe
+ */
+export const handoverSaveLabel = (toUserId: string, t: Ceviri = (k) => cevir('tr', k)) => (toUserId ? t('kasa.devir.baslik') : t('kasa.devir.araSayimKaydet'));
 
 /**
  * Kasayı devret (vardiya devri): gün içinde kasiyer değişirken devreden kasayı sayar. Beklenen nakit ve fark o anın ara
@@ -38,6 +43,7 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
   const boot = useBoot();
   const me = useAuth((s) => s.me);
   const qc = useQueryClient();
+  const t = useT();
   const [count, setCount] = useState<CountResult>(emptyCount());
   const [toUserId, setToUserId] = useState('');
   const [pin, setPin] = useState('');
@@ -87,8 +93,8 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
         note: note.trim() || null,
       });
       await qc.invalidateQueries({ queryKey: ['cash'] });
-      const who = r.toUserName ? `${r.toUserName} devraldı${r.confirmed ? '' : ' (PIN onayı yok)'}` : 'Ara sayım kaydedildi';
-      toast.ok(r.shiftDiff == null ? `${who}; fark yöneticinin ekranında` : r.shiftDiff === 0 ? `${who}; kasa tuttu` : `${who}; fark ${signedTL(r.shiftDiff)}`);
+      const kim = r.toUserName ? t(r.confirmed ? 'kasa.devir.devraldi' : 'kasa.devir.devraldiOnaysiz', { ad: r.toUserName }) : t('kasa.devir.araSayimKaydedildi');
+      toast.ok(r.shiftDiff == null ? t('kasa.devir.sonuc.korFark', { kim }) : r.shiftDiff === 0 ? t('kasa.devir.sonuc.tuttu', { kim }) : t('kasa.devir.sonuc.fark', { kim, fark: signedTL(r.shiftDiff) }));
       close();
     } catch (e) {
       // Reddedilen PIN alanda kalmasın (yanlış girildiyse yeniden, doğruysa devralan yeniden girer); hata kendisi söyler
@@ -104,16 +110,16 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
       onClose={close}
       persistent={count.countedCash > 0}
       size="lg"
-      title={HANDOVER_TITLE}
-      subtitle={HANDOVER_SUB}
+      title={t('kasa.devir.baslik')}
+      subtitle={t('kasa.devir.alt')}
       footer={
         <div className="flex gap-2">
           <Button className="flex-1" onClick={close}>
-            Vazgeç
+            {t('kasa.vazgec')}
           </Button>
           <Button className="min-w-0 flex-[2]" wrap variant="primary" icon={<ArrowLeftRight className="size-4" />} loading={busy} disabled={count.countedCash <= 0} onClick={() => void save()}>
             {/* Dar pencerede iki satır: ayraç tutarla birlikte iner, tek başına satıra düşmez */}
-            {handoverSaveLabel(toUserId)} <span className="tabular whitespace-nowrap">· {tl(count.countedCash)}</span>
+            {handoverSaveLabel(toUserId, t)} <span className="tabular whitespace-nowrap">· {tl(count.countedCash)}</span>
           </Button>
         </div>
       }
@@ -122,8 +128,8 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
         <CashCount cashOnly defaultMode="toplam" summary={summary} value={count} onChange={changeCount} baseDiff={prevDiff} />
         {staff.length > 0 && (
           <div role="group" aria-labelledby="devralan">
-            <Label hint="seçilmezse ara sayım">
-              <span id="devralan">Devralan</span>
+            <Label hint={t('kasa.devir.devralanIpucu')}>
+              <span id="devralan">{t('kasa.devir.devralan')}</span>
             </Label>
             <div className="flex flex-wrap gap-2">
               {staff.map((u) => (
@@ -135,12 +141,12 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
           </div>
         )}
         {toUserId && (
-          <Field label="Devralanın PIN'i" hint={pinDropped && !pin ? "sayım değişti; devralan PIN'ini yeniden girsin" : 'devralan girer; girerse devralma onaylı yazılır'}>
+          <Field label={t('kasa.devir.pin')} hint={pinDropped && !pin ? t('kasa.devir.pinDustu') : t('kasa.devir.pinIpucu')}>
             <PasswordInput
               inputMode="numeric"
               wide
-              showLabel="PIN'i göster"
-              hideLabel="PIN'i gizle"
+              showLabel={t('kasa.devir.pinGoster')}
+              hideLabel={t('kasa.devir.pinGizle')}
               autoComplete="off"
               maxLength={6}
               value={pin}
@@ -148,12 +154,12 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
                 setPin(e.target.value.replace(/\D/g, ''));
                 setPinDropped(false);
               }}
-              placeholder="Devralan girer"
+              placeholder={t('kasa.devir.pinYer')}
             />
           </Field>
         )}
-        <Field label="Not" hint="isteğe bağlı">
-          <Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ör. bozuk para azaldı, 2 rulo istendi" />
+        <Field label={t('kasa.not')} hint={t('kasa.istegeBagli')}>
+          <Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t('kasa.devir.notOrnek')} />
         </Field>
       </div>
     </Modal>
@@ -166,9 +172,10 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
  * günün başından biriken fark ayrıysa meta satırında.
  */
 export function ShiftCountsCard({ counts }: { counts: ShiftCountDTO[] }) {
+  const t = useT();
   if (!counts.length) return null;
   return (
-    <Card title="Vardiya devirleri" subtitle="Gün içinde kasiyer değişirken yapılan sayımlar">
+    <Card title={t('kasa.devirler.baslik')} subtitle={t('kasa.devirler.alt')}>
       <ul className="divide-y divide-[var(--admin-divider)]">
         {counts.map((s) => (
           <li key={s.id} className="flex items-center gap-3 px-4 py-3 text-sm">
@@ -177,19 +184,19 @@ export function ShiftCountsCard({ counts }: { counts: ShiftCountDTO[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                <span className="truncate">{s.toUserName ? `${s.userName} → ${s.toUserName}` : `${s.userName} · ara sayım`}</span>
+                <span className="truncate">{s.toUserName ? t('kasa.devirler.kimden', { kimden: s.userName, kime: s.toUserName }) : t('kasa.devirler.araSayim', { ad: s.userName })}</span>
                 {s.confirmed && (
                   <Badge tone="success" className="shrink-0">
                     <BadgeCheck className="size-3" aria-hidden="true" />
-                    Onaylı
+                    {t('kasa.devirler.onayli')}
                   </Badge>
                 )}
               </span>
               <span className="mt-0.5 block text-pretty text-xs text-muted">
                 {joinMeta([
                   fmtTime(s.createdAt),
-                  s.counted != null && s.shiftDiff != null && `beklenen ${tl(s.counted - s.shiftDiff)}`,
-                  s.diff != null && s.shiftDiff != null && s.diff !== s.shiftDiff && (s.diff === 0 ? 'günün toplam farkı yok' : `günün toplam farkı ${signedTL(s.diff)}`),
+                  s.counted != null && s.shiftDiff != null && t('kasa.devirler.beklenen', { tutar: tl(s.counted - s.shiftDiff) }),
+                  s.diff != null && s.shiftDiff != null && s.diff !== s.shiftDiff && (s.diff === 0 ? t('kasa.devirler.toplamFarkYok') : t('kasa.devirler.toplamFark', { fark: signedTL(s.diff) })),
                 ])}
               </span>
               {s.note && <span className="mt-0.5 block text-pretty text-xs text-ink-2">{s.note}</span>}
@@ -197,7 +204,7 @@ export function ShiftCountsCard({ counts }: { counts: ShiftCountDTO[] }) {
             <span className="shrink-0 text-right">
               <span className="tabular block font-semibold">{s.counted != null ? tl(s.counted) : '—'}</span>
               {s.shiftDiff != null && (
-                <span className={cn('tabular block text-xs font-medium', s.shiftDiff === 0 ? 'text-success-ink' : 'text-danger-ink')}>{s.shiftDiff === 0 ? 'Tuttu' : `Fark ${signedTL(s.shiftDiff)}`}</span>
+                <span className={cn('tabular block text-xs font-medium', s.shiftDiff === 0 ? 'text-success-ink' : 'text-danger-ink')}>{s.shiftDiff === 0 ? t('kasa.devirler.tuttu') : t('kasa.fark', { fark: signedTL(s.shiftDiff) })}</span>
               )}
             </span>
           </li>
