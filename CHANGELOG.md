@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.67.1 (16 Aralık 2026)
+
+- Mağaza kasası, Asil yönetim panelinden gelen ürünleri stok sayımında kendi kimliğiyle buluyor; sayılmayan ürünler
+  artık panele bildiriliyor. Gün sonunda bu ürünlerin satış satırları da kimlikleriyle gidiyor. Çok iade yapılan bir
+  günün gün sonu artık panel tarafından reddedilmiyor. Kafe kasalarında hiçbir şey değişmedi.
+
 ## 0.67.0 (16 Aralık 2026)
 
 - AsilPOS Uzaktan'da tek bir şube seçildiğinde ekran o şubenin para birimiyle açılır. Kenya mağazası seçiliyken tutarlar

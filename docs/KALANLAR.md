@@ -99,6 +99,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #366 | Giriş ve kilit ekranında, yetkili onayında okutulan barkod PIN denemesi sayılmaz (göç ve seviye yok) | 0.65.1 |
 | #367 | Mağazada kasiyer yanlış okuttuğu satırı ilk 2 dakikada yetkilisiz siler ya da azaltır (sahibin 15 Aralık kararı; yalnız satır, satışın iptali yetkili; göç ve profil seviyesi yok; kafe sabit testle bağlı) | 0.66.0 |
 | #… | AsilPOS Uzaktan'da tek şube seçiliyken o kasanın profili: para biçimi, vergi listesi ve kapılar seçili kasanın açılış verisinden (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana ve yerel ürünün fiyat penceresi şubenin parasıyla; mağazada masa, bar ve kafe raporları yok (KP-11'in 2. dilimi; göç ve seviye yok, kasa güncellemesi gerekmez) | 0.67.0 |
+| #… | Mağaza kasası panelin perakende kimliğini okur: sayımda panelden gelen ürün kimliğiyle bulunur, `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı `perakendeId` taşır; önceki gün iadelerinin belge listesi gövdenin bayt bütçesine sığar (KP-22b, panelin B-03'ünün kasa payı; göç yok, profil ve menü kipi seviyesi artmaz; kafe kasasında gün yükü ve sayım aynı) | 0.67.1 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -162,10 +163,18 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
    (üçüncü hane): satırın sağ grubu sarsın (telefonda satır 109 px'ten 161 px'e uzar, tablet ve bilgisayar aynı); aynı
    PR e2e taşma denetimine sayfa yaprağını (`section.lp-leaf`) katsın, bugün denetim yalnız `overflow-y-auto` sınıflı
    kaplara bakıyor.
-7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
-   **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
-   `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panelin mağaza alanları ve
-   `taxCode` kasaya iner (KP-22a, 0.64.0); sayımın perakende kimliğiyle eşleşmesi bu maddede kalır.
+7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı; gerçek
+   katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. **KP-22**'nin kasa yarısı bitti: panelin mağaza alanları
+   ve `taxCode` kasaya iner (KP-22a, 0.64.0); perakende kimliği kasada okunur (KP-22b, 0.67.1): sayım panelden gelen
+   ürünü kimliğiyle bulur, `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı
+   `lines[].perakendeId` taşır; önceki gün iadelerinin belge listesi (`iadeler.docs`) gövdenin bayt bütçesine sığar,
+   sayı, toplamlar ve KDV tam kalır (panelin B-03'ünün kasa payı). Açık kalan panel payı (KP-20b): panel satırı kataloğa
+   bağlar; o güne dek alanı satır şemasıyla atar. Bilerek: profil seviyesi artmadı (eski derlemeye inen kasa barkod ve
+   stok koduyla eşler, alanı göndermez; veri bozulmaz); kimlik yalnız `lines[]`'te gider (ikram ve iptal taşımaz); aynı
+   adla birleşen satır (panelden gelen ürünle kasada açılan aynı adlı ürün) kimliksiz gider, satır bölünmez; barkod gün
+   yükünde gitmez; bütçe gövdenin tamamı için (224 KB): aşırı iadeli günde kasada açılan ürünler listesi kalan yere göre
+   kısalabilir ya da hiç gitmeyebilir (panel önceki listeyi korur); panelin tam sayısını aşan numara (2147483647 üstü)
+   kimliksiz sayılır.
 8. **Panel:** P6 → P7 (ad eşlemesinin şube ayrımı) → P8 → P9 (açılış kapısına KES) → P10 … P12; KP-51 (fatura bağlantısı
    kartı) ve KP-47 (barkod okuyucu bileşeni) araya alınabilir; perakende kataloğu KP-20'den başlar.
 9. **eTIMS (KRA) ertelendi:** ilk açılışta yok; eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
