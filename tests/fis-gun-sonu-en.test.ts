@@ -336,4 +336,40 @@ describe('eğitim gününün damgası', () => {
       expect(oteki).toEqual(gercek);
     }
   });
+
+  it('satış ekranından basılan başka günün satışı günün işaretini kapanmış satışın dökümünden alır; Türkiye kasası ve açık günün satışı sormaz', async () => {
+    type Dokum = (id: string) => Promise<{ trainingDay?: true }>;
+    const { satisGunuIsareti } = (await import(/* @vite-ignore */ PRINT)) as unknown as { satisGunuIsareti: (b: BootstrapDTO, o: OrderDTO, d: Dokum) => Promise<boolean | undefined> };
+    const sorulan: string[] = [];
+    const dokum =
+      (trainingDay?: true): Dokum =>
+      async (id) => {
+        sorulan.push(id);
+        return trainingDay ? { trainingDay } : {};
+      };
+    // Mağaza satış ekranında (ve kafenin adisyon ekranında) Siparişler'den açılan eğitim gününün satışı: damgalı, Siparişler'deki
+    // "Hesabı yeniden yazdır" gibi
+    const egitim = await satisGunuIsareti(boot(KE), satis('D3'), dokum(true));
+    expect(egitim).toBe(true);
+    const ciz = await cizer(KE);
+    expect(damgaSayisi(ciz('BillReceipt', { order: satis('D3'), trainingDay: egitim }))).toBe(2);
+    // Gerçek günün satışı, kasa şimdi eğitimde olsa da damgasız
+    const gercek = await satisGunuIsareti(boot(KE, { deneme: true, trainingDay: true }), satis('D3'), dokum());
+    expect(gercek).toBe(false);
+    expect(damgaSayisi(ciz('BillReceipt', { order: satis('D3'), trainingDay: gercek }, { deneme: true, trainingDay: true }))).toBe(0);
+    expect(sorulan).toEqual(['S1', 'S1']);
+    // Açık günün satışı açılış verisinin işaretiyle: döküm sorulmaz
+    expect(await satisGunuIsareti(boot(KE, { deneme: true, trainingDay: true }), satis(ACIK_GUN.id), dokum(true))).toBeUndefined();
+    // Türkiye kasası (fiş Türkçe) hiç sormaz: istekleri ve fişi bugünkü gibi
+    for (const profil of [undefined, VARSAYILAN_PROFIL, TR_MAGAZA]) expect(await satisGunuIsareti(boot(profil), satis('D3'), dokum(true))).toBeUndefined();
+    expect(sorulan).toHaveLength(2);
+  });
+
+  it('mağaza satış ekranı ve kafenin adisyon ekranı yeniden basılan fişe günün işaretini geçirir', () => {
+    for (const f of ['src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/OrderPage.tsx']) {
+      const kaynak = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+      expect([f, kaynak.includes('trainingDay = await satisGunuIsareti(boot, res);')]).toEqual([f, true]);
+      expect([f, /<BillReceipt order=\{res\} boot=\{boot\} sizeLabel=\{[^}]+\} trainingDay=\{trainingDay\} \/>/.test(kaynak)]).toEqual([f, true]);
+    }
+  });
 });

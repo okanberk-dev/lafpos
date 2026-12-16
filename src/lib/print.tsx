@@ -8,13 +8,14 @@ import { lineGross } from '@shared/order-calc';
 import { fmtDateTime, fmtDateTimeYerel } from '@shared/time';
 import type { BootstrapDTO, CompKind, IadeBelgesiDTO, OrderDTO, PaymentDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
+import type { ClosedOrderDetailDTO } from '@shared/history';
 import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { iadeNo } from '@shared/iade';
 import { fisDili } from '@shared/profil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
-import { post } from './api';
+import { get, post } from './api';
 
 /** Sunucunun verdiği banka gün sonu kâğıdı (`server/okc/service.ts` `PavoEodSlip`) */
 export interface BankEodSlip {
@@ -25,8 +26,11 @@ export interface BankEodSlip {
   dayCardKurus: number | null;
   trigger: 'otomatik' | 'elle';
   at: number;
-  /** Kapanan günün Z'si (eski sunucuda yok): banka gün sonuyla birlikte basılır */
-  z?: { date: string; zNo: number; closedAt: number | null; summary: ZSummary } | null;
+  /**
+   * Kapanan günün Z'si (eski sunucuda yok): banka gün sonuyla birlikte basılır. `trainingDay`: gün eğitim günüyse ve fişin
+   * dili Türkçe değilse (Z'de damga; `egitimGunu`)
+   */
+  z?: { date: string; zNo: number; closedAt: number | null; summary: ZSummary; trainingDay?: true } | null;
 }
 import { callFor, serviceModeOf } from '@shared/service-mode';
 
@@ -323,6 +327,22 @@ export function egitimGunu(boot: Pick<BootstrapDTO, 'profil' | 'integrations'>, 
  */
 const satisGunu = (boot: Pick<BootstrapDTO, 'day'>, order: Pick<OrderDTO, 'dayId'>, trainingDay: boolean | null | undefined) =>
   trainingDay != null ? { kapali: true, trainingDay } : { kapali: !(order.dayId != null && order.dayId === boot.day?.id) };
+
+/**
+ * Satış ekranından (mağaza satış ekranı, kafenin adisyon ekranı) yeniden basılan fişin `trainingDay`'i: Siparişler'in "Adisyonu
+ * aç"ıyla açılan başka günün satışında o günün işareti kapanmış satışın dökümünden (`/history/orders/:id`; sunucu yalnız
+ * eğitim günüyse ve fişin dili Türkçe değilse yazar), Siparişler'deki "Hesabı yeniden yazdır" gibi. Fişin dili Türkçeyse ya
+ * da satış açık günün satışıysa döküm sorulmaz, undefined: Türkiye kasasının istekleri ve fişi bugünkü gibi. Döküm
+ * alınamazsa hata fırlar; ekran fişi basmaz (eğitim gününün fişi damgasız çıkmasın)
+ */
+export async function satisGunuIsareti(
+  boot: Pick<BootstrapDTO, 'profil' | 'day'>,
+  order: Pick<OrderDTO, 'id' | 'dayId'>,
+  dokum: (id: string) => Promise<Pick<ClosedOrderDetailDTO, 'trainingDay'>> = (id) => get<ClosedOrderDetailDTO>(`/history/orders/${id}`),
+): Promise<boolean | undefined> {
+  if (fisDili(boot.profil) === 'tr' || (order.dayId != null && order.dayId === boot.day?.id)) return undefined;
+  return (await dokum(order.id)).trainingDay === true;
+}
 
 /** Eğitim gününün damgası: fişin başında (başlığın altında) ve sonunda, çerçeveli */
 const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;

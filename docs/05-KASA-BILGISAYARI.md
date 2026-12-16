@@ -411,7 +411,9 @@ iptalde "hazırlandıktan sonra" yok, yazarkasası olmayan şubede (Türkiye dı
 (`tests/fis-gun-sonu-en.test.ts`). Eğitim (deneme) gününün fişine, dili Türkçe değilse, başında ve sonunda çerçeveli
 "THIS IS NOT AN OFFICIAL RECEIPT" damgası (`.rc-stamp`): satış, müşteri ve işyeri nüshası, iade, X/Z, teslim ve deneme
 fişi. Gün fişin ait olduğu günden okunur: kapanmış günde günün işareti (`business_days.trainingDay`; Siparişler'de başka
-günün satışını yeniden yazdırırken dökümün `trainingDay`'i), açık günde açılış verisinin `integrations.trainingDay`'i
+günün satışını yeniden yazdırırken, Siparişler'den açılan satışı mağaza satış ekranında ya da kafenin adisyon ekranında
+yazdırırken dökümün `trainingDay`'i, `satisGunuIsareti`; Pavo'nun banka gün sonuyla basılan Z'de kâğıdın `z.trainingDay`'i),
+açık günde açılış verisinin `integrations.trainingDay`'i
 (`trainingDayNow`). Canlıya geçmiş kasada ikisi de hep false: deneme yeniden açılsa da gerçek günün fişine damga
 basılmaz. Türkiye'nin fişi eğitimde de damgasız, bugünkü gibi (sabit dosyalar değişmez).
 

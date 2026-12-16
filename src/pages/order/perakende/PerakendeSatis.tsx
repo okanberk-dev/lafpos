@@ -23,7 +23,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
-import { BillReceipt, printNow } from '@/lib/print';
+import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { useEk } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
@@ -538,7 +538,16 @@ function Satis({ id }: { id: string }) {
   };
   const fisYazdir = async () => {
     const res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
-    if (res) printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
+    if (!res) return;
+    // Başka günün satışı (Siparişler'den açılan kapanmış satış): o günün eğitim işareti, fişin damgası (`satisGunuIsareti`)
+    let trainingDay: boolean | undefined;
+    try {
+      trainingDay = await satisGunuIsareti(boot, res);
+    } catch (e) {
+      toast.err(errorMessage(e));
+      return;
+    }
+    printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} trainingDay={trainingDay} />);
   };
   /**
    * Yanıtı hata olan bekletme ve geri çağırma: ileti, ekrandaki satış ve liste güncel hâline döner (yanıt alınamadıysa da:

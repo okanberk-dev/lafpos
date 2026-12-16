@@ -43,7 +43,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Segmented, Textarea, Toggle } from '@/components/ui/Field';
 import { Badge, type BadgeTone, EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
 import { printAfterComp } from '@/lib/after-payment';
-import { get, patch, post, put } from '@/lib/api';
+import { errorMessage, get, patch, post, put } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { soldOutDefault, useBoot } from '@/lib/boot';
 import { claimSend, dropBatch, newBatchId, type PendingLine, queueBatch, releaseSend, restoreLines, returnBatch, unreachable, useBatch, useCart, usePending } from '@/lib/cart';
@@ -53,7 +53,7 @@ import { joinMeta } from '@/lib/text';
 import { previewTotals } from '@/lib/estimate';
 import { useT } from '@/lib/dil';
 import { useMediaQuery, useTick } from '@/lib/hooks';
-import { BillReceipt, printNow } from '@/lib/print';
+import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
@@ -401,7 +401,16 @@ function KafeAdisyon() {
 
   const printBill = async () => {
     const res = await act(() => post<OrderDTO>(`/orders/${order.id}/bill`));
-    if (res) printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
+    if (!res) return;
+    // Başka günün adisyonu (Siparişler'den açılan kapanmış adisyon): o günün eğitim işareti, fişin damgası (`satisGunuIsareti`)
+    let trainingDay: boolean | undefined;
+    try {
+      trainingDay = await satisGunuIsareti(boot, res);
+    } catch (e) {
+      toast.err(errorMessage(e));
+      return;
+    }
+    printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} trainingDay={trainingDay} />);
   };
 
   // Tutarı sıfır, kalemi olan adisyon (hepsi ikram ya da tam indirim): "Ödeme · ₺0,00" yerine kapanış; tezgâhta sonra
