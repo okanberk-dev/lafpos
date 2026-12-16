@@ -8,6 +8,7 @@ import {
   type StokUygulanmamaNedeni,
 } from '@shared/stok-belgesi';
 import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
+import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
 import { belgeHareketiYaz } from './stok';
@@ -19,9 +20,10 @@ import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimGr
  * satırın kasa ürününe eşlenmesi, sayım sonucu, onaylı belgenin yeniden hesaplanıp TEK veritabanı işleminde uygulanması
  * ve bildirimlerin giden kutusuna yazılması.
  *
- * - **Eşleme (tek kural):** perakende kimliği (KP-22'nin ürüne yazacağı panel kimliği; bugün kasada yok), yoksa barkod
- *   (`barkodYaz`, GTIN denkleriyle), yoksa stok kodu (`urunKoduYaz`). Tek ürün eşleşmezse (yok ya da iki ürün) satırın kasada
- *   karşılığı yoktur. Eşlenen ürün satırın `perakendeId`'siyle bildirilir.
+ * - **Eşleme (tek kural):** perakende kimliği (KP-22b: panelden gelen mağaza kaleminin `r<numara>` kimliği;
+ *   shared/urun-kaynagi.ts `urunPerakendeKimligi`), yoksa barkod (`barkodYaz`, GTIN denkleriyle), yoksa stok kodu
+ *   (`urunKoduYaz`). Tek ürün eşleşmezse (yok ya da iki ürün) satırın kasada karşılığı yoktur. Eşlenen ürün satırın
+ *   `perakendeId`'siyle bildirilir.
  * - **Birim:** `metre` ve `kg` kesirli: belgeye girmez; sonuçta `disarida`, uygulamada "kasada karşılığı yok".
  * - **Tek işlem:** hareketler, bakiyeler, `stock_docs_applied`, denetim kaydı ve giden kutusu kaydı aynı işlemde; olay
  *   işlemden sonra (`stock`, `stok.hareket`). Aynı belge iki kez uygulanmaz (`stock_docs_applied` birincil anahtarı ve
@@ -161,20 +163,12 @@ export interface KasaUrunu {
   kesirli: boolean;
   /** Stoklu: hizmet değil ve satışta ya da bakiyesi var (Yönetim › Stok'un listesi) */
   stoklu: boolean;
-  /** Panelin perakende ürün kimliği (KP-22 yazar; bugün hep null) */
+  /** Panelin perakende ürün kimliği (KP-22b; panelden gelen mağaza kaleminde, kafe kalemi ve kasada açılan üründe null) */
   perakendeId: number | null;
 }
 
 /** Kesirli satış birimleri (shared/urun-alanlari.ts `SATIS_BIRIMLERI`'nden) */
 export const KESIRLI_BIRIMLER: readonly string[] = ['metre', 'kg'];
-
-/**
- * Ürünün panel perakende kimliği. KP-22 (menü ucunda perakende kalemi) ürüne yazana dek kasada bu kimlik yoktur: eşleme
- * barkod ve stok koduyla olur, kendiliğinden giden listeler (`sayilmayanlar`) boş kalır, ürünler `disarida` sayılır
- */
-export function urunPerakendeKimligi(_p: { extSource: string | null; extId: string | null }): number | null {
-  return null;
-}
 
 export interface UrunHaritasi {
   urunler: Map<string, KasaUrunu>;
@@ -294,7 +288,8 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
       else eslenen.push({ s, u });
     }
   }
-  const kapsamda = (u: KasaUrunu) => u.stoklu && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && b.kapsamUrunler.includes(u.perakendeId)));
+  const kapsamUrunler = new Set(b.kapsamUrunler);
+  const kapsamda = (u: KasaUrunu) => u.stoklu && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && kapsamUrunler.has(u.perakendeId)));
   const aday = [...h.urunler.values()].filter(kapsamda);
   const kimlikli = aday.filter((u) => u.perakendeId !== null && !u.kesirli);
   out.disarida += aday.length - kimlikli.length;

@@ -16,6 +16,7 @@ import { bus } from '../lib/events';
 import { conflict, HttpError, notFound } from '../lib/http';
 import { getSettings, getSyncState, setSyncState, trainingDayNow, trainingMode } from '../lib/settings';
 import { isNetworkError } from '../lib/internet';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { basketByRate } from '../okc/basket';
 import { batchesOf, cardBasis } from '../okc/card-basis';
@@ -26,8 +27,9 @@ import { dayPushPending, type DevirState, kurusOf, lastClosedRealDay } from '../
 import { getOpenDay, REFUND_REWRITE, REFUND_VOID } from '../services/orders';
 import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
-import { yerelUrunAlani } from './yerel-urunler';
+import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
+import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
@@ -58,6 +60,11 @@ export interface SaleLine {
    * bilinmiyorsa (siteden ya da kasada açılmış ürün, ek parçası, hizmet) ya da birleşen parçalar farklı kalemlerdense null
    */
   saleItemId: string | null;
+  /**
+   * KP-22b: panelin perakende ürün kimliği (panelden gelen mağaza ürününün `extId`'si `r184` → 184; yalnız mağaza
+   * kasasında). Kasada açılmış ürün, kafe kalemi, ek parçası ve hizmette ya da birleşen parçalar farklı ürünlerdense null
+   */
+  perakendeId: number | null;
   /**
    * Satılan parçaların dondurulan liste birim fiyatları (kuruş) → adet: ana parçada kalemin `basePrice`'ı (boyun liste
    * fiyatı, seçenek, indirim ve mutlu saat öncesi), ekte seçeneğin fiyatı. Fiyatın değiştiği günde birleşen satır iki
@@ -152,14 +159,36 @@ export function panelSaleItemIds(): Map<string, string> {
   return out;
 }
 
-/** Satır parçalarının kimlikleri: eklerin site kalemleri ve panelden gelen ürünlerin satış kalemleri */
+/**
+ * KP-22b (KP-20b'nin kasa payı): ürün kimliği → panelin perakende ürün kimliği (`perakende_urunler.id`). Yalnız panelden
+ * gelen mağaza kalemi (`extSource = 'panel'`, `extId` `r<numara>`; shared/urun-kaynagi.ts `urunPerakendeKimligi`) bilir;
+ * kafe kalemi (yalnız rakam: `panelSaleItemIds`), siteden gelen ve kasada açılan ürünün kimliği yoktur. Kimlik, satış
+ * kalemininki gibi paketin kurulduğu anda çözülür ve giden kutusunda saklanır
+ */
+export function panelPerakendeIds(): Map<string, number> {
+  const rows = db
+    .select({ id: schema.products.id, extSource: schema.products.extSource, extId: schema.products.extId })
+    .from(schema.products)
+    .where(and(eq(schema.products.extSource, 'panel'), isNotNull(schema.products.extId)))
+    .all();
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const n = urunPerakendeKimligi(r);
+    if (n !== null) out.set(r.id, n);
+  }
+  return out;
+}
+
+/** Satır parçalarının kimlikleri: eklerin site kalemleri, panelden gelen ürünlerin satış kalemleri ve perakende kimlikleri */
 export interface PartIds {
   addon: Record<AddonKey, string | null>;
   panel: ReadonlyMap<string, string>;
+  /** Yalnız mağaza kasasında (profilin mağaza ürün eki): kafe kasasında boş, gövde bayt bayt aynı */
+  perakende: ReadonlyMap<string, number>;
 }
 
 export function partIds(): PartIds {
-  return { addon: addonSiteIds(), panel: panelSaleItemIds() };
+  return { addon: addonSiteIds(), panel: panelSaleItemIds(), perakende: kasadaEkAcik('magazaUrun') ? panelPerakendeIds() : new Map() };
 }
 
 /**
@@ -191,6 +220,8 @@ interface Part {
   isAddon: boolean;
   /** POS-KİMLİK: panelin satış kalemi (`panelSaleItemIds`); ek parçasında ve kimliği bilinmeyen üründe null */
   saleItemId: string | null;
+  /** KP-22b: panelin perakende ürün kimliği (`panelPerakendeIds`); ek parçasında, hizmette ve kimliği olmayan üründe null */
+  perakendeId: number | null;
   /**
    * Parçanın dondurulan liste birim fiyatı (kuruş): ana parçada `basePrice`, ekte seçeneğin fiyatı. Hizmette (servis
    * ücreti, platform ücreti, karaoke odası: menü fiyatı değil, süreden ya da orandan hesaplanır) null
@@ -215,9 +246,10 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
   // Platform ücreti hizmettir (mal maliyeti yok, KDV hizmet oranıyla); ürünün işareti oda sayacı için bilerek kapalı
   const isService = i.isService || posNameKey(posName) === posNameKey(PLATFORM_FEE_POS_NAME);
   const saleItemId = !isService && i.productId ? (ids.panel.get(i.productId) ?? null) : null;
+  const perakendeId = !isService && i.productId ? (ids.perakende.get(i.productId) ?? null) : null;
   const slot = posSlotOf(i.extProductId, size) ?? (saleItemId && size !== 'TEK' ? size : null);
   return [
-    { posName, siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, listPrice: isService ? null : i.basePrice },
+    { posName, siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, perakendeId, listPrice: isService ? null : i.basePrice },
     ...addons.map((op, k) => ({
       posName: ADDON_NAMES[op.key],
       siteMenuId: addonIds[op.key],
@@ -227,6 +259,7 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
       isService: false,
       isAddon: true,
       saleItemId: null,
+      perakendeId: null,
       listPrice: op.price,
     })),
   ];
@@ -247,21 +280,24 @@ const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
  * `parsePosDay`) sağlar: aynı ad iki farklı kaleme / boya düşerse ikinciye boy eki, yine çakışırsa site kimliği
  * eklenir. Siteye bağlı satır kalemiyle eşleştiği için ad yalnız bağsız üründe önemlidir; bağsız satır adını korur.
  * Panelin satış kalemi ve bağsız parçanın boyu anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi
- * ya da boyu farklıysa satır kimliksiz ve boysuz gider (panel bugünkü sırayla, adla bulur)
+ * ya da boyu farklıysa satır kimliksiz ve boysuz gider (panel bugünkü sırayla, adla bulur). Perakende kimliği de (KP-22b)
+ * anahtara girmez: aynı adla birleşen parçalar farklı üründense (ya da biri kimliksizse) satır perakende kimliksiz gider
  */
 function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; names: Map<string, string> } {
   const groups = new Map<string, SaleLine>();
   for (const p of parts) {
     const k = partKey(p);
     const cur = groups.get(k);
-    const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, listPrices: new Map<number, number>() };
+    const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, perakendeId: p.perakendeId, listPrices: new Map<number, number>() };
     if (!cur) groups.set(k, line);
     else {
       if (line.saleItemId !== p.saleItemId) line.saleItemId = null;
+      if (line.perakendeId !== p.perakendeId) line.perakendeId = null;
       // Bağsız satırda boy anahtara girmez: boyu farklı parçalar birleşirse satır boysuz ve kimliksiz gider (eski davranış)
       if (line.slot !== p.slot) {
         line.slot = null;
         line.saleItemId = null;
+        line.perakendeId = null;
       }
     }
     line.qty += p.qty;
@@ -318,7 +354,7 @@ function salesOf(dayIds: string[], ids = partIds(), kesir = paraKesri()) {
   }
   // Servis ücreti ayrı hizmet satırı, adedi servis ücretli adisyon sayısı
   for (const t of totals.values()) {
-    if (t.service > 0) parts.push({ posName: SERVICE_POS_NAME, siteMenuId: null, slot: null, qty: 1, value: t.service, gross: t.service, isService: true, isAddon: false, saleItemId: null, listPrice: null });
+    if (t.service > 0) parts.push({ posName: SERVICE_POS_NAME, siteMenuId: null, slot: null, qty: 1, value: t.service, gross: t.service, isService: true, isAddon: false, saleItemId: null, perakendeId: null, listPrice: null });
   }
   return mergeParts(parts);
 }
@@ -375,6 +411,14 @@ function listPricesOf(prices: Map<number, number>, para: GunParasi): { listPrice
  */
 function saleItemField(id: string | null): { saleItemId?: string } {
   return id ? { saleItemId: id } : {};
+}
+
+/**
+ * KP-22b (`lines[]`): panelin perakende ürün kimliği yalnız biliniyorsa yazılır (sayı); yoksa alan hiç gitmez. Kafe
+ * kasasında hiç yazılmaz (gövde bayt bayt aynı). Alanı bilmeyen panel atar (KP-20b'nin panel payı satırı kataloğa bağlar)
+ */
+function perakendeField(id: number | null): { perakendeId?: number } {
+  return id === null ? {} : { perakendeId: id };
 }
 
 /** İkram türü: eski kayıtta boş = ikram */
@@ -560,7 +604,8 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
           dayCard: dayCardOf(day.id, para),
         }
       : null;
-  return {
+  // Önceki gün iadelerinin belge listesi gövde bütçesine sığdırılır (B-03); bloğu olmayan gövde (kafe) ölçülmez, aynen döner
+  return iadeBelgeleriniSigdir({
     version: 1,
     source: TEL_KAYNAK,
     // Bu günün kaçıncı gönderimi (lafmaliyet sürüm geçmişini tutar) ve varsa düzeltmenin türü ve nedeni
@@ -634,7 +679,7 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
       closeNote: cap(day.note?.trim() || null),
       ...methodCountsOf(day.cashCounts, methods, para),
     },
-    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: para.tutar(l.revenue, 'lines.revenue'), gross: para.tutar(l.gross, 'lines.gross'), isService: l.isService, isAddon: l.isAddon, ...saleItemField(l.saleItemId), ...listPricesOf(l.listPrices, para) })),
+    lines: lines.map((l) => ({ posName: l.posName, siteMenuId: l.siteMenuId, slot: l.slot, qty: l.qty, revenue: para.tutar(l.revenue, 'lines.revenue'), gross: para.tutar(l.gross, 'lines.gross'), isService: l.isService, isAddon: l.isAddon, ...saleItemField(l.saleItemId), ...perakendeField(l.perakendeId), ...listPricesOf(l.listPrices, para) })),
     ikram: comps.flatMap((i) =>
       itemParts(i, i.qty * i.unitPrice, ids, para.kesir).map((p) => ({
         // Satış satırı yeniden adlandırıldıysa (aynı ad iki kaleme düştü) ikram da aynı adı taşır
@@ -699,7 +744,7 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     // O gün çalışanların lafmaliyet personel kimlikleri (§4.8): yalnız en az bir kullanıcı bağlıyken; ad gitmez.
     // Gönderirken güncel bağlantıdan yeniden çözülür (finalBody)
     ...workedStaffField(day),
-  };
+  });
 }
 
 type DayRow = typeof schema.businessDays.$inferSelect;
@@ -769,7 +814,8 @@ function companyCardField(dayId: string, para: GunParasi): { companyCardExpenses
 /**
  * Gövdenin `iadeler` bloğu (KP-17a; docs/03-ENTEGRASYON.md §4 "iadeler"): günün önceki gün iadeleri, Z'nin bloğundan
  * (`oncekiGunIadeleri`). Belge başına no (R-000001), an, asıl fişin günü ve Z no'su, neden, süre dışı mı, satırlar (ad,
- * adet, tutar, stoğa döndü mü). Kişi ve alıcı gitmez. Panel bloğu bilmiyorsa atar (gün reddedilmez)
+ * adet, tutar, stoğa döndü mü). Kişi ve alıcı gitmez. Panel bloğu bilmiyorsa atar (gün reddedilmez). Belge listesi en çok
+ * `LIST_MAX`; gövde bütçesine sığmazsa ayrıca sondan kısalır (`iadeBelgeleriniSigdir`)
  */
 function iadelerField(s: ZSummaryRow, para: GunParasi) {
   const b = s.oncekiGunIadeleri;
@@ -793,6 +839,29 @@ function iadelerField(s: ZSummaryRow, para: GunParasi) {
       })),
     },
   };
+}
+
+/**
+ * `iadeler.docs`'un bayt bütçesi (panel B-03): belge listesi uzunsa (yaklaşık 1.200 belgeden sonra) gövde panelin 256 KB
+ * sınırını aşar ve gün 413 alır (kalıcı ret). Gövde `butce`'yi (varsayılan `GUN_GOVDE_BAYT`, server/sync/yerel-urunler.ts;
+ * gönderimde eklenen alanlara pay kalır) aşıyorsa liste sondan kısalır: en yeni belgeler gider, kalan liste en uzun sığan
+ * ön ektir. `count`, toplamlar, yollar ve KDV tam kalır; panel kısa listeyi kabul eder (liste sayıdan kısaysa yalnız
+ * Σ belge ≤ toplam). Belgelerden başkası bütçeyi aşıyorsa liste boşalır, blok kalır. Bloğu olmayan gövde (kafe, iadesiz
+ * gün) ölçülmez ve aynen döner. Gövdeyi yerinde kısaltır
+ */
+export function iadeBelgeleriniSigdir<T extends { iadeler?: { docs: unknown[] } }>(govde: T, butce = GUN_GOVDE_BAYT): T {
+  const docs = govde.iadeler?.docs;
+  if (!docs?.length) return govde;
+  // UTF-8 bayt (gövdenin `content-length`'i); TextEncoder tarayıcı demosunda da var (docs/DEMO.md)
+  const utf8 = new TextEncoder();
+  const bayt = (v: unknown) => utf8.encode(JSON.stringify(v)).length;
+  let toplam = bayt(govde);
+  while (docs.length && toplam > butce) {
+    const son = docs.pop();
+    // Dizide kalan belge varsa öncesindeki virgül de gider
+    toplam -= bayt(son) + (docs.length ? 1 : 0);
+  }
+  return govde;
 }
 
 type ZSummaryRow = NonNullable<DayRow['summary']>;
