@@ -73,6 +73,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'onay.demo': 'The demo doesn’t ask for a PIN: choose who approves',
   'onay.onaylasin': '{ad} approves',
   'onay.onayla': 'Approve',
+  'onay.patronGerekir': 'This needs the owner’s PIN',
+  'onay.patronGirsin': 'Ask the owner to enter it',
   'hata.approval_required': 'This action needs a manager’s approval',
   'hata.approval_invalid': 'Wrong PIN, or this person can’t approve this action',
   'hata.approval_forbidden': 'This discount is above the approver’s discount limit',

@@ -1,5 +1,6 @@
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { VARSAYILAN_DIL } from '@shared/dil';
 import { yetkiAdi } from '@shared/profil-ekranlari';
 import { Button } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/misc';
@@ -41,11 +42,13 @@ export function ApprovalHost() {
     pending.resolve(null);
     close();
   };
+  // Yetki adı ve konu yoksa onay yalnız patronun PIN'iyle geçer (sunucuda patronOnayi): başka dilde sahibi istenir
+  const kimGirsin = !pending.permission && !pending.konu && dil !== VARSAYILAN_DIL ? t('onay.patronGirsin') : t('onay.pinGirsin');
   return (
     <Modal open onClose={cancel} size="sm" title={t('onay.baslik')} subtitle={pending.konu ? t(pending.konu) : pending.permission ? yetkiAdi(pending.permission, dil, site, profil) : undefined}>
       <div className="space-y-4 p-5">
         <Notice key={pending.attempt} tone={pending.error ? 'danger' : 'warn'} icon={<ShieldCheck />} role={pending.error ? 'alert' : undefined}>
-          {pending.error ?? pending.message}. {DEMO ? t('onay.demo') : t('onay.pinGirsin')}
+          {pending.error ?? pending.message}. {DEMO ? t('onay.demo') : kimGirsin}
         </Notice>
         {DEMO ? (
           <div className="grid gap-2">

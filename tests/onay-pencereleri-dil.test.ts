@@ -206,6 +206,31 @@ describe('onay hataları', () => {
       useApproval.getState().close();
     }
   });
+
+  it('yalnız patronun PIN\'i geçen onay (yetki adı ve konu yok) İngilizcede "manager" demez, sahibi ister; Türkçede sunucunun cümlesi', async () => {
+    // Sunucuda yetkisiz `approval_required` yalnız patronOnayi'ndan çıkar (counterpartFor yalnız PIN gelmişken çağrılır)
+    const auth = read('server/lib/auth.ts');
+    const yetkisiz = [...auth.matchAll(/throw new HttpError\(403, [^\n]*'approval_required'\);/g)].map((m) => m[0]);
+    expect(yetkisiz).toEqual([
+      "throw new HttpError(403, `${neden} için patron PIN'i gerekir`, 'approval_required');",
+      "throw new HttpError(403, 'Bu işlem karşı tarafın PIN onayını gerektirir', 'approval_required');",
+    ]);
+    expect(read('server/services/days.ts')).toMatch(/if \(actor\.approver\) toUserId = counterpartFor\(actor, toUserId\);/);
+    expect(tr['onay.patronGerekir']).toBeTruthy();
+    for (const dil of ['tr', 'en'] as const) {
+      dilde(dil);
+      const is = withApproval(async (pin) => {
+        if (!pin) throw new ApiError(403, "Menünün kaynağını değiştirmek için patron PIN'i gerekir", 'approval_required', {});
+        return 'tamam';
+      });
+      await vi.waitFor(() => expect(useApproval.getState().pending?.attempt).toBe(1));
+      const p = useApproval.getState().pending!;
+      expect(p.message).toBe(dil === 'tr' ? "Menünün kaynağını değiştirmek için patron PIN'i gerekir" : en['onay.patronGerekir']);
+      if (dil === 'en') expect(p.message).not.toMatch(/manager/i);
+      p.resolve('1111');
+      expect(await is).toBe('tamam');
+    }
+  });
 });
 
 describe('pencereler: Türkçe çizim eski metinle, İngilizce çizimde Türkçe yok', () => {
@@ -229,6 +254,14 @@ describe('pencereler: Türkçe çizim eski metinle, İngilizce çizimde Türkçe
     expect(ciz(createElement(ApprovalHost), { integrations: {}, settings: SETTINGS, profil: MAGAZA })).toContain('<p>Opening sales and adding items</p>');
     onayIste({ message: en['hata.approval_required'], konu: 'iade.onayKonusu' });
     expect(ciz(createElement(ApprovalHost))).toContain(`<p>${en['iade.onayKonusu']}</p>`);
+    // Yalnız patronun PIN'i geçen onay (yetki adı ve konu yok): İngilizcede sahibi ister, "manager" demez; Türkçede eskisi gibi
+    onayIste({ message: en['onay.patronGerekir'], permission: null });
+    const patronEn = ciz(createElement(ApprovalHost));
+    expect(patronEn).toContain('This needs the owner’s PIN. Ask the owner to enter it');
+    expect(patronEn).not.toContain('Ask a manager');
+    dilde('tr');
+    onayIste({ message: "Menünün kaynağını değiştirmek için patron PIN'i gerekir", permission: null });
+    expect(ciz(createElement(ApprovalHost))).toContain('Menünün kaynağını değiştirmek için patron PIN&#x27;i gerekir. Yetkili kişi PIN’ini girsin');
   });
 
   it('neden penceresi', async () => {

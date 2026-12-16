@@ -83,6 +83,9 @@ export const tr = {
   'onay.demo': 'Demoda PIN sorulmaz: onaylayacak kişiyi seçin',
   'onay.onaylasin': '{ad} onaylasın',
   'onay.onayla': 'Onayla',
+  // Yalnız patronun PIN'i geçen onay (sunucu yetki adı ve konu göndermez); Türkçede sunucunun cümlesi gösterilir
+  'onay.patronGerekir': 'Bu işlem için patron PIN’i gerekir',
+  'onay.patronGirsin': 'Patron PIN’ini girsin',
   // Kodu tek anlamlı onay hataları (src/lib/api.ts hataCevirisi): Türkçede sunucunun iletisi aynen gösterilir; indirim
   // sınırının iletisi onaylayanın adını ve sınırı taşır, başka dilde genel cümle
   'hata.approval_required': 'Bu işlem yetkili onayı gerektirir',
