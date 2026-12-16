@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.4 (17 Aralık 2026)
+
+- İngilizce seçili kasada yetkili onayı, indirim penceresi ve iptal ya da yeniden açma nedeni pencereleri artık
+  İngilizce açılıyor; yalnız patronun onaylayabildiği işlemde pencere sahibin PIN'ini ister. Ortak düğmeler (Kapat,
+  Vazgeç ve benzerleri) ve kapanış saati hatırlatması da İngilizce. Türkçe kasada hiçbir şey değişmedi.
+
 ## 0.68.3 (17 Aralık 2026)
 
 - AsilPOS Uzaktan'da Menü ekranı telefonda artık yana kaymaz: ürünün fiyatı ve düğmeleri sığmayınca alt satıra iner,
