@@ -29,6 +29,19 @@ function satis(t: Tx | DB, id: string): OrderRow {
 
 const bekliyor = (t: Tx | DB, id: string) => !!t.select({ id: schema.parkedSales.orderId }).from(schema.parkedSales).where(eq(schema.parkedSales.orderId, id)).get();
 
+/**
+ * Bekleyen satışa ürün eklenmez, satırın adedi artmaz ve ödeme alınmaz (409 `bekleyen_satis`): satış önce geri çağrılır
+ * ("Satışa devam et"). Ekran da engeller; bu, öbür yollar (ikinci kasa, eski sekme, AsilPOS Uzaktan) için sunucunun kilidi.
+ * Sipariş servisleri (server/services/orders.ts `addItems`, `increaseItemQty`, `addPayment`) çağırır; kalem iadesinin kalanı
+ * yeniden yazması yeni ödeme değildir, çağırmaz. Kafede (ek kapalı) elle kalmış satır da hiçbir şeyi engellemez; satırı
+ * olmayan satışta profil okunmaz
+ */
+export function bekleyenSatisaYazilmaz(t: Tx | DB, id: string): void {
+  if (bekliyor(t, id) && kasadaEkAcik('magazaSatis', t)) {
+    throw new HttpError(409, 'Bu satış bekliyor: ürün eklemek ya da ödeme almak için önce “Satışa devam et”e basın', 'bekleyen_satis');
+  }
+}
+
 function olay(fx: Effects, o: Pick<OrderRow, 'id'>, userId: string, kind: 'order.parked' | 'order.recalled') {
   fx.emit({ topic: 'orders', kind, orderId: o.id, byUserId: userId });
 }

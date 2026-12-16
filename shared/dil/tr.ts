@@ -735,6 +735,8 @@ export const tr = {
   'perakende.yuzdeFazla': 'Yüzde 100’ü geçemez',
   'perakende.tutarFazla': 'Tutar ara toplamı geçemez',
   'hata.line_not_mergeable': 'Bu satıra eklenemez; ürün yeni satır olarak eklenir',
+  // Sunucu kasada gizli ürünü mağazada satmaz (server/services/orders.ts); Türkçesi sunucunun iletisi, ürünün adı yanıtın `urun`unda
+  'hata.gizli_urun': '{urun} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   // Satışı bekletme ve geri çağırma (KP-15b; server/services/bekleyen-satis.ts). `hata.*`: Türkçesi sunucunun iletisinin aynısı
   'perakende.beklet': 'Beklet',
   'perakende.bekletIpucu': 'Satış listede bekler, yeni satış açılır',
@@ -769,6 +771,7 @@ export const tr = {
   'hata.beklet_bos': 'Satışta ürün yok, bekletilecek bir şey yok',
   'hata.bekleyen_kapandi': 'Bu satış bu arada kapanmış ya da iptal edilmiş',
   'hata.bekleyen_alindi': 'Bu satış artık beklemiyor: başka bir kasada geri çağrıldı',
+  'hata.bekleyen_satis': 'Bu satış bekliyor: ürün eklemek ya da ödeme almak için önce “Satışa devam et”e basın',
   // ── Ödeme penceresinin sonuç ekranı (kafe ve mağaza; Türkçesi eski metnin aynısı) ──
   'odemeSonuc.kapandi': 'Adisyon kapandı',
   'odemeSonuc.pay': 'Pay {pay} alındı',
