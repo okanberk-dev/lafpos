@@ -24,6 +24,12 @@ function seciliDil(): Dil | null {
 }
 
 /**
+ * Bu oturumda cihazın dili seçildi mi (`setDil`, ya da açılışta okunan seçim). Seçim yerel depoya yazılamazsa (özel
+ * pencere, dolu depo) bellekte kalır; şubenin dili onu oturum boyunca ezmesin diye `subeDiliniKur` buna da bakar
+ */
+let secimVar = false;
+
+/**
  * Cihazda seçim yoksa dil: şubenin dili (KS04; şube profilinin `dil`'i). Giriş ekranı onu GET /auth/users yanıtından,
  * girişten sonra ekran açılış verisinin profilinden öğrenir (`subeDiliniKur`); bu cihazda saklanan son bilinen değer
  * okunur, sunucuya ulaşılamayan açılış da o dilde olur. Hiç gelmediyse Türkçe
@@ -56,7 +62,7 @@ export function subeDiliniKur(dil: Dil | null | undefined): void {
   if (sube === VARSAYILAN_DIL) {
     if (kayitli !== null) removeLocalPref(SUBE_DILI_PREF);
   } else if (kayitli !== sube) writeLocalPref(SUBE_DILI_PREF, sube);
-  if (seciliDil() || useDil.getState().dil === sube) return;
+  if (seciliDil() || secimVar || useDil.getState().dil === sube) return;
   dilUygula(sube);
   useDil.setState({ dil: sube });
 }
@@ -75,6 +81,7 @@ export function dilUygula(dil: Dil) {
 export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
   dil: VARSAYILAN_DIL,
   setDil: (dil) => {
+    secimVar = true;
     writeLocalPref(DIL_PREF, dil);
     dilUygula(dil);
     set({ dil });
@@ -83,6 +90,7 @@ export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
 
 /** Açılışta (main.tsx) cihazın tercihini okur ve uygular */
 export function initDil() {
+  secimVar = seciliDil() !== null;
   const dil = dilOku();
   dilUygula(dil);
   useDil.setState({ dil });

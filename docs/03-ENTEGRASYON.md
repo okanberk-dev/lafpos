@@ -3282,7 +3282,8 @@ değişmedi.**
   oturumsuz `GET /api/auth/users` yanıtının `dil` alanından (yalnız `tr` değilse gider), girişten sonra açılış verisinin
   `profil`inden öğrenir. Son bilinen şube dili cihazda ayrı anahtarla saklanır (`asilpos.pref.subeDili`, demoda
   `demo.subeDili`; yalnız `tr` değilse yazılır, şube Türkçeye dönünce silinir): sunucuya ulaşılamayan açılış da o dilde
-  olur; seçim sayılmaz, seçimi yazmaz. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. AsilPOS Uzaktan ve yönetim
+  olur; seçim sayılmaz, seçimi yazmaz. Seçim cihazda saklanamazsa (özel pencere, dolu depo) oturum boyunca bellekte
+  kalır, şubenin dili onu ezmez. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. AsilPOS Uzaktan ve yönetim
   ekranları Türkçe kalır; `index.html`'in betikten önce çizilen açılış yazısı da. Fişte değil: fişin dili hep şubenin
   `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen dil kâğıdı değiştirmez. Profil yoksa fiş
   Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi de ekranı da İngilizcedir.

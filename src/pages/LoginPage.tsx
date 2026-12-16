@@ -47,10 +47,10 @@ export function LoginPage() {
   const [okutuldu, setOkutuldu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  // Şubenin dili yanıt ekrana verilmeden önce kurulur (queryFn): kişiler şubenin dilindeki ekranla birlikte gelir. Dil
+  // cihazda saklandığı için yalnız ilk açılış (ya da şubenin dili değişince ilk yanıt) bir an önceki dilde çizilir
   const info = useQuery({
     queryKey: ['login-info'],
-    // Şubenin dili yanıt ekrana verilmeden önce kurulur: kişiler şubenin dilindeki ekranla birlikte gelir. Dil cihazda
-    // saklandığı için yalnız ilk açılış (ya da şubenin dili değişince ilk yanıt) bir an önceki dilde çizilir
     queryFn: () =>
       get<LoginInfo>('/auth/users').then((r) => {
         subeDiliniKur(r.dil);

@@ -150,6 +150,39 @@ describe('ekranın varsayılan dili şubeden; cihazın seçimi üstün', () => {
     const govde = kaynak.slice(kaynak.indexOf('export function subeDiliniKur'));
     expect(govde.slice(0, govde.indexOf('\n}\n'))).not.toMatch(/setDil\(|writeLocalPref\(DIL_PREF/);
   });
+
+  it('yerel depo yazılamıyorsa (özel pencere, dolu depo) seçim bellekte kalır: şubenin dili oturum boyunca ezmez', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => depo.get(k) ?? null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: (k: string) => void depo.delete(k),
+    });
+    // Dili İngilizce şube: seçimsiz cihaz İngilizceye geçer, kasiyer Türkçeyi seçer; sonraki yanıtlar seçimi geri almaz
+    initDil();
+    subeDiliniKur('en');
+    expect(useDil.getState().dil).toBe('en');
+    useDil.getState().setDil('tr');
+    subeDiliniKur('en');
+    subeDiliniKur('en');
+    expect(useDil.getState().dil).toBe('tr');
+    expect(etkinDil()).toBe('tr');
+    expect(html.lang).toBe('tr');
+    // Profilsiz kasa: İngilizce seçen kasiyerin ekranı giriş ve açılış yanıtlarıyla Türkçeye dönmez (KS04'ten önceki gibi)
+    initDil();
+    expect(useDil.getState().dil).toBe('tr');
+    useDil.getState().setDil('en');
+    subeDiliniKur(undefined);
+    subeDiliniKur('tr');
+    expect(useDil.getState().dil).toBe('en');
+    expect(etkinDil()).toBe('en');
+    expect(html.lang).toBe('en');
+    expect(depo.size).toBe(0);
+    // Yeniden açılışta (seçim saklanamadı) yine şubenin dili
+    initDil();
+    expect(useDil.getState().dil).toBe('tr');
+  });
 });
 
 describe('giriş ekranı ve açılış verisi şubenin dilini kurar', () => {
