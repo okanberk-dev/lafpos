@@ -129,6 +129,11 @@ ortam "hazır değil" sayılır.
 | `donem_kiyasi` | `reports/summary` › `previous` |
 | `platformlar` | `reports/platforms` |
 
+Para birimi (KP-11, 1. dilim): `acik_adisyon` ve `sube_karsilastirma` başka para birimiyle çalışan şubenin satırına
+`paraBirimi` ekler ve okunur tutarı o birimle yazar ("KES 5,260"); `sube_karsilastirma`da `toplam` yalnız Türk lirasıyla
+çalışan şubelerin, öteki şubenin satırında `toplamaDahil: false`, kendi günü (`tarih`) ve `not`. Bütün şubeler Türk lirasıyla
+çalışırken çıktı aynı. Tek şubenin rapor araçları (`bugun_ciro` ve ötekiler) henüz Türk lirası yazar (sonraki dilim).
+
 Dönem: `bugun`, `dun`, `bu_hafta`, `gecen_hafta`, `bu_ay`, `gecen_ay`, `son_7_gun`, `son_30_gun` ya da açık
 `baslangic`/`bitis` (en çok 400 gün; Raporlar'ın kuralı). Birden çok şubede şube verilmezse araç "adaylar"la sorar.
 Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa farkı" (sayım farkı uzağa gitmiyor),

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ARALIK_UST_MS, EN_AZ_UZUNLUK, GEC_SONEK_MS, KOPMA_MS, type Karar, OkuyucuAlgilayici, SESSIZ_EN_AZ } from '../src/lib/okuyucu/algilayici';
+import { ARALIK_UST_MS, EN_AZ_UZUNLUK, GEC_SONEK_MS, KOPMA_MS, type Karar, OkuyucuAlgilayici, type OkuyucuAyari, PIN_AYARI, SESSIZ_EN_AZ } from '../src/lib/okuyucu/algilayici';
 
 /**
  * Okuyucu katmanının saf algılayıcısı (KP-15a; src/lib/okuyucu/algilayici.ts): zamanlama eşiği, son ek, en kısa uzunluk,
@@ -11,8 +11,8 @@ import { ARALIK_UST_MS, EN_AZ_UZUNLUK, GEC_SONEK_MS, KOPMA_MS, type Karar, Okuyu
 type Olay = { key: string; dt: number; shift?: boolean; ctrl?: boolean; repeat?: boolean; keyCode?: number };
 
 /** Tuş dizisini sırayla verir; her tuşun verisi kendi sırası. Bırakılanlar ve okutmalar toplanır */
-function oynat(olaylar: Olay[], { sessizlik = true } = {}) {
-  const alg = new OkuyucuAlgilayici<string>();
+function oynat(olaylar: Olay[], { sessizlik = true, ayar }: { sessizlik?: boolean; ayar?: Partial<OkuyucuAyari> } = {}) {
+  const alg = new OkuyucuAlgilayici<string>(ayar);
   let t = 1000;
   const yutulan: string[] = [];
   const gecen: string[] = [];
@@ -122,6 +122,41 @@ describe('okuyucu algılayıcısı', () => {
   });
 });
 
+describe('PIN istenen yerin ayarı (giriş ekranı, yetkili onayı)', () => {
+  const pin = (olaylar: Olay[]) => oynat(olaylar, { ayar: PIN_AYARI });
+
+  it('4-6 haneli PIN okuyucu hızında yazılsa da okutma değildir: haneler sırayla bırakılır, Enter geçer (satış ekranının ayarı PIN\'i okutma sayardı)', () => {
+    for (const kod of ['1111', '24680', '135792']) {
+      for (const dt of [5, 20, 35, 50, 120]) {
+        const r = pin([...yaz(kod, dt), { key: 'Enter', dt }]);
+        expect([r.okutmalar, r.birakilan.join(''), r.gecen], `${kod} ${dt} ms`).toEqual([[], kod, ['Enter']]);
+      }
+      // Enter'sız (altıncı hanede kendiliğinden giden PIN): sessizlikte bırakılır
+      expect(pin(yaz(kod, 5)).birakilan.join('')).toBe(kod);
+    }
+    expect(oynat([...yaz('1111', 5), { key: 'Enter', dt: 5 }]).okutmalar).toEqual(['1111/enter']);
+  });
+
+  it(`barkod (en az 8 karakter) okutmadır: son ekli, son eksiz ve ortalaması ${ARALIK_UST_MS} ms'yi aşan yavaş okuyucuda da; hiçbir hane bırakılmaz`, () => {
+    for (const dt of [1, 5, ARALIK_UST_MS, 45, KOPMA_MS - 1]) {
+      for (const kod of ['96385074', '6001234500012']) {
+        for (const sonek of ['Enter', 'Tab']) {
+          const r = pin([...yaz(kod, dt), { key: sonek, dt }]);
+          expect([r.okutmalar, r.birakilan, r.gecen], `${kod} ${sonek} ${dt} ms`).toEqual([[`${kod}/${sonek.toLowerCase()}`], [], []]);
+        }
+        const r = pin(yaz(kod, dt));
+        expect([r.okutmalar, r.birakilan], `${kod} ${dt} ms`).toEqual([[`${kod}/yok`], []]);
+      }
+    }
+  });
+
+  it('yedi haneli dizi okutma değildir; denetim tuşu PIN yazımını bozmaz', () => {
+    expect(pin([...yaz('1234567', 5), { key: 'Enter', dt: 5 }]).okutmalar).toEqual([]);
+    const r = pin([...yaz('12', 5), { key: 'Backspace', dt: 5 }, ...yaz('345', 5, 5), { key: 'Enter', dt: 5 }]);
+    expect([r.okutmalar, r.birakilan.join(''), r.gecen]).toEqual([[], '12345', ['Backspace', 'Enter']]);
+  });
+});
+
 describe('okuyucu katmanının yeri', () => {
   const kaynak = (yol: string) => readFileSync(new URL(`../${yol}`, import.meta.url), 'utf8');
   it('dinleyici yalnız mağazanın satış ekranında kurulur; kafenin sipariş ekranı kancayı çağırmaz', () => {
@@ -136,6 +171,15 @@ describe('okuyucu katmanının yeri', () => {
     expect(order).not.toMatch(/from '@\/lib\/okuyucu\//);
     // Kabuk yalnız etkinlik olayının adını alır (küçük dosya), algılayıcıyı değil
     expect(kaynak('src/components/AppShell.tsx')).not.toMatch(/okuyucu\/(useOkuyucu|algilayici)/);
+  });
+  it('PIN istenen yerler (giriş ekranı, yetkili onayı) korumayı yalnız mağazada kurar; ana paket dinleyiciyi taşımaz', () => {
+    expect(kaynak('src/pages/LoginPage.tsx')).toMatch(/<PinKorumasi etkin=\{info\.data\?\.okuyucu === true\} /);
+    expect(kaynak('src/lib/approval.tsx')).toMatch(/const okuyucu = useEkOnbellekten\('magazaSatis'\);[\s\S]*<PinKorumasi\s+etkin=\{okuyucu\}/);
+    const koruma = kaynak('src/lib/okuyucu/PinKorumasi.tsx');
+    expect(koruma).toMatch(/if \(!etkin\) return null;/);
+    expect(koruma).toMatch(/lazy\(\(\) =>\s+import\('\.\/PinDinleyici'\)/);
+    for (const yol of ['src/pages/LoginPage.tsx', 'src/lib/approval.tsx', 'src/lib/okuyucu/PinKorumasi.tsx']) expect(kaynak(yol), yol).not.toMatch(/^import [^\n]*\/(useOkuyucu|algilayici|PinDinleyici)'/m);
+    expect(kaynak('src/lib/okuyucu/PinDinleyici.tsx')).toMatch(/useOkuyucu\(true, onOkutma, PIN_AYARI\)/);
   });
   it('yutulan tuş etkinliktir: okuyucu etkinlik olayını yayar, otomatik kilit onu dinler', async () => {
     const { ETKINLIK_OLAYI, KILIT_ETKINLIKLERI } = await import('../src/lib/okuyucu/etkinlik');

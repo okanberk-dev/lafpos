@@ -10,11 +10,15 @@ import { useApproval } from './approvalStore';
 import { useSiteBagli } from './boot';
 import { DEMO, demoApprovers } from './demo';
 import { useT } from './dil';
+import { PinKorumasi } from './okuyucu/PinKorumasi';
+import { useEkOnbellekten } from './profilKapisi';
+import { toast } from './toast';
 
 export { cancelApproval, withApproval } from './approvalStore';
 
 export function ApprovalHost() {
   const site = useSiteBagli();
+  const okuyucu = useEkOnbellekten('magazaSatis');
   const pending = useApproval((s) => s.pending);
   const close = useApproval((s) => s.close);
   const [pin, setPin] = useState('');
@@ -54,6 +58,15 @@ export function ApprovalHost() {
         ) : (
           <>
             <PinDots filled={pin.length} className="py-1" />
+            {/* Mağazada pencere açıkken okutulan barkod yetkili PIN'i sayılmaz: satış ekranındaki uyarının aynısı. Düzenlenebilir
+                satışın üstünde tuşu önce satış ekranının dinleyicisi görür, okutmayı onun kuralı ayırır (algilayici.ts PIN_AYARI) */}
+            <PinKorumasi
+              etkin={okuyucu}
+              onOkutma={() => {
+                setPin('');
+                toast.warn(t('perakende.pencereAcik'));
+              }}
+            />
             {/* Giriş ekranıyla tek PIN düzeni: onay tuş takımının son sırasında (⌫ · 0 · Onayla). Kasa bilgisayarında
                 PIN klavyeden de girilir; Enter etkin onay tuşuna gider */}
             <Numpad keyboard onKey={(k) => setPin(applyNumpadKey(pin, k, { maxLength: 6 }))} confirm={{ label: 'Onayla', disabled: pin.length < 4, onPress: () => submit() }} />

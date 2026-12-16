@@ -1,6 +1,7 @@
 /**
- * Klavye gibi çalışan barkod okuyucunun algılayıcısı (KP-15a; mağaza kasasının satış ekranı). USB ve Bluetooth okuyucu ile
- * el terminali (Zebra DataWedge "Keystroke output") kodu tuş olayı olarak yazar; insan yazımından ayıran hızdır.
+ * Klavye gibi çalışan barkod okuyucunun algılayıcısı (KP-15a; mağaza kasasının satış ekranı, PIN istenen yerlerde
+ * `PIN_AYARI`yla). USB ve Bluetooth okuyucu ile el terminali (Zebra DataWedge "Keystroke output") kodu tuş olayı olarak
+ * yazar; insan yazımından ayıran hızdır.
  *
  * Kurallar:
  * - Karakter tuşları TUTULUR (olay yutulur, kutuya düşmez) ve sırayla biriktirilir. Ardışık iki karakter arası KOPMA_MS'yi
@@ -52,6 +53,18 @@ export const OKUYUCU_AYARI: Readonly<OkuyucuAyari> = {
   enCokUzunluk: EN_COK_UZUNLUK,
   gecSonekMs: GEC_SONEK_MS,
 };
+
+/**
+ * PIN istenen yerin ayarı (giriş ekranı, yetkili onayı): PIN en çok 6 hane, en kısa mağaza barkodu 8 (EAN-8). Orada ayıran
+ * hız değil uzunluktur: arada KOPMA_MS'lik duraklama olmadan gelen 8 karakter PIN olamaz, ortalaması ne olursa olsun okutmadır
+ * (Bluetooth okuyucunun 35-50 ms'lik aralığı da). 4-6 haneli PIN ne kadar hızlı yazılsa da okutma sayılmaz, bırakılır.
+ *
+ * Bu kural yalnız PIN'in dinleyicisi tuşu ilk görürse geçerlidir: giriş ve kilit ekranında, satış ekranı dinlemezken açılan
+ * onayda. Düzenlenebilir satış ekranının üstünde açılan onayda satış ekranının dinleyicisi (OKUYUCU_AYARI) önce kurulmuştur,
+ * tuşu önce o görür (./useOkuyucu.ts): orada çok hızlı yazılan PIN ve Enter okutma sayılabilir, tuşları 35-50 ms aralıklı
+ * okuyucunun kodu PIN kutusuna düşer; ikisi de taban sürümdeki gibi (docs/03-ENTEGRASYON.md §4j)
+ */
+export const PIN_AYARI: Readonly<Partial<OkuyucuAyari>> = { enAzUzunluk: 8, sessizEnAz: 8, aralikUstMs: KOPMA_MS };
 
 /** Tuş olayının algılayıcının gördüğü kadarı (KeyboardEvent'ten) */
 export interface Tus {

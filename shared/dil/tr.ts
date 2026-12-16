@@ -23,6 +23,8 @@ export const tr = {
   'giris.hosgeldiniz': 'Hoş geldiniz',
   'giris.pinGirin': 'Devam etmek için PIN kodunuzu girin',
   'giris.giris': 'Giriş',
+  // Mağaza kasası kilitliyken barkod okutulunca (PIN denemesi sayılmaz)
+  'giris.okutma': 'Önce giriş yapın, sonra ürünü yeniden okutun',
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
@@ -301,6 +303,11 @@ export const tr = {
   'ikiAdim.sifirlandi': '{eposta}: iki adımlı giriş sıfırlandı',
   'ikiAdim.sifirlama.iz': 'İki adım {tarih} sıfırlandı · {kim}',
   'ikiAdim.sifirlama.ortam': 'sunucu ayarından',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'başka para biriminde',
+  'tumu.toplamaGirmez': 'toplama girmez',
+  'tumu.liraYok': 'Bugün için Türk lirasıyla çalışan hiçbir şubeden rakam gelmedi',
+  'tumu.liraCirosu': 'Türk lirasıyla çalışan şubelerin bugünkü cirosu',
 
   // Sunucu ve bağlantı hataları: anahtar `hata.<code>.<durum>` ya da `hata.<code>` (sunucunun HttpError kodu; aynı kod
   // başka işte başka anlamla geliyorsa durumla birlikte). Türkçede sunucunun kendi iletisi gösterilir; bu değerler yalnız

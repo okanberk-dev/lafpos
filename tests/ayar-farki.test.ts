@@ -68,6 +68,19 @@ describe('fark listesi (saf)', () => {
     expect(f.farklar).toEqual([]);
     expect(f.eksik.map((e) => e.neden)).toEqual(['kasa sürümü ayar özetini göndermiyor (güncellenince gelir)', 'kasadan özet gelmedi']);
   });
+
+  it('karşılaştırma dışı tutulan şube (başka para birimi) fark doğurmaz; nedeniyle eksikte, özeti gelmese de', () => {
+    const kafeler = [
+      { id: 'a', ad: 'Marina', at: 1, ayarlar: { quickCash: '50, 100', keepAwake: 'açık' } },
+      { id: 'b', ad: 'Tuzla', at: 1, ayarlar: { quickCash: '50, 100', keepAwake: 'açık' } },
+    ];
+    const neden = 'başka para biriminde, karşılaştırılmaz';
+    for (const nairobi of [{ id: 'c', ad: 'Nairobi', at: 1, ayarlar: { quickCash: '1000', keepAwake: 'kapalı' }, disarida: neden }, { id: 'c', ad: 'Nairobi', at: null, disarida: neden }]) {
+      const f = ayarFarki([nairobi, ...kafeler]);
+      expect(f).toEqual({ ...ayarFarki(kafeler), eksik: [{ id: 'c', ad: 'Nairobi', neden }] });
+      expect(f.farklar).toEqual([]);
+    }
+  });
 });
 
 describe('Uzaktan ucu: kontrol/ayar-farki', () => {
@@ -101,6 +114,15 @@ describe('Uzaktan ucu: kontrol/ayar-farki', () => {
     expect(body.subeler.map((s) => s.ad)).toEqual(['Marina', 'Tuzla']);
     expect(body.farklar).toEqual([{ key: 'banknoteCount', etiket: 'Banknot banknot sayım', kasitli: null, degerler: { [A]: 'açık', [B]: 'kapalı' } }]);
     expect(JSON.stringify(body)).not.toContain('gizli');
+  });
+
+  it('başka para birimiyle çalışan dükkân karşılaştırılmaz; ek Redis komutu yok (tek MGET)', async () => {
+    const komutlar: unknown[] = [];
+    const d = deps({ baskaParali: async () => new Set([B]) });
+    const redis = d.redis;
+    const body = (await (await iste({ ...d, redis: (async (...cmd: (string | number)[]) => (komutlar.push(cmd[0]), redis(...cmd))) as KontrolDeps['redis'] })).json()) as ReturnType<typeof ayarFarki>;
+    expect([body.subeler.map((x) => x.ad), body.farklar, body.eksik]).toEqual([['Marina'], [], [{ id: B, ad: 'Tuzla', neden: 'başka para biriminde, karşılaştırılmaz' }]]);
+    expect(komutlar).toEqual(['MGET']);
   });
 
   it('oturumsuz 401; örnek görünümde boş liste', async () => {

@@ -20,6 +20,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'giris.hosgeldiniz': 'Welcome',
   'giris.pinGirin': 'Enter your PIN to continue',
   'giris.giris': 'Enter',
+  'giris.okutma': 'Sign in first, then scan the item again',
   'giris.demoBaslik': 'Trial mode: sample PINs',
   // Henüz çevrilmeyen ekranların adları Türkçe (ekranda öyle görünür); menünün adı sözlükteki gibi
   'giris.demoNot': 'When the trial is over, the owner goes to Admin › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla”; the sample PINs stop working',
@@ -285,6 +286,11 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'ikiAdim.sifirlandi': '{eposta}: two-step sign-in reset',
   'ikiAdim.sifirlama.iz': 'Two-step reset {tarih} · {kim}',
   'ikiAdim.sifirlama.ortam': 'from the server settings',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'in another currency',
+  'tumu.toplamaGirmez': 'not in the total',
+  'tumu.liraYok': 'No figures yet today from any branch that sells in Turkish lira',
+  'tumu.liraCirosu': 'Today’s sales at branches that sell in Turkish lira',
 
   'hata.pin_invalid.401': 'Wrong PIN',
   'hata.rate_limited.429': 'Too many attempts. Try again in {sure}',
