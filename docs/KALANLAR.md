@@ -98,6 +98,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #364 | Panelin mağaza alanları kasaya: panelin perakende kaleminde (r<numara>) barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı ve vergi kodu iner; bozuk alan yalnız kendini düşürür; kod başka üründeyse çekim düşmez; alanları bilmeyen sürümden geçişte bir kez koşulsuz çekim; bu ürünlerde altı alan kasada salt okunur (KP-22a; göç yok, profil ve menü kipi seviyesi artmaz) | 0.64.0 |
 | #366 | Giriş ve kilit ekranında, yetkili onayında okutulan barkod PIN denemesi sayılmaz (göç ve seviye yok) | 0.65.1 |
 | #367 | Mağazada kasiyer yanlış okuttuğu satırı ilk 2 dakikada yetkilisiz siler ya da azaltır (sahibin 15 Aralık kararı; yalnız satır, satışın iptali yetkili; göç ve profil seviyesi yok; kafe sabit testle bağlı) | 0.66.0 |
+| #… | AsilPOS Uzaktan'da tek şube seçiliyken o kasanın profili: para biçimi, vergi listesi ve kapılar seçili kasanın açılış verisinden (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana ve yerel ürünün fiyat penceresi şubenin parasıyla; mağazada masa, bar ve kafe raporları yok (KP-11'in 2. dilimi; göç ve seviye yok, kasa güncellemesi gerekmez) | 0.67.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -140,12 +141,27 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
 5. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
 6. **KP-11 Uzaktan'da kasa başına profil:** 1. dilim ana dalda (0.65.0): "Tümü"nün toplamı, toplamın günü, açılış
    verisinin şubesi, şubelerin ayar farkı ve asistanın `acik_adisyon` ile `sube_karsilastirma` araçları para birimine
-   göre; başka para birimli şube kendi satırında, toplama girmez. Kalan: tek şubenin Uzaktan ekranları (patron paneli,
-   raporlar, ürün listesi, komut pencereleri) ve asistanın tek şube araçları o kasanın tutarını Türk lirası simgesiyle ve
-   Türkçe kuralla yazar ve okur (Uzaktan'dan Kenya kasasına yazılan "5,000" 5 şilin olur). Uzaktan mağaza kasasında da
-   kafenin ekranlarını (masa, bar, platform, adisyon) gösterir, Kenya kasasına %16'lı ürün ekleyemez, ürün komutunda vergi
-   kodu seçmez, anlık görüntü ürün listesini eskisi gibi taşır, canlı özette iade toplamı yok; ayar farkı aynı yabancı para
-   birimli şubeleri kendi aralarında karşılaştırmaz.
+   göre; başka para birimli şube kendi satırında, toplama girmez. 2. dilim (0.67.0): tek şube seçiliyken o kasanın
+   profili kurulur (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana
+   ve yerel ürünün fiyat penceresi şubenin parasıyla yazar ve okur (Kenya kasasına yazılan "5,000" beş bin şilin),
+   mağazada masa, bar ve kafe raporları görünmez. Bilerek: mağazanın ekleri (perakende satış, iade, stok) Uzaktan'da
+   açılmaz, adisyon ve ürün ekranları salt okunur; profil seviyesi artmadı (değişiklik yalnız Uzaktan'ın istemcisinde).
+   Kalan: (a) menü fiyat penceresi ve ürün formları seçili kasanın biçimiyle okur ama etiketlerinde ₺ yazar; fiyat
+   kutusunun ilk değeri virgüllü ondalıkla yazılır (tam şilinde etkisiz, noktalı ondalıklı para biriminde yanlış
+   okunur); şubeler yan yana ekranında para birimi seçili şubeninkinden başka olan sütun yazılmaz ("Başka para
+   biriminde: şubeyi seçip değiştirin"; fiyat penceresi sütunun parasını alınca kilit kalkar); Kasa sekmesinin kafe
+   kartları görünür. (b) Uzaktan'ın ürün komutu ve formları Türkiye'nin KDV listesini kullanır: Kenya kasasına %16'lı
+   ürün eklenemez, ürün komutunda vergi kodu seçilmez. (c) Raporun vergi kodları ve asistanın tek şube araçları o
+   kasanın tutarını Türk lirası simgesiyle yazar. (d) Anlık görüntü ürün listesini eskisi gibi taşır, canlı özette iade
+   toplamı yok. (e) Ayar farkı aynı yabancı para birimli şubeleri kendi aralarında karşılaştırmaz. (f) Patron panelinin
+   ödeme dökümünde mağaza için de "Yemek kartı" satırı çıkar (ekran `yemekKarti` kapısına bakmaz) ve "Adisyon" rapor
+   sekmesi mağazada da açıktır (kapı tablosunda kapısı yok, Uzaktan kasanın tablosunu izler); ikisi kasada da aynı.
+   (g) Uzaktan yönetim › Menü telefonda yana kayar (önceden beri, Tuzla ve Marina'da da): ürün satırının sağındaki
+   fiyat, Düzenle, Görsel, Gizle ve Satışta tek sırada kalır; 320 px'te yaprak 159 px, 390 px'te 89 px kayar, Satışta
+   anahtarına yana kaydırarak ulaşılır; Kenya mağazasında "KES 215" yüzünden 45 px daha fazla. Ayrı düzeltme PR'ı
+   (üçüncü hane): satırın sağ grubu sarsın (telefonda satır 109 px'ten 161 px'e uzar, tablet ve bilgisayar aynı); aynı
+   PR e2e taşma denetimine sayfa yaprağını (`section.lp-leaf`) katsın, bugün denetim yalnız `overflow-y-auto` sınıflı
+   kaplara bakıyor.
 7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) ve **KP-24 stok özeti** (`ozet`), ikisinin kasa yarısı;
    **KP-22**'nin kasa yarısı: panel perakende kimliğini ürüne yazana dek sayımda `sayilmayanlar` boş gider ve stoklu ürünler
    `disarida` sayılır; gerçek katalogla (açıklama ve görsel) liste boyutu yeniden ölçülür. Panelin mağaza alanları ve
