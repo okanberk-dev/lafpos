@@ -173,8 +173,11 @@ export function oncekiEkranVar(gecmisDurumu: unknown): boolean {
 
 /** Menüde olmayan ekranların telefon üst şeridindeki adı */
 export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı', '/yardim': 'Yardım' };
-/** Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan ya da satış ekranından açılır) */
-export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik' };
+/**
+ * Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan ya da satış ekranından açılır; eğitim
+ * cihazı ve Yardım, KS04: Türkçesi EXTRA_TITLES'takinin aynısı)
+ */
+export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik', '/cihaz': 'kabuk.baslik.cihaz', '/yardim': 'cekmece.yardim' };
 
 /** Yönetim paneli ve raporlar Innex kabuğunda açılır; kasanın sol menüsü ve üst şeridi orada çizilmez */
 export function isAdminArea(pathname: string): boolean {

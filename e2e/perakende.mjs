@@ -51,6 +51,9 @@
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
  *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir.
+ * - Ekranın dili şubeden (KS04; `ekranDili`, akış koşusunda da): bu betiğin öbür ekranları cihazda Türkçe seçilmiş gibi
+ *   açılır. Seçimsiz cihazın giriş ekranı İngilizce, şube dili ayrı anahtarda; sunucu kapalıyken giriş ekranı ve oturumlu
+ *   cihazın açılış hatası İngilizce; oturumlu seçimsiz cihazın kabuğu İngilizce; Türkçe seçili cihaz Türkçe.
  * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
  *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi), yer tutucular kutusuna sığar; telefon, en dar
  *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
@@ -61,9 +64,14 @@ import Database from 'better-sqlite3';
 import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
+import { freePort, openContext as baglamAc, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
 const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
+/**
+ * Bu betiğin ekranları cihazda Türkçe seçilmiş gibi açılır: şubenin dili İngilizce, seçimsiz cihaz şubenin dilinde açılır
+ * (KS04), denetimler Türkçe metinlerle yazıldı. İngilizce kasa `{ dil: 'en' }`, seçimsiz cihaz `{}` ile açar (`ekranDili`)
+ */
+const openContext = (browser, viewport, token, secenek = { dil: 'tr' }) => baglamAc(browser, viewport, token, secenek);
 
 /** Telefon ve bilgisayar, açık ve koyu tema */
 const GORUNUMLER = ['telefon', 'bilgisayar', 'koyu-telefon', 'koyu'];
@@ -530,6 +538,7 @@ export async function runPerakende(browser) {
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
       await aramaDarEkranda(browser, server, a, failures);
       await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
+      pages += await ekranDili(browser, server, a, failures);
       return { failures, pages, kp15: [] };
     }
     // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
@@ -793,8 +802,7 @@ export async function runPerakende(browser) {
     // sözcük ve harf yok; telefonda, en dar telefonda (320 px), küçük kasa bilgisayarında ve bilgisayarda taşma ve 44 px
     // kuralı da. Yer tutucusu kutusuna sığar (overflowReport yer tutucunun kırpılmasını görmez; Türkçesi ayrı iş: KALANLAR)
     for (const viewport of ['telefon', 'kucuk-telefon', 'kucuk-pc', 'bilgisayar']) {
-      const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
-      await context.addInitScript(() => localStorage.setItem('asilpos.pref.dil', '"en"'));
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, { dil: 'en' });
       try {
         /** Kapsamdaki görünür, boş kutulardan yer tutucusu kutunun içine sığmayanlar ("metin: gereken>olan px") */
         const kirpikYerTutucular = (kapsam) =>
@@ -874,6 +882,7 @@ export async function runPerakende(browser) {
         await context.close();
       }
     }
+    pages += await ekranDili(browser, server, a, failures);
   } catch (e) {
     failures.push(`kurulum: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
@@ -881,6 +890,85 @@ export async function runPerakende(browser) {
     await fake.close();
   }
   return { failures, pages, kp15: [...kp15].map(([ad, s]) => `${ad}: ${[...s].join(', ')}`) };
+}
+
+/**
+ * Ekranın dili şubeden (KS04): cihazda seçim yokken giriş ekranı şubenin dilinde (İngilizce) açılır; dil cihazda ayrı
+ * anahtarla saklanır, seçim yazılmaz, `<html lang>` İngilizce. Sunucuya ulaşılamayan yeniden açılış (giriş ekranı ve oturum
+ * açıkken açılış ekranının hatası) son bilinen şube dilinde. Oturumu açık seçimsiz cihazda kabuk İngilizce; cihazda Türkçe
+ * seçiliyse giriş ekranı Türkçe kalır. Gezilen ekran sayısını döner
+ */
+async function ekranDili(browser, server, a, failures) {
+  const where = 'perakende · ekran dili';
+  // Bilerek kesilen istekler (sunucu kapalı benzetimi) tarayıcının konsoluna düşer
+  const kesilen = (x) => /^konsol: Failed to load resource: net::ERR_FAILED/.test(x);
+  const depo = (page) => page.evaluate(() => ({ sube: localStorage.getItem('asilpos.pref.subeDili'), secim: localStorage.getItem('asilpos.pref.dil'), lang: document.documentElement.lang }));
+  let n = 0;
+  {
+    const { context, page, problems } = await openContext(browser, 'telefon', null, {});
+    try {
+      await page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 8000 });
+      const d = await depo(page);
+      if (d.sube !== '"en"' || d.secim !== null || d.lang !== 'en') problems.push(`seçimsiz cihazda giriş: depo ve dil ${JSON.stringify(d)}`);
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-giris.png') });
+      n++;
+      // Sunucu kapalı: giriş ekranının uyarısı İngilizce (dil cihazda saklanan şube dilinden)
+      await page.route('**/api/auth/users', (r) => r.abort());
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('alert').filter({ hasText: 'Can’t reach the till server' }).waitFor({ timeout: 8000 });
+      await page.getByRole('heading', { name: 'Welcome', exact: true }).waitFor({ timeout: 2000 });
+      if ((await depo(page)).lang !== 'en') problems.push('sunucu kapalıyken giriş ekranının dili İngilizce değil');
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-sunucu-yok.png') });
+      n++;
+    } catch (e) {
+      problems.push(String(e?.message ?? e).split('\n')[0]);
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-hata.png') }).catch(() => undefined);
+    } finally {
+      for (const p of problems.filter((x) => !kesilen(x))) failures.push(`${where} · giriş: ${p}`);
+      await context.close();
+    }
+  }
+  {
+    // Oturumu açık seçimsiz cihaz: dil açılış verisinin profilinden; açılış verisi alınamayınca hata ekranı da İngilizce
+    const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa, {});
+    try {
+      await page.goto(`${server.base}/kasa`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('navigation', { name: 'Screens', exact: true }).first().waitFor({ timeout: 8000 });
+      const d = await depo(page);
+      if (d.sube !== '"en"' || d.secim !== null || d.lang !== 'en') problems.push(`seçimsiz cihazda kabuk: depo ve dil ${JSON.stringify(d)}`);
+      n++;
+      await page.route(/\/api\/bootstrap(\?|$)/, (r) => r.abort());
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByText('Couldn’t connect to the server', { exact: true }).waitFor({ timeout: 8000 });
+      await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ timeout: 2000 });
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-acilis-hatasi.png') });
+      n++;
+    } catch (e) {
+      problems.push(String(e?.message ?? e).split('\n')[0]);
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-ekran-dili-kabuk-hata.png') }).catch(() => undefined);
+    } finally {
+      for (const p of problems.filter((x) => !kesilen(x))) failures.push(`${where} · kabuk: ${p}`);
+      await context.close();
+    }
+  }
+  {
+    // Cihazda Türkçe seçili: şubenin dili İngilizce olsa da Türkçe
+    const { context, page, problems } = await openContext(browser, 'telefon', null, { dil: 'tr' });
+    try {
+      await page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'Hoş geldiniz', exact: true }).waitFor({ timeout: 8000 });
+      const d = await depo(page);
+      if (d.sube !== '"en"' || d.secim !== '"tr"' || d.lang !== 'tr') problems.push(`Türkçe seçili cihazda giriş: depo ve dil ${JSON.stringify(d)}`);
+      n++;
+    } catch (e) {
+      problems.push(String(e?.message ?? e).split('\n')[0]);
+    } finally {
+      for (const p of problems) failures.push(`${where} · Türkçe seçim: ${p}`);
+      await context.close();
+    }
+  }
+  return n;
 }
 
 /**
@@ -1905,8 +1993,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
   }
 
   // İngilizce seçili kasa, 320 px telefon: bekleyen satış, liste ve bekletme penceresi İngilizce, taşma yok
-  const en = await openContext(browser, 'kucuk-telefon', a.tokens.kasa);
-  await en.context.addInitScript(() => localStorage.setItem('asilpos.pref.dil', '"en"'));
+  const en = await openContext(browser, 'kucuk-telefon', a.tokens.kasa, { dil: 'en' });
   try {
     for (const o of await a.call('kasa', 'GET', '/orders/bekleyenler')) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
     const s = await yeniSatis(1);

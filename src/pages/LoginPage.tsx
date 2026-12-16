@@ -7,7 +7,7 @@ import { Avatar, Notice } from '@/components/ui/misc';
 import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { type Ceviri, type Dil, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, type Dil, subeDiliniKur, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
 import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
 import { businessDate, fmtTime } from '@shared/time';
 import { DilSecimi } from '@/components/DilSecimi';
@@ -18,6 +18,11 @@ interface LoginInfo {
   demoPins: { name: string; pin: string }[] | null;
   /** Yalnız mağaza kasasında: barkod okuyucu kullanılır, kilitliyken okutulan PIN sayılmaz (src/lib/okuyucu/PinKorumasi.tsx) */
   okuyucu?: true;
+  /**
+   * Şubenin dili, yalnız Türkçe değilse: cihazda seçim yoksa giriş ekranı o dilde açılır, değer bu cihazda saklanır
+   * (src/lib/dil.ts `subeDiliniKur`); alan yoksa Türkçe
+   */
+  dil?: Dil;
 }
 
 /**
@@ -44,7 +49,13 @@ export function LoginPage() {
   const [now, setNow] = useState(Date.now());
   const info = useQuery({
     queryKey: ['login-info'],
-    queryFn: () => get<LoginInfo>('/auth/users'),
+    // Şubenin dili yanıt ekrana verilmeden önce kurulur: kişiler şubenin dilindeki ekranla birlikte gelir. Dil cihazda
+    // saklandığı için yalnız ilk açılış (ya da şubenin dili değişince ilk yanıt) bir an önceki dilde çizilir
+    queryFn: () =>
+      get<LoginInfo>('/auth/users').then((r) => {
+        subeDiliniKur(r.dil);
+        return r;
+      }),
     retry: 2,
     // "Kasa sunucusuna ulaşılamıyor" kendiliğinden kalksın: kilit ekranı kasada saatlerce açık durur, odak ya da ağ
     // olayı gelmeyebilir. Hata sürerken 5 sn'de bir yeniden sorulur, yanıt gelince sorgu durur

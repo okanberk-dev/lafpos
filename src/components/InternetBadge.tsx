@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { CloudOff, CloudUpload } from 'lucide-react';
 import { get } from '@/lib/api';
-import { INTERNET_STRIP_TEXT, type InternetInfo, internetStripShown } from '@/lib/internetStrip';
+import { useT } from '@/lib/dil';
+import { type InternetInfo, internetStripShown } from '@/lib/internetStrip';
 import { REMOTE } from '@/lib/remote';
 import { Badge } from './ui/misc';
 
@@ -16,12 +17,13 @@ const useInternet = () => useQuery({ queryKey: ['sync', 'internet'], queryFn: ()
  */
 export function InternetBadge({ compact = false }: { compact?: boolean }) {
   const q = useInternet();
+  const t = useT();
   const d = q.data;
   if (!d?.configured) return null;
   if (d.state === 'yok' && d.pending > 0) {
-    const text = `İnternet yok · ${d.pending} kayıt bekliyor`;
+    const text = t('kabuk.internetYok', { sayi: d.pending });
     return (
-      <span role="status" title={`${text}; satış sürer, internet gelince gönderilir`} className="inline-flex shrink-0">
+      <span role="status" title={t('kabuk.internetYokIpucu', { metin: text })} className="inline-flex shrink-0">
         <Badge tone="warning" className="gap-1 whitespace-nowrap">
           <CloudOff aria-hidden="true" className="size-3.5" />
           {compact ? (
@@ -38,10 +40,10 @@ export function InternetBadge({ compact = false }: { compact?: boolean }) {
   }
   if (d.sent) {
     return (
-      <span role="status" title={`Bekleyenler gönderildi (${d.sent.count} kayıt)`} className="inline-flex shrink-0">
+      <span role="status" title={t('kabuk.gonderildiSayi', { sayi: d.sent.count })} className="inline-flex shrink-0">
         <Badge tone="success" className="gap-1 whitespace-nowrap">
           <CloudUpload aria-hidden="true" className="size-3.5" />
-          {compact ? <span className="sr-only">Bekleyenler gönderildi</span> : 'Bekleyenler gönderildi'}
+          {compact ? <span className="sr-only">{t('kabuk.gonderildi')}</span> : t('kabuk.gonderildi')}
         </Badge>
       </span>
     );
@@ -56,6 +58,7 @@ export function InternetBadge({ compact = false }: { compact?: boolean }) {
  */
 export function InternetStrip() {
   const q = useInternet();
+  const t = useT();
   if (!internetStripShown(q.data)) return null;
   return (
     <div
@@ -63,7 +66,7 @@ export function InternetStrip() {
       className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-4 py-1.5 text-center text-[13px] font-medium leading-5 text-ink md:rounded-xl md:border dark:border-[var(--admin-border)] dark:bg-surface dark:text-ink-2"
     >
       <CloudOff aria-hidden="true" className="size-4 shrink-0 text-warning-ink" />
-      <span className="min-w-0">{INTERNET_STRIP_TEXT}</span>
+      <span className="min-w-0">{t('kabuk.internetSeridi')}</span>
     </div>
   );
 }

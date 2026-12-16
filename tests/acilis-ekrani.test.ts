@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '@shared/dil';
 import { type AppTheme, bootThemeFor, DISPLAY_CONFIG_KEY, KDS_THEME_PREF, resolveDark } from '../src/lib/bootDark';
 import { acilisBicemi } from '../vite.config';
 
@@ -200,7 +201,9 @@ describe('index.html açılış ekranı', () => {
     const app = read('src/App.tsx');
     expect(app).toContain('if (!ready) return <AcilisBekle asama="oturum" />;');
     expect(app).toContain('if (boot.isLoading) return <AcilisBekle asama="veri" />;');
-    expect(app).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: 'Sunucuya bağlanılamadı',/);
+    // Başlık ekranın dilinde sözlükten (KS04); Türkçesi eski metin
+    expect(app).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: t\('acilis\.sunucuYok'\),/);
+    expect(tr['acilis.sunucuYok']).toBe('Sunucuya bağlanılamadı');
     expect(app).not.toContain('AsilPOS açılıyor');
     expect(read('src/pages/RemoteLoginPage.tsx')).toContain("return <AcilisBekle asama={setup.isPending ? 'kurulum' : 'oturum'} />;");
     expect(read('src/demo/DemoBar.tsx')).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: 'Demo açılamadı',/);
