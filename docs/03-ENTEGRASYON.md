@@ -3491,7 +3491,8 @@ neden; 24 saat); reddedilen ya da yetkili onayı isteyen deneme kimliği harcama
 şey yazmaz, satışın güncel hâlini alır. Aynı kimlik başka kişiden, başka satış ya da satırdan, başka işlemden ya da başka
 gövdeyle gelirse `409 istek_kullanildi` ve hiçbir şey yazılmaz (yeni istek sayılsaydı ilk isteğin kaydı ezilir, ilk kasanın
 yinelemesi ikinci kez yazardı). Kimliksiz istek (kafe ekranı, eski istemci) bugünkü gibi yazar ve kayıt tutmaz; kafe
-kasasında adet ucu kimlikle de `403 profil_kapali`. Mağazanın satış ekranı her okutma, adet artışı, azaltma ve satır silme
+kasasında adet ucu kimlikle de `403 profil_kapali`. İptal ucu kimliği kafe kasasında da tanır ve kaydını yazar: kafe ekranı
+kimlik göndermediği için kafenin çıktısı değişmez, profil kapısı ise kafenin iptal yoluna profil okuması eklerdi. Mağazanın satış ekranı her okutma, adet artışı, azaltma ve satır silme
 için yeni kimlik üretir (yeni satırın kalem gönderimi zaten `clientBatchId` taşır); yanıt alınamazsa aynı kimlikle yanıt
 gelene dek yineler (0,8, 2, 4 sn, sonra 5 sn'de bir; kasiyer bir kez uyarılır) ve kuyrukta ya da yolda istek varken Ödeme
 ile sıfır tutarlı Kapat kapalıdır.

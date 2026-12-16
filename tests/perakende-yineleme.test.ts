@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrderDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
-import { ApiError } from '../src/lib/api';
+import { ApiError, post } from '../src/lib/api';
 import { YINELEME_MS, yanitGelenedek } from '../src/pages/order/perakende/yineleme';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -166,6 +166,29 @@ describe('mağaza kasasında', () => {
     expect(dokum()).toBe(once);
   });
 
+  it('gövdesi yolda kesilen yanıt (fetch 200, gövde okunurken bağlantı kopar) aynı kimlikle yinelenir; adet bir kez artar', async () => {
+    const s = await satis(1);
+    const govdeler: string[] = [];
+    const asil = globalThis.fetch;
+    // Ekranın isteği gerçek sunucuya gider; ilk yanıtın gövdesi okunurken akış kopar (tarayıcıda TypeError)
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      govdeler.push(String(init.body));
+      const r = await h.call('kasa', 'POST', url.replace(/^\/api/, ''), JSON.parse(String(init.body)));
+      if (govdeler.length > 1) return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'content-type': 'application/json' } });
+      return new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const istek = 'okut-0006-ffff';
+      const o = await yanitGelenedek(() => post<OrderDTO>(`/orders/${s.id}/items/${s.satir}/adet`, { ekle: 1, istek }), { bekle: async () => undefined });
+      expect(govdeler).toHaveLength(2);
+      expect(govdeler[1]).toBe(govdeler[0]);
+      expect(satirlar(o)).toEqual(['2× Cotton Pillow']);
+    } finally {
+      globalThis.fetch = asil;
+    }
+    expect(satirlar(await h.ok<OrderDTO>('kasa', 'GET', `/orders/${s.id}`))).toEqual(['2× Cotton Pillow']);
+  });
+
   it('biçimi bozuk kimlik reddedilir (422); kayıtlar bir günden eskiyse silinir', async () => {
     const s = await satis(1);
     for (const istek of ['kısa', 'a b c d e f g h', 'x'.repeat(65), 'ğğğğğğğğ']) {
@@ -195,6 +218,18 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
       { bekle: async (ms) => void beklemeler.push(ms), koptu: () => koptu++ },
     );
     expect([sonuc, n, koptu, beklemeler]).toEqual(['tamam', 6, 1, [...YINELEME_MS, 5000]]);
+    // Gövdesi yolda kesilen yanıt (ApiError olmayan hata) da yinelenir
+    n = 0;
+    expect(
+      await yanitGelenedek(
+        async () => {
+          if (++n === 1) throw new TypeError('network error');
+          return 'tamam';
+        },
+        { bekle: async () => undefined },
+      ),
+    ).toBe('tamam');
+    expect(n).toBe(2);
     // Sunucunun hatası yinelenmez
     n = 0;
     const hata = new ApiError(409, 'x', 'line_not_mergeable', {});
