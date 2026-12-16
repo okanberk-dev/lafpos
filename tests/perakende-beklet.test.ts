@@ -97,6 +97,38 @@ describe('kafe kasasında (profil varsayılan)', () => {
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
     client.db.update(client.schema.businessDays).set({ date: '2026-01-05' }).run();
   });
+
+  it('yazarkasaya gönderim de kafede kilitlenmez: elle yazılmış satırlı satış cihaza gider ve cihazda ödenir, gövde satırsızınkiyle aynı', async () => {
+    await h.ok('patron', 'PUT', '/okc/settings', { provider: 'simulator', mode: 'anlik' });
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const latte = h.boot.products.find((p) => p.name.includes('Latte'))!;
+    /** Kimlikleri, numaraları, sürümü ve anları dışında (satış, fiş ve Z numarası her gönderimde artar; sepette ve notlarda da) */
+    const ozu = (o: unknown) =>
+      JSON.parse(
+        JSON.stringify(o)
+          .replace(/"[0-9A-HJKMNP-TV-Z]{26}"/g, '"ID"')
+          .replace(/"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/g, '"ID"')
+          .replace(/"(\w*At|\w*No|no|version|checkNumber)":\d+/g, '"$1":0')
+          .replace(/(AsilPOS #|Tezgâh |fiş )\d+"/g, '$10"'),
+      );
+    type Gonderim = { receipt: { id: string; amount: number }; order: OrderDTO };
+    const yanitlar: unknown[][] = [];
+    for (const satirli of [false, true]) {
+      const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await h.ok('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 1 }] });
+      if (satirli) client.db.insert(client.schema.parkedSales).values({ orderId: o.id, parkedAt: 1, parkedBy: 'x', label: null }).run();
+      const gonderim = await h.call<Gonderim>('kasa', 'POST', `/okc/orders/${o.id}/send`, { items: null });
+      const odeme = await h.call('kasa', 'POST', `/okc/simulator/baskets/${gonderim.json.receipt.id}/pay`, { payments: [{ type: 3, amount: gonderim.json.receipt.amount }] });
+      const son = await h.ok<OrderDTO>('patron', 'GET', `/orders/${o.id}`);
+      expect([gonderim.status, odeme.status, son.status, son.payments.length], `satırlı: ${satirli}`).toEqual([200, 200, 'kapali', 1]);
+      yanitlar.push([ozu(gonderim.json), ozu(odeme.json), ozu(son)]);
+    }
+    expect(yanitlar[1]).toEqual(yanitlar[0]);
+    client.db.delete(client.schema.parkedSales).run();
+    await h.ok('patron', 'PUT', '/okc/settings', { provider: 'kapali' });
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+    client.db.update(client.schema.businessDays).set({ date: '2026-01-05' }).run();
+  });
 });
 
 describe('mağaza kasasında', () => {

@@ -10,6 +10,7 @@ import { Effects } from '../lib/effects';
 import { zSummaryFor } from '../lib/kor-kasa';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
+import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
 import { orderItems, orderPayments } from '../services/dto';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
@@ -240,6 +241,9 @@ export async function sendOrderToDevice(
   const order = loadOrder(db, orderId);
   if (order.status !== 'acik') throw conflict('Adisyon kapalı');
   if (order.extPaid) throw conflict('Bu sipariş sitede ödendi');
+  // Mağazada bekleyen satış cihaza gitmez (409 `bekleyen_satis`): cihazda ödenip kapanır, bekletme satırı kalırdı. Kilit
+  // sepet yazılmadan önce; cihazdan gelen sonuç (`applyResult`) reddedilmez, çekilmiş para kayıtsız kalmasın
+  bekleyenSatisaYazilmaz(db, orderId);
   // Oda sayacı çalışırken hesap kapanmaz: cihazda ödenen adisyona sonradan oda ücreti yazılırdı
   assertNoActiveRoom(db, orderId);
   if (!getOpenDay(db)) throw new HttpError(409, 'Gün açılmamış', 'day_closed');

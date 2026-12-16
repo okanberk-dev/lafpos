@@ -31,10 +31,11 @@ const bekliyor = (t: Tx | DB, id: string) => !!t.select({ id: schema.parkedSales
 
 /**
  * Bekleyen satışa ürün eklenmez, satırın adedi artmaz ve ödeme alınmaz (409 `bekleyen_satis`): satış önce geri çağrılır
- * ("Satışa devam et"). Ekran da engeller; bu, öbür yollar (ikinci kasa, eski sekme, AsilPOS Uzaktan) için sunucunun kilidi.
- * Sipariş servisleri (server/services/orders.ts `addItems`, `increaseItemQty`, `addPayment`) çağırır; kalem iadesinin kalanı
- * yeniden yazması yeni ödeme değildir, çağırmaz. Kafede (ek kapalı) elle kalmış satır da hiçbir şeyi engellemez; satırı
- * olmayan satışta profil okunmaz
+ * ("Satışa devam et"). Ekran da engeller; bu, öbür yollar (ikinci kasa, eski sekme, kasa asistanı) için sunucunun kilidi.
+ * Sipariş servisleri (server/services/orders.ts `addItems`, `increaseItemQty`, `addPayment`) ve yazarkasaya gönderim
+ * (server/okc/service.ts `sendOrderToDevice`; cihazdan gelen sonuç reddedilmez) çağırır; kalem iadesinin kalanı yeniden
+ * yazması yeni ödeme değildir, çağırmaz. Kafede (ek kapalı) elle kalmış satır da hiçbir şeyi engellemez; satırı olmayan
+ * satışta profil okunmaz
  */
 export function bekleyenSatisaYazilmaz(t: Tx | DB, id: string): void {
   if (bekliyor(t, id) && kasadaEkAcik('magazaSatis', t)) {
