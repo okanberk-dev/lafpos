@@ -101,6 +101,7 @@ sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana d
 | #… | AsilPOS Uzaktan'da tek şube seçiliyken o kasanın profili: para biçimi, vergi listesi ve kapılar seçili kasanın açılış verisinden (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana ve yerel ürünün fiyat penceresi şubenin parasıyla; mağazada masa, bar ve kafe raporları yok (KP-11'in 2. dilimi; göç ve seviye yok, kasa güncellemesi gerekmez) | 0.67.0 |
 | #… | Mağaza kasası panelin perakende kimliğini okur: sayımda panelden gelen ürün kimliğiyle bulunur, `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı `perakendeId` taşır; önceki gün iadelerinin belge listesi gövdenin bayt bütçesine sığar (KP-22b, panelin B-03'ünün kasa payı; göç yok, profil ve menü kipi seviyesi artmaz; kafe kasasında gün yükü ve sayım aynı) | 0.67.1 |
 | #… | Mağaza kasasında kasada gizli ürün hiçbir yoldan yeni kaleme eklenmez ve satırının adedi artmaz (409 `gizli_urun`); bekleyen satışa ürün eklenmez, satırın adedi artmaz, ödeme alınmaz ve satış yazarkasaya gönderilmez (409 `bekleyen_satis`); kafede davranış ve yanıtlar aynı (göç yok, profil seviyesi artmaz) | 0.67.2 |
+| #… | Ekranın varsayılan dili şube profilinden: cihazda seçim yoksa kasa şubenin dilinde açılır (giriş ekranı oturumsuz giriş yanıtının `dil` alanından, girişten sonra açılış verisinin profilinden; son bilinen şube dili cihazda ayrı anahtarda, sunucuya ulaşılamayan açılış da o dilde); cihaz seçimi üstün. Açılış ekranı, sunucuya bağlanılamadı ekranı, internet rozeti ve şeridi, güncelleme teklifi ve kabuğun şeritleri sözlükte (KP-32/1, KP-32/9; göç ve profil seviyesi yok; profilsiz kasada giriş yanıtı ve yerel depo aynı) | 0.68.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -135,11 +136,21 @@ açılır), o şubenin günü henüz KABUL EDİLMEZ (P12).
    kafeninki gibi kaldı (tezgâh, garson, kişi; yeniden yazdırınca yazdırma anının tarihi); değişecekse
    `tests/fixtures/fis-dili-tr.golden.json` bilerek yenilenir.
    Panelde ayrı küçük PR: Yeni şube sihirbazının "Ülke ve dil" açıklaması ("Dil, kasanın ve fişin varsayılan dilidir;
-   kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda değişmez. Yazarken: ekranın varsayılanı
-   da bugün profilden gelmez, cihazda seçim yoksa Türkçedir (`src/lib/dil.ts` `varsayilanDil`).
-4. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve `tam_birim`
-   ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı, düğmeler, kayıt
-   bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç).
+   kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda değişmez. Yazarken: cihazda seçim
+   yoksa ekran şubenin dilinde açılır (0.68.0); son bilinen şube dili cihazda ayrı anahtarda (`asilpos.pref.subeDili`)
+   saklanır, seçim sayılmaz.
+4. **KP-32 ortak ekranların İngilizcesi:** ödeme penceresinin sonuç ekranı dışı, Zod'un kendi sınır iletileri ve
+   `tam_birim` ("Liste fiyatı tam şilin olmalı"); Ürünler ekranının geri kalanı KP-33'te (çekmecenin kaynak adı,
+   düğmeler, kayıt bildirimi, simgelerin erişilebilir adları, liste başlığı, süzgeçler, sayaç). Kabuk (KS04, 0.68.0):
+   ekranın varsayılan dili şubenin dili; açılış, bağlantı, internet, güncelleme ve kabuğun şeritleri İngilizce. Bilerek
+   kalan (Türkçe): `index.html`'de betik çalışmadan önce çizilen açılış yazısı ("AsilPOS açılıyor";
+   `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır içi betiği sabitler, React'teki açılış ve hata ekranı
+   İngilizce); komut paleti, tükendi penceresi, gün kapanış hatırlatıcısı, lisans şeridi, site gelen kutusu, kasa
+   asistanı, Yardım içeriği ve yönetimdeki "Denemeyi bitir" penceresi; müşteri ekranı ve çağrı ekranı (işletme adını
+   aynı giriş sorgusundan alır, şube dilini kurmaz); güncelleyicinin kendi hata iletisi (İngilizce ekranda yerine genel
+   metin çıkar); Uzaktan'ın dili (plana göre Türkçe; "Kafeye bağlanılıyor", "Kafenin son durumu alınıyor" ve "Çıkış") ve
+   yönetim ekranları. İlk açılışta (şube dili henüz saklanmamışken) giriş ekranı yanıt gelene dek bir an Türkçe çizilir;
+   saklanan şube dili bozuksa kayıt silinmez, Türkçe açılır.
 5. **KP-25 demo ve e2e** (mağaza taraması var; demo verisi ve tam akış kalan).
 6. **KP-11 Uzaktan'da kasa başına profil:** 1. dilim ana dalda (0.65.0): "Tümü"nün toplamı, toplamın günü, açılış
    verisinin şubesi, şubelerin ayar farkı ve asistanın `acik_adisyon` ile `sube_karsilastirma` araçları para birimine
