@@ -164,11 +164,11 @@ export function TopluPenceresi({
       const tek = u.fiyatL == null || (u.kalem ? u.kalem.tekBoy : false);
       // Panel kaleminde önceki fiyat panelin şimdiki fiyatıdır (yazım onun üzerinden), kasada açılmışta kasanınki
       const onceki = u.kalem ? { m: u.kalem.fiyat.priceMinor, l: tek ? null : u.kalem.fiyat.priceMinorL || null } : { m: u.fiyat, l: u.fiyatL };
-      const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now()) : { engel: null, not: null };
+      const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para) : { engel: null, not: null };
       const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : 'Bu ürünün fiyatı yalnız hemen değişir') : bek.engel);
       return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel, not: bek.not });
     });
-  }, [urunler, y, yuzdeHatasi, adim, zamanli, effectiveFrom]);
+  }, [urunler, y, yuzdeHatasi, adim, zamanli, effectiveFrom, para]);
   const yazilacak = satirlar.filter((s) => !s.engel && s.yeni);
   const atlanan = satirlar.filter((s) => s.engel);
   const tehlike = yazilacak.filter((s) => s.degisim?.seviye === 'tehlike');

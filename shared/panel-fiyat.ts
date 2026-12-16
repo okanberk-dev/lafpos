@@ -571,17 +571,20 @@ export function birlikteEtiketi(subeler: readonly string[]): string {
 /**
  * Ana şubenin (Tuzla) ileri anlı satırı yalnız L'yi değiştirse de M'yi o andaki değeriyle taşır (sitenin Tuzla satırı:
  * M'si boş olamaz; panelin `homePinnedNote`'u). Arada M Hemen ile değişirse satırın anında eski M geri gelir: pencere
- * söyler. Ana şube değilse, Hemen'se ya da M de değişiyorsa null
+ * söyler. Ana şube değilse, Hemen'se ya da M de değişiyorsa null. `para`: şubenin para biçimi (KP-11/4; verilmezse Türk lirası)
  */
-export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; set: FiyatIstegi['set']; m: number; an: string }): string | null {
+export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; set: FiyatIstegi['set']; m: number; an: string }, para?: ParaBicimi): string | null {
   if (!o.home || !o.siteli || o.hemen || o.set.priceMinor !== undefined || o.set.priceMinorL === undefined) return null;
-  return `Satır M fiyatını da ${lira(o.m)} olarak taşır: ${o.an} M yeniden ${lira(o.m)} olur. Arada M’yi değiştirecekseniz M’yi de burada yazın`;
+  return `Satır M fiyatını da ${lira(o.m, para)} olarak taşır: ${o.an} M yeniden ${lira(o.m, para)} olur. Arada M’yi değiştirecekseniz M’yi de burada yazın`;
 }
 
-/** Ana şubede Hemen yazılırken anı gelmemiş fiyat varsa: anı gelince bu fiyatın yerine geçer (panelin `homePlannedNote`'u) */
-export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number): string | null {
+/**
+ * Ana şubede Hemen yazılırken anı gelmemiş fiyat varsa: anı gelince bu fiyatın yerine geçer (panelin `homePlannedNote`'u).
+ * `para`: şubenin para biçimi (verilmezse Türk lirası)
+ */
+export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number, para?: ParaBicimi): string | null {
   const ilk = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now && b.priceMinor !== null).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom))[0];
-  return ilk ? `Bekleyen ${anMetni(ilk.effectiveFrom)} fiyatı (${lira(ilk.priceMinor!)}) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin` : null;
+  return ilk ? `Bekleyen ${anMetni(ilk.effectiveFrom)} fiyatı (${lira(ilk.priceMinor!, para)}) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin` : null;
 }
 
 /** Toplu % değişiklikte bir seferde en çok bu kadar ürün (saatlik fiyat yazım sınırı FIYAT_SAATLIK_EN_COK'un yarısı) */
@@ -647,10 +650,11 @@ export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'
  * - Hemen: yazılır, ama bekleyen fiyat anı gelince yenisinin yerine geçer (not; tek penceredeki uyarının aynısı).
  * - Zamanlı (an T): T'den önce ya da T'de bekleyen satır varsa T'deki fiyat önizlemedekinden farklıdır: yazılmaz (engel;
  *   ürün kendi penceresinden). Yalnız T'den sonra bekleyen satır varsa yazılır, o satır anı gelince yerine geçer (not)
+ * `para`: şubenin para biçimi (KP-11/4; verilmezse Türk lirası)
  */
-export function topluBekleyen(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], effectiveFrom: string | null, now: number): { engel: string | null; not: string | null } {
+export function topluBekleyen(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], effectiveFrom: string | null, now: number, para?: ParaBicimi): { engel: string | null; not: string | null } {
   const ileri = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom));
-  const metin = (b: Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>) => `${anMetni(b.effectiveFrom)}: ${b.priceMinor === null ? 'ana şubenin fiyatına dönüş' : lira(b.priceMinor)}`;
+  const metin = (b: Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>) => `${anMetni(b.effectiveFrom)}: ${b.priceMinor === null ? 'ana şubenin fiyatına dönüş' : lira(b.priceMinor, para)}`;
   if (!ileri.length) return { engel: null, not: null };
   if (effectiveFrom === null) return { engel: null, not: `Bekleyen fiyat var (${metin(ileri[0]!)}): anı gelince bu yeni fiyatın yerine geçer` };
   const t = Date.parse(effectiveFrom);

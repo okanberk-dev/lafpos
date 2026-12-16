@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { demoPanel } from '../api/_kontrol';
 import { paraAyarla, paraBicimi } from '@shared/money';
-import type { KontrolMenuPaneli, PanelKalem } from '@shared/panel-fiyat';
+import { bekleyenYerineGecerNotu, type KontrolMenuPaneli, type PanelKalem, topluBekleyen, tuzlaMNotu } from '@shared/panel-fiyat';
 import type { SubeProfili } from '@shared/profil';
 import type { BootstrapDTO } from '@shared/types';
 import { boyUyarisi, fiyatGirdisi, panelFiyatGirdisi } from '../src/pages/kontrol/yardimci';
@@ -116,6 +116,15 @@ describe('panelin fiyat penceresi şubenin parasıyla yazar ve okur', () => {
     expect(html).not.toContain('₺');
   });
 
+  it('bekleyen fiyatın notları da o biçimle: "anı gelince yerine geçer" notunda ₺ yok', () => {
+    const k = kalem({ bekleyen: [{ effectiveFrom: '2099-01-02T02:00:00Z', priceMinor: 600_000, priceMinorL: 0, kim: 'Örnek' }] });
+    const html = ciz(createElement(FiyatPenceresi, { ...ortak({ ad: 'Kikoy Throw', fiyat: 526_000, fiyatL: null }, k, 'Nairobi'), para: kes }));
+    const metin = duz(html);
+    expect(metin).toContain(`KES${NB}6,000`);
+    expect(metin).toMatch(/Bekleyen [^|]*fiyatı \(KES\u00a06,000\) anı gelince/);
+    expect(html).not.toContain('₺');
+  });
+
   it('para verilmezse ekranın biçimi (seçili şube): şilinli kasa seçiliyken şilin', () => {
     paraAyarla(KES);
     const html = ciz(createElement(FiyatPenceresi, ortak({ ad: 'Kikoy Throw', fiyat: 526_000, fiyatL: null }, kalem({}), 'Nairobi')));
@@ -132,6 +141,60 @@ describe('panelin fiyat penceresi şubenin parasıyla yazar ve okur', () => {
     expect(duz(iki)).toContain('|M fiyatı (₺)|');
     expect(duz(iki)).toContain('|L fiyatı (₺)|');
     expect(iki).toContain('value="150"');
+  });
+});
+
+// ─── Bekleyen fiyatın notları (shared/panel-fiyat.ts) ────────────────────────────────────────────────────────────
+
+describe('bekleyen fiyatın ve ana şubenin notları şubenin parasıyla; Türk lirasında bugünkü metin', () => {
+  const b = [
+    { effectiveFrom: '2030-01-02T02:00:00Z', priceMinor: 600_050 },
+    { effectiveFrom: '2030-01-05T02:00:00Z', priceMinor: null },
+  ];
+  const now = Date.parse('2030-01-01T00:00:00Z');
+  const bKes = [{ effectiveFrom: '2030-01-02T02:00:00Z', priceMinor: 600_000 }];
+  const tuzla = { home: true, siteli: true, hemen: false, set: { priceMinorL: 30_000 }, an: 'Yarın 05:00' };
+
+  it('Türk lirasında (para verilmeden ya da Türk lirasıyla) metinler bayt bayt bugünkü', () => {
+    const beklenen = [
+      'Satır M fiyatını da 215,50 ₺ olarak taşır: Yarın 05:00 M yeniden 215,50 ₺ olur. Arada M’yi değiştirecekseniz M’yi de burada yazın',
+      'Bekleyen 2 Oca 05:00 fiyatı (6.000,50 ₺) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin',
+      { engel: null, not: 'Bekleyen fiyat var (2 Oca 05:00: 6.000,50 ₺): anı gelince bu yeni fiyatın yerine geçer' },
+      { engel: 'Bu andan önce bekleyen fiyatı var (2 Oca 05:00: 6.000,50 ₺): o andaki fiyat önizlemedekinden farklı olur; kendi penceresinden değiştirin', not: null },
+      { engel: null, not: 'Sonra bekleyen fiyat var (2 Oca 05:00: 6.000,50 ₺): anı gelince bunun yerine geçer' },
+      { engel: 'Bu andan önce bekleyen fiyatı var (2 Oca 05:00: ana şubenin fiyatına dönüş): o andaki fiyat önizlemedekinden farklı olur; kendi penceresinden değiştirin', not: null },
+    ];
+    for (const para of [undefined, tr]) {
+      expect([
+        tuzlaMNotu({ ...tuzla, m: 21_550 }, para),
+        bekleyenYerineGecerNotu(b, now, para),
+        topluBekleyen(b, null, now, para),
+        topluBekleyen(b, '2030-01-03T02:00:00Z', now, para),
+        topluBekleyen(b, '2030-01-01T12:00:00Z', now, para),
+        topluBekleyen([{ effectiveFrom: '2030-01-02T02:00:00Z', priceMinor: null }], '2030-01-03T02:00:00Z', now, para),
+      ]).toEqual(beklenen);
+    }
+  });
+
+  it('şilinli şubede tutarlar şilinle, ₺ yok', () => {
+    const notlar = [
+      tuzlaMNotu({ ...tuzla, m: 550_000 }, kes),
+      bekleyenYerineGecerNotu(bKes, now, kes),
+      ...Object.values(topluBekleyen(bKes, null, now, kes)),
+      ...Object.values(topluBekleyen(bKes, '2030-01-03T02:00:00Z', now, kes)),
+      ...Object.values(topluBekleyen(bKes, '2030-01-01T12:00:00Z', now, kes)),
+    ].filter((x): x is string => x != null);
+    expect(notlar).toHaveLength(5);
+    for (const n of notlar) expect(n).not.toContain('₺');
+    expect(notlar[0]).toBe(`Satır M fiyatını da KES${NB}5,500 olarak taşır: Yarın 05:00 M yeniden KES${NB}5,500 olur. Arada M’yi değiştirecekseniz M’yi de burada yazın`);
+    expect(notlar[1]).toBe(`Bekleyen 2 Oca 05:00 fiyatı (KES${NB}6,000) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin`);
+    expect(notlar[2]).toBe(`Bekleyen fiyat var (2 Oca 05:00: KES${NB}6,000): anı gelince bu yeni fiyatın yerine geçer`);
+  });
+
+  it('pencereler kendi paralarını notlara geçirir', () => {
+    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toMatch(/tuzlaMNotu\(\{[^}]*\}, para\)/);
+    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toContain('bekleyenYerineGecerNotu(bekleyenler, now, para)');
+    expect(read('src/pages/kontrol/TopluPenceresi.tsx')).toContain('topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para)');
   });
 });
 

@@ -352,8 +352,8 @@ export function FiyatPenceresi({
   const digerleri = secim?.subeler.length ? secim.subeler.join(', ') : 'Öteki şubeler';
   // Dalga 2: Tuzla'nın zamanlı satırı yalnız L'yi değiştirse de M'yi taşır; Hemen yazılırken bekleyen fiyat anı gelince yerine geçer
   const gidecekFiyat = yeniVar ? gonderilecekFiyat({ m: ym!, l: yl }, k.fiyat, tek) : null;
-  const mNotu = gidecekFiyat && efSecim ? tuzlaMNotu({ home: menu.home, siteli: !!k.siteMenuId, hemen: false, set: gidecekFiyat, m: k.fiyat.priceMinor, an: gecerlilikMetni(efSecim) }) : null;
-  const yerineNotu = !efSecim ? bekleyenYerineGecerNotu(bekleyenler, now) : null;
+  const mNotu = gidecekFiyat && efSecim ? tuzlaMNotu({ home: menu.home, siteli: !!k.siteMenuId, hemen: false, set: gidecekFiyat, m: k.fiyat.priceMinor, an: gecerlilikMetni(efSecim) }, para) : null;
+  const yerineNotu = !efSecim ? bekleyenYerineGecerNotu(bekleyenler, now, para) : null;
   const iptalVar = menu.iptal === true;
   const radyo = 'mt-0.5 size-5 shrink-0 accent-[var(--admin-ink-fill)]';
 
