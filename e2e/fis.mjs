@@ -8,8 +8,9 @@
  *    taşmadığı denenir.
  *
  * Her fiş Türk lirasıyla ve Kenya şilini profiliyle (`kes-`; KP-5b) çizilir: KES fişinde "₺" ya da "TL" hata sayılır,
- * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış fişlerinin İngilizcesi (`kes-en-`;
- * KP-19) mağaza ve kafe düzeniyle ayrıca çizilir: aynı denetimler, bir de kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
+ * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış, gün sonu, teslim ve deneme fişinin
+ * İngilizcesi (`kes-en-`; KP-19) mağaza ve kafe düzeniyle, eğitim gününün damgasıyla ayrıca çizilir: aynı denetimler, bir de
+ * kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
  *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
@@ -271,13 +272,43 @@ const magazaSatisi = {
   ],
 };
 
-/** İngilizce satış fişleri: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis) */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt }) {
+/**
+ * Kenya mağazasının günü (gün sonu dilimi, KP-19/1): sekiz haneli şilin, M-Pesa, iadeli olmayan gün; teslim ve sayım. Sunucu
+ * yazarkasasız kasada da `offDevice` gönderir: mağazanın Z'sinde blok basılmaz
+ */
+const kenyaGunu = {
+  ...gunSonu,
+  payments: [
+    { methodId: 'mpesa', name: 'M-Pesa', count: 812, amount: 71_234_550 },
+    { methodId: 'kart', name: 'Card', count: 403, amount: 40_000_000 },
+    { methodId: 'nakit', name: 'Cash', count: 167, amount: 12_222_239 },
+  ],
+  kdv: [
+    { rate: 16, code: 'B', base: 98_000_000, kdv: 15_680_000 },
+    { rate: 0, code: 'C', base: 7_776_789, kdv: 0 },
+    { rate: 0, code: 'A', exempt: true, base: 2_000_000, kdv: 0 },
+  ],
+  service: 0,
+  tips: 0,
+  handedOverBy: [
+    { userId: 'u1', name: 'Christabel Nyambura Wairimu (store manager, evening shift)', amount: 20_000_000 },
+    { userId: null, name: 'Bank deposit', amount: 15_000_000 },
+  ],
+  onlineOrders: 0,
+};
+
+/**
+ * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
+ * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
+ */
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
   const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
   const sizeLabel = (s) => ayar.sizeLabels[s] ?? s;
   const masada = { ...magazaSatisi, type: 'masa', tableName: 'Garden 12', guests: 3, serviceRate: 10, totals: { ...magazaSatisi.totals, service: 105_800 } };
+  // Eğitim kipindeki kasa (açılış verisi: gün açık, `trainingDay` sunucunun trainingDayNow'ı)
+  const egitimGunu = { ...magaza, day: { id: 'D1', closedAt: null }, integrations: { deneme: true, trainingDay: true } };
   const samples = [
     ['fis', createElement(BillReceipt, { order: magazaSatisi, boot: magaza, sizeLabel })],
     ['fis-odenmemis', createElement(BillReceipt, { order: { ...magazaSatisi, paid: 0, payments: [] }, boot: magaza, sizeLabel })],
@@ -296,6 +327,15 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt }) {
         at: AT,
       }),
     ],
+    ['gun-sonu-z', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: kenyaGunu, closedAt: AT, trainingDay: false })],
+    ['ara-rapor-x', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: { ...kenyaGunu, handedOverBy: undefined, countedCash: null, cashDiff: null }, closedAt: null })],
+    ['kafe-gun-sonu-z', createElement(ZReceipt, { boot: kafe, date: '2026-11-30', zNo: 312, s: { ...kenyaGunu, guests: 2210, tips: 345_600 }, closedAt: AT, trainingDay: false })],
+    ['teslim', createElement(TeslimReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, closedAt: AT, by: 'Christabel Nyambura Wairimu', to: 'Bank deposit (Equity Bank, Village Market branch)', amount: 35_000_000, keep: 500_000, trainingDay: false })],
+    ['deneme-fisi', createElement(TestReceipt, { boot: magaza, printer: 'POS-80C' })],
+    // Eğitim günü: başında ve sonunda damga
+    ['egitim-fis', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id }, boot: egitimGunu, sizeLabel })],
+    ['egitim-gun-sonu-z', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: kenyaGunu, closedAt: AT, trainingDay: true })],
+    ['egitim-teslim', createElement(TeslimReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, closedAt: AT, by: 'Christabel Nyambura Wairimu', to: 'Owner', amount: 35_000_000, keep: null, trainingDay: true })],
   ];
   return samples.map(([name, element]) => ({ name, html: renderToStaticMarkup(element) }));
 }
@@ -352,9 +392,9 @@ const PAPERS = [
 ];
 
 /** Kalın olması gereken yazılar: başlıklar ve tutarlar (ESC/POS'un kalın yazısının karşılığı; fiş görüntü olarak basılır) */
-const BOLD = ['.rc-name', '.rc-title', '.rc-caption', '.rc-total', '.rc-total > *', '.rc-big-label', '.rc-big-no', '.rc-call', '.rc-r', '.rc-qty', '.rc-item-name', '.rc-strong'];
+const BOLD = ['.rc-name', '.rc-title', '.rc-caption', '.rc-total', '.rc-total > *', '.rc-big-label', '.rc-big-no', '.rc-call', '.rc-r', '.rc-qty', '.rc-item-name', '.rc-strong', '.rc-stamp'];
 /** Gövdeden büyük olması gerekenler (ESC/POS'un büyük yazısının karşılığı) */
-const BIG = ['.rc-name', '.rc-title', '.rc-total', '.rc-big-no', '.rc-call', '.rc-row.rc-strong'];
+const BIG = ['.rc-name', '.rc-title', '.rc-total', '.rc-big-no', '.rc-call', '.rc-row.rc-strong', '.rc-stamp'];
 /** Örneklerde gerçekten bulunması gerekenler: denetimler boşa geçmesin */
 const COVERED = [...BOLD, ...BIG, 'uzun-ad', 'secenek', 'toplam-alt-satirda'];
 

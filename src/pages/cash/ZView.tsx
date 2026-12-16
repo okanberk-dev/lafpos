@@ -134,7 +134,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             {waCopied ? 'Kopyalandı' : 'WhatsApp için kopyala'}
           </Button>
         )}
-        <Button icon={<Printer className="size-4" />} onClick={() => printNow(<ZReceipt boot={boot} date={day.date} zNo={day.zNo} s={summary} closedAt={day.closedAt} />)}>
+        <Button icon={<Printer className="size-4" />} onClick={() => printNow(<ZReceipt boot={boot} date={day.date} zNo={day.zNo} s={summary} closedAt={day.closedAt} trainingDay={day.trainingDay} />)}>
           Yazdır
         </Button>
       </div>

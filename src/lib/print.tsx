@@ -304,6 +304,29 @@ const indirimEtiketi = (dil: Dil, neden: string | null | undefined) => `${cevir(
 /** Ciro dışı kalemin tutarı yerine yazılan türü ("İKRAM") */
 const ciroDisiEtiketi = (dil: Dil, tur: CompKind | null | undefined) => cevir(dil, `fis.ciroDisi.${tur ?? 'ikram'}`);
 
+/**
+ * Fişin ait olduğu gün eğitim (deneme) günü mü (KP-19/2). Kapanmış günde günün işareti (`business_days.trainingDay`, gün
+ * sonunda `trainingDayNow` ile yazılır; işaretten önce kapanmış gün, null, gerçek sayılır); açık günde (X, satış, deneme
+ * fişi) gün şimdi kapansa eğitim günü olur mu: açılış verisinin `integrations.trainingDay`'i (sunucuda `trainingDayNow`).
+ * İkisi de gerçek kullanım başladıktan (`liveSince`) sonra hep false: canlıya geçmiş kasada deneme yeniden açılsa da gerçek
+ * günün fişine damga basılmaz; yazdırma anının kipine (`integrations.deneme`) bakılmaz. Yalnız dili Türkçe olmayan fişte:
+ * Türkiye'nin fişine eğitimde de damga basılmıyordu, bayt bayt aynı kalır (tests/fis-gun-sonu-en.test.ts)
+ */
+export function egitimGunu(boot: Pick<BootstrapDTO, 'profil' | 'integrations'>, gun: { kapali: boolean; trainingDay?: boolean | null }): boolean {
+  if (fisDili(boot.profil) === 'tr') return false;
+  return gun.kapali ? gun.trainingDay === true : boot.integrations?.trainingDay === true;
+}
+
+/**
+ * Satışın günü: açılış verisindeki açık günün satışıysa açık gün; başka günün satışında o günün işareti (Siparişler'in
+ * kapanan satışı, sunucu yalnız eğitim günüyse yazar). İşareti bilinmeyen başka günün satışı damgasız
+ */
+const satisGunu = (boot: Pick<BootstrapDTO, 'day'>, order: Pick<OrderDTO, 'dayId'>, trainingDay: boolean | null | undefined) =>
+  trainingDay != null ? { kapali: true, trainingDay } : { kapali: !(order.dayId != null && order.dayId === boot.day?.id) };
+
+/** Eğitim gününün damgası: fişin başında (başlığın altında) ve sonunda, çerçeveli */
+const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;
+
 function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const s = boot.settings;
   const branch = branchLine(boot);
@@ -359,6 +382,7 @@ export function BillReceipt({
   copy,
   cashier,
   alinan,
+  trainingDay,
 }: {
   order: OrderDTO;
   boot: BootstrapDTO;
@@ -372,8 +396,11 @@ export function BillReceipt({
    */
   cashier?: string | null;
   alinan?: FisOdemesi[];
+  /** Başka günün satışında o günün eğitim işareti (Siparişler'in kapanan satışı; `egitimGunu`) */
+  trainingDay?: boolean | null;
 }) {
   const dil = fisDili(boot.profil);
+  const egitim = egitimGunu(boot, satisGunu(boot, order, trainingDay));
   const t = order.totals;
   const live = order.items.filter((i) => !i.voided);
   // Self ve yarı self servis: müşterinin numarası ya da masası fişte büyük (numara çağrılınca alır)
@@ -392,6 +419,7 @@ export function BillReceipt({
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, copy ? 'fis.musteriNushasi' : 'fis.adisyon')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       {copy ? (
         // Müşteri nüshası: çağrı için sipariş numarası kâğıdın en büyük öğesi (mağazada fiş no: iade onunla aranır)
         <div className="rc-big">
@@ -478,6 +506,7 @@ export function BillReceipt({
       )}
       <Hr />
       <KdvRows rows={t.kdv} dil={dil} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
         <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
         {boot.settings.receiptFooter && <div className="rc-pre rc-foot-note">{boot.settings.receiptFooter}</div>}
@@ -510,6 +539,7 @@ export function StoreCopyReceipt({
   comp?: string | null;
 }) {
   const dil = fisDili(boot.profil);
+  const egitim = egitimGunu(boot, satisGunu(boot, order, null));
   const t = order.totals;
   const branch = branchLine(boot);
   const paid = payments.reduce((a, p) => a + p.amount + p.tip, 0);
@@ -520,6 +550,7 @@ export function StoreCopyReceipt({
         {branch && <div className="rc-sub">{branch}</div>}
         <div className="rc-title">{cevir(dil, 'fis.isyeriNushasi')}</div>
       </div>
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
         <FisNoSatiri order={order} boot={boot} dil={dil} />
         <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, at)} />
@@ -590,6 +621,7 @@ export function StoreCopyReceipt({
           {device.docId && <Row small l={device.docId} />}
         </div>
       )}
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
         <div className="rc-strong">{cevir(dil, 'fis.isyeriAlt')}</div>
       </div>
@@ -598,86 +630,85 @@ export function StoreCopyReceipt({
 }
 
 /**
- * Çevrilmemiş (sabit Türkçe) bölüm başlığı: fişin dili Türkçe değilken kendi dilini yazar, yoksa büyük harfi kabın
- * İngilizce kuralıyla çıkar ("Ciro dışı" → "CIRO DIŞI"; `fisKabiDili`). Türkçe fişte öznitelik yok, HTML aynı. Başlık
- * sözlüğe geçince (KP-19'un gün sonu dilimi) `rc-caption`a döner
+ * Gün sonu (Z) ya da gün açıkken ara rapor (X) çıktısı: X'te kapanış anı yoktur. Metin şubenin dilinde (`cevir(dil, …)`;
+ * Türkçesi eski kâğıdın bayt bayt aynısı). Dili Türkçe olmayan fişte mağaza düzeni: kişi sayısı yok, bar ve mutfak
+ * ekranı kapalıyken iptalde "hazırlandıktan sonra" yok; yazarkasası olmayan şubede (Türkiye dışı) "Yazarkasadan geçmeyen"
+ * yok. `trainingDay`: kapanmış günün eğitim işareti (`egitimGunu`)
  */
-const SabitBaslik = ({ dil, children }: { dil: Dil; children: string }) => (
-  <div className="rc-caption" lang={dil === 'tr' ? undefined : 'tr'}>
-    {children}
-  </div>
-);
-
-/** Gün sonu (Z) ya da gün açıkken ara rapor (X) çıktısı: X'te kapanış anı yoktur */
-export function ZReceipt({ boot, date, zNo, s, closedAt }: { boot: BootstrapDTO; date: string; zNo: number; s: ZSummary; closedAt: number | null }) {
+export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: BootstrapDTO; date: string; zNo: number; s: ZSummary; closedAt: number | null; trainingDay?: boolean | null }) {
   const dil = fisDili(boot.profil);
+  const egitim = egitimGunu(boot, { kapali: closedAt != null, trainingDay });
+  const mutfaksiz = dil !== 'tr' && !kapiAcik('mutfak', boot.profil);
   return (
     <div className="rc">
-      <Header boot={boot} title={closedAt ? `GÜN SONU · Z ${zNo}` : 'ARA RAPOR (X)'} />
+      <Header boot={boot} title={closedAt ? cevir(dil, 'fis.z.baslik', { no: zNo }) : cevir(dil, 'fis.x.baslik')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
-        <Row l="İş günü" r={date} />
-        {closedAt && <Row l="Kapanış" r={fmtDateTime(closedAt)} />}
-        <Row l="Yazdırma" r={fmtDateTime(Date.now())} />
+        <Row l={cevir(dil, 'fis.isGunu')} r={date} />
+        {closedAt && <Row l={cevir(dil, 'fis.kapanis')} r={fisTarihi(boot, closedAt)} />}
+        <Row l={cevir(dil, 'fis.yazdirma')} r={fisTarihi(boot, Date.now())} />
       </div>
       <Hr />
-      <Row l="Brüt satış" r={tlPlain(s.gross)} />
-      <Row l="İndirim" r={`-${tlPlain(s.discounts)}`} />
-      {s.service > 0 && <Row l="Servis" r={tlPlain(s.service)} />}
+      <Row l={cevir(dil, 'fis.z.brut')} r={tlPlain(s.gross)} />
+      <Row l={cevir(dil, 'fis.indirim')} r={`-${tlPlain(s.discounts)}`} />
+      {s.service > 0 && <Row l={cevir(dil, 'fis.z.servis')} r={tlPlain(s.service)} />}
       <div className="rc-total">
-        <span>NET CİRO</span>
+        <span>{cevir(dil, 'fis.z.netCiro')}</span>
         <span className="rc-r">{tlFis(s.netSales)}</span>
       </div>
-      <Row l="Adisyon / kişi" r={`${s.receipts} / ${s.guests}`} />
+      {magazaDuzeni(boot) ? <Row l={cevir(dil, 'fis.z.fisSayisi')} r={String(s.receipts)} /> : <Row l={cevir(dil, 'fis.z.adisyonKisi')} r={`${s.receipts} / ${s.guests}`} />}
       <Hr />
-      <SabitBaslik dil={dil}>Ödemeler</SabitBaslik>
+      <div className="rc-caption">{cevir(dil, 'fis.z.odemeler')}</div>
       {s.payments.map((p) => (
         <Row key={p.methodId} l={`${p.name} (${p.count})`} r={tlPlain(p.amount)} />
       ))}
-      {s.tips > 0 && <Row l="Bahşiş" r={tlPlain(s.tips)} />}
-      {/* Mali fişi yazarkasada kesilmeyen kart ve nakit, bahşiş hariç; eski Z'de alan yok, satır da basılmaz */}
-      {s.offDevice && (
+      {s.tips > 0 && <Row l={cevir(dil, 'fis.z.bahsis')} r={tlPlain(s.tips)} />}
+      {/* Mali fişi yazarkasada kesilmeyen kart ve nakit, bahşiş hariç; eski Z'de alan yok, satır da basılmaz. Yazarkasası
+          olmayan şubede (kapı `yazarkasa`) hepsi yazarkasa dışıdır, blok basılmaz */}
+      {s.offDevice && kapiAcik('yazarkasa', boot.profil) && (
         <>
           <Hr />
-          <SabitBaslik dil={dil}>Yazarkasadan geçmeyen</SabitBaslik>
-          <Row l="Kart" r={tlPlain(s.offDevice.card)} />
-          <Row l="Nakit" r={tlPlain(s.offDevice.cash)} />
+          <div className="rc-caption">{cevir(dil, 'fis.z.yazarkasaDisi')}</div>
+          <Row l={cevir(dil, 'fis.z.kart')} r={tlPlain(s.offDevice.card)} />
+          <Row l={cevir(dil, 'fis.z.nakit')} r={tlPlain(s.offDevice.cash)} />
         </>
       )}
       <Hr />
       <KdvRows rows={s.kdv} dil={dil} />
       <Hr />
-      <SabitBaslik dil={dil}>Ciro dışı</SabitBaslik>
-      <Row l="İkram" r={tlPlain(s.complimentary - (s.odenmez ?? 0) - (s.zayi ?? 0))} />
-      {(s.odenmez ?? 0) > 0 && <Row l="Ödenmez" r={tlPlain(s.odenmez ?? 0)} />}
-      {(s.zayi ?? 0) > 0 && <Row l="Zayi" r={tlPlain(s.zayi ?? 0)} />}
-      <Row l={`İptal (${s.voidAfterSendCount} hazırlandıktan sonra)`} r={tlPlain(s.voided)} />
+      <div className="rc-caption">{cevir(dil, 'fis.z.ciroDisi')}</div>
+      <Row l={cevir(dil, 'fis.z.ikram')} r={tlPlain(s.complimentary - (s.odenmez ?? 0) - (s.zayi ?? 0))} />
+      {(s.odenmez ?? 0) > 0 && <Row l={cevir(dil, 'fis.z.odenmez')} r={tlPlain(s.odenmez ?? 0)} />}
+      {(s.zayi ?? 0) > 0 && <Row l={cevir(dil, 'fis.z.zayi')} r={tlPlain(s.zayi ?? 0)} />}
+      <Row l={mutfaksiz ? cevir(dil, 'fis.z.iptal') : cevir(dil, 'fis.z.iptalHazir', { sayi: s.voidAfterSendCount })} r={tlPlain(s.voided)} />
       <Hr />
-      <SabitBaslik dil={dil}>Kasa</SabitBaslik>
-      <Row l="Açılış nakiti" r={tlPlain(s.openingCash)} />
-      <Row l="Kasa girişi" r={tlPlain(s.cashIn)} />
-      <Row l="Harcama" r={`-${tlPlain(s.cashOut)}`} />
+      <div className="rc-caption">{cevir(dil, 'fis.z.kasa')}</div>
+      <Row l={cevir(dil, 'fis.z.acilis')} r={tlPlain(s.openingCash)} />
+      <Row l={cevir(dil, 'fis.z.kasaGirisi')} r={tlPlain(s.cashIn)} />
+      <Row l={cevir(dil, 'fis.z.harcama')} r={`-${tlPlain(s.cashOut)}`} />
       {/* Önceki günlerin fişinden nakit iade (KP-17a; yalnız mağazada iade varken) beklenen nakitten düşer */}
       {(s.oncekiGunIadeleri?.cash ?? 0) > 0 && <Row l={cevir(dil, 'iade.z.nakit')} r={`-${tlPlain(s.oncekiGunIadeleri?.cash ?? 0)}`} />}
-      <Row l="Teslim" r={`-${tlPlain(s.handedOver)}`} />
+      <Row l={cevir(dil, 'fis.z.teslim')} r={`-${tlPlain(s.handedOver)}`} />
       {/* Teslimin kime gittiği (eski Z'de yok) */}
       {(s.handedOverBy ?? []).map((r) => (
-        <Row small key={r.userId ?? `ad:${r.name}`} l={`· Kime: ${r.name}`} r={`-${tlPlain(r.amount)}`} />
+        <Row small key={r.userId ?? `ad:${r.name}`} l={cevir(dil, 'fis.z.kime', { ad: r.name })} r={`-${tlPlain(r.amount)}`} />
       ))}
       {/* Şirket kartıyla ödenen harcama kasadan çıkmaz: işaretsiz, beklenen nakde girmez (eski Z'de yok) */}
-      {(s.companyCard ?? 0) > 0 && <Row l="Şirket kartı harcama" r={tlPlain(s.companyCard ?? 0)} />}
-      {s.cariCollections > 0 && <Row l="Açık hesap tahsilatı" r={tlPlain(s.cariCollections)} />}
-      <Row strong l="Beklenen nakit" r={tlPlain(s.expectedCash)} />
-      {s.countedCash != null && <Row l="Sayılan nakit" r={tlPlain(s.countedCash)} />}
-      {s.cashDiff != null && <Row strong l="FARK" r={tlPlain(s.cashDiff)} />}
+      {(s.companyCard ?? 0) > 0 && <Row l={cevir(dil, 'fis.z.sirketKarti')} r={tlPlain(s.companyCard ?? 0)} />}
+      {s.cariCollections > 0 && <Row l={cevir(dil, 'fis.z.cari')} r={tlPlain(s.cariCollections)} />}
+      <Row strong l={cevir(dil, 'fis.z.beklenen')} r={tlPlain(s.expectedCash)} />
+      {s.countedCash != null && <Row l={cevir(dil, 'fis.z.sayilan')} r={tlPlain(s.countedCash)} />}
+      {s.cashDiff != null && <Row strong l={cevir(dil, 'fis.z.fark')} r={tlPlain(s.cashDiff)} />}
       {s.onlineOrders > 0 && (
         <>
           <Hr />
-          <Row l={`Online sipariş (sitede ödendi) ${s.onlineOrders}`} r={tlPlain(s.onlineTotal)} />
+          <Row l={cevir(dil, 'fis.z.online', { sayi: s.onlineOrders })} r={tlPlain(s.onlineTotal)} />
         </>
       )}
       <OncekiGunIadeleriZ s={s} dil={dil} />
       <Hr />
-      <div className="rc-foot">AsilPOS yönetim raporudur, mali Z değildir</div>
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-foot">{cevir(dil, 'fis.z.alt')}</div>
     </div>
   );
 }
@@ -713,9 +744,12 @@ function OncekiGunIadeleriZ({ s, dil }: { s: ZSummary; dil: Dil }) {
 export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelgesiDTO }) {
   const b = belge;
   const dil = fisDili(boot.profil);
+  // İade belgesinin kendi işareti: belge eğitim gününde yazıldı (sunucuda `trainingDayNow`)
+  const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
         <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
         <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
@@ -752,6 +786,7 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">{cevir(dil, 'iade.fis.alt')}</div>
     </div>
   );
@@ -762,31 +797,67 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
  * kime, teslim edilen nakit ve kasada kalan; altında iki imza satırı. Mali değeri yoktur; fiş yazıcısına öteki fişler gibi
  * (`printNow`, yazıcının var olan ucu)
  */
-export function TeslimReceipt({ boot, date, zNo, closedAt, by, to, amount, keep }: { boot: BootstrapDTO; date: string; zNo: number; closedAt: number | null; by: string; to: string; amount: number; keep: number | null }) {
+export function TeslimReceipt({
+  boot,
+  date,
+  zNo,
+  closedAt,
+  by,
+  to,
+  amount,
+  keep,
+  trainingDay,
+}: {
+  boot: BootstrapDTO;
+  date: string;
+  zNo: number;
+  closedAt: number | null;
+  by: string;
+  to: string;
+  amount: number;
+  keep: number | null;
+  /** Kapanan günün eğitim işareti (`egitimGunu`) */
+  trainingDay?: boolean | null;
+}) {
+  const dil = fisDili(boot.profil);
+  const egitim = egitimGunu(boot, { kapali: closedAt != null, trainingDay });
   return (
     <div className="rc">
-      <Header boot={boot} title={`TESLİM FİŞİ · Z ${zNo}`} />
+      <Header boot={boot} title={cevir(dil, 'fis.teslim.baslik', { no: zNo })} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
-        <Row l="İş günü" r={date} />
-        {closedAt && <Row l="Gün sonu" r={fmtDateTime(closedAt)} />}
-        <Row l="Yazdırma" r={fmtDateTime(Date.now())} />
+        <Row l={cevir(dil, 'fis.isGunu')} r={date} />
+        {closedAt && <Row l={cevir(dil, 'fis.teslim.gunSonu')} r={fisTarihi(boot, closedAt)} />}
+        <Row l={cevir(dil, 'fis.yazdirma')} r={fisTarihi(boot, Date.now())} />
       </div>
       <Hr />
-      <Row l="Teslim eden" r={by} />
-      <Row l="Kime" r={to} />
+      {/* Türkçe fişte ad sağ sütunda (sabit dosya); öbür dilde etiketin yanında, uzun ad alt satıra kayar (sağ sütun kırılmaz,
+          dar kâğıtta taşıyordu; e2e/fis.mjs) */}
+      {dil === 'tr' ? (
+        <>
+          <Row l={cevir(dil, 'fis.teslim.eden')} r={by} />
+          <Row l={cevir(dil, 'fis.teslim.kime')} r={to} />
+        </>
+      ) : (
+        <>
+          <Row l={`${cevir(dil, 'fis.teslim.eden')}: ${by}`} />
+          <Row l={`${cevir(dil, 'fis.teslim.kime')}: ${to}`} />
+        </>
+      )}
       <div className="rc-total">
-        <span>TESLİM EDİLEN NAKİT</span>
+        <span>{cevir(dil, 'fis.teslim.nakit')}</span>
         <span className="rc-r">{tlFis(amount)}</span>
       </div>
-      {keep != null && <Row l="Kasada kalan (yarına devreden)" r={tlPlain(keep)} />}
+      {keep != null && <Row l={cevir(dil, 'fis.teslim.kalan')} r={tlPlain(keep)} />}
       <Hr />
       <div className="rc-block">
-        <Row l="Teslim eden (imza)" />
+        <Row l={cevir(dil, 'fis.teslim.edenImza')} />
         <div className="rc-sign" aria-hidden="true" />
-        <Row l="Teslim alan (imza)" />
+        <Row l={cevir(dil, 'fis.teslim.alanImza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>
-      <div className="rc-foot">AsilPOS teslim fişidir, mali değeri yoktur</div>
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-foot">{cevir(dil, 'fis.teslim.alt')}</div>
     </div>
   );
 }
@@ -848,34 +919,39 @@ export function BankEodReceipt({ boot, slip }: { boot: BootstrapDTO; slip: BankE
  * tutar kâğıdın iki yanının da basıldığını, uzun ad kesilmeden alta kaydığını gösterir
  */
 export function TestReceipt({ boot, printer }: { boot: BootstrapDTO; printer: string | null }) {
+  const dil = fisDili(boot.profil);
+  // Bir güne ait değil: kasa şimdi eğitim gününde mi
+  const egitim = egitimGunu(boot, { kapali: false });
   return (
     <div className="rc">
-      <Header boot={boot} title="DENEME FİŞİ" />
+      <Header boot={boot} title={cevir(dil, 'fis.deneme.baslik')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
-        <Row l="Tarih" r={fmtDateTime(Date.now())} />
-        {printer && <Row l={`Yazıcı ${printer}`} />}
+        <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, Date.now())} />
+        {printer && <Row l={cevir(dil, 'fis.deneme.yazici', { ad: printer })} />}
       </div>
       <Hr />
       <div className="rc-items">
         <div className="rc-item">
           <span className="rc-qty">1x</span>
-          <span className="rc-item-name">Örnek ürün</span>
+          <span className="rc-item-name">{cevir(dil, 'fis.deneme.urun')}</span>
           <span className="rc-r">{tlPlain(0)}</span>
         </div>
         <div className="rc-item">
           <span className="rc-qty">12x</span>
-          <span className="rc-item-name">Uzun adlı örnek ürün: satıra sığmayan ad kesilmez, alta kayar</span>
+          <span className="rc-item-name">{cevir(dil, 'fis.deneme.uzunUrun')}</span>
           <span className="rc-r">{tlPlain(0)}</span>
-          <span className="rc-item-sub">Seçenek ve not girintili yazılır</span>
+          <span className="rc-item-sub">{cevir(dil, 'fis.deneme.secenek')}</span>
         </div>
       </div>
       <div className="rc-total">
-        <span>TOPLAM</span>
+        <span>{cevir(dil, 'fis.toplam')}</span>
         <span className="rc-r">{tlFis(0)}</span>
       </div>
+      {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
-        <div className="rc-strong">Yazıcı çalışıyor</div>
-        <div className="rc-foot-note">Kalın çizgiler kenardan kenara basıldıysa kâğıt genişliği doğru</div>
+        <div className="rc-strong">{cevir(dil, 'fis.deneme.calisiyor')}</div>
+        <div className="rc-foot-note">{cevir(dil, 'fis.deneme.genislik')}</div>
       </div>
     </div>
   );

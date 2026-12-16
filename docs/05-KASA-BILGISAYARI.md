@@ -406,6 +406,14 @@ garson satırı yerine fiş no ve ödemeyi alan kasiyer (bilinmiyorsa satır yok
 sayısı ve çağrı numarası yok; nakitte verilen tutar ve para üstü, ödenmemiş satışta kalan tutar yazar. Kör kasada
 ödemeden hemen sonra basılan müşteri nüshasında o ödeme (işlem kodu ve para üstüyle) görünür. İngilizce fişin tarihi
 satışın kapandığı andır, yeniden yazdırınca değişmez; Türkçe fişte yazdırma anı kalır (`tests/fis-kenya.test.ts`).
+Gün sonu (Z), ara rapor (X), teslim ve deneme fişi de şubenin dilinde; dili İngilizce mağazanın Z'sinde kişi sayısı ve
+iptalde "hazırlandıktan sonra" yok, yazarkasası olmayan şubede (Türkiye dışı) "Yazarkasadan geçmeyen" bloğu yok
+(`tests/fis-gun-sonu-en.test.ts`). Eğitim (deneme) gününün fişine, dili Türkçe değilse, başında ve sonunda çerçeveli
+"THIS IS NOT AN OFFICIAL RECEIPT" damgası (`.rc-stamp`): satış, müşteri ve işyeri nüshası, iade, X/Z, teslim ve deneme
+fişi. Gün fişin ait olduğu günden okunur: kapanmış günde günün işareti (`business_days.trainingDay`; Siparişler'de başka
+günün satışını yeniden yazdırırken dökümün `trainingDay`'i), açık günde açılış verisinin `integrations.trainingDay`'i
+(`trainingDayNow`). Canlıya geçmiş kasada ikisi de hep false: deneme yeniden açılsa da gerçek günün fişine damga
+basılmaz. Türkiye'nin fişi eğitimde de damgasız, bugünkü gibi (sabit dosyalar değişmez).
 
 **Kalın ve okunaklı yazı (30 Kasım 2026).** İnce yazı termal kâğıtta soluk çıkıyordu. Adisyon, müşteri ve işyeri
 nüshası, X/Z, banka gün sonu ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları (Ödemeler, Kasa…), ürün adı ve

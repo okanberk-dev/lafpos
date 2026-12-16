@@ -2371,6 +2371,19 @@ html[class~='dark'] {
   margin: 1.5mm 0;
   border-top: 1px dashed #000;
 }
+/*
+ * Eğitim gününün damgası (yalnız dili Türkçe olmayan fişte; print.tsx `EgitimDamgasi`): fişin başında ve sonunda, çerçeveli,
+ * kalın ve gövdeden büyük. Dar kâğıtta sözcük arasından alt satıra kayar
+ */
+.rc-stamp {
+  margin: 1.5mm 0;
+  padding: 1mm 0;
+  border: 2px solid #000;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
 /* Teslim fişinin imza yeri: elle imza için boşluk, altında düz çizgi */
 .rc-sign {
   height: 12mm;

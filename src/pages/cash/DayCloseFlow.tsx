@@ -303,7 +303,7 @@ export function DayCloseFlow({
               <Button
                 icon={<Printer className="size-4" />}
                 onClick={() =>
-                  void printNow(<TeslimReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} closedAt={r.day.closedAt} by={r.by} to={r.handover!.to} amount={r.handover!.amount} keep={r.keep} />).catch((e) =>
+                  void printNow(<TeslimReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} closedAt={r.day.closedAt} by={r.by} to={r.handover!.to} amount={r.handover!.amount} keep={r.keep} trainingDay={r.day.trainingDay} />).catch((e) =>
                     toast.err(errorMessage(e)),
                   )
                 }
@@ -315,7 +315,7 @@ export function DayCloseFlow({
               (zWithBank ? (
                 <p className="text-pretty text-sm text-muted">Z fişi banka gün sonu kâğıdıyla basılacak</p>
               ) : (
-                <Button icon={<Printer className="size-4" />} onClick={() => void printNow(<ZReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} s={r.summary!} closedAt={r.day.closedAt} />).catch((e) => toast.err(errorMessage(e)))}>
+                <Button icon={<Printer className="size-4" />} onClick={() => void printNow(<ZReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} s={r.summary!} closedAt={r.day.closedAt} trainingDay={r.day.trainingDay} />).catch((e) => toast.err(errorMessage(e)))}>
                   Z fişini yazdır
                 </Button>
               ))}

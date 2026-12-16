@@ -1,12 +1,14 @@
 import { and, count, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
+import { fisDili } from '@shared/profil';
 import { matchesTerms, searchTerms } from '@shared/search';
 import { currentBusinessDate } from '@shared/time';
 import type { KitchenTicket } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { notFound } from '../lib/http';
+import { kasaProfili } from '../lib/profil';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
 import { getOpenDay } from './orders';
@@ -318,7 +320,7 @@ export function closedOrderDetail(t: Tx | DB, user: AuthUser, id: string): Close
   const today = closedDays(t, user);
   if (!today.ids.includes(o.dayId)) requirePermission(user, 'rapor.gor');
   const sees = seesCashNumbers(user);
-  const day = t.select({ date: schema.businessDays.date }).from(schema.businessDays).where(eq(schema.businessDays.id, o.dayId)).get();
+  const day = t.select({ date: schema.businessDays.date, trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, o.dayId)).get();
   const receipts = t
     .select()
     .from(schema.fiscalReceipts)
@@ -330,5 +332,8 @@ export function closedOrderDetail(t: Tx | DB, user: AuthUser, id: string): Close
     paymentsHidden: o.status !== 'acik' && !sees,
     receipts: receipts.map((r) => ({ id: r.id, zNo: r.zNo, receiptNo: r.receiptNo, at: r.completedAt ?? r.updatedAt, cancelled: r.status === 'fis_iptal', amount: sees ? r.amount : null })),
     date: day?.date ?? today.today,
+    // Eğitim gününün satışı (fişin damgası, KP-19/2): yalnız dili Türkçe olmayan şubede, damga da yalnız orada basılır;
+    // Türkiye'nin yanıtı bugünkü gibi
+    ...(day?.trainingDay === true && fisDili(kasaProfili(t)) !== 'tr' ? { trainingDay: true as const } : {}),
   };
 }
