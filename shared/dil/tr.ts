@@ -23,6 +23,8 @@ export const tr = {
   'giris.hosgeldiniz': 'Hoş geldiniz',
   'giris.pinGirin': 'Devam etmek için PIN kodunuzu girin',
   'giris.giris': 'Giriş',
+  // Mağaza kasası kilitliyken barkod okutulunca (PIN denemesi sayılmaz)
+  'giris.okutma': 'Önce giriş yapın, sonra ürünü yeniden okutun',
   'giris.demoBaslik': 'Deneme modu: örnek PIN’ler',
   'giris.demoNot': 'Deneme bitince patron Yönetim › Ayarlar ve yedek › “Denemeyi bitir, gerçek kullanıma başla” der; örnek PIN’ler kapanır',
 
@@ -301,6 +303,11 @@ export const tr = {
   'ikiAdim.sifirlandi': '{eposta}: iki adımlı giriş sıfırlandı',
   'ikiAdim.sifirlama.iz': 'İki adım {tarih} sıfırlandı · {kim}',
   'ikiAdim.sifirlama.ortam': 'sunucu ayarından',
+  // AsilPOS Uzaktan › Tümü: başka para birimiyle çalışan şube (src/pages/patron/TumuPaneli.tsx; KP-11)
+  'tumu.baskaPara': 'başka para biriminde',
+  'tumu.toplamaGirmez': 'toplama girmez',
+  'tumu.liraYok': 'Bugün için Türk lirasıyla çalışan hiçbir şubeden rakam gelmedi',
+  'tumu.liraCirosu': 'Türk lirasıyla çalışan şubelerin bugünkü cirosu',
 
   // Sunucu ve bağlantı hataları: anahtar `hata.<code>.<durum>` ya da `hata.<code>` (sunucunun HttpError kodu; aynı kod
   // başka işte başka anlamla geliyorsa durumla birlikte). Türkçede sunucunun kendi iletisi gösterilir; bu değerler yalnız
@@ -456,6 +463,57 @@ export const tr = {
   'hata.barcode_not_found': 'Bu barkodla ürün yok',
   'hata.barcode_ambiguous': "Bu barkod birden çok üründe. Ürünü listeden seçin; yinelenen barkodu Yönetim › Ürünler'de düzeltin",
 
+  // Satış fişi (KP-19; src/lib/print.tsx): adisyon, müşteri ve işyeri nüshası, bütün fişlerin ortak başlığı ve KDV dökümü.
+  // Dil şubenindir (`fisDili`), `cevir(dil, …)` ile yazılır. Türkçesi kafenin kâğıdındaki metnin bayt bayt aynısıdır
+  // (tests/fixtures/fis-tr.golden.json); büyük harfler burada hazır durur
+  'fis.sube': 'Şube {ad}',
+  'fis.adisyon': 'ADİSYON',
+  'fis.musteriNushasi': 'MÜŞTERİ NÜSHASI',
+  'fis.isyeriNushasi': 'İŞYERİ NÜSHASI',
+  'fis.masa': 'MASA',
+  'fis.masaNo': 'Masa {no}',
+  'fis.siparisNo': 'SİPARİŞ NO',
+  'fis.no': 'No {no}',
+  // Yalnız mağaza düzeninde (dili İngilizce mağaza; print.tsx `magazaDuzeni`)
+  'fis.fisNo': 'Fiş no',
+  'fis.yer.tezgah': 'Tezgâh',
+  'fis.yer.gelal': 'Gel-al',
+  'fis.yer.paket': 'Paket',
+  'fis.tarih': 'Tarih',
+  'fis.garson': 'Garson {ad}',
+  'fis.kisi': '{sayi} kişi',
+  'fis.kasiyer': 'Kasiyer {ad}',
+  'fis.musteri': 'Müşteri {ad}',
+  'fis.not': 'Not: {not}',
+  'fis.indirim': 'İndirim',
+  'fis.ciroDisi.ikram': 'İKRAM',
+  'fis.ciroDisi.odenmez': 'ÖDENMEZ',
+  'fis.ciroDisi.zayi': 'ZAYİ',
+  'fis.araToplam': 'Ara toplam',
+  'fis.servis': 'Servis %{oran}',
+  'fis.toplam': 'TOPLAM',
+  'fis.adisyonToplami': 'Adisyon toplamı',
+  'fis.bahsisli': '{tur} (bahşiş {tutar})',
+  'fis.alinan': 'ALINAN',
+  // Verilen nakit ve para üstü: yalnız mağaza düzeninde
+  'fis.verilen': 'Verilen',
+  'fis.paraUstu': 'Para üstü',
+  'fis.odenen': 'Ödenen',
+  'fis.kalan': 'Kalan',
+  'fis.pay': 'PAYINIZ ({no}/{kisi})',
+  'fis.payNotu': 'Hesap {kisi} kişiye eşit bölündü',
+  'fis.kdvBaslik': 'KDV oranı / matrah',
+  'fis.kdv': 'KDV',
+  'fis.oran': '%{oran}',
+  'fis.cihazBelgeNo': 'Yazarkasa {belge} no',
+  'fis.belge.okcFis': 'fiş',
+  'fis.belge.bilgiFisi': 'bilgi fişi',
+  'fis.belge.eArsiv': 'e-Arşiv',
+  'fis.belge.eFatura': 'e-Fatura',
+  'fis.zNo': 'Z no',
+  'fis.alt': 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR',
+  'fis.isyeriAlt': 'İŞYERİ NÜSHASI · MALİ DEĞERİ YOKTUR',
+
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'İade',
   'iade.altBaslik': 'Önceki günlerin fişinden iade; bugünün fişi Siparişler › kapananlardan iade edilir',
@@ -547,8 +605,6 @@ export const tr = {
   'iade.fis.imza': 'Müşteri (imza)',
   'iade.fis.hasarli': 'hasarlı',
   'iade.fis.alt': 'İade belgesidir; asıl fişin yerine geçmez',
-  'iade.fis.kdvBaslik': 'KDV oranı / matrah',
-  'iade.fis.kdv': 'KDV',
   'iade.z.kdv': 'KDV',
   'iade.z.matrah': 'matrah {tutar}',
   'iade.z.baslik': 'Önceki gün iadeleri',
@@ -740,6 +796,9 @@ export const tr = {
   'hata.urunYeri.gizli': ' (kasada gizli)',
   'hata.urunYeri.kaldirildi': ' (şubenin menüsünden kaldırılmış)',
   'hata.list_price_below_price': 'Liste fiyatı ({liste}) satış fiyatından ({satis}) küçük olamaz: liste fiyatını yükseltin ya da boşaltın (eşitse indirim gösterilmez)',
+  // Panelin mağaza ürününde (KP-22a) altı alan panelindir; `synced_field`'ın öbür çeşitleri sunucunun Türkçe iletisiyle
+  'hata.synced_field.magaza':
+    "Bu ürün Asil yönetim panelinden geliyor: barkod, stok kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı Asil yönetim panelinde (Ürünler) değişir. AsilPOS'ta yalnız kasa alanları düzenlenir",
   'hata.profil_kapali.ek.magazaUrun': 'Mağaza ürün bilgileri yalnız mağaza şubesinde kullanılır',
   'hata.profil_kapali.ek.magazaSatis': 'Perakende satış ekranı yalnız mağaza şubesinde kullanılır',
   'hata.profil_kapali.ek.magazaStok': 'Stok yalnız mağaza şubesinde kullanılır',
@@ -754,6 +813,8 @@ export const tr = {
   // Mağaza ürün bilgileri (KP-13): Yönetim › Ürünler çekmecesinin bölümü, listenin ikincil satırı ve arama (yalnız mağaza
   // kasasında; kafe kasasında liste satırı Türkçe kalır)
   'magazaUrun.baslik': 'Mağaza bilgileri',
+  'magazaUrun.panelden': 'Bu bilgiler Asil yönetim panelinden gelir, orada değişir',
+  'magazaUrun.bosDeger': 'Yok',
   'magazaUrun.barkod': 'Barkod',
   'magazaUrun.stokKodu': 'Stok kodu',
   'magazaUrun.stokKoduIpucu': 'mağazanın kodu (SKU)',

@@ -33,8 +33,8 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
  * ürün bilgileri ve satış birimleri (KP-13; tests/urun-alanlari-dil.test.ts); stok, işlem kodu, satış ekranı, ödeme sonucu ve
  * İade (ekranı, fişi, Z bloğu, ayarı)
  */
-const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.'];
-const CEVRILEN_DOSYALAR = ['src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx'];
+const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.', 'fis.'];
+const CEVRILEN_DOSYALAR = ['src/lib/print.tsx', 'src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -50,7 +50,7 @@ describe('sözlük', () => {
 
   it('çevrilen dosyalarda kullanılan her anahtar sözlükte ve İngilizcesi var', () => {
     const kullanilan = new Set<string>();
-    for (const f of CEVRILEN_DOSYALAR) for (const m of read(f).matchAll(/\bt\('([\w.]+)'/g)) kullanilan.add(m[1]);
+    for (const f of CEVRILEN_DOSYALAR) for (const m of read(f).matchAll(/\b(?:t\(|cevir\(dil, )'([\w.]+)'/g)) kullanilan.add(m[1]);
     expect(kullanilan.size).toBeGreaterThan(40);
     for (const k of kullanilan) {
       expect(Object.hasOwn(tr, k), `${k} tr.ts'te yok`).toBe(true);

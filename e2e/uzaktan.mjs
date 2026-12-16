@@ -396,11 +396,22 @@ function shopMocks(now) {
   };
 }
 
-/** İki şubenin taraması (her görünüm boyunda); sayfa sayısını döner */
+/**
+ * İki kafenin yanında şilinle çalışan Kenya mağazası (KP-11): bulutun yanıtı (tests/uzaktan-tumu-para.test.ts aynı biçimi
+ * gerçek uçta denetler). Mağaza bir gün ileride; toplam ve günü iki kafenin kalır. Rakamlar uydurma
+ */
+const SUBE_KES = '0a1b2c3d4e5f6a7b8c9d0e1f';
+function withKenya(mock, now) {
+  const yarin = new Date(Date.parse(`${mock.tumu.tarih}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const nairobi = { id: SUBE_KES, ad: 'Nairobi Westlands', at: now - 30_000, gunAcik: true, rakam: { t: yarin, n: 52_600_000, r: 112, oc: 2, ot: 526_000 }, sonGorulme: now - 30_000, surum: '0.4.0', build: 1000, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 }, dahil: 'baska-para' };
+  return { shops: [...mock.shops, { id: SUBE_KES, ad: nairobi.ad, at: nairobi.at }], tumu: { ...mock.tumu, subeler: [...mock.tumu.subeler, nairobi] } };
+}
+
+/** İki şubenin taraması (her görünüm boyunda), ardından üç şubeli "Tümü"; sayfa sayısını döner */
 async function shopFlow(browser, base, viewport, failures) {
   const where = (r) => `uzaktan · ${viewport} · şube › ${r}`;
   const { context, page, problems } = await open(browser, viewport);
-  const mock = shopMocks(Date.now());
+  let mock = shopMocks(Date.now());
   await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.shops) }));
   await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));
   let pages = 0;
@@ -442,6 +453,26 @@ async function shopFlow(browser, base, viewport, failures) {
     await page.waitForURL((u) => u.searchParams.get('sube') === SUBE_B, { timeout: 10_000 }).catch(() => problems.push('satıra dokununca şube seçilmedi'));
     await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 }).catch(() => problems.push('şubenin paneli açılmadı'));
     for (const p of problems) failures.push(`${where('Tümü › şube')}: ${p}`);
+    // Başka para birimiyle çalışan şube (KP-11): toplam iki kafenin, mağaza kendi satırında "KES" ile ve "toplama girmez"
+    problems.length = 0;
+    mock = withKenya(mock, Date.now());
+    await page.goto(`${base}/patron?sube=tumu&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+    const satir = page.getByRole('button', { name: 'Nairobi Westlands şubesinin panelini aç' });
+    await satir.waitFor({ timeout: 15_000 }).catch(() => problems.push('üçüncü şubenin satırı yok'));
+    await settle(page);
+    const duz = (t) => (t ?? '').replace(/\u00a0/g, ' ');
+    const satirMetni = duz(await satir.textContent().catch(() => ''));
+    if (!satirMetni.includes('KES 526,000')) problems.push(`mağazanın cirosu kendi para biriminde değil: ${satirMetni}`);
+    if (!satirMetni.includes('toplama girmez')) problems.push('mağazanın toplama girmediği satırında yazmıyor');
+    if (satirMetni.includes('₺')) problems.push(`mağazanın satırında Türk lirası simgesi var: ${satirMetni}`);
+    if ((await page.getByText(/^Toplamda: Tuzla Köşk, Tuzla Marina\. Toplamda yok: Nairobi Westlands \(başka para biriminde\)$/).count()) !== 1) problems.push('Tümü mağazanın neden toplamda olmadığını söylemiyor');
+    const toplam = duz(await page.getByRole('region', { name: 'Türk lirasıyla çalışan şubelerin bugünkü cirosu' }).textContent({ timeout: 5000 }).catch(() => ''));
+    if (!toplam.includes('18.895,50')) problems.push(`toplam yalnız iki kafenin değil: ${toplam.slice(0, 160)}`);
+    await check(page, viewport, problems);
+    await satir.scrollIntoViewIfNeeded().catch(() => null);
+    await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-sube-tumu-baska-para.png`) });
+    pages++;
+    for (const p of problems) failures.push(`${where('Tümü › başka para birimi')}: ${p}`);
   } catch (e) {
     failures.push(`${where('akış')}: ${String(e?.message ?? e).split('\n')[0]}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out', `hata-uzaktan-sube-${viewport}.png`) }).catch(() => null);

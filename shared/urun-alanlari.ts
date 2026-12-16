@@ -1,9 +1,10 @@
 /**
  * Mağaza ürün alanları (KP-13; docs/09-KENYA-PERAKENDE.md, docs/02-PLAN.md "Ürün"): stok kodu (SKU), grup kodu, nitelikler,
  * satış birimi ve liste fiyatı. Tek kaynak: sınırlar, satış birimi listesi, niteliklerin okunması ve özeti. Sunucu
- * doğrulaması (Zod) server/routes/admin.ts'te bu sabitlerle; ürün kaydına yazan yalnız Yönetim › Ürünler (mağaza kasasında,
- * kapı shared/profil-ekranlari.ts `PROFIL_EKLERI.magazaUrun`). Panel menü eşitlemesi, site eşitlemesi ve AsilPOS Uzaktan
- * bu alanlara dokunmaz (KP-22 gelene dek kasada elle girilen değer korunur).
+ * doğrulaması (Zod) server/routes/admin.ts'te bu sabitlerle. Ürün kaydına yazan, yalnız mağaza kasasında (kapı
+ * shared/profil-ekranlari.ts `PROFIL_EKLERI.magazaUrun`) ikisi: Yönetim › Ürünler, ve panelin mağaza ürününde (`r<numara>`)
+ * panel menü eşitlemesi (KP-22a; server/sync/panel-magaza.ts): o ürünün alanları panelindir, kasada değişmez. Kasada açılmış
+ * üründe, siteden gelende ve panelin sayısal kimlikli satış kaleminde alanlar kasanındır, hiçbir eşitleme dokunmaz.
  *
  * Kafe kasasında alanlar boştur ve ürün kaydında (açılış verisi, Yönetim › Ürünler listesi) HİÇ yazılmaz: boş alan `null`
  * olarak da gitmez (`urunMagazaAlanlari`), kafenin yanıtı bayt bayt aynı kalır (tests/urun-alanlari-sabit.test.ts).

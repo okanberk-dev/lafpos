@@ -109,6 +109,8 @@ export interface KontrolDeps {
   dukkanlar?: () => Promise<string[]>;
   /** Dükkânların adı (Merkez'deki ad, yoksa kasanın bildirdiği): "Tümü"nün ayar farkı listesi */
   dukkanAdlari?: (ids: string[]) => Promise<Map<string, string | null>>;
+  /** Başka para birimiyle çalışan dükkânlar (sürüm kaydı, KP-11): "Tümü"nün ayar farkı onları karşılaştırmaz */
+  baskaParali?: (ids: string[]) => Promise<Set<string>>;
   /** Kafenin ortak anahtarı (ASILPOS_CLOUD_SECRET): komut imzası */
   secret: string;
   /** Kasa Asistanının ortamı tam mı (api/_asistan-belirtec.ts `ortamHazir`; yalnız ortam değişkeni, Redis yok): panelde `asistan` */
@@ -794,12 +796,15 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
 
 /**
  * Şubelerin ayar farkı (TUT-1 PR-5; shared/ayar-farki.ts): veri gönderen dükkânların son özetleri tek MGET'te, adları
- * Merkez'den. Özeti imzasız ya da bozuk olan dükkân "özet gelmedi" sayılır
+ * Merkez'den. Özeti imzasız ya da bozuk olan dükkân "özet gelmedi" sayılır. Başka para birimiyle çalışan şube (Kenya
+ * mağazası) karşılaştırılmaz, nedeniyle yazılır: nakit düğmeleri ve fiş metinleri kafelerinkiyle aynı olamaz, "Ortak olmalı"
+ * yanlış uyarı olurdu
  */
 async function ayarFarkiVerisi(deps: KontrolDeps): Promise<AyarFarki> {
   const ids = ((await deps.dukkanlar?.()) ?? []).filter((id) => KURULUM_RE.test(id));
   if (!ids.length) return ayarFarki([]);
   const [raws, adlar] = await Promise.all([deps.redis('MGET', ...ids.map(durumKey)) as Promise<unknown[] | null>, deps.dukkanAdlari?.(ids).catch(() => null) ?? null]);
+  const baskaParali = (await deps.baskaParali?.(ids)) ?? new Set<string>();
   return ayarFarki(
     ids.map((id, i) => {
       const d = parse<unknown>(raws?.[i]);
@@ -810,6 +815,7 @@ async function ayarFarkiVerisi(deps: KontrolDeps): Promise<AyarFarki> {
         at: ok ? d.at : null,
         ayarlar: ok ? ayarOzetiTemiz(d.ayarlar) : undefined,
         roller: ok ? d.roller.map((r) => ({ rol: r.rol, izinler: r.izinler })) : undefined,
+        disarida: baskaParali.has(id) ? 'başka para biriminde, karşılaştırılmaz' : undefined,
       };
     }),
   );
@@ -1235,7 +1241,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.62.0';
+export const DEMO_SURUM = '0.66.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

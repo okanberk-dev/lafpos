@@ -498,6 +498,6 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const PRINT = '../src/lib/print';
     const { ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { ZReceipt: FC<Record<string, unknown>> };
     const zFis = renderToStaticMarkup(createElement(ZReceipt, { boot, date: z.day.date, zNo: z.day.zNo, s: z.summary, closedAt: z.day.closedAt }));
-    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Exempt', 'VAT C 0%', '%10', 'VAT B 16%']);
+    expect([...zFis.matchAll(/<span class="rc-l">([^<]+) \/ [\d,.]+<\/span>/g)].map((m) => m[1])).toEqual(['Exempt', 'VAT C 0%', '10%', 'VAT B 16%']);
   });
 });

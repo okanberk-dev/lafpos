@@ -112,6 +112,8 @@ export interface AyarFarkiSubesi {
   at: number | null;
   ayarlar?: Record<string, string>;
   roller?: { rol: Role; izinler: Permission[] }[];
+  /** Karşılaştırmaya girmeme nedeni (başka para birimiyle çalışan şube, KP-11); verilmezse karşılaştırılır */
+  disarida?: string;
 }
 
 export interface AyarFarkiSatiri {
@@ -126,7 +128,7 @@ export interface AyarFarkiSatiri {
 export interface AyarFarki {
   /** Karşılaştırılan şubeler (özeti olan) */
   subeler: { id: string; ad: string; at: number }[];
-  /** Özeti gelmeyen ya da ayar özeti göndermeyen (eski sürüm) şubeler */
+  /** Özeti gelmeyen, ayar özeti göndermeyen (eski sürüm) ya da karşılaştırma dışı tutulan şubeler */
   eksik: { id: string; ad: string; neden: string }[];
   /** Önce ortak olması gerekenler, sonra kasıtlılar; her grup etikete göre */
   farklar: AyarFarkiSatiri[];
@@ -139,8 +141,8 @@ const izinAdi = (p: Permission) => PERMISSIONS[p];
  * bir rolün yetkileri farklıysa satırda her şubenin öteki şubelerde olmayan yetkileri yazar
  */
 export function ayarFarki(subeler: readonly AyarFarkiSubesi[]): AyarFarki {
-  const ok = subeler.filter((s): s is AyarFarkiSubesi & { at: number; ayarlar: Record<string, string> } => s.at != null && !!s.ayarlar);
-  const eksik = subeler.filter((s) => !ok.includes(s as never)).map((s) => ({ id: s.id, ad: s.ad, neden: s.at == null ? 'kasadan özet gelmedi' : 'kasa sürümü ayar özetini göndermiyor (güncellenince gelir)' }));
+  const ok = subeler.filter((s): s is AyarFarkiSubesi & { at: number; ayarlar: Record<string, string> } => !s.disarida && s.at != null && !!s.ayarlar);
+  const eksik = subeler.filter((s) => !ok.includes(s as never)).map((s) => ({ id: s.id, ad: s.ad, neden: s.disarida ? s.disarida : s.at == null ? 'kasadan özet gelmedi' : 'kasa sürümü ayar özetini göndermiyor (güncellenince gelir)' }));
   const farklar: AyarFarkiSatiri[] = [];
   if (ok.length >= 2) {
     for (const a of AYAR_FARKI_ALANLARI) {

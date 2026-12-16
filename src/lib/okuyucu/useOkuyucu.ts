@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { type Okutma, OkuyucuAlgilayici } from './algilayici';
+import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari } from './algilayici';
 import { ETKINLIK_OLAYI } from './etkinlik';
 
 /**
@@ -19,8 +19,13 @@ import { ETKINLIK_OLAYI } from './etkinlik';
  *   dokunulmaz: okuyucu o alana yazar, Enter alanın işini yapar, ürün eklenmez. Açılır liste (select) ve düzenlenebilir
  *   metin de dokunulmaz.
  *
- * Dinleyici yalnız `etkin` iken kuruludur (mağaza kasasının satış ekranında, satış açıkken); kafe kasasında hiç kurulmaz.
- * Kuruluyken `<html data-okuyucu="acik">` (e2e ve tanı için).
+ * Dinleyici yalnız `etkin` iken kuruludur (mağaza kasasının satış ekranında satış açıkken; giriş ekranında ve yetkili onayı
+ * açıkken, ./PinKorumasi.tsx); kafe kasasında hiç kurulmaz. Kuruluyken `<html data-okuyucu="acik">` (e2e ve tanı için).
+ *
+ * `ayar`: algılayıcının bu yerdeki ayarı (PIN istenen yerde `PIN_AYARI`); modül düzeyinde sabit nesne verilir (etkinin
+ * bağımlılığı, çizim başına yeni nesne dinleyiciyi yeniden kurar). İki dinleyici aynı anda kurulu olabilir (satış ekranında
+ * açılan yetkili onayı): önce kurulan olayı önce görür, yuttuğu ötekine gitmez, bıraktığını öteki yeniden işlemez. Orada
+ * okutmayı satış ekranının ayarı ayırır, onayın `PIN_AYARI` değil (./algilayici.ts).
  */
 
 interface Tutulan {
@@ -37,6 +42,11 @@ export interface OkutmaBaglami {
 
 /** Az önce kapanan dinleyicinin algılayıcısı: hemen ardından kurulan dinleyici devralır */
 let devredilen: { alg: OkuyucuAlgilayici<Tutulan>; zaman: ReturnType<typeof setTimeout> } | null = null;
+
+/** Kurulu dinleyici sayısı: biri kapanınca öteki hâlâ dinliyorsa `data-okuyucu` kalır */
+let kurulu = 0;
+
+const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYARI) as (keyof OkuyucuAyari)[]).every((k) => a[k] === b[k]);
 
 /** Yeniden gönderilen (bırakılan) tuş olayları: dinleyici bunları ikinci kez işlemez */
 const yenidenGonderilen = new WeakSet<Event>();
@@ -94,7 +104,7 @@ function birak(tuslar: Tutulan[]) {
   }
 }
 
-export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void) {
+export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void, ayar?: Readonly<Partial<OkuyucuAyari>>) {
   const son = useRef(onOkutma);
   useEffect(() => {
     son.current = onOkutma;
@@ -103,13 +113,14 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
   useEffect(() => {
     if (!etkin) return;
     // Bir önceki dinleyici az önce kapandıysa (satıştan yeni satışa geçiş: eski ekran söküldü, yenisi kuruldu) yarım kalan
-    // okutma onunla sürer
-    let alg: OkuyucuAlgilayici<Tutulan>;
+    // okutma onunla sürer. Ayarı farklıysa (satış ekranı → giriş ekranı) devralınmaz: yarım dizi başka ekrana yazılmıştı,
+    // yeni ekrana (PIN kutusuna) düşmeden atılır
+    let alg = new OkuyucuAlgilayici<Tutulan>(ayar);
     if (devredilen) {
       clearTimeout(devredilen.zaman);
-      alg = devredilen.alg;
+      if (ayniAyar(devredilen.alg.ayar, alg.ayar)) alg = devredilen.alg;
       devredilen = null;
-    } else alg = new OkuyucuAlgilayici<Tutulan>();
+    }
     let zamanlayici: ReturnType<typeof setTimeout> | null = null;
 
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
@@ -150,12 +161,13 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
     };
 
     window.addEventListener('keydown', onKey, true);
+    kurulu++;
     document.documentElement.dataset.okuyucu = 'acik';
     kur();
     return () => {
       window.removeEventListener('keydown', onKey, true);
       if (zamanlayici) clearTimeout(zamanlayici);
-      delete document.documentElement.dataset.okuyucu;
+      if (--kurulu === 0) delete document.documentElement.dataset.okuyucu;
       // Kapanırken algılayıcı bir an bekler: aynı çizimde yeni dinleyici kurulursa (yeni satış) yarım okutma onunla sürer;
       // kurulmazsa tutulanlar yerine yazılır (flushSync temizlik sırasında çalışmaz: sonraki görevde)
       const zaman = setTimeout(() => {
@@ -165,5 +177,5 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       }, 0);
       devredilen = { alg, zaman };
     };
-  }, [etkin]);
+  }, [etkin, ayar]);
 }
