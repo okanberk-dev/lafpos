@@ -199,8 +199,12 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
     note: i === now ? (i === peak ? `${hours[i]!.title} · bu saat, en yoğun` : `${hours[i]!.title} · bu saat`) : `${hours[i]!.title} · en yoğun`,
   }));
   const step = hours.length > 14 ? 3 : hours.length > 8 ? 2 : 1;
+  // Çip ve saat hapı noktasının ortasında durur; sağ kenara yakın noktada (gece yarısından sonra açık kalan günde şimdiki
+  // saat en sağdaki çubuktur) ortalanınca grafiğin sağından taşar ve telefonda sayfa yana kayar: o zaman sağ kenarı
+  // grafiğin sağ kenarına yaslanır. Kayma kendi enine göre (%), sınır grafiğin enine göre (cqw); sığan öğe yerinde kalır
+  const sagaSigar = (left: number): CSSProperties => ({ left: `${left}%`, translate: `calc(-1 * max(50%, 100% - ${100 - left}cqw)) 0` });
   return (
-    <div role="img" aria-label={`Gün boyu ciro: en yoğun saat ${hours[peak]!.title}, ${tl(hours[peak]!.value)}${now != null ? `; bu saat ${tl(hours[now]!.value)}` : ''}`}>
+    <div role="img" className="@container" aria-label={`Gün boyu ciro: en yoğun saat ${hours[peak]!.title}, ${tl(hours[peak]!.value)}${now != null ? `; bu saat ${tl(hours[now]!.value)}` : ''}`}>
       <div className="relative h-[200px]">
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 flex h-[150px] items-end gap-px sm:gap-[2px]">
           {cols.map((v, c) => {
@@ -211,7 +215,7 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
           })}
         </div>
         {chips.map((c) => (
-          <div key={c.i} aria-hidden="true" className="absolute -translate-x-1/2 rounded-[10px] bg-surface px-2.5 py-1.5 text-center shadow-[var(--k-shadow-float)]" style={{ left: `${c.left}%`, bottom: `calc(${(c.bottom * 150) / 100}px + 8px)` } as CSSProperties}>
+          <div key={c.i} aria-hidden="true" className="absolute rounded-[10px] bg-surface px-2.5 py-1.5 text-center shadow-[var(--k-shadow-float)]" style={{ ...sagaSigar(c.left), bottom: `calc(${(c.bottom * 150) / 100}px + 8px)` }}>
             <span className="tabular block font-headline text-[15px] font-medium leading-5 tracking-[-0.02em] text-ink">{tlShort(c.value)}</span>
             <span className="block whitespace-nowrap text-[11px] leading-4 text-muted">{c.note}</span>
           </div>
@@ -223,10 +227,10 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
             <span
               key={h.title}
               className={cn(
-                'tabular absolute top-0 -translate-x-1/2 rounded-full px-2 text-[11px] font-medium leading-[22px]',
+                'tabular absolute top-0 rounded-full px-2 text-[11px] font-medium leading-[22px]',
                 i >= hiFrom && i <= hiTo ? 'bg-[var(--k-chart-hi)] text-[var(--k-on-accent)]' : now != null && i > now ? 'bg-surface text-muted ring-1 ring-inset ring-[var(--k-line)]' : 'bg-[var(--k-well-2)] text-ink-2',
               )}
-              style={{ left: `${((i + 0.5) / hours.length) * 100}%` }}
+              style={sagaSigar(((i + 0.5) / hours.length) * 100)}
             >
               {h.title.slice(0, 2)}
             </span>

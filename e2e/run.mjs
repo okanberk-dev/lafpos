@@ -585,10 +585,38 @@ const acilisEkrani = [
   ),
 ];
 
+/**
+ * Patron paneli gece yarısından sonra, gün açıkken (17 Aralık 2026 gecesi bulundu): şimdiki saat grafiğin en sağdaki
+ * çubuğudur, "bu saat" çipi ve saat hapı sağ kenardadır. Telefonda çip grafiğin sağından taşıyor, sayfa yana kayıyordu.
+ * Taramanın saatinden bağımsız olsun diye patron özeti yolda gecenin 02:55'ine çevrilir: açık iş gününün ertesi
+ * takvim günü (İstanbul UTC+3, iş günü 05:00'te başlar), satış 02:00 saatinde ve en yoğun saat o. Tarayıcının saati
+ * değişmez (sonraki ekranlar etkilenmesin)
+ */
+const patronGece = state('/patron', 'gece', async (page) => {
+  await page.route('**/api/reports/patron', async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const [y, m, d] = json.date.split('-').map(Number);
+    json.now = Date.UTC(y, m - 1, d + 1, 2 - 3, 55);
+    json.hourly = [...json.hourly];
+    json.hourly[2] = Math.max(...json.hourly, 0) + 125000;
+    json.netSales += 125000;
+    await route.fulfill({ response: res, json });
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByText('02:00 · bu saat, en yoğun').waitFor({ timeout: 8000 });
+  } finally {
+    await page.unroute('**/api/reports/patron');
+  }
+});
+
 const ROUTES = {
   giris: ['/giris'],
   patron: [
     '/patron',
+    patronGece,
     '/masalar',
     // İki boylu üründe zorunlu seçim: Türk kahvesinin Büyük düğmesi seçenek penceresini açar (şeker seçilmedi, Ekle kapalı)
     state('@tz', 'zorunlu-secenek', async (page) => {
