@@ -2430,6 +2430,9 @@ async function odemeIngilizce(browser, server, a, { yastik, nevresim }, failures
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: `İngilizce › ödeme › ${slug}`, sinif: 'satis', slug: `en-odeme-${slug}` });
       problems.length = 0;
     };
+    // Ödeme penceresinde tuşlar elle yazılır gibi: tuşlar arası okuyucunun kopma süresinden (KOPMA_MS, 50 ms) uzun. Yavaş
+    // makinede 30 ms'lik iki yazım arka arkaya gelince "50004000" barkod okutması sayılıp yutuluyordu (CI, bilgisayar)
+    const ELLE_MS = 70;
     try {
       satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
       // KES 1,890 × 2 + KES 12,490 = KES 16,270
@@ -2456,7 +2459,7 @@ async function odemeIngilizce(browser, server, a, { yastik, nevresim }, failures
 
       adim = 'kalandan fazla';
       await d.getByRole('button', { name: /^Amount to take: / }).click();
-      await page.keyboard.type('99999', { delay: 30 });
+      await page.keyboard.type('99999', { delay: ELLE_MS });
       await d.getByRole('alert').filter({ hasText: 'More than what’s left: at most KES 16,270 can be taken' }).waitFor({ timeout: 5000 });
       await tara(d, 'fazla');
       await d.getByRole('button', { name: 'Half', exact: true }).click();
@@ -2486,16 +2489,16 @@ async function odemeIngilizce(browser, server, a, { yastik, nevresim }, failures
 
       adim = 'nakit (eksik, para üstü)';
       await d.getByRole('button', { name: /^Amount to take: / }).click();
-      await page.keyboard.type('5000', { delay: 30 });
+      await page.keyboard.type('5000', { delay: ELLE_MS });
       await d.getByRole('button', { name: 'Cash', exact: true }).click();
       await d.getByRole('button', { name: 'Cash given: 0', exact: true }).waitFor({ timeout: 5000 });
       await d.getByRole('button', { name: 'Exact', exact: true }).waitFor({ timeout: 5000 });
-      await page.keyboard.type('4000', { delay: 30 });
+      await page.keyboard.type('4000', { delay: ELLE_MS });
       await d.getByText('Short KES 1,000', { exact: true }).waitFor({ timeout: 5000 });
       await tara(d, 'nakit-eksik');
       await d.getByRole('button', { name: 'Cash given: 4000', exact: true }).click();
       await page.keyboard.press('Delete');
-      await page.keyboard.type('6000', { delay: 30 });
+      await page.keyboard.type('6000', { delay: ELLE_MS });
       await d.getByText('Change KES 1,000', { exact: true }).waitFor({ timeout: 5000 });
       await tara(d, 'nakit');
       await d.getByRole('button', { name: 'Take KES 5,000 · Cash', exact: true }).click();
