@@ -11,7 +11,7 @@ import { type DB, schema, type Tx } from '../db/client';
 import type { FiscalStatus, ZField, ZSummary } from '../db/schema';
 import { type Actor, counterpartFor, need, needDirect, seesCashNumbers } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, HttpError, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, notFound, subeTarihi } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { getSettings, trainingDayNow } from '../lib/settings';
 import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './orders';
@@ -57,6 +57,9 @@ export class OpeningReasonRequired extends HttpError {
       'opening_reason_required',
       blind ? undefined : { expected: expectation.amount, diff },
     );
+    // Şubenin dilinde: kör kasiyere tutarsız aynı ileti; tarih şubenin yereliyle (KS09)
+    if (blind) this.sozlu('hata.opening_reason_required.kor');
+    else this.sozlu(diff > 0 ? 'hata.opening_reason_required.fazla' : 'hata.opening_reason_required.eksik', { fark: tl(Math.abs(diff)), beklenen: tl(expectation.amount), tarih: subeTarihi(expectation.fromDate, 'short') });
   }
 }
 
@@ -94,6 +97,8 @@ export class CloseReasonRequired extends HttpError {
   ) {
     const diff = counted - expected;
     super(422, blind ? CLOSE_REASON_BLIND : `Kasa ${signedDiffText(diff)}; nedenini yazın`, 'close_reason_required', blind ? undefined : { expected, diff });
+    if (blind) this.sozlu('hata.close_reason_required.kor');
+    else this.sozlu(diff > 0 ? 'hata.close_reason_required.fazla' : 'hata.close_reason_required.eksik', { fark: tl(Math.abs(diff)) });
   }
 }
 
@@ -131,12 +136,12 @@ export function assertClockAhead(t: Tx | DB, now = Date.now()) {
     .limit(1)
     .get();
   const lastDate = t.select({ date: schema.businessDays.date }).from(schema.businessDays).orderBy(desc(schema.businessDays.date)).limit(1).get();
-  if ((lastClosed?.closedAt != null && now < lastClosed.closedAt) || (lastDate && businessDate(now) < lastDate.date)) throw conflict(CLOCK_BEHIND_TEXT, 'clock_behind');
+  if ((lastClosed?.closedAt != null && now < lastClosed.closedAt) || (lastDate && businessDate(now) < lastDate.date)) throw conflict(CLOCK_BEHIND_TEXT, 'clock_behind').sozlu('hata.clock_behind');
 }
 
 export function openDay(t: Tx, actor: Actor, fx: Effects, input: { openingCash: number; reason?: string | null }): DayRow {
   needDirect(actor, 'kasa.gun');
-  if (getOpenDay(t)) throw conflict('Açık bir gün zaten var', 'day_open');
+  if (getOpenDay(t)) throw conflict(ileti('hata.day_open.zatenVar'), 'day_open');
   const now = Date.now();
   assertClockAhead(t, now);
   // Bir iş gününe tek Z: gece gün sonu alındıktan sonra satış gerekirse aynı gün yeniden açılır (lafmaliyet her
@@ -146,7 +151,7 @@ export function openDay(t: Tx, actor: Actor, fx: Effects, input: { openingCash: 
     .from(schema.businessDays)
     .where(and(eq(schema.businessDays.date, businessDate(now)), isNotNull(schema.businessDays.closedAt)))
     .get();
-  if (closedToday) throw conflict(`Bugünün gün sonu alındı (Z ${closedToday.zNo}). Satış gerekiyorsa günü yeniden açın; yeni gün 05:00'ten sonra açılır`, 'day_closed_today');
+  if (closedToday) throw conflict(ileti('hata.day_closed_today', { z: closedToday.zNo }), 'day_closed_today');
   const openingCash = Math.max(0, Math.trunc(input.openingCash));
   // Kasa zinciri: beklenen açılış önceki gerçek günün devri (lafmaliyet'in ya da AsilPOS'un); fark en az ₺1,00 ise neden
   const expected = expectedOpening(t);
@@ -203,6 +208,8 @@ export class OpeningCorrectReasonRequired extends HttpError {
       'opening_reason_required',
       blind ? undefined : { expected, diff },
     );
+    if (blind) this.sozlu('hata.opening_reason_required.kor');
+    else this.sozlu(diff > 0 ? 'hata.opening_reason_required.duzeltmeFazla' : 'hata.opening_reason_required.duzeltmeEksik', { fark: tl(Math.abs(diff)), beklenen: tl(expected) });
   }
 }
 
@@ -255,23 +262,23 @@ export function correctOpening(
   if (!open) {
     const asked = t.select({ id: schema.businessDays.id }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get();
     throw asked
-      ? conflict('Gün kapandı; açılış nakdi düzeltilmez. Bugünün günüyse yeniden açıp düzeltin', 'day_closed')
-      : conflict('Açık gün yok; açılış nakdi düzeltilmez', 'day_closed');
+      ? conflict(ileti('hata.day_closed.acilisKapandi'), 'day_closed')
+      : conflict(ileti('hata.day_closed.acilisGunYok'), 'day_closed');
   }
   if (open.id !== input.dayId) {
     const asked = t.select({ closedAt: schema.businessDays.closedAt }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get();
-    if (asked?.closedAt != null) throw conflict('Gün kapandı; açılış nakdi düzeltilmez. Bugünün günüyse yeniden açıp düzeltin', 'day_closed');
-    throw conflict('Kasadaki gün değişti; açılış nakdine yeniden bakın', 'day_changed');
+    if (asked?.closedAt != null) throw conflict(ileti('hata.day_closed.acilisKapandi'), 'day_closed');
+    throw conflict(ileti('hata.day_changed'), 'day_changed');
   }
-  if (open.openingCash !== input.from) throw conflict('Açılış nakdi bu arada değişti; yeniden bakın', 'opening_changed');
+  if (open.openingCash !== input.from) throw conflict(ileti('hata.opening_changed'), 'opening_changed');
   const openingCash = Math.trunc(input.openingCash);
-  if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw bad('Açılış nakdi geçersiz');
-  if (openingCash === open.openingCash) throw bad('Yeni tutar şimdikiyle aynı', 'unchanged');
+  if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw bad(ileti('hata.acilisGecersiz'));
+  if (openingCash === open.openingCash) throw bad(ileti('hata.unchanged.acilis'), 'unchanged');
   const counts = shiftCountsOf(t, open.id);
   const self = open.openedBy === actor.user.id && counts.length === 0;
   const approverId = self
     ? null
-    : need(actor, 'rapor.gor', counts.length ? 'Vardiya sayımından sonra açılış nakdini düzeltmek yetkili onayı gerektirir' : 'Günü açan kişi değilseniz açılış nakdini düzeltmek yetkili onayı gerektirir');
+    : need(actor, 'rapor.gor', ileti(counts.length ? 'hata.onay.acilisVardiyaSonrasi' : 'hata.onay.acilisBaskasi'));
   const expected = open.expectedOpening;
   const diff = expected != null ? openingCash - expected : null;
   const reason = input.reason?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200) || null;
@@ -342,20 +349,20 @@ export function addCashMovement(
   const approverId = need(actor, 'kasa.hareket');
   const day = requireOpenDay(t);
   const amount = Math.trunc(input.amount);
-  if (amount <= 0) throw bad('Tutar sıfırdan büyük olmalı');
+  if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
   const description = input.description.trim();
-  if (input.kind === 'harcama' && !description) throw bad('Harcamanın açıklaması yazılmalı', 'reason_required');
+  if (input.kind === 'harcama' && !description) throw bad(ileti('hata.reason_required.harcama'), 'reason_required');
   let category: { id: number; name: string } | null = null;
   if (input.categoryId != null) {
-    if (input.kind !== 'harcama') throw bad('Kategori yalnız harcamaya seçilir', 'category_not_allowed');
+    if (input.kind !== 'harcama') throw bad(ileti('hata.category_not_allowed'), 'category_not_allowed');
     category = categories.find((c) => c.id === input.categoryId) ?? null;
-    if (!category) throw new HttpError(422, 'Seçilen kategori Asil yönetim panelinin listesinde yok; listeyi yenileyip yeniden seçin', 'invalid_category');
+    if (!category) throw new HttpError(422, ileti('hata.invalid_category'), 'invalid_category');
   }
   // Ödeme yolu yalnız harcamada (sahibin isteği, 6 Aralık 2026): şirket kartıyla ödenen harcama kasadan çıkmaz. Panelde
   // Aylık harcamalar'a kategorisiyle yazılır: kategori listesi varken (panel bağlı) kategorisi seçilmeli
   const payment: CashMovePayment = input.payment ?? 'nakit';
-  if (payment !== 'nakit' && input.kind !== 'harcama') throw bad('Ödeme yolu yalnız harcamada seçilir', 'payment_not_allowed');
-  if (payment === 'sirket_karti' && !category && categories.length) throw bad('Şirket kartıyla ödenen harcamanın kategorisini seçin', 'category_required');
+  if (payment !== 'nakit' && input.kind !== 'harcama') throw bad(ileti('hata.payment_not_allowed'), 'payment_not_allowed');
+  if (payment === 'sirket_karti' && !category && categories.length) throw bad(ileti('hata.category_required'), 'category_required');
   // Teslimde paranın kime verildiği zorunlu (sahibin isteği): kullanıcıya teslimde kimliği ve o anki adı, "Banka" ya da
   // elle yazılan alıcıda yalnız ad. Harcama ve girişte alıcı olmaz
   const recipient = recipientOf(t, input);
@@ -398,15 +405,15 @@ export function addCashMovement(
 function recipientOf(t: Tx, input: { kind: string; recipientUserId?: string | null; recipientName?: string | null }): { userId: string | null; name: string } | null {
   const typed = cleanRecipientName(input.recipientName);
   if (input.kind !== 'teslim') {
-    if (input.recipientUserId || typed) throw bad('Alıcı yalnız teslimde yazılır', 'recipient_not_allowed');
+    if (input.recipientUserId || typed) throw bad(ileti('hata.recipient_not_allowed'), 'recipient_not_allowed');
     return null;
   }
   if (input.recipientUserId) {
     const u = t.select({ id: schema.users.id, name: schema.users.name, active: schema.users.active }).from(schema.users).where(eq(schema.users.id, input.recipientUserId)).get();
-    if (!u?.active) throw new HttpError(422, 'Teslim alan kişi bulunamadı ya da hesabı kapalı', 'invalid_reference');
+    if (!u?.active) throw new HttpError(422, ileti('hata.invalid_reference.teslimAlan'), 'invalid_reference');
     return { userId: u.id, name: cleanRecipientName(u.name) || 'Personel' };
   }
-  if (!typed) throw bad('Paranın kime teslim edildiğini seçin ya da yazın', 'recipient_required');
+  if (!typed) throw bad(ileti('hata.recipient_required'), 'recipient_required');
   return { userId: null, name: typed };
 }
 
@@ -436,7 +443,7 @@ export function collectCustomerPayment(
       // Kodun sorulduğu tahsilatta kod da aynı olmalı (KP-18); öbür her yerde gelen kod yok sayılır (veritabanı okunmaz)
       const kodFarkli = !ayniIslemKodu(prev, input.reference);
       if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount || kodFarkli) {
-        throw conflict('Tahsilat ekranı değişti; bakiyeye bakıp yeniden alın', 'request_reused');
+        throw conflict(ileti('hata.request_reused.tahsilat'), 'request_reused');
       }
       return;
     }
@@ -444,10 +451,10 @@ export function collectCustomerPayment(
   const cust = t.select().from(schema.customers).where(eq(schema.customers.id, input.customerId)).get();
   if (!cust) throw notFound('Müşteri');
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
-  if (!method || !method.active || method.kind === 'cari') throw bad('Tahsilat için nakit, kart ya da havale seçin');
-  if (amount <= 0) throw bad('Tutar sıfırdan büyük olmalı');
+  if (!method || !method.active || method.kind === 'cari') throw bad(ileti('hata.tahsilatTuru'));
+  if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
   if (amount > cust.balance) {
-    throw conflict(cust.balance > 0 ? `${cust.name} açık hesabında ${tl(cust.balance)} borç var; en çok bu kadar tahsil edilir` : `${cust.name} açık hesabında borç yok`, 'over_balance');
+    throw conflict(cust.balance > 0 ? ileti('hata.over_balance', { ad: cust.name, tutar: tl(cust.balance) }) : ileti('hata.over_balance.borcYok', { ad: cust.name }), 'over_balance');
   }
   // İşlem kodu (KP-18): M-Pesa ya da kartla tahsilat da kodu taşır, aynı tekillikle
   const kod = islemKoduDenetle(t, actor, method, input, day.id);
@@ -646,13 +653,13 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
  */
 export function reopenDay(t: Tx, actor: Actor, fx: Effects, dayId: string, reason: string): DayRow {
   needDirect(actor, 'kasa.gun');
-  const approverId = need(actor, 'odeme.iade', 'Kapanmış günü yeniden açmak yetkili onayı gerektirir');
-  if (!reason.trim()) throw bad('Neden yazılmalı', 'reason_required');
-  if (getOpenDay(t)) throw conflict('Açık bir gün var', 'day_open');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.gunuYenidenAc'));
+  if (!reason.trim()) throw bad(ileti('hata.reason_required.neden'), 'reason_required');
+  if (getOpenDay(t)) throw conflict(ileti('hata.day_open.var'), 'day_open');
   const day = getDay(t, dayId);
   const last = t.select({ z: sql<number>`max(${schema.businessDays.zNo})` }).from(schema.businessDays).get();
   if (!day.closedAt || day.zNo !== last?.z || day.date !== businessDate(Date.now())) {
-    throw conflict('Yalnız bugünün son gün sonu yeniden açılabilir', 'day_not_reopenable');
+    throw conflict(ileti('hata.day_not_reopenable'), 'day_not_reopenable');
   }
   t.update(schema.businessDays)
     .set({
@@ -826,7 +833,7 @@ export function closeDay(
     return false;
   });
   if (openPos.length) {
-    throw conflict(`Açık adisyon var: ${openPos.map((o) => `#${o.no}`).join(', ')}. Gün sonundan önce kapatın ya da iptal edin`, 'open_orders');
+    throw conflict(ileti('hata.open_orders', { liste: openPos.map((o) => `#${o.no}`).join(', ') }), 'open_orders');
   }
   // Açık kalan online siparişler sitenin; Z'ye girmezler, gün kapandıktan sonra da aşamaları güncellenebilir
   const summary = computeSummary(t, day);
@@ -884,7 +891,7 @@ function checkBanknotes(notes: Record<string, number>, counted: number) {
   const positive = Object.entries(notes).filter(([, n]) => n > 0);
   const fromNotes = positive.reduce((a, [k, n]) => a + Number(k) * n, 0);
   if (positive.length && fromNotes !== counted) {
-    throw new HttpError(422, `Banknotların toplamı (${tl(fromNotes)}) sayılan tutarla (${tl(counted)}) aynı değil`, 'validation');
+    throw new HttpError(422, ileti('hata.validation.banknot', { notlar: tl(fromNotes), sayilan: tl(counted) }), 'validation');
   }
 }
 
@@ -964,14 +971,14 @@ export function recordShiftCount(
   const notes = banknotesOn() ? Object.fromEntries(Object.entries(input.banknotes ?? {}).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.trunc(n)])) : {};
   const fromNotes = Object.entries(notes).reduce((a, [k, n]) => a + Number(k) * n, 0);
   if (Object.keys(notes).length && fromNotes !== counted) {
-    throw new HttpError(422, `Banknotların toplamı (${tl(fromNotes)}) sayılan tutarla (${tl(counted)}) aynı değil`, 'validation');
+    throw new HttpError(422, ileti('hata.validation.banknot', { notlar: tl(fromNotes), sayilan: tl(counted) }), 'validation');
   }
   let toUserId = input.toUserId ?? null;
-  if (toUserId === actor.user.id) throw bad('Kasa kendinize devredilmez; devralanı seçin ya da boş bırakın', 'self_handover');
+  if (toUserId === actor.user.id) throw bad(ileti('hata.self_handover'), 'self_handover');
   const confirmed = !!actor.approver;
   if (actor.approver) toUserId = counterpartFor(actor, toUserId);
   const to = toUserId ? t.select({ id: schema.users.id, name: schema.users.name, active: schema.users.active }).from(schema.users).where(eq(schema.users.id, toUserId)).get() : null;
-  if (toUserId && !to?.active) throw new HttpError(422, 'Devralan personel bulunamadı ya da hesabı kapalı', 'invalid_reference');
+  if (toUserId && !to?.active) throw new HttpError(422, ileti('hata.invalid_reference.devralan'), 'invalid_reference');
   const expected = computeSummary(t, day).expectedCash;
   const diff = counted - expected;
   // Fark günün başından birikir: önceki devirde bulunan eksik sonraki devirde yeniden alarm olmasın, devralana
@@ -1055,14 +1062,14 @@ export function recordCount(
 ): DayRow {
   needDirect(actor, 'kasa.gun');
   const day = getDay(t, dayId);
-  if (!day.closedAt) throw conflict('Gün henüz kapanmadı; sayım gün sonunda girilir', 'day_open');
+  if (!day.closedAt) throw conflict(ileti('hata.day_open.sayim'), 'day_open');
   // İlk sayım kasiyerin işi, yalnız son kapanan günde (sayımsız kapanan günün sayımı kasadan, KT1 sorun 11); daha eski
   // günün ilk sayımı da kaydedilmiş sayımı değiştirmek (farkı yeniden yazmak) de yetkili onayı ister
   const approverId =
     day.countedCash != null
-      ? need(actor, 'rapor.gor', 'Kaydedilmiş kasa sayımını değiştirmek yetkili onayı gerektirir')
+      ? need(actor, 'rapor.gor', ileti('hata.onay.sayimDegistir'))
       : lastClosedDay(t)?.id !== day.id
-        ? need(actor, 'rapor.gor', 'Önceki günlerin kasa föyünü yetkili girer; kasadan yalnız son kapanan günün sayımı girilir')
+        ? need(actor, 'rapor.gor', ileti('hata.onay.oncekiFoy'))
         : null;
   const summary = day.summary ?? computeSummary(t, day);
   const counted = Math.max(0, Math.trunc(input.countedCash));

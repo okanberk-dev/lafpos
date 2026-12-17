@@ -105,7 +105,7 @@ iadeRoutes.post('/', async (c) => {
       ...approver,
     }),
   );
-  tamBirim('İade tutarı', input.expectTotal, ...input.payments.map((p) => p.amount));
+  tamBirim('hata.tutarAlani.iade', input.expectTotal, ...input.payments.map((p) => p.amount));
   const actor = actorFrom(c, input.approverPin);
   return c.json(write((t, fx) => iadeYaz(t, actor, fx, input)));
 });

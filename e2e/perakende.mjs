@@ -56,7 +56,8 @@
  *   açılır. Seçimsiz cihazın giriş ekranı İngilizce, şube dili ayrı anahtarda; sunucu kapalıyken giriş ekranı ve oturumlu
  *   cihazın açılış hatası İngilizce; oturumlu seçimsiz cihazın kabuğu İngilizce; Türkçe seçili cihaz Türkçe.
  * - İngilizce seçili kasada (320 px telefon, `bekletAkisi`) bekletme, satış indirimi, satışı iptal ve yeniden açma pencereleri
- *   ve yetkili onayı İngilizce (KS07): Türkçe harf ve sözcük yok, taşma ve 44 px kuralı.
+ *   ve yetkili onayı İngilizce (KS07): Türkçe harf ve sözcük yok, taşma ve 44 px kuralı. Kasiyerin sınırını aşan indirimin
+ *   reddi yetkili onayında İngilizce, sınırıyla (KS09).
  * - İngilizce seçili kasada (cihazın dil tercihi) Ürünler listesinin ikincil satırı ve ürün çekmecesinin Mağaza bilgileri
  *   bölümü İngilizce: Türkçe harf ve sözcük yok (KP-13'ün çevirisi), yer tutucular kutusuna sığar; telefon, en dar
  *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
@@ -2091,6 +2092,32 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     await denetleEn(indirim, 'indirim-neden');
     await indirim.getByRole('button', { name: 'Cancel', exact: true }).click();
     await indirim.waitFor({ state: 'detached', timeout: 5000 });
+
+    // Reddedilen işlemin nedeni İngilizce (KS09): kasiyerin sınırını (%10) aşan satış indirimi yetkili onayını açar; ileti
+    // kişinin sınırıyla, şubenin dilinde (sunucunun yanıtındaki anahtardan). Vazgeçilir: indirim yazılmaz
+    await islem(/^Sale discount/);
+    const asan = en.page.getByRole('dialog', { name: 'Sale discount' });
+    await asan.waitFor({ timeout: 5000 });
+    await asan.getByRole('button', { name: '5', exact: true }).click();
+    await asan.getByRole('button', { name: '0', exact: true }).click();
+    await asan.getByRole('textbox', { name: 'Reason' }).fill('Staff');
+    await asan.getByRole('button', { name: 'Apply', exact: true }).click();
+    const sinir = en.page.getByRole('dialog', { name: 'Manager approval' });
+    await sinir.getByText(/^Your discount limit is 10%; more needs a manager’s approval\. Ask a manager to enter their PIN$/).waitFor({ timeout: 8000 });
+    // Pencereyi açan isteğin 403'ü (approval_required) beklenir: bir kez, yalnız bu uçta
+    await settle(en.page);
+    for (const b of [`istek 403: POST /api/orders/${s.id}/discount`, 'konsol: Failed to load resource: the server responded with a status of 403 (Forbidden)']) {
+      const i = en.problems.indexOf(b);
+      if (i >= 0) en.problems.splice(i, 1);
+    }
+    await denetleEn(sinir, 'indirim-siniri');
+    await sinir.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await sinir.waitFor({ state: 'detached', timeout: 5000 });
+    if (await asan.count()) {
+      await asan.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await asan.waitFor({ state: 'detached', timeout: 5000 });
+    }
+    if ((await a.call('kasa', 'GET', `/orders/${s.id}`)).discountType) failures.push('perakende · beklet, İngilizce: vazgeçilen onayla indirim yazıldı');
     await islem(/^Cancel sale/);
     const iptal = en.page.getByRole('dialog', { name: 'Cancel sale' });
     await iptal.waitFor({ timeout: 5000 });

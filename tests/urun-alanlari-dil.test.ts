@@ -232,9 +232,12 @@ describe('sunucunun hataları (mağaza kasası, Kenya)', () => {
       expect(r.json.error).toBe(cevir('tr', anahtar, { deger: 'galon' }));
       expect(ileti(r, 'en')).toBe(ingilizce);
     }
-    // Kuralsız doğrulama (sınır Zod'un kendisinden) çevrilmez: sunucunun iletisi kalır
+    // Kuralsız doğrulama (sınır Zod'un kendisinden): Türkçe metin aynı; İngilizcede cümle sözlükten, alanın yolu ve Zod'un
+    // iletisiyle (KS09)
     const dokuz = await h.call<Record<string, unknown>>('patron', 'PATCH', `/admin/products/${yastik}`, { attributes: Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, value: 'v' })) });
     expect(dokuz.json).not.toHaveProperty('kural');
-    expect(ileti(dokuz, 'en')).toBe(dokuz.json.error);
+    expect(dokuz.json.error).toBe('Geçersiz alan: attributes (Too big: expected array to have <=8 items)');
+    expect(ileti(dokuz, 'tr')).toBe(dokuz.json.error);
+    expect(ileti(dokuz, 'en')).toBe('Invalid field: attributes (Too big: expected array to have <=8 items)');
   });
 });

@@ -1,6 +1,6 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
 import { cevir, cevirisiVar, type Degerler, type DilAnahtari, doldur, etkinDil, hataDegerleriniCoz, t } from '@shared/dil';
-import { tl } from '@shared/money';
+import { paraAdi, tl } from '@shared/money';
 
 export class ApiError extends Error {
   constructor(
@@ -132,8 +132,9 @@ export const put = <T>(path: string, body?: unknown) => api<T>('PUT', path, body
 export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /**
- * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce sözlükte hata kodunun
- * karşılığı aranır (`hataCevirisi`), yoksa sunucunun Türkçe iletisi gösterilir
+ * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce yanıtın sözlük anahtarı
+ * (`anahtar`, şubenin dili Türkçe değilse gelir), sonra hata kodunun karşılığı aranır (`hataCevirisi`), yoksa sunucunun
+ * Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data) ?? e.message;
@@ -151,14 +152,22 @@ export function errorMessage(e: unknown): string {
  */
 export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>): string | null {
   const dil = etkinDil();
-  if (!code || dil === 'tr') return null;
+  if (dil === 'tr') return null;
+  // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, yalnız şubenin dili Türkçe değilken; KS09) o anahtar; yer
+  // tutucusu dolmazsa koddan aranır
+  const sozlu = typeof veri?.anahtar === 'string' && veri.anahtar.startsWith('hata.') && cevirisiVar(dil, veri.anahtar) ? doldurulmus(cevir(dil, veri.anahtar), veri) : null;
+  if (sozlu != null) return sozlu;
+  if (!code) return null;
   const cesit = typeof veri?.kural === 'string' ? veri.kural : typeof veri?.ek === 'string' ? `ek.${veri.ek}` : null;
   const anahtar = [cesit != null ? `hata.${code}.${cesit}` : null, durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find(
     (a): a is DilAnahtari => !!a && cevirisiVar(dil, a),
   );
   if (!anahtar) return null;
-  // Eksik yer tutucu şablonda aranır, doldurulmuş metinde değil: ürün adı ya da kod "{XL}" taşıyabilir
-  const sablon = cevir(dil, anahtar);
+  return doldurulmus(cevir(dil, anahtar), veri);
+}
+
+/** Şablon yanıtın değerleriyle; eksik yer tutucu şablonda aranır, doldurulmuş metinde değil (ürün adı ya da kod "{XL}" taşıyabilir) */
+function doldurulmus(sablon: string, veri: Record<string, unknown> | undefined): string | null {
   const degerler = hataDegerleri(veri);
   if ([...sablon.matchAll(/\{(\w+)\}/g)].some(([, ad]) => !(ad in degerler))) return null;
   return doldur(sablon, degerler);
@@ -181,5 +190,7 @@ export function hataDegerleri(veri: Record<string, unknown> | undefined): Degerl
     out.yer = veri.yer === 'gizli' ? t('hata.urunYeri.gizli') : veri.yer === 'kaldirildi' ? t('hata.urunYeri.kaldirildi') : '';
   }
   if (typeof veri?.listPrice === 'number' && typeof veri.price === 'number') [out.liste, out.satis] = [tl(veri.listPrice), tl(veri.price)];
+  // Tam birim iletisinin para birimi adı ("a whole shilling amount"): şubenin para birimi, ekranın dilinde
+  if (veri?.anahtar === 'hata.tam_birim') out.birim = paraAdi(etkinDil()).ana;
   return out;
 }

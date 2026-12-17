@@ -71,12 +71,12 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'opening_reason_required') {
-        setAsked({ message: e.message, amount });
-        setError(e.message);
+        setAsked({ message: errorMessage(e), amount });
+        setError(errorMessage(e));
         requestAnimationFrame(() => reasonRef.current?.focus());
       } else if (e instanceof ApiError && (e.code === 'opening_changed' || e.code === 'day_changed' || e.code === 'day_closed')) {
         // Başka cihaz ya da Uzaktan bu arada değiştirdi: ekran yenilenir, pencere kapanır
-        toast.err(e.message);
+        toast.err(errorMessage(e));
         onSaved();
         onClose();
       } else toast.err(errorMessage(e));

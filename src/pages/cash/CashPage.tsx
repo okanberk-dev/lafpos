@@ -260,8 +260,8 @@ export default function CashPage() {
     } catch (e) {
       // Sayım beklenenden farklı: neden alanı açılır, ileti altında (kör kasiyerde tutarsız)
       if (e instanceof ApiError && e.code === 'opening_reason_required') {
-        setOpeningAsked({ message: e.message, amount: openingCash });
-        setOpeningReasonError(e.message);
+        setOpeningAsked({ message: errorMessage(e), amount: openingCash });
+        setOpeningReasonError(errorMessage(e));
         requestAnimationFrame(() => openingReasonRef.current?.focus());
       } else toast.err(errorMessage(e));
     } finally {

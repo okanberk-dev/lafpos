@@ -219,7 +219,7 @@ posRoutes.post('/orders/:id/items', async (c) => {
       ...approver,
     }),
   );
-  tamBirim('Elle girilen fiyat', ...input.items.map((i) => i.priceOverride));
+  tamBirim('hata.tutarAlani.elleFiyat', ...input.items.map((i) => i.priceOverride));
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => {
     if (input.clientBatchId && !firstSend(t, c.req.param('id'), input.clientBatchId)) return;
@@ -331,7 +331,7 @@ const discountShape = { type: z.enum(['percent', 'amount']), value: z.number().m
 
 posRoutes.post('/orders/:id/items/:itemId/discount', async (c) => {
   const input = await body(c, z.object(discountShape));
-  if (input.type === 'amount') tamBirim('İndirim tutarı', input.value);
+  if (input.type === 'amount') tamBirim('hata.tutarAlani.indirim', input.value);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => orders.setItemDiscount(t, actor, fx, c.req.param('id'), { itemId: c.req.param('itemId'), type: input.type, value: input.value, reason: input.reason }));
   return c.json(dto(c, c.req.param('id')));
@@ -339,7 +339,7 @@ posRoutes.post('/orders/:id/items/:itemId/discount', async (c) => {
 
 posRoutes.post('/orders/:id/discount', async (c) => {
   const input = await body(c, z.object({ ...discountShape, remove: z.boolean().optional() }));
-  if (input.type === 'amount' && !input.remove) tamBirim('İndirim tutarı', input.value);
+  if (input.type === 'amount' && !input.remove) tamBirim('hata.tutarAlani.indirim', input.value);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => orders.setOrderDiscount(t, actor, fx, c.req.param('id'), input.remove ? null : { type: input.type, value: input.value, reason: input.reason }));
   return c.json(dto(c, c.req.param('id')));
@@ -403,7 +403,7 @@ posRoutes.post('/orders/:id/payments', async (c) => {
       ...approver,
     }),
   );
-  tamBirim('Ödeme tutarı', input.amount, input.tip, input.given);
+  tamBirim('hata.tutarAlani.odeme', input.amount, input.tip, input.given);
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında o türle ödeme 403 `profil_kapali`
   odemeTuruKapisi(input.methodId);
   const actor = actorFrom(c, input.approverPin);

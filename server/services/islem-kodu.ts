@@ -9,7 +9,7 @@ import type { IslemKoduSatiri } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, need } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, HttpError } from '../lib/http';
+import { bad, HttpError, ileti } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 
 /**
@@ -120,12 +120,12 @@ export function islemKoduDenetle(t: Tx, actor: Actor, method: MethodRow, girdi: 
   const kod = islemKoduNormal(girdi.reference);
   if (!kod) {
     if (method.reference === 'zorunlu') {
-      throw bad(method.kind === 'mobil' ? `${method.name} ödemesinde işlem kodu gerekli: müşterinin onay mesajındaki 10 haneli kodu yazın` : `${method.name} ödemesinde işlem kodu gerekli: cihazın fişindeki onay kodunu yazın`, 'reference_required');
+      throw bad(ileti(method.kind === 'mobil' ? 'hata.reference_required.mobil' : 'hata.reference_required.kart', { yol: method.name }), 'reference_required');
     }
     return { reference: null, kind: method.kind, asim: null };
   }
   const bicim = islemKoduBicimi(kod, method.kind);
-  if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format');
+  if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format').sozlu(`hata.reference_format.${bicim}`);
   const onceki = oncekiKullanim(t, kod, method.kind, dayId);
   if (!onceki) return { reference: kod, kind: method.kind, asim: null };
   if (!girdi.referenceOverride) {
@@ -137,7 +137,7 @@ export function islemKoduDenetle(t: Tx, actor: Actor, method: MethodRow, girdi: 
     });
   }
   // Yetkili PIN penceresinin konusu ödeme iptali değil, kodun yeniden kullanımı (alt başlık sözlükten)
-  const approverId = need(actor, 'odeme.iade', 'Aynı işlem kodunu yeniden kullanmak yetkili onayı gerektirir', 'islemKodu.onayKonusu');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.islemKodu'), 'islemKodu.onayKonusu');
   return { reference: kod, kind: method.kind, asim: { onceki, approverId } };
 }
 

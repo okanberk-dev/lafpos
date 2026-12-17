@@ -11,7 +11,9 @@ import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
 import { profilKapisiMiddleware } from './lib/profil-kapisi';
-import { body, constraintError, HttpError } from './lib/http';
+import { body, constraintError, HttpError, sozluAlanlar } from './lib/http';
+import { kasaProfili } from './lib/profil';
+import { fisDili } from '@shared/profil';
 import { isNetworkError, NETWORK_ERROR_TEXT } from './lib/internet';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
@@ -71,12 +73,22 @@ export function sikistirilir(path: string, adres: string | undefined): boolean {
 }
 const sikistir = compress({ encoding: 'gzip' });
 
+/** Şubenin dili (profilin `dil`i; profilsiz kasada Türkçe). Okunamazsa Türkçe sayılır: hata yanıtı bugünkü gibi kalır */
+function subeDili(): string {
+  try {
+    return fisDili(kasaProfili());
+  } catch {
+    return 'tr';
+  }
+}
+
 export function createApp() {
   const app = new Hono<AppEnv>();
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
-      return c.json({ error: err.message, code: err.code ?? null, ...(err.extra ?? {}) }, err.status);
+      // Sözlükten gelen ileti şubenin dili Türkçe değilse anahtarıyla gider (KS09); Türkçe kasada gövde bugünkü gibi
+      return c.json({ error: err.message, code: err.code ?? null, ...(err.extra ?? {}), ...(err.soz ? sozluAlanlar(err, subeDili()) : {}) }, err.status);
     }
     const constraint = constraintError(err);
     if (constraint) {

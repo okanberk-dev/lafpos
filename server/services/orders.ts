@@ -18,14 +18,14 @@ import {
   splitLineDiscount,
   splitState,
 } from '@shared/order-calc';
-import { staleDayMessage } from '@shared/time';
+import { addDays, businessDate, staleDayMessage } from '@shared/time';
 import { cevir } from '@shared/dil';
 import { COMP_LABEL, compPermission } from '@shared/comp';
 import type { CompKind, CompPersonKind, OrderDTO, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, HttpError, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
@@ -69,7 +69,7 @@ export function getOpenDay(t: Tx | DB) {
 
 export function requireOpenDay(t: Tx | DB) {
   const day = getOpenDay(t);
-  if (!day) throw new HttpError(409, 'Gün açılmamış. Kasa ekranından günü açın', 'day_closed');
+  if (!day) throw new HttpError(409, ileti('hata.gunAcilmamis'), 'day_closed');
   return day;
 }
 
@@ -79,8 +79,10 @@ export function requireOpenDay(t: Tx | DB) {
  */
 export function requireCurrentDay(t: Tx | DB) {
   const day = requireOpenDay(t);
-  const stale = staleDayMessage(day);
-  if (stale) throw new HttpError(409, stale, 'stale_day');
+  const now = Date.now();
+  const stale = staleDayMessage(day, now);
+  // Tarih Türkçe metinde bugünkü gibi, şubenin dilindeki iletide şubenin yereliyle (KS09)
+  if (stale) throw new HttpError(409, stale, 'stale_day').sozlu(day.date === addDays(businessDate(now), -1) ? 'hata.stale_day.dun' : 'hata.stale_day.eski', { tarih: subeTarihi(day.date), z: day.zNo });
   return day;
 }
 
@@ -97,7 +99,7 @@ function loadItem(t: Tx | DB, orderId: string, itemId: string): ItemRow {
 }
 
 function assertOpen(o: OrderRow) {
-  if (o.status !== 'acik') throw conflict('Bu adisyon kapalı', 'order_closed');
+  if (o.status !== 'acik') throw conflict(ileti('hata.order_closed.kapali'), 'order_closed');
 }
 
 export function assertPosOrder(o: OrderRow) {
@@ -225,7 +227,7 @@ export function recalc(t: Tx | DB, orderId: string): OrderRow {
   const totals = calcFor(o, items);
   const paid = orderPayments(t, orderId).reduce((a, p) => a + (p.refundedAt ? 0 : p.amount), 0);
   // İptal, ikram, indirim ya da taşıma ödenmiş tutarın altına indiremez: önce fazla ödeme iptal edilir
-  if (paid > totals.total) throw conflict(`Ödenen ${tl(paid)} yeni toplamı (${tl(totals.total)}) aşıyor; önce fazla ödemeyi iptal edin`, 'overpaid');
+  if (paid > totals.total) throw conflict(ileti('hata.overpaid', { odenen: tl(paid), toplam: tl(totals.total) }), 'overpaid');
   const billChanged = JSON.stringify(o.totals ?? null) !== JSON.stringify(totals);
   t.update(schema.orders)
     .set({ total: totals.total, paid, totals, ...(billChanged ? dropManualShares(o) : {}), updatedAt: Date.now(), version: sql`${schema.orders.version} + 1` })
@@ -403,7 +405,7 @@ export function addItems(
   if (!platformPrice) assertNotPlatform(o);
   bekleyenSatisaYazilmaz(t, orderId);
   requireCurrentDay(t);
-  if (!lines.length) throw bad('Eklenecek ürün yok');
+  if (!lines.length) throw bad(ileti('hata.eklenecekUrunYok'));
   // Ödeme bekleyen kalem yalnız tezgâh satışında: masa, gel-al ve paket siparişi kalem eklenince bara gider
   if (hold && !holdsUntilPaid(o)) throw bad('Ödeme alınınca gönderim yalnız tezgâh satışında', 'hold_not_counter');
   const now = Date.now();
@@ -414,14 +416,14 @@ export function addItems(
 
   for (const line of lines) {
     const qty = Math.trunc(line.qty);
-    if (qty < 1 || qty > 99) throw bad('Adet 1 ile 99 arasında olmalı');
+    if (qty < 1 || qty > 99) throw bad(ileti('hata.adetAraligi'));
     const sp = loadSaleProduct(t, line.productId);
     const p = sp.product;
     // Şubenin menüsünden kaldırılan ürün (K8) kasada yeni kaleme eklenmez; açık adisyondaki kalemi olduğu gibi ödenir.
     // Platform siparişi kendi kuralıyla (kabulde durmasın)
-    if (p.extRemovedAt != null && !platformPrice) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+    if (p.extRemovedAt != null && !platformPrice) throw conflict(ileti('hata.removed', { urun: p.name }), 'removed');
     if (!platformPrice) assertNotHidden(t, p);
-    if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
+    if (!p.active) throw conflict(ileti('hata.sold_out', { urun: p.name }), 'sold_out');
     const size = normalizeSize(p, line.size);
     const base = sizePrice(p, size);
     // Platform satırının seçenekleri notta yazar (platformun seçimi); zorunlu seçenek kasada sorulmaz. Kasada
@@ -432,12 +434,12 @@ export function addItems(
 
     if (line.priceOverride != null && platformPrice) {
       const override = Math.trunc(line.priceOverride);
-      if (override < 0) throw bad('Fiyat negatif olamaz');
+      if (override < 0) throw bad(ileti('hata.fiyatNegatif'));
       unit = override;
     } else if (line.priceOverride != null) {
-      const approverId = need(actor, 'siparis.fiyat', 'Fiyat değiştirmek yetkili onayı gerektirir');
+      const approverId = need(actor, 'siparis.fiyat', ileti('hata.onay.fiyat'));
       const override = Math.trunc(line.priceOverride);
-      if (override < 0) throw bad('Fiyat negatif olamaz');
+      if (override < 0) throw bad(ileti('hata.fiyatNegatif'));
       if (override !== unit) {
         fx.audit(t, {
           userId: actor.user.id,
@@ -542,16 +544,16 @@ export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: strin
   assertNoPendingDevice(t, orderId);
   requireCurrentDay(t);
   const n = Math.trunc(by);
-  if (n < 1 || n > 98) throw bad('Adet 1 ile 99 arasında olmalı');
+  if (n < 1 || n > 98) throw bad(ileti('hata.adetAraligi'));
   const it = loadItem(t, orderId, itemId);
   const ayri = () => conflict('Bu satıra eklenemez; ürün yeni satır olarak eklenir', 'line_not_mergeable');
   // Bara giden satır (kafeden mağazaya geçen kasada açık kalmış) da birleşmez: yeni adedin bar fişi olmazdı
   if (it.voided || it.complimentary || it.held || it.stationId || it.paidQty > 0 || it.discount > 0 || it.discountReason || it.note || (it.options ?? []).length || !it.productId || it.qty + n > 99) throw ayri();
   const sp = loadSaleProduct(t, it.productId);
   const p = sp.product;
-  if (p.extRemovedAt != null) throw conflict(`${p.name} bu şubenin menüsünden kaldırıldı`, 'removed');
+  if (p.extRemovedAt != null) throw conflict(ileti('hata.removed', { urun: p.name }), 'removed');
   assertNotHidden(t, p);
-  if (!p.active) throw conflict(`${p.name} tükendi`, 'sold_out');
+  if (!p.active) throw conflict(ileti('hata.sold_out', { urun: p.name }), 'sold_out');
   const base = sizePrice(p, normalizeSize(p, it.size));
   // Fiyat ya da vergi sonradan değiştiyse eski satır eski değerleriyle kalır (kural 2): yeni adet yeni satıra
   if (it.basePrice !== base || it.unitPrice !== base || it.happyHour || it.kdvRate !== p.kdvRate || (it.taxCode ?? null) !== (etkinVergiKodu(p.kdvRate, p.taxCode) ?? null)) throw ayri();
@@ -719,12 +721,12 @@ export function voidItem(t: Tx, actor: Actor, fx: Effects, orderId: string, inpu
   assertPosOrder(o);
   assertNoPendingDevice(t, orderId);
   const it = loadItem(t, orderId, input.itemId);
-  if (it.voided) throw conflict('Kalem zaten iptal edilmiş');
+  if (it.voided) throw conflict(ileti('hata.kalemZatenIptal'));
   const reason = input.reason.trim();
-  if (!reason) throw bad('İptal nedeni yazılmalı', 'reason_required');
+  if (!reason) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
   const unpaid = it.qty - it.paidQty;
   const qty = Math.max(1, Math.min(input.qty ?? unpaid, it.qty));
-  if (qty > unpaid) throw conflict('Ödenmiş kalem iptal edilemez; önce ödemeyi iptal edin', 'item_paid');
+  if (qty > unpaid) throw conflict(ileti('hata.item_paid.iptal'), 'item_paid');
 
   const now = Date.now();
   // Ödeme bekleyen kalem bara hiç gitmedi: gönderilmemiş satır gibi onaysız silinir, bar uyarılmaz
@@ -732,7 +734,7 @@ export function voidItem(t: Tx, actor: Actor, fx: Effects, orderId: string, inpu
     it.held ||
     (it.status === 'yeni' && !it.startedAt && it.createdBy === actor.user.id && now - it.sentAt < VOID_GRACE_MS) ||
     (!input.refund && yanlisOkutma(t, actor, o, it, now));
-  const approverId = fresh ? null : need(actor, 'siparis.iptal', 'Gönderilmiş kalemi iptal etmek yetkili onayı gerektirir');
+  const approverId = fresh ? null : need(actor, 'siparis.iptal', ileti('hata.onay.kalemIptal'));
   const afterSend = !fresh && it.status !== 'yeni';
   const value = qty * it.unitPrice;
   const before = calcFor(o, orderItems(t, orderId));
@@ -1006,7 +1008,7 @@ function approveDiscountShrink(t: Tx, actor: Actor, fx: Effects, orderId: string
   const was = Math.round(totalDiscountPct(before) * 10) / 10;
   const pct = totalDiscountPct(after);
   const shown = Math.round(pct * 10) / 10;
-  const approverId = discountApproval(actor, pct, `Kalan kalemlerde indirim %${shown} olur; yetkili onayı gerektirir`);
+  const approverId = discountApproval(actor, pct, ileti('hata.onay.kalanIndirim', { oran: shown }));
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1019,22 +1021,23 @@ function approveDiscountShrink(t: Tx, actor: Actor, fx: Effects, orderId: string
   });
 }
 
-function discountApproval(actor: Actor, pct: number, reason = 'İndirim yetkili onayı gerektirir'): string | null {
+function discountApproval(actor: Actor, pct: number, reason: string | SozluIleti = ileti('hata.onay.indirim')): string | null {
   const approverId = need(actor, 'siparis.indirim', reason);
   if (!approverId && pct > actor.user.maxDiscountPct) {
-    // Kullanıcının indirim yetkisi var ama sınırı aşıyor: üst sınırı yeten bir yetkili onaylamalı
+    // Kullanıcının indirim yetkisi var ama sınırı aşıyor: üst sınırı yeten bir yetkili onaylamalı. Sınır ve onaylayanın adı
+    // şubenin dilindeki iletiye de girer (KS09)
     if (!actor.approver) {
-      throw new HttpError(403, `İndirim sınırınız %${actor.user.maxDiscountPct}; daha fazlası yetkili onayı ister`, 'approval_required', { permission: 'siparis.indirim' });
+      throw new HttpError(403, ileti('hata.onay.indirimSiniri', { oran: actor.user.maxDiscountPct }), 'approval_required', { permission: 'siparis.indirim' });
     }
     // Yetkisi olmayanın PIN'i hatalı PIN'le aynı yanıtı alır (adı söylenmez); yetkisi olanın sınırı söylenir
     const id = approverFor(actor, 'siparis.indirim');
     if (pct > actor.approver.maxDiscountPct) {
-      throw new HttpError(403, `${actor.approver.name} en çok %${actor.approver.maxDiscountPct} indirim onaylayabilir`, 'approval_forbidden');
+      throw new HttpError(403, ileti('hata.approval_forbidden.indirim', { ad: actor.approver.name, oran: actor.approver.maxDiscountPct }), 'approval_forbidden');
     }
     return id;
   }
   if (approverId && actor.approver && pct > actor.approver.maxDiscountPct) {
-    throw new HttpError(403, `${actor.approver.name} en çok %${actor.approver.maxDiscountPct} indirim onaylayabilir`, 'approval_forbidden');
+    throw new HttpError(403, ileti('hata.approval_forbidden.indirim', { ad: actor.approver.name, oran: actor.approver.maxDiscountPct }), 'approval_forbidden');
   }
   return approverId;
 }
@@ -1053,8 +1056,8 @@ export function setItemDiscount(
   assertPosOrder(o);
   assertNoPendingDevice(t, orderId);
   const it = loadItem(t, orderId, input.itemId);
-  if (it.voided || it.complimentary) throw conflict('İptal ya da ikram kalemine indirim yapılamaz');
-  if (it.paidQty > 0) throw conflict('Ödemesi alınmış kaleme indirim yapılamaz', 'item_paid');
+  if (it.voided || it.complimentary) throw conflict(ileti('hata.indirimIptalKalem'));
+  if (it.paidQty > 0) throw conflict(ileti('hata.item_paid.indirim'), 'item_paid');
   const gross = lineGross(it);
   const raw = input.type === 'percent' ? percentOf(gross, Math.min(100, Math.max(0, input.value))) : Math.min(gross, Math.max(0, Math.trunc(input.value)));
   // Kesir 0 (tam şilin): indirim sonrası satır tam ana birim, indirim de ona göre saklanır (calcOrder ile aynı); Türk
@@ -1065,7 +1068,7 @@ export function setItemDiscount(
   const total = totalDiscountPct(calcFor(o, orderItems(t, orderId).map((i) => (i.id === it.id ? { ...i, discount: amount } : i))));
   const limitPct = Math.max(pct, total);
   const reason = input.reason.trim();
-  if (amount > 0 && !reason) throw bad('İndirim nedeni seçilmeli', 'reason_required');
+  if (amount > 0 && !reason) throw bad(ileti('hata.reason_required.indirim'), 'reason_required');
   const approverId = amount > 0 ? discountApproval(actor, limitPct) : null;
   t.update(schema.orderItems)
     .set({ discount: amount, discountReason: amount > 0 ? reason : null })
@@ -1117,7 +1120,7 @@ export function setOrderDiscount(
     const removed = o.discountType ? calcFor(o, orderItems(t, orderId)).orderDiscount : 0;
     t.update(schema.orders).set({ discountType: null, discountValue: null, discountReason: null, discountBy: null }).where(eq(schema.orders.id, orderId)).run();
     const updated = recalc(t, orderId);
-    if (updated.paid > updated.total) throw conflict('Alınan ödeme yeni tutarı aşıyor');
+    if (updated.paid > updated.total) throw conflict(ileti('hata.odemeYeniTutariAsiyor'));
     // Kaldırılan indirim de denetime yazılır: onaylı indirimi kimin geri aldığı görünür
     if (o.discountType) {
       fx.audit(t, {
@@ -1132,13 +1135,13 @@ export function setOrderDiscount(
     return updated;
   }
   const reason = input.reason.trim();
-  if (!reason) throw bad('İndirim nedeni seçilmeli', 'reason_required');
+  if (!reason) throw bad(ileti('hata.reason_required.indirim'), 'reason_required');
   const value = input.type === 'percent' ? Math.min(100, Math.max(0, Math.round(input.value))) : Math.max(0, Math.trunc(input.value));
   const items = orderItems(t, orderId);
   const before = calcFor({ ...o, discountType: null, discountValue: null }, items);
   const subtotal = before.gross - before.lineDiscounts;
   // Boş adisyona indirim verilmez: yetki ve uyarı eşiği tutara göre ölçülür, sonra eklenen kalemlere sessizce uygulanırdı
-  if (subtotal <= 0) throw bad('Önce ürün ekleyin; indirim boş adisyona verilmez', 'empty_order');
+  if (subtotal <= 0) throw bad(ileti('hata.empty_order'), 'empty_order');
   const raw = input.type === 'percent' ? percentOf(subtotal, value) : Math.min(subtotal, value);
   // Kesir 0: indirim sonrası ara toplam tam ana birim (calcOrder ile aynı); Türk lirasında tutar aynı
   const amount = raw > 0 ? Math.min(subtotal, Math.max(0, subtotal - birimeYuvarla(subtotal - raw, paraKesri()))) : raw;
@@ -1154,7 +1157,7 @@ export function setOrderDiscount(
     .where(eq(schema.orders.id, orderId))
     .run();
   const updated = recalc(t, orderId);
-  if (updated.paid > updated.total) throw conflict('Alınan ödeme indirimli tutarı aşıyor; önce ödemeyi iptal edin');
+  if (updated.paid > updated.total) throw conflict(ileti('hata.odemeIndirimliTutariAsiyor'));
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -1214,7 +1217,7 @@ export function setItemNote(t: Tx, actor: Actor, fx: Effects, orderId: string, i
   assertOpen(o);
   assertPosOrder(o);
   const it = loadItem(t, orderId, itemId);
-  if (it.voided) throw conflict('İptal edilmiş kaleme not yazılmaz');
+  if (it.voided) throw conflict(ileti('hata.iptalKalemeNot'));
   const text = note?.trim().slice(0, 200) || null;
   t.update(schema.orderItems).set({ note: text }).where(eq(schema.orderItems.id, it.id)).run();
   t.update(schema.orders).set({ updatedAt: Date.now(), version: sql`${schema.orders.version} + 1` }).where(eq(schema.orders.id, orderId)).run();
@@ -1646,8 +1649,8 @@ export function addPayment(
       // İlk sonuç yalnız aynı istek için döner. Ekran yenilenip başka pay, tutar ya da kalem aynı kimlikle geldiyse ya
       // da o ödeme iptal edildiyse "alındı" denmez: kart terminalinde çekilen para AsilPOS'a hiç yazılmıyordu
       // (gözden geçirme, 27 Eki 2026). 409'da istemci yeni kimlik üretir, ekran yenilenir
-      if (prev.refundedAt) throw conflict('Bu deneme iptal edilen ödemeye ait; ekran yenilendi, ödemeyi yeniden alın', 'request_refunded');
-      if (!sameRequest(prev, input)) throw conflict('Ödeme ekranı değişti; ekran yenilendi, ödemeyi yeniden alın', 'request_reused');
+      if (prev.refundedAt) throw conflict(ileti('hata.request_refunded'), 'request_refunded');
+      if (!sameRequest(prev, input)) throw conflict(ileti('hata.request_reused.odeme'), 'request_reused');
       const order = loadOrder(t, orderId);
       const share = prev.shareNo != null ? { no: prev.shareNo, of: prev.shareOf ?? prev.shareNo } : null;
       return { order, closed: order.status === 'kapali', change: prev.change ?? 0, amount: prev.amount, share, payment: { id: prev.id, methodName: prev.methodName, amount: prev.amount, tip: prev.tip, ...(prev.reference ? { reference: prev.reference } : {}) } };
@@ -1662,13 +1665,13 @@ export function addPayment(
   assertNoPendingDevice(t, orderId);
   const day = requireOpenDay(t);
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
-  if (!method || !method.active) throw bad('Ödeme türü geçersiz');
+  if (!method || !method.active) throw bad(ileti('hata.odemeTuruGecersiz'));
 
   const items = orderItems(t, orderId);
   const totals = calcFor(o, items);
   const paidSoFar = orderPayments(t, orderId).reduce((a, p) => a + (p.refundedAt ? 0 : p.amount), 0);
   const remaining = totals.total - paidSoFar;
-  if (remaining <= 0) throw conflict('Bu adisyonun ödenecek tutarı kalmadı', 'nothing_due');
+  if (remaining <= 0) throw conflict(ileti('hata.nothing_due'), 'nothing_due');
 
   let amount = Math.trunc(input.amount);
   let selection: PaidItem[] | null = null;
@@ -1707,7 +1710,7 @@ export function addPayment(
       // İptal, ikram ya da tamamen indirimli kalem ödemeye seçilmez: ücretsizken ödenmiş işaretlenirse ikramı geri
       // alınınca borçlu olur ama ne kalemle ödenir ne iptal edilir (denetim, 26 Eki 2026)
       if (it.voided || it.complimentary || (totals.lineNet[it.id] ?? 0) <= 0) {
-        throw conflict(`${it.name} ücretsiz; ödemeye seçilmez. Ekran yenilendi, yeniden seçin`, 'item_free');
+        throw conflict(ileti('hata.item_free', { urun: it.name }), 'item_free');
       }
     }
     // Satır satır tutar ödemeye yazılır: ödeme iptal edilip adet yeniden ödenince kalemin kalanı kuruşu kuruşuna alınır
@@ -1719,12 +1722,12 @@ export function addPayment(
       paraKesri(),
     );
     const expected = breakdown.reduce((a, l) => a + l.amount, 0);
-    if (expected <= 0) throw bad('Seçilen kalemler ödenmiş ya da ücretsiz');
+    if (expected <= 0) throw bad(ileti('hata.secilenOdenmis'));
     amount = Math.min(expected, remaining);
     // Kasiyerin ekranda gördüğü ve kart terminaline girdiği tutar sunucununkiyle aynı olmalı (pay ödemesindeki gibi):
     // başka cihazda indirim kalktıysa ya da kalem eklenip indirim yeniden dağıldıysa başka tutar sessizce yazılmasın
     if (Math.trunc(input.amount) !== amount) {
-      throw conflict(`Seçilen kalemlerin tutarı değişti: ${tl(amount)}. Ekran yenilendi, yeniden alın`, 'items_changed');
+      throw conflict(ileti('hata.items_changed', { tutar: tl(amount) }), 'items_changed');
     }
     // Kalan tutar seçilenden azsa (araya tutar ödemesi girdi) satır tutarları alınana oranla iner
     const lineAmounts = amount < expected ? allocate(amount, breakdown.map((l) => l.amount), paraKesri()) : breakdown.map((l) => l.amount);
@@ -1734,8 +1737,8 @@ export function addPayment(
       t.update(schema.orderItems).set({ paidQty: it.paidQty + l.qty }).where(eq(schema.orderItems.id, it.id)).run();
     }
   }
-  if (amount <= 0) throw bad('Tutar sıfırdan büyük olmalı');
-  if (amount > remaining) throw bad(`En fazla ${tl(remaining)} alınabilir`, 'overpay');
+  if (amount <= 0) throw bad(ileti('hata.tutarSifir'));
+  if (amount > remaining) throw bad(ileti('hata.overpay', { tutar: tl(remaining) }), 'overpay');
   const tip = Math.max(0, Math.trunc(input.tip ?? 0));
   // İşletme bahşiş almaz (Ayarlar'da kapalı): eski istemci gönderse de yazılmaz
   if (tip > 0 && !getSettings().tipsEnabled) throw bad('Bahşiş alınmıyor; bahşişi kaldırın', 'tip_disabled');
@@ -1746,7 +1749,7 @@ export function addPayment(
   let change = 0;
   if (method.kind === 'nakit' && input.given != null) {
     given = Math.trunc(input.given);
-    if (given < amount + tip) throw bad('Verilen para tutardan az');
+    if (given < amount + tip) throw bad(ileti('hata.verilenAz'));
     change = given - amount - tip;
   }
 
@@ -1758,11 +1761,11 @@ export function addPayment(
   if (method.kind === 'cari') {
     need(actor, 'cari.yonet');
     customerId = input.customerId ?? o.customerId;
-    if (!customerId) throw bad('Açık hesap için müşteri seçin', 'customer_required');
+    if (!customerId) throw bad(ileti('hata.customer_required'), 'customer_required');
     const cust = t.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
     if (!cust) throw notFound('Müşteri');
     if (cust.creditLimit != null && cust.balance + amount > cust.creditLimit) {
-      throw conflict(`${cust.name} açık hesap sınırını aşıyor (sınır ${tl(cust.creditLimit)}, bakiye ${tl(cust.balance)})`, 'credit_limit');
+      throw conflict(ileti('hata.credit_limit', { ad: cust.name, sinir: tl(cust.creditLimit), bakiye: tl(cust.balance) }), 'credit_limit');
     }
     t.update(schema.customers).set({ balance: cust.balance + amount }).where(eq(schema.customers.id, customerId)).run();
     t.insert(schema.customerLedger)
@@ -1840,7 +1843,7 @@ export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): O
   // Sitede ödenmiş siparişin aşaması sitenin, kapanışı senkronun
   assertPosOrder(o);
   assertNoActiveRoom(t, orderId);
-  if (o.total - o.paid > 0) throw conflict(`Ödenecek ${tl(o.total - o.paid)} var`, 'due');
+  if (o.total - o.paid > 0) throw conflict(ileti('hata.due', { tutar: tl(o.total - o.paid) }), 'due');
   closeOrderRow(t, fx, o, actor.user.id);
   const updated = loadOrder(t, orderId);
   orderEvents(fx, updated, actor.user.id, 'order.closed');
@@ -1853,17 +1856,17 @@ export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): O
  * özet kaydı (geri verilen tutar ve tür) alarmdır (inceleme, 23 Kas 2026)
  */
 export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { paymentId: string; reason: string; partOfRefund?: boolean }): OrderRow {
-  const approverId = need(actor, 'odeme.iade', 'Ödeme iptali yetkili onayı gerektirir');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.odemeIptali'));
   const o = loadOrder(t, orderId);
   assertPosOrder(o);
   assertNoPendingDevice(t, orderId);
   const p = t.select().from(schema.payments).where(and(eq(schema.payments.id, input.paymentId), eq(schema.payments.orderId, orderId))).get();
   if (!p) throw notFound('Ödeme');
-  if (p.refundedAt) throw conflict('Ödeme zaten iptal edilmiş');
+  if (p.refundedAt) throw conflict(ileti('hata.odemeZatenIptal'));
   const day = requireOpenDay(t);
-  if (p.dayId !== day.id) throw conflict('Kapanmış bir güne ait ödeme iptal edilemez', 'day_closed');
+  if (p.dayId !== day.id) throw conflict(ileti('hata.day_closed.odemeIptali'), 'day_closed');
   const reason = input.reason.trim();
-  if (!reason) throw bad('İptal nedeni yazılmalı', 'reason_required');
+  if (!reason) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
   const now = Date.now();
   t.update(schema.payments).set({ refundedAt: now, refundedBy: actor.user.id, refundReason: reason }).where(eq(schema.payments.id, p.id)).run();
   for (const s of p.items ?? []) {
@@ -1911,13 +1914,13 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
 }
 
 export function reopenOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
-  const approverId = need(actor, 'odeme.iade', 'Kapanmış adisyonu açmak yetkili onayı gerektirir');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.yenidenAc'));
   const o = loadOrder(t, orderId);
-  if (o.status !== 'kapali') throw conflict('Yalnız kapanmış adisyon yeniden açılır');
+  if (o.status !== 'kapali') throw conflict(ileti('hata.yalnizKapanmisAcilir'));
   assertPosOrder(o);
   const day = requireOpenDay(t);
-  if (o.dayId !== day.id) throw conflict('Önceki günün adisyonu açılamaz', 'day_closed');
-  if (!reason.trim()) throw bad('Neden yazılmalı', 'reason_required');
+  if (o.dayId !== day.id) throw conflict(ileti('hata.day_closed.yenidenAc'), 'day_closed');
+  if (!reason.trim()) throw bad(ileti('hata.reason_required.neden'), 'reason_required');
   // Kapanışta verilen ziyaret, harcama ve damga geri alınır: aç-kapa ile damga biriktirilmesin
   uncreditCustomer(t, o);
   t.update(schema.orders).set({ status: 'acik', closedAt: null, closedBy: null, updatedAt: Date.now() }).where(eq(schema.orders.id, orderId)).run();
@@ -1945,12 +1948,12 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   assertNoPendingDevice(t, orderId);
   // Çalışan oda sayacı kalem görünmeyen ücrettir: "boş adisyon" diye onaysız silinmesin, önce durdurulup yazılır
   assertNoActiveRoom(t, orderId);
-  if (orderPayments(t, orderId).some((p) => !p.refundedAt)) throw conflict('Önce alınan ödemeleri iptal edin', 'has_payments');
+  if (orderPayments(t, orderId).some((p) => !p.refundedAt)) throw conflict(ileti('hata.has_payments.iptal'), 'has_payments');
   const live = orderItems(t, orderId).filter((i) => !i.voided);
   const now = Date.now();
   const allFresh = live.every((i) => i.held || (i.status === 'yeni' && !i.startedAt && i.createdBy === actor.user.id && now - i.sentAt < VOID_GRACE_MS));
-  const approverId = live.length && !allFresh ? need(actor, 'siparis.iptal', 'Adisyon iptali yetkili onayı gerektirir') : null;
-  if (live.length && !reason.trim()) throw bad('İptal nedeni yazılmalı', 'reason_required');
+  const approverId = live.length && !allFresh ? need(actor, 'siparis.iptal', ileti('hata.onay.satisIptali')) : null;
+  if (live.length && !reason.trim()) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
   for (const it of live) {
     t.update(schema.orderItems)
       .set({ voided: true, voidReason: reason.trim() || 'Adisyon iptali', voidBy: actor.user.id, voidApprovedBy: approverId, voidedAt: now, voidAfterSend: !allFresh && it.status !== 'yeni', voidAfterBill: !!o.billPrintedAt })
@@ -1996,15 +1999,15 @@ export function cancelClosedOrder(t: Tx, actor: Actor, fx: Effects, orderId: str
 
 function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, reason: string): OrderRow {
   const o = loadOrder(t, orderId);
-  if (o.status !== 'kapali') throw conflict('Yalnız kapanmış sipariş bu yolla iptal edilir');
+  if (o.status !== 'kapali') throw conflict(ileti('hata.yalnizKapanmisIptal'));
   assertPosOrder(o);
   const day = requireOpenDay(t);
-  if (o.dayId !== day.id) throw conflict('Önceki günün siparişi iptal edilemez', 'day_closed');
+  if (o.dayId !== day.id) throw conflict(ileti('hata.day_closed.kapanmisIptal'), 'day_closed');
   // Platformun tahsil ettiği sipariş kasadan iptal edilmez (ödemesi platformun; iptali platformdan gelir)
   assertNotPlatformCollected(t, o, 'Tahsilatı platformun yaptığı sipariş kasadan iptal edilmez; iptal platformdan gelir');
   const why = reason.trim();
-  if (!why) throw bad('İptal nedeni yazılmalı', 'reason_required');
-  need(actor, 'odeme.iade', 'Kapanmış siparişi iptal etmek yetkili onayı gerektirir');
+  if (!why) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
+  need(actor, 'odeme.iade', ileti('hata.onay.kapanmisIptal'));
   for (const p of orderPayments(t, orderId).filter((p) => !p.refundedAt)) refundPayment(t, actor, fx, orderId, { paymentId: p.id, reason: why });
   // Ödemesiz kapanmış adisyon (ikram, ödenmez): önce açılır
   if (loadOrder(t, orderId).status === 'kapali') reopenOrder(t, actor, fx, orderId, why);
@@ -2063,31 +2066,31 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
   // da yapamaz (Siparişler › kapananlarda düğme de yalnız `odeme.al`'a görünür)
   needDirect(actor, 'odeme.al');
   const o = loadOrder(t, orderId);
-  if (o.status !== 'kapali') throw conflict('Yalnız kapanmış sipariş iade edilir');
+  if (o.status !== 'kapali') throw conflict(ileti('hata.yalnizKapanmisIade'));
   assertPosOrder(o);
   assertNotPlatformCollected(t, o, 'Tahsilatı platformun yaptığı siparişin iadesi platformdan yapılır');
   const day = requireOpenDay(t);
-  if (o.dayId !== day.id) throw conflict('Önceki günün siparişi iade edilemez', 'day_closed');
+  if (o.dayId !== day.id) throw conflict(ileti('hata.day_closed.iade'), 'day_closed');
   const why = input.reason.trim();
-  if (!why) throw bad('İade nedeni yazılmalı', 'reason_required');
-  if (input.expectTotal != null && input.expectTotal !== o.total) throw conflict('Sipariş değişti (iade yazılmış olabilir): dökümü yenileyip yeniden deneyin', 'order_changed');
+  if (!why) throw bad(ileti('hata.reason_required.iade'), 'reason_required');
+  if (input.expectTotal != null && input.expectTotal !== o.total) throw conflict(ileti('hata.order_changed'), 'order_changed');
   const items = orderItems(t, orderId);
   const selection = new Map<string, number>();
   for (const s of input.items) selection.set(s.itemId, (selection.get(s.itemId) ?? 0) + s.qty);
-  if (!selection.size) throw bad('İade edilecek kalemi seçin', 'items_required');
+  if (!selection.size) throw bad(ileti('hata.items_required'), 'items_required');
   for (const [itemId, qty] of selection) {
     const it = items.find((i) => i.id === itemId);
-    if (!it || it.voided) throw conflict('Seçilen kalem bu siparişte yok ya da iptal edilmiş', 'refund_item');
-    if (it.complimentary) throw conflict(`${it.name} ikram: iade edilecek tutarı yok`, 'refund_item');
-    if (qty > it.qty) throw conflict(`${it.name}: en çok ${it.qty} adet iade edilir`, 'refund_qty');
+    if (!it || it.voided) throw conflict(ileti('hata.refund_item.siparisteYok'), 'refund_item');
+    if (it.complimentary) throw conflict(ileti('hata.refund_item.ikram', { urun: it.name }), 'refund_item');
+    if (qty > it.qty) throw conflict(ileti('hata.refund_qty', { urun: it.name, adet: it.qty }), 'refund_qty');
   }
-  const approverId = need(actor, 'odeme.iade', 'İade yetkili onayı gerektirir');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.iade'));
   const plan = refundCalc(
     calcInputFor(o, items),
     [...selection].map(([lineId, qty]) => ({ lineId, qty })),
   );
   // Tamamı indirimli kalemin geri verilecek parası yoktur: iade değil (ödeme iptali ve yeniden açılış kaydı bırakırdı)
-  if (plan.refund <= 0) throw conflict('Seçilen kalemlerin geri verilecek tutarı yok', 'refund_zero');
+  if (plan.refund <= 0) throw conflict(ileti('hata.refund_zero'), 'refund_zero');
   const note = `${REFUND_VOID}${why}`;
   const pays = orderPayments(t, orderId).filter((p) => !p.refundedAt);
   for (const p of pays) refundPayment(t, actor, fx, orderId, { paymentId: p.id, reason: note, partOfRefund: true });
@@ -2101,7 +2104,7 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
   for (const [itemId, qty] of selection) voidItem(t, actor, fx, orderId, { itemId, qty, reason: note, refund: true });
   const reduced = recalc(t, orderId);
   // Güvenlik ağı: yazılan toplam ortak hesabı tutmuyorsa işlem geri alınır (ekranın gösterdiği tutar yanlış olurdu)
-  if (reduced.total !== plan.total) throw conflict('İade hesabı tutmadı; işlem geri alındı', 'refund_mismatch');
+  if (reduced.total !== plan.total) throw conflict(ileti('hata.refund_mismatch'), 'refund_mismatch');
   const keeps = refundKeeps(pays, reduced.total);
   const methods = new Map<string, RefundItemsResult['methods'][number]>();
   const tipsOn = getSettings().tipsEnabled;

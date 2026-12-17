@@ -19,7 +19,7 @@ import { vergiDokumuTopla } from '@shared/vergi';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, need, needDirect } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, HttpError, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { paraKesri } from '@shared/money';
 import { trainingDayNow } from '../lib/settings';
 import { calcFor, orderItems, orderPayments } from './dto';
@@ -111,10 +111,10 @@ const kipUygun = (d: Pick<DayRow, 'trainingDay'>, egitim: boolean) => (egitim ? 
 
 /** Fiş önceki günün kapanmış, kasada satılmış fişi mi; değilse nedeni */
 function uygunlukHatasi(o: OrderRow, od: DayRow | undefined, bugun: DayRow, egitim: boolean): HttpError | null {
-  if (!od || od.id === bugun.id || od.closedAt == null) return conflict('Bugünün fişi Siparişler › kapananlardan iade edilir; burada yalnız önceki günlerin fişi', 'iade_bugun');
-  if (o.status !== 'kapali') return conflict('Yalnız kapanmış fiş iade edilir', 'iade_uygun_degil');
-  if (o.source !== 'pos' || o.extPaid || o.platform) return conflict('Online ödenmiş siparişin iadesi kasadan yapılmaz', 'iade_uygun_degil');
-  if (!kipUygun(od, egitim)) return conflict(egitim ? 'Deneme kipinde yalnız deneme günlerinin fişi iade edilir' : 'Deneme günlerinin fişi gerçek kipte iade edilmez', 'iade_uygun_degil');
+  if (!od || od.id === bugun.id || od.closedAt == null) return conflict(ileti('hata.iade_bugun.onceki'), 'iade_bugun');
+  if (o.status !== 'kapali') return conflict(ileti('hata.iade_uygun_degil.kapanmamis'), 'iade_uygun_degil');
+  if (o.source !== 'pos' || o.extPaid || o.platform) return conflict(ileti('hata.iade_uygun_degil.online'), 'iade_uygun_degil');
+  if (!kipUygun(od, egitim)) return conflict(ileti(egitim ? 'hata.iade_uygun_degil.denemeKipi' : 'hata.iade_uygun_degil.denemeGunu'), 'iade_uygun_degil');
   return null;
 }
 
@@ -221,7 +221,7 @@ function dokum(t: Tx | DB, o: OrderRow, od: DayRow, bugun: DayRow): Dokum {
 /** İade ekranının fiş dökümü (önceki günün kapanmış fişi) */
 export function iadeSiparisi(t: Tx | DB, orderId: string): IadeSiparisDTO {
   const bugun = getOpenDay(t);
-  if (!bugun) throw new HttpError(409, 'Gün açılmamış. Kasa ekranından günü açın', 'day_closed');
+  if (!bugun) throw new HttpError(409, ileti('hata.gunAcilmamis'), 'day_closed');
   const o = t.select().from(schema.orders).where(eq(schema.orders.id, orderId)).get();
   if (!o) throw notFound('Fiş');
   const od = gunOf(t, o.dayId);
@@ -247,10 +247,10 @@ export interface IadeAramaGirdisi {
  */
 export function iadeAra(t: Tx | DB, actor: Actor, input: IadeAramaGirdisi): IadeAramaSatiri[] {
   const bugun = getOpenDay(t);
-  if (!bugun) throw new HttpError(409, 'Gün açılmamış. Kasa ekranından günü açın', 'day_closed');
+  if (!bugun) throw new HttpError(409, ileti('hata.gunAcilmamis'), 'day_closed');
   const egitim = trainingDayNow();
   const sureGun = iadeAyari(t).sureGun;
-  if (input.sureDisi) need(actor, 'iade.onay', 'Süre dışı fiş aramak yetkili onayı gerektirir', 'iade.sureDisiKonusu');
+  if (input.sureDisi) need(actor, 'iade.onay', ileti('hata.onay.sureDisiArama'), 'iade.sureDisiKonusu');
   const O = schema.orders;
   const D = schema.businessDays;
   const P = schema.payments;
@@ -351,11 +351,11 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
   if (hata) throw hata;
   const { dto, items, methods } = dokum(t, o, od!, bugun);
   if (dto.late && !input.sureDisi) {
-    throw conflict(`Fiş ${dto.sureGun} günlük iade süresinin dışında (${gunFarki(od!.date, bugun.date)} gün): süre dışı iade yetkili onayıyla yapılır`, 'iade_sure_disi');
+    throw conflict(ileti('hata.iade_sure_disi.gun', { sure: dto.sureGun, gecen: gunFarki(od!.date, bugun.date) }), 'iade_sure_disi');
   }
   const neden = input.reason;
   const not = input.note?.trim().slice(0, 200) || null;
-  if (neden === 'diger' && !not) throw bad('"Diğer" nedeninde açıklama yazılmalı', 'note_required');
+  if (neden === 'diger' && !not) throw bad(ileti('hata.note_required.diger'), 'note_required');
 
   // Satırlar: kalem başına toplanır; adet tam sayı, satılan eksi önceki iadeler kadar. Belgede kalem başına tek stok durumu
   // vardır: aynı kalem iki satırda farklı durumla gelirse (biri satılabilir, biri hasarlı) toplanmaz, 400 (sonuncusu ötekini
@@ -366,30 +366,30 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
     if (!(q >= 1)) continue;
     const s = secim.get(l.itemId);
     const restock = l.restock ?? s?.restock ?? neden !== 'kusurlu';
-    if (s && s.restock !== restock) throw bad('Aynı kalemin adetleri tek stok durumuyla iade edilir (satılabilir ya da hasarlı): ikisi için ayrı iade yapın', 'iade_stok_durumu');
+    if (s && s.restock !== restock) throw bad(ileti('hata.iade_stok_durumu'), 'iade_stok_durumu');
     secim.set(l.itemId, { qty: (s?.qty ?? 0) + q, restock });
   }
-  if (!secim.size) throw bad('İade edilecek kalemi seçin', 'items_required');
+  if (!secim.size) throw bad(ileti('hata.items_required'), 'items_required');
   const kesir = paraKesri();
   const satirlar: { item: ItemRow; qty: number; amount: number; restock: boolean; hijyen: boolean }[] = [];
   for (const [itemId, s] of secim) {
     const line = dto.lines.find((l) => l.itemId === itemId);
     const item = items.find((i) => i.id === itemId);
-    if (!line || !item) throw conflict('Seçilen kalem bu fişte yok', 'refund_item');
-    if (line.blocked === 'iptal') throw conflict(`${line.name} iptal edilmiş: iade edilmez`, 'refund_item');
-    if (line.blocked === 'ikram') throw conflict(`${line.name} ikram ya da ödenmez: iade edilecek tutarı yok`, 'refund_item');
-    if (line.blocked === 'tutarsiz') throw conflict(`${line.name} için ödenen tutar yok: iade edilmez`, 'refund_item');
+    if (!line || !item) throw conflict(ileti('hata.refund_item.fisteYok'), 'refund_item');
+    if (line.blocked === 'iptal') throw conflict(ileti('hata.refund_item.iptal', { urun: line.name }), 'refund_item');
+    if (line.blocked === 'ikram') throw conflict(ileti('hata.refund_item.ikramOdenmez', { urun: line.name }), 'refund_item');
+    if (line.blocked === 'tutarsiz') throw conflict(ileti('hata.refund_item.tutarsiz', { urun: line.name }), 'refund_item');
     const kalan = line.qty - line.returnedQty;
-    if (s.qty > kalan) throw conflict(kalan > 0 ? `${line.name}: en çok ${kalan} adet iade edilir` : `${line.name} zaten iade edildi`, 'iade_adet');
+    if (s.qty > kalan) throw conflict(kalan > 0 ? ileti('hata.iade_adet.enCok', { urun: line.name, adet: kalan }) : ileti('hata.iade_adet.zaten', { urun: line.name }), 'iade_adet');
     if (line.noReturn && !hijyenUygun(neden, s.restock)) {
-      throw new HttpError(422, `${line.name} iade edilmez (hijyen): yalnız kusurlu ve satılamaz olarak iade edilir`, 'iade_hijyen');
+      throw new HttpError(422, ileti('hata.iade_hijyen.urun', { urun: line.name }), 'iade_hijyen');
     }
     const amount = iadeSatirTutari(line.net, line.qty, line.returnedQty, line.returnedAmount, s.qty, kesir);
     satirlar.push({ item, qty: s.qty, amount, restock: s.restock, hijyen: line.noReturn });
   }
   const total = satirlar.reduce((a, s) => a + s.amount, 0);
-  if (input.expectTotal != null && input.expectTotal !== total) throw conflict('Fiş değişti (başka bir iade yazılmış olabilir): dökümü yenileyip yeniden deneyin', 'iade_degisti');
-  if (total <= 0) throw conflict('Seçilen kalemlerin geri verilecek tutarı yok', 'refund_zero');
+  if (input.expectTotal != null && input.expectTotal !== total) throw conflict(ileti('hata.iade_degisti.dokum'), 'iade_degisti');
+  if (total <= 0) throw conflict(ileti('hata.refund_zero'), 'refund_zero');
 
   // Yollar: tür başına toplanır; tür asıl fişte olmalı, kalanı aşmamalı; toplam belgenin tutarına eşit
   const yollar = new Map<string, { amount: number; reference: string | null }>();
@@ -400,27 +400,27 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
     yollar.set(p.methodId, { amount: (y?.amount ?? 0) + a, reference: y?.reference ?? (p.reference ?? null) });
   }
   const odenen = [...yollar.values()].reduce((a, y) => a + y.amount, 0);
-  if (odenen !== total) throw bad(`İade yollarının toplamı (${tl(odenen)}) iade tutarına (${tl(total)}) eşit olmalı`, 'iade_yolu_toplam');
+  if (odenen !== total) throw bad(ileti('hata.iade_yolu_toplam.tutar', { odenen: tl(odenen), toplam: tl(total) }), 'iade_yolu_toplam');
   const yazilacak: { method: MethodRow | undefined; way: IadeSiparisDTO['ways'][number]; amount: number; reference: string | null }[] = [];
   for (const [methodId, y] of yollar) {
     const way = dto.ways.find((w) => w.methodId === methodId);
-    if (!way) throw bad('Bu ödeme türüyle ödenmemiş fişin parası o türle geri verilmez', 'iade_yolu');
-    if (y.amount > way.left) throw conflict(`${way.name} ile en çok ${tl(way.left)} geri verilir`, 'iade_yolu_siniri');
+    if (!way) throw bad(ileti('hata.iade_yolu.odenmemis'), 'iade_yolu');
+    if (y.amount > way.left) throw conflict(ileti('hata.iade_yolu_siniri.tutar', { yol: way.name, tutar: tl(way.left) }), 'iade_yolu_siniri');
     const method = methods.get(methodId);
     let reference: string | null = null;
     if (way.reference) {
       const kod = islemKoduNormal(y.reference);
-      if (!kod && way.reference === 'zorunlu') throw bad(`${way.name} iadesinde geri ödemenin işlem kodu gerekli`, 'reference_required');
+      if (!kod && way.reference === 'zorunlu') throw bad(ileti('hata.reference_required.iade', { yol: way.name }), 'reference_required');
       if (kod) {
         const bicim = islemKoduBicimi(kod, way.kind);
-        if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format');
+        if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format').sozlu(`hata.reference_format.${bicim}`);
         reference = kod;
       }
     }
     yazilacak.push({ method, way, amount: y.amount, reference });
   }
 
-  const approverId = need(actor, 'iade.onay', 'İade yetkili onayı gerektirir', 'iade.onayKonusu');
+  const approverId = need(actor, 'iade.onay', ileti('hata.onay.iade'), 'iade.onayKonusu');
 
   const now = Date.now();
   const enBuyuk = Number(t.select({ n: sql<number>`max(${schema.returns.no})` }).from(schema.returns).get()?.n) || 0;

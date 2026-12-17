@@ -259,11 +259,11 @@ export function DayCloseFlow({
         toast.warn('Açık adisyon var; önce onları kapatın');
         go(0);
       } else if (e instanceof ApiError && e.code === 'close_reason_required') {
-        setReasonAsked(e.message);
+        setReasonAsked(errorMessage(e));
         requestAnimationFrame(() => noteRef.current?.focus());
       } else if (e instanceof ApiError && e.code === 'recipient_required') {
         go(2);
-        setError(e.message);
+        setError(errorMessage(e));
       } else toast.err(errorMessage(e));
     } finally {
       setBusy(false);
