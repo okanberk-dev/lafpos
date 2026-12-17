@@ -98,10 +98,16 @@ export function answerText(a: DayAnswer): { tone: 'ok' | 'idle'; text: string } 
   return { tone: 'idle', text: `${day} Asil yönetim paneline gönderildi (panel geçiş gününü bildirmedi)` };
 }
 
-/** "Gönder" sonrası kısa bildirim */
-export function pushToast(a: DayAnswer | null | undefined): string {
-  if (a?.counted === false) return `Gün Asil yönetim paneline gönderildi; deneme olarak saklandı (${a.switchDay ? `geçiş günü ${dayLabel(a.switchDay)}` : 'geçiş günü seçilmedi'})`;
-  return "Gün Asil yönetim paneline gönderildi";
+const dayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+
+/** "Gönder" sonrası kısa bildirim; ekranın dilinde (`kasa.z.gonderildi*`; Türkçesi eski metnin aynısı) */
+export function pushToast(a: DayAnswer | null | undefined, dil: Dil = 'tr'): string {
+  if (a?.counted === false) {
+    const gun = (d: string) => (dil === 'tr' ? dayLabel(d) : dayFmtEn.format(new Date(`${d}T12:00:00Z`)));
+    const gecis = a.switchDay ? cevir(dil, 'kasa.z.gecisGunu', { tarih: gun(a.switchDay) }) : cevir(dil, 'kasa.z.gecisYok');
+    return cevir(dil, 'kasa.z.gonderildiDeneme', { gecis });
+  }
+  return cevir(dil, 'kasa.z.gonderildi');
 }
 
 /**

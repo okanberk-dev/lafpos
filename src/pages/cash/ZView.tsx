@@ -3,48 +3,38 @@ import { Check, ClipboardCopy, Download, MessageCircle, Printer, Send } from 'lu
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { roundHalfUp, tl, tlKesin } from '@shared/money';
-import { fmtDateLong, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
+import { cevir, type DilAnahtari } from '@shared/dil';
+import { fmtDateLong, fmtDateTime, fmtDateTimeYerel, fmtTime, istanbulParts } from '@shared/time';
 import type { BusinessDayDTO, ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, Stat } from '@/components/ui/misc';
 import { errorMessage, get, getToken, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { useBoot } from '@/lib/boot';
-import { useKapi } from '@/lib/profilKapisi';
+import { useKapi, useProfil } from '@/lib/profilKapisi';
 import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
 import { type DayAnswer, pushToast } from '@/lib/lafmaliyet';
-import { printNow, ZReceipt } from '@/lib/print';
+import { printNow, zMutfaksiz, ZReceipt } from '@/lib/print';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { signedTL } from './CashCount';
 import { IslemKodlari } from './IslemKodlari';
+import { recipientShown } from './Movements';
 import { Terim } from '@/components/ui/Terim';
 import { iadeNo } from '@shared/iade';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 
-/** lafmaliyet Kasa raporu formundaki etiketler (aynı sırayla) */
-const LAF_FIELDS: [string, string][] = [
-  ['z_no', 'Z no'],
-  ['receipts', 'Fiş sayısı'],
-  ['z_total', 'Z toplam'],
-  ['cash', 'Nakit'],
-  ['card', 'Kredi kartı'],
-  ['meal_card', 'Yemek kartı'],
-  ['online', 'Online'],
-  ['other', 'Diğer'],
-  ['off_revenue', 'Ödenmez / ikram / zayi'],
-  ['discounts', 'İndirimler'],
-  ['opening_cash', 'Açılış kasası'],
-  ['cash_out', 'Kasadan çıkan'],
-  ['counted_cash', 'Sayılan nakit'],
-  ['handed_over', 'Teslim edilen'],
-  ['cash_diff', 'Kasa farkı'],
-];
+/**
+ * lafmaliyet Kasa raporu formunun alanları (aynı sırayla). Etiket sözlükte (`kasa.z.alan.<alan>`): ekranda dilde,
+ * "Kopyala"nın metninde Türkçe (panelin formuna yapıştırılır; değerler de Türkçe biçimde)
+ */
+const LAF_FIELDS = ['z_no', 'receipts', 'z_total', 'cash', 'card', 'meal_card', 'online', 'other', 'off_revenue', 'discounts', 'opening_cash', 'cash_out', 'counted_cash', 'handed_over', 'cash_diff'] as const;
+const lafEtiketi = (k: (typeof LAF_FIELDS)[number]): DilAnahtari => `kasa.z.alan.${k}`;
 
-const fmtLaf = (v: unknown) => (v == null ? '' : typeof v === 'number' ? v.toLocaleString('tr-TR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) : String(v));
+const fmtLaf = (v: unknown, yerel = 'tr-TR') => (v == null ? '' : typeof v === 'number' ? v.toLocaleString(yerel, { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) : String(v));
 
 /**
  * Z raporu (kapanmış gün) ya da ara rapor (X, açık gün; `title` verilir, tarih sayfa başlığında). `children` rakam
@@ -54,12 +44,21 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   const boot = useBoot();
   const can = useCan();
   const t = useT();
+  const dil = useDilDegeri();
+  const profil = useProfil();
   // Yemek kartı ve online sipariş (site, paket platformları) Türkiye kafesinin (KP-12): mağazada ve yurt dışında panel
   // alanlarının tablosunda satırı yok. Gövde ve "Kopyala" metni değişmez (panelin formuyla aynı sıra)
   const yemekKarti = useKapi('yemekKarti');
   const siteAcik = useKapi('site');
   const platformAcik = useKapi('paketPlatform');
   const online = siteAcik || platformAcik;
+  // Mağazada kafe satırları yok (Z fişiyle aynı kapılar, src/lib/print.tsx ZReceipt): yazarkasası olmayan şubede her ödeme
+  // yazarkasa dışıdır, "Yazarkasadan geçmeyen" bloğu çizilmez; dili Türkçe olmayan, bar ve mutfak ekranı kapalı şubede
+  // iptalde "hazırlandıktan sonra" yok. Türkiye'de (kafe ve mağaza) ikisi de yerinde
+  const yazarkasa = useKapi('yazarkasa');
+  const mutfaksiz = zMutfaksiz(profil);
+  // Panel alanlarının değerleri ekranda dilin biçimiyle (Türkçede bugünkü gibi); kopyalanan metin Türkçe biçimde
+  const lafYerel = dil === 'tr' ? 'tr-TR' : (profil?.yerel ?? 'en-GB');
   const [copied, setCopied] = useState(false);
   const [waCopied, setWaCopied] = useState(false);
   const [sending, setSending] = useState(false);
@@ -67,8 +66,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   // o da olmazsa hata bildirimi
   const copy = async () => {
     if (!lafmaliyet) return;
-    const text = LAF_FIELDS.map(([k, label]) => `${label}\t${fmtLaf(lafmaliyet[k])}`).join('\n');
-    if (!(await copyText(text, 'Panoya kopyalanamadı; değerleri tablodan okuyun'))) return;
+    const text = LAF_FIELDS.map((k) => `${cevir('tr', `kasa.z.alan.${k}`)}\t${fmtLaf(lafmaliyet[k])}`).join('\n');
+    if (!(await copyText(text, t('kasa.z.panoyaKopyalanamadi')))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -84,7 +83,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   const copyDay = async () => {
     const text = wa.data?.text ?? (await wa.refetch().then((r) => r.data?.text ?? null, () => null));
     if (!text) {
-      toast.err(wa.error ? errorMessage(wa.error) : 'Gün sonu metni alınamadı; biraz sonra yeniden deneyin');
+      toast.err(wa.error ? errorMessage(wa.error) : t('kasa.z.metinAlinamadi'));
       return;
     }
     if (!(await copyText(text))) return;
@@ -104,7 +103,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
     setSending(true);
     try {
       const r = await post<{ answer?: DayAnswer | null }>(`/sync/lafmaliyet/gun/${day.id}/push`);
-      toast.ok(pushToast(r?.answer));
+      toast.ok(pushToast(r?.answer, dil));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -114,8 +113,9 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   const d = summary.cashDiff;
   // Kurulum modunda (ya da eğitim işaretinden önce) kapanan gün lafmaliyet'e gitmez (docs/03-ENTEGRASYON.md §4.3)
   const trainingDay = !!day.closedAt && day.trainingDay !== false;
-  // Günün içindeki an yalnız saatiyle; gece yarısından sonraki kapanış gibi başka takvim gününe düşen an tarihiyle
-  const at = (ms: number) => (istanbulParts(ms).date === day.date ? fmtTime(ms) : fmtDateTime(ms));
+  // Günün içindeki an yalnız saatiyle; gece yarısından sonraki kapanış gibi başka takvim gününe düşen an tarihiyle (Türkçe
+  // olmayan ekranda şubenin yerel biçimiyle)
+  const at = (ms: number) => (istanbulParts(ms).date === day.date ? fmtTime(ms) : dil === 'tr' ? fmtDateTime(ms) : fmtDateTimeYerel(ms, profil?.yerel ?? 'en-GB'));
   // Ara raporda (başlık verilmiş, gün açık) tarih ve açılış sayfanın başlığında yazılı: tekrarlanmaz
   const showMeta = !!day.closedAt || !title;
   const paidTotal = summary.payments.reduce((a, p) => a + p.amount, 0);
@@ -127,44 +127,44 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">{title ?? `Z ${day.zNo}`}</h2>
-          {showMeta && <p className="text-pretty text-[13px] text-muted">{joinMeta([fmtDateLong(day.date), `açılış ${at(day.openedAt)}`, day.closedAt && `kapanış ${at(day.closedAt)}`])}</p>}
+          {showMeta && <p className="text-pretty text-[13px] text-muted">{joinMeta([fmtDateLong(day.date, dil), t('kasa.acilisSaati', { saat: at(day.openedAt) }), day.closedAt && t('kasa.kapanisSaati', { saat: at(day.closedAt) })])}</p>}
         </div>
         {day.closedAt && (
           <Button icon={waCopied ? <Check className="size-4" /> : <MessageCircle className="size-4" />} onClick={copyDay}>
-            {waCopied ? 'Kopyalandı' : 'WhatsApp için kopyala'}
+            {waCopied ? t('kasa.z.kopyalandi') : t('kasa.z.whatsapp')}
           </Button>
         )}
         <Button icon={<Printer className="size-4" />} onClick={() => printNow(<ZReceipt boot={boot} date={day.date} zNo={day.zNo} s={summary} closedAt={day.closedAt} trainingDay={day.trainingDay} />)}>
-          Yazdır
+          {t('kasa.z.yazdir')}
         </Button>
       </div>
 
       {/* Telefonda büyüyebilen iki tutar (net ciro, beklenen nakit) tam satır, adisyon ve dördüncü karo yan yana: 2 / 2 / 1+1;
           beş haneli tutar yarım karonun kenarına dayanır. Tablette ve bilgisayarda sıra değişmez */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Net ciro" value={tl(summary.netSales)} strong className="max-sm:col-span-2" />
-        <Stat label="Adisyon" value={`${summary.receipts}`} hint={summary.receipts ? `ort. ${tl(roundHalfUp(summary.netSales / summary.receipts))}` : undefined} className="max-sm:order-1" />
-        <Stat label="Beklenen nakit" value={tl(summary.expectedCash)} className="max-sm:col-span-2" />
+        <Stat label={t('kasa.z.netCiro')} value={tl(summary.netSales)} strong className="max-sm:col-span-2" />
+        <Stat label={t('kasa.z.adisyon')} value={`${summary.receipts}`} hint={summary.receipts ? t('kasa.z.ortalama', { tutar: tl(roundHalfUp(summary.netSales / summary.receipts)) }) : undefined} className="max-sm:order-1" />
+        <Stat label={t('kasa.z.beklenenNakit')} value={tl(summary.expectedCash)} className="max-sm:col-span-2" />
         {day.closedAt ? (
           <Stat
-            label="Kasa farkı"
+            label={t('kasa.z.kasaFarki')}
             value={d == null ? '—' : signedTL(d)}
-            hint={d == null ? 'Sayılmadı' : d > 0 ? 'Kasada fazla' : d < 0 ? 'Kasada eksik' : 'Kasa tuttu'}
+            hint={d == null ? t('kasa.z.sayilmadi') : d > 0 ? t('kasa.z.fazla') : d < 0 ? t('kasa.z.eksik') : t('kasa.z.tuttu')}
             tone={d == null ? undefined : d === 0 ? 'ok' : 'bad'}
             className="max-sm:order-1"
           />
         ) : (
           // Açık günde sayım yalnız gün sonunda: fark karosu hep boş kalırdı; yerine beklenen nakdin başlangıcı
-          <Stat label="Açılış nakdi" value={tl(summary.openingCash)} hint="Beklenen nakde dahil" className="max-sm:order-1" />
+          <Stat label={t('kasa.acilisNakdi')} value={tl(summary.openingCash)} hint={t('kasa.z.acilisNotu')} className="max-sm:order-1" />
         )}
       </div>
 
       {children}
 
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
-        <Card title="Ödeme türleri">
+        <Card title={t('kasa.z.odemeTurleri')}>
           {summary.payments.length === 0 ? (
-            <EmptyState compact title={day.closedAt ? 'Bu gün ödeme alınmadı' : 'Henüz ödeme alınmadı'} />
+            <EmptyState compact title={day.closedAt ? t('kasa.z.odemeYokGun') : t('kasa.z.odemeYok')} />
           ) : (
             <>
               {/* Dağılım bir bakışta (patron panelindeki çubukla aynı gruplar: nakit, kart, yemek kartı, diğer) */}
@@ -180,72 +180,72 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
               ))}
               {summary.payments.length > 1 && (
                 <li className="flex justify-between gap-3 px-4 py-2 font-semibold">
-                  <span>Toplam</span>
+                  <span>{t('kasa.z.toplam')}</span>
                   <span className="tabular whitespace-nowrap">{tl(paidTotal)}</span>
                 </li>
               )}
               {summary.tips > 0 && (
                 <li className="flex justify-between gap-3 px-4 py-2 text-muted">
-                  <span>Bahşiş (ciro dışı)</span>
+                  <span>{t('kasa.z.bahsis')}</span>
                   <span className="tabular whitespace-nowrap font-medium">{tl(summary.tips)}</span>
                 </li>
               )}
-              {/* Mali fişi yazarkasada kesilmeyen kart ve nakit (shared/order-calc.ts offDeviceTotals); eski Z'de yok, satır da yok */}
-              {summary.offDevice && (
+              {/* Mali fişi yazarkasada kesilmeyen kart ve nakit (shared/order-calc.ts offDeviceTotals); eski Z'de yok, satır da yok.
+                  Yazarkasası olmayan şubede (kapı `yazarkasa`) hepsi yazarkasa dışıdır, blok çizilmez */}
+              {summary.offDevice && yazarkasa && (
                 <>
-                  <Group>Yazarkasadan geçmeyen</Group>
-                  <Line l="Kart" k={summary.offDevice.card} />
-                  <Line l="Nakit" k={summary.offDevice.cash} />
-                  <li className="text-pretty px-4 py-2 text-xs text-muted">Cihaza gitmeden AsilPOS’a yazılan ödemeler, bahşiş hariç; mali fişi yazarkasada ayrıca kesilir</li>
+                  <Group>{t('kasa.z.yazarkasaDisi')}</Group>
+                  <Line l={t('kasa.z.kart')} k={summary.offDevice.card} />
+                  <Line l={t('kasa.z.nakit')} k={summary.offDevice.cash} />
+                  <li className="text-pretty px-4 py-2 text-xs text-muted">{t('kasa.z.yazarkasaDisiNot')}</li>
                 </>
               )}
             </ul>
             </>
           )}
         </Card>
-        <Card title="Satış ve kasa dökümü">
+        <Card title={t('kasa.z.dokum')}>
           <ul className="divide-y divide-[var(--admin-divider)] text-sm">
-            <Group>Satış</Group>
-            <Line l="Brüt satış" k={summary.gross} />
-            <Line l="İndirim" k={summary.discounts} minus />
-            <Line l="İkram (ciro dışı)" k={ikram} />
-            {(summary.odenmez ?? 0) > 0 && <Line l="Ödenmez (ciro dışı)" k={summary.odenmez ?? 0} />}
+            <Group>{t('kasa.z.satis')}</Group>
+            <Line l={t('kasa.z.brut')} k={summary.gross} />
+            <Line l={t('kasa.z.indirim')} k={summary.discounts} minus />
+            <Line l={t('kasa.z.ikram')} k={ikram} />
+            {(summary.odenmez ?? 0) > 0 && <Line l={t('kasa.z.odenmez')} k={summary.odenmez ?? 0} />}
             {/* Ödenmez dökümü kişiyle (kimin adına); eski Z'lerde yok. Personel adı maliyet yetkisi olmayana "Personel" */}
             {(summary.odenmezPeople ?? []).map((p) => (
               <li key={`${p.kind ?? 'yok'}:${p.id ?? p.name}`} className="flex justify-between gap-3 py-1.5 pl-8 pr-4 text-[13px] text-muted">
-                <span className="min-w-0 truncate">
-                  {p.name} adına · {p.qty} adet
-                </span>
+                <span className="min-w-0 truncate">{t('kasa.z.adina', { ad: p.name, adet: p.qty })}</span>
                 <span className="tabular whitespace-nowrap">{tl(p.amount)}</span>
               </li>
             ))}
-            {(summary.zayi ?? 0) > 0 && <Line l="Zayi (ciro dışı)" k={summary.zayi ?? 0} />}
-            <Line l={summary.voidAfterSendCount > 0 ? `İptal · ${summary.voidAfterSendCount} kalem hazırlandıktan sonra` : 'İptal'} k={summary.voided} />
-            {summary.onlineOrders > 0 && <Line l={`Online (sitede ödendi, ${summary.onlineOrders})`} k={summary.onlineTotal} />}
-            <Group>Kasa</Group>
-            <Line l="Açılış nakdi" k={summary.openingCash} />
-            <Line l="Kasa girişi" k={summary.cashIn} />
-            <Line l="Harcama" k={summary.cashOut} />
+            {(summary.zayi ?? 0) > 0 && <Line l={t('kasa.z.zayi')} k={summary.zayi ?? 0} />}
+            <Line l={summary.voidAfterSendCount > 0 && !mutfaksiz ? t('kasa.z.iptalHazir', { sayi: summary.voidAfterSendCount }) : t('kasa.z.iptal')} k={summary.voided} />
+            {summary.onlineOrders > 0 && <Line l={t('kasa.z.online', { sayi: summary.onlineOrders })} k={summary.onlineTotal} />}
+            <Group>{t('kasa.z.kasa')}</Group>
+            <Line l={t('kasa.acilisNakdi')} k={summary.openingCash} />
+            <Line l={t('kasa.z.kasaGirisi')} k={summary.cashIn} />
+            <Line l={t('kasa.z.harcama')} k={summary.cashOut} />
             {/* Önceki günlerin fişinden nakit iade (KP-17a; yalnız mağazada iade varken): beklenen nakitten düşer */}
             {(summary.oncekiGunIadeleri?.cash ?? 0) > 0 && <Line l={t('iade.z.nakit')} k={summary.oncekiGunIadeleri?.cash ?? 0} minus />}
-            <Line l="Teslim" k={summary.handedOver} />
-            {/* Teslimin kime gittiği (alıcıya göre; eski Z'lerde yok). Alıcısız eski teslim "Belirtilmemiş" */}
+            <Line l={t('kasa.z.teslim')} k={summary.handedOver} />
+            {/* Teslimin kime gittiği (alıcıya göre; eski Z'lerde yok). Alıcısız eski teslim "Belirtilmemiş"; "Banka" kayıtta
+                Türkçe, ekranda dilin karşılığı */}
             {(summary.handedOverBy ?? []).map((r) => (
               <li key={r.userId ?? `ad:${r.name}`} className="flex justify-between gap-3 py-1.5 pl-8 pr-4 text-[13px] text-muted">
                 <span className="min-w-0 truncate">
-                  Kime: {r.name}
-                  {r.count > 1 ? ` · ${r.count} teslim` : ''}
+                  {t('kasa.hareket.kime', { ad: recipientShown(r.name, t) })}
+                  {r.count > 1 ? ` · ${t('kasa.z.teslimSayisi', { sayi: r.count })}` : ''}
                 </span>
                 <span className="tabular whitespace-nowrap">{tl(r.amount)}</span>
               </li>
             ))}
             {/* Şirket kartıyla ödenen harcama: kasadan çıkmaz, beklenen nakde girmez (yalnız varken; eski Z'lerde yok) */}
-            {(summary.companyCard ?? 0) > 0 && <Line l="Şirket kartıyla harcama (kasadan çıkmaz)" k={summary.companyCard ?? 0} />}
+            {(summary.companyCard ?? 0) > 0 && <Line l={t('kasa.z.sirketKarti')} k={summary.companyCard ?? 0} />}
             {/* Kart ve havaleyle alınan tahsilat da bu tutarda (çekmeceye yalnız nakdi girer, beklenen nakit onu sayar) */}
-            {summary.cariCollections > 0 && <Line l="Açık hesap tahsilatı (tüm ödeme türleri)" k={summary.cariCollections} />}
-            {summary.kdv.length > 0 && <Group>KDV</Group>}
+            {summary.cariCollections > 0 && <Line l={t('kasa.z.cari')} k={summary.cariCollections} />}
+            {summary.kdv.length > 0 && <Group>{t('kasa.z.kdv')}</Group>}
             {summary.kdv.map((k) => (
-              <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k)} · matrah ${tlKesin(k.base)}`} k={k.kdv} kesin />
+              <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k, dil)} · ${t('kasa.z.matrah', { tutar: tlKesin(k.base) })}`} k={k.kdv} kesin />
             ))}
           </ul>
         </Card>
@@ -258,45 +258,41 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
 
       {lafmaliyet && (
         <Card
-          title="Asil yönetim paneli raporu"
+          title={t('kasa.z.panelRaporu')}
           actions={
             // Telefonda düğmeler yalnız ikon (başlık kırpılmasın); ad ekran okuyucuda kalır
             <div className="flex gap-1.5">
               <Button size="sm" icon={copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />} onClick={copy}>
-                <span className="max-sm:sr-only">{copied ? 'Kopyalandı' : 'Kopyala'}</span>
+                <span className="max-sm:sr-only">{copied ? t('kasa.z.kopyalandi') : t('kasa.z.kopyala')}</span>
               </Button>
-              <Button size="sm" icon={<Download className="size-4" />} aria-label="JSON indir" title="JSON indir" onClick={download}>
+              <Button size="sm" icon={<Download className="size-4" />} aria-label={t('kasa.z.jsonIndir')} title={t('kasa.z.jsonIndir')} onClick={download}>
                 <span className="max-sm:sr-only">JSON</span>
               </Button>
               {canPush && (
                 <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={sending} onClick={send}>
-                  <span className="max-sm:sr-only">Gönder</span>
+                  <span className="max-sm:sr-only">{t('kasa.z.gonder')}</span>
                 </Button>
               )}
             </div>
           }
         >
           <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-3 text-sm min-[480px]:grid-cols-2 lg:grid-cols-3">
-            {LAF_FIELDS.filter(([k]) => (k === 'meal_card' ? yemekKarti : k === 'online' ? online : true)).map(([k, label]) => (
+            {LAF_FIELDS.filter((k) => (k === 'meal_card' ? yemekKarti : k === 'online' ? online : true)).map((k) => (
               <div key={k} className="flex justify-between gap-2 border-b border-dashed border-line py-1">
-                <span className="text-muted">{k === 'z_no' ? <Terim ad="z no">{label}</Terim> : label}</span>
-                <span className="tabular font-medium">{fmtLaf(lafmaliyet[k]) || '—'}</span>
+                <span className="text-muted">{k === 'z_no' ? <Terim ad="z no">{t(lafEtiketi(k))}</Terim> : t(lafEtiketi(k))}</span>
+                <span className="tabular font-medium">{fmtLaf(lafmaliyet[k], lafYerel) || '—'}</span>
               </div>
             ))}
           </div>
           <p className="px-4 pb-3 text-xs text-muted">
-            Alanlar Asil yönetim panelindeki Kasa raporu formuyla aynı sırada. “Kopyala” ile alıp forma yapıştırabilirsiniz;{' '}
-            {trainingDay
-              ? day.trainingDay
-                ? 'bu gün kurulum modunda kapandı (eğitim günü), Asil yönetim paneline kendiliğinden gitmez'
-                : 'bu gün eğitim işareti tutulmadan önce kapandı, Asil yönetim paneline kendiliğinden gitmez'
-              : 'bağlantı kurulunca kendiliğinden gider'}
+            {t('kasa.z.panelNotu')}{' '}
+            {trainingDay ? (day.trainingDay ? t('kasa.z.panelNotu.egitim') : t('kasa.z.panelNotu.isaretOncesi')) : t('kasa.z.panelNotu.gider')}
           </p>
         </Card>
       )}
 
       {summary.topProducts.length > 0 && (
-        <Card title="En çok satanlar">
+        <Card title={t('kasa.z.enCokSatanlar')}>
           <ul className="divide-y divide-[var(--admin-divider)] text-sm">
             {summary.topProducts.slice(0, 10).map((p) => (
               <li key={p.name} className="flex justify-between gap-3 px-4 py-2">

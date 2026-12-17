@@ -1,9 +1,11 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { paraAyari, paraSimgeOnu, tl, tlShort } from '@shared/money';
+import { dilEtiketi } from '@shared/dil';
 import { fmtTime } from '@shared/time';
 import { changeText, type Compare, dayLabel, monthName, type Period, type StatsMode, type todayStats } from '@shared/today-stats';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { emptyCompareText } from '@/lib/compareText';
 import { Button } from '@/components/ui/Button';
 
@@ -559,18 +561,24 @@ function payKindOf(p: { name: string; zField?: string }): (typeof PAY_KINDS)[num
   return /kart|kredi|banka|pos/i.test(p.name) ? 'kart' : 'diger';
 }
 
-/** Dağılım çubuğu (yatay yığılmış): patron panelinde ve kasanın X/Z raporunda aynı gruplar ve renkler; ödeme yoksa çizilmez */
+/**
+ * Dağılım çubuğu (yatay yığılmış): patron panelinde ve kasanın X/Z raporunda aynı gruplar ve renkler; ödeme yoksa çizilmez.
+ * Erişilebilir ad ve başlıklar ekranın dilinde (`kasa.z.dagilim*`, `kasa.z.grup.*`; Türkçesi eski metnin aynısı)
+ */
 export function PaymentBar({ payments, className }: { payments: { name: string; zField?: string; amount: number }[]; className?: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
   if (total <= 0) return null;
+  const yuzde = (n: number) => n.toLocaleString(dil === 'tr' ? 'tr-TR' : dilEtiketi(dil));
   const shown = PAY_KINDS.map((k) => {
     const amount = payments.filter((p) => payKind(p) === k.key).reduce((a, r) => a + Math.max(0, r.amount), 0);
-    return { ...k, share: Math.round((amount / total) * 1000) / 10 };
+    return { ...k, ad: t(`kasa.z.grup.${k.key}`), share: Math.round((amount / total) * 1000) / 10 };
   }).filter((g) => g.share > 0);
   return (
-    <div role="img" aria-label={`Ödeme dağılımı: ${shown.map((g) => `${g.label} yüzde ${g.share.toLocaleString('tr-TR')}`).join(', ')}`} className={cn('flex h-3.5 gap-[3px]', className)}>
+    <div role="img" aria-label={t('kasa.z.dagilim', { liste: shown.map((g) => t('kasa.z.dagilimPay', { ad: g.ad, pay: yuzde(g.share) })).join(', ') })} className={cn('flex h-3.5 gap-[3px]', className)}>
       {shown.map((g) => (
-        <span key={g.key} title={`${g.label} %${g.share.toLocaleString('tr-TR')}`} className="h-full min-w-2 rounded-full" style={{ flexGrow: g.share, flexBasis: 0, background: g.color }} />
+        <span key={g.key} title={t('kasa.z.dagilimBaslik', { ad: g.ad, pay: yuzde(g.share) })} className="h-full min-w-2 rounded-full" style={{ flexGrow: g.share, flexBasis: 0, background: g.color }} />
       ))}
     </div>
   );

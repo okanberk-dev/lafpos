@@ -439,6 +439,9 @@ export async function overflowReport(page) {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       if (el.closest('[aria-hidden="true"], .sr-only, [data-overflow-ok], [inert]')) continue;
+      // Kapalı açılır bölümün (details) içi: görünmez, ölçüsü yine de gelir; başlığı (summary) açınca ulaşılır
+      const kapali = el.closest('details:not([open])');
+      if (kapali && !kapali.querySelector(':scope > summary')?.contains(el)) continue;
       const st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) === 0) continue;
       // Görünmez yerleşik denetim (onay kutusunun, dosya seçicinin gizli input'u): görünen etiketi ayrıca denetlenir

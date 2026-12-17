@@ -70,6 +70,9 @@
  * - Gün sonu akışı şubenin dilinde (KS12; `gunSonuIngilizce`, akış koşusunda da): seçimsiz cihazda açık satışlar (satışın
  *   adı ve elle kapatma nedeni İngilizce) ve Hepsini kapat onayı, Kasayı say (banknot sayacının tutarı tuş takımına şubenin
  *   parasıyla yazılır), Devredecek nakit (Banka "Bank"), Günü kapat özeti ve sayımsız kapanış İngilizce; gün kapatılmaz.
+ * - Z ekranı ve gün sonu özeti şubenin dilinde (KS13; `zEkraniIngilizce`, akış koşusunda da): seçimsiz cihazda ara rapor
+ *   (X), gün sonunun hareket bölümü, sonuç özeti ve ayrıntılı Z raporu İngilizce; mağazada "Yazarkasadan geçmeyen" ve
+ *   "hazırlandıktan sonra" yok, Banka'ya teslim "Bank"; patron ve kör kasiyer, 320 px telefon dahil. Gün kapanmaz.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -555,6 +558,7 @@ export async function runPerakende(browser) {
       pages += await ekranDili(browser, server, a, failures);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
+      await zEkraniIngilizce(browser, server, a, denetle);
       return { failures, pages, kp15: [] };
     }
     // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
@@ -903,6 +907,7 @@ export async function runPerakende(browser) {
     pages += await ekranDili(browser, server, a, failures);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
+    await zEkraniIngilizce(browser, server, a, denetle);
   } catch (e) {
     failures.push(`kurulum: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
@@ -1125,6 +1130,135 @@ async function kasaIngilizce(browser, server, a, denetle) {
           await leaf.getByText('Receipts: 12', { exact: true }).waitFor({ timeout: 5000 });
           kontrol(problems, 'geçmiş günler', await sayfa());
           await page.unroute(gunler);
+        });
+      }
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Z ekranı ve gün sonu özeti şubenin dilinde (KS13): seçimsiz cihazda (şubenin dili İngilizce) Kasa'nın ara raporu (X),
+ * gün sonu penceresinin "Kasayı say" adımındaki hareket bölümü, gün kapanınca sonuç özeti ve katlı ayrıntılı Z raporu
+ * İngilizce: görünen metin, erişilebilir ad ve başlıklarda Türkçe yok. Mağazada kafe satırları yok: "Yazarkasadan
+ * geçmeyen" bloğu (İngilizcesi dahil) ve iptaldeki "hazırlandıktan sonra"; Banka'ya teslim ekranda "Bank". Gün kapanmaz:
+ * kapanış isteği sayfada yanıtlanır (günün gerçek özeti ve panel raporu, kapanmış gibi; yazarkasa dışı ödeme ve hazırlandıktan
+ * sonra iptal eklenerek, yani kapı sınanır), WhatsApp metni de. Gün sonu penceresinin kendi metinleri ve düğmeleri başka
+ * dilimin (KS12): adımlar dilden bağımsız geçilir (tuş takımı ve pencerenin alt çubuğunun son düğmesi), yalnız bu dilimin
+ * parçaları taranır. Veri (kişi, ürün ve ödeme türü adları, hareket açıklamaları) denetimin dışında. Patron ve kör kasiyer;
+ * telefon, en dar telefon (320 px), bilgisayar ve dokunmatik kasa bilgisayarı; taşma ve 44 px kuralı `denetle` ile
+ */
+async function zEkraniIngilizce(browser, server, a, denetle) {
+  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:kasa|gün|ciro|tutar|kime|banka|nakit|kart|teslim|harcama|iptal|ikram|zayi|toplam|satış|adisyon|matrah|sayım|sayılan|devreden|tuttu|fark|kopyala|yazdır|gönder|indir|açılış|kapanış|yazarkasa|ort|bugün|ödeme|özet)(?![\p{L}\d])/iu;
+  /** Mağazada olmaması gereken kafe satırları (iki dilde) */
+  const KAFE_SATIRI = /Yazarkasadan geçmeyen|Not through the fiscal device|hazırlandıktan sonra|after preparation/;
+  const boot = await a.call('patron', 'GET', '/bootstrap');
+  const x = await a.call('patron', 'GET', '/cash/day');
+  const detay = await a.call('patron', 'GET', `/cash/days/${x.day.id}`);
+  const veri = [...boot.users.map((u) => u.name), ...boot.paymentMethods.map((m) => m.name), ...detay.summary.topProducts.map((p) => p.name), ...detay.movements.map((m) => m.description).filter(Boolean)].sort((p, q) => q.length - p.length);
+  const temizle = (s) => veri.reduce((t, ad) => t.split(ad).join(' '), s);
+  /** Kökün metinleri: metin düğümleri, erişilebilir ad, başlık ve yer tutucu */
+  const metinler = (kok) =>
+    kok.evaluate((el) => {
+      const out = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n.nodeValue ?? '');
+      for (const e of [el, ...el.querySelectorAll('*')]) for (const at of ['aria-label', 'title', 'placeholder']) if (e.hasAttribute(at)) out.push(e.getAttribute(at));
+      return out.map((t) => t.trim()).filter(Boolean);
+    });
+  /** Z ekranının (ZView) kökü: başlığının en yakın `.space-y-3` kabı */
+  const zMetinleri = (baslik) =>
+    baslik.evaluate((el) => {
+      const k = el.closest('.space-y-3');
+      const out = [];
+      const w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n.nodeValue ?? '');
+      for (const e of k.querySelectorAll('*')) for (const at of ['aria-label', 'title', 'placeholder']) if (e.hasAttribute(at)) out.push(e.getAttribute(at));
+      return out.map((t) => t.trim()).filter(Boolean);
+    });
+  const kontrol = (problems, ad, liste) => {
+    const turkce = liste.map(temizle).filter((t) => TR.test(t));
+    if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
+    const kafe = liste.filter((t) => KAFE_SATIRI.test(t));
+    if (kafe.length) problems.push(`${ad}: mağazada kafe satırı: ${[...new Set(kafe)].join(' | ')}`);
+  };
+
+  for (const [viewport, role] of [['telefon', 'patron'], ['kucuk-telefon', 'patron'], ['bilgisayar', 'patron'], ['dokunmatik-pc', 'kasa'], ['kucuk-telefon', 'kasa']]) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens[role], {});
+    const kor = role !== 'patron';
+    const adim = async (ad, fn) => {
+      problems.length = 0;
+      try {
+        await fn();
+        await settle(page);
+      } catch (e) {
+        problems.push(`durum kurulamadı (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-z-en-${viewport}-${role}-${ad}-hata.png`) }).catch(() => undefined);
+      }
+      await denetle(page, problems, { viewport, role, ad: `Z İngilizce › ${ad}`, sinif: 'temiz', slug: `z-en-${ad}` });
+    };
+    const leaf = page.locator('section.lp-leaf');
+    try {
+      // Açık satışlar gün sonunu tutmasın; kapanış ve WhatsApp metni sayfada yanıtlanır (gün açık kalır)
+      await page.route('**/api/cash/open-orders', (route) => route.fulfill({ json: { blind: kor, orders: [] } }));
+      await page.route(/\/api\/cash\/days\/[^/]+\/whatsapp$/, (route) => route.fulfill({ json: { text: 'Z' } }));
+      // Gün gerçekte kapanmadı: fişin fotoğraf kartı (panel bağlı) kapalı yanıtla gizlenir
+      await page.route(/\/api\/sync\/lafmaliyet\/gun\/[^/]+\/fotograf$/, (route) =>
+        route.fulfill({ json: { durum: 'kapali', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi: false, mesaj: null } }),
+      );
+      await page.route('**/api/cash/day/close', (route) => {
+        const s = detay.summary;
+        const summary = { ...s, countedCash: s.expectedCash - 500, cashDiff: -500, offDevice: { card: 12_000, cash: 3_000 }, voidAfterSendCount: 2, voided: s.voided + 3_000 };
+        return route.fulfill({ json: { day: { ...detay.day, closedAt: Date.now(), trainingDay: false }, summary: kor ? null : summary, lafmaliyet: kor ? null : detay.lafmaliyet, blind: kor } });
+      });
+      await page.goto(`${server.base}/kasa`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      if (!kor) {
+        await adim('ara-rapor', async () => {
+          const h = leaf.getByRole('heading', { name: 'Interim report (X)', exact: true });
+          await h.waitFor({ timeout: 8000 });
+          await leaf.getByRole('heading', { name: 'Sales and cash breakdown', exact: true }).waitFor({ timeout: 5000 });
+          kontrol(problems, 'ara rapor', await zMetinleri(h));
+        });
+      }
+      const pencere = page.getByRole('dialog').last();
+      await adim('hareketler', async () => {
+        await page.getByRole('button', { name: 'End of day (Z)' }).filter({ visible: true }).first().click({ timeout: 5000 });
+        const bolum = pencere.locator('section[aria-labelledby]').filter({ has: page.getByRole('heading', { name: 'Cash movements', exact: true }) });
+        await bolum.waitFor({ timeout: 8000 });
+        await bolum.getByRole('button', { name: 'Add expense', exact: true }).waitFor({ timeout: 5000 });
+        await bolum.getByText('To: Bank', { exact: false }).first().waitFor({ timeout: 5000 });
+        kontrol(problems, 'kasayı say › hareketler', await metinler(bolum));
+      });
+      await adim('ozet', async () => {
+        // Sayım 1 (kalan açılıştan az: teslim yok, alıcı istenmez); adımlar alt çubuğun son düğmesiyle
+        await pencere.getByRole('button', { name: '1', exact: true }).filter({ visible: true }).first().click({ timeout: 5000 });
+        for (let i = 0; i < 3; i++) {
+          await pencere.locator('div.border-t.pt-3').last().locator('button').last().click({ timeout: 5000 });
+          await page.waitForTimeout(300);
+        }
+        const ozet = page.locator('section[aria-label="End of day summary"]');
+        await ozet.waitFor({ timeout: 8000 });
+        await ozet.getByText(/^Detailed end of day saved/).waitFor({ timeout: 5000 });
+        if (kor) await ozet.getByText('Your count was saved; the difference is on the manager’s screen.', { exact: true }).waitFor({ timeout: 5000 });
+        else {
+          await ozet.getByText('Cash difference', { exact: true }).waitFor({ timeout: 5000 });
+          await ozet.getByText(/^To:/).first().waitFor({ timeout: 5000 });
+          await ozet.getByText('Bank', { exact: true }).first().waitFor({ timeout: 5000 });
+        }
+        kontrol(problems, 'gün sonu özeti', await metinler(ozet));
+      });
+      if (!kor) {
+        await adim('z-raporu', async () => {
+          await page.getByRole('dialog').last().locator('details > summary').click({ timeout: 5000 });
+          const h = page.getByRole('dialog').last().locator('details h2').first();
+          await h.waitFor({ timeout: 5000 });
+          const z = page.getByRole('dialog').last().locator('details');
+          await z.getByRole('heading', { name: 'Asil admin panel report', exact: true }).waitFor({ timeout: 5000 });
+          await z.getByText('Voided', { exact: true }).waitFor({ timeout: 5000 });
+          await z.getByText(/^To: Bank/).first().waitFor({ timeout: 5000 });
+          kontrol(problems, 'ayrıntılı Z raporu', await zMetinleri(h));
         });
       }
     } finally {

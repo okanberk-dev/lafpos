@@ -11,7 +11,7 @@ import type { ZSummary } from '@shared/types';
 import type { ClosedOrderDetailDTO } from '@shared/history';
 import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { iadeNo } from '@shared/iade';
-import { fisDili } from '@shared/profil';
+import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
@@ -293,6 +293,12 @@ const fisTarihi = (boot: BootstrapDTO, ms: number) => (boot.profil && fisDili(bo
  * bayt bayt kilitlidir (tests/fixtures/fis-dili-tr.golden.json) ve bu iş onu değiştirmez
  */
 const magazaDuzeni = (boot: BootstrapDTO) => fisDili(boot.profil) !== 'tr' && !kapiAcik('masa', boot.profil);
+
+/**
+ * Z'nin iptal satırında "hazırlandıktan sonra" yazılmayan şube: dili Türkçe olmayan, bar ve mutfak ekranı kapalı (mağaza).
+ * Z fişi ve Z ekranı (src/pages/cash/ZView.tsx) aynı kapıyı okur; Türkiye'de (kafe ve mağaza) satır yerinde
+ */
+export const zMutfaksiz = (profil: SubeProfili | null | undefined) => fisDili(profil) !== 'tr' && !kapiAcik('mutfak', profil);
 
 /** Siparişin yeri (kafe düzeni): masanın adı, masa no / numaratör ya da siparişin türü */
 const fisYeri = (order: Pick<OrderDTO, 'tableName' | 'numarator' | 'type'>, dil: Dil) =>
@@ -658,7 +664,7 @@ export function StoreCopyReceipt({
 export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: BootstrapDTO; date: string; zNo: number; s: ZSummary; closedAt: number | null; trainingDay?: boolean | null }) {
   const dil = fisDili(boot.profil);
   const egitim = egitimGunu(boot, { kapali: closedAt != null, trainingDay });
-  const mutfaksiz = dil !== 'tr' && !kapiAcik('mutfak', boot.profil);
+  const mutfaksiz = zMutfaksiz(boot.profil);
   return (
     <div className="rc">
       <Header boot={boot} title={closedAt ? cevir(dil, 'fis.z.baslik', { no: zNo }) : cevir(dil, 'fis.x.baslik')} />
