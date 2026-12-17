@@ -17,7 +17,7 @@ import { addDays } from '@shared/time';
 import type { IadeAramaSatiri, IadeAyarDTO, IadeBugunSatiri, IadeBelgesiDTO, IadeSiparisDTO, OncekiGunIadeleri } from '@shared/types';
 import { vergiDokumuTopla } from '@shared/vergi';
 import { type DB, schema, type Tx } from '../db/client';
-import { type Actor, need, needDirect } from '../lib/auth';
+import { type Actor, type AuthUser, need, needDirect, seesCashNumbers } from '../lib/auth';
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { paraKesri } from '@shared/money';
@@ -334,9 +334,10 @@ export function iadeAra(t: Tx | DB, actor: Actor, input: IadeAramaGirdisi): Iade
  * Aramayla eşleşen bugünün fişleri (KS14; KP-19/3): burada iade edilmez (yazma ve döküm 409 `iade_bugun`), ekran onları
  * "bulunamadı" yerine ayrı listede Siparişler › kapanana yönlendirir. Yalnız fiş no ya da işlem koduyla aranınca; tarih ve
  * tutar süzgeci de uyar (tarih aralığı bugünü dışarıda bırakırsa boş). Kapanmış, kasada satılmış fiş (sitede ödenmiş ve
- * platform siparişi değil): Siparişler'de kalem iadesi ve satış iptali olanlar
+ * platform siparişi değil): Siparişler'de kalem iadesi ve satış iptali olanlar. Kör kasada (`seesCashNumbers` yok) ödemeler
+ * boş gelir: kasiyer numarayla tek tek arayıp günün nakit satışlarını toplayamaz (Kapanan listesi ve dökümüyle aynı)
  */
-export function iadeAraBugun(t: Tx | DB, input: IadeAramaGirdisi): IadeBugunSatiri[] {
+export function iadeAraBugun(t: Tx | DB, user: AuthUser, input: IadeAramaGirdisi): IadeBugunSatiri[] {
   const ham = (input.q ?? '').trim();
   const bugun = getOpenDay(t);
   if (!ham || !bugun) return [];
@@ -349,7 +350,7 @@ export function iadeAraBugun(t: Tx | DB, input: IadeAramaGirdisi): IadeBugunSati
   if (input.max != null) kosul.push(lte(O.total, input.max));
   const rows = t.select().from(O).where(and(...kosul)).orderBy(desc(O.closedAt)).limit(ARAMA_SINIRI).all();
   if (!rows.length) return [];
-  const odemeler = odemeleriOku(t, rows.map((o) => o.id));
+  const odemeler = seesCashNumbers(user) ? odemeleriOku(t, rows.map((o) => o.id)) : new Map<string, IadeBugunSatiri['payments']>();
   return rows.map((o) => ({ orderId: o.id, orderNo: o.no, closedAt: o.closedAt, total: o.total, payments: odemeler.get(o.id) ?? [] }));
 }
 

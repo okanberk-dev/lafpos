@@ -14,6 +14,7 @@ import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader }
 import { Stage } from '@/components/ui/Stage';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
+import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useKisaTarih, useT } from '@/lib/dil';
@@ -240,10 +241,14 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
 
 /**
  * Aramayla eşleşen bugünün fişleri (KS14; KP-19/3): burada iade edilmez (sunucu 409 `iade_bugun`), "bulunamadı" yerine ayrı
- * listede. Satır Siparişler › Kapanan'ı o fişin numarasıyla aranmış ve dökümü açık açar (kalem iadesi, satışın iptali)
+ * listede. Satır Siparişler › Kapanan'ı o fişin numarasıyla aranmış ve dökümü açık açar (kalem iadesi, satışın iptali);
+ * Siparişler'e giremeyen rolde (ne `siparis.al` ne `paket.yonet`) bağlantısız, notu işi yetkiliye bırakır
  */
-function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: string }) {
+export function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: string }) {
   const t = useT();
+  const can = useCan();
+  // Siparişler'e girebilen rol (adresin koruması gibi); giremeyen özel rolde satır bağlantısız, not ne yapılacağını söyler
+  const acabilir = can('siparis.al') || can('paket.yonet');
   return (
     <section aria-labelledby="iade-bugunun-fisi" className="border-t border-[var(--admin-divider)]" data-iade-bugun>
       <div className="px-4 pb-1 pt-3">
@@ -253,13 +258,9 @@ function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: str
         <p className="mt-0.5 text-xs text-muted">{t('siparisler.bugunFis.metin')}</p>
       </div>
       <ul className="divide-y divide-[var(--admin-divider)]">
-        {rows.map((r) => (
-          <li key={r.orderId}>
-            <Link
-              to="/siparisler"
-              state={kapananDurumu(r.orderId, r.orderNo)}
-              className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
-            >
+        {rows.map((r) => {
+          const icerik = (
+            <>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-sm font-semibold">{t('iade.fisNo', { no: r.orderNo })}</span>
@@ -274,13 +275,33 @@ function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: str
                     ))}
                   </span>
                 )}
-                <span className="mt-0.5 block text-xs font-semibold text-primary-ink">{t('siparisler.bugunFis.ac')}</span>
+                {acabilir ? (
+                  <span className="mt-0.5 block text-xs font-semibold text-primary-ink">{t('siparisler.bugunFis.ac')}</span>
+                ) : (
+                  <span className="mt-0.5 block text-xs text-muted">{t('siparisler.bugunFis.yetkisiz')}</span>
+                )}
               </span>
               <span className="tabular shrink-0 text-sm font-semibold">{tl(r.total)}</span>
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
-            </Link>
-          </li>
-        ))}
+              {acabilir && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
+            </>
+          );
+          const satir = 'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left';
+          return (
+            <li key={r.orderId}>
+              {acabilir ? (
+                <Link
+                  to="/siparisler"
+                  state={kapananDurumu(r.orderId, r.orderNo)}
+                  className={cn(satir, 'transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none')}
+                >
+                  {icerik}
+                </Link>
+              ) : (
+                <div className={satir}>{icerik}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

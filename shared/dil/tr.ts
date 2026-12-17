@@ -1432,6 +1432,7 @@ export const tr = {
   'siparisler.bugunFis.metin': 'Bugünün fişi burada iade edilmez. Siparişler › Kapanan’da açıp kalem iade edin ya da satışı iptal edin',
   'siparisler.bugunFis.saat': 'bugün {saat}',
   'siparisler.bugunFis.ac': 'Siparişler’de aç',
+  'siparisler.bugunFis.yetkisiz': 'Siparişler’den yetkili yapar',
 
   // ── Mağaza kasasının satış ekranı (KP-15a; src/pages/order/perakende): "adisyon" ve "masa" geçmez ──
   'perakende.baslik': 'Satış',

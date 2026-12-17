@@ -344,6 +344,31 @@ const turkceKalan = (html: string) =>
     .filter((s) => TURKCE.test(s));
 
 describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
+  it('İade aramasının bugünkü listesi: Siparişler\'e girebilen rolde bağlantı, giremeyende bağlantısız not (iki dilde)', async () => {
+    const { BugununFisleri } = (await load('src/pages/IadePage.tsx')) as { BugununFisleri: FC<Record<string, unknown>> };
+    const rows = [{ orderId: 'o1', orderNo: 12, closedAt: AN, total: 289_000, payments: [] }];
+    const cizListe = (perms: string[]) => ciz(istemci(perms), createElement(BugununFisleri, { rows, aranan: '12' }), '/iade');
+    for (const perms of [['iade.yap', 'siparis.al'], ['iade.yap', 'paket.yonet']]) {
+      const html = cizListe(perms);
+      expect(html).toContain('href="/siparisler"');
+      expect(html).toContain('Siparişler’de aç');
+      expect(html).not.toContain('Siparişler’den yetkili yapar');
+    }
+    // Yalnız iade yetkili özel rol: Siparişler'in koruması onu ana ekrana atardı
+    const yetkisiz = cizListe(['iade.yap']);
+    expect(yetkisiz).not.toContain('<a ');
+    expect(yetkisiz).toContain('Siparişler’den yetkili yapar');
+    expect(yetkisiz).not.toContain('Siparişler’de aç');
+    for (const s of ['Bugünün fişi', 'Fiş #12', 'bugün 14:05']) expect(yetkisiz, s).toContain(s);
+    dilde('en');
+    const en1 = cizListe(['iade.yap', 'siparis.al']);
+    const en2 = cizListe(['iade.yap']);
+    expect(en1).toContain('Open in Orders');
+    expect(en2).toContain('A manager does this in Orders');
+    for (const s of ['Today’s receipts', 'Receipt #12', 'today 14:05']) expect(en2, s).toContain(s);
+    expect([...turkceKalan(en1), ...turkceKalan(en2)]).toEqual([]);
+  });
+
   it('Kapanan listesi ve iade aramasından gelen fişin dökümü (kalem iadesi ve iptal düğmeleriyle)', async () => {
     const { ClosedOrders } = (await load('src/pages/orders/ClosedOrders.tsx')) as { ClosedOrders: FC<Record<string, unknown>> };
     const cizKapanan = () => {

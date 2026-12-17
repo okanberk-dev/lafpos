@@ -360,7 +360,8 @@ describe('mağaza kasasında günler arası iade', () => {
 
   it('bugünün fişi (KS14): aramada "bulunamadı" yerine ayrı listede (Siparişler › kapananlara); yazma yine 409, eşleşmeyince yanıt eskisi gibi', async () => {
     type Yanit = { rows: IadeAramaSatiri[]; todayRows?: IadeBugunSatiri[] };
-    const ara = async (body: Record<string, unknown>) => (await h.call<Yanit>('kasa', 'POST', '/iade/ara', body)).json;
+    // Ödemeleri görebilen kullanıcı (kasa rakamları açık); kör kasiyerin yanıtı aşağıda
+    const ara = async (body: Record<string, unknown>) => (await h.call<Yanit>('mudur', 'POST', '/iade/ara', body)).json;
     // Bugünün nakit ve kodlu kart satışı; açık satış ve sitede ödenmiş satış listeye girmez
     const g = await satis([[ids.havlu, 1]]);
     const k = await satis([[ids.defter, 2]], async (o) => {
@@ -387,6 +388,12 @@ describe('mağaza kasasında günler arası iade', () => {
     expect('todayRows' in (await ara({ q: String(g.no), min: g.total + 100 }))).toBe(false);
     expect((await ara({ q: String(g.no), from: bugun, to: bugun, min: g.total, max: g.total })).todayRows?.map((r) => r.orderId)).toEqual([g.id]);
     expect('todayRows' in (await ara({ from: addDays(bugun, -5) }))).toBe(false);
+    // Kör kasa (AGENTS kural 3): kasa rakamlarını görmeyen kasiyere bugünün fişi ödemesiz gelir; numarayla tek tek arayıp
+    // günün nakit satışlarını toplayamasın (Kapanan listesi `methods: []`, döküm `paymentsHidden` ile aynı)
+    const kor = async (body: Record<string, unknown>) => (await h.call<Yanit>('kasa', 'POST', '/iade/ara', body)).json;
+    expect((await h.ok<{ paymentsHidden: boolean }>('kasa', 'GET', `/history/orders/${g.id}`)).paymentsHidden).toBe(true);
+    expect((await kor({ q: String(g.no) })).todayRows).toEqual([{ orderId: g.id, orderNo: g.no, closedAt: g.closedAt, total: g.total, payments: [] }]);
+    expect((await kor({ q: 'bugun5' })).todayRows?.map((r) => [r.orderId, r.payments])).toEqual([[k.id, []]]);
     // Eşleşen bugünkü fiş yoksa yanıt eskisiyle aynı: yalnız `rows`
     const yok = await h.call('kasa', 'POST', '/iade/ara', { q: 'YOK999' });
     expect(JSON.stringify(yok.json)).toBe('{"rows":[]}');

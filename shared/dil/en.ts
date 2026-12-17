@@ -1349,6 +1349,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'siparisler.bugunFis.metin': 'Today’s receipts aren’t returned here. Open the receipt in Orders › Closed to return items or void the sale',
   'siparisler.bugunFis.saat': 'today {saat}',
   'siparisler.bugunFis.ac': 'Open in Orders',
+  'siparisler.bugunFis.yetkisiz': 'A manager does this in Orders',
 
   'perakende.baslik': 'Sale',
   'perakende.no': 'Sale #{no}',

@@ -76,7 +76,7 @@ iadeRoutes.post('/ara', async (c) => {
   );
   const actor = actorFrom(c, input.approverPin);
   const rows = iadeAra(db, actor, input);
-  const todayRows = iadeAraBugun(db, input);
+  const todayRows = iadeAraBugun(db, c.get('user'), input);
   return c.json(todayRows.length ? { rows, todayRows } : { rows });
 });
 
