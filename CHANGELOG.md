@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.11 (17 Aralık 2026)
+
+- İngilizce kullanan mağazada gün sonu özeti ve Z raporu ekranı İngilizce; banka teslimi "Bank" görünür. Mağazada kafeye
+  özgü "yazarkasadan geçmeyen" ve "hazırlandıktan sonra iptal" satırları çıkmaz.
+
 ## 0.68.10 (17 Aralık 2026)
 
 - Kasa İngilizceyken gün sonu baştan sona İngilizce açılır: açık satışlar, kasa sayımı, devredilecek nakit ve günün
