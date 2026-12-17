@@ -30,8 +30,10 @@ describe('sitesiz kasada site sözü geçmeyen adlar', () => {
       const kod = oku(f);
       expect(kod, f).not.toMatch(/PERMISSIONS\[/);
       expect(kod, f).toMatch(/useSiteBagli\(\)/);
-      expect(kod, f).toMatch(/permissionLabel\(/);
+      // Onay penceresi (KS07) adı ekranın dilinde `yetkiAdi`'ndan alır; o site bağını permissionLabel'a geçirir
+      expect(kod, f).toMatch(f === 'src/lib/approval.tsx' ? /yetkiAdi\(pending\.permission, dil, site, profil\)/ : /permissionLabel\(/);
     }
+    expect(oku('shared/profil-ekranlari.ts')).toMatch(/if \(dil === VARSAYILAN_DIL\) return permissionLabel\(perm, site\);/);
   });
 
   it('site bağı kendi isteğini atmaz: önbellekteki açılış verisini okur, yoksa siteli sayar', () => {

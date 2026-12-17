@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cevir, tr } from '@shared/dil';
 import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -64,12 +65,15 @@ describe('ekranın kuralları (kaynak)', () => {
   it('açık hesap sınırını aşan yazım düğmede engellenir; kısmi açık hesap "alındı" değil "yazıldı" der', () => {
     const pay = src('PaymentModal.tsx');
     expect(pay).toMatch(/const valid = [^;]*!cariOver/);
-    expect(pay).toMatch(/const payStep = cariOver\s*\? 'Açık hesap sınırı aşılıyor'/);
-    expect(pay).toMatch(/açık hesaba yazıldı/);
+    // Metinler sözlükte (KS08): Türkçesi eski metnin aynısı
+    expect(pay).toMatch(/const payStep = cariOver\s*\? tt\('odeme\.adim\.sinirAsiliyor'\)/);
+    expect(tr['odeme.adim.sinirAsiliyor']).toBe('Açık hesap sınırı aşılıyor');
+    expect(pay).toMatch(/tt\('odeme\.acikHesabaYazildi'/);
+    expect(cevir('tr', 'odeme.acikHesabaYazildi', { tutar: '₺90,00' })).toBe('₺90,00 açık hesaba yazıldı');
   });
 
   it('ödeme iptali bankada iptal edilecek tutarı (bahşiş dahil) söyler', () => {
-    expect(src('PaymentModal.tsx')).toMatch(/body: `\$\{p\.methodName\} · \$\{tl\(p\.amount \+ p\.tip\)\}/);
+    expect(src('PaymentModal.tsx')).toMatch(/body: tt\('odeme\.iptal\.govde', \{ odeme: `\$\{p\.methodName\} · \$\{tl\(p\.amount \+ p\.tip\)\}/);
   });
 
   it('hediye içecekten sonra adisyondaki damga sayısı hemen düşer (düğme ikinci hediyeye açık kalmaz)', () => {

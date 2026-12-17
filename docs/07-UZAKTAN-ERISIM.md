@@ -442,11 +442,21 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       ekleri (perakende satış, iade, stok) Uzaktan'da açılmaz: adisyon ve ürün ekranları salt okunur kalır. Şube değişince
       yeni kasanın açılış verisiyle yeniden kurulur; hızlı geçişte geç dönen önceki kasanın yanıtı yeni kasanın biçimini
       ezmez (istek anındaki kasa tutulur). "Tümü"de profil yok sayılır: Türk lirası ve kapısız (yukarıdaki toplam aynı).
-      Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar; para birimi seçili şubeninkinden başka olan sütun
-      burada yazılmaz ("Başka para biriminde: şubeyi seçip değiştirin"). Profilsiz kasada (Tuzla, Marina) çizim bugünkü
-      gibi. Henüz değil: menü fiyat penceresinin ve ürün formlarının ₺ etiketleri, Kasa sekmesinin kafe kartları (KP-11'in
-      4. dilimi); Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim); raporun vergi kodları ve asistanın tek şube
+      Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar. Profilsiz kasada (Tuzla, Marina) çizim bugünkü gibi.
+      Henüz değil: Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim); raporun vergi kodları ve asistanın tek şube
       araçları (3. dilim).
+    - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
+      (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
+      ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:
+      para birimi seçili şubeninkinden başka olan sütun da burada yazılır (önceki "Başka para biriminde: şubeyi seçip
+      değiştirin" kilidi kalktı). Ürün formlarının, seçenek grubunun ve açılış nakdinin etiketleri seçili kasanın simgesiyle;
+      toplu değişimin yuvarlaması şubenin parasıyla ("Tam şilin", "KES 5"; tam şilinde kuruşlu seçenek yok). Kasa sekmesinde
+      servis modu (masa kapısı), paket servis anahtarları (paket platformu) ve yerel ikizler (site) kartı kasanın profil
+      kapısıyla: mağazada yok. Büyük boy uyarısında paneldeki satış adı seçili kasanın ülkesinin büyük harfiyle yazılır
+      (Kenya'da "PILLOW", Türkiye'de ve "Tümü"de bugünkü gibi "PİLLOW"; kasanın kendi kuralı, shared/pos-name.ts). Patron
+      panelinin ödeme dağılımında yemek kartı satırı yemek kartı kapısıyla: mağazada yok, adıyla o gruba düşecek ödeme
+      Diğer'e girer. Raporların "Adisyon" sekmesi bilerek kalır: mağazada da satışların tek listesi (garson sütunu zaten
+      "Kasiyer"). Profilsiz kasada ve "Tümü"de çizim bayt bayt aynı.
     - **Bütçe:** rakamlar kasanın itmesinde özetten çıkarılıp sürüm kaydına yazılır (`s`: gün, ciro, adisyon, açık
       adisyon ve tutarı; `a`: kasanın şube adı; `p`: para biçimi, yalnız Türk lirası değilse, en çok ~70 bayt), ek komut
       yok; bu sürümden önce yazılmış kayıtta yok, kasanın sonraki itmesi (en geç 5-15 dk) yazar, o arada şube "rakam

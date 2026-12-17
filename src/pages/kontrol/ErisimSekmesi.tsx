@@ -201,7 +201,8 @@ function UyeSatiri({
           )}
           {!u.sabit && (
             <>
-              <label className="min-w-0 max-sm:flex-1">
+              {/* Telefonda seçim kutusu en az kendi eni (min-w-36) kadar yer ister: sığmazsa Kaldır alt satıra iner */}
+              <label className="min-w-0 max-sm:flex-[1_1_9rem]">
                 <span className="sr-only">{u.eposta} rolü</span>
                 <Select value={u.rol} disabled={!!kapali || mesgul} title={kapali ?? undefined} onChange={(e) => onRol(e.target.value as DavetRolu)} className="min-w-36">
                   {DAVET_ROLLERI.map((r) => (

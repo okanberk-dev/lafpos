@@ -379,11 +379,8 @@ const IZINLI: Record<string, number> = {
   'shared/money.ts': 10,
   'shared/panel-fiyat.ts': 1,
   'shared/surum-donusu.ts': 1,
-  'src/pages/kontrol/FiyatPenceresi.tsx': 5,
-  'src/pages/kontrol/KasaGunAyarlari.tsx': 1,
-  'src/pages/kontrol/MenuDuzeni.tsx': 4,
-  'src/pages/kontrol/TopluPenceresi.tsx': 1,
-  // Türk lirasında bugünkü sınır metinleri; başka para birimli kasa seçiliyken ekranın biçimiyle (KP-11/2)
+  // Türk lirasında bugünkü sınır metinleri; başka para birimli kasa seçiliyken ekranın biçimiyle (KP-11/2). Uzaktan'ın
+  // öteki yönetim ekranları etiketi biçimleyicinin simgesinden yazar (KP-11/4)
   'src/pages/kontrol/yardimci.ts': 2,
 };
 

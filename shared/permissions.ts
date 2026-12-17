@@ -55,7 +55,7 @@ export type Permission = keyof typeof PERMISSIONS;
  * Site bağı olmayan kasada (DS-2, Ş-E9; sunucunun `siteLinked()`) site sözü geçen yetki adları: yetki aynı, ad kasanın
  * gerçeğine göre. Anahtar ve kayıtlı rol setleri değişmez, yalnız görünen ad
  */
-const SITESIZ_ADLAR: Partial<Record<Permission, string>> = {
+export const SITESIZ_ADLAR: Partial<Record<Permission, string>> = {
   'senkron.yonet': 'Asil yönetim paneli bağlantısı',
 };
 

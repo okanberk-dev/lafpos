@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef 
 import { useAcilisTut } from '@/lib/acilis';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { Illustration, type IllustrationName } from '../Illustration';
 import { Button } from './Button';
 import { initialsInk } from './initials';
@@ -172,13 +173,14 @@ export function Spinner({ className }: { className?: string }) {
  * İlk açılışta (index.html'in açılış ekranı duruyorken) ekranı tutar ve bir şey çizmez: ilk ekranın parçası ve verisi
  * gelene dek marka ekranı kalır, kabukta çark görünmez (src/lib/acilis.ts)
  */
-export function PageLoading({ label = 'Yükleniyor…', delay = 300 }: { label?: string; delay?: number }) {
+export function PageLoading({ label, delay = 300 }: { label?: string; delay?: number }) {
+  const t = useT();
   if (useAcilisTut('ekran')) return null;
   return (
     <div role="status" className="grid h-full min-h-40 place-items-center text-muted">
       <div className={cn('flex items-center gap-2 text-sm', delay > 0 && 'animate-delayed')} style={delay > 0 ? ({ '--delay': `${delay}ms` } as CSSProperties) : undefined}>
         <Spinner />
-        {label}
+        {label ?? t('ui.yukleniyor')}
       </div>
     </div>
   );
@@ -264,6 +266,7 @@ export function ErrorState({
   large?: boolean;
   className?: string;
 }) {
+  const t = useT();
   const network = error instanceof ApiError && error.status === 0;
   const Icon = network ? WifiOff : AlertTriangle;
   return (
@@ -286,7 +289,7 @@ export function ErrorState({
           {onRetry && (
             // Tam ekranda tek büyük eylem; kart ve sayfada sayfanın ikinci eylemiyle (`action`, sm) aynı boy
             <Button size={large ? 'md' : 'sm'} icon={<RotateCcw className="size-4" />} loading={retrying} onClick={onRetry}>
-              Yeniden dene
+              {t('ui.yenidenDene')}
             </Button>
           )}
           {action}
@@ -332,8 +335,9 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
+  const t = useT();
   return (
-    <div role="status" aria-label="Yükleniyor…" className={cn('space-y-3 p-4', className)}>
+    <div role="status" aria-label={t('ui.yukleniyor')} className={cn('space-y-3 p-4', className)}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3">
           <Skeleton className="size-9 rounded-lg" />

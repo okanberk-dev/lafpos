@@ -3483,6 +3483,20 @@ anabilir) buluta ve denetim kaydına yazılmaz. Geri çağırmanın yanıtı yol
 yineler; sunucu ilk sonucu kasa içi `sync_state`'te (`geri-cagir:` anahtarı: satış, kişi ve sonuç; 24 saat) tutar ve
 yinelemeye onu döner, ikinci kez yazmaz.
 
+**Satırın adedinde ve iptalinde yineleme anahtarı (KS05):** yine kasa içi, panele ve siteye yeni istek yok; göç, profil
+seviyesi ve menü kipi seviyesi yok. Adet ucu ve kalem iptali (`POST /api/orders/:id/items/:itemId/void`) isteğe bağlı
+`istek` alır (geri çağırmanın deseni, `^[A-Za-z0-9_-]{8,64}$`). Sunucu ilk isteği yazarken kimliği aynı işlemde kasa içi
+`sync_state`'e yazar (`satir-istek:` anahtarı: işlem, satış, satır, kişi ve işi belirleyen gövde, yani adet; iptalde adet ve
+neden; 24 saat); reddedilen ya da yetkili onayı isteyen deneme kimliği harcamaz. Aynı kişinin aynı kimlikli yinelemesi hiçbir
+şey yazmaz, satışın güncel hâlini alır. Aynı kimlik başka kişiden, başka satış ya da satırdan, başka işlemden ya da başka
+gövdeyle gelirse `409 istek_kullanildi` ve hiçbir şey yazılmaz (yeni istek sayılsaydı ilk isteğin kaydı ezilir, ilk kasanın
+yinelemesi ikinci kez yazardı). Kimliksiz istek (kafe ekranı, eski istemci) bugünkü gibi yazar ve kayıt tutmaz; kafe
+kasasında adet ucu kimlikle de `403 profil_kapali`. İptal ucu kimliği kafe kasasında da tanır ve kaydını yazar: kafe ekranı
+kimlik göndermediği için kafenin çıktısı değişmez, profil kapısı ise kafenin iptal yoluna profil okuması eklerdi. Mağazanın satış ekranı her okutma, adet artışı, azaltma ve satır silme
+için yeni kimlik üretir (yeni satırın kalem gönderimi zaten `clientBatchId` taşır); yanıt alınamazsa aynı kimlikle yanıt
+gelene dek yineler (0,8, 2, 4 sn, sonra 5 sn'de bir; kasiyer bir kez uyarılır) ve kuyrukta ya da yolda istek varken Ödeme
+ile sıfır tutarlı Kapat kapalıdır.
+
 **PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
 takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;
 onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi

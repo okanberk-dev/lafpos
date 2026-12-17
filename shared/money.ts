@@ -414,9 +414,12 @@ export function tlParcalari(k: Kurus): { simge: string; tam: string; kesir: stri
   return etkin.tlParcalari(k);
 }
 
-/** Süreçteki yerelin ondalık ve binlik ayracı (tuş takımıyla yazılan tutarın gösterimi): TRY "," ve ".", en-KE "." ve "," */
-export function paraAyraclari(): { ondalik: string; binlik: string } {
-  return ayraclar(etkin.yerel);
+/**
+ * Yerelin ondalık ve binlik ayracı (tuş takımıyla yazılan tutarın gösterimi, fiyat kutusunun ilk değeri): TRY "," ve ".",
+ * en-KE "." ve ",". Verilmezse süreçteki biçiminki
+ */
+export function paraAyraclari(p: Pick<ParaBicimi, 'yerel'> = etkin): { ondalik: string; binlik: string } {
+  return ayraclar(p.yerel);
 }
 
 /** Tutar metninde kuruşu başlatan ayraç: TRY ","; kesirsiz birimde (tam şilin) "" (kuruş kuyruğu yok) */

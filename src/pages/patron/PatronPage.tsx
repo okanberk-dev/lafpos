@@ -19,6 +19,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { onLive } from '@/lib/live';
+import { useKapi } from '@/lib/profilKapisi';
 import { staleCostsText } from '@/lib/lafmaliyet';
 import { hourBars } from '@/lib/period';
 import { toast } from '@/lib/toast';
@@ -153,6 +154,8 @@ export default function PatronPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const boot = useBoot();
+  // Ödeme dağılımının yemek kartı satırı şubenin kapısıyla (mağazada ve Türkiye dışında yok; Uzaktan'da seçili kasanın)
+  const yemekKarti = useKapi('yemekKarti');
   const me = useAuth((s) => s.me)!;
   const sizeLabels = boot.settings.sizeLabels;
   const now = useTick(30_000);
@@ -473,7 +476,7 @@ export default function PatronPage() {
                   onOpen={() => setDokum(true)}
                   chart={<CompareBars today={d.netSales} items={kiyas.compares.map((c) => ({ key: c.key, label: COMPARE_SHORT[c.key], value: c.value ? c.value.netSales : null }))} />}
                 />
-                <PaymentGaugeCard payments={d.payments} />
+                <PaymentGaugeCard payments={d.payments} yemekKarti={yemekKarti} />
               </div>
               <KiyasDokum open={dokum} onClose={() => setDokum(false)} mode={kiyas.mode} now={d.now} today={{ date: d.date, netSales: d.netSales, receipts: d.orders }} compares={kiyas.compares} periods={st?.periods} />
             </div>

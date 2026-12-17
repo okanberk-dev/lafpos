@@ -507,25 +507,25 @@ export function PaymentModal({
     // sanılıp ödeme ikinci kez alınmasın). Açık hesapta para alınmaz: tutar müşterinin hesabına yazılır
     if (method.kind === 'cari') {
       const owner = res.order.customer?.name;
-      toast.ok(`${shareLabel ? `Pay ${shareLabel}` : tl(res.amount)} açık hesaba yazıldı${owner ? ` · ${owner}` : ''}`);
+      toast.ok(`${tt('odeme.acikHesabaYazildi', { tutar: shareLabel ? `Pay ${shareLabel}` : tl(res.amount) })}${owner ? ` · ${owner}` : ''}`);
       return;
     }
-    toast.ok(shareLabel ? `Pay ${shareLabel} alındı · ${method.name}` : `${tl(res.amount + tip)} alındı · ${method.name}${tip > 0 ? ` · ${tl(tip)} bahşiş dahil` : ''}`);
+    toast.ok(shareLabel ? `Pay ${shareLabel} alındı · ${method.name}` : `${tt('odeme.alindiBildirim', { tutar: tl(res.amount + tip), tur: method.name })}${tip > 0 ? ` · ${tl(tip)} bahşiş dahil` : ''}`);
   };
 
   const refund = async (p: OrderDTO['payments'][number]) => {
     const reason = await promptDialog({
-      title: 'Ödeme iptali',
+      title: tt('odeme.iptal.baslik'),
       // Bahşiş de ödemeyle birlikte düşer: tutar bankanın POS'unda iptal edilecek olandır (ödeme düğmesindeki gibi)
-      body: `${p.methodName} · ${tl(p.amount + p.tip)}${p.tip > 0 ? ` (${tl(p.tip)} bahşiş dahil)` : ''}. İptal denetim kaydına yazılır`,
-      label: 'Neden',
-      placeholder: 'Ör. yanlış tutar girildi',
+      body: tt('odeme.iptal.govde', { odeme: `${p.methodName} · ${tl(p.amount + p.tip)}${p.tip > 0 ? ` (${tl(p.tip)} bahşiş dahil)` : ''}` }),
+      label: tt('odeme.iptal.neden'),
+      placeholder: tt('odeme.iptal.ornek'),
       maxLength: 200,
-      required: 'İptal nedenini yazın',
-      confirmLabel: 'Ödemeyi iptal et',
+      required: tt('odeme.iptal.gerekli'),
+      confirmLabel: tt('odeme.iptalEt'),
     });
     if (!reason) return;
-    await act((pin) => post(`/orders/${order.id}/payments/${p.id}/refund`, { reason, approverPin: pin }), 'Ödeme iptal edildi');
+    await act((pin) => post(`/orders/${order.id}/payments/${p.id}/refund`, { reason, approverPin: pin }), tt('odeme.iptal.bildirim'));
   };
 
   // Pay fişi de hesap yazdırmadır: sunucuya işlenir (denetim kaydı, masada "hesap istendi", sonraki iptal alarmı)
@@ -596,7 +596,7 @@ export function PaymentModal({
   // bahşişi de içerir (bankanın POS'una girilen ve gün sonunda kart slipiyle karşılaştırılan tutar). Sınırı zaten dolu
   // açık hesaba hiçbir tutar yazılmaz: engel eksik adımlardan önce söylenir
   const payStep = cariOver
-    ? 'Açık hesap sınırı aşılıyor'
+    ? tt('odeme.adim.sinirAsiliyor')
     : splitBlocks
       ? 'Payları Paylaş’tan alın'
       : mode === 'paylas' && !split
@@ -606,11 +606,11 @@ export function PaymentModal({
         : mode === 'paylas' && !nextShare
           ? 'Kalanı Tutar’dan alın'
           : mode === 'kalem' && !picked.length
-            ? 'Ödenecek kalemleri seçin'
+            ? tt('odeme.adim.kalemSecin')
             : mode === 'tutar' && typed <= 0
-              ? 'Tutar girin'
+              ? tt('odeme.adim.tutarGirin')
               : !method
-                ? 'Ödeme türü seçin'
+                ? tt('odeme.adim.turSecin')
                 : route.block
                   ? 'Önce hesabı bahşişsiz alın'
                   : ref.eksik
@@ -620,7 +620,7 @@ export function PaymentModal({
                       : null;
   // Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi düğmede söylenir (kart ve yemekte onay)
   const offDevice = offDeviceLabel(route, method, amount + tip);
-  const payLabel = payStep ?? (method?.kind === 'cari' ? `${tl(amount)} açık hesaba yaz` : (offDevice?.label ?? `${tl(amount + tip)} ${method?.name ?? ''} al`));
+  const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method?.name ?? '' })));
   // Para üstü ve bahşiş notu yalnız düğme tutarı gösterirken (eksik adım varken "Para üstü" yanıltır)
   const changeNote = !payStep && change != null && change !== 0 ? change : null;
   const tipNote = !payStep && tip > 0 && method?.kind !== 'cari';
@@ -644,7 +644,7 @@ export function PaymentModal({
   const methodGroups = [
     { key: 'ana', label: null, items: boot.paymentMethods.filter((m) => m.kind === 'nakit' || m.kind === 'kart') },
     { key: 'yemek', label: 'Yemek kartı', items: boot.paymentMethods.filter((m) => m.kind === 'yemek') },
-    { key: 'diger', label: 'Diğer', items: boot.paymentMethods.filter((m) => m.kind !== 'nakit' && m.kind !== 'kart' && m.kind !== 'yemek') },
+    { key: 'diger', label: tt('odeme.grup.diger'), items: boot.paymentMethods.filter((m) => m.kind !== 'nakit' && m.kind !== 'kart' && m.kind !== 'yemek') },
   ].filter((g) => g.items.length > 0);
   const pickMethod = (m: PaymentMethodDTO) => {
     setMethod(m);
@@ -721,12 +721,12 @@ export function PaymentModal({
           )}
           {changeNote != null && changeNote > 0 && (
             <p className="text-sm text-ink-2">
-              Para üstü <span className="tabular font-headline text-lg font-bold text-ink">{tl(changeNote)}</span>
+              {tt('odemeSonuc.paraUstu')} <span className="tabular font-headline text-lg font-bold text-ink">{tl(changeNote)}</span>
             </p>
           )}
           {changeNote != null && changeNote < 0 && (
             <p className="text-sm text-[var(--admin-danger-ink)]">
-              Eksik <span className="tabular font-headline text-lg font-bold">{tl(-changeNote)}</span>
+              {tt('odeme.eksik')} <span className="tabular font-headline text-lg font-bold">{tl(-changeNote)}</span>
             </p>
           )}
           {tipNote && <p className="tabular text-xs text-muted">{tl(tip)} bahşiş dahil, ciroya girmez</p>}
@@ -764,7 +764,7 @@ export function PaymentModal({
   const anyRefundable = order.payments.some(refundable);
   const payments = order.payments.length > 0 && (
     <div>
-      <div className="mb-1.5 text-[13px] font-medium text-muted">Alınan ödemeler</div>
+      <div className="mb-1.5 text-[13px] font-medium text-muted">{tt('odeme.alinanlar')}</div>
       <ul className="divide-y divide-[var(--admin-divider)] rounded-xl border border-line">
         {order.payments.map((p) => (
           <li key={p.id} className={cn('flex items-center gap-2 py-1.5 pl-3 pr-1.5 text-sm', !!p.refundedAt && 'text-muted line-through')}>
@@ -787,8 +787,8 @@ export function PaymentModal({
             {/* İptal düğmesi olmayan satırda boşluk: tutarlar alt alta hizalı kalır */}
             {refundable(p) ? (
               <button
-                aria-label="Ödemeyi iptal et"
-                title="Ödemeyi iptal et"
+                aria-label={tt('odeme.iptalEt')}
+                title={tt('odeme.iptalEt')}
                 onClick={() => void refund(p)}
                 className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors duration-150 hover:bg-[var(--admin-danger-soft)] hover:text-[var(--admin-danger-ink)] active:bg-[var(--admin-danger-soft)] active:text-[var(--admin-danger-ink)] pointer-coarse:size-11"
               >
@@ -811,8 +811,8 @@ export function PaymentModal({
       // Geniş ekranda üç sütun için daha geniş (70rem); tablette ekranın eni
       className="sm:max-w-[70rem]"
       persistent={dirty}
-      title={`Ödeme · ${order.tableName ?? (order.numarator ? `${numaratorLabel(order.numarator)} · #${order.no}` : `#${order.no}`)}`}
-      subtitle={`Toplam ${tl(order.total)}${order.paid ? ` · ödenen ${tl(order.paid)}` : ''}`}
+      title={tt('odeme.baslik', { ad: order.tableName ?? (order.numarator ? `${numaratorLabel(order.numarator)} · #${order.no}` : `#${order.no}`) })}
+      subtitle={order.paid ? tt('odeme.altBaslikOdenen', { toplam: tl(order.total), odenen: tl(order.paid) }) : tt('odeme.altBaslik', { toplam: tl(order.total) })}
       footer={footer}
     >
       <div ref={panelRef} tabIndex={-1} className="outline-none">
@@ -830,24 +830,24 @@ export function PaymentModal({
         <div className="lp-pay">
           <div className="lp-pay-amount">
             <Segmented<Mode>
-              label="Ödeme yolu"
+              label={tt('odeme.yol')}
               value={mode}
               onChange={(m) => {
                 setMode(m);
                 setFocus('tutar');
               }}
               options={[
-                { value: 'tutar', label: 'Tutar' },
-                { value: 'kalem', label: 'Kalem seç' },
+                { value: 'tutar', label: tt('odeme.yol.tutar') },
+                { value: 'kalem', label: tt('odeme.yol.kalem') },
                 // Hesabı kişilere bölmek masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
                 ...(paylasAcik ? [{ value: 'paylas' as const, label: 'Paylaş' }] : []),
               ]}
             />
             {/* Tek satır: solda ne girildiği, sağda kalan (dar sütunda iki satıra kırılmaz) */}
             <div className="mb-2 mt-3 flex items-baseline justify-between gap-2 text-[13px]">
-              <span className="font-medium text-muted">{mode === 'tutar' ? 'Alınacak tutar' : mode === 'kalem' ? 'Ödenecek kalemler' : 'Paylar'}</span>
+              <span className="font-medium text-muted">{mode === 'tutar' ? tt('odeme.alinacakTutar') : mode === 'kalem' ? tt('odeme.odenecekKalemler') : 'Paylar'}</span>
               <span className="text-muted">
-                Kalan <span className="tabular font-headline text-[15px] font-bold tracking-tight text-ink">{tl(remaining)}</span>
+                {tt('odeme.kalan')} <span className="tabular font-headline text-[15px] font-bold tracking-tight text-ink">{tl(remaining)}</span>
               </span>
             </div>
 
@@ -858,7 +858,7 @@ export function PaymentModal({
                   onClick={() => setFocus('tutar')}
                   onFocus={() => setFocus('tutar')}
                   data-numpad-enter=""
-                  aria-label={`Alınacak tutar: ${amountText || '0'}`}
+                  aria-label={tt('odeme.alinacakTutarDeger', { deger: amountText || '0' })}
                   aria-pressed={focus === 'tutar'}
                   aria-invalid={overRemaining || undefined}
                   aria-describedby={overRemaining ? 'odeme-tutar-fazla' : undefined}
@@ -868,7 +868,7 @@ export function PaymentModal({
                 </button>
                 {overRemaining && (
                   <p id="odeme-tutar-fazla" role="alert" className="mt-1 text-sm text-[var(--admin-danger-ink)]">
-                    Kalandan fazla: en çok {tl(remaining)} alınır
+                    {tt('odeme.kalandanFazla', { tutar: tl(remaining) })}
                   </p>
                 )}
               </>
@@ -879,27 +879,29 @@ export function PaymentModal({
                 {/* Telefon ve tablette liste pencereyle birlikte kayar (iç içe kaydırma parmağı tutmaz); bilgisayarda kendi
                     kaydırıcısı, Seçilen toplamı hep altında görünür */}
                 <div className="scroll-thin space-y-1.5 lg:max-h-72 lg:overflow-y-auto">
-                  {unpaidItems.length === 0 && <p className="py-6 text-center text-sm text-muted">Ödenecek kalem kalmadı</p>}
+                  {unpaidItems.length === 0 && <p className="py-6 text-center text-sm text-muted">{tt('odeme.kalemKalmadi')}</p>}
                   {unpaidItems.map((i) => {
                     const left = i.qty - i.paidQty;
                     const sel = selection[i.id] ?? 0;
                     return (
                       <div key={i.id} className={cn('flex items-center gap-2 py-1 pl-3 pr-1', choice(sel > 0))}>
                         <button aria-pressed={sel > 0} className="min-h-11 min-w-0 flex-1 text-left" onClick={() => setSelection({ ...selection, [i.id]: sel === left ? 0 : left })}>
-                          <span className="block truncate text-sm font-medium text-ink">
+                          {/* Dar pencerede kısalan ad ipucunda (mağaza; 320 px telefonda adet seçicinin yanında). Kafede
+                              ipucu yok: kafe kasasının çizimi bayt bayt aynı kalır */}
+                          <span className="block truncate text-sm font-medium text-ink" title={magaza ? i.name : undefined}>
                             {i.name} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
                           </span>
                           <span className="tabular block text-xs text-muted">
-                            {left} adet · {tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining, paraKesri()))}
+                            {tt('odeme.kalemAdet', { adet: left, tutar: tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining, paraKesri())) })}
                           </span>
                         </button>
-                        <Stepper value={sel} max={left} label={`${i.name} adedi`} onChange={(v) => setSelection({ ...selection, [i.id]: v })} />
+                        <Stepper value={sel} max={left} label={tt('odeme.kalemAdedi', { ad: i.name })} onChange={(v) => setSelection({ ...selection, [i.id]: v })} />
                       </div>
                     );
                   })}
                 </div>
                 <div className="flex justify-between px-1 pt-3 text-sm font-semibold">
-                  <span>Seçilen</span>
+                  <span>{tt('odeme.secilen')}</span>
                   {/* Sunucunun alacağı: ödenecek kalanla sınırlı (ödeme düğmesindeki tutarla aynı) */}
                   <span className="tabular font-headline text-base">{tl(amount)}</span>
                 </div>
@@ -915,7 +917,7 @@ export function PaymentModal({
           <div className="lp-pay-methods space-y-4">
             <div>
               <div id={methodsId} className={SECTION}>
-                Ödeme türü
+                {tt('odeme.tur')}
               </div>
               {/* Türler gruplu: önce sık kullanılan nakit ve kart (iri), sonra yemek kartları, sonra öteki türler */}
               <div role="group" aria-labelledby={methodsId} className="space-y-3">
@@ -950,8 +952,8 @@ export function PaymentModal({
               {method?.kind === 'cari' &&
                 (cust ? (
                   <p className={cn('tabular mt-2 text-[13px]', cariOver ? 'text-[var(--admin-danger-ink)]' : 'text-ink-2')}>
-                    <span className="font-semibold">{cust.name}</span> · açık hesap {tl(cust.balance)} → {tl(cariAfter)}
-                    {cust.creditLimit != null && ` · sınır ${tl(cust.creditLimit)}${cariOver ? ' aşılıyor, yazılamaz' : ''}`}
+                    <span className="font-semibold">{cust.name}</span> · {tt('odeme.acikHesap.bakiye', { once: tl(cust.balance), sonra: tl(cariAfter) })}
+                    {cust.creditLimit != null && ` · ${tt('odeme.acikHesap.sinir', { sinir: tl(cust.creditLimit) })}${cariOver ? ` ${tt('odeme.acikHesap.asiliyor')}` : ''}`}
                   </p>
                 ) : (
                   <Notice
@@ -959,7 +961,7 @@ export function PaymentModal({
                     className="mt-2"
                     action={
                       <Button size="sm" icon={<UserPlus className="size-4" />} onClick={() => setCustomerOpen(true)}>
-                        Müşteri ekle
+                        {tt('odeme.musteriEkle')}
                       </Button>
                     }
                   >
@@ -989,13 +991,13 @@ export function PaymentModal({
 
             {method?.kind === 'nakit' && (
               <div>
-                <div className={SECTION}>Verilen</div>
+                <div className={SECTION}>{tt('odeme.verilen')}</div>
                 <button
                   ref={givenRef}
                   onClick={() => setFocus('verilen')}
                   onFocus={() => setFocus('verilen')}
                   data-numpad-enter=""
-                  aria-label={`Verilen nakit: ${givenText || '0'}`}
+                  aria-label={tt('odeme.verilenDeger', { deger: givenText || '0' })}
                   aria-pressed={focus === 'verilen'}
                   className={cn(typedField(focus === 'verilen'), 'py-2 text-2xl')}
                 >
@@ -1009,7 +1011,7 @@ export function PaymentModal({
                       focusTyped('verilen');
                     }}
                   >
-                    Tam
+                    {tt('odeme.tam')}
                   </QuickButton>
                   {suggestCash(amount + tip, boot.settings.quickCash).map((c) => (
                     <QuickButton
@@ -1060,7 +1062,7 @@ export function PaymentModal({
                       focusTyped('tutar');
                     }}
                   >
-                    Tamamı
+                    {tt('odeme.tamami')}
                   </QuickButton>
                   <QuickButton
                     onClick={() => {
@@ -1070,7 +1072,7 @@ export function PaymentModal({
                       focusTyped('tutar');
                     }}
                   >
-                    Yarısı
+                    {tt('odeme.yarisi')}
                   </QuickButton>
                 </div>
               )}

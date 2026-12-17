@@ -620,8 +620,8 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
     expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
     expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);
-    // Büyük boy değişince gönderilmeden önce onay istenir
-    expect(ekran).toMatch(/const uyari = boyUyarisi\(urun, r\.veri\);\s+if \(uyari && !\(await confirmDialog\(/);
+    // Büyük boy değişince gönderilmeden önce onay istenir (satış adı seçili kasanın ülkesinin büyük harfiyle, KP-11/4)
+    expect(ekran).toMatch(/const uyari = boyUyarisi\(urun, r\.veri, ulke\);\s+if \(uyari && !\(await confirmDialog\(/);
     expect(ekran).toContain("gonder({ tur: 'urun.duzenle', veri, ad })");
     expect(ekran).toContain("gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad })");
     // Kaldırılan ürünün geri dönüşü tek düğme: görünür yap, sonra satışa aç (kasa sırayla uygular)

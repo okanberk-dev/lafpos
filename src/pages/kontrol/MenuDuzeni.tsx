@@ -1,7 +1,7 @@
 import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, RotateCcw, Store, Trash2 } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { type KontrolGecmisi, type KontrolPaneli, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
-import { parseTL, tl, tlShort } from '@shared/money';
+import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
 import { TR_KDV_ORANLARI, TR_VARSAYILAN_KDV } from '@shared/vergi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -12,6 +12,7 @@ import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/shell';
+import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
@@ -443,7 +444,7 @@ function UrunEkle({
           </Select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Fiyat (₺)">
+          <Field label={`Fiyat (${paraSimgesi()})`}>
             <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
           </Field>
           <Field label="KDV">
@@ -486,6 +487,8 @@ function UrunDuzenlePenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
+  // Satış adının büyük harfi seçili kasanın ülkesiyle (boy uyarısı; "Tümü"de ve profilsiz kasada Türkiye)
+  const ulke = useProfil()?.ulke;
   const [ad, setAd] = useState(urun.ad);
   const [kategori, setKategori] = useState(urun.kategoriId);
   const [fiyat, setFiyat] = useState(fiyatGirdisi(urun.fiyat));
@@ -504,7 +507,7 @@ function UrunDuzenlePenceresi({
     if (!r.veri) return setHata('Değişiklik yok');
     setHata(null);
     // Büyük boy eklenip kaldırılınca paneldeki satış adı değişir: gönderilmeden önce söylenir, onay istenir
-    const uyari = boyUyarisi(urun, r.veri);
+    const uyari = boyUyarisi(urun, r.veri, ulke);
     if (uyari && !(await confirmDialog({ title: 'Paneldeki satış adı değişecek', body: uyari, confirmLabel: 'Yine de gönder', tone: 'primary' }))) return;
     onSave(r.veri);
   };
@@ -519,10 +522,10 @@ function UrunDuzenlePenceresi({
           <Field label="Ürün adı" required error={alanin('ad')} className="sm:col-span-2">
             <Input value={ad} maxLength={80} onChange={(e) => setAd(e.target.value)} />
           </Field>
-          <Field label="Fiyat (₺)" required error={alanin('fiyat')}>
+          <Field label={`Fiyat (${paraSimgesi()})`} required error={alanin('fiyat')}>
             <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
           </Field>
-          <Field label="L fiyatı (₺)" hint="boşsa tek boy" error={alanin('fiyatL')}>
+          <Field label={`L fiyatı (${paraSimgesi()})`} hint="boşsa tek boy" error={alanin('fiyatL')}>
             <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder="Tek boy" />
           </Field>
           <Field label="Kategori">
@@ -641,7 +644,7 @@ function GrupPenceresi({
           </Field>
         )}
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-ink">Seçenekler (ad ve ek fiyat ₺)</legend>
+          <legend className="mb-1 text-sm font-medium text-ink">{`Seçenekler (ad ve ek fiyat ${paraSimgesi()})`}</legend>
           {ogeler.map((o, i) => (
             <div key={i} className="flex gap-2">
               <Input aria-label={`Seçenek ${i + 1} adı`} value={o.ad} onChange={(e) => setOgeler((l) => l.map((x, j) => (j === i ? { ...x, ad: e.target.value } : x)))} maxLength={40} placeholder={i === 0 && yeni ? 'Ör. Klasik' : 'Ör. Spanish Latte'} className="min-w-0 flex-1" />

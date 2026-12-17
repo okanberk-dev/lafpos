@@ -267,8 +267,9 @@ export async function overflowReport(page) {
     // Sayfanın kaydırma kabı yana kaymamalı. overflow-y: auto, overflow-x'i de auto yapar: telefondan geniş sayfa yana
     // kayan bir sayfa olur, içindekileri de yukarıdaki inScroller muaf tuttuğu için taşma görünmezdi (Patron 390 px
     // telefonda 462 px genişti). Bilerek yana kayan kap (overflow-x-auto: ray, tablo) sayılmaz; kaydırma sınıfı
-    // varyantlı da olabilir (max-md:overflow-y-auto)
-    for (const el of document.querySelectorAll('main [class*="overflow-y-auto"]:not([class*="overflow-x-auto"])')) {
+    // varyantlı da olabilir (max-md:overflow-y-auto). Sahnenin yaprağı (section.lp-leaf) kaydırmasını CSS'ten alır,
+    // sınıfında overflow-y-auto yok: o da sayfanın kaydırma kabıdır (Uzaktan › Menü telefonda yana kayıyordu)
+    for (const el of document.querySelectorAll('main [class*="overflow-y-auto"]:not([class*="overflow-x-auto"]), section.lp-leaf')) {
       if (el.closest('[aria-hidden="true"], [data-overflow-ok]')) continue;
       if (!/(auto|scroll)/.test(getComputedStyle(el).overflowX)) continue;
       if (el.scrollWidth <= el.clientWidth + 1) continue;

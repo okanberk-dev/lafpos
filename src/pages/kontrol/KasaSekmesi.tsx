@@ -8,6 +8,7 @@ import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
+import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps } from './ortak';
 import { acilisNedeni, gunSonuNedeni, iptalNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
@@ -21,7 +22,11 @@ import { PaketAnahtarKarti } from './PaketAnahtarKarti';
  * Kasa: gün sonu ve güncelleme (`gun.sonu`, yalnız sahip ve kasa bağlıyken) ve servis modu (Yönetim › Ayarlar › Servis
  * modu'nun uzaktaki hâli; `ayar.servis`). Seçim gönderilene dek yalnız ekranda; bekleyen istek "Bekliyor" rozetiyle
  * görünür, kasa uygulayınca özet yeni modu getirir. Bekleyen isteği geri almak için kasadaki mod yeniden seçilir (son niyet:
- * kasaya gitmemiş istek iptal edilir, gitmişse ters istek kuyruğa girer); bekleyen gün sonu kartındaki Geri al'la çekilir
+ * kasaya gitmemiş istek iptal edilir, gitmişse ters istek kuyruğa girer); bekleyen gün sonu kartındaki Geri al'la çekilir.
+ *
+ * Kafeye özel kartlar seçili kasanın profil kapısıyla (KP-11/4; kasanın Ayarlar'ıyla aynı tablo, shared/profil-ekranlari.ts):
+ * mağazada servis modu (masa kapısı; mağaza self serviste, kasa `ayar.servis`'i reddeder), paket servis anahtarları
+ * (paket platformları) ve yerel ikizler (site) yok. "Tümü"de ve profilsiz kasada kartlar bugünkü gibi
  */
 export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
@@ -30,6 +35,9 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   const [acikIptal, setAcikIptal] = useState(true);
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: gün sonu düğmesi yoklama gelmeden de kapanır
   const now = useTick(30_000);
+  const masa = useKapi('masa');
+  const paket = useKapi('paketPlatform');
+  const site = useKapi('site');
   if (!durum) return <KasaGuncelDegil bagli={panel.kasa !== null} />;
   const isler = bekleyen.get('servis');
   const istenen = isler?.at(-1)?.hedef.mod;
@@ -174,53 +182,55 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}
-    {ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} duzeltme={ikizDuzeltmeNedeni(panel)} gonder={gonder} />}
+    {site && ikizN && durum.ikiz && <IkizKarti ikiz={durum.ikiz} nedenler={ikizN} duzeltme={ikizDuzeltmeNedeni(panel)} gonder={gonder} />}
     {/* PS1-tel: paket servis anahtarları telefondan; yalnız sahip (uç da denetler), örnek görünümde yok */}
-    {panel.ben.rol === 'sahip' && !panel.demo && <PaketAnahtarKarti sube={durum.sube ?? null} />}
-    <Card
-      title="Servis modu"
-      subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"
-      actions={
-        <Button variant="primary" disabled={!!kapali || !secim || secim === hedef} title={kapali ?? undefined} loading={bekle} onClick={() => void uygula()}>
-          {karar && !karar.komut && karar.iptal.length ? 'İsteği geri al' : 'Servis modunu değiştir'}
-        </Button>
-      }
-    >
-      {kapali && kapali !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{kapali}</p>}
-      {/* Düğme seçim yokken kapalı: ne yapılacağı yazılı (telefonda ipucu görünmez) */}
-      {!kapali && (!secim || secim === hedef) && (
-        <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>
-          {istenen && istenen !== simdiki ? 'Bekleyen isteği geri almak için “Kasada şu an” yazan modu seçin' : 'Değiştirmek için aşağıdan başka bir mod seçin'}
-        </p>
-      )}
-      <fieldset className="grid gap-2 p-5 sm:grid-cols-2" disabled={!!kapali && !geriAlinir}>
-        <legend className="sr-only">Servis modu</legend>
-        {SERVICE_MODES.map((m) => {
-          const on = gorunen === m;
-          return (
-            <label
-              key={m}
-              className={cn(
-                'flex min-h-11 items-start gap-3 rounded-[var(--r-tile)] border px-4 py-3 transition-colors duration-150',
-                on ? 'k-picked' : 'border-[var(--admin-border)] bg-surface',
-                kapali ? 'cursor-default' : 'cursor-pointer hover:border-[var(--admin-border-strong)]',
-              )}
-            >
-              <input type="radio" name="servis-modu" value={m} checked={on} onChange={() => setSecim(m)} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-semibold text-ink">{SERVICE_MODE_LABEL[m]}</span>
-                  {m === simdiki && <Badge>Kasada şu an</Badge>}
-                  {m === istenen && m !== simdiki && <BekliyorRozeti isler={isler} />}
+    {paket && panel.ben.rol === 'sahip' && !panel.demo && <PaketAnahtarKarti sube={durum.sube ?? null} />}
+    {masa && (
+      <Card
+        title="Servis modu"
+        subtitle="İşletmenin siparişi nasıl aldığı: açılış ekranı, menü ve tezgâh satışının akışı"
+        actions={
+          <Button variant="primary" disabled={!!kapali || !secim || secim === hedef} title={kapali ?? undefined} loading={bekle} onClick={() => void uygula()}>
+            {karar && !karar.komut && karar.iptal.length ? 'İsteği geri al' : 'Servis modunu değiştir'}
+          </Button>
+        }
+      >
+        {kapali && kapali !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{kapali}</p>}
+        {/* Düğme seçim yokken kapalı: ne yapılacağı yazılı (telefonda ipucu görünmez) */}
+        {!kapali && (!secim || secim === hedef) && (
+          <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>
+            {istenen && istenen !== simdiki ? 'Bekleyen isteği geri almak için “Kasada şu an” yazan modu seçin' : 'Değiştirmek için aşağıdan başka bir mod seçin'}
+          </p>
+        )}
+        <fieldset className="grid gap-2 p-5 sm:grid-cols-2" disabled={!!kapali && !geriAlinir}>
+          <legend className="sr-only">Servis modu</legend>
+          {SERVICE_MODES.map((m) => {
+            const on = gorunen === m;
+            return (
+              <label
+                key={m}
+                className={cn(
+                  'flex min-h-11 items-start gap-3 rounded-[var(--r-tile)] border px-4 py-3 transition-colors duration-150',
+                  on ? 'k-picked' : 'border-[var(--admin-border)] bg-surface',
+                  kapali ? 'cursor-default' : 'cursor-pointer hover:border-[var(--admin-border-strong)]',
+                )}
+              >
+                <input type="radio" name="servis-modu" value={m} checked={on} onChange={() => setSecim(m)} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold text-ink">{SERVICE_MODE_LABEL[m]}</span>
+                    {m === simdiki && <Badge>Kasada şu an</Badge>}
+                    {m === istenen && m !== simdiki && <BekliyorRozeti isler={isler} />}
+                  </span>
+                  <span className="mt-0.5 block text-pretty text-[13px] leading-5 text-muted">{SERVICE_MODE_HINT[m]}</span>
                 </span>
-                <span className="mt-0.5 block text-pretty text-[13px] leading-5 text-muted">{SERVICE_MODE_HINT[m]}</span>
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
-      <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>Ödeme kuralları ve bara gidiş her modda aynıdır; değişen açılış ekranı, menü ve tezgâh satışının akışıdır</p>
-    </Card>
+              </label>
+            );
+          })}
+        </fieldset>
+        <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>Ödeme kuralları ve bara gidiş her modda aynıdır; değişen açılış ekranı, menü ve tezgâh satışının akışıdır</p>
+      </Card>
+    )}
     </>
   );
 }

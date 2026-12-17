@@ -1,5 +1,6 @@
 import { type ChangeEvent, type CSSProperties, forwardRef, type InputHTMLAttributes, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { passwordStrength, STRENGTH_LABELS, type StrengthLevel } from './passwordStrength';
 
 /**
@@ -68,9 +69,9 @@ const PasswordField = /*#__PURE__*/ forwardRef<HTMLInputElement, PasswordInputPr
     onChange,
     strength = false,
     strengthMin,
-    strengthLabel = 'Şifre gücü',
-    showLabel = 'Şifreyi göster',
-    hideLabel = 'Şifreyi gizle',
+    strengthLabel,
+    showLabel,
+    hideLabel,
     wide = false,
     defaultVisible = false,
     placeholder,
@@ -87,6 +88,8 @@ const PasswordField = /*#__PURE__*/ forwardRef<HTMLInputElement, PasswordInputPr
   },
   ref,
 ) {
+  // Varsayılan adlar ve güç düzeyleri ekranın dilinde (KS07; Türkçesi STRENGTH_LABELS)
+  const t = useT();
   const autoId = useId();
   const inputId = id ?? `pw-${autoId}`;
   const meterId = `${inputId}-guc`;
@@ -229,7 +232,7 @@ const PasswordField = /*#__PURE__*/ forwardRef<HTMLInputElement, PasswordInputPr
         </span>
         <button
           type="button"
-          aria-label={visible ? hideLabel : showLabel}
+          aria-label={visible ? (hideLabel ?? t('ui.sifreyiGizle')) : (showLabel ?? t('ui.sifreyiGoster'))}
           aria-controls={inputId}
           disabled={disabled}
           // Odak alanda kalsın (telefonda klavye kapanmasın)
@@ -251,8 +254,8 @@ const PasswordField = /*#__PURE__*/ forwardRef<HTMLInputElement, PasswordInputPr
             ))}
           </span>
           <span className="flex items-center justify-between text-xs">
-            <span className="text-muted">{strengthLabel}</span>
-            <span className="font-semibold text-ink">{level ? STRENGTH_LABELS[level - 1] : ''}</span>
+            <span className="text-muted">{strengthLabel ?? t('ui.sifreGucu')}</span>
+            <span className="font-semibold text-ink">{level ? t(`ui.guc.${level}` as const) : ''}</span>
           </span>
         </div>
       )}

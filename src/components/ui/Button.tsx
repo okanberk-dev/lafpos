@@ -1,6 +1,7 @@
 import { ArrowUpRight, Loader2, X } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 
 /**
  * Tek düğme kaynağı (kasa ve yönetim). Yönetimdeki `BTN` sınıfları da buradan türer (admin/ui.tsx). Biçim gnbsite'ın
@@ -213,11 +214,13 @@ export function IconButton({ label, className, variant = 'ghost', size = 'md', c
  * ikon 20 px. Dikey eksi boşluk düğmeyi başlığın 24 px'lik ilk satırına ortalar (şerit `items-start`): uzun başlık
  * ya da alt satır kırılınca Kapat başlığın yanında kalır, şerit düğme yüzünden büyümez
  */
-export function CloseButton({ onClick, label = 'Kapat', className }: { onClick: () => void; label?: string; className?: string }) {
+export function CloseButton({ onClick, label, className }: { onClick: () => void; label?: string; className?: string }) {
+  // Varsayılan ad ekranın dilinde (KS07)
+  const t = useT();
   return (
     // Pano: yumuşak gri daire (panonun ikon dairesi); üstüne gelince bir ton koyu, ikon mürekkep
     <IconButton
-      label={label}
+      label={label ?? t('ui.kapat')}
       onClick={onClick}
       variant="ghost"
       className={cn('-my-2.5 -mr-1.5 shrink-0 rounded-[999px] bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink active:bg-press [[data-area=admin]_&]:pointer-fine:-my-1.5 [[data-area=admin][data-density=compact]_&]:pointer-fine:-my-1', className)}

@@ -10,6 +10,7 @@ import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { EmptyState, ErrorState, Skeleton, Tabs } from '@/components/ui/misc';
 import { get, patch, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { cn } from '@/lib/cn';
 import { groupTyped } from '@/lib/numpad';
 import { TypedAmount } from './TypedAmount';
@@ -205,9 +206,13 @@ export function TransferModal({
   );
 }
 
-/** `title`: mağazanın satış ekranında "Satış indirimi" (KP-15a); verilmezse kafedeki "Adisyon indirimi" */
+/**
+ * `title`: mağazanın satış ekranında "Satış indirimi" (KP-15a); verilmezse kafedeki "Adisyon indirimi". Metinler ekranın
+ * dilinde (KS07); hazır nedenler şubenin ayarından, çevrilmez
+ */
 export function OrderDiscountModal({ order, open, onClose, act, title }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act; title?: string }) {
   const boot = useBoot();
+  const t = useT();
   const [type, setType] = useState<'percent' | 'amount'>('percent');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
@@ -235,14 +240,14 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
       if (!ready) return;
       // Neden zorunlu (denetim kaydına yazılır): düğme sessizce soluk kalmaz, ileti alanın altında
       if (!reason.trim()) {
-        setError('Bir neden seçin ya da yazın');
+        setError(t('neden.gerekli'));
         return;
       }
     }
     setBusy(remove ? 'remove' : 'apply');
     const res = await act(
       (pin) => post(`/orders/${order.id}/discount`, remove ? { type: 'percent', value: 0, reason: '', remove: true, approverPin: pin } : { type, value: numeric, reason: reason.trim(), approverPin: pin }),
-      remove ? 'İndirim kaldırıldı' : 'İndirim uygulandı',
+      remove ? t('indirim.kaldirildi') : t('indirim.uygulandi'),
     );
     setBusy(null);
     if (res) onClose();
@@ -253,39 +258,39 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
       onClose={onClose}
       size="sm"
       persistent={!!busy}
-      title={title ?? 'Adisyon indirimi'}
-      subtitle={`Ara toplam ${tl(subtotal)}`}
+      title={title ?? t('indirim.adisyon')}
+      subtitle={t('indirim.araToplam', { tutar: tl(subtotal) })}
       footer={
         <div className="grid grid-cols-2 gap-2">
           {order.discountType ? (
             <Button variant="dangerOutline" disabled={!!busy} loading={busy === 'remove'} onClick={() => void submit(true)}>
-              Kaldır
+              {t('indirim.kaldir')}
             </Button>
           ) : (
             <Button disabled={!!busy} onClick={onClose}>
-              Vazgeç
+              {t('ui.vazgec')}
             </Button>
           )}
           <Button variant="primary" disabled={!ready || busy === 'remove'} loading={busy === 'apply'} onClick={() => void submit()}>
-            Uygula
+            {t('indirim.uygula')}
           </Button>
         </div>
       }
     >
       <div className="space-y-3 px-5 py-4">
         <Segmented<'percent' | 'amount'>
-          label="İndirim türü"
+          label={t('indirim.tur')}
           value={type}
           onChange={setType}
           options={[
-            { value: 'percent', label: 'Yüzde (%)' },
-            { value: 'amount', label: `Tutar (${paraSimgesi()})` },
+            { value: 'percent', label: t('indirim.yuzde') },
+            { value: 'amount', label: t('indirim.tutar', { simge: paraSimgesi() }) },
           ]}
         />
         {/* İşaret başta, sönük (₺120, %10); klavyeyle de yazılır */}
         <div>
           <output
-            aria-label={type === 'percent' ? 'İndirim yüzdesi' : 'İndirim tutarı'}
+            aria-label={type === 'percent' ? t('indirim.yuzdeAd') : t('indirim.tutarAd')}
             aria-live="polite"
             aria-invalid={overLimit || undefined}
             aria-describedby={overLimit ? 'indirim-fazla' : undefined}
@@ -302,7 +307,7 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
           </output>
           {overLimit && (
             <p id="indirim-fazla" role="alert" className="mt-1.5 text-[13px] text-[var(--admin-danger-ink)]">
-              {type === 'percent' ? 'Yüzde en çok 100 olur' : `İndirim ara toplamdan (${tl(subtotal)}) fazla olamaz`}
+              {type === 'percent' ? t('indirim.yuzdeSinir') : t('indirim.tutarSinir', { tutar: tl(subtotal) })}
             </p>
           )}
         </div>
@@ -315,9 +320,9 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
           onKey={(k) => setValue(applyNumpadKey(value, k, { decimal: type === 'amount', maxLength: type === 'percent' ? 3 : 8 }))}
         />
         <div>
-          <Label hint="zorunlu">Neden</Label>
+          <Label hint={t('ui.zorunlu')}>{t('neden.etiket')}</Label>
           {boot.settings.discountReasons.length > 0 && (
-            <div role="group" aria-label="Hazır nedenler" className="mb-2 flex flex-wrap gap-1.5">
+            <div role="group" aria-label={t('neden.hazir')} className="mb-2 flex flex-wrap gap-1.5">
               {boot.settings.discountReasons.map((r) => (
                 <Chip
                   key={r}
@@ -333,7 +338,7 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
                     }
                   }}
                 >
-                  {boot.settings.discountPresetPct > 0 ? `${r} %${boot.settings.discountPresetPct}` : r}
+                  {boot.settings.discountPresetPct > 0 ? t('indirim.hazirYuzde', { neden: r, yuzde: boot.settings.discountPresetPct }) : r}
                 </Chip>
               ))}
             </div>
@@ -350,8 +355,8 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
                 if (e.key === 'Enter' && !e.repeat) void submit();
               }}
               enterKeyHint="done"
-              placeholder={boot.settings.discountReasons.length ? 'Ya da başka bir neden yazın' : 'Nedeni yazın'}
-              aria-label="Neden"
+              placeholder={boot.settings.discountReasons.length ? t('neden.baskaYaz') : t('neden.yaz')}
+              aria-label={t('neden.etiket')}
             />
           </Field>
         </div>
@@ -408,12 +413,13 @@ export function ReasonModal({
   reasons: string[];
   confirmLabel: string;
   danger?: boolean;
-  /** Alanın örneği; verilmezse hazır neden varken "Ya da başka bir neden yazın" */
+  /** Alanın örneği; verilmezse hazır neden varken "Ya da başka bir neden yazın" (metinler ekranın dilinde, KS07) */
   placeholder?: string;
   onClose: () => void;
   /** Söz dönerse yanıt gelene dek ikinci Enter ya da dokunuş yok sayılır (iptal, ciro dışı kapanış iki kez gitmesin) */
   onConfirm: (reason: string) => unknown;
 }) {
+  const t = useT();
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -427,7 +433,7 @@ export function ReasonModal({
   const confirm = async () => {
     if (busyRef.current) return;
     if (!reason.trim()) {
-      setError('Bir neden seçin ya da yazın');
+      setError(t('neden.gerekli'));
       return;
     }
     busyRef.current = true;
@@ -443,7 +449,7 @@ export function ReasonModal({
   const footer = (
     <div className="grid grid-cols-2 gap-2">
       <Button onClick={onClose} disabled={busy}>
-        Vazgeç
+        {t('ui.vazgec')}
       </Button>
       <Button variant={danger ? 'danger' : 'primary'} wrap loading={busy} onClick={() => void confirm()}>
         {confirmLabel}
@@ -453,9 +459,9 @@ export function ReasonModal({
   return (
     <Modal open onClose={onClose} size="sm" persistent={busy} title={title} subtitle={subtitle} footer={footer}>
       <div className="px-5 py-4">
-        <Label hint="zorunlu">Neden</Label>
+        <Label hint={t('ui.zorunlu')}>{t('neden.etiket')}</Label>
         {reasons.length > 0 && (
-          <div role="group" aria-label="Hazır nedenler" className="mb-2 flex flex-wrap gap-1.5">
+          <div role="group" aria-label={t('neden.hazir')} className="mb-2 flex flex-wrap gap-1.5">
             {reasons.map((r) => (
               <Chip
                 key={r}
@@ -482,8 +488,8 @@ export function ReasonModal({
               if (e.key === 'Enter' && !e.repeat) void confirm();
             }}
             enterKeyHint="done"
-            placeholder={placeholder ?? (reasons.length ? 'Ya da başka bir neden yazın' : 'Nedeni yazın')}
-            aria-label="Neden"
+            placeholder={placeholder ?? (reasons.length ? t('neden.baskaYaz') : t('neden.yaz'))}
+            aria-label={t('neden.etiket')}
           />
         </Field>
       </div>

@@ -4,6 +4,33 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.68.5 (17 Aralık 2026)
+
+- Mağaza kasasında ödeme penceresi artık şubenin dilinde açılıyor; nakit, kart ve M-Pesa ödemesi, para üstü, alınan
+  ödemeler ve ödeme iptali İngilizce. Kafe kasalarında hiçbir şey değişmedi.
+
+## 0.68.4 (17 Aralık 2026)
+
+- İngilizce seçili kasada yetkili onayı, indirim penceresi ve iptal ya da yeniden açma nedeni pencereleri artık
+  İngilizce açılıyor; yalnız patronun onaylayabildiği işlemde pencere sahibin PIN'ini ister. Ortak düğmeler (Kapat,
+  Vazgeç ve benzerleri) ve kapanış saati hatırlatması da İngilizce. Türkçe kasada hiçbir şey değişmedi.
+
+## 0.68.3 (17 Aralık 2026)
+
+- AsilPOS Uzaktan'da Menü ekranı telefonda artık yana kaymaz: ürünün fiyatı ve düğmeleri sığmayınca alt satıra iner,
+  Satışta anahtarına kaydırmadan ulaşılır. Erişim ekranında da en dar telefonlarda rol seçimi ekrandan taşmaz.
+
+## 0.68.2 (17 Aralık 2026)
+
+- AsilPOS Uzaktan'da mağaza seçiliyken menünün fiyat penceresi ve ürün formları şubenin parasıyla çalışıyor: "5,000"
+  yazınca beş bin şilin gidiyor. Kasa sekmesinde ve ödeme dağılımında kafeye özel kartlar artık görünmüyor; büyük boy
+  uyarısında ürünün satış adı ülkenin kuralına göre büyük harfle yazılıyor.
+
+## 0.68.1 (17 Aralık 2026)
+
+- Mağaza kasasında bağlantı anlık koptuğunda okutulan ya da azaltılan ürünün adedi artık iki kez değişmez: kasa aynı
+  işlemi kendiliğinden yeniden dener, yanıt gelene dek ödeme düğmesi bekler.
+
 ## 0.68.0 (16 Aralık 2026)
 
 - Dil seçilmemiş kasa artık şubenin dilinde açılır: İngilizce şubede giriş ekranı, açılış ekranı ve sunucuya

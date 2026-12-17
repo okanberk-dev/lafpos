@@ -32,10 +32,11 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
  * Çevrilen ekranlar: giriş, tuş takımı, ana menü, ray ve kabuğun durumu, Araçlar çekmecesi ve giriş akışının hataları; mağaza
  * ürün bilgileri ve satış birimleri (KP-13; tests/urun-alanlari-dil.test.ts); stok, işlem kodu, satış ekranı, ödeme sonucu ve
  * İade (ekranı, fişi, Z bloğu, ayarı); açılış ekranı, sunucuya bağlanılamadı, internet rozeti, güncelleme teklifi ve kabuğun
- * şeritleri (KS04; tests/ekran-dili.test.ts)
+ * şeritleri (KS04; tests/ekran-dili.test.ts); yetkili onayı, indirim ve neden pencereleri, ortak parçalar ve kapanış
+ * hatırlatması (KS07; tests/onay-pencereleri-dil.test.ts)
  */
-const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.', 'fis.', 'acilis.', 'guncelleme.'];
-const CEVRILEN_DOSYALAR = ['src/lib/print.tsx', 'src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx', 'src/App.tsx', 'src/components/Acilis.tsx', 'src/lib/acilis.ts', 'src/components/InternetBadge.tsx', 'src/components/UpdateOffer.tsx'];
+const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.', 'fis.', 'acilis.', 'guncelleme.', 'ui.', 'onay.', 'yetki.', 'indirim.', 'neden.', 'kapanis.'];
+const CEVRILEN_DOSYALAR = ['src/lib/print.tsx', 'src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx', 'src/App.tsx', 'src/components/Acilis.tsx', 'src/lib/acilis.ts', 'src/components/InternetBadge.tsx', 'src/components/UpdateOffer.tsx', 'src/lib/approval.tsx', 'src/pages/order/TableOps.tsx', 'src/components/ui/Confirm.tsx', 'src/components/ui/Button.tsx', 'src/components/ui/Field.tsx', 'src/components/ui/misc.tsx', 'src/components/ui/PasswordInput.tsx', 'src/components/ui/SwipeRow.tsx', 'src/components/ui/bell.ts', 'src/components/ClosingReminder.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

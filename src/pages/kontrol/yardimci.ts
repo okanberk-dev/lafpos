@@ -26,10 +26,11 @@ import {
   uyeYapabilir,
 } from '@shared/kontrol';
 import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, ikizOnayNedeni, type IkizPlani, type IkizSatiri, otoSecimi } from '@shared/menu-ikiz';
-import { type ParaBicimi, paraAyari, parseTL, VARSAYILAN_PARA } from '@shared/money';
+import { type ParaBicimi, paraAyari, paraAyraclari, parseTL, VARSAYILAN_PARA } from '@shared/money';
 import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, type Role, ROLES } from '@shared/permissions';
+import type { Ulke } from '@shared/profil';
 import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
@@ -474,18 +475,40 @@ export function kasaUrunuUygulanan(gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' |
 const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
 
 /**
- * Ekranın para biçimi Türk lirası değilse o biçim (AsilPOS Uzaktan'da seçili kasanın parası, KP-11/2): fiyat formlarının
- * sınır ve örnek metinleri onunla yazılır. Türk lirasında null: metinler bugünkü gibi
+ * Para biçimi Türk lirası değilse o biçim (AsilPOS Uzaktan'da seçili ya da Şubeler yan yana'da sütundaki kasanın parası,
+ * KP-11/2, KP-11/4): fiyat formlarının sınır ve örnek metinleri onunla yazılır. Türk lirasında null: metinler bugünkü gibi.
+ * Verilmezse ekranın biçimi
  */
-function yabanciPara(): ParaBicimi | null {
-  const p = paraAyari();
+function yabanciPara(p: ParaBicimi = paraAyari()): ParaBicimi | null {
   return p.paraBirimi === VARSAYILAN_PARA.paraBirimi ? null : p;
 }
 const fiyatOrnegi = (p: ParaBicimi | null) => (!p ? 'Fiyatı yazın (ör. 250 ya da 250,50; ücretsizse 0)' : `Fiyatı yazın (ör. 250${p.kesir ? ` ya da ${p.tlPlain(25_050)}` : ''}; ücretsizse 0)`);
 const enCokMetni = (p: ParaBicimi | null) => (p ? p.tl(URUN_FIYAT_EN_COK) : `${EN_COK_TL} ₺`);
+/** Ekranın alt sınırı ("1 ₺"; başka para biriminde o biçimle: "KES 1") */
+const enAzMetni = (p: ParaBicimi | null) => (p ? p.tl(FIYAT_EN_AZ) : '1 ₺');
 
-/** Fiyat alanının ilk değeri: kuruştan lira, binlik ayracı yok ("450", "450,5"); parseTL geri çevirir */
-export const fiyatGirdisi = (k: number | null) => (k == null ? '' : String(k / 100).replace('.', ','));
+/**
+ * Fiyat alanının ilk değeri: kuruştan ana birim, binlik ayracı yok, ondalık ayracı yerelinki (Türk lirasında bugünkü "450",
+ * "450,5"; noktalı ondalıklı biçimde "450.5": virgüllü ilk değer orada binlik sanılırdı). `para` verilmezse ekranın
+ * (Uzaktan'da seçili kasanın) biçimi; aynı biçimin `parse`'ı geri çevirir
+ */
+export const fiyatGirdisi = (k: number | null, para: ParaBicimi = paraAyari()) => (k == null ? '' : String(k / 100).replace('.', paraAyraclari(para).ondalik));
+
+/**
+ * Panelin fiyat penceresinin (FiyatPenceresi) alanları: şubenin para biçimiyle okunur (Şubeler yan yana'da sütundaki
+ * şubenin, yoksa seçili kasanın; "5,000" şilinli şubede beş bin şilin). Boş, sıfır ya da okunamayan fiyat yazılmaz; 1 birim
+ * altı kabul edilmez; iki boylu üründe L de gerekir. Türk lirasında metinler bugünkü gibi
+ */
+export function panelFiyatGirdisi(f: { m: string; l: string; tek: boolean }, para: ParaBicimi = paraAyari()): { ok: true; m: number; l: number | null } | { ok: false; alan: 'm' | 'l'; metin: string } {
+  const enAz = enAzMetni(yabanciPara(para));
+  const m = para.parse(f.m);
+  if (m == null || m <= 0) return { ok: false, alan: 'm', metin: 'Fiyatı yazın (ör. 75)' };
+  if (m < FIYAT_EN_AZ) return { ok: false, alan: 'm', metin: `Fiyat en az ${enAz}` };
+  const l = f.tek ? null : para.parse(f.l);
+  if (!f.tek && (l == null || l <= 0)) return { ok: false, alan: 'l', metin: 'L fiyatını yazın (ör. 100)' };
+  if (l != null && l < FIYAT_EN_AZ) return { ok: false, alan: 'l', metin: `L fiyatı en az ${enAz}` };
+  return { ok: true, m, l };
+}
 
 /**
  * Kasa ürünü formunun denetimi ve gönderilecek değişiklik (yalnız değişen alanlar, kuruş; sözleşmenin kuralı: 0-100.000 ₺,
@@ -523,19 +546,24 @@ export function urunDuzenlemesi(
 
 /** Paneldeki satış adının boy ekleri (kasanın varsayılanı; ayar açılış verisinde yok) */
 const BOY_EKLERI = { M: 'MEDIUM', L: 'LARGE', TEK: '' } as const;
-const satirAdlari = (p: { name: string; posName: string | null; priceL: number | null }) => posNamesOf(p, BOY_EKLERI).map((n) => `“${n.name}”`).join(' / ');
+const satirAdlari = (p: { name: string; posName: string | null; priceL: number | null }, ulke?: Ulke) =>
+  posNamesOf(p, BOY_EKLERI, ulke)
+    .map((n) => `“${n.name}”`)
+    .join(' / ');
 
 /**
  * L boyu eklenip kaldırılınca paneldeki (Asil yönetim paneli) satış adı boy ekiyle kaçınılmaz olarak değişir; pencere
  * kaydetmeden önce söyler ve onay ister. Ad değişince kasa satış adını eski adla sabitler (server/routes/admin.ts):
- * yalnız ad değişiminde uyarı yok. Boy değişmiyorsa null
+ * yalnız ad değişiminde uyarı yok. Boy değişmiyorsa null. Satış adının büyük harfi kasanın ülkesinin kuralıyla (`ulke`,
+ * seçili kasanın profilinden; kasanın kendisiyle aynı yardımcı, shared/pos-name.ts): Kenya'da "PILLOW", Türkiye'de ve ülke
+ * bilinmezken ("Tümü", profilsiz kasa) bugünkü gibi "PİLLOW"
  */
-export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri: Pick<UrunDuzenle, 'ad' | 'fiyatL'>): string | null {
+export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri: Pick<UrunDuzenle, 'ad' | 'fiyatL'>, ulke?: Ulke): string | null {
   if (veri.fiyatL === undefined || (veri.fiyatL == null) === (u.fiyatL == null)) return null;
   const once = { name: u.ad, posName: u.posName, priceL: u.fiyatL };
-  const posName = u.posName?.trim() ? u.posName : veri.ad !== undefined && veri.ad !== u.ad ? basePosName(once, BOY_EKLERI) : null;
+  const posName = u.posName?.trim() ? u.posName : veri.ad !== undefined && veri.ad !== u.ad ? basePosName(once, BOY_EKLERI, ulke) : null;
   const sonra = { name: veri.ad ?? u.ad, posName, priceL: veri.fiyatL };
-  return `${veri.fiyatL == null ? 'Büyük boy kaldırılınca' : 'Büyük boy eklenince'} Asil yönetim panelinde satış adı ${satirAdlari(sonra)} olur (şimdi ${satirAdlari(once)}); reçeteyi panelde yeniden bağlayın`;
+  return `${veri.fiyatL == null ? 'Büyük boy kaldırılınca' : 'Büyük boy eklenince'} Asil yönetim panelinde satış adı ${satirAdlari(sonra, ulke)} olur (şimdi ${satirAdlari(once, ulke)}); reçeteyi panelde yeniden bağlayın`;
 }
 
 /**
@@ -565,8 +593,7 @@ export function yerelFiyatDuzenlemesi(u: Pick<KasaUrunu, 'id' | 'ad' | 'kategori
   const r = urunDuzenlemesi(u, { ad: u.ad, kategori: u.kategoriId, fiyat: f.fiyat, fiyatL: u.fiyatL == null ? '' : f.fiyatL, kdv: u.kdv });
   if (r.hata) return { hata: r.hata.alan === 'ad' ? null : { alan: r.hata.alan, metin: r.hata.metin }, veri: null };
   if (!r.veri) return { hata: null, veri: null };
-  const para = yabanciPara();
-  const enAz = para ? para.tl(FIYAT_EN_AZ) : '1 ₺';
+  const enAz = enAzMetni(yabanciPara());
   if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: `Fiyat en az ${enAz}` }, veri: null };
   if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: `L fiyatı en az ${enAz}` }, veri: null };
   const veri: UrunDuzenle = { id: u.id, ...(r.veri.fiyat !== undefined ? { fiyat: r.veri.fiyat } : {}), ...(r.veri.fiyatL !== undefined ? { fiyatL: r.veri.fiyatL } : {}) };

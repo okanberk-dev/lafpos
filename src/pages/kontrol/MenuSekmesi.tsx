@@ -757,7 +757,8 @@ function SatisSatiri({
         {fiyatNotu && <span className={cn('mt-0.5 block', NEDEN)}>{fiyatNotu}</span>}
         {not && <span className={cn('mt-0.5 block', NEDEN)}>{not}</span>}
       </span>
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      {/* Sağ grup satırdan genişse sarar (telefon: fiyat ve düğmeler alt satıra iner, yaprak yana kaymaz); sığıyorsa tek sıra */}
+      <span className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
         {fiyat &&
           (ac ? (
             // Fiyata dokunmak da pencereyi açar; klavyede adın düğmesi yeter (aynı işlem iki kez sekmede durmasın)
