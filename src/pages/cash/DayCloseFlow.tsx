@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Coins, Lock, Printer, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { parseTL, tl, tlCompact, tlPlain } from '@shared/money';
+import { cevir } from '@shared/dil';
+import { parseTL, tl, tlCompact } from '@shared/money';
 import { bankEodSlipHere, isKasaHost } from '@shared/odeme-fisi';
 import { fmtTime } from '@shared/time';
 import { type BootstrapDTO, type BusinessDayDTO, isCompanyCardMove, type OpenChecksDTO, type ZSummary } from '@shared/types';
@@ -14,6 +15,8 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { type Ceviri, useT } from '@/lib/dil';
+import { tusMetni } from '@/lib/numpad';
 import { useKapi } from '@/lib/profilKapisi';
 import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
@@ -21,13 +24,13 @@ import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/d
 import { printNow, TeslimReceipt, ZReceipt } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
-import { BanknoteRows, PAVO_MANUAL_TEXT, signedTL, SlipCounts, withBanknote } from './CashCount';
+import { BanknoteRows, signedTL, SlipCounts, withBanknote } from './CashCount';
 import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
 import { type CloseHandover, DayCloseDone, MovesBlock } from './DayCloseSummary';
 import { KapanisGuncellemesi } from './KapanisGuncellemesi';
-import { type DayCloseMove, type Movement } from './Movements';
+import { type DayCloseMove, type Movement, recipientShown } from './Movements';
 import { OPEN_CHECKS_KEY, OpenChecks } from './OpenChecks';
-import { recipientBodyOf, recipientLabel, recipientMissing, RecipientPicker, recipientsOf } from './RecipientPicker';
+import { recipientBodyOf, recipientLabel, recipientMissing, recipientMissingText, RecipientPicker, recipientsOf } from './RecipientPicker';
 import { ZView } from './ZView';
 import { IslemKodlari } from './IslemKodlari';
 
@@ -47,22 +50,24 @@ export interface DayCloseResult {
 }
 
 /** Adım çubuğunun adları (adım 0, açık adisyonlar, yalnız varsa ve çubukta yok) */
-const STEPS: { step: Exclude<DayCloseStep, 0>; label: string }[] = [
-  { step: 1, label: 'Kasayı say' },
-  { step: 2, label: 'Devredecek nakit' },
-  { step: 3, label: 'Günü kapat' },
-];
+const STEPS = [
+  { step: 1, label: 'gunSonu.adim.say' },
+  { step: 2, label: 'gunSonu.adim.devir' },
+  { step: 3, label: 'gunSonu.adim.kapat' },
+] as const satisfies readonly { step: Exclude<DayCloseStep, 0>; label: string }[];
 
 /** Tuzla (Token kablolu Beko): mali Z cihazda elle alınır; fotoğrafı gün kapanınca açılan karttan ya da panelin Kasa raporu'ndan (30 Kasım, 14 Aralık 2026) */
-const BEKO_Z_TEXT = 'Beko yazarkasadan gün sonu (Z) raporunu alın';
-const BEKO_PHOTO_TEXT = 've fotoğrafını Asil yönetim paneli › Kasa raporu’na yükleyin';
-/** Gün kapandıktan sonra fotoğraf kartı (GF1) hemen altındayken: fotoğraf oradan eklenir */
-const BEKO_CARD_TEXT = 've fotoğrafını aşağıdaki karttan ekleyin (ya da telefondan Asil yönetim panelinden)';
+// Metinler sözlükte: `gunSonu.beko.z`, `gunSonu.beko.panel`; gün kapandıktan sonra fotoğraf kartı (GF1) hemen altındayken
+// fotoğraf oradan eklenir (`gunSonu.beko.kart`)
 
-/** Beko hatırlatmasının başlığı: kart ekrandaysa karttan, değilse (kapanıştan önce, Uzaktan) panelin yeri; panel yoksa yalnız Z */
-export function bekoNoticeTitle({ panel, kart = false }: { panel: boolean; kart?: boolean }): string {
-  if (kart) return `${BEKO_Z_TEXT} ${BEKO_CARD_TEXT}`;
-  return panel ? `${BEKO_Z_TEXT} ${BEKO_PHOTO_TEXT}` : BEKO_Z_TEXT;
+/**
+ * Beko hatırlatmasının başlığı: kart ekrandaysa karttan, değilse (kapanıştan önce, Uzaktan) panelin yeri; panel yoksa yalnız
+ * Z. Çeviri verilmezse Türkçe
+ */
+export function bekoNoticeTitle({ panel, kart = false }: { panel: boolean; kart?: boolean }, t: Ceviri = (k) => cevir('tr', k)): string {
+  const z = t('gunSonu.beko.z');
+  if (kart) return `${z} ${t('gunSonu.beko.kart')}`;
+  return panel ? `${z} ${t('gunSonu.beko.panel')}` : z;
 }
 
 /** Yazarkasa türü: Token (Beko) ya da Pavo; gün sonu hatırlatmaları buna göre (AsilPOS cihaza Z komutu göndermez) */
@@ -71,8 +76,11 @@ export const deviceOf = (boot: BootstrapDTO): 'token' | 'pavo' | null => {
   return p === 'tokenkablo' || p === 'tokenx' ? 'token' : p === 'pavo' ? 'pavo' : null;
 };
 
-/** Tuş takımının yazısı ↔ kuruş ("1234,50"; binlik ayraç yok) */
-const typedOf = (k: number) => tlPlain(k).replace(/\./g, '');
+/**
+ * Tuş takımının yazısı ↔ kuruş ("1234,50"; binlik ayraç yok). Banknot sayacının toplamı tuş takımının kendi biçimiyle
+ * yazılır (src/lib/numpad.ts `tusMetni`): tam şilinde "5000", yerelin binlik ayracı ("5,000") sayının içine karışmaz
+ */
+const typedOf = (k: number) => tusMetni(k);
 const kurusOf = (text: string) => parseTL(text || '0') ?? 0;
 
 /**
@@ -111,6 +119,7 @@ export function DayCloseFlow({
   onDone: () => void;
 }) {
   const boot = useBoot();
+  const t = useT();
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında sayım başlığı ve ipuçları onu anmaz
   const yemekKarti = useKapi('yemekKarti');
   const qc = useQueryClient();
@@ -157,6 +166,8 @@ export function DayCloseFlow({
   const handover = d.lastEdited === 'handover' ? Math.min(handTyped, total) : handoverFromKeep(total, keepTyped);
   const split = splitError(total, d.lastEdited === 'keep' ? keepTyped : 0, d.lastEdited === 'handover' ? handTyped : 0);
   const toName = recipientLabel(d.recipient, d.recipientText, users);
+  // Ekranda alıcının adı: Banka kayıtta Türkçe kalır (teslim fişi ve istek), ekranda dilin karşılığı
+  const toShown = toName && recipientShown(toName, t);
   // Rakam gören: beklenen nakit (teslimden önce) ve canlı fark
   const expected = summary?.expectedCash ?? null;
   // Farkın olası nedeni (sahibin isteği, 7 Ara 2026): yalnız fark görene (kör sayımda summary yok), sayım yazılınca
@@ -188,7 +199,7 @@ export function DayCloseFlow({
 
   const toSplit = () => {
     if (d.totalText === '') {
-      setError('Çekmecedeki nakdi yazın; çekmece boşsa 0 yazın');
+      setError(t('gunSonu.say.bos'));
       return;
     }
     // İlk girişte kalan öneriyle dolar (sabahki açılış; yalnız öneri), sonra yazılan korunur, öteki yeni sayımdan
@@ -206,7 +217,7 @@ export function DayCloseFlow({
       return;
     }
     if (handover > 0 && recipientMissing(d.recipient, d.recipientText)) {
-      setError(d.recipient?.kind === 'other' ? 'Teslim alanın adını yazın' : 'Teslimi kime verdiğinizi seçin');
+      setError(recipientMissingText(d.recipient, t));
       if (d.recipient?.kind === 'other') recipientRef.current?.focus();
       return;
     }
@@ -256,7 +267,7 @@ export function DayCloseFlow({
         // Bu arada açılan ya da elle kapatılacak adisyon: liste yenilenir, akış başa döner
         hadChecks.current = true;
         void qc.invalidateQueries({ queryKey: OPEN_CHECKS_KEY });
-        toast.warn('Açık adisyon var; önce onları kapatın');
+        toast.warn(t('gunSonu.acikVar'));
         go(0);
       } else if (e instanceof ApiError && e.code === 'close_reason_required') {
         setReasonAsked(errorMessage(e));
@@ -282,13 +293,13 @@ export function DayCloseFlow({
         open={open}
         onClose={onDone}
         size="xl"
-        title={`Gün kapandı · Z ${r.day.zNo} · ${fmtTime(at)}`}
-        subtitle={sees ? 'Özet üstte, ayrıntılı Z raporu altında' : 'Gün sonu kaydedildi'}
+        title={t('gunSonu.sonuc.baslik', { z: r.day.zNo, saat: fmtTime(at) })}
+        subtitle={sees ? t('gunSonu.sonuc.alt') : t('gunSonu.sonuc.kaydedildi')}
         footer={
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <KapanisGuncellemesi since={at} />
             <Button variant="primary" onClick={onDone}>
-              Bitti
+              {t('gunSonu.sonuc.bitti')}
             </Button>
           </div>
         }
@@ -308,22 +319,22 @@ export function DayCloseFlow({
                   )
                 }
               >
-                Teslim fişini yazdır
+                {t('gunSonu.sonuc.teslimFisi')}
               </Button>
             )}
             {sees &&
               (zWithBank ? (
-                <p className="text-pretty text-sm text-muted">Z fişi banka gün sonu kâğıdıyla basılacak</p>
+                <p className="text-pretty text-sm text-muted">{t('gunSonu.sonuc.zBankayla')}</p>
               ) : (
                 <Button icon={<Printer className="size-4" />} onClick={() => void printNow(<ZReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} s={r.summary!} closedAt={r.day.closedAt} trainingDay={r.day.trainingDay} />).catch((e) => toast.err(errorMessage(e)))}>
-                  Z fişini yazdır
+                  {t('gunSonu.sonuc.zFisi')}
                 </Button>
               ))}
           </div>
           {sees && (
             // Ayrıntılı Z raporu katlı: özet tek ekranda kalsın
             <details className="rounded-[var(--r-card)] bg-surface-2 px-4">
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">Ayrıntılı Z raporu</summary>
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">{t('gunSonu.sonuc.ayrintili')}</summary>
               <div className="pb-4">
                 <ZView day={r.day} summary={r.summary!} lafmaliyet={r.lafmaliyet ?? {}} />
               </div>
@@ -336,57 +347,57 @@ export function DayCloseFlow({
 
   if (!day) return null;
   const step = d.step;
-  const moveLine = movesLine(movements);
+  const moveLine = movesLine(movements, t);
 
   const footer =
     step === 0 ? (
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button onClick={onClose}>Vazgeç</Button>
+        <Button onClick={onClose}>{t('kasa.vazgec')}</Button>
         <Button variant="primary" disabled={openCount > 0 && !checks.isError} onClick={() => go(1)}>
-          Devam
+          {t('gunSonu.devam')}
         </Button>
       </div>
     ) : step === 1 ? (
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button onClick={onClose}>Vazgeç</Button>
+        <Button onClick={onClose}>{t('kasa.vazgec')}</Button>
         <Button variant="primary" onClick={toSplit}>
-          Devam
+          {t('gunSonu.devam')}
         </Button>
       </div>
     ) : step === 2 ? (
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button onClick={() => go(1)}>Geri</Button>
+        <Button onClick={() => go(1)}>{t('gunSonu.geri')}</Button>
         <Button variant="primary" onClick={toReview}>
-          Devam
+          {t('gunSonu.devam')}
         </Button>
       </div>
     ) : (
       <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button onClick={() => go(counted ? 2 : 1)}>Geri</Button>
+        <Button onClick={() => go(counted ? 2 : 1)}>{t('gunSonu.geri')}</Button>
         <Button variant="primary" icon={<Lock className="size-4" />} loading={busy} onClick={() => void close()}>
-          {counted ? 'Günü kapat' : 'Sayımsız kapat'}
+          {counted ? t('gunSonu.kapat') : t('gunSonu.sayimsizKapat')}
         </Button>
       </div>
     );
 
   return (
-    <Modal open={open} onClose={onClose} size="lg" title={`Gün sonu · Z ${day.zNo}`} subtitle="Kasayı say, devredecek nakdi seç, günü kapat" footer={footer}>
+    <Modal open={open} onClose={onClose} size="lg" title={t('gunSonu.baslik', { z: day.zNo })} subtitle={t('gunSonu.alt')} footer={footer}>
       <div className="space-y-4 p-5">
         {step > 0 && <StepBar step={step} />}
 
         {step === 0 && (
           <>
             <OpenChecks dayId={day.id} />
-            {openCount > 0 && <p className="text-pretty text-sm text-muted">Önce açık adisyonları kapatın: ödemesini alın ya da Hepsini kapat</p>}
+            {openCount > 0 && <p className="text-pretty text-sm text-muted">{t('gunSonu.acikOnce')}</p>}
           </>
         )}
 
         {step === 1 && (
           <>
-            <StepHead title="Kasayı say" sub="Çekmecedeki bütün nakdi sayın, toplamı yazın" />
+            <StepHead title={t('gunSonu.adim.say')} sub={t('gunSonu.say.alt')} />
             <div>
               <output
-                aria-label="Çekmecedeki nakit"
+                aria-label={t('sayim.cekmece')}
                 aria-live="polite"
                 aria-invalid={!!error || undefined}
                 className={cn('tabular font-headline block rounded-2xl border bg-surface-2 px-4 py-3 text-right text-4xl font-semibold', error ? 'border-[var(--admin-danger)]' : 'border-line-strong')}
@@ -404,11 +415,11 @@ export function DayCloseFlow({
             <div className="flex flex-wrap gap-2">
               {banknotes && (
                 <Button icon={<Coins className="size-4" />} onClick={() => setCounter((v) => !v)}>
-                  {counter ? 'Tuş takımına dön' : 'Banknot banknot say'}
+                  {counter ? t('gunSonu.say.tusTakimi') : t('gunSonu.say.banknot')}
                 </Button>
               )}
               <Button variant="ghost" onClick={skipCount}>
-                Şimdi sayamıyorum
+                {t('gunSonu.say.sonra')}
               </Button>
             </div>
             {banknotes && counter && <BanknoteRows banknotes={d.count.banknotes} onSet={setNote} />}
@@ -416,7 +427,7 @@ export function DayCloseFlow({
             <FarkIpuclari ipuclari={ipuclari} />
             <MovesBlock movements={movements} onAdd={onAdd} className="bg-surface-2" />
             <SlipCounts
-              title={yemekKarti ? 'Kart ve yemek kartı' : boot.paymentMethods.some((m) => m.kind === 'mobil') ? 'Kart ve mobil para' : 'Kart'}
+              title={yemekKarti ? t('gunSonu.slip.kartYemek') : boot.paymentMethods.some((m) => m.kind === 'mobil') ? t('gunSonu.slip.kartMobil') : t('gunSonu.slip.kart')}
               autoEod={boot.integrations.okc.autoEod ?? null}
               summary={summary}
               value={d.count}
@@ -427,12 +438,13 @@ export function DayCloseFlow({
 
         {step === 2 && (
           <>
-            <StepHead title="Devredecek nakit" sub="Yarın açılışta kasada kalacak tutar; kalanı teslim edilir" />
+            <StepHead title={t('gunSonu.adim.devir')} sub={t('gunSonu.devir.alt')} />
             <p className="tabular text-sm text-ink-2">
-              Sayılan <span className="font-semibold text-ink">{tl(total)}</span>
+              {`${t('sayim.sayilan')} `}
+              <span className="font-semibold text-ink">{tl(total)}</span>
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Kasada kalan (yarına devreden)">
+              <Field label={t('gunSonu.kalan')}>
                 <Input
                   inputMode="decimal"
                   value={d.lastEdited === 'keep' ? (d.keepText ?? '') : tlCompact(keep)}
@@ -443,7 +455,7 @@ export function DayCloseFlow({
                   className="tabular text-right text-lg font-semibold"
                 />
               </Field>
-              <Field label="Teslim edilen nakit">
+              <Field label={t('gunSonu.teslim')}>
                 <Input
                   inputMode="decimal"
                   value={d.lastEdited === 'handover' ? d.handoverText : tlCompact(handover)}
@@ -458,14 +470,14 @@ export function DayCloseFlow({
             <div className="flex flex-wrap gap-2">
               {opening > 0 && (
                 <Chip on={!split && keep === Math.min(opening, total)} tone="ink" className="pointer-fine:min-h-11" onClick={() => pickKeep(opening)}>
-                  Sabahki kadar ({tl(Math.min(opening, total))})
+                  {t('gunSonu.sabahkiKadar', { tutar: tl(Math.min(opening, total)) })}
                 </Chip>
               )}
               <Chip on={!split && handover === 0} tone="ink" className="pointer-fine:min-h-11" onClick={() => pickKeep(total)}>
-                Teslim yok, hepsi kalsın
+                {t('gunSonu.teslimYok')}
               </Chip>
               <Chip on={!split && total > 0 && keep === 0} tone="ink" className="pointer-fine:min-h-11" onClick={() => pickKeep(0)}>
-                Hepsini teslim et
+                {t('gunSonu.hepsiniTeslim')}
               </Chip>
             </div>
             {handover > 0 && (
@@ -496,22 +508,22 @@ export function DayCloseFlow({
 
         {step === 3 && (
           <>
-            <StepHead title={`Günü kapat · Z ${day.zNo}`} sub="Özeti okuyun; doğruysa günü kapatın" />
+            <StepHead title={t('gunSonu.ozet.baslik', { z: day.zNo })} sub={t('gunSonu.ozet.alt')} />
             <dl className="divide-y divide-[var(--admin-divider)] rounded-[var(--r-card)] bg-surface-2 px-4">
               {counted ? (
                 <>
-                  <Line label="Sayılan" value={tl(total)} />
-                  <Line label="Teslim edilen nakit" value={handover > 0 ? tl(handover) : 'Yok'} note={handover > 0 && toName ? `Kime: ${toName}` : undefined} />
-                  <Line label="Kasada kalan (yarın açılış)" value={tl(keep)} strong />
+                  <Line label={t('sayim.sayilan')} value={tl(total)} />
+                  <Line label={t('gunSonu.teslim')} value={handover > 0 ? tl(handover) : t('gunSonu.yok')} note={handover > 0 && toShown ? t('kasa.hareket.kime', { ad: toShown }) : undefined} />
+                  <Line label={t('gunSonu.kalanYarin')} value={tl(keep)} strong />
                   {expected != null && (
                     <>
-                      <Line label="Beklenen (teslimden sonra)" value={tl(expected - handover)} />
-                      <Line label="Fark" value={signedTL(keep - (expected - handover))} note={diffHint(keep - (expected - handover))} />
+                      <Line label={t('gunSonu.beklenenTeslimSonra')} value={tl(expected - handover)} />
+                      <Line label={t('sayim.fark')} value={signedTL(keep - (expected - handover))} note={diffHint(keep - (expected - handover), t)} />
                     </>
                   )}
                 </>
               ) : (
-                <Line label="Sayılan" value="Sayılmadı" />
+                <Line label={t('sayim.sayilan')} value={t('sayim.sayilmadi')} />
               )}
             </dl>
             {/* Neden istendiyse aşağıdaki "Yeniden say" aynı işi yapar: iki düğme olmasın */}
@@ -528,25 +540,25 @@ export function DayCloseFlow({
                 }
               />
             )}
-            {moveLine && <p className="text-pretty text-sm text-ink-2">Bugünkü hareketler: {moveLine}</p>}
+            {moveLine && <p className="text-pretty text-sm text-ink-2">{t('gunSonu.hareketler', { liste: moveLine })}</p>}
             {/* İşlem kodları (KP-18): kapatmadan önce M-Pesa ekstresi ve kart cihazının raporuyla karşılaştırılır; yalnız profili
                 varsayılan olmayan kasada ve rakamları görene (Türkiye'de bölüm de istek de yok) */}
             <IslemKodlari dayId={day.id} date={day.date} />
             {!counted && (
-              <Notice tone="warn" title="Sayım girilmeden kapanacak">
-                Yarın açılışta karşılaştırma olmaz. Sayımı yönetici sonra girer
+              <Notice tone="warn" title={t('gunSonu.sayimsiz.baslik')}>
+                {t('gunSonu.sayimsiz.metin')}
               </Notice>
             )}
             {device === 'token' && <BekoNotice panel={ladminPush} />}
-            {device === 'pavo' && boot.integrations.okc.autoEod === true && <p className="text-pretty text-sm text-muted">Banka gün sonunu Pavo alacak</p>}
+            {device === 'pavo' && boot.integrations.okc.autoEod === true && <p className="text-pretty text-sm text-muted">{t('gunSonu.pavoAlacak')}</p>}
             {device === 'pavo' && boot.integrations.okc.autoEod === false && (
               <p className="text-pretty text-sm text-muted">
-                {PAVO_MANUAL_TEXT}
+                {t('sayim.pavo.elle')}
                 {boot.integrations.okc.autoEodReason ? ` (${boot.integrations.okc.autoEodReason})` : ''}
               </p>
             )}
-            <Field label={reasonAsked ? 'Farkın nedeni' : 'Not'} hint={reasonAsked ? 'zorunlu' : 'isteğe bağlı'} error={reasonAsked && !d.note.trim() ? reasonAsked : null}>
-              <Input ref={noteRef} value={d.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder="Ör. kart slipinde 1 işlem eksik" />
+            <Field label={reasonAsked ? t('kasa.farkNedeni') : t('kasa.not')} hint={reasonAsked ? t('kasa.zorunlu') : t('kasa.istegeBagli')} error={reasonAsked && !d.note.trim() ? reasonAsked : null}>
+              <Input ref={noteRef} value={d.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={t('gunSonu.notOrnek')} />
             </Field>
             {reasonAsked && (
               <Button
@@ -556,7 +568,7 @@ export function DayCloseFlow({
                   go(1);
                 }}
               >
-                Yeniden say
+                {t('gunSonu.yenidenSay')}
               </Button>
             )}
           </>
@@ -568,14 +580,15 @@ export function DayCloseFlow({
 
 /** Adım çubuğu: 1 Kasayı say · 2 Devredecek nakit · 3 Günü kapat (dokunulmaz; geri gitmek "Geri" ile) */
 function StepBar({ step }: { step: DayCloseStep }) {
+  const t = useT();
   return (
-    <ol aria-label="Gün sonu adımları" className="grid grid-cols-3 gap-2">
+    <ol aria-label={t('gunSonu.adimlar')} className="grid grid-cols-3 gap-2">
       {STEPS.map((s) => {
         const on = s.step === step;
         const done = s.step < step;
         return (
           <li key={s.step} aria-current={on ? 'step' : undefined} className={cn('min-w-0 border-t-2 pt-1.5 text-xs', on ? 'border-[var(--admin-ink-fill)] font-semibold text-ink' : done ? 'border-[var(--admin-border-strong)] text-ink-2' : 'border-[var(--admin-divider)] text-muted')}>
-            <span className="tabular">{s.step}</span> <span className="[overflow-wrap:anywhere]">{s.label}</span>
+            <span className="tabular">{s.step}</span> <span className="[overflow-wrap:anywhere]">{t(s.label)}</span>
           </li>
         );
       })}
@@ -594,17 +607,18 @@ function StepHead({ title, sub }: { title: string; sub: string }) {
 
 /** Rakam görene: beklenen nakit ve fark, sayım yazıldıkça (kör kasada yok) */
 function LiveDiff({ expected, counted }: { expected: number; counted: number }) {
+  const t = useT();
   const diff = counted - expected;
   return (
     <div className="grid grid-cols-2 gap-2 text-sm">
       <div className="min-w-0 rounded-xl border border-line px-3 py-2">
-        <div className="text-xs text-muted">Beklenen nakit</div>
+        <div className="text-xs text-muted">{t('gunSonu.beklenenNakit')}</div>
         <div className="tabular font-semibold">{tl(expected)}</div>
       </div>
       <div className={cn('min-w-0 rounded-xl border px-3 py-2', diff === 0 ? 'border-success-line bg-success-soft' : 'border-warning-line bg-warning-soft')}>
-        <div className="text-xs text-muted">Fark</div>
+        <div className="text-xs text-muted">{t('sayim.fark')}</div>
         <div className="tabular font-semibold">{signedTL(diff)}</div>
-        <div className="text-xs text-muted">{diffHint(diff)}</div>
+        <div className="text-xs text-muted">{diffHint(diff, t)}</div>
       </div>
     </div>
   );
@@ -613,16 +627,17 @@ function LiveDiff({ expected, counted }: { expected: number; counted: number }) 
 /** Farkın olası nedeni ve düzeltme yolu (src/lib/cashCount.ts `farkIpuclari`); özet adımında sayıma dönüş düğmesiyle */
 function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => void }) {
   const yemekKarti = useKapi('yemekKarti');
+  const t = useT();
   if (!ipuclari.length) return null;
   return (
     <Notice
       tone="info"
       role="status"
-      title="Farkın olası nedeni"
+      title={t('gunSonu.ipucu.baslik')}
       action={
         geri && (
           <Button size="sm" icon={<RotateCcw className="size-4" />} onClick={geri}>
-            Sayıma dön
+            {t('gunSonu.ipucu.sayimaDon')}
           </Button>
         )
       }
@@ -630,7 +645,7 @@ function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => 
       <ul className="mt-1 space-y-1.5">
         {ipuclari.map((i) => (
           <li key={i.kind + ('methodId' in i ? i.methodId : '')} className="text-pretty">
-            {farkIpucuMetni(i, yemekKarti)}
+            {farkIpucuMetni(i, yemekKarti, t)}
           </li>
         ))}
       </ul>
@@ -638,23 +653,25 @@ function FarkIpuclari({ ipuclari, geri }: { ipuclari: FarkIpucu[]; geri?: () => 
   );
 }
 
-const ODEME_TURU_YOLU =
-  'Kapanan adisyonlarda bu tutardaki ödemenin türüne bakın; yanlışsa yetkiliyle düzeltin: adisyonu Yeniden aç (Ödeme türü yanlış girildi), Alınan ödemeler\'den ödemeyi iptal edip doğru türle yeniden alın';
-
-function farkIpucuMetni(i: FarkIpucu, yemekKarti: boolean): string {
+/**
+ * Farkın olası nedeninin metni; ödeme türü yanlışsa düzeltme yolu (`gunSonu.ipucu.yol`: adisyonu Yeniden aç, Ödeme türü
+ * yanlış girildi, Alınan ödemeler'den ödemeyi iptal edip doğru türle yeniden al). Çeviri verilmezse Türkçe
+ */
+export function farkIpucuMetni(i: FarkIpucu, yemekKarti: boolean, t: Ceviri = (k, d) => cevir('tr', k, d)): string {
+  const tutar = tl(i.amount);
   switch (i.kind) {
     case 'kart-bahsis':
-      return `${yemekKarti ? 'Kart ve yemek kartıyla' : 'Kartla'} alınan bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden nakit verildiyse kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)`;
+      return t(yemekKarti ? 'gunSonu.ipucu.kartYemekBahsis' : 'gunSonu.ipucu.kartBahsis', { tutar });
     case 'nakit-bahsis':
-      return `Nakit bahşiş ${tl(i.amount)}, eksikle aynı. Bahşiş çekmeceden alındıysa kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)`;
+      return t('gunSonu.ipucu.nakitBahsis', { tutar });
     case 'nakit-kart':
-      return `${i.method} toplamı ${tl(i.amount)} fazla, nakit o kadar eksik: bir ödeme Nakit girilmiş ama ${i.method} ile alınmış olabilir. ${ODEME_TURU_YOLU}`;
+      return t('gunSonu.ipucu.nakitKart', { yontem: i.method, tutar, yol: t('gunSonu.ipucu.yol') });
     case 'kart-nakit':
-      return `${i.method} toplamı ${tl(i.amount)} eksik, nakit o kadar fazla: bir ödeme ${i.method} girilmiş ama nakit alınmış olabilir. ${ODEME_TURU_YOLU}`;
+      return t('gunSonu.ipucu.kartNakit', { yontem: i.method, tutar, yol: t('gunSonu.ipucu.yol') });
   }
 }
 
-const diffHint = (diff: number) => (diff > 0 ? 'Kasada fazla' : diff < 0 ? 'Kasada eksik' : 'Kasa tuttu');
+const diffHint = (diff: number, t: Ceviri) => (diff > 0 ? t('sayim.fazla') : diff < 0 ? t('sayim.eksik') : t('sayim.tuttu'));
 
 function Line({ label, value, note, strong }: { label: string; value: string; note?: string; strong?: boolean }) {
   return (
@@ -670,21 +687,25 @@ function Line({ label, value, note, strong }: { label: string; value: string; no
 
 /** Tuzla (Token kablolu Beko): mali Z hatırlatması; panel bağlıysa fotoğrafın yeri (AsilPOS cihaza Z komutu göndermez) */
 function BekoNotice({ panel, kart }: { panel: boolean; kart?: boolean }) {
+  const t = useT();
   return (
-    <Notice tone="warn" role="note" title={bekoNoticeTitle({ panel, kart })}>
-      Yazarkasanın mali Z raporu AsilPOS’tan alınmaz; gün sonunda cihazdan alınır
+    <Notice tone="warn" role="note" title={bekoNoticeTitle({ panel, kart }, t)}>
+      {t('gunSonu.beko.metin')}
     </Notice>
   );
 }
 
-/** "2 harcama ₺180,00 · 1 teslim ₺2.000,00 (Ahmet)": günün hareketleri tek satırda; hareket yoksa boş */
-export function movesLine(movements: Pick<Movement, 'kind' | 'amount' | 'recipientName' | 'payment'>[]): string {
+/**
+ * "2 harcama ₺180,00 · 1 teslim ₺2.000,00 (Ahmet)": günün hareketleri tek satırda; hareket yoksa boş. Alıcı Banka kayıtta
+ * Türkçe, satırda dilin karşılığı (`recipientShown`). Çeviri verilmezse Türkçe
+ */
+export function movesLine(movements: Pick<Movement, 'kind' | 'amount' | 'recipientName' | 'payment'>[], t: Ceviri = (k, d) => cevir('tr', k, d)): string {
   // Şirket kartıyla ödenen harcama kasadan çıkmaz: nakit harcamadan ayrı yazılır
-  const part = (kind: Movement['kind'], label: string, card = false) => {
+  const part = (kind: Movement['kind'], key: 'harcama' | 'kartHarcama' | 'teslim' | 'giris', card = false) => {
     const rows = movements.filter((m) => m.kind === kind && isCompanyCardMove(m) === card);
     if (!rows.length) return null;
-    const names = kind === 'teslim' ? [...new Set(rows.map((m) => m.recipientName).filter(Boolean))] : [];
-    return `${rows.length} ${label} ${tl(rows.reduce((a, m) => a + m.amount, 0))}${names.length ? ` (${names.join(', ')})` : ''}`;
+    const names = kind === 'teslim' ? [...new Set(rows.map((m) => m.recipientName).filter((n): n is string => !!n))].map((n) => recipientShown(n, t)) : [];
+    return `${t(`gunSonu.hareket.${key}`, { sayi: rows.length, tutar: tl(rows.reduce((a, m) => a + m.amount, 0)) })}${names.length ? ` (${names.join(', ')})` : ''}`;
   };
-  return [part('harcama', 'harcama'), part('harcama', 'şirket kartı harcaması', true), part('teslim', 'teslim'), part('giris', 'giriş')].filter(Boolean).join(' · ');
+  return [part('harcama', 'harcama'), part('harcama', 'kartHarcama', true), part('teslim', 'teslim'), part('giris', 'giris')].filter(Boolean).join(' · ');
 }

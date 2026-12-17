@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import type { PaymentMethodDTO, ZSummary } from '@shared/types';
 import { FARK_IPUCU_ESIK, farkIpuclari } from '../src/lib/cashCount';
 
@@ -81,7 +82,12 @@ describe('gün sonu ekranı', () => {
   });
 
   it('düzeltme yolu metinde: bahşiş kasadan çıkan (gider değil, teslim), ödeme türü yeniden aç ve ödemeyi yeniden al', () => {
-    expect(flow).toContain('kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)');
-    expect(flow).toContain('Yeniden aç (Ödeme türü yanlış girildi), Alınan ödemeler');
+    // Metinler sözlükten (KS12): ekran anahtarı kullanır, Türkçesi eski metnin aynısı
+    for (const k of ['gunSonu.ipucu.kartBahsis', 'gunSonu.ipucu.kartYemekBahsis', 'gunSonu.ipucu.nakitBahsis'] as const) {
+      expect(flow).toContain(`'${k}'`);
+      expect(tr[k], k).toContain('kasadan çıkan olarak girin ("Teslim ekle", Kime: Başka, bahşiş)');
+    }
+    expect(flow).toContain("yol: t('gunSonu.ipucu.yol')");
+    expect(tr['gunSonu.ipucu.yol']).toContain('Yeniden aç (Ödeme türü yanlış girildi), Alınan ödemeler');
   });
 });

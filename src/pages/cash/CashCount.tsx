@@ -1,8 +1,10 @@
 import { Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { tr } from '@shared/dil';
 import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
 import type { ZSummary } from '@shared/types';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { useKapi } from '@/lib/profilKapisi';
 import { countStarted, type CountResult, denominations, slipDiff, slipRows } from '@/lib/cashCount';
 import { fieldClass, Segmented } from '@/components/ui/Field';
@@ -15,14 +17,14 @@ export { denominations, type CountResult };
 export const signedTL = (k: number) => (k > 0 ? `+${tl(k)}` : k < 0 ? `−${tl(-k)}` : tl(0));
 
 /** Kart slibini Pavo kendisi alır (Marina): banka gün sonu kapanışla cihazda alınır, kıyası basılır; elle girilmez */
-export const PAVO_CARD_TEXT = 'Kart: Pavo banka gün sonunu kapanınca kendisi alır';
+export const PAVO_CARD_TEXT = tr['sayim.pavo.kart'];
 /**
  * Pavo bağlı ama sunucu bu gün gün sonunu kendiliğinden göndermeyecekse (ayar kapalı, kurulum modu, cihaz eşleşmemiş,
  * önceki gün sonu belirsiz, gün yeniden açılıp kapandı): kart slibi satırı görünür, bu metin nedenini söyler
  */
-export const PAVO_MANUAL_TEXT = 'Pavo gün sonunu bu gün kendiliğinden almayacak; cihazdan elle alın ve slibi yazın';
+export const PAVO_MANUAL_TEXT = tr['sayim.pavo.elle'];
 /** Token (Beko) kasasında slip satırlarının açıklaması: kart toplamı Beko'nun banka gün sonu slibinden */
-export const BEKO_SLIP_TEXT = 'Beko banka gün sonu slibindeki kart toplamını ve yemek kartı raporlarındaki tutarları yazın';
+export const BEKO_SLIP_TEXT = tr['sayim.slip.beko'];
 
 /**
  * Kasa föyü ve vardiya devri sayımı: nakit (banknot banknot sayım ayarı açıksa adet adet de), ödeme türü bazında sayılan
@@ -59,6 +61,7 @@ export function CashCount({
   afterSave?: boolean;
 }) {
   const boot = useBoot();
+  const t = useT();
   // Banknot banknot sayım ayarı kapalıyken (varsayılan) yalnız toplam tutar
   const banknotes = !!boot.settings.banknoteCount;
   // Yalnız toplamı kaydedilmiş sayım (föy düzeltme) toplam tutarla açılır; banknotlu sayım ve yeni sayım adet adet
@@ -81,16 +84,16 @@ export function CashCount({
     <div className="space-y-5">
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">Nakit sayımı</h3>
+          <h3 className="font-semibold">{t('sayim.nakit')}</h3>
           {banknotes && (
             <Segmented
               size="sm"
-              label="Sayım biçimi"
+              label={t('sayim.bicim')}
               value={mode}
               onChange={setMode}
               options={[
-                { value: 'banknot', label: 'Adet adet' },
-                { value: 'toplam', label: 'Toplam tutar' },
+                { value: 'banknot', label: t('sayim.adetAdet') },
+                { value: 'toplam', label: t('sayim.toplam') },
               ]}
             />
           )}
@@ -107,39 +110,42 @@ export function CashCount({
             }}
             inputMode="decimal"
             autoComplete="off"
-            aria-label="Çekmecedeki nakit"
-            placeholder="Çekmecedeki nakit"
+            aria-label={t('sayim.cekmece')}
+            placeholder={t('sayim.cekmece')}
             className={cn(fieldClass, 'tabular font-headline h-14 rounded-2xl px-4 text-right text-2xl font-semibold')}
           />
         )}
         {summary ? (
           <div className="mt-3 space-y-2">
             <div className="grid grid-cols-3 gap-2 text-sm">
-              <Cell label="Beklenen" value={tl(expected)} hint={baseDiff !== 0 ? 'Bu vardiya' : undefined} />
-              <Cell label="Sayılan" value={tl(value.countedCash)} />
+              <Cell label={t('sayim.beklenen')} value={tl(expected)} hint={baseDiff !== 0 ? t('sayim.buVardiya') : undefined} />
+              <Cell label={t('sayim.sayilan')} value={tl(value.countedCash)} />
               <Cell
-                label="Fark"
+                label={t('sayim.fark')}
                 value={touched ? signedTL(diff) : '—'}
-                hint={!touched ? 'Sayılmadı' : diff > 0 ? 'Kasada fazla' : diff < 0 ? 'Kasada eksik' : 'Kasa tuttu'}
+                hint={!touched ? t('sayim.sayilmadi') : diff > 0 ? t('sayim.fazla') : diff < 0 ? t('sayim.eksik') : t('sayim.tuttu')}
                 tone={!touched ? undefined : diff === 0 ? 'ok' : 'warn'}
               />
             </div>
             {baseDiff !== 0 && (
               <p className="text-pretty text-xs text-muted">
-                Önceki <Terim ad="vardiya devri">vardiya devrindeki</Terim> {signedTL(baseDiff)} fark beklenene eklendi
-                {touched && `; günün toplam farkı ${dayDiff === 0 ? 'yok' : signedTL(dayDiff)}`}
+                {`${t('sayim.onceki.on')} `}
+                <Terim ad="vardiya devri">{t('sayim.onceki.terim')}</Terim>
+                {` ${t('sayim.onceki.son', { fark: signedTL(baseDiff) })}`}
+                {touched && `; ${dayDiff === 0 ? t('kasa.devirler.toplamFarkYok') : t('kasa.devirler.toplamFark', { fark: signedTL(dayDiff) })}`}
               </p>
             )}
           </div>
         ) : (
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:items-center">
-            <Cell label="Sayılan" value={tl(value.countedCash)} hint={touched ? undefined : 'Sayılmadı'} />
+            <Cell label={t('sayim.sayilan')} value={tl(value.countedCash)} hint={touched ? undefined : t('sayim.sayilmadi')} />
             <p className="text-xs text-muted">
               {afterSave ? (
-                'Beklenen tutar ve fark kayıttan sonra gösterilir'
+                t('sayim.kayittanSonra')
               ) : (
                 <>
-                  <Terim ad="kör sayım">Kör sayım</Terim>: beklenen tutar ve fark bu rolde görünmez; {blindNote ?? (cashOnly ? 'yöneticinin ekranında, vardiya devirlerinde' : 'yöneticinin ekranında ve Z raporunda')}
+                  <Terim ad="kör sayım">{t('sayim.korSayim')}</Terim>
+                  {`: ${t('sayim.korMetin', { yer: blindNote ?? (cashOnly ? t('sayim.korNotDevir') : t('kasa.foy.korNot')) })}`}
                 </>
               )}
             </p>
@@ -160,6 +166,7 @@ export function withBanknote(banknotes: Record<string, number>, d: number, n: nu
 
 /** Banknot ve madeni para satırları (adet adet sayım; yalnız banknot banknot sayım ayarı açıkken) */
 export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, number>; onSet: (d: number, n: number) => void }) {
+  const t = useT();
   // Kodla yazılan para biriminde ("KES 1,000") etiket sütunu geniş; tek harfli simgede bugünkü gibi
   const labelWidth = paraSimgesi().length > 1 ? 'w-[5.25rem] whitespace-nowrap' : 'w-14';
   return (
@@ -172,7 +179,7 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
           // Satır tek kutu (kuyu); etiket sütunu sabit, adet alanı kalanı alır: eksi, alan ve artı her satırda aynı yerde
           <div key={d} className="flex items-center gap-2 rounded-xl bg-surface-2 px-2 py-1.5">
             <span className={`tabular ${labelWidth} shrink-0 text-sm font-semibold`}>{label}</span>
-            <button type="button" aria-label={`${label} bir azalt`} className={STEP} disabled={!n} onClick={() => onSet(d, n - 1)}>
+            <button type="button" aria-label={t('sayim.kupur.azalt', { kupur: label })} className={STEP} disabled={!n} onClick={() => onSet(d, n - 1)}>
               <Minus className="size-3.5" />
             </button>
             <input
@@ -180,11 +187,11 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
               onChange={(e) => onSet(d, Number(e.target.value.replace(/\D/g, '')) || 0)}
               inputMode="numeric"
               autoComplete="off"
-              aria-label={`${label} adedi`}
+              aria-label={t('sayim.kupur.adet', { kupur: label })}
               className={cn(fieldClass, 'tabular h-8 min-w-0 flex-1 px-1 text-center text-sm pointer-coarse:h-11')}
               placeholder="0"
             />
-            <button type="button" aria-label={`${label} bir artır`} className={STEP} onClick={() => onSet(d, n + 1)}>
+            <button type="button" aria-label={t('sayim.kupur.artir', { kupur: label })} className={STEP} onClick={() => onSet(d, n + 1)}>
               <Plus className="size-3.5" />
             </button>
           </div>
@@ -199,13 +206,13 @@ export function BanknoteRows({ banknotes, onSet }: { banknotes: Record<string, n
  * bağlıyken (Marina) ve sunucu gün sonunu kendiliğinden alacağını söylüyorsa (`integrations.okc.autoEod`) kart satırı yok:
  * Pavo banka gün sonunu kapanışta kendisi alır, yerinde bilgi satırı. Almayacaksa (ya da bilinmiyorsa) kart satırı görünür
  * ve metin elle almayı söyler. Token (Tuzla) bağlıyken açıklama Beko'nun banka gün sonu slibini adıyla söyler. Kör sayımda
- * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri"
+ * sistem tarafı ve fark yok. `title` verilmezse "Diğer ödeme türleri" (`sayim.slip.digerOdeme`)
  */
 export function SlipCounts({
   summary,
   value,
   onChange,
-  title = 'Diğer ödeme türleri',
+  title,
   autoEod,
 }: {
   summary: ZSummary | null;
@@ -219,6 +226,7 @@ export function SlipCounts({
   autoEod?: boolean | null;
 }) {
   const boot = useBoot();
+  const t = useT();
   const yemekKarti = useKapi('yemekKarti');
   const blind = !summary;
   const provider = boot.integrations.okc.provider;
@@ -235,11 +243,11 @@ export function SlipCounts({
   if (!methods.length && !pavoAuto && !pavoManual) return null;
   return (
     <section>
-      <h3 className="mb-1 font-semibold">{title}</h3>
-      {pavoAuto && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{PAVO_CARD_TEXT}</p>}
+      <h3 className="mb-1 font-semibold">{title ?? t('sayim.slip.digerOdeme')}</h3>
+      {pavoAuto && <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">{t('sayim.pavo.kart')}</p>}
       {pavoManual && (
         <p className="mb-2 text-pretty rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-2">
-          {PAVO_MANUAL_TEXT}
+          {t('sayim.pavo.elle')}
           {boot.integrations.okc.autoEodReason && <span className="mt-0.5 block text-xs text-muted">{boot.integrations.okc.autoEodReason}</span>}
         </p>
       )}
@@ -247,17 +255,18 @@ export function SlipCounts({
         <p className="mb-2 text-xs text-muted">
           {yemekKarti
             ? pavoAuto
-              ? 'Yemek kartı raporlarındaki tutarları yazın'
+              ? t('sayim.slip.yemek')
               : beko
-                ? BEKO_SLIP_TEXT
-                : 'Banka POS gün sonu slipindeki ve yemek kartı raporlarındaki tutarları yazın'
+                ? t('sayim.slip.beko')
+                : t('sayim.slip.bankaYemek')
             : // Mağazada ve yurt dışında yemek kartı yok (KP-12)
               pavoAuto
-              ? 'Öteki ödeme türlerinin günlük tutarlarını yazın'
+              ? t('sayim.slip.oteki')
               : beko
-                ? 'Beko banka gün sonu slibindeki kart toplamını ve öteki ödeme türlerinin tutarlarını yazın'
-                : 'Banka POS gün sonu slibindeki ve öteki ödeme türlerinin günlük tutarlarını yazın'}
-          {methods.some((m) => m.phoneApp) && ' (telefondan alınan yemek kartında uygulamanın günlük toplamı)'}; boş bırakılan {blind ? 'kaydedilmez' : 'karşılaştırılmaz'}
+                ? t('sayim.slip.bekoOteki')
+                : t('sayim.slip.bankaOteki')}
+          {methods.some((m) => m.phoneApp) && ` ${t('sayim.slip.telefon')}`}
+          {`; ${blind ? t('sayim.slip.bosKaydedilmez') : t('sayim.slip.bosKarsilastirilmaz')}`}
         </p>
       )}
       <div className="space-y-2">
@@ -270,11 +279,12 @@ export function SlipCounts({
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">{m.name}</span>
                 {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
-                {m.phoneApp && <span className="block text-xs text-ink-2">Telefondaki uygulamanın toplamı</span>}
+                {m.phoneApp && <span className="block text-xs text-ink-2">{t('sayim.slip.telefonToplam')}</span>}
                 {m.expected != null && (
                   <span className="block text-xs text-muted">
-                    Sistem {tl(m.expected)}
-                    {m.tips ? ` (${tl(m.tips)} bahşiş dahil)` : ''} · {m.count} işlem
+                    {t('sayim.slip.sistem', { tutar: tl(m.expected) })}
+                    {m.tips ? ` ${t('sayim.slip.bahsisDahil', { tutar: tl(m.tips) })}` : ''}
+                    {` · ${t('sayim.slip.islem', { sayi: m.count ?? 0 })}`}
                   </span>
                 )}
               </span>
@@ -289,8 +299,8 @@ export function SlipCounts({
                 }}
                 inputMode="decimal"
                 autoComplete="off"
-                aria-label={isCari ? `${m.name} defter tutarı` : m.phoneApp ? `${m.name} telefondaki uygulamanın toplamı` : `${m.name} slip tutarı`}
-                placeholder={isCari ? 'Defter' : m.phoneApp ? 'Uygulama' : 'Slip'}
+                aria-label={t(isCari ? 'sayim.slip.defterTutari' : m.phoneApp ? 'sayim.slip.uygulamaTutari' : 'sayim.slip.slipTutari', { ad: m.name })}
+                placeholder={isCari ? t('sayim.slip.defter') : m.phoneApp ? t('sayim.slip.uygulama') : t('sayim.slip.slip')}
                 className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
               />
               {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}

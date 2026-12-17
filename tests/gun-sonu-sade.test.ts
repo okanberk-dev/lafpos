@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type DilAnahtari, tr } from '@shared/dil';
 import { tl } from '@shared/money';
 import { businessDate } from '@shared/time';
 import type { OrderDTO, ZSummary } from '@shared/types';
@@ -342,16 +343,33 @@ describe('Gün sonu akışı: saf hesap ve gövde', () => {
 describe('Gün sonu akışı: arayüz', () => {
   it('adımlar: Kasayı say, Devredecek nakit, Günü kapat; teslim ve kalan bağlı alanlar; sayımsız kapanış açık', () => {
     const flow = read('src/pages/cash/DayCloseFlow.tsx');
-    for (const s of ["'Kasayı say'", "'Devredecek nakit'", "'Günü kapat'", 'label="Teslim edilen nakit"', 'label="Kasada kalan (yarına devreden)"', 'Şimdi sayamıyorum', "'Sayımsız kapat'", 'Sayım girilmeden kapanacak', 'Teslim fişini yazdır', 'Z fişini yazdır']) {
-      expect(flow, s).toContain(s);
+    // Metinler sözlükten (KS12): ekran anahtarı kullanır, Türkçesi eski metnin aynısı
+    const metinler: [string, DilAnahtari, string][] = [
+      ["label: 'gunSonu.adim.say'", 'gunSonu.adim.say', 'Kasayı say'],
+      ["label: 'gunSonu.adim.devir'", 'gunSonu.adim.devir', 'Devredecek nakit'],
+      ["label: 'gunSonu.adim.kapat'", 'gunSonu.adim.kapat', 'Günü kapat'],
+      ["<Field label={t('gunSonu.teslim')}>", 'gunSonu.teslim', 'Teslim edilen nakit'],
+      ["<Field label={t('gunSonu.kalan')}>", 'gunSonu.kalan', 'Kasada kalan (yarına devreden)'],
+      ["{t('gunSonu.say.sonra')}", 'gunSonu.say.sonra', 'Şimdi sayamıyorum'],
+      ["t('gunSonu.sayimsizKapat')", 'gunSonu.sayimsizKapat', 'Sayımsız kapat'],
+      ["title={t('gunSonu.sayimsiz.baslik')}", 'gunSonu.sayimsiz.baslik', 'Sayım girilmeden kapanacak'],
+      ["{t('gunSonu.sonuc.teslimFisi')}", 'gunSonu.sonuc.teslimFisi', 'Teslim fişini yazdır'],
+      ["{t('gunSonu.sonuc.zFisi')}", 'gunSonu.sonuc.zFisi', 'Z fişini yazdır'],
+    ];
+    for (const [kod, k, s] of metinler) {
+      expect(flow, kod).toContain(kod);
+      expect(tr[k], k).toBe(s);
     }
     // Rehber işaretleri pencereden çıktı; sabit ₺50 eşiği yok (alarm eşiği sunucunun ayarı)
     expect(read('src/pages/cash/CashPage.tsx')).not.toMatch(/DayCloseGuide|Sayımı sonra gireceğim/);
     expect(read('src/pages/cash/CashCount.tsx')).not.toMatch(/5000/);
     // Tuzla (Beko): Z ve fotoğraf hatırlatması, ekranda panelin eski adı yok
-    expect(flow).toContain('Beko yazarkasadan gün sonu (Z) raporunu alın');
-    expect(flow).toContain('Asil yönetim paneli › Kasa raporu');
+    expect(flow).toContain("t('gunSonu.beko.z')");
+    expect(flow).toContain("t('gunSonu.beko.panel')");
+    expect(tr['gunSonu.beko.z']).toBe('Beko yazarkasadan gün sonu (Z) raporunu alın');
+    expect(tr['gunSonu.beko.panel']).toContain('Asil yönetim paneli › Kasa raporu');
     expect(flow).not.toContain('ladmin ›');
+    for (const k of Object.keys(tr).filter((a) => a.startsWith('gunSonu.'))) expect(tr[k as DilAnahtari], k).not.toContain('ladmin');
     // Kart yalnız sonuç ekranında ve fotoğraf kartı açıkken söylenir; kapanıştan önceki özette panelin yeri kalır
     expect(flow).toContain('<BekoNotice panel={ladminPush} kart={fotoKartiAcik(boot, r.day)} />');
     expect(flow).toContain('<BekoNotice panel={ladminPush} />');

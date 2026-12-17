@@ -148,21 +148,22 @@ export const fmtDateLong = (date: string, dil: Dil = 'tr') => (dil === 'en' ? da
 /** "2026-10-26" -> "26 Eki Pzt" (tarih adımlayıcı gibi dar yerler); İngilizcede "Mon 26 Oct" */
 export const fmtDateShort = (date: string, dil: Dil = 'tr') => (dil === 'en' ? dateShortFmtEn : dateShortFmt).format(new Date(`${date}T12:00:00Z`));
 
-/** Geçen süre: "4 dk", "1 sa 12 dk" */
-export function fmtElapsed(fromMs: number, toMs = Date.now()): string {
+/** Geçen süre: "4 dk", "1 sa 12 dk"; İngilizcede "4 min", "1 h 12 min" */
+export function fmtElapsed(fromMs: number, toMs = Date.now(), dil: Dil = 'tr'): string {
   const min = Math.max(0, Math.floor((toMs - fromMs) / 60000));
-  if (min < 60) return `${min} dk`;
+  const [dk, sa] = dil === 'en' ? ['min', 'h'] : ['dk', 'sa'];
+  if (min < 60) return `${min} ${dk}`;
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return m ? `${h} sa ${m} dk` : `${h} sa`;
+  return m ? `${h} ${sa} ${m} ${dk}` : `${h} ${sa}`;
 }
 
 /**
- * Meta satırı için geçen süre ("az önce", "12 dk", "1 sa 5 dk"): bir dakikadan kısa süre "0 dk" yazılmaz.
- * Bar sayaçları ve gecikme rozeti fmtElapsed'de kalır (orada 0 dk da bilgidir)
+ * Meta satırı için geçen süre ("az önce", "12 dk", "1 sa 5 dk"; İngilizcede "just now", "12 min"): bir dakikadan kısa
+ * süre "0 dk" yazılmaz. Bar sayaçları ve gecikme rozeti fmtElapsed'de kalır (orada 0 dk da bilgidir)
  */
-export function fmtAgo(fromMs: number, toMs = Date.now()): string {
-  return toMs - fromMs < 60_000 ? 'az önce' : fmtElapsed(fromMs, toMs);
+export function fmtAgo(fromMs: number, toMs = Date.now(), dil: Dil = 'tr'): string {
+  return toMs - fromMs < 60_000 ? (dil === 'en' ? 'just now' : 'az önce') : fmtElapsed(fromMs, toMs, dil);
 }
 
 /** "HH:MM" metnini dakikaya çevirir */
