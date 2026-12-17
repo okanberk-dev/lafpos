@@ -948,6 +948,12 @@ export interface IadeAramaSatiri {
   payments: { name: string; amount: number; reference: string | null }[];
 }
 
+/**
+ * İade aramasında eşleşen bugünün fişi (KS14): burada iade edilmez, Siparişler › kapanandan kalem iadesi ya da satış
+ * iptaliyle geri alınır. Arama yanıtının `todayRows`'u; yalnız eşleşen varsa yazılır (yoksa yanıt eskisi gibi `{ rows }`)
+ */
+export type IadeBugunSatiri = Pick<IadeAramaSatiri, 'orderId' | 'orderNo' | 'closedAt' | 'total' | 'payments'>;
+
 /** İade ekranının fiş dökümü: kalem başına satılan, iade edilen ve iade edilebilir adet, ödeme yollarının sınırı */
 export interface IadeSiparisDTO {
   orderId: string;

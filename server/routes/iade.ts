@@ -6,7 +6,7 @@ import { type AppEnv, actorFrom, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { body, isoDate, kurus, tamBirim } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { bugunkuIadeler, hijyenUrunleri, hijyenYaz, iadeAra, iadeAyari, iadeAyariYaz, iadeBelgesi, iadeSiparisi, iadeYaz } from '../services/iade';
+import { bugunkuIadeler, hijyenUrunleri, hijyenYaz, iadeAra, iadeAraBugun, iadeAyari, iadeAyariYaz, iadeBelgesi, iadeSiparisi, iadeYaz } from '../services/iade';
 
 /**
  * Günler arası iade (KP-17a; docs/kenya/iade-tasarim.md, server/services/iade.ts). Hepsi önce mağaza kapısı (profil
@@ -55,7 +55,11 @@ iadeRoutes.put('/hijyen/:productId', async (c) => {
   return c.json(write((t, fx) => hijyenYaz(t, actor, fx, id, input.noReturn)));
 });
 
-/** Fişi bul: fiş no ya da işlem kodu (`q`), iş günü ve tutar aralığı; `sureDisi` yetkili onayıyla bütün geçmiş */
+/**
+ * Fişi bul: fiş no ya da işlem kodu (`q`), iş günü ve tutar aralığı; `sureDisi` yetkili onayıyla bütün geçmiş. Aranan
+ * bugünün fişiyle de eşleşirse `todayRows` (KS14; burada iade edilmez, ekran Siparişler › kapanana götürür); eşleşme
+ * yoksa alan yazılmaz, yanıt eskisi gibi
+ */
 iadeRoutes.post('/ara', async (c) => {
   requirePermission(c.get('user'), 'iade.yap');
   const input = await body(
@@ -71,7 +75,9 @@ iadeRoutes.post('/ara', async (c) => {
     }),
   );
   const actor = actorFrom(c, input.approverPin);
-  return c.json({ rows: iadeAra(db, actor, input) });
+  const rows = iadeAra(db, actor, input);
+  const todayRows = iadeAraBugun(db, input);
+  return c.json(todayRows.length ? { rows, todayRows } : { rows });
 });
 
 /** Bugünün iade belgeleri */

@@ -14,7 +14,7 @@ import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduSoru
 import { tl } from '@shared/money';
 import { iadeKdvDokumu, iadeSatirTutari, iadeYoluSiniri } from '@shared/order-calc';
 import { addDays } from '@shared/time';
-import type { IadeAramaSatiri, IadeAyarDTO, IadeBelgesiDTO, IadeSiparisDTO, OncekiGunIadeleri } from '@shared/types';
+import type { IadeAramaSatiri, IadeAyarDTO, IadeBugunSatiri, IadeBelgesiDTO, IadeSiparisDTO, OncekiGunIadeleri } from '@shared/types';
 import { vergiDokumuTopla } from '@shared/vergi';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, need, needDirect } from '../lib/auth';
@@ -241,6 +241,29 @@ export interface IadeAramaGirdisi {
   sureDisi?: boolean;
 }
 
+/** Aranan metnin koşulu: fiş no (`12`, `#12`) ya da ödemenin işlem kodu (normal biçimde, baştan, en az 4 karakter); ikisi de değilse null */
+function aramaKosulu(t: Tx | DB, ham: string) {
+  const O = schema.orders;
+  const P = schema.payments;
+  const kod = islemKoduNormal(ham);
+  const koda = kod.length >= 4 ? t.select({ id: P.orderId }).from(P).where(and(isNotNull(P.orderId), sql`${P.reference} like ${`${kod}%`}`)) : null;
+  const no = /^#?\d{1,9}$/.test(ham) ? Number(ham.replace('#', '')) : null;
+  const parca = [...(no != null ? [eq(O.no, no)] : []), ...(koda ? [inArray(O.id, koda)] : [])];
+  if (!parca.length) return null;
+  return parca.length === 1 ? parca[0]! : or(...parca)!;
+}
+
+/** Fişlerin iptal edilmemiş ödemeleri: tür, tutar ve işlem kodu */
+function odemeleriOku(t: Tx | DB, ids: string[]): Map<string, IadeAramaSatiri['payments']> {
+  const P = schema.payments;
+  const odemeler = new Map<string, IadeAramaSatiri['payments']>();
+  for (const p of t.select().from(P).where(and(inArray(P.orderId, ids), isNull(P.refundedAt))).all()) {
+    const l = odemeler.get(p.orderId!) ?? odemeler.set(p.orderId!, []).get(p.orderId!)!;
+    l.push({ name: p.methodName, amount: p.amount, reference: p.reference || null });
+  }
+  return odemeler;
+}
+
 /**
  * Fişi bul: fiş no (o günün sipariş numarası), ödemenin işlem kodu (KP-18; normal biçimde, baştan eşleşir), iş günü tarihi
  * aralığı ve tutar aralığı. Süre içindeki günlerle sınırlı; `sureDisi` (yetkili onayıyla, route'ta) bütün geçmiş
@@ -270,12 +293,9 @@ export function iadeAra(t: Tx | DB, actor: Actor, input: IadeAramaGirdisi): Iade
   if (input.max != null) kosul.push(lte(O.total, input.max));
   const ham = (input.q ?? '').trim();
   if (ham) {
-    const kod = islemKoduNormal(ham);
-    const koda = kod.length >= 4 ? t.select({ id: P.orderId }).from(P).where(and(isNotNull(P.orderId), sql`${P.reference} like ${`${kod}%`}`)) : null;
-    const no = /^#?\d{1,9}$/.test(ham) ? Number(ham.replace('#', '')) : null;
-    const parca = [...(no != null ? [eq(O.no, no)] : []), ...(koda ? [inArray(O.id, koda)] : [])];
-    if (!parca.length) return [];
-    kosul.push(parca.length === 1 ? parca[0]! : or(...parca)!);
+    const parca = aramaKosulu(t, ham);
+    if (!parca) return [];
+    kosul.push(parca);
   }
   const rows = t
     .select({ o: O, date: D.date, zNo: D.zNo })
@@ -296,11 +316,7 @@ export function iadeAra(t: Tx | DB, actor: Actor, input: IadeAramaGirdisi): Iade
       .all()
       .map((r) => [r.orderId, Number(r.total) || 0]),
   );
-  const odemeler = new Map<string, IadeAramaSatiri['payments']>();
-  for (const p of t.select().from(P).where(and(inArray(P.orderId, ids), isNull(P.refundedAt))).all()) {
-    const l = odemeler.get(p.orderId!) ?? odemeler.set(p.orderId!, []).get(p.orderId!)!;
-    l.push({ name: p.methodName, amount: p.amount, reference: p.reference || null });
-  }
+  const odemeler = odemeleriOku(t, ids);
   return rows.map((r) => ({
     orderId: r.o.id,
     orderNo: r.o.no,
@@ -312,6 +328,29 @@ export function iadeAra(t: Tx | DB, actor: Actor, input: IadeAramaGirdisi): Iade
     late: gunFarki(r.date, bugun.date) > sureGun,
     payments: odemeler.get(r.o.id) ?? [],
   }));
+}
+
+/**
+ * Aramayla eşleşen bugünün fişleri (KS14; KP-19/3): burada iade edilmez (yazma ve döküm 409 `iade_bugun`), ekran onları
+ * "bulunamadı" yerine ayrı listede Siparişler › kapanana yönlendirir. Yalnız fiş no ya da işlem koduyla aranınca; tarih ve
+ * tutar süzgeci de uyar (tarih aralığı bugünü dışarıda bırakırsa boş). Kapanmış, kasada satılmış fiş (sitede ödenmiş ve
+ * platform siparişi değil): Siparişler'de kalem iadesi ve satış iptali olanlar
+ */
+export function iadeAraBugun(t: Tx | DB, input: IadeAramaGirdisi): IadeBugunSatiri[] {
+  const ham = (input.q ?? '').trim();
+  const bugun = getOpenDay(t);
+  if (!ham || !bugun) return [];
+  if ((input.from && input.from > bugun.date) || (input.to && input.to < bugun.date)) return [];
+  const O = schema.orders;
+  const parca = aramaKosulu(t, ham);
+  if (!parca) return [];
+  const kosul = [eq(O.dayId, bugun.id), eq(O.status, 'kapali'), eq(O.source, 'pos'), eq(O.extPaid, false), isNull(O.platform), parca];
+  if (input.min != null) kosul.push(gte(O.total, input.min));
+  if (input.max != null) kosul.push(lte(O.total, input.max));
+  const rows = t.select().from(O).where(and(...kosul)).orderBy(desc(O.closedAt)).limit(ARAMA_SINIRI).all();
+  if (!rows.length) return [];
+  const odemeler = odemeleriOku(t, rows.map((o) => o.id));
+  return rows.map((o) => ({ orderId: o.id, orderNo: o.no, closedAt: o.closedAt, total: o.total, payments: odemeler.get(o.id) ?? [] }));
 }
 
 // ─── Yazma ──────────────────────────────────────────────────────────────────

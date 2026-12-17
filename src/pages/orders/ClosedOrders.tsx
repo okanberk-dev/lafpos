@@ -18,7 +18,7 @@ import { errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/lib/auth';
-import { useT } from '@/lib/dil';
+import { type Ceviri, type Dil, t as tAnlik, useDilDegeri, useT } from '@/lib/dil';
 import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -27,27 +27,28 @@ import { orderCardName } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
 import { joinMeta } from '@/lib/text';
 
-/** "2026-11-22" → "22 Kasım 2026" */
 /**
  * Kapanmış siparişi iptal (uzun basış ve dökümdeki düğme): neden sorulur, yetkili onayı (PIN) istenir; ödemeler ve adisyon
  * tek işlemde iptal edilir (server orders.cancelClosedOrder). Yalnız bugünün kasa siparişi
  */
 async function cancelClosed(id: string, label: string, total: number, fiscal: boolean): Promise<boolean> {
+  // Ekranın etkin dili (pencere ve bildirim bileşen dışında kurulur)
+  const t = tAnlik;
   const reason = await promptDialog({
-    title: 'Siparişi iptal et',
-    body: `${label} · ${tl(total)}. Alınan ödemeler ve ürünler iptal edilir; ciroya sayılmaz, denetim kaydına yazılır${fiscal ? '. Yazarkasada kesilen fiş cihazdan ayrıca iptal edilmeli' : ''}`,
-    label: 'Neden',
-    placeholder: 'Ör. müşteri vazgeçti',
+    title: t('siparisler.iptal.baslik'),
+    body: t(fiscal ? 'siparisler.iptal.metinYazarkasa' : 'siparisler.iptal.metin', { ad: label, tutar: tl(total) }),
+    label: t('siparisler.iptal.neden'),
+    placeholder: t('siparisler.iptal.ornek'),
     maxLength: 200,
-    required: 'İptal nedenini yazın',
-    confirmLabel: 'Siparişi iptal et',
+    required: t('siparisler.iptal.nedenYazin'),
+    confirmLabel: t('siparisler.iptal.baslik'),
     tone: 'danger',
   });
   if (!reason) return false;
   try {
     const done = await withApproval((pin) => post(`/orders/${id}/cancel-closed`, { reason, approverPin: pin }));
     if (!done) return false;
-    toast.ok('Sipariş iptal edildi');
+    toast.ok(t('siparisler.iptal.edildi'));
     return true;
   } catch (e) {
     toast.err(errorMessage(e));
@@ -82,7 +83,8 @@ function useLongPress(onLong: () => void, ms = 550) {
   };
 }
 
-const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+/** "2026-11-22" → "22 Kasım 2026"; İngilizcede "22 November 2026" */
+const fmtDay = (d: string, dil: Dil = 'tr') => new Date(`${d}T12:00:00`).toLocaleDateString(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
  * Siparişler › Kapanan: günün kapanan adisyonları, en son kapanan üstte, sayfa sayfa. Arama no, masa, müşteri ve ürün
@@ -90,18 +92,26 @@ const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('tr-T
  * denetler); personel bugünü görür. Karta dokununca adisyonun dökümü: kalemler, iptal ve ikramlar, ödemeler (kör kasada
  * gizli), yazarkasa fişi ve Hesabı yeniden yazdır.
  */
-export function ClosedOrders() {
+export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: number } | null; onGeldi?: () => void } = {}) {
   const can = useCan();
+  const t = useT();
+  const dil = useDilDegeri();
   const mode = useServiceMode();
   const reports = can('rapor.gor');
-  const [search, setSearch] = useState('');
-  const [q, setQ] = useState('');
+  // İade aramasından gelen bugünün fişi (KS14): numarasıyla aranmış, dökümü açık. Bir kez (sekmeye dönüşte yeniden açılmaz)
+  const [search, setSearch] = useState(() => (gelen ? String(gelen.no) : ''));
+  const [q, setQ] = useState(() => (gelen ? String(gelen.no) : ''));
+  useEffect(() => {
+    if (gelen) onGeldi?.();
+    // Yalnız ilk çizimde
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const id = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(id);
   }, [search]);
   const [date, setDate] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => gelen?.id ?? null);
   const qc = useQueryClient();
 
   const list = useInfiniteQuery({
@@ -123,8 +133,8 @@ export function ClosedOrders() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         <SearchInput
-          label="Kapanan adisyonlarda ara"
-          placeholder="No, masa, müşteri ya da ürün ara"
+          label={t('siparisler.kapanan.ara')}
+          placeholder={t('siparisler.kapanan.araOrnek')}
           value={search}
           onChange={setSearch}
           maxLength={HISTORY_QUERY_MAX}
@@ -133,44 +143,44 @@ export function ClosedOrders() {
         {/* Önceki günler rapor yetkisiyle: personel yalnız bugünü görür */}
         {reports && (
           <label className="flex min-w-0 items-center gap-2 text-sm text-ink-2">
-            <span className="shrink-0">Gün</span>
-            <Input type="date" aria-label="Gün" value={date || today} max={today || undefined} onChange={(e) => setDate(e.target.value === today ? '' : e.target.value)} className="w-auto min-w-0" />
+            <span className="shrink-0">{t('siparisler.kapanan.gun')}</span>
+            <Input type="date" aria-label={t('siparisler.kapanan.gun')} value={date || today} max={today || undefined} onChange={(e) => setDate(e.target.value === today ? '' : e.target.value)} className="w-auto min-w-0" />
           </label>
         )}
         {reports && !isToday && (
           <Button variant="secondary" onClick={() => setDate('')}>
-            Bugüne dön
+            {t('siparisler.kapanan.bugune')}
           </Button>
         )}
       </div>
       {first && rows.length > 0 && (
         <p role="status" className="tabular text-sm text-muted">
-          {joinMeta([isToday ? 'Bugün' : fmtDay(shownDate), q ? `${first.count} adisyon bulundu` : `${first.count} kapanan adisyon`])}
+          {joinMeta([isToday ? t('siparisler.kapanan.bugun') : fmtDay(shownDate, dil), t(q ? 'siparisler.kapanan.bulundu' : 'siparisler.kapanan.sayi', { sayi: first.count })])}
         </p>
       )}
 
       {list.isPending ? (
-        <div role="status" aria-label="Kapanan adisyonlar yükleniyor…" className="lp-cards">
+        <div role="status" aria-label={t('siparisler.kapanan.yukleniyor')} className="lp-cards">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[92px] rounded-2xl" />
           ))}
         </div>
       ) : list.isError && !list.data ? (
-        <ErrorState className={FLOAT_CARD} title="Kapanan adisyonlar alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+        <ErrorState className={FLOAT_CARD} title={t('siparisler.kapanan.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
           art="fis"
           className={FLOAT_CARD}
-          title={q ? 'Aramayla eşleşen adisyon yok' : isToday ? 'Bugün kapanan adisyon yok' : `${fmtDay(shownDate)} günü kapanan adisyon yok`}
+          title={q ? t('siparisler.kapanan.aramaBos') : isToday ? t('siparisler.kapanan.bugunBos') : t('siparisler.kapanan.gunBos', { tarih: fmtDay(shownDate, dil) })}
           action={
             q ? (
               <Button variant="secondary" onClick={() => setSearch('')}>
-                Aramayı temizle
+                {t('siparisler.kapanan.aramayiTemizle')}
               </Button>
             ) : undefined
           }
         >
-          {q ? `“${q}” bu günün kapananlarında yok. Adisyon no, masa, müşteri ya da ürün adıyla arayın` : 'Ödemesi alınan adisyonlar gün boyunca burada listelenir'}
+          {q ? t('siparisler.kapanan.aramaBosMetin', { ara: q }) : t('siparisler.kapanan.bosMetin')}
         </EmptyState>
       ) : (
         <>
@@ -194,10 +204,10 @@ export function ClosedOrders() {
           </div>
           {list.hasNextPage && (
             <Button variant="secondary" className="self-center" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-              Daha eski adisyonlar
+              {t('siparisler.kapanan.dahaEski')}
             </Button>
           )}
-          {list.isError && <Notice tone="danger">Liste yenilenemedi; bağlantı gelince yeniden denenir</Notice>}
+          {list.isError && <Notice tone="danger">{t('siparisler.kapanan.yenilenemedi')}</Notice>}
         </>
       )}
       <ClosedDetail id={openId} today={today} onClose={() => setOpenId(null)} />
@@ -207,6 +217,7 @@ export function ClosedOrders() {
 
 function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: ReturnType<typeof useServiceMode>; onOpen: () => void; onCancel?: () => void }) {
   // Uzun basınca "Siparişi iptal et" (bugünün kasa siparişi); kısa dokunuş dökümü açar
+  const t = useT();
   const long = useLongPress(() => onCancel?.());
   const Icon = r.source === 'laffogato' ? Globe : r.type === 'paket' ? Bike : r.type === 'gelal' ? ShoppingBag : r.type === 'masa' ? UtensilsCrossed : Store;
   const { name, head } = orderCardName(r, mode);
@@ -217,7 +228,7 @@ function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: Re
       data-order-card=""
       data-order-id={r.id}
       {...(onCancel ? long.handlers : {})}
-      aria-description={onCancel ? 'Uzun basınca iptal' : undefined}
+      aria-description={onCancel ? t('siparisler.kapanan.uzunBas') : undefined}
       onClick={() => {
         if (long.fired.current) {
           long.fired.current = false;
@@ -236,7 +247,7 @@ function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: Re
             {name}
             {!head && <span className="tabular font-normal text-muted"> #{r.extNo ?? r.no}</span>}
           </span>
-          <span className="block text-[13px] text-muted">{joinMeta([r.itemCount > 0 && `${r.itemCount} ürün`, r.closedAt && `kapanış ${fmtTime(r.closedAt)}`])}</span>
+          <span className="block text-[13px] text-muted">{joinMeta([r.itemCount > 0 && t('siparisler.urun', { sayi: r.itemCount }), r.closedAt && t('siparisler.kapanis', { saat: fmtTime(r.closedAt) })])}</span>
         </span>
         <span className="tabular text-right font-semibold">{tl(r.total)}</span>
       </span>
@@ -249,21 +260,35 @@ function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: Re
       {hasBadges && (
         <span className="mt-2 flex flex-wrap gap-1.5">
           {r.platform && <PlatformBadge platform={r.platform} code={r.platformCode} />}
-          {r.extPaid && <Badge tone="violet">Sitede ödendi</Badge>}
+          {r.extPaid && <Badge tone="violet">{t('siparisler.sitedeOdendi')}</Badge>}
           {r.customerName && <Badge>{r.customerName}</Badge>}
           {r.methods.length > 0 && <Badge>{r.methods.join(', ')}</Badge>}
-          {r.receiptNo != null && <Badge tone="blue">Fiş {r.receiptNo}</Badge>}
-          {r.voided > 0 && <Badge tone="red">{r.voided} iptal</Badge>}
-          {r.comped > 0 && <Badge tone="warn">{r.comped} ikram</Badge>}
+          {r.receiptNo != null && <Badge tone="blue">{t('siparisler.kapanan.fis', { no: r.receiptNo })}</Badge>}
+          {r.voided > 0 && <Badge tone="red">{t('siparisler.kapanan.iptalSayi', { sayi: r.voided })}</Badge>}
+          {r.comped > 0 && <Badge tone="warn">{t('siparisler.kapanan.ikramSayi', { sayi: r.comped })}</Badge>}
         </span>
       )}
     </button>
   );
 }
 
+/** Kör kasa notu: cümlenin içindeki terim açıklamalı (`{terim}` sözlükte cümlenin yeri) */
+function KorKasaNotu({ t }: { t: Ceviri }) {
+  const [once, sonra = ''] = t('siparisler.dokum.korKasa').split('{terim}');
+  return (
+    <>
+      {once}
+      <Terim ad="kör kasa">{t('siparisler.dokum.korKasaTerim')}</Terim>
+      {sonra}
+    </>
+  );
+}
+
 /** Kapanan adisyonun dökümü (salt okunur): kalemler, toplamlar, ödemeler ve yazarkasa fişleri */
 function ClosedDetail({ id, today, onClose }: { id: string | null; today: string; onClose: () => void }) {
   const qc = useQueryClient();
+  const t = useT();
+  const dil = useDilDegeri();
   const [iade, setIade] = useState(false);
   const boot = useBoot();
   const can = useCan();
@@ -275,7 +300,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
   const title = o ? (() => {
     const { name, head } = orderCardName(o, mode);
     return head ? name : `${name} #${o.extNo ?? o.no}`;
-  })() : 'Adisyon';
+  })() : t('siparisler.dokum.adisyon');
   const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
   const payments = o?.payments ?? [];
 
@@ -284,20 +309,20 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
       open={!!id}
       onClose={onClose}
       title={title}
-      subtitle={o ? joinMeta([d && fmtDay(d.date), `açılış ${fmtTime(o.openedAt)}`, o.closedAt && `kapanış ${fmtTime(o.closedAt)}`, o.waiterName]) : undefined}
+      subtitle={o ? joinMeta([d && fmtDay(d.date, dil), t('siparisler.dokum.acilis', { saat: fmtTime(o.openedAt) }), o.closedAt && t('siparisler.kapanis', { saat: fmtTime(o.closedAt) }), o.waiterName]) : undefined}
       footer={
         o ? (
           <div className="flex w-full flex-wrap gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => navigate(`/adisyon/${o.id}`)}>
-              Adisyonu aç
+              {t('siparisler.dokum.adisyonuAc')}
             </Button>
             <Button variant="primary" className="flex-1" icon={<Printer className="size-4" />} onClick={() => printNow(<BillReceipt order={o} boot={boot} sizeLabel={sizeLabel} trainingDay={d?.trainingDay} />)}>
-              Hesabı yeniden yazdır
+              {t('siparisler.dokum.yazdir')}
             </Button>
             {/* İade kalanı aynı türle yeniden yazar: ödeme alamayan (garson) yetkili onayıyla da yapamaz, düğme görünmez */}
             {d && d.date === today && o.status === 'kapali' && o.source === 'pos' && !o.extPaid && can('odeme.al') && (
               <Button variant="secondary" className="basis-full" icon={<Undo2 className="size-4" />} onClick={() => setIade(true)}>
-                Kalem iade et
+                {t('siparisler.iade.dugme')}
               </Button>
             )}
             {d && d.date === today && o.status === 'kapali' && o.source === 'pos' && !o.extPaid && (
@@ -313,7 +338,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                   })
                 }
               >
-                Siparişi iptal et
+                {t('siparisler.iptal.baslik')}
               </Button>
             )}
           </div>
@@ -321,18 +346,18 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
       }
     >
       {detail.isPending ? (
-        <div role="status" aria-label="Adisyon yükleniyor…" className="flex flex-col gap-2">
+        <div role="status" aria-label={t('siparisler.dokum.yukleniyor')} className="flex flex-col gap-2">
           <Skeleton className="h-12 rounded-xl" />
           <Skeleton className="h-12 rounded-xl" />
           <Skeleton className="h-24 rounded-xl" />
         </div>
       ) : detail.isError || !o || !d ? (
-        <ErrorState title="Adisyon alınamadı" error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
+        <ErrorState title={t('siparisler.dokum.alinamadi')} error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
       ) : (
         <div className="flex flex-col gap-4">
           <section aria-labelledby="kapanan-kalemler">
             <h3 id="kapanan-kalemler" className="mb-1.5 text-sm font-semibold text-muted">
-              Kalemler
+              {t('siparisler.dokum.kalemler')}
             </h3>
             <ul className="divide-y divide-[var(--admin-divider)] rounded-xl border border-line">
               {o.items.map((i) => (
@@ -344,9 +369,9 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                       {i.size !== 'TEK' && <span className="text-ink-2"> · {sizeLabel(i.size)}</span>}
                     </span>
                     {i.optionsText && <span className="block text-sm text-ink-2">{i.optionsText}</span>}
-                    {i.note && <span className="block text-sm text-ink-2">Not: {i.note}</span>}
-                    {i.voided && <span className="block text-sm font-semibold text-[var(--admin-danger-ink)]">İptal{i.voidReason ? `: ${i.voidReason}` : ''}</span>}
-                    {i.complimentary && !i.voided && <span className="block text-sm font-semibold text-[var(--admin-warning)]">İkram{i.compReason ? `: ${i.compReason}` : ''}</span>}
+                    {i.note && <span className="block text-sm text-ink-2">{t('siparisler.dokum.not', { not: i.note })}</span>}
+                    {i.voided && <span className="block text-sm font-semibold text-[var(--admin-danger-ink)]">{i.voidReason ? t('siparisler.dokum.iptalNeden', { neden: i.voidReason }) : t('siparisler.dokum.iptal')}</span>}
+                    {i.complimentary && !i.voided && <span className="block text-sm font-semibold text-[var(--admin-warning)]">{i.compReason ? t('siparisler.dokum.ikramNeden', { neden: i.compReason }) : t('siparisler.dokum.ikram')}</span>}
                   </span>
                   <span className={cn('tabular shrink-0 text-right', (i.voided || i.complimentary) && 'text-muted line-through')}>{tl(i.unitPrice * i.qty)}</span>
                 </li>
@@ -357,39 +382,39 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
             {o.totals.lineDiscounts + o.totals.orderDiscount > 0 && (
               <>
-                <dt className="text-ink-2">İndirim{o.discountReason ? ` (${o.discountReason})` : ''}</dt>
+                <dt className="text-ink-2">{o.discountReason ? t('siparisler.dokum.indirimNeden', { neden: o.discountReason }) : t('siparisler.dokum.indirim')}</dt>
                 <dd className="tabular text-right">−{tl(o.totals.lineDiscounts + o.totals.orderDiscount)}</dd>
               </>
             )}
             {o.totals.service > 0 && (
               <>
-                <dt className="text-ink-2">Servis</dt>
+                <dt className="text-ink-2">{t('siparisler.dokum.servis')}</dt>
                 <dd className="tabular text-right">{tl(o.totals.service)}</dd>
               </>
             )}
-            <dt className="font-semibold">Toplam</dt>
+            <dt className="font-semibold">{t('siparisler.dokum.toplam')}</dt>
             <dd className="tabular text-right font-semibold">{tl(o.extPaid ? (o.extTotal ?? 0) : o.total)}</dd>
           </dl>
 
           <section aria-labelledby="kapanan-odemeler">
             <h3 id="kapanan-odemeler" className="mb-1.5 text-sm font-semibold text-muted">
-              Ödemeler
+              {t('siparisler.dokum.odemeler')}
             </h3>
             {d.paymentsHidden ? (
               <p className="text-sm text-ink-2">
-                Ödeme dökümü bu rolde gösterilmiyor (<Terim ad="kör kasa">kör kasa</Terim>)
+                <KorKasaNotu t={t} />
               </p>
             ) : o.extPaid ? (
-              <p className="text-sm text-ink-2">Sitede online ödendi</p>
+              <p className="text-sm text-ink-2">{t('siparisler.dokum.sitedeOdendi')}</p>
             ) : payments.length === 0 ? (
-              <p className="text-sm text-ink-2">Ödeme kaydı yok (ikram ya da ciro dışı kapanış)</p>
+              <p className="text-sm text-ink-2">{t('siparisler.dokum.odemeYok')}</p>
             ) : (
               <ul className="divide-y divide-[var(--admin-divider)] rounded-xl border border-line">
                 {payments.map((p) => (
                   <li key={p.id} className={cn('flex items-start gap-3 px-3 py-2.5', p.refundedAt && 'text-muted')}>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block font-medium', p.refundedAt && 'line-through')}>{p.methodName}</span>
-                      <span className="block text-sm text-ink-2">{joinMeta([fmtTime(p.createdAt), p.userName && `alan ${p.userName}`, p.refundedAt && `iptal edildi${p.refundReason ? `: ${p.refundReason}` : ''}`])}</span>
+                      <span className="block text-sm text-ink-2">{joinMeta([fmtTime(p.createdAt), p.userName && t('siparisler.dokum.alan', { ad: p.userName }), p.refundedAt && (p.refundReason ? t('siparisler.dokum.odemeIptalNeden', { neden: p.refundReason }) : t('siparisler.dokum.odemeIptal'))])}</span>
                     </span>
                     <span className="tabular shrink-0 text-right">{tl(p.amount)}</span>
                   </li>
@@ -401,14 +426,14 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
           {d.receipts.length > 0 && (
             <section aria-labelledby="kapanan-fis">
               <h3 id="kapanan-fis" className="mb-1.5 text-sm font-semibold text-muted">
-                Yazarkasa fişi
+                {t('siparisler.dokum.yazarkasa')}
               </h3>
               <ul className="flex flex-col gap-1 text-sm">
                 {d.receipts.map((r) => (
                   <li key={r.id} className="flex items-center gap-2">
                     <ReceiptText aria-hidden="true" className="size-4 text-muted" />
-                    <span className={cn('tabular', r.cancelled && 'line-through')}>{joinMeta([r.zNo != null && `Z ${r.zNo}`, r.receiptNo != null && `Fiş ${r.receiptNo}`, fmtTime(r.at), r.amount != null && tl(r.amount)])}</span>
-                    {r.cancelled && <Badge tone="red">İptal edildi</Badge>}
+                    <span className={cn('tabular', r.cancelled && 'line-through')}>{joinMeta([r.zNo != null && `Z ${r.zNo}`, r.receiptNo != null && t('siparisler.kapanan.fis', { no: r.receiptNo }), fmtTime(r.at), r.amount != null && tl(r.amount)])}</span>
+                    {r.cancelled && <Badge tone="red">{t('siparisler.dokum.fisIptal')}</Badge>}
                   </li>
                 ))}
               </ul>
@@ -433,7 +458,8 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
 }
 
 /** İadenin geri verildiği yol: nakit kasadan çıkar, kart banka POS'undan iade edilir; öteki türler kendi yolundan */
-const iadeYolu = (m: { name: string; zField: string; amount: number }) => `${m.name} ${tl(m.amount)}${m.zField === 'cash' ? ' kasadan' : m.zField === 'card' ? ' banka POS’undan' : ''}`;
+const iadeYolu = (t: Ceviri, m: { name: string; zField: string; amount: number }) =>
+  t(m.zField === 'cash' ? 'siparisler.iade.yolKasadan' : m.zField === 'card' ? 'siparisler.iade.yolBanka' : 'siparisler.iade.yol', { ad: m.name, tutar: tl(m.amount) });
 
 /**
  * Kalem kalem iade (sahip, 22 Kas 2026): kalemleri adetle seç, neden yaz; yetkili onayıyla tek işlemde iade
@@ -442,7 +468,7 @@ const iadeYolu = (m: { name: string; zField: string; amount: number }) => `${m.n
  * Ekran adet × liste fiyatı gösteriyordu: %20 indirimli lattede kasiyer ₺39 fazla veriyordu (inceleme, 23 Kas 2026).
  * Birden çok ödeme türü varsa hangisinden ne kadar geri verileceği onaydan önce yazar (son alınan ödemeden başlar)
  */
-function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean; order: OrderDTO; fiscal: boolean; onClose: () => void; onDone: () => void }) {
+export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean; order: OrderDTO; fiscal: boolean; onClose: () => void; onDone: () => void }) {
   const tipsOn = useBoot().settings.tipsEnabled;
   const t = useT();
   // Mağaza kasasının stok defteri (KP-16a): hasarlı iade stoğa dönmez. Anahtar yalnız orada; kafede gövde değişmez
@@ -465,10 +491,10 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
   const tutar = plan.refund;
   const liste = secili.reduce((a, i) => a + (adet[i.id] ?? 0) * i.unitPrice, 0);
   const nedenler = [
-    (order.discountType != null || secili.some((i) => i.discount > 0)) && 'adisyondaki indirim düşüldü',
-    order.serviceRate > 0 && 'servis ücreti eklendi',
+    (order.discountType != null || secili.some((i) => i.discount > 0)) && t('siparisler.iade.indirimDustu'),
+    order.serviceRate > 0 && t('siparisler.iade.servisEklendi'),
   ].filter(Boolean);
-  const fark = `Liste fiyatı ${tl(liste)}${nedenler.length ? `; ${nedenler.join(', ')}` : ''}`;
+  const fark = nedenler.length ? t('siparisler.iade.listeNedenli', { tutar: tl(liste), nedenler: nedenler.join(', ') }) : t('siparisler.iade.liste', { tutar: tl(liste) });
   // Ödeme türüne göre geri verilecek (kör kasada kapanan adisyonun ödemeleri gelmez: döküm iadeden sonra bildirimde)
   const odemeler = order.payments.filter((p) => !p.refundedAt);
   const kalan = refundKeeps(odemeler, plan.total);
@@ -484,8 +510,8 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
   });
   const degis = (id: string, d: number, max: number) => setAdet((a) => ({ ...a, [id]: Math.max(0, Math.min(max, (a[id] ?? 0) + d)) }));
   const gonder = async () => {
-    if (!secili.length) return toast.err('İade edilecek kalemi seçin');
-    if (!neden.trim()) return toast.err('İade nedenini yazın');
+    if (!secili.length) return toast.err(t('siparisler.iade.kalemSecin'));
+    if (!neden.trim()) return toast.err(t('siparisler.iade.nedenYazin'));
     setBusy(true);
     try {
       // expectTotal: yanıt kaybolur da yeniden basılırsa sunucu ikinci kez iade etmez (toplam değişmiştir)
@@ -498,7 +524,11 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
         }),
       );
       if (done) {
-        toast.ok(`${tl(done.refunded)} iade edildi${done.methods.length ? `: ${done.methods.map(iadeYolu).join(', ')}` : ''}`);
+        toast.ok(
+          done.methods.length
+            ? t('siparisler.iade.edildiYollar', { tutar: tl(done.refunded), yollar: done.methods.map((m) => iadeYolu(t, m)).join(', ') })
+            : t('siparisler.iade.edildi', { tutar: tl(done.refunded) }),
+        );
         setAdet({});
         setNeden('');
         setHasarli(false);
@@ -514,13 +544,13 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
     <Modal
       open={open}
       onClose={onClose}
-      title="Kalem iade et"
-      subtitle={fiscal ? 'Yazarkasada kesilen fişin iadesi cihazdan ayrıca yapılır; kart iadesi banka POS’undan' : 'Nakit iade kasadan çıkış sayılır; kart iadesi banka POS’undan yapılır'}
+      title={t('siparisler.iade.dugme')}
+      subtitle={t(fiscal ? 'siparisler.iade.yazarkasa' : 'siparisler.iade.altBaslik')}
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('siparisler.iade.vazgec')}</Button>
           <Button variant="danger" loading={busy} disabled={!secili.length} onClick={() => void gonder()}>
-            {secili.length ? `${tl(tutar)} iade et` : 'İade et'}
+            {secili.length ? t('siparisler.iade.tutarIadeEt', { tutar: tl(tutar) }) : t('siparisler.iade.iadeEt')}
           </Button>
         </div>
       }
@@ -531,28 +561,26 @@ function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean
             <li key={i.id} className="flex min-h-14 items-center gap-3 px-3">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{i.name}</span>
-                <span className="block text-xs text-muted">
-                  {i.qty} adet · {tl(i.unitPrice)}
-                </span>
+                <span className="block text-xs text-muted">{t('siparisler.iade.satir', { adet: i.qty, fiyat: tl(i.unitPrice) })}</span>
               </span>
-              <Button variant="ghost" aria-label={`${i.name} bir azalt`} icon={<Minus className="size-4" />} disabled={!(adet[i.id] ?? 0)} onClick={() => degis(i.id, -1, i.qty)} />
+              <Button variant="ghost" aria-label={t('siparisler.iade.azalt', { ad: i.name })} icon={<Minus className="size-4" />} disabled={!(adet[i.id] ?? 0)} onClick={() => degis(i.id, -1, i.qty)} />
               <span className="tabular w-6 text-center font-semibold">{adet[i.id] ?? 0}</span>
-              <Button variant="ghost" aria-label={`${i.name} bir artır`} icon={<Plus className="size-4" />} disabled={(adet[i.id] ?? 0) >= i.qty} onClick={() => degis(i.id, 1, i.qty)} />
+              <Button variant="ghost" aria-label={t('siparisler.iade.artir', { ad: i.name })} icon={<Plus className="size-4" />} disabled={(adet[i.id] ?? 0) >= i.qty} onClick={() => degis(i.id, 1, i.qty)} />
             </li>
           ))}
         </ul>
         {secili.length > 0 && (
           <div role="status" className="rounded-[var(--r-tile)] bg-surface-2 px-3 py-2.5 text-sm">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-ink-2">Geri verilecek</span>
+              <span className="text-ink-2">{t('siparisler.iade.geriVerilecek')}</span>
               <span className="tabular font-headline text-lg font-bold">{tl(tutar)}</span>
             </div>
             {/* Liste fiyatı değil, müşterinin ödediği geri verilir: indirim düşer, servis ücreti eklenir */}
             {tutar !== liste && <p className="mt-0.5 text-xs text-muted">{fark}</p>}
-            {yollar.size > 0 && <p className="mt-1 text-[13px] font-medium text-ink">{[...yollar.values()].map(iadeYolu).join(' · ')}</p>}
+            {yollar.size > 0 && <p className="mt-1 text-[13px] font-medium text-ink">{[...yollar.values()].map((m) => iadeYolu(t, m)).join(' · ')}</p>}
           </div>
         )}
-        <Input value={neden} onChange={(e) => setNeden(e.target.value)} maxLength={200} placeholder="İade nedeni (ör. müşteri vazgeçti)" aria-label="İade nedeni" />
+        <Input value={neden} onChange={(e) => setNeden(e.target.value)} maxLength={200} placeholder={t('siparisler.iade.nedenOrnek')} aria-label={t('siparisler.iade.neden')} />
         {stokAcik && <Toggle block checked={hasarli} onChange={setHasarli} label={t('stok.hasarliIade')} hint={t('stok.hasarliIadeIpucu')} />}
       </div>
     </Modal>
