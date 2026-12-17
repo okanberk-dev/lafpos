@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { tl } from '@shared/money';
@@ -29,6 +29,7 @@ import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
+import { CustomerModal } from '../CustomerModal';
 import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
@@ -58,6 +59,9 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
+ * - İşlemler › Müşteri seç (KS15; KP-15b): kafenin müşteri penceresi (CustomerModal, mağazada damga kartı ve "adisyon" sözü
+ *   yok) satışa müşteri bağlar ya da kaldırır (PATCH /api/orders/:id `customerId`; kapanmış ve bekleyen satışta sunucu 409).
+ *   Bağlı müşterinin adı başlığın altında ve fişte (dili Türkçe olmayan mağazanın fişinde ayardan bağımsız; print.tsx).
  * - İşlemler › Beklet (KP-15b): satış sunucuda açık kalır, "Bekleyen satışlar"a girer, ekran boş yeni satışa geçer. Geri
  *   çağırma satışı bu ekrana alır; ekrandaki satışta ürün varsa aynı işlemde o bekler. İkisinde de geçişte okutulanlar `devir`le
  *   varılan satışa eklenir; tarayıcının geçmişinde satış değişir, yenisi eklenmez (Geri bekletilen satışı açmaz). Bekleyen
@@ -75,7 +79,7 @@ export default function PerakendeSatis() {
 
 /** Kuyruğun işi: okutulan kod ya da ürün; `satirId` verilirse o satırın adedi artar (uygun değilse yeni satır), `adet` kadar */
 type Is = { kod: string } | { urunId: string; satirId?: string; adet?: number };
-type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler';
+type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler' | 'musteri';
 interface Secim {
   kod: string;
   matches: { id: string; name: string }[];
@@ -698,6 +702,16 @@ function Satis({ id }: { id: string }) {
           )}
         </div>
         <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t('perakende.urunSayisi', { sayi: adet })])}</div>
+        {/* Satışa bağlı müşteri (KS15): adı kendi satırında, dar sütunda kırpılır; ekran okuyucuya "Müşteri: ad" */}
+        {order.customer && (
+          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-medium text-ink-2">
+            <UserRound aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="sr-only">{t('perakende.musteriAdi', { ad: order.customer.name })}</span>
+            <span aria-hidden="true" className="min-w-0 truncate">
+              {order.customer.name}
+            </span>
+          </div>
+        )}
       </div>
       {editable && (
         // Geniş ekranda simge ve yazı; dikey tablette yalnız simge (yazı ekran okuyucuya), telefonda yalnız ekran okuyucuya
@@ -917,6 +931,14 @@ function Satis({ id }: { id: string }) {
 
   const menu: { key: string; icon: React.ReactNode; label: string; hint?: string; run: () => void; show: boolean; danger?: boolean }[] = [
     { key: 'indirim', icon: <Percent />, label: order.discountType ? t('perakende.satisIndiriminiDegistir') : t('perakende.satisIndirimi'), run: () => setPencere('indirim'), show: editable && indirimYetkisi && kalemVar },
+    {
+      key: 'musteri',
+      icon: <UserRound />,
+      label: order.customer ? t('perakende.musteriDegistir') : t('perakende.musteriSec'),
+      hint: order.customer ? order.customer.name : t('perakende.musteriIpucu'),
+      run: () => setPencere('musteri'),
+      show: editable,
+    },
     { key: 'beklet', icon: <CirclePause />, label: t('perakende.beklet'), hint: t('perakende.bekletIpucu'), run: () => setPencere('beklet'), show: editable && kalemVar && bekletmeEngeli(order) === null },
     { key: 'yeni', icon: <Plus />, label: t('perakende.yeniSatis'), run: () => void yeniSatis(), show: (bekliyor || devamYarim) && bekletmeVar },
     { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar && !kilitli },
@@ -988,9 +1010,9 @@ function Satis({ id }: { id: string }) {
                 <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]', m.danger ? 'bg-[var(--admin-danger-soft)]' : 'bg-surface-3 text-ink-2')}>
                   {m.icon}
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className="block text-sm font-medium">{m.label}</span>
-                  {m.hint && <span className="block text-xs text-muted">{m.hint}</span>}
+                  {m.hint && <span className="block text-xs text-muted [overflow-wrap:anywhere]">{m.hint}</span>}
                 </span>
               </button>
             ))}
@@ -1023,6 +1045,8 @@ function Satis({ id }: { id: string }) {
           setPencere(null);
         }}
       />
+      {/* Her açılışta baştan (arama ve yeni müşteri formu eski değerleriyle açılmaz): pencere kapanınca sökülür */}
+      {pencere === 'musteri' && <CustomerModal order={order} open onClose={() => setPencere(null)} act={act} />}
       <BekletPenceresi open={pencere === 'beklet'} onClose={() => setPencere(null)} mesgul={mesgul} onBeklet={beklet} />
       <BekleyenSatislar
         open={pencere === 'bekleyenler'}

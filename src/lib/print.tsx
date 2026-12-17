@@ -383,7 +383,10 @@ const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: num
     </div>
   ) : null;
 
-/** Fişte müşteri adı yalnız ayar açıkken (Yönetim › Ayarlar › İşletme ve fiş; varsayılan kapalı) ve adisyonda müşteri varsa */
+/**
+ * Fişte müşteri adı yalnız ayar açıkken (Yönetim › Ayarlar › İşletme ve fiş; varsayılan kapalı) ve adisyonda müşteri varsa.
+ * Mağaza düzeninde (`magazaDuzeni`) satışa bağlı müşteri ayardan bağımsız yazılır (BillReceipt; KS15)
+ */
 export const receiptCustomerName = (order: Pick<OrderDTO, 'customer'>, settings: Pick<PublicSettings, 'receiptCustomerName'>): string | null =>
   settings.receiptCustomerName && order.customer?.name ? order.customer.name : null;
 
@@ -433,7 +436,9 @@ export function BillReceipt({
   const magaza = magazaDuzeni(boot);
   const call = order.tableName || magaza ? null : callFor(order, serviceModeOf(boot.settings));
   const callLabel = call && cevir(dil, call.kind === 'masa' ? 'fis.masaNo' : 'fis.no', { no: call.value });
-  const customer = receiptCustomerName(order, boot.settings);
+  // Mağazada kasiyer müşteriyi satışa kendisi bağlar (İşlemler › Müşteri seç; KS15): adı fişte, ayardan bağımsız. Türkçe
+  // fişler (kafe ve Türkçe mağaza) bugünkü gibi ayara bakar
+  const customer = magaza ? (order.customer?.name ?? null) : receiptCustomerName(order, boot.settings);
   const dokum: FisOdemesi[] = (order.payments ?? []).filter((p) => !p.refundedAt);
   const payments = magaza && !dokum.length && alinan ? alinan : dokum;
   // Mağazada kasiyer satışı açan değil son ödemeyi alandır (işyeri nüshasındaki ad). Açan yalnız ödenmemiş açık satışta

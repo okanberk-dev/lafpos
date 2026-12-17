@@ -32,7 +32,7 @@ import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
-import { bekleyenSatisaYazilmaz } from './bekleyen-satis';
+import { bekleyenSatisaYazilmaz, bekleyenSatisinMusterisiDegismez } from './bekleyen-satis';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
 import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari } from './islem-kodu';
 import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
@@ -1188,6 +1188,7 @@ export function updateOrder(
   if (input.guests != null) patch.guests = Math.max(1, Math.min(99, Math.trunc(input.guests)));
   if (input.note !== undefined) patch.note = input.note?.trim() || null;
   if (input.customerId !== undefined) {
+    bekleyenSatisinMusterisiDegismez(t, orderId);
     if (input.customerId) {
       const c = t.select({ id: schema.customers.id }).from(schema.customers).where(eq(schema.customers.id, input.customerId)).get();
       if (!c) throw notFound('Müşteri');

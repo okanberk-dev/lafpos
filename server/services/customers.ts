@@ -3,7 +3,7 @@ import { tl } from '@shared/money';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, need } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, notFound, patchFields } from '../lib/http';
+import { bad, conflict, ileti, notFound, patchFields } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { localStampsOn } from '../sync/laffogato-link';
 
@@ -47,7 +47,8 @@ export function createCustomer(t: Tx, actor: Actor, fx: Effects, input: Customer
   const phone = normalizePhone(input.phone);
   if (phone) {
     const dup = t.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.phone, phone)).get();
-    if (dup) throw conflict(`Bu telefon ${dup.name} adına kayıtlı`, 'duplicate_phone');
+    // Türkçesi eski iletinin aynısı; şubenin dili Türkçe değilse yanıta anahtarı ve adı yazılır (KS15)
+    if (dup) throw conflict(ileti('hata.duplicate_phone', { ad: dup.name }), 'duplicate_phone');
   }
   const id = ulid();
   t.insert(schema.customers)

@@ -78,6 +78,12 @@
  *   iadesi (müdür PIN'iyle), satışın iptali ve Açık sekmesi İngilizce; telefon, en dar telefon, bilgisayar, dokunmatik kasa
  *   bilgisayarı.
  *
+ * - Satışa müşteri (KS15; `musteriAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
+ *   İşlemler › Choose customer; pencere, yeni müşteri formu, boş alanın iletisi, kayıtlı telefonun reddi ve bağlı müşterinin
+ *   kartı İngilizce, Türkçe ve damga kartı yok; müşteri tek PATCH isteğiyle (`customerId`) bağlanır, adı başlıkta ve satışın
+ *   İngilizce fişinde ("Customer: …"; ayar kapalıyken de); kaldırılınca başlıktan düşer. Türkçe taramada pencere (`musteri`)
+ *   bütün satış görünümlerinde gezilir.
+ *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
 import Database from 'better-sqlite3';
@@ -155,6 +161,13 @@ const odemeMpesa = state('@satis', 'odeme-mpesa', async (page) => {
 const islemler = state('@satis', 'islemler', async (page) => {
   await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 5000 });
   await page.getByRole('dialog', { name: 'İşlemler' }).waitFor({ timeout: 5000 });
+});
+
+/** İşlemler › Müşteri seç (KS15): müşteri penceresi; damga kartı ve "adisyon" sözü yok */
+const musteriSec = state('@satis', 'musteri', async (page) => {
+  await islemler.act(page);
+  await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri seç/ }).click({ timeout: 5000 });
+  await page.getByRole('dialog', { name: 'Müşteri', exact: true }).waitFor({ timeout: 5000 });
 });
 
 /** Ürünler'de kategori seçimi: kategori çubuğu (renk, istasyon, görünürlük) */
@@ -251,7 +264,7 @@ const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', asy
  */
 const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
-  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
+  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
     sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
@@ -559,6 +572,7 @@ export async function runPerakende(browser) {
       await aramaDarEkranda(browser, server, a, failures);
       await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
+      await musteriAkisi(browser, server, a, yastik, failures, denetle);
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
@@ -678,6 +692,8 @@ export async function runPerakende(browser) {
     await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
     // Ödeme penceresi şubenin dilinde (KS08)
     await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
+    // Satışa müşteri (KS15): İngilizce kasada, 320 px telefonda ve bilgisayarda
+    await musteriAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -3005,5 +3021,162 @@ async function aramaDarEkranda(browser, server, a, failures) {
     failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
     await context.close();
+  }
+}
+
+/** İngilizce müşteri penceresinde kalmaması gereken Türkçe: Türkçe harf ya da pencerenin Türkçe sözcükleri */
+const MUSTERI_TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:müşteri\p{L}*|telefon|ad|soyad|ziyaret|borç|alacak|damga|hediye|kaydet|ekle|geri|ara|henüz|yok|seç|değiştir)(?![\p{L}\d])/iu;
+
+/**
+ * Satışa müşteri (KS15; KP-15b): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve bilgisayar. İşlemler › Choose
+ * customer penceresi, yeni müşteri formu (boş adın iletisi, kayıtlı telefonun reddi), kaydet ve ekle; müşteri tek PATCH
+ * isteğiyle bağlanır, adı başlıkta ve İngilizce fişte (fişte müşteri adı ayarı kapalıyken de); İşlemler'de "Change customer"
+ * ve adı; pencerede bağlı müşterinin kartı ve kaldırma. Her adımda Türkçe ve damga kartı yok, taşma ve 44 px kuralı
+ */
+async function musteriAkisi(browser, server, a, yastik, failures, denetle) {
+  for (const [sira, viewport] of ['kucuk-telefon', 'bilgisayar'].entries()) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · müşteri`;
+    let adim = 'satış';
+    let satis = null;
+    const ad = `Amina Otieno ${sira + 1}`;
+    const telefon = `071234500${sira}`;
+    /** Siparişe giden PATCH gövdeleri */
+    const govdeler = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH' && /^\/api\/orders\/[^/]+$/.test(new URL(r.url()).pathname)) govdeler.push(r.postDataJSON());
+    });
+    const tara = async (kok, slug) => {
+      await settle(page);
+      const metinler = await kok.evaluate((el) => {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? '');
+        for (const e of [el, ...el.querySelectorAll('[aria-label], [title], [placeholder]')]) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+        return out.map((x) => x.trim()).filter(Boolean);
+      });
+      const turkce = [...new Set(metinler.filter((x) => MUSTERI_TURKCE.test(x)))];
+      if (turkce.length) problems.push(`İngilizcede Türkçe kaldı: ${turkce.slice(0, 8).join(' | ')}`);
+      const damga = metinler.filter((x) => /stamp|drink|bill/i.test(x));
+      if (damga.length) problems.push(`mağazada kafe öğesi: ${damga.slice(0, 4).join(' | ')}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: `İngilizce › müşteri › ${slug}`, sinif: 'satis', slug: `en-musteri-${slug}` });
+      problems.length = 0;
+    };
+    /** Beklenen isteğin (`istek`) 409'u ve tarayıcının konsoldaki satırı sorun sayılmaz; başka her şey kalır */
+    const beklenenleriDusur = (istek) => {
+      for (let i = problems.length - 1; i >= 0; i--) if (istek.test(problems[i]) || /^konsol: Failed to load resource: the server responded with a status of 409/.test(problems[i])) problems.splice(i, 1);
+    };
+    /** Satışın başlığı (adı, numarası ve müşterinin satırı): fişin gizli yazdırma alanı da "Customer: …" taşır */
+    const baslik = () => page.getByRole('heading', { level: 1 }).first().locator('xpath=../..');
+    const islemler = async () => {
+      await page.getByRole('button', { name: 'Actions', exact: true }).first().click({ timeout: 5000 });
+      const m = page.getByRole('dialog', { name: 'Actions' });
+      await m.waitFor({ timeout: 5000 });
+      return m;
+    };
+    try {
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+
+      adim = 'İşlemler';
+      let menu = await islemler();
+      const sec = menu.getByRole('button', { name: /^Choose customer/ });
+      await sec.getByText('Find by phone or name, or add a new customer', { exact: true }).waitFor({ timeout: 5000 });
+      await tara(menu, 'islemler');
+      await sec.click();
+
+      adim = 'pencere';
+      const d = page.getByRole('dialog', { name: 'Customer', exact: true });
+      await d.waitFor({ timeout: 5000 });
+      await d.getByText('Find by phone or name; for account payments and purchase history', { exact: true }).waitFor({ timeout: 5000 });
+      await d.getByRole('searchbox', { name: 'Search customers' }).waitFor({ timeout: 5000 });
+      await tara(d, 'pencere');
+
+      adim = 'yeni müşteri: boş ad';
+      await d.getByRole('button', { name: 'New customer', exact: true }).click();
+      const yeni = page.getByRole('dialog', { name: 'New customer', exact: true });
+      await yeni.getByRole('textbox', { name: /^Full name/ }).waitFor({ timeout: 5000 });
+      await yeni.getByRole('button', { name: 'Save and add', exact: true }).click();
+      await yeni.getByText('Full name is required', { exact: true }).waitFor({ timeout: 5000 });
+      await yeni.getByPlaceholder('Mobile number').waitFor({ timeout: 5000 });
+      await tara(yeni, 'yeni');
+
+      adim = 'yeni müşteri: kayıtlı telefon';
+      // İlk görünümün müşterisinin telefonu: ret İngilizce, adıyla
+      if (sira > 0) {
+        await yeni.getByRole('textbox', { name: /^Full name/ }).fill('Someone Else');
+        await yeni.getByRole('textbox', { name: 'Phone' }).fill('0712345000');
+        await yeni.getByRole('button', { name: 'Save and add', exact: true }).click();
+        await page.getByText('This phone number is registered to Amina Otieno 1', { exact: true }).first().waitFor({ timeout: 5000 });
+        // Beklenen ret: isteğin 409'u ve konsoldaki kaydı sorun sayılmaz
+        await settle(page);
+        beklenenleriDusur(/^istek 409: POST \/api\/customers$/);
+      }
+
+      adim = 'yeni müşteri: kaydet ve ekle';
+      await yeni.getByRole('textbox', { name: /^Full name/ }).fill(ad);
+      await yeni.getByRole('textbox', { name: 'Phone' }).fill(telefon);
+      await yeni.getByRole('button', { name: 'Save and add', exact: true }).click();
+      await page.getByText('Customer saved and added to the sale', { exact: true }).first().waitFor({ timeout: 8000 });
+      await yeni.waitFor({ state: 'detached', timeout: 5000 });
+      await page.getByText(ad, { exact: true }).first().waitFor({ timeout: 5000 });
+      await baslik().getByText(`Customer: ${ad}`, { exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+      await tara(baslik(), 'bagli');
+      const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      if (o.customer?.name !== ad) failures.push(`${where}: müşteri satışa bağlanmadı (${o.customer?.name ?? 'yok'})`);
+      if (JSON.stringify(govdeler) !== JSON.stringify([{ customerId: o.customer?.id }])) failures.push(`${where}: müşteri tek PATCH isteğiyle bağlanmadı: ${JSON.stringify(govdeler)}`);
+
+      adim = 'fiş';
+      await page.evaluate(() => {
+        window.__fisler = [];
+        new MutationObserver((kayitlar) => {
+          for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
+            if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ lang: el.lang, metin: el.textContent });
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      menu = await islemler();
+      await menu.getByRole('button', { name: /^Print receipt/ }).click();
+      await until(() => page.evaluate(() => window.__fisler.length >= 1), 8000, 'fiş çizilmedi');
+      const fisler = await page.evaluate(() => window.__fisler);
+      // Fiş yazıcısı kurulmamış kasada doğrudan basım 409 alır, fiş tarayıcıdan basılır (satış akışındaki gibi)
+      await settle(page);
+      beklenenleriDusur(/^istek 409: POST \/api\/kasa\/fis$/);
+      for (const f of fisler) if (f.lang !== 'en' || !f.metin.includes(`Customer: ${ad}`)) failures.push(`${where}: fişte müşteri yok ya da fiş İngilizce değil (${f.lang}): ${f.metin.slice(0, 300)}`);
+      await page.waitForTimeout(500);
+
+      adim = 'bağlı müşteri: İşlemler';
+      menu = await islemler();
+      const degistir = menu.getByRole('button', { name: /^Change customer/ });
+      await degistir.getByText(ad, { exact: true }).waitFor({ timeout: 5000 });
+      await degistir.click();
+      adim = 'bağlı müşteri: kart';
+      await d.waitFor({ timeout: 5000 });
+      await d.getByText(telefon, { exact: false }).first().waitFor({ timeout: 5000 });
+      const kaldir = d.getByRole('button', { name: 'Remove customer', exact: true });
+      await kaldir.waitFor({ timeout: 5000 });
+      await tara(d, 'kart');
+
+      adim = 'kaldır';
+      await kaldir.click();
+      await page.getByText('Customer removed', { exact: true }).first().waitFor({ timeout: 8000 });
+      await d.waitFor({ state: 'detached', timeout: 5000 });
+      await baslik().getByText(`Customer: ${ad}`, { exact: true }).waitFor({ state: 'detached', timeout: 5000 });
+      await baslik().getByText(ad, { exact: true }).waitFor({ state: 'detached', timeout: 5000 });
+      const son = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      if (son.customer) failures.push(`${where}: müşteri kaldırılmadı`);
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-en-musteri-hata-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+      if (satis) {
+        const o = await a.call('patron', 'GET', `/orders/${satis.id}`);
+        if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+      }
+    }
   }
 }

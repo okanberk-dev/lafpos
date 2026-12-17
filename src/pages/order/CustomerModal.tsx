@@ -10,7 +10,9 @@ import { Modal } from '@/components/ui/Modal';
 import { get, patch, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
+import { useEk } from '@/lib/profilKapisi';
 import { fmtPhone, joinMeta } from '@/lib/text';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
@@ -24,12 +26,22 @@ interface CustomerRow {
   visits: number;
 }
 
-/** Açık hesap bakiyesi sözle: artı müşterinin borcu, eksi alacağı (renk tek başına anlam taşımaz) */
-const balanceText = (balance: number) => (balance > 0 ? `Borç ${tl(balance)}` : `Alacak ${tl(-balance)}`);
+/**
+ * Açık hesap bakiyesi sözle: artı müşterinin borcu, eksi alacağı (renk tek başına anlam taşımaz). `kucuk`: kartın ikincil
+ * satırındaki küçük harfli yazım (Türkçesi eskiden `toLocaleLowerCase('tr')` ile kurulan metnin aynısı)
+ */
+const balanceText = (t: ReturnType<typeof useT>, balance: number, kucuk = false) =>
+  balance > 0 ? t(kucuk ? 'musteri.borcKucuk' : 'musteri.borc', { tutar: tl(balance) }) : t(kucuk ? 'musteri.alacakKucuk' : 'musteri.alacak', { tutar: tl(-balance) });
 
-/** Adisyona müşteri: telefonla bul ya da ekle. Damga kartı ve açık hesap için. */
+/**
+ * Adisyona ya da mağazanın satışına müşteri (KS15): telefonla bul ya da ekle. Kafede damga kartı ve açık hesap için,
+ * mağazada açık hesap ve fiş için. Metinler sözlükten (`musteri.*`; Türkçesi eski metnin aynısı); mağazada damga kartı yok,
+ * ileti "adisyon" demez
+ */
 export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act }) {
   const boot = useBoot();
+  const t = useT();
+  const magaza = useEk('magazaSatis');
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
@@ -45,12 +57,12 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
   const list = useQuery({ queryKey: ['customers', 'search', q], queryFn: () => get<CustomerRow[]>(`/customers?q=${encodeURIComponent(q)}&limit=12`), enabled: open && !creating });
   if (!open) return null;
   const goal = boot.settings.stampGoal;
-  // Yerel damga kartı varsayılan kapalı, site bağlantısı kuruluyken hiç yok (tek sadakat programı uygulamada)
-  const stamps = boot.integrations.localStamps;
+  // Yerel damga kartı varsayılan kapalı, site bağlantısı kuruluyken hiç yok (tek sadakat programı uygulamada); mağazada yok
+  const stamps = boot.integrations.localStamps && !magaza;
   const current = order.customer;
 
   const attach = async (customerId: string | null, message?: string) => {
-    const res = await act(() => patch(`/orders/${order.id}`, { customerId }), message ?? (customerId ? 'Müşteri eklendi' : 'Müşteri kaldırıldı'));
+    const res = await act(() => patch(`/orders/${order.id}`, { customerId }), message ?? t(customerId ? 'musteri.eklendi' : 'musteri.kaldirildi'));
     if (res) onClose();
     return res;
   };
@@ -67,7 +79,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
     if (busy) return;
     // Zorunlu alan eksikse ileti alanın altında (düğme sessizce soluk kalmaz)
     if (!name.trim()) {
-      setNameError('Ad soyad gerekli');
+      setNameError(t('musteri.adGerekli'));
       nameRef.current?.focus();
       return;
     }
@@ -76,7 +88,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
       // Tek bildirim: kayıt ve ekleme birlikte söylenir
       const c = await act((pin) => post<CustomerRow>('/customers', { name, phone: phone || null, approverPin: pin }));
       if (!c) return;
-      const added = await attach(c.id, 'Müşteri kaydedildi ve adisyona eklendi');
+      const added = await attach(c.id, t(magaza ? 'musteri.kaydedildiSatisa' : 'musteri.kaydedildiAdisyona'));
       // Kayıt oldu ama adisyona eklenemedi: ikinci kez kaydedilmesin, listede bulunup eklenir
       if (!added) {
         setCreating(false);
@@ -90,7 +102,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
     if (busy) return;
     setBusy('redeem');
     try {
-      const res = await act((pin) => post<{ customer: { stamps: number } }>(`/customers/${customerId}/redeem`, { approverPin: pin }), `${goal} damga kullanıldı; bir içeceği ikram edin`);
+      const res = await act((pin) => post<{ customer: { stamps: number } }>(`/customers/${customerId}/redeem`, { approverPin: pin }), t('musteri.hediyeVerildi', { hedef: goal }));
       // Yanıt müşteri kartıdır, adisyon değil: adisyondaki damga sayısı hemen düşsün. Yoksa adisyon yenilenene dek kart
       // eski sayıyı gösterir, düğme yeniden etkin kalır ve "oldu mu" diye ikinci dokunuş ikinci hediyeyi yazar
       if (res) {
@@ -113,15 +125,15 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
   const footer = creating ? (
     <div className="grid grid-cols-2 gap-2">
       <Button disabled={busy === 'create'} onClick={() => setCreating(false)}>
-        Geri
+        {t('musteri.geri')}
       </Button>
       <Button type="submit" form={formId} variant="primary" wrap loading={busy === 'create'}>
-        Kaydet ve ekle
+        {t('musteri.kaydetEkle')}
       </Button>
     </div>
   ) : (
     <Button block icon={<UserPlus className="size-4" />} onClick={startCreate}>
-      Yeni müşteri
+      {t('musteri.yeni')}
     </Button>
   );
 
@@ -130,8 +142,8 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
       open
       onClose={onClose}
       persistent={busy === 'create'}
-      title={creating ? 'Yeni müşteri' : 'Müşteri'}
-      subtitle={creating ? undefined : stamps ? 'Telefon ya da adla bulun; damga kartı ve açık hesap için' : 'Telefon ya da adla bulun; açık hesap ve sipariş geçmişi için'}
+      title={t(creating ? 'musteri.yeni' : 'musteri.baslik')}
+      subtitle={creating ? undefined : t(stamps ? 'musteri.altDamga' : 'musteri.alt')}
       size="md"
       footer={footer}
     >
@@ -141,20 +153,20 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
             <div className="flex items-center gap-3 rounded-2xl border border-primary-line bg-primary-soft py-2 pl-4 pr-2">
               <div className="min-w-0 flex-1 py-1">
                 <div className="font-semibold">{current.name}</div>
-                <div className="tabular text-xs text-ink-2">{joinMeta([current.phone && fmtPhone(current.phone), stamps && `${current.stamps}/${goal} damga`, current.balance !== 0 && balanceText(current.balance).toLocaleLowerCase('tr')])}</div>
+                <div className="tabular text-xs text-ink-2">{joinMeta([current.phone && fmtPhone(current.phone), stamps && t('musteri.damga', { sayi: current.stamps, hedef: goal }), current.balance !== 0 && balanceText(t, current.balance, true)])}</div>
               </div>
               {/* Damga ödülü pirinçte (damga kartının rengi; sarı zamanın rengidir): Müşteriler ekranıyla aynı düğme */}
               {stamps && current.stamps >= goal && (
                 <Button size="sm" variant="gold" icon={<Gift className="size-4" />} loading={busy === 'redeem'} disabled={!!busy && busy !== 'redeem'} onClick={() => void redeem(current.id)}>
-                  Hediye içecek
+                  {t('musteri.hediye')}
                 </Button>
               )}
-              <IconButton size="sm" label="Müşteriyi kaldır" disabled={!!busy} onClick={() => void pick(null)}>
+              <IconButton size="sm" label={t('musteri.kaldir')} disabled={!!busy} onClick={() => void pick(null)}>
                 <X className="size-4" />
               </IconButton>
             </div>
           )}
-          <SearchInput value={q} onChange={setQ} label="Müşteri ara" placeholder="Telefon ya da ad" autoFocus={fine} />
+          <SearchInput value={q} onChange={setQ} label={t('musteri.ara')} placeholder={t('musteri.araIpucu')} autoFocus={fine} />
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {list.isPending && (
               <li>
@@ -163,7 +175,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
             )}
             {list.isError && !list.data && (
               <li>
-                <ErrorState compact title="Müşteriler alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+                <ErrorState compact title={t('musteri.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
               </li>
             )}
             {(list.data ?? []).map((c) => (
@@ -176,23 +188,23 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
-                    <span className="tabular text-xs text-muted">{joinMeta([c.phone && fmtPhone(c.phone), `${c.visits} ziyaret`])}</span>
+                    <span className="tabular text-xs text-muted">{joinMeta([c.phone && fmtPhone(c.phone), t('musteri.ziyaret', { sayi: c.visits })])}</span>
                   </span>
                   <span className="tabular shrink-0 text-right text-xs">
                     {stamps && (
                       <span className="block font-semibold text-gold-ink">
-                        {c.stamps}/{goal} damga
+                        {t('musteri.damga', { sayi: c.stamps, hedef: goal })}
                       </span>
                     )}
-                    {c.balance !== 0 && <span className="block text-ink-2">{balanceText(c.balance)}</span>}
+                    {c.balance !== 0 && <span className="block text-ink-2">{balanceText(t, c.balance)}</span>}
                   </span>
                 </button>
               </li>
             ))}
             {list.isSuccess && list.data.length === 0 && (
               <li>
-                <EmptyState compact art={q.trim() ? 'arama' : 'kupon'} title={q.trim() ? 'Müşteri bulunamadı' : 'Henüz müşteri yok'}>
-                  {q.trim() ? 'Telefonun ya da adın bir bölümünü yazın ya da yeni müşteri ekleyin' : 'Yeni müşteri ile ilk kaydı açın'}
+                <EmptyState compact art={q.trim() ? 'arama' : 'kupon'} title={t(q.trim() ? 'musteri.bulunamadi' : 'musteri.yok')}>
+                  {t(q.trim() ? 'musteri.bulunamadiMetin' : 'musteri.yokMetin')}
                 </EmptyState>
               </li>
             )}
@@ -209,7 +221,7 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
           }}
           className="space-y-3 px-5 py-4"
         >
-          <Field label="Ad soyad" required error={nameError}>
+          <Field label={t('musteri.ad')} required error={nameError}>
             <Input
               ref={nameRef}
               value={name}
@@ -227,8 +239,8 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
               enterKeyHint="next"
             />
           </Field>
-          <Field label="Telefon" hint="sonraki ziyarette bununla bulunur">
-            <Input ref={phoneRef} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" spellCheck={false} enterKeyHint="done" placeholder="Ör. 0532 123 45 67" />
+          <Field label={t('musteri.telefon')} hint={t('musteri.telefonIpucu')}>
+            <Input ref={phoneRef} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" spellCheck={false} enterKeyHint="done" placeholder={t('musteri.telefonOrnek')} />
           </Field>
         </form>
       )}
