@@ -1074,7 +1074,7 @@ async function kasaIngilizce(browser, server, a, denetle) {
           shiftCounts: [],
           closedToday: null,
           countDue: { ...j.day, date: dun, closedAt: Date.now() - 3600e3 },
-          opening: j.blind ? { check: true } : { suggested: 500_000, source: 'lafpos', fromDate: dun },
+          opening: j.blind ? { check: true } : { suggested: 500_000, source: 'lafpos', fromDate: dun }, // eski-ad: açılış kaynağının telde değeri
         });
         await gunDegistir(page, yeniGun, async () => {
         await leaf.getByRole('heading', { name: 'Open the day', exact: true }).waitFor({ timeout: 8000 });
