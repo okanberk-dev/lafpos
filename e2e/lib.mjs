@@ -439,9 +439,14 @@ export async function overflowReport(page) {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       if (el.closest('[aria-hidden="true"], .sr-only, [data-overflow-ok], [inert]')) continue;
-      // Kapalı açılır bölümün (details) içi: görünmez, ölçüsü yine de gelir; başlığı (summary) açınca ulaşılır
+      /*
+       * Kapalı açılır bölümün (details) içi, başlığı (summary) hariç: tarayıcı düğmenin ölçüsünü bölüm açıkmış gibi verir,
+       * kayan kabın scrollHeight'i ise gizli içeriği saymaz; bu yüzden dikey gerekçe ("altta/üstte kesiliyor", ekranın
+       * altında ya da üstünde) yanlış alarm olur ve atlanır. Yatay ölçü gerçektir (dar kapta geniş düğme açınca da kesilir):
+       * yan denetimi aynen kalır
+       */
       const kapali = el.closest('details:not([open])');
-      if (kapali && !kapali.querySelector(':scope > summary')?.contains(el)) continue;
+      const gizliIc = !!kapali && !kapali.querySelector(':scope > summary')?.contains(el);
       const st = getComputedStyle(el);
       if (st.visibility === 'hidden' || st.display === 'none' || Number(st.opacity) === 0) continue;
       // Görünmez yerleşik denetim (onay kutusunun, dosya seçicinin gizli input'u): görünen etiketi ayrıca denetlenir
@@ -461,11 +466,11 @@ export async function overflowReport(page) {
         if (scrolls(ps.overflowX) && p.scrollWidth > p.clientWidth + 1) freeX = true;
         else if (!freeX && (clips(ps.overflowX) || scrolls(ps.overflowX)) && (r.left < pr.left - 1.5 || r.right > pr.right + 1.5)) why = `yanda ${Math.round(Math.max(pr.left - r.left, r.right - pr.right))} px kesiliyor`;
         if (scrolls(ps.overflowY) && p.scrollHeight > p.clientHeight + 1) freeY = true;
-        else if (!why && !freeY && (clips(ps.overflowY) || scrolls(ps.overflowY)) && (r.top < pr.top - 1.5 || r.bottom > pr.bottom + 1.5)) why = `${r.top < pr.top - 1.5 ? 'üstte' : 'altta'} ${Math.round(Math.max(pr.top - r.top, r.bottom - pr.bottom))} px kesiliyor`;
+        else if (!why && !freeY && !gizliIc && (clips(ps.overflowY) || scrolls(ps.overflowY)) && (r.top < pr.top - 1.5 || r.bottom > pr.bottom + 1.5)) why = `${r.top < pr.top - 1.5 ? 'üstte' : 'altta'} ${Math.round(Math.max(pr.top - r.top, r.bottom - pr.bottom))} px kesiliyor`;
         if (ps.position === 'fixed') fixed = true;
       }
       // Ekranın dışı: belge kaymıyorsa (kabuk ekrana oturur) oraya ulaşılamaz
-      if (!why && !freeY && (r.bottom > vh + 1.5 || r.top < -1.5) && (fixed || st.position === 'fixed' || document.documentElement.scrollHeight <= vh + 1)) why = `ekranın ${r.top < -1.5 ? 'üstünde' : 'altında'} ${Math.round(Math.max(-r.top, r.bottom - vh))} px dışarıda`;
+      if (!why && !freeY && !gizliIc && (r.bottom > vh + 1.5 || r.top < -1.5) && (fixed || st.position === 'fixed' || document.documentElement.scrollHeight <= vh + 1)) why = `ekranın ${r.top < -1.5 ? 'üstünde' : 'altında'} ${Math.round(Math.max(-r.top, r.bottom - vh))} px dışarıda`;
       if (why) cut.push({ kind: 'ulaşılamayan düğme', text: `${describe(el)}: ${why}`, right: Math.round(r.right), left: Math.round(r.left) });
     }
     return {

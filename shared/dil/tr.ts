@@ -629,7 +629,7 @@ export const tr = {
   'kasa.araRapor': 'Ara rapor (X)',
   'kasa.korKasa': 'Kör kasa',
   'kasa.korKasaMetin': 'Ara rapor ve beklenen nakit bu rolde gizli. Gün sonunda çekmeceyi sayıp girin; farkı yönetici görür',
-  // Kasa hareketleri: tür adları (src/pages/cash/Movements.tsx MOVE_LABEL ve MOVE_ADD'in Türkçesi), pencere, liste
+  // Kasa hareketleri: tür adları (src/pages/cash/Movements.tsx MOVE_LABEL'ın ve ekleme düğmelerinin Türkçesi), pencere, liste
   'kasa.hareket.tur.harcama': 'Harcama',
   'kasa.hareket.tur.teslim': 'Teslim',
   'kasa.hareket.tur.giris': 'Kasaya giriş',
