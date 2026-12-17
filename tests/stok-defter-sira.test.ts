@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eq, type SQL, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { businessDate } from '@shared/time';
 import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -36,12 +37,13 @@ const GUN = 24 * 60 * DAKIKA;
 let h: Harness;
 let client: typeof import('../server/db/client');
 const fetchSpy = vi.spyOn(globalThis, 'fetch');
-/** Sahte saatin başlangıcı (gerçek an): günler buna göre ilerler */
+/** Sahte saatin başlangıcı (bugünün iş gününün öğlesi): günler buna göre ilerler */
 let R = 0;
 beforeAll(async () => {
   h = await startApp();
   client = await import('../server/db/client');
-  R = Date.now();
+  // İş gününün öğlesi: saat ileri ve geri alındıkça gece 05:00'teki gün dönümüne takılmasın (koşunun saatinden bağımsız)
+  R = Date.parse(`${businessDate(Date.now())}T12:00:00+03:00`);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(R);
 }, 60_000);

@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cevir } from '@shared/dil';
+import { businessDate } from '@shared/time';
 import type { OrderDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { type Harness, PINS, startApp } from './harness';
@@ -31,7 +32,8 @@ let nakit = '';
 beforeAll(async () => {
   h = await startApp();
   ({ db, schema } = await import('../server/db/client'));
-  an = Date.now();
+  // İş gününün öğlesi: testler saati ileri aldıkça gece 05:00'teki gün dönümüne takılmasın (koşunun saatinden bağımsız)
+  an = Date.parse(`${businessDate(Date.now())}T12:00:00+03:00`);
   vi.spyOn(Date, 'now').mockImplementation(() => an);
   const { profilHaber } = await import('../server/sync/panel-profil');
   expect(['uygulandi', 'ayni']).toContain(profilHaber(MAGAZA_PROFILI));
