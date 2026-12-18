@@ -244,7 +244,7 @@ describe('bugünün fişinden Siparişler › Kapanan (adres durumu)', () => {
     const sayfa = read('src/pages/IadePage.tsx');
     expect(sayfa).toMatch(/to="\/siparisler"\s+state=\{kapananDurumu\(r\.orderId, r\.orderNo\)\}/);
     expect(sayfa).toContain('bugunku.length > 0 ? null : (');
-    expect(sayfa).toContain("r.rows.length === 1 && q.trim() && !r.todayRows?.length");
+    expect(sayfa).toContain("r.rows.length === 1 && metin.trim() && !r.todayRows?.length");
     const siparisler = read('src/pages/OrdersPage.tsx');
     expect(siparisler).toContain('kapananaGelen(location.state)');
     expect(siparisler).toContain("gelen ? 'kapanan' : canHand ? 'acik' : 'paket'");
