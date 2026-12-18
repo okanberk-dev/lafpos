@@ -3393,6 +3393,8 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
     let satis = null;
     const ekranMetni = () => ekran.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim());
     const baslik = ekran.page.getByRole('heading', { name: 'Your order', exact: true });
+    // Ürün açma yanıtı yalnız kimliği verir (adı yok): yastığın adı kurulumdaki gibi
+    const yastikAdi = 'Cotton Pillow';
     const pencereyiAc = async () => {
       await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 5000 });
       const oge = page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ });
@@ -3430,7 +3432,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       adim = 'ekran: satış';
       await ekran.page.goto(`${server.base}/musteri-ekrani?ekran=kasa-2`, { waitUntil: 'domcontentloaded' });
       await baslik.waitFor({ timeout: 15000 });
-      await ekran.page.getByText(yastik.name, { exact: true }).waitFor({ timeout: 8000 });
+      await ekran.page.getByText(yastikAdi, { exact: true }).waitFor({ timeout: 8000 });
       const metin = await ekranMetni();
       for (const b of [`Sale #${o.no}`, 'Order summary', 'Total', '2 items', new Intl.NumberFormat('en-US').format(o.total / 100)]) if (!metin.includes(b)) failures.push(`${where}: müşteri ekranında "${b}" yok: ${metin.slice(0, 240)}`);
       const turkce = metin.match(EKRAN_TURKCE);
@@ -3452,7 +3454,7 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
       await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
       await kapat(d);
       await baslik.waitFor({ timeout: 10000 });
-      await ekran.page.getByText(yastik.name, { exact: true }).waitFor({ timeout: 8000 });
+      await ekran.page.getByText(yastikAdi, { exact: true }).waitFor({ timeout: 8000 });
 
       adim = 'ekran: teşekkür';
       // Ödeme alınmaz (günün satışlarına ve gün sonuna karışmasın): kasanın ödemeden sonra gönderdiği durum uçtan gönderilir,
