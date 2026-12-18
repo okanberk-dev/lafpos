@@ -8,6 +8,7 @@ import type { TableCallDTO } from './site-alerts';
 import type { HistoryBoot } from './gecmis';
 import type { SubeProfili } from './profil';
 import type { ParaProfili } from './money';
+import type { Dil } from './dil';
 import type { UrunNiteligi } from './urun-alanlari';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
@@ -360,6 +361,11 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
    * buradan kurar (src/lib/para.ts). Yalnız Türk lirasından farklıysa; yoksa Türk lirası
    */
   para?: ParaProfili;
+  /**
+   * Şubenin dili (KS17; şube profilinin `dil`'i): ekran cihazın seçtiği dilde değil bu dilde çizilir (kasiyer cihazında
+   * başka dil seçse de müşteri şubenin dilini görür). Yalnız Türkçe değilse; yoksa Türkçe
+   */
+  dil?: Dil;
 }
 
 /** Sunucunun açılış verisi yanıtı: mağaza kasasında `products` yok (`urunIsareti` var); istemci `BootstrapDTO`'ya tamamlar */

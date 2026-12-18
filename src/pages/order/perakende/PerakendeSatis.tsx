@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
+import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
 import { niteliklerOzeti, satisBirimiAdi } from '@shared/urun-alanlari';
@@ -35,6 +37,7 @@ import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
 import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
+import { MusteriEkraniPenceresi } from './MusteriEkraniPenceresi';
 import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 import { baglantiHatasi, yanitGelenedek } from './yineleme';
@@ -66,6 +69,9 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - Satır › Öbür renk ve ebatlar (KS16; KP-15b): ürünün grup kodu varsa satır penceresi aynı grubun satışta görünen ürünlerini
  *   açar (GET /api/urunler/grup; nitelik, stok kodu ve fiyatıyla); seçilen ürün aramadan seçilmiş gibi satışa eklenir. Grupsuz
  *   üründe düğme yok.
+ * - İşlemler › Müşteri ekranı (KS17; açık E): bu cihazdaki satışlar müşteri ekranına yansısın mı, hangisine (Kasa, Kasa 2);
+ *   kafedeki pencerenin mağaza sözüyle aynısı (MusteriEkraniPenceresi). Ekrandaki satışın adı şubenin dilinde; ekranın kendi
+ *   metinleri de (CustomerDisplayView, ayarın `dil` alanı). Ekranı yalnız ödeme alan yazar: öğe ona görünür.
  * - İşlemler › Beklet (KP-15b): satış sunucuda açık kalır, "Bekleyen satışlar"a girer, ekran boş yeni satışa geçer. Geri
  *   çağırma satışı bu ekrana alır; ekrandaki satışta ürün varsa aynı işlemde o bekler. İkisinde de geçişte okutulanlar `devir`le
  *   varılan satışa eklenir; tarayıcının geçmişinde satış değişir, yenisi eklenmez (Geri bekletilen satışı açmaz). Bekleyen
@@ -83,7 +89,7 @@ export default function PerakendeSatis() {
 
 /** Kuyruğun işi: okutulan kod ya da ürün; `satirId` verilirse o satırın adedi artar (uygun değilse yeni satır), `adet` kadar */
 type Is = { kod: string } | { urunId: string; satirId?: string; adet?: number };
-type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler' | 'musteri';
+type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler' | 'musteri' | 'ekran';
 interface Secim {
   kod: string;
   matches: { id: string; name: string }[];
@@ -189,7 +195,7 @@ function Satis({ id }: { id: string }) {
   /** Okutma ve aramada gelen ürünler: ürün listesi henüz yoksa satırın niteliği bunlardan */
   const onbellek = useRef(new Map<string, ProductDTO>());
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
-  const [displayCode] = useDisplayCode();
+  const [displayCode, setDisplayCode] = useDisplayCode();
   const acik = order?.status === 'acik';
   const bekliyor = acik && !!order.bekletme;
   /**
@@ -212,8 +218,10 @@ function Satis({ id }: { id: string }) {
   const devamYarim = bekletmeKalkti && yarim?.id === order?.id;
   const baskaKasada = bekletmeKalkti && !devamYarim;
   const kilitli = bekliyor || bekletmeKalkti;
-  // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner)
-  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? t('perakende.no', { no: order.no }) : '');
+  // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner). Satışın müşteri ekranındaki adı
+  // şubenin dilinde (KS17; kasiyerin cihazında seçtiği dilde değil); ekran bu ekranın durumundaki adla yansır: İşlemler ›
+  // Müşteri ekranı açınca ya da ekranı değiştirince o satışta yansımaya başlar
+  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);
   useEffect(() => {
     if (kilitli) sendDisplay(displayCode, { kind: 'idle' });
   }, [kilitli, displayCode]);
@@ -955,6 +963,15 @@ function Satis({ id }: { id: string }) {
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
     { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: { satis: order.id } }), show: iadeVar },
+    // Müşteri ekranı (KS17): cihazın ayarı, satışın durumuna bakmaz. Ekranı yalnız ödeme alan yazabildiğinden (sunucu) ona görünür
+    {
+      key: 'ekran',
+      icon: <MonitorUp />,
+      label: displayCode ? t('perakende.musteriEkraniAcik') : t('perakende.musteriEkrani'),
+      hint: t('perakende.musteriEkraniIpucu'),
+      run: () => setPencere('ekran'),
+      show: !REMOTE && odemeAlir,
+    },
     { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
@@ -1062,6 +1079,7 @@ function Satis({ id }: { id: string }) {
       />
       {/* Her açılışta baştan (arama ve yeni müşteri formu eski değerleriyle açılmaz): pencere kapanınca sökülür */}
       {pencere === 'musteri' && <CustomerModal order={order} open onClose={() => setPencere(null)} act={act} />}
+      <MusteriEkraniPenceresi open={pencere === 'ekran'} onClose={() => setPencere(null)} code={displayCode} onCode={setDisplayCode} />
       <BekletPenceresi open={pencere === 'beklet'} onClose={() => setPencere(null)} mesgul={mesgul} onBeklet={beklet} />
       <BekleyenSatislar
         open={pencere === 'bekleyenler'}

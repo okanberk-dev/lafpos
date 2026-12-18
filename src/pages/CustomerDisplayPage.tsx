@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import type { CustomerDisplaySettings, DisplayConfigDTO, DisplayStateDTO } from '@shared/types';
 import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/CustomerDisplayView';
 import { get } from '@/lib/api';
@@ -51,7 +52,7 @@ function cachedConfig(): DisplayConfigDTO | undefined {
  * Müşteri ekranı (iki ekranlı kasanın ikinci monitörü ya da müşteriye dönük tablet): kasadaki adisyonun kalemleri ve
  * tutarı, ödeme bitince teşekkür, boşta karşılama. Kasa Adisyon › İşlemler › Müşteri ekranı'ndan yansıtır; ekran adı
  * ?ekran=. Personel girişi istemez. Görünüm Yönetim › Müşteri ekranı'ndan (tema, metinler, duyurular, karekod, boştaki
- * görseller);
+ * görseller); ekranın kendi metinleri şubenin dilinde (ayarın `dil` alanı, KS17);
  * `?tema=acik` ayarın temasını porselene çevirir (eski kurulum adresleri).
  */
 export default function CustomerDisplayPage() {
@@ -118,5 +119,8 @@ export default function CustomerDisplayPage() {
 
   // Boştaki görseller (Yönetim › Müşteri ekranı › Ekran görselleri): kimlikler ayarla gelir, görsel bir kez iner
   const images = useMusteriGorselleri(config.data?.images);
-  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} />;
+  // Şubenin dili ayarla gelir (KS17; yalnız Türkçe değilse): bu cihazda seçili dil ekranı değiştirmez. Yerelde saklanan
+  // ayar da taşır: kasaya ulaşılamayan açılış son bilinen dilde
+  const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;
+  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} />;
 }

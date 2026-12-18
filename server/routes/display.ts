@@ -9,6 +9,7 @@ import { bad, body, kurus, notFound } from '../lib/http';
 import { musteriGorseli, musteriGorselleri } from '../lib/musteri-gorselleri';
 import { kasaProfili } from '../lib/profil';
 import { VARSAYILAN_PARA } from '@shared/money';
+import { VARSAYILAN_PROFIL } from '@shared/profil';
 
 /**
  * Müşteri ekranı: kasa adisyonu ekrana yansıtır, ekran (ikinci monitör ya da müşteriye dönük tablet) okur.
@@ -81,9 +82,16 @@ displayPublicRoutes.get('/display-config', (c) => {
   const s = getPublicSettings();
   // Para biçimi (KP-5a): ekran açılış verisini almaz, şube profilinin para alanları burada iner. Yalnız Türk lirasından
   // farklıysa (bugünkü her kasanın yanıtı bayt bayt aynı); para birimi ve sayı biçimi hassas değil
-  const { paraBirimi, yerel, kesir } = kasaProfili();
+  const { paraBirimi, yerel, kesir, dil } = kasaProfili();
   const para = paraBirimi === VARSAYILAN_PARA.paraBirimi && yerel === VARSAYILAN_PARA.yerel && kesir === VARSAYILAN_PARA.kesir ? undefined : { paraBirimi, yerel, kesir };
-  return c.json({ ...s.customerDisplay, businessName: s.businessName, images: musteriGorselleri(), ...(para ? { para } : {}) } satisfies DisplayConfigDTO);
+  // Şubenin dili (KS17): ekran cihazın seçimine değil şubenin diline bakar. Para gibi yalnız varsayılandan (Türkçe) farklıysa
+  return c.json({
+    ...s.customerDisplay,
+    businessName: s.businessName,
+    images: musteriGorselleri(),
+    ...(para ? { para } : {}),
+    ...(dil !== VARSAYILAN_PROFIL.dil ? { dil } : {}),
+  } satisfies DisplayConfigDTO);
 });
 
 /**

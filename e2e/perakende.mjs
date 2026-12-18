@@ -78,6 +78,12 @@
  *   iadesi (müdür PIN'iyle), satışın iptali ve Açık sekmesi İngilizce; telefon, en dar telefon, bilgisayar, dokunmatik kasa
  *   bilgisayarı.
  *
+ * - Müşteri ekranı (KS17; `musteriEkraniAkisi`, akış koşusunda da): kasiyerin cihazı Türkçe seçili; 320 px telefonda ve
+ *   bilgisayarda İşlemler › Müşteri ekranı'ndan yansıtma açılır, "Kasa 2" seçilir. Oturumsuz ikinci cihazda
+ *   (`/musteri-ekrani?ekran=kasa-2`) ekran şubenin dilinde: "Your order", satışın adı ("Sale #…"), ürün, adet ve şilinli tutar;
+ *   yansıtma kapatılınca ekran karşılamaya döner, açılınca aynı satışta yeniden yansır; ödeme sonrası durumu "Payment received".
+ *   Türkçe taramada pencere (`musteri-ekrani`) bütün satış görünümlerinde gezilir.
+ *
  * - Öbür renk ve ebatlar (KS16; `grupAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
  *   grup kodu olan satırın penceresinden "Other colours and sizes"; grubun satışta görünen ürünleri niteliği, stok kodu ve
  *   fiyatıyla, tek istekle; seçilen ürün satışa eklenir, satırdaki ürün seçilirse adedi artar; grupsuz üründe düğme yok.
@@ -172,6 +178,20 @@ const musteriSec = state('@satis', 'musteri', async (page) => {
   await islemler.act(page);
   await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri seç/ }).click({ timeout: 5000 });
   await page.getByRole('dialog', { name: 'Müşteri', exact: true }).waitFor({ timeout: 5000 });
+});
+
+/**
+ * İşlemler › Müşteri ekranı (KS17): yansıtma açık, "Kasa 2" seçili; mağaza sözüyle ("adisyon" yok). Tercih cihazda kalır,
+ * tarama bağlamı kapanınca gider
+ */
+const musteriEkraniPenceresi = state('@satis', 'musteri-ekrani', async (page) => {
+  await islemler.act(page);
+  await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click({ timeout: 5000 });
+  const d = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
+  const anahtar = d.getByRole('switch');
+  if ((await anahtar.getAttribute('aria-checked', { timeout: 5000 })) !== 'true') await anahtar.click({ timeout: 5000 });
+  await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
+  await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
 });
 
 /**
@@ -293,7 +313,7 @@ const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', asy
  */
 const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
-  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
+  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(musteriEkraniPenceresi, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
     sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
@@ -603,6 +623,7 @@ export async function runPerakende(browser) {
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
+      await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
@@ -726,6 +747,8 @@ export async function runPerakende(browser) {
     await musteriAkisi(browser, server, a, yastik, failures, denetle);
     // Aynı grubun öbür renk ve ebatları (KS16): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
+    // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
+    await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -3345,6 +3368,114 @@ async function grupAkisi(browser, server, a, { yastik, nevresim }, failures, den
       if (satis) {
         const o = await a.call('patron', 'GET', `/orders/${satis.id}`);
         if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+      }
+    }
+  }
+}
+
+/** Müşteri ekranının satış görünümünde kalmaması gereken Türkçe: Türkçe harf ya da ekranın Türkçe sözcükleri */
+const EKRAN_TURKCE = /[çğıöşüÇĞİÖŞÜ₺]|(?<![\p{L}\d])(?:toplam|servis|karekod|hesap|kalan\p{L}*|indirim)(?![\p{L}\d])/iu;
+
+/**
+ * Müşteri ekranı mağazada (KS17; KP-32/8, açık E): kasiyerin cihazı Türkçe seçili (bu dosyanın varsayılan bağlamı), müşteriye
+ * dönük ikinci cihaz oturumsuz ve dil seçimsiz. İşlemler › Müşteri ekranı'ndan yansıtma açılır, "Kasa 2" seçilir; ikinci
+ * cihazda `/musteri-ekrani?ekran=kasa-2` şubenin dilinde çizer (satışın adı da), tutar şubenin parasıyla. Yansıtma kapatılınca
+ * ekran karşılamaya döner; yeniden açılınca son seçilen ekranda aynı satış yansır; ödeme sonrası durumunda ekran ödemeyi
+ * şubenin dilinde söyler (ödeme alınmaz: durum uçtan gönderilir).
+ * Pencere ve ekran taşma ve 44 px kuralından geçer
+ */
+async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle) {
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa);
+    const ekran = await baglamAc(browser, 'tablet', null, {});
+    const where = `perakende · ${viewport} · müşteri ekranı`;
+    let adim = 'satış';
+    let satis = null;
+    const ekranMetni = () => ekran.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim());
+    const baslik = ekran.page.getByRole('heading', { name: 'Your order', exact: true });
+    const pencereyiAc = async () => {
+      await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 5000 });
+      const oge = page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ });
+      await oge.waitFor({ timeout: 5000 });
+      const etiket = (await oge.innerText()).replace(/\s+/g, ' ').trim();
+      await oge.click();
+      const d = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
+      await d.waitFor({ timeout: 5000 });
+      return { d, etiket };
+    };
+    const kapat = async (d) => {
+      await page.keyboard.press('Escape');
+      await d.waitFor({ state: 'hidden', timeout: 5000 });
+    };
+    try {
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
+      const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+
+      adim = 'pencere';
+      let { d, etiket } = await pencereyiAc();
+      if (/açık/.test(etiket)) failures.push(`${where}: yansıtma açılmadan İşlemler öğesi "açık" diyor: ${etiket}`);
+      await d.getByText('Bu cihazdaki satışlar müşteri ekranına yansısın', { exact: true }).waitFor({ timeout: 5000 });
+      if (await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).count()) failures.push(`${where}: yansıtma kapalıyken ekran seçici görünüyor`);
+      await d.getByRole('switch').click({ timeout: 5000 });
+      await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
+      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await settle(page);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteri ekranı › pencere', sinif: 'satis', slug: 'musteri-ekrani-akis-pencere' });
+      problems.length = 0;
+      await kapat(d);
+
+      adim = 'ekran: satış';
+      await ekran.page.goto(`${server.base}/musteri-ekrani?ekran=kasa-2`, { waitUntil: 'domcontentloaded' });
+      await baslik.waitFor({ timeout: 15000 });
+      await ekran.page.getByText(yastik.name, { exact: true }).waitFor({ timeout: 8000 });
+      const metin = await ekranMetni();
+      for (const b of [`Sale #${o.no}`, 'Order summary', 'Total', '2 items', new Intl.NumberFormat('en-US').format(o.total / 100)]) if (!metin.includes(b)) failures.push(`${where}: müşteri ekranında "${b}" yok: ${metin.slice(0, 240)}`);
+      const turkce = metin.match(EKRAN_TURKCE);
+      if (turkce || /Satış #/.test(metin)) failures.push(`${where}: kasiyer Türkçe seçmişken müşteri ekranında Türkçe: ${turkce?.[0] ?? 'Satış #'} · ${metin.slice(0, 240)}`);
+      if ((await ekran.page.locator('[lang="en"]').count()) < 1) failures.push(`${where}: müşteri ekranı şubenin diliyle işaretli değil`);
+      await denetle(ekran.page, [...ekran.problems], { viewport: 'tablet', role: 'musteri', ad: `müşteri ekranı › satış (${viewport})`, sinif: 'satis', slug: `musteri-ekrani-satis-${viewport}` });
+      ekran.problems.length = 0;
+
+      adim = 'yansıtmayı kapat';
+      ({ d, etiket } = await pencereyiAc());
+      if (!/açık/.test(etiket)) failures.push(`${where}: yansıtma açıkken İşlemler öğesi bunu söylemiyor: ${etiket}`);
+      await d.getByRole('switch').click({ timeout: 5000 });
+      await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).waitFor({ state: 'hidden', timeout: 5000 });
+      await baslik.waitFor({ state: 'hidden', timeout: 10000 });
+
+      adim = 'yansıtmayı yeniden aç';
+      await d.getByRole('switch').click({ timeout: 5000 });
+      // Son seçilen ekran geri gelir: kasiyer "Kasa 2"yi yeniden seçmez, satış aynı ekranda yeniden yansır
+      await d.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
+      await kapat(d);
+      await baslik.waitFor({ timeout: 10000 });
+      await ekran.page.getByText(yastik.name, { exact: true }).waitFor({ timeout: 8000 });
+
+      adim = 'ekran: teşekkür';
+      // Ödeme alınmaz (günün satışlarına ve gün sonuna karışmasın): kasanın ödemeden sonra gönderdiği durum uçtan gönderilir,
+      // ekranın onu şubenin dilinde çizdiği denetlenir. Kasa penceresi önce kapanır: açık satışı tazeleyip teşekkürü ezmesin
+      for (const p of problems) failures.push(`${where}: ${p}`);
+      problems.length = 0;
+      await context.close();
+      await a.call('kasa', 'PUT', '/display/kasa-2', { kind: 'thanks', total: o.total });
+      await ekran.page.getByText('Payment received', { exact: true }).waitFor({ timeout: 15000 });
+      const tesekkur = await ekranMetni();
+      if (/Ödeme alındı/.test(tesekkur) || !tesekkur.includes(new Intl.NumberFormat('en-US').format(o.total / 100))) failures.push(`${where}: teşekkür ekranı şubenin dilinde ve tutarla değil: ${tesekkur.slice(0, 240)}`);
+      await denetle(ekran.page, [...ekran.problems], { viewport: 'tablet', role: 'musteri', ad: `müşteri ekranı › teşekkür (${viewport})`, sinif: 'satis', slug: `musteri-ekrani-tesekkur-${viewport}` });
+      ekran.problems.length = 0;
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-musteri-ekrani-hata-${viewport}.png`) }).catch(() => undefined);
+      await ekran.page.screenshot({ path: join(ROOT, `e2e/out/perakende-musteri-ekrani-hata-${viewport}-ekran.png`) }).catch(() => undefined);
+    } finally {
+      await context.close().catch(() => undefined);
+      await ekran.context.close().catch(() => undefined);
+      if (satis) {
+        const son = await a.call('patron', 'GET', `/orders/${satis.id}`).catch(() => null);
+        if (son?.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
       }
     }
   }
