@@ -975,6 +975,8 @@ export const tr = {
   'vergi.secenekMuaf': '{kod} · muaf',
   'vergi.kodsuz': '%{oran} · profilde yok',
   'hata.vergi_kodu': 'Vergi kodu bu şubenin kodlarından olmalı ve oranıyla uyuşmalı',
+  // AsilPOS Uzaktan'ın kodsuz ürün komutu, oranı birden çok kod paylaşırken (KS23; shared/vergi.ts `kodsuzOranBelirsiz`)
+  'hata.vergi_kodu_secilmeli': '%{oran} oranında birden çok vergi kodu var ({kodlar}); hangi vergi kodu olduğunu seçin',
   // Ödemede işlem kodu (KP-18; yalnız profili varsayılan olmayan şubede: ödeme penceresi, tahsilat, fiş, gün sonu, ödeme türleri)
   'islemKodu.alan': 'İşlem kodu',
   'islemKodu.alanMobil': 'M-Pesa kodu',

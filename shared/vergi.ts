@@ -125,6 +125,19 @@ export function profilDegisinceVergiKodu(eski: VergiProfili, yeni: VergiProfili,
   return muafKod ?? vergiKodu(yeni, oran) ?? null;
 }
 
+/**
+ * AsilPOS Uzaktan'ın kodsuz ürün komutu (saf; KS23 inceleme düzeltmesi): profilde o oranı birden çok kod paylaşıyorsa
+ * (Kenya %0: sıfır oranlı C ile muaf A) kodsuz oran hangisi olduğunu söylemez; `vergiKodu` muaf olmayanı seçerdi, muaf ürün
+ * sessizce sıfır oranlı yazılırdı. Ret metni (sözlükte `hata.vergi_kodu_secilmeli`, iki dilde) ve değerleri; profilde vergi
+ * yoksa (Türkiye), oranı tek kod taşıyorsa (Kenya %16 → B) ya da oran profilde hiç yoksa `null` (bugünkü kural)
+ */
+export function kodsuzOranBelirsiz(profil: VergiProfili, oran: unknown): { hata: string; degerler: { oran: number; kodlar: string } } | null {
+  const oranda = profil?.vergi?.kodlar.filter((k) => k.oran === oran) ?? [];
+  if (oranda.length < 2) return null;
+  const degerler = { oran: oran as number, kodlar: oranda.map((k) => k.kod).join(', ') };
+  return { hata: `%${degerler.oran} oranında birden çok vergi kodu var (${degerler.kodlar}); hangi vergi kodu olduğunu seçin`, degerler };
+}
+
 /** Profildeki kodun tanımı (saf): profilde vergi yoksa ya da kod tanınmıyorsa `undefined` */
 export function vergiKoduTanimi(profil: VergiProfili, kod: string | null | undefined): VergiKodu | undefined {
   return kod ? profil?.vergi?.kodlar.find((k) => k.kod === kod) : undefined;
@@ -245,6 +258,11 @@ export function etkinVergiKodlari(): readonly VergiKodu[] | null {
 /** Uygulanan profilde kodun tanımı (muaf mı, oranı) */
 export function etkinVergiKoduTanimi(kod: string | null | undefined): VergiKodu | undefined {
   return vergiKoduTanimi(etkin, kod);
+}
+
+/** Uygulanan profilde kodsuz oranın kodu belirsiz mi (`kodsuzOranBelirsiz`; Türkiye'de hep `null`) */
+export function etkinKodsuzOranBelirsiz(oran: unknown) {
+  return kodsuzOranBelirsiz(etkin, oran);
 }
 
 /** Uygulanan profilde ürün yazımının kodu ve oranı (`vergiYazimi`) */

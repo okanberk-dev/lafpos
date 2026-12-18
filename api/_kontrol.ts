@@ -591,7 +591,8 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   const vergi = kontrolVergisiOku(durum.vergi);
   if ((tur === 'urun.ekle' || tur === 'urun.duzenle') && isRecord(body.veri) && body.veri.kod !== undefined && !vergi) return fail(409, VERGI_KODU_KASA_ESKI, 'kasa_eski');
   const d = komutDogrula(tur, body.veri, vergi);
-  if (!d.ok) return fail(400, d.hata, 'bad_body');
+  // Sözlükte karşılığı olan ret (kodsuz oranı birden çok kod paylaşıyor) kendi koduyla ve değerleriyle; öteki retler bugünkü gibi
+  if (!d.ok) return d.hataKodu ? json({ error: d.hata, code: d.hataKodu, ...(d.degerler ? { degerler: d.degerler } : {}) }, 400) : fail(400, d.hata, 'bad_body');
   // İstasyonlu düzenleme yalnız `urunIstasyon` bildiren kasaya: eski kasanın doğrulaması alanı düşürür, imza tutmaz; kuyruğa girmez
   if (d.tur === 'urun.duzenle' && (d.veri as UrunDuzenle).istasyon !== undefined && durum.urunIstasyon !== true) return fail(409, ISTASYON_KASA_ESKI, 'kasa_eski');
   const veri = d.veri as { id?: string; rol?: Role };

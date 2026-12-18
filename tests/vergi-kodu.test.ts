@@ -3,7 +3,7 @@ import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { etkinDiliKur } from '@shared/dil';
-import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru } from '@shared/kontrol';
+import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru, type KomutVergisi } from '@shared/kontrol';
 import { paraAyarla } from '@shared/money';
 import { calcOrder, type CalcLine } from '@shared/order-calc';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili } from '@shared/profil';
@@ -166,8 +166,8 @@ afterAll(() => {
 });
 
 let seq = 0;
-function komut(tur: KomutTuru, veri: unknown): KomutKaydi {
-  const d = komutDogrula(tur, veri);
+function komut(tur: KomutTuru, veri: unknown, vergi: KomutVergisi = null): KomutKaydi {
+  const d = komutDogrula(tur, veri, vergi);
   if (!d.ok) throw new Error(d.hata);
   const base = { id: `k_kod${String(++seq).padStart(4, '0')}abcdefghijklmn`, tur: d.tur, veri: d.veri, at: Date.now(), kim: KIM, kurulum, rol: 'sahip' as const };
   return { ...base, ozet: 'Bulutun özeti', imza: createHmac('sha256', SECRET).update(imzaMetni(base)).digest('base64url') };
@@ -401,17 +401,22 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     expect(u.changes.filter((c) => c.kind === 'kdv').map((c) => [c.extId, c.detail])).toEqual([['702', 'vergi kodu C → A']]);
   });
 
-  it('Uzaktan ürün komutu (oranla gelir, kodsuz): kod orandan çözülür; muaf kodlu ürünün %0 düzenlemesi kodunu korur, %16\'lık ürün %0\'a geçince C olur', async () => {
-    const ekle = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
+  it('Uzaktan ürün komutu: kodsuz %0 (C mi A mı belli değil) reddedilir, ürün değişmez; kodla gelen %0 o kodla yazılır, muaf ürün muaf kalır (KS23 inceleme düzeltmesi)', async () => {
+    const BELIRSIZ = '%0 oranında birden çok vergi kodu var (C, A); hangi vergi kodu olduğunu seçin';
+    expect(await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }))).toMatchObject({ durum: 'reddedildi', mesaj: BELIRSIZ });
+    const ekle = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [], kod: 'C' }, 'kasa'));
     expect(ekle.durum).toBe('uygulandi');
     const boot = await h.acilis<BootstrapDTO>('kasa');
-    const sukuma = boot.products.find((p) => p.name === 'Sukuma')!;
-    expect([sukuma.kdvRate, sukuma.taxCode]).toEqual([0, 'C']);
+    expect(boot.products.filter((p) => p.name === 'Sukuma').map((p) => [p.kdvRate, p.taxCode])).toEqual([[0, 'C']]);
     const muaf = await urunEkle('Muaf Tohum', 20000, { kdvRate: 0, taxCode: 'A' });
     id.tohum = muaf.json.id;
-    expect((await uygula(komut('urun.duzenle', { id: muaf.json.id, kdv: 0, fiyat: 21000 }))).durum).toBe('uygulandi');
+    expect(await uygula(komut('urun.duzenle', { id: muaf.json.id, kdv: 0, fiyat: 21000 }))).toMatchObject({ durum: 'reddedildi', mesaj: BELIRSIZ });
+    expect(await urunSatiri(muaf.json.id)).toMatchObject({ kdvRate: 0, taxCode: 'A', price: 20000 });
+    expect((await uygula(komut('urun.duzenle', { id: muaf.json.id, kdv: 0, fiyat: 21000, kod: 'A' }, 'kasa'))).durum).toBe('uygulandi');
     expect(await urunSatiri(muaf.json.id)).toMatchObject({ kdvRate: 0, taxCode: 'A', price: 21000 });
-    expect((await uygula(komut('urun.duzenle', { id: id.b, kdv: 0 }))).durum).toBe('uygulandi');
+    expect(await uygula(komut('urun.duzenle', { id: id.b, kdv: 0 }))).toMatchObject({ durum: 'reddedildi', mesaj: BELIRSIZ });
+    expect(await urunSatiri(id.b!)).toMatchObject({ kdvRate: 16, taxCode: 'B' });
+    expect((await uygula(komut('urun.duzenle', { id: id.b, kdv: 0, kod: 'C' }, 'kasa'))).durum).toBe('uygulandi');
     expect(await urunSatiri(id.b!)).toMatchObject({ kdvRate: 0, taxCode: 'C' });
   });
 

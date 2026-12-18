@@ -16,7 +16,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Kenya mağazasına AsilPOS Uzaktan'dan %16'lı, sıfır oranlı ve muaf ürün eklenebilir: ürün formunda KDV, kasanın vergi
   kodlarıyla seçilir (ör. "%16 · B", "Muaf · A") ve düzenlemede kod da değişebilir. Kasa gelen ürünü kendi vergi
   kodlarıyla yeniden denetler; güncel olmayan kasaya kodlu ürün gönderilmez, panel kasanın güncellenmesi gerektiğini
-  söyler. Türkiye şubelerinin ürün formu ve kasaya giden işlemleri değişmedi.
+  söyler. Kodsuz gelen %0'lı ürün (sıfır oranlı mı muaf mı belli değil) yazılmaz; Uzaktan ve kasa hangi vergi kodu
+  olduğunu sorar, muaf ürün sessizce sıfır oranlı olmaz. Türkiye şubelerinin ürün formu ve kasaya giden işlemleri
+  değişmedi.
 
 ## 0.74.1 (18 Aralık 2026)
 

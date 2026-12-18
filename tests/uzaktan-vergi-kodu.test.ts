@@ -1,11 +1,12 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { REDIS_ONEKI } from '@shared/eski-adlar';
-import { imzaMetni, KOMUT_TURLERI, komutDogrula, komutOzeti, type KomutKaydi, type KomutSonucu, type KomutTuru, type KomutVergisi, kontrolVergisiOku, VERGI_KODU_KASA_ESKI } from '@shared/kontrol';
+import { imzaMetni, KOMUT_TURLERI, komutDogrula, komutOzeti, type KomutKaydi, type KomutSonucu, type KomutTuru, type KomutVergisi, kontrolVergisiOku, VERGI_KODU_KASA_ESKI, VERGI_KODU_SECILMELI } from '@shared/kontrol';
+import { cevir, doldur, tr as trSozluk } from '@shared/dil';
 import { paraAyarla } from '@shared/money';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili } from '@shared/profil';
 import type { BootstrapDTO } from '@shared/types';
-import { vergiAyarla, vergiKoduSecenekleri } from '@shared/vergi';
+import { kodsuzOranBelirsiz, vergiAyarla, vergiKoduSecenekleri } from '@shared/vergi';
 import { kasaUrunleri, urunDuzenlemesi } from '../src/pages/kontrol/yardimci';
 import { upstashCommand } from './fake-upstash';
 import { type Harness, startApp } from './harness';
@@ -25,6 +26,10 @@ const keProfili = (): SubeProfili => {
   if (r.durum !== 'gecerli') throw new Error('KE profili okunamadı');
   return r.profil;
 };
+/** %0'ı tek kodun taşıdığı görüntü (muafsız): kodsuz %0 o koda çözülür */
+const TEK_SIFIR = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }] };
+/** Kenya'da kodsuz %0'ın reddi (C ile A aynı oranda) */
+const SIFIR_BELIRSIZ = '%0 oranında birden çok vergi kodu var (C, A); hangi vergi kodu olduğunu seçin';
 /** Uzaktan'ın eski görüntüsü: kasa profilinde artık olmayan D %8 ve oranı değişmiş C */
 const ESKI_GORUNTU = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 16 }, { kod: 'D', oran: 8 }] };
 
@@ -57,7 +62,7 @@ describe('sözleşme (saf): oranlar ve kodlar kasanın görüntüsünden', () =>
   it('kodsuz komutun verisi ve imza metni görüntüyle de görüntüsüz de aynı; kasanın biçim kipi bulutun kurduğu veriyi aynen kurar', () => {
     const temel = (veri: unknown) => imzaMetni({ id: 'k_ornek000000000000000', tur: 'urun.ekle', veri: veri as never, at: 1, kim: 'a@b.c', kurulum: 'k1', rol: 'sahip' });
     const tr = komutDogrula('urun.ekle', ekle({ kdv: 0 }));
-    const ke = komutDogrula('urun.ekle', ekle({ kdv: 0 }), KE_VERGI);
+    const ke = komutDogrula('urun.ekle', ekle({ kdv: 0 }), TEK_SIFIR);
     expect(tr.ok && ke.ok && temel(ke.veri)).toBe(tr.ok && temel(tr.veri));
     expect(tr.ok && JSON.stringify(tr.veri)).toBe('{"ad":"Kikoy","kategori":"cat-1","fiyat":526000,"kdv":0,"gruplar":[]}');
     for (const veri of [ekle({ kod: 'B' }), ekle({ kdv: 0, kod: 'A', fazla: 1 }), ekle()]) {
@@ -68,11 +73,29 @@ describe('sözleşme (saf): oranlar ve kodlar kasanın görüntüsünden', () =>
     // Düzenleme: kod istasyondan sonra, en sonda; kodsuz düzenleme kodsuz
     const d = komutDogrula('urun.duzenle', { kod: 'A', istasyon: null, kdv: 0, id: 'p1', fiyat: 100 }, KE_VERGI);
     expect(d.ok && JSON.stringify(d.veri)).toBe('{"id":"p1","fiyat":100,"kdv":0,"istasyon":null,"kod":"A"}');
-    expect(komutDogrula('urun.duzenle', { id: 'p1', kdv: 0 }, KE_VERGI)).toEqual({ ok: true, tur: 'urun.duzenle', veri: { id: 'p1', kdv: 0 } });
+    expect(komutDogrula('urun.duzenle', { id: 'p1', kdv: 16 }, KE_VERGI)).toEqual({ ok: true, tur: 'urun.duzenle', veri: { id: 'p1', kdv: 16 } });
+    expect(komutDogrula('urun.duzenle', { id: 'p1', kdv: 0 }, TEK_SIFIR)).toEqual({ ok: true, tur: 'urun.duzenle', veri: { id: 'p1', kdv: 0 } });
     expect(komutDogrula('urun.duzenle', { id: 'p1', kod: 'A' }, KE_VERGI)).toEqual({ ok: false, hata: 'Vergi kodu KDV oranıyla birlikte gönderilir' });
     // Kasanın biçim kipi profil denetimini imzadan sonraya bırakır: görüntüde olmayan oran ve kod biçimce geçer
     expect(komutDogrula('urun.ekle', ekle({ kdv: 8, kod: 'D' }), 'kasa')).toMatchObject({ ok: true, veri: { kdv: 8, kod: 'D' } });
     expect(komutDogrula('urun.ekle', ekle({ kdv: 101 }), 'kasa')).toEqual({ ok: false, hata: 'KDV oranı anlaşılamadı' });
+  });
+
+  it('kodsuz oranı görüntüde birden çok kod paylaşıyorsa (%0: C ve A) ret, kodla birlikte gelmeli; tek kodlu oran (%16) kodsuz geçer (inceleme düzeltmesi)', () => {
+    const red = { ok: false, hata: SIFIR_BELIRSIZ, hataKodu: VERGI_KODU_SECILMELI, degerler: { oran: 0, kodlar: 'C, A' } };
+    expect(komutDogrula('urun.ekle', ekle({ kdv: 0 }), KE_VERGI)).toEqual(red);
+    expect(komutDogrula('urun.duzenle', { id: 'p1', kdv: 0 }, KE_VERGI)).toEqual(red);
+    expect(komutDogrula('urun.duzenle', { id: 'p1', kdv: 0, fiyat: 100 }, KE_VERGI)).toEqual(red);
+    expect(komutDogrula('urun.ekle', ekle(), KE_VERGI)).toMatchObject({ ok: true, veri: { kdv: 16 } });
+    expect(komutDogrula('urun.ekle', ekle({ kdv: 0, kod: 'A' }), KE_VERGI)).toMatchObject({ ok: true, veri: { kdv: 0, kod: 'A' } });
+    expect(komutDogrula('urun.ekle', ekle({ kdv: 0, kod: 'C' }), KE_VERGI)).toMatchObject({ ok: true, veri: { kdv: 0, kod: 'C' } });
+    // Görüntüsüz (Türkiye) ve kasanın biçim kipi değişmez: kodsuz %0 bugünkü gibi geçer (kasa kendi profiliyle ayrıca denetler)
+    for (const v of [null, undefined, 'kasa'] as KomutVergisi[]) expect(komutDogrula('urun.ekle', ekle({ kdv: 0 }), v)).toEqual({ ok: true, tur: 'urun.ekle', veri: { ad: 'Kikoy', kategori: 'cat-1', fiyat: 526000, kdv: 0, gruplar: [] } });
+    // Profilsiz, tek kodlu ve profilde olmayan oran belirsiz değil
+    expect([kodsuzOranBelirsiz(null, 0), kodsuzOranBelirsiz({ vergi: TEK_SIFIR }, 0), kodsuzOranBelirsiz({ vergi: KE_VERGI }, 16), kodsuzOranBelirsiz({ vergi: KE_VERGI }, 8)]).toEqual([null, null, null, null]);
+    // Ret metni sözlükte iki dilde; Türkçesi sunucunun iletisiyle harfi harfine aynı
+    expect(doldur(trSozluk['hata.vergi_kodu_secilmeli'], red.degerler)).toBe(SIFIR_BELIRSIZ);
+    expect(cevir('en', 'hata.vergi_kodu_secilmeli', red.degerler)).toBe('Several tax codes use the 0% rate (C, A); choose which tax code applies');
   });
 
   it('özet: kodlu düzenlemede kod da yazılır; kodsuzda bugünkü metin', () => {
@@ -161,6 +184,22 @@ describe('bulut: kasanın görüntüsüyle doğrular, kodlu komutu görüntüsü
     }
     expect(await gonder('urun.ekle', ekle({ kdv: 10 }))).toMatchObject({ status: 400, json: { error: 'KDV 16 ya da 0 olmalı' } });
     expect(await gonder('urun.ekle', ekle({ kdv: 0, kod: 'D' }))).toMatchObject({ status: 400, json: { error: 'Vergi kodu D bu şubede yok (B, C, A)' } });
+  });
+
+  it('Kenya kasası: kodsuz %0 (C mi A mı belli değil) 400 `vergi_kodu_secilmeli`, kuyruğa girmez; kodsuz %16 B\'ye çözülmek üzere kuyruğa girer', async () => {
+    store.set(durumKey, JSON.stringify({ ...TR_DURUM, vergi: KE_VERGI }));
+    const kuyruk = () => Object.keys(JSON.parse(store.get(`${REDIS_ONEKI}kontrol:komut:${KURULUM_ID}`) ?? '{}') as object).length;
+    const once = kuyruk();
+    for (const [tur, veri] of [
+      ['urun.ekle', ekle({ kdv: 0 })],
+      ['urun.duzenle', { id: 'p1', kdv: 0 }],
+    ] as const) {
+      expect(await gonder(tur, veri)).toEqual({ status: 400, json: { error: SIFIR_BELIRSIZ, code: VERGI_KODU_SECILMELI, degerler: { oran: 0, kodlar: 'C, A' } } });
+    }
+    expect(kuyruk()).toBe(once);
+    const r = await gonder('urun.ekle', ekle());
+    expect(r.status).toBe(200);
+    expect(kuyruktaki(r.json.komut!.id).veri).toEqual({ ad: 'Kikoy', kategori: 'cat-1', fiyat: 526000, kdv: 16, gruplar: [] });
   });
 
   it('görüntüsüz kasa (eski ya da Türkiye): kodlu komut 409 `kasa_eski`, kuyruğa girmez; %16 bugünkü gibi 400', async () => {
@@ -285,6 +324,33 @@ describe('Kenya kasası (B %16, C %0, A muaf): Uzaktan\'dan %16 ve muaf ürün',
     for (const ad of ['Eski D', 'Eski C', 'Eski E']) expect(await urunSatiri(ad)).toBeUndefined();
     expect(await urunSatiri('Kikoy Throw')).toMatchObject({ kdvRate: 16, taxCode: 'B' });
     for (const k of [yok, celisen, duzenle, bilinmeyen]) expect((await redler(k.id)).length).toBe(1);
+  });
+
+  it('kodsuz %0 (görüntüsü eski ya da yok: bulut geçirdi) kasada reddedilir, ürün yazılmaz, ret denetim kaydına; kodsuz %16 B, kodlu %0 A ve C ayrı yazılır (inceleme düzeltmesi)', async () => {
+    // Bulutun Türkiye listesiyle (görüntüsüz) ve %0'ı tek kodlu eski görüntüyle geçirdiği kodsuz %0
+    const ekleSifir = komut('urun.ekle', { ad: 'Kodsuz Sifir', kategori: categoryId, fiyat: 1000, kdv: 0, gruplar: [] }, null);
+    const ekleEski = komut('urun.ekle', { ad: 'Kodsuz Sifir 2', kategori: categoryId, fiyat: 1000, kdv: 0, gruplar: [] }, TEK_SIFIR);
+    const kikoy = (await urunSatiri('Kikoy Throw'))!;
+    const duzenleSifir = komut('urun.duzenle', { id: kikoy.id, kdv: 0 }, null);
+    for (const k of [ekleSifir, ekleEski, duzenleSifir]) {
+      expect(await uygula(k)).toMatchObject({ durum: 'reddedildi', mesaj: SIFIR_BELIRSIZ });
+      const r = await redler(k.id);
+      expect(r.length).toBe(1);
+      expect(r[0]!.message).toContain(`Neden: ${SIFIR_BELIRSIZ}`);
+    }
+    for (const ad of ['Kodsuz Sifir', 'Kodsuz Sifir 2']) expect(await urunSatiri(ad)).toBeUndefined();
+    expect(await urunSatiri('Kikoy Throw')).toMatchObject({ kdvRate: 16, taxCode: 'B' });
+    // Kodsuz %16: oranı tek kod taşır, B olarak uygulanır
+    expect(await uygula(komut('urun.ekle', { ad: 'Kodsuz Onalti', kategori: categoryId, fiyat: 1000, kdv: 16, gruplar: [] }, KE_VERGI))).toMatchObject({ durum: 'uygulandi' });
+    expect(await urunSatiri('Kodsuz Onalti')).toMatchObject({ kdvRate: 16, taxCode: 'B' });
+    // Kodlu %0: A muaf, C sıfır oranlı; ikisi ayrı yazılır
+    for (const [ad, kod] of [
+      ['Kodlu Muaf', 'A'],
+      ['Kodlu Sifir', 'C'],
+    ] as const) {
+      expect(await uygula(komut('urun.ekle', { ad, kategori: categoryId, fiyat: 1000, kdv: 0, gruplar: [], kod }, KE_VERGI))).toMatchObject({ durum: 'uygulandi' });
+      expect(await urunSatiri(ad)).toMatchObject({ kdvRate: 0, taxCode: kod });
+    }
   });
 
   it('bunu bilmeyen kasa kodlu komutun imzasını tutturamaz: kodu düşürerek kurulan veri başka imza metni verir', () => {

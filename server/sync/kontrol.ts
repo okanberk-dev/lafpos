@@ -71,7 +71,7 @@ import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { ozetParasi } from '../lib/para';
-import { etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
+import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -780,12 +780,16 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);
   // KDV oranı ve vergi kodu kasanın şube profiliyle de (KP-6a, KS23; shared/vergi.ts): Uzaktan seçili kasanın vergi
   // görüntüsüyle (yoksa Türkiye listesiyle) doğrular, görüntü eski olabilir; Kenya kasasına %10'luk ürün ya da profilde
-  // olmayan kod yazılmasın. Türkiye'de kasanın listesi Uzaktan'ınkiyle aynı (0, 10, 20) ve kod gelmez: bu denetim hiçbir
-  // komutu reddetmez
+  // olmayan kod yazılmasın. Kodsuz oranı profilde birden çok kod paylaşıyorsa (%0: sıfır oranlı ve muaf) reddedilir: kasa
+  // orandan muaf olmayanı seçerdi, muaf ürün sessizce sıfır oranlı yazılırdı (bulut da reddeder; görüntüsü eski ya da
+  // yoksa buraya ulaşır). Tek kodlu oran kodsuz da o koda çözülür. Türkiye'de kasanın listesi Uzaktan'ınkiyle aynı
+  // (0, 10, 20) ve kod gelmez: bu denetim hiçbir komutu reddetmez
   if (d.tur === 'urun.ekle' || d.tur === 'urun.duzenle') {
     const { kdv, kod } = d.veri as UrunEkle | UrunDuzenle;
     const oranlar = etkinVergiOranlari('urun');
     if (kdv !== undefined && !oranlar.includes(kdv)) return red(kdvOranHatasi(oranlar));
+    const belirsiz = kdv !== undefined && kod === undefined ? etkinKodsuzOranBelirsiz(kdv) : null;
+    if (belirsiz) return red(belirsiz.hata);
     if (kod !== undefined) {
       const v = etkinVergiYazimi({ oran: kdv, kod });
       if (!v.ok) return red(v.hata);

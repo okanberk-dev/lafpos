@@ -19,7 +19,7 @@ import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
 import { type IkizOzeti, OTO_SATIR_EN_COK } from './menu-ikiz.js';
 import { type SubeProfili, vergiBolumuOku } from './profil.js';
-import { kdvOranHatasi, TR_KDV_ORANLARI, vergiOranlari, vergiYazimi } from './vergi.js';
+import { kdvOranHatasi, kodsuzOranBelirsiz, TR_KDV_ORANLARI, vergiOranlari, vergiYazimi } from './vergi.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
@@ -770,21 +770,31 @@ const VERGI_KODU_RE = /^[A-Z0-9]{1,4}$/;
  * Ürün komutunun (`urun.ekle`, `urun.duzenle`) vergi denetimi, `komutDogrula`'nın üçüncü değişkeni (KS23, KP-11/5):
  * - verilmezse ya da null: Türkiye'nin Uzaktan listesi, vergi kodu kabul edilmez (bugünkü kural ve ret metni; Türkiye
  *   kasasına giden komutun verisi ve imza metni aynı);
- * - vergi görüntüsü (`KontrolDurumu.vergi`): görüntünün oranları ve kodları, kod oranla çelişemez (bulut ve Uzaktan'ın
- *   formu, seçili kasanın görüntüsüyle);
+ * - vergi görüntüsü (`KontrolDurumu.vergi`): görüntünün oranları ve kodları, kod oranla çelişemez; oranı birden çok kod
+ *   paylaşıyorsa kod da gelmeli (`VERGI_KODU_SECILMELI`) (bulut ve Uzaktan'ın formu, seçili kasanın görüntüsüyle);
  * - `'kasa'`: yalnız biçim (oran 0–100 tam sayı, kod biçimi). Profilinde vergi bölümü olan kasa imzayı bununla yeniden
  *   kurulan veriden doğrular, oranı ve kodu imzadan sonra kendi profiliyle denetler (server/sync/kontrol.ts; ret denetim
  *   kaydına yazılır). Alanlar her kipte aynı sırayla kurulur: imza metni iki tarafta aynı çıkar
  */
 export type KomutVergisi = KontrolVergisi | 'kasa' | null | undefined;
 
+/**
+ * Görüntüde o oranı birden çok kod paylaşırken kodsuz gelen ürün komutunun hata kodu (KS23 inceleme düzeltmesi; bulut 400,
+ * sözlükte `hata.vergi_kodu_secilmeli`). Kasa aynı kuralı kendi profiliyle imzadan sonra uygular (server/sync/kontrol.ts)
+ */
+export const VERGI_KODU_SECILMELI = 'vergi_kodu_secilmeli';
+
 /** Ürün komutunun oranı ve (varsa) kodu; ret metni kipe göre */
-function urunVergisi(kdv: unknown, kod: unknown, vergi: KomutVergisi): { ok: true; kod: string | undefined } | { ok: false; hata: string } {
+function urunVergisi(kdv: unknown, kod: unknown, vergi: KomutVergisi): { ok: true; kod: string | undefined } | DogrulamaHatasi {
   if (vergi === 'kasa') {
     if (!Number.isInteger(kdv) || (kdv as number) < 0 || (kdv as number) > 100) return { ok: false, hata: 'KDV oranı anlaşılamadı' };
   } else if (vergi) {
     const oranlar = vergiOranlari({ vergi }, 'urun');
     if (!(oranlar as readonly unknown[]).includes(kdv)) return { ok: false, hata: kdvOranHatasi(oranlar) };
+    // Oranı birden çok kod paylaşıyorsa (Kenya %0: C ve A) kod da gelmeli: kasa orandan muaf olmayanı seçerdi. Tek kodlu
+    // oran (Kenya %16 → B) kodsuz da geçer, kasada o koda çözülür
+    const belirsiz = kod === undefined ? kodsuzOranBelirsiz({ vergi }, kdv) : null;
+    if (belirsiz) return { ok: false, hata: belirsiz.hata, hataKodu: VERGI_KODU_SECILMELI, degerler: belirsiz.degerler };
   } else if (!KDV_ORANLARI.includes(kdv)) return { ok: false, hata: KDV_HATASI };
   if (kod === undefined) return { ok: true, kod: undefined };
   if (!vergi) return { ok: false, hata: VERGI_KODU_KASA_ESKI };
@@ -803,7 +813,12 @@ export const otomatikSaatGecerli = (v: unknown): v is number => typeof v === 'nu
 export const ACILIS_EN_COK = 1_000_000_000;
 const isAcilis = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= ACILIS_EN_COK;
 
-export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | { ok: false; hata: string };
+/**
+ * Doğrulamanın reddi. `hataKodu` ve `degerler` yalnız sözlükte iki dilde karşılığı olan retlerde (bugün yalnız
+ * `VERGI_KODU_SECILMELI`); öteki retler bugünkü gibi yalnız metin (bulut 400 `bad_body`)
+ */
+export type DogrulamaHatasi = { ok: false; hata: string; hataKodu?: string; degerler?: Record<string, string | number> };
+export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | DogrulamaHatasi;
 
 /**
  * Komutu doğrular ve alanları sabit sırayla yeniden kurar (imza metni iki tarafta da aynı çıksın; bilinmeyen alan

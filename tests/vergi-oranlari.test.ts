@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru } from '@shared/kontrol';
+import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru, type KomutVergisi } from '@shared/kontrol';
 import { paraAyarla } from '@shared/money';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import type { BootstrapDTO, OrderDTO, ZSummary } from '@shared/types';
@@ -214,8 +214,8 @@ afterAll(() => {
 });
 
 let seq = 0;
-function komut(tur: KomutTuru, veri: unknown): KomutKaydi {
-  const d = komutDogrula(tur, veri);
+function komut(tur: KomutTuru, veri: unknown, vergi: KomutVergisi = null): KomutKaydi {
+  const d = komutDogrula(tur, veri, vergi);
   if (!d.ok) throw new Error(d.hata);
   const base = { id: `k_vergi${String(++seq).padStart(4, '0')}abcdefghijk`, tur: d.tur, veri: d.veri, at: Date.now(), kim: KIM, kurulum, rol: 'sahip' as const };
   return { ...base, ozet: 'Bulutun özeti', imza: createHmac('sha256', SECRET).update(imzaMetni(base)).digest('base64url') };
@@ -318,7 +318,7 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     ]);
   });
 
-  it('Uzaktan komutu: Türkiye listesiyle gelen %10 kasada profille reddedilir, ürün yazılmaz; %0 uygulanır', async () => {
+  it('Uzaktan komutu: Türkiye listesiyle gelen %10 kasada profille reddedilir, ürün yazılmaz; %0 kodla uygulanır', async () => {
     const boot = await h.acilis<BootstrapDTO>('kasa');
     const kikoy = boot.products.find((p) => p.name === 'Kikoy Throw')!;
     const ekle = await uygula(komut('urun.ekle', { ad: 'Kanga', kategori: categoryId, fiyat: 150000, kdv: 10, gruplar: [] }));
@@ -331,8 +331,11 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     const { db, schema } = await import('../server/db/client');
     const red = db.select().from(schema.auditLog).all().filter((a) => a.action === 'uzaktan.red' && a.entityId === duzenle.id);
     expect(red.at(-1)?.message).toMatch(/Neden: KDV 16 ya da 0 olmalı/);
-    // Uzaktan'ın listesinde de olan %0 kasada da geçer
-    const sifir = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
+    // Uzaktan'ın listesinde de olan %0 kasada da geçer; profilde %0'ı iki kod (C, A) paylaştığından kodla (KS23 inceleme
+    // düzeltmesi: kodsuz %0 reddedilir, muaf ürün sessizce sıfır oranlı yazılmaz)
+    const kodsuz = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [] }));
+    expect([kodsuz.durum, kodsuz.mesaj]).toEqual(['reddedildi', '%0 oranında birden çok vergi kodu var (C, A); hangi vergi kodu olduğunu seçin']);
+    const sifir = await uygula(komut('urun.ekle', { ad: 'Sukuma', kategori: categoryId, fiyat: 15000, kdv: 0, gruplar: [], kod: 'C' }, 'kasa'));
     expect(sifir.durum).toBe('uygulandi');
     expect((await h.acilis<BootstrapDTO>('kasa')).products.find((p) => p.name === 'Sukuma')?.kdvRate).toBe(0);
   });
