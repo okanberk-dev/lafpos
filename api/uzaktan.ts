@@ -30,7 +30,7 @@ import { profilSeviyesi } from '../shared/profil.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { gerideKalma } from '../shared/surum-geride.js';
 import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
 import type { PatronStats } from '../shared/today-stats';
@@ -383,6 +383,28 @@ interface Versions {
 const SNAPSHOT_TTL_S = 7 * 86400;
 const SNAPSHOT_REFRESH_MS = 86_400_000;
 
+/**
+ * Büyük özetin Redis'te sıkıştırılması (KP-11/7; mağazanın büyük kataloğu: Uzaktan ürünleri açılış verisinden okur, 10.000
+ * ürünlü kasanın özeti birkaç MB). JSON metni bu eşiği (bayt) aşarsa değer `gz:` + gzip'in base64'ü olarak yazılır, okununca
+ * açılır: komut sayısı aynı (tek SET, tek GET), değer küçülür. Eşiğin altındaki özet (bugünkü kafeler; demo özeti ~90 KB)
+ * eskisi gibi düz JSON, bayt bayt aynı. Önek JSON'un başlayabileceği bir karakter değil: düz kayıtla karışmaz. Bu sürümden
+ * önceki bulut sıkıştırılmış kaydı okuyamaz (JSON hatası, 503): sessiz yanlış okuma yok; kayıt kasanın kopyasıdır, kasa
+ * bir sonraki değişiklikte yeniden yazar
+ */
+export const OZET_SIKISTIRMA_ESIGI = 512 * 1024;
+const SIKISTIRMA_ONEKI = 'gz:';
+
+/** Özetin Redis'e yazılan değeri: eşiğin altında düz JSON, üstünde sıkıştırılmış */
+export function ozetDegeri(snap: Snapshot): string {
+  const text = JSON.stringify(snap);
+  return Buffer.byteLength(text) <= OZET_SIKISTIRMA_ESIGI ? text : SIKISTIRMA_ONEKI + gzipSync(text).toString('base64');
+}
+
+/** Redis'teki özet değeri (düz ya da sıkıştırılmış); bozuksa hata fırlatır (eski okuma gibi) */
+export function ozetOku(raw: string): Snapshot {
+  return JSON.parse(raw.startsWith(SIKISTIRMA_ONEKI) ? gunzipSync(Buffer.from(raw.slice(SIKISTIRMA_ONEKI.length), 'base64')).toString('utf8') : raw) as Snapshot;
+}
+
 export function parseVersion(raw: unknown): SnapVersion | null {
   if (typeof raw !== 'string') return null;
   try {
@@ -429,7 +451,7 @@ async function loadVersions(): Promise<Versions> {
   for (const [shop, at] of Object.entries(old)) if (SHOP_RE.test(shop) && typeof at === 'number') map[shop] = { at };
   let snap: Snapshot | null = null;
   try {
-    snap = rawSnap ? (JSON.parse(rawSnap) as Snapshot) : null;
+    snap = rawSnap ? ozetOku(rawSnap) : null;
   } catch {
     snap = null;
   }
@@ -449,7 +471,7 @@ function viewShop(req: Request, versions: Versions): string {
 
 async function snapshot(shop: string = REPORT_SHOP): Promise<Snapshot | null> {
   const raw = (await redis('GET', snapshotKey(shop))) as string | null;
-  return raw ? (JSON.parse(raw) as Snapshot) : null;
+  return raw ? ozetOku(raw) : null;
 }
 
 /**
@@ -509,7 +531,7 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
   }
   const write = !same || w === 0;
   if (write) {
-    await redis('SET', snapshotKey(shop), JSON.stringify(snap), 'EX', SNAPSHOT_TTL_S);
+    await redis('SET', snapshotKey(shop), ozetDegeri(snap), 'EX', SNAPSHOT_TTL_S);
     w = now;
   }
   const boot = snap.bootstrap as { day?: { date?: unknown } | null; branchName?: unknown; branch?: { name?: unknown } | null; profil?: unknown } | undefined;

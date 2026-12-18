@@ -17,6 +17,7 @@ import { get } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { onLive } from '@/lib/live';
 import { useKapi } from '@/lib/profilKapisi';
@@ -66,6 +67,11 @@ export interface PatronData {
   zayi?: number;
   voided: number;
   online: { orders: number; amount: number };
+  /**
+   * Önceki günlerin satışına bugün yazılan iadeler (KP-17a; Z'nin `oncekiGunIadeleri` kuralı): sayı ve toplam, ciroya
+   * girmez. Yalnız iadesi olan günde; eski kasa ve kafe göndermez: satır yazılmaz
+   */
+  iadeler?: IadeToplami;
   top: { key: string; name: string; size: string; qty: number; revenue: number; margin: number | null }[];
   /** "Bugün" kıyaslarının girdisi (shared/today-stats.ts); eski sunucu ve uzaktan demo özeti göndermez */
   stats?: PatronStats;
@@ -87,8 +93,16 @@ export interface PatronData {
     payments: { name: string; amount: number; count: number }[];
     /** Eski Z'de ve kör kasada yok */
     offDevice?: OffDeviceTotals;
+    /** Z'nin önceki gün iadeleri (sayı ve toplam); iadesiz günde ve eski kasada yok */
+    iadeler?: IadeToplami;
     cash: { expected: number; counted: number | null; diff: number | null } | null;
   } | null;
+}
+
+/** Önceki gün iadelerinin canlı özetteki ve gün sonu kartındaki özeti (tutar kuruş) */
+interface IadeToplami {
+  count: number;
+  total: number;
 }
 
 /** Dikkat isteyenlerde ilk bakışta en çok bu kadar satır; gerisi "Tümünü göster"le aynı kartta açılır */
@@ -491,6 +505,7 @@ export default function PatronPage() {
               </Row>
               <Row label="İptal">{d.voided > 0 ? <Amount k={d.voided} /> : <Faint>yok</Faint>}</Row>
               {d.offDevice && <OffDeviceRow off={d.offDevice} />}
+              {d.iadeler && <IadeRow r={d.iadeler} />}
               {d.online.orders > 0 && (
                 <Row
                   label={
@@ -683,6 +698,7 @@ function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
         <QuietRow>Ödeme alınmadı</QuietRow>
       )}
       {c.offDevice && <OffDeviceRow off={c.offDevice} />}
+      {c.iadeler && <IadeRow r={c.iadeler} />}
       {c.cash && (
         <Row label="Kasa farkı" sub={c.cash.counted == null ? `Sayılmadan kapandı · beklenen nakit ${tl(c.cash.expected)}` : `sayılan ${tl(c.cash.counted)}, beklenen ${tl(c.cash.expected)}`}>
           {c.cash.counted == null ? (
@@ -709,6 +725,19 @@ function OffDeviceRow({ off }: { off: OffDeviceTotals }) {
       detail="Cihaza gitmeden AsilPOS’a yazılan kart ve nakit, bahşiş hariç (kısmi tutar, kişi payı, “Başka yoldan aldım”, yazarkasa kapalıyken alınan); mali fişi yazarkasada ayrıca kesilir"
     >
       {total > 0 ? <Amount k={total} /> : <Faint>yok</Faint>}
+    </Row>
+  );
+}
+
+/**
+ * Önceki gün iadeleri (gün içi ve gün sonu kartı): belge sayısı ve toplam, Z'nin bloğuyla aynı tutar ve metin; ciroya
+ * dahil değil. Dokununca Z ekranının notu açılır
+ */
+function IadeRow({ r }: { r: IadeToplami }) {
+  const t = useT();
+  return (
+    <Row label={t('iade.z.baslik')} sub={t('iade.z.belge', { sayi: r.count })} detail={t('iade.z.not')}>
+      <Amount k={r.total} />
     </Row>
   );
 }

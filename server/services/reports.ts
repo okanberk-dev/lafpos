@@ -1053,6 +1053,7 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
   const lastWeekHours = byHour(addDays(today, -7));
   const products = productReport({ from: today, to: today }, withCost).products.slice(0, 6);
   const summary = summaryReport({ from: today, to: today }, now);
+  const iadeler = oncekiGunIadeToplami(ds.days.map((d) => d.id));
 
   const tables = new Map(db.select({ id: schema.tables.id, name: schema.tables.name }).from(schema.tables).all().map((t) => [t.id, t.name]));
   const users = new Map(db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
@@ -1107,6 +1108,7 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
     zayi: summary.zayi,
     voided: summary.voided,
     online: summary.online,
+    ...(iadeler ? { iadeler } : {}),
     top: products,
     stats: patronStats(today, products, summary.guests),
     ...(withCost ? { costsAt: costsAt() } : {}),
@@ -1114,6 +1116,17 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
     alerts,
     anomalies: anomalies(today, summary, open.reduce((a, o) => a + totalsOf(o).gross, 0)),
   };
+}
+
+/**
+ * Önceki günlerin satışına bu iş günlerinde yazılan iade belgeleri (KP-17a): sayı ve toplam, Z'nin `oncekiGunIadeleri`
+ * bloğuyla aynı kural (belgenin yazıldığı gün; server/services/iade.ts). Ciroya girmez: patron panelinde ve Uzaktan'da
+ * ayrı satır. İadesiz günde (kafede her gün) null: alan gitmez, özet bayt bayt aynı kalır
+ */
+function oncekiGunIadeToplami(dayIds: string[]): { count: number; total: number } | null {
+  if (!dayIds.length) return null;
+  const rows = db.select({ total: schema.returns.total }).from(schema.returns).where(inArray(schema.returns.dayId, dayIds)).all();
+  return rows.length ? { count: rows.length, total: rows.reduce((a, r) => a + r.total, 0) } : null;
 }
 
 /**

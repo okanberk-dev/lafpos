@@ -63,7 +63,11 @@ ya da Tailscale ile). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu
   "… itibarıyla" saati son itmenin saatidir.
 
 Bulut özeti Upstash Redis'te tutar (`api/uzaktan.ts`), ekran gün açıkken 15 sn'de bir, kapalıyken 60 sn'de bir
-yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri telefonları gitmez.
+yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri telefonları gitmez. Mağazada önceki
+günlerin satışına bugün yazılan iadeler (KS24, KP-11/6) patron özetinde `iadeler` (`{count, total}`; Z'nin
+`oncekiGunIadeleri` kuralı, belgenin yazıldığı iş günü), son gün sonu kartında (`lastClose.iadeler`) Z'nin bloğundan;
+yalnız iadesi olan günde (iadesiz gün ve kafe özeti bayt bayt aynı). Ekran ikisini "Önceki gün iadeleri" satırında,
+ciroya katmadan gösterir (`tests/iade.test.ts`).
 
 - **Upstash bütçesi** (`tests/uzaktan-kota.test.ts`): ekran gün boyu açık kalsa da ücretsiz planın komut sınırına
   yaklaşmasın diye:
@@ -82,6 +86,12 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     ilerletir (HMGET + HSET; aynı okuma dükkânın şube bağını da getirir, §6); özetin saatleri sunulurken sürümün anına çekilir, "son güncelleme" ve "Kafeden veri
     gelmiyor" uyarısı eskisi gibi çalışır. Özetin süresi (7 gün) günde bir uzatılır; özet silinmişse sürüm düşer ve
     kasanın bir sonraki itmesi yazar. Eski ya da yeniden gönderilen özetin denetimi de yalnız sürümü okur.
+  - **Büyük özet sıkıştırılır (KS24, KP-11/7; `api/uzaktan.ts` `ozetDegeri`/`ozetOku`):** mağazanın büyük kataloğu
+    açılış verisinin içinde gider (10.000 üründe birkaç MB). JSON metni 512 KB'ı aşan özet Redis'e `gz:` önekli gzip
+    (base64) olarak yazılır, okunurken açılır; komut sayısı aynı (tek SET, tek GET), değer birkaç kat küçük. Eşiğin
+    altındaki özet (bugünkü kafeler) eskisi gibi düz JSON, bayt bayt aynı. Kasanın itmesi değişmedi. Bu sürümden önceki
+    bulut önekli değeri okuyamaz (JSON hatası, 503; sessiz yanlış okuma yok): geri alınırsa kasanın bir sonraki
+    değişikliği düz yazar.
   - **Menü işareti (tetik B; 1 Aralık 2026, `api/_menu-isareti.ts`, `tests/uzaktan-menu-isareti.test.ts`):** Asil yönetim
     paneli bir şubenin menüsünü yazınca `POST /api/uzaktan/menu-isareti {sube, isaret}` atar (imza öteki uçlarla aynı
     kural, anahtar `ASILPOS_UZAKTAN_PANEL_SECRET`; değişimde `_ONCEKI` de kabul edilir). Bulut değeri sürüm hash'ine

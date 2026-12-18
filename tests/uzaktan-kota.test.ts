@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { environmentManager, focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedHeaders } from '../server/lib/signature';
@@ -212,6 +212,60 @@ describe('uzaktan ekran: Upstash komutu', () => {
     log.length = 0;
     await view(token, 'auth/me');
     expect(cmds()).toEqual([]);
+  });
+
+  it('büyük katalog (KS24, KP-11/7): eşiğin üstündeki özet sıkıştırılıp yazılır, aynı içerikle okunur; komut sayısı aynı, eşiğin altı düz JSON', async () => {
+    const { OZET_SIKISTIRMA_ESIGI } = await api();
+    const T = BASE.at;
+    const KEY = `${REDIS_ONEKI}snapshot`;
+    // Eşiğin altı (bugünkü kafe): Redis'teki değer özetin JSON'u, bayt bayt. İkinci itme (satış) değişen özetin yazılışı
+    await push(snap(T - 300_000, 50_000));
+    const kucuk = snap(T);
+    log.length = 0;
+    expect(await push(kucuk)).toEqual({ ok: true });
+    const yazma = cmds();
+    expect(yazma).toEqual(['HMGET', 'SET', 'HSET']);
+    expect(store.get(KEY)).toBe(JSON.stringify(kucuk));
+    const token = await login();
+    log.length = 0;
+    await view(token, 'bootstrap');
+    const okuma = cmds();
+    expect(okuma).toEqual(['HGETALL', 'GET']);
+
+    // 10.000 ürünlü mağaza: açılış verisi ürünleri içinde taşır (server/sync/cloud.ts `urunlerIcinde`)
+    const ornek = (BASE.bootstrap.products as Record<string, unknown>[])[0]!;
+    const products = Array.from({ length: 10_000 }, (_, i) => ({ ...ornek, id: `urun-${String(i).padStart(5, '0')}`, name: `Nevresim takımı ${i}`, price: 100_000 + i, sort: i }));
+    const buyuk = { ...snap(T + 300_000, 200_000), bootstrap: { ...BASE.bootstrap, serverTime: T + 300_000, products } };
+    const metin = JSON.stringify(buyuk);
+    expect(Buffer.byteLength(metin)).toBeGreaterThan(OZET_SIKISTIRMA_ESIGI);
+    log.length = 0;
+    expect(await push(buyuk)).toEqual({ ok: true });
+    // Aynı komutlar (HMGET, SET, HSET); değer önekli gzip, açılınca kasanın özetinin JSON'u
+    expect(cmds()).toEqual(yazma);
+    const deger = store.get(KEY)!;
+    expect(deger.startsWith('gz:')).toBe(true);
+    expect(deger.length).toBeLessThan(metin.length / 4);
+    expect(gunzipSync(Buffer.from(deger.slice(3), 'base64')).toString('utf8')).toBe(metin);
+
+    // Görünüm: aynı iki komut; açılış verisi ve patron paneli kasanın gönderdiğiyle aynı; değişmeyende 304
+    log.length = 0;
+    const boot = await view(token, 'bootstrap');
+    expect(cmds()).toEqual(okuma);
+    expect(boot.body).toEqual({ ...buyuk.bootstrap, me: boot.body!.me });
+    const patron = await view(token, 'reports/patron');
+    expect(patron.body!.netSales).toBe(200_000);
+    log.length = 0;
+    expect((await view(token, 'bootstrap', boot.tag)).status).toBe(304);
+    expect(cmds()).toEqual(['HGETALL']);
+    // Nabız (içerik aynı): yeniden yazılmaz; kayıt sıkıştırılmış kalır
+    log.length = 0;
+    expect(await push({ ...buyuk, at: T + 600_000, bootstrap: { ...buyuk.bootstrap, serverTime: T + 600_000 }, patron: { ...buyuk.patron, now: T + 600_000 } })).toMatchObject({ unchanged: true });
+    expect(cmds()).toEqual(['HMGET', 'HSET']);
+    expect(store.get(KEY)).toBe(deger);
+    // Küçülen özet yine düz JSON yazılır
+    const geri = snap(T + 900_000, 300_000);
+    await push(geri);
+    expect(store.get(KEY)).toBe(JSON.stringify(geri));
   });
 
   it('raporlar: kasanın bugünü ve dönemin günleri tek MGET', async () => {

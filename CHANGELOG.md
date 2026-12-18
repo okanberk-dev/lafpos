@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.75.1 (18 Aralık 2026)
+
+- Mağazada önceki günlerin satışına yapılan iadeler patron panelinde, AsilPOS Uzaktan'da ve Uzaktan'ın son gün sonu
+  kartında ayrı satırda görünür: belge sayısı ve toplamı, gün sonu raporundakiyle aynı (ciroya dahil değil). Büyük ürün
+  listesi olan mağazanın AsilPOS Uzaktan'daki kaydı sıkıştırılarak saklanır; ekranlar aynı veriyi gösterir. İadesi
+  olmayan gün ve kafeler değişmedi.
+
 ## 0.75.0 (18 Aralık 2026)
 
 - Kenya mağazasına AsilPOS Uzaktan'dan %16'lı, sıfır oranlı ve muaf ürün eklenebilir: ürün formunda KDV, kasanın vergi

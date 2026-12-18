@@ -481,6 +481,32 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok
       if (metin.includes('Yemek kartı')) problems.push('mağazanın ödeme dağılımında Yemek kartı satırı var');
     });
+    // Önceki gün iadeleri (KS24, KP-11/6): canlı özette ve gün kapalıyken son gün sonu kartında ayrı satır, belge sayısı ve
+    // toplam şilinle (kasanın özeti `iadeler` taşır; iadesiz gün ve kafe göndermez). Gün kapalı özet: iki satır birlikte
+    const iadeliPatron = async (r) => {
+      if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
+      const headers = { ...r.request().headers() };
+      delete headers['if-none-match'];
+      const res = await r.fetch({ headers });
+      const d = await res.json();
+      const lastClose = { date: d.date, zNo: 7, closedAt: d.now - 3_600_000, netSales: 52_600_000, receipts: 112, payments: [{ name: 'Cash', amount: 52_600_000, count: 112 }], iadeler: { count: 3, total: 1_890_000 }, cash: null };
+      await r.fulfill({ response: res, json: { ...d, dayOpen: false, iadeler: { count: 2, total: 1_250_000 }, lastClose } });
+    };
+    await context.route('**/api/reports/patron', iadeliPatron);
+    pages += await adim('iade', async () => {
+      await ac('/patron');
+      await page.getByText('Gün sonu · Z 7').first().waitFor({ timeout: 15_000 });
+      const metin = await ana();
+      const satirlar = metin.split('\n');
+      const iki = satirlar.filter((s) => /Önceki gün iadeleri|Returns from earlier days/.test(s)).length;
+      if (iki !== 2) problems.push(`önceki gün iadeleri ${iki} satır, beklenen 2 (canlı ve gün sonu kartı)`);
+      for (const [belge, tutar] of [[/2 (iade belgesi|return documents)/, 'KES 12,500'], [/3 (iade belgesi|return documents)/, 'KES 18,900']]) {
+        if (!belge.test(metin)) problems.push(`iade belge sayısı yok: ${belge}`);
+        if (!metin.includes(tutar)) problems.push(`iade tutarı şilinle yok: ${tutar}`);
+      }
+      if (metin.includes('₺')) problems.push('iadeli patron panelinde Türk lirası simgesi var');
+    });
+    await context.unroute('**/api/reports/patron', iadeliPatron);
     // Masalar adresi de açılmaz: patron paneline döner
     pages += await adim('masalar', async () => {
       await ac('/masalar');

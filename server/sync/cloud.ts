@@ -107,9 +107,10 @@ function scrubCustomerNames<T extends { id: number; message: string }>(alerts: T
 export const patronSeesCash = () => effectivePermissions('patron', null, getSettings().rolePermissions).has('kasa.rakam');
 
 /**
- * Son gün sonunun kartı (uzaktan patron paneli, gün kapalıyken): Z, ciro, adisyon, ödemeler, yazarkasadan geçmeyen ve
- * kasa farkı. Kasa rakamları (beklenen, sayılan, fark, yazarkasadan geçmeyen) yalnız `patronSeesCash`; eski Z'de
- * yazarkasadan geçmeyen yok (kart satırı yazmaz). Maliyet ve kâr yok
+ * Son gün sonunun kartı (uzaktan patron paneli, gün kapalıyken): Z, ciro, adisyon, ödemeler, yazarkasadan geçmeyen,
+ * önceki gün iadeleri ve kasa farkı. Kasa rakamları (beklenen, sayılan, fark, yazarkasadan geçmeyen) yalnız
+ * `patronSeesCash`; eski Z'de yazarkasadan geçmeyen yok (kart satırı yazmaz). İadeler Z'nin `oncekiGunIadeleri`
+ * bloğundan (sayı ve toplam), yalnız iadesi olan günde: iadesiz günde kart aynı. Maliyet ve kâr yok
  */
 export function lastCloseCard() {
   const day = db.select().from(schema.businessDays).orderBy(desc(schema.businessDays.closedAt)).all().find((d) => d.closedAt && d.summary);
@@ -124,6 +125,7 @@ export function lastCloseCard() {
     receipts: s.receipts,
     payments: s.payments.map((p) => ({ name: p.name, amount: p.amount, count: p.count })),
     ...(numbers && s.offDevice ? { offDevice: s.offDevice } : {}),
+    ...(s.oncekiGunIadeleri?.count ? { iadeler: { count: s.oncekiGunIadeleri.count, total: s.oncekiGunIadeleri.total } } : {}),
     cash: numbers ? { expected: s.expectedCash, counted: s.countedCash, diff: s.cashDiff } : null,
   };
 }

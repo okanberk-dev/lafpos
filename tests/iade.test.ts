@@ -447,6 +447,8 @@ describe('mağaza kasasında günler arası iade', () => {
 
   it('kısmi iade: aynı kalem iki kez, satılanı aşamaz; tutar son iadede kapanır; stok satılabilir ve hasarlı; denetime yazılır', async () => {
     const x0 = await xOzet();
+    // İadesiz günde patron panelinin canlı özetinde iade alanı yok (KS24: özet aynı kalır)
+    expect(await h.ok('patron', 'GET', '/reports/patron')).not.toHaveProperty('iadeler');
     const b0 = { n: bakiye(ids.nevresim), d: bakiye(ids.defter) };
     const d = await dokum(fis.a.id);
     const nev = satir(d, ids.nevresim);
@@ -635,11 +637,26 @@ describe('mağaza kasasında günler arası iade', () => {
     const belge = await h.ok<IadeBelgesiDTO>('kasa', 'GET', `/iade/${bugunku.rows[4]!.id}`);
     expect(belge.buyerName).toBe('Wanjiru');
 
+    // Patron paneli ve Uzaktan'ın canlı özeti (KS24, KP-11/6): önceki gün iadeleri ayrı alan, ciro değişmez
+    type Canli = { netSales: number; iadeler?: { count: number; total: number }; lastClose?: { iadeler?: unknown } | null };
+    const iadeToplami = bugunku.rows.reduce((a, r) => a + r.total, 0);
+    const canli = await h.ok<Canli>('patron', 'GET', '/reports/patron');
+    expect(canli.iadeler).toEqual({ count: 5, total: iadeToplami });
+    expect(canli.netSales).toBe((await xOzet()).netSales);
+    const { buildSnapshot, lastCloseCard } = await import('../server/sync/cloud');
+    expect((buildSnapshot().patron as Canli).iadeler).toEqual({ count: 5, total: iadeToplami });
+
     const x = await xOzet();
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.expectedCash });
     await new Promise((r) => setTimeout(r, 200));
     const z2 = await h.ok<{ summary: ZSummary; lafmaliyet: Record<string, unknown> }>('patron', 'GET', `/cash/days/${ids.gun2}`);
     const blok = z2.summary.oncekiGunIadeleri!;
+    // Uzaktan'ın son gün sonu kartı ve gün kapandıktan sonraki canlı özet: tutar Z'nin bloğuyla eşit
+    expect(lastCloseCard()!.iadeler).toEqual({ count: blok.count, total: blok.total });
+    const kapali = buildSnapshot().patron as Canli;
+    expect(kapali.lastClose!.iadeler).toEqual({ count: 5, total: blok.total });
+    expect(kapali.iadeler).toEqual({ count: 5, total: blok.total });
+    expect(blok.total).toBe(iadeToplami);
     const toplam = bugunku.rows.reduce((a, r) => a + r.total, 0);
     const nakit = bugunku.rows.flatMap((r) => r.payments).filter((p) => p.methodId === ids.nakit).reduce((a, p) => a + p.amount, 0);
     expect(blok).toMatchObject({ count: 5, total: toplam, cash: nakit });
