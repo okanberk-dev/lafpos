@@ -106,6 +106,9 @@ describe('grubun penceresi', () => {
     const html = await grupCiz({ products: [GRI, HARDAL], more: false });
     const y = yazi(html);
     expect(y).toEqual(expect.arrayContaining(['Öbür renk ve ebatlar', GRI.name, 'Grey · 130x170 · THR-GRY-130', 'Satırdaki', tl(349_000), HARDAL.name, 'Mustard · 150x200 · THR-MUS-150', 'Tükendi', tl(429_000)]));
+    // Dar ekranda kısalan ad ve özetin tamamı title'da
+    expect(html).toContain(`title="${HARDAL.name}"`);
+    expect(html).toContain('title="Mustard · 150x200 · THR-MUS-150"');
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
     expect(html.match(/<button/g)!.length).toBe(3); // iki ürün ve Kapat
     expect(y).not.toContain('Daha fazlası var: ürünü arayın');

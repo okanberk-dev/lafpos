@@ -830,6 +830,8 @@ function Satis({ id }: { id: string }) {
             const nitelik = niteliklerOzeti(p?.attributes) || null;
             const degisir = editable && !it.complimentary && it.qty - it.paidQty > 0;
             const tutar = satirTutari(it);
+            // Dar ekranda ad ve özet kısalır; tamamı imleç üstüne gelince görünür (e2e kırpılan etiket denetimi)
+            const satirOzeti = joinMeta([nitelik, p?.sku, birim ? t('perakende.birimFiyat', { fiyat: tl(it.unitPrice), birim }) : tl(it.unitPrice), it.discount > 0 && t('perakende.indirimli', { tutar: tl(it.discount) })]);
             return (
               <li
                 key={it.id}
@@ -846,9 +848,11 @@ function Satis({ id }: { id: string }) {
                   onClick={() => setSatir({ id: it.id, kip: 'ana' })}
                   className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default @md:col-span-1"
                 >
-                  <span className="block truncate text-[15px] font-medium">{it.name}</span>
-                  <span className="block truncate text-xs text-muted">
-                    {joinMeta([nitelik, p?.sku, birim ? t('perakende.birimFiyat', { fiyat: tl(it.unitPrice), birim }) : tl(it.unitPrice), it.discount > 0 && t('perakende.indirimli', { tutar: tl(it.discount) })])}
+                  <span className="block truncate text-[15px] font-medium" title={it.name}>
+                    {it.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted" title={satirOzeti}>
+                    {satirOzeti}
                   </span>
                 </button>
                 {degisir ? (
