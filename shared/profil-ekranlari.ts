@@ -420,6 +420,24 @@ export function profilYetkiGrubuAdi(key: string, ad: string, p: SubeProfili | nu
 }
 
 /**
+ * Rol ve personel ekranında yetkinin adı ekranın dilinde (KS26): Türkçede bugünkü ad aynen (`profilYetkiAdi`, mağazada
+ * kafe sözü geçmeden), başka dilde `yetkiAdi` (sözlükten; mağaza ve sitesiz adları dahil)
+ */
+export function ekranYetkiAdi(perm: Permission, dil: Dil, site: boolean, p: SubeProfili | null | undefined): string {
+  return dil === VARSAYILAN_DIL ? profilYetkiAdi(perm, permissionLabel(perm, site), p) : yetkiAdi(perm, dil, site, p);
+}
+
+/**
+ * Yetki grubunun adı ekranın dilinde (KS26): Türkçede `profilYetkiGrubuAdi` aynen; başka dilde sözlükten
+ * (`yetkiGrubu.<grup>`, mağazanın tükendi grubu `yetkiGrubu.urunDurumu`). Sözlükte olmayan grup verilen adla
+ */
+export function yetkiGrubuAdi(key: string, ad: string, dil: Dil, p: SubeProfili | null | undefined): string {
+  if (dil === VARSAYILAN_DIL) return profilYetkiGrubuAdi(key, ad, p);
+  const anahtar = key === 'bar' && !kapiAcik('mutfak', p) ? 'yetkiGrubu.urunDurumu' : `yetkiGrubu.${key}`;
+  return sozlukteVar(anahtar) ? cevir(dil, anahtar) : profilYetkiGrubuAdi(key, ad, p);
+}
+
+/**
  * Yalnız mağazaya özel ek açıkken görünen yetkiler (KP-17a iade): kafede rol ve personel ekranında yok, düzenleme onları
  * silmez ve eklemez (`PROFIL_YETKILERI` gibi). Uçları ek kapısıyla kapalıdır; yetki tek başına kafede hiçbir şey açmaz
  */

@@ -1,9 +1,9 @@
 import { useProfil } from '@/lib/profilKapisi';
-import { profilYetkiAdi } from '@shared/profil-ekranlari';
+import { ekranYetkiAdi, yetkiGrubuAdi } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, RotateCcw, Save } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { type Permission, permissionLabel, type Role } from '@shared/permissions';
+import type { Permission, Role } from '@shared/permissions';
 import { Badge, CARD, PageHeader, TableSkeleton } from '@/components/admin/ui';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Select } from '@/components/ui/Field';
@@ -11,6 +11,9 @@ import { ErrorState } from '@/components/ui/misc';
 import { errorMessage, get, put } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
+import type { SubeProfili } from '@shared/profil';
 import { useMediaQuery } from '@/lib/hooks';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -35,11 +38,16 @@ const sameSet = (a: Permission[], b: Permission[]) => a.length === b.length && a
 const GROUP_LABEL = 'text-[13px] font-semibold text-[var(--admin-text-soft)]';
 /** "Kasiyer / Barista" dar sütunda "Kasiyer /" ve "Barista" diye kırılır: eğik çizgi yalnız kalmaz (bölünmez boşluk) */
 const keepSlash = (label: string) => label.replace(' / ', '\u00a0/ ');
-/** Grubun açık yetki sayısı: "6 / 9"; ekran okuyucuya "açık" eki */
-const countOf = (on: number, total: number) => (
+/**
+ * Grubun adı seçili dilde (KS26): Türkçede sunucunun adı aynen (profil ayarı sunucuda, `GET /admin/roles`), başka dilde
+ * sözlükten (`yetkiGrubuAdi`)
+ */
+const grupAdi = (g: { key: string; label: string }, dil: Dil, profil: SubeProfili | null | undefined) => (dil === VARSAYILAN_DIL ? g.label : yetkiGrubuAdi(g.key, g.label, dil, profil));
+/** Grubun açık yetki sayısı: "6 / 9"; ekran okuyucuya "açık" eki (seçili dilde) */
+const countOf = (on: number, total: number, acik: string) => (
   <>
     {on} / {total}
-    <span className="sr-only"> açık</span>
+    <span className="sr-only">{acik}</span>
   </>
 );
 
@@ -72,9 +80,13 @@ function PermMeter({ on, total }: { on: number; total: number }) {
  */
 export default function RolesAdmin() {
   const site = useSiteBagli();
-  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts)
+  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts); seçili dilde (KS26)
   const profil = useProfil();
-  const ad = (p: Permission) => profilYetkiAdi(p, permissionLabel(p, site), profil);
+  const t = useT();
+  const dil = useDilDegeri();
+  const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);
+  /** Rolün ve grubun adı seçili dilde (sunucunun Türkçe `label`'ı yerine; Türkçesi aynı) */
+  const rolAdi = (r: RoleRow) => t(`rol.${r.role}`);
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => get<RolesData>('/admin/roles') });
   const [draft, setDraft] = useState<Partial<Record<Role, Permission[]>>>({});
@@ -119,7 +131,7 @@ export default function RolesAdmin() {
         try {
           await put(`/admin/roles/${r.role}`, { permissions: draft[r.role] });
         } catch (e) {
-          toast.err(`${r.label}: ${errorMessage(e)}${saved.length ? ` (${saved.map((x) => x.label).join(', ')} kaydedildi)` : ''}`);
+          toast.err(saved.length ? t('roller.hataKaydedilenler', { rol: rolAdi(r), hata: errorMessage(e), kaydedilenler: saved.map(rolAdi).join(', ') }) : t('roller.hata', { rol: rolAdi(r), hata: errorMessage(e) }));
           return;
         }
         saved.push(r);
@@ -137,18 +149,18 @@ export default function RolesAdmin() {
       }
       setSaving(false);
     }
-    toast.ok(saved.length === 1 ? `${saved[0].label} rolünün yetkileri kaydedildi` : `${saved.length} rolün yetkileri kaydedildi`);
+    toast.ok(saved.length === 1 ? t('roller.kaydedildi', { rol: rolAdi(saved[0]) }) : t('roller.kaydedildiSayi', { sayi: saved.length }));
   };
 
   // Telefonda Kaydet yalnız alttaki yapışkan şeritte (değişiklik varken); başlıkta gri, dolu bir düğme durmaz
   const header = (
     <PageHeader
-      title="Roller ve yetkiler"
-      description="Rolün yetkisi o roldeki herkese uygulanır; kişiye özel ek Personel’de"
+      title={t('yonetim.bolum.roller.ad')}
+      description={t('roller.aciklama', { yer: t('yonetim.bolum.personel.ad') })}
       actions={
         data.data && wide ? (
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty.length} onClick={() => void save()}>
-            Kaydet
+            {t('roller.kaydet')}
           </Button>
         ) : undefined
       }
@@ -166,7 +178,7 @@ export default function RolesAdmin() {
     return (
       <>
         {header}
-        <ErrorState className={CARD} title="Roller alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('roller.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       </>
     );
   const groups = data.data.groups;
@@ -181,12 +193,12 @@ export default function RolesAdmin() {
       <div className={cn(CARD, 'hidden overflow-hidden md:block')}>
         <div className="overflow-x-auto" data-overflow-ok>
           <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Rollere göre yetkiler</caption>
+            <caption className="sr-only">{t('roller.tabloAdi')}</caption>
             <thead>
               {/* Başlık şeridi kitin DataTable'ı gibi (zemini --table-head-bg); yapışkan ilk hücre opak: kayan hücreler altından görünmez */}
               <tr className="border-b border-[var(--admin-border)] bg-[var(--table-head-bg)]">
                 <th scope="col" className="sticky left-0 z-[1] h-12 min-w-44 bg-[var(--admin-surface)] px-4 text-left text-[13px] font-medium text-[var(--admin-text-mute)] md:w-[38%]">
-                  Yetki
+                  {t('roller.yetki')}
                 </th>
                 {roles.map((r) => {
                   const same = sameSet(current(r), r.defaults);
@@ -194,17 +206,17 @@ export default function RolesAdmin() {
                     <th key={r.role} scope="col" className="px-1 py-2 text-center align-bottom">
                       <span className="flex flex-col items-center gap-1">
                         <span className="inline-flex max-w-20 items-center justify-center gap-1 text-center text-[13px] font-semibold leading-tight text-[var(--admin-text)]">
-                          {r.locked && <Lock className="size-3.5 shrink-0 text-[var(--admin-text-mute)]" aria-label="kilitli" />}
-                          {keepSlash(r.label)}
+                          {r.locked && <Lock className="size-3.5 shrink-0 text-[var(--admin-text-mute)]" aria-label={t('roller.kilitli')} />}
+                          {keepSlash(rolAdi(r))}
                         </span>
-                        <span className="text-xs font-normal text-[var(--admin-text-mute)]">{r.users} kişi</span>
+                        <span className="text-xs font-normal text-[var(--admin-text-mute)]">{t('roller.kisi', { sayi: r.users })}</span>
                         {/* "Varsayılana dön" yeri her sütunda ayrılır: değişen sütunun başlığı zıplamaz, komşuları ezilmez */}
                         {r.locked ? (
                           <span aria-hidden="true" className="size-8 pointer-coarse:size-11" />
                         ) : (
                           <IconButton
-                            label={`${r.label}: varsayılana dön`}
-                            title="Varsayılana dön"
+                            label={t('roller.varsayilanaDonRol', { rol: rolAdi(r) })}
+                            title={t('roller.varsayilanaDon')}
                             size="sm"
                             onClick={() => reset(r)}
                             disabled={same}
@@ -232,11 +244,11 @@ export default function RolesAdmin() {
           sonra o rolün yetkileri gruplar hâlinde */}
       <div className="md:hidden">
         <div className={cn(CARD, 'mb-4 p-4')}>
-          <Field label="Rol">
+          <Field label={t('roller.rol')}>
             <Select value={phone.role} onChange={(e) => setPhoneRole(e.target.value as Role)}>
               {roles.map((r) => (
                 <option key={r.role} value={r.role}>
-                  {joinMeta([r.label, `${r.users} kişi`, changed(r) && 'değişti'])}
+                  {joinMeta([rolAdi(r), t('roller.kisi', { sayi: r.users }), changed(r) && t('roller.degisti')])}
                 </option>
               ))}
             </Select>
@@ -244,7 +256,7 @@ export default function RolesAdmin() {
           {phone.locked ? (
             <p className="mt-3 flex items-center gap-2 text-[13px] text-[var(--admin-text-mute)]">
               <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-              Patron rolü her yetkiye sahiptir ve değiştirilemez
+              {t('roller.patronKilitli')}
             </p>
           ) : (
             <>
@@ -252,14 +264,14 @@ export default function RolesAdmin() {
                 <span className="font-semibold tabular-nums text-[var(--admin-text)]">
                   {current(phone).length} / {total}
                 </span>{' '}
-                yetki açık
+                {t('roller.yetkiAcik')}
               </p>
               <div className="mt-2">
                 <PermMeter on={current(phone).length} total={total} />
               </div>
               {!sameSet(current(phone), phone.defaults) && (
                 <Button icon={<RotateCcw className="size-4" />} onClick={() => reset(phone)} className="mt-3 w-full">
-                  Varsayılana dön
+                  {t('roller.varsayilanaDon')}
                 </Button>
               )}
             </>
@@ -270,8 +282,8 @@ export default function RolesAdmin() {
             <section key={g.key}>
               {/* Grubun adı ve açık yetkisi kartın üstünde, zeminde */}
               <h2 className="flex items-baseline justify-between gap-3 px-1 pb-2">
-                <span className={GROUP_LABEL}>{g.label}</span>
-                <span className="text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">{countOf(g.permissions.filter((p) => current(phone).includes(p)).length, g.permissions.length)}</span>
+                <span className={GROUP_LABEL}>{grupAdi(g, dil, profil)}</span>
+                <span className="text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">{countOf(g.permissions.filter((p) => current(phone).includes(p)).length, g.permissions.length, t('roller.acikEki'))}</span>
               </h2>
               <ul className={cn(CARD, 'divide-y divide-[var(--admin-divider)] overflow-hidden')}>
                 {g.permissions.map((p) => {
@@ -283,7 +295,7 @@ export default function RolesAdmin() {
                         {phone.locked && <LockedMark on={on} className="size-5" />}
                         <span className="min-w-0 flex-1">{ad(p)}</span>
                         {/* Varsayılandan fark: seçim olağan bir karar, alarm değil (kırmızı yalnız alarm ve iptal) */}
-                        {!phone.locked && on !== phone.defaults.includes(p) && <Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Eklendi' : 'Kaldırıldı'}</Badge>}
+                        {!phone.locked && on !== phone.defaults.includes(p) && <Badge tone={on ? 'primary' : 'neutral'}>{on ? t('roller.eklendi') : t('roller.kaldirildi')}</Badge>}
                       </label>
                     </li>
                   );
@@ -305,15 +317,15 @@ export default function RolesAdmin() {
                 Sarı nokta: kaydedilmemiş */}
             <span className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
-              <span className="sm:hidden">Kaydedilmemiş değişiklik</span>
-              <span className="max-sm:hidden">{dirty.length === 1 ? `${dirty[0].label} rolünde kaydedilmemiş değişiklik` : `${dirty.length} rolde kaydedilmemiş değişiklik`}</span>
+              <span className="sm:hidden">{t('roller.kaydedilmemis')}</span>
+              <span className="max-sm:hidden">{dirty.length === 1 ? t('roller.kaydedilmemisRol', { rol: rolAdi(dirty[0]) }) : t('roller.kaydedilmemisSayi', { sayi: dirty.length })}</span>
             </span>
             <span className="flex-1" />
             <Button disabled={saving} onClick={() => setDraft({})}>
-              Vazgeç
+              {t('ui.vazgec')}
             </Button>
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-              Kaydet
+              {t('roller.kaydet')}
             </Button>
           </div>
         </div>
@@ -334,20 +346,22 @@ function GroupRows({
   toggle: (r: RoleRow, p: Permission) => void;
 }) {
   const site = useSiteBagli();
-  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts)
+  // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts); seçili dilde (KS26)
   const profil = useProfil();
-  const ad = (p: Permission) => profilYetkiAdi(p, permissionLabel(p, site), profil);
+  const t = useT();
+  const dil = useDilDegeri();
+  const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);
   // Her grup kendi gövdesi: grup başlığı yalnız kendi satırlarına (rowgroup); ilk sütun yatay kaydırmada yerinde kalır
   return (
     <tbody>
       <tr className="border-t border-[var(--admin-border)] bg-[var(--admin-panel)]">
         <th scope="rowgroup" className={cn('sticky left-0 z-[1] bg-[var(--admin-panel)] px-4 py-2 text-left', GROUP_LABEL)}>
-          {group.label}
+          {grupAdi(group, dil, profil)}
         </th>
         {/* Ara toplam: her rolün bu gruptaki açık yetkisi ("6 / 9"), sütununun hizasında */}
         {roles.map((r) => (
           <td key={r.role} className="px-1 py-2 text-center text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">
-            {countOf(group.permissions.filter((p) => current(r).includes(p)).length, group.permissions.length)}
+            {countOf(group.permissions.filter((p) => current(r).includes(p)).length, group.permissions.length, t('roller.acikEki'))}
           </td>
         ))}
       </tr>
@@ -367,7 +381,7 @@ function GroupRows({
                     checked={on}
                     disabled={r.locked}
                     onChange={() => toggle(r, p)}
-                    aria-label={`${r.label}: ${ad(p)}`}
+                    aria-label={t('roller.hucre', { rol: t(`rol.${r.role}`), yetki: ad(p) })}
                     className={cn('size-4 accent-[var(--admin-primary)]', r.locked && 'sr-only')}
                   />
                   {r.locked && <LockedMark on={on} className="size-4" />}

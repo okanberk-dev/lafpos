@@ -1,10 +1,10 @@
 import { useProfil } from '@/lib/profilKapisi';
-import { profilYetkiAdi, profilYetkiGrubuAdi, rolAcik, yetkiAcik, yetkiSayaci } from '@shared/profil-ekranlari';
+import { ekranYetkiAdi, rolAcik, yetkiAcik, yetkiGrubuAdi, yetkiSayaci } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ALL_PERMISSIONS, effectivePermissions, type Permission, PERMISSION_GROUPS, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, type RoleMatrix, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, effectivePermissions, type Permission, PERMISSION_GROUPS, type Role, ROLE_DEFAULTS, type RoleMatrix, ROLES } from '@shared/permissions';
 import { fmtDateTime } from '@shared/time';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +13,9 @@ import { Avatar, ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { useAuth } from '@/lib/auth';
+import { kucuk } from '@shared/dil';
 import { cn } from '@/lib/cn';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { toast } from '@/lib/toast';
@@ -36,28 +38,29 @@ type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef'> & { id?: string; p
 
 const COLORS = ['#1e4031', '#6b1a2b', '#a87c2e', '#3f6b8a', '#5e8f45', '#a23e6b', '#9a3b2f', '#7a6a5f'];
 
-/** Son giriş: "az önce", "12 dk önce", "3 sa önce", sonra tarih (Innex: "Şu an aktif / 3 saat önce") */
-function since(at: number | null): string {
-  if (!at) return 'Hiç girmedi';
+/** Son giriş: "az önce", "12 dk önce", "3 sa önce", sonra tarih (Innex: "Şu an aktif / 3 saat önce"); seçili dilde (KS26) */
+function since(t: Ceviri, at: number | null): string {
+  if (!at) return t('personel.hicGirmedi');
   const min = Math.round((Date.now() - at) / 60_000);
-  if (min < 2) return 'Az önce';
-  if (min < 60) return `${min} dk önce`;
-  if (min < 24 * 60) return `${Math.round(min / 60)} sa önce`;
+  if (min < 2) return t('personel.azOnce');
+  if (min < 60) return t('personel.dkOnce', { sayi: min });
+  if (min < 24 * 60) return t('personel.saOnce', { sayi: Math.round(min / 60) });
   return fmtDateTime(at);
 }
 
-/** Ad altındaki satır: "Son giriş 12 dk önce" ya da "Hiç girmedi" */
-const lastSeen = (at: number | null) => (at ? `Son giriş ${since(at).toLocaleLowerCase('tr-TR')}` : since(at));
+/** Ad altındaki satır: "Son giriş 12 dk önce" ya da "Hiç girmedi" (küçük harf dilin kuralıyla) */
+const lastSeen = (t: Ceviri, at: number | null) => (at ? t('personel.sonGiris', { ne: kucuk(since(t, at)) }) : since(t, at));
 
 /**
  * Rol rozeti sakin ve renksiz; her şeyi gören patron Roller'deki kilitle ayrılır (mor online siparişin, kırmızı
  * alarmın rengi: rol bir durum değil)
  */
 function RoleBadge({ role }: { role: Role }) {
+  const t = useT();
   return (
     <Badge>
       {role === 'patron' && <Lock className="size-3" aria-hidden="true" />}
-      {ROLE_LABELS[role]}
+      {t(`rol.${role}`)}
     </Badge>
   );
 }
@@ -84,6 +87,7 @@ function PermMeter({ on, total }: { on: number; total: number }) {
 export default function UsersAdmin() {
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const data = useQuery({ queryKey: ['users', 'admin'], queryFn: () => get<UserRow[]>('/admin/users') });
   // lafmaliyet bağlantısı tanımlı mı: kişi çekmecesinin "lafmaliyet personeli" bölümü (liste yalnız bağlıyken çekilir)
@@ -110,14 +114,15 @@ export default function UsersAdmin() {
   const all = useMemo(() => data.data ?? [], [data.data]);
   const rows = useMemo(() => {
     const k = fold(q.trim());
-    return all.filter((u) => (tab === 'tumu' || (tab === 'etkin' ? u.active : !u.active)) && (!k || fold(`${u.name} ${ROLE_LABELS[u.role]}`).includes(k)));
-  }, [all, q, tab]);
+    return all.filter((u) => (tab === 'tumu' || (tab === 'etkin' ? u.active : !u.active)) && (!k || fold(`${u.name} ${t(`rol.${u.role}`)}`).includes(k)));
+    // Rol adı seçili dilde aranır (`t` her çizimde yeni: süzgeç dil değişince de yenilenir)
+  }, [all, q, tab, t]);
 
   // Kapatma onay sormaz, geri alınabilir: bildirimdeki "Geri al" eski durumu yazar
   const setActive = async (u: UserRow, active: boolean) => {
     try {
       await patch(`/admin/users/${u.id}`, { active });
-      toast.ok(`${u.name} ${active ? 'etkinleştirildi' : 'kapatıldı'}`, { action: { label: 'Geri al', run: () => void setActive(u, !active) } });
+      toast.ok(t(active ? 'personel.etkinlestirildi' : 'personel.kapatildi', { ad: u.name }), { action: { label: t('personel.geriAl'), run: () => void setActive(u, !active) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -133,13 +138,13 @@ export default function UsersAdmin() {
   const who = (u: UserRow) => (
     <span className="min-w-0">
       <span className={cn('block truncate font-medium', u.active ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-soft)]')}>{u.name}</span>
-      <span className="block text-xs text-[var(--admin-text-mute)]">{u.id === me?.id ? 'Siz' : lastSeen(u.lastLoginAt)}</span>
+      <span className="block text-xs text-[var(--admin-text-mute)]">{u.id === me?.id ? t('personel.siz') : lastSeen(t, u.lastLoginAt)}</span>
     </span>
   );
   const columns: Column<UserRow>[] = [
     {
       key: 'kisi',
-      header: 'Personel',
+      header: t('personel.baslik'),
       cell: (u) => (
         <span className="flex items-center gap-3">
           {avatar(u)}
@@ -147,61 +152,61 @@ export default function UsersAdmin() {
         </span>
       ),
     },
-    { key: 'rol', header: 'Rol', cell: (u) => <RoleBadge role={u.role} /> },
+    { key: 'rol', header: t('personel.rol'), cell: (u) => <RoleBadge role={u.role} /> },
     {
       key: 'yetki',
-      header: 'Kişiye özel',
+      header: t('personel.sutun.ozel'),
       cell: (u) =>
         u.permGrant.length || u.permRevoke.length ? (
           <span className="flex flex-wrap gap-1">
-            {u.permGrant.length > 0 && <Badge tone="primary">+{u.permGrant.length} ek</Badge>}
-            {u.permRevoke.length > 0 && <Badge>−{u.permRevoke.length} kaldırıldı</Badge>}
+            {u.permGrant.length > 0 && <Badge tone="primary">{t('personel.ek', { sayi: u.permGrant.length })}</Badge>}
+            {u.permRevoke.length > 0 && <Badge>{t('personel.kaldirildi', { sayi: u.permRevoke.length })}</Badge>}
           </span>
         ) : (
           <span className="text-[var(--admin-text-mute)]">
             <span aria-hidden="true">—</span>
-            <span className="sr-only">Rolün yetkileri</span>
+            <span className="sr-only">{t('personel.rolunYetkileri')}</span>
           </span>
         ),
       hideOnPhone: true,
       hideBelow: 'xl',
     },
-    { key: 'indirim', header: 'İndirim sınırı', align: 'right', cell: (u) => <span className="tabular-nums">%{u.maxDiscountPct}</span> },
-    { key: 'durum', header: 'Durum', cell: (u) => <Badge tone={u.active ? 'success' : 'neutral'} dot>{u.active ? 'Etkin' : 'Kapalı'}</Badge> },
+    { key: 'indirim', header: t('personel.sutun.indirim'), align: 'right', cell: (u) => <span className="tabular-nums">{t('personel.oran', { oran: u.maxDiscountPct })}</span> },
+    { key: 'durum', header: t('personel.sutun.durum'), cell: (u) => <Badge tone={u.active ? 'success' : 'neutral'} dot>{u.active ? t('personel.etkin') : t('personel.kapali')}</Badge> },
   ];
 
   return (
     <>
       <PageHeader
-        title="Personel"
-        description="Her kişi kendi PIN’iyle girer; yetkisi olmayan işlemi yetkili PIN’iyle onaylatır"
+        title={t('personel.baslik')}
+        description={t('personel.aciklama')}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open('yeni')}>
-            Personel ekle
+            {t('personel.ekle')}
           </Button>
         }
       />
       {data.isPending ? (
         <TableSkeleton rows={6} />
       ) : data.isError && !data.data ? (
-        <ErrorState className={CARD} title="Personel listesi alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('personel.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       ) : (
         <>
           <StatusTabs
-            label="Personel durumu"
+            label={t('personel.durumEtiketi')}
             value={tab}
             onChange={setTab}
             tabs={[
-              { value: 'etkin', label: 'Etkin', count: all.filter((u) => u.active).length },
-              { value: 'kapali', label: 'Kapalı', count: all.filter((u) => !u.active).length },
-              { value: 'tumu', label: 'Tümü', count: all.length },
+              { value: 'etkin', label: t('personel.etkin'), count: all.filter((u) => u.active).length },
+              { value: 'kapali', label: t('personel.kapali'), count: all.filter((u) => !u.active).length },
+              { value: 'tumu', label: t('personel.tumu'), count: all.length },
             ]}
           />
           <div className="mb-3 flex items-center gap-2">
-            <SearchField value={q} onChange={setQ} placeholder="Ad ya da rol" label="Personel ara" />
+            <SearchField value={q} onChange={setQ} placeholder={t('personel.araYerTutucu')} label={t('personel.ara')} />
           </div>
           <DataTable
-            caption="Personel"
+            caption={t('personel.baslik')}
             rows={rows}
             columns={columns}
             rowKey={(u) => u.id}
@@ -212,24 +217,24 @@ export default function UsersAdmin() {
             phoneMeta={(u) => (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <RoleBadge role={u.role} />
-                {!u.active && <Badge>Kapalı</Badge>}
+                {!u.active && <Badge>{t('personel.kapali')}</Badge>}
               </span>
             )}
             actions={(u) => (
               <ActionMenu
-                label={`${u.name} eylemleri`}
+                label={t('personel.eylemler', { ad: u.name })}
                 items={[
-                  { key: 'duzenle', label: 'Düzenle ve yetkiler', icon: <Pencil />, onSelect: () => open(u.id) },
-                  { key: 'pin', label: 'PIN değiştir', icon: <KeyRound />, onSelect: () => open(u.id, 'pin') },
+                  { key: 'duzenle', label: t('personel.duzenle'), icon: <Pencil />, onSelect: () => open(u.id) },
+                  { key: 'pin', label: t('personel.pinDegistir'), icon: <KeyRound />, onSelect: () => open(u.id, 'pin') },
                   // "Kapat" çekmecenin × düğmesinin de adı: hesabı kapatan eylem nesnesiyle adlandırılır
-                  ...(u.id === me?.id ? [] : [{ key: 'durum', label: u.active ? 'Hesabı kapat' : 'Etkinleştir', icon: <Power />, danger: u.active, onSelect: () => void setActive(u, !u.active) }]),
+                  ...(u.id === me?.id ? [] : [{ key: 'durum', label: u.active ? t('personel.hesabiKapat') : t('personel.etkinlestir'), icon: <Power />, danger: u.active, onSelect: () => void setActive(u, !u.active) }]),
                 ]}
               />
             )}
             empty={
               <EmptyState
                 icon={<SearchX />}
-                title={q.trim() ? `“${q.trim()}” ile eşleşen kişi yok` : tab === 'kapali' ? 'Kapatılmış personel yok' : 'Bu süzgeçte kişi yok'}
+                title={q.trim() ? t('personel.bos.arama', { q: q.trim() }) : tab === 'kapali' ? t('personel.bos.kapali') : t('personel.bos.suzgec')}
                 action={
                   q.trim() || tab !== 'etkin' ? (
                     <Button
@@ -238,12 +243,12 @@ export default function UsersAdmin() {
                         setTab('etkin');
                       }}
                     >
-                      {q.trim() ? 'Aramayı temizle' : 'Etkin personeli göster'}
+                      {q.trim() ? t('ui.aramayiTemizle') : t('personel.etkinleriGoster')}
                     </Button>
                   ) : undefined
                 }
               >
-                {q.trim() ? 'Adın ya da rolün bir bölümünü yazın' : 'Kapatılan kişi burada listelenir; geçmiş adisyonlarında adı kalır'}
+                {q.trim() ? t('personel.bos.aramaIpucu') : t('personel.bos.kapaliIpucu')}
               </EmptyState>
             }
           />
@@ -290,6 +295,8 @@ function UserDrawer({
   onSaved: () => void;
 }) {
   const site = useSiteBagli();
+  const t = useT();
+  const dil = useDilDegeri();
   const [d, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '' } : { name: '', role: 'garson', color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '' });
   const fine = useFinePointer();
   const [saving, setSaving] = useState(false);
@@ -302,7 +309,7 @@ function UserDrawer({
   const profil = useProfil();
   // Başlıktaki sayaç: kafede mağazanın iade yetkileri (ROLE_DEFAULTS'ta var, ekranda yok) sayılmaz
   const sayac = yetkiSayaci(effective, profil);
-  const gruplar = PERMISSION_GROUPS.map((g) => ({ ...g, label: profilYetkiGrubuAdi(g.key, g.label, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length);
+  const gruplar = PERMISSION_GROUPS.map((g) => ({ ...g, label: yetkiGrubuAdi(g.key, g.label, dil, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length);
   const roleBase = (role: Role) => (role === 'patron' ? ALL_PERMISSIONS : (matrix[role] ?? ROLE_DEFAULTS[role]));
   const pinOk = user ? !d.pin || /^\d{4,6}$/.test(d.pin) : /^\d{4,6}$/.test(d.pin);
   const toggle = (p: Permission) => {
@@ -311,8 +318,8 @@ function UserDrawer({
     if (byRole) setD({ ...d, permRevoke: on ? [...d.permRevoke, p] : d.permRevoke.filter((x) => x !== p) });
     else setD({ ...d, permGrant: on ? d.permGrant.filter((x) => x !== p) : [...d.permGrant, p] });
   };
-  const nameError = !d.name.trim() ? 'Ad gerekli' : null;
-  const pinError = pinOk ? null : !d.pin ? 'PIN gerekli (4–6 hane)' : '4–6 hane rakam';
+  const nameError = !d.name.trim() ? t('personel.adGerekli') : null;
+  const pinError = pinOk ? null : !d.pin ? t('personel.pinGerekli') : t('personel.pinHaneRakam');
   const save = async () => {
     if (nameError || pinError) {
       setTried(true);
@@ -323,7 +330,7 @@ function UserDrawer({
       const body = { name: d.name, role: d.role, color: d.color, maxDiscountPct: d.maxDiscountPct, permGrant: d.permGrant, permRevoke: d.permRevoke, active: d.active, ...(d.pin ? { pin: d.pin } : {}) };
       if (user) await patch(`/admin/users/${user.id}`, body);
       else await post('/admin/users', { ...body, pin: d.pin });
-      toast.ok(`${d.name} kaydedildi`);
+      toast.ok(t('personel.kaydedildi', { ad: d.name }));
       onSaved();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -336,22 +343,22 @@ function UserDrawer({
     <QuickLook
       open
       onClose={onClose}
-      label={user ? `${user.name} ayrıntısı` : 'Yeni personel'}
+      label={user ? t('personel.ayrinti', { ad: user.name }) : t('personel.yeni')}
       title={
         <span className="flex items-center gap-2.5">
           <Avatar name={d.name || '?'} color={d.color} />
-          {user ? user.name : 'Yeni personel'}
+          {user ? user.name : t('personel.yeni')}
         </span>
       }
-      subtitle={user ? `${ROLE_LABELS[user.role]} · ${lastSeen(user.lastLoginAt).toLocaleLowerCase('tr-TR')}` : 'PIN 4–6 hane; kişi bu PIN ile girer'}
+      subtitle={user ? t('personel.altBaslik', { rol: t(`rol.${user.role}`), son: kucuk(lastSeen(t, user.lastLoginAt)) }) : t('personel.yeniAltBaslik')}
       footer={
         <>
           {/* Anahtarın adı ayarı söyler, durumu anahtarın kendisi (Ödeme türündeki gibi) */}
-          {user && !isMe && <Toggle checked={d.active} onChange={(v) => setD({ ...d, active: v })} label="Etkin" />}
+          {user && !isMe && <Toggle checked={d.active} onChange={(v) => setD({ ...d, active: v })} label={t('personel.etkin')} />}
           <div className="flex-1" />
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-            Kaydet
+            {t('personel.kaydet')}
           </Button>
         </>
       }
@@ -359,46 +366,46 @@ function UserDrawer({
       {/* Kendi kaydında kilitli alanların nedeni en üstte: soluk alanlara bakıp aşağıda aranmasın */}
       {isMe && (
         <Notice tone="info" className="mb-4">
-          Rolünüzü, yetkilerinizi ve indirim sınırınızı başka bir yetkili değiştirir; burada adınızı, renginizi ve PIN’inizi değiştirebilirsiniz
+          {t('personel.kendiNotu')}
         </Notice>
       )}
       {/* İki bölüm: kişinin kendisi (ad, rol, PIN, indirim, renk) ve yetkileri; başlıklar 16/600, araları ince çizgi */}
       <section aria-labelledby="kisi-bilgi" className="space-y-3">
         <h3 id="kisi-bilgi" className={SECTION_TITLE}>
-          Kişi
+          {t('personel.kisi')}
         </h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Ad" required error={tried ? nameError : null}>
+          <Field label={t('personel.form.ad')} required error={tried ? nameError : null}>
             <Input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} autoFocus={!user && fine} autoCapitalize="words" />
           </Field>
-          <Field label="Rol">
+          <Field label={t('personel.rol')}>
             <Select value={d.role} disabled={isMe} onChange={(e) => setD({ ...d, role: e.target.value as Role, permGrant: [], permRevoke: [] })}>
               {ROLES.filter((r) => rolAcik(r, profil) || r === user?.role).map((r) => (
                 <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
+                  {t(`rol.${r}`)}
                 </option>
               ))}
             </Select>
           </Field>
           {/* Kısa ipucu etiketle aynı satırda kalır: PIN alanı yanındaki İndirim sınırıyla aynı hizada */}
-          <Field label={user ? 'Yeni PIN' : 'PIN'} hint={user ? 'boşsa değişmez' : '4–6 hane'} error={(d.pin || tried) && pinError ? pinError : null}>
+          <Field label={user ? t('personel.form.yeniPin') : t('personel.form.pin')} hint={user ? t('personel.form.pinIpucu') : t('personel.form.pinHane')} error={(d.pin || tried) && pinError ? pinError : null}>
             <div className="relative">
               <KeyRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--admin-text-mute)]" aria-hidden="true" />
               {/* "PIN değiştir" ile açılınca alan odaklı: kişi doğrudan yeni PIN'i yazar */}
               <Input value={d.pin} onChange={(e) => setD({ ...d, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} inputMode="numeric" autoComplete="off" autoFocus={focusPin} className="pl-9 tracking-[0.3em]" />
             </div>
           </Field>
-          <Field label="İndirim sınırı (%)" hint="üstü onay ister">
+          <Field label={t('personel.form.indirim')} hint={t('personel.form.indirimIpucu')}>
             <NumberInput value={d.maxDiscountPct} min={0} max={100} fallback={0} disabled={isMe} onCommit={(maxDiscountPct) => setD({ ...d, maxDiscountPct })} />
           </Field>
-          <div className="sm:col-span-2" role="group" aria-label="Renk">
-            <Label>Renk</Label>
+          <div className="sm:col-span-2" role="group" aria-label={t('personel.form.renk')}>
+            <Label>{t('personel.form.renk')}</Label>
             {/* Telefonda sekiz renk tek satır (8 × 44 px), arada boşluk yok: satır çekmecenin 20 px'lik payına 6 px uzanır (ilk
                 dairenin kenarı alanların kenarıyla hizalı; düğmenin 44 px'i dairenin 6 px dışına taşar), 390 px'te sekizi sığar;
                 geniş ekranda 4 px aralık */}
             <div className="flex flex-wrap gap-0 max-sm:-mx-1.5 sm:gap-1">
               {COLORS.map((c, i) => (
-                <button key={c} type="button" aria-label={`Renk ${i + 1}`} aria-pressed={d.color === c} onClick={() => setD({ ...d, color: c })} className="grid size-11 place-items-center rounded-full">
+                <button key={c} type="button" aria-label={t('personel.form.renkNo', { sayi: i + 1 })} aria-pressed={d.color === c} onClick={() => setD({ ...d, color: c })} className="grid size-11 place-items-center rounded-full">
                   {/* Seçili renk halkayla ve beyaz tikle (renk tek başına seçimi söylemez); renkler koyu, tik 3:1 üstünde */}
                   <span
                     className={cn(
@@ -421,16 +428,16 @@ function UserDrawer({
 
       <section aria-labelledby="kisi-yetki" className="mt-6 border-t border-[var(--admin-divider)] pt-5">
         <h3 id="kisi-yetki" className={cn('flex items-baseline justify-between gap-3', SECTION_TITLE)}>
-          Yetkiler
+          {t('personel.yetkiler')}
           <span className="text-[13px] font-medium tabular-nums text-[var(--admin-text-mute)]">
             {sayac.acik} / {sayac.toplam}
-            <span className="sr-only"> yetki açık</span>
+            <span className="sr-only">{t('personel.yetkiAcikEki')}</span>
           </span>
         </h3>
         <div className="mt-2">
           <PermMeter on={gruplar.reduce((n, g) => n + g.permissions.filter((p) => effective.has(p)).length, 0)} total={gruplar.reduce((n, g) => n + g.permissions.length, 0)} />
         </div>
-        {!isMe && <p className="mt-2.5 text-[13px] text-[var(--admin-text-mute)]">İşaretliler rolden gelir; burada değiştirilen yalnız bu kişiye uygulanır (rol setleri: Roller ve yetkiler)</p>}
+        {!isMe && <p className="mt-2.5 text-[13px] text-[var(--admin-text-mute)]">{t('personel.yetkiNotu', { yer: t('yonetim.bolum.roller.ad') })}</p>}
         <div className="mt-4 space-y-3">
           {gruplar.map((g) => (
             // Grup karosu (köşe 12): başlık şeridi gri, sağında grubun açık yetkisi
@@ -439,18 +446,18 @@ function UserDrawer({
                 <span className={GROUP_LABEL}>{g.label}</span>
                 <span className="text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">
                   {g.permissions.filter((p) => effective.has(p)).length} / {g.permissions.length}
-                  <span className="sr-only"> açık</span>
+                  <span className="sr-only">{t('personel.acikEki')}</span>
                 </span>
               </div>
               {g.permissions.map((p) => {
                 const on = effective.has(p);
                 const byRole = roleBase(d.role).includes(p);
                 // Rolden fark sakin: kaldırma olağan bir karar, gri (kırmızı yalnız alarm ve iptal); ek yumuşak turuncu (eklenen)
-                const source = byRole ? (on ? null : { tone: 'neutral' as const, text: 'Kişiden kaldırıldı' }) : on ? { tone: 'primary' as const, text: 'Kişiye ek' } : null;
+                const source = byRole ? (on ? null : { tone: 'neutral' as const, text: t('personel.kisidenKaldirildi') }) : on ? { tone: 'primary' as const, text: t('personel.kisiyeEk') } : null;
                 return (
                   <label key={p} className={cn('flex min-h-11 items-center gap-3 border-t border-[var(--admin-divider)] px-3 py-2 text-sm', isMe ? 'opacity-70' : 'cursor-pointer transition-colors hover:bg-hover')}>
                     <input type="checkbox" checked={on} disabled={isMe} onChange={() => toggle(p)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-                    <span className="min-w-0 flex-1">{profilYetkiAdi(p, permissionLabel(p, site), profil)}</span>
+                    <span className="min-w-0 flex-1">{ekranYetkiAdi(p, dil, site, profil)}</span>
                     {source && <Badge tone={source.tone}>{source.text}</Badge>}
                   </label>
                 );

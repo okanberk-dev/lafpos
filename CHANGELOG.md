@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.75.3 (19 Aralık 2026)
+
+- Yönetim › Personel ve Roller ve yetkiler ekranları İngilizce şubede İngilizce: kişi listesi, kişinin çekmecesi, yetki
+  adları ve grupları, rol adları, rol matrisi ve bildirimler. Türkçe kasada ekranlar, yetki adları ve kaydedilen bilgi
+  değişmedi.
+
 ## 0.75.2 (19 Aralık 2026)
 
 - Yönetim › Ürünler ekranı İngilizce şubede İngilizce: liste, süzgeçler, ürün sayısı, ürün çekmecesi, düğmeler ve kayıt

@@ -1656,12 +1656,15 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
  * Yönetim › Ürünler şubenin dilinde (KS25, KP-33a): seçimsiz cihazda İngilizce şubenin müdürü listeyi (başlık, açıklama,
  * süzgeçler, sayaç, tablo ya da kartlar, kurulum notu; bilgisayarda kenar çubuğu da), boş aramayı, ürünün çekmecesini, kayıt
  * bildirimini ve yeni ürünün boş alan uyarısını İngilizce görür; 320 px telefonda ve bilgisayarda taşma ve 44 px kuralı da.
+ * Personel ve Roller ve yetkiler (KS26, KP-33b; personel yetkisi patronun): liste, kişinin çekmecesi (yetki adları, grupları,
+ * Asil panelindeki personel bölümü), kayıt bildirimi, yeni kişinin boş alan uyarısı, rol matrisi (telefonda rol seçimi) ve
+ * kaydedilmemiş değişiklik şeridi İngilizce; değişiklik kaydedilmez (Vazgeç).
  * Veri (ürün, kategori, kişi adı) ayıklanır; denetlenen ekranın metni sayfanın tamamı (kabuk dahil)
  */
 async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
   // Kurulumun yastığının adı (ürün ekleme yanıtı yalnız kimliği döner)
   const YASTIK = 'Cotton Pillow';
-  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:ürün\p{L}*|kategori\p{L}*|fiyat\p{L}*|kaynak\p{L}*|tümü|kaydet|satışta|tükendi|gizli|gizle|göster|yerel|menü\p{L}*|kaldır\p{L}*|boy|porsiyon|istasyon|renk|sık|ekle|eşitle|site\p{L}*|ara|süzgeç\p{L}*|yönetim|kopuk|bağlan\p{L}*|kasa\p{L}*|hizmet|kısa|adı|gerekli|yeni|vazgeç|kapat|eylem\p{L}*|bakış|düzenle|sayfa|yükleniyor)(?![\p{L}\d])/iu;
+  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:personel|rol|roller|yetki\p{L}*|etkin\p{L}*|patron|garson|kasiyer|kurye|mutfak|ad|hesap\p{L}*|ürün\p{L}*|kategori\p{L}*|fiyat\p{L}*|kaynak\p{L}*|tümü|kaydet|satışta|tükendi|gizli|gizle|göster|yerel|menü\p{L}*|kaldır\p{L}*|boy|porsiyon|istasyon|renk|sık|ekle|eşitle|site\p{L}*|ara|süzgeç\p{L}*|yönetim|kopuk|bağlan\p{L}*|kasa\p{L}*|hizmet|kısa|adı|gerekli|yeni|vazgeç|kapat|eylem\p{L}*|bakış|düzenle|sayfa|yükleniyor)(?![\p{L}\d])/iu;
   const boot = await a.call('mudur', 'GET', '/bootstrap');
   const menu = await a.call('mudur', 'GET', '/admin/menu');
   const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean).sort((x, y) => y.length - x.length);
@@ -1726,6 +1729,71 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
       });
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+  const kasiyer = boot.users.find((u) => u.role === 'kasiyer');
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, {});
+    const adim = async (ad, fn) => {
+      problems.length = 0;
+      try {
+        await fn();
+        await settle(page);
+      } catch (e) {
+        problems.push(`durum kurulamadı (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-yonetim-en-${viewport}-${ad}-hata.png`) }).catch(() => undefined);
+      }
+      await denetle(page, [...problems], { viewport, role: 'patron', ad: `yönetim İngilizce › ${ad}`, sinif: 'temiz', slug: `yonetim-en-${ad}` });
+    };
+    try {
+      await adim('personel', async () => {
+        await page.goto(`${server.base}/yonetim/personel`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Staff', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('searchbox', { name: 'Search staff' }).waitFor({ timeout: 5000 });
+        await page.getByRole('tab', { name: /^Active/ }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'personel', await metinler(page.locator('body')));
+      });
+      await adim('personel-cekmece', async () => {
+        // Sahte panel personel listesini sunmuyor (404, kasa 503 döner): tarayıcıda örnek listeyle; Asil panelindeki
+        // personel bölümünün seçim listesi ve rozetleri de İngilizce denetlenir
+        await page.route('**/api/admin/ladmin-personel', (r) =>
+          r.fulfill({ json: { at: Date.now(), sube: 'westlands', items: [{ ref: 'S-101', name: `${kasiyer.name} Otieno`, active: true, account: null, linkedUserId: null }, { ref: 'S-102', name: 'Brian Kamau', active: false, account: 'brian@example.com', linkedUserId: null }], missing: [] } }),
+        );
+        await page.goto(`${server.base}/yonetim/personel?kisi=${kasiyer.id}`, { waitUntil: 'domcontentloaded' });
+        const d = page.getByRole('dialog', { name: `${kasiyer.name} details` });
+        await d.getByRole('heading', { name: /^Permissions/ }).waitFor({ timeout: 8000 });
+        await d.getByRole('heading', { name: 'Staff record in the Asil panel' }).waitFor({ timeout: 5000 });
+        await d.getByText('Brian Kamau', { exact: true }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'personel çekmecesi', await metinler(d));
+        await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
+        const bildirim = page.getByText(`${kasiyer.name} saved`, { exact: true });
+        await bildirim.waitFor({ timeout: 5000 });
+        kontrol(problems, 'personel kayıt bildirimi', [await bildirim.textContent()]);
+      });
+      await adim('personel-yeni', async () => {
+        await page.goto(`${server.base}/yonetim/personel?kisi=yeni`, { waitUntil: 'domcontentloaded' });
+        const d = page.getByRole('dialog', { name: 'New staff member' });
+        await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 8000 });
+        await d.getByText('Name is required', { exact: true }).waitFor({ timeout: 5000 });
+        await d.getByText('PIN is required (4–6 digits)', { exact: true }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'yeni kişi', await metinler(d));
+      });
+      await adim('roller', async () => {
+        await page.goto(`${server.base}/yonetim/roller`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Roles and permissions', exact: true }).first().waitFor({ timeout: 8000 });
+        // Kasiyerin (telefonda seçili rol) ilk yetkisi değişir: kaydedilmemiş değişiklik şeridi; kaydedilmez
+        const kutu = viewport === 'bilgisayar' ? page.getByRole('checkbox', { name: /^Cashier \/ Barista: / }).first() : page.locator('main input[type="checkbox"]:not([disabled])').filter({ visible: true }).first();
+        await kutu.click({ timeout: 5000 });
+        const serit = page.locator('[data-action-bar]');
+        await serit.getByText(/^Unsaved changes/).first().waitFor({ state: 'attached', timeout: 5000 });
+        kontrol(problems, 'roller', await metinler(page.locator('body')));
+        await serit.getByRole('button', { name: 'Cancel', exact: true }).click({ timeout: 5000 });
+        await serit.waitFor({ state: 'detached', timeout: 5000 });
+      });
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · yönetim İngilizce (patron): ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
       await context.close();
     }
