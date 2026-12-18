@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.72.0 (18 Aralık 2026)
+
+- Mağazada panelde açılan mal kabule kasadan okuyucuyla ürün okutulur: Yönetim › Stok'ta açık mal kabulün "Okut"
+  penceresinde okutulan ürünler ve adetleri Asil yönetim panelindeki aynı belgeye eklenir, telefondan okutulanlarla
+  toplanır. İnternet yokken okutmalar kasada bekler, gelince bir kez gider; yanlış okutma "Geri al" ile düzelir.
+
 ## 0.71.1 (18 Aralık 2026)
 
 - Mağazada satışın üstünde açılan yetkili onayında okutulan barkod artık PIN kutusuna düşmez, hızlı yazılan PIN de onaya

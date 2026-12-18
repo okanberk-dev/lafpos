@@ -11,6 +11,7 @@ import { get } from '@/lib/api';
 import { useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
+import { MalKabulOkutma } from './MalKabulOkutma';
 import { StokBelgeleri } from './StokBelgeleri';
 
 /** Yazdıkça aramanın bekleyişi; okuyucunun Enter'ı beklemez */
@@ -32,13 +33,16 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Klavye gibi çalışan barkod okuyucu arama alanına
  * yazar ve Enter basar: tam eşleşen ürün varsa geçmişi hemen açılır. Odak başka yerdeyken okutulan ilk karakter arama
  * alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
- * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`)
+ * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`) ve panelde açık
+ * mal kabule kasadan okutma penceresi (KP-55a, `MalKabulOkutma`; açıkken okuyucu o pencerenin kod alanına yazar)
  */
 export default function StokAdmin() {
   const t = useT();
   const [ara, setAra] = useState('');
   const [aranan, setAranan] = useState('');
   const [secili, setSecili] = useState<StokBakiyeDTO | null>(null);
+  /** Okutma penceresi açık mal kabul */
+  const [kabul, setKabul] = useState<number | null>(null);
   /** Enter ile gönderilen arama: sonucu tek ürünse o ürün açılır */
   const okutulan = useRef<string | null>(null);
   const alan = useRef<HTMLInputElement>(null);
@@ -48,15 +52,15 @@ export default function StokAdmin() {
     return () => clearTimeout(id);
   }, [ara]);
 
-  // Okuyucu: odak yazı alanında değilken basılan karakter arama alanına gider (çekmece açıkken değil)
+  // Okuyucu: odak yazı alanında değilken basılan karakter arama alanına gider (çekmece ya da okutma penceresi açıkken değil)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (secili || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
+      if (secili || kabul != null || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
       alan.current?.focus();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [secili]);
+  }, [secili, kabul]);
 
   const liste = useInfiniteQuery({
     queryKey: ['stok-defteri', 'liste', aranan],
@@ -167,8 +171,9 @@ export default function StokAdmin() {
           </>
         )}
       </Card>
-      <StokBelgeleri />
+      <StokBelgeleri onOkut={setKabul} />
       <HareketCekmecesi urun={secili} onClose={() => setSecili(null)} />
+      <MalKabulOkutma belge={kabul} onClose={() => setKabul(null)} />
     </div>
   );
 }

@@ -26,6 +26,54 @@ export const STOK_BELGE_ELLE_MS = 30_000;
 /** Yönetim › Stok açılınca liste en sık bu arayla çekilir */
 export const STOK_BELGE_EKRAN_MS = 60_000;
 
+/**
+ * Kasadan mal kabul okutması (KP-55a; sözleşme §4l › Bildirimler `olaylar`, Sıklık): okutmalar 20 olayda ya da 2 sn'de bir
+ * toplu gider. Kasada tek okutmanın adedi en çok bu kadar (panelin sınırı 100.000); okunan kod en çok 80 karakter (panelin
+ * `BARKOD_EN_COK`'u)
+ */
+export const STOK_OLAY_TOPLU = 20;
+export const STOK_OLAY_BEKLE_MS = 2_000;
+export const STOK_OLAY_ADET_EN_COK = 9_999;
+export const STOK_OLAY_KOD_EN_COK = 80;
+
+/** Panelde açık mal kabul (belge listesinin `acik`'i; sayımınki KP-55b'de) */
+export interface StokAcikBelgeDTO {
+  belge: number;
+  tur: 'mal_kabul';
+  /** Panelde açıldığı an (ms) */
+  acildi: number;
+}
+
+/** Kasadan okutma: `gitti` panel aldı, `yazilmadi` panel belgeyi kapattı ya da kaydı kabul etmedi */
+export type StokOkutmaDurumu = 'bekliyor' | 'gitti' | 'yazilmadi';
+
+export interface StokOkutmaDTO {
+  id: string;
+  /** Kasadaki ürünün adı (kasada bilinmeyen kodda null) */
+  ad: string | null;
+  /** Okunan kod (elle seçimde de ürünün barkodu) */
+  barkod: string | null;
+  adet: number;
+  at: number;
+  durum: StokOkutmaDurumu;
+  /** Bu olay bir geri alma: geri aldığı olayın kimliği */
+  geriAlinan: string | null;
+  /** Olay sonradan geri alındı */
+  geriAlindi: boolean;
+}
+
+/** GET /api/stock/mal-kabul/:belge: bu kasanın o belgeye okuttukları (en yenisi üstte) */
+export interface StokMalKabulDTO {
+  belge: number;
+  /** Belge kasanın son aldığı listede hâlâ açık (değilse yeni okutma gönderilmez) */
+  acik: boolean;
+  okutmalar: StokOkutmaDTO[];
+  /** Bu kasadan okutulan net adet (yazılmayanlar hariç) */
+  toplam: number;
+  bekleyen: number;
+  yazilmadi: number;
+}
+
 /** Uygulanan belge (Yönetim › Stok) */
 export interface StokUygulananBelgeDTO {
   belge: number;
@@ -66,6 +114,8 @@ export interface StokBelgeDurumuDTO {
   elleKalan: number;
   uygulananlar: StokUygulananBelgeDTO[];
   bekleyenler: StokBekleyenBelgeDTO[];
-  /** Panele gitmeyi bekleyen bildirim sayısı */
+  /** Panele gitmeyi bekleyen bildirim sayısı (okutmalar hariç: onlar mal kabulün penceresinde) */
   gidecek: number;
+  /** Panelde açık mal kabuller (kasadan okutulabilir) */
+  acik: StokAcikBelgeDTO[];
 }

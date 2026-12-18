@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileCheck2, RefreshCw } from 'lucide-react';
+import { FileCheck2, RefreshCw, ScanBarcode } from 'lucide-react';
 import { useRef } from 'react';
-import type { StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
+import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
@@ -18,9 +18,10 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  * Yönetim › Stok › "Panelden gelen belgeler" (KP-16b; server/sync/stok-belgesi.ts): panelde onaylanan sayım, mal kabul ve
  * stok çıkışı kendiliğinden stoğa işlenir; kart son alımı ve hatasını, bekleyen belgeleri nedeniyle, son uygulananları
  * gösterir. "Panelden belgeleri al" en sık 30 saniyede bir (sunucu da denetler). Ekran açılınca liste arka planda en sık
- * dakikada bir çekilir (ilk okumanın `ekran=1`'i)
+ * dakikada bir çekilir (ilk okumanın `ekran=1`'i). Panelde açık mal kabuller üstte: "Okut" kasadan okutma penceresini açar
+ * (KP-55a, `MalKabulOkutma`)
  */
-export function StokBelgeleri() {
+export function StokBelgeleri({ onOkut }: { onOkut: (belge: number) => void }) {
   const t = useT();
   const qc = useQueryClient();
   const ilk = useRef(true);
@@ -73,6 +74,16 @@ export function StokBelgeleri() {
             </Notice>
           )}
           {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
+          {d!.acik.length > 0 && (
+            <section>
+              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.acik')}</h3>
+              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                {d!.acik.map((b) => (
+                  <AcikSatiri key={b.belge} b={b} onOkut={() => onOkut(b.belge)} />
+                ))}
+              </ul>
+            </section>
+          )}
           {d!.bekleyenler.length > 0 && (
             <section>
               <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.bekleyenler')}</h3>
@@ -93,7 +104,8 @@ export function StokBelgeleri() {
               </ul>
             </section>
           ) : (
-            d!.bekleyenler.length === 0 && (
+            d!.bekleyenler.length === 0 &&
+            d!.acik.length === 0 && (
               <EmptyState bare icon={<FileCheck2 />} title={t('stok.belgeler.bos')}>
                 {t('stok.belgeler.bosMetin')}
               </EmptyState>
@@ -102,6 +114,23 @@ export function StokBelgeleri() {
         </div>
       )}
     </Card>
+  );
+}
+
+function AcikSatiri({ b, onOkut }: { b: StokAcikBelgeDTO; onOkut: () => void }) {
+  const t = useT();
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-[var(--admin-text)]">
+          {t(`stok.tur.${b.tur}`)} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">#{b.belge}</span>
+        </span>
+        <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.belgeler.acildi', { an: fmtDateTime(b.acildi) })}</span>
+      </span>
+      <Button icon={<ScanBarcode aria-hidden="true" />} onClick={onOkut} className="shrink-0">
+        {t('stok.belgeler.okut')}
+      </Button>
+    </li>
   );
 }
 

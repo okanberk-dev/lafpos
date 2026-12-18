@@ -285,6 +285,21 @@ const stokBelgeleri = state('/yonetim/stok', 'belgeler', async (page) => {
   await page.getByRole('button', { name: 'Panelden belgeleri al' }).waitFor({ timeout: 5000 });
 });
 
+/**
+ * Panelde açık mal kabule kasadan okutma penceresi (KP-55a): "Okut" pencereyi açar, okuyucu gibi yazılan kod Enter'la
+ * eklenir (satır, durum rozeti ve Geri al düğmesi taranır). Açık belge bağlantı sorusuyla gelir: ilk görünümde beklenir
+ */
+const stokMalKabul = state('/yonetim/stok', 'mal-kabul', async (page) => {
+  const okut = page.getByRole('button', { name: 'Okut', exact: true });
+  await okut.waitFor({ timeout: 90_000 });
+  await okut.click();
+  const d = page.getByRole('dialog', { name: 'Mal kabul okutması' });
+  await d.waitFor({ timeout: 5000 });
+  await d.getByRole('textbox', { name: 'Barkod ya da stok kodu' }).fill('6001234500012');
+  await page.keyboard.press('Enter');
+  await d.getByRole('button', { name: 'Geri al', exact: true }).first().waitFor({ timeout: 5000 });
+});
+
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
 const odemeKodAyari = state('/yonetim/odeme', 'kod-ayari', async (page) => {
   await page.getByRole('button', { name: /M-Pesa/ }).filter({ visible: true }).first().click({ timeout: 5000 });
@@ -330,6 +345,7 @@ const ROUTES = {
     sinif(stokOkut, 'temiz'),
     sinif(stokBos, 'temiz'),
     sinif(stokBelgeleri, 'temiz'),
+    sinif(stokMalKabul, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif(odemeKodAyari, 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
@@ -350,8 +366,12 @@ function fakePanel(port) {
   const seen = [];
   /** Belge listesinin çekildiği anlar (ms) */
   const listeAnlari = [];
+  /** Kasadan okutma olayları (KP-55a): kimlik başına bir kez (panelin kuralı); gelen gövdeler sırayla */
+  const olaylar = new Map();
+  const olayGovdeleri = [];
   const server = createServer((req, res) => {
-    req.resume();
+    const parca = [];
+    req.on('data', (c) => parca.push(c));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://x');
       seen.push(`${req.method} ${url.pathname}`);
@@ -363,13 +383,22 @@ function fakePanel(port) {
       if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') {
         const onay = new Date(Date.now() - 5 * 60_000).toISOString();
         const belge = (id, satir) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: onay, onaylayan: 'Wanjiru', satirlar: [satir] });
-        return send(200, { v: 1, sube: url.searchParams.get('sube'), simdi: new Date().toISOString(), isaret: '1', belgeler: [belge(1, [101, '6001234500012', 'PIL-WHT-5070', 10]), belge(2, [102, '6009999999994', null, 4])], acik: [] });
+        // Panelde açık mal kabul #7: kasadan okutulur (KP-55a)
+        const acik = [{ id: 7, tur: 'mal_kabul', acildi: onay }];
+        return send(200, { v: 1, sube: url.searchParams.get('sube'), simdi: new Date().toISOString(), isaret: '1', belgeler: [belge(1, [101, '6001234500012', 'PIL-WHT-5070', 10]), belge(2, [102, '6009999999994', null, 4])], acik });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/panel/pos/stok/belge/olaylar') {
+        const g = JSON.parse(Buffer.concat(parca).toString('utf8'));
+        olayGovdeleri.push(g);
+        let yazilan = 0;
+        for (const o of g.olaylar ?? []) if (!olaylar.has(o.id)) (olaylar.set(o.id, { ...o, belge: g.belge }), yazilan++);
+        return send(200, { ok: true, simdi: new Date().toISOString(), yazilan, yinelenen: (g.olaylar?.length ?? 0) - yazilan });
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/panel/pos/stok/belge/')) return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listeAnlari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, olaylar, olayGovdeleri, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 /**
@@ -624,6 +653,7 @@ export async function runPerakende(browser) {
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
+      await malKabulAkisi(browser, server, a, fake, failures, denetle);
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
@@ -656,6 +686,7 @@ export async function runPerakende(browser) {
     } catch (e) {
       failures.push(`stok belgesi: ${String(e?.message ?? e).split('\n')[0]}`);
     }
+    await malKabulAkisi(browser, server, a, fake, failures, denetle);
     // Koşullu ürün yükü (KP-14): açılış verisi ürün listesini taşımaz, işaretini taşır; satış ekranı listeyi ayrı uçtan bir
     // kez alır, menü değişince bir kez yeniden. Kasiyerin (maliyetsiz) listesi sayfa yeniden açılınca tarayıcı önbelleğinden
     // (304); maliyet gören patronun listesi `no-store`: diske yazılmaz, yeniden açılışta yine iner (200). Yönetim › Ürünler
@@ -3549,5 +3580,68 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
         if (son?.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
       }
     }
+  }
+}
+
+/**
+ * Kasada okuyucuyla mal kabul (KP-55a): panelde açık mal kabul #7 Yönetim › Stok'ta görünür; okuyucu gibi hızlı yazılan kod
+ * (odak pencerenin başlığındayken de) Enter'la okutulur, adetli okutma da; olaylar 2 sn içinde toplu gider, panel her olayı
+ * kimliğiyle bir kez alır (uuid, kişi, kasanın saati); satırlar "Panelde" olur. "Geri al" eksi adetli olayı asılın kimliğiyle
+ * gönderir. Pencere taranır
+ */
+async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
+  const viewport = 'bilgisayar';
+  const where = `perakende · ${viewport} · mal kabul okutması`;
+  const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron);
+  let adim = 'açık belge';
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const once = fake.olaylar.size;
+  const yeni = () => [...fake.olaylar.values()].slice(once);
+  try {
+    await until(async () => (await a.call('patron', 'GET', '/stock/belgeler')).acik?.some((b) => b.belge === 7), 90_000, 'açık mal kabul #7 kasaya gelmedi');
+    await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const bolum = page.getByRole('heading', { name: 'Açık mal kabuller' });
+    await bolum.scrollIntoViewIfNeeded({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Okut', exact: true }).click({ timeout: 5000 });
+    const d = page.getByRole('dialog', { name: 'Mal kabul okutması' });
+    await d.getByRole('heading', { name: 'Mal kabul #7' }).waitFor({ timeout: 5000 });
+
+    adim = 'okuyucu';
+    // Odak pencerenin başlığında: okuyucunun ilk karakteri kod alanına yönlenir, 5 ms aralıklı 13 hane ve Enter
+    await d.getByRole('heading', { name: 'Mal kabul #7' }).click();
+    await page.keyboard.type('6001234500012', { delay: 5 });
+    await page.keyboard.press('Enter');
+    // Adetli okutma: adet alanı, sonra kod
+    await d.getByRole('textbox', { name: 'Adet' }).fill('3');
+    await d.getByRole('textbox', { name: 'Barkod ya da stok kodu' }).fill('PIL-WHT-5070');
+    await page.keyboard.press('Enter');
+    await until(async () => yeni().length >= 2, 15_000, `panel iki okutma almadı (aldığı: ${yeni().length})`);
+    const [o1, o2] = yeni();
+    if (!UUID.test(o1.id) || !UUID.test(o2.id) || o1.id === o2.id) failures.push(`${where}: olay kimlikleri uuid değil ya da aynı: ${o1.id}, ${o2.id}`);
+    if (o1.belge !== 7 || o1.adet !== 1 || o1.barkod !== '6001234500012' || o2.adet !== 3 || o2.barkod !== 'PIL-WHT-5070') failures.push(`${where}: olaylar beklenen gibi değil: ${JSON.stringify([o1, o2])}`);
+    if (!o1.kisi || Number.isNaN(Date.parse(o1.zaman)) || o1.geriAlinan !== null) failures.push(`${where}: olayın kişisi, anı ya da geri alma alanı eksik: ${JSON.stringify(o1)}`);
+    await until(async () => (await d.getByText('Panelde', { exact: true }).count()) >= 2, 10_000, 'okutmalar "Panelde" olmadı');
+    if ((await d.getByText('Cotton Pillow', { exact: false }).count()) < 2) failures.push(`${where}: okutulan ürünün adı satırda yok`);
+    await settle(page);
+    await denetle(page, [...problems], { viewport, role: 'patron', ad: 'mal kabul okutması › okutmalar', sinif: 'temiz', slug: 'mal-kabul-akis' });
+    problems.length = 0;
+
+    adim = 'geri al';
+    // En yeni satır (adet 3) geri alınır: eksi olay asılın kimliğiyle
+    await d.getByRole('button', { name: 'Geri al', exact: true }).first().click({ timeout: 5000 });
+    await until(async () => yeni().length >= 3, 15_000, 'geri alma panele gitmedi');
+    const g = yeni()[2];
+    if (g.adet !== -3 || g.geriAlinan !== o2.id) failures.push(`${where}: geri alma olayı ${JSON.stringify(g)} (adet −3, geri alınan ${o2.id} beklenirdi)`);
+    await d.getByText('Geri alındı', { exact: true }).waitFor({ timeout: 10_000 });
+    // Her olay panele bir kez gitti (yeniden gönderim yok)
+    const gonderilen = fake.olayGovdeleri.flatMap((b) => b.olaylar).filter((o) => yeni().some((x) => x.id === o.id));
+    if (gonderilen.length !== 3) failures.push(`${where}: üç olay ${gonderilen.length} kez gönderildi`);
+    for (const p of problems) failures.push(`${where}: ${p}`);
+  } catch (e) {
+    failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-mal-kabul-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close().catch(() => undefined);
   }
 }
