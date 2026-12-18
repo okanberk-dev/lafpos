@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.71.0 (18 Aralık 2026)
+
+- Mağazada müşteri ekranı şubenin dilinde açılır: kasiyer kendi ekranını başka dile çevirse de müşteri şubenin dilini
+  görür. Satış ekranının İşlemler menüsünden müşteri ekranı açılıp kapatılır, ikinci kasa "Kasa 2"yi seçer.
+
 ## 0.70.0 (18 Aralık 2026)
 
 - Mağaza kasasında satırdaki ürünün öbür renk ve ebatları satırın penceresinden açılır; her biri fiyatı ve stok koduyla
