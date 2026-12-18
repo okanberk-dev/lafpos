@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.75.4 (19 Aralık 2026)
+
+- Yönetim › Ödeme türleri ekranı İngilizce şubede İngilizce: liste, tür ve rapor alanı adları, ödeme türünün çekmecesi
+  ve bildirimler; M-Pesa ve kartın işlem kodu ayarı "Required" olarak görünür. Türkçe kasada ekran ve kaydedilen ödeme
+  türü bilgisi değişmedi.
+
 ## 0.75.3 (19 Aralık 2026)
 
 - Yönetim › Personel ve Roller ve yetkiler ekranları İngilizce şubede İngilizce: kişi listesi, kişinin çekmecesi, yetki

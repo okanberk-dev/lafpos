@@ -1658,7 +1658,8 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
  * bildirimini ve yeni ürünün boş alan uyarısını İngilizce görür; 320 px telefonda ve bilgisayarda taşma ve 44 px kuralı da.
  * Personel ve Roller ve yetkiler (KS26, KP-33b; personel yetkisi patronun): liste, kişinin çekmecesi (yetki adları, grupları,
  * Asil panelindeki personel bölümü), kayıt bildirimi, yeni kişinin boş alan uyarısı, rol matrisi (telefonda rol seçimi) ve
- * kaydedilmemiş değişiklik şeridi İngilizce; değişiklik kaydedilmez (Vazgeç).
+ * kaydedilmemiş değişiklik şeridi İngilizce; değişiklik kaydedilmez (Vazgeç). Ödeme türleri (KS27, KP-33c): liste, M-Pesa
+ * ve kartın çekmecesi (işlem kodu "Required"), yeni türün boş alan uyarısı İngilizce.
  * Veri (ürün, kategori, kişi adı) ayıklanır; denetlenen ekranın metni sayfanın tamamı (kabuk dahil)
  */
 async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
@@ -1667,7 +1668,7 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
   const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:personel|rol|roller|yetki\p{L}*|etkin\p{L}*|patron|garson|kasiyer|kurye|mutfak|ad|hesap\p{L}*|ürün\p{L}*|kategori\p{L}*|fiyat\p{L}*|kaynak\p{L}*|tümü|kaydet|satışta|tükendi|gizli|gizle|göster|yerel|menü\p{L}*|kaldır\p{L}*|boy|porsiyon|istasyon|renk|sık|ekle|eşitle|site\p{L}*|ara|süzgeç\p{L}*|yönetim|kopuk|bağlan\p{L}*|kasa\p{L}*|hizmet|kısa|adı|gerekli|yeni|vazgeç|kapat|eylem\p{L}*|bakış|düzenle|sayfa|yükleniyor)(?![\p{L}\d])/iu;
   const boot = await a.call('mudur', 'GET', '/bootstrap');
   const menu = await a.call('mudur', 'GET', '/admin/menu');
-  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean).sort((x, y) => y.length - x.length);
+  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name), ...boot.paymentMethods.map((m) => m.name)].filter(Boolean).sort((x, y) => y.length - x.length);
   const temizle = (s) => veri.reduce((t, ad) => t.split(ad).join(' '), s);
   const metinler = (kok) =>
     kok.evaluate((el) => {
@@ -1791,6 +1792,34 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
         kontrol(problems, 'roller', await metinler(page.locator('body')));
         await serit.getByRole('button', { name: 'Cancel', exact: true }).click({ timeout: 5000 });
         await serit.waitFor({ state: 'detached', timeout: 5000 });
+      });
+      await adim('odeme', async () => {
+        await page.goto(`${server.base}/yonetim/odeme`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Payment methods', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Add type' }).first().waitFor({ timeout: 5000 });
+        kontrol(problems, 'ödeme türleri', await metinler(page.locator('body')));
+      });
+      for (const [ad, tur] of [['odeme-mpesa', /M-Pesa/], ['odeme-kart', /^Card/]]) {
+        await adim(ad, async () => {
+          await page.goto(`${server.base}/yonetim/odeme`, { waitUntil: 'domcontentloaded' });
+          await page.getByRole('button', { name: tur }).filter({ visible: true }).first().click({ timeout: 8000 });
+          const d = page.getByRole('dialog');
+          const grup = d.getByRole('radiogroup', { name: 'Transaction code' });
+          await grup.waitFor({ timeout: 5000 });
+          const secili = (await grup.getByRole('radio', { checked: true }).textContent())?.trim();
+          if (secili !== 'Required') problems.push(`işlem kodu "Required" değil: ${secili}`);
+          kontrol(problems, `${ad} çekmecesi`, await metinler(d));
+        });
+      }
+      await adim('odeme-yeni', async () => {
+        await page.goto(`${server.base}/yonetim/odeme`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: 'Add type' }).first().click({ timeout: 8000 });
+        // Çekmecenin adı "Payment method", başlığı "New payment method"
+        const d = page.getByRole('dialog', { name: 'Payment method' });
+        await d.getByRole('heading', { name: 'New payment method' }).waitFor({ timeout: 5000 });
+        await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
+        await d.getByText('Name is required', { exact: true }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'yeni ödeme türü', await metinler(d));
       });
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce (patron): ${String(e?.message ?? e).split('\n')[0]}`);
