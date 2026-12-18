@@ -3953,9 +3953,13 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - **Kasadan mal kabul (KP-55a, kasa 0.72.0; göç ve profil seviyesi yok):** listenin `acik`'indeki `mal_kabul` başlıkları
   (bozuk başlık atlanır; sayım başlığı KP-55b'ye dek okunmaz) `stok.belgeler` `acik`'te listenin son çekimiyle saklanır ve
   Yönetim › Stok'ta "Açık mal kabuller" olarak görünür. Okutma (`POST /api/stock/mal-kabul/:belge/okut`, `{ kod, adet }`;
-  belge açık değilse 409 `mal_kabul_kapali`) okunan kodu satış ekranının okutmasıyla aynı kuralla kasa ürününe eşler
+  belge açık değilse 409 `mal_kabul_kapali`) kodu panelin `aramaMetni` kuralıyla arındırır (görünmeyen Cc/Cf karakterleri
+  atılır, boşluklar düzelir; boş kalırsa 400 `kod_bos`), satış ekranının okutmasıyla aynı kuralla kasa ürününe eşler
   (barkod ve stok kodu, GTIN denkleri; tek ürün): eşleşirse olay ürünün perakende kimliğini taşır, eşleşmezse yalnız okunan
-  kodu (panel kendi kataloğuyla eşler). Olay `{ id, perakendeId, barkod, adet, geriAlinan, bolum: null, kisi, zaman }`:
+  kodu (panel kendi kataloğuyla eşler). Kasada birimi kesirli (metre, kg) ürün 409 `adetle_sayilmiyor` (panelin
+  `adetleSayilir`'ı). Deneme modunda (kurulum modu ya da eğitim cihazı) okutma ve geri alma 409 `training_mode`: olay
+  gövdesinde `egitim` yok, okutma panelin gerçek belgesine yazılırdı; deneme açılmadan önce kuyruğa girenler düşmez, deneme
+  sürerken gönderilmez, kapanınca gider. Olay `{ id, perakendeId, barkod, adet, geriAlinan, bolum: null, kisi, zaman }`:
   `id` okutmada bir kez üretilen uuid, `kisi` kasadaki kişinin görünen adı, `zaman` kasanın saati. Giden kutusuna olay
   başına bir kayıt (`kind` `olaylar`, `dedupeKey` `olay:<belge>:<id>`; ortak alanlar ve olay saklanır, gövde değil); 20
   bekleyen olayda hemen, yoksa ilk olaydan 2 sn sonra gönderilir. Gönderim belge başına, eskisi önce, en çok 100 olaylık
@@ -3963,7 +3967,10 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   sonrakiler de beklenir (geri alma asıl olaydan önce gitmez); başarısız gövdenin sonucu belgenin kalan olaylarına da yazılır.
   Tekrar kuralları öbür bildirimlerin aynısı (internet yokken denenmez, dönünce bekleyenlerle gider); `belge_kapali`,
   `belge_yok` ve `baska_kasa` olayları düşürür (denetim kaydı `stok.okutma_dusuruldu` ya da `stok.baska_kasa`), pencerede
-  "Yazılmadı (N)". "Geri al" (`POST …/geri-al`, `{ olay }`) bu kasanın okuttuğu, geri alınmamış ve yazılmamış olmayan olayın
+  "Yazılmadı (N)". 200 yanıtında `yazilan + yinelenen` gönderilenden azsa (panel olay başına reddi sayıyla bildirir:
+  adetle sayılmayan ürün, çok yüksek toplam, bulunamayan geri alma) gönderimin kayıtları "Panelde denetleyin" olur
+  (`response` `{ eksik, gonderim }`; hangi olay olduğu kasada bilinmez), denetim kaydı `stok.okutma_eksik`, yeniden
+  gönderilmez. Düşürülen ve reddedilen okutma kayıtları gönderilmişler gibi 90 günden sonra silinir. "Geri al" (`POST …/geri-al`, `{ olay }`) bu kasanın okuttuğu, geri alınmamış ve yazılmamış olmayan olayın
   eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/mal-kabul/:belge`) bu kasanın okuttuklarını, net adedi,
   bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. Yönetim › Stok'un "panele gidecek" sayısına
   okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında; kafe kasasında 403, istek yok.

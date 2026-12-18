@@ -78,14 +78,16 @@ export function MalKabulOkutma({ belge, onClose }: { belge: number | null; onClo
   };
 
   const d = q.data;
-  const kapali = !!d && !d.acik;
+  // Belge panelde kapandı ya da kasa deneme modunda (okutma panelin gerçek belgesine yazılırdı): okutma ve geri alma kapalı
+  const kapali = !!d && (!d.acik || d.egitim);
   const ozet = d ? [t('stok.malKabul.toplam', { sayi: d.toplam }), d.bekleyen > 0 && t('stok.malKabul.bekleyen', { sayi: d.bekleyen }), d.yazilmadi > 0 && t('stok.malKabul.yazilmadiSayi', { sayi: d.yazilmadi })].filter(Boolean).join(' · ') : undefined;
 
   return (
     <QuickLook open={acik} onClose={onClose} label={t('stok.malKabul.etiket')} title={t('stok.malKabul.baslik', { belge: belge ?? 0 })} subtitle={ozet}>
       <div className="space-y-4">
         <p className="text-sm text-[var(--admin-text-soft)]">{t('stok.malKabul.aciklama')}</p>
-        {kapali && <Notice tone="warn">{t('stok.malKabul.kapandi')}</Notice>}
+        {d?.egitim ? <Notice tone="warn">{t('stok.malKabul.egitim')}</Notice> : kapali && <Notice tone="warn">{t('stok.malKabul.kapandi')}</Notice>}
+        {!!d?.eksik && <Notice tone="warn">{t('stok.malKabul.eksik', { sayi: d.eksik })}</Notice>}
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -146,7 +148,7 @@ function OkutmaSatiri({ o, kapali, geriAliniyor, onGeriAl }: { o: StokOkutmaDTO;
         <span className="block text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{ad}</span>
         <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums [overflow-wrap:anywhere]">{alt}</span>
         <span className="mt-1 flex flex-wrap gap-1.5">
-          <Badge tone={o.durum === 'gitti' ? 'success' : o.durum === 'yazilmadi' ? 'danger' : 'info'}>{t(`stok.malKabul.durum.${o.durum}`)}</Badge>
+          <Badge tone={o.durum === 'gitti' ? 'success' : o.durum === 'yazilmadi' ? 'danger' : o.durum === 'denetle' ? 'warning' : 'info'}>{t(`stok.malKabul.durum.${o.durum}`)}</Badge>
           {o.geriAlindi && <Badge>{t('stok.malKabul.geriAlindi')}</Badge>}
         </span>
       </span>

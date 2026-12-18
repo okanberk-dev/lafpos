@@ -36,6 +36,20 @@ export const STOK_OLAY_BEKLE_MS = 2_000;
 export const STOK_OLAY_ADET_EN_COK = 9_999;
 export const STOK_OLAY_KOD_EN_COK = 80;
 
+/**
+ * Görünmeyen karakterler (panelin `GORUNMEZ`'i, Asil yönetim paneli src/lib/perakende/katalog.ts): denetim (Cc, ör. GS1 ayırıcı
+ * `\x1D`), biçim (Cf), eşi olmayan vekil (Cs), göz ardı edilebilen karakterler ve braille boşluğu
+ */
+const GORUNMEZ = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/**
+ * Okunan kodun gönderilen hali: panelin `aramaMetni`'yle aynı kural (görünmeyen karakterler atılır, NFC, baştaki ve sondaki
+ * boşluk atılır, iç boşluklar teke iner). Yalnız görünmeyen karakterden oluşan kod boş kalır (kasada 400; panele gitmez)
+ */
+export function okutmaKodu(s: string): string {
+  return s.replace(GORUNMEZ, '').normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
 /** Panelde açık mal kabul (belge listesinin `acik`'i; sayımınki KP-55b'de) */
 export interface StokAcikBelgeDTO {
   belge: number;
@@ -44,8 +58,11 @@ export interface StokAcikBelgeDTO {
   acildi: number;
 }
 
-/** Kasadan okutma: `gitti` panel aldı, `yazilmadi` panel belgeyi kapattı ya da kaydı kabul etmedi */
-export type StokOkutmaDurumu = 'bekliyor' | 'gitti' | 'yazilmadi';
+/**
+ * Kasadan okutma: `gitti` panel aldı, `yazilmadi` panel belgeyi kapattı ya da kaydı kabul etmedi, `denetle` gönderim gitti
+ * ama panel o gönderimin bazı okutmalarını yazmadı (yanıt yalnız sayı verir: hangileri olduğu kasada bilinmez)
+ */
+export type StokOkutmaDurumu = 'bekliyor' | 'gitti' | 'yazilmadi' | 'denetle';
 
 export interface StokOkutmaDTO {
   id: string;
@@ -72,6 +89,10 @@ export interface StokMalKabulDTO {
   toplam: number;
   bekleyen: number;
   yazilmadi: number;
+  /** Panelin yazmadığı okutma sayısı (`denetle` durumlu gönderimlerin toplamı) */
+  eksik: number;
+  /** Kasa deneme modunda (kurulum modu ya da eğitim cihazı): okutma kapalı */
+  egitim: boolean;
 }
 
 /** Uygulanan belge (Yönetim › Stok) */

@@ -7,6 +7,7 @@ import {
   STOK_BELGE_SEVIYESI,
   STOK_OLAY_BEKLE_MS,
   STOK_OLAY_TOPLU,
+  okutmaKodu,
   type StokAcikBelgeDTO,
   type StokBekleyenBelgeDTO,
   type StokBelgeDurumuDTO,
@@ -604,8 +605,12 @@ function acikMalKabuller(d: Durum = oku()): StokAcikBelgeDTO[] {
   return hazir() && d.alan ? (d.acik ?? []) : [];
 }
 
-/** Okutulacak belge açık mı: değilse 409 (kasa listeyi yeniden alınca görünür) */
+/**
+ * Okutulacak belge açık mı: değilse 409 (kasa listeyi yeniden alınca görünür). Deneme modunda (kurulum modu ya da eğitim
+ * cihazı) okutma yok: olay gövdesinde `egitim` alanı yok, okutma panelin gerçek belgesine yazılırdı (409 `training_mode`)
+ */
 function acikBelge(belge: number): { sube: string } {
+  if (trainingMode()) throw new HttpError(409, ileti('hata.okutma_deneme'), 'training_mode');
   const h = hazir();
   if (!h) throw new HttpError(409, 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', 'panel_bagli_degil');
   if (!acikMalKabuller().some((b) => b.belge === belge)) throw new HttpError(409, ileti('hata.mal_kabul_kapali', { belge }), 'mal_kabul_kapali');
@@ -633,8 +638,11 @@ function okutmaYaz(k: OlayKaydi, now: number) {
  */
 export function malKabulOkut(user: { name: string }, belge: number, girdi: { kod: string; adet: number }, now = Date.now()): StokOkutmaDTO {
   const h = acikBelge(belge);
-  const kod = girdi.kod.trim();
+  const kod = okutmaKodu(girdi.kod);
+  if (!kod) throw new HttpError(400, ileti('hata.okutma_kod_bos'), 'kod_bos');
   const urun = tx((t) => okutulanUrun(t, kod));
+  // Panel kesirli birimli ürünün olayını yazmaz (`adetle_sayilmiyor`, yanıtta sessiz): kasa bildiği ürünü baştan reddeder
+  if (urun?.kesirli) throw new HttpError(409, ileti('hata.okutma_kesirli'), 'adetle_sayilmiyor');
   const k: OlayKaydi = {
     yol: OLAY_TURU,
     baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
@@ -665,7 +673,7 @@ export function malKabulGeriAl(user: { name: string }, belge: number, olay: stri
 /** Mal kabul penceresi (GET /api/stock/mal-kabul/:belge) */
 export function malKabulDurumu(belge: number): StokMalKabulDTO {
   const acik = acikMalKabuller().some((b) => b.belge === belge);
-  return tx((t) => belgeOkutmalari(t, belge, acik));
+  return tx((t) => belgeOkutmalari(t, belge, acik, trainingMode()));
 }
 
 let olayZamani: ReturnType<typeof setTimeout> | null = null;
@@ -794,6 +802,18 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
   return { sent, failed };
 }
 
+/**
+ * Olay gönderiminin 200 yanıtındaki sayılar (`{ ok, simdi, yazilan, yinelenen }`). Sayılar okunamazsa gönderim bütünüyle yazılmış
+ * sayılır (eski panel ya da bozuk yanıt; yanlış "denetleyin" uyarısı verilmez)
+ */
+function olayYaniti(json: unknown, gonderilen: number): { yazilan: number; yinelenen: number } {
+  const o = json && typeof json === 'object' ? (json as { yazilan?: unknown; yinelenen?: unknown }) : {};
+  const sayi = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  const yazilan = sayi(o.yazilan);
+  const yinelenen = sayi(o.yinelenen);
+  return yazilan == null || yinelenen == null ? { yazilan: gonderilen, yinelenen: 0 } : { yazilan, yinelenen };
+}
+
 /** Bir gönderimde en çok bu kadar olay (sözleşme: 200 olay ve 64 KB; uzun kod ve adla 100 olay 40 KB'ın altında) */
 const OLAY_GONDERIM_EN_COK = 100;
 
@@ -805,6 +825,9 @@ const OLAY_GONDERIM_EN_COK = 100;
 async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
   let sent = 0;
   let failed = 0;
+  // Deneme modunda okutma gönderilmez. Deneme açılmadan önce okutulanlar gerçek okutmadır: düşürülmez, kuyrukta bekler ve
+  // deneme kapanınca gider (belge o arada kapandıysa panel `belge_kapali` der, "yazılmadı" olur)
+  if (trainingMode()) return { sent, failed };
   const now = Date.now();
   const rows = db
     .select()
@@ -833,24 +856,44 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
       const url = new URL('/api/panel/pos/stok/belge/olaylar', env.lafmaliyetUrl);
       url.searchParams.set('sube', b.sube);
       const deneme = parca[0]!.attempts + 1;
-      let s: BildirimSonucu;
+      let s: BildirimSonucu | { ok: true; olay: { yazilan: number; yinelenen: number } };
+      let govdeAni = '';
       try {
         // Gövde her denemede kurulur: `gonderim` kuyrukta beklemeyi saymasın (sözleşme › Bildirimler)
-        const govde = { v: b.v, sube: b.sube, kasa: b.kasa, belge: b.belge, gonderim: new Date().toISOString(), olaylar: parca.map((r) => (r.payload as OlayKaydi).olay) };
+        govdeAni = new Date().toISOString();
+        const govde = { v: b.v, sube: b.sube, kasa: b.kasa, belge: b.belge, gonderim: govdeAni, olaylar: parca.map((r) => (r.payload as OlayKaydi).olay) };
         const res = await signedFetch(env.lafmaliyetToken, 'POST', url, govde, stokBelgeZamanlama.gonderSuresiMs);
-        s = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
+        const y = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
+        s = y.ok ? { ...y, olay: olayYaniti(res.json, parca.length) } : y;
       } catch (e) {
         // Zaman aşımında panel yazmış olabilir: aynı olay kimlikleriyle yeniden denenir, panel yinelenen der
         s = { ok: false, metin: networkErrorText(e), bekle: stokBelgeZamanlama.bildirimBekleme(deneme) };
       }
       const t1 = Date.now();
       if (s.ok) {
-        db.update(schema.outbox)
-          .set({ sentAt: t1, attempts: deneme, lastError: null })
-          .where(inArray(schema.outbox.id, parca.map((r) => r.id)))
-          .run();
+        // Panel olay başına reddi (adetle sayılmayan ürün, çok yüksek toplam, bulunamayan geri alma) 200 içinde sayıyla bildirir:
+        // yazılan ve yinelenen gönderilenden azsa gönderimin kayıtları "panelde denetleyin" olur, denetim kaydına yazılır
+        const eksik = s.ok && 'olay' in s ? Math.max(0, parca.length - s.olay.yazilan - s.olay.yinelenen) : 0;
+        const fx = new Effects();
+        tx((t) => {
+          t.update(schema.outbox)
+            .set({ sentAt: t1, attempts: deneme, lastError: null, response: eksik ? { eksik, gonderim: govdeAni } : null })
+            .where(inArray(schema.outbox.id, parca.map((r) => r.id)))
+            .run();
+          if (eksik) {
+            fx.audit(t, {
+              action: 'stok.okutma_eksik',
+              severity: 'uyari',
+              entity: 'stok_belge',
+              entityId: String(b.belge),
+              message: `Mal kabul #${b.belge}: Asil yönetim paneli kasadan gönderilen ${parca.length} okutmanın ${eksik} tanesini yazmadı (adetle sayılmayan ürün, çok yüksek toplam ya da bulunamayan geri alma olabilir); panelde belgeyi denetleyin`,
+              data: { belge: b.belge, olay: parca.length, eksik, yol: OLAY_TURU },
+            });
+          }
+        });
+        fx.flush();
         sent += parca.length;
-        console.info(`[stok belgesi] bildirim=olaylar belge=${b.belge} olay=${parca.length} sonuc=ok`);
+        console.info(`[stok belgesi] bildirim=olaylar belge=${b.belge} olay=${parca.length} sonuc=ok${eksik ? ` eksik=${eksik}` : ''}`);
         continue;
       }
       const kalan = g.slice(i);

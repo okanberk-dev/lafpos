@@ -73,7 +73,8 @@ const KATALOG = new Map([
   [BARKOD.nevresim, 184],
   [BARKOD.havlu, 185],
 ]);
-type Cevap = Response | 'ag' | 'yazip-kop' | null;
+/** `son-atla`: panel gönderimin son olayını yazmaz, 200 ile sayıları döner (olay başına sessiz ret: `adetle_sayilmiyor` gibi) */
+type Cevap = Response | 'ag' | 'yazip-kop' | 'son-atla' | null;
 const panel = {
   acik: [] as unknown[],
   isaret: 1,
@@ -131,6 +132,7 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
       olaylariYaz(g.belge, `kasa:${g.kasa}`, g.olaylar);
       throw new TypeError('fetch failed');
     }
+    if (h === 'son-atla') return Response.json({ ok: true, simdi, ...olaylariYaz(g.belge, `kasa:${g.kasa}`, g.olaylar.slice(0, -1)) });
     if (h) return h;
     return Response.json({ ok: true, simdi, ...olaylariYaz(g.belge, `kasa:${g.kasa}`, g.olaylar) });
   }
@@ -142,6 +144,7 @@ let client: typeof import('../server/db/client');
 let sb: typeof import('../server/sync/stok-belgesi');
 let bd: typeof import('../server/sync/baglanti-dagitim');
 let internet: typeof import('../server/lib/internet');
+let ayarlar: typeof import('../server/lib/settings');
 
 beforeAll(async () => {
   h = await startApp();
@@ -149,6 +152,7 @@ beforeAll(async () => {
   sb = await import('../server/sync/stok-belgesi');
   bd = await import('../server/sync/baglanti-dagitim');
   internet = await import('../server/lib/internet');
+  ayarlar = await import('../server/lib/settings');
   const { env } = await import('../server/env');
   Object.assign(env, { lafmaliyetUrl: PANEL, lafmaliyetToken: 'l'.repeat(40) });
   globalThis.fetch = sahtePanel as typeof fetch;
@@ -192,6 +196,8 @@ describe('mağaza kasası', () => {
   beforeAll(async () => {
     const { profilHaber } = await import('../server/sync/panel-profil');
     expect(['uygulandi', 'ayni']).toContain(profilHaber(PERAKENDE_KE));
+    // Gerçek kullanım (deneme modunda okutma kapalı; ayrı test)
+    ayarlar.updateSettings({ demoMode: false, okcProvider: 'kapali' });
     for (const [who, pin] of Object.entries(PINS)) await h.login(who, pin);
     const kat = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
     const yeni = async (body: Record<string, unknown>) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, ...body })).id;
@@ -382,5 +388,95 @@ describe('mağaza kasası', () => {
     const r = await okut(7, BARKOD.havlu);
     expect(r.status).toBe(409);
     expect((r.json as unknown as { code: string }).code).toBe('mal_kabul_kapali');
+  });
+
+  describe('inceleme düzeltmeleri', () => {
+    beforeAll(async () => {
+      await liste([{ id: 9, tur: 'mal_kabul', acildi: '2026-12-18T09:00:00.000Z' }]);
+    });
+    const gidenSayisi = () => kutu().length;
+
+    it('deneme modunda okutma ve geri alma 409 training_mode, kayıt yok; önceden kuyruğa girenler deneme bitince gider', async () => {
+      panel.istekler = [];
+      internet.noteUnreachable(new TypeError('fetch failed'));
+      const once = (await okut(9, BARKOD.nevresim, 2)).json;
+      internet.noteReachable();
+      ayarlar.updateSettings({ demoMode: true });
+      try {
+        const n = gidenSayisi();
+        const r = await okut(9, BARKOD.nevresim);
+        expect(r.status).toBe(409);
+        expect((r.json as unknown as { code: string }).code).toBe('training_mode');
+        const g = await h.call('patron', 'POST', '/stock/mal-kabul/9/geri-al', { olay: once.id });
+        expect(g.status).toBe(409);
+        expect((g.json as unknown as { code: string }).code).toBe('training_mode');
+        expect(gidenSayisi()).toBe(n);
+        // Kuyruktaki gerçek okutma deneme sürerken gitmez, düşmez
+        await gonder();
+        expect(olayIstekleri()).toEqual([]);
+        const p = await pencere(9);
+        expect([p.egitim, p.bekleyen]).toEqual([true, 1]);
+      } finally {
+        ayarlar.updateSettings({ demoMode: false });
+      }
+      await gonder();
+      expect(olayIstekleri()).toHaveLength(1);
+      expect(OLAYLAR_SEMASI.parse(panel.govdeler.at(-1)).olaylar.map((o) => o.id)).toEqual([once.id]);
+      expect((await pencere(9)).egitim).toBe(false);
+    });
+
+    it('kesirli birimli ürün (metre, kg) kasada 409; görünmez karakterler atılır, yalnız onlardan oluşan kod 400', async () => {
+      const kat = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
+      await h.ok('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 120000, name: 'Keten kumaş', barcode: '6001234567913', saleUnit: 'metre' });
+      const n = gidenSayisi();
+      const r = await okut(9, '6001234567913');
+      expect(r.status).toBe(409);
+      expect((r.json as unknown as { code: string }).code).toBe('adetle_sayilmiyor');
+      const bos = await okut(9, '\u001d\u200b\u001d');
+      expect(bos.status).toBe(400);
+      expect((bos.json as unknown as { code: string }).code).toBe('kod_bos');
+      expect(gidenSayisi()).toBe(n);
+      // GS1 ayırıcısı ve sıfır genişlikli boşluk kodun içinden atılır: ürün bulunur, panele temiz kod gider
+      const a = await okut(9, '\u001d6001234567906\u200b');
+      expect(a.status).toBe(200);
+      expect(a.json).toMatchObject({ ad: 'Havlu Gri', barkod: BARKOD.havlu });
+      await gonder();
+      expect(OLAYLAR_SEMASI.parse(panel.govdeler.at(-1)).olaylar.at(-1)!.barkod).toBe(BARKOD.havlu);
+    });
+
+    it('panel gönderimin bir olayını yazmazsa (200, sayıyla) gönderimin satırları "panelde denetleyin", denetim kaydı', async () => {
+      panel.istekler = [];
+      panel.olayHatasi = () => 'son-atla';
+      const ids = [(await okut(9, BARKOD.havlu)).json.id, (await okut(9, BARKOD.havlu, 4)).json.id];
+      await gonder();
+      expect(olayIstekleri()).toHaveLength(1);
+      expect(panel.belgeler.get(9)!.has(ids[0]!)).toBe(true);
+      expect(panel.belgeler.get(9)!.has(ids[1]!)).toBe(false);
+      const p = await pencere(9);
+      expect(p.eksik).toBe(1);
+      expect(p.okutmalar.filter((o) => ids.includes(o.id)).map((o) => o.durum)).toEqual(['denetle', 'denetle']);
+      expect(p.bekleyen).toBe(0);
+      const kayit = client.db.select().from(client.schema.auditLog).all().filter((r) => r.action === 'stok.okutma_eksik');
+      expect(kayit).toHaveLength(1);
+      // Yeniden gönderilmez; sonraki tam yazılan gönderim "Panelde"
+      panel.olayHatasi = null;
+      const yeni = (await okut(9, BARKOD.havlu)).json.id;
+      await gonder();
+      expect(olayIstekleri()).toHaveLength(2);
+      expect(OLAYLAR_SEMASI.parse(panel.govdeler.at(-1)).olaylar.map((o) => o.id)).toEqual([yeni]);
+      const p2 = await pencere(9);
+      expect(p2.okutmalar.find((o) => o.id === yeni)!.durum).toBe('gitti');
+      expect(p2.eksik).toBe(1);
+    });
+
+    it('saklama süresini geçen düşürülmüş okutma kayıtları yeni kayıtla silinir', async () => {
+      const dusen = kutu().filter((r) => r.response && r.sentAt == null);
+      expect(dusen.length).toBeGreaterThan(0);
+      const eski = Date.now() - 91 * 86_400_000;
+      for (const r of dusen) client.db.update(client.schema.outbox).set({ createdAt: eski }).where(eq(client.schema.outbox.id, r.id)).run();
+      expect((await okut(9, BARKOD.havlu)).status).toBe(200);
+      const kalan = new Set(kutu().map((r) => r.id));
+      expect(dusen.some((r) => kalan.has(r.id))).toBe(false);
+    });
   });
 });

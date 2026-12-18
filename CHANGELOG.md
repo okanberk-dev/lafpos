@@ -8,7 +8,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Mağazada panelde açılan mal kabule kasadan okuyucuyla ürün okutulur: Yönetim › Stok'ta açık mal kabulün "Okut"
   penceresinde okutulan ürünler ve adetleri Asil yönetim panelindeki aynı belgeye eklenir, telefondan okutulanlarla
-  toplanır. İnternet yokken okutmalar kasada bekler, gelince bir kez gider; yanlış okutma "Geri al" ile düzelir.
+  toplanır. İnternet yokken okutmalar kasada bekler, gelince bir kez gider; yanlış okutma "Geri al" ile düzelir. Deneme
+  modunda okutma kapalıdır.
 
 ## 0.71.1 (18 Aralık 2026)
 

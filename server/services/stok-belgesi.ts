@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
 import {
   STOK_BELGE_TURLERI,
   STOK_CIKIS_NEDENLERI,
@@ -475,8 +475,15 @@ const govdeOf = (g: BildirimBaglami, b: { id: number; surum: number }) => ({ v: 
 
 function kayitYaz(t: Tx, dedupeKey: string, kayit: BildirimKaydi | OlayKaydi, now: number) {
   t.insert(schema.outbox).values({ target: STOK_BELGE_HEDEF, kind: kayit.yol, dedupeKey, payload: kayit, createdAt: now, nextAttemptAt: now }).run();
+  // Saklama süresini geçen gönderilmiş kayıtlar; okutmada düşürülen ya da reddedilen (`response` dolu, gönderilmemiş) kayıtlar da
   t.delete(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), isNotNull(schema.outbox.sentAt), lt(schema.outbox.createdAt, now - SAKLA_MS)))
+    .where(
+      and(
+        eq(schema.outbox.target, STOK_BELGE_HEDEF),
+        or(isNotNull(schema.outbox.sentAt), and(eq(schema.outbox.kind, OLAY_TURU), isNotNull(schema.outbox.response))),
+        lt(schema.outbox.createdAt, now - SAKLA_MS),
+      ),
+    )
     .run();
 }
 
@@ -693,17 +700,18 @@ export function olayKaydiMi(p: unknown): p is OlayKaydi {
  * Okunan kodun kasa ürünü: satış ekranının okutmasıyla aynı arama (barkod `barkodYaz`, stok kodu `urunKoduYaz`, ikisinde de
  * GTIN denkleri; iki sorgu da koşar). Tek ürün eşleşmezse null: olay yalnız okunan kodla gider, panel kendi kataloğuyla eşler
  */
-export function okutulanUrun(t: Tx, kod: string): { id: string; ad: string; perakendeId: number | null } | null {
+export function okutulanUrun(t: Tx, kod: string): { id: string; ad: string; perakendeId: number | null; kesirli: boolean } | null {
   const d = okunanDegerler(kod);
   const P = schema.products;
-  const bulunan = new Map<string, { id: string; ad: string; perakendeId: number | null }>();
+  const bulunan = new Map<string, { id: string; ad: string; perakendeId: number | null; kesirli: boolean }>();
   for (const [kolon, degerler] of [
     [P.barcode, d.barcode],
     [P.sku, d.sku],
   ] as const) {
     if (!degerler.length) continue;
-    for (const r of t.select({ id: P.id, name: P.name, extSource: P.extSource, extId: P.extId }).from(P).where(inArray(kolon, degerler)).limit(3).all()) {
-      bulunan.set(r.id, { id: r.id, ad: r.name, perakendeId: urunPerakendeKimligi(r) });
+    for (const r of t.select({ id: P.id, name: P.name, saleUnit: P.saleUnit, extSource: P.extSource, extId: P.extId }).from(P).where(inArray(kolon, degerler)).limit(3).all()) {
+      // Kesirli birim (metre, kg) panelde adetle sayılmaz (panelin `adetleSayilir`'ı: adet, çift, takım, paket)
+      bulunan.set(r.id, { id: r.id, ad: r.name, perakendeId: urunPerakendeKimligi(r), kesirli: !!r.saleUnit && KESIRLI_BIRIMLER.includes(r.saleUnit) });
     }
   }
   return bulunan.size === 1 ? [...bulunan.values()][0]! : null;
@@ -725,7 +733,19 @@ function belgeKayitlari(t: Tx, belge: number) {
     .filter((r) => olayKaydiMi(r.payload));
 }
 
-const olayDurumu = (r: { sentAt: number | null; response: Record<string, unknown> | null }): StokOkutmaDurumu => (r.sentAt != null ? 'gitti' : r.response ? 'yazilmadi' : 'bekliyor');
+/**
+ * Gönderim gitti ama panel bazı olaylarını yazmadı (yanıtın `yazilan + yinelenen`'i gönderilenden az; panel olay başına reddi
+ * yanıtta adlandırmaz): o gönderimin kayıtlarında `response.eksik` (yazılmayan sayı) ve `response.gonderim` (gönderimin anı)
+ */
+export interface EksikYazim {
+  eksik: number;
+  gonderim: string;
+}
+const eksikYazim = (r: { response: Record<string, unknown> | null }): EksikYazim | null =>
+  r.response && typeof r.response.eksik === 'number' && typeof r.response.gonderim === 'string' ? (r.response as unknown as EksikYazim) : null;
+
+const olayDurumu = (r: { sentAt: number | null; response: Record<string, unknown> | null }): StokOkutmaDurumu =>
+  r.sentAt != null ? (eksikYazim(r) ? 'denetle' : 'gitti') : r.response ? 'yazilmadi' : 'bekliyor';
 
 /** Kasanın bu belgeye okuttuğu olay (kimliğiyle) ve durumu; geri alınmış mı */
 export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKaydi; durum: StokOkutmaDurumu; geriAlindi: boolean } | null {
@@ -740,21 +760,26 @@ export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKa
 const OKUTMA_LISTESI = 100;
 
 /** Mal kabul penceresi: bu kasanın okuttukları (en yenisi üstte), net adet, bekleyen ve yazılmayan sayısı */
-export function belgeOkutmalari(t: Tx, belge: number, acik: boolean): StokMalKabulDTO {
+export function belgeOkutmalari(t: Tx, belge: number, acik: boolean, egitim: boolean): StokMalKabulDTO {
   const rows = belgeKayitlari(t, belge);
   const geriAlinan = new Set(rows.filter((r) => olayDurumu(r) !== 'yazilmadi').map((r) => (r.payload as OlayKaydi).olay.geriAlinan).filter((x): x is string => !!x));
   let toplam = 0;
   let bekleyen = 0;
   let yazilmadi = 0;
+  /** Gönderim başına yazılmayan sayı (bir gönderimin kayıtları aynı sayıyı taşır) */
+  const eksikler = new Map<string, number>();
   const okutmalar: StokOkutmaDTO[] = rows.map((r) => {
     const k = r.payload as OlayKaydi;
     const durum = olayDurumu(r);
     if (durum === 'yazilmadi') yazilmadi++;
     else toplam += k.olay.adet;
+    const e = eksikYazim(r);
+    if (e) eksikler.set(e.gonderim, e.eksik);
     if (durum === 'bekliyor') bekleyen++;
     return { id: k.olay.id, ad: k.ozet?.ad ?? null, barkod: k.olay.barkod, adet: k.olay.adet, at: r.createdAt, durum, geriAlinan: k.olay.geriAlinan, geriAlindi: geriAlinan.has(k.olay.id) };
   });
-  return { belge, acik, okutmalar: okutmalar.reverse().slice(0, OKUTMA_LISTESI), toplam, bekleyen, yazilmadi };
+  const eksik = [...eksikler.values()].reduce((a, b) => a + b, 0);
+  return { belge, acik, okutmalar: okutmalar.reverse().slice(0, OKUTMA_LISTESI), toplam, bekleyen, yazilmadi, eksik, egitim };
 }
 
 /** Gönderilmeyi bekleyen okutma sayısı (düşürülen ve reddedilen sayılmaz) */
