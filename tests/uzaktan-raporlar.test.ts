@@ -23,6 +23,8 @@ const SECRET = 'r'.repeat(40);
 const MUDUR = PINS.mudur;
 const store = new Map<string, string>();
 const posted: { path: string; days: string[] }[] = [];
+/** Sürüm kaydı (`HGET surum <dükkân>`): yalnız testin koyduğu dükkânlar; öteki HGET eskisi gibi kayıtsız */
+const surumlar = new Map<string, string>();
 let offline = false;
 let h: Harness;
 let today: string;
@@ -62,6 +64,7 @@ function redis([cmd, ...args]: string[]): unknown {
   if (cmd === 'SET') return (store.set(args[0]!, args[1]!), 'OK');
   if (cmd === 'INCR') return (store.set(args[0]!, String(Number(store.get(args[0]!) ?? 0) + 1)), Number(store.get(args[0]!)));
   if (cmd === 'DEL') return (store.delete(args[0]!), 1);
+  if (cmd === 'HGET' && surumlar.has(args[1]!)) return surumlar.get(args[1]!)!;
   return 1;
 }
 
@@ -300,6 +303,104 @@ describe('uzaktan raporlar', () => {
     const till = await h.call<string>('patron', 'GET', `/reports/export.csv?type=saatlik&from=${r.from}&to=${r.to}`);
     // Test yardımcısı yanıtı metin okur (BOM düşer)
     expect(`\uFEFF${till.json}`).toBe(toCsv(csvRows('saatlik', rep.hourlyReport(r))));
+  });
+
+  it('başka para birimli şubenin CSV\'si şubenin biçiminde (virgül ayraç, noktalı ondalık, ISO tarih); Türk lirası şubede bayt bayt bugünkü', async () => {
+    const rep = await import('../server/services/reports');
+    const { GET, POST } = await import('../api/uzaktan');
+    const { csvBicimi, csvRows, toCsv } = await import('@shared/report-csv');
+    const { token } = (await (await POST(new Request(`${CLOUD}/api/uzaktan?yol=uzaktan/giris`, { method: 'POST' }))).json()) as { token: string };
+    const csv = async (type: string, r: { from: string; to: string }) => {
+      const res = await GET(new Request(`${CLOUD}/api/uzaktan?yol=reports/export.csv&from=${r.from}&to=${r.to}&type=${type}`, { headers: { authorization: `Bearer ${token}` } }));
+      expect(res.status, type).toBe(200);
+      return Buffer.from(await res.arrayBuffer()).toString('utf8');
+    };
+    const r = { from: addDays(today, -10), to: today };
+    const tr = { adisyonlar: await csv('adisyonlar', r), saatlik: await csv('saatlik', r) };
+    expect(tr.adisyonlar).toBe(toCsv(csvRows('adisyonlar', rep.checksReport(r, null))));
+    expect(tr.adisyonlar.split('\r\n')[0]).toBe('\uFEFFNo;Durum;Tür;Yer;Açılış;Kapanış;Garson;Adet;Tutar;Ödeme');
+    // Şubenin sürüm kaydı başka para birimini söylüyor (kasanın itmesi `p`'yi yalnız Türk lirası değilse yazar)
+    surumlar.set('default', JSON.stringify({ at: NOW, p: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 2 } }));
+    try {
+      const b = csvBicimi(2);
+      const ke = await csv('adisyonlar', r);
+      expect(ke).toBe(toCsv(csvRows('adisyonlar', rep.checksReport(r, null), false, b), b));
+      const [baslik, ilk] = ke.split('\r\n');
+      expect(baslik).toBe('\uFEFFNo,Durum,Tür,Yer,Açılış,Kapanış,Garson,Adet,Tutar,Ödeme');
+      // Açılış ISO tarihle, tutar noktalı ondalıkla (binlik ayraçsız)
+      expect(ilk).toMatch(/^\d+,[^,]*,[^,]*,[^,]*,\d{4}-\d{2}-\d{2} \d{2}:\d{2},/);
+      expect(ilk).toMatch(/,\d+\.\d{2},/);
+      expect(ke).not.toContain(';');
+      expect(await csv('saatlik', r)).toBe(toCsv(csvRows('saatlik', rep.hourlyReport(r), false, b), b));
+      // Satırlar (ve sayıları) aynı, yalnız biçim değişir
+      expect(ke.split('\r\n')).toHaveLength(tr.adisyonlar.split('\r\n').length);
+    } finally {
+      surumlar.delete('default');
+    }
+    expect(await csv('adisyonlar', r)).toBe(tr.adisyonlar);
+    expect(await csv('saatlik', r)).toBe(tr.saatlik);
+  });
+
+  it('vergi kodlu şubede Ciro\'nun KDV dökümü oran ve kodla ayrı satır; kodlar toplanınca oran başına tutarlar aynı; kodsuz veride eskisi gibi', async () => {
+    const { sumSummary } = await import('../api/uzaktan');
+    const { vergiDokumuTopla } = await import('@shared/vergi');
+    type Kdv = RemoteDayReport['kdv'];
+    const s0 = { list: 0, gross: 0, comp: 0, disc: 0, svc: 0, odenmez: 0, zayi: 0, voided: 0, items: 0, tips: 0, guests: 0, tableSales: 0, paidClosed: 0, paidOpen: 0, onlineOrders: 0, onlineAmount: 0 };
+    const gunu = (date: string, kdv: Kdv) =>
+      ({ v: 1, date, at: 0, n: 1, closed: true, z: [1], s: { ...s0, rev: kdv.reduce((a, k) => a + k[1], 0), receipts: 2 }, pay: [], types: [], kdv, closes: [], prod: [], hours: [], clock: [], staff: [] }) as unknown as RemoteDayReport;
+    // Kenya mağazası: %0 sıfır oranlı (C) ve muaf (A) aynı oranda, %16 (B); iki gün
+    const kodlu = [
+      gunu('2026-12-01', [
+        [0, 3000, 3000, 0, 'A'],
+        [0, 7000, 7000, 0, 'C'],
+        [16, 11600, 10000, 1600, 'B'],
+      ]),
+      gunu('2026-12-02', [
+        [0, 500, 500, 0, 'C'],
+        [16, 2320, 2000, 320, 'B'],
+        [0, 100, 100, 0, 'A'],
+      ]),
+    ];
+    const r = { from: '2026-12-01', to: '2026-12-02' };
+    const an = Date.parse('2026-12-02T15:00:00Z');
+    const yeni = sumSummary(r, kodlu, [], an, '2026-12-02');
+    expect(yeni.kdv).toEqual([
+      { rate: 0, code: 'A', gross: 3100, base: 3100, kdv: 0 },
+      { rate: 0, code: 'C', gross: 7500, base: 7500, kdv: 0 },
+      { rate: 16, code: 'B', gross: 13920, base: 12000, kdv: 1920 },
+    ]);
+    // Kasadaki dökümün kuralıyla aynı anahtar ve sıra (shared/vergi.ts; uzakta `exempt` yok)
+    expect(yeni.kdv).toEqual(vergiDokumuTopla(kodlu.flatMap((d) => d.kdv.map(([rate, gross, base, kdv, code]) => ({ rate, ...(code ? { code } : {}), gross, base, kdv }))), null));
+    // Kodlar toplanınca oran başına tutarlar yalnız oranla gruplamanın (önceki sürüm) sonucuyla aynı; KDV toplamı ve ciro dökümü aynı
+    const oranBasina = (rows: { rate: number; gross: number; base: number; kdv: number }[]) => {
+      const m = new Map<number, [number, number, number]>();
+      for (const k of rows) {
+        const x = m.get(k.rate) ?? [0, 0, 0];
+        m.set(k.rate, [x[0] + k.gross, x[1] + k.base, x[2] + k.kdv]);
+      }
+      return [...m.entries()].sort((a, b) => a[0] - b[0]);
+    };
+    const yalnizOran = oranBasina(kodlu.flatMap((d) => d.kdv.map(([rate, gross, base, kdv]) => ({ rate, gross, base, kdv }))));
+    expect(oranBasina(yeni.kdv)).toEqual(yalnizOran);
+    expect(yalnizOran).toEqual([
+      [0, [10600, 10600, 0]],
+      [16, [13920, 12000, 1920]],
+    ]);
+    expect(yeni.waterfall.kdv).toBe(1920);
+    expect(yeni.waterfall.netExKdv).toBe(yeni.netSales - 1920);
+    // Kodsuz veri (Türkiye'nin bütün kasaları): satır oran başına, `code` alanı hiç yok, alan sırası eskisi gibi
+    const kodsuz = kodlu.map((d) => ({ ...d, kdv: d.kdv.map(([rate, gross, base, kdv]) => [rate, gross, base, kdv]) as Kdv }));
+    const eski = sumSummary(r, kodsuz, [], an, '2026-12-02');
+    expect(eski.kdv).toEqual([
+      { rate: 0, gross: 10600, base: 10600, kdv: 0 },
+      { rate: 16, gross: 13920, base: 12000, kdv: 1920 },
+    ]);
+    expect(eski.kdv.map((k) => Object.keys(k))).toEqual([
+      ['rate', 'gross', 'base', 'kdv'],
+      ['rate', 'gross', 'base', 'kdv'],
+    ]);
+    // Dökümün dışındaki her alan iki veride aynı
+    expect({ ...yeni, kdv: null }).toEqual({ ...eski, kdv: null });
   });
 
   it('ek veride neden, müşteri adı ve telefonu, maliyet yok; para ve tarih biçimi kasayla aynı', async () => {

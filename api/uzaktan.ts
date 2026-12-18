@@ -35,7 +35,8 @@ import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../share
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
 import type { PatronStats } from '../shared/today-stats';
 import { type CheckRow, crossPayIn, type ItemListRow, mergeChecks, mergeOdenmez, mergePlatforms, mergeRows, prepFrom, reportStatsDates, type StatsDayReport, type StatsPatron, statsFromReports, sumOffDevice } from '../shared/remote-calc.js';
-import { CSV_TYPES, type CsvType, csvRows, toCsv } from '../shared/report-csv.js';
+import { CSV_TYPES, type CsvBicim, csvBicimi, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
+import { vergiAnahtari, vergiSirasi } from '../shared/vergi.js';
 import { CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
@@ -1614,7 +1615,9 @@ export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], now
   const receipts = sum((d) => d.s.receipts);
   const pays = new Map<string, { name: string; zField: string; amount: number; count: number }>();
   const types = new Map<string, { type: string; orders: number; amount: number }>();
-  const kdv = new Map<number, { rate: number; gross: number; base: number; kdv: number }>();
+  // KDV oran başına; vergi kodlu şubede (KP-6b, günün beşinci öğesi) oran ve kod başına: aynı orandaki iki kod (%0 sıfır
+  // oranlı ile muaf) iki satır. Anahtar ve sıra kasadakiyle aynı (shared/vergi.ts); kodsuz satırda alan yok, bugünkü gibi
+  const kdv = new Map<string, { rate: number; code?: string; gross: number; base: number; kdv: number }>();
   for (const d of days) {
     for (const [name, zField, amount, count] of d.pay) {
       const row = pays.get(name) ?? { name, zField, amount: 0, count: 0 };
@@ -1628,12 +1631,13 @@ export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], now
       row.amount += amount;
       types.set(type, row);
     }
-    for (const [rate, gross, base, k] of d.kdv) {
-      const row = kdv.get(rate) ?? { rate, gross: 0, base: 0, kdv: 0 };
+    for (const [rate, gross, base, k, code] of d.kdv) {
+      const key = vergiAnahtari({ rate, code });
+      const row = kdv.get(key) ?? { rate, ...(code ? { code } : {}), gross: 0, base: 0, kdv: 0 };
       row.gross += gross;
       row.base += base;
       row.kdv += k;
-      kdv.set(rate, row);
+      kdv.set(key, row);
     }
   }
   const totalPaid = [...pays.values()].reduce((a, p) => a + p.amount, 0);
@@ -1656,7 +1660,7 @@ export function sumSummary(range: Range, days: DayRep[], prevDays: DayRep[], now
     range,
     asOf: nowMs,
     waterfall: { list: sum((d) => d.s.list), complimentary: sum((d) => d.s.comp), discounts: sum((d) => d.s.disc), service: sum((d) => d.s.svc), revenue: netSales, kdv: kdvTotal, netExKdv: netSales - kdvTotal },
-    kdv: [...kdv.values()].sort((a, b) => a.rate - b.rate),
+    kdv: [...kdv.values()].sort(vergiSirasi),
     reconciliation: { paidClosed, difference: paidClosed - netSales, paidOpen: sum((d) => d.s.paidOpen) - cross },
     tableSales,
     perGuest: guests ? Math.round(tableSales / guests) : null,
@@ -2200,7 +2204,10 @@ async function serveReports(path: string, url: URL, demo: Snapshot | null, shop:
   // Kasanın son itmesinin sürümü (nabız dahil; gün açıkken 5, kapalıyken 15 dakikada bir): rapor itmesi yalnız değişen
   // günde gider, "bugün" ve kıyasın "aynı saate kadar"ı onunla kasanın şimdiki zamanına yakın kalır (tek küçük komut)
   // Yalnız Ciro (kıyas) ve dönemi verilmemiş istek için: öteki sekmelerde verilen dönemin günleri yeter
-  const pulseP = kind === 'summary' || !explicit ? redis('HGET', VERSIONS_KEY, shop).then(parseVersion, () => null) : Promise.resolve(null);
+  // CSV şubenin biçimiyle (KP-11): başka para birimli şubenin sürüm kaydı `p` taşır. Dönemi verilmiş CSV'de de okunur,
+  // ama saate karışmaz (CSV'nin "bugün"ü eskisi gibi rapor itmesinden)
+  const surumP = kind === 'summary' || kind === 'export.csv' || !explicit ? redis('HGET', VERSIONS_KEY, shop).then(parseVersion, () => null) : Promise.resolve(null);
+  const pulseP = kind === 'summary' || !explicit ? surumP : Promise.resolve(null);
   let live = explicit ? null : readMeta((await redis('GET', reportMetaKey(shop))) as string | null);
   const clock = (pulse: SnapVersion | null) => {
     const nowMs = pulse ? Math.max(live?.at ?? 0, pulse.at) : (live?.at ?? Date.now());
@@ -2233,7 +2240,8 @@ async function serveReports(path: string, url: URL, demo: Snapshot | null, shop:
   const days = byDate(fillHistory(dates, parsed<DayRep>(raws.slice(0, dates.length)), history, today, make));
   const prev = byDate(fillHistory(prevDates, parsed<DayRep>(raws.slice(dates.length, dates.length + prevDates.length)), history, today, make));
   const extras = parsed<RemoteDayExtra>(raws.slice(dates.length + prevDates.length));
-  return reportOf(kind, url, r, days, prev, extras, nowMs, today, live?.cat, true, historyBlock(r, days, store?.urunler || store?.urunlerAylik?.length ? store : null, today));
+  const para = kind === 'export.csv' ? subeParasi((await surumP)?.p) : null;
+  return reportOf(kind, url, r, days, prev, extras, nowMs, today, live?.cat, true, historyBlock(r, days, store?.urunler || store?.urunlerAylik?.length ? store : null, today), para ? csvBicimi(para.kesir) : TR_CSV);
 }
 
 /**
@@ -2306,7 +2314,7 @@ export function pushedHistoryBlock(r: Range, days: DayRep[]): HistoryBlock | nul
   return { kaynak: latest.kaynak!, block: { from, to, rows: rows ?? [] }, shown: full ? 'tam' : 'kismi' };
 }
 
-function reportOf(kind: string, url: URL, r: Range, days: DayRep[], prev: DayRep[], extras: RemoteDayExtra[], nowMs: number, today: string, cat?: Record<string, string>, remote = false, hist: HistoryProductsBlock | null = null): Response {
+function reportOf(kind: string, url: URL, r: Range, days: DayRep[], prev: DayRep[], extras: RemoteDayExtra[], nowMs: number, today: string, cat?: Record<string, string>, remote = false, hist: HistoryProductsBlock | null = null, csv: CsvBicim = TR_CSV): Response {
   // Dönemin bir kısmı uzakta saklanmıyor (kasa yalnız son 400 günü iter): her JSON yanıt en eski günü taşır, sayfa
   // "uzakta yalnız … sonrası var" der. 422 değil: dönemin kalan kısmı yine işe yarar
   const avail = remote && r.from < oldestRemoteDay(today) ? oldestRemoteDay(today) : null;
@@ -2315,7 +2323,7 @@ function reportOf(kind: string, url: URL, r: Range, days: DayRep[], prev: DayRep
   if (kind === 'hourly') return out(sumHourly(r, days));
   if (kind === 'products') return out(sumProducts(r, days, cat, hist));
   if (kind === 'staff') return out(sumStaff(r, days));
-  return serveExtra(kind, url, r, days, extras, cat, out);
+  return serveExtra(kind, url, r, days, extras, cat, out, csv);
 }
 
 /**
@@ -2347,7 +2355,7 @@ const istanbulHour = (ms: number) => Number(istanbulHourFmt.format(new Date(ms))
  * Ek sekmeler (hazırlama, kalem listeleri, adisyonlar, iadeler, platformlar, CSV): günlük veri shared/remote-calc.ts
  * ile kasadaki dönem raporunun kuralıyla birleşir. Eski kasanın günlerinde ek veri yoksa o günler boş sayılır
  */
-function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: RemoteDayExtra[], cat?: Record<string, string>, out: (data: object) => Response = json): Response {
+function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: RemoteDayExtra[], cat?: Record<string, string>, out: (data: object) => Response = json, csv: CsvBicim = TR_CSV): Response {
   // Kasada sınırı aşınca kısaltılan listeler: düşen satırlar toplamda sayılır, liste "kısaltıldı" der
   const items = (k: 'iptal' | 'ikram' | 'indirim' | 'happy') => {
     const rows = mergeRows<ItemListRow>(extras.map((x) => x.lists?.[k] ?? []));
@@ -2389,12 +2397,13 @@ function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: Re
     return out({ range: r, total: rows.reduce((a, x) => a + x.amount, 0), count: rows.length, rows });
   }
   if (kind === 'platforms') return out(platforms());
-  // CSV: kasadaki satırlar (shared/report-csv.ts); maliyet ve komisyon yok
+  // CSV: kasadaki satırlar (shared/report-csv.ts); maliyet ve komisyon yok. Biçim şubenin: Türk lirası şubede Excel'in Türkçe
+  // ayarı (bugünkü), başka para birimli şubede virgül ayraç, noktalı ondalık, şubenin kesri (kasanın işlem kodları listesi gibi)
   const type = url.searchParams.get('type') ?? '';
   if (!(CSV_TYPES as readonly string[]).includes(type)) return fail(400, 'CSV türü anlaşılamadı', 'bad_query');
   const t = type as CsvType;
   const rep = t === 'urunler' ? sumProducts(r, days, cat) : t === 'adisyonlar' ? checks(null) : t === 'saatlik' ? sumHourly(r, days) : t === 'platformlar' ? platforms() : items(t);
-  return new Response(toCsv(csvRows(t, rep, false)), {
+  return new Response(toCsv(csvRows(t, rep, false, csv), csv), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="asilpos-${t}-${r.from}_${r.to}.csv"`, 'cache-control': 'no-store' },
   });
 }
@@ -2654,7 +2663,14 @@ async function handle(req: Request): Promise<Response> {
           const res = await serveTumu(new Request(url), await versions(), url.origin);
           return res.ok ? ((await res.json()) as TumuYaniti) : null;
         },
-        dukkanlar: async () => shopList(await versions()),
+        // Başka para birimli şube (KP-11) birimiyle: tek şube araçları tutarı o birimle okur. Sürüm kaydı zaten okundu
+        dukkanlar: async () => {
+          const vs = await versions();
+          return (await shopList(vs)).map((d) => {
+            const para = subeParasi(vs.map[d.id]?.p);
+            return para ? { ...d, para } : d;
+          });
+        },
         bugun: () => businessDateOf(Date.now()),
       },
     });

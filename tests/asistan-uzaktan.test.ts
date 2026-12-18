@@ -434,6 +434,62 @@ describe('okuma araçları', () => {
     expect(fis).toMatchObject({ fisSayisi: 4, misafir: 6, satilanUrun: 9 });
   });
 
+  it('başka para birimli şubede tek şube araçları tutarı şubenin parasıyla okur (içteki kıyas, ödeme ve ürün satırları dahil); Türk lirası şubenin çıktısı aynı', async () => {
+    const araclar = ['bugun_ciro', 'fis_sayisi_ortalama_sepet', 'odeme_turleri', 'indirim_ikram_iptal', 'en_cok_satanlar', 'saatlik_yogunluk', 'donem_kiyasi', 'platformlar'];
+    const tuzlaOnce = new Map<string, string>();
+    for (const a of araclar) tuzlaOnce.set(a, (await oku(a, { sube: 'Tuzla' })).text);
+    const marinaTl = (await oku('bugun_ciro', { sube: 'Marina' })).body.veri;
+    expect(marinaTl).not.toHaveProperty('paraBirimi');
+    expect(marinaTl.ciroOkunur).toBe('8.000,00 ₺');
+    // Marina'nın sürüm kaydı başka para birimini söylüyor (kasanın itmesi `p`'yi yalnız Türk lirası değilse yazar)
+    const surum = JSON.parse(store.get(`${REDIS_ONEKI}surum`)!) as Record<string, string>;
+    surum[MARINA] = JSON.stringify({ ...JSON.parse(surum[MARINA]!), p: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } });
+    store.set(`${REDIS_ONEKI}surum`, JSON.stringify(surum));
+    const ciro = (await oku('bugun_ciro', { sube: 'Marina' })).body.veri;
+    expect(ciro).toMatchObject({ sube: 'Marina', ciro: 800000, paraBirimi: 'KES', ciroOkunur: 'KES\u00a08,000', ortalamaSepetOkunur: 'KES\u00a02,000' });
+    expect(ciro.kiyas.ciroOkunur).toMatch(/^KES\u00a0/);
+    const odeme = (await oku('odeme_turleri', { sube: 'Marina' })).body.veri;
+    expect(odeme).toMatchObject({ paraBirimi: 'KES', toplamOkunur: 'KES\u00a08,000' });
+    expect(odeme.odemeler.find((p: { ad: string }) => p.ad === 'Kredi kartı')).toMatchObject({ tutar: 400050, tutarOkunur: 'KES\u00a04,001' });
+    const urun = (await oku('en_cok_satanlar', { sube: 'Marina' })).body.veri;
+    expect(urun.urunler[0]).toMatchObject({ ciro: 900000, ciroOkunur: 'KES\u00a09,000' });
+    const ind = (await oku('indirim_ikram_iptal', { sube: 'Marina' })).body.veri;
+    expect(ind).toMatchObject({ indirimOkunur: 'KES\u00a020', iadeOkunur: 'KES\u00a00' });
+    const saat = (await oku('saatlik_yogunluk', { sube: 'Marina' })).body.veri;
+    expect(saat.enYogun.ciroOkunur).toBe('KES\u00a08,000');
+    // Bütün tek şube araçlarında Türk lirası simgesi yok
+    for (const a of araclar) {
+      const r = await oku(a, { sube: 'Marina' });
+      expect(r.body.veri.paraBirimi, a).toBe('KES');
+      expect(r.text, a).not.toContain('₺');
+    }
+    // Türk lirası şubenin (Tuzla) çıktısı bayt bayt aynı: alan yok, "₺"
+    for (const a of araclar) expect((await oku(a, { sube: 'Tuzla' })).text, a).toBe(tuzlaOnce.get(a));
+    expect(tuzlaOnce.get('bugun_ciro')).toContain('₺');
+    expect(tuzlaOnce.get('bugun_ciro')).not.toContain('paraBirimi');
+  });
+
+  it('çıktı süzgeci: içteki nesne üstün para birimini alır, kendi birimi varsa o geçer; birim yoksa Türk lirası', () => {
+    expect(guvenliCikti({ paraBirimi: 'KES', ciro: 526000, kiyas: { ciro: 100 }, satirlar: [{ tutar: 5000 }, { paraBirimi: 'TRY', tutar: 5000 }] })).toEqual({
+      paraBirimi: 'KES',
+      ciro: 526000,
+      ciroOkunur: 'KES\u00a05,260',
+      kiyas: { ciro: 100, ciroOkunur: 'KES\u00a01' },
+      satirlar: [
+        { tutar: 5000, tutarOkunur: 'KES\u00a050' },
+        // Türk lirası "başka birim" sayılmaz: üstünkü geçer (Tümü'nün satırı Türk lirasıysa alanı hiç taşımaz)
+        { paraBirimi: 'TRY', tutar: 5000, tutarOkunur: 'KES\u00a050' },
+      ],
+    });
+    expect(guvenliCikti({ subeler: [{ paraBirimi: 'KES', ciro: 100 }, { ciro: 100 }], toplam: { ciro: 100 } })).toEqual({
+      subeler: [
+        { paraBirimi: 'KES', ciro: 100, ciroOkunur: 'KES\u00a01' },
+        { ciro: 100, ciroOkunur: '1,00 ₺' },
+      ],
+      toplam: { ciro: 100, ciroOkunur: '1,00 ₺' },
+    });
+  });
+
   it('çıktı süzgeci: maliyet alanı atılır, para ve yüzde okunur biçimle; metin temizliği denetim karakterini atar', () => {
     expect(guvenliCikti({ ciro: 100, cost: 50, maliyet: 10, urunler: [{ ad: 'a', margin: 0.4, karlilik: 1, ciro: 250050, payYuzde: 12.3 }] })).toEqual({
       ciro: 100,

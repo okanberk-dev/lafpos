@@ -132,7 +132,9 @@ ortam "hazır değil" sayılır.
 Para birimi (KP-11, 1. dilim): `acik_adisyon` ve `sube_karsilastirma` başka para birimiyle çalışan şubenin satırına
 `paraBirimi` ekler ve okunur tutarı o birimle yazar ("KES 5,260"); `sube_karsilastirma`da `toplam` yalnız Türk lirasıyla
 çalışan şubelerin, öteki şubenin satırında `toplamaDahil: false`, kendi günü (`tarih`) ve `not`. Bütün şubeler Türk lirasıyla
-çalışırken çıktı aynı. Tek şubenin rapor araçları (`bugun_ciro` ve ötekiler) henüz Türk lirası yazar (sonraki dilim).
+çalışırken çıktı aynı. Tek şubenin rapor araçları (`bugun_ciro` ve ötekiler; 3. dilim) başka para birimli şubede çıktıya
+`paraBirimi` ekler (şubenin sürüm kaydındaki `p`); `guvenliCikti` birimi içteki nesnelere de geçirir (kıyas, ödeme, ürün,
+saat satırları), bütün okunur tutarlar o birimle. Türk lirası şubede alan yok, çıktı bayt bayt aynı.
 
 Dönem: `bugun`, `dun`, `bu_hafta`, `gecen_hafta`, `bu_ay`, `gecen_ay`, `son_7_gun`, `son_30_gun` ya da açık
 `baslangic`/`bitis` (en çok 400 gün; Raporlar'ın kuralı). Birden çok şubede şube verilmezse araç "adaylar"la sorar.

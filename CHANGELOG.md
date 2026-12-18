@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.74.1 (18 Aralık 2026)
+
+- AsilPOS Uzaktan'da başka para birimiyle çalışan şubenin raporları kendi biçiminde: Ciro'nun KDV dökümünde aynı
+  orandaki vergi kodları (sıfır oranlı ve muaf) ayrı satırda görünür, raporların CSV'si şubenin biçiminde (virgül ayraç,
+  noktalı ondalık) iner, Kasa Asistanı o şubenin tutarlarını kendi parasıyla okur. Türkiye şubelerinin raporları ve
+  CSV'leri değişmedi.
+
 ## 0.74.0 (18 Aralık 2026)
 
 - Mağaza fişinin altında okutulabilir iade kodu basılır. İade ekranında bu kod okutulunca satış tek adımda açılır; satış
