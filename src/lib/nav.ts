@@ -162,6 +162,18 @@ export function iadeDonusu(state: unknown): string | null {
 }
 
 /**
+ * Satış ekranından İade'ye geçişin adres durumu: geldiği satış ve (KS21) satış ekranında okutulan fiş kodu. Kodla gelen İade
+ * o kodla aranmış açılır (`iadeKodu`)
+ */
+export const iadeDurumu = (satis: string, kod?: string) => (kod ? { satis, kod } : { satis });
+
+/** İade'ye satış ekranından okutulan fiş koduyla gelindiyse kod (KS21; KP-19/5); öbür yollarda null */
+export function iadeKodu(state: unknown): string | null {
+  const kod = (state as { kod?: unknown } | null | undefined)?.kod;
+  return typeof kod === 'string' && kod ? kod : null;
+}
+
+/**
  * İade aramasında bulunan bugünün fişi Siparişler › Kapanan'da (KS14; KP-19/3): İade ekranının bağlantısı fişin kimliğini
  * ve numarasını adres durumunda verir (`state: { kapanan: { id, no } }`); Siparişler Kapanan sekmesinde, fişin numarasıyla
  * aranmış ve dökümü açık gelir (kalem iadesi, satışın iptali). Adresle ya da menüden açılan Siparişler'de null

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
+import { fisKoduCoz } from '@shared/fis-kodu';
 import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
@@ -22,7 +23,7 @@ import { openCounterSale } from '@/lib/counter';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
-import { useSetNavOrigin } from '@/lib/nav';
+import { iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
@@ -311,6 +312,12 @@ function Satis({ id }: { id: string }) {
 
   const bulunamadi = (kod: string) => {
     uyar();
+    // Ürün olmayan kod satış fişinin iade koduysa (KS21; KP-19/5): iade yetkisi olan kasiyere "İadeye git" (İade bu kodla
+    // aranmış açılır, "Satışa dön" bu satışa döner). Yetkisiz kasiyerde ve bozuk kodda bulunamayan ürün uyarısı
+    if (iadeVar && fisKoduCoz(kod).durum === 'gecerli') {
+      toast.warn(t('perakende.fisKodu'), { action: { label: t('perakende.iadeyeGit'), run: () => navigate('/iade', { state: iadeDurumu(id, kod) }) } });
+      return;
+    }
     toast.warn(t('perakende.bulunamadi', { kod }), {
       action: {
         label: t('perakende.aramadaAc'),
@@ -969,7 +976,7 @@ function Satis({ id }: { id: string }) {
     { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
-    { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: { satis: order.id } }), show: iadeVar },
+    { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: iadeDurumu(order.id) }), show: iadeVar },
     // Müşteri ekranı (KS17): cihazın ayarı, satışın durumuna bakmaz. Ekranı yalnız ödeme alan yazabildiğinden (sunucu) ona görünür
     {
       key: 'ekran',

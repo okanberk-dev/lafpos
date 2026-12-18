@@ -10,6 +10,8 @@ import type { BootstrapDTO, CompKind, IadeBelgesiDTO, OrderDTO, PaymentDTO, Publ
 import type { ZSummary } from '@shared/types';
 import type { ClosedOrderDetailDTO } from '@shared/history';
 import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
+import { barkodCizimi } from '@shared/barkod128';
+import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik } from '@shared/profil-ekranlari';
@@ -537,11 +539,34 @@ export function BillReceipt({
       )}
       <Hr />
       <KdvRows rows={t.kdv} dil={dil} />
+      {magaza && order.fisKodu && <IadeKodu kod={order.fisKodu} dil={dil} />}
       {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
         <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
         {boot.settings.receiptFooter && <div className="rc-pre rc-foot-note">{boot.settings.receiptFooter}</div>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Satış fişinin iade kodu (KS21; KP-19/4): Code 128 (shared/barkod128.ts), yazı alanı genişliğinde, iki yanda 10 modül sessiz
+ * bölgeyle; altında dörtlü gruplarla okunur yazısı (İade aramasına elle de yazılır). Yalnız mağaza düzeninde ve sunucu kodu
+ * verdiyse (shared/fis-kodu.ts: mağaza, iade açık, fiş dili Türkçe değil): kafenin ve Türkiye mağazasının fişi bayt bayt aynı.
+ * Çizgiler SVG dikdörtgeni (`crispEdges`): doğrudan basmada fişle birlikte 576 noktaya, yazdırmada kâğıda ölçeklenir; modül
+ * 80 mm'de ~3,5, 58 mm'de ~2,3 nokta
+ */
+function IadeKodu({ kod, dil }: { kod: string; dil: Dil }) {
+  const { genislik, cubuklar } = barkodCizimi(kod);
+  return (
+    <div className="rc-barkod" data-fis-kodu={kod}>
+      <div className="rc-small">{cevir(dil, 'fis.iadeKodu')}</div>
+      <svg className="rc-barkod-cizgi" viewBox={`0 0 ${genislik} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
+        {cubuklar.map((c) => (
+          <rect key={c.x} x={c.x} y={0} width={c.w} height={1} />
+        ))}
+      </svg>
+      <div className="rc-small rc-barkod-yazi">{fisKoduGorunumu(kod)}</div>
     </div>
   );
 }

@@ -1006,6 +1006,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'fis.zNo': 'Z no.',
   // Müşavir teyidine açık: vergi faturası olmadığını açıkça söyler (docs/09-KENYA-PERAKENDE.md §7.2)
   'fis.alt': 'THIS IS NOT A TAX INVOICE',
+  'fis.iadeKodu': 'Returns code',
   'fis.isyeriAlt': 'MERCHANT COPY · NOT A TAX INVOICE',
   // Gün sonu (Z), ara rapor (X), teslim ve deneme fişi (KP-19/1)
   'fis.z.baslik': 'END OF DAY · Z {no}',
@@ -1469,6 +1470,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'perakende.salt': 'This sale is closed; reopen it from Actions to change it',
   'perakende.bulunamadi': 'No product with barcode {kod}',
   'perakende.aramadaAc': 'Search',
+  'perakende.fisKodu': 'The scanned code is a receipt’s returns code',
+  'perakende.iadeyeGit': 'Go to return',
   'perakende.secBaslik': 'Choose the product',
   'perakende.secAlt': '{kod} is on more than one product. Fix the duplicate barcode in Admin › Products',
   'perakende.pencereAcik': 'Scanned item not added: close the open window first',
@@ -1830,6 +1833,9 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.iade_uygun_degil.online': 'An order paid online isn’t refunded at the till',
   'hata.iade_uygun_degil.denemeKipi': 'In training mode only receipts from training days can be returned',
   'hata.iade_uygun_degil.denemeGunu': 'Receipts from training days can’t be returned in live mode',
+  'hata.fis_kodu_bozuk': 'The receipt code didn’t read correctly: scan it again or search by receipt no.',
+  'hata.fis_kodu_sube': 'This receipt is from another branch; return it at that branch',
+  'hata.fis_kodu_kasa': 'This receipt is from another till in this branch; return it at that till',
   'hata.iade_sure_disi.gun': 'The receipt is past the {sure}-day return period ({gecen} days): a late return needs a manager’s approval',
   'hata.note_required.diger': 'Enter a note for the “Other” reason',
   'hata.iade_stok_durumu': 'All units of one item are returned in one stock state (sellable or damaged): make a separate return for each',

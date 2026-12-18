@@ -92,7 +92,7 @@ describe('mağaza satış ekranının İşlemler menüsü', () => {
     const kapi = /const iadeVar = useEk\('magazaIade'\) && can\('iade\.yap'\);/;
     expect(satis).toMatch(kapi);
     expect(src('src/pages/cash/CashPage.tsx')).toMatch(kapi);
-    expect(satis).toMatch(/\{ key: 'iade', icon: <Undo2 \/>, label: t\('perakende\.iade'\), hint: t\('perakende\.iadeIpucu'\), run: \(\) => navigate\('\/iade', \{ state: \{ satis: order\.id \} \}\), show: iadeVar \}/);
+    expect(satis).toMatch(/\{ key: 'iade', icon: <Undo2 \/>, label: t\('perakende\.iade'\), hint: t\('perakende\.iadeIpucu'\), run: \(\) => navigate\('\/iade', \{ state: iadeDurumu\(order\.id\) \}\), show: iadeVar \}/);
     expect(ROLE_DEFAULTS.kasiyer).toContain('iade.yap');
     expect(ROLE_DEFAULTS.garson).not.toContain('iade.yap');
   });

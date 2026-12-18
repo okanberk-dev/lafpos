@@ -12,6 +12,9 @@
  * İngilizcesi (`kes-en-`; KP-19) mağaza ve kafe düzeniyle, eğitim gününün damgasıyla ayrıca çizilir: aynı denetimler, bir de
  * kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
  *
+ * Mağaza fişinin iade kodu (KS21; `kes-en-iade-kodu`, `kes-en-egitim-iade-kodu`) her kâğıtta görüntüden çözülür: yazıcının
+ * çözünürlüğündeki ekran görüntüsü yazıcının eşiğiyle siyaha çevrilir, Code 128 okunur (e2e/barkod-coz.mjs).
+ *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
  * toplamda gövdeden büyük olmayan yazı; ürün adından küçük seçenek ve not; siyah dışında renk ve zemin; geniş kâğıtta
@@ -25,6 +28,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { pngdenCoz } from './barkod-coz.mjs';
 import { ROOT } from './lib.mjs';
 
 const OUT = join(ROOT, 'e2e/out');
@@ -37,7 +41,7 @@ const OUT = join(ROOT, 'e2e/out');
 async function loadPrint() {
   const built = await build({
     // Para ayarı fiş bileşenleriyle aynı modülden: Kenya şilini örnekleri aynı paketle çizilir
-    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts'; export { paraProfiliniKur } from './src/lib/para.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
+    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts'; export { paraProfiliniKur } from './src/lib/para.ts'; export { fisKoduUret } from './shared/fis-kodu.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
     bundle: true,
     write: false,
     platform: 'node',
@@ -301,7 +305,7 @@ const kenyaGunu = {
  * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
  * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
  */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt }) {
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt, fisKoduUret }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
   const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
@@ -309,6 +313,8 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimRece
   const masada = { ...magazaSatisi, type: 'masa', tableName: 'Garden 12', guests: 3, serviceRate: 10, totals: { ...magazaSatisi.totals, service: 105_800 } };
   // Eğitim kipindeki kasa (açılış verisi: gün açık, `trainingDay` sunucunun trainingDayNow'ı)
   const egitimGunu = { ...magaza, day: { id: 'D1', closedAt: null }, integrations: { deneme: true, trainingDay: true } };
+  // Uç değerli iki kod: en büyük Z ve fiş no, en küçükleri (Code C'de 00 ve 99 simgeleri)
+  const kodlar = [fisKoduUret({ sube: '907', kasa: '314', zNo: 99_999, no: 99_999, dogrulama: '999' }), fisKoduUret({ sube: '000', kasa: '001', zNo: 1, no: 1, dogrulama: '000' })];
   const samples = [
     ['fis', createElement(BillReceipt, { order: magazaSatisi, boot: magaza, sizeLabel })],
     ['fis-odenmemis', createElement(BillReceipt, { order: { ...magazaSatisi, paid: 0, payments: [] }, boot: magaza, sizeLabel })],
@@ -336,8 +342,11 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimRece
     ['egitim-fis', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id }, boot: egitimGunu, sizeLabel })],
     ['egitim-gun-sonu-z', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: kenyaGunu, closedAt: AT, trainingDay: true })],
     ['egitim-teslim', createElement(TeslimReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, closedAt: AT, by: 'Christabel Nyambura Wairimu', to: 'Owner', amount: 35_000_000, keep: null, trainingDay: true })],
+    // Satış fişinin iade kodu (KS21): müşteri nüshasında ve eğitim gününün fişinde; kâğıdın görüntüsünden çözülür
+    ['iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel, copy: true }), kodlar[0]],
+    ['egitim-iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
   ];
-  return samples.map(([name, element]) => ({ name, html: renderToStaticMarkup(element) }));
+  return samples.map(([name, element, kod]) => ({ name, html: renderToStaticMarkup(element), ...(kod ? { kod } : {}) }));
 }
 
 function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt }) {
@@ -532,7 +541,12 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
             const host = page.locator(`[data-fis="${s.name}"]`);
             const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, wide: paper.wide, bold: BOLD, big: BIG });
             for (const x of found.seen) seen.add(x);
-            await host.screenshot({ path: join(OUT, `fis-${paper.key}-${s.name}.png`) });
+            const png = await host.screenshot({ path: join(OUT, `fis-${paper.key}-${s.name}.png`) });
+            // İade kodu (KS21): kâğıdın yazıcı çözünürlüğündeki görüntüsünden Code 128 okunur (yazıcının eşiğiyle siyaha çevrilir)
+            if (s.kod) {
+              const okunan = pngdenCoz(png);
+              if (okunan.kod !== s.kod || okunan.farkli.length || okunan.satir < 20) found.problems.push(`iade kodu okunmadı: ${JSON.stringify(okunan)} (beklenen ${s.kod})`);
+            }
             if (found.problems.length) throw new Error(found.problems.slice(0, 6).join('; '));
             results.push({ name, ok: true });
           } catch (e) {

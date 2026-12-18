@@ -2434,6 +2434,20 @@ html[class~='dark'] {
 .rc-total .rc-r {
   margin-left: auto;
 }
+/* Satış fişinin iade kodu (KS21; print.tsx `IadeKodu`): Code 128 yazı alanı genişliğinde, sessiz bölge SVG'nin içinde */
+.rc-barkod {
+  margin-top: 2mm;
+  text-align: center;
+}
+.rc-barkod-cizgi {
+  display: block;
+  width: 100%;
+  height: 12mm;
+  margin: 1mm 0 0.5mm;
+}
+.rc-barkod-yazi {
+  letter-spacing: 0.06em;
+}
 .rc-foot {
   margin-top: 2mm;
   text-align: center;

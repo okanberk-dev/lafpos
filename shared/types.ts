@@ -697,6 +697,11 @@ export interface OrderDTO {
   updatedAt: number;
   /** Mağazada bekletilen açık satış (KP-15b); beklemeyen satışta ve kafede alan yok */
   bekletme?: { parkedAt: number; parkedBy: string | null; label: string | null };
+  /**
+   * Satış fişinin iade kodu (KS21; shared/fis-kodu.ts): yalnız mağaza kasasında (iade açık, fiş dili Türkçe değil) ve kasada
+   * satılmış satışta. Kafede ve Türkiye'nin fişinde alan yok
+   */
+  fisKodu?: string;
 }
 
 /** Mağazanın bekleyen satışı (KP-15b; GET /api/orders/bekleyenler): satış ekranının "Bekleyen satışlar" listesi */

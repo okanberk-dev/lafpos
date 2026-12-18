@@ -1076,6 +1076,8 @@ export const tr = {
   'fis.belge.eFatura': 'e-Fatura',
   'fis.zNo': 'Z no',
   'fis.alt': 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR',
+  // Satış fişinin iade kodunun başlığı (KS21; yalnız dili Türkçe olmayan mağaza fişinde basılır)
+  'fis.iadeKodu': 'İade kodu',
   'fis.isyeriAlt': 'İŞYERİ NÜSHASI · MALİ DEĞERİ YOKTUR',
   // Gün sonu (Z), ara rapor (X), teslim ve deneme fişi (KP-19/1). Türkçesi kâğıttaki eski metnin bayt bayt aynısı
   // (tests/fixtures/fis-tr.golden.json, fis-dili-tr.golden.json, fis-kes.golden.json)
@@ -1555,6 +1557,8 @@ export const tr = {
   'perakende.salt': 'Bu satış kapandı; değiştirmek için İşlemler’den yeniden açın',
   'perakende.bulunamadi': '{kod}: bu barkodla ürün yok',
   'perakende.aramadaAc': 'Aramada aç',
+  'perakende.fisKodu': 'Okutulan kod bir satış fişinin iade kodu',
+  'perakende.iadeyeGit': 'İadeye git',
   'perakende.secBaslik': 'Ürünü seçin',
   'perakende.secAlt': '{kod} birden çok üründe. Yinelenen barkodu Yönetim › Ürünler’de düzeltin',
   'perakende.pencereAcik': 'Okutulan ürün eklenmedi: önce açık pencereyi kapatın',
@@ -1935,6 +1939,9 @@ export const tr = {
   'hata.iade_uygun_degil.online': 'Online ödenmiş siparişin iadesi kasadan yapılmaz',
   'hata.iade_uygun_degil.denemeKipi': 'Deneme kipinde yalnız deneme günlerinin fişi iade edilir',
   'hata.iade_uygun_degil.denemeGunu': 'Deneme günlerinin fişi gerçek kipte iade edilmez',
+  'hata.fis_kodu_bozuk': 'Fiş kodu okunamadı: yeniden okutun ya da fiş no ile arayın',
+  'hata.fis_kodu_sube': 'Bu fiş başka bir şubenin; iadesi o şubede yapılır',
+  'hata.fis_kodu_kasa': 'Bu fiş bu şubenin başka bir kasasının; iadesi o kasada yapılır',
   'hata.iade_sure_disi.gun': 'Fiş {sure} günlük iade süresinin dışında ({gecen} gün): süre dışı iade yetkili onayıyla yapılır',
   'hata.note_required.diger': '"Diğer" nedeninde açıklama yazılmalı',
   'hata.iade_stok_durumu': 'Aynı kalemin adetleri tek stok durumuyla iade edilir (satılabilir ya da hasarlı): ikisi için ayrı iade yapın',

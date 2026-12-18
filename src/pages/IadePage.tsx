@@ -18,7 +18,8 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useKisaTarih, useT } from '@/lib/dil';
-import { iadeDonusu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
+import { iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
+import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { fisKabiDili, IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
 import { toast } from '@/lib/toast';
@@ -38,7 +39,10 @@ export default function IadePage() {
   const [siparisId, setSiparisId] = useState<string | null>(null);
   const [belge, setBelge] = useState<IadeBelgesiDTO | null>(null);
   // Satış ekranından gelindiyse o satış: rayda Satış etkin görünür, "Satışa dön" ona döner
-  const donus = iadeDonusu(useLocation().state);
+  const konum = useLocation();
+  const donus = iadeDonusu(konum.state);
+  // Satış ekranında okutulan fiş kodu (KS21): ilk aramada bir kez kullanılır (dökümden geri dönünce yeniden aranmaz)
+  const [ilkKod, setIlkKod] = useState(() => iadeKodu(konum.state));
   useSetNavOrigin(donus ? '/satis' : null);
   const bitti = !!boot.day && !!belge;
 
@@ -60,7 +64,7 @@ export default function IadePage() {
         ) : siparisId ? (
           <FisDokumu orderId={siparisId} onGeri={() => setSiparisId(null)} onBitti={setBelge} />
         ) : (
-          <FisAra onSec={setSiparisId} />
+          <FisAra onSec={setSiparisId} ilkKod={ilkKod} kodKullanildi={() => setIlkKod(null)} />
         )}
         {boot.day && !siparisId && !belge && <BugununIadeleri />}
       </div>
@@ -101,7 +105,11 @@ function odemeSirasi(payments: IadeAramaSatiri['payments'], kod: string) {
   return [...payments.filter(eslesir).map((p) => ({ ...p, eslesti: true })), ...payments.filter((p) => !eslesir(p)).map((p) => ({ ...p, eslesti: false }))];
 }
 
-function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
+/**
+ * Fişi bul. Okuyucu ekranda kurulu (KS21; KP-19/4): fişin iade kodu (ya da fiş no, işlem kodu) kutuya odaklanılmadan da okutulur,
+ * kutuya yazılır ve aranır; kod tek satışa çıkınca döküm açılır. Satış ekranından kodla gelince (`ilkKod`) bir kez aranır
+ */
+function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => void; ilkKod?: string | null; kodKullanildi?: () => void }) {
   const t = useT();
   const kisaTarih = useKisaTarih();
   const [aranan, setAranan] = useState('');
@@ -119,13 +127,13 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
   const [hata, setHata] = useState<string | null>(null);
   const alan = useRef<HTMLInputElement>(null);
 
-  const ara = async (e?: FormEvent) => {
+  const ara = async (e?: FormEvent, metin = q) => {
     e?.preventDefault();
     setBusy(true);
     setHata(null);
     try {
       const body = {
-        q: q.trim() || null,
+        q: metin.trim() || null,
         from: from || null,
         to: to || null,
         min: min.trim() ? parseTL(min) : null,
@@ -136,15 +144,35 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
       if (!r) return;
       setSonuc(r.rows);
       setBugunku(r.todayRows ?? []);
-      setAranan(islemKoduNormal(q));
+      setAranan(islemKoduNormal(metin));
       // Okutulan ya da yazılan kod tek fişe çıktıysa doğrudan açılır (bugünün fişi de eşleştiyse seçim kasiyerin)
-      if (r.rows.length === 1 && q.trim() && !r.todayRows?.length) onSec(r.rows[0]!.orderId);
+      if (r.rows.length === 1 && metin.trim() && !r.todayRows?.length) onSec(r.rows[0]!.orderId);
     } catch (err) {
+      // Bozuk ya da başka şubenin fiş kodu (KS21): önceki aramanın sonucu kalmaz, yalnız ileti
+      if (err instanceof ApiError && err.code?.startsWith('fis_kodu_')) {
+        setSonuc(null);
+        setBugunku([]);
+      }
       setHata(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
+  const okutulanla = (kod: string) => {
+    setQ(kod);
+    void ara(undefined, kod);
+  };
+  useOkuyucu(true, (okutma) => {
+    const kod = okutma.kod.trim();
+    if (kod) okutulanla(kod);
+  });
+  const araRef = useRef(okutulanla);
+  araRef.current = okutulanla;
+  useEffect(() => {
+    if (!ilkKod) return;
+    kodKullanildi?.();
+    araRef.current(ilkKod);
+  }, [ilkKod, kodKullanildi]);
 
   return (
     <Card title={t('iade.ara.baslik')}>

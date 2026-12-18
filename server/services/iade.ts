@@ -23,6 +23,7 @@ import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { paraKesri } from '@shared/money';
 import { trainingDayNow } from '../lib/settings';
 import { calcFor, orderItems, orderPayments } from './dto';
+import { fisKoduSatisi } from './fis-kodu';
 import { koduTasir } from './islem-kodu';
 import { getOpenDay, requireOpenDay } from './orders';
 import { stokIadeHareketi } from './stok';
@@ -241,10 +242,17 @@ export interface IadeAramaGirdisi {
   sureDisi?: boolean;
 }
 
-/** Aranan metnin koşulu: fiş no (`12`, `#12`) ya da ödemenin işlem kodu (normal biçimde, baştan, en az 4 karakter); ikisi de değilse null */
+/**
+ * Aranan metnin koşulu: fişin iade kodu (KS21; okutulan ya da yazılan 22 rakam: yalnız o satış, bozuk ya da başka şubenin
+ * kodu hata, server/services/fis-kodu.ts), fiş no (`12`, `#12`) ya da ödemenin işlem kodu (normal biçimde, baştan, en az 4
+ * karakter); hiçbiri değilse null
+ */
 function aramaKosulu(t: Tx | DB, ham: string) {
   const O = schema.orders;
   const P = schema.payments;
+  const satis = fisKoduSatisi(t, ham);
+  // Bu kasanın kodu ama satış yok: hiçbir fişle eşleşmeyen koşul (arama boş döner)
+  if (satis !== undefined) return eq(O.id, satis ?? '');
   const kod = islemKoduNormal(ham);
   const koda = kod.length >= 4 ? t.select({ id: P.orderId }).from(P).where(and(isNotNull(P.orderId), sql`${P.reference} like ${`${kod}%`}`)) : null;
   const no = /^#?\d{1,9}$/.test(ham) ? Number(ham.replace('#', '')) : null;

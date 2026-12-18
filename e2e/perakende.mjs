@@ -48,6 +48,9 @@
  *   Dönüş geçmişte satışın ikinci kaydını bırakmaz (Geri satıştan önceki ekrana; ödeme ve yeni satıştan sonra kapanan satışa
  *   değil); iade isteği yoldayken dönülürse olmayan iade bildirimle söylenir.
  * - Fişin dili (KP-19): cihaz Türkçeyken Kenya mağazasının satış ve iade fişi şubenin dilinde (İngilizce) çizilir.
+ * - Fişin iade kodu (KS21; `iadeKoduAkisi`, akış koşusunda da): doğrudan basmanın yazıcıya giden görüntüsünden çözülen Code 128
+ *   satışın kodu; ertesi gün İade ekranında okutulunca o satışın dökümü açılır, bozuk ve başka şubenin kodu iletiyle döner;
+ *   satış ekranında okutulan fiş kodu iade yetkisi olana "İadeye git" verir, yetkisiz kasiyere vermez.
  * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
@@ -103,6 +106,7 @@ import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { fisGorselindenCoz } from './barkod-coz.mjs';
 import { freePort, openContext as baglamAc, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
 const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
@@ -768,6 +772,8 @@ export async function runPerakende(browser) {
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
+      // Günü kapatıp yeni gün açar: akışların sonuncusu
+      await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
       return { failures, pages, kp15: [] };
     }
     // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
@@ -1129,6 +1135,7 @@ export async function runPerakende(browser) {
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
+    await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
   } catch (e) {
     failures.push(`kurulum: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
@@ -2497,6 +2504,161 @@ async function satistanIadeYolda(browser, server, a, { acik, satis }, failures) 
     } finally {
       await context.close();
     }
+  }
+}
+
+/** Fiş kodunun gövdesine (ilk 20 hane) ISO 7064 MOD 97-10 sağlaması (shared/fis-kodu.ts `fisKoduSaglama`) */
+const fisKoduTamamla = (govde) => govde + String(98n - ((BigInt(govde) * 100n) % 97n)).padStart(2, '0');
+
+/**
+ * Satış fişinin iade kodu (KS21; KP-19/4, KP-19/5). Yastık satışı ödenir; kapanmış satış ekranında İşlemler › Fiş yazdır:
+ * doğrudan basmanın yazıcıya giden 1 bitlik görüntüsü (`POST /api/kasa/fis`, html-to-image ile 576 noktaya çizilmiş fiş;
+ * yanıt tarayıcıda verilir, yazıcı yok) çözülür, kod satışın `fisKodu`'dur. Gün kapanır, iki gün öncesinin iş günü olur, yeni
+ * gün açılır. İade ekranında kutu odakta değilken kod okuyucu gibi okutulur: tek arama, o satışın dökümü açılır. Bozuk kod
+ * (bir hane değişik) ve başka şubenin kodu şubenin değil cihazın dilinde net iletiyle döner. Satış ekranında okutulan kod ürün
+ * değildir (404): kasiyere "İadeye git" çıkar, İade o kodla aranmış ve dökümü açık gelir, "Satışa dön" satışa bağlı;
+ * `iade.yap`'sız kasiyerde bulunamayan ürün uyarısı, "İadeye git" yok
+ */
+async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle) {
+  let adim = 'satış';
+  const IADE_RET = [/^istek 40[09]: POST \/api\/iade\/ara$/, /^konsol: Failed to load resource.*40[09]/];
+  const kimlik = { satis: null, acik: null };
+  try {
+    const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    kimlik.satis = satis.id;
+    const dolu = await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
+    await a.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: cash.id, amount: dolu.total });
+    const kapanan = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+    const kod = kapanan.fisKodu;
+    if (!/^\d{22}$/.test(kod ?? '')) throw new Error(`satışın fiş kodu yok ya da biçimsiz: ${kod}`);
+
+    adim = 'fiş: doğrudan basmanın görüntüsü';
+    {
+      const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+      try {
+        const gorseller = [];
+        await page.route('**/api/kasa/fis', async (route) => {
+          gorseller.push(route.request().postDataJSON());
+          await route.fulfill({ json: { ok: true } });
+        });
+        await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+        await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Fiş yazdır/ }).click({ timeout: 5000 });
+        await until(async () => gorseller.length >= 1, 10_000, 'fiş doğrudan basmaya gitmedi');
+        const g = gorseller[0];
+        const okunan = fisGorselindenCoz(g);
+        // Çubukların boyu 12 mm ≈ 96 nokta: satırların çoğu okunmalı, hiçbiri başka metin okumamalı
+        if (okunan.kod !== kod || okunan.farkli.length || okunan.satir < 60) failures.push(`perakende · iade kodu: basılan görüntüden okunan ${JSON.stringify(okunan)} (beklenen ${kod}; ${g.width}×${g.height})`);
+        writeFileSync(join(ROOT, 'e2e/out/perakende-iade-kodu-fis.json'), JSON.stringify({ kod, okunan, width: g.width, height: g.height }));
+      } finally {
+        await context.close();
+      }
+    }
+
+    adim = 'günü kapat, yeni gün';
+    for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
+    const x = await a.call('mudur', 'GET', '/cash/day');
+    await a.call('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
+    const once = new Date(`${x.day.date}T12:00:00Z`);
+    once.setUTCDate(once.getUTCDate() - 2);
+    const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+    try {
+      sqlite.prepare('UPDATE business_days SET date = ? WHERE id = ?').run(once.toISOString().slice(0, 10), x.day.id);
+    } finally {
+      sqlite.close();
+    }
+    await a.call('kasa', 'POST', '/cash/day/open', { openingCash: x.summary.expectedCash });
+
+    const dokumAcik = (page) => page.locator('li', { hasText: 'Cotton Pillow' }).getByRole('group', { name: 'İade adedi' }).waitFor({ timeout: 8000 });
+    {
+      const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+      try {
+        adim = "İade'de okutma";
+        const aramalar = [];
+        page.on('request', (r) => {
+          if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/iade/ara') aramalar.push(r.postDataJSON().q);
+        });
+        await page.goto(`${server.base}/iade`, { waitUntil: 'domcontentloaded' });
+        const kutu = page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' });
+        await kutu.waitFor({ timeout: 8000 });
+        await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'İade ekranında okuyucu kurulmadı');
+        await page.getByRole('heading', { level: 1 }).first().click();
+        await okut(page, kod);
+        const dokum = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/iade/siparis/${satis.id}`, { timeout: 8000 });
+        await dokumAcik(page);
+        if ((await dokum).status() !== 200) failures.push('perakende · iade kodu: dökümün isteği başarısız');
+        if (aramalar.length !== 1 || aramalar[0] !== kod) failures.push(`perakende · iade kodu: okutmada aramalar ${JSON.stringify(aramalar)}`);
+
+        adim = 'bozuk ve başka şubenin kodu';
+        problems.length = 0;
+        await page.goto(`${server.base}/iade`, { waitUntil: 'domcontentloaded' });
+        await kutu.waitFor({ timeout: 8000 });
+        await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'İade ekranında okuyucu kurulmadı');
+        await page.getByRole('heading', { level: 1 }).first().click();
+        const bozuk = `${kod.slice(0, 15)}${(Number(kod[15]) + 1) % 10}${kod.slice(16)}`;
+        await okut(page, bozuk);
+        await page.getByRole('alert').filter({ hasText: 'Fiş kodu okunamadı: yeniden okutun ya da fiş no ile arayın' }).waitFor({ timeout: 8000 });
+        if ((await kutu.inputValue()) !== bozuk) failures.push(`perakende · iade kodu: okutulan bozuk kod kutuda değil (${await kutu.inputValue()})`);
+        await settle(page);
+        await denetle(page, problems.filter((p) => !IADE_RET.some((r) => r.test(p))), { viewport: 'bilgisayar', role: 'kasa', ad: '/iade › bozuk fiş kodu', sinif: 'temiz', slug: 'iade-kodu-bozuk' });
+        const sube = String((Number(kod.slice(1, 4)) + 1) % 1000).padStart(3, '0');
+        await page.getByRole('heading', { level: 1 }).first().click();
+        await okut(page, fisKoduTamamla(`${kod[0]}${sube}${kod.slice(4, 20)}`));
+        await page.getByRole('alert').filter({ hasText: 'Bu fiş başka bir şubenin; iadesi o şubede yapılır' }).waitFor({ timeout: 8000 });
+      } finally {
+        await context.close();
+      }
+    }
+
+    adim = "satış ekranında okutma: İadeye git";
+    const acik = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    kimlik.acik = acik.id;
+    const adres = `/adisyon/${acik.id}`;
+    const satisaGir = async (page) => {
+      await page.goto(server.base + adres, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'satış ekranında okuyucu kurulmadı');
+      await page.getByRole('heading', { level: 1 }).first().click();
+      await okut(page, kod);
+    };
+    {
+      const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+      try {
+        await satisaGir(page);
+        await page.getByText('Okutulan kod bir satış fişinin iade kodu').first().waitFor({ timeout: 8000 });
+        await page.getByRole('button', { name: 'İadeye git', exact: true }).first().click({ timeout: 5000 });
+        await page.waitForURL((u) => u.pathname === '/iade', { timeout: 8000 });
+        await dokumAcik(page);
+        const don = page.getByRole('link', { name: 'Satışa dön', exact: true });
+        if ((await don.getAttribute('href')) !== adres) failures.push(`perakende · iade kodu: "Satışa dön" ${await don.getAttribute('href')} (beklenen ${adres})`);
+        if ((await page.locator('li[data-satir]').count()) !== 0) failures.push('perakende · iade kodu: İade ekranında satış satırı var');
+      } finally {
+        await context.close();
+      }
+    }
+
+    adim = 'yetkisiz kasiyer';
+    const pin = '640281';
+    await a.call('patron', 'POST', '/admin/users', { name: 'Wambui', role: 'kasiyer', pin, permRevoke: ['iade.yap'] });
+    {
+      const { context, page } = await openContext(browser, 'bilgisayar', (await a.call('', 'POST', '/auth/login', { pin })).token);
+      try {
+        await satisaGir(page);
+        await page.getByText(`${kod}: bu barkodla ürün yok`).first().waitFor({ timeout: 8000 });
+        await page.waitForTimeout(300);
+        if (await page.getByRole('button', { name: 'İadeye git', exact: true }).count()) failures.push("perakende · iade kodu: iade.yap'sız kasiyere \"İadeye git\" çıktı");
+        if (await page.getByText('Okutulan kod bir satış fişinin iade kodu').count()) failures.push("perakende · iade kodu: iade.yap'sız kasiyere fiş kodu iletisi çıktı");
+      } finally {
+        await context.close();
+      }
+    }
+    const son = await a.call('kasa', 'GET', `/orders/${acik.id}`);
+    if (son.items.length) failures.push(`perakende · iade kodu: okutulan fiş kodu satışa satır ekledi (${son.items.length})`);
+  } catch (e) {
+    failures.push(`perakende · iade kodu · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    if (kimlik.acik) await a.call('patron', 'POST', `/orders/${kimlik.acik}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
   }
 }
 

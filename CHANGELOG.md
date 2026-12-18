@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.74.0 (18 Aralık 2026)
+
+- Mağaza fişinin altında okutulabilir iade kodu basılır. İade ekranında bu kod okutulunca satış tek adımda açılır; satış
+  ekranında okutulursa iade yetkisi olan kasiyere "İadeye git" çıkar. Bozuk okunan ya da başka şubenin fişi açık bir
+  iletiyle reddedilir. Kafe fişi ve Türkiye mağaza fişi değişmedi.
+
 ## 0.73.0 (18 Aralık 2026)
 
 - Mağaza kasası stok özetini Asil yönetim paneline gönderir: gün kapanınca, panelden gelen belge stoğa işlenince ve
