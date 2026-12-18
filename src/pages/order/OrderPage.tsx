@@ -196,7 +196,8 @@ function KafeAdisyon() {
   const [displayCode, setDisplayCode] = useDisplayCode();
   const call = order ? callFor(order, mode) : null;
   const displayLabel = order ? (table?.name ?? (call ? callText(call) : ORDER_TYPE_LABEL[order.type])) : '';
-  useCustomerDisplay(boot, order, pending, displayLabel);
+  // Yansıtılan ekran bu sayfanın tercihi: İşlemler › Müşteri ekranı'ndan açılan ekran bu adisyonda başlar
+  useCustomerDisplay(boot, order, pending, displayLabel, displayCode);
   // Gün sonu penceresinin açık adisyon listesinden açıldı (Kasa › Gün sonu (Z)): dönüş oraya, pencere kaldığı yerden
   const fromDayClose = (useLocation().state as { from?: unknown } | null)?.from === 'gunsonu';
   // Menüde geldiği ekran etkin görünür (rayda ve alt sekmede): masa adisyonu Masalar, self modda tezgâh satışı Tezgâh

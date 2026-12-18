@@ -209,9 +209,9 @@ describe('mağaza satış ekranının penceresi (MusteriEkraniPenceresi)', () =>
     expect(satis).toContain('show: !REMOTE && odemeAlir,');
     expect(satis).toContain("<MusteriEkraniPenceresi open={pencere === 'ekran'} onClose={() => setPencere(null)} code={displayCode} onCode={setDisplayCode} />");
     expect(satis).toContain("order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);");
-    // Kafenin penceresi ve yansıtması değişmedi
+    // Kafenin penceresi değişmedi; yansıtma da pencerenin değiştirdiği adla (adisyonda açılan ekran o adisyonda başlar)
     const kafe = read('src/pages/order/OrderPage.tsx');
-    expect(kafe).toContain('useCustomerDisplay(boot, order, pending, displayLabel);');
+    expect(kafe).toContain('useCustomerDisplay(boot, order, pending, displayLabel, displayCode);');
     expect(kafe).toContain('label="Bu cihazdaki adisyonlar müşteri ekranına yansısın"');
   });
 });
