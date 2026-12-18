@@ -1,8 +1,11 @@
 import { PIN_AYARI } from './algilayici';
 import { useOkuyucu } from './useOkuyucu';
 
-/** Takılı durduğu sürece PIN ayarıyla dinler (./PinKorumasi.tsx yükler); bir şey çizmez */
+/**
+ * Takılı durduğu sürece PIN ayarıyla ve öncelikle dinler (./PinKorumasi.tsx yükler; satış ekranının dinleyicisi bu sürede tuşa
+ * dokunmaz, ./useOkuyucu.ts); bir şey çizmez
+ */
 export default function PinDinleyici({ onOkutma }: { onOkutma: () => void }) {
-  useOkuyucu(true, onOkutma, PIN_AYARI);
+  useOkuyucu(true, onOkutma, PIN_AYARI, true);
   return null;
 }

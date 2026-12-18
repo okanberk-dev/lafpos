@@ -619,7 +619,7 @@ export async function runPerakende(browser) {
       await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
       await aramaDarEkranda(browser, server, a, failures);
-      await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
+      await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
@@ -740,7 +740,7 @@ export async function runPerakende(browser) {
     await bekletAkisi(browser, server, a, yastik, failures, denetle);
     await aramaDarEkranda(browser, server, a, failures);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
-    await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
+    await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
     // Ödeme penceresi şubenin dilinde (KS08)
     await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Satışa müşteri (KS15): İngilizce kasada, 320 px telefonda ve bilgisayarda
@@ -2044,9 +2044,13 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
  * biri Enter'sız: `POST /api/auth/login` hiç gitmez (eskiden ilk altı hane PIN olarak gidiyor, beşincide giriş kilitleniyordu),
  * PIN kutusu boş, uyarı görünür. Ardından 40 ms aralıklı PIN ve Enter girer; Kilitle'den sonra da aynı. Yetkili onayı:
  * kapanmış satışı kasiyer yeniden açmak ister (satış ekranının kendi dinleyicisi kapalı satışta yoktur); okutulan barkod
- * onay isteği atmaz, klavyeden yazılan PIN kutuya düşer. Vazgeçilir: satış kapalı kalır
+ * onay isteği atmaz, klavyeden yazılan PIN kutuya düşer. Vazgeçilir: satış kapalı kalır.
+ * Düzenlenebilir satışın üstündeki onay (KS18; satış ekranı da dinler, onayın dinleyicisi sonra ama öncelikle kurulur):
+ * 40 ms aralıklı 13 haneli kod PIN kutusuna düşmez, onay isteği atmaz, uyarı çıkar (eskiden ilk altı hanesi PIN diye
+ * gidiyordu); 5 ms aralıklı PIN ve Enter onaya gider (eskiden okutma sayılıp kayboluyordu). Kayda geçen azaltma nedeni
+ * şubenin dilinde ("Quantity reduced"; kasiyerin ekranı Türkçe)
  */
-async function kilitliOkutma(browser, server, a, { kapanan }, failures, denetle) {
+async function kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle) {
   const BARKOD = '6001234500012';
   const UYARI = 'Önce giriş yapın, sonra ürünü yeniden okutun';
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
@@ -2153,6 +2157,71 @@ async function kilitliOkutma(browser, server, a, { kapanan }, failures, denetle)
     await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-onayda-okutma-hata.png') }).catch(() => undefined);
   } finally {
     await context.close();
+  }
+
+  await onaySatisUstunde(browser, server, a, yastik, failures);
+}
+
+async function onaySatisUstunde(browser, server, a, yastik, failures) {
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+  const where = 'perakende · bilgisayar · satışın üstündeki onayda okutma';
+  const BARKOD = '6001234500012';
+  let adim = 'satış';
+  let satis = null;
+  const istekler = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/void')) istekler.push(r.postDataJSON()?.approverPin ?? null);
+  });
+  try {
+    satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 3 }] });
+    // Yanlış okutma penceresi (2 dakika) geçmiş satır: azaltma yetkili onayı ister
+    const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+    try {
+      sqlite.prepare('UPDATE order_items SET sent_at = sent_at - 130000 WHERE order_id = ?').run(satis.id);
+    } finally {
+      sqlite.close();
+    }
+    await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'satış ekranında okuyucu dinleyicisi kurulmadı');
+    adim = 'azaltma onayı';
+    await page.getByRole('button', { name: 'Azalt: Cotton Pillow' }).click({ timeout: 5000 });
+    const onay = page.getByRole('dialog', { name: 'Yetkili onayı' });
+    await onay.waitFor({ timeout: 8000 });
+    const hane = onay.locator('[role="status"][aria-label$="hane girildi"]');
+    // Onayın dinleyicisi tembel parçada (PinKorumasi): inip kurulsun
+    await page.waitForTimeout(400);
+
+    adim = '40 ms aralıklı okuyucu';
+    await page.keyboard.type(BARKOD, { delay: 40 });
+    await page.keyboard.press('Enter');
+    await page.getByText('Okutulan ürün eklenmedi: önce açık pencereyi kapatın').first().waitFor({ timeout: 5000 });
+    await page.waitForTimeout(400);
+    if (istekler.length !== 1 || istekler[0] !== null) failures.push(`${where}: 40 ms aralıklı okutma yetkili PIN'i olarak gitti (${istekler.slice(1).join(', ')})`);
+    if ((await hane.getAttribute('aria-label')) !== '0 hane girildi') failures.push(`${where}: 40 ms aralıklı okutma PIN kutusuna düştü (${await hane.getAttribute('aria-label')})`);
+    if (!(await onay.isVisible())) failures.push(`${where}: okutmadan sonra onay penceresi kapandı`);
+
+    adim = '5 ms aralıklı PIN ve Enter';
+    await page.keyboard.type(PINS.mudur, { delay: 5 });
+    await page.keyboard.press('Enter');
+    await onay.waitFor({ state: 'detached', timeout: 8000 });
+    await until(async () => (await page.locator(`[data-satir]`).filter({ hasText: 'Cotton Pillow' }).first().getAttribute('data-adet')) === '2', 8000, 'onaylanan azaltma satıra yansımadı');
+    if (istekler.length !== 2 || istekler[1] !== PINS.mudur) failures.push(`${where}: hızlı yazılan PIN onaya gitmedi (istekler: ${istekler.map((x) => x ?? 'pinsiz').join(', ')})`);
+
+    adim = 'kayıttaki neden';
+    const o = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+    const nedenler = o.items.filter((i) => i.voided).map((i) => i.voidReason);
+    if (nedenler.join() !== 'Quantity reduced') failures.push(`${where}: azaltmanın kayıttaki nedeni şubenin dilinde değil (${nedenler.join(', ') || 'kayıt yok'})`);
+    // Onay isteyen ilk deneme 403 döner (yetkili onayının yolu)
+    const onayIstegi = (x) => (x.startsWith(`istek 403: POST /api/orders/${satis.id}/items/`) && x.endsWith('/void')) || x === 'konsol: Failed to load resource: the server responded with a status of 403 (Forbidden)';
+    for (const p of problems.filter((x) => !onayIstegi(x))) failures.push(`${where}: ${p}`);
+  } catch (e) {
+    failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-satis-ustunde-onay-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
+    if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
   }
 }
 

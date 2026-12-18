@@ -24,8 +24,11 @@ import { ETKINLIK_OLAYI } from './etkinlik';
  *
  * `ayar`: algılayıcının bu yerdeki ayarı (PIN istenen yerde `PIN_AYARI`); modül düzeyinde sabit nesne verilir (etkinin
  * bağımlılığı, çizim başına yeni nesne dinleyiciyi yeniden kurar). İki dinleyici aynı anda kurulu olabilir (satış ekranında
- * açılan yetkili onayı): önce kurulan olayı önce görür, yuttuğu ötekine gitmez, bıraktığını öteki yeniden işlemez. Orada
- * okutmayı satış ekranının ayarı ayırır, onayın `PIN_AYARI` değil (./algilayici.ts).
+ * açılan yetkili onayı). Olayı ikisi de pencerede yakalama evresinde, kurulma sırasıyla görür; onayın dinleyicisi tembel
+ * parçada olduğundan hep sonra kurulur. `oncelik`li dinleyici (./PinDinleyici.tsx) kuruluyken öbürü tuşa hiç dokunmaz:
+ * okutmayı da PIN'i de onayın `PIN_AYARI` ayırır, satış ekranınınki değil (./algilayici.ts). Tek istisna, onay açılırken
+ * öbürünün yarıda tuttuğu okutma: başladığı kuralla biter (yoksa kod ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa
+ * Enter'la onaya PIN diye giderdi). Yuttuğu öncelikliye gitmez, bıraktığını öncelikli yeniden işlemez.
  */
 
 interface Tutulan {
@@ -45,6 +48,9 @@ let devredilen: { alg: OkuyucuAlgilayici<Tutulan>; zaman: ReturnType<typeof setT
 
 /** Kurulu dinleyici sayısı: biri kapanınca öteki hâlâ dinliyorsa `data-okuyucu` kalır */
 let kurulu = 0;
+
+/** Kurulu öncelikli dinleyici sayısı (PIN istenen pencere): sıfırdan büyükken öncelikli olmayanlar tuşa dokunmaz */
+let oncelikli = 0;
 
 const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYARI) as (keyof OkuyucuAyari)[]).every((k) => a[k] === b[k]);
 
@@ -104,7 +110,7 @@ function birak(tuslar: Tutulan[]) {
   }
 }
 
-export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void, ayar?: Readonly<Partial<OkuyucuAyari>>) {
+export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void, ayar?: Readonly<Partial<OkuyucuAyari>>, oncelik = false) {
   const son = useRef(onOkutma);
   useEffect(() => {
     son.current = onOkutma;
@@ -141,6 +147,8 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
 
     const onKey = (e: KeyboardEvent) => {
       if (yenidenGonderilen.has(e)) return;
+      // Öncelikli dinleyici kuruluyken tuş onundur; yalnız yarıda tutulan okutma burada başladığı kuralla biter
+      if (!oncelik && oncelikli > 0 && !alg.tutuyor) return;
       window.dispatchEvent(new Event(ETKINLIK_OLAYI));
       if (dokunulmaz(e.target)) {
         // Önce tutulanlar yerine yazılır, sonra tuş alanına olduğu gibi gider
@@ -162,10 +170,12 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
 
     window.addEventListener('keydown', onKey, true);
     kurulu++;
+    if (oncelik) oncelikli++;
     document.documentElement.dataset.okuyucu = 'acik';
     kur();
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      if (oncelik) oncelikli--;
       if (zamanlayici) clearTimeout(zamanlayici);
       if (--kurulu === 0) delete document.documentElement.dataset.okuyucu;
       // Kapanırken algılayıcı bir an bekler: aynı çizimde yeni dinleyici kurulursa (yeni satış) yarım okutma onunla sürer;
@@ -177,5 +187,5 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       }, 0);
       devredilen = { alg, zaman };
     };
-  }, [etkin, ayar]);
+  }, [etkin, ayar, oncelik]);
 }

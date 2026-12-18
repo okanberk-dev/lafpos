@@ -3506,13 +3506,15 @@ Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz
 şubenin dili `tr` değilse en sonda `dil` taşır (ekranın varsayılan dili, §4i "Dil"); profilsiz kasada gitmez. PIN istenen
 yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
 barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
-4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
-satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür ekranlar) geçerlidir. İstisna:
-düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış ekranının
-dinleyicisi görür ve okutmayı onun kuralı ayırır (Enter ya da Tab'la biten en az 4 karakter, sessizlikle biten en az 8;
-ortalama en çok 35 ms). Orada çok hızlı yazılan PIN ve Enter okutma sayılabilir (PIN gitmez, satış ekranı uyarır, pencere
-açık kalır); tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise onaya okutma diye ulaşmaz: ilk altı hanesi PIN kutusuna
-düşer, Enter onu onay denemesi olarak gönderir. İkisi de taban sürümdeki davranıştır (`tests/giris-okutma-ekran.test.ts`).
+4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı PIN istenen her yerde
+geçerlidir: giriş ve kilit ekranında, satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür
+ekranlar) ve 0.71.1'den beri düzenlenebilir satış ekranının üstünde açılan yetkili onayında da (satır silme, adet azaltma,
+indirim). Orada satış ekranının dinleyicisi önce kurulmuştur, onayınki sonra ama öncelikli kurulur: onay açıkken satış
+ekranının dinleyicisi tuşa dokunmaz. Tek istisna onay açılırken yarıda tutulan okutmadır, başladığı kuralla biter (yoksa kod
+ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa Enter'la onaya PIN diye giderdi). Böylece çok hızlı yazılan PIN ve Enter
+onaya gider (eskiden okutma sayılıp kayboluyordu), tuşları 35-50 ms aralıklı okuyucunun kodu PIN kutusuna düşmez (eskiden
+ilk altı hanesi düşüp Enter'la onay denemesi oluyordu) (`tests/giris-okutma-ekran.test.ts`, e2e `kilitliOkutma`). Gerçek
+okuyucularla eşik denemesi yapılmadı (§7).
 Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
 istek gitmez.
 

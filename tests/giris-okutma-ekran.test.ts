@@ -268,7 +268,7 @@ describe('dinleyici (useOkuyucu) birden çok yerde', () => {
   const { aralikUstMs: _a, ...uzunluk } = PIN_AYARI;
   let dinleyiciler: ((e: unknown) => void)[] = [];
   const belge = { dataset: {} as Record<string, string> };
-  let useOkuyucu: (etkin: boolean, on: (o: { kod: string }) => void, ayar?: object) => void;
+  let useOkuyucu: (etkin: boolean, on: (o: { kod: string }) => void, ayar?: object, oncelik?: boolean) => void;
 
   beforeEach(async () => {
     dinleyiciler = [];
@@ -287,10 +287,10 @@ describe('dinleyici (useOkuyucu) birden çok yerde', () => {
   });
 
   const birakilan: string[] = [];
-  /** Kancayı takar; dönen işlev söker */
-  const tak = (on: (kod: string) => void, ayar?: object) => {
+  /** Kancayı takar; dönen işlev söker. Onayın dinleyicisi (PinDinleyici) `PIN_AYARI` ve öncelikle takılır */
+  const tak = (on: (kod: string) => void, ayar?: object, oncelik?: boolean) => {
     k.sifirla();
-    k.ciz(() => useOkuyucu(true, (o) => on(o.kod), ayar));
+    k.ciz(() => useOkuyucu(true, (o) => on(o.kod), ayar, oncelik));
     const sokucu = (k.efektler as Efekt[]).map((e) => e.is());
     return () => sokucu.forEach((s) => s?.());
   };
@@ -303,30 +303,34 @@ describe('dinleyici (useOkuyucu) birden çok yerde', () => {
     return e.durdu;
   };
 
-  it('iki dinleyici (satış ekranında açılan yetkili onayı): okutmayı ilk kurulan alır; biri kapanınca işaret kalır', async () => {
+  it('iki dinleyici (satış ekranında açılan yetkili onayı): sonra kurulsa da okutmayı onay alır; kapanınca satış ekranı; işaret kalır', async () => {
     const satis: string[] = [];
     const onay: string[] = [];
     const satisSok = tak((kod) => satis.push(kod));
-    const onaySok = tak((kod) => onay.push(kod), PIN_AYARI);
+    const onaySok = tak((kod) => onay.push(kod), PIN_AYARI, true);
     expect(dinleyiciler).toHaveLength(2);
     [...EAN13].forEach((c, i) => bas(c, i * 5));
     expect(bas('Enter', 70)).toBe(true);
-    expect([satis, onay]).toEqual([[EAN13], []]);
+    expect([satis, onay]).toEqual([[], [EAN13]]);
     onaySok();
     expect(belge.dataset.okuyucu).toBe('acik');
+    // Onay kapanınca tuş yeniden satış ekranının
+    [...EAN13].forEach((c, i) => bas(c, 1000 + i * 5));
+    expect(bas('Enter', 1070)).toBe(true);
+    expect([satis, onay]).toEqual([[EAN13], [EAN13]]);
     satisSok();
     expect(belge.dataset.okuyucu).toBeUndefined();
     expect(dinleyiciler).toHaveLength(0);
   });
 
-  it('satış ekranının üstündeki onayda okutmayı satış ekranının kuralı ayırır (35 ms); satış ekranı dinlemezken uzunluk', async () => {
-    /** `kod` ve Enter `dt` aralıkla; satış ekranı dinliyorsa önce o kurulur (onay sonra açılır) */
+  it('onayda okutmayı her yerde uzunluk ayırır: satış ekranı dinlerken de dinlemezken de', async () => {
+    /** `kod` ve Enter `dt` aralıkla; satış ekranı dinliyorsa önce o kurulur (onay sonra, öncelikle açılır) */
     const dene = async (kod: string, dt: number, satisDinliyor: boolean) => {
       const satis: string[] = [];
       const onay: string[] = [];
       birakilan.length = 0;
       const satisSok = satisDinliyor ? tak((k) => satis.push(k)) : () => undefined;
-      const onaySok = tak((k) => onay.push(k), PIN_AYARI);
+      const onaySok = tak((k) => onay.push(k), PIN_AYARI, true);
       [...kod].forEach((c, i) => bas(c, 5000 + i * dt));
       const yutuldu = bas('Enter', 5000 + kod.length * dt);
       onaySok();
@@ -334,18 +338,34 @@ describe('dinleyici (useOkuyucu) birden çok yerde', () => {
       await new Promise((r) => setTimeout(r, 5));
       return { satis, onay, tuslar: birakilan.join(''), yutuldu };
     };
-    // Satış ekranı dinlerken: tuşu önce o görür. Enter'la biten 4 karakter, ortalama en çok 35 ms okutmadır; çok hızlı
-    // yazılan PIN ve Enter onaya gitmez (satış ekranı "önce açık pencereyi kapatın" der), taban sürümdeki gibi
-    for (const dt of [0, 20, 30, 35]) expect(await dene('2468', dt, true), `${dt} ms`).toEqual({ satis: ['2468'], onay: [], tuslar: '', yutuldu: true });
-    expect(await dene('2468', 40, true)).toEqual({ satis: [], onay: [], tuslar: '2468', yutuldu: false });
-    // 35-50 ms aralıklı okuyucunun kodu onayın dinleyicisine hiç ulaşmaz: haneler tuş takımına bırakılır, Enter geçer
-    // (tuş takımı ilk altı haneyi alır, Enter onu yetkili PIN'i olarak gönderir)
-    expect(await dene(EAN13, 40, true)).toEqual({ satis: [], onay: [], tuslar: EAN13, yutuldu: false });
-    expect(await dene(EAN13, 5, true)).toEqual({ satis: [EAN13], onay: [], tuslar: '', yutuldu: true });
+    // Satış ekranı dinlerken (önce o kurulmuştur): tuşa dokunmaz, onayın kuralı geçerli. Çok hızlı yazılan PIN ve Enter
+    // onaya gider (eskiden satış ekranı okutma sayıp "önce açık pencereyi kapatın" diyordu)
+    for (const dt of [0, 5, 20, 30, 35, 40]) expect(await dene('2468', dt, true), `${dt} ms`).toEqual({ satis: [], onay: [], tuslar: '2468', yutuldu: false });
+    // 35-50 ms aralıklı okuyucunun kodu okutmadır, PIN kutusuna düşmez (eskiden ilk altı hanesi düşüp Enter'la gidiyordu)
+    expect(await dene(EAN13, 40, true)).toEqual({ satis: [], onay: [EAN13], tuslar: '', yutuldu: true });
+    expect(await dene(EAN13, 5, true)).toEqual({ satis: [], onay: [EAN13], tuslar: '', yutuldu: true });
     // Satış ekranı dinlemezken (kapanmış satış, başka ekran): uzunluk ayırır; PIN ne kadar hızlı yazılsa da girer, 40 ms
     // aralıklı okuyucu da okutmadır
     for (const dt of [0, 20, 30, 40]) expect(await dene('2468', dt, false), `${dt} ms`).toEqual({ satis: [], onay: [], tuslar: '2468', yutuldu: false });
     expect(await dene(EAN13, 40, false)).toEqual({ satis: [], onay: [EAN13], tuslar: '', yutuldu: true });
+  });
+
+  it('onay açılırken satış ekranının yarıda tuttuğu okutma başladığı kuralla biter, ikiye bölünmez; sonrası onayın', async () => {
+    const satis: string[] = [];
+    const onay: string[] = [];
+    const satisSok = tak((kod) => satis.push(kod));
+    [...EAN13.slice(0, 5)].forEach((c, i) => bas(c, i * 5));
+    const onaySok = tak((kod) => onay.push(kod), PIN_AYARI, true);
+    [...EAN13.slice(5)].forEach((c, i) => bas(c, 25 + i * 5));
+    expect(bas('Enter', 70)).toBe(true);
+    expect([satis, onay, birakilan]).toEqual([[EAN13], [], []]);
+    // Okutma bitti: sonraki PIN onayın kuralıyla tuş takımına
+    [...'2468'].forEach((c, i) => bas(c, 1000 + i * 5));
+    expect(bas('Enter', 1020)).toBe(false);
+    await new Promise((r) => setTimeout(r, KOPMA_MS + 5));
+    expect([satis, onay, birakilan.join('')]).toEqual([[EAN13], [], '2468']);
+    onaySok();
+    satisSok();
   });
 
   it('ayarı aynı olan yeni dinleyici yarım okutmayı sürdürür; ayarı farklı olan (satıştan giriş ekranına) devralmaz', async () => {

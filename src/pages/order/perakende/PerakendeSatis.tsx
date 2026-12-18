@@ -681,10 +681,13 @@ function Satis({ id }: { id: string }) {
     }
     azaltIstegi(it, it.qty - n);
   };
-  /** Azaltma kalemin iptalidir; kimlik onayla yinelenen istekte de aynı (onay isteyen ilk deneme kimliği harcamaz) */
+  /**
+   * Azaltma kalemin iptalidir; kimlik onayla yinelenen istekte de aynı (onay isteyen ilk deneme kimliği harcamaz). Kayda
+   * geçen neden şubenin dilinde (raporlarda görünür), kasiyerin seçtiği ekran dilinde değil
+   */
   const azaltIstegi = (it: OrderItemDTO, qty: number) => {
     const istek = newRequestId();
-    void act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty, reason: t('perakende.azaltNedeni'), istek, approverPin: pin })));
+    void act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty, reason: cevir(fisDili(boot.profil), 'perakende.azaltNedeni'), istek, approverPin: pin })));
   };
   const azalt = (it: OrderItemDTO) => {
     if (it.qty - it.paidQty <= 1) return setSatir({ id: it.id, kip: 'sil', adet: 1 });
