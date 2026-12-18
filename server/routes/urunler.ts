@@ -4,11 +4,11 @@ import { db } from '../db/client';
 import { type AppEnv, can } from '../lib/auth';
 import { HttpError, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { ARAMA_EN_COK, ARAMA_VARSAYILAN, barkodlaUrun, isaretUyar, urunAra, urunGorunumu } from '../services/urun-katalogu';
+import { ARAMA_EN_COK, ARAMA_VARSAYILAN, barkodlaUrun, GRUP_EN_COK, grupUyeleri, isaretUyar, urunAra, urunGorunumu } from '../services/urun-katalogu';
 import { URUN_KODU_EN_COK } from '@shared/urun-alanlari';
 
 /**
- * Mağaza kasasının ürün uçları (KP-14; server/services/urun-katalogu.ts, ölçüm docs/olcum/KP-14-buyuk-katalog.md). Üçü de
+ * Mağaza kasasının ürün uçları (KP-14; server/services/urun-katalogu.ts, ölçüm docs/olcum/KP-14-buyuk-katalog.md). Hepsi
  * önce mağaza kapısı (profil `perakende`, `magazaUrun` eki): kafe kasasında 403 `profil_kapali`, hiçbir şey okunmaz ve
  * açılış verisi bugünkü gibi ürün listesini taşır. Yetki açılış verisininkiyle aynı: oturumu olan herkes (satış ekranını
  * kullanan); maliyet yalnız `rapor.maliyet` ile. Kasa içidir: panele ve siteye istek gitmez
@@ -18,6 +18,7 @@ import { URUN_KODU_EN_COK } from '@shared/urun-alanlari';
  *   inmez. Maliyetli liste (`rapor.maliyet`) `no-store`: diske yazılmaz, her açılışta iner
  * - `GET /api/urunler/barkod?kod=`: okunan barkod ya da stok kodu → ürün; 404 `barcode_not_found`, 409 `barcode_ambiguous`
  * - `GET /api/urunler/ara?q=&limit=`: sunucuda arama (en çok 50, varsayılan 20)
+ * - `GET /api/urunler/grup?kod=&limit=`: aynı grup kodunu taşıyan, satışta görünen ürünler (KS16: öbür renk ve ebatlar; en çok 50)
  */
 export const urunRoutes = new Hono<AppEnv>();
 
@@ -61,4 +62,9 @@ urunRoutes.get('/barkod', (c) => {
 urunRoutes.get('/ara', (c) => {
   const q = query(c, z.object({ q: z.string().max(80).default(''), limit: z.coerce.number().int().min(1).max(ARAMA_EN_COK).default(ARAMA_VARSAYILAN) }));
   return c.json(urunAra(db, q.q, q.limit, can(c.get('user'), 'rapor.maliyet')));
+});
+
+urunRoutes.get('/grup', (c) => {
+  const q = query(c, z.object({ kod: z.string().min(1).max(URUN_KODU_EN_COK * 2), limit: z.coerce.number().int().min(1).max(GRUP_EN_COK).default(GRUP_EN_COK) }));
+  return c.json(grupUyeleri(db, q.kod, q.limit, can(c.get('user'), 'rapor.maliyet')));
 });

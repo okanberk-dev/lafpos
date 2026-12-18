@@ -34,6 +34,7 @@ import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
+import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
 import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 import { baglantiHatasi, yanitGelenedek } from './yineleme';
@@ -62,6 +63,9 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - İşlemler › Müşteri seç (KS15; KP-15b): kafenin müşteri penceresi (CustomerModal, mağazada damga kartı ve "adisyon" sözü
  *   yok) satışa müşteri bağlar ya da kaldırır (PATCH /api/orders/:id `customerId`; kapanmış ve bekleyen satışta sunucu 409).
  *   Bağlı müşterinin adı başlığın altında ve fişte (dili Türkçe olmayan mağazanın fişinde ayardan bağımsız; print.tsx).
+ * - Satır › Öbür renk ve ebatlar (KS16; KP-15b): ürünün grup kodu varsa satır penceresi aynı grubun satışta görünen ürünlerini
+ *   açar (GET /api/urunler/grup; nitelik, stok kodu ve fiyatıyla); seçilen ürün aramadan seçilmiş gibi satışa eklenir. Grupsuz
+ *   üründe düğme yok.
  * - İşlemler › Beklet (KP-15b): satış sunucuda açık kalır, "Bekleyen satışlar"a girer, ekran boş yeni satışa geçer. Geri
  *   çağırma satışı bu ekrana alır; ekrandaki satışta ürün varsa aynı işlemde o bekler. İkisinde de geçişte okutulanlar `devir`le
  *   varılan satışa eklenir; tarayıcının geçmişinde satış değişir, yenisi eklenmez (Geri bekletilen satışı açmaz). Bekleyen
@@ -163,6 +167,8 @@ function Satis({ id }: { id: string }) {
   const [pencere, setPencere] = useState<Pencere>(null);
   const [satir, setSatir] = useState<{ id: string; kip: SatirKipi; adet?: number } | null>(null);
   const [secim, setSecim] = useState<Secim | null>(null);
+  /** Açık "öbür renk ve ebatlar" penceresi (KS16): satırdaki ürünün grubu */
+  const [grup, setGrup] = useState<GrupSecimi | null>(null);
   const [ara, setAra] = useState('');
   const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; hata?: boolean } | null>(null);
   const [secili, setSecili] = useState(0);
@@ -949,6 +955,7 @@ function Satis({ id }: { id: string }) {
     { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
+  const seciliUrun = seciliSatir ? urunu(seciliSatir.productId) : undefined;
 
   return (
     <div className="flex h-full flex-col">
@@ -1059,7 +1066,32 @@ function Satis({ id }: { id: string }) {
         mesgul={mesgul}
         onGeriCagir={geriCagir}
       />
-      <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} kimlikli={kimlikli} />
+      <SatirPenceresi
+        order={order}
+        item={seciliSatir}
+        kip={satir?.kip ?? 'ana'}
+        silAdet={satir?.adet}
+        onClose={() => setSatir(null)}
+        act={act}
+        kimlikli={kimlikli}
+        onGrup={
+          seciliUrun?.groupCode
+            ? () => {
+                setSatir(null);
+                setGrup({ kod: seciliUrun.groupCode!, urunId: seciliUrun.id, ad: seciliSatir?.name ?? seciliUrun.name });
+              }
+            : undefined
+        }
+      />
+      <GrupPenceresi
+        grup={editable ? grup : null}
+        onClose={() => setGrup(null)}
+        onSec={(p) => {
+          onbellek.current.set(p.id, p);
+          setGrup(null);
+          sira({ urunId: p.id });
+        }}
+      />
       <Modal open={!!secim} onClose={() => setSecim(null)} title={t('perakende.secBaslik')} subtitle={secim ? t('perakende.secAlt', { kod: secim.kod }) : undefined} size="sm">
         <ul className="grid gap-1 p-3">
           {secim?.matches.map((m) => {

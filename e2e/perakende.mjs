@@ -78,6 +78,10 @@
  *   iadesi (müdür PIN'iyle), satışın iptali ve Açık sekmesi İngilizce; telefon, en dar telefon, bilgisayar, dokunmatik kasa
  *   bilgisayarı.
  *
+ * - Öbür renk ve ebatlar (KS16; `grupAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
+ *   grup kodu olan satırın penceresinden "Other colours and sizes"; grubun satışta görünen ürünleri niteliği, stok kodu ve
+ *   fiyatıyla, tek istekle; seçilen ürün satışa eklenir, satırdaki ürün seçilirse adedi artar; grupsuz üründe düğme yok.
+ *
  * - Satışa müşteri (KS15; `musteriAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
  *   İşlemler › Choose customer; pencere, yeni müşteri formu, boş alanın iletisi, kayıtlı telefonun reddi ve bağlı müşterinin
  *   kartı İngilizce, Türkçe ve damga kartı yok; müşteri tek PATCH isteğiyle (`customerId`) bağlanır, adı başlıkta ve satışın
@@ -573,6 +577,7 @@ export async function runPerakende(browser) {
       await kilitliOkutma(browser, server, a, { kapanan }, failures, denetle);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
+      await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
@@ -694,6 +699,8 @@ export async function runPerakende(browser) {
     await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Satışa müşteri (KS15): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await musteriAkisi(browser, server, a, yastik, failures, denetle);
+    // Aynı grubun öbür renk ve ebatları (KS16): İngilizce kasada, 320 px telefonda ve bilgisayarda
+    await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -3171,6 +3178,142 @@ async function musteriAkisi(browser, server, a, yastik, failures, denetle) {
     } catch (e) {
       failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
       await page.screenshot({ path: join(ROOT, `e2e/out/perakende-en-musteri-hata-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+      if (satis) {
+        const o = await a.call('patron', 'GET', `/orders/${satis.id}`);
+        if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+      }
+    }
+  }
+}
+
+/** İngilizce "öbür renk ve ebatlar" penceresinde kalmaması gereken Türkçe: Türkçe harf ya da pencerenin Türkçe sözcükleri */
+const GRUP_TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:renk\p{L}*|ebat\p{L}*|satır\p{L}*|seçenek\p{L}*|ürün\p{L}*|indirim|sil|ara\p{L}*|daha|fazla\p{L}*)(?![\p{L}\d])/iu;
+/** Aynı grubun örnek ürünleri (bir kez yazılır; iki görünüm aynılarını kullanır) */
+let grupUrunleri = null;
+
+/**
+ * Aynı grubun öbür renk ve ebatları (KS16; KP-15b): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve bilgisayar.
+ * Grup kodu olan satırın penceresinde "Other colours and sizes"; pencere grubun satışta görünen ürünlerini niteliği, stok kodu
+ * ve fiyatıyla listeler (kasada gizli olan yok, satırdaki ürün işaretli), tek GET /api/urunler/grup isteğiyle. Seçilen ürün
+ * satışa yeni satır olarak eklenir, satırdaki ürün seçilirse adedi artar. Grupsuz ürünün satır penceresinde düğme yok; grubunda
+ * başka ürün olmayanda pencere bunu söyler. Her adımda Türkçe yok, taşma ve 44 px kuralı
+ */
+async function grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle) {
+  if (!grupUrunleri) {
+    const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
+    const urun = (govde) => a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, groupCode: 'THR-WOOL', ...govde });
+    const gri = await urun({ name: 'Wool Throw Grey 130x170', price: 349_000, barcode: '6001234500043', sku: 'THR-GRY-130', attributes: [{ name: 'Colour', value: 'Grey' }, { name: 'Size', value: '130x170' }] });
+    // Uzun adlı çeşit: 320 px'te fiyat pencerenin içinde kalır
+    const hardal = await urun({ name: 'Wool Throw Mustard 150x200 Extra Long Hand-Woven Edition', price: 429_000, sku: 'THR-MUS-150', attributes: [{ name: 'Colour', value: 'Mustard' }, { name: 'Size', value: '150x200' }] });
+    const gizli = await urun({ name: 'Wool Throw Teal 130x170', price: 349_000, sku: 'THR-TEA-130', attributes: [{ name: 'Colour', value: 'Teal' }, { name: 'Size', value: '130x170' }] });
+    await a.call('patron', 'PATCH', `/admin/products/${gizli.id}`, { hidden: true });
+    grupUrunleri = { gri, hardal, gizli };
+  }
+  const { gri, hardal } = grupUrunleri;
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · renk ve ebat`;
+    let adim = 'satış';
+    let satis = null;
+    /** Grup ucuna giden isteklerin sorguları */
+    const istekler = [];
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.pathname === '/api/urunler/grup') istekler.push(u.search);
+    });
+    const tara = async (kok, slug) => {
+      await settle(page);
+      const metinler = await kok.evaluate((el) => {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? '');
+        for (const e of [el, ...el.querySelectorAll('[aria-label], [title], [placeholder]')]) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+        return out.map((x) => x.trim()).filter(Boolean);
+      });
+      const turkce = [...new Set(metinler.filter((x) => GRUP_TURKCE.test(x)))];
+      if (turkce.length) problems.push(`İngilizcede Türkçe kaldı: ${turkce.slice(0, 8).join(' | ')}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: `İngilizce › renk ve ebat › ${slug}`, sinif: 'satis', slug: `en-grup-${slug}` });
+      problems.length = 0;
+    };
+    const satir = (ad) => page.locator('[data-satir]').filter({ hasText: ad });
+    /** Satırın penceresi (başlığı "<adet>× <ad>") */
+    const satirPenceresi = async (ad) => {
+      await satir(ad).getByRole('button').first().click({ timeout: 5000 });
+      const d = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: new RegExp(`× ${ad}$`) }) });
+      await d.waitFor({ timeout: 5000 });
+      return d;
+    };
+    const grupPenceresi = async (ad) => {
+      const d = await satirPenceresi(ad);
+      await d.getByRole('button', { name: /^Other colours and sizes/ }).click({ timeout: 5000 });
+      const g = page.getByRole('dialog', { name: 'Other colours and sizes', exact: true });
+      await g.waitFor({ timeout: 5000 });
+      return g;
+    };
+    try {
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: gri.id, qty: 1 }, { productId: nevresim.id, qty: 1 }, { productId: yastik.id, qty: 1 }] });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+
+      adim = 'grupsuz ürün';
+      let d = await satirPenceresi('Duvet Cover Set King');
+      await d.getByRole('button', { name: /^Remove line/ }).waitFor({ timeout: 5000 });
+      if (await d.getByRole('button', { name: /^Other colours and sizes/ }).count()) failures.push(`${where}: grupsuz ürünün satır penceresinde renk ve ebat düğmesi var`);
+      await page.keyboard.press('Escape');
+      await d.waitFor({ state: 'detached', timeout: 5000 });
+
+      adim = 'satır penceresi';
+      d = await satirPenceresi('Wool Throw Grey 130x170');
+      const dugme = d.getByRole('button', { name: /^Other colours and sizes/ });
+      await dugme.getByText('Shows this product’s other options with their prices', { exact: true }).waitFor({ timeout: 5000 });
+      await tara(d, 'satir');
+      await dugme.click();
+
+      adim = 'pencere';
+      const g = page.getByRole('dialog', { name: 'Other colours and sizes', exact: true });
+      await g.waitFor({ timeout: 5000 });
+      await d.waitFor({ state: 'detached', timeout: 5000 });
+      const secenekler = g.getByRole('list', { name: 'Other colours and sizes' }).getByRole('button');
+      await secenekler.first().waitFor({ timeout: 8000 });
+      const metinler = (await secenekler.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+      if (metinler.length !== 2) failures.push(`${where}: grubun iki ürünü bekleniyordu (kasada gizli olan çıkmaz): ${metinler.join(' || ')}`);
+      const griMetni = metinler.find((x) => x.startsWith('Wool Throw Grey 130x170')) ?? '';
+      const hardalMetni = metinler.find((x) => x.startsWith('Wool Throw Mustard')) ?? '';
+      if (!/Grey · 130x170 · THR-GRY-130/.test(griMetni) || !/On this line/.test(griMetni) || !/3,490/.test(griMetni)) failures.push(`${where}: satırdaki ürün niteliği, stok kodu, işareti ya da fiyatıyla gelmedi: ${griMetni}`);
+      if (!/Mustard · 150x200 · THR-MUS-150/.test(hardalMetni) || /On this line/.test(hardalMetni) || !/4,290/.test(hardalMetni)) failures.push(`${where}: öbür ürün niteliği, stok kodu ya da fiyatıyla gelmedi: ${hardalMetni}`);
+      if ((await g.locator('button[aria-current="true"]').count()) !== 1) failures.push(`${where}: satırdaki ürün listede işaretli değil`);
+      await tara(g, 'pencere');
+      if (istekler.length !== 1 || new URLSearchParams(istekler[0]).get('kod') !== 'THR-WOOL') failures.push(`${where}: grup tek istekle ve ürünün grup koduyla sorulmadı: ${JSON.stringify(istekler)}`);
+
+      adim = 'öbür ürünü seç';
+      await secenekler.filter({ hasText: 'Wool Throw Mustard' }).click();
+      await g.waitFor({ state: 'detached', timeout: 5000 });
+      await satir('Wool Throw Mustard').waitFor({ timeout: 8000 });
+      await until(async () => (await a.call('kasa', 'GET', `/orders/${satis.id}`)).items.some((i) => i.productId === hardal.id && !i.voided && i.qty === 1), 8000, 'seçilen ürün satışa eklenmedi');
+      await tara(satir('Wool Throw Mustard'), 'eklendi');
+
+      adim = 'satırdaki ürünü seç';
+      const g2 = await grupPenceresi('Wool Throw Grey 130x170');
+      await g2.locator('button[aria-current="true"]').click({ timeout: 8000 });
+      await g2.waitFor({ state: 'detached', timeout: 5000 });
+      await until(async () => (await a.call('kasa', 'GET', `/orders/${satis.id}`)).items.some((i) => i.productId === gri.id && !i.voided && i.qty === 2), 8000, 'satırdaki ürün seçilince adedi artmadı');
+      const son = await a.call('kasa', 'GET', `/orders/${satis.id}`);
+      if (son.items.filter((i) => !i.voided).length !== 4) failures.push(`${where}: satışta dört satır bekleniyordu: ${son.items.filter((i) => !i.voided).map((i) => `${i.qty}× ${i.name}`).join(', ')}`);
+
+      adim = 'grubunda başka ürün yok';
+      const g3 = await grupPenceresi('Cotton Pillow');
+      await g3.getByText('No other colour or size of this product is on sale', { exact: true }).waitFor({ timeout: 8000 });
+      if (await g3.getByRole('list').count()) failures.push(`${where}: tek ürünlü grupta liste çizildi`);
+      await tara(g3, 'yok');
+      await page.keyboard.press('Escape');
+      await g3.waitFor({ state: 'detached', timeout: 5000 });
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-en-grup-hata-${viewport}.png`) }).catch(() => undefined);
     } finally {
       await context.close();
       if (satis) {

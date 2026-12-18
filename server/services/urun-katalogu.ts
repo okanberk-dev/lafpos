@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
@@ -295,6 +295,40 @@ export function acilistaMagazaBarkodlari(): number {
   if (n) fx.emit({ topic: 'menu', kind: 'product.updated' });
   fx.flush();
   return n;
+}
+
+// ─── Aynı grubun ürünleri ───────────────────────────────────────────────────
+
+/** Bir grubun satış ekranına verilen ürünleri en çok bu kadar (bir türün renk ve ebat çeşitleri) */
+export const GRUP_EN_COK = 50;
+
+/**
+ * Grup koduyla satışta görünen ürünlerin kimlikleri: tek dizinli sorgu (products_group_code_idx; tests/buyuk-katalog
+ * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla, en çok `limit`. Kasada gizli ve şubenin menüsünden kaldırılmış ürün
+ * yok (`satistaGorunur`'ün sorgudaki karşılığı)
+ */
+export function grupSorgusu(t: Tx | DB, kod: string, limit: number) {
+  const P = schema.products;
+  return t
+    .select({ id: P.id })
+    .from(P)
+    .where(and(eq(P.groupCode, kod), eq(P.hidden, false), isNull(P.extRemovedAt)))
+    .orderBy(asc(P.sort), asc(P.name))
+    .limit(limit);
+}
+
+/**
+ * Aynı grubun ürünleri (KS16; satış ekranında "öbür renk ve ebatlar"): grup kodu saklandığı biçimde aranır (`urunKoduYaz`),
+ * ürünler açılış verisindeki biçimde ve listenin sırasıyla döner; Tükendi ürün durumuyla, gizli ve menüden kaldırılmış ürün
+ * hiç (aramadaki gibi). Katalog belleği kurulmaz: kimlikler dizinden, ürünler birincil anahtardan okunur. En çok `limit`
+ * (≤ 50) ürün; `more` fazlası var mı. Boş kod boş liste
+ */
+export function grupUyeleri(t: Tx | DB, kod: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean } {
+  const k = urunKoduYaz(kod);
+  if (!k) return { products: [], more: false };
+  const ids = grupSorgusu(t, k, limit + 1).all().map((r) => r.id);
+  if (!ids.length) return { products: [], more: false };
+  return { products: acilisUrunleri(t, withCost, ids.slice(0, limit)), more: ids.length > limit };
 }
 
 // ─── Sunucuda arama ─────────────────────────────────────────────────────────
