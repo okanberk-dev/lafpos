@@ -2438,8 +2438,8 @@ oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlan�
 ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
 kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
 ("vergi kodu C → A"). Türkiye kasasında alan okunmaz, ürünlere kod yazılmaz. Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
-komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
-vergi listesi KP-11). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
+komutunun kasadaki doğrulaması da aynı profilden; Uzaktan da kasanın özetindeki vergi görüntüsüyle (`KontrolDurumu.vergi`,
+KS23) doğrular, görüntüsü olmayan kasada Türkiye listesiyle (docs/UZAKTAN-YONETIM.md, `urun.ekle`). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
 düzenlenen %1'li panel ürünü) Yönetim › Ürünler çekmecesinde kendi oranını başta ek seçenek olarak görür ve oran
 değişmedikçe çekmece onu göndermez: ürünün öteki alanları kaydedilir, yeni oran yine profilin listesinden olmalıdır.
 Profil seviyesi 5 (§4f).

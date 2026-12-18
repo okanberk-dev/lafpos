@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.75.0 (18 Aralık 2026)
+
+- Kenya mağazasına AsilPOS Uzaktan'dan %16'lı, sıfır oranlı ve muaf ürün eklenebilir: ürün formunda KDV, kasanın vergi
+  kodlarıyla seçilir (ör. "%16 · B", "Muaf · A") ve düzenlemede kod da değişebilir. Kasa gelen ürünü kendi vergi
+  kodlarıyla yeniden denetler; güncel olmayan kasaya kodlu ürün gönderilmez, panel kasanın güncellenmesi gerektiğini
+  söyler. Türkiye şubelerinin ürün formu ve kasaya giden işlemleri değişmedi.
+
 ## 0.74.1 (18 Aralık 2026)
 
 - AsilPOS Uzaktan'da başka para birimiyle çalışan şubenin raporları kendi biçiminde: Ciro'nun KDV dökümünde aynı

@@ -20,9 +20,11 @@ import type { SubeProfili, VergiKodu } from './profil.js';
  * dondurulur. Profilde vergi bölümü yoksa (Türkiye) kod hiç yazılmaz, hiçbir yanıtta ve yükte alan yoktur.
  *
  * AsilPOS Uzaktan'ın bulut işlevleri (`api/`) ve ürün formları (src/pages/kontrol/) süreçteki listeyi okumaz: tek süreç
- * birçok kasaya bakar, komut doğrulaması Türkiye listesiyle kalır (Uzaktan'ın ürün komutunda kasa başına vergi listesi
- * KP-11'in sonraki dilimi). Kasa Uzaktan'dan gelen ürün komutunu ayrıca kendi profilinin oranlarıyla doğrular
- * (server/sync/kontrol.ts).
+ * birçok kasaya bakar. Ürün komutunun oranları ve kodları seçili kasanın Uzaktan özetindeki vergi görüntüsünden
+ * (KS23, KP-11/5; shared/kontrol.ts `KontrolDurumu.vergi`, yalnız profilinde vergi bölümü olan kasa yazar); görüntü yoksa
+ * (Türkiye kasası, ya da bunu bilmeyen eski kasa) Türkiye'nin Uzaktan listesi, kod yok. Kasa Uzaktan'dan gelen ürün
+ * komutunu imzadan sonra ayrıca kendi profilinin oranları ve kodlarıyla doğrular (server/sync/kontrol.ts): Uzaktan'ın
+ * görüntüsü eski olsa da profilde olmayan oran ya da kod yazılmaz.
  */
 
 /** Türkiye'nin bugünkü KDV oranı listeleri, yüzey başına (yüzde; sıra yüzeyin bugünkü sırası) */
@@ -70,6 +72,15 @@ export function varsayilanVergiOrani(profil: VergiProfili): number {
  */
 export function oranSecenekleri(oranlar: readonly number[], mevcut?: number | null): readonly number[] {
   return mevcut == null || oranlar.includes(mevcut) ? oranlar : [mevcut, ...oranlar];
+}
+
+/**
+ * AsilPOS Uzaktan'ın ürün formunda kasanın vergi kodları (KS23, KP-11/5; saf): seçili kasanın vergi görüntüsünden
+ * (`KontrolDurumu.vergi`), profildeki sırayla; tam sayı olmayan oranlı kod düşer (`vergiOranlari` gibi). Etiket "%16 · B",
+ * muaf kodda "Muaf · A"
+ */
+export function vergiKoduSecenekleri(vergi: NonNullable<SubeProfili['vergi']>): { kod: string; oran: number; muaf: boolean; etiket: string }[] {
+  return vergi.kodlar.filter((k) => Number.isInteger(k.oran)).map((k) => ({ kod: k.kod, oran: k.oran, muaf: !!k.muaf, etiket: `${k.muaf ? 'Muaf' : `%${k.oran}`} · ${k.kod}` }));
 }
 
 /** Oran listesinin metni: [0, 10, 20] → "0, 10 ya da 20"; [16, 0] → "16 ya da 0" */

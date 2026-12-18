@@ -407,6 +407,8 @@ export interface KasaUrunu {
   posName: string | null;
   /** Ürünün kendi istasyonu (sipariş fişinin yeri); null kategorinin yeri */
   istasyonId?: string | null;
+  /** Vergi kodu (KS23): yalnız vergi kodlu kasanın açılış verisinde (`taxCode`); Türkiye'de alan yok */
+  vergiKodu?: string;
 }
 
 /**
@@ -419,7 +421,7 @@ export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>
   return boot.products
     .filter((p) => !p.extSource && !p.hidden)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName, istasyonId: p.stationId ?? null }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName, istasyonId: p.stationId ?? null, ...(p.taxCode ? { vergiKodu: p.taxCode } : {}) }));
 }
 
 /**
@@ -516,9 +518,12 @@ export function panelFiyatGirdisi(f: { m: string; l: string; tek: boolean }, par
  * altında; ikisi de yoksa değişiklik yok
  */
 export function urunDuzenlemesi(
-  u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'> & { istasyonId?: string | null },
-  /** `istasyon`: seçilen istasyon kimliği, '' kategorinin yeri; yoksa (alanı bilmeyen kasa) gönderilmez */
-  f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number; istasyon?: string },
+  u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'> & { istasyonId?: string | null; vergiKodu?: string },
+  /**
+   * `istasyon`: seçilen istasyon kimliği, '' kategorinin yeri; yoksa (alanı bilmeyen kasa) gönderilmez. `kod`: seçilen vergi
+   * kodu (KS23; yalnız vergi görüntüsü olan kasada; '' ürünün kodsuz hâli, değişmez), `kdv` o kodun oranı
+   */
+  f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number; istasyon?: string; kod?: string },
 ): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
   const para = yabanciPara();
   const ad = temizAd(f.ad);
@@ -540,6 +545,11 @@ export function urunDuzenlemesi(
   if (fiyat != null && fiyat !== u.fiyat) veri.fiyat = fiyat;
   if (fiyatL !== u.fiyatL) veri.fiyatL = fiyatL;
   if (f.kdv !== u.kdv) veri.kdv = f.kdv;
+  // Kod değişince oranla birlikte gider (kod oranı belirler; %0 C → %0 A oranı değiştirmez)
+  if (f.kod && f.kod !== (u.vergiKodu ?? '')) {
+    veri.kdv = f.kdv;
+    veri.kod = f.kod;
+  }
   if (f.istasyon !== undefined && (f.istasyon || null) !== (u.istasyonId ?? null)) veri.istasyon = f.istasyon || null;
   return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
 }

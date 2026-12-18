@@ -1,8 +1,8 @@
 import { EyeOff, ListPlus, PackageMinus, PackagePlus, Pencil, Plus, RotateCcw, Store, Trash2 } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useState } from 'react';
-import { type KontrolGecmisi, type KontrolPaneli, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
+import { type KontrolGecmisi, type KontrolPaneli, type KontrolVergisi, komutOzeti, ozetAdi, type UrunDuzenle } from '@shared/kontrol';
 import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
-import { TR_KDV_ORANLARI, TR_VARSAYILAN_KDV } from '@shared/vergi';
+import { TR_KDV_ORANLARI, TR_VARSAYILAN_KDV, vergiKoduSecenekleri } from '@shared/vergi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
@@ -52,6 +52,7 @@ export function MenuDuzeni({
   cevrimici,
   hizli = false,
   istasyonlu = false,
+  vergi = null,
   paylasilan,
 }: Pick<SekmeProps, 'neden' | 'gonder' | 'geriAl'> & {
   panel: Pick<KontrolPaneli, 'ben' | 'demo'>;
@@ -62,6 +63,11 @@ export function MenuDuzeni({
   hizli?: boolean;
   /** Kasa `urun.duzenle`'nin istasyon alanını biliyor (`urunIstasyon`, 0.42.0): düzenleme penceresinde fiş yeri seçilir */
   istasyonlu?: boolean;
+  /**
+   * Seçili kasanın vergi görüntüsü (KS23, KP-11/5; `KontrolDurumu.vergi`): ürün formlarında KDV yerine kasanın vergi
+   * kodları (%16 · B, %0 · C, Muaf · A). Yoksa (Türkiye kasası, eski kasa) bugünkü Türkiye listesi
+   */
+  vergi?: KontrolVergisi | null;
   /** Aynı adlı başka satırla paylaşılan bekleyen istekler (yardimci.ts menuPaylasilan): Geri al bunları iptal etmez */
   paylasilan: Set<string>;
 }) {
@@ -245,7 +251,7 @@ export function MenuDuzeni({
                   <div className="min-w-0 flex-[1_1_12rem]">
                     <span className="block truncate font-medium">{u.ad}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <span className="tabular text-muted">{joinMeta([u.fiyatL == null ? tlShort(u.fiyat) : `M ${tlShort(u.fiyat)} · L ${tlShort(u.fiyatL)}`, u.kategori, `KDV %${u.kdv}`])}</span>
+                      <span className="tabular text-muted">{joinMeta([u.fiyatL == null ? tlShort(u.fiyat) : `M ${tlShort(u.fiyat)} · L ${tlShort(u.fiyatL)}`, u.kategori, u.vergiKodu ? `KDV %${u.kdv} · ${u.vergiKodu}` : `KDV %${u.kdv}`])}</span>
                       {!u.satista && <span className="font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
                       {bekliyor && <BekliyorRozeti />}
                       {uygulandi && <span className="font-medium text-[var(--admin-success)]">Uygulandı; liste birazdan yenilenir</span>}
@@ -356,13 +362,14 @@ export function MenuDuzeni({
           </ul>
         </section>
       )}
-      <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
+      <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} vergi={vergi} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
       {duzenlenen && (
         <UrunDuzenlePenceresi
           key={duzenlenen.id}
           urun={duzenlenen}
           kategoriler={kategoriler}
           istasyonlar={istasyonlu ? boot.stations : null}
+          vergi={vergi}
           cevrimici={cevrimici}
           hizli={hizli}
           bekle={mesgul}
@@ -389,6 +396,7 @@ function UrunEkle({
   open,
   onClose,
   kategoriler,
+  vergi,
   mesgul,
   onSave,
 }: {
@@ -397,14 +405,20 @@ function UrunEkle({
   open: boolean;
   onClose: () => void;
   kategoriler: { id: string; name: string }[];
+  /** Seçili kasanın vergi görüntüsü (KS23): varsa kasanın kodları, ilk seçim varsayılan kod */
+  vergi: KontrolVergisi | null;
   mesgul: boolean;
-  onSave: (v: { ad: string; kategori: string; fiyat: number; kdv: number; gruplar: string[] }) => void;
+  onSave: (v: { ad: string; kategori: string; fiyat: number; kdv: number; gruplar: string[]; kod?: string }) => void;
 }) {
   const [ad, setAd] = useState('');
   const [kategori, setKategori] = useState('');
   const [fiyat, setFiyat] = useState('');
-  // Uzaktan profil okumaz: Türkiye'nin varsayılanı (kasa başına vergi listesi KP-11'in işi)
+  // Vergi görüntüsü yoksa Türkiye'nin varsayılanı (%10); varsa kasanın varsayılan kodu (KS23)
   const [kdv, setKdv] = useState(String(TR_VARSAYILAN_KDV));
+  const [kod, setKod] = useState('');
+  const kodlar = vergi ? vergiKoduSecenekleri(vergi) : null;
+  // Seçilen kod görüntüde yoksa (görüntü sonradan geldi ya da şube değişti) varsayılan kod, o da yoksa ilki
+  const secilen = kodlar ? (kodlar.find((x) => x.kod === kod) ?? kodlar.find((x) => x.kod === vergi?.varsayilan) ?? kodlar[0]) : undefined;
   const [hata, setHata] = useState<string | null>(null);
   const kaydet = () => {
     const k = parseTL(fiyat);
@@ -412,7 +426,7 @@ function UrunEkle({
     if (!kategori) return setHata('Kategori seçin');
     if (k == null || k <= 0) return setHata('Fiyatı yazın (ör. 250)');
     setHata(null);
-    onSave({ ad: ad.trim(), kategori, fiyat: k, kdv: Number(kdv), gruplar: [] });
+    onSave(secilen ? { ad: ad.trim(), kategori, fiyat: k, kdv: secilen.oran, gruplar: [], kod: secilen.kod } : { ad: ad.trim(), kategori, fiyat: k, kdv: Number(kdv), gruplar: [] });
   };
   return (
     <Modal
@@ -447,13 +461,25 @@ function UrunEkle({
           <Field label={`Fiyat (${paraSimgesi()})`}>
             <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
           </Field>
-          <Field label="KDV">
-            <Select value={kdv} onChange={(e) => setKdv(e.target.value)}>
-              {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
-                <option key={r} value={String(r)}>{`%${r}`}</option>
-              ))}
-            </Select>
-          </Field>
+          {kodlar ? (
+            <Field label="KDV (vergi kodu)">
+              <Select value={secilen?.kod ?? ''} onChange={(e) => setKod(e.target.value)}>
+                {kodlar.map((x) => (
+                  <option key={x.kod} value={x.kod}>
+                    {x.etiket}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <Field label="KDV">
+              <Select value={kdv} onChange={(e) => setKdv(e.target.value)}>
+                {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
+                  <option key={r} value={String(r)}>{`%${r}`}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
         </div>
         {hata && <p role="alert" className="text-[13px] font-medium text-[var(--admin-danger-ink)]">{hata}</p>}
       </div>
@@ -470,6 +496,7 @@ function UrunDuzenlePenceresi({
   urun,
   kategoriler,
   istasyonlar,
+  vergi,
   cevrimici,
   hizli,
   bekle,
@@ -480,6 +507,8 @@ function UrunDuzenlePenceresi({
   kategoriler: { id: string; name: string; stationId?: string | null }[];
   /** Kasanın istasyonları; null: kasa alanı bilmiyor, seçim görünmez */
   istasyonlar: { id: string; name: string }[] | null;
+  /** Seçili kasanın vergi görüntüsü (KS23): varsa KDV yerine kasanın kodları; kod değişince oranla birlikte gider */
+  vergi: KontrolVergisi | null;
   cevrimici: boolean;
   hizli: boolean;
   bekle: boolean;
@@ -494,6 +523,10 @@ function UrunDuzenlePenceresi({
   const [fiyat, setFiyat] = useState(fiyatGirdisi(urun.fiyat));
   const [fiyatL, setFiyatL] = useState(fiyatGirdisi(urun.fiyatL));
   const [kdv, setKdv] = useState(urun.kdv);
+  const kodlar = vergi ? vergiKoduSecenekleri(vergi) : null;
+  // Ürünün kodu görüntüde yoksa (profilden önce açılmış ürün) '' : ürünün kendi oranı ayrı seçenek, değişmez
+  const ilkKod = urun.vergiKodu && kodlar?.some((x) => x.kod === urun.vergiKodu) ? urun.vergiKodu : '';
+  const [kod, setKod] = useState(ilkKod);
   // '' kategorinin yeri (ürünün kendi istasyonu yok)
   const [istasyon, setIstasyon] = useState(urun.istasyonId ?? '');
   const [alanHatasi, setAlanHatasi] = useState<{ alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null>(null);
@@ -501,7 +534,7 @@ function UrunDuzenlePenceresi({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv, ...(istasyonlar ? { istasyon } : {}) });
+    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv, ...(istasyonlar ? { istasyon } : {}), ...(kodlar ? { kod } : {}) });
     setAlanHatasi(r.hata);
     if (r.hata) return setHata(null);
     if (!r.veri) return setHata('Değişiklik yok');
@@ -538,14 +571,33 @@ function UrunDuzenlePenceresi({
               ))}
             </Select>
           </Field>
-          <Field label="KDV" hint="fiyata dahil">
-            <Select value={String(kdv)} onChange={(e) => setKdv(Number(e.target.value))}>
-              {!TR_KDV_ORANLARI.uzaktan.includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
-              {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
-                <option key={r} value={String(r)}>{`%${r}`}</option>
-              ))}
-            </Select>
-          </Field>
+          {kodlar ? (
+            <Field label="KDV (vergi kodu)" hint="fiyata dahil">
+              <Select
+                value={kod}
+                onChange={(e) => {
+                  setKod(e.target.value);
+                  setKdv(kodlar.find((x) => x.kod === e.target.value)?.oran ?? urun.kdv);
+                }}
+              >
+                {!ilkKod && <option value="">%{urun.kdv}</option>}
+                {kodlar.map((x) => (
+                  <option key={x.kod} value={x.kod}>
+                    {x.etiket}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <Field label="KDV" hint="fiyata dahil">
+              <Select value={String(kdv)} onChange={(e) => setKdv(Number(e.target.value))}>
+                {!TR_KDV_ORANLARI.uzaktan.includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
+                {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
+                  <option key={r} value={String(r)}>{`%${r}`}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {istasyonlar && (
             <Field label="Sipariş fişinin yeri" hint="istasyon" className="sm:col-span-2">
               <Select value={istasyon} onChange={(e) => setIstasyon(e.target.value)}>

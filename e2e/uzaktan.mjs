@@ -496,7 +496,13 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if ((await ana()).includes('₺')) problems.push('raporlarda Türk lirası simgesi var');
     });
     // Yerel ürünün fiyat penceresi: etiket ve özet şilinle; "5,000" beş bin şilin olarak kasaya gider
-    await context.route('**/api/kontrol/durum', connectedPanel);
+    // Kenya kasasının özeti vergi görüntüsünü taşır (KS23: profilinde vergi bölümü olan kasa yazar)
+    const kenyaPanel = async (r) => {
+      const res = await r.fetch();
+      const panel = await res.json();
+      await r.fulfill({ response: res, json: { ...panel, demo: false, durum: panel.durum ? { ...panel.durum, vergi: KE_MAGAZA.vergi } : panel.durum } });
+    };
+    await context.route('**/api/kontrol/durum', kenyaPanel);
     const kapaliPanel = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, neden: 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', kod: 'panel_ulasilamadi' }) });
     await context.route('**/api/kontrol/menu**', kapaliPanel);
     const giden = [];
@@ -556,9 +562,37 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (giden.some((g) => g.veri?.fiyatL != null)) problems.push(`vazgeçilen büyük boy kasaya gitti: ${JSON.stringify(giden)}`);
     });
     pillow = false;
+    // Uzaktan'dan %16'lı ve muaf ürün (KS23, KP-11/5): seçenekler kasanın kodları (Türkiye'nin oranları yok); giden
+    // komut oranı ve kodu taşır
+    pages += await adim('vergi-kodu', async () => {
+      await ac('/uzaktan-yonetim?sekme=menu');
+      for (const [ad, etiket, kdv, kod] of [
+        ['Kikoy Throw', '%16 · B', 16, 'B'],
+        ['Maize Seed', 'Muaf · A', 0, 'A'],
+      ]) {
+        giden.length = 0;
+        await page.getByRole('button', { name: 'Ürün ekle', exact: true }).click({ timeout: 15_000 });
+        const pencere = page.getByRole('dialog', { name: 'Ürün ekle' });
+        await pencere.waitFor({ timeout: 5000 });
+        const vergi = pencere.getByRole('combobox', { name: 'KDV (vergi kodu)' });
+        const secenekler = (await vergi.locator('option').allTextContents()).map(duz);
+        if (JSON.stringify(secenekler) !== JSON.stringify(['%16 · B', '%0 · C', 'Muaf · A'])) problems.push(`vergi kodu seçenekleri ${JSON.stringify(secenekler)}`);
+        if (duz(await vergi.locator('option:checked').textContent()) !== '%16 · B') problems.push('ilk seçim kasanın varsayılan kodu (B) değil');
+        await pencere.getByRole('textbox', { name: 'Ürün adı' }).fill(ad);
+        const kategori = pencere.getByRole('combobox', { name: 'Kategori' });
+        await kategori.selectOption({ index: 1 });
+        await pencere.getByRole('textbox', { name: /^Fiyat \(KES\)/ }).fill('5,260');
+        await vergi.selectOption({ label: etiket });
+        await check(page, viewport, problems);
+        await pencere.getByRole('button', { name: 'Kasaya ekle' }).click();
+        await pencere.waitFor({ state: 'detached', timeout: 10_000 });
+        const veri = giden[0]?.veri;
+        if (giden.length !== 1 || giden[0].tur !== 'urun.ekle' || veri?.ad !== ad || veri?.kdv !== kdv || veri?.kod !== kod || veri?.fiyat !== 526_000) problems.push(`kasaya giden ürün ${etiket} değil: ${JSON.stringify(giden)}`);
+      }
+    });
     await context.unroute('**/api/kontrol/komut', komut);
     await context.unroute('**/api/kontrol/menu**', kapaliPanel);
-    await context.unroute('**/api/kontrol/durum', connectedPanel);
+    await context.unroute('**/api/kontrol/durum', kenyaPanel);
     // "Tümü": profil kurulmaz, toplam iki kafenin ve Türk lirasıyla (KP-11/1), mağaza kendi satırında şilinle
     pages += await adim('tumu', async () => {
       await ac('/patron');
