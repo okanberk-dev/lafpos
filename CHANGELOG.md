@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.72.1 (18 Aralık 2026)
+
+- Kafede adisyonun İşlemler › Müşteri ekranı'ndan açılan yansıtma artık o adisyonda hemen başlar. Ekran
+  değiştirildiğinde ya da yansıtma kapatıldığında da adisyonu yeniden açmak gerekmez.
+
 ## 0.72.0 (18 Aralık 2026)
 
 - Mağazada panelde açılan mal kabule kasadan okuyucuyla ürün okutulur: Yönetim › Stok'ta açık mal kabulün "Okut"
