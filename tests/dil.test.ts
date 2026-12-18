@@ -35,8 +35,8 @@ const { DIL_PREF, dilOku, initDil, useDil, uzunTarih, varsayilanDil } = (await l
  * şeritleri (KS04; tests/ekran-dili.test.ts); yetkili onayı, indirim ve neden pencereleri, ortak parçalar ve kapanış
  * hatırlatması (KS07; tests/onay-pencereleri-dil.test.ts)
  */
-const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.', 'fis.', 'acilis.', 'guncelleme.', 'ui.', 'onay.', 'yetki.', 'indirim.', 'neden.', 'kapanis.', 'siparisler.', 'musteriEkrani.'];
-const CEVRILEN_DOSYALAR = ['src/lib/print.tsx', 'src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/GrupPenceresi.tsx', 'src/pages/order/perakende/MusteriEkraniPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx', 'src/App.tsx', 'src/components/Acilis.tsx', 'src/lib/acilis.ts', 'src/components/InternetBadge.tsx', 'src/components/UpdateOffer.tsx', 'src/lib/approval.tsx', 'src/pages/order/TableOps.tsx', 'src/components/ui/Confirm.tsx', 'src/components/ui/Button.tsx', 'src/components/ui/Field.tsx', 'src/components/ui/misc.tsx', 'src/components/ui/PasswordInput.tsx', 'src/components/ui/SwipeRow.tsx', 'src/components/ui/bell.ts', 'src/components/ClosingReminder.tsx', 'src/pages/OrdersPage.tsx', 'src/pages/orders/ClosedOrders.tsx'];
+const CEVRILEN_ONEKLER = ['dil.', 'giris.', 'numpad.', 'nav.', 'ray.', 'kabuk.', 'rol.', 'cekmece.', 'ses.', 'hata.', 'magazaUrun.', 'satisBirimi.', 'stok.', 'islemKodu.', 'perakende.', 'odemeSonuc.', 'iade.', 'fis.', 'acilis.', 'guncelleme.', 'ui.', 'onay.', 'yetki.', 'indirim.', 'neden.', 'kapanis.', 'siparisler.', 'musteriEkrani.', 'urunler.', 'yonetim.'];
+const CEVRILEN_DOSYALAR = ['src/lib/print.tsx', 'src/pages/LoginPage.tsx', 'src/components/AppShell.tsx', 'src/components/ToolsDrawer.tsx', 'src/components/ui/Numpad.tsx', 'src/components/DilSecimi.tsx', 'src/pages/admin/StokAdmin.tsx', 'src/components/IslemKoduAlani.tsx', 'src/pages/cash/IslemKodlari.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx', 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/GrupPenceresi.tsx', 'src/pages/order/perakende/MusteriEkraniPenceresi.tsx', 'src/pages/order/perakende/BekleyenSatislar.tsx', 'src/pages/IadePage.tsx', 'src/App.tsx', 'src/components/Acilis.tsx', 'src/lib/acilis.ts', 'src/components/InternetBadge.tsx', 'src/components/UpdateOffer.tsx', 'src/lib/approval.tsx', 'src/pages/order/TableOps.tsx', 'src/components/ui/Confirm.tsx', 'src/components/ui/Button.tsx', 'src/components/ui/Field.tsx', 'src/components/ui/misc.tsx', 'src/components/ui/PasswordInput.tsx', 'src/components/ui/SwipeRow.tsx', 'src/components/ui/bell.ts', 'src/components/ClosingReminder.tsx', 'src/pages/OrdersPage.tsx', 'src/pages/orders/ClosedOrders.tsx', 'src/pages/admin/MenuAdmin.tsx', 'src/pages/admin/AdminPage.tsx', 'src/components/admin/AdminShell.tsx', 'src/components/admin/ui.tsx'];
 
 const yerTutucular = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -332,8 +332,9 @@ describe('bileşenler', () => {
     expect([2, 6, 11, 12, 15, 20, 23].map((h) => greeting(saat(h), enT, 'en'))).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
   });
 
-  it('İngilizce notlar henüz Türkçe kalan ekranların adını Türkçe verir; menünün adı sözlükteki gibi', () => {
-    expect(en['giris.demoNot']).toContain(`${en['nav.yonetim.ad']} › ${tr['giris.demoNot'].match(/› (Ayarlar ve yedek) ›/)![1]} › “Denemeyi bitir, gerçek kullanıma başla”`);
+  it('İngilizce notlar henüz Türkçe kalan düğmenin adını Türkçe verir; menünün ve bölümün adı sözlükteki gibi (KS25)', () => {
+    expect(tr['giris.demoNot']).toContain(`${tr['nav.yonetim.ad']} › ${tr['yonetim.bolum.ayarlar.ad']} › “Denemeyi bitir, gerçek kullanıma başla”`);
+    expect(en['giris.demoNot']).toContain(`${en['nav.yonetim.ad']} › ${en['yonetim.bolum.ayarlar.ad']} › “Denemeyi bitir, gerçek kullanıma başla”`);
     expect(en['ses.onlineIpucu']).toContain('“Gördüm”');
   });
 });

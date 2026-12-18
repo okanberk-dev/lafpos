@@ -9,6 +9,7 @@ import { CARD, IconBox, PageHeader } from '@/components/admin/ui';
 import { PageLoading } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { useMediaQuery } from '@/lib/hooks';
 
 const OverviewAdmin = lazy(() => import('./OverviewAdmin'));
@@ -73,11 +74,12 @@ function AdminIndex() {
   const wide = useMediaQuery('(min-width: 768px)');
   const boot = useBoot();
   const sections = visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, useProfil());
+  const t = useT();
   if (!sections.length) return <Navigate to="/" replace />;
   if (wide) return <Navigate to={sections[0].to} replace />;
   return (
     <>
-      <PageHeader title="Yönetim" description="Menü, masa planı, personel, cihazlar ve bağlantılar" />
+      <PageHeader title={t('nav.yonetim.ad')} description={t('yonetim.aciklama')} />
       <div className="space-y-6">
         {ADMIN_GROUPS.map((g) => {
           const list = sections.filter((s) => s.group === g.key);
@@ -113,8 +115,9 @@ function AdminIndex() {
 }
 
 export default function AdminPage() {
+  const t = useT();
   return (
-    <AdminShell title="Yönetim">
+    <AdminShell title={t('nav.yonetim.ad')}>
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route index element={<AdminIndex />} />

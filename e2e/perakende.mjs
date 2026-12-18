@@ -68,6 +68,9 @@
  *   telefon, küçük kasa bilgisayarı ve bilgisayarda.
  * - Ödeme penceresi şubenin dilinde (KS08; `odemeIngilizce`, akış koşusunda da): seçimsiz kasada tutar, kalem seçimi, kart,
  *   alınan ödemeler ve iptal sorusu, nakit ve M-Pesa İngilizce, Türkçe yok; ödeme istekleri bugünkü gövdeyle.
+ * - Yönetim › Ürünler şubenin dilinde (KS25; `yonetimIngilizce`, akış koşusunda da): seçimsiz cihazda müdür listeyi
+ *   (kabuk ve kenar çubuğu dahil), süzgeçleri, sayacı, boş aramayı, ürünün çekmecesini, kayıt bildirimini ve yeni ürünün boş
+ *   alan uyarısını İngilizce görür; 320 px telefon ve bilgisayar.
  * - Kasa ekranı şubenin dilinde (KS11; `kasaIngilizce`, akış koşusunda da): seçimsiz cihazda açık gün, harcama, teslim ve
  *   kasaya giriş pencereleri, açılış nakdini düzelt, kasayı devret, dünden kalan gün, Günü aç (önerilen tutar tuş takımına
  *   şubenin parasıyla yazılır), sayımsız kapanan gün, bugünün gün sonu alındı kartı ve geçmiş günler İngilizce; kör kasiyer
@@ -769,6 +772,7 @@ export async function runPerakende(browser) {
       await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
+      await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
@@ -1132,6 +1136,8 @@ export async function runPerakende(browser) {
     }
     pages += await ekranDili(browser, server, a, failures);
     await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
+    // Yönetim › Ürünler ve yönetim kabuğu şubenin dilinde (KS25)
+    await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
@@ -1640,6 +1646,86 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
         kontrol(problems, 'sayımsız kapanış', await metinler(pencere));
       });
       await page.keyboard.press('Escape');
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Yönetim › Ürünler şubenin dilinde (KS25, KP-33a): seçimsiz cihazda İngilizce şubenin müdürü listeyi (başlık, açıklama,
+ * süzgeçler, sayaç, tablo ya da kartlar, kurulum notu; bilgisayarda kenar çubuğu da), boş aramayı, ürünün çekmecesini, kayıt
+ * bildirimini ve yeni ürünün boş alan uyarısını İngilizce görür; 320 px telefonda ve bilgisayarda taşma ve 44 px kuralı da.
+ * Veri (ürün, kategori, kişi adı) ayıklanır; denetlenen ekranın metni sayfanın tamamı (kabuk dahil)
+ */
+async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
+  // Kurulumun yastığının adı (ürün ekleme yanıtı yalnız kimliği döner)
+  const YASTIK = 'Cotton Pillow';
+  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:ürün\p{L}*|kategori\p{L}*|fiyat\p{L}*|kaynak\p{L}*|tümü|kaydet|satışta|tükendi|gizli|gizle|göster|yerel|menü\p{L}*|kaldır\p{L}*|boy|porsiyon|istasyon|renk|sık|ekle|eşitle|site\p{L}*|ara|süzgeç\p{L}*|yönetim|kopuk|bağlan\p{L}*|kasa\p{L}*|hizmet|kısa|adı|gerekli|yeni|vazgeç|kapat|eylem\p{L}*|bakış|düzenle|sayfa|yükleniyor)(?![\p{L}\d])/iu;
+  const boot = await a.call('mudur', 'GET', '/bootstrap');
+  const menu = await a.call('mudur', 'GET', '/admin/menu');
+  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean).sort((x, y) => y.length - x.length);
+  const temizle = (s) => veri.reduce((t, ad) => t.split(ad).join(' '), s);
+  const metinler = (kok) =>
+    kok.evaluate((el) => {
+      const out = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement?.closest('script, style') == null) out.push(n.nodeValue ?? '');
+      for (const e of el.querySelectorAll('[aria-label], [aria-description], [title], [placeholder]')) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('aria-description') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+      for (const o of el.querySelectorAll('option')) out.push(o.textContent ?? '');
+      return out.map((x) => x.trim()).filter(Boolean);
+    });
+  const kontrol = (problems, ad, liste) => {
+    const turkce = liste.map(temizle).filter((x) => TR.test(x));
+    if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
+  };
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.mudur, {});
+    const adim = async (ad, fn) => {
+      problems.length = 0;
+      try {
+        await fn();
+        await settle(page);
+      } catch (e) {
+        problems.push(`durum kurulamadı (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-yonetim-en-${viewport}-${ad}-hata.png`) }).catch(() => undefined);
+      }
+      await denetle(page, [...problems], { viewport, role: 'mudur', ad: `yönetim İngilizce › ${ad}`, sinif: 'temiz', slug: `yonetim-en-${ad}` });
+    };
+    try {
+      await adim('urunler', async () => {
+        await page.goto(`${server.base}/yonetim/menu`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Products', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('searchbox', { name: 'Search products' }).waitFor({ timeout: 5000 });
+        await page.getByText(/^\d+ products$/).filter({ visible: true }).first().waitFor({ timeout: 5000 });
+        if ((await page.evaluate(() => document.documentElement.lang)) !== 'en') problems.push('sayfanın dili İngilizce değil');
+        kontrol(problems, 'liste', await metinler(page.locator('body')));
+      });
+      await adim('urunler-bos-arama', async () => {
+        await page.getByRole('searchbox', { name: 'Search products' }).fill('zzqq', { timeout: 5000 });
+        await page.getByText('No products match “zzqq”', { exact: true }).waitFor({ timeout: 5000 });
+        await page.getByRole('button', { name: 'Clear filters', exact: true }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'boş arama', await metinler(page.locator('body')));
+      });
+      await adim('urun-cekmece', async () => {
+        await page.goto(`${server.base}/yonetim/menu?urun=${yastik.id}`, { waitUntil: 'domcontentloaded' });
+        const d = page.getByRole('dialog', { name: `${YASTIK} details` });
+        await d.getByRole('button', { name: 'Save', exact: true }).waitFor({ timeout: 8000 });
+        kontrol(problems, 'çekmece', await metinler(d));
+        await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
+        const bildirim = page.getByText(`${YASTIK} saved`, { exact: true });
+        await bildirim.waitFor({ timeout: 5000 });
+        kontrol(problems, 'kayıt bildirimi', [await bildirim.textContent()]);
+      });
+      await adim('urun-yeni', async () => {
+        await page.goto(`${server.base}/yonetim/menu?urun=yeni`, { waitUntil: 'domcontentloaded' });
+        const d = page.getByRole('dialog', { name: 'New local product' });
+        await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 8000 });
+        await d.getByText('Name is required', { exact: true }).waitFor({ timeout: 5000 });
+        kontrol(problems, 'yeni ürün', await metinler(d));
+      });
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
       await context.close();
     }

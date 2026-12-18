@@ -7,6 +7,7 @@ import { CardHeader, FLOAT_CARD, fitFigure, KPill, Badge as KitBadge, EmptyState
 import type { IllustrationName } from '@/components/Illustration';
 import { useStageHeader } from '@/components/ui/Stage';
 import { cn } from '@/lib/cn';
+import { t } from '@/lib/dil';
 import { topDialog, trapTab } from '@/lib/focus';
 
 /**
@@ -505,7 +506,7 @@ export function DataTable<T>({
   phoneLead?: (row: T) => ReactNode;
   rowClassName?: (row: T) => string | false | undefined;
 }) {
-  if (!rows.length) return <>{empty ?? <EmptyState title="Henüz kayıt yok" />}</>;
+  if (!rows.length) return <>{empty ?? <EmptyState title={t('yonetim.kayitYok')} />}</>;
   return (
     <div className={cn(CARD, 'overflow-hidden')}>
       {/* Konumlu kap: hücredeki mutlak konumlu ekran okuyucu metni (sr-only) sayfaya göre değil tabloya göre durur,
@@ -521,7 +522,7 @@ export function DataTable<T>({
                   {c.header}
                 </th>
               ))}
-              {actions && <th scope="col" className="sticky right-0 w-14 bg-[var(--admin-surface)] px-2"><span className="sr-only">Eylemler</span></th>}
+              {actions && <th scope="col" className="sticky right-0 w-14 bg-[var(--admin-surface)] px-2"><span className="sr-only">{t('yonetim.eylemler')}</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -765,7 +766,7 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
  * Kurulum bilgisi (env değişkeni, belge yolu, komut): ana akıştan çıkar, sayfa sonunda kapalı durur.
  * İçerik kaybolmaz; açan kişi okur.
  */
-export function SetupNotes({ children, summary = 'Kurulum adımları', open }: { children: ReactNode; summary?: ReactNode; open?: boolean }) {
+export function SetupNotes({ children, summary = t('yonetim.kurulumAdimlari'), open }: { children: ReactNode; summary?: ReactNode; open?: boolean }) {
   return (
     // Kartlarla aynı kap (CARD: köşe --r-card, saç teli, zeminde aynı hafif gölge): sayfadaki son kart gibi durur, açılınca
     // içi kartın gövdesi
@@ -803,7 +804,7 @@ export function SearchField({ value, onChange, placeholder, label }: { value: st
  */
 export function KpiStripSkeleton({ count = 5, className }: { count?: number; className?: string }) {
   return (
-    <div role="status" aria-label="Yükleniyor…" className={cn('grid grid-cols-2 gap-[var(--tile-gap)]', kpiGridCols(count), KPI_LAST_ODD, className)}>
+    <div role="status" aria-label={t('ui.yukleniyor')} className={cn('grid grid-cols-2 gap-[var(--tile-gap)]', kpiGridCols(count), KPI_LAST_ODD, className)}>
       {Array.from({ length: count }, (_, i) => (
         // KpiStrip'in kartıyla aynı boy ve düzen: rakam, etiket, en altta açıklama
         <div key={i} className={cn('flex flex-col rounded-[var(--r-card)] bg-[var(--admin-surface)] p-4 sm:min-h-[8.5rem] sm:p-5', kpiCellSpan(count, i))}>
@@ -822,7 +823,7 @@ export function KpiStripSkeleton({ count = 5, className }: { count?: number; cla
  */
 export function TableSkeleton({ rows = 8, className }: { rows?: number; className?: string }) {
   return (
-    <div role="status" aria-label="Yükleniyor…" className={cn(CARD, 'overflow-hidden', className)}>
+    <div role="status" aria-label={t('ui.yukleniyor')} className={cn(CARD, 'overflow-hidden', className)}>
       <div className="h-12 border-b border-[var(--admin-border)] bg-[var(--table-head-bg)]" />
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex h-16 items-center gap-3 border-t border-[var(--admin-divider)] px-4 [&:nth-child(2)]:border-t-0">

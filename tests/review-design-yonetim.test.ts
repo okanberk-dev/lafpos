@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -89,7 +90,8 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   it('Ürünler: kaynak seçimi gizliyken (telefon) seçili kaynak listeyi süzmez', () => {
     const page = src('pages/admin/MenuAdmin.tsx');
     // Seçim kutusu sm (40rem) altında gizli; süzgeç aynı eşikte
-    expect(page).toMatch(/<label className="hidden min-w-0 sm:block sm:w-44">\s*<span className="sr-only">Kaynak<\/span>/);
+    expect(page).toMatch(/<label className="hidden min-w-0 sm:block sm:w-44">\s*<span className="sr-only">\{t\('urunler\.kaynak'\)\}<\/span>/);
+    expect(tr['urunler.kaynak']).toBe('Kaynak');
     expect(page).toMatch(/const sourceShown = useMediaQuery\('\(min-width: 40rem\)'\);/);
     expect(page).toMatch(/const src: Source = bySource && sourceShown \? source : '';/);
   });
@@ -105,11 +107,13 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   it('kenar çubuğu: sayaç ne saydığını söyler ("bekleyen" değil: tükenen ürün, sorun)', () => {
     const shell = src('components/admin/AdminShell.tsx');
     expect(shell).not.toMatch(/\bbekleyen`/);
-    expect(shell).toMatch(/menu: \(n\) => `\$\{n\} ürün tükendi`/);
-    expect(shell).toMatch(/entegrasyon: \(n\) => `\$\{n\} sorun`/);
+    // Metin sözlükten (KS25); Türkçesi eskisinin aynısı
+    expect(shell).toMatch(/menu: \(t, n\) => t\('yonetim\.sayac\.menu', \{ sayi: n \}\)/);
+    expect(shell).toMatch(/entegrasyon: \(t, n\) => t\('yonetim\.sayac\.entegrasyon', \{ sayi: n \}\)/);
+    expect([tr['yonetim.sayac.menu'], tr['yonetim.sayac.entegrasyon']]).toEqual(['{sayi} ürün tükendi', '{sayi} sorun']);
     // Sahnenin numaralı menüsü (17 Kas 2026): rakam gözle okunur (ipucu ne saydığını söyler), ne saydığı adın parçası
     // olarak ekran okuyucuya ("Ürünler 3" değil "Ürünler, 3 ürün tükendi")
-    expect(shell).toMatch(/return count \? \{ count, text: countText\(key, count\) \} : null;/);
+    expect(shell).toMatch(/return count \? \{ count, text: countText\(t, key, count\) \} : null;/);
     expect(shell).toMatch(/\{c && <span className="sr-only">, \{c\.text\}<\/span>\}/);
     expect(shell).toMatch(/<span aria-hidden="true" title=\{c\.text\} className="n">/);
   });

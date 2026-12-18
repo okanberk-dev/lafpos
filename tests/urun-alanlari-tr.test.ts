@@ -71,7 +71,8 @@ describe('Yönetim › Ürünler ekranı (Türkçe)', () => {
 
   it('mağaza listesinin araması: yer tutucu ve erişilebilir ad (altın dosya aramayı çizmez)', () => {
     const kaynak = readFileSync(join(__dirname, '..', 'src/pages/admin/MenuAdmin.tsx'), 'utf8');
-    expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'}");
+    expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : t('urunler.ara')} label={t('magazaUrun.araEtiket')}");
+    expect(cevir('tr', 'urunler.ara')).toBe('Ürün ya da kısa ad ara');
     expect(cevir('tr', 'magazaUrun.ara')).toBe('Ürün, barkod ya da stok kodu ara');
     expect(cevir('tr', 'magazaUrun.araEtiket')).toBe('Ürün ara');
   });
