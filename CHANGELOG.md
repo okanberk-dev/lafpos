@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.71.1 (18 Aralık 2026)
+
+- Mağazada satışın üstünde açılan yetkili onayında okutulan barkod artık PIN kutusuna düşmez, hızlı yazılan PIN de onaya
+  gider. Adet azaltmanın kayda geçen nedeni şubenin dilinde yazılır.
+
 ## 0.71.0 (18 Aralık 2026)
 
 - Mağazada müşteri ekranı şubenin dilinde açılır: kasiyer kendi ekranını başka dile çevirse de müşteri şubenin dilini
