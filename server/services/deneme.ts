@@ -15,6 +15,7 @@ import { getOpenDay } from './orders';
 import { stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
+import { stokOzetiYazGuvenli } from '../sync/stok-belgesi';
 
 /**
  * Deneme modu ve "Denemeyi bitir, gerçek kullanıma başla" (docs/03-ENTEGRASYON.md §4.3, docs/05-KASA-BILGISAYARI.md).
@@ -245,7 +246,12 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     // Yedek alınırken başka bir istek bitirmiş olabilir
     if (getSettings().liveSince != null) return { already: true, backup: null, deleted: null, closedUsers: [] };
     const { finalize } = assertCanFinish(t, user);
-    if (finalize) return finalizeLive(t, user, input, backup, fx);
+    if (finalize) {
+      const r = finalizeLive(t, user, input, backup, fx);
+      // Mağaza kasasının `deneme_bitti` özeti (KP-24): panel deneme özetini siler (kafede ve stok kapalıyken kayıt yok)
+      stokOzetiYazGuvenli('deneme_bitti', { t });
+      return r;
+    }
     const deleted = countRows(t);
     // Uzaktan'da boşaltılacak tarihler: silinen bütün günlerin
     const removedDates = [...new Set(t.select({ date: schema.businessDays.date }).from(schema.businessDays).all().map((d) => d.date))];
@@ -300,6 +306,10 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     const s = getSettings();
     const platforms = Object.fromEntries(Object.entries(s.platforms).map(([id, p]) => [id, p.mode === 'deneme' ? { ...p, mode: 'kapali' as const } : p])) as typeof s.platforms;
     updateSettings({ demoMode: false, liveSince: Date.now(), platforms, ...(s.okcProvider === 'simulator' ? { okcProvider: 'kapali' as const } : {}) }, t);
+
+    // Mağaza kasasının `deneme_bitti` özeti (KP-24): stok tabloları yukarıda boşaldı, panel deneme özetini siler; kuyrukta
+    // bekleyen deneme özetinin yerine geçer (kafede ve stok kapalıyken kayıt yok)
+    stokOzetiYazGuvenli('deneme_bitti', { t });
 
     const closedUsers = others.map((u) => u.name);
     fx.audit(t, {

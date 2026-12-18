@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { subeEtiketi } from '@shared/baglanti';
 import {
   STOK_BELGE_EKRAN_MS,
@@ -44,12 +44,17 @@ import {
   olayKaydiMi,
   okutmayiKuyrugaYaz,
   okutulanUrun,
+  OZET_TURU,
+  type OzetKaydi,
+  ozetiKuyrugaYaz,
+  ozetKaydiMi,
   type SayimGrubuKaydi,
   sayimSonucu,
   sonucuKuyrugaYaz,
   sonucYazildi,
   STOK_BELGE_HEDEF,
   type StokBelgesi,
+  type StokOzetNedeni,
   urunHaritasi,
   uygulamaKarari,
   uygulandiBildirildi,
@@ -88,6 +93,12 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  *   olayın kimliği ve anı değişmez: yanıtı kaybolan gönderim yeniden gidince panel olayı bir kez yazar (`yinelenen`).
  *   Belgenin en eski bekleyen olayı beklerken sonrakiler de bekler (geri alma asıl olaydan önce gitmez). `belge_kapali`
  *   olayları düşürür ("yazılmadı"). Sayım okutması (KP-55b) bu sürümde yok.
+ * - **Stok özeti (KP-24):** gün kapanınca (`stokOzetiGunSonu`, zamanlayıcının olayı), belge uygulamasından sonra (aynı turda
+ *   bir) ve "Denemeyi bitir"de (`deneme_bitti`, aynı işlemde) giden kutusuna TEK kayıt olarak yazılır; yenisi eskisinin
+ *   yerine (`ozetiKuyrugaYaz`). Yalnız mağaza kasasında (stok açık, panel bağlı, şube seçili); kafede kayıt da istek de yok.
+ *   Gövde kayıtta saklanır (`anahtar`, `an` her denemede aynı); `egitim` kasanın o anki deneme kipi (deneme özetini panel
+ *   gerçek özetin yerine koymaz). Panel son 24 saatte bağlantı yanıtında `stok` göndermediyse özet gitmez, bekler. 400
+ *   (saat kayması: `field: an`) ve 413 kalıcıdır: kayıt bekler, denetim kaydı düşer, sonraki özet onun yerine geçer.
  */
 
 export const STOK_BELGE_YOLU = '/api/panel/pos/stok/belgeler';
@@ -532,11 +543,69 @@ class Islem {
     }
   }
 
-  /** Tur bitti: tamamlandıysa bekleyenler ve `urun_yok` bu turunkiyle değişir; ekranlara haber */
+  /**
+   * Tur bitti: tamamlandıysa bekleyenler ve `urun_yok` bu turunkiyle değişir; belge uygulandıysa turda bir stok özeti
+   * (yarıda kalan turda da: uygulanan belge defterdedir); ekranlara haber
+   */
   bitir(tamam: boolean) {
     if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok > 0 });
+    if (this.uygulanan) stokOzetiYazGuvenli('belge');
     if (this.uygulanan || this.sonuc || this.bekleyenler.length || tamam) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   }
+}
+
+// ─── Stok özeti (KP-24) ─────────────────────────────────────────────────────
+
+/** Panelin `stok` alanını en son gönderdiği andan sonra özetin gidebildiği süre (sözleşme › Sıklık) */
+const OZET_PANEL_MS = 24 * 3600_000;
+
+/**
+ * Stok özetini giden kutusuna yazar (sözleşme › Sıklık): yalnız mağaza kasasında, stok açık, panel bağlı ve şube seçiliyken
+ * (kafede, stok kapalıyken, panel ya da şube yokken kayıt yok). Panelin `stok` alanını hiç göndermemesi yazmayı
+ * engellemez (eski panel: kayıt bekler). Verilen işlemin içinde (`t`; "Denemeyi bitir") ya da kendi işleminde. Yazdıysa true
+ */
+export function stokOzetiYaz(neden: StokOzetNedeni, opts: { t?: Tx; gun?: string | null; now?: number } = {}): boolean {
+  const now = opts.now ?? Date.now();
+  const yazici = (t: Tx): boolean => {
+    if (!configured() || !stokAcik(t)) return false;
+    const sube = kasaSubesi();
+    if (!sube) return false;
+    const d = oku();
+    // Deneme bitti: ayarlar aynı işlemde gerçek kullanıma döndü; özet deneme kipinde sayılmaz
+    const egitim = neden === 'deneme_bitti' ? false : trainingMode();
+    const k = ozetiKuyrugaYaz(t, { v: konusulan(d), sube, kasa: stokKasaKimligi(), egitim, fark: d.saatFarki ?? 0 }, neden, opts.gun ?? null, now);
+    console.info(`[stok belgesi] ozet neden=${neden}${egitim ? ' egitim=1' : ''} urun=${k.ozet.urun} disarida=${k.ozet.disarida}`);
+    return true;
+  };
+  return opts.t ? yazici(opts.t) : tx(yazici);
+}
+
+/** Hata dışarı çıkmayan özet yazımı: özet yazılamasa da belge turu, gün sonu ve "Denemeyi bitir" sürer */
+export function stokOzetiYazGuvenli(neden: StokOzetNedeni, opts: { t?: Tx; gun?: string | null } = {}): boolean {
+  try {
+    return stokOzetiYaz(neden, opts);
+  } catch (e) {
+    console.warn('[stok belgesi] özet yazılamadı:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/** Gün kapandı (zamanlayıcının `day.closed` olayı): kapanan iş gününün özeti yazılır ve gönderilir */
+export function stokOzetiGunSonu(): void {
+  try {
+    if (!hazir()) return;
+  } catch {
+    return;
+  }
+  const gun =
+    db
+      .select({ date: schema.businessDays.date })
+      .from(schema.businessDays)
+      .where(isNotNull(schema.businessDays.closedAt))
+      .orderBy(desc(schema.businessDays.closedAt))
+      .limit(1)
+      .get()?.date ?? null;
+  if (stokOzetiYazGuvenli('gun_sonu', { gun })) void stokBelgeKuyrugunuGonder();
 }
 
 // ─── Elle ve ekran ──────────────────────────────────────────────────────────
@@ -749,6 +818,12 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
     .limit(20)
     .all();
   for (const row of due) {
+    if (row.kind === OZET_TURU) {
+      const o = await ozetiGonder(row);
+      sent += o.sent;
+      failed += o.failed;
+      continue;
+    }
     const k = row.payload as BildirimKaydi | null;
     if (!k || typeof k !== 'object' || !k.govde || !['sonuc', 'durum', 'uygulandi'].includes(k.yol)) {
       db.update(schema.outbox).set({ lastError: 'Kayıt okunamadı', nextAttemptAt: Date.now() + PARK_MS, response: { reddedildi: true } }).where(eq(schema.outbox.id, row.id)).run();
@@ -800,6 +875,63 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
   failed += o.failed;
   if (sent || failed) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   return { sent, failed };
+}
+
+const OZET_NEDEN_METNI: Record<StokOzetNedeni, string> = { gun_sonu: 'gün sonu', belge: 'belge uygulaması', deneme_bitti: 'deneme bitti' };
+
+/**
+ * Bekleyen stok özeti (kuyrukta tek kayıt): panel son 24 saatte bağlantı yanıtında `stok` göndermediyse beklenir (istek
+ * yok). Gövde kayıttan, her denemede aynı. Sonuç kayda yalnız kayıt hâlâ oradaysa yazılır (yoldayken yenisi geldiyse eski
+ * kayıt silinmiştir). 400 ve 413 kalıcı: kayıt bekler, denetim kaydı (`stok.bildirim_reddedildi`); sonraki özet yerine geçer
+ */
+async function ozetiGonder(row: typeof schema.outbox.$inferSelect): Promise<{ sent: number; failed: number }> {
+  const k = row.payload as OzetKaydi | null;
+  if (!ozetKaydiMi(k)) {
+    db.update(schema.outbox).set({ lastError: 'Kayıt okunamadı', nextAttemptAt: Date.now() + PARK_MS, response: { reddedildi: true } }).where(eq(schema.outbox.id, row.id)).run();
+    return { sent: 0, failed: 0 };
+  }
+  const panelAt = oku().panelAt ?? null;
+  if (panelAt == null || Date.now() - panelAt > OZET_PANEL_MS) return { sent: 0, failed: 0 };
+  const url = new URL('/api/panel/pos/stok/ozet', env.lafmaliyetUrl);
+  url.searchParams.set('sube', String(k.govde.sube));
+  const deneme = row.attempts + 1;
+  let s: BildirimSonucu;
+  try {
+    const res = await signedFetch(env.lafmaliyetToken, 'POST', url, k.govde, stokBelgeZamanlama.gonderSuresiMs);
+    s = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
+  } catch (e) {
+    // Zaman aşımında panel yazmış olabilir: aynı anahtarla yeniden denenir, panel tekrar der
+    s = { ok: false, metin: networkErrorText(e), bekle: stokBelgeZamanlama.bildirimBekleme(deneme) };
+  }
+  const now = Date.now();
+  const fx = new Effects();
+  const yazildi = tx((t) => {
+    const simdiki = t.select({ id: schema.outbox.id }).from(schema.outbox).where(eq(schema.outbox.id, row.id)).get();
+    if (!simdiki) return false;
+    if (s.ok) {
+      t.update(schema.outbox).set({ sentAt: now, attempts: deneme, lastError: null }).where(eq(schema.outbox.id, row.id)).run();
+      return true;
+    }
+    t.update(schema.outbox)
+      .set({ attempts: deneme, lastError: s.metin, nextAttemptAt: now + s.bekle, response: s.dusur ? { dusuruldu: s.dusur } : s.kalici ? { reddedildi: true } : null })
+      .where(eq(schema.outbox.id, row.id))
+      .run();
+    if (s.kalici) {
+      const saat = /\(alan: an\)/.test(s.metin) ? '; kasanın saati Asil yönetim panelininkinden ileri görünüyor, saati denetleyin' : '';
+      fx.audit(t, {
+        action: 'stok.bildirim_reddedildi',
+        severity: 'uyari',
+        entity: 'stok_ozet',
+        entityId: k.govde.neden,
+        message: `Stok özeti (${OZET_NEDEN_METNI[k.govde.neden] ?? k.govde.neden}) Asil yönetim paneline gitmedi: ${s.metin}${saat}. Sonraki özet bunun yerine gider`,
+        data: { yol: OZET_TURU, neden: k.govde.neden, urun: k.ozet?.urun ?? null },
+      });
+    }
+    return true;
+  });
+  fx.flush();
+  console.info(`[stok belgesi] bildirim=ozet neden=${k.govde.neden} sonuc=${!yazildi ? 'yerine_yenisi' : s.ok ? 'ok' : s.kalici ? 'ret' : 'bekliyor'}`);
+  return s.ok ? { sent: 1, failed: 0 } : { sent: 0, failed: 1 };
 }
 
 /**

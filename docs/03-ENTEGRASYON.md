@@ -3947,7 +3947,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
   (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
   liste en sık dakikada bir) ve `POST /api/stock/belgeler/al` (en sık 30 sn) uçlarıyla; ikisi `stok.yonet` ister, kafe
-  kasasında 403. Bu sürümde `ozet` (KP-24) gönderilmez. 16 Aralık 2026'ya (KP-22b) dek kasa perakende
+  kasasında 403. Stok özeti (KP-24) kasa 0.73.0'dan beri gider (aşağıda). 16 Aralık 2026'ya (KP-22b) dek kasa perakende
   kimliğini okumuyordu: `sayilmayanlar` boştu, bütün stoklu ürünler `disarida` sayılıyordu; şimdi panelden gelen mağaza
   ürünü kimliğiyle `sayilmayanlar`'a girer, yalnız kasada açılan (ya da kesirli birimli) stoklu ürün `disarida` kalır.
 - **Kasadan mal kabul (KP-55a, kasa 0.72.0; göç ve profil seviyesi yok):** listenin `acik`'indeki `mal_kabul` başlıkları
@@ -3974,6 +3974,24 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/mal-kabul/:belge`) bu kasanın okuttuklarını, net adedi,
   bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. Yönetim › Stok'un "panele gidecek" sayısına
   okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında; kafe kasasında 403, istek yok.
+- **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
+  kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
+  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`) giden kutusuna yazılır
+  (`server/sync/stok-belgesi.ts` `stokOzetiYaz`, `server/services/stok-belgesi.ts` `ozetiKuyrugaYaz`). Yalnız mağaza
+  kasasında, stok açık, panel bağlı ve şube seçiliyken; kafede kayıt da istek de yok. Kuyrukta tek özet: yeni özet önceki
+  özet kaydını (bekleyen, gönderilmiş ya da reddedilmiş) siler, yolda olan gönderimin sonucu silinen kayda yazılmaz.
+  Gövde kayıtta saklanır, her denemede aynıdır (`anahtar`, `an`): `an` bakiyenin okunduğu an, son ölçülen saat farkıyla
+  panel saatine çevrilmiş; `bakiyeler` perakende kimliği olan bütün stoklu ürünler (hizmet değil, satışta ya da bakiyeli;
+  sıfır dahil, kesirli birim kesriyle, kimliğe göre; aynı kimliğe düşen iki kasa ürününün bakiyesi toplanır), `disarida`
+  kimliksiz stoklu ürün sayısı; `gun` yalnız gün sonunda. `deneme_bitti` boş bakiye ve `disarida: 0` ile, `egitim: false`
+  gider (ayarlar aynı işlemde gerçek kullanıma döner); öbür özetlerde `egitim` kasanın o anki deneme kipi: deneme kipindeki
+  özet `egitim: true` taşır, panel onu gerçek özetin yerine koymaz ("Eğitim"). Gönderim `POST /api/panel/pos/stok/ozet`,
+  öbür bildirimlerle aynı giden kutusu turunda ve tekrar kurallarıyla (internet yokken denenmez, dönünce bir kez); panel
+  son 24 saatte bağlantı yanıtında `stok` göndermediyse (`stok.belgeler` `panelAt`) istek yok, kayıt bekler. 400 (ör.
+  `field: an`: kasanın saati panelinkinden 10 dakikadan çok ileri) ve 413 kalıcıdır: kayıt bekler, denetim kaydı
+  `stok.bildirim_reddedildi` (`entity` `stok_ozet`; `an` reddinde saati denetleme notuyla), öbür bildirimler sürer,
+  sonraki özet onun yerine geçer. Yönetim › Stok'un "panele gidecek" sayısına özet girmez. Günlüğe neden, ürün ve
+  dışarıda sayısı yazılır; bakiyeler yazılmaz.
 
 ## 5. Sıklık ve bütçe
 

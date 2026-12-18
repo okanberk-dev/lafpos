@@ -473,7 +473,7 @@ export const tekrarAnahtari = () => randomBytes(18).toString('base64url');
 
 const govdeOf = (g: BildirimBaglami, b: { id: number; surum: number }) => ({ v: g.v, sube: g.sube, kasa: g.kasa, anahtar: tekrarAnahtari(), belge: b.id, surum: b.surum, egitim: g.egitim });
 
-function kayitYaz(t: Tx, dedupeKey: string, kayit: BildirimKaydi | OlayKaydi, now: number) {
+function kayitYaz(t: Tx, dedupeKey: string, kayit: BildirimKaydi | OlayKaydi | OzetKaydi, now: number) {
   t.insert(schema.outbox).values({ target: STOK_BELGE_HEDEF, kind: kayit.yol, dedupeKey, payload: kayit, createdAt: now, nextAttemptAt: now }).run();
   // Saklama süresini geçen gönderilmiş kayıtlar; okutmada düşürülen ya da reddedilen (`response` dolu, gönderilmemiş) kayıtlar da
   t.delete(schema.outbox)
@@ -633,7 +633,7 @@ export function gidecekBildirim(t: Tx): number {
   return t
     .select({ response: schema.outbox.response })
     .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), isNull(schema.outbox.sentAt)))
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt)))
     .all()
     .filter((r) => !r.response || (r.response.dusuruldu === undefined && r.response.reddedildi !== true)).length;
 }
@@ -656,6 +656,76 @@ export function denemedeUygulananlariSakla(t: Tx, now = Date.now()): number {
     .onConflictDoUpdate({ target: schema.syncState.key, set: { value: hepsi, updatedAt: now } })
     .run();
   return ids.length;
+}
+
+// ─── Stok özeti (KP-24) ─────────────────────────────────────────────────────
+
+/** Giden kutusunda stok özetinin türü ve tek kaydının anahtarı (bekleyen tek özet: yenisi eskisinin yerine) */
+export const OZET_TURU = 'ozet' as const;
+export const OZET_ANAHTARI = 'stok-ozet';
+/** Özetin nedeni (sözleşme › Bildirimler `ozet`) */
+export type StokOzetNedeni = 'gun_sonu' | 'belge' | 'deneme_bitti';
+
+/** Özetin giden kutusu kaydı: gövde (her denemede aynı; `anahtar` ve `an` dahil) ve kasada kalan özet */
+export interface OzetKaydi {
+  yol: typeof OZET_TURU;
+  govde: Record<string, unknown> & { anahtar: string; neden: StokOzetNedeni };
+  ozet: { neden: StokOzetNedeni; urun: number; disarida: number };
+}
+
+/**
+ * Özetin bakiyeleri (sözleşme › `ozet`): perakende kimliği olan bütün stoklu ürünler, sıfır dahil (`[perakendeId, miktar]`,
+ * kimliğe göre); kimliği olmayan stoklu ürün yalnız `disarida` sayısına girer. Stoklu: hizmet değil ve satışta ya da
+ * bakiyesi var (Yönetim › Stok'un listesi, `urunHaritasi`). Aynı kimliğe düşen iki kasa ürününün bakiyesi toplanır
+ */
+export function ozetBakiyeleri(t: Tx): { bakiyeler: [number, number][]; disarida: number } {
+  const bakiye = new Map(t.select({ id: schema.stockBalances.productId, qty: schema.stockBalances.qty }).from(schema.stockBalances).all().map((r) => [r.id, r.qty]));
+  const toplam = new Map<number, number>();
+  let disarida = 0;
+  for (const u of urunHaritasi(t).urunler.values()) {
+    if (!u.stoklu) continue;
+    if (u.perakendeId === null) disarida++;
+    else toplam.set(u.perakendeId, (toplam.get(u.perakendeId) ?? 0) + (bakiye.get(u.id) ?? 0));
+  }
+  return { bakiyeler: [...toplam].sort((a, b) => a[0] - b[0]), disarida };
+}
+
+/**
+ * Stok özetini giden kutusuna yazar (sözleşme › Sıklık: gün kapanınca, belge uygulamasından sonra, deneme bitince).
+ * Kuyrukta tek özet: önceki özet kaydı (bekleyen, gönderilmiş ya da reddedilmiş) silinir, yenisi yazılır; yolda olan
+ * gönderimin sonucu silinen kayda yazılmaz. `an` bakiyenin okunduğu an, panel saatine çevrilmiş (`fark`); `gun` yalnız gün
+ * sonunda. `deneme_bitti` bakiye taşımaz (boş dizi): kasanın stok tabloları aynı işlemde boşalmıştır, panel yalnız deneme
+ * özetini siler
+ */
+export function ozetiKuyrugaYaz(t: Tx, g: BildirimBaglami, neden: StokOzetNedeni, gun: string | null, now: number): OzetKaydi {
+  const { bakiyeler, disarida } = neden === 'deneme_bitti' ? { bakiyeler: [] as [number, number][], disarida: 0 } : ozetBakiyeleri(t);
+  const kayit: OzetKaydi = {
+    yol: OZET_TURU,
+    govde: {
+      v: g.v,
+      sube: g.sube,
+      kasa: g.kasa,
+      anahtar: tekrarAnahtari(),
+      egitim: g.egitim,
+      an: new Date(now + g.fark).toISOString(),
+      neden,
+      ...(neden === 'gun_sonu' && gun ? { gun } : {}),
+      bakiyeler,
+      disarida,
+    },
+    ozet: { neden, urun: bakiyeler.length, disarida },
+  };
+  t.delete(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.kind, OZET_TURU)))
+    .run();
+  kayitYaz(t, OZET_ANAHTARI, kayit, now);
+  return kayit;
+}
+
+/** Giden kutusundaki kayıt özet mi (bozuk kayıt gönderilmez) */
+export function ozetKaydiMi(p: unknown): p is OzetKaydi {
+  const k = p as Partial<OzetKaydi> | null;
+  return !!k && k.yol === OZET_TURU && !!k.govde && typeof k.govde === 'object' && typeof k.govde.anahtar === 'string' && typeof k.govde.neden === 'string';
 }
 
 // ─── Kasadan okutma (KP-55a) ────────────────────────────────────────────────

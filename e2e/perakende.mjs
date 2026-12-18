@@ -52,6 +52,8 @@
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
  *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir.
+ * - Stok özeti (KP-24; `stokOzetiDenetimi`, akış koşusunda da): belge uygulamasından sonra turda tek özet, gün kapanınca
+ *   kapanan günün özeti; gövde sahte panelde panelin şemasının kopyasıyla denetlenir.
  * - Ekranın dili şubeden (KS04; `ekranDili`, akış koşusunda da): bu betiğin öbür ekranları cihazda Türkçe seçilmiş gibi
  *   açılır. Seçimsiz cihazın giriş ekranı İngilizce, şube dili ayrı anahtarda; sunucu kapalıyken giriş ekranı ve oturumlu
  *   cihazın açılış hatası İngilizce; oturumlu seçimsiz cihazın kabuğu İngilizce; Türkçe seçili cihaz Türkçe.
@@ -323,6 +325,52 @@ const OLAYLAR_SEMASI = z
   .strict();
 
 /**
+ * Panelin stok özeti şeması (kopya; Asil yönetim paneli src/lib/perakende/stok-kasa.ts `ozetSemasi`, `an` için
+ * src/lib/perakende/stok-belgesi.ts `anMakul`; birim testteki kopyanın aynısı, tests/stok-ozeti.test.ts)
+ */
+const OZET_SEMASI = z
+  .object({
+    v: z.literal(1),
+    sube: z.string(),
+    kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    anahtar: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
+    egitim: z.boolean(),
+    an: z.iso.datetime({ offset: true }).refine((v) => {
+      const y = new Date(v).getUTCFullYear();
+      return y >= 2000 && y <= 2100;
+    }),
+    neden: z.enum(['gun_sonu', 'belge', 'deneme_bitti']),
+    gun: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullish(),
+    bakiyeler: z.array(z.tuple([PANEL_KIMLIK, z.number().finite()])).max(100_000),
+    disarida: z.number().int().min(0).max(2_147_483_647).optional(),
+  })
+  .strict();
+
+/**
+ * Stok özeti (KP-24) sahte panele gitti mi: verilen nedenle (ve gün sonunda o günle) en az bir özet, bütün özet gövdeleri
+ * panelin şemasına uyar, `an` panelin saatinden ileri değil, şube kasanınki. Kuyrukta tek özet: aynı tetik ikinci özet
+ * doğurmaz (`en cok`)
+ */
+async function stokOzetiDenetimi(fake, failures, neden, { gun, enCok } = {}) {
+  const where = `perakende · stok özeti (${neden})`;
+  try {
+    const uyan = () => fake.ozetGovdeleri.filter((g) => g.neden === neden && (gun === undefined || g.gun === gun));
+    await until(async () => uyan().length > 0, 30_000, `özet panele gitmedi (panelin gördüğü: ${fake.seen.filter((s) => s.includes('/stok/')).join(', ')})`);
+    for (const h of fake.ozetHatalari) failures.push(`${where}: gövde panelin şemasına uymuyor: ${h}`);
+    const g = uyan().at(-1);
+    if (g.sube !== 'westlands') failures.push(`${where}: şube ${g.sube}`);
+    if (Date.parse(g.an) > Date.now() + 60_000) failures.push(`${where}: an ileri: ${g.an}`);
+    if (!Array.isArray(g.bakiyeler) || typeof g.disarida !== 'number' || g.disarida < 1) failures.push(`${where}: bakiyeler ya da dışarıda sayısı beklenen gibi değil: ${JSON.stringify({ bakiyeler: g.bakiyeler?.length, disarida: g.disarida })}`);
+    if (enCok !== undefined && uyan().length > enCok) failures.push(`${where}: ${uyan().length} özet gitti (en çok ${enCok} beklenirdi)`);
+  } catch (e) {
+    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+  }
+}
+
+/**
  * Panelde açık mal kabule kasadan okutma penceresi (KP-55a): "Okut" pencereyi açar. Açık belge bağlantı sorusuyla gelir: ilk
  * görünümde beklenir
  */
@@ -407,6 +455,9 @@ function fakePanel(port) {
   const olayGovdeleri = [];
   /** Şemaya uymayan gövdelerin sorunları */
   const olayHatalari = [];
+  /** Stok özetleri (KP-24): gelen gövdeler ve şemaya uymayanların sorunları */
+  const ozetGovdeleri = [];
+  const ozetHatalari = [];
   const server = createServer((req, res) => {
     const parca = [];
     req.on('data', (c) => parca.push(c));
@@ -439,10 +490,22 @@ function fakePanel(port) {
         return send(200, { ok: true, simdi: new Date().toISOString(), yazilan, yinelenen: (g.olaylar?.length ?? 0) - yazilan });
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/panel/pos/stok/belge/')) return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
+      // Stok özeti (KP-24): panelin şeması ve `an` kuralı (panelin saatinden 10 dakikadan çok ileri: 400 `field: an`)
+      if (req.method === 'POST' && url.pathname === '/api/panel/pos/stok/ozet') {
+        const g = JSON.parse(Buffer.concat(parca).toString('utf8'));
+        ozetGovdeleri.push(g);
+        const sema = OZET_SEMASI.safeParse(g);
+        if (!sema.success) {
+          ozetHatalari.push(sema.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+          return send(400, { error: 'invalid', field: String(sema.error.issues[0]?.path[0] ?? 'govde') });
+        }
+        if (Date.parse(g.an) > Date.now() + 10 * 60_000) return send(400, { error: 'invalid', field: 'an' });
+        return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
+      }
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listeAnlari, olaylar, olayGovdeleri, olayHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, olaylar, olayGovdeleri, olayHatalari, ozetGovdeleri, ozetHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 /**
@@ -698,6 +761,8 @@ export async function runPerakende(browser) {
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
+      // Panelin belgesi (#1) arka planda uygulandı: turda tek stok özeti (KP-24)
+      await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
@@ -720,6 +785,8 @@ export async function runPerakende(browser) {
       const st = await a.call('patron', 'GET', '/stock?q=PIL-WHT-5070');
       if (st.satirlar[0]?.qty !== 8) failures.push(`stok belgesi: yastığın bakiyesi ${st.satirlar[0]?.qty} (beklenen 8)`);
       await until(async () => fake.seen.includes('POST /api/panel/pos/stok/belge/uygulandi') && fake.seen.includes('POST /api/panel/pos/stok/belge/durum'), 30_000, 'stok belgesi bildirimleri panele gitmedi');
+      // Uygulamadan sonra turda tek stok özeti (KP-24)
+      await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
       // İşaret bir kez, `urun_yok` varken menü uygulanınca ve gün açılınca birer kez; ötesi yalnız Yönetim › Stok'un açılışı
       // (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn): taramanın süresine bağlı sayı değil, aralık denetlenir
       const anlar = fake.listeAnlari;
@@ -889,6 +956,8 @@ export async function runPerakende(browser) {
       for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
       const x = await a.call('mudur', 'GET', '/cash/day');
       await a.call('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
+      // Gün kapanınca kapanan günün stok özeti (KP-24)
+      await stokOzetiDenetimi(fake, failures, 'gun_sonu', { gun: x.day.date });
       const once = new Date(`${x.day.date}T12:00:00Z`);
       once.setUTCDate(once.getUTCDate() - 3);
       const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
