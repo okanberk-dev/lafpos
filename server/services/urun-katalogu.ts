@@ -303,9 +303,10 @@ export function acilistaMagazaBarkodlari(): number {
 export const GRUP_EN_COK = 50;
 
 /**
- * Grup koduyla satışta görünen ürünlerin kimlikleri: tek dizinli sorgu (products_group_code_idx; tests/buyuk-katalog
- * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla, en çok `limit`. Kasada gizli ve şubenin menüsünden kaldırılmış ürün
- * yok (`satistaGorunur`'ün sorgudaki karşılığı)
+ * Grup koduyla satışta görünen ürünlerin kimlikleri: tek dizinli sorgu (products_group_code_idx; tests/urun-grubu
+ * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla (eş sıra ve adda kimlikle: sınırda hangi ürünün düşeceği istekten
+ * isteğe değişmez), en çok `limit`. Kasada gizli ve şubenin menüsünden kaldırılmış ürün yok (`satistaGorunur`'ün sorgudaki
+ * karşılığı)
  */
 export function grupSorgusu(t: Tx | DB, kod: string, limit: number) {
   const P = schema.products;
@@ -313,7 +314,7 @@ export function grupSorgusu(t: Tx | DB, kod: string, limit: number) {
     .select({ id: P.id })
     .from(P)
     .where(and(eq(P.groupCode, kod), eq(P.hidden, false), isNull(P.extRemovedAt)))
-    .orderBy(asc(P.sort), asc(P.name))
+    .orderBy(asc(P.sort), asc(P.name), asc(P.id))
     .limit(limit);
 }
 
@@ -328,7 +329,10 @@ export function grupUyeleri(t: Tx | DB, kod: string, limit: number, withCost: bo
   if (!k) return { products: [], more: false };
   const ids = grupSorgusu(t, k, limit + 1).all().map((r) => r.id);
   if (!ids.length) return { products: [], more: false };
-  return { products: acilisUrunleri(t, withCost, ids.slice(0, limit)), more: ids.length > limit };
+  // Sıra kimlik sorgusununki: ürün okuması eş sıra ve adda kendi sırasıyla dönebilir
+  const yer = new Map(ids.map((id, i) => [id, i]));
+  const urunler = acilisUrunleri(t, withCost, ids.slice(0, limit)).sort((a, b) => yer.get(a.id)! - yer.get(b.id)!);
+  return { products: urunler, more: ids.length > limit };
 }
 
 // ─── Sunucuda arama ─────────────────────────────────────────────────────────

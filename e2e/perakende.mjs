@@ -174,6 +174,31 @@ const musteriSec = state('@satis', 'musteri', async (page) => {
   await page.getByRole('dialog', { name: 'Müşteri', exact: true }).waitFor({ timeout: 5000 });
 });
 
+/**
+ * Satır › Öbür renk ve ebatlar (KS16): grubun penceresi. Taramanın kataloğunda grubun tek ürünü var; pencere dolu taransın
+ * diye grup ucunun yanıtı bu durumda örnek üç ürünle verilir (uzun adlı ve Tükendi olan dahil, fazlası notuyla), sonra
+ * gerçeğine döner. Hiçbir ürün seçilmez
+ */
+const grupSecenekleri = state('@satis', 'grup', async (page) => {
+  const nitelik = (renk, ebat) => [{ name: 'Colour', value: renk }, { name: 'Size', value: ebat }];
+  const ornek = (id, name, price, renk, ebat, sku, active = true) => ({ id, name, price, kdvRate: 16, active, hidden: false, sku, groupCode: 'PIL-COTTON', attributes: nitelik(renk, ebat), optionGroupIds: [] });
+  const products = [
+    ornek('ornek-1', 'Cotton Pillow Grey', 199_000, 'Grey', '50x70', 'PIL-GRY-5070'),
+    ornek('ornek-2', 'Cotton Pillow White Extra Firm Orthopaedic Support Edition', 1_249_000, 'White', '70x70', 'PIL-WHT-7070-XF'),
+    ornek('ornek-3', 'Cotton Pillow Charcoal', 199_000, 'Charcoal', '50x70', 'PIL-CHR-5070', false),
+  ];
+  await page.route('**/api/urunler/grup?*', (route) => route.fulfill({ json: { products, more: true } }));
+  try {
+    await page.locator('[data-satir]').filter({ hasText: 'Cotton Pillow' }).getByRole('button').first().click({ timeout: 5000 });
+    await page.getByRole('button', { name: /^Öbür renk ve ebatlar/ }).click({ timeout: 5000 });
+    const d = page.getByRole('dialog', { name: 'Öbür renk ve ebatlar', exact: true });
+    await d.getByRole('list', { name: 'Öbür renk ve ebatlar' }).getByRole('button').nth(2).waitFor({ timeout: 8000 });
+    await d.getByText('Daha fazlası var: ürünü arayın', { exact: true }).waitFor({ timeout: 5000 });
+  } finally {
+    await page.unroute('**/api/urunler/grup?*');
+  }
+});
+
 /** Ürünler'de kategori seçimi: kategori çubuğu (renk, istasyon, görünürlük) */
 const kategori = state('/yonetim/menu', 'kategori', async (page) => {
   await page.getByRole('combobox', { name: 'Kategori' }).selectOption({ label: 'Bedding' }, { timeout: 5000 });
@@ -268,7 +293,7 @@ const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', asy
  */
 const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
-  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
+  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
     sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
@@ -3190,8 +3215,6 @@ async function musteriAkisi(browser, server, a, yastik, failures, denetle) {
 
 /** İngilizce "öbür renk ve ebatlar" penceresinde kalmaması gereken Türkçe: Türkçe harf ya da pencerenin Türkçe sözcükleri */
 const GRUP_TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:renk\p{L}*|ebat\p{L}*|satır\p{L}*|seçenek\p{L}*|ürün\p{L}*|indirim|sil|ara\p{L}*|daha|fazla\p{L}*)(?![\p{L}\d])/iu;
-/** Aynı grubun örnek ürünleri (bir kez yazılır; iki görünüm aynılarını kullanır) */
-let grupUrunleri = null;
 
 /**
  * Aynı grubun öbür renk ve ebatları (KS16; KP-15b): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve bilgisayar.
@@ -3201,17 +3224,20 @@ let grupUrunleri = null;
  * başka ürün olmayanda pencere bunu söyler. Her adımda Türkçe yok, taşma ve 44 px kuralı
  */
 async function grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle) {
-  if (!grupUrunleri) {
+  // Aynı grubun örnek ürünleri (bir kez yazılır; iki görünüm aynılarını kullanır). Yazılamazsa yalnız bu akış düşer
+  let gri, hardal;
+  try {
     const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
     const urun = (govde) => a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, groupCode: 'THR-WOOL', ...govde });
-    const gri = await urun({ name: 'Wool Throw Grey 130x170', price: 349_000, barcode: '6001234500043', sku: 'THR-GRY-130', attributes: [{ name: 'Colour', value: 'Grey' }, { name: 'Size', value: '130x170' }] });
+    gri = await urun({ name: 'Wool Throw Grey 130x170', price: 349_000, barcode: '6001234500043', sku: 'THR-GRY-130', attributes: [{ name: 'Colour', value: 'Grey' }, { name: 'Size', value: '130x170' }] });
     // Uzun adlı çeşit: 320 px'te fiyat pencerenin içinde kalır
-    const hardal = await urun({ name: 'Wool Throw Mustard 150x200 Extra Long Hand-Woven Edition', price: 429_000, sku: 'THR-MUS-150', attributes: [{ name: 'Colour', value: 'Mustard' }, { name: 'Size', value: '150x200' }] });
+    hardal = await urun({ name: 'Wool Throw Mustard 150x200 Extra Long Hand-Woven Edition', price: 429_000, sku: 'THR-MUS-150', attributes: [{ name: 'Colour', value: 'Mustard' }, { name: 'Size', value: '150x200' }] });
     const gizli = await urun({ name: 'Wool Throw Teal 130x170', price: 349_000, sku: 'THR-TEA-130', attributes: [{ name: 'Colour', value: 'Teal' }, { name: 'Size', value: '130x170' }] });
     await a.call('patron', 'PATCH', `/admin/products/${gizli.id}`, { hidden: true });
-    grupUrunleri = { gri, hardal, gizli };
+  } catch (e) {
+    failures.push(`perakende · renk ve ebat · ürünler: ${String(e?.message ?? e).split('\n')[0]}`);
+    return;
   }
-  const { gri, hardal } = grupUrunleri;
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · renk ve ebat`;

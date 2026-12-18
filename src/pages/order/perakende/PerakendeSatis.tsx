@@ -227,6 +227,9 @@ function Satis({ id }: { id: string }) {
   const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
 
   const editable = !REMOTE && !!order && acik && !kilitli && order.source !== 'laffogato' && can('siparis.al');
+  // Satış düzenlenemez olduysa (başka kasada bekletildi, kapandı) açık "öbür renk ve ebatlar" penceresi kapanır: satış yeniden
+  // açılınca bayat pencere geri gelmez
+  if (grup && !editable) setGrup(null);
   // Okuyucu satış açıkken; ödeme sonucunda (satış kapandı, pencere açık) da: okutma yeni satışı açar. Yeni satışa geçerken
   // (eski satışta `geciyor`, yeni satış yüklenirken `devir` onu bekler) açık kalır: okutma kaybolmaz. Bekleyen ya da başka
   // kasadaki satışta da dinler: ürün eklenmez, kasiyer uyarılır
@@ -956,6 +959,11 @@ function Satis({ id }: { id: string }) {
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
   const seciliUrun = seciliSatir ? urunu(seciliSatir.productId) : undefined;
+  // Pencereyi açan düğme (satır penceresinde) sökülmüştür, odak geri verilemez: klavyeyle gezen satırlardaki yerini yitirmesin
+  const grupKapat = () => {
+    setGrup(null);
+    setTimeout(() => satirlarRef.current?.focus({ preventScroll: true }), 0);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -1084,11 +1092,11 @@ function Satis({ id }: { id: string }) {
         }
       />
       <GrupPenceresi
-        grup={editable ? grup : null}
-        onClose={() => setGrup(null)}
+        grup={grup}
+        onClose={() => grupKapat()}
         onSec={(p) => {
           onbellek.current.set(p.id, p);
-          setGrup(null);
+          grupKapat();
           sira({ urunId: p.id });
         }}
       />
