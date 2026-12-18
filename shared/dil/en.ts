@@ -908,6 +908,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'vergi.secenekMuaf': '{kod} · exempt',
   'vergi.kodsuz': '{oran}% · not in profile',
   'hata.vergi_kodu': 'The tax code must be one of this branch’s codes and match its rate',
+  'hata.vergi_kodu_secilmeli': 'Several tax codes use the {oran}% rate ({kodlar}); choose which tax code applies',
   'islemKodu.alan': 'Transaction code',
   'islemKodu.alanMobil': 'M-Pesa code',
   'islemKodu.ipucuMobil': 'The 10-character code in the customer’s confirmation message; a scanner can type it too',
