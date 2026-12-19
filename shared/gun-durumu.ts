@@ -9,7 +9,8 @@
  * çıkarılır; kaydın yazımı zaten her itmede olur. Eski kasa alanı göndermez, eski Uzaktan alanı atar: alan yoksa ilgili
  * parça yazılmaz (`undefined`), "yok" bilgisi `null`'dır ("bugün sipariş yok", "hiç gün kapanmadı").
  */
-import { cevir, type Dil } from './dil';
+// Uzaktan'ın Vercel işlevi bu dosyayı Node ESM olarak yükler: göreli yol uzantılı (tests/kontrol-sozlesme.test.ts)
+import { cevir, type Dil } from './dil/index.js';
 import { fmtTime, istanbulParts, TZ } from './time.js';
 
 /** Bir kapanmış iş günü: kapanış anı, Z no ve iş günü tarihi */
