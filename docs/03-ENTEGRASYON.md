@@ -1040,9 +1040,13 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   alanı taşımaz. Yeni bir düzeltme (bir daha yeniden açılış ya da sayım) yine bir kez gider.
 - `offDevice`: `{ card, cash }`, mali fişi yazarkasada kesilmeyen satış ödemeleri (bahşiş hariç; tanım
   `shared/order-calc.ts` `offDeviceTotals`, Z'deki "Yazarkasadan geçmeyen" ile aynı).
-- `refunds[]`: `{ amount, zField, name, channel, reason }`, günün iptal edilen ödemeleri. `name` ödeme türünün adıdır
-  (ör. "Kredi kartı"), kişi değil; `channel` `payments[].channel` ile aynı anahtarlar ya da `null`. Kalem iadesinde
+- `refunds[]`: `{ amount, zField, name, channel, reason, kind? }`, günün iptal edilen ödemeleri. `name` ödeme türünün
+  adıdır (ör. "Kredi kartı"), kişi değil; `channel` `payments[].channel` ile aynı anahtarlar ya da `null`. Kalem iadesinde
   kalanı yeniden yazılan ödemenin yeniden yazılan kısmı düşülür (Raporlar › İadeler gibi, net). En çok 2000 satır.
+  `kind: "tahsilat"` (KS38) yalnız aynı gün iptal edilen açık hesap tahsilatının satırındadır (siparişsiz, müşterili
+  ödeme; aşağıda `collections[]`). Satış ödemesinin iptali (açık hesaba satış dahil) alansız gider: panel (0.105.11'den
+  beri) alansız satırı ödeme iptali sayar; `"odeme"` bilerek gönderilmez, kafenin gövdesi önceki sürümle aynı baytta
+  kalır. Panel `refunds`'u yalnız gösterir, hiçbir toplama katmaz.
 - `iptal[]`: `{ posName, siteMenuId, slot, qty, listValue, prepared, reason, refund }`, günün kasa adisyonlarının
   (kapanmış, açık, iptal edilmiş; online hariç) iptal edilen kalemleri; içeceğin ekleri ayrı parça, satır anahtarıyla
   (`lines` ile aynı ad). `listValue` adet × birim fiyat. `prepared`: bar ya da mutfak başlamıştı (`startedAt`) ya da
@@ -1684,12 +1688,11 @@ AsilPOS'ta alanlar yoktur. Tutarlar TL, iki ondalık; kişi adı ve kimliği git
   tahsilatı) ödeme türüne göre, en çok 200 satır. Hep gider (`[]`). Kart satırlarının toplamı `z.cardCollections`; nakit
   tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez. Aynı gün iptal edilen tahsilat (KS33; iptal ucu
   yalnız mağazada, `POST /api/cash/collections/:id/void`) burada ve `z`'de yoktur (tahsilat hiç olmamış gibi);
-  `refunds[]`'ta ödeme iptali olarak, nedeniyle gider. "Aynı gün" açık gündür: Z'si alınıp panele gitmiş gün yeniden
-  açılırsa (`POST /api/cash/days/:id/reopen`, yetkili onayıyla) o günün tahsilatı yine iptal edilir; gün yeniden
+  `refunds[]`'ta `kind: "tahsilat"` ile, nedeniyle gider (KS38). "Aynı gün" açık gündür: Z'si alınıp panele gitmiş
+  gün yeniden açılırsa (`POST /api/cash/days/:id/reopen`, yetkili onayıyla) o günün tahsilatı yine iptal edilir; gün yeniden
   kapanınca gövde yeniden açmanın düzeltmesiyle (`correction: { kind: "reopen" }`) öncekinin yerine gider, `collections`,
-  `refunds`, `z` ve kart tabanı iptali taşır (bilerek: yeniden açma yetkili bir işlem ve gün yeniden açık). Bilinen
-  sınırlama: `refunds[]`'ta satırın tahsilat iptali mi ödeme iptali mi olduğunu gösteren alan yok; panel tahsilat
-  iptalini "N ödeme iptali" sayısına katar (panel bu satırları yalnız gösterir, hesaba katmaz).
+  `refunds`, `z` ve kart tabanı iptali taşır (bilerek: yeniden açma yetkili bir işlem ve gün yeniden açık). Panel
+  tahsilat iptalini ödeme iptallerinin sayısına ve toplamına katmaz, ayrı "Tahsilat iptalleri" olarak gösterir.
 - `shiftCounts[]`: `{ at, counted, expected, diff, confirmed }`, günün vardiya sayımları sırayla, en çok 50 (`diff`
   işaretli; gün başından birikir). Hep gider (`[]`). Sayan ve devralan gitmez.
 - `discountLines[]`: `{ scope: "order" | "item", posName, type: "percent" | "amount", value, amount, reason }`,

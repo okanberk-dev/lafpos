@@ -478,7 +478,9 @@ function correctionFor(day: DayCorrectionState, builtAt: number): { kind: 'reope
 
 /**
  * Günün iadeleri (iptal edilen ödemeler): kalem iadesinde iptal edilip kalanı yeniden yazılan ödemenin yeniden yazılan
- * kısmı düşer, iade raporundaki gibi (reports.ts `refundReport`). Ad ödeme türünün adıdır, kişi değil
+ * kısmı düşer, iade raporundaki gibi (reports.ts `refundReport`). Ad ödeme türünün adıdır, kişi değil. Aynı gün iptal
+ * edilen açık hesap tahsilatı (KS33; siparişsiz, müşterili ödeme, `voidCustomerCollection`) `kind: "tahsilat"` taşır
+ * (KS38). Satış ödemesinin iptali alansız gider: panel alansız satırı ödeme iptali sayar ve kafenin gövdesi değişmez
  */
 function refundsOf(dayId: string, para: GunParasi) {
   const pays = db.select().from(schema.payments).where(eq(schema.payments.dayId, dayId)).orderBy(asc(schema.payments.createdAt), asc(schema.payments.id)).all();
@@ -489,7 +491,14 @@ function refundsOf(dayId: string, para: GunParasi) {
     .filter((p) => p.refundedAt != null && p.amount - (rewritten.get(p.id) ?? 0) > 0)
     .sort((a, b) => a.refundedAt! - b.refundedAt! || a.id.localeCompare(b.id))
     .slice(0, LIST_MAX)
-    .map((p) => ({ amount: para.tutar(p.amount - (rewritten.get(p.id) ?? 0), 'refunds.amount'), zField: p.zField, name: p.methodName, channel: channels.get(p.methodId) ?? null, reason: cap(p.refundReason) }));
+    .map((p) => ({
+      amount: para.tutar(p.amount - (rewritten.get(p.id) ?? 0), 'refunds.amount'),
+      zField: p.zField,
+      name: p.methodName,
+      channel: channels.get(p.methodId) ?? null,
+      reason: cap(p.refundReason),
+      ...(p.orderId == null && p.customerId != null ? { kind: 'tahsilat' as const } : {}),
+    }));
 }
 
 /**
