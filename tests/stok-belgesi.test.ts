@@ -28,7 +28,7 @@ const STOKSUZ_KE = { ...PERAKENDE_KE, ozellikler: ['barkod', 'mobilpara'] } as c
 // ─── Panelin gövde şemaları (kopya; kaynak yukarıda) ────────────────────────
 const kimlik = z.number().int().min(1).max(2_147_483_647);
 const tamSayi32 = z.number().int().min(-2_147_483_648).max(2_147_483_647);
-const ortak = { v: z.literal(1), sube: z.string(), kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), anahtar: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/), belge: kimlik, surum: kimlik, egitim: z.boolean() };
+const ortak = { v: z.number().int().min(1).max(2), sube: z.string(), kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), anahtar: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/), belge: kimlik, surum: kimlik, egitim: z.boolean() };
 const PANEL_SEMASI = {
   sonuc: z
     .object({
@@ -91,7 +91,7 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
     if (h === 'ag') throw new TypeError('fetch failed');
     if (h) return h;
     const devam = sayfa + 1 < panel.sayfalar.length ? { devam: `p${sayfa + 1}` } : {};
-    return Response.json({ v: 1, sube: 'marina', simdi, isaret: panel.listeIsaret ?? panel.stok?.isaret ?? '0', belgeler: panel.sayfalar[sayfa] ?? [], acik: [], ...devam });
+    return Response.json({ v: Number(url.searchParams.get('v')), sube: 'marina', simdi, isaret: panel.listeIsaret ?? panel.stok?.isaret ?? '0', belgeler: panel.sayfalar[sayfa] ?? [], acik: [], ...devam });
   }
   if (url.pathname.startsWith('/api/panel/pos/stok/belge/')) {
     const yol = url.pathname.split('/').pop()!;
@@ -210,7 +210,7 @@ describe('mağaza kasası', () => {
     panel.istekler = [];
   });
 
-  it('sorguda stok=1; işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
+  it('sorguda stok=2 (kasanın seviyesi; konuşulan seviye panelinkiyle 1); işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
     const { getOpenDay } = await import('../server/services/orders');
     expect(getOpenDay(client.db)).toBeFalsy();
     panel.stok = { isaret: '1', v: 1 };
@@ -218,7 +218,7 @@ describe('mağaza kasası', () => {
     const r = await soru();
     expect(r.cekildi).toBe(true);
     const bq = panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q;
-    expect(bq.get('stok')).toBe('1');
+    expect(bq.get('stok')).toBe('2');
     const lq = listeIstekleri()[0]!.q;
     expect(lq.get('sube')).toBe('marina');
     expect(lq.get('v')).toBe('1');
@@ -879,6 +879,36 @@ describe('mağaza kasası', () => {
     expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1203, uygulanan: [[7702, -3]], uygulanmayan: [], bakiyeler: [[7702, 0]] });
   });
 
+  it('seviye 2 (S-14): kasa stok=2 bildirir; panel v=2 derse liste ve gövdeler v=2, numune çıkışı öbür çıkışlar gibi uygulanır; bilinmeyen neden seviye ile bekler', async () => {
+    const { STOK_BELGE_SEVIYESI, STOK_CIKIS_NEDENLERI } = await import('@shared/stok-belgesi');
+    expect(STOK_BELGE_SEVIYESI).toBe(2);
+    expect([...STOK_CIKIS_NEDENLERI]).toEqual(['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'numune', 'diger']);
+    expect(sb.stokSorgusu()).toBe('2');
+    panel.istekler = [];
+    const once = bakiye(ids.nevresim);
+    panel.sayfalar = [[malKabul(1301, [[9001, BARKOD.nevresim, null, 2]], { tur: 'cikis', neden: 'numune' }), malKabul(1302, [[9001, BARKOD.nevresim, null, 1]], { tur: 'cikis', neden: 'hediye' })]];
+    panel.listeIsaret = null;
+    panel.stok = { isaret: String(++isaretSayaci), v: 2 };
+    await soru();
+    await gonder();
+    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('2');
+    expect(listeIstekleri().at(-1)!.q.get('v')).toBe('2');
+    expect(hareketler(ids.nevresim).filter((m) => m.ref === '1301').map((m) => [m.type, m.qty])).toEqual([['cikis', -2]]);
+    expect(hareketler(ids.nevresim).filter((m) => m.ref === '1302')).toEqual([]);
+    expect(bakiye(ids.nevresim)).toBe(once - 2);
+    const u = bildirimler('uygulandi').find((b) => b.body!.belge === 1301)!.body!;
+    expect(PANEL_SEMASI.uygulandi.safeParse(u).success).toBe(true);
+    expect(u).toMatchObject({ v: 2, uygulanan: [[9001, -2]] });
+    const d = bildirimler('durum').find((b) => b.body!.belge === 1302)!.body!;
+    expect(PANEL_SEMASI.durum.safeParse(d).success).toBe(true);
+    expect(d).toMatchObject({ v: 2, durum: 'bekliyor', neden: 'seviye' });
+    // Panel seviye 1'e dönerse (eski panel) kasa yine 1'le konuşur
+    panel.stok = { isaret: String(++isaretSayaci), v: 1 };
+    panel.sayfalar = [[]];
+    await soru();
+    expect(listeIstekleri().at(-1)!.q.get('v')).toBe('1');
+  });
+
   it('"Denemeyi bitir" stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
     const kasaOnce = client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value;
     panel.bildirim = () => new Response('x', { status: 500 });
@@ -929,6 +959,23 @@ describe('sözleşme uyumu: panelin liste örneği', () => {
     // Çıkışın nedeni yoksa diger
     const { neden: _n, ...nedensiz } = ornek.liste.belgeler[1]!;
     expect(belgeOku(nedensiz)).toMatchObject({ ok: true, belge: { neden: 'diger' } });
+    // Numune (S-14, sözleşme seviyesi 2) ve öbür nedenler okunur; bilinmeyen neden hâlâ seviye, metin olmayan bicim
+    for (const neden of ['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'numune', 'diger']) expect(belgeOku({ ...ornek.liste.belgeler[1]!, neden })).toMatchObject({ ok: true, belge: { neden } });
+    expect(belgeOku({ ...ornek.liste.belgeler[1]!, neden: 'Numune' })).toMatchObject({ ok: false, neden: 'seviye' });
+    expect(belgeOku({ ...ornek.liste.belgeler[1]!, neden: 7 })).toMatchObject({ ok: false, neden: 'bicim' });
+  });
+});
+
+describe('sözleşme uyumu: §4l koddakiyle aynı (panelin kopyası docs/MAGAZA-STOK-SOZLESME.md bayt bayt aynı tutulur)', () => {
+  it('çıkışın neden listesi, bugünkü seviye ve numunenin seviyesi', async () => {
+    const { STOK_BELGE_SEVIYESI, STOK_CIKIS_NEDENLERI } = await import('@shared/stok-belgesi');
+    const belge = readFileSync(new URL('../docs/03-ENTEGRASYON.md', import.meta.url), 'utf8');
+    const bolum = belge.slice(belge.indexOf('## 4l.'), belge.indexOf('### Kasada (KP-16b)'));
+    const satir = bolum.split('\n').find((x) => x.startsWith('| `neden` |'));
+    expect(satir).toBeTruthy();
+    expect([...satir!.split('|')[2]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1])).toEqual([...STOK_CIKIS_NEDENLERI]);
+    expect(bolum).toContain(`Sözleşme seviyesi bugün ${STOK_BELGE_SEVIYESI}'dir`);
+    expect(bolum).toContain('**Seviye 2: çıkış nedeni `numune`**');
   });
 });
 

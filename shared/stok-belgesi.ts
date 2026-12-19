@@ -4,8 +4,11 @@
  * (server/services/stok-belgesi.ts, server/sync/stok-belgesi.ts); burada yalnız adlar ve biçim.
  */
 
-/** Kasanın bildiği sözleşme seviyesi (bağlantı sorgusundaki `stok`; konuşulan seviye bununla panelinkinin küçüğü) */
-export const STOK_BELGE_SEVIYESI = 1;
+/**
+ * Kasanın bildiği sözleşme seviyesi (bağlantı sorgusundaki `stok`; konuşulan seviye bununla panelinkinin küçüğü). 2: çıkış
+ * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir
+ */
+export const STOK_BELGE_SEVIYESI = 2;
 
 export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis'] as const;
 export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
@@ -18,8 +21,8 @@ export type StokBeklemeNedeni = (typeof STOK_BEKLEME_NEDENLERI)[number];
 export const STOK_UYGULANMAMA_NEDENLERI = ['urun_yok', 'hizmet'] as const;
 export type StokUygulanmamaNedeni = (typeof STOK_UYGULANMAMA_NEDENLERI)[number];
 
-/** Çıkış belgesinin nedenleri; tanınmayan değer `seviye` ile bekler */
-export const STOK_CIKIS_NEDENLERI = ['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'diger'] as const;
+/** Çıkış belgesinin nedenleri (`numune` seviye 2'den); tanınmayan değer `seviye` ile bekler */
+export const STOK_CIKIS_NEDENLERI = ['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'numune', 'diger'] as const;
 
 /** Yönetim › Stok › "Panelden belgeleri al" en sık bu arayla (sunucu da denetler) */
 export const STOK_BELGE_ELLE_MS = 30_000;

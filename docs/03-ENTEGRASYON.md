@@ -3629,7 +3629,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 | Yöntem ve yol | Kim, ne zaman | Gövde | 200 yanıtı |
 | --- | --- | --- | --- |
 | `GET /api/panel/pos/baglanti` (var olan soru) | kasa, 10 dakikada bir | sorguya `stok` | yanıta `stok: { isaret, v }` |
-| `GET /api/panel/pos/stok/belgeler?sube=&kasa=&v=1&devam=` | kasa, `stok.isaret` değişince | yok | `{ v, sube, simdi, isaret, belgeler, acik, devam }` |
+| `GET /api/panel/pos/stok/belgeler?sube=&kasa=&v=&devam=` | kasa, `stok.isaret` değişince | yok | `{ v, sube, simdi, isaret, belgeler, acik, devam }` |
 | `POST /api/panel/pos/stok/belge/sonuc?sube=` | kasa, `kasada` sayımın farkını hesaplayınca | sayım sonucu | `{ ok, simdi, tekrar }` |
 | `POST /api/panel/pos/stok/belge/durum?sube=` | kasa, belgeyi işleyemeyince | bekliyor ve nedeni | `{ ok, simdi, tekrar }` |
 | `POST /api/panel/pos/stok/belge/uygulandi?sube=` | kasa, onaylı belgeyi uygulayınca | uygulanan ve uygulanmayan satırlar, yeni bakiyeler | `{ ok, simdi, tekrar }` |
@@ -3647,7 +3647,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
   açılışında panele giden `kasa.kimlik`). Anahtar şube başınadır; kimlik aynı şubedeki iki kasa sunucusunu ayırır. Panel
   belgeyi ilk çeken kimliği belgeye yazar; o belge başka kimliğe listede görünmez, başka kimlikle gelen bildirim 409
   `baska_kasa` alır. Panelin "Kasayı serbest bırak"ı uygulanmamış belgelerin sahipliğini de bırakır.
-- **Gövdenin ortak alanları:** her POST'ta `v` (sözleşme seviyesi, bugün 1), `sube`, `kasa`. Olaylar dışında `anahtar`
+- **Gövdenin ortak alanları:** her POST'ta `v` (konuşulan sözleşme seviyesi: 1 ya da 2), `sube`, `kasa`. Olaylar dışında `anahtar`
   (8–80 karakter, `[A-Za-z0-9_-]`): kasa kaydı açarken üretir, her denemede aynıdır. Panel tekrarı her denetimden önce
   yanıtlar (`tekrar: true`). Aynı belge, sürüm ve bildirim türüne farklı anahtarla gelen ikinci bildirim de `tekrar: true`
   alır; ilk yazılan geçer. `durum`'da tekrar ölçüsü belge, sürüm ve `neden`dir: aynı sürüme başka nedenle gelen durum
@@ -3671,8 +3671,8 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 
 | Yön | Alan | Tür | Ne zaman gider | Yokken |
 | --- | --- | --- | --- | --- |
-| sorgu (kasa → panel) | `stok` | `0` ya da sözleşme seviyesi (`1`) | yalnız profili `perakende` olan kasada: defter açıksa seviye; sürüm belgeyi biliyor ama defter kapalıysa `0` | eski kasa ya da kafe kasası: panel perakende şubede "Kasanın sürümü stok belgesini desteklemiyor" der; kafe şubesinde hiçbir şey olmaz |
-| yanıt (panel → kasa) | `stok: { isaret, v }` | `isaret`: metin, 1–32 karakter, `[0-9A-Za-z_-]`; `v`: panelin bildiği en yüksek sözleşme seviyesi (bugün `1`) | yalnız şube `perakende` ve `stok` açıkken; belge hiç yokken `isaret: "0"` | `stok` yoksa (kafe şubesi, eski panel ya da okunamadı): kasa belge çekmez, yeni özet göndermez; bekleyen bildirimler kendi kurallarıyla gider. `stok` var ama `v` yoksa ya da tam sayı değilse kasa `1` sayar |
+| sorgu (kasa → panel) | `stok` | `0` ya da sözleşme seviyesi (`1`; `numune`'u bilen kasada `2`) | yalnız profili `perakende` olan kasada: defter açıksa seviye; sürüm belgeyi biliyor ama defter kapalıysa `0` | eski kasa ya da kafe kasası: panel perakende şubede "Kasanın sürümü stok belgesini desteklemiyor" der; kafe şubesinde hiçbir şey olmaz |
+| yanıt (panel → kasa) | `stok: { isaret, v }` | `isaret`: metin, 1–32 karakter, `[0-9A-Za-z_-]`; `v`: panelin bildiği en yüksek sözleşme seviyesi (`1`; `numune`'u bilen panelde `2`) | yalnız şube `perakende` ve `stok` açıkken; belge hiç yokken `isaret: "0"` | `stok` yoksa (kafe şubesi, eski panel ya da okunamadı): kasa belge çekmez, yeni özet göndermez; bekleyen bildirimler kendi kurallarıyla gider. `stok` var ama `v` yoksa ya da tam sayı değilse kasa `1` sayar |
 
 - `isaret` şubenin belgelerindeki en büyük `surum`dur; kasa yalnız eşitliğe bakar. Belge kasanın işini gerektiren duruma
   geçince (`kasada`, `onaylandi`), kasanın işi kalkınca (iptal, geri çekme, saymaya devam, geç gelen okutma) ve sayım ya da
@@ -3707,7 +3707,7 @@ Belge (`belgeler[]`); bozuk belge atlanır ve kasa durum bildirir, öbür belgel
 | `durum` | `kasada`, `onaylandi` | evet | `kasada` (yalnız sayım): farkı hesapla; `onaylandi`: uygula | atlanır, `bicim` |
 | `onaylandi` | ISO an | `onaylandi`'da evet | panelin onay (mal kabul ve çıkışta tamamlama) anı | atlanır, `bicim` |
 | `onaylayan` | metin, en çok 60 | hayır | onaylayanın görünen adı (kasanın denetim kaydı) | denetim kaydında "Asil yönetim paneli" |
-| `neden` | `hasar`, `kayip`, `tedarikciye_iade`, `ic_kullanim`, `diger` | hayır | çıkışın nedeni | `diger` |
+| `neden` | `hasar`, `kayip`, `tedarikciye_iade`, `ic_kullanim`, `numune`, `diger` | hayır | çıkışın nedeni; `ic_kullanim` mağaza kullanımı, `numune` numune olarak verilen ürün (yalnız konuşulan seviye 2 ve üstünde: Sürüm uyumu) | `diger` |
 | `kapsam` | `tam`, `bolum` | sayımda evet | tam: şubenin bütün ürünleri; bölüm: seçilen kategoriler | atlanır, `bicim` |
 | `kapsamUrunler` | perakende kimliği dizisi | `bolum`'de evet | bölümün bitiş anındaki ürünleri | atlanır, `bicim` |
 | `acilis` | boolean | hayır | açılış sayımı: hareket türü `acilis` | `false` |
@@ -3882,13 +3882,19 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 
 ### Sürüm uyumu
 
-- Sözleşme seviyesi bugün 1'dir. Pazarlık iki yönlüdür: kasa kendi seviyesini bağlantı sorusunda (`stok`), panel kendi
+- Sözleşme seviyesi bugün 2'dir. Pazarlık iki yönlüdür: kasa kendi seviyesini bağlantı sorusunda (`stok`), panel kendi
   en yüksek seviyesini yanıtta (`stok.v`) söyler. Kasa listede ve her gövdede ikisinin küçüğüyle (`v`) konuşur; panel o
   seviyede yanıtlar. Bilmediği seviyeye panel 400 `invalid` (`field: "v"`) döner; bu, kasa panelden yüksek seviyede
   konuşmadıkça olmaz. Panel → kasa yanıtına yeni alan seviye artırmadan eklenebilir (kasa yok sayar); kasa → panel
   gövdesine yeni alan ve anlamı değişen alan seviyeyi artırır. Seviye ya da kasanın derlemesi değişince kasa son işlediği
   işareti unutur ve listeyi bir kez çeker: eski sürümün `seviye` ya da `bicim` ile beklettiği belge güncellemeden sonra
   işaret değişmeden de işlenir.
+- **Seviye 2: çıkış nedeni `numune`** (S-14). Kasa → panel gövdeleri seviye 1'dekiyle aynıdır; yalnız listedeki çıkışın
+  `neden`'ine `numune` eklenir. Panel `numune`'u çıkış açarken yalnız kasanın son bağlantı sorusundaki seviyesi 2 ve
+  üstüyken sunar ve kabul eder. Konuşulan seviyesi 1 olan listede (`v=1`) `numune` nedenli çıkış verilmez (belgeye kasa
+  kimliği de yazılmaz): seviye 1 kasası onu `seviye` ile bekletirdi. Kasa seviye 2'yi bilen sürüme geçince konuşulan seviye
+  değişir, kasa listeyi bir kez çeker ve belgeyi alır. Seviye 2'yi bilen kasa `numune` çıkışını öbür çıkışlar gibi uygular
+  (hareket türü `cikis`).
 - Panel kasanın seviyesini son bağlantı sorusundan bilir. Perakende şubede `stok` hiç gelmediyse belge ve Stok ekranı
   "Kasanın sürümü stok belgesini desteklemiyor; kasa güncellenince kendiliğinden alır", `0` geldiyse "Kasada stok kapalı
   (şube profili kasaya henüz ulaşmadı)" der. Belge yine açılır, biter ve onaylanır; kasa destekleyince çeker. Kasada stok
