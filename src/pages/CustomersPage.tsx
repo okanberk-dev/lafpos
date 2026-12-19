@@ -18,9 +18,10 @@ import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
-import { useT } from '@/lib/dil';
+import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { useEk } from '@/lib/profilKapisi';
+import { hareketNotu } from '@/lib/hesap-notu';
 
 interface Customer {
   id: string;
@@ -46,11 +47,13 @@ interface Detail {
 /** Hesap hareketinin türü, sözlükten (Türkçesi eski metin) */
 const LEDGER_LABEL = { borc: 'musteri.hareket.borc', tahsilat: 'musteri.hareket.tahsilat', duzeltme: 'musteri.hareket.duzeltme' } as const;
 const emptyForm = () => ({ name: '', phone: '', email: '', birthday: '', note: '', creditLimit: '' });
-/** Tutar alanının ipucu; tam ana birimli para biriminde (kesir 0) kuruşsuz örnekle */
-const moneyHint = () => (paraKesri() > 0 ? 'Tutarı ör. 500 ya da 1.250,50 biçiminde yazın' : `Tutarı ör. 500 ya da ${tlPlain(125000)} biçiminde yazın`);
+/** Tutar alanının ipucu; tam ana birimli para biriminde (kesir 0) kuruşsuz örnekle. Metin sözlükten (KS34) */
+const moneyHint = (tt: (k: DilAnahtari, d?: Record<string, string | number>) => string) =>
+  paraKesri() > 0 ? tt('musteriler.tutarIpucuKesirli') : tt('musteriler.tutarIpucu', { ornek: tlPlain(125000) });
 const birthdayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-/** Doğum günü yılsız: "14 Mayıs" */
-const fmtBirthday = (d: string) => (isCalendarDate(d) ? birthdayFmt.format(new Date(`${d}T12:00:00Z`)) : d);
+const birthdayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+/** Doğum günü yılsız: "14 Mayıs"; İngilizcede "14 May" */
+const fmtBirthday = (d: string, dil: string) => (isCalendarDate(d) ? (dil === 'en' ? birthdayFmtEn : birthdayFmt).format(new Date(`${d}T12:00:00Z`)) : d);
 
 export default function CustomersPage() {
   const boot = useBoot();
@@ -71,6 +74,7 @@ export default function CustomersPage() {
   const refInput = useRef<HTMLInputElement>(null);
   const refOverride = useRef(false);
   const tt = useT();
+  const dil = useDilDegeri();
   /** Süren tahsilat denemesi: aynı ekranda aynı girdilerle yeniden basılan "Tahsil et" ikinci kez yazılmaz */
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const [address, setAddress] = useState<{ title: string; address: string } | null>(null);
@@ -121,7 +125,7 @@ export default function CustomersPage() {
     // Zorunlu alan eksikse ileti alanın altında (düğme sessizce soluk kalmaz); yazılamayan sınır "sınırsız" sayılmaz
     const limitBad = !!form.creditLimit.trim() && parseTL(form.creditLimit) == null;
     if (!form.name.trim() || limitBad) {
-      setFormError({ name: form.name.trim() ? undefined : 'Ad soyad gerekli', creditLimit: limitBad ? moneyHint() : undefined });
+      setFormError({ name: form.name.trim() ? undefined : tt('musteri.adGerekli'), creditLimit: limitBad ? moneyHint(tt) : undefined });
       if (!form.name.trim()) nameRef.current?.focus();
       return;
     }
@@ -130,7 +134,7 @@ export default function CustomersPage() {
       const body = { name: form.name, phone: form.phone || null, email: form.email || null, birthday: form.birthday || null, note: form.note || null, creditLimit: form.creditLimit.trim() ? parseTL(form.creditLimit) : null };
       const res = await withApproval((pin) => post<{ id: string }>('/customers', { ...body, approverPin: pin }));
       if (!res) return;
-      toast.ok('Müşteri kaydedildi');
+      toast.ok(tt('musteriler.kaydedildi'));
       setCreating(false);
       setForm(emptyForm());
       openCustomer(res.id);
@@ -146,7 +150,7 @@ export default function CustomersPage() {
     if (!collect || !selected || busy) return;
     const amount = parseTL(collect.amount) ?? 0;
     if (amount <= 0) {
-      setCollectError('Tutarı girin');
+      setCollectError(tt('musteriler.tahsilat.tutarGirin'));
       return;
     }
     // Telefondan alınan yemek kartı (Yönetim › Ödeme türleri › Tahsilat yolu): ödeme penceresindeki gibi önce
@@ -183,7 +187,7 @@ export default function CustomersPage() {
       if (res === null) return;
       attempt.current = null;
       setRefText('');
-      toast.ok('Tahsilat alındı');
+      toast.ok(tt('musteriler.tahsilat.alindi'));
       setCollect(null);
       refresh();
     } catch (e) {
@@ -239,14 +243,14 @@ export default function CustomersPage() {
   const saveAddress = async () => {
     if (!address || !selected || busy) return;
     if (address.address.trim().length < 3) {
-      setAddressError('Adres en az 3 harf olmalı');
+      setAddressError(tt('musteriler.adres.kisa'));
       return;
     }
     setBusy('address');
     try {
       // Başlık boşsa sunucu "Ev" yazar
       await post(`/customers/${selected}/addresses`, { title: address.title.trim() || undefined, address: address.address.trim() });
-      toast.ok('Adres eklendi');
+      toast.ok(tt('musteriler.adres.eklendi'));
       setAddress(null);
       refresh();
     } catch (e) {
@@ -271,12 +275,12 @@ export default function CustomersPage() {
   // Tek dokunuş karttaki damgaları düşürür: önce sorulur
   const redeem = async (cust: Customer) => {
     if (busy) return;
-    if (!(await confirmDialog({ title: `${goal} damga kullanılsın mı`, body: `Müşteriye bir içecek ikram edilir; kartta ${cust.stamps - goal} damga kalır`, confirmLabel: 'Damgaları kullan', tone: 'primary' }))) return;
+    if (!(await confirmDialog({ title: tt('musteriler.damga.soru', { hedef: goal }), body: tt('musteriler.damga.soruNot', { kalan: cust.stamps - goal }), confirmLabel: tt('musteriler.damga.kullan'), tone: 'primary' }))) return;
     setBusy('redeem');
     try {
       const r = await withApproval((pin) => post(`/customers/${cust.id}/redeem`, { approverPin: pin }));
       if (r) {
-        toast.ok(`${goal} damga kullanıldı; bir içecek ikram edin`);
+        toast.ok(tt('musteriler.damga.kullanildi', { hedef: goal }));
         refresh();
       }
     } catch (e) {
@@ -287,21 +291,21 @@ export default function CustomersPage() {
   };
   const changeLimit = async (cust: Customer) => {
     const limit = await promptDialog({
-      title: 'Açık hesap sınırı',
+      title: tt('musteriler.sinir.baslik'),
       body: cust.name,
-      label: `Açık hesap sınırı (${paraSimgesi()})`,
-      hint: 'boşsa sınırsız',
-      placeholder: 'Ör. 500',
+      label: tt('musteriler.sinir.etiket', { simge: paraSimgesi() }),
+      hint: tt('musteriler.sinir.ipucu'),
+      placeholder: tt('musteriler.sinir.ornek'),
       initial: cust.creditLimit != null ? String(cust.creditLimit / 100).replace('.', ',') : '',
       inputMode: 'decimal',
-      validate: (v) => (v && parseTL(v) == null ? moneyHint() : null),
-      confirmLabel: 'Sınırı kaydet',
+      validate: (v) => (v && parseTL(v) == null ? moneyHint(tt) : null),
+      confirmLabel: tt('musteriler.sinir.kaydet'),
       tone: 'primary',
     });
     if (limit === null) return;
     try {
       await withApproval((pin) => patch(`/customers/${cust.id}`, { creditLimit: limit ? parseTL(limit) : null, approverPin: pin }));
-      toast.ok('Açık hesap sınırı kaydedildi');
+      toast.ok(tt('musteriler.sinir.kaydedildi'));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -316,15 +320,15 @@ export default function CustomersPage() {
       <aside className={cn('lp-leaf flex min-h-0 flex-col overflow-hidden lg:w-[400px] lg:flex-none', selected ? 'max-lg:hidden' : 'flex-1')}>
         <div className="space-y-3 p-4 pb-3">
           <PageHeader
-            title="Müşteriler"
-            subtitle={stamps ? 'Damga kartı, açık hesap ve adresler' : 'Açık hesap ve adresler'}
+            title={tt('musteriler.baslik')}
+            subtitle={stamps ? tt('musteriler.altBaslikDamga') : tt('musteriler.altBaslik')}
             actions={
               <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
-                Yeni müşteri
+                {tt('musteri.yeni')}
               </Button>
             }
           />
-          <SearchInput value={q} onChange={setQ} label="Müşteri ara" placeholder="Ad ya da telefon" />
+          <SearchInput value={q} onChange={setQ} label={tt('musteri.ara')} placeholder={tt('musteriler.araIpucu')} />
         </div>
         <ul className="scroll-thin min-h-0 flex-1 divide-y divide-[var(--admin-divider)] overflow-y-auto">
           {list.isPending && (
@@ -334,7 +338,7 @@ export default function CustomersPage() {
           )}
           {list.isError && !list.data && (
             <li>
-              <ErrorState compact title="Müşteriler alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+              <ErrorState compact title={tt('musteri.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
             </li>
           )}
           {(list.data ?? []).map((x) => (
@@ -354,7 +358,7 @@ export default function CustomersPage() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{x.name}</span>
-                  <span className="block truncate text-xs text-muted">{joinMeta([x.phone && fmtPhone(x.phone), `${x.visits} ziyaret`])}</span>
+                  <span className="block truncate text-xs text-muted">{joinMeta([x.phone && fmtPhone(x.phone), tt('musteri.ziyaret', { sayi: x.visits })])}</span>
                 </span>
                 <span className="tabular shrink-0 text-right text-xs">
                   {stamps && (
@@ -370,8 +374,8 @@ export default function CustomersPage() {
           {list.isSuccess && list.data.length === 0 && (
             <li>
               {/* Ekleme düğmesi başlıkta: boş durum ikinci bir çağrı yapmaz */}
-              <EmptyState compact art={q ? 'arama' : 'kupon'} title={q ? 'Müşteri bulunamadı' : 'Henüz müşteri yok'}>
-                {q ? 'Ad ya da telefonun bir bölümünü yazın' : 'Açık hesap ve adres için müşteri kaydı açın'}
+              <EmptyState compact art={q ? 'arama' : 'kupon'} title={q ? tt('musteri.bulunamadi') : tt('musteri.yok')}>
+                {q ? tt('musteriler.bulunamadiMetin') : tt('musteriler.yokMetin')}
               </EmptyState>
             </li>
           )}
@@ -381,16 +385,16 @@ export default function CustomersPage() {
       <section ref={detailRef} className={cn('lp-leaf scroll-thin min-h-0 flex-1 overflow-y-auto p-4 md:p-6', !selected && 'max-lg:hidden')}>
         {selected && (
           <Button size="sm" variant="ghost" icon={<ChevronLeft className="size-4" />} className="-ml-2 mb-2 lg:hidden" onClick={backToList}>
-            Müşteriler
+            {tt('musteriler.baslik')}
           </Button>
         )}
         {!selected ? (
-          <EmptyState icon={<Wallet />} title="Bir müşteri seçin">
-            {stamps ? 'Açık hesap bakiyesi, tahsilat, damga kartı ve sipariş geçmişi burada görünür' : 'Açık hesap bakiyesi, tahsilat ve sipariş geçmişi burada görünür'}
+          <EmptyState icon={<Wallet />} title={tt('musteriler.secin')}>
+            {stamps ? tt('musteriler.secinMetinDamga') : tt('musteriler.secinMetin')}
           </EmptyState>
         ) : detail.isPending ? (
           // Seçilen müşterinin kartı gelene dek iskelet ("Bir müşteri seçin" denmez; zaten seçildi)
-          <div role="status" aria-label="Müşteri yükleniyor…" className="space-y-4">
+          <div role="status" aria-label={tt('musteriler.yukleniyor')} className="space-y-4">
             <div className="space-y-2">
               <Skeleton className="h-6 w-40" />
               <Skeleton className="h-4 w-56" />
@@ -402,7 +406,7 @@ export default function CustomersPage() {
             </div>
           </div>
         ) : !c ? (
-          <ErrorState title="Müşteri bilgisi alınamadı" error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
+          <ErrorState title={tt('musteriler.bilgiAlinamadi')} error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
         ) : (
           <div className="space-y-4">
             {/* Ad ve eylemler aynı satırda, iletişim ve not altında tam genişlikte; telefonda eylemler en altta, eşit genişlikte */}
@@ -416,7 +420,7 @@ export default function CustomersPage() {
                   {/* Ödül pirinçte (damga kartının rengi; sarı zamanındır): adisyonun Müşteri penceresiyle aynı düğme */}
                   {stamps && c.stamps >= goal && (
                     <Button variant="gold" icon={<Gift className="size-4" />} loading={busy === 'redeem'} onClick={() => void redeem(c)}>
-                      Hediye içecek
+                      {tt('musteri.hediye')}
                     </Button>
                   )}
                   {/* Tahsilat ticari son adım: mürekkep (DESIGN) */}
@@ -432,7 +436,7 @@ export default function CustomersPage() {
                         setCollect({ methodId: collectMethods[0]?.id ?? '', amount: String(c.balance / 100).replace('.', ',') });
                       }}
                     >
-                      Tahsilat al
+                      {tt('musteriler.tahsilatAl')}
                     </Button>
                   )}
                 </div>
@@ -457,7 +461,7 @@ export default function CustomersPage() {
                       {c.birthday && (
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           <Cake aria-hidden="true" className="size-3.5" />
-                          doğum günü {fmtBirthday(c.birthday)}
+                          {tt('musteriler.dogumGunu', { tarih: fmtBirthday(c.birthday, dil) })}
                         </span>
                       )}
                     </div>
@@ -467,26 +471,26 @@ export default function CustomersPage() {
               )}
             </div>
             <div className={cn('grid grid-cols-2 gap-3', stamps ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
-              <Stat label="Açık hesap" value={tl(c.balance)} hint={c.creditLimit != null ? `sınır ${tl(c.creditLimit)}` : 'sınırsız'} tone={c.creditLimit != null && c.balance > c.creditLimit ? 'bad' : undefined} />
-              {stamps && <Stat label="Damga" value={`${c.stamps} / ${goal}`} />}
-              <Stat label="Toplam harcama" value={tl(c.totalSpent)} />
-              <Stat label="Ziyaret" value={String(c.visits)} hint={c.lastVisitAt ? `son ${fmtDateTime(c.lastVisitAt)}` : undefined} />
+              <Stat label={tt('musteriler.acikHesap')} value={tl(c.balance)} hint={c.creditLimit != null ? tt('musteriler.sinirDeger', { tutar: tl(c.creditLimit) }) : tt('musteriler.sinirsiz')} tone={c.creditLimit != null && c.balance > c.creditLimit ? 'bad' : undefined} />
+              {stamps && <Stat label={tt('musteriler.damga')} value={`${c.stamps} / ${goal}`} />}
+              <Stat label={tt('musteriler.toplamHarcama')} value={tl(c.totalSpent)} />
+              <Stat label={tt('musteriler.ziyaret')} value={String(c.visits)} hint={c.lastVisitAt ? tt('musteriler.sonZiyaret', { zaman: fmtDateTime(c.lastVisitAt) }) : undefined} />
             </div>
             <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
               {/* Sınır, bakiyesini değiştirdiği hesabın kartında */}
               <Card
-                title="Hesap hareketleri"
+                title={tt('musteriler.hareketler')}
                 actions={
                   can('cari.yonet') && (
                     <Button size="sm" onClick={() => void changeLimit(c)}>
-                      Sınırı değiştir
+                      {tt('musteriler.sinir.degistir')}
                     </Button>
                   )
                 }
               >
                 {detail.data!.ledger.length === 0 ? (
-                  <EmptyState compact title="Hareket yok">
-                    Açık hesaba yazılan satış ve tahsilat burada
+                  <EmptyState compact title={tt('musteriler.hareketYok')}>
+                    {tt('musteriler.hareketYokMetin')}
                   </EmptyState>
                 ) : (
                   <ul className="divide-y divide-[var(--admin-divider)]">
@@ -494,7 +498,7 @@ export default function CustomersPage() {
                       // Açıklama üstte, tür ve tarih altında; tutar bakiyeye etkisiyle (borç artı, tahsilat eksi ve yeşil)
                       <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{l.note || tt(LEDGER_LABEL[l.kind])}</span>
+                          <span className="block truncate font-medium">{l.note ? hareketNotu(l.note, dil, tt) : tt(LEDGER_LABEL[l.kind])}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                             {l.note && <Badge>{tt(LEDGER_LABEL[l.kind])}</Badge>}
                             {tahsilatIptali && l.kind === 'tahsilat' && l.paymentId && iptalEdilen.has(l.paymentId) && <Badge>{tt('tahsilatIptali.iptalEdildi')}</Badge>}
@@ -516,23 +520,23 @@ export default function CustomersPage() {
                 )}
               </Card>
               <Card
-                title="Adresler"
+                title={tt('musteriler.adresler')}
                 actions={
                   <Button
                     size="sm"
                     icon={<MapPin className="size-4" />}
                     onClick={() => {
                       setAddressError(null);
-                      setAddress({ title: 'Ev', address: '' });
+                      setAddress({ title: tt('musteriler.adresVarsayilan'), address: '' });
                     }}
                   >
-                    Adres ekle
+                    {tt('musteriler.adresEkle')}
                   </Button>
                 }
               >
                 {detail.data!.addresses.length === 0 ? (
-                  <EmptyState compact title="Adres yok">
-                    Paket siparişte adres buradan seçilir
+                  <EmptyState compact title={tt('musteriler.adresYok')}>
+                    {tt('musteriler.adresYokMetin')}
                   </EmptyState>
                 ) : (
                   <ul className="divide-y divide-[var(--admin-divider)]">
@@ -547,10 +551,10 @@ export default function CustomersPage() {
                 )}
               </Card>
             </div>
-            <Card title="Son siparişler">
+            <Card title={tt('musteriler.sonSiparisler')}>
               {detail.data!.orders.length === 0 ? (
-                <EmptyState compact icon={<Receipt />} title="Henüz sipariş yok">
-                  Bu müşteri adisyona eklenince siparişleri burada görünür
+                <EmptyState compact icon={<Receipt />} title={tt('musteriler.siparisYok')}>
+                  {tt('musteriler.siparisYokMetin')}
                 </EmptyState>
               ) : (
                 <ul className="divide-y divide-[var(--admin-divider)]">
@@ -573,18 +577,18 @@ export default function CustomersPage() {
         open={creating}
         onClose={() => setCreating(false)}
         persistent={busy === 'save'}
-        title="Yeni müşteri"
+        title={tt('musteri.yeni')}
         footer={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-            <Button onClick={() => setCreating(false)}>Vazgeç</Button>
+            <Button onClick={() => setCreating(false)}>{tt('ui.vazgec')}</Button>
             <Button variant="primary" loading={busy === 'save'} onClick={save}>
-              Müşteriyi kaydet
+              {tt('musteriler.kaydet')}
             </Button>
           </div>
         }
       >
         <div className="grid gap-3 p-5 sm:grid-cols-2">
-          <Field label="Ad soyad" className="sm:col-span-2" required error={formError.name}>
+          <Field label={tt('musteri.ad')} className="sm:col-span-2" required error={formError.name}>
             <Input
               ref={nameRef}
               value={form.name}
@@ -598,17 +602,17 @@ export default function CustomersPage() {
               enterKeyHint="next"
             />
           </Field>
-          <Field label="Telefon">
+          <Field label={tt('musteri.telefon')}>
             <Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} inputMode="tel" spellCheck={false} />
           </Field>
-          <Field label="E-posta">
+          <Field label={tt('musteriler.eposta')}>
             <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={120} type="email" spellCheck={false} autoCapitalize="none" />
           </Field>
-          <Field label="Doğum günü">
+          <Field label={tt('musteriler.dogumGunuEtiket')}>
             <Input value={form.birthday} onChange={(e) => setForm({ ...form, birthday: e.target.value })} type="date" />
           </Field>
           {can('cari.yonet') && (
-            <Field label={`Açık hesap sınırı (${paraSimgesi()})`} hint="boşsa sınırsız" error={formError.creditLimit}>
+            <Field label={tt('musteriler.sinir.etiket', { simge: paraSimgesi() })} hint={tt('musteriler.sinir.ipucu')} error={formError.creditLimit}>
               <Input
                 value={form.creditLimit}
                 onChange={(e) => {
@@ -616,14 +620,14 @@ export default function CustomersPage() {
                   setFormError((x) => ({ ...x, creditLimit: undefined }));
                 }}
                 inputMode="decimal"
-                placeholder="Ör. 500"
+                placeholder={tt('musteriler.sinir.ornek')}
               />
             </Field>
           )}
-          <Field label="Not" className="sm:col-span-2">
+          <Field label={tt('musteriler.not')} className="sm:col-span-2">
             <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={300} />
           </Field>
-          <p className="text-pretty text-xs text-muted sm:col-span-2">Kişisel veriler yalnız bu kafe bilgisayarında tutulur, başka sisteme gönderilmez (KVKK)</p>
+          <p className="text-pretty text-xs text-muted sm:col-span-2">{tt('musteriler.kvkk')}</p>
         </div>
       </Modal>
 
@@ -632,21 +636,21 @@ export default function CustomersPage() {
         onClose={() => setCollect(null)}
         persistent={busy === 'collect'}
         size="sm"
-        title="Açık hesap tahsilatı"
-        subtitle={c ? `${c.name} · bakiye ${tl(c.balance)}` : ''}
+        title={tt('musteriler.tahsilat.baslik')}
+        subtitle={c ? tt('musteriler.tahsilat.altBaslik', { ad: c.name, tutar: tl(c.balance) }) : ''}
         footer={
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => setCollect(null)}>Vazgeç</Button>
+            <Button onClick={() => setCollect(null)}>{tt('ui.vazgec')}</Button>
             <Button variant="ink" loading={busy === 'collect'} onClick={doCollect}>
-              {collectAmount > 0 ? `${tl(collectAmount)} tahsil et` : 'Tahsil et'}
+              {collectAmount > 0 ? tt('musteriler.tahsilat.tahsilEtTutar', { tutar: tl(collectAmount) }) : tt('musteriler.tahsilat.tahsilEt')}
             </Button>
           </div>
         }
       >
         {collect && (
           <div className="space-y-3 p-5">
-            <p className="text-pretty text-[13px] text-muted">Tahsilat ciroya girmez (satış zaten açık hesaba yazıldı); nakitse kasaya girer</p>
-            <Field label="Ödeme türü">
+            <p className="text-pretty text-[13px] text-muted">{tt('musteriler.tahsilat.not')}</p>
+            <Field label={tt('odeme.tur')}>
               <Select
                 value={collect.methodId}
                 onChange={(e) => {
@@ -662,7 +666,7 @@ export default function CustomersPage() {
                 ))}
               </Select>
             </Field>
-            <Field label={`Tutar (${paraSimgesi()})`} error={collectError}>
+            <Field label={tt('musteriler.tahsilat.tutar', { simge: paraSimgesi() })} error={collectError}>
               <Input
                 value={collect.amount}
                 onChange={(e) => {
@@ -707,23 +711,23 @@ export default function CustomersPage() {
         onClose={() => setAddress(null)}
         persistent={busy === 'address'}
         size="sm"
-        title="Adres ekle"
+        title={tt('musteriler.adresEkle')}
         subtitle={c?.name}
         footer={
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => setAddress(null)}>Vazgeç</Button>
+            <Button onClick={() => setAddress(null)}>{tt('ui.vazgec')}</Button>
             <Button variant="primary" loading={busy === 'address'} onClick={saveAddress}>
-              Adresi kaydet
+              {tt('musteriler.adres.kaydet')}
             </Button>
           </div>
         }
       >
         {address && (
           <div className="space-y-3 p-5">
-            <Field label="Başlık">
-              <Input value={address.title} onChange={(e) => setAddress({ ...address, title: e.target.value })} maxLength={30} placeholder="Ör. ev, iş" />
+            <Field label={tt('musteriler.adres.baslik')}>
+              <Input value={address.title} onChange={(e) => setAddress({ ...address, title: e.target.value })} maxLength={30} placeholder={tt('musteriler.adres.baslikOrnek')} />
             </Field>
-            <Field label="Adres" required error={addressError}>
+            <Field label={tt('musteriler.adres.etiket')} required error={addressError}>
               <Textarea
                 value={address.address}
                 onChange={(e) => {
@@ -731,7 +735,7 @@ export default function CustomersPage() {
                   setAddressError(null);
                 }}
                 maxLength={400}
-                placeholder="Mahalle, cadde, no, daire"
+                placeholder={tt('musteriler.adres.ornek')}
               />
             </Field>
           </div>

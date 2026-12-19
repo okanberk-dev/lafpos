@@ -52,6 +52,12 @@ export function endOfDayIstanbul(date: string): number {
   return Date.parse(`${date}T23:59:59.999+03:00`);
 }
 
+/**
+ * Satışı kapatan durumun nedeni: iletinin başı. Kasanın İngilizce ekranı yanıtın Türkçe iletisinden nedeni bununla tanır
+ * ve metni kendi dilinde kurar (src/lib/lisans.ts); yanıt değişmez
+ */
+export const LISANS_NEDENLERI = { sure: 'Lisansın süresi doldu', pasif: 'Lisans pasif', deneme: 'Deneme süresi bitti' } as const;
+
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
 const fmtDay = (ms: number) => dayFmt.format(new Date(ms));
 const daysLeft = (from: number, to: number) => Math.max(1, Math.ceil((to - from) / DAY_MS));
@@ -80,15 +86,15 @@ export function licenseState(rec: LicenseRecord | null | undefined, opts: Licens
       return { state: 'aktif', until: end, message: `Lisans ${fmtDay(end)} tarihine kadar etkin` };
     }
     expiredAt = end;
-    reason = 'Lisansın süresi doldu';
+    reason = LISANS_NEDENLERI.sure;
   } else if (durum === 'pasif') {
     expiredAt = rec?.pasifAt ?? now;
-    reason = 'Lisans pasif';
+    reason = LISANS_NEDENLERI.pasif;
   } else {
     const trialEnd = installedAt + TRIAL_DAYS * DAY_MS;
     if (now < trialEnd) return { state: 'deneme', until: trialEnd, message: `Deneme süresi: ${daysLeft(now, trialEnd)} gün kaldı` };
     expiredAt = trialEnd;
-    reason = 'Deneme süresi bitti';
+    reason = LISANS_NEDENLERI.deneme;
   }
   const closeAt = expiredAt + GRACE_DAYS * DAY_MS;
   if (now < closeAt) return { state: 'uyari', until: closeAt, message: `${reason}: ${daysLeft(now, closeAt)} gün sonra yeni satış kapanacak` };

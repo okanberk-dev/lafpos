@@ -225,6 +225,7 @@ function DemoBar() {
 
 /** Demo açılamadı (ör. tarayıcı WebAssembly'yi kapatmış ya da kayıtlı veri bozuk): sıfırlayıp yeniden denenir */
 export function DemoFailed({ error }: { error: unknown }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     setBusy(true);
@@ -242,11 +243,11 @@ export function DemoFailed({ error }: { error: unknown }) {
   return (
     <AcilisEkrani
       hata={{
-        baslik: 'Demo açılamadı',
+        baslik: t('demo.acilamadi'),
         metin: errorMessage(error),
         eylem: (
           <Button variant="primary" size="lg" loading={busy} onClick={() => void retry()}>
-            Sıfırla ve yeniden dene
+            {t('demo.acilamadiDene')}
           </Button>
         ),
       }}

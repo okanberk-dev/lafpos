@@ -12,8 +12,9 @@ import { zStartPlaceholder } from '@shared/z-no';
  * güncelleme, deneme modu ve yarım geçiş kartı) metinleri sözlükten (`ayarlar.*`). Türkçesi eski sabit metnin harfi harfine
  * aynısı, İngilizcesinde Türkçe yok; kaydedilen değerler (servis modu, seçenek sorma, saatler, nedenler) dile göre
  * değişmez, yalnız gösterilen ad değişir. Türkçe kasanın çizimi önceki sürümle bayt bayt aynı (geçici aynılık koşusu, PR'da);
- * İngilizce mağazanın ekranı tarayıcıda (`e2e/perakende.mjs` `yonetimIngilizce`). Bilerek Türkçe: "Denemeyi bitir"
- * penceresi, sürüm seçme listesi ve onayları, sunucunun güncelleme ve lisans iletileri, kasa bilgisayarı modu kartı
+ * İngilizce mağazanın ekranı tarayıcıda (`e2e/perakende.mjs` `yonetimIngilizce`). KS28'in bıraktığı "Denemeyi bitir"
+ * penceresi, sürüm seçme listesi ve onayları, lisans iletisi ve kasa bilgisayarı modu kartı KS34'te çevrildi
+ * (tests/ingilizce-artik.test.ts); sunucunun güncelleme iletileri ve sürüm denetimlerinin metni Türkçe
  */
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -293,6 +294,15 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.deneme.gecisNot', 'Deneme modu kapanmış ama “gerçek kullanıma başla” adımı yapılmamış. Geçişi tamamlayınca deneme günleri silinir, başlangıç kaydedilir, örnek PIN’li hesaplar kapanır. Ne silineceğini açılan pencere tek tek yazar; önce yedek alınır.'],
   ['ayarlar.deneme.ornekPin', 'Örnek PIN’li hesaplar açık'],
   ['ayarlar.deneme.gecisTamamla', 'Geçişi tamamla'],
+  // KS34: sürüm seçme listesinin açıklaması ve onaylara giden kasa adı (eski metin)
+  ['ayarlar.surum.buKasa', 'Bu kasa'],
+  ['ayarlar.surum.gonderiliyor', 'Gönderiliyor'],
+  [
+    'ayarlar.surum.listeNot',
+    '{kanal} son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm {sabit}. “Bu sürümde kalsın” kurulu ya da daha yeni bir sürümü sabitler: kasa ona gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır',
+  ],
+  ['ayarlar.surum.listeKanal', 'Güncelleme kanalındaki'],
+  ['ayarlar.surum.listeSabit', 'sabitlenir'],
 ];
 
 describe('sözlük', () => {
@@ -353,11 +363,9 @@ describe('ekran', () => {
 
   it('kaynakta yorum dışında Türkçe metin kalmadı', () => {
     for (const f of ['src/pages/admin/SettingsAdmin.tsx', 'src/components/admin/PrinterCard.tsx', 'src/components/admin/CloudBackupCard.tsx']) expect(turkceSatirlar(read(f)), f).toEqual([]);
-    // Sürüm kartı: sürüm seçme listesinin açıklaması ve onaylarına giden ad Türkçe kalır (liste Türkçe)
-    expect(turkceSatirlar(read('src/components/admin/UpdateCard.tsx'), [/'Bu kasa'/, /'Gönderiliyor'/, /<Terim ad=/, /“Bu sürümde kalsın”/])).toEqual([]);
-    // Deneme kartı ve yarım geçiş kartı; "Denemeyi bitir" penceresi Türkçe kalır
-    const deneme = read('src/components/admin/DenemeCard.tsx');
-    const kartlar = deneme.slice(deneme.indexOf('export function DenemeCard()'), deneme.indexOf('export function DenemeFinishLauncher('));
-    expect(turkceSatirlar(kartlar)).toEqual([]);
+    // Sürüm kartı: yalnız terimin kimliği (balonu Türkçe sözlükten; başka dilde düz metin). KS34'ten beri liste de sözlükten
+    expect(turkceSatirlar(read('src/components/admin/UpdateCard.tsx'), [/<Terim ad="(güncelleme kanalı|sürüm sabitleme)">/])).toEqual([]);
+    // Deneme kartı, yarım geçiş kartı ve KS34'ten beri "Denemeyi bitir" penceresi: dosyanın tamamı
+    expect(turkceSatirlar(read('src/components/admin/DenemeCard.tsx'))).toEqual([]);
   });
 });

@@ -4,6 +4,8 @@ import { get } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
+import { useDilDegeri } from '@/lib/dil';
+import { lisansMetni } from '@/lib/lisans';
 import { REMOTE } from '@/lib/remote';
 
 export interface LicenseInfo {
@@ -35,6 +37,7 @@ export const licenseQuery = { queryKey: ['sync', 'lisans'], queryFn: () => get<L
 export function LicenseStrip() {
   const q = useQuery({ ...licenseQuery, enabled: !REMOTE && !DEMO });
   const can = useCan();
+  const dil = useDilDegeri();
   const d = q.data;
   const soon = d?.state === 'aktif' && !!d.soon && can('ayar.yonet');
   if (!d?.enabled || (d.state !== 'uyari' && d.state !== 'kapali' && !soon)) return null;
@@ -47,7 +50,7 @@ export function LicenseStrip() {
         closed ? 'border-[var(--admin-danger-line)] bg-[var(--admin-danger-soft)]' : 'border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)]',
       )}
     >
-      {d.message}
+      {lisansMetni(d, dil)}
     </p>
   );
 }

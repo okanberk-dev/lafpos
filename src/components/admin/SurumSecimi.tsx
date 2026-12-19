@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
+import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
 
 /**
  * Listedeki sürüm ve bu kasa için denetimleri (kasada /admin/guncelleme/surumler, Uzaktan'da KontrolPaneli.surum).
@@ -16,6 +17,7 @@ const tarih = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : fmtDateTime
 
 /** Denetimlerin satırları: geçti (onay) ya da geçmedi (çarpı ve nedeni) */
 export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) {
+  const tt = useT();
   return (
     <ul className="grid gap-1.5">
       {denetimler.map((d) => (
@@ -23,7 +25,7 @@ export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) 
           {d.tamam ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--admin-success)]" /> : <X aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--admin-danger)]" />}
           <span className="min-w-0">
             <span className="font-medium text-ink">{d.ad}</span>
-            <span className="sr-only">{d.tamam ? ': geçti' : ': geçmedi'}</span>
+            <span className="sr-only">{d.tamam ? tt('surumSecimi.gecti') : tt('surumSecimi.gecmedi')}</span>
             <span className="text-muted"> · {d.mesaj}</span>
           </span>
         </li>
@@ -33,25 +35,23 @@ export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) 
 }
 
 /**
- * Önceki sürüme dönüşün onayı: hangi kasa, hangi sürüm, denetimler; neden zorunlu. Vazgeçilirse null
+ * Önceki sürüme dönüşün onayı: hangi kasa, hangi sürüm, denetimler; neden zorunlu. Vazgeçilirse null. Metinler etkin dilde
+ * (KS34; AsilPOS Uzaktan hep Türkçe). Denetimlerin adı ve iletisi sunucunun (Türkçe)
  */
 export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | null> {
   return promptDialog({
-    title: `${s.surum} sürümüne dönülsün mü`,
+    title: t('surumSecimi.donusBaslik', { surum: s.surum }),
     body: (
       <div className="grid gap-3">
-        <p className="text-pretty">
-          {kasa}: {s.surum} ({tarih(s.tarih)}) kurulur. Önce veritabanının yedeği alınır; AsilPOS bir dakika kadar kapanıp bu sürümle açılır ve sürüm sabitlenir
-          (otomatik güncelleme bu sürümde kalır, “Sabitlemeyi kaldır” ile açılır).
-        </p>
+        <p className="text-pretty">{t('surumSecimi.donusNot', { kasa, surum: s.surum, tarih: tarih(s.tarih) })}</p>
         <DenetimListesi denetimler={s.denetimler} />
       </div>
     ),
-    label: 'Neden',
-    placeholder: 'Ör. yeni sürümde fiş yazdırma sorunu',
-    required: 'Dönüşün nedenini yazın',
+    label: t('surumSecimi.neden'),
+    placeholder: t('surumSecimi.nedenOrnek'),
+    required: t('surumSecimi.nedenGerekli'),
     maxLength: 200,
-    confirmLabel: 'Önceki sürüme dön',
+    confirmLabel: t('surumSecimi.donusOnay'),
     tone: 'danger',
   });
 }
@@ -62,11 +62,9 @@ export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | nul
  */
 export function kalmaOnayi(s: SurumSecenegi, kasa: string): Promise<boolean> {
   return confirmDialog({
-    title: `${s.surum} sürümünde kalınsın mı`,
-    body: s.kurulu
-      ? `${kasa}: kurulu sürüm (${s.surum}) sabitlenir; otomatik güncelleme yeni sürüm kurmaz. “Sabitlemeyi kaldır” ile yeniden açılır`
-      : `${kasa}: ${s.surum} (${tarih(s.tarih)}) seçilir. Kasa bu sürüme gün kapalıyken geçer (beklemek istemezseniz “Şimdi güncelle”; gün açıkken kurulmaz), önce veritabanının yedeği alınır; sonra bu sürümde kalır, daha yeni sürüm kurulmaz. “Sabitlemeyi kaldır” ile olağan güncellemeye döner`,
-    confirmLabel: 'Bu sürümde kalsın',
+    title: t('surumSecimi.kalBaslik', { surum: s.surum }),
+    body: s.kurulu ? t('surumSecimi.kalKuruluNot', { kasa, surum: s.surum }) : t('surumSecimi.kalYeniNot', { kasa, surum: s.surum, tarih: tarih(s.tarih) }),
+    confirmLabel: t('surumSecimi.kal'),
     tone: 'primary',
   });
 }
@@ -96,9 +94,15 @@ export function SurumSecimi({
   /** Sabitlenen derleme: o satırda düğme yerine "seçili" */
   sabitBuild?: number | null;
 }) {
-  if (!surumler.length) return <p className="text-[13px] leading-5 text-muted">
-        <Terim ad="güncelleme kanalı">Güncelleme kanalında</Terim> listelenen sürüm yok
-      </p>;
+  const tt = useT();
+  const dil = useDilDegeri();
+  // Terimin balonu Türkçe sözlükten: başka dilde düz metin
+  if (!surumler.length)
+    return (
+      <p className="text-[13px] leading-5 text-muted">
+        {parcala(tt('surumSecimi.yok'), { kanal: dil === 'tr' ? <Terim ad="güncelleme kanalı">{tt('surumSecimi.yokKanal')}</Terim> : tt('surumSecimi.yokKanal') })}
+      </p>
+    );
   return (
     <ul className="divide-y divide-[var(--admin-divider)]">
       {surumler.map((s, i) => {
@@ -113,19 +117,19 @@ export function SurumSecimi({
               <span className="min-w-0 flex-[1_1_12rem]">
                 <span className="font-semibold text-ink">{s.surum}</span>
                 <span className="text-[13px] text-muted"> · {tarih(s.tarih)}</span>
-                {i === 0 && <span className="text-[13px] text-muted"> · son sürüm</span>}
-                {s.kurulu && <span className="text-[13px] font-medium text-[var(--admin-success)]"> · kurulu</span>}
-                {secili && <span className="text-[13px] font-medium text-[var(--admin-warning)]"> · seçili (sabit)</span>}
-                {bekleyen === s.build && <span className="text-[13px] font-medium text-[var(--admin-info)]"> · dönülüyor</span>}
+                {i === 0 && <span className="text-[13px] text-muted">{tt('surumSecimi.sonSurum')}</span>}
+                {s.kurulu && <span className="text-[13px] font-medium text-[var(--admin-success)]">{tt('surumSecimi.kurulu')}</span>}
+                {secili && <span className="text-[13px] font-medium text-[var(--admin-warning)]">{tt('surumSecimi.secili')}</span>}
+                {bekleyen === s.build && <span className="text-[13px] font-medium text-[var(--admin-info)]">{tt('surumSecimi.donuluyor')}</span>}
               </span>
               {eski && (
                 <Button size="sm" variant="secondary" icon={<History className="size-4" />} disabled={!!neden || bekleyen != null} title={neden ?? undefined} onClick={() => onDon(s)}>
-                  Bu sürüme dön
+                  {tt('surumSecimi.don')}
                 </Button>
               )}
               {kal && (
                 <Button size="sm" variant="secondary" icon={<Pin className="size-4" />} disabled={!!kalNeden || bekleyen != null} title={kalNeden ?? undefined} onClick={() => onKal(s)}>
-                  Bu sürümde kalsın
+                  {tt('surumSecimi.kal')}
                 </Button>
               )}
             </div>
@@ -139,8 +143,8 @@ export function SurumSecimi({
                 ))}
               </ul>
             )}
-            {eski && neden && <p className={cn('text-pretty text-xs leading-4 text-muted')}>Dönülemez: {neden}</p>}
-            {kal && s.kalEngel && <p className="text-pretty text-xs leading-4 text-muted">Seçilemez: {s.kalEngel}</p>}
+            {eski && neden && <p className={cn('text-pretty text-xs leading-4 text-muted')}>{parcala(tt('surumSecimi.donulemez'), { neden })}</p>}
+            {kal && s.kalEngel && <p className="text-pretty text-xs leading-4 text-muted">{parcala(tt('surumSecimi.secilemez'), { neden: s.kalEngel })}</p>}
           </li>
         );
       })}
@@ -154,7 +158,8 @@ export function SurumSecimi({
  */
 export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: number | null): string {
   const ileri = !s.donus && kuruluBuild != null && s.build > kuruluBuild;
-  const ne = s.donus ? (donuldu === false ? `${s.surum || s.build} sürümüne dönülüyor` : `${s.surum || s.build} sürümüne dönüldü`) : ileri ? `Seçilen sürüm: ${s.surum || s.build}` : `Sabit sürüm: ${s.surum || s.build}`;
-  const sonu = ileri ? 'Kasa bu sürüme gün kapalıyken geçer ve orada kalır' : 'Otomatik güncelleme bu sürümde kalır';
-  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? `. Neden: ${s.neden}` : ''}. ${sonu}`;
+  const surum = s.surum || s.build;
+  const ne = s.donus ? (donuldu === false ? t('surumSecimi.sabit.donuluyor', { surum }) : t('surumSecimi.sabit.donuldu', { surum })) : ileri ? t('surumSecimi.sabit.secilen', { surum }) : t('surumSecimi.sabit.sabit', { surum });
+  const sonu = ileri ? t('surumSecimi.sabit.ileriSonu') : t('surumSecimi.sabit.sonu');
+  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? t('surumSecimi.sabit.neden', { neden: s.neden }) : ''}. ${sonu}`;
 }

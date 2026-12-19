@@ -9,11 +9,12 @@ import { Terim } from '@/components/ui/Terim';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
 import type { DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
+import { lisansMetni } from '@/lib/lisans';
 import type { Sabitleme } from '@shared/surum-donusu';
 import { donusOnayi, kalmaOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 
@@ -104,7 +105,7 @@ export function UpdateCard() {
 
   const don = async (s: SurumSecenegi) => {
     if (donuluyor) return;
-    const neden = await donusOnayi(s, 'Bu kasa');
+    const neden = await donusOnayi(s, t('ayarlar.surum.buKasa'));
     if (!neden) return;
     setDonuluyor(true);
     try {
@@ -122,7 +123,7 @@ export function UpdateCard() {
 
   // "Bu sürümde kalsın" (listeden kurulu ya da daha yeni sürüm): sabitlenir; daha yenisine gün kapalıyken geçilir
   const kal = async (s: SurumSecenegi) => {
-    if (donuluyor || !(await kalmaOnayi(s, 'Bu kasa'))) return;
+    if (donuluyor || !(await kalmaOnayi(s, t('ayarlar.surum.buKasa')))) return;
     setDonuluyor(true);
     try {
       qc.setQueryData(['admin', 'guncelleme'], await post<UpdateData>('/admin/guncelleme/sabit', { sabit: true, build: s.build }));
@@ -255,7 +256,7 @@ export function UpdateCard() {
           )}
           {lic?.enabled && (
             <>
-              <DefRow label={t('ayarlar.lisans.ad')}>{lic.message}</DefRow>
+              <DefRow label={t('ayarlar.lisans.ad')}>{lisansMetni(lic, dil)}</DefRow>
               {lic.bitis && <DefRow label={t('ayarlar.lisans.sonGun')}>{fmtDateLong(lic.bitis, dil)}</DefRow>}
               {lic.kod && <DefRow label={t('ayarlar.lisans.kod')}>{lic.kod}</DefRow>}
               <DefRow label={t('ayarlar.lisans.merkez')}>
@@ -298,8 +299,11 @@ export function UpdateCard() {
           {d.canRequest && yonetir && listeAcik && (
             <div id="surum-secimi" className="mt-4 border-t border-[var(--admin-divider)] pt-4">
               <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">
-                <Terim ad="güncelleme kanalı">Güncelleme kanalındaki</Terim> son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm <Terim ad="sürüm sabitleme">sabitlenir</Terim>.
-                “Bu sürümde kalsın” kurulu ya da daha yeni bir sürümü sabitler: kasa ona gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır
+                {/* Terimlerin balonu Türkçe sözlükten: başka dilde düz metin */}
+                {parcala(t('ayarlar.surum.listeNot'), {
+                  kanal: dil === 'tr' ? <Terim ad="güncelleme kanalı">{t('ayarlar.surum.listeKanal')}</Terim> : t('ayarlar.surum.listeKanal'),
+                  sabit: dil === 'tr' ? <Terim ad="sürüm sabitleme">{t('ayarlar.surum.listeSabit')}</Terim> : t('ayarlar.surum.listeSabit'),
+                })}
               </p>
               {liste.isPending ? (
                 <Skeleton className="h-24" />
@@ -309,10 +313,10 @@ export function UpdateCard() {
                 <SurumSecimi
                   surumler={liste.data.surumler}
                   onDon={(s) => void don(s)}
-                  kapali={donuluyor ? 'Gönderiliyor' : null}
+                  kapali={donuluyor ? t('ayarlar.surum.gonderiliyor') : null}
                   bekleyen={liste.data.bekleyen?.build ?? null}
                   onKal={(s) => void kal(s)}
-                  kalKapali={donuluyor ? 'Gönderiliyor' : null}
+                  kalKapali={donuluyor ? t('ayarlar.surum.gonderiliyor') : null}
                   sabitBuild={liste.data.sabit?.build ?? null}
                 />
               ) : null}

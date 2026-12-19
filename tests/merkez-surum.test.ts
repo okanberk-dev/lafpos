@@ -139,7 +139,9 @@ describe('ortak sürüm bileşeni iki yerde aynı (Kasa sekmesi ve Merkez pencer
     expect(kart).toMatch(/onKal=\{\(s\) => void kal\(s\)\}/);
     expect(kart).toMatch(/\{t\('ayarlar\.surum\.sec'\)\}/);
     expect(tr['ayarlar.surum.sec']).toBe('Sürüm seç');
-    expect(kart).toMatch(/kalmaOnayi\(s, 'Bu kasa'\)/);
+    expect(kart).toMatch(/kalmaOnayi\(s, t\('ayarlar\.surum\.buKasa'\)\)/);
+    expect(kart).toMatch(/donusOnayi\(s, t\('ayarlar\.surum\.buKasa'\)\)/);
+    expect(tr['ayarlar.surum.buKasa']).toBe('Bu kasa');
   });
 
   it('Şimdi güncelle: seçilen yeni sürümde kasada açık, gün açıkken onay sorulmaz (gün sonunda kurulur)', () => {

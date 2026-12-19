@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.77.2 (19 Aralık 2026)
+
+- İngilizce mağazada Türkçe kalan ekranlar İngilizce: Müşteriler (liste, müşteri kartı, hesap hareketleri, yeni müşteri,
+  açık hesap tahsilatı ve adres pencereleri), lisans uyarısı, "Denemeyi bitir" penceresi, sürüm seçme listesi ve onayları,
+  kasa bilgisayarı modu kartı ve tarayıcı demosunun açılamadı ekranı. Hesap hareketindeki "#12 adisyon" gibi açıklamalar
+  İngilizcede "Sale #12" olarak görünür. Türkçe kasalarda hiçbir şey değişmedi.
+
 ## 0.77.1 (19 Aralık 2026)
 
 - Kasada günün tek şirket kartı harcaması silinirse Asil yönetim paneli de onu Aylık harcamalar'dan kaldırır; önceden

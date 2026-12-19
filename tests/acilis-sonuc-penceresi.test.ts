@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 
 /**
  * İlk personelin sonuç penceresi (docs/03-ENTEGRASYON.md §4d "Sonuç penceresi"). Gerçek kullanım başlayınca deneme durumu
@@ -27,7 +28,9 @@ describe('ilk personelin sonuç penceresi Tamam’a basılana dek durur', () => 
     expect(dialog).toContain('const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);');
     // Sonuç her adımdan önce çizilir; başlık da sonuçtan
     expect(dialog).toMatch(/\{sonuc \? \(\s*<IlkPersonelSonucu sonuc=\{sonuc\} footerEl=\{footerEl\} onClose=\{onClose\} \/>\s*\) : adim === 'yukleniyor' \?/);
-    expect(dialog).toMatch(/const baslik = sonuc\s*\? \{ title: 'Gerçek kullanım başladı', subtitle: 'Yönetim konsolundan gelen ilk personel' \}/);
+    // Başlık ekranın dilinde sözlükten (KS34); Türkçesi eski metin
+    expect(dialog).toMatch(/const baslik = sonuc\s*\? \{ title: t\('deneme\.basladi'\), subtitle: t\('deneme\.ilkPersonel'\) \}/);
+    expect([tr['deneme.basladi'], tr['deneme.ilkPersonel']]).toEqual(['Gerçek kullanım başladı', 'Yönetim konsolundan gelen ilk personel']);
     // Sonuç gösterilirken kapı yeniden sorulmaz; pencereyi açana haber verilir
     expect(dialog).toContain('const acilis = useAcilis(!status.finalizeOnly && !sonuc);');
     expect(dialog).toMatch(/onSonuc=\{\(s\) => \{\s*setSonuc\(s\);\s*onBitti\(\);\s*\}\}/);
@@ -41,7 +44,8 @@ describe('ilk personelin sonuç penceresi Tamam’a basılana dek durur', () => 
   it('şeridin penceresi: denemeyi kendisi bitirdiyse "zaten başlamış" uyarısıyla kapanmaz', () => {
     const launcher = between('export function DenemeFinishLauncher(', '\n/**\n * "Denemeyi bitir" penceresi');
     expect(launcher).toContain('const [bitti, setBitti] = useState(false);');
-    expect(launcher).toContain("const blocked = !d || bitti ? null : d.liveSince != null ? 'Gerçek kullanım zaten başlamış' : d.dayOpen ? dayOpenText : null;");
+    expect(launcher).toContain("const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen ? dayOpenText : null;");
+    expect(tr['deneme.zatenBasladi']).toBe('Gerçek kullanım zaten başlamış');
     expect(launcher).toContain('return d && !blocked ? <FinishDialog status={d} onClose={onClose} onBitti={() => setBitti(true)} /> : null;');
   });
 

@@ -1845,6 +1845,30 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
         await page.getByRole('heading', { name: 'Receipt printer', exact: true }).waitFor({ timeout: 8000 });
         await page.getByRole('heading', { name: 'Version and updates', exact: true }).waitFor({ timeout: 8000 });
         kontrol(problems, 'ayarlar', await metinler(page.locator('body')));
+        // KS34: sürüm seçme listesi (kasa güncelleme isteyebiliyorsa) ve "Denemeyi bitir" penceresi (deneme sürüyorsa) de
+        // İngilizce; sunucudan gelen sürüm notu ve denetim iletileri veri sayılmaz, burada çıkmaz (liste boş ya da alınamadı)
+        const surumSec = page.getByRole('button', { name: 'Choose version', exact: true }).and(page.locator(':visible'));
+        if (await surumSec.count()) {
+          await surumSec.first().click({ timeout: 5000 }).catch((e) => problems.push(`sürüm listesi açılamadı: ${String(e?.message ?? e).split('\n')[0]}`));
+          await page.locator('#surum-secimi').waitFor({ timeout: 8000 }).catch(() => undefined);
+          await settle(page);
+          kontrol(problems, 'sürüm listesi', await metinler(page.locator('body')));
+        }
+        const bitir = page.getByRole('button', { name: 'Finish trial, start live use', exact: true }).and(page.locator(':visible'));
+        // Gün açıkken düğme kapalı (önce gün sonu): pencere o zaman açılmaz
+        if ((await bitir.count()) && (await bitir.first().isEnabled())) {
+          await bitir.first().click({ timeout: 5000 });
+          // Pencerenin adı başlığı: 3. adım İngilizce ("Start live use"). Kapı açık yeni kasada önce panelin giriş ve şube
+          // adımları gelir; onlar bilerek Türkçe (AcilisAdimlari, KS34 dışı): o zaman yalnız pencere kapatılır
+          const pencere = page.getByRole('dialog', { name: /^(Start live use|Finish the switch to live use|Asıl yönetici girişi|Hangi şube açılacak|Açılabilecek şube yok|.+ açılacak)/ });
+          await pencere.waitFor({ timeout: 8000 });
+          await settle(page);
+          const ad = (await pencere.getAttribute('aria-label')) ?? (await pencere.locator('h2').first().textContent().catch(() => '')) ?? '';
+          if (/^(Start live use|Finish the switch)/.test(ad.trim()) || (await pencere.getByRole('heading', { name: /^(Start live use|Finish the switch to live use)/ }).count())) kontrol(problems, 'denemeyi bitir penceresi', await metinler(pencere));
+          else console.log(`  not    yönetim İngilizce › ayarlar: "Denemeyi bitir" panelin adımıyla açıldı (bilerek Türkçe): ${ad.trim().slice(0, 60)}`);
+          await pencere.getByRole('button', { name: /^(Cancel|Vazgeç)$/ }).first().click({ timeout: 5000 });
+          await pencere.waitFor({ state: 'hidden', timeout: 5000 });
+        }
       });
       await adim('ayarlar-kaydet', async () => {
         // İngilizce ekranda değişen ayar Türkçedekiyle aynı değeri yazar: anahtar boolean, kapanış saati "SS:DD" (etiketi
@@ -4081,6 +4105,49 @@ async function tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle
         await settle(page);
         await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteriler › tahsilat iptali düğmesi', sinif: 'temiz', slug: 'tahsilat-iptali-dugme' });
         problems.length = 0;
+
+        // KS34: Müşteriler ekranının tamamı (liste, kart, hesap hareketleri; sunucunun "#N adisyon" açıklaması "Sale #N"),
+        // tahsilat, adres ve yeni müşteri pencereleri İngilizce; Türkçe harf ya da pencerenin Türkçe sözcüğü kalmaz
+        adim = 'Müşteriler İngilizce';
+        const turkceMetinler = async (kok) =>
+          [
+            ...new Set(
+              (
+                await kok.evaluate((el) => {
+                  const out = [];
+                  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? '');
+                  for (const e of [el, ...el.querySelectorAll('[aria-label], [title], [placeholder]')]) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+                  return out.map((x) => x.trim()).filter(Boolean);
+                })
+              ).filter((x) => MUSTERI_TURKCE.test(x)),
+            ),
+          ];
+        const sayfaTurkce = await turkceMetinler(page.locator('body'));
+        if (sayfaTurkce.length) failures.push(`${where}: Müşteriler ekranında Türkçe: ${sayfaTurkce.slice(0, 8).join(' | ')}`);
+        await page.getByText(`Sale #${satis.no}`, { exact: true }).first().waitFor({ timeout: 5000 });
+        // Telefonda kart açıkken liste (ve "New customer") gizli: yeni müşteri penceresi bilgisayarda
+        const pencereler = [
+          ['Take payment', 'Account payment'],
+          ['Add address', 'Add address'],
+          ...(viewport === 'bilgisayar' ? [['New customer', 'New customer']] : []),
+        ];
+        for (const [dugme, baslik] of pencereler) {
+          await page.getByRole('button', { name: dugme, exact: true }).first().click({ timeout: 5000 });
+          const pencere = page.getByRole('dialog', { name: baslik });
+          await pencere.waitFor({ timeout: 5000 });
+          await settle(page);
+          const pencereTurkce = await turkceMetinler(pencere);
+          if (pencereTurkce.length) failures.push(`${where}: "${baslik}" penceresinde Türkçe: ${pencereTurkce.slice(0, 8).join(' | ')}`);
+          await pencere.getByRole('button', { name: 'Cancel', exact: true }).first().click();
+          await pencere.waitFor({ state: 'hidden', timeout: 5000 });
+        }
+        if (sira === 0) {
+          await settle(page);
+          await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteriler › İngilizce ekran', sinif: 'temiz', slug: 'musteriler-ingilizce' });
+          problems.length = 0;
+        }
+        await iptalDugmesi.waitFor({ timeout: 8000 });
 
         adim = 'neden';
         await iptalDugmesi.click();
