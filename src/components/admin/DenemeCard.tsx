@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { parcala, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 import { Badge, Card } from './ui';
 
@@ -31,6 +32,7 @@ const rangeText = (r: DayRangeDTO) => `${n(r.days)} gün` + (r.from && r.to ? (r
  * (bugünden önceki gerçek görünen günler isteğe bağlı silinir).
  */
 export function DenemeCard() {
+  const t = useT();
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const [open, setOpen] = useState(false);
   // İlk personelin sonucu pencerede (kim yeni PIN'iyle girer, kim atlandı): gerçek kullanım başlayınca kart kalkar ama
@@ -58,28 +60,30 @@ export function DenemeCard() {
         <Card
           title={
             <span className="inline-flex flex-wrap items-center gap-2">
-              Deneme modu <Badge tone="info">Açık</Badge>
+              {`${t('ayarlar.deneme.baslik')} `}<Badge tone="info">{t('ayarlar.deneme.acik')}</Badge>
             </span>
           }
-          subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
+          subtitle={kapiAcik('masa', profil) ? t('ayarlar.deneme.altBaslikKafe') : t('ayarlar.deneme.altBaslik')}
         >
           <div className="grid gap-3 text-sm">
             <p className="text-ink-2">
-              Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {kapiAcik('yazarkasa', profil) ? 'yazarkasa eğitim simülatöründedir, ' : ''}giriş ekranında örnek PIN’ler durur. Denemeniz bitince
-              aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kapiAcik('masa', profil) ? 'menü, personel, masalar, ayarlar' : 'menü, personel, ayarlar'}) kalır.
+              {parcala(t('ayarlar.deneme.not'), {
+                yazarkasa: kapiAcik('yazarkasa', profil) ? t('ayarlar.deneme.yazarkasa') : '',
+                kurulum: kapiAcik('masa', profil) ? t('ayarlar.deneme.kurulumMasa') : t('ayarlar.deneme.kurulum'),
+              })}
             </p>
             <p className="tabular text-[13px] text-muted">
-              Şu ana kadar: {n(c.orders)} adisyon, {n(c.payments)} ödeme, {n(c.days)} gün
+              {parcala(t('ayarlar.deneme.sayac'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
             </p>
             {d.dayOpen && (
-              <Notice tone="warn" title="Açık bir gün var">
-                Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin
+              <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
+                {t('ayarlar.deneme.gunAcikNot')}
               </Notice>
             )}
             <div>
               {/* Telefonda etiket kartın eninden uzun: alt satıra iner, düğme karttan taşmaz */}
               <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={blocked} onClick={() => setOpen(true)}>
-                Denemeyi bitir, gerçek kullanıma başla
+                {t('ayarlar.deneme.bitir')}
               </Button>
             </div>
           </div>
@@ -95,26 +99,26 @@ export function DenemeCard() {
  * "Geçişi tamamla" deneme günlerini siler; gerçek günler kalır (pencerede seçenek)
  */
 function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () => void }) {
+  const t = useT();
   return (
-    <Card title="Gerçek kullanıma geçiş tamamlanmadı" subtitle="Gün açmadan önce geçişi tamamlayın">
+    <Card title={t('ayarlar.deneme.gecisBaslik')} subtitle={t('ayarlar.deneme.gecisAltBaslik')}>
       <div className="grid gap-3 text-sm">
         <p className="text-ink-2">
-          Deneme modu kapanmış ama “gerçek kullanıma başla” adımı yapılmamış. Geçişi tamamlayınca deneme günleri silinir, başlangıç kaydedilir, örnek PIN’li hesaplar kapanır. Ne
-          silineceğini açılan pencere tek tek yazar; önce yedek alınır.
+          {t('ayarlar.deneme.gecisNot')}
         </p>
         {status.samplePinUsers.length > 0 && (
-          <Notice tone="warn" title="Örnek PIN’li hesaplar açık">
+          <Notice tone="warn" title={t('ayarlar.deneme.ornekPin')}>
             {status.samplePinUsers.map((u) => u.name).join(', ')}
           </Notice>
         )}
         {status.dayOpen && (
-          <Notice tone="warn" title="Açık bir gün var">
-            Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın
+          <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
+            {t('ayarlar.deneme.gecisGunAcikNot')}
           </Notice>
         )}
         <div>
           <Button variant="primary" icon={<Rocket className="size-4" />} disabled={status.dayOpen} onClick={onOpen}>
-            Geçişi tamamla
+            {t('ayarlar.deneme.gecisTamamla')}
           </Button>
         </div>
       </div>

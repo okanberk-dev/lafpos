@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closingAtMs, isGunuSaatleri } from '@shared/time';
+import { tr } from '@shared/dil';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -80,7 +81,11 @@ describe('kapanış saati: kayıt biçimi aynı', () => {
     expect(src).not.toMatch(/type="time"/);
     expect(src).toMatch(/closingOptions\(s\.closingTime \?\? closingDraft\.current\)/);
     expect(src).toMatch(/autoHourOptions\(s\.autoDayEndHour\)/);
-    expect(src).toContain('gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)');
+    // İpucu sözlükte (KS28): iki listenin ipucu gece saatini söyler; gece saatinin etiketi değerden kurulur (kayıt biçimi aynı)
+    expect(tr['ayarlar.geceIpucu']).toBe('gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)');
+    expect(src.match(/\{ gece: t\('ayarlar\.geceIpucu'\) \}/g)).toHaveLength(2);
+    expect(src.match(/\{o\.gece \? t\('ayarlar\.gece', \{ saat: o\.deger \}\) : o\.deger\}/g)).toHaveLength(2);
+    expect(tr['ayarlar.gece'].replace('{saat}', '01:00')).toBe(isGunuSaatleri().find((s) => s.deger === '01:00')!.etiket);
   });
 });
 

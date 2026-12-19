@@ -68,10 +68,14 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
 
   it('Ayarlar: alarmın hatası alandayken Kaydet göndermez ("kaydedildi" ile hata yan yana kalmaz)', () => {
     const page = src('pages/admin/SettingsAdmin.tsx');
-    expect(page).toMatch(/const kitchenError = s\.kitchenAlarmMinutes <= s\.kitchenWarnMinutes \? 'Alarm süresi uyarıdan uzun olmalı' : null;/);
-    expect(page).toMatch(/<Field label="Bar fişi alarmı \(dk\)" hint="[^"]*" error=\{kitchenError\}>/);
+    // Metinler sözlükte (KS28); Türkçesi bugünkü metin
+    expect(page).toMatch(/const kitchenError = s\.kitchenAlarmMinutes <= s\.kitchenWarnMinutes \? t\('ayarlar\.bar\.alarmHata'\) : null;/);
+    expect(tr['ayarlar.bar.alarmHata']).toBe('Alarm süresi uyarıdan uzun olmalı');
+    expect(page).toMatch(/<Field label=\{t\('ayarlar\.bar\.alarm'\)\} hint=\{t\('ayarlar\.bar\.alarmIpucu'\)\} error=\{kitchenError\}>/);
+    expect(tr['ayarlar.bar.alarm']).toBe('Bar fişi alarmı (dk)');
     const save = page.slice(page.indexOf('const save = async'), page.indexOf('const backupNow'));
-    const guard = save.search(/if \(kitchenError\) \{\s*toast\.err\('Bar fişi alarmı uyarıdan uzun olmalı'\);\s*return;\s*\}/);
+    const guard = save.search(/if \(kitchenError\) \{\s*toast\.err\(t\('ayarlar\.bar\.alarmKayitHata'\)\);\s*return;\s*\}/);
+    expect(tr['ayarlar.bar.alarmKayitHata']).toBe('Bar fişi alarmı uyarıdan uzun olmalı');
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(save.indexOf("put<Settings>('/admin/settings'"));
   });

@@ -17,6 +17,7 @@ import { lossParts, previousShort } from '../src/lib/reportLabels';
 import { endSession } from '../src/lib/sessionEnd';
 import { draftConflicts, fromLines, rebaseDraft } from '../src/lib/settingsDraft';
 import { useToasts } from '../src/lib/toastStore';
+import { tr } from '../shared/dil';
 
 /** Ortak bileşen kitinin saf parçaları: sınıf birleştirme, meta satırı, yeni renk belirteçlerinin kontrastı */
 
@@ -440,8 +441,12 @@ describe('ayarlar taslağı', () => {
     expect(save).toMatch(
       /if \(branchChange && patron && branchLock\.data\?\.locked && branchChange\.to !== accepted\) \{[\s\S]*?await confirmDialog\([\s\S]*?if \(!ok\) return;\s*rest\.confirmBranchChange = true;/,
     );
-    expect(save).toMatch(/“\$\{accepted\}” şubesine kaydetti/);
-    expect(src).toMatch(/Asil yönetim paneli bu kasanın günlerini “\$\{branchLock\.data\.acceptedBranch\}” şubesine kaydetti/);
+    // Metinler sözlükte (KS28): onay ve not kabul edilen şubeyi yer tutucuyla söyler
+    expect(save).toMatch(/body: accepted \? t\('ayarlar\.sube\.onay\.metinSubeli', \{ sube: accepted, yeni: branchChange\.to \}\)/);
+    expect(tr['ayarlar.sube.onay.metinSubeli']).toMatch(/^Asil yönetim paneli bu kasanın günlerini “\{sube\}” şubesine kaydetti\./);
+    expect(src).toMatch(/t\('ayarlar\.sube\.kilit\.ayni', \{ sube: branchLock\.data\.acceptedBranch \}\)/);
+    expect(src).toMatch(/t\('ayarlar\.sube\.kilit\.farkli', \{ sube: branchLock\.data\.acceptedBranch, kimlik: String\(branchLock\.data\.branchId\) \}\)/);
+    for (const k of ['ayarlar.sube.kilit.ayni', 'ayarlar.sube.kilit.farkli'] as const) expect(tr[k]).toMatch(/^Kilitli: Asil yönetim paneli bu kasanın günlerini “\{sube\}” şubesine kaydetti/);
     expect(save.indexOf('confirmDialog')).toBeLessThan(save.indexOf("put<Settings>('/admin/settings'"));
     // Kilit sayfa açıkken konduysa sunucunun 409'u notu getirir (sonraki Kaydet onay sorar)
     expect(save).toMatch(/e\.code === 'branch_locked'\) void branchLock\.refetch\(\)/);

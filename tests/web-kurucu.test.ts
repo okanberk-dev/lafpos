@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { ALAN_ADI, ESKI_URUN_ADI, ESKI_WEB_KURUCU, KURULUM_KLASORU, SUNUCU_GOREVI, UYGULAMA_ZIP_ONEKI } from '@shared/eski-adlar';
 
 /**
@@ -366,10 +367,14 @@ describe('siteden kurulum: çalışan kasada', () => {
     );
     expect(kur).toContain("throw ($KullanimdaIletisi + ' Ayrıntı: ' + $neden)");
     // İletideki yol kasadaki adlarla aynı
-    expect(read('src/pages/admin/SettingsAdmin.tsx')).toContain('<PageHeader title="Ayarlar ve yedek"');
+    // Adlar sözlükte (KS28); Türkçesi iletideki yolla aynı
+    expect(read('src/pages/admin/SettingsAdmin.tsx')).toContain("<PageHeader title={t('ayarlar.baslik')}");
+    expect(tr['ayarlar.baslik']).toBe('Ayarlar ve yedek');
     const kart = read('src/components/admin/UpdateCard.tsx');
-    expect(kart).toContain('title="Sürüm ve güncelleme"');
-    expect(kart).toContain("confirmLabel: 'Şimdi güncelle'");
+    expect(kart).toContain("title={t('ayarlar.surum.baslik')}");
+    expect(tr['ayarlar.surum.baslik']).toBe('Sürüm ve güncelleme');
+    expect(kart).toContain("confirmLabel: t('ayarlar.surum.simdi')");
+    expect(tr['ayarlar.surum.simdi']).toBe('Şimdi güncelle');
     // Uzun tire yok (sade metin)
     expect(ps).not.toMatch(/[\u2013\u2014]/);
   });

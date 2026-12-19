@@ -1659,8 +1659,11 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
  * Personel ve Roller ve yetkiler (KS26, KP-33b; personel yetkisi patronun): liste, kişinin çekmecesi (yetki adları, grupları,
  * Asil panelindeki personel bölümü), kayıt bildirimi, yeni kişinin boş alan uyarısı, rol matrisi (telefonda rol seçimi) ve
  * kaydedilmemiş değişiklik şeridi İngilizce; değişiklik kaydedilmez (Vazgeç). Ödeme türleri (KS27, KP-33c): liste, M-Pesa
- * ve kartın çekmecesi (işlem kodu "Required"), yeni türün boş alan uyarısı İngilizce.
- * Veri (ürün, kategori, kişi adı) ayıklanır; denetlenen ekranın metni sayfanın tamamı (kabuk dahil)
+ * ve kartın çekmecesi (işlem kodu "Required"), yeni türün boş alan uyarısı İngilizce. Ayarlar ve yedek (KS28, KP-33d):
+ * sayfa ve mağazada açık kartları (fiş yazıcısı, iade süresi, yedek, sürüm, deneme modu), kaydedilmemiş değişiklik şeridi ve
+ * kayıt bildirimi İngilizce; İngilizce ekranda kaydedilen ayar Türkçedekiyle aynı değeri yazar (anahtar, "SS:DD"), sonra geri
+ * alınır. Veri (ürün, kategori, kişi adı, ayarlara yazılmış metinler) ayıklanır; denetlenen ekranın metni sayfanın tamamı
+ * (kabuk dahil)
  */
 async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
   // Kurulumun yastığının adı (ürün ekleme yanıtı yalnız kimliği döner)
@@ -1668,7 +1671,10 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
   const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:personel|rol|roller|yetki\p{L}*|etkin\p{L}*|patron|garson|kasiyer|kurye|mutfak|ad|hesap\p{L}*|ürün\p{L}*|kategori\p{L}*|fiyat\p{L}*|kaynak\p{L}*|tümü|kaydet|satışta|tükendi|gizli|gizle|göster|yerel|menü\p{L}*|kaldır\p{L}*|boy|porsiyon|istasyon|renk|sık|ekle|eşitle|site\p{L}*|ara|süzgeç\p{L}*|yönetim|kopuk|bağlan\p{L}*|kasa\p{L}*|hizmet|kısa|adı|gerekli|yeni|vazgeç|kapat|eylem\p{L}*|bakış|düzenle|sayfa|yükleniyor)(?![\p{L}\d])/iu;
   const boot = await a.call('mudur', 'GET', '/bootstrap');
   const menu = await a.call('mudur', 'GET', '/admin/menu');
-  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name), ...boot.paymentMethods.map((m) => m.name)].filter(Boolean).sort((x, y) => y.length - x.length);
+  // Ayarlara yazılmış metinler (nedenler, fiş üstü ve altı, boy adları) veridir: sahibin yazdığı dilde kalır
+  const ayarlar = await a.call('patron', 'GET', '/admin/settings');
+  const ayarMetinleri = ['businessName', 'businessAddress', 'receiptHeader', 'receiptFooter', 'voidReasons', 'compReasons', 'odenmezReasons', 'zayiReasons', 'discountReasons'].flatMap((k) => [ayarlar[k]].flat()).flatMap((v) => (typeof v === 'string' ? v.split('\n') : []));
+  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name), ...boot.paymentMethods.map((m) => m.name), ...ayarMetinleri].filter(Boolean).sort((x, y) => y.length - x.length);
   const temizle = (s) => veri.reduce((t, ad) => t.split(ad).join(' '), s);
   const metinler = (kok) =>
     kok.evaluate((el) => {
@@ -1820,6 +1826,36 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
         await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
         await d.getByText('Name is required', { exact: true }).waitFor({ timeout: 5000 });
         kontrol(problems, 'yeni ödeme türü', await metinler(d));
+      });
+      await adim('ayarlar', async () => {
+        await page.goto(`${server.base}/yonetim/ayarlar`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Settings and backup', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('switch', { name: /^Count by banknote/ }).waitFor({ timeout: 8000 });
+        await page.getByRole('heading', { name: 'Receipt printer', exact: true }).waitFor({ timeout: 8000 });
+        await page.getByRole('heading', { name: 'Version and updates', exact: true }).waitFor({ timeout: 8000 });
+        kontrol(problems, 'ayarlar', await metinler(page.locator('body')));
+      });
+      await adim('ayarlar-kaydet', async () => {
+        // İngilizce ekranda değişen ayar Türkçedekiyle aynı değeri yazar: anahtar boolean, kapanış saati "SS:DD" (etiketi
+        // "01:00 (night)"); sonra API'yle geri alınır
+        const once = await a.call('patron', 'GET', '/admin/settings');
+        await page.getByRole('switch', { name: /^Count by banknote/ }).click({ timeout: 5000 });
+        if (once.closingTime == null) await page.getByRole('switch', { name: /^Closing time reminder/ }).click({ timeout: 5000 });
+        const saat = page.getByRole('combobox', { name: 'Closing time', exact: true });
+        await saat.selectOption('01:00', { timeout: 5000 });
+        const etiket = (await saat.locator('option:checked').textContent())?.trim();
+        if (etiket !== '01:00 (night)') problems.push(`kapanış saatinin etiketi "01:00 (night)" değil: ${etiket}`);
+        await page.getByText('Unsaved changes', { exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+        kontrol(problems, 'kaydedilmemiş değişiklik', await metinler(page.locator('body')));
+        // Kaydet şeridi sayfanın sonunda (iade süresinin kendi Save'i üstte)
+        await page.getByRole('button', { name: 'Save', exact: true }).last().click({ timeout: 5000 });
+        const bildirim = page.getByText('Settings saved', { exact: true });
+        await bildirim.waitFor({ timeout: 5000 });
+        kontrol(problems, 'ayar kayıt bildirimi', [await bildirim.textContent()]);
+        const sonra = await a.call('patron', 'GET', '/admin/settings');
+        if (sonra.banknoteCount !== !once.banknoteCount) problems.push(`banknot sayımı kaydedilmedi: ${once.banknoteCount} → ${sonra.banknoteCount}`);
+        if (sonra.closingTime !== '01:00') problems.push(`kapanış saati "01:00" yazılmadı: ${sonra.closingTime}`);
+        await a.call('patron', 'PUT', '/admin/settings', { banknoteCount: once.banknoteCount, closingTime: once.closingTime });
       });
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce (patron): ${String(e?.message ?? e).split('\n')[0]}`);

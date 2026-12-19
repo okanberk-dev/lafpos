@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { fmtDateLong, fmtDateShort } from '@shared/time';
@@ -112,6 +112,25 @@ export function useDilDegeri(): Dil {
 export function useT(): Ceviri {
   const dil = useDilDegeri();
   return (anahtar, degerler) => cevir(dil, anahtar, degerler);
+}
+
+/**
+ * Çevrilmiş metni yer tutucularından bölüp değerleri araya koyar (`{klasor}` yerine `<code>`, `{adisyon}` yerine sayı):
+ * parçalar JSX'te metinle ifade yan yana yazılmış gibi ayrı çizilir, Türkçe ekranın çizimi eski JSX'iyle aynı kalır.
+ * Değeri verilmeyen yer tutucu olduğu gibi kalır
+ */
+export function parcala(metin: string, degerler: Record<string, ReactNode>): ReactNode[] {
+  const out: ReactNode[] = [];
+  metin.split(/\{(\w+)\}/).forEach((p, i) => {
+    if (i % 2 === 0) {
+      if (p) out.push(p);
+    } else if (!Object.hasOwn(degerler, p)) out.push(`{${p}}`);
+    else {
+      const v = degerler[p];
+      out.push(isValidElement(v) ? createElement(Fragment, { key: i }, v) : v);
+    }
+  });
+  return out;
 }
 
 /** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi", İngilizcede "Monday, 26 October 2026" (shared/time.ts fmtDateLong) */
