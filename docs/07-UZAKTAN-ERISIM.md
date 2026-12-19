@@ -459,6 +459,19 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar. Profilsiz kasada (Tuzla, Marina) çizim bugünkü gibi.
       Henüz değil: Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim). Raporun vergi kodları, CSV'nin biçimi ve
       asistanın tek şube araçları 3. dilimde (yukarıdaki Raporlar maddesi, docs/ASISTAN-SES.md).
+    - **Ekran dili (S-08, 1. dilim: altyapı; `tests/uzaktan-dil.test.ts`):** tek mağaza şubesi seçiliyken (tek şubeli
+      hesapta kasanın kendisi) ekran o şubenin profil dilindedir (`bootstrap.profil.dil`; src/lib/dil.ts
+      `uzaktanDiliniKur`). Dil para biçimiyle aynı noktada, açılış verisi her gelişinde kurulur (src/lib/boot.ts
+      `acilisiTamamla`) ve aynı yarış korumasıyla: geç dönen önceki şubenin yanıtı yeni şubenin dilini ezmez. Şube
+      değişince ekran yeni şubenin açılış verisi gelene dek Türkçedir; oturum kapanınca da Türkçeye döner. "Tümü", kafe
+      şubesi (Kenya kafesi dahil), profilsiz şube (Tuzla, Marina) ve dili Türkçe mağaza Türkçe kalır, çizim bayt bayt aynı
+      ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Cihazın dil seçimi
+      Uzaktan'da yoktur (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi taşınmaz) ve kasanın son bilinen şube
+      dili okunmaz, yerel depoya dil yazılmaz. Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
+      listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Henüz Türkçe:
+      Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
+      ve CSV başlıkları (3. dilim). Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan) şubeye ait
+      olmadığından bilerek Türkçe kalır. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:
