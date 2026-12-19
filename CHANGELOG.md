@@ -11,6 +11,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   alınmamış gibi olur; iptal denetim kaydında ve gün sonunda ayrı satırda görünür, tahsilatın M-Pesa kodu yeniden
   kullanılabilir. Kafe kasaları değişmedi.
 
+## 0.76.2 (19 Aralık 2026)
+
+- İngilizce şubede gün sonu (Z) fişi ve teslim fişi bankaya yatırılan parayı ekrandaki gibi "Bank" yazar; alıcısı
+  yazılmamış eski teslim de "Not specified" olarak basılır. Türkçe fişler aynı kaldı.
+
 ## 0.76.1 (19 Aralık 2026)
 
 - Siteye bağlı olmayan şubenin kasası (mağaza, yurt dışındaki şube) açılış ekranında, sekme ve pencere simgesinde ve ana

@@ -256,6 +256,36 @@ describe('Kenya mağazasının gün sonu, teslim ve deneme fişi İngilizce', ()
     expect(z2).toContain(satir('Closed', '15.12.2026 22:40'));
     expect(turkceKalan(z2)).toEqual([]);
   });
+
+  it('bankaya ve alıcısız eski teslim fişte dilin karşılığıyla (ekranla aynı); Türkçe fişte kayıttaki ad', async () => {
+    const s: ZSummary = {
+      ...GUN,
+      handedOverBy: [
+        { userId: null, name: 'Banka', count: 1, amount: 3_000_000 },
+        { userId: null, name: 'Belirtilmemiş', count: 1, amount: 1_500_000 },
+        { userId: 'u1', name: 'Faith Njeri', count: 1, amount: 500_000 },
+      ],
+    };
+    const ke = await cizer(KE);
+    const z = ke('ZReceipt', { date: '2026-12-15', zNo: 6, s, closedAt: AN });
+    const t = ke('TeslimReceipt', { ...TESLIM, to: 'Banka' });
+    paraAyarla(KE);
+    expect(z).toContain(satir('· To: Bank', `-${tlPlain(3_000_000)}`));
+    expect(z).toContain(satir('· To: Not specified', `-${tlPlain(1_500_000)}`));
+    expect(z).toContain(satir('· To: Faith Njeri', `-${tlPlain(500_000)}`));
+    expect(t).toContain('<span class="rc-l">To: Bank</span></div>');
+    for (const html of [z, t]) {
+      expect(html).not.toMatch(/Banka|Belirtilmemiş/);
+      expect(turkceKalan(html)).toEqual([]);
+    }
+    const trm = await cizer(TR_MAGAZA);
+    const zTr = trm('ZReceipt', { date: '2026-12-15', zNo: 6, s, closedAt: AN });
+    const tTr = trm('TeslimReceipt', { ...TESLIM, to: 'Banka' });
+    paraAyarla(TR_MAGAZA);
+    expect(zTr).toContain(satir('· Kime: Banka', `-${tlPlain(3_000_000)}`));
+    expect(zTr).toContain(satir('· Kime: Belirtilmemiş', `-${tlPlain(1_500_000)}`));
+    expect(tTr).toContain(satir('Kime', 'Banka'));
+  });
 });
 
 describe('eğitim gününün damgası', () => {

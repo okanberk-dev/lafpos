@@ -13,6 +13,7 @@ import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { barkodCizimi } from '@shared/barkod128';
 import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
+import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { vergiAnahtari } from '@shared/vergi';
@@ -747,7 +748,7 @@ export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: 
       <Row l={cevir(dil, 'fis.z.teslim')} r={`-${tlPlain(s.handedOver)}`} />
       {/* Teslimin kime gittiği (eski Z'de yok) */}
       {(s.handedOverBy ?? []).map((r) => (
-        <Row small key={r.userId ?? `ad:${r.name}`} l={cevir(dil, 'fis.z.kime', { ad: r.name })} r={`-${tlPlain(r.amount)}`} />
+        <Row small key={r.userId ?? `ad:${r.name}`} l={cevir(dil, 'fis.z.kime', { ad: recipientShown(r.name, (k) => cevir(dil, k)) })} r={`-${tlPlain(r.amount)}`} />
       ))}
       {/* Şirket kartıyla ödenen harcama kasadan çıkmaz: işaretsiz, beklenen nakde girmez (eski Z'de yok) */}
       {(s.companyCard ?? 0) > 0 && <Row l={cevir(dil, 'fis.z.sirketKarti')} r={tlPlain(s.companyCard ?? 0)} />}
@@ -879,6 +880,8 @@ export function TeslimReceipt({
 }) {
   const dil = fisDili(boot.profil);
   const egitim = egitimGunu(boot, { kapali: closedAt != null, trainingDay });
+  // "Banka" kayıtta Türkçe; fişte ekrandaki gibi dilin karşılığı (Türkçede aynı ad)
+  const kime = recipientShown(to, (k) => cevir(dil, k));
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'fis.teslim.baslik', { no: zNo })} />
@@ -894,12 +897,12 @@ export function TeslimReceipt({
       {dil === 'tr' ? (
         <>
           <Row l={cevir(dil, 'fis.teslim.eden')} r={by} />
-          <Row l={cevir(dil, 'fis.teslim.kime')} r={to} />
+          <Row l={cevir(dil, 'fis.teslim.kime')} r={kime} />
         </>
       ) : (
         <>
           <Row l={`${cevir(dil, 'fis.teslim.eden')}: ${by}`} />
-          <Row l={`${cevir(dil, 'fis.teslim.kime')}: ${to}`} />
+          <Row l={`${cevir(dil, 'fis.teslim.kime')}: ${kime}`} />
         </>
       )}
       <div className="rc-total">

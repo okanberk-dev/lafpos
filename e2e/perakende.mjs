@@ -2869,11 +2869,10 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
       // Kişi adları veridir (tarama kasasının hesapları Türkçe adlı): fişin metninden ayıklanır
       const adlar = (await a.call('patron', 'GET', '/bootstrap')).users.map((u) => u.name).sort((x, y) => y.length - x.length);
       const temizle = (m) => adlar.reduce((t, ad) => t.split(ad).join(' '), m);
-      // Bilinen uygulama hatası (KS30'da bulundu, düzeltilmedi): banka teslimin alıcısı kayıtta Türkçe "Banka"dır
-      // (shared/teslim.ts BANK_RECIPIENT); ekran "Bank" der (Movements.tsx `recipientShown`), ama Z fişinin "To: …" satırı ve
-      // teslim fişinin "To" satırı (src/lib/print.tsx `ZReceipt`, `TeslimReceipt`) kaydı olduğu gibi basar. Sorun sayılmaz,
-      // ayrı satırda bildirilir; düzelince bildirim kalkar
+      // Banka teslimin alıcısı kayıtta Türkçe "Banka"dır (shared/teslim.ts BANK_RECIPIENT); ekran da iki fiş de dilin
+      // karşılığını yazar (shared/teslim.ts `recipientShown`): Z fişinin "To: …" satırı ve teslim fişinin "To" satırı "Bank"
       const BANKA = /Banka/u;
+      const BANK = /To: Bank(?!\p{L})/u;
       const tumFisler = [];
       for (const [dugme, ad, olmali] of [
         ['Print Z slip', 'Z fişi', new RegExp(`END OF DAY · Z ${gun.zNo}`)],
@@ -2886,8 +2885,7 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
         const fisler = (await page.evaluate(() => window.__fisler)).slice(n);
         tumFisler.push(...fisler.map((f) => ({ ad, ...f })));
         for (const f of fisler.map((x) => ({ ...x, metin: temizle(x.metin) }))) {
-          if (BANKA.test(f.metin)) console.log(`  BİLİNEN  ${where}: ${ad} banka teslimin alıcısını Türkçe "Banka" basıyor (${f.kap}); ekranda "Bank"`);
-          f.metin = f.metin.replace(new RegExp(BANKA.source, 'gu'), ' ');
+          if (BANKA.test(f.metin) || !BANK.test(f.metin)) failures.push(`${where}: ${ad} banka teslimin alıcısını "To: Bank" basmıyor (${f.kap}; Türkçe "Banka": ${BANKA.test(f.metin) ? 'var' : 'yok'}): ${f.metin.replace(/\s+/g, ' ').slice(0, 240)}`);
           if (f.lang !== 'en' || TURKCE.test(f.metin) || !olmali.test(f.metin)) failures.push(`${where}: ${ad} şubenin dilinde değil (${f.kap}, lang=${f.lang}; Türkçe: ${TURKCE.exec(f.metin)?.[0] ?? 'yok'}): ${f.metin.replace(/\s+/g, ' ').slice(0, 240)}`);
         }
       }
