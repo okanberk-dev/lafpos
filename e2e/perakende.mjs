@@ -4063,34 +4063,76 @@ async function odemeIngilizce(browser, server, a, { yastik, nevresim }, failures
 }
 
 /**
- * 320 px telefonda sunucu araması (KP-15a): uzun adlı ve nitelikli ürünün sonucu açılır kutunun içinde kalır; fiyat görünür,
- * liste içten yatay taşmaz (belge düzeyindeki taşma denetimi bunu görmez)
+ * 320 px telefonda sunucu araması (KP-15a), iki dilde (cihazda Türkçe seçili ve seçimsiz cihaz, şubenin dili İngilizce):
+ * uzun adlı ve nitelikli ürünün sonucu açılır kutunun içinde kalır; fiyat görünür, liste içten yatay taşmaz (belge
+ * düzeyindeki taşma denetimi bunu görmez). KS37: her sonucun özeti (nitelik · stok kodu · barkod) kısaltılmaz ve satırın
+ * içinde kalır; "daha fazla" satırı (`perakende.dahaFazla`) görünür, kesilmez, kutunun içinde kalır. Sonuç bölümünün
+ * görünür başlığı ve sayısı yok (liste adı yalnız erişilebilir ad, `perakende.sonuclar`); "daha fazla" durumu için arama
+ * yanıtının `more` alanı tarayıcıda açılır (tohumda 20'den çok eşleşen arama yok; çizim yalnız bu alana bakar)
  */
 async function aramaDarEkranda(browser, server, a, failures) {
-  const { context, page } = await openContext(browser, 'kucuk-telefon', a.tokens.kasa);
-  const where = 'perakende · kucuk-telefon · arama sonucu';
-  try {
-    await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
-    await settle(page);
-    await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
-    const arama = page.getByRole('searchbox', { name: 'Ürün ara' });
-    await arama.click();
-    await page.keyboard.type('towel', { delay: 120 });
-    const liste = page.getByRole('list', { name: 'Arama sonuçları' });
-    await liste.getByRole('button', { name: /Egyptian Cotton Bath Towel/ }).first().waitFor({ timeout: 8000 });
-    const olcu = await liste.evaluate((ul) => {
-      const kutu = ul.parentElement.getBoundingClientRect();
-      const tasan = [...ul.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > kutu.right + 1).length;
-      const fiyat = [...ul.querySelectorAll('button > span:last-child')].map((x) => x.getBoundingClientRect()).filter((r) => r.right > kutu.right + 1 || r.left < kutu.left - 1).length;
-      const kaydir = [ul, ul.parentElement].filter((el) => el.scrollWidth > el.clientWidth + 1).length;
-      return { tasan, fiyat, kaydir };
-    });
-    if (olcu.tasan || olcu.fiyat || olcu.kaydir) failures.push(`${where}: sonuç kutudan taşıyor (taşan düğme ${olcu.tasan}, görünmeyen fiyat ${olcu.fiyat}, yatay kayan kapsayıcı ${olcu.kaydir})`);
-    await arama.fill('');
-  } catch (e) {
-    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
-  } finally {
-    await context.close();
+  const diller = [
+    { ad: 'Türkçe', secenek: { dil: 'tr' }, ara: 'Ürün ara', liste: 'Arama sonuçları', dahaFazla: 'Daha fazlası var: aramayı daraltın' },
+    { ad: 'İngilizce', secenek: {}, ara: 'Search products', liste: 'Search results', dahaFazla: 'More results: narrow the search' },
+  ];
+  for (const d of diller) {
+    const { context, page } = await openContext(browser, 'kucuk-telefon', a.tokens.kasa, d.secenek);
+    const where = `perakende · kucuk-telefon · ${d.ad} · arama sonucu`;
+    try {
+      await page.route('**/api/urunler/ara?**', async (route) => {
+        const yanit = await route.fetch();
+        await route.fulfill({ response: yanit, json: { ...(await yanit.json()), more: true } });
+      });
+      await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+      const arama = page.getByRole('searchbox', { name: d.ara });
+      await arama.click();
+      await page.keyboard.type('towel', { delay: 120 });
+      const liste = page.getByRole('list', { name: d.liste });
+      await liste.getByRole('button', { name: /Egyptian Cotton Bath Towel/ }).first().waitFor({ timeout: 8000 });
+      const dahaFazla = page.getByText(d.dahaFazla, { exact: true });
+      await dahaFazla.waitFor({ timeout: 5000 });
+      await dahaFazla.scrollIntoViewIfNeeded();
+      const olcu = await liste.evaluate((ul, metin) => {
+        const kutu = ul.parentElement.getBoundingClientRect();
+        const tasan = [...ul.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().right > kutu.right + 1).length;
+        const fiyat = [...ul.querySelectorAll('button > span:last-child')].map((x) => x.getBoundingClientRect()).filter((r) => r.right > kutu.right + 1 || r.left < kutu.left - 1).length;
+        const kaydir = [ul, ul.parentElement].filter((el) => el.scrollWidth > el.clientWidth + 1).length;
+        // Özet: düğmenin ilk kutusunun ikinci satırı (AramaSonucSatiri)
+        const ozetler = [...ul.querySelectorAll('button')].map((b) => [b, b.querySelector(':scope > span:first-child > span:nth-child(2)')]).filter(([, o]) => o);
+        const kesikOzet = ozetler.filter(([, o]) => o.scrollWidth > o.clientWidth + 1 || getComputedStyle(o).textOverflow === 'ellipsis').map(([, o]) => o.textContent);
+        const disariOzet = ozetler.filter(([b, o]) => o.getBoundingClientRect().right > b.getBoundingClientRect().right + 1 || o.getBoundingClientRect().bottom > b.getBoundingClientRect().bottom + 1).map(([, o]) => o.textContent);
+        const p = [...ul.parentElement.querySelectorAll(':scope > p')].find((x) => x.textContent === metin);
+        let fazla = 'yok';
+        if (p) {
+          const r = p.getBoundingClientRect();
+          const st = getComputedStyle(p);
+          fazla = {
+            gorunmez: r.width === 0 || r.height === 0 || st.visibility === 'hidden',
+            kesik: p.scrollWidth > p.clientWidth + 1 || st.textOverflow === 'ellipsis',
+            disari: r.right > kutu.right + 1 || r.left < kutu.left - 1 || r.bottom > kutu.bottom + 1 || r.top < kutu.top - 1,
+          };
+        }
+        return { tasan, fiyat, kaydir, ozet: ozetler.length, kesikOzet, disariOzet, fazla };
+      }, d.dahaFazla);
+      if (olcu.tasan || olcu.fiyat || olcu.kaydir) failures.push(`${where}: sonuç kutudan taşıyor (taşan düğme ${olcu.tasan}, görünmeyen fiyat ${olcu.fiyat}, yatay kayan kapsayıcı ${olcu.kaydir})`);
+      if (!olcu.ozet) failures.push(`${where}: hiçbir sonuçta ürün özeti yok`);
+      for (const m of olcu.kesikOzet) failures.push(`${where}: ürün özeti kısaltılmış (${m})`);
+      for (const m of olcu.disariOzet) failures.push(`${where}: ürün özeti satırın dışına taşıyor (${m})`);
+      if (olcu.fazla === 'yok') failures.push(`${where}: "${d.dahaFazla}" satırı sonuç kutusunda yok`);
+      else {
+        if (olcu.fazla.gorunmez) failures.push(`${where}: "${d.dahaFazla}" satırı görünmüyor`);
+        if (olcu.fazla.kesik) failures.push(`${where}: "${d.dahaFazla}" satırı kesilmiş`);
+        if (olcu.fazla.disari) failures.push(`${where}: "${d.dahaFazla}" satırı kutunun dışına taşıyor`);
+      }
+      await arama.fill('');
+    } catch (e) {
+      failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-arama-dar-hata-${d.ad === 'Türkçe' ? 'tr' : 'en'}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+    }
   }
 }
 

@@ -6,8 +6,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.78.2 (19 Aralık 2026)
 
-- İngilizce mağazada Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, komut paleti (Ctrl+K), Tükenen ürünler penceresi
-  ve kasayı şubesine bağlama adımları İngilizce. Sürüme dönüş denetimleri, güncelleme durumu ve hataları, kasa
+- İngilizce mağazada Denetim kaydı, Ağ ve uzaktan erişim (Telefon bildirimleri kartıyla), Hata kaydı, Bağlantı
+  bilgileri, komut paleti (Ctrl+K), Tükenen ürünler penceresi ve kasayı şubesine bağlama adımları İngilizce. Sürüme dönüş denetimleri, güncelleme durumu ve hataları, kasa
   bilgisayarı ayarlarının uygulanamama nedenleri ve ilk personelin atlanma nedeni de ekranın dilinde. Telefonda ürün
   ararken sonucun renk, ebat, kod ve barkod satırı artık kesilmez, sığmazsa alt satıra iner. Türkçe kasalar değişmedi.
 

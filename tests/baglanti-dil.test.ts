@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { alanAdi, alanIpucu, checkConnValue, CONN_FIELDS, CONN_GROUPS, connField, grupAciklamasi, grupAdi } from '@shared/baglanti';
 import { cevir, cevirisiVar, type DilAnahtari, en, tr } from '@shared/dil';
-import { SITE_ANAHTAR_ENV } from '@shared/eski-adlar';
+import { ESKI_ENV_ONEKI, SITE_ANAHTAR_ENV } from '@shared/eski-adlar';
 import { PANEL_ADI } from '@shared/platform-panel';
-import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
+import { ENV_ONEKI, PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import { fmtTime } from '@shared/time';
 
@@ -228,7 +228,7 @@ describe('Türkçe eskisinin aynısı', () => {
     // Başka sabitlerden kurulan metinler: panelin adı, şube yokken satır, panel anahtarının adı
     expect(tr['baglanti.paneldenAlIpucu']).toBe(`${PANEL_ADI}nde girilen anahtarları beklemeden alır ve bağlantıyı sınar`);
     expect(tr['baglanti.paneldenAlindiYok']).toBe(`Panelden alındı; ${PANEL_ADI}nde bu şube için paket servis anahtarı yok`);
-    expect(cevir('tr', 'baglanti.eskiAdiyla', { yeni: 'ASILPOS_SYNC_SECRET', eski: 'LAFPOS_SYNC_SECRET' })).toBe(PANEL_ANAHTAR_METNI);
+    expect(cevir('tr', 'baglanti.eskiAdiyla', { yeni: `${ENV_ONEKI}SYNC_SECRET`, eski: `${ESKI_ENV_ONEKI}SYNC_SECRET` })).toBe(PANEL_ANAHTAR_METNI);
     expect(tr['ayarlar.sube.yok']).toBe(SUBE_YOK_METNI);
     expect(['parolayi', 'anahtari'].flatMap((s) => [tr[`baglanti.${s}Goster` as DilAnahtari], tr[`baglanti.${s}Gizle` as DilAnahtari]])).toEqual(['Parolayı göster', 'Parolayı gizle', 'Anahtarı göster', 'Anahtarı gizle']);
   });
@@ -243,7 +243,7 @@ describe('Türkçe eskisinin aynısı', () => {
       expect(alanAdi(f), f.key).toBe(f.label);
       expect(alanIpucu(f), f.key).toBe(f.hint);
       // Sözlükteki Türkçe tablonun aynısı (yer tutucu: panelin anahtarının ya da sitenin anahtarının adı)
-      const ad = f.key === 'LAFMALIYET_SYNC_SECRET' ? cevir('tr', 'baglanti.eskiAdiyla', { yeni: 'ASILPOS_SYNC_SECRET', eski: 'LAFPOS_SYNC_SECRET' }) : SITE_ANAHTAR_ENV;
+      const ad = f.key === 'LAFMALIYET_SYNC_SECRET' ? cevir('tr', 'baglanti.eskiAdiyla', { yeni: `${ENV_ONEKI}SYNC_SECRET`, eski: `${ESKI_ENV_ONEKI}SYNC_SECRET` }) : SITE_ANAHTAR_ENV;
       if (f.hint) expect(cevir('tr', `baglanti.alan.${f.key}.ipucu` as DilAnahtari, { ad }), f.key).toBe(f.hint);
       expect(alanAdi(f, 'en'), f.key).not.toMatch(TURKCE_HARF);
       if (TURKCE_HARF.test(f.label) || f.label === 'Adres') expect(alanAdi(f, 'en'), f.key).not.toBe(f.label);
