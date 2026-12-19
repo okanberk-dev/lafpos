@@ -732,7 +732,7 @@ const KIMLIK = join(ROOT, 'public-uzaktan');
 const KASA_KIMLIK = join(ROOT, 'public');
 const KASA_CIKTISI = join(ROOT, 'dist/web');
 /** İşaretin noktaları ve karonun renkleri (`ASILPOS_ISARET`, `ASILPOS_KARO`) */
-const loadMark = () => tsImport(join(ROOT, 'src/lib/imza.ts'), import.meta.url);
+export const loadMark = () => tsImport(join(ROOT, 'src/lib/imza.ts'), import.meta.url);
 const filesOf = (dir, base = dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name.startsWith('.') ? [] : e.isDirectory() ? filesOf(join(dir, e.name), base) : [relative(base, join(dir, e.name)).split(sep).join('/')]));
 const sameFile = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b));
@@ -790,7 +790,7 @@ const rgbOf = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2),
  * Sayfadaki açılış ekranının karosu AsilPOS mu (index.html'in ekranı `#acilis`, React'teki eşi `.acilis--sayfa`): gövde
  * noktaları ve ayrı katmanda üç turuncu nokta, L'Af yolu yok, işaret kare ve karonun %62'si, karo gece zemini
  */
-async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
+export async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
   const m = await page.evaluate((s) => {
     const karo = document.querySelector(`${s} .acilis-marka`);
     if (!karo) return null;

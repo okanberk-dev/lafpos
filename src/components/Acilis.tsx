@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
 import { ASILPOS_ISARET, ASILPOS_KARO } from '@/lib/imza';
 import { REMOTE } from '@/lib/remote';
+import { SITESIZ_KIMLIK_ISARETI } from '@shared/kimlik';
 import { BEAN, LETTERS } from './LafMark';
 
 /**
@@ -20,24 +21,37 @@ import { BEAN, LETTERS } from './LafMark';
 const ISARET_KARESI = `0 0 ${ASILPOS_KARO.kare} ${ASILPOS_KARO.kare}`;
 const noktalar = (cizgi: boolean) => ASILPOS_ISARET.filter((n) => !!n[2] === cizgi).map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={ASILPOS_KARO.r} />);
 
+/** AsilPOS karosu: gövde noktaları harflerin, turuncu çizgi çekirdeğin katmanında (vite.config.ts `isaretKatmani`) */
+function AsilPosKarosu() {
+  return (
+    <div className="acilis-marka" aria-hidden="true">
+      <svg className="acilis-harf" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.nokta} focusable="false">
+        {noktalar(false)}
+      </svg>
+      <svg className="acilis-cekirdek" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.cizgi} focusable="false">
+        {noktalar(true)}
+      </svg>
+    </div>
+  );
+}
+
 /**
- * Karo, harfler ve ayrı çizilen çekirdek (açılışta yerine düşer): uygulama ikonunun kendisi. AsilPOS Uzaktan'da ürünün
- * kendi işareti: index.html'in Uzaktan çıktısıyla aynı katmanlar (gövde noktaları harflerin, turuncu çizgi çekirdeğin
- * yerinde; vite.config.ts `uzaktanAcilisi`), kare işaretin biçemi de o çıktıda
+ * Sayfa sitesiz kasanın AsilPOS kimliğiyle mi verildi (KS32): kasa sunucusu siteye bağlı olmayan şubede açılış sayfasını
+ * `<html data-kimlik>` işaretiyle verir (server/app.ts, vite.config.ts `sitesizAcilisi`)
+ */
+const asilposSayfasi = () => typeof document !== 'undefined' && document.documentElement.dataset.kimlik === SITESIZ_KIMLIK_ISARETI;
+
+/**
+ * Karo, harfler ve ayrı çizilen çekirdek (açılışta yerine düşer): uygulama ikonunun kendisi. AsilPOS Uzaktan'da ve
+ * sitesiz kasada ürünün kendi işareti: index.html'in Uzaktan ve sitesiz kasa çıktısıyla aynı katmanlar (gövde noktaları
+ * harflerin, turuncu çizgi çekirdeğin yerinde; vite.config.ts `uzaktanAcilisi`, `sitesizAcilisi`), kare işaretin biçemi
+ * de o çıktılarda
  */
 function AcilisMarka() {
   if (REMOTE) {
-    return (
-      <div className="acilis-marka" aria-hidden="true">
-        <svg className="acilis-harf" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.nokta} focusable="false">
-          {noktalar(false)}
-        </svg>
-        <svg className="acilis-cekirdek" viewBox={ISARET_KARESI} fill={ASILPOS_KARO.cizgi} focusable="false">
-          {noktalar(true)}
-        </svg>
-      </div>
-    );
+    return <AsilPosKarosu />;
   }
+  if (asilposSayfasi()) return <AsilPosKarosu />;
   return (
     <div className="acilis-marka" aria-hidden="true">
       <svg className="acilis-harf" viewBox="0 0 1035.2 846" focusable="false">
