@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ESKI_ENV_ONEKI } from '@shared/eski-adlar';
 import { KIMLIK_DOSYALARI, SITESIZ_KIMLIK_ISARETI, SITESIZ_KIMLIK_KLASORU } from '@shared/kimlik';
 import { ASILPOS_ISARET } from '../src/lib/imza';
 import { SITESIZ_ACILIS_BICEMI, sitesizAcilisi, sitesizKimligi, sitesizManifesti, UZAKTAN_ACILIS_BICEMI, UZAKTAN_KIMLIK_DOSYALARI, UZAKTAN_KIMLIK_KLASORU, uzaktanAcilisi } from '../vite.config';
@@ -23,6 +24,7 @@ const root = new URL('../', import.meta.url);
 const yol = (p: string) => new URL(p, root);
 const read = (p: string) => readFileSync(yol(p), 'utf8').replace(/\r\n/g, '\n');
 const bytes = (p: string) => readFileSync(yol(p));
+const load = (p: string) => import(/* @vite-ignore */ yol(p).href) as Promise<Mod>;
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const html = read('index.html');
 /** Açılış ekranının karosundaki iki katman (harf ve çekirdek SVG'leri), yazıldığı gibi */
@@ -34,7 +36,8 @@ const gecici = () => {
   dirs.push(d);
   return d;
 };
-// Modüller yalnız React çiziminde yeniden yüklenir (ciz): sunucu bölümü kendi env modülünü tutar
+// Modüller yalnız React çiziminde yeniden yüklenir (ciz); o bölüm dosyanın sonunda: sunucu bölümü kendi env modülünü ve
+// sınama veritabanını (sql.js projesinde modül kaydında) tutar
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -47,7 +50,7 @@ describe('sitesiz kasanın açılış sayfası (vite.config.ts sitesizAcilisi)',
   const sitesiz = sitesizAcilisi(html);
 
   it("karo Uzaktan'ınkiyle aynı AsilPOS katmanları; L'Af yolu yok", async () => {
-    const { LETTERS, BEAN } = (await import('../src/components/LafMark')) as Mod;
+    const { LETTERS, BEAN } = await load('src/components/LafMark.tsx');
     expect(html).toContain(LETTERS);
     expect(sitesiz).not.toContain(LETTERS);
     expect(sitesiz).not.toContain(BEAN);
@@ -137,7 +140,7 @@ describe('kasa derlemesi sitesiz kimliği ayrı klasöre yazar (vite.config.ts s
   it('Uzaktan derlemesinde ve tarayıcı demosunda hiçbir şey yazılmaz', () => {
     for (const [env, mode] of [
       [{ VITE_ASILPOS_UZAKTAN: '1' }, 'production'],
-      [{ VITE_LAFPOS_UZAKTAN: '1' }, 'production'],
+      [{ [`VITE_${ESKI_ENV_ONEKI}UZAKTAN`]: '1' }, 'production'],
       [{}, 'demo'],
       [{ VITE_ASILPOS_UZAKTAN: '1' }, 'demo'],
     ] as const) {
@@ -155,25 +158,6 @@ describe('kasa derlemesi sitesiz kimliği ayrı klasöre yazar (vite.config.ts s
     eklenti({}, 'production', bos).yaz(undefined);
     expect(readdirSync(bos)).toEqual([SITESIZ_KIMLIK_KLASORU]);
     expect(read('vite.config.ts')).toContain('sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],');
-  });
-});
-
-describe("React'teki açılış ekranı sayfanın kimliğini izler (src/components/Acilis.tsx)", () => {
-  it("sitesiz kasanın sayfasında AsilPOS karosu (sayfanınkiyle aynı katmanlar); işaretsiz sayfada L'Af", async () => {
-    const { createElement } = await import('react');
-    const { renderToStaticMarkup } = await import('react-dom/server');
-    const ciz = async (kimlik?: string) => {
-      vi.resetModules();
-      vi.unstubAllGlobals();
-      for (const k of ['VITE_ASILPOS_UZAKTAN', 'VITE_LAFPOS_UZAKTAN']) vi.stubEnv(k, undefined as unknown as string);
-      if (kimlik !== undefined) vi.stubGlobal('document', { documentElement: { dataset: kimlik ? { kimlik } : {} }, getElementById: () => null });
-      const { AcilisEkrani } = (await import('../src/components/Acilis')) as Mod;
-      return katmanlar(renderToStaticMarkup(createElement(AcilisEkrani, {}))).map((s) => s.replace(/><\/(circle|path)>/g, ' />'));
-    };
-    expect(await ciz(SITESIZ_KIMLIK_ISARETI)).toEqual(katmanlar(sitesizAcilisi(html)));
-    expect(await ciz('')).toEqual(katmanlar(html));
-    expect(await ciz('baska')).toEqual(katmanlar(html));
-    expect(await ciz()).toEqual(katmanlar(html));
   });
 });
 
@@ -299,5 +283,24 @@ describe('kasa sunucusu sayfayı ve kimlik dosyalarını şubenin site bağına 
     const bugun = await yanitlar(await sunucu(kasaWeb), 'https://laffogato.net');
     const sitesiz = await yanitlar(await sunucu(kasaWeb), '');
     expect(sitesiz).toEqual(bugun);
+  });
+});
+
+describe("React'teki açılış ekranı sayfanın kimliğini izler (src/components/Acilis.tsx)", () => {
+  it("sitesiz kasanın sayfasında AsilPOS karosu (sayfanınkiyle aynı katmanlar); işaretsiz sayfada L'Af", async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const ciz = async (kimlik?: string) => {
+      vi.resetModules();
+      vi.unstubAllGlobals();
+      for (const k of ['VITE_ASILPOS_UZAKTAN', `VITE_${ESKI_ENV_ONEKI}UZAKTAN`]) vi.stubEnv(k, undefined as unknown as string);
+      if (kimlik !== undefined) vi.stubGlobal('document', { documentElement: { dataset: kimlik ? { kimlik } : {} }, getElementById: () => null });
+      const { AcilisEkrani } = await load('src/components/Acilis.tsx');
+      return katmanlar(renderToStaticMarkup(createElement(AcilisEkrani, {}))).map((s) => s.replace(/><\/(circle|path)>/g, ' />'));
+    };
+    expect(await ciz(SITESIZ_KIMLIK_ISARETI)).toEqual(katmanlar(sitesizAcilisi(html)));
+    expect(await ciz('')).toEqual(katmanlar(html));
+    expect(await ciz('baska')).toEqual(katmanlar(html));
+    expect(await ciz()).toEqual(katmanlar(html));
   });
 });
