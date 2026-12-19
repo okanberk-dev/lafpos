@@ -115,11 +115,12 @@
  *   kategori ve ödeme türü adları); kafe sözü, taşma ve 44 px kuralı da. Bu ekranlar Türkçe taramada gezilmez: "adisyon"
  *   KP-15 listesinden düşer, Türkçe metinleri önceki sürümle bayt bayt aynı (birim testleri ve aynılık koşusu).
  *
- * - Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37; `yonetimKalanIngilizce`, akış
- *   koşusunda da): seçimsiz cihazda patron dört görünümde bu ekranları ve Ağ ekranının üstünde açılan komut paletini
- *   (Ctrl+K) İngilizce görür; denetimler KS36'nınkiler. Sunucunun yazdığı veri ayıklanır: denetim kaydının iletileri (ayar
- *   kaydının Türkçe alan adlarıyla kısaltılmışı da), ağ bilgisi, hata kaydının satırları, kişi ve ürün adları. Bu ekranlar
- *   Türkçe taramada gezilmez.
+ * - Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, Bağlantı bilgileri ve komut paleti şubenin dilinde (KS37;
+ *   `yonetimKalanIngilizce`, akış koşusunda da): seçimsiz cihazda patron dört görünümde bu ekranları ve Ağ ekranının üstünde
+ *   açılan komut paletini (Ctrl+K) İngilizce görür; denetimler KS36'nınkiler. Sunucunun yazdığı veri ayıklanır: denetim
+ *   kaydının iletileri (ayar kaydının Türkçe alan adlarıyla kısaltılmışı da), ağ bilgisi, hata kaydının satırları, şube
+ *   kurulumunun hatası, şube adı ve Merkez uyarısı, buluttan çekimin hatası, kişi ve ürün adları. Bu ekranlar Türkçe
+ *   taramada gezilmez.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -1758,10 +1759,12 @@ async function raporlarIngilizce(browser, server, a, failures, denetle) {
 }
 
 /**
- * Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37): seçimsiz cihazda patron dört
- * görünümde; sayfanın dili `en`, görünen metinde, erişilebilir adlarda ve ipuçlarında Türkçe harf ve sözcük yok. Veri
- * ayıklanır: denetim kaydının, ağ bilgisinin ve hata kaydının yanıtındaki her metin, kişi ve ürün adları; ayar kaydının
- * satırı (Türkçe alan adlarıyla kısaltılmış ileti) veridir
+ * Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, Bağlantı bilgileri ve komut paleti şubenin dilinde (KS37): seçimsiz
+ * cihazda patron dört görünümde; sayfanın dili `en`, görünen metinde, erişilebilir adlarda ve ipuçlarında Türkçe harf ve
+ * sözcük yok. Veri ayıklanır: denetim kaydının, ağ bilgisinin ve hata kaydının yanıtındaki her metin, Bağlantı
+ * bilgilerinde sunucunun yazdığı alanlar (kurulumun hatası, şube adı, Merkez uyarısı, buluttan çekimin hatası; yanıtın
+ * geri kalanı kimlik ve anahtar adı olduğundan ayıklanmaz), kişi ve ürün adları; ayar kaydının satırı (Türkçe alan
+ * adlarıyla kısaltılmış ileti) veridir
  */
 async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
   const boot = await a.call('patron', 'GET', '/bootstrap');
@@ -1777,6 +1780,7 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
     ...metinleri(await a.call('patron', 'GET', '/admin/audit?severity=tum&limit=300')),
     ...metinleri(await a.call('patron', 'GET', '/admin/network')),
     ...metinleri(await a.call('patron', 'GET', '/admin/hata-kaydi')),
+    ...(await a.call('patron', 'GET', '/admin/baglanti').then((b) => [b.kurulum?.durum?.hata, b.kurulum?.subeAdi, b.kurulum?.merkezUyarisi, b.bulut?.error])).filter((x) => typeof x === 'string'),
   ];
   // Masaüstündeki kısayolun adı (özel ad)
   const veri = ['AsilPOS Kasa', ...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean);
@@ -1828,6 +1832,11 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
       await adim('hata-kaydi', 'temiz', async () => {
         await page.goto(`${server.base}/yonetim/hata-kaydi`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Error log', exact: true }).first().waitFor({ timeout: 8000 });
+      });
+      await adim('baglanti', 'temiz', async () => {
+        await page.goto(`${server.base}/yonetim/baglanti-bilgileri`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Connection details', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByText('Branch setup', { exact: true }).first().waitFor({ timeout: 8000 });
       });
       await adim('denetim', 'veri', async () => {
         await page.goto(`${server.base}/yonetim/denetim`, { waitUntil: 'domcontentloaded' });
