@@ -3928,7 +3928,7 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       yanitlar.push(await r.json().then((j) => j.stock ?? null, () => 'okunamadı'));
     });
     try {
-      const bakiye = (await a.call('patron', 'GET', `/stock?q=${encodeURIComponent(yastik.barcode)}`)).tam?.qty;
+      const bakiye = (await a.call('patron', 'GET', '/stock?q=Cotton%20Pillow')).satirlar?.find((r) => r.productId === yastik.id)?.qty;
       if (typeof bakiye !== 'number') throw new Error(`yastığın bakiyesi okunamadı (${bakiye})`);
       const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
       await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
