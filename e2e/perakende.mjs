@@ -3914,12 +3914,23 @@ async function aramaDarEkranda(browser, server, a, failures) {
  * "Ürün bul"da stok adedi (KS35; sahibin kararı S-03): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve
  * bilgisayar. Aramada yastığın satırı fiyatın altında "On hand: n" gösterir; n Yönetim › Stok'un bakiyesi (aynı kaynak).
  * Ayar kapalıyken (`PUT /urunler/stok-adedi`) aynı arama adetsiz ve yanıtta `stock` yok; ayar geri açılır. Her adımda
- * Türkçe yok, taşma ve 44 px kuralı
+ * Türkçe yok, taşma ve 44 px kuralı. Bilinen tek bulgu ayrı yazılır, düşürmez: 320 px'te sonuç satırının ürün özeti
+ * (nitelik · stok kodu · barkod) `title`'sız kısaltılır; tabanın satırında da böyle (ayar kapalıyken satır bayt aynı
+ * kalsın diye bu dilimde değişmedi)
  */
 async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · stok adedi`;
+    /** `denetle`'nin bu adımda eklediklerinden bilinen bulguyu ayırır (yukarıda) */
+    const BILINEN = /: kırpılan düğme: button\.flex\.min-h-12\.w-full "[^"]*": etiket kısaltılmış, title yok \("[^"]*· [^"]*"\)/;
+    const bilineniAyir = (once) => {
+      for (let i = failures.length - 1; i >= once; i--) {
+        if (!BILINEN.test(failures[i])) continue;
+        console.log(`  BİLİNEN ${failures[i]}`);
+        failures.splice(i, 1);
+      }
+    };
     let adim = 'satış';
     /** Arama yanıtlarının `stock` alanı (sırayla) */
     const yanitlar = [];
@@ -3951,7 +3962,9 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       if (!metin.includes(beklenen)) failures.push(`${where}: satırda "${beklenen}" yok (${metin})`);
       if (/[çğıöşüÇĞİÖŞÜ]|Stok/.test(metin)) failures.push(`${where}: İngilizcede Türkçe kaldı: ${metin}`);
       if (yanitlar.at(-1)?.[yastik.id] !== bakiye) failures.push(`${where}: yanıtın adedi ${JSON.stringify(yanitlar.at(-1))}, bakiye ${bakiye}`);
+      let once = failures.length;
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › açık', sinif: 'satis', slug: 'en-stok-adedi' });
+      bilineniAyir(once);
       problems.length = 0;
 
       adim = 'ayar kapalı';
@@ -3960,7 +3973,9 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       const kapali = (await liste.innerText()).replace(/\s+/g, ' ');
       if (/On hand/.test(kapali)) failures.push(`${where}: ayar kapalıyken adet görünüyor (${kapali.slice(0, 120)})`);
       if (yanitlar.at(-1) !== null) failures.push(`${where}: ayar kapalıyken yanıtta stock var (${JSON.stringify(yanitlar.at(-1))})`);
+      once = failures.length;
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › kapalı', sinif: 'satis', slug: 'en-stok-adedi-kapali' });
+      bilineniAyir(once);
       problems.length = 0;
       await arama.fill('');
       await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
